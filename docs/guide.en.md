@@ -2739,6 +2739,39 @@ serveur "commerce" :
 runs once. The time is the server's (`TZ` variable). A server that was down at the scheduled
 time catches up within the following hour, not later.
 
+#### Read an external API from the server
+
+```humalis
+serveur "catalogue" :
+    donnee serie :
+        titre : texte
+        anilist : nombre
+    route "series" :
+        tout le monde peut lire serie
+    tous les jours a 4 h :
+        envoyer requete vers "https://graphql.anilist.co" avec query = "query { Page { media { id title { romaji } } } }" dans reponse
+        pour chaque m dans reponse.data.Page.media :
+            creer serie avec titre = m.title.romaji et anilist = m.id
+```
+
+In a scheduled task, an action, or `quand … est cree`, `dans reponse` waits for the
+response and stores its JSON in `reponse`. With fields after `avec`, the server sends
+a JSON POST using the keys exactly as written. Without `avec`, it sends a GET.
+Error reports in `quand une erreur arrive` keep their form without `dans`.
+
+Use a fixed HTTPS address or replace it with `l'environnement "CATALOGUE_URL"`.
+Set the variable in the generated server’s `.env` or in the process environment for
+`humalis lancer`. The browser preview reports this instruction as unavailable. A configured address can also use HTTP for a local API.
+The entire response must arrive within 10 seconds and contain at most 5 MB.
+A non-2xx status such as a redirect, a network failure, or invalid JSON stops the
+action. If a scheduled task fails, the server logs the error and keeps running. A
+retried task can send the same request again. Rolling back local writes leaves any
+effects at the external API in place.
+
+`pour chaque` checks at runtime that the value is a list. JSON keys are case-sensitive
+and field values are checked before the record is created. The name of a server data
+definition always refers to that data. That loop still supports filters after `ou`.
+
 #### A PDF document
 
 ```humalis

@@ -10,7 +10,7 @@ import { OPTIONS } from '../analyse/styles.js';
 import type { Token, PartieChaine } from '../lexer/types.js';
 import { analyser as analyserLexique } from '../lexer/lexer.js';
 import { FluxTokens } from './fluxTokens.js';
-import { analyserResume, analyserActionServeur, analyserCorpsServeur, analyserDocument, analyserTache, estJetonCapture, estTache } from './logique.js';
+import { analyserResume, analyserActionServeur, analyserCorpsServeur, analyserDocument, analyserTache, estCreationAvecExpressions, estJetonCapture, estTache } from './logique.js';
 import { analyserSource, analyserClausesRequete, analyserJeton, analyserSourceSeule, lireEnCache } from './source.js';
 import { analyserEntetePage, analyserAvecPage } from './navigation.js';
 import { ErreurSyntaxique } from './erreurs.js';
@@ -1213,12 +1213,14 @@ function analyserApresCreation(flux: FluxTokens): ApresCreation {
   const envois: EnvoiEmail[] = [];
   const creations: CreationLiee[] = [];
   const notifications: EnvoiNotification[] = [];
-  chaqueLigne(flux, () => {
-    if (estLeMot(flux.actuel(), 'creer')) creations.push(analyserCreationLiee(flux));
+  const corps = analyserCorpsServeur(flux, () => {
+    if (estLeMot(flux.actuel(), 'creer') && !estCreationAvecExpressions(flux)) creations.push(analyserCreationLiee(flux));
     else if (estLeMot(flux.actuel(), 'envoyer') && estLeMot(flux.regarder(1), 'notification')) notifications.push(analyserEnvoiNotification(flux));
-    else envois.push(analyserEnvoiEmail(flux));
+    else if (estLeMot(flux.actuel(), 'envoyer') && !estLeMot(flux.regarder(1), 'requete')) envois.push(analyserEnvoiEmail(flux));
+    else return false;
+    return true;
   });
-  return { donnee, envois, creations, ...(notifications.length ? { notifications } : {}), ligne: debut.ligne };
+  return { donnee, envois, creations, ...(notifications.length ? { notifications } : {}), ...(corps.length ? { corps } : {}), ligne: debut.ligne };
 }
 
 /** « creer suivi avec etape "en_attente" et total commande.total dans commande.suivi ». */

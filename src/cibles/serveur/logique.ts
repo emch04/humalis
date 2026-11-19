@@ -18,7 +18,7 @@ const fiche = (nom: string) => `f_${camel(nom)}`;
 export const avecPaiements = (serveur: ServeurRI) => serveur.routes.some((r) => r.apresPaiement !== undefined);
 /** Vrai si le serveur écrit tout ou rien quelque part (actions, paiements, tâches, documents, ou des calculs à tenir justes). */
 // « connecte peut supprimer son compte » : les fiches de la personne changent toutes ensemble, dans une transaction.
-export const avecLogique = (serveur: ServeurRI) => Boolean(serveur.projet) || Boolean(serveur.routeMonCompte?.supprimer) || serveur.routes.some((r) => r.apresPaiement !== undefined || r.resumes?.length) || Boolean(serveur.taches?.length) || Boolean(serveur.documents?.length) || serveur.routes.some((r) => r.actions?.length) || serveur.donnees.some((d) => d.champs.some((c) => c.regle?.genre === 'somme' || c.regle?.genre === 'nombreDe'));
+export const avecLogique = (serveur: ServeurRI) => Boolean(serveur.projet) || Boolean(serveur.routeMonCompte?.supprimer) || serveur.routes.some((r) => r.apresPaiement !== undefined || r.apresCreation !== undefined || r.resumes?.length) || Boolean(serveur.taches?.length) || Boolean(serveur.documents?.length) || serveur.routes.some((r) => r.actions?.length) || serveur.donnees.some((d) => d.champs.some((c) => c.regle?.genre === 'somme' || c.regle?.genre === 'nombreDe'));
 const parcourir = (liste: InstructionServeurRI[], voir: (i: InstructionServeurRI) => void): void => {
   for (const i of liste) {
     voir(i);
@@ -28,7 +28,7 @@ const parcourir = (liste: InstructionServeurRI[], voir: (i: InstructionServeurRI
 };
 export function employe(serveur: ServeurRI, voir: (i: InstructionServeurRI) => boolean): boolean {
   let trouve = false;
-  const blocs = [...(serveur.taches ?? []).map((t) => t.corps), ...serveur.routes.flatMap((r) => (r.actions ?? []).map((a) => a.corps))];
+  const blocs = [...(serveur.taches ?? []).map((t) => t.corps), ...serveur.routes.flatMap((r) => [...(r.actions ?? []).map((a) => a.corps), r.apresCreation ?? [], r.apresPaiement ?? []]), ...(serveur.projet?.receveurs ?? []).map((r) => r.corps)];
   for (const bloc of blocs) parcourir(bloc, (i) => { trouve ||= voir(i); });
   return trouve;
 }
@@ -39,6 +39,9 @@ function valeur(v: ValeurServeurRI): string {
     case 'valeur': return JSON.stringify(v.valeur);
     case 'aujourdhui': return 'new Date().toISOString().slice(0, 10)';
     case 'champ': return `${fiche(v.fiche)}[${chaine(v.champ === 'id' ? 'id' : camel(v.champ))}]`;
+    case 'libre': return `json_${v.identifiant}`;
+    case 'acces': return `champApiExterne(${valeur(v.objet)}, ${chaine(v.champ)})`;
+    case 'liste': return `[${v.elements.map(valeur).join(', ')}]`;
     case 'local': return `l_${camel(v.nom)}`;
     case 'utilisateur': return `moi[${chaine(camel(v.champ))}]`;
     case 'texte': return v.parties.map((p) => ('texte' in p ? chaine(p.texte) : `enTexte(${valeur(p.valeur)})`)).join(' + ') || "''";
@@ -53,7 +56,7 @@ function ecritSur(liste: InstructionServeurRI[], variable: string): boolean {
   return liste.some((i) =>
     ((i.type === 'changer' || i.type === 'supprimer') && i.fiche === variable) ||
     (i.type === 'si' && (ecritSur(i.alors, variable) || ecritSur(i.sinon, variable))) ||
-    (i.type === 'pourChaque' && i.variable !== variable && ecritSur(i.corps, variable)),
+    (i.type === 'pourChaque' && ('liste' in i || i.variable !== variable) && ecritSur(i.corps, variable)),
   );
 }
 
@@ -447,6 +450,11 @@ class Ecriture {
     switch (i.type) {
       case 'requete':
         return `${r}try {\n${r}  await fetch(${chaine(i.adresse)}, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ ${i.champs.map((c) => `${chaine(c.nom)}: ${valeur(c.valeur)}`).join(', ')} }), signal: AbortSignal.timeout(3000) });\n${r}} catch { /* La capture ne doit jamais interrompre le serveur. */ }`;
+      case 'requeteExterne': {
+        const champs = i.champs.length ? `{ ${i.champs.map((c) => `[${chaine(c.nom)}]: ${valeur(c.valeur)}`).join(', ')} }` : 'undefined';
+        const environnement = i.adresseEnvironnement === undefined ? '' : `, ${chaine(i.adresseEnvironnement)}`;
+        return `${r}const ${repereNom(i.variable)}json_${i.identifiant} = await lireApiExterne(Refus, ${chaine(i.adresse)}, ${champs}${environnement});`;
+      }
       case 'si': {
         const sinon = i.sinon.length ? ` else {\n${this.lignes(i.sinon, r + '  ')}\n${r}}` : '';
         return `${r}if (${test(i.test)}) {\n${this.lignes(i.alors, r + '  ')}\n${r}}${sinon}`;
@@ -454,6 +462,7 @@ class Ecriture {
       // Un « pour chaque » qui change ou supprime ses fiches les retient en les lisant (FOR UPDATE) : deux requêtes en
       // même temps ne calculent jamais sur la même valeur, aucune mise à jour n'est perdue.
       case 'pourChaque':
+        if ('liste' in i) return `${r}for (const ${repereNom(i.variable)}json_${i.identifiant} of listeApiExterne(Refus, ${valeur(i.liste)})) {\n${this.lignes(i.corps, r + '  ')}\n${r}}`;
         return `${r}for (const ${repereNom(i.variable)}${fiche(i.variable)} of ${lecture('s', i.donnee, i.filtres, this.egalDuGroupe(i.donnee), ecritSur(i.corps, i.variable))}) {\n${this.lignes(i.corps, r + '  ')}\n${r}}`;
       case 'calcul':
         return `${r}const ${repereNom(i.nom)}l_${camel(i.nom)} = agreger(${chaine(i.operation)}, ${lecture('s', i.donnee, i.filtres, this.egalDuGroupe(i.donnee))}${i.champ !== undefined ? `, ${chaine(camel(i.champ))}` : ''});`;
@@ -469,15 +478,41 @@ class Ecriture {
       case 'creer': {
         const liee = this.serveur.donnees.find((d) => d.nom === i.donnee)!;
         const groupe = liee.par && i.groupeDe ? [`${chaine(camel(liee.par))}: ${fiche(i.groupeDe)}[${chaine(camel(liee.par))}]`] : [];
-        const valeurs = `{ ${[...i.valeurs.map((v) => `${chaine(camel(v.champ))}: ${valeur(v.valeur)}`), ...groupe].join(', ')} }`;
-        const noterCree = `noter(travail, ${chaine(i.donnee)}${liee.par ? `, (${valeurs} as Record<string, unknown>)[${chaine(camel(liee.par))}]` : ''});`;
-        if (!aCompleter(liee)) return `${r}await s.${camel(i.donnee)}.creer(${valeurs});\n${r}${noterCree}`;
-        // Les calculs de la fiche créée (« somme prix de tarif par refs ») ne citent que des fiches permises : celles
-        // que la personne pourrait lire, du groupe de la fiche créée (revue Codex : un devis de la boutique A
-        // était calculé avec le tarif d'une boutique B).
-        const groupeCree = liee.par !== undefined && liee.par !== 'compte' ? `valeurs[${chaine(camel(liee.par))}] as string | undefined` : undefined;
-        const cercles = this.personne ? codeCercles(this.serveur, liee, groupeCree) : codeCerclesDuGroupe(this.serveur, liee, groupeCree);
-        return `${r}{\n${r}  const valeurs: Record<string, unknown> = ${valeurs};\n${r}  const complete = await completer${pascal(i.donnee)}(valeurs, ${cercles});\n${r}  if ('erreur' in complete) throw new Refus(complete.erreur);\n${r}  await s.${camel(i.donnee)}.creer(complete.valeur);\n${r}  ${noterCree}\n${r}}`;
+        const envoyees = i.valeurs.map((v) => `[${chaine(camel(v.champ))}]: ${valeur(v.valeur)}`);
+        if (!i.verifier && !aCompleter(liee)) {
+          const valeurs = `{ ${[...envoyees, ...groupe].join(', ')} }`;
+          return `${r}await s.${camel(i.donnee)}.creer(${valeurs});\n${r}noter(travail, ${chaine(i.donnee)}${liee.par ? `, (${valeurs} as Record<string, unknown>)[${chaine(camel(liee.par))}]` : ''});`;
+        }
+
+        const lignes = [`${r}{`];
+        if (i.verifier) {
+          const champs = liee.champs.filter((c) => i.valeurs.some((v) => v.champ === c.nom));
+          const schema = champs.map((c) => `[${chaine(camel(c.nom))}]: ${schemaDe(c.type)}`).join(', ');
+          const nonVides = champs.filter((c) => c.nonVide).map((c) => camel(c.nom));
+          const duSite = champs.filter((c) => c.regle?.genre === 'site').map((c) => camel(c.nom));
+          const bornes = Object.fromEntries(champs.filter((c) => c.bornes).map((c) => [camel(c.nom), c.bornes]));
+          lignes.push(
+            `${r}  const verifie = verifierEnvoi({ ${schema} }, { ${envoyees.join(', ')} }, true, ${JSON.stringify({ nonVides, duSite, bornes })});`,
+            `${r}  if ('erreur' in verifie) throw new Refus(verifie.erreur);`,
+          );
+        }
+        lignes.push(`${r}  const valeurs: Record<string, unknown> = { ${[...(i.verifier ? ['...verifie.valeur'] : envoyees), ...groupe].join(', ')} };`);
+        // Les calculs ne citent que les fiches que la personne peut lire, dans le groupe de la fiche créée.
+        if (aCompleter(liee)) {
+          const groupeCree = liee.par !== undefined && liee.par !== 'compte' ? `valeurs[${chaine(camel(liee.par))}] as string | undefined` : undefined;
+          const cercles = this.personne ? codeCercles(this.serveur, liee, groupeCree) : codeCerclesDuGroupe(this.serveur, liee, groupeCree);
+          lignes.push(
+            `${r}  const complete = await completer${pascal(i.donnee)}(valeurs, ${cercles});`,
+            `${r}  if ('erreur' in complete) throw new Refus(complete.erreur);`,
+          );
+        }
+        const finale = aCompleter(liee) ? 'complete.valeur' : 'valeurs';
+        lignes.push(
+          `${r}  await s.${camel(i.donnee)}.creer(${finale});`,
+          `${r}  noter(travail, ${chaine(i.donnee)}${liee.par ? `, valeurs[${chaine(camel(liee.par))}]` : ''});`,
+          `${r}}`,
+        );
+        return lignes.join('\n');
       }
       case 'email': {
         const a = i.a.genre === 'admins' ? 'await adressesDesAdmins()' : `enTexte(${valeur(i.a.valeur)})`;
@@ -536,6 +571,14 @@ ${new Ecriture(serveur).lignes(r.corps, '        ')}
 const slug = (nom: string) => simplifier(nom).replace(/_/g, '-');
 
 /** Les routes des actions d'une route : PATCH /faire/<action>/:id, le même chemin qu'une modification côté page. */
+export function codeApresCreation(serveur: ServeurRI, route: Route, par?: string): string {
+  if (!route.apresCreation) return '';
+  const nom = fiche(route.donnee);
+  const groupe = par ? { champ: par, variable: nom } : undefined;
+  return `            const ${nom} = cree;
+${new Ecriture(serveur, groupe).lignes(route.apresCreation, '            ')}`;
+}
+
 export function codeActions(serveur: ServeurRI, route: Route, variable: string): string {
   const donnee = serveur.donnees.find((d) => d.nom === route.donnee)!;
   const nomFiche = fiche(route.donnee);

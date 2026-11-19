@@ -7,6 +7,7 @@ import { createServer, type IncomingMessage, type Server, type ServerResponse } 
 import { readdirSync, readFileSync, statSync } from 'node:fs';
 import { spawn } from 'node:child_process';
 import { dirname, join, resolve } from 'node:path';
+import { lireApiExterne } from '../cibles/serveur/api-externe.js';
 import { Machine } from './machine.js';
 import type { Ressources } from './noyau.js';
 
@@ -131,6 +132,7 @@ export async function demarrer(fichier: string, options: OptionsLancer): Promise
   };
   const machine = new Machine({
     adresse: () => adresse,
+    lireApiExterne,
     principal: chemin,
     lire: (autre) => lireFichier(autre)?.toString('utf8'),
     ressources,

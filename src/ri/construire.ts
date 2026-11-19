@@ -23,7 +23,7 @@ import { INCONNU, NOMBRE, BOOLEEN, type TypeValeur } from '../analyse/types.js';
 import { optionCanonique } from '../analyse/styles.js';
 import { adresseNormalisee, conditionsDeRoute, droitsDeRoute } from '../analyse/serveur.js';
 import { champsDeLaPersonne, choixSuppressionCompte } from '../analyse/suppression-compte.js';
-import { avecServices, traduireAction, traduireApresPaiement, traduireCaptureErreurs, traduireDocument, traduireNotification, traduireReceveur, traduireResume, traduireTache } from '../analyse/logique.js';
+import { avecServices, traduireAction, traduireApresCreation, traduireApresPaiement, traduireCaptureErreurs, traduireDocument, traduireNotification, traduireReceveur, traduireResume, traduireTache } from '../analyse/logique.js';
 import { enServices, serviceDesComptes } from '../analyse/services.js';
 import type { ProjetServicesRI } from './types.js';
 import type { InstructionServeurRI, JetonRI } from './types.js';
@@ -45,6 +45,9 @@ function projetServices(serveur: Serveur, serveurs: Serveur[]): ProjetServicesRI
     }
   };
   for (const route of serveur.routes) {
+    const creation = route.apresCreation;
+    const creee = serveur.donnees.find((d) => d.nom === creation?.donnee);
+    if (creation?.corps && creee) parcourir(traduireApresCreation(creation.corps, creee, serveur, () => undefined));
     for (const action of route.actions ?? []) parcourir(traduireAction(action, serveur, () => undefined));
     const payee = route.apresPaiement ? serveur.donnees.find((d) => d.nom === route.apresPaiement!.donnee) : undefined;
     if (route.apresPaiement && payee) parcourir(traduireApresPaiement(route.apresPaiement, payee, serveur, () => undefined));
@@ -361,6 +364,7 @@ function serveurRI(serveur: Serveur, analyse: ResultatAnalyse): ServeurRI {
           ...(bon ? { bon } : {}),
           ...(direct ? { direct } : {}),
           ...(route.apresCreation?.envois.length ? { envois: envoisRI(route.apresCreation) } : {}),
+          ...(route.apresCreation?.corps ? { apresCreation: traduireApresCreation(route.apresCreation.corps, serveur.donnees.find((d) => d.nom === route.apresCreation!.donnee)!, serveur, () => undefined) } : {}),
           ...(route.apresCreation?.creations.length ? { creations: creationsRI(route.apresCreation) } : {}),
           ...(route.droitsServices?.length ? { droitsServices: route.droitsServices.map((d) => ({ serveur: d.serveur, actions: d.actions, ...(d.faire !== undefined ? { faire: simplifier(d.faire).replace(/_/g, '-') } : {}) })) } : {}),
           ...(route.cache ? { cache: route.cache.secondes } : {}),

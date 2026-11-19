@@ -127,6 +127,7 @@ export function analyserServices(serveurs: Serveur[], diagnostics: Diagnostic[])
     for (const route of s.routes) {
       for (const action of route.actions ?? []) parcourir(action.corps);
       if (route.apresPaiement) parcourir(route.apresPaiement.corps);
+      if (route.apresCreation?.corps) parcourir(route.apresCreation.corps);
       for (const n of route.apresCreation?.notifications ?? []) ici('envoyer notification', n.ligne);
       if (route.apresCreation?.envois.some((e) => e.destinataire.genre === 'admins')) ici('envoyer email aux admins', route.apresCreation.ligne);
     }
@@ -178,6 +179,7 @@ export function analyserServices(serveurs: Serveur[], diagnostics: Diagnostic[])
     for (const route of s.routes) {
       for (const action of route.actions ?? []) parcourir(action.corps);
       if (route.apresPaiement) parcourir(route.apresPaiement.corps);
+      if (route.apresCreation?.corps) parcourir(route.apresCreation.corps);
     }
     for (const t of s.taches ?? []) parcourir(t.corps);
     for (const r of s.receveurs ?? []) parcourir(r.corps);

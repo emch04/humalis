@@ -161,6 +161,22 @@ page "accueil" :
     titre "Accueil"
 ```
 
+### envoyer requete vers une API dans reponse
+
+Dans une tâche, une action ou quand une fiche est créée : lit le JSON d’une adresse HTTPS fixe ou réglée avec « vers l’environnement ». GET sans « avec », POST JSON avec les champs fournis. Délai de 10 secondes et réponse de 5 Mo au plus. « pour chaque » peut parcourir une liste du JSON.
+
+```humalis
+serveur "catalogue" :
+    donnee serie :
+        titre : texte
+    route "series" :
+        tout le monde peut lire serie
+    tous les jours a 4 h :
+        envoyer requete vers "https://catalogue.exemple.fr/series" dans reponse
+        pour chaque serie_lue dans reponse.series :
+            creer serie avec titre = serie_lue.titre
+```
+
 ### quand une erreur arrive :
 
 En haut du fichier : reçoit chaque erreur non rattrapée de l’application, avec erreur.message, erreur.pile, erreur.page et erreur.version.
@@ -878,7 +894,7 @@ serveur "boutique" :
 - HUM-0396 Un « quand » de route mal écrit : dans une route, on écrit
 - HUM-0397 La création d’une autre donnée : elle ne voit pas la création de
 - HUM-0148 « envoyer email » sans service d’e-mails : « envoyer email » demande la ligne
-- HUM-0398 Autre chose qu’un e-mail sous « quand … est cree » : sous « quand … est cree : », on écrit
+- HUM-0398 Un envoi mal formé sous « quand … est cree » : sous « quand … est cree : », on écrit
 - HUM-0399 Un e-mail sans destinataire : à qui part cet e-mail
 - HUM-0400 Un e-mail sans sujet ou sans texte : dans cet e-mail
 - HUM-0401 Une adresse e-mail mal écrite : n'est pas une adresse e-mail
@@ -983,6 +999,7 @@ serveur "boutique" :
 - HUM-0484 Une accolade sans champ sur le serveur : on montre le champ d'une fiche
 - HUM-0485 Une valeur que le serveur ne comprend pas : une valeur est un texte, un nombre
 - HUM-0486 Une notification pour un rôle non déclaré : n'est pas déclaré
+- HUM-0816 Un champ de création renseigné deux fois : est renseigné deux fois
 - HUM-0393 Un « pour chaque » sur une donnée inconnue : n'existe pas. Données
 - HUM-0037 Un filtre sur un champ inconnu : n'a pas de champ « oups »
 - HUM-0483 Une fiche que l’action ne connaît pas : « oups » n'existe pas ici
@@ -1209,6 +1226,9 @@ serveur "boutique" :
 - HUM-0689 Un champ sensible envoyé : ne peut pas être envoyé
 - HUM-0690 Une valeur non sûre dans le rapport : n’envoie que erreur.message
 - HUM-0691 Une requête hors capture : s’écrit seulement dans
+- HUM-0817 Un résultat demandé dans une capture : la requête s’écrit sans « dans »
+- HUM-0818 Le nom de la réponse manque : le nom de la réponse après « dans »
+- HUM-0819 Des filtres de données sur une liste : les filtres après « ou » dans « pour chaque »
 - HUM-0692 Une action non disponible dans la capture : seules les requêtes HTTP
 - HUM-0785 Un jeton déjà écrit dans la capture : le jeton de « quand une erreur arrive » est déjà écrit
 - HUM-0786 Une clé secrète sans serveur : une clé secrète ne peut pas être dans l

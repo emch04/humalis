@@ -66,8 +66,15 @@ export class Stockage {
 export class Transactions {
   private file: Promise<unknown> = Promise.resolve();
   constructor(private readonly stockages: () => Stockage[]) {}
+  /** Les écritures ordinaires attendent aussi, pour ne pas être effacées par un retour en arrière. */
+  enFile<T>(corps: () => Promise<T> | T): Promise<T> {
+    const suite = this.file.then(corps);
+    this.file = suite.catch(() => undefined);
+    return suite;
+  }
+
   executer<T>(corps: () => Promise<T> | T): Promise<T> {
-    const suite = this.file.then(async () => {
+    return this.enFile(async () => {
       const retours = this.stockages().map((s) => s.instantane());
       try {
         return await corps();
@@ -76,8 +83,6 @@ export class Transactions {
         throw erreur;
       }
     });
-    this.file = suite.catch(() => undefined);
-    return suite;
   }
 }
 
