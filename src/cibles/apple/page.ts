@@ -151,6 +151,8 @@ export class GenerateurPage implements HotePage {
         if (!choisis.has(e.nom)) return e;
         const de = e.type.genre === 'liste' ? e.type.de : e.type;
         const type: TypeValeur = de.genre === 'fiche' ? { ...de, fichier: FICHIER_CHOISI } : { genre: 'fiche', champs: [], fichier: FICHIER_CHOISI };
+        // « variable videos = [] » pour un seul fichier choisi : la variable part vide, comme avec « rien ».
+        if (e.type.genre !== 'liste' && e.initiale.type === 'liste') return { ...e, type, facultatif: true, initiale: { type: 'rien' } as Valeur };
         return { ...e, type: e.type.genre === 'liste' ? { genre: 'liste', de: type } : type };
       }),
     };

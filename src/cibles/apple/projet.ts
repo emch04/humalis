@@ -451,6 +451,8 @@ function routesSwift(application: Application, app: ContexteApple, entree: Ecran
     // Une page sans entete et en pleine fenetre occupe aussi toute la fenêtre, sans barre latérale.
     const pagesConnexion = application.ecrans.filter((ecran) => /"type":"connexion(Google|Apple)?"/.test(JSON.stringify(ecran)) || (ecran.sansEntete && ecran.pleineFenetre)).map((ecran) => `.${nomRoute(ecran.nom)}`);
     e.ligne(pagesConnexion.length ? `var sansRetour: Bool { switch self { case ${pagesConnexion.join(', ')}: return true; default: return false } }` : 'var sansRetour: Bool { false }');
+    // Le nom de la page, sans ses paramètres : l'en-tête et le pied se cachent selon lui.
+    e.ligne(`var pageHumalis: String { switch self { ${application.ecrans.map((ecran) => `case .${nomRoute(ecran.nom)}: return ${chaineSwift(nomRoute(ecran.nom))}`).join('; ')} } }`);
     e.ligne();
     e.ligne('/** La vue de chaque page ; une sous-page se montre dans sa page parente. */');
     e.bloc('@MainActor @ViewBuilder var vue: some View {', () => {
@@ -634,7 +636,8 @@ function baseDuSite(application: Application): string {
 function applicationSwift(nom: string, nomAffiche: string, entree: Ecran, disposition: Disposition, polices: { fichier: string; nom: string }[], policeTexte?: string, notifications = false, fonds: { dessin?: { largeur: number; hauteur: number; barre: boolean; barreVisible?: boolean[] }; barreLaterale?: string; liens?: boolean; domaine?: boolean; envois?: boolean; arrierePlan?: boolean; locales?: boolean; compteSecurise?: boolean; onglets?: { titre: string; route: string; icone: string }[]; menus?: ReturnType<typeof commandesSwift>['menus']; reglages?: string; formes?: FormesProduites['app'] } = {}): string {
   // Par la route, et non la page directement : une page d'entrée réservée garde sa protection.
   const racine = entree.reservee ? 'Route.accueilHumalis.vue' : `${nomPage(entree.nom)}()`;
-  const sans = (liste: string[]) => (liste.length ? `![${liste.map((r) => `Route.${r}`).join(', ')}].contains(Routeur.commun.chemin.last ?? .accueilHumalis)` : 'true');
+  // Par le nom de la page : une page qui prend un filtre a une route à paramètre, qu'on ne peut pas comparer.
+  const sans = (liste: string[]) => (liste.length ? `![${liste.map((r) => chaineSwift(r)).join(', ')}].contains((Routeur.commun.chemin.last ?? .accueilHumalis).pageHumalis)` : 'true');
   const entete = disposition.entete;
   const pied = disposition.pied;
   const menu = disposition.menu && disposition.menu.length > 0 ? disposition.menu : undefined;
