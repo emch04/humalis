@@ -1342,6 +1342,7 @@ final class SuiviVueWebHumalis: NSObject, WKNavigationDelegate {
     }
 }
 
+@MainActor
 private func nouvelleVueWebHumalis(_ suivi: SuiviVueWebHumalis) -> WKWebView {
     let configuration = WKWebViewConfiguration()
     // Le magasin par défaut garde la session sur l'appareil, comme un navigateur.
@@ -1353,6 +1354,7 @@ private func nouvelleVueWebHumalis(_ suivi: SuiviVueWebHumalis) -> WKWebView {
     return vue
 }
 
+@MainActor
 private func chargerHumalis(_ vue: WKWebView, _ url: URL, _ suivi: SuiviVueWebHumalis) {
     guard suivi.adresseChargee != url else { return }
     suivi.adresseChargee = url
