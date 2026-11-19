@@ -108,6 +108,11 @@ describe('« creer mon compte avec … et … »', () => {
     expect(action!.champs).toBeUndefined();
   });
 
+  it('s’écrit aussi avec l’accent, comme dans le guide court : « créer mon compte »', () => {
+    const [action] = actions(sansErreur(source({ pages: [...inscription('créer mon compte avec champ "Email" et champ "Mot de passe" avec nom = champ "Nom"'), '', ...CONFIRMATION] })), 'creationCompte');
+    expect(action).toMatchObject({ type: 'creationCompte', champs: [{ champ: 'nom' }] });
+  });
+
   it('avec des champs du compte : « avec nom = champ "Nom" »', () => {
     const [action] = actions(sansErreur(source({ pages: [...inscription('creer mon compte avec champ "Email" et champ "Mot de passe" avec nom = champ "Nom"'), '', ...CONFIRMATION] })), 'creationCompte');
     expect(action!.champs).toMatchObject([{ champ: 'nom', valeur: { type: 'champ' } }]);
