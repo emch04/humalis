@@ -8,6 +8,9 @@ import { genererProjetApple } from '../src/cibles/apple/projet.js';
 import { genererProjetAndroid } from '../src/cibles/android/projet.js';
 import { genererProjetWindows } from '../src/cibles/windows/projet.js';
 import { programme } from './analyse/aide.js';
+import { chercherIcone } from '../src/vocabulaire/icones.js';
+import { FORMES_LUCIDE } from '../src/cibles/icones-donnees.js';
+import { SYMBOLES } from '../src/cibles/apple/icones.js';
 
 /**
  * Les petites phrases demandées par une vraie application (une bibliothèque de mangas et de vidéos) :
@@ -155,5 +158,39 @@ describe('« bouton "Reprendre" vers "lecteur" »', () => {
   it('« vers » ne vaut que pour un lien ou un bouton', () => {
     expect(erreurs(programme('page "accueil" :', '>titre "Accueil" vers "lecteur"', '', 'page "lecteur" :', '>titre "Lecteur"')))
       .toEqual(['2 : « vers "lecteur" » s\'applique à un lien ou à un bouton, pas à un titre.']);
+  });
+});
+
+describe('les icônes du lecteur vidéo', () => {
+  const attendues: [string, string, string, string][] = [
+    // nom écrit, nom canonique, Lucide, SF Symbol
+    ['sous-titres', 'sous_titres', 'captions', 'captions.bubble'],
+    ['reculer', 'reculer', 'rewind', 'backward'],
+    ['avancer', 'avancer', 'fast-forward', 'forward'],
+    ['plein-ecran', 'plein_ecran', 'maximize', 'arrow.up.left.and.arrow.down.right'],
+    ['plein écran', 'plein_ecran', 'maximize', 'arrow.up.left.and.arrow.down.right'],
+    ['lecture', 'lecture_media', 'play', 'play'],
+    ['marque-page', 'signet', 'bookmark', 'bookmark'],
+  ];
+  it('existent, avec leur dessin et leur équivalent Apple', () => {
+    for (const [ecrit, nom, lucide, symbole] of attendues) {
+      expect(chercherIcone(ecrit)?.nom, ecrit).toBe(nom);
+      expect(chercherIcone(ecrit)?.lucide, ecrit).toBe(lucide);
+      expect(FORMES_LUCIDE[lucide], lucide).toBeTruthy();
+      expect(SYMBOLES[nom], nom).toBe(symbole);
+    }
+  });
+  it('se dessinent sur chaque cible', () => {
+    const c = cibles(programme('page "accueil" :', '>titre "Lecteur"', '>bouton icone "sous-titres" avec nom "Sous-titres"', '>bouton "Reculer" avec icone "reculer"', '>bouton icone "plein-ecran" avec nom "Plein écran"', '>bouton icone "lecture" avec nom "Lecture"'));
+    expect(c.web).toContain('CaptionsIcon');
+    expect(c.web).toContain('RewindIcon');
+    expect(c.web).toContain('MaximizeIcon');
+    expect(c.web).toContain('PlayIcon');
+    expect(c.statique).toContain('M7 15h4M15 15h2M7 11h2M13 11h4');
+    expect(c.apple).toContain('Image(systemName: "captions.bubble")');
+    expect(c.apple).toContain('Image(systemName: "backward")');
+    expect(c.android).toContain('val sousTitres by lazy { icone("sous_titres", ');
+    expect(c.windows).toContain('["sous_titres"] = "\\uE7F0"');
+    expect(c.windows).toContain('["plein_ecran"] = "\\uE740"');
   });
 });

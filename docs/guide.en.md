@@ -1025,6 +1025,21 @@ page "home" :
         afficher "Sam's profile"
 ```
 
+For an audio or video player, the icons `lecture` (play), `pause`, `reculer`
+(rewind), `avancer` (fast forward), `sous-titres` (captions), `plein-ecran`
+(full screen) and `marque-page` (bookmark):
+
+```humalis
+page "player" :
+    titre "Episode 1"
+    ligne :
+        bouton icone "reculer" avec nom "Back 10 seconds"
+        bouton icone "lecture" avec nom "Play"
+        bouton icone "avancer" avec nom "Forward 10 seconds"
+        bouton icone "sous-titres" avec nom "Captions"
+        bouton icone "plein-ecran" avec nom "Full screen"
+```
+
 ### Tabs, collapsible sections and carousel
 
 ```humalis

@@ -212,6 +212,8 @@ public static class Icones
         ["deconnexion"] = "", ["connexion"] = "", ["image"] = "", ["fichier"] = "", ["dossier"] = "", ["carte"] = "",
         ["lieu"] = "", ["argent"] = "", ["camion"] = "", ["livraison"] = "", ["lien"] = "", ["copier"] = "",
         ["actualiser"] = "", ["filtre"] = "", ["graphique"] = "", ["notification"] = "", ["cloche"] = "", ["oeil"] = "", ["lecture"] = "", ["pause"] = "",
+        // Le lecteur vidéo (Segoe Fluent Icons : Play, Pause, Rewind, FastForward, CC, FullScreen, Bookmarks).
+        ["lecture_media"] = "\uE768", ["reculer"] = "\uEB9E", ["avancer"] = "\uEB9D", ["sous_titres"] = "\uE7F0", ["plein_ecran"] = "\uE740", ["signet"] = "\uE8A4",
         // Les réunions et les appels (Segoe Fluent Icons : Microphone, MicOff, Video, Project, NUIFPPressHand, Phone, HangUp).
         ["micro"] = "\uE720", ["micro_coupe"] = "\uEC54", ["video"] = "\uE714", ["video_coupee"] = "\uE714", ["camera"] = "\uE722",
         ["partage_ecran"] = "\uEBC6", ["partage_ecran_arrete"] = "\uEBC6", ["main"] = "\uEB8A", ["main_levee"] = "\uEB8A", ["decrocher"] = "\uE717", ["raccrocher"] = "\uE778",

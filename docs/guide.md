@@ -994,6 +994,20 @@ page "accueil" :
         afficher "Profil de Camille"
 ```
 
+Pour un lecteur de son ou de vidéo, les icônes `lecture`, `pause`, `reculer`,
+`avancer`, `sous-titres`, `plein-ecran` et `marque-page` :
+
+```humalis
+page "lecteur" :
+    titre "Épisode 1"
+    ligne :
+        bouton icone "reculer" avec nom "Reculer de 10 secondes"
+        bouton icone "lecture" avec nom "Lecture"
+        bouton icone "avancer" avec nom "Avancer de 10 secondes"
+        bouton icone "sous-titres" avec nom "Sous-titres"
+        bouton icone "plein-ecran" avec nom "Plein écran"
+```
+
 ### Onglets, menus dépliants et carrousel
 
 ```humalis
