@@ -1339,7 +1339,7 @@ export const VOCABULAIRE: readonly EntreeVocabulaire[] = [
     contextes: ['instruction'],
     cibles: ecran('<button type="button">', '<button type="button">'),
     couvre: ['html:button', 'rn:Pressable', 'rn:Button', 'rn:TouchableOpacity'],
-    description: 'Un bouton sur lequel on peut cliquer ou appuyer. « bouton "Reprendre" vers "lecteur" » mène à une page, comme un lien, avec les mêmes paramètres (« vers "produit" avec id p.id »).',
+    description: 'Un bouton sur lequel on peut cliquer ou appuyer. « bouton "Reprendre" vers "lecteur" » mène à une page, comme un lien, avec les mêmes paramètres (« vers "produit" avec id p.id ») ; « vers "https://…" » ouvre le site dans un nouvel onglet (le navigateur, sur les apps), en https seulement.',
     exemple: PAGE('    bouton "Valider" avec fond vert'),
     statut: 'supporte',
     etape: 0,

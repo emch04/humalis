@@ -857,7 +857,9 @@ class GenerateurEcran {
           this.besoins.navigation = true;
           if (action.continuer) this.besoins.apres = true;
           const page = texteLitteral(action.ecran);
-          if (page === undefined) {
+          if (action.nouvelOnglet) {
+            this.besoins.aides.add('ouvrirExterne');
+          } else if (page === undefined) {
             // Une adresse reçue : page ou adresse externe, vérifiée au moment d'y aller.
             this.besoins.aides.add('allerVers');
             this.besoins.messages = true;
@@ -1371,6 +1373,12 @@ class GenerateurEcran {
           break;
         case 'navigation': {
           const page = texteLitteral(action.ecran);
+          // « bouton "Acheter" vers "https://…" » : le site s'ouvre dans un nouvel onglet (https vérifié à la compilation).
+          if (action.nouvelOnglet) {
+            const adresse = page !== undefined ? chaine(page) : `String(${adresseEncodee(action.ecran, this.contexte)})`;
+            e.ligne(this.rendu.ouvrirExterne ? this.rendu.ouvrirExterne(adresse) : `ouvrirExterne(${adresse}, true);`);
+            break;
+          }
           if (page === undefined) {
             // Une adresse reçue (le whatsappUrl d'une API) : une page, ou une adresse permise ; sinon refusée avec un message.
             // Une adresse externe écrite avec des trous (« https://wa.me/…?text={message} ») : ses valeurs sont encodées.

@@ -1482,6 +1482,10 @@ class AnalysePage {
     } else if (element.cible !== undefined) {
       this.pageCible(element.cible, element.ligne);
       const lue = lireCible(element.cible);
+      // « bouton "Acheter" vers "https://…" » : un bouton ouvre un site, comme la vue web, en https seulement.
+      if (element.element === 'bouton' && lue.externe && !/^https:\/\/[^\s/{}]/i.test(element.cible.trim())) {
+        this.erreur(`un bouton ouvre seulement une adresse https:// (ici « ${element.cible.trim()} ») : pour un courriel, un téléphone ou une adresse http, écrivez un lien : lien "…" vers "…".`, element.ligne);
+      }
       if (element.cibleParties) this.typeDe({ type: 'Chaine', parties: element.cibleParties, ligne: element.ligne });
       if (lue.page !== undefined) this.argumentsPage(lue.page, element.arguments ?? [], `${element.element} … vers`, element.ligne);
       else if (element.arguments?.length) {

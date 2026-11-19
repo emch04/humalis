@@ -385,6 +385,19 @@ page "volume" avec parametre id :
     titre "Volume {id}"
 ```
 
+Towards an `https://` address, the button opens the site: in a new tab on the
+web, in the device's browser in the apps. The address's `{…}` read the page's
+variables. A button opens `https://` only: an email, a phone number or an
+`http://` address go through a link.
+
+```humalis
+page "series" :
+    variable series = "Frieren"
+    titre "Frieren"
+    bouton "Buy volume 1" vers "https://example.com/frieren/volume-1"
+    bouton "Search elsewhere" vers "https://example.com/search?q={series}"
+```
+
 Without quotes, `vers` reads the address from a variable or from a field of a
 record (`fiche`):
 

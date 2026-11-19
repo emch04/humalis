@@ -803,6 +803,7 @@ export const CODES_DES_GABARITS: readonly (readonly [string, string])[] = [
   ["«…» se règle sur un bloc, une ligne, une colonne, une grille ou une section, pas sur des onglets : posez-le sur un bloc à l'intérieur.", "HUM-0816"],
   ["«…» prend ici un nombre écrit (maximum 0) : seule une progression lit son maximum dans une valeur.", "HUM-0817"],
   ["le maximum d'une progression est un nombre : «…» est un texte.", "HUM-0818"],
+  ["un bouton ouvre seulement une adresse https:// (ici «…») : pour un courriel, un téléphone ou une adresse http, écrivez un lien : lien \"…\" vers \"…\".", "HUM-0819"],
 ];
 
 export const CODES_DES_MOTIFS: readonly (readonly [string, string])[] = [
@@ -909,6 +910,7 @@ export const CODES_DES_MOTIFS: readonly (readonly [string, string])[] = [
   ["on écrit : quand on partage vers l’application", "HUM-0640"],
   ["gardent chacun leurs comptes : un seul service", "HUM-0725"],
   ["a déjà tous les droits sur ses propres données", "HUM-0731"],
+  ["un bouton ouvre seulement une adresse https://", "HUM-0819"],
   ["« vibrer » ne s'utilise que dans un événement", "HUM-0077"],
   ["n'est pas déclaré. Ajoutez en haut du fichier", "HUM-0141"],
   ["« au defilement » suit le nom d’une animation", "HUM-0282"],

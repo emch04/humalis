@@ -535,13 +535,16 @@ class Construction {
           noeuds.push(noeud);
           // « bouton "Reprendre" vers "lecteur" » : un clic qui fait « rediriger vers "lecteur" », avec ses paramètres.
           if (instruction.element === 'bouton' && instruction.cible !== undefined && noeud.type === 'element') {
+            // « bouton "Acheter" vers "https://…" » : le site s'ouvre à côté ; ses {…} lisent les variables de la page.
+            const externe = lireCible(instruction.cible).externe;
             gestionnaires.push({
               declencheur: 'clic',
               cibles: [noeud.id],
               actions: [{
                 type: 'navigation',
-                ecran: { type: 'texte', parties: [{ texte: instruction.cible }] },
+                ecran: externe && instruction.cibleParties ? this.valeur({ type: 'Chaine', parties: instruction.cibleParties, ligne: instruction.ligne }) : { type: 'texte', parties: [{ texte: externe ? instruction.cible.trim() : instruction.cible }] },
                 ...(instruction.arguments?.length ? { arguments: instruction.arguments.map((a) => ({ nom: a.nom, valeur: this.valeur(a.valeur) })) } : {}),
+                ...(externe ? { nouvelOnglet: true as const } : {}),
               }],
               ligne: instruction.ligne,
             });

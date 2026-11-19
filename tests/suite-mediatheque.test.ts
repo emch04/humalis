@@ -364,3 +364,43 @@ describe('« progression lus avec maximum serie.tomes » : un maximum qui vient 
     ]);
   });
 });
+
+describe('« bouton "Acheter" vers "https://…" » : le bouton ouvre le site', () => {
+  const source = programme('page "fiche" :', '>titre "Fiche"', '>bouton "Acheter le tome 1" vers "https://exemple.fr/frieren/tome-1"');
+
+  it('passe dans la RI : un clic qui ouvre l’adresse dans un nouvel onglet', () => {
+    const page = compile(source).ecrans[0]!;
+    expect(page.gestionnaires).toMatchObject([{ declencheur: 'clic', cibles: ['bouton_acheter_le_tome_1'], actions: [{ type: 'navigation', ecran: { type: 'texte', parties: [{ texte: 'https://exemple.fr/frieren/tome-1' }] }, nouvelOnglet: true }] }]);
+  });
+
+  it('ouvre un nouvel onglet sur le web, le navigateur par défaut sur les apps', () => {
+    const c = cibles(source);
+    for (const code of [c.web, c.bureau]) {
+      expect(code).toContain("ouvrirExterne('https://exemple.fr/frieren/tome-1', true);");
+      expect(code).toContain("if (nouvelOnglet) window.open(adresse, '_blank', 'noopener,noreferrer');");
+    }
+    // Le bureau envoie la nouvelle fenêtre au navigateur par défaut.
+    expect(c.bureau).toContain('if (adresseExterne(url)) void shell.openExternal(url);');
+    expect(c.statique).toContain("window.open('https://exemple.fr/frieren/tome-1', '_blank', 'noopener,noreferrer');");
+    expect(c.moteur).toContain("window.open('https://exemple.fr/frieren/tome-1', '_blank', 'noopener,noreferrer');");
+    expect(c.apple).toContain('ouvrirExterne("https://exemple.fr/frieren/tome-1")');
+    expect(c.android).toContain('ouvrirExterne("https://exemple.fr/frieren/tome-1")');
+    expect(c.windows).toContain('Routeur.AllerAdresse("https://exemple.fr/frieren/tome-1")');
+  });
+
+  it('une adresse avec des {…} lit les variables de la page, encodées', () => {
+    const c = cibles(programme('page "fiche" :', '>titre "Fiche"', '>variable serie = "Frieren & co"', '>bouton "Acheter" vers "https://exemple.fr/recherche?q={serie}"'));
+    expect(c.web).toContain("ouvrirExterne(String(`https://exemple.fr/recherche?q=${encodeURIComponent(String(serie ?? ''))}`), true);");
+    expect(c.statique).toContain("{ const vers = adresseDe(`https://exemple.fr/recherche?q=${serie}`); if (vers) window.open(vers, '_blank', 'noopener,noreferrer'); }");
+    expect(c.moteur).toContain("window.open(String(`https://exemple.fr/recherche?q=${encodeURIComponent(`${serie.v}`)}`), '_blank', 'noopener,noreferrer');");
+    for (const code of [c.web, c.statique, c.moteur, c.apple, c.android, c.windows]) expect(code).not.toContain('q={serie}');
+  });
+
+  it('seulement https://', () => {
+    expect(erreurs(programme('page "fiche" :', '>titre "Fiche"', '>bouton "Écrire" vers "mailto:contact@exemple.fr"'))).toEqual([
+      '3 : un bouton ouvre seulement une adresse https:// (ici « mailto:contact@exemple.fr ») : pour un courriel, un téléphone ou une adresse http, écrivez un lien : lien "…" vers "…".',
+    ]);
+    expect(erreurs(programme('page "fiche" :', '>titre "Fiche"', '>bouton "Voir" vers "http://exemple.fr"'))).toHaveLength(1);
+    expect(erreurs(programme('page "fiche" :', '>titre "Fiche"', '>variable adresse = "https://exemple.fr"', '>bouton "Voir" vers "{adresse}"'))).toHaveLength(1);
+  });
+});

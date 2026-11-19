@@ -308,6 +308,11 @@ export class GenerateurMoteur extends GenerateurPage {
           break;
         case 'navigation': {
           const page = texteLitteral(action.ecran);
+          // « bouton "Acheter" vers "https://…" » : le site s'ouvre dans un nouvel onglet (https vérifié à la compilation).
+          if (action.nouvelOnglet) {
+            e.ligne(`window.open(${page !== undefined ? chaine(page) : `String(${this.adresseEncodee(action.ecran)})`}, '_blank', 'noopener,noreferrer');`);
+            break;
+          }
           if (page === undefined) {
             // Une adresse reçue : une page, ou une adresse permise ; naviguer refuse le reste avec un message.
             const ecrite = action.ecran.type === 'texte' && action.ecran.parties[0] && 'texte' in action.ecran.parties[0] && lireCible(action.ecran.parties[0].texte).externe;

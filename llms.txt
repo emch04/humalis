@@ -501,6 +501,7 @@ serveur "boutique" :
 - HUM-0816 « avec style … si … » sur des onglets, un déroulant ou un menu : se règle sur un bloc, une ligne, une colonne, une grille ou une section
 - HUM-0817 Un maximum lu dans une valeur ailleurs que sur une progression : seule une progression lit son maximum dans une valeur
 - HUM-0818 Le maximum d’une progression qui n’est pas un nombre : le maximum d'une progression est un nombre
+- HUM-0819 Un bouton vers une adresse qui n’est pas https:// : un bouton ouvre seulement une adresse https://
 - HUM-0048 Un bouton à icône seule sans nom : a besoin d'un nom
 - HUM-0049 Une option sans valeur : une valeur est attendue pour le style
 - HUM-0050 Une comparaison inconnue : comparaison inconnue

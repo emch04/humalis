@@ -751,6 +751,12 @@ ${prise}${code}}
           break;
         case 'navigation': {
           const page = texteLitteral(action.ecran);
+          // « bouton "Acheter" vers "https://…" » : le site s'ouvre dans un nouvel onglet (https vérifié à la compilation).
+          if (action.nouvelOnglet) {
+            if (page !== undefined) e.ligne(`window.open(${chaine(page)}, '_blank', 'noopener,noreferrer');`);
+            else e.ligne(`{ const vers = ${this.adresse(action.ecran)}; if (vers) window.open(vers, '_blank', 'noopener,noreferrer'); }`);
+            break;
+          }
           const vers = action.arguments && page !== undefined ? this.adresseAvec(page, action.arguments) : this.adresse(action.ecran);
           // Une adresse variable peut être refusée (javascript:…) : adresseDe rend alors undefined, rien ne s'ouvre.
           if (vers === 'undefined') e.ligne('// Adresse refusée : seuls https, http, mailto et tel quittent le site.');

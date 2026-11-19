@@ -746,6 +746,20 @@ page "fiche" :
     progression lus avec maximum tomes
 `),
     'le maximum d\'une progression est un nombre'),
+  e('bouton-vers-adresse-pas-https', 'sens', 'Un bouton vers une adresse qui n’est pas https://',
+    'Un bouton ouvre un site dans un nouvel onglet (le navigateur, sur les apps), et seulement en https://, comme la vue web. Un courriel, un téléphone ou une adresse http passent par un lien.',
+    'Écris l’adresse en https://, ou fais-en un lien : lien "Nous écrire" vers "mailto:contact@exemple.fr".',
+    p(`
+page "contact" :
+    titre "Contact"
+    bouton "Nous écrire" vers "mailto:contact@exemple.fr"
+`),
+    p(`
+page "contact" :
+    titre "Contact"
+    lien "Nous écrire" vers "mailto:contact@exemple.fr"
+`),
+    'un bouton ouvre seulement une adresse https://'),
   e('bouton-icone-sans-nom', 'grammaire', 'Un bouton à icône seule sans nom',
     'Un bouton qui ne montre qu\'une icône a besoin d\'un nom : c\'est ce que lit le lecteur d\'écran, et ce que vise « quand l\'utilisateur clique sur ».',
     'Ajoute le nom : bouton icone "fermer" avec nom "Fermer la fenêtre".',

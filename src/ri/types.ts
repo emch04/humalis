@@ -882,7 +882,8 @@ type ActionSeule =
   /** « confirmer "…" : … sinon : … » : une question, Oui ou Non. */
   | { type: 'confirmation'; question: Valeur; oui: string; non: string; alors: Action[]; sinon: Action[] }
   | { type: 'visibilite'; ids: string[]; visible: boolean }
-  | { type: 'navigation'; ecran: Valeur; arguments?: ArgumentsPage; continuer?: boolean }
+  /** `nouvelOnglet` : « bouton "Acheter" vers "https://…" » ouvre le site à côté (un nouvel onglet, le navigateur des apps). */
+  | { type: 'navigation'; ecran: Valeur; arguments?: ArgumentsPage; continuer?: boolean; nouvelOnglet?: true }
   /** « changer categorie par "costumes" » : change le filtre dans l'adresse (rien l'enlève). */
   | { type: 'filtre'; nom: string; valeur: Valeur }
   /** « revenir » : le retour du navigateur ; avec `vers`, la page où aller si l'on n'a pas d'historique. */

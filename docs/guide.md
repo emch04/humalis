@@ -375,6 +375,19 @@ page "tome" avec parametre id :
     titre "Tome {id}"
 ```
 
+Vers une adresse `https://`, le bouton ouvre le site : dans un nouvel onglet
+sur le web, dans le navigateur de l'appareil sur les applications. Les `{…}` de
+l'adresse lisent les variables de la page. Un bouton n'ouvre que `https://` :
+un courriel, un téléphone ou une adresse `http://` passent par un lien.
+
+```humalis
+page "fiche" :
+    variable serie = "Frieren"
+    titre "Frieren"
+    bouton "Acheter le tome 1" vers "https://exemple.fr/frieren/tome-1"
+    bouton "Chercher ailleurs" vers "https://exemple.fr/recherche?q={serie}"
+```
+
 Sans guillemets, `vers` lit l'adresse dans une variable ou dans le champ d'une
 fiche :
 
