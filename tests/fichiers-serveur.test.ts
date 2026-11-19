@@ -246,10 +246,17 @@ describe('les cibles', () => {
     expect(bureau).toContain(`televerser(choisi, '/api/tomes'`);
   });
 
-  it('Apple, Android et Windows refusent clairement, avec la ligne', () => {
+  it('Apple envoie au serveur du projet (tests/apple-envoi-fichier.test.ts)', () => {
+    const a = compile(MEDIAS);
+    const produit = genererProjetApple(a, { nom: 'essai', source: 'essai.humalis' });
+    expect(produit.diagnostics.filter((d) => d.gravite === 'erreur')).toEqual([]);
+    expect([...produit.fichiers.values()].join('\n')).toContain('Serveur.commun.televerser(choisi, vers: "/api/tomes"');
+  });
+
+  it('Android et Windows refusent clairement, avec la ligne', () => {
     const a = compile(MEDIAS);
     const options = { nom: 'essai', source: 'essai.humalis' };
-    for (const produit of [genererProjetApple(a, options), genererProjetAndroid(a, options), genererProjetWindows(a, options)]) {
+    for (const produit of [genererProjetAndroid(a, options), genererProjetWindows(a, options)]) {
       const refus = produit.diagnostics.filter((d) => d.gravite === 'erreur');
       expect(refus).toHaveLength(1);
       expect(refus[0]).toMatchObject({ ligne: 22 });

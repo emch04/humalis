@@ -689,9 +689,11 @@ export class EcrivainActions {
     const suivi = a.suivi !== undefined ? this.variable(a.suivi) : undefined;
     const resultat = a.resultat !== undefined ? this.variable(a.resultat) : undefined;
     const options = [
-      // Sans source : le serveur Humalis lui-même, avec la session (les pièces jointes d'une discussion).
+      // Sans source : le serveur du projet, avec la session (une route dont la donnée a un champ fichier, les pièces jointes d'une discussion).
       a.source ? `source: Sources.${nomSwift(a.source)}` : 'source: nil',
       a.corpsBrut ? 'corpsBrut: true' : `champ: ${chaineSwift(a.champ)}`,
+      // Les autres champs de la fiche, dans le même formulaire, nommés comme sur le web.
+      ...(a.serveurDuProjet && a.champs?.length ? [`champs: [${a.champs.map((ch) => `${chaineSwift(ch.champ)}: ${enValeurSwift(this.x(ch.valeur).code)}`).join(', ')}]`] : []),
       ...(suivi ? [`progression: { ${suivi.code} = $0 }`] : []),
     ].join(', ');
     const type = resultat ? this.v.types.swift(resultat.type) : 'ValeurHumalis';

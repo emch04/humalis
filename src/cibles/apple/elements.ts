@@ -712,7 +712,13 @@ struct ChoixFichierHumalis: View {
     private var types: [UTType] {
         let lus = familles.flatMap(\.mime).compactMap { UTType(mimeType: $0) }
             + familles.flatMap(\.extensions).compactMap { UTType(filenameExtension: String($0.dropFirst())) }
-        return lus.isEmpty ? [.data] : lus
+        if lus.isEmpty { return [.data] }
+        // Une extension que le système ne connaît pas (.cbz, .cbr) a un type « dynamique », que le sélecteur de
+        // l'iPhone peut griser : il montre alors tous les fichiers, et « recevoir » refuse ceux d'une autre extension.
+        #if os(iOS)
+        if lus.contains(where: \.isDynamic) { return lus + [.data] }
+        #endif
+        return lus
     }
 
     /// « un fichier .cbz, .cbr ou .pdf » pour une famille d'extensions, « une image » pour les autres.

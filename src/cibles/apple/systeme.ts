@@ -807,43 +807,102 @@ struct SourceHumalis: Sendable {
         do { try await telechargerBonOuEchouer(adresse, id: id) } catch { dire(error) }
     }
 
-    /** « envoyer fichier … » : le fichier seul, ou un formulaire ; la progression va de 0 à 100. */
-    func televerserOuEchouer<T: Decodable>(_ fichier: FichierChoisi?, vers adresse: String, comme type: T.Type, source: SourceHumalis?, corpsBrut: Bool = false, champ: String = "fichier", progression: (@MainActor (Double) -> Void)? = nil) async throws -> T? {
+    /**
+     * « envoyer fichier … » : le fichier seul, ou un formulaire (les autres champs de la fiche, puis le fichier) ;
+     * la progression va de 0 à 100. Le corps part d'un fichier : un gros tome n'est jamais chargé en mémoire.
+     */
+    func televerserOuEchouer<T: Decodable>(_ fichier: FichierChoisi?, vers adresse: String, comme type: T.Type, source: SourceHumalis?, corpsBrut: Bool = false, champ: String = "fichier", champs: [String: ValeurHumalis] = [:], progression: (@MainActor (Double) -> Void)? = nil) async throws -> T? {
         guard let fichier else { throw ErreurHumalis.refus("Choisissez d'abord un fichier.") }
         var r = try requete(adresse, methode: "POST", id: nil, envoi: nil, source: source, filtres: [])
-        // Le serveur Humalis lui-même : l'envoi part avec la session.
+        // Le serveur du projet : l'envoi part avec la session (ou le jeton CSRF d'un visiteur).
         if source == nil { r = await identifiee(r) }
-        guard let contenu = try? Data(contentsOf: fichier.url) else { throw ErreurHumalis.refus("Le fichier n'a pas pu être lu.") }
-        let corps: Data
+        let corps: URL
+        let temporaire: Bool
         if corpsBrut {
             r.setValue(fichier.mime, forHTTPHeaderField: "Content-Type")
-            corps = contenu
+            corps = fichier.url
+            temporaire = false
         } else {
             let limite = "humalis-\(UUID().uuidString)"
             r.setValue("multipart/form-data; boundary=\(limite)", forHTTPHeaderField: "Content-Type")
-            var morceau = Data()
-            morceau.append(Data("--\(limite)\r\nContent-Disposition: form-data; name=\"\(champ)\"; filename=\"\(fichier.nom)\"\r\nContent-Type: \(fichier.mime)\r\n\r\n".utf8))
-            morceau.append(contenu)
-            morceau.append(Data("\r\n--\(limite)--\r\n".utf8))
-            corps = morceau
+            corps = try formulaire(fichier, champ: champ, champs: champs, limite: limite)
+            temporaire = true
         }
+        defer { if temporaire { try? FileManager.default.removeItem(at: corps) } }
         progression?(0)
         let suivi = SuiviEnvoi { valeur in Task { @MainActor in progression?(valeur) } }
-        let reponse: URLResponse
-        let donnees: Data
-        do { (donnees, reponse) = try await session.upload(for: r, from: corps, delegate: suivi) }
-        catch { throw ErreurHumalis.refus(pasDeReponse) }
-        guard let http = reponse as? HTTPURLResponse else { throw ErreurHumalis.refus(pasDeReponse) }
+        var (donnees, http) = try await envoyer(corps, r, suivi: suivi)
+        // Une session expirée : elle se renouvelle et l'envoi repart une fois (le serveur a refusé avant de garder le fichier).
+        if http.statusCode == 401, source == nil, await Session.commun.renouveler(), let jeton = Session.commun.jeton {
+            r.setValue("Bearer \(jeton)", forHTTPHeaderField: "Authorization")
+            progression?(0)
+            (donnees, http) = try await envoyer(corps, r, suivi: suivi)
+        }
         guard (200..<300).contains(http.statusCode) else { throw refus(donnees, code: http.statusCode, source: source) }
         progression?(100)
+        // Le serveur du projet répond la fiche créée ; une source, ce que son enveloppe désigne.
         guard let lue = try? JSONDecoder().decode(ValeurHumalis.self, from: donnees) else { return nil }
         return Serveur.decoder(suivre(lue, source?.enveloppe), T.self)
     }
 
-    func televerser<T: Decodable>(_ fichier: FichierChoisi?, vers adresse: String, comme type: T.Type, source: SourceHumalis?, corpsBrut: Bool = false, champ: String = "fichier", progression: (@MainActor (Double) -> Void)? = nil) async -> T? {
-        do { return try await televerserOuEchouer(fichier, vers: adresse, comme: type, source: source, corpsBrut: corpsBrut, champ: champ, progression: progression) }
+    /** Un envoi depuis un fichier, avec sa progression. */
+    private func envoyer(_ corps: URL, _ r: URLRequest, suivi: SuiviEnvoi) async throws -> (Data, HTTPURLResponse) {
+        let reponse: URLResponse
+        let donnees: Data
+        do { (donnees, reponse) = try await session.upload(for: r, fromFile: corps, delegate: suivi) }
+        catch { throw ErreurHumalis.refus(pasDeReponse) }
+        guard let http = reponse as? HTTPURLResponse else { throw ErreurHumalis.refus(pasDeReponse) }
+        return (donnees, http)
+    }
+
+    /** Le formulaire multipart, écrit dans un fichier temporaire : les autres champs d'abord, puis le fichier, recopié par morceaux. */
+    private func formulaire(_ fichier: FichierChoisi, champ: String, champs: [String: ValeurHumalis], limite: String) throws -> URL {
+        let url = FileManager.default.temporaryDirectory.appendingPathComponent("envoi-\(UUID().uuidString)")
+        guard FileManager.default.createFile(atPath: url.path, contents: nil), let sortie = try? FileHandle(forWritingTo: url) else {
+            throw ErreurHumalis.refus("Le fichier n'a pas pu être préparé pour l'envoi.")
+        }
+        defer { try? sortie.close() }
+        guard let entree = try? FileHandle(forReadingFrom: fichier.url) else {
+            try? FileManager.default.removeItem(at: url)
+            throw ErreurHumalis.refus("Le fichier n'a pas pu être lu.")
+        }
+        defer { try? entree.close() }
+        do {
+            // Les autres champs d'abord : le serveur les a déjà quand le fichier arrive.
+            for (nom, valeur) in champs.sorted(by: { $0.key < $1.key }) {
+                guard let texte = texteDeChamp(valeur) else { continue }
+                try sortie.write(contentsOf: Data("--\(limite)\r\nContent-Disposition: form-data; name=\"\(nomDeFormulaire(nom))\"\r\n\r\n\(texte)\r\n".utf8))
+            }
+            try sortie.write(contentsOf: Data("--\(limite)\r\nContent-Disposition: form-data; name=\"\(nomDeFormulaire(champ))\"; filename=\"\(nomDeFormulaire(fichier.nom))\"\r\nContent-Type: \(fichier.mime)\r\n\r\n".utf8))
+            while let morceau = try entree.read(upToCount: 1_048_576), !morceau.isEmpty { try sortie.write(contentsOf: morceau) }
+            try sortie.write(contentsOf: Data("\r\n--\(limite)--\r\n".utf8))
+        } catch {
+            try? FileManager.default.removeItem(at: url)
+            throw ErreurHumalis.refus("Le fichier n'a pas pu être lu.")
+        }
+        return url
+    }
+
+    func televerser<T: Decodable>(_ fichier: FichierChoisi?, vers adresse: String, comme type: T.Type, source: SourceHumalis?, corpsBrut: Bool = false, champ: String = "fichier", champs: [String: ValeurHumalis] = [:], progression: (@MainActor (Double) -> Void)? = nil) async -> T? {
+        do { return try await televerserOuEchouer(fichier, vers: adresse, comme: type, source: source, corpsBrut: corpsBrut, champ: champ, champs: champs, progression: progression) }
         catch { dire(error); return nil }
     }
+}
+
+/** Un champ du formulaire est du texte : un texte tel quel, un nombre écrit pour une machine, vrai ou faux en true/false, le reste en JSON ; rien ne part pas. */
+func texteDeChamp(_ valeur: ValeurHumalis) -> String? {
+    switch valeur {
+    case .rien: return nil
+    case .texte(let v): return v
+    case .nombre(let v): return parametreDe(v as Double?)
+    case .booleen(let v): return v ? "true" : "false"
+    case .liste, .fiche: return (try? JSONEncoder().encode(valeur)).flatMap { String(data: $0, encoding: .utf8) }
+    }
+}
+
+/** Un nom écrit dans Content-Disposition : un guillemet ou un retour à la ligne casseraient le formulaire. */
+func nomDeFormulaire(_ nom: String) -> String {
+    nom.replacingOccurrences(of: "\"", with: "%22").replacingOccurrences(of: "\r", with: "").replacingOccurrences(of: "\n", with: "")
 }
 
 /** La progression d'un envoi. */

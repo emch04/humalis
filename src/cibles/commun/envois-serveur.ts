@@ -1,7 +1,7 @@
 /**
  * « envoyer fichier f vers "tomes" avec … » vers une route du serveur du projet : le web, le moteur (donc
- * « humalis lancer ») et le bureau l'envoient. Les applications natives (Apple, Android, Windows) ne l'envoient
- * pas encore : leur compilation le refuse, avec la ligne, plutôt que de produire un bouton qui n'enverrait rien.
+ * « humalis lancer »), le bureau et Apple l'envoient. Android et Windows ne l'envoient pas encore : leur
+ * compilation le refuse, avec la ligne, plutôt que de produire un bouton qui n'enverrait rien.
  */
 import type { Application } from '../../ri/types.js';
 
@@ -23,7 +23,7 @@ export function envoisAuServeurDuProjet(application: Application): { ligne: numb
 }
 
 /** Les refus d'une cible native, un par envoi. */
-export function refusDesEnvoisAuServeur(application: Application, cible: 'Apple' | 'Android' | 'Windows'): { gravite: 'erreur'; ligne: number; message: string }[] {
+export function refusDesEnvoisAuServeur(application: Application, cible: 'Android' | 'Windows'): { gravite: 'erreur'; ligne: number; message: string }[] {
   return envoisAuServeurDuProjet(application).map(({ ligne, ecrit }) => ({
     gravite: 'erreur',
     ligne,

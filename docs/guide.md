@@ -4122,9 +4122,10 @@ page "import" :
   `HUMALIS_S3_CLE`, `HUMALIS_S3_SECRET` et `HUMALIS_S3_REGION`. La sauvegarde de
   la base ne copie pas les fichiers : sauvegardez le dossier, ou le seau, à part.
 - `humalis lancer` garde les fichiers en mémoire (256 Mo au plus pour tous) ;
-  ils disparaissent à l'arrêt. Le web, le moteur et le bureau envoient le
-  fichier ; les applications Apple, Android et Windows ne savent pas encore
-  l'envoyer au serveur du projet : leur compilation le dit, avec la ligne.
+  ils disparaissent à l'arrêt. Le web, le moteur, le bureau et les applications
+  Apple (iPhone, iPad, Mac) envoient le fichier, avec la session de la personne
+  connectée ; les applications Android et Windows ne savent pas encore l'envoyer
+  au serveur du projet : leur compilation le dit, avec la ligne.
 
 ### Lire les pages d'un tome
 
