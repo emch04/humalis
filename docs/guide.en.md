@@ -2422,7 +2422,8 @@ serveur "library" :
 ```
 
 - `donnee` describes a kind of data and its fields: `texte` (text), `nombre`
-  (number), `booleen` (boolean), `date`, `liste de …` (list of …).
+  (number), `booleen` (boolean), `date`, `liste de …` (list of …), and also
+  `image` and `fichier` (file, see part 25).
 - `route` gives an address (`/api/books`) and its rules.
 - Who: `tout le monde` (everyone), `connecte` (logged-in users), `seul admin`
   (admins only); actions: `lire` (read), `creer` (create), `modifier`
@@ -4130,6 +4131,64 @@ page "import" :
     pour chaque v dans volumes :
         texte v.nom
 ```
+
+### Storing a file in the project's server
+
+A `fichier` field in a server data type keeps a real file: a comic volume, a
+PDF, a video. It says what it accepts (like the file picker) and its maximum
+size, which is required. A data type has a single file field.
+
+```humalis
+serveur "media" :
+    donnee volume par compte :
+        serie : texte
+        numero : nombre
+        fichier : fichier accepte ".cbz", ".pdf", ".epub" avec maximum 500 Mo
+    route "volumes" :
+        connecte peut lire volume
+        connecte peut creer volume
+        connecte peut supprimer volume
+
+page "import" :
+    variable choisi = rien
+    variable envoi = 0
+    variable volume = rien
+    titre "Import a volume"
+    fichier "Choose a volume" dans choisi accepte ".cbz", ".pdf", ".epub"
+    bouton "Upload"
+    progression envoi avec maximum 100 et description "Uploading the volume"
+    si volume est different de rien :
+        texte "{volume.fichier.nom} is stored ({volume.fichier.taille} bytes)."
+        lien "Download" vers volume.fichier.adresse
+    quand l'utilisateur clique sur "Upload" :
+        envoyer fichier choisi vers "volumes" avec serie = "Frieren" et numero = 1 suivi dans envoi et fichier dans volume
+```
+
+- `envoyer fichier … vers "volumes"`, **without** `de la source`, targets a
+  route of the project's server. `avec field = value et …` gives the other
+  fields of the record; `suivi dans` receives the progress (0 to 100);
+  `fichier dans` receives the created record.
+- The server checks the route's rights (`creer`), then the extension, then the
+  size **while reading**: past the maximum it cuts the upload and keeps
+  nothing. The file is stored under a random name, never the one sent.
+- The page reads `v.fichier.nom` (name), `v.fichier.type`, `v.fichier.taille`
+  (size) and `v.fichier.adresse` (address). The address
+  (`/api/volumes/<id>/fichier`) serves the file to whoever may read the record:
+  with `par compte`, each account only opens its own. An image or a PDF is
+  displayed, other files are downloaded; large files are read in pieces
+  (`Range`).
+- Deleting the record deletes its file. A record's file cannot be changed:
+  delete the record and upload a new one. Such a record cannot be created with
+  `envoyer requete` either.
+- Where files go: the server's `HUMALIS_STOCKAGE` folder (`donnees/fichiers` by
+  default), or an S3-compatible storage such as Cloudflare R2:
+  `HUMALIS_STOCKAGE=s3://bucket`, with `HUMALIS_S3_POINT`, `HUMALIS_S3_CLE`,
+  `HUMALIS_S3_SECRET` and `HUMALIS_S3_REGION`. The database backup does not copy
+  files: back up the folder, or the bucket, separately.
+- `humalis lancer` keeps files in memory (256 MB at most in total); they vanish
+  when it stops. The web, engine and desktop targets upload the file; the Apple,
+  Android and Windows apps cannot upload to the project's server yet: their
+  compilation says so, with the line.
 
 ---
 

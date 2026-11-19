@@ -1507,8 +1507,10 @@ class GenerateurEcran {
           // L'envoi passe par XMLHttpRequest (humalis/televerser.ts) : c'est lui qui connaît la progression.
           const suivie = action.resultat !== undefined && (this.ecran.etatsRequetes?.includes(action.resultat) ?? false);
           const options = [
-            `source: ${chaine(action.source)}`,
+            // Sans source : le serveur du projet (sa route, son champ fichier, les autres champs dans le même formulaire).
+            ...(action.serveurDuProjet ? [] : [`source: ${chaine(action.source)}`]),
             action.corpsBrut ? 'corpsBrut: true' : `champ: ${chaine(action.champ)}`,
+            ...(action.champs?.length ? [`champs: { ${action.champs.map((c) => `${chaine(c.champ)}: ${x(c.valeur)}`).join(', ')} }`] : []),
             ...(action.suivi !== undefined ? [`progression: ${setter(action.suivi)}`] : []),
             ...(suivie ? [`suivi: set${pascal(action.resultat!)}Req`, 'silencieux: true'] : ['message: afficherMessage']),
           ];

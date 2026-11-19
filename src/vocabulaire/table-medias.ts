@@ -203,11 +203,11 @@ export const ENTREES_MEDIAS: readonly EntreeVocabulaire[] = [
     },
     couvre: ['html:input-file'],
     description:
-      'Le choix d’un fichier par la personne : « fichier "Choisir une photo" dans photo accepte images avec maximum 5 Mo ». La variable reçoit le fichier choisi (nom, taille, type, apercu) ou rien. Le type et la taille sont vérifiés tout de suite par confort ; le serveur revérifie toujours. « accepte » prend : images, audio, videos, pdf, documents (le SVG n’est pas une image acceptée). « plusieurs » donne une liste.',
+      'Le choix d’un fichier par la personne : « fichier "Choisir une photo" dans photo accepte images avec maximum 5 Mo ». La variable reçoit le fichier choisi (nom, taille, type, apercu) ou rien. Le type et la taille sont vérifiés tout de suite par confort ; le serveur revérifie toujours. « accepte » prend : images, audio, videos, pdf, documents (le SVG n’est pas une image acceptée). « plusieurs » donne une liste. Dans une donnée du serveur, « fichier : fichier accepte ".cbz", ".pdf" avec maximum 500 Mo » est un champ qui range un vrai fichier ; « envoyer fichier f vers "tomes" avec serie = "x" », sans source, l’envoie à cette route du serveur du projet, et la page lit ensuite t.fichier.nom, .type, .taille et .adresse.',
     exemple: PAGE('    variable photo = rien\n    fichier "Choisir une photo" dans photo accepte images avec maximum 5 Mo'),
     statut: 'supporte',
     etape: 10,
-    note: 'Web et bureau seulement pour l’instant : le site statique le refuse à la compilation.',
+    note: 'Web, bureau et moteur (humalis lancer) : le site statique le refuse à la compilation ; Apple, Android et Windows refusent l’envoi vers le serveur du projet.',
   },
   {
     mot: 'accepte',
@@ -217,7 +217,7 @@ export const ENTREES_MEDIAS: readonly EntreeVocabulaire[] = [
     contextes: ['miseEnPage'],
     cibles: ecran('l’attribut accept de l’entrée de fichier', null),
     couvre: ['html:accept'],
-    description: 'Après un choix de fichier, les sortes de fichier permises : images, audio, videos, pdf, documents (« accepte images ou pdf »). Sans « accepte », tout fichier est permis et le serveur doit vérifier.',
+    description: 'Après un choix de fichier, les sortes de fichier permises : images, audio, videos, pdf, documents (« accepte images ou pdf »). Sans « accepte », tout fichier est permis et le serveur doit vérifier. Pour un champ « fichier » d’une donnée du serveur, « accepte » et « avec maximum » sont obligatoires.',
     exemple: PAGE('    variable photo = rien\n    fichier "Choisir" dans photo accepte images ou pdf'),
     statut: 'supporte',
     etape: 10,

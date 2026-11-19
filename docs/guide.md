@@ -2345,7 +2345,8 @@ serveur "bibliotheque" :
 ```
 
 - `donnee` décrit une sorte de donnée et ses champs : `texte`, `nombre`,
-  `booleen`, `date`, `liste de …`.
+  `booleen`, `date`, `liste de …`, et aussi `image` et `fichier` (voir la
+  partie 25).
 - `route` donne une adresse (`/api/livres`) et ses règles.
 - Les droits : `tout le monde`, `connecte`, `seul admin` ; les actions : `lire`,
   `creer`, `modifier`, `supprimer` (`modifier` seul couvre créer, modifier et
@@ -4067,6 +4068,63 @@ page "import" :
     pour chaque t dans tomes :
         texte t.nom
 ```
+
+### Ranger un fichier dans le serveur du projet
+
+Un champ `fichier` dans une donnée du serveur garde un vrai fichier : un tome,
+un PDF, une vidéo. Il dit ce qu'il accepte (comme le choix de fichier) et sa
+taille maximale, obligatoire. Une donnée a un seul champ fichier.
+
+```humalis
+serveur "medias" :
+    donnee tome par compte :
+        serie : texte
+        numero : nombre
+        fichier : fichier accepte ".cbz", ".pdf", ".epub" avec maximum 500 Mo
+    route "tomes" :
+        connecte peut lire tome
+        connecte peut creer tome
+        connecte peut supprimer tome
+
+page "import" :
+    variable choisi = rien
+    variable envoi = 0
+    variable tome = rien
+    titre "Importer un tome"
+    fichier "Choisir un tome" dans choisi accepte ".cbz", ".pdf", ".epub"
+    bouton "Envoyer"
+    progression envoi avec maximum 100 et description "Envoi du tome"
+    si tome est different de rien :
+        texte "{tome.fichier.nom} est rangé ({tome.fichier.taille} octets)."
+        lien "Télécharger" vers tome.fichier.adresse
+    quand l'utilisateur clique sur "Envoyer" :
+        envoyer fichier choisi vers "tomes" avec serie = "Frieren" et numero = 1 suivi dans envoi et fichier dans tome
+```
+
+- `envoyer fichier … vers "tomes"`, **sans** `de la source`, vise une route du
+  serveur du projet. `avec champ = valeur et …` donne les autres champs de la
+  fiche ; `suivi dans` reçoit la progression (0 à 100) ; `fichier dans` reçoit
+  la fiche créée.
+- Le serveur vérifie les droits de la route (`creer`), puis l'extension, puis la
+  taille **en lisant** : au-delà du maximum, il coupe et ne garde rien. Le
+  fichier est rangé sous un nom tiré au hasard, jamais celui envoyé.
+- La page lit `t.fichier.nom`, `t.fichier.type`, `t.fichier.taille` et
+  `t.fichier.adresse`. L'adresse (`/api/tomes/<id>/fichier`) sert le fichier à
+  qui peut lire la fiche : avec `par compte`, chacun n'ouvre que les siens. Une
+  image ou un PDF s'affiche, un autre fichier se télécharge ; les gros fichiers
+  se lisent par morceaux (`Range`).
+- Supprimer la fiche efface son fichier. Le fichier d'une fiche ne se modifie
+  pas : supprimez la fiche et envoyez-en une nouvelle. Une telle fiche ne se
+  crée pas non plus par `envoyer requete`.
+- Où vont les fichiers : le dossier `HUMALIS_STOCKAGE` du serveur
+  (`donnees/fichiers` par défaut), ou un stockage compatible S3, comme
+  Cloudflare R2 : `HUMALIS_STOCKAGE=s3://seau`, avec `HUMALIS_S3_POINT`,
+  `HUMALIS_S3_CLE`, `HUMALIS_S3_SECRET` et `HUMALIS_S3_REGION`. La sauvegarde de
+  la base ne copie pas les fichiers : sauvegardez le dossier, ou le seau, à part.
+- `humalis lancer` garde les fichiers en mémoire (256 Mo au plus pour tous) ;
+  ils disparaissent à l'arrêt. Le web, le moteur et le bureau envoient le
+  fichier ; les applications Apple, Android et Windows ne savent pas encore
+  l'envoyer au serveur du projet : leur compilation le dit, avec la ligne.
 
 ---
 

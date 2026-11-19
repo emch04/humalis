@@ -238,6 +238,11 @@ class Traduction {
     return traduites;
   }
 
+  /** Le champ « fichier » d'une fiche ne s'écrit que par un envoi (la clé de rangement, la taille, le nom viennent du serveur). */
+  private pasUnFichier(champ: Donnee['champs'][number], donnee: Donnee, ligne: number): void {
+    if (champ.type.genre === 'fichier') this.erreur(`« ${champ.nom} » de « ${donnee.nom} » est un fichier : seul un envoi le remplit (envoyer fichier … vers une route), jamais le serveur lui-même.`, ligne);
+  }
+
   private distante(nom: string, donnee: Donnee): string {
     const proprietaire = projet.find((x) => x.donnees.includes(donnee));
     return `« ${nom} » est une fiche du serveur « ${proprietaire?.nom ?? '?'} » : elle ne se change pas ici. Demandez-le à ce service (faire "…" sur ${nom} du serveur "${proprietaire?.nom ?? '…'}"), ou signalez un message.`;
@@ -376,6 +381,7 @@ class Traduction {
         else if (!donnee) this.erreur(`« ${i.cible} » n'existe pas ici. Valeurs connues : ${[...portee.keys()].join(', ')}.`, i.ligne);
         else if (!champ) this.erreur(`la donnée « ${donnee.nom} » n'a pas de champ « ${i.champ} ». Champs : ${donnee.champs.map((c) => c.nom).join(', ')}.`, i.ligne);
         else if (champ.regle?.genre === 'groupe') this.erreur(`« ${champ.nom} » désigne le groupe de la fiche : on ne le change pas.`, i.ligne);
+        else this.pasUnFichier(champ, donnee, i.ligne);
         return { type: 'changer', fiche: i.cible, donnee: donnee?.nom ?? '', champ: champ?.nom ?? i.champ, valeur: this.valeur(i.valeur, portee) };
       }
       case 'SupprimerFiche': {
@@ -461,11 +467,13 @@ class Traduction {
         const valeurs = lues.map(({ champ, valeur }) => {
           const cible = champDe(liee, champ);
           if (!cible) this.erreur(`« creer ${liee.nom} » : la donnée n'a pas de champ « ${champ} ». Champs : ${liee.champs.map((c) => c.nom).join(', ')}.`, i.ligne);
+          else this.pasUnFichier(cible, liee, i.ligne);
           if (avecExpressions && cible && vus.has(cible.nom)) this.erreur(`« creer ${liee.nom} » : le champ « ${champ} » est renseigné deux fois.`, i.ligne);
           if (cible) vus.add(cible.nom);
           return { champ: cible?.nom ?? champ, valeur };
         });
-        const manquants = liee.champs.filter((c) => !valeurs.some((v) => simplifier(v.champ) === simplifier(c.nom)) && !c.regle);
+        // Un fichier n'arrive que par un envoi : une fiche créée ici n'en a pas.
+        const manquants = liee.champs.filter((c) => !valeurs.some((v) => simplifier(v.champ) === simplifier(c.nom)) && !c.regle && c.type.genre !== 'fichier');
         if (manquants.length > 0) this.erreur(`« creer ${liee.nom} » : il manque ${manquants.map((c) => `« ${c.nom} »`).join(', ')}.`, i.ligne);
         const groupe = liee.par === undefined ? undefined : [...portee.entries()].reverse().find(([, d]) => d.par === liee.par)?.[0];
         if (liee.par !== undefined && groupe === undefined) this.erreur(`« creer ${liee.nom} » : cette donnée est séparée par ${liee.par}, et aucune fiche ici n'indique lequel.`, i.ligne);

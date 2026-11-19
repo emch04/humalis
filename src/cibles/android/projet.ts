@@ -4,6 +4,7 @@
  * écrit du SwiftUI, celle-ci écrit du Kotlin lisible, sans navigateur embarqué
  * ni JavaScript.
  */
+import { refusDesEnvoisAuServeur } from '../commun/envois-serveur.js';
 import { camel as camelJson } from '../web/noms.js';
 import { refusStyleConditionnel, stylesConditionnels } from '../commun/styles-conditionnels.js';
 import { limitesKotlin } from '../commun/limites-natives.js';
@@ -71,6 +72,8 @@ const PAS_ENCORE = "cela n'est pas encore disponible sur la cible Android";
 /** Ce qui n'a pas encore d'équivalent ici : la compilation le dit au lieu de produire quelque chose de faux. */
 function verifier(application: Application): Diagnostic[] {
   const d: Diagnostic[] = [];
+  // « envoyer fichier … vers "tomes" » vers le serveur du projet : pas encore envoyé par l'application native.
+  d.push(...refusDesEnvoisAuServeur(application, 'Android'));
   const avertir = (ligne: number, message: string) => d.push({ gravite: 'avertissement', ligne, message });
   const refuser = (ligne: number, message: string) => d.push({ gravite: 'erreur', ligne, message: `${message} : ${PAS_ENCORE}.` });
   const utilises = new Set<string>();

@@ -804,7 +804,7 @@ serveur "boutique" :
 - HUM-0313 Envoyer un fichier sans action de la personne : ne s'utilise que dans un événement
 - HUM-0314 Envoyer ce qui n’est pas un fichier choisi : n'est pas un fichier choisi
 - HUM-0315 Un corps brut avec un nom de champ : envoie le fichier seul, sans formulaire
-- HUM-0316 Envoyer un fichier au serveur du même fichier : ne reçoit pas de fichier
+- HUM-0316 Envoyer un fichier sans serveur pour le recevoir : n’a pas de serveur pour recevoir l’envoi
 - HUM-0211 Envoyer un fichier vers une source qui n’existe pas : aucune source « boutik »
 - HUM-0317 Envoyer un fichier vers une source à jeton secret : a un jeton secret
 - HUM-0318 Une route d’envoi qui n’est pas vérifiée : ne décrit pas ses routes
@@ -1323,6 +1323,18 @@ serveur "boutique" :
 - HUM-0782 Le fichier Swift d’un composant introuvable : le fichier Swift du composant
 - HUM-0783 Le fichier Kotlin d’un composant introuvable : le fichier Kotlin du composant
 - HUM-0784 Le fichier C# d’un composant introuvable : le fichier C# du composant
+- HUM-0824 Une liste de fichiers : une liste de fichiers n’existe pas encore
+- HUM-0825 Deux champs fichier dans une donnée : a déjà un champ fichier
+- HUM-0826 Un champ fichier qui n’accepte rien de précis : ne dit pas ce qu’il accepte
+- HUM-0827 Un champ fichier sans taille maximale : n’a pas de taille maximale
+- HUM-0828 Un fichier dans le compte : un compte n’a pas de champ fichier
+- HUM-0829 Un fichier dans les données de départ : pas dans les données de départ
+- HUM-0830 Le serveur qui écrit un fichier : seul un envoi le remplit
+- HUM-0831 Envoyer un fichier vers une donnée sans champ fichier : n’a pas de champ fichier : ajoutez-en un
+- HUM-0832 « en corps brut » ou « sous le nom » vers le serveur du projet : règlent l’envoi vers une source
+- HUM-0833 Le fichier redonné dans « avec » : est le fichier envoyé
+- HUM-0834 Créer par une requête une fiche qui a un fichier : une fiche se crée avec envoyer fichier
+- HUM-0835 Changer le fichier d’une fiche : le fichier d’une fiche ne se change pas
 - HUM-0735 Écrire le bloc optimiste : en supposant que ça marche
 - HUM-0736 Fermer la phrase du bloc optimiste : deux-points après
 - HUM-0737 Placer le bloc dans un événement : ne sert que dans un événement

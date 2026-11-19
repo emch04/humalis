@@ -3,7 +3,7 @@ import { mkdtempSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
-import { TELEVERSER_TS } from '../src/cibles/web/fichiers.js';
+import { televerserTs } from '../src/cibles/web/fichiers.js';
 
 /** Le code produit, compilé tel quel puis exécuté face à un faux XMLHttpRequest. */
 let televerser: (choisi: unknown, adresse: string, options: Record<string, unknown>, actuelle: unknown) => Promise<unknown>;
@@ -56,7 +56,7 @@ beforeAll(async () => {
 export const SOURCES = { boutique: { base: 'http://api.test', session: true, enveloppe: 'data', erreur: 'message', entetes: { 'X-App': 'oui' }, jeton: undefined, essais: 2, delai: 10, cache: 0 } };`;
   writeFileSync(join(dossier, 'sources.ts'), sources);
   // Node retire les types tout seul : le code produit est exécuté tel qu'il est écrit.
-  writeFileSync(join(dossier, 'televerser.ts'), TELEVERSER_TS.replace("'./sources'", "'./sources.ts'"));
+  writeFileSync(join(dossier, 'televerser.ts'), televerserTs(true).replace("'./sources'", "'./sources.ts'"));
   (globalThis as any).XMLHttpRequest = FauxXHR;
   (globalThis as any).document = { cookie: 'a=1; astratra_csrf=jeton%20csrf' };
   (globalThis as any).FormData = class {
@@ -156,5 +156,16 @@ describe('televerser — le code produit, exécuté', () => {
     expect(valeur).toEqual(['/televersements/abc.png', '/televersements/abc.png']);
     expect(vues.at(-1)).toBe(100);
     expect(vues).toContain(75);
+  });
+
+  it('sans source, vers le serveur du projet : sa session, son jeton CSRF, les champs puis le fichier ; la fiche créée revient entière', async () => {
+    const fiche = { id: 't1', serie: 'Frieren', numero: 1, fichier: { nom: 'tome.cbz', type: 'application/vnd.comicbook+zip', taille: 100, adresse: '/api/tomes/t1/fichier' } };
+    reponse = { statut: 201, corps: JSON.stringify(fiche) };
+    const valeur = await televerser(fichier('tome.cbz'), '/api/tomes', { champ: 'fichier', champs: { serie: 'Frieren', numero: 1, vide: null } }, null);
+    expect(valeur).toEqual(fiche);
+    const [envoi] = requetes;
+    expect(envoi).toMatchObject({ methode: 'POST', url: '/api/tomes', credentials: true });
+    expect(envoi!.entetes['x-csrf-token']).toBe('jeton csrf');
+    expect((envoi!.corps as { champs: unknown[] }).champs).toEqual([['serie', 'Frieren', undefined], ['numero', '1', undefined], ['fichier', { type: 'image/png', name: 'tome.cbz' }, 'tome.cbz']]);
   });
 });

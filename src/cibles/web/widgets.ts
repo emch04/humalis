@@ -13,7 +13,7 @@ import type { ChoixFichierRI, GenreWidget, Reglages, TexteEnLangues } from '../.
 import { messageEnCode } from '../../i18n/messages.js';
 import { chercherIcone, composantLucide, iconesDessineesConnues, ICONES } from '../../vocabulaire/icones.js';
 import { chaine } from './noms.js';
-import { CHOIX_FICHIER_TSX, TELEVERSER_TS } from './fichiers.js';
+import { CHOIX_FICHIER_TSX, televerserTs } from './fichiers.js';
 import { CARTE_TSX, LEAFLET, carteWeb, type CarteProduite } from './carte.js';
 import { SANDBOX_VUE_WEB, adresseSureJs } from '../statique/widgets.js';
 
@@ -273,7 +273,7 @@ function iconesProjetTsx(codes: string[]): string {
 }
 
 /** Les petits fichiers de `src/humalis/` dont le code produit a besoin, d'après ce qu'il emploie. */
-export function fichiersDesElements(codes: string[]): Map<string, string> {
+export function fichiersDesElements(codes: string[], avecSources = true): Map<string, string> {
   const fichiers = new Map<string, string>();
   const emploie = (motif: RegExp) => codes.some((c) => motif.test(c));
   if (codes.some((c) => iconesProjetUtilisees(c).length > 0)) fichiers.set('icones-projet.tsx', iconesProjetTsx(codes));
@@ -285,7 +285,8 @@ export function fichiersDesElements(codes: string[]): Map<string, string> {
   if (emploie(/<ChoixFichier\b/)) fichiers.set('choix-fichier.tsx', CHOIX_FICHIER_TSX);
   if (emploie(/<MotDePasse\b/)) fichiers.set('mot-de-passe.tsx', MOT_DE_PASSE_TSX);
   if (emploie(/<CarteLieux\b/)) fichiers.set('carte-lieux.tsx', CARTE_TSX);
-  if (emploie(/\bteleverser\(/)) fichiers.set('televerser.ts', TELEVERSER_TS);
+  // Sans source déclarée, sources.ts n'est pas écrit : televerser.ts s'en passe.
+  if (emploie(/\bteleverser\(/)) fichiers.set('televerser.ts', televerserTs(avecSources));
   return fichiers;
 }
 

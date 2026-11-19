@@ -13,7 +13,7 @@ import type { FluxTokens } from './fluxTokens.js';
 import { ErreurSyntaxique } from './erreurs.js';
 import type { ChoixFichier, Element, EnvoiFichier, Expression } from './ast.js';
 import { analyserSourceSeule } from './source.js';
-import { estLeMot } from './miseEnPage.js';
+import { estLeMot, estMot } from './miseEnPage.js';
 import { normaliser } from '../lexer/motsCles.js';
 
 /** « fichier "Choisir une photo" … » : le mot suivi d'un texte entre guillemets. */
@@ -36,21 +36,7 @@ export function analyserChoixFichier(flux: FluxTokens, expression: (flux: FluxTo
   const variable = flux.attendreNom('le nom de la variable qui recevra le fichier').nom;
 
   const choix: ChoixFichier = { variable, accepte: [] };
-  if (estLeMot(flux.actuel(), 'accepte')) {
-    flux.avancer();
-    do {
-      const mot = flux.actuel();
-      // « accepte ".cbz", ".cbr" » : une extension entre guillemets.
-      if (mot.type === 'CHAINE') {
-        (choix.extensions ??= []).push(flux.avancer().valeur);
-        continue;
-      }
-      if (mot.type !== 'IDENTIFIANT' && mot.type !== 'MOT_CLE') {
-        throw new ErreurSyntaxique('il manque ce que le fichier peut être : accepte images, accepte pdf, accepte images ou pdf, accepte ".cbz", ".cbr"', mot.ligne);
-      }
-      choix.accepte.push(normaliser(flux.avancer().valeur));
-    } while (flux.accepter('MOT_CLE', 'ou') || flux.accepter('PONCTUATION', ','));
-  }
+  lireAccepte(flux, choix);
 
   let nom: string | undefined;
   const classes: string[] = [];
@@ -60,15 +46,7 @@ export function analyserChoixFichier(flux: FluxTokens, expression: (flux: FluxTo
       const option = flux.actuel();
       const mot = normaliser(option.valeur);
       if (mot === 'maximum') {
-        flux.avancer();
-        const nombre = flux.attendre('NOMBRE', undefined, 'une taille après « maximum » : maximum 5 Mo');
-        const unite = flux.actuel();
-        const facteur = unite.type === 'IDENTIFIANT' ? UNITES[normaliser(unite.valeur)] : undefined;
-        if (facteur === undefined) {
-          throw new ErreurSyntaxique('la taille maximale a une unité : « maximum 500 Ko » ou « maximum 5 Mo »', unite.ligne);
-        }
-        flux.avancer();
-        choix.octets = Math.round(Number(nombre.valeur) * facteur);
+        choix.octets = lireMaximum(flux);
       } else if (mot === 'plusieurs') {
         flux.avancer();
         choix.plusieurs = true;
@@ -94,11 +72,61 @@ export function analyserChoixFichier(flux: FluxTokens, expression: (flux: FluxTo
   return { type: 'Element', element: 'fichier', contenu, styles, classes, nom, fichier: choix, ligne: debut.ligne };
 }
 
+/** « accepte images ou pdf », « accepte ".cbz", ".cbr" » : rien si le mot « accepte » n'est pas là. */
+function lireAccepte(flux: FluxTokens, choix: { accepte: string[]; extensions?: string[] }): void {
+  if (!estLeMot(flux.actuel(), 'accepte')) return;
+  flux.avancer();
+  do {
+    const mot = flux.actuel();
+    // « accepte ".cbz", ".cbr" » : une extension entre guillemets.
+    if (mot.type === 'CHAINE') {
+      (choix.extensions ??= []).push(flux.avancer().valeur);
+      continue;
+    }
+    if (mot.type !== 'IDENTIFIANT' && mot.type !== 'MOT_CLE') {
+      throw new ErreurSyntaxique('il manque ce que le fichier peut être : accepte images, accepte pdf, accepte images ou pdf, accepte ".cbz", ".cbr"', mot.ligne);
+    }
+    choix.accepte.push(normaliser(flux.avancer().valeur));
+  } while (flux.accepter('MOT_CLE', 'ou') || flux.accepter('PONCTUATION', ','));
+}
+
+/** « maximum 5 Mo » (le mot « maximum » est l'actuel) : la taille en octets. */
+function lireMaximum(flux: FluxTokens): number {
+  flux.avancer();
+  const nombre = flux.attendre('NOMBRE', undefined, 'une taille après « maximum » : maximum 5 Mo');
+  const unite = flux.actuel();
+  const facteur = unite.type === 'IDENTIFIANT' ? UNITES[normaliser(unite.valeur)] : undefined;
+  if (facteur === undefined) {
+    throw new ErreurSyntaxique('la taille maximale a une unité : « maximum 500 Ko » ou « maximum 5 Mo »', unite.ligne);
+  }
+  flux.avancer();
+  return Math.round(Number(nombre.valeur) * facteur);
+}
+
+/**
+ * Le type d'un champ de donnée du serveur, après le mot « fichier » (déjà lu) :
+ *
+ *     fichier : fichier accepte ".cbz", ".pdf", ".epub" avec maximum 500 Mo
+ *
+ * Le maximum manquant est signalé par l'analyse : la ligne reste lisible ici.
+ */
+export function analyserTypeFichier(flux: FluxTokens): { genre: 'fichier'; accepte: string[]; extensions: string[]; octets?: number } {
+  const choix: { accepte: string[]; extensions?: string[] } = { accepte: [] };
+  lireAccepte(flux, choix);
+  let octets: number | undefined;
+  // « avec maximum 500 Mo » ; un autre réglage reste sur la ligne, et la ligne est refusée comme mal formée.
+  if (flux.verifier('MOT_CLE', 'avec') && estLeMot(flux.regarder(1), 'maximum')) {
+    flux.avancer();
+    octets = lireMaximum(flux);
+  }
+  return { genre: 'fichier', accepte: choix.accepte, extensions: choix.extensions ?? [], ...(octets !== undefined ? { octets } : {}) };
+}
+
 /**
  * « envoyer fichier photo vers "route" [de la source "x"] [en corps brut | sous le nom "n"]
- * [suivi dans envoi] [et] [fichier dans adresse] ». Le mot « envoyer » est déjà lu.
+ * [avec champ = valeur et …] [suivi dans envoi] [et] [fichier dans adresse] ». Le mot « envoyer » est déjà lu.
  */
-export function analyserEnvoiFichier(flux: FluxTokens, ligne: number): EnvoiFichier {
+export function analyserEnvoiFichier(flux: FluxTokens, ligne: number, expression: (flux: FluxTokens) => Expression): EnvoiFichier {
   flux.avancer(); // fichier
   const variable = flux.attendreNom('le nom de la variable qui contient le fichier choisi').nom;
   flux.attendre('MOT_CLE', 'vers', '« vers » suivi de la route : envoyer fichier photo vers "api/photo" de la source "boutique"');
@@ -119,6 +147,21 @@ export function analyserEnvoiFichier(flux: FluxTokens, ligne: number): EnvoiFich
     flux.avancer();
     flux.avancer();
     envoi.champ = flux.attendre('CHAINE', undefined, 'le nom du champ entre guillemets : sous le nom "photo"').valeur;
+  }
+  // « avec serie = "Frieren" et numero = 1 » : les autres champs de la fiche (une route du serveur du projet).
+  if (flux.verifier('MOT_CLE', 'avec')) {
+    flux.avancer();
+    const champs: NonNullable<EnvoiFichier['champs']> = [];
+    const suiviDUnEgal = (decalage: number) => flux.regarder(decalage).type === 'PONCTUATION' && flux.regarder(decalage).valeur === '=';
+    do {
+      // Avant « = », un mot du langage reste un nom de champ : « type = "manga" ».
+      const lu = estMot(flux.actuel()) && suiviDUnEgal(1) ? flux.avancer() : undefined;
+      const champ = lu ? lu.original ?? lu.valeur : flux.attendreNom("le nom d'un champ de la fiche : avec serie = \"Frieren\"").nom;
+      flux.attendre('PONCTUATION', '=', `« = » suivi de la valeur du champ « ${champ} »`);
+      champs.push({ champ, valeur: expression(flux) });
+      // « et » enchaîne un autre champ ; sinon il ouvre « fichier dans … ».
+    } while (estLeMot(flux.actuel(), 'et') && estMot(flux.regarder(1)) && suiviDUnEgal(2) && flux.avancer());
+    envoi.champs = champs;
   }
   if (estLeMot(flux.actuel(), 'suivi')) {
     flux.avancer();

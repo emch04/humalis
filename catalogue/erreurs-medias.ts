@@ -456,16 +456,16 @@ page "profil" :
     quand l'utilisateur clique sur "Envoyer" :
         envoyer fichier photo vers "photos" de la source "boutique" sous le nom "photo"`),
     'envoie le fichier seul, sans formulaire'),
-  e('envoi-fichier-sans-source', 'sens', 'Envoyer un fichier au serveur du même fichier',
-    'Les serveurs que Humalis produit ne reçoivent pas encore de fichier : il n’existe pas de module sûr pour cela, et Humalis n’en invente pas (taille, type, nom, droits). Le fichier part vers une API qui sait le recevoir.',
-    'Déclare cette API dans un bloc « source » et écris « de la source "…" ».',
+  e('envoi-fichier-sans-source', 'sens', 'Envoyer un fichier sans serveur pour le recevoir',
+    'Sans « de la source », le fichier part vers une route du serveur du même fichier, dont la donnée a un champ fichier. Ce programme n’a pas de serveur.',
+    'Déclare un serveur dont une donnée a un champ fichier (fichier : fichier accepte pdf avec maximum 20 Mo), ou envoie le fichier à une source : « de la source "…" ».',
     envoiFichier(`    bouton "Envoyer"
     quand l'utilisateur clique sur "Envoyer" :
         envoyer fichier photo vers "photos"`),
     envoiFichier(`    bouton "Envoyer"
     quand l'utilisateur clique sur "Envoyer" :
         envoyer fichier photo vers "photos" de la source "boutique"`),
-    'ne reçoit pas de fichier'),
+    'n’a pas de serveur pour recevoir l’envoi'),
   e('envoi-fichier-source-inconnue', 'sens', 'Envoyer un fichier vers une source qui n’existe pas',
     'La source nommée n’est déclarée nulle part dans le fichier.',
     'Écris le nom exact d’une source déclarée en haut du fichier.',

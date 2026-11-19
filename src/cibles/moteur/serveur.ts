@@ -692,7 +692,12 @@ function envoyerUnFichier(fichier, adresse, options, avancer) {
     if (source.session) { const jeton = csrf(); if (jeton) xhr.setRequestHeader('x-csrf-token', decodeURIComponent(jeton)); }
     let corps;
     if (options.corpsBrut) { xhr.setRequestHeader('Content-Type', fichier.brut.type || 'application/octet-stream'); corps = fichier.brut; }
-    else { corps = new FormData(); corps.append(options.champ ?? 'fichier', fichier.brut, fichier.nom); }
+    else {
+      corps = new FormData();
+      // Les autres champs de la fiche d'abord (serveur du projet) : un texte tel quel, le reste en JSON.
+      for (const [nom, valeur] of Object.entries(options.champs ?? {})) if (valeur !== null && valeur !== undefined) corps.append(nom, typeof valeur === 'string' ? valeur : JSON.stringify(valeur));
+      corps.append(options.champ ?? 'fichier', fichier.brut, fichier.nom);
+    }
     xhr.upload.onprogress = (evenement) => { if (evenement.lengthComputable) avancer(evenement.loaded / evenement.total); };
     xhr.onload = () => {
       let json;
@@ -728,7 +733,8 @@ export async function televerser(choisi, adresse, options, actuelle) {
     for (const [i, fichier] of fichiers.entries()) {
       const brut = await envoyerUnFichier(fichier, adresse, options, (fraction) => options.progression?.(Math.round(((i + fraction) / fichiers.length) * 100)));
       const valeur = suivre(brut, source.enveloppe);
-      reponses.push(valeur !== null && typeof valeur === 'object' && 'fichier' in valeur ? valeur.fichier : valeur);
+      // Le serveur du projet répond la fiche créée, telle quelle (son champ peut s'appeler « fichier »).
+      reponses.push(options.source !== undefined && valeur !== null && typeof valeur === 'object' && 'fichier' in valeur ? valeur.fichier : valeur);
     }
     options.progression?.(100); options.suivi?.(REPOS);
     return Array.isArray(choisi) ? reponses : reponses[0];

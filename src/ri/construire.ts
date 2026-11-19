@@ -1,5 +1,6 @@
 import { ligneLocale } from '../fichiers.js';
 import { simplifier } from '../analyse/elements.js';
+import { camel } from '../cibles/web/noms.js';
 import type { Test as TestAst,
   Programme,
   Page,
@@ -849,18 +850,23 @@ class Construction {
           actions.push({ type: 'recharger', variable: instruction.variable });
           break;
 
-        case 'EnvoiFichier':
+        case 'EnvoiFichier': {
+          // Vers le serveur du projet : sa route (« /api/tomes »), le champ fichier de sa donnée, les autres champs nommés comme lui.
+          const champFichier = this.analyse.champsDesEnvois.get(instruction);
           actions.push({
             type: 'envoiFichier',
             variable: instruction.variable,
-            adresse: instruction.adresse,
+            adresse: this.analyse.adressesRequetes.get(instruction) ?? instruction.adresse,
             source: instruction.source ?? '',
             corpsBrut: instruction.corpsBrut === true,
-            champ: instruction.champ ?? 'fichier',
+            champ: champFichier !== undefined ? camel(champFichier) : instruction.champ ?? 'fichier',
             ...(instruction.suivi !== undefined ? { suivi: instruction.suivi } : {}),
             ...(instruction.resultat !== undefined ? { resultat: instruction.resultat } : {}),
+            ...(champFichier !== undefined ? { serveurDuProjet: true, champs: (instruction.champs ?? []).map((c) => ({ champ: camel(c.champ), valeur: this.valeur(c.valeur) })) } : {}),
+            ligne: instruction.ligne,
           });
           break;
+        }
 
         case 'Suppression':
           actions.push({

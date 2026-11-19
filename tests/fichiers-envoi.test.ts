@@ -67,8 +67,8 @@ describe('fichiers choisis — l’analyse', () => {
     const hors = p('>variable f = rien', '>fichier "Choisir" dans f accepte images', '>envoyer fichier f vers "x" de la source "boutique"');
     expect(erreurs(`${SOURCE}\n${hors}`)[0]).toContain("ne s'utilise que dans un événement");
   });
-  it('l’envoi vers le serveur du fichier est refusé, honnêtement (M10)', () => {
-    expect(erreurs(PROFIL.replace(' de la source "boutique"', ''))[0]).toContain("les packs Astratra n'ont pas encore de route d'envoi");
+  it('sans serveur, l’envoi sans source est refusé, honnêtement', () => {
+    expect(erreurs(PROFIL.replace(' de la source "boutique"', ''))[0]).toContain('ce fichier n’a pas de serveur pour recevoir l’envoi');
   });
   it('l’envoi d’une variable qui n’est pas un fichier est refusé', () => {
     expect(erreurs(PROFIL.replace('envoyer fichier photo', 'envoyer fichier envoi'))[0]).toContain("« envoi » n'est pas un fichier choisi");

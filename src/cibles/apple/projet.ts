@@ -3,6 +3,7 @@
  * une seule application native pour iPhone, iPad et Mac, sans navigateur
  * embarqué. Comme la cible web écrit du React, celle-ci écrit du Swift lisible.
  */
+import { refusDesEnvoisAuServeur } from '../commun/envois-serveur.js';
 import { camel as camelJson } from '../web/noms.js';
 import { refusStyleConditionnel, stylesConditionnels } from '../commun/styles-conditionnels.js';
 import { limitesSwift } from '../commun/limites-natives.js';
@@ -80,6 +81,8 @@ function donneesDe(a: Application) {
 /** Ce qui n'a pas d'équivalent ici : rien n'est écrit, ou la différence est dite. */
 function verifier(application: Application): Diagnostic[] {
   const d: Diagnostic[] = [];
+  // « envoyer fichier … vers "tomes" » vers le serveur du projet : pas encore envoyé par l'application native.
+  d.push(...refusDesEnvoisAuServeur(application, 'Apple'));
   const avertir = (ligne: number, message: string) => d.push({ gravite: 'avertissement', ligne, message });
   const refuser = (ligne: number, message: string) => d.push({ gravite: 'erreur', ligne, message });
 

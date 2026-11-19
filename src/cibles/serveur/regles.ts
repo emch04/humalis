@@ -257,7 +257,9 @@ ${paye ? `          if (modifie === 'payee') {
 
 export function codeCreation(serveur: ServeurRI, route: Route, donnee: Donnee, schema: string, emails: string, separee?: string, apresCreation = '', annonceApresCreation = false): string {
   const nom = camel(route.donnee);
-  const verifier = `const envoi = verifierEnvoi(${schema}, req.body, true${reglesEnvoi(donnee, route)});`;
+  // Une donnée qui a un fichier : il est déjà reçu et rangé (src/humalis/fichiers.ts), la fiche le garde.
+  const fichier = donnee.champs.find((c) => c.type.genre === 'fichier');
+  const verifier = `const envoi = verifierEnvoi(${schema}, req.body, true${reglesEnvoi(donnee, route)});${fichier ? `\n          if ('valeur' in envoi) envoi.valeur[${chaine(camel(fichier.nom))}] = res.locals.fichierRecu;` : ''}`;
   const creations = route.creations ?? [];
   if (!aCompleter(donnee) && creations.length === 0 && emails === '' && separee === undefined && apresCreation === '') {
     return `          ${verifier}

@@ -31,6 +31,9 @@ function texteEmail(morceaux: MorceauEmail[]): string {
 }
 
 /** Les e-mails qu'une création fait partir, après la réponse : un envoi raté ne fait jamais échouer la création. */
+/** Une donnée qui a un fichier : la suppression du compte efface aussi ses fichiers, avec le rangement du serveur. */
+const rangementDesFichiers = (serveur: ServeurRI): string => (serveur.donnees.some((d) => d.champs.some((c) => c.type.genre === 'fichier')) ? ', rangement' : '');
+
 export function codeEnvois(serveur: ServeurRI, route: ServeurRI['routes'][number]): string {
   const lignes = (route.envois ?? []).map((envoi) => {
     const { destinataire } = envoi;
@@ -58,7 +61,7 @@ export function codeCreationComptes(serveur: ServeurRI, chemins?: Map<string, st
     rolesPermis: ${JSON.stringify(serveur.roles ?? [])},
     champsDeGroupe: ${JSON.stringify(champsDeGroupe(serveur))},
     schemaCompte: { ${(serveur.champsCompte ?? []).map((c) => `${chaine(camel(c.nom))}: ${schemaCompte(c.type)}`).join(', ')} },
-    pageOublie: ${cheminDe(serveur.motDePasseOublie, chemins)},${serveur.connexionCleAcces || serveur.doubleAuthentification ? '\n    surRetrait: (id) => oublierCompte(magasinSecurite, id),' : ''}${serveur.routeMonCompte?.supprimer ? (avecNotifications(serveur) ? "\n    // Ses fiches, puis ses appareils inscrits aux notifications : plus rien ne part vers ce compte.\n    effacerLesDonnees: async (id) => {\n      await effacerLesDonnees(id, transaction);\n      for (const appareil of await appareils.lister({ egal: { compte: id } })) await appareils.supprimer(appareil.id);\n    }," : '\n    effacerLesDonnees: (id) => effacerLesDonnees(id, transaction),') : ''}
+    pageOublie: ${cheminDe(serveur.motDePasseOublie, chemins)},${serveur.connexionCleAcces || serveur.doubleAuthentification ? '\n    surRetrait: (id) => oublierCompte(magasinSecurite, id),' : ''}${serveur.routeMonCompte?.supprimer ? (avecNotifications(serveur) ? "\n    // Ses fiches, puis ses appareils inscrits aux notifications : plus rien ne part vers ce compte.\n    effacerLesDonnees: async (id) => {\n      await effacerLesDonnees(id, transaction" + rangementDesFichiers(serveur) + ");\n      for (const appareil of await appareils.lister({ egal: { compte: id } })) await appareils.supprimer(appareil.id);\n    }," : '\n    effacerLesDonnees: (id) => effacerLesDonnees(id, transaction' + rangementDesFichiers(serveur) + '),') : ''}
   });
 `;
 }
