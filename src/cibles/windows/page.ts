@@ -579,6 +579,11 @@ export class GenerateurBloc implements HoteActions {
         if (desactive || n.reglages?.icone || (soumission && !clics)) args.push(desactive ?? 'null');
         if (n.reglages?.icone || (soumission && !clics)) args.push(n.reglages?.icone ? chaineCs(n.reglages.icone) : 'null');
         if (soumission && !clics) args.push('principal: true');
+        // « bouton "E" avec description "Ouvrir le profil" » : le Narrateur lit la description au lieu du texte.
+        const r = n.reglages;
+        if (r?.description !== undefined) {
+          args.push(`nom: () => ${r.descriptionLangues?.length ? `Langues.T(${r.descriptionLangues.map((l) => `(${chaineCs(l.code)}, ${chaineCs(l.texte)})`).join(', ')})` : chaineCs(r.description)}`);
+        }
         code = this.styler(`UI.Bouton(${args.join(', ')})`, n.classes, n.options, 'bouton');
         if (survols) code = `UI.AuSurvol(${code}, ${survols})`;
         break;
@@ -685,8 +690,10 @@ export class GenerateurBloc implements HoteActions {
           this.refuser(`« fichier … dans ${f?.variable ?? '?'} » : la variable doit être une variable de la page,`);
           return undefined;
         }
-        const familles = `new (string, string[])[] { ${f.familles.map((fa) => `(${chaineCs(fa.nom)}, new[] { ${fa.mime.map(chaineCs).join(', ')} })`).join(', ')} }`;
-        code = `Fichiers.Choix(() => ${this.x.enTexte(n.contenu)}, ${lieu.signal}, ${familles}${f.octets !== undefined ? `, octets: ${f.octets}` : ''}${f.plusieurs ? ', plusieurs: true' : ''}${f.apercu ? '' : ', apercu: false'}, id: ${chaineCs(n.id)})`;
+        const familles = `new (string, string[])[] { ${f.familles.filter((fa) => !fa.extensions).map((fa) => `(${chaineCs(fa.nom)}, new[] { ${fa.mime.map(chaineCs).join(', ')} })`).join(', ')} }`;
+        // « accepte ".cbz", ".cbr" » : vérifiées au nom du fichier.
+        const extensions = f.familles.flatMap((fa) => fa.extensions ?? []);
+        code = `Fichiers.Choix(() => ${this.x.enTexte(n.contenu)}, ${lieu.signal}, ${familles}${f.octets !== undefined ? `, octets: ${f.octets}` : ''}${f.plusieurs ? ', plusieurs: true' : ''}${f.apercu ? '' : ', apercu: false'}, id: ${chaineCs(n.id)}${extensions.length ? `, extensions: new[] { ${extensions.map(chaineCs).join(', ')} }` : ''})`;
         break;
       }
       case 'etoiles':
@@ -695,6 +702,9 @@ export class GenerateurBloc implements HoteActions {
       default:
         code = `UI.Texte(() => V.Nombre(${this.x.expr(n.contenu)}), ${chaineCs(n.id)})`;
     }
+    // « quand l'utilisateur clique sur "…" » vise un avatar par son nom : un bouton que le Narrateur lit sous ce nom.
+    const clics = n.genre === 'avatar' && n.nom !== undefined ? this.appelMethodes(this.clics.get(n.id)) : undefined;
+    if (clics) return this.styler(`UI.BoutonAutour(${code}, ${clics}, ${chaineCs(n.nom!)}, ${chaineCs(n.id)})`, n.classes, n.options, 'bouton');
     return this.styler(code, n.classes, n.options, 'texte');
   }
 

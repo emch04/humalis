@@ -202,7 +202,7 @@ export const ENTREES_ECRAN: readonly EntreeVocabulaire[] = [
     ),
     couvre: ['css:custom-properties', 'css:prefers-color-scheme'],
     description:
-      'Le bloc « theme : » en haut du fichier donne au projet ses couleurs (« couleur marque clair "#0e5a6b" sombre "#5fc3d6" »), ses polices, son mode (clair, sombre ou automatique) et la largeur de ses pages. Une couleur du thème s’emploie comme une couleur de base : « avec fond marque ». « changer theme par sombre » laisse le visiteur choisir.',
+      'Le bloc « theme : » en haut du fichier donne au projet ses couleurs (« couleur marque clair "#0e5a6b" sombre "#5fc3d6" »), ses polices, son mode (clair, sombre ou automatique) et la largeur de ses pages. Une couleur du thème s’emploie comme une couleur de base : « avec fond marque ». « couleur fond clair "…" sombre "…" » et « couleur texte clair "…" sombre "…" » donnent le fond et le texte de toutes les pages. « changer theme par sombre » laisse le visiteur choisir.',
     exemple: 'theme :\n    couleur marque clair "#0e5a6b" sombre "#5fc3d6"\n    mode automatique\n\npage "accueil" :\n    titre "Bienvenue" avec couleur marque\n    bouton "Mode sombre"\n    quand l\'utilisateur clique sur "Mode sombre" :\n        changer theme par sombre',
     statut: 'supporte',
     etape: 9,
@@ -439,7 +439,7 @@ export const ENTREES_ECRAN: readonly EntreeVocabulaire[] = [
 
   // ─── Les options des éléments d'écran ───────────────────────────────
   optionEcran('icone', 'Une icône avant le texte d’un bouton, d’un lien, d’un titre ou d’un onglet : « avec icone "panier" ». Sur un choix de fichier, l’icône seule (le libellé reste lu par les lecteurs d’écran).', PAGE('    bouton "Ajouter" avec icone "panier"'), ['bouton', 'lien', 'titre', 'texte', 'onglet', 'fichier']),
-  optionEcran('description', 'Le texte lu par un lecteur d’écran quand l’élément n’a pas de texte visible : « avec description "Panier" ».', PAGE('    icone "panier" avec description "Panier"'), ['icone', 'avatar', 'progression', 'etoiles', 'compteur', 'qr', 'chargement', 'badge', 'image', 'audio', 'video', 'carrousel', 'vueWeb']),
+  optionEcran('description', 'Le texte lu par un lecteur d’écran quand l’élément n’a pas de texte visible : « avec description "Panier" ». Sur un bouton dont le texte est court (« bouton "E" avec description "Ouvrir le profil" »), c’est le nom lu à la place du texte.', PAGE('    icone "panier" avec description "Panier"'), ['bouton', 'icone', 'avatar', 'progression', 'etoiles', 'compteur', 'qr', 'chargement', 'badge', 'image', 'audio', 'video', 'carrousel', 'vueWeb']),
   optionEcran('decoratif', 'Une image purement décorative, ignorée par le lecteur d’écran : « avec decoratif ».', PAGE('    titre "Accueil"\n    image "filet.png" avec decoratif'), ['image', 'icone']),
   optionEcran('niveau', 'Le niveau d’un sous-titre, de 2 à 6 : « avec niveau 3 ».', PAGE('    titre "Accueil"\n    soustitre "Détails" avec niveau 3'), ['soustitre']),
   optionEcran('photo', 'L’image d’un avatar : « avec photo "camille.jpg" », ou « avec photo "{p.photo}" » pour une image qui vient d’une donnée.', PAGE('    avatar "Camille Martin" avec photo "camille.jpg"'), ['avatar']),

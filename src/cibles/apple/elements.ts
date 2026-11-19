@@ -587,6 +587,20 @@ typealias ImageSysteme = UIImage
 enum SourceMedia {
     case locale(String)
     case adresse(String)
+
+    /// Le fichier recopié dans l'application : « salle.jpg », ou un chemin relatif lu dans une variable,
+    /// recopié par « utiliser dossier "./images" » sous un nom plat (« images/a b.jpg » : images_a_b.jpg).
+    var fichierLocal: URL? {
+        switch self {
+        case .locale(let nom): return Bundle.main.url(forResource: nom, withExtension: nil)
+        case .adresse(let texte):
+            guard !texte.isEmpty, !texte.contains(":"), !texte.hasPrefix("/") else { return nil }
+            var propre = Substring(texte.replacingOccurrences(of: "\\", with: "/"))
+            while propre.hasPrefix("./") { propre = propre.dropFirst(2) }
+            let nom = String(propre.map { $0.isASCII && ($0.isLetter || $0.isNumber || $0 == "." || $0 == "_" || $0 == "-") ? $0 : "_" })
+            return Bundle.main.url(forResource: nom, withExtension: nil)
+        }
+    }
 }
 
 enum AjustementHumalis { case remplir, contenir }
@@ -623,6 +637,8 @@ struct ImageHumalis: View {
             if chargee == nil { chargee = ImageSysteme(named: (nom as NSString).deletingPathExtension) }
             if chargee == nil { echec = true }
         case .adresse(let adresse):
+            // Un chemin lu dans une variable, recopié par « utiliser dossier » : lu dans l'application.
+            if let url = source.fichierLocal, let donnees = try? Data(contentsOf: url), let image = ImageSysteme(data: donnees) { chargee = image; return }
             var lues: Data?
             if adresse.hasPrefix("data:"), let virgule = adresse.firstIndex(of: ",") { lues = Data(base64Encoded: String(adresse[adresse.index(after: virgule)...])) }
             else if let url = URL(string: adresse.hasPrefix("/") ? (Configuration.adresseDuSite.isEmpty ? Configuration.serveur : Configuration.adresseDuSite) + adresse : adresse) { lues = try? await URLSession.shared.data(from: url).0 }
@@ -662,6 +678,8 @@ import UniformTypeIdentifiers
 struct FamilleFichier {
     let nom: String
     let mime: [String]
+    /// « accepte ".cbz", ".cbr" » : reconnues au nom du fichier.
+    var extensions: [String] = []
 }
 
 /** Un fichier choisi : ce que la page peut lire (nom, taille, type, apercu). */
@@ -690,7 +708,15 @@ struct ChoixFichierHumalis: View {
 
     private var types: [UTType] {
         let lus = familles.flatMap(\.mime).compactMap { UTType(mimeType: $0) }
+            + familles.flatMap(\.extensions).compactMap { UTType(filenameExtension: String($0.dropFirst())) }
         return lus.isEmpty ? [.data] : lus
+    }
+
+    /// « un fichier .cbz, .cbr ou .pdf » pour une famille d'extensions, « une image » pour les autres.
+    private func refusDe(_ famille: FamilleFichier) -> String? {
+        guard !famille.extensions.isEmpty else { return refusDesFamilles[famille.nom] }
+        let liste = famille.extensions
+        return "un fichier " + (liste.count == 1 ? liste[0] : liste.dropLast().joined(separator: ", ") + " ou " + liste.last!)
     }
 
     private func ecrireTaille(_ octets: Double) -> String { formaterTaille(octets, octets >= 1_048_576 ? "Mo" : "Ko") }
@@ -711,13 +737,16 @@ struct ChoixFichierHumalis: View {
                 continue
             }
             let mime = UTType(filenameExtension: source.pathExtension)?.preferredMIMEType ?? "application/octet-stream"
-            let famille = familles.first { $0.mime.contains(mime) || $0.mime.contains { m in m.hasSuffix("/*") && mime.hasPrefix(m.dropLast(1)) } }
+            let suffixe = source.pathExtension.isEmpty ? "" : "." + source.pathExtension.lowercased()
+            let famille = familles.first { $0.mime.contains(mime) || $0.mime.contains { m in m.hasSuffix("/*") && mime.hasPrefix(m.dropLast(1)) } || (!suffixe.isEmpty && $0.extensions.contains(suffixe)) }
             if !familles.isEmpty && famille == nil {
-                refus.append("\(sujet) n'est pas \(familles.compactMap { refusDesFamilles[$0.nom] }.joined(separator: " ni ")).")
+                refus.append("\(sujet) n'est pas \(familles.compactMap { refusDe($0) }.joined(separator: " ni ")).")
                 continue
             }
             let visible = apercu && (mime.hasPrefix("image/") || mime.hasPrefix("audio/") || mime.hasPrefix("video/"))
-            gardes.append(FichierChoisi(nom: source.lastPathComponent, taille: taille, type: famille.flatMap { motsDesFamilles[$0.nom] } ?? (mime.hasPrefix("image/") ? "image" : "fichier"), apercu: visible ? copie.absoluteString : nil, mime: mime, url: copie))
+            // Une famille d'extensions donne l'extension pour type (« cbz »).
+            let type = famille.map { $0.extensions.isEmpty ? (motsDesFamilles[$0.nom] ?? "fichier") : String(suffixe.dropFirst()) } ?? (mime.hasPrefix("image/") ? "image" : "fichier")
+            gardes.append(FichierChoisi(nom: source.lastPathComponent, taille: taille, type: type, apercu: visible ? copie.absoluteString : nil, mime: mime, url: copie))
         }
         erreur = refus.joined(separator: " ")
         fichier?.wrappedValue = gardes.first
@@ -789,7 +818,7 @@ struct VideoHumalis: View {
     private var url: URL? {
         switch source {
         case .locale(let nom): return Bundle.main.url(forResource: nom, withExtension: nil)
-        case .adresse(let texte): return URL(string: texte)
+        case .adresse(let texte): return source.fichierLocal ?? URL(string: texte)
         }
     }
 
@@ -865,7 +894,7 @@ struct LecteurHumalis: View {
     private var url: URL? {
         switch source {
         case .locale(let nom): return Bundle.main.url(forResource: nom, withExtension: nil)
-        case .adresse(let adresse): return URL(string: adresse)
+        case .adresse(let adresse): return source.fichierLocal ?? URL(string: adresse)
         }
     }
 

@@ -4,6 +4,7 @@
  * embarqué. Comme la cible web écrit du React, celle-ci écrit du Swift lisible.
  */
 import { camel as camelJson } from '../web/noms.js';
+import { refusStyleConditionnel, stylesConditionnels } from '../commun/styles-conditionnels.js';
 import { limitesSwift } from '../commun/limites-natives.js';
 import { limitesDesRoutes } from '../serveur/bornes.js';
 import { NOTES_SWIFT } from '../commun/noter.js';
@@ -12,7 +13,7 @@ import type { TypeValeur } from '../../ri/types.js';
 import type { Diagnostic } from '../../analyse/erreurs.js';
 import { simplifier } from '../../analyse/elements.js';
 import { sousActions } from '../../ri/actions.js';
-import { nomDeLaCopie, type InfoMedia } from '../../ri/medias.js';
+import { cheminPropre, nomDeLaCopie, type InfoMedia } from '../../ri/medias.js';
 import type { Action, Application, Ecran, Etat, NoeudVue, SourceRI, ThemeRI } from '../../ri/types.js';
 import { contenuBinaire } from '../binaire.js';
 import { Ecrivain } from '../web/ecrivain.js';
@@ -106,6 +107,7 @@ function verifier(application: Application): Diagnostic[] {
   if (apercu) avertir(apercu.ligne, "« apercu » est sans effet sur la cible Apple : une application n'a ni onglet, ni moteur de recherche, ni aperçu de partage.");
   if (JSON.stringify(application.ecrans).includes('"type":"choixMotDePasse"') && !application.liensProfonds?.domaine) avertir(1, "« choisir le mot de passe » : le lien reçu par e-mail ouvre le site. Pour qu'il ouvre l'application, ajoutez « liens profonds \"…\" et domaine \"…\" ».");
   if (JSON.stringify(application.ecrans).includes('"type":"confirmationAdresse"') && !application.liensProfonds?.domaine) avertir(1, "« confirmer mon adresse » : le lien reçu par e-mail ouvre le site. Pour qu'il ouvre l'application, ajoutez « liens profonds \"…\" et domaine \"…\" ».");
+  for (const s of stylesConditionnels(application)) refuser(s.ligne, `${refusStyleConditionnel(s.classes, 'les applications Apple')}.`);
   return d;
 }
 
@@ -122,6 +124,9 @@ function couleursSwift(theme: ThemeRI | undefined): string {
   e.ligne();
   e.bloc('enum Couleurs {', () => {
     e.ligne(marque ? `static let accent = couleurHumalis(${hex(marque.clair)}, ${hex(marque.sombre)})` : 'static let accent = Color.accentColor');
+    // « couleur fond … » et « couleur texte … » : le fond et l'encre de toutes les pages ; nil, ceux du système.
+    e.ligne(`static let page: Color? = ${theme?.page ? `couleurHumalis(${hex(theme.page.clair)}, ${hex(theme.page.sombre)})` : 'nil'}`);
+    e.ligne(`static let encre: Color? = ${theme?.encre ? `couleurHumalis(${hex(theme.encre.clair)}, ${hex(theme.encre.sombre)})` : 'nil'}`);
     for (const [nom, c] of couleurs) {
       const swift = nomSwift(nom);
       e.ligne(`static let ${swift} = couleurHumalis(${hex(c.clair)}, ${hex(c.sombre)})`);
@@ -1166,6 +1171,12 @@ export function genererProjetApple(application: Application, options: OptionsApp
 
   // Les images et les sons : recopiés dans l'application, sous un nom plat.
   for (const [chemin, info] of options.medias ?? []) {
+    // « utiliser dossier "./images" » : chaque fichier, sous un nom plat que SourceMedia.fichierLocal retrouve
+    // à partir du chemin lu dans une variable (« images/couvertures/tome-1.jpg » : images_couvertures_tome-1.jpg).
+    if (info.dossier) {
+      if (info.contenu !== undefined) ecrire(`Ressources/${cheminPropre(chemin).replace(/[^A-Za-z0-9._-]/g, '_')}`, contenuBinaire(info.contenu));
+      continue;
+    }
     const copie = nomDeLaCopie(chemin);
     const fichier = ressources.get(copie) ?? ressources.get(chemin);
     if (!fichier || info.contenu === undefined) continue;

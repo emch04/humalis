@@ -14,6 +14,8 @@ export interface Programme {
   fichiersStyle: FichierStyle[];
   /** « utiliser icones "./icones.svg" » : les dessins propres au projet. */
   fichiersIcones?: { chemin: string; ligne: number }[];
+  /** « utiliser dossier "./images" » : un dossier de médias recopié tout entier dans le site et les applications. */
+  dossiersMedias?: { chemin: string; ligne: number }[];
   /** Les icônes lues dans ces fichiers (rempli à la lecture des fichiers). */
   iconesDessinees?: IconeDessinee[];
   /** « barre laterale avec style "x" : » : la barre latérale écrite comme une page. */
@@ -133,6 +135,10 @@ export interface Appel {
 export interface Theme {
   type: 'Theme';
   couleurs: { nom: string; clair: string; sombre?: string; ligne: number }[];
+  /** « couleur fond clair "…" sombre "…" » : le fond de toutes les pages. */
+  fond?: { clair: string; sombre: string; ligne: number };
+  /** « couleur texte clair "…" sombre "…" » : l'encre de toutes les pages. */
+  texte?: { clair: string; sombre: string; ligne: number };
   polices: { role: string; nom: string; fichier?: string; ligne: number }[];
   mode?: { valeur: string; ligne: number };
   largeur?: { valeur: string; ligne: number };
@@ -1435,6 +1441,8 @@ export interface Element {
   annonce?: boolean;
   /** « avec desactive » (toujours) ou « avec desactive si panier est vide » : on voit le bouton, on ne peut pas cliquer. */
   desactive?: Test | true;
+  /** « avec style "allume" si nuit » : des classes qui ne s'appliquent que si la condition est vraie. */
+  stylesSi?: { classes: string[]; si: Test }[];
   /** « fichier "Choisir" dans photo accepte images avec maximum 5 Mo » : le choix d'un fichier. */
   fichier?: ChoixFichier;
   /** « marqueur "Gombe" avec latitude … et longitude … » : où il est. */
@@ -1465,6 +1473,8 @@ export interface ChoixFichier {
   variable: string;
   /** Les mots de « accepte » (images, audio, videos, pdf, documents), sans accent ; vide : tout fichier. */
   accepte: string[];
+  /** « accepte ".cbz", ".cbr" » : des extensions au choix, telles qu'écrites (vérifiées par l'analyse). */
+  extensions?: string[];
   /** « maximum 5 Mo », en octets. */
   octets?: number;
   plusieurs?: boolean;

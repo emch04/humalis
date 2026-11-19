@@ -14,7 +14,9 @@ const BASE: Record<string, string> = {
 button .humalis-icone, a .humalis-icone { margin-right: 0.4em; }`,
   badge: `.humalis-badge { display: inline-block; min-width: 1.5em; padding: 0.1em 0.6em; border-radius: 999px; background: var(--humalis-rouge); color: var(--humalis-rouge-encre); font-size: 0.8em; font-weight: 600; line-height: 1.5; text-align: center; }`,
   avatar: `.humalis-avatar { display: inline-flex; align-items: center; justify-content: center; flex: none; width: 2.5em; height: 2.5em; border-radius: 50%; overflow: hidden; background: var(--humalis-bleu); color: var(--humalis-bleu-encre); font-weight: 600; font-size: 1rem; user-select: none; }
-.humalis-avatar img { width: 100%; height: 100%; object-fit: cover; max-width: none; }`,
+.humalis-avatar img { width: 100%; height: 100%; object-fit: cover; max-width: none; }
+.humalis-avatar-bouton { display: inline-flex; flex: none; margin: 0; padding: 0; border: none; border-radius: 50%; background: none; color: inherit; font: inherit; cursor: pointer; }
+.humalis-avatar-bouton:focus-visible { outline: 2px solid var(--humalis-bleu); outline-offset: 2px; }`,
   progression: `.humalis-progression { appearance: none; -webkit-appearance: none; width: 100%; height: 0.75rem; border: none; border-radius: 999px; overflow: hidden; background: rgb(138 138 144 / 0.3); accent-color: var(--humalis-bleu); }
 .humalis-progression::-webkit-progress-bar { background: rgb(138 138 144 / 0.3); }
 .humalis-progression::-webkit-progress-value { background: var(--humalis-bleu); border-radius: 999px; }

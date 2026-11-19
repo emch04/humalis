@@ -7,7 +7,7 @@ import { camel } from '../web/noms.js';
 import { codeAvantEnvoi, limitesDesRoutes } from '../serveur/bornes.js';
 import { entetesDuSite, noteEntetes, peutEcrireLesEntetes } from '../commun/entetes-site.js';
 import { adresseDuLienJs } from '../commun/liens-et-champs.js';
-import { copiesDesMedias } from '../../ri/medias.js';
+import { copiesDesDossiers, copiesDesMedias } from '../../ri/medias.js';
 import { titreComplet, adresseImage, sansBarreFinale, robotsTxt, manifeste, fichiersDuSite, balisesIcone, estExterne, echapper } from '../publication.js';
 import { avecDisposition } from './disposition.js';
 import { usageElements, exportsElements, elementsJs, type UsageElements } from './elements-js.js';
@@ -194,6 +194,8 @@ ${fonctions.join('\n')}`,
   for (const [chemin, contenu] of copiesDesMedias(options.medias, 'images/')) fichiers.set(chemin, contenu);
   for (const [chemin, contenu] of copiesDesMedias(options.medias, 'audio/', 'audio')) fichiers.set(chemin, contenu);
   for (const [chemin, contenu] of copiesDesMedias(options.medias, 'video/', 'video')) fichiers.set(chemin, contenu);
+  // « utiliser dossier "./images" » : tout le dossier, au même chemin depuis la racine du site.
+  for (const [chemin, contenu] of copiesDesDossiers(options.medias, '')) fichiers.set(chemin, contenu);
   // Leaflet, recopié en dernier : le CSS et les outils ci-dessus ne le lisent pas.
   if (usage.carte) {
     fichiers.set('humalis/leaflet.js', LEAFLET_JS);

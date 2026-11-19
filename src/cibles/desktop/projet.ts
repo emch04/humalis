@@ -1,5 +1,5 @@
 import type { Application, Etat } from '../../ri/types.js';
-import type { InfoMedia } from '../../ri/medias.js';
+import { copiesDesDossiers, copiesDesMedias, type InfoMedia } from '../../ri/medias.js';
 import { simplifier } from '../../analyse/elements.js';
 import { chaine } from '../web/noms.js';
 import { genererProjetWeb, adressesDeRequetes, MEMOIRE, MARQUE, VERSIONS } from '../web/projet.js';
@@ -98,6 +98,10 @@ export function genererProjetDesktop(application: Application, options: OptionsD
         fichiers.set(chemin, contenu);
       }
     }
+    // Les images, les sons et les vidéos à côté du programme, et les dossiers de « utiliser dossier » : Vite les sert depuis public/.
+    for (const copies of [copiesDesMedias(options.medias, 'public/images/'), copiesDesMedias(options.medias, 'public/audio/', 'audio'), copiesDesMedias(options.medias, 'public/video/', 'video'), copiesDesDossiers(options.medias, 'public/')]) {
+      for (const [chemin, contenu] of copies) fichiers.set(chemin, contenu);
+    }
   }
 
   const etats: Etat[] = [...application.partages, ...application.ecrans.flatMap((e) => e.etat), ...application.composants.flatMap((c) => c.etat)];
@@ -169,6 +173,13 @@ export function genererProjetDesktop(application: Application, options: OptionsD
     fichiers.set('electron/capture-erreurs.ts', capture.relais ? code.replace('// @ts-nocheck\n', "// @ts-nocheck\nimport { app } from 'electron';\n") : code);
     const principal = fichiers.get('electron/principal.ts')!;
     fichiers.set('electron/principal.ts', `import { rapporterErreur } from './capture-erreurs.js';\n${principal.replace("fenetre.once('ready-to-show', () => fenetre.show());", "fenetre.once('ready-to-show', () => fenetre.show());\n  fenetre.webContents.on('render-process-gone', (_evenement, details) => { void rapporterErreur(new Error('Fenêtre interrompue : ' + details.reason), fenetre.webContents.getURL().split('?')[0]); });")}`);
+  }
+  // « couleur fond … » du thème : la fenêtre s'ouvre de la couleur des pages, sans éclair blanc ou noir.
+  const page = application.theme?.page;
+  if (page) {
+    for (const [chemin, code] of fichiers) {
+      if (chemin.startsWith('electron/') && code.includes("? '#141416' : '#ffffff'")) fichiers.set(chemin, code.replaceAll("? '#141416' : '#ffffff'", `? '${page.sombre}' : '${page.clair}'`));
+    }
   }
   return fichiers;
 }

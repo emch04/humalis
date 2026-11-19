@@ -7,7 +7,7 @@ import { avecLangueDeRendu } from '../statique/valeurs.js';
 import { TRAVAILLEUR_NOTIFICATIONS } from '../serveur/logique.js';
 import type { Application, ComposantHumalis, DispositionRI, Ecran, NoeudVue } from '../../ri/types.js';
 import { captureClient, codeCaptureNavigateur } from '../capture-erreurs.js';
-import { copiesDesMedias, type InfoMedia } from '../../ri/medias.js';
+import { copiesDesDossiers, copiesDesMedias, type InfoMedia } from '../../ri/medias.js';
 import { simplifier } from '../../analyse/elements.js';
 import { MENU_REPLIABLE_JS, enTetePublication, planDuSite } from '../statique/projet.js';
 import { usageElements } from '../statique/elements-js.js';
@@ -402,6 +402,8 @@ document.title = ${traduit('Page introuvable')};
   for (const [c, contenu] of copiesDesMedias(options.medias, 'public/images/')) fichiers.set(c, contenu);
   for (const [c, contenu] of copiesDesMedias(options.medias, 'public/audio/', 'audio')) fichiers.set(c, contenu);
   for (const [c, contenu] of copiesDesMedias(options.medias, 'public/video/', 'video')) fichiers.set(c, contenu);
+  // « utiliser dossier "./images" » : tout le dossier, au même chemin depuis la racine du site.
+  for (const [c, contenu] of copiesDesDossiers(options.medias, 'public/')) fichiers.set(c, contenu);
 
   if (application.serveurs.some((x) => x.connexionGoogle)) fichiers.set('public/auth-google.html', PAGE_RETOUR_GOOGLE);
   const dynamiques = routes.filter((r) => r.chemin.includes(':'));

@@ -621,4 +621,26 @@ export const ENTREES_ERREURS_INTERACTIONS: readonly EntreeErreur[] = [
     ['utiliser style "./styles/windows.xaml"', page()].join('\n'),
     ['utiliser style "./styles/windows.xaml" sur windows', page()].join('\n'),
     'est un style écrit en'),
+
+  // --- Un avatar qui se clique ---
+  e('avatar-clic-sans-nom', 'grammaire', 'Un avatar cliqué sans nom',
+    'Un avatar qui se clique devient un bouton : il lui faut un nom, que lit le lecteur d’écran, et c’est ce nom que vise l’événement.',
+    'Ajoute « avec nom "…" » à l’avatar, et vise ce nom dans « quand l’utilisateur clique sur ».',
+    page('avatar "Camille Martin"', 'quand l\'utilisateur clique sur "Camille Martin" :', '    afficher "Profil"'),
+    page('avatar "Camille Martin" avec nom "Ouvrir le profil"', 'quand l\'utilisateur clique sur "Ouvrir le profil" :', '    afficher "Profil"'),
+    'un avatar se clique par son nom'),
+
+  // --- Un bouton qui mène à une page ---
+  e('bouton-vers-et-clic', 'sens', 'Un bouton qui mène à une page et a aussi son clic',
+    'Un bouton écrit avec « vers "…" » mène déjà à cette page quand on clique dessus. Un événement « quand l’utilisateur clique » en plus ne dirait pas lequel passe d’abord.',
+    'Retire « vers » du bouton, et termine l’événement par « rediriger vers "…" ».',
+    [page('bouton "Reprendre" vers "lecteur"', 'quand l\'utilisateur clique sur "Reprendre" :', '    afficher "Reprise"'), '', 'page "lecteur" :', '    titre "Lecteur"'].join('\n'),
+    [page('bouton "Reprendre"', 'quand l\'utilisateur clique sur "Reprendre" :', '    afficher "Reprise"', '    rediriger vers "lecteur"'), '', 'page "lecteur" :', '    titre "Lecteur"'].join('\n'),
+    'mène déjà à une page'),
+  e('vers-hors-lien-bouton', 'sens', '« vers » sur un élément qui ne se clique pas',
+    'Seuls un lien et un bouton mènent à une page. Un titre, un texte ou une image ne se cliquent pas.',
+    'Écris un lien (« lien "Lecteur" vers "lecteur" ») ou un bouton (« bouton "Lecteur" vers "lecteur" »).',
+    [page('texte "Lecteur" vers "lecteur"'), '', 'page "lecteur" :', '    titre "Lecteur"'].join('\n'),
+    [page('lien "Lecteur" vers "lecteur"'), '', 'page "lecteur" :', '    titre "Lecteur"'].join('\n'),
+    's\'applique à un lien ou à un bouton'),
 ];

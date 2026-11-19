@@ -179,6 +179,28 @@ bouton "Ajouter" avec icone "panier"
 bouton icone "fermer" avec nom "Fermer la fenêtre"
 ```
 
+### Avatar qui se clique : il lui faut un nom | Clickable avatar: it needs a name
+```humalis page
+avatar "Camille Martin" avec nom "Ouvrir le profil"
+quand l'utilisateur clique sur "Ouvrir le profil" :
+    afficher "Profil"
+```
+
+### Bouton au texte court : sa description est lue à la place | Button with a short text: its description is read instead
+```humalis page
+bouton "E" avec description "Ouvrir le profil"
+```
+
+### Style qui suit une condition (web, statique, bureau) | Style that follows a condition (web, static, desktop)
+```humalis page
+bouton "Payer" avec style "allume" si panier est vide
+```
+
+### Bouton qui mène à une page | Button that goes to a page
+```humalis page
+bouton "Reprendre" vers "contact"
+```
+
 ### Bouton désactivé, toujours ou selon une condition | Disabled button, always or depending on a condition
 ```humalis page
 bouton "Payer" avec desactive si panier est vide
@@ -224,6 +246,11 @@ progression stock avec pourcentage et maximum 100
 ### Choisir un fichier | Choose a file
 ```humalis page
 fichier "Choisir une photo" dans photo accepte images avec maximum 5 Mo
+```
+
+### Choisir un fichier par son extension | Choose a file by its extension
+```humalis page
+fichier "Choisir un tome" dans photo accepte ".cbz", ".cbr", ".pdf"
 ```
 
 ## Les formulaires | Forms | formulaires
@@ -346,6 +373,13 @@ theme :
     couleur marque clair "#0e5a6b" sombre "#5fc3d6"
     police titres "Georgia"
     mode automatique
+```
+
+### Le fond et le texte de toutes les pages | The background and text of every page
+```humalis racine
+theme :
+    couleur fond clair "#F4F6F8" sombre "#0A0C0F"
+    couleur texte clair "#0A0C0F" sombre "#E6EAEE"
 ```
 
 ### Passer du clair au sombre | Switch between light and dark

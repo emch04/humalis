@@ -5,13 +5,14 @@
  * ni JavaScript.
  */
 import { camel as camelJson } from '../web/noms.js';
+import { refusStyleConditionnel, stylesConditionnels } from '../commun/styles-conditionnels.js';
 import { limitesKotlin } from '../commun/limites-natives.js';
 import { limitesDesRoutes } from '../serveur/bornes.js';
 import { tableKotlin } from '../lignes-humalis.js';
 import type { Diagnostic } from '../../analyse/erreurs.js';
 import { MESSAGES, versionDe } from '../../i18n/messages.js';
 import { simplifier } from '../../analyse/elements.js';
-import { nomDeLaCopie, type InfoMedia } from '../../ri/medias.js';
+import { cheminPropre, nomDeLaCopie, type InfoMedia } from '../../ri/medias.js';
 import type { Application, Ecran, SourceRI, ThemeRI } from '../../ri/types.js';
 import { contenuBinaire } from '../binaire.js';
 import { cheminsDesPages } from '../web/projet.js';
@@ -98,6 +99,7 @@ function verifier(application: Application): Diagnostic[] {
   if (application.barreLaterale) avertir(1, "« avec barre laterale » est sans effet sur Android.");
   const logo = application.site?.logo;
   if (logo && !/\.png$/i.test(logo)) avertir(application.site!.ligne, `le logo « ${logo} » ne peut pas servir d'icône sur Android, qui demande un PNG carré : l'application garde l'icône par défaut.`);
+  for (const s of stylesConditionnels(application)) d.push({ gravite: 'erreur', ligne: s.ligne, message: `${refusStyleConditionnel(s.classes, 'Android')}.` });
   return d;
 }
 
@@ -129,6 +131,9 @@ function themeKotlin(paquet: string, theme: ThemeRI | undefined, polices: Set<st
   e.bloc('object Couleurs {', () => {
     e.ligne(`val accent = CouleurHumalis(${hex(marque.clair)}, ${hex(marque.sombre)})`);
     e.ligne(`val encreAccent = CouleurHumalis(${hex(marque.encreClair)}, ${hex(marque.encreSombre)})`);
+    // « couleur fond … » et « couleur texte … » : le fond et l'encre de toutes les pages.
+    if (theme?.page) e.ligne(`val page = CouleurHumalis(${hex(theme.page.clair)}, ${hex(theme.page.sombre)})`);
+    if (theme?.encre) e.ligne(`val encre = CouleurHumalis(${hex(theme.encre.clair)}, ${hex(theme.encre.sombre)})`);
     for (const [nom, c] of couleurs) {
       const k = nomKotlin(nom);
       e.ligne(`val ${k} = CouleurHumalis(${hex(c.clair)}, ${hex(c.sombre)})`);
@@ -176,7 +181,13 @@ function themeKotlin(paquet: string, theme: ThemeRI | undefined, polices: Set<st
   e.ligne('@Composable');
   e.bloc('fun ThemeHumalis(contenu: @Composable () -> Unit) {', () => {
     e.ligne('val sombre = Apparence.sombre()');
-    e.ligne('val schema = if (sombre) darkColorScheme(primary = Couleurs.accent.lue(), onPrimary = Couleurs.encreAccent.lue()) else lightColorScheme(primary = Couleurs.accent.lue(), onPrimary = Couleurs.encreAccent.lue())');
+    const pages = [
+      ...(theme?.page ? ['background = Couleurs.page.lue()'] : []),
+      ...(theme?.encre ? ['onBackground = Couleurs.encre.lue()'] : []),
+      ...(theme?.page ? ['surface = Couleurs.page.lue()'] : []),
+      ...(theme?.encre ? ['onSurface = Couleurs.encre.lue()'] : []),
+    ].map((p) => `, ${p}`).join('');
+    e.ligne(`val schema = if (sombre) darkColorScheme(primary = Couleurs.accent.lue(), onPrimary = Couleurs.encreAccent.lue()${pages}) else lightColorScheme(primary = Couleurs.accent.lue(), onPrimary = Couleurs.encreAccent.lue()${pages})`);
     e.ligne(`MaterialTheme(colorScheme = schema${titres || texte ? ', typography = typographie' : ''}, content = contenu)`);
   });
   return e.texte();
@@ -1070,6 +1081,11 @@ export function genererProjetAndroid(complete: Application, options: OptionsAndr
 
   // Les images : recopiées dans assets/, sous un nom plat.
   for (const [chemin, info] of options.medias ?? []) {
+    // « utiliser dossier "./images" » : au même chemin, que la page lit tel quel (assets.open("images/…")).
+    if (info.dossier) {
+      if (info.contenu !== undefined) fichiers.set(`app/src/main/assets/${cheminPropre(chemin)}`, contenuBinaire(info.contenu));
+      continue;
+    }
     const copie = nomDeLaCopie(chemin);
     const fichier = ressources.get(copie) ?? ressources.get(chemin);
     if (fichier && info.contenu !== undefined) fichiers.set(`app/src/main/assets/${fichier}`, contenuBinaire(info.contenu));

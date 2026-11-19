@@ -153,6 +153,7 @@ export function construireRepresentation(
         }
       : {}),
     ...(programme.iconesDessinees?.length ? { iconesDessinees: programme.iconesDessinees } : {}),
+    ...(programme.dossiersMedias?.length ? { dossiersMedias: programme.dossiersMedias.map((d) => ({ chemin: d.chemin, ligne: d.ligne })) } : {}),
     ...(programme.entete || programme.pied || programme.barreDessinee
       ? {
           disposition: {
@@ -279,6 +280,8 @@ function themeRI(theme: NonNullable<Programme['theme']>): ThemeRI {
       const sombre = c.sombre ?? c.clair;
       return { nom: c.nom, clair: c.clair, sombre, encreClair: encreSur(c.clair), encreSombre: encreSur(sombre) };
     }),
+    ...(theme.fond ? { page: { clair: theme.fond.clair, sombre: theme.fond.sombre } } : {}),
+    ...(theme.texte ? { encre: { clair: theme.texte.clair, sombre: theme.texte.sombre } } : {}),
     polices: theme.polices.map((p) => ({ role: p.role as ThemeRI['polices'][number]['role'], nom: p.nom, ...(p.fichier ? { fichier: p.fichier } : {}) })),
     mode: (theme.mode?.valeur ?? 'automatique') as ThemeRI['mode'],
     largeur: (theme.largeur?.valeur ?? 'normale') as ThemeRI['largeur'],
@@ -527,9 +530,24 @@ class Construction {
 
     for (const instruction of instructions) {
       switch (instruction.type) {
-        case 'Element':
-          noeuds.push(instruction.element === 'marqueur' ? this.marqueur(instruction) : this.element(instruction));
+        case 'Element': {
+          const noeud = instruction.element === 'marqueur' ? this.marqueur(instruction) : this.element(instruction);
+          noeuds.push(noeud);
+          // « bouton "Reprendre" vers "lecteur" » : un clic qui fait « rediriger vers "lecteur" », avec ses paramètres.
+          if (instruction.element === 'bouton' && instruction.cible !== undefined && noeud.type === 'element') {
+            gestionnaires.push({
+              declencheur: 'clic',
+              cibles: [noeud.id],
+              actions: [{
+                type: 'navigation',
+                ecran: { type: 'texte', parties: [{ texte: instruction.cible }] },
+                ...(instruction.arguments?.length ? { arguments: instruction.arguments.map((a) => ({ nom: a.nom, valeur: this.valeur(a.valeur) })) } : {}),
+              }],
+              ligne: instruction.ligne,
+            });
+          }
           break;
+        }
 
         case 'Graphique':
           noeuds.push(graphiqueDe(instruction, `graphique-${ligneLocale(instruction.ligne)}`, (e) => this.valeur(e), this.analyse.couleursTheme, {
@@ -690,6 +708,7 @@ class Construction {
         ...(element.maximum !== undefined ? { maximum: element.maximum } : {}),
         ...(element.fichier ? { fichier: choixFichierDe(element.fichier) } : {}),
         ...(element.element === 'audio' || element.element === 'video' ? { textes: this.textesAudio(element) } : {}),
+        ...(element.element === 'avatar' && element.nom !== undefined ? { nom: element.nom } : {}),
         ligne: element.ligne,
       };
     }
@@ -713,6 +732,7 @@ class Construction {
       ...(element.raccourci !== undefined ? { raccourci: touchesDe(element.raccourci) } : {}),
       ...(element.annonce ? { annonce: true } : {}),
       ...(element.desactive ? { desactive: element.desactive === true ? true : testDe(element.desactive, this.analyse) } : {}),
+      ...(element.stylesSi?.length ? { classesSi: element.stylesSi.map((s) => ({ classes: s.classes, si: testDe(s.si, this.analyse) })) } : {}),
       ligne: element.ligne,
     };
   }

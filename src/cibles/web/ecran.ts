@@ -148,10 +148,15 @@ export interface ElementProduit {
   nouvelOnglet?: boolean;
   /** « avec ancre "…" » : l'identifiant de l'élément dans la page. */
   ancre?: string;
-  /** « bouton icone "…" avec nom "…" » : le nom lu par le lecteur d'écran, l'icône seule à l'écran. */
+  /**
+   * Le nom lu par le lecteur d'écran, déjà écrit en valeur d'attribut JSX (`"Fermer"` ou `{t(…)}`) :
+   * « bouton icone "…" avec nom "…" » (l'icône seule à l'écran) ou « bouton "E" avec description "…" ».
+   */
   etiquette?: string;
   /** « avec desactive [si …] » : la condition, en code (`true` : toujours). */
   desactive?: string;
+  /** « avec style "allume" si nuit » : les classes de plus et leur condition, en code. */
+  classesSi?: { classes: string; condition: string }[];
   /** Les filtres de la page visée : un lien n'est « actif » que si ces filtres sont ceux de l'adresse courante. */
   filtresCible?: string[];
   /** La source d'une image : une chaîne JSX (`"logo.png"`) ou une expression (`{url}`), et son texte de remplacement. */
@@ -290,9 +295,13 @@ export const RENDU_WEB: Rendu = {
     const attributs = [`data-humalis="${el.id}"`];
     // Les styles nommés d'abord, puis les classes CSS de l'utilisateur.
     const classes = [...el.options.map((o) => `humalis-${o.nom}-${o.valeur}`), ...el.classes];
-    if (classes.length > 0) attributs.push(`className="${classes.join(' ')}"`);
+    if (el.classesSi?.length) {
+      // « avec style "allume" si nuit » : la classe suit la condition.
+      const base = classes.join(' ');
+      attributs.push(`className={\`${base}${el.classesSi.map((c) => `\${${c.condition} ? '${base ? ' ' : ''}${c.classes}' : ''}`).join('')}\`}`);
+    } else if (classes.length > 0) attributs.push(`className="${classes.join(' ')}"`);
     if (el.ancre !== undefined) attributs.push(`id=${JSON.stringify(el.ancre)}`);
-    if (el.etiquette !== undefined) attributs.push(`aria-label=${JSON.stringify(el.etiquette)}`);
+    if (el.etiquette !== undefined) attributs.push(`aria-label=${el.etiquette}`);
     attributs.push(...el.evenements);
     const a = attributs.join(' ');
     switch (el.genre) {
@@ -1917,9 +1926,19 @@ class GenerateurEcran {
           this.ecrireElement(e, noeud);
           break;
 
-        case 'widget':
-          e.ligne(this.rendu.widgets.widget(this.widget(noeud)));
+        case 'widget': {
+          // « quand l'utilisateur clique sur "…" » vise un avatar par son nom : il devient un bouton qui porte ce nom.
+          const clic = this.rendu.evenements.clic;
+          const appels = noeud.genre === 'avatar' && noeud.nom !== undefined && clic !== undefined ? this.attributs.get(noeud.id)?.get(clic) : undefined;
+          if (appels?.length) {
+            const reference = appels.length === 1 && !appels[0].includes('(');
+            const gestionnaire = reference ? appels[0] : `() => ${appels.length === 1 ? appels[0] : `{ ${appels.join('; ')}; }`}`;
+            e.ligne(`<button type="button" className="humalis-avatar-bouton" aria-label=${attributTexte(noeud.nom!)} ${clic}={${gestionnaire}}>`);
+            e.indenter(() => e.ligne(this.rendu.widgets.widget(this.widget(noeud))));
+            e.ligne('</button>');
+          } else e.ligne(this.rendu.widgets.widget(this.widget(noeud)));
           break;
+        }
 
         case 'carte':
           for (const ligne of this.rendu.widgets.carte(this.carte(noeud))) e.ligne(ligne);
@@ -2387,8 +2406,11 @@ class GenerateurEcran {
       ...(noeud.adresseValeur !== undefined ? { adresseExpression: expression(noeud.adresseValeur, this.contexte) } : {}),
       ...(noeud.nouvelOnglet ? { nouvelOnglet: true } : {}),
       ...(noeud.ancre !== undefined ? { ancre: noeud.ancre } : {}),
-      ...(noeud.reglages?.seule && source !== undefined ? { etiquette: source } : {}),
+      ...(noeud.genre === 'bouton' && noeud.reglages?.description !== undefined
+        ? { etiquette: noeud.reglages.descriptionLangues ? `{${messageEnCode(noeud.reglages.descriptionLangues, chaine)}}` : attributTexte(noeud.reglages.description) }
+        : noeud.reglages?.seule && source !== undefined ? { etiquette: attributTexte(source) } : {}),
       ...(noeud.desactive ? { desactive: noeud.desactive === true ? 'true' : condition(noeud.desactive, this.contexte) } : {}),
+      ...(noeud.classesSi ? { classesSi: noeud.classesSi.map((c) => ({ classes: c.classes.join(' '), condition: condition(c.si, this.contexte) })) } : {}),
       ...(noeud.cible !== undefined ? { filtresCible: (this.application.filtres?.get(noeud.cible) ?? []).map((f) => f.nom) } : {}),
       source: {
         jsx: source !== undefined ? JSON.stringify(source) : `{${expression(noeud.contenu, this.contexte)}}`,

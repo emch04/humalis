@@ -134,6 +134,7 @@ function lireLeProgramme(tokens: Token[]): Programme {
   const styles: BlocStyle[] = [];
   const fichiersStyle: FichierStyle[] = [];
   const fichiersIcones: { chemin: string; ligne: number }[] = [];
+  const dossiersMedias: { chemin: string; ligne: number }[] = [];
   let barreDessinee: Programme['barreDessinee'];
   const donneesFichiers: Programme['donneesFichiers'] = [];
   const partages: DeclarationVariable[] = [];
@@ -493,6 +494,15 @@ function lireLeProgramme(tokens: Token[]): Programme {
       continue;
     }
 
+    // « utiliser dossier "./images" » : tout un dossier de médias, recopié avec le site et les applications.
+    if (flux.verifier('MOT_CLE', 'utiliser') && estLeMot(flux.regarder(1), 'dossier')) {
+      const debut = flux.avancer();
+      flux.avancer();
+      dossiersMedias.push({ chemin: flux.attendre('CHAINE', undefined, 'le chemin du dossier entre guillemets, par exemple "./images"').valeur, ligne: debut.ligne });
+      flux.sauterFinsDeLigne();
+      continue;
+    }
+
     if (flux.verifier('MOT_CLE', 'utiliser')) {
       const debut = flux.avancer();
       flux.attendre('MOT_CLE', 'style', '« style » après « utiliser »');
@@ -551,7 +561,7 @@ function lireLeProgramme(tokens: Token[]): Programme {
   for (const s of stylesHumalis) styles.push({ type: 'BlocStyle', css: cssDuStyle(s, theme), ligne: s.ligne });
   const stylesDeclares = stylesHumalis.map((s) => ({ nom: s.nom, declarations: declarationsDuStyle(s, theme) }));
   for (const d of formes?.donneesLocales ?? []) partages.push(variableDeDonneeLocale(d));
-  const programme: Programme = { type: 'Programme', ...(stylesDeclares.length ? { stylesHumalis: stylesDeclares } : {}), pages, ...(fichiersIcones.length ? { fichiersIcones } : {}), ...(barreDessinee ? { barreDessinee } : {}), ...(ongletsApplication ? { ongletsApplication } : {}), ...(barreLaterale ? { barreLaterale } : {}), ...(paquetsSwift ? { paquetsSwift } : {}), ...(formes ? { formes } : {}), ...(paquetsAndroid ? { paquetsAndroid } : {}), ...(paquetsWindows ? { paquetsWindows } : {}), ...(liensProfonds ? { liensProfonds } : {}), ...(misesAJour ? { misesAJour } : {}), ...(enTete.length > 0 ? { calculsPartages: enTete } : {}), styles, fichiersStyle, donneesFichiers, partages, composantsReact, composants, serveurs, sources, fichiersHumalis, fonctions, tests, ...(theme ? { theme } : {}), ...(site ? { site } : {}), ...(langues ? { langues } : {}), ...(traductions.length ? { traductions } : {}), ...(entete ? { entete } : {}), ...(pied ? { pied } : {}) };
+  const programme: Programme = { type: 'Programme', ...(stylesDeclares.length ? { stylesHumalis: stylesDeclares } : {}), pages, ...(fichiersIcones.length ? { fichiersIcones } : {}), ...(dossiersMedias.length ? { dossiersMedias } : {}), ...(barreDessinee ? { barreDessinee } : {}), ...(ongletsApplication ? { ongletsApplication } : {}), ...(barreLaterale ? { barreLaterale } : {}), ...(paquetsSwift ? { paquetsSwift } : {}), ...(formes ? { formes } : {}), ...(paquetsAndroid ? { paquetsAndroid } : {}), ...(paquetsWindows ? { paquetsWindows } : {}), ...(liensProfonds ? { liensProfonds } : {}), ...(misesAJour ? { misesAJour } : {}), ...(enTete.length > 0 ? { calculsPartages: enTete } : {}), styles, fichiersStyle, donneesFichiers, partages, composantsReact, composants, serveurs, sources, fichiersHumalis, fonctions, tests, ...(theme ? { theme } : {}), ...(site ? { site } : {}), ...(langues ? { langues } : {}), ...(traductions.length ? { traductions } : {}), ...(entete ? { entete } : {}), ...(pied ? { pied } : {}) };
   // Les appels de fonctions d'actions sont remplacés par leur corps (src/parser/fonctionsActions.ts).
   const actions = deplierFonctionsActions(programme);
   if (actions.length) programme.fonctionsActions = actions;
@@ -2475,7 +2485,7 @@ function analyserElement(flux: FluxTokens, enTete?: { element: NomElement; ligne
   let nom: string | undefined;
   let ancre: string | undefined;
   let nouvelOnglet = false;
-  const saisie: Pick<Element, 'obligatoire' | 'indice' | 'indiceTexte' | 'valeur' | 'minimum' | 'maximum' | 'raccourci' | 'annonce' | 'desactive'> = {};
+  const saisie: Pick<Element, 'obligatoire' | 'indice' | 'indiceTexte' | 'valeur' | 'minimum' | 'maximum' | 'raccourci' | 'annonce' | 'desactive' | 'stylesSi'> = {};
   let niveau: number | undefined;
   if (flux.accepter('MOT_CLE', 'avec')) {
     do {
@@ -2492,7 +2502,9 @@ function analyserElement(flux: FluxTokens, enTete?: { element: NomElement; ligne
       } else if (flux.verifier('MOT_CLE', 'style')) {
         flux.avancer();
         const valeur = flux.attendre('CHAINE', undefined, 'le nom de la classe CSS entre guillemets').valeur;
-        classes.push(...valeur.split(/\s+/).filter(Boolean));
+        // « avec style "allume" si nuit » : comme « avec desactive si … », la condition s'arrête au prochain « et ».
+        if (flux.accepter('MOT_CLE', 'si')) (saisie.stylesSi ??= []).push({ classes: valeur.split(/\s+/).filter(Boolean), si: analyserTestCombine(flux, () => false) });
+        else classes.push(...valeur.split(/\s+/).filter(Boolean));
       } else if (option === 'ancre') {
         flux.avancer();
         ancre = flux.attendre('CHAINE', undefined, "le nom de l'ancre entre guillemets (avec ancre \"desserts\")").valeur;

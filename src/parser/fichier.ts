@@ -40,11 +40,16 @@ export function analyserChoixFichier(flux: FluxTokens, expression: (flux: FluxTo
     flux.avancer();
     do {
       const mot = flux.actuel();
+      // « accepte ".cbz", ".cbr" » : une extension entre guillemets.
+      if (mot.type === 'CHAINE') {
+        (choix.extensions ??= []).push(flux.avancer().valeur);
+        continue;
+      }
       if (mot.type !== 'IDENTIFIANT' && mot.type !== 'MOT_CLE') {
-        throw new ErreurSyntaxique('il manque ce que le fichier peut être : accepte images, accepte pdf, accepte images ou pdf', mot.ligne);
+        throw new ErreurSyntaxique('il manque ce que le fichier peut être : accepte images, accepte pdf, accepte images ou pdf, accepte ".cbz", ".cbr"', mot.ligne);
       }
       choix.accepte.push(normaliser(flux.avancer().valeur));
-    } while (flux.accepter('MOT_CLE', 'ou'));
+    } while (flux.accepter('MOT_CLE', 'ou') || flux.accepter('PONCTUATION', ','));
   }
 
   let nom: string | undefined;

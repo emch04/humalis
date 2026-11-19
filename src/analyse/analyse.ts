@@ -74,13 +74,13 @@ import type { PartieChaine } from '../lexer/types.js';
 import { ElementsPage, type ElementRecense, type FormulaireRecense } from './elements.js';
 import { optionCanonique, erreurSurElement, OPTIONS } from './styles.js';
 import { contraste, FOND_PAGE } from './couleurs.js';
-import { verifierAccessibilite } from './accessibilite.js';
+import { verifierAccessibilite, verifierContrasteDuTheme } from './accessibilite.js';
 import { niveauxDesSousTitres } from './niveaux.js';
 import { verifierElementEcran, verifierBlocEcran, type Signaler } from './ecran.js';
 import { connaitreIconesDessinees } from '../vocabulaire/icones.js';
 import { verifierChoixFichier, verifierEnvoiFichier, typeFichierChoisi, aUnApercu, recenserFichiers, recenserCaptures, type FichiersDeLaPage } from './fichiers.js';
 import { verifierCarte, verifierMarqueur } from './carte.js';
-import { verifierMouvement, verifierDefilementsDeLaPage, verifierImage, verifierAudio, verifierVideo, verifierVueWeb, verifierPrioritairesDeLaPage, verifierGraphique } from './medias.js';
+import { verifierMouvement, verifierDefilementsDeLaPage, verifierImage, verifierAudio, verifierVideo, verifierVueWeb, verifierPrioritairesDeLaPage, verifierGraphique, verifierDossiersMedias } from './medias.js';
 import { DEVISES } from '../cibles/format.js';
 import { COULEURS_CSS } from '../cibles/web/styles.js';
 import { analyserServeur, droitsDeRoute, adresseNormalisee, type Droits } from './serveur.js';
@@ -189,6 +189,8 @@ export interface ResultatAnalyse {
   valeursTheme: Map<string, { clair: string; sombre: string }>;
   /** Les modes que l'application peut montrer : un seul avec « mode clair » ou « mode sombre » sans bouton qui change le thème. */
   modesVus: readonly ('clair' | 'sombre')[];
+  /** Le fond des pages : « couleur fond … » du thème, sinon celui de Humalis (pour les contrastes). */
+  fondPage: { clair: string; sombre: string };
   /** L'identifiant de chaque fenêtre (« fenetre_details »). */
   fenetres: Map<Fenetre, string>;
   /** L'identifiant de chaque bloc nommé (« bloc_catalogue »), par nom. */
@@ -351,10 +353,14 @@ export function analyserSens(programme: Programme, classesCss?: Set<string>): Re
     blocsNommes: new Map(),
     valeursTheme: new Map((programme.theme?.couleurs ?? []).map((c) => [c.nom, { clair: c.clair, sombre: c.sombre ?? c.clair }])),
     modesVus: modesVus(programme),
+    fondPage: programme.theme?.fond ? { clair: programme.theme.fond.clair, sombre: programme.theme.fond.sombre } : FOND_PAGE,
     langues: { langues: [], traductions: new Map() },
     referencesLangue: new Map(),
     changementsLangue: new Map(),
   };
+  verifierDossiersMedias(programme.dossiersMedias ?? [], (message, ligne) => resultat.diagnostics.push({ gravite: 'erreur', message, ligne }));
+  // « couleur fond » et « couleur texte » du thème : le texte des pages doit se lire sur leur fond.
+  if (programme.theme) resultat.diagnostics.push(...verifierContrasteDuTheme(programme.theme, resultat.modesVus));
   // Les langues d'abord : avec elles, « langue » et « anglais » sont des valeurs intégrées.
   // Le niveau automatique des sous-titres, avant tout ce qui lit ces niveaux.
   for (const corps of [...programme.pages.map((p) => p.corps), programme.entete?.corps, programme.pied?.corps, programme.barreDessinee?.corps, ...programme.composants.map((c) => c.corps)]) {
@@ -457,7 +463,7 @@ export function analyserSens(programme: Programme, classesCss?: Set<string>): Re
 
   for (const page of programme.pages) {
     new AnalysePage(page, nomsPages, resultat, classes, partages, composants, [], liens, fonctions).analyser();
-    resultat.diagnostics.push(...verifierAccessibilite(page, resultat.valeursTheme, resultat.modesVus));
+    resultat.diagnostics.push(...verifierAccessibilite(page, resultat.valeursTheme, resultat.modesVus, resultat.fondPage));
     for (const [sans, genre] of [[page.sansEntete, 'entete'], [page.sansPied, 'pied']] as const) {
       if (sans && !programme[genre]) {
         resultat.diagnostics.push({
@@ -1466,6 +1472,8 @@ class AnalysePage {
     // « vers "https://wa.me/…?text={message}" » : les {…} d'une adresse externe lisent les variables de la page.
     if (element.cible !== undefined && element.cibleParties && !lireCible(element.cible).externe) {
       this.erreur(`les {…} ne s'écrivent que dans une adresse externe (https://…, mailto:, tel:) ; pour une page, écrivez vers "page" avec un paramètre.`, element.ligne);
+    } else if (element.cible !== undefined && element.element !== 'lien' && element.element !== 'bouton') {
+      this.erreur(`« vers "${element.cible}" » s'applique à un lien ou à un bouton, pas à un ${element.element}.`, element.ligne);
     } else if (element.cible !== undefined) {
       this.pageCible(element.cible, element.ligne);
       const lue = lireCible(element.cible);
@@ -1479,6 +1487,8 @@ class AnalysePage {
       if (element.element !== 'bouton' && element.element !== 'champ') this.erreur(`« avec desactive » s'applique à un bouton ou à un champ, pas à un ${element.element}.`, element.ligne);
       if (element.desactive !== true) this.comparaison(element.desactive);
     }
+    // « avec style "allume" si nuit » : la condition se vérifie comme celle de « avec desactive si … ».
+    for (const { si } of element.stylesSi ?? []) this.comparaison(si);
     if (element.nouvelOnglet && element.element !== 'lien') {
       this.erreur(`« avec nouvel onglet » s'applique à un lien, pas à un ${element.element}.`, element.ligne);
     }
@@ -1496,7 +1506,7 @@ class AnalysePage {
         this.contrasteDuTheme(option.propriete, option.valeur, element.ligne);
       }
     }
-    for (const classe of element.classes) {
+    for (const classe of [...element.classes, ...(element.stylesSi ?? []).flatMap((s) => s.classes)]) {
       if (this.classesDefinies && !estClasseInterne(classe) && !estStyleDefini(this.classesDefinies, sansPlateforme(classe))) {
         this.avertissement(`le style « ${sansPlateforme(classe)} » n'est défini dans aucun CSS du projet.${proposerNom(sansPlateforme(classe), [...this.classesDefinies].filter((c) => !c.startsWith('natif:')))}`, element.ligne);
       }
@@ -1748,6 +1758,7 @@ class AnalysePage {
         return { nom: option.valeur, clair: valeur.clair, sombre: valeur.sombre };
       },
       modes: this.resultat.modesVus,
+      fond: this.resultat.fondPage,
     });
   }
 
@@ -1757,7 +1768,7 @@ class AnalysePage {
     const couleur = this.resultat.valeursTheme.get(valeur);
     if (!couleur) return;
     for (const mode of this.resultat.modesVus) {
-      const rapport = contraste(couleur[mode], FOND_PAGE[mode]);
+      const rapport = contraste(couleur[mode], this.resultat.fondPage[mode]);
       if (rapport < 3) {
         this.avertissement(
           `la couleur « ${valeur} » (mode ${mode}) se voit mal sur le fond de la page (contraste ${rapport.toFixed(1).replace('.', ',')} pour 1, il en faut au moins 3). Choisissez une couleur plus ${mode === 'clair' ? 'foncée' : 'claire'} pour ce mode.`,
@@ -1969,6 +1980,18 @@ class AnalysePage {
         );
       } else {
         this.cible(evenement, evenement.cible, place.genre === 'boucle' ? place.elements : undefined);
+      }
+      // Un avatar se clique par son nom : c'est lui que le lecteur d'écran lit sur le bouton qu'il devient.
+      if (evenement.genre === 'clic' && (this.resultat.cibles.get(evenement) ?? []).some((id) => {
+        const vu = this.elements.parId(id);
+        return vu?.noeud.element === 'avatar' && vu.nom === undefined;
+      })) {
+        this.erreur('un avatar se clique par son nom : écrivez avatar "…" avec nom "Ouvrir le profil", puis quand l\'utilisateur clique sur "Ouvrir le profil".', evenement.ligne);
+      }
+      // « bouton "Reprendre" vers "lecteur" » a déjà son clic : il mène à la page.
+      const versUnePage = evenement.genre === 'clic' ? (this.resultat.cibles.get(evenement) ?? []).map((id) => this.elements.parId(id)?.noeud).find((n) => n?.element === 'bouton' && n.cible !== undefined) : undefined;
+      if (versUnePage) {
+        this.erreur(`le bouton « ${evenement.cible} » mène déjà à une page (vers "…") : retirez « vers », et écrivez rediriger vers "…" à la fin de l'événement.`, evenement.ligne);
       }
     }
 

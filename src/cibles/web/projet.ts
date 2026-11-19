@@ -1,6 +1,6 @@
 import { APPAREIL_JS, APPAREIL_TYPES, utiliseAppareil, utiliseFileEnvois } from '../commun/appareil-web.js';
 import { TRAVAILLEUR_NOTIFICATIONS } from '../serveur/logique.js';
-import { copiesDesMedias } from '../../ri/medias.js';
+import { copiesDesDossiers, copiesDesMedias } from '../../ri/medias.js';
 import { dependancesDesComposantsReact, enveloppeDifferee, enveloppeModule, utiliseLa3D } from './composants-react.js';
 import { robotsTxt, manifeste, fichiersDuSite, balisesIcone, estExterne } from '../publication.js';
 import { sousActions } from '../../ri/actions.js';
@@ -361,6 +361,8 @@ export function genererProjetWeb(application: Application, options: OptionsWeb):
   for (const [chemin, contenu] of copiesDesMedias(options.medias, 'public/images/')) fichiers.set(chemin, contenu);
   for (const [chemin, contenu] of copiesDesMedias(options.medias, 'public/audio/', 'audio')) fichiers.set(chemin, contenu);
   for (const [chemin, contenu] of copiesDesMedias(options.medias, 'public/video/', 'video')) fichiers.set(chemin, contenu);
+  // « utiliser dossier "./images" » : tout le dossier, au même chemin depuis la racine du site.
+  for (const [chemin, contenu] of copiesDesDossiers(options.medias, 'public/')) fichiers.set(chemin, contenu);
   // Plusieurs langues : les messages de Humalis (« Réessayer », la page introuvable…) passent par t().
   if (application.langues) messagesDuProjet(fichiers, application.langues.map((l) => l.code), 'src/humalis/', 'src/Introuvable.tsx');
 

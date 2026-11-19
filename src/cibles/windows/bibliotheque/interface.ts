@@ -212,6 +212,8 @@ public static class Icones
         ["deconnexion"] = "", ["connexion"] = "", ["image"] = "", ["fichier"] = "", ["dossier"] = "", ["carte"] = "",
         ["lieu"] = "", ["argent"] = "", ["camion"] = "", ["livraison"] = "", ["lien"] = "", ["copier"] = "",
         ["actualiser"] = "", ["filtre"] = "", ["graphique"] = "", ["notification"] = "", ["cloche"] = "", ["oeil"] = "", ["lecture"] = "", ["pause"] = "",
+        // Le lecteur vidéo (Segoe Fluent Icons : Play, Pause, Rewind, FastForward, CC, FullScreen, Bookmarks).
+        ["lecture_media"] = "\uE768", ["reculer"] = "\uEB9E", ["avancer"] = "\uEB9D", ["sous_titres"] = "\uE7F0", ["plein_ecran"] = "\uE740", ["signet"] = "\uE8A4",
         // Les réunions et les appels (Segoe Fluent Icons : Microphone, MicOff, Video, Project, NUIFPPressHand, Phone, HangUp).
         ["micro"] = "\uE720", ["micro_coupe"] = "\uEC54", ["video"] = "\uE714", ["video_coupee"] = "\uE714", ["camera"] = "\uE722",
         ["partage_ecran"] = "\uEBC6", ["partage_ecran_arrete"] = "\uEBC6", ["main"] = "\uEB8A", ["main_levee"] = "\uEB8A", ["decrocher"] = "\uE717", ["raccrocher"] = "\uE778",
@@ -480,7 +482,18 @@ public static class UI
         }
     }
 
-    public static Button Bouton(Func<string> texte, Func<Task>? clic, string? id = null, Func<bool>? desactive = null, string? icone = null, bool principal = false)
+    /// <summary>Un élément qui se clique (un avatar visé par son nom) : un vrai bouton, sans cadre, lu sous ce nom.</summary>
+    public static Button BoutonAutour(FrameworkElement contenu, Func<Task>? clic, string nom, string? id = null)
+    {
+        var b = new Button { Content = contenu, HorizontalAlignment = HorizontalAlignment.Left, Padding = new Thickness(0), BorderThickness = new Thickness(0), Background = Brushes.Transparent, Cursor = Cursors.Hand };
+        if (id is not null) AutomationProperties.SetAutomationId(b, id);
+        AutomationProperties.SetName(b, nom);
+        b.Click += (_, _) => Lancer(clic);
+        return b;
+    }
+
+    /// <summary>Un bouton ; « nom » (« avec description "…" ») est lu par le Narrateur à la place du texte.</summary>
+    public static Button Bouton(Func<string> texte, Func<Task>? clic, string? id = null, Func<bool>? desactive = null, string? icone = null, bool principal = false, Func<string>? nom = null)
     {
         var libelle = new TextBlock { TextWrapping = TextWrapping.Wrap };
         new Effet(() => libelle.Text = texte());
@@ -497,7 +510,7 @@ public static class UI
         var b = new Button { Content = contenu, HorizontalAlignment = HorizontalAlignment.Left, Padding = new Thickness(16, 6, 16, 6) };
         if (principal) b.SetResourceReference(FrameworkElement.StyleProperty, "AccentButtonStyle");
         if (id is not null) AutomationProperties.SetAutomationId(b, id);
-        new Effet(() => AutomationProperties.SetName(b, texte()));
+        new Effet(() => AutomationProperties.SetName(b, (nom ?? texte)()));
         if (desactive is not null) new Effet(() => b.IsEnabled = !desactive());
         b.Click += (_, _) => Lancer(clic);
         return b;

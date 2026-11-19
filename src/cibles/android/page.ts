@@ -807,7 +807,10 @@ export class GenerateurPage implements HoteActions {
     const forme = formeBouton(valeur('bordure')) || (css.forme ? `shape = ${css.forme}, ` : '');
     const bordure = css.bordure ? `border = ${css.bordure}, ` : '';
     const genre = valeur('style') === 'secondaire' || valeur('variante') === 'secondaire' ? 'OutlinedButton' : 'Button';
-    e.bloc(`${genre}(onClick = {${action ? ` ${action} ` : ''}}${parametre(desactive)}${parametre(couleurs)}${parametre(forme)}${parametre(bordure)}${parametre(modificateur(modificateurs(options, 'bouton', css)))}) {`, () => {
+    // « bouton "E" avec description "Ouvrir le profil" » : TalkBack lit la description au lieu du texte.
+    const r = noeud.reglages;
+    const nomLu = r?.description !== undefined ? `.semantics { contentDescription = ${this.enLangues(r.description, r.descriptionLangues)} }` : '';
+    e.bloc(`${genre}(onClick = {${action ? ` ${action} ` : ''}}${parametre(desactive)}${parametre(couleurs)}${parametre(forme)}${parametre(bordure)}${parametre(modificateur(modificateurs(options, 'bouton', css) + nomLu))}) {`, () => {
       if (icone) {
         e.ligne(this.icone(icone));
         e.ligne('Spacer(Modifier.width(8.dp))');
@@ -928,10 +931,14 @@ export class GenerateurPage implements HoteActions {
         return;
       case 'avatar': {
         const photo = noeud.reglages.photo;
-        e.bloc(`Box(Modifier.size(48.dp).clip(CircleShape).background(MaterialTheme.colorScheme.primaryContainer)${m}, contentAlignment = Alignment.Center) {`, () => {
+        const avatar = () => e.bloc(`Box(Modifier.size(48.dp).clip(CircleShape).background(MaterialTheme.colorScheme.primaryContainer)${m}, contentAlignment = Alignment.Center) {`, () => {
           if (photo) e.ligne(`ImageHumalis(${this.valeurs.t(photo)}, ${this.valeurs.t(contenu)}, Modifier.fillMaxSize(), remplir = true)`);
           else e.ligne(`Text(initialesDe(${this.valeurs.t(contenu)}), color = MaterialTheme.colorScheme.onPrimaryContainer, style = MaterialTheme.typography.titleMedium)`);
         });
+        // « quand l'utilisateur clique sur "…" » vise l'avatar par son nom : un bouton que TalkBack lit sous ce nom.
+        const action = noeud.nom !== undefined ? this.auClic(noeud.id) : undefined;
+        if (action) e.bloc(`Box(Modifier.clickable(role = Role.Button) { ${action} }.semantics { contentDescription = ${chaineKotlin(noeud.nom!)} }) {`, avatar);
+        else avatar();
         return;
       }
       case 'progression': {
@@ -966,8 +973,10 @@ export class GenerateurPage implements HoteActions {
         const choix = noeud.fichier;
         const lue = choix ? this.portee.variables.get(choix.variable) : undefined;
         if (!choix || !lue) return this.refuser(`« fichier dans ${choix?.variable ?? '…'} » : cette variable est inconnue ici`);
-        const familles = `listOf(${choix.familles.map((f) => `${chaineKotlin(f.nom)} to listOf(${f.mime.map(chaineKotlin).join(', ')})`).join(', ')})`;
-        e.ligne(`ChoixFichierHumalis(${this.valeurs.t(contenu)}, ${lue}, { ${lue} = it }, ${familles}${choix.octets !== undefined ? `, maximum = ${choix.octets}.0` : ''}${choix.plusieurs ? ', plusieurs = true' : ''}${choix.apercu ? '' : ', apercu = false'}${m ? `, modifier = Modifier${m}` : ''})`);
+        const familles = `listOf(${choix.familles.filter((f) => !f.extensions).map((f) => `${chaineKotlin(f.nom)} to listOf(${f.mime.map(chaineKotlin).join(', ')})`).join(', ')})`;
+        // « accepte ".cbz", ".cbr" » : vérifiées au nom du fichier.
+        const extensions = choix.familles.flatMap((f) => f.extensions ?? []);
+        e.ligne(`ChoixFichierHumalis(${this.valeurs.t(contenu)}, ${lue}, { ${lue} = it }, ${familles}${choix.octets !== undefined ? `, maximum = ${choix.octets}.0` : ''}${choix.plusieurs ? ', plusieurs = true' : ''}${choix.apercu ? '' : ', apercu = false'}${extensions.length ? `, extensions = listOf(${extensions.map(chaineKotlin).join(', ')})` : ''}${m ? `, modifier = Modifier${m}` : ''})`);
         return;
       }
       case 'qr':

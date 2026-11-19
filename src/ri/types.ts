@@ -22,6 +22,8 @@ export interface Application {
   fichiersStyle: { chemin: string; ligne: number; plateforme?: string }[];
   /** « utiliser icones "…" » : les dessins propres au projet. */
   iconesDessinees?: IconeDessinee[];
+  /** « utiliser dossier "./images" » : les dossiers de médias recopiés tout entiers (lus par la commande). */
+  dossiersMedias?: { chemin: string; ligne: number }[];
   /** Les variables partagées entre les pages (« avec partagee »). */
   partages: Etat[];
   /** Les composants React utilisés (« utiliser composant … depuis … »). */
@@ -121,6 +123,10 @@ export interface DispositionRI {
 export interface ThemeRI {
   /** Chaque couleur nommée, avec son « encre » (la couleur du texte lisible dessus) dans les deux modes. */
   couleurs: { nom: string; clair: string; sombre: string; encreClair: string; encreSombre: string }[];
+  /** « couleur fond clair "…" sombre "…" » : le fond de toutes les pages ; absent, celui de chaque plateforme. */
+  page?: { clair: string; sombre: string };
+  /** « couleur texte clair "…" sombre "…" » : l'encre (le texte) de toutes les pages. */
+  encre?: { clair: string; sombre: string };
   polices: { role: 'titres' | 'texte' | 'code'; nom: string; fichier?: string }[];
   /** Le mode au départ : « automatique » suit le système. */
   mode: 'automatique' | 'clair' | 'sombre';
@@ -542,8 +548,11 @@ export interface Reglages {
 /** Le choix d'un fichier (plan des médias, 4.3) : la variable, les types acceptés et la taille maximale. */
 export interface ChoixFichierRI {
   variable: string;
-  /** Les familles demandées (images, pdf…), pour dire « Ce fichier n'est pas une image ». */
-  familles: { nom: string; mime: string[] }[];
+  /**
+   * Les familles demandées (images, pdf…), pour dire « Ce fichier n'est pas une image ». La famille « extensions »
+   * (« accepte ".cbz", ".cbr" ») n'a pas de type MIME : elle se reconnaît au nom du fichier.
+   */
+  familles: { nom: string; mime: string[]; extensions?: string[] }[];
   /** La taille maximale, en octets. */
   octets?: number;
   plusieurs: boolean;
@@ -636,6 +645,8 @@ export type NoeudVue =
       annonce?: boolean;
       /** « avec desactive [si …] » : visible, mais on ne peut pas cliquer ; `true` : toujours. */
       desactive?: Test | true;
+      /** « avec style "allume" si nuit » : des classes de plus, seulement quand la condition est vraie. */
+      classesSi?: { classes: string[]; si: Test }[];
       ligne: number;
     }
   /**
@@ -657,6 +668,8 @@ export type NoeudVue =
       fichier?: ChoixFichierRI;
       /** Un audio : sa description et sa transcription, avec leurs {variables}. */
       textes?: { description?: Valeur; transcription?: Valeur };
+      /** « avatar … avec nom "Ouvrir le profil" » : le nom qu'un clic vise, lu sur le bouton que l'avatar devient alors. */
+      nom?: string;
       ligne: number;
     }
   /**

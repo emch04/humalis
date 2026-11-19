@@ -89,12 +89,27 @@ export function verifierChoixFichier(element: Element, s: Signaler): void {
       s.erreur(`« ${mot} » n'est pas un type de fichier connu. Types possibles : ${connus.join(', ')}.${proposerNom(mot, connus)}`, element.ligne);
     }
   }
+  for (const ecrite of choix.extensions ?? []) {
+    const extension = ecrite.trim().toLowerCase();
+    if (!/^\.[a-z0-9]{1,10}$/.test(extension)) {
+      s.erreur(`« ${ecrite} » n'est pas une extension : écrivez-la avec son point, par exemple ".cbz".`, element.ligne);
+    } else if (EXTENSIONS_REFUSEES.has(extension)) {
+      s.erreur(`l'extension « ${extension} » n'est pas acceptée : un tel fichier peut contenir du script.`, element.ligne);
+    }
+  }
   if (choix.octets !== undefined && choix.octets <= 0) s.erreur('la taille maximale est positive : maximum 5 Mo.', element.ligne);
   // Une pièce jointe d'une discussion : tout type, servi par le serveur en simple téléchargement.
-  if (choix.accepte.length === 0 && !/^hd_/.test(choix.variable)) {
+  if (choix.accepte.length === 0 && !choix.extensions?.length && !/^hd_/.test(choix.variable)) {
     s.avertissement("sans « accepte », tout fichier peut être choisi : le serveur doit vérifier le type. Écrivez par exemple accepte images ou accepte pdf.", element.ligne);
   }
 }
+
+/** Les extensions qu'un navigateur exécuterait si le fichier était servi tel quel : jamais acceptées. */
+const EXTENSIONS_REFUSEES = new Set(['.svg', '.svgz', '.html', '.htm', '.xhtml', '.xml', '.js', '.mjs']);
+
+/** « accepte ".cbz", ".CBR" » : les extensions valables, en minuscules, sans doublon. */
+export const extensionsAcceptees = (choix: ChoixFichier): string[] =>
+  [...new Set((choix.extensions ?? []).map((e) => e.trim().toLowerCase()).filter((e) => /^\.[a-z0-9]{1,10}$/.test(e) && !EXTENSIONS_REFUSEES.has(e)))];
 
 /** Les familles connues de « accepte », sans doublon. */
 export const famillesAcceptees = (choix: ChoixFichier): string[] => [...new Set(choix.accepte.map(familleDe).filter((f): f is string => f !== undefined))];
@@ -102,7 +117,9 @@ export const famillesAcceptees = (choix: ChoixFichier): string[] => [...new Set(
 /** Faux pour un choix dont on sait qu'il n'a pas d'aperçu (« un PDF n'a pas d'aperçu »). */
 export function aUnApercu(choix: ChoixFichier): boolean {
   const familles = famillesAcceptees(choix);
-  return familles.length === 0 || familles.some((f) => FAMILLES_FICHIER[f].apercu);
+  // Des extensions au choix (« .cbz ») : un fichier qu'on ne sait pas montrer.
+  if (familles.length === 0) return extensionsAcceptees(choix).length === 0;
+  return familles.some((f) => FAMILLES_FICHIER[f].apercu);
 }
 
 /** Ce que l'analyse de la page donne à l'envoi pour juger. */

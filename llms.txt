@@ -470,6 +470,7 @@ serveur "boutique" :
 - HUM-0018 Une action seulement au survol : ce survol
 - HUM-0019 Une page sans titre : n'a pas de titre principal
 - HUM-0020 Un contraste trop faible : le contraste du texte
+- HUM-0807 Le texte du thème se lit mal sur son fond : le texte du thème se lit mal
 - HUM-0021 Un niveau de sous-titre invalide : niveau d’un sous-titre
 - HUM-0022 Un sous-titre avant le titre : apparaît avant le titre
 - HUM-0023 Un saut de niveau de titre : saut de niveau
@@ -772,6 +773,9 @@ serveur "boutique" :
 - HUM-0305 Un choix de fichier sans libellé : le libellé du choix de fichier est vide
 - HUM-0306 Accepter un fichier SVG : le SVG n'est pas accepté
 - HUM-0307 Un type de fichier inconnu : n'est pas un type de fichier connu
+- HUM-0808 Un dossier de médias hors du projet : prend un dossier à côté du programme
+- HUM-0809 Une extension sans son point : n'est pas une extension
+- HUM-0810 Une extension qui peut porter du script : n'est pas acceptée : un tel fichier peut contenir du script
 - HUM-0308 Une taille maximale nulle : la taille maximale est positive
 - HUM-0309 Un choix de fichier sans type : sans « accepte », tout fichier peut être choisi
 - HUM-0310 Un fichier choisi qu’on voudrait garder : un fichier choisi ne se garde pas
@@ -1099,6 +1103,9 @@ serveur "boutique" :
 - HUM-0595 Un paquet Windows mal nommé : n'est pas un nom de paquet NuGet
 - HUM-0596 Un numéro de version illisible : n'est pas un numéro de version
 - HUM-0597 Un style natif sans sa plateforme : est un style écrit en
+- HUM-0811 Un avatar cliqué sans nom : un avatar se clique par son nom
+- HUM-0812 Un bouton qui mène à une page et a aussi son clic : mène déjà à une page
+- HUM-0813 « vers » sur un élément qui ne se clique pas : s'applique à un lien ou à un bouton
 - HUM-0259 Deux blocs « langues » : un seul bloc « langues »
 - HUM-0260 Le bloc « langues » après les pages : le bloc « langues » s'écrit en haut du fichier
 - HUM-0598 Une langue entre guillemets : une ligne du bloc « langues » est le nom d'une langue
@@ -1280,6 +1287,8 @@ serveur "boutique" :
 - HUM-0772 Un logo trop petit ou pas carré : une icône nette demande un carré
 - HUM-0773 Une image de partage trop petite : les réseaux sociaux la montrent mal
 - HUM-0774 Une image du site trop lourde : les aperçus de partage risquent de l
+- HUM-0814 Un dossier de médias introuvable : le dossier « 
+- HUM-0815 Un dossier de médias trop lourd : trop lourd à livrer avec le site et les applications
 - HUM-0775 Un fichier de police introuvable : le fichier de police
 - HUM-0776 Une adresse http:// dans l’application de bureau : une adresse http:// est bloquée
 - HUM-0777 « partager » dans l’application de bureau : n'a pas de feuille de partage

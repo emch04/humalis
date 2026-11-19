@@ -6,6 +6,8 @@
 
 /** Le fond de la page, en clair et en sombre (le même que le CSS produit). */
 export const FOND_PAGE = { clair: '#ffffff', sombre: '#141416' } as const;
+/** L'encre (le texte) de la page, en clair et en sombre (la même que le CSS produit). */
+export const ENCRE_PAGE = { clair: '#1d1d1f', sombre: '#f2f2f4' } as const;
 const ENCRE_SOMBRE = '#1d1d1f';
 
 /** « #rgb » ou « #rrggbb » : les trois composantes de 0 à 255, ou undefined. */

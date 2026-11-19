@@ -10,7 +10,7 @@ import type { Diagnostic } from '../analyse/erreurs.js';
 import { COMPTES_INDEPENDANTS } from '../analyse/services.js';
 import type { Application } from '../ri/types.js';
 import { pourLaCible } from '../ri/plateforme.js';
-import { mediasLocaux, type InfoMedia } from '../ri/medias.js';
+import { lireDossiersMedias, mediasLocaux, type InfoMedia } from '../ri/medias.js';
 import { dimensionsImage } from '../image/entete.js';
 import { verifierNomsPourLeWeb } from '../cibles/sources.js';
 import { verifierFormesPourLaCible } from '../cibles/formes.js';
@@ -22,6 +22,8 @@ import { genererProjetMoteur, verifierPourLeMoteur } from '../cibles/moteur/proj
 export interface Ressources {
   texte(chemin: string): string | undefined;
   octets(chemin: string): Uint8Array | undefined;
+  /** « utiliser dossier "./images" » : les fichiers du dossier, relatifs à lui ; undefined s'il n'existe pas. */
+  liste?(dossier: string): string[] | undefined;
 }
 
 export interface EntreeMachine {
@@ -105,6 +107,11 @@ export function compilerPourLaMachine(entree: EntreeMachine): ResultatMachine {
     const dimensions = media.genre === 'image' ? dimensionsImage(octets as Parameters<typeof dimensionsImage>[0]) : undefined;
     medias.set(media.chemin, { octets: octets.length, genre: media.genre, ...(dimensions ? { largeur: dimensions.largeur, hauteur: dimensions.hauteur } : {}), contenu: octetsEnBase64(octets) });
   }
+  // « utiliser dossier "./images" » : tout le dossier, servi par la machine comme par le site produit.
+  const dossiers = lireDossiersMedias(application, (d) => ressources?.liste?.(d), (c) => ressources?.octets(c));
+  for (const e of dossiers.erreurs) manquants.push(erreur(e.message, e.ligne));
+  for (const [chemin, info] of dossiers.medias) if (!medias.has(chemin)) medias.set(chemin, info);
+  lues.push(...dossiers.lus);
   const images = new Map<string, string>();
   const site = application.site;
   for (const [role, fichier] of [['logo', site?.logo], ['image', site?.image]] as const) {

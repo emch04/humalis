@@ -202,6 +202,8 @@ export interface SignalerGraphique extends Signaler {
   couleur(nom: string): { erreur: string } | { nom: string; clair: string; sombre: string };
   /** Les modes que l'application peut montrer. */
   modes: readonly ('clair' | 'sombre')[];
+  /** Le fond des pages : celui du thème (« couleur fond … »), sinon celui de Humalis. */
+  fond?: { clair: string; sombre: string };
 }
 
 /** « ventes » ou « la liste » : pour les messages. */
@@ -271,9 +273,10 @@ function verifierReglagesGraphique(g: Graphique, s: SignalerGraphique): void {
         s.erreur(couleur.erreur, ligne);
         continue;
       }
-      const mode = s.modes.find((m) => contraste(couleur[m], FOND_PAGE[m]) < 3);
+      const fond = s.fond ?? FOND_PAGE;
+      const mode = s.modes.find((m) => contraste(couleur[m], fond[m]) < 3);
       if (mode) {
-        const rapport = contraste(couleur[mode], FOND_PAGE[mode]).toFixed(1).replace('.', ',');
+        const rapport = contraste(couleur[mode], fond[mode]).toFixed(1).replace('.', ',');
         s.avertissement(
           `la couleur « ${couleur.nom} » se voit mal sur le fond de la page en mode ${mode} (contraste ${rapport} pour 1, il en faut au moins 3) : choisissez une couleur plus ${mode === 'clair' ? 'foncée' : 'claire'}.`,
           ligne,
@@ -371,5 +374,15 @@ function verifierNombresEcrits(g: Graphique, s: SignalerGraphique): void {
     s.avertissement(`${n} barres : au-delà de ${MAXIMUM_BARRES}, le graphique défile au doigt et la vue d'ensemble se perd. Regroupez les valeurs (par semaine, par mois), ou choisissez un graphique en courbe.`, g.ligne);
   } else if (g.genre === 'courbe' && n === 1) {
     s.avertissement('une courbe d’un seul point ne montre pas d’évolution : ajoutez des valeurs, ou montrez ce nombre dans un texte.', g.ligne);
+  }
+}
+
+/** « utiliser dossier "./images" » : un dossier à côté du programme, recopié avec le site et les applications. */
+export function verifierDossiersMedias(dossiers: readonly { chemin: string; ligne: number }[], erreur: (message: string, ligne: number) => void): void {
+  for (const { chemin, ligne } of dossiers) {
+    const propre = chemin.trim().replace(/\\/g, '/');
+    if (propre === '' || /^([a-z][a-z0-9+.-]*:|\/)/i.test(propre) || propre.split('/').includes('..')) {
+      erreur('« utiliser dossier » prend un dossier à côté du programme, par exemple "./images" : pas d\'adresse, de chemin absolu ni de « .. ».', ligne);
+    }
   }
 }

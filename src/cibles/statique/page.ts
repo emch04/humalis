@@ -1058,7 +1058,7 @@ ${prise}${code}}
           break;
         }
         case 'widget':
-          this.ecrireEnfantJs(e, arbreWidget(noeud.genre, this.aide(noeud, this.environnement())));
+          this.ecrireEnfantJs(e, this.avatarCliquable(noeud, arbreWidget(noeud.genre, this.aide(noeud, this.environnement()))));
           break;
         case 'carte':
           this.carteJs(e, noeud);
@@ -1152,7 +1152,9 @@ ${prise}${code}}
     const commun = (avant: [string, string][] = []): [string, string][] => {
       const liste: [string, string][] = [...this.repereJs(noeud.ligne), ...avant, ["'data-humalis'", chaine(noeud.id)]];
       const classes = this.classes(noeud);
-      if (classes) liste.push(['class', chaine(classes)]);
+      // « avec style "allume" si nuit » : la classe suit la condition.
+      if (noeud.classesSi?.length) liste.push(['class', [chaine(classes), ...noeud.classesSi.map((c) => `((${conditionJs(c.si, this.contexte)}) ? ${chaine(`${classes ? ' ' : ''}${c.classes.join(' ')}`)} : '')`)].join(' + ')]);
+      else if (classes) liste.push(['class', chaine(classes)]);
       // « avec annonce » : un lecteur d'écran lit l'élément quand il change.
       if (noeud.annonce) liste.push(["'aria-live'", "'polite'"], ["'aria-atomic'", "'true'"]);
       for (const [nom, valeur] of attributsRaccourci(noeud)) liste.push([chaine(nom), chaine(valeur)]);
@@ -1171,6 +1173,10 @@ ${prise}${code}}
     // Une icône avant le texte (avec icone "panier") : un enfant de plus, avant le contenu.
     const lucideIcone = noeud.reglages?.icone ? chercherIcone(noeud.reglages.icone)?.lucide : undefined;
     const seule = noeud.reglages?.seule ? texteLitteral(noeud.contenu) : undefined;
+    // « bouton "E" avec description "Ouvrir le profil" » : le nom lu, dans la langue courante ; sinon celui d'une icône seule.
+    const nomLu = noeud.genre === 'bouton' && noeud.reglages?.description !== undefined
+      ? (noeud.reglages.descriptionLangues ? messageEnCode(noeud.reglages.descriptionLangues, chaine) : chaine(noeud.reglages.description))
+      : seule !== undefined ? chaine(seule) : undefined;
     const contenu = seule !== undefined && lucideIcone ? `icone(${chaine(lucideIcone)}, 'humalis-icone')` :
       (lucideIcone ? `icone(${chaine(lucideIcone)}, 'humalis-icone'), ` : '') +
       (this.textesChanges.has(noeud.id)
@@ -1186,7 +1192,7 @@ ${prise}${code}}
       case 'bouton': {
         // Le bouton d'un formulaire l'envoie (Entrée aussi) ; un bouton qui a son propre clic garde son clic.
         const envoie = this.formulaireDe.has(noeud.id) && !this.evenements.has(noeud.id);
-        return `creer('button', ${objet(commun([['type', envoie ? "'submit'" : "'button'"], ...(seule !== undefined ? ([['\'aria-label\'', chaine(seule)]] as [string, string][]) : []), ...this.desactiveJs(noeud)]))}, ${contenu})`;
+        return `creer('button', ${objet(commun([['type', envoie ? "'submit'" : "'button'"], ...(nomLu !== undefined ? ([['\'aria-label\'', nomLu]] as [string, string][]) : []), ...this.desactiveJs(noeud)]))}, ${contenu})`;
       }
       case 'lien': {
         // « lien … vers site » : https, http, mailto et tel tels quels ; un autre schéma, sans adresse ; le reste, une page du site.
@@ -1339,7 +1345,7 @@ ${prise}${code}}
           break;
         }
         case 'widget':
-          this.ecrireEnfantHtml(arbreWidget(noeud.genre, this.aide(noeud, env)), env, lignes);
+          this.ecrireEnfantHtml(this.avatarCliquable(noeud, arbreWidget(noeud.genre, this.aide(noeud, env))), env, lignes);
           break;
         case 'carte':
           this.carteHtml(noeud, env, lignes);
@@ -1622,6 +1628,18 @@ ${prise}${code}}
     e.bloc(`carteLieux(${chaine(noeud.id)}, ${contenuJs(noeud.nom, this.contexte)}, ${reglages.length > 0 ? `{ ${reglages.join(', ')} }` : '{}'}, [`, () => this.lieuxJs(e, noeud.corps), `], ${chaine(this.classesCarte(noeud))}),`);
   }
 
+  /**
+   * « quand l'utilisateur clique sur "Ouvrir le profil" » vise un avatar par son nom : il devient un bouton
+   * qui porte ce nom pour le lecteur d'écran. Les autres widgets restent tels quels.
+   */
+  protected avatarCliquable(noeud: Extract<NoeudVue, { type: 'widget' }>, enfant: Enfant): Enfant {
+    const appels = noeud.genre === 'avatar' && noeud.nom !== undefined ? this.evenements.get(noeud.id)?.get('onclick') : undefined;
+    if (!appels?.length) return enfant;
+    const reference = appels.length === 1 && !appels[0].includes('(');
+    const clic = reference ? appels[0] : appels.length === 1 ? `() => ${appels[0]}` : `async () => { ${appels.map((a) => `await ${a.includes('(') ? a : `${a}()`};`).join(' ')} }`;
+    return { tag: 'button', attrs: [['type', 'button'], ['class', 'humalis-avatar-bouton'], ['aria-label', noeud.nom!], ['onclick', clic]], enfants: [enfant] };
+  }
+
   /** Un arbre de widgets.ts, en JavaScript : `creer('tag', { … }, enfants…),`. */
   protected ecrireEnfantJs(e: Ecrivain, enfant: Enfant): void {
     if ('tag' in enfant) {
@@ -1747,11 +1765,14 @@ ${prise}${code}}
   }
 
   protected elementHtml(noeud: Element, env: Environnement): string {
-    const classes = this.classes(noeud) || undefined;
+    // « avec style "allume" si nuit » : le HTML de départ porte les classes dont la condition est vraie au départ.
+    const vraies = (noeud.classesSi ?? []).filter((c) => verifier(c.si, env, new Map())).flatMap((c) => c.classes);
+    const classes = [this.classes(noeud), ...vraies].filter(Boolean).join(' ') || undefined;
     const commun = (avant: [string, string | undefined][] = []) =>
       attributs([this.repereHtml(noeud.ligne), ...avant, ['data-humalis', noeud.id], ['class', classes], ...(noeud.annonce ? ([['aria-live', 'polite'], ['aria-atomic', 'true']] as [string, string][]) : []), ...attributsRaccourci(noeud)]);
     const lucideHtml = noeud.reglages?.icone ? chercherIcone(noeud.reglages.icone)?.lucide : undefined;
     const seuleHtml = noeud.reglages?.seule ? texteLitteral(noeud.contenu) : undefined;
+    const nomLuHtml = noeud.genre === 'bouton' && noeud.reglages?.description !== undefined ? noeud.reglages.description : seuleHtml;
     const contenu = (lucideHtml ? iconeHtml(lucideHtml, 'humalis-icone') : '') + (seuleHtml !== undefined && lucideHtml ? '' : this.contenuAccentHtml(noeud.contenu, noeud.genre, env));
     switch (noeud.genre) {
       case 'titre':
@@ -1763,7 +1784,7 @@ ${prise}${code}}
         return `<p${commun()}>${contenu}</p>`;
       case 'bouton': {
         const envoie = this.formulaireDe.has(noeud.id) && !this.evenements.has(noeud.id);
-        return `<button${commun([['type', envoie ? 'submit' : 'button'], ...(seuleHtml !== undefined ? ([['aria-label', seuleHtml]] as [string, string][]) : []), ...this.desactiveHtml(noeud, env)])}>${contenu}</button>`;
+        return `<button${commun([['type', envoie ? 'submit' : 'button'], ...(nomLuHtml !== undefined ? ([['aria-label', nomLuHtml]] as [string, string][]) : []), ...this.desactiveHtml(noeud, env)])}>${contenu}</button>`;
       }
       case 'lien': {
         // Les mêmes valeurs que le script, calculées à la compilation.

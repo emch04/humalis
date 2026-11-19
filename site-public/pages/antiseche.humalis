@@ -171,6 +171,24 @@ page "antiseche" a l'adresse "/antiseche" :
                     code humalis :
                         bouton icone "fermer" avec nom "Fermer la fenêtre"
                 bloc avec style "aide-entree" :
+                    texte "Avatar qui se clique : il lui faut un nom" en anglais "Clickable avatar: it needs a name" avec style "aide-besoin"
+                    code humalis :
+                        avatar "Camille Martin" avec nom "Ouvrir le profil"
+                        quand l'utilisateur clique sur "Ouvrir le profil" :
+                            afficher "Profil"
+                bloc avec style "aide-entree" :
+                    texte "Bouton au texte court : sa description est lue à la place" en anglais "Button with a short text: its description is read instead" avec style "aide-besoin"
+                    code humalis :
+                        bouton "E" avec description "Ouvrir le profil"
+                bloc avec style "aide-entree" :
+                    texte "Style qui suit une condition (web, statique, bureau)" en anglais "Style that follows a condition (web, static, desktop)" avec style "aide-besoin"
+                    code humalis :
+                        bouton "Payer" avec style "allume" si panier est vide
+                bloc avec style "aide-entree" :
+                    texte "Bouton qui mène à une page" en anglais "Button that goes to a page" avec style "aide-besoin"
+                    code humalis :
+                        bouton "Reprendre" vers "contact"
+                bloc avec style "aide-entree" :
                     texte "Bouton désactivé, toujours ou selon une condition" en anglais "Disabled button, always or depending on a condition" avec style "aide-besoin"
                     code humalis :
                         bouton "Payer" avec desactive si panier est vide
@@ -210,6 +228,10 @@ page "antiseche" a l'adresse "/antiseche" :
                     texte "Choisir un fichier" en anglais "Choose a file" avec style "aide-besoin"
                     code humalis :
                         fichier "Choisir une photo" dans photo accepte images avec maximum 5 Mo
+                bloc avec style "aide-entree" :
+                    texte "Choisir un fichier par son extension" en anglais "Choose a file by its extension" avec style "aide-besoin"
+                    code humalis :
+                        fichier "Choisir un tome" dans photo accepte ".cbz", ".cbr", ".pdf"
         bloc avec ancre "formulaires" et style "aide-section" :
             soustitre "Les formulaires" en anglais "Forms"
             bloc avec style "aide-entrees" :
@@ -318,6 +340,12 @@ page "antiseche" a l'adresse "/antiseche" :
                             couleur marque clair "#0e5a6b" sombre "#5fc3d6"
                             police titres "Georgia"
                             mode automatique
+                bloc avec style "aide-entree" :
+                    texte "Le fond et le texte de toutes les pages" en anglais "The background and text of every page" avec style "aide-besoin"
+                    code humalis :
+                        theme :
+                            couleur fond clair "#F4F6F8" sombre "#0A0C0F"
+                            couleur texte clair "#0A0C0F" sombre "#E6EAEE"
                 bloc avec style "aide-entree" :
                     texte "Passer du clair au sombre" en anglais "Switch between light and dark" avec style "aide-besoin"
                     code humalis :

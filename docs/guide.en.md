@@ -367,6 +367,24 @@ A link (`lien`) goes to a page (`vers "about"`) or to a web address
 (`vers "https://example.com"`). A button (`bouton`) triggers an action (see
 [events](#14-events)).
 
+A button can also go to a page, like a link, with the same parameters: it is a
+real button that does `rediriger vers` (redirect) when clicked. Inside a form,
+it goes to the page instead of sending the form. It then has no other click
+event.
+
+```humalis
+page "home" :
+    titre "Home"
+    bouton "Resume" vers "reader"
+    bouton "Volume 3" vers "volume" avec id 3
+
+page "reader" :
+    titre "Reader"
+
+page "volume" avec parametre id :
+    titre "Volume {id}"
+```
+
 Without quotes, `vers` reads the address from a variable or from a field of a
 record (`fiche`):
 
@@ -401,6 +419,18 @@ page "calendar" :
         changer open par faux
 ```
 
+A button whose text is too short to be understood alone (one letter, a sign)
+gets a `description`: that is what a screen reader reads instead of the text.
+The text stays visible, and the event still targets it.
+
+```humalis
+page "home" :
+    titre "Home"
+    bouton "E" avec description "Open the profile"
+    quand l'utilisateur clique sur "E" :
+        afficher "Profile"
+```
+
 `avec desactive` shows a button that cannot be clicked. With `si`, it follows a
 condition: the button becomes clickable again as soon as the condition is false.
 
@@ -427,6 +457,24 @@ page "order" :
 
 A disabled button stays visible, paler. `desactive` applies to a button and to
 a field (see [Field](#field)).
+
+In the same way, `avec style "…" si …` applies a style only while the condition
+is true, and removes it as soon as it is false. The condition stops at the next
+`et`. It works on the web, the static site and the desktop app; Apple, Android
+and Windows apps still refuse it, with the line: write two elements instead,
+one in `si … :`, the other in `sinon :`.
+
+```humalis
+style "lit" :
+    fond jaune
+
+page "living" :
+    variable night = faux
+    titre "Living room"
+    bouton "Light" avec style "lit" si night
+    quand l'utilisateur clique sur "Light" :
+        changer night par non night
+```
 
 ### Field
 
@@ -910,6 +958,22 @@ a light (`clair`) and dark (`sombre`) value; `police titres` is the headings
 font. Humalis checks contrast: a text colour too pale for its background is
 reported at compile time.
 
+Two colour names are reserved: `couleur fond` is the background of every page,
+`couleur texte` their text. They are always written with both modes, and follow
+the mode chosen with `changer theme` or `basculer theme`. On the web they are
+`--humalis-page` and `--humalis-encre`; Apple, Android and Windows apps use the
+same ones. Humalis checks that the text is readable on that background.
+
+```humalis
+theme :
+    couleur fond clair "#F4F6F8" sombre "#0A0C0F"
+    couleur texte clair "#0A0C0F" sombre "#E6EAEE"
+
+page "home" :
+    titre "Home"
+    texte "The background and text follow the theme."
+```
+
 A font can be shipped with the site, without relying on an outside service:
 `police titres "Space Grotesk" depuis "./polices/space-grotesk.woff2"` (`.woff2`,
 `.woff`, `.ttf` or `.otf` files).
@@ -988,6 +1052,32 @@ page "product" :
 `icone` (icon), `badge`, `avatar`, `etoiles` (star rating, `modifiable` lets
 people rate), `compteur` (quantity stepper), `progression` (progress bar),
 `chargement` (loading indicator), `code qr` (QR code).
+
+An avatar that has a `nom` (name) can be clicked: it becomes a button, and a
+screen reader reads that name. The event targets the name.
+
+```humalis
+page "home" :
+    titre "Home"
+    avatar "Sam Taylor" avec nom "Open the profile"
+    quand l'utilisateur clique sur "Open the profile" :
+        afficher "Sam's profile"
+```
+
+For an audio or video player, the icons `lecture` (play), `pause`, `reculer`
+(rewind), `avancer` (fast forward), `sous-titres` (captions), `plein-ecran`
+(full screen) and `marque-page` (bookmark):
+
+```humalis
+page "player" :
+    titre "Episode 1"
+    ligne :
+        bouton icone "reculer" avec nom "Back 10 seconds"
+        bouton icone "lecture" avec nom "Play"
+        bouton icone "avancer" avec nom "Forward 10 seconds"
+        bouton icone "sous-titres" avec nom "Captions"
+        bouton icone "plein-ecran" avec nom "Full screen"
+```
 
 ### Tabs, collapsible sections and carousel
 
@@ -1141,6 +1231,26 @@ page "gallery" :
 `proportions 16 sur 9` (16 by 9) reserves the image's space before it loads
 (the page does not jump). `prioritaire` (priority) loads it first: keep it for
 images at the top of the page.
+
+#### A whole folder of images
+
+Humalis copies into the site and the apps every image whose path is written out
+in full. When the path comes from a variable, a record or a parameter, it cannot
+guess it: `utiliser dossier` (use folder) then copies the whole folder, at the
+same path.
+
+```humalis
+utiliser dossier "./images"
+
+page "bibliotheque" :
+    titre "Bibliothèque"
+    variable couverture = "images/couvertures/tome-1.jpg"
+    image couverture avec description "Couverture du tome 1"
+```
+
+Only media are copied (images, sounds, videos, fonts), subfolders included. The
+folder is looked for next to the program; a missing folder, or one over 200 MB,
+is refused with its line.
 
 ### Sound
 
@@ -3889,6 +3999,21 @@ progress bar (`suivi dans upload`).
 
 `avec icone "photo"` shows the icon alone on the button; the label is still
 read by screen readers and shown on hover.
+
+`accepte` knows `images`, `audio`, `videos`, `pdf` and `documents`. For other
+files, write their extensions in quotes, with their dot: the file is then
+recognised by its name, and `f.type` gives its extension (`cbz`). Both can be
+mixed: `accepte images ou ".heic"`. An extension that could carry script
+(`.svg`, `.html`, `.js`…) is refused.
+
+```humalis
+page "import" :
+    variable volumes = []
+    titre "Import volumes"
+    fichier "Choose volumes" dans volumes accepte ".cbz", ".cbr", ".pdf" avec plusieurs
+    pour chaque v dans volumes :
+        texte v.nom
+```
 
 ---
 

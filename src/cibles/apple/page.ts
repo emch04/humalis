@@ -1320,8 +1320,14 @@ export class GenerateurPage implements HotePage {
     e.ligne('}');
     const fond = noeud.options.find((o) => o.nom === 'fond')?.valeur;
     const raccourci = noeud.raccourci !== undefined ? [touches(noeud.raccourci)] : [];
+    // « bouton "E" avec description "Ouvrir le profil" » : VoiceOver lit la description au lieu du texte.
+    const r = noeud.reglages;
+    const nomLu = r?.description !== undefined
+      ? [`.accessibilityLabel(Text(verbatim: ${r.descriptionLangues ? `t([${r.descriptionLangues.map((v) => `${chaineSwift(v.code)}: ${chaineSwift(v.texte)}`).join(', ')}])` : chaineSwift(r.description)}))`]
+      : [];
     this.modifieurs(e, noeud.options, 'bouton', [
       ...this.desactive(noeud),
+      ...nomLu,
       ...(fond ? ['.buttonStyle(.borderedProminent)', `.tint(Couleurs.${nomSwift(fond)})`, `.foregroundStyle(Couleurs.encre${nomSwift(fond).charAt(0).toUpperCase()}${nomSwift(fond).slice(1)})`] : ['.buttonStyle(.bordered)', '.tint(Couleurs.accent)']),
       ...raccourci,
       ...survol,
@@ -1478,7 +1484,17 @@ export class GenerateurPage implements HotePage {
         return;
       case 'avatar': {
         const photo = r.photo ? `, photo: ${this.valeurs.enTexte(r.photo)}` : '';
-        e.ligne(`AvatarHumalis(nom: ${this.valeurs.enTexte(noeud.contenu)}${photo})`);
+        const avatar = `AvatarHumalis(nom: ${this.valeurs.enTexte(noeud.contenu)}${photo})`;
+        // « quand l'utilisateur clique sur "…" » vise l'avatar par son nom : un bouton que VoiceOver lit sous ce nom.
+        const clics = noeud.nom !== undefined ? this.clics.get(noeud.id) ?? [] : [];
+        if (clics.length > 0) {
+          e.ligne(`Button { ${clics.map((f) => this.appel(f)).join('; ')} } label: {`);
+          e.indenter(() => e.ligne(avatar));
+          e.ligne('}');
+          this.modifieurs(e, noeud.options, 'bloc', ['.buttonStyle(.plain)', `.accessibilityLabel(Text(verbatim: ${chaineSwift(noeud.nom!)}))`, id]);
+          return;
+        }
+        e.ligne(avatar);
         this.modifieurs(e, noeud.options, 'bloc', [id]);
         return;
       }
@@ -1551,7 +1567,7 @@ export class GenerateurPage implements HotePage {
     const choix = noeud.fichier!;
     const lue = this.portee.variables.get(choix.variable);
     if (!lue) return this.refuser(noeud.ligne, `« fichier dans ${choix.variable} » : cette variable est inconnue ici`);
-    const familles = `[${choix.familles.map((f) => `FamilleFichier(nom: ${chaineSwift(f.nom)}, mime: [${f.mime.map(chaineSwift).join(', ')}])`).join(', ')}]`;
+    const familles = `[${choix.familles.map((f) => `FamilleFichier(nom: ${chaineSwift(f.nom)}, mime: [${f.mime.map(chaineSwift).join(', ')}]${f.extensions ? `, extensions: [${f.extensions.map(chaineSwift).join(', ')}]` : ''})`).join(', ')}]`;
     const lien = `Binding(get: { ${lue.code} }, set: { ${lue.code} = $0 })`;
     e.ligne(`ChoixFichierHumalis(libelle: ${this.valeurs.enTexte(noeud.contenu)}, ${choix.plusieurs ? 'liste' : 'fichier'}: ${lien}, familles: ${familles}${choix.octets !== undefined ? `, maximum: ${choix.octets}` : ''}, apercu: ${choix.apercu})`);
     this.modifieurs(e, noeud.options, 'bloc', [id]);

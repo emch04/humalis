@@ -50,7 +50,22 @@ export function analyserTheme(flux: FluxTokens): Theme {
   while (!flux.verifier('DEDENT') && !flux.estFini()) {
     const ligne = flux.actuel().ligne;
     const genre = mot(flux, 'une ligne du thème (couleur, police, mode ou largeur)');
-    if (genre === 'couleur') {
+    if (genre === 'couleur' && (estLeMot(flux.actuel(), 'fond') || estLeMot(flux.actuel(), 'texte'))) {
+      // « couleur fond clair "…" sombre "…" » et « couleur texte … » : le fond et l'encre de toutes les pages.
+      const quoi = normaliser(flux.avancer().valeur) as 'fond' | 'texte';
+      if (theme[quoi]) throw new ErreurSyntaxique(`« couleur ${quoi} » est déjà écrite dans le thème (ligne ${theme[quoi]!.ligne}).`, ligne);
+      if (!estLeMot(flux.actuel(), 'clair')) {
+        const ecrite = flux.actuel().type === 'CHAINE' ? flux.actuel().valeur : '#…';
+        throw new ErreurSyntaxique(`« couleur ${quoi} » demande ses deux modes : couleur ${quoi} clair "${ecrite}" sombre "#…".`, ligne);
+      }
+      flux.avancer();
+      const clair = couleurHexa(flux, quoi);
+      if (!estLeMot(flux.actuel(), 'sombre')) {
+        throw new ErreurSyntaxique(`il manque « sombre » suivi de la couleur du mode sombre : couleur ${quoi} clair "${clair}" sombre "#…"`, flux.actuel().ligne);
+      }
+      flux.avancer();
+      theme[quoi] = { clair, sombre: couleurHexa(flux, quoi), ligne };
+    } else if (genre === 'couleur') {
       const { nom: original } = flux.attendreNom('le nom de la couleur');
       const nom = normaliser(original);
       if (NOMS_PRIS.includes(nom)) {

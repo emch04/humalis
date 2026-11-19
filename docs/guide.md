@@ -357,6 +357,24 @@ Un lien mène à une page (`vers "a_propos"`) ou à une adresse web
 (`vers "https://exemple.fr"`). Un bouton déclenche une action (voir les
 [événements](#14-les-événements)).
 
+Un bouton peut aussi mener à une page, comme un lien, avec les mêmes
+paramètres : c'est un vrai bouton, qui fait `rediriger vers` quand on clique.
+Dans un formulaire, il mène à la page au lieu d'envoyer le formulaire. Il n'a
+pas alors d'autre événement de clic.
+
+```humalis
+page "accueil" :
+    titre "Accueil"
+    bouton "Reprendre" vers "lecteur"
+    bouton "Tome 3" vers "tome" avec id 3
+
+page "lecteur" :
+    titre "Lecteur"
+
+page "tome" avec parametre id :
+    titre "Tome {id}"
+```
+
 Sans guillemets, `vers` lit l'adresse dans une variable ou dans le champ d'une
 fiche :
 
@@ -392,6 +410,19 @@ page "agenda" :
         changer ouvert par faux
 ```
 
+Un bouton dont le texte est trop court pour être compris seul (une lettre, un
+signe) reçoit une `description` : c'est elle que lit le lecteur d'écran, à la
+place du texte. Le texte reste visible, et c'est toujours lui que vise
+l'événement.
+
+```humalis
+page "accueil" :
+    titre "Accueil"
+    bouton "E" avec description "Ouvrir le profil"
+    quand l'utilisateur clique sur "E" :
+        afficher "Profil"
+```
+
 `avec desactive` montre un bouton sur lequel on ne peut pas cliquer. Avec `si`,
 il suit une condition : le bouton redevient cliquable dès qu'elle est fausse.
 
@@ -401,6 +432,24 @@ page "panier" :
     titre "Panier"
     bouton "Payer" avec desactive si panier est vide et fond vert
     bouton "Paiement en trois fois" avec desactive
+```
+
+De la même façon, `avec style "…" si …` donne un style seulement quand la
+condition est vraie, et le retire dès qu'elle est fausse. La condition s'arrête
+au prochain `et`. Cela marche sur le web, le site statique et l'application de
+bureau ; les applications Apple, Android et Windows le refusent encore, avec la
+ligne : écrivez alors deux éléments, l'un dans `si … :`, l'autre dans `sinon :`.
+
+```humalis
+style "allume" :
+    fond jaune
+
+page "salon" :
+    variable nuit = faux
+    titre "Salon"
+    bouton "Lumière" avec style "allume" si nuit
+    quand l'utilisateur clique sur "Lumière" :
+        changer nuit par non nuit
 ```
 
 La condition s'arrête au prochain `et`, qui ouvre l'option suivante. Pour
@@ -881,6 +930,23 @@ page "accueil" :
 Humalis vérifie le contraste : une couleur de texte trop pâle sur le fond est
 signalée à la compilation.
 
+Deux couleurs ont un nom réservé : `couleur fond` est le fond de toutes les
+pages, `couleur texte` leur texte. Elles s'écrivent toujours avec leurs deux
+modes, et suivent le mode choisi par `changer theme` ou `basculer theme`. Sur
+le web, ce sont `--humalis-page` et `--humalis-encre` ; les applications Apple,
+Android et Windows prennent les mêmes. Humalis vérifie que le texte se lit sur
+ce fond.
+
+```humalis
+theme :
+    couleur fond clair "#F4F6F8" sombre "#0A0C0F"
+    couleur texte clair "#0A0C0F" sombre "#E6EAEE"
+
+page "accueil" :
+    titre "Accueil"
+    texte "Le fond et le texte suivent le thème."
+```
+
 Une police peut être livrée avec le site, sans dépendre d'un service extérieur :
 `police titres "Space Grotesk" depuis "./polices/space-grotesk.woff2"` (fichiers
 `.woff2`, `.woff`, `.ttf` ou `.otf`).
@@ -954,6 +1020,31 @@ page "produit" :
     chargement "Chargement des avis…"
     code qr "https://exemple.fr/lampe" avec taille petite et description "Lien vers ce produit"
     bouton "Ajouter au panier" avec icone "plus"
+```
+
+Un avatar qui a un `nom` se clique : il devient un bouton, et c'est ce nom que
+lit le lecteur d'écran. L'événement vise ce nom.
+
+```humalis
+page "accueil" :
+    titre "Accueil"
+    avatar "Camille Martin" avec nom "Ouvrir le profil"
+    quand l'utilisateur clique sur "Ouvrir le profil" :
+        afficher "Profil de Camille"
+```
+
+Pour un lecteur de son ou de vidéo, les icônes `lecture`, `pause`, `reculer`,
+`avancer`, `sous-titres`, `plein-ecran` et `marque-page` :
+
+```humalis
+page "lecteur" :
+    titre "Épisode 1"
+    ligne :
+        bouton icone "reculer" avec nom "Reculer de 10 secondes"
+        bouton icone "lecture" avec nom "Lecture"
+        bouton icone "avancer" avec nom "Avancer de 10 secondes"
+        bouton icone "sous-titres" avec nom "Sous-titres"
+        bouton icone "plein-ecran" avec nom "Plein écran"
 ```
 
 ### Onglets, menus dépliants et carrousel
@@ -1103,6 +1194,26 @@ page "galerie" :
 `proportions` réserve la place de l'image avant son chargement (la page ne
 saute pas). `prioritaire` la charge en premier : à réserver aux images du haut
 de la page.
+
+#### Tout un dossier d'images
+
+Humalis recopie dans le site et dans les apps chaque image dont le chemin est
+écrit en toutes lettres. Quand le chemin vient d'une variable, d'une fiche ou
+d'un paramètre, il ne peut pas le deviner : `utiliser dossier` recopie alors
+tout le dossier, au même chemin.
+
+```humalis
+utiliser dossier "./images"
+
+page "bibliotheque" :
+    titre "Bibliothèque"
+    variable couverture = "images/couvertures/tome-1.jpg"
+    image couverture avec description "Couverture du tome 1"
+```
+
+Seuls les médias sont recopiés (images, sons, vidéos, polices), sous-dossiers
+compris. Le dossier est cherché à côté du programme ; un dossier absent ou de
+plus de 200 Mo est refusé avec la ligne.
 
 ### Les sons
 
@@ -3821,6 +3932,21 @@ de progression (`suivi dans envoi`).
 
 `avec icone "photo"` montre une icône seule sur le bouton ; le libellé reste
 lu par les lecteurs d'écran et s'affiche au survol.
+
+`accepte` connaît `images`, `audio`, `videos`, `pdf` et `documents`. Pour
+d'autres fichiers, écrivez leurs extensions entre guillemets, avec leur point :
+le fichier se reconnaît alors à son nom, et `f.type` donne son extension
+(`cbz`). On peut mêler les deux : `accepte images ou ".heic"`. Une extension
+qui pourrait porter du script (`.svg`, `.html`, `.js`…) est refusée.
+
+```humalis
+page "import" :
+    variable tomes = []
+    titre "Importer des tomes"
+    fichier "Choisir des tomes" dans tomes accepte ".cbz", ".cbr", ".pdf" avec plusieurs
+    pour chaque t dans tomes :
+        texte t.nom
+```
 
 ---
 
