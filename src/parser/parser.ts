@@ -3130,16 +3130,19 @@ function analyserComparaison(flux: FluxTokens): Comparaison {
     return { type: 'Comparaison', gauche: { type: 'MouvementReduit', ligne: debut.ligne }, operateur: pas ? 'faux' : 'vrai', ligne: debut.ligne };
   }
 
-  // « theme est sombre », « theme est clair » (et « theme n'est pas sombre ») : le thème affiché.
+  // « theme est sombre », « theme est clair » (et « theme n'est pas sombre ») : le thème affiché ;
+  // « theme est automatique » : le thème suit celui du système.
   if (
     estLeMot(flux.actuel(), 'theme') &&
     flux.regarder(1).type === 'MOT_CLE' &&
     flux.regarder(1).valeur === 'est' &&
-    (estLeMot(flux.regarder(2 + pas), 'sombre') || estLeMot(flux.regarder(2 + pas), 'clair'))
+    (estLeMot(flux.regarder(2 + pas), 'sombre') || estLeMot(flux.regarder(2 + pas), 'clair') || estLeMot(flux.regarder(2 + pas), 'automatique'))
   ) {
     const debut = flux.avancer();
     for (let i = 0; i < 1 + pas; i++) flux.avancer();
-    const sombre = estLeMot(flux.avancer(), 'sombre');
+    const mot = flux.avancer();
+    if (estLeMot(mot, 'automatique')) return { type: 'Comparaison', gauche: { type: 'ThemeAutomatique', ligne: debut.ligne }, operateur: pas ? 'faux' : 'vrai', ligne: debut.ligne };
+    const sombre = estLeMot(mot, 'sombre');
     return { type: 'Comparaison', gauche: { type: 'ThemeSombre', ligne: debut.ligne }, operateur: sombre !== Boolean(pas) ? 'vrai' : 'faux', ligne: debut.ligne };
   }
 

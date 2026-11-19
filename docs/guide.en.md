@@ -997,6 +997,25 @@ page "home" :
         texte "Good day"
 ```
 
+`si theme est automatique :` tells whether the theme still follows the
+device's: neither the visitor (`changer theme par clair`) nor the project
+(`mode clair`) has set one. Handy to show the current choice in settings:
+
+```humalis
+theme :
+    mode automatique
+
+page "settings" :
+    titre "Settings"
+    bouton "Follow the device"
+    quand l'utilisateur clique sur "Follow the device" :
+        changer theme par automatique
+    si theme est automatique :
+        texte "The theme follows the device."
+    sinon :
+        texte "Theme chosen."
+```
+
 ### Shared header and footer
 
 `entete :` (header) and `pied :` (footer) appear on every page. A page can

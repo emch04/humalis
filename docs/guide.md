@@ -970,6 +970,25 @@ page "accueil" :
         texte "Bonne journée"
 ```
 
+`si theme est automatique :` dit si le thème suit encore celui de l'appareil :
+ni le visiteur (`changer theme par clair`) ni le projet (`mode clair`) n'en a
+fixé un. Pratique pour montrer le choix en cours dans des réglages :
+
+```humalis
+theme :
+    mode automatique
+
+page "reglages" :
+    titre "Réglages"
+    bouton "Suivre l’appareil"
+    quand l'utilisateur clique sur "Suivre l’appareil" :
+        changer theme par automatique
+    si theme est automatique :
+        texte "Le thème suit celui de l’appareil."
+    sinon :
+        texte "Thème choisi."
+```
+
 ### L'en-tête et le pied communs
 
 `entete :` et `pied :` s'affichent sur toutes les pages. Une page peut s'en

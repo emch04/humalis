@@ -207,3 +207,54 @@ describe('« dont » : « minuscules de » de part et d’autre d’un « ou »,
     expect(erreurs(programme('page "accueil" :', '>titre "A"', '>variable l = [fiche avec actif vrai]', '>si (l dont actif est vrai) est vide :', '>>texte "Rien"'))).toEqual([]);
   });
 });
+
+describe('« si theme est clair » et « si theme est automatique »', () => {
+  const source = programme(
+    'theme :',
+    '>mode automatique',
+    '',
+    'page "reglages" :',
+    '>titre "Réglages"',
+    '>bouton "Clair"',
+    '>bouton "Automatique"',
+    '>quand l\'utilisateur clique sur "Clair" :',
+    '>>changer theme par clair',
+    '>quand l\'utilisateur clique sur "Automatique" :',
+    '>>changer theme par automatique',
+    '>si theme est automatique :',
+    '>>texte "Le thème suit celui de l’appareil."',
+    '>si theme n\'est pas automatique :',
+    '>>texte "Thème choisi."',
+    '>si theme est clair :',
+    '>>texte "Mode clair"',
+  );
+
+  it('passe dans la RI', () => {
+    const vue = JSON.stringify(compile(source).ecrans[0]!.vue);
+    expect(vue).toContain('"gauche":{"type":"themeAutomatique"},"operateur":"vrai"');
+    expect(vue).toContain('"gauche":{"type":"themeAutomatique"},"operateur":"faux"');
+    expect(vue).toContain('"gauche":{"type":"themeSombre"},"operateur":"faux"');
+  });
+
+  it('suit le choix sur chaque cible : automatique tant que le thème suit celui du système', () => {
+    const c = cibles(source);
+    for (const code of [c.web, c.bureau]) {
+      expect(code).toContain('const themeAutomatique = useThemeAutomatique();');
+      expect(code).toContain('export function useThemeAutomatique(): boolean {');
+      expect(code).toContain('return !document.documentElement.dataset.theme;');
+    }
+    expect(c.statique).toContain('themeAutomatique()');
+    expect(c.statique).toContain('const themeAutomatique = () => !document.documentElement.dataset.theme;');
+    expect(c.moteur).toContain('themeAutomatique()');
+    expect(c.moteur).toContain('const themeAutomatique = () => !themeChoisi.v;');
+    expect(c.apple).toContain('(Apparence.commun.mode == .automatique)');
+    expect(c.android).toContain('Apparence.automatique()');
+    expect(c.android).toContain('fun automatique(): Boolean = mode != "clair" && mode != "sombre"');
+    expect(c.windows).toContain('Apparence.Automatique');
+    expect(c.windows).toContain('public static bool Automatique => Mode.Lire() as string is not ("sombre" or "clair");');
+  });
+
+  it('un autre mot est refusé clairement', () => {
+    expect(erreurs(programme('page "accueil" :', '>titre "A"', '>si theme est bleu :', '>>texte "x"')).join('\n')).toContain('bleu');
+  });
+});

@@ -1087,6 +1087,8 @@ export type Valeur =
   /** « mouvement est reduit » : la personne a demandé de réduire les animations. */
   | { type: 'mouvementReduit' }
   | { type: 'themeSombre' }
+  /** « theme est automatique » : le thème suit celui du système. */
+  | { type: 'themeAutomatique' }
   /** « rien » : pas encore de valeur. */
   | { type: 'rien' };
 

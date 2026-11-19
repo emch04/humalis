@@ -56,6 +56,9 @@ public static class Apparence
         }
     }
 
+    /// <summary>« theme est automatique » : le thème suit celui de Windows.</summary>
+    public static bool Automatique => Mode.Lire() as string is not ("sombre" or "clair");
+
 #pragma warning disable WPF0001
     public static void Appliquer()
     {

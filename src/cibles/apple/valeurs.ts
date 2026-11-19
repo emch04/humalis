@@ -392,6 +392,9 @@ export class Valeurs {
       case 'themeSombre':
         this.portee.besoins.add('themeSombre');
         return { code: '(apparence == .dark)', type: BOOLEEN, opt: false };
+      case 'themeAutomatique':
+        // Le choix gardé par l'appareil (Apparence est observée : la vue suit).
+        return { code: '(Apparence.commun.mode == .automatique)', type: BOOLEEN, opt: false };
       case 'rien':
         return { code: 'nil', type: attendu ?? INCONNU, opt: true };
     }

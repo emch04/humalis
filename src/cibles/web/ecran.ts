@@ -646,7 +646,9 @@ class GenerateurEcran {
       '  /*MOUVEMENT*/\n',
       (/\bmouvementReduit\b/.test(code) ? '  const mouvementReduit = useMouvementReduit();\n' : '') +
         // « theme est sombre » : le thème affiché, suivi en direct.
-        (/\bthemeSombre\b/.test(code) ? '  const themeSombre = useThemeSombre();\n' : ''),
+        (/\bthemeSombre\b/.test(code) ? '  const themeSombre = useThemeSombre();\n' : '') +
+        // « theme est automatique » : le thème suit celui du système, suivi en direct.
+        (/\bthemeAutomatique\b/.test(code) ? '  const themeAutomatique = useThemeAutomatique();\n' : ''),
     );
     // Sur le téléphone, « confirmer » vient d'un crochet : la question est une fenêtre de l'application.
     code = code.replace('  /*CONFIRMER*/\n', this.rendu.confirmationParCrochet && /\bconfirmer\(/.test(code) ? '  const confirmer = useConfirmer();\n' : '');

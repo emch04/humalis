@@ -37,7 +37,7 @@ function elementsMoteur(usage: UsageElements): string {
 export function outilsJs(b: BesoinsOutils): string {
   const { usage, langues, theme, parAdresse } = b;
   const exportes = [
-    'creer', 'afficherMessage', 'planifier', 'planificateur', 'arreterMinuteries', 'minuteriesDeCouche', 'ecouterRaccourcis', 'mouvementReduit', 'themeSombre', 'cliquer', 'focaliser', 'fenetre', 'observerLeBas', 'titreDeLaPage', 'descriptionDeLaPage',
+    'creer', 'afficherMessage', 'planifier', 'planificateur', 'arreterMinuteries', 'minuteriesDeCouche', 'ecouterRaccourcis', 'mouvementReduit', 'themeSombre', 'themeAutomatique', 'cliquer', 'focaliser', 'fenetre', 'observerLeBas', 'titreDeLaPage', 'descriptionDeLaPage',
     'retirerPremier', 'grouper', 'formaterNombre', 'formaterDate', 'formaterArgent', 'accorder', 'formaterTaille', 'dateDuJour', 'maintenant', 'decalerDate', 'joursEntre', 'formaterDepuis', ...NOMS_FORMES_TEXTE,
     'lireMemoire', 'garderMemoire', 'memoriserSecret', 'lirePartage', 'garderPartage', 'copier', 'partager', 'telechargerCsv', 'confirmer', 'noter', 'imageDuSite',
     ...exportsElements(usage),
@@ -188,6 +188,8 @@ const schemaSombre = media('(prefers-color-scheme: dark)', false);
 const themeChoisi = signal(document.documentElement.dataset.theme ?? '');
 const mouvementReduit = () => animationsReduites.v;
 const themeSombre = () => (themeChoisi.v ? themeChoisi.v === 'sombre' : schemaSombre.v);
+/** « theme est automatique » : ni le visiteur ni le projet n'a fixé le thème, il suit celui du système. */
+const themeAutomatique = () => !themeChoisi.v;
 
 /** L'onglet suit le premier titre, quand il change. */
 function titreDeLaPage(f) {

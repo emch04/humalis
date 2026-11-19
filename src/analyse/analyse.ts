@@ -2332,6 +2332,7 @@ class AnalysePage {
         return TEXTE;
       case 'MouvementReduit':
       case 'ThemeSombre':
+      case 'ThemeAutomatique':
         return BOOLEEN;
       case 'EtatUtilisateur':
         this.litLaSession = true;

@@ -1668,6 +1668,7 @@ export type Expression =
   | Remplacement
   | MouvementReduit
   | ThemeSombre
+  | ThemeAutomatique
   | Rien;
 
 /** « majuscules de nom », « minuscules de nom », « longueur de nom ». */
@@ -1800,6 +1801,12 @@ export interface MouvementReduit {
 /** « theme est sombre » : le thème affiché (choix du visiteur ou du projet, sinon le système) est sombre. */
 export interface ThemeSombre {
   type: 'ThemeSombre';
+  ligne: number;
+}
+
+/** « theme est automatique » : le thème suit celui du système (ni le visiteur ni le projet n'en a fixé un). */
+export interface ThemeAutomatique {
+  type: 'ThemeAutomatique';
   ligne: number;
 }
 

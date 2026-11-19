@@ -151,6 +151,8 @@ export class ExpressionsCs {
         return '!SystemParameters.ClientAreaAnimation';
       case 'themeSombre':
         return 'Apparence.Sombre';
+      case 'themeAutomatique':
+        return 'Apparence.Automatique';
     }
   }
 

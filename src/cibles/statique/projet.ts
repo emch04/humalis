@@ -545,6 +545,7 @@ function humalisJs(
     'planifier',
     'mouvementReduit',
     'themeSombre',
+    'themeAutomatique',
     'cliquer',
     'focaliser',
     'retirerPremier',
@@ -818,6 +819,8 @@ ${interactions.fenetres ? '    // Une fenêtre fermée rend le focus à ce qui l
     return choisi ? choisi === 'sombre' : (schemaSombre?.matches ?? false);
   };
   schemaSombre?.addEventListener('change', () => actualiser());
+  /** « theme est automatique » : ni le visiteur ni le projet n'a fixé le thème, il suit celui du système. */
+  const themeAutomatique = () => !document.documentElement.dataset.theme;
 
   /** Les minuteries de la page existent tant que leur condition est vraie ; « arreter » les arrête pour de bon. */
   function reglerMinuteries() {

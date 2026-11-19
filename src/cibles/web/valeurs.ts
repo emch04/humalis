@@ -62,6 +62,7 @@ export function typeDe(valeur: Valeur, contexte: Contexte): TypeValeur {
     case 'etatRequete':
     case 'mouvementReduit':
     case 'themeSombre':
+    case 'themeAutomatique':
       return { genre: 'booleen' };
     case 'erreurRequete':
       return { genre: 'texte' };
@@ -190,6 +191,9 @@ export function expression(valeur: Valeur, contexte: Contexte): string {
     case 'themeSombre':
       // Le thème affiché, suivi en direct (src/humalis/temps.ts).
       return 'themeSombre';
+    case 'themeAutomatique':
+      // Le thème suit celui du système, suivi en direct (src/humalis/temps.ts).
+      return 'themeAutomatique';
     case 'etatRequete':
       // L'état de la requête de la variable (src/humalis/serveur.ts) : chargement, erreur ou introuvable.
       return `${camel(valeur.variable)}Req.statut === '${valeur.etat}'`;

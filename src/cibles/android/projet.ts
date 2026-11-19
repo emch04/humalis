@@ -156,6 +156,9 @@ function themeKotlin(paquet: string, theme: ThemeRI | undefined, polices: Set<st
     e.bloc('fun changer(valeur: String) {', () => {
       e.ligne('mode = if (valeur == "bascule") (if (dernierSombre) "clair" else "sombre") else valeur');
     });
+    e.ligne();
+    e.ligne('/** « theme est automatique » : le mode suit celui du système. */');
+    e.ligne('fun automatique(): Boolean = mode != "clair" && mode != "sombre"');
   });
   e.ligne();
   const titres = theme?.polices.find((p) => p.role === 'titres');

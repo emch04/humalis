@@ -1421,6 +1421,8 @@ function traduireValeur(expression: Expression, analyse: ResultatAnalyse): Valeu
       return { type: 'mouvementReduit' };
     case 'ThemeSombre':
       return { type: 'themeSombre' };
+    case 'ThemeAutomatique':
+      return { type: 'themeAutomatique' };
   }
 }
 

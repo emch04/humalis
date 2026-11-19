@@ -23,7 +23,7 @@ const PRIS = new Set([
   'document', 'window', 'location', 'history', 'navigator', 'console', 'self', 'top', 'parent', 'frames',
   'localStorage', 'sessionStorage', 'fetch', 'setTimeout', 'clearTimeout', 'addEventListener',
   'JSON', 'Math', 'Object', 'Array', 'String', 'Number', 'Boolean', 'Promise', 'Error', 'CSS',
-  'humalis', 'creer', 'demarrer', 'afficherMessage', 'retirerPremier', 'formaterNombre', 'formaterDate', 'formaterArgent', 'formaterTaille', 'accorder', 'adresseDe', 'adresseDuLien', 'imageDuSite', 'dateDuJour', 'maintenant', 'decalerDate', 'joursEntre', 'formaterDepuis', 'formaterDateLongue', 'formaterEnLettres', 'avecMajuscule', 'initialesDe',
+  'humalis', 'creer', 'demarrer', 'afficherMessage', 'retirerPremier', 'formaterNombre', 'formaterDate', 'formaterArgent', 'formaterTaille', 'accorder', 'adresseDe', 'adresseDuLien', 'imageDuSite', 'themeAutomatique', 'dateDuJour', 'maintenant', 'decalerDate', 'joursEntre', 'formaterDepuis', 'formaterDateLongue', 'formaterEnLettres', 'avecMajuscule', 'initialesDe',
   'lirePartage', 'garderPartage', 'lireMemoire', 'garderMemoire', 'serveur', 'utilisateur',
   'dessiner', 'relire', 'garder', 'auChargement', 'visibilite', 'textes', 'evenement', 'motDePasseSaisi',
 ]);
@@ -182,6 +182,9 @@ export function expressionJs(valeur: Valeur, contexte: ContexteJs): string {
     case 'themeSombre':
       // Le thème affiché (humalis.js), relu à chaque dessin.
       return 'themeSombre()';
+    case 'themeAutomatique':
+      // Le thème suit celui du système (humalis.js), relu à chaque dessin.
+      return 'themeAutomatique()';
     case 'etatRequete':
     case 'erreurRequete':
       // Le moteur lit l'état de la requête dans sa boîte.
@@ -456,6 +459,7 @@ export function evaluer(valeur: Valeur, env: Environnement): unknown {
     // Le HTML de départ n'écrit aucun mouvement, et ne connaît pas le thème du visiteur.
     case 'mouvementReduit':
     case 'themeSombre':
+    case 'themeAutomatique':
       return false;
     case 'erreurRequete':
       return '';

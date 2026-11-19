@@ -1850,6 +1850,7 @@ const OUTILS_PAGE = [
   'planifier',
   'mouvementReduit',
   'themeSombre',
+  'themeAutomatique',
   'copier',
   'partager',
   'telechargerCsv',

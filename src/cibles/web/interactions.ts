@@ -46,7 +46,7 @@ export function fichiersDesInteractions(codes: string[]): Map<string, string> {
 
 /** Les outils de chaque fichier, pour écrire les imports d'une page. */
 export const OUTILS_INTERACTIONS: Record<string, string[]> = {
-  temps: ['useActuel', 'useMinuterie', 'usePlanifier', 'useMouvementReduit', 'useThemeSombre', 'useQuandChange', 'useQuandPause', 'useDerniere'],
+  temps: ['useActuel', 'useMinuterie', 'usePlanifier', 'useMouvementReduit', 'useThemeSombre', 'useThemeAutomatique', 'useQuandChange', 'useQuandPause', 'useDerniere'],
   'presse-papier': ['copier', 'partager', 'adresseAbsolue', 'telechargerCsv'],
   menu: ['menuRepliable'],
   clavier: ['useRaccourcis', 'correspond', 'cliquer', 'focaliser'],
@@ -214,6 +214,22 @@ export function useThemeSombre(): boolean {
       return choisi ? choisi === 'sombre' : window.matchMedia('(prefers-color-scheme: dark)').matches;
     },
     // Le prérendu ne connaît pas le thème du visiteur.
+    () => false,
+  );
+}
+
+/** « theme est automatique » : ni le visiteur ni le projet n'a fixé le thème, il suit celui du système. */
+export function useThemeAutomatique(): boolean {
+  return useSyncExternalStore(
+    (changement) => {
+      const observateur = new MutationObserver(changement);
+      observateur.observe(document.documentElement, { attributes: true, attributeFilter: ['data-theme'] });
+      return () => observateur.disconnect();
+    },
+    () => {
+      return !document.documentElement.dataset.theme;
+    },
+    // Le prérendu ne connaît pas le choix du visiteur.
     () => false,
   );
 }

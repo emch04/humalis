@@ -871,6 +871,26 @@ export const ENTREES_INTERACTIONS: EntreeVocabulaire[] = [
     statut: 'supporte',
     etape: 9,
   },
+
+  {
+    mot: 'theme automatique',
+    accentue: 'thème automatique',
+    variantes: [],
+    categorie: 'comparaison',
+    concept: 'condition.themeAutomatique',
+    contextes: ['session'],
+    cibles: ecran(
+      'useThemeAutomatique() : vrai tant que <html> n’a pas de data-theme, suivi en direct',
+      'humalis.themeAutomatique() : vrai tant que <html> n’a pas de data-theme, la page redessinée au changement',
+    ),
+    couvre: [],
+    description:
+      'La condition « theme est automatique » est vraie quand le thème suit celui du système : ni le visiteur (« changer theme par … ») ni le projet (« mode clair » ou « mode sombre ») n’en a fixé un. « theme n’est pas automatique » est son contraire. Le HTML écrit d’avance la considère fausse.',
+    exemple:
+      'theme :\n    mode automatique\n\npage "reglages" :\n    titre "Réglages"\n    bouton "Suivre l’appareil"\n    quand l\'utilisateur clique sur "Suivre l’appareil" :\n        changer theme par automatique\n    si theme est automatique :\n        texte "Le thème suit celui de l’appareil."',
+    statut: 'supporte',
+    etape: 9,
+  },
   // Les formes d'application spéciales (validées par le mainteneur le 10 novembre 2026).
   mot({
     mot: 'cle',
