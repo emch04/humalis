@@ -23,6 +23,11 @@ export interface Expr {
   code: string;
   type: TypeValeur;
   opt: boolean;
+  /**
+   * Optionnelle seulement par la chaîne qui la lit (`tome?.fichier`, où `fichier` n'est pas optionnel) : en Swift, le
+   * membre suivant se lit avec un point (`tome?.fichier.nom`), « ?. » serait refusé.
+   */
+  chaine?: boolean;
 }
 
 export interface ChampStruct {
@@ -511,13 +516,13 @@ export class Valeurs {
 
   /** « p.prix » : un champ d'une donnée, d'une fiche ou d'une valeur souple. */
   lireChamp(objet: Expr, nom: string): Expr {
-    const point = objet.opt ? '?.' : '.';
+    const point = objet.opt && !objet.chaine ? '?.' : '.';
     if (objet.type.genre === 'inconnu') {
       return { code: `${objet.opt ? `(${objet.code} ?? .rien)` : objet.code}[${chaineSwift(cleJson(nom))}]`, type: INCONNU, opt: false };
     }
     if (estFichierChoisi(objet.type)) {
       const type = objet.type.genre === 'fiche' ? (objet.type.champs.find((c) => c.nom === nom)?.type ?? TEXTE) : TEXTE;
-      return { code: `${objet.code}${point}${cleJson(nom)}`, type, opt: objet.opt || nom === 'apercu' };
+      return { code: `${objet.code}${point}${cleJson(nom)}`, type, opt: objet.opt || nom === 'apercu', chaine: objet.opt && nom !== 'apercu' };
     }
     const champ = this.types.champ(objet.type, nom);
     if (!champ) {
@@ -525,7 +530,7 @@ export class Valeurs {
       this.refuser(`le champ « ${nom} », inconnu sur cette valeur,`);
       return { code: 'ValeurHumalis.rien', type: INCONNU, opt: false };
     }
-    return { code: `${objet.code}${point}${champ.swift}`, type: champ.type, opt: objet.opt || champ.opt };
+    return { code: `${objet.code}${point}${champ.swift}`, type: champ.type, opt: objet.opt || champ.opt, chaine: objet.opt && !champ.opt };
   }
 
   // ─── Conditions ──────────────────────────────────────────────────────────

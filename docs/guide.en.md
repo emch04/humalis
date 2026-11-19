@@ -4186,9 +4186,10 @@ page "import" :
   `HUMALIS_S3_SECRET` and `HUMALIS_S3_REGION`. The database backup does not copy
   files: back up the folder, or the bucket, separately.
 - `humalis lancer` keeps files in memory (256 MB at most in total); they vanish
-  when it stops. The web, engine and desktop targets upload the file; the Apple,
-  Android and Windows apps cannot upload to the project's server yet: their
-  compilation says so, with the line.
+  when it stops. The web, engine and desktop targets and the Apple apps (iPhone,
+  iPad, Mac) upload the file, with the signed-in person's session; the Android
+  and Windows apps cannot upload to the project's server yet: their compilation
+  says so, with the line.
 
 ### Reading the pages of a volume
 
