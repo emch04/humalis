@@ -248,7 +248,7 @@ export class Machine {
 }
 
 function versHttp(reponse: Reponse): ReponseHttp {
-  return { statut: reponse.statut, entetes: reponse.entetes, ...(reponse.json !== undefined ? { corps: JSON.stringify(reponse.json) } : {}), ...(reponse.direct ? { direct: reponse.direct } : {}) };
+  return { statut: reponse.statut, entetes: reponse.entetes, ...(reponse.octets !== undefined ? { corps: reponse.octets } : reponse.json !== undefined ? { corps: JSON.stringify(reponse.json) } : {}), ...(reponse.direct ? { direct: reponse.direct } : {}) };
 }
 const json = (statut: number, corps: unknown): ReponseHttp => ({ statut, entetes: { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store' }, corps: JSON.stringify(corps) });
 const html = (statut: number, corps: string): ReponseHttp => ({ statut, entetes: { 'content-type': typeDe('x.html'), 'cache-control': 'no-store' }, corps });

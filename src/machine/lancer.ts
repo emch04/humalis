@@ -3,6 +3,7 @@
  * `npm install` et sans construction. Le programme est compilé en mémoire, servi par un petit serveur
  * local (127.0.0.1 seulement) et recompilé à chaque enregistrement. Rien n'est écrit sur le disque.
  */
+import { LIMITE_FICHIERS_MACHINE } from './serveur/fichiers.js';
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from 'node:http';
 import { readdirSync, readFileSync, statSync } from 'node:fs';
 import { spawn } from 'node:child_process';
@@ -42,13 +43,13 @@ const signature = (chemin: string): string => {
   try { const e = statSync(chemin); return `${e.mtimeMs}:${e.size}`; } catch { return 'absent'; }
 };
 
-function lireCorps(requete: IncomingMessage): Promise<Buffer | 'trop-gros'> {
+function lireCorps(requete: IncomingMessage, limite = LIMITE_CORPS): Promise<Buffer | 'trop-gros'> {
   return new Promise((ok, echec) => {
     const morceaux: Buffer[] = [];
     let taille = 0;
     requete.on('data', (m: Buffer) => {
       taille += m.length;
-      if (taille > LIMITE_CORPS) { requete.destroy(); ok('trop-gros'); } else morceaux.push(m);
+      if (taille > limite) { requete.destroy(); ok('trop-gros'); } else morceaux.push(m);
     });
     requete.on('end', () => ok(Buffer.concat(morceaux)));
     requete.on('error', echec);
@@ -69,15 +70,19 @@ async function servir(machine: Machine, requete: IncomingMessage, res: ServerRes
   const entetes: Record<string, string> = {};
   for (const [nom, valeur] of Object.entries(requete.headers)) if (valeur !== undefined) entetes[nom] = Array.isArray(valeur) ? valeur.join(', ') : valeur;
   let corps: unknown;
+  let formulaire: Uint8Array | undefined;
   if (requete.method !== 'GET' && requete.method !== 'HEAD') {
-    const brut = await lireCorps(requete);
+    // Un formulaire multipart (l'envoi d'un fichier) : gardé tel quel, jusqu'à la limite des fichiers de la machine.
+    const multipart = /^multipart\/form-data\b/i.test(entetes['content-type'] ?? '');
+    const brut = await lireCorps(requete, multipart ? LIMITE_FICHIERS_MACHINE + 1024 * 1024 : LIMITE_CORPS);
     if (brut === 'trop-gros') return ecrireReponse(res, 413, { 'content-type': 'application/json' }, JSON.stringify({ erreur: 'les données envoyées sont trop grosses' }));
-    if (brut.length > 0) {
+    if (multipart) formulaire = new Uint8Array(brut);
+    else if (brut.length > 0) {
       try { corps = JSON.parse(brut.toString('utf8')); }
       catch { return ecrireReponse(res, 400, { 'content-type': 'application/json' }, JSON.stringify({ erreur: 'les données envoyées doivent être un objet JSON' })); }
     }
   }
-  const reponse = await machine.traiter({ methode: requete.method ?? 'GET', chemin: url.pathname, requete: url.searchParams, entetes, corps });
+  const reponse = await machine.traiter({ methode: requete.method ?? 'GET', chemin: url.pathname, requete: url.searchParams, entetes, corps, ...(formulaire ? { brut: formulaire } : {}) });
   if (reponse.direct) {
     res.writeHead(reponse.statut, { ...reponse.entetes, connection: 'keep-alive', 'x-accel-buffering': 'no' });
     const fin = reponse.direct((texte) => { if (!res.writableEnded) res.write(texte); });

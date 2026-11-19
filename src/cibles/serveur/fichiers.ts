@@ -25,6 +25,22 @@ const EXTENSIONS_DES_FAMILLES: Record<string, string[]> = {
   documents: ['.txt', '.csv', '.doc', '.docx', '.xls', '.xlsx', '.odt', '.ods'],
 };
 
+/** Les types servis : seuls ceux qu'on connaît ; un autre fichier se télécharge comme des octets. */
+export const TYPES_DES_EXTENSIONS: Record<string, string> = {
+  '.png': 'image/png', '.jpg': 'image/jpeg', '.jpeg': 'image/jpeg', '.webp': 'image/webp', '.gif': 'image/gif', '.avif': 'image/avif',
+  '.mp3': 'audio/mpeg', '.ogg': 'audio/ogg', '.oga': 'audio/ogg', '.wav': 'audio/wav', '.m4a': 'audio/mp4', '.aac': 'audio/aac', '.flac': 'audio/flac', '.weba': 'audio/webm',
+  '.mp4': 'video/mp4', '.webm': 'video/webm', '.ogv': 'video/ogg', '.mov': 'video/quicktime',
+  '.pdf': 'application/pdf',
+  '.txt': 'text/plain; charset=utf-8', '.csv': 'text/csv; charset=utf-8',
+  '.doc': 'application/msword', '.docx': 'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
+  '.xls': 'application/vnd.ms-excel', '.xlsx': 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+  '.odt': 'application/vnd.oasis.opendocument.text', '.ods': 'application/vnd.oasis.opendocument.spreadsheet',
+  '.cbz': 'application/vnd.comicbook+zip', '.cbr': 'application/vnd.comicbook-rar', '.epub': 'application/epub+zip', '.zip': 'application/zip',
+};
+
+/** Ce qui s'affiche dans le navigateur ; le reste se télécharge (Content-Disposition: attachment). */
+export const TYPES_AFFICHES = ['image/png', 'image/jpeg', 'image/webp', 'image/gif', 'image/avif', 'application/pdf'];
+
 type ChampFichier = { nom: string; type: Extract<TypeChamp, { genre: 'fichier' }> };
 
 /** Le champ fichier d'une donnée (il n'y en a qu'un, l'analyse y veille). */
@@ -196,19 +212,9 @@ export function rangementDeLEnvironnement(env: Record<string, string | undefined
 }
 
 /** Les types servis : seuls ceux qu'on connaît ; un autre fichier se télécharge comme des octets. */
-const TYPES: Record<string, string> = {
-  '.png': 'image/png', '.jpg': 'image/jpeg', '.jpeg': 'image/jpeg', '.webp': 'image/webp', '.gif': 'image/gif', '.avif': 'image/avif',
-  '.mp3': 'audio/mpeg', '.ogg': 'audio/ogg', '.oga': 'audio/ogg', '.wav': 'audio/wav', '.m4a': 'audio/mp4', '.aac': 'audio/aac', '.flac': 'audio/flac', '.weba': 'audio/webm',
-  '.mp4': 'video/mp4', '.webm': 'video/webm', '.ogv': 'video/ogg', '.mov': 'video/quicktime',
-  '.pdf': 'application/pdf',
-  '.txt': 'text/plain; charset=utf-8', '.csv': 'text/csv; charset=utf-8',
-  '.doc': 'application/msword', '.docx': 'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
-  '.xls': 'application/vnd.ms-excel', '.xlsx': 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
-  '.odt': 'application/vnd.oasis.opendocument.text', '.ods': 'application/vnd.oasis.opendocument.spreadsheet',
-  '.cbz': 'application/vnd.comicbook+zip', '.cbr': 'application/vnd.comicbook-rar', '.epub': 'application/epub+zip', '.zip': 'application/zip',
-};
+const TYPES: Record<string, string> = ${JSON.stringify(TYPES_DES_EXTENSIONS)};
 /** Ce qui s'affiche dans le navigateur ; le reste se télécharge (Content-Disposition: attachment). */
-const AFFICHES = new Set(['image/png', 'image/jpeg', 'image/webp', 'image/gif', 'image/avif', 'application/pdf']);
+const AFFICHES = new Set(${JSON.stringify(TYPES_AFFICHES)});
 
 const extensionDe = (nom: string) => (/\\.[^./\\\\]+$/.exec(nom)?.[0] ?? '').toLowerCase();
 /** Le nom montré : sans chemin ni caractère de contrôle, 200 caractères au plus. */

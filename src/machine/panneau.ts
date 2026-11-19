@@ -69,7 +69,7 @@ export const PANNEAU_HTML = String.raw`<!doctype html>
     if (!etat.limites.length) limites.appendChild(el('p', 'Rien : ce programme ne demande rien que la machine ne sache faire.', { class: 'vide' }));
     etat.limites.forEach(function (l) {
       var d = el('div', undefined, { class: 'limite' });
-      d.appendChild(el('strong', titreDuService(l.service, l.fonction) + ' — ' + (l.traitement === 'capte' ? 'capté, pas envoyé' : 'refusé, pas simulé')));
+      d.appendChild(el('strong', titreDuService(l.service, l.fonction) + ' — ' + (l.traitement === 'capte' ? 'capté, pas envoyé' : l.traitement === 'memoire' ? 'gardé en mémoire, avec une limite' : 'refusé, pas simulé')));
       d.appendChild(el('div', (l.emplacement ? l.emplacement + ' — ' : '') + l.explication, { class: 'doux' }));
       limites.appendChild(d);
     });

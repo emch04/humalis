@@ -9,8 +9,8 @@ import { situer } from '../../fichiers.js';
 export interface Limite {
   /** Ce que le programme écrit. */
   fonction: string;
-  /** « capte » : la machine garde l'envoi dans sa boîte ; « refuse » : la route répond une erreur claire. */
-  traitement: 'capte' | 'refuse';
+  /** « capte » : la machine garde l'envoi dans sa boîte ; « refuse » : la route répond une erreur claire ; « memoire » : gardé en mémoire, avec une limite. */
+  traitement: 'capte' | 'refuse' | 'memoire';
   explication: string;
   emplacement?: string;
 }
@@ -62,6 +62,7 @@ export function limitesDuServeur(serveur: ServeurRI, fichiersProjet: string[] = 
   if (serveur.fidelite) limites.push({ fonction: 'carte de fidélité', traitement: 'refuse', explication: "La carte à tampons vient d'un pack Astratra que la machine n'embarque pas : la route répond 501." });
   if (serveur.droitIa) limites.push({ fonction: 'demande à l’IA', traitement: 'refuse', explication: "Pas de modèle d'IA dans la machine : la route répond 501." });
   if (serveur.connexionGoogle || serveur.connexionApple) limites.push({ fonction: 'connexion avec Google ou Apple', traitement: 'refuse', explication: "Pas d'identifiants OAuth : la route répond « pas réglée », comme un serveur sans GOOGLE_CLIENT_ID. Connectez-vous avec un compte d'essai." });
+  if (serveur.donnees.some((d) => d.champs.some((c) => c.type.genre === 'fichier'))) limites.push({ fonction: 'fichiers des données', traitement: 'memoire', explication: "Les fichiers envoyés restent en mémoire, 256 Mo au plus pour tous, et disparaissent quand la machine s'arrête. Le vrai serveur les range sur le disque ou dans un seau S3 (HUMALIS_STOCKAGE)." });
   if (serveur.passerelles?.length) limites.push({ fonction: 'passerelles de sources à jeton secret', traitement: 'refuse', explication: "Les secrets restent dans l'environnement du vrai serveur : la machine n'appelle pas ces API et répond 501." });
   return limites;
 }

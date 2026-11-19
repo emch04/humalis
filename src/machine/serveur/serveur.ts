@@ -13,6 +13,9 @@ import { COMPTE_SUPPRIME } from '../../cibles/serveur/suppression.js';
 import { slugTempsReel } from '../../parser/temps-reel.js';
 import { Refus, Stockage, Transactions, agreger, contient, enTexte, estVide, lireFiltres, resumer, schemaDe, verifierEnvoi, type Enregistrement, type Filtres, type ReglesEnvoi, type Schema } from './base.js';
 import { Comptes, DUREES, MOT_DE_PASSE_FAIBLE, ROLE_RETIRE, ROLE_SUPPRIME, enAttente, estFerme, jetonAleatoire, motDePasseDEssai, motDePasseSolide, verifierMotDePasse, hacher, type Compte, type SessionOuverte } from './comptes.js';
+import { champFichier, regleFichier } from '../../cibles/serveur/fichiers.js';
+import { ecrireTaille } from '../../analyse/fichiers.js';
+import { extensionDe, LIMITE_FICHIERS_MACHINE, lireChamp, lireFormulaire, nomPropre, nouvelleCle, presenter, servir, typeDeLExtension, type FichierRange } from './fichiers.js';
 import { APPEL_SERVICE_INDISPONIBLE, limitesDuServeur, MESSAGE_SERVICE_INDISPONIBLE, type Limite } from './limites.js';
 
 export interface Requete {
@@ -24,12 +27,16 @@ export interface Requete {
   entetes: Record<string, string>;
   /** Le corps déjà lu comme JSON ; undefined s'il n'y en a pas. */
   corps?: unknown;
+  /** Un formulaire multipart (l'envoi d'un fichier) : le corps tel qu'il est arrivé. */
+  brut?: Uint8Array;
 }
 
 export interface Reponse {
   statut: number;
   entetes: Record<string, string | string[]>;
   json?: unknown;
+  /** Un fichier servi (GET /api/<route>/:id/<champ>) : ses octets, à la place du JSON. */
+  octets?: Uint8Array;
   /** Un flux d'annonces (temps réel) : on s'y abonne, on rend de quoi se désabonner. */
   direct?: (envoyer: (texte: string) => void) => () => void;
 }
@@ -150,6 +157,8 @@ export class ServeurMemoire {
   private readonly enSuppression = new Set<string>();
   /** Le dernier e-mail d'inscription de chaque adresse : un toutes les dix minutes au plus. */
   private readonly derniersLiens = new Map<string, number>();
+  /** Les fichiers des données (« fichier : fichier … »), par clé : en mémoire, LIMITE_FICHIERS_MACHINE pour tous. */
+  private fichiers = new Map<string, Buffer>();
 
   constructor(readonly serveur: ServeurRI, private readonly options: OptionsServeur) {
     this.maintenant = options.maintenant ?? Date.now;
@@ -168,6 +177,7 @@ export class ServeurMemoire {
       for (const [id, ligne] of stock.lignes) ici.lignes.set(id, Object.fromEntries(Object.entries(ligne).filter(([cle]) => cle === 'id' || champs.has(cle))) as Enregistrement);
     }
     if (!this.options.comptesPartages) this.comptes.reprendre(ancien.comptes);
+    this.fichiers = ancien.fichiers;
     this.boite.push(...ancien.boite);
     this.numeroEnvoi = ancien.numeroEnvoi;
     this.comptesDEssai.push(...ancien.comptesDEssai);
@@ -672,7 +682,74 @@ export class ServeurMemoire {
     return donnee.par !== undefined || Object.values(route.conditions ?? {}).some((cond) => cond.length > 0);
   }
 
+  /** Ce que les fichiers des données occupent en mémoire, en octets. */
+  octetsDesFichiers(): number {
+    let total = 0;
+    for (const octets of this.fichiers.values()) total += octets.length;
+    return total;
+  }
+  private oublierFichier(valeur: unknown): void {
+    const cle = (valeur as Partial<FichierRange> | null | undefined)?.cle;
+    if (typeof cle === 'string') this.fichiers.delete(cle);
+  }
+
+  /**
+   * Une route dont la donnée a un champ fichier : le formulaire multipart à la création, GET /:id/<champ>, l'effacement
+   * avec la fiche, et chaque réponse sans la clé de rangement. Le reste est celui de toute route.
+   */
   private async route(c: ContexteRequete, route: Route, reste: string[]): Promise<Reponse> {
+    const donnee = this.donnee(route.donnee);
+    const champ = champFichier(donnee);
+    if (!champ) return this.routeDesFiches(c, route, reste);
+    const regle = JSON.parse(regleFichier(champ)) as { champ: string; extensions: string[]; octets: number };
+    const nom = regle.champ;
+    const base = `/api/${route.adresse.replace(/^\/+/, '')}`;
+    const { methode } = c.requete;
+    if (methode === 'GET' && reste.length === 2 && reste[1] === nom) {
+      // La fiche, avec les gardes et la séparation de sa lecture ; puis son fichier.
+      const lue = await this.routeDesFiches(c, route, [reste[0]!]);
+      if (lue.statut !== 200) return lue;
+      const fichier = (lue.json as Record<string, unknown>)[nom] as FichierRange | undefined;
+      const octets = fichier ? this.fichiers.get(fichier.cle) : undefined;
+      if (!fichier || !octets) return rep(404, { erreur: "cette fiche n'a pas de fichier" });
+      const servi = servir(fichier, octets, c.requete.entetes.range);
+      return { statut: servi.statut, entetes: servi.entetes, ...(servi.octets ? { octets: new Uint8Array(servi.octets) } : {}) };
+    }
+    let recu: { fichier: FichierRange; octets: Buffer } | undefined;
+    if (methode === 'POST' && reste.length === 0) {
+      const conditions = (route.conditions?.creer ?? []).length > 0;
+      const refus = this.garde(route.droits.creer, c, conditions) ?? (route.droits.creer === null && !conditions ? null : this.csrf(c));
+      if (refus) return refus;
+      const typeContenu = c.requete.entetes['content-type'] ?? '';
+      if (!/^multipart\/form-data\b/i.test(typeContenu) || !c.requete.brut) {
+        return rep(400, { erreur: `le champ « ${nom} » est un fichier : envoyez la fiche en formulaire (multipart/form-data), avec le fichier sous le nom « ${nom} »` });
+      }
+      const formulaire = lireFormulaire(c.requete.brut, typeContenu);
+      if (!formulaire) return rep(400, { erreur: 'le formulaire envoyé est mal formé' });
+      if (formulaire.fichiers.length > 1 || formulaire.fichiers.some((f) => f.champ !== nom)) return rep(400, { erreur: `ce formulaire n'attend qu'un fichier, sous le nom « ${nom} »` });
+      const [envoye] = formulaire.fichiers;
+      if (!envoye) return rep(400, { erreur: `le champ « ${nom} » manque : choisissez un fichier` });
+      const extension = extensionDe(envoye.nom);
+      if (!regle.extensions.includes(extension)) return rep(415, { erreur: `« ${nomPropre(envoye.nom)} » n'est pas accepté : le champ « ${nom} » accepte ${regle.extensions.join(', ')}` });
+      if (envoye.octets.length > regle.octets) return rep(413, { erreur: `ce fichier dépasse ${ecrireTaille(regle.octets)}` });
+      if (this.octetsDesFichiers() + envoye.octets.length > LIMITE_FICHIERS_MACHINE) {
+        return rep(413, { erreur: `la machine garde au plus ${ecrireTaille(LIMITE_FICHIERS_MACHINE)} de fichiers en mémoire : supprimez-en, ou relancez-la` });
+      }
+      const schema = this.schema(donnee);
+      const corps = Object.fromEntries(Object.entries(formulaire.champs).map(([cle, texte]) => [cle, lireChamp(Object.hasOwn(schema, cle) ? schema[cle] : undefined, texte)]));
+      recu = { fichier: { nom: nomPropre(envoye.nom), type: typeDeLExtension(extension), taille: envoye.octets.length, cle: nouvelleCle() }, octets: envoye.octets };
+      c = { ...c, requete: { ...c.requete, corps }, fichierRecu: { champ: nom, fichier: recu.fichier } };
+    }
+    const avant = methode === 'DELETE' && reste.length === 1 ? this.stock(route.donnee).trouver(reste[0]!) : null;
+    const reponse = await this.routeDesFiches(c, route, reste);
+    // Le fichier n'est gardé qu'une fois la fiche créée ; il part avec elle.
+    if (recu && reponse.statut === 201) this.fichiers.set(recu.fichier.cle, recu.octets);
+    if (avant && reponse.statut === 204) this.oublierFichier(avant[nom]);
+    if (reponse.json !== undefined) reponse.json = presenter(reponse.json, base, nom);
+    return reponse;
+  }
+
+  private async routeDesFiches(c: ContexteRequete, route: Route, reste: string[]): Promise<Reponse> {
     const methode = c.requete.methode;
     const donnee = this.donnee(route.donnee);
     const stock = this.stock(route.donnee);
@@ -809,6 +886,8 @@ export class ServeurMemoire {
     const envoi = verifierEnvoi(schema, corps, true, this.reglesEnvoi(donnee, route));
     if ('erreur' in envoi) return rep(400, { erreur: envoi.erreur });
     let recue = envoi.valeur;
+    // « fichier : fichier » : le fichier reçu dans le formulaire, déjà vérifié.
+    if (c.fichierRecu) recue[c.fichierRecu.champ] = c.fichierRecu.fichier;
     if (this.aCompleter(donnee)) {
       const complete = await this.completer(donnee, recue, this.cercles(donnee, c.moi, groupe));
       if ('erreur' in complete) return rep(400, { erreur: complete.erreur });
@@ -1143,8 +1222,12 @@ export class ServeurMemoire {
           const anonyme = Object.fromEntries(champs.map((champ) => [camel(champ), '']));
           for (const champ of champs.filter((x) => x !== 'auteur_nom')) {
             for (const fiche of stock.lister({ egal: { [camel(champ)]: moi.id } })) {
-              if (donnee.suppressionCompte === 'effacer' && !(payee && fiche[camel(payee.nom)] === true)) stock.supprimer(fiche.id);
-              else stock.modifier(fiche.id, anonyme);
+              if (donnee.suppressionCompte === 'effacer' && !(payee && fiche[camel(payee.nom)] === true)) {
+                stock.supprimer(fiche.id);
+                // Son fichier aussi, s'il en a un.
+                const champ = champFichier(donnee);
+                if (champ) this.oublierFichier(fiche[camel(champ.nom)]);
+              } else stock.modifier(fiche.id, anonyme);
             }
           }
         }
@@ -1199,6 +1282,8 @@ interface ContexteRequete {
   jeton?: string;
   parJeton?: boolean;
   moi?: Compte;
+  /** Le fichier reçu dans le formulaire d'une création (« fichier : fichier ») : la fiche le garde. */
+  fichierRecu?: { champ: string; fichier: FichierRange };
 }
 
 function valeurLiee(v: ValeurLieeRI, parent: Record<string, unknown>): unknown {
