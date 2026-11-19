@@ -16,6 +16,8 @@ export function tableDesChemins(serveurs: ServeurRI[]): { chemin: string; servic
   const lignes: { chemin: string; service: string }[] = [];
   for (const s of serveurs) {
     for (const r of s.routes) if (!r.interne) lignes.push({ chemin: '/api/' + r.adresse.replace(/^\/+|\/+$/g, ''), service: s.nom });
+    // Les routes servies hors des données : « son compte » (route « moi ») et la liste des comptes (admin).
+    for (const r of [s.routeMonCompte, s.routeComptes]) if (r) lignes.push({ chemin: '/api/' + r.adresse.replace(/^\/+|\/+$/g, ''), service: s.nom });
     // Ce que l'analyse permet dans un seul service du projet.
     if (s.droitIa !== undefined) lignes.push({ chemin: '/auth/ia', service: s.nom });
     if (s.paiements) lignes.push({ chemin: '/paiements', service: s.nom });
