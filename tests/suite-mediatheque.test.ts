@@ -182,9 +182,9 @@ describe('« dont » : « minuscules de » de part et d’autre d’un « ou »,
 
   it('chaque cible le produit', () => {
     const c = cibles(avec(formes[0]![0]));
-    expect(c.web).toContain(".filter((element) => (element.titre.toLocaleLowerCase('fr').includes(q) || element.titreJaponais.includes(q)))");
-    expect(c.statique).toContain(".filter((element) => (element.titre.toLocaleLowerCase('fr').includes(q) || element.titreJaponais.includes(q)))");
-    expect(c.moteur).toContain(".filter((element) => (element.titre.toLocaleLowerCase('fr').includes(q.v) || element.titreJaponais.includes(q.v)))");
+    expect(c.web).toContain(".filter((element) => ((element.titre.toLocaleLowerCase('fr')?.includes(q) ?? false) || (element.titreJaponais?.includes(q) ?? false)))");
+    expect(c.statique).toContain(".filter((element) => ((element.titre.toLocaleLowerCase('fr')?.includes(q) ?? false) || (element.titreJaponais?.includes(q) ?? false)))");
+    expect(c.moteur).toContain(".filter((element) => ((element.titre.toLocaleLowerCase('fr')?.includes(q.v) ?? false) || (element.titreJaponais?.includes(q.v) ?? false)))");
     expect(c.apple).toContain('$0.titre.lowercased(with: Locale(identifier: "fr_FR")).contains(q)) || (q.isEmpty || $0.titreJaponais.contains(q))');
     expect(c.android).toContain('contient(minuscules(champ(element, "titre")), q) || contient(champ(element, "titreJaponais"), q)');
     expect(c.windows).toContain('(V.Contient(V.Minuscules(V.Champ(hE1, "titre")), q.Lire())) || (V.Contient(V.Champ(hE1, "titreJaponais"), q.Lire()))');

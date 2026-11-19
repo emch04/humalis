@@ -203,6 +203,16 @@ export function contenuJs(valeur: Valeur, contexte: ContexteJs): string {
   return x;
 }
 
+/**
+ * « contient », « est dans », « commence par », « finit par » : un champ absent d'une fiche (plus ancienne que
+ * le champ) ne correspond pas, sans planter. Un nom de variable, une liste ou un texte écrits tels quels sont
+ * toujours là et se lisent sans protection.
+ */
+function methodeSure(cible: string, appel: string): string {
+  const toujoursLa = /^[A-Za-z_$][\w$]*$/.test(cible) || /^\[[\s\S]*\]$/.test(cible) || /^(['"`])[\s\S]*\1$/.test(cible);
+  return toujoursLa ? `${cible}.${appel}` : `(${cible}?.${appel} ?? false)`;
+}
+
 const OPERATEURS: Record<string, string> = {
   egal: '===',
   different: '!==',
@@ -229,7 +239,7 @@ export function conditionJs(test: Test, contexte: ContexteJs, renommesDroite?: M
   const booleen = typeDe(test.gauche, contexteTypes(contexte)).genre === 'booleen';
   switch (test.operateur) {
     case 'dans':
-      return `${x(test.droite!)}.includes(${gauche})`;
+      return methodeSure(x(test.droite!), `includes(${gauche})`);
     case 'vide':
       // Un champ absent d'une fiche reçue (« reglage.email ») compte comme vide, sans planter.
       return `(${gauche}?.length ?? 0) === 0`;
@@ -241,11 +251,11 @@ export function conditionJs(test: Test, contexte: ContexteJs, renommesDroite?: M
       // « rien » : null, ou un champ absent (undefined).
       return `${gauche} == null`;
     case 'contient':
-      return `${gauche}.includes(${x(test.droite!)})`;
+      return methodeSure(gauche, `includes(${x(test.droite!)})`);
     case 'commencePar':
-      return `${gauche}.startsWith(${x(test.droite!)})`;
+      return methodeSure(gauche, `startsWith(${x(test.droite!)})`);
     case 'finitPar':
-      return `${gauche}.endsWith(${x(test.droite!)})`;
+      return methodeSure(gauche, `endsWith(${x(test.droite!)})`);
     default:
       return `${gauche} ${OPERATEURS[test.operateur]} ${x(test.droite!)}`;
   }
@@ -502,9 +512,9 @@ export function verifier(test: Test, env: Environnement, champs: Map<string, str
       return Array.isArray(gauche) || typeof gauche === 'string' ? (gauche as unknown[]).includes(droite) : false;
     }
     case 'commencePar':
-      return String(gauche).startsWith(String(evaluer(test.droite!, env)));
+      return gauche != null && String(gauche).startsWith(String(evaluer(test.droite!, env)));
     case 'finitPar':
-      return String(gauche).endsWith(String(evaluer(test.droite!, env)));
+      return gauche != null && String(gauche).endsWith(String(evaluer(test.droite!, env)));
     default: {
       const droite = evaluer(test.droite!, env) as number;
       const g = gauche as number;
