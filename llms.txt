@@ -1094,6 +1094,7 @@ serveur "boutique" :
 - HUM-0595 Un paquet Windows mal nommé : n'est pas un nom de paquet NuGet
 - HUM-0596 Un numéro de version illisible : n'est pas un numéro de version
 - HUM-0597 Un style natif sans sa plateforme : est un style écrit en
+- HUM-0801 Un avatar cliqué sans nom : un avatar se clique par son nom
 - HUM-0259 Deux blocs « langues » : un seul bloc « langues »
 - HUM-0260 Le bloc « langues » après les pages : le bloc « langues » s'écrit en haut du fichier
 - HUM-0598 Une langue entre guillemets : une ligne du bloc « langues » est le nom d'une langue

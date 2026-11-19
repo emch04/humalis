@@ -1476,7 +1476,17 @@ export class GenerateurPage implements HotePage {
         return;
       case 'avatar': {
         const photo = r.photo ? `, photo: ${this.valeurs.enTexte(r.photo)}` : '';
-        e.ligne(`AvatarHumalis(nom: ${this.valeurs.enTexte(noeud.contenu)}${photo})`);
+        const avatar = `AvatarHumalis(nom: ${this.valeurs.enTexte(noeud.contenu)}${photo})`;
+        // « quand l'utilisateur clique sur "…" » vise l'avatar par son nom : un bouton que VoiceOver lit sous ce nom.
+        const clics = noeud.nom !== undefined ? this.clics.get(noeud.id) ?? [] : [];
+        if (clics.length > 0) {
+          e.ligne(`Button { ${clics.map((f) => this.appel(f)).join('; ')} } label: {`);
+          e.indenter(() => e.ligne(avatar));
+          e.ligne('}');
+          this.modifieurs(e, noeud.options, 'bloc', ['.buttonStyle(.plain)', `.accessibilityLabel(Text(verbatim: ${chaineSwift(noeud.nom!)}))`, id]);
+          return;
+        }
+        e.ligne(avatar);
         this.modifieurs(e, noeud.options, 'bloc', [id]);
         return;
       }

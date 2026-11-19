@@ -621,4 +621,12 @@ export const ENTREES_ERREURS_INTERACTIONS: readonly EntreeErreur[] = [
     ['utiliser style "./styles/windows.xaml"', page()].join('\n'),
     ['utiliser style "./styles/windows.xaml" sur windows', page()].join('\n'),
     'est un style écrit en'),
+
+  // --- Un avatar qui se clique ---
+  e('avatar-clic-sans-nom', 'grammaire', 'Un avatar cliqué sans nom',
+    'Un avatar qui se clique devient un bouton : il lui faut un nom, que lit le lecteur d’écran, et c’est ce nom que vise l’événement.',
+    'Ajoute « avec nom "…" » à l’avatar, et vise ce nom dans « quand l’utilisateur clique sur ».',
+    page('avatar "Camille Martin"', 'quand l\'utilisateur clique sur "Camille Martin" :', '    afficher "Profil"'),
+    page('avatar "Camille Martin" avec nom "Ouvrir le profil"', 'quand l\'utilisateur clique sur "Ouvrir le profil" :', '    afficher "Profil"'),
+    'un avatar se clique par son nom'),
 ];

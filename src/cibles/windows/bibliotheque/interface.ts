@@ -480,6 +480,16 @@ public static class UI
         }
     }
 
+    /// <summary>Un élément qui se clique (un avatar visé par son nom) : un vrai bouton, sans cadre, lu sous ce nom.</summary>
+    public static Button BoutonAutour(FrameworkElement contenu, Func<Task>? clic, string nom, string? id = null)
+    {
+        var b = new Button { Content = contenu, HorizontalAlignment = HorizontalAlignment.Left, Padding = new Thickness(0), BorderThickness = new Thickness(0), Background = Brushes.Transparent, Cursor = Cursors.Hand };
+        if (id is not null) AutomationProperties.SetAutomationId(b, id);
+        AutomationProperties.SetName(b, nom);
+        b.Click += (_, _) => Lancer(clic);
+        return b;
+    }
+
     /// <summary>Un bouton ; « nom » (« avec description "…" ») est lu par le Narrateur à la place du texte.</summary>
     public static Button Bouton(Func<string> texte, Func<Task>? clic, string? id = null, Func<bool>? desactive = null, string? icone = null, bool principal = false, Func<string>? nom = null)
     {

@@ -179,6 +179,13 @@ bouton "Ajouter" avec icone "panier"
 bouton icone "fermer" avec nom "Fermer la fenêtre"
 ```
 
+### Avatar qui se clique : il lui faut un nom | Clickable avatar: it needs a name
+```humalis page
+avatar "Camille Martin" avec nom "Ouvrir le profil"
+quand l'utilisateur clique sur "Ouvrir le profil" :
+    afficher "Profil"
+```
+
 ### Bouton au texte court : sa description est lue à la place | Button with a short text: its description is read instead
 ```humalis page
 bouton "E" avec description "Ouvrir le profil"

@@ -698,6 +698,9 @@ export class GenerateurBloc implements HoteActions {
       default:
         code = `UI.Texte(() => V.Nombre(${this.x.expr(n.contenu)}), ${chaineCs(n.id)})`;
     }
+    // « quand l'utilisateur clique sur "…" » vise un avatar par son nom : un bouton que le Narrateur lit sous ce nom.
+    const clics = n.genre === 'avatar' && n.nom !== undefined ? this.appelMethodes(this.clics.get(n.id)) : undefined;
+    if (clics) return this.styler(`UI.BoutonAutour(${code}, ${clics}, ${chaineCs(n.nom!)}, ${chaineCs(n.id)})`, n.classes, n.options, 'bouton');
     return this.styler(code, n.classes, n.options, 'texte');
   }
 

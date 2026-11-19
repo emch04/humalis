@@ -965,6 +965,17 @@ page "produit" :
     bouton "Ajouter au panier" avec icone "plus"
 ```
 
+Un avatar qui a un `nom` se clique : il devient un bouton, et c'est ce nom que
+lit le lecteur d'écran. L'événement vise ce nom.
+
+```humalis
+page "accueil" :
+    titre "Accueil"
+    avatar "Camille Martin" avec nom "Ouvrir le profil"
+    quand l'utilisateur clique sur "Ouvrir le profil" :
+        afficher "Profil de Camille"
+```
+
 ### Onglets, menus dépliants et carrousel
 
 ```humalis

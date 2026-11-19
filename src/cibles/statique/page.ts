@@ -1058,7 +1058,7 @@ ${prise}${code}}
           break;
         }
         case 'widget':
-          this.ecrireEnfantJs(e, arbreWidget(noeud.genre, this.aide(noeud, this.environnement())));
+          this.ecrireEnfantJs(e, this.avatarCliquable(noeud, arbreWidget(noeud.genre, this.aide(noeud, this.environnement()))));
           break;
         case 'carte':
           this.carteJs(e, noeud);
@@ -1343,7 +1343,7 @@ ${prise}${code}}
           break;
         }
         case 'widget':
-          this.ecrireEnfantHtml(arbreWidget(noeud.genre, this.aide(noeud, env)), env, lignes);
+          this.ecrireEnfantHtml(this.avatarCliquable(noeud, arbreWidget(noeud.genre, this.aide(noeud, env))), env, lignes);
           break;
         case 'carte':
           this.carteHtml(noeud, env, lignes);
@@ -1624,6 +1624,18 @@ ${prise}${code}}
       ...(noeud.tuiles ? [`tuiles: ${chaine(noeud.tuiles.adresse)}`, `attribution: ${chaine(noeud.tuiles.attribution)}`] : []),
     ];
     e.bloc(`carteLieux(${chaine(noeud.id)}, ${contenuJs(noeud.nom, this.contexte)}, ${reglages.length > 0 ? `{ ${reglages.join(', ')} }` : '{}'}, [`, () => this.lieuxJs(e, noeud.corps), `], ${chaine(this.classesCarte(noeud))}),`);
+  }
+
+  /**
+   * « quand l'utilisateur clique sur "Ouvrir le profil" » vise un avatar par son nom : il devient un bouton
+   * qui porte ce nom pour le lecteur d'écran. Les autres widgets restent tels quels.
+   */
+  protected avatarCliquable(noeud: Extract<NoeudVue, { type: 'widget' }>, enfant: Enfant): Enfant {
+    const appels = noeud.genre === 'avatar' && noeud.nom !== undefined ? this.evenements.get(noeud.id)?.get('onclick') : undefined;
+    if (!appels?.length) return enfant;
+    const reference = appels.length === 1 && !appels[0].includes('(');
+    const clic = reference ? appels[0] : appels.length === 1 ? `() => ${appels[0]}` : `async () => { ${appels.map((a) => `await ${a.includes('(') ? a : `${a}()`};`).join(' ')} }`;
+    return { tag: 'button', attrs: [['type', 'button'], ['class', 'humalis-avatar-bouton'], ['aria-label', noeud.nom!], ['onclick', clic]], enfants: [enfant] };
   }
 
   /** Un arbre de widgets.ts, en JavaScript : `creer('tag', { … }, enfants…),`. */

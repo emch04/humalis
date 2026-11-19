@@ -923,10 +923,14 @@ export class GenerateurPage implements HoteActions {
         return;
       case 'avatar': {
         const photo = noeud.reglages.photo;
-        e.bloc(`Box(Modifier.size(48.dp).clip(CircleShape).background(MaterialTheme.colorScheme.primaryContainer)${m}, contentAlignment = Alignment.Center) {`, () => {
+        const avatar = () => e.bloc(`Box(Modifier.size(48.dp).clip(CircleShape).background(MaterialTheme.colorScheme.primaryContainer)${m}, contentAlignment = Alignment.Center) {`, () => {
           if (photo) e.ligne(`ImageHumalis(${this.valeurs.t(photo)}, ${this.valeurs.t(contenu)}, Modifier.fillMaxSize(), remplir = true)`);
           else e.ligne(`Text(initialesDe(${this.valeurs.t(contenu)}), color = MaterialTheme.colorScheme.onPrimaryContainer, style = MaterialTheme.typography.titleMedium)`);
         });
+        // « quand l'utilisateur clique sur "…" » vise l'avatar par son nom : un bouton que TalkBack lit sous ce nom.
+        const action = noeud.nom !== undefined ? this.auClic(noeud.id) : undefined;
+        if (action) e.bloc(`Box(Modifier.clickable(role = Role.Button) { ${action} }.semantics { contentDescription = ${chaineKotlin(noeud.nom!)} }) {`, avatar);
+        else avatar();
         return;
       }
       case 'progression': {

@@ -653,6 +653,7 @@ export const CODES: Record<string, string> = {
   "paquet-nuget-nom": "HUM-0595",
   "paquet-version": "HUM-0596",
   "style-natif-sans-plateforme": "HUM-0597",
+  "avatar-clic-sans-nom": "HUM-0801",
   "langues-deux-blocs": "HUM-0259",
   "langues-apres-les-pages": "HUM-0260",
   "langues-ligne-invalide": "HUM-0598",

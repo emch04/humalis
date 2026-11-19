@@ -1967,6 +1967,13 @@ class AnalysePage {
       } else {
         this.cible(evenement, evenement.cible, place.genre === 'boucle' ? place.elements : undefined);
       }
+      // Un avatar se clique par son nom : c'est lui que le lecteur d'écran lit sur le bouton qu'il devient.
+      if (evenement.genre === 'clic' && (this.resultat.cibles.get(evenement) ?? []).some((id) => {
+        const vu = this.elements.parId(id);
+        return vu?.noeud.element === 'avatar' && vu.nom === undefined;
+      })) {
+        this.erreur('un avatar se clique par son nom : écrivez avatar "…" avec nom "Ouvrir le profil", puis quand l\'utilisateur clique sur "Ouvrir le profil".', evenement.ligne);
+      }
     }
 
     // Un événement dont l'élément n'est affiché qu'à une personne connectée

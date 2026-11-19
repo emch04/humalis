@@ -689,6 +689,7 @@ class Construction {
         ...(element.maximum !== undefined ? { maximum: element.maximum } : {}),
         ...(element.fichier ? { fichier: choixFichierDe(element.fichier) } : {}),
         ...(element.element === 'audio' || element.element === 'video' ? { textes: this.textesAudio(element) } : {}),
+        ...(element.element === 'avatar' && element.nom !== undefined ? { nom: element.nom } : {}),
         ligne: element.ligne,
       };
     }

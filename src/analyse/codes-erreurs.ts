@@ -785,6 +785,7 @@ export const CODES_DES_GABARITS: readonly (readonly [string, string])[] = [
   ["«…» : aucune route ni source ne s'appelle «…».", "HUM-0798"],
   ["la source «…» n'est pas en cache : écrivez «…» dans la source, ou retirez «…».", "HUM-0799"],
   ["la route «…» n'est pas en cache : écrivez «…» dans la route, ou retirez «…».", "HUM-0800"],
+  ["un avatar se clique par son nom : écrivez avatar \"…\" avec nom \"…\", puis quand l'utilisateur clique sur \"…\".", "HUM-0801"],
 ];
 
 export const CODES_DES_MOTIFS: readonly (readonly [string, string])[] = [
@@ -1206,6 +1207,7 @@ export const CODES_DES_MOTIFS: readonly (readonly [string, string])[] = [
   ["demande une requête juste après", "HUM-0739"],
   ["une adresse http:// est bloquée", "HUM-0776"],
   ["est déjà écrit pour cette route", "HUM-0790"],
+  ["un avatar se clique par son nom", "HUM-0801"],
   ["deux champs du même formulaire", "HUM-0012"],
   ["donnees de depart pour produit", "HUM-0034"],
   ["le CSS écrase « humalis-page »", "HUM-0136"],

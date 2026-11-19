@@ -960,7 +960,7 @@ ${this.avecPlanificateur(corps.texte())}}
           sortie.push(el('div', [], [], [`choixFichier(@, { ${reglages.join(', ')} });`]));
           break;
         }
-        sortie.push(...this.enfantM(arbreWidget(noeud.genre, this.aideMoteur(noeud, env)), env));
+        sortie.push(...this.enfantM(this.avatarCliquable(noeud, arbreWidget(noeud.genre, this.aideMoteur(noeud, env))), env));
         break;
       case 'carte': {
         const e = new Ecrivain();

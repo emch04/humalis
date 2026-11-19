@@ -657,6 +657,8 @@ export type NoeudVue =
       fichier?: ChoixFichierRI;
       /** Un audio : sa description et sa transcription, avec leurs {variables}. */
       textes?: { description?: Valeur; transcription?: Valeur };
+      /** « avatar … avec nom "Ouvrir le profil" » : le nom qu'un clic vise, lu sur le bouton que l'avatar devient alors. */
+      nom?: string;
       ligne: number;
     }
   /**

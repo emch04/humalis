@@ -1920,9 +1920,19 @@ class GenerateurEcran {
           this.ecrireElement(e, noeud);
           break;
 
-        case 'widget':
-          e.ligne(this.rendu.widgets.widget(this.widget(noeud)));
+        case 'widget': {
+          // « quand l'utilisateur clique sur "…" » vise un avatar par son nom : il devient un bouton qui porte ce nom.
+          const clic = this.rendu.evenements.clic;
+          const appels = noeud.genre === 'avatar' && noeud.nom !== undefined && clic !== undefined ? this.attributs.get(noeud.id)?.get(clic) : undefined;
+          if (appels?.length) {
+            const reference = appels.length === 1 && !appels[0].includes('(');
+            const gestionnaire = reference ? appels[0] : `() => ${appels.length === 1 ? appels[0] : `{ ${appels.join('; ')}; }`}`;
+            e.ligne(`<button type="button" className="humalis-avatar-bouton" aria-label=${attributTexte(noeud.nom!)} ${clic}={${gestionnaire}}>`);
+            e.indenter(() => e.ligne(this.rendu.widgets.widget(this.widget(noeud))));
+            e.ligne('</button>');
+          } else e.ligne(this.rendu.widgets.widget(this.widget(noeud)));
           break;
+        }
 
         case 'carte':
           for (const ligne of this.rendu.widgets.carte(this.carte(noeud))) e.ligne(ligne);

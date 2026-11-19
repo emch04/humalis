@@ -171,6 +171,12 @@ page "antiseche" a l'adresse "/antiseche" :
                     code humalis :
                         bouton icone "fermer" avec nom "Fermer la fenêtre"
                 bloc avec style "aide-entree" :
+                    texte "Avatar qui se clique : il lui faut un nom" en anglais "Clickable avatar: it needs a name" avec style "aide-besoin"
+                    code humalis :
+                        avatar "Camille Martin" avec nom "Ouvrir le profil"
+                        quand l'utilisateur clique sur "Ouvrir le profil" :
+                            afficher "Profil"
+                bloc avec style "aide-entree" :
                     texte "Bouton au texte court : sa description est lue à la place" en anglais "Button with a short text: its description is read instead" avec style "aide-besoin"
                     code humalis :
                         bouton "E" avec description "Ouvrir le profil"

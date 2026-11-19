@@ -996,6 +996,17 @@ page "product" :
 people rate), `compteur` (quantity stepper), `progression` (progress bar),
 `chargement` (loading indicator), `code qr` (QR code).
 
+An avatar that has a `nom` (name) can be clicked: it becomes a button, and a
+screen reader reads that name. The event targets the name.
+
+```humalis
+page "home" :
+    titre "Home"
+    avatar "Sam Taylor" avec nom "Open the profile"
+    quand l'utilisateur clique sur "Open the profile" :
+        afficher "Sam's profile"
+```
+
 ### Tabs, collapsible sections and carousel
 
 ```humalis
