@@ -11,7 +11,7 @@ import { limitesDesRoutes } from '../serveur/bornes.js';
 import { HUMALIS_LIGNES_CS } from './lignes.js';
 import { aDesReperes } from '../lignes-humalis.js';
 import type { Diagnostic } from '../../analyse/erreurs.js';
-import { nomDeLaCopie, type InfoMedia } from '../../ri/medias.js';
+import { cheminPropre, nomDeLaCopie, type InfoMedia } from '../../ri/medias.js';
 import type { Application, Ecran, ThemeRI } from '../../ri/types.js';
 import { contenuBinaire } from '../binaire.js';
 import { Ecrivain } from '../web/ecrivain.js';
@@ -588,7 +588,8 @@ ${application.theme?.page || application.theme?.encre ? '        Apparence.Peind
   if (formes.zone) fichiers.set('Humalis/Zone.cs', ZONE_CS);
   if (formes.toasts) fichiers.set('Humalis/Toasts.cs', TOASTS_CS);
   for (const [chemin, info] of options.medias ?? []) {
-    if (info.contenu !== undefined) fichiers.set(`Ressources/${nomDeLaCopie(chemin)}`, contenuBinaire(info.contenu));
+    // « utiliser dossier "./images" » : au même chemin, que UI.Image retrouve (pack://…/Ressources/images/…).
+    if (info.contenu !== undefined) fichiers.set(`Ressources/${info.dossier ? cheminPropre(chemin) : nomDeLaCopie(chemin)}`, contenuBinaire(info.contenu));
   }
   const cssPerdu = diagnostics.find((d) => d.message.includes('CSS-SUR-WINDOWS.md'));
   if (cssPerdu) fichiers.set('CSS-SUR-WINDOWS.md', `# Le CSS sur Windows\n\n${cssPerdu.message}\n\n## Les déclarations sans équivalent\n\n${cssIgnore.map((l) => `- \`${l}\``).join('\n')}\n`);

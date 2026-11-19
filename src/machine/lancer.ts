@@ -4,7 +4,7 @@
  * local (127.0.0.1 seulement) et recompilé à chaque enregistrement. Rien n'est écrit sur le disque.
  */
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from 'node:http';
-import { readFileSync, statSync } from 'node:fs';
+import { readdirSync, readFileSync, statSync } from 'node:fs';
 import { spawn } from 'node:child_process';
 import { dirname, join, resolve } from 'node:path';
 import { Machine } from './machine.js';
@@ -18,6 +18,18 @@ export interface OptionsLancer {
 }
 
 const LIMITE_CORPS = 2_000_000;
+
+/** Les fichiers d'un dossier et de ses sous-dossiers, relatifs à lui (« couvertures/tome-1.jpg ») ; undefined s'il n'existe pas. */
+export function listerFichiers(dossier: string): string[] | undefined {
+  try {
+    if (!statSync(dossier).isDirectory()) return undefined;
+    return readdirSync(dossier, { recursive: true, encoding: 'utf8' })
+      .map((c) => c.replace(/\\/g, '/'))
+      .filter((c) => { try { return statSync(join(dossier, c)).isFile(); } catch { return false; } });
+  } catch {
+    return undefined;
+  }
+}
 
 function lireFichier(chemin: string): Buffer | undefined {
   try {
@@ -115,6 +127,7 @@ export async function demarrer(fichier: string, options: OptionsLancer): Promise
   const ressources: Ressources = {
     texte: (c) => lireFichier(join(dossier, c))?.toString('utf8'),
     octets: (c) => { const b = lireFichier(join(dossier, c)); return b ? new Uint8Array(b.buffer, b.byteOffset, b.length) : undefined; },
+    liste: (d) => listerFichiers(join(dossier, d)),
   };
   const machine = new Machine({
     adresse: () => adresse,

@@ -1,5 +1,5 @@
 import type { Application, Etat } from '../../ri/types.js';
-import type { InfoMedia } from '../../ri/medias.js';
+import { copiesDesDossiers, copiesDesMedias, type InfoMedia } from '../../ri/medias.js';
 import { simplifier } from '../../analyse/elements.js';
 import { chaine } from '../web/noms.js';
 import { genererProjetWeb, adressesDeRequetes, MEMOIRE, MARQUE, VERSIONS } from '../web/projet.js';
@@ -97,6 +97,10 @@ export function genererProjetDesktop(application: Application, options: OptionsD
       if (chemin.startsWith('src/') || [MARQUE, 'index.html', 'vite.config.ts', 'tsconfig.json'].includes(chemin)) {
         fichiers.set(chemin, contenu);
       }
+    }
+    // Les images, les sons et les vidéos à côté du programme, et les dossiers de « utiliser dossier » : Vite les sert depuis public/.
+    for (const copies of [copiesDesMedias(options.medias, 'public/images/'), copiesDesMedias(options.medias, 'public/audio/', 'audio'), copiesDesMedias(options.medias, 'public/video/', 'video'), copiesDesDossiers(options.medias, 'public/')]) {
+      for (const [chemin, contenu] of copies) fichiers.set(chemin, contenu);
     }
   }
 

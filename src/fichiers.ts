@@ -98,6 +98,7 @@ export function compilerProjet(principal: string | undefined, lire: Lecteur, sou
       // Les chemins CSS et React d'un fichier utilisé partent de son dossier : on les ramène au dossier principal.
       for (const f of programme.fichiersStyle) f.chemin = relatif(base, joindre(ici, f.chemin));
       for (const f of programme.fichiersIcones ?? []) f.chemin = relatif(base, joindre(ici, f.chemin));
+      for (const d of programme.dossiersMedias ?? []) d.chemin = relatif(base, joindre(ici, d.chemin));
       for (const c of programme.composantsReact) {
         if (c.chemin !== undefined) c.chemin = relatif(base, joindre(ici, c.chemin));
         if (c.apple !== undefined) c.apple = relatif(base, joindre(ici, c.apple));
@@ -242,6 +243,7 @@ function reunir(programmes: Programme[], fichiers: string[], diagnostics: Diagno
     styles: [...premier.styles],
     fichiersStyle: [...premier.fichiersStyle],
     fichiersIcones: [...(premier.fichiersIcones ?? [])],
+    dossiersMedias: [...(premier.dossiersMedias ?? [])],
     donneesFichiers: [...premier.donneesFichiers],
     partages: [...premier.partages],
     composantsReact: [...premier.composantsReact],
@@ -317,6 +319,7 @@ function reunir(programmes: Programme[], fichiers: string[], diagnostics: Diagno
     tout.styles.push(...p.styles);
     tout.fichiersStyle.push(...p.fichiersStyle);
     tout.fichiersIcones!.push(...(p.fichiersIcones ?? []));
+    tout.dossiersMedias!.push(...(p.dossiersMedias ?? []));
     tout.donneesFichiers.push(...p.donneesFichiers);
     tout.partages.push(...p.partages);
     tout.paquetsSwift!.push(...(p.paquetsSwift ?? []));

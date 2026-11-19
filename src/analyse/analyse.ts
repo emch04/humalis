@@ -80,7 +80,7 @@ import { verifierElementEcran, verifierBlocEcran, type Signaler } from './ecran.
 import { connaitreIconesDessinees } from '../vocabulaire/icones.js';
 import { verifierChoixFichier, verifierEnvoiFichier, typeFichierChoisi, aUnApercu, recenserFichiers, recenserCaptures, type FichiersDeLaPage } from './fichiers.js';
 import { verifierCarte, verifierMarqueur } from './carte.js';
-import { verifierMouvement, verifierDefilementsDeLaPage, verifierImage, verifierAudio, verifierVideo, verifierPrioritairesDeLaPage, verifierGraphique } from './medias.js';
+import { verifierMouvement, verifierDefilementsDeLaPage, verifierImage, verifierAudio, verifierVideo, verifierPrioritairesDeLaPage, verifierGraphique, verifierDossiersMedias } from './medias.js';
 import { DEVISES } from '../cibles/format.js';
 import { COULEURS_CSS } from '../cibles/web/styles.js';
 import { analyserServeur, droitsDeRoute, adresseNormalisee, type Droits } from './serveur.js';
@@ -358,6 +358,7 @@ export function analyserSens(programme: Programme, classesCss?: Set<string>): Re
     referencesLangue: new Map(),
     changementsLangue: new Map(),
   };
+  verifierDossiersMedias(programme.dossiersMedias ?? [], (message, ligne) => resultat.diagnostics.push({ gravite: 'erreur', message, ligne }));
   // « couleur fond » et « couleur texte » du thème : le texte des pages doit se lire sur leur fond.
   if (programme.theme) resultat.diagnostics.push(...verifierContrasteDuTheme(programme.theme, resultat.modesVus));
   // Les langues d'abord : avec elles, « langue » et « anglais » sont des valeurs intégrées.

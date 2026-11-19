@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-import { mediasLocaux, type InfoMedia } from './ri/medias.js';
+import { lireDossiersMedias, mediasLocaux, type InfoMedia } from './ri/medias.js';
 import { dimensionsImage } from './image/entete.js';
 import { execFileSync } from 'node:child_process';
 import { tmpdir } from 'node:os';
@@ -35,7 +35,7 @@ import { etatDesPacks, verifierProjet, ErreurPackageJson } from './packs.js';
 import { creerProjet } from './outils/nouveau.js';
 import { formaterSource } from './outils/formatage.js';
 import { developper, trouverPrincipal } from './outils/developpement.js';
-import { lancer } from './machine/lancer.js';
+import { lancer, listerFichiers } from './machine/lancer.js';
 import { extraitDeCode } from './outils/extrait.js';
 import { ecrireSiChange, retirerAnciensProduits } from './outils/ecriture.js';
 import { testerProjet } from './outils/tests.js';
@@ -478,6 +478,16 @@ function lireMedias(application: Application, chemin: string): Map<string, InfoM
     const dimensions = media.genre === 'image' ? dimensionsImage(octets) : undefined;
     medias.set(media.chemin, { octets: octets.length, genre: media.genre, ...(dimensions ? { largeur: dimensions.largeur, hauteur: dimensions.hauteur } : {}), contenu: octets.toString('base64') });
   }
+  // « utiliser dossier "./images" » : tous les médias du dossier, recopiés au même chemin.
+  const ici = dirname(chemin);
+  const dossiers = lireDossiersMedias(application, (d) => listerFichiers(join(ici, d)), (c) => {
+    try { return readFileSync(join(ici, c)); } catch { return undefined; }
+  });
+  if (dossiers.erreurs.length > 0) {
+    for (const e of dossiers.erreurs) direCommande(`Erreur, ${position(e.ligne)} : ${e.message}`, 'erreur', e.message, e.ligne);
+    return undefined;
+  }
+  for (const [c, info] of dossiers.medias) if (!medias.has(c)) medias.set(c, info);
   return medias;
 }
 

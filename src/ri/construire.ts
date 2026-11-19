@@ -152,6 +152,7 @@ export function construireRepresentation(
         }
       : {}),
     ...(programme.iconesDessinees?.length ? { iconesDessinees: programme.iconesDessinees } : {}),
+    ...(programme.dossiersMedias?.length ? { dossiersMedias: programme.dossiersMedias.map((d) => ({ chemin: d.chemin, ligne: d.ligne })) } : {}),
     ...(programme.entete || programme.pied || programme.barreDessinee
       ? {
           disposition: {

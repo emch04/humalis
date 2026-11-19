@@ -13,7 +13,7 @@ import type { TypeValeur } from '../../ri/types.js';
 import type { Diagnostic } from '../../analyse/erreurs.js';
 import { simplifier } from '../../analyse/elements.js';
 import { sousActions } from '../../ri/actions.js';
-import { nomDeLaCopie, type InfoMedia } from '../../ri/medias.js';
+import { cheminPropre, nomDeLaCopie, type InfoMedia } from '../../ri/medias.js';
 import type { Action, Application, Ecran, Etat, NoeudVue, SourceRI, ThemeRI } from '../../ri/types.js';
 import { contenuBinaire } from '../binaire.js';
 import { Ecrivain } from '../web/ecrivain.js';
@@ -1171,6 +1171,12 @@ export function genererProjetApple(application: Application, options: OptionsApp
 
   // Les images et les sons : recopiés dans l'application, sous un nom plat.
   for (const [chemin, info] of options.medias ?? []) {
+    // « utiliser dossier "./images" » : chaque fichier, sous un nom plat que SourceMedia.fichierLocal retrouve
+    // à partir du chemin lu dans une variable (« images/couvertures/tome-1.jpg » : images_couvertures_tome-1.jpg).
+    if (info.dossier) {
+      if (info.contenu !== undefined) ecrire(`Ressources/${cheminPropre(chemin).replace(/[^A-Za-z0-9._-]/g, '_')}`, contenuBinaire(info.contenu));
+      continue;
+    }
     const copie = nomDeLaCopie(chemin);
     const fichier = ressources.get(copie) ?? ressources.get(chemin);
     if (!fichier || info.contenu === undefined) continue;

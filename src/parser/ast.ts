@@ -14,6 +14,8 @@ export interface Programme {
   fichiersStyle: FichierStyle[];
   /** « utiliser icones "./icones.svg" » : les dessins propres au projet. */
   fichiersIcones?: { chemin: string; ligne: number }[];
+  /** « utiliser dossier "./images" » : un dossier de médias recopié tout entier dans le site et les applications. */
+  dossiersMedias?: { chemin: string; ligne: number }[];
   /** Les icônes lues dans ces fichiers (rempli à la lecture des fichiers). */
   iconesDessinees?: IconeDessinee[];
   /** « barre laterale avec style "x" : » : la barre latérale écrite comme une page. */

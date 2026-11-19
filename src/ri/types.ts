@@ -22,6 +22,8 @@ export interface Application {
   fichiersStyle: { chemin: string; ligne: number; plateforme?: string }[];
   /** « utiliser icones "…" » : les dessins propres au projet. */
   iconesDessinees?: IconeDessinee[];
+  /** « utiliser dossier "./images" » : les dossiers de médias recopiés tout entiers (lus par la commande). */
+  dossiersMedias?: { chemin: string; ligne: number }[];
   /** Les variables partagées entre les pages (« avec partagee »). */
   partages: Etat[];
   /** Les composants React utilisés (« utiliser composant … depuis … »). */

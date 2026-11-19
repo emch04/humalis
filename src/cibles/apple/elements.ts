@@ -587,6 +587,20 @@ typealias ImageSysteme = UIImage
 enum SourceMedia {
     case locale(String)
     case adresse(String)
+
+    /// Le fichier recopié dans l'application : « salle.jpg », ou un chemin relatif lu dans une variable,
+    /// recopié par « utiliser dossier "./images" » sous un nom plat (« images/a b.jpg » : images_a_b.jpg).
+    var fichierLocal: URL? {
+        switch self {
+        case .locale(let nom): return Bundle.main.url(forResource: nom, withExtension: nil)
+        case .adresse(let texte):
+            guard !texte.isEmpty, !texte.contains(":"), !texte.hasPrefix("/") else { return nil }
+            var propre = Substring(texte.replacingOccurrences(of: "\\", with: "/"))
+            while propre.hasPrefix("./") { propre = propre.dropFirst(2) }
+            let nom = String(propre.map { $0.isASCII && ($0.isLetter || $0.isNumber || $0 == "." || $0 == "_" || $0 == "-") ? $0 : "_" })
+            return Bundle.main.url(forResource: nom, withExtension: nil)
+        }
+    }
 }
 
 enum AjustementHumalis { case remplir, contenir }
@@ -623,6 +637,8 @@ struct ImageHumalis: View {
             if chargee == nil { chargee = ImageSysteme(named: (nom as NSString).deletingPathExtension) }
             if chargee == nil { echec = true }
         case .adresse(let adresse):
+            // Un chemin lu dans une variable, recopié par « utiliser dossier » : lu dans l'application.
+            if let url = source.fichierLocal, let donnees = try? Data(contentsOf: url), let image = ImageSysteme(data: donnees) { chargee = image; return }
             var lues: Data?
             if adresse.hasPrefix("data:"), let virgule = adresse.firstIndex(of: ",") { lues = Data(base64Encoded: String(adresse[adresse.index(after: virgule)...])) }
             else if let url = URL(string: adresse.hasPrefix("/") ? (Configuration.adresseDuSite.isEmpty ? Configuration.serveur : Configuration.adresseDuSite) + adresse : adresse) { lues = try? await URLSession.shared.data(from: url).0 }
@@ -802,7 +818,7 @@ struct VideoHumalis: View {
     private var url: URL? {
         switch source {
         case .locale(let nom): return Bundle.main.url(forResource: nom, withExtension: nil)
-        case .adresse(let texte): return URL(string: texte)
+        case .adresse(let texte): return source.fichierLocal ?? URL(string: texte)
         }
     }
 
@@ -878,7 +894,7 @@ struct LecteurHumalis: View {
     private var url: URL? {
         switch source {
         case .locale(let nom): return Bundle.main.url(forResource: nom, withExtension: nil)
-        case .adresse(let adresse): return URL(string: adresse)
+        case .adresse(let adresse): return source.fichierLocal ?? URL(string: adresse)
         }
     }
 

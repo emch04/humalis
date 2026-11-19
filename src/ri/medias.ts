@@ -91,13 +91,84 @@ export interface InfoMedia {
   /** Le fichier lui-même, en base 64, quand la commande l'a lu : il est recopié dans le projet produit. */
   contenu?: string;
   /** Une image (par défaut) ou un son : chacun a son dossier dans le projet produit. */
-  genre?: 'image' | 'audio' | 'video';
+  genre?: 'image' | 'audio' | 'video' | 'police';
+  /** Lu dans un « utiliser dossier "…" » : recopié au même chemin, qu'une page l'emploie ou non. */
+  dossier?: true;
+}
+
+/** Ce que « utiliser dossier » recopie : les médias seulement, reconnus à leur extension. */
+const MEDIAS_DU_DOSSIER: Record<string, 'image' | 'audio' | 'video' | 'police'> = {
+  png: 'image', jpg: 'image', jpeg: 'image', webp: 'image', gif: 'image', avif: 'image', svg: 'image', ico: 'image',
+  mp3: 'audio', wav: 'audio', ogg: 'audio', m4a: 'audio', aac: 'audio', flac: 'audio', opus: 'audio',
+  mp4: 'video', webm: 'video', mov: 'video', m4v: 'video',
+  woff2: 'police', woff: 'police', ttf: 'police', otf: 'police',
+};
+/** Le plafond d'un dossier recopié : au-delà, le site et les applications deviennent lourds à livrer. */
+export const PLAFOND_DOSSIER = { fichiers: 2000, octets: 200 * 1024 * 1024 };
+
+/** « ./images/a.jpg » devient « images/a.jpg » : le chemin du fichier depuis le dossier du programme. */
+export const cheminPropre = (chemin: string): string => chemin.replace(/\\/g, '/').replace(/^(\.\/)+/, '').replace(/\/{2,}/g, '/');
+
+const enBase64 = (octets: Uint8Array): string => {
+  let texte = '';
+  for (let i = 0; i < octets.length; i += 0x8000) texte += String.fromCharCode(...octets.subarray(i, i + 0x8000));
+  return btoa(texte);
+};
+
+/**
+ * « utiliser dossier "./images" » : les médias du dossier (et de ses sous-dossiers), lus par la commande ou par
+ * la machine. `lister` donne les fichiers du dossier, relatifs à lui (undefined : il n'existe pas) ; `lire`, les
+ * octets d'un fichier relatif au programme. Les autres fichiers (texte, fichiers cachés) ne sont pas recopiés.
+ */
+export function lireDossiersMedias(
+  application: Application,
+  lister: (dossier: string) => string[] | undefined,
+  lire: (chemin: string) => Uint8Array | undefined,
+): { medias: Map<string, InfoMedia>; erreurs: { ligne: number; message: string }[]; lus: string[] } {
+  const medias = new Map<string, InfoMedia>();
+  const erreurs: { ligne: number; message: string }[] = [];
+  const lus: string[] = [];
+  for (const { chemin, ligne } of application.dossiersMedias ?? []) {
+    const fichiers = lister(chemin);
+    if (fichiers === undefined) {
+      erreurs.push({ ligne, message: `le dossier « ${chemin} » est introuvable (il est cherché à côté du programme).` });
+      continue;
+    }
+    const base = cheminPropre(chemin).replace(/\/$/, '');
+    let nombre = 0;
+    let total = 0;
+    for (const relatif of [...fichiers].sort()) {
+      const morceaux = cheminPropre(relatif).split('/');
+      if (morceaux.some((m) => m.startsWith('.') || m === '')) continue;
+      const genre = MEDIAS_DU_DOSSIER[(/\.([a-z0-9]+)$/i.exec(relatif)?.[1] ?? '').toLowerCase()];
+      if (!genre) continue;
+      const complet = base === '' ? morceaux.join('/') : `${base}/${morceaux.join('/')}`;
+      const octets = lire(complet);
+      if (octets === undefined) continue;
+      nombre++;
+      total += octets.length;
+      if (nombre > PLAFOND_DOSSIER.fichiers || total > PLAFOND_DOSSIER.octets) {
+        erreurs.push({ ligne, message: `le dossier « ${chemin} » a plus de ${PLAFOND_DOSSIER.fichiers} médias ou plus de ${PLAFOND_DOSSIER.octets / (1024 * 1024)} Mo : c'est trop lourd à livrer avec le site et les applications. Gardez dans ce dossier les fichiers que les pages montrent, et servez les autres depuis un serveur.` });
+        break;
+      }
+      lus.push(complet);
+      if (!medias.has(complet)) medias.set(complet, { octets: octets.length, genre, dossier: true, contenu: enBase64(octets) });
+    }
+  }
+  return { medias, erreurs, lus };
+}
+
+/** Les copies des fichiers lus dans un « utiliser dossier » : au même chemin, sous `prefixe` (« public/ » ou rien). */
+export function copiesDesDossiers(medias: Map<string, InfoMedia> | undefined, prefixe: string): Map<string, string> {
+  const copies = new Map<string, string>();
+  for (const [chemin, info] of medias ?? []) if (info.dossier && info.contenu !== undefined) copies.set(`${prefixe}${cheminPropre(chemin)}`, contenuBinaire(info.contenu));
+  return copies;
 }
 
 /** Les copies des images locales dans le projet produit, dans `dossier` (« public/images/ », « images/ », « assets/images/ »). */
 export function copiesDesMedias(medias: Map<string, InfoMedia> | undefined, dossier: string, genre: 'image' | 'audio' | 'video' = 'image'): Map<string, string> {
   const copies = new Map<string, string>();
-  for (const [chemin, info] of medias ?? []) if (info.contenu !== undefined && (info.genre ?? 'image') === genre) copies.set(`${dossier}${nomDeLaCopie(chemin)}`, contenuBinaire(info.contenu));
+  for (const [chemin, info] of medias ?? []) if (info.contenu !== undefined && !info.dossier && (info.genre ?? 'image') === genre) copies.set(`${dossier}${nomDeLaCopie(chemin)}`, contenuBinaire(info.contenu));
   return copies;
 }
 

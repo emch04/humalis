@@ -11,6 +11,8 @@ import { programme } from './analyse/aide.js';
 import { chercherIcone } from '../src/vocabulaire/icones.js';
 import { FORMES_LUCIDE } from '../src/cibles/icones-donnees.js';
 import { SYMBOLES } from '../src/cibles/apple/icones.js';
+import { lireDossiersMedias, type InfoMedia } from '../src/ri/medias.js';
+import { Machine } from '../src/machine/machine.js';
 
 /**
  * Les petites phrases demandées par une vraie application (une bibliothèque de mangas et de vidéos) :
@@ -323,5 +325,89 @@ describe('« avec style "allume" si nuit »', () => {
 
   it('vérifie la condition', () => {
     expect(erreurs(programme('page "accueil" :', '>titre "Accueil"', '>bouton "Lune" avec style "allume" si inconnue')).join('\n')).toContain('inconnue');
+  });
+});
+
+describe('« utiliser dossier "./images" »', () => {
+  const source = programme(
+    'utiliser dossier "./images"',
+    '',
+    'page "accueil" :',
+    '>titre "Bibliothèque"',
+    '>variable couverture = "images/couvertures/tome-1.jpg"',
+    '>image couverture avec description "Couverture du tome 1"',
+  );
+  // Un dossier « images » : deux couvertures, un son, une police, et ce qui n'est pas un média.
+  const disque: Record<string, Uint8Array> = {
+    'images/couvertures/tome-1.jpg': new Uint8Array([0xff, 0xd8, 0xff, 1]),
+    'images/couvertures/tome 2.png': new Uint8Array([0x89, 0x50, 0x4e, 0x47]),
+    'images/sons/page.mp3': new Uint8Array([1, 2]),
+    'images/polices/titres.woff2': new Uint8Array([3]),
+    'images/notes.txt': new Uint8Array([4]),
+    'images/.DS_Store': new Uint8Array([5]),
+  };
+  const lister = (dossier: string) => {
+    const prefixe = dossier.replace(/^(\.\/)+/, '').replace(/\/$/, '') + '/';
+    const noms = Object.keys(disque).filter((c) => c.startsWith(prefixe));
+    return noms.length ? noms.map((c) => c.slice(prefixe.length)) : undefined;
+  };
+  const lire = (chemin: string) => disque[chemin.replace(/^(\.\/)+/, '')];
+  const lus = () => {
+    const a = compile(source);
+    const r = lireDossiersMedias(a, lister, lire);
+    expect(r.erreurs).toEqual([]);
+    return { a, medias: r.medias };
+  };
+
+  it('passe dans la RI', () => {
+    expect(compile(source).dossiersMedias).toEqual([{ chemin: './images', ligne: 1 }]);
+  });
+
+  it('lit seulement les médias du dossier (images, sons, vidéos, polices)', () => {
+    const { medias } = lus();
+    expect([...medias.keys()].sort()).toEqual(['images/couvertures/tome 2.png', 'images/couvertures/tome-1.jpg', 'images/polices/titres.woff2', 'images/sons/page.mp3']);
+    expect(medias.get('images/couvertures/tome-1.jpg')).toMatchObject({ dossier: true, genre: 'image', octets: 4 });
+  });
+
+  it('dit clairement quand le dossier n’existe pas, ou qu’il est trop gros', () => {
+    const a = compile(source);
+    expect(lireDossiersMedias(a, () => undefined, lire).erreurs).toEqual([{ ligne: 1, message: 'le dossier « ./images » est introuvable (il est cherché à côté du programme).' }]);
+    const gros = lireDossiersMedias(a, lister, () => new Uint8Array(201 * 1024 * 1024));
+    expect(gros.erreurs[0]?.message).toContain('plus de 200 Mo');
+  });
+
+  it('refuse un dossier hors du projet', () => {
+    expect(erreurs(programme('utiliser dossier "../photos"', '', 'page "accueil" :', '>titre "A"'))).toEqual(['1 : « utiliser dossier » prend un dossier à côté du programme, par exemple "./images" : pas d\'adresse, de chemin absolu ni de « .. ».']);
+  });
+
+  it('recopie tout le dossier, au même chemin, dans le site et dans les apps', () => {
+    const { a, medias } = lus();
+    const o = { ...options, medias };
+    const web = genererProjetWeb(a, { ...o, adresse: 'https://essai.test' });
+    expect(web.has('public/images/couvertures/tome-1.jpg')).toBe(true);
+    expect(web.has('public/images/sons/page.mp3')).toBe(true);
+    expect(genererProjetStatique(a, o).has('images/couvertures/tome 2.png')).toBe(true);
+    expect(genererProjetMoteur(a, o).has('public/images/polices/titres.woff2')).toBe(true);
+    expect(genererProjetDesktop(a, o).has('public/images/couvertures/tome-1.jpg')).toBe(true);
+    const apple = genererProjetApple(a, o).fichiers;
+    expect([...apple.keys()].some((k) => k.endsWith('Ressources/images_couvertures_tome-1.jpg'))).toBe(true);
+    expect(tout(apple)).toContain('var fichierLocal: URL?');
+    expect(genererProjetAndroid(a, o).fichiers.has('app/src/main/assets/images/couvertures/tome-1.jpg')).toBe(true);
+    expect(genererProjetWindows(a, o).fichiers.has('Ressources/images/couvertures/tome-1.jpg')).toBe(true);
+  });
+
+  it('« humalis lancer » sert le dossier', async () => {
+    const machine = new Machine({
+      adresse: () => 'http://localhost:5173',
+      ressources: { texte: () => undefined, octets: (c) => lire(c), liste: lister },
+    });
+    const resultat = await machine.charger(source);
+    expect(resultat.ok).toBe(true);
+    const reponse = await machine.traiter({ methode: 'GET', chemin: '/images/couvertures/tome-1.jpg', requete: new URLSearchParams(), entetes: {} });
+    expect(reponse.statut).toBe(200);
+    const absent = new Machine({ adresse: () => 'http://localhost:5173', ressources: { texte: () => undefined, octets: () => undefined, liste: () => undefined } });
+    const refus = await absent.charger(source);
+    expect(refus.ok).toBe(false);
+    expect(refus.diagnostics.map((d) => d.message).join('\n')).toContain('le dossier « ./images » est introuvable');
   });
 });

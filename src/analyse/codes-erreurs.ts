@@ -791,6 +791,9 @@ export const CODES_DES_GABARITS: readonly (readonly [string, string])[] = [
   ["«…» n'est pas une extension : écrivez-la avec son point, par exemple \"…\".", "HUM-0804"],
   ["l'extension «…» n'est pas acceptée : un tel fichier peut contenir du script.", "HUM-0805"],
   ["le texte du thème se lit mal sur le fond de la page en mode clair (contraste 0 pour 0, il en faut au moins 0) : choisissez un texte plus foncé ou un fond plus clair.", "HUM-0806"],
+  ["«…» prend un dossier à côté du programme, par exemple \"…\" : pas d'adresse, de chemin absolu ni de «…».", "HUM-0807"],
+  ["le dossier «…» est introuvable (il est cherché à côté du programme).", "HUM-0808"],
+  ["le dossier «…» a plus de 0 médias ou plus de 0 Mo : c'est trop lourd à livrer avec le site et les applications. Gardez dans ce dossier les fichiers que les pages montrent, et servez les autres depuis un serveur.", "HUM-0809"],
 ];
 
 export const CODES_DES_MOTIFS: readonly (readonly [string, string])[] = [
@@ -847,6 +850,7 @@ export const CODES_DES_MOTIFS: readonly (readonly [string, string])[] = [
   ["une durée s'écrit avec un nombre entier et une unité", "HUM-0198"],
   ["n’est pas une vidéo que les navigateurs savent jouer", "HUM-0296"],
   ["c'est lourd à télécharger, surtout sur un téléphone.", "HUM-0768"],
+  ["trop lourd à livrer avec le site et les applications", "HUM-0809"],
   ["il manque le chemin du fichier CSS entre guillemets", "HUM-0134"],
   ["aucune route ne permet de lire la donnée « client »", "HUM-0168"],
   ["donnees de depart pour produit : « nom » doit avoir", "HUM-0505"],
@@ -1063,6 +1067,7 @@ export const CODES_DES_MOTIFS: readonly (readonly [string, string])[] = [
   ["« en direct » se met sur une lecture", "HUM-0757"],
   ["les aperçus de partage risquent de l", "HUM-0774"],
   ["n'a pas pu être lu à la construction", "HUM-0781"],
+  ["prend un dossier à côté du programme", "HUM-0807"],
   ["est un petit mot ignoré par Humalis", "HUM-0059"],
   ["a déjà son événement « est soumis »", "HUM-0091"],
   ["n'est pas un paramètre du composant", "HUM-0143"],
@@ -1633,6 +1638,7 @@ export const CODES_DES_MOTIFS: readonly (readonly [string, string])[] = [
   ["qui peut agir", "HUM-0171"],
   ["au-delà de 40", "HUM-0369"],
   ["écrivez « h »", "HUM-0476"],
+  ["le dossier « ", "HUM-0808"],
   ["changer role", "HUM-0077"],
   ["aucune route", "HUM-0181"],
   ["jamais moins", "HUM-0231"],

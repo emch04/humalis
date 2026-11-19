@@ -360,3 +360,13 @@ function verifierNombresEcrits(g: Graphique, s: SignalerGraphique): void {
     s.avertissement('une courbe d’un seul point ne montre pas d’évolution : ajoutez des valeurs, ou montrez ce nombre dans un texte.', g.ligne);
   }
 }
+
+/** « utiliser dossier "./images" » : un dossier à côté du programme, recopié avec le site et les applications. */
+export function verifierDossiersMedias(dossiers: readonly { chemin: string; ligne: number }[], erreur: (message: string, ligne: number) => void): void {
+  for (const { chemin, ligne } of dossiers) {
+    const propre = chemin.trim().replace(/\\/g, '/');
+    if (propre === '' || /^([a-z][a-z0-9+.-]*:|\/)/i.test(propre) || propre.split('/').includes('..')) {
+      erreur('« utiliser dossier » prend un dossier à côté du programme, par exemple "./images" : pas d\'adresse, de chemin absolu ni de « .. ».', ligne);
+    }
+  }
+}

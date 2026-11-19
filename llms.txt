@@ -773,6 +773,7 @@ serveur "boutique" :
 - HUM-0305 Un choix de fichier sans libellé : le libellé du choix de fichier est vide
 - HUM-0306 Accepter un fichier SVG : le SVG n'est pas accepté
 - HUM-0307 Un type de fichier inconnu : n'est pas un type de fichier connu
+- HUM-0807 Un dossier de médias hors du projet : prend un dossier à côté du programme
 - HUM-0804 Une extension sans son point : n'est pas une extension
 - HUM-0805 Une extension qui peut porter du script : n'est pas acceptée : un tel fichier peut contenir du script
 - HUM-0308 Une taille maximale nulle : la taille maximale est positive
@@ -1280,6 +1281,8 @@ serveur "boutique" :
 - HUM-0772 Un logo trop petit ou pas carré : une icône nette demande un carré
 - HUM-0773 Une image de partage trop petite : les réseaux sociaux la montrent mal
 - HUM-0774 Une image du site trop lourde : les aperçus de partage risquent de l
+- HUM-0808 Un dossier de médias introuvable : le dossier « 
+- HUM-0809 Un dossier de médias trop lourd : trop lourd à livrer avec le site et les applications
 - HUM-0775 Un fichier de police introuvable : le fichier de police
 - HUM-0776 Une adresse http:// dans l’application de bureau : une adresse http:// est bloquée
 - HUM-0777 « partager » dans l’application de bureau : n'a pas de feuille de partage

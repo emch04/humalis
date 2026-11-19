@@ -12,7 +12,7 @@ import { tableKotlin } from '../lignes-humalis.js';
 import type { Diagnostic } from '../../analyse/erreurs.js';
 import { MESSAGES, versionDe } from '../../i18n/messages.js';
 import { simplifier } from '../../analyse/elements.js';
-import { nomDeLaCopie, type InfoMedia } from '../../ri/medias.js';
+import { cheminPropre, nomDeLaCopie, type InfoMedia } from '../../ri/medias.js';
 import type { Application, Ecran, SourceRI, ThemeRI } from '../../ri/types.js';
 import { contenuBinaire } from '../binaire.js';
 import { cheminsDesPages } from '../web/projet.js';
@@ -1079,6 +1079,11 @@ export function genererProjetAndroid(complete: Application, options: OptionsAndr
 
   // Les images : recopiées dans assets/, sous un nom plat.
   for (const [chemin, info] of options.medias ?? []) {
+    // « utiliser dossier "./images" » : au même chemin, que la page lit tel quel (assets.open("images/…")).
+    if (info.dossier) {
+      if (info.contenu !== undefined) fichiers.set(`app/src/main/assets/${cheminPropre(chemin)}`, contenuBinaire(info.contenu));
+      continue;
+    }
     const copie = nomDeLaCopie(chemin);
     const fichier = ressources.get(copie) ?? ressources.get(chemin);
     if (fichier && info.contenu !== undefined) fichiers.set(`app/src/main/assets/${fichier}`, contenuBinaire(info.contenu));

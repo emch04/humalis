@@ -1150,6 +1150,26 @@ page "galerie" :
 saute pas). `prioritaire` la charge en premier : à réserver aux images du haut
 de la page.
 
+#### Tout un dossier d'images
+
+Humalis recopie dans le site et dans les apps chaque image dont le chemin est
+écrit en toutes lettres. Quand le chemin vient d'une variable, d'une fiche ou
+d'un paramètre, il ne peut pas le deviner : `utiliser dossier` recopie alors
+tout le dossier, au même chemin.
+
+```humalis
+utiliser dossier "./images"
+
+page "bibliotheque" :
+    titre "Bibliothèque"
+    variable couverture = "images/couvertures/tome-1.jpg"
+    image couverture avec description "Couverture du tome 1"
+```
+
+Seuls les médias sont recopiés (images, sons, vidéos, polices), sous-dossiers
+compris. Le dossier est cherché à côté du programme ; un dossier absent ou de
+plus de 200 Mo est refusé avec la ligne.
+
 ### Les sons
 
 ```humalis

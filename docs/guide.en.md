@@ -1187,6 +1187,26 @@ page "gallery" :
 (the page does not jump). `prioritaire` (priority) loads it first: keep it for
 images at the top of the page.
 
+#### A whole folder of images
+
+Humalis copies into the site and the apps every image whose path is written out
+in full. When the path comes from a variable, a record or a parameter, it cannot
+guess it: `utiliser dossier` (use folder) then copies the whole folder, at the
+same path.
+
+```humalis
+utiliser dossier "./images"
+
+page "bibliotheque" :
+    titre "Bibliothèque"
+    variable couverture = "images/couvertures/tome-1.jpg"
+    image couverture avec description "Couverture du tome 1"
+```
+
+Only media are copied (images, sounds, videos, fonts), subfolders included. The
+folder is looked for next to the program; a missing folder, or one over 200 MB,
+is refused with its line.
+
 ### Sound
 
 ```humalis
