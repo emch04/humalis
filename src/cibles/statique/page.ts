@@ -12,7 +12,7 @@ import { sousActions } from '../../ri/actions.js';
 import { colorerCodeHumalis } from '../commun/colorerCode.js';
 import { attributsFrappe } from '../commun/mouvement.js';
 import { repereSource } from '../commun/reperes.js';
-import { adresseDuLien, departDuChamp, departDuChampJs } from '../commun/liens-et-champs.js';
+import { adresseDuLien, departDuChamp, departDuChampJs, imageDuSite } from '../commun/liens-et-champs.js';
 import { arbreWidget, arbreComposite, initiales, type AideWidget, type AideComposite, type Enfant } from './widgets.js';
 import { iconeHtml, etoilesHtml } from './html-elements.js';
 import { appelGraphique, htmlGraphique } from './graphique.js';
@@ -1206,9 +1206,10 @@ ${prise}${code}}
         return `creer('a', ${objet(commun([['href', vers], ...onglet]))}, ${contenu})`;
       }
       case 'image': {
-        if (noeud.image) return `creer('img', ${objet(commun(this.attributsImage(noeud.image, noeud.contenu, (v) => expressionJs(v, this.contexte), chaine, (n) => `'${n}'`)))})`;
+        const srcJs = this.sourceImageJs(noeud.contenu);
+        if (noeud.image) return `creer('img', ${objet(commun(this.attributsImage(noeud.image, noeud.contenu, (v) => expressionJs(v, this.contexte), chaine, (n) => `'${n}'`, srcJs)))})`;
         const source = texteLitteral(noeud.contenu);
-        const src = source !== undefined ? chaine(source) : expressionJs(noeud.contenu, this.contexte);
+        const src = srcJs;
         return `creer('img', ${objet(commun([['src', src], ['alt', chaine(noeud.reglages?.decoratif ? '' : noeud.reglages?.description ?? alt(source))], ...(noeud.reglages?.decoratif ? [['aria-hidden', "'true'"] as [string, string]] : [])]))})`;
       }
       case 'champ':
@@ -1290,10 +1291,10 @@ ${prise}${code}}
    * la copie locale, la description (vide si décorative), les dimensions lues, la priorité, les proportions.
    * `valeur` traduit une valeur, `texte` écrit un texte fixe (entre guillemets pour le script).
    */
-  protected attributsImage(image: ImageRI, contenu: Valeur, valeur: (v: Valeur) => string, texte: (t: string) => string, cle: (n: string) => string = (n) => n): [string, string][] {
+  protected attributsImage(image: ImageRI, contenu: Valeur, valeur: (v: Valeur) => string, texte: (t: string) => string, cle: (n: string) => string = (n) => n, source?: string): [string, string][] {
     const info = image.locale !== undefined ? this.site.medias?.get(image.locale) : undefined;
     const attributs: [string, string][] = [
-      [cle('src'), image.locale !== undefined ? texte(`images/${nomDeLaCopie(image.locale)}`) : valeur(contenu)],
+      [cle('src'), image.locale !== undefined ? texte(`images/${nomDeLaCopie(image.locale)}`) : source ?? valeur(contenu)],
       [cle('alt'), image.description ? valeur(image.description) : texte('')],
     ];
     if (info?.largeur && info.hauteur) attributs.push([cle('width'), texte(String(info.largeur))], [cle('height'), texte(String(info.hauteur))]);
@@ -1301,6 +1302,12 @@ ${prise}${code}}
     if (!image.description) attributs.push([cle('aria-hidden'), texte('true')]);
     if (image.proportions) attributs.push([cle('style'), texte(`aspect-ratio: ${image.proportions[0]} / ${image.proportions[1]}`)]);
     return attributs;
+  }
+
+  /** La source d'une image dans le script : un chemin local lu dans une variable ou les données part de la racine du site. */
+  protected sourceImageJs(contenu: Valeur): string {
+    const fixe = texteLitteral(contenu);
+    return fixe !== undefined ? chaine(imageDuSite(fixe, '') ?? '') : `imageDuSite(${expressionJs(contenu, this.contexte)})`;
   }
 
   protected classes(noeud: Element): string {
@@ -1797,9 +1804,10 @@ ${prise}${code}}
         return `<a${commun([['href', href], ...onglet])}>${contenu}</a>`;
       }
       case 'image': {
-        if (noeud.image) return `<img${commun(this.attributsImage(noeud.image, noeud.contenu, (v) => String(evaluer(v, env)), (t) => t))}>`;
+        const src = imageDuSite(evaluer(noeud.contenu, env), '') ?? '';
+        if (noeud.image) return `<img${commun(this.attributsImage(noeud.image, noeud.contenu, (v) => String(evaluer(v, env)), (t) => t, undefined, src))}>`;
         const source = texteLitteral(noeud.contenu);
-        return `<img${commun([['src', String(evaluer(noeud.contenu, env))], ['alt', noeud.reglages?.decoratif ? '' : noeud.reglages?.description ?? alt(source)], ...(noeud.reglages?.decoratif ? [['aria-hidden', 'true'] as [string, string]] : [])])}>`;
+        return `<img${commun([['src', src], ['alt', noeud.reglages?.decoratif ? '' : noeud.reglages?.description ?? alt(source)], ...(noeud.reglages?.decoratif ? [['aria-hidden', 'true'] as [string, string]] : [])])}>`;
       }
       case 'champ':
         return this.champHtml(noeud, env, classes, contenu);
@@ -1828,6 +1836,7 @@ export function attributsRaccourci(noeud: Element): [string, string][] {
 const OUTILS_PAGE = [
   'creer',
   'adresseDuLien',
+  'imageDuSite',
   'icone',
   'avatar',
   'etoiles',

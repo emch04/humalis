@@ -101,7 +101,7 @@ describe('images — web et desktop', () => {
     const page = fichier(web(IMAGES), 'pages/P.tsx');
     expect(page).toContain('<img src="/images/salle.jpg" alt="Le fleuve au coucher du soleil" width={1600} height={900} fetchPriority="high" decoding="async"');
     expect(page).toContain('<img src="/images/filigrane.svg" alt="" aria-hidden="true" loading="lazy" decoding="async"');
-    expect(page).toContain('<img src={plat.photo} alt={`${plat.nom}`} loading="lazy" decoding="async"');
+    expect(page).toContain('<img src={imageDuSite(plat.photo)} alt={`${plat.nom}`} loading="lazy" decoding="async"');
     expect(page).toContain('className="humalis-ajustement-remplir" style={{ aspectRatio: \'4 / 3\' }}');
     expect(page).not.toMatch(/alt="photo|alt="salle/);
   });

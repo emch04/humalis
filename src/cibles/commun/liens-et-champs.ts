@@ -32,6 +32,39 @@ export function adresseDuLien(valeur: unknown, interne: (chemin: string) => stri
   return interne(adresse.replace(/^[/\\]+/, ''));
 }
 
+/**
+ * Le chemin d'une image lu dans une variable ou dans les données, en JavaScript. Une adresse https:,
+ * http:, data: ou blob: (ou « //hôte/… ») reste telle quelle, un autre schéma (javascript:…) ne donne
+ * pas d'image ; un chemin local part de la racine du site, quelle
+ * que soit la page : « images/x.jpg », « ./images/x.jpg » et « /images/x.jpg » désignent le même fichier.
+ * `racine` vaut « / » quand les pages ont des adresses à plusieurs niveaux (web, moteur, bureau) et
+ * « » sur le site statique, dont toutes les pages sont à la racine (il peut vivre dans un sous-dossier).
+ * Ce qui n'est pas un texte (rien) ne donne pas d'image. Les espaces autour et les retours à la ligne
+ * dedans sont retirés d'abord, comme le fait le navigateur.
+ */
+export function imageDuSiteJs(nom: string, racine: '/' | '', typer = false): string {
+  const t = (type: string) => (typer ? `: ${type}` : '');
+  return String.raw`function ${nom}(valeur${t('unknown')})${t('string | undefined')} {
+  if (typeof valeur !== 'string') return undefined;
+  const chemin = valeur.replace(/^[\u0000- ]+|[\u0000- ]+$|[\t\n\r]/g, '');
+  const schema = /^([a-z][a-z0-9+.-]*):/i.exec(chemin)?.[1]?.toLowerCase();
+  if (schema !== undefined) return ['https', 'http', 'data', 'blob'].includes(schema) ? chemin : undefined;
+  if (chemin === '' || chemin.startsWith('//')) return chemin;
+  return ${JSON.stringify(racine)} + chemin.replace(/^(\.\/|\/)+/, '');
+}
+`;
+}
+
+/** La même lecture, à la compilation : pour le HTML de départ. */
+export function imageDuSite(valeur: unknown, racine: '/' | ''): string | undefined {
+  if (typeof valeur !== 'string') return undefined;
+  const chemin = valeur.replace(/^[\u0000- ]+|[\u0000- ]+$|[\t\n\r]/g, '');
+  const schema = /^([a-z][a-z0-9+.-]*):/i.exec(chemin)?.[1]?.toLowerCase();
+  if (schema !== undefined) return ['https', 'http', 'data', 'blob'].includes(schema) ? chemin : undefined;
+  if (chemin === '' || chemin.startsWith('//')) return chemin;
+  return racine + chemin.replace(/^(\.\/|\/)+/, '');
+}
+
 /** Les valeurs qui sont toujours un nombre ou une date (jamais rien) : converties sans « ?? ». */
 const JAMAIS_RIEN = new Set(['calcul', 'compte', 'agregat', 'arrondi', 'hasard', 'joursEntre', 'dateDuJour', 'dateDecalee']);
 

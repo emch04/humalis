@@ -10,7 +10,7 @@ import { FORMAT_JS, FORMAT_JS_LANGUES, TAILLE_JS, DATES_JS, FORMES_TEXTE_JS, NOM
 import { CLE_LANGUE } from '../web/langue.js';
 import { CLE_THEME } from '../web/theme.js';
 import { chaine } from '../web/noms.js';
-import { adresseDuLienJs } from '../commun/liens-et-champs.js';
+import { adresseDuLienJs, imageDuSiteJs } from '../commun/liens-et-champs.js';
 import type { LangueRI } from '../../ri/types.js';
 
 export interface BesoinsOutils {
@@ -39,7 +39,7 @@ export function outilsJs(b: BesoinsOutils): string {
   const exportes = [
     'creer', 'afficherMessage', 'planifier', 'planificateur', 'arreterMinuteries', 'minuteriesDeCouche', 'ecouterRaccourcis', 'mouvementReduit', 'themeSombre', 'cliquer', 'focaliser', 'fenetre', 'observerLeBas', 'titreDeLaPage', 'descriptionDeLaPage',
     'retirerPremier', 'grouper', 'formaterNombre', 'formaterDate', 'formaterArgent', 'accorder', 'formaterTaille', 'dateDuJour', 'maintenant', 'decalerDate', 'joursEntre', 'formaterDepuis', ...NOMS_FORMES_TEXTE,
-    'lireMemoire', 'garderMemoire', 'memoriserSecret', 'lirePartage', 'garderPartage', 'copier', 'partager', 'telechargerCsv', 'confirmer', 'noter',
+    'lireMemoire', 'garderMemoire', 'memoriserSecret', 'lirePartage', 'garderPartage', 'copier', 'partager', 'telechargerCsv', 'confirmer', 'noter', 'imageDuSite',
     ...exportsElements(usage),
     ...(usage.carrousel ? ['activerCarrousel'] : []),
     ...(usage.motDePasse ? ['activerMotDePasse'] : []),
@@ -64,6 +64,8 @@ function creer(balise, attributs, ...enfants) {
   return element;
 }
 
+/** Le chemin d'une image lu dans une variable ou les données : une adresse reste telle quelle, un chemin local part de la racine du site (même sous « /fiche/frieren »). */
+${imageDuSiteJs('imageDuSite', '/')}
 const TOUCHES = {
   entree: 'enter', echap: 'escape', espace: ' ', tab: 'tab', suppr: 'delete', retour: 'backspace',
   haut: 'arrowup', bas: 'arrowdown', gauche: 'arrowleft', droite: 'arrowright', debut: 'home', fin: 'end', plus: '+', moins: '-',

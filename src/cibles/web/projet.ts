@@ -13,7 +13,7 @@ import { fichiersDesElements, dependancesDesElements, dependancesDeDeveloppement
 import { fichiersGraphique, cssGraphique } from './graphique.js';
 import { cssTheme, changeLeTheme, modeParDefaut, themeTs, SCRIPT_THEME } from './theme.js';
 import { FORMAT_TS, FORMAT_TS_LANGUES, TAILLE_TS, DATES_TS, FORMES_TEXTE_TS } from '../format.js';
-import { adresseDuLienJs } from '../commun/liens-et-champs.js';
+import { adresseDuLienJs, imageDuSiteJs } from '../commun/liens-et-champs.js';
 import { balisesLangueDeDepart, langueWebTsx } from './langue.js';
 import { messagesDuProjet } from '../../i18n/messages.js';
 import type { Application, Ecran, Etat, Action, NoeudVue, ServeurRI, SiteRI } from '../../ri/types.js';
@@ -2352,7 +2352,9 @@ export function outils(codes: string[], langues = false): string {
   const formes = codes.some((c) => /\b(formaterDateLongue|formaterEnLettres|avecMajuscule|initialesDe)\(/.test(c)) ? `\n${FORMES_TEXTE_TS}` : '';
   // « lien … vers site » sur le téléphone : la page du site ou l'adresse externe, décidée à l'affichage.
   const adresse = codes.some((c) => /\badresseDuLien\(/.test(c)) ? `\n/** « lien … vers site » : https, http, mailto et tel sortent de l'application ; un autre schéma n'a pas d'adresse ; le reste est une page. */\nexport ${adresseDuLienJs('adresseDuLien', (chemin) => `'/' + ${chemin}`, true)}` : '';
-  return `${OUTILS}${format}${groupes}${taille}${dates}${formes}${adresse}`;
+  // « image s.affiche » : un chemin local part de la racine du site, même sous « /fiche/frieren ».
+  const image = codes.some((c) => /\bimageDuSite\(/.test(c)) ? `\n/** Le chemin d'une image lu dans une variable ou les données : une adresse reste telle quelle, un chemin local part de la racine du site. */\nexport ${imageDuSiteJs('imageDuSite', '/', true)}` : '';
+  return `${OUTILS}${format}${groupes}${taille}${dates}${formes}${adresse}${image}`;
 }
 
 /** « grouper produits par categorie », écrit seulement si une page s'en sert. */

@@ -28,7 +28,7 @@ import { colorerCodeHumalis } from '../commun/colorerCode.js';
 import { chercherIcone } from '../../vocabulaire/icones.js';
 import { messageEnCode, messageEnLangues } from '../../i18n/messages.js';
 import { simplifier } from '../../analyse/elements.js';
-import { adresseDuLien, departDuChamp } from '../commun/liens-et-champs.js';
+import { adresseDuLien, departDuChamp, imageDuSite } from '../commun/liens-et-champs.js';
 import type { Action, ComposantHumalis, Ecran, Gestionnaire, NoeudVue, Valeur, ImageRI, ArgumentsPage, Etat } from '../../ri/types.js';
 
 type Liste<T> = T[];
@@ -1223,7 +1223,7 @@ ${this.avecPlanificateur(corps.texte())}}
   private attrsImage(noeud: Element, env: Environnement | null): [string, Attr | undefined][] {
     if (noeud.image) return this.attrsImageRiche(noeud.image, noeud.contenu, env);
     const source = texteLitteral(noeud.contenu);
-    return [['src', this.attr(noeud.contenu, env)], ['alt', noeud.reglages?.decoratif ? '' : noeud.reglages?.description ?? alt(source)], ['aria-hidden', noeud.reglages?.decoratif ? 'true' : undefined]];
+    return [['src', this.sourceImage(noeud.contenu, env)], ['alt', noeud.reglages?.decoratif ? '' : noeud.reglages?.description ?? alt(source)], ['aria-hidden', noeud.reglages?.decoratif ? 'true' : undefined]];
   }
 
   private attrsImageRiche(image: ImageRI, contenu: Valeur, env: Environnement | null): [string, Attr | undefined][] {
@@ -1231,9 +1231,16 @@ ${this.avecPlanificateur(corps.texte())}}
     const paires = this.attributsImage(image, contenu, (v) => `\u0000${valeurs.push(v) - 1}`, (t) => t);
     return paires.map(([nom, v]): [string, Attr] => {
       const marque = v.match(/^\u0000(\d+)$/);
-      if (marque) return [nom, this.attr(valeurs[Number(marque[1])], env)];
+      if (marque) return [nom, nom === 'src' ? this.sourceImage(valeurs[Number(marque[1])], env) : this.attr(valeurs[Number(marque[1])], env)];
       return [nom, nom === 'src' && v.startsWith('images/') ? `/${v}` : v];
     });
+  }
+
+  /** La source d'une image : un chemin local lu dans une variable ou les données part de la racine du site, quelle que soit la page. */
+  private sourceImage(v: Valeur, env: Environnement | null): Attr {
+    const fixe = texteLitteral(v);
+    if (fixe !== undefined) return imageDuSite(fixe, '/') ?? '';
+    return { js: `imageDuSite(${expressionJs(v, this.contexte)})`, initial: env ? imageDuSite(this.initial(v, env), '/') ?? '' : false };
   }
 
   private champM(noeud: Element, env: Environnement | null, contenu: M[]): MElement {
@@ -1419,7 +1426,7 @@ export const NOMS_RESERVES = (): Set<string> => new Set(['appareil', 'reunion', 
 export const ADAPTATEURS = { module: 'monterModule', react: 'monterReact', vue: 'monterVue', svelte: 'monterSvelte', web: 'monterWeb' } as const;
 
 const NOMS_MOTEUR = ['animerListe', 'signal', 'calcul', 'lecture', 'effet', 'nettoyer', 'gabarit', 'texte', 'attribut', 'ecouter', 'soumettre', 'ecouterLaPause', 'modele', 'si', 'chaque', 'zone', 'contenu', 'executer'];
-const NOMS_OUTILS = ['formaterDateLongue', 'formaterEnLettres', 'avecMajuscule', 'initialesDe', 'creer', 'icone', 'avatar', 'etoiles', 'codeQr', 'carteLieux', 'fenetre', 'observerLeBas', 'titreDeLaPage', 'descriptionDeLaPage', 'activerCarrousel', 'activerMotDePasse', 'afficherMessage', 'planifier', 'planificateur', 'minuteriesDeCouche', 'ecouterRaccourcis', 'mouvementReduit', 'themeSombre', 'copier', 'partager', 'telechargerCsv', 'confirmer', 'noter', 'retirerPremier', 'grouper', 'formaterNombre', 'formaterDate', 'formaterArgent', 'accorder', 'formaterTaille', 'dateDuJour', 'maintenant', 'decalerDate', 'joursEntre', 'formaterDepuis', 'lireMemoire', 'garderMemoire', 'memoriserSecret', 'cliquer', 'focaliser', 't', 'langue', 'changerLangue', 'definirTheme'];
+const NOMS_OUTILS = ['formaterDateLongue', 'formaterEnLettres', 'avecMajuscule', 'initialesDe', 'creer', 'icone', 'avatar', 'etoiles', 'codeQr', 'carteLieux', 'fenetre', 'observerLeBas', 'titreDeLaPage', 'descriptionDeLaPage', 'activerCarrousel', 'activerMotDePasse', 'imageDuSite', 'afficherMessage', 'planifier', 'planificateur', 'minuteriesDeCouche', 'ecouterRaccourcis', 'mouvementReduit', 'themeSombre', 'copier', 'partager', 'telechargerCsv', 'confirmer', 'noter', 'retirerPremier', 'grouper', 'formaterNombre', 'formaterDate', 'formaterArgent', 'accorder', 'formaterTaille', 'dateDuJour', 'maintenant', 'decalerDate', 'joursEntre', 'formaterDepuis', 'lireMemoire', 'garderMemoire', 'memoriserSecret', 'cliquer', 'focaliser', 't', 'langue', 'changerLangue', 'definirTheme'];
 const NOMS_NAV = ['naviguer', 'adresseDe', 'adresseDuLien', 'filtre', 'revenir', 'changerFiltre', 'apresLaGarde'];
 const NOMS_ADAPT = ['monterModule', 'monterReact', 'monterVue', 'monterSvelte', 'monterWeb'];
 const NOMS_SERVEUR = ['serveur', 'derniereRequete', 'utilisateur', 'televerser', 'REPOS', 'lectureGardee', 'directDeCouche'];

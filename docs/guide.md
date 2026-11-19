@@ -1215,6 +1215,11 @@ Seuls les médias sont recopiés (images, sons, vidéos, polices), sous-dossiers
 compris. Le dossier est cherché à côté du programme ; un dossier absent ou de
 plus de 200 Mo est refusé avec la ligne.
 
+Un chemin d'image lu dans une variable ou dans les données part toujours de la
+racine du site, quelle que soit l'adresse de la page : sous `/fiche/frieren`,
+`"images/x.jpg"` et `"/images/x.jpg"` désignent le même fichier. Une adresse
+`https://…` ou une image choisie dans la page reste telle quelle.
+
 ### Les sons
 
 ```humalis

@@ -19,7 +19,7 @@ import { lecturesDuChargement, adresseFiltree, adresseAvecParametres, type Lectu
 import { colorerCodeHumalis } from '../commun/colorerCode.js';
 import { attributsFrappe } from '../commun/mouvement.js';
 import { repereSource, attributSourceJsx, marquerBalise } from '../commun/reperes.js';
-import { departDuChampJs } from '../commun/liens-et-champs.js';
+import { departDuChampJs, imageDuSite } from '../commun/liens-et-champs.js';
 
 /** Une variable de boucle, passée au gestionnaire d'un événement écrit dans la boucle. */
 interface Parametre {
@@ -190,6 +190,8 @@ export interface ImageProduite {
   locale?: string;
   /** La source telle qu'écrite dans le programme, en expression (une adresse, une donnée). */
   expression: string;
+  /** Un texte écrit tel quel dans le programme (pas une variable ni une donnée). */
+  fixe?: string;
   /** La description en attribut JSX (`"…"` ou `{…}`) et en expression ; `""` pour une image décorative. */
   alt: { jsx: string; expression: string; decorative: boolean };
   /** Les dimensions lues dans le fichier local. */
@@ -201,7 +203,8 @@ export interface ImageProduite {
 
 /** `<img>` sur le web : dimensions, chargement différé (sauf prioritaire), décodage à part, proportions. */
 function imageWeb(image: ImageProduite, attributs: string): string {
-  const src = image.locale !== undefined ? JSON.stringify(`/images/${nomDeLaCopie(image.locale)}`) : `{${image.expression}}`;
+  // Un chemin lu dans une variable ou dans les données part de la racine du site, quelle que soit la page.
+  const src = image.locale !== undefined ? JSON.stringify(`/images/${nomDeLaCopie(image.locale)}`) : image.fixe !== undefined ? `{${chaine(imageDuSite(image.fixe, '/') ?? '')}}` : `{imageDuSite(${image.expression})}`;
   const dimensions = image.largeur && image.hauteur ? ` width={${image.largeur}} height={${image.hauteur}}` : '';
   const chargement = image.prioritaire ? ' fetchPriority="high"' : ' loading="lazy"';
   const proportions = image.proportions ? ` style={{ aspectRatio: '${image.proportions[0]} / ${image.proportions[1]}' }}` : '';
@@ -941,7 +944,7 @@ class GenerateurEcran {
     lignes.push(...this.rendu.widgets.imports(code));
     if (this.besoins.messages) lignes.push(`import { useMessages } from '../humalis/messages';`);
     const outils = [
-      ...['accorder', 'adresseDuLien', 'avecMajuscule', 'dateDuJour', 'decalerDate', 'formaterArgent', 'formaterDate', 'formaterDateLongue', 'formaterDepuis', 'formaterEnLettres', 'formaterNombre', 'formaterTaille', 'grouper', 'initialesDe', 'joursEntre', 'maintenant'].filter((o) => new RegExp(`\\b${o}\\(`).test(code)),
+      ...['accorder', 'adresseDuLien', 'avecMajuscule', 'dateDuJour', 'decalerDate', 'formaterArgent', 'formaterDate', 'formaterDateLongue', 'formaterDepuis', 'formaterEnLettres', 'formaterNombre', 'formaterTaille', 'grouper', 'imageDuSite', 'initialesDe', 'joursEntre', 'maintenant'].filter((o) => new RegExp(`\\b${o}\\(`).test(code)),
       ...(this.besoins.retirer ? ['retirerPremier'] : []),
     ];
     if (outils.length) lignes.push(`import { ${outils.join(', ')} } from '../humalis/outils';`);
@@ -2333,6 +2336,7 @@ class GenerateurEcran {
     return {
       ...(image.locale !== undefined ? { locale: nomDeLaCopie(image.locale) } : {}),
       expression: expression(contenu, this.contexte),
+      ...(texteLitteral(contenu) !== undefined ? { fixe: texteLitteral(contenu) } : {}),
       alt,
       ...(info?.largeur && info.hauteur ? { largeur: info.largeur, hauteur: info.hauteur } : {}),
       ...(image.proportions ? { proportions: image.proportions } : {}),

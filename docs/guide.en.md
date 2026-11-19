@@ -1252,6 +1252,11 @@ Only media are copied (images, sounds, videos, fonts), subfolders included. The
 folder is looked for next to the program; a missing folder, or one over 200 MB,
 is refused with its line.
 
+An image path read from a variable or from the data always starts at the root
+of the site, whatever the page's address: under `/fiche/frieren`,
+`"images/x.jpg"` and `"/images/x.jpg"` are the same file. An `https://…`
+address, or an image picked in the page, stays as it is.
+
 ### Sound
 
 ```humalis
