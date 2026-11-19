@@ -643,14 +643,17 @@ struct PageHumalis<Contenu: View>: View {
     }
 
     var body: some View {
-        if natif {
-            pageNative.navigationTitle(titre)
-                #if os(iOS)
-                // Le titre est déjà dans la page : la barre du haut ne le répète pas.
-                .toolbarTitleDisplayMode(.inline)
-                .toolbar { ToolbarItem(placement: .principal) { Color.clear.frame(width: 1, height: 1).accessibilityHidden(true) } }
-                #endif
-        } else { pageDefilante }
+        Group {
+            if natif {
+                pageNative.navigationTitle(titre)
+                    #if os(iOS)
+                    // Le titre est déjà dans la page : la barre du haut ne le répète pas.
+                    .toolbarTitleDisplayMode(.inline)
+                    .toolbar { ToolbarItem(placement: .principal) { Color.clear.frame(width: 1, height: 1).accessibilityHidden(true) } }
+                    #endif
+            } else { pageDefilante }
+        }
+        .fondDePageHumalis()
     }
 
     private var pageDefilante: some View {
@@ -693,6 +696,25 @@ struct PageHumalis<Contenu: View>: View {
             #endif
         }
         #endif
+    }
+}
+
+extension View {
+    /** « couleur fond … » et « couleur texte … » du thème : le fond et l'encre de toutes les pages ; sans eux, ceux du système. */
+    @ViewBuilder func fondDePageHumalis() -> some View {
+        if let page = Couleurs.page {
+            encreDePageHumalis()
+                #if !os(tvOS)
+                .scrollContentBackground(.hidden)
+                #endif
+                .background(page.ignoresSafeArea())
+        } else {
+            encreDePageHumalis()
+        }
+    }
+
+    @ViewBuilder private func encreDePageHumalis() -> some View {
+        if let encre = Couleurs.encre { foregroundStyle(encre) } else { self }
     }
 }
 

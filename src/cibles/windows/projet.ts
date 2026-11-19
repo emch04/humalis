@@ -519,7 +519,7 @@ public static class Programme
         Configuration.Identifiant = ${chaineCs(identifiant)};
         Configuration.ModeDepart = ${chaineCs(application.theme?.mode ?? 'automatique')};
         Configuration.LargeurContenu = ${application.theme ? LARGEURS[application.theme.largeur] : 960};
-
+${application.theme?.page ? `        Configuration.FondPage = (${chaineCs(application.theme.page.clair)}, ${chaineCs(application.theme.page.sombre)});\n` : ''}${application.theme?.encre ? `        Configuration.EncrePage = (${chaineCs(application.theme.encre.clair)}, ${chaineCs(application.theme.encre.sombre)});\n` : ''}
 ${formes.actives ? `        // Les formes de l'application : un seul lancement à la fois, inscrit dans Windows.
         if (FormesApplication.Avant(arguments)) return;
 ` : ''}${application.langues?.length ? `        Langues.Toutes = new[] { ${application.langues.map((l) => `(${chaineCs(l.code)}, ${chaineCs(l.nom)})`).join(', ')} };
@@ -537,7 +537,7 @@ ${dictionnaires.map((d) => `        // « utiliser style "${d.nom}" sur windows 
         Routeur.ParAdresse = Pages.ParAdresse;
         var fenetre = new FenetrePrincipale(${disposition.entete ? `() => new ${disposition.entete}().Monter()` : 'null'}, ${disposition.pied ? `() => new ${disposition.pied}().Monter()` : 'null'});
         application.MainWindow = fenetre;
-${donnees.actif ? '        DonneesComptes.Demarrer(fenetre);\n' : ''}        ${formes.actives ? 'FormesApplication.Demarrer(application, fenetre, arguments);' : 'fenetre.Show();'}
+${application.theme?.page || application.theme?.encre ? '        Apparence.PeindreFenetre(fenetre);\n' : ''}${donnees.actif ? '        DonneesComptes.Demarrer(fenetre);\n' : ''}        ${formes.actives ? 'FormesApplication.Demarrer(application, fenetre, arguments);' : 'fenetre.Show();'}
         Routeur.Aller(Pages.Entree);
         application.Run();
     }

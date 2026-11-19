@@ -234,3 +234,49 @@ describe('« fichier "Choisir" dans f accepte ".cbz", ".cbr", ".pdf" »', () => 
     expect(base('".svg"')).toEqual(['4 : l\'extension « .svg » n\'est pas acceptée : un tel fichier peut contenir du script.']);
   });
 });
+
+describe('« couleur fond » et « couleur texte » dans le thème', () => {
+  const theme = ['theme :', '>couleur fond clair "#F4F6F8" sombre "#0A0C0F"', '>couleur texte clair "#0A0C0F" sombre "#E6EAEE"', ''];
+  const source = programme(...theme, 'page "accueil" :', '>titre "Accueil"', '>bouton "Nuit"', '>quand l\'utilisateur clique sur "Nuit" :', '>>basculer theme');
+
+  it('passe dans la RI', () => {
+    expect(compile(source).theme).toMatchObject({ page: { clair: '#f4f6f8', sombre: '#0a0c0f' }, encre: { clair: '#0a0c0f', sombre: '#e6eaee' }, couleurs: [] });
+  });
+
+  it('peint le fond et l’encre de toutes les pages, dans les deux modes et dans le mode choisi', () => {
+    const c = cibles(source);
+    for (const code of [c.web, c.statique, c.moteur, c.bureau]) {
+      expect(code).toMatch(/:root \{\n {2}--humalis-page: #f4f6f8;\n {2}--humalis-encre: #0a0c0f;/);
+      expect(code).toMatch(/@media \(prefers-color-scheme: dark\) \{\n {2}:root \{\n {4}--humalis-page: #0a0c0f;\n {4}--humalis-encre: #e6eaee;/);
+      expect(code).toMatch(/:root\[data-theme="sombre"\] \{\n {2}color-scheme: dark;\n {2}--humalis-page: #0a0c0f;\n {2}--humalis-encre: #e6eaee;/);
+    }
+    expect(c.bureau).toContain("backgroundColor: nativeTheme.shouldUseDarkColors ? '#0a0c0f' : '#f4f6f8'");
+    expect(c.apple).toContain('static let page: Color? = couleurHumalis(0xF4F6F8, 0x0A0C0F)');
+    expect(c.apple).toContain('static let encre: Color? = couleurHumalis(0x0A0C0F, 0xE6EAEE)');
+    expect(c.apple).toContain('.fondDePageHumalis()');
+    expect(c.android).toContain('background = Couleurs.page.lue(), onBackground = Couleurs.encre.lue(), surface = Couleurs.page.lue(), onSurface = Couleurs.encre.lue()');
+    expect(c.android).toContain('val page = CouleurHumalis(0xFFF4F6F8, 0xFF0A0C0F)');
+    expect(c.windows).toContain('Configuration.FondPage = ("#f4f6f8", "#0a0c0f");');
+    expect(c.windows).toContain('Configuration.EncrePage = ("#0a0c0f", "#e6eaee");');
+    expect(c.windows).toContain('Apparence.PeindreFenetre(fenetre);');
+  });
+
+  it('sans eux, rien ne change sur les apps', () => {
+    const c = cibles(programme('page "accueil" :', '>titre "Accueil"'));
+    expect(c.apple).toContain('static let page: Color? = nil');
+    expect(c.android).not.toContain('background = Couleurs.page');
+    expect(c.windows).not.toContain('Configuration.FondPage = (');
+    expect(c.bureau).toContain("backgroundColor: nativeTheme.shouldUseDarkColors ? '#141416' : '#ffffff'");
+  });
+
+  it('vérifie le contraste du texte sur le fond, et des couleurs du thème sur ce fond', () => {
+    const mauvais = compiler(programme('theme :', '>couleur fond clair "#FFFFFF" sombre "#0A0C0F"', '>couleur texte clair "#DDDDDD" sombre "#E6EAEE"', '', 'page "accueil" :', '>titre "Accueil"'));
+    expect(mauvais.diagnostics.map((d) => d.message)).toContain('le texte du thème se lit mal sur le fond de la page en mode clair (contraste 1,4 pour 1, il en faut au moins 4,5) : choisissez un texte plus foncé ou un fond plus clair.');
+    const couleur = compiler(programme('theme :', '>couleur fond clair "#202020" sombre "#0A0C0F"', '>couleur texte clair "#FFFFFF" sombre "#E6EAEE"', '>couleur marque "#303030"', '', 'page "accueil" :', '>titre "Accueil"', '>texte "Promo" avec couleur marque'));
+    expect(couleur.diagnostics.map((d) => d.message).join('\n')).toContain('la couleur « marque » (mode clair) se voit mal sur le fond de la page');
+  });
+
+  it('demande ses deux modes', () => {
+    expect(erreurs(programme('theme :', '>couleur fond "#F4F6F8"', '', 'page "accueil" :', '>titre "Accueil"'))).toEqual(['2 : « couleur fond » demande ses deux modes : couleur fond clair "#F4F6F8" sombre "#…".']);
+  });
+});

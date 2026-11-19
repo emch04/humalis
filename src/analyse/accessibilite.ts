@@ -1,7 +1,7 @@
-import type { Page, Instruction, Element, Style } from '../parser/ast.js';
+import type { Page, Instruction, Element, Style, Theme } from '../parser/ast.js';
 import type { Diagnostic } from './erreurs.js';
 import { texteSimple } from './ecran.js';
-import { contraste, encreSur, FOND_PAGE } from './couleurs.js';
+import { contraste, encreSur, ENCRE_PAGE, FOND_PAGE } from './couleurs.js';
 import { COULEURS_CSS } from '../cibles/web/styles.js';
 
 const SEUIL_NORMAL = 4.5;
@@ -9,7 +9,25 @@ const SEUIL_GRAND = 3;
 const motsVides = new Set(['image', 'photo']);
 
 /** Vérifications qui demandent une intention explicite de l'auteur. */
-export function verifierAccessibilite(page: Page, theme: ReadonlyMap<string, { clair: string; sombre: string }>, modes: readonly ('clair' | 'sombre')[] = ['clair', 'sombre']): Diagnostic[] {
+/** « couleur fond … » et « couleur texte … » du thème : le texte des pages se lit sur leur fond (4,5 pour 1 au moins). */
+export function verifierContrasteDuTheme(theme: Theme, modes: readonly ('clair' | 'sombre')[]): Diagnostic[] {
+  const diagnostics: Diagnostic[] = [];
+  const signaler = (gravite: Diagnostic['gravite'], message: string, ligne: number) =>
+    diagnostics.push({ gravite, categorie: 'accessibilite', message, ligne });
+  if (!theme.fond && !theme.texte) return diagnostics;
+  for (const mode of modes) {
+    const fond = theme.fond?.[mode] ?? FOND_PAGE[mode];
+    const encre = theme.texte?.[mode] ?? ENCRE_PAGE[mode];
+    const rapport = contraste(encre, fond);
+    if (rapport >= SEUIL_NORMAL) continue;
+    const plus = mode === 'clair' ? 'un texte plus foncé ou un fond plus clair' : 'un texte plus clair ou un fond plus foncé';
+    signaler('avertissement', `le texte du thème se lit mal sur le fond de la page en mode ${mode} (contraste ${rapport.toFixed(1).replace('.', ',')} pour 1, il en faut au moins 4,5) : choisissez ${plus}.`, (theme.texte ?? theme.fond)!.ligne);
+    break;
+  }
+  return diagnostics;
+}
+
+export function verifierAccessibilite(page: Page, theme: ReadonlyMap<string, { clair: string; sombre: string }>, modes: readonly ('clair' | 'sombre')[] = ['clair', 'sombre'], fondPage: { clair: string; sombre: string } = FOND_PAGE): Diagnostic[] {
   const diagnostics: Diagnostic[] = [];
   const signaler = (gravite: Diagnostic['gravite'], message: string, ligne: number) =>
     diagnostics.push({ gravite, categorie: 'accessibilite', message, ligne });
@@ -66,7 +84,7 @@ export function verifierAccessibilite(page: Page, theme: ReadonlyMap<string, { c
           if (niveau > niveauPrecedent + 1) signaler('avertissement', `ce sous-titre fait un saut de niveau : après ${niveauPrecedent}, écrivez un niveau ${niveauPrecedent + 1}.`, element.ligne);
           niveauPrecedent = niveau;
         }
-        if (['texte', 'titre', 'bouton', 'lien', 'champ'].includes(element.element)) verifierContraste(element, theme, modes, signaler);
+        if (['texte', 'titre', 'bouton', 'lien', 'champ'].includes(element.element)) verifierContraste(element, theme, modes, signaler, fondPage);
       } else if (instruction.type === 'Formulaire') parcours(instruction.corps, new Map());
       else if (instruction.type === 'Evenement') {
         if (instruction.genre === 'survol') survols.push({ cible: instruction.cible, ligne: instruction.ligne });
@@ -100,7 +118,7 @@ export function verifierAccessibilite(page: Page, theme: ReadonlyMap<string, { c
   return diagnostics;
 }
 
-function verifierContraste(element: Element, theme: ReadonlyMap<string, { clair: string; sombre: string }>, modes: readonly ('clair' | 'sombre')[], signaler: (gravite: Diagnostic['gravite'], message: string, ligne: number) => void): void {
+function verifierContraste(element: Element, theme: ReadonlyMap<string, { clair: string; sombre: string }>, modes: readonly ('clair' | 'sombre')[], signaler: (gravite: Diagnostic['gravite'], message: string, ligne: number) => void, fondPage: { clair: string; sombre: string } = FOND_PAGE): void {
   const valeur = (nom: string) => element.styles.find((s) => s.propriete === nom)?.valeur;
   const couleur = valeur('couleur') ?? valeur('texte');
   const fond = valeur('fond');
@@ -108,7 +126,7 @@ function verifierContraste(element: Element, theme: ReadonlyMap<string, { clair:
   const seuil = valeur('taille') === 'grande' ? SEUIL_GRAND : SEUIL_NORMAL;
   for (const mode of modes) {
     const hex = (nom: string) => theme.get(nom)?.[mode] ?? COULEURS_CSS[nom]?.[mode];
-    const fondHex = fond ? hex(fond) : FOND_PAGE[mode];
+    const fondHex = fond ? hex(fond) : fondPage[mode];
     const encreHex = couleur ? hex(couleur) : fondHex ? encreSur(fondHex) : undefined;
     if (!fondHex || !encreHex) continue;
     const rapport = contraste(encreHex, fondHex);

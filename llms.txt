@@ -470,6 +470,7 @@ serveur "boutique" :
 - HUM-0018 Une action seulement au survol : ce survol
 - HUM-0019 Une page sans titre : n'a pas de titre principal
 - HUM-0020 Un contraste trop faible : le contraste du texte
+- HUM-0806 Le texte du thème se lit mal sur son fond : le texte du thème se lit mal
 - HUM-0021 Un niveau de sous-titre invalide : niveau d’un sous-titre
 - HUM-0022 Un sous-titre avant le titre : apparaît avant le titre
 - HUM-0023 Un saut de niveau de titre : saut de niveau

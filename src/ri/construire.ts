@@ -278,6 +278,8 @@ function themeRI(theme: NonNullable<Programme['theme']>): ThemeRI {
       const sombre = c.sombre ?? c.clair;
       return { nom: c.nom, clair: c.clair, sombre, encreClair: encreSur(c.clair), encreSombre: encreSur(sombre) };
     }),
+    ...(theme.fond ? { page: { clair: theme.fond.clair, sombre: theme.fond.sombre } } : {}),
+    ...(theme.texte ? { encre: { clair: theme.texte.clair, sombre: theme.texte.sombre } } : {}),
     polices: theme.polices.map((p) => ({ role: p.role as ThemeRI['polices'][number]['role'], nom: p.nom, ...(p.fichier ? { fichier: p.fichier } : {}) })),
     mode: (theme.mode?.valeur ?? 'automatique') as ThemeRI['mode'],
     largeur: (theme.largeur?.valeur ?? 'normale') as ThemeRI['largeur'],

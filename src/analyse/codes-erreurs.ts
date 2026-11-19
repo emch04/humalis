@@ -790,6 +790,7 @@ export const CODES_DES_GABARITS: readonly (readonly [string, string])[] = [
   ["«…» s'applique à un lien ou à un bouton, pas à un texte.", "HUM-0803"],
   ["«…» n'est pas une extension : écrivez-la avec son point, par exemple \"…\".", "HUM-0804"],
   ["l'extension «…» n'est pas acceptée : un tel fichier peut contenir du script.", "HUM-0805"],
+  ["le texte du thème se lit mal sur le fond de la page en mode clair (contraste 0 pour 0, il en faut au moins 0) : choisissez un texte plus foncé ou un fond plus clair.", "HUM-0806"],
 ];
 
 export const CODES_DES_MOTIFS: readonly (readonly [string, string])[] = [
@@ -1310,6 +1311,7 @@ export const CODES_DES_MOTIFS: readonly (readonly [string, string])[] = [
   ["que Humalis ne sait pas lire", "HUM-0755"],
   ["seuls certains rôles peuvent", "HUM-0758"],
   ["on écrit : vider le cache de", "HUM-0794"],
+  ["le texte du thème se lit mal", "HUM-0806"],
   ["plusieurs titres principaux", "HUM-0017"],
   ["n’est pas encore disponible", "HUM-0032"],
   ["ne peut pas nommer un style", "HUM-0041"],

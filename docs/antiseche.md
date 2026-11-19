@@ -363,6 +363,13 @@ theme :
     mode automatique
 ```
 
+### Le fond et le texte de toutes les pages | The background and text of every page
+```humalis racine
+theme :
+    couleur fond clair "#F4F6F8" sombre "#0A0C0F"
+    couleur texte clair "#0A0C0F" sombre "#E6EAEE"
+```
+
 ### Passer du clair au sombre | Switch between light and dark
 ```humalis action
 basculer theme

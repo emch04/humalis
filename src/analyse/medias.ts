@@ -186,6 +186,8 @@ export interface SignalerGraphique extends Signaler {
   couleur(nom: string): { erreur: string } | { nom: string; clair: string; sombre: string };
   /** Les modes que l'application peut montrer. */
   modes: readonly ('clair' | 'sombre')[];
+  /** Le fond des pages : celui du thème (« couleur fond … »), sinon celui de Humalis. */
+  fond?: { clair: string; sombre: string };
 }
 
 /** « ventes » ou « la liste » : pour les messages. */
@@ -255,9 +257,10 @@ function verifierReglagesGraphique(g: Graphique, s: SignalerGraphique): void {
         s.erreur(couleur.erreur, ligne);
         continue;
       }
-      const mode = s.modes.find((m) => contraste(couleur[m], FOND_PAGE[m]) < 3);
+      const fond = s.fond ?? FOND_PAGE;
+      const mode = s.modes.find((m) => contraste(couleur[m], fond[m]) < 3);
       if (mode) {
-        const rapport = contraste(couleur[mode], FOND_PAGE[mode]).toFixed(1).replace('.', ',');
+        const rapport = contraste(couleur[mode], fond[mode]).toFixed(1).replace('.', ',');
         s.avertissement(
           `la couleur « ${couleur.nom} » se voit mal sur le fond de la page en mode ${mode} (contraste ${rapport} pour 1, il en faut au moins 3) : choisissez une couleur plus ${mode === 'clair' ? 'foncée' : 'claire'}.`,
           ligne,

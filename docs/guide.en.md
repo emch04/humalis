@@ -935,6 +935,22 @@ a light (`clair`) and dark (`sombre`) value; `police titres` is the headings
 font. Humalis checks contrast: a text colour too pale for its background is
 reported at compile time.
 
+Two colour names are reserved: `couleur fond` is the background of every page,
+`couleur texte` their text. They are always written with both modes, and follow
+the mode chosen with `changer theme` or `basculer theme`. On the web they are
+`--humalis-page` and `--humalis-encre`; Apple, Android and Windows apps use the
+same ones. Humalis checks that the text is readable on that background.
+
+```humalis
+theme :
+    couleur fond clair "#F4F6F8" sombre "#0A0C0F"
+    couleur texte clair "#0A0C0F" sombre "#E6EAEE"
+
+page "home" :
+    titre "Home"
+    texte "The background and text follow the theme."
+```
+
 A font can be shipped with the site, without relying on an outside service:
 `police titres "Space Grotesk" depuis "./polices/space-grotesk.woff2"` (`.woff2`,
 `.woff`, `.ttf` or `.otf` files).

@@ -908,6 +908,23 @@ page "accueil" :
 Humalis vérifie le contraste : une couleur de texte trop pâle sur le fond est
 signalée à la compilation.
 
+Deux couleurs ont un nom réservé : `couleur fond` est le fond de toutes les
+pages, `couleur texte` leur texte. Elles s'écrivent toujours avec leurs deux
+modes, et suivent le mode choisi par `changer theme` ou `basculer theme`. Sur
+le web, ce sont `--humalis-page` et `--humalis-encre` ; les applications Apple,
+Android et Windows prennent les mêmes. Humalis vérifie que le texte se lit sur
+ce fond.
+
+```humalis
+theme :
+    couleur fond clair "#F4F6F8" sombre "#0A0C0F"
+    couleur texte clair "#0A0C0F" sombre "#E6EAEE"
+
+page "accueil" :
+    titre "Accueil"
+    texte "Le fond et le texte suivent le thème."
+```
+
 Une police peut être livrée avec le site, sans dépendre d'un service extérieur :
 `police titres "Space Grotesk" depuis "./polices/space-grotesk.woff2"` (fichiers
 `.woff2`, `.woff`, `.ttf` ou `.otf`).

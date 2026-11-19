@@ -331,6 +331,12 @@ page "antiseche" a l'adresse "/antiseche" :
                             police titres "Georgia"
                             mode automatique
                 bloc avec style "aide-entree" :
+                    texte "Le fond et le texte de toutes les pages" en anglais "The background and text of every page" avec style "aide-besoin"
+                    code humalis :
+                        theme :
+                            couleur fond clair "#F4F6F8" sombre "#0A0C0F"
+                            couleur texte clair "#0A0C0F" sombre "#E6EAEE"
+                bloc avec style "aide-entree" :
                     texte "Passer du clair au sombre" en anglais "Switch between light and dark" avec style "aide-besoin"
                     code humalis :
                         basculer theme

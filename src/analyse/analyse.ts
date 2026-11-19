@@ -74,7 +74,7 @@ import type { PartieChaine } from '../lexer/types.js';
 import { ElementsPage, type ElementRecense, type FormulaireRecense } from './elements.js';
 import { optionCanonique, erreurSurElement, OPTIONS } from './styles.js';
 import { contraste, FOND_PAGE } from './couleurs.js';
-import { verifierAccessibilite } from './accessibilite.js';
+import { verifierAccessibilite, verifierContrasteDuTheme } from './accessibilite.js';
 import { niveauxDesSousTitres } from './niveaux.js';
 import { verifierElementEcran, verifierBlocEcran, type Signaler } from './ecran.js';
 import { connaitreIconesDessinees } from '../vocabulaire/icones.js';
@@ -189,6 +189,8 @@ export interface ResultatAnalyse {
   valeursTheme: Map<string, { clair: string; sombre: string }>;
   /** Les modes que l'application peut montrer : un seul avec « mode clair » ou « mode sombre » sans bouton qui change le thème. */
   modesVus: readonly ('clair' | 'sombre')[];
+  /** Le fond des pages : « couleur fond … » du thème, sinon celui de Humalis (pour les contrastes). */
+  fondPage: { clair: string; sombre: string };
   /** L'identifiant de chaque fenêtre (« fenetre_details »). */
   fenetres: Map<Fenetre, string>;
   /** L'identifiant de chaque bloc nommé (« bloc_catalogue »), par nom. */
@@ -351,10 +353,13 @@ export function analyserSens(programme: Programme, classesCss?: Set<string>): Re
     blocsNommes: new Map(),
     valeursTheme: new Map((programme.theme?.couleurs ?? []).map((c) => [c.nom, { clair: c.clair, sombre: c.sombre ?? c.clair }])),
     modesVus: modesVus(programme),
+    fondPage: programme.theme?.fond ? { clair: programme.theme.fond.clair, sombre: programme.theme.fond.sombre } : FOND_PAGE,
     langues: { langues: [], traductions: new Map() },
     referencesLangue: new Map(),
     changementsLangue: new Map(),
   };
+  // « couleur fond » et « couleur texte » du thème : le texte des pages doit se lire sur leur fond.
+  if (programme.theme) resultat.diagnostics.push(...verifierContrasteDuTheme(programme.theme, resultat.modesVus));
   // Les langues d'abord : avec elles, « langue » et « anglais » sont des valeurs intégrées.
   // Le niveau automatique des sous-titres, avant tout ce qui lit ces niveaux.
   for (const corps of [...programme.pages.map((p) => p.corps), programme.entete?.corps, programme.pied?.corps, programme.barreDessinee?.corps, ...programme.composants.map((c) => c.corps)]) {
@@ -457,7 +462,7 @@ export function analyserSens(programme: Programme, classesCss?: Set<string>): Re
 
   for (const page of programme.pages) {
     new AnalysePage(page, nomsPages, resultat, classes, partages, composants, [], liens, fonctions).analyser();
-    resultat.diagnostics.push(...verifierAccessibilite(page, resultat.valeursTheme, resultat.modesVus));
+    resultat.diagnostics.push(...verifierAccessibilite(page, resultat.valeursTheme, resultat.modesVus, resultat.fondPage));
     for (const [sans, genre] of [[page.sansEntete, 'entete'], [page.sansPied, 'pied']] as const) {
       if (sans && !programme[genre]) {
         resultat.diagnostics.push({
@@ -1749,6 +1754,7 @@ class AnalysePage {
         return { nom: option.valeur, clair: valeur.clair, sombre: valeur.sombre };
       },
       modes: this.resultat.modesVus,
+      fond: this.resultat.fondPage,
     });
   }
 
@@ -1758,7 +1764,7 @@ class AnalysePage {
     const couleur = this.resultat.valeursTheme.get(valeur);
     if (!couleur) return;
     for (const mode of this.resultat.modesVus) {
-      const rapport = contraste(couleur[mode], FOND_PAGE[mode]);
+      const rapport = contraste(couleur[mode], this.resultat.fondPage[mode]);
       if (rapport < 3) {
         this.avertissement(
           `la couleur « ${valeur} » (mode ${mode}) se voit mal sur le fond de la page (contraste ${rapport.toFixed(1).replace('.', ',')} pour 1, il en faut au moins 3). Choisissez une couleur plus ${mode === 'clair' ? 'foncée' : 'claire'} pour ce mode.`,

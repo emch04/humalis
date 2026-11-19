@@ -129,6 +129,9 @@ function themeKotlin(paquet: string, theme: ThemeRI | undefined, polices: Set<st
   e.bloc('object Couleurs {', () => {
     e.ligne(`val accent = CouleurHumalis(${hex(marque.clair)}, ${hex(marque.sombre)})`);
     e.ligne(`val encreAccent = CouleurHumalis(${hex(marque.encreClair)}, ${hex(marque.encreSombre)})`);
+    // « couleur fond … » et « couleur texte … » : le fond et l'encre de toutes les pages.
+    if (theme?.page) e.ligne(`val page = CouleurHumalis(${hex(theme.page.clair)}, ${hex(theme.page.sombre)})`);
+    if (theme?.encre) e.ligne(`val encre = CouleurHumalis(${hex(theme.encre.clair)}, ${hex(theme.encre.sombre)})`);
     for (const [nom, c] of couleurs) {
       const k = nomKotlin(nom);
       e.ligne(`val ${k} = CouleurHumalis(${hex(c.clair)}, ${hex(c.sombre)})`);
@@ -176,7 +179,13 @@ function themeKotlin(paquet: string, theme: ThemeRI | undefined, polices: Set<st
   e.ligne('@Composable');
   e.bloc('fun ThemeHumalis(contenu: @Composable () -> Unit) {', () => {
     e.ligne('val sombre = Apparence.sombre()');
-    e.ligne('val schema = if (sombre) darkColorScheme(primary = Couleurs.accent.lue(), onPrimary = Couleurs.encreAccent.lue()) else lightColorScheme(primary = Couleurs.accent.lue(), onPrimary = Couleurs.encreAccent.lue())');
+    const pages = [
+      ...(theme?.page ? ['background = Couleurs.page.lue()'] : []),
+      ...(theme?.encre ? ['onBackground = Couleurs.encre.lue()'] : []),
+      ...(theme?.page ? ['surface = Couleurs.page.lue()'] : []),
+      ...(theme?.encre ? ['onSurface = Couleurs.encre.lue()'] : []),
+    ].map((p) => `, ${p}`).join('');
+    e.ligne(`val schema = if (sombre) darkColorScheme(primary = Couleurs.accent.lue(), onPrimary = Couleurs.encreAccent.lue()${pages}) else lightColorScheme(primary = Couleurs.accent.lue(), onPrimary = Couleurs.encreAccent.lue()${pages})`);
     e.ligne(`MaterialTheme(colorScheme = schema${titres || texte ? ', typography = typographie' : ''}, content = contenu)`);
   });
   return e.texte();

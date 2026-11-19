@@ -170,6 +170,13 @@ export function genererProjetDesktop(application: Application, options: OptionsD
     const principal = fichiers.get('electron/principal.ts')!;
     fichiers.set('electron/principal.ts', `import { rapporterErreur } from './capture-erreurs.js';\n${principal.replace("fenetre.once('ready-to-show', () => fenetre.show());", "fenetre.once('ready-to-show', () => fenetre.show());\n  fenetre.webContents.on('render-process-gone', (_evenement, details) => { void rapporterErreur(new Error('Fenêtre interrompue : ' + details.reason), fenetre.webContents.getURL().split('?')[0]); });")}`);
   }
+  // « couleur fond … » du thème : la fenêtre s'ouvre de la couleur des pages, sans éclair blanc ou noir.
+  const page = application.theme?.page;
+  if (page) {
+    for (const [chemin, code] of fichiers) {
+      if (chemin.startsWith('electron/') && code.includes("? '#141416' : '#ffffff'")) fichiers.set(chemin, code.replaceAll("? '#141416' : '#ffffff'", `? '${page.sombre}' : '${page.clair}'`));
+    }
+  }
   return fichiers;
 }
 

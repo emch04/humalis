@@ -29,6 +29,10 @@ public static class Configuration
     public static string Identifiant = "humalis.application";
     public static string ModeDepart = "automatique";
     public static double LargeurContenu = 960;
+    /// <summary>« couleur fond clair "…" sombre "…" » du thème : le fond de toutes les pages (null : celui de Windows).</summary>
+    public static (string clair, string sombre)? FondPage;
+    /// <summary>« couleur texte clair "…" sombre "…" » du thème : l'encre de toutes les pages.</summary>
+    public static (string clair, string sombre)? EncrePage;
 }
 
 /// <summary>Le thème : clair, sombre ou celui de Windows ; le choix de la personne est gardé.</summary>
@@ -57,6 +61,14 @@ public static class Apparence
     {
         if (System.Windows.Application.Current is not { } app) return;
         app.ThemeMode = (Mode.Valeur as string) switch { "sombre" => ThemeMode.Dark, "clair" => ThemeMode.Light, _ => ThemeMode.System };
+        if (app.MainWindow is { } fenetre) PeindreFenetre(fenetre);
+    }
+
+    /// <summary>Le fond et l'encre du thème (« couleur fond », « couleur texte »), dans le mode actuel ; sans eux, ceux de Windows.</summary>
+    public static void PeindreFenetre(Window fenetre)
+    {
+        if (Configuration.FondPage is { } fond) fenetre.Background = Choisir(fond.clair, fond.sombre);
+        if (Configuration.EncrePage is { } encre) fenetre.Foreground = Choisir(encre.clair, encre.sombre);
     }
 #pragma warning restore WPF0001
 

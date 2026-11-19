@@ -122,6 +122,9 @@ function couleursSwift(theme: ThemeRI | undefined): string {
   e.ligne();
   e.bloc('enum Couleurs {', () => {
     e.ligne(marque ? `static let accent = couleurHumalis(${hex(marque.clair)}, ${hex(marque.sombre)})` : 'static let accent = Color.accentColor');
+    // « couleur fond … » et « couleur texte … » : le fond et l'encre de toutes les pages ; nil, ceux du système.
+    e.ligne(`static let page: Color? = ${theme?.page ? `couleurHumalis(${hex(theme.page.clair)}, ${hex(theme.page.sombre)})` : 'nil'}`);
+    e.ligne(`static let encre: Color? = ${theme?.encre ? `couleurHumalis(${hex(theme.encre.clair)}, ${hex(theme.encre.sombre)})` : 'nil'}`);
     for (const [nom, c] of couleurs) {
       const swift = nomSwift(nom);
       e.ligne(`static let ${swift} = couleurHumalis(${hex(c.clair)}, ${hex(c.sombre)})`);

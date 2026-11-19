@@ -67,8 +67,9 @@ function variablesDuMode(theme: ThemeRI | undefined, mode: 'clair' | 'sombre', r
     encre: mode === 'clair' ? c.encreClair : c.encreSombre,
   }));
   const parNom = new Map([...base, ...duTheme].map((c) => [c.nom, c]));
-  const page = mode === 'clair' ? '#ffffff' : '#141416';
-  const encre = mode === 'clair' ? '#1d1d1f' : '#f2f2f4';
+  // « couleur fond … » et « couleur texte … » du thème, sinon le fond et l'encre de Humalis.
+  const page = theme?.page?.[mode] ?? (mode === 'clair' ? '#ffffff' : '#141416');
+  const encre = theme?.encre?.[mode] ?? (mode === 'clair' ? '#1d1d1f' : '#f2f2f4');
   return [`${retrait}--humalis-page: ${page};`, `${retrait}--humalis-encre: ${encre};`, ...[...parNom.values()].map((c) => variable(c.nom, c.couleur, c.encre, retrait))].join('\n');
 }
 
@@ -91,7 +92,7 @@ export function cssTheme(theme: ThemeRI | undefined, bascule: boolean, polices: 
     );
   }
 
-  if (theme && theme.couleurs.length > 0) {
+  if (theme && (theme.couleurs.length > 0 || theme.page || theme.encre)) {
     parties.push(`:root {\n${variablesDuMode(theme, 'clair', '  ')}\n}`);
     parties.push(`@media (prefers-color-scheme: dark) {\n  :root {\n${variablesDuMode(theme, 'sombre', '    ')}\n  }\n}`);
     for (const c of theme.couleurs.filter((x) => !(x.nom in COULEURS_CSS))) {

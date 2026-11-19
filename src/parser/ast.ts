@@ -133,6 +133,10 @@ export interface Appel {
 export interface Theme {
   type: 'Theme';
   couleurs: { nom: string; clair: string; sombre?: string; ligne: number }[];
+  /** « couleur fond clair "…" sombre "…" » : le fond de toutes les pages. */
+  fond?: { clair: string; sombre: string; ligne: number };
+  /** « couleur texte clair "…" sombre "…" » : l'encre de toutes les pages. */
+  texte?: { clair: string; sombre: string; ligne: number };
   polices: { role: string; nom: string; fichier?: string; ligne: number }[];
   mode?: { valeur: string; ligne: number };
   largeur?: { valeur: string; ligne: number };

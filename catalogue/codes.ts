@@ -29,6 +29,7 @@ export const CODES: Record<string, string> = {
   "accessibilite-survol-seul": "HUM-0018",
   "accessibilite-sans-titre": "HUM-0019",
   "accessibilite-contraste": "HUM-0020",
+  "accessibilite-contraste-theme": "HUM-0806",
   "accessibilite-niveau-invalide": "HUM-0021",
   "accessibilite-soustitre-avant": "HUM-0022",
   "accessibilite-saut-niveau": "HUM-0023",

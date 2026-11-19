@@ -121,6 +121,10 @@ export interface DispositionRI {
 export interface ThemeRI {
   /** Chaque couleur nommée, avec son « encre » (la couleur du texte lisible dessus) dans les deux modes. */
   couleurs: { nom: string; clair: string; sombre: string; encreClair: string; encreSombre: string }[];
+  /** « couleur fond clair "…" sombre "…" » : le fond de toutes les pages ; absent, celui de chaque plateforme. */
+  page?: { clair: string; sombre: string };
+  /** « couleur texte clair "…" sombre "…" » : l'encre (le texte) de toutes les pages. */
+  encre?: { clair: string; sombre: string };
   polices: { role: 'titres' | 'texte' | 'code'; nom: string; fichier?: string }[];
   /** Le mode au départ : « automatique » suit le système. */
   mode: 'automatique' | 'clair' | 'sombre';
