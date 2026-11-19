@@ -1593,8 +1593,9 @@ page "stock" :
         texte "Cart filled"
 ```
 
-`et` (and) comes before `ou` (or), as in mathematics. `n'est pas` means "is
-not".
+`et` (and) comes before `ou` (or), as in mathematics; parentheses group
+otherwise: `si stock est egal a 0 et (panier est vide ou prix est superieur a 20) :`.
+`n'est pas` means "is not".
 
 A value that is `vrai` (true) or `faux` (false) can be tested on its own:
 `si actif :` means `si actif est vrai :`, and `si non actif :` its opposite. It
@@ -1684,6 +1685,20 @@ page "catalogue" :
 
 `trier … par` (sort by, `decroissant` descending), `dont` (whose: filters a
 list), `les 2 premiers de` (the first 2 of), `premier de` (first of).
+
+A `dont` condition combines like an `si` one, with `et`, `ou` and parentheses;
+each side can transform the field (`minuscules de`, lower case of):
+
+```humalis
+page "search" :
+    variable q = ""
+    variable series = [fiche avec title "Frieren" et japanese_title "フリーレン"]
+    calcul found = series dont minuscules de title contient q ou japanese_title contient q
+    titre "Search"
+    champ "Search" avec valeur q
+    pour chaque s dans found :
+        texte s.title
+```
 
 ### Grouping
 

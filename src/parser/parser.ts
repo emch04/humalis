@@ -3014,6 +3014,58 @@ function finDeCondition(token: Token): boolean {
   return (token.type === 'MOT_CLE' && (token.valeur === 'et' || token.valeur === 'ou' || token.valeur === 'avec')) || estLeMot(token, 'sans');
 }
 
+/** Un mot qui compare : « est », « contient », « commence », « finit ». */
+const motDeComparaison = (token: Token) => (token.type === 'MOT_CLE' && token.valeur === 'est') || estLeMot(token, 'contient') || estLeMot(token, 'commence') || estLeMot(token, 'finit');
+
+/**
+ * Après le « et » ou le « ou » d'un filtre (`decalage` : le premier mot qui suit) : une comparaison
+ * vient-elle avant la fin de la condition ? « minuscules de titre contient q », « (minuscules de titre)
+ * contient q », « (a contient q ou b contient q) » ; pas « prix 3 » (« fiche avec l liste dont a est vrai
+ * et prix 3 », où « et » revient à la fiche).
+ */
+function comparaisonSuit(flux: FluxTokens, decalage: number): boolean {
+  if (lectureComparee(flux, decalage)) return true;
+  let profondeur = 0;
+  for (let i = decalage; ; i++) {
+    const token = flux.regarder(i);
+    if (token.type === 'FIN_LIGNE' || token.type === 'FIN_FICHIER' || token.type === 'DEDENT' || token.type === 'INDENT') return false;
+    if (token.type === 'PONCTUATION' && (token.valeur === '(' || token.valeur === '[')) profondeur++;
+    else if (token.type === 'PONCTUATION' && (token.valeur === ')' || token.valeur === ']')) {
+      if (profondeur === 0) return false;
+      profondeur--;
+    } else if (profondeur === 0 && finDeCondition(token)) return false;
+    else if (motDeComparaison(token)) return true;
+  }
+}
+
+/**
+ * « (a contient q ou b contient q) » : une parenthèse qui regroupe des comparaisons, et non une valeur
+ * entre parenthèses (« (minuscules de titre) contient q », « (l dont a est vrai) est vide »).
+ */
+function groupeDeComparaisons(flux: FluxTokens): boolean {
+  if (!flux.verifier('PONCTUATION', '(')) return false;
+  let profondeur = 0;
+  let compare = false;
+  for (let i = 0; ; i++) {
+    const token = flux.regarder(i);
+    if (token.type === 'FIN_LIGNE' || token.type === 'FIN_FICHIER' || token.type === 'DEDENT' || token.type === 'INDENT') return false;
+    if (token.type === 'PONCTUATION' && token.valeur === '(') profondeur++;
+    else if (token.type === 'PONCTUATION' && token.valeur === ')') {
+      profondeur--;
+      if (profondeur === 0) return compare && !motDeComparaison(flux.regarder(i + 1));
+    } else if (motDeComparaison(token)) compare = true;
+  }
+}
+
+/** Une comparaison, ou des comparaisons regroupées entre parenthèses. */
+function analyserTermeDeTest(flux: FluxTokens): Test {
+  if (!groupeDeComparaisons(flux)) return analyserComparaison(flux);
+  flux.avancer();
+  const test = analyserTestCombine(flux);
+  flux.attendre('PONCTUATION', ')', 'une parenthèse fermante )');
+  return test;
+}
+
 /** « a ou b et c » se lit « a ou (b et c) » : « et » lie plus fort, comme en logique. */
 export function analyserTestCombine(flux: FluxTokens, continuer: () => boolean = () => true): Test {
   let test = analyserEt(flux, continuer);
@@ -3025,10 +3077,10 @@ export function analyserTestCombine(flux: FluxTokens, continuer: () => boolean =
 }
 
 function analyserEt(flux: FluxTokens, continuer: () => boolean = () => true): Test {
-  let test: Test = analyserComparaison(flux);
+  let test: Test = analyserTermeDeTest(flux);
   while (flux.verifier('MOT_CLE', 'et') && continuer()) {
     const ligne = flux.avancer().ligne;
-    test = { type: 'Combinaison', operateur: 'et', gauche: test, droite: analyserComparaison(flux), ligne };
+    test = { type: 'Combinaison', operateur: 'et', gauche: test, droite: analyserTermeDeTest(flux), ligne };
   }
   return test;
 }
@@ -3531,7 +3583,7 @@ function analyserFacteurSeul(flux: FluxTokens): Expression {
   while (estLeMot(flux.actuel(), 'dont')) {
     flux.avancer();
     // Le « et » ou le « ou » restent au filtre seulement si une comparaison les suit : « fiche avec l liste dont a est vrai et prix 3 ».
-    valeur = { type: 'Filtre', liste: valeur, test: analyserTestCombine(flux, () => lectureComparee(flux, 1)), ligne: token.ligne };
+    valeur = { type: 'Filtre', liste: valeur, test: analyserTestCombine(flux, () => comparaisonSuit(flux, 1)), ligne: token.ligne };
   }
   return valeur;
 }

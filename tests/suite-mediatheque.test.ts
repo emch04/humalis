@@ -142,3 +142,68 @@ describe('une image dont le chemin vient d’une variable ou des données part d
     expect(JSON.parse(corps)[0].affiche).toBe('/images/frieren.jpg');
   });
 });
+
+describe('« dont » : « minuscules de » de part et d’autre d’un « ou », avec ou sans parenthèses', () => {
+  const avec = (filtre: string) =>
+    programme(
+      'page "accueil" :',
+      '>titre "Recherche"',
+      '>variable q = ""',
+      '>variable series = [fiche avec titre "Frieren" et titre_japonais "フリーレン"]',
+      '>variable trouvees = []',
+      `>calcul r = ${filtre}`,
+      '>champ "Mot" avec valeur q',
+      '>pour chaque s dans r :',
+      '>>texte s.titre',
+      '>bouton "Chercher"',
+      '>quand l\'utilisateur clique sur "Chercher" :',
+      `>>changer trouvees par ${filtre}`,
+    );
+  const minuscules = { type: 'operationTexte', operation: 'minuscules' };
+  const formes: [string, unknown][] = [
+    ['series dont (minuscules de titre) contient q ou titre_japonais contient q', { operateur: 'ou', gauche: { gauche: minuscules, operateur: 'contient' }, droite: { gauche: { type: 'variable', nom: 'titre_japonais' }, operateur: 'contient' } }],
+    ['series dont minuscules de titre contient q ou titre_japonais contient q', { operateur: 'ou', gauche: { gauche: minuscules }, droite: { gauche: { nom: 'titre_japonais' } } }],
+    ['series dont titre_japonais contient q ou minuscules de titre contient q', { operateur: 'ou', gauche: { gauche: { nom: 'titre_japonais' } }, droite: { gauche: minuscules, operateur: 'contient' } }],
+    ['series dont titre_japonais contient q ou (minuscules de titre) contient q', { operateur: 'ou', droite: { gauche: minuscules, operateur: 'contient' } }],
+    ['series dont (minuscules de titre) contient q ou (minuscules de titre_japonais) contient q', { operateur: 'ou', gauche: { gauche: minuscules }, droite: { gauche: { ...minuscules, valeur: { nom: 'titre_japonais' } } } }],
+    ['series dont titre contient q et minuscules de titre_japonais commence par q', { operateur: 'et', droite: { gauche: minuscules, operateur: 'commencePar' } }],
+    ['series dont (titre contient q ou titre_japonais contient q)', { operateur: 'ou', gauche: { gauche: { nom: 'titre' } }, droite: { gauche: { nom: 'titre_japonais' } } }],
+    ['series dont (minuscules de titre contient q ou titre_japonais contient q) et titre est different de ""', { operateur: 'et', gauche: { operateur: 'ou', gauche: { gauche: minuscules } } }],
+  ];
+
+  it('est accepté, et lu comme écrit', () => {
+    for (const [filtre, test] of formes) {
+      const { application, diagnostics } = compiler(avec(filtre));
+      expect(diagnostics.filter((d) => d.gravite === 'erreur').map((d) => `${d.ligne} : ${d.message}`), filtre).toEqual([]);
+      const calcul = application!.ecrans[0]!.calculs.find((c) => c.nom === 'r');
+      expect(calcul?.valeur, filtre).toMatchObject({ type: 'filtre', test });
+    }
+  });
+
+  it('chaque cible le produit', () => {
+    const c = cibles(avec(formes[0]![0]));
+    expect(c.web).toContain(".filter((element) => (element.titre.toLocaleLowerCase('fr').includes(q) || element.titreJaponais.includes(q)))");
+    expect(c.statique).toContain(".filter((element) => (element.titre.toLocaleLowerCase('fr').includes(q) || element.titreJaponais.includes(q)))");
+    expect(c.moteur).toContain(".filter((element) => (element.titre.toLocaleLowerCase('fr').includes(q.v) || element.titreJaponais.includes(q.v)))");
+    expect(c.apple).toContain('$0.titre.lowercased(with: Locale(identifier: "fr_FR")).contains(q)) || (q.isEmpty || $0.titreJaponais.contains(q))');
+    expect(c.android).toContain('contient(minuscules(champ(element, "titre")), q) || contient(champ(element, "titreJaponais"), q)');
+    expect(c.windows).toContain('(V.Contient(V.Minuscules(V.Champ(hE1, "titre")), q.Lire())) || (V.Contient(V.Champ(hE1, "titreJaponais"), q.Lire()))');
+  });
+
+  it('« et » sans comparaison derrière reste à la fiche qui l’entoure', () => {
+    const { application, diagnostics } = compiler(
+      programme('page "accueil" :', '>titre "A"', '>variable l = [fiche avec actif vrai]', '>variable f = fiche avec m (l dont actif est vrai) et prix 3', '>texte "{f.prix}"'),
+    );
+    expect(diagnostics.filter((d) => d.gravite === 'erreur')).toEqual([]);
+    expect(application!.ecrans[0]!.etat.find((e) => e.nom === 'f')?.initiale).toMatchObject({ type: 'fiche', champs: [{ nom: 'm' }, { nom: 'prix' }] });
+  });
+
+  it('les parenthèses regroupent aussi les comparaisons d’un « si »', () => {
+    const a = compile(programme('page "accueil" :', '>titre "A"', '>variable mode = "x"', '>variable sorte = "y"', '>variable nb = 1', '>si mode est different de "x" et (sorte est egal a "y" ou nb est egal a 2) :', '>>texte "ok"'));
+    expect(JSON.stringify(a.ecrans[0]!.vue)).toMatch(/"operateur":"et".*"operateur":"ou"/);
+  });
+
+  it('une parenthèse autour d’une liste filtrée reste une valeur', () => {
+    expect(erreurs(programme('page "accueil" :', '>titre "A"', '>variable l = [fiche avec actif vrai]', '>si (l dont actif est vrai) est vide :', '>>texte "Rien"'))).toEqual([]);
+  });
+});

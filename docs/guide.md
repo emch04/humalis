@@ -1539,7 +1539,8 @@ page "stock" :
         texte "Panier rempli"
 ```
 
-`et` passe avant `ou`, comme en mathématiques.
+`et` passe avant `ou`, comme en mathématiques. Des parenthèses regroupent
+autrement : `si stock est egal a 0 et (panier est vide ou prix est superieur a 20) :`.
 
 Une valeur qui vaut `vrai` ou `faux` se teste seule : `si actif :` veut dire
 `si actif est vrai :`, et `si non actif :` son contraire. Elle se combine comme
@@ -1620,6 +1621,20 @@ page "catalogue" :
     texte "Trouvé : {livre.nom}"
     pour chaque p dans vitrine :
         texte "{p.nom} : {p.prix en euros}"
+```
+
+Une condition de `dont` se combine comme celle d'un `si`, avec `et`, `ou` et
+des parenthèses ; chaque côté peut transformer le champ :
+
+```humalis
+page "recherche" :
+    variable q = ""
+    variable series = [fiche avec titre "Frieren" et titre_japonais "フリーレン"]
+    calcul trouvees = series dont minuscules de titre contient q ou titre_japonais contient q
+    titre "Recherche"
+    champ "Chercher" avec valeur q
+    pour chaque s dans trouvees :
+        texte s.titre
 ```
 
 ### Grouper
