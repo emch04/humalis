@@ -4,6 +4,7 @@ import type { Diagnostic } from './erreurs.js';
 import { simplifier } from './elements.js';
 import { proposerNom } from './suggestions.js';
 import { champsDeLaPersonne } from './suppression-compte.js';
+import { ecrireTaille, verifierAccepte } from './fichiers.js';
 import { traduireAction, traduireApresPaiement, traduireCaptureErreurs, traduireDocument, traduireNotification, traduireReceveur, traduireResume, traduireTache } from './logique.js';
 
 const ACTIONS: ActionDonnee[] = ['lire', 'creer', 'modifier', 'supprimer'];
@@ -39,6 +40,27 @@ export function analyserServeur(serveur: Serveur, diagnostics: Diagnostic[], pag
 
   for (const donnee of serveur.donnees) for (const champ of donnee.champs) verifierRegleChamp(champ, donnee, serveur, erreur);
 
+  // « fichier : fichier accepte … avec maximum … » : ce qu'il accepte, sa limite, un seul par donnée, jamais dans une liste.
+  for (const donnee of serveur.donnees) {
+    let premier: Donnee['champs'][number] | undefined;
+    for (const champ of donnee.champs) {
+      if (champ.type.genre === 'liste' && contientUnFichier(champ.type)) {
+        erreur(`« ${champ.nom} » : une liste de fichiers n’existe pas encore. Une donnée a un seul champ fichier : fichier : fichier accepte pdf avec maximum 20 Mo.`, champ.ligne);
+      }
+      const type = champ.type;
+      if (type.genre !== 'fichier') continue;
+      if (premier) erreur(`la donnée « ${donnee.nom} » a déjà un champ fichier, « ${premier.nom} » (ligne ${premier.ligne}) : une donnée n’en a qu’un pour l’instant.`, champ.ligne);
+      premier ??= champ;
+      const limite = ecrireTaille(type.octets ?? 20 * 1024 * 1024);
+      if (type.accepte.length === 0 && type.extensions.length === 0) {
+        erreur(`le champ « ${champ.nom} » de « ${donnee.nom} » ne dit pas ce qu’il accepte : le serveur ne range que ce qui est écrit. Écrivez par exemple ${champ.nom} : fichier accepte pdf avec maximum ${limite}.`, champ.ligne);
+      } else verifierAccepte(type, champ.ligne, { erreur });
+      if (type.octets === undefined) {
+        erreur(`le champ « ${champ.nom} » de « ${donnee.nom} » n’a pas de taille maximale : le serveur ne range pas un fichier sans limite. Écrivez par exemple ${champ.nom} : fichier ${accepteEcrit(type)} avec maximum 500 Mo.`, champ.ligne);
+      }
+    }
+  }
+
   // « a la suppression du compte : … » ne vaut que pour une donnée qui retient qui a écrit chaque fiche.
   for (const donnee of serveur.donnees) {
     if (donnee.suppressionCompte && champsDeLaPersonne(donnee, serveur).length === 0) {
@@ -72,6 +94,10 @@ export function analyserServeur(serveur: Serveur, diagnostics: Diagnostic[], pag
           erreur(`la donnée « ${donnee.nom} » n'a pas de champ « ${champ} ». Champs : ${donnee.champs.map((c) => c.nom).join(', ')}.`, ligne);
           continue;
         }
+        if (lu.type.genre === 'fichier') {
+          erreur(`« ${champ} » de « ${donnee.nom} » est un fichier : il arrive par envoyer fichier … vers une route, pas dans les données de départ. Retirez-le de cette fiche.`, ligne);
+          continue;
+        }
         const attendu = lu.type.genre === 'nombre' ? 'number' : lu.type.genre === 'booleen' ? 'boolean' : lu.type.genre === 'texte' ? 'string' : undefined;
         if (attendu !== undefined && typeof valeur !== attendu) erreur(`« ${champ} » de « ${donnee.nom} » attend ${attendu === 'number' ? 'un nombre' : attendu === 'boolean' ? 'vrai ou faux' : 'un texte entre guillemets'}.`, ligne);
         else {
@@ -80,7 +106,7 @@ export function analyserServeur(serveur: Serveur, diagnostics: Diagnostic[], pag
           if (faute) erreur(`donnees de depart pour ${donnee.nom} : « ${champ} » ${faute} (${JSON.stringify(valeur)}).`, ligne);
         }
       }
-      const manquants = donnee.champs.filter((c) => !c.regle && !fiche.champs.some((f) => simplifier(f.champ) === simplifier(c.nom)));
+      const manquants = donnee.champs.filter((c) => !c.regle && c.type.genre !== 'fichier' && !fiche.champs.some((f) => simplifier(f.champ) === simplifier(c.nom)));
       if (manquants.length) erreur(`cette fiche de départ n'a pas ${manquants.map((c) => `« ${c.nom} »`).join(', ')} : chaque champ demandé à la création doit avoir une valeur.`, fiche.ligne);
     }
   }
@@ -106,6 +132,7 @@ export function analyserServeur(serveur: Serveur, diagnostics: Diagnostic[], pag
   const RESERVES_COMPTE = new Set(['id', 'email', 'role', 'statut', 'password', 'passwordhash', 'invitation', 'googlesubject', 'applesubject', 'tokenversion', 'createdat', 'updatedat', ...serveur.donnees.flatMap((d) => (d.par ? [interne(d.par)] : []))]);
   for (const champ of serveur.champsCompte ?? []) {
     if (RESERVES_COMPTE.has(interne(champ.nom))) erreur(`« ${champ.nom} » existe déjà sur un compte : donnez un autre nom à ce champ.`, champ.ligne);
+    else if (contientUnFichier(champ.type)) erreur(`« ${champ.nom} » : un compte n’a pas de champ fichier. Rangez le fichier dans une donnée « par compte », avec sa route.`, champ.ligne);
   }
   const nomsDocuments = new Map<string, number>();
   for (const document of serveur.documents ?? []) {
@@ -309,7 +336,14 @@ function valeurVaDans(valeur: ValeurFixe, type: TypeChamp): boolean {
   return typeof valeur.valeur === attendu;
 }
 
-const TYPES_EN_CLAIR = { texte: 'un texte', nombre: 'un nombre', booleen: 'un booléen', date: 'une date', liste: 'une liste', donnee: 'une fiche' } as const;
+const TYPES_EN_CLAIR = { texte: 'un texte', nombre: 'un nombre', booleen: 'un booléen', date: 'une date', liste: 'une liste', donnee: 'une fiche', fichier: 'un fichier' } as const;
+
+/** « liste de fichier », ou un fichier tout court. */
+const contientUnFichier = (type: TypeChamp): boolean => type.genre === 'fichier' || (type.genre === 'liste' && contientUnFichier(type.de));
+
+/** « accepte ".cbz", ".pdf" », « accepte images ou pdf » : ce que le champ accepte, tel qu'on l'écrit. */
+const accepteEcrit = (type: Extract<TypeChamp, { genre: 'fichier' }>): string =>
+  `accepte ${[type.accepte.join(' ou '), type.extensions.map((e) => JSON.stringify(e)).join(', ')].filter(Boolean).join(', ') || 'pdf'}`;
 
 /** Les limites d'un champ : chacune sur le bon type, cohérentes entre elles, et respectées par la valeur de départ. */
 function verifierBornesChamp(champ: Donnee['champs'][number], erreur: (message: string, ligne: number) => void): void {

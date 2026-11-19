@@ -143,7 +143,13 @@ export type TypeChamp =
   | { genre: 'booleen' }
   | { genre: 'date' }
   | { genre: 'liste'; de: TypeChamp }
-  | { genre: 'donnee'; nom: string };
+  | { genre: 'donnee'; nom: string }
+  /**
+   * « fichier : fichier accepte ".cbz", ".pdf" avec maximum 500 Mo » : un fichier reçu et rangé par le serveur (disque ou
+   * stockage objet). `accepte` : les familles (images, pdf…) ; `extensions` : avec leur point ; `octets` : le maximum,
+   * toujours présent une fois l'analyse passée. La fiche garde { nom, type, taille, cle } ; la page lit { nom, type, taille, adresse }.
+   */
+  | { genre: 'fichier'; accepte: string[]; extensions: string[]; octets?: number };
 
 /** Un e-mail après une création : les textes sont en morceaux, un morceau « champ » vient de la fiche. */
 export interface EnvoiEmailRI {
@@ -941,6 +947,14 @@ type ActionSeule =
       suivi?: string;
       /** La variable qui reçoit la réponse. */
       resultat?: string;
+      /**
+       * Une route du serveur du projet (« envoyer fichier f vers "tomes" avec … », sans source) dont la donnée a un champ
+       * fichier : `champ` est ce champ ; `champs`, les autres champs de la fiche, envoyés dans le même formulaire.
+       */
+      serveurDuProjet?: true;
+      champs?: { champ: string; valeur: Valeur }[];
+      /** La ligne Humalis : une cible qui ne sait pas encore envoyer au serveur du projet la cite dans son refus. */
+      ligne?: number;
     }
   | { type: 'ajout'; liste: string; valeur: Valeur }
   /** Retire la première valeur égale ; ne fait rien si la liste ne la contient pas. */

@@ -84,7 +84,7 @@ export class Transactions {
 // ─── La forme des données ───────────────────────────────────────────────────
 
 export type Schema = Record<string, SchemaChamp>;
-export type SchemaChamp = 'texte' | 'nombre' | 'booleen' | 'date' | 'image' | { liste: SchemaChamp };
+export type SchemaChamp = 'texte' | 'nombre' | 'booleen' | 'date' | 'image' | 'fichier' | { liste: SchemaChamp };
 
 export const schemaDe = (type: TypeChamp): SchemaChamp => {
   if (type.genre === 'texte' && type.image) return 'image';
@@ -98,6 +98,7 @@ const NOMS: Record<string, string> = {
   booleen: 'vrai ou faux (true ou false)',
   date: 'une date (par exemple 2026-01-31)',
   image: 'une image PNG, JPEG ou WebP de moins de 70 Ko (choisie dans la page), une adresse https://…, ou vide',
+  fichier: 'un fichier, envoyé en formulaire (multipart/form-data) à la création',
 };
 const IMAGE = /^data:image\/(png|jpeg|webp);base64,[A-Za-z0-9+/]+=*$/;
 const TAILLE_IMAGE = 95_000;
@@ -145,9 +146,12 @@ export function verifierEnvoi(schema: Schema, corps: unknown, complet: boolean, 
     if (cle === 'id') return { erreur: "l'identifiant est donné par le serveur : ne l'envoie pas" };
     if ((complet && regles.duServeur?.includes(cle)) || regles.fixes?.includes(cle)) return { erreur: `le champ « ${cle} » est donné par le serveur : ne l'envoie pas` };
     if (!Object.hasOwn(schema, cle)) return { erreur: `le champ « ${cle} » n'existe pas. Champs : ${champs.join(', ')}` };
+    if (schema[cle] === 'fichier') return { erreur: `le champ « ${cle} » est un fichier : il s'envoie en formulaire (multipart/form-data), à la création, et ne se change pas ensuite` };
   }
   const valeur: Record<string, unknown> = {};
   for (const champ of champs) {
+    // Le fichier est reçu à part (formulaire), jamais dans le JSON.
+    if (schema[champ] === 'fichier') continue;
     const recu = (corps as Record<string, unknown>)[champ];
     if (recu === undefined) {
       if (complet && !regles.duServeur?.includes(champ)) return { erreur: `le champ « ${champ} » manque` };
@@ -178,7 +182,7 @@ export function lireFiltres(schema: Schema, requete: URLSearchParams): Filtres |
       if (cle === 'depuis') filtres.depuis = entier(brut);
       continue;
     }
-    if (typeof type === 'object' || type === 'image') continue;
+    if (typeof type === 'object' || type === 'image' || type === 'fichier') continue;
     if (brut === undefined) return null;
     if (type === 'nombre') {
       const nombre = brut.trim() === '' ? Number.NaN : Number(brut);

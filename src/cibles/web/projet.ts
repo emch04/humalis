@@ -221,7 +221,7 @@ export function genererProjetWeb(application: Application, options: OptionsWeb):
   fichiers.set('src/humalis/page.ts', contexte.publication ? PAGE_PUBLICATION : application.ecrans.some((e) => e.parent !== undefined) ? PAGE_SOUS_PAGES : PAGE);
   // Le compte des échecs et les styles des formulaires ne sont écrits que si une page s'en sert.
   // Les petits fichiers des éléments d'écran (étoiles, compteur…) et les bibliothèques qu'ils demandent.
-  const elements = fichiersDesElements([...fichiers.values(), ...pages.map(({ page }) => page.code)]);
+  const elements = fichiersDesElements([...fichiers.values(), ...pages.map(({ page }) => page.code)], application.sources.length > 0);
   for (const [nom, contenu] of elements) fichiers.set(`src/humalis/${nom}`, contenu);
   // Les outils des interactions (minuteries, presse-papier, raccourcis, fenêtres…), seulement s'ils servent.
   for (const [nom, contenu] of fichiersDesInteractions([...fichiers.values(), ...pages.map(({ page }) => page.code)])) fichiers.set(`src/humalis/${nom}`, contenu);
@@ -572,7 +572,7 @@ export function donneesDesPages(serveur: ServeurRI): ServeurRI['donnees'] {
 /** Les interfaces des données du serveur, lues par les pages. */
 export function donneesTs(application: Application): string {
   const typeChamp = (t: import('../../ri/types.js').TypeChamp): string =>
-    t.genre === 'liste' ? `${typeChamp(t.de)}[]` : t.genre === 'donnee' ? pascal(t.nom) : t.genre === 'nombre' ? 'number' : t.genre === 'booleen' ? 'boolean' : 'string';
+    t.genre === 'liste' ? `${typeChamp(t.de)}[]` : t.genre === 'donnee' ? pascal(t.nom) : t.genre === 'nombre' ? 'number' : t.genre === 'booleen' ? 'boolean' : t.genre === 'fichier' ? '{ nom: string; type: string; taille: number; adresse: string }' : 'string';
   const interfaces = [...application.serveurs.map((s) => ({ nom: s.nom, donnees: donneesDesPages(s) })), ...application.sources].flatMap((s) =>
     s.donnees.map(
       (d) => `/** La donnée « ${d.nom} » du serveur « ${s.nom} ». */

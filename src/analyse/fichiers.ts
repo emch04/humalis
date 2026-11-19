@@ -64,6 +64,17 @@ export function typeFichierChoisi(plusieurs: boolean | undefined): TypeValeur {
   return plusieurs ? listeDe(fiche) : fiche;
 }
 
+/** Un champ « fichier » d'une donnée du serveur, tel que la page le lit : la clé de rangement ne sort jamais. */
+export const TYPE_FICHIER_DU_SERVEUR: TypeValeur = {
+  genre: 'fiche',
+  champs: [
+    { nom: 'nom', type: TEXTE },
+    { nom: 'type', type: TEXTE },
+    { nom: 'taille', type: NOMBRE },
+    { nom: 'adresse', type: TEXTE },
+  ],
+};
+
 /** « 8,2 Mo », « 340 Ko » : pour les messages du compilateur. */
 export function ecrireTaille(octets: number): string {
   if (octets >= 1024 * 1024) return `${(octets / (1024 * 1024)).toLocaleString('fr-FR', { maximumFractionDigits: 1 })} Mo`;
@@ -81,27 +92,35 @@ export function verifierChoixFichier(element: Element, s: Signaler): void {
   if (libelle !== undefined && libelle.trim() === '') {
     s.erreur('le libellé du choix de fichier est vide : écrivez ce que la personne lit sur le bouton, par exemple fichier "Choisir une photo" dans photo.', element.ligne);
   }
+  verifierAccepte(choix, element.ligne, s);
+  // Une pièce jointe d'une discussion : tout type, servi par le serveur en simple téléchargement.
+  if (choix.accepte.length === 0 && !choix.extensions?.length && !/^hd_/.test(choix.variable)) {
+    s.avertissement("sans « accepte », tout fichier peut être choisi : le serveur doit vérifier le type. Écrivez par exemple accepte images ou accepte pdf.", element.ligne);
+  }
+}
+
+/**
+ * « accepte images ou pdf », « accepte ".cbz" » et « maximum 5 Mo » : les mêmes règles pour le choix d'un fichier dans
+ * une page et pour un champ « fichier » d'une donnée du serveur.
+ */
+export function verifierAccepte(choix: { accepte: string[]; extensions?: string[]; octets?: number }, ligne: number, s: Pick<Signaler, 'erreur'>): void {
   const connus = Object.keys(FAMILLES_FICHIER);
   for (const mot of choix.accepte) {
     if (mot === 'svg') {
-      s.erreur("le SVG n'est pas accepté : un fichier SVG peut contenir du script, ce n'est pas une « image » pour « accepte ». Acceptez images (PNG, JPEG, WebP, GIF, AVIF).", element.ligne);
+      s.erreur("le SVG n'est pas accepté : un fichier SVG peut contenir du script, ce n'est pas une « image » pour « accepte ». Acceptez images (PNG, JPEG, WebP, GIF, AVIF).", ligne);
     } else if (!familleDe(mot)) {
-      s.erreur(`« ${mot} » n'est pas un type de fichier connu. Types possibles : ${connus.join(', ')}.${proposerNom(mot, connus)}`, element.ligne);
+      s.erreur(`« ${mot} » n'est pas un type de fichier connu. Types possibles : ${connus.join(', ')}.${proposerNom(mot, connus)}`, ligne);
     }
   }
   for (const ecrite of choix.extensions ?? []) {
     const extension = ecrite.trim().toLowerCase();
     if (!/^\.[a-z0-9]{1,10}$/.test(extension)) {
-      s.erreur(`« ${ecrite} » n'est pas une extension : écrivez-la avec son point, par exemple ".cbz".`, element.ligne);
+      s.erreur(`« ${ecrite} » n'est pas une extension : écrivez-la avec son point, par exemple ".cbz".`, ligne);
     } else if (EXTENSIONS_REFUSEES.has(extension)) {
-      s.erreur(`l'extension « ${extension} » n'est pas acceptée : un tel fichier peut contenir du script.`, element.ligne);
+      s.erreur(`l'extension « ${extension} » n'est pas acceptée : un tel fichier peut contenir du script.`, ligne);
     }
   }
-  if (choix.octets !== undefined && choix.octets <= 0) s.erreur('la taille maximale est positive : maximum 5 Mo.', element.ligne);
-  // Une pièce jointe d'une discussion : tout type, servi par le serveur en simple téléchargement.
-  if (choix.accepte.length === 0 && !choix.extensions?.length && !/^hd_/.test(choix.variable)) {
-    s.avertissement("sans « accepte », tout fichier peut être choisi : le serveur doit vérifier le type. Écrivez par exemple accepte images ou accepte pdf.", element.ligne);
-  }
+  if (choix.octets !== undefined && choix.octets <= 0) s.erreur('la taille maximale est positive : maximum 5 Mo.', ligne);
 }
 
 /** Les extensions qu'un navigateur exécuterait si le fichier était servi tel quel : jamais acceptées. */
@@ -130,13 +149,15 @@ export interface ContexteEnvoi {
   sources: Map<string, InfoSource>;
   /** Le type d'une variable de la page (undefined : elle n'existe pas). */
   typeDe(nom: string, ligne: number): TypeValeur | undefined;
+  /** Le fichier a un serveur avec des routes : un envoi sans source vise l'une d'elles. */
+  serveurDuProjet?: boolean;
 }
 
 /** Les phrases d'un refus qui reviennent (aussi dans le catalogue d'erreurs du site). */
 export const SANS_PACK_DE_TELEVERSEMENT =
-  "le serveur de ce fichier ne reçoit pas de fichier : les packs Astratra n'ont pas encore de route d'envoi, et Humalis n'invente pas de récepteur (taille, type, nom, droits : ce serait de la sécurité inventée). Envoyez le fichier à une source déclarée : envoyer fichier … vers \"…\" de la source \"…\".";
+  'ce fichier n’a pas de serveur pour recevoir l’envoi : déclarez un serveur dont une donnée a un champ fichier (fichier : fichier accepte pdf avec maximum 20 Mo) et sa route, ou envoyez le fichier à une source déclarée : envoyer fichier … vers "…" de la source "…".';
 
-/** « envoyer fichier photo vers "route" de la source "x" … ». */
+/** « envoyer fichier photo vers "route" de la source "x" … », ou vers une route du serveur du projet. */
 export function verifierEnvoiFichier(envoi: EnvoiFichier, contexte: ContexteEnvoi, s: Signaler): void {
   const { ligne } = envoi;
   const choisi = contexte.fichiers.get(envoi.variable);
@@ -152,7 +173,8 @@ export function verifierEnvoiFichier(envoi: EnvoiFichier, contexte: ContexteEnvo
 
   if (envoi.source === undefined && /^api\/discussions_[a-z0-9_]+_pieces$/.test(envoi.adresse)) return;
   if (envoi.source === undefined) {
-    s.erreur(SANS_PACK_DE_TELEVERSEMENT, ligne);
+    // Une route du serveur du projet : l'analyse de la page vérifie la route, son champ fichier et les champs envoyés.
+    if (!contexte.serveurDuProjet) s.erreur(SANS_PACK_DE_TELEVERSEMENT, ligne);
   } else {
     const info = contexte.sources.get(envoi.source);
     if (!info) {

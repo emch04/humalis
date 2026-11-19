@@ -460,6 +460,8 @@ export class GenerateurMoteur extends GenerateurPage {
         const options = [
           ...(action.source ? [`source: ${chaine(action.source)}`] : []),
           action.corpsBrut ? 'corpsBrut: true' : `champ: ${chaine(action.champ)}`,
+          // Le serveur du projet : les autres champs de la fiche partent dans le même formulaire.
+          ...(action.champs?.length ? [`champs: { ${action.champs.map((c) => `${chaine(c.champ)}: ${x(c.valeur)}`).join(', ')} }`] : []),
           ...(action.suivi !== undefined ? [`progression: (valeur) => { ${this.lu(action.suivi)} = valeur; }`] : []),
           ...(suivie ? [`suivi: (etat) => { ${camel(action.resultat!)}Req.v = etat; }`, 'silencieux: true'] : ['message: afficherMessage']),
         ];

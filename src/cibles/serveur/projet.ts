@@ -232,6 +232,9 @@ function typeTS(type: TypeChamp): string {
     case 'donnee':
       // Une donnée imbriquée n'existe que dans une source, jamais dans un serveur.
       return 'unknown';
+    case 'fichier':
+      // La clé de rangement (disque ou seau) ne sort jamais : les réponses donnent l'adresse à la place.
+      return 'FichierRange | undefined';
   }
 }
 
@@ -255,6 +258,7 @@ function exempleChamp(type: TypeChamp): string {
     case 'liste':
       return '[]';
     case 'donnee':
+    case 'fichier':
       return 'null';
   }
 }
@@ -908,7 +912,7 @@ const VERIFIER = `/**
  */
 import type { Filtres } from './stockage.js';
 
-export type TypeChamp = 'texte' | 'nombre' | 'booleen' | 'date' | 'image' | { liste: TypeChamp };
+export type TypeChamp = 'texte' | 'nombre' | 'booleen' | 'date' | 'image' | 'fichier' | { liste: TypeChamp };
 export type Schema = Record<string, TypeChamp>;
 
 const NOMS: Record<string, string> = {
@@ -917,6 +921,7 @@ const NOMS: Record<string, string> = {
   booleen: 'vrai ou faux (true ou false)',
   date: 'une date (par exemple 2026-01-31)',
   image: 'une image PNG, JPEG ou WebP de moins de 70 Ko (choisie dans la page), une adresse https://…, ou vide',
+  fichier: 'un fichier, envoyé en formulaire (multipart/form-data) à la création',
 };
 
 /** Une image reçue : réduite par la page, gardée telle quelle (data:…;base64), ou l'adresse d'une image en ligne. */
@@ -1001,9 +1006,12 @@ export function verifierEnvoi(
     if (cle === 'id') return { erreur: "l'identifiant est donné par le serveur : ne l'envoie pas" };
     if ((complet && regles.duServeur?.includes(cle)) || regles.fixes?.includes(cle)) return { erreur: \`le champ « \${cle} » est donné par le serveur : ne l'envoie pas\` };
     if (!Object.hasOwn(schema, cle)) return { erreur: \`le champ « \${cle} » n'existe pas. Champs : \${champs.join(', ')}\` };
+    if (schema[cle] === 'fichier') return { erreur: \`le champ « \${cle} » est un fichier : il s'envoie en formulaire (multipart/form-data), à la création, et ne se change pas ensuite\` };
   }
   const valeur: Record<string, unknown> = {};
   for (const champ of champs) {
+    // Le fichier est reçu à part (formulaire, src/humalis/fichiers.ts), jamais dans le JSON.
+    if (schema[champ] === 'fichier') continue;
     const recu = (corps as Record<string, unknown>)[champ];
     if (recu === undefined) {
       if (complet && !regles.duServeur?.includes(champ)) return { erreur: \`le champ « \${champ} » manque\` };
@@ -1059,8 +1067,8 @@ export function lireFiltres(schema: Schema, requete: Record<string, unknown>): F
       if (cle === 'depuis') filtres.depuis = entier(brut);
       continue;
     }
-    // Une image ou une liste ne se compare pas dans une adresse.
-    if (typeof type === 'object' || type === 'image') continue;
+    // Une image, un fichier ou une liste ne se compare pas dans une adresse.
+    if (typeof type === 'object' || type === 'image' || type === 'fichier') continue;
     const texte = seul(brut);
     if (texte === undefined) return null;
     if (type === 'nombre') {
@@ -1366,9 +1374,18 @@ export const SCHEMA_${simplifier(d.nom).toUpperCase()}: Schema = {
 ${schema}
 };`;
   });
+  const avecFichiers = serveur.donnees.some((d) => d.champs.some((c) => c.type.genre === 'fichier'));
   return `// Produit par Humalis : les données du serveur « ${serveur.nom} ».
 import type { Schema } from './humalis/verifier.js';
-
+${avecFichiers ? `
+/** Un fichier reçu : son nom, son type et sa taille ; « cle » le retrouve sur le disque ou dans le seau, et ne sort jamais. */
+export interface FichierRange {
+  nom: string;
+  type: string;
+  taille: number;
+  cle: string;
+}
+` : ''}
 ${blocs.join('\n\n')}
 `;
 }

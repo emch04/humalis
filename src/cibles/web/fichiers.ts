@@ -166,16 +166,49 @@ export default function ChoixFichier({ libelle, valeur, onChange, familles, maxi
 }
 `;
 
-/** `televerser.ts` : l'envoi d'un fichier à une source, avec sa progression. */
-export const TELEVERSER_TS = `import { SOURCES, REPOS, type EtatRequete } from './sources';
+/**
+ * `televerser.ts` : l'envoi d'un fichier à une source, ou à une route du serveur du projet, avec sa progression.
+ * Sans source déclarée, le fichier n'importe rien de `sources.ts` (qui n'existe pas alors).
+ */
+export function televerserTs(avecSources: boolean): string {
+  const entete = avecSources
+    ? `import { SOURCES, REPOS, type EtatRequete } from './sources';`
+    : `/** L'état de la requête qui remplit une variable. */
+export interface EtatRequete {
+  statut: 'repos' | 'chargement' | 'erreur' | 'introuvable';
+  message: string;
+}
+
+const REPOS: EtatRequete = { statut: 'repos', message: '' };
+const SOURCES: Record<string, Destination> = {};`;
+  return TELEVERSER_TS.replace("import { SOURCES, REPOS, type EtatRequete } from './sources';", entete);
+}
+
+const TELEVERSER_TS = `import { SOURCES, REPOS, type EtatRequete } from './sources';
 import type { FichierChoisi } from './choix-fichier';
 
+/** Où part l'envoi : une source déclarée, ou le serveur du projet. */
+interface Destination {
+  base: string;
+  session: boolean;
+  enveloppe?: string;
+  erreur?: string;
+  entetes: Record<string, string>;
+  jeton?: { valeur: string; place: { genre: 'autorisation' } | { genre: 'entete' | 'parametre'; nom: string } };
+  delai: number;
+}
+
+/** Le serveur du projet : la même origine par défaut, ou VITE_HUMALIS_SERVEUR ; sa session et son jeton CSRF. */
+const SERVEUR_DU_PROJET: Destination = { base: import.meta.env.VITE_HUMALIS_SERVEUR ?? '', session: true, entetes: {}, delai: 30, erreur: 'erreur' };
+
 export interface OptionsEnvoi {
-  /** La source déclarée dans le programme (« de la source "boutique" »). */
-  source: string;
+  /** La source déclarée dans le programme (« de la source "boutique" ») ; sans elle, le serveur du projet. */
+  source?: string;
   /** Le fichier seul comme corps ; sinon un formulaire sous le nom \`champ\`. */
   corpsBrut?: boolean;
   champ?: string;
+  /** Les autres champs de la fiche (serveur du projet), dans le même formulaire : un texte tel quel, le reste en JSON. */
+  champs?: Record<string, unknown>;
   /** Reçoit 0 à 100 pendant l'envoi. */
   progression?: (pourcent: number) => void;
   /** Reçoit l'état de la requête : la page lit « adresse est en chargement ». */
@@ -193,7 +226,7 @@ function suivre(valeur: unknown, chemin?: string): unknown {
 
 /** Une seule requête XHR : la progression de l'envoi, puis la réponse. */
 function envoyerUn(fichier: FichierChoisi, adresse: string, options: OptionsEnvoi, avancer: (fraction: number) => void): Promise<unknown> {
-  const source = SOURCES[options.source];
+  const source = options.source === undefined ? SERVEUR_DU_PROJET : SOURCES[options.source];
   return new Promise((resolve, reject) => {
     const parametres = new URLSearchParams();
     if (source.jeton?.place.genre === 'parametre') parametres.set(source.jeton.place.nom, source.jeton.valeur);
@@ -216,6 +249,10 @@ function envoyerUn(fichier: FichierChoisi, adresse: string, options: OptionsEnvo
       corps = fichier.brut;
     } else {
       corps = new FormData();
+      // Les autres champs d'abord : le serveur les a déjà quand le fichier arrive.
+      for (const [nom, valeur] of Object.entries(options.champs ?? {})) {
+        if (valeur !== null && valeur !== undefined) corps.append(nom, typeof valeur === 'string' ? valeur : JSON.stringify(valeur));
+      }
       corps.append(options.champ ?? 'fichier', fichier.brut, fichier.nom);
     }
 
@@ -255,7 +292,7 @@ function messageDe(erreur: { code: number; message: string }): string {
  */
 export async function televerser<T>(choisi: any, adresse: string, options: OptionsEnvoi, actuelle: T): Promise<T> {
   const fichiers: FichierChoisi[] = Array.isArray(choisi) ? choisi : choisi ? [choisi] : [];
-  const source = SOURCES[options.source];
+  const source = options.source === undefined ? SERVEUR_DU_PROJET : SOURCES[options.source];
   if (fichiers.length === 0) {
     if (!options.silencieux) options.message?.("Choisissez d'abord un fichier.", 'erreur');
     options.suivi?.({ statut: 'erreur', message: "Choisissez d'abord un fichier." });
@@ -268,7 +305,8 @@ export async function televerser<T>(choisi: any, adresse: string, options: Optio
     for (const [i, fichier] of fichiers.entries()) {
       const brut = await envoyerUn(fichier, adresse, options, (fraction) => options.progression?.(Math.round(((i + fraction) / fichiers.length) * 100)));
       const valeur = suivre(brut, source.enveloppe);
-      reponses.push(valeur !== null && typeof valeur === 'object' && 'fichier' in valeur ? (valeur as { fichier: unknown }).fichier : valeur);
+      // Le serveur du projet répond la fiche créée, telle quelle (son champ peut s'appeler « fichier »).
+      reponses.push(options.source !== undefined && valeur !== null && typeof valeur === 'object' && 'fichier' in valeur ? (valeur as { fichier: unknown }).fichier : valeur);
     }
     options.progression?.(100);
     options.suivi?.(REPOS);

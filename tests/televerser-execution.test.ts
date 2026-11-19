@@ -3,7 +3,7 @@ import { mkdtempSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
-import { TELEVERSER_TS } from '../src/cibles/web/fichiers.js';
+import { televerserTs } from '../src/cibles/web/fichiers.js';
 
 /** Le code produit, compilé tel quel puis exécuté face à un faux XMLHttpRequest. */
 let televerser: (choisi: unknown, adresse: string, options: Record<string, unknown>, actuelle: unknown) => Promise<unknown>;
@@ -56,7 +56,7 @@ beforeAll(async () => {
 export const SOURCES = { boutique: { base: 'http://api.test', session: true, enveloppe: 'data', erreur: 'message', entetes: { 'X-App': 'oui' }, jeton: undefined, essais: 2, delai: 10, cache: 0 } };`;
   writeFileSync(join(dossier, 'sources.ts'), sources);
   // Node retire les types tout seul : le code produit est exécuté tel qu'il est écrit.
-  writeFileSync(join(dossier, 'televerser.ts'), TELEVERSER_TS.replace("'./sources'", "'./sources.ts'"));
+  writeFileSync(join(dossier, 'televerser.ts'), televerserTs(true).replace("'./sources'", "'./sources.ts'"));
   (globalThis as any).XMLHttpRequest = FauxXHR;
   (globalThis as any).document = { cookie: 'a=1; astratra_csrf=jeton%20csrf' };
   (globalThis as any).FormData = class {

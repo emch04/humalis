@@ -25,7 +25,7 @@ import { estMot } from './miseEnPage.js';
 import { analyserStylePropre, estSurPlateforme, analyserSurPlateforme, estStylePlateforme, lireStylePlateforme, lirePlateforme, estSurAppareil, analyserSurAppareil, estDisposition, analyserDisposition, analyserSansDisposition } from './miseEnPage.js';
 import { estCarte, estMarqueur, analyserCarte, analyserMarqueur } from './carte.js';
 import { lireElementEcran, estFilAriane, GENRES_AVEC_TITRE } from './elements.js';
-import { estChoixFichier, analyserChoixFichier, estEnvoiFichier, analyserEnvoiFichier } from './fichier.js';
+import { estChoixFichier, analyserChoixFichier, estEnvoiFichier, analyserEnvoiFichier, analyserTypeFichier } from './fichier.js';
 import { estGraphique, analyserGraphique, estSerieSeule, refuserSerieSeule } from './medias.js';
 import { estTheme, analyserTheme, estChangerTheme, analyserChangerTheme } from './theme.js';
 import { analyserAUneSuite, analyserPhraseMorceaux, apresInstruction, lireMorceau, requeteParMorceaux } from './morceaux.js';
@@ -1122,10 +1122,12 @@ export function analyserTypeChamp(flux: FluxTokens, ouverte = false): TypeChamp 
   if (mot === 'liste') return { genre: 'liste', de: analyserTypeChamp(flux, ouverte) };
   // « photo : image » : une image envoyée depuis la page (un fichier choisi), gardée par le serveur.
   if (mot === 'image' && !ouverte) return { genre: 'texte', image: true };
+  // « tome : fichier accepte ".cbz" avec maximum 500 Mo » : un fichier reçu et rangé par le serveur.
+  if (mot === 'fichier' && !ouverte) return analyserTypeFichier(flux);
   // Dans une source, un autre nom est une autre donnée de la même source (un objet imbriqué).
   if (ouverte && estUnNom(token)) return { genre: 'donnee', nom: token.original ?? token.valeur };
   throw new ErreurSyntaxique(
-    `« ${token.original ?? token.valeur} » n'est pas un type de champ. Types possibles : texte, nombre, booleen, date, image, liste de …`,
+    `« ${token.original ?? token.valeur} » n'est pas un type de champ. Types possibles : texte, nombre, booleen, date, image, fichier, liste de …`,
     token.ligne,
   );
 }
@@ -2714,7 +2716,7 @@ function analyserAction(
 
   if (debut.valeur === 'envoyer') {
     // « envoyer fichier photo vers … » ; sinon « envoyer requete vers … ».
-    if (estEnvoiFichier(flux)) return analyserEnvoiFichier(flux, debut.ligne);
+    if (estEnvoiFichier(flux)) return analyserEnvoiFichier(flux, debut.ligne, analyserExpression);
     return analyserRequete(flux, debut.ligne);
   }
 

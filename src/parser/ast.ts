@@ -287,7 +287,13 @@ export type TypeChamp =
   | { genre: 'date' }
   | { genre: 'liste'; de: TypeChamp }
   /** Une autre donnée de la même source (« variants : liste de variante ») : un objet imbriqué. */
-  | { genre: 'donnee'; nom: string };
+  | { genre: 'donnee'; nom: string }
+  /**
+   * « fichier : fichier accepte ".cbz", ".pdf" avec maximum 500 Mo » : un fichier reçu et rangé par le serveur.
+   * `accepte` : les familles écrites (images, pdf…) ; `extensions` : celles écrites avec leur point ; `octets` : le
+   * maximum (obligatoire, vérifié par l'analyse).
+   */
+  | { genre: 'fichier'; accepte: string[]; extensions: string[]; octets?: number };
 
 /** « donnee produit : », avec un champ typé par ligne. */
 /** Une valeur écrite dans le serveur : un texte, un nombre, vrai ou faux, ou la date du jour. */
@@ -925,7 +931,7 @@ export interface EnvoiFichier {
   type: 'EnvoiFichier';
   /** La variable qui contient le fichier choisi. */
   variable: string;
-  /** La route : celle de la source, ou (refusé pour l'instant) du serveur du fichier. */
+  /** La route : celle de la source, ou celle du serveur du projet (sans « de la source »). */
   adresse: string;
   source?: string;
   /** « en corps brut » : le fichier seul, sans formulaire. */
@@ -936,6 +942,8 @@ export interface EnvoiFichier {
   suivi?: string;
   /** « fichier dans adresse » : la variable qui reçoit la réponse de la route. */
   resultat?: string;
+  /** « avec serie = "Frieren" et numero = 1 » : les autres champs de la fiche, envoyés à côté du fichier. */
+  champs?: { champ: string; valeur: Expression }[];
   ligne: number;
 }
 

@@ -4,6 +4,7 @@
  * Apple écrit du Swift lisible, celle-ci écrit du C# lisible, qui se compile aussi sur
  * macOS et Linux (`dotnet build`), et se publie en un seul fichier .exe.
  */
+import { refusDesEnvoisAuServeur } from '../commun/envois-serveur.js';
 import { camel as camelJson } from '../web/noms.js';
 import { refusStyleConditionnel, stylesConditionnels } from '../commun/styles-conditionnels.js';
 import { limitesCsharp } from '../commun/limites-natives.js';
@@ -69,6 +70,8 @@ const LARGEURS: Record<ThemeRI['largeur'], number> = { etroite: 576, normale: 76
 /** Ce qui n'a pas d'équivalent ici : la compilation le dit, plutôt que de produire quelque chose de faux. */
 function verifier(application: Application, options: OptionsWindows): { diagnostics: Diagnostic[]; natifs: Map<string, VueNatifCs> } {
   const d: Diagnostic[] = [];
+  // « envoyer fichier … vers "tomes" » vers le serveur du projet : pas encore envoyé par l'application native.
+  d.push(...refusDesEnvoisAuServeur(application, 'Windows'));
   const natifs = new Map<string, VueNatifCs>();
   const refuser = (ligne: number, message: string) => d.push({ gravite: 'erreur', ligne, message });
   for (const c of application.composantsReact) {

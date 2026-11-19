@@ -4,6 +4,7 @@
  * vrais types Swift ; seul ce que le compilateur ne peut pas connaître passe
  * par `ValeurHumalis`.
  */
+import { TYPE_FICHIER_DU_SERVEUR } from '../../analyse/fichiers.js';
 import type { Application, PartieVariable, PartiesTexte, Test, TypeChamp, TypeValeur, Valeur } from '../../ri/types.js';
 import { estCombine } from '../../ri/types.js';
 import { chaineSwift, cleJson, echapper, nomSwift, nomType } from './noms.js';
@@ -75,6 +76,9 @@ export class Types {
         return NOMBRE;
       case 'booleen':
         return BOOLEEN;
+      case 'fichier':
+        // « fichier : fichier … » : la fiche lue a nom, type, taille et adresse.
+        return TYPE_FICHIER_DU_SERVEUR;
       default:
         return TEXTE;
     }

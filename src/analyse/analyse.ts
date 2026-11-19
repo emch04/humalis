@@ -78,7 +78,7 @@ import { verifierAccessibilite, verifierContrasteDuTheme } from './accessibilite
 import { niveauxDesSousTitres } from './niveaux.js';
 import { verifierElementEcran, verifierBlocEcran, type Signaler } from './ecran.js';
 import { connaitreIconesDessinees } from '../vocabulaire/icones.js';
-import { verifierChoixFichier, verifierEnvoiFichier, typeFichierChoisi, aUnApercu, recenserFichiers, recenserCaptures, type FichiersDeLaPage } from './fichiers.js';
+import { verifierChoixFichier, verifierEnvoiFichier, typeFichierChoisi, aUnApercu, recenserFichiers, recenserCaptures, TYPE_FICHIER_DU_SERVEUR, type FichiersDeLaPage } from './fichiers.js';
 import { verifierCarte, verifierMarqueur } from './carte.js';
 import { verifierMouvement, verifierDefilementsDeLaPage, verifierImage, verifierAudio, verifierVideo, verifierVueWeb, verifierPrioritairesDeLaPage, verifierGraphique, verifierDossiersMedias } from './medias.js';
 import { DEVISES } from '../cibles/format.js';
@@ -132,7 +132,9 @@ export interface ResultatAnalyse {
   champs: Map<Expression, string>;
   /** L'adresse réelle d'une requête vers une route du serveur (« /api/produits »). */
   /** L'adresse réelle (« /api/produits ») d'une requête, d'une modification ou d'une suppression. */
-  adressesRequetes: Map<Requete | Suppression | Modification | TelechargementBon | FaireAction | TelechargementDocument | Paiement, string>;
+  adressesRequetes: Map<Requete | Suppression | Modification | TelechargementBon | FaireAction | TelechargementDocument | Paiement | EnvoiFichier, string>;
+  /** « envoyer fichier … vers "tomes" » vers le serveur du projet : le nom du champ fichier de la donnée de la route. */
+  champsDesEnvois: Map<EnvoiFichier, string>;
   /** Les « {…} » qui sont des calculs : « {nombre de panier} ». */
   expressions: Map<PartieChaine, Expression>;
   /** Les routes (adresse normalisée) dont une page télécharge le bon : le serveur produit ne sert que celles-là. */
@@ -338,6 +340,7 @@ export function analyserSens(programme: Programme, classesCss?: Set<string>): Re
     etatsLus: new Map(),
     reglesOperations: new Map(),
     adressesRequetes: new Map(),
+    champsDesEnvois: new Map(),
     formats: new Map(),
     majuscules: new Set(),
     pluriels: new Map(),
@@ -1605,9 +1608,41 @@ class AnalysePage {
   /** « envoyer fichier photo vers "…" de la source "…" » : voir `analyse/fichiers.ts`. */
   private envoiFichier(envoi: EnvoiFichier): void {
     const typeDe = (nom: string, ligne: number) => this.variable(nom, ligne)?.type;
-    verifierEnvoiFichier(envoi, { fichiers: this.fichiers, captures: this.captures, sources: this.liens.sources, typeDe }, this.signaler());
+    const serveurDuProjet = this.liens.routes.size > 0;
+    verifierEnvoiFichier(envoi, { fichiers: this.fichiers, captures: this.captures, sources: this.liens.sources, typeDe, serveurDuProjet }, this.signaler());
+    if (envoi.source === undefined && serveurDuProjet && !estPieceDeDiscussion(envoi.adresse)) this.envoiFichierAuServeur(envoi);
     // La réponse peut être suivie comme celle d'une requête : « adresse est en chargement », « erreur de adresse ».
     if (envoi.resultat !== undefined) this.ciblesSources.add(envoi.resultat);
+  }
+
+  /** « envoyer fichier choisi vers "tomes" avec serie = … » : une route du serveur du projet, dont la donnée a un champ fichier. */
+  private envoiFichierAuServeur(envoi: EnvoiFichier): void {
+    const route = this.routeDe(envoi);
+    if (!route) return;
+    const champFichier = route.donnee.champs.find((c) => c.type.genre === 'fichier');
+    if (!champFichier) {
+      this.erreur(`la donnée « ${route.donnee.nom} » de la route « ${route.adresse} » n’a pas de champ fichier : ajoutez-en un, par exemple fichier : fichier accepte pdf avec maximum 20 Mo.`, envoi.ligne);
+      return;
+    }
+    this.resultat.champsDesEnvois.set(envoi, champFichier.nom);
+    if (envoi.corpsBrut || envoi.champ !== undefined) {
+      this.erreur(`« en corps brut » et « sous le nom » règlent l’envoi vers une source : le serveur du projet reçoit le fichier sous le nom de son champ, « ${champFichier.nom} ».`, envoi.ligne);
+    }
+    for (const { champ, valeur } of envoi.champs ?? []) {
+      const type = this.typeDe(valeur);
+      if (champ === champFichier.nom) this.erreur(`« ${champ} » est le fichier envoyé : retirez-le de « avec », il part déjà avec envoyer fichier ${envoi.variable}.`, envoi.ligne);
+      else this.verifierChampEnvoye(route, champ, valeur, type, envoi.ligne);
+    }
+    // La réponse : la fiche créée, avec son fichier (nom, type, taille, adresse).
+    if (envoi.resultat !== undefined) {
+      const symbole = this.variable(envoi.resultat, envoi.ligne);
+      const type: TypeValeur = { genre: 'donnee', nom: route.donnee.nom };
+      if (symbole && !estConnu(symbole.type)) {
+        symbole.type = type;
+        if (symbole.origine) this.resultat.types.set(symbole.origine, type);
+      }
+    }
+    this.avertirDroits(route, 'creer', envoi.ligne);
   }
 
   /**
@@ -2662,6 +2697,8 @@ class AnalysePage {
   /** Le type d'un champ de donnée, vu depuis une page. */
   private typeDeChamp(type: TypeChamp): TypeValeur {
     if (type.genre === 'liste') return listeDe(this.typeDeChamp(type.de));
+    // « fichier : fichier … » : la page lit son nom, son type, sa taille et son adresse, jamais sa clé de rangement.
+    if (type.genre === 'fichier') return TYPE_FICHIER_DU_SERVEUR;
     if (type.genre === 'donnee') return { genre: 'donnee', nom: type.nom };
     if (type.genre === 'nombre') return NOMBRE;
     if (type.genre === 'booleen') return BOOLEEN;
@@ -2856,18 +2893,28 @@ class AnalysePage {
       }
     }
 
+    // Une fiche qui a un fichier se crée par l'envoi du fichier : le serveur attend un formulaire, pas du JSON.
+    if (envoi && route.donnee.champs.some((c) => c.type.genre === 'fichier')) {
+      this.erreur(`la donnée « ${route.donnee.nom} » a un champ fichier : une fiche se crée avec envoyer fichier … vers "${route.adresse}" avec …, qui envoie le fichier et les autres champs ensemble.`, requete.ligne);
+      return;
+    }
+
     requete.donnees.forEach((donnee, i) => {
       // « avec nom = client » : le nom donné passe avant celui de la variable.
       const cle = requete.cles?.[i] ?? (donnee.type === 'Champ' ? simplifier(donnee.nom) : donnee.type === 'Reference' ? donnee.nom : undefined);
-      if (cle === undefined) return;
-      // Seule la création est refusée : modifier reste une affaire de droits, ceux de la route.
-      const regle = route.donnee.champs.find((c) => c.nom === cle)?.regle;
-      if (regle?.genre === 'depart' || regle?.genre === 'nombreDe' || regle?.genre === 'somme') {
-        this.erreur(`le serveur décide lui-même du champ « ${cle} » de « ${route.donnee.nom} » à la création : retirez-le de cet envoi, il serait refusé.`, requete.ligne);
-      } else this.verifierChamp(route, cle, donnee, types[i], requete.ligne);
+      if (cle !== undefined) this.verifierChampEnvoye(route, cle, donnee, types[i], requete.ligne);
     });
 
     this.avertirDroits(route, envoi ? 'creer' : 'lire', requete.ligne);
+  }
+
+  /** Un champ d'une création (« envoyer requete … avec », « envoyer fichier … avec ») : ni décidé par le serveur, ni d'un autre type. */
+  private verifierChampEnvoye(route: NonNullable<ReturnType<AnalysePage['routeDe']>>, cle: string, valeur: Expression, type: TypeValeur, ligne: number): void {
+    // Seule la création est refusée : modifier reste une affaire de droits, ceux de la route.
+    const regle = route.donnee.champs.find((c) => c.nom === cle)?.regle;
+    if (regle?.genre === 'depart' || regle?.genre === 'nombreDe' || regle?.genre === 'somme') {
+      this.erreur(`le serveur décide lui-même du champ « ${cle} » de « ${route.donnee.nom} » à la création : retirez-le de cet envoi, il serait refusé.`, ligne);
+    } else this.verifierChamp(route, cle, valeur, type, ligne);
   }
 
   /** Une valeur lue « avec id » désigne un élément par un texte (l'identifiant, le numéro…). */
@@ -3025,7 +3072,13 @@ class AnalysePage {
         for (const v of valeur) visiter(v);
         return;
       }
-      const noeud = valeur as Partial<Requete> & { type?: string };
+      const noeud = valeur as Omit<Partial<Requete>, 'type'> & { type?: string };
+      // « envoyer fichier … vers "tomes" … fichier dans tome » : la fiche créée.
+      if (noeud.type === 'EnvoiFichier' && (noeud as Partial<EnvoiFichier>).resultat === nom && noeud.source === undefined && noeud.adresse !== undefined) {
+        const route = this.liens.routes.get(adresseNormalisee(noeud.adresse));
+        if (route?.donnee.champs.some((c) => c.type.genre === 'fichier')) trouve = { genre: 'donnee', nom: route.donnee.nom };
+        return;
+      }
       if (noeud.type === 'Requete' && noeud.resultat === nom && noeud.source === undefined && noeud.filtrant === undefined && noeud.adresse !== undefined) {
         const route = this.liens.routes.get(adresseNormalisee(noeud.adresse));
         const seul = noeud.donnees?.[0];
@@ -3042,7 +3095,7 @@ class AnalysePage {
     return trouve;
   }
 
-  private routeDe(operation: Requete | Suppression | Modification) {
+  private routeDe(operation: Requete | Suppression | Modification | EnvoiFichier) {
     const route = this.liens.routes.get(adresseNormalisee(operation.adresse));
     if (!route) {
       this.erreur(
@@ -3069,6 +3122,9 @@ class AnalysePage {
         `la donnée « ${route.donnee.nom} » n'a pas de champ « ${cle} ». Champs : ${route.donnee.champs.map((c) => c.nom).join(', ')}.${cle === 'id' ? ' Pour lire une fiche par son identifiant, écrivez : avec id valeur dans fiche.' : proposerNom(cle, route.donnee.champs.map((c) => c.nom))}`,
         ligne,
       );
+    } else if (champ.type.genre === 'fichier') {
+      // « modifier t dans "tomes" avec fichier = … » : le fichier arrive par un envoi, à la création seulement.
+      this.erreur(`le fichier d’une fiche ne se change pas : supprimez la fiche, puis envoyez-en une nouvelle avec envoyer fichier … vers "${route.adresse}".`, ligne);
     } else if (champ.type.genre === 'texte' && champ.type.image && compatibles(typeFichierChoisi(false), type)) {
       // « photo : image » reçoit un fichier choisi dans la page : une image, réduite avant l'envoi.
       const choisi = valeur.type === 'Reference' ? this.fichiers.get(valeur.nom) : undefined;
@@ -3393,6 +3449,9 @@ function nomsLus(test: Test): string[] {
   lire(test.droite);
   return noms;
 }
+
+/** « envoyer fichier … vers "api/discussions_…_pieces" » : la pièce jointe d'une discussion, reçue par le temps réel. */
+const estPieceDeDiscussion = (adresse: string): boolean => /^api\/discussions_[a-z0-9_]+_pieces$/.test(adresse);
 
 /** Les variables changées par des instructions (changer, ajouter, retirer, une réponse de requête), blocs compris. */
 function nomsChanges(instructions: Instruction[], noms = new Set<string>()): Set<string> {
