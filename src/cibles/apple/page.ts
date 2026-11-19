@@ -1499,7 +1499,7 @@ export class GenerateurPage implements HotePage {
         return;
       }
       case 'progression':
-        e.ligne(`ProgressionHumalis(valeur: ${this.valeurs.nombre(noeud.contenu)}, maximum: ${r.pourcentage ? 100 : (noeud.maximum ?? 100)}, description: ${description}, pourcentage: ${r.pourcentage ?? false})`);
+        e.ligne(`ProgressionHumalis(valeur: ${this.valeurs.nombre(noeud.contenu)}, maximum: ${noeud.maximumValeur ? this.valeurs.nombre(noeud.maximumValeur) : r.pourcentage ? 100 : (noeud.maximum ?? 100)}, description: ${description}, pourcentage: ${r.pourcentage ?? false})`);
         this.modifieurs(e, noeud.options, 'bloc', [id]);
         return;
       case 'chargement':

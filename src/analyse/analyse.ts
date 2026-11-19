@@ -1494,6 +1494,12 @@ class AnalysePage {
     }
     // « avec style "allume" si nuit » : la condition se vérifie comme celle de « avec desactive si … ».
     for (const { si } of element.stylesSi ?? []) this.comparaison(si);
+    // « progression lus avec maximum serie.tomes » : un nombre lu dans une valeur, pour une progression seulement.
+    if (element.maximumValeur) {
+      const type = this.typeDe(element.maximumValeur);
+      if (element.element !== 'progression') this.erreur('« maximum » prend ici un nombre écrit (maximum 10) : seule une progression lit son maximum dans une valeur.', element.ligne);
+      else if (estConnu(type) && type.genre !== 'nombre') this.erreur(`le maximum d'une progression est un nombre : ${decrire(element.maximumValeur)} est ${decrireType(type)}.`, element.ligne);
+    }
     if (element.nouvelOnglet && element.element !== 'lien') {
       this.erreur(`« avec nouvel onglet » s'applique à un lien, pas à un ${element.element}.`, element.ligne);
     }

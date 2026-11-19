@@ -942,8 +942,11 @@ export class GenerateurPage implements HoteActions {
         return;
       }
       case 'progression': {
-        const max = nombreKt(noeud.maximum ?? 100);
-        e.ligne(`LinearProgressIndicator(progress = { (${this.valeurs.n(contenu)} / ${max}).toFloat().coerceIn(0f, 1f) }, modifier = Modifier.fillMaxWidth()${m})`);
+        // « avec maximum serie.tomes » : le maximum suit la valeur ; 0 (une série sans tome) laisse la barre vide.
+        const progres = noeud.maximumValeur
+          ? `val m = ${this.valeurs.n(noeud.maximumValeur)}; (if (m > 0) ${this.valeurs.n(contenu)} / m else 0.0).toFloat().coerceIn(0f, 1f)`
+          : `(${this.valeurs.n(contenu)} / ${nombreKt(noeud.maximum ?? 100)}).toFloat().coerceIn(0f, 1f)`;
+        e.ligne(`LinearProgressIndicator(progress = { ${progres} }, modifier = Modifier.fillMaxWidth()${m})`);
         return;
       }
       case 'chargement':

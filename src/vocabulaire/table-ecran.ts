@@ -312,7 +312,7 @@ export const ENTREES_ECRAN: readonly EntreeVocabulaire[] = [
   }),
   elementEcran({
     mot: 'progression',
-    description: 'Une barre de progression : « progression 40 » (sur 100), « progression 3 avec maximum 5 ». « progression rien » est une barre qui avance sans fin.',
+    description: 'Une barre de progression : « progression 40 » (sur 100), « progression 3 avec maximum 5 », ou un maximum lu dans une valeur : « progression lus avec maximum serie.tomes ». « progression rien » est une barre qui avance sans fin.',
     exemple: PAGE('    variable envoi = 40\n    progression envoi avec maximum 100 et pourcentage'),
     web: '<progress value max>',
     statique: '<progress value max>',

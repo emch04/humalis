@@ -2181,6 +2181,7 @@ class GenerateurEcran {
       ...(noeud.reglages.photo ? { photo: expression(noeud.reglages.photo, this.contexte) } : {}),
       ...(noeud.minimum !== undefined ? { minimum: noeud.minimum } : {}),
       ...(noeud.maximum !== undefined ? { maximum: noeud.maximum } : {}),
+      ...(noeud.maximumValeur ? { maximumExpression: expression(noeud.maximumValeur, this.contexte) } : {}),
       ...(variable ? { variable } : {}),
       ...(noeud.fichier ? { fichier: noeud.fichier } : {}),
       ...(noeud.genre === 'audio' || noeud.genre === 'video' ? { audio: this.audio(noeud) } : {}),

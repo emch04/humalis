@@ -711,6 +711,41 @@ page "lecteur" :
             texte "Aucune note"
 `),
     'se règle sur un bloc, une ligne, une colonne, une grille ou une section'),
+  e('maximum-valeur-hors-progression', 'sens', 'Un maximum lu dans une valeur ailleurs que sur une progression',
+    'Une progression peut lire son maximum dans une variable ou une donnée (le nombre de tomes d’une série). Les étoiles, le compteur et les champs prennent un nombre écrit.',
+    'Écris le nombre : etoiles note avec maximum 10.',
+    p(`
+page "avis" :
+    titre "Avis"
+    variable note = 4
+    variable plafond = 5
+    etoiles note avec maximum plafond
+`),
+    p(`
+page "avis" :
+    titre "Avis"
+    variable note = 4
+    etoiles note avec maximum 5
+`),
+    'seule une progression lit son maximum dans une valeur'),
+  e('maximum-progression-pas-nombre', 'sens', 'Le maximum d’une progression qui n’est pas un nombre',
+    'Le maximum d’une progression dit quand la barre est pleine : c’est un nombre, écrit ou lu dans une variable ou une donnée.',
+    'Donne un nombre : progression lus avec maximum serie.tomes, où tomes est un nombre.',
+    p(`
+page "fiche" :
+    titre "Fiche"
+    variable lus = 4
+    variable tomes = "treize"
+    progression lus avec maximum tomes
+`),
+    p(`
+page "fiche" :
+    titre "Fiche"
+    variable lus = 4
+    variable tomes = 13
+    progression lus avec maximum tomes
+`),
+    'le maximum d\'une progression est un nombre'),
   e('bouton-icone-sans-nom', 'grammaire', 'Un bouton à icône seule sans nom',
     'Un bouton qui ne montre qu\'une icône a besoin d\'un nom : c\'est ce que lit le lecteur d\'écran, et ce que vise « quand l\'utilisateur clique sur ».',
     'Ajoute le nom : bouton icone "fermer" avec nom "Fermer la fenêtre".',

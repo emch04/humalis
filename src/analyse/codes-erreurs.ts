@@ -801,6 +801,8 @@ export const CODES_DES_GABARITS: readonly (readonly [string, string])[] = [
   ["le dossier «…» est introuvable (il est cherché à côté du programme).", "HUM-0814"],
   ["le dossier «…» a plus de 0 médias ou plus de 0 Mo : c'est trop lourd à livrer avec le site et les applications. Gardez dans ce dossier les fichiers que les pages montrent, et servez les autres depuis un serveur.", "HUM-0815"],
   ["«…» se règle sur un bloc, une ligne, une colonne, une grille ou une section, pas sur des onglets : posez-le sur un bloc à l'intérieur.", "HUM-0816"],
+  ["«…» prend ici un nombre écrit (maximum 0) : seule une progression lit son maximum dans une valeur.", "HUM-0817"],
+  ["le maximum d'une progression est un nombre : «…» est un texte.", "HUM-0818"],
 ];
 
 export const CODES_DES_MOTIFS: readonly (readonly [string, string])[] = [
@@ -855,6 +857,7 @@ export const CODES_DES_MOTIFS: readonly (readonly [string, string])[] = [
   ["une ligne du bloc « langues » est le nom d'une langue", "HUM-0598"],
   ["« selecteur de langue » demande un bloc « langues : »", "HUM-0618"],
   ["Une adresse vers un service vidéo peut convenir mieux", "HUM-0769"],
+  ["seule une progression lit son maximum dans une valeur", "HUM-0817"],
   ["se passe d'un en-tête, mais l'application n'en a pas", "HUM-0120"],
   ["un composant ne peut pas être créé dans un événement", "HUM-0142"],
   ["une durée s'écrit avec un nombre entier et une unité", "HUM-0198"],
@@ -952,6 +955,7 @@ export const CODES_DES_MOTIFS: readonly (readonly [string, string])[] = [
   ["une mini-application montre une seule page", "HUM-0632"],
   ["la synchronisation l'y enverrait pour rien", "HUM-0653"],
   ["une vue web n’ouvre que des adresses sûres", "HUM-0802"],
+  ["le maximum d'une progression est un nombre", "HUM-0818"],
   ["s'écrit dans un événement ou une fonction", "HUM-0101"],
   ["écrivez le fournisseur : connexion google", "HUM-0147"],
   ["est un endroit de la page, pas une action", "HUM-0236"],

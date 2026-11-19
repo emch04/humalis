@@ -664,6 +664,8 @@ export type NoeudVue =
       reglages: Reglages;
       minimum?: number;
       maximum?: number;
+      /** « progression lus avec maximum serie.tomes » : le maximum lu dans une valeur. */
+      maximumValeur?: Valeur;
       /** « fichier "Choisir" dans photo … » : ce que le choix accepte et la variable qui le reçoit. */
       fichier?: ChoixFichierRI;
       /** Un audio : sa description et sa transcription, avec leurs {variables}. */

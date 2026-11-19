@@ -2361,6 +2361,14 @@ function analyserFormulaire(flux: FluxTokens): Formulaire {
   return { type: 'Formulaire', nom, ...(reglages ? { reglages } : {}), ...(classes.length > 0 ? { classes } : {}), corps: analyserBloc(flux), ligne: debut.ligne };
 }
 
+/** Un nombre écrit seul (« 10 », « -5 »), que rien ne prolonge en calcul (« 10 * 2 »). */
+function estUnNombreSeul(flux: FluxTokens, decalage: number): boolean {
+  const debut = flux.regarder(decalage).type === 'PONCTUATION' && flux.regarder(decalage).valeur === '-' ? decalage + 1 : decalage;
+  if (flux.regarder(debut).type !== 'NOMBRE') return false;
+  const suite = flux.regarder(debut + 1);
+  return !(suite.type === 'PONCTUATION' && ['+', '-', '*', '/', '%'].includes(suite.valeur));
+}
+
 /** « minimum 1 », « maximum -5 » : un nombre entier, peut-être négatif. */
 const GENRES_BLOC: GenreBloc[] = ['section', 'bloc', 'ligne', 'colonne', 'grille', 'onglets', 'onglet', 'deroulant', 'accordeon', 'carrousel', 'menu'];
 
@@ -2488,7 +2496,7 @@ function analyserElement(flux: FluxTokens, enTete?: { element: NomElement; ligne
   let nom: string | undefined;
   let ancre: string | undefined;
   let nouvelOnglet = false;
-  const saisie: Pick<Element, 'obligatoire' | 'indice' | 'indiceTexte' | 'valeur' | 'minimum' | 'maximum' | 'raccourci' | 'annonce' | 'desactive' | 'stylesSi'> = {};
+  const saisie: Pick<Element, 'obligatoire' | 'indice' | 'indiceTexte' | 'valeur' | 'minimum' | 'maximum' | 'maximumValeur' | 'raccourci' | 'annonce' | 'desactive' | 'stylesSi'> = {};
   let niveau: number | undefined;
   if (flux.accepter('MOT_CLE', 'avec')) {
     do {
@@ -2544,6 +2552,10 @@ function analyserElement(flux: FluxTokens, enTete?: { element: NomElement; ligne
         // « champ "Nom" avec valeur nom » : ce que le champ contient au départ.
         flux.avancer();
         saisie.valeur = analyserExpression(flux);
+      } else if (option === 'maximum' && (commenceUneValeur(flux.regarder(1)) || (flux.regarder(1).type === 'PONCTUATION' && flux.regarder(1).valeur === '(')) && !estUnNombreSeul(flux, 1)) {
+        // « progression lus avec maximum serie.tomes » : un maximum lu dans une valeur (l'analyse le réserve à la progression).
+        flux.avancer();
+        saisie.maximumValeur = analyserExpression(flux);
       } else if (option === 'minimum' || option === 'maximum') {
         flux.avancer();
         saisie[option] = lireNombre(flux, `un nombre après « ${option} » (par exemple « ${option} 1 »)`);

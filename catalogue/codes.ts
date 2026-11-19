@@ -58,6 +58,8 @@ export const CODES: Record<string, string> = {
   "style-valeur": "HUM-0046",
   "desactive-hors-bouton": "HUM-0047",
   "style-si-sur-bloc-qui-s-ouvre": "HUM-0816",
+  "maximum-valeur-hors-progression": "HUM-0817",
+  "maximum-progression-pas-nombre": "HUM-0818",
   "bouton-icone-sans-nom": "HUM-0048",
   "valeur-de-style": "HUM-0049",
   "comparaison-inconnue": "HUM-0050",

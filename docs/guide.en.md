@@ -1092,6 +1092,17 @@ page "product" :
 people rate), `compteur` (quantity stepper), `progression` (progress bar),
 `chargement` (loading indicator), `code qr` (QR code).
 
+A progress bar's `maximum` can come from a value: a variable, a record's field
+or a calculation. The bar follows that value; a maximum of 0 leaves it empty.
+
+```humalis
+page "series" :
+    variable series = fiche avec title "Frieren" et volumes 13
+    variable read = 4
+    titre "Frieren"
+    progression read avec maximum series.volumes et pourcentage et description "Volumes read"
+```
+
 An avatar that has a `nom` (name) can be clicked: it becomes a button, and a
 screen reader reads that name. The event targets the name.
 

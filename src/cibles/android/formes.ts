@@ -169,6 +169,12 @@ function prelude(ctx: ContexteFormes, ecran: Ecran, quoi: string, e: EcrivainKot
 
 const nombreKt = (n: number): string => (Number.isInteger(n) ? `${n}.0` : String(n));
 
+/** La part remplie d'une progression, de 0 à 1 ; un maximum lu dans une valeur qui vaut 0 laisse la barre vide. */
+function fractionKt(valeur: string, maximumLu: string | undefined, maximum: number | undefined): string {
+  if (maximumLu !== undefined) return `(${maximumLu}).let { m -> if (m > 0) (${valeur} / m).coerceIn(0.0, 1.0) else 0.0 }`;
+  return `(${valeur} / ${nombreKt(maximum ?? 100)}).coerceIn(0.0, 1.0)`;
+}
+
 /** La vue d'un widget en Glance : titres, textes, icônes, progression, lignes et colonnes, conditions et listes. */
 class VueGlance {
   private numero = 0;
@@ -203,7 +209,7 @@ class VueGlance {
       case 'widget':
         switch (n.genre) {
           case 'progression':
-            e.ligne(`LinearProgressIndicator(progress = (${this.v.n(n.contenu)} / ${nombreKt(n.maximum ?? 100)}).toFloat().coerceIn(0f, 1f), modifier = GlanceModifier.fillMaxWidth().padding(vertical = 4.dp))`);
+            e.ligne(`LinearProgressIndicator(progress = ${fractionKt(this.v.n(n.contenu), n.maximumValeur ? this.v.n(n.maximumValeur) : undefined, n.maximum)}.toFloat(), modifier = GlanceModifier.fillMaxWidth().padding(vertical = 4.dp))`);
             return;
           case 'badge':
             e.ligne(`Text(${this.v.t(n.contenu)}, style = TextStyle(fontSize = 12.sp, fontWeight = FontWeight.Medium, color = GlanceTheme.colors.onSecondaryContainer), modifier = GlanceModifier.background(GlanceTheme.colors.secondaryContainer).cornerRadius(10.dp).padding(horizontal = 8.dp, vertical = 2.dp))`);
@@ -250,7 +256,7 @@ function contenuActivite(e: EcrivainKotlin, v: Valeurs, noeuds: NoeudVue[], igno
     for (const n of liste) {
       if (n.type === 'element' && n.genre === 'titre') e.ligne(`if (titre.isEmpty()) titre = ${v.t(n.contenu)} else textes.add(${v.t(n.contenu)})`);
       else if (n.type === 'element' && (n.genre === 'texte' || n.genre === 'soustitre')) e.ligne(`textes.add(${v.t(n.contenu)})`);
-      else if (n.type === 'widget' && n.genre === 'progression') e.ligne(`progression = (${v.n(n.contenu)} / ${nombreKt(n.maximum ?? 100)}).coerceIn(0.0, 1.0)`);
+      else if (n.type === 'widget' && n.genre === 'progression') e.ligne(`progression = ${fractionKt(v.n(n.contenu), n.maximumValeur ? v.n(n.maximumValeur) : undefined, n.maximum)}`);
       else if (n.type === 'widget' && n.genre === 'badge') e.ligne(`textes.add(${v.t(n.contenu)})`);
       else if (n.type === 'bloc') parcourir(n.corps);
       else if (n.type === 'condition') {

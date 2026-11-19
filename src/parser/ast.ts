@@ -1437,6 +1437,8 @@ export interface Element {
   /** « avec minimum 1 », « avec maximum 10 » : pour un champ nombre. */
   minimum?: number;
   maximum?: number;
+  /** « progression lus avec maximum serie.tomes » : un maximum lu dans une valeur (une progression seulement). */
+  maximumValeur?: Expression;
   /** « avec raccourci "controle+k" » : la touche qui clique le bouton (ou met le focus dans le champ). */
   raccourci?: string;
   /** « avec annonce » : un lecteur d'écran lit ce texte quand il change. */

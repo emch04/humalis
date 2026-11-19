@@ -468,11 +468,14 @@ struct ProgressionHumalis: View {
     var description: String? = nil
     var pourcentage = false
 
+    /// Un maximum lu dans une valeur peut valoir 0 (une série sans tome) : la barre reste vide.
+    private var total: Double { maximum > 0 ? maximum : 1 }
+
     var body: some View {
         HStack {
-            ProgressView(value: Swift.min(Swift.max(valeur, 0), maximum), total: maximum)
+            ProgressView(value: maximum > 0 ? Swift.min(Swift.max(valeur, 0), total) : 0, total: total)
                 .accessibilityLabel(description ?? "Progression")
-            if pourcentage { Text(verbatim: "\(formaterNombre((valeur / maximum * 100).rounded())) %").font(.footnote) }
+            if pourcentage { Text(verbatim: "\(formaterNombre(maximum > 0 ? (valeur / maximum * 100).rounded() : 0)) %").font(.footnote) }
         }
     }
 }

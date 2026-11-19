@@ -38,6 +38,8 @@ export interface WidgetProduit {
   photo?: string;
   minimum?: number;
   maximum?: number;
+  /** « progression lus avec maximum serie.tomes » : le maximum, en expression. */
+  maximumExpression?: string;
   /** Étoiles modifiables, compteur, choix de fichier : la variable que l'élément change. */
   variable?: { lecture: string; setter: string };
   /** Le choix d'un fichier : ce qu'il accepte. */
@@ -136,9 +138,11 @@ export const WIDGETS_WEB: RenduWidgets = {
       }
       case 'progression': {
         const rien = w.valeur === 'null' || w.valeur === 'undefined';
-        const max = w.maximum ?? 100;
+        const max = w.maximumExpression ?? w.maximum ?? 100;
         const barre = `<progress className="humalis-progression"${rien ? '' : ` value={${w.valeur}}`} max={${max}}${description} />`;
-        const pourcentage = w.reglages.pourcentage && !rien ? `<span>{Math.round((${w.valeur} / ${max}) * 100)} %</span>` : '';
+        // Un maximum lu dans une valeur peut valoir 0 (une série sans tome) : 0 % plutôt qu'une division par zéro.
+        const pourcent = w.maximumExpression !== undefined ? `${max} > 0 ? Math.round((${w.valeur} / ${max}) * 100) : 0` : `Math.round((${w.valeur} / ${max}) * 100)`;
+        const pourcentage = w.reglages.pourcentage && !rien ? `<span>{${pourcent}} %</span>` : '';
         return pourcentage || w.classes
           ? `<div className="${cls('humalis-progression-ligne', w.classes)}">${barre}${pourcentage}</div>`
           : barre;

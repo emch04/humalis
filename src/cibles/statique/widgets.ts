@@ -60,6 +60,8 @@ export interface AideWidget {
   reglages: Reglages;
   minimum?: number;
   maximum?: number;
+  /** « progression lus avec maximum serie.tomes » : le maximum (expression JS et valeur de départ). */
+  maximumValeur?: { js: string; initial: unknown };
   /** La photo d'un avatar (expression JS et valeur de départ). */
   photo?: { js: string; initial: string };
   /** La variable liée (compteur, étoiles modifiables), en JavaScript. */
@@ -103,9 +105,13 @@ export function arbreWidget(genre: GenreWidget, a: AideWidget): Enfant {
     case 'progression': {
       const max = a.maximum ?? 100;
       const indeterminee = a.valeur.initial === null || a.valeur.initial === undefined;
+      // « avec maximum serie.tomes » : le maximum suit la valeur ; 0 (une série sans tome) donne 0 %.
+      const lu = a.maximumValeur;
+      const maxJs = lu ? lu.js : String(max);
+      const maxInitial = lu ? Number(lu.initial) || 0 : max;
       const barre = n('progress', [
         ['class', 'humalis-progression'],
-        ['max', String(max)],
+        ['max', lu ? { js: `String(${lu.js})`, initial: String(lu.initial ?? '') } : String(max)],
         ...(indeterminee ? [] : ([['value', { js: `String(${a.valeur.js})`, initial: String(a.valeur.initial) }]] as [string, Attr][])),
         ...(description ? ([['aria-label', description]] as [string, Attr][]) : []),
       ]);
@@ -115,7 +121,9 @@ export function arbreWidget(genre: GenreWidget, a: AideWidget): Enfant {
         [['class', cls('humalis-progression-ligne', a.classes)]],
         barre,
         ...(a.reglages.pourcentage && !indeterminee
-          ? [n('span', [], { js: `Math.round((${a.valeur.js} / ${max}) * 100) + ' %'`, initial: `${Math.round((Number(a.valeur.initial) / max) * 100)} %` })]
+          ? [n('span', [], lu
+              ? { js: `(${maxJs} > 0 ? Math.round((${a.valeur.js} / ${maxJs}) * 100) : 0) + ' %'`, initial: `${maxInitial > 0 ? Math.round((Number(a.valeur.initial) / maxInitial) * 100) : 0} %` }
+              : { js: `Math.round((${a.valeur.js} / ${max}) * 100) + ' %'`, initial: `${Math.round((Number(a.valeur.initial) / max) * 100)} %` })]
           : []),
       );
     }

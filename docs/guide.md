@@ -1062,6 +1062,18 @@ page "produit" :
     bouton "Ajouter au panier" avec icone "plus"
 ```
 
+Le maximum d'une progression peut venir d'une valeur : une variable, le champ
+d'une fiche ou un calcul. La barre suit cette valeur ; un maximum qui vaut 0 la
+laisse vide.
+
+```humalis
+page "fiche" :
+    variable serie = fiche avec titre "Frieren" et tomes 13
+    variable lus = 4
+    titre "Frieren"
+    progression lus avec maximum serie.tomes et pourcentage et description "Tomes lus"
+```
+
 Un avatar qui a un `nom` se clique : il devient un bouton, et c'est ce nom que
 lit le lecteur d'écran. L'événement vise ce nom.
 

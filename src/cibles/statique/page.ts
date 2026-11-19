@@ -1508,6 +1508,7 @@ ${prise}${code}}
       reglages: noeud.reglages,
       ...(noeud.minimum !== undefined ? { minimum: noeud.minimum } : {}),
       ...(noeud.maximum !== undefined ? { maximum: noeud.maximum } : {}),
+      ...(noeud.maximumValeur ? { maximumValeur: { js: expressionJs(noeud.maximumValeur, this.contexte), initial: this.initial(noeud.maximumValeur, env) } } : {}),
       ...(noeud.reglages.photo ? { photo: { js: expressionJs(noeud.reglages.photo, this.contexte), initial: this.texteInitial(noeud.reglages.photo, env) } } : {}),
       ...(noeud.contenu.type === 'variable' ? { variable: this.lu(noeud.contenu.nom) } : {}),
       ...(this.site.langues ? { langues: this.site.langues } : {}),

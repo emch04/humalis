@@ -737,6 +737,19 @@ public static class UI
         return p;
     }
 
+    /// <summary>« progression lus avec maximum serie.tomes » : le maximum suit la valeur ; 0 laisse la barre vide.</summary>
+    public static FrameworkElement Progression(Func<double> valeur, Func<double> maximum)
+    {
+        var p = new ProgressBar { Height = 6, MinWidth = 160 };
+        new Effet(() =>
+        {
+            var m = maximum();
+            p.Maximum = m > 0 ? m : 1;
+            p.Value = m > 0 ? valeur() : 0;
+        });
+        return p;
+    }
+
     public static FrameworkElement Chargement() => new ProgressBar { IsIndeterminate = true, Height = 6, MinWidth = 160, HorizontalAlignment = HorizontalAlignment.Left };
 
     public static FrameworkElement Etoiles(Func<double> note, int maximum = 5)

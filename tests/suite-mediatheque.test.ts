@@ -314,3 +314,53 @@ describe('« avec style "nuit" si nuit » sur un bloc', () => {
     ]);
   });
 });
+
+describe('« progression lus avec maximum serie.tomes » : un maximum qui vient d’une valeur', () => {
+  const source = programme(
+    'page "fiche" :',
+    '>titre "Fiche"',
+    '>variable serie = fiche avec titre "Frieren" et tomes 13',
+    '>variable lus = 4',
+    '>variable total = 13',
+    '>progression lus avec maximum serie.tomes',
+    '>progression lus avec maximum total et pourcentage',
+    '>progression lus avec maximum total * 2',
+    '>progression lus avec maximum 20',
+  );
+
+  it('passe dans la RI : un nombre écrit reste un nombre, le reste devient une valeur', () => {
+    const barres = compile(source).ecrans[0]!.vue.filter((n) => n.type === 'widget' && n.genre === 'progression');
+    expect(barres[0]).toMatchObject({ maximumValeur: { type: 'champDonnee', champ: 'tomes' } });
+    expect(barres[1]).toMatchObject({ maximumValeur: { type: 'variable', nom: 'total' } });
+    expect(barres[2]).toMatchObject({ maximumValeur: { type: 'calcul' } });
+    expect(barres[3]).toMatchObject({ maximum: 20 });
+    expect(barres[3]).not.toHaveProperty('maximumValeur');
+  });
+
+  it('suit la valeur sur chaque cible', () => {
+    const c = cibles(source);
+    for (const code of [c.web, c.bureau]) {
+      expect(code).toContain('<progress className="humalis-progression" value={lus} max={serie.tomes}');
+      expect(code).toContain('{total > 0 ? Math.round((lus / total) * 100) : 0} %');
+      expect(code).toContain('max={20}');
+    }
+    expect(c.statique).toContain("creer('progress', { class: 'humalis-progression', max: String(serie.tomes), value: String(lus) }");
+    expect(c.statique).toContain('<progress class="humalis-progression" max="13" value="4"');
+    expect(c.moteur).toMatch(/attribut\(r\[\d+\], 'max', \(\) => String\(serie\.v\.tomes\)\)/);
+    expect(c.moteur).toContain('<progress class="humalis-progression" max="13" value="4"');
+    expect(c.apple).toMatch(/ProgressionHumalis\(valeur: [^\n]*, maximum: [^\n]*tomes[^\n]*, description:/);
+    expect(c.apple).toContain('private var total: Double { maximum > 0 ? maximum : 1 }');
+    expect(c.android).toMatch(/LinearProgressIndicator\(progress = \{ val m = [^\n]*tomes[^\n]*; \(if \(m > 0\) [^\n]* \/ m else 0\.0\)\.toFloat\(\)\.coerceIn\(0f, 1f\) \}/);
+    expect(c.windows).toMatch(/UI\.Progression\(\(\) => [^\n]*, \(\) => [^\n]*tomes[^\n]*\)/);
+    expect(c.windows).toContain('public static FrameworkElement Progression(Func<double> valeur, Func<double> maximum)');
+  });
+
+  it('refuse un texte, et une valeur ailleurs que sur une progression', () => {
+    expect(erreurs(programme('page "fiche" :', '>titre "Fiche"', '>variable lus = 4', '>variable nom = "dix"', '>progression lus avec maximum nom'))).toEqual([
+      '5 : le maximum d\'une progression est un nombre : « nom » est un texte.',
+    ]);
+    expect(erreurs(programme('page "fiche" :', '>titre "Fiche"', '>variable note = 4', '>variable plafond = 5', '>etoiles note avec maximum plafond'))).toEqual([
+      '5 : « maximum » prend ici un nombre écrit (maximum 10) : seule une progression lit son maximum dans une valeur.',
+    ]);
+  });
+});
