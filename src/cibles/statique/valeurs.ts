@@ -486,10 +486,11 @@ export function verifier(test: Test, env: Environnement, champs: Map<string, str
   const gauche = evaluer(test.gauche, env);
   const booleen = typeDe(test.gauche, { types: env.types, champs }).genre === 'booleen';
   switch (test.operateur) {
+    // Une valeur absente au premier affichage (une fiche pas encore chargée) : vide, et rien dedans.
     case 'dans':
-      return (evaluer(test.droite!, env) as unknown[]).includes(gauche);
+      return ((evaluer(test.droite!, env) as unknown[] | undefined) ?? []).includes(gauche);
     case 'vide':
-      return (gauche as unknown[]).length === 0;
+      return ((gauche as unknown[] | undefined)?.length ?? 0) === 0;
     case 'vrai':
       return booleen ? Boolean(gauche) : gauche === true;
     case 'faux':
