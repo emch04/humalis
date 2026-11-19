@@ -1,8 +1,8 @@
 /**
  * « avec style "allume" si nuit » : une classe CSS qui suit une condition. Le navigateur l'applique tel quel
- * (web, site statique, moteur, bureau) ; les applications natives traduisent les classes en modificateurs au
- * moment de compiler, et ne savent pas encore les faire suivre une condition. Elles le disent, ligne par ligne,
- * au lieu de produire une application où le style ne changerait jamais.
+ * (web, site statique, moteur, bureau). Les applications Apple calculent le style de chaque cas et choisissent
+ * selon la condition. Android et Windows ne savent pas encore le faire : ils le disent, ligne par ligne, au lieu
+ * de produire une application où le style ne changerait jamais.
  */
 import type { Application } from '../../ri/types.js';
 

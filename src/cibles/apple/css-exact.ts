@@ -4,7 +4,7 @@
  * style qui en sort, que le moteur de mise en page de Dessin.swift applique au point près.
  * Le survol n'est pas repris : sur Mac, seul l'état réel d'un élément le change.
  */
-import type { NoeudVue } from '../../ri/types.js';
+import type { NoeudVue, Test } from '../../ri/types.js';
 import { lireIconesSvg, type IconeDessinee } from '../../icones-svg.js';
 
 export interface Mesure { p?: number; c?: number; v?: number; w?: number }
@@ -87,6 +87,11 @@ export interface EntreeStyle {
   code: string;
   /** Celui du style actif, pour un lien vers la page ouverte. */
   actif?: string;
+  /**
+   * « avec style "choisi" si … » : les conditions, et le style de chaque cas. Le cas n° k a les classes de
+   * chaque condition dont le bit est à 1 (bit 0 pour la première condition).
+   */
+  selon?: { si: Test[]; cas: string[] };
   avant?: string;
   apres?: string;
   masque: boolean;
@@ -501,6 +506,8 @@ export class CssExact {
       const entree: EntreeStyle = { code, masque: entrees.every((x) => x.masque) };
       const actif = choisir(entrees.map((x) => x.actif ?? x.code));
       if (actif !== code) entree.actif = actif;
+      const selon = entrees.find((x) => x.selon)?.selon;
+      if (selon) entree.selon = { si: selon.si, cas: selon.cas.map((_, k) => choisir(entrees.map((x) => x.selon?.cas[k] ?? x.code))) };
       const avant = choisir(entrees.map((x) => x.avant ?? aucun));
       if (avant !== aucun) entree.avant = avant;
       const apres = choisir(entrees.map((x) => x.apres ?? aucun));
@@ -575,6 +582,16 @@ export class CssExact {
       return new Set(v).size > 1 ? `rangHumalis(§, ${v.join(', ')})` : v[3];
     };
     entree.code = selon((rang) => this.calculer(b, rang, h, dessin).style);
+    // « avec style "choisi" si … » : le style de chaque cas, avec ou sans les classes de chaque condition.
+    const si = (n.type === 'element' || n.type === 'bloc') && n.classesSi?.length && n.classesSi.length <= 4 ? n.classesSi : undefined;
+    if (si) {
+      const cas = Array.from({ length: 2 ** si.length }, (_, k) => {
+        if (k === 0) return entree.code;
+        const ajoutees = si.flatMap((c, i) => ((k >> i) & 1 ? c.classes : []));
+        return selon((rang) => this.calculer({ ...b, classes: new Set([...b.classes, ...ajoutees]) }, rang, h, dessin).style);
+      });
+      if (new Set(cas).size > 1) entree.selon = { si: si.map((c) => c.si), cas };
+    }
     if (n.type === 'element' && n.genre === 'lien') {
       const actif = this.calculer({ ...b, classes: new Set([...b.classes, 'humalis-actif']) }, DEDANS, h, dessin).style;
       const code = this.ref(actif);

@@ -300,9 +300,10 @@ describe('« avec style "nuit" si nuit » sur un bloc', () => {
     expect(web(programme('style "nuit" :', '>fond noir', '', 'page "lecteur" :', '>titre "Lecteur"', '>variable nuit = vrai', '>bloc avec style "nuit" si nuit')).statique).toContain("class: 'humalis-bloc' + ((nuit) ? ' nuit' : '')");
   });
 
-  it('les applications natives le refusent clairement, avec la ligne', () => {
+  it('Apple le produit ; Android et Windows le refusent clairement, avec la ligne', () => {
     const a = compile(source);
-    for (const produit of [genererProjetApple(a, options), genererProjetAndroid(a, options), genererProjetWindows(a, options)]) {
+    expect(genererProjetApple(a, options).diagnostics.filter((d) => d.gravite === 'erreur')).toEqual([]);
+    for (const produit of [genererProjetAndroid(a, options), genererProjetWindows(a, options)]) {
       expect(produit.diagnostics.filter((d) => d.gravite === 'erreur').map((d) => `${d.ligne} : ${d.message}`).join('\n')).toContain('10 : « avec style "nuit" si … »');
     }
   });

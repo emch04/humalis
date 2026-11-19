@@ -5,7 +5,6 @@
  */
 import { refusDesEnvoisAuServeur } from '../commun/envois-serveur.js';
 import { camel as camelJson } from '../web/noms.js';
-import { refusStyleConditionnel, stylesConditionnels } from '../commun/styles-conditionnels.js';
 import { limitesSwift } from '../commun/limites-natives.js';
 import { limitesDesRoutes } from '../serveur/bornes.js';
 import { NOTES_SWIFT } from '../commun/noter.js';
@@ -110,7 +109,6 @@ function verifier(application: Application): Diagnostic[] {
   if (apercu) avertir(apercu.ligne, "« apercu » est sans effet sur la cible Apple : une application n'a ni onglet, ni moteur de recherche, ni aperçu de partage.");
   if (JSON.stringify(application.ecrans).includes('"type":"choixMotDePasse"') && !application.liensProfonds?.domaine) avertir(1, "« choisir le mot de passe » : le lien reçu par e-mail ouvre le site. Pour qu'il ouvre l'application, ajoutez « liens profonds \"…\" et domaine \"…\" ».");
   if (JSON.stringify(application.ecrans).includes('"type":"confirmationAdresse"') && !application.liensProfonds?.domaine) avertir(1, "« confirmer mon adresse » : le lien reçu par e-mail ouvre le site. Pour qu'il ouvre l'application, ajoutez « liens profonds \"…\" et domaine \"…\" ».");
-  for (const s of stylesConditionnels(application)) refuser(s.ligne, `${refusStyleConditionnel(s.classes, 'les applications Apple')}.`);
   return d;
 }
 

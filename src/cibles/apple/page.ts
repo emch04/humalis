@@ -5,7 +5,7 @@
  */
 import { simplifier } from '../../analyse/elements.js';
 import { verificationsDuChamp, libellesEnLangues } from '../../i18n/messages.js';
-import type { Ecran, Etat, Gestionnaire, LangueRI, NoeudVue, Saisie, TypeValeur, Valeur } from '../../ri/types.js';
+import type { Ecran, Etat, Gestionnaire, LangueRI, NoeudVue, Saisie, Test, TypeValeur, Valeur } from '../../ri/types.js';
 import { nomDeLaCopie } from '../../ri/medias.js';
 import { Ecrivain } from '../web/ecrivain.js';
 import { titreEtDescription } from '../web/ecran.js';
@@ -16,6 +16,10 @@ import { clavier, modificateurs, touches, ESPACES, type Option } from './styles.
 import type { CssApple } from './css.js';
 import { nomStyleNatif } from '../commun/styles-natifs.js';
 import type { CssExact, EntreeStyle, ResolutionPage } from './css-exact.js';
+import { refusStyleConditionnel } from '../commun/styles-conditionnels.js';
+
+/** « avec style "choisi" si … » : des classes et leur condition. */
+type ClassesSi = { classes: string[]; si: Test };
 import { FICHIER_CHOISI, plusPrecis, Valeurs, type Expr, type Lecture, type Portee, type Types } from './valeurs.js';
 
 const TEXTE: TypeValeur = { genre: 'texte' };
@@ -861,7 +865,17 @@ export class GenerateurPage implements HotePage {
   // ─── « dessinee pour » : chaque élément dans sa boîte CSS ───
 
   private codeExact(entree: EntreeStyle): string {
-    return entree.code.replaceAll('§', this.rangsExacts.at(-1) ?? '0, 1');
+    const rang = (code: string) => code.replaceAll('§', this.rangsExacts.at(-1) ?? '0, 1');
+    if (!entree.selon) return rang(entree.code);
+    // « avec style "choisi" si … » : le style du cas où sont les conditions vraies.
+    const { si, cas } = entree.selon;
+    const choix = (i: number, k: number): string => {
+      if (i === si.length) return rang(cas[k]!);
+      const alors = choix(i + 1, k | (1 << i));
+      const sinon = choix(i + 1, k);
+      return alors === sinon ? sinon : `(${this.valeurs.condition(si[i]!)} ? ${alors} : ${sinon})`;
+    };
+    return choix(0, 0);
   }
 
   private pseudoExact(code: string): string {
@@ -1068,11 +1082,36 @@ export class GenerateurPage implements HotePage {
     e.ligne('}');
   }
 
-  private modifieurs(e: Ecrivain, noeudOptions: Option[], sorte: Parameters<typeof modificateurs>[1], extra: string[] = []): void {
+  private modifieurs(e: Ecrivain, noeudOptions: Option[], sorte: Parameters<typeof modificateurs>[1], extra: string[] = [], si?: ClassesSi[]): void {
     const classes = noeudOptions.find((o) => o.nom === 'css')?.valeur.split(' ').filter(Boolean) ?? [];
-    const { traduites, natives } = this.stylesNatifsDe(classes);
-    const lignes = [...modificateurs(noeudOptions, sorte, { dansLigne: this.dansLigne }), ...this.app.css.modificateurs(traduites, sorte), ...natives, ...extra];
+    const lignes = [...modificateurs(noeudOptions, sorte, { dansLigne: this.dansLigne }), ...this.stylesSelon(classes, sorte, si ?? []), ...extra];
     e.indenter(() => lignes.forEach((l) => e.ligne(l)));
+  }
+
+  /** Le style traduit de ces classes (CSS, puis styles écrits en SwiftUI). */
+  private stylesDe(classes: string[], sorte: Parameters<typeof modificateurs>[1]): string[] {
+    const { traduites, natives } = this.stylesNatifsDe(classes);
+    return [...this.app.css.modificateurs(traduites, sorte), ...natives];
+  }
+
+  /**
+   * « avec style "choisi" si … » : le style est calculé pour chaque cas, avec et sans la classe, et l'application
+   * choisit selon la condition (siHumalis). Un cas qui ne change rien sur Apple ne produit pas de choix.
+   */
+  private stylesSelon(classes: string[], sorte: Parameters<typeof modificateurs>[1], si: ClassesSi[]): string[] {
+    if (si.length > 4) {
+      this.refuser(this.ligne, `${refusStyleConditionnel(si.flatMap((c) => c.classes), 'les applications Apple')} (quatre conditions au plus sur un même élément)`);
+      return this.stylesDe(classes, sorte);
+    }
+    const cas = (i: number, ajoutees: string[]): string[] => {
+      if (i === si.length) return this.stylesDe([...classes, ...ajoutees], sorte);
+      const alors = cas(i + 1, [...ajoutees, ...si[i]!.classes]);
+      const sinon = cas(i + 1, ajoutees);
+      if (alors.join('\n') === sinon.join('\n')) return sinon;
+      const corps = (lignes: string[]) => ['    $0', ...lignes.map((l) => (l.startsWith('#') ? l : `        ${l}`))];
+      return [`.siHumalis(${this.valeurs.condition(si[i]!.si)}, {`, ...corps(alors), '}, sinon: {', ...corps(sinon), '})'];
+    };
+    return cas(0, []);
   }
 
   /**
@@ -1122,7 +1161,7 @@ export class GenerateurPage implements HotePage {
         const pile = noeud.corps.some((n) => n.type === 'repetition') && noeud.ancre === undefined ? 'LazyVStack' : 'VStack';
         e.bloc(`${pile}(alignment: ${alignement}, spacing: ${espace ?? 12}) {`, () => this.ecrireCorps(e, noeud.corps));
         this.dansLigne = dansLigneAvant;
-        this.modifieurs(e, options, 'bloc', avecAncre);
+        this.modifieurs(e, options, 'bloc', avecAncre, noeud.classesSi);
         break;
       }
       case 'ligne':
@@ -1142,14 +1181,14 @@ export class GenerateurPage implements HotePage {
           e.bloc(`LigneHumalis(espacement: ${espace ?? 12}, alignement: ${alignement}, repartition: .${repartition}) {`, () => this.ecrireCorps(e, noeud.corps));
           this.dansLigne = dansLigneAvant;
         }
-        this.modifieurs(e, options, 'bloc', avecAncre);
+        this.modifieurs(e, options, 'bloc', avecAncre, noeud.classesSi);
         break;
       }
       case 'grille':
         this.dansLigne = false;
         e.bloc(`GrilleHumalis(colonnes: ${Number(valeurDe('colonnes') ?? 3)}, espacement: ${espace ?? 16}) {`, () => this.ecrireCorps(e, noeud.corps));
         this.dansLigne = dansLigneAvant;
-        this.modifieurs(e, options, 'bloc', avecAncre);
+        this.modifieurs(e, options, 'bloc', avecAncre, noeud.classesSi);
         break;
       case 'appareil':
         e.bloc(`SurAppareilHumalis([${options.filter((o) => o.nom === 'sur').map((o) => `.${o.valeur}`).join(', ')}]) {`, () => this.ecrireCorps(e, noeud.corps));
@@ -1229,7 +1268,7 @@ export class GenerateurPage implements HotePage {
         });
       });
     });
-    this.modifieurs(e, noeud.options, 'bloc');
+    this.modifieurs(e, noeud.options, 'bloc', [], noeud.classesSi);
   }
 
   // ─── Les éléments ────────────────────────────────────────────────────────
@@ -1263,13 +1302,13 @@ export class GenerateurPage implements HotePage {
           e.ligne('.bold()');
           e.ligne('.accessibilityAddTraits(.isHeader)');
         });
-        this.modifieurs(e, noeud.options, 'texte', [...this.toucher(clics), ...survol, ...annonce, id, ...ancre]);
+        this.modifieurs(e, noeud.options, 'texte', [...this.toucher(clics), ...survol, ...annonce, id, ...ancre], noeud.classesSi);
         return;
       }
       case 'texte':
         e.ligne(this.contenuTexte(noeud.contenu, noeud.id));
         if (noeud.reglages?.decoratif) e.indenter(() => e.ligne('.accessibilityHidden(true)'));
-        this.modifieurs(e, noeud.options, 'texte', [...this.toucher(clics), ...survol, ...annonce, id, ...ancre]);
+        this.modifieurs(e, noeud.options, 'texte', [...this.toucher(clics), ...survol, ...annonce, id, ...ancre], noeud.classesSi);
         return;
       case 'bouton':
         return this.ecrireBouton(e, noeud, id, ancre, survol);
@@ -1333,7 +1372,7 @@ export class GenerateurPage implements HotePage {
       ...survol,
       id,
       ...ancre,
-    ]);
+    ], noeud.classesSi);
   }
 
   /** « avec desactive [si …] » : .disabled suit la condition. */
@@ -1362,7 +1401,7 @@ export class GenerateurPage implements HotePage {
     e.indenter(() => this.ecrireLibelle(e, noeud));
     e.ligne('}');
     const couleur = noeud.options.some((o) => o.nom === 'couleur' || o.nom === 'texte');
-    this.modifieurs(e, noeud.options, 'lien', ['.buttonStyle(.plain)', ...(couleur ? [] : ['.foregroundStyle(Couleurs.accent)']), '.accessibilityAddTraits(.isLink)', ...(noeud.raccourci !== undefined ? [touches(noeud.raccourci)] : []), ...survol, id, ...ancre]);
+    this.modifieurs(e, noeud.options, 'lien', ['.buttonStyle(.plain)', ...(couleur ? [] : ['.foregroundStyle(Couleurs.accent)']), '.accessibilityAddTraits(.isLink)', ...(noeud.raccourci !== undefined ? [touches(noeud.raccourci)] : []), ...survol, id, ...ancre], noeud.classesSi);
   }
 
   private ecrireImage(e: Ecrivain, noeud: Extract<NoeudVue, { type: 'element' }>, id: string, ancre: string[], clics: Fonction[], survol: string[]): void {
@@ -1378,7 +1417,7 @@ export class GenerateurPage implements HotePage {
       return;
     }
     e.ligne(ligneImage);
-    this.modifieurs(e, noeud.options, 'image', [...(this.nomForce === 'EnteteSite' ? ['.frame(maxHeight: 44, alignment: .leading)'] : []), ...this.toucher(clics), ...survol, id, ...ancre]);
+    this.modifieurs(e, noeud.options, 'image', [...(this.nomForce === 'EnteteSite' ? ['.frame(maxHeight: 44, alignment: .leading)'] : []), ...this.toucher(clics), ...survol, id, ...ancre], noeud.classesSi);
   }
 
   private ecrireChamp(e: Ecrivain, noeud: Extract<NoeudVue, { type: 'element' }>, idBrut: string, origine: NoeudVue = noeud): void {
@@ -1452,7 +1491,7 @@ export class GenerateurPage implements HotePage {
         else e.ligne(`ChampHumalis(libelle: ${libelle}, texte: ${lien}, clavier: .${clavier(sorte, this.champsEmail.has(noeud.id))}${obligatoire}${indice})`);
     }
     if (noeud.raccourci !== undefined) this.app.avertir(noeud.ligne, "un raccourci clavier sur un champ n'est pas encore produit sur la cible Apple : il est ignoré.");
-    this.modifieurs(e, noeud.options, 'champ', [...this.desactive(noeud), ...envoi, id]);
+    this.modifieurs(e, noeud.options, 'champ', [...this.desactive(noeud), ...envoi, id], noeud.classesSi);
   }
 
   // ─── Les éléments d'écran ────────────────────────────────────────────────

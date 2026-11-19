@@ -724,6 +724,11 @@ extension EnvironmentValues {
 }
 
 extension View {
+    /** « avec style "choisi" si … » : le style de chaque cas, choisi selon la condition. */
+    @ViewBuilder func siHumalis<Alors: View, Sinon: View>(_ condition: Bool, _ alors: (Self) -> Alors, sinon: (Self) -> Sinon) -> some View {
+        if condition { alors(self) } else { sinon(self) }
+    }
+
     /** Nomme un groupe sans donner ce nom à chacun de ses éléments. */
     func identifiantHumalis(_ id: String) -> some View {
         accessibilityElement(children: .contain).accessibilityIdentifier(id)

@@ -316,9 +316,10 @@ describe('« avec style "allume" si nuit »', () => {
     expect(c.moteur).toMatch(/attribut\(r\[\d\], 'class', \(\) => 'rond' \+ \(\(nuit\.v\) \? ' allume' : ''\)\)/);
   });
 
-  it('les applications natives le refusent clairement, avec la ligne', () => {
+  it('Android et Windows le refusent clairement, avec la ligne (Apple le produit : tests/apple-styles-si.test.ts)', () => {
     const a = compile(source);
-    for (const produit of [genererProjetApple(a, options), genererProjetAndroid(a, options), genererProjetWindows(a, options)]) {
+    expect(genererProjetApple(a, options).diagnostics.filter((d) => d.gravite === 'erreur')).toEqual([]);
+    for (const produit of [genererProjetAndroid(a, options), genererProjetWindows(a, options)]) {
       expect(produit.diagnostics.filter((d) => d.gravite === 'erreur').map((d) => `${d.ligne} : ${d.message}`).join('\n')).toContain('7 : « avec style "allume" si … »');
     }
   });
