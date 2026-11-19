@@ -81,11 +81,14 @@ variables tant que leur déclaration n'a pas changé. Une faute s'affiche par-de
 fichier, sa ligne et le code en cause ; la dernière version qui marchait reste vivante jusqu'à ce que
 tu corriges.
 
-Le bloc `serveur` tourne lui aussi, en mémoire : données, routes, droits, rôles, règles de champ,
+Les blocs `serveur` tournent eux aussi, en mémoire : données, routes, droits, rôles, règles de champ,
 actions, résumés, données de départ, temps réel, tâches planifiées, comptes et session. La machine
 crée au démarrage un compte d'essai `admin@machine.humalis` et un compte par rôle
 (`gerant@machine.humalis`…) ; leur mot de passe, tiré au hasard à chaque lancement, est dit dans le
-terminal. Quand tu modifies le programme, les données et les comptes restent. Tout est perdu à l'arrêt.
+terminal. Dans un [projet en services](#plusieurs-services), chaque route est servie par le service
+qui la déclare, et la connexion au service des comptes vaut pour l'ensemble du projet. Quand tu
+modifies le programme, chaque service garde ses données et les sessions restent ouvertes. Tout est
+perdu à l'arrêt.
 
 Le panneau `http://localhost:5173/__machine` montre les comptes d'essai (et en crée), la boîte
 d'envoi, les données en mémoire, et ce qui se lance à la main.
@@ -101,6 +104,7 @@ dit au démarrage, pour ce que *ton* fichier emploie.
 | bons et documents PDF, carte de fidélité, IA | la route répond 501 |
 | connexion Google ou Apple | « pas réglée », comme un serveur sans identifiants |
 | sources à jeton secret (passerelles) | 501 : les secrets restent dans le vrai serveur |
+| appels et messages entre services (`envoyer requete vers … du serveur …`, `faire … sur … du serveur …`, `signaler`) | annoncés au démarrage avec leur fichier et leur ligne. Leur exécution est refusée |
 | composants externes (`utiliser composant …`) | refusés avec leur ligne : la machine ne lance que du Humalis, sans npm. Utilise `humalis developper` |
 
 La machine n'écoute que `localhost`. Pour un vrai projet (npm, base de données, publication), la
@@ -4369,7 +4373,7 @@ Les autres étapes : `remplir champ "email" avec "…"`, `aller vers "panier"`,
 | `humalis nouveau <nom>` | crée un projet |
 | `humalis --version` | affiche la version installée (`humalis --aide` : le mode d'emploi) |
 | `humalis developper` | lance le site et le recompile à chaque enregistrement |
-| `humalis lancer <fichier>` | fait tourner un fichier tout de suite, en mémoire, avec son serveur, sans rien installer |
+| `humalis lancer <fichier>` | fait tourner un fichier tout de suite, en mémoire, avec tous ses services, sans rien installer |
 | `humalis compile <fichier> --cible <cible> --sortie <dossier>` | produit le projet d'une cible |
 | `humalis compile <fichier> --cible web --composants <dossier>` | produit des composants React à importer ailleurs |
 | `humalis compile <fichier> --cible serveur --sortie <dossier> --service <nom>` | dans un projet en services, ne produit que ce service |

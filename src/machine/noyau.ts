@@ -7,6 +7,7 @@
  */
 import { compilerProjet, situer, type Lecteur } from '../fichiers.js';
 import type { Diagnostic } from '../analyse/erreurs.js';
+import { COMPTES_INDEPENDANTS } from '../analyse/services.js';
 import type { Application } from '../ri/types.js';
 import { pourLaCible } from '../ri/plateforme.js';
 import { mediasLocaux, type InfoMedia } from '../ri/medias.js';
@@ -72,7 +73,15 @@ export function compilerPourLaMachine(entree: EntreeMachine): ResultatMachine {
   for (const c of application.composantsReact) {
     refus.push(erreur(`le composant « ${c.nom} » vient d'un fichier externe (npm) : la machine ne lance que du Humalis, sans installation. Utilisez « humalis developper » pour ce projet.`, c.ligne));
   }
-  if (application.serveurs.length > 1) refus.push(erreur("la machine lance un seul serveur : un projet en services se produit avec « humalis compile … --cible serveur » (un dossier par service et le relais « entree »), et ses pages avec « humalis developper »."));
+  if (application.serveurs.length > 1 && !application.serveurs[0].projet) {
+    // L'analyse laisse les pages de ces anciens projets compiler avec un avertissement.
+    // Au lancement, il faut savoir quel serveur garde les comptes avant d'ouvrir les routes.
+    return {
+      ok: false,
+      diagnostics: diagnostics.map((d) => d.message.includes(COMPTES_INDEPENDANTS) ? { ...d, gravite: 'erreur' } : d),
+      fichiersProjet,
+    };
+  }
   if (application.ecrans.length === 0 && application.serveurs.length === 0) refus.push(erreur('le fichier ne contient ni page ni serveur : il n\'y a rien à lancer.'));
   const tous = [...diagnostics, ...situes(refus)];
   if (tous.some((d) => d.gravite === 'erreur')) return { ok: false, diagnostics: tous, fichiersProjet };

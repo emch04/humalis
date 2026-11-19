@@ -13,7 +13,7 @@ import { compilerPourLaMachine, type Programme, type Ressources } from './noyau.
 import { SiteVirtuel, crochetPossible, typeDe } from './site.js';
 import { CLIENT_MACHINE_JS, CLIENT_SESSION_JS } from './client.js';
 import { PANNEAU_HTML } from './panneau.js';
-import { ServeurMemoire, type Requete, type Reponse } from './serveur/serveur.js';
+import { ServeurMemoire, type Requete, type Reponse, type Etat } from './serveur/serveur.js';
 import { motDePasseDEssai } from './serveur/comptes.js';
 
 export interface OptionsMachine {
@@ -50,7 +50,10 @@ const TETE = '<script src="/__machine/client.js"></script>\n    <script type="im
 
 export class Machine {
   programme?: Programme;
+  /** Le service des comptes, aussi pour un programme à un seul serveur. */
   serveur?: ServeurMemoire;
+  private services = new Map<string, ServeurMemoire>();
+  private routesApi = new Map<string, ServeurMemoire>();
   /** Les erreurs du dernier essai, prêtes à afficher ; vide si tout va bien. */
   erreurs = '';
   private site?: SiteVirtuel;
@@ -73,6 +76,24 @@ export class Machine {
     return { projet: this.programme?.fichiersProjet ?? [], ressources: this.programme?.ressourcesLues ?? [] };
   }
 
+  nomsDesServices(): string[] {
+    return [...this.services.keys()];
+  }
+
+  limites(): (Etat['limites'][number] & { service?: string })[] {
+    return [...this.services.values()].flatMap((serveur) => serveur.limites.map((limite) => ({
+      ...limite, service: this.services.size > 1 ? serveur.serveur.nom : undefined,
+    })));
+  }
+
+  arreter(): void {
+    for (const serveur of this.services.values()) serveur.arreter();
+  }
+
+  private champsDeGroupe(services = this.services): string[] {
+    return [...new Set([...services.values()].flatMap((serveur) => serveur.champsDeGroupe()))];
+  }
+
   /** Compile et remplace l'application. Deux chargements ne se chevauchent jamais. */
   charger(source: string): Promise<ResultatChargement> {
     const suite = this.chargement.then(() => this.chargerVraiment(source));
@@ -90,15 +111,36 @@ export class Machine {
     }
     const { programme } = resultat;
     const notes: string[] = [];
-    const avant = this.serveur;
-    let serveur: ServeurMemoire | undefined;
-    if (programme.application.serveurs[0]) {
-      serveur = new ServeurMemoire(programme.application.serveurs[0], { adresse: this.options.adresse(), chemins: programme.chemins, journal: this.options.journal });
-      if (avant) serveur.reprendre(avant);
-      await serveur.demarrer();
+    const declarations = programme.application.serveurs;
+    const premier = declarations[0];
+    const nomDuGardien = premier?.projet?.comptes ?? premier?.nom;
+    const gardien = declarations.find((s) => s.nom === nomDuGardien);
+    const options = { adresse: this.options.adresse(), chemins: programme.chemins, journal: this.options.journal, fichiersProjet: programme.fichiersProjet };
+    const serveur = gardien && new ServeurMemoire(gardien, options);
+    const services = new Map(declarations.map((declaration) => [
+      declaration.nom,
+      declaration === gardien ? serveur! : new ServeurMemoire(declaration, { ...options, comptesPartages: serveur!.comptes }),
+    ]));
+    const routesApi = new Map<string, ServeurMemoire>();
+    try {
+      for (const [nom, service] of services) {
+        const avant = this.services.get(nom) ?? (this.services.size === 1 && services.size === 1 ? this.serveur : undefined);
+        if (avant) service.reprendre(avant);
+        const { routes, routeComptes, routeMonCompte } = service.serveur;
+        for (const route of [...routes, routeComptes, routeMonCompte]) {
+          if (route) routesApi.set(route.adresse.replace(/^\/+|\/+$/g, ''), service);
+        }
+      }
+      await serveur?.demarrer(true, this.champsDeGroupe(services));
+      for (const service of services.values()) if (service !== serveur) await service.demarrer();
+    } catch (erreur) {
+      for (const service of services.values()) service.arreter();
+      throw erreur;
     }
-    avant?.arreter();
+    this.arreter();
     this.serveur = serveur;
+    this.services = services;
+    this.routesApi = routesApi;
     if (programme.fichiers.size > 0 && !crochetPossible(programme.fichiers)) notes.push("le moteur a changé : l'état des variables n'est pas gardé d'un rechargement à l'autre.");
     const nouvelle = JSON.stringify([...programme.fichiers]);
     const change = nouvelle !== this.empreinte || this.erreurs !== '';
@@ -127,7 +169,11 @@ export class Machine {
 
   async traiter(requete: Requete): Promise<ReponseHttp> {
     if (requete.chemin === '/__machine' || requete.chemin.startsWith('/__machine/')) return this.panneau(requete);
-    if (this.serveur && (requete.chemin.startsWith('/auth/') || requete.chemin.startsWith('/api/'))) return versHttp(await this.serveur.traiter(requete));
+    if (this.serveur && (requete.chemin === '/auth' || requete.chemin.startsWith('/auth/'))) return versHttp(await this.serveur.traiter(requete));
+    if (this.serveur && requete.chemin.startsWith('/api/')) {
+      const route = requete.chemin.slice('/api/'.length).split('/', 1)[0];
+      return versHttp(await (this.routesApi.get(route) ?? this.serveur).traiter(requete));
+    }
     if (requete.methode !== 'GET' && requete.methode !== 'HEAD') return json(405, { erreur: 'cette page ne répond qu\'aux lectures' });
     if (!this.site) return html(200, pageDErreur(this.erreurs));
     const reponse = this.site.repondre(requete.chemin);
@@ -142,9 +188,19 @@ export class Machine {
       if (chemin === '/__machine/client.js') return script(`${CLIENT_MACHINE_JS}\n(function () {\n  var aide = function () {\n${AIDE_REPERES}\n  };\n  if (document.body) aide(); else addEventListener('DOMContentLoaded', aide);\n})();\n`);
       if (chemin === '/__machine/astratra-client.js') return script(CLIENT_SESSION_JS);
       if (chemin === '/__machine/etat.json') {
-        const etat = this.serveur?.etat() ?? { donnees: [], comptes: [], boite: [], limites: [], taches: [], paiements: [] };
+        const etats = [...this.services].map(([nom, serveur]) => ({
+          ...serveur.etat(), service: this.services.size > 1 ? nom : undefined,
+        }));
         const comptesDEssai = Object.fromEntries((this.serveur?.comptesDEssai ?? []).map((c) => [c.email, c.motDePasse]));
-        return json(200, { ...etat, comptesDEssai });
+        return json(200, {
+          comptes: etats.flatMap((etat) => etat.comptes),
+          comptesDEssai,
+          donnees: etats.flatMap(({ service, donnees }) => donnees.map((donnee) => ({ ...donnee, service }))),
+          boite: etats.flatMap(({ service, boite }) => boite.map((envoi) => ({ ...envoi, service }))).sort((a, b) => a.quand - b.quand),
+          limites: this.limites(),
+          taches: etats.flatMap(({ service, taches }) => taches.map((nom) => service ? { nom, service } : nom)),
+          paiements: etats.flatMap(({ service, paiements }) => paiements.map((paiement) => ({ ...paiement, service }))),
+        });
       }
       if (chemin === '/__machine/evenements') {
         return {
@@ -165,7 +221,10 @@ export class Machine {
     // Les actions du panneau : un en-tête que seule cette page ajoute, pour qu'un autre site ne puisse pas les lancer.
     if (requete.entetes['x-humalis-machine'] !== '1') return json(403, { erreur: 'action refusée' });
     const corps = (requete.corps && typeof requete.corps === 'object' ? requete.corps : {}) as Record<string, unknown>;
-    if (methode === 'POST' && chemin === '/__machine/boite/vider') { this.serveur?.boite.splice(0); return json(200, { ok: true }); }
+    if (methode === 'POST' && chemin === '/__machine/boite/vider') {
+      for (const serveur of this.services.values()) serveur.boite.splice(0);
+      return json(200, { ok: true });
+    }
     if (methode === 'POST' && chemin === '/__machine/comptes') {
       if (!this.serveur) return json(400, { erreur: "ce programme n'a pas de serveur" });
       const email = typeof corps.email === 'string' ? corps.email.trim() : '';
@@ -173,13 +232,17 @@ export class Machine {
       if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) || role === '') return json(400, { erreur: 'une adresse e-mail et un rôle sont nécessaires' });
       if (this.serveur.comptes.parEmail(email)) return json(400, { erreur: 'cette adresse a déjà un compte' });
       const motDePasse = motDePasseDEssai();
-      const champs = typeof corps.groupe === 'string' && corps.groupe !== '' ? Object.fromEntries(this.serveur.champsDeGroupe().map((c) => [c, corps.groupe])) : {};
+      const champs = typeof corps.groupe === 'string' && corps.groupe !== '' ? Object.fromEntries(this.champsDeGroupe().map((c) => [c, corps.groupe])) : {};
       await this.serveur.creerCompteDEssai(email, role, motDePasse, champs);
       this.serveur.comptesDEssai.push({ email: email.toLowerCase(), role, motDePasse });
       return json(200, { ok: true, motDePasse });
     }
-    if (methode === 'POST' && chemin.startsWith('/__machine/taches/')) return json(200, (await this.serveur?.lancerTache(decodeURIComponent(chemin.slice('/__machine/taches/'.length)))) ?? { ok: false, erreur: "ce programme n'a pas de serveur" });
-    if (methode === 'POST' && chemin === '/__machine/paye') return json(200, (await this.serveur?.marquerPaye(String(corps.route ?? ''), String(corps.id ?? ''))) ?? { ok: false, erreur: "ce programme n'a pas de serveur" });
+    if (methode === 'POST' && (chemin.startsWith('/__machine/taches/') || chemin === '/__machine/paye')) {
+      const serveur = typeof corps.service === 'string' ? this.services.get(corps.service) : this.serveur;
+      if (!serveur) return json(200, { ok: false, erreur: "ce service n'existe pas dans le programme" });
+      if (chemin === '/__machine/paye') return json(200, await serveur.marquerPaye(String(corps.route ?? ''), String(corps.id ?? '')));
+      return json(200, await serveur.lancerTache(decodeURIComponent(chemin.slice('/__machine/taches/'.length))));
+    }
     return json(404, { erreur: 'introuvable' });
   }
 }

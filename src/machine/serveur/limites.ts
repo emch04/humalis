@@ -4,6 +4,7 @@
  * un envoi est gardé dans la boîte de la machine (« capté, pas envoyé »), le reste répond une erreur claire.
  */
 import type { InstructionServeurRI, ServeurRI } from '../../ri/types.js';
+import { situer } from '../../fichiers.js';
 
 export interface Limite {
   /** Ce que le programme écrit. */
@@ -11,6 +12,7 @@ export interface Limite {
   /** « capte » : la machine garde l'envoi dans sa boîte ; « refuse » : la route répond une erreur claire. */
   traitement: 'capte' | 'refuse';
   explication: string;
+  emplacement?: string;
 }
 
 function parcourir(liste: InstructionServeurRI[], voir: (i: InstructionServeurRI) => void): void {
@@ -25,15 +27,32 @@ export function instructionsDuServeur(serveur: ServeurRI): InstructionServeurRI[
   const blocs: InstructionServeurRI[][] = [
     ...(serveur.taches ?? []).map((t) => t.corps),
     ...serveur.routes.flatMap((r) => [...(r.actions ?? []).map((a) => a.corps), r.apresPaiement ?? []]),
+    ...(serveur.projet?.receveurs ?? []).map((r) => r.corps),
   ];
   const toutes: InstructionServeurRI[] = [];
   for (const bloc of blocs) parcourir(bloc, (i) => toutes.push(i));
   return toutes;
 }
 
-export function limitesDuServeur(serveur: ServeurRI): Limite[] {
+export const APPEL_SERVICE_INDISPONIBLE = "La machine n'exécute pas les appels entre services.";
+export const MESSAGE_SERVICE_INDISPONIBLE = "La machine ne transmet pas les messages entre services.";
+
+export function limitesDuServeur(serveur: ServeurRI, fichiersProjet: string[] = []): Limite[] {
   const limites: Limite[] = [];
   const instructions = instructionsDuServeur(serveur);
+  const limiteSituee = (fonction: string, explication: string, ligne: number | undefined) => {
+    const position = ligne === undefined ? undefined : situer({ gravite: 'avertissement', message: '', ligne }, fichiersProjet);
+    const emplacement = position && [position.fichier ?? fichiersProjet[0], `ligne ${position.ligne}`].filter(Boolean).join(', ');
+    limites.push({ fonction, traitement: 'refuse', explication, emplacement });
+  };
+  for (const i of instructions) {
+    if (i.type === 'appelService') limiteSituee(`envoyer requete vers "${i.route}" du serveur "${i.serveur}"`, APPEL_SERVICE_INDISPONIBLE, i.ligne);
+    if (i.type === 'faireService') limiteSituee(`faire "${i.action}" sur ${i.fiche} du serveur "${i.serveur}"`, APPEL_SERVICE_INDISPONIBLE, i.ligne);
+    if (i.type === 'signaler') limiteSituee(`signaler "${i.message}" avec ${i.fiche}`, MESSAGE_SERVICE_INDISPONIBLE, i.ligne);
+  }
+  for (const r of serveur.projet?.receveurs ?? []) {
+    limiteSituee(`quand le serveur "${r.serveur}" signale "${r.message}"`, MESSAGE_SERVICE_INDISPONIBLE, r.ligne);
+  }
   const emails = serveur.routes.some((r) => r.envois?.length) || instructions.some((i) => i.type === 'email') || serveur.invitations !== undefined || serveur.inscriptionLibre !== undefined || serveur.motDePasseOublie !== undefined || serveur.emails !== undefined;
   if (emails) limites.push({ fonction: 'e-mails (envoyer, inviter, inscription, mot de passe oublié)', traitement: 'capte', explication: "Aucun e-mail ne part : chacun est gardé dans la boîte de la machine, avec son lien, à ouvrir depuis le panneau /__machine." });
   const notifications = serveur.activeNotifications || serveur.routes.some((r) => r.notifications?.length) || instructions.some((i) => i.type === 'notification' || i.type === 'activite');
