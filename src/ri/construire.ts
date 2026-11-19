@@ -100,6 +100,7 @@ const DECLENCHEURS: Record<GenreEvenement, Gestionnaire['declencheur']> = {
   ordre: 'ordre',
   arrierePlan: 'arrierePlan',
   commandeMenu: 'commandeMenu',
+  adresseVueWeb: 'adresseVueWeb',
 };
 
 /** Les touches sous leur forme canonique (l'analyse a déjà refusé celles qui n'existent pas). */
@@ -427,7 +428,7 @@ function etatDe(declaration: DeclarationVariable, analyse: ResultatAnalyse): Eta
 }
 
 /** Les éléments d'écran d'une ligne. */
-const WIDGETS = new Set(['reunion', 'icone', 'badge', 'avatar', 'progression', 'chargement', 'etoiles', 'compteur', 'qr', 'signature', 'fichier', 'audio', 'video', 'selecteurLangue']);
+const WIDGETS = new Set(['reunion', 'icone', 'badge', 'avatar', 'progression', 'chargement', 'etoiles', 'compteur', 'qr', 'signature', 'fichier', 'audio', 'video', 'selecteurLangue', 'vueWeb']);
 /** Les options qui ne sont pas des styles (elles ne font pas de classe CSS). */
 const REGLAGES = new Set(['icone', 'seule', 'commandes', 'description', 'decoratif', 'photo', 'modifiable', 'ouvert', 'plusieurs', 'pourcentage', 'automatique', 'visibles', 'transcription', 'boucle']);
 

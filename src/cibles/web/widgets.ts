@@ -15,6 +15,7 @@ import { chercherIcone, composantLucide, iconesDessineesConnues, ICONES } from '
 import { chaine } from './noms.js';
 import { CHOIX_FICHIER_TSX, TELEVERSER_TS } from './fichiers.js';
 import { CARTE_TSX, LEAFLET, carteWeb, type CarteProduite } from './carte.js';
+import { SANDBOX_VUE_WEB, adresseSureJs } from '../statique/widgets.js';
 
 /** Un élément d'écran d'une ligne, prêt à être écrit. */
 export interface WidgetProduit {
@@ -185,6 +186,12 @@ export const WIDGETS_WEB: RenduWidgets = {
       case 'selecteurLangue':
         // Le sélecteur vit avec la langue (src/humalis/langue.tsx).
         return `<SelecteurLangue className="${cls('humalis-selecteur-langue', w.classes)}" />`;
+      case 'vueWeb': {
+        // La page d'un autre site, dans un cadre sans droits superflus ; le lien dessous l'ouvre quand le site refuse d'être encadré.
+        const adresse = w.texte !== undefined ? attributTexte(w.texte) : `{${adresseSureJs(w.valeur)}}`;
+        const titre = w.reglages.descriptionLangues ? `{${messageEnCode(w.reglages.descriptionLangues, chaine)}}` : attributTexte(w.reglages.description ?? 'Page web');
+        return `<div className="${cls('humalis-vue-web', w.classes)}"><iframe src=${adresse} title=${titre} sandbox="${SANDBOX_VUE_WEB}" referrerPolicy="strict-origin-when-cross-origin" loading="lazy" className="humalis-vue-web-cadre" /><a className="humalis-vue-web-lien" href=${adresse} target="_blank" rel="noopener noreferrer">Ouvrir le site</a></div>`;
+      }
     }
   },
 

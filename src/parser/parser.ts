@@ -29,7 +29,7 @@ import { estChoixFichier, analyserChoixFichier, estEnvoiFichier, analyserEnvoiFi
 import { estGraphique, analyserGraphique, estSerieSeule, refuserSerieSeule } from './medias.js';
 import { estTheme, analyserTheme, estChangerTheme, analyserChangerTheme } from './theme.js';
 import { analyserAUneSuite, analyserPhraseMorceaux, apresInstruction, lireMorceau, requeteParMorceaux } from './morceaux.js';
-import { estInteraction, analyserInteraction, lireSuiteMessage, lireEvenementUtilisateur, estEvenementOrdre, lireEvenementOrdre, type OutilsParser } from './interactions.js';
+import { estInteraction, analyserInteraction, lireSuiteMessage, lireEvenementUtilisateur, estEvenementOrdre, lireEvenementOrdre, estEvenementVueWeb, lireEvenementVueWeb, type OutilsParser } from './interactions.js';
 import type {
   Programme,
   DroitService,
@@ -3257,6 +3257,12 @@ function analyserEvenement(flux: FluxTokens): Evenement {
   // « quand l'ordre de taches change » : après un déplacement dans la liste.
   if (estEvenementOrdre(flux)) {
     const suite = lireEvenementOrdre(flux);
+    flux.attendre('PONCTUATION', ':', "deux-points à la fin de l'événement");
+    return { type: 'Evenement', ...suite, corps: analyserBloc(flux), ligne: debut.ligne };
+  }
+  // « quand la vue web "service" change d'adresse » : après chaque page ouverte dans la vue web.
+  if (estEvenementVueWeb(flux)) {
+    const suite = lireEvenementVueWeb(flux);
     flux.attendre('PONCTUATION', ':', "deux-points à la fin de l'événement");
     return { type: 'Evenement', ...suite, corps: analyserBloc(flux), ligne: debut.ligne };
   }

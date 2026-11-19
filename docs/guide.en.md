@@ -1085,6 +1085,46 @@ page "home" :
     titre "Home"
 ```
 
+### Another site's page: `vue web`
+
+`vue web` (web view) shows another site's real page inside the app: a service's
+sign-in page, an online reader. The app never sees what is typed there (a
+password stays between the person and the site) and adds no script to the page.
+The site keeps its session from one opening to the next, as in a browser.
+
+```humalis
+page "abonnement" :
+    titre "Sign in to the service"
+    vue web "https://exemple.fr/connexion" avec description "Service sign-in page" et hauteur ecran et nom "service"
+    quand la vue web "service" change d'adresse :
+        afficher "Page: {adresse}"
+```
+
+- The address is written in full, starting with `https://`: an `http://` address
+  written in the program is refused at compile time. It can also come from a
+  variable (`vue web chapitre`); an address that is not `https://` does not open.
+- `description` is required: it names the frame for screen readers.
+- `hauteur ecran` (screen height) gives the web view the full height of the
+  screen; without it, it has a medium height.
+- `nom` (name) lets you target it: `quand la vue web "service" change d'adresse :`
+  (when the web view changes address) runs after each page opened inside it, and
+  `adresse` holds the new address there (to remember reading progress, for
+  example).
+
+| Target | What the web view becomes | `change d'adresse` |
+|---|---|---|
+| iPhone, iPad and Mac | `WKWebView`, session kept by the system | yes |
+| Android | `WebView`, cookies kept | yes |
+| Web, static site, desktop | a frame (`<iframe>`) with reduced rights, and an "Ouvrir le site" (open the site) link below it | no: compilation warns |
+| Windows | not yet: compilation stops and gives the line | — |
+
+On the web, many sites refuse to be shown inside another site's frame: the
+"Ouvrir le site" link then opens the page in a new tab. A browser also never
+lets a page read the address of another site shown in a frame: `change d'adresse`
+never happens there, and compilation says so with a warning. On the static site,
+the frame goes back to its starting address when the page redraws after an
+event.
+
 ---
 
 ## 8. Images, sound and motion

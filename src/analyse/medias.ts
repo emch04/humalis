@@ -116,6 +116,22 @@ export function verifierVideo(element: Element, s: Signaler): void {
   }
 }
 
+/**
+ * « vue web "https://…" avec description "…" » : la page d'un autre site. La description nomme le cadre pour
+ * les lecteurs d'écran ; une adresse écrite en dur est sûre (https://) ; une adresse lue dans une variable est un texte.
+ */
+export function verifierVueWeb(element: Element, s: Signaler): void {
+  const { styles, ligne, contenu } = element;
+  if (!reglage(styles, 'description')) s.erreur('décrivez la vue web pour les personnes qui ne la voient pas : « vue web "https://…" avec description "Page de connexion du service" ».', ligne);
+  const adresse = texteSimple(contenu);
+  if (adresse !== undefined) {
+    if (!/^https:\/\/[^\s/]+/i.test(adresse.trim())) s.erreur(`une vue web n’ouvre que des adresses sûres, qui commencent par https:// (ici, « ${adresse} ») : écrivez « https://… ».`, ligne);
+    return;
+  }
+  const type = s.typeDe(contenu);
+  if (estConnu(type) && type.genre !== 'texte') s.erreur(`l’adresse d’une vue web est un texte (ici, ${decrireType(type)}) : vue web "https://…" ou vue web chapitre.`, ligne);
+}
+
 export function verifierAudio(element: Element, s: Signaler): void {
   const { styles, ligne } = element;
   const description = reglage(styles, 'description');

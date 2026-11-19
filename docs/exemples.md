@@ -214,6 +214,11 @@ page "plat" :
   `pourcentage`, `rien` pour une barre sans fin), `chargement`, `etoiles`
   (demi-étoiles ; `modifiable` change la variable), `compteur` (lié à une
   variable nombre, borné par `minimum` et `maximum`), `code qr` (deux mots).
+- `vue web "https://…" avec description "…"` (deux mots) : la page d'un autre
+  site dans l'application (WKWebView, WebView ; un cadre et un lien « Ouvrir le
+  site » sur le web). Adresse en `https://` ou variable ; `description`
+  obligatoire ; `hauteur ecran`, `nom`. `quand la vue web "nom" change
+  d'adresse :` donne `adresse` (Apple et Android ; avertissement sur le web).
 - `onglets :` / `onglet "Titre" :`, `deroulant "Titre" :`, `accordeon :`
   (un seul ouvert, ou `avec plusieurs`), `carrousel :` (`automatique`,
   `visibles`), `fil d'Ariane :` (liens, puis le texte de la page en cours).

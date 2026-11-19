@@ -62,6 +62,9 @@ button.humalis-etoile { cursor: pointer; }
 .humalis-fichier-erreur[hidden] { display: none; }`,
   qr: `.humalis-qr { display: inline-block; padding: 0.75rem; background: #ffffff; border-radius: 0.5rem; line-height: 0; }
 .humalis-qr svg { display: block; }`,
+  'vue-web': `.humalis-vue-web { display: flex; flex-direction: column; gap: 0.5rem; margin: 1rem 0; min-height: 24rem; }
+.humalis-vue-web-cadre { flex: 1; width: 100%; min-height: 24rem; border: 1px solid rgb(138 138 144 / 0.5); border-radius: 0.5rem; background: #ffffff; }
+.humalis-vue-web-lien { align-self: flex-start; }`,
   onglets: `.humalis-onglets { margin: 1rem 0; }
 .humalis-onglets-barre { display: flex; gap: 0.25rem; overflow-x: auto; border-bottom: 1px solid rgb(138 138 144 / 0.5); }
 .humalis-onglet { margin: 0; border: none; border-bottom: 3px solid transparent; border-radius: 0.375rem 0.375rem 0 0; padding: 0.6rem 1rem; white-space: nowrap; }

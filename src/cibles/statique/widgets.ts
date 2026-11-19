@@ -72,6 +72,13 @@ export interface AideWidget {
   audio?: { source: Attr; description?: Attr; transcription?: { js: string; initial: string } };
 }
 
+/** Les droits d'une vue web : ses scripts, sa session, ses formulaires et ses fenêtres ; rien d'autre (ni la page qui l'encadre). */
+export const SANDBOX_VUE_WEB = 'allow-scripts allow-same-origin allow-forms allow-popups';
+/** Une adresse de vue web venue d'une variable : seule une adresse https:// s'ouvre, sinon une page vide. */
+export const adresseSure = (valeur: unknown): string => (typeof valeur === 'string' && /^https:\/\//i.test(valeur.trim()) ? valeur.trim() : 'about:blank');
+/** La même règle, écrite dans le code produit. */
+export const adresseSureJs = (js: string): string => `((a) => (/^https:\\/\\//i.test(a) ? a : 'about:blank'))(String(${js} ?? '').trim())`;
+
 const lucide = (nom: string | undefined) => chercherIcone(nom ?? '')?.lucide ?? 'circle-help';
 
 export function arbreWidget(genre: GenreWidget, a: AideWidget): Enfant {
@@ -147,6 +154,24 @@ export function arbreWidget(genre: GenreWidget, a: AideWidget): Enfant {
       return n('span', [['class', cls('humalis-qr', a.classes)], ['role', 'img'], ['aria-label', description ?? 'Code QR']], { qr: a.valeur.js });
     case 'signature':
       return n('span', [['class', cls('humalis-signature', a.classes)]], { signature: a.valeur.js });
+    case 'vueWeb': {
+      // La page d'un autre site, dans un cadre sans droits superflus ; le lien dessous l'ouvre quand le site refuse d'être encadré.
+      const adresse: Attr = a.litteral !== undefined ? a.litteral : { js: adresseSureJs(a.valeur.js), initial: adresseSure(a.valeur.initial) };
+      return n(
+        'div',
+        [['class', cls('humalis-vue-web', a.classes)]],
+        // Les droits du cadre sont posés avant son adresse.
+        n('iframe', [
+          ['sandbox', SANDBOX_VUE_WEB],
+          ['referrerpolicy', 'strict-origin-when-cross-origin'],
+          ['loading', 'lazy'],
+          ['title', description ?? 'Page web'],
+          ['class', 'humalis-vue-web-cadre'],
+          ['src', adresse],
+        ]),
+        n('a', [['class', 'humalis-vue-web-lien'], ['href', adresse], ['target', '_blank'], ['rel', 'noopener noreferrer']], { texte: 'Ouvrir le site' }),
+      );
+    }
     case 'selecteurLangue': {
       // Chaque langue écrite dans sa langue ; le HTML de départ choisit la première, le script la langue courante.
       const langues = a.langues ?? [];

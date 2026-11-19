@@ -166,15 +166,16 @@ export class GenerateurBloc implements HoteActions {
       clic: `QuandClique${cible}`, survol: `QuandSurvole${cible}`, soumission: `QuandEnvoie${cible}`, chargement: 'QuandLaPageSeCharge',
       minuterie: 'QuandLaMinuterieSonne', touche: 'QuandOnAppuie', saisie: `QuandOnEcritDans${cible}`, pauseSaisie: `QuandOnArreteDEcrireDans${cible}`,
       bas: 'QuandOnArriveEnBas', ordre: 'QuandLOrdreChange', commandeMenu: 'QuandLaCommandeEstChoisie', arrierePlan: 'EnArrierePlan',
+      adresseVueWeb: 'QuandLAdresseChange',
     }[g.declencheur];
     // « en arriere plan » d'une page : une tâche planifiée à part (voir formes.ts), pas une méthode de la page.
     if (g.declencheur === 'arrierePlan') {
       if (this.genre !== 'page') this.ctx.diagnostics.push({ gravite: 'erreur', ligne: g.ligne, message: '« en arriere plan : » s\'écrit dans une page, pas dans un composant.' });
       return;
     }
-    if (['ordre', 'commandeMenu', 'arrierePlan'].includes(g.declencheur)) {
+    if (['ordre', 'commandeMenu', 'arrierePlan', 'adresseVueWeb'].includes(g.declencheur)) {
       this.ligne = g.ligne;
-      const nom = { bas: '« quand on arrive en bas de »', ordre: '« avec deplacement »', commandeMenu: '« menu de l\'application »', arrierePlan: '« en arriere plan »' }[g.declencheur as 'bas'];
+      const nom = { bas: '« quand on arrive en bas de »', ordre: '« avec deplacement »', commandeMenu: '« menu de l\'application »', arrierePlan: '« en arriere plan »', adresseVueWeb: '« quand la vue web … change d\'adresse »' }[g.declencheur as 'bas'];
       this.refuser(nom);
       return;
     }
@@ -634,7 +635,8 @@ export class GenerateurBloc implements HoteActions {
 
   private widget(n: Extract<NoeudVue, { type: 'widget' }>): string | undefined {
     if (!GLYPHES_WIDGETS.has(n.genre)) {
-      this.refuser(`« ${n.genre === 'selecteurLangue' ? 'selecteur de langue' : n.genre} »`);
+      // « vue web » : WebView2 n'est pas encore produit pour Windows (son moteur et son dossier de session à installer).
+      this.refuser(`« ${n.genre === 'selecteurLangue' ? 'selecteur de langue' : n.genre === 'vueWeb' ? 'vue web' : n.genre} »`);
       return undefined;
     }
     let code: string;

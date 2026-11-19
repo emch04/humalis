@@ -110,6 +110,8 @@ export class GenerateurPage implements HotePage {
   private readonly raccourcis: { touches: string; fonction: Fonction }[] = [];
   private readonly basDesBlocs = new Map<string, Fonction>();
   private readonly ordres = new Map<string, Fonction>();
+  /** « la vue web "x" change d'adresse » : pour chaque vue web, les fonctions qui reçoivent la nouvelle adresse. */
+  private readonly adressesVueWeb = new Map<string, Fonction[]>();
   private readonly champsMotDePasse = new Set<string>();
   private readonly champsEmail = new Set<string>();
   private readonly nomsPris = new Set<string>();
@@ -298,6 +300,12 @@ export class GenerateurPage implements HotePage {
       case 'soumission': {
         const formulaire = this.formulaires.get(cible);
         if (formulaire) formulaire.fonction = this.fonction(`quandSoumis${majuscule(nomSwift(formulaire.nom))}`, parametres, g, cible);
+        return;
+      }
+      case 'adresseVueWeb': {
+        // La fonction reçoit la nouvelle adresse (« adresse »), en plus des variables de sa boucle.
+        const f = this.fonction(`quandAdresseChange${nomCible}`, [...parametres, { nom: 'adresse', type: TEXTE, opt: false }], g);
+        for (const id of g.cibles) this.adressesVueWeb.set(id, [...(this.adressesVueWeb.get(id) ?? []), f]);
         return;
       }
       case 'clic':
@@ -1528,6 +1536,14 @@ export class GenerateurPage implements HotePage {
         return;
       case 'fichier':
         return this.ecrireFichier(e, noeud, id);
+      case 'vueWeb': {
+        // WKWebView, avec le magasin de données par défaut (Humalis/VueWeb.swift) ; la page reçoit les adresses visitées.
+        const suivis = this.adressesVueWeb.get(noeud.id) ?? [];
+        const suivi = suivis.length > 0 ? `, quandAdresseChange: { adresse in ${suivis.map((f) => this.appel(f)).join('; ')} }` : '';
+        e.ligne(`VueWebHumalis(adresse: ${this.valeurs.enTexte(noeud.contenu)}, description: ${r.description !== undefined ? chaineSwift(r.description) : '"Page web"'}${suivi})`);
+        this.modifieurs(e, noeud.options, 'bloc', [id]);
+        return;
+      }
     }
   }
 
