@@ -4,6 +4,8 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { Machine } from '../src/machine/machine.js';
 import { demarrer, type MachineLancee } from '../src/machine/lancer.js';
+import { crc32, deflateRawSync } from 'node:zlib';
+import { entreesEpub, fabriquerZip, imageDEssai } from './aide-archives.js';
 
 /**
  * Les fichiers des données dans la machine (« humalis lancer ») : la même API que le serveur produit (formulaire
@@ -14,7 +16,7 @@ const SOURCE = `serveur "medias" :
     donnee tome par compte :
         serie : texte
         numero : nombre
-        fichier : fichier accepte ".cbz", ".pdf" avec maximum 4 Ko
+        fichier : fichier accepte ".cbz", ".pdf", ".epub" avec maximum 4 Ko
     route "tomes" :
         connecte peut lire tome
         connecte peut creer tome
@@ -67,7 +69,7 @@ describe('les fichiers des données dans la machine', () => {
     expect(cree.statut).toBe(201);
     expect(cree.json).toMatchObject({ serie: 'Frieren', numero: 1 });
     const id = String(cree.json.id);
-    expect(cree.json.fichier).toEqual({ nom: 'tome-1.cbz', type: 'application/vnd.comicbook+zip', taille: 3000, adresse: `/api/tomes/${id}/fichier` });
+    expect(cree.json.fichier).toEqual({ nom: 'tome-1.cbz', type: 'application/vnd.comicbook+zip', taille: 3000, pages: 0, adresse: `/api/tomes/${id}/fichier` });
 
     const liste = await appel('GET', '/api/tomes', admin);
     expect(JSON.stringify(liste.json)).not.toContain('"cle"');
@@ -96,6 +98,43 @@ describe('les fichiers des données dans la machine', () => {
     expect(json.statut).toBe(400);
     expect((await appel('POST', '/api/tomes', admin, formulaire({ serie: 'a' }, { nom: 'a.cbz', octets: contenu }))).statut).toBe(400);
     expect(machine.serveur!.octetsDesFichiers()).toBe(0);
+  });
+
+  it('les pages d’un CBZ et d’un EPUB, comme le serveur produit', async () => {
+    const { admin, bob, appel } = await preparer();
+    const zlib = { crc32, deflateRawSync };
+    const images = [imageDEssai('1.png'), imageDEssai('2.jpg'), imageDEssai('10.jpg')];
+    const cbz = fabriquerZip([
+      { nom: 'Tome/10.jpg', octets: images[2]! },
+      { nom: '__MACOSX/Tome/._1.png', octets: 'x' },
+      { nom: 'Tome/2.jpg', octets: images[1]!, methode: 0 },
+      { nom: 'Tome/1.png', octets: images[0]! },
+    ], zlib);
+    const cree = await appel('POST', '/api/tomes', admin, formulaire({ serie: 'Frieren', numero: '3' }, { nom: 'tome-3.cbz', octets: cbz }));
+    expect(cree.statut).toBe(201);
+    const fichier = cree.json.fichier as { pages: number; adresse: string };
+    expect(fichier.pages).toBe(3);
+    expect(JSON.stringify((await appel('GET', '/api/tomes', admin)).json)).not.toContain('archive');
+    for (const [i, attendue] of images.entries()) {
+      const lue = await appel('GET', `${fichier.adresse}/pages/${i + 1}`, admin);
+      expect(lue.statut).toBe(200);
+      expect(Buffer.from(lue.corps as Uint8Array).equals(attendue)).toBe(true);
+      expect(lue.entetes).toMatchObject({ 'content-type': i === 0 ? 'image/png' : 'image/jpeg', 'cache-control': 'private, max-age=86400, immutable' });
+    }
+    for (const hors of ['0', '4', 'abc']) expect((await appel('GET', `${fichier.adresse}/pages/${hors}`, admin)).statut).toBe(404);
+    expect((await appel('GET', `${fichier.adresse}/pages/1`, bob)).statut).toBe(404);
+    expect((await appel('GET', `${fichier.adresse}/pages/1`)).statut).toBe(401);
+
+    const epub = await appel('POST', '/api/tomes', admin, formulaire({ serie: 'Frieren', numero: '4' }, { nom: 'tome-4.epub', octets: fabriquerZip(entreesEpub(['images/z.jpg', 'images/a.jpg']), zlib) }));
+    const adresseEpub = (epub.json.fichier as { adresse: string }).adresse;
+    expect((epub.json.fichier as { pages: number }).pages).toBe(2);
+    expect(Buffer.from((await appel('GET', `${adresseEpub}/pages/1`, admin)).corps as Uint8Array).equals(imageDEssai('images/z.jpg'))).toBe(true);
+
+    const abimee = await appel('POST', '/api/tomes', admin, formulaire({ serie: 'Frieren', numero: '5' }, { nom: 'abime.cbz', octets: cbz.subarray(0, cbz.length - 10) }));
+    expect([abimee.statut, (abimee.json.fichier as { pages: number }).pages]).toEqual([201, 0]);
+    expect((await appel('GET', `${(abimee.json.fichier as { adresse: string }).adresse}/pages/1`, admin)).statut).toBe(404);
+    const bombe = await appel('POST', '/api/tomes', admin, formulaire({ serie: 'Frieren', numero: '6' }, { nom: 'bombe.cbz', octets: fabriquerZip([{ nom: '1.jpg', octets: Buffer.alloc(800 * 1024) }], zlib) }));
+    expect([bombe.statut, (bombe.json.fichier as { pages: number }).pages]).toEqual([201, 0]);
   });
 
   it('la limite totale des fichiers en mémoire est dite dans le panneau', async () => {
@@ -135,5 +174,15 @@ describe('humalis lancer : un vrai envoi de fichier', () => {
     const lu = await fetch(`${base}${fiche.fichier.adresse}`, { headers: autorisation });
     expect(lu.headers.get('content-disposition')).toBe("inline; filename*=UTF-8''tome-2.pdf");
     expect(Buffer.from(await lu.arrayBuffer()).equals(contenu)).toBe(true);
+    // Et la page d'un CBZ, sur le vrai port.
+    const cbz = new FormData();
+    cbz.append('serie', 'Frieren');
+    cbz.append('numero', '3');
+    cbz.append('fichier', new Blob([fabriquerZip([{ nom: 'b.jpg', octets: imageDEssai('b') }, { nom: 'a.jpg', octets: imageDEssai('a') }], { crc32, deflateRawSync })]), 'tome-3.cbz');
+    const tome = await (await fetch(`${base}/api/tomes`, { method: 'POST', headers: autorisation, body: cbz })).json();
+    expect(tome.fichier.pages).toBe(2);
+    const page = await fetch(`${base}${tome.fichier.adresse}/pages/1`, { headers: autorisation });
+    expect([page.status, page.headers.get('content-type')]).toEqual([200, 'image/jpeg']);
+    expect(Buffer.from(await page.arrayBuffer()).equals(imageDEssai('a'))).toBe(true);
   });
 });

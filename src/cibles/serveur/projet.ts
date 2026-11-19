@@ -31,6 +31,7 @@ import { codeApiExterne } from './api-externe.js';
 
 const avecApiExterne = (serveur: ServeurRI) =>
   employe(serveur, (i) => i.type === 'requeteExterne' || (i.type === 'pourChaque' && 'liste' in i));
+import { codeArchives, EXTENSIONS_ARCHIVES } from './archives.js';
 import { avecFichiers, champFichier, essaisEnFormulaire, FICHIERS_TS, regleFichier, routesAFichier, VERSION_AWS4FETCH, VERSION_BUSBOY, VERSION_TYPES_BUSBOY } from './fichiers.js';
 
 export interface OptionsServeur {
@@ -95,7 +96,10 @@ export function genererProjetServeur(complet: ServeurRI, options: OptionsServeur
   fichiers.set('package.json', packageJson(options.nom, serveur, avecLiveKit(complet)));
   fichiers.set('tsconfig.json', TSCONFIG);
   fichiers.set('.gitignore', `node_modules\ndist\n.env\nsauvegardes\n${avecFichiers(serveur) ? 'donnees/fichiers\n' : ''}`);
-  if (avecFichiers(serveur)) fichiers.set('src/humalis/fichiers.ts', FICHIERS_TS);
+  if (avecFichiers(serveur)) {
+    fichiers.set('src/humalis/fichiers.ts', FICHIERS_TS);
+    fichiers.set('src/humalis/archives.ts', codeArchives());
+  }
   // L'exploitation : sauvegarde, restauration, exemples de déploiement.
   // Les fichiers des données sont sur le disque ou dans un seau : la sauvegarde de la base le dit, sans les copier.
   const fichiersAPart = (texte: string, mot: string) =>
@@ -1425,6 +1429,8 @@ export interface FichierRange {
   type: string;
   taille: number;
   cle: string;
+  /** Les pages d'une archive d'images (CBZ, EPUB) : où les lire dans le fichier ; les réponses n'en donnent que le nombre. */
+  archive?: [position: number, compresse: number, taille: number, methode: number, extension: string][];
 }
 ` : ''}
 ${blocs.join('\n\n')}
@@ -1660,6 +1666,20 @@ ${voir('lire')}          const trouve = ${separee ? 'visible' : `await stockages
           next(erreur);
         }
       });
+      // GET /:id/<champ>/pages/:numero : une page d'une archive d'images (CBZ, EPUB), avec les mêmes droits.
+      ${variable}.get('/:id/${champDuFichier}/pages/:numero', ${gardesLectureUne}, async (req, res, next) => {
+        try {
+${voir('lire')}          const trouve = ${separee ? 'visible' : `await stockages.${donnee}.trouver(String(req.params.id))`};
+          if (!trouve) {
+            sansCache(res).status(404).json({ erreur: introuvable('${route.donnee}') });
+            return;
+          }
+          await servirPage(res, rangement, trouve.${champDuFichier}, String(req.params.numero));
+        } catch (erreur) {
+          sansCache(res);
+          next(erreur);
+        }
+      });
 `
         : '';
       // Une écriture réussie vide, avant de répondre, les copies des données qu'elle change.
@@ -1740,7 +1760,7 @@ import { createSaasApp, ${comptes ? 'createMemoryPasswordResetStore, type Passwo
 import { ${[...(serveur.connexionGoogle ? ['createGoogleIdTokenVerifier'] : []), ...(serveur.connexionApple ? ['createAppleIdTokenVerifier'] : []), ...(serveur.connexionGoogle || serveur.connexionApple ? ['IdTokenError'] : []), ...(serveur.invitations || serveur.inscriptionLibre ? ['createApiLimiter'] : []), ].map((n) => n + ', ').join('')}createMemoryRevocationStore, type RevocationStore, createLoginLimiter, hashPassword, isStrongPassword, verifyPasswordHash, WAF_PATTERNS } from '@astratra/security';
 import express, { type RequestHandler, type Response } from 'express';
 import { cacheHumalis } from './humalis/cache.js';
-${avecFichiers(serveur) ? "import { effacerFichier, presenterFichiers, rangementDeLEnvironnement, recevoirFichier, servirFichier, type Rangement } from './humalis/fichiers.js';\n" : ''}${montageTempsReel ? IMPORT_TEMPS_REEL : ''}import { erreurDuJournal, journaliserErreur, noterHumalis } from './humalis/lignes.js';
+${avecFichiers(serveur) ? "import { effacerFichier, presenterFichiers, rangementDeLEnvironnement, recevoirFichier, servirFichier, servirPage, type Rangement } from './humalis/fichiers.js';\n" : ''}${montageTempsReel ? IMPORT_TEMPS_REEL : ''}import { erreurDuJournal, journaliserErreur, noterHumalis } from './humalis/lignes.js';
 ${serveur.captureErreurs ? "import { brancherErreursProcessus, rapporterErreur } from './humalis/capture-erreurs.js';\n" : ''}${serveur.relaisErreurs?.length ? "import { relaisErreurs } from './humalis/relais-erreurs.js';\n" : ''}
 ${avecAnnonces(serveur) ? "import { direct } from './humalis/direct.js';\n" : ''}import { ${schemas} } from './donnees.js';${avecCache(serveur) ? `
 
@@ -2671,7 +2691,7 @@ function lisezmoiEnPlus(serveur: ServeurRI): string {
     const champ = donnee ? champFichier(donnee) : undefined;
     if (!champ) continue;
     const adresse = adresseApi(route.adresse);
-    lignes.push(`\nLes fichiers de « ${route.donnee} » : \`POST ${adresse}\` reçoit un formulaire \`multipart/form-data\`, le fichier sous le nom \`${camel(champ.nom)}\` et les autres champs à côté ; l'extension et la taille (au plus ${champ.type.octets ?? 0} octets) sont vérifiées en lisant, et le fichier est rangé sous un nom tiré au hasard, dans le dossier \`HUMALIS_STOCKAGE\` (\`donnees/fichiers\` par défaut) ou dans un seau compatible S3 (\`HUMALIS_STOCKAGE=s3://seau\` et \`HUMALIS_S3_POINT\`, \`HUMALIS_S3_CLE\`, \`HUMALIS_S3_SECRET\`, \`HUMALIS_S3_REGION\`). La fiche garde \`{ nom, type, taille, cle }\` ; les réponses donnent \`{ nom, type, taille, adresse }\`, jamais la clé. \`GET ${adresse}/:id/${camel(champ.nom)}\` sert le fichier à qui peut lire la fiche (plages \`Range\` comprises), \`DELETE ${adresse}/:id\` l'efface avec sa fiche. Ce dossier (ou ce seau) se sauvegarde à part : la sauvegarde de la base ne le copie pas (\`src/humalis/fichiers.ts\`).`);
+    lignes.push(`\nLes fichiers de « ${route.donnee} » : \`POST ${adresse}\` reçoit un formulaire \`multipart/form-data\`, le fichier sous le nom \`${camel(champ.nom)}\` et les autres champs à côté ; l'extension et la taille (au plus ${champ.type.octets ?? 0} octets) sont vérifiées en lisant, et le fichier est rangé sous un nom tiré au hasard, dans le dossier \`HUMALIS_STOCKAGE\` (\`donnees/fichiers\` par défaut) ou dans un seau compatible S3 (\`HUMALIS_STOCKAGE=s3://seau\` et \`HUMALIS_S3_POINT\`, \`HUMALIS_S3_CLE\`, \`HUMALIS_S3_SECRET\`, \`HUMALIS_S3_REGION\`). La fiche garde \`{ nom, type, taille, cle }\` ; les réponses donnent \`{ nom, type, taille, pages, adresse }\`, jamais la clé. \`GET ${adresse}/:id/${camel(champ.nom)}\` sert le fichier à qui peut lire la fiche (plages \`Range\` comprises),${EXTENSIONS_ARCHIVES.some((e) => JSON.parse(regleFichier(champ)).extensions.includes(e)) ? ` et \`GET ${adresse}/:id/${camel(champ.nom)}/pages/:n\` la page n d'une archive d'images (CBZ, EPUB), indexée à la réception (\`pages\` en donne le nombre, 0 pour une archive illisible ou piégée, \`src/humalis/archives.ts\`) ;` : ''} \`DELETE ${adresse}/:id\` l'efface avec sa fiche. Ce dossier (ou ce seau) se sauvegarde à part : la sauvegarde de la base ne le copie pas (\`src/humalis/fichiers.ts\`).`);
   }
   if (serveur.inscriptionLibre) {
     lignes.push(`\nL'inscription libre : \`POST /auth/inscription\` (\`{ email, motDePasse, champs }\`, dix par heure et par adresse IP) crée un compte au rôle « ${serveur.inscriptionLibre.role} », qui ne se connecte qu'après \`POST /auth/confirmation\` (\`{ jeton }\`, le jeton du lien, valable 24 heures). La réponse est la même que l'adresse ait déjà un compte ou non ; une inscription jamais confirmée est vidée au bout de sept jours.`);

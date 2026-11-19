@@ -572,7 +572,7 @@ export function donneesDesPages(serveur: ServeurRI): ServeurRI['donnees'] {
 /** Les interfaces des données du serveur, lues par les pages. */
 export function donneesTs(application: Application): string {
   const typeChamp = (t: import('../../ri/types.js').TypeChamp): string =>
-    t.genre === 'liste' ? `${typeChamp(t.de)}[]` : t.genre === 'donnee' ? pascal(t.nom) : t.genre === 'nombre' ? 'number' : t.genre === 'booleen' ? 'boolean' : t.genre === 'fichier' ? '{ nom: string; type: string; taille: number; adresse: string }' : 'string';
+    t.genre === 'liste' ? `${typeChamp(t.de)}[]` : t.genre === 'donnee' ? pascal(t.nom) : t.genre === 'nombre' ? 'number' : t.genre === 'booleen' ? 'boolean' : t.genre === 'fichier' ? '{ nom: string; type: string; taille: number; pages: number; adresse: string }' : 'string';
   const interfaces = [...application.serveurs.map((s) => ({ nom: s.nom, donnees: donneesDesPages(s) })), ...application.sources].flatMap((s) =>
     s.donnees.map(
       (d) => `/** La donnée « ${d.nom} » du serveur « ${s.nom} ». */

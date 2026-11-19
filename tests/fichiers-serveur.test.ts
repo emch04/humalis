@@ -107,8 +107,8 @@ describe('« fichier : fichier » dans une donnée du serveur — la lecture et 
 });
 
 describe('« envoyer fichier … vers "tomes" » vers le serveur du projet', () => {
-  it('donne à la réponse le type de la donnée : tome.fichier a nom, type, taille et adresse', () => {
-    expect(erreurs(MEDIAS.replace('{tome.fichier.nom}', '{tome.fichier.cle}'))[0]).toContain('Champs : nom, type, taille, adresse');
+  it('donne à la réponse le type de la donnée : tome.fichier a nom, type, taille, pages et adresse', () => {
+    expect(erreurs(MEDIAS.replace('{tome.fichier.nom}', '{tome.fichier.cle}'))[0]).toContain('Champs : nom, type, taille, pages, adresse');
   });
 
   it('la représentation garde la route, le champ du fichier et les autres champs', () => {
@@ -173,6 +173,62 @@ describe('« envoyer fichier … vers "tomes" » vers le serveur du projet', () 
   });
 });
 
+/** Le lecteur d'un tome (plan « pages d'une archive ») : t.fichier.pages, et l'adresse d'une page. */
+const LECTEUR = `serveur "medias" :
+    donnee tome par compte :
+        serie : texte
+        numero : nombre
+        fichier : fichier accepte ".cbz", ".epub" avec maximum 500 Mo
+    route "tomes" :
+        connecte peut lire tome
+
+page "accueil" :
+    titre "Mes tomes"
+
+page "lecteur" avec parametre tome :
+    variable tomes = []
+    variable numero = 1
+    calcul ce_tome = premier de tomes dont id est égal à tome
+    calcul total = ce_tome.fichier.pages
+    titre "Lecteur"
+    progression numero avec maximum total et description "Avancement"
+    image "{ce_tome.fichier.adresse}/pages/{numero}" avec description "Page {numero}" et prioritaire
+    bouton "Page suivante"
+    pour chaque t dans tomes :
+        si t.fichier.pages est supérieur à 0 :
+            texte "{t.serie} {t.numero} : {t.fichier.pages} pages"
+    quand la page se charge :
+        envoyer requete vers "tomes" dans tomes
+    quand l'utilisateur clique sur "Page suivante" :
+        si numero est inférieur à total :
+            changer numero par numero + 1
+`;
+
+describe('le lecteur : « t.fichier.pages » et l’adresse d’une page', () => {
+  it('le lecteur passe sans erreur', () => {
+    expect(erreurs(LECTEUR)).toEqual([]);
+  });
+
+  it('pages est un nombre : il se compare et sert de maximum', () => {
+    expect(erreurs(LECTEUR.replace('si t.fichier.pages est supérieur à 0', 'si t.fichier.pages est égal à "beaucoup"'))[0]).toBeDefined();
+  });
+
+  it('chaque cible qui lit fichier.nom lit aussi fichier.pages', () => {
+    const a = compile(LECTEUR);
+    const options = { nom: 'essai', source: 'essai.humalis' };
+    const tout = (fichiers: Map<string, string>) => [...fichiers.values()].join('\n');
+    const web = tout(genererProjetWeb(a, { ...options, adresse: 'https://essai.test' }));
+    expect(web).toContain('fichier: { nom: string; type: string; taille: number; pages: number; adresse: string }');
+    expect(web).toMatch(/\/pages\//);
+    expect(tout(genererProjetMoteur(a, options))).toMatch(/\.pages/);
+    expect(tout(genererProjetDesktop(a, options))).toMatch(/\.pages/);
+    for (const produit of [genererProjetApple(a, options), genererProjetAndroid(a, options), genererProjetWindows(a, options)]) {
+      expect(produit.diagnostics.filter((d) => d.gravite === 'erreur')).toEqual([]);
+      expect(tout(produit.fichiers)).toMatch(/pages/i);
+    }
+  });
+});
+
 describe('les cibles', () => {
   it('web, moteur et bureau envoient le fichier et les champs au serveur du projet', () => {
     const a = compile(MEDIAS);
@@ -183,7 +239,7 @@ describe('les cibles', () => {
     expect(web).toContain('SERVEUR_DU_PROJET');
     // Sans source déclarée, l'envoi ne lit rien de sources.ts, qui n'est pas écrit.
     expect(web).not.toContain("from './sources'");
-    expect(web).toContain('fichier: { nom: string; type: string; taille: number; adresse: string }');
+    expect(web).toContain('fichier: { nom: string; type: string; taille: number; pages: number; adresse: string }');
     const moteur = tout(genererProjetMoteur(a, options));
     expect(moteur).toMatch(/televerser\(.*, ["']\/api\/tomes["'], \{ champ: ["']fichier["'], champs: \{ ["']serie["']: ["']Frieren["'], ["']numero["']: 1 \}/);
     const bureau = tout(genererProjetDesktop(a, options));

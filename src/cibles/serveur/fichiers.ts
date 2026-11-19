@@ -66,14 +66,16 @@ import busboy from 'busboy';
 import { AwsV4Signer, AwsClient } from 'aws4fetch';
 import { createHash, randomBytes } from 'node:crypto';
 import { createReadStream, createWriteStream } from 'node:fs';
-import { mkdir, mkdtemp, rename, rm, stat } from 'node:fs/promises';
+import { mkdir, mkdtemp, open, rename, rm, stat } from 'node:fs/promises';
 import { request as requeteHttp } from 'node:http';
 import { request as requeteHttps } from 'node:https';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { Readable, Transform } from 'node:stream';
 import { pipeline } from 'node:stream/promises';
+import { createInflateRaw, inflateRawSync } from 'node:zlib';
 import type { RequestHandler, Response } from 'express';
+import { debutDesDonnees, EXTENSIONS_ARCHIVES, indexerArchive, TYPES_DES_PAGES, type PageArchive } from './archives.js';
 import type { Schema } from './verifier.js';
 
 /** Ce que la fiche garde d'un fichier ; « cle » le retrouve et ne sort jamais dans une réponse. */
@@ -82,6 +84,8 @@ export interface FichierRange {
   type: string;
   taille: number;
   cle: string;
+  /** Les pages d'une archive d'images (CBZ, EPUB), lues à la réception ; les réponses n'en donnent que le nombre. */
+  archive?: PageArchive[];
 }
 
 /** « fichier : fichier accepte ".cbz", ".pdf" avec maximum 500 Mo », lu par le compilateur. */
@@ -93,8 +97,11 @@ export interface RegleFichier {
 
 /** Où sont rangés les fichiers : un dossier (par défaut), ou un seau S3 / R2. */
 export interface Rangement {
-  /** Écrit le flux sous cette clé ; rejette si le flux échoue (la clé ne reste pas à moitié écrite). */
-  ecrire(cle: string, flux: Readable): Promise<void>;
+  /**
+   * Écrit le flux sous cette clé ; rejette si le flux échoue (la clé ne reste pas à moitié écrite). « examiner » lit le
+   * fichier complet sur ce disque (l'index d'une archive), avant qu'il ne soit rangé.
+   */
+  ecrire(cle: string, flux: Readable, examiner?: (chemin: string) => Promise<void>): Promise<void>;
   /** Le fichier, ou la plage [debut, fin] (incluse) ; null s'il n'existe plus. */
   lire(cle: string, plage?: { debut: number; fin: number }): Promise<Readable | null>;
   effacer(cle: string): Promise<void>;
@@ -114,11 +121,12 @@ export function rangementSurDisque(dossier: string): Rangement {
     return join(racine, cle);
   };
   return {
-    async ecrire(cle, flux) {
+    async ecrire(cle, flux, examiner) {
       await (pret ??= mkdir(racine, { recursive: true }));
       const partiel = chemin(cle) + '.partiel';
       try {
         await pipeline(flux, createWriteStream(partiel, { flags: 'wx' }));
+        if (examiner) await examiner(partiel);
         await rename(partiel, chemin(cle));
       } catch (erreur) {
         await rm(partiel, { force: true });
@@ -174,7 +182,7 @@ export function rangementS3(seau: string, env: Record<string, string | undefined
     });
   };
   return {
-    async ecrire(cle, flux) {
+    async ecrire(cle, flux, examiner) {
       const dossier = await mkdtemp(join(tmpdir(), 'humalis-envoi-'));
       const chemin = join(dossier, 'fichier');
       try {
@@ -185,6 +193,7 @@ export function rangementS3(seau: string, env: Record<string, string | undefined
           taille += morceau.length;
         });
         await pipeline(flux, createWriteStream(chemin));
+        if (examiner) await examiner(chemin);
         await deposer(cle, chemin, taille, empreinte.digest('hex'));
       } finally {
         await rm(dossier, { recursive: true, force: true });
@@ -239,6 +248,28 @@ function lireChamp(type: Schema[string] | undefined, texte: string): unknown {
     }
   }
   return texte;
+}
+
+/**
+ * L'index d'une archive d'images (CBZ, EPUB) reçue, lu par morceaux dans le fichier encore sur ce disque : le répertoire
+ * central du zip, jamais tout le fichier. Une archive illisible ou piégée n'a pas de pages, et l'envoi reste accepté.
+ */
+async function indexerSurLeDisque(chemin: string, extension: string): Promise<PageArchive[]> {
+  const fichier = await open(chemin, 'r');
+  try {
+    const { size } = await fichier.stat();
+    const lire = async (debut: number, fin: number) => {
+      const longueur = Math.max(0, fin - debut + 1);
+      const octets = new Uint8Array(longueur);
+      const { bytesRead } = await fichier.read(octets, 0, longueur, debut);
+      return octets.subarray(0, bytesRead);
+    };
+    // Seuls de petits textes (le paquet d'un EPUB, ses pages XHTML) sont décompressés ici, 4 Mo au plus chacun.
+    const decompresser = async (octets: Uint8Array, maximum: number) => new Uint8Array(inflateRawSync(octets, { maxOutputLength: Math.max(1, maximum) }));
+    return await indexerArchive(lire, size, extension, decompresser);
+  } finally {
+    await fichier.close();
+  }
 }
 
 export interface OptionsReception {
@@ -298,6 +329,14 @@ export function recevoirFichier({ regle, schema, rangement, pareFeu, malForme }:
       }
       const cle = nouvelleCle();
       let taille = 0;
+      // Une archive d'images (CBZ, EPUB) : son index, lu une fois rangée en entier, avant qu'elle ne parte.
+      let archive: PageArchive[] = [];
+      const examiner = EXTENSIONS_ARCHIVES.includes(extension)
+        ? async (chemin: string) => {
+            if ((flux as unknown as { truncated?: boolean }).truncated) return;
+            archive = await indexerSurLeDisque(chemin, extension).catch(() => []);
+          }
+        : undefined;
       // Les octets sont comptés au passage, sans rien garder : le rangement lit à son rythme.
       const compteur = new Transform({
         transform(morceau: Buffer, _codage, suite) {
@@ -309,10 +348,10 @@ export function recevoirFichier({ regle, schema, rangement, pareFeu, malForme }:
       flux.pipe(compteur);
       // Au-delà du maximum, busboy coupe le flux : le morceau écrit est effacé, rien n'est gardé.
       flux.on('limit', () => garder(413, \`ce fichier dépasse \${ecrireTaille(regle.octets)}\`));
-      ecriture = rangement.ecrire(cle, compteur).then(
+      ecriture = rangement.ecrire(cle, compteur, examiner).then(
         async () => {
           if ((flux as unknown as { truncated?: boolean }).truncated || refus) await rangement.effacer(cle).catch(() => undefined);
-          else recu = { nom: nomPropre(info.filename ?? ''), type: TYPES[extension] ?? 'application/octet-stream', taille, cle };
+          else recu = { nom: nomPropre(info.filename ?? ''), type: TYPES[extension] ?? 'application/octet-stream', taille, cle, ...(archive.length > 0 ? { archive } : {}) };
         },
         async (erreur: unknown) => {
           await rangement.effacer(cle).catch(() => undefined);
@@ -413,6 +452,86 @@ export async function servirFichier(req: { headers: Record<string, string | stri
   }
 }
 
+/** Les premiers octets d'un flux (l'en-tête local d'une page), au plus « maximum ». */
+async function debutDuFlux(flux: Readable | null, maximum: number): Promise<Uint8Array | undefined> {
+  if (!flux) return undefined;
+  const morceaux: Buffer[] = [];
+  let total = 0;
+  for await (const morceau of flux) {
+    morceaux.push(morceau as Buffer);
+    total += (morceau as Buffer).length;
+    if (total >= maximum) break;
+  }
+  flux.destroy();
+  return new Uint8Array(Buffer.concat(morceaux).subarray(0, maximum));
+}
+
+/**
+ * GET /:id/<champ>/pages/:numero : la page n (de 1 à pages) d'une archive d'images, d'une fiche déjà lue et permise.
+ * Elle est lue à sa place dans l'archive (deux plages : l'en-tête local, puis les données) et décompressée en flux, sans
+ * jamais dépasser la taille de l'index. Hors limites : 404. Le fichier d'une fiche ne change pas : la page se garde.
+ */
+export async function servirPage(res: Response, rangement: Rangement, valeur: unknown, numero: string): Promise<void> {
+  const fichier = valeur as Partial<FichierRange> | null | undefined;
+  const archive = fichier && Array.isArray(fichier.archive) ? fichier.archive : [];
+  const n = /^[1-9]\\d{0,5}$/.test(numero) ? Number(numero) : 0;
+  const page = n >= 1 && n <= archive.length ? archive[n - 1] : undefined;
+  const refuser = (erreur: string) => {
+    res.set('Cache-Control', 'no-store').status(404).json({ erreur });
+  };
+  if (!fichier || typeof fichier.cle !== 'string' || !CLE_VALIDE.test(fichier.cle) || archive.length === 0) {
+    refuser("ce fichier n'a pas de pages : seules les archives d'images (CBZ, EPUB) en ont");
+    return;
+  }
+  if (!Array.isArray(page)) {
+    refuser(\`cette page n'existe pas : le fichier a \${archive.length} page\${archive.length > 1 ? 's' : ''}\`);
+    return;
+  }
+  const [position, compresse, taille, methode, extension] = page;
+  const type = Object.hasOwn(TYPES_DES_PAGES, extension) ? TYPES_DES_PAGES[extension] : undefined;
+  if (![position, compresse, taille].every((x) => Number.isSafeInteger(x) && x >= 0) || (methode !== 0 && methode !== 8) || !type || taille > 50 * 1024 * 1024) {
+    refuser('cette page ne se lit pas');
+    return;
+  }
+  const entete = await debutDuFlux(await rangement.lire(fichier.cle, { debut: position, fin: position + 29 }), 30);
+  const debut = entete ? debutDesDonnees(entete, position) : -1;
+  const flux = debut < 0 || compresse === 0 ? null : await rangement.lire(fichier.cle, { debut, fin: debut + compresse - 1 });
+  if (debut < 0 || (compresse > 0 && !flux)) {
+    refuser('cette page ne se lit pas');
+    return;
+  }
+  res.status(200).set({
+    'Content-Type': type,
+    'Content-Length': String(taille),
+    'Content-Disposition': 'inline',
+    'Cache-Control': 'private, max-age=86400, immutable',
+    // Une image servie seule n'exécute rien.
+    'Content-Security-Policy': "default-src 'none'; img-src 'self'; style-src 'unsafe-inline'",
+  });
+  if (!flux) {
+    res.end();
+    return;
+  }
+  // Jamais plus d'octets que l'index n'en annonce : une page qui ment s'arrête là.
+  let sortis = 0;
+  const borne = new Transform({
+    transform(morceau: Buffer, _codage, suite) {
+      sortis += morceau.length;
+      suite(sortis > taille ? new Error('page plus grande que son index') : null, morceau);
+    },
+    flush(suite) {
+      suite(sortis === taille ? null : new Error('page incomplète'));
+    },
+  });
+  try {
+    if (methode === 8) await pipeline(flux, createInflateRaw(), borne, res);
+    else await pipeline(flux, borne, res);
+  } catch {
+    // La personne a fermé la page, ou l'archive est abîmée : la réponse s'arrête.
+    res.destroy();
+  }
+}
+
 /** Efface le fichier d'une fiche supprimée ; une erreur est notée dans le journal, la suppression reste faite. */
 export async function effacerFichier(rangement: Rangement, valeur: unknown): Promise<void> {
   const cle = (valeur as Partial<FichierRange> | null | undefined)?.cle;
@@ -420,7 +539,7 @@ export async function effacerFichier(rangement: Rangement, valeur: unknown): Pro
   await rangement.effacer(cle).catch((erreur: unknown) => console.error('[fichiers] effacement impossible :', erreur instanceof Error ? erreur.message : erreur));
 }
 
-/** Une fiche telle que la page la lit : { nom, type, taille, adresse } à la place de ce que garde le serveur. */
+/** Une fiche telle que la page la lit : { nom, type, taille, pages, adresse } à la place de ce que garde le serveur. */
 function presenter(valeur: unknown, base: string, champ: string, profondeur = 0): unknown {
   if (profondeur > 4 || valeur === null || typeof valeur !== 'object') return valeur;
   if (Array.isArray(valeur)) return valeur.map((v) => presenter(v, base, champ, profondeur + 1));
@@ -428,7 +547,8 @@ function presenter(valeur: unknown, base: string, champ: string, profondeur = 0)
   const range = objet[champ] as Partial<FichierRange> | null | undefined;
   if (range && typeof range === 'object' && 'cle' in range && objet.id !== undefined) {
     const adresse = (process.env.HUMALIS_ADRESSE ?? '').trim().replace(/\\/+$/, '') + base + '/' + encodeURIComponent(String(objet.id)) + '/' + champ;
-    return { ...objet, [champ]: { nom: range.nom, type: range.type, taille: range.taille, adresse } };
+    const pages = Array.isArray(range.archive) ? range.archive.length : 0;
+    return { ...objet, [champ]: { nom: range.nom, type: range.type, taille: range.taille, pages, adresse } };
   }
   // Une enveloppe (« { changements: […] } ») : les fiches sont dedans.
   return Object.fromEntries(Object.entries(objet).map(([cle, v]) => [cle, presenter(v, base, champ, profondeur + 1)]));

@@ -77,7 +77,7 @@ export class Types {
       case 'booleen':
         return BOOLEEN;
       case 'fichier':
-        // « fichier : fichier … » : la fiche lue a nom, type, taille et adresse.
+        // « fichier : fichier … » : la fiche lue a nom, type, taille, pages et adresse.
         return TYPE_FICHIER_DU_SERVEUR;
       default:
         return TEXTE;

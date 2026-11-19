@@ -5,6 +5,7 @@
  * pas de dépendance, et le corps est déjà entier (la machine ne répond qu'à cet ordinateur). Dans l'aperçu du
  * navigateur (Service Worker), un formulaire n'arrive pas jusqu'ici : seul « humalis lancer » reçoit des fichiers.
  */
+import { debutDesDonnees, EXTENSIONS_ARCHIVES, indexerArchive, TYPES_DES_PAGES, type PageArchive } from '../../cibles/serveur/archives.js';
 import { TYPES_AFFICHES, TYPES_DES_EXTENSIONS } from '../../cibles/serveur/fichiers.js';
 import { jetonAleatoire } from './comptes.js';
 
@@ -16,6 +17,8 @@ export interface FichierRange {
   type: string;
   taille: number;
   cle: string;
+  /** Les pages d'une archive d'images (CBZ, EPUB), lues à la réception ; les réponses n'en donnent que le nombre. */
+  archive?: PageArchive[];
 }
 
 export interface Formulaire {
@@ -95,14 +98,76 @@ export function servir(fichier: FichierRange, octets: Buffer, range: string | un
   return { statut: 206, entetes: { ...entetes, 'content-range': `bytes ${debut}-${fin}/${taille}` }, octets: octets.subarray(debut, fin + 1) };
 }
 
-/** Une réponse de la route telle que la page la lit : { nom, type, taille, adresse }, jamais la clé. */
+/** Une réponse de la route telle que la page la lit : { nom, type, taille, pages, adresse }, jamais la clé. */
 export function presenter(valeur: unknown, base: string, champ: string, profondeur = 0): unknown {
   if (profondeur > 4 || valeur === null || typeof valeur !== 'object') return valeur;
   if (Array.isArray(valeur)) return valeur.map((v) => presenter(v, base, champ, profondeur + 1));
   const objet = valeur as Record<string, unknown>;
   const range = objet[champ] as Partial<FichierRange> | null | undefined;
   if (range && typeof range === 'object' && 'cle' in range && objet.id !== undefined) {
-    return { ...objet, [champ]: { nom: range.nom, type: range.type, taille: range.taille, adresse: `${base}/${encodeURIComponent(String(objet.id))}/${champ}` } };
+    const pages = Array.isArray(range.archive) ? range.archive.length : 0;
+    return { ...objet, [champ]: { nom: range.nom, type: range.type, taille: range.taille, pages, adresse: `${base}/${encodeURIComponent(String(objet.id))}/${champ}` } };
   }
   return Object.fromEntries(Object.entries(objet).map(([cle, v]) => [cle, presenter(v, base, champ, profondeur + 1)]));
+}
+
+/**
+ * Des données deflate brutes décompressées, sans dépasser « maximum » octets. DecompressionStream plutôt que node:zlib :
+ * la machine tourne aussi dans un navigateur.
+ */
+async function decompresser(octets: Uint8Array, maximum: number): Promise<Uint8Array> {
+  const lecteur = new Blob([new Uint8Array(octets)]).stream().pipeThrough(new DecompressionStream('deflate-raw')).getReader();
+  const morceaux: Uint8Array[] = [];
+  let total = 0;
+  for (;;) {
+    const { done, value } = await lecteur.read();
+    if (done) break;
+    total += value.byteLength;
+    if (total > maximum) {
+      await lecteur.cancel().catch(() => undefined);
+      throw new Error('plus grand que prévu');
+    }
+    morceaux.push(value);
+  }
+  const sortie = new Uint8Array(total);
+  let position = 0;
+  for (const morceau of morceaux) {
+    sortie.set(morceau, position);
+    position += morceau.byteLength;
+  }
+  return sortie;
+}
+
+/** L'index d'une archive d'images reçue (CBZ, EPUB), comme le serveur produit ; une liste vide pour un autre fichier. */
+export async function indexer(octets: Buffer, extension: string): Promise<PageArchive[]> {
+  if (!EXTENSIONS_ARCHIVES.includes(extension)) return [];
+  const lire = async (debut: number, fin: number) => new Uint8Array(octets.subarray(Math.max(0, debut), Math.max(0, fin + 1)));
+  return indexerArchive(lire, octets.length, extension, decompresser);
+}
+
+/** GET /:id/<champ>/pages/:numero : la page n de l'archive, ses en-têtes ; 404 hors limites, comme le serveur produit. */
+export async function servirPage(fichier: FichierRange, octets: Buffer, numero: string): Promise<{ statut: number; entetes: Record<string, string>; octets?: Buffer; erreur?: string }> {
+  const archive = Array.isArray(fichier.archive) ? fichier.archive : [];
+  const n = /^[1-9]\d{0,5}$/.test(numero) ? Number(numero) : 0;
+  const page = n >= 1 && n <= archive.length ? archive[n - 1] : undefined;
+  const refus = (erreur: string) => ({ statut: 404, entetes: { 'cache-control': 'no-store' }, erreur });
+  if (archive.length === 0) return refus("ce fichier n'a pas de pages : seules les archives d'images (CBZ, EPUB) en ont");
+  if (!page) return refus(`cette page n'existe pas : le fichier a ${archive.length} page${archive.length > 1 ? 's' : ''}`);
+  const [position, compresse, taille, methode, extension] = page;
+  const type = Object.hasOwn(TYPES_DES_PAGES, extension) ? TYPES_DES_PAGES[extension] : undefined;
+  const debut = debutDesDonnees(new Uint8Array(octets.subarray(position, position + 30)), position);
+  if (!type || debut < 0 || debut + compresse > octets.length || (methode !== 0 && methode !== 8)) return refus('cette page ne se lit pas');
+  const donnees = octets.subarray(debut, debut + compresse);
+  let image: Buffer;
+  try {
+    image = methode === 8 ? Buffer.from(await decompresser(donnees, taille)) : Buffer.from(donnees);
+  } catch {
+    return refus('cette page ne se lit pas');
+  }
+  if (image.length !== taille) return refus('cette page ne se lit pas');
+  return {
+    statut: 200,
+    entetes: { 'content-type': type, 'content-disposition': 'inline', 'cache-control': 'private, max-age=86400, immutable', 'content-security-policy': "default-src 'none'; img-src 'self'; style-src 'unsafe-inline'" },
+    octets: image,
+  };
 }

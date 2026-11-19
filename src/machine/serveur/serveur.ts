@@ -15,7 +15,7 @@ import { Refus, Stockage, Transactions, agreger, contient, enTexte, estVide, lir
 import { Comptes, DUREES, MOT_DE_PASSE_FAIBLE, ROLE_RETIRE, ROLE_SUPPRIME, enAttente, estFerme, jetonAleatoire, motDePasseDEssai, motDePasseSolide, verifierMotDePasse, hacher, type Compte, type SessionOuverte } from './comptes.js';
 import { champFichier, regleFichier } from '../../cibles/serveur/fichiers.js';
 import { ecrireTaille } from '../../analyse/fichiers.js';
-import { extensionDe, LIMITE_FICHIERS_MACHINE, lireChamp, lireFormulaire, nomPropre, nouvelleCle, presenter, servir, typeDeLExtension, type FichierRange } from './fichiers.js';
+import { extensionDe, indexer, LIMITE_FICHIERS_MACHINE, lireChamp, lireFormulaire, nomPropre, nouvelleCle, presenter, servir, servirPage, typeDeLExtension, type FichierRange } from './fichiers.js';
 import { champApiExterne, listeApiExterne, type lireApiExterne } from '../../cibles/serveur/api-externe.js';
 import { API_EXTERNE_INDISPONIBLE, APPEL_SERVICE_INDISPONIBLE, limitesDuServeur, MESSAGE_SERVICE_INDISPONIBLE, type Limite } from './limites.js';
 
@@ -742,6 +742,17 @@ export class ServeurMemoire {
       const servi = servir(fichier, octets, c.requete.entetes.range);
       return { statut: servi.statut, entetes: servi.entetes, ...(servi.octets ? { octets: new Uint8Array(servi.octets) } : {}) };
     }
+    if (methode === 'GET' && reste.length === 4 && reste[1] === nom && reste[2] === 'pages') {
+      // Une page d'une archive d'images (CBZ, EPUB), avec les mêmes droits que la fiche.
+      const lue = await this.routeDesFiches(c, route, [reste[0]!]);
+      if (lue.statut !== 200) return lue;
+      const fichier = (lue.json as Record<string, unknown>)[nom] as FichierRange | undefined;
+      const octets = fichier ? this.fichiers.get(fichier.cle) : undefined;
+      if (!fichier || !octets) return rep(404, { erreur: "cette fiche n'a pas de fichier" });
+      const page = await servirPage(fichier, octets, reste[3]!);
+      if (page.erreur !== undefined) return rep(404, { erreur: page.erreur }, page.entetes);
+      return { statut: page.statut, entetes: page.entetes, octets: new Uint8Array(page.octets!) };
+    }
     let recu: { fichier: FichierRange; octets: Buffer } | undefined;
     if (methode === 'POST' && reste.length === 0) {
       const conditions = (route.conditions?.creer ?? []).length > 0;
@@ -764,7 +775,9 @@ export class ServeurMemoire {
       }
       const schema = this.schema(donnee);
       const corps = Object.fromEntries(Object.entries(formulaire.champs).map(([cle, texte]) => [cle, lireChamp(Object.hasOwn(schema, cle) ? schema[cle] : undefined, texte)]));
-      recu = { fichier: { nom: nomPropre(envoye.nom), type: typeDeLExtension(extension), taille: envoye.octets.length, cle: nouvelleCle() }, octets: envoye.octets };
+      // Une archive d'images (CBZ, EPUB) : son index, comme le serveur produit ; illisible ou piégée, pas de pages.
+      const archive = await indexer(envoye.octets, extension);
+      recu = { fichier: { nom: nomPropre(envoye.nom), type: typeDeLExtension(extension), taille: envoye.octets.length, cle: nouvelleCle(), ...(archive.length > 0 ? { archive } : {}) }, octets: envoye.octets };
       c = { ...c, requete: { ...c.requete, corps }, fichierRecu: { champ: nom, fichier: recu.fichier } };
     }
     const avant = methode === 'DELETE' && reste.length === 1 ? this.stock(route.donnee).trouver(reste[0]!) : null;

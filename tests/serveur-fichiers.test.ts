@@ -7,11 +7,14 @@ import { compiler } from '../src/compilateur.js';
 import { genererProjetServeur } from '../src/cibles/serveur/projet.js';
 import { BASES, surBase } from './aide-bases.js';
 import { installerSiBesoin } from './aide-installation.js';
+import { entreesEpub, fabriquerZip, imageDEssai } from './aide-archives.js';
 
 /**
  * Les fichiers des données sur un VRAI serveur produit (plan du 19 novembre 2026) : un tome envoyé en formulaire
  * multipart, rangé sur le disque sous un nom tiré au hasard, lu par son seul propriétaire (« par compte »), servi avec
  * les plages, effacé avec sa fiche. Les mêmes promesses en mémoire et dans SQLite.
+ * Puis les pages d'une archive d'images (plan « pages d'une archive ») : un vrai CBZ et un vrai EPUB, fabriqués ici,
+ * indexés à la réception et servis page par page ; une archive abîmée ou piégée est acceptée, sans pages.
  */
 const SOURCE = `serveur "medias" :
     donnee tome par compte :
@@ -36,6 +39,7 @@ import { hashPassword } from '@astratra/security';
 import { mkdtempSync, readdirSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import * as zlib from 'node:zlib';
 import { creerServeur } from './dist/src/serveur.js';
 import { creerStockageMemoire } from './dist/src/humalis/stockage.js';
 
@@ -94,6 +98,42 @@ r.apresSuppression = { statut: (await fetch(base + adresse, { headers: awa })).s
 r.creeBob = await envoyer(bob, formulaire({ serie: 'Bob', numero: '1' }));
 const avantCompte = ranges();
 r.compteBob = { statut: (await fetch(base + '/auth/suppression-compte', { method: 'POST', headers: { ...bob, ...json }, body: JSON.stringify({ motDePasse: secret }) })).status, corps: { avant: avantCompte, apres: ranges() } };
+
+// Les pages d'une archive d'images.
+const fabriquerZip = ${fabriquerZip.toString()};
+const imageDEssai = ${imageDEssai.toString()};
+const entreesEpub = ${entreesEpub.toString()};
+const images = { un: imageDEssai('1.png'), deux: imageDEssai('2.jpg'), dix: imageDEssai('10.jpg') };
+const cbz = fabriquerZip([
+  { nom: 'Tome 3/10.jpg', octets: images.dix },
+  { nom: 'Tome 3/2.jpg', octets: images.deux, methode: 0 },
+  { nom: '__MACOSX/Tome 3/._2.jpg', octets: 'ressource' },
+  { nom: 'Tome 3/1.png', octets: images.un },
+  { nom: 'ComicInfo.xml', octets: '<ComicInfo/>' },
+], zlib);
+r.cbz = await envoyer(awa, formulaire({ serie: 'Frieren', numero: '3' }, 'tome-3.cbz', cbz));
+const page = async (adresseDuFichier, n, entetes = awa) => {
+  const reponse = await fetch(base + adresseDuFichier + '/pages/' + n, { headers: entetes });
+  const octets = Buffer.from(await reponse.arrayBuffer());
+  return { statut: reponse.status, octets, type: reponse.headers.get('content-type'), cache: reponse.headers.get('cache-control'), longueur: reponse.headers.get('content-length') };
+};
+const adresseCbz = String(r.cbz.corps?.fichier?.adresse ?? '');
+const lues = [await page(adresseCbz, 1), await page(adresseCbz, 2), await page(adresseCbz, 3)];
+r.pages = { statut: 0, corps: { statuts: lues.map((p) => p.statut), egales: [lues[0].octets.equals(images.un), lues[1].octets.equals(images.deux), lues[2].octets.equals(images.dix)], types: lues.map((p) => p.type), cache: lues[0].cache, longueur: lues[0].longueur } };
+r.horsPages = { statut: 0, corps: { statuts: [(await page(adresseCbz, 0)).statut, (await page(adresseCbz, 4)).statut, (await page(adresseCbz, 'abc')).statut, (await page(adresseCbz, '1.5')).statut] } };
+// Bob a supprimé son compte : Chloé est l'autre compte.
+await usersStore.create({ email: 'chloe@essai.test', role: 'membre', passwordHash });
+r.pagesBob = { statut: (await page(adresseCbz, 1, await qui('chloe@essai.test'))).statut, corps: {} };
+r.pagesVisiteur = { statut: (await page(adresseCbz, 1, {})).statut, corps: {} };
+r.listeAvecPages = await lire(await fetch(base + '/api/tomes', { headers: awa }));
+const epub = fabriquerZip(entreesEpub(['images/z.jpg', 'images/a.jpg']), zlib);
+r.epub = await envoyer(awa, formulaire({ serie: 'Frieren', numero: '4' }, 'tome-4.epub', epub));
+const adresseEpub = String(r.epub.corps?.fichier?.adresse ?? '');
+r.pagesEpub = { statut: 0, corps: { premiere: (await page(adresseEpub, 1)).octets.equals(imageDEssai('images/z.jpg')), seconde: (await page(adresseEpub, 2)).octets.equals(imageDEssai('images/a.jpg')) } };
+r.abimee = await envoyer(awa, formulaire({ serie: 'Frieren', numero: '5' }, 'abime.cbz', cbz.subarray(0, cbz.length - 10)));
+r.pagesAbimee = { statut: (await page(String(r.abimee.corps?.fichier?.adresse ?? ''), 1)).statut, corps: {} };
+r.bombe = await envoyer(awa, formulaire({ serie: 'Frieren', numero: '6' }, 'bombe.cbz', fabriquerZip([{ nom: '1.jpg', octets: Buffer.alloc(800 * 1024) }], zlib)));
+
 ecoute.close();
 ecoute.closeAllConnections();
 rmSync(dossier, { recursive: true, force: true });
@@ -165,7 +205,7 @@ describe.each(ESSAIS)('les fichiers des données sur un vrai serveur produit, %s
     expect(r.cree!.statut).toBe(201);
     expect(r.cree!.corps).toMatchObject({ serie: 'Frieren', numero: 1 });
     const fichier = r.cree!.corps.fichier as Record<string, unknown>;
-    expect(fichier).toEqual({ nom: 'tome-1.cbz', type: 'application/vnd.comicbook+zip', taille: 3000, adresse: `/api/tomes/${String(r.cree!.corps.id)}/fichier` });
+    expect(fichier).toEqual({ nom: 'tome-1.cbz', type: 'application/vnd.comicbook+zip', taille: 3000, pages: 0, adresse: `/api/tomes/${String(r.cree!.corps.id)}/fichier` });
     expect(r.apresCreation!.corps.ranges).toBe(1);
   });
 
@@ -222,6 +262,37 @@ describe.each(ESSAIS)('les fichiers des données sur un vrai serveur produit, %s
     if (scenario !== SCENARIO_S3) return;
     expect(r.refusS3!.corps.refus).toEqual([]);
     expect(r.disque!.corps.ranges).toBe(0);
+  });
+
+  it('un CBZ envoyé est indexé : fichier.pages, sans l’index lui-même', () => {
+    expect(r.cbz!.statut).toBe(201);
+    expect((r.cbz!.corps.fichier as Record<string, unknown>).pages).toBe(3);
+    expect(Object.keys(r.cbz!.corps.fichier as object).sort()).toEqual(['adresse', 'nom', 'pages', 'taille', 'type']);
+    expect(JSON.stringify(r.listeAvecPages!.corps)).not.toContain('archive');
+  });
+
+  it('chaque page est servie décompressée, dans l’ordre naturel, avec son type et un cache privé', () => {
+    expect(r.pages!.corps).toEqual({ statuts: [200, 200, 200], egales: [true, true, true], types: ['image/png', 'image/jpeg', 'image/jpeg'], cache: 'private, max-age=86400, immutable', longueur: '200' });
+  });
+
+  it('hors limites : 404 ; un autre compte ne lit pas les pages, un visiteur non plus', () => {
+    expect(r.horsPages!.corps.statuts).toEqual([404, 404, 404, 404]);
+    expect(r.pagesBob!.statut).toBe(404);
+    expect(r.pagesVisiteur!.statut).toBe(401);
+  });
+
+  it('un EPUB suit l’ordre de lecture', () => {
+    expect(r.epub!.statut).toBe(201);
+    expect((r.epub!.corps.fichier as Record<string, unknown>).pages).toBe(2);
+    expect(r.pagesEpub!.corps).toEqual({ premiere: true, seconde: true });
+  });
+
+  it('une archive abîmée ou piégée est acceptée, sans pages', () => {
+    expect(r.abimee!.statut).toBe(201);
+    expect((r.abimee!.corps.fichier as Record<string, unknown>).pages).toBe(0);
+    expect(r.pagesAbimee!.statut).toBe(404);
+    expect(r.bombe!.statut).toBe(201);
+    expect((r.bombe!.corps.fichier as Record<string, unknown>).pages).toBe(0);
   });
 
   it('supprimer la fiche efface son fichier', () => {

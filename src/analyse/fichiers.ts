@@ -71,6 +71,8 @@ export const TYPE_FICHIER_DU_SERVEUR: TypeValeur = {
     { nom: 'nom', type: TEXTE },
     { nom: 'type', type: TEXTE },
     { nom: 'taille', type: NOMBRE },
+    // Les pages d'une archive d'images (CBZ, EPUB), servies une à une sous « adresse/pages/n » ; 0 pour un autre fichier.
+    { nom: 'pages', type: NOMBRE },
     { nom: 'adresse', type: TEXTE },
   ],
 };
