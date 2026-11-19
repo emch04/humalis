@@ -100,10 +100,51 @@ rmSync(dossier, { recursive: true, force: true });
 console.log(JSON.stringify(r));
 `;
 
+/**
+ * Le même scénario avec HUMALIS_STOCKAGE=s3://… : un faux service S3, en mémoire, qui vérifie que chaque requête est
+ * signée (AWS4-HMAC-SHA256) et que l'empreinte annoncée d'un dépôt est bien celle du corps reçu ; il sert les plages.
+ * La signature elle-même n'est pas recalculée ici : un vrai seau R2 ou S3 reste à essayer.
+ */
+const FAUX_S3 = `
+import { createServer } from 'node:http';
+import { createHash } from 'node:crypto';
+const objets = new Map();
+const refus = [];
+const s3 = createServer((req, res) => {
+  const morceaux = [];
+  req.on('data', (m) => morceaux.push(m));
+  req.on('end', () => {
+    const corps = Buffer.concat(morceaux);
+    if (!/^AWS4-HMAC-SHA256 Credential=cle-essai\\//.test(String(req.headers.authorization ?? ''))) { refus.push('signature'); res.writeHead(403).end(); return; }
+    if (!req.url.startsWith('/seau-essai/')) { refus.push('seau'); res.writeHead(404).end(); return; }
+    if (req.method === 'PUT') {
+      if (createHash('sha256').update(corps).digest('hex') !== req.headers['x-amz-content-sha256'] || Number(req.headers['content-length']) !== corps.length) { refus.push('empreinte'); res.writeHead(400).end(); return; }
+      objets.set(req.url, corps); res.writeHead(200).end(); return;
+    }
+    const objet = objets.get(req.url);
+    if (req.method === 'DELETE') { objets.delete(req.url); res.writeHead(204).end(); return; }
+    if (!objet) { res.writeHead(404).end(); return; }
+    const plage = /^bytes=(\\d+)-(\\d+)$/.exec(String(req.headers.range ?? ''));
+    if (plage) { res.writeHead(206, { 'content-length': Number(plage[2]) - Number(plage[1]) + 1 }).end(objet.subarray(Number(plage[1]), Number(plage[2]) + 1)); return; }
+    res.writeHead(200, { 'content-length': objet.length }).end(objet);
+  });
+});
+await new Promise((pret) => s3.listen(0, '127.0.0.1', pret));
+process.env.HUMALIS_S3_POINT = 'http://127.0.0.1:' + s3.address().port;
+process.env.HUMALIS_S3_CLE = 'cle-essai';
+process.env.HUMALIS_S3_SECRET = 'secret-essai';
+`;
+const SCENARIO_S3 = SCENARIO.replace("process.env.HUMALIS_STOCKAGE = dossier;", `${FAUX_S3}process.env.HUMALIS_STOCKAGE = 's3://seau-essai';`)
+  .replace('const ranges = () => readdirSync(dossier).length;', 'const ranges = () => objets.size;')
+  .replace('console.log(JSON.stringify(r));', "s3.close();\nr.refusS3 = { statut: 0, corps: { refus } };\nr.disque = { statut: 0, corps: { ranges: readdirSync(dossier).length } };\nconsole.log(JSON.stringify(r));")
+  .replace('rmSync(dossier, { recursive: true, force: true });\n', '');
+
 type Reponse = { statut: number; corps: Record<string, unknown> };
 let r: Record<string, Reponse>;
 
-describe.each(BASES)('les fichiers des données sur un vrai serveur produit, %s', (_nom, base) => {
+const ESSAIS: (readonly [string, Parameters<typeof surBase>[1], string])[] = [...BASES.map(([nom, base]) => [nom, base, SCENARIO] as const), ['dans un seau S3 (faux service local)', 'memoire', SCENARIO_S3]];
+
+describe.each(ESSAIS)('les fichiers des données sur un vrai serveur produit, %s', (_nom, base, scenario) => {
   beforeAll(() => {
     const { application, diagnostics } = compiler(SOURCE);
     expect(diagnostics.filter((d) => d.gravite === 'erreur')).toEqual([]);
@@ -114,7 +155,7 @@ describe.each(BASES)('les fichiers des données sur un vrai serveur produit, %s'
       mkdirSync(dirname(join(dossier, chemin)), { recursive: true });
       writeFileSync(join(dossier, chemin), contenu);
     }
-    writeFileSync(join(dossier, 'scenario.mjs'), surBase(SCENARIO, base));
+    writeFileSync(join(dossier, 'scenario.mjs'), surBase(scenario, base));
     installerSiBesoin(dossier);
     execFileSync('npx', ['tsc'], { cwd: dossier, stdio: 'pipe' });
     r = JSON.parse(execFileSync('node', ['scenario.mjs'], { cwd: dossier, encoding: 'utf8' }).trim().split('\n').at(-1)!);
@@ -175,6 +216,12 @@ describe.each(BASES)('les fichiers des données sur un vrai serveur produit, %s'
     expect(r.creeBob!.statut).toBe(201);
     expect(r.compteBob!.statut).toBe(200);
     expect(r.compteBob!.corps).toEqual({ avant: 1, apres: 0 });
+  });
+
+  it('dans un seau, chaque requête est signée et rien ne passe par le disque', () => {
+    if (scenario !== SCENARIO_S3) return;
+    expect(r.refusS3!.corps.refus).toEqual([]);
+    expect(r.disque!.corps.ranges).toBe(0);
   });
 
   it('supprimer la fiche efface son fichier', () => {

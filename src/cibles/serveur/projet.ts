@@ -27,7 +27,7 @@ import { pascal, camel } from '../web/noms.js';
 import { codeCaptureErreurs, codeRelaisErreurs, variablesCapture } from './capture-erreurs.js';
 import { codeReglagesPostgres } from './connexion-postgres.js';
 import { CACHE } from './cache.js';
-import { avecFichiers, champFichier, essaisEnFormulaire, FICHIERS_TS, regleFichier, routesAFichier, VERSION_BUSBOY, VERSION_TYPES_BUSBOY } from './fichiers.js';
+import { avecFichiers, champFichier, essaisEnFormulaire, FICHIERS_TS, regleFichier, routesAFichier, VERSION_AWS4FETCH, VERSION_BUSBOY, VERSION_TYPES_BUSBOY } from './fichiers.js';
 
 export interface OptionsServeur {
   /** Le nom du projet, tiré du fichier Humalis. */
@@ -316,7 +316,7 @@ function packageJson(nom: string, serveur: ServeurRI, livekit = false): string {
         // HUMALIS_CACHE_ADRESSE : le cache, les annonces et les limites de requêtes partagés par tous les exemplaires.
         redis: v.redis,
         // Les fichiers des données : le formulaire multipart, lu en flux.
-        ...(avecFichiers(serveur) ? { busboy: VERSION_BUSBOY } : {}),
+        ...(avecFichiers(serveur) ? { aws4fetch: VERSION_AWS4FETCH, busboy: VERSION_BUSBOY } : {}),
       },
       devDependencies: {
         '@astratra/tooling': v.tooling,
@@ -429,8 +429,14 @@ PORT=3000
 
 /** Où ranger les fichiers des données (« fichier : fichier … ») : un dossier, ou un seau compatible S3. */
 const ENV_FICHIERS = `# Les fichiers des données (« fichier : fichier … ») : le dossier où ils sont rangés, sous un nom tiré au hasard
-# (donnees/fichiers par défaut). Ce dossier se sauvegarde à part : « npm run sauvegarde » ne copie que la base.
+# (donnees/fichiers par défaut), ou un stockage objet compatible S3 (Cloudflare R2, S3, MinIO) : s3://nom-du-seau.
+# Les fichiers se sauvegardent à part (le dossier, ou le seau) : « npm run sauvegarde » ne copie que la base.
 HUMALIS_STOCKAGE=
+# Avec s3://… : l'adresse du service (R2 : https://<compte>.r2.cloudflarestorage.com), la clé, le secret, la région (auto pour R2).
+HUMALIS_S3_POINT=
+HUMALIS_S3_CLE=
+HUMALIS_S3_SECRET=
+HUMALIS_S3_REGION=
 # L'adresse publique du serveur (https://api.exemple.cd) : l'adresse de chaque fichier lu par une page la commence.
 # Sans elle, l'adresse reste relative (/api/…), pour un site servi à la même adresse que le serveur.
 HUMALIS_ADRESSE=
@@ -2654,7 +2660,7 @@ function lisezmoiEnPlus(serveur: ServeurRI): string {
     const champ = donnee ? champFichier(donnee) : undefined;
     if (!champ) continue;
     const adresse = adresseApi(route.adresse);
-    lignes.push(`\nLes fichiers de « ${route.donnee} » : \`POST ${adresse}\` reçoit un formulaire \`multipart/form-data\`, le fichier sous le nom \`${camel(champ.nom)}\` et les autres champs à côté ; l'extension et la taille (au plus ${champ.type.octets ?? 0} octets) sont vérifiées en lisant, et le fichier est rangé sous un nom tiré au hasard, dans le dossier \`HUMALIS_STOCKAGE\` (\`donnees/fichiers\` par défaut). La fiche garde \`{ nom, type, taille, cle }\` ; les réponses donnent \`{ nom, type, taille, adresse }\`, jamais la clé. \`GET ${adresse}/:id/${camel(champ.nom)}\` sert le fichier à qui peut lire la fiche (plages \`Range\` comprises), \`DELETE ${adresse}/:id\` l'efface avec sa fiche. Ce dossier se sauvegarde à part : la sauvegarde de la base ne le copie pas (\`src/humalis/fichiers.ts\`).`);
+    lignes.push(`\nLes fichiers de « ${route.donnee} » : \`POST ${adresse}\` reçoit un formulaire \`multipart/form-data\`, le fichier sous le nom \`${camel(champ.nom)}\` et les autres champs à côté ; l'extension et la taille (au plus ${champ.type.octets ?? 0} octets) sont vérifiées en lisant, et le fichier est rangé sous un nom tiré au hasard, dans le dossier \`HUMALIS_STOCKAGE\` (\`donnees/fichiers\` par défaut) ou dans un seau compatible S3 (\`HUMALIS_STOCKAGE=s3://seau\` et \`HUMALIS_S3_POINT\`, \`HUMALIS_S3_CLE\`, \`HUMALIS_S3_SECRET\`, \`HUMALIS_S3_REGION\`). La fiche garde \`{ nom, type, taille, cle }\` ; les réponses donnent \`{ nom, type, taille, adresse }\`, jamais la clé. \`GET ${adresse}/:id/${camel(champ.nom)}\` sert le fichier à qui peut lire la fiche (plages \`Range\` comprises), \`DELETE ${adresse}/:id\` l'efface avec sa fiche. Ce dossier (ou ce seau) se sauvegarde à part : la sauvegarde de la base ne le copie pas (\`src/humalis/fichiers.ts\`).`);
   }
   if (serveur.inscriptionLibre) {
     lignes.push(`\nL'inscription libre : \`POST /auth/inscription\` (\`{ email, motDePasse, champs }\`, dix par heure et par adresse IP) crée un compte au rôle « ${serveur.inscriptionLibre.role} », qui ne se connecte qu'après \`POST /auth/confirmation\` (\`{ jeton }\`, le jeton du lien, valable 24 heures). La réponse est la même que l'adresse ait déjà un compte ou non ; une inscription jamais confirmée est vidée au bout de sept jours.`);

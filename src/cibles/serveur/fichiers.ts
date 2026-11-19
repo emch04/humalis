@@ -13,6 +13,8 @@ import { camel } from '../web/noms.js';
 /** busboy (le lecteur de formulaires d'Express et de multer) et ses types : publiés bien avant le 1er novembre 2026. */
 export const VERSION_BUSBOY = '1.6.0';
 export const VERSION_TYPES_BUSBOY = '1.5.4';
+/** aws4fetch : la signature des requêtes d'un stockage compatible S3 (R2, S3), sans dépendance ; publié en août 2024. */
+export const VERSION_AWS4FETCH = '1.0.20';
 
 /** Les extensions de chaque famille de « accepte » (la liste fermée du choix de fichier, sans le SVG). */
 const EXTENSIONS_DES_FAMILLES: Record<string, string[]> = {
@@ -45,9 +47,13 @@ export const FICHIERS_TS = `// Produit par Humalis : les fichiers des données (
 // tiré au hasard, jamais celui envoyé. Les droits restent ceux de la route (packs Astratra) : ce module ne lit rien
 // avant eux.
 import busboy from 'busboy';
-import { randomBytes } from 'node:crypto';
+import { AwsV4Signer, AwsClient } from 'aws4fetch';
+import { createHash, randomBytes } from 'node:crypto';
 import { createReadStream, createWriteStream } from 'node:fs';
-import { mkdir, rename, rm, stat } from 'node:fs/promises';
+import { mkdir, mkdtemp, rename, rm, stat } from 'node:fs/promises';
+import { request as requeteHttp } from 'node:http';
+import { request as requeteHttps } from 'node:https';
+import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { Readable, Transform } from 'node:stream';
 import { pipeline } from 'node:stream/promises';
@@ -119,9 +125,73 @@ export function rangementSurDisque(dossier: string): Rangement {
   };
 }
 
-/** Le rangement choisi par l'environnement : HUMALIS_STOCKAGE=dossier (par défaut donnees/fichiers). */
+/**
+ * Le rangement dans un stockage objet compatible S3 (Cloudflare R2, Amazon S3, MinIO) : HUMALIS_STOCKAGE=s3://seau,
+ * HUMALIS_S3_POINT (l'adresse du service, par exemple https://<compte>.r2.cloudflarestorage.com), HUMALIS_S3_CLE,
+ * HUMALIS_S3_SECRET et HUMALIS_S3_REGION (auto par défaut, ce que R2 attend). Le fichier reçu passe d'abord par un
+ * fichier temporaire : S3 veut connaître sa taille avant de le recevoir, et son empreinte signe l'envoi.
+ */
+export function rangementS3(seau: string, env: Record<string, string | undefined>): Rangement {
+  const point = (env.HUMALIS_S3_POINT ?? '').trim().replace(/\\/+$/, '');
+  const accessKeyId = (env.HUMALIS_S3_CLE ?? '').trim();
+  const secretAccessKey = (env.HUMALIS_S3_SECRET ?? '').trim();
+  const region = (env.HUMALIS_S3_REGION ?? '').trim() || 'auto';
+  if (!/^https?:\\/\\//.test(point) || accessKeyId === '' || secretAccessKey === '' || !/^[a-z0-9][a-z0-9.-]{1,61}[a-z0-9]$/.test(seau)) {
+    throw new Error('HUMALIS_STOCKAGE=s3://' + seau + ' demande un nom de seau valable, HUMALIS_S3_POINT (https://…), HUMALIS_S3_CLE et HUMALIS_S3_SECRET');
+  }
+  const client = new AwsClient({ accessKeyId, secretAccessKey, service: 's3', region });
+  const adresse = (cle: string) => {
+    if (!CLE_VALIDE.test(cle)) throw new Error('clé de fichier invalide');
+    return point + '/' + seau + '/' + cle;
+  };
+  /** PUT signé, le corps lu depuis le fichier temporaire, avec sa taille. */
+  const deposer = async (cle: string, chemin: string, taille: number, empreinte: string) => {
+    const signee = await new AwsV4Signer({ method: 'PUT', url: adresse(cle), headers: { 'content-length': String(taille), 'x-amz-content-sha256': empreinte }, accessKeyId, secretAccessKey, service: 's3', region }).sign();
+    const entetes = Object.fromEntries(signee.headers.entries());
+    await new Promise<void>((fini, echec) => {
+      const envoi = (signee.url.protocol === 'https:' ? requeteHttps : requeteHttp)(signee.url, { method: 'PUT', headers: entetes }, (reponse) => {
+        reponse.resume();
+        reponse.on('end', () => (reponse.statusCode !== undefined && reponse.statusCode < 300 ? fini() : echec(new Error('le stockage S3 a répondu ' + reponse.statusCode))));
+      });
+      envoi.on('error', echec);
+      createReadStream(chemin).on('error', echec).pipe(envoi);
+    });
+  };
+  return {
+    async ecrire(cle, flux) {
+      const dossier = await mkdtemp(join(tmpdir(), 'humalis-envoi-'));
+      const chemin = join(dossier, 'fichier');
+      try {
+        const empreinte = createHash('sha256');
+        let taille = 0;
+        flux.on('data', (morceau: Buffer) => {
+          empreinte.update(morceau);
+          taille += morceau.length;
+        });
+        await pipeline(flux, createWriteStream(chemin));
+        await deposer(cle, chemin, taille, empreinte.digest('hex'));
+      } finally {
+        await rm(dossier, { recursive: true, force: true });
+      }
+    },
+    async lire(cle, plage) {
+      const reponse = await client.fetch(adresse(cle), { method: 'GET', headers: plage ? { range: 'bytes=' + plage.debut + '-' + plage.fin } : {} });
+      if (reponse.status === 404) return null;
+      if (!reponse.ok || !reponse.body) throw new Error('le stockage S3 a répondu ' + reponse.status);
+      return Readable.fromWeb(reponse.body as Parameters<typeof Readable.fromWeb>[0]);
+    },
+    async effacer(cle) {
+      const reponse = await client.fetch(adresse(cle), { method: 'DELETE' });
+      if (!reponse.ok && reponse.status !== 404) throw new Error('le stockage S3 a répondu ' + reponse.status);
+    },
+    decrire: () => 'le seau ' + seau + ' de ' + point,
+  };
+}
+
+/** Le rangement choisi par l'environnement : HUMALIS_STOCKAGE=dossier (par défaut donnees/fichiers), ou s3://seau. */
 export function rangementDeLEnvironnement(env: Record<string, string | undefined> = process.env): Rangement {
   const reglage = (env.HUMALIS_STOCKAGE ?? '').trim();
+  if (reglage.startsWith('s3://')) return rangementS3(reglage.slice('s3://'.length).replace(/\\/+$/, ''), env);
   return rangementSurDisque(reglage === '' ? 'donnees/fichiers' : reglage);
 }
 
