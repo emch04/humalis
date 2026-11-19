@@ -804,6 +804,10 @@ export const CODES_DES_GABARITS: readonly (readonly [string, string])[] = [
   ["«…» prend ici un nombre écrit (maximum 0) : seule une progression lit son maximum dans une valeur.", "HUM-0817"],
   ["le maximum d'une progression est un nombre : «…» est un texte.", "HUM-0818"],
   ["un bouton ouvre seulement une adresse https:// (ici «…») : pour un courriel, un téléphone ou une adresse http, écrivez un lien : lien \"…\" vers \"…\".", "HUM-0819"],
+  ["«…» : le champ «…» est renseigné deux fois.", "HUM-0820"],
+  ["dans la capture du serveur, la requête s’écrit sans «…».", "HUM-0821"],
+  ["il manque le nom de la réponse après «…» : à la place, on trouve la fin de la ligne", "HUM-0822"],
+  ["les filtres après «…» dans «…» sont réservés aux données du serveur.", "HUM-0823"],
 ];
 
 export const CODES_DES_MOTIFS: readonly (readonly [string, string])[] = [
@@ -920,6 +924,7 @@ export const CODES_DES_MOTIFS: readonly (readonly [string, string])[] = [
   ["un message avec un bouton, dans une minuterie", "HUM-0516"],
   ["un widget s’actualise en minutes ou en heures", "HUM-0625"],
   ["s'écrit dans le serveur qui garde les comptes", "HUM-0729"],
+  ["les filtres après « ou » dans « pour chaque »", "HUM-0823"],
   ["écrivez le nom de l'élément entre guillemets", "HUM-0076"],
   ["doit avoir un champ « numero » de type texte", "HUM-0156"],
   ["doit avoir un champ « statut » de type texte", "HUM-0160"],
@@ -1117,6 +1122,7 @@ export const CODES_DES_MOTIFS: readonly (readonly [string, string])[] = [
   ["on écrit la durée après « pendant »", "HUM-0792"],
   ["aucune route ni source ne s'appelle", "HUM-0798"],
   ["s'applique à un lien ou à un bouton", "HUM-0813"],
+  ["le nom de la réponse après « dans »", "HUM-0822"],
   ["ne s'utilise que dans un événement", "HUM-0077"],
   ["ne s'utilise que dans un événement", "HUM-0077"],
   ["ne s'utilise que dans un événement", "HUM-0077"],
@@ -1199,6 +1205,7 @@ export const CODES_DES_MOTIFS: readonly (readonly [string, string])[] = [
   ["les lignes changent sans glisser", "HUM-0761"],
   ["une icône nette demande un carré", "HUM-0772"],
   ["est déjà écrit pour cette source", "HUM-0791"],
+  ["la requête s’écrit sans « dans »", "HUM-0821"],
   ["chaque ligne commence par « cas", "HUM-0106"],
   ["n'est pas un champ des éléments", "HUM-0110"],
   ["une route ne sert qu'une donnée", "HUM-0176"],
@@ -1487,6 +1494,7 @@ export const CODES_DES_MOTIFS: readonly (readonly [string, string])[] = [
   ["on ne peut pas chercher", "HUM-0742"],
   ["ont la même description", "HUM-0759"],
   ["n'est pas une extension", "HUM-0809"],
+  ["est renseigné deux fois", "HUM-0820"],
   ["la rangée a 1 cellules", "HUM-0007"],
   ["niveau d’un sous-titre", "HUM-0021"],
   ["s'applique à une liste", "HUM-0109"],

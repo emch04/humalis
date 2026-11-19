@@ -255,11 +255,11 @@ ${paye ? `          if (modifie === 'payee') {
 ` : ''}`;
 }
 
-export function codeCreation(serveur: ServeurRI, route: Route, donnee: Donnee, schema: string, emails: string, separee?: string): string {
+export function codeCreation(serveur: ServeurRI, route: Route, donnee: Donnee, schema: string, emails: string, separee?: string, apresCreation = '', annonceApresCreation = false): string {
   const nom = camel(route.donnee);
   const verifier = `const envoi = verifierEnvoi(${schema}, req.body, true${reglesEnvoi(donnee, route)});`;
   const creations = route.creations ?? [];
-  if (!aCompleter(donnee) && creations.length === 0 && emails === '' && separee === undefined) {
+  if (!aCompleter(donnee) && creations.length === 0 && emails === '' && separee === undefined && apresCreation === '') {
     return `          ${verifier}
           if ('erreur' in envoi) res.status(400).json({ erreur: envoi.erreur });
           else res.status(201).json(await stockages.${nom}.creer(envoi.valeur));`;
@@ -304,28 +304,49 @@ export function codeCreation(serveur: ServeurRI, route: Route, donnee: Donnee, s
   if (separee !== undefined) {
     lignes.push(`          if (portee.test && !portee.test(recue)) {`, `            res.status(403).json({ erreur: REFUS_FICHES });`, `            return;`, `          }`);
   }
+  const avecCorps = apresCreation !== '';
+  const magasin = avecCorps ? 's' : 'stockages';
+  if (avecCorps) lignes.push(
+    `          const travail = nouveauTravail();`,
+    `          const brouillon = { ...recue };`,
+    `          const cree = await transaction(async (s) => {`,
+    `            recommencer(travail);`,
+    `            const recue = { ...brouillon };`,
+  );
   // Les fiches liées déjà créées s'effacent si la suite échoue : jamais de fiche orpheline.
   // Toute erreur, à la création d'une fiche liée comme à celle de la fiche principale, efface ce qui était déjà créé.
-  if (creations.length > 0) lignes.push(`          const annuler: (() => Promise<unknown>)[] = [];`, `          const toutAnnuler = async () => { for (const a of annuler.reverse()) await a().catch(() => undefined); };`, `          let cree;`, `          try {`);
+  if (creations.length > 0 && !avecCorps) lignes.push(`          const annuler: (() => Promise<unknown>)[] = [];`, `          const toutAnnuler = async () => { for (const a of annuler.reverse()) await a().catch(() => undefined); };`, `          let cree;`, `          try {`);
+  const retrait = avecCorps ? '            ' : '          ';
   creations.forEach((creation, i) => {
     const liee = serveur.donnees.find((d) => d.nom === creation.donnee)!;
     const valeurs = `{ ${[...creation.valeurs.map((v) => `${chaine(camel(v.champ))}: ${valeurLiee(v.valeur, 'recue')}`), ...(groupe && liee.par !== undefined ? [`${champGroupe}: groupe.valeur`] : [])].join(', ')} }`;
-    lignes.push(`          // « creer ${creation.donnee} » : la fiche liée vient de ce que le serveur a vérifié.`);
+    lignes.push(`${retrait}// « creer ${creation.donnee} » : la fiche liée vient de ce que le serveur a vérifié.`);
     if (aCompleter(liee)) {
       lignes.push(
-        `          const liee${i} = await completer${pascal(liee.nom)}(${valeurs}, ${codeCercles(serveur, liee, groupe && liee.par !== undefined ? 'groupe.valeur' : undefined)});`,
-        `          if ('erreur' in liee${i}) {`,
-        `            await toutAnnuler();`,
-        `            res.status(400).json({ erreur: liee${i}.erreur });`,
-        `            return;`,
-        `          }`,
-        `          const creee${i} = await stockages.${camel(liee.nom)}.creer(liee${i}.valeur);`,
+        `${retrait}const liee${i} = await completer${pascal(liee.nom)}(${valeurs}, ${codeCercles(serveur, liee, groupe && liee.par !== undefined ? 'groupe.valeur' : undefined)});`,
+        `${retrait}if ('erreur' in liee${i}) {`,
+        ...(avecCorps ? [`${retrait}  throw new Refus(liee${i}.erreur);`] : [
+          `${retrait}  await toutAnnuler();`,
+          `${retrait}  res.status(400).json({ erreur: liee${i}.erreur });`,
+          `${retrait}  return;`,
+        ]),
+        `${retrait}}`,
+        `${retrait}const creee${i} = await ${magasin}.${camel(liee.nom)}.creer(liee${i}.valeur);`,
       );
-    } else lignes.push(`          const creee${i} = await stockages.${camel(liee.nom)}.creer(${valeurs});`);
-    lignes.push(`          annuler.push(() => stockages.${camel(liee.nom)}.supprimer(creee${i}.id));`);
-    if (creation.dans !== undefined) lignes.push(`          recue[${chaine(camel(creation.dans))}] = creee${i}.id;`);
+    } else lignes.push(`${retrait}const creee${i} = await ${magasin}.${camel(liee.nom)}.creer(${valeurs});`);
+    if (!avecCorps) lignes.push(`${retrait}annuler.push(() => stockages.${camel(liee.nom)}.supprimer(creee${i}.id));`);
+    if (creation.dans !== undefined) lignes.push(`${retrait}recue[${chaine(camel(creation.dans))}] = creee${i}.id;`);
   });
-  if (creations.length > 0) {
+  if (avecCorps) {
+    lignes.push(
+      `            const cree = await s.${nom}.creer(recue);`,
+      apresCreation,
+      `            return cree;`,
+      `          });`,
+      `          terminer(travail${annonceApresCreation ? ', direct.annonce' : ''});`,
+      `          res.status(201).json(cree);`,
+    );
+  } else if (creations.length > 0) {
     lignes.push(
       `          cree = await stockages.${nom}.creer(recue);`,
       `          } catch (erreur) {`,

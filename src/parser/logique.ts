@@ -182,17 +182,21 @@ export function analyserCorpsServeur(flux: FluxTokens, intercepter?: (flux: Flux
   return corps;
 }
 
-/** « avec message = erreur.message et pile = erreur.pile » : les champs d'une requête du serveur. */
-function champsRequeteServeur(flux: FluxTokens, ligne: number): { nom: string; valeur: Expression }[] {
-  if (!estLeMot(flux.actuel(), 'avec')) throw new ErreurSyntaxique('une requête du serveur demande des champs : avec message = erreur.message', ligne);
+/** Les champs nommés et leurs expressions après « avec ». */
+function champsAvec(flux: FluxTokens): { nom: string; valeur: Expression; texteImbrique?: string }[] {
   flux.avancer();
-  const champs: { nom: string; valeur: Expression }[] = [];
+  const champs: ReturnType<typeof champsAvec> = [];
   do {
     // Avant « = », un mot du langage reste un nom : « page = erreur.page ».
     const jeton = flux.actuel();
     const nom = estMot(jeton) ? (flux.avancer(), jeton.original ?? jeton.valeur) : flux.attendreNom('le nom du champ envoyé').nom;
     flux.attendre('PONCTUATION', '=', '« = » après le nom du champ envoyé');
-    champs.push({ nom, valeur: analyserExpression(flux) });
+    const jetonValeur = flux.actuel();
+    const valeur = analyserExpression(flux);
+    // Une chaîne comme « query { Page { media } } » peut être envoyée telle quelle à une API.
+    const texteImbrique = jetonValeur.type === 'CHAINE' && valeur.type === 'Chaine' && valeur.parties.some((p) => p.type === 'variable' && p.valeur.includes('{'))
+      ? jetonValeur.valeur : undefined;
+    champs.push({ nom, valeur, ...(texteImbrique !== undefined ? { texteImbrique } : {}) });
   } while (estLeMot(flux.actuel(), 'et') && flux.avancer());
   return champs;
 }
@@ -200,6 +204,11 @@ function champsRequeteServeur(flux: FluxTokens, ligne: number): { nom: string; v
 /** « jeton public "…" » ou « jeton secret … » en tête de ligne, dans « quand une erreur arrive ». */
 export function estJetonCapture(flux: FluxTokens): boolean {
   return estLeMot(flux.actuel(), 'jeton') && (estLeMot(flux.regarder(1), 'secret') || estLeMot(flux.regarder(1), 'public'));
+}
+
+/** La forme historique sans « = » sert aussi à lier la fiche à sa parente. */
+export function estCreationAvecExpressions(flux: FluxTokens): boolean {
+  return estLeMot(flux.regarder(2), 'avec') && flux.regarder(4).valeur === '=';
 }
 
 function analyserInstructionServeur(flux: FluxTokens): InstructionServeur {
@@ -220,14 +229,12 @@ function analyserInstructionServeur(flux: FluxTokens): InstructionServeur {
     if (!estLeMot(flux.actuel(), 'vers')) throw new ErreurSyntaxique('on écrit : envoyer requete vers "https://…" avec message = erreur.message', ligne);
     flux.avancer();
     // « vers l'environnement "ERREURS_ADRESSE" » : l'adresse est lue dans le .env, au démarrage.
-    if (estLeMot(flux.actuel(), 'environnement')) {
-      flux.avancer();
-      const adresseEnvironnement = flux.attendre('CHAINE', undefined, "le nom de la variable d'environnement entre guillemets").valeur;
-      return { type: 'RequeteServeur', adresse: '', adresseEnvironnement, champs: champsRequeteServeur(flux, ligne), ligne };
-    }
-    const adresse = flux.attendre('CHAINE', undefined, 'l’adresse HTTPS de la requête entre guillemets').valeur;
+    const enEnv = estLeMot(flux.actuel(), 'environnement');
+    if (enEnv) flux.avancer();
+    const destination = flux.attendre('CHAINE', undefined, enEnv ? "le nom de la variable d'environnement entre guillemets" : 'l’adresse HTTPS de la requête entre guillemets');
+    const adresse = enEnv ? '' : destination.valeur;
     // « envoyer requete vers "produits" du serveur "catalogue" avec id commande.produit dans produit » : un autre service du projet.
-    if (estLeMot(flux.actuel(), 'serveur') && flux.regarder(1).type === 'CHAINE') {
+    if (!enEnv && estLeMot(flux.actuel(), 'serveur') && flux.regarder(1).type === 'CHAINE') {
       const exemple = `envoyer requete vers "${adresse}" du serveur "catalogue" avec id commande.produit dans produit`;
       flux.avancer();
       const serveur = flux.avancer().valeur;
@@ -241,8 +248,23 @@ function analyserInstructionServeur(flux: FluxTokens): InstructionServeur {
       const variable = flux.attendreNom(`le nom de la fiche lue : ${exemple}`).nom;
       return { type: 'AppelService', serveur, route: adresse, id, variable, ligne };
     }
-    if (!/^https:\/\/[^\s/?#]+(?:[/?#][^\s]*)?$/i.test(adresse)) throw new ErreurSyntaxique('une requête du serveur exige une adresse HTTPS complète.', ligne);
-    return { type: 'RequeteServeur', adresse, champs: champsRequeteServeur(flux, ligne), ligne };
+    if (!enEnv && !/^https:\/\/[^\s/?#]+(?:[/?#][^\s]*)?$/i.test(adresse)) throw new ErreurSyntaxique('une requête du serveur exige une adresse HTTPS complète.', ligne);
+    const champs = estLeMot(flux.actuel(), 'avec') ? champsAvec(flux) : [];
+    let dans: string | undefined;
+    if (flux.accepter('MOT_CLE', 'dans')) dans = flux.attendreNom('le nom de la réponse après « dans »').nom;
+    if (!champs.length && dans === undefined) throw new ErreurSyntaxique('une requête du serveur demande des champs : avec message = erreur.message', ligne);
+    if (dans !== undefined && !enEnv) {
+      let url: URL | undefined;
+      try { url = new URL(adresse); } catch { /* L'adresse invalide est signalée ci-dessous. */ }
+      if (destination.parties?.some((p) => p.type === 'variable') || !url || url.username || url.password) throw new ErreurSyntaxique('une requête du serveur exige une adresse HTTPS complète.', ligne);
+    }
+    const envois = champs.map(({ nom, valeur, texteImbrique }) => ({
+      nom,
+      valeur: dans === undefined || texteImbrique === undefined ? valeur : {
+        type: 'Chaine' as const, parties: [{ type: 'texte' as const, valeur: texteImbrique }], ligne: valeur.ligne,
+      },
+    }));
+    return { type: 'RequeteServeur', adresse, ...(enEnv ? { adresseEnvironnement: destination.valeur } : {}), champs: envois, ...(dans !== undefined ? { dans } : {}), ligne };
   }
   // « faire "reserver" sur produit du serveur "catalogue" avec quantite = 2 » : une action d'un autre service du projet.
   if (estLeMot(debut, 'faire') && flux.regarder(1).type === 'CHAINE') {
@@ -295,13 +317,13 @@ function analyserInstructionServeur(flux: FluxTokens): InstructionServeur {
     flux.avancer();
     if (!estLeMot(flux.actuel(), 'chaque')) throw new ErreurSyntaxique(`on écrit : ${exemple}`, ligne);
     flux.avancer();
-    const variable = flux.attendreNom('le nom de chaque fiche').nom;
+    const variable = flux.attendreNom('le nom de chaque élément').nom;
     if (!estLeMot(flux.actuel(), 'dans')) throw new ErreurSyntaxique(`on écrit : ${exemple}`, ligne);
     flux.avancer();
-    const donnee = flux.attendreNom('la donnée à parcourir').nom;
+    const parcours = analyserExpression(flux);
     const filtres = filtresOptionnels(flux);
     flux.attendre('PONCTUATION', ':', 'deux-points à la fin de « pour chaque »');
-    return { type: 'PourChaqueServeur', variable, donnee, filtres, corps: analyserCorpsServeur(flux), ligne };
+    return { type: 'PourChaqueServeur', variable, parcours, filtres, corps: analyserCorpsServeur(flux), ligne };
   }
   if (estLeMot(debut, 'calcul')) {
     const { nom, operation } = lireOperation(flux);
@@ -342,7 +364,12 @@ function analyserInstructionServeur(flux: FluxTokens): InstructionServeur {
     } while (flux.accepter('MOT_CLE', 'et'));
     return { type: 'NoterServeur', valeurs, ligne };
   }
-  if (estLeMot(debut, 'creer')) return { type: 'CreerFiche', creation: analyserCreationLiee(flux), ligne };
+  if (estLeMot(debut, 'creer')) {
+    if (!estCreationAvecExpressions(flux)) return { type: 'CreerFiche', creation: analyserCreationLiee(flux), ligne };
+    flux.avancer();
+    const donnee = flux.attendreNom('la donnée à créer').nom;
+    return { type: 'CreerFiche', creation: { donnee, expressions: champsAvec(flux).map(({ nom, valeur }) => ({ nom, valeur })) }, ligne };
+  }
   if (estLeMot(debut, 'envoyer') && estLeMot(flux.regarder(1), 'notification')) return { type: 'NotificationServeur', envoi: analyserEnvoiNotification(flux), ligne };
   // « mettre a jour activite "livraison" pour commande.client » : l'activité en direct, application fermée.
   if (estLeMot(debut, 'mettre') && estLeMot(flux.regarder(1), 'jour') && estLeMot(flux.regarder(2), 'activite')) {

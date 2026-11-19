@@ -1,5 +1,5 @@
 /**
- * La machine Humalis, sans rien du disque ni du réseau : elle reçoit le texte du programme, le compile
+ * La machine Humalis, indépendante du disque et du port qui la sert : elle reçoit le texte du programme, le compile
  * en mémoire, joue son serveur en mémoire et répond aux requêtes HTTP de la page. La commande
  * `humalis lancer` la branche sur un vrai port ; le bac à sable du site la branche sur une page.
  * À chaque nouveau texte : l'application change, les données et les comptes restent, et la page
@@ -13,7 +13,7 @@ import { compilerPourLaMachine, type Programme, type Ressources } from './noyau.
 import { SiteVirtuel, crochetPossible, typeDe } from './site.js';
 import { CLIENT_MACHINE_JS, CLIENT_SESSION_JS } from './client.js';
 import { PANNEAU_HTML } from './panneau.js';
-import { ServeurMemoire, type Requete, type Reponse, type Etat } from './serveur/serveur.js';
+import { ServeurMemoire, type Requete, type Reponse, type Etat, type OptionsServeur } from './serveur/serveur.js';
 import { motDePasseDEssai } from './serveur/comptes.js';
 
 export interface OptionsMachine {
@@ -25,6 +25,7 @@ export interface OptionsMachine {
   /** Le texte d'un autre fichier du projet, pour montrer le code d'une erreur. */
   sourceDe?: (fichier: string) => string | undefined;
   journal?: (message: string) => void;
+  lireApiExterne?: OptionsServeur['lireApiExterne'];
 }
 
 /** Une réponse prête à écrire : le corps est déjà du texte ou des octets. */
@@ -115,7 +116,7 @@ export class Machine {
     const premier = declarations[0];
     const nomDuGardien = premier?.projet?.comptes ?? premier?.nom;
     const gardien = declarations.find((s) => s.nom === nomDuGardien);
-    const options = { adresse: this.options.adresse(), chemins: programme.chemins, journal: this.options.journal, fichiersProjet: programme.fichiersProjet };
+    const options = { adresse: this.options.adresse(), chemins: programme.chemins, journal: this.options.journal, lireApiExterne: this.options.lireApiExterne, fichiersProjet: programme.fichiersProjet };
     const serveur = gardien && new ServeurMemoire(gardien, options);
     const services = new Map(declarations.map((declaration) => [
       declaration.nom,
@@ -125,7 +126,7 @@ export class Machine {
     try {
       for (const [nom, service] of services) {
         const avant = this.services.get(nom) ?? (this.services.size === 1 && services.size === 1 ? this.serveur : undefined);
-        if (avant) service.reprendre(avant);
+        if (avant) await service.reprendre(avant);
         const { routes, routeComptes, routeMonCompte } = service.serveur;
         for (const route of [...routes, routeComptes, routeMonCompte]) {
           if (route) routesApi.set(route.adresse.replace(/^\/+|\/+$/g, ''), service);

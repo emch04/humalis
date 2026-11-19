@@ -13,7 +13,8 @@ import { COMPTE_SUPPRIME } from '../../cibles/serveur/suppression.js';
 import { slugTempsReel } from '../../parser/temps-reel.js';
 import { Refus, Stockage, Transactions, agreger, contient, enTexte, estVide, lireFiltres, resumer, schemaDe, verifierEnvoi, type Enregistrement, type Filtres, type ReglesEnvoi, type Schema } from './base.js';
 import { Comptes, DUREES, MOT_DE_PASSE_FAIBLE, ROLE_RETIRE, ROLE_SUPPRIME, enAttente, estFerme, jetonAleatoire, motDePasseDEssai, motDePasseSolide, verifierMotDePasse, hacher, type Compte, type SessionOuverte } from './comptes.js';
-import { APPEL_SERVICE_INDISPONIBLE, limitesDuServeur, MESSAGE_SERVICE_INDISPONIBLE, type Limite } from './limites.js';
+import { champApiExterne, listeApiExterne, type lireApiExterne } from '../../cibles/serveur/api-externe.js';
+import { API_EXTERNE_INDISPONIBLE, APPEL_SERVICE_INDISPONIBLE, limitesDuServeur, MESSAGE_SERVICE_INDISPONIBLE, type Limite } from './limites.js';
 
 export interface Requete {
   methode: string;
@@ -56,6 +57,7 @@ export interface OptionsServeur {
   /** Le registre tenu par le service des comptes du projet. */
   comptesPartages?: Comptes;
   fichiersProjet?: string[];
+  lireApiExterne?: typeof lireApiExterne;
 }
 
 type Route = ServeurRI['routes'][number];
@@ -156,22 +158,24 @@ export class ServeurMemoire {
     this.comptes = options.comptesPartages ?? new Comptes(this.maintenant);
     for (const d of serveur.donnees) this.stockages.set(d.nom, new Stockage());
     this.transactions = new Transactions(() => [...this.stockages.values()]);
-    this.limites = limitesDuServeur(serveur, options.fichiersProjet);
+    this.limites = limitesDuServeur(serveur, options.fichiersProjet, options.lireApiExterne !== undefined);
   }
 
   /** Reprend les données d'une version précédente du programme : ce qui garde son nom garde ses fiches. */
-  reprendre(ancien: ServeurMemoire): void {
-    for (const [nom, stock] of ancien.stockages) {
-      const ici = this.stockages.get(nom);
-      if (!ici) continue;
-      const champs = new Set(this.serveur.donnees.find((d) => d.nom === nom)!.champs.map((c) => camel(c.nom)));
-      for (const [id, ligne] of stock.lignes) ici.lignes.set(id, Object.fromEntries(Object.entries(ligne).filter(([cle]) => cle === 'id' || champs.has(cle))) as Enregistrement);
-    }
-    if (!this.options.comptesPartages) this.comptes.reprendre(ancien.comptes);
-    this.boite.push(...ancien.boite);
-    this.numeroEnvoi = ancien.numeroEnvoi;
-    this.comptesDEssai.push(...ancien.comptesDEssai);
-    this.derniereTache = ancien.derniereTache;
+  reprendre(ancien: ServeurMemoire): Promise<void> {
+    return ancien.transactions.enFile(() => {
+      for (const [nom, stock] of ancien.stockages) {
+        const ici = this.stockages.get(nom);
+        if (!ici) continue;
+        const champs = new Set(this.serveur.donnees.find((d) => d.nom === nom)!.champs.map((c) => camel(c.nom)));
+        for (const [id, ligne] of stock.lignes) ici.lignes.set(id, Object.fromEntries(Object.entries(ligne).filter(([cle]) => cle === 'id' || champs.has(cle))) as Enregistrement);
+      }
+      if (!this.options.comptesPartages) this.comptes.reprendre(ancien.comptes);
+      this.boite.push(...ancien.boite);
+      this.numeroEnvoi = ancien.numeroEnvoi;
+      this.comptesDEssai.push(...ancien.comptesDEssai);
+      this.derniereTache = ancien.derniereTache;
+    });
   }
 
   /** Les données de départ, puis les comptes d'essai (un admin et un compte par rôle déclaré). */
@@ -335,6 +339,9 @@ export class ServeurMemoire {
       case 'valeur': return v.valeur;
       case 'aujourdhui': return aujourdhui();
       case 'champ': return e.fiches.get(v.fiche)?.[v.champ === 'id' ? 'id' : camel(v.champ)];
+      case 'libre': return e.locaux.get(v.identifiant);
+      case 'acces': return champApiExterne(this.valeur(v.objet, e), v.champ);
+      case 'liste': return v.elements.map((element) => this.valeur(element, e));
       case 'local': return e.locaux.get(camel(v.nom));
       case 'utilisateur': return e.moi?.[camel(v.champ)];
       case 'texte': return v.parties.map((p) => ('texte' in p ? p.texte : enTexte(this.valeur(p.valeur, e)))).join('');
@@ -394,13 +401,25 @@ export class ServeurMemoire {
   }
   private async instruction(i: InstructionServeurRI, e: Contexte): Promise<void> {
     switch (i.type) {
+      case 'requeteExterne': {
+        if (!this.options.lireApiExterne) throw new Refus(API_EXTERNE_INDISPONIBLE);
+        const champs = i.champs.length ? Object.fromEntries(i.champs.map((c) => [c.nom, this.valeur(c.valeur, e)])) : undefined;
+        e.locaux.set(i.identifiant, await this.options.lireApiExterne(Refus, i.adresse, champs, i.adresseEnvironnement));
+        return;
+      }
       case 'si':
         await this.jouer(this.test(i.test, e) ? i.alors : i.sinon, e);
         return;
       case 'pourChaque':
-        for (const fiche of this.lecture(i.donnee, i.filtres, e, this.egalDuGroupe(i.donnee, e))) {
-          e.fiches.set(i.variable, fiche);
-          await this.jouer(i.corps, e);
+        if ('liste' in i) {
+          for (const element of listeApiExterne(Refus, this.valeur(i.liste, e))) {
+            e.locaux.set(i.identifiant, element);
+            await this.jouer(i.corps, e);
+          }
+        } else {
+          for (const fiche of this.lecture(i.donnee, i.filtres, e, this.egalDuGroupe(i.donnee, e))) {
+            await this.jouer(i.corps, { ...e, fiches: new Map(e.fiches).set(i.variable, fiche) });
+          }
         }
         return;
       case 'calcul':
@@ -429,7 +448,15 @@ export class ServeurMemoire {
       case 'creer': {
         const liee = this.donnee(i.donnee);
         const groupe = liee.par && i.groupeDe ? { [camel(liee.par)]: e.fiches.get(i.groupeDe)?.[camel(liee.par)] } : {};
-        const valeurs = { ...Object.fromEntries(i.valeurs.map((v) => [camel(v.champ), this.valeur(v.valeur, e)])), ...groupe };
+        let envoyees = Object.fromEntries(i.valeurs.map((v) => [camel(v.champ), this.valeur(v.valeur, e)]));
+        if (i.verifier) {
+          const schema = Object.fromEntries(liee.champs.filter((c) => Object.hasOwn(envoyees, camel(c.nom))).map((c) => [camel(c.nom), schemaDe(c.type)]));
+          const { nonVides, duSite, bornes } = this.reglesEnvoi(liee);
+          const verifie = verifierEnvoi(schema, envoyees, true, { nonVides, duSite, bornes, adresseDuSite: this.options.adresse });
+          if ('erreur' in verifie) throw new Refus(verifie.erreur);
+          envoyees = verifie.valeur;
+        }
+        const valeurs = { ...envoyees, ...groupe };
         // Les calculs de la fiche créée ne citent que des fiches permises (revue Codex : un devis de la boutique A
         // était calculé avec le tarif d'une boutique B).
         const cercles = this.cercles(liee, e.moi, liee.par !== undefined && liee.par !== 'compte' ? valeurs[camel(liee.par)] : undefined);
@@ -479,7 +506,7 @@ export class ServeurMemoire {
     const dans = (route?.creations ?? []).flatMap((c) => (c.dans !== undefined ? [c.dans] : []));
     return donnee.champs.filter((c) => decide(c.regle) || dans.includes(c.nom)).map((c) => camel(c.nom));
   }
-  private reglesEnvoi(donnee: Donnee, route: Route, admin = false): ReglesEnvoi {
+  private reglesEnvoi(donnee: Donnee, route?: Route, admin = false): ReglesEnvoi {
     return {
       duServeur: this.champsDuServeur(donnee, route),
       duSite: donnee.champs.filter((c) => c.regle?.genre === 'site').map((c) => camel(c.nom)),
@@ -743,30 +770,28 @@ export class ServeurMemoire {
       const action = (route.actions ?? []).find((a) => slug(a.nom) === deuxieme);
       if (action) return this.faire(c, route, donnee, action, troisieme);
     }
-    if (methode === 'PATCH' && reste.length === 1) {
-      const refus = gardeDe('modifier') ?? filtreCsrf('modifier');
+    if ((methode === 'PATCH' || methode === 'DELETE') && reste.length === 1) {
+      const action = methode === 'PATCH' ? 'modifier' : 'supprimer';
+      const refus = gardeDe(action) ?? filtreCsrf(action);
       if (refus) return refus;
-      const v = visible('modifier', premier);
-      if (!('fiche' in v)) return v;
-      const envoi = verifierEnvoi(schema, c.requete.corps, false, this.reglesEnvoi(donnee, route, c.moi?.role === 'admin'));
-      if ('erreur' in envoi) return rep(400, { erreur: envoi.erreur });
-      const borne = this.plafondsModifies(donnee, v.fiche, envoi.valeur, c.moi);
-      if (borne) return rep(400, { erreur: borne });
-      const calcul = this.calculsModifies(donnee, v.fiche, envoi.valeur, c.moi);
-      if (calcul) return rep(calcul.statut, { erreur: calcul.erreur });
-      const modifie = stock.modifier(premier, envoi.valeur);
-      if (!modifie) return rep(404, { erreur: introuvable(route.donnee) });
-      this.annoncerEcriture(route.donnee, donnee, modifie);
-      return rep(200, modifie);
-    }
-    if (methode === 'DELETE' && reste.length === 1) {
-      const refus = gardeDe('supprimer') ?? filtreCsrf('supprimer');
-      if (refus) return refus;
-      const v = visible('supprimer', premier);
-      if (!('fiche' in v)) return v;
-      if (!stock.supprimer(premier)) return rep(404, { erreur: introuvable(route.donnee) });
-      this.annoncerEcriture(route.donnee, donnee, v.fiche);
-      return { statut: 204, entetes: {} };
+      return this.transactions.enFile(() => {
+        const v = visible(action, premier);
+        if (!('fiche' in v)) return v;
+        if (action === 'supprimer') {
+          stock.supprimer(premier);
+          this.annoncerEcriture(route.donnee, donnee, v.fiche);
+          return { statut: 204, entetes: {} };
+        }
+        const envoi = verifierEnvoi(schema, c.requete.corps, false, this.reglesEnvoi(donnee, route, c.moi?.role === 'admin'));
+        if ('erreur' in envoi) return rep(400, { erreur: envoi.erreur });
+        const borne = this.plafondsModifies(donnee, v.fiche, envoi.valeur, c.moi);
+        if (borne) return rep(400, { erreur: borne });
+        const calcul = this.calculsModifies(donnee, v.fiche, envoi.valeur, c.moi);
+        if (calcul) return rep(calcul.statut, { erreur: calcul.erreur });
+        const modifie = stock.modifier(premier, envoi.valeur)!;
+        this.annoncerEcriture(route.donnee, donnee, modifie);
+        return rep(200, modifie);
+      });
     }
     return rep(404, { erreur: "cette adresse n'existe pas sur ce serveur" });
   }
@@ -817,34 +842,33 @@ export class ServeurMemoire {
     if (groupe !== undefined && sep) recue[sep.champ] = groupe;
     for (const champ of donnee.champs) if (champ.regle?.genre === 'auteur') recue[camel(champ.nom)] = c.moi?.id;
     if (separee && portee.test && !portee.test(recue)) return rep(403, { erreur: REFUS_FICHES });
-    // Les fiches liées déjà créées s'effacent si la suite échoue : jamais de fiche orpheline.
-    const creees: [string, string][] = [];
-    const toutAnnuler = () => { for (const [d, id] of creees.reverse()) this.stock(d).supprimer(id); };
-    let cree: Enregistrement;
-    try {
-      for (const creation of route.creations ?? []) {
-        const liee = this.donnee(creation.donnee);
-        const valeurs: Record<string, unknown> = Object.fromEntries(creation.valeurs.map((v) => [camel(v.champ), valeurLiee(v.valeur, recue)]));
-        if (groupe !== undefined && liee.par !== undefined) valeurs[camel(liee.par)] = groupe;
-        let finale = valeurs;
-        if (this.aCompleter(liee)) {
-          const complete = await this.completer(liee, valeurs, this.cercles(liee, c.moi, groupe));
-          if ('erreur' in complete) {
-            toutAnnuler();
-            return rep(400, { erreur: complete.erreur });
-          }
-          finale = complete.valeur;
-        }
-        const creee = this.stock(creation.donnee).creer(finale);
-        creees.push([creation.donnee, creee.id]);
-        if (creation.dans !== undefined) recue[camel(creation.dans)] = creee.id;
-      }
-      cree = stock.creer(recue);
-    } catch (erreur) {
-      toutAnnuler();
-      throw erreur;
-    }
     const travail = nouveauTravail();
+    const creerFiches = async () => {
+      // En présence d’un corps, la transaction peut aussi annuler les écritures des instructions.
+      const creees: [string, string][] = [];
+      try {
+        for (const creation of route.creations ?? []) {
+          const liee = this.donnee(creation.donnee);
+          const valeurs: Record<string, unknown> = Object.fromEntries(creation.valeurs.map((v) => [camel(v.champ), valeurLiee(v.valeur, recue)]));
+          if (groupe !== undefined && liee.par !== undefined) valeurs[camel(liee.par)] = groupe;
+          const complete = this.aCompleter(liee) ? await this.completer(liee, valeurs, this.cercles(liee, c.moi, groupe)) : { valeur: valeurs };
+          if ('erreur' in complete) throw new Refus(complete.erreur);
+          const creee = this.stock(creation.donnee).creer(complete.valeur);
+          creees.push([creation.donnee, creee.id]);
+          if (creation.dans !== undefined) recue[camel(creation.dans)] = creee.id;
+        }
+        const cree = stock.creer(recue);
+        if (route.apresCreation) await this.jouer(route.apresCreation, {
+          fiches: new Map([[route.donnee, cree]]), locaux: new Map(), travail,
+          groupeImpose: donnee.par ? { champ: donnee.par, fiche: cree } : undefined,
+        });
+        return cree;
+      } catch (erreur) {
+        if (!route.apresCreation) for (const [d, id] of creees.reverse()) this.stock(d).supprimer(id);
+        throw erreur;
+      }
+    };
+    const cree = await (route.apresCreation ? this.transactions.executer(creerFiches) : this.transactions.enFile(creerFiches));
     noter(travail, route.donnee, groupe);
     for (const e of route.envois ?? []) {
       const morceaux = (m: typeof e.sujet) => m.map((p) => ('texte' in p ? p.texte : enTexte(cree[camel(p.champ)]))).join('');
@@ -1187,7 +1211,7 @@ export class ServeurMemoire {
 
 interface Contexte {
   fiches: Map<string, Record<string, unknown> & { id: string }>;
-  locaux: Map<string, unknown>;
+  locaux: Map<string | number, unknown>;
   travail: Travail;
   moi?: Compte;
   groupeImpose?: { champ: string; fiche: Record<string, unknown> };

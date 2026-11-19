@@ -26,7 +26,7 @@ function parcourir(liste: InstructionServeurRI[], voir: (i: InstructionServeurRI
 export function instructionsDuServeur(serveur: ServeurRI): InstructionServeurRI[] {
   const blocs: InstructionServeurRI[][] = [
     ...(serveur.taches ?? []).map((t) => t.corps),
-    ...serveur.routes.flatMap((r) => [...(r.actions ?? []).map((a) => a.corps), r.apresPaiement ?? []]),
+    ...serveur.routes.flatMap((r) => [...(r.actions ?? []).map((a) => a.corps), r.apresPaiement ?? [], r.apresCreation ?? []]),
     ...(serveur.projet?.receveurs ?? []).map((r) => r.corps),
   ];
   const toutes: InstructionServeurRI[] = [];
@@ -34,10 +34,11 @@ export function instructionsDuServeur(serveur: ServeurRI): InstructionServeurRI[
   return toutes;
 }
 
+export const API_EXTERNE_INDISPONIBLE = "Les API externes sont indisponibles dans l’aperçu sans réseau. Essayez avec « humalis lancer ».";
 export const APPEL_SERVICE_INDISPONIBLE = "La machine n'exécute pas les appels entre services.";
 export const MESSAGE_SERVICE_INDISPONIBLE = "La machine ne transmet pas les messages entre services.";
 
-export function limitesDuServeur(serveur: ServeurRI, fichiersProjet: string[] = []): Limite[] {
+export function limitesDuServeur(serveur: ServeurRI, fichiersProjet: string[] = [], avecApiExterne = false): Limite[] {
   const limites: Limite[] = [];
   const instructions = instructionsDuServeur(serveur);
   const limiteSituee = (fonction: string, explication: string, ligne: number | undefined) => {
@@ -46,6 +47,7 @@ export function limitesDuServeur(serveur: ServeurRI, fichiersProjet: string[] = 
     limites.push({ fonction, traitement: 'refuse', explication, emplacement });
   };
   for (const i of instructions) {
+    if (!avecApiExterne && i.type === 'requeteExterne') limiteSituee(`envoyer requete … dans ${i.variable}`, API_EXTERNE_INDISPONIBLE, i.ligne);
     if (i.type === 'appelService') limiteSituee(`envoyer requete vers "${i.route}" du serveur "${i.serveur}"`, APPEL_SERVICE_INDISPONIBLE, i.ligne);
     if (i.type === 'faireService') limiteSituee(`faire "${i.action}" sur ${i.fiche} du serveur "${i.serveur}"`, APPEL_SERVICE_INDISPONIBLE, i.ligne);
     if (i.type === 'signaler') limiteSituee(`signaler "${i.message}" avec ${i.fiche}`, MESSAGE_SERVICE_INDISPONIBLE, i.ligne);

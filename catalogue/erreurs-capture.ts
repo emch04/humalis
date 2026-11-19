@@ -6,18 +6,23 @@ const cle = 'jeton secret depuis l\'environnement "ERREURS_CLE"';
 const enEnv = 'envoyer requete vers l\'environnement "ERREURS_ADRESSE" avec message = erreur.message';
 const app = (corps: string) => `quand une erreur arrive :\n    ${corps}\n${page}`;
 const serveur = (corps: string) => `serveur "api" :\n    quand une erreur arrive :\n        ${corps}\n${page}`;
+const adresseApi = 'envoyer requete vers "https://catalogue.exemple.fr"';
+const tache = (instructions: string) => `serveur "api" :\n    tous les jours a 7 h :\n        ${instructions}\n${page}`;
 const entree = (id: string, titre: string, fautif: string, corrige: string, motif: string, sites = 1): EntreeErreur => ({ id, groupe: 'grammaire', titre, explication: titre, correction: 'Corrige la ligne indiquée selon la phrase complète.', fautif, corrige, motif, gravite: 'erreur', sites, atteignable: true });
 export const ENTREES_ERREURS_CAPTURE: EntreeErreur[] = [
   entree('capture-double-app', 'Une capture déjà écrite dans l’application', app(bonne) .replace(page, `quand une erreur arrive :\n    ${bonne}\n${page}`), app(bonne), 'est déjà écrit ligne'),
   entree('capture-double-serveur', 'Une capture déjà écrite dans le serveur', serveur(bonne).replace(page, `    quand une erreur arrive :\n        ${bonne}\n${page}`), serveur(bonne), 'est déjà écrit ligne'),
   entree('capture-sans-vers', 'La destination de la requête manque', serveur('envoyer requete "https://erreurs.exemple.fr" avec message = erreur.message'), serveur(bonne), 'on écrit : envoyer requete vers'),
-  entree('capture-sans-https', 'La requête exige HTTPS', serveur('envoyer requete vers "http://erreurs.exemple.fr" avec message = erreur.message'), serveur(bonne), 'adresse HTTPS complète'),
+  entree('capture-sans-https', 'La requête exige HTTPS', serveur('envoyer requete vers "http://erreurs.exemple.fr" avec message = erreur.message'), serveur(bonne), 'adresse HTTPS complète', 2),
   entree('capture-sans-champs', 'Les champs de la requête manquent', serveur('envoyer requete vers "https://erreurs.exemple.fr"'), serveur(bonne), 'demande des champs'),
   entree('capture-champ-inconnu', 'Un champ d’erreur inconnu', serveur('envoyer requete vers "https://erreurs.exemple.fr" avec message = erreur.inconnu'), serveur(bonne), 'la capture ne connaît pas'),
-  entree('capture-champ-double', 'Un champ envoyé deux fois', serveur('envoyer requete vers "https://erreurs.exemple.fr" avec message = erreur.message et message = erreur.pile'), serveur(bonne), 'est envoyé deux fois'),
+  entree('capture-champ-double', 'Un champ envoyé deux fois', serveur('envoyer requete vers "https://erreurs.exemple.fr" avec message = erreur.message et message = erreur.pile'), serveur(bonne), 'est envoyé deux fois', 2),
   entree('capture-champ-secret', 'Un champ sensible envoyé', serveur('envoyer requete vers "https://erreurs.exemple.fr" avec password = erreur.message'), serveur(bonne), 'ne peut pas être envoyé'),
   entree('capture-valeur-serveur', 'Une valeur non sûre dans le rapport', serveur('envoyer requete vers "https://erreurs.exemple.fr" avec message = 42'), serveur(bonne), 'n’envoie que erreur.message'),
   entree('requete-hors-capture', 'Une requête hors capture', `serveur "api" :\n    tous les jours a 7 h :\n        ${bonne}\n${page}`, serveur(bonne), 's’écrit seulement dans'),
+  entree('capture-requete-avec-resultat', 'Un résultat demandé dans une capture', serveur(`${bonne} dans reponse`), serveur(bonne), 'la requête s’écrit sans « dans »'),
+  entree('api-externe-sans-nom', 'Le nom de la réponse manque', tache(`${adresseApi} dans`), tache(`${adresseApi} dans reponse`), 'le nom de la réponse après « dans »', 0),
+  entree('api-externe-liste-filtree', 'Des filtres de données sur une liste', tache(`${adresseApi} dans reponse\n        pour chaque valeur dans reponse.liste ou id est 42 :\n            noter valeur`), tache(`${adresseApi} dans reponse\n        pour chaque valeur dans reponse.liste :\n            noter valeur`), 'les filtres après « ou » dans « pour chaque »'),
   entree('capture-action-serveur', 'Une action non disponible dans la capture', serveur('refuser "Non"'), serveur(bonne), 'seules les requêtes HTTP'),
   // La clé et l'adresse du système de suivi, lues dans le .env du serveur (17 novembre 2026).
   entree('capture-jeton-double', 'Un jeton déjà écrit dans la capture', serveur(`${cle}\n        ${cle}\n        ${bonne}`), serveur(`${cle}\n        ${bonne}`), 'le jeton de « quand une erreur arrive » est déjà écrit', 2),

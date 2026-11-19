@@ -42,9 +42,14 @@ export function donneeDuMessage(serveur: Serveur, message: string): Donnee | und
     const ici = new Map(portee);
     for (const i of liste) {
       if (i.type === 'Signaler' && i.message === message && !trouvee) trouvee = ici.get(i.fiche);
+      else if (i.type === 'RequeteServeur' && i.dans !== undefined) ici.delete(i.dans);
       else if (i.type === 'PourChaqueServeur') {
-        const d = serveur.donnees.find((x) => x.nom === i.donnee);
-        parcourir(i.corps, d ? new Map(ici).set(i.variable, d) : ici);
+        const interieur = new Map(ici);
+        const nom = i.parcours.type === 'Reference' ? i.parcours.nom : undefined;
+        const d = serveur.donnees.find((x) => x.nom === nom && !x.comptes);
+        if (d) interieur.set(i.variable, d);
+        else interieur.delete(i.variable);
+        parcourir(i.corps, interieur);
       } else if (i.type === 'SiServeur') {
         parcourir(i.alors, ici);
         parcourir(i.sinon, ici);
@@ -57,6 +62,9 @@ export function donneeDuMessage(serveur: Serveur, message: string): Donnee | und
     }
   };
   for (const route of serveur.routes) {
+    const creation = route.apresCreation;
+    const creee = serveur.donnees.find((d) => d.nom === creation?.donnee);
+    if (creation?.corps && creee) parcourir(creation.corps, new Map([[creee.nom, creee]]));
     for (const action of route.actions ?? []) {
       const d = serveur.donnees.find((x) => x.nom === action.donnee);
       parcourir(action.corps, d ? new Map([[d.nom, d]]) : new Map());
@@ -89,6 +97,15 @@ class Traduction {
 
   /** Une fiche qu'une lecture fautive n'a pas pu nommer : déjà signalée, elle ne l'est pas une seconde fois plus bas. */
   private readonly sansDonnee = new Set<string>();
+  private libres = new Map<string, number>();
+  private prochainIdentifiant = 0;
+
+  private lierValeur(nom: string, portee: Portee): number {
+    const identifiant = ++this.prochainIdentifiant;
+    this.libres.set(nom, identifiant);
+    portee.delete(nom);
+    return identifiant;
+  }
 
   /** « statut est "ouverte" et total est superieur a 100 » : les champs existent. */
   filtres(liste: FiltreServeur[], donnee: Donnee, portee: Portee, ligne: number): FiltreServeurRI[] {
@@ -101,6 +118,8 @@ class Traduction {
 
   /** « commande.total », « utilisateur.id » : ce que la valeur désigne. */
   private acces(nom: string, champ: string, portee: Portee, ligne: number): ValeurServeurRI {
+    const identifiant = this.libres.get(nom);
+    if (identifiant !== undefined) return { genre: 'acces', objet: { genre: 'libre', identifiant }, champ };
     if (nom === 'erreur' && this.avecErreur) {
       if (champ === 'message' || champ === 'pile' || champ === 'page' || champ === 'version' || champ === 'ligne') return { genre: 'erreur', champ };
       this.erreur(`la capture ne connaît pas « erreur.${champ} » : champs disponibles : message, pile, page et version.`, ligne);
@@ -135,6 +154,11 @@ class Traduction {
           parties: e.parties.map((p) => {
             if (p.type !== 'variable') return { texte: p.valeur };
             const [nom, champ, ...reste] = p.valeur.split('.');
+            const identifiant = this.libres.get(nom);
+            if (identifiant !== undefined) {
+              const racine: ValeurServeurRI = { genre: 'libre', identifiant };
+              return { valeur: champ === undefined ? racine : [champ, ...reste].reduce<ValeurServeurRI>((objet, cle) => ({ genre: 'acces', objet, champ: cle }), racine) };
+            }
             if (champ === undefined && this.locaux.has(nom)) return { valeur: { genre: 'local', nom } };
             if (champ === undefined || reste.length > 0) {
               this.erreur(`« {${p.valeur}} » : sur le serveur, on montre le champ d'une fiche, par exemple {commande.total}.`, e.ligne);
@@ -143,15 +167,23 @@ class Traduction {
             return { valeur: this.acces(nom, champ, portee, e.ligne) };
           }),
         };
-      case 'AccesChamp':
+      case 'AccesChamp': {
         if (e.objet.type === 'Reference') return this.acces(e.objet.nom, e.champ, portee, e.ligne);
+        const objet = this.valeur(e.objet, portee);
+        if (objet.genre === 'acces' || objet.genre === 'libre') return { genre: 'acces', objet, champ: e.champ };
         break;
+      }
+      case 'Liste':
+        return { genre: 'liste', elements: e.elements.map((element) => this.valeur(element, portee)) };
       case 'Calcul':
         return { genre: 'calcul', operateur: e.operateur, gauche: this.valeur(e.gauche, portee), droite: this.valeur(e.droite, portee) };
-      case 'Reference':
+      case 'Reference': {
+        const identifiant = this.libres.get(e.nom);
+        if (identifiant !== undefined) return { genre: 'libre', identifiant };
         if (simplifier(e.nom) === 'aujourdhui') return { genre: 'aujourdhui' };
         if (this.locaux.has(e.nom)) return { genre: 'local', nom: e.nom };
         break;
+      }
       default:
         break;
     }
@@ -185,11 +217,24 @@ class Traduction {
     };
   }
 
-  corps(liste: InstructionServeur[], portee: Portee): InstructionServeurRI[] {
-    const avant = this.locaux;
-    this.locaux = new Set(avant);
-    const traduites = liste.map((i) => this.instruction(i, portee));
-    this.locaux = avant;
+  corps(liste: InstructionServeur[], portee: Portee, liaison?: { variable: string; donnee: Donnee } | { variable: string; identifiant: number }): InstructionServeurRI[] {
+    const locauxAvant = this.locaux;
+    const libresAvant = this.libres;
+    const ici = new Map(portee);
+    this.locaux = new Set(locauxAvant);
+    this.libres = new Map(libresAvant);
+    if (liaison) {
+      if ('donnee' in liaison) {
+        ici.set(liaison.variable, liaison.donnee);
+        this.libres.delete(liaison.variable);
+      } else {
+        ici.delete(liaison.variable);
+        this.libres.set(liaison.variable, liaison.identifiant);
+      }
+    }
+    const traduites = liste.map((i) => this.instruction(i, ici));
+    this.locaux = locauxAvant;
+    this.libres = libresAvant;
     return traduites;
   }
 
@@ -272,10 +317,21 @@ class Traduction {
         return { type: 'viderCache', cible: i.cible, espace: route ? (donnee ?? i.cible) : 'source:' + i.cible };
       }
       case 'RequeteServeur': {
+        if (i.dans !== undefined && !this.avecErreur) {
+          if (i.adresseEnvironnement !== undefined) verifierNomEnvironnement(i.adresseEnvironnement, i.ligne, this.erreur);
+          const vus = new Set<string>();
+          const champs = i.champs.map(({ nom, valeur }) => {
+            if (vus.has(nom)) this.erreur(`le champ « ${nom} » est envoyé deux fois dans la requête.`, i.ligne);
+            vus.add(nom);
+            return { nom, valeur: this.valeur(valeur, portee) };
+          });
+          return { type: 'requeteExterne', adresse: i.adresse, ...(i.adresseEnvironnement !== undefined ? { adresseEnvironnement: i.adresseEnvironnement } : {}), champs, variable: i.dans, identifiant: this.lierValeur(i.dans, portee) };
+        }
         if (!this.avecErreur) {
           this.erreur('« envoyer requete » s’écrit seulement dans « quand une erreur arrive » du serveur.', i.ligne);
           return { type: 'requete', adresse: i.adresse, champs: [] };
         }
+        if (i.dans !== undefined) this.erreur('dans la capture du serveur, la requête s’écrit sans « dans ».', i.ligne);
         const vus = new Set<string>();
         for (const champ of i.champs) {
           if (vus.has(champ.nom)) this.erreur(`le champ « ${champ.nom} » est envoyé deux fois dans la requête.`, i.ligne);
@@ -290,25 +346,26 @@ class Traduction {
       case 'SiServeur':
         return { type: 'si', test: this.test(i.test, portee), alors: this.corps(i.alors, portee), sinon: this.corps(i.sinon, portee) };
       case 'PourChaqueServeur': {
-        const donnee = this.serveur.donnees.find((d) => d.nom === i.donnee && !d.comptes);
+        const nom = i.parcours.type === 'Reference' ? i.parcours.nom : undefined;
+        const donnee = this.serveur.donnees.find((d) => d.nom === nom && !d.comptes);
         if (!donnee) {
-          this.erreur(`la donnée « ${i.donnee} » n'existe pas. Données : ${this.serveur.donnees.filter((d) => !d.comptes).map((d) => d.nom).join(', ')}.`, i.ligne);
-          return { type: 'si', test: { genre: 'combinaison', operateur: 'et', gauche: { genre: 'comparaison', operateur: 'vrai', gauche: vide }, droite: { genre: 'comparaison', operateur: 'vrai', gauche: vide } }, alors: [], sinon: [] };
+          if (nom !== undefined && !this.libres.has(nom) && !this.locaux.has(nom) && simplifier(nom) !== 'aujourdhui') {
+            this.erreur(`la donnée « ${nom} » n'existe pas. Données : ${this.serveur.donnees.filter((d) => !d.comptes).map((d) => d.nom).join(', ')}.`, i.ligne);
+            return { type: 'pourChaque', variable: i.variable, liste: vide, identifiant: ++this.prochainIdentifiant, corps: [] };
+          }
+          if (i.filtres.length) this.erreur('les filtres après « ou » dans « pour chaque » sont réservés aux données du serveur.', i.ligne);
+          const liste = this.valeur(i.parcours, portee);
+          const identifiant = ++this.prochainIdentifiant;
+          return { type: 'pourChaque', variable: i.variable, liste, identifiant, corps: this.corps(i.corps, portee, { variable: i.variable, identifiant }) };
         }
         const filtres = this.filtres(i.filtres, donnee, portee, i.ligne);
-        const interieur = new Map(portee).set(i.variable, donnee);
-        return {
-          type: 'pourChaque',
-          variable: i.variable,
-          donnee: donnee.nom,
-          filtres,
-          corps: this.corps(i.corps, interieur),
-        };
+        return { type: 'pourChaque', variable: i.variable, donnee: donnee.nom, filtres, corps: this.corps(i.corps, portee, { variable: i.variable, donnee }) };
       }
       case 'CalculServeur': {
         const donnee = this.donneeDe(i.donnee, i.ligne);
         const filtres = donnee ? this.filtres(i.filtres, donnee, portee, i.ligne) : [];
         const champ = donnee ? this.champCalcul(donnee, i.operation, i.champ, i.ligne) : undefined;
+        this.libres.delete(i.nom);
         this.locaux.add(i.nom);
         return { type: 'calcul', nom: i.nom, operation: i.operation, donnee: i.donnee, ...(champ !== undefined ? { champ } : {}), filtres };
       }
@@ -337,6 +394,7 @@ class Traduction {
         if (!this.avecUtilisateur && !(lue.route.droitsServices ?? []).some((d) => d.serveur === this.serveur.nom && d.actions.includes('lire'))) {
           this.erreur(`ici, personne n'est connecté : le serveur « ${this.serveur.nom} » lit « ${lue.route.adresse} » en son propre nom. Donnez-lui ce droit dans la route du serveur « ${i.serveur} » : le serveur "${this.serveur.nom}" peut lire ${lue.donnee.nom}`, i.ligne);
         }
+        this.libres.delete(i.variable);
         portee.set(i.variable, lue.donnee);
         return { type: 'appelService', serveur: i.serveur, route: routeNormalisee(lue.route.adresse), id, variable: i.variable };
       }
@@ -393,17 +451,25 @@ class Traduction {
           this.erreur(`« creer ${creation.donnee} » : cette donnée n'existe pas. Données : ${this.serveur.donnees.filter((d) => !d.comptes).map((d) => d.nom).join(', ')}.`, i.ligne);
           return { type: 'creer', donnee: creation.donnee, valeurs: [] };
         }
-        const valeurs = creation.valeurs.map(({ champ, valeur }) => {
+        const avecExpressions = 'expressions' in creation;
+        const lues = avecExpressions
+          ? creation.expressions.map(({ nom, valeur }) => ({ champ: nom, valeur: this.valeur(valeur, portee) }))
+          : creation.valeurs.map(({ champ, valeur }): { champ: string; valeur: ValeurServeurRI } => ({
+            champ, valeur: valeur.genre === 'champ' ? this.acces(valeur.donnee, valeur.champ, portee, i.ligne) : valeur,
+          }));
+        const vus = new Set<string>();
+        const valeurs = lues.map(({ champ, valeur }) => {
           const cible = champDe(liee, champ);
           if (!cible) this.erreur(`« creer ${liee.nom} » : la donnée n'a pas de champ « ${champ} ». Champs : ${liee.champs.map((c) => c.nom).join(', ')}.`, i.ligne);
-          const v: ValeurServeurRI = valeur.genre === 'champ' ? this.acces(valeur.donnee, valeur.champ, portee, i.ligne) : valeur.genre === 'aujourdhui' ? { genre: 'aujourdhui' } : { genre: 'valeur', valeur: valeur.valeur };
-          return { champ: cible?.nom ?? champ, valeur: v };
+          if (avecExpressions && cible && vus.has(cible.nom)) this.erreur(`« creer ${liee.nom} » : le champ « ${champ} » est renseigné deux fois.`, i.ligne);
+          if (cible) vus.add(cible.nom);
+          return { champ: cible?.nom ?? champ, valeur };
         });
         const manquants = liee.champs.filter((c) => !valeurs.some((v) => simplifier(v.champ) === simplifier(c.nom)) && !c.regle);
         if (manquants.length > 0) this.erreur(`« creer ${liee.nom} » : il manque ${manquants.map((c) => `« ${c.nom} »`).join(', ')}.`, i.ligne);
         const groupe = liee.par === undefined ? undefined : [...portee.entries()].reverse().find(([, d]) => d.par === liee.par)?.[0];
         if (liee.par !== undefined && groupe === undefined) this.erreur(`« creer ${liee.nom} » : cette donnée est séparée par ${liee.par}, et aucune fiche ici n'indique lequel.`, i.ligne);
-        return { type: 'creer', donnee: liee.nom, valeurs, ...(groupe !== undefined ? { groupeDe: groupe } : {}) };
+        return { type: 'creer', donnee: liee.nom, valeurs, ...(avecExpressions ? { verifier: true } : {}), ...(groupe !== undefined ? { groupeDe: groupe } : {}) };
       }
       case 'EmailServeur': {
         if (!this.serveur.emails) this.erreur(`« envoyer email » demande la ligne « emails » dans le serveur "${this.serveur.nom}".`, i.ligne);
@@ -434,6 +500,10 @@ export function traduireAction(action: ActionServeur, serveur: Serveur, erreur: 
     return [];
   }
   return new Traduction(serveur, erreur, true, new Set((action.parametres ?? []).map((p) => p.nom))).corps(action.corps, new Map([[donnee.nom, donnee]]));
+}
+
+export function traduireApresCreation(corps: InstructionServeur[], donnee: Donnee, serveur: Serveur, erreur: Erreur): InstructionServeurRI[] {
+  return new Traduction(serveur, erreur, false).corps(corps, new Map([[donnee.nom, donnee]]));
 }
 
 /** Les lignes d'un document : chaque « {commande.total} » existe. */

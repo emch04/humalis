@@ -530,6 +530,24 @@ serveur "boutique" :
 La connexion, les sessions, les rôles et les protections viennent des
 packs Astratra : Humalis n'invente aucune sécurité.
 
+### Lire une API externe dans une tâche
+
+```humalis
+serveur "catalogue" :
+    donnee serie :
+        titre : texte
+        anilist : nombre
+    route "series" :
+        tout le monde peut lire serie
+    tous les jours a 4 h :
+        envoyer requete vers "https://graphql.anilist.co" avec query = "query { Page { media { id title { romaji } } } }" dans reponse
+        pour chaque m dans reponse.data.Page.media :
+            creer serie avec titre = m.title.romaji et anilist = m.id
+```
+
+Utilise `vers l'environnement "CATALOGUE_URL"` pour régler l’adresse dans l’environnement
+du serveur. Sans `avec`, la requête est un GET.
+
 ## Le lien écran ↔ serveur
 
 Quand le serveur et les pages sont dans le même fichier, une page lit les

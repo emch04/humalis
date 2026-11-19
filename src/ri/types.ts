@@ -180,6 +180,9 @@ export type ValeurServeurRI =
   | { genre: 'aujourdhui' }
   | { genre: 'champ'; fiche: string; champ: string }
   | { genre: 'local'; nom: string }
+  | { genre: 'libre'; identifiant: number }
+  | { genre: 'acces'; objet: ValeurServeurRI; champ: string }
+  | { genre: 'liste'; elements: ValeurServeurRI[] }
   | { genre: 'utilisateur'; champ: string }
   | { genre: 'texte'; parties: ({ texte: string } | { valeur: ValeurServeurRI })[] }
   | { genre: 'calcul'; operateur: '+' | '-' | '*' | '/'; gauche: ValeurServeurRI; droite: ValeurServeurRI };
@@ -229,14 +232,16 @@ export type InstructionServeurRI = InstructionServeurSeule & { ligne?: number };
 type InstructionServeurSeule =
   | { type: 'requete'; adresse: string; /** L'adresse lue dans le .env au démarrage (`adresse` est alors vide). */ adresseEnvironnement?: string; champs: { nom: string; valeur: ValeurServeurRI }[] }
   | { type: 'si'; test: TestServeurRI; alors: InstructionServeurRI[]; sinon: InstructionServeurRI[] }
-  | { type: 'pourChaque'; variable: string; donnee: string; filtres: FiltreServeurRI[]; corps: InstructionServeurRI[] }
+  | { type: 'requeteExterne'; adresse: string; adresseEnvironnement?: string; champs: { nom: string; valeur: ValeurServeurRI }[]; variable: string; identifiant: number }
+  | ({ type: 'pourChaque'; variable: string; corps: InstructionServeurRI[] } &
+    ({ donnee: string; filtres: FiltreServeurRI[] } | { liste: ValeurServeurRI; identifiant: number }))
   | { type: 'calcul'; nom: string; operation: string; donnee: string; champ?: string; filtres: FiltreServeurRI[] }
   | { type: 'changer'; fiche: string; donnee: string; champ: string; valeur: ValeurServeurRI }
   | { type: 'supprimer'; fiche: string; donnee: string }
   | { type: 'refuser'; message: ValeurServeurRI }
   /** « noter commande.total et montant » : le terminal du serveur, jamais en production. */
   | { type: 'noter'; valeurs: { libelle: string; valeur: ValeurServeurRI; titre?: boolean }[] }
-  | { type: 'creer'; donnee: string; valeurs: { champ: string; valeur: ValeurServeurRI }[]; groupeDe?: string }
+  | { type: 'creer'; donnee: string; valeurs: { champ: string; valeur: ValeurServeurRI }[]; groupeDe?: string; verifier?: true }
   | { type: 'email'; a: { genre: 'admins' } | { genre: 'valeur'; valeur: ValeurServeurRI }; sujet: ValeurServeurRI; texte: ValeurServeurRI }
   | { type: 'notification'; a: { genre: 'roles'; roles: string[]; groupe?: { champ: string; fiche: string } } | { genre: 'compte'; valeur: ValeurServeurRI }; titre: ValeurServeurRI; texte: ValeurServeurRI; /** « et boutons "Accepter" et "Refuser" ». */ boutons?: string[] }
   /** « mettre a jour activite "livraison" pour commande.client » : l'activité en direct de ces comptes. */
@@ -330,6 +335,8 @@ export interface ServeurRI {
     resumes?: ResumeRI[];
     /** « quand commande est cree : envoyer notification … ». */
     notifications?: Extract<InstructionServeurRI, { type: 'notification' }>[];
+    /** Le corps transactionnel de « quand … est cree ». */
+    apresCreation?: InstructionServeurRI[];
     /** « creer suivi avec … dans commande.suivi » : les fiches liées, créées avant la réponse. */
     creations?: { donnee: string; valeurs: { champ: string; valeur: ValeurLieeRI }[]; dans?: string }[];
     /** Une page écrit « telecharger bon de … » : la route sert aussi GET /:id/bon. */

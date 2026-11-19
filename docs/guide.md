@@ -2745,6 +2745,41 @@ On écrit aussi `toutes les heures :` et `chaque lundi a 8 h 30 :`. Même avec p
 serveurs, une seule exécution a lieu. L'heure est celle du serveur (variable `TZ`). Un serveur
 arrêté au moment prévu rattrape la tâche dans l'heure qui suit, pas au-delà.
 
+#### Lire une API externe depuis le serveur
+
+```humalis
+serveur "catalogue" :
+    donnee serie :
+        titre : texte
+        anilist : nombre
+    route "series" :
+        tout le monde peut lire serie
+    tous les jours a 4 h :
+        envoyer requete vers "https://graphql.anilist.co" avec query = "query { Page { media { id title { romaji } } } }" dans reponse
+        pour chaque m dans reponse.data.Page.media :
+            creer serie avec titre = m.title.romaji et anilist = m.id
+```
+
+Dans une tâche, une action ou `quand … est cree`, `dans reponse` attend la réponse et place
+le JSON dans `reponse`. Avec des champs après `avec`, le serveur les envoie en POST JSON en
+gardant les clés telles qu’elles sont écrites. Sans `avec`, il fait un GET. Dans
+`quand une erreur arrive`, l’envoi de rapport garde sa forme sans `dans`.
+
+Écris une adresse HTTPS fixe ou remplace-la par `l'environnement "CATALOGUE_URL"`.
+Règle cette variable dans le `.env` du serveur produit ou dans l’environnement du processus
+pour `humalis lancer`. L’aperçu dans le navigateur signale cette instruction comme
+indisponible. Une adresse configurée peut aussi utiliser HTTP pour une API locale.
+La requête a 10 secondes pour lire la réponse entière, avec un maximum de 5 Mo.
+Un statut hors 2xx, y compris une redirection, un échec réseau ou un JSON invalide arrête
+l’action. Si une tâche échoue, le serveur écrit le message dans le journal et continue.
+Une tâche retentée peut renvoyer une requête déjà partie. Le retour en arrière des écritures
+locales ne revient pas sur les effets produits par l’API.
+
+`pour chaque` vérifie à l’exécution que la valeur est bien une liste. Les clés JSON sont lues
+avec leur casse exacte et les champs de la fiche à créer sont vérifiés avant l’écriture.
+Le nom d’une donnée du serveur désigne toujours cette donnée. Pour ce parcours, on peut
+garder les filtres après `ou`.
+
 #### Un document PDF
 
 ```humalis

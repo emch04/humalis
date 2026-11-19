@@ -388,6 +388,7 @@ export interface ApresCreation {
   envois: EnvoiEmail[];
   creations: CreationLiee[];
   notifications?: EnvoiNotification[];
+  corps?: InstructionServeur[];
   ligne: number;
 }
 
@@ -525,7 +526,7 @@ export interface EnvoiNotification {
 type MorceauTexte = EnvoiEmail['sujet'][number];
 
 export type InstructionServeur =
-  | { type: 'RequeteServeur'; adresse: string; /** « vers l'environnement "NOM" » : l'adresse lue dans le .env ; `adresse` est alors vide. */ adresseEnvironnement?: string; champs: { nom: string; valeur: Expression }[]; ligne: number }
+  | { type: 'RequeteServeur'; adresse: string; /** « vers l'environnement "NOM" » : l'adresse lue dans le .env ; `adresse` est alors vide. */ adresseEnvironnement?: string; champs: { nom: string; valeur: Expression }[]; dans?: string; ligne: number }
   /** « envoyer requete vers "produits" du serveur "catalogue" avec id commande.produit dans produit » : une fiche d'un autre service. */
   | { type: 'AppelService'; serveur: string; route: string; id: Expression; variable: string; ligne: number }
   /** « faire "reserver" sur produit du serveur "catalogue" avec quantite = 2 » : une action d'un autre service. */
@@ -535,12 +536,12 @@ export type InstructionServeur =
   /** « noter commande.total et montant » : le terminal du serveur, jamais en production. */
   | { type: 'NoterServeur'; valeurs: { expression: Expression; libelle: string }[]; ligne: number }
   | { type: 'SiServeur'; test: Test; alors: InstructionServeur[]; sinon: InstructionServeur[]; ligne: number }
-  | { type: 'PourChaqueServeur'; variable: string; donnee: string; filtres: FiltreServeur[]; corps: InstructionServeur[]; ligne: number }
+  | { type: 'PourChaqueServeur'; variable: string; parcours: Expression; filtres: FiltreServeur[]; corps: InstructionServeur[]; ligne: number }
   | { type: 'CalculServeur'; nom: string; operation: OperationCalcul; donnee: string; champ?: string; filtres: FiltreServeur[]; ligne: number }
   | { type: 'ChangerChamp'; cible: string; champ: string; valeur: Expression; ligne: number }
   | { type: 'SupprimerFiche'; cible: string; ligne: number }
   | { type: 'Refuser'; message: Expression; ligne: number }
-  | { type: 'CreerFiche'; creation: CreationLiee; ligne: number }
+  | { type: 'CreerFiche'; creation: CreationLiee | { donnee: string; expressions: { nom: string; valeur: Expression }[] }; ligne: number }
   | { type: 'EmailServeur'; envoi: EnvoiEmail; ligne: number }
   /** « mettre a jour activite "livraison" pour commande.client » : l'activité en direct, application fermée. */
   | { type: 'MiseAJourActivite'; nom: string; pour: EnvoiNotification['destinataire']; ligne: number }
