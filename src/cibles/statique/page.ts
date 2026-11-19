@@ -787,7 +787,7 @@ ${prise}${code}}
         case 'requete': {
           // « par 20 » : le morceau demandé, dans l'adresse.
           const args = [action.source === undefined && action.filtrant?.length ? adresseAvecParametres(action.adresse, action.filtrant, x) : chaine(action.adresse)];
-          if (action.mode === 'envoyer') args.push(this.donnees(action.donnees, action.cles));
+          if (action.mode === 'envoyer') args.push(this.donnees(action.donnees, action.cles, action.source === undefined));
           // « avec id » : l'identifiant de l'élément à lire.
           if (action.mode === 'lireUn') args.push(x(action.donnees[0]));
           const appel = `await serveur.${action.mode}(${args.join(', ')}`;
@@ -971,10 +971,11 @@ ${prise}${code}}
   }
 
   /** `{ email: champEmail, age }` : les données envoyées au serveur, comme sur le web. */
-  protected donnees(valeurs: Valeur[], cles?: (string | undefined)[]): string {
+  protected donnees(valeurs: Valeur[], cles?: (string | undefined)[], versLeServeur = false): string {
     const paires = valeurs.map((v, i) => {
       const ecrite = cles?.[i];
-      const cle = ecrite !== undefined ? (/^[A-Za-z_]\w*$/.test(ecrite) ? ecrite : JSON.stringify(ecrite)) : v.type === 'champ' ? (this.clesChamps.get(v.id) ?? camel(v.id)) : v.type === 'variable' ? nomJs(v.nom) : 'valeur';
+      // Vers le serveur du programme, « page_lue = 0 » suit le nom du champ (pageLue) ; une API externe garde la clé écrite.
+      const cle = ecrite !== undefined ? (/^[A-Za-z_]\w*$/.test(ecrite) ? (versLeServeur ? camel(ecrite) : ecrite) : JSON.stringify(ecrite)) : v.type === 'champ' ? (this.clesChamps.get(v.id) ?? camel(v.id)) : v.type === 'variable' ? nomJs(v.nom) : 'valeur';
       const valeur = expressionJs(v, this.contexte);
       return cle === valeur ? cle : `${cle}: ${valeur}`;
     });

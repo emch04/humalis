@@ -389,7 +389,7 @@ export class GenerateurMoteur extends GenerateurPage {
       }
       case 'requete': {
         if (action.enAttente) {
-          e.ligne(`await appareil.envoyerHorsLigne('POST', ${chaine(action.adresse)}, ${this.donnees(action.donnees, action.cles)});`);
+          e.ligne(`await appareil.envoyerHorsLigne('POST', ${chaine(action.adresse)}, ${this.donnees(action.donnees, action.cles, action.source === undefined)});`);
           return true;
         }
         // « calcul … = photos dont produit est egal a id » : seulement les photos de ce produit.
@@ -397,7 +397,7 @@ export class GenerateurMoteur extends GenerateurPage {
         // « par 20 » : le morceau demandé, dans l'adresse.
         const morceau = action.source === undefined && action.filtrant?.length ? adresseAvecParametres(action.adresse, action.filtrant, x) : undefined;
         const args = [morceau ?? (filtre ? `\`${action.adresse}?${encodeURIComponent(filtre.champ)}=\${encodeURIComponent(${this.lu(filtre.parametre)})}\`` : chaine(action.adresse))];
-        if (action.mode === 'envoyer') args.push(this.donnees(action.donnees, action.cles));
+        if (action.mode === 'envoyer') args.push(this.donnees(action.donnees, action.cles, action.source === undefined));
         if (action.mode === 'lireUn') args.push(x(action.donnees[0]));
         if (action.resultat !== undefined) args.push(this.lu(action.resultat));
         else if (action.source !== undefined) args.push('undefined');
