@@ -258,3 +258,59 @@ describe('« si theme est clair » et « si theme est automatique »', () => {
     expect(erreurs(programme('page "accueil" :', '>titre "A"', '>si theme est bleu :', '>>texte "x"')).join('\n')).toContain('bleu');
   });
 });
+
+describe('« avec style "nuit" si nuit » sur un bloc', () => {
+  const source = programme(
+    'style "livre" :',
+    '>fond blanc',
+    '',
+    'style "nuit" :',
+    '>fond noir',
+    '',
+    'page "lecteur" :',
+    '>titre "Lecteur"',
+    '>variable nuit = faux',
+    '>ligne avec style "livre" et style "nuit" si nuit :',
+    '>>texte "Page 112"',
+    '>bouton "Nuit"',
+    '>quand l\'utilisateur clique sur "Nuit" :',
+    '>>changer nuit par non nuit',
+  );
+
+  it('passe dans la RI avec sa condition', () => {
+    const ligne = compile(source).ecrans[0]!.vue.find((n) => n.type === 'bloc');
+    expect(ligne).toMatchObject({ genre: 'ligne', classes: ['livre'], classesSi: [{ classes: ['nuit'], si: {} }] });
+  });
+
+  it('suit sa condition sur le web, le bureau, le statique et le moteur', () => {
+    const c = web(source);
+    for (const code of [c.web, c.bureau]) expect(code).toContain('<div className={`humalis-ligne livre${nuit ? \' nuit\' : \'\'}`}>');
+    expect(c.statique).toContain("class: 'humalis-ligne livre' + ((nuit) ? ' nuit' : '')");
+    expect(c.statique).toContain('class="humalis-ligne livre"');
+    expect(c.moteur).toMatch(/attribut\(r\[\d\], 'class', \(\) => 'humalis-ligne livre' \+ \(\(nuit\.v\) \? ' nuit' : ''\)\)/);
+  });
+
+  it('vaut aussi pour un bloc, une colonne, une grille et une section, avec ou sans contenu', () => {
+    for (const genre of ['bloc', 'colonne', 'grille', 'section']) {
+      const code = web(programme('style "nuit" :', '>fond noir', '', 'page "lecteur" :', '>titre "Lecteur"', '>variable nuit = vrai', `>${genre} avec style "nuit" si nuit :`, '>>texte "Page"')).statique;
+      expect(code, genre).toContain(`class: 'humalis-${genre}' + ((nuit) ? ' nuit' : '')`);
+      expect(code, genre).toContain(`class="humalis-${genre} nuit"`);
+    }
+    // Sans deux-points : une forme seulement visuelle.
+    expect(web(programme('style "nuit" :', '>fond noir', '', 'page "lecteur" :', '>titre "Lecteur"', '>variable nuit = vrai', '>bloc avec style "nuit" si nuit')).statique).toContain("class: 'humalis-bloc' + ((nuit) ? ' nuit' : '')");
+  });
+
+  it('les applications natives le refusent clairement, avec la ligne', () => {
+    const a = compile(source);
+    for (const produit of [genererProjetApple(a, options), genererProjetAndroid(a, options), genererProjetWindows(a, options)]) {
+      expect(produit.diagnostics.filter((d) => d.gravite === 'erreur').map((d) => `${d.ligne} : ${d.message}`).join('\n')).toContain('10 : « avec style "nuit" si … »');
+    }
+  });
+
+  it('vérifie la condition, et refuse les blocs qui s’ouvrent ou se replient', () => {
+    expect(erreurs(programme('page "lecteur" :', '>titre "Lecteur"', '>ligne avec style "nuit" si inconnue :', '>>texte "a"')).join('\n')).toContain('inconnue');
+    expect(erreurs(programme('page "lecteur" :', '>titre "Lecteur"', '>variable nuit = faux', '>onglets avec style "nuit" si nuit :', '>>onglet "A" :', '>>>texte "a"'))).toEqual([
+      '4 : « avec style "nuit" si … » se règle sur un bloc, une ligne, une colonne, une grille ou une section, pas sur des onglets : posez-le sur un bloc à l\'intérieur.',
+    ]);
+  });
+});

@@ -690,6 +690,8 @@ export type NoeudVue =
       plateforme?: string;
       options: Option[];
       classes: string[];
+      /** « ligne avec style "nuit" si nuit : » : des classes qui suivent une condition. */
+      classesSi?: { classes: string[]; si: Test }[];
       /** « avec ancre "desserts" » : un endroit de la page où un lien peut mener. */
       ancre?: string;
       corps: NoeudVue[];

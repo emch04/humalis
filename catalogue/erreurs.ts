@@ -680,6 +680,37 @@ page "accueil" :
     bouton "Payer" avec desactive
 `),
     's\'applique à un bouton ou à un champ'),
+  e('style-si-sur-bloc-qui-s-ouvre', 'sens', '« avec style … si … » sur des onglets, un déroulant ou un menu',
+    'Un style qui suit une condition se pose sur une simple boîte : un bloc, une ligne, une colonne, une grille ou une section. Des onglets, un déroulant, un accordéon, un carrousel ou un menu changent déjà selon ce qui est ouvert ou choisi.',
+    'Pose le style sur un bloc à l’intérieur : bloc avec style "nuit" si nuit :.',
+    p(`
+style "nuit" :
+    fond noir
+
+page "lecteur" :
+    titre "Lecteur"
+    variable nuit = faux
+    onglets avec style "nuit" si nuit :
+        onglet "Texte" :
+            texte "Page 112"
+        onglet "Notes" :
+            texte "Aucune note"
+`),
+    p(`
+style "nuit" :
+    fond noir
+
+page "lecteur" :
+    titre "Lecteur"
+    variable nuit = faux
+    onglets :
+        onglet "Texte" :
+            bloc avec style "nuit" si nuit :
+                texte "Page 112"
+        onglet "Notes" :
+            texte "Aucune note"
+`),
+    'se règle sur un bloc, une ligne, une colonne, une grille ou une section'),
   e('bouton-icone-sans-nom', 'grammaire', 'Un bouton à icône seule sans nom',
     'Un bouton qui ne montre qu\'une icône a besoin d\'un nom : c\'est ce que lit le lecteur d\'écran, et ce que vise « quand l\'utilisateur clique sur ».',
     'Ajoute le nom : bouton icone "fermer" avec nom "Fermer la fenêtre".',

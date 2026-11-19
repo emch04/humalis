@@ -1114,7 +1114,9 @@ ${prise}${code}}
           const balise = BALISES_BLOC[noeud.genre] ?? 'div';
           // « menu repliable » : le bouton « Menu » en premier enfant (l'écouteur est dans humalis.js).
           const bouton = estRepliable(noeud) ? `creer('button', { type: 'button', class: 'humalis-menu-bouton', 'aria-expanded': 'false', 'aria-label': 'Menu' }, creer('span', { class: 'humalis-menu-icone', 'aria-hidden': 'true' })), ` : '';
-          this.ecrireGroupe(e, noeud.corps, `creer('${balise}', { ${this.repereObjetJs(noeud.ligne)}class: ${chaine(classesDuBloc(noeud))} }, ${bouton}...`, '),');
+          // « ligne avec style "nuit" si nuit : » : la classe suit la condition.
+          const classesJs = [chaine(classesDuBloc(noeud)), ...(noeud.classesSi ?? []).map((c) => `((${conditionJs(c.si, this.contexte)}) ? ${chaine(` ${c.classes.join(' ')}`)} : '')`)].join(' + ');
+          this.ecrireGroupe(e, noeud.corps, `creer('${balise}', { ${this.repereObjetJs(noeud.ligne)}class: ${classesJs} }, ${bouton}...`, '),');
           // « arrive en bas de » ce bloc : la sentinelle observée et le vrai bouton « Voir plus », tant que la condition est vraie.
           const bas = noeud.id !== undefined ? this.basDesBlocs.get(noeud.id) : undefined;
           if (bas) {
@@ -1415,7 +1417,8 @@ ${prise}${code}}
             break;
           }
           const balise = BALISES_BLOC[noeud.genre] ?? 'div';
-          lignes.push(`<${balise}${attributs([this.repereHtml(noeud.ligne), ['class', classesDuBloc(noeud)]])}>`);
+          const vraies = (noeud.classesSi ?? []).filter((c) => verifier(c.si, env, new Map())).flatMap((c) => c.classes);
+          lignes.push(`<${balise}${attributs([this.repereHtml(noeud.ligne), ['class', [classesDuBloc(noeud), ...vraies].join(' ')]])}>`);
           if (estRepliable(noeud)) lignes.push('<button type="button" class="humalis-menu-bouton" aria-expanded="false" aria-label="Menu"><span class="humalis-menu-icone" aria-hidden="true"></span></button>');
           this.ecrireGroupeHtml(noeud.corps, env, lignes);
           lignes.push(`</${balise}>`);

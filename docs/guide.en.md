@@ -476,6 +476,26 @@ page "living" :
         changer night par non night
 ```
 
+A block, a row, a column, a grid or a section takes it too, before the colon:
+
+```humalis
+style "book" :
+    fond blanc
+
+style "night" :
+    fond noir
+
+page "reader" :
+    variable night = faux
+    titre "Reader"
+    ligne avec style "book" et style "night" si night :
+        texte "Page 112"
+        texte "Page 113"
+    bouton "Night mode"
+    quand l'utilisateur clique sur "Night mode" :
+        changer night par non night
+```
+
 ### Field
 
 A field (`champ`) is an area where people type. Its kind is written right

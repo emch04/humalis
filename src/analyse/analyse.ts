@@ -318,6 +318,11 @@ function modesVus(programme: Programme): readonly ('clair' | 'sombre')[] {
   return JSON.stringify(programme).includes('"action":"changerTheme"') ? ['clair', 'sombre'] : [mode];
 }
 
+/** Les blocs qui peuvent porter « avec style "…" si … » : une simple boîte. */
+const BLOCS_STYLE_SI = new Set(['bloc', 'ligne', 'colonne', 'grille', 'section']);
+/** Le nom d'un bloc dans une phrase (« pas sur des onglets »). */
+const NOMS_DES_BLOCS: Record<string, string> = { onglets: 'des onglets', onglet: 'un onglet', deroulant: 'un déroulant', accordeon: 'un accordéon', carrousel: 'un carrousel', menu: 'un menu', filAriane: "un fil d'Ariane" };
+
 export function analyserSens(programme: Programme, classesCss?: Set<string>): ResultatAnalyse {
   connaitreIconesDessinees(programme.iconesDessinees ?? []);
   const resultat: ResultatAnalyse = {
@@ -1796,7 +1801,15 @@ class AnalysePage {
         this.contrasteDuTheme(option.propriete, option.valeur, bloc.ligne);
       }
     }
-    for (const classe of bloc.classes) {
+    // « ligne avec style "nuit" si nuit : » : la condition se vérifie comme sur un élément ; seuls les blocs qui
+    // sont une simple boîte la portent (un onglet ou un déroulant change déjà selon ce qui est ouvert).
+    for (const { classes, si } of bloc.stylesSi ?? []) {
+      if (!BLOCS_STYLE_SI.has(bloc.genre)) {
+        this.erreur(`« avec style "${classes.join(' ')}" si … » se règle sur un bloc, une ligne, une colonne, une grille ou une section, pas sur ${NOMS_DES_BLOCS[bloc.genre] ?? `un ${bloc.genre}`} : posez-le sur un bloc à l'intérieur.`, bloc.ligne);
+      }
+      this.comparaison(si);
+    }
+    for (const classe of [...bloc.classes, ...(bloc.stylesSi ?? []).flatMap((s) => s.classes)]) {
       if (this.classesDefinies && !estClasseInterne(classe) && !estStyleDefini(this.classesDefinies, sansPlateforme(classe))) {
         this.avertissement(`le style « ${sansPlateforme(classe)} » n'est défini dans aucun CSS du projet.${proposerNom(sansPlateforme(classe), [...this.classesDefinies].filter((c) => !c.startsWith('natif:')))}`, bloc.ligne);
       }

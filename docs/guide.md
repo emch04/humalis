@@ -452,6 +452,27 @@ page "salon" :
         changer nuit par non nuit
 ```
 
+Un bloc, une ligne, une colonne, une grille ou une section le prend aussi,
+avant les deux-points :
+
+```humalis
+style "livre" :
+    fond blanc
+
+style "nuit" :
+    fond noir
+
+page "lecteur" :
+    variable nuit = faux
+    titre "Lecteur"
+    ligne avec style "livre" et style "nuit" si nuit :
+        texte "Page 112"
+        texte "Page 113"
+    bouton "Mode nuit"
+    quand l'utilisateur clique sur "Mode nuit" :
+        changer nuit par non nuit
+```
+
 La condition s'arrête au prochain `et`, qui ouvre l'option suivante. Pour
 combiner deux conditions, on les range d'abord dans un `calcul`, puis on écrit
 simplement `desactive si` suivi de son nom :

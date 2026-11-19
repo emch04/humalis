@@ -6,14 +6,14 @@
  */
 import type { Application } from '../../ri/types.js';
 
-/** Les éléments qui portent « avec style "…" si … », avec leur ligne et leurs classes. */
+/** Les éléments et les blocs qui portent « avec style "…" si … », avec leur ligne et leurs classes. */
 export function stylesConditionnels(application: Application): { ligne: number; classes: string[] }[] {
   const trouves: { ligne: number; classes: string[] }[] = [];
   const parcourir = (v: unknown): void => {
     if (Array.isArray(v)) v.forEach(parcourir);
     else if (v && typeof v === 'object') {
       const o = v as { type?: unknown; classesSi?: { classes: string[] }[]; ligne?: number };
-      if (o.type === 'element' && o.classesSi?.length) trouves.push({ ligne: o.ligne ?? 0, classes: o.classesSi.flatMap((c) => c.classes) });
+      if ((o.type === 'element' || o.type === 'bloc') && o.classesSi?.length) trouves.push({ ligne: o.ligne ?? 0, classes: o.classesSi.flatMap((c) => c.classes) });
       for (const x of Object.values(o)) parcourir(x);
     }
   };

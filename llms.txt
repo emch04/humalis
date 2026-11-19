@@ -498,6 +498,7 @@ serveur "boutique" :
 - HUM-0045 Une mesure de style sans nombre : attend un nombre
 - HUM-0046 Une valeur de style inconnue : attend douce, forte ou aucune
 - HUM-0047 « desactive » ailleurs que sur un bouton ou un champ : s'applique à un bouton ou à un champ
+- HUM-0816 « avec style … si … » sur des onglets, un déroulant ou un menu : se règle sur un bloc, une ligne, une colonne, une grille ou une section
 - HUM-0048 Un bouton à icône seule sans nom : a besoin d'un nom
 - HUM-0049 Une option sans valeur : une valeur est attendue pour le style
 - HUM-0050 Une comparaison inconnue : comparaison inconnue

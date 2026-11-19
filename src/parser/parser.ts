@@ -2400,6 +2400,7 @@ function analyserBlocMiseEnPage(flux: FluxTokens): Bloc {
   }
   const styles: Style[] = [];
   const classes: string[] = [];
+  const stylesSi: { classes: string[]; si: Test }[] = [];
   let ancre: string | undefined;
   let nom: string | undefined;
   if (flux.accepter('MOT_CLE', 'avec')) {
@@ -2409,7 +2410,9 @@ function analyserBlocMiseEnPage(flux: FluxTokens): Bloc {
       } else if (flux.verifier('MOT_CLE', 'style')) {
         flux.avancer();
         const valeur = flux.attendre('CHAINE', undefined, 'le nom de la classe CSS entre guillemets').valeur;
-        classes.push(...valeur.split(/\s+/).filter(Boolean));
+        // « ligne avec style "livre" et style "nuit" si nuit : » : comme sur un élément, la condition s'arrête au prochain « et » ou aux deux-points.
+        if (flux.accepter('MOT_CLE', 'si')) stylesSi.push({ classes: valeur.split(/\s+/).filter(Boolean), si: analyserTestCombine(flux, () => false) });
+        else classes.push(...valeur.split(/\s+/).filter(Boolean));
       } else if (estLeMot(flux.actuel(), 'ancre')) {
         flux.avancer();
         ancre = flux.attendre('CHAINE', undefined, "le nom de l'ancre entre guillemets (avec ancre \"desserts\")").valeur;
@@ -2423,9 +2426,9 @@ function analyserBlocMiseEnPage(flux: FluxTokens): Bloc {
     } while (flux.accepter('MOT_CLE', 'et'));
   }
   // « bloc avec style "tuile" » sans deux-points : une forme purement visuelle, sans contenu.
-  const sansContenu = ['bloc', 'ligne', 'colonne'].includes(genre) && (classes.length > 0 || styles.length > 0) && (flux.estFini() || (flux.verifier('FIN_LIGNE') && flux.regarder(1).type !== 'INDENT'));
+  const sansContenu = ['bloc', 'ligne', 'colonne'].includes(genre) && (classes.length > 0 || styles.length > 0 || stylesSi.length > 0) && (flux.estFini() || (flux.verifier('FIN_LIGNE') && flux.regarder(1).type !== 'INDENT'));
   if (!sansContenu) flux.attendre('PONCTUATION', ':', `deux-points à la fin de la ligne « ${genre} », puis son contenu en dessous, décalé`);
-  return { type: 'Bloc', genre, styles, classes, ...(titreBloc ? { titre: titreBloc } : {}), ...(ancre !== undefined ? { ancre } : {}), ...(nom !== undefined ? { nom } : {}), ...(repliable ? { repliable } : {}), ...(vertical ? { vertical } : {}), corps: [...titre, ...(sansContenu ? [] : analyserBloc(flux))], ligne: debut.ligne };
+  return { type: 'Bloc', genre, styles, classes, ...(stylesSi.length > 0 ? { stylesSi } : {}), ...(titreBloc ? { titre: titreBloc } : {}), ...(ancre !== undefined ? { ancre } : {}), ...(nom !== undefined ? { nom } : {}), ...(repliable ? { repliable } : {}), ...(vertical ? { vertical } : {}), corps: [...titre, ...(sansContenu ? [] : analyserBloc(flux))], ligne: debut.ligne };
 }
 
 function lireNombre(flux: FluxTokens, description: string): number {

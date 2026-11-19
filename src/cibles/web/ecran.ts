@@ -72,7 +72,7 @@ export interface Rendu {
    */
   formulaire: { ouvrir(id: string, soumettre: string | undefined, classes?: string[]): string; fermer: string };
   /** Un bloc de mise en page (« section », « ligne »…) : son ouverture et sa fermeture. */
-  bloc: { ouvrir(genre: GenreBloc, options: Option[], classes: string[], ancre?: string): string; fermer(genre: GenreBloc, options: Option[]): string };
+  bloc: { ouvrir(genre: GenreBloc, options: Option[], classes: string[], ancre?: string, classesSi?: { classes: string; condition: string }[]): string; fermer(genre: GenreBloc, options: Option[]): string };
   /**
    * Les attributs par lesquels un bouton ou une saisie d'une ligne envoie
    * son formulaire. Absents : la plateforme le fait seule (le web, avec la
@@ -347,12 +347,14 @@ export const RENDU_WEB: Rendu = {
   },
   // Une section est une partie de page ; les autres blocs, des boîtes pour le CSS.
   bloc: {
-    ouvrir: (genre, options, classes, ancre) => {
+    ouvrir: (genre, options, classes, ancre, classesSi) => {
       const toutes = [`humalis-${genre}`, ...options.map((o) => `humalis-${o.nom}-${o.valeur}`), ...classes];
       const balise = genre === 'section' ? 'section' : genre === 'menu' ? 'nav' : 'div';
       // « menu repliable » : le bouton « Menu » du petit écran (src/humalis/menu.ts).
       const repliable = options.some((o) => o.nom === 'menu' && o.valeur === 'repliable');
-      return `<${balise} className="${toutes.join(' ')}"${ancre !== undefined ? ` id=${JSON.stringify(ancre)}` : ''}${repliable ? ' onClick={menuRepliable}' : ''}>${repliable ? '<button type="button" className="humalis-menu-bouton" aria-expanded="false" aria-label="Menu"><span className="humalis-menu-icone" aria-hidden="true"></span></button>' : ''}`;
+      // « ligne avec style "nuit" si nuit : » : la classe suit la condition.
+      const nom = classesSi?.length ? `{\`${toutes.join(' ')}${classesSi.map((c) => `\${${c.condition} ? ' ${c.classes}' : ''}`).join('')}\`}` : `"${toutes.join(' ')}"`;
+      return `<${balise} className=${nom}${ancre !== undefined ? ` id=${JSON.stringify(ancre)}` : ''}${repliable ? ' onClick={menuRepliable}' : ''}>${repliable ? '<button type="button" className="humalis-menu-bouton" aria-expanded="false" aria-label="Menu"><span className="humalis-menu-icone" aria-hidden="true"></span></button>' : ''}`;
     },
     fermer: (genre) => (genre === 'section' ? '</section>' : genre === 'menu' ? '</nav>' : '</div>'),
   },
@@ -2097,7 +2099,7 @@ class GenerateurEcran {
             this.ecrireComposite(e, noeud);
             break;
           }
-          e.ligne(this.marquer(this.rendu.bloc.ouvrir(noeud.genre, noeud.options, noeud.classes, noeud.ancre), noeud.ligne));
+          e.ligne(this.marquer(this.rendu.bloc.ouvrir(noeud.genre, noeud.options, noeud.classes, noeud.ancre, noeud.classesSi?.map((c) => ({ classes: c.classes.join(' '), condition: condition(c.si, this.contexte) }))), noeud.ligne));
           // Des variables dans le bloc : écrites comme dans une condition.
           e.indenter(() =>
             noeud.corps.some((n) => n.type === 'locale') ? this.ecrireGroupe(e, noeud.corps, true) : this.ecrireVue(e, noeud.corps),

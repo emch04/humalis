@@ -1380,6 +1380,8 @@ export interface Bloc {
   styles: Style[];
   /** Les classes CSS données par « avec style "…" ». */
   classes: string[];
+  /** « avec style "nuit" si nuit » : des classes qui suivent une condition. */
+  stylesSi?: { classes: string[]; si: Test }[];
   /** `onglet "Avis" :`, `deroulant "Détails" :` : le titre écrit après le mot. */
   titre?: Expression;
   /** « carte "…" avec latitude … et zoom … » : les réglages d'une carte. */

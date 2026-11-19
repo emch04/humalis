@@ -1065,7 +1065,7 @@ ${this.avecPlanificateur(corps.texte())}}
       return;
     }
     if (noeud.genre === 'entete' && this.coucheContenu !== undefined) sortie.push({ brut: ALLER_AU_CONTENU });
-    sortie.push(el(BALISES_BLOC[noeud.genre] ?? 'div', [this.repereHtml(noeud.ligne) as [string, Attr | undefined], ['class', classesDuBloc(noeud)], ['id', noeud.ancre]], enfants));
+    sortie.push(el(BALISES_BLOC[noeud.genre] ?? 'div', [this.repereHtml(noeud.ligne) as [string, Attr | undefined], ['class', this.classesDuBlocM(noeud, env)], ['id', noeud.ancre]], enfants));
     const bas = noeud.id !== undefined ? this.basDesBlocs.get(noeud.id) : undefined;
     if (!bas) return;
     const fonction = bas.fonction;
@@ -1184,6 +1184,15 @@ ${this.avecPlanificateur(corps.texte())}}
     const r = noeud.reglages;
     if (r?.description !== undefined) return [['aria-label', r.descriptionLangues ? { js: messageEnCode(r.descriptionLangues, chaine), initial: r.description } : r.description]];
     return seule !== undefined ? [['aria-label', seule]] : [];
+  }
+
+  /** Les classes d'un bloc ; « ligne avec style "nuit" si nuit : » : la classe suit la condition pendant que la page vit. */
+  private classesDuBlocM(noeud: Extract<NoeudVue, { type: 'bloc' }>, env: Environnement | null): Attr {
+    const classes = classesDuBloc(noeud);
+    if (!noeud.classesSi?.length) return classes;
+    const js = [chaine(classes), ...noeud.classesSi.map((c) => `((${conditionJs(c.si, this.contexte)}) ? ${chaine(` ${c.classes.join(' ')}`)} : '')`)].join(' + ');
+    const vraies = env ? noeud.classesSi.filter((c) => verifier(c.si, env, new Map())).flatMap((c) => c.classes) : [];
+    return { js, initial: [classes, ...vraies].join(' ') };
   }
 
   /** Les classes ; « avec style "allume" si nuit » : la classe suit la condition pendant que la page vit. */

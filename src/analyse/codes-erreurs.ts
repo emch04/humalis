@@ -800,6 +800,7 @@ export const CODES_DES_GABARITS: readonly (readonly [string, string])[] = [
   ["«…» s'applique à un lien ou à un bouton, pas à un texte.", "HUM-0813"],
   ["le dossier «…» est introuvable (il est cherché à côté du programme).", "HUM-0814"],
   ["le dossier «…» a plus de 0 médias ou plus de 0 Mo : c'est trop lourd à livrer avec le site et les applications. Gardez dans ce dossier les fichiers que les pages montrent, et servez les autres depuis un serveur.", "HUM-0815"],
+  ["«…» se règle sur un bloc, une ligne, une colonne, une grille ou une section, pas sur des onglets : posez-le sur un bloc à l'intérieur.", "HUM-0816"],
 ];
 
 export const CODES_DES_MOTIFS: readonly (readonly [string, string])[] = [
@@ -810,6 +811,7 @@ export const CODES_DES_MOTIFS: readonly (readonly [string, string])[] = [
   ["n'est pas en cache : écrivez « en cache pendant 5 minutes » dans la route", "HUM-0800"],
   ["est un mot réservé du langage : il ne peut pas servir de nom de variable", "HUM-0058"],
   ["« apres 2.5 tampons » : le nombre de tampons doit être un entier positif", "HUM-0158"],
+  ["se règle sur un bloc, une ligne, une colonne, une grille ou une section", "HUM-0816"],
   ["l’adresse des tuiles commence par https:// et contient {z}, {x} et {y}", "HUM-0333"],
   ["demande une route du serveur avec : connecte peut supprimer son compte", "HUM-0416"],
   ["n'est pas déclarée : écrivez en haut du fichier « activite en direct", "HUM-0648"],
