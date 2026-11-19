@@ -4172,7 +4172,7 @@ page "import" :
   size **while reading**: past the maximum it cuts the upload and keeps
   nothing. The file is stored under a random name, never the one sent.
 - The page reads `v.fichier.nom` (name), `v.fichier.type`, `v.fichier.taille`
-  (size) and `v.fichier.adresse` (address). The address
+  (size), `v.fichier.pages` and `v.fichier.adresse` (address). The address
   (`/api/volumes/<id>/fichier`) serves the file to whoever may read the record:
   with `par compte`, each account only opens its own. An image or a PDF is
   displayed, other files are downloaded; large files are read in pieces
@@ -4189,6 +4189,67 @@ page "import" :
   when it stops. The web, engine and desktop targets upload the file; the Apple,
   Android and Windows apps cannot upload to the project's server yet: their
   compilation says so, with the line.
+
+### Reading the pages of a volume
+
+When the field accepts `.cbz` or `.epub`, the server reads the archive's index
+on upload, without unpacking all of it, and serves each image on its own:
+enough for a reader, page by page. Nothing new to write in the server.
+
+```humalis
+serveur "media" :
+    donnee volume par compte :
+        serie : texte
+        numero : nombre
+        fichier : fichier accepte ".cbz", ".epub" avec maximum 500 Mo
+    route "volumes" :
+        connecte peut lire volume
+        connecte peut creer volume
+
+page "volumes" :
+    variable volumes = []
+    titre "My volumes"
+    pour chaque v dans volumes :
+        si v.fichier.pages est supérieur à 0 :
+            lien "{v.serie} {v.numero} ({v.fichier.pages} pages)" vers "reader" avec volume v.id
+        sinon :
+            texte "{v.serie} {v.numero}: no pages to read"
+    quand la page se charge :
+        envoyer requete vers "volumes" dans volumes
+
+page "reader" avec parametre volume :
+    variable volumes = []
+    variable numero = 1
+    calcul this_volume = premier de volumes dont id est égal à volume
+    calcul total = this_volume.fichier.pages
+    titre "Reader"
+    progression numero avec maximum total et description "Progress"
+    image "{this_volume.fichier.adresse}/pages/{numero}" avec description "Page {numero}" et prioritaire
+    bouton "Previous page"
+    bouton "Next page"
+    quand la page se charge :
+        envoyer requete vers "volumes" dans volumes
+    quand l'utilisateur clique sur "Previous page" :
+        si numero est supérieur à 1 :
+            changer numero par numero - 1
+    quand l'utilisateur clique sur "Next page" :
+        si numero est inférieur à total :
+            changer numero par numero + 1
+```
+
+- `v.fichier.pages` is the number of pages: the archive's images (`.jpg`,
+  `.jpeg`, `.png`, `.webp`, `.gif`, `.avif`), in the natural order of their
+  names (`2.jpg` before `10.jpg`, folder by folder), without `__MACOSX` or
+  hidden files. An EPUB follows its reading order when it gives one.
+- `{v.fichier.adresse}/pages/3` serves page 3, with the same rights as the
+  record (with `par compte`, each account only reads its own volumes). It is
+  unpacked while being read and kept by the browser. A page that does not exist
+  answers 404.
+- A damaged or booby-trapped archive (too many entries, a page over 50 MB once
+  unpacked, a compression ratio over 200 to 1, an unknown method) is still
+  accepted: `pages` is 0 and the file can still be downloaded. A PDF, a CBR or
+  any other file has no pages (0).
+- A volume uploaded before this version has no pages: upload it again.
 
 ---
 

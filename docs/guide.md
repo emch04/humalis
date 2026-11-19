@@ -4108,8 +4108,8 @@ page "import" :
 - Le serveur vérifie les droits de la route (`creer`), puis l'extension, puis la
   taille **en lisant** : au-delà du maximum, il coupe et ne garde rien. Le
   fichier est rangé sous un nom tiré au hasard, jamais celui envoyé.
-- La page lit `t.fichier.nom`, `t.fichier.type`, `t.fichier.taille` et
-  `t.fichier.adresse`. L'adresse (`/api/tomes/<id>/fichier`) sert le fichier à
+- La page lit `t.fichier.nom`, `t.fichier.type`, `t.fichier.taille`,
+  `t.fichier.pages` et `t.fichier.adresse`. L'adresse (`/api/tomes/<id>/fichier`) sert le fichier à
   qui peut lire la fiche : avec `par compte`, chacun n'ouvre que les siens. Une
   image ou un PDF s'affiche, un autre fichier se télécharge ; les gros fichiers
   se lisent par morceaux (`Range`).
@@ -4125,6 +4125,67 @@ page "import" :
   ils disparaissent à l'arrêt. Le web, le moteur et le bureau envoient le
   fichier ; les applications Apple, Android et Windows ne savent pas encore
   l'envoyer au serveur du projet : leur compilation le dit, avec la ligne.
+
+### Lire les pages d'un tome
+
+Quand le champ accepte `.cbz` ou `.epub`, le serveur lit l'index de l'archive
+à la réception, sans la décompresser en entier, et sert chaque image à part :
+de quoi faire un lecteur, page par page. Rien de nouveau à écrire dans le
+serveur.
+
+```humalis
+serveur "medias" :
+    donnee tome par compte :
+        serie : texte
+        numero : nombre
+        fichier : fichier accepte ".cbz", ".epub" avec maximum 500 Mo
+    route "tomes" :
+        connecte peut lire tome
+        connecte peut creer tome
+
+page "tomes" :
+    variable tomes = []
+    titre "Mes tomes"
+    pour chaque t dans tomes :
+        si t.fichier.pages est supérieur à 0 :
+            lien "{t.serie} {t.numero} ({t.fichier.pages} pages)" vers "lecteur" avec tome t.id
+        sinon :
+            texte "{t.serie} {t.numero} : pas de pages à lire"
+    quand la page se charge :
+        envoyer requete vers "tomes" dans tomes
+
+page "lecteur" avec parametre tome :
+    variable tomes = []
+    variable numero = 1
+    calcul ce_tome = premier de tomes dont id est égal à tome
+    calcul total = ce_tome.fichier.pages
+    titre "Lecteur"
+    progression numero avec maximum total et description "Avancement"
+    image "{ce_tome.fichier.adresse}/pages/{numero}" avec description "Page {numero}" et prioritaire
+    bouton "Page précédente"
+    bouton "Page suivante"
+    quand la page se charge :
+        envoyer requete vers "tomes" dans tomes
+    quand l'utilisateur clique sur "Page précédente" :
+        si numero est supérieur à 1 :
+            changer numero par numero - 1
+    quand l'utilisateur clique sur "Page suivante" :
+        si numero est inférieur à total :
+            changer numero par numero + 1
+```
+
+- `t.fichier.pages` est le nombre de pages : les images de l'archive (`.jpg`,
+  `.jpeg`, `.png`, `.webp`, `.gif`, `.avif`), dans l'ordre naturel des noms
+  (`2.jpg` avant `10.jpg`, dossier par dossier), sans `__MACOSX` ni fichiers
+  cachés. Un EPUB suit son ordre de lecture quand il le donne.
+- `{t.fichier.adresse}/pages/3` sert la page 3, avec les mêmes droits que la
+  fiche (avec `par compte`, chacun ne lit que ses tomes). Elle est décompressée
+  en lisant et gardée par le navigateur. Une page qui n'existe pas répond 404.
+- Une archive abîmée, ou piégée (trop d'entrées, une page de plus de 50 Mo
+  décompressée, une compression de plus de 200 pour 1, une méthode inconnue),
+  est acceptée quand même : `pages` vaut 0 et le fichier reste téléchargeable.
+  Un PDF, un CBR ou tout autre fichier n'a pas de pages (0).
+- Un tome envoyé avant cette version n'a pas de pages : envoyez-le de nouveau.
 
 ---
 
