@@ -10,6 +10,7 @@ import { compilerProjet, situer } from './fichiers.js';
 import type { Diagnostic } from './analyse/erreurs.js';
 import { appliquerExigence, resumerQualite } from './analyse/diagnosticsQualite.js';
 import { prevenirDesTuiles } from './analyse/carte.js';
+import { verifierVueWebPourLaCible } from './cibles/commun/vue-web.js';
 import { cheminsDesPages, genererProjetWeb, genererComposantsWeb, verifierPourLeWeb, adressesDeRequetes, MARQUE } from './cibles/web/projet.js';
 import { genererProjetServeur, MARQUE_SERVEUR } from './cibles/serveur/projet.js';
 import { fichiersEntree } from './cibles/serveur/entree.js';
@@ -256,6 +257,9 @@ function compile(arguments_: string[]): number | Promise<number> {
     const message = `« en direct » n'a pas d'effet sur la cible ${cible} : ici, la liste est lue une fois.`;
     direCommande('Avertissement : ' + message, 'avertissement', message);
   }
+
+  // « quand la vue web … change d'adresse » : un cadre de navigateur ne le permet pas (web, statique, bureau).
+  afficherDiagnostics(verifierVueWebPourLaCible(application, cible));
 
   // Les tuiles d'une carte viennent d'un fournisseur qui reçoit l'adresse IP des visiteurs : dit une fois.
   if (cible === 'web' || cible === 'statique' || cible === 'desktop' || cible === 'android' || cible === 'windows') afficherDiagnostics(prevenirDesTuiles(application));

@@ -80,7 +80,7 @@ import { verifierElementEcran, verifierBlocEcran, type Signaler } from './ecran.
 import { connaitreIconesDessinees } from '../vocabulaire/icones.js';
 import { verifierChoixFichier, verifierEnvoiFichier, typeFichierChoisi, aUnApercu, recenserFichiers, recenserCaptures, type FichiersDeLaPage } from './fichiers.js';
 import { verifierCarte, verifierMarqueur } from './carte.js';
-import { verifierMouvement, verifierDefilementsDeLaPage, verifierImage, verifierAudio, verifierVideo, verifierPrioritairesDeLaPage, verifierGraphique } from './medias.js';
+import { verifierMouvement, verifierDefilementsDeLaPage, verifierImage, verifierAudio, verifierVideo, verifierVueWeb, verifierPrioritairesDeLaPage, verifierGraphique } from './medias.js';
 import { DEVISES } from '../cibles/format.js';
 import { COULEURS_CSS } from '../cibles/web/styles.js';
 import { analyserServeur, droitsDeRoute, adresseNormalisee, type Droits } from './serveur.js';
@@ -1508,6 +1508,7 @@ class AnalysePage {
     if (element.element === 'signature' && element.contenu.type === 'Reference') this.variableDeTexte(element.contenu.nom, element.ligne, 'une signature');
     if (element.element === 'audio') verifierAudio(element, this.signaler());
     if (element.element === 'video') verifierVideo(element, this.signaler());
+    if (element.element === 'vueWeb') verifierVueWeb(element, this.signaler());
     if (element.element === 'marqueur') verifierMarqueur(element, this.pileBlocs.some((b) => b.genre === 'carte'), this.signaler());
     this.optionsDeChamp(element);
     // « avec raccourci "controle+k" » : la touche clique le bouton ou le lien, ou met le focus dans le champ.
@@ -1956,6 +1957,8 @@ class AnalysePage {
     }
     if (evenement.genre === 'soumission') {
       this.soumission(evenement, place);
+    } else if (evenement.genre === 'adresseVueWeb') {
+      this.vueWebVisee(evenement, place);
     } else if (['touche', 'saisie', 'pauseSaisie', 'bas', 'ordre'].includes(evenement.genre)) {
       this.evenementInteraction(evenement, place);
     } else if (evenement.cible !== undefined) {
@@ -1985,9 +1988,24 @@ class AnalysePage {
     const cadre = { ...this.cadre };
     this.cadre.evenement = evenement.genre;
     this.cadre.attente = false;
+    // « change d'adresse » : « adresse » est la nouvelle adresse de la vue web, lisible dans l'événement seulement.
+    this.portees.ouvrir();
+    if (evenement.genre === 'adresseVueWeb') this.portees.declarerSymbole({ nom: 'adresse', ligne: evenement.ligne, type: TEXTE });
     this.sousBloc(evenement.corps, 'evenement', place);
+    this.portees.fermer();
     Object.assign(this.cadre, cadre);
     this.garde = avant;
+  }
+
+  /** « quand la vue web "service" change d'adresse » : une vue web de la page (ou de la boucle) porte ce nom. */
+  private vueWebVisee(evenement: Evenement, place: Place): void {
+    const nom = evenement.cible ?? '';
+    const vues = (place.genre === 'boucle' ? place.elements : this.elements.elements).filter((e) => e.noeud.element === 'vueWeb' && e.nom === nom);
+    if (vues.length === 0) {
+      this.erreur(`aucune vue web ne s’appelle « ${nom} » dans cette page. Donnez-lui ce nom : vue web "https://…" avec description "…" et nom "${nom}".`, evenement.ligne);
+      return;
+    }
+    this.resultat.cibles.set(evenement, vues.map((v) => v.id));
   }
 
   /** « quand le formulaire "message" est soumis » : le formulaire existe, et n'a qu'un événement. */

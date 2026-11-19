@@ -1276,6 +1276,115 @@ struct SignatureHumalis: View {
 }
 `;
 
+const VUE_WEB = String.raw`// Produit par Humalis : la page d'un autre site, dans l'application (WebKit).
+// Aucun script n'est ajouté à la page et rien de ce qu'on y écrit n'est lu. La session du site (cookies,
+// stockage) vit dans le magasin par défaut du système : elle est gardée d'une ouverture à l'autre.
+import SwiftUI
+#if os(iOS) || os(macOS)
+import WebKit
+#endif
+
+/** Seule une adresse https:// s'ouvre dans une vue web. */
+func adresseSureHumalis(_ texte: String) -> URL? {
+    guard let url = URL(string: texte.trimmingCharacters(in: .whitespacesAndNewlines)),
+          url.scheme?.lowercased() == "https", url.host != nil else { return nil }
+    return url
+}
+
+struct VueWebHumalis: View {
+    let adresse: String
+    let description: String
+    /** « quand la vue web "…" change d'adresse » : la nouvelle adresse, après chaque page ouverte. */
+    var quandAdresseChange: ((String) -> Void)? = nil
+
+    var body: some View {
+        Group {
+            #if os(iOS) || os(macOS)
+            if let url = adresseSureHumalis(adresse) {
+                CadreWebHumalis(url: url, quandAdresseChange: quandAdresseChange)
+            } else {
+                Text(verbatim: "Cette adresse ne peut pas s’ouvrir.").foregroundStyle(.secondary)
+            }
+            #else
+            if let url = adresseSureHumalis(adresse) { Link("Ouvrir le site", destination: url) }
+            #endif
+        }
+        .frame(maxWidth: .infinity, minHeight: 320)
+        .accessibilityElement(children: .contain)
+        .accessibilityLabel(description)
+    }
+}
+
+#if os(iOS) || os(macOS)
+/** Suit les pages ouvertes : après chaque navigation, et quand la page change son adresse sans se recharger. */
+@MainActor
+final class SuiviVueWebHumalis: NSObject, WKNavigationDelegate {
+    var quandAdresseChange: ((String) -> Void)?
+    var adresseChargee: URL?
+    private var derniere: String?
+    private var observation: NSKeyValueObservation?
+
+    func suivre(_ vue: WKWebView) {
+        observation = vue.observe(\.url, options: [.new]) { [weak self] vue, _ in
+            // L'adresse d'une vue web change sur le fil principal.
+            MainActor.assumeIsolated { self?.signaler(vue.url) }
+        }
+    }
+
+    func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) {
+        signaler(webView.url)
+    }
+
+    private func signaler(_ url: URL?) {
+        guard let texte = url?.absoluteString, texte != derniere, texte != "about:blank" else { return }
+        derniere = texte
+        quandAdresseChange?(texte)
+    }
+}
+
+private func nouvelleVueWebHumalis(_ suivi: SuiviVueWebHumalis) -> WKWebView {
+    let configuration = WKWebViewConfiguration()
+    // Le magasin par défaut garde la session sur l'appareil, comme un navigateur.
+    configuration.websiteDataStore = .default()
+    let vue = WKWebView(frame: .zero, configuration: configuration)
+    vue.navigationDelegate = suivi
+    vue.allowsBackForwardNavigationGestures = true
+    suivi.suivre(vue)
+    return vue
+}
+
+private func chargerHumalis(_ vue: WKWebView, _ url: URL, _ suivi: SuiviVueWebHumalis) {
+    guard suivi.adresseChargee != url else { return }
+    suivi.adresseChargee = url
+    vue.load(URLRequest(url: url))
+}
+
+#if os(iOS)
+private struct CadreWebHumalis: UIViewRepresentable {
+    let url: URL
+    var quandAdresseChange: ((String) -> Void)?
+    func makeCoordinator() -> SuiviVueWebHumalis { SuiviVueWebHumalis() }
+    func makeUIView(context: Context) -> WKWebView { nouvelleVueWebHumalis(context.coordinator) }
+    func updateUIView(_ vue: WKWebView, context: Context) {
+        context.coordinator.quandAdresseChange = quandAdresseChange
+        chargerHumalis(vue, url, context.coordinator)
+    }
+}
+#else
+private struct CadreWebHumalis: NSViewRepresentable {
+    let url: URL
+    var quandAdresseChange: ((String) -> Void)?
+    func makeCoordinator() -> SuiviVueWebHumalis { SuiviVueWebHumalis() }
+    func makeNSView(context: Context) -> WKWebView { nouvelleVueWebHumalis(context.coordinator) }
+    func updateNSView(_ vue: WKWebView, context: Context) {
+        context.coordinator.quandAdresseChange = quandAdresseChange
+        chargerHumalis(vue, url, context.coordinator)
+    }
+}
+#endif
+#endif
+`;
+
 /** Les fichiers d'aide dont les pages ont besoin, d'après leur code. */
 export function fichiersElements(code: string): Map<string, string> {
   const emploie = (motif: RegExp) => motif.test(code);
@@ -1298,6 +1407,7 @@ export function fichiersElements(code: string): Map<string, string> {
   if (emploie(/\bQrHumalis\b/)) fichiers.set('Humalis/Qr.swift', QR);
   if (emploie(/\bLecteurHumalis\b/)) fichiers.set('Humalis/Audio.swift', AUDIO);
   if (emploie(/\bVideoHumalis\b/)) fichiers.set('Humalis/Video.swift', VIDEO);
+  if (emploie(/\bVueWebHumalis\b/)) fichiers.set('Humalis/VueWeb.swift', VUE_WEB);
   if (emploie(/\bGraphiqueHumalis\b/)) fichiers.set('Humalis/Graphiques.swift', GRAPHIQUES);
   if (emploie(/\bCarteHumalis\b/)) fichiers.set('Humalis/Cartes.swift', CARTES);
   return fichiers;

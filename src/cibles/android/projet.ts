@@ -21,7 +21,7 @@ import { APPLE_KT, GOOGLE_KT, notificationsKotlin, type Firebase } from './compt
 import { DIRECT_KT, ENVOIS_KT, fondKotlin } from './temps-reel.js';
 import { DEPOT_JITPACK, REUNION_KT, VERSION_LIVEKIT_ANDROID } from './reunion.js';
 import { langueDuStyle } from '../commun/styles-natifs.js';
-import { CARTES_KT, GRAPHIQUES_KT, LECTEURS_KT, MENUS_KT, MOUVEMENT_KT, NATIFS_KT, QR_KT } from './medias.js';
+import { CARTES_KT, GRAPHIQUES_KT, LECTEURS_KT, MENUS_KT, MOUVEMENT_KT, NATIFS_KT, QR_KT, VUE_WEB_KT } from './medias.js';
 import { besoinsCaptures, capturesKotlin, dependancesCaptures } from './captures.js';
 import { APPAREIL_KT, CHEMINS_FICHIERS, FICHIERS_KT, SCANNER_KT, SYSTEME_KT } from './appareil.js';
 import { CssAndroid, type Portee as PorteeCss } from './css.js';
@@ -970,6 +970,7 @@ export function genererProjetAndroid(complete: Application, options: OptionsAndr
     qr: /\bQrHumalis\(/.test(codePages),
     lecteurs: /\b(LecteurHumalis|VideoHumalis)\(/.test(codePages),
     cartes: /\bCarteHumalis\(/.test(codePages),
+    vueWeb: /\bVueWebHumalis\(/.test(codePages),
   };
   // « enregistrer audio dans … », « scanner document dans … », « recadrer … » : voir captures.ts.
   const captures = besoinsCaptures(codePages);
@@ -980,6 +981,7 @@ export function genererProjetAndroid(complete: Application, options: OptionsAndr
   if (medias.qr) ecrireCode('Qr.kt', kotlin(paquet, QR_KT));
   if (medias.lecteurs) ecrireCode('Lecteurs.kt', kotlin(paquet, LECTEURS_KT));
   if (medias.cartes) ecrireCode('Cartes.kt', kotlin(paquet, CARTES_KT));
+  if (medias.vueWeb) ecrireCode('VueWeb.kt', kotlin(paquet, VUE_WEB_KT));
   ecrireCode('Graphiques.kt', kotlin(paquet, GRAPHIQUES_KT));
   ecrireCode('Mouvement.kt', kotlin(paquet, MOUVEMENT_KT));
   if (/\b(ActualiserHumalis|GlisserHumalis|OptionsHumalis|EtatVideHumalis)\(/.test(codePages)) ecrireCode('Natifs.kt', kotlin(paquet, NATIFS_KT));

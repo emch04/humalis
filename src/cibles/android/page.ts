@@ -86,6 +86,8 @@ export class GenerateurPage implements HoteActions {
   private readonly soumissions = new Map<string, Fonction>();
   private readonly saisiesSuivies = new Map<string, { fonction: Fonction; pause?: number }[]>();
   private readonly basDesBlocs = new Map<string, Fonction>();
+  /** « la vue web "x" change d'adresse » : pour chaque vue web, les fonctions qui reçoivent la nouvelle adresse. */
+  private readonly adressesVueWeb = new Map<string, Fonction[]>();
   private readonly chargements: Gestionnaire[] = [];
   private readonly champs: Champ[] = [];
   private readonly formulaireDe = new Map<string, string>();
@@ -272,6 +274,12 @@ export class GenerateurPage implements HoteActions {
       case 'arrierePlan':
         // « en arriere plan : » s'écrit dans tacheArrierePlan(), hors de toute page (ArrierePlan.kt).
         return;
+      case 'adresseVueWeb': {
+        // La fonction reçoit la nouvelle adresse (« adresse »), après les variables de sa boucle.
+        const f = this.fonction(`quandAdresseChange${nomCible}`, [...boucles, 'adresse'], g);
+        for (const id of g.cibles) this.adressesVueWeb.set(id, [...(this.adressesVueWeb.get(id) ?? []), f]);
+        return;
+      }
       case 'ordre':
         this.ordres.set(g.variable ?? '', this.fonction(`quandOrdreChange${majuscule(nomKotlin(g.variable ?? 'liste'))}`, boucles, g));
         return;
@@ -965,6 +973,19 @@ export class GenerateurPage implements HoteActions {
       case 'qr':
         e.ligne(`QrHumalis(${this.valeurs.t(contenu)}, ${description}${m ? `, Modifier${m}` : ''})`);
         return;
+      case 'vueWeb': {
+        // WebView (VueWeb.kt) : une hauteur fixe, ou celle de l'écran (« hauteur ecran ») ; une page qui défile n'en donne pas.
+        const ecranEntier = noeud.options.some((o) => o.nom === 'hauteur' && o.valeur === 'ecran');
+        const autres = modificateurs(noeud.options.filter((o) => o.nom !== 'hauteur'), 'bloc', this.css(noeud.classes, 'autre'));
+        const taille = ecranEntier ? '.height(LocalConfiguration.current.screenHeightDp.dp)' : '.height(480.dp)';
+        const suivis = this.adressesVueWeb.get(noeud.id) ?? [];
+        // Le dernier paramètre de chaque fonction est l'adresse ; les autres sont les variables de la boucle.
+        const appels = suivis.map((f) => `${f.nom}(${f.parametres.map((p, i) => (i === f.parametres.length - 1 ? 'nouvelleAdresse' : (this.portee.variables.get(p) ?? nomKotlin(p)))).join(', ')})`);
+        const suivi = appels.length > 0 ? `, quandAdresseChange = { nouvelleAdresse -> portee.launch { ${appels.join('; ')} } }` : '';
+        const nom = noeud.reglages.description ? this.enLangues(noeud.reglages.description, noeud.reglages.descriptionLangues) : '"Page web"';
+        e.ligne(`VueWebHumalis(adresse = ${this.valeurs.t(contenu)}, description = ${nom}, modifier = Modifier.fillMaxWidth()${taille}${autres}${suivi})`);
+        return;
+      }
       case 'audio':
       case 'video': {
         const ecrit = contenu.type === 'texte' && contenu.parties.every((p) => 'texte' in p) ? contenu.parties.map((p) => ('texte' in p ? p.texte : '')).join('') : undefined;

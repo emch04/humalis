@@ -895,6 +895,38 @@ page "ventes" :
 `),
     graphique('graphique en courbe ventes avec etiquette mois et valeur montant et description "Les ventes montent."'),
     'ne sont connus qu’à l’exécution', { gravite: 'avertissement' }),
+
+  // ─── La vue web ───────────────────────────────────
+  e('vue-web-sans-description', 'sens', 'Une vue web sans description',
+    'Une vue web montre la page d’un autre site : les lecteurs d’écran ont besoin d’un nom pour annoncer ce cadre avant d’y entrer.',
+    'Écris avec description "…" : ce que la page montre (« Page de connexion du service »).',
+    vueWebSeule('vue web "https://exemple.com/connexion"'),
+    vueWebSeule('vue web "https://exemple.com/connexion" avec description "Page de connexion du service"'),
+    'décrivez la vue web pour les personnes qui ne la voient pas'),
+  e('vue-web-adresse-non-sure', 'sens', 'Une vue web sur une adresse qui n’est pas https://',
+    'Une vue web n’ouvre que des adresses chiffrées (https://) : sur une adresse http://, ce qu’on écrit dans la page (un mot de passe) passerait en clair sur le réseau. Une adresse sans https:// devant n’est pas une adresse complète.',
+    'Écris l’adresse complète, avec https:// devant.',
+    vueWebSeule('vue web "http://exemple.com/connexion" avec description "Page de connexion du service"'),
+    vueWebSeule('vue web "https://exemple.com/connexion" avec description "Page de connexion du service"'),
+    'une vue web n’ouvre que des adresses sûres'),
+  e('vue-web-adresse-pas-texte', 'sens', 'Une vue web dont l’adresse n’est pas un texte',
+    'L’adresse d’une vue web est un texte : écrite entre guillemets, ou lue dans une variable qui contient un texte.',
+    'Donne à la variable une adresse entre guillemets.',
+    vueWebSeule('variable chapitre = 3', 'vue web chapitre avec description "Le chapitre"'),
+    vueWebSeule('variable chapitre = "https://exemple.com/chapitre-1"', 'vue web chapitre avec description "Le chapitre"'),
+    'l’adresse d’une vue web est un texte'),
+  e('vue-web-evenement-sans-vue', 'sens', 'Un événement de vue web sans vue web',
+    '« quand la vue web "…" change d’adresse » vise une vue web de la page par son nom, donné par « avec nom "…" ».',
+    'Donne ce nom à la vue web, ou corrige le nom dans l’événement.',
+    vueWebSeule('vue web "https://exemple.com/connexion" avec description "Page de connexion du service"', 'quand la vue web "service" change d\'adresse :', '    afficher "Page : {adresse}"'),
+    vueWebSeule('vue web "https://exemple.com/connexion" avec description "Page de connexion du service" et nom "service"', 'quand la vue web "service" change d\'adresse :', '    afficher "Page : {adresse}"'),
+    'aucune vue web ne s’appelle'),
+  e('vue-web-evenement-tournure', 'grammaire', 'Un événement de vue web mal écrit',
+    'L’événement d’une vue web s’écrit « quand la vue web "nom" change d’adresse : ».',
+    'Écris « change d’adresse » après le nom de la vue web.',
+    vueWebSeule('vue web "https://exemple.com/connexion" avec description "Page de connexion du service" et nom "service"', 'quand la vue web "service" change :', '    afficher "Page : {adresse}"'),
+    vueWebSeule('vue web "https://exemple.com/connexion" avec description "Page de connexion du service" et nom "service"', 'quand la vue web "service" change d\'adresse :', '    afficher "Page : {adresse}"'),
+    'écrivez « change d’adresse »'),
 ];
 
 /** Une page des ventes, avec sa liste, et des lignes écrites après. */
@@ -905,6 +937,11 @@ function graphique(lignes: string): string {
     '    variable ventes = [fiche avec mois "Janvier" et montant 120000, fiche avec mois "Février" et montant 180000]',
     `    ${lignes}`,
   ].join('\n');
+}
+
+/** Une page avec une vue web : les lignes données sont celles qui suivent le titre. */
+function vueWebSeule(...lignes: string[]): string {
+  return ['page "abonnement" :', '    titre "Se connecter"', ...lignes.map((l) => `    ${l}`)].join('\n');
 }
 
 /** Un graphique d'une liste de n nombres. */

@@ -1042,6 +1042,47 @@ page "accueil" :
     titre "Accueil"
 ```
 
+### La page d'un autre site : `vue web`
+
+`vue web` montre la vraie page d'un autre site dans l'application : la page de
+connexion d'un service, un lecteur en ligne. L'application ne voit jamais ce
+qu'on y écrit (un mot de passe reste entre la personne et le site) et n'ajoute
+aucun script à la page. Le site garde sa session d'une ouverture à l'autre,
+comme dans un navigateur.
+
+```humalis
+page "abonnement" :
+    titre "Se connecter au service"
+    vue web "https://exemple.fr/connexion" avec description "Page de connexion du service" et hauteur ecran et nom "service"
+    quand la vue web "service" change d'adresse :
+        afficher "Page : {adresse}"
+```
+
+- L'adresse s'écrit en entier, avec `https://` devant : une adresse `http://`
+  écrite dans le programme est refusée à la compilation. Elle peut aussi venir
+  d'une variable (`vue web chapitre`) ; une adresse qui n'est pas en `https://`
+  ne s'ouvre pas.
+- `description` est obligatoire : elle nomme le cadre pour les lecteurs d'écran.
+- `hauteur ecran` donne à la vue web toute la hauteur de l'écran ; sans elle, elle
+  a une hauteur moyenne.
+- `nom` permet de la viser : `quand la vue web "service" change d'adresse :`
+  arrive après chaque page ouverte dedans, et `adresse` y vaut la nouvelle
+  adresse (pour noter l'avancement d'une lecture, par exemple).
+
+| Cible | Ce que devient la vue web | `change d'adresse` |
+|---|---|---|
+| iPhone, iPad et Mac | `WKWebView`, session gardée par le système | oui |
+| Android | `WebView`, cookies gardés | oui |
+| Web, site statique, bureau | un cadre (`<iframe>`) aux droits réduits, et un lien « Ouvrir le site » dessous | non : la compilation avertit |
+| Windows | pas encore : la compilation s'arrête et donne la ligne | — |
+
+Sur le web, beaucoup de sites refusent d'être affichés dans le cadre d'un autre
+site : le lien « Ouvrir le site » ouvre alors la page dans un nouvel onglet. Un
+navigateur ne laisse pas non plus lire l'adresse d'un autre site affiché dans un
+cadre : `change d'adresse` n'y arrive jamais, et la compilation le dit par un
+avertissement. Sur le site statique, le cadre revient à son adresse de départ
+quand la page se redessine après un événement.
+
 ---
 
 ## 8. Images, sons et mouvement

@@ -754,3 +754,73 @@ fun EtatVideHumalis(titre: String, description: String?, icone: ImageVector) {
     }
 }
 `;
+
+export const VUE_WEB_KT = String.raw`// Produit par Humalis : la page d'un autre site, dans l'application (WebView d'Android).
+package PAQUET
+
+import android.annotation.SuppressLint
+import android.net.Uri
+import android.webkit.CookieManager
+import android.webkit.WebView
+import android.webkit.WebViewClient
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.viewinterop.AndroidView
+
+/** Seule une adresse https:// s'ouvre dans une vue web. */
+fun adresseSureHumalis(texte: String): String? {
+    val propre = texte.trim()
+    val uri = Uri.parse(propre)
+    return if (uri.scheme.equals("https", ignoreCase = true) && !uri.host.isNullOrEmpty()) propre else null
+}
+
+/**
+ * « vue web "https://…" » : aucun script n'est ajouté à la page, aucune interface n'est offerte à ses
+ * scripts, rien de ce qu'on y écrit n'est lu. Les cookies du site sont gardés par le CookieManager
+ * d'Android : la session reste ouverte d'une ouverture à l'autre.
+ */
+@SuppressLint("SetJavaScriptEnabled")
+@Composable
+fun VueWebHumalis(adresse: String, description: String, modifier: Modifier = Modifier, quandAdresseChange: ((String) -> Unit)? = null) {
+    val url = adresseSureHumalis(adresse)
+    if (url == null) {
+        Text("Cette adresse ne peut pas s’ouvrir.", modifier, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        return
+    }
+    val suivi = rememberUpdatedState(quandAdresseChange)
+    AndroidView(
+        factory = { contexte ->
+            WebView(contexte).apply {
+                // Les sites en ont besoin : leurs scripts et leur stockage. Aucune interface JavaScript n'est exposée.
+                settings.javaScriptEnabled = true
+                settings.domStorageEnabled = true
+                CookieManager.getInstance().setAcceptCookie(true)
+                webViewClient = object : WebViewClient() {
+                    private var derniere: String? = null
+                    private fun signaler(nouvelle: String?) {
+                        if (nouvelle == null || nouvelle == derniere || nouvelle == "about:blank") return
+                        derniere = nouvelle
+                        suivi.value?.invoke(nouvelle)
+                    }
+                    // Chaque page ouverte, et l'adresse changée par la page sans se recharger.
+                    override fun doUpdateVisitedHistory(vue: WebView, nouvelle: String?, recharge: Boolean) = signaler(nouvelle)
+                    override fun onPageFinished(vue: WebView, nouvelle: String?) {
+                        signaler(nouvelle)
+                        // La session est écrite sur l'appareil tout de suite, pas seulement à la fermeture.
+                        CookieManager.getInstance().flush()
+                    }
+                }
+                tag = url
+                loadUrl(url)
+            }
+        },
+        update = { vue -> if (vue.tag != url) { vue.tag = url; vue.loadUrl(url) } },
+        modifier = modifier.semantics { contentDescription = description },
+    )
+}
+`;

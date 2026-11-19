@@ -190,6 +190,13 @@ bouton "Bientôt" avec desactive
 video "presentation.mp4" avec commandes et description "Présentation de la boutique"
 ```
 
+### La page d'un autre site, dans l'application | Another site's page, inside the app
+```humalis page
+vue web "https://exemple.com/connexion" avec description "Page de connexion du service" et hauteur ecran et nom "service"
+quand la vue web "service" change d'adresse :
+    afficher "Page : {adresse}"
+```
+
 ### Liste à puces et liste numérotée | Bulleted and numbered list
 ```humalis page
 liste :

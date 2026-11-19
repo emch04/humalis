@@ -146,7 +146,7 @@ export const ENTREES_ECRAN: readonly EntreeVocabulaire[] = [
   style('colle', 'L’élément reste collé en haut de l’écran quand on défile ; « colle en bas » le colle en bas.', PAGE('    bloc avec colle :\n        texte "Toujours visible"'), 'position: sticky', undefined, 'Sur le téléphone, seuls l’en-tête et le pied de page restent collés ; ailleurs, un avertissement le dit.'),
   // ─── Défilement et hauteur (plan, apparence sans CSS) ────────────────
   style('defilement', 'Le bloc défile seul, avec sa propre barre, sans faire bouger le reste de la page : « defilement interne ».', PAGE('    ligne avec hauteur ecran :\n        colonne avec defilement interne :\n            texte "Un long chapitre."'), 'overflow-y: auto', [...BLOCS, 'menu'], 'Sur le téléphone, le bloc devient une zone qui défile seule (ScrollView).'),
-  style('hauteur', 'Le bloc prend toute la hauteur de l’écran, sous l’en-tête : « hauteur ecran ».', PAGE('    ligne avec hauteur ecran :\n        colonne avec defilement interne :\n            texte "Un long chapitre."'), 'height: 100dvh', BLOCS, 'Sur le téléphone, le bloc prend la hauteur visible de la page, sous la barre de navigation.'),
+  style('hauteur', 'Le bloc (ou la vue web) prend toute la hauteur de l’écran, sous l’en-tête : « hauteur ecran ».', PAGE('    ligne avec hauteur ecran :\n        colonne avec defilement interne :\n            texte "Un long chapitre."'), 'height: 100dvh', [...BLOCS, 'vueWeb'], 'Sur le téléphone, le bloc prend la hauteur visible de la page, sous la barre de navigation.'),
   { ...style('fixe', 'L’en-tête ne bouge jamais : seule la zone en dessous défile, avec sa barre (« entete avec fixe : »).', 'entete avec fixe :\n    lien "Accueil" vers "accueil"\n\npage "accueil" :\n    titre "Accueil"', 'position: fixed', ['entete'], 'Seulement sur l’en-tête. Sur le téléphone, l’en-tête reste en haut comme avec « colle ».'), valeurLibre: true },
   style('sur', 'Dans un bloc « sur telephone : », les appareils où le contenu s’affiche.', PAGE('    sur telephone :\n        texte "Petit écran"'), 'display', ['appareil']),
 
@@ -359,6 +359,25 @@ export const ENTREES_ECRAN: readonly EntreeVocabulaire[] = [
     etape: 9,
     note: 'S’écrit en deux mots : « code » seul reste un nom de variable possible.',
   },
+  {
+    mot: 'vue web',
+    variantes: ['vueweb'],
+    categorie: 'element',
+    concept: 'element.vueWeb',
+    contextes: ['miseEnPage'],
+    cibles: {
+      web: t('<iframe sandbox referrerPolicy> et un lien « Ouvrir le site » (nouvel onglet)'),
+      desktop: { produit: '<iframe sandbox> et un lien « Ouvrir le site »', note: 'comme la cible web : Electron affiche la page web' },
+      serveur: null,
+      statique: t('<iframe sandbox referrerpolicy> et un lien « Ouvrir le site »'),
+    },
+    couvre: ['html:iframe', 'swift:WKWebView', 'android:WebView'],
+    description: 'La page d’un autre site, dans l’application : « vue web "https://…" avec description "Page de connexion" ». L’adresse s’écrit en https://, ou vient d’une variable (« vue web lien »). Avec « nom », « quand la vue web "…" change d’adresse : » suit les pages ouvertes. Aucun script n’est ajouté à la page, aucun mot de passe n’est lu ; le site garde sa session entre deux ouvertures.',
+    exemple: PAGE('    titre "Se connecter"\n    vue web "https://exemple.com/connexion" avec description "Page de connexion du service" et hauteur ecran et nom "service"'),
+    statut: 'supporte',
+    etape: 9,
+    note: 'Sur Apple : WKWebView ; sur Android : WebView. Sur le web, beaucoup de sites refusent d’être encadrés : le lien « Ouvrir le site » reste sous le cadre. S’écrit en deux mots : « vue » seul reste un nom.',
+  },
   blocEcran({
     mot: 'onglets',
     description: 'Des onglets : un seul contenu est visible à la fois. « onglets : » contient des « onglet "Titre" : » ; le premier est ouvert au départ.',
@@ -420,7 +439,7 @@ export const ENTREES_ECRAN: readonly EntreeVocabulaire[] = [
 
   // ─── Les options des éléments d'écran ───────────────────────────────
   optionEcran('icone', 'Une icône avant le texte d’un bouton, d’un lien, d’un titre ou d’un onglet : « avec icone "panier" ». Sur un choix de fichier, l’icône seule (le libellé reste lu par les lecteurs d’écran).', PAGE('    bouton "Ajouter" avec icone "panier"'), ['bouton', 'lien', 'titre', 'texte', 'onglet', 'fichier']),
-  optionEcran('description', 'Le texte lu par un lecteur d’écran quand l’élément n’a pas de texte visible : « avec description "Panier" ».', PAGE('    icone "panier" avec description "Panier"'), ['icone', 'avatar', 'progression', 'etoiles', 'compteur', 'qr', 'chargement', 'badge', 'image', 'audio', 'video', 'carrousel']),
+  optionEcran('description', 'Le texte lu par un lecteur d’écran quand l’élément n’a pas de texte visible : « avec description "Panier" ».', PAGE('    icone "panier" avec description "Panier"'), ['icone', 'avatar', 'progression', 'etoiles', 'compteur', 'qr', 'chargement', 'badge', 'image', 'audio', 'video', 'carrousel', 'vueWeb']),
   optionEcran('decoratif', 'Une image purement décorative, ignorée par le lecteur d’écran : « avec decoratif ».', PAGE('    titre "Accueil"\n    image "filet.png" avec decoratif'), ['image', 'icone']),
   optionEcran('niveau', 'Le niveau d’un sous-titre, de 2 à 6 : « avec niveau 3 ».', PAGE('    titre "Accueil"\n    soustitre "Détails" avec niveau 3'), ['soustitre']),
   optionEcran('photo', 'L’image d’un avatar : « avec photo "camille.jpg" », ou « avec photo "{p.photo}" » pour une image qui vient d’une donnée.', PAGE('    avatar "Camille Martin" avec photo "camille.jpg"'), ['avatar']),

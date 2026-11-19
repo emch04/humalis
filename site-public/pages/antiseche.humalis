@@ -180,6 +180,12 @@ page "antiseche" a l'adresse "/antiseche" :
                     code humalis :
                         video "presentation.mp4" avec commandes et description "Présentation de la boutique"
                 bloc avec style "aide-entree" :
+                    texte "La page d'un autre site, dans l'application" en anglais "Another site's page, inside the app" avec style "aide-besoin"
+                    code humalis :
+                        vue web "https://exemple.com/connexion" avec description "Page de connexion du service" et hauteur ecran et nom "service"
+                        quand la vue web "service" change d'adresse :
+                            afficher "Page : {adresse}"
+                bloc avec style "aide-entree" :
                     texte "Liste à puces et liste numérotée" en anglais "Bulleted and numbered list" avec style "aide-besoin"
                     code humalis :
                         liste :

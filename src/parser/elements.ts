@@ -1,7 +1,7 @@
 /**
  * La reconnaissance des éléments d'écran :
  * `icone`, `badge`, `avatar`, `progression`, `chargement`, `etoiles`,
- * `compteur`, `code qr`, et les blocs `onglets`, `deroulant`, `accordeon`,
+ * `compteur`, `code qr`, `vue web`, et les blocs `onglets`, `deroulant`, `accordeon`,
  * `carrousel`, `fil d'Ariane`.
  *
  * Aucun de ces mots n'est réservé : ils ne sont des éléments qu'en tête de
@@ -29,8 +29,8 @@ export function commenceUneValeur(token: Token): boolean {
 
 /**
  * Un élément d'écran en tête de ligne : le ou les mots sont consommés et le
- * nom de l'élément renvoyé. `code qr` s'écrit en deux mots (`code` seul reste
- * un nom).
+ * nom de l'élément renvoyé. `code qr` et `vue web` s'écrivent en deux mots
+ * (`code` ou `vue` seul reste un nom).
  */
 export function lireElementEcran(flux: FluxTokens): NomElement | undefined {
   const actuel = flux.actuel();
@@ -38,6 +38,12 @@ export function lireElementEcran(flux: FluxTokens): NomElement | undefined {
     flux.avancer();
     flux.avancer();
     return 'qr';
+  }
+  // « vue web "https://…" », « vue web lien » : deux mots aussi (« vue » et « web » seuls restent des noms).
+  if (estLeMot(actuel, 'vue') && estLeMot(flux.regarder(1), 'web') && commenceUneValeur(flux.regarder(2))) {
+    flux.avancer();
+    flux.avancer();
+    return 'vueWeb';
   }
   const nom = ELEMENTS_ECRAN.find((n) => estLeMot(actuel, n));
   if (!nom) return undefined;

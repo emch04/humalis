@@ -353,6 +353,23 @@ export function lireEvenementUtilisateur(flux: FluxTokens, outils: OutilsParser)
   return undefined;
 }
 
+/** « quand la vue web "service" change d'adresse » (« la » et « d' » sont des petits mots, déjà sautés). */
+export function estEvenementVueWeb(flux: FluxTokens): boolean {
+  return estLeMot(flux.actuel(), 'vue') && estLeMot(flux.regarder(1), 'web') && flux.regarder(2).type === 'CHAINE';
+}
+
+export function lireEvenementVueWeb(flux: FluxTokens): SuiteEvenement {
+  flux.avancer();
+  flux.avancer();
+  const cible = flux.avancer().valeur;
+  if (!estLeMot(flux.actuel(), 'change') || !estLeMot(flux.regarder(1), 'adresse')) {
+    throw new ErreurSyntaxique(`après le nom de la vue web, écrivez « change d’adresse » : quand la vue web "${cible}" change d’adresse :`, flux.actuel().ligne);
+  }
+  flux.avancer();
+  flux.avancer();
+  return { genre: 'adresseVueWeb', cible };
+}
+
 /** « quand l'ordre de taches change » (le « l' » et le « de » sont des petits mots, déjà sautés). */
 export function estEvenementOrdre(flux: FluxTokens): boolean {
   return estLeMot(flux.actuel(), 'ordre') && estNom(flux.regarder(1)) && estLeMot(flux.regarder(2), 'change');

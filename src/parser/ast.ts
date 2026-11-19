@@ -1273,7 +1273,9 @@ export type NomElement =
   | 'reunion'
   /** « selecteur de langue » : le choix de la langue (partie 1 du plan qualité). */
   | 'selecteurLangue'
-  | 'signature';
+  | 'signature'
+  /** « vue web "https://…" » : la page d'un autre site, dans l'application. */
+  | 'vueWeb';
 
 /**
  * La sorte d'un champ : « champ email "…" », « case a cocher "…" »,
@@ -1593,7 +1595,9 @@ export type GenreEvenement =
   /** « commande "Nouveau" » d'un « menu de l'application ». */
   | 'commandeMenu'
   /** « en arriere plan : » : quand le système réveille l'application. */
-  | 'arrierePlan';
+  | 'arrierePlan'
+  /** « quand la vue web "service" change d'adresse : » : `adresse` est la nouvelle adresse. */
+  | 'adresseVueWeb';
 
 export interface Evenement {
   type: 'Evenement';

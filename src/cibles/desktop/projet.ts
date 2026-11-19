@@ -345,6 +345,8 @@ interface OptionsPrincipal {
   media: boolean;
   /** Une réunion : caméra, micro, partage d'écran, et la connexion à LiveKit. */
   reunion: boolean;
+  /** « vue web » : la page d'un autre site, dans un cadre (frame-src https:). */
+  vueWeb: boolean;
   captureAudio: boolean;
   captureVideo: boolean;
   /** Les pages du moteur : /panier est servi par panier/index.html, une adresse inconnue par 404.html. */
@@ -352,9 +354,9 @@ interface OptionsPrincipal {
 }
 
 /** Ce que la politique de contenu doit laisser passer en plus, d'après ce que les pages emploient (plan des médias). */
-function mediasDuProgramme(application: Application): { apercu: boolean; media: boolean; reunion: boolean } {
+function mediasDuProgramme(application: Application): { apercu: boolean; media: boolean; reunion: boolean; vueWeb: boolean } {
   const code = JSON.stringify([...application.ecrans, ...application.composants].map((e) => e.vue));
-  return { apercu: /"familles":\[[^]*?"apercu":true\}/.test(code), media: /"genre":"(audio|video)"/.test(code), reunion: utiliseReunion(application) };
+  return { apercu: /"familles":\[[^]*?"apercu":true\}/.test(code), media: /"genre":"(audio|video)"/.test(code), reunion: utiliseReunion(application), vueWeb: /"genre":"vueWeb"/.test(code) };
 }
 
 /** Le processus principal : la fenêtre, le menu, le protocole, le relais et, s'il le faut, le coffre. */
@@ -403,7 +405,7 @@ const CSP = [
   "style-src 'self'",
   "img-src 'self' data: https:${o.apercu ? ' blob:' : ''}",${o.media || o.reunion ? `\n  "media-src 'self' blob: https:",` : ''}
   "font-src 'self' data:",
-  "connect-src ${connexions}${o.reunion ? ' ws: wss: https:' : ''}",
+  "connect-src ${connexions}${o.reunion ? ' ws: wss: https:' : ''}",${o.vueWeb ? `\n  "frame-src https:",` : ''}
   "object-src 'none'",
   "base-uri 'none'",
   "form-action 'none'",

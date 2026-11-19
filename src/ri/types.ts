@@ -503,7 +503,7 @@ export interface Calcul {
 export type GenreElement = 'titre' | 'soustitre' | 'texte' | 'image' | 'bouton' | 'lien' | 'champ';
 
 /** Les éléments d'écran d'une ligne (plan 2026-10-30, chapitre 5). */
-export type GenreWidget = 'reunion' | 'icone' | 'badge' | 'avatar' | 'progression' | 'chargement' | 'etoiles' | 'compteur' | 'qr' | 'fichier' | 'audio' | 'video' | 'selecteurLangue' | 'signature';
+export type GenreWidget = 'reunion' | 'icone' | 'badge' | 'avatar' | 'progression' | 'chargement' | 'etoiles' | 'compteur' | 'qr' | 'fichier' | 'audio' | 'video' | 'selecteurLangue' | 'signature' | 'vueWeb';
 
 /**
  * Un texte écrit en clair dans chaque langue du site, la langue de base en
@@ -800,7 +800,12 @@ export interface Gestionnaire {
     /** Une commande d'un « menu de l'application ». */
     | 'commandeMenu'
     /** « en arriere plan : » : quand le système réveille l'application. */
-    | 'arrierePlan';
+    | 'arrierePlan'
+    /**
+     * « la vue web "service" change d'adresse » : après chaque page ouverte dans la vue web (`cibles`) ;
+     * les actions lisent la nouvelle adresse dans la variable « adresse ».
+     */
+    | 'adresseVueWeb';
   /** Pour une commande de menu : le menu et son titre. */
   menu?: string;
   titreCommande?: string;

@@ -336,6 +336,21 @@ export const ENTREES_INTERACTIONS: EntreeVocabulaire[] = [
     exemple: PAGE('    variable produits = ["Robe"]\n    section "Nos produits" avec nom "catalogue" :\n        pour chaque p dans produits :\n            texte p\n    quand l\'utilisateur arrive en bas de "catalogue" :\n        ajouter "Pagne" a produits'),
   }),
 
+  // ─── La vue web ─────────────────────────────────
+  mot({
+    mot: 'change adresse',
+    accentue: 'change d’adresse',
+    categorie: 'evenement',
+    concept: 'evenement.adresseVueWeb',
+    cibles: {
+      ...ecran('rien : l’adresse d’un cadre d’un autre site n’est pas lisible (avertissement à la compilation)', 'rien (avertissement à la compilation)'),
+    },
+    couvre: ['swift:WKNavigationDelegate', 'android:WebViewClient'],
+    description:
+      '« quand la vue web "service" change d’adresse : » : après chaque page ouverte dans la vue web nommée, « adresse » est sa nouvelle adresse. Sur Apple et Android seulement : sur le web, la compilation avertit que l’événement n’arrive jamais.',
+    exemple: PAGE('    titre "Lire"\n    vue web "https://exemple.com/chapitre-1" avec description "Le chapitre" et nom "lecteur"\n    quand la vue web "lecteur" change d\'adresse :\n        afficher "Page : {adresse}"'),
+  }),
+
   mot({
     mot: 'faire',
     categorie: 'action',
