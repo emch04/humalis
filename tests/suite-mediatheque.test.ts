@@ -340,11 +340,11 @@ describe('« progression lus avec maximum serie.tomes » : un maximum qui vient 
   it('suit la valeur sur chaque cible', () => {
     const c = cibles(source);
     for (const code of [c.web, c.bureau]) {
-      expect(code).toContain('<progress className="humalis-progression" value={lus} max={serie.tomes}');
+      expect(code).toContain('<progress className="humalis-progression" value={serie.tomes > 0 ? lus : 0} max={serie.tomes}');
       expect(code).toContain('{total > 0 ? Math.round((lus / total) * 100) : 0} %');
       expect(code).toContain('max={20}');
     }
-    expect(c.statique).toContain("creer('progress', { class: 'humalis-progression', max: String(serie.tomes), value: String(lus) }");
+    expect(c.statique).toContain("creer('progress', { class: 'humalis-progression', max: String(serie.tomes), value: String(serie.tomes > 0 ? lus : 0) }");
     expect(c.statique).toContain('<progress class="humalis-progression" max="13" value="4"');
     expect(c.moteur).toMatch(/attribut\(r\[\d+\], 'max', \(\) => String\(serie\.v\.tomes\)\)/);
     expect(c.moteur).toContain('<progress class="humalis-progression" max="13" value="4"');

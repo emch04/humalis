@@ -139,7 +139,9 @@ export const WIDGETS_WEB: RenduWidgets = {
       case 'progression': {
         const rien = w.valeur === 'null' || w.valeur === 'undefined';
         const max = w.maximumExpression ?? w.maximum ?? 100;
-        const barre = `<progress className="humalis-progression"${rien ? '' : ` value={${w.valeur}}`} max={${max}}${description} />`;
+        // Un maximum lu qui vaut 0 : le navigateur le remplacerait par 1 (barre pleine) ; la barre reste vide.
+        const valeur = w.maximumExpression !== undefined ? `${max} > 0 ? ${w.valeur} : 0` : w.valeur;
+        const barre = `<progress className="humalis-progression"${rien ? '' : ` value={${valeur}}`} max={${max}}${description} />`;
         // Un maximum lu dans une valeur peut valoir 0 (une série sans tome) : 0 % plutôt qu'une division par zéro.
         const pourcent = w.maximumExpression !== undefined ? `${max} > 0 ? Math.round((${w.valeur} / ${max}) * 100) : 0` : `Math.round((${w.valeur} / ${max}) * 100)`;
         const pourcentage = w.reglages.pourcentage && !rien ? `<span>{${pourcent}} %</span>` : '';

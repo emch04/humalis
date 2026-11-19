@@ -112,7 +112,10 @@ export function arbreWidget(genre: GenreWidget, a: AideWidget): Enfant {
       const barre = n('progress', [
         ['class', 'humalis-progression'],
         ['max', lu ? { js: `String(${lu.js})`, initial: String(lu.initial ?? '') } : String(max)],
-        ...(indeterminee ? [] : ([['value', { js: `String(${a.valeur.js})`, initial: String(a.valeur.initial) }]] as [string, Attr][])),
+        // Un maximum lu qui vaut 0 : le navigateur le remplacerait par 1 (barre pleine) ; la barre reste vide.
+        ...(indeterminee
+          ? []
+          : ([['value', lu ? { js: `String(${maxJs} > 0 ? ${a.valeur.js} : 0)`, initial: String(maxInitial > 0 ? a.valeur.initial : 0) } : { js: `String(${a.valeur.js})`, initial: String(a.valeur.initial) }]] as [string, Attr][])),
         ...(description ? ([['aria-label', description]] as [string, Attr][]) : []),
       ]);
       if (!a.reglages.pourcentage && !a.classes) return barre;
