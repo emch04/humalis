@@ -396,6 +396,18 @@ page "calendar" :
         changer open par faux
 ```
 
+A button whose text is too short to be understood alone (one letter, a sign)
+gets a `description`: that is what a screen reader reads instead of the text.
+The text stays visible, and the event still targets it.
+
+```humalis
+page "home" :
+    titre "Home"
+    bouton "E" avec description "Open the profile"
+    quand l'utilisateur clique sur "E" :
+        afficher "Profile"
+```
+
 `avec desactive` shows a button that cannot be clicked. With `si`, it follows a
 condition: the button becomes clickable again as soon as the condition is false.
 

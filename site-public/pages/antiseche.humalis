@@ -171,6 +171,10 @@ page "antiseche" a l'adresse "/antiseche" :
                     code humalis :
                         bouton icone "fermer" avec nom "Fermer la fenêtre"
                 bloc avec style "aide-entree" :
+                    texte "Bouton au texte court : sa description est lue à la place" en anglais "Button with a short text: its description is read instead" avec style "aide-besoin"
+                    code humalis :
+                        bouton "E" avec description "Ouvrir le profil"
+                bloc avec style "aide-entree" :
                     texte "Bouton désactivé, toujours ou selon une condition" en anglais "Disabled button, always or depending on a condition" avec style "aide-besoin"
                     code humalis :
                         bouton "Payer" avec desactive si panier est vide

@@ -148,7 +148,10 @@ export interface ElementProduit {
   nouvelOnglet?: boolean;
   /** « avec ancre "…" » : l'identifiant de l'élément dans la page. */
   ancre?: string;
-  /** « bouton icone "…" avec nom "…" » : le nom lu par le lecteur d'écran, l'icône seule à l'écran. */
+  /**
+   * Le nom lu par le lecteur d'écran, déjà écrit en valeur d'attribut JSX (`"Fermer"` ou `{t(…)}`) :
+   * « bouton icone "…" avec nom "…" » (l'icône seule à l'écran) ou « bouton "E" avec description "…" ».
+   */
   etiquette?: string;
   /** « avec desactive [si …] » : la condition, en code (`true` : toujours). */
   desactive?: string;
@@ -292,7 +295,7 @@ export const RENDU_WEB: Rendu = {
     const classes = [...el.options.map((o) => `humalis-${o.nom}-${o.valeur}`), ...el.classes];
     if (classes.length > 0) attributs.push(`className="${classes.join(' ')}"`);
     if (el.ancre !== undefined) attributs.push(`id=${JSON.stringify(el.ancre)}`);
-    if (el.etiquette !== undefined) attributs.push(`aria-label=${JSON.stringify(el.etiquette)}`);
+    if (el.etiquette !== undefined) attributs.push(`aria-label=${el.etiquette}`);
     attributs.push(...el.evenements);
     const a = attributs.join(' ');
     switch (el.genre) {
@@ -2387,7 +2390,9 @@ class GenerateurEcran {
       ...(noeud.adresseValeur !== undefined ? { adresseExpression: expression(noeud.adresseValeur, this.contexte) } : {}),
       ...(noeud.nouvelOnglet ? { nouvelOnglet: true } : {}),
       ...(noeud.ancre !== undefined ? { ancre: noeud.ancre } : {}),
-      ...(noeud.reglages?.seule && source !== undefined ? { etiquette: source } : {}),
+      ...(noeud.genre === 'bouton' && noeud.reglages?.description !== undefined
+        ? { etiquette: noeud.reglages.descriptionLangues ? `{${messageEnCode(noeud.reglages.descriptionLangues, chaine)}}` : attributTexte(noeud.reglages.description) }
+        : noeud.reglages?.seule && source !== undefined ? { etiquette: attributTexte(source) } : {}),
       ...(noeud.desactive ? { desactive: noeud.desactive === true ? 'true' : condition(noeud.desactive, this.contexte) } : {}),
       ...(noeud.cible !== undefined ? { filtresCible: (this.application.filtres?.get(noeud.cible) ?? []).map((f) => f.nom) } : {}),
       source: {

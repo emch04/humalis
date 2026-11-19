@@ -179,6 +179,11 @@ bouton "Ajouter" avec icone "panier"
 bouton icone "fermer" avec nom "Fermer la fenêtre"
 ```
 
+### Bouton au texte court : sa description est lue à la place | Button with a short text: its description is read instead
+```humalis page
+bouton "E" avec description "Ouvrir le profil"
+```
+
 ### Bouton désactivé, toujours ou selon une condition | Disabled button, always or depending on a condition
 ```humalis page
 bouton "Payer" avec desactive si panier est vide

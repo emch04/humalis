@@ -480,7 +480,8 @@ public static class UI
         }
     }
 
-    public static Button Bouton(Func<string> texte, Func<Task>? clic, string? id = null, Func<bool>? desactive = null, string? icone = null, bool principal = false)
+    /// <summary>Un bouton ; « nom » (« avec description "…" ») est lu par le Narrateur à la place du texte.</summary>
+    public static Button Bouton(Func<string> texte, Func<Task>? clic, string? id = null, Func<bool>? desactive = null, string? icone = null, bool principal = false, Func<string>? nom = null)
     {
         var libelle = new TextBlock { TextWrapping = TextWrapping.Wrap };
         new Effet(() => libelle.Text = texte());
@@ -497,7 +498,7 @@ public static class UI
         var b = new Button { Content = contenu, HorizontalAlignment = HorizontalAlignment.Left, Padding = new Thickness(16, 6, 16, 6) };
         if (principal) b.SetResourceReference(FrameworkElement.StyleProperty, "AccentButtonStyle");
         if (id is not null) AutomationProperties.SetAutomationId(b, id);
-        new Effet(() => AutomationProperties.SetName(b, texte()));
+        new Effet(() => AutomationProperties.SetName(b, (nom ?? texte)()));
         if (desactive is not null) new Effet(() => b.IsEnabled = !desactive());
         b.Click += (_, _) => Lancer(clic);
         return b;

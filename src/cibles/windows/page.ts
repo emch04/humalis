@@ -578,6 +578,11 @@ export class GenerateurBloc implements HoteActions {
         if (desactive || n.reglages?.icone || (soumission && !clics)) args.push(desactive ?? 'null');
         if (n.reglages?.icone || (soumission && !clics)) args.push(n.reglages?.icone ? chaineCs(n.reglages.icone) : 'null');
         if (soumission && !clics) args.push('principal: true');
+        // « bouton "E" avec description "Ouvrir le profil" » : le Narrateur lit la description au lieu du texte.
+        const r = n.reglages;
+        if (r?.description !== undefined) {
+          args.push(`nom: () => ${r.descriptionLangues?.length ? `Langues.T(${r.descriptionLangues.map((l) => `(${chaineCs(l.code)}, ${chaineCs(l.texte)})`).join(', ')})` : chaineCs(r.description)}`);
+        }
         code = this.styler(`UI.Bouton(${args.join(', ')})`, n.classes, n.options, 'bouton');
         if (survols) code = `UI.AuSurvol(${code}, ${survols})`;
         break;

@@ -799,7 +799,10 @@ export class GenerateurPage implements HoteActions {
     const forme = formeBouton(valeur('bordure')) || (css.forme ? `shape = ${css.forme}, ` : '');
     const bordure = css.bordure ? `border = ${css.bordure}, ` : '';
     const genre = valeur('style') === 'secondaire' || valeur('variante') === 'secondaire' ? 'OutlinedButton' : 'Button';
-    e.bloc(`${genre}(onClick = {${action ? ` ${action} ` : ''}}${parametre(desactive)}${parametre(couleurs)}${parametre(forme)}${parametre(bordure)}${parametre(modificateur(modificateurs(options, 'bouton', css)))}) {`, () => {
+    // « bouton "E" avec description "Ouvrir le profil" » : TalkBack lit la description au lieu du texte.
+    const r = noeud.reglages;
+    const nomLu = r?.description !== undefined ? `.semantics { contentDescription = ${this.enLangues(r.description, r.descriptionLangues)} }` : '';
+    e.bloc(`${genre}(onClick = {${action ? ` ${action} ` : ''}}${parametre(desactive)}${parametre(couleurs)}${parametre(forme)}${parametre(bordure)}${parametre(modificateur(modificateurs(options, 'bouton', css) + nomLu))}) {`, () => {
       if (icone) {
         e.ligne(this.icone(icone));
         e.ligne('Spacer(Modifier.width(8.dp))');

@@ -1165,7 +1165,7 @@ ${this.avecPlanificateur(corps.texte())}}
         return el('p', this.communM(noeud), contenu);
       case 'bouton': {
         const envoie = this.formulaireDe.has(noeud.id) && !this.evenements.has(noeud.id);
-        return el('button', this.communM(noeud, [['type', envoie ? 'submit' : 'button'], ...(seule !== undefined ? ([['aria-label', seule]] as [string, string][]) : []), ...this.desactiveM(noeud, env)]), contenu);
+        return el('button', this.communM(noeud, [['type', envoie ? 'submit' : 'button'], ...this.nomLuM(noeud, seule), ...this.desactiveM(noeud, env)]), contenu);
       }
       case 'lien':
         return el('a', this.communM(noeud, this.attrsLien(noeud, env)), contenu);
@@ -1174,6 +1174,16 @@ ${this.avecPlanificateur(corps.texte())}}
       case 'champ':
         return this.champM(noeud, env, contenu);
     }
+  }
+
+  /**
+   * Le nom lu par le lecteur d'écran : « bouton "E" avec description "…" » (dans la langue courante),
+   * sinon celui d'un « bouton icone "…" avec nom "…" ».
+   */
+  private nomLuM(noeud: Element, seule: string | undefined): [string, Attr][] {
+    const r = noeud.reglages;
+    if (r?.description !== undefined) return [['aria-label', r.descriptionLangues ? { js: messageEnCode(r.descriptionLangues, chaine), initial: r.description } : r.description]];
+    return seule !== undefined ? [['aria-label', seule]] : [];
   }
 
   /** « avec desactive si … » : l'attribut disabled suit la condition pendant que la page vit. */

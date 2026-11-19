@@ -1312,8 +1312,14 @@ export class GenerateurPage implements HotePage {
     e.ligne('}');
     const fond = noeud.options.find((o) => o.nom === 'fond')?.valeur;
     const raccourci = noeud.raccourci !== undefined ? [touches(noeud.raccourci)] : [];
+    // « bouton "E" avec description "Ouvrir le profil" » : VoiceOver lit la description au lieu du texte.
+    const r = noeud.reglages;
+    const nomLu = r?.description !== undefined
+      ? [`.accessibilityLabel(Text(verbatim: ${r.descriptionLangues ? `t([${r.descriptionLangues.map((v) => `${chaineSwift(v.code)}: ${chaineSwift(v.texte)}`).join(', ')}])` : chaineSwift(r.description)}))`]
+      : [];
     this.modifieurs(e, noeud.options, 'bouton', [
       ...this.desactive(noeud),
+      ...nomLu,
       ...(fond ? ['.buttonStyle(.borderedProminent)', `.tint(Couleurs.${nomSwift(fond)})`, `.foregroundStyle(Couleurs.encre${nomSwift(fond).charAt(0).toUpperCase()}${nomSwift(fond).slice(1)})`] : ['.buttonStyle(.bordered)', '.tint(Couleurs.accent)']),
       ...raccourci,
       ...survol,

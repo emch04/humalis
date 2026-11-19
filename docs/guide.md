@@ -388,6 +388,19 @@ page "agenda" :
         changer ouvert par faux
 ```
 
+Un bouton dont le texte est trop court pour être compris seul (une lettre, un
+signe) reçoit une `description` : c'est elle que lit le lecteur d'écran, à la
+place du texte. Le texte reste visible, et c'est toujours lui que vise
+l'événement.
+
+```humalis
+page "accueil" :
+    titre "Accueil"
+    bouton "E" avec description "Ouvrir le profil"
+    quand l'utilisateur clique sur "E" :
+        afficher "Profil"
+```
+
 `avec desactive` montre un bouton sur lequel on ne peut pas cliquer. Avec `si`,
 il suit une condition : le bouton redevient cliquable dès qu'elle est fausse.
 

@@ -1171,6 +1171,10 @@ ${prise}${code}}
     // Une icône avant le texte (avec icone "panier") : un enfant de plus, avant le contenu.
     const lucideIcone = noeud.reglages?.icone ? chercherIcone(noeud.reglages.icone)?.lucide : undefined;
     const seule = noeud.reglages?.seule ? texteLitteral(noeud.contenu) : undefined;
+    // « bouton "E" avec description "Ouvrir le profil" » : le nom lu, dans la langue courante ; sinon celui d'une icône seule.
+    const nomLu = noeud.genre === 'bouton' && noeud.reglages?.description !== undefined
+      ? (noeud.reglages.descriptionLangues ? messageEnCode(noeud.reglages.descriptionLangues, chaine) : chaine(noeud.reglages.description))
+      : seule !== undefined ? chaine(seule) : undefined;
     const contenu = seule !== undefined && lucideIcone ? `icone(${chaine(lucideIcone)}, 'humalis-icone')` :
       (lucideIcone ? `icone(${chaine(lucideIcone)}, 'humalis-icone'), ` : '') +
       (this.textesChanges.has(noeud.id)
@@ -1186,7 +1190,7 @@ ${prise}${code}}
       case 'bouton': {
         // Le bouton d'un formulaire l'envoie (Entrée aussi) ; un bouton qui a son propre clic garde son clic.
         const envoie = this.formulaireDe.has(noeud.id) && !this.evenements.has(noeud.id);
-        return `creer('button', ${objet(commun([['type', envoie ? "'submit'" : "'button'"], ...(seule !== undefined ? ([['\'aria-label\'', chaine(seule)]] as [string, string][]) : []), ...this.desactiveJs(noeud)]))}, ${contenu})`;
+        return `creer('button', ${objet(commun([['type', envoie ? "'submit'" : "'button'"], ...(nomLu !== undefined ? ([['\'aria-label\'', nomLu]] as [string, string][]) : []), ...this.desactiveJs(noeud)]))}, ${contenu})`;
       }
       case 'lien': {
         // « lien … vers site » : https, http, mailto et tel tels quels ; un autre schéma, sans adresse ; le reste, une page du site.
@@ -1752,6 +1756,7 @@ ${prise}${code}}
       attributs([this.repereHtml(noeud.ligne), ...avant, ['data-humalis', noeud.id], ['class', classes], ...(noeud.annonce ? ([['aria-live', 'polite'], ['aria-atomic', 'true']] as [string, string][]) : []), ...attributsRaccourci(noeud)]);
     const lucideHtml = noeud.reglages?.icone ? chercherIcone(noeud.reglages.icone)?.lucide : undefined;
     const seuleHtml = noeud.reglages?.seule ? texteLitteral(noeud.contenu) : undefined;
+    const nomLuHtml = noeud.genre === 'bouton' && noeud.reglages?.description !== undefined ? noeud.reglages.description : seuleHtml;
     const contenu = (lucideHtml ? iconeHtml(lucideHtml, 'humalis-icone') : '') + (seuleHtml !== undefined && lucideHtml ? '' : this.contenuAccentHtml(noeud.contenu, noeud.genre, env));
     switch (noeud.genre) {
       case 'titre':
@@ -1763,7 +1768,7 @@ ${prise}${code}}
         return `<p${commun()}>${contenu}</p>`;
       case 'bouton': {
         const envoie = this.formulaireDe.has(noeud.id) && !this.evenements.has(noeud.id);
-        return `<button${commun([['type', envoie ? 'submit' : 'button'], ...(seuleHtml !== undefined ? ([['aria-label', seuleHtml]] as [string, string][]) : []), ...this.desactiveHtml(noeud, env)])}>${contenu}</button>`;
+        return `<button${commun([['type', envoie ? 'submit' : 'button'], ...(nomLuHtml !== undefined ? ([['aria-label', nomLuHtml]] as [string, string][]) : []), ...this.desactiveHtml(noeud, env)])}>${contenu}</button>`;
       }
       case 'lien': {
         // Les mêmes valeurs que le script, calculées à la compilation.
