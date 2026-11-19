@@ -1,5 +1,6 @@
-import { afterEach, describe, expect, it } from 'vitest';
-import { mkdtempSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
+import { Server } from 'node:net';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { demarrer, type MachineLancee } from '../src/machine/lancer.js';
@@ -75,6 +76,39 @@ describe('humalis lancer : de bout en bout', () => {
 
     // Rien n'a été écrit à côté du fichier : ni projet, ni dossier caché.
     expect(readdirSync(dossier)).toEqual(['app.humalis']);
+  });
+
+  it('lance les services et situe les appels et messages indisponibles dans le fichier importé', async () => {
+    dossier = mkdtempSync(join(tmpdir(), 'humalis-lancer-services-'));
+    const fichier = join(dossier, 'app.humalis');
+    const services = readFileSync(new URL('./serveur-services.humalis', import.meta.url), 'utf8');
+    writeFileSync(fichier, 'utiliser fichier "./services.humalis"\n');
+    writeFileSync(join(dossier, 'services.humalis'), services);
+    const dits: string[] = [];
+    const ecoute = vi.spyOn(Server.prototype, 'listen').mockImplementation(function (this: Server, ...argumentsEcoute: unknown[]) {
+      const pret = argumentsEcoute.at(-1) as () => void;
+      pret();
+      return this;
+    });
+    try {
+      lancee = await demarrer(fichier, { port: 5173, ouvrir: false, dire: (m) => dits.push(m) });
+    } finally {
+      ecoute.mockRestore();
+    }
+    expect(lancee).toBeDefined();
+    expect(dits.some((dit) => dit.includes('« catalogue »') && dit.includes('« comptes » garde les comptes'))).toBe(true);
+    expect(dits.filter((dit) => dit.includes('admin@machine.humalis'))).toHaveLength(1);
+    const lire = (chemin: string) => lancee!.machine.traiter({ methode: 'GET', chemin, requete: new URLSearchParams(), entetes: {} });
+    expect((await lire('/api/produits')).statut).toBe(200);
+    for (const instruction of ['envoyer requete', 'faire "reserver" sur produit du serveur', 'signaler "commande-validee" avec commande', 'quand le serveur "commandes" signale']) {
+      const ligne = services.split('\n').findIndex((texte) => texte.trimStart().startsWith(instruction) && !texte.includes("l'environnement")) + 1;
+      expect(dits.some((dit) => dit.includes('services.humalis') && dit.includes(`ligne ${ligne}`) && dit.includes(instruction))).toBe(true);
+    }
+    const etat = JSON.parse(String((await lire('/__machine/etat.json')).corps));
+    expect(etat.limites).toEqual(expect.arrayContaining([
+      expect.objectContaining({ service: 'commandes', fonction: expect.stringContaining('envoyer requete') }),
+      expect.objectContaining({ service: 'catalogue', fonction: expect.stringContaining('quand le serveur') }),
+    ]));
   });
 
   it('ne répond qu\'à localhost (une attaque par DNS « rebinding » est refusée)', async () => {

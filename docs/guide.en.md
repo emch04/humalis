@@ -89,7 +89,7 @@ nothing to disk**. Every time you save, the page changes in under a second and k
 variables as long as their declaration has not changed. A mistake shows over the page, with its file,
 its line and the code at fault; the last version that worked stays alive until you fix it.
 
-The `serveur` block runs too, in memory: data, routes, rights, roles, field rules, actions, summaries,
+All `serveur` blocks run in memory: data, routes, rights, roles, field rules, actions, summaries,
 starting data, real time, scheduled tasks, accounts and session. At start the machine creates a test
 account `admin@machine.humalis` and one per role (`gerant@machine.humalis`…); their password, drawn at
 random on every launch, is printed in the terminal. When you change the program, the data and the
@@ -97,6 +97,10 @@ accounts stay. Everything is lost when you stop it.
 
 The panel at `http://localhost:5173/__machine` shows the test accounts (and creates more), the outbox,
 the data in memory, and what you start by hand.
+
+In a [multi-service project](#several-services), each route goes to the service that declares it.
+Signing in to the accounts service opens one session for the whole project. Each service keeps its own
+data when the program reloads.
 
 **What the machine does not do for real.** It never fakes it silently: the command says so at start,
 for what *your* file uses.
@@ -109,6 +113,7 @@ for what *your* file uses.
 | PDF vouchers and documents, loyalty card, AI | the route answers 501 |
 | Google or Apple sign-in | "not set up", like a server without credentials |
 | secret-token sources (gateways) | 501: the secrets stay on the real server |
+| calls and messages between services (`envoyer requete vers … du serveur …`, `faire … sur … du serveur …`, `signaler`) | reported at startup with their file and line, and refused when reached |
 | external components (`utiliser composant …`) | refused with their line: the machine only runs Humalis, without npm. Use `humalis developper` |
 
 The machine only listens on `localhost`. For a real project (npm, database, publishing), the next
@@ -4438,7 +4443,7 @@ texte "…" est absent` (a text is not shown).
 | `humalis nouveau <name>` | creates a project |
 | `humalis --version` | shows the installed version (`humalis --help`: the usage) |
 | `humalis developper` | runs the site and recompiles it on every save |
-| `humalis lancer <file>` | runs a file right away, in memory, with its server, installing nothing |
+| `humalis lancer <file>` | runs a file right away, in memory, with all its services, installing nothing |
 | `humalis compile <file> --cible <target> --sortie <folder>` | generates a target's project |
 | `humalis compile <file> --cible web --composants <folder>` | generates React components to import elsewhere |
 | `humalis compile <file> --cible serveur --sortie <folder> --service <name>` | in a project in services, produces only that service |

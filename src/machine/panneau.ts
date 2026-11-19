@@ -60,6 +60,7 @@ export const PANNEAU_HTML = String.raw`<!doctype html>
   var motsDePasse = {};
   function el(nom, texte, attrs) { var e = document.createElement(nom); if (texte !== undefined) e.textContent = texte; for (var k in (attrs || {})) e.setAttribute(k, attrs[k]); return e; }
   function vider(n) { while (n.firstChild) n.removeChild(n.firstChild); }
+  function titreDuService(service, titre) { return service ? service + ' — ' + titre : titre; }
   function envoyer(chemin, corps) {
     return fetch(chemin, { method: 'POST', headers: { 'content-type': 'application/json', 'x-humalis-machine': '1' }, body: JSON.stringify(corps || {}) }).then(function (r) { return r.json().catch(function () { return {}; }); });
   }
@@ -68,8 +69,8 @@ export const PANNEAU_HTML = String.raw`<!doctype html>
     if (!etat.limites.length) limites.appendChild(el('p', 'Rien : ce programme ne demande rien que la machine ne sache faire.', { class: 'vide' }));
     etat.limites.forEach(function (l) {
       var d = el('div', undefined, { class: 'limite' });
-      d.appendChild(el('strong', l.fonction + ' — ' + (l.traitement === 'capte' ? 'capté, pas envoyé' : 'refusé, pas simulé')));
-      d.appendChild(el('div', l.explication, { class: 'doux' }));
+      d.appendChild(el('strong', titreDuService(l.service, l.fonction) + ' — ' + (l.traitement === 'capte' ? 'capté, pas envoyé' : 'refusé, pas simulé')));
+      d.appendChild(el('div', (l.emplacement ? l.emplacement + ' — ' : '') + l.explication, { class: 'doux' }));
       limites.appendChild(d);
     });
     var t = document.getElementById('comptes'); vider(t);
@@ -82,7 +83,7 @@ export const PANNEAU_HTML = String.raw`<!doctype html>
     var b = document.getElementById('boite'); vider(b);
     if (!etat.boite.length) b.appendChild(el('p', 'Aucun envoi pour l’instant.', { class: 'vide' }));
     etat.boite.slice().reverse().forEach(function (e) {
-      var d = el('details'); var s = el('summary', (e.genre === 'email' ? 'E-mail' : e.genre === 'notification' ? 'Notification' : 'Activité') + ' pour ' + e.a + (e.sujet ? ' — ' + e.sujet : ''));
+      var d = el('details'); var s = el('summary', titreDuService(e.service, (e.genre === 'email' ? 'E-mail' : e.genre === 'notification' ? 'Notification' : 'Activité') + ' pour ' + e.a + (e.sujet ? ' — ' + e.sujet : '')));
       d.appendChild(s); d.appendChild(el('div', e.texte));
       if (e.lien) { var p = el('div'); var a = el('a', e.lien, { href: e.lien }); p.appendChild(a); d.appendChild(p); }
       d.appendChild(el('div', new Date(e.quand).toLocaleTimeString(), { class: 'doux' }));
@@ -90,22 +91,23 @@ export const PANNEAU_HTML = String.raw`<!doctype html>
     });
     var act = document.getElementById('actions'); vider(act);
     if (!etat.taches.length && !etat.paiements.length) act.appendChild(el('p', 'Ce programme n’a ni tâche planifiée ni paiement.', { class: 'vide' }));
-    etat.taches.forEach(function (nom) {
-      var bt = el('button', 'Lancer la tâche « ' + nom + ' » maintenant', { type: 'button' });
-      bt.onclick = function () { envoyer('/__machine/taches/' + encodeURIComponent(nom)).then(function (r) { alert(r.ok ? 'Tâche terminée.' : 'Échec : ' + r.erreur); }); };
+    etat.taches.forEach(function (tache) {
+      if (typeof tache === 'string') tache = { nom: tache };
+      var bt = el('button', titreDuService(tache.service, 'Lancer la tâche « ' + tache.nom + ' » maintenant'), { type: 'button' });
+      bt.onclick = function () { envoyer('/__machine/taches/' + encodeURIComponent(tache.nom), { service: tache.service }).then(function (r) { alert(r.ok ? 'Tâche terminée.' : 'Échec : ' + r.erreur); }); };
       var p = el('p'); p.appendChild(bt); act.appendChild(p);
     });
     etat.paiements.forEach(function (pa) {
       var f = el('form'); var i = el('input', undefined, { placeholder: 'identifiant de la fiche', required: 'required' });
-      var bt = el('button', 'Marquer « ' + pa.donnee + ' » payé (à la main, sans service de paiement)', { type: 'submit' });
+      var bt = el('button', titreDuService(pa.service, 'Marquer « ' + pa.donnee + ' » payé (à la main, sans service de paiement)'), { type: 'submit' });
       f.appendChild(i); f.appendChild(bt);
-      f.onsubmit = function (e) { e.preventDefault(); envoyer('/__machine/paye', { route: pa.route, id: i.value }).then(function (r) { alert(r.ok ? 'La fiche est payée : ce que le programme fait après le paiement a été lancé.' : 'Échec : ' + r.erreur); }); };
+      f.onsubmit = function (e) { e.preventDefault(); envoyer('/__machine/paye', { service: pa.service, route: pa.route, id: i.value }).then(function (r) { alert(r.ok ? 'La fiche est payée : ce que le programme fait après le paiement a été lancé.' : 'Échec : ' + r.erreur); }); };
       act.appendChild(f);
     });
     var dn = document.getElementById('donnees'); vider(dn);
-    if (!etat.donnees.length) dn.appendChild(el('p', 'Pas de serveur dans ce programme.', { class: 'vide' }));
+    if (!etat.donnees.length) dn.appendChild(el('p', 'Aucune donnée à afficher.', { class: 'vide' }));
     etat.donnees.forEach(function (d) {
-      var det = el('details'); det.appendChild(el('summary', d.nom + ' — ' + d.fiches.length + ' fiche' + (d.fiches.length > 1 ? 's' : '')));
+      var det = el('details'); det.appendChild(el('summary', titreDuService(d.service, d.nom) + ' — ' + d.fiches.length + ' fiche' + (d.fiches.length > 1 ? 's' : '')));
       det.appendChild(el('pre', JSON.stringify(d.fiches, null, 2), { style: 'overflow:auto;font-size:12px' }));
       dn.appendChild(det);
     });

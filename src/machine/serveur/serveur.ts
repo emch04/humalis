@@ -13,7 +13,7 @@ import { COMPTE_SUPPRIME } from '../../cibles/serveur/suppression.js';
 import { slugTempsReel } from '../../parser/temps-reel.js';
 import { Refus, Stockage, Transactions, agreger, contient, enTexte, estVide, lireFiltres, resumer, schemaDe, verifierEnvoi, type Enregistrement, type Filtres, type ReglesEnvoi, type Schema } from './base.js';
 import { Comptes, DUREES, MOT_DE_PASSE_FAIBLE, ROLE_RETIRE, ROLE_SUPPRIME, enAttente, estFerme, jetonAleatoire, motDePasseDEssai, motDePasseSolide, verifierMotDePasse, hacher, type Compte, type SessionOuverte } from './comptes.js';
-import { limitesDuServeur, type Limite } from './limites.js';
+import { APPEL_SERVICE_INDISPONIBLE, limitesDuServeur, MESSAGE_SERVICE_INDISPONIBLE, type Limite } from './limites.js';
 
 export interface Requete {
   methode: string;
@@ -53,6 +53,9 @@ export interface OptionsServeur {
   maintenant?: () => number;
   /** Ce que la machine dit dans son journal (envois captés, tâche en échec…). */
   journal?: (message: string) => void;
+  /** Le registre tenu par le service des comptes du projet. */
+  comptesPartages?: Comptes;
+  fichiersProjet?: string[];
 }
 
 type Route = ServeurRI['routes'][number];
@@ -150,10 +153,10 @@ export class ServeurMemoire {
 
   constructor(readonly serveur: ServeurRI, private readonly options: OptionsServeur) {
     this.maintenant = options.maintenant ?? Date.now;
-    this.comptes = new Comptes(this.maintenant);
+    this.comptes = options.comptesPartages ?? new Comptes(this.maintenant);
     for (const d of serveur.donnees) this.stockages.set(d.nom, new Stockage());
     this.transactions = new Transactions(() => [...this.stockages.values()]);
-    this.limites = limitesDuServeur(serveur);
+    this.limites = limitesDuServeur(serveur, options.fichiersProjet);
   }
 
   /** Reprend les données d'une version précédente du programme : ce qui garde son nom garde ses fiches. */
@@ -164,7 +167,7 @@ export class ServeurMemoire {
       const champs = new Set(this.serveur.donnees.find((d) => d.nom === nom)!.champs.map((c) => camel(c.nom)));
       for (const [id, ligne] of stock.lignes) ici.lignes.set(id, Object.fromEntries(Object.entries(ligne).filter(([cle]) => cle === 'id' || champs.has(cle))) as Enregistrement);
     }
-    this.comptes.reprendre(ancien.comptes);
+    if (!this.options.comptesPartages) this.comptes.reprendre(ancien.comptes);
     this.boite.push(...ancien.boite);
     this.numeroEnvoi = ancien.numeroEnvoi;
     this.comptesDEssai.push(...ancien.comptesDEssai);
@@ -172,7 +175,7 @@ export class ServeurMemoire {
   }
 
   /** Les données de départ, puis les comptes d'essai (un admin et un compte par rôle déclaré). */
-  async demarrer(avecComptes = true): Promise<void> {
+  async demarrer(avecComptes = !this.options.comptesPartages, champsDeGroupe = this.champsDeGroupe()): Promise<void> {
     for (const depart of this.serveur.departs ?? []) {
       const stock = this.stockages.get(depart.donnee);
       const donnee = this.serveur.donnees.find((d) => d.nom === depart.donnee);
@@ -186,7 +189,8 @@ export class ServeurMemoire {
       for (const role of ['admin', ...(this.serveur.roles ?? [])]) {
         const email = `${slug(role)}@machine.humalis`;
         if (this.comptes.parEmail(email)) continue;
-        await this.comptes.creer(email, role, motDePasse, this.champsDeGroupeParDefaut());
+        // Un compte d'essai appartient aux groupes d'essai déclarés par le projet.
+        await this.comptes.creer(email, role, motDePasse, Object.fromEntries(champsDeGroupe.map((champ) => [champ, 'essai'])));
         this.comptesDEssai.push({ email, role, motDePasse });
       }
     }
@@ -196,12 +200,10 @@ export class ServeurMemoire {
   arreter(): void {
     if (this.minuteurTaches) clearInterval(this.minuteurTaches);
     this.minuteurTaches = undefined;
+    if (this.minuteur) clearTimeout(this.minuteur);
+    this.minuteur = undefined;
+    this.annonces.clear();
     for (const ecoute of this.ecoutes.values()) ecoute.clear();
-  }
-
-  /** Un compte d'essai appartient à un groupe d'essai : sans lui, une donnée séparée « par boutique » ne montrerait rien. */
-  private champsDeGroupeParDefaut(): Record<string, string> {
-    return Object.fromEntries(this.champsDeGroupe().map((champ) => [champ, 'essai']));
   }
 
   async creerCompteDEssai(email: string, role: string, motDePasse: string, champs: Record<string, unknown> = {}): Promise<Compte> {
@@ -211,7 +213,7 @@ export class ServeurMemoire {
   etat(): Etat {
     return {
       donnees: this.serveur.donnees.map((d) => ({ nom: d.nom, fiches: this.stock(d.nom).lister() })),
-      comptes: [...this.comptes.comptes.values()].filter((c) => !estFerme(c)).map((c) => ({ id: c.id, email: c.email, role: c.role, invitation: c.invitation === true, inscription: enAttente(c) })),
+      comptes: this.options.comptesPartages ? [] : [...this.comptes.comptes.values()].filter((c) => !estFerme(c)).map((c) => ({ id: c.id, email: c.email, role: c.role, invitation: c.invitation === true, inscription: enAttente(c) })),
       boite: [...this.boite],
       limites: this.limites,
       taches: (this.serveur.taches ?? []).map((t) => t.nom),
@@ -419,6 +421,11 @@ export class ServeurMemoire {
       }
       case 'refuser':
         throw new Refus(enTexte(this.valeur(i.message, e)));
+      case 'appelService':
+      case 'faireService':
+        throw new Refus(APPEL_SERVICE_INDISPONIBLE);
+      case 'signaler':
+        throw new Refus(MESSAGE_SERVICE_INDISPONIBLE);
       case 'creer': {
         const liee = this.donnee(i.donnee);
         const groupe = liee.par && i.groupeDe ? { [camel(liee.par)]: e.fiches.get(i.groupeDe)?.[camel(liee.par)] } : {};

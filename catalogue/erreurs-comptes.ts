@@ -1026,7 +1026,7 @@ export const ENTREES_ERREURS_COMPTES: readonly EntreeErreur[] = [
     serveur('donnee avis :', '    texte : texte', 'route "avis" :', '    tout le monde peut lire avis', '    connecte peut creer avis', '    seul admin peut modifier avis', '    seul admin peut supprimer avis'),
     'un visiteur sans compte peut'),
   e('deuxieme-serveur', 'avertissement', 'Deux services qui gardent chacun leurs comptes',
-    'Un projet peut avoir plusieurs services, mais un seul garde les comptes : les autres reconnaissent ses jetons. Les pages compilent quand même ; « humalis compile --cible serveur » refuse de produire ces services.',
+    'Un projet peut avoir plusieurs services, mais un seul garde les comptes : les autres reconnaissent ses jetons. Les pages compilent quand même. « humalis lancer » demande de désigner le service des comptes et « humalis compile --cible serveur » refuse de produire ces services.',
     'Écris dans l’autre service : comptes du serveur "…", avec le nom du service qui garde les comptes.',
     serveur('donnee avis :', '    texte : texte', 'route "avis" :', '    tout le monde peut lire avis', '    connecte peut creer avis', '    seul admin peut modifier avis', '    seul admin peut supprimer avis').replace('\npage "accueil"', 'serveur "journal" :\n    donnee note :\n        texte : texte\n    route "notes" :\n        seul admin peut lire note\n        seul admin peut modifier note\n\npage "accueil"'),
     serveur('donnee avis :', '    texte : texte', 'route "avis" :', '    tout le monde peut lire avis', '    connecte peut creer avis', '    seul admin peut modifier avis', '    seul admin peut supprimer avis'),

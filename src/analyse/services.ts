@@ -18,6 +18,7 @@ const adresse = (a: string) => a.replace(/^\/+|\/+$/g, '');
 
 /** Le projet est « en services » dès qu'un serveur écrit « comptes du serveur "…" ». */
 export const enServices = (serveurs: Serveur[]): boolean => serveurs.length > 1 && serveurs.some((s) => s.comptesDu !== undefined);
+export const COMPTES_INDEPENDANTS = 'gardent chacun leurs comptes';
 
 /** Le service qui garde les comptes : le seul sans « comptes du serveur ». */
 export const serviceDesComptes = (serveurs: Serveur[]): Serveur | undefined => (serveurs.length < 2 ? serveurs[0] : serveurs.filter((s) => !s.comptesDu).length === 1 ? serveurs.find((s) => !s.comptesDu) : undefined);
@@ -40,7 +41,7 @@ export function analyserServices(serveurs: Serveur[], diagnostics: Diagnostic[])
   if (!enServices(serveurs)) {
     const premier = serveurs[0]!;
     for (const s of serveurs.slice(1)) {
-      avertissement(`les serveurs « ${premier.nom} » (ligne ${premier.ligne}) et « ${s.nom} » gardent chacun leurs comptes : un seul service garde les comptes. Écrivez dans « ${s.nom} » : comptes du serveur "${premier.nom}"`, s.ligne);
+      avertissement(`les serveurs « ${premier.nom} » (ligne ${premier.ligne}) et « ${s.nom} » ${COMPTES_INDEPENDANTS} : un seul service garde les comptes. Écrivez dans « ${s.nom} » : comptes du serveur "${premier.nom}"`, s.ligne);
     }
     return;
   }

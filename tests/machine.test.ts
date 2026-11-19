@@ -1,3 +1,4 @@
+import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { Machine, type ReponseHttp } from '../src/machine/machine.js';
 import { programme } from './analyse/aide.js';
@@ -415,5 +416,149 @@ describe('la machine : tâches, paiement et ce qui n\'est pas simulé', () => {
     expect(resultat).toEqual({ ok: true });
     expect((await b.get(`/api/commandes/${c.id}`)).json).toMatchObject({ paye: true, statut: 'preparee' });
     expect(await machine.serveur!.marquerPaye('commandes', c.id)).toEqual({ ok: false, erreur: 'déjà payé' });
+  });
+});
+
+describe('la machine : projet en services', () => {
+  const COMPTES = programme(
+    'serveur "comptes" :',
+    '>roles lecteur et abonne',
+    '>donnee annonce :',
+    '>>texte : texte',
+    '>route "annonces" :',
+    '>>tout le monde peut lire annonce',
+    '>donnees de depart pour annonce :',
+    '>>texte "Bienvenue"',
+    '>route "equipe" :',
+    '>>seul admin peut lire comptes',
+  );
+  const CATALOGUE = programme(
+    'serveur "catalogue" :',
+    '>comptes du serveur "comptes"',
+    '>donnee serie :',
+    '>>titre : texte',
+    '>route "series" :',
+    '>>tout le monde peut lire serie',
+    '>>connecte peut creer serie',
+    '>donnees de depart pour serie :',
+    '>>titre "Hanami"',
+    '>tous les jours a 7 h :',
+    '>>pour chaque s dans serie ou titre est "Hanami" :',
+    '>>>changer s.titre par "Hanami, saison 2"',
+  );
+  const BIBLIOTHEQUE = programme(
+    'serveur "bibliotheque" :',
+    '>comptes du serveur "comptes"',
+    '>donnee favori par compte :',
+    '>>titre : texte',
+    '>route "favoris" :',
+    '>>connecte peut lire favori',
+    '>>connecte peut creer favori',
+  );
+  const SOURCE = [CATALOGUE, COMPTES, BIBLIOTHEQUE].join('\n\n');
+
+  it('sert les routes et les données de départ de chaque service', async () => {
+    const { machine } = await lancerMachine(SOURCE);
+    const b = navigateur(machine);
+    expect((await b.get('/api/annonces')).json).toMatchObject([{ texte: 'Bienvenue' }]);
+    expect((await b.get('/api/series')).json).toMatchObject([{ titre: 'Hanami' }]);
+    expect((await b.get('/api/favoris')).statut).toBe(401);
+    expect((await b.get('/api/series-inconnues')).statut).toBe(404);
+  });
+
+  it('partage une session et sépare les favoris par compte', async () => {
+    const { machine } = await lancerMachine(SOURCE);
+    const lecteur = navigateur(machine);
+    const membre = navigateur(machine);
+    const motDePasse = motDePasseAdmin(machine);
+    expect((await lecteur.seConnecter('lecteur@machine.humalis', motDePasse)).statut).toBe(200);
+    expect((await membre.seConnecter('abonne@machine.humalis', motDePasse)).statut).toBe(200);
+    expect((await lecteur.get('/api/equipe')).statut).toBe(403);
+    const creation = await lecteur.post('/api/favoris', { titre: 'Mon favori' });
+    expect(creation.statut).toBe(201);
+    const { id } = creation.json as { id: string };
+    expect((await lecteur.get(`/api/favoris/${id}`)).statut).toBe(200);
+    expect((await membre.get(`/api/favoris/${id}`)).statut).toBe(404);
+    expect((await membre.get('/api/favoris')).json).toEqual([]);
+    const jeton = lecteur.cookies.get('astratra_session')!;
+    expect((await lecteur.post('/auth/logout')).statut).toBe(200);
+    expect((await lecteur.appeler('GET', '/api/favoris', undefined, { authorization: `Bearer ${jeton}` })).statut).toBe(401);
+  });
+
+  it('reprend les fiches par nom de service et garde la session après réordonnancement', async () => {
+    const { machine } = await lancerMachine(SOURCE);
+    const b = navigateur(machine);
+    await b.seConnecter('lecteur@machine.humalis', motDePasseAdmin(machine));
+    const serie = await b.post('/api/series', { titre: 'Ajout' });
+    const favori = await b.post('/api/favoris', { titre: 'Mon favori' });
+    expect(serie.statut).toBe(201);
+    expect(favori.statut).toBe(201);
+    expect((await machine.charger([BIBLIOTHEQUE, CATALOGUE, COMPTES].join('\n\n'))).ok).toBe(true);
+    expect((await b.get('/api/series')).json).toMatchObject([{ titre: 'Hanami' }, serie.json]);
+    expect((await b.get('/api/favoris')).json).toEqual([favori.json]);
+    expect((await b.get('/auth/me')).statut).toBe(200);
+  });
+
+  it('réunit les données et les comptes d’essai dans le panneau', async () => {
+    const { machine } = await lancerMachine(SOURCE);
+    const b = navigateur(machine);
+    expect((await b.get('/__machine/etat.json')).json).toMatchObject({
+      donnees: expect.arrayContaining([
+        { service: 'comptes', nom: 'annonce', fiches: expect.any(Array) },
+        { service: 'catalogue', nom: 'serie', fiches: expect.any(Array) },
+        { service: 'bibliotheque', nom: 'favori', fiches: expect.any(Array) },
+      ]),
+      comptes: [{ email: 'admin@machine.humalis' }, { email: 'lecteur@machine.humalis' }, { email: 'abonne@machine.humalis' }],
+    });
+  });
+
+  it('lance la tâche du catalogue depuis le panneau', async () => {
+    const { machine } = await lancerMachine(SOURCE);
+    try {
+      const b = navigateur(machine);
+      const { taches } = (await b.get('/__machine/etat.json')).json as { taches: { service: string; nom: string }[] };
+      expect(taches).toEqual([{ service: 'catalogue', nom: expect.any(String) }]);
+      const [tache] = taches;
+      expect((await b.appeler('POST', `/__machine/taches/${encodeURIComponent(tache.nom)}`, { service: tache.service }, { 'x-humalis-machine': '1' })).json).toEqual({ ok: true });
+      expect((await b.get('/api/series')).json).toMatchObject([{ titre: 'Hanami, saison 2' }]);
+    } finally {
+      machine.arreter();
+    }
+  });
+
+  it('refuse les appels et signaux situés, et annule la modification qui précède un signal refusé', async () => {
+    const services = readFileSync(new URL('./serveur-services.humalis', import.meta.url), 'utf8').replace(
+      '            signaler "commande-validee" avec commande',
+      '        connecte peut faire "annoncer" sur commande :\n            changer commande.statut par "validee"\n            signaler "commande-validee" avec commande',
+    );
+    const machine = new Machine({
+      adresse: () => 'http://localhost:5173',
+      principal: 'app.humalis',
+      lire: (chemin) => chemin === 'services.humalis' ? services : undefined,
+    });
+    const resultat = await machine.charger('utiliser fichier "./services.humalis"\n');
+    expect(resultat.ok, machine.erreurs).toBe(true);
+    for (const instruction of ['envoyer requete vers "produits" du serveur', 'faire "reserver" sur produit du serveur', 'signaler "commande-validee" avec commande', 'quand le serveur "commandes" signale']) {
+      const ligne = services.split('\n').findIndex((texte) => texte.trimStart().startsWith(instruction)) + 1;
+      expect(machine.limites()).toContainEqual(expect.objectContaining({
+        fonction: expect.stringContaining(instruction),
+        emplacement: `services.humalis, ligne ${ligne}`,
+      }));
+    }
+    const b = navigateur(machine);
+    await b.seConnecter('client@machine.humalis', motDePasseAdmin(machine));
+    const { id } = (await b.post('/api/commandes', { produit: 'produit-1', quantite: 1 })).json as { id: string };
+    expect((await b.patch(`/api/commandes/faire/valider/${id}`)).json).toEqual({ erreur: "La machine n'exécute pas les appels entre services." });
+    expect((await b.patch(`/api/commandes/faire/annoncer/${id}`)).json).toEqual({ erreur: 'La machine ne transmet pas les messages entre services.' });
+    expect((await b.get(`/api/commandes/${id}`)).json).toMatchObject({ statut: 'ouverte' });
+  });
+
+  it('demande de désigner le gardien des comptes quand les blocs restent indépendants', async () => {
+    const machine = new Machine({ adresse: () => 'http://localhost:5173' });
+    const resultat = await machine.charger([COMPTES, CATALOGUE.replace('    comptes du serveur "comptes"\n', '')].join('\n\n'));
+    expect(resultat.ok).toBe(false);
+    expect(resultat.diagnostics).toContainEqual(expect.objectContaining({
+      ligne: expect.any(Number), gravite: 'erreur', message: expect.stringContaining('gardent chacun leurs comptes'),
+    }));
   });
 });

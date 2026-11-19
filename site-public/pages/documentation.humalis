@@ -108,8 +108,9 @@ page "documentation_1" dans "documentation" adresse "/documentation/installer-et
         code terminal :
             humalis lancer my-file.humalis
         texte "The Humalis machine (\"lancer\" means \"launch\") compiles the file in memory, serves it at `http://localhost:5173` (`--port` picks another port, `--ouvrir` opens the browser) and {accent "writes nothing to disk"}. Every time you save, the page changes in under a second and keeps the value of its variables as long as their declaration has not changed. A mistake shows over the page, with its file, its line and the code at fault; the last version that worked stays alive until you fix it."
-        texte "The `serveur` block runs too, in memory: data, routes, rights, roles, field rules, actions, summaries, starting data, real time, scheduled tasks, accounts and session. At start the machine creates a test account `admin@machine.humalis` and one per role (`gerant@machine.humalis`…); their password, drawn at random on every launch, is printed in the terminal. When you change the program, the data and the accounts stay. Everything is lost when you stop it."
+        texte "All `serveur` blocks run in memory: data, routes, rights, roles, field rules, actions, summaries, starting data, real time, scheduled tasks, accounts and session. At start the machine creates a test account `admin@machine.humalis` and one per role (`gerant@machine.humalis`…); their password, drawn at random on every launch, is printed in the terminal. When you change the program, the data and the accounts stay. Everything is lost when you stop it."
         texte "The panel at `http://localhost:5173/__machine` shows the test accounts (and creates more), the outbox, the data in memory, and what you start by hand."
+        texte "In a multi-service project, each route goes to the service that declares it. Signing in to the accounts service opens one session for the whole project. Each service keeps its own data when the program reloads."
         texte "{accent "What the machine does not do for real."} It never fakes it silently: the command says so at start, for what *your* file uses."
         tableau "In your file, What the machine does" :
             colonnes "In your file", "What the machine does"
@@ -119,6 +120,7 @@ page "documentation_1" dans "documentation" adresse "/documentation/installer-et
             rangee "PDF vouchers and documents, loyalty card, AI", "the route answers 501"
             rangee "Google or Apple sign-in", "\"not set up\", like a server without credentials"
             rangee "secret-token sources (gateways)", "501: the secrets stay on the real server"
+            rangee "calls and messages between services (`envoyer requete vers … du serveur …`, `faire … sur … du serveur …`, `signaler`)", "reported at startup with their file and line, and refused when reached"
             rangee "external components (`utiliser composant …`)", "refused with their line: the machine only runs Humalis, without npm. Use `humalis developper`"
         texte "The machine only listens on `localhost`. For a real project (npm, database, publishing), the next steps are still `humalis developper` and `humalis compile`."
         texte "The same machine runs in a browser: `dist/navigateur.js` exports `Machine` and `brancherApercu`, which show the app in an iframe through a Service Worker (`SERVICE_WORKER_JS`, to serve at the site root). This is what the site's playground uses."
@@ -139,7 +141,7 @@ page "documentation_1" dans "documentation" adresse "/documentation/installer-et
         code terminal :
             humalis lancer mon-fichier.humalis
         texte "La machine Humalis compile le fichier en mémoire, l'ouvre à l'adresse `http://localhost:5173` (`--port` en choisit une autre, `--ouvrir` ouvre le navigateur) et {accent "n'écrit rien sur le disque"}. À chaque enregistrement, la page change en moins d'une seconde, et garde la valeur de ses variables tant que leur déclaration n'a pas changé. Une faute s'affiche par-dessus la page, avec son fichier, sa ligne et le code en cause ; la dernière version qui marchait reste vivante jusqu'à ce que tu corriges."
-        texte "Le bloc `serveur` tourne lui aussi, en mémoire : données, routes, droits, rôles, règles de champ, actions, résumés, données de départ, temps réel, tâches planifiées, comptes et session. La machine crée au démarrage un compte d'essai `admin@machine.humalis` et un compte par rôle (`gerant@machine.humalis`…) ; leur mot de passe, tiré au hasard à chaque lancement, est dit dans le terminal. Quand tu modifies le programme, les données et les comptes restent. Tout est perdu à l'arrêt."
+        texte "Les blocs `serveur` tournent eux aussi, en mémoire : données, routes, droits, rôles, règles de champ, actions, résumés, données de départ, temps réel, tâches planifiées, comptes et session. La machine crée au démarrage un compte d'essai `admin@machine.humalis` et un compte par rôle (`gerant@machine.humalis`…) ; leur mot de passe, tiré au hasard à chaque lancement, est dit dans le terminal. Dans un projet en services, chaque route est servie par le service qui la déclare, et la connexion au service des comptes vaut pour l'ensemble du projet. Quand tu modifies le programme, chaque service garde ses données et les sessions restent ouvertes. Tout est perdu à l'arrêt."
         texte "Le panneau `http://localhost:5173/__machine` montre les comptes d'essai (et en crée), la boîte d'envoi, les données en mémoire, et ce qui se lance à la main."
         texte "{accent "Ce que la machine ne fait pas pour de vrai."} Elle ne l'imite jamais en silence : la commande le dit au démarrage, pour ce que *ton* fichier emploie."
         tableau "Dans ton fichier, Ce que fait la machine" :
@@ -150,6 +152,7 @@ page "documentation_1" dans "documentation" adresse "/documentation/installer-et
             rangee "bons et documents PDF, carte de fidélité, IA", "la route répond 501"
             rangee "connexion Google ou Apple", "« pas réglée », comme un serveur sans identifiants"
             rangee "sources à jeton secret (passerelles)", "501 : les secrets restent dans le vrai serveur"
+            rangee "appels et messages entre services (`envoyer requete vers … du serveur …`, `faire … sur … du serveur …`, `signaler`)", "annoncés au démarrage avec leur fichier et leur ligne. Leur exécution est refusée"
             rangee "composants externes (`utiliser composant …`)", "refusés avec leur ligne : la machine ne lance que du Humalis, sans npm. Utilise `humalis developper`"
         texte "La machine n'écoute que `localhost`. Pour un vrai projet (npm, base de données, publication), la suite reste `humalis developper` puis `humalis compile`."
         texte "La même machine tourne dans un navigateur : `dist/navigateur.js` exporte `Machine` et `brancherApercu`, qui montrent l'application dans une iframe grâce à un Service Worker (`SERVICE_WORKER_JS`, à servir à la racine du site). C'est ce que le bac à sable du site utilisera."
@@ -5871,7 +5874,7 @@ page "documentation_32" dans "documentation" adresse "/documentation/commandes" 
             rangee "`humalis nouveau <name>`", "creates a project"
             rangee "`humalis --version`", "shows the installed version (`humalis --help`: the usage)"
             rangee "`humalis developper`", "runs the site and recompiles it on every save"
-            rangee "`humalis lancer <file>`", "runs a file right away, in memory, with its server, installing nothing"
+            rangee "`humalis lancer <file>`", "runs a file right away, in memory, with all its services, installing nothing"
             rangee "`humalis compile <file> --cible <target> --sortie <folder>`", "generates a target's project"
             rangee "`humalis compile <file> --cible web --composants <folder>`", "generates React components to import elsewhere"
             rangee "`humalis compile <file> --cible serveur --sortie <folder> --service <name>`", "in a project in services, produces only that service"
@@ -5935,7 +5938,7 @@ page "documentation_32" dans "documentation" adresse "/documentation/commandes" 
             rangee "`humalis nouveau <nom>`", "crée un projet"
             rangee "`humalis --version`", "affiche la version installée (`humalis --aide` : le mode d'emploi)"
             rangee "`humalis developper`", "lance le site et le recompile à chaque enregistrement"
-            rangee "`humalis lancer <fichier>`", "fait tourner un fichier tout de suite, en mémoire, avec son serveur, sans rien installer"
+            rangee "`humalis lancer <fichier>`", "fait tourner un fichier tout de suite, en mémoire, avec tous ses services, sans rien installer"
             rangee "`humalis compile <fichier> --cible <cible> --sortie <dossier>`", "produit le projet d'une cible"
             rangee "`humalis compile <fichier> --cible web --composants <dossier>`", "produit des composants React à importer ailleurs"
             rangee "`humalis compile <fichier> --cible serveur --sortie <dossier> --service <nom>`", "dans un projet en services, ne produit que ce service"

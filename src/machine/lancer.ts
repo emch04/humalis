@@ -149,22 +149,29 @@ export async function demarrer(fichier: string, options: OptionsLancer): Promise
   });
   let port: number;
   try { port = await ecouter(serveur, options.port); }
-  catch (e) { dire((e as Error).message); return undefined; }
+  catch (e) { machine.arreter(); dire((e as Error).message); return undefined; }
   adresse = `http://localhost:${port}`;
   if (port !== options.port) dire(`Le port ${options.port} est pris : la machine écoute sur ${port}.`);
 
   if (premier) {
-    const etat = machine.serveur;
+    const serveurDesComptes = machine.serveur;
+    const services = machine.nomsDesServices();
     dire(`\nHumalis tourne sur ${adresse}   (panneau : ${adresse}/__machine)`);
-    if (etat) {
-      dire('Le serveur du programme tourne en mémoire (données, droits, comptes) : tout est perdu à l\'arrêt.');
-      if (etat.comptesDEssai.length > 0) {
-        dire(`Comptes d'essai (mot de passe : ${etat.comptesDEssai[0].motDePasse}) :`);
-        for (const c of etat.comptesDEssai) dire(`  ${c.email}  (${c.role})`);
+    if (serveurDesComptes) {
+      if (services.length > 1) {
+        dire(`Les services ${services.map((nom) => `« ${nom} »`).join(', ')} tournent en mémoire. « ${serveurDesComptes.serveur.nom} » garde les comptes du projet. Tout est perdu à l'arrêt.`);
+      } else dire('Le serveur du programme tourne en mémoire (données, droits, comptes) : tout est perdu à l\'arrêt.');
+      if (serveurDesComptes.comptesDEssai.length > 0) {
+        dire(`Comptes d'essai (mot de passe : ${serveurDesComptes.comptesDEssai[0].motDePasse}) :`);
+        for (const c of serveurDesComptes.comptesDEssai) dire(`  ${c.email}  (${c.role})`);
       }
-      if (etat.limites.length > 0) {
+      const limites = machine.limites();
+      if (limites.length > 0) {
         dire('Ce que la machine ne fait pas pour de vrai :');
-        for (const l of etat.limites) dire(`  - ${l.fonction} : ${l.explication}`);
+        for (const l of limites) {
+          const contexte = [l.service, l.emplacement].filter(Boolean).join(', ');
+          dire(`  - ${contexte ? `${contexte} : ` : ''}${l.fonction} : ${l.explication}`);
+        }
       }
     }
     dire('Enregistrez le fichier : la page change toute seule. Ctrl+C pour arrêter.');
@@ -195,7 +202,7 @@ export async function demarrer(fichier: string, options: OptionsLancer): Promise
     adresse,
     arreter: () => new Promise<void>((fin) => {
       clearInterval(minuteur);
-      machine.serveur?.arreter();
+      machine.arreter();
       serveur.closeAllConnections();
       serveur.close(() => fin());
     }),
