@@ -191,6 +191,11 @@ quand l'utilisateur clique sur "Ouvrir le profil" :
 bouton "E" avec description "Ouvrir le profil"
 ```
 
+### Bouton qui mène à une page | Button that goes to a page
+```humalis page
+bouton "Reprendre" vers "contact"
+```
+
 ### Bouton désactivé, toujours ou selon une condition | Disabled button, always or depending on a condition
 ```humalis page
 bouton "Payer" avec desactive si panier est vide

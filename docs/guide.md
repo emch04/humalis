@@ -353,6 +353,24 @@ Un lien mène à une page (`vers "a_propos"`) ou à une adresse web
 (`vers "https://exemple.fr"`). Un bouton déclenche une action (voir les
 [événements](#14-les-événements)).
 
+Un bouton peut aussi mener à une page, comme un lien, avec les mêmes
+paramètres : c'est un vrai bouton, qui fait `rediriger vers` quand on clique.
+Dans un formulaire, il mène à la page au lieu d'envoyer le formulaire. Il n'a
+pas alors d'autre événement de clic.
+
+```humalis
+page "accueil" :
+    titre "Accueil"
+    bouton "Reprendre" vers "lecteur"
+    bouton "Tome 3" vers "tome" avec id 3
+
+page "lecteur" :
+    titre "Lecteur"
+
+page "tome" avec parametre id :
+    titre "Tome {id}"
+```
+
 Sans guillemets, `vers` lit l'adresse dans une variable ou dans le champ d'une
 fiche :
 

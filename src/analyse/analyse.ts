@@ -1466,6 +1466,8 @@ class AnalysePage {
     // « vers "https://wa.me/…?text={message}" » : les {…} d'une adresse externe lisent les variables de la page.
     if (element.cible !== undefined && element.cibleParties && !lireCible(element.cible).externe) {
       this.erreur(`les {…} ne s'écrivent que dans une adresse externe (https://…, mailto:, tel:) ; pour une page, écrivez vers "page" avec un paramètre.`, element.ligne);
+    } else if (element.cible !== undefined && element.element !== 'lien' && element.element !== 'bouton') {
+      this.erreur(`« vers "${element.cible}" » s'applique à un lien ou à un bouton, pas à un ${element.element}.`, element.ligne);
     } else if (element.cible !== undefined) {
       this.pageCible(element.cible, element.ligne);
       const lue = lireCible(element.cible);
@@ -1973,6 +1975,11 @@ class AnalysePage {
         return vu?.noeud.element === 'avatar' && vu.nom === undefined;
       })) {
         this.erreur('un avatar se clique par son nom : écrivez avatar "…" avec nom "Ouvrir le profil", puis quand l\'utilisateur clique sur "Ouvrir le profil".', evenement.ligne);
+      }
+      // « bouton "Reprendre" vers "lecteur" » a déjà son clic : il mène à la page.
+      const versUnePage = evenement.genre === 'clic' ? (this.resultat.cibles.get(evenement) ?? []).map((id) => this.elements.parId(id)?.noeud).find((n) => n?.element === 'bouton' && n.cible !== undefined) : undefined;
+      if (versUnePage) {
+        this.erreur(`le bouton « ${evenement.cible} » mène déjà à une page (vers "…") : retirez « vers », et écrivez rediriger vers "…" à la fin de l'événement.`, evenement.ligne);
       }
     }
 

@@ -181,6 +181,10 @@ page "antiseche" a l'adresse "/antiseche" :
                     code humalis :
                         bouton "E" avec description "Ouvrir le profil"
                 bloc avec style "aide-entree" :
+                    texte "Bouton qui mène à une page" en anglais "Button that goes to a page" avec style "aide-besoin"
+                    code humalis :
+                        bouton "Reprendre" vers "contact"
+                bloc avec style "aide-entree" :
                     texte "Bouton désactivé, toujours ou selon une condition" en anglais "Disabled button, always or depending on a condition" avec style "aide-besoin"
                     code humalis :
                         bouton "Payer" avec desactive si panier est vide

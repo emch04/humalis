@@ -654,6 +654,8 @@ export const CODES: Record<string, string> = {
   "paquet-version": "HUM-0596",
   "style-natif-sans-plateforme": "HUM-0597",
   "avatar-clic-sans-nom": "HUM-0801",
+  "bouton-vers-et-clic": "HUM-0802",
+  "vers-hors-lien-bouton": "HUM-0803",
   "langues-deux-blocs": "HUM-0259",
   "langues-apres-les-pages": "HUM-0260",
   "langues-ligne-invalide": "HUM-0598",

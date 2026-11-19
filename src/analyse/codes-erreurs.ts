@@ -786,6 +786,8 @@ export const CODES_DES_GABARITS: readonly (readonly [string, string])[] = [
   ["la source «…» n'est pas en cache : écrivez «…» dans la source, ou retirez «…».", "HUM-0799"],
   ["la route «…» n'est pas en cache : écrivez «…» dans la route, ou retirez «…».", "HUM-0800"],
   ["un avatar se clique par son nom : écrivez avatar \"…\" avec nom \"…\", puis quand l'utilisateur clique sur \"…\".", "HUM-0801"],
+  ["le bouton «…» mène déjà à une page (vers \"…\") : retirez «…», et écrivez rediriger vers \"…\" à la fin de l'événement.", "HUM-0802"],
+  ["«…» s'applique à un lien ou à un bouton, pas à un texte.", "HUM-0803"],
 ];
 
 export const CODES_DES_MOTIFS: readonly (readonly [string, string])[] = [
@@ -1087,6 +1089,7 @@ export const CODES_DES_MOTIFS: readonly (readonly [string, string])[] = [
   ["les réseaux sociaux la montrent mal", "HUM-0773"],
   ["on écrit la durée après « pendant »", "HUM-0792"],
   ["aucune route ni source ne s'appelle", "HUM-0798"],
+  ["s'applique à un lien ou à un bouton", "HUM-0803"],
   ["ne s'utilise que dans un événement", "HUM-0077"],
   ["ne s'utilise que dans un événement", "HUM-0077"],
   ["ne s'utilise que dans un événement", "HUM-0077"],
@@ -1521,6 +1524,7 @@ export const CODES_DES_MOTIFS: readonly (readonly [string, string])[] = [
   ["on signale une fiche", "HUM-0713"],
   ["le fichier de police", "HUM-0775"],
   ["au moins une seconde", "HUM-0793"],
+  ["mène déjà à une page", "HUM-0802"],
   ["accolade non fermée", "HUM-0029"],
   ["compare des nombres", "HUM-0068"],
   ["attend vrai ou faux", "HUM-0070"],

@@ -526,9 +526,24 @@ class Construction {
 
     for (const instruction of instructions) {
       switch (instruction.type) {
-        case 'Element':
-          noeuds.push(instruction.element === 'marqueur' ? this.marqueur(instruction) : this.element(instruction));
+        case 'Element': {
+          const noeud = instruction.element === 'marqueur' ? this.marqueur(instruction) : this.element(instruction);
+          noeuds.push(noeud);
+          // « bouton "Reprendre" vers "lecteur" » : un clic qui fait « rediriger vers "lecteur" », avec ses paramètres.
+          if (instruction.element === 'bouton' && instruction.cible !== undefined && noeud.type === 'element') {
+            gestionnaires.push({
+              declencheur: 'clic',
+              cibles: [noeud.id],
+              actions: [{
+                type: 'navigation',
+                ecran: { type: 'texte', parties: [{ texte: instruction.cible }] },
+                ...(instruction.arguments?.length ? { arguments: instruction.arguments.map((a) => ({ nom: a.nom, valeur: this.valeur(a.valeur) })) } : {}),
+              }],
+              ligne: instruction.ligne,
+            });
+          }
           break;
+        }
 
         case 'Graphique':
           noeuds.push(graphiqueDe(instruction, `graphique-${ligneLocale(instruction.ligne)}`, (e) => this.valeur(e), this.analyse.couleursTheme, {

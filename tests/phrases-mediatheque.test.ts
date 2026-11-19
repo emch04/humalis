@@ -99,3 +99,61 @@ describe('« quand l’utilisateur clique sur » un avatar qui a un nom', () => 
     expect(erreurs(sansNom)).toEqual(['4 : un avatar se clique par son nom : écrivez avatar "…" avec nom "Ouvrir le profil", puis quand l\'utilisateur clique sur "Ouvrir le profil".']);
   });
 });
+
+describe('« bouton "Reprendre" vers "lecteur" »', () => {
+  const source = programme(
+    'page "accueil" :',
+    '>titre "Accueil"',
+    '>variable tomes = [3, 4]',
+    '>bouton "Reprendre" vers "lecteur"',
+    '>pour chaque t dans tomes :',
+    '>>bouton "Lire" vers "tome" avec id t',
+    '',
+    'page "lecteur" :',
+    '>titre "Lecteur"',
+    '',
+    'page "tome" avec parametre id :',
+    '>titre "Tome"',
+  );
+
+  it('mène à la page, avec ses paramètres, sur chaque cible', () => {
+    const c = cibles(source);
+    for (const code of [c.web, c.bureau]) {
+      expect(code).toContain('<button type="button" data-humalis="bouton_reprendre" onClick={quandCliqueReprendre}>Reprendre</button>');
+      expect(code).toContain('<button type="button" data-humalis="bouton_lire" onClick={() => quandCliqueLire(t)}>Lire</button>');
+    }
+    expect(c.web).toContain("naviguer('/lecteur');");
+    expect(c.web).toContain('naviguer(`/tome/${encodeURIComponent(String(t))}`);');
+    expect(c.statique).toContain("creer('button', { type: 'button', 'data-humalis': 'bouton_reprendre', onclick: quandCliqueReprendre }, 'Reprendre')");
+    expect(c.statique).toContain("location.assign('lecteur.html');");
+    expect(c.moteur).toContain("ecouter(r[0], 'click', quandCliqueReprendre);");
+    expect(c.moteur).toContain("naviguer('/lecteur');");
+    expect(c.apple).toContain('Button { quandCliqueReprendre() } label: {');
+    expect(c.apple).toContain('Routeur.commun.aller(.lecteur)');
+    expect(c.apple).toContain('Routeur.commun.aller(.tome(id: texteDe(t_)))');
+    expect(c.android).toContain('Button(onClick = { portee.launch { quandCliqueReprendre() } }) {');
+    expect(c.android).toContain('allerVers(nav, "lecteur")');
+    expect(c.windows).toContain('UI.Bouton(() => "Reprendre", () => QuandCliqueBoutonReprendre(), "bouton_reprendre")');
+    expect(c.windows).toContain('Routeur.Aller("tome", new Arguments { ["id"] = t });');
+  });
+
+  it('dans un formulaire, il mène à la page au lieu d’envoyer le formulaire', () => {
+    const web = cibles(programme('page "accueil" :', '>titre "Accueil"', '>formulaire "f" :', '>>champ "Nom"', '>>bouton "Annuler" vers "lecteur"', '>>bouton "Envoyer"', '>quand le formulaire "f" est soumis :', '>>afficher "Merci"', '', 'page "lecteur" :', '>titre "Lecteur"')).web;
+    expect(web).toContain('<button type="button" data-humalis="bouton_annuler" onClick={quandCliqueAnnuler}>Annuler</button>');
+  });
+
+  it('vérifie la page et ses paramètres comme un lien', () => {
+    expect(erreurs(programme('page "accueil" :', '>titre "Accueil"', '>bouton "Reprendre" vers "lecteur"')).join('\n') + compiler(programme('page "accueil" :', '>titre "Accueil"', '>bouton "Reprendre" vers "lecteur"')).diagnostics.map((d) => d.message).join('\n')).toContain('la page « lecteur » n\'existe pas');
+    expect(erreurs(programme('page "accueil" :', '>titre "Accueil"', '>bouton "Lire" vers "tome"', '', 'page "tome" avec parametre id :', '>titre "Tome"')).join('\n')).toContain('id');
+  });
+
+  it('n’a pas en plus son propre clic', () => {
+    expect(erreurs(programme('page "accueil" :', '>titre "Accueil"', '>bouton "Reprendre" vers "lecteur"', '>quand l\'utilisateur clique sur "Reprendre" :', '>>afficher "a"', '', 'page "lecteur" :', '>titre "Lecteur"')))
+      .toEqual(['4 : le bouton « Reprendre » mène déjà à une page (vers "…") : retirez « vers », et écrivez rediriger vers "…" à la fin de l\'événement.']);
+  });
+
+  it('« vers » ne vaut que pour un lien ou un bouton', () => {
+    expect(erreurs(programme('page "accueil" :', '>titre "Accueil" vers "lecteur"', '', 'page "lecteur" :', '>titre "Lecteur"')))
+      .toEqual(['2 : « vers "lecteur" » s\'applique à un lien ou à un bouton, pas à un titre.']);
+  });
+});

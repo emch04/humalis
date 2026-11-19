@@ -362,6 +362,24 @@ A link (`lien`) goes to a page (`vers "about"`) or to a web address
 (`vers "https://example.com"`). A button (`bouton`) triggers an action (see
 [events](#14-events)).
 
+A button can also go to a page, like a link, with the same parameters: it is a
+real button that does `rediriger vers` (redirect) when clicked. Inside a form,
+it goes to the page instead of sending the form. It then has no other click
+event.
+
+```humalis
+page "home" :
+    titre "Home"
+    bouton "Resume" vers "reader"
+    bouton "Volume 3" vers "volume" avec id 3
+
+page "reader" :
+    titre "Reader"
+
+page "volume" avec parametre id :
+    titre "Volume {id}"
+```
+
 Without quotes, `vers` reads the address from a variable or from a field of a
 record (`fiche`):
 
