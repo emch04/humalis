@@ -3901,6 +3901,21 @@ progress bar (`suivi dans upload`).
 `avec icone "photo"` shows the icon alone on the button; the label is still
 read by screen readers and shown on hover.
 
+`accepte` knows `images`, `audio`, `videos`, `pdf` and `documents`. For other
+files, write their extensions in quotes, with their dot: the file is then
+recognised by its name, and `f.type` gives its extension (`cbz`). Both can be
+mixed: `accepte images ou ".heic"`. An extension that could carry script
+(`.svg`, `.html`, `.js`…) is refused.
+
+```humalis
+page "import" :
+    variable volumes = []
+    titre "Import volumes"
+    fichier "Choose volumes" dans volumes accepte ".cbz", ".cbr", ".pdf" avec plusieurs
+    pour chaque v dans volumes :
+        texte v.nom
+```
+
 ---
 
 ## 26. Charts

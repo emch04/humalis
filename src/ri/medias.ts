@@ -6,7 +6,7 @@
 import { contenuBinaire } from '../cibles/binaire.js';
 import type { Element, Expression, Style } from '../parser/ast.js';
 import { normaliser } from '../lexer/motsCles.js';
-import { aUnApercu, famillesAcceptees, FAMILLES_FICHIER } from '../analyse/fichiers.js';
+import { aUnApercu, extensionsAcceptees, famillesAcceptees, FAMILLES_FICHIER } from '../analyse/fichiers.js';
 import type { ChoixFichier } from '../parser/ast.js';
 import type { Application, ChoixFichierRI, ImageRI, NoeudVue, Valeur } from './types.js';
 
@@ -105,7 +105,11 @@ export function copiesDesMedias(medias: Map<string, InfoMedia> | undefined, doss
 export function choixFichierDe(choix: ChoixFichier): ChoixFichierRI {
   return {
     variable: choix.variable,
-    familles: famillesAcceptees(choix).map((nom) => ({ nom, mime: FAMILLES_FICHIER[nom].mime })),
+    familles: [
+      ...famillesAcceptees(choix).map((nom) => ({ nom, mime: FAMILLES_FICHIER[nom].mime })),
+      // « accepte ".cbz", ".cbr" » : une famille de plus, reconnue au nom du fichier.
+      ...(extensionsAcceptees(choix).length > 0 ? [{ nom: 'extensions', mime: [], extensions: extensionsAcceptees(choix) }] : []),
+    ],
     ...(choix.octets !== undefined ? { octets: choix.octets } : {}),
     plusieurs: choix.plusieurs === true,
     apercu: aUnApercu(choix),

@@ -3833,6 +3833,21 @@ de progression (`suivi dans envoi`).
 `avec icone "photo"` montre une icône seule sur le bouton ; le libellé reste
 lu par les lecteurs d'écran et s'affiche au survol.
 
+`accepte` connaît `images`, `audio`, `videos`, `pdf` et `documents`. Pour
+d'autres fichiers, écrivez leurs extensions entre guillemets, avec leur point :
+le fichier se reconnaît alors à son nom, et `f.type` donne son extension
+(`cbz`). On peut mêler les deux : `accepte images ou ".heic"`. Une extension
+qui pourrait porter du script (`.svg`, `.html`, `.js`…) est refusée.
+
+```humalis
+page "import" :
+    variable tomes = []
+    titre "Importer des tomes"
+    fichier "Choisir des tomes" dans tomes accepte ".cbz", ".cbr", ".pdf" avec plusieurs
+    pour chaque t dans tomes :
+        texte t.nom
+```
+
 ---
 
 ## 26. Les graphiques

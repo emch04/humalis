@@ -688,8 +688,10 @@ export class GenerateurBloc implements HoteActions {
           this.refuser(`« fichier … dans ${f?.variable ?? '?'} » : la variable doit être une variable de la page,`);
           return undefined;
         }
-        const familles = `new (string, string[])[] { ${f.familles.map((fa) => `(${chaineCs(fa.nom)}, new[] { ${fa.mime.map(chaineCs).join(', ')} })`).join(', ')} }`;
-        code = `Fichiers.Choix(() => ${this.x.enTexte(n.contenu)}, ${lieu.signal}, ${familles}${f.octets !== undefined ? `, octets: ${f.octets}` : ''}${f.plusieurs ? ', plusieurs: true' : ''}${f.apercu ? '' : ', apercu: false'}, id: ${chaineCs(n.id)})`;
+        const familles = `new (string, string[])[] { ${f.familles.filter((fa) => !fa.extensions).map((fa) => `(${chaineCs(fa.nom)}, new[] { ${fa.mime.map(chaineCs).join(', ')} })`).join(', ')} }`;
+        // « accepte ".cbz", ".cbr" » : vérifiées au nom du fichier.
+        const extensions = f.familles.flatMap((fa) => fa.extensions ?? []);
+        code = `Fichiers.Choix(() => ${this.x.enTexte(n.contenu)}, ${lieu.signal}, ${familles}${f.octets !== undefined ? `, octets: ${f.octets}` : ''}${f.plusieurs ? ', plusieurs: true' : ''}${f.apercu ? '' : ', apercu: false'}, id: ${chaineCs(n.id)}${extensions.length ? `, extensions: new[] { ${extensions.map(chaineCs).join(', ')} }` : ''})`;
         break;
       }
       case 'etoiles':

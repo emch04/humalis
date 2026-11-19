@@ -1551,7 +1551,7 @@ export class GenerateurPage implements HotePage {
     const choix = noeud.fichier!;
     const lue = this.portee.variables.get(choix.variable);
     if (!lue) return this.refuser(noeud.ligne, `« fichier dans ${choix.variable} » : cette variable est inconnue ici`);
-    const familles = `[${choix.familles.map((f) => `FamilleFichier(nom: ${chaineSwift(f.nom)}, mime: [${f.mime.map(chaineSwift).join(', ')}])`).join(', ')}]`;
+    const familles = `[${choix.familles.map((f) => `FamilleFichier(nom: ${chaineSwift(f.nom)}, mime: [${f.mime.map(chaineSwift).join(', ')}]${f.extensions ? `, extensions: [${f.extensions.map(chaineSwift).join(', ')}]` : ''})`).join(', ')}]`;
     const lien = `Binding(get: { ${lue.code} }, set: { ${lue.code} = $0 })`;
     e.ligne(`ChoixFichierHumalis(libelle: ${this.valeurs.enTexte(noeud.contenu)}, ${choix.plusieurs ? 'liste' : 'fichier'}: ${lien}, familles: ${familles}${choix.octets !== undefined ? `, maximum: ${choix.octets}` : ''}, apercu: ${choix.apercu})`);
     this.modifieurs(e, noeud.options, 'bloc', [id]);

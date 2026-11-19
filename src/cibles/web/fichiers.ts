@@ -17,7 +17,7 @@ export interface FichierChoisi {
   nom: string;
   /** En octets. */
   taille: number;
-  /** Un mot : image, audio, video, pdf, document ou fichier. */
+  /** Un mot : image, audio, video, pdf, document ou fichier ; avec « accepte ".cbz" », l'extension (cbz). */
   type: string;
   /** Une adresse locale pour l'afficher (images, sons, vidéos), sinon null. */
   apercu: string | null;
@@ -27,6 +27,8 @@ export interface FichierChoisi {
 interface Famille {
   nom: string;
   mime: string[];
+  /** « accepte ".cbz", ".cbr" » : reconnues au nom du fichier. */
+  extensions?: string[];
 }
 
 interface Proprietes {
@@ -76,6 +78,11 @@ const REFUS_DE_TYPE: Record<string, string> = {
   documents: 'un document',
 };
 
+/** « .cbz » : l'extension du nom, en minuscules (vide sans point). */
+const extensionDe = (nom: string) => (/\\.[^./\\\\]+$/.exec(nom)?.[0] ?? '').toLowerCase();
+/** « un fichier .cbz, .cbr ou .pdf » : le refus d'une famille d'extensions. */
+const refusDe = (f: Famille) => (f.extensions ? 'un fichier ' + f.extensions.join(', ').replace(/, ([^,]*)$/, ' ou $1') : REFUS_DE_TYPE[f.nom]);
+
 /** Le choix d'un fichier : un bouton natif, un aperçu, et un message si le fichier ne convient pas. */
 export default function ChoixFichier({ libelle, valeur, onChange, familles, maximum, plusieurs, apercu, icone, className }: Proprietes) {
   const id = useId();
@@ -100,14 +107,17 @@ export default function ChoixFichier({ libelle, valeur, onChange, familles, maxi
         continue;
       }
       const mime = await typeLu(fichier);
-      const famille = familles.find((f) => f.mime.includes(mime));
+      const extension = extensionDe(fichier.name);
+      const famille = familles.find((f) => f.mime.includes(mime) || (extension !== '' && f.extensions?.includes(extension)));
       if (familles.length > 0 && !famille) {
-        refus.push(\`\${sujet} n'est pas \${familles.map((f) => REFUS_DE_TYPE[f.nom]).join(' ni ')}.\`);
+        refus.push(\`\${sujet} n'est pas \${familles.map(refusDe).join(' ni ')}.\`);
         continue;
       }
       const adresse = apercu && /^(image|audio|video)\\//.test(mime) ? URL.createObjectURL(fichier) : null;
       if (adresse) apercus.current.push(adresse);
-      gardes.push({ nom: fichier.name, taille: fichier.size, type: famille ? MOTS[famille.nom] : mime.startsWith('image/') ? 'image' : 'fichier', apercu: adresse, brut: fichier });
+      // Une famille d'extensions donne l'extension pour type (« cbz »).
+      const type = famille?.extensions ? extension.slice(1) : famille ? MOTS[famille.nom] : mime.startsWith('image/') ? 'image' : 'fichier';
+      gardes.push({ nom: fichier.name, taille: fichier.size, type, apercu: adresse, brut: fichier });
     }
     // Un fichier refusé n'est pas gardé : la variable reste vide.
     setErreur(refus.join(' '));
@@ -121,7 +131,7 @@ export default function ChoixFichier({ libelle, valeur, onChange, familles, maxi
         id={id}
         type="file"
         className="humalis-fichier-entree"
-        accept={familles.flatMap((f) => f.mime).join(',') || undefined}
+        accept={familles.flatMap((f) => [...f.mime, ...(f.extensions ?? [])]).join(',') || undefined}
         multiple={plusieurs}
         aria-describedby={erreur ? \`\${id}-erreur\` : undefined}
         onChange={(evenement) => {

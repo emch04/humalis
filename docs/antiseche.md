@@ -236,6 +236,11 @@ progression stock avec pourcentage et maximum 100
 fichier "Choisir une photo" dans photo accepte images avec maximum 5 Mo
 ```
 
+### Choisir un fichier par son extension | Choose a file by its extension
+```humalis page
+fichier "Choisir un tome" dans photo accepte ".cbz", ".cbr", ".pdf"
+```
+
 ## Les formulaires | Forms | formulaires
 
 ### Un formulaire complet | A complete form

@@ -1463,6 +1463,8 @@ export interface ChoixFichier {
   variable: string;
   /** Les mots de « accepte » (images, audio, videos, pdf, documents), sans accent ; vide : tout fichier. */
   accepte: string[];
+  /** « accepte ".cbz", ".cbr" » : des extensions au choix, telles qu'écrites (vérifiées par l'analyse). */
+  extensions?: string[];
   /** « maximum 5 Mo », en octets. */
   octets?: number;
   plusieurs?: boolean;

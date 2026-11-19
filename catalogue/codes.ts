@@ -331,6 +331,8 @@ export const CODES: Record<string, string> = {
   "fichier-libelle-vide": "HUM-0305",
   "fichier-svg": "HUM-0306",
   "fichier-type-inconnu": "HUM-0307",
+  "fichier-extension-sans-point": "HUM-0804",
+  "fichier-extension-script": "HUM-0805",
   "fichier-taille-nulle": "HUM-0308",
   "fichier-sans-accepte": "HUM-0309",
   "fichier-non-garde": "HUM-0310",

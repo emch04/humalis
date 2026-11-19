@@ -271,15 +271,19 @@ private val REFUS_DES_FAMILLES = mapOf("images" to "une image", "audio" to "un s
 private fun ecrireTaille(octets: Double) = formaterTaille(octets, if (octets >= 1048576) "Mo" else "Ko")
 
 /** Un fichier choisi, copié dans l'application : ce que la page peut lire (nom, taille, type, apercu). */
-private fun recevoir(adresse: Uri, familles: List<Pair<String, List<String>>>, maximum: Double?, apercu: Boolean, seul: Boolean, refus: MutableList<String>): Map<String, Any?>? {
+private fun recevoir(adresse: Uri, familles: List<Pair<String, List<String>>>, extensions: List<String>, maximum: Double?, apercu: Boolean, seul: Boolean, refus: MutableList<String>): Map<String, Any?>? {
     val resolveur = Appli.contexte.contentResolver
     var nom = "fichier"
     resolveur.query(adresse, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)?.use { if (it.moveToFirst()) nom = it.getString(0) ?: nom }
     val sujet = if (seul) "Ce fichier" else nom
     val mime = resolveur.getType(adresse) ?: MimeTypeMap.getSingleton().getMimeTypeFromExtension(nom.substringAfterLast('.', "").lowercase()) ?: "application/octet-stream"
     val famille = familles.firstOrNull { (_, types) -> types.any { it == mime || (it.endsWith("/*") && mime.startsWith(it.dropLast(1))) } }
-    if (familles.isNotEmpty() && famille == null) {
-        refus.add("#{sujet} n'est pas " + familles.mapNotNull { REFUS_DES_FAMILLES[it.first] }.joinToString(" ni ") + ".")
+    // « accepte ".cbz", ".cbr" » : reconnu au nom du fichier.
+    val extension = if (nom.contains('.')) "." + nom.substringAfterLast('.').lowercase() else ""
+    val parExtension = extension.isNotEmpty() && extension in extensions
+    if ((familles.isNotEmpty() || extensions.isNotEmpty()) && famille == null && !parExtension) {
+        val refusExtensions = if (extensions.isEmpty()) emptyList() else listOf("un fichier " + if (extensions.size == 1) extensions[0] else extensions.dropLast(1).joinToString(", ") + " ou " + extensions.last())
+        refus.add("#{sujet} n'est pas " + (familles.mapNotNull { REFUS_DES_FAMILLES[it.first] } + refusExtensions).joinToString(" ni ") + ".")
         return null
     }
     val dossier = File(Appli.contexte.cacheDir, "humalis").apply { mkdirs() }
@@ -297,18 +301,19 @@ private fun recevoir(adresse: Uri, familles: List<Pair<String, List<String>>>, m
         return null
     }
     val visible = apercu && (mime.startsWith("image/") || mime.startsWith("audio/") || mime.startsWith("video/"))
-    val type = famille?.let { MOTS_DES_FAMILLES[it.first] } ?: if (mime.startsWith("image/")) "image" else "fichier"
+    val type = famille?.let { MOTS_DES_FAMILLES[it.first] } ?: if (parExtension) extension.drop(1) else if (mime.startsWith("image/")) "image" else "fichier"
     return fiche("nom" to nom, "taille" to taille, "type" to type, "apercu" to (if (visible) "file://" + copie.absolutePath else null), "mime" to mime, "chemin" to copie.absolutePath)
 }
 
 /** « fichier "Choisir" dans photo accepte images avec maximum 5 Mo » : le sélecteur de fichiers du système. */
 @Composable
-fun ChoixFichierHumalis(libelle: String, valeur: Any?, changer: (Any?) -> Unit, familles: List<Pair<String, List<String>>>, maximum: Double? = null, plusieurs: Boolean = false, apercu: Boolean = true, modifier: Modifier = Modifier) {
+fun ChoixFichierHumalis(libelle: String, valeur: Any?, changer: (Any?) -> Unit, familles: List<Pair<String, List<String>>>, maximum: Double? = null, plusieurs: Boolean = false, apercu: Boolean = true, extensions: List<String> = emptyList(), modifier: Modifier = Modifier) {
     var erreur by remember { mutableStateOf("") }
-    val types = familles.flatMap { it.second }.ifEmpty { listOf("*/*") }.toTypedArray()
+    // Des extensions au choix (« .cbz ») n'ont pas toujours de type connu du système : tout se choisit, puis le nom est vérifié.
+    val types = (if (extensions.isEmpty()) familles.flatMap { it.second } else emptyList()).ifEmpty { listOf("*/*") }.toTypedArray()
     val lire = { adresses: List<Uri> ->
         val refus = mutableListOf<String>()
-        val gardes = adresses.mapNotNull { recevoir(it, familles, maximum, apercu, adresses.size == 1, refus) }
+        val gardes = adresses.mapNotNull { recevoir(it, familles, extensions, maximum, apercu, adresses.size == 1, refus) }
         erreur = refus.joinToString(" ")
         if (adresses.isNotEmpty()) changer(if (plusieurs) gardes else gardes.firstOrNull())
     }

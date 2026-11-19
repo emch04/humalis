@@ -302,7 +302,7 @@ export const CODES_DES_GABARITS: readonly (readonly [string, string])[] = [
   ["Humalis ne lance jamais un son tout seul : les navigateurs le bloquent presque toujours et c’est gênant pour les lecteurs d’écran. Retirez «…» ; la personne lance le son avec les commandes du lecteur.", "HUM-0299"],
   ["«…» n’est pas un son que les navigateurs savent jouer. Formats possibles : .mp0, .ogg, .wav, .m0a, .aac, .flac, .opus.", "HUM-0300"],
   ["ce son ressemble à de la parole (son nom l’annonce) : ajoutez «…» pour les personnes qui ne peuvent pas l’écouter.", "HUM-0301"],
-  ["il manque ce que le fichier peut être : accepte images, accepte pdf, accepte images ou pdf", "HUM-0302"],
+  ["il manque ce que le fichier peut être : accepte images, accepte pdf, accepte images ou pdf, accepte \"…\", \"…\"", "HUM-0302"],
   ["la taille maximale a une unité : «…» ou «…»", "HUM-0303"],
   ["«…» ne se règle pas sur un choix de fichier. Réglages possibles : maximum 0 Mo, plusieurs, icone \"…\", nom \"…\", style \"…\".", "HUM-0304"],
   ["le libellé du choix de fichier est vide : écrivez ce que la personne lit sur le bouton, par exemple fichier \"…\" dans photo.", "HUM-0305"],
@@ -788,6 +788,8 @@ export const CODES_DES_GABARITS: readonly (readonly [string, string])[] = [
   ["un avatar se clique par son nom : écrivez avatar \"…\" avec nom \"…\", puis quand l'utilisateur clique sur \"…\".", "HUM-0801"],
   ["le bouton «…» mène déjà à une page (vers \"…\") : retirez «…», et écrivez rediriger vers \"…\" à la fin de l'événement.", "HUM-0802"],
   ["«…» s'applique à un lien ou à un bouton, pas à un texte.", "HUM-0803"],
+  ["«…» n'est pas une extension : écrivez-la avec son point, par exemple \"…\".", "HUM-0804"],
+  ["l'extension «…» n'est pas acceptée : un tel fichier peut contenir du script.", "HUM-0805"],
 ];
 
 export const CODES_DES_MOTIFS: readonly (readonly [string, string])[] = [
@@ -809,6 +811,7 @@ export const CODES_DES_MOTIFS: readonly (readonly [string, string])[] = [
   ["s'écrit seulement dans « quand une erreur arrive » : ailleurs", "HUM-0788"],
   ["« supprimer mon compte » ne s'utilise que dans un événement", "HUM-0077"],
   ["le projet n'a qu'un serveur, qui garde lui-même ses comptes", "HUM-0719"],
+  ["n'est pas acceptée : un tel fichier peut contenir du script", "HUM-0805"],
   ["chaque personne connectée peut supprimer son propre compte", "HUM-0412"],
   ["est rempli par le serveur avec le compte qui crée la fiche", "HUM-0492"],
   ["la pause d’une frappe va de 100 millisecondes à 5 secondes", "HUM-0576"],
@@ -1456,6 +1459,7 @@ export const CODES_DES_MOTIFS: readonly (readonly [string, string])[] = [
   ["est déjà déclaré (ligne", "HUM-0721"],
   ["on ne peut pas chercher", "HUM-0742"],
   ["ont la même description", "HUM-0759"],
+  ["n'est pas une extension", "HUM-0804"],
   ["la rangée a 1 cellules", "HUM-0007"],
   ["niveau d’un sous-titre", "HUM-0021"],
   ["s'applique à une liste", "HUM-0109"],

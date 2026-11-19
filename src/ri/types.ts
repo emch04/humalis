@@ -542,8 +542,11 @@ export interface Reglages {
 /** Le choix d'un fichier (plan des médias, 4.3) : la variable, les types acceptés et la taille maximale. */
 export interface ChoixFichierRI {
   variable: string;
-  /** Les familles demandées (images, pdf…), pour dire « Ce fichier n'est pas une image ». */
-  familles: { nom: string; mime: string[] }[];
+  /**
+   * Les familles demandées (images, pdf…), pour dire « Ce fichier n'est pas une image ». La famille « extensions »
+   * (« accepte ".cbz", ".cbr" ») n'a pas de type MIME : elle se reconnaît au nom du fichier.
+   */
+  familles: { nom: string; mime: string[]; extensions?: string[] }[];
   /** La taille maximale, en octets. */
   octets?: number;
   plusieurs: boolean;

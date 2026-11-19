@@ -772,6 +772,8 @@ serveur "boutique" :
 - HUM-0305 Un choix de fichier sans libellé : le libellé du choix de fichier est vide
 - HUM-0306 Accepter un fichier SVG : le SVG n'est pas accepté
 - HUM-0307 Un type de fichier inconnu : n'est pas un type de fichier connu
+- HUM-0804 Une extension sans son point : n'est pas une extension
+- HUM-0805 Une extension qui peut porter du script : n'est pas acceptée : un tel fichier peut contenir du script
 - HUM-0308 Une taille maximale nulle : la taille maximale est positive
 - HUM-0309 Un choix de fichier sans type : sans « accepte », tout fichier peut être choisi
 - HUM-0310 Un fichier choisi qu’on voudrait garder : un fichier choisi ne se garde pas

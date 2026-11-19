@@ -28,11 +28,12 @@ const natif = (produit: { fichiers: Map<string, string>; diagnostics: { gravite:
   expect(produit.diagnostics.filter((d) => d.gravite === 'erreur')).toEqual([]);
   return tout(produit.fichiers);
 };
-const cibles = (source: string) => {
+const cibles = (source: string, { statique = true } = {}) => {
   const a = compile(source);
   return {
     web: tout(genererProjetWeb(a, { ...options, adresse: 'https://essai.test' })),
-    statique: tout(genererProjetStatique(a, options)),
+    // Le site statique refuse le choix d'un fichier avant de produire (cibles/sources.ts).
+    statique: statique ? tout(genererProjetStatique(a, options)) : '',
     moteur: tout(genererProjetMoteur(a, options)),
     bureau: tout(genererProjetDesktop(a, options)),
     apple: natif(genererProjetApple(a, options)),
@@ -192,5 +193,44 @@ describe('les icônes du lecteur vidéo', () => {
     expect(c.android).toContain('val sousTitres by lazy { icone("sous_titres", ');
     expect(c.windows).toContain('["sous_titres"] = "\\uE7F0"');
     expect(c.windows).toContain('["plein_ecran"] = "\\uE740"');
+  });
+});
+
+describe('« fichier "Choisir" dans f accepte ".cbz", ".cbr", ".pdf" »', () => {
+  const source = programme('page "accueil" :', '>titre "Import"', '>variable f = rien', '>fichier "Choisir" dans f accepte ".cbz", ".cbr", ".PDF" avec plusieurs');
+
+  it('passe les extensions à la RI, en minuscules, sans aperçu', () => {
+    const a = compile(source);
+    const choix = a.ecrans[0]!.vue.find((n) => n.type === 'widget' && n.genre === 'fichier');
+    expect(choix?.type === 'widget' && choix.fichier).toMatchObject({ familles: [{ nom: 'extensions', mime: [], extensions: ['.cbz', '.cbr', '.pdf'] }], apercu: false, plusieurs: true });
+  });
+
+  it('se mêle aux familles : « accepte images ou ".cbz" »', () => {
+    const a = compile(programme('page "accueil" :', '>titre "Import"', '>variable f = rien', '>fichier "Choisir" dans f accepte images ou ".cbz"'));
+    const choix = a.ecrans[0]!.vue.find((n) => n.type === 'widget' && n.genre === 'fichier');
+    expect(choix?.type === 'widget' && choix.fichier?.familles.map((x) => x.nom)).toEqual(['images', 'extensions']);
+  });
+
+  it('filtre et vérifie l’extension sur chaque cible', () => {
+    const c = cibles(source, { statique: false });
+    for (const code of [c.web, c.bureau]) {
+      expect(code).toContain('familles={[{ nom: \'extensions\', mime: [], extensions: [\'.cbz\', \'.cbr\', \'.pdf\'] }]}');
+      expect(code).toContain("accept={familles.flatMap((f) => [...f.mime, ...(f.extensions ?? [])]).join(',') || undefined}");
+      expect(code).toContain('const extension = extensionDe(fichier.name);');
+    }
+    expect(c.moteur).toContain('"extensions":[".cbz",".cbr",".pdf"]');
+    expect(c.moteur).toContain("entree.accept = familles.flatMap((famille) => [...famille.mime, ...(famille.extensions ?? [])]).join(',');");
+    expect(c.apple).toContain('FamilleFichier(nom: "extensions", mime: [], extensions: [".cbz", ".cbr", ".pdf"])');
+    expect(c.apple).toContain('UTType(filenameExtension: String($0.dropFirst()))');
+    expect(c.android).toContain('ChoixFichierHumalis("Choisir", f, { f = it }, listOf(), plusieurs = true, apercu = false, extensions = listOf(".cbz", ".cbr", ".pdf"))');
+    expect(c.android).toContain('val parExtension = extension.isNotEmpty() && extension in extensions');
+    expect(c.windows).toContain('new (string, string[])[] {  }, plusieurs: true, apercu: false, id: "fichier_choisir", extensions: new[] { ".cbz", ".cbr", ".pdf" })');
+    expect(c.windows).toContain('var parExtension = extension.Length > 0 && autres.Contains(extension);');
+  });
+
+  it('refuse une extension mal écrite, ou qui pourrait porter du script', () => {
+    const base = (accepte: string) => erreurs(programme('page "accueil" :', '>titre "Import"', '>variable f = rien', `>fichier "Choisir" dans f accepte ${accepte}`));
+    expect(base('"cbz"')).toEqual(['4 : « cbz » n\'est pas une extension : écrivez-la avec son point, par exemple ".cbz".']);
+    expect(base('".svg"')).toEqual(['4 : l\'extension « .svg » n\'est pas acceptée : un tel fichier peut contenir du script.']);
   });
 });

@@ -168,7 +168,7 @@ export const WIDGETS_WEB: RenduWidgets = {
       }
       case 'fichier': {
         const f = w.fichier!;
-        const familles = `[${f.familles.map((x) => `{ nom: ${chaine(x.nom)}, mime: [${x.mime.map(chaine).join(', ')}] }`).join(', ')}]`;
+        const familles = `[${f.familles.map((x) => `{ nom: ${chaine(x.nom)}, mime: [${x.mime.map(chaine).join(', ')}]${x.extensions ? `, extensions: [${x.extensions.map(chaine).join(', ')}]` : ''} }`).join(', ')}]`;
         const maximum = f.octets !== undefined ? ` maximum={${f.octets}}` : '';
         // « avec icone "photo" » : l'icône seule sur le bouton, le libellé lu par les lecteurs d'écran.
         const icone = typeof w.reglages.icone === 'string' ? ` icone={<${composantIcone(w.reglages.icone)} className="humalis-icone" aria-hidden="true" />}` : '';

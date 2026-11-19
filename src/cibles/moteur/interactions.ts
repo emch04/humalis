@@ -172,6 +172,10 @@ const REFUS_DE_TYPE = {
   pdf: 'un PDF',
   documents: 'un document',
 };
+/** « .cbz » : l'extension du nom, en minuscules (vide sans point). */
+const extensionDe = (nom) => (/\.[^./\\]+$/.exec(nom)?.[0] ?? '').toLowerCase();
+/** « un fichier .cbz, .cbr ou .pdf » : le refus d'une famille d'extensions (« accepte ".cbz", … »). */
+const refusDe = (f) => (f.extensions ? 'un fichier ' + f.extensions.join(', ').replace(/, ([^,]*)$/, ' ou $1') : REFUS_DE_TYPE[f.nom]);
 let prochainId = 0;
 
 /** Les octets de tête priment sur le nom et le type annoncé pour les images et les PDF. */
@@ -203,7 +207,7 @@ export function choixFichier(cadre, { libelle, boite, familles, maximum, plusieu
   entree.id = id;
   entree.type = 'file';
   entree.className = 'humalis-fichier-entree';
-  entree.accept = familles.flatMap((famille) => famille.mime).join(',');
+  entree.accept = familles.flatMap((famille) => [...famille.mime, ...(famille.extensions ?? [])]).join(',');
   entree.multiple = Boolean(plusieurs);
   const bouton = document.createElement('label');
   bouton.htmlFor = id;
@@ -256,14 +260,17 @@ export function choixFichier(cadre, { libelle, boite, familles, maximum, plusieu
       }
       const mime = await typeLu(fichier);
       if (!actif || tour !== version) return;
-      const famille = familles.find((f) => f.mime.includes(mime));
+      const extension = extensionDe(fichier.name);
+      const famille = familles.find((f) => f.mime.includes(mime) || (extension !== '' && f.extensions?.includes(extension)));
       if (familles.length > 0 && !famille) {
-        refus.push(${'`'}${'$'}{sujet} n'est pas ${'$'}{familles.map((f) => REFUS_DE_TYPE[f.nom]).join(' ni ')}.${'`'});
+        refus.push(${'`'}${'$'}{sujet} n'est pas ${'$'}{familles.map(refusDe).join(' ni ')}.${'`'});
         continue;
       }
       const adresse = apercu && /^(image|audio|video)\//.test(mime) ? URL.createObjectURL(fichier) : null;
       if (adresse) apercus.push(adresse);
-      gardes.push({ nom: fichier.name, taille: fichier.size, type: famille ? MOTS[famille.nom] : mime.startsWith('image/') ? 'image' : 'fichier', apercu: adresse, brut: fichier });
+      // Une famille d'extensions donne l'extension pour type (« cbz »).
+      const type = famille?.extensions ? extension.slice(1) : famille ? MOTS[famille.nom] : mime.startsWith('image/') ? 'image' : 'fichier';
+      gardes.push({ nom: fichier.name, taille: fichier.size, type, apercu: adresse, brut: fichier });
     }
     if (!actif || tour !== version) return;
     erreur.textContent = refus.join(' ');

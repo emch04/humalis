@@ -662,6 +662,8 @@ import UniformTypeIdentifiers
 struct FamilleFichier {
     let nom: String
     let mime: [String]
+    /// « accepte ".cbz", ".cbr" » : reconnues au nom du fichier.
+    var extensions: [String] = []
 }
 
 /** Un fichier choisi : ce que la page peut lire (nom, taille, type, apercu). */
@@ -690,7 +692,15 @@ struct ChoixFichierHumalis: View {
 
     private var types: [UTType] {
         let lus = familles.flatMap(\.mime).compactMap { UTType(mimeType: $0) }
+            + familles.flatMap(\.extensions).compactMap { UTType(filenameExtension: String($0.dropFirst())) }
         return lus.isEmpty ? [.data] : lus
+    }
+
+    /// « un fichier .cbz, .cbr ou .pdf » pour une famille d'extensions, « une image » pour les autres.
+    private func refusDe(_ famille: FamilleFichier) -> String? {
+        guard !famille.extensions.isEmpty else { return refusDesFamilles[famille.nom] }
+        let liste = famille.extensions
+        return "un fichier " + (liste.count == 1 ? liste[0] : liste.dropLast().joined(separator: ", ") + " ou " + liste.last!)
     }
 
     private func ecrireTaille(_ octets: Double) -> String { formaterTaille(octets, octets >= 1_048_576 ? "Mo" : "Ko") }
@@ -711,13 +721,16 @@ struct ChoixFichierHumalis: View {
                 continue
             }
             let mime = UTType(filenameExtension: source.pathExtension)?.preferredMIMEType ?? "application/octet-stream"
-            let famille = familles.first { $0.mime.contains(mime) || $0.mime.contains { m in m.hasSuffix("/*") && mime.hasPrefix(m.dropLast(1)) } }
+            let suffixe = source.pathExtension.isEmpty ? "" : "." + source.pathExtension.lowercased()
+            let famille = familles.first { $0.mime.contains(mime) || $0.mime.contains { m in m.hasSuffix("/*") && mime.hasPrefix(m.dropLast(1)) } || (!suffixe.isEmpty && $0.extensions.contains(suffixe)) }
             if !familles.isEmpty && famille == nil {
-                refus.append("\(sujet) n'est pas \(familles.compactMap { refusDesFamilles[$0.nom] }.joined(separator: " ni ")).")
+                refus.append("\(sujet) n'est pas \(familles.compactMap { refusDe($0) }.joined(separator: " ni ")).")
                 continue
             }
             let visible = apercu && (mime.hasPrefix("image/") || mime.hasPrefix("audio/") || mime.hasPrefix("video/"))
-            gardes.append(FichierChoisi(nom: source.lastPathComponent, taille: taille, type: famille.flatMap { motsDesFamilles[$0.nom] } ?? (mime.hasPrefix("image/") ? "image" : "fichier"), apercu: visible ? copie.absoluteString : nil, mime: mime, url: copie))
+            // Une famille d'extensions donne l'extension pour type (« cbz »).
+            let type = famille.map { $0.extensions.isEmpty ? (motsDesFamilles[$0.nom] ?? "fichier") : String(suffixe.dropFirst()) } ?? (mime.hasPrefix("image/") ? "image" : "fichier")
+            gardes.append(FichierChoisi(nom: source.lastPathComponent, taille: taille, type: type, apercu: visible ? copie.absoluteString : nil, mime: mime, url: copie))
         }
         erreur = refus.joined(separator: " ")
         fichier?.wrappedValue = gardes.first

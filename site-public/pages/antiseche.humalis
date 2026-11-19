@@ -218,6 +218,10 @@ page "antiseche" a l'adresse "/antiseche" :
                     texte "Choisir un fichier" en anglais "Choose a file" avec style "aide-besoin"
                     code humalis :
                         fichier "Choisir une photo" dans photo accepte images avec maximum 5 Mo
+                bloc avec style "aide-entree" :
+                    texte "Choisir un fichier par son extension" en anglais "Choose a file by its extension" avec style "aide-besoin"
+                    code humalis :
+                        fichier "Choisir un tome" dans photo accepte ".cbz", ".cbr", ".pdf"
         bloc avec ancre "formulaires" et style "aide-section" :
             soustitre "Les formulaires" en anglais "Forms"
             bloc avec style "aide-entrees" :
