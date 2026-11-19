@@ -1323,12 +1323,46 @@ page "profil" :
   s'applique à cette variable (`est en chargement`, `est en erreur`,
   `erreur de …`). Un envoi n'est jamais rejoué tout seul. L'envoi ne se
   retient pas (pas d'annulation pour l'instant).
-- Envoyer au **serveur Humalis du même fichier** est refusé, avec un message
-  qui dit pourquoi : les packs Astratra n'ont pas encore de route d'envoi de
-  fichier, et écrire un récepteur à la main serait de la sécurité inventée.
-  L'envoi vers une source à jeton secret est refusé aussi.
-- Web et desktop seulement : le site statique refuse le programme à la
-  compilation.
+- L'envoi vers une source à jeton secret est refusé.
+- Web, desktop et moteur (`humalis lancer`) : le site statique refuse le
+  programme à la compilation.
+
+Sans `de la source`, le fichier part vers une route du **serveur du même
+fichier**, dont la donnée a un champ `fichier` :
+
+```humalis
+serveur "medias" :
+    donnee tome par compte :
+        serie : texte
+        numero : nombre
+        fichier : fichier accepte ".cbz", ".pdf", ".epub" avec maximum 500 Mo
+    route "tomes" :
+        connecte peut lire tome
+        connecte peut creer tome
+        connecte peut supprimer tome
+
+page "import" :
+    variable choisi = rien
+    variable envoi = 0
+    variable tome = rien
+    titre "Importer un tome"
+    fichier "Choisir un tome" dans choisi accepte ".cbz", ".pdf", ".epub"
+    bouton "Envoyer"
+    si tome est different de rien :
+        lien "Télécharger {tome.fichier.nom}" vers tome.fichier.adresse
+    quand l'utilisateur clique sur "Envoyer" :
+        envoyer fichier choisi vers "tomes" avec serie = "Frieren" et numero = 1 suivi dans envoi et fichier dans tome
+```
+
+- `fichier : fichier accepte … avec maximum …` : `accepte` et le maximum sont
+  obligatoires ; une donnée a un seul champ fichier.
+- Le serveur reçoit un formulaire multipart après les droits de la route, lit
+  le fichier en flux (coupé au-delà du maximum) et le range sous un nom tiré au
+  hasard : dossier `HUMALIS_STOCKAGE` ou seau S3 (`s3://…`). La fiche rend
+  `{ nom, type, taille, adresse }` ; l'adresse sert le fichier à qui peut lire
+  la fiche, avec les plages (`Range`). Supprimer la fiche efface le fichier.
+- `avec champ = valeur` donne les autres champs ; `fichier dans tome` reçoit la
+  fiche créée. Apple, Android et Windows refusent cet envoi à la compilation.
 ## Les graphiques
 
 Une ligne pour une série : la liste, le champ des libellés, celui des
