@@ -453,6 +453,24 @@ page "order" :
 A disabled button stays visible, paler. `desactive` applies to a button and to
 a field (see [Field](#field)).
 
+In the same way, `avec style "…" si …` applies a style only while the condition
+is true, and removes it as soon as it is false. The condition stops at the next
+`et`. It works on the web, the static site and the desktop app; Apple, Android
+and Windows apps still refuse it, with the line: write two elements instead,
+one in `si … :`, the other in `sinon :`.
+
+```humalis
+style "lit" :
+    fond jaune
+
+page "living" :
+    variable night = faux
+    titre "Living room"
+    bouton "Light" avec style "lit" si night
+    quand l'utilisateur clique sur "Light" :
+        changer night par non night
+```
+
 ### Field
 
 A field (`champ`) is an area where people type. Its kind is written right

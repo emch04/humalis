@@ -1486,6 +1486,8 @@ class AnalysePage {
       if (element.element !== 'bouton' && element.element !== 'champ') this.erreur(`« avec desactive » s'applique à un bouton ou à un champ, pas à un ${element.element}.`, element.ligne);
       if (element.desactive !== true) this.comparaison(element.desactive);
     }
+    // « avec style "allume" si nuit » : la condition se vérifie comme celle de « avec desactive si … ».
+    for (const { si } of element.stylesSi ?? []) this.comparaison(si);
     if (element.nouvelOnglet && element.element !== 'lien') {
       this.erreur(`« avec nouvel onglet » s'applique à un lien, pas à un ${element.element}.`, element.ligne);
     }
@@ -1503,7 +1505,7 @@ class AnalysePage {
         this.contrasteDuTheme(option.propriete, option.valeur, element.ligne);
       }
     }
-    for (const classe of element.classes) {
+    for (const classe of [...element.classes, ...(element.stylesSi ?? []).flatMap((s) => s.classes)]) {
       if (this.classesDefinies && !estClasseInterne(classe) && !estStyleDefini(this.classesDefinies, sansPlateforme(classe))) {
         this.avertissement(`le style « ${sansPlateforme(classe)} » n'est défini dans aucun CSS du projet.${proposerNom(sansPlateforme(classe), [...this.classesDefinies].filter((c) => !c.startsWith('natif:')))}`, element.ligne);
       }

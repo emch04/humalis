@@ -5,6 +5,7 @@
  * macOS et Linux (`dotnet build`), et se publie en un seul fichier .exe.
  */
 import { camel as camelJson } from '../web/noms.js';
+import { refusStyleConditionnel, stylesConditionnels } from '../commun/styles-conditionnels.js';
 import { limitesCsharp } from '../commun/limites-natives.js';
 import { limitesDesRoutes } from '../serveur/bornes.js';
 import { HUMALIS_LIGNES_CS } from './lignes.js';
@@ -84,6 +85,7 @@ function verifier(application: Application, options: OptionsWindows): { diagnost
   for (const s of application.sources) {
     if (s.passerelle) refuser(application.ecrans[0]?.ligne ?? 1, `La source « ${s.nom} » passe par la passerelle du serveur (jeton secret) : ce n'est pas encore possible sur Windows.`);
   }
+  for (const s of stylesConditionnels(application)) refuser(s.ligne, `${refusStyleConditionnel(s.classes, 'Windows')}.`);
   return { diagnostics: d, natifs };
 }
 

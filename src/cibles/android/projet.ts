@@ -5,6 +5,7 @@
  * ni JavaScript.
  */
 import { camel as camelJson } from '../web/noms.js';
+import { refusStyleConditionnel, stylesConditionnels } from '../commun/styles-conditionnels.js';
 import { limitesKotlin } from '../commun/limites-natives.js';
 import { limitesDesRoutes } from '../serveur/bornes.js';
 import { tableKotlin } from '../lignes-humalis.js';
@@ -98,6 +99,7 @@ function verifier(application: Application): Diagnostic[] {
   if (application.barreLaterale) avertir(1, "« avec barre laterale » est sans effet sur Android.");
   const logo = application.site?.logo;
   if (logo && !/\.png$/i.test(logo)) avertir(application.site!.ligne, `le logo « ${logo} » ne peut pas servir d'icône sur Android, qui demande un PNG carré : l'application garde l'icône par défaut.`);
+  for (const s of stylesConditionnels(application)) d.push({ gravite: 'erreur', ligne: s.ligne, message: `${refusStyleConditionnel(s.classes, 'Android')}.` });
   return d;
 }
 

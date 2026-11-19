@@ -155,6 +155,8 @@ export interface ElementProduit {
   etiquette?: string;
   /** « avec desactive [si …] » : la condition, en code (`true` : toujours). */
   desactive?: string;
+  /** « avec style "allume" si nuit » : les classes de plus et leur condition, en code. */
+  classesSi?: { classes: string; condition: string }[];
   /** Les filtres de la page visée : un lien n'est « actif » que si ces filtres sont ceux de l'adresse courante. */
   filtresCible?: string[];
   /** La source d'une image : une chaîne JSX (`"logo.png"`) ou une expression (`{url}`), et son texte de remplacement. */
@@ -293,7 +295,11 @@ export const RENDU_WEB: Rendu = {
     const attributs = [`data-humalis="${el.id}"`];
     // Les styles nommés d'abord, puis les classes CSS de l'utilisateur.
     const classes = [...el.options.map((o) => `humalis-${o.nom}-${o.valeur}`), ...el.classes];
-    if (classes.length > 0) attributs.push(`className="${classes.join(' ')}"`);
+    if (el.classesSi?.length) {
+      // « avec style "allume" si nuit » : la classe suit la condition.
+      const base = classes.join(' ');
+      attributs.push(`className={\`${base}${el.classesSi.map((c) => `\${${c.condition} ? '${base ? ' ' : ''}${c.classes}' : ''}`).join('')}\`}`);
+    } else if (classes.length > 0) attributs.push(`className="${classes.join(' ')}"`);
     if (el.ancre !== undefined) attributs.push(`id=${JSON.stringify(el.ancre)}`);
     if (el.etiquette !== undefined) attributs.push(`aria-label=${el.etiquette}`);
     attributs.push(...el.evenements);
@@ -2404,6 +2410,7 @@ class GenerateurEcran {
         ? { etiquette: noeud.reglages.descriptionLangues ? `{${messageEnCode(noeud.reglages.descriptionLangues, chaine)}}` : attributTexte(noeud.reglages.description) }
         : noeud.reglages?.seule && source !== undefined ? { etiquette: attributTexte(source) } : {}),
       ...(noeud.desactive ? { desactive: noeud.desactive === true ? 'true' : condition(noeud.desactive, this.contexte) } : {}),
+      ...(noeud.classesSi ? { classesSi: noeud.classesSi.map((c) => ({ classes: c.classes.join(' '), condition: condition(c.si, this.contexte) })) } : {}),
       ...(noeud.cible !== undefined ? { filtresCible: (this.application.filtres?.get(noeud.cible) ?? []).map((f) => f.nom) } : {}),
       source: {
         jsx: source !== undefined ? JSON.stringify(source) : `{${expression(noeud.contenu, this.contexte)}}`,

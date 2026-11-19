@@ -430,6 +430,24 @@ page "panier" :
     bouton "Paiement en trois fois" avec desactive
 ```
 
+De la même façon, `avec style "…" si …` donne un style seulement quand la
+condition est vraie, et le retire dès qu'elle est fausse. La condition s'arrête
+au prochain `et`. Cela marche sur le web, le site statique et l'application de
+bureau ; les applications Apple, Android et Windows le refusent encore, avec la
+ligne : écrivez alors deux éléments, l'un dans `si … :`, l'autre dans `sinon :`.
+
+```humalis
+style "allume" :
+    fond jaune
+
+page "salon" :
+    variable nuit = faux
+    titre "Salon"
+    bouton "Lumière" avec style "allume" si nuit
+    quand l'utilisateur clique sur "Lumière" :
+        changer nuit par non nuit
+```
+
 La condition s'arrête au prochain `et`, qui ouvre l'option suivante. Pour
 combiner deux conditions, on les range d'abord dans un `calcul`, puis on écrit
 simplement `desactive si` suivi de son nom :

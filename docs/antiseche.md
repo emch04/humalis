@@ -191,6 +191,11 @@ quand l'utilisateur clique sur "Ouvrir le profil" :
 bouton "E" avec description "Ouvrir le profil"
 ```
 
+### Style qui suit une condition (web, statique, bureau) | Style that follows a condition (web, static, desktop)
+```humalis page
+bouton "Payer" avec style "allume" si panier est vide
+```
+
 ### Bouton qui mène à une page | Button that goes to a page
 ```humalis page
 bouton "Reprendre" vers "contact"

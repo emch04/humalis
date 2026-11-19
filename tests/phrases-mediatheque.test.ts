@@ -280,3 +280,48 @@ describe('« couleur fond » et « couleur texte » dans le thème', () => {
     expect(erreurs(programme('theme :', '>couleur fond "#F4F6F8"', '', 'page "accueil" :', '>titre "Accueil"'))).toEqual(['2 : « couleur fond » demande ses deux modes : couleur fond clair "#F4F6F8" sombre "#…".']);
   });
 });
+
+describe('« avec style "allume" si nuit »', () => {
+  const source = programme(
+    'style "allume" :',
+    '>fond jaune',
+    '',
+    'page "accueil" :',
+    '>titre "Accueil"',
+    '>variable nuit = faux',
+    '>bouton "Lune" avec style "rond" et style "allume" si nuit',
+    '>quand l\'utilisateur clique sur "Lune" :',
+    '>>changer nuit par non nuit',
+  );
+
+  it('passe dans la RI avec sa condition', () => {
+    const a = compile(source);
+    const bouton = a.ecrans[0]!.vue.find((n) => n.type === 'element' && n.genre === 'bouton');
+    expect(bouton?.type === 'element' && bouton.classesSi).toMatchObject([{ classes: ['allume'], si: {} }]);
+  });
+
+  it('suit sa condition sur le web, le bureau, le statique et le moteur', () => {
+    const a = compile(source);
+    const c = {
+      web: tout(genererProjetWeb(a, { ...options, adresse: 'https://essai.test' })),
+      bureau: tout(genererProjetDesktop(a, options)),
+      statique: tout(genererProjetStatique(a, options)),
+      moteur: tout(genererProjetMoteur(a, options)),
+    };
+    for (const code of [c.web, c.bureau]) expect(code).toContain('className={`rond${nuit ? \' allume\' : \'\'}`}');
+    expect(c.statique).toContain("class: 'rond' + ((nuit) ? ' allume' : '')");
+    expect(c.statique).toContain('class="rond"');
+    expect(c.moteur).toMatch(/attribut\(r\[\d\], 'class', \(\) => 'rond' \+ \(\(nuit\.v\) \? ' allume' : ''\)\)/);
+  });
+
+  it('les applications natives le refusent clairement, avec la ligne', () => {
+    const a = compile(source);
+    for (const produit of [genererProjetApple(a, options), genererProjetAndroid(a, options), genererProjetWindows(a, options)]) {
+      expect(produit.diagnostics.filter((d) => d.gravite === 'erreur').map((d) => `${d.ligne} : ${d.message}`).join('\n')).toContain('7 : « avec style "allume" si … »');
+    }
+  });
+
+  it('vérifie la condition', () => {
+    expect(erreurs(programme('page "accueil" :', '>titre "Accueil"', '>bouton "Lune" avec style "allume" si inconnue')).join('\n')).toContain('inconnue');
+  });
+});

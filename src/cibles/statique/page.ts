@@ -1152,7 +1152,9 @@ ${prise}${code}}
     const commun = (avant: [string, string][] = []): [string, string][] => {
       const liste: [string, string][] = [...this.repereJs(noeud.ligne), ...avant, ["'data-humalis'", chaine(noeud.id)]];
       const classes = this.classes(noeud);
-      if (classes) liste.push(['class', chaine(classes)]);
+      // « avec style "allume" si nuit » : la classe suit la condition.
+      if (noeud.classesSi?.length) liste.push(['class', [chaine(classes), ...noeud.classesSi.map((c) => `((${conditionJs(c.si, this.contexte)}) ? ${chaine(`${classes ? ' ' : ''}${c.classes.join(' ')}`)} : '')`)].join(' + ')]);
+      else if (classes) liste.push(['class', chaine(classes)]);
       // « avec annonce » : un lecteur d'écran lit l'élément quand il change.
       if (noeud.annonce) liste.push(["'aria-live'", "'polite'"], ["'aria-atomic'", "'true'"]);
       for (const [nom, valeur] of attributsRaccourci(noeud)) liste.push([chaine(nom), chaine(valeur)]);
@@ -1763,7 +1765,9 @@ ${prise}${code}}
   }
 
   protected elementHtml(noeud: Element, env: Environnement): string {
-    const classes = this.classes(noeud) || undefined;
+    // « avec style "allume" si nuit » : le HTML de départ porte les classes dont la condition est vraie au départ.
+    const vraies = (noeud.classesSi ?? []).filter((c) => verifier(c.si, env, new Map())).flatMap((c) => c.classes);
+    const classes = [this.classes(noeud), ...vraies].filter(Boolean).join(' ') || undefined;
     const commun = (avant: [string, string | undefined][] = []) =>
       attributs([this.repereHtml(noeud.ligne), ...avant, ['data-humalis', noeud.id], ['class', classes], ...(noeud.annonce ? ([['aria-live', 'polite'], ['aria-atomic', 'true']] as [string, string][]) : []), ...attributsRaccourci(noeud)]);
     const lucideHtml = noeud.reglages?.icone ? chercherIcone(noeud.reglages.icone)?.lucide : undefined;

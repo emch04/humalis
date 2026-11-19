@@ -1437,6 +1437,8 @@ export interface Element {
   annonce?: boolean;
   /** « avec desactive » (toujours) ou « avec desactive si panier est vide » : on voit le bouton, on ne peut pas cliquer. */
   desactive?: Test | true;
+  /** « avec style "allume" si nuit » : des classes qui ne s'appliquent que si la condition est vraie. */
+  stylesSi?: { classes: string[]; si: Test }[];
   /** « fichier "Choisir" dans photo accepte images avec maximum 5 Mo » : le choix d'un fichier. */
   fichier?: ChoixFichier;
   /** « marqueur "Gombe" avec latitude … et longitude … » : où il est. */

@@ -1133,8 +1133,8 @@ ${this.avecPlanificateur(corps.texte())}}
     return fixe !== undefined ? [{ texte: fixe }] : [this.dyn(valeur, env)];
   }
 
-  private communM(noeud: Element, avant: [string, Attr | undefined][] = []): [string, Attr | undefined][] {
-    const liste: [string, Attr | undefined][] = [this.repereHtml(noeud.ligne) as [string, Attr | undefined], ...avant, ['data-humalis', noeud.id], ['class', this.classes(noeud) || undefined]];
+  private communM(noeud: Element, avant: [string, Attr | undefined][] = [], env: Environnement | null = null): [string, Attr | undefined][] {
+    const liste: [string, Attr | undefined][] = [this.repereHtml(noeud.ligne) as [string, Attr | undefined], ...avant, ['data-humalis', noeud.id], ['class', this.classesM(noeud, env)]];
     if (noeud.annonce) liste.push(['aria-live', 'polite'], ['aria-atomic', 'true']);
     for (const a of attributsRaccourci(noeud)) liste.push(a);
     for (const [attribut, appels] of this.evenements.get(noeud.id) ?? []) {
@@ -1159,18 +1159,18 @@ ${this.avecPlanificateur(corps.texte())}}
       case 'soustitre': {
         const niveau = this.niveaux.get(noeud) ?? 1;
         const dyn = niveau === 1 && (texteLitteral(noeud.contenu) === undefined || this.textesChanges.has(noeud.id));
-        return el(`h${niveau}`, this.communM(noeud), contenu, dyn ? [`titreDeLaPage(() => ${this.textesChanges.has(noeud.id) ? `textes.v[${chaine(noeud.id)}] ?? ${contenuJs(noeud.contenu, this.contexte)}` : contenuJs(noeud.contenu, this.contexte)});`] : undefined);
+        return el(`h${niveau}`, this.communM(noeud, [], env), contenu, dyn ? [`titreDeLaPage(() => ${this.textesChanges.has(noeud.id) ? `textes.v[${chaine(noeud.id)}] ?? ${contenuJs(noeud.contenu, this.contexte)}` : contenuJs(noeud.contenu, this.contexte)});`] : undefined);
       }
       case 'texte':
-        return el('p', this.communM(noeud), contenu);
+        return el('p', this.communM(noeud, [], env), contenu);
       case 'bouton': {
         const envoie = this.formulaireDe.has(noeud.id) && !this.evenements.has(noeud.id);
-        return el('button', this.communM(noeud, [['type', envoie ? 'submit' : 'button'], ...this.nomLuM(noeud, seule), ...this.desactiveM(noeud, env)]), contenu);
+        return el('button', this.communM(noeud, [['type', envoie ? 'submit' : 'button'], ...this.nomLuM(noeud, seule), ...this.desactiveM(noeud, env)], env), contenu);
       }
       case 'lien':
-        return el('a', this.communM(noeud, this.attrsLien(noeud, env)), contenu);
+        return el('a', this.communM(noeud, this.attrsLien(noeud, env), env), contenu);
       case 'image':
-        return el('img', this.communM(noeud, this.attrsImage(noeud, env)));
+        return el('img', this.communM(noeud, this.attrsImage(noeud, env), env));
       case 'champ':
         return this.champM(noeud, env, contenu);
     }
@@ -1184,6 +1184,15 @@ ${this.avecPlanificateur(corps.texte())}}
     const r = noeud.reglages;
     if (r?.description !== undefined) return [['aria-label', r.descriptionLangues ? { js: messageEnCode(r.descriptionLangues, chaine), initial: r.description } : r.description]];
     return seule !== undefined ? [['aria-label', seule]] : [];
+  }
+
+  /** Les classes ; « avec style "allume" si nuit » : la classe suit la condition pendant que la page vit. */
+  private classesM(noeud: Element, env: Environnement | null): Attr | undefined {
+    const classes = this.classes(noeud);
+    if (!noeud.classesSi?.length) return classes || undefined;
+    const js = [chaine(classes), ...noeud.classesSi.map((c) => `((${conditionJs(c.si, this.contexte)}) ? ${chaine(`${classes ? ' ' : ''}${c.classes.join(' ')}`)} : '')`)].join(' + ');
+    const vraies = env ? noeud.classesSi.filter((c) => verifier(c.si, env, new Map())).flatMap((c) => c.classes) : [];
+    return { js, initial: [classes, ...vraies].filter(Boolean).join(' ') };
   }
 
   /** « avec desactive si … » : l'attribut disabled suit la condition pendant que la page vit. */

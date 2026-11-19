@@ -181,6 +181,10 @@ page "antiseche" a l'adresse "/antiseche" :
                     code humalis :
                         bouton "E" avec description "Ouvrir le profil"
                 bloc avec style "aide-entree" :
+                    texte "Style qui suit une condition (web, statique, bureau)" en anglais "Style that follows a condition (web, static, desktop)" avec style "aide-besoin"
+                    code humalis :
+                        bouton "Payer" avec style "allume" si panier est vide
+                bloc avec style "aide-entree" :
                     texte "Bouton qui mène à une page" en anglais "Button that goes to a page" avec style "aide-besoin"
                     code humalis :
                         bouton "Reprendre" vers "contact"

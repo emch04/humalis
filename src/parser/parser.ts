@@ -2475,7 +2475,7 @@ function analyserElement(flux: FluxTokens, enTete?: { element: NomElement; ligne
   let nom: string | undefined;
   let ancre: string | undefined;
   let nouvelOnglet = false;
-  const saisie: Pick<Element, 'obligatoire' | 'indice' | 'indiceTexte' | 'valeur' | 'minimum' | 'maximum' | 'raccourci' | 'annonce' | 'desactive'> = {};
+  const saisie: Pick<Element, 'obligatoire' | 'indice' | 'indiceTexte' | 'valeur' | 'minimum' | 'maximum' | 'raccourci' | 'annonce' | 'desactive' | 'stylesSi'> = {};
   let niveau: number | undefined;
   if (flux.accepter('MOT_CLE', 'avec')) {
     do {
@@ -2492,7 +2492,9 @@ function analyserElement(flux: FluxTokens, enTete?: { element: NomElement; ligne
       } else if (flux.verifier('MOT_CLE', 'style')) {
         flux.avancer();
         const valeur = flux.attendre('CHAINE', undefined, 'le nom de la classe CSS entre guillemets').valeur;
-        classes.push(...valeur.split(/\s+/).filter(Boolean));
+        // « avec style "allume" si nuit » : comme « avec desactive si … », la condition s'arrête au prochain « et ».
+        if (flux.accepter('MOT_CLE', 'si')) (saisie.stylesSi ??= []).push({ classes: valeur.split(/\s+/).filter(Boolean), si: analyserTestCombine(flux, () => false) });
+        else classes.push(...valeur.split(/\s+/).filter(Boolean));
       } else if (option === 'ancre') {
         flux.avancer();
         ancre = flux.attendre('CHAINE', undefined, "le nom de l'ancre entre guillemets (avec ancre \"desserts\")").valeur;
