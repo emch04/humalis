@@ -479,7 +479,12 @@ export function essaisEnFormulaire(texte: string, routes: { adresse: string; cha
     return `${avant}.use(enFormulaire(${argument}, ${JSON.stringify(route.champ)}, ${JSON.stringify(route.extension)}))${ligne.slice(fin + 1)}`;
   });
   if (!touche) return texte;
-  const aide = `
+  const aide = `import { mkdtempSync as dossierDesEssaisHumalis } from 'node:fs';
+import { tmpdir as temporaireHumalis } from 'node:os';
+
+// Les fichiers d'essai vont dans un dossier temporaire, jamais dans celui du serveur (HUMALIS_STOCKAGE).
+process.env.HUMALIS_STOCKAGE = dossierDesEssaisHumalis(temporaireHumalis() + '/humalis-essais-');
+
 /** Une fiche qui a un fichier se crée en formulaire : les mêmes champs, puis un petit fichier d'essai. */
 function enFormulaire(envoi: unknown, champ: string, extension: string) {
   const champs = (typeof envoi === 'string' ? JSON.parse(envoi) : envoi ?? {}) as Record<string, unknown>;
