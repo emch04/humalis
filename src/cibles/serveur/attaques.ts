@@ -252,9 +252,10 @@ ${essais.join('\n')}
     });`);
   }
 
-  // 6. Un objet là où un texte est attendu (« {"$ne": null} », la ruse des bases sans schéma).
+  // 6. Un objet là où un texte est attendu (« {"$ne": null} », la ruse des bases sans schéma). Une donnée qui a un
+  // fichier se crée en formulaire, où chaque champ est déjà un texte : la ruse n'y existe pas.
   const texte = donnee.champs.find((c) => c.type.genre === 'texte' && !c.type.image && !c.regle && camel(c.nom) !== champGroupe);
-  if (route.droits.creer !== null && texte) {
+  if (route.droits.creer !== null && texte && !donnee.champs.some((c) => c.type.genre === 'fichier')) {
     tests.push(`    it('un objet à la place d\\'un texte : refusé, rien n\\'est écrit', async () => {
       const avant = (await ${magasin}.lister()).length;
       for (const valeur of [{ $ne: null }, ['a'], 12, true]) {

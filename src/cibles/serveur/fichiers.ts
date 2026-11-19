@@ -1,0 +1,434 @@
+/**
+ * Les fichiers des données du serveur produit (« fichier : fichier accepte ".cbz", ".pdf" avec maximum 500 Mo ») :
+ * la réception d'un formulaire multipart en flux (busboy, rien n'est gardé en mémoire), le rangement sous un nom tiré
+ * au hasard (sur le disque, ou dans un stockage objet compatible S3), le service du fichier avec les plages (Range),
+ * et la présentation des fiches : la clé de rangement ne sort jamais, la page lit une adresse à la place.
+ *
+ * Les droits ne sont pas décidés ici : chaque route garde ses gardes des packs Astratra (connexion, rôles, CSRF) et
+ * sa séparation par compte ou par groupe, avant que ce module ne lise un octet.
+ */
+import type { ServeurRI, TypeChamp } from '../../ri/types.js';
+import { camel } from '../web/noms.js';
+
+/** busboy (le lecteur de formulaires d'Express et de multer) et ses types : publiés bien avant le 1er novembre 2026. */
+export const VERSION_BUSBOY = '1.6.0';
+export const VERSION_TYPES_BUSBOY = '1.5.4';
+
+/** Les extensions de chaque famille de « accepte » (la liste fermée du choix de fichier, sans le SVG). */
+const EXTENSIONS_DES_FAMILLES: Record<string, string[]> = {
+  images: ['.png', '.jpg', '.jpeg', '.webp', '.gif', '.avif'],
+  audio: ['.mp3', '.ogg', '.oga', '.wav', '.m4a', '.aac', '.flac', '.weba'],
+  videos: ['.mp4', '.webm', '.ogv', '.mov'],
+  pdf: ['.pdf'],
+  documents: ['.txt', '.csv', '.doc', '.docx', '.xls', '.xlsx', '.odt', '.ods'],
+};
+
+type ChampFichier = { nom: string; type: Extract<TypeChamp, { genre: 'fichier' }> };
+
+/** Le champ fichier d'une donnée (il n'y en a qu'un, l'analyse y veille). */
+export function champFichier(donnee: ServeurRI['donnees'][number]): ChampFichier | undefined {
+  const champ = donnee.champs.find((c) => c.type.genre === 'fichier');
+  return champ ? { nom: champ.nom, type: champ.type as ChampFichier['type'] } : undefined;
+}
+
+export const avecFichiers = (serveur: ServeurRI): boolean => serveur.donnees.some((d) => champFichier(d) !== undefined);
+
+/** Ce que le serveur vérifie d'un fichier reçu : son champ, ses extensions (en minuscules, avec le point), sa taille. */
+export function regleFichier(champ: ChampFichier): string {
+  const extensions = [...new Set([...champ.type.accepte.flatMap((f) => EXTENSIONS_DES_FAMILLES[f] ?? []), ...champ.type.extensions.map((e) => e.toLowerCase())])];
+  return JSON.stringify({ champ: camel(champ.nom), extensions, octets: champ.type.octets ?? 0 });
+}
+
+/** src/humalis/fichiers.ts : écrit seulement si une donnée a un champ fichier. */
+export const FICHIERS_TS = `// Produit par Humalis : les fichiers des données (« fichier : fichier accepte … avec maximum … »).
+// Un fichier arrive dans un formulaire multipart, lu en flux et coupé au-delà du maximum ; il est rangé sous un nom
+// tiré au hasard, jamais celui envoyé. Les droits restent ceux de la route (packs Astratra) : ce module ne lit rien
+// avant eux.
+import busboy from 'busboy';
+import { randomBytes } from 'node:crypto';
+import { createReadStream, createWriteStream } from 'node:fs';
+import { mkdir, rename, rm, stat } from 'node:fs/promises';
+import { join, resolve } from 'node:path';
+import { Readable, Transform } from 'node:stream';
+import { pipeline } from 'node:stream/promises';
+import type { RequestHandler, Response } from 'express';
+import type { Schema } from './verifier.js';
+
+/** Ce que la fiche garde d'un fichier ; « cle » le retrouve et ne sort jamais dans une réponse. */
+export interface FichierRange {
+  nom: string;
+  type: string;
+  taille: number;
+  cle: string;
+}
+
+/** « fichier : fichier accepte ".cbz", ".pdf" avec maximum 500 Mo », lu par le compilateur. */
+export interface RegleFichier {
+  champ: string;
+  extensions: string[];
+  octets: number;
+}
+
+/** Où sont rangés les fichiers : un dossier (par défaut), ou un seau S3 / R2. */
+export interface Rangement {
+  /** Écrit le flux sous cette clé ; rejette si le flux échoue (la clé ne reste pas à moitié écrite). */
+  ecrire(cle: string, flux: Readable): Promise<void>;
+  /** Le fichier, ou la plage [debut, fin] (incluse) ; null s'il n'existe plus. */
+  lire(cle: string, plage?: { debut: number; fin: number }): Promise<Readable | null>;
+  effacer(cle: string): Promise<void>;
+  /** Dit où sont les fichiers, pour le journal et la sauvegarde. */
+  decrire(): string;
+}
+
+const CLE_VALIDE = /^[A-Za-z0-9_-]{16,64}$/;
+const nouvelleCle = () => randomBytes(18).toString('base64url');
+
+/** Le rangement sur le disque : HUMALIS_STOCKAGE (un dossier), par défaut donnees/fichiers. */
+export function rangementSurDisque(dossier: string): Rangement {
+  const racine = resolve(dossier);
+  let pret: Promise<unknown> | undefined;
+  const chemin = (cle: string) => {
+    if (!CLE_VALIDE.test(cle)) throw new Error('clé de fichier invalide');
+    return join(racine, cle);
+  };
+  return {
+    async ecrire(cle, flux) {
+      await (pret ??= mkdir(racine, { recursive: true }));
+      const partiel = chemin(cle) + '.partiel';
+      try {
+        await pipeline(flux, createWriteStream(partiel, { flags: 'wx' }));
+        await rename(partiel, chemin(cle));
+      } catch (erreur) {
+        await rm(partiel, { force: true });
+        throw erreur;
+      }
+    },
+    async lire(cle, plage) {
+      const fichier = chemin(cle);
+      try {
+        await stat(fichier);
+      } catch {
+        return null;
+      }
+      return createReadStream(fichier, plage ? { start: plage.debut, end: plage.fin } : {});
+    },
+    async effacer(cle) {
+      await rm(chemin(cle), { force: true });
+    },
+    decrire: () => 'le dossier ' + racine,
+  };
+}
+
+/** Le rangement choisi par l'environnement : HUMALIS_STOCKAGE=dossier (par défaut donnees/fichiers). */
+export function rangementDeLEnvironnement(env: Record<string, string | undefined> = process.env): Rangement {
+  const reglage = (env.HUMALIS_STOCKAGE ?? '').trim();
+  return rangementSurDisque(reglage === '' ? 'donnees/fichiers' : reglage);
+}
+
+/** Les types servis : seuls ceux qu'on connaît ; un autre fichier se télécharge comme des octets. */
+const TYPES: Record<string, string> = {
+  '.png': 'image/png', '.jpg': 'image/jpeg', '.jpeg': 'image/jpeg', '.webp': 'image/webp', '.gif': 'image/gif', '.avif': 'image/avif',
+  '.mp3': 'audio/mpeg', '.ogg': 'audio/ogg', '.oga': 'audio/ogg', '.wav': 'audio/wav', '.m4a': 'audio/mp4', '.aac': 'audio/aac', '.flac': 'audio/flac', '.weba': 'audio/webm',
+  '.mp4': 'video/mp4', '.webm': 'video/webm', '.ogv': 'video/ogg', '.mov': 'video/quicktime',
+  '.pdf': 'application/pdf',
+  '.txt': 'text/plain; charset=utf-8', '.csv': 'text/csv; charset=utf-8',
+  '.doc': 'application/msword', '.docx': 'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
+  '.xls': 'application/vnd.ms-excel', '.xlsx': 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+  '.odt': 'application/vnd.oasis.opendocument.text', '.ods': 'application/vnd.oasis.opendocument.spreadsheet',
+  '.cbz': 'application/vnd.comicbook+zip', '.cbr': 'application/vnd.comicbook-rar', '.epub': 'application/epub+zip', '.zip': 'application/zip',
+};
+/** Ce qui s'affiche dans le navigateur ; le reste se télécharge (Content-Disposition: attachment). */
+const AFFICHES = new Set(['image/png', 'image/jpeg', 'image/webp', 'image/gif', 'image/avif', 'application/pdf']);
+
+const extensionDe = (nom: string) => (/\\.[^./\\\\]+$/.exec(nom)?.[0] ?? '').toLowerCase();
+/** Le nom montré : sans chemin ni caractère de contrôle, 200 caractères au plus. */
+const nomPropre = (nom: string) => (nom.split(/[\\\\/]/).pop() ?? '').replace(/[\\u0000-\\u001f\\u007f]/g, '').slice(0, 200) || 'fichier';
+
+function ecrireTaille(octets: number): string {
+  if (octets >= 1024 * 1024 * 1024) return (octets / (1024 * 1024 * 1024)).toLocaleString('fr-FR', { maximumFractionDigits: 1 }) + ' Go';
+  if (octets >= 1024 * 1024) return (octets / (1024 * 1024)).toLocaleString('fr-FR', { maximumFractionDigits: 1 }) + ' Mo';
+  if (octets >= 1024) return Math.round(octets / 1024).toLocaleString('fr-FR') + ' Ko';
+  return octets + ' octets';
+}
+
+/** Un champ du formulaire est du texte : un nombre, vrai ou faux, une liste redeviennent ce que le schéma attend. */
+function lireChamp(type: Schema[string] | undefined, texte: string): unknown {
+  if (type === 'nombre' && /^-?\\d+(?:[.,]\\d+)?$/.test(texte.trim())) return Number(texte.trim().replace(',', '.'));
+  if (type === 'booleen' && ['true', 'false', 'vrai', 'faux'].includes(texte)) return texte === 'true' || texte === 'vrai';
+  if (typeof type === 'object') {
+    try {
+      return JSON.parse(texte);
+    } catch {
+      return texte;
+    }
+  }
+  return texte;
+}
+
+export interface OptionsReception {
+  regle: RegleFichier;
+  schema: Schema;
+  rangement: Rangement;
+  /** Le pare-feu du serveur, rejoué sur les champs du formulaire (le pack ne lit que le JSON) : la raison d'un refus. */
+  pareFeu?: (chemin: string, requete: unknown, champs: Record<string, unknown>) => string | undefined;
+  /** Un texte mal formé (un demi-caractère Unicode) est refusé, comme dans le JSON. */
+  malForme?: (valeur: unknown) => boolean;
+}
+
+/**
+ * La création d'une fiche qui a un fichier : un formulaire multipart, le fichier sous le nom de son champ, les autres
+ * champs à côté. L'extension est vérifiée avant d'écrire, la taille en lisant (au-delà du maximum, rien n'est gardé).
+ * Puis la route continue comme pour du JSON : req.body reçoit les autres champs, res.locals.fichierRecu le fichier ;
+ * si la création échoue ensuite (champ manquant, droits), le fichier rangé est effacé.
+ */
+export function recevoirFichier({ regle, schema, rangement, pareFeu, malForme }: OptionsReception): RequestHandler {
+  return (req, res, next) => {
+    const refuser = (statut: number, erreur: string) => {
+      if (!res.headersSent) res.status(statut).json({ erreur });
+    };
+    if (!/^multipart\\/form-data\\b/i.test(String(req.headers['content-type'] ?? ''))) {
+      refuser(400, \`le champ « \${regle.champ} » est un fichier : envoyez la fiche en formulaire (multipart/form-data), avec le fichier sous le nom « \${regle.champ} »\`);
+      return;
+    }
+    let lecteur: ReturnType<typeof busboy>;
+    try {
+      lecteur = busboy({ headers: req.headers, limits: { files: 1, fileSize: regle.octets, fields: 100, fieldSize: 64 * 1024, parts: 101 } });
+    } catch {
+      refuser(400, 'le formulaire envoyé est mal formé');
+      return;
+    }
+    const champs: Record<string, string> = Object.create(null);
+    let refus: { statut: number; erreur: string } | undefined;
+    let recu: FichierRange | undefined;
+    let ecriture: Promise<void> = Promise.resolve();
+    const garder = (statut: number, erreur: string) => {
+      refus ??= { statut, erreur };
+    };
+    lecteur.on('field', (nom, valeur, info) => {
+      if (info.valueTruncated || info.nameTruncated) garder(413, \`le champ « \${nomPropre(nom)} » est trop long\`);
+      else champs[nom] = valeur;
+    });
+    lecteur.on('file', (nom, flux, info) => {
+      if (nom !== regle.champ) {
+        flux.resume();
+        garder(400, \`ce formulaire n'attend qu'un fichier, sous le nom « \${regle.champ} »\`);
+        return;
+      }
+      const extension = extensionDe(info.filename ?? '');
+      if (!regle.extensions.includes(extension)) {
+        flux.resume();
+        garder(415, \`« \${nomPropre(info.filename ?? '')} » n'est pas accepté : le champ « \${regle.champ} » accepte \${regle.extensions.join(', ')}\`);
+        return;
+      }
+      const cle = nouvelleCle();
+      let taille = 0;
+      // Les octets sont comptés au passage, sans rien garder : le rangement lit à son rythme.
+      const compteur = new Transform({
+        transform(morceau: Buffer, _codage, suite) {
+          taille += morceau.length;
+          suite(null, morceau);
+        },
+      });
+      flux.on('error', (erreur) => compteur.destroy(erreur));
+      flux.pipe(compteur);
+      // Au-delà du maximum, busboy coupe le flux : le morceau écrit est effacé, rien n'est gardé.
+      flux.on('limit', () => garder(413, \`ce fichier dépasse \${ecrireTaille(regle.octets)}\`));
+      ecriture = rangement.ecrire(cle, compteur).then(
+        async () => {
+          if ((flux as unknown as { truncated?: boolean }).truncated || refus) await rangement.effacer(cle).catch(() => undefined);
+          else recu = { nom: nomPropre(info.filename ?? ''), type: TYPES[extension] ?? 'application/octet-stream', taille, cle };
+        },
+        async (erreur: unknown) => {
+          await rangement.effacer(cle).catch(() => undefined);
+          console.error('[fichiers] écriture impossible :', erreur instanceof Error ? erreur.message : erreur);
+          garder(503, "le fichier n'a pas pu être rangé : réessayez dans un instant");
+        },
+      );
+    });
+    lecteur.on('filesLimit', () => garder(400, \`ce formulaire n'attend qu'un fichier, sous le nom « \${regle.champ} »\`));
+    lecteur.on('fieldsLimit', () => garder(413, 'ce formulaire a trop de champs'));
+    lecteur.on('partsLimit', () => garder(413, 'ce formulaire a trop de parties'));
+    lecteur.on('error', () => {
+      garder(400, 'le formulaire envoyé est mal formé');
+      void ecriture.then(async () => {
+        if (recu) await rangement.effacer(recu.cle).catch(() => undefined);
+        refuser(refus!.statut, refus!.erreur);
+      });
+    });
+    lecteur.on('close', () => {
+      void ecriture.then(async () => {
+        const donnees = Object.fromEntries(Object.entries(champs).map(([nom, texte]) => [nom, lireChamp(Object.hasOwn(schema, nom) ? schema[nom] : undefined, texte)]));
+        if (!refus && recu && malForme?.(donnees)) garder(400, 'un texte envoyé est mal formé (un caractère Unicode coupé en deux)');
+        const raison = !refus && recu ? pareFeu?.(req.path, req.query, { ...donnees, [regle.champ]: recu.nom }) : undefined;
+        if (raison !== undefined) garder(403, raison);
+        if (!refus && !recu) garder(400, \`le champ « \${regle.champ} » manque : choisissez un fichier\`);
+        if (refus) {
+          if (recu) await rangement.effacer(recu.cle).catch(() => undefined);
+          refuser(refus.statut, refus.erreur);
+          return;
+        }
+        const fichier = recu!;
+        // Une création refusée plus loin (champ manquant, groupe, droits) ne laisse pas de fichier sans fiche : il est
+        // effacé avant que le refus parte (et, pour une réponse sans JSON, dès qu'elle est partie).
+        const envoyer = res.json.bind(res);
+        res.json = ((corps: unknown) => {
+          if (res.statusCode < 300) return envoyer(corps);
+          void rangement.effacer(fichier.cle).catch(() => undefined).finally(() => envoyer(corps));
+          return res;
+        }) as Response['json'];
+        res.on('finish', () => {
+          if (res.statusCode >= 300) void rangement.effacer(fichier.cle).catch(() => undefined);
+        });
+        req.body = donnees;
+        res.locals.fichierRecu = fichier;
+        next();
+      });
+    });
+    req.pipe(lecteur);
+  };
+}
+
+/** Le fichier d'une fiche déjà lue et permise : son type, attachment sauf pour une image ou un PDF, les plages. */
+export async function servirFichier(req: { headers: Record<string, string | string[] | undefined> }, res: Response, rangement: Rangement, valeur: unknown): Promise<void> {
+  const fichier = valeur as Partial<FichierRange> | null | undefined;
+  if (!fichier || typeof fichier.cle !== 'string' || !CLE_VALIDE.test(fichier.cle)) {
+    res.set('Cache-Control', 'no-store').status(404).json({ erreur: "cette fiche n'a pas de fichier" });
+    return;
+  }
+  const taille = typeof fichier.taille === 'number' && fichier.taille >= 0 ? fichier.taille : 0;
+  const type = typeof fichier.type === 'string' && Object.values(TYPES).includes(fichier.type) ? fichier.type : 'application/octet-stream';
+  const nom = encodeURIComponent(nomPropre(String(fichier.nom ?? 'fichier')));
+  res.set({
+    'Content-Type': type,
+    'Content-Disposition': (AFFICHES.has(type) ? 'inline' : 'attachment') + "; filename*=UTF-8''" + nom,
+    'Accept-Ranges': 'bytes',
+    // Une image servie seule n'exécute rien ; un autre fichier se télécharge.
+    ...(type.startsWith('image/') ? { 'Content-Security-Policy': "default-src 'none'; img-src 'self'; style-src 'unsafe-inline'" } : {}),
+  });
+  // « Range: bytes=0-1023 », « bytes=1024- », « bytes=-500 » : une seule plage ; plusieurs, le fichier entier.
+  const demande = String(req.headers.range ?? '');
+  const plage = /^bytes=(\\d*)-(\\d*)$/.exec(demande.trim());
+  let debut = 0;
+  let fin = taille - 1;
+  if (plage && (plage[1] !== '' || plage[2] !== '')) {
+    if (plage[1] === '') {
+      debut = Math.max(0, taille - Number(plage[2]));
+    } else {
+      debut = Number(plage[1]);
+      if (plage[2] !== '') fin = Math.min(Number(plage[2]), taille - 1);
+    }
+    if (debut > fin || debut >= taille) {
+      res.set('Content-Range', 'bytes */' + taille).status(416).end();
+      return;
+    }
+  }
+  const partiel = plage !== null && (plage[1] !== '' || plage[2] !== '');
+  const flux = await rangement.lire(fichier.cle, partiel ? { debut, fin } : undefined);
+  if (!flux) {
+    res.set('Cache-Control', 'no-store').status(404).json({ erreur: 'ce fichier est introuvable' });
+    return;
+  }
+  res.status(partiel ? 206 : 200).set('Content-Length', String(taille === 0 ? 0 : fin - debut + 1));
+  if (partiel) res.set('Content-Range', 'bytes ' + debut + '-' + fin + '/' + taille);
+  try {
+    await pipeline(flux, res);
+  } catch {
+    // La personne a fermé la page pendant le téléchargement : rien à faire.
+  }
+}
+
+/** Efface le fichier d'une fiche supprimée ; une erreur est notée dans le journal, la suppression reste faite. */
+export async function effacerFichier(rangement: Rangement, valeur: unknown): Promise<void> {
+  const cle = (valeur as Partial<FichierRange> | null | undefined)?.cle;
+  if (typeof cle !== 'string' || !CLE_VALIDE.test(cle)) return;
+  await rangement.effacer(cle).catch((erreur: unknown) => console.error('[fichiers] effacement impossible :', erreur instanceof Error ? erreur.message : erreur));
+}
+
+/** Une fiche telle que la page la lit : { nom, type, taille, adresse } à la place de ce que garde le serveur. */
+function presenter(valeur: unknown, base: string, champ: string, profondeur = 0): unknown {
+  if (profondeur > 4 || valeur === null || typeof valeur !== 'object') return valeur;
+  if (Array.isArray(valeur)) return valeur.map((v) => presenter(v, base, champ, profondeur + 1));
+  const objet = valeur as Record<string, unknown>;
+  const range = objet[champ] as Partial<FichierRange> | null | undefined;
+  if (range && typeof range === 'object' && 'cle' in range && objet.id !== undefined) {
+    const adresse = (process.env.HUMALIS_ADRESSE ?? '').trim().replace(/\\/+$/, '') + base + '/' + encodeURIComponent(String(objet.id)) + '/' + champ;
+    return { ...objet, [champ]: { nom: range.nom, type: range.type, taille: range.taille, adresse } };
+  }
+  // Une enveloppe (« { changements: […] } ») : les fiches sont dedans.
+  return Object.fromEntries(Object.entries(objet).map(([cle, v]) => [cle, presenter(v, base, champ, profondeur + 1)]));
+}
+
+/** Chaque réponse JSON de la route passe par là : la clé de rangement n'en sort jamais. */
+export function presenterFichiers(base: string, champ: string): RequestHandler {
+  return (_req, res, next) => {
+    const envoyer = res.json.bind(res);
+    res.json = ((corps: unknown) => envoyer(presenter(corps, base, champ))) as Response['json'];
+    next();
+  };
+}
+`;
+
+/**
+ * Les essais produits (règles, attaques, séparation) créent une fiche en JSON. Pour une route dont la donnée a un
+ * fichier, la même création part en formulaire : `.send(x)` devient `.use(enFormulaire(x, …))`, qui envoie les
+ * mêmes champs et un petit fichier d'essai. Ce que chaque essai attend (201, 400, 403…) reste le même.
+ */
+export function essaisEnFormulaire(texte: string, routes: { adresse: string; champ: string; extension: string }[]): string {
+  let touche = false;
+  const lignes = texte.split('\n').map((ligne) => {
+    const route = routes.find((r) => ligne.includes(`.post('${r.adresse}')`) || ligne.includes(`.post(\`${r.adresse}\`)`));
+    if (!route) return ligne;
+    const debut = ligne.indexOf('.send(', ligne.indexOf('.post('));
+    if (debut < 0) return ligne;
+    // L'argument de .send(…), parenthèses et chaînes comprises.
+    let profondeur = 0;
+    let fin = -1;
+    let chaine: string | undefined;
+    for (let i = debut + '.send'.length; i < ligne.length; i++) {
+      const c = ligne[i]!;
+      if (chaine) {
+        if (c === '\\') i++;
+        else if (c === chaine) chaine = undefined;
+      } else if (c === "'" || c === '"' || c === '`') chaine = c;
+      else if (c === '(') profondeur++;
+      else if (c === ')' && --profondeur === 0) {
+        fin = i;
+        break;
+      }
+    }
+    if (fin < 0) return ligne;
+    touche = true;
+    const argument = ligne.slice(debut + '.send('.length, fin);
+    const avant = ligne.slice(0, debut).replace(".set('content-type', 'application/json')", '');
+    return `${avant}.use(enFormulaire(${argument}, ${JSON.stringify(route.champ)}, ${JSON.stringify(route.extension)}))${ligne.slice(fin + 1)}`;
+  });
+  if (!touche) return texte;
+  const aide = `
+/** Une fiche qui a un fichier se crée en formulaire : les mêmes champs, puis un petit fichier d'essai. */
+function enFormulaire(envoi: unknown, champ: string, extension: string) {
+  const champs = (typeof envoi === 'string' ? JSON.parse(envoi) : envoi ?? {}) as Record<string, unknown>;
+  return (requete: { field(nom: string, valeur: string): unknown; attach(nom: string, contenu: Buffer, fichier: string): unknown }) => {
+    for (const [nom, valeur] of Object.entries(champs)) {
+      if (nom !== champ && valeur !== null && valeur !== undefined) requete.field(nom, typeof valeur === 'string' ? valeur : JSON.stringify(valeur));
+    }
+    requete.attach(champ, Buffer.from('essai Humalis'), 'essai' + extension);
+  };
+}
+`;
+  const resultat = lignes.join('\n');
+  const importation = resultat.indexOf("import request from 'supertest';");
+  if (importation < 0) return resultat;
+  const apres = resultat.indexOf('\n', importation) + 1;
+  return resultat.slice(0, apres) + aide + resultat.slice(apres);
+}
+
+/** Les routes à fichier, pour essaisEnFormulaire : l'adresse, le champ, une extension acceptée. */
+export function routesAFichier(serveur: ServeurRI): { adresse: string; champ: string; extension: string }[] {
+  return serveur.routes.flatMap((route) => {
+    const donnee = serveur.donnees.find((d) => d.nom === route.donnee);
+    const champ = donnee ? champFichier(donnee) : undefined;
+    if (!champ) return [];
+    const { extensions } = JSON.parse(regleFichier(champ)) as { extensions: string[] };
+    return [{ adresse: `/api/${route.adresse.replace(/^\/+/, '')}`, champ: camel(champ.nom), extension: extensions[0] ?? '.bin' }];
+  });
+}

@@ -27,6 +27,7 @@ import { pascal, camel } from '../web/noms.js';
 import { codeCaptureErreurs, codeRelaisErreurs, variablesCapture } from './capture-erreurs.js';
 import { codeReglagesPostgres } from './connexion-postgres.js';
 import { CACHE } from './cache.js';
+import { avecFichiers, champFichier, essaisEnFormulaire, FICHIERS_TS, regleFichier, routesAFichier, VERSION_BUSBOY, VERSION_TYPES_BUSBOY } from './fichiers.js';
 
 export interface OptionsServeur {
   /** Le nom du projet, tiré du fichier Humalis. */
@@ -89,11 +90,15 @@ export function genererProjetServeur(complet: ServeurRI, options: OptionsServeur
   fichiers.set(MARQUE_SERVEUR, `Projet produit par Humalis depuis ${options.source}.\nLe compilateur réécrit ce dossier à chaque compilation.\n`);
   fichiers.set('package.json', packageJson(options.nom, serveur, avecLiveKit(complet)));
   fichiers.set('tsconfig.json', TSCONFIG);
-  fichiers.set('.gitignore', 'node_modules\ndist\n.env\nsauvegardes\n');
+  fichiers.set('.gitignore', `node_modules\ndist\n.env\nsauvegardes\n${avecFichiers(serveur) ? 'donnees/fichiers\n' : ''}`);
+  if (avecFichiers(serveur)) fichiers.set('src/humalis/fichiers.ts', FICHIERS_TS);
   // L'exploitation : sauvegarde, restauration, exemples de déploiement.
-  fichiers.set('scripts/sauvegarder.mjs', sauvegarderMjs(serveur));
+  // Les fichiers des données sont sur le disque ou dans un seau : la sauvegarde de la base le dit, sans les copier.
+  const fichiersAPart = (texte: string, mot: string) =>
+    avecFichiers(serveur) ? texte.replaceAll(`console.log('${mot}`, `console.log('Les fichiers des données ne sont pas dans la base : sauvegardez et remettez à part le dossier HUMALIS_STOCKAGE (donnees/fichiers par défaut).');\n  console.log('${mot}`) : texte;
+  fichiers.set('scripts/sauvegarder.mjs', fichiersAPart(sauvegarderMjs(serveur), 'Sauvegarde écrite : '));
   fichiers.set('scripts/verifier-donnees.mjs', verifierDonneesMjs(serveur, { camel, table: nomTable, schema: (donnee) => `SCHEMA_${simplifier(donnee).toUpperCase()}` }));
-  fichiers.set('scripts/restaurer.mjs', restaurerMjs(serveur));
+  fichiers.set('scripts/restaurer.mjs', fichiersAPart(restaurerMjs(serveur), 'Restauration f'));
   fichiers.set('scripts/bases/mysql.mjs', EXPLOITATION_MYSQL);
   if (serveur.projet && serveur.projet.comptes === serveur.nom) fichiers.set('scripts/cles-comptes.mjs', CLES_COMPTES);
   if (serveur.projet) fichiers.set('scripts/cle-service.mjs', cleService(serveur.nom));
@@ -168,6 +173,10 @@ export function genererProjetServeur(complet: ServeurRI, options: OptionsServeur
   if (serveur.fidelite) {
     fichiers.set('src/humalis/fidelite.ts', FIDELITE);
     fichiers.set('tests/fidelite.test.ts', testsFidelite(serveur));
+  }
+  // Une donnée qui a un fichier se crée en formulaire : les essais produits l'envoient ainsi.
+  if (avecFichiers(serveur)) {
+    for (const [chemin, contenu] of fichiers) if (chemin.startsWith('tests/') && chemin.endsWith('.ts')) fichiers.set(chemin, essaisEnFormulaire(contenu, routesAFichier(serveur)));
   }
   // Un service qui prend ses comptes ailleurs : ni connexion ni session ici. Ses essais fabriquent les jetons comme le
   // service des comptes (ES256, une clé d'essai), et les essais de la session restent à ce service-là.
@@ -306,6 +315,8 @@ function packageJson(nom: string, serveur: ServeurRI, livekit = false): string {
         pg: v.pg,
         // HUMALIS_CACHE_ADRESSE : le cache, les annonces et les limites de requêtes partagés par tous les exemplaires.
         redis: v.redis,
+        // Les fichiers des données : le formulaire multipart, lu en flux.
+        ...(avecFichiers(serveur) ? { busboy: VERSION_BUSBOY } : {}),
       },
       devDependencies: {
         '@astratra/tooling': v.tooling,
@@ -314,6 +325,7 @@ function packageJson(nom: string, serveur: ServeurRI, livekit = false): string {
         ...(bon ? { '@types/pdfkit': v.typesPdfkit } : {}),
         ...(avecEmails(serveur) ? { '@types/nodemailer': '8.0.2' } : {}),
         '@types/pg': v.typesPg,
+        ...(avecFichiers(serveur) ? { '@types/busboy': VERSION_TYPES_BUSBOY } : {}),
         '@types/supertest': v.typesSupertest,
         supertest: v.supertest,
         typescript: v.typescript,
@@ -415,6 +427,15 @@ ENCRYPTION_KEY=
 PORT=3000
 `;
 
+/** Où ranger les fichiers des données (« fichier : fichier … ») : un dossier, ou un seau compatible S3. */
+const ENV_FICHIERS = `# Les fichiers des données (« fichier : fichier … ») : le dossier où ils sont rangés, sous un nom tiré au hasard
+# (donnees/fichiers par défaut). Ce dossier se sauvegarde à part : « npm run sauvegarde » ne copie que la base.
+HUMALIS_STOCKAGE=
+# L'adresse publique du serveur (https://api.exemple.cd) : l'adresse de chaque fichier lu par une page la commence.
+# Sans elle, l'adresse reste relative (/api/…), pour un site servi à la même adresse que le serveur.
+HUMALIS_ADRESSE=
+`;
+
 function envExemple(serveur: ServeurRI): string {
   const enPlus = [
     ...(serveur.connexionGoogle ? [ENV_GOOGLE] : []),
@@ -422,6 +443,7 @@ function envExemple(serveur: ServeurRI): string {
     ...(serveur.emails ? [ENV_EMAILS] : []),
     ...(avecSynchro(serveur) ? [ENV_SYNCHRO] : []),
     ...(avecSecurite(serveur) ? [envSecurite(serveur)] : []),
+    ...(avecFichiers(serveur) ? [ENV_FICHIERS] : []),
     `# Le plus grand nombre de fiches qu'une lecture de liste renvoie (1000 par défaut). La suite se lit avec ?depuis=1000.\nHUMALIS_LISTE_MAX=`,
     `# Le pare-feu. « strict » (par défaut) refuse aussi un texte envoyé qui contient une balise de script, « javascript: »,\n# « \${…} », « ../../../ » ou « eval( ». « adresses » ne lit que l'adresse pour ces motifs : à choisir pour un cours\n# d'informatique, un forum technique, un support où l'on colle du code. Les injections SQL restent refusées partout.\nHUMALIS_PARE_FEU=`,
     `# Requêtes par adresse et par 15 minutes (300 par défaut), tentatives de connexion (10 par défaut). À monter si beaucoup de personnes partagent une même adresse.\nHUMALIS_LIMITE_API=\nHUMALIS_LIMITE_CONNEXION=\n`,
@@ -931,6 +953,8 @@ const TAILLE_IMAGE = 95_000;
 function conforme(type: TypeChamp, valeur: unknown): boolean {
   if (typeof type === 'object') return Array.isArray(valeur) && valeur.every((v) => conforme(type.liste, v));
   if (type === 'texte') return typeof valeur === 'string';
+  // Un fichier rangé : ce que le serveur a écrit lui-même (nom, type, taille, clé), ou rien.
+  if (type === 'fichier') return valeur === null || valeur === undefined || (typeof valeur === 'object' && typeof (valeur as { cle?: unknown }).cle === 'string');
   if (type === 'image') {
     // Pas de photo choisie : la page envoie null, gardé comme un champ vide.
     if (valeur === null) return true;
@@ -1595,15 +1619,39 @@ function serveurTs(serveur: ServeurRI, chemins?: Map<string, string>, montageTem
       const cache = route.droits.lire === 'tout_le_monde' ? 'lecturePublique' : 'lecturePrivee';
       // « en cache pendant … » : après la garde des droits ; une copie par compte quand la réponse dépend de la personne.
       const parPersonne = separee || conditionsDe(route, 'lire').length > 0 || route.droits.lire === null;
-      const enCache = route.cache !== undefined ? `, cacheHumalis.lecture(${JSON.stringify(route.donnee)}, ${route.cache}, ${parPersonne ? 'personneDuCache' : 'undefined'})` : '';
+      // « fichier : fichier » : chaque réponse montre l'adresse du fichier, jamais sa clé ; une lecture en cache garde déjà cette forme.
+      const fichier = champFichier(donneeRoute);
+      const champDuFichier = fichier ? camel(fichier.nom) : '';
+      const presente = fichier && route.cache !== undefined ? `, presenter${variable}` : '';
+      const enCache = route.cache !== undefined ? `, cacheHumalis.lecture(${JSON.stringify(route.donnee)}, ${route.cache}, ${parPersonne ? 'personneDuCache' : 'undefined'})${presente}` : '';
       // Une liste ne garde que les paramètres qu'elle comprend : ses champs, « limite » et « depuis ».
       const parametresListe = [...donneeRoute.champs.map((c) => camel(c.nom)), 'limite', 'depuis'];
-      const enCacheListe = route.cache !== undefined ? `, cacheHumalis.lecture(${JSON.stringify(route.donnee)}, ${route.cache}, ${parPersonne ? 'personneDuCache' : 'undefined'}, ${JSON.stringify(parametresListe)})` : '';
+      const enCacheListe = route.cache !== undefined ? `, cacheHumalis.lecture(${JSON.stringify(route.donnee)}, ${route.cache}, ${parPersonne ? 'personneDuCache' : 'undefined'}, ${JSON.stringify(parametresListe)})${presente}` : '';
+      const gardesLectureUne = route.droits.lireUn ? `lecturePrivee, ...acces.${gardeDe(route.droits.lireUn)}` : `${cache}, ${garde('lire')}`;
+      // GET /:id/<champ> : le fichier, à qui peut lire la fiche (même séparation), avec les plages.
+      const routeDuFichier = fichier
+        ? `      ${variable}.get('/:id/${champDuFichier}', ${gardesLectureUne}, async (req, res, next) => {
+        try {
+${voir('lire')}          const trouve = ${separee ? 'visible' : `await stockages.${donnee}.trouver(String(req.params.id))`};
+          if (!trouve) {
+            sansCache(res).status(404).json({ erreur: introuvable('${route.donnee}') });
+            return;
+          }
+          await servirFichier(req, res, rangement, trouve.${champDuFichier});
+        } catch (erreur) {
+          sansCache(res);
+          next(erreur);
+        }
+      });
+`
+        : '';
       // Une écriture réussie vide, avant de répondre, les copies des données qu'elle change.
       const videes = [...new Set([route.donnee, ...(route.creations ?? []).map((c) => c.donnee)])].filter((d) => donneesEnCache(serveur).has(d));
       return `      // « ${route.adresse} » (ligne ${ligneLocale(route.ligne)}) — ${decrireDroits(route.droits)}.
       const ${variable} = express.Router();
-${clesAnnoncees(serveur, route).length ? `      ${variable}.use(direct.apres(${JSON.stringify(clesAnnoncees(serveur, route))}));
+${fichier ? `      const presenter${variable} = presenterFichiers('${adresseApi(route.adresse)}', '${champDuFichier}');
+      ${variable}.use(presenter${variable});
+` : ''}${clesAnnoncees(serveur, route).length ? `      ${variable}.use(direct.apres(${JSON.stringify(clesAnnoncees(serveur, route))}));
 ` : ''}${videes.length ? `      ${variable}.use(cacheHumalis.ecriture(${JSON.stringify(videes)}));
 ` : ''}${separee ? constantesSeparation(variable, donneeRoute, route) : ''}${route.synchronisee ? codeSynchroRoute(route, donneeRoute, variable, garde, separee ? codePortee(variable, 'lire') : '') : ''}${codeResumes(route, variable, separee, enCache)}${route.direct ? routeDirect(variable, garde('lire'), route.donnee, separee ? { separation: `separation${variable}`, regles: `regles${variable}.lire` } : undefined) : ''}      ${variable}.get('/', ${cache}, ${garde('lire')}${enCacheListe}, async (req, res, next) => {
         try {
@@ -1625,7 +1673,7 @@ ${voir('lire')}          const trouve = ${separee ? 'visible' : `await stockages
           next(erreur);
         }
       });
-${route.bon ? routeBon(variable, route, garde('lire'), schema, donnee, separee) : ''}      ${variable}.post('/', ${garde('creer')}${csrf('creer')}, async (req, res, next) => {
+${routeDuFichier}${route.bon ? routeBon(variable, route, garde('lire'), schema, donnee, separee) : ''}      ${variable}.post('/', ${garde('creer')}${csrf('creer')}${fichier ? `, recevoirFichier({ regle: ${regleFichier(fichier)}, schema: ${schema}, rangement, pareFeu: pareFeuDesFormulaires, malForme: texteMalForme })` : ''}, async (req, res, next) => {
         try {
 ${codeCreation(serveur, route, donneeRoute, schema, [route.envois?.length ? codeEnvois(serveur, route) : '', codeNotificationsCreation(route)].filter(Boolean).join('\n'), separee ? variable : undefined)}
         } catch (erreur) {
@@ -1648,7 +1696,12 @@ ${codePlafondsModification(donneeRoute, serveur)}${codeEcritureModification(donn
       });
       ${variable}.delete('/:id', ${garde('supprimer')}${csrf('supprimer')}, async (req, res, next) => {
         try {
-${voir('supprimer')}          if (await stockages.${donnee}.supprimer(String(req.params.id))) res.status(204).end();
+${voir('supprimer')}${fichier ? `          // La fiche partie, son fichier part aussi (sur le disque ou dans le seau).
+          const avecFichier = ${separee ? 'visible' : `await stockages.${donnee}.trouver(String(req.params.id))`};
+          if (await stockages.${donnee}.supprimer(String(req.params.id))) {
+            await effacerFichier(rangement, avecFichier?.${champDuFichier});
+            res.status(204).end();
+          }` : `          if (await stockages.${donnee}.supprimer(String(req.params.id))) res.status(204).end();`}
           else res.status(404).json({ erreur: introuvable('${route.donnee}') });
         } catch (erreur) {
           next(erreur);
@@ -1670,7 +1723,7 @@ import { createSaasApp, ${comptes ? 'createMemoryPasswordResetStore, type Passwo
 import { ${[...(serveur.connexionGoogle ? ['createGoogleIdTokenVerifier'] : []), ...(serveur.connexionApple ? ['createAppleIdTokenVerifier'] : []), ...(serveur.connexionGoogle || serveur.connexionApple ? ['IdTokenError'] : []), ...(serveur.invitations || serveur.inscriptionLibre ? ['createApiLimiter'] : []), ].map((n) => n + ', ').join('')}createMemoryRevocationStore, type RevocationStore, createLoginLimiter, hashPassword, isStrongPassword, verifyPasswordHash, WAF_PATTERNS } from '@astratra/security';
 import express, { type RequestHandler, type Response } from 'express';
 import { cacheHumalis } from './humalis/cache.js';
-${montageTempsReel ? IMPORT_TEMPS_REEL : ''}import { erreurDuJournal, journaliserErreur, noterHumalis } from './humalis/lignes.js';
+${avecFichiers(serveur) ? "import { effacerFichier, presenterFichiers, rangementDeLEnvironnement, recevoirFichier, servirFichier, type Rangement } from './humalis/fichiers.js';\n" : ''}${montageTempsReel ? IMPORT_TEMPS_REEL : ''}import { erreurDuJournal, journaliserErreur, noterHumalis } from './humalis/lignes.js';
 ${serveur.captureErreurs ? "import { brancherErreursProcessus, rapporterErreur } from './humalis/capture-erreurs.js';\n" : ''}${serveur.relaisErreurs?.length ? "import { relaisErreurs } from './humalis/relais-erreurs.js';\n" : ''}
 ${avecAnnonces(serveur) ? "import { direct } from './humalis/direct.js';\n" : ''}import { ${schemas} } from './donnees.js';${avecCache(serveur) ? `
 
@@ -1732,7 +1785,9 @@ ${serveur.projet ? `
   /** La clé des jetons d'accès (ES256) : privée dans le service des comptes, publique ailleurs ; sans elle, jwtSecret (HS256). */
   cleDesJetons?: string;` : ''}
   /** Le coffre des clés de service, si ENCRYPTION_KEY est réglée. */
-  coffre?: Coffre | null;
+  coffre?: Coffre | null;${avecFichiers(serveur) ? `
+  /** Où ranger les fichiers des données ; par défaut, HUMALIS_STOCKAGE (un dossier, donnees/fichiers sans réglage). */
+  rangement?: Rangement;` : ''}
 }
 
 const introuvable = (donnee: string) => \`aucun « \${donnee} » avec cet identifiant\`;${avecBon ? `
@@ -1847,7 +1902,7 @@ ${serveur.routeMonCompte?.supprimer ? codeEffacerLesDonnees(serveur) : ''}/**
  * limites et les en-têtes de sécurité viennent de createSaasApp. Les
  * routes des données s'ajoutent par extendRoutes, avec les gardes du pack.
  */
-export function creerServeur({ ${avecSynchro(serveur) ? 'journalSynchro = creerJournalMemoire(), ' : ''}${avecSecurite(serveur) ? 'magasinSecurite = creerMagasinSecuriteMemoire(), horlogeSecurite = Date.now, ' : ''}envois = creerEnvoisMemoire(), jwtSecret, usersStore${comptes ? ': tousLesComptes' : ''}, stockages${avecLogique(serveur) ? ', transaction = transactionMemoire(stockages)' : ''}${serveur.taches?.length ? ', reclamerTache' : ''}${avecNotifications(serveur) ? ', appareils = creerStockageMemoire()' : ''}${avecIa(serveur) ? ', compterIa = compterMemoire()' : ''}${serveur.connexionGoogle ? ', googleClientId, googleClientIdApple = () => undefined' : ''}${serveur.connexionApple ? ', identifiantsApple = () => ({})' : ''}, session = reglagesDeSession(process.env), coffre${avecEmails(serveur) ? `, emails = creerEmails({ nom: ${boutique} })` : ''}${comptes ? ', jetons = createMemoryPasswordResetStore()' : ''}${serveur.projet ? ', revocations: revocationsLocales = createMemoryRevocationStore(), services: reglagesServices, cleDesJetons' : ', revocations = createMemoryRevocationStore()'}, sante = async () => true }: OptionsDuServeur) {
+export function creerServeur({ ${avecSynchro(serveur) ? 'journalSynchro = creerJournalMemoire(), ' : ''}${avecSecurite(serveur) ? 'magasinSecurite = creerMagasinSecuriteMemoire(), horlogeSecurite = Date.now, ' : ''}envois = creerEnvoisMemoire(), jwtSecret, usersStore${comptes ? ': tousLesComptes' : ''}, stockages${avecLogique(serveur) ? ', transaction = transactionMemoire(stockages)' : ''}${serveur.taches?.length ? ', reclamerTache' : ''}${avecNotifications(serveur) ? ', appareils = creerStockageMemoire()' : ''}${avecIa(serveur) ? ', compterIa = compterMemoire()' : ''}${serveur.connexionGoogle ? ', googleClientId, googleClientIdApple = () => undefined' : ''}${serveur.connexionApple ? ', identifiantsApple = () => ({})' : ''}, session = reglagesDeSession(process.env), coffre${avecEmails(serveur) ? `, emails = creerEmails({ nom: ${boutique} })` : ''}${comptes ? ', jetons = createMemoryPasswordResetStore()' : ''}${serveur.projet ? ', revocations: revocationsLocales = createMemoryRevocationStore(), services: reglagesServices, cleDesJetons' : ', revocations = createMemoryRevocationStore()'}, sante = async () => true${avecFichiers(serveur) ? ', rangement = rangementDeLEnvironnement()' : ''} }: OptionsDuServeur) {
 ${serveur.projet ? codeCreationServices(serveur) : ''}
 ${serveur.captureErreurs ? '  brancherErreursProcessus();\n' : ''}
   const renouvellement = creerRenouvellement(session);
@@ -1855,6 +1910,19 @@ ${serveur.captureErreurs ? '  brancherErreursProcessus();\n' : ''}
   const reglagePareFeu = (process.env.HUMALIS_PARE_FEU ?? 'strict').trim().toLowerCase();
   if (reglagePareFeu !== 'strict' && reglagePareFeu !== 'adresses') console.warn('HUMALIS_PARE_FEU vaut « ' + reglagePareFeu + ' » : seuls « strict » et « adresses » sont connus ; le pare-feu reste strict.');
   const corpsLibre = reglagePareFeu === 'adresses';
+  const motifsDuPareFeu: RegExp[] = [
+    ...WAF_PATTERNS.filter((motif) => !motif.source.includes('--') && !motif.source.includes('${MOTIF_SQL_DU_PACK}')).map((motif) => new MotifDuPareFeu(motif.source, motif.flags, !motif.source.includes('(or|and)'), corpsLibre)),
+    ...MOTIFS_SQL.map((motif) => new MotifDuPareFeu(motif.source, motif.flags)),
+  ];${avecFichiers(serveur) ? `
+  // Un formulaire de fichier n'est pas lu par le pare-feu du pack (il ne lit que le JSON) : ses champs repassent par les mêmes motifs.
+  const pareFeuDesFormulaires = (chemin: string, requete: unknown, champs: Record<string, unknown>): string | undefined => {
+    const cibles = [chemin, JSON.stringify(requete ?? {}), JSON.stringify(champs)].join(' ');
+    for (const motif of motifsDuPareFeu) {
+      motif.lastIndex = 0;
+      if (motif.test(cibles)) return dernierRefus.erreur || 'cet envoi est refusé par sécurité';
+    }
+    return undefined;
+  };` : ''}
 ${comptes ? codeCreationComptes(serveur, chemins).replace('usersStore,', 'usersStore: tousLesComptes,') + '  // Pour les packs, un compte retiré n\'existe plus.\n  const usersStore = sansLesRetires(tousLesComptes);\n' : ''}${envoisDansRoutes || employe(serveur, (i) => i.type === 'email' && i.a.genre === 'admins') ? `  const adressesDesAdmins = async () => (await usersStore.list({ role: 'admin', limit: 100 })).map((compte) => String(compte.email)).filter(Boolean);\n` : ''}${avecNotifications(serveur) ? '  const notifications = creerNotifications({ usersStore, appareils });\n' : ''}${avecPaiements(serveur) ? `  let surPaiement: SurPaiement<ReturnType<typeof nouveauTravail>, OptionsDuServeur['stockages']> = {};
   const paiements = creerPaiements({
 ${serveur.captureErreurs ? `    // Un paiement reçu mais non enregistré part aussi à « quand une erreur arrive », pour que quelqu'un le voie.
@@ -1876,10 +1944,7 @@ ${serveur.captureErreurs ? `    // Un paiement reçu mais non enregistré part a
     // HUMALIS_PARE_FEU=adresses : les textes du corps ne sont plus lus pour les motifs d'affichage (voir MotifDuPareFeu).
     waf: {
       message: REFUS_DU_PARE_FEU as unknown as Record<string, unknown>,
-      patterns: [
-        ...WAF_PATTERNS.filter((motif) => !motif.source.includes('--') && !motif.source.includes('${MOTIF_SQL_DU_PACK}')).map((motif) => new MotifDuPareFeu(motif.source, motif.flags, !motif.source.includes('(or|and)'), corpsLibre)),
-        ...MOTIFS_SQL.map((motif) => new MotifDuPareFeu(motif.source, motif.flags)),
-      ],
+      patterns: motifsDuPareFeu,
     },
     // Les limites par adresse : un établissement entier peut sortir par une seule adresse.
 ${serveur.projet ? `    // Une requête signée par un autre service du projet ne compte pas dans les limites : elle vient d'une seule adresse.
@@ -2584,6 +2649,13 @@ function lisezmoiEnPlus(serveur: ServeurRI): string {
       ? [`\nLa carte de fidélité d'un client, calculée sur les fiches, réservée à l'admin et sans écriture : \`GET /api/fidelite/<${serveur.fidelite.champ}>\` rend \`{ tampons, objectif, restant, recompenses, recompense }\`. Les récompenses données ne sont pas enregistrées : \`recompenses\` compte celles qui ont été gagnées.`]
       : []),
   ];
+  for (const route of serveur.routes) {
+    const donnee = serveur.donnees.find((d) => d.nom === route.donnee);
+    const champ = donnee ? champFichier(donnee) : undefined;
+    if (!champ) continue;
+    const adresse = adresseApi(route.adresse);
+    lignes.push(`\nLes fichiers de « ${route.donnee} » : \`POST ${adresse}\` reçoit un formulaire \`multipart/form-data\`, le fichier sous le nom \`${camel(champ.nom)}\` et les autres champs à côté ; l'extension et la taille (au plus ${champ.type.octets ?? 0} octets) sont vérifiées en lisant, et le fichier est rangé sous un nom tiré au hasard, dans le dossier \`HUMALIS_STOCKAGE\` (\`donnees/fichiers\` par défaut). La fiche garde \`{ nom, type, taille, cle }\` ; les réponses donnent \`{ nom, type, taille, adresse }\`, jamais la clé. \`GET ${adresse}/:id/${camel(champ.nom)}\` sert le fichier à qui peut lire la fiche (plages \`Range\` comprises), \`DELETE ${adresse}/:id\` l'efface avec sa fiche. Ce dossier se sauvegarde à part : la sauvegarde de la base ne le copie pas (\`src/humalis/fichiers.ts\`).`);
+  }
   if (serveur.inscriptionLibre) {
     lignes.push(`\nL'inscription libre : \`POST /auth/inscription\` (\`{ email, motDePasse, champs }\`, dix par heure et par adresse IP) crée un compte au rôle « ${serveur.inscriptionLibre.role} », qui ne se connecte qu'après \`POST /auth/confirmation\` (\`{ jeton }\`, le jeton du lien, valable 24 heures). La réponse est la même que l'adresse ait déjà un compte ou non ; une inscription jamais confirmée est vidée au bout de sept jours.`);
   }
@@ -3019,6 +3091,8 @@ export function enClair(type: TypeChamp, valeur: unknown): string {
   if (type === 'booleen') return valeur === true ? 'Oui' : 'Non';
   if (type === 'nombre' && typeof valeur === 'number') return espaces(valeur.toLocaleString('fr-FR'));
   if (type === 'date' && typeof valeur === 'string') return dateEnClair(valeur);
+  // Un fichier : son nom, jamais sa clé de rangement.
+  if (type === 'fichier') return typeof valeur === 'object' ? String((valeur as { nom?: unknown }).nom ?? '-') : '-';
   return String(valeur);
 }
 
