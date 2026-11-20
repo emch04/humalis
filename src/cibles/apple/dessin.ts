@@ -71,11 +71,11 @@ struct StyleHumalis: Codable, Hashable {
     var fg: CGFloat?, fs: CGFloat?, fb: MesureHumalis?
     var tx: MesureHumalis?, ty: MesureHumalis?, ro2: Double?
     var fo: [FondHumalis]?, ar: [CGFloat]?, bd: [BordHumalis?]?, om: [OmbreHumalis]?, po: [[MesureHumalis]]?, op: Double?, oh: Bool?, sc: Bool?, cach: Bool?
-    var ic: Int?, fi: Int?
+    var ic: Int?, fi: Int?, cv: Bool?, lc: Int?
     var t: CGFloat?, g: Double?, f: String?, c: [Double]?, li: CGFloat?, lp: CGFloat?, tr: CGFloat?, ta: String?, cas: String?, nw: Bool?, el: Bool?, it: Bool?, nb: Bool?
 
     enum CodingKeys: String, CodingKey {
-        case d, ix, col, wr, jc, ai, ji, ac, js, gl, gc, co, ro, gcs, gce, grs, gre, pa, ma, la, ha, lm, hm, lM, hM, ab, to, ri, bo, le, z, fg, fs, fb, tx, ty, ro2, fo, ar, bd, om, po, op, oh, sc, cach, ic, fi, t, g, f, c, li, lp, tr, ta, cas, nw, el, it, nb
+        case d, ix, col, wr, jc, ai, ji, ac, js, gl, gc, co, ro, gcs, gce, grs, gre, pa, ma, la, ha, lm, hm, lM, hM, ab, to, ri, bo, le, z, fg, fs, fb, tx, ty, ro2, fo, ar, bd, om, po, op, oh, sc, cach, ic, fi, cv, lc, t, g, f, c, li, lp, tr, ta, cas, nw, el, it, nb
         case as_ = "as"
     }
 
@@ -249,9 +249,11 @@ struct LayoutBoiteHumalis: Layout {
             }
         }
         let tw = w ?? (interieur.contenu.width + horiz), th = h ?? (interieur.contenu.height + vert)
-        let ox = pa[3] + bd[3], oy = pa[0] + bd[0]
+        // Le contenu d'un bouton : centré en hauteur dans la place libre, comme dans Chrome et Safari.
+        let libre = s.cv == true ? max(0, th - vert - interieur.contenu.height) / 2 : 0
+        let ox = pa[3] + bd[3], oy = pa[0] + bd[0] + libre
         var places = interieur.places.map { ($0.0, $0.1.offsetBy(dx: ox, dy: oy)) }
-        placerAbsolus(sub, &places, CGSize(width: tw, height: th), bd, CGPoint(x: ox, y: oy))
+        placerAbsolus(sub, &places, CGSize(width: tw, height: th), bd, CGPoint(x: ox, y: oy - libre))
         // « transform: translate(…) » : un pourcentage vise la taille de l'élément lui-même.
         places = places.map { (i, r) in
             guard let t = sub[i][CleItemHumalis.self], t.tx != nil || t.ty != nil else { return (i, r) }
@@ -902,16 +904,27 @@ struct StyleTexteHumalis: ViewModifier {
         if s.nb == true { police = police.monospacedDigit() }
         let voulue: CGFloat? = s.lp.map { $0 * z } ?? s.li.map { $0 * t }
         let ecart = voulue.map { $0 - naturelle } ?? 0
-        return content
+        let ecrit = content
             .font(police)
             .foregroundStyle((s.c ?? [0, 0, 0, 1]).couleurHumalis)
             .tracking((s.tr ?? 0) * z)
-            .lineSpacing(max(0, ecart))
             .textCase(s.cas == "u" ? .uppercase : s.cas == "l" ? .lowercase : nil)
             .multilineTextAlignment(s.ta == "c" ? .center : s.ta == "e" ? .trailing : .leading)
-            .lineLimit(s.nw == true || s.el == true ? 1 : nil)
+            .lineLimit(s.nw == true || s.el == true ? 1 : s.lc)
             .truncationMode(.tail)
-            .padding(.vertical, ecart / 2)
+        return Group {
+            // Un interligne plus serré que la police (« line-height: 0.95 ») : lineSpacing ne descend pas sous zéro.
+            // Depuis iOS 26 et macOS 26, la hauteur de ligne exacte vaut celle du CSS, sur toutes les lignes.
+            if ecart < 0, let voulue {
+                if #available(iOS 26.0, macOS 26.0, *) {
+                    ecrit.lineHeight(.exact(points: voulue))
+                } else {
+                    ecrit.padding(.vertical, ecart / 2)
+                }
+            } else {
+                ecrit.lineSpacing(ecart).padding(.vertical, ecart / 2)
+            }
+        }
             .background {
                 if voulue != nil {
                     Text(verbatim: "Hg").font(police).fixedSize().hidden()

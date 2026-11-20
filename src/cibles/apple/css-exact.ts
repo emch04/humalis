@@ -27,6 +27,10 @@ export interface StyleJ {
   fo?: Fond[]; ar?: [number, number, number, number];
   bd?: ([number, CouleurJ] | null)[]; om?: Ombre[]; po?: [Mesure, Mesure][]; op?: number; oh?: boolean; sc?: boolean; cach?: boolean;
   ic?: number;
+  /** Le contenu centré en hauteur dans la boîte, comme celui d'un <button>. */
+  cv?: boolean;
+  /** « -webkit-line-clamp » : le nombre de lignes au plus. */
+  lc?: number;
   /** Une image de fond SVG (data:), tracée sous le contenu : son rang dans la table des masques. */
   fi?: number;
   // Texte
@@ -406,6 +410,9 @@ export class CssExact {
   readonly iconesDeMasque: IconeDessinee[] = [];
   private readonly indexIcones = new Map<string, number>();
 
+  /** Un titre a déjà été posé dans la page en cours : les suivants sont des <h2>, comme sur le site. */
+  private titreVu = false;
+
   /** Le dessin en cours : sa largeur et son appareil choisissent les règles. */
   private courant: { largeur: number; sombre: boolean; os: 'ios' | 'macos' } = { largeur: 1440, sombre: false, os: 'macos' };
 
@@ -524,6 +531,7 @@ export class CssExact {
    */
   resoudre(vue: NoeudVue[], dessin: { largeur: number; hauteur: number }, cadre: Cadre = 'page', os: 'ios' | 'macos' = 'macos', sombre = false): ResolutionPage {
     this.courant = { largeur: dessin.largeur, sombre, os };
+    this.titreVu = false;
     const html: Boite = { tag: 'html', classes: new Set(), enfants: [], branches: [] };
     const body: Boite = { tag: 'body', classes: new Set(), parent: html, enfants: [], branches: [] };
     html.enfants.push(body);
@@ -655,6 +663,9 @@ export class CssExact {
     } else if (n.type === 'element') {
       // Comme sur le web, un élément ne porte que ses propres classes ; le <label> d'un champ porte humalis-champ.
       tag = { titre: 'h1', soustitre: 'h2', texte: 'p', bouton: 'button', lien: 'a', image: 'img', champ: 'input' }[n.genre] ?? 'div';
+      // Comme sur le site : le premier titre de la page est un <h1>, les suivants des <h2> ; un soustitre suit son niveau.
+      if (n.genre === 'titre') { tag = this.titreVu ? 'h2' : 'h1'; this.titreVu = true; }
+      if (n.genre === 'soustitre') tag = `h${n.niveau ?? 2}`;
     } else if (n.type === 'formulaire') {
       tag = 'form';
       classes.add('humalis-formulaire');
@@ -794,6 +805,8 @@ export class CssExact {
     const r = this.appliquer(this.declarationsDe(b, rang), h, dessin, 'block');
     // La barre latérale : la coquille la met à côté de la page ; son placement (« position: fixed ») n'y sert pas.
     if (b.tag === 'header' && b.classes.has('humalis-barre-laterale')) for (const k of ['ab', 'to', 'ri', 'bo', 'le', 'z'] as const) delete r.style[k];
+    // Dans Chrome et Safari, le contenu d'un <button> est centré en hauteur dans sa boîte, sauf en flex ou en grille.
+    if (b.tag === 'button' && r.style.d !== 'flex' && r.style.d !== 'grid' && r.style.d !== 'none') r.style.cv = true;
     return r;
   }
 
@@ -1002,6 +1015,12 @@ export class CssExact {
           break;
         }
         case 'text-overflow': s.el = v === 'ellipsis'; break;
+        // « -webkit-line-clamp: 3 » : le texte s'arrête à trois lignes, avec des points de suspension.
+        case '-webkit-line-clamp': case 'line-clamp': {
+          const n = Number.parseInt(v, 10);
+          if (n > 0) s.lc = n; else delete s.lc;
+          break;
+        }
         case 'transform': {
           if (v === 'none') { delete s.tx; delete s.ty; delete s.ro2; break; }
           for (const f of v.matchAll(/([a-zA-Z]+)\(([^)]*)\)/g)) {

@@ -905,6 +905,8 @@ export class GenerateurPage implements HotePage {
       const dessin = this.app.iconesDessinees?.has(icone) ? `IconeDessineeHumalis(nom: ${chaineSwift(icone)})` : `Image(systemName: ${chaineSwift(nomIcone(icone))}).resizable().scaledToFit()`;
       e.ligne(`BoiteHumalis(${style}) { ${dessin}.foregroundStyle(couleurHumalis(${style})).accessibilityHidden(true).itemHumalis(StyleHumalis.plein) }.itemHumalis(${style})`);
     }
+    // « bouton icone "…" avec nom "…" » : l'icône seule, comme sur le site ; le nom est donné à VoiceOver par le bouton.
+    if (icone && noeud.reglages?.seule) return;
     e.ligne(this.contenuTexte(noeud.contenu, noeud.id));
     e.indenter(() => e.ligne(`.modifier(StyleTexteHumalis(${code}))`));
   }
@@ -995,7 +997,8 @@ export class GenerateurPage implements HotePage {
             e.indenter(() => e.ligne('.modifier(CibleTactileHumalis())'));
           });
           e.ligne('}');
-          e.indenter(() => [`.buttonStyle(.plain)`, `.itemHumalis(${style})`, ...this.stylesNatifsDe(noeud.classes).natives, ...(noeud.genre === 'lien' ? ['.accessibilityAddTraits(.isLink)'] : []), id].forEach((l) => e.ligne(l)));
+          const nomSeul = noeud.reglages?.seule && noeud.reglages.icone ? [`.accessibilityLabel(${this.contenuTexte(noeud.contenu, noeud.id)})`] : [];
+          e.indenter(() => [`.buttonStyle(.plain)`, `.itemHumalis(${style})`, ...this.stylesNatifsDe(noeud.classes).natives, ...(noeud.genre === 'lien' ? ['.accessibilityAddTraits(.isLink)'] : []), ...nomSeul, id].forEach((l) => e.ligne(l)));
         });
         return true;
       }
