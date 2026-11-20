@@ -58,7 +58,7 @@ describe('une saisie suivie (moteur natif)', () => {
   });
 });
 
-describe('les défauts trouvés avec Cortex', () => {
+describe('les défauts trouvés dans une vraie application', () => {
   const pagesAvec = (...corps: string[]) => compiler(programme('page "accueil" :', '>titre "Accueil"', ...corps));
   const erreurs = (r: ReturnType<typeof compiler>) => r.diagnostics.filter((d) => d.gravite === 'erreur').map((d) => d.message);
 
