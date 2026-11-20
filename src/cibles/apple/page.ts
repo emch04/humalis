@@ -70,7 +70,7 @@ export interface ContexteApple {
 }
 
 /** Une page dessinée écrite pour chaque appareil : son code et le style de son fond. */
-interface CorpsExact { mac: { corps: string; fond: string; page: string }; ios: { corps: string; fond: string; page: string } }
+interface CorpsExact { mac: { corps: string; fond: string; page: string; pleinEcran?: boolean }; ios: { corps: string; fond: string; page: string; pleinEcran?: boolean } }
 
 interface Fonction {
   nom: string;
@@ -381,7 +381,7 @@ export class GenerateurPage implements HotePage {
         let texte = dessinee.texte();
         // L'essai au point près : la place de chaque élément, sous le nom que le site lui donne.
         if (this.app.cadres) texte = texte.replace(/\.(accessibilityIdentifier|identifiantHumalis)\(("[^"]*")\)/g, (tout, _f, id: string) => `${tout}.modifier(CadreEssaiHumalis(id: ${id}))`);
-        const lu = { corps: texte, fond: this.exact.fond, page: this.exact.page };
+        const lu = { corps: texte, fond: this.exact.fond, page: this.exact.page, ...(this.exact.pleinEcran ? { pleinEcran: true } : {}) };
         this.exact = undefined;
         this.osExact = 'macos';
         return lu;
@@ -575,9 +575,10 @@ export class GenerateurPage implements HotePage {
       const racine = this.ecran.vue.some((n) => n.type === 'formulaire' && n.reglages) ? ', racine: .reglages' : directs.some((n) => n.type === 'repetition' && n.corps.some((c) => c.type === 'bloc' && c.natif?.genre === 'glisser')) ? ', racine: .liste' : '';
       if (corpsExact !== undefined) {
         const d = this.ecran.dessin!;
-        const page = (lu: { corps: string; fond: string; page: string }, ios: boolean) => {
+        const page = (lu: { corps: string; fond: string; page: string; pleinEcran?: boolean }, ios: boolean) => {
           const fond = ios && lu.fond !== 'StyleHumalis.racine' ? `, fond: ${lu.fond}` : '';
-          e.ligne(this.nomForce ? 'Group {' : `PageDessineeHumalis(largeur: ${d.largeur}, hauteur: ${d.hauteur}${fond}) {`);
+          const plein = ios && lu.pleinEcran ? ', pleinEcran: true' : '';
+          e.ligne(this.nomForce ? 'Group {' : `PageDessineeHumalis(largeur: ${d.largeur}, hauteur: ${d.hauteur}${fond}${plein}) {`);
           // La boîte main.humalis-page, comme sur le site ; la barre latérale n'en a pas.
           const boite = this.nomForce !== 'BarreSite';
           if (boite) e.ligne(`  BoitePageHumalis(${lu.page}) {`);
@@ -587,7 +588,7 @@ export class GenerateurPage implements HotePage {
         };
         e.ligne('Group {');
         // Le même code sur les deux appareils : écrit une seule fois.
-        if (corpsExact.mac.corps === corpsExact.ios.corps && corpsExact.mac.page === corpsExact.ios.page && (corpsExact.ios.fond === 'StyleHumalis.racine' || this.nomForce)) page(corpsExact.mac, false);
+        if (corpsExact.mac.corps === corpsExact.ios.corps && corpsExact.mac.page === corpsExact.ios.page && (corpsExact.ios.fond === 'StyleHumalis.racine' || this.nomForce) && !corpsExact.ios.pleinEcran) page(corpsExact.mac, false);
         else {
           e.ligne('#if os(macOS)');
           page(corpsExact.mac, false);
@@ -757,11 +758,36 @@ export class GenerateurPage implements HotePage {
     noeuds.forEach((noeud, i) => {
       const suivant = noeuds[i + 1];
       // « menu d'options » : il se pose sur l'élément juste au-dessus.
-      if (suivant?.type === 'bloc' && suivant.natif?.genre === 'options') {
+      if (suivant?.type === 'bloc' && suivant.natif?.genre === 'options' && this.boutonSansAction(noeud)) {
+        // Un bouton qui n'a pas d'action à lui ouvre son menu au toucher, comme au clic sur le site.
+        this.menuDuBouton = suivant.corps;
+        this.ecrireNoeud(e, noeud);
+        this.menuDuBouton = undefined;
+      } else if (suivant?.type === 'bloc' && suivant.natif?.genre === 'options') {
         e.bloc('Group {', () => this.ecrireNoeud(e, noeud));
         e.indenter(() => e.bloc('.contextMenu {', () => this.boutonsSysteme(e, suivant.corps)));
       } else this.ecrireNoeud(e, noeud);
     });
+  }
+
+  /** « menu d'options » d'un bouton sans action : ses options, écrites dans un Menu à la place du Button. */
+  private menuDuBouton?: NoeudVue[];
+
+  private boutonSansAction(noeud: NoeudVue): boolean {
+    return noeud.type === 'element' && noeud.genre === 'bouton' && (this.clics.get(noeud.id) ?? []).length === 0 && this.formulaireDe.get(noeud.id) === undefined
+      && noeud.cible === undefined && noeud.adresseValeur === undefined && noeud.externe === undefined && noeud.externeValeur === undefined;
+  }
+
+  /** Le début d'un bouton : « Button { … } label: { », ou « Menu { options } label: { » pour un bouton à menu. */
+  private debutBouton(e: Ecrivain, faire: string[]): boolean {
+    const menu = this.menuDuBouton;
+    if (!menu || faire.length > 0) {
+      e.ligne(`Button { ${faire.join('; ')} } label: {`);
+      return false;
+    }
+    this.menuDuBouton = undefined;
+    e.bloc('Menu {', () => this.boutonsSysteme(e, menu), '} label: {');
+    return true;
   }
 
   /** Glisser et menus n'acceptent que des boutons simples : un titre et une icône, sans mise en forme. */
@@ -945,6 +971,14 @@ export class GenerateurPage implements HotePage {
         return true;
       }
       if (noeud.natif) return false;
+      // Le carrousel garde son défilement natif, posé dans la boîte que son CSS dessine (marges, hauteur).
+      if (noeud.genre === 'carrousel' && this.exact!.de(noeud)) {
+        this.boiteExacte(e, noeud, () => {
+          e.bloc('CarrouselHumalis {', () => this.ecrireCorps(e, noeud.corps));
+          e.indenter(() => e.ligne('.itemHumalis(StyleHumalis.plein)'));
+        });
+        return true;
+      }
       if (!['section', 'bloc', 'contenu', 'entete', 'pied', 'colonne', 'ligne', 'grille', 'menu'].includes(noeud.genre)) return false;
       this.boiteExacte(e, noeud, () => this.ecrireCorps(e, noeud.corps), noeud.ancre !== undefined ? [`.id(${chaineSwift(noeud.ancre)})`] : []);
       return true;
@@ -989,7 +1023,7 @@ export class GenerateurPage implements HotePage {
         else if (noeud.externeValeur !== undefined) faire.push(`ouvrirExterne(${this.valeurs.enTexte(noeud.externeValeur)})`);
         else if (noeud.externe !== undefined) faire.push(`ouvrirExterne(${chaineSwift(noeud.externe)})`);
         this.visible(e, noeud.id, () => {
-          e.ligne(`Button { ${faire.join('; ')} } label: {`);
+          const enMenu = this.debutBouton(e, faire);
           e.indenter(() => {
             e.bloc(`BoiteHumalis(${style}) {`, () => {
               if (entree.avant) e.ligne(this.pseudoExact(entree.avant));
@@ -1000,7 +1034,7 @@ export class GenerateurPage implements HotePage {
           });
           e.ligne('}');
           const nomSeul = noeud.reglages?.seule && noeud.reglages.icone ? [`.accessibilityLabel(${this.contenuTexte(noeud.contenu, noeud.id)})`] : [];
-          e.indenter(() => [`.buttonStyle(.plain)`, `.itemHumalis(${style})`, ...this.stylesNatifsDe(noeud.classes).natives, ...(noeud.genre === 'lien' ? ['.accessibilityAddTraits(.isLink)'] : []), ...nomSeul, id].forEach((l) => e.ligne(l)));
+          e.indenter(() => [...(enMenu ? ['.menuStyle(.button)', '.menuIndicator(.hidden)'] : []), `.buttonStyle(.plain)`, `.itemHumalis(${style})`, ...this.stylesNatifsDe(noeud.classes).natives, ...(noeud.genre === 'lien' ? ['.accessibilityAddTraits(.isLink)'] : []), ...nomSeul, id].forEach((l) => e.ligne(l)));
         });
         return true;
       }
@@ -1382,7 +1416,7 @@ export class GenerateurPage implements HotePage {
     const formulaire = this.formulaireDe.get(noeud.id);
     const soumission = formulaire !== undefined && clics.length === 0 ? this.formulaires.get(formulaire)?.fonction : undefined;
     const faire = [...clics, ...(soumission ? [soumission] : [])].map((f) => this.appel(f));
-    e.ligne(`Button { ${faire.join('; ')} } label: {`);
+    const enMenu = this.debutBouton(e, faire);
     e.indenter(() => this.ecrireLibelle(e, noeud));
     e.ligne('}');
     const fond = noeud.options.find((o) => o.nom === 'fond')?.valeur;
@@ -1396,6 +1430,7 @@ export class GenerateurPage implements HotePage {
       ...this.desactive(noeud),
       ...nomLu,
       ...(fond ? ['.buttonStyle(.borderedProminent)', `.tint(Couleurs.${nomSwift(fond)})`, `.foregroundStyle(Couleurs.encre${nomSwift(fond).charAt(0).toUpperCase()}${nomSwift(fond).slice(1)})`] : ['.buttonStyle(.bordered)', '.tint(Couleurs.accent)']),
+      ...(enMenu ? ['.menuStyle(.button)', '.menuIndicator(.hidden)'] : []),
       ...raccourci,
       ...survol,
       id,

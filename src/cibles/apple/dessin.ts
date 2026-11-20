@@ -12,16 +12,18 @@ import AppKit
 import UIKit
 #endif
 
-struct ContexteDessin { let z: CGFloat; let vue: CGSize }
+/** zoneHaut : la hauteur de la zone sûre du haut, quand la page passe sous la barre d'état (sinon 0). */
+struct ContexteDessin { let z: CGFloat; let vue: CGSize; var zoneHaut: CGFloat = 0 }
 
 struct MesureHumalis: Codable, Hashable {
     var p: CGFloat?
     var c: CGFloat?
     var v: CGFloat?
     var w: CGFloat?
+    var zt: CGFloat?
     /** nil : un pourcentage sans base connue vaut « auto ». */
     func en(_ base: CGFloat?, _ x: ContexteDessin) -> CGFloat? {
-        var t = (p ?? 0) * x.z + (v ?? 0) * x.vue.height / 100 + (w ?? 0) * x.vue.width / 100
+        var t = (p ?? 0) * x.z + (v ?? 0) * x.vue.height / 100 + (w ?? 0) * x.vue.width / 100 + (zt ?? 0) * x.zoneHaut
         if let c {
             guard let base else { return nil }
             t += base * c / 100
@@ -71,11 +73,11 @@ struct StyleHumalis: Codable, Hashable {
     var fg: CGFloat?, fs: CGFloat?, fb: MesureHumalis?
     var tx: MesureHumalis?, ty: MesureHumalis?, ro2: Double?
     var fo: [FondHumalis]?, ar: [CGFloat]?, bd: [BordHumalis?]?, om: [OmbreHumalis]?, po: [[MesureHumalis]]?, op: Double?, oh: Bool?, sc: Bool?, cach: Bool?
-    var ic: Int?, fi: Int?, cv: Bool?, lc: Int?, ra: [PisteHumalis]?, dn: Bool?
+    var ic: Int?, fi: Int?, cv: Bool?, lc: Int?, ra: [PisteHumalis]?, dn: Bool?, pz: CGFloat?
     var t: CGFloat?, g: Double?, f: String?, c: [Double]?, li: CGFloat?, lp: CGFloat?, tr: CGFloat?, ta: String?, cas: String?, nw: Bool?, el: Bool?, it: Bool?, nb: Bool?
 
     enum CodingKeys: String, CodingKey {
-        case d, ix, col, wr, jc, ai, ji, ac, js, gl, gc, co, ro, gcs, gce, grs, gre, pa, ma, la, ha, lm, hm, lM, hM, ab, to, ri, bo, le, z, fg, fs, fb, tx, ty, ro2, fo, ar, bd, om, po, op, oh, sc, cach, ic, fi, cv, lc, ra, dn, t, g, f, c, li, lp, tr, ta, cas, nw, el, it, nb
+        case d, ix, col, wr, jc, ai, ji, ac, js, gl, gc, co, ro, gcs, gce, grs, gre, pa, ma, la, ha, lm, hm, lM, hM, ab, to, ri, bo, le, z, fg, fs, fb, tx, ty, ro2, fo, ar, bd, om, po, op, oh, sc, cach, ic, fi, cv, lc, ra, dn, pz, t, g, f, c, li, lp, tr, ta, cas, nw, el, it, nb
         case as_ = "as"
     }
 
@@ -158,12 +160,14 @@ private struct ZoneTactileHumalis: Shape {
 
 private struct CleEchelle: EnvironmentKey { static let defaultValue: CGFloat = 1 }
 private struct CleVue: EnvironmentKey { static let defaultValue = CGSize(width: 1440, height: 900) }
+private struct CleZoneHaut: EnvironmentKey { static let defaultValue: CGFloat = 0 }
 private struct CleEchelleFenetre: EnvironmentKey { static let defaultValue: CGFloat? = nil }
 private struct CleFondEtendu: EnvironmentKey { static let defaultValue = false }
 private struct CleLargeurBarre: EnvironmentKey { static let defaultValue: CGFloat = 0 }
 extension EnvironmentValues {
     var echelleHumalis: CGFloat { get { self[CleEchelle.self] } set { self[CleEchelle.self] = newValue } }
     var vueHumalis: CGSize { get { self[CleVue.self] } set { self[CleVue.self] = newValue } }
+    var zoneHautHumalis: CGFloat { get { self[CleZoneHaut.self] } set { self[CleZoneHaut.self] = newValue } }
     /** Posée par la coquille : toutes les pages suivent la taille de la fenêtre entière. */
     var echelleFenetreHumalis: CGFloat? { get { self[CleEchelleFenetre.self] } set { self[CleEchelleFenetre.self] = newValue } }
     /** La boîte qui le reçoit dessine son fond jusque sous la zone sûre ; ses enfants, non. */
@@ -224,7 +228,8 @@ struct LayoutBoiteHumalis: Layout {
     }
 
     private func calculer(_ p: ProposedViewSize, _ sub: Subviews) -> Resultat {
-        let pa = (s.pa ?? [0, 0, 0, 0]).map { $0 * x.z }
+        var pa = (s.pa ?? [0, 0, 0, 0]).map { $0 * x.z }
+        pa[0] += (s.pz ?? 0) * x.zoneHaut
         let bd = s.bordsEp.map { $0 * x.z }
         let horiz = pa[1] + pa[3] + bd[1] + bd[3], vert = pa[0] + pa[2] + bd[0] + bd[2]
         // La boîte parente a déjà résolu largeur et hauteur : une taille proposée est la taille voulue.
@@ -327,8 +332,10 @@ struct LayoutBoiteHumalis: Layout {
                 let reste = w - taille.width - m[1]
                 ox = ma[1].auto ? reste / 2 : reste
             }
-            y += max(margeBas, m[0]) - min(margeBas, m[0]) == 0 ? 0 : max(0, m[0] - margeBas)
-            if m[0] == margeBas { y += 0 }
+            // La fusion des marges, comme le CSS : la plus grande de deux positives, la plus négative de deux
+            // négatives, sinon leur somme. La marge du bas d'avant est déjà comptée.
+            let fusion = margeBas >= 0 && m[0] >= 0 ? max(margeBas, m[0]) : (margeBas < 0 && m[0] < 0 ? min(margeBas, m[0]) : margeBas + m[0])
+            y += fusion - margeBas
             places.append((i, CGRect(x: ox, y: y, width: taille.width, height: taille.height)))
             y += taille.height + m[2]
             margeBas = m[2]
@@ -795,7 +802,8 @@ struct BoiteHumalis<Contenu: View>: View {
         self.contenu = contenu
     }
 
-    private var x: ContexteDessin { ContexteDessin(z: z, vue: vue) }
+    @Environment(\.zoneHautHumalis) private var zoneHaut
+    private var x: ContexteDessin { ContexteDessin(z: z, vue: vue, zoneHaut: zoneHaut) }
 
     @ViewBuilder private var corps: some View {
         if s.sc == true {
@@ -981,6 +989,8 @@ struct PageDessineeHumalis<Contenu: View>: View {
     let largeur: CGFloat
     let hauteur: CGFloat
     var fond: StyleHumalis = .racine
+    /** Son CSS lit « env(safe-area-inset-top) » : sur iPhone, la page passe sous la barre d'état. */
+    var pleinEcran = false
     @ViewBuilder let contenu: () -> Contenu
     @Environment(\.echelleFenetreHumalis) private var fenetre
     @Environment(\.colorScheme) private var theme
@@ -1009,6 +1019,7 @@ struct PageDessineeHumalis<Contenu: View>: View {
                 BoiteHumalis(StyleHumalis.racine) { contenu() }
                     .environment(\.echelleHumalis, 1)
                     .environment(\.vueHumalis, g.size)
+                    .environment(\.zoneHautHumalis, pleinEcran && fenetre == nil ? g.safeAreaInsets.top : 0)
                     .modifier(RepereEssaiHumalis(taille: fenetre == nil ? g.size : .zero, z: 1))
                     .frame(width: g.size.width, alignment: .topLeading)
                     .frame(minHeight: g.size.height, alignment: .topLeading)
@@ -1016,7 +1027,8 @@ struct PageDessineeHumalis<Contenu: View>: View {
             .scrollBounceBehavior(.basedOnSize)
             .scrollDismissesKeyboard(.interactively)
             // Dans la coquille, la zone sûre est déjà laissée par elle : la page n'en ajoute pas une seconde.
-            .ignoresSafeArea(.container, edges: fenetre == nil ? [] : .vertical)
+            // Une page qui lit « env(safe-area-inset-top) » commence au bord de l'écran, sous la barre d'état.
+            .ignoresSafeArea(.container, edges: fenetre == nil ? (pleinEcran ? .top : []) : .vertical)
         }
         .background { BoiteHumalis(fond) { EmptyView() }.ignoresSafeArea() }
         .background { GeometryReader { g in Color.clear.modifier(SuiviVarianteHumalis(index: VarianteDessinHumalis.indexPour(g.size.width, theme == .dark))) } }

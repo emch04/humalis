@@ -8,7 +8,8 @@ import type { ComposantHumalis, NoeudVue, Test } from '../../ri/types.js';
 import { contenuDeLAppel } from './composants-dessines.js';
 import { lireIconesSvg, type IconeDessinee } from '../../icones-svg.js';
 
-export interface Mesure { p?: number; c?: number; v?: number; w?: number }
+/** zt : la hauteur de la zone sûre du haut (« env(safe-area-inset-top) »), lue à l'écran. */
+export interface Mesure { p?: number; c?: number; v?: number; w?: number; zt?: number }
 type Marge = Mesure | 'auto';
 type CouleurJ = [number, number, number, number];
 interface Arret { c: CouleurJ; p: number }
@@ -38,6 +39,8 @@ export interface StyleJ {
   ra?: Piste[];
   /** « grid-auto-flow: dense ». */
   dn?: boolean;
+  /** Le haut du remplissage ajoute pz fois la zone sûre du haut (« env(safe-area-inset-top) »). */
+  pz?: number;
   /** Une image de fond SVG (data:), tracée sous le contenu : son rang dans la table des masques. */
   fi?: number;
   // Texte
@@ -246,7 +249,7 @@ interface Contexte { taille: number; dessin: { largeur: number; hauteur: number 
 function mesure(v0: string, ctx: Contexte): Mesure | undefined {
   const v = v0.trim();
   if (v === '0') return { p: 0 };
-  const simple = /^(-?\d*\.?\d+)(px|rem|em|%|vh|vw)$/i.exec(v);
+  const simple = /^(-?\d*\.?\d+)(px|rem|em|%|vh|vw|szt)$/i.exec(v);
   if (simple) {
     const n = parseFloat(simple[1]);
     switch (simple[2].toLowerCase()) {
@@ -255,6 +258,7 @@ function mesure(v0: string, ctx: Contexte): Mesure | undefined {
       case 'em': return { p: n * ctx.taille };
       case '%': return { c: n };
       case 'vh': return { v: n };
+      case 'szt': return { zt: n };
       default: return { w: n };
     }
   }
@@ -263,7 +267,7 @@ function mesure(v0: string, ctx: Contexte): Mesure | undefined {
   if (f[1].toLowerCase() === 'calc') return calcul(f[2], ctx);
   const parties = parVirgules(f[2]).map((p) => mesure(p, ctx));
   if (parties.some((p) => !p)) return undefined;
-  const nombre = (m: Mesure) => (m.c !== undefined ? undefined : (m.p ?? 0) + ((m.v ?? 0) * ctx.dessin.hauteur) / 100 + ((m.w ?? 0) * ctx.dessin.largeur) / 100);
+  const nombre = (m: Mesure) => (m.c !== undefined || m.zt !== undefined ? undefined : (m.p ?? 0) + ((m.v ?? 0) * ctx.dessin.hauteur) / 100 + ((m.w ?? 0) * ctx.dessin.largeur) / 100);
   const lus = parties as Mesure[];
   const valeurs = lus.map(nombre);
   if (valeurs.some((x) => x === undefined)) return lus[f[1].toLowerCase() === 'clamp' ? 1 : 0];
@@ -290,7 +294,7 @@ function calcul(texte: string, ctx: Contexte): Mesure | undefined {
       i += 2;
     }
     if (!m) return undefined;
-    for (const k of ['p', 'c', 'v', 'w'] as const) if (m[k] !== undefined) somme[k] = (somme[k] ?? 0) + signe * facteur * m[k]!;
+    for (const k of ['p', 'c', 'v', 'w', 'zt'] as const) if (m[k] !== undefined) somme[k] = (somme[k] ?? 0) + signe * facteur * m[k]!;
     signe = 1;
   }
   return somme;
@@ -423,6 +427,9 @@ export class CssExact {
   readonly composants = new Map<string, ComposantHumalis>();
   private profondeurComposants = 0;
 
+  /** La page en cours lit « env(safe-area-inset-top) » : elle passe sous la barre d'état. */
+  private zoneHautLue = false;
+
   /** Un titre a déjà été posé dans la page en cours : les suivants sont des <h2>, comme sur le site. */
   private titreVu = false;
 
@@ -516,6 +523,7 @@ export class CssExact {
     const resolution = new ResolutionPage();
     resolution.fond = choisir(lues.map((l) => l.fond));
     resolution.page = choisir(lues.map((l) => l.page));
+    if (lues.some((l) => l.pleinEcran)) resolution.pleinEcran = true;
     for (const [noeud] of lues[0].toutesLesEnveloppes()) {
       const de = (l: ResolutionPage) => l.enveloppe(noeud)!;
       resolution.ajouterEnveloppe(noeud, { code: choisir(lues.map((l) => de(l).code)), texte: choisir(lues.map((l) => de(l).texte)), masque: lues.every((l) => de(l).masque) });
@@ -547,6 +555,7 @@ export class CssExact {
   resoudre(vue: NoeudVue[], dessin: { largeur: number; hauteur: number }, cadre: Cadre = 'page', os: 'ios' | 'macos' = 'macos', sombre = false): ResolutionPage {
     this.courant = { largeur: dessin.largeur, sombre, os };
     this.titreVu = false;
+    this.zoneHautLue = false;
     const html: Boite = { tag: 'html', classes: new Set(), enfants: [], branches: [] };
     const body: Boite = { tag: 'body', classes: new Set(), parent: html, enfants: [], branches: [] };
     html.enfants.push(body);
@@ -582,6 +591,7 @@ export class CssExact {
       }
     };
     parcourir(page, hPage);
+    if (this.zoneHautLue && os === 'ios') resolution.pleinEcran = true;
     return resolution;
   }
 
@@ -842,8 +852,10 @@ export class CssExact {
     const resoudre = (v: string) => {
       let x = v;
       for (let i = 0; i < 8 && x.includes('var('); i++) x = x.replace(/var\(\s*(--[\w-]+)\s*(?:,\s*([^()]*(?:\([^()]*\))?[^()]*))?\)/g, (tout, nom: string, repli?: string) => vars.get(nom) ?? repli?.trim() ?? '');
-      // Comme dans Safari sans « viewport-fit=cover » : le contenu reste dans la zone sûre, les marges valent 0.
-      return x.replace(/env\(\s*safe-area-inset-(?:top|right|bottom|left)\s*(?:,[^()]*(?:\([^()]*\))?[^()]*)?\)/gi, '0px');
+      // « env(safe-area-inset-top) » : comme le web avec « viewport-fit=cover », la page passe sous la barre
+      // d'état de l'iPhone et la valeur est lue à l'écran. Les autres côtés restent dans la zone sûre (0).
+      x = x.replace(/env\(\s*safe-area-inset-top\s*(?:,[^()]*(?:\([^()]*\))?[^()]*)?\)/gi, () => { this.zoneHautLue = true; return '1szt'; });
+      return x.replace(/env\(\s*safe-area-inset-(?:right|bottom|left)\s*(?:,[^()]*(?:\([^()]*\))?[^()]*)?\)/gi, '0px');
     };
     const decl = declarations.filter(([p]) => !p.startsWith('--')).map(([p, v]) => [p, resoudre(v)] as [string, string]);
     const h: Herite = { ...parent, vars };
@@ -962,8 +974,22 @@ export class CssExact {
           else { if (debut && !Number.isNaN(debut)) s.grs = debut; if (fin !== undefined && !Number.isNaN(fin)) s.gre = fin; }
           break;
         }
-        case 'padding': { const q = quatre(parEspaces(v).map(lg)); if (q && q.every((x) => x?.p !== undefined)) s.pa = q.map((x) => x!.p!) as [number, number, number, number]; break; }
-        case 'padding-top': case 'padding-right': case 'padding-bottom': case 'padding-left': { const m = lg(v); if (m?.p !== undefined) { s.pa ??= [0, 0, 0, 0]; s.pa[COTES.indexOf(p.slice(8) as 'top')] = m.p; } break; }
+        // Le haut peut ajouter la zone sûre de l'iPhone (« env(safe-area-inset-top) ») : pz, lue à l'écran.
+        case 'padding': {
+          const q = quatre(parEspaces(v).map(lg));
+          if (q && q.every((x) => x?.p !== undefined && (x.c ?? 0) === 0 && (x.v ?? 0) === 0 && (x.w ?? 0) === 0)) {
+            s.pa = q.map((x) => x!.p!) as [number, number, number, number];
+            if (q[0]!.zt) s.pz = q[0]!.zt; else delete s.pz;
+          }
+          break;
+        }
+        case 'padding-top': case 'padding-right': case 'padding-bottom': case 'padding-left': {
+          const m = lg(v);
+          const cote = COTES.indexOf(p.slice(8) as 'top');
+          if (m?.zt && cote === 0) { s.pa ??= [0, 0, 0, 0]; s.pa[0] = m.p ?? 0; s.pz = m.zt; break; }
+          if (m?.p !== undefined) { s.pa ??= [0, 0, 0, 0]; s.pa[cote] = m.p; if (cote === 0) delete s.pz; }
+          break;
+        }
         case 'margin': { const q = quatre(parEspaces(v).map(mg)); if (q && q.every((x) => x !== undefined)) s.ma = q as [Marge, Marge, Marge, Marge]; break; }
         case 'margin-top': case 'margin-right': case 'margin-bottom': case 'margin-left': { const m = mg(v); if (m !== undefined) { s.ma ??= [{ p: 0 }, { p: 0 }, { p: 0 }, { p: 0 }]; s.ma[COTES.indexOf(p.slice(7) as 'top')] = m; } break; }
         case 'box-sizing': boiteAuBord = v === 'border-box'; break;
@@ -1130,6 +1156,8 @@ export class ResolutionPage {
   fond = 'StyleHumalis.racine';
   /** Le style de la boîte main.humalis-page. */
   page = 'StyleHumalis.racine';
+  /** Sur iPhone, la page passe sous la barre d'état (son CSS lit « env(safe-area-inset-top) »). */
+  pleinEcran = false;
   private readonly enveloppes = new Map<NoeudVue, EnveloppeChamp>();
   ajouterEnveloppe(noeud: NoeudVue, e: EnveloppeChamp): void { this.enveloppes.set(noeud, e); }
   enveloppe(noeud: NoeudVue): EnveloppeChamp | undefined { return this.enveloppes.get(noeud); }
