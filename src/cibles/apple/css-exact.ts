@@ -4,7 +4,8 @@
  * style qui en sort, que le moteur de mise en page de Dessin.swift applique au point près.
  * Le survol n'est pas repris : sur Mac, seul l'état réel d'un élément le change.
  */
-import type { NoeudVue, Test } from '../../ri/types.js';
+import type { ComposantHumalis, NoeudVue, Test } from '../../ri/types.js';
+import { contenuDeLAppel } from './composants-dessines.js';
 import { lireIconesSvg, type IconeDessinee } from '../../icones-svg.js';
 
 export interface Mesure { p?: number; c?: number; v?: number; w?: number }
@@ -31,6 +32,8 @@ export interface StyleJ {
   cv?: boolean;
   /** « -webkit-line-clamp » : le nombre de lignes au plus. */
   lc?: number;
+  /** « object-fit » d'une image : « cover » ou « contain ». */
+  of?: string;
   /** Une image de fond SVG (data:), tracée sous le contenu : son rang dans la table des masques. */
   fi?: number;
   // Texte
@@ -98,6 +101,8 @@ export interface EntreeStyle {
   selon?: { si: Test[]; cas: string[] };
   avant?: string;
   apres?: string;
+  /** « object-fit » d'une image : remplir (cover) ou contenir (contain). */
+  ajustement?: 'remplir' | 'contenir';
   masque: boolean;
 }
 
@@ -410,6 +415,10 @@ export class CssExact {
   readonly iconesDeMasque: IconeDessinee[] = [];
   private readonly indexIcones = new Map<string, number>();
 
+  /** Les composants dessinés à l'endroit de leur appel (voir composants-dessines.ts). */
+  readonly composants = new Map<string, ComposantHumalis>();
+  private profondeurComposants = 0;
+
   /** Un titre a déjà été posé dans la page en cours : les suivants sont des <h2>, comme sur le site. */
   private titreVu = false;
 
@@ -511,6 +520,8 @@ export class CssExact {
       const entrees = lues.map((l) => l.de(noeud)!);
       const code = choisir(entrees.map((x) => x.code));
       const entree: EntreeStyle = { code, masque: entrees.every((x) => x.masque) };
+      const ajustement = entrees.find((x) => x.ajustement)?.ajustement;
+      if (ajustement) entree.ajustement = ajustement;
       const actif = choisir(entrees.map((x) => x.actif ?? x.code));
       if (actif !== code) entree.actif = actif;
       const selon = entrees.find((x) => x.selon)?.selon;
@@ -580,6 +591,7 @@ export class CssExact {
   private entree(b: Boite, h: Herite, style: StyleJ, dessin: { largeur: number; hauteur: number }, herite: Herite): EntreeStyle {
     const n = b.noeud!;
     const entree: EntreeStyle = { code: this.ref(style), masque: style.d === 'none' };
+    if (style.of) entree.ajustement = style.of === 'cover' ? 'remplir' : 'contenir';
     // Une ligne de boucle, et ce qu'elle contient, peut changer de style selon sa place : première, dernière.
     let boucle: object | undefined;
     for (let p: Boite | undefined = b; p && !boucle; p = p.parent) boucle = p.boucle;
@@ -640,7 +652,17 @@ export class CssExact {
         case 'repetition':
           this.construire(n.corps, parent, n, branches);
           break;
-        case 'element': case 'widget': case 'composant':
+        case 'composant': {
+          // Comme sur le site : le contenu du composant à sa place, sans boîte autour.
+          const composant = this.composants.get(n.nom);
+          if (composant && this.profondeurComposants < 8) {
+            this.profondeurComposants++;
+            this.construire(contenuDeLAppel(n, composant), parent, boucle, branches);
+            this.profondeurComposants--;
+          } else this.ajouter(n, parent, boucle, branches);
+          break;
+        }
+        case 'element': case 'widget':
           this.ajouter(n, parent, boucle, branches);
           break;
         default:
@@ -837,8 +859,14 @@ export class CssExact {
       else delete h.f;
     };
     const graisse = (v: string) => { const n = v === 'bold' ? 700 : v === 'normal' ? 400 : v === 'bolder' ? 700 : v === 'lighter' ? 300 : parseFloat(v); if (!Number.isNaN(n)) h.g = n; };
+    // « inherit » : la valeur du parent, à son rang dans la cascade (après une règle plus faible).
+    const HERITEES: Record<string, (keyof Herite)[]> = { color: ['c'], 'font-weight': ['g'], 'font-style': ['it'], 'font-family': ['f'], 'line-height': ['li', 'lp'], 'letter-spacing': ['tr'], 'text-align': ['ta'], 'text-transform': ['cas'], 'white-space': ['nw'] };
+    const heriter = (p: string) => {
+      const lu = h as unknown as Record<string, unknown>, du = parent as unknown as Record<string, unknown>;
+      for (const k of HERITEES[p] ?? []) { if (du[k] === undefined) delete lu[k]; else lu[k] = du[k]; }
+    };
     for (const [p, v] of decl) {
-      if (v === 'inherit') continue;
+      if (v === 'inherit') { if (p === 'font-size') h.t = parent.t; continue; }
       if (p === 'font-size') {
         const m = mesure(v, contexte0);
         if (m?.p !== undefined) h.t = m.p;
@@ -862,7 +890,7 @@ export class CssExact {
       }
     }
     for (const [p, v] of decl) {
-      if (v === 'inherit') continue;
+      if (v === 'inherit') { heriter(p); continue; }
       switch (p) {
         case 'color': { const c = couleur(v, parent.c); if (c) h.c = c; break; }
         case 'font-weight': graisse(v); break;
@@ -1016,6 +1044,7 @@ export class CssExact {
         }
         case 'text-overflow': s.el = v === 'ellipsis'; break;
         // « -webkit-line-clamp: 3 » : le texte s'arrête à trois lignes, avec des points de suspension.
+        case 'object-fit': if (v === 'cover' || v === 'contain') s.of = v; else delete s.of; break;
         case '-webkit-line-clamp': case 'line-clamp': {
           const n = Number.parseInt(v, 10);
           if (n > 0) s.lc = n; else delete s.lc;

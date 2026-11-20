@@ -28,6 +28,7 @@ import { chaineSwift, nomApplication, nomComposant, nomPage, nomRoute, nomSwift 
 import { GenerateurPage, type ContexteApple } from './page.js';
 import { CssApple } from './css.js';
 import { CssExact } from './css-exact.js';
+import { composantDessinable } from './composants-dessines.js';
 import { DESSIN_SWIFT, tablesDessin } from './dessin.js';
 import { touches } from './styles.js';
 import { langueDuStyle, stylesSwiftDu } from '../commun/styles-natifs.js';
@@ -987,6 +988,7 @@ export function genererProjetApple(application: Application, options: OptionsApp
   const cssExact = dessinPrincipal
     ? new CssExact([...application.css.map((c) => ({ css: c })), ...feuilles], new Set((application.theme?.polices ?? []).map((p) => p.nom)), baseDuSite(application))
     : undefined;
+  for (const c of application.composants) if (cssExact && composantDessinable(c)) cssExact.composants.set(c.nom, c);
   const app: ContexteApple = {
     css,
     ...(stylesNatifs.size ? { stylesNatifs } : {}),

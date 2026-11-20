@@ -16,6 +16,7 @@ import { clavier, modificateurs, touches, ESPACES, type Option } from './styles.
 import type { CssApple } from './css.js';
 import { nomStyleNatif } from '../commun/styles-natifs.js';
 import type { CssExact, EntreeStyle, ResolutionPage } from './css-exact.js';
+import { contenuDeLAppel } from './composants-dessines.js';
 import { refusStyleConditionnel } from '../commun/styles-conditionnels.js';
 
 /** « avec style "choisi" si … » : des classes et leur condition. */
@@ -958,6 +959,7 @@ export class GenerateurPage implements HotePage {
       });
       return true;
     }
+    if (noeud.type === 'composant') return this.composantExact(e, noeud);
     if (noeud.type !== 'element') return false;
     const entree = this.exact!.de(noeud);
     if (!entree) return false;
@@ -1055,6 +1057,27 @@ export class GenerateurPage implements HotePage {
     }
     this.rangsExacts.pop();
     this.restaurer(avant);
+  }
+
+  /**
+   * Dans une page dessinée, un composant sans état est écrit à sa place (composants-dessines.ts) :
+   * ses paramètres deviennent des constantes, dans un Group qui ne compte pas dans la mise en page.
+   */
+  private composantExact(e: Ecrivain, noeud: Extract<NoeudVue, { type: 'composant' }>): boolean {
+    const composant = this.app.cssExact?.composants.get(noeud.nom);
+    if (!composant) return false;
+    const avant = new Map(this.portee.variables);
+    e.bloc('Group {', () => {
+      for (const p of composant.parametres) {
+        const donne = noeud.proprietes.find((x) => cleJson(x.nom) === cleJson(p.nom));
+        const valeur = donne ? this.valeurs.vers(this.valeurs.expr(donne.valeur, p.type), p.type) : this.app.types.defaut(p.type);
+        e.ligne(`let ${nomSwift(p.nom)}: ${this.app.types.swift(p.type, false)} = ${valeur}`);
+      }
+      for (const p of composant.parametres) this.portee.variables.set(p.nom, { code: nomSwift(p.nom), type: p.type, opt: false });
+      this.ecrireCorps(e, contenuDeLAppel(noeud, composant));
+    });
+    this.restaurer(avant);
+    return true;
   }
 
   private ecrireComposant(e: Ecrivain, noeud: Extract<NoeudVue, { type: 'composant' }>): void {
@@ -1418,7 +1441,11 @@ export class GenerateurPage implements HotePage {
     const ajustement = noeud.options.find((o) => o.nom === 'ajustement')?.valeur;
     const ligneImage = `ImageHumalis(source: ${source}, description: ${description}${proportions}${ajustement ? `, ajustement: .${ajustement}` : ''})`;
     if (this.exact) {
-      this.boiteExacte(e, noeud, () => e.ligne(`${ligneImage}.itemHumalis(StyleHumalis.plein)`), [id, ...ancre]);
+      // « object-fit » : l'image remplit sa boîte (rognée au centre) ou y tient entière.
+      const lu = this.exact.de(noeud)?.ajustement;
+      const imageExacte = lu && !ajustement ? `ImageHumalis(source: ${source}, description: ${description}${proportions}, ajustement: .${lu})` : ligneImage;
+      const cadre = (lu ?? ajustement) === 'remplir' ? '.frame(minWidth: 0, maxWidth: .infinity, minHeight: 0, maxHeight: .infinity).clipped()' : '';
+      this.boiteExacte(e, noeud, () => e.ligne(`${imageExacte}${cadre}.itemHumalis(StyleHumalis.plein)`), [id, ...ancre]);
       return;
     }
     e.ligne(ligneImage);
