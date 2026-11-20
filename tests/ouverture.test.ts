@@ -76,13 +76,34 @@ describe('ouverture — Apple', () => {
     expect(fichier(fichiers, 'Composants/OuvertureApp.swift')).toContain('struct OuvertureApp: View');
   });
   it('la racine la pose par-dessus la première page, avec sa durée', () => {
-    expect(swift).toContain('.overlay { OuvertureHumalis(duree: 1800) { OuvertureApp() } }');
+    expect(swift).toContain('.overlay { OuvertureHumalis(duree: 1800, racineVisible: $racineVisible) { OuvertureApp() } }');
+  });
+  it('la première page se construit pendant la pause de l’ouverture, pas pendant ses mouvements', () => {
+    expect(swift).toContain('@State private var racineVisible = false');
+    // Vide, la racine garde tout l'écran : l'ouverture posée dessus a la place de se dessiner.
+    expect(swift).toMatch(/ZStack \{ Color\.clear\.ignoresSafeArea\(\); if racineVisible \{/);
+    expect(swift).toContain('racineVisible = true');
   });
   it('elle se superpose, se retire à la fin, et suit « réduire les animations »', () => {
     expect(swift).toContain('struct OuvertureHumalis<Contenu: View>: View');
     expect(swift).toContain('ZStack { contenu() }');
     expect(swift).toContain('accessibilityReduceMotion');
     expect(swift).toContain('Couleurs.page');
+  });
+  it('son contenu (et ses animations) ne part qu’une fois l’application vraiment à l’écran', () => {
+    // Au lancement, l'application prépare sa première page : l'horloge de l'ouverture attend qu'elle dessine.
+    expect(swift).toContain('@State private var pret = false');
+    expect(swift).toMatch(/if pret \{\s*ZStack \{ contenu\(\) \}/);
+  });
+  it('une image de l’application se lit tout de suite, sans attendre (pas de roue, pas d’animation manquée)', () => {
+    expect(swift).toContain('_chargee = State(initialValue: ImageHumalis.locale(source))');
+  });
+  it('l’écran de lancement du système prend le fond des pages (clair et sombre) : pas d’éclair blanc avant l’ouverture', () => {
+    expect(fichier(fichiers, 'Info.plist')).toMatch(/<key>UILaunchScreen<\/key>\s*<dict>\s*<key>UIColorName<\/key>\s*<string>FondLancement<\/string>/);
+    const couleur = JSON.parse(fichier(fichiers, 'Assets.xcassets/FondLancement.colorset/Contents.json'));
+    expect(couleur.colors[0].color.components).toMatchObject({ red: '0xF4', green: '0xF6', blue: '0xF8' });
+    expect(couleur.colors[1].appearances[0]).toEqual({ appearance: 'luminosity', value: 'dark' });
+    expect(couleur.colors[1].color.components).toMatchObject({ red: '0x0A', green: '0x0C', blue: '0x0F' });
   });
   it('les images de l’ouverture sont recopiées', () => {
     expect(mediasLocaux(compile(SOURCE)).map((m) => m.chemin)).toEqual(expect.arrayContaining(['logo-tome.svg', 'logo-ruban.svg']));

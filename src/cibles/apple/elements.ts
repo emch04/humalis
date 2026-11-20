@@ -632,6 +632,22 @@ struct ImageHumalis: View {
     @State private var chargee: ImageSysteme?
     @State private var echec = false
 
+    init(source: SourceMedia, description: String = "", proportions: CGFloat? = nil, ajustement: AjustementHumalis = .contenir) {
+        self.source = source
+        self.description = description
+        self.proportions = proportions
+        self.ajustement = ajustement
+        // Une image de l'application se lit tout de suite : pas de roue, et son animation d'entrée la montre.
+        _chargee = State(initialValue: ImageHumalis.locale(source))
+    }
+
+    /// Une image recopiée dans l'application (fichier, ou SVG du catalogue), lue sans attendre ; nil sinon.
+    static func locale(_ source: SourceMedia) -> ImageSysteme? {
+        guard case .locale(let nom) = source else { return nil }
+        if let url = Bundle.main.url(forResource: nom, withExtension: nil), let donnees = try? Data(contentsOf: url), let image = ImageSysteme(data: donnees) { return image }
+        return ImageSysteme(named: (nom as NSString).deletingPathExtension)
+    }
+
     private func dessin(_ image: Image) -> some View {
         image
             .resizable()
@@ -683,7 +699,10 @@ struct ImageHumalis: View {
         .accessibilityLabel(description)
         .accessibilityHidden(description.isEmpty)
         .accessibilityAddTraits(.isImage)
-        .task(id: identite) { chargee = nil; echec = false; await charger() }
+        .task(id: identite) {
+            if let locale = ImageHumalis.locale(source) { chargee = locale; echec = false; return }
+            chargee = nil; echec = false; await charger()
+        }
     }
 }
 `;

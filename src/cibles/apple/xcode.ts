@@ -573,14 +573,19 @@ export function droits(fichiers: boolean, notifications?: 'ios' | 'mac', positio
  * (HTTPS, Keychain) : TestFlight ne repose donc pas la question du chiffrement à chaque envoi.
  * `http://` reste permis sur le réseau local, seulement pour essayer contre un serveur de cet ordinateur.
  */
-export function infoSupplementaire(serveurLocal: boolean, usages: { reunion?: boolean; camera?: boolean; micro?: boolean; identite?: boolean; position?: boolean; liens?: { schema: string; identifiant: string }; arrierePlan?: string; schemaInterne?: string; formes?: string } = {}): string {
+export function infoSupplementaire(serveurLocal: boolean, usages: { reunion?: boolean; camera?: boolean; micro?: boolean; identite?: boolean; position?: boolean; liens?: { schema: string; identifiant: string }; arrierePlan?: string; schemaInterne?: string; formes?: string; fondLancement?: boolean } = {}): string {
   const schemas = [...(usages.liens ? [{ nom: usages.liens.identifiant, schema: usages.liens.schema }] : []), ...(usages.schemaInterne ? [{ nom: `${usages.schemaInterne}.formes`, schema: usages.schemaInterne }] : [])];
   return `<?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <plist version="1.0">
 <dict>
 	<key>ITSAppUsesNonExemptEncryption</key>
-	<false/>${usages.camera ? `
+	<false/>${usages.fondLancement ? `
+	<key>UILaunchScreen</key>
+	<dict>
+		<key>UIColorName</key>
+		<string>FondLancement</string>
+	</dict>` : ''}${usages.camera ? `
 	<key>NSCameraUsageDescription</key>
 	<string>${usages.reunion ? "L'application utilise la caméra pendant les réunions et les appels, et pour prendre une photo, filmer ou scanner." : "L'application utilise l'appareil photo pour prendre une photo, filmer, ou scanner un code ou un document."}</string>` : ''}${usages.micro ? `
 	<key>NSMicrophoneUsageDescription</key>

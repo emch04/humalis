@@ -846,8 +846,8 @@ ${entete || pied || menu ? largeur : ''}${fonds.dessin?.barre ? `    #if os(iOS)
     private let barreVisible: [Bool] = [${(fonds.dessin.barreVisible ?? [true]).join(', ')}]
     #endif
 ` : ''}${pile}${ongletsVue}
-    var body: some View {
-${fonds.dessin?.barre ? `        Group {
+${fonds.ouverture ? "    /** Pendant l'ouverture, la première page attend sa pause : sa construction ne fait pas sauter les mouvements. */\n    @State private var racineVisible = false\n" : ''}    var body: some View {
+${fonds.ouverture ? '        ZStack { Color.clear.ignoresSafeArea(); if racineVisible {\n' : ''}${fonds.dessin?.barre ? `        Group {
             #if os(macOS)
             CoquilleDessineeHumalis(largeur: ${fonds.dessin.largeur}, hauteur: ${fonds.dessin.hauteur}, sansBarre: Routeur.commun.chemin.last?.sansRetour == true) { BarreSite() } contenu: { pile }
             #else
@@ -860,8 +860,8 @@ ${fonds.dessin?.barre ? `        Group {
                 }
             }
             #endif
-        }` : contenu}
-${fonds.ouverture ? `        .overlay { OuvertureHumalis(duree: ${fonds.ouverture}) { OuvertureApp() } }
+        }` : contenu}${fonds.ouverture ? '\n        } }' : ''}
+${fonds.ouverture ? `        .overlay { OuvertureHumalis(duree: ${fonds.ouverture}, racineVisible: $racineVisible) { OuvertureApp() } }
 ` : ''}        .overlay(alignment: .top) { PileMessagesHumalis(${entete ? (menu && !disposition.enteteAvecAutreChose ? 'decalage: large ? 0 : 56' : 'decalage: 56') : ''}) }
         .modifier(QuestionHumalis())
         .preferredColorScheme(Apparence.commun.schema)${policeTexte ? `
@@ -1224,6 +1224,8 @@ export function genererProjetApple(application: Application, options: OptionsApp
   const octetsLogo = logo && /\.png$/i.test(logo) ? options.images?.get(logo) : undefined;
   for (const [chemin, contenu] of assets(octetsLogo !== undefined, marqueDe(application.theme))) ecrire(chemin, contenu);
   if (octetsLogo !== undefined) ecrire('Assets.xcassets/AppIcon.appiconset/icone.png', contenuBinaire(octetsLogo));
+  // « couleur fond … » : l'écran de lancement du système prend le fond des pages, en clair et en sombre (pas d'éclair blanc).
+  if (application.theme?.page) ecrire('Assets.xcassets/FondLancement.colorset/Contents.json', couleurDuCatalogue(application.theme.page.clair, application.theme.page.sombre));
   const avecFichiers = /\b(ChoixFichierHumalis|prendrePhoto)\b|\bawait scannerDocument\(/.test(tout);
   // Une réunion prend la caméra et le micro.
   const reunion = avecReunion(application);
@@ -1257,7 +1259,7 @@ export function genererProjetApple(application: Application, options: OptionsApp
   for (const adresse of new Set(adresses)) {
     if (/^http:\/\//i.test(adresse) && !/^http:\/\/(localhost|127\.0\.0\.1)([:/]|$)/i.test(adresse)) avertir(1, `l'application Apple ne peut pas appeler « ${adresse} » : le système bloque http://. Utilisez https://.`);
   }
-  fichiers.set('Info.plist', infoSupplementaire(serveurLocal, { reunion, camera: /\b(prendrePhoto|scannerCode)\(/.test(tout) || appareilsCaptures.camera, micro: appareilsCaptures.micro, identite: /\bverifierIdentite\(/.test(tout), position: avecPosition, ...(application.liensProfonds ? { liens: { schema: application.liensProfonds.schema, identifiant: identifiantApp } } : {}), ...(avecArrierePlan ? { arrierePlan: identifiantFond } : {}), ...(formes?.schemaInterne ? { schemaInterne: formes.schemaInterne } : {}), ...(formes?.infos ? { formes: formes.infos } : {}) }));
+  fichiers.set('Info.plist', infoSupplementaire(serveurLocal, { reunion, camera: /\b(prendrePhoto|scannerCode)\(/.test(tout) || appareilsCaptures.camera, micro: appareilsCaptures.micro, identite: /\bverifierIdentite\(/.test(tout), position: avecPosition, ...(application.liensProfonds ? { liens: { schema: application.liensProfonds.schema, identifiant: identifiantApp } } : {}), ...(avecArrierePlan ? { arrierePlan: identifiantFond } : {}), ...(formes?.schemaInterne ? { schemaInterne: formes.schemaInterne } : {}), ...(formes?.infos ? { formes: formes.infos } : {}), ...(application.theme?.page ? { fondLancement: true } : {}) }));
   fichiers.set(
     `${nom}.xcodeproj/project.pbxproj`,
     projetXcode({
@@ -1338,10 +1340,15 @@ import SwiftUI
 
 struct OuvertureHumalis<Contenu: View>: View {
     let duree: Double
+    /// La première page, dessous : montrée pendant la pause de l'ouverture (650 ms avant la fin), là où rien ne bouge.
+    @Binding var racineVisible: Bool
     @ViewBuilder let contenu: () -> Contenu
     @Environment(\.accessibilityReduceMotion) private var reduit
     @State private var visible = true
     @State private var sortie = false
+    /// Au lancement, l'application prépare sa première page avant de dessiner : le contenu (et ses animations)
+    /// ne part qu'une fois l'écran vraiment affiché, et l'horloge de l'ouverture avec lui.
+    @State private var pret = false
 
     #if os(macOS)
     private var fond: Color { Couleurs.page ?? Color(nsColor: .windowBackgroundColor) }
@@ -1354,10 +1361,12 @@ struct OuvertureHumalis<Contenu: View>: View {
             GeometryReader { g in
                 ZStack {
                     fond.ignoresSafeArea()
-                    ZStack { contenu() }
-                        .frame(width: min(min(g.size.width, g.size.height) * 0.62, 360))
-                        .offset(y: sortie && !reduit ? -24 : 0)
-                        .opacity(sortie ? 0 : 1)
+                    if pret {
+                        ZStack { contenu() }
+                            .frame(width: min(min(g.size.width, g.size.height) * 0.62, 360))
+                            .offset(y: sortie && !reduit ? -24 : 0)
+                            .opacity(sortie ? 0 : 1)
+                    }
                 }
                 .frame(width: g.size.width, height: g.size.height)
             }
@@ -1366,8 +1375,14 @@ struct OuvertureHumalis<Contenu: View>: View {
             .allowsHitTesting(!sortie)
             .accessibilityHidden(true)
             .task {
+                // Cette attente ne se termine qu'une fois le fil principal libre : l'application dessine.
+                try? await Task.sleep(nanoseconds: 60_000_000)
+                pret = true
                 let total = reduit ? min(duree, 600) : duree
-                try? await Task.sleep(nanoseconds: UInt64(max(0, total - 300) * 1_000_000))
+                let pause = max(0, total - 650)
+                try? await Task.sleep(nanoseconds: UInt64(pause * 1_000_000))
+                racineVisible = true
+                try? await Task.sleep(nanoseconds: UInt64(max(0, total - 300 - pause) * 1_000_000))
                 withAnimation(.easeIn(duration: 0.3)) { sortie = true }
                 try? await Task.sleep(nanoseconds: 300_000_000)
                 visible = false
@@ -1376,3 +1391,18 @@ struct OuvertureHumalis<Contenu: View>: View {
     }
 }
 `;
+
+/** Une couleur du catalogue d'images (clair, puis sombre), au format qu'écrit Xcode. */
+function couleurDuCatalogue(clair: string, sombre: string): string {
+  const composantes = (hexa: string) => {
+    const h = hexa.replace('#', '').padEnd(6, '0').slice(0, 6).toUpperCase();
+    return { alpha: '1.000', blue: `0x${h.slice(4, 6)}`, green: `0x${h.slice(2, 4)}`, red: `0x${h.slice(0, 2)}` };
+  };
+  return `${JSON.stringify({
+    colors: [
+      { color: { 'color-space': 'srgb', components: composantes(clair) }, idiom: 'universal' },
+      { appearances: [{ appearance: 'luminosity', value: 'dark' }], color: { 'color-space': 'srgb', components: composantes(sombre) }, idiom: 'universal' },
+    ],
+    info: { author: 'xcode', version: 1 },
+  }, null, 2)}\n`;
+}
