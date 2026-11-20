@@ -84,6 +84,8 @@ interface Boite {
   noeud?: NoeudVue;
   /** Le dessin de « avec icone » : un élément <svg> dans celui-ci, comme sur le web. */
   iconeDe?: NoeudVue;
+  /** Le bouton d'un choix de fichier : <label class="humalis-fichier-bouton">, comme sur le web. */
+  boutonFichierDe?: NoeudVue;
   /** Le <label> (ou le <fieldset>) qui entoure un champ, comme sur le web. */
   champDe?: NoeudVue;
   tag: string;
@@ -549,6 +551,7 @@ export class CssExact {
       resolution.ajouter(noeud, entree);
     }
     for (const [noeud] of lues[0].toutesLesIcones()) resolution.ajouterIcone(noeud, choisir(lues.map((l) => l.icone(noeud)!)));
+    for (const [noeud] of lues[0].tousLesBoutonsFichier()) resolution.ajouterBoutonFichier(noeud, choisir(lues.map((l) => l.boutonFichier(noeud)!)));
     return resolution;
   }
 
@@ -585,6 +588,7 @@ export class CssExact {
         const milieu = this.calculer(enfant, DEDANS, h, dessin);
         if (enfant.noeud) resolution.ajouter(enfant.noeud, this.entree(enfant, h, milieu.style, dessin, milieu.herite));
         if (enfant.iconeDe) resolution.ajouterIcone(enfant.iconeDe, this.ref(milieu.style));
+        if (enfant.boutonFichierDe) resolution.ajouterBoutonFichier(enfant.boutonFichierDe, this.ref(milieu.style));
         if (enfant.champDe) {
           // Le texte du libellé : le texte du <label>, sans sa boîte.
           const t = milieu.style;
@@ -733,6 +737,10 @@ export class CssExact {
     const b: Boite = { noeud: n, tag, classes, parent, enfants: [], ...(boucle ? { boucle } : {}), branches };
     parent.enfants.push(b);
     if (n.type === 'element' && n.reglages?.icone) b.enfants.push({ iconeDe: n, tag: 'svg', classes: new Set(['humalis-icone']), parent: b, enfants: [], branches: [] });
+    if (n.type === 'widget' && n.genre === 'fichier') {
+      const icone = typeof n.reglages.icone === 'string';
+      b.enfants.push({ boutonFichierDe: n, tag: 'label', classes: new Set(icone ? ['humalis-fichier-bouton', 'humalis-fichier-icone'] : ['humalis-fichier-bouton']), parent: b, enfants: [], branches: [] });
+    }
     return b;
   }
 
@@ -1183,4 +1191,8 @@ export class ResolutionPage {
   ajouterIcone(noeud: NoeudVue, code: string): void { this.icones.set(noeud, code); }
   icone(noeud: NoeudVue): string | undefined { return this.icones.get(noeud); }
   toutesLesIcones(): IterableIterator<[NoeudVue, string]> { return this.icones.entries(); }
+  private readonly boutonsFichier = new Map<NoeudVue, string>();
+  ajouterBoutonFichier(noeud: NoeudVue, code: string): void { this.boutonsFichier.set(noeud, code); }
+  boutonFichier(noeud: NoeudVue): string | undefined { return this.boutonsFichier.get(noeud); }
+  tousLesBoutonsFichier(): IterableIterator<[NoeudVue, string]> { return this.boutonsFichier.entries(); }
 }

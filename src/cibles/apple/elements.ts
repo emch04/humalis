@@ -685,6 +685,9 @@ struct ImageHumalis: View {
 const FICHIERS = String.raw`// Produit par Humalis : le choix d'un fichier.
 import SwiftUI
 import UniformTypeIdentifiers
+#if os(iOS)
+import PhotosUI
+#endif
 
 struct FamilleFichier {
     let nom: String
@@ -714,8 +717,47 @@ struct ChoixFichierHumalis: View {
     let familles: [FamilleFichier]
     var maximum: Double? = nil
     var apercu = true
+    /// Dans une page dessinée : le bouton tel que le CSS du site le dessine.
+    var etiquette: AnyView? = nil
     @State private var ouvert = false
     @State private var erreur = ""
+    #if os(iOS)
+    @State private var photo: PhotosPickerItem? = nil
+
+    /// Des images seules, une à la fois : la photothèque, comme les vraies applications de l'iPhone.
+    private var photos: Bool { liste == nil && !familles.isEmpty && familles.allSatisfy { $0.nom == "images" } }
+
+    /// La photo choisie, réduite à 2048 points au plus et écrite en JPEG : le serveur et le site la lisent.
+    private func recevoirPhoto(_ item: PhotosPickerItem?) async {
+        guard let item else { return }
+        defer { photo = nil }
+        guard let donnees = try? await item.loadTransferable(type: Data.self), let image = UIImage(data: donnees) else {
+            erreur = "Cette photo n'a pas pu s'ouvrir. Réessayez."
+            return
+        }
+        let cote = max(image.size.width, image.size.height)
+        let reduite: UIImage
+        if cote > 2048 {
+            let r = 2048 / cote
+            let format = UIGraphicsImageRendererFormat.default()
+            format.scale = 1
+            reduite = UIGraphicsImageRenderer(size: CGSize(width: image.size.width * r, height: image.size.height * r), format: format).image { _ in
+                image.draw(in: CGRect(x: 0, y: 0, width: image.size.width * r, height: image.size.height * r))
+            }
+        } else { reduite = image }
+        guard let jpeg = reduite.jpegData(compressionQuality: 0.85) else { erreur = "Cette photo n'a pas pu s'ouvrir. Réessayez."; return }
+        let taille = Double(jpeg.count)
+        if let maximum, taille > maximum {
+            erreur = "Cette photo est trop grosse : \(ecrireTaille(taille)), le maximum est \(ecrireTaille(maximum))."
+            return
+        }
+        let nom = "photo.jpg"
+        let copie = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString + "-" + nom)
+        guard (try? jpeg.write(to: copie)) != nil else { erreur = "Cette photo n'a pas pu s'ouvrir. Réessayez."; return }
+        erreur = ""
+        fichier?.wrappedValue = FichierChoisi(nom: nom, taille: taille, type: "image", apercu: apercu ? copie.absoluteString : nil, mime: "image/jpeg", url: copie)
+    }
+    #endif
 
     private var types: [UTType] {
         let lus = familles.flatMap(\.mime).compactMap { UTType(mimeType: $0) }
@@ -775,14 +817,41 @@ struct ChoixFichierHumalis: View {
         return fichier?.wrappedValue.map { [$0.nom] } ?? []
     }
 
+    @ViewBuilder private var boutonFichiers: some View {
+        if let etiquette { Button { ouvert = true } label: { etiquette }.buttonStyle(.plain) }
+        else { Button(libelle) { ouvert = true }.buttonStyle(.bordered) }
+    }
+
+    @ViewBuilder private var bouton: some View {
+        #if os(iOS)
+        if photos {
+            if let etiquette { PhotosPicker(selection: $photo, matching: .images) { etiquette }.buttonStyle(.plain) }
+            else { PhotosPicker(libelle, selection: $photo, matching: .images).buttonStyle(.bordered) }
+        } else { boutonFichiers }
+        #else
+        boutonFichiers
+        #endif
+    }
+
+    /// Une photo se voit dans son aperçu : son nom de fichier n'apprend rien.
+    private var nomsVisibles: [String] {
+        #if os(iOS)
+        if photos { return [] }
+        #endif
+        return noms
+    }
+
     var body: some View {
-        VStack(alignment: .leading, spacing: 4) {
-            Button(libelle) { ouvert = true }.buttonStyle(.bordered)
-            ForEach(noms, id: \.self) { Text(verbatim: $0).font(.footnote) }
+        VStack(alignment: etiquette == nil ? .leading : .center, spacing: 4) {
+            bouton
+            ForEach(nomsVisibles, id: \.self) { Text(verbatim: $0).font(.footnote) }
             if !erreur.isEmpty { Text(verbatim: erreur).foregroundStyle(Couleurs.rouge).font(.footnote) }
         }
         #if !os(watchOS) && !os(tvOS)
         .fileImporter(isPresented: $ouvert, allowedContentTypes: types, allowsMultipleSelection: liste != nil, onCompletion: recevoir)
+        #endif
+        #if os(iOS)
+        .onChange(of: photo) { _, item in Task { await recevoirPhoto(item) } }
         #endif
     }
 }

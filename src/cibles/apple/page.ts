@@ -993,6 +993,21 @@ export class GenerateurPage implements HotePage {
       });
       return true;
     }
+    if (noeud.type === 'widget' && noeud.genre === 'fichier') {
+      // Le bouton tel que le CSS du site le dessine (<label class="humalis-fichier-bouton">), dans la boîte du choix.
+      const entree = this.exact!.de(noeud);
+      const bouton = this.exact!.boutonFichier(noeud);
+      if (!entree || !bouton) return false;
+      if (entree.masque) return true;
+      const libelle = this.valeurs.enTexte(noeud.contenu);
+      const icone = typeof noeud.reglages.icone === 'string' ? noeud.reglages.icone : undefined;
+      const contenu = icone
+        ? `${this.app.iconesDessinees?.has(icone) ? `IconeDessineeHumalis(nom: ${chaineSwift(icone)})` : `Image(systemName: ${chaineSwift(nomIcone(icone))}).resizable().scaledToFit()`}.foregroundStyle(couleurHumalis(${bouton})).frame(width: 20, height: 20).accessibilityLabel(Text(verbatim: ${libelle}))`
+        : `Text(verbatim: ${libelle}).modifier(StyleTexteHumalis(${bouton}))`;
+      const etiquette = `, etiquette: AnyView(BoiteHumalis(${bouton}) { ${contenu} }.modifier(CibleTactileHumalis()))`;
+      this.visible(e, noeud.id, () => this.boiteExacte(e, noeud, () => this.ecrireFichier(e, noeud, '', etiquette), [`.identifiantHumalis(${chaineSwift(noeud.id)})`]));
+      return true;
+    }
     if (noeud.type === 'widget' && noeud.genre === 'avatar') {
       // L'avatar prend la boîte que son CSS dessine (taille, fond, arrondi, police), comme sur le site.
       const entree = this.exact!.de(noeud);
@@ -1693,13 +1708,14 @@ export class GenerateurPage implements HotePage {
     }
   }
 
-  private ecrireFichier(e: Ecrivain, noeud: Extract<NoeudVue, { type: 'widget' }>, id: string): void {
+  private ecrireFichier(e: Ecrivain, noeud: Extract<NoeudVue, { type: 'widget' }>, id: string, etiquette = ''): void {
     const choix = noeud.fichier!;
     const lue = this.portee.variables.get(choix.variable);
     if (!lue) return this.refuser(noeud.ligne, `« fichier dans ${choix.variable} » : cette variable est inconnue ici`);
     const familles = `[${choix.familles.map((f) => `FamilleFichier(nom: ${chaineSwift(f.nom)}, mime: [${f.mime.map(chaineSwift).join(', ')}]${f.extensions ? `, extensions: [${f.extensions.map(chaineSwift).join(', ')}]` : ''})`).join(', ')}]`;
     const lien = `Binding(get: { ${lue.code} }, set: { ${lue.code} = $0 })`;
-    e.ligne(`ChoixFichierHumalis(libelle: ${this.valeurs.enTexte(noeud.contenu)}, ${choix.plusieurs ? 'liste' : 'fichier'}: ${lien}, familles: ${familles}${choix.octets !== undefined ? `, maximum: ${choix.octets}` : ''}, apercu: ${choix.apercu})`);
+    e.ligne(`ChoixFichierHumalis(libelle: ${this.valeurs.enTexte(noeud.contenu)}, ${choix.plusieurs ? 'liste' : 'fichier'}: ${lien}, familles: ${familles}${choix.octets !== undefined ? `, maximum: ${choix.octets}` : ''}, apercu: ${choix.apercu}${etiquette})`);
+    if (etiquette) return;
     this.modifieurs(e, noeud.options, 'bloc', [id]);
   }
 
