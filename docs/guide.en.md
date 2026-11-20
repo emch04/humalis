@@ -761,8 +761,11 @@ website and the other targets, nothing changes.
 
 The page starts from the same point as the website: the browser's default
 margins (paragraphs, headings), Humalis's base stylesheet and the theme, then the
-project's CSS. `box-sizing` is honoured, and `env(safe-area-inset-…)` is 0, as in
-Safari. Each element sits in the same structure as on the website:
+project's CSS. `box-sizing` is honoured. On iPhone, a page whose CSS reads
+`env(safe-area-inset-top)` goes under the status bar (time, battery), like a
+website with `viewport-fit=cover`, and `env(safe-area-inset-top)` is the height of
+that bar: the page uses it to keep its text below, and an image can reach the top
+of the screen. The other sides are 0, as in Safari. Each element sits in the same structure as on the website:
 `main.humalis-page` around the page, `header.humalis-entete` for the sidebar,
 `label.humalis-champ` around a field. Fields, drop-down lists, checkboxes and
 forms therefore follow their CSS. On the website, a sidebar fixed to the left
@@ -1181,7 +1184,7 @@ equivalent.
 | `recherche dans q avec indice "…"` | native search | native search | field | field |
 | `action en glissant "Delete" :` inside a `pour chaque` | swipe the row | right-click | swipe the row | button |
 | `actualiser en tirant :` | pull to refresh | button in the toolbar | pull to refresh | button |
-| `menu d'options :` then `option "Copy" :` under an element | long press | right-click | long press | drop-down menu |
+| `menu d'options :` then `option "Copy" :` under an element | long press (under a button with no action: on tap) | right-click (under a button with no action: on click) | long press | drop-down menu |
 | `formulaire "x" en reglages :` then `groupe "Profile" :` | Settings-style form | grouped form | form | form |
 | `etat vide "Nothing" avec icone "boite" et description "…"` | empty screen | empty screen | empty screen | block |
 | `avec fond translucide` | glass or material | glass or material | veiled background | blur |

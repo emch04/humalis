@@ -744,8 +744,12 @@ au point près. Sur le site et les autres cibles, rien ne change.
 
 La page part du même point que le site : les marges par défaut du navigateur
 (paragraphes, titres), la feuille de base de Humalis et le thème, puis le CSS du
-projet. `box-sizing` est respecté, et `env(safe-area-inset-…)` vaut 0, comme dans
-Safari. Chaque élément est à sa place dans la même structure que le site :
+projet. `box-sizing` est respecté. Sur iPhone, une page dont le CSS lit
+`env(safe-area-inset-top)` passe sous la barre d'état (l'heure, la batterie), comme
+un site avec `viewport-fit=cover`, et `env(safe-area-inset-top)` vaut la hauteur de
+cette barre : la page s'en sert pour garder son texte dessous, et une image peut
+monter jusqu'en haut de l'écran. Les autres côtés valent 0, comme dans Safari.
+Chaque élément est à sa place dans la même structure que le site :
 `main.humalis-page` autour de la page, `header.humalis-entete` pour la barre
 latérale, `label.humalis-champ` autour d'un champ. Les champs, les listes
 déroulantes, les cases à cocher et les formulaires suivent donc leur CSS. Sur le
@@ -1147,7 +1151,7 @@ web avec un équivalent simple.
 | `recherche dans q avec indice "…"` | recherche native | recherche native | champ | champ |
 | `action en glissant "Supprimer" :` dans un `pour chaque` | glisser la ligne | clic droit | glisser la ligne | bouton |
 | `actualiser en tirant :` | tirer pour actualiser | bouton dans la barre d'outils | tirer pour actualiser | bouton |
-| `menu d'options :` puis `option "Copier" :` sous un élément | toucher prolongé | clic droit | toucher prolongé | menu dépliant |
+| `menu d'options :` puis `option "Copier" :` sous un élément | toucher prolongé (sous un bouton sans action : au toucher) | clic droit (sous un bouton sans action : au clic) | toucher prolongé | menu dépliant |
 | `formulaire "x" en reglages :` puis `groupe "Profil" :` | formulaire façon Réglages | formulaire groupé | formulaire | formulaire |
 | `etat vide "Rien" avec icone "boite" et description "…"` | écran vide | écran vide | écran vide | bloc |
 | `avec fond translucide` | verre ou matériau | verre ou matériau | fond voilé | flou |
