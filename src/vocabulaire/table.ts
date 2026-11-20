@@ -480,6 +480,19 @@ export const VOCABULAIRE: readonly EntreeVocabulaire[] = [
   },
 
   {
+    mot: 'seulement',
+    variantes: [],
+    categorie: 'controle',
+    concept: 'onglets.barreSurOngletsSeulement',
+    contextes: ['tournure'],
+    cibles: partout('Sur iPhone et Android, la barre d’onglets se cache sur une page ouverte par-dessus'),
+    couvre: [],
+    description: 'Dans « onglets de l’application avec barre seulement sur les onglets : », la barre d’onglets ne se montre que sur les pages des onglets.',
+    exemple: 'onglets de l\'application avec barre seulement sur les onglets :\n    onglet "Accueil" vers "accueil" avec icone "maison"',
+    statut: 'supporte',
+    etape: 9,
+  },
+  {
     mot: 'laterale',
     variantes: [],
     categorie: 'controle',

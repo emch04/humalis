@@ -147,6 +147,7 @@ function lireLeProgramme(tokens: Token[]): Programme {
   let misesAJour: Programme['misesAJour'];
   let ongletsApplication: Programme['ongletsApplication'];
   let barreLaterale: string | undefined;
+  let barreSurOngletsSeulement = false;
   const commandesMenu: Evenement[] = [];
   const fichiersHumalis: { chemin: string; ligne: number }[] = [];
   const composants: DefinitionComposant[] = [];
@@ -294,6 +295,16 @@ function lireLeProgramme(tokens: Token[]): Programme {
         flux.avancer(); flux.avancer(); flux.avancer();
         barreLaterale = flux.attendre('CHAINE', undefined, 'le nom du module de la barre latérale entre guillemets').valeur;
       }
+      // « avec barre seulement sur les onglets » : la barre d'onglets se cache sur une page ouverte par-dessus.
+      if (estLeMot(flux.actuel(), 'avec') && estLeMot(flux.regarder(1), 'barre') && estLeMot(flux.regarder(2), 'seulement')) {
+        flux.avancer(); flux.avancer(); flux.avancer();
+        // « les » est une liaison : le flux la saute.
+        const sur = flux.accepter('MOT_CLE', 'sur');
+        if (sur && estLeMot(flux.actuel(), 'les')) flux.avancer();
+        if (!sur || !estLeMot(flux.actuel(), 'onglets')) throw new ErreurSyntaxique('« avec barre seulement » se lit en entier : onglets de l’application avec barre seulement sur les onglets :', flux.actuel().ligne);
+        flux.avancer();
+        barreSurOngletsSeulement = true;
+      }
       flux.attendre('PONCTUATION', ':', 'deux-points à la fin de la ligne');
       ongletsApplication = [];
       const lireOnglet = (groupe?: string) => {
@@ -302,7 +313,13 @@ function lireLeProgramme(tokens: Token[]): Programme {
         flux.attendre('MOT_CLE', 'vers', '« vers » puis la page entre guillemets');
         const page = flux.attendre('CHAINE', undefined, 'la page entre guillemets').valeur;
         const icone = lireIcone(flux);
-        ongletsApplication!.push({ titre, page, ...(icone ? { icone } : {}), ...(groupe ? { groupe } : {}), ligne });
+        // « sur ios », « sur site et macos » : les plateformes où l'onglet existe.
+        let plateformes: string[] | undefined;
+        if (flux.accepter('MOT_CLE', 'sur')) {
+          plateformes = [lirePlateforme(flux)];
+          while (flux.accepter('MOT_CLE', 'et')) plateformes.push(lirePlateforme(flux));
+        }
+        ongletsApplication!.push({ titre, page, ...(icone ? { icone } : {}), ...(groupe ? { groupe } : {}), ...(plateformes ? { plateformes } : {}), ligne });
       };
       lignesDuBloc(flux, () => {
         // « groupe "Équipe" : » puis ses onglets, décalés : un intertitre dans le menu.
@@ -547,7 +564,9 @@ function lireLeProgramme(tokens: Token[]): Programme {
     const liens = ongletsApplication.flatMap((o) => {
       const intertitre = o.groupe && o.groupe !== groupeEnCours ? [`        texte "${sansGuillemets(o.groupe)}" avec style "humalis-menu-groupe"`] : [];
       groupeEnCours = o.groupe;
-      return [...intertitre, `        lien "${sansGuillemets(o.titre)}" vers "${o.page}"${o.icone ? ` avec icone "${o.icone}"` : ''}`];
+      const lien = `lien "${sansGuillemets(o.titre)}" vers "${o.page}"${o.icone ? ` avec icone "${o.icone}"` : ''}`;
+      // Un onglet propre à certaines plateformes : son lien du menu aussi.
+      return [...intertitre, ...(o.plateformes ? [`        sur ${o.plateformes.join(' et ')} :`, `            ${lien}`] : [`        ${lien}`])];
     }).join('\n');
     const menuOnglets = analyserSyntaxe(analyserLexique(`entete :\n    menu :\n${liens}\n`).map((t) => ({ ...t, ligne: ongletsApplication![0].ligne }))).entete!;
     if (entete) entete.corps.push(...menuOnglets.corps);
@@ -561,7 +580,7 @@ function lireLeProgramme(tokens: Token[]): Programme {
   for (const s of stylesHumalis) styles.push({ type: 'BlocStyle', css: cssDuStyle(s, theme), ligne: s.ligne });
   const stylesDeclares = stylesHumalis.map((s) => ({ nom: s.nom, declarations: declarationsDuStyle(s, theme) }));
   for (const d of formes?.donneesLocales ?? []) partages.push(variableDeDonneeLocale(d));
-  const programme: Programme = { type: 'Programme', ...(stylesDeclares.length ? { stylesHumalis: stylesDeclares } : {}), pages, ...(fichiersIcones.length ? { fichiersIcones } : {}), ...(dossiersMedias.length ? { dossiersMedias } : {}), ...(barreDessinee ? { barreDessinee } : {}), ...(ongletsApplication ? { ongletsApplication } : {}), ...(barreLaterale ? { barreLaterale } : {}), ...(paquetsSwift ? { paquetsSwift } : {}), ...(formes ? { formes } : {}), ...(paquetsAndroid ? { paquetsAndroid } : {}), ...(paquetsWindows ? { paquetsWindows } : {}), ...(liensProfonds ? { liensProfonds } : {}), ...(misesAJour ? { misesAJour } : {}), ...(enTete.length > 0 ? { calculsPartages: enTete } : {}), styles, fichiersStyle, donneesFichiers, partages, composantsReact, composants, serveurs, sources, fichiersHumalis, fonctions, tests, ...(theme ? { theme } : {}), ...(site ? { site } : {}), ...(langues ? { langues } : {}), ...(traductions.length ? { traductions } : {}), ...(entete ? { entete } : {}), ...(pied ? { pied } : {}) };
+  const programme: Programme = { type: 'Programme', ...(stylesDeclares.length ? { stylesHumalis: stylesDeclares } : {}), pages, ...(fichiersIcones.length ? { fichiersIcones } : {}), ...(dossiersMedias.length ? { dossiersMedias } : {}), ...(barreDessinee ? { barreDessinee } : {}), ...(ongletsApplication ? { ongletsApplication } : {}), ...(barreLaterale ? { barreLaterale } : {}), ...(barreSurOngletsSeulement ? { barreSurOngletsSeulement } : {}), ...(paquetsSwift ? { paquetsSwift } : {}), ...(formes ? { formes } : {}), ...(paquetsAndroid ? { paquetsAndroid } : {}), ...(paquetsWindows ? { paquetsWindows } : {}), ...(liensProfonds ? { liensProfonds } : {}), ...(misesAJour ? { misesAJour } : {}), ...(enTete.length > 0 ? { calculsPartages: enTete } : {}), styles, fichiersStyle, donneesFichiers, partages, composantsReact, composants, serveurs, sources, fichiersHumalis, fonctions, tests, ...(theme ? { theme } : {}), ...(site ? { site } : {}), ...(langues ? { langues } : {}), ...(traductions.length ? { traductions } : {}), ...(entete ? { entete } : {}), ...(pied ? { pied } : {}) };
   // Les appels de fonctions d'actions sont remplacés par leur corps (src/parser/fonctionsActions.ts).
   const actions = deplierFonctionsActions(programme);
   if (actions.length) programme.fonctionsActions = actions;

@@ -712,6 +712,24 @@ page "lecteur" :
             texte "Aucune note"
 `),
     'se règle sur un bloc, une ligne, une colonne, une grille ou une section'),
+  e('barre-seulement-incomplete', 'grammaire', '« avec barre seulement » sans « sur les onglets »',
+    'La barre d’onglets peut se cacher sur les pages ouvertes par-dessus un onglet. La tournure se lit en entier, en tête des onglets de l’application.',
+    'Écris la tournure entière : onglets de l\'application avec barre seulement sur les onglets :.',
+    p(`
+onglets de l'application avec barre seulement :
+    onglet "Accueil" vers "accueil"
+
+page "accueil" :
+    titre "Accueil"
+`),
+    p(`
+onglets de l'application avec barre seulement sur les onglets :
+    onglet "Accueil" vers "accueil"
+
+page "accueil" :
+    titre "Accueil"
+`),
+    'se lit en entier'),
   e('maximum-valeur-hors-progression', 'sens', 'Un maximum lu dans une valeur ailleurs que sur une progression',
     'Une progression peut lire son maximum dans une variable ou une donnée (le nombre de tomes d’une série). Les étoiles, le compteur et les champs prennent un nombre écrit.',
     'Écris le nombre : etoiles note avec maximum 10.',

@@ -820,6 +820,7 @@ export const CODES_DES_GABARITS: readonly (readonly [string, string])[] = [
   ["«…» est le fichier envoyé : retirez-le de «…», il part déjà avec envoyer fichier choisi.", "HUM-0833"],
   ["la donnée «…» a un champ fichier : une fiche se crée avec envoyer fichier … vers \"…\" avec …, qui envoie le fichier et les autres champs ensemble.", "HUM-0834"],
   ["le fichier d’une fiche ne se change pas : supprimez la fiche, puis envoyez-en une nouvelle avec envoyer fichier … vers \"…\".", "HUM-0835"],
+  ["«…» se lit en entier : onglets de l’application avec barre seulement sur les onglets :", "HUM-0836"],
 ];
 
 export const CODES_DES_MOTIFS: readonly (readonly [string, string])[] = [
@@ -1667,6 +1668,7 @@ export const CODES_DES_MOTIFS: readonly (readonly [string, string])[] = [
   ["attend une fiche", "HUM-0470"],
   ["à quelle heure ?", "HUM-0474"],
   ["qui est un texte", "HUM-0552"],
+  ["se lit en entier", "HUM-0836"],
   ["attend un texte", "HUM-0114"],
   ["pas à un bouton", "HUM-0125"],
   ["n'est pas donné", "HUM-0145"],

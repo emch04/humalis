@@ -39,9 +39,11 @@ export interface Application {
   formes?: FormesRI;
   /** « liens profonds "magasin" ». */
   /** « onglets de l'application : ». */
-  ongletsApplication?: { titre: string; page: string; icone?: string; groupe?: string; ligne: number }[];
+  ongletsApplication?: { titre: string; page: string; icone?: string; groupe?: string; plateformes?: string[]; ligne: number }[];
   /** « avec barre laterale "X" » : la barre du Mac est dessinée par ce module. */
   barreLaterale?: string;
+  /** « onglets de l'application avec barre seulement sur les onglets » : la barre se cache sur les autres pages. */
+  barreSurOngletsSeulement?: boolean;
   liensProfonds?: { schema: string; domaine?: string; ligne: number };
   /** « mises a jour depuis "https://…" » : l'adresse des nouvelles versions de l'application de bureau, sans « / » à la fin. */
   misesAJour?: { adresse: string; ligne: number };

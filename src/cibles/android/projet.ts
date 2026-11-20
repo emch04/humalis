@@ -422,11 +422,14 @@ function applicationKotlin(paquet: string, application: Application, routes: Map
       if (application.liensProfonds) e.ligne('LaunchedEffect(Liens.recu) { Liens.recu?.let { nav.handleDeepLink(it); Liens.recu = null } }');
       if (onglets.length) {
         e.bloc('Scaffold(bottomBar = {', () => {
-          e.bloc('NavigationBar {', () => {
+          const barre = () => e.bloc('NavigationBar {', () => {
             for (const o of onglets) {
               e.ligne(`NavigationBarItem(selected = actuelle == ${chaineKotlin(o.route)}, onClick = { nav.navigate(${chaineKotlin(o.route)}) { popUpTo(nav.graph.id) { saveState = true }; launchSingleTop = true; restoreState = true } }, icon = { ${o.icone ? `Icon(Icones.${nomKotlin(o.icone)}, null)` : ''} }, label = { Text(${chaineKotlin(o.titre)}) })`);
             }
           });
+          // « avec barre seulement sur les onglets » : une page ouverte par-dessus n'a pas la barre.
+          if (application.barreSurOngletsSeulement) e.bloc(`if (actuelle in listOf<String?>(${onglets.map((o) => chaineKotlin(o.route)).join(', ')})) {`, barre);
+          else barre();
         }, '}) { marges ->');
       } else e.ligne('Scaffold { marges ->');
       e.indenter(() => {
@@ -805,7 +808,8 @@ export function genererProjetAndroid(complete: Application, options: OptionsAndr
   }
 
   // Les onglets en bas de l'écran.
-  const onglets = (application.ongletsApplication ?? []).flatMap((o) => {
+  // « sur ios » : un onglet propre à d'autres plateformes reste hors de la barre Android.
+  const onglets = (application.ongletsApplication ?? []).filter((o) => !o.plateformes || o.plateformes.some((p) => p === 'android' || p === 'application')).flatMap((o) => {
     const r = routes.get(o.page);
     if (!r || r.parametres.length > 0) {
       refuser(o.ligne, `l'onglet « ${o.titre} » vise la page « ${o.page} », qui n'existe pas ou attend un paramètre`);

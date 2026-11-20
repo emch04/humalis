@@ -35,9 +35,11 @@ export interface Programme {
   formes?: Formes;
   /** « liens profonds "magasin" » : les adresses magasin://… ouvrent les pages de l'application. */
   /** « onglets de l'application : » : les pages principales. */
-  ongletsApplication?: { titre: string; page: string; icone?: string; groupe?: string; ligne: number }[];
+  ongletsApplication?: { titre: string; page: string; icone?: string; groupe?: string; plateformes?: string[]; ligne: number }[];
   /** « avec barre laterale "X" » : la barre du Mac est dessinée par ce module. */
   barreLaterale?: string;
+  /** « onglets de l'application avec barre seulement sur les onglets » : la barre se cache sur les autres pages. */
+  barreSurOngletsSeulement?: boolean;
   liensProfonds?: { schema: string; /** Le site, et éventuellement le début du chemin. */ domaine?: string; ligne: number };
   /** « mises a jour depuis "https://…" » : où l'application de bureau installée cherche ses nouvelles versions. */
   misesAJour?: { adresse: string; ligne: number };

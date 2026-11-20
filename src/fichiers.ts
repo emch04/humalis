@@ -254,6 +254,7 @@ function reunir(programmes: Programme[], fichiers: string[], diagnostics: Diagno
     ...(premier.misesAJour ? { misesAJour: premier.misesAJour } : {}),
     ...(premier.ongletsApplication ? { ongletsApplication: premier.ongletsApplication } : {}),
     ...(premier.barreLaterale ? { barreLaterale: premier.barreLaterale } : {}),
+    ...(premier.barreSurOngletsSeulement ? { barreSurOngletsSeulement: true } : {}),
     composants: [...premier.composants],
     serveurs: [...premier.serveurs],
     sources: [...premier.sources],
@@ -337,6 +338,7 @@ function reunir(programmes: Programme[], fichiers: string[], diagnostics: Diagno
     tout.misesAJour ??= p.misesAJour;
     tout.ongletsApplication ??= p.ongletsApplication;
     tout.barreLaterale ??= p.barreLaterale;
+    tout.barreSurOngletsSeulement ??= p.barreSurOngletsSeulement;
     // Un composant (Humalis ou React) n'a qu'une définition dans toute l'application.
     for (const composant of [...p.composants, ...p.composantsReact]) {
       const deja = [...tout.composants, ...tout.composantsReact].find((x) => x.nom === composant.nom);

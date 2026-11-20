@@ -1181,6 +1181,8 @@ equivalent.
 | `onglets de l'application :` then `onglet "A" vers "accueil" avec icone "maison"` | tab bar | sidebar | bottom tab bar | menu |
 | `groupe "Team" :` then its `onglet` lines, indented, inside `onglets de l'application` | flat tabs | flat list | flat tabs | heading in the menu |
 | `onglets de l'application avec barre laterale "MySidebar" :` | no effect | sidebar drawn by the Swift view `MySidebar`, which gets the page as its content | no effect | no effect |
+| `onglet "Explorer" vers "explorer" sur ios` (or `sur site et macos`…) | the tab only exists on these platforms (same names as `sur … :`) | same (sidebar) | same | same (menu) |
+| `onglets de l'application avec barre seulement sur les onglets :` | the tab bar hides on a page pushed on top | no effect | the bottom bar hides outside the tabs | no effect |
 | `recherche dans q avec indice "…"` | native search | native search | field | field |
 | `action en glissant "Delete" :` inside a `pour chaque` | swipe the row | right-click | swipe the row | button |
 | `actualiser en tirant :` | pull to refresh | button in the toolbar | pull to refresh | button |

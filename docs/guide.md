@@ -1148,6 +1148,8 @@ web avec un équivalent simple.
 | `onglets de l'application :` puis `onglet "A" vers "accueil" avec icone "maison"` | barre d'onglets | barre latérale | barre d'onglets en bas | menu |
 | `groupe "Équipe" :` puis ses `onglet`, décalés, dans `onglets de l'application` | onglets à plat | liste à plat | onglets à plat | intertitre dans le menu |
 | `onglets de l'application avec barre laterale "MaBarre" :` | sans effet | barre latérale dessinée par la vue Swift `MaBarre`, qui reçoit la page en contenu | sans effet | sans effet |
+| `onglet "Explorer" vers "explorer" sur ios` (ou `sur site et macos`…) | l'onglet n'existe que sur ces plateformes (mêmes noms que `sur … :`) | idem (barre latérale) | idem | idem (menu) |
+| `onglets de l'application avec barre seulement sur les onglets :` | la barre d'onglets se cache sur une page ouverte par-dessus | sans effet | la barre du bas se cache hors des onglets | sans effet |
 | `recherche dans q avec indice "…"` | recherche native | recherche native | champ | champ |
 | `action en glissant "Supprimer" :` dans un `pour chaque` | glisser la ligne | clic droit | glisser la ligne | bouton |
 | `actualiser en tirant :` | tirer pour actualiser | bouton dans la barre d'outils | tirer pour actualiser | bouton |
