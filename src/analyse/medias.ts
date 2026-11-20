@@ -31,6 +31,24 @@ export function verifierMouvement(styles: Style[], genre: string, dansFormulaire
       s.erreur(`« ${nom} » donne ${nom === 'delai' ? 'l’attente' : 'la durée'} d’une animation : écrivez aussi « animation … », par exemple « ${exemple} ».`, ligne);
     }
   }
+  // Le mouvement précis : la distance, le ressort, le délai exact.
+  const depuis = animation?.depuis ?? reglage(styles, 'depuis')?.valeur;
+  if (depuis !== undefined && !animation) {
+    s.erreur('« depuis » donne la distance d’une animation : écrivez aussi « animation … », par exemple « avec animation montee depuis 20 ».', ligne);
+  }
+  if (depuis !== undefined && !(/^\d+$/.test(depuis) && Number(depuis) >= 1 && Number(depuis) <= 400)) {
+    s.erreur('« depuis » attend une distance en points, de 1 à 400 : « avec animation montee depuis 20 ».', ligne);
+  }
+  if (reglage(styles, 'ressort') && (!animation || normaliser(animation.valeur) === 'apparition')) {
+    s.erreur('« ressort » donne l’arrivée d’une animation qui bouge : écrivez « avec animation montee et ressort » (ou descente, agrandissement).', ligne);
+  }
+  const delai = reglage(styles, 'delai')?.valeur;
+  if (delai !== undefined && /^\d+$/.test(delai)) {
+    s.erreur(`un délai exact s’écrit avec son unité : « delai ${delai} ms » ou « delai ${delai} secondes ».`, ligne);
+  }
+  if (delai !== undefined && /^\d+ms$/.test(delai) && Number(delai.slice(0, -2)) > 10_000) {
+    s.erreur('un délai d’animation dure 10 secondes au plus : au-delà, la personne croit que rien ne vient.', ligne);
+  }
   if (!animation) return false;
   if (normaliser(animation.valeur) === 'defilement') {
     s.erreur('« au defilement » suit le nom d’une animation : « animation montee au defilement ».', ligne);

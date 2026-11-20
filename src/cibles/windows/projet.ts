@@ -450,6 +450,7 @@ export function genererProjetWindows(application: Application, options: OptionsW
 
   // « sur ios » : un onglet propre à d'autres plateformes reste hors de la fenêtre Windows.
   const ongletsWindows = (application.ongletsApplication ?? []).filter((o) => !o.plateformes || o.plateformes.some((p) => p === 'windows' || p === 'application'));
+  if (application.ouverture) diagnostics.push({ gravite: 'avertissement', ligne: application.ouverture.ecran.ligne, message: '« ouverture » n’est pas encore jouée sur Windows : l’application s’ouvre directement sur sa première page.' });
   if (application.barreSurOngletsSeulement) diagnostics.push({ gravite: 'avertissement', ligne: application.ongletsApplication?.[0]?.ligne ?? 1, message: '« avec barre seulement sur les onglets » est sans effet sur Windows : les onglets y restent dans la fenêtre.' });
   if (ctx.nonDessinees.size > 0) {
     diagnostics.push({ gravite: 'avertissement', ligne: 1, message: `Sur Windows, ${[...ctx.nonDessinees].map((o) => `« ${o} »`).join(', ')} ne se dessine pas encore : les éléments s'affichent sans ce mouvement ou cet effet.` });

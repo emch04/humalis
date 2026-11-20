@@ -276,7 +276,7 @@ function placeLeComposant(valeur: unknown, nom: string): boolean {
  * que dans des pages réservées ; rien s'il est dans une page ouverte, l'en-tête, le pied ou un autre composant.
  */
 function gardeDuComposant(nom: string, programme: Programme): Garde {
-  const ailleurs = [programme.entete?.corps, programme.pied?.corps, programme.barreDessinee?.corps, ...programme.composants.map((c) => c.corps)];
+  const ailleurs = [programme.entete?.corps, programme.pied?.corps, programme.barreDessinee?.corps, programme.ouverture?.corps, ...programme.composants.map((c) => c.corps)];
   if (ailleurs.some((corps) => placeLeComposant(corps, nom))) return undefined;
   const pages = programme.pages.filter((p) => placeLeComposant(p.corps, nom));
   if (pages.length === 0 || pages.some((p) => !p.reservee)) return undefined;
@@ -371,7 +371,7 @@ export function analyserSens(programme: Programme, classesCss?: Set<string>): Re
   if (programme.theme) resultat.diagnostics.push(...verifierContrasteDuTheme(programme.theme, resultat.modesVus));
   // Les langues d'abord : avec elles, « langue » et « anglais » sont des valeurs intégrées.
   // Le niveau automatique des sous-titres, avant tout ce qui lit ces niveaux.
-  for (const corps of [...programme.pages.map((p) => p.corps), programme.entete?.corps, programme.pied?.corps, programme.barreDessinee?.corps, ...programme.composants.map((c) => c.corps)]) {
+  for (const corps of [...programme.pages.map((p) => p.corps), programme.entete?.corps, programme.pied?.corps, programme.barreDessinee?.corps, programme.ouverture?.corps, ...programme.composants.map((c) => c.corps)]) {
     if (corps) niveauxDesSousTitres(corps);
   }
   resultat.langues = analyserLangues(programme, resultat.diagnostics);
@@ -454,7 +454,7 @@ export function analyserSens(programme: Programme, classesCss?: Set<string>): Re
   }
 
   // L'en-tête et le pied communs s'analysent comme une page : ils voient les variables partagées et la session.
-  for (const disposition of [programme.entete, programme.pied, programme.barreDessinee]) {
+  for (const disposition of [programme.entete, programme.pied, programme.barreDessinee, programme.ouverture]) {
     if (!disposition) continue;
     const page: Page = { type: 'Page', nom: disposition.genre, parametres: [], corps: disposition.corps, ligne: disposition.ligne };
     resultat.pagesDispositions.set(disposition, page);

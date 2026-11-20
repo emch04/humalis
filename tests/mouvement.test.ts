@@ -54,7 +54,7 @@ describe('mouvement — l’analyse', () => {
   });
   it('refuse un nom d’animation inconnu, avec la liste', () => {
     expect(erreurs(p('>titre "a" avec animation rotation'))).toEqual([
-      '2 : « rotation » n\'est pas une valeur possible pour « animation ». Valeurs possibles : apparition, montee, agrandissement, defilement.',
+      '2 : « rotation » n\'est pas une valeur possible pour « animation ». Valeurs possibles : apparition, montee, agrandissement, descente, defilement.',
     ]);
   });
   it('refuse « duree » ou « delai » sans animation', () => {

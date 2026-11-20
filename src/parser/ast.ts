@@ -70,6 +70,8 @@ export interface Programme {
   /** « entete : » et « pied : » : communs à toutes les pages. */
   entete?: Disposition;
   pied?: Disposition;
+  /** « ouverture pendant 1,8 secondes : » : jouée une fois au lancement, par-dessus la première page. */
+  ouverture?: Disposition;
 }
 
 /**
@@ -147,10 +149,12 @@ export interface Theme {
   ligne: number;
 }
 
-/** « entete : » ou « pied : » : un bloc commun à toutes les pages. */
+/** « entete : » ou « pied : » : un bloc commun à toutes les pages ; « ouverture pendant … : », joué au lancement. */
 export interface Disposition {
   type: 'Disposition';
-  genre: 'entete' | 'pied' | 'barre';
+  genre: 'entete' | 'pied' | 'barre' | 'ouverture';
+  /** « ouverture pendant 1,8 secondes » : la durée, en millisecondes. */
+  duree?: number;
   styles: Style[];
   classes: string[];
   corps: Instruction[];
@@ -1511,6 +1515,8 @@ export interface Style {
    * versions, seulement quand il en a (pour la description et la transcription).
    */
   texte?: LitteralChaine;
+  /** « animation montee depuis 20 » : la distance du mouvement, en points (16 sans elle). */
+  depuis?: string;
   /** « animation montee au defilement » : l'animation attend que l'élément entre à l'écran. */
   defilement?: boolean;
   /** « … au defilement et en cascade » : les enfants du bloc apparaissent l'un après l'autre. */

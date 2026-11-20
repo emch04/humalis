@@ -17,19 +17,32 @@ const DELAIS: Record<string, string> = { courte: '100ms', moyenne: '250ms', long
 /** L'état de départ de chaque animation d'entrée ; l'arrivée est l'état normal de l'élément. */
 const ENTREES: Record<string, string> = {
   apparition: 'from { opacity: 0; }',
-  montee: 'from { opacity: 0; transform: translateY(1rem); }',
+  montee: 'from { opacity: 0; transform: translateY(var(--humalis-depuis, 1rem)); }',
+  descente: 'from { opacity: 0; transform: translateY(calc(-1 * var(--humalis-depuis, 1rem))); }',
   agrandissement: 'from { opacity: 0; transform: scale(0.95); }',
 };
+/** « ressort » : un léger dépassement à l'arrivée, puis le retour en place. */
+const COURBE_RESSORT = 'cubic-bezier(0.34, 1.45, 0.64, 1)';
 /** Les durées et délais en millisecondes, pour Apple et Android. */
 export const MILLISECONDES = {
   duree: { courte: 150, moyenne: 300, longue: 600 } as Record<string, number>,
   delai: { courte: 100, moyenne: 250, longue: 500 } as Record<string, number>,
 };
 
+/** Un délai en millisecondes : nommé (« court ») ou exact (« 120ms », écrit « delai 120 ms »). */
+export function delaiEnMillisecondes(valeur: string | undefined): number {
+  if (!valeur) return 0;
+  const exact = /^(\d+)ms$/.exec(valeur);
+  return exact ? Number(exact[1]) : MILLISECONDES.delai[valeur] ?? 0;
+}
+
+/** La distance d'une animation, en points : « depuis 20 », 16 sans elle. */
+export const distanceEnPoints = (valeur: string | undefined): number => (valeur && /^\d+$/.test(valeur) ? Number(valeur) : 16);
+
 /** Les classes de mouvement qui apparaissent dans le code produit. */
 function classesUtilisees(codes: string[]): Set<string> {
   const trouvees = new Set<string>();
-  for (const code of codes) for (const m of code.matchAll(/humalis-(animation|duree|delai|transition|effet)-([a-z]+)/g)) trouvees.add(`${m[1]}-${m[2]}`);
+  for (const code of codes) for (const m of code.matchAll(/humalis-(animation|duree|delai|depuis|ressort|transition|effet)-([a-z0-9]+)/g)) trouvees.add(`${m[1]}-${m[2]}`);
   return trouvees;
 }
 
@@ -57,7 +70,7 @@ export function cssMouvement(codes: string[]): string {
     const selecteur = `.humalis-${classe}`;
     if (option === 'animation' && ENTREES[valeur]) {
       // « backwards » : l'état de départ pendant le délai, puis l'élément revient à ses propres styles (survol compris).
-      regles.push(`${selecteur} { animation: humalis-${valeur} var(--humalis-duree, 300ms) ease-out var(--humalis-delai, 0ms) backwards; }`);
+      regles.push(`${selecteur} { animation: humalis-${valeur} var(--humalis-duree, 300ms) var(--humalis-courbe, ease-out) var(--humalis-delai, 0ms) backwards; }`);
       regles.push(`@keyframes humalis-${valeur} { ${ENTREES[valeur]} }`);
     } else if (option === 'animation' && valeur === 'defilement') {
       // L'animation attend que le script voie l'élément à l'écran (sans script : immobile et visible) ;
@@ -76,6 +89,14 @@ export function cssMouvement(codes: string[]): string {
       regles.push(`${selecteur} { --humalis-duree: ${DUREES[valeur]}; }`);
     } else if (option === 'delai' && DELAIS[valeur]) {
       regles.push(`${selecteur} { --humalis-delai: ${DELAIS[valeur]}; }`);
+    } else if (option === 'delai' && /^\d+ms$/.test(valeur)) {
+      // « delai 120 ms » : le délai exact.
+      regles.push(`${selecteur} { --humalis-delai: ${valeur}; }`);
+    } else if (option === 'depuis' && /^\d+$/.test(valeur)) {
+      // « depuis 20 » : la distance du mouvement, en points (un point vaut un pixel CSS).
+      regles.push(`${selecteur} { --humalis-depuis: ${valeur}px; }`);
+    } else if (option === 'ressort' && valeur === 'oui') {
+      regles.push(`${selecteur} { --humalis-courbe: ${COURBE_RESSORT}; }`);
     } else if (option === 'transition' && valeur === 'douce') {
       regles.push(`${selecteur} { transition: color 200ms ease, background-color 200ms ease, border-color 200ms ease, box-shadow 200ms ease, opacity 200ms ease, transform 200ms ease; }`);
     } else if (option === 'effet' && valeur === 'leve') {
@@ -90,7 +111,7 @@ export function cssMouvement(codes: string[]): string {
   if (utilisees.has('animation-cascade')) {
     regles.push('.humalis-animation-cascade.humalis-animation-cascade { animation: none; }');
     for (const valeur of Object.keys(ENTREES).filter((v) => utilisees.has(`animation-${v}`))) {
-      regles.push(`.humalis-animation-cascade.humalis-animation-${valeur} > * { animation: humalis-${valeur} var(--humalis-duree, 300ms) ease-out var(--humalis-delai, 0ms) backwards; }`);
+      regles.push(`.humalis-animation-cascade.humalis-animation-${valeur} > * { animation: humalis-${valeur} var(--humalis-duree, 300ms) var(--humalis-courbe, ease-out) var(--humalis-delai, 0ms) backwards; }`);
     }
     for (let rang = 2; rang <= 12; rang++) regles.push(`.humalis-animation-cascade > :nth-child(${rang}) { --humalis-delai: ${(rang - 1) * 80}ms; }`);
     regles.push('.humalis-animation-cascade:not([data-humalis-vu]) > * { animation: none; }');

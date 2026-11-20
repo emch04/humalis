@@ -230,7 +230,7 @@ function reunir(programmes: Programme[], fichiers: string[], diagnostics: Diagno
   for (const source of programmes) {
     for (const calcul of [...(source.calculsPartages ?? [])].reverse()) {
       for (const p of programmes.filter((x) => x !== source)) {
-        for (const lieu of [...p.pages, ...p.composants, ...(p.entete ? [p.entete] : []), ...(p.pied ? [p.pied] : []), ...(p.barreDessinee ? [p.barreDessinee] : [])]) {
+        for (const lieu of [...p.pages, ...p.composants, ...(p.entete ? [p.entete] : []), ...(p.pied ? [p.pied] : []), ...(p.barreDessinee ? [p.barreDessinee] : []), ...(p.ouverture ? [p.ouverture] : [])]) {
           if (!lieu.corps.some((i) => i.type === 'Variable' && i.nom === calcul.nom)) lieu.corps.unshift({ ...calcul });
         }
       }
@@ -306,7 +306,7 @@ function reunir(programmes: Programme[], fichiers: string[], diagnostics: Diagno
         });
       } else tout.theme = p.theme;
     }
-    for (const [genre, champ] of [['entete', 'entete'], ['pied', 'pied'], ['barre laterale', 'barreDessinee']] as const) {
+    for (const [genre, champ] of [['entete', 'entete'], ['pied', 'pied'], ['barre laterale', 'barreDessinee'], ['ouverture', 'ouverture']] as const) {
       const autre = p[champ];
       if (!autre) continue;
       if (tout[champ]) {

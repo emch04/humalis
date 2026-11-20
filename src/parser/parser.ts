@@ -29,7 +29,7 @@ import { estChoixFichier, analyserChoixFichier, estEnvoiFichier, analyserEnvoiFi
 import { estGraphique, analyserGraphique, estSerieSeule, refuserSerieSeule } from './medias.js';
 import { estTheme, analyserTheme, estChangerTheme, analyserChangerTheme } from './theme.js';
 import { analyserAUneSuite, analyserPhraseMorceaux, apresInstruction, lireMorceau, requeteParMorceaux } from './morceaux.js';
-import { estInteraction, analyserInteraction, lireSuiteMessage, lireEvenementUtilisateur, estEvenementOrdre, lireEvenementOrdre, estEvenementVueWeb, lireEvenementVueWeb, type OutilsParser } from './interactions.js';
+import { estInteraction, analyserInteraction, lireSuiteMessage, lireEvenementUtilisateur, estEvenementOrdre, lireEvenementOrdre, estEvenementVueWeb, lireEvenementVueWeb, uniteDe, MILLISECONDES, type OutilsParser } from './interactions.js';
 import type {
   Programme,
   DroitService,
@@ -163,6 +163,7 @@ function lireLeProgramme(tokens: Token[]): Programme {
   const calculsPartages: DeclarationVariable[] = [];
   let entete: Programme['entete'];
   let pied: Programme['pied'];
+  let ouverture: Programme['ouverture'];
   const nomsVus = new Set<string>();
 
   flux.sauterFinsDeLigne();
@@ -194,6 +195,14 @@ function lireLeProgramme(tokens: Token[]): Programme {
       if (disposition.genre === 'barre') barreDessinee = disposition;
       else if (disposition.genre === 'entete') entete = disposition;
       else pied = disposition;
+      flux.sauterFinsDeLigne();
+      continue;
+    }
+
+    // « ouverture pendant 1,8 secondes : » : jouée une fois au lancement, par-dessus la première page.
+    if (estLeMot(flux.actuel(), 'ouverture') && estLeMot(flux.regarder(1), 'pendant')) {
+      if (ouverture) throw new ErreurSyntaxique(`une seule « ouverture » par application : elle est déjà déclarée (ligne ${ouverture.ligne}).`, flux.actuel().ligne);
+      ouverture = analyserOuverture(flux);
       flux.sauterFinsDeLigne();
       continue;
     }
@@ -555,9 +564,9 @@ function lireLeProgramme(tokens: Token[]): Programme {
   // Les constantes du haut du fichier sont écrites en tête de chaque page et de chaque composant.
   const enTete = [...constantes, ...calculsPartages];
   if (enTete.length > 0) {
-    for (const lieu of [...pages, ...composants, ...(entete ? [entete] : []), ...(pied ? [pied] : [])]) lieu.corps.unshift(...enTete.map((c) => ({ ...c })));
+    for (const lieu of [...pages, ...composants, ...(entete ? [entete] : []), ...(pied ? [pied] : []), ...(ouverture ? [ouverture] : [])]) lieu.corps.unshift(...enTete.map((c) => ({ ...c })));
   }
-  for (const lieu of [...pages, ...composants, ...(entete ? [entete] : []), ...(pied ? [pied] : [])]) lieu.corps = selonEnConditions(lieu.corps);
+  for (const lieu of [...pages, ...composants, ...(entete ? [entete] : []), ...(pied ? [pied] : []), ...(ouverture ? [ouverture] : [])]) lieu.corps = selonEnConditions(lieu.corps);
   // Les onglets donnent un menu aux cibles sans barre d'onglets : c'est aussi la barre latérale du Mac.
   if (ongletsApplication) {
     let groupeEnCours: string | undefined;
@@ -580,11 +589,31 @@ function lireLeProgramme(tokens: Token[]): Programme {
   for (const s of stylesHumalis) styles.push({ type: 'BlocStyle', css: cssDuStyle(s, theme), ligne: s.ligne });
   const stylesDeclares = stylesHumalis.map((s) => ({ nom: s.nom, declarations: declarationsDuStyle(s, theme) }));
   for (const d of formes?.donneesLocales ?? []) partages.push(variableDeDonneeLocale(d));
-  const programme: Programme = { type: 'Programme', ...(stylesDeclares.length ? { stylesHumalis: stylesDeclares } : {}), pages, ...(fichiersIcones.length ? { fichiersIcones } : {}), ...(dossiersMedias.length ? { dossiersMedias } : {}), ...(barreDessinee ? { barreDessinee } : {}), ...(ongletsApplication ? { ongletsApplication } : {}), ...(barreLaterale ? { barreLaterale } : {}), ...(barreSurOngletsSeulement ? { barreSurOngletsSeulement } : {}), ...(paquetsSwift ? { paquetsSwift } : {}), ...(formes ? { formes } : {}), ...(paquetsAndroid ? { paquetsAndroid } : {}), ...(paquetsWindows ? { paquetsWindows } : {}), ...(liensProfonds ? { liensProfonds } : {}), ...(misesAJour ? { misesAJour } : {}), ...(enTete.length > 0 ? { calculsPartages: enTete } : {}), styles, fichiersStyle, donneesFichiers, partages, composantsReact, composants, serveurs, sources, fichiersHumalis, fonctions, tests, ...(theme ? { theme } : {}), ...(site ? { site } : {}), ...(langues ? { langues } : {}), ...(traductions.length ? { traductions } : {}), ...(entete ? { entete } : {}), ...(pied ? { pied } : {}) };
+  const programme: Programme = { type: 'Programme', ...(stylesDeclares.length ? { stylesHumalis: stylesDeclares } : {}), pages, ...(fichiersIcones.length ? { fichiersIcones } : {}), ...(dossiersMedias.length ? { dossiersMedias } : {}), ...(barreDessinee ? { barreDessinee } : {}), ...(ongletsApplication ? { ongletsApplication } : {}), ...(barreLaterale ? { barreLaterale } : {}), ...(barreSurOngletsSeulement ? { barreSurOngletsSeulement } : {}), ...(paquetsSwift ? { paquetsSwift } : {}), ...(formes ? { formes } : {}), ...(paquetsAndroid ? { paquetsAndroid } : {}), ...(paquetsWindows ? { paquetsWindows } : {}), ...(liensProfonds ? { liensProfonds } : {}), ...(misesAJour ? { misesAJour } : {}), ...(enTete.length > 0 ? { calculsPartages: enTete } : {}), styles, fichiersStyle, donneesFichiers, partages, composantsReact, composants, serveurs, sources, fichiersHumalis, fonctions, tests, ...(theme ? { theme } : {}), ...(site ? { site } : {}), ...(langues ? { langues } : {}), ...(traductions.length ? { traductions } : {}), ...(entete ? { entete } : {}), ...(pied ? { pied } : {}), ...(ouverture ? { ouverture } : {}) };
   // Les appels de fonctions d'actions sont remplacés par leur corps (src/parser/fonctionsActions.ts).
   const actions = deplierFonctionsActions(programme);
   if (actions.length) programme.fonctionsActions = actions;
   return programme;
+}
+
+/**
+ * « ouverture pendant 1,8 secondes : » puis ses éléments, décalés. La durée va de 0,5 à 3 secondes : plus
+ * courte, on ne voit rien ; plus longue, l'ouverture fait attendre à chaque lancement.
+ */
+function analyserOuverture(flux: FluxTokens): NonNullable<Programme['ouverture']> {
+  const debut = flux.avancer();
+  flux.avancer();
+  const nombre = flux.actuel();
+  const unite = nombre.type === 'NOMBRE' ? uniteDe(flux.regarder(1)) : undefined;
+  if (!unite) throw new ErreurSyntaxique('« ouverture » dit sa durée : « ouverture pendant 1,8 secondes : ».', debut.ligne);
+  flux.avancer();
+  flux.avancer();
+  const duree = Math.round(Number(nombre.valeur) * MILLISECONDES[unite]);
+  if (duree < 500 || duree > 3000) {
+    throw new ErreurSyntaxique(`une ouverture dure de 0,5 à 3 secondes : plus courte, on ne la voit pas ; plus longue, elle fait attendre à chaque lancement (ici ${String(duree / 1000).replace('.', ',')} s).`, debut.ligne);
+  }
+  flux.attendre('PONCTUATION', ':', 'deux-points après la durée de « ouverture », puis ses éléments en dessous, décalés');
+  return { type: 'Disposition', genre: 'ouverture', duree, styles: [], classes: [], corps: analyserBloc(flux), ligne: debut.ligne };
 }
 
 /** « selon jour : », puis des « cas … : » et un « sinon : » décalés. */

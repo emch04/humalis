@@ -149,6 +149,13 @@ export function genererProjetWeb(application: Application, options: OptionsWeb):
     dispositions[genre] = nom;
   }
   if (dispositions.entete || dispositions.pied) fichiers.set('src/Disposition.tsx', dispositionTsx(dispositions, application));
+  // « ouverture pendant … : » : un composant, joué une fois par session au-dessus des pages (humalis/ouverture.tsx).
+  if (application.ouverture) {
+    const produit = genererEcran({ ...application.ouverture.ecran, nom: 'OuvertureApp' }, chemins, contexte, []);
+    session ||= produit.session;
+    fichiers.set('src/composants/OuvertureApp.tsx', produit.code.replaceAll(' loading="lazy"', ' loading="eager"'));
+    fichiers.set('src/humalis/ouverture.tsx', OUVERTURE_TSX);
+  }
   // Avec un en-tête, le clavier peut sauter directement au contenu de la page.
   if (dispositions.entete) fichiers.set('src/humalis/aller-au-contenu.tsx', ALLER_AU_CONTENU);
   const pages = application.ecrans.map((ecran) => ({ ecran, page: genererEcran(ecran, chemins, contexte) }));
@@ -367,6 +374,12 @@ export function genererProjetWeb(application: Application, options: OptionsWeb):
   if (application.langues) messagesDuProjet(fichiers, application.langues.map((l) => l.code), 'src/humalis/', 'src/Introuvable.tsx');
 
   // La file d'envois doit écouter la session dès le départ, sur toutes les pages.
+  // « ouverture pendant … : » : posée au-dessus des pages, dans le routeur (ses liens et ses images marchent).
+  if (application.ouverture) {
+    fichiers.set('src/main.tsx', fichiers.get('src/main.tsx')!
+      .replace("import './humalis/styles.css';\n", "import './humalis/styles.css';\nimport { Ouverture } from './humalis/ouverture';\nimport OuvertureApp from './composants/OuvertureApp';\n")
+      .replace('      <Messages>', `      <Ouverture duree={${application.ouverture.duree}}><OuvertureApp /></Ouverture>\n      <Messages>`));
+  }
   if (utiliseFileEnvois(application)) fichiers.set('src/main.tsx', `import './humalis/appareil';\n${fichiers.get('src/main.tsx')}`);
   if (application.formes?.erreurArrive) {
     fichiers.set('src/humalis/capture-erreurs.ts', `// @ts-nocheck\n${codeCaptureNavigateur(captureClient(application.formes), '1.0.0', "(import.meta.env.VITE_HUMALIS_SERVEUR ?? '')")}`);
@@ -2624,4 +2637,49 @@ export const PAGE_RETOUR_GOOGLE = `<!doctype html>
 </script>
 </body>
 </html>
+`;
+
+/**
+ * « ouverture pendant … : » sur le web : jouée au premier affichage de la session (pas à chaque page), par-dessus
+ * tout, sur le fond des pages. Ses éléments se superposent dans un cadre de 62 % du côté le plus court (360 px au
+ * plus). Le fondu de sortie ne vit que sous « prefers-reduced-motion: no-preference » ; sinon, 0,6 s au plus.
+ */
+const OUVERTURE_TSX = `// Produit par Humalis : l'ouverture, jouée une fois par session.
+import { useEffect, useState, type ReactNode } from 'react';
+
+const CSS = \`
+.humalis-ouverture { position: fixed; inset: 0; z-index: 2147483000; display: grid; place-items: center; background: var(--humalis-page, Canvas); }
+.humalis-ouverture-cadre { display: grid; width: min(62vmin, 360px); }
+.humalis-ouverture-cadre > * { grid-area: 1 / 1; width: 100%; }
+.humalis-ouverture-cadre img { display: block; width: 100%; height: auto; }
+.humalis-ouverture-sortie { opacity: 0; pointer-events: none; }
+@media (prefers-reduced-motion: no-preference) {
+  .humalis-ouverture { transition: opacity 300ms ease-in; }
+  .humalis-ouverture-sortie .humalis-ouverture-cadre { transform: translateY(-24px); transition: transform 300ms ease-in; }
+}
+\`;
+
+const CLE = 'humalis-ouverture';
+
+export function Ouverture({ duree, children }: { duree: number; children: ReactNode }) {
+  const [etat, setEtat] = useState<'visible' | 'sortie' | 'fini'>(() => {
+    try { return sessionStorage.getItem(CLE) ? 'fini' : 'visible'; } catch { return 'visible'; }
+  });
+  useEffect(() => {
+    if (etat !== 'visible') return;
+    try { sessionStorage.setItem(CLE, '1'); } catch { /* navigation privée : jouée à chaque chargement */ }
+    const reduit = matchMedia('(prefers-reduced-motion: reduce)').matches;
+    const total = reduit ? Math.min(duree, 600) : duree;
+    const sortie = setTimeout(() => setEtat('sortie'), Math.max(0, total - 300));
+    const fin = setTimeout(() => setEtat('fini'), total);
+    return () => { clearTimeout(sortie); clearTimeout(fin); };
+  }, []);
+  if (etat === 'fini') return null;
+  return (
+    <div className={etat === 'sortie' ? 'humalis-ouverture humalis-ouverture-sortie' : 'humalis-ouverture'} aria-hidden="true">
+      <style>{CSS}</style>
+      <div className="humalis-ouverture-cadre">{children}</div>
+    </div>
+  );
+}
 `;

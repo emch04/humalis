@@ -22,7 +22,7 @@ const POSITIONS: Record<string, [string, string]> = {
 };
 
 /** Les options sans équivalent dessiné sur Windows pour l'instant (mouvements, effets de survol). */
-export const OPTIONS_NON_DESSINEES = new Set(['animation', 'effet', 'duree', 'delai', 'hauteur']);
+export const OPTIONS_NON_DESSINEES = new Set(['animation', 'effet', 'duree', 'delai', 'depuis', 'ressort', 'hauteur']);
 
 /** Le nom C# d'une couleur du thème ou de Humalis (« primaire » → Couleurs.Primaire). */
 export const couleurCs = (nom: string): string => `Couleurs.${nomMethode(nom)}`;

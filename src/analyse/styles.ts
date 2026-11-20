@@ -66,6 +66,8 @@ export function optionCanonique(propriete: string, valeur: string, couleursTheme
   // Posée par « bouton icone "…" avec nom "…" » : l'icône seule se voit.
   if (nom === 'seule') return { propriete: 'seule', valeur };
   if (LIBRES.has(nom)) return { propriete: nom, valeur };
+  // « delai 100 ms » : le délai exact (ou un nombre sans unité, refusé avec l'animation).
+  if (nom === 'delai' && /^\d+(ms)?$/.test(valeur)) return { propriete: nom, valeur };
   const option = OPTIONS[nom];
   if (!option) {
     return {

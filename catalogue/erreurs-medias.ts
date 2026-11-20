@@ -95,6 +95,124 @@ page "accueil" :
     titre "Le Fleuve" avec animation montee et delai court
 `),
     'donne l’attente d’une animation'),
+  e('depuis-sans-animation', 'sens', '« depuis » sans animation',
+    '« depuis » donne la distance du mouvement d’une animation : seul, il n’a rien à régler.',
+    'Écris l’animation avec sa distance : « animation montee depuis 20 ».',
+    p(`
+page "accueil" :
+    titre "Le Fleuve" avec depuis 20
+`),
+    p(`
+page "accueil" :
+    titre "Le Fleuve" avec animation montee depuis 20
+`),
+    '« depuis » donne la distance d’une animation'),
+  e('depuis-invalide', 'sens', 'Une distance d’animation qui n’en est pas une',
+    'La distance d’une animation est un nombre de points, de 1 à 400 : au-delà, l’élément traverse l’écran.',
+    'Écris un nombre entier de points après « depuis ».',
+    p(`
+page "accueil" :
+    titre "Le Fleuve" avec animation montee depuis loin
+`),
+    p(`
+page "accueil" :
+    titre "Le Fleuve" avec animation montee depuis 20
+`),
+    '« depuis » attend une distance en points'),
+  e('ressort-sans-mouvement', 'sens', '« ressort » sans mouvement',
+    '« ressort » fait dépasser un peu l’arrivée d’un élément qui bouge, puis le remet en place. Sans animation, ou avec « apparition » (un simple fondu), rien ne bouge.',
+    'Choisis une animation qui bouge : montee, descente ou agrandissement.',
+    p(`
+page "accueil" :
+    titre "Le Fleuve" avec animation apparition et ressort
+`),
+    p(`
+page "accueil" :
+    titre "Le Fleuve" avec animation montee et ressort
+`),
+    '« ressort » donne l’arrivée d’une animation qui bouge'),
+  e('delai-sans-unite', 'grammaire', 'Un délai exact sans unité',
+    'Un délai exact dit son unité : millisecondes (ms) ou secondes. Sans elle, Humalis ne devine pas.',
+    'Ajoute l’unité après le nombre : « delai 120 ms ».',
+    p(`
+page "accueil" :
+    titre "Le Fleuve" avec animation montee et delai 120
+`),
+    p(`
+page "accueil" :
+    titre "Le Fleuve" avec animation montee et delai 120 ms
+`),
+    'un délai exact s’écrit avec son unité'),
+  e('delai-trop-long', 'sens', 'Un délai d’animation trop long',
+    'Une animation qui attend plus de 10 secondes fait croire que la page est vide ou cassée.',
+    'Raccourcis le délai (quelques centaines de millisecondes suffisent pour échelonner).',
+    p(`
+page "accueil" :
+    titre "Le Fleuve" avec animation montee et delai 20 secondes
+`),
+    p(`
+page "accueil" :
+    titre "Le Fleuve" avec animation montee et delai 200 ms
+`),
+    'un délai d’animation dure 10 secondes au plus'),
+  e('ouverture-sans-duree', 'grammaire', 'Une ouverture sans durée',
+    'Une ouverture se joue pendant un temps donné, puis laisse la place à la première page : Humalis doit savoir combien.',
+    'Écris la durée après « pendant », avec son unité : « ouverture pendant 1,8 secondes : ».',
+    p(`
+ouverture pendant :
+    image "logo.svg" avec description "Le logo"
+
+page "accueil" :
+    titre "Bienvenue"
+`),
+    p(`
+ouverture pendant 1,8 secondes :
+    image "logo.svg" avec description "Le logo"
+
+page "accueil" :
+    titre "Bienvenue"
+`),
+    '« ouverture » dit sa durée'),
+  e('ouverture-duree', 'sens', 'Une ouverture trop courte ou trop longue',
+    'Plus courte que 0,5 seconde, on ne voit pas l’ouverture ; plus longue que 3 secondes, elle fait attendre à chaque lancement de l’application.',
+    'Choisis une durée de 0,5 à 3 secondes (1,5 à 2 secondes suffisent souvent).',
+    p(`
+ouverture pendant 6 secondes :
+    image "logo.svg" avec description "Le logo"
+
+page "accueil" :
+    titre "Bienvenue"
+`),
+    p(`
+ouverture pendant 1,8 secondes :
+    image "logo.svg" avec description "Le logo"
+
+page "accueil" :
+    titre "Bienvenue"
+`),
+    'une ouverture dure de 0,5 à 3 secondes'),
+  e('ouverture-double', 'sens', 'Deux ouvertures',
+    'Une application n’a qu’une ouverture : celle qui se joue au lancement.',
+    'Réunis les éléments dans un seul bloc « ouverture ».',
+    p(`
+ouverture pendant 1 seconde :
+    texte "Bonjour"
+
+ouverture pendant 1 seconde :
+    texte "Encore"
+
+page "accueil" :
+    titre "Bienvenue"
+`),
+    p(`
+ouverture pendant 1,5 secondes :
+    texte "Bonjour"
+    texte "Encore" avec animation apparition et delai 600 ms
+
+page "accueil" :
+    titre "Bienvenue"
+`),
+    'une seule « ouverture » par application'),
   e('defilement-sans-animation', 'sens', '« au defilement » sans animation',
     '« au defilement » dit QUAND l’animation se joue (quand l’élément entre à l’écran) : il faut aussi dire LAQUELLE.',
     'Écris le nom de l’animation avant : « animation montee au defilement ».',

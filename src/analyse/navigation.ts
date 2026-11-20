@@ -264,7 +264,7 @@ function analyserAncres(programme: Programme, diagnostics: Diagnostic[], erreur:
   }
   // L'en-tête et le pied sont sur chaque page : « carte#desserts » se vérifie comme ailleurs ;
   // « #desserts » vise la page affichée, qui change : il faut au moins une page qui l'ait.
-  for (const disposition of [programme.entete, programme.pied, programme.barreDessinee]) {
+  for (const disposition of [programme.entete, programme.pied, programme.barreDessinee, programme.ouverture]) {
     if (!disposition) continue;
     const de = disposition.genre === 'entete' ? "de l'en-tête" : disposition.genre === 'barre' ? 'de la barre latérale' : 'du pied de page';
     parcourir(disposition.corps, (i) => {

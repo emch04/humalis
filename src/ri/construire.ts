@@ -167,6 +167,7 @@ export function construireRepresentation(
           },
         }
       : {}),
+    ...(programme.ouverture ? { ouverture: { ...dispositionRI(programme.ouverture, analyse), duree: programme.ouverture.duree ?? 1500 } } : {}),
     ...(programme.paquetsSwift?.length ? { paquetsSwift: programme.paquetsSwift } : {}),
     ...(programme.paquetsAndroid?.length ? { paquetsAndroid: programme.paquetsAndroid } : {}),
     ...(programme.paquetsWindows?.length ? { paquetsWindows: programme.paquetsWindows } : {}),
@@ -1156,6 +1157,8 @@ class Construction {
       }
       const option = optionCanonique(s.propriete, s.valeur, this.analyse.couleursTheme);
       options.push('erreur' in option ? { nom: s.propriete, valeur: s.valeur } : { nom: option.propriete, valeur: option.valeur });
+      // « animation montee depuis 20 » : la distance, une option à part pour les cibles.
+      if (s.depuis !== undefined) options.push({ nom: 'depuis', valeur: s.depuis });
       // « animation montee au defilement » : la marque que lit l'observateur du défilement.
       if (s.defilement) options.push({ nom: 'animation', valeur: 'defilement' });
       // « … et en cascade » : les enfants du bloc s'animent, l'un après l'autre.

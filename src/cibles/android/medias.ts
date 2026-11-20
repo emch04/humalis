@@ -370,7 +370,9 @@ export const MOUVEMENT_KT = String.raw`// Produit par Humalis : les animations d
 package PAQUET
 
 import android.provider.Settings
+import kotlinx.coroutines.delay
 import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.hoverable
 import androidx.compose.foundation.interaction.MutableInteractionSource
@@ -409,15 +411,21 @@ fun mouvementReduit(): Boolean =
     Settings.Global.getFloat(Appli.contexte.contentResolver, Settings.Global.ANIMATOR_DURATION_SCALE, 1f) == 0f
 
 /** L'élément arrive en douceur ; rien ne bouge si l'appareil demande de réduire les animations. */
-fun Modifier.animeHumalis(animation: String, duree: Int = 300, delai: Int = 0): Modifier = composed {
+fun Modifier.animeHumalis(animation: String, duree: Int = 300, delai: Int = 0, depuis: Int = 16, ressort: Boolean = false): Modifier = composed {
     val reduit = remember { mouvementReduit() }
     val progression = remember { Animatable(if (reduit) 1f else 0f) }
-    LaunchedEffect(Unit) { if (!reduit) progression.animateTo(1f, tween(durationMillis = duree, delayMillis = delai)) }
-    val decalage = with(LocalDensity.current) { 16.dp.toPx() }
+    LaunchedEffect(Unit) {
+        if (!reduit) {
+            if (ressort) { delay(delai.toLong()); progression.animateTo(1f, spring(dampingRatio = 0.62f, stiffness = 1000f * 300f / maxOf(duree, 100))) }
+            else progression.animateTo(1f, tween(durationMillis = duree, delayMillis = delai))
+        }
+    }
+    val decalage = with(LocalDensity.current) { depuis.dp.toPx() }
     graphicsLayer {
         val p = progression.value
-        alpha = p
+        alpha = p.coerceIn(0f, 1f)
         if (animation == "montee") translationY = (1 - p) * decalage
+        if (animation == "descente") translationY = -(1 - p) * decalage
         if (animation == "agrandissement") { val e = 0.95f + 0.05f * p; scaleX = e; scaleY = e }
     }
 }

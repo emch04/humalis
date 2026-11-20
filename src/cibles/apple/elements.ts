@@ -537,13 +537,18 @@ struct CompteurHumalis: View {
 const MOUVEMENT = String.raw`// Produit par Humalis : les animations d'entrée et les effets au survol.
 import SwiftUI
 
-enum AnimationHumalis { case apparition, montee, agrandissement }
+enum AnimationHumalis { case apparition, montee, descente, agrandissement }
 
-/** L'élément arrive en douceur ; rien ne bouge si l'appareil demande de réduire les animations. */
+/**
+ * L'élément arrive en douceur ; rien ne bouge si l'appareil demande de réduire les animations.
+ * « depuis » : la distance du mouvement, en points ; « ressort » : un léger dépassement à l'arrivée.
+ */
 struct AnimeHumalis: ViewModifier {
     let animation: AnimationHumalis
     let duree: Double
     let delai: Double
+    var depuis: Double = 16
+    var ressort: Bool = false
     @Environment(\.accessibilityReduceMotion) private var reduit
     @State private var arrive = false
 
@@ -551,10 +556,11 @@ struct AnimeHumalis: ViewModifier {
         let montre = arrive || reduit
         content
             .opacity(montre ? 1 : 0)
-            .offset(y: !montre && animation == .montee ? 16 : 0)
+            .offset(y: montre ? 0 : animation == .montee ? depuis : animation == .descente ? -depuis : 0)
             .scaleEffect(!montre && animation == .agrandissement ? 0.95 : 1)
             .onAppear {
-                withAnimation(.easeOut(duration: duree / 1000).delay(delai / 1000)) { arrive = true }
+                let courbe: Animation = ressort ? .spring(response: duree / 1000, dampingFraction: 0.62) : .easeOut(duration: duree / 1000)
+                withAnimation(courbe.delay(delai / 1000)) { arrive = true }
             }
     }
 }

@@ -1381,6 +1381,51 @@ page "home" :
         texte "Apple pie"
 ```
 
+Motion can be set precisely:
+
+```humalis
+page "home" :
+    titre "The Corner"
+    texte "The volume" avec animation montee depuis 20 et ressort et delai 120 ms
+    texte "The ribbon" avec animation descente depuis 15 et delai 900 ms
+```
+
+- `animation descente`: the element comes down from above (the opposite of `montee`).
+- `depuis 20` ("from 20"): the distance of the movement, in points (16 without it),
+  from 1 to 400. It follows the animation's name, or stands alone: `et depuis 20`.
+- `ressort` ("spring"): the arrival overshoots slightly, then settles. Not with
+  `apparition`, which does not move.
+- `delai 120 ms`, `delai 1 seconde`: the exact delay (10 seconds at most), next to
+  `delai court`, `moyen` and `long`.
+
+### The app's opening
+
+```humalis
+theme :
+    couleur fond clair "#F4F6F8" sombre "#0A0C0F"
+
+ouverture pendant 1,8 secondes :
+    image "logo-tome.svg" avec description "The logo" et animation montee depuis 20 et ressort et delai 100 ms
+    image "logo-ruban.svg" avec decoratif et animation descente depuis 15 et delai 950 ms
+
+page "accueil" :
+    titre "Welcome"
+```
+
+`ouverture pendant … :` ("opening for …") plays once at launch, above the first
+page, on the page background, then goes away. Its elements are **stacked** in the
+middle of the screen, in a frame of 62 % of the shorter side (360 points at most):
+images cut from the same frame fit back together exactly. In the last 300
+milliseconds, everything rises a little and fades out.
+
+- The duration goes from 0.5 to 3 seconds: longer, the opening makes people wait at
+  every launch.
+- One opening per app. For a light and a dark image: `si theme est sombre :` inside
+  the opening.
+- "Reduce motion": a simple fade, 0.6 second at most.
+- Played on iPhone, iPad, Mac and the web (once per session); not yet on Android or
+  Windows, and the compiler says so.
+
 ---
 
 ## 9. Variables and calculations

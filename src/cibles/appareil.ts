@@ -55,7 +55,7 @@ export function verifierAppareilPourLaCible(application: Application, cible: str
   const sansWeb = verifierComposantsSansWeb(application, cible);
   if (cible === 'web') return [...sansWeb, ...verifierPourLeNavigateur(application)];
   const diagnostics: Diagnostic[] = [...sansWeb];
-  const lieux = [...application.ecrans, ...application.composants, ...[application.disposition?.entete?.ecran, application.disposition?.pied?.ecran].flatMap((e) => (e ? [e] : []))];
+  const lieux = [...application.ecrans, ...application.composants, ...[application.disposition?.entete?.ecran, application.disposition?.pied?.ecran, application.ouverture?.ecran].flatMap((e) => (e ? [e] : []))];
   for (const { motif, nom, android, windows } of CONSTRUCTIONS) {
     if (android && cible === 'android') continue;
     if (windows && cible === 'windows') continue;

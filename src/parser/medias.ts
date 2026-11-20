@@ -13,6 +13,7 @@ import { estLeMot, estMot } from './miseEnPage.js';
 import { normaliser } from '../lexer/motsCles.js';
 import { proposerNom } from '../analyse/suggestions.js';
 import { lireVersions } from './langues.js';
+import { uniteDe, MILLISECONDES } from './interactions.js';
 
 /**
  * Les options des médias dont la tournure n'est pas « nom valeur ». Le nom
@@ -25,14 +26,35 @@ export function analyserOptionMedia(flux: FluxTokens, nom: string): Style | unde
       throw new ErreurSyntaxique('il manque le nom de l’animation : « animation apparition », « animation montee » ou « animation agrandissement »', flux.actuel().ligne);
     }
     const valeur = flux.avancer().valeur;
+    // « animation montee depuis 20 » : la distance du mouvement, en points.
+    let depuis: string | undefined;
+    // Ce qui suit « depuis » est gardé tel quel : l'analyse demande un nombre de points.
+    if (estLeMot(flux.actuel(), 'depuis') && flux.regarder(1).type !== 'FIN_LIGNE' && flux.regarder(1).type !== 'FIN_FICHIER') {
+      flux.avancer();
+      depuis = flux.avancer().valeur;
+    }
+    const distance = depuis !== undefined ? { depuis } : {};
     if (estLeMot(flux.actuel(), 'defilement')) {
       flux.avancer();
       // « … au defilement et en cascade » : les enfants du bloc, l'un après l'autre.
       const enCascade = flux.actuel().valeur === 'et' && estLeMot(flux.regarder(1), 'en') && estLeMot(flux.regarder(2), 'cascade');
       if (enCascade) for (let i = 0; i < 3; i++) flux.avancer();
-      return { propriete: 'animation', valeur, defilement: true, ...(enCascade ? { cascade: true } : {}) };
+      return { propriete: 'animation', valeur, ...distance, defilement: true, ...(enCascade ? { cascade: true } : {}) };
     }
-    return { propriete: 'animation', valeur };
+    return { propriete: 'animation', valeur, ...distance };
+  }
+  // « et depuis 20 » : la distance, écrite à part.
+  if (nom === 'depuis' && flux.actuel().type === 'NOMBRE') return { propriete: 'depuis', valeur: flux.avancer().valeur };
+  // « ressort » : un léger dépassement à l'arrivée, puis le retour en place.
+  if (nom === 'ressort') return { propriete: 'ressort', valeur: 'oui' };
+  // « delai 100 ms », « delai 1,5 seconde » : le délai exact, ramené aux millisecondes. Sans unité, le
+  // nombre seul reste : l'analyse demande l'unité.
+  if (nom === 'delai' && flux.actuel().type === 'NOMBRE') {
+    const nombre = flux.avancer().valeur;
+    const unite = uniteDe(flux.actuel());
+    if (!unite) return { propriete: 'delai', valeur: nombre };
+    flux.avancer();
+    return { propriete: 'delai', valeur: `${Math.round(Number(nombre) * MILLISECONDES[unite])}ms` };
   }
   // « description "Le fleuve" », « description "{p.nom}" » ou « description p.nom » : un texte, avec ses {variables}.
   if (nom === 'description' || nom === 'transcription') {

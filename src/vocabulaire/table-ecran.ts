@@ -257,6 +257,24 @@ export const ENTREES_ECRAN: readonly EntreeVocabulaire[] = [
     note: 'Un seul en-tête par application. Sur le site statique, chaque page le recopie : son état repart de zéro d’une page à l’autre.',
   },
   {
+    mot: 'ouverture',
+    variantes: [],
+    categorie: 'structure',
+    concept: 'structure.ouverture',
+    contextes: ['declaration'],
+    cibles: ecran(
+      '<Ouverture> posée une fois par session au-dessus des routes (humalis/ouverture.tsx)',
+      'sans effet (le site statique n’a pas de lancement)',
+    ),
+    couvre: [],
+    description:
+      'Le bloc « ouverture pendant 1,8 secondes : » en haut du fichier : une animation de marque jouée une fois au lancement, par-dessus la première page, puis retirée. Ses éléments se superposent au centre de l’écran (des images découpées dans un même cadre se recomposent) ; la fin remonte un peu et s’efface. Elle dure de 0,5 à 3 secondes.',
+    exemple: 'ouverture pendant 1,5 secondes :\n    image "logo.svg" avec description "Le logo" et animation montee depuis 20 et ressort\n\npage "accueil" :\n    titre "Bienvenue"',
+    statut: 'supporte',
+    etape: 9,
+    note: 'Jouée sur iPhone, iPad, Mac et le web (une fois par session) ; pas encore sur Android ni Windows (un avertissement le dit). « Réduire les animations » : un fondu, 0,6 seconde au plus.',
+  },
+  {
     mot: 'pied',
     variantes: [],
     categorie: 'structure',

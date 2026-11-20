@@ -768,6 +768,14 @@ serveur "boutique" :
 - HUM-0760 Un aperçu sur une page jamais indexée : son bloc « apercu » ne sert à rien
 - HUM-0280 Une animation sans nom : il manque le nom de l’animation
 - HUM-0281 « duree » ou « delai » sans animation : donne l’attente d’une animation
+- HUM-0837 « depuis » sans animation : « depuis » donne la distance d’une animation
+- HUM-0838 Une distance d’animation qui n’en est pas une : « depuis » attend une distance en points
+- HUM-0839 « ressort » sans mouvement : « ressort » donne l’arrivée d’une animation qui bouge
+- HUM-0840 Un délai exact sans unité : un délai exact s’écrit avec son unité
+- HUM-0841 Un délai d’animation trop long : un délai d’animation dure 10 secondes au plus
+- HUM-0842 Une ouverture sans durée : « ouverture » dit sa durée
+- HUM-0843 Une ouverture trop courte ou trop longue : une ouverture dure de 0,5 à 3 secondes
+- HUM-0844 Deux ouvertures : une seule « ouverture » par application
 - HUM-0282 « au defilement » sans animation : « au defilement » suit le nom d’une animation
 - HUM-0283 « en cascade » sur un simple élément : il s’écrit sur un bloc
 - HUM-0284 Un texte traduit et « sans traduction » : gardez l’un ou l’autre

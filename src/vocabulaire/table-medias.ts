@@ -62,6 +62,11 @@ function valeur(mot: string, valeurDe: readonly string[], description: string, e
 }
 
 const ANIME = (options: string) => PAGE(`    titre "Le Fleuve" avec ${options}`);
+
+/** Une option de mouvement dont la valeur est libre (un nombre, ou aucune) : vérifiée avec l'animation. */
+function mouvementLibre(mot: string, description: string, exemple: string): EntreeVocabulaire {
+  return { ...mouvement(mot, undefined, description, exemple), valeurLibre: true };
+}
 const IMAGE = (options: string) => PAGE(`    image "salle.jpg" avec ${options}`);
 
 /** Une option dont la valeur est libre (un texte, deux nombres, ou aucune), vérifiée avec l'élément. */
@@ -94,7 +99,9 @@ export const ENTREES_MEDIAS: readonly EntreeVocabulaire[] = [
     'Aucune animation sans fin : seules les entrées existent. Sur le téléphone, « au defilement » se joue au premier affichage.',
   ),
   mouvement('duree', 'durée', 'La durée d’une animation : courte (150 ms), moyenne (300 ms, par défaut) ou longue (600 ms).', ANIME('animation apparition et duree longue')),
-  mouvement('delai', 'délai', 'L’attente avant qu’une animation commence, pour les échelonner : court (100 ms), moyen (250 ms) ou long (500 ms).', ANIME('animation montee et delai court')),
+  mouvement('delai', 'délai', 'L’attente avant qu’une animation commence, pour les échelonner : court (100 ms), moyen (250 ms) ou long (500 ms), ou exacte avec son unité : « delai 120 ms », « delai 1 seconde » (10 secondes au plus).', ANIME('animation montee et delai court')),
+  mouvementLibre('depuis', 'La distance d’une animation qui bouge, en points (16 sans elle), de 1 à 400 : « animation montee depuis 20 ». Elle s’écrit après le nom de l’animation, ou à part : « et depuis 20 ».', ANIME('animation montee depuis 20')),
+  mouvementLibre('ressort', 'Une arrivée avec un léger dépassement, puis le retour en place, comme un objet qu’on pose : « animation montee et ressort ». Pas avec « apparition », qui ne bouge pas.', ANIME('animation montee et ressort')),
   mouvement(
     'transition',
     undefined,
@@ -111,6 +118,7 @@ export const ENTREES_MEDIAS: readonly EntreeVocabulaire[] = [
   valeur('apparition', ['animation'], 'L’élément apparaît en fondu.', ANIME('animation apparition')),
   valeur('montee', ['animation'], 'L’élément apparaît en montant un peu.', ANIME('animation montee'), [], 'montée'),
   valeur('agrandissement', ['animation'], 'L’élément apparaît en grandissant un peu.', ANIME('animation agrandissement')),
+  valeur('descente', ['animation'], 'L’élément arrive d’en haut, en descendant un peu (le contraire de « montee »).', ANIME('animation descente')),
   valeur('defilement', ['animation'], 'Après le nom de l’animation : « animation montee au defilement » la joue quand l’élément entre à l’écran.', ANIME('animation montee au defilement'), [], 'défilement'),
   valeur('courte', ['duree', 'delai'], 'Courte : 150 ms pour une durée, 100 ms pour un délai.', ANIME('animation apparition et duree courte'), ['court']),
   valeur('longue', ['duree', 'delai'], 'Longue : 600 ms pour une durée, 500 ms pour un délai.', ANIME('animation apparition et delai long'), ['long']),

@@ -1,0 +1,108 @@
+import { describe, it, expect } from 'vitest';
+import { analyser } from '../src/lexer/lexer.js';
+import { analyserSyntaxe } from '../src/parser/parser.js';
+import { compiler } from '../src/compilateur.js';
+import { genererProjetWeb } from '../src/cibles/web/projet.js';
+import { genererProjetApple } from '../src/cibles/apple/projet.js';
+import { genererProjetAndroid } from '../src/cibles/android/projet.js';
+import { erreurs } from './analyse/aide.js';
+import { mediasLocaux } from '../src/ri/medias.js';
+
+/**
+ * « ouverture pendant 1,8 secondes : » : une animation de marque jouée une fois au lancement, par-dessus
+ * la première page, puis retirée (plan 2026-11-20-ouverture-animee, syntaxe validée par le mainteneur).
+ */
+const SOURCE = [
+  'theme :',
+  '    couleur fond clair "#F4F6F8" sombre "#0A0C0F"',
+  '',
+  'ouverture pendant 1,8 secondes :',
+  '    image "logo-tome.svg" avec description "Le tome" et animation montee depuis 20 et ressort et delai 100 ms',
+  '    image "logo-ruban.svg" avec decoratif et animation descente depuis 15 et delai 950 ms',
+  '',
+  'page "accueil" :',
+  '    titre "Accueil"',
+  '',
+].join('\n');
+
+const compile = (source: string) => {
+  const { application, diagnostics } = compiler(source);
+  expect(diagnostics.filter((d) => d.gravite === 'erreur')).toEqual([]);
+  return application!;
+};
+const messages = (source: string) => compiler(source).diagnostics.filter((d) => d.gravite === 'erreur').map((d) => d.message);
+const tout = (fichiers: Map<string, string>) => [...fichiers.values()].join('\n');
+const fichier = (fichiers: Map<string, string>, fin: string) => [...fichiers.entries()].find(([n]) => n.endsWith(fin))?.[1] ?? '';
+
+describe('ouverture — le parser', () => {
+  it('lit la durée (décimale, en secondes) et le corps', () => {
+    const programme = analyserSyntaxe(analyser(SOURCE));
+    expect(programme.ouverture).toMatchObject({ type: 'Disposition', genre: 'ouverture', duree: 1800 });
+    expect(programme.ouverture!.corps).toHaveLength(2);
+  });
+  it('« pendant 900 ms » marche aussi', () => {
+    const programme = analyserSyntaxe(analyser(SOURCE.replace('pendant 1,8 secondes', 'pendant 900 ms')));
+    expect(programme.ouverture!.duree).toBe(900);
+  });
+  it('« ouverture » reste un nom ailleurs', () => {
+    expect(erreurs('page "accueil" :\n    titre "a"\n    variable ouverture = 1\n    texte "{ouverture}"\n')).toEqual([]);
+  });
+});
+
+describe('ouverture — l’analyse', () => {
+  it('accepte le programme', () => {
+    expect(erreurs(SOURCE)).toEqual([]);
+  });
+  it('demande sa durée', () => {
+    expect(messages(SOURCE.replace('ouverture pendant 1,8 secondes :', 'ouverture pendant :'))[0]).toMatch(/« ouverture pendant 1,8 secondes : »/);
+  });
+  it('refuse une durée hors de 0,5 à 3 secondes', () => {
+    expect(messages(SOURCE.replace('1,8 secondes', '6 secondes'))[0]).toMatch(/de 0,5 à 3 secondes/);
+    expect(messages(SOURCE.replace('1,8 secondes', '200 ms'))[0]).toMatch(/de 0,5 à 3 secondes/);
+  });
+  it('une seule ouverture par application', () => {
+    const deux = SOURCE.replace('page "accueil"', 'ouverture pendant 1 seconde :\n    texte "b"\n\npage "accueil"');
+    expect(messages(deux)[0]).toMatch(/une seule « ouverture » par application/);
+  });
+  it('ses éléments sont vérifiés comme ceux d’une page', () => {
+    expect(erreurs(SOURCE.replace('animation descente', 'animation rotation'))[0]).toMatch(/« rotation » n'est pas une valeur possible/);
+  });
+});
+
+describe('ouverture — Apple', () => {
+  const { fichiers } = genererProjetApple(compile(SOURCE), { nom: 'e', source: 'e.humalis' });
+  const swift = tout(fichiers);
+  it('le contenu de l’ouverture est un composant', () => {
+    expect(fichier(fichiers, 'Composants/OuvertureApp.swift')).toContain('struct OuvertureApp: View');
+  });
+  it('la racine la pose par-dessus la première page, avec sa durée', () => {
+    expect(swift).toContain('.overlay { OuvertureHumalis(duree: 1800) { OuvertureApp() } }');
+  });
+  it('elle se superpose, se retire à la fin, et suit « réduire les animations »', () => {
+    expect(swift).toContain('struct OuvertureHumalis<Contenu: View>: View');
+    expect(swift).toContain('ZStack { contenu() }');
+    expect(swift).toContain('accessibilityReduceMotion');
+    expect(swift).toContain('Couleurs.page');
+  });
+  it('les images de l’ouverture sont recopiées', () => {
+    expect(mediasLocaux(compile(SOURCE)).map((m) => m.chemin)).toEqual(expect.arrayContaining(['logo-tome.svg', 'logo-ruban.svg']));
+  });
+});
+
+describe('ouverture — le web', () => {
+  const fichiers = genererProjetWeb(compile(SOURCE), { nom: 'e', adresse: 'https://x.cd', source: 'e.humalis' });
+  const code = tout(fichiers);
+  it('un composant Ouverture, posé une fois par session au-dessus des pages', () => {
+    expect(code).toContain('<Ouverture duree={1800}');
+    expect(code).toContain('sessionStorage');
+    expect(code).toContain('humalis-ouverture');
+  });
+});
+
+describe('ouverture — les autres cibles', () => {
+  it('Android compile et dit que l’ouverture n’y est pas encore jouée', () => {
+    const { diagnostics } = genererProjetAndroid(compile(SOURCE), { nom: 'e', source: 'e.humalis', identifiant: 'cd.e' } as any);
+    expect(diagnostics.filter((d) => d.gravite === 'erreur')).toEqual([]);
+    expect(diagnostics.map((d) => d.message).join('\n')).toMatch(/« ouverture » n’est pas encore jouée/);
+  });
+});

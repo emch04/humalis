@@ -84,7 +84,7 @@ export function deplierFonctionsActions(programme: Programme): string[] {
       return [...locales, ...deplier(renommer(definition.corps, nouveaux), fonctions, [...pile, instruction.nom])];
     });
 
-  for (const lieu of [...programme.pages, ...programme.composants, ...(programme.entete ? [programme.entete] : []), ...(programme.pied ? [programme.pied] : [])]) {
+  for (const lieu of [...programme.pages, ...programme.composants, ...(programme.entete ? [programme.entete] : []), ...(programme.pied ? [programme.pied] : []), ...(programme.ouverture ? [programme.ouverture] : [])]) {
     // Les fonctions écrites dans la page : seulement des fonctions d'actions.
     const locales = lieu.corps.filter((i): i is DefinitionFonction => i.type === 'Fonction');
     for (const f of locales) {

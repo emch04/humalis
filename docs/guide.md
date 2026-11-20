@@ -1345,6 +1345,51 @@ page "accueil" :
         texte "Tarte aux pommes"
 ```
 
+Le mouvement se règle au point près :
+
+```humalis
+page "accueil" :
+    titre "Le Comptoir"
+    texte "Le tome" avec animation montee depuis 20 et ressort et delai 120 ms
+    texte "Le ruban" avec animation descente depuis 15 et delai 900 ms
+```
+
+- `animation descente` : l'élément arrive d'en haut (le contraire de `montee`).
+- `depuis 20` : la distance du mouvement, en points (16 sans elle), de 1 à 400.
+  Elle suit le nom de l'animation, ou s'écrit à part : `et depuis 20`.
+- `ressort` : l'arrivée dépasse un peu, puis revient en place, comme un objet
+  qu'on pose. Pas avec `apparition`, qui ne bouge pas.
+- `delai 120 ms`, `delai 1 seconde` : le délai exact (10 secondes au plus), à
+  côté de `delai court`, `moyen` et `long`.
+
+### L'ouverture de l'application
+
+```humalis
+theme :
+    couleur fond clair "#F4F6F8" sombre "#0A0C0F"
+
+ouverture pendant 1,8 secondes :
+    image "logo-tome.svg" avec description "Le logo" et animation montee depuis 20 et ressort et delai 100 ms
+    image "logo-ruban.svg" avec decoratif et animation descente depuis 15 et delai 950 ms
+
+page "accueil" :
+    titre "Bienvenue"
+```
+
+`ouverture pendant … :` se joue une fois au lancement, par-dessus la première
+page, sur le fond des pages, puis disparaît. Ses éléments se **superposent** au
+centre de l'écran, dans un cadre de 62 % du côté le plus court (360 points au
+plus) : des images découpées dans un même cadre se recomposent exactement. Les
+300 dernières millisecondes, tout remonte un peu et s'efface.
+
+- La durée va de 0,5 à 3 secondes : plus longue, l'ouverture fait attendre à
+  chaque lancement.
+- Une seule ouverture par application. Pour une image claire et une sombre :
+  `si theme est sombre :` dans l'ouverture.
+- « Réduire les animations » : un simple fondu, 0,6 seconde au plus.
+- Jouée sur iPhone, iPad, Mac et le web (une fois par session) ; pas encore sur
+  Android ni Windows, et le compilateur le dit.
+
 ---
 
 ## 9. Les variables et les calculs

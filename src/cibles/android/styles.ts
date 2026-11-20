@@ -3,7 +3,7 @@
  * l'ombre, puis la forme et le fond, puis le remplissage, puis la largeur.
  */
 import type { StyleCompose } from './css.js';
-import { MILLISECONDES } from '../commun/mouvement.js';
+import { MILLISECONDES, delaiEnMillisecondes, distanceEnPoints } from '../commun/mouvement.js';
 import { nomKotlin } from './noms.js';
 
 export interface Option {
@@ -47,8 +47,8 @@ export function modificateurs(options: Option[], sorte: SorteVue, css?: StyleCom
   // Le mouvement : une animation d'entrée, et l'effet au survol d'une souris.
   const animation = valeur('animation');
   const mouvement: string[] = [];
-  if (animation && ['apparition', 'montee', 'agrandissement'].includes(animation)) {
-    mouvement.push(`.animeHumalis("${animation}", ${MILLISECONDES.duree[valeur('duree') ?? 'moyenne'] ?? 300}, ${MILLISECONDES.delai[valeur('delai') ?? ''] ?? 0})`);
+  if (animation && ['apparition', 'montee', 'descente', 'agrandissement'].includes(animation)) {
+    mouvement.push(`.animeHumalis("${animation}", ${MILLISECONDES.duree[valeur('duree') ?? 'moyenne'] ?? 300}, ${delaiEnMillisecondes(valeur('delai'))}, ${distanceEnPoints(valeur('depuis'))}, ${valeur('ressort') === 'oui'})`);
   }
   const effet = valeur('effet');
   if (effet === 'leve' || effet === 'agrandi') mouvement.push(`.effetHumalis("${effet}")`);

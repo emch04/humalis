@@ -715,6 +715,8 @@ export function genererProjetAndroid(complete: Application, options: OptionsAndr
   const avertir = (ligne: number, message: string) => {
     if (!diagnostics.some((d) => d.message === message)) diagnostics.push({ gravite: 'avertissement', ligne, message });
   };
+  // « ouverture pendant … : » : jouée sur iPhone, Mac et le web ; pas encore sur Android.
+  if (application.ouverture) avertir(application.ouverture.ecran.ligne, '« ouverture » n’est pas encore jouée sur Android : l’application s’ouvre directement sur sa première page.');
 
   const nom = nomApplication(options.nom);
   const identifiant = identifiantDe(options.nom, options.identifiant);

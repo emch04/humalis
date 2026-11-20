@@ -70,6 +70,8 @@ export interface Application {
   adresseParLangue?: boolean;
   /** « entete : » et « pied : » : communs à toutes les pages qui ne s'en passent pas. */
   disposition?: { entete?: DispositionRI; pied?: DispositionRI; barre?: DispositionRI };
+  /** « ouverture pendant … : » : son écran, joué une fois au lancement, et sa durée en millisecondes. */
+  ouverture?: DispositionRI & { duree: number };
 }
 
 /** Une API existante : ce que le code produit doit savoir pour l'appeler. Un jeton secret n'y figure jamais. */

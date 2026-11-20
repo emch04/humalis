@@ -634,7 +634,7 @@ function baseDuSite(application: Application): string {
   return stylesDuSite(formulaires, blocs) + elements + cssTheme(theme as ThemeRI | undefined, false);
 }
 
-function applicationSwift(nom: string, nomAffiche: string, entree: Ecran, disposition: Disposition, polices: { fichier: string; nom: string }[], policeTexte?: string, notifications = false, fonds: { dessin?: { largeur: number; hauteur: number; barre: boolean; barreVisible?: boolean[] }; barreLaterale?: string; liens?: boolean; domaine?: boolean; envois?: boolean; arrierePlan?: boolean; locales?: boolean; compteSecurise?: boolean; onglets?: { titre: string; route: string; icone: string }[]; barreSurOngletsSeulement?: boolean; menus?: ReturnType<typeof commandesSwift>['menus']; reglages?: string; formes?: FormesProduites['app'] } = {}): string {
+function applicationSwift(nom: string, nomAffiche: string, entree: Ecran, disposition: Disposition, polices: { fichier: string; nom: string }[], policeTexte?: string, notifications = false, fonds: { dessin?: { largeur: number; hauteur: number; barre: boolean; barreVisible?: boolean[] }; barreLaterale?: string; liens?: boolean; domaine?: boolean; envois?: boolean; arrierePlan?: boolean; locales?: boolean; compteSecurise?: boolean; onglets?: { titre: string; route: string; icone: string }[]; barreSurOngletsSeulement?: boolean; menus?: ReturnType<typeof commandesSwift>['menus']; reglages?: string; formes?: FormesProduites['app']; ouverture?: number } = {}): string {
   // Par la route, et non la page directement : une page d'entrée réservée garde sa protection.
   const racine = entree.reservee ? 'Route.accueilHumalis.vue' : `${nomPage(entree.nom)}()`;
   // Par le nom de la page : une page qui prend un filtre a une route à paramètre, qu'on ne peut pas comparer.
@@ -861,7 +861,8 @@ ${fonds.dessin?.barre ? `        Group {
             }
             #endif
         }` : contenu}
-        .overlay(alignment: .top) { PileMessagesHumalis(${entete ? (menu && !disposition.enteteAvecAutreChose ? 'decalage: large ? 0 : 56' : 'decalage: 56') : ''}) }
+${fonds.ouverture ? `        .overlay { OuvertureHumalis(duree: ${fonds.ouverture}) { OuvertureApp() } }
+` : ''}        .overlay(alignment: .top) { PileMessagesHumalis(${entete ? (menu && !disposition.enteteAvecAutreChose ? 'decalage: large ? 0 : 56' : 'decalage: 56') : ''}) }
         .modifier(QuestionHumalis())
         .preferredColorScheme(Apparence.commun.schema)${policeTexte ? `
         .font(.custom(PolicesHumalis.vrai(${chaineSwift(policeTexte)}), size: 17, relativeTo: .body))` : ''}
@@ -1086,6 +1087,12 @@ export function genererProjetApple(application: Application, options: OptionsApp
       disposition.enteteAvecAutreChose = montreAutreChose(d.ecran.vue, menu);
     }
   }
+  // « ouverture pendant … : » : son contenu est un composant (un groupe : ses éléments se superposent dans la vue
+  // qui le joue, OuvertureHumalis, par-dessus la première page).
+  if (application.ouverture) {
+    ecrire('Composants/OuvertureApp.swift', new GenerateurPage({ ...application.ouverture.ecran, nom: 'OuvertureApp' }, app, [], 'OuvertureApp').generer());
+    ecrire('Humalis/Ouverture.swift', OUVERTURE_SWIFT);
+  }
   // « barre laterale » : une racine qui porte ses styles, écrite comme une page, à l'échelle de la fenêtre.
   const barre = application.disposition?.barre;
   let barreVisible: boolean[] | undefined;
@@ -1140,7 +1147,7 @@ export function genererProjetApple(application: Application, options: OptionsApp
   }
   if (notifications && !options.equipe) avertir(1, "« activer notifications » : sans --equipe, l'application demande la permission mais ne peut pas recevoir de notification d'Apple. Compilez avec --equipe pour qu'elle les reçoive.");
   const policesCopiees = (application.theme?.polices ?? []).flatMap((p) => (p.fichier && /\.(ttf|otf|woff2?)$/i.test(p.fichier) && options.polices?.has(p.fichier) ? [{ fichier: p.fichier, nom: p.nom }] : []));
-  let codeApplication = applicationSwift(nom, application.site?.nom ?? options.nom, entree, disposition, policesCopiees.map((p) => ({ fichier: nomFichierPlat(p.fichier), nom: p.nom })), application.theme?.polices.find((p) => p.role === 'texte')?.nom, notifications, { ...(dessinPrincipal ? { dessin: { ...dessinPrincipal, barre: application.disposition?.barre !== undefined, ...(barreVisible ? { barreVisible } : {}) } } : {}), barreLaterale: application.barreLaterale, liens: application.liensProfonds !== undefined, domaine: application.liensProfonds?.domaine !== undefined, envois: avecEnvois, arrierePlan: avecArrierePlan, locales: avecDonneesLocales(application), compteSecurise: avecCompteSecurise(application), ...(ongletsSwift ? { onglets: ongletsSwift } : {}), ...(application.barreSurOngletsSeulement ? { barreSurOngletsSeulement: true } : {}), ...(commandesEcrites.menus.length ? { menus: commandesEcrites.menus } : {}), ...(pageReglages ? { reglages: `Route${routeSimple(pageReglages.nom, app)}` } : {}), ...(formes ? { formes: formes.app } : {}) });
+  let codeApplication = applicationSwift(nom, application.site?.nom ?? options.nom, entree, disposition, policesCopiees.map((p) => ({ fichier: nomFichierPlat(p.fichier), nom: p.nom })), application.theme?.polices.find((p) => p.role === 'texte')?.nom, notifications, { ...(dessinPrincipal ? { dessin: { ...dessinPrincipal, barre: application.disposition?.barre !== undefined, ...(barreVisible ? { barreVisible } : {}) } } : {}), barreLaterale: application.barreLaterale, liens: application.liensProfonds !== undefined, domaine: application.liensProfonds?.domaine !== undefined, envois: avecEnvois, arrierePlan: avecArrierePlan, locales: avecDonneesLocales(application), compteSecurise: avecCompteSecurise(application), ...(ongletsSwift ? { onglets: ongletsSwift } : {}), ...(application.barreSurOngletsSeulement ? { barreSurOngletsSeulement: true } : {}), ...(commandesEcrites.menus.length ? { menus: commandesEcrites.menus } : {}), ...(pageReglages ? { reglages: `Route${routeSimple(pageReglages.nom, app)}` } : {}), ...(formes ? { formes: formes.app } : {}), ...(application.ouverture ? { ouverture: application.ouverture.duree } : {}) });
   if (application.formes?.erreurArrive) {
     ecrire('Humalis/CaptureErreurs.swift', captureErreursSwift(captureClient(application.formes)));
     // La page en cours, pour « erreur.page ».
@@ -1319,3 +1326,53 @@ export function typesDesNatifs(natifs?: Map<string, { nom: string; contenu: stri
   }
   return sortie;
 }
+
+/**
+ * « ouverture pendant … : » : jouée une fois au lancement (la vue vit dans la racine), par-dessus la première
+ * page, sur le fond des pages. Ses éléments se superposent, centrés dans un cadre de 62 % du côté le plus court
+ * (360 points au plus) : des images découpées dans un même cadre se recomposent exactement. Les 300 dernières
+ * millisecondes, tout remonte un peu et s'efface. « Réduire les animations » : un fondu, 0,6 seconde au plus.
+ */
+const OUVERTURE_SWIFT = String.raw`// Produit par Humalis : l'ouverture de l'application, jouée une fois au lancement.
+import SwiftUI
+
+struct OuvertureHumalis<Contenu: View>: View {
+    let duree: Double
+    @ViewBuilder let contenu: () -> Contenu
+    @Environment(\.accessibilityReduceMotion) private var reduit
+    @State private var visible = true
+    @State private var sortie = false
+
+    #if os(macOS)
+    private var fond: Color { Couleurs.page ?? Color(nsColor: .windowBackgroundColor) }
+    #else
+    private var fond: Color { Couleurs.page ?? Color(uiColor: .systemBackground) }
+    #endif
+
+    var body: some View {
+        if visible {
+            GeometryReader { g in
+                ZStack {
+                    fond.ignoresSafeArea()
+                    ZStack { contenu() }
+                        .frame(width: min(min(g.size.width, g.size.height) * 0.62, 360))
+                        .offset(y: sortie && !reduit ? -24 : 0)
+                        .opacity(sortie ? 0 : 1)
+                }
+                .frame(width: g.size.width, height: g.size.height)
+            }
+            .ignoresSafeArea()
+            .opacity(sortie ? 0 : 1)
+            .allowsHitTesting(!sortie)
+            .accessibilityHidden(true)
+            .task {
+                let total = reduit ? min(duree, 600) : duree
+                try? await Task.sleep(nanoseconds: UInt64(max(0, total - 300) * 1_000_000))
+                withAnimation(.easeIn(duration: 0.3)) { sortie = true }
+                try? await Task.sleep(nanoseconds: 300_000_000)
+                visible = false
+            }
+        }
+    }
+}
+`;

@@ -2,7 +2,7 @@
  * Les styles nommés de Humalis en modificateurs SwiftUI. L'ordre compte en
  * SwiftUI : le remplissage vient avant le fond, le fond avant l'arrondi.
  */
-import { MILLISECONDES } from '../commun/mouvement.js';
+import { MILLISECONDES, delaiEnMillisecondes, distanceEnPoints } from '../commun/mouvement.js';
 import { nomSwift } from './noms.js';
 
 export interface Option {
@@ -87,8 +87,9 @@ export function modificateurs(options: Option[], sorte: SorteVue, contexte: { da
   const animation = valeur('animation');
   if (animation && animation !== 'defilement' && animation !== 'cascade') {
     const duree = MILLISECONDES.duree[valeur('duree') ?? 'moyenne'] ?? 300;
-    const delai = MILLISECONDES.delai[valeur('delai') ?? ''] ?? 0;
-    lignes.push(`.modifier(AnimeHumalis(animation: .${animation}, duree: ${duree}, delai: ${delai}))`);
+    const delai = delaiEnMillisecondes(valeur('delai'));
+    const depuis = distanceEnPoints(valeur('depuis'));
+    lignes.push(`.modifier(AnimeHumalis(animation: .${animation}, duree: ${duree}, delai: ${delai}, depuis: ${depuis}, ressort: ${valeur('ressort') === 'oui'}))`);
   }
   return lignes;
 }
