@@ -292,22 +292,25 @@ struct LayoutBoiteHumalis: Layout {
     private func bloc(_ w: CGFloat?, _ h: CGFloat?, _ sub: Subviews, _ flot: [Int]) -> Disposition {
         var places: [(Int, CGRect)] = []
         var y: CGFloat = 0, largeur: CGFloat = 0, margeBas: CGFloat = 0
-        var ligne: [(Int, CGSize)] = []
+        // Un élément en ligne et ses marges de gauche et de droite (l'icône d'un bouton et son écart).
+        var ligne: [(Int, CGSize, CGFloat, CGFloat)] = []
         func viderLigne() {
             guard !ligne.isEmpty else { return }
-            var lignes: [[(Int, CGSize)]] = [[]]
+            var lignes: [[(Int, CGSize, CGFloat, CGFloat)]] = [[]]
             var cumul: CGFloat = 0
             for it in ligne {
-                if let w, cumul + it.1.width > w + 0.5, !lignes[lignes.count - 1].isEmpty { lignes.append([]); cumul = 0 }
+                let large = it.1.width + it.2 + it.3
+                if let w, cumul + large > w + 0.5, !lignes[lignes.count - 1].isEmpty { lignes.append([]); cumul = 0 }
                 lignes[lignes.count - 1].append(it)
-                cumul += it.1.width
+                cumul += large
             }
             for l in lignes {
-                let total = l.reduce(0) { $0 + $1.1.width }, haut = l.map { $0.1.height }.max() ?? 0
+                let total = l.reduce(0) { $0 + $1.1.width + $1.2 + $1.3 }, haut = l.map { $0.1.height }.max() ?? 0
                 var cx = w.map { alignerTexte($0, total) } ?? 0
-                for (i, t) in l {
+                for (i, t, margeG, margeD) in l {
+                    cx += margeG
                     places.append((i, CGRect(x: cx, y: y, width: t.width, height: t.height)))
-                    cx += t.width
+                    cx += t.width + margeD
                 }
                 y += haut
                 largeur = max(largeur, total)
@@ -321,7 +324,8 @@ struct LayoutBoiteHumalis: Layout {
                 let voulue = t?.la?.en(w, x)
                 var taille = sub[i].sizeThatFits(ProposedViewSize(width: voulue, height: t?.ha?.en(h, x)))
                 if voulue == nil, let w, taille.width > w { taille = sub[i].sizeThatFits(ProposedViewSize(width: w, height: t?.ha?.en(h, x))) }
-                ligne.append((i, taille))
+                let m = marges(t, w)
+                ligne.append((i, taille, m[3], m[1]))
                 continue
             }
             viderLigne()

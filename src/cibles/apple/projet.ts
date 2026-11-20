@@ -3,6 +3,7 @@
  * une seule application native pour iPhone, iPad et Mac, sans navigateur
  * embarqué. Comme la cible web écrit du React, celle-ci écrit du Swift lisible.
  */
+import { cssElements } from '../web/css-elements.js';
 import { camel as camelJson } from '../web/noms.js';
 import { limitesSwift } from '../commun/limites-natives.js';
 import { limitesDesRoutes } from '../serveur/bornes.js';
@@ -628,7 +629,9 @@ function baseDuSite(application: Application): string {
   const formulaires = /"type":"formulaire"|"saisie":/.test(vues);
   const blocs = vues.includes('"type":"bloc"');
   const theme = application.theme ? { ...application.theme, polices: application.theme.polices.map(({ fichier: _f, ...p }) => p) } : undefined;
-  return stylesDuSite(formulaires, blocs) + cssTheme(theme as ThemeRI | undefined, false);
+  // La base des éléments d'écran que la page utilise (icône, badge, avatar…), comme le site la pose.
+  const elements = cssElements([vues.replace(/"genre":"([\w-]+)"/g, ' humalis-$1 '), /"icone":/.test(vues) ? 'humalis-icone' : '']);
+  return stylesDuSite(formulaires, blocs) + elements + cssTheme(theme as ThemeRI | undefined, false);
 }
 
 function applicationSwift(nom: string, nomAffiche: string, entree: Ecran, disposition: Disposition, polices: { fichier: string; nom: string }[], policeTexte?: string, notifications = false, fonds: { dessin?: { largeur: number; hauteur: number; barre: boolean; barreVisible?: boolean[] }; barreLaterale?: string; liens?: boolean; domaine?: boolean; envois?: boolean; arrierePlan?: boolean; locales?: boolean; compteSecurise?: boolean; onglets?: { titre: string; route: string; icone: string }[]; menus?: ReturnType<typeof commandesSwift>['menus']; reglages?: string; formes?: FormesProduites['app'] } = {}): string {

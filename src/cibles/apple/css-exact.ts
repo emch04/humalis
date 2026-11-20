@@ -695,7 +695,8 @@ export class CssExact {
     }));
     let tag = 'div';
     if (n.type === 'bloc') {
-      classes.add(`humalis-${n.genre}`);
+      // Comme sur le site : le contenu d'un onglet est son panneau ; « .humalis-onglet » est le bouton.
+      classes.add(n.genre === 'onglet' ? 'humalis-onglets-panneau' : `humalis-${n.genre}`);
       if (n.natif?.genre === 'recherche') tag = 'input';
       else tag = ({ section: 'section', entete: 'header', pied: 'footer', menu: 'nav' } as Record<string, string>)[n.genre] ?? 'div';
     } else if (n.type === 'element') {

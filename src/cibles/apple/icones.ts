@@ -2,6 +2,8 @@
  * Les icônes de Humalis en SF Symbols, les dessins du système d'Apple : pas de
  * fichier à embarquer, et ils suivent la couleur du texte et sa taille.
  */
+import { chercherIcone } from '../../vocabulaire/icones.js';
+
 export const SYMBOLES: Record<string, string> = {
   panier: 'cart', sac: 'bag', maison: 'house', recherche: 'magnifyingglass', utilisateur: 'person', utilisateurs: 'person.2',
   menu: 'line.3.horizontal', fermer: 'xmark', plus: 'plus', moins: 'minus', coche: 'checkmark', etoile: 'star', demi_etoile: 'star.leadinghalf.filled',
@@ -26,4 +28,9 @@ export const SYMBOLES: Record<string, string> = {
 };
 
 /** Le nom du dessin Apple d'une icône ; un nom inconnu du tableau montre un point d'interrogation. */
-export const nomIcone = (nom: string): string => SYMBOLES[nom] ?? 'questionmark.square';
+/** Le symbole d'une icône, donnée par son nom ou par un autre de ses noms (« fichier » pour « document »). */
+export const nomIcone = (nom: string): string => {
+  const cle = (n: string) => n.replace(/-/g, '_');
+  const canonique = chercherIcone(nom)?.nom;
+  return SYMBOLES[nom] ?? SYMBOLES[cle(nom)] ?? (canonique ? SYMBOLES[canonique] ?? SYMBOLES[cle(canonique)] : undefined) ?? 'questionmark.square';
+};
