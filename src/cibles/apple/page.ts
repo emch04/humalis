@@ -993,6 +993,30 @@ export class GenerateurPage implements HotePage {
       });
       return true;
     }
+    if (noeud.type === 'widget' && noeud.genre === 'avatar') {
+      // L'avatar prend la boîte que son CSS dessine (taille, fond, arrondi, police), comme sur le site.
+      const entree = this.exact!.de(noeud);
+      if (!entree) return false;
+      if (entree.masque) return true;
+      const code = this.codeExact(entree);
+      const nom = this.valeurs.enTexte(noeud.contenu);
+      const photo = noeud.reglages.photo ? this.valeurs.enTexte(noeud.reglages.photo) : undefined;
+      const plein = '.frame(minWidth: 0, maxWidth: .infinity, minHeight: 0, maxHeight: .infinity)';
+      const initiales = () => {
+        e.ligne(`Text(verbatim: initialesDe(${nom}))`);
+        e.indenter(() => [`.modifier(StyleTexteHumalis(${code}))`, `${plein}.itemHumalis(StyleHumalis.plein)`].forEach((l) => e.ligne(l)));
+      };
+      const clics = noeud.nom !== undefined ? this.clics.get(noeud.id) ?? [] : [];
+      this.visible(e, noeud.id, () => this.boiteExacte(e, noeud, () => {
+        if (!photo) return initiales();
+        e.ligne(`if !${photo}.isEmpty {`);
+        e.indenter(() => e.ligne(`ImageHumalis(source: .adresse(${photo}), description: ${nom}, ajustement: .remplir)${plein}.clipped().itemHumalis(StyleHumalis.plein)`));
+        e.ligne('} else {');
+        e.indenter(initiales);
+        e.ligne('}');
+      }, ['.accessibilityElement(children: .ignore)', `.accessibilityLabel(Text(verbatim: ${noeud.nom !== undefined ? chaineSwift(noeud.nom) : nom}))`, ...this.toucher(clics), `.accessibilityIdentifier(${chaineSwift(noeud.id)})`]));
+      return true;
+    }
     if (noeud.type === 'composant') return this.composantExact(e, noeud);
     if (noeud.type !== 'element') return false;
     const entree = this.exact!.de(noeud);

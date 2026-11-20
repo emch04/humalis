@@ -307,9 +307,10 @@ struct LayoutBoiteHumalis: Layout {
             for l in lignes {
                 let total = l.reduce(0) { $0 + $1.1.width + $1.2 + $1.3 }, haut = l.map { $0.1.height }.max() ?? 0
                 var cx = w.map { alignerTexte($0, total) } ?? 0
+                // Centrés sur la hauteur de la ligne : l’icône d’un bouton suit son texte, comme sur le site.
                 for (i, t, margeG, margeD) in l {
                     cx += margeG
-                    places.append((i, CGRect(x: cx, y: y, width: t.width, height: t.height)))
+                    places.append((i, CGRect(x: cx, y: y + (haut - t.height) / 2, width: t.width, height: t.height)))
                     cx += t.width + margeD
                 }
                 y += haut
