@@ -35,6 +35,8 @@ export interface StyleJ {
   lc?: number;
   /** « object-fit » d'une image : « cover » ou « contain ». */
   of?: string;
+  /** « overflow-x: auto » : le contenu défile de gauche à droite. */
+  sx?: boolean;
   /** « aspect-ratio » : la largeur divisée par la hauteur. */
   rt?: number;
   /** « grid-auto-rows » : la taille des rangées implicites. */
@@ -1073,9 +1075,11 @@ export class CssExact {
         case 'opacity': s.op = parseFloat(v); break;
         case 'visibility': if (v === 'hidden') s.cach = true; else delete s.cach; break;
         case 'overflow': case 'overflow-y': case 'overflow-x': {
-          if (v === 'hidden' || v === 'clip') { s.oh = true; delete s.sc; }
-          else if ((v === 'auto' || v === 'scroll') && p !== 'overflow-x') { s.sc = true; delete s.oh; }
-          else if (v === 'visible') { delete s.oh; delete s.sc; }
+          // « overflow-x: auto » : la rangée défile de gauche à droite (sx) ; « overflow-y » ou « overflow » : de haut en bas.
+          if (v === 'hidden' || v === 'clip') { s.oh = true; delete s.sc; delete s.sx; }
+          else if ((v === 'auto' || v === 'scroll') && p === 'overflow-x') { s.sx = true; delete s.oh; }
+          else if (v === 'auto' || v === 'scroll') { s.sc = true; delete s.oh; }
+          else if (v === 'visible') { delete s.oh; delete s.sc; delete s.sx; }
           break;
         }
         case 'text-overflow': s.el = v === 'ellipsis'; break;
