@@ -71,11 +71,11 @@ struct StyleHumalis: Codable, Hashable {
     var fg: CGFloat?, fs: CGFloat?, fb: MesureHumalis?
     var tx: MesureHumalis?, ty: MesureHumalis?, ro2: Double?
     var fo: [FondHumalis]?, ar: [CGFloat]?, bd: [BordHumalis?]?, om: [OmbreHumalis]?, po: [[MesureHumalis]]?, op: Double?, oh: Bool?, sc: Bool?, cach: Bool?
-    var ic: Int?, fi: Int?, cv: Bool?, lc: Int?
+    var ic: Int?, fi: Int?, cv: Bool?, lc: Int?, ra: [PisteHumalis]?, dn: Bool?
     var t: CGFloat?, g: Double?, f: String?, c: [Double]?, li: CGFloat?, lp: CGFloat?, tr: CGFloat?, ta: String?, cas: String?, nw: Bool?, el: Bool?, it: Bool?, nb: Bool?
 
     enum CodingKeys: String, CodingKey {
-        case d, ix, col, wr, jc, ai, ji, ac, js, gl, gc, co, ro, gcs, gce, grs, gre, pa, ma, la, ha, lm, hm, lM, hM, ab, to, ri, bo, le, z, fg, fs, fb, tx, ty, ro2, fo, ar, bd, om, po, op, oh, sc, cach, ic, fi, cv, lc, t, g, f, c, li, lp, tr, ta, cas, nw, el, it, nb
+        case d, ix, col, wr, jc, ai, ji, ac, js, gl, gc, co, ro, gcs, gce, grs, gre, pa, ma, la, ha, lm, hm, lM, hM, ab, to, ri, bo, le, z, fg, fs, fb, tx, ty, ro2, fo, ar, bd, om, po, op, oh, sc, cach, ic, fi, cv, lc, ra, dn, t, g, f, c, li, lp, tr, ta, cas, nw, el, it, nb
         case as_ = "as"
     }
 
@@ -496,7 +496,8 @@ struct LayoutBoiteHumalis: Layout {
             let debutL = t?.grs.map { $0 - 1 }
             var nL = 1
             if let e = t?.gre { nL = e >= 1000 ? e / 1000 : max(1, e - 1 - (debutL ?? 0)) }
-            var l = debutL ?? cl, c = debutC ?? cc
+            // « dense » : chaque case cherche la première place libre depuis le début.
+            var l = debutL ?? (s.dn == true ? 0 : cl), c = debutC ?? (s.dn == true ? 0 : cc)
             if debutC == nil {
                 while true {
                     if c + nC > nc { c = 0; l += 1; continue }
@@ -535,6 +536,8 @@ struct LayoutBoiteHumalis: Layout {
         // Les rangées.
         let nl = (cases.map { $0.l + $0.nl }.max() ?? 0)
         let definies = s.ro ?? []
+        // Une rangée au-delà de grid-template-rows : grid-auto-rows, en boucle.
+        func piste(_ k: Int) -> PisteHumalis? { k < definies.count ? definies[k] : s.ra.flatMap { $0.isEmpty ? nil : $0[(k - definies.count) % $0.count] } }
         var hauteurs = [CGFloat](repeating: 0, count: max(nl, definies.count))
         func largeurCase(_ c: Case) -> CGFloat { largeurs[c.c..<(c.c + c.nc)].reduce(0, +) + CGFloat(c.nc - 1) * ecartC }
         let ai = s.ai ?? "x"
@@ -549,7 +552,7 @@ struct LayoutBoiteHumalis: Layout {
             return t
         }
         for k in hauteurs.indices {
-            let p = k < definies.count ? definies[k] : PisteHumalis()
+            let p = piste(k) ?? PisteHumalis()
             if let m = p.m?.en(h, x) { hauteurs[k] = m; continue }
             if p.fr != nil && h != nil { continue }
             hauteurs[k] = cases.filter { $0.l == k && $0.nl == 1 }.map { c in
@@ -565,7 +568,7 @@ struct LayoutBoiteHumalis: Layout {
             if totalFrL > 0 {
                 for k in frs { hauteurs[k] = max(0, libre) * (definies[k].fr ?? 0) / totalFrL }
             } else if libre > 0, (s.ac ?? "x") == "x" {
-                let autos = hauteurs.indices.filter { !($0 < definies.count && definies[$0].m != nil) }
+                let autos = hauteurs.indices.filter { piste($0)?.m == nil }
                 if !autos.isEmpty { for k in autos { hauteurs[k] += libre / CGFloat(autos.count) } }
             }
         }

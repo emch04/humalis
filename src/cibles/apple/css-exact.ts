@@ -34,6 +34,10 @@ export interface StyleJ {
   lc?: number;
   /** « object-fit » d'une image : « cover » ou « contain ». */
   of?: string;
+  /** « grid-auto-rows » : la taille des rangées implicites. */
+  ra?: Piste[];
+  /** « grid-auto-flow: dense ». */
+  dn?: boolean;
   /** Une image de fond SVG (data:), tracée sous le contenu : son rang dans la table des masques. */
   fi?: number;
   // Texte
@@ -946,6 +950,9 @@ export class CssExact {
         case 'column-gap': { const m = lg(v); if (m?.p !== undefined) s.gc = m.p; break; }
         case 'grid-template-columns': s.co = lirePistes(v, ctx); break;
         case 'grid-template-rows': s.ro = lirePistes(v, ctx); break;
+        // Les rangées créées au fil des cases, et le placement serré (« dense ») qui comble les trous.
+        case 'grid-auto-rows': if (v === 'auto') delete s.ra; else s.ra = lirePistes(v, ctx); break;
+        case 'grid-auto-flow': if (/\bdense\b/.test(v)) s.dn = true; else delete s.dn; break;
         case 'grid-column': case 'grid-row': {
           const [a, b] = v.split('/').map((x) => x.trim());
           const span = (x?: string) => /^span\s+(\d+)$/.exec(x ?? '')?.[1];
