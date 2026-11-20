@@ -211,7 +211,7 @@ export class GenerateurPage implements HotePage {
     // Un calcul peut lire ceux écrits plus haut : leur type se précise dans l'ordre.
     for (const c of this.ecran.calculs) {
       const e = this.valeurs.expr(c.valeur, c.type.genre === 'inconnu' ? undefined : c.type);
-      v.set(c.nom, { code: nomSwift(c.nom), type: plusPrecis(c.type, e.type), opt: c.facultatif ?? e.opt });
+      v.set(c.nom, { code: nomSwift(c.nom), type: plusPrecis(c.type, e.type), opt: c.facultatif ?? e.opt, calcul: true });
     }
   }
 
@@ -1104,7 +1104,10 @@ export class GenerateurPage implements HotePage {
     const avant = new Map(this.portee.variables);
     this.portee.variables.set(noeud.variable, { code: nom, type, opt: false });
     const index = `index${majuscule(nom)}`;
-    this.rangsExacts.push(`${index}, ${liste.code}.count`);
+    const total = `total${majuscule(nom)}`;
+    const deplacable = noeud.deplacement && noeud.liste.type === 'variable';
+    // Le rang d'une ligne (première, dernière) lit le total compté une fois, pas la liste à chaque ligne.
+    this.rangsExacts.push(deplacable ? `${index}, ${liste.code}.count` : `${index}, ${total}`);
     if (noeud.deplacement && noeud.liste.type === 'variable') {
       const lue = this.portee.variables.get(noeud.liste.nom);
       const ordre = this.ordres.get(noeud.liste.nom);
@@ -1119,8 +1122,8 @@ export class GenerateurPage implements HotePage {
     } else {
       // Une donnée du serveur a son identifiant : une ligne garde son état quand la liste change.
       const identite = type.genre === 'donnee' && this.app.types.champ(type, 'id') ? '\\.element.id' : '\\.offset';
-      e.bloc(`ForEach(Array(${liste.code}.enumerated()), id: ${identite}) { ${index}, ${nom} in`, () => {
-        e.ligne(`let _ = ${index}`);
+      e.bloc(`ForEach(enumererHumalis(${liste.code}), id: ${identite}) { ${index}, ${nom}, ${total} in`, () => {
+        e.ligne(`let _ = (${index}, ${total})`);
         this.ecrireLigneDeBoucle(e, noeud);
       });
     }

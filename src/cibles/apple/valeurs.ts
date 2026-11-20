@@ -206,6 +206,8 @@ export interface Lecture {
   code: string;
   type: TypeValeur;
   opt: boolean;
+  /** Un calcul de la page : une propriété Swift recalculée à chaque lecture. */
+  calcul?: boolean;
 }
 
 /** Ce que la page sait au moment d'écrire une expression. */
@@ -347,7 +349,8 @@ export class Valeurs {
       }
       case 'filtre': {
         const liste = this.listePresente(valeur.liste);
-        return { code: `${liste.code}.filter { ${this.testElement(valeur.test, valeur.champs, this.elementDe(liste.type))} }`, type: liste.type, opt: false };
+        const test = this.testElement(valeur.test, valeur.champs, this.elementDe(liste.type));
+        return { code: `${liste.code}.filter { ${this.captures(test)}${test} }`, type: liste.type, opt: false };
       }
       case 'tri': {
         const liste = this.listePresente(valeur.liste);
@@ -368,7 +371,8 @@ export class Valeurs {
         if (valeur.liste.type === 'filtre') {
           const liste = this.listePresente(valeur.liste.liste);
           const de = this.elementDe(liste.type);
-          return { code: `${liste.code}.first { ${this.testElement(valeur.liste.test, valeur.liste.champs, de)} }`, type: de, opt: true };
+          const test = this.testElement(valeur.liste.test, valeur.liste.champs, de);
+          return { code: `${liste.code}.first { ${this.captures(test)}${test} }`, type: de, opt: true };
         }
         const liste = this.listePresente(valeur.liste);
         return { code: `${liste.code}.first`, type: this.elementDe(liste.type), opt: true };
@@ -536,6 +540,17 @@ export class Valeurs {
   // ─── Conditions ──────────────────────────────────────────────────────────
 
   /** Dans « produits dont prix est inferieur a 10 », chaque nom de champ est lu sur l'élément. */
+  /**
+   * Les calculs de la page lus dans le test d'un « dont » : capturés une fois avant le filtre (« [meilleur =
+   * meilleur] in »). Sinon, la propriété Swift serait recalculée pour chaque élément de la liste.
+   */
+  private captures(test: string): string {
+    const lus = [...this.portee.variables.values()]
+      .filter((l) => l.calcul && new RegExp(`(?<![\\w.$\`])${l.code.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}(?![\\w(\`])`).test(test))
+      .map((l) => `${l.code} = ${l.code}`);
+    return lus.length ? `[${[...new Set(lus)].join(', ')}] in ` : '';
+  }
+
   private testElement(test: Test, champs: string[], de: TypeValeur): string {
     const avant = new Map(this.portee.variables);
     for (const nom of champs) {

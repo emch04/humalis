@@ -393,6 +393,12 @@ func formaterDateLongue(_ valeur: String?, langue: String = "fr") -> String {
     return f.string(from: date)
 }
 
+/** Les lignes d'une boucle, avec leur rang et le total : la liste n'est lue qu'une fois, pas à chaque ligne. */
+func enumererHumalis<C: Collection>(_ c: C) -> [(offset: Int, element: C.Element, total: Int)] {
+    let n = c.count
+    return c.enumerated().map { ($0.offset, $0.element, n) }
+}
+
 /** Un nombre entier en lettres, dans la langue (comme src/cibles/format.ts) ; un nombre à virgule, trop grand ou en lingala reste en chiffres. */
 func formaterEnLettres(_ valeur: Double?, langue: String = "fr") -> String {
     guard let valeur, valeur.isFinite else { return "" }
