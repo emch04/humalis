@@ -169,6 +169,10 @@ describe('« dont » : « minuscules de » de part et d’autre d’un « ou »,
     ['series dont titre contient q et minuscules de titre_japonais commence par q', { operateur: 'et', droite: { gauche: minuscules, operateur: 'commencePar' } }],
     ['series dont (titre contient q ou titre_japonais contient q)', { operateur: 'ou', gauche: { gauche: { nom: 'titre' } }, droite: { gauche: { nom: 'titre_japonais' } } }],
     ['series dont (minuscules de titre contient q ou titre_japonais contient q) et titre est different de ""', { operateur: 'et', gauche: { operateur: 'ou', gauche: { gauche: minuscules } } }],
+    // « non » devant une valeur calculée : la comparaison entière est niée.
+    ['series dont non minuscules de titre contient q', { gauche: minuscules, operateur: 'contient', negation: true }],
+    ['series dont non (minuscules de titre) contient q', { gauche: minuscules, operateur: 'contient', negation: true }],
+    ['series dont titre_japonais contient q et non minuscules de titre contient q', { operateur: 'et', droite: { gauche: minuscules, operateur: 'contient', negation: true } }],
   ];
 
   it('est accepté, et lu comme écrit', () => {
@@ -188,6 +192,21 @@ describe('« dont » : « minuscules de » de part et d’autre d’un « ou »,
     expect(c.apple).toContain('$0.titre.lowercased(with: Locale(identifier: "fr_FR")).contains(q)) || (q.isEmpty || $0.titreJaponais.contains(q))');
     expect(c.android).toContain('contient(minuscules(champ(element, "titre")), q) || contient(champ(element, "titreJaponais"), q)');
     expect(c.windows).toContain('(V.Contient(V.Minuscules(V.Champ(hE1, "titre")), q.Lire())) || (V.Contient(V.Champ(hE1, "titreJaponais"), q.Lire()))');
+  });
+
+  it('« si non actif » et « si non actif et … » restent une valeur niée', () => {
+    const { application, diagnostics } = compiler(
+      programme('page "accueil" :', '>titre "A"', '>variable actif = faux', '>variable prix = 1', '>si non actif et prix est egal a 1 :', '>>texte "a"'),
+    );
+    expect(diagnostics.filter((d) => d.gravite === 'erreur')).toEqual([]);
+    const trouver = (n: unknown): unknown => {
+      if (!n || typeof n !== 'object') return undefined;
+      const o = n as Record<string, unknown>;
+      if (o.type === 'condition') return o.test;
+      for (const v of Object.values(o)) { const r = trouver(v); if (r) return r; }
+      return undefined;
+    };
+    expect(trouver(application!.ecrans[0])).toMatchObject({ operateur: 'et', gauche: { gauche: { nom: 'actif' }, operateur: 'faux' }, droite: { gauche: { nom: 'prix' }, operateur: 'egal' } });
   });
 
   it('« et » sans comparaison derrière reste à la fiche qui l’entoure', () => {

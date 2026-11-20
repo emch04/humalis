@@ -3126,10 +3126,11 @@ function analyserEt(flux: FluxTokens, continuer: () => boolean = () => true): Te
 function analyserComparaison(flux: FluxTokens): Comparaison {
   const etatReunion = analyserEtatReunion(flux);
   if (etatReunion) return etatReunion;
-  // « si non actif : » : le contraire d'une valeur ; « si non prix est egal a 1 » : d'une comparaison.
+  // « si non actif : » : le contraire d'une valeur ; « si non prix est egal a 1 », « non minuscules de titre
+  // contient q » : d'une comparaison, dont la valeur peut être calculée.
   if (estLeMot(flux.actuel(), 'non')) {
     flux.avancer();
-    if (lectureComparee(flux, 0)) return nier(analyserComparaison(flux));
+    if (comparaisonSuit(flux, 0)) return nier(analyserComparaison(flux));
     const gauche = analyserOperande(flux);
     return { type: 'Comparaison', gauche, operateur: 'faux', seule: true, ligne: gauche.ligne };
   }
