@@ -43,5 +43,7 @@ describe('la zone sûre de l’iPhone dans une page dessinée', () => {
   it('le moteur lit la hauteur de la zone sûre', () => {
     expect(DESSIN_SWIFT).toContain('zoneHautHumalis');
     expect(DESSIN_SWIFT).toContain('(zt ?? 0) * x.zoneHaut');
+    // La barre d'état seule : pas la barre de navigation d'une page ouverte par-dessus une autre.
+    expect(DESSIN_SWIFT).toContain('zoneHautEcranHumalis(g.safeAreaInsets.top)');
   });
 });

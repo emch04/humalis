@@ -35,6 +35,8 @@ export interface StyleJ {
   lc?: number;
   /** « object-fit » d'une image : « cover » ou « contain ». */
   of?: string;
+  /** « aspect-ratio » : la largeur divisée par la hauteur. */
+  rt?: number;
   /** « grid-auto-rows » : la taille des rangées implicites. */
   ra?: Piste[];
   /** « grid-auto-flow: dense ». */
@@ -1077,6 +1079,12 @@ export class CssExact {
         }
         case 'text-overflow': s.el = v === 'ellipsis'; break;
         // « -webkit-line-clamp: 3 » : le texte s'arrête à trois lignes, avec des points de suspension.
+        // « aspect-ratio: 3 / 2 » : la hauteur suit la largeur (rt = largeur / hauteur).
+        case 'aspect-ratio': {
+          const r = /^\s*([\d.]+)\s*(?:\/\s*([\d.]+))?\s*$/.exec(v.replace(/^auto\s+/, ''));
+          if (r && Number(r[1]) > 0 && (r[2] === undefined || Number(r[2]) > 0)) s.rt = arrondir(Number(r[1]) / Number(r[2] ?? 1)); else delete s.rt;
+          break;
+        }
         case 'object-fit': if (v === 'cover' || v === 'contain') s.of = v; else delete s.of; break;
         case '-webkit-line-clamp': case 'line-clamp': {
           const n = Number.parseInt(v, 10);

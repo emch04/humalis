@@ -73,11 +73,11 @@ struct StyleHumalis: Codable, Hashable {
     var fg: CGFloat?, fs: CGFloat?, fb: MesureHumalis?
     var tx: MesureHumalis?, ty: MesureHumalis?, ro2: Double?
     var fo: [FondHumalis]?, ar: [CGFloat]?, bd: [BordHumalis?]?, om: [OmbreHumalis]?, po: [[MesureHumalis]]?, op: Double?, oh: Bool?, sc: Bool?, cach: Bool?
-    var ic: Int?, fi: Int?, cv: Bool?, lc: Int?, ra: [PisteHumalis]?, dn: Bool?, pz: CGFloat?
+    var ic: Int?, fi: Int?, cv: Bool?, lc: Int?, ra: [PisteHumalis]?, dn: Bool?, pz: CGFloat?, rt: CGFloat?
     var t: CGFloat?, g: Double?, f: String?, c: [Double]?, li: CGFloat?, lp: CGFloat?, tr: CGFloat?, ta: String?, cas: String?, nw: Bool?, el: Bool?, it: Bool?, nb: Bool?
 
     enum CodingKeys: String, CodingKey {
-        case d, ix, col, wr, jc, ai, ji, ac, js, gl, gc, co, ro, gcs, gce, grs, gre, pa, ma, la, ha, lm, hm, lM, hM, ab, to, ri, bo, le, z, fg, fs, fb, tx, ty, ro2, fo, ar, bd, om, po, op, oh, sc, cach, ic, fi, cv, lc, ra, dn, pz, t, g, f, c, li, lp, tr, ta, cas, nw, el, it, nb
+        case d, ix, col, wr, jc, ai, ji, ac, js, gl, gc, co, ro, gcs, gce, grs, gre, pa, ma, la, ha, lm, hm, lM, hM, ab, to, ri, bo, le, z, fg, fs, fb, tx, ty, ro2, fo, ar, bd, om, po, op, oh, sc, cach, ic, fi, cv, lc, ra, dn, pz, rt, t, g, f, c, li, lp, tr, ta, cas, nw, el, it, nb
         case as_ = "as"
     }
 
@@ -236,6 +236,8 @@ struct LayoutBoiteHumalis: Layout {
         var w = fini(p.width) ?? s.la?.en(nil, x)
         var h = fini(p.height) ?? s.ha?.en(nil, x)
         if let v = w { w = borne(v, s.lm, s.lM, nil) }
+        // « aspect-ratio » : sans hauteur donnée, elle suit la largeur.
+        if h == nil, let r = s.rt, r > 0, let lw = w { h = lw / r }
         if let v = h { h = borne(v, s.hm, s.hM, nil) }
         var interieur = disposer(w.map { max(0, $0 - horiz) }, h.map { max(0, $0 - vert) }, sub)
         // Une hauteur minimale compte comme une hauteur : on dispose à nouveau, ses enfants s'en servent.
@@ -980,6 +982,18 @@ func couleurHumalis(_ s: StyleHumalis) -> Color { (s.c ?? [0, 0, 0, 1]).couleurH
 
 func echelleDessinHumalis(_ t: CGSize, _ l: CGFloat, _ h: CGFloat) -> CGFloat { max(0.5, min(t.width / l, t.height / h)) }
 
+#if os(iOS)
+/**
+ * « env(safe-area-inset-top) » : la barre d'état seule (l'heure, la batterie), comme dans Safari.
+ * Dans une page ouverte par-dessus une autre, la zone sûre de la vue compte aussi la barre de
+ * navigation ; celle de la fenêtre, non.
+ */
+func zoneHautEcranHumalis(_ vue: CGFloat) -> CGFloat {
+    let fenetre = UIApplication.shared.connectedScenes.compactMap { ($0 as? UIWindowScene)?.keyWindow }.first
+    return fenetre.map { min($0.safeAreaInsets.top, vue) } ?? vue
+}
+#endif
+
 /**
  * Une page dessinée. Sur Mac : toute la place, à l'échelle de la fenêtre.
  * Sur iPhone et iPad : comme Safari, un pixel CSS pour un point, les « @media » suivant la largeur
@@ -1019,7 +1033,7 @@ struct PageDessineeHumalis<Contenu: View>: View {
                 BoiteHumalis(StyleHumalis.racine) { contenu() }
                     .environment(\.echelleHumalis, 1)
                     .environment(\.vueHumalis, g.size)
-                    .environment(\.zoneHautHumalis, pleinEcran && fenetre == nil ? g.safeAreaInsets.top : 0)
+                    .environment(\.zoneHautHumalis, pleinEcran && fenetre == nil ? zoneHautEcranHumalis(g.safeAreaInsets.top) : 0)
                     .modifier(RepereEssaiHumalis(taille: fenetre == nil ? g.size : .zero, z: 1))
                     .frame(width: g.size.width, alignment: .topLeading)
                     .frame(minHeight: g.size.height, alignment: .topLeading)
