@@ -1057,7 +1057,10 @@ struct PageDessineeHumalis<Contenu: View>: View {
         }
         .background { BoiteHumalis(fond) { EmptyView() }.ignoresSafeArea() }
         .background { GeometryReader { g in Color.clear.modifier(SuiviVarianteHumalis(index: VarianteDessinHumalis.indexPour(g.size.width, theme == .dark))) } }
-        .toolbar(.hidden, for: .navigationBar)
+        // La barre reste, transparente et sans titre : une page ouverte par-dessus une autre garde le bouton
+        // retour du système (l'icône seule) et le geste de balayage pour revenir.
+        .toolbarBackground(.hidden, for: .navigationBar)
+        .navigationBarTitleDisplayMode(.inline)
     }
     #endif
 }

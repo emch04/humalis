@@ -644,7 +644,15 @@ struct ImageHumalis: View {
             if let url = source.fichierLocal, let donnees = try? Data(contentsOf: url), let image = ImageSysteme(data: donnees) { chargee = image; return }
             var lues: Data?
             if adresse.hasPrefix("data:"), let virgule = adresse.firstIndex(of: ",") { lues = Data(base64Encoded: String(adresse[adresse.index(after: virgule)...])) }
-            else if let url = URL(string: adresse.hasPrefix("/") ? (Configuration.adresseDuSite.isEmpty ? Configuration.serveur : Configuration.adresseDuSite) + adresse : adresse) { lues = try? await URLSession.shared.data(from: url).0 }
+            else if let url = URL(string: adresse.hasPrefix("/") ? (Configuration.adresseDuSite.isEmpty ? Configuration.serveur : Configuration.adresseDuSite) + adresse : adresse) {
+                // Une image du serveur du projet part avec la session : une photo réservée à son compte s'affiche.
+                var demande = URLRequest(url: url)
+                if adresse.hasPrefix("/"), let jeton = Coffre.lire("humalis.jeton").flatMap({ String(data: $0, encoding: .utf8) }) {
+                    demande.setValue("Bearer \(jeton)", forHTTPHeaderField: "Authorization")
+                    demande.setValue("1", forHTTPHeaderField: "x-humalis-mobile")
+                }
+                lues = try? await URLSession.shared.data(for: demande).0
+            }
             if let lues, let image = ImageSysteme(data: lues) { chargee = image } else { echec = true }
         }
     }
