@@ -852,10 +852,11 @@ struct BoiteHumalis<Contenu: View>: View {
     }
 }
 
+/** « overflow: hidden » : un masque coupe le dessin seul ; « clipShape » changeait aussi ce qui reçoit les touchers. */
 private struct CoupeHumalis: ViewModifier {
     let actif: Bool
     let forme: UnevenRoundedRectangle
-    func body(content: Content) -> some View { if actif { content.clipShape(forme) } else { content } }
+    func body(content: Content) -> some View { if actif { content.mask { forme } } else { content } }
 }
 private struct PolygoneCoupe: ViewModifier {
     let points: [[MesureHumalis]]?
