@@ -53,8 +53,15 @@ intellijPlatform {
         name = "Humalis"
         version = project.version.toString()
         changeNotes = """
-            <p>Le débogueur n'utilise plus que des interfaces stables de la plateforme
-            (ni interface interne, ni interface dépréciée, ni interface en essai).</p>
+            <p>The debugger no longer uses any internal or deprecated platform API.
+            One experimental API remains (XStackFrame.customizePresentation), the only way to show Humalis lines in the call stack.</p>
+            <p>The description and these notes are in English first, then in French.</p>
+            <p>JetBrains IDEs 2025.3 and later.</p>
+            <hr/>
+            <p><b>Français</b></p>
+            <p>Le débogueur n'utilise plus aucune interface interne ni dépréciée de la plateforme.
+            Il reste une interface en essai (XStackFrame.customizePresentation), seul moyen de montrer les lignes Humalis dans la pile d'appels.</p>
+            <p>La description et ces notes sont en anglais d'abord, puis en français.</p>
             <p>IDE JetBrains 2025.3 et plus récents.</p>
         """.trimIndent()
         ideaVersion {

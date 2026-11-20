@@ -3,6 +3,20 @@
     <name>Humalis</name>
     <vendor url="https://humalis.dev">emch04</vendor>
     <description><![CDATA[
+<p><a href="https://humalis.dev">Humalis</a> language support for JetBrains IDEs (IntelliJ IDEA, Android Studio, WebStorm, Rider, PyCharm…).
+Humalis is a programming language whose keywords are French words.</p>
+<ul>
+  <li>keyword highlighting, with or without accents;</li>
+  <li>live compiler errors;</li>
+  <li>hover, completion, go to declaration;</li>
+  <li>file outline (Structure view) and formatting;</li>
+  <li>icon for <code>.humalis</code> files, and comments with <code>#</code>;</li>
+  <li>in Android Studio: breakpoints in the <code>.humalis</code> file, stepping by Humalis lines and variables under their Humalis names, in an app built with <code>humalis compile --cible android</code>.</li>
+</ul>
+<p>Requires the <code>humalis</code> command (Node 24 or later): <code>npm install -g humalis</code>.
+The language server is connected through LSP4IJ, which is installed with the plugin.</p>
+<hr/>
+<p><b>Français</b></p>
 <p>Le langage <a href="https://humalis.dev">Humalis</a> dans les IDE JetBrains (IntelliJ IDEA, Android Studio, WebStorm, Rider, PyCharm…) :</p>
 <ul>
   <li>coloration des mots du langage, avec ou sans accents ;</li>
@@ -33,7 +47,7 @@ Le serveur de langage est branché par LSP4IJ, installé avec l'extension.</p>
 
     <extensions defaultExtensionNs="com.redhat.devtools.lsp4ij">
         <server id="humalis" name="Humalis" factoryClass="dev.humalis.intellij.HumalisServeurFactory">
-            <description><![CDATA[Le serveur de langage Humalis : <code>humalis editeur --stdio</code>.]]></description>
+            <description><![CDATA[The Humalis language server: <code>humalis editeur --stdio</code>. Le serveur de langage Humalis.]]></description>
         </server>
         <languageMapping language="Humalis" serverId="humalis" languageId="humalis"/>
     </extensions>
