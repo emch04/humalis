@@ -1553,8 +1553,9 @@ final class DelegueNotifications: NSObject, DelegueSysteme, UNUserNotificationCe
         Task { @MainActor in Messages.commun.afficher("Cet appareil ne peut pas recevoir de notifications pour l'instant.", .avertissement) }
     }
 
-    /** Une notification reçue pendant qu'on utilise l'application s'affiche quand même. */
-    func userNotificationCenter(_ centre: UNUserNotificationCenter, willPresent notification: UNNotification) async -> UNNotificationPresentationOptions {
+    /** Une notification reçue pendant qu'on utilise l'application s'affiche quand même. « nonisolated » : la classe est
+     *  aussi le délégué de l'application (fil principal), et Swift 6 refuse la réponse isolée à une demande qui ne l'est pas. */
+    nonisolated func userNotificationCenter(_ centre: UNUserNotificationCenter, willPresent notification: UNNotification) async -> UNNotificationPresentationOptions {
         [.banner, .sound, .badge]
     }
 }
