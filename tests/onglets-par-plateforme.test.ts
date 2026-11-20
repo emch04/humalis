@@ -61,6 +61,17 @@ describe('onglets par plateforme', () => {
     expect(sans).not.toContain('.toolbar(.hidden, for: .tabBar)');
   });
 
+  it('Apple : dans la barre d’onglets de l’iPhone, une page du menu du Mac ouverte par-dessus garde son bouton retour', () => {
+    // « Rayons » est une entrée du menu (barre latérale du Mac) ; sur iPhone, sans barre latérale,
+    // elle s'ouvre par-dessus un onglet et doit pouvoir se refermer.
+    const app = genererProjetApple(compile(source()), options).fichiers.get('Essai/EssaiApp.swift')!;
+    expect(app).toContain('entreesDuMenu');
+    const onglets = app.slice(app.indexOf('private var ongletsCompacts'));
+    const destinations = onglets.slice(0, onglets.indexOf('.onAppear'));
+    expect(destinations).toContain('navigationBarBackButtonHidden(routeur.apresConnexion != nil || route.sansRetour)');
+    expect(destinations).not.toContain('entreesDuMenu.contains');
+  });
+
   it('le menu (site, barre latérale du Mac) garde l’onglet de ses plateformes', () => {
     const lu = JSON.stringify(analyserSyntaxe(analyser(source())).entete);
     expect(lu).toContain('"plateforme":"ios"');

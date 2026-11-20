@@ -715,13 +715,13 @@ function applicationSwift(nom: string, nomAffiche: string, entree: Ecran, dispos
         }`
     : '';
   const ongletsVue = fonds.onglets
-    ? `    /** Sur iPhone, la vraie barre d'onglets ; chaque onglet garde sa page de départ. */
+    ? `    /** Sur iPhone, la vraie barre d'onglets ; chaque onglet garde sa page de départ. Sans barre latérale, une page du menu ouverte par-dessus garde son bouton retour. */
     private var ongletsCompacts: some View {
         @Bindable var routeur = Routeur.commun
         return TabView(selection: Binding(get: { routeur.onglet }, set: { routeur.choisirOnglet($0) })) {${fonds.onglets.map((o, i) => `
             NavigationStack(path: routeur.onglet == ${i} ? $routeur.chemin : .constant([])) {
                 ${o.route}.vue
-                    .navigationDestination(for: Route.self) { route in route.vue.navigationBarBackButtonHidden(routeur.apresConnexion != nil || route.sansRetour${menu ? ' || entreesDuMenu.contains { $0.route == route }' : ''})${fonds.barreSurOngletsSeulement ? '.sansBarreOngletsHumalis()' : ''} }
+                    .navigationDestination(for: Route.self) { route in route.vue.navigationBarBackButtonHidden(routeur.apresConnexion != nil || route.sansRetour)${fonds.barreSurOngletsSeulement ? '.sansBarreOngletsHumalis()' : ''} }
             }
             .tabItem { Label(${chaineSwift(o.titre)}, systemImage: ${chaineSwift(o.icone)}) }
             .tag(${i})`).join('')}
