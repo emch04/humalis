@@ -4044,6 +4044,10 @@ Les pages passent alors par la passerelle du serveur Humalis
 (`/api/passerelle/meteo`). Le serveur vérifie qui appelle, ajoute la clé, puis
 appelle l'API.
 
+- Configurez son adresse finale en HTTPS. Pour un essai sur la boucle locale,
+  HTTP est accepté. La passerelle refuse les redirections.
+- L'API doit renvoyer du JSON ou une réponse sans corps. La passerelle vérifie le
+  JSON et le sert avec le type `application/json`, y compris depuis le cache.
 - Le projet a besoin d'un bloc `serveur` : c'est lui qui fait l'appel.
 - Chaque route de la source dit qui peut l'appeler : `tout le monde peut …`,
   `connecte peut …` ou `seul admin peut …`. Une action sans règle est refusée.
