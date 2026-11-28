@@ -68,6 +68,8 @@ export function typeDe(valeur: Valeur, contexte: Contexte): TypeValeur {
       return { genre: 'texte' };
     case 'liste':
       return { genre: 'liste', de: valeur.elements[0] ? typeDe(valeur.elements[0], contexte) : { genre: 'inconnu' } };
+    case 'intervalle':
+      return { genre: 'liste', de: { genre: 'nombre' } };
     case 'variable':
       return contexte.types.get(valeur.nom) ?? { genre: 'inconnu' };
     case 'fiche':
@@ -124,6 +126,9 @@ export function expression(valeur: Valeur, contexte: Contexte): string {
       return String(valeur.valeur);
     case 'liste':
       return `[${valeur.elements.map((e) => expression(e, contexte)).join(', ')}]`;
+    // « de 1 a 3 » : les entiers du début à la fin, 10 000 au plus.
+    case 'intervalle':
+      return `((debut, fin) => Array.from({ length: Math.max(0, Math.min(10000, Math.floor(Number(fin)) - Math.floor(Number(debut)) + 1)) }, (_, i) => Math.floor(Number(debut)) + i))(${expression(valeur.debut, contexte)}, ${expression(valeur.fin, contexte)})`;
     case 'variable':
       return nomLu(valeur.nom, contexte);
     case 'champ': {

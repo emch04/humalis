@@ -120,6 +120,9 @@ export function expressionJs(valeur: Valeur, contexte: ContexteJs): string {
       return String(valeur.valeur);
     case 'liste':
       return `[${valeur.elements.map((e) => expressionJs(e, contexte)).join(', ')}]`;
+    // « de 1 a 3 » : les entiers du début à la fin, 10 000 au plus.
+    case 'intervalle':
+      return `((debut, fin) => Array.from({ length: Math.max(0, Math.min(10000, Math.floor(Number(fin)) - Math.floor(Number(debut)) + 1)) }, (_, i) => Math.floor(Number(debut)) + i))(${expressionJs(valeur.debut, contexte)}, ${expressionJs(valeur.fin, contexte)})`;
     case 'variable':
       // « si langue est anglais » : la langue courante, lue dans humalis.js.
       if (contexte.langues && valeur.nom === 'langue') return 'langue()';
@@ -359,6 +362,11 @@ export function evaluer(valeur: Valeur, env: Environnement): unknown {
       return valeur.valeur;
     case 'liste':
       return valeur.elements.map((e) => evaluer(e, env));
+    case 'intervalle': {
+      const debut = Math.floor(Number(evaluer(valeur.debut, env)));
+      const fin = Math.floor(Number(evaluer(valeur.fin, env)));
+      return Number.isFinite(debut) && Number.isFinite(fin) ? Array.from({ length: Math.max(0, Math.min(10_000, fin - debut + 1)) }, (_, i) => debut + i) : [];
+    }
     case 'variable':
       return lireChemin(valeur.nom, env);
     case 'champ':

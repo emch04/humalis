@@ -1363,6 +1363,11 @@ serveur "boutique" :
 - HUM-0861 Une source à jeton public appelée par le serveur : a un jeton public
 - HUM-0862 Un chemin de fichier avec une valeur : le chemin du fichier s’écrit en entier
 - HUM-0863 Une valeur par défaut oubliée : « par defaut » est suivi de la valeur
+- HUM-0864 Une boucle de 1 à N incomplète : on écrit : pour chaque n de 1 a 3
+- HUM-0865 Une boucle de 1 à N sur un texte : va d'un nombre à un autre
+- HUM-0866 Autre chose que « une par une » après la virgule : après la virgule, on écrit « une par une »
+- HUM-0867 « une par une » sur une boucle qui n’est pas seule : la boucle seule d’une tâche
+- HUM-0868 Un nom inconnu dans « dont » sur une donnée : n'est ni un champ de « serie » ni une valeur ici
 - HUM-0735 Écrire le bloc optimiste : en supposant que ça marche
 - HUM-0736 Fermer la phrase du bloc optimiste : deux-points après
 - HUM-0737 Placer le bloc dans un événement : ne sert que dans un événement

@@ -1703,6 +1703,19 @@ page "produits" :
         texte nom
 ```
 
+### Compter de 1 à N
+
+```humalis
+page "tomes" :
+    variable tomes = 4
+    titre "Les tomes"
+    pour chaque n de 1 a tomes :
+        texte "Tome {n}"
+```
+
+`de 1 a tomes` donne les entiers du début à la fin, fin comprise ; rien si la fin est plus petite.
+Une boucle s'arrête à 10 000 tours (sur le serveur, au-delà, l'action est refusée).
+
 ### Ajouter, retirer, compter
 
 ```humalis
@@ -2885,6 +2898,14 @@ serveur "catalogue" :
 - `si x est "texte"` compare sans « égal à ». `42` et `"42"` sont égaux sur le serveur.
 - Une API qui répond 429 (trop de requêtes) : le serveur attend ce qu'elle demande, une minute au plus,
   une seule fois.
+- `resume avant "(Source:"` garde le texte avant le repère (tout le texte s'il n'y est pas).
+- `serie dont …` et `calcul manga = premier de serie dont cle_anime commence par cle` : comme dans une
+  page, un nom seul est un champ de la fiche ; un autre nom désigne une valeur calculée plus haut.
+  `premier de … dont …` rend une fiche qu'on peut changer ensuite.
+- `pour chaque n de avant a apres - 1 :` compte d'un nombre à un autre.
+- `pour chaque s dans serie ou a_traduire est vrai, une par une :` (la boucle seule d'une tâche) : chaque
+  tour a sa transaction. Si un tour échoue (une API à son quota), les tours finis restent écrits, et la
+  tâche reprend à sa prochaine période.
 
 Une tâche peut appeler une route d'une source du projet : sa clé reste dans le `.env`.
 

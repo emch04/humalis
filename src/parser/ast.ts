@@ -566,7 +566,7 @@ export type InstructionServeur =
   /** « noter commande.total et montant » : le terminal du serveur, jamais en production. */
   | { type: 'NoterServeur'; valeurs: { expression: Expression; libelle: string }[]; ligne: number }
   | { type: 'SiServeur'; test: Test; alors: InstructionServeur[]; sinon: InstructionServeur[]; ligne: number }
-  | { type: 'PourChaqueServeur'; variable: string; parcours: Expression; filtres: FiltreServeur[]; corps: InstructionServeur[]; ligne: number }
+  | { type: 'PourChaqueServeur'; variable: string; parcours: Expression; filtres: FiltreServeur[]; corps: InstructionServeur[]; /** « , une par une » : chaque tour dans sa transaction. */ uneParUne?: true; ligne: number }
   /**
    * « calcul recette = somme de commande.total », « calcul deja = premier de serie ou anilist est m.id ».
    * `valeur` : la même ligne lue comme une valeur des pages, quand le nom n'est pas une donnée (« premier de reponse.liste »).
@@ -1721,7 +1721,25 @@ export type Expression =
   | TexteServeur
   | Horodatage
   | TexteCoupe
-  | FichierTexte;
+  | FichierTexte
+  | Intervalle
+  | TexteAvant;
+
+/** « de 1 a 3 » dans « pour chaque n de 1 a 3 : » : les entiers de 1 à 3. */
+export interface Intervalle {
+  type: 'Intervalle';
+  debut: Expression;
+  fin: Expression;
+  ligne: number;
+}
+
+/** « resume avant "(Source:" » : le texte avant le repère, ou tout le texte (serveur). */
+export interface TexteAvant {
+  type: 'TexteAvant';
+  valeur: Expression;
+  repere: Expression;
+  ligne: number;
+}
 
 /** « "termine" si m.status est "FINISHED" sinon "en_cours" » (serveur). */
 export interface ValeurAuChoix {

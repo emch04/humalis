@@ -96,6 +96,18 @@ public static class V
 
     public static double Arrondi(object? v, int chiffres = 0) => Math.Round(N(v), chiffres, MidpointRounding.AwayFromZero);
 
+    /// « de 1 a 3 » : les entiers du début à la fin (rien si la fin est plus petite), 10 000 au plus.
+    public static Liste Intervalle(object? debut, object? fin)
+    {
+        double a = N(debut), b = N(fin);
+        if (double.IsNaN(a) || double.IsNaN(b) || double.IsInfinity(a) || double.IsInfinity(b)) return ListeDe();
+        var bas = (int)Math.Floor(a);
+        var haut = Math.Min((int)Math.Floor(b), bas + 9_999);
+        var nombres = new List<object?>();
+        for (var n = bas; n <= haut; n++) nombres.Add((double)n);
+        return ListeDe(nombres.ToArray());
+    }
+
     public static double Hasard(object? minimum, object? maximum)
     {
         var bas = (int)Math.Ceiling(N(minimum));

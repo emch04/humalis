@@ -194,6 +194,14 @@ func arrondi(_ valeur: Double, chiffres: Int) -> Double {
     return (valeur * facteur).rounded() / facteur
 }
 
+/** « de 1 a 3 » : les entiers du début à la fin (rien si la fin est plus petite), 10 000 au plus. */
+func intervalle(_ debut: Double, _ fin: Double) -> [Double] {
+    guard debut.isFinite, fin.isFinite else { return [] }
+    let bas = Int(debut.rounded(.down))
+    let haut = min(Int(fin.rounded(.down)), bas + 9_999)
+    return bas <= haut ? (bas...haut).map { Double($0) } : []
+}
+
 func hasard(_ minimum: Double, _ maximum: Double) -> Double {
     let bas = Int(minimum.rounded())
     let haut = Int(maximum.rounded())

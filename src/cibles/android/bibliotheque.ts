@@ -127,6 +127,16 @@ fun arrondi(v: Any?, chiffres: Int = 0): Double {
     return Math.signum(n) * Math.round(Math.abs(n) * facteur) / facteur
 }
 
+/** « de 1 a 3 » : les entiers du début à la fin (rien si la fin est plus petite), 10 000 au plus. */
+fun intervalle(debut: Any?, fin: Any?): List<Any?> {
+    val a = nombre(debut)
+    val b = nombre(fin)
+    if (a.isNaN() || b.isNaN() || a.isInfinite() || b.isInfinite()) return emptyList()
+    val bas = Math.floor(a).toInt()
+    val haut = minOf(Math.floor(b).toInt(), bas + 9_999)
+    return if (bas <= haut) (bas..haut).map { it.toDouble() } else emptyList()
+}
+
 /** « hasard entre 1 et 6 » : un entier, bornes comprises. */
 fun hasard(min: Any?, max: Any?): Double {
     val bas = Math.round(nombre(min)).toInt()

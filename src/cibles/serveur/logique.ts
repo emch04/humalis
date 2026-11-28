@@ -60,6 +60,9 @@ function valeur(v: ValeurServeurRI): string {
     case 'premiers': return `premiersHumalis(${v.nombre}, ${valeur(v.liste)})`;
     case 'compte': return `compteHumalis(${valeur(v.liste)})`;
     case 'filtre': return `listeApiExterne(Refus, ${valeur(v.liste)}).filter((json_${v.identifiant}) => ${test(v.test)})`;
+    case 'filtreDonnee': return `(await s.${camel(v.donnee)}.lister({ egal: {} })).filter((${fiche(v.fiche)}) => ${test(v.test)})`;
+    case 'intervalle': return `intervalleHumalis(${valeur(v.debut)}, ${valeur(v.fin)})`;
+    case 'texteAvant': return `avantHumalis(${valeur(v.valeur)}, ${valeur(v.repere)})`;
   }
 }
 
@@ -441,7 +444,7 @@ class Ecriture {
    * personne : vrai dans une action lancée par quelqu'un (« req » existe) ; ses calculs ne lisent alors que ce
    * qu'elle pourrait lire. Sans personne (paiement, tâche), ils restent dans le groupe de la fiche créée.
    */
-  constructor(private readonly serveur: ServeurRI, private readonly groupeImpose?: { champ: string; variable: string }, private readonly personne = false) {}
+  constructor(private readonly serveur: ServeurRI, private readonly groupeImpose?: { champ: string; variable: string }, private readonly personne = false, private readonly annonce?: string) {}
 
   private groupeDe(donnee: string, variable: string): string {
     const par = this.serveur.donnees.find((d) => d.nom === donnee)?.par;
@@ -486,11 +489,18 @@ class Ecriture {
       // même temps ne calculent jamais sur la même valeur, aucune mise à jour n'est perdue.
       case 'pourChaque':
         if ('liste' in i) return `${r}for (const ${repereNom(i.variable)}json_${i.identifiant} of listeApiExterne(Refus, ${valeur(i.liste)})) {\n${this.lignes(i.corps, r + '  ')}\n${r}}`;
+        // « , une par une » : la liste est lue à part, puis chaque tour a sa transaction ; un tour fini reste écrit.
+        if (i.uneParUne) {
+          const annonce = this.annonce ? `, ${this.annonce}` : '';
+          return `${r}for (const ${repereNom(i.variable)}${fiche(i.variable)} of await enTransaction(async (s) => ${lecture('s', i.donnee, i.filtres, [], false)})) {\n${r}  const travail = nouveauTravail();\n${r}  await enTransaction(async (s) => {\n${r}    recommencer(travail);\n${this.lignes(i.corps, r + '    ')}\n${r}  });\n${r}  terminer(travail${annonce});\n${r}}`;
+        }
         return `${r}for (const ${repereNom(i.variable)}${fiche(i.variable)} of ${lecture('s', i.donnee, i.filtres, this.egalDuGroupe(i.donnee), ecritSur(i.corps, i.variable))}) {\n${this.lignes(i.corps, r + '  ')}\n${r}}`;
       case 'calcul':
         return `${r}const ${repereNom(i.nom)}l_${camel(i.nom)} = agreger(${chaine(i.operation)}, ${lecture('s', i.donnee, i.filtres, this.egalDuGroupe(i.donnee))}${i.champ !== undefined ? `, ${chaine(camel(i.champ))}` : ''});`;
-      case 'premiere':
-        return `${r}const ${repereNom(i.fiche)}${fiche(i.fiche)} = (${lecture('s', i.donnee, i.filtres, this.egalDuGroupe(i.donnee), true)})[0]!;`;
+      case 'premiere': {
+        const choisies = i.test && i.element ? `.filter((${fiche(i.element)}) => ${test(i.test)})` : '';
+        return `${r}const ${repereNom(i.fiche)}${fiche(i.fiche)} = (${lecture('s', i.donnee, i.filtres, this.egalDuGroupe(i.donnee), true)})${choisies}[0]!;`;
+      }
       case 'valeurLocale':
         return `${r}const ${repereNom(i.nom)}l_${camel(i.nom)}: unknown = ${valeur(i.valeur)};`;
       // Une valeur déjà là ne s'écrit pas : une tâche qui repasse chaque heure n'écrit que ce qui change.
@@ -983,13 +993,18 @@ export function creerPaiements<T, S>({ surConfirme, surErreur, env = process.env
 /** Les tâches : lancées seulement par demarrer.ts, jamais dans les tests. */
 export function codeTaches(serveur: ServeurRI): string {
   if (!serveur.taches?.length) return '';
-  const taches = serveur.taches.map((t) => `        {
+  const taches = serveur.taches.map((t) => {
+    // Une tâche « une par une » ouvre elle-même une transaction par tour.
+    const parTour = t.corps.some((i) => i.type === 'pourChaque' && 'donnee' in i && i.uneParUne);
+    const annonce = avecAnnonces(serveur) ? 'direct.annonce' : undefined;
+    return `        {
           nom: ${chaine(t.nom)},
-          frequence: ${JSON.stringify(t.frequence)},
-          travail: async (travail, s) => {
-${new Ecriture(serveur).lignes(t.corps, '            ')}
+          frequence: ${JSON.stringify(t.frequence)},${parTour ? '\n          parTour: true,' : ''}
+          travail: async (${parTour ? '_travail, _s, enTransaction' : 'travail, s'}) => {
+${new Ecriture(serveur, undefined, false, annonce).lignes(t.corps, '            ')}
           },
-        },`);
+        },`;
+  });
   return `      if (reclamerTache) {
         lancerTaches<typeof stockages>([
 ${taches.join('\n')}
@@ -1149,7 +1164,9 @@ export function reclamerPostgres(pool: pg.Pool): Reclamer {
 export interface Tache<S> {
   nom: string;
   frequence: Frequence;
-  travail: (travail: Travail, s: S) => Promise<void>;
+  /** « , une par une » : la tâche ouvre une transaction par tour (enTransaction), au lieu d'une seule pour tout. */
+  parTour?: true;
+  travail: (travail: Travail, s: S, enTransaction: <T>(corps: (s: S) => Promise<T>) => Promise<T>) => Promise<void>;
 }
 
 export function lancerTaches<S>(taches: Tache<S>[], reclamer: Reclamer, transaction: Transaction<S>, annoncer?: (cle: string) => void): void {
@@ -1161,15 +1178,19 @@ export function lancerTaches<S>(taches: Tache<S>[], reclamer: Reclamer, transact
         if (periode === null || !(await reclamer(tache.nom, periode))) continue;
         prise = periode;
         const travail = nouveauTravail();
-        await transaction((s) => {
-          recommencer(travail);
-          return tache.travail(travail, s);
-        });
+        if (tache.parTour) await tache.travail(travail, undefined as S, transaction);
+        else {
+          await transaction((s) => {
+            recommencer(travail);
+            return tache.travail(travail, s, transaction);
+          });
+        }
         terminer(travail, annoncer);
       } catch (erreur) {
         // Un réglage qui manque (« réglez « DEEPL_CLE » dans l'environnement ») ne se règle pas en une minute : la tâche
         // attend sa prochaine période, au lieu d'écrire la même erreur chaque minute.
-        const reglage = erreur instanceof Error && erreur.message.includes('réglez « ');
+        // Une tâche « une par une » a déjà écrit ses tours réussis : elle reprend à sa prochaine période.
+        const reglage = tache.parTour === true || (erreur instanceof Error && erreur.message.includes('réglez « '));
         console.error('La tâche « ' + tache.nom + ' » a échoué' + (prise !== null ? (reglage ? ' : elle reprendra à sa prochaine période' : ' : elle sera retentée dans une minute') : '') + ' :', erreur instanceof Error ? erreur.message : erreur);
         // Rien n'a été fait (la transaction est annulée) : la période revient, pour un nouvel essai tant qu'elle dure.
         if (prise !== null && !reglage) await reclamer.rendre?.(tache.nom, prise).catch(() => undefined);

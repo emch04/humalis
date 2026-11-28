@@ -1758,6 +1758,19 @@ page "products" :
 
 `pour chaque … dans …` means "for each … in …".
 
+### Counting from 1 to N
+
+```humalis
+page "volumes" :
+    variable volumes = 4
+    titre "Volumes"
+    pour chaque n de 1 a volumes :
+        texte "Volume {n}"
+```
+
+`de 1 a volumes` gives the integers from start to end, end included; nothing when the end is
+smaller. A loop stops at 10,000 rounds (on the server, beyond that, the action is refused).
+
 ### Adding, removing, counting
 
 ```humalis
@@ -2958,6 +2971,14 @@ serveur "catalogue" :
   `m.staff.edges.node` reads the field of each item. In a text, a list reads "a, b, c".
 - `si x est "texte"` compares without "égal à". `42` and `"42"` are equal on the server.
 - An API answering 429 (too many requests): the server waits as asked, one minute at most, once.
+- `resume avant "(Source:"` keeps the text before the marker (the whole text when it is absent).
+- `serie dont …` and `calcul manga = premier de serie dont cle_anime commence par cle`: as in a page, a
+  bare name is a field of the record; another name refers to a value computed above. `premier de …
+  dont …` gives a record you can change afterwards.
+- `pour chaque n de avant a apres - 1 :` counts from one number to another.
+- `pour chaque s dans serie ou a_traduire est vrai, une par une :` (the only loop of a task): each round
+  has its own transaction. When a round fails (an API at its quota), finished rounds stay written and
+  the task resumes at its next period.
 
 A task can call a route of a project source: its key stays in the `.env`.
 

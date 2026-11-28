@@ -17,7 +17,7 @@ import { champFichier, regleFichier } from '../../cibles/serveur/fichiers.js';
 import { ecrireTaille } from '../../analyse/fichiers.js';
 import { extensionDe, indexer, LIMITE_FICHIERS_MACHINE, lireChamp, lireFormulaire, nomPropre, nouvelleCle, presenter, servir, servirPage, typeDeLExtension, type FichierRange } from './fichiers.js';
 import { champApiExterne, listeApiExterne, type lireApiExterne } from '../../cibles/serveur/api-externe.js';
-import { adresseHumalis, compteHumalis, coupeHumalis, egalHumalis, horodatageHumalis, operationTexteHumalis, premierHumalis, premiersHumalis, remplacerHumalis, secoursHumalis, tableHumalis, texteHumalis } from '../../cibles/serveur/valeurs-serveur.js';
+import { adresseHumalis, avantHumalis, intervalleHumalis, compteHumalis, coupeHumalis, egalHumalis, horodatageHumalis, operationTexteHumalis, premierHumalis, premiersHumalis, remplacerHumalis, secoursHumalis, tableHumalis, texteHumalis } from '../../cibles/serveur/valeurs-serveur.js';
 import { API_EXTERNE_INDISPONIBLE, APPEL_SERVICE_INDISPONIBLE, limitesDuServeur, MESSAGE_SERVICE_INDISPONIBLE, type Limite } from './limites.js';
 
 export interface Requete {
@@ -315,6 +315,17 @@ export class ServeurMemoire {
     if (!tache) return { ok: false, erreur: `la tâche « ${nom} » n'existe pas` };
     const travail = nouveauTravail();
     try {
+      // « , une par une » : chaque tour dans sa transaction ; un tour fini reste écrit si un suivant échoue.
+      const [seule] = tache.corps;
+      if (tache.corps.length === 1 && seule.type === 'pourChaque' && 'donnee' in seule && seule.uneParUne) {
+        const fiches = await this.transactions.executer(async () => this.lecture(seule.donnee, seule.filtres, { fiches: new Map(), locaux: new Map(), travail }));
+        for (const fiche of fiches) {
+          const duTour = nouveauTravail();
+          await this.transactions.executer(() => this.jouer(seule.corps, { fiches: new Map([[seule.variable, fiche]]), locaux: new Map(), travail: duTour }));
+          this.terminer(duTour);
+        }
+        return { ok: true };
+      }
       await this.transactions.executer(() => this.jouer(tache.corps, { fiches: new Map(), locaux: new Map(), travail }));
       this.terminer(travail);
       return { ok: true };
@@ -382,6 +393,9 @@ export class ServeurMemoire {
         e.locaux.set(v.identifiant, element);
         return this.test(v.test, e);
       });
+      case 'filtreDonnee': return this.stock(v.donnee).lister({ egal: {} }).filter((fiche) => this.test(v.test, { ...e, fiches: new Map(e.fiches).set(v.fiche, fiche) }));
+      case 'intervalle': return intervalleHumalis(this.valeur(v.debut, e), this.valeur(v.fin, e));
+      case 'texteAvant': return avantHumalis(this.valeur(v.valeur, e), this.valeur(v.repere, e));
     }
   }
   private test(t: TestServeurRI, e: Contexte): boolean {
@@ -450,7 +464,8 @@ export class ServeurMemoire {
         return;
       }
       case 'premiere': {
-        const trouvee = this.lecture(i.donnee, i.filtres, e, this.egalDuGroupe(i.donnee, e))[0];
+        const lues = this.lecture(i.donnee, i.filtres, e, this.egalDuGroupe(i.donnee, e));
+        const trouvee = i.test && i.element ? lues.find((fiche) => this.test(i.test!, { ...e, fiches: new Map(e.fiches).set(i.element!, fiche) })) : lues[0];
         if (trouvee) e.fiches.set(i.fiche, trouvee);
         else e.fiches.delete(i.fiche);
         return;

@@ -1395,7 +1395,10 @@ function traduireValeur(expression: Expression, analyse: ResultatAnalyse): Valeu
     case 'Horodatage':
     case 'TexteCoupe':
     case 'FichierTexte':
+    case 'TexteAvant':
       return { type: 'rien' };
+    case 'Intervalle':
+      return { type: 'intervalle', debut: valeur(expression.debut), fin: valeur(expression.fin) };
     case 'Liste':
       return { type: 'liste', elements: expression.elements.map((e) => valeur(e)) };
     case 'Reference': {

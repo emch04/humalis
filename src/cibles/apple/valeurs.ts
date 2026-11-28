@@ -305,6 +305,8 @@ export class Valeurs {
         return { code: String(valeur.valeur), type: BOOLEEN, opt: false };
       case 'liste':
         return this.liste(valeur, attendu);
+      case 'intervalle':
+        return { code: `intervalle(${this.nombre(valeur.debut)}, ${this.nombre(valeur.fin)})`, type: { genre: 'liste', de: NOMBRE }, opt: false };
       case 'variable':
         return this.variable(valeur.nom);
       case 'champ': {

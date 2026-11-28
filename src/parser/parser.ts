@@ -3468,8 +3468,8 @@ function analyserBoucle(flux: FluxTokens): Boucle {
   const debut = flux.avancer();
   flux.attendre('MOT_CLE', 'chaque', '« chaque » après « pour »');
   const { nom: variable } = flux.attendreNom('le nom de la variable de boucle');
-  flux.attendre('MOT_CLE', 'dans', '« dans » suivi de la liste à parcourir');
-  const liste = analyserExpression(flux);
+  // « pour chaque n de 1 a 3 : » (« de » et « a » sont des petits mots écartés) : les entiers de 1 à 3.
+  const liste = flux.liaisonA(0)?.valeur === 'de' && !flux.verifier('MOT_CLE', 'dans') ? analyserIntervalle(flux) : (flux.attendre('MOT_CLE', 'dans', '« dans » suivi de la liste à parcourir, ou « de 1 a 3 »'), analyserExpression(flux));
   // « avec deplacement » : chaque élément peut être pris et déplacé. « avec animation » : les lignes glissent quand la liste change.
   let deplacement = false;
   let animation = false;
@@ -3496,6 +3496,15 @@ function analyserBoucle(flux: FluxTokens): Boucle {
     corps,
     ligne: debut.ligne,
   };
+}
+
+/** « de 1 a 3 », « de avant a apres - 1 » (le « de » est déjà écarté) : le début, puis la fin après « a ». */
+export function analyserIntervalle(flux: FluxTokens): Expression {
+  const ligne = flux.actuel().ligne;
+  const debut = analyserExpression(flux);
+  if (flux.liaisonA(0)?.valeur !== 'a' && !estLeMot(flux.actuel(), 'a')) throw new ErreurSyntaxique('on écrit : pour chaque n de 1 a 3 : (le début, « a », puis la fin)', ligne);
+  if (estLeMot(flux.actuel(), 'a')) flux.avancer();
+  return { type: 'Intervalle', debut, fin: analyserExpression(flux), ligne };
 }
 
 /** Un calcul : des termes séparés par + ou -, de gauche à droite. */
@@ -3692,6 +3701,11 @@ function analyserFacteurSeul(flux: FluxTokens): Expression {
 
   // « produits dont prix est inferieur a 20000 » (décision L4).
   let valeur = analyserValeur(flux);
+  // « resume avant "(Source:" » : le texte avant le repère (serveur).
+  if (estLeMot(flux.actuel(), 'avant') && flux.regarder(1).type === 'CHAINE') {
+    flux.avancer();
+    return { type: 'TexteAvant', valeur, repere: analyserValeur(flux), ligne: token.ligne };
+  }
   // « resume coupe a 2000 caracteres » (« a » est écarté) : au plus N caractères (serveur).
   if (estLeMot(flux.actuel(), 'coupe') && flux.regarder(1).type === 'NOMBRE' && estLeMot(flux.regarder(2), 'caracteres')) {
     flux.avancer();

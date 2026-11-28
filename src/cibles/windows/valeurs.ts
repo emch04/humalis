@@ -78,6 +78,8 @@ export class ExpressionsCs {
         return '(object?)null';
       case 'liste':
         return `V.ListeDe(${v.elements.map((e) => this.expr(e)).join(', ')})`;
+      case 'intervalle':
+        return `V.Intervalle(${this.expr(v.debut)}, ${this.expr(v.fin)})`;
       case 'variable':
         return this.variable(v.nom);
       case 'champ': {

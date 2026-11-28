@@ -216,7 +216,13 @@ export type ValeurServeurRI =
   | { genre: 'premiers'; nombre: number; liste: ValeurServeurRI }
   | { genre: 'compte'; liste: ValeurServeurRI }
   /** « reponse.data dont type est "MANGA" » : les éléments qui vérifient le test, lu sur chacun (identifiant de l'élément). */
-  | { genre: 'filtre'; liste: ValeurServeurRI; identifiant: number; test: TestServeurRI };
+  | { genre: 'filtre'; liste: ValeurServeurRI; identifiant: number; test: TestServeurRI }
+  /** « serie dont cle est "x" » : les fiches de la donnée qui vérifient le test (chacune lue sous le nom `fiche`). */
+  | { genre: 'filtreDonnee'; donnee: string; fiche: string; test: TestServeurRI }
+  /** « de 1 a 3 » : les entiers du début à la fin, 10 000 au plus. */
+  | { genre: 'intervalle'; debut: ValeurServeurRI; fin: ValeurServeurRI }
+  /** « resume avant "(Source:" » : le texte avant le repère, ou tout le texte. */
+  | { genre: 'texteAvant'; valeur: ValeurServeurRI; repere: ValeurServeurRI };
 
 export interface FiltreServeurRI {
   champ: string;
@@ -274,10 +280,10 @@ type InstructionServeurSeule =
     champs: { nom: string; valeur: ValeurServeurRI }[]; variable: string; identifiant: number;
   }
   | ({ type: 'pourChaque'; variable: string; corps: InstructionServeurRI[] } &
-    ({ donnee: string; filtres: FiltreServeurRI[] } | { liste: ValeurServeurRI; identifiant: number }))
+    ({ donnee: string; filtres: FiltreServeurRI[]; /** « , une par une » : chaque tour dans sa transaction. */ uneParUne?: true } | { liste: ValeurServeurRI; identifiant: number }))
   | { type: 'calcul'; nom: string; operation: string; donnee: string; champ?: string; filtres: FiltreServeurRI[] }
   /** « calcul deja = premier de serie ou anilist est m.id » : une fiche de la donnée, ou rien. */
-  | { type: 'premiere'; fiche: string; donnee: string; filtres: FiltreServeurRI[] }
+  | { type: 'premiere'; fiche: string; donnee: string; filtres: FiltreServeurRI[]; /** « premier de serie dont … » : le test, lu sur chaque fiche sous le nom `element`. */ test?: TestServeurRI; element?: string }
   /** « calcul statut = … » : une valeur locale. */
   | { type: 'valeurLocale'; nom: string; valeur: ValeurServeurRI }
   | { type: 'changer'; fiche: string; donnee: string; champ: string; valeur: ValeurServeurRI }
@@ -1120,6 +1126,8 @@ export type Valeur =
   | { type: 'arrondi'; valeur: Valeur; chiffres?: number }
   /** « hasard entre 1 et 6 » : un entier, bornes comprises. */
   | { type: 'hasard'; minimum: Valeur; maximum: Valeur }
+  /** « de 1 a 3 » : les entiers du début à la fin (rien si la fin est plus petite), 10 000 au plus. */
+  | { type: 'intervalle'; debut: Valeur; fin: Valeur }
   /** « aujourd'hui », « maintenant », « … plus 3 jours », « jours entre … et … » : des dates en texte (AAAA-MM-JJ). */
   | { type: 'dateDuJour'; maintenant: boolean }
   | { type: 'dateDecalee'; date: Valeur; nombre: Valeur; unite: 'jours' | 'semaines' | 'mois'; signe: 1 | -1 }

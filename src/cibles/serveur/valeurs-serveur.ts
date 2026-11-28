@@ -71,6 +71,23 @@ export const premierHumalis = (liste: unknown): unknown => (Array.isArray(liste)
 export const premiersHumalis = (nombre: number, liste: unknown): unknown[] => (Array.isArray(liste) ? liste.slice(0, Math.max(0, nombre)) : []);
 export const compteHumalis = (liste: unknown): number => (Array.isArray(liste) ? liste.length : 0);
 
+/** « de 1 a 3 » : les entiers du début à la fin (rien si la fin est plus petite) ; plus de 10 000 tours est refusé. */
+export const intervalleHumalis = (debut: unknown, fin: unknown): number[] => {
+  const bas = Math.floor(Number(debut));
+  const haut = Math.floor(Number(fin));
+  if (!Number.isFinite(bas) || !Number.isFinite(haut) || haut < bas) return [];
+  if (haut - bas + 1 > 10_000) throw new Error(`« de ${bas} a ${haut} » ferait plus de 10 000 tours : une boucle ne doit pas figer le serveur.`);
+  return Array.from({ length: haut - bas + 1 }, (_, i) => bas + i);
+};
+
+/** « resume avant "(Source:" » : le texte avant le repère, sans les espaces de la fin ; tout le texte s'il n'y est pas. */
+export const avantHumalis = (valeur: unknown, repere: unknown): string => {
+  const texte = valeur === null || valeur === undefined ? '' : String(valeur);
+  const marque = repere === null || repere === undefined ? '' : String(repere);
+  const place = marque === '' ? -1 : texte.indexOf(marque);
+  return place < 0 ? texte : texte.slice(0, place).trimEnd();
+};
+
 /** L'égalité du serveur : 42 et "42" sont égaux (une API rend souvent ses identifiants en texte). */
 export const egalHumalis = (a: unknown, b: unknown): boolean =>
   a === b || (((typeof a === 'number' && typeof b === 'string') || (typeof a === 'string' && typeof b === 'number')) && String(a).trim() !== '' && String(a).trim() === String(b).trim());
@@ -96,5 +113,7 @@ export const premiersHumalis: (nombre: number, liste: unknown) => unknown[] = ${
 export const compteHumalis: (liste: unknown) => number = ${compteHumalis.toString()};
 export const egalHumalis: (a: unknown, b: unknown) => boolean = ${egalHumalis.toString()};
 export const adresseHumalis: (morceaux: ({ texte: string } | { valeur: unknown })[]) => string = ${adresseHumalis.toString()};
+export const intervalleHumalis: (debut: unknown, fin: unknown) => number[] = ${intervalleHumalis.toString()};
+export const avantHumalis: (valeur: unknown, repere: unknown) => string = ${avantHumalis.toString()};
 `;
 }

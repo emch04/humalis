@@ -463,7 +463,7 @@ describe('« par defaut "…" » : une valeur que le client peut changer', () =>
 describe('une tâche à qui il manque un réglage', () => {
   it('attend sa prochaine période au lieu de réessayer chaque minute', async () => {
     const { LOGIQUE } = await import('../src/cibles/serveur/logique.js');
-    expect(LOGIQUE).toContain("const reglage = erreur instanceof Error && erreur.message.includes('réglez « ');");
+    expect(LOGIQUE).toContain("erreur instanceof Error && erreur.message.includes('réglez « ')");
     expect(LOGIQUE).toContain('if (prise !== null && !reglage) await reclamer.rendre?.(tache.nom, prise)');
   });
 });

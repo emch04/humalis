@@ -2319,6 +2319,7 @@ class AnalysePage {
       case 'Horodatage':
       case 'TexteCoupe':
       case 'FichierTexte':
+      case 'TexteAvant':
         this.erreur(`${DECRIRE_VALEUR_SERVEUR[expression.type]} s’écrit sur le serveur (une tâche, une action ou un message reçu), pas dans une page.`, expression.ligne);
         return INCONNU;
       case 'Appel':
@@ -2369,6 +2370,14 @@ class AnalysePage {
       case 'TestValeur':
         this.comparaison(expression.test);
         return BOOLEEN;
+      // « pour chaque n de 1 a 3 » : une liste d'entiers ; ses bornes sont des nombres.
+      case 'Intervalle': {
+        for (const borne of [expression.debut, expression.fin]) {
+          const type = this.typeDe(borne);
+          if (estConnu(type) && type.genre !== 'nombre') this.erreur(`« de … a … » va d'un nombre à un autre ; ${decrire(borne)} est ${decrireType(type)}.`, expression.ligne);
+        }
+        return { genre: 'liste', de: NOMBRE };
+      }
       case 'Arrondi':
       case 'Hasard': {
         const valeurs = expression.type === 'Arrondi' ? [expression.valeur] : [expression.minimum, expression.maximum];
@@ -3541,7 +3550,7 @@ function habillageDe(texteLu: string): { chemin: string; devise?: FormatDevise; 
 }
 
 /** Le nom des valeurs propres au serveur, pour dire qu'elles ne vont pas dans une page. */
-const DECRIRE_VALEUR_SERVEUR: Record<'ValeurAuChoix' | 'ValeurDeSecours' | 'TableLue' | 'TexteServeur' | 'Horodatage' | 'TexteCoupe' | 'FichierTexte', string> = {
+const DECRIRE_VALEUR_SERVEUR: Record<'ValeurAuChoix' | 'ValeurDeSecours' | 'TableLue' | 'TexteServeur' | 'Horodatage' | 'TexteCoupe' | 'FichierTexte' | 'TexteAvant', string> = {
   ValeurAuChoix: '« … si … sinon … »',
   ValeurDeSecours: '« … sinon … »',
   TableLue: 'la lecture d’une table',
@@ -3549,4 +3558,5 @@ const DECRIRE_VALEUR_SERVEUR: Record<'ValeurAuChoix' | 'ValeurDeSecours' | 'Tabl
   Horodatage: '« jour de l’horodatage » ou « heure de l’horodatage »',
   TexteCoupe: '« coupe a … caracteres »',
   FichierTexte: '« le fichier "…" »',
+  TexteAvant: '« … avant "…" »',
 };

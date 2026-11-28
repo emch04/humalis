@@ -113,6 +113,11 @@ class Traduction {
   private prochainIdentifiant = 0;
   /** L'élément lu par un « dont » en cours : ses champs se nomment seuls (« prix est inferieur a 10 »). */
   private elementDont: number | undefined;
+  /** « serie dont cle est "x" » : la fiche lue par le « dont » sur une donnée, ses champs se nomment seuls. */
+  private elementFiche: { nom: string; donnee: Donnee } | undefined;
+  private prochainElement = 0;
+  /** « , une par une » n'est permis que sur la boucle seule d'une tâche. */
+  permetUneParUne = false;
 
   private lierValeur(nom: string, portee: Portee): number {
     const identifiant = ++this.prochainIdentifiant;
@@ -197,12 +202,19 @@ class Traduction {
       case 'Calcul':
         return { genre: 'calcul', operateur: e.operateur, gauche: this.valeur(e.gauche, portee), droite: this.valeur(e.droite, portee) };
       case 'Reference': {
+        // Dans « serie dont cle est "x" », un nom seul qui est un champ de la donnée désigne ce champ.
+        if (this.elementFiche && (simplifier(e.nom) === 'id' || champDe(this.elementFiche.donnee, e.nom))) return this.acces(this.elementFiche.nom, e.nom, portee, e.ligne);
         const identifiant = this.libres.get(e.nom);
         if (identifiant !== undefined) return { genre: 'libre', identifiant };
         if (simplifier(e.nom) === 'aujourdhui') return { genre: 'aujourdhui' };
         if (this.locaux.has(e.nom)) return { genre: 'local', nom: e.nom };
         if (portee.has(e.nom)) return { genre: 'fiche', fiche: e.nom };
         if (this.elementDont !== undefined) return { genre: 'acces', objet: { genre: 'libre', identifiant: this.elementDont }, champ: e.nom };
+        if (this.elementFiche) {
+          const champs = this.elementFiche.donnee.champs.map((c) => c.nom);
+          this.erreur(`« ${e.nom} » n'est ni un champ de « ${this.elementFiche.donnee.nom} » ni une valeur ici. Champs : ${champs.join(', ')}.${proposerNom(e.nom, [...champs, ...this.locaux])}`, e.ligne);
+          return vide;
+        }
         break;
       }
       case 'DateDuJour':
@@ -247,7 +259,16 @@ class Traduction {
         return { genre: 'premiers', nombre: e.nombre.valeur, liste: this.valeur(e.liste, portee) };
       case 'Compte':
         return { genre: 'compte', liste: this.valeur(e.liste, portee) };
+      case 'Intervalle':
+        return { genre: 'intervalle', debut: this.valeur(e.debut, portee), fin: this.valeur(e.fin, portee) };
+      case 'TexteAvant':
+        return { genre: 'texteAvant', valeur: this.valeur(e.valeur, portee), repere: this.valeur(e.repere, portee) };
       case 'Filtre': {
+        const surDonnee = this.donneeDuDont(e.liste, portee);
+        if (surDonnee) {
+          const { fiche, test } = this.testSurFiche(surDonnee, e.test, portee);
+          return { genre: 'filtreDonnee', donnee: surDonnee.nom, fiche, test };
+        }
         const liste = this.valeur(e.liste, portee);
         const identifiant = ++this.prochainIdentifiant;
         const avant = this.elementDont;
@@ -380,6 +401,25 @@ class Traduction {
     return { route, donnee };
   }
 
+  /** « serie dont … » : le nom seul d'une donnée du serveur (et non d'une valeur du même nom). */
+  private donneeDuDont(liste: Expression, portee: Portee): Donnee | undefined {
+    if (liste.type !== 'Reference' || this.libres.has(liste.nom) || this.locaux.has(liste.nom) || portee.has(liste.nom)) return undefined;
+    return this.serveur.donnees.find((d) => d.nom === liste.nom && !d.comptes);
+  }
+
+  /** Le test d'un « dont » sur une donnée, lu sur chaque fiche sous un nom à elle. */
+  private testSurFiche(donnee: Donnee, t: Test, portee: Portee): { fiche: string; test: TestServeurRI } {
+    const fiche = `dont_${++this.prochainElement}`;
+    const ici = new Map(portee).set(fiche, donnee);
+    const avant = this.elementFiche;
+    this.elementFiche = { nom: fiche, donnee };
+    try {
+      return { fiche, test: this.test(t, ici) };
+    } finally {
+      this.elementFiche = avant;
+    }
+  }
+
   /** Un nom de calcul : une seule fois par bloc, et jamais celui d'une fiche ou d'une valeur déjà là. */
   private declarerLocal(nom: string, portee: Portee, ligne: number): void {
     if (this.locaux.has(nom) || this.libres.has(nom) || portee.has(nom)) this.erreur(`« ${nom} » existe déjà ici : donnez un autre nom à ce calcul.`, ligne);
@@ -471,6 +511,7 @@ class Traduction {
       case 'SiServeur':
         return { type: 'si', test: this.test(i.test, portee), alors: this.corps(i.alors, portee), sinon: this.corps(i.sinon, portee) };
       case 'PourChaqueServeur': {
+        if (i.uneParUne && !this.permetUneParUne) this.erreur('« une par une » s’écrit sur la boucle seule d’une tâche, qui parcourt une donnée : chaque fiche y est écrite dès que son tour est fini.', i.ligne);
         const nom = i.parcours.type === 'Reference' ? i.parcours.nom : undefined;
         const donnee = this.serveur.donnees.find((d) => d.nom === nom && !d.comptes);
         if (!donnee) {
@@ -484,9 +525,22 @@ class Traduction {
           return { type: 'pourChaque', variable: i.variable, liste, identifiant, corps: this.corps(i.corps, portee, { variable: i.variable, identifiant }) };
         }
         const filtres = this.filtres(i.filtres, donnee, portee, i.ligne);
-        return { type: 'pourChaque', variable: i.variable, donnee: donnee.nom, filtres, corps: this.corps(i.corps, portee, { variable: i.variable, donnee }) };
+        const uneParUne = i.uneParUne && this.permetUneParUne;
+        this.permetUneParUne = false;
+        return { type: 'pourChaque', variable: i.variable, donnee: donnee.nom, filtres, corps: this.corps(i.corps, portee, { variable: i.variable, donnee }), ...(uneParUne ? { uneParUne: true as const } : {}) };
       }
       case 'ValeurServeur': {
+        // « calcul manga = premier de serie dont … » : une fiche de la donnée, qu'on peut changer ensuite.
+        if (i.valeur.type === 'Premier' && i.valeur.liste.type === 'Filtre') {
+          const donnee = this.donneeDuDont(i.valeur.liste.liste, portee);
+          if (donnee) {
+            const { fiche: element, test } = this.testSurFiche(donnee, i.valeur.liste.test, portee);
+            this.declarerLocal(i.nom, portee, i.ligne);
+            this.locaux.delete(i.nom);
+            portee.set(i.nom, donnee);
+            return { type: 'premiere', fiche: i.nom, donnee: donnee.nom, filtres: [], test, element };
+          }
+        }
         const valeur = this.valeur(i.valeur, portee);
         this.declarerLocal(i.nom, portee, i.ligne);
         return { type: 'valeurLocale', nom: i.nom, valeur };
@@ -701,7 +755,11 @@ export function traduireResume(resume: ResumeServeur, serveur: Serveur, erreur: 
 }
 
 export function traduireTache(tache: TachePlanifiee, serveur: Serveur, erreur: Erreur): InstructionServeurRI[] {
-  return new Traduction(serveur, erreur, false).corps(tache.corps, new Map());
+  const traduction = new Traduction(serveur, erreur, false);
+  // « , une par une » : la boucle seule de la tâche, sur une donnée.
+  const [seule] = tache.corps;
+  traduction.permetUneParUne = tache.corps.length === 1 && seule.type === 'PourChaqueServeur' && seule.uneParUne === true && seule.parcours.type === 'Reference' && serveur.donnees.some((d) => d.nom === (seule.parcours as { nom: string }).nom && !d.comptes);
+  return traduction.corps(tache.corps, new Map());
 }
 
 /** « quand le serveur "commandes" signale "commande-validee" avec c : » : la fiche reçue a la donnée signalée. */

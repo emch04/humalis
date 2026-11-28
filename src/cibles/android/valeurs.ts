@@ -44,6 +44,8 @@ export class Valeurs {
         return 'null';
       case 'liste':
         return `listOf<Any?>(${v.elements.map((e) => this.x(e)).join(', ')})`;
+      case 'intervalle':
+        return `intervalle(${this.x(v.debut)}, ${this.x(v.fin)})`;
       case 'variable':
         return this.variable(v.nom);
       case 'champ': {

@@ -14,7 +14,7 @@ const RESERVES = new Set([
   'property', 'receiver', 'set', 'setparam', 'value', 'where', 'it', 'Unit', 'Any',
   // Ce que chaque page déclare, et les fonctions de la bibliothèque d'aide : une variable de ce nom les cacherait.
   'nav', 'portee', 'contexte', 'scope', 'raison', 'texte', 'nombre', 'vrai', 'liste', 'champ', 'fiche', 'plus', 'egal', 'comparer',
-  'estVide', 'longueur', 'contient', 'dans', 'somme', 'moyenne', 'minimum', 'maximum', 'arrondi', 'hasard', 'trier', 'grouper',
+  'estVide', 'longueur', 'contient', 'dans', 'somme', 'moyenne', 'minimum', 'maximum', 'arrondi', 'hasard', 'intervalle', 'trier', 'grouper',
   'premier', 'premiers', 'champs', 'remplacer', 'identifiant', 'accorder', 'formaterNombre', 'formaterArgent', 'formaterDate',
   'formaterDateLongue', 'formaterDepuis', 'formaterEnLettres', 'formaterTaille', 'avecMajuscule', 'initialesDe', 'dateDuJour',
   'enregistrerMedia', 'scannerDocument', 'recadrerPhoto', 'maintenant', 'decalerDate', 'joursEntre', 'copier', 'partager', 'confirmer', 'ouvrirExterne', 'avecChamp', 'sansPremier',

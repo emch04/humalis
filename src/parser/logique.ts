@@ -5,7 +5,7 @@
 import { estMot } from './miseEnPage.js';
 import { FluxTokens } from './fluxTokens.js';
 import { ErreurSyntaxique } from './erreurs.js';
-import { chaqueLigne, commenceUneValeur, estLeMot, analyserOperande, analyserExpression, analyserTestCombine, analyserCreationLiee, analyserEnvoiEmail, analyserEnvoiNotification, analyserTypeChamp } from './parser.js';
+import { chaqueLigne, commenceUneValeur, estLeMot, analyserIntervalle, analyserOperande, analyserExpression, analyserTestCombine, analyserCreationLiee, analyserEnvoiEmail, analyserEnvoiNotification, analyserTypeChamp } from './parser.js';
 import type { ActionServeur, DocumentServeur, Expression, FiltreServeur, FrequenceTache, InstructionServeur, OperationCalcul, Qui, ResumeServeur, TableServeur, TachePlanifiee, TypeChamp } from './ast.js';
 
 /** « faire "rembourser" sur commande : » (le « qui » et « peut » sont déjà lus). */
@@ -461,12 +461,23 @@ function analyserInstructionServeur(flux: FluxTokens): InstructionServeur {
     if (!estLeMot(flux.actuel(), 'chaque')) throw new ErreurSyntaxique(`on écrit : ${exemple}`, ligne);
     flux.avancer();
     const variable = flux.attendreNom('le nom de chaque élément').nom;
-    if (!estLeMot(flux.actuel(), 'dans')) throw new ErreurSyntaxique(`on écrit : ${exemple}`, ligne);
-    flux.avancer();
-    const parcours = analyserExpression(flux);
-    const filtres = filtresOptionnels(flux);
+    // « pour chaque n de 1 a 3 : » : les entiers de 1 à 3.
+    const intervalle = flux.liaisonA(0)?.valeur === 'de' && !estLeMot(flux.actuel(), 'dans');
+    if (!intervalle && !estLeMot(flux.actuel(), 'dans')) throw new ErreurSyntaxique(`on écrit : ${exemple}`, ligne);
+    if (!intervalle) flux.avancer();
+    const parcours = intervalle ? analyserIntervalle(flux) : analyserExpression(flux);
+    const filtres = intervalle ? [] : filtresOptionnels(flux);
+    // « …, une par une : » : chaque tour est écrit dès qu'il est fini.
+    let uneParUne = false;
+    if (flux.accepter('PONCTUATION', ',')) {
+      // « une » est un petit mot : le flux peut l'avoir écarté.
+      const une = () => (estLeMot(flux.actuel(), 'une') ? (flux.avancer(), true) : flux.liaisonA(0)?.valeur === 'une');
+      const lu = une() && estLeMot(flux.actuel(), 'par') && (flux.avancer(), une());
+      if (!lu) throw new ErreurSyntaxique('après la virgule, on écrit « une par une » : pour chaque s dans serie ou a_traduire est vrai, une par une :', ligne);
+      uneParUne = true;
+    }
     flux.attendre('PONCTUATION', ':', 'deux-points à la fin de « pour chaque »');
-    return { type: 'PourChaqueServeur', variable, parcours, filtres, corps: analyserCorpsServeur(flux), ligne };
+    return { type: 'PourChaqueServeur', variable, parcours, filtres, corps: analyserCorpsServeur(flux), ...(uneParUne ? { uneParUne: true as const } : {}), ligne };
   }
   if (estLeMot(debut, 'calcul')) return analyserCalculServeur(flux, ligne);
   if (estLeMot(debut, 'changer')) {
