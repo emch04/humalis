@@ -1490,8 +1490,8 @@ function codeCreationServices(serveur: ServeurRI): string {
   return `  // Plusieurs services : appels signés, boîte d'envoi et messages reçus (voir src/humalis/services.ts).
   stockages.humalisBoite ??= creerStockageMemoire();
   stockages.humalisRecus ??= creerStockageMemoire();
-  const receveurs: Record<string, (corps: Record<string, unknown>, id: string) => Promise<void>> = {
-${codeReceveurs(serveur)}  };
+  // Remplis plus bas, à côté des fonctions qui complètent une fiche créée (un message reçu peut en créer une).
+  const receveurs: Record<string, (corps: Record<string, unknown>, id: string) => Promise<void>> = {};
   const services: Services | undefined = reglagesServices
     ? creerServices({
         ...reglagesServices,
@@ -2090,7 +2090,10 @@ ${google}${avecSecurite(serveur) ? codeRoutesSecurite(serveur) : ''}
       };
       app.use('/auth/cles', authMiddleware, authorizeAdmin, csrfMiddleware, coffre ? coffre.routes(authorizeAdmin) : coffreFerme);
 
-${avecCache(serveur) ? "      // Une écriture (action, paiement, message d'un autre service) attend, avant de répondre, les vidages du cache qu'elle a lancés.\n      app.use(cacheHumalis.ecriture());\n" : ''}${avecIa(serveur) ? routeIa(serveur) : ''}${avecNotifications(serveur) ? ROUTES_APPAREILS : ''}${codeCompleter(serveur)}${comptes ? codeRoutesComptes(serveur, adresseApi, (a) => `route${pascal(a)}`) : ''}${routes}${codePasserelles(serveur)}
+${avecCache(serveur) ? "      // Une écriture (action, paiement, message d'un autre service) attend, avant de répondre, les vidages du cache qu'elle a lancés.\n      app.use(cacheHumalis.ecriture());\n" : ''}${avecIa(serveur) ? routeIa(serveur) : ''}${avecNotifications(serveur) ? ROUTES_APPAREILS : ''}${codeCompleter(serveur)}${serveur.projet ? `      // Les messages reçus des autres services : ici, ils voient les fonctions qui complètent une fiche créée.
+      Object.assign(receveurs, {
+${codeReceveurs(serveur)}      } satisfies typeof receveurs);
+` : ''}${comptes ? codeRoutesComptes(serveur, adresseApi, (a) => `route${pascal(a)}`) : ''}${routes}${codePasserelles(serveur)}
 ${fidelite}${avecPaiements(serveur) ? codeSurPaiement(serveur) : ''}${codeTaches(serveur)}${montageTempsReel}      // Une erreur venue d'une ligne Humalis est écrite avec cette ligne dans le journal.
       app.use((erreur: unknown, req: express.Request, _res: express.Response, next: express.NextFunction) => { journaliserErreur(erreur, \`\${req.method} \${req.path}\`); next(erreur); });
 ${serveur.captureErreurs ? "      app.use((erreur: unknown, req: express.Request, _res: express.Response, next: express.NextFunction) => { void rapporterErreur(erreur, req.path); next(erreur); });\n" : ''}      // Le dernier avant la réponse d'erreur.

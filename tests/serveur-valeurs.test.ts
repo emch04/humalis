@@ -511,3 +511,52 @@ describe('signaler une fiche trouvée par « premier de … »', () => {
     expect(genererProjetServeur(bibliotheque, { nom: 'b', source: 'b.humalis' }).get('src/serveur.ts')).toMatch(/"catalogue\|sortie": async \(corps, id\) => \{[\s\S]*?for \(const [\s\S]*?s\.rappel\.lister[\s\S]*?s\.alerte\.creer/);
   });
 });
+
+describe('un message reçu qui crée une fiche avec un champ « au depart »', () => {
+  it('le service produit se construit : la fonction qui complète la fiche est visible du message', () => {
+    const projet = programme(
+      'serveur "comptes" :',
+      '>roles lecteur',
+      '',
+      'serveur "catalogue" :',
+      '>comptes du serveur "comptes"',
+      '>donnee sortie :',
+      '>>serie : texte',
+      '>route "sorties" :',
+      '>>connecte peut lire sortie',
+      '>toutes les heures :',
+      '>>creer sortie avec serie = "Frieren"',
+      '>>calcul nouvelle = premier de sortie ou serie est "Frieren"',
+      '>>signaler "sortie" avec nouvelle',
+      '',
+      'serveur "bibliotheque" :',
+      '>comptes du serveur "comptes"',
+      '>donnee rappel par compte :',
+      '>>serie : texte',
+      '>donnee alerte par compte :',
+      '>>texte : texte',
+      '>>envoyee_le : date au depart aujourd\'hui',
+      '>route "rappels" :',
+      '>>connecte peut lire rappel',
+      '>route "alertes" :',
+      '>>connecte peut lire alerte',
+      '>quand le serveur "catalogue" signale "sortie" avec sortie :',
+      '>>pour chaque rappel dans rappel ou serie est sortie.serie :',
+      '>>>creer alerte avec texte = "Nouveau : {sortie.serie}"',
+      '>>>envoyer notification a rappel.compte avec titre "{sortie.serie}" et texte "Nouvel épisode"',
+      '',
+      'page "accueil" :',
+      '>titre "a"',
+    );
+    const { application, diagnostics } = compiler(projet);
+    expect(diagnostics.filter((d) => d.gravite === 'erreur')).toEqual([]);
+    const dossier = join(tmpdir(), 'humalis-serveur-recu-depart');
+    rmSync(join(dossier, 'src'), { recursive: true, force: true });
+    for (const [chemin, contenu] of genererProjetServeur(application!.serveurs[2], { nom: 'bibliotheque', source: 'b.humalis' })) {
+      mkdirSync(dirname(join(dossier, chemin)), { recursive: true });
+      writeFileSync(join(dossier, chemin), contenu);
+    }
+    installerSiBesoin(dossier);
+    expect(() => execFileSync('npx', ['tsc', '--noEmit'], { cwd: dossier, stdio: 'pipe' })).not.toThrow();
+  }, 240_000);
+});
