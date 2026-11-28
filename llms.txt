@@ -1362,6 +1362,7 @@ serveur "boutique" :
 - HUM-0860 Une route de source qui n’existe pas : n'a pas de route « traduire »
 - HUM-0861 Une source à jeton public appelée par le serveur : a un jeton public
 - HUM-0862 Un chemin de fichier avec une valeur : le chemin du fichier s’écrit en entier
+- HUM-0863 Une valeur par défaut oubliée : « par defaut » est suivi de la valeur
 - HUM-0735 Écrire le bloc optimiste : en supposant que ça marche
 - HUM-0736 Fermer la phrase du bloc optimiste : deux-points après
 - HUM-0737 Placer le bloc dans un événement : ne sert que dans un événement

@@ -8,7 +8,7 @@ import { lieuNote } from '../commun/noter.js';
 import type { FiltreServeurRI, InstructionServeurRI, ServeurRI, TestServeurRI, TypeChamp, ValeurServeurRI } from '../../ri/types.js';
 import { simplifier } from '../../analyse/elements.js';
 import { camel, pascal } from '../web/noms.js';
-import { aCompleter, codeCercles, codeCerclesDuGroupe } from './regles.js';
+import { aCompleter, codeCercles, codeCerclesDuGroupe, codeParDefaut } from './regles.js';
 import { gardeAction } from './separation.js';
 import { codeValeursServeur } from './valeurs-serveur.js';
 
@@ -516,13 +516,16 @@ class Ecriture {
 
         const lignes = [`${r}{`];
         if (i.verifier) {
-          const champs = liee.champs.filter((c) => i.valeurs.some((v) => v.champ === c.nom));
+          // Les champs « par defaut » que la ligne ne donne pas sont vérifiés aussi : ils prennent leur valeur.
+          const champs = liee.champs.filter((c) => i.valeurs.some((v) => v.champ === c.nom) || c.regle?.genre === 'defaut');
           const schema = champs.map((c) => `[${chaine(camel(c.nom))}]: ${schemaDe(c.type)}`).join(', ');
           const nonVides = champs.filter((c) => c.nonVide).map((c) => camel(c.nom));
           const duSite = champs.filter((c) => c.regle?.genre === 'site').map((c) => camel(c.nom));
           const bornes = Object.fromEntries(champs.filter((c) => c.bornes).map((c) => [camel(c.nom), c.bornes]));
+          const defauts = codeParDefaut(liee);
+          const regles = JSON.stringify({ nonVides, duSite, bornes });
           lignes.push(
-            `${r}  const verifie = verifierEnvoi({ ${schema} }, { ${envoyees.join(', ')} }, true, ${JSON.stringify({ nonVides, duSite, bornes })});`,
+            `${r}  const verifie = verifierEnvoi({ ${schema} }, { ${envoyees.join(', ')} }, true, ${defauts ? `{ ...${regles}, parDefaut: ${defauts} }` : regles});`,
             `${r}  if ('erreur' in verifie) throw new Refus(verifie.erreur);`,
           );
         }

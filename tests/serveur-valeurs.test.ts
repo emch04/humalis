@@ -406,3 +406,56 @@ describe('HUMALIS_BASE', () => {
     expect(code + tout).toContain('une adresse de base (postgres://, mysql://…) se met dans DATABASE_URL');
   });
 });
+
+describe('« par defaut "…" » : une valeur que le client peut changer', () => {
+  const source = programme(
+    'serveur "liens" :',
+    '>donnee lien :',
+    '>>adresse : texte',
+    '>>sorte : texte parmi "manga", "anime" et "autre" par defaut "autre"',
+    '>>suspect : booleen par defaut faux',
+    '>route "liens" :',
+    '>>tout le monde peut lire lien',
+    '>>tout le monde peut creer lien',
+    '>tous les jours a 4 h :',
+    '>>creer lien avec adresse = "https://a.test"',
+    '',
+    'page "accueil" :',
+    '>titre "a"',
+  );
+
+  it('est acceptée ; sa valeur doit convenir au type et à « parmi »', () => {
+    expect(erreurs(source)).toEqual([]);
+    expect(erreurs(source.replace('par defaut "autre"', 'par defaut "film"')).join('\n')).toMatch(/sa valeur de départ "film" ne respecte pas sa limite/);
+    expect(erreurs(source.replace('par defaut faux', 'par defaut "non"')).join('\n')).toMatch(/cette valeur « par defaut » ne convient pas à son type/);
+    expect(compiler(source.replace('par defaut faux', 'par defaut')).diagnostics[0].message).toMatch(/« par defaut » est suivi de la valeur/);
+  });
+
+  it('la machine prend la valeur quand le client ne l’envoie pas, et garde celle qu’il envoie', async () => {
+    const machine = new Machine({ adresse: () => 'http://localhost:5173', journal: () => undefined });
+    await machine.charger(source);
+    expect(machine.erreurs).toBe('');
+    try {
+      const accueil = await machine.traiter({ methode: 'GET', chemin: '/api/liens', requete: new URLSearchParams(), entetes: {} });
+      const csrf = ([] as string[]).concat(accueil.entetes['set-cookie'] ?? []).find((c) => c.startsWith('astratra_csrf='))!.split(';')[0];
+      const creer = (corps: Record<string, unknown>) => machine.traiter({ methode: 'POST', chemin: '/api/liens', requete: new URLSearchParams(), entetes: { cookie: csrf, 'x-csrf-token': csrf.split('=')[1] }, corps });
+      expect((await creer({ adresse: 'https://b.test' })).statut).toBe(201);
+      expect((await creer({ adresse: 'https://c.test', sorte: 'manga', suspect: true })).statut).toBe(201);
+      expect((await creer({ adresse: 'https://d.test', sorte: 'film' })).statut).toBe(400);
+      expect(await machine.serveur!.lancerTache(machine.serveur!.etat().taches[0])).toEqual({ ok: true });
+      const liste = JSON.parse(String((await machine.traiter({ methode: 'GET', chemin: '/api/liens', requete: new URLSearchParams(), entetes: {} })).corps));
+      expect(liste).toMatchObject([
+        { adresse: 'https://b.test', sorte: 'autre', suspect: false },
+        { adresse: 'https://c.test', sorte: 'manga', suspect: true },
+        { adresse: 'https://a.test', sorte: 'autre', suspect: false },
+      ]);
+    } finally { machine.arreter(); }
+  });
+
+  it('le serveur produit fait de même, et les fiches déjà écrites la reçoivent', () => {
+    const { application } = compiler(source);
+    const code = genererProjetServeur(application!.serveurs[0], { nom: 'l', source: 'l.humalis' }).get('src/serveur.ts')!;
+    expect(code).toContain('parDefaut: { "sorte": "autre", "suspect": false }');
+    expect(genererProjetServeur(application!.serveurs[0], { nom: 'l', source: 'l.humalis' }).get('src/demarrer.ts')).toContain("WHERE NOT data ? 'sorte'");
+  });
+});

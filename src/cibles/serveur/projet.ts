@@ -1066,7 +1066,7 @@ export function verifierEnvoi(
   schema: Schema,
   corps: unknown,
   complet: boolean,
-  regles: { duServeur?: string[]; duSite?: string[]; nonVides?: string[]; fixes?: string[]; bornes?: Record<string, Bornes> } = {},
+  regles: { duServeur?: string[]; duSite?: string[]; nonVides?: string[]; fixes?: string[]; bornes?: Record<string, Bornes>; parDefaut?: Record<string, unknown> } = {},
 ): { valeur: Record<string, unknown> } | { erreur: string } {
   if (typeof corps !== 'object' || corps === null || Array.isArray(corps)) {
     return { erreur: 'les données envoyées doivent être un objet JSON' };
@@ -1084,7 +1084,9 @@ export function verifierEnvoi(
     if (schema[champ] === 'fichier') continue;
     const recu = (corps as Record<string, unknown>)[champ];
     if (recu === undefined) {
-      if (complet && !regles.duServeur?.includes(champ)) return { erreur: \`le champ « \${champ} » manque\` };
+      // « par defaut … » : un champ que la création n'envoie pas prend sa valeur.
+      if (complet && regles.parDefaut && Object.hasOwn(regles.parDefaut, champ)) valeur[champ] = regles.parDefaut[champ];
+      else if (complet && !regles.duServeur?.includes(champ)) return { erreur: \`le champ « \${champ} » manque\` };
       continue;
     }
     // Une image « du site » peut aussi être un chemin de ce site (/images/photo.jpg), en plus de ce qu'accepte une image.
@@ -3569,7 +3571,7 @@ function codeEvolutionEtDeparts(serveur: ServeurRI): string {
   for (const d of serveur.donnees) {
     const table = nomTable(d.nom);
     const renommes = d.champs.filter((c) => c.avant !== undefined).map((c) => [camel(c.nom), camel(c.avant!)] as const);
-    const defauts = d.champs.flatMap((c) => (c.regle?.genre === 'depart' && c.regle.valeur.genre === 'valeur' ? [[camel(c.nom), c.regle.valeur.valeur] as const] : []));
+    const defauts = d.champs.flatMap((c) => ((c.regle?.genre === 'depart' || c.regle?.genre === 'defaut') && c.regle.valeur.genre === 'valeur' ? [[camel(c.nom), c.regle.valeur.valeur] as const] : []));
     if (renommes.length === 0 && defauts.length === 0) continue;
     const requetes = [
       `CREATE TABLE IF NOT EXISTS ${table} (id TEXT PRIMARY KEY, data JSONB NOT NULL, cree_le TIMESTAMPTZ NOT NULL DEFAULT now())`,
@@ -3608,7 +3610,7 @@ ${pourDocuments.join('\n')}
   for (const depart of serveur.departs ?? []) {
     // Les champs « au depart » non donnés prennent leur valeur de départ, comme à une création.
     const donnee = serveur.donnees.find((d) => d.nom === depart.donnee);
-    const defauts = Object.fromEntries((donnee?.champs ?? []).flatMap((c) => (c.regle?.genre === 'depart' && c.regle.valeur.genre === 'valeur' ? [[camel(c.nom), c.regle.valeur.valeur]] : [])));
+    const defauts = Object.fromEntries((donnee?.champs ?? []).flatMap((c) => ((c.regle?.genre === 'depart' || c.regle?.genre === 'defaut') && c.regle.valeur.genre === 'valeur' ? [[camel(c.nom), c.regle.valeur.valeur]] : [])));
     const fiches = depart.fiches.map((f) => ({ ...defauts, ...Object.fromEntries(Object.entries(f).map(([k, v]) => [camel(k), v])) }));
     lignes.push(`// « donnees de depart pour ${depart.donnee} » : seulement si la table est vide.
 if ((await stockages.${camel(depart.donnee)}.lister({ egal: {}, limite: 1 })).length === 0) {

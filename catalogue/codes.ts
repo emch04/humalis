@@ -905,6 +905,7 @@ export const CODES: Record<string, string> = {
   "source-route-inconnue": "HUM-0860",
   "source-jeton-public": "HUM-0861",
   "fichier-chemin-entier": "HUM-0862",
+  "par-defaut-sans-valeur": "HUM-0863",
   "supposant-forme": "HUM-0735",
   "supposant-deux-points": "HUM-0736",
   "supposant-evenement": "HUM-0737",

@@ -75,6 +75,11 @@ type Action = 'lire' | 'creer' | 'modifier' | 'supprimer';
 const slug = (nom: string) => simplifier(nom).replace(/_/g, '-');
 const introuvable = (donnee: string) => `aucun « ${donnee} » avec cet identifiant`;
 const REFUS_FICHES = "vous n'avez pas accès à ces fiches";
+/** « par defaut … » : la valeur de chaque champ que la création peut ne pas envoyer (aujourd'hui : la date du jour). */
+const parDefautDe = (donnee: Donnee): Record<string, unknown> | undefined => {
+  const defauts = donnee.champs.flatMap((c) => (c.regle?.genre === 'defaut' ? [[camel(c.nom), c.regle.valeur.genre === 'aujourdhui' ? aujourdhui() : c.regle.valeur.valeur]] : []));
+  return defauts.length ? Object.fromEntries(defauts) : undefined;
+};
 const decide = (regle: RegleChampRI | undefined) => regle?.genre === 'depart' || regle?.genre === 'nombreDe' || regle?.genre === 'somme' || regle?.genre === 'groupe' || regle?.genre === 'auteur';
 const aujourdhui = () => new Date().toISOString().slice(0, 10);
 
@@ -195,7 +200,7 @@ export class ServeurMemoire {
       const stock = this.stockages.get(depart.donnee);
       const donnee = this.serveur.donnees.find((d) => d.nom === depart.donnee);
       if (!stock || !donnee || stock.lignes.size > 0) continue;
-      const defauts = Object.fromEntries(donnee.champs.flatMap((c) => (c.regle?.genre === 'depart' && c.regle.valeur.genre === 'valeur' ? [[camel(c.nom), c.regle.valeur.valeur]] : [])));
+      const defauts = Object.fromEntries(donnee.champs.flatMap((c) => ((c.regle?.genre === 'depart' || c.regle?.genre === 'defaut') && c.regle.valeur.genre === 'valeur' ? [[camel(c.nom), c.regle.valeur.valeur]] : [])));
       for (const fiche of depart.fiches) stock.creer({ ...defauts, ...Object.fromEntries(Object.entries(fiche).map(([k, v]) => [camel(k), v])) });
     }
     if (avecComptes) {
@@ -501,8 +506,10 @@ export class ServeurMemoire {
         let envoyees = Object.fromEntries(i.valeurs.map((v) => [camel(v.champ), this.valeur(v.valeur, e)]));
         if (i.verifier) {
           const schema = Object.fromEntries(liee.champs.filter((c) => Object.hasOwn(envoyees, camel(c.nom))).map((c) => [camel(c.nom), schemaDe(c.type)]));
-          const { nonVides, duSite, bornes } = this.reglesEnvoi(liee);
-          const verifie = verifierEnvoi(schema, envoyees, true, { nonVides, duSite, bornes, adresseDuSite: this.options.adresse });
+          const { nonVides, duSite, bornes, parDefaut } = this.reglesEnvoi(liee);
+          // Les champs « par defaut » que la ligne ne donne pas sont vérifiés aussi : ils prennent leur valeur.
+          const schemaComplet = { ...schema, ...Object.fromEntries(Object.keys(parDefaut ?? {}).filter((k) => !Object.hasOwn(schema, k)).map((k) => [k, schemaDe(liee.champs.find((c) => camel(c.nom) === k)!.type)])) };
+          const verifie = verifierEnvoi(schemaComplet, envoyees, true, { nonVides, duSite, bornes, parDefaut, adresseDuSite: this.options.adresse });
           if ('erreur' in verifie) throw new Refus(verifie.erreur);
           envoyees = verifie.valeur;
         }
@@ -562,6 +569,7 @@ export class ServeurMemoire {
       duSite: donnee.champs.filter((c) => c.regle?.genre === 'site').map((c) => camel(c.nom)),
       nonVides: donnee.champs.filter((c) => c.nonVide).map((c) => camel(c.nom)),
       bornes: Object.fromEntries(donnee.champs.flatMap((c) => (c.bornes ? [[camel(c.nom), c.bornes]] : []))),
+      ...(parDefautDe(donnee) ? { parDefaut: parDefautDe(donnee) } : {}),
       fixes: champsFiges(donnee, admin),
       adresseDuSite: this.options.adresse,
     };

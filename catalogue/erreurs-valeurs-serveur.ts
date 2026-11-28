@@ -138,4 +138,10 @@ export const ENTREES_ERREURS_VALEURS_SERVEUR: EntreeErreur[] = [
     tache(['calcul nom = "a"', 'envoyer requete vers "https://api.exemple.test" avec query = le fichier "{nom}.graphql" dans r', CREER.replace('statut = statut', 'statut = "a"')]),
     tache(['envoyer requete vers "https://api.exemple.test" avec query = "query" dans r', CREER.replace('statut = statut', 'statut = "a"')]),
     'le chemin du fichier s’écrit en entier'),
+  e('par-defaut-sans-valeur', 'grammaire', 'Une valeur par défaut oubliée',
+    '« par defaut » donne la valeur d’un champ quand le client n’en envoie pas : elle s’écrit juste après.',
+    'Écris la valeur : sorte : texte par defaut "autre".',
+    tache([CREER.replace('statut = statut', 'statut = "a"')]).replace('        statut : texte\n', '        statut : texte\n        sorte : texte par defaut\n'),
+    tache([CREER.replace('statut = statut', 'statut = "a"')]).replace('        statut : texte\n', '        statut : texte\n        sorte : texte par defaut "autre"\n'),
+    '« par defaut » est suivi de la valeur'),
 ];

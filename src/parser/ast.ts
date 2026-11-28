@@ -310,6 +310,8 @@ export type ValeurFixe = { genre: 'valeur'; valeur: string | number | boolean } 
 /** Ce que le serveur décide d'un champ : « au depart "…" », « du site », « calcule … », « au plus … ». */
 export type RegleChamp =
   | { genre: 'depart'; valeur: ValeurFixe; paiement?: true }
+  /** « par defaut "aucune" » : la valeur quand le client ne l'envoie pas ; il peut l'envoyer. */
+  | { genre: 'defaut'; valeur: ValeurFixe }
   | { genre: 'site' }
   | { genre: 'nombreDe'; liste: string }
   | { genre: 'somme'; prix: string; donnee: string; liste: string; plus?: string }

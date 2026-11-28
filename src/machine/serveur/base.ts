@@ -141,6 +141,8 @@ export interface ReglesEnvoi {
   /** Les limites écrites sur les champs ; celles par défaut valent sans elles. */
   bornes?: Record<string, Bornes>;
   adresseDuSite?: string;
+  /** « par defaut … » : la valeur d'un champ que la création n'envoie pas. */
+  parDefaut?: Record<string, unknown>;
 }
 
 /** `complet` : à la création, chaque champ est obligatoire ; à la modification, seuls les champs envoyés sont vérifiés. */
@@ -159,7 +161,8 @@ export function verifierEnvoi(schema: Schema, corps: unknown, complet: boolean, 
     if (schema[champ] === 'fichier') continue;
     const recu = (corps as Record<string, unknown>)[champ];
     if (recu === undefined) {
-      if (complet && !regles.duServeur?.includes(champ)) return { erreur: `le champ « ${champ} » manque` };
+      if (complet && regles.parDefaut && Object.hasOwn(regles.parDefaut, champ)) valeur[champ] = regles.parDefaut[champ];
+      else if (complet && !regles.duServeur?.includes(champ)) return { erreur: `le champ « ${champ} » manque` };
       continue;
     }
     const chemin = schema[champ] === 'image' && regles.duSite?.includes(champ) && estDuSite(recu, regles.adresseDuSite);

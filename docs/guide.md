@@ -3358,6 +3358,9 @@ doit être entre 0 et 10000 »), que la page affiche. Sur toutes les cibles (web
 Apple, Android, Windows), la page vérifie ces mêmes limites avant d'envoyer et montre la même
 phrase sans attendre le serveur, même sans réseau ; le serveur reste seul juge. Elles se combinent entre elles et avec
 `non vide`, `au depart` et `du site` : `statut : texte parmi "a" et "b" au depart "a"`.
+`par defaut "a"` donne aussi une valeur à la création, mais la page peut en envoyer une autre :
+`sorte : texte parmi "manga" et "autre" par defaut "autre"` (les fiches déjà écrites la reçoivent
+au démarrage).
 Humalis vérifie à la compilation qu'une valeur `au depart` et les `donnees de depart`
 respectent la limite. `au plus` suivi d'un champ garde son autre sens : le plafond lu dans une
 autre donnée (`au plus prix de zone par commune`).

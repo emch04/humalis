@@ -3421,7 +3421,9 @@ static, desktop, Apple, Android, Windows), the page checks the same limits befor
 shows the same sentence without waiting for the server, even offline; the server remains the
 only judge. They combine with each
 other and with `non vide`, `au depart` and `du site`: `statut : texte parmi "a" et "b" au
-depart "a"`. Humalis checks at compile time that an `au depart` value and the `donnees de
+depart "a"`. `par defaut "a"` also gives a value at creation, but the page can send another
+one: `sorte : texte parmi "manga" et "autre" par defaut "autre"` (records already written get it
+at startup). Humalis checks at compile time that an `au depart` value and the `donnees de
 depart` respect the limit. `au plus` followed by a field keeps its other meaning: the cap
 read from another record (`au plus prix de zone par commune`).
 

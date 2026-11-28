@@ -1140,6 +1140,14 @@ function analyserRegleChamp(flux: FluxTokens): RegleChamp | undefined {
     if (!valeur) throw new ErreurSyntaxique('« au depart » est suivi de la valeur que le serveur donne : un texte entre guillemets, un nombre, vrai, faux ou aujourd\'hui.', jeton.ligne);
     return { genre: 'depart', valeur };
   }
+  // « par defaut "aucune" » : la valeur prise quand le client n'en envoie pas ; il peut en envoyer une autre.
+  if (estLeMot(jeton, 'par') && estLeMot(flux.regarder(1), 'defaut')) {
+    flux.avancer();
+    flux.avancer();
+    const valeur = valeurFixe(flux);
+    if (!valeur) throw new ErreurSyntaxique('« par defaut » est suivi de la valeur prise quand le client n\'en envoie pas : un texte entre guillemets, un nombre, vrai, faux ou aujourd\'hui.', jeton.ligne);
+    return { genre: 'defaut', valeur };
+  }
   if (estLeMot(jeton, 'plus')) {
     const exemple = 'livraison : nombre au plus prix de zone par commune';
     flux.avancer();

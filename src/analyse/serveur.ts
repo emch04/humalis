@@ -384,7 +384,7 @@ function verifierBornesChamp(champ: Donnee['champs'][number], erreur: (message: 
     return;
   }
   // « au depart "c" » avec « parmi "a" et "b" » : le serveur écrirait lui-même une valeur qu'il refuse.
-  if (champ.regle?.genre === 'depart' && champ.regle.valeur.genre === 'valeur') {
+  if ((champ.regle?.genre === 'depart' || champ.regle?.genre === 'defaut') && champ.regle.valeur.genre === 'valeur') {
     const faute = horsBornes(champ.regle.valeur.valeur, bornes);
     if (faute) erreur(`« ${nom} » : sa valeur de départ ${JSON.stringify(champ.regle.valeur.valeur)} ne respecte pas sa limite, elle ${faute}.`, ligne);
   }
@@ -407,8 +407,8 @@ function verifierRegleChamp(champ: Donnee['champs'][number], donnee: Donnee, ser
     else if (champDe(lue, prix)?.type.genre !== 'nombre') erreur(`« ${nom} » lit « ${prix} » de « ${donneeLue} » : ce doit être un champ nombre.`, ligne);
     return lue;
   };
-  if (regle.genre === 'depart') {
-    if (!valeurVaDans(regle.valeur, type)) erreur(`« ${nom} » : cette valeur « au depart » ne convient pas à son type.`, ligne);
+  if (regle.genre === 'depart' || regle.genre === 'defaut') {
+    if (!valeurVaDans(regle.valeur, type)) erreur(`« ${nom} » : cette valeur « ${regle.genre === 'depart' ? 'au depart' : 'par defaut'} » ne convient pas à son type.`, ligne);
   } else if (regle.genre === 'site') {
     const base = type.genre === 'liste' ? type.de : type;
     if (base.genre !== 'texte') erreur(`« ${nom} » : « du site » vaut pour un texte, une image ou une liste de textes.`, ligne);
@@ -474,7 +474,7 @@ function verifierCreationLiee(creation: CreationLiee, parent: string, serveur: S
     }
   }
   if (liee.par !== undefined && liee.par !== source?.par) erreur(`« creer ${donnee} » : « ${donnee} » est séparée par ${liee.par}, mais « ${parent} » ${source?.par ? `par ${source.par}` : "ne l'est pas"}. Les deux doivent l'être de la même façon.`, ligne);
-  const manquants = liee.champs.filter((c) => !valeurs.some((v) => simplifier(v.champ) === simplifier(c.nom)) && c.regle?.genre !== 'depart' && c.regle?.genre !== 'nombreDe' && c.regle?.genre !== 'somme' && c.regle?.genre !== 'groupe');
+  const manquants = liee.champs.filter((c) => !valeurs.some((v) => simplifier(v.champ) === simplifier(c.nom)) && c.regle?.genre !== 'depart' && c.regle?.genre !== 'defaut' && c.regle?.genre !== 'nombreDe' && c.regle?.genre !== 'somme' && c.regle?.genre !== 'groupe');
   if (manquants.length > 0) erreur(`« creer ${donnee} » : il manque ${manquants.map((c) => `« ${c.nom} »`).join(', ')}.`, ligne);
   if (dans && (dans.donnee !== parent || existe(source, dans.champ)?.type.genre !== 'texte')) {
     erreur(`« dans ${dans.donnee}.${dans.champ} » : l'identifiant va dans un champ texte de « ${parent} ».`, ligne);

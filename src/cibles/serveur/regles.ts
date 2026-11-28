@@ -52,8 +52,15 @@ export function reglesEnvoi(donnee: Donnee, route: Route, modification = false):
   // Les limites écrites (« entre 0 et 100 », « de 2 a 80 caracteres »…) ; celles par défaut valent sans rien passer.
   const bornes = Object.fromEntries(donnee.champs.flatMap((c) => (c.bornes ? [[camel(c.nom), c.bornes]] : [])));
   const avecBornes = Object.keys(bornes).length > 0;
-  if (serveur.length === 0 && site.length === 0 && nonVides.length === 0 && !avecBornes) return '';
-  return `, { duServeur: ${JSON.stringify(serveur)}, duSite: ${JSON.stringify(site)}${nonVides.length > 0 ? `, nonVides: ${JSON.stringify(nonVides)}` : ''}${fixes.length > 0 ? `, fixes: ${codeFixes}` : ''}${avecBornes ? `, bornes: ${JSON.stringify(bornes)}` : ''} }`;
+  const defauts = codeParDefaut(donnee);
+  if (serveur.length === 0 && site.length === 0 && nonVides.length === 0 && !avecBornes && !defauts) return '';
+  return `, { duServeur: ${JSON.stringify(serveur)}, duSite: ${JSON.stringify(site)}${nonVides.length > 0 ? `, nonVides: ${JSON.stringify(nonVides)}` : ''}${fixes.length > 0 ? `, fixes: ${codeFixes}` : ''}${avecBornes ? `, bornes: ${JSON.stringify(bornes)}` : ''}${defauts && !modification ? `, parDefaut: ${defauts}` : ''} }`;
+}
+
+/** « par defaut … » : l'objet des valeurs prises quand la création ne les envoie pas (aujourd'hui : calculé à l'appel). */
+export function codeParDefaut(donnee: Donnee): string {
+  const lignes = donnee.champs.flatMap((c) => (c.regle?.genre === 'defaut' ? [`${JSON.stringify(camel(c.nom))}: ${c.regle.valeur.genre === 'aujourdhui' ? 'new Date().toISOString().slice(0, 10)' : JSON.stringify(c.regle.valeur.valeur)}`] : []));
+  return lignes.length ? `{ ${lignes.join(', ')} }` : '';
 }
 
 /**

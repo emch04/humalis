@@ -847,6 +847,7 @@ export const CODES_DES_GABARITS: readonly (readonly [string, string])[] = [
   ["la source «…» n'a pas de route «…». Routes : ….", "HUM-0860"],
   ["la source «…» a un jeton public : le serveur ne l'envoie pas. Écrivez «…».", "HUM-0861"],
   ["le chemin du fichier s’écrit en entier : le fichier \"…\"", "HUM-0862"],
+  ["«…» est suivi de la valeur prise quand le client n'en envoie pas : un texte entre guillemets, un nombre, vrai, faux ou aujourd'hui.", "HUM-0863"],
 ];
 
 export const CODES_DES_MOTIFS: readonly (readonly [string, string])[] = [
@@ -1116,6 +1117,7 @@ export const CODES_DES_MOTIFS: readonly (readonly [string, string])[] = [
   ["est déjà celle du serveur « comptes »", "HUM-0722"],
   ["« essayer » s'écrit dans un événement", "HUM-0750"],
   ["un délai exact s’écrit avec son unité", "HUM-0840"],
+  ["« par defaut » est suivi de la valeur", "HUM-0863"],
   ["s'applique à un bouton ou à un champ", "HUM-0047"],
   ["s'applique à un texte ou à une liste", "HUM-0069"],
   ["vise un formulaire de la même boucle", "HUM-0090"],
