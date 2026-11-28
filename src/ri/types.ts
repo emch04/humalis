@@ -629,6 +629,8 @@ export interface ImageRI {
   proportions?: [number, number];
   /** « prioritaire » : chargée tout de suite, en premier. */
   prioritaire?: boolean;
+  /** « zoom » : pincer ou toucher deux fois pour agrandir (Ctrl + molette, double clic sur ordinateur). */
+  zoom?: boolean;
 }
 
 /**
@@ -873,6 +875,8 @@ export interface Gestionnaire {
     | 'bas'
     /** « l'ordre de taches change » : après chaque déplacement d'un élément de la liste. */
     | 'ordre'
+    /** « glisse vers la gauche sur "x" » : un geste sur le bloc (`cibles`), dans le sens `sens`. */
+    | 'glisse'
     /** Une commande d'un « menu de l'application ». */
     | 'commandeMenu'
     /** « en arriere plan : » : quand le système réveille l'application. */
@@ -890,6 +894,8 @@ export interface Gestionnaire {
   actions: Action[];
   /** Les touches, écrites sous leur forme canonique (« controle+maj+a »). */
   touches?: string;
+  /** « glisse vers la gauche » : le sens du geste. */
+  sens?: 'gauche' | 'droite' | 'haut' | 'bas';
   millisecondes?: number;
   /** L'événement n'est actif que tant que ce test est vrai. */
   tantQue?: Test;

@@ -1300,6 +1300,10 @@ page "gallery" :
 (the page does not jump). `prioritaire` (priority) loads it first: keep it for
 images at the top of the page.
 
+`et zoom` lets the image be enlarged: pinch, or double tap (double tap again to go back);
+on a computer, Ctrl + wheel or double click. From 1 to 4 times; enlarged, it moves with the
+finger, and returns to its size when its address changes (the next page of a reader).
+
 #### A whole folder of images
 
 Humalis copies into the site and the apps every image whose path is written out
@@ -1962,6 +1966,7 @@ page "home" :
 | `quand l'utilisateur arrete d'ecrire dans "…" :` | after a pause in typing |
 | `quand l'utilisateur appuie sur "controle+k" :` | on a keyboard shortcut |
 | `quand l'utilisateur arrive en bas de "…" :` | at the bottom of a list (infinite scroll) |
+| `quand l'utilisateur glisse vers la gauche sur "…" :` | on a finger (or mouse) swipe over a named block: gauche, droite, haut or bas |
 
 Inside a loop, an event targets the element of **its own** turn:
 

@@ -544,6 +544,85 @@ public static class UI
     // ─── Images ──────────────────────────────────────────────────────────
 
     /// <summary>Une image du projet (copiée dans l'application) ou d'une adresse https.</summary>
+    /// <summary>Les images agrandies en ce moment : tant qu'il y en a une, glisser la déplace au lieu de tourner la page.</summary>
+    private static int imagesAgrandies;
+
+    /// <summary>« glisse vers la gauche sur "x" » : un geste d'au moins 50 points, plus long dans son sens que dans l'autre (doigt ou souris).</summary>
+    public static FrameworkElement Glisser(FrameworkElement element, Func<Task>? gauche, Func<Task>? droite, Func<Task>? haut, Func<Task>? bas)
+    {
+        Point? depart = null;
+        void Fin(Point arrivee)
+        {
+            if (depart is not Point d) return;
+            depart = null;
+            if (imagesAgrandies > 0) return;
+            var dx = arrivee.X - d.X;
+            var dy = arrivee.Y - d.Y;
+            if (Math.Max(Math.Abs(dx), Math.Abs(dy)) < 50) return;
+            if (Math.Abs(dx) > Math.Abs(dy)) Lancer(dx < 0 ? gauche : droite);
+            else Lancer(dy < 0 ? haut : bas);
+        }
+        element.PreviewMouseLeftButtonDown += (_, e) => depart = e.GetPosition(element);
+        element.PreviewMouseLeftButtonUp += (_, e) => Fin(e.GetPosition(element));
+        element.PreviewTouchDown += (_, e) => depart = e.GetTouchPoint(element).Position;
+        element.PreviewTouchUp += (_, e) => Fin(e.GetTouchPoint(element).Position);
+        return element;
+    }
+
+    /// <summary>« zoom » : Ctrl + molette, double clic ou pincer ; de 1 à 4 fois. Agrandie, l'image se déplace ; elle revient quand sa source change.</summary>
+    public static FrameworkElement Zoom(FrameworkElement image)
+    {
+        var echelle = new ScaleTransform(1, 1);
+        var decalage = new TranslateTransform();
+        var transformations = new TransformGroup();
+        transformations.Children.Add(echelle);
+        transformations.Children.Add(decalage);
+        image.RenderTransform = transformations;
+        image.RenderTransformOrigin = new Point(0.5, 0.5);
+        var cadre = new Border { ClipToBounds = true, Child = image, IsManipulationEnabled = true, Background = Brushes.Transparent };
+        var agrandie = false;
+        void Regler(double niveau)
+        {
+            niveau = Math.Clamp(niveau, 1, 4);
+            echelle.ScaleX = echelle.ScaleY = niveau;
+            if (niveau == 1) decalage.X = decalage.Y = 0;
+            var avant = agrandie;
+            agrandie = niveau > 1;
+            if (avant != agrandie) imagesAgrandies += agrandie ? 1 : -1;
+        }
+        cadre.PreviewMouseWheel += (_, e) =>
+        {
+            if ((Keyboard.Modifiers & ModifierKeys.Control) == 0) return;
+            Regler(echelle.ScaleX * (e.Delta > 0 ? 1.2 : 1 / 1.2));
+            e.Handled = true;
+        };
+        Point? prise = null;
+        cadre.PreviewMouseLeftButtonDown += (_, e) =>
+        {
+            if (e.ClickCount == 2) { Regler(agrandie ? 1 : 2); e.Handled = true; return; }
+            prise = e.GetPosition(cadre);
+        };
+        cadre.MouseMove += (_, e) =>
+        {
+            if (!agrandie || e.LeftButton != MouseButtonState.Pressed || prise is not Point p) return;
+            var q = e.GetPosition(cadre);
+            decalage.X += q.X - p.X;
+            decalage.Y += q.Y - p.Y;
+            prise = q;
+        };
+        cadre.MouseLeftButtonUp += (_, _) => prise = null;
+        cadre.ManipulationStarting += (_, e) => e.ManipulationContainer = cadre;
+        cadre.ManipulationDelta += (_, e) =>
+        {
+            Regler(echelle.ScaleX * e.DeltaManipulation.Scale.X);
+            if (agrandie) { decalage.X += e.DeltaManipulation.Translation.X; decalage.Y += e.DeltaManipulation.Translation.Y; }
+            e.Handled = true;
+        };
+        if (image is System.Windows.Controls.Image dessin)
+            System.ComponentModel.DependencyPropertyDescriptor.FromProperty(System.Windows.Controls.Image.SourceProperty, typeof(System.Windows.Controls.Image)).AddValueChanged(dessin, (_, _) => Regler(1));
+        return cadre;
+    }
+
     public static FrameworkElement Image(Func<string> source, string description, string? id = null)
     {
         var image = new System.Windows.Controls.Image { Stretch = Stretch.Uniform, StretchDirection = StretchDirection.DownOnly, HorizontalAlignment = HorizontalAlignment.Left };

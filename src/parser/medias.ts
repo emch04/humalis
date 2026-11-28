@@ -95,6 +95,8 @@ export function analyserOptionMedia(flux: FluxTokens, nom: string): Style | unde
   // Les réglages sans valeur des images : « decoratif » (ou « decorative », l'image), « prioritaire ».
   if (nom === 'decorative' || nom === 'decoratif') return { propriete: 'decoratif', valeur: 'oui' };
   if (nom === 'prioritaire') return { propriete: nom, valeur: 'oui' };
+  // « zoom » sans nombre : l'image s'agrandit en pinçant (« zoom 15 » reste le niveau d'une carte).
+  if (nom === 'zoom' && flux.actuel().type !== 'NOMBRE') return { propriete: nom, valeur: 'oui' };
   return undefined;
 }
 

@@ -4,6 +4,7 @@
  * construction, qu'on dépose tel quel chez un hébergeur.
  */
 import { camel } from '../web/noms.js';
+import { gestesJs } from '../commun/gestes-web.js';
 import { codeAvantEnvoi, limitesDesRoutes } from '../serveur/bornes.js';
 import { entetesDuSite, noteEntetes, peutEcrireLesEntetes } from '../commun/entetes-site.js';
 import { adresseDuLienJs, imageDuSiteJs } from '../commun/liens-et-champs.js';
@@ -180,7 +181,7 @@ ${fonctions.join('\n')}`,
   // Copier et partager, les fenêtres et les questions, seulement si une page s'en sert.
   const scriptsDesPages = [...fichiers.entries()].filter(([nom]) => nom.endsWith('.js')).map(([, contenu]) => contenu);
   const emploie = (motif: RegExp) => scriptsDesPages.some((contenu) => motif.test(contenu));
-  const interactions = { pressePapier: emploie(/\b(copier|partager|telechargerCsv)\(/), fenetres: emploie(/\bfenetre\(/), questions: emploie(/\bconfirmer\(/), bas: emploie(/\bonbas:/) };
+  const interactions = { pressePapier: emploie(/\b(copier|partager|telechargerCsv)\(/), fenetres: emploie(/\bfenetre\(/), questions: emploie(/\bconfirmer\(/), bas: emploie(/\bonbas:/), gestes: emploie(/\b(glisserHumalis|zoomHumalis)\(/) };
   fichiers.set('humalis/humalis.js', avecDureeDesErreurs(humalisJs(options.source, pagesFichiers, serveur, session, bascule ? modeTheme ?? '' : undefined, usage, application.langues, interactions, serveur ? codeAvantEnvoi(limitesDesRoutes(application.serveurs, camel)) : ''), application));
   // « menu repliable » : un seul écouteur pour tous les menus, ceux du HTML de départ comme ceux redessinés.
   if ([...fichiers.values()].some((contenu) => contenu.includes('humalis-menu-bouton'))) {
@@ -533,7 +534,7 @@ function humalisJs(
   theme?: string,
   elements?: UsageElements,
   langues?: LangueRI[],
-  interactions = { pressePapier: false, fenetres: false, questions: false, bas: false },
+  interactions = { pressePapier: false, fenetres: false, questions: false, bas: false, gestes: false },
   /** La vérification des limites avant l'envoi (codeAvantEnvoi), quand la page parle à un serveur. */
   avantEnvoi = '',
 ): string {
@@ -870,7 +871,7 @@ ${langues ? FORMAT_JS_LANGUES : FORMAT_JS}
 ${TAILLE_JS}
 ${DATES_JS}
 ${FORMES_TEXTE_JS}
-${STOCKAGE_JS}${theme !== undefined ? themeJs(theme) : ''}${langues ? langueJs(langues) : ''}${elements ? elementsJs(elements) : ''}${interactions.pressePapier ? PRESSE_PAPIER_JS : ''}${interactions.bas ? BAS_JS : ''}${interactions.fenetres ? FENETRES_JS : ''}${interactions.questions ? QUESTIONS_JS : ''}${serveur || session ? SERVEUR_JS : ''}${session ? SESSION_JS : ''}
+${STOCKAGE_JS}${theme !== undefined ? themeJs(theme) : ''}${langues ? langueJs(langues) : ''}${elements ? elementsJs(elements) : ''}${interactions.pressePapier ? PRESSE_PAPIER_JS : ''}${interactions.bas ? BAS_JS : ''}${interactions.gestes ? gestesJs((faire) => `executer(${faire})`) : ''}${interactions.fenetres ? FENETRES_JS : ''}${interactions.questions ? QUESTIONS_JS : ''}${serveur || session ? SERVEUR_JS : ''}${session ? SESSION_JS : ''}
   return { ${exportes.join(', ')} };
 })();
 `;

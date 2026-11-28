@@ -28,7 +28,7 @@ import { besoinsCaptures, capturesKotlin, dependancesCaptures } from './captures
 import { APPAREIL_KT, CHEMINS_FICHIERS, FICHIERS_KT, SCANNER_KT, SYSTEME_KT } from './appareil.js';
 import { CssAndroid, type Portee as PorteeCss } from './css.js';
 import { FORMATS_KT } from './formats.js';
-import { LANGUES_KT, traduireMessagesKotlin, INTERFACE_KT, MEMOIRE_KT, SERVEUR_KT, VALEURS_KT, kotlin } from './bibliotheque.js';
+import { GESTES_KT, LANGUES_KT, traduireMessagesKotlin, INTERFACE_KT, MEMOIRE_KT, SERVEUR_KT, VALEURS_KT, kotlin } from './bibliotheque.js';
 import { EcrivainKotlin } from './ecrivain.js';
 import { AVANT_PLAN_ICONE, CONSTRUCTION_RACINE, ENVELOPPE_GRADLE, IGNORES_GIT, PROPRIETES_GRADLE, EXTRACTION_DONNEES, SAUVEGARDE, SECURITE_RESEAU, TABLE_DEBOGUEUR, THEME_XML, VERSIONS, constructionApp, couleurIcone, iconeAdaptative, manifeste, reglagesGradle } from './gradle.js';
 import { iconesKotlin } from './icones.js';
@@ -972,6 +972,7 @@ export function genererProjetAndroid(complete: Application, options: OptionsAndr
   const donneesComptes = ecrireDonneesComptes({ application, paquet, ecrireCode, code: [...fichiers.values()].join('\n') });
   // Ce que les pages emploient, lu avant d'ajouter la bibliothèque qui le définit.
   const codePages = [...fichiers.values()].join('\n');
+  if (/\.(gesteHumalis|zoomHumalis)\(/.test(codePages)) ecrireCode('Gestes.kt', kotlin(paquet, GESTES_KT));
   ecrireCode('Systeme.kt', kotlin(paquet, SYSTEME_KT));
   ecrireCode('Fichiers.kt', kotlin(paquet, FICHIERS_KT));
   const besoins = {

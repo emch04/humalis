@@ -1647,6 +1647,8 @@ export type GenreEvenement =
   | 'pauseSaisie'
   | 'bas'
   | 'ordre'
+  /** « glisse vers la gauche sur "livre" » : un geste d'un doigt (ou de la souris) sur le bloc nommé. */
+  | 'glisse'
   /** « commande "Nouveau" » d'un « menu de l'application ». */
   | 'commandeMenu'
   /** « en arriere plan : » : quand le système réveille l'application. */
@@ -1663,6 +1665,8 @@ export interface Evenement {
   cible?: string;
   /** « appuie sur "controle+k" » : les touches, telles qu'elles sont écrites. */
   touches?: string;
+  /** « glisse vers la gauche » : le sens du geste. */
+  sens?: 'gauche' | 'droite' | 'haut' | 'bas';
   /** « arrete d'ecrire dans "x" apres 500 millisecondes ». */
   duree?: Duree;
   /** « arrive en bas de "x" tant que il_reste est vrai ». */

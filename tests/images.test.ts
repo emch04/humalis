@@ -28,7 +28,7 @@ const PLATS = [
 ];
 
 describe('images — le parser', () => {
-  it('lit description, decorative, prioritaire, proportions et ajustement', () => {
+  it('lit description, decorative, prioritaire, zoom, proportions et ajustement', () => {
     const [banniere, filigrane] = corps(p('>image "salle.jpg" avec description "Le fleuve au coucher du soleil" et prioritaire', '>image "filigrane.svg" avec decoratif')) as any[];
     expect(banniere.styles).toEqual([
       { propriete: 'description', valeur: 'Le fleuve au coucher du soleil', parties: [{ type: 'texte', valeur: 'Le fleuve au coucher du soleil' }] },

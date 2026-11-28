@@ -60,7 +60,7 @@ import {
   fenetreEnDouble,
   blocEnDouble,
   champIntrouvable,
-  blocDuBas,
+  blocDuBas, blocDuGeste,
   verifierDeplacement,
   raccourciEnDouble,
   verifierOrdre,
@@ -581,6 +581,8 @@ class AnalysePage {
   private readonly fenetres: { noeud: Fenetre; id: string; nom: string; ouverte: boolean; fermee: boolean }[] = [];
   /** Les blocs nommés (« section … avec nom "catalogue" »), et la ligne de leur « arrive en bas de ». */
   private readonly blocsNommes = new Map<string, { id: string; ligne: number; bas?: number }>();
+  /** « glisse vers … sur "x" » : le bloc et le sens de chaque geste déjà écrit, et sa ligne. */
+  private readonly gestes = new Map<string, number>();
   /** Les listes déplaçables (« pour chaque … dans taches avec deplacement »), avec la ligne de leur boucle. */
   private readonly listesDeplacees = new Map<string, number>();
   /** Les raccourcis de la page (« controle+k », ou « entree@recherche » dans un champ), avec leur ligne. */
@@ -1432,6 +1434,21 @@ class AnalysePage {
         this.variable(evenement.variable ?? '', evenement.ligne);
         this.evenementsOrdre.push(evenement);
         return;
+      // « glisse vers la gauche sur "livre" » : le bloc nommé ; un geste par sens.
+      case 'glisse': {
+        const nom = evenement.cible ?? '';
+        const bloc = this.blocsNommes.get(nom);
+        if (!bloc) {
+          blocDuGeste(this.hote(), nom, evenement.ligne);
+          return;
+        }
+        const cle = `${bloc.id}|${evenement.sens}`;
+        const deja = this.gestes.get(cle);
+        if (deja !== undefined) this.erreur(`le bloc « ${nom} » a déjà son « glisse vers ${evenement.sens === 'haut' || evenement.sens === 'bas' ? 'le' : 'la'} ${evenement.sens} » (ligne ${deja}) : réunissez les deux.`, evenement.ligne);
+        else this.gestes.set(cle, evenement.ligne);
+        this.resultat.cibles.set(evenement, [bloc.id]);
+        return;
+      }
     }
   }
 
@@ -2028,7 +2045,7 @@ class AnalysePage {
       this.soumission(evenement, place);
     } else if (evenement.genre === 'adresseVueWeb') {
       this.vueWebVisee(evenement, place);
-    } else if (['touche', 'saisie', 'pauseSaisie', 'bas', 'ordre'].includes(evenement.genre)) {
+    } else if (['touche', 'saisie', 'pauseSaisie', 'bas', 'ordre', 'glisse'].includes(evenement.genre)) {
       this.evenementInteraction(evenement, place);
     } else if (evenement.cible !== undefined) {
       if (place.genre === 'boucle' && !place.elements.some((e) => vise(e, evenement.cible!))) {

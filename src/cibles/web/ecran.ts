@@ -199,6 +199,7 @@ export interface ImageProduite {
   hauteur?: number;
   proportions?: [number, number];
   prioritaire?: boolean;
+  zoom?: boolean;
 }
 
 /** `<img>` sur le web : dimensions, chargement différé (sauf prioritaire), décodage à part, proportions. */
@@ -210,7 +211,9 @@ function imageWeb(image: ImageProduite, attributs: string): string {
   const proportions = image.proportions ? ` style={{ aspectRatio: '${image.proportions[0]} / ${image.proportions[1]}' }}` : '';
   // Une image décorative est sautée par les lecteurs d'écran : alt vide et aria-hidden.
   const cachee = image.alt.decorative ? ' aria-hidden="true"' : '';
-  return `<img src=${src} alt=${image.alt.jsx}${cachee}${dimensions}${chargement} decoding="async" ${attributs}${proportions} />`;
+  // « zoom » : pincer, toucher deux fois, Ctrl + molette (humalis/gestes.tsx).
+  const zoom = image.zoom ? ' ref={(img) => { zoomHumalis(img); }}' : '';
+  return `<img src=${src} alt=${image.alt.jsx}${cachee}${dimensions}${chargement} decoding="async"${zoom} ${attributs}${proportions} />`;
 }
 
 /** Ce que le web écrit pour chaque sorte de champ d'une ligne : le type et l'aide du navigateur. */
@@ -484,6 +487,8 @@ class GenerateurEcran {
   private readonly fenetres = new Set<string>();
   /** « arrive en bas de "x" » : pour chaque bloc, le crochet et le texte du bouton. */
   private readonly basDesBlocs = new Map<string, { nom: string; fonction: string; gestionnaire: Gestionnaire }>();
+  /** « glisse vers … sur "x" » : la fonction de chaque sens, par bloc. */
+  private readonly gestesDesBlocs = new Map<string, Partial<Record<'gauche' | 'droite' | 'haut' | 'bas', string>>>();
   /** « quand l'ordre de taches change » : la fonction de chaque liste. */
   private readonly ordres = new Map<string, string>();
   /** Les listes « avec deplacement » de la page. */
@@ -767,6 +772,15 @@ class GenerateurEcran {
       const fonction = this.nomUnique(`quandArriveEnBas${pascal(id.replace(/^bloc_/, ''))}`, false);
       this.fonctions.push({ nom: fonction, parametres, actions: gestionnaire.actions });
       this.basDesBlocs.set(id, { nom: this.nomUnique(`voir_plus_${id.replace(/^bloc_/, '')}`), fonction, gestionnaire });
+      return;
+    }
+    // « glisse vers la gauche sur "livre" » : une fonction par sens, passée au composant Glisser.
+    if (gestionnaire.declencheur === 'glisse') {
+      const id = gestionnaire.cibles[0] ?? '';
+      const sens = gestionnaire.sens ?? 'gauche';
+      const fonction = this.nomUnique(`quandGlisse${pascal(sens)}${pascal(id.replace(/^bloc_/, ''))}`, false);
+      this.fonctions.push({ nom: fonction, parametres, actions: gestionnaire.actions });
+      this.gestesDesBlocs.set(id, { ...this.gestesDesBlocs.get(id), [sens]: fonction });
       return;
     }
     // « quand l'ordre de taches change » : une fois par déplacement terminé.
@@ -2109,12 +2123,16 @@ class GenerateurEcran {
             this.ecrireComposite(e, noeud);
             break;
           }
+          // « glisse vers … sur "x" » : le bloc dans le composant Glisser (humalis/gestes.tsx).
+          const gestes = noeud.id !== undefined ? this.gestesDesBlocs.get(noeud.id) : undefined;
+          if (gestes) e.ligne(`<Glisser ${Object.entries(gestes).map(([s, f]) => `${s}={${f}}`).join(' ')}>`);
           e.ligne(this.marquer(this.rendu.bloc.ouvrir(noeud.genre, noeud.options, noeud.classes, noeud.ancre, noeud.classesSi?.map((c) => ({ classes: c.classes.join(' '), condition: condition(c.si, this.contexte) }))), noeud.ligne));
           // Des variables dans le bloc : écrites comme dans une condition.
           e.indenter(() =>
             noeud.corps.some((n) => n.type === 'locale') ? this.ecrireGroupe(e, noeud.corps, true) : this.ecrireVue(e, noeud.corps),
           );
           e.ligne(this.rendu.bloc.fermer(noeud.genre, noeud.options));
+          if (gestes) e.ligne('</Glisser>');
           // « arrive en bas de » ce bloc : la sentinelle et le bouton « Voir plus », tant que la condition est vraie.
           if (noeud.id !== undefined && this.basDesBlocs.has(noeud.id)) {
             const { nom, gestionnaire } = this.basDesBlocs.get(noeud.id)!;
@@ -2356,6 +2374,7 @@ class GenerateurEcran {
       ...(info?.largeur && info.hauteur ? { largeur: info.largeur, hauteur: info.hauteur } : {}),
       ...(image.proportions ? { proportions: image.proportions } : {}),
       ...(image.prioritaire ? { prioritaire: true } : {}),
+      ...(image.zoom ? { zoom: true } : {}),
     };
   }
 

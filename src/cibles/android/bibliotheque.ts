@@ -1304,3 +1304,94 @@ export function traduireMessagesKotlin(code: string, codes: string[], messages: 
   }
   return resultat;
 }
+
+/** Les gestes : glisser sur un bloc, zoomer sur une image (« glisse vers la gauche sur "x" », « image … et zoom »). */
+export const GESTES_KT = String.raw`// Produit par Humalis : glisser sur un bloc, zoomer sur une image.
+package PAQUET
+
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.gestures.calculatePan
+import androidx.compose.foundation.gestures.calculateZoom
+import androidx.compose.foundation.gestures.detectDragGestures
+import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.composed
+import androidx.compose.ui.draw.clipToBounds
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.input.pointer.positionChanged
+import androidx.compose.ui.unit.dp
+import kotlin.math.abs
+
+/** Les images agrandies en ce moment : tant qu'il y en a une, glisser la déplace au lieu de tourner la page. */
+object EtatZoomHumalis {
+    var agrandies = 0
+}
+
+/** « glisse vers la gauche sur "x" » : un geste d'au moins 50 dp, plus long dans son sens que dans l'autre. */
+fun Modifier.gesteHumalis(gauche: (() -> Unit)? = null, droite: (() -> Unit)? = null, haut: (() -> Unit)? = null, bas: (() -> Unit)? = null): Modifier = composed {
+    val g by rememberUpdatedState(gauche)
+    val d by rememberUpdatedState(droite)
+    val h by rememberUpdatedState(haut)
+    val b by rememberUpdatedState(bas)
+    this.pointerInput(Unit) {
+        var total = Offset.Zero
+        detectDragGestures(
+            onDragStart = { total = Offset.Zero },
+            onDragEnd = {
+                val dx = total.x
+                val dy = total.y
+                if (EtatZoomHumalis.agrandies == 0 && maxOf(abs(dx), abs(dy)) >= 50.dp.toPx()) {
+                    if (abs(dx) > abs(dy)) (if (dx < 0) g else d)?.invoke() else (if (dy < 0) h else b)?.invoke()
+                }
+            },
+            onDrag = { _, deplacement -> total += deplacement },
+        )
+    }
+}
+
+/** « zoom » : pincer, ou toucher deux fois ; de 1 à 4 fois. Agrandie, l'image se déplace au doigt ; elle revient quand sa source change. */
+fun Modifier.zoomHumalis(source: String): Modifier = composed {
+    var echelle by remember(source) { mutableStateOf(1f) }
+    var decalage by remember(source) { mutableStateOf(Offset.Zero) }
+    fun regler(niveau: Float) {
+        val avant = echelle > 1f
+        echelle = niveau.coerceIn(1f, 4f)
+        if (echelle == 1f) decalage = Offset.Zero
+        val apres = echelle > 1f
+        if (avant != apres) EtatZoomHumalis.agrandies += if (apres) 1 else -1
+    }
+    DisposableEffect(source) { onDispose { if (echelle > 1f) EtatZoomHumalis.agrandies -= 1 } }
+    this.clipToBounds()
+        .pointerInput(source) { detectTapGestures(onDoubleTap = { regler(if (echelle > 1f) 1f else 2f) }) }
+        .pointerInput(source) {
+            // Deux doigts, ou une image déjà agrandie : le geste est pour l'image ; sinon il reste au bloc (tourner la page).
+            awaitEachGesture {
+                awaitFirstDown(requireUnconsumed = false)
+                do {
+                    val evenement = awaitPointerEvent()
+                    val plusieurs = evenement.changes.count { it.pressed } > 1
+                    if (plusieurs || echelle > 1f) {
+                        regler(echelle * evenement.calculateZoom())
+                        if (echelle > 1f) decalage += evenement.calculatePan()
+                        evenement.changes.forEach { if (it.positionChanged()) it.consume() }
+                    }
+                } while (evenement.changes.any { it.pressed })
+            }
+        }
+        .graphicsLayer {
+            scaleX = echelle
+            scaleY = echelle
+            translationX = decalage.x
+            translationY = decalage.y
+        }
+}
+`;

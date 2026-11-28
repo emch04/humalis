@@ -853,6 +853,9 @@ export const CODES_DES_GABARITS: readonly (readonly [string, string])[] = [
   ["après la virgule, on écrit «…» : pour chaque s dans serie ou a_traduire est vrai, une par une :", "HUM-0866"],
   ["«…» s’écrit sur la boucle seule d’une tâche, qui parcourt une donnée : chaque fiche y est écrite dès que son tour est fini.", "HUM-0867"],
   ["«…» n'est ni un champ de «…» ni une valeur ici. Champs : ….", "HUM-0868"],
+  ["on écrit : glisse vers la gauche sur \"…\"", "HUM-0869"],
+  ["le sens du geste est gauche, droite, haut ou bas : glisse vers la gauche sur \"…\"", "HUM-0870"],
+  ["aucun bloc nommé «…» dans la page : nommez le bloc sur lequel on glisse, par exemple ligne avec style \"…\" et nom \"…\" :", "HUM-0871"],
 ];
 
 export const CODES_DES_MOTIFS: readonly (readonly [string, string])[] = [
@@ -944,6 +947,7 @@ export const CODES_DES_MOTIFS: readonly (readonly [string, string])[] = [
   ["ne doit pas partir sur le réseau à chaque touche", "HUM-0577"],
   ["est déjà écrit ligne 1 : donnez-lui un autre nom", "HUM-0645"],
   ["n'est ni un champ de « serie » ni une valeur ici", "HUM-0868"],
+  ["le sens du geste est gauche, droite, haut ou bas", "HUM-0870"],
   ["un bloc ne peut pas être créé dans un événement", "HUM-0094"],
   ["sans « accepte », tout fichier peut être choisi", "HUM-0309"],
   ["une fiche liée lit les champs de la fiche créée", "HUM-0433"],
@@ -988,6 +992,7 @@ export const CODES_DES_MOTIFS: readonly (readonly [string, string])[] = [
   ["un calcul partagé s'écrit en haut du fichier", "HUM-0754"],
   ["n'est pas un nom de variable d'environnement", "HUM-0789"],
   ["« depuis » donne la distance d’une animation", "HUM-0837"],
+  ["on écrit : glisse vers la gauche sur \"livre\"", "HUM-0869"],
   ["ce niveau ne correspond à aucun bloc ouvert", "HUM-0027"],
   ["« dire » ne s'utilise que dans un événement", "HUM-0077"],
   ["n’est pas un champ des éléments de la liste", "HUM-0361"],
@@ -1142,6 +1147,7 @@ export const CODES_DES_MOTIFS: readonly (readonly [string, string])[] = [
   ["cette page se met à jour toute seule", "HUM-0523"],
   ["il manque l’adresse entre guillemets", "HUM-0539"],
   ["est obligatoire, et rien ne la ferme", "HUM-0565"],
+  ["a déjà son « glisse vers la gauche »", "HUM-0585"],
   ["séparez les langues par des virgules", "HUM-0600"],
   ["une mini-application montre une page", "HUM-0633"],
   ["on écrit : quand on ouvre un fichier", "HUM-0642"],
@@ -1416,6 +1422,7 @@ export const CODES_DES_MOTIFS: readonly (readonly [string, string])[] = [
   ["écrivez « change d’adresse »", "HUM-0805"],
   ["le texte du thème se lit mal", "HUM-0807"],
   ["a besoin d'une adresse HTTPS", "HUM-0859"],
+  ["aucun bloc nommé « planche »", "HUM-0871"],
   ["plusieurs titres principaux", "HUM-0017"],
   ["n’est pas encore disponible", "HUM-0032"],
   ["ne peut pas nommer un style", "HUM-0041"],

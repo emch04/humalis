@@ -6,6 +6,7 @@
  * aucun ne demande de dépendance.
  */
 
+import { gestesJs } from '../commun/gestes-web.js';
 import { sousActions } from '../../ri/actions.js';
 import type { Action, Application, Gestionnaire, NoeudVue } from '../../ri/types.js';
 
@@ -41,6 +42,7 @@ export function fichiersDesInteractions(codes: string[]): Map<string, string> {
   if (emploie('voir-plus')) fichiers.set('voir-plus.ts', VOIR_PLUS_TS);
   if (emploie('deplacer')) fichiers.set('deplacer.ts', DEPLACER_TS);
   if (emploie('menu')) fichiers.set('menu.ts', MENU_TS);
+  if (emploie('gestes')) fichiers.set('gestes.tsx', GESTES_TSX);
   return fichiers;
 }
 
@@ -54,6 +56,7 @@ export const OUTILS_INTERACTIONS: Record<string, string[]> = {
   fenetre: ['Fenetre'],
   'voir-plus': ['useVoirPlus'],
   deplacer: ['useDeplacement'],
+  gestes: ['Glisser', 'zoomHumalis'],
 };
 
 /** Les lignes d'import des outils des interactions qu'un code emploie (`dossier` : « ../humalis »). */
@@ -63,7 +66,7 @@ export function importsDesInteractions(code: string, dossier: string, outils: Re
     // « confirmer » vient de useConfirmer() quand la page le déclare (le téléphone).
     const declares = new Set([...code.matchAll(/\bconst (\w+) = use\w+\(/g)].map((m) => m[1]));
     // Fenetre est un composant ; menuRepliable est passé tel quel à onClick.
-    const motif = (n: string) => (n === 'Fenetre' ? '<Fenetre\\b' : n === 'menuRepliable' ? '\\{menuRepliable\\}' : `\\b${n}\\(`);
+    const motif = (n: string) => (n === 'Fenetre' ? '<Fenetre\\b' : n === 'Glisser' ? '<Glisser\\b' : n === 'menuRepliable' ? '\\{menuRepliable\\}' : `\\b${n}\\(`);
     const employes = noms.filter((n) => !declares.has(n) && new RegExp(motif(n)).test(code));
     if (employes.length) lignes.push(`import { ${employes.join(', ')} } from '${dossier}/${fichier}';`);
   }
@@ -896,4 +899,21 @@ export function menuRepliable(evenement: { target: EventTarget; currentTarget: E
     document.addEventListener('keydown', fermer);
   });
 }
+`;
+
+/** humalis/gestes.tsx : glisser sur un bloc, zoomer sur une image (le même code que le moteur et le statique). */
+const GESTES_TSX = `// @ts-nocheck — les fonctions des gestes sont communes au moteur, au statique et à React.
+import { useEffect, useRef } from 'react';
+${gestesJs((faire) => `${faire}()`)}
+/** « glisse vers … sur "x" » : le bloc garde sa place (display: contents) ; le geste se branche sur lui. */
+export function Glisser({ gauche, droite, haut, bas, children }) {
+  const cadre = useRef(null);
+  useEffect(() => {
+    const bloc = cadre.current?.firstElementChild;
+    if (bloc) glisserHumalis(bloc, { gauche, droite, haut, bas });
+  });
+  return <div ref={cadre} style={{ display: 'contents' }}>{children}</div>;
+}
+
+export { zoomHumalis };
 `;

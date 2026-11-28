@@ -4,6 +4,7 @@
  * (messages, formats, presse-papier…) sont ceux de la cible statique.
  */
 import { NOTER_NAVIGATEUR_JS } from '../commun/noter.js';
+import { gestesJs } from '../commun/gestes-web.js';
 import { MESSAGES_JS, LISTES_JS, STOCKAGE_JS, PRESSE_PAPIER_JS, QUESTIONS_JS } from '../statique/projet.js';
 import { elementsJs, exportsElements, type UsageElements } from '../statique/elements-js.js';
 import { FORMAT_JS, FORMAT_JS_LANGUES, TAILLE_JS, DATES_JS, FORMES_TEXTE_JS, NOMS_FORMES_TEXTE } from '../format.js';
@@ -37,7 +38,7 @@ function elementsMoteur(usage: UsageElements): string {
 export function outilsJs(b: BesoinsOutils): string {
   const { usage, langues, theme, parAdresse } = b;
   const exportes = [
-    'creer', 'afficherMessage', 'planifier', 'planificateur', 'arreterMinuteries', 'minuteriesDeCouche', 'ecouterRaccourcis', 'mouvementReduit', 'themeSombre', 'themeAutomatique', 'cliquer', 'focaliser', 'fenetre', 'observerLeBas', 'titreDeLaPage', 'descriptionDeLaPage',
+    'creer', 'afficherMessage', 'planifier', 'planificateur', 'arreterMinuteries', 'minuteriesDeCouche', 'ecouterRaccourcis', 'mouvementReduit', 'themeSombre', 'themeAutomatique', 'cliquer', 'focaliser', 'fenetre', 'observerLeBas', 'glisserHumalis', 'zoomHumalis', 'titreDeLaPage', 'descriptionDeLaPage',
     'retirerPremier', 'grouper', 'formaterNombre', 'formaterDate', 'formaterArgent', 'accorder', 'formaterTaille', 'dateDuJour', 'maintenant', 'decalerDate', 'joursEntre', 'formaterDepuis', ...NOMS_FORMES_TEXTE,
     'lireMemoire', 'garderMemoire', 'memoriserSecret', 'lirePartage', 'garderPartage', 'copier', 'partager', 'telechargerCsv', 'confirmer', 'noter', 'imageDuSite',
     ...exportsElements(usage),
@@ -268,6 +269,7 @@ function observerLeBas(sentinelle, faire) {
   observateur.observe(sentinelle);
   nettoyer(() => observateur.disconnect());
 }
+${gestesJs((faire) => `executer(${faire})`)}
 ${MESSAGES_JS}${LISTES_JS}
 ${langues ? FORMAT_JS_LANGUES : FORMAT_JS}
 ${TAILLE_JS}

@@ -126,6 +126,7 @@ const DECLENCHEURS: Record<GenreEvenement, Gestionnaire['declencheur']> = {
   pauseSaisie: 'pauseSaisie',
   bas: 'bas',
   ordre: 'ordre',
+  glisse: 'glisse',
   arrierePlan: 'arrierePlan',
   commandeMenu: 'commandeMenu',
   adresseVueWeb: 'adresseVueWeb',
@@ -541,6 +542,7 @@ class Construction {
       cibles: this.analyse.cibles.get(evenement) ?? [],
       actions: this.actions(evenement.corps),
       ...(evenement.touches !== undefined ? { touches: touchesDe(evenement.touches) } : {}),
+      ...(evenement.sens !== undefined ? { sens: evenement.sens } : {}),
       // « arrete d'ecrire » attend 300 millisecondes, sauf si une autre durée est écrite.
       ...(evenement.genre === 'pauseSaisie' ? { millisecondes: evenement.duree ? millisecondes(evenement.duree) : 300 } : {}),
       ...(evenement.tantQue ? { tantQue: this.test(evenement.tantQue) } : {}),

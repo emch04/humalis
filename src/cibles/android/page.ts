@@ -86,6 +86,8 @@ export class GenerateurPage implements HoteActions {
   private readonly soumissions = new Map<string, Fonction>();
   private readonly saisiesSuivies = new Map<string, { fonction: Fonction; pause?: number }[]>();
   private readonly basDesBlocs = new Map<string, Fonction>();
+  /** « glisse vers … sur "x" » : la fonction de chaque sens, par bloc. */
+  private readonly gestes = new Map<string, Partial<Record<'gauche' | 'droite' | 'haut' | 'bas', Fonction>>>();
   /** « la vue web "x" change d'adresse » : pour chaque vue web, les fonctions qui reçoivent la nouvelle adresse. */
   private readonly adressesVueWeb = new Map<string, Fonction[]>();
   private readonly chargements: Gestionnaire[] = [];
@@ -264,6 +266,9 @@ export class GenerateurPage implements HoteActions {
       }
       case 'bas':
         this.basDesBlocs.set(cible, this.fonction(`quandArriveEnBas${nomCible}`, boucles, g));
+        return;
+      case 'glisse':
+        if (g.sens) this.gestes.set(cible, { ...this.gestes.get(cible), [g.sens]: this.fonction(`quandGlisse${majuscule(g.sens)}${nomCible}`, boucles, g) });
         return;
       case 'survol':
         // Un écran tactile n'a pas de survol : l'événement n'a pas lieu d'être, rien n'est faux.
@@ -714,7 +719,8 @@ export class GenerateurPage implements HoteActions {
     const description = noeud.image?.description ? this.valeurs.t(noeud.image.description) : 'null';
     const proportions = noeud.image?.proportions ? `.aspectRatio(${noeud.image.proportions[0]}f / ${noeud.image.proportions[1]}f)` : '';
     const m = modificateurs(noeud.options, 'image', this.css(noeud.classes, 'autre'));
-    e.ligne(`ImageHumalis(${source}, ${description}, Modifier.fillMaxWidth()${proportions}${m}${proportions ? ', remplir = true' : ''})`);
+    const zoom = noeud.image?.zoom ? `.zoomHumalis(${source})` : '';
+    e.ligne(`ImageHumalis(${source}, ${description}, Modifier.fillMaxWidth()${proportions}${m}${zoom}${proportions ? ', remplir = true' : ''})`);
   }
 
   private ancre(nom: string): string {
@@ -1027,7 +1033,9 @@ export class GenerateurPage implements HoteActions {
     const valeur = (nom: string) => options.find((o) => o.nom === nom)?.valeur;
     const css = this.css(noeud.classes, 'bloc');
     const espace = { aucune: 0, petite: 8, moyenne: 16, grande: 32 }[valeur('espacement') ?? ''] ?? (css.ecart !== undefined ? Number(css.ecart.toFixed(2)) : noeud.genre === 'grille' ? 16 : 12);
-    const m = modificateurs(options, 'bloc', css);
+    const gestes = noeud.id !== undefined ? this.gestes.get(noeud.id) : undefined;
+    const sens = (['gauche', 'droite', 'haut', 'bas'] as const).filter((s) => gestes?.[s]);
+    const m = modificateurs(options, 'bloc', css) + (sens.length ? `.gesteHumalis(${sens.map((s) => `${s} = { ${this.appelFonction(gestes![s]!)} }`).join(', ')})` : '');
     switch (noeud.genre) {
       case 'ligne':
       case 'menu':

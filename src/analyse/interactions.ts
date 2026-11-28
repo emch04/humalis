@@ -386,6 +386,11 @@ export function champIntrouvable(hote: Hote, nom: string, page: string, champs: 
 }
 
 /** « arrive en bas de "x" » : le bloc nommé n'existe pas, ou il a déjà son événement. */
+/** « glisse vers la gauche sur "livre" » : le bloc nommé doit exister dans la page. */
+export function blocDuGeste(hote: Hote, nom: string, ligne: number): void {
+  hote.erreur(`aucun bloc nommé « ${nom} » dans la page : nommez le bloc sur lequel on glisse, par exemple ligne avec style "planches" et nom "${nom}" :`, ligne);
+}
+
 export function blocDuBas(hote: Hote, nom: string, deja: number | undefined, ligne: number): void {
   if (deja === undefined) {
     hote.erreur(`aucun bloc nommé « ${nom} » dans la page : nommez le bloc qui grandit, par exemple section "Produits" avec nom "${nom}" :`, ligne);

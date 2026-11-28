@@ -1266,6 +1266,11 @@ page "galerie" :
 saute pas). `prioritaire` la charge en premier : à réserver aux images du haut
 de la page.
 
+`et zoom` laisse agrandir l'image : pincer, ou toucher deux fois (deux fois pour
+revenir) ; sur ordinateur, Ctrl + molette ou double clic. De 1 à 4 fois ; agrandie,
+elle se déplace au doigt, et revient à sa taille quand son adresse change (la page
+suivante d'un lecteur).
+
 #### Tout un dossier d'images
 
 Humalis recopie dans le site et dans les apps chaque image dont le chemin est
@@ -1897,6 +1902,7 @@ page "accueil" :
 | `quand l'utilisateur arrete d'ecrire dans "…" :` | après une pause dans la frappe |
 | `quand l'utilisateur appuie sur "controle+k" :` | à un raccourci clavier |
 | `quand l'utilisateur arrive en bas de "…" :` | au bas d'une liste (défilement infini) |
+| `quand l'utilisateur glisse vers la gauche sur "…" :` | à un geste du doigt (ou de la souris) sur un bloc nommé : gauche, droite, haut ou bas |
 
 Dans une boucle, un événement vise l'élément de **son** tour :
 

@@ -114,6 +114,8 @@ export class GenerateurPage implements HotePage {
   private readonly saisiesSuivies: { gestionnaire: Gestionnaire; fonction: Fonction }[] = [];
   private readonly raccourcis: { touches: string; fonction: Fonction }[] = [];
   private readonly basDesBlocs = new Map<string, Fonction>();
+  /** « glisse vers … sur "x" » : la fonction de chaque sens, par bloc. */
+  private readonly gestes = new Map<string, Partial<Record<'gauche' | 'droite' | 'haut' | 'bas', Fonction>>>();
   private readonly ordres = new Map<string, Fonction>();
   /** « la vue web "x" change d'adresse » : pour chaque vue web, les fonctions qui reçoivent la nouvelle adresse. */
   private readonly adressesVueWeb = new Map<string, Fonction[]>();
@@ -293,6 +295,9 @@ export class GenerateurPage implements HotePage {
         return;
       case 'bas':
         this.basDesBlocs.set(cible, this.fonction(`quandArriveEnBas${nomCible}`, parametres, g));
+        return;
+      case 'glisse':
+        if (g.sens) this.gestes.set(cible, { ...this.gestes.get(cible), [g.sens]: this.fonction(`quandGlisse${majuscule(g.sens)}${nomCible}`, parametres, g) });
         return;
       case 'ordre':
         this.ordres.set(g.variable ?? '', this.fonction(`quandOrdreChange${majuscule(nomSwift(g.variable ?? 'liste'))}`, parametres, g));
@@ -556,6 +561,14 @@ export class GenerateurPage implements HotePage {
       const cle = `${this.app.cle}:${simplifier(this.ecran.nom)}:${simplifier(etat.nom)}`;
       e.ligne(`@Memorisee(${chaineSwift(cle)}${etat.secret ? ', secret: true' : ''}${etat.horsLigne ? ', fichier: true' : ''}) private var ${nom}: ${type} = ${initiale}`);
     } else e.ligne(`@State private var ${nom}: ${type} = ${initiale}`);
+  }
+
+  /** « glisse vers … sur "x" » : le modificateur des gestes de ce bloc, s'il en a. */
+  private gestesDe(id: string | undefined): string[] {
+    const gestes = id !== undefined ? this.gestes.get(id) : undefined;
+    if (!gestes) return [];
+    const sens = (['gauche', 'droite', 'haut', 'bas'] as const).filter((s) => gestes[s]);
+    return [`.gesteHumalis(${sens.map((s) => `${s}: { ${this.appel(gestes[s]!)} }`).join(', ')})`];
   }
 
   /** L'appel d'une fonction d'événement, avec ses variables de boucle. */
@@ -980,7 +993,7 @@ export class GenerateurPage implements HotePage {
         return true;
       }
       if (!['section', 'bloc', 'contenu', 'entete', 'pied', 'colonne', 'ligne', 'grille', 'menu'].includes(noeud.genre)) return false;
-      this.boiteExacte(e, noeud, () => this.ecrireCorps(e, noeud.corps), noeud.ancre !== undefined ? [`.id(${chaineSwift(noeud.ancre)})`] : []);
+      this.boiteExacte(e, noeud, () => this.ecrireCorps(e, noeud.corps), [...(noeud.ancre !== undefined ? [`.id(${chaineSwift(noeud.ancre)})`] : []), ...this.gestesDe(noeud.id)]);
       return true;
     }
     if (noeud.type === 'widget' && noeud.genre === 'icone') {
@@ -1250,7 +1263,7 @@ export class GenerateurPage implements HotePage {
     const options = noeud.options;
     const valeurDe = (nom: string) => options.find((o) => o.nom === nom)?.valeur;
     const espace = valeurDe('espacement') !== undefined ? (ESPACES[valeurDe('espacement')!] ?? 12) : this.app.css.ecart(noeud.classes);
-    const avecAncre = noeud.ancre !== undefined ? [`.id(${chaineSwift(noeud.ancre)})`] : [];
+    const avecAncre = [...(noeud.ancre !== undefined ? [`.id(${chaineSwift(noeud.ancre)})`] : []), ...this.gestesDe(noeud.id)];
     const dansLigneAvant = this.dansLigne;
     switch (noeud.genre) {
       case 'section':
@@ -1522,10 +1535,11 @@ export class GenerateurPage implements HotePage {
       const lu = this.exact.de(noeud)?.ajustement;
       const imageExacte = lu && !ajustement ? `ImageHumalis(source: ${source}, description: ${description}${proportions}, ajustement: .${lu})` : ligneImage;
       const cadre = (lu ?? ajustement) === 'remplir' ? '.frame(minWidth: 0, maxWidth: .infinity, minHeight: 0, maxHeight: .infinity).clipped()' : '';
-      this.boiteExacte(e, noeud, () => e.ligne(`${imageExacte}${cadre}.itemHumalis(StyleHumalis.plein)`), [id, ...ancre]);
+      const zoomExact = image?.zoom ? `.zoomHumalis(${this.valeurs.enTexte(noeud.contenu)})` : '';
+      this.boiteExacte(e, noeud, () => e.ligne(`${imageExacte}${cadre}${zoomExact}.itemHumalis(StyleHumalis.plein)`), [id, ...ancre, ...(image?.zoom ? ['.clipped()'] : [])]);
       return;
     }
-    e.ligne(ligneImage);
+    e.ligne(image?.zoom ? `${ligneImage}.zoomHumalis(${this.valeurs.enTexte(noeud.contenu)})` : ligneImage);
     this.modifieurs(e, noeud.options, 'image', [...(this.nomForce === 'EnteteSite' ? ['.frame(maxHeight: 44, alignment: .leading)'] : []), ...this.toucher(clics), ...survol, id, ...ancre], noeud.classesSi);
   }
 

@@ -267,6 +267,17 @@ export const ENTREES_INTERACTIONS: EntreeVocabulaire[] = [
 
   // ─── Les raccourcis clavier ──────────────────────────────────────────
   mot({
+    mot: 'glisse',
+    variantes: ['glisses'],
+    categorie: 'evenement',
+    concept: 'evenement.glisse',
+    cibles: ecran('le composant Glisser autour du bloc (src/humalis/gestes.tsx) : pointerdown et pointerup', 'glisserHumalis(bloc, …) dans humalis.js : pointerdown et pointerup'),
+    couvre: ['dom:pointerdown', 'dom:pointerup'],
+    description:
+      '« quand l’utilisateur glisse vers la gauche sur "livre" : » : un geste d’un doigt (ou de la souris, bouton tenu) d’au moins 50 points sur le bloc nommé, plus long dans son sens que dans l’autre. Les sens : gauche, droite, haut, bas ; un seul événement par sens et par bloc. Un geste n’est pas un clic. Tant qu’une image « zoom » est agrandie, glisser la déplace au lieu de tourner la page.',
+    exemple: 'page "accueil" :\n    variable numero = 1\n    titre "Lecteur"\n    ligne avec nom "livre" :\n        texte "Page {numero}"\n    quand l\'utilisateur glisse vers la gauche sur "livre" :\n        changer numero par numero + 1',
+  }),
+  mot({
     mot: 'appuie',
     variantes: ['appuies', 'appuient'],
     categorie: 'evenement',

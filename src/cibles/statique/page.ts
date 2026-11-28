@@ -168,6 +168,8 @@ export class GenerateurPage {
   protected readonly fenetres = new Set<string>();
   /** « arrive en bas de "x" » : pour chaque bloc, la fonction et son gestionnaire. */
   protected readonly basDesBlocs = new Map<string, { fonction: string; gestionnaire: Gestionnaire }>();
+  /** « glisse vers … sur "x" » : la fonction de chaque sens, par bloc. */
+  protected readonly gestesDesBlocs = new Map<string, Partial<Record<'gauche' | 'droite' | 'haut' | 'bas', string>>>();
   /** Les lectures écrites dans un événement : « la dernière requête gagne ». */
   protected dansEvenement = false;
   protected dernieres = 0;
@@ -301,6 +303,15 @@ export class GenerateurPage {
       const fonction = this.nomUnique(`quandArriveEnBas${pascal(id.replace(/^bloc_/, ''))}`, false);
       this.fonctions.push({ nom: fonction, parametres, actions: gestionnaire.actions, ligne: gestionnaire.ligne });
       this.basDesBlocs.set(id, { fonction, gestionnaire });
+      return;
+    }
+    // « glisse vers la gauche sur "livre" » : une fonction par sens, branchée sur le bloc.
+    if (gestionnaire.declencheur === 'glisse') {
+      const id = gestionnaire.cibles[0] ?? '';
+      const sens = gestionnaire.sens ?? 'gauche';
+      const fonction = this.nomUnique(`quandGlisse${pascal(sens)}${pascal(id.replace(/^bloc_/, ''))}`, false);
+      this.fonctions.push({ nom: fonction, parametres, actions: gestionnaire.actions, ligne: gestionnaire.ligne });
+      this.gestesDesBlocs.set(id, { ...this.gestesDesBlocs.get(id), [sens]: fonction });
       return;
     }
     // « quand l'utilisateur appuie sur "controle+k" » : un raccourci de la page.
@@ -1122,7 +1133,10 @@ ${prise}${code}}
           const bouton = estRepliable(noeud) ? `creer('button', { type: 'button', class: 'humalis-menu-bouton', 'aria-expanded': 'false', 'aria-label': 'Menu' }, creer('span', { class: 'humalis-menu-icone', 'aria-hidden': 'true' })), ` : '';
           // « ligne avec style "nuit" si nuit : » : la classe suit la condition.
           const classesJs = [chaine(classesDuBloc(noeud)), ...(noeud.classesSi ?? []).map((c) => `((${conditionJs(c.si, this.contexte)}) ? ${chaine(` ${c.classes.join(' ')}`)} : '')`)].join(' + ');
-          this.ecrireGroupe(e, noeud.corps, `creer('${balise}', { ${this.repereObjetJs(noeud.ligne)}class: ${classesJs} }, ${bouton}...`, '),');
+          const gestes = noeud.id !== undefined ? this.gestesDesBlocs.get(noeud.id) : undefined;
+          const avantGestes = gestes ? 'glisserHumalis(' : '';
+          const apresGestes = gestes ? `, { ${Object.entries(gestes).map(([s, f]) => `${s}: ${f}`).join(', ')} })` : '';
+          this.ecrireGroupe(e, noeud.corps, `${avantGestes}creer('${balise}', { ${this.repereObjetJs(noeud.ligne)}class: ${classesJs} }, ${bouton}...`, `)${apresGestes},`);
           // « arrive en bas de » ce bloc : la sentinelle observée et le vrai bouton « Voir plus », tant que la condition est vraie.
           const bas = noeud.id !== undefined ? this.basDesBlocs.get(noeud.id) : undefined;
           if (bas) {
@@ -1215,7 +1229,10 @@ ${prise}${code}}
       }
       case 'image': {
         const srcJs = this.sourceImageJs(noeud.contenu);
-        if (noeud.image) return `creer('img', ${objet(commun(this.attributsImage(noeud.image, noeud.contenu, (v) => expressionJs(v, this.contexte), chaine, (n) => `'${n}'`, srcJs)))})`;
+        if (noeud.image) {
+          const img = `creer('img', ${objet(commun(this.attributsImage(noeud.image, noeud.contenu, (v) => expressionJs(v, this.contexte), chaine, (n) => `'${n}'`, srcJs)))})`;
+          return noeud.image.zoom ? `zoomHumalis(${img})` : img;
+        }
         const source = texteLitteral(noeud.contenu);
         const src = srcJs;
         return `creer('img', ${objet(commun([['src', src], ['alt', chaine(noeud.reglages?.decoratif ? '' : noeud.reglages?.description ?? alt(source))], ...(noeud.reglages?.decoratif ? [['aria-hidden', "'true'"] as [string, string]] : [])]))})`;

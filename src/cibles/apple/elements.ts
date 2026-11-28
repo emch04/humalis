@@ -1528,6 +1528,87 @@ private struct CadreWebHumalis: NSViewRepresentable {
 `;
 
 /** Les fichiers d'aide dont les pages ont besoin, d'après leur code. */
+/** Les gestes : glisser sur un bloc, zoomer sur une image (« glisse vers la gauche sur "x" », « image … et zoom »). */
+const GESTES = String.raw`// Produit par Humalis : glisser sur un bloc, zoomer sur une image.
+import SwiftUI
+
+/** Les images agrandies en ce moment : tant qu'il y en a une, glisser la déplace au lieu de tourner la page. */
+@MainActor enum EtatZoomHumalis {
+    static var agrandies = 0
+}
+
+/** « glisse vers la gauche sur "x" » : un geste d'au moins 50 points, plus long dans son sens que dans l'autre. */
+struct GesteHumalis: ViewModifier {
+    let gauche: (() -> Void)?
+    let droite: (() -> Void)?
+    let haut: (() -> Void)?
+    let bas: (() -> Void)?
+
+    func body(content: Content) -> some View {
+        content
+            .contentShape(Rectangle())
+            .simultaneousGesture(DragGesture(minimumDistance: 20).onEnded { valeur in
+                guard EtatZoomHumalis.agrandies == 0 else { return }
+                let dx = valeur.translation.width
+                let dy = valeur.translation.height
+                guard max(abs(dx), abs(dy)) >= 50 else { return }
+                if abs(dx) > abs(dy) { (dx < 0 ? gauche : droite)?() } else { (dy < 0 ? haut : bas)?() }
+            })
+    }
+}
+
+/** « zoom » : pincer, ou toucher deux fois ; de 1 à 4 fois. Agrandie, l'image se déplace au doigt ; elle revient quand sa source change. */
+struct ZoomHumalis: ViewModifier {
+    let source: String
+    @State private var echelle: CGFloat = 1
+    @State private var depart: CGFloat = 1
+    @State private var decalage: CGSize = .zero
+    @State private var prise: CGSize = .zero
+    @Environment(\.accessibilityReduceMotion) private var reduire
+
+    private func regler(_ niveau: CGFloat) {
+        let avant = echelle > 1
+        echelle = min(4, max(1, niveau))
+        if echelle == 1 { decalage = .zero; prise = .zero }
+        let apres = echelle > 1
+        if avant != apres { EtatZoomHumalis.agrandies += apres ? 1 : -1 }
+    }
+
+    func body(content: Content) -> some View {
+        content
+            .scaleEffect(echelle)
+            .offset(decalage)
+            .gesture(MagnifyGesture()
+                .onChanged { valeur in regler(depart * valeur.magnification) }
+                .onEnded { _ in depart = echelle })
+            .simultaneousGesture(DragGesture(minimumDistance: 0)
+                .onChanged { valeur in
+                    guard echelle > 1 else { return }
+                    decalage = CGSize(width: prise.width + valeur.translation.width, height: prise.height + valeur.translation.height)
+                }
+                .onEnded { _ in prise = decalage })
+            .onTapGesture(count: 2) {
+                withAnimation(reduire ? nil : .easeOut(duration: 0.2)) { regler(echelle > 1 ? 1 : 2) }
+                depart = echelle
+            }
+            .onChange(of: source) {
+                regler(1)
+                depart = 1
+            }
+            .onDisappear { regler(1) }
+    }
+}
+
+extension View {
+    func gesteHumalis(gauche: (() -> Void)? = nil, droite: (() -> Void)? = nil, haut: (() -> Void)? = nil, bas: (() -> Void)? = nil) -> some View {
+        modifier(GesteHumalis(gauche: gauche, droite: droite, haut: haut, bas: bas))
+    }
+    func zoomHumalis(_ source: String) -> some View {
+        modifier(ZoomHumalis(source: source))
+    }
+}
+`;
+
 export function fichiersElements(code: string): Map<string, string> {
   const emploie = (motif: RegExp) => motif.test(code);
   const fichiers = new Map<string, string>();
@@ -1552,5 +1633,6 @@ export function fichiersElements(code: string): Map<string, string> {
   if (emploie(/\bVueWebHumalis\b/)) fichiers.set('Humalis/VueWeb.swift', VUE_WEB);
   if (emploie(/\bGraphiqueHumalis\b/)) fichiers.set('Humalis/Graphiques.swift', GRAPHIQUES);
   if (emploie(/\bCarteHumalis\b/)) fichiers.set('Humalis/Cartes.swift', CARTES);
+  if (emploie(/\.(gesteHumalis|zoomHumalis)\(/)) fichiers.set('Humalis/Gestes.swift', GESTES);
   return fichiers;
 }

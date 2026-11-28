@@ -309,6 +309,18 @@ export function lireEvenementUtilisateur(flux: FluxTokens, outils: OutilsParser)
     const cible = flux.accepter('MOT_CLE', 'dans') ? flux.attendre('CHAINE', undefined, 'le nom du champ entre guillemets').valeur : undefined;
     return { genre: 'touche', touches, ...(cible !== undefined ? { cible } : {}) };
   }
+  // « glisse vers la gauche sur "livre" » (« la » et « le » sont écartés) : un geste sur le bloc nommé.
+  if (estLeMot(mot, 'glisse') || estLeMot(mot, 'glisses')) {
+    const exemple = 'glisse vers la gauche sur "livre"';
+    flux.avancer();
+    if (!estLeMot(flux.actuel(), 'vers')) throw new ErreurSyntaxique(`on écrit : ${exemple}`, mot.ligne);
+    flux.avancer();
+    const sens = (['gauche', 'droite', 'haut', 'bas'] as const).find((s) => estLeMot(flux.actuel(), s));
+    if (!sens) throw new ErreurSyntaxique(`le sens du geste est gauche, droite, haut ou bas : ${exemple}`, mot.ligne);
+    flux.avancer();
+    flux.attendre('MOT_CLE', 'sur', `« sur » suivi du nom du bloc : ${exemple}`);
+    return { genre: 'glisse', sens, cible: flux.attendre('CHAINE', undefined, `le nom du bloc entre guillemets : ${exemple}`).valeur };
+  }
   if (estLeMot(mot, 'ecrit') || estLeMot(mot, 'ecrire')) {
     flux.avancer();
     flux.attendre('MOT_CLE', 'dans', '« dans » suivi du nom du champ (ecrit dans "recherche")');

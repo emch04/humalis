@@ -11,7 +11,7 @@ import type { ChoixFichier } from '../parser/ast.js';
 import type { Application, ChoixFichierRI, ImageRI, NoeudVue, Valeur } from './types.js';
 
 /** Les réglages d'une image qui ne sont pas des classes CSS. */
-export const REGLAGES_IMAGE = new Set(['description', 'decoratif', 'prioritaire', 'proportions']);
+export const REGLAGES_IMAGE = new Set(['description', 'decoratif', 'prioritaire', 'proportions', 'zoom']);
 
 const reglage = (styles: Style[], nom: string) => styles.find((s) => normaliser(s.propriete) === nom);
 
@@ -38,6 +38,7 @@ export function imageDe(element: Element, valeur: (e: Expression) => Valeur): Im
     image.proportions = [largeur, hauteur];
   }
   if (reglage(element.styles, 'prioritaire')) image.prioritaire = true;
+  if (reglage(element.styles, 'zoom')) image.zoom = true;
   return image;
 }
 

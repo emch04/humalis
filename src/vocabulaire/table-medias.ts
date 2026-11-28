@@ -136,6 +136,15 @@ export const ENTREES_MEDIAS: readonly EntreeVocabulaire[] = [
     'fetchpriority="high", sans loading="lazy"',
   ),
   reglage(
+    'zoom',
+    undefined,
+    'Une image qu’on agrandit : pincer, ou toucher deux fois (deux fois pour revenir) ; sur ordinateur, Ctrl + molette ou double clic. De 1 à 4 fois la taille ; agrandie, elle se déplace au doigt, et revient quand son adresse change.',
+    IMAGE('description "La planche" et zoom'),
+    ['image'],
+    'ref={zoomHumalis} (humalis/gestes.tsx)',
+    'zoomHumalis(img)',
+  ),
+  reglage(
     'proportions',
     undefined,
     'Le rapport de la largeur à la hauteur : « proportions 4 sur 3 ». La place est réservée avant que l’image arrive, et la page ne saute pas. Utile pour une image qui vient d’une donnée, dont Humalis ne peut pas lire le fichier.',

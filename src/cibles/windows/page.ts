@@ -81,6 +81,8 @@ export class GenerateurBloc implements HoteActions {
   private titreVu = false;
   /** « arrive en bas de "catalogue" » : la méthode, et le bouton « Voir plus » sous le bloc. */
   private readonly bas = new Map<string, { methode: Methode; g: Gestionnaire }>();
+  /** « glisse vers … sur "x" » : la méthode de chaque sens, par bloc. */
+  private readonly gestes = new Map<string, Partial<Record<'gauche' | 'droite' | 'haut' | 'bas', string>>>();
   /** Les variables reçues du système (« fichier », « partage » d'une forme) : lues dans les arguments, sinon leur valeur de départ. */
   readonly depuisArguments = new Set<string>();
   /** Les événements écrits dans une boucle : enregistrés quand tous les champs sont connus. */
@@ -165,7 +167,7 @@ export class GenerateurBloc implements HoteActions {
     const base = {
       clic: `QuandClique${cible}`, survol: `QuandSurvole${cible}`, soumission: `QuandEnvoie${cible}`, chargement: 'QuandLaPageSeCharge',
       minuterie: 'QuandLaMinuterieSonne', touche: 'QuandOnAppuie', saisie: `QuandOnEcritDans${cible}`, pauseSaisie: `QuandOnArreteDEcrireDans${cible}`,
-      bas: 'QuandOnArriveEnBas', ordre: 'QuandLOrdreChange', commandeMenu: 'QuandLaCommandeEstChoisie', arrierePlan: 'EnArrierePlan',
+      bas: 'QuandOnArriveEnBas', ordre: 'QuandLOrdreChange', glisse: `QuandOnGlisse${pascalSens(g.sens)}`, commandeMenu: 'QuandLaCommandeEstChoisie', arrierePlan: 'EnArrierePlan',
       adresseVueWeb: 'QuandLAdresseChange',
     }[g.declencheur];
     // « en arriere plan » d'une page : une tâche planifiée à part (voir formes.ts), pas une méthode de la page.
@@ -186,6 +188,7 @@ export class GenerateurBloc implements HoteActions {
       if (g.declencheur === 'survol') this.survols.set(id, [...(this.survols.get(id) ?? []), methode]);
       if (g.declencheur === 'soumission') this.soumissions.set(id, methode);
       if (g.declencheur === 'bas') this.bas.set(id, { methode, g });
+      if (g.declencheur === 'glisse' && g.sens) this.gestes.set(id, { ...this.gestes.get(id), [g.sens]: methode.nom });
     }
     const lancer = `UI.Lancer(${methode.nom})`;
     switch (g.declencheur) {
@@ -619,7 +622,8 @@ export class GenerateurBloc implements HoteActions {
   private image(n: Extract<NoeudVue, { type: 'element' }>): string {
     const description = n.image?.description ? this.x.enTexte(n.image.description) : '""';
     const source = n.image?.locale !== undefined ? chaineCs(nomDeLaCopie(n.image.locale)) : this.x.enTexte(n.contenu);
-    return `UI.Image(() => ${source}, ${description}, ${chaineCs(n.id)})`;
+    const image = `UI.Image(() => ${source}, ${description}, ${chaineCs(n.id)})`;
+    return n.image?.zoom ? `UI.Zoom(${image})` : image;
   }
 
   private champ(n: Extract<NoeudVue, { type: 'element' }>, formulaire: string | undefined): string {
@@ -760,6 +764,8 @@ export class GenerateurBloc implements HoteActions {
     if (!code.startsWith('UI.')) code = `UI.Pile(${code})`;
     code = this.styler(code, n.classes, n.options, 'bloc');
     if (n.ancre !== undefined) code = `Routeur.Ancre(${chaineCs(n.ancre)}, ${code})`;
+    const gestes = n.id !== undefined ? this.gestes.get(n.id) : undefined;
+    if (gestes) code = `UI.Glisser(${code}, ${(['gauche', 'droite', 'haut', 'bas'] as const).map((s) => gestes[s] ?? 'null').join(', ')})`;
     const bas = n.id !== undefined ? this.bas.get(n.id) : undefined;
     if (bas && bas.g.bouton !== null) {
       // Le bouton « Voir plus » : pour le clavier, et quand la page ne défile pas.
@@ -877,3 +883,6 @@ function testsDuChamp(v: string, saisie: Saisie | undefined): string[] {
 export const classeDe = (ecran: Ecran, genre: 'page' | 'composant'): string => (genre === 'page' ? nomPage(ecran.nom) : nomComposant(ecran.nom));
 
 export type { Valeur };
+
+/** « gauche » → « Gauche » : le nom de la méthode d'un geste. */
+const pascalSens = (sens: string | undefined) => (sens ? sens[0].toUpperCase() + sens.slice(1) : '');
