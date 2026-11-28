@@ -54,7 +54,7 @@ describe('cible serveur — activité en direct et boutons des notifications', (
 
   it('« mettre a jour activite » : après la transaction, aux comptes visés', () => {
     expect(serveur).toContain('travail.apres.push(() => notifications.activiteADesRoles(["gerant"], "livraison", groupe));');
-    expect(serveur).toMatch(/const compte = enTexte\(f_commande\["client"\]\);\s*travail\.apres\.push\(\(\) => notifications\.activiteAUnCompte\(compte, "livraison"\)\);/);
+    expect(serveur).toMatch(/const compte = enTexte\(f_commande\?\.\["client"\]\);\s*travail\.apres\.push\(\(\) => notifications\.activiteAUnCompte\(compte, "livraison"\)\);/);
   });
 
   it('APNs : la Live Activity reçoit sa mise à jour par son propre jeton, avec le type liveactivity', () => {

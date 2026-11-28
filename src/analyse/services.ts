@@ -116,7 +116,8 @@ export function analyserServices(serveurs: Serveur[], diagnostics: Diagnostic[])
     const parcourir = (liste: InstructionServeur[]): void => {
       for (const i of liste) {
         if (i.type === 'EmailServeur' && i.envoi.destinataire.genre === 'admins') ici('envoyer email aux admins', i.ligne);
-        if (i.type === 'NotificationServeur' || i.type === 'MiseAJourActivite') ici('envoyer notification', i.ligne);
+        // Vers le compte écrit dans une fiche, une notification part de n'importe quel service : le service des comptes l'envoie.
+        if ((i.type === 'NotificationServeur' && i.envoi.destinataire.genre !== 'compte') || i.type === 'MiseAJourActivite') ici('envoyer notification aux rôles', i.ligne);
         if (i.type === 'SiServeur') {
           parcourir(i.alors);
           parcourir(i.sinon);

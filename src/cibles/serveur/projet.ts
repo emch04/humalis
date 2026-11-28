@@ -29,8 +29,11 @@ import { codeReglagesPostgres } from './connexion-postgres.js';
 import { CACHE } from './cache.js';
 import { codeApiExterne } from './api-externe.js';
 
+/** Les fonctions des valeurs du serveur (valeurs-serveur.ts), recopiées dans src/humalis/logique.ts. */
+const VALEURS_SERVEUR = ['operationTexteHumalis', 'remplacerHumalis', 'secoursHumalis', 'tableHumalis', 'horodatageHumalis', 'coupeHumalis', 'premierHumalis', 'premiersHumalis', 'compteHumalis', 'egalHumalis', 'adresseHumalis'];
+
 const avecApiExterne = (serveur: ServeurRI) =>
-  employe(serveur, (i) => i.type === 'requeteExterne' || (i.type === 'pourChaque' && 'liste' in i));
+  employe(serveur, (i) => i.type === 'requeteExterne' || (i.type === 'pourChaque' && 'liste' in i) || /"genre":"(acces|filtre)"/.test(JSON.stringify(i)));
 import { codeArchives, EXTENSIONS_ARCHIVES } from './archives.js';
 import { avecFichiers, champFichier, essaisEnFormulaire, FICHIERS_TS, regleFichier, routesAFichier, VERSION_AWS4FETCH, VERSION_BUSBOY, VERSION_TYPES_BUSBOY } from './fichiers.js';
 
@@ -364,6 +367,23 @@ const TSCONFIG = JSON.stringify(
   2,
 ) + '\n';
 
+/** « envoyer notification » : chaque appareil reçoit par son service ; sans ces réglages, la notification ne part pas (le serveur le dit). */
+const ENV_NOTIFICATIONS = `# Les notifications (« envoyer notification »). Sans réglage, rien ne part vers ce genre d'appareil.
+# Le web (Web Push) : une paire de clés VAPID (npx web-push generate-vapid-keys) et un contact (mailto:…).
+HUMALIS_VAPID_PUBLIQUE=
+HUMALIS_VAPID_PRIVEE=
+HUMALIS_VAPID_SUJET=
+# Apple : la clé de notifications (.p8, son contenu), son identifiant, l'équipe, et l'identifiant de l'application.
+HUMALIS_APNS_CLE=
+HUMALIS_APNS_CLE_ID=
+HUMALIS_APNS_EQUIPE=
+HUMALIS_APNS_SUJET=
+# Le bac à sable d'Apple, pour une application de développement : api.sandbox.push.apple.com
+HUMALIS_APNS_HOTE=
+# Android : le fichier JSON du compte de service Firebase (tel quel ou en base 64).
+HUMALIS_FCM_COMPTE=
+`;
+
 /** « connexion apple » : les identifiants publics donnés par Apple (pas des secrets). */
 const ENV_APPLE = `# La connexion avec Apple (« connexion apple »). Ce ne sont pas des secrets.
 # APPLE_APP_ID : l'identifiant de l'application iPhone, iPad et Mac (dev.exemple.boutique).
@@ -453,10 +473,13 @@ HUMALIS_ADRESSE=
 
 function envExemple(serveur: ServeurRI): string {
   const adressesApi = new Set<string>();
+  const clesSources = new Map<string, string>();
   employe(serveur, (i) => {
     if (i.type === 'requeteExterne' && i.adresseEnvironnement !== undefined) adressesApi.add(i.adresseEnvironnement);
+    if (i.type === 'requeteExterne' && i.cle) clesSources.set(i.cle.variable, i.source ?? '');
     return false;
   });
+  for (const p of serveur.passerelles ?? []) clesSources.delete(p.variable);
   const enPlus = [
     ...(serveur.connexionGoogle ? [ENV_GOOGLE] : []),
     ...(serveur.connexionApple ? [ENV_APPLE] : []),
@@ -474,6 +497,8 @@ function envExemple(serveur: ServeurRI): string {
     ...[...adressesApi].map((nom) => `# Adresse d’une API externe appelée par le serveur.\n${nom}=\n`),
     // Les secrets des sources : seulement leur nom ; la valeur se met ici, sur le serveur, jamais dans le fichier Humalis.
     ...(serveur.passerelles ?? []).map((p) => `# Le secret de la source « ${p.source} » (jeton secret depuis l'environnement).\n${p.variable}=\n`),
+    ...[...clesSources].map(([variable, source]) => `# Le secret de la source « ${source} », appelée par une tâche ou une action du serveur.\n${variable}=\n`),
+    ...(avecNotifications(serveur) ? [ENV_NOTIFICATIONS] : []),
     // « quand une erreur arrive » : l'adresse et la clé du système de suivi choisi. Sans elles, rien ne part.
     ...(() => {
       const requetes = (serveur.captureErreurs ?? []).flatMap((i) => (i.type === 'requete' ? [{ adresse: i.adresse, ...(i.adresseEnvironnement ? { adresseEnvironnement: i.adresseEnvironnement } : {}), ...(serveur.jetonErreurs ? { jeton: serveur.jetonErreurs } : {}) }] : []));
@@ -1779,7 +1804,7 @@ const personneDuCache = (req: unknown): string => {
 import type { Coffre } from './humalis/coffre.js';
 ${comptes ? "import { creerComptes, refuserMotDePasseFaible, sansLesRetires } from './humalis/comptes.js';\n" : ''}${avecEmails(serveur) ? `import { creerEmails, ${envoisDansRoutes ? 'enTexte, ' : ''}type Emails } from './humalis/emails.js';\n` : ''}import { compresser } from './humalis/compresser.js';
 import { creerEnvoisMemoire, creerUnSeulEnvoi, type MagasinEnvois } from './humalis/envois.js';${avecSynchro(serveur) ? "\nimport { creerJournalMemoire, creerSynchro, type JournalSynchro } from './humalis/synchro.js';" : ''}${avecSecurite(serveur) ? "\nimport { creerMagasinSecuriteMemoire, creerSecurite, oublierCompte, type MagasinSecurite } from './humalis/securite.js';" : ''}${avecPaiements(serveur) ? "\nimport { creerPaiements, type SurPaiement } from './humalis/paiements.js';" : ''}${avecIa(serveur) ? "\nimport { compterMemoire, creerIa, type Compter } from './humalis/ia.js';" : ''}${avecNotifications(serveur) ? "\nimport { creerNotifications } from './humalis/notifications.js';" : ''}${serveur.documents?.length ? "\nimport { creerDocument } from './humalis/document.js';" : ''}${avecBon ? "\nimport { creerBon } from './humalis/bon.js';" : ''}${serveur.fidelite ? "\nimport { carteDeFidelite } from './humalis/fidelite.js';" : ''}
-${avecApiExterne(serveur) ? "import { lireApiExterne, listeApiExterne, champApiExterne } from './humalis/api-externe.js';\n" : ''}${avecLogique(serveur) ? `import { ${['Refus', 'agreger', 'resumer', ...(envoisDansRoutes ? [] : ['enTexte']), 'estVide', 'contient', 'noter', 'nouveauTravail', 'recommencer', 'terminer', 'transactionMemoire', ...(serveur.taches?.length ? ['lancerTaches', 'type Reclamer'] : []), 'type Transaction'].join(', ')} } from './humalis/logique.js';\n` : ''}import { creerRenouvellement, reglagesDeSession, renouvellementEnCookie, type ReglagesSession } from './humalis/sessions.js';
+${avecApiExterne(serveur) ? "import { lireApiExterne, listeApiExterne, champApiExterne } from './humalis/api-externe.js';\n" : ''}${avecLogique(serveur) ? `import { ${['Refus', 'agreger', 'resumer', ...(envoisDansRoutes ? [] : ['enTexte']), 'estVide', 'contient', ...VALEURS_SERVEUR, 'noter', 'nouveauTravail', 'recommencer', 'terminer', 'transactionMemoire', ...(serveur.taches?.length ? ['lancerTaches', 'type Reclamer'] : []), 'type Transaction'].join(', ')} } from './humalis/logique.js';\n` : ''}import { creerRenouvellement, reglagesDeSession, renouvellementEnCookie, type ReglagesSession } from './humalis/sessions.js';
 import { ${avecNotifications(serveur) || serveur.projet ? 'creerStockageMemoire, ' : ''}${serveur.fidelite ? 'sansSeparateurs, ' : ''}type Stockage } from './humalis/stockage.js';${serveur.projet ? "\nimport { creerServices, droitDuService, noterRecu, RefusDuService, type Services } from './humalis/services.js';" : ''}
 ${compteRelu(serveur) ? (serveur.routes.some((r) => estSeparee(serveur.donnees.find((d) => d.nom === r.donnee)!, r)) ? "import { dansPortee, groupeACreer, listerDans, moiDe, porteeDe, REFUS_FICHES, type RegleAcces, type Separation } from './humalis/separation.js';\n" : '') : ''}import { lireFiltres, ${nomsVerifier(serveur).map((n) => n + ', ').join('')}texteMalForme, verifierEnvoi } from './humalis/verifier.js';
 
@@ -2163,6 +2188,10 @@ const pool = reglagesBase ? new pg.Pool(reglagesBase as pg.PoolConfig) : null;
 pool?.on('error', (erreur) => console.error('La base a coupé une connexion au repos : le serveur continue.', erreur.message));
 // HUMALIS_BASE : un fichier SQLite, pour un serveur seul (un fichier ne se partage pas entre plusieurs exemplaires).
 const fichierSqlite = process.env.HUMALIS_BASE?.trim() || null;
+// Une adresse de base (postgres://, mysql://, mongodb://) dans HUMALIS_BASE serait prise pour un nom de fichier SQLite.
+if (fichierSqlite && /^[a-z][a-z0-9+.-]*:\\/\\//i.test(fichierSqlite)) {
+  arreter('HUMALIS_BASE est le chemin d\\'un fichier SQLite ; une adresse de base (postgres://, mysql://…) se met dans DATABASE_URL.');
+}
 if (adresseBase && fichierSqlite) {
   arreter('DATABASE_URL et HUMALIS_BASE (SQLite) sont réglées toutes les deux : gardez-en une seule.');
 }

@@ -5,8 +5,8 @@
 import { estMot } from './miseEnPage.js';
 import { FluxTokens } from './fluxTokens.js';
 import { ErreurSyntaxique } from './erreurs.js';
-import { chaqueLigne, estLeMot, analyserOperande, analyserExpression, analyserTestCombine, analyserCreationLiee, analyserEnvoiEmail, analyserEnvoiNotification, analyserTypeChamp } from './parser.js';
-import type { ActionServeur, DocumentServeur, Expression, FiltreServeur, FrequenceTache, InstructionServeur, OperationCalcul, Qui, ResumeServeur, TachePlanifiee, TypeChamp } from './ast.js';
+import { chaqueLigne, commenceUneValeur, estLeMot, analyserOperande, analyserExpression, analyserTestCombine, analyserCreationLiee, analyserEnvoiEmail, analyserEnvoiNotification, analyserTypeChamp } from './parser.js';
+import type { ActionServeur, DocumentServeur, Expression, FiltreServeur, FrequenceTache, InstructionServeur, OperationCalcul, Qui, ResumeServeur, TableServeur, TachePlanifiee, TypeChamp } from './ast.js';
 
 /** « faire "rembourser" sur commande : » (le « qui » et « peut » sont déjà lus). */
 export function analyserActionServeur(flux: FluxTokens, qui: Qui, ligne: number): ActionServeur {
@@ -33,9 +33,23 @@ export function analyserFiltres(flux: FluxTokens): FiltreServeur[] {
   const filtres: FiltreServeur[] = [];
   do {
     const champ = flux.attendreNom('le champ à comparer').nom;
-    if (!estLeMot(flux.actuel(), 'est')) throw new ErreurSyntaxique(`on écrit : ${champ} est "valeur", ou ${champ} est superieur a 10`, flux.actuel().ligne);
-    flux.avancer();
+    const contientOuBord = estLeMot(flux.actuel(), 'contient') || ((estLeMot(flux.actuel(), 'commence') || estLeMot(flux.actuel(), 'finit')) && flux.regarder(1).valeur === 'par');
+    if (!contientOuBord && !estLeMot(flux.actuel(), 'est')) throw new ErreurSyntaxique(`on écrit : ${champ} est "valeur", ou ${champ} est superieur a 10`, flux.actuel().ligne);
+    if (!contientOuBord) flux.avancer();
     let operateur: FiltreServeur['operateur'] = 'egal';
+    // « titre contient "a" », « cle commence par "x" », « nom finit par "z" » : comme un « dont » des pages.
+    if (estLeMot(flux.actuel(), 'contient')) {
+      flux.avancer();
+      filtres.push({ champ, operateur: 'contient', valeur: analyserOperande(flux) });
+      continue;
+    }
+    const debutOuFin = estLeMot(flux.actuel(), 'commence') ? 'commencePar' : estLeMot(flux.actuel(), 'finit') ? 'finitPar' : undefined;
+    if (debutOuFin && flux.regarder(1).type === 'MOT_CLE' && flux.regarder(1).valeur === 'par') {
+      flux.avancer();
+      flux.avancer();
+      filtres.push({ champ, operateur: debutOuFin, valeur: analyserOperande(flux) });
+      continue;
+    }
     for (const mot of ['superieur', 'inferieur', 'different', 'egal'] as const) {
       if (estLeMot(flux.actuel(), mot)) {
         operateur = mot;
@@ -57,7 +71,7 @@ const filtresOptionnels = (flux: FluxTokens): FiltreServeur[] => {
 
 const OPERATIONS: OperationCalcul[] = ['somme', 'moyenne', 'minimum', 'maximum', 'nombre'];
 
-/** « calcul recette = somme de … » : le nom, puis l'opération. */
+/** « calcul recette = somme de … » : le nom, puis l'opération (dans un résumé, seuls les agrégats ont un sens). */
 function lireOperation(flux: FluxTokens): { nom: string; operation: OperationCalcul; ligne: number } {
   const exemple = 'calcul recette = somme de commande.total';
   const debut = flux.avancer();
@@ -67,6 +81,113 @@ function lireOperation(flux: FluxTokens): { nom: string; operation: OperationCal
   if (!operation) throw new ErreurSyntaxique(`sur le serveur, un calcul est une somme, une moyenne, un minimum, un maximum ou un nombre : ${exemple}`, debut.ligne);
   flux.avancer();
   return { nom, operation, ligne: debut.ligne };
+}
+
+/** La fin de la ligne : rien d'autre n'y suit. */
+const finDeLigne = (flux: FluxTokens) => flux.actuel().type === 'FIN_LIGNE' || flux.actuel().type === 'FIN_FICHIER' || flux.actuel().type === 'DEDENT';
+
+const estNomJeton = (t: { type: string; reserve?: boolean }) => t.type === 'IDENTIFIANT' || (t.type === 'MOT_CLE' && !t.reserve);
+
+/** Les mots qui commencent une valeur des pages : jamais le nom d'une table. */
+const MOTS_DE_VALEUR = new Set(['simplifie', 'premier', 'premiers', 'dernier', 'nombre', 'somme', 'moyenne', 'minimum', 'maximum', 'majuscules', 'minuscules', 'longueur', 'initiales', 'arrondi', 'remplacer', 'trier', 'grouper', 'jour', 'jours', 'heure', 'sans', 'hasard', 'fichier']);
+
+/**
+ * « calcul … = » sur le serveur : un agrégat d'une donnée (« somme de commande.total ou statut est "payee" »),
+ * sa première fiche (« premier de serie ou anilist est m.id »), ou n'importe quelle valeur, au besoin choisie
+ * (« … si … sinon … ») ou de secours (« … sinon 0 »). L'agrégat garde aussi la ligne lue comme une valeur : si le nom
+ * n'est pas une donnée (« premier de reponse.liste »), l'analyse prend la valeur.
+ */
+function analyserCalculServeur(flux: FluxTokens, ligne: number): InstructionServeur {
+  flux.avancer();
+  const nom = flux.attendreNom('le nom du calcul').nom;
+  flux.attendre('PONCTUATION', '=', '« = » après le nom du calcul : calcul recette = somme de commande.total');
+  const depart = flux.marque();
+  let agregat: Extract<InstructionServeur, { type: 'CalculServeur' }> | undefined;
+  const operation = [...OPERATIONS, 'premier' as const].find((o) => estLeMot(flux.actuel(), o));
+  if (operation && estNomJeton(flux.regarder(1))) {
+    try {
+      flux.avancer();
+      const donnee = flux.attendreNom('la donnée à calculer').nom;
+      let champ: string | undefined;
+      if (flux.actuel().valeur === '.') {
+        flux.avancer();
+        champ = flux.avancer().valeur;
+      }
+      const filtres = filtresOptionnels(flux);
+      if (finDeLigne(flux)) agregat = { type: 'CalculServeur', nom, operation, donnee, ...(champ !== undefined ? { champ } : {}), filtres, ligne };
+    } catch {
+      agregat = undefined;
+    }
+  }
+  flux.revenir(depart);
+  let valeur: Expression | undefined;
+  try {
+    valeur = analyserValeurServeur(flux);
+  } catch (erreur) {
+    if (!agregat) throw erreur;
+  }
+  if (agregat) {
+    flux.revenir(depart);
+    // La ligne entière, déjà lue comme agrégat : on la passe.
+    while (!finDeLigne(flux)) flux.avancer();
+    if (agregat.operation !== 'nombre' && agregat.operation !== 'premier' && agregat.champ === undefined && !valeur) throw new ErreurSyntaxique(`quel champ ? On écrit : calcul ${nom} = ${agregat.operation} de ${agregat.donnee}.total`, ligne);
+    return { ...agregat, ...(valeur ? { valeur } : {}) };
+  }
+  return { type: 'ValeurServeur', nom, valeur: valeur!, ligne };
+}
+
+/** Une valeur du serveur : la lecture d'une table (« statuts de m.status »), puis « si … sinon … » ou « sinon … ». */
+function analyserValeurServeur(flux: FluxTokens): Expression {
+  const jeton = flux.actuel();
+  let valeur: Expression;
+  if (jeton.type === 'IDENTIFIANT' && !MOTS_DE_VALEUR.has(jeton.valeur) && flux.liaisonA(1)?.valeur === 'de' && commenceUneValeur(flux.regarder(1))) {
+    flux.avancer();
+    valeur = { type: 'TableLue', table: jeton.original ?? jeton.valeur, cle: analyserExpression(flux), ligne: jeton.ligne };
+  } else valeur = analyserExpression(flux);
+  if (estLeMot(flux.actuel(), 'si')) {
+    flux.avancer();
+    const test = analyserTestCombine(flux);
+    if (!estLeMot(flux.actuel(), 'sinon')) throw new ErreurSyntaxique('une valeur au choix dit aussi l’autre valeur : calcul statut = "termine" si m.status est "FINISHED" sinon "en_cours"', jeton.ligne);
+    flux.avancer();
+    return { type: 'ValeurAuChoix', alors: valeur, test, sinon: analyserValeurServeur(flux), ligne: jeton.ligne };
+  }
+  if (estLeMot(flux.actuel(), 'sinon')) {
+    flux.avancer();
+    return { type: 'ValeurDeSecours', valeur, secours: analyserValeurServeur(flux), ligne: jeton.ligne };
+  }
+  if (!finDeLigne(flux)) {
+    const t = flux.actuel();
+    throw new ErreurSyntaxique(`la valeur du calcul est finie, mais « ${t.original ?? t.valeur} » suit. Pour choisir une valeur : calcul statut = "termine" si m.status est "FINISHED" sinon "en_cours".`, jeton.ligne);
+  }
+  return valeur;
+}
+
+/** « table statuts : » puis une ligne par correspondance : « "FINISHED" donne "termine" ». */
+export function analyserTable(flux: FluxTokens): TableServeur {
+  const debut = flux.avancer();
+  const nom = flux.attendreNom('le nom de la table : table statuts :').nom;
+  flux.attendre('PONCTUATION', ':', 'deux-points après le nom de la table');
+  const lignes: TableServeur['lignes'] = [];
+  const exemple = '"FINISHED" donne "termine"';
+  const litterale = (quoi: string): string | number | boolean => {
+    const t = flux.actuel();
+    if (t.type === 'CHAINE') {
+      if (t.parties?.some((p) => p.type !== 'texte')) throw new ErreurSyntaxique(`une ligne de table s'écrit avec des valeurs fixes : ${exemple}`, t.ligne);
+      flux.avancer();
+      return t.valeur;
+    }
+    if (t.type === 'NOMBRE') { flux.avancer(); return Number(t.valeur); }
+    if (quoi === 'valeur' && (estLeMot(t, 'vrai') || estLeMot(t, 'faux'))) { flux.avancer(); return estLeMot(t, 'vrai'); }
+    throw new ErreurSyntaxique(`une ligne de table s'écrit : ${exemple} (la ${quoi} est un texte entre guillemets ou un nombre).`, t.ligne);
+  };
+  chaqueLigne(flux, () => {
+    const ligne = flux.actuel().ligne;
+    const cle = litterale('clé') as string | number;
+    if (!estLeMot(flux.actuel(), 'donne')) throw new ErreurSyntaxique(`« donne » entre la clé et sa valeur : ${exemple}`, ligne);
+    flux.avancer();
+    lignes.push({ cle, valeur: litterale('valeur'), ligne });
+  });
+  return { nom, lignes, ligne: debut.ligne };
 }
 
 /** « lire "resume" de commande ou statut est "payee" : » (le « qui » et « peut » sont déjà lus). */
@@ -248,23 +369,45 @@ function analyserInstructionServeur(flux: FluxTokens): InstructionServeur {
       const variable = flux.attendreNom(`le nom de la fiche lue : ${exemple}`).nom;
       return { type: 'AppelService', serveur, route: adresse, id, variable, ligne };
     }
-    if (!enEnv && !/^https:\/\/[^\s/?#]+(?:[/?#][^\s]*)?$/i.test(adresse)) throw new ErreurSyntaxique('une requête du serveur exige une adresse HTTPS complète.', ligne);
+    // « vers "translate" de la source "deepl" » : une route d'une source du projet ; sa clé secrète reste dans le .env.
+    let source: string | undefined;
+    if (!enEnv && estLeMot(flux.actuel(), 'source') && flux.regarder(1).type === 'CHAINE') {
+      flux.avancer();
+      source = flux.avancer().valeur;
+      if (destination.parties?.some((p) => p.type === 'variable')) throw new ErreurSyntaxique(`la route d'une source s'écrit en entier : envoyer requete vers "translate" de la source "${source}" avec … dans reponse`, ligne);
+    }
+    // « vers "https://api.x.org/manga?title={titre}" » : des valeurs après l'hôte, chacune encodée ; l'hôte reste écrit en dur.
+    let morceaux: ({ texte: string } | { valeur: Expression })[] | undefined;
+    if (!enEnv && source === undefined && destination.parties?.some((p) => p.type === 'variable')) {
+      const parties = destination.parties;
+      const avant = parties[0]?.type === 'texte' ? parties[0].valeur : '';
+      if (!/^https:\/\/[^\s/?#@]+[/?#]/i.test(avant)) throw new ErreurSyntaxique('une requête du serveur exige une adresse HTTPS complète ; les valeurs « {…} » viennent après l\'hôte : "https://api.exemple.org/manga?title={titre}".', ligne);
+      morceaux = parties.map((p) => {
+        if (p.type !== 'variable') return { texte: p.valeur };
+        const [racine, ...champs] = p.valeur.split('.');
+        let valeur: Expression = { type: 'Reference', nom: racine.trim(), ligne };
+        for (const champ of champs) valeur = { type: 'AccesChamp', objet: valeur, champ: champ.trim(), ligne };
+        return { valeur };
+      });
+    }
+    if (!enEnv && source === undefined && morceaux === undefined && !/^https:\/\/[^\s/?#]+(?:[/?#][^\s]*)?$/i.test(adresse)) throw new ErreurSyntaxique('une requête du serveur exige une adresse HTTPS complète.', ligne);
     const champs = estLeMot(flux.actuel(), 'avec') ? champsAvec(flux) : [];
     let dans: string | undefined;
     if (flux.accepter('MOT_CLE', 'dans')) dans = flux.attendreNom('le nom de la réponse après « dans »').nom;
     if (!champs.length && dans === undefined) throw new ErreurSyntaxique('une requête du serveur demande des champs : avec message = erreur.message', ligne);
-    if (dans !== undefined && !enEnv) {
+    if (dans !== undefined && !enEnv && source === undefined && morceaux === undefined) {
       let url: URL | undefined;
       try { url = new URL(adresse); } catch { /* L'adresse invalide est signalée ci-dessous. */ }
-      if (destination.parties?.some((p) => p.type === 'variable') || !url || url.username || url.password) throw new ErreurSyntaxique('une requête du serveur exige une adresse HTTPS complète.', ligne);
+      if (!url || url.username || url.password) throw new ErreurSyntaxique('une requête du serveur exige une adresse HTTPS complète.', ligne);
     }
+    if ((morceaux !== undefined || source !== undefined) && dans === undefined) throw new ErreurSyntaxique('cette requête attend sa réponse : ajoutez « dans reponse » à la fin.', ligne);
     const envois = champs.map(({ nom, valeur, texteImbrique }) => ({
       nom,
       valeur: dans === undefined || texteImbrique === undefined ? valeur : {
         type: 'Chaine' as const, parties: [{ type: 'texte' as const, valeur: texteImbrique }], ligne: valeur.ligne,
       },
     }));
-    return { type: 'RequeteServeur', adresse, ...(enEnv ? { adresseEnvironnement: destination.valeur } : {}), champs: envois, ...(dans !== undefined ? { dans } : {}), ligne };
+    return { type: 'RequeteServeur', adresse, ...(enEnv ? { adresseEnvironnement: destination.valeur } : {}), ...(morceaux ? { morceaux } : {}), ...(source !== undefined ? { source } : {}), champs: envois, ...(dans !== undefined ? { dans } : {}), ligne };
   }
   // « faire "reserver" sur produit du serveur "catalogue" avec quantite = 2 » : une action d'un autre service du projet.
   if (estLeMot(debut, 'faire') && flux.regarder(1).type === 'CHAINE') {
@@ -325,17 +468,7 @@ function analyserInstructionServeur(flux: FluxTokens): InstructionServeur {
     flux.attendre('PONCTUATION', ':', 'deux-points à la fin de « pour chaque »');
     return { type: 'PourChaqueServeur', variable, parcours, filtres, corps: analyserCorpsServeur(flux), ligne };
   }
-  if (estLeMot(debut, 'calcul')) {
-    const { nom, operation } = lireOperation(flux);
-    const donnee = flux.attendreNom('la donnée à calculer').nom;
-    let champ: string | undefined;
-    if (flux.actuel().valeur === '.') {
-      flux.avancer();
-      champ = flux.avancer().valeur;
-    }
-    if (operation !== 'nombre' && champ === undefined) throw new ErreurSyntaxique(`quel champ ? On écrit : calcul ${nom} = ${operation} de ${donnee}.total`, ligne);
-    return { type: 'CalculServeur', nom, operation, donnee, ...(champ !== undefined ? { champ } : {}), filtres: filtresOptionnels(flux), ligne };
-  }
+  if (estLeMot(debut, 'calcul')) return analyserCalculServeur(flux, ligne);
   if (estLeMot(debut, 'changer')) {
     flux.avancer();
     const cible = flux.attendreNom('la fiche à changer').nom;

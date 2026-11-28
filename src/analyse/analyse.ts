@@ -490,7 +490,7 @@ export function analyserSens(programme: Programme, classesCss?: Set<string>): Re
   // Plusieurs blocs « serveur » : autant de services, qui se connaissent les uns les autres.
   avecServices(programme.serveurs, () => {
     for (const serveur of programme.serveurs) analyserServeur(serveur, resultat.diagnostics, programme.pages);
-  });
+  }, programme.sources);
   analyserServices(programme.serveurs, resultat.diagnostics);
   verifierRoles(programme, resultat.diagnostics);
   analyserSources(programme.sources, programme.serveurs, resultat.diagnostics);
@@ -2311,6 +2311,16 @@ class AnalysePage {
       case 'Rien':
         // « rien » : pas encore de valeur. Le type viendra de ce que la variable reçoit (une requête).
         return INCONNU;
+      // Ces valeurs ne s'écrivent que sur le serveur (une tâche, une action, un message reçu).
+      case 'ValeurAuChoix':
+      case 'ValeurDeSecours':
+      case 'TableLue':
+      case 'TexteServeur':
+      case 'Horodatage':
+      case 'TexteCoupe':
+      case 'FichierTexte':
+        this.erreur(`${DECRIRE_VALEUR_SERVEUR[expression.type]} s’écrit sur le serveur (une tâche, une action ou un message reçu), pas dans une page.`, expression.ligne);
+        return INCONNU;
       case 'Appel':
         return this.appel(expression);
       case 'Agregat': {
@@ -3529,3 +3539,14 @@ function habillageDe(texteLu: string): { chemin: string; devise?: FormatDevise; 
   if (pluriel) return { chemin: pluriel[1], pluriel: pluriel[2] };
   return { chemin: texte };
 }
+
+/** Le nom des valeurs propres au serveur, pour dire qu'elles ne vont pas dans une page. */
+const DECRIRE_VALEUR_SERVEUR: Record<'ValeurAuChoix' | 'ValeurDeSecours' | 'TableLue' | 'TexteServeur' | 'Horodatage' | 'TexteCoupe' | 'FichierTexte', string> = {
+  ValeurAuChoix: '« … si … sinon … »',
+  ValeurDeSecours: '« … sinon … »',
+  TableLue: 'la lecture d’une table',
+  TexteServeur: '« sans balises de » ou « simplifie de »',
+  Horodatage: '« jour de l’horodatage » ou « heure de l’horodatage »',
+  TexteCoupe: '« coupe a … caracteres »',
+  FichierTexte: '« le fichier "…" »',
+};

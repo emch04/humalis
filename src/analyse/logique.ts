@@ -2,10 +2,11 @@
  * Vérifie ce qui s'exécute sur le serveur et le traduit pour le générateur. Une seule passe :
  * l'analyse s'en sert pour les erreurs, la construction de la RI pour le résultat.
  */
-import type { ApresPaiement, ActionServeur, DocumentServeur, EnvoiNotification, Donnee, Expression, FiltreServeur, InstructionServeur, ResumeServeur, Serveur, TachePlanifiee, Test } from '../parser/ast.js';
+import type { ApresPaiement, ActionServeur, DocumentServeur, EnvoiNotification, Donnee, Expression, FiltreServeur, InstructionServeur, ResumeServeur, Serveur, Source, TachePlanifiee, Test } from '../parser/ast.js';
 import type { FiltreServeurRI, InstructionServeurRI, LigneDocumentRI, ResumeRI, TestServeurRI, ValeurServeurRI } from '../ri/types.js';
 import { simplifier } from './elements.js';
 import { proposerNom } from './suggestions.js';
+import { serviceDesComptes } from './services.js';
 
 type Portee = Map<string, Donnee>;
 type Erreur = (message: string, ligne: number) => void;
@@ -15,13 +16,18 @@ type Erreur = (message: string, ligne: number) => void;
  * service, lui demander une action, ou lui signaler un message. Un seul serveur : rien ne change.
  */
 let projet: Serveur[] = [];
-export function avecServices<T>(serveurs: Serveur[], faire: () => T): T {
+/** Les sources du programme : une tâche peut appeler l'une de leurs routes (« vers "translate" de la source "deepl" »). */
+let sourcesDuProjet: Source[] = [];
+export function avecServices<T>(serveurs: Serveur[], faire: () => T, sources: Source[] = []): T {
   const avant = projet;
+  const sourcesAvant = sourcesDuProjet;
   projet = serveurs;
+  sourcesDuProjet = sources;
   try {
     return faire();
   } finally {
     projet = avant;
+    sourcesDuProjet = sourcesAvant;
   }
 }
 
@@ -99,6 +105,8 @@ class Traduction {
   private readonly sansDonnee = new Set<string>();
   private libres = new Map<string, number>();
   private prochainIdentifiant = 0;
+  /** L'élément lu par un « dont » en cours : ses champs se nomment seuls (« prix est inferieur a 10 »). */
+  private elementDont: number | undefined;
 
   private lierValeur(nom: string, portee: Portee): number {
     const identifiant = ++this.prochainIdentifiant;
@@ -120,6 +128,11 @@ class Traduction {
   private acces(nom: string, champ: string, portee: Portee, ligne: number): ValeurServeurRI {
     const identifiant = this.libres.get(nom);
     if (identifiant !== undefined) return { genre: 'acces', objet: { genre: 'libre', identifiant }, champ };
+    if (this.locaux.has(nom)) return { genre: 'acces', objet: { genre: 'local', nom }, champ };
+    // Dans « liste dont attributes.links.al est m.id », un nom seul est un champ de chaque élément.
+    if (this.elementDont !== undefined && !portee.has(nom) && nom !== 'utilisateur' && nom !== 'erreur') {
+      return { genre: 'acces', objet: { genre: 'acces', objet: { genre: 'libre', identifiant: this.elementDont }, champ: nom }, champ };
+    }
     if (nom === 'erreur' && this.avecErreur) {
       if (champ === 'message' || champ === 'pile' || champ === 'page' || champ === 'version' || champ === 'ligne') return { genre: 'erreur', champ };
       this.erreur(`la capture ne connaît pas « erreur.${champ} » : champs disponibles : message, pile, page et version.`, ligne);
@@ -170,7 +183,7 @@ class Traduction {
       case 'AccesChamp': {
         if (e.objet.type === 'Reference') return this.acces(e.objet.nom, e.champ, portee, e.ligne);
         const objet = this.valeur(e.objet, portee);
-        if (objet.genre === 'acces' || objet.genre === 'libre') return { genre: 'acces', objet, champ: e.champ };
+        if (objet.genre !== 'erreur' && objet.genre !== 'valeur' && objet.genre !== 'aujourdhui' && objet.genre !== 'calcul' && objet.genre !== 'texte') return { genre: 'acces', objet, champ: e.champ };
         break;
       }
       case 'Liste':
@@ -182,12 +195,67 @@ class Traduction {
         if (identifiant !== undefined) return { genre: 'libre', identifiant };
         if (simplifier(e.nom) === 'aujourdhui') return { genre: 'aujourdhui' };
         if (this.locaux.has(e.nom)) return { genre: 'local', nom: e.nom };
+        if (portee.has(e.nom)) return { genre: 'fiche', fiche: e.nom };
+        if (this.elementDont !== undefined) return { genre: 'acces', objet: { genre: 'libre', identifiant: this.elementDont }, champ: e.nom };
         break;
+      }
+      case 'DateDuJour':
+        if (!e.maintenant) return { genre: 'aujourdhui' };
+        break;
+      case 'Rien':
+        return { genre: 'valeur', valeur: null };
+      case 'Fiche':
+        return { genre: 'objet', champs: e.champs.map((c) => ({ nom: c.nom, valeur: this.valeur(c.valeur, portee) })) };
+      case 'OperationTexte':
+        return { genre: 'texteOp', operation: e.operation, valeur: this.valeur(e.valeur, portee) };
+      case 'TexteServeur':
+        return { genre: 'texteOp', operation: e.operation, valeur: this.valeur(e.valeur, portee) };
+      case 'Remplacement':
+        return { genre: 'remplacer', cherche: this.valeur(e.cherche, portee), par: this.valeur(e.remplace, portee), dans: this.valeur(e.dans, portee) };
+      case 'ValeurAuChoix':
+        return { genre: 'choix', test: this.test(e.test, portee), alors: this.valeur(e.alors, portee), sinon: this.valeur(e.sinon, portee) };
+      case 'ValeurDeSecours':
+        return { genre: 'secours', valeur: this.valeur(e.valeur, portee), secours: this.valeur(e.secours, portee) };
+      case 'TableLue': {
+        const table = (this.serveur.tables ?? []).find((t) => simplifier(t.nom) === simplifier(e.table));
+        const cle = this.valeur(e.cle, portee);
+        if (!table) {
+          const noms = (this.serveur.tables ?? []).map((t) => t.nom);
+          this.erreur(`« ${e.table} de … » : la table « ${e.table} » n'existe pas dans le serveur « ${this.serveur.nom} ». ${noms.length ? `Tables : ${noms.join(', ')}.${proposerNom(e.table, noms)}` : 'Déclarez-la : table ' + e.table + ' : puis une ligne par correspondance ("FINISHED" donne "termine").'}`, e.ligne);
+          return vide;
+        }
+        return { genre: 'table', lignes: table.lignes.map((l) => [l.cle, l.valeur]), cle };
+      }
+      case 'Horodatage':
+        return { genre: 'horodatage', partie: e.partie, valeur: this.valeur(e.valeur, portee) };
+      case 'TexteCoupe':
+        if (!Number.isInteger(e.longueur) || e.longueur < 1 || e.longueur > 100_000) this.erreur(`« coupe a ${e.longueur} caracteres » : la longueur va de 1 à 100 000 caractères.`, e.ligne);
+        return { genre: 'coupe', valeur: this.valeur(e.valeur, portee), longueur: e.longueur };
+      case 'FichierTexte':
+        // Le contenu est lu par la compilation du projet ; sans lui, l'erreur est déjà dite là.
+        return { genre: 'valeur', valeur: e.contenu ?? '' };
+      case 'Premier':
+        return { genre: 'premier', liste: this.valeur(e.liste, portee) };
+      case 'Premiers':
+        if (e.nombre.type !== 'Nombre') break;
+        return { genre: 'premiers', nombre: e.nombre.valeur, liste: this.valeur(e.liste, portee) };
+      case 'Compte':
+        return { genre: 'compte', liste: this.valeur(e.liste, portee) };
+      case 'Filtre': {
+        const liste = this.valeur(e.liste, portee);
+        const identifiant = ++this.prochainIdentifiant;
+        const avant = this.elementDont;
+        this.elementDont = identifiant;
+        try {
+          return { genre: 'filtre', liste, identifiant, test: this.test(e.test, portee) };
+        } finally {
+          this.elementDont = avant;
+        }
       }
       default:
         break;
     }
-    this.erreur('sur le serveur, une valeur est un texte, un nombre, un champ de fiche (commande.total) ou un calcul avec eux.', (e as { ligne: number }).ligne);
+    this.erreur('sur le serveur, une valeur est un texte, un nombre, un champ de fiche (commande.total), une valeur reçue ou un calcul avec eux.', (e as { ligne: number }).ligne);
     return vide;
   }
 
@@ -208,7 +276,11 @@ class Traduction {
     const texte = (morceaux: EnvoiNotification['titre']) => this.valeur({ type: 'Chaine', parties: morceaux, ligne }, portee);
     if (d.genre === 'roles') for (const role of d.roles) if (!(this.serveur.roles ?? []).includes(role) && role !== 'admin') this.erreur(`le rôle « ${role} » n'est pas déclaré. Ajoutez-le au serveur : roles ${[...(this.serveur.roles ?? []), role].join(', ')}.`, ligne);
     const groupe = [...portee.entries()].reverse().find(([, donnee]) => donnee.par !== undefined && donnee.par !== 'compte');
+    // Plusieurs services : hors du service des comptes, la notification lui est confiée (il connaît les appareils).
+    const gardien = projet.length > 1 ? serviceDesComptes(projet)?.nom : undefined;
+    const relais = gardien !== undefined && gardien !== this.serveur.nom && d.genre === 'compte' ? gardien : undefined;
     return {
+      ...(relais ? { relais } : {}),
       type: 'notification',
       a: d.genre === 'roles' ? { genre: 'roles', roles: d.roles, ...(groupe ? { groupe: { champ: groupe[1].par!, fiche: groupe[0] } } : {}) } : { genre: 'compte', valeur: this.acces(d.donnee, d.champ, portee, ligne) },
       titre: texte(envoi.titre),
@@ -248,6 +320,31 @@ class Traduction {
     return `« ${nom} » est une fiche du serveur « ${proprietaire?.nom ?? '?'} » : elle ne se change pas ici. Demandez-le à ce service (faire "…" sur ${nom} du serveur "${proprietaire?.nom ?? '…'}"), ou signalez un message.`;
   }
 
+  /** « vers "translate" de la source "deepl" » : l'adresse complète de la route, et la clé de la source. */
+  private routeDeSource(nom: string, route: string, ligne: number): { adresse: string; cle?: { variable: string; place: { genre: 'autorisation' } | { genre: 'entete' | 'parametre'; nom: string } }; entetes: { nom: string; valeur: string }[] } | undefined {
+    const source = sourcesDuProjet.find((s) => s.nom === nom);
+    if (!source) {
+      const noms = sourcesDuProjet.map((s) => s.nom);
+      this.erreur(`la source « ${nom} » n'existe pas. ${noms.length ? `Sources : ${noms.join(', ')}.${proposerNom(nom, noms)}` : 'Déclarez-la : source "' + nom + '" : avec son adresse.'}`, ligne);
+      return undefined;
+    }
+    if (!source.adresse || !/^https:\/\//i.test(source.adresse)) {
+      this.erreur(`la source « ${nom} » a besoin d'une adresse HTTPS pour être appelée par le serveur : adresse "https://…".`, ligne);
+      return undefined;
+    }
+    const normal = (a: string) => a.replace(/^\/+|\/+$/g, '');
+    const trouvee = source.routes.find((r) => normal(r.adresse) === normal(route));
+    if (!trouvee) {
+      const routes = source.routes.map((r) => r.adresse);
+      this.erreur(`la source « ${nom} » n'a pas de route « ${route} ». Routes : ${routes.join(', ') || 'aucune'}.${proposerNom(route, routes)}`, ligne);
+      return undefined;
+    }
+    if (source.jeton?.genre === 'public') this.erreur(`la source « ${nom} » a un jeton public : le serveur ne l'envoie pas. Écrivez « jeton secret depuis l'environnement "NOM" ».`, ligne);
+    const cle = source.jeton?.genre === 'secret' ? { variable: source.jeton.valeur, place: source.jeton.place } : undefined;
+    if (cle) verifierNomEnvironnement(cle.variable, ligne, this.erreur);
+    return { adresse: source.adresse.replace(/\/+$/, '') + '/' + normal(trouvee.adresse), ...(cle ? { cle } : {}), entetes: source.entetes.map((e) => ({ nom: e.nom, valeur: e.valeur })) };
+  }
+
   /** Un autre service du projet, nommé. */
   private serviceDistant(nom: string, ligne: number): Serveur | undefined {
     const autre = projet.find((x) => x.nom === nom);
@@ -275,6 +372,14 @@ class Traduction {
       return undefined;
     }
     return { route, donnee };
+  }
+
+  /** Un nom de calcul : une seule fois par bloc, et jamais celui d'une fiche ou d'une valeur déjà là. */
+  private declarerLocal(nom: string, portee: Portee, ligne: number): void {
+    if (this.locaux.has(nom) || this.libres.has(nom) || portee.has(nom)) this.erreur(`« ${nom} » existe déjà ici : donnez un autre nom à ce calcul.`, ligne);
+    this.libres.delete(nom);
+    portee.delete(nom);
+    this.locaux.add(nom);
   }
 
   /** La donnée nommée, sinon un message. */
@@ -330,7 +435,16 @@ class Traduction {
             vus.add(nom);
             return { nom, valeur: this.valeur(valeur, portee) };
           });
-          return { type: 'requeteExterne', adresse: i.adresse, ...(i.adresseEnvironnement !== undefined ? { adresseEnvironnement: i.adresseEnvironnement } : {}), champs, variable: i.dans, identifiant: this.lierValeur(i.dans, portee) };
+          const morceaux = i.morceaux?.map((m) => ('texte' in m ? m : { valeur: this.valeur(m.valeur, portee) }));
+          const viaSource = i.source !== undefined ? this.routeDeSource(i.source, i.adresse, i.ligne) : undefined;
+          return {
+            type: 'requeteExterne',
+            adresse: viaSource?.adresse ?? i.adresse,
+            ...(i.adresseEnvironnement !== undefined ? { adresseEnvironnement: i.adresseEnvironnement } : {}),
+            ...(morceaux ? { morceaux } : {}),
+            ...(viaSource ? { source: i.source, ...(viaSource.cle ? { cle: viaSource.cle } : {}), ...(viaSource.entetes.length ? { entetes: viaSource.entetes } : {}) } : {}),
+            champs, variable: i.dans, identifiant: this.lierValeur(i.dans, portee),
+          };
         }
         if (!this.avecErreur) {
           this.erreur('« envoyer requete » s’écrit seulement dans « quand une erreur arrive » du serveur.', i.ligne);
@@ -366,9 +480,32 @@ class Traduction {
         const filtres = this.filtres(i.filtres, donnee, portee, i.ligne);
         return { type: 'pourChaque', variable: i.variable, donnee: donnee.nom, filtres, corps: this.corps(i.corps, portee, { variable: i.variable, donnee }) };
       }
+      case 'ValeurServeur': {
+        const valeur = this.valeur(i.valeur, portee);
+        this.declarerLocal(i.nom, portee, i.ligne);
+        return { type: 'valeurLocale', nom: i.nom, valeur };
+      }
       case 'CalculServeur': {
+        // Le nom n'est pas une donnée du serveur : la ligne se lit comme une valeur (« premier de reponse.liste »).
+        const estDonnee = this.serveur.donnees.some((d) => d.nom === i.donnee && !d.comptes);
+        if (!estDonnee && i.valeur && (this.libres.has(i.donnee) || this.locaux.has(i.donnee) || portee.has(i.donnee))) {
+          const valeur = this.valeur(i.valeur, portee);
+          this.declarerLocal(i.nom, portee, i.ligne);
+          return { type: 'valeurLocale', nom: i.nom, valeur };
+        }
+        if (i.operation === 'premier') {
+          const donnee = this.donneeDe(i.donnee, i.ligne);
+          const filtres = donnee ? this.filtres(i.filtres, donnee, portee, i.ligne) : [];
+          if (i.champ !== undefined) this.erreur(`« premier de ${i.donnee}.${i.champ} » : on prend une fiche entière, puis on lit son champ (calcul ${i.nom} = premier de ${i.donnee} ou …, puis ${i.nom}.${i.champ}).`, i.ligne);
+          this.declarerLocal(i.nom, portee, i.ligne);
+          this.locaux.delete(i.nom);
+          if (donnee) portee.set(i.nom, donnee);
+          else this.sansDonnee.add(i.nom);
+          return { type: 'premiere', fiche: i.nom, donnee: donnee?.nom ?? i.donnee, filtres };
+        }
         const donnee = this.donneeDe(i.donnee, i.ligne);
         const filtres = donnee ? this.filtres(i.filtres, donnee, portee, i.ligne) : [];
+        if (i.operation !== 'nombre' && i.champ === undefined) this.erreur(`quel champ ? On écrit : calcul ${i.nom} = ${i.operation} de ${i.donnee}.total`, i.ligne);
         const champ = donnee ? this.champCalcul(donnee, i.operation, i.champ, i.ligne) : undefined;
         this.libres.delete(i.nom);
         this.locaux.add(i.nom);

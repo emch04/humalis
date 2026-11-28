@@ -1,31 +1,44 @@
 /** Le serveur produit et la machine exécutent les mêmes fonctions de transport et de lecture JSON. */
 type RefuserApi = new (message: string) => Error;
-type LireApi = (Refus: RefuserApi, adresse: string, champs?: Record<string, unknown>, environnement?: string) => Promise<unknown>;
+type CleApi = { variable?: string; place?: { genre: 'autorisation' } | { genre: 'entete' | 'parametre'; nom: string }; entetes?: Record<string, string> };
+type LireApi = (Refus: RefuserApi, adresse: string, champs?: Record<string, unknown>, environnement?: string, cle?: CleApi) => Promise<unknown>;
 type LireChamp = (objet: unknown, champ: string) => unknown;
 type LireListe = (Refus: RefuserApi, valeur: unknown) => unknown[];
 
-export const lireApiExterne: LireApi = async (Refus, adresse, champs, environnement) => {
+export const lireApiExterne: LireApi = async (Refus, adresse, champs, environnement, cle) => {
   const reglage = environnement === undefined ? adresse : process.env[environnement]?.trim();
   if (!reglage) throw new Refus(`API externe : réglez « ${environnement} » dans l’environnement du serveur.`);
   const url = URL.parse(reglage);
   if (!url || url.username || url.password || (url.protocol !== 'https:' && !(environnement !== undefined && url.protocol === 'http:'))) {
     throw new Refus('API externe : adresse invalide. Indiquez une adresse HTTPS ou réglez une adresse HTTP(S) dans l’environnement.');
   }
+  // Une source à jeton secret : la clé est lue dans l'environnement, jamais écrite dans le code.
+  const entetes = new Headers({ accept: 'application/json', 'user-agent': 'Humalis', ...(cle?.entetes ?? {}) });
+  if (cle?.variable !== undefined) {
+    const secret = process.env[cle.variable]?.trim();
+    if (!secret) throw new Refus(`API externe : réglez « ${cle.variable} » dans l’environnement du serveur.`);
+    if (cle.place?.genre === 'entete') entetes.set(cle.place.nom, secret);
+    else if (cle.place?.genre === 'parametre') url.searchParams.set(cle.place.nom, secret);
+    else entetes.set('authorization', `Bearer ${secret}`);
+  }
 
-  const signal = AbortSignal.timeout(10_000);
-  const erreurReseau = () => new Refus(signal.aborted ? 'API externe : délai de 10 secondes dépassé.' : 'API externe : la requête réseau a échoué.');
   const corps = champs === undefined ? undefined : JSON.stringify(champs);
+  if (corps !== undefined) entetes.set('content-type', 'application/json');
+  let signal = AbortSignal.timeout(10_000);
+  const erreurReseau = () => new Refus(signal.aborted ? 'API externe : délai de 10 secondes dépassé.' : 'API externe : la requête réseau a échoué.');
   let reponse;
-  try {
-    reponse = await fetch(url, {
-      method: corps === undefined ? 'GET' : 'POST',
-      headers: corps === undefined ? undefined : { 'content-type': 'application/json' },
-      body: corps,
-      redirect: 'manual',
-      signal,
-    });
-  } catch {
-    throw erreurReseau();
+  // Une API qui répond « trop de requêtes » (429) : on attend ce qu'elle demande (une minute au plus), une seule fois.
+  for (let essai = 0; ; essai++) {
+    try {
+      reponse = await fetch(url, { method: corps === undefined ? 'GET' : 'POST', headers: entetes, body: corps, redirect: 'manual', signal });
+    } catch {
+      throw erreurReseau();
+    }
+    if (reponse.status !== 429 || essai > 0) break;
+    void reponse.body?.cancel().catch(() => undefined);
+    const demande = Number(reponse.headers.get('retry-after'));
+    await new Promise((fin) => setTimeout(fin, Math.min(60, Number.isFinite(demande) && demande > 0 ? demande : 5) * 1000));
+    signal = AbortSignal.timeout(10_000);
   }
   if (!reponse.ok) {
     void reponse.body?.cancel().catch(() => undefined);
@@ -64,8 +77,11 @@ export const lireApiExterne: LireApi = async (Refus, adresse, champs, environnem
   }
 };
 
+/** Le champ d'un objet reçu ; sur une liste, le champ de chaque élément (« m.staff.edges.node », comme « panier.prix »). */
 export const champApiExterne: LireChamp = (objet, champ) =>
-  objet !== null && typeof objet === 'object' ? Object.getOwnPropertyDescriptor(objet, champ)?.value : undefined;
+  Array.isArray(objet)
+    ? objet.map((o) => (o !== null && typeof o === 'object' ? Object.getOwnPropertyDescriptor(o, champ)?.value : undefined))
+    : objet !== null && typeof objet === 'object' ? Object.getOwnPropertyDescriptor(objet, champ)?.value : undefined;
 
 export const listeApiExterne: LireListe = (Refus, valeur) => {
   if (!Array.isArray(valeur)) throw new Refus('« pour chaque » attend une liste.');
@@ -75,7 +91,8 @@ export const listeApiExterne: LireListe = (Refus, valeur) => {
 /** Ces fonctions autonomes sont émises avec leurs signatures, sans import du compilateur dans le projet produit. */
 export function codeApiExterne(): string {
   return `type RefuserApi = new (message: string) => Error;
-type LireApi = (Refus: RefuserApi, adresse: string, champs?: Record<string, unknown>, environnement?: string) => Promise<unknown>;
+type CleApi = { variable?: string; place?: { genre: 'autorisation' } | { genre: 'entete' | 'parametre'; nom: string }; entetes?: Record<string, string> };
+type LireApi = (Refus: RefuserApi, adresse: string, champs?: Record<string, unknown>, environnement?: string, cle?: CleApi) => Promise<unknown>;
 type LireChamp = (objet: unknown, champ: string) => unknown;
 type LireListe = (Refus: RefuserApi, valeur: unknown) => unknown[];
 

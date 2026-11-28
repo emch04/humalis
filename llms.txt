@@ -890,7 +890,7 @@ serveur "boutique" :
 - HUM-0381 Un champ du compte qui existe déjà : existe déjà sur un compte
 - HUM-0382 Une valeur que l’action n’attend pas : n'attend pas « raison »
 - HUM-0383 Une valeur que l’action attend : il manque « montant »
-- HUM-0384 Un calcul qui n’en est pas un : un calcul est une somme, une moyenne
+- HUM-0384 Un calcul de résumé qui n’en est pas un : un calcul est une somme, une moyenne
 - HUM-0385 Un calcul sans champ : quel champ ?
 - HUM-0386 Un calcul sur un champ qui n’est pas un nombre : doit être un champ nombre
 - HUM-0387 Une ligne de résumé mal écrite : dans un résumé, on écrit
@@ -1344,6 +1344,24 @@ serveur "boutique" :
 - HUM-0833 Le fichier redonné dans « avec » : est le fichier envoyé
 - HUM-0834 Créer par une requête une fiche qui a un fichier : une fiche se crée avec envoyer fichier
 - HUM-0835 Changer le fichier d’une fiche : le fichier d’une fiche ne se change pas
+- HUM-0845 Une table qui n’existe pas : la table « statut » n'existe pas
+- HUM-0846 Une ligne de table avec une valeur calculée : avec des valeurs fixes
+- HUM-0847 Une ligne de table mal écrite : une ligne de table s'écrit
+- HUM-0848 Une ligne de table sans « donne » : « donne » entre la clé et sa valeur
+- HUM-0849 Une longueur de coupe hors des bornes : la longueur va de 1 à 100 000
+- HUM-0850 Une valeur au choix sans l’autre valeur : dit aussi l’autre valeur
+- HUM-0851 Quelque chose après la valeur d’un calcul : la valeur du calcul est finie
+- HUM-0852 Un nom de calcul déjà pris : existe déjà ici
+- HUM-0853 Le champ d’une première fiche lu trop tôt : on prend une fiche entière
+- HUM-0854 Une valeur du serveur dans une page : s’écrit sur le serveur
+- HUM-0855 Une valeur dans l’hôte d’une adresse : viennent après l'hôte
+- HUM-0856 Une requête avec des valeurs sans « dans » : ajoutez « dans reponse »
+- HUM-0857 Une route de source avec une valeur : la route d'une source s'écrit en entier
+- HUM-0858 Une source qui n’existe pas : la source « deep » n'existe pas
+- HUM-0859 Une source sans adresse HTTPS : a besoin d'une adresse HTTPS
+- HUM-0860 Une route de source qui n’existe pas : n'a pas de route « traduire »
+- HUM-0861 Une source à jeton public appelée par le serveur : a un jeton public
+- HUM-0862 Un chemin de fichier avec une valeur : le chemin du fichier s’écrit en entier
 - HUM-0735 Écrire le bloc optimiste : en supposant que ça marche
 - HUM-0736 Fermer la phrase du bloc optimiste : deux-points après
 - HUM-0737 Placer le bloc dans un événement : ne sert que dans un événement

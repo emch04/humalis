@@ -6,7 +6,7 @@ import { analyserSyntaxe } from './parser/parser.js';
 import { lireIconesSvg } from './icones-svg.js';
 import { ErreurSyntaxique } from './parser/erreurs.js';
 import type { Programme } from './parser/ast.js';
-import type { Expression } from './parser/ast.js';
+import type { Expression, FichierTexte } from './parser/ast.js';
 import { lireCsv } from './donnees/csv.js';
 import { lireJson } from './donnees/json.js';
 import { analyserSens } from './analyse/analyse.js';
@@ -180,6 +180,25 @@ export function compilerProjet(principal: string | undefined, lire: Lecteur, sou
     } catch (erreur) {
       diagnostics.push({ gravite: 'erreur', ligne: donnees.ligne, message: `le fichier de données « ${donnees.chemin} » : ${(erreur as Error).message}` });
     }
+  }
+  // « le fichier "requetes/catalogue.graphql" » dans un serveur : un texte du projet, lu tel quel (100 Ko au plus).
+  for (const noeud of fichiersTexte(programme.serveurs)) {
+    const chemin = noeud.chemin.startsWith('./') || noeud.chemin.startsWith('../') ? noeud.chemin : './' + noeud.chemin;
+    const cible = joindre(base, chemin);
+    if (relatif(base, cible).startsWith('..') || noeud.chemin.startsWith('/')) {
+      diagnostics.push({ gravite: 'erreur', ligne: noeud.ligne, message: `le fichier « ${noeud.chemin} » sort du projet : écrivez un chemin à côté du fichier Humalis.` });
+      continue;
+    }
+    const contenu = lire(cible);
+    if (contenu === undefined) {
+      diagnostics.push({ gravite: 'erreur', ligne: noeud.ligne, message: `le fichier « ${noeud.chemin} » est introuvable (cherché à côté du fichier Humalis).` });
+      continue;
+    }
+    if (new TextEncoder().encode(contenu).length > 102_400) {
+      diagnostics.push({ gravite: 'erreur', ligne: noeud.ligne, message: `le fichier « ${noeud.chemin} » dépasse 100 Ko : un texte envoyé à une API reste court.` });
+      continue;
+    }
+    noeud.contenu = contenu;
   }
   if (diagnostics.some((d) => d.gravite === 'erreur')) return fin();
   const classesCss = new Set<string>();
@@ -393,4 +412,17 @@ function relatif(base: string, chemin: string): string {
   let commun = 0;
   while (commun < a.length && commun < b.length && a[commun] === b[commun]) commun++;
   return [...Array(a.length - commun).fill('..'), ...b.slice(commun)].join('/');
+}
+
+/** Les « le fichier "…" » écrits dans les serveurs, à n'importe quelle profondeur. */
+function fichiersTexte(racine: unknown): FichierTexte[] {
+  const trouves: FichierTexte[] = [];
+  const parcourir = (noeud: unknown): void => {
+    if (Array.isArray(noeud)) { for (const n of noeud) parcourir(n); return; }
+    if (noeud === null || typeof noeud !== 'object') return;
+    if ((noeud as { type?: unknown }).type === 'FichierTexte') { trouves.push(noeud as FichierTexte); return; }
+    for (const valeur of Object.values(noeud)) parcourir(valeur);
+  };
+  parcourir(racine);
+  return trouves;
 }

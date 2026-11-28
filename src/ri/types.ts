@@ -186,7 +186,7 @@ export interface ConditionRegleRI {
 
 export type ValeurServeurRI =
   | { genre: 'erreur'; champ: 'message' | 'pile' | 'page' | 'version' | 'ligne' }
-  | { genre: 'valeur'; valeur: string | number | boolean }
+  | { genre: 'valeur'; valeur: string | number | boolean | null }
   | { genre: 'aujourdhui' }
   | { genre: 'champ'; fiche: string; champ: string }
   | { genre: 'local'; nom: string }
@@ -195,11 +195,30 @@ export type ValeurServeurRI =
   | { genre: 'liste'; elements: ValeurServeurRI[] }
   | { genre: 'utilisateur'; champ: string }
   | { genre: 'texte'; parties: ({ texte: string } | { valeur: ValeurServeurRI })[] }
-  | { genre: 'calcul'; operateur: '+' | '-' | '*' | '/'; gauche: ValeurServeurRI; droite: ValeurServeurRI };
+  | { genre: 'calcul'; operateur: '+' | '-' | '*' | '/'; gauche: ValeurServeurRI; droite: ValeurServeurRI }
+  /** Une fiche entière (« deja » dans « si deja est rien »). */
+  | { genre: 'fiche'; fiche: string }
+  /** « fiche avec type "MANGA" et nombre 30 » : un objet, envoyé tel quel en JSON. */
+  | { genre: 'objet'; champs: { nom: string; valeur: ValeurServeurRI }[] }
+  /** « majuscules de », « minuscules de », « longueur de », « initiales de », « sans balises de », « simplifie de ». */
+  | { genre: 'texteOp'; operation: 'majuscules' | 'minuscules' | 'longueur' | 'initiales' | 'sansBalises' | 'simplifie'; valeur: ValeurServeurRI }
+  | { genre: 'remplacer'; cherche: ValeurServeurRI; par: ValeurServeurRI; dans: ValeurServeurRI }
+  | { genre: 'choix'; test: TestServeurRI; alors: ValeurServeurRI; sinon: ValeurServeurRI }
+  | { genre: 'secours'; valeur: ValeurServeurRI; secours: ValeurServeurRI }
+  /** Une table du serveur : ses lignes recopiées là où on la lit. */
+  | { genre: 'table'; lignes: [string | number, string | number | boolean][]; cle: ValeurServeurRI }
+  | { genre: 'horodatage'; partie: 'jour' | 'heure'; valeur: ValeurServeurRI }
+  | { genre: 'coupe'; valeur: ValeurServeurRI; longueur: number }
+  /** « premier de reponse.liste », « les 2 premiers de … », « nombre de … » sur une liste reçue. */
+  | { genre: 'premier'; liste: ValeurServeurRI }
+  | { genre: 'premiers'; nombre: number; liste: ValeurServeurRI }
+  | { genre: 'compte'; liste: ValeurServeurRI }
+  /** « reponse.data dont type est "MANGA" » : les éléments qui vérifient le test, lu sur chacun (identifiant de l'élément). */
+  | { genre: 'filtre'; liste: ValeurServeurRI; identifiant: number; test: TestServeurRI };
 
 export interface FiltreServeurRI {
   champ: string;
-  operateur: 'egal' | 'superieur' | 'inferieur' | 'different';
+  operateur: 'egal' | 'superieur' | 'inferieur' | 'different' | 'contient' | 'commencePar' | 'finitPar';
   valeur: ValeurServeurRI;
 }
 export interface ResumeRI {
@@ -242,10 +261,23 @@ export type InstructionServeurRI = InstructionServeurSeule & { ligne?: number };
 type InstructionServeurSeule =
   | { type: 'requete'; adresse: string; /** L'adresse lue dans le .env au démarrage (`adresse` est alors vide). */ adresseEnvironnement?: string; champs: { nom: string; valeur: ValeurServeurRI }[] }
   | { type: 'si'; test: TestServeurRI; alors: InstructionServeurRI[]; sinon: InstructionServeurRI[] }
-  | { type: 'requeteExterne'; adresse: string; adresseEnvironnement?: string; champs: { nom: string; valeur: ValeurServeurRI }[]; variable: string; identifiant: number }
+  | {
+    type: 'requeteExterne'; adresse: string; adresseEnvironnement?: string;
+    /** L'adresse avec des valeurs après l'hôte : chacune est encodée. */
+    morceaux?: ({ texte: string } | { valeur: ValeurServeurRI })[];
+    /** Une route d'une source du projet (`adresse` est alors son adresse complète) : sa clé, lue dans le .env, va à sa place. */
+    source?: string;
+    cle?: { variable: string; place: { genre: 'autorisation' } | { genre: 'entete' | 'parametre'; nom: string } };
+    entetes?: { nom: string; valeur: string }[];
+    champs: { nom: string; valeur: ValeurServeurRI }[]; variable: string; identifiant: number;
+  }
   | ({ type: 'pourChaque'; variable: string; corps: InstructionServeurRI[] } &
     ({ donnee: string; filtres: FiltreServeurRI[] } | { liste: ValeurServeurRI; identifiant: number }))
   | { type: 'calcul'; nom: string; operation: string; donnee: string; champ?: string; filtres: FiltreServeurRI[] }
+  /** « calcul deja = premier de serie ou anilist est m.id » : une fiche de la donnée, ou rien. */
+  | { type: 'premiere'; fiche: string; donnee: string; filtres: FiltreServeurRI[] }
+  /** « calcul statut = … » : une valeur locale. */
+  | { type: 'valeurLocale'; nom: string; valeur: ValeurServeurRI }
   | { type: 'changer'; fiche: string; donnee: string; champ: string; valeur: ValeurServeurRI }
   | { type: 'supprimer'; fiche: string; donnee: string }
   | { type: 'refuser'; message: ValeurServeurRI }
@@ -253,7 +285,7 @@ type InstructionServeurSeule =
   | { type: 'noter'; valeurs: { libelle: string; valeur: ValeurServeurRI; titre?: boolean }[] }
   | { type: 'creer'; donnee: string; valeurs: { champ: string; valeur: ValeurServeurRI }[]; groupeDe?: string; verifier?: true }
   | { type: 'email'; a: { genre: 'admins' } | { genre: 'valeur'; valeur: ValeurServeurRI }; sujet: ValeurServeurRI; texte: ValeurServeurRI }
-  | { type: 'notification'; a: { genre: 'roles'; roles: string[]; groupe?: { champ: string; fiche: string } } | { genre: 'compte'; valeur: ValeurServeurRI }; titre: ValeurServeurRI; texte: ValeurServeurRI; /** « et boutons "Accepter" et "Refuser" ». */ boutons?: string[] }
+  | { type: 'notification'; a: { genre: 'roles'; roles: string[]; groupe?: { champ: string; fiche: string } } | { genre: 'compte'; valeur: ValeurServeurRI }; titre: ValeurServeurRI; texte: ValeurServeurRI; /** « et boutons "Accepter" et "Refuser" ». */ boutons?: string[]; /** Un service sans les comptes : la notification part par le service des comptes, nommé ici. */ relais?: string }
   /** « mettre a jour activite "livraison" pour commande.client » : l'activité en direct de ces comptes. */
   | { type: 'activite'; nom: string; a: Extract<InstructionServeurSeule, { type: 'notification' }>['a'] }
   /** « envoyer requete vers "produits" du serveur "catalogue" avec id … dans produit » : GET /api/<route>/<id> d'un autre service. */
@@ -295,6 +327,8 @@ export interface ProjetServicesRI {
   receveurs: { serveur: string; message: string; variable: string; donnee: string; corps: InstructionServeurRI[]; ligne: number }[];
   /** Chaque route de tout le projet et son service : le relais « entree » s'en sert. */
   routes: { adresse: string; service: string }[];
+  /** Au service des comptes : les services qui lui confient leurs notifications (« envoyer notification a fiche.compte » ailleurs). */
+  notifiePar?: string[];
 }
 
 export interface ServeurRI {

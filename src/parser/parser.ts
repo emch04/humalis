@@ -1,5 +1,5 @@
 import { lireBornes } from './bornes.js';
-import type { BornesChamp, JetonSource } from './ast.js';
+import type { BornesChamp, JetonSource, TableServeur } from './ast.js';
 import { proposerNom } from '../analyse/suggestions.js';
 import { formesConnues } from '../vocabulaire/recherche.js';
 import { analyserStyleHumalis, cssDuStyle, declarationsDuStyle, estStyleHumalis, type StyleHumalis } from './styleHumalis.js';
@@ -10,7 +10,7 @@ import { OPTIONS } from '../analyse/styles.js';
 import type { Token, PartieChaine } from '../lexer/types.js';
 import { analyser as analyserLexique } from '../lexer/lexer.js';
 import { FluxTokens } from './fluxTokens.js';
-import { analyserResume, analyserActionServeur, analyserCorpsServeur, analyserDocument, analyserTache, estCreationAvecExpressions, estJetonCapture, estTache } from './logique.js';
+import { analyserResume, analyserActionServeur, analyserCorpsServeur, analyserDocument, analyserTable, analyserTache, estCreationAvecExpressions, estJetonCapture, estTache } from './logique.js';
 import { analyserSource, analyserClausesRequete, analyserJeton, analyserSourceSeule, lireEnCache } from './source.js';
 import { analyserEntetePage, analyserAvecPage } from './navigation.js';
 import { ErreurSyntaxique } from './erreurs.js';
@@ -712,6 +712,8 @@ export function chaqueLigne(flux: FluxTokens, ligne: () => void): void {
 /** Le mot d'un token, sans accent ni majuscule (« Créer » → « creer »). */
 const motDe = (token: Token) => normaliser(token.original ?? token.valeur);
 
+const estNomJetonServeur = (t: Token) => t.type === 'IDENTIFIANT' || (t.type === 'MOT_CLE' && !t.reserve);
+
 function analyserServeur(flux: FluxTokens): Serveur {
   const debut = flux.avancer();
   const nom = flux.attendre('CHAINE', undefined, 'le nom du serveur entre guillemets').valeur;
@@ -729,6 +731,7 @@ function analyserServeur(flux: FluxTokens): Serveur {
   let inscriptionLibre: Serveur['inscriptionLibre'];
   let fidelite: Fidelite | undefined;
   const taches: TachePlanifiee[] = [];
+  const tables: TableServeur[] = [];
   const documents: DocumentServeur[] = [];
   let ia: Serveur['ia'];
   const champsCompte: NonNullable<Serveur['champsCompte']> = [];
@@ -826,6 +829,8 @@ function analyserServeur(flux: FluxTokens): Serveur {
       ia = analyserBesoin(flux, 'ia', 'anthropic', 'le service d’IA se choisit dans le .env');
     } else if (estTache(flux)) {
       taches.push(analyserTache(flux));
+    } else if (estLeMot(token, 'table') && estNomJetonServeur(flux.regarder(1)) && flux.regarder(2).valeur === ':') {
+      tables.push(analyserTable(flux));
     } else if (estLeMot(token, 'document') && flux.regarder(1).type === 'CHAINE') {
       documents.push(analyserDocument(flux));
     } else if (estLeMot(token, 'donnee')) {
@@ -921,6 +926,7 @@ function analyserServeur(flux: FluxTokens): Serveur {
     ...(doubleAuthentification !== undefined ? { doubleAuthentification } : {}),
     ...(roles?.length ? { roles } : {}),
     ...(taches.length ? { taches } : {}),
+    ...(tables.length ? { tables } : {}),
     ...(documents.length ? { documents } : {}),
     ...(ia ? { ia } : {}),
     ...(champsCompte.length ? { champsCompte } : {}),
@@ -3353,6 +3359,10 @@ function analyserApresEst(flux: FluxTokens, gauche: Expression): Comparaison {
       flux.accepter('MOT_CLE', 'ou') && flux.accepter('MOT_CLE', 'egal')
         ? 'superieurOuEgal'
         : 'superieur';
+  } else if (flux.verifier('CHAINE') || flux.verifier('NOMBRE') || (flux.verifier('IDENTIFIANT') && flux.regarder(1).valeur === '.')) {
+    // « si m.status est "FINISHED" », « dont attributes.links.al est m.id » : une valeur se compare sans « égal à »,
+    // comme dans un filtre du serveur.
+    operateur = 'egal';
   } else {
     const token = flux.actuel();
     throw new ErreurSyntaxique(
@@ -3608,6 +3618,29 @@ function analyserFacteurSeul(flux: FluxTokens): Expression {
     return { type: 'Compte', liste: analyserFacteur(flux), ligne: token.ligne };
   }
 
+  // Le serveur : « sans balises de m.description », « simplifie de titre », « jour de l'horodatage p.airingAt »,
+  // « le fichier "requetes/catalogue.graphql" » (« de », « l' » et « le » sont déjà écartés).
+  if (estLeMot(token, 'sans') && estLeMot(flux.regarder(1), 'balises') && commenceUneValeur(flux.regarder(2))) {
+    flux.avancer();
+    flux.avancer();
+    return { type: 'TexteServeur', operation: 'sansBalises', valeur: analyserFacteur(flux), ligne: token.ligne };
+  }
+  if (estLeMot(token, 'simplifie') && flux.liaisonA(1)?.valeur === 'de' && commenceUneValeur(flux.regarder(1))) {
+    flux.avancer();
+    return { type: 'TexteServeur', operation: 'simplifie', valeur: analyserFacteur(flux), ligne: token.ligne };
+  }
+  if ((estLeMot(token, 'jour') || estLeMot(token, 'heure')) && estLeMot(flux.regarder(1), 'horodatage') && commenceUneValeur(flux.regarder(2))) {
+    flux.avancer();
+    flux.avancer();
+    return { type: 'Horodatage', partie: estLeMot(token, 'jour') ? 'jour' : 'heure', valeur: analyserFacteur(flux), ligne: token.ligne };
+  }
+  if (estLeMot(token, 'fichier') && flux.regarder(1).type === 'CHAINE' && flux.liaisonA(0)?.valeur === 'le') {
+    flux.avancer();
+    const chemin = flux.avancer();
+    if (chemin.parties?.some((p) => p.type !== 'texte')) throw new ErreurSyntaxique('le chemin du fichier s’écrit en entier : le fichier "requetes/catalogue.graphql"', chemin.ligne);
+    return { type: 'FichierTexte', chemin: chemin.valeur, ligne: token.ligne };
+  }
+
   // Le texte (tâche 2) : « majuscules de nom », « remplacer "a" par "b" dans nom ».
   for (const operation of ['majuscules', 'minuscules', 'longueur', 'initiales'] as const) {
     if (estLeMot(token, operation) && commenceUneValeur(flux.regarder(1))) {
@@ -3651,6 +3684,13 @@ function analyserFacteurSeul(flux: FluxTokens): Expression {
 
   // « produits dont prix est inferieur a 20000 » (décision L4).
   let valeur = analyserValeur(flux);
+  // « resume coupe a 2000 caracteres » (« a » est écarté) : au plus N caractères (serveur).
+  if (estLeMot(flux.actuel(), 'coupe') && flux.regarder(1).type === 'NOMBRE' && estLeMot(flux.regarder(2), 'caracteres')) {
+    flux.avancer();
+    const longueur = Number(flux.avancer().valeur);
+    flux.avancer();
+    return { type: 'TexteCoupe', valeur, longueur, ligne: token.ligne };
+  }
   while (estLeMot(flux.actuel(), 'dont')) {
     flux.avancer();
     // Le « et » ou le « ou » restent au filtre seulement si une comparaison les suit : « fiche avec l liste dont a est vrai et prix 3 ».
@@ -3798,7 +3838,7 @@ function messageMotPrevu(token: Token): string {
 }
 
 /** Vrai si le token peut commencer une valeur (chaîne, nombre, liste, nom…). */
-function commenceUneValeur(token: Token): boolean {
+export function commenceUneValeur(token: Token): boolean {
   return (
     token.type === 'CHAINE' ||
     token.type === 'NOMBRE' ||

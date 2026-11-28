@@ -10,6 +10,7 @@ import { simplifier } from '../../analyse/elements.js';
 import { camel, pascal } from '../web/noms.js';
 import { aCompleter, codeCercles, codeCerclesDuGroupe } from './regles.js';
 import { gardeAction } from './separation.js';
+import { codeValeursServeur } from './valeurs-serveur.js';
 
 type Route = ServeurRI['routes'][number];
 const chaine = (t: string) => JSON.stringify(t);
@@ -38,7 +39,7 @@ function valeur(v: ValeurServeurRI): string {
     case 'erreur': return `erreur.${v.champ}`;
     case 'valeur': return JSON.stringify(v.valeur);
     case 'aujourdhui': return 'new Date().toISOString().slice(0, 10)';
-    case 'champ': return `${fiche(v.fiche)}[${chaine(v.champ === 'id' ? 'id' : camel(v.champ))}]`;
+    case 'champ': return `${fiche(v.fiche)}?.[${chaine(v.champ === 'id' ? 'id' : camel(v.champ))}]`;
     case 'libre': return `json_${v.identifiant}`;
     case 'acces': return `champApiExterne(${valeur(v.objet)}, ${chaine(v.champ)})`;
     case 'liste': return `[${v.elements.map(valeur).join(', ')}]`;
@@ -46,6 +47,19 @@ function valeur(v: ValeurServeurRI): string {
     case 'utilisateur': return `moi[${chaine(camel(v.champ))}]`;
     case 'texte': return v.parties.map((p) => ('texte' in p ? chaine(p.texte) : `enTexte(${valeur(p.valeur)})`)).join(' + ') || "''";
     case 'calcul': return `(Number(${valeur(v.gauche)}) ${v.operateur} Number(${valeur(v.droite)}))`;
+    case 'fiche': return fiche(v.fiche);
+    case 'objet': return `{ ${v.champs.map((c) => `${chaine(c.nom)}: ${valeur(c.valeur)}`).join(', ')} }`;
+    case 'texteOp': return `operationTexteHumalis(${chaine(v.operation)}, ${valeur(v.valeur)})`;
+    case 'remplacer': return `remplacerHumalis(${valeur(v.cherche)}, ${valeur(v.par)}, ${valeur(v.dans)})`;
+    case 'choix': return `(${test(v.test)} ? ${valeur(v.alors)} : ${valeur(v.sinon)})`;
+    case 'secours': return `secoursHumalis(${valeur(v.valeur)}, ${valeur(v.secours)})`;
+    case 'table': return `tableHumalis(${JSON.stringify(v.lignes)}, ${valeur(v.cle)})`;
+    case 'horodatage': return `horodatageHumalis(${chaine(v.partie)}, ${valeur(v.valeur)})`;
+    case 'coupe': return `coupeHumalis(${valeur(v.valeur)}, ${v.longueur})`;
+    case 'premier': return `premierHumalis(${valeur(v.liste)})`;
+    case 'premiers': return `premiersHumalis(${v.nombre}, ${valeur(v.liste)})`;
+    case 'compte': return `compteHumalis(${valeur(v.liste)})`;
+    case 'filtre': return `listeApiExterne(Refus, ${valeur(v.liste)}).filter((json_${v.identifiant}) => ${test(v.test)})`;
   }
 }
 
@@ -70,7 +84,14 @@ function lecture(source: string, donnee: string, filtres: FiltreServeurRI[], ega
   const conditions = apres.map((f) => {
     const a = `ligne[${chaine(f.champ === 'id' ? 'id' : camel(f.champ))}]`;
     const b = valeur(f.valeur);
-    return f.operateur === 'egal' ? `${a} === ${b}` : f.operateur === 'different' ? `${a} !== ${b}` : `Number(${a}) ${COMPARAISONS[f.operateur]} Number(${b})`;
+    switch (f.operateur) {
+      case 'egal': return `egalHumalis(${a}, ${b})`;
+      case 'different': return `!egalHumalis(${a}, ${b})`;
+      case 'contient': return `contient(${a}, ${b})`;
+      case 'commencePar': return `enTexte(${a}).startsWith(enTexte(${b}))`;
+      case 'finitPar': return `enTexte(${a}).endsWith(enTexte(${b}))`;
+      default: return `Number(${a}) ${COMPARAISONS[f.operateur]} Number(${b})`;
+    }
   });
   return `${base}.filter((ligne) => ${conditions.join(' && ')})`;
 }
@@ -82,8 +103,8 @@ function test(t: TestServeurRI): string {
   const a = valeur(t.gauche);
   const b = t.droite ? valeur(t.droite) : 'undefined';
   const brut: Record<string, string> = {
-    egal: `${a} === ${b}`,
-    different: `${a} !== ${b}`,
+    egal: `egalHumalis(${a}, ${b})`,
+    different: `!egalHumalis(${a}, ${b})`,
     inferieur: `Number(${a}) < Number(${b})`,
     superieur: `Number(${a}) > Number(${b})`,
     inferieurOuEgal: `Number(${a}) <= Number(${b})`,
@@ -124,7 +145,7 @@ export function codeNotificationsCreation(route: Route): string {
     .join('\n');
 }
 
-export const avecNotifications = (serveur: ServeurRI) => Boolean(serveur.activeNotifications) || serveur.routes.some((r) => r.notifications?.length) || employe(serveur, (i) => i.type === 'notification' || i.type === 'activite');
+export const avecNotifications = (serveur: ServeurRI) => Boolean(serveur.activeNotifications) || Boolean(serveur.projet?.notifiePar?.length) || serveur.routes.some((r) => r.notifications?.length) || employe(serveur, (i) => (i.type === 'notification' && i.relais === undefined) || i.type === 'activite');
 
 /** Les routes des appareils, dans extendRoutes. */
 export const ROUTES_APPAREILS = `      const routeAppareils = express.Router();
@@ -213,7 +234,7 @@ function envoyerAPNs(jeton: string, genre: 'alert' | 'liveactivity', corps: obje
       ok(0);
       return;
     }
-    const client = connect('https://' + (process.env.HUMALIS_APNS_HOTE ?? 'api.push.apple.com'));
+    const client = connect('https://' + (process.env.HUMALIS_APNS_HOTE || 'api.push.apple.com'));
     client.on('error', echec);
     const requete = client.request({ ':method': 'POST', ':path': '/3/device/' + jeton, authorization: 'bearer ' + autorisation, 'apns-topic': genre === 'liveactivity' ? sujet + '.push-type.liveactivity' : sujet, 'apns-push-type': genre, 'apns-priority': '10', 'content-type': 'application/json' });
     let statut = 0;
@@ -452,8 +473,10 @@ class Ecriture {
         return `${r}try {\n${r}  await fetch(${chaine(i.adresse)}, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ ${i.champs.map((c) => `${chaine(c.nom)}: ${valeur(c.valeur)}`).join(', ')} }), signal: AbortSignal.timeout(3000) });\n${r}} catch { /* La capture ne doit jamais interrompre le serveur. */ }`;
       case 'requeteExterne': {
         const champs = i.champs.length ? `{ ${i.champs.map((c) => `[${chaine(c.nom)}]: ${valeur(c.valeur)}`).join(', ')} }` : 'undefined';
-        const environnement = i.adresseEnvironnement === undefined ? '' : `, ${chaine(i.adresseEnvironnement)}`;
-        return `${r}const ${repereNom(i.variable)}json_${i.identifiant} = await lireApiExterne(Refus, ${chaine(i.adresse)}, ${champs}${environnement});`;
+        const adresse = i.morceaux ? `adresseHumalis([${i.morceaux.map((m) => ('texte' in m ? `{ texte: ${chaine(m.texte)} }` : `{ valeur: ${valeur(m.valeur)} }`)).join(', ')}])` : chaine(i.adresse);
+        const cle = i.cle || i.entetes?.length ? `, ${JSON.stringify({ ...(i.cle ? { variable: i.cle.variable, place: i.cle.place } : {}), entetes: Object.fromEntries((i.entetes ?? []).map((e) => [e.nom, e.valeur])) })}` : '';
+        const environnement = i.adresseEnvironnement === undefined ? (cle ? ', undefined' : '') : `, ${chaine(i.adresseEnvironnement)}`;
+        return `${r}const ${repereNom(i.variable)}json_${i.identifiant} = await lireApiExterne(Refus, ${adresse}, ${champs}${environnement}${cle});`;
       }
       case 'si': {
         const sinon = i.sinon.length ? ` else {\n${this.lignes(i.sinon, r + '  ')}\n${r}}` : '';
@@ -466,8 +489,15 @@ class Ecriture {
         return `${r}for (const ${repereNom(i.variable)}${fiche(i.variable)} of ${lecture('s', i.donnee, i.filtres, this.egalDuGroupe(i.donnee), ecritSur(i.corps, i.variable))}) {\n${this.lignes(i.corps, r + '  ')}\n${r}}`;
       case 'calcul':
         return `${r}const ${repereNom(i.nom)}l_${camel(i.nom)} = agreger(${chaine(i.operation)}, ${lecture('s', i.donnee, i.filtres, this.egalDuGroupe(i.donnee))}${i.champ !== undefined ? `, ${chaine(camel(i.champ))}` : ''});`;
-      case 'changer':
-        return `${r}Object.assign(${fiche(i.fiche)}, await s.${camel(i.donnee)}.modifier(${fiche(i.fiche)}.id, { ${chaine(camel(i.champ))}: ${valeur(i.valeur)} }));\n${r}noter(travail, ${chaine(i.donnee)}${this.groupeDe(i.donnee, fiche(i.fiche))});`;
+      case 'premiere':
+        return `${r}const ${repereNom(i.fiche)}${fiche(i.fiche)} = (${lecture('s', i.donnee, i.filtres, this.egalDuGroupe(i.donnee), true)})[0]!;`;
+      case 'valeurLocale':
+        return `${r}const ${repereNom(i.nom)}l_${camel(i.nom)}: unknown = ${valeur(i.valeur)};`;
+      // Une valeur déjà là ne s'écrit pas : une tâche qui repasse chaque heure n'écrit que ce qui change.
+      case 'changer': {
+        const nouvelle = `nouvelle_${camel(i.champ)}`;
+        return `${r}{\n${r}  if (!${fiche(i.fiche)}) throw new Refus(${chaine(`« ${i.fiche} » n'existe pas : rien à changer (vérifiez d'abord « si ${i.fiche} est rien »).`)});\n${r}  const ${nouvelle} = ${valeur(i.valeur)};\n${r}  if (${fiche(i.fiche)}[${chaine(camel(i.champ))}] !== ${nouvelle}) {\n${r}    Object.assign(${fiche(i.fiche)}, await s.${camel(i.donnee)}.modifier(${fiche(i.fiche)}.id, { ${chaine(camel(i.champ))}: ${nouvelle} }));\n${r}    noter(travail, ${chaine(i.donnee)}${this.groupeDe(i.donnee, fiche(i.fiche))});\n${r}  }\n${r}}`;
+      }
       case 'supprimer':
         return `${r}await s.${camel(i.donnee)}.supprimer(${fiche(i.fiche)}.id);\n${r}noter(travail, ${chaine(i.donnee)}${this.groupeDe(i.donnee, fiche(i.fiche))});`;
       case 'refuser':
@@ -527,6 +557,10 @@ class Ecriture {
         return `${r}{\n${r}  ${envoi}\n${r}}`;
       }
       case 'notification': {
+        // Hors du service des comptes : la notification lui est confiée par la boîte d'envoi, et ne part que si tout a réussi.
+        if (i.relais !== undefined && i.a.genre === 'compte') {
+          return `${r}await s.humalisBoite!.creer({ vers: ${chaine(i.relais)}, message: 'humalis:notification', corps: { compte: enTexte(${valeur(i.a.valeur)}), ...${contenuNotification(i)} }, essais: 0, prochain: 0, cree: Date.now() });\n${r}travail.apres.push(async () => services?.reveiller());`;
+        }
         return `${r}{\n${r}  const envoi = ${contenuNotification(i)};\n${r}  ${destinataires(i)}\n${r}  travail.apres.push(() => notifier(envoi));\n${r}}`;
       }
       // Un autre service du projet : au nom de la personne quand il y en a une, sinon au nom de ce service.
@@ -553,7 +587,16 @@ class Ecriture {
 
 /** Les messages reçus d'autres services : chacun dans une transaction, avec son identifiant pour ne jamais le traiter deux fois. */
 export function codeReceveurs(serveur: ServeurRI): string {
-  return (serveur.projet?.receveurs ?? [])
+  // Au service des comptes : les notifications confiées par les autres services, envoyées aux appareils du compte.
+  const confiees = (serveur.projet?.notifiePar ?? []).map((de) => `    ${chaine(de + '|humalis:notification')}: async (corps, id) => {
+      await transaction(async (s) => {
+        await noterRecu(s.humalisRecus!, id, ${chaine(de)}, 'humalis:notification');
+      });
+      const boutons = Array.isArray(corps.boutons) ? corps.boutons.map((b) => enTexte(b)).slice(0, 3) : [];
+      await notifications.aUnCompte(enTexte(corps.compte), { titre: enTexte(corps.titre), texte: enTexte(corps.texte), ...(boutons.length ? { boutons } : {}) });
+    },
+`).join('');
+  return confiees + (serveur.projet?.receveurs ?? [])
     .map((r) => `    ${chaine(r.serveur + '|' + r.message)}: async (corps, id) => {
       const travail = nouveauTravail();
       await transaction(async (s) => {
@@ -991,7 +1034,7 @@ export function terminer(travail: Travail, annoncer?: (cle: string) => void): vo
   for (const envoi of travail.apres) envoi().catch((erreur: unknown) => console.error('Un envoi du serveur a échoué :', erreur instanceof Error ? erreur.message : erreur));
 }
 
-export const enTexte = (valeur: unknown) => (valeur === null || valeur === undefined ? '' : String(valeur));
+export const enTexte = (valeur: unknown): string => (valeur === null || valeur === undefined ? '' : Array.isArray(valeur) ? valeur.map((v) => (v === null || v === undefined ? '' : String(v))).filter(Boolean).join(', ') : String(valeur));
 export const estVide = (valeur: unknown) => valeur === null || valeur === undefined || valeur === '' || (Array.isArray(valeur) && valeur.length === 0);
 /** « somme de … », « nombre de … » : une liste vide donne 0. */
 export function agreger(operation: string, lignes: Record<string, unknown>[], champ?: string): number {
@@ -1130,4 +1173,4 @@ export function lancerTaches<S>(taches: Tache<S>[], reclamer: Reclamer, transact
   void tourner();
   setInterval(() => void tourner(), 60_000).unref();
 }
-`;
+` + codeValeursServeur();

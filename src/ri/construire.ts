@@ -29,42 +29,66 @@ import { enServices, serviceDesComptes } from '../analyse/services.js';
 import type { ProjetServicesRI } from './types.js';
 import type { InstructionServeurRI, JetonRI } from './types.js';
 
-/** Ce qu'un service sait des autres : qui garde les comptes, qui il joint, ce qu'il reçoit, et la table des routes. */
-function projetServices(serveur: Serveur, serveurs: Serveur[]): ProjetServicesRI {
-  const receveurs = (serveur.receveurs ?? []).map((r) => ({ serveur: r.serveur, message: r.message, variable: r.variable, ligne: r.ligne, ...traduireReceveur(r, serveur, () => undefined) }));
-  // Les services joints : ceux qu'une action appelle, et ceux qui écoutent un message signalé ici.
-  const joints = new Set<string>();
-  const parcourir = (liste: InstructionServeurRI[]): void => {
-    for (const i of liste) {
-      if (i.type === 'appelService' || i.type === 'faireService') joints.add(i.serveur);
-      if (i.type === 'signaler') for (const v of i.vers) joints.add(v);
-      if (i.type === 'si') {
-        parcourir(i.alors);
-        parcourir(i.sinon);
-      }
-      if (i.type === 'pourChaque') parcourir(i.corps);
-    }
-  };
+/** Les blocs d'instructions d'un service (créations, actions, paiements, tâches, messages reçus), traduits. */
+function blocsDuService(serveur: Serveur): InstructionServeurRI[][] {
+  const blocs: InstructionServeurRI[][] = [];
   for (const route of serveur.routes) {
     const creation = route.apresCreation;
     const creee = serveur.donnees.find((d) => d.nom === creation?.donnee);
-    if (creation?.corps && creee) parcourir(traduireApresCreation(creation.corps, creee, serveur, () => undefined));
-    for (const action of route.actions ?? []) parcourir(traduireAction(action, serveur, () => undefined));
+    if (creation?.corps && creee) blocs.push(traduireApresCreation(creation.corps, creee, serveur, () => undefined));
+    for (const action of route.actions ?? []) blocs.push(traduireAction(action, serveur, () => undefined));
     const payee = route.apresPaiement ? serveur.donnees.find((d) => d.nom === route.apresPaiement!.donnee) : undefined;
-    if (route.apresPaiement && payee) parcourir(traduireApresPaiement(route.apresPaiement, payee, serveur, () => undefined));
+    if (route.apresPaiement && payee) blocs.push(traduireApresPaiement(route.apresPaiement, payee, serveur, () => undefined));
   }
-  for (const tache of serveur.taches ?? []) parcourir(traduireTache(tache, serveur, () => undefined));
-  for (const r of receveurs) parcourir(r.corps);
+  for (const tache of serveur.taches ?? []) blocs.push(traduireTache(tache, serveur, () => undefined));
+  for (const r of serveur.receveurs ?? []) blocs.push(traduireReceveur(r, serveur, () => undefined).corps);
+  return blocs;
+}
+
+/** Chaque instruction d'une liste, à toute profondeur. */
+function chaqueInstruction(liste: InstructionServeurRI[], voir: (i: InstructionServeurRI) => void): void {
+  for (const i of liste) {
+    voir(i);
+    if (i.type === 'si') {
+      chaqueInstruction(i.alors, voir);
+      chaqueInstruction(i.sinon, voir);
+    }
+    if (i.type === 'pourChaque') chaqueInstruction(i.corps, voir);
+  }
+}
+
+/** Ce qu'un service sait des autres : qui garde les comptes, qui il joint, ce qu'il reçoit, et la table des routes. */
+function projetServices(serveur: Serveur, serveurs: Serveur[]): ProjetServicesRI {
+  const receveurs = (serveur.receveurs ?? []).map((r) => ({ serveur: r.serveur, message: r.message, variable: r.variable, ligne: r.ligne, ...traduireReceveur(r, serveur, () => undefined) }));
+  // Les services joints : ceux qu'une action appelle, ceux qui écoutent un message signalé ici, et le service des comptes
+  // quand une notification part d'ici.
+  const joints = new Set<string>();
   const comptes = serviceDesComptes(serveurs)?.nom ?? serveurs[0]!.nom;
+  for (const bloc of blocsDuService(serveur)) {
+    chaqueInstruction(bloc, (i) => {
+      if (i.type === 'notification' && i.relais !== undefined) joints.add(comptes);
+      if (i.type === 'appelService' || i.type === 'faireService') joints.add(i.serveur);
+      if (i.type === 'signaler') for (const v of i.vers) joints.add(v);
+    });
+  }
   // Le service des comptes prévient les autres quand un jeton ou un compte est fermé : il les joint tous.
   if (serveur.nom === comptes) for (const s of serveurs) if (s !== serveur) joints.add(s.nom);
   joints.delete(serveur.nom);
+  // Au service des comptes : ceux qui lui confient des notifications.
+  const notifiePar = serveur.nom === comptes
+    ? serveurs.filter((s) => s !== serveur && blocsDuService(s).some((bloc) => {
+      let trouve = false;
+      chaqueInstruction(bloc, (i) => { trouve ||= i.type === 'notification' && i.relais !== undefined; });
+      return trouve;
+    })).map((s) => s.nom)
+    : [];
   return {
     services: serveurs.map((s) => s.nom),
     comptes,
     joints: [...joints],
     receveurs,
     routes: serveurs.flatMap((s) => s.routes.filter((r) => !r.interne).map((r) => ({ adresse: r.adresse.replace(/^\/+|\/+$/g, ''), service: s.nom }))),
+    ...(notifiePar.length ? { notifiePar } : {}),
   };
 }
 import { encreSur } from '../analyse/couleurs.js';
@@ -135,7 +159,7 @@ export function construireRepresentation(
       for (const route of ri.routes) if (synchronisees.has(route.adresse.replace(/^\//, ''))) route.synchronisee = true;
       const passerelles = i === 0 ? programme.sources.flatMap(passerelleDe) : [];
       return passerelles.length ? { ...ri, passerelles } : ri;
-    })),
+    }), programme.sources),
     sources: programme.sources.map(sourceRI),
     ...(programme.theme ? { theme: themeRI(programme.theme) } : {}),
     ...(analyse.langues.langues.length > 1 ? { langues: analyse.langues.langues.map((l) => ({ code: l.code, nom: l.nomPropre })) } : {}),
@@ -1362,6 +1386,15 @@ function traduireValeur(expression: Expression, analyse: ResultatAnalyse): Valeu
     case 'Booleen':
       return { type: 'booleen', valeur: expression.valeur };
     case 'Rien':
+      return { type: 'rien' };
+    // Propres au serveur : l'analyse les refuse dans une page.
+    case 'ValeurAuChoix':
+    case 'ValeurDeSecours':
+    case 'TableLue':
+    case 'TexteServeur':
+    case 'Horodatage':
+    case 'TexteCoupe':
+    case 'FichierTexte':
       return { type: 'rien' };
     case 'Liste':
       return { type: 'liste', elements: expression.elements.map((e) => valeur(e)) };

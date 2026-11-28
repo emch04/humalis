@@ -199,6 +199,8 @@ export interface Serveur {
   documents?: DocumentServeur[];
   /** « tous les jours a 7 h : » : le travail que le serveur fait seul. */
   taches?: TachePlanifiee[];
+  /** « table statuts : "FINISHED" donne "termine" » : une correspondance, lue par « statuts de m.status ». */
+  tables?: TableServeur[];
   /** « emails » : le serveur d'envoi (SMTP) se choisit dans le .env. */
   emails?: { ligne: number; ancien?: string };
   /** « invitations vers "bienvenue" » : un admin invite une adresse ; le lien ouvre cette page. */
@@ -496,11 +498,18 @@ export interface ActionServeur {
   ligne: number;
 }
 
-/** « statut est "ouverte" », « total est superieur a 100 ». */
+/** « statut est "ouverte" », « total est superieur a 100 », « titre contient "a" », « cle commence par "x" ». */
 export interface FiltreServeur {
   champ: string;
-  operateur: 'egal' | 'superieur' | 'inferieur' | 'different';
+  operateur: 'egal' | 'superieur' | 'inferieur' | 'different' | 'contient' | 'commencePar' | 'finitPar';
   valeur: Expression;
+}
+
+/** « table statuts : » et ses lignes « "FINISHED" donne "termine" ». */
+export interface TableServeur {
+  nom: string;
+  lignes: { cle: string | number; valeur: string | number | boolean; ligne: number }[];
+  ligne: number;
 }
 
 export type OperationCalcul = 'somme' | 'moyenne' | 'minimum' | 'maximum' | 'nombre';
@@ -538,7 +547,14 @@ export interface EnvoiNotification {
 type MorceauTexte = EnvoiEmail['sujet'][number];
 
 export type InstructionServeur =
-  | { type: 'RequeteServeur'; adresse: string; /** « vers l'environnement "NOM" » : l'adresse lue dans le .env ; `adresse` est alors vide. */ adresseEnvironnement?: string; champs: { nom: string; valeur: Expression }[]; dans?: string; ligne: number }
+  | {
+    type: 'RequeteServeur'; adresse: string; /** « vers l'environnement "NOM" » : l'adresse lue dans le .env ; `adresse` est alors vide. */ adresseEnvironnement?: string;
+    /** « vers "https://api.x.org/manga?title={titre}" » : les morceaux de l'adresse, chaque valeur encodée ; l'hôte reste écrit en dur. */
+    morceaux?: ({ texte: string } | { valeur: Expression })[];
+    /** « vers "translate" de la source "deepl" » : une route d'une source du projet, avec sa clé secrète. */
+    source?: string;
+    champs: { nom: string; valeur: Expression }[]; dans?: string; ligne: number;
+  }
   /** « envoyer requete vers "produits" du serveur "catalogue" avec id commande.produit dans produit » : une fiche d'un autre service. */
   | { type: 'AppelService'; serveur: string; route: string; id: Expression; variable: string; ligne: number }
   /** « faire "reserver" sur produit du serveur "catalogue" avec quantite = 2 » : une action d'un autre service. */
@@ -549,7 +565,13 @@ export type InstructionServeur =
   | { type: 'NoterServeur'; valeurs: { expression: Expression; libelle: string }[]; ligne: number }
   | { type: 'SiServeur'; test: Test; alors: InstructionServeur[]; sinon: InstructionServeur[]; ligne: number }
   | { type: 'PourChaqueServeur'; variable: string; parcours: Expression; filtres: FiltreServeur[]; corps: InstructionServeur[]; ligne: number }
-  | { type: 'CalculServeur'; nom: string; operation: OperationCalcul; donnee: string; champ?: string; filtres: FiltreServeur[]; ligne: number }
+  /**
+   * « calcul recette = somme de commande.total », « calcul deja = premier de serie ou anilist est m.id ».
+   * `valeur` : la même ligne lue comme une valeur des pages, quand le nom n'est pas une donnée (« premier de reponse.liste »).
+   */
+  | { type: 'CalculServeur'; nom: string; operation: OperationCalcul | 'premier'; donnee: string; champ?: string; filtres: FiltreServeur[]; valeur?: Expression; ligne: number }
+  /** « calcul statut = "termine" si m.status est "FINISHED" sinon "en_cours" » : une valeur locale, de toute forme. */
+  | { type: 'ValeurServeur'; nom: string; valeur: Expression; ligne: number }
   | { type: 'ChangerChamp'; cible: string; champ: string; valeur: Expression; ligne: number }
   | { type: 'SupprimerFiche'; cible: string; ligne: number }
   | { type: 'Refuser'; message: Expression; ligne: number }
@@ -1690,7 +1712,72 @@ export type Expression =
   | MouvementReduit
   | ThemeSombre
   | ThemeAutomatique
-  | Rien;
+  | Rien
+  | ValeurAuChoix
+  | ValeurDeSecours
+  | TableLue
+  | TexteServeur
+  | Horodatage
+  | TexteCoupe
+  | FichierTexte;
+
+/** « "termine" si m.status est "FINISHED" sinon "en_cours" » (serveur). */
+export interface ValeurAuChoix {
+  type: 'ValeurAuChoix';
+  alors: Expression;
+  test: Test;
+  sinon: Expression;
+  ligne: number;
+}
+
+/** « m.volumes sinon 0 » : la valeur, ou la seconde si elle est absente, nulle ou vide (serveur). */
+export interface ValeurDeSecours {
+  type: 'ValeurDeSecours';
+  valeur: Expression;
+  secours: Expression;
+  ligne: number;
+}
+
+/** « statuts de m.status » : la ligne d'une table du serveur (rien si la clé n'y est pas ; une liste se traduit élément par élément). */
+export interface TableLue {
+  type: 'TableLue';
+  table: string;
+  cle: Expression;
+  ligne: number;
+}
+
+/** « sans balises de m.description », « simplifie de m.title.romaji » (serveur). */
+export interface TexteServeur {
+  type: 'TexteServeur';
+  operation: 'sansBalises' | 'simplifie';
+  valeur: Expression;
+  ligne: number;
+}
+
+/** « jour de l'horodatage p.airingAt » (« 2026-11-28 »), « heure de l'horodatage p.airingAt » (« 21:30 »), au fuseau du serveur. */
+export interface Horodatage {
+  type: 'Horodatage';
+  partie: 'jour' | 'heure';
+  valeur: Expression;
+  ligne: number;
+}
+
+/** « resume coupe a 2000 caracteres » : au plus N caractères, « … » compris (serveur). */
+export interface TexteCoupe {
+  type: 'TexteCoupe';
+  valeur: Expression;
+  longueur: number;
+  ligne: number;
+}
+
+/** « le fichier "requetes/catalogue.graphql" » : un texte du projet, lu tel quel à la compilation (serveur). */
+export interface FichierTexte {
+  type: 'FichierTexte';
+  chemin: string;
+  /** Rempli par la compilation du projet (fichiers.ts). */
+  contenu?: string;
+  ligne: number;
+}
 
 /** « majuscules de nom », « minuscules de nom », « longueur de nom ». */
 export interface OperationTexte {

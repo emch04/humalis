@@ -1,0 +1,100 @@
+/**
+ * Les valeurs des pages, sur le serveur : le texte (« minuscules de », « sans balises de », « simplifie de »,
+ * « coupe a … caracteres »), les tables, les horodatages, la valeur de secours, les listes reçues d'une API.
+ * Le serveur produit et la machine exécutent les mêmes fonctions : chacune se suffit à elle-même, pour être
+ * recopiée telle quelle dans le projet produit (codeValeursServeur).
+ */
+type Lignes = [string | number, string | number | boolean][];
+
+/** Un texte : une liste se lit « a, b, c », une valeur absente est vide. */
+export const texteHumalis = (valeur: unknown): string =>
+  valeur === null || valeur === undefined ? '' : Array.isArray(valeur) ? valeur.map((v) => (v === null || v === undefined ? '' : String(v))).filter(Boolean).join(', ') : String(valeur);
+
+export const operationTexteHumalis = (operation: string, valeur: unknown): unknown => {
+  const texte = valeur === null || valeur === undefined ? '' : Array.isArray(valeur) ? valeur.map((v) => (v === null || v === undefined ? '' : String(v))).filter(Boolean).join(', ') : String(valeur);
+  if (operation === 'majuscules') return texte.toLocaleUpperCase('fr');
+  if (operation === 'minuscules') return texte.toLocaleLowerCase('fr');
+  if (operation === 'longueur') return Array.isArray(valeur) ? valeur.length : [...texte].length;
+  if (operation === 'initiales') return texte.split(/\s+/).filter(Boolean).map((mot) => [...mot][0].toLocaleUpperCase('fr')).join('');
+  if (operation === 'sansBalises') {
+    const entites = new Map([['amp', '&'], ['lt', '<'], ['gt', '>'], ['quot', '"'], ['apos', "'"], ['nbsp', ' '], ['#39', "'"]]);
+    return texte
+      .replace(/<br\s*\/?>/gi, ' ')
+      .replace(/<\/(p|div|li|h[1-6])>/gi, ' ')
+      .replace(/<[^>]*>/g, '')
+      .replace(/&(amp|lt|gt|quot|apos|nbsp|#39);/g, (_, nom) => entites.get(String(nom)) ?? '')
+      .replace(/\s+/g, ' ')
+      .trim();
+  }
+  // « simplifie de » : pour comparer deux titres, seules les lettres et les chiffres restent, en minuscules, sans accents.
+  if (operation === 'simplifie') return texte.normalize('NFKD').replace(/\p{M}/gu, '').toLocaleLowerCase('fr').replace(/[^\p{L}\p{N}]+/gu, '');
+  return texte;
+};
+
+export const remplacerHumalis = (cherche: unknown, par: unknown, dans: unknown): string => {
+  const morceau = cherche === null || cherche === undefined ? '' : String(cherche);
+  const texte = dans === null || dans === undefined ? '' : String(dans);
+  return morceau === '' ? texte : texte.split(morceau).join(par === null || par === undefined ? '' : String(par));
+};
+
+/** « m.volumes sinon 0 » : une valeur absente, nulle ou un texte vide prend la seconde. */
+export const secoursHumalis = (valeur: unknown, secours: unknown): unknown =>
+  valeur === undefined || valeur === null || valeur === '' ? secours : valeur;
+
+/** « statuts de m.status » : la valeur de la ligne, ou rien ; une liste se traduit élément par élément, sans les inconnus. */
+export const tableHumalis = (lignes: Lignes, cle: unknown): unknown => {
+  const cles = Array.isArray(cle) ? cle : [cle];
+  const lues = cles.map((c) => lignes.find((ligne) => (typeof ligne[0] === 'number' ? c !== '' && c !== null && Number(c) === ligne[0] : String(c ?? '') === ligne[0]))?.[1]);
+  return Array.isArray(cle) ? lues.filter((v) => v !== undefined) : lues[0];
+};
+
+/** « jour de l'horodatage x » (« 2026-11-28 »), « heure de l'horodatage x » (« 21:30 ») : des secondes Unix, à l'heure du serveur. */
+export const horodatageHumalis = (partie: string, valeur: unknown): string | undefined => {
+  const nombre = typeof valeur === 'number' ? valeur : typeof valeur === 'string' && valeur.trim() !== '' ? Number(valeur) : NaN;
+  if (!Number.isFinite(nombre)) return undefined;
+  // Au-delà de l'an 5000 en secondes, la valeur est déjà en millisecondes.
+  const date = new Date(Math.abs(nombre) > 95_617_584_000 ? nombre : nombre * 1000);
+  if (Number.isNaN(date.getTime())) return undefined;
+  const [heures, minutes, mois, jour] = [date.getHours(), date.getMinutes(), date.getMonth() + 1, date.getDate()].map((n) => String(n).padStart(2, '0'));
+  return partie === 'heure' ? `${heures}:${minutes}` : `${date.getFullYear()}-${mois}-${jour}`;
+};
+
+/** « resume coupe a 2000 caracteres » : au plus N caractères, « … » compris, sans couper au milieu d'un caractère. */
+export const coupeHumalis = (valeur: unknown, longueur: number): string => {
+  const texte = valeur === null || valeur === undefined ? '' : String(valeur);
+  const lettres = [...texte];
+  if (lettres.length <= longueur) return texte;
+  return lettres.slice(0, Math.max(0, longueur - 1)).join('').trimEnd() + '…';
+};
+
+export const premierHumalis = (liste: unknown): unknown => (Array.isArray(liste) ? liste[0] : undefined);
+export const premiersHumalis = (nombre: number, liste: unknown): unknown[] => (Array.isArray(liste) ? liste.slice(0, Math.max(0, nombre)) : []);
+export const compteHumalis = (liste: unknown): number => (Array.isArray(liste) ? liste.length : 0);
+
+/** L'égalité du serveur : 42 et "42" sont égaux (une API rend souvent ses identifiants en texte). */
+export const egalHumalis = (a: unknown, b: unknown): boolean =>
+  a === b || (((typeof a === 'number' && typeof b === 'string') || (typeof a === 'string' && typeof b === 'number')) && String(a).trim() !== '' && String(a).trim() === String(b).trim());
+
+/** « vers "https://api.x.org/manga?title={titre}" » : chaque valeur encodée, l'hôte reste celui écrit. */
+export const adresseHumalis = (morceaux: ({ texte: string } | { valeur: unknown })[]): string =>
+  morceaux.map((m) => ('texte' in m ? m.texte : encodeURIComponent(m.valeur === null || m.valeur === undefined ? '' : Array.isArray(m.valeur) ? m.valeur.join(',') : String(m.valeur)))).join('');
+
+/** Le code recopié dans le projet produit (src/humalis/valeurs.ts) : chaque fonction garde sa signature. */
+export function codeValeursServeur(): string {
+  return `/** Les valeurs des pages, sur le serveur (Humalis). */
+type Lignes = [string | number, string | number | boolean][];
+
+export const texteHumalis: (valeur: unknown) => string = ${texteHumalis.toString()};
+export const operationTexteHumalis: (operation: string, valeur: unknown) => unknown = ${operationTexteHumalis.toString()};
+export const remplacerHumalis: (cherche: unknown, par: unknown, dans: unknown) => string = ${remplacerHumalis.toString()};
+export const secoursHumalis: (valeur: unknown, secours: unknown) => unknown = ${secoursHumalis.toString()};
+export const tableHumalis: (lignes: Lignes, cle: unknown) => unknown = ${tableHumalis.toString()};
+export const horodatageHumalis: (partie: string, valeur: unknown) => string | undefined = ${horodatageHumalis.toString()};
+export const coupeHumalis: (valeur: unknown, longueur: number) => string = ${coupeHumalis.toString()};
+export const premierHumalis: (liste: unknown) => unknown = ${premierHumalis.toString()};
+export const premiersHumalis: (nombre: number, liste: unknown) => unknown[] = ${premiersHumalis.toString()};
+export const compteHumalis: (liste: unknown) => number = ${compteHumalis.toString()};
+export const egalHumalis: (a: unknown, b: unknown) => boolean = ${egalHumalis.toString()};
+export const adresseHumalis: (morceaux: ({ texte: string } | { valeur: unknown })[]) => string = ${adresseHumalis.toString()};
+`;
+}

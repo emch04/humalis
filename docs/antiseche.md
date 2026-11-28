@@ -1281,12 +1281,12 @@ si note est superieure a 10 :
 
 ### `est` a besoin d'une comparaison | `est` needs a comparison
 ```faux page
-si note est 10 :
-    texte "Dix"
+si note est bonne :
+    texte "Bien"
 ```
 ```humalis page
-si note est egale a 10 :
-    texte "Dix"
+si note est superieure a 10 :
+    texte "Bien"
 ```
 
 ### Pas d'égal pour changer une valeur | No equals sign to change a value

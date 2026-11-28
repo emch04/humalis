@@ -17,6 +17,7 @@ import { champFichier, regleFichier } from '../../cibles/serveur/fichiers.js';
 import { ecrireTaille } from '../../analyse/fichiers.js';
 import { extensionDe, indexer, LIMITE_FICHIERS_MACHINE, lireChamp, lireFormulaire, nomPropre, nouvelleCle, presenter, servir, servirPage, typeDeLExtension, type FichierRange } from './fichiers.js';
 import { champApiExterne, listeApiExterne, type lireApiExterne } from '../../cibles/serveur/api-externe.js';
+import { adresseHumalis, compteHumalis, coupeHumalis, egalHumalis, horodatageHumalis, operationTexteHumalis, premierHumalis, premiersHumalis, remplacerHumalis, secoursHumalis, tableHumalis, texteHumalis } from '../../cibles/serveur/valeurs-serveur.js';
 import { API_EXTERNE_INDISPONIBLE, APPEL_SERVICE_INDISPONIBLE, limitesDuServeur, MESSAGE_SERVICE_INDISPONIBLE, type Limite } from './limites.js';
 
 export interface Requete {
@@ -354,12 +355,28 @@ export class ServeurMemoire {
       case 'liste': return v.elements.map((element) => this.valeur(element, e));
       case 'local': return e.locaux.get(camel(v.nom));
       case 'utilisateur': return e.moi?.[camel(v.champ)];
-      case 'texte': return v.parties.map((p) => ('texte' in p ? p.texte : enTexte(this.valeur(p.valeur, e)))).join('');
+      case 'texte': return v.parties.map((p) => ('texte' in p ? p.texte : texteHumalis(this.valeur(p.valeur, e)))).join('');
       case 'calcul': {
         const a = Number(this.valeur(v.gauche, e));
         const b = Number(this.valeur(v.droite, e));
         return v.operateur === '+' ? a + b : v.operateur === '-' ? a - b : v.operateur === '*' ? a * b : a / b;
       }
+      case 'fiche': return e.fiches.get(v.fiche);
+      case 'objet': return Object.fromEntries(v.champs.map((c) => [c.nom, this.valeur(c.valeur, e)]));
+      case 'texteOp': return operationTexteHumalis(v.operation, this.valeur(v.valeur, e));
+      case 'remplacer': return remplacerHumalis(this.valeur(v.cherche, e), this.valeur(v.par, e), this.valeur(v.dans, e));
+      case 'choix': return this.test(v.test, e) ? this.valeur(v.alors, e) : this.valeur(v.sinon, e);
+      case 'secours': return secoursHumalis(this.valeur(v.valeur, e), this.valeur(v.secours, e));
+      case 'table': return tableHumalis(v.lignes, this.valeur(v.cle, e));
+      case 'horodatage': return horodatageHumalis(v.partie, this.valeur(v.valeur, e));
+      case 'coupe': return coupeHumalis(this.valeur(v.valeur, e), v.longueur);
+      case 'premier': return premierHumalis(this.valeur(v.liste, e));
+      case 'premiers': return premiersHumalis(v.nombre, this.valeur(v.liste, e));
+      case 'compte': return compteHumalis(this.valeur(v.liste, e));
+      case 'filtre': return listeApiExterne(Refus, this.valeur(v.liste, e)).filter((element) => {
+        e.locaux.set(v.identifiant, element);
+        return this.test(v.test, e);
+      });
     }
   }
   private test(t: TestServeurRI, e: Contexte): boolean {
@@ -367,8 +384,8 @@ export class ServeurMemoire {
     const a = this.valeur(t.gauche, e);
     const b = t.droite ? this.valeur(t.droite, e) : undefined;
     const brut: Record<string, () => boolean> = {
-      egal: () => a === b,
-      different: () => a !== b,
+      egal: () => egalHumalis(a, b),
+      different: () => !egalHumalis(a, b),
       inferieur: () => Number(a) < Number(b),
       superieur: () => Number(a) > Number(b),
       inferieurOuEgal: () => Number(a) <= Number(b),
@@ -394,7 +411,15 @@ export class ServeurMemoire {
     return lignes.filter((ligne) => apres.every((f) => {
       const a = ligne[f.champ === 'id' ? 'id' : camel(f.champ)];
       const b = this.valeur(f.valeur, e);
-      return f.operateur === 'egal' ? a === b : f.operateur === 'different' ? a !== b : f.operateur === 'superieur' ? Number(a) > Number(b) : Number(a) < Number(b);
+      switch (f.operateur) {
+        case 'egal': return egalHumalis(a, b);
+        case 'different': return !egalHumalis(a, b);
+        case 'contient': return contient(a, b);
+        case 'commencePar': return enTexte(a).startsWith(enTexte(b));
+        case 'finitPar': return enTexte(a).endsWith(enTexte(b));
+        case 'superieur': return Number(a) > Number(b);
+        default: return Number(a) < Number(b);
+      }
     }));
   }
   private egalDuGroupe(donnee: string, e: Contexte): Record<string, unknown> {
@@ -414,9 +439,20 @@ export class ServeurMemoire {
       case 'requeteExterne': {
         if (!this.options.lireApiExterne) throw new Refus(API_EXTERNE_INDISPONIBLE);
         const champs = i.champs.length ? Object.fromEntries(i.champs.map((c) => [c.nom, this.valeur(c.valeur, e)])) : undefined;
-        e.locaux.set(i.identifiant, await this.options.lireApiExterne(Refus, i.adresse, champs, i.adresseEnvironnement));
+        const adresse = i.morceaux ? adresseHumalis(i.morceaux.map((m) => ('texte' in m ? m : { valeur: this.valeur(m.valeur, e) }))) : i.adresse;
+        const cle = i.cle || i.entetes?.length ? { ...(i.cle ?? {}), entetes: Object.fromEntries((i.entetes ?? []).map((x) => [x.nom, x.valeur])) } : undefined;
+        e.locaux.set(i.identifiant, await this.options.lireApiExterne(Refus, adresse, champs, i.adresseEnvironnement, cle));
         return;
       }
+      case 'premiere': {
+        const trouvee = this.lecture(i.donnee, i.filtres, e, this.egalDuGroupe(i.donnee, e))[0];
+        if (trouvee) e.fiches.set(i.fiche, trouvee);
+        else e.fiches.delete(i.fiche);
+        return;
+      }
+      case 'valeurLocale':
+        e.locaux.set(camel(i.nom), this.valeur(i.valeur, e));
+        return;
       case 'si':
         await this.jouer(this.test(i.test, e) ? i.alors : i.sinon, e);
         return;
@@ -436,8 +472,12 @@ export class ServeurMemoire {
         e.locaux.set(camel(i.nom), agreger(i.operation, this.lecture(i.donnee, i.filtres, e, this.egalDuGroupe(i.donnee, e)), i.champ !== undefined ? camel(i.champ) : undefined));
         return;
       case 'changer': {
-        const fiche = e.fiches.get(i.fiche)!;
-        const modifiee = this.stock(i.donnee).modifier(fiche.id, { [camel(i.champ)]: this.valeur(i.valeur, e) });
+        const fiche = e.fiches.get(i.fiche);
+        if (!fiche) throw new Refus(`« ${i.fiche} » n'existe pas : rien à changer (vérifiez d'abord « si ${i.fiche} est rien »).`);
+        const nouvelle = this.valeur(i.valeur, e);
+        // Une valeur déjà là ne s'écrit pas : une tâche qui repasse chaque heure n'écrit que ce qui change.
+        if (fiche[camel(i.champ)] === nouvelle) return;
+        const modifiee = this.stock(i.donnee).modifier(fiche.id, { [camel(i.champ)]: nouvelle });
         if (modifiee) Object.assign(fiche, modifiee);
         noter(e.travail, i.donnee, this.groupeDe(i.donnee, fiche));
         return;

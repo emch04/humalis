@@ -2906,6 +2906,87 @@ effects at the external API in place.
 and field values are checked before the record is created. The name of a server data
 definition always refers to that data. That loop still supports filters after `ou`.
 
+#### Values on the server
+
+In a task, an action or a received message, `calcul` names any value: the page functions, a chosen
+value, a fallback value, a table, a first record.
+
+```humalis
+serveur "catalogue" :
+    table statuts :
+        "FINISHED" donne "termine"
+        "RELEASING" donne "en_cours"
+    donnee serie :
+        titre : texte
+        anilist : nombre
+        tomes : nombre
+        statut : texte
+        resume : texte
+        diffusion : texte
+    route "series" :
+        tout le monde peut lire serie
+    toutes les heures :
+        envoyer requete vers "https://graphql.anilist.co" avec query = "query ($type: MediaType) { Page { media(type: $type) { id } } }" et variables = (fiche avec type "MANGA" et nombre 30) dans reponse
+        pour chaque m dans reponse.data.Page.media :
+            calcul statut = statuts de m.status sinon "en_cours"
+            calcul tomes = m.volumes sinon 0
+            calcul resume = sans balises de m.description coupe a 2000 caracteres
+            calcul diffusion = jour de l'horodatage m.nextAiringEpisode.airingAt sinon ""
+            calcul titre = m.title.english sinon m.title.romaji
+            calcul deja = premier de serie ou anilist est m.id
+            si deja est rien :
+                creer serie avec titre = titre et anilist = m.id et tomes = tomes et statut = statut et resume = resume et diffusion = diffusion
+            sinon :
+                changer deja.tomes par tomes
+```
+
+- `… si … sinon …` picks a value: `calcul sorte = "manga" si m.type est "MANGA" sinon "anime"`.
+- `… sinon 0` replaces a missing or null value, or an empty text.
+- A `table` translates a value: `statuts de m.status` (nothing when the key is absent). On a list, each
+  item is translated and unknown ones are dropped: `genres de m.genres`.
+- `sans balises de` strips HTML; `simplifie de` keeps letters and digits, lowercase and without accents
+  (to compare two titles); `coupe a 2000 caracteres` cuts and adds "…".
+- `jour de l'horodatage x` ("2026-11-28") and `heure de l'horodatage x` ("21:30") read Unix seconds, in
+  the server's time zone (`TZ`).
+- `le fichier "catalogue.graphql"`: a project text, read as is at compile time (100 KB at most), braces
+  included.
+- `fiche avec …` and `[…]` are sent as nested JSON; an address can hold values after its host, encoded:
+  `"https://api.exemple.org/manga?title={titre}"`.
+- `premier de serie ou anilist est m.id` gives a record or nothing; `changer deja.tomes par …` writes only
+  when the value changes. Filters also accept `contient`, `commence par` and `finit par`.
+- On a received list: `premier de`, `les 2 premiers de`, `nombre de`, `liste dont type est "MANGA"`, and
+  `m.staff.edges.node` reads the field of each item. In a text, a list reads "a, b, c".
+- `si x est "texte"` compares without "égal à". `42` and `"42"` are equal on the server.
+- An API answering 429 (too many requests): the server waits as asked, one minute at most, once.
+
+A task can call a route of a project source: its key stays in the `.env`.
+
+```humalis
+serveur "catalogue" :
+    donnee serie :
+        resume : texte
+    route "series" :
+        tout le monde peut lire serie
+    tous les jours a 5 h :
+        envoyer requete vers "translate" de la source "deepl" avec text = ["Hello"] et target_lang = "FR" dans traduite
+        calcul fr = premier de traduite.translations
+        creer serie avec resume = fr.text
+
+source "deepl" :
+    adresse "https://api-free.deepl.com/v2"
+    jeton secret depuis l'environnement "DEEPL_CLE" dans l'entete "Authorization"
+    donnee traduction :
+        text : texte
+    route "translate" :
+        seul admin peut creer traduction
+
+page "accueil" :
+    titre "Catalogue"
+```
+
+The key goes as is into the named header (`DEEPL_CLE=DeepL-Auth-Key …`); without it, the task stops
+and the log names the variable to set.
+
 #### A PDF document
 
 ```humalis

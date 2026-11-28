@@ -2832,6 +2832,88 @@ avec leur casse exacte et les champs de la fiche à créer sont vérifiés avant
 Le nom d’une donnée du serveur désigne toujours cette donnée. Pour ce parcours, on peut
 garder les filtres après `ou`.
 
+#### Les valeurs dans le serveur
+
+Dans une tâche, une action ou un message reçu, `calcul` donne un nom à n'importe quelle valeur :
+les fonctions des pages, une valeur choisie, une valeur de secours, une table, une première fiche.
+
+```humalis
+serveur "catalogue" :
+    table statuts :
+        "FINISHED" donne "termine"
+        "RELEASING" donne "en_cours"
+    donnee serie :
+        titre : texte
+        anilist : nombre
+        tomes : nombre
+        statut : texte
+        resume : texte
+        diffusion : texte
+    route "series" :
+        tout le monde peut lire serie
+    toutes les heures :
+        envoyer requete vers "https://graphql.anilist.co" avec query = "query ($type: MediaType) { Page { media(type: $type) { id } } }" et variables = (fiche avec type "MANGA" et nombre 30) dans reponse
+        pour chaque m dans reponse.data.Page.media :
+            calcul statut = statuts de m.status sinon "en_cours"
+            calcul tomes = m.volumes sinon 0
+            calcul resume = sans balises de m.description coupe a 2000 caracteres
+            calcul diffusion = jour de l'horodatage m.nextAiringEpisode.airingAt sinon ""
+            calcul titre = m.title.english sinon m.title.romaji
+            calcul deja = premier de serie ou anilist est m.id
+            si deja est rien :
+                creer serie avec titre = titre et anilist = m.id et tomes = tomes et statut = statut et resume = resume et diffusion = diffusion
+            sinon :
+                changer deja.tomes par tomes
+```
+
+- `… si … sinon …` choisit une valeur : `calcul sorte = "manga" si m.type est "MANGA" sinon "anime"`.
+- `… sinon 0` remplace une valeur absente, nulle ou un texte vide.
+- Une `table` traduit une valeur : `statuts de m.status` (rien si la clé n'y est pas). Sur une liste,
+  chaque élément est traduit et les inconnus sont retirés : `genres de m.genres`.
+- `sans balises de` retire le HTML ; `simplifie de` garde les lettres et les chiffres, en minuscules et
+  sans accents (pour comparer deux titres) ; `coupe a 2000 caracteres` coupe et ajoute « … ».
+- `jour de l'horodatage x` (« 2026-11-28 ») et `heure de l'horodatage x` (« 21:30 ») lisent des
+  secondes Unix, à l'heure du serveur (`TZ`).
+- `le fichier "catalogue.graphql"` : un texte du projet, lu tel quel à la compilation (100 Ko au plus),
+  accolades comprises.
+- `fiche avec …` et `[…]` s'envoient en JSON imbriqué ; une adresse peut contenir des valeurs après son
+  hôte, encodées : `"https://api.exemple.org/manga?title={titre}"`.
+- `premier de serie ou anilist est m.id` rend une fiche ou rien ; `changer deja.tomes par …` ne l'écrit
+  que si la valeur change. Les filtres prennent aussi `contient`, `commence par` et `finit par`.
+- Sur une liste reçue : `premier de`, `les 2 premiers de`, `nombre de`, `liste dont type est "MANGA"`,
+  et `m.staff.edges.node` lit le champ de chaque élément. Dans un texte, une liste s'écrit « a, b, c ».
+- `si x est "texte"` compare sans « égal à ». `42` et `"42"` sont égaux sur le serveur.
+- Une API qui répond 429 (trop de requêtes) : le serveur attend ce qu'elle demande, une minute au plus,
+  une seule fois.
+
+Une tâche peut appeler une route d'une source du projet : sa clé reste dans le `.env`.
+
+```humalis
+serveur "catalogue" :
+    donnee serie :
+        resume : texte
+    route "series" :
+        tout le monde peut lire serie
+    tous les jours a 5 h :
+        envoyer requete vers "translate" de la source "deepl" avec text = ["Hello"] et target_lang = "FR" dans traduite
+        calcul fr = premier de traduite.translations
+        creer serie avec resume = fr.text
+
+source "deepl" :
+    adresse "https://api-free.deepl.com/v2"
+    jeton secret depuis l'environnement "DEEPL_CLE" dans l'entete "Authorization"
+    donnee traduction :
+        text : texte
+    route "translate" :
+        seul admin peut creer traduction
+
+page "accueil" :
+    titre "Catalogue"
+```
+
+La clé va telle quelle dans l'en-tête nommé (`DEEPL_CLE=DeepL-Auth-Key …`) ; sans elle, la tâche
+s'arrête et le journal dit quelle variable régler.
+
 #### Un document PDF
 
 ```humalis
@@ -2856,6 +2938,10 @@ colonnes produit, quantite et prix` montre les fiches d'une autre donnée.
 dans une action, une tâche ou `quand commande est cree :`. On peut aussi viser le compte
 écrit dans une fiche : `envoyer notification a commande.compte avec …`. Si la fiche est
 séparée par groupe, seuls les comptes de ce groupe la reçoivent.
+
+Avec plusieurs services, `envoyer notification a suivi.compte avec …` s'écrit dans n'importe
+lequel : le service des comptes l'envoie aux appareils, après la transaction (par la boîte
+d'envoi signée). Vers des rôles (`aux gerant`), elle s'écrit dans le service des comptes.
 
 Dans une page, après un geste : `activer notifications`. Il faut les variables
 `HUMALIS_VAPID_PUBLIQUE`, `HUMALIS_VAPID_PRIVEE` et `HUMALIS_VAPID_SUJET` pour le web,

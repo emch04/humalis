@@ -1155,12 +1155,12 @@ page "antiseche" a l'adresse "/antiseche" :
                     texte "`est` a besoin d'une comparaison" en anglais "`est` needs a comparison" avec style "aide-besoin"
                     texte "À éviter" en anglais "Avoid" avec style "aide-eviter"
                     code humalis :
-                        si note est 10 :
-                            texte "Dix"
+                        si note est bonne :
+                            texte "Bien"
                     texte "À écrire" en anglais "Write" avec style "aide-ecrire"
                     code humalis :
-                        si note est egale a 10 :
-                            texte "Dix"
+                        si note est superieure a 10 :
+                            texte "Bien"
                 bloc avec style "aide-entree" :
                     texte "Pas d'égal pour changer une valeur" en anglais "No equals sign to change a value" avec style "aide-besoin"
                     texte "À éviter" en anglais "Avoid" avec style "aide-eviter"
