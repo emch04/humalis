@@ -3518,39 +3518,70 @@ ${lignes.join('\n')}
   return `
       // Relaie un appel vers une API, avec le secret lu dans l'environnement du serveur.
       function relayerVersSource(config: { base: string; variable: string; place: { genre: 'autorisation' } | { genre: 'entete' | 'parametre'; nom: string }; entetes: Record<string, string>${passerelles.some((p) => p.cache !== undefined) ? '; cache?: { espace: string; secondes: number }' : ''} }): RequestHandler {
+        function lireJson(texte: string): { valeur: unknown } | undefined {
+          try { return { valeur: JSON.parse(texte) }; }
+          catch { return undefined; }
+        }
+
         return async (req, res, next) => {
-          try {${passerelles.some((p) => p.cache !== undefined) ? `
-            // « en cache pendant … » : une lecture déjà faite pour quelqu'un sert à tout le monde ; l'API n'est pas rappelée.
-            const lecture = config.cache && req.method === 'GET' ? await cacheHumalis.relire(config.cache.espace, req.originalUrl) : undefined;
-            if (lecture?.copie !== undefined) {
-              const copie = JSON.parse(lecture.copie) as { type: string; corps: string };
-              res.status(200).set('X-Humalis-Cache', 'garde').type(copie.type).send(copie.corps);
-              return;
-            }` : ''}
+          try {
             const secret = process.env[config.variable];
             if (!secret) {
               res.status(503).json({ erreur: "Ce service n'est pas encore réglé sur le serveur." });
               return;
             }
-            const url = new URL(config.base + req.path);
+            const url = URL.parse(config.base);
+            const boucleLocale = url && ['localhost', '127.0.0.1', '[::1]'].includes(url.hostname);
+            if (!url || url.username || url.password || (url.protocol !== 'https:' && !(boucleLocale && url.protocol === 'http:'))) {
+              res.status(503).json({ erreur: "L'adresse de ce service doit être en HTTPS (HTTP est permis sur la boucle locale)." });
+              return;
+            }
+            const contientSecret = (texte: string) => secret.length >= 8 && texte.includes(secret);
+            const lectureSeule = req.method === 'GET' || req.method === 'HEAD';${passerelles.some((p) => p.cache !== undefined) ? `
+            // Les anciennes entrées peuvent porter un type fourni par l'API : seul leur JSON est relu.
+            const lecture = config.cache && req.method === 'GET' ? await cacheHumalis.relire(config.cache.espace, req.originalUrl) : undefined;
+            if (lecture?.copie !== undefined) {
+              const copie = lireJson(lecture.copie)?.valeur as { corps?: unknown } | undefined;
+              const corps = typeof copie?.corps === 'string' ? copie.corps : undefined;
+              const json = corps === undefined ? undefined : lireJson(corps);
+              if (json && corps !== undefined && !contientSecret(corps) && !contientSecret(JSON.stringify(json.valeur))) {
+                res.status(200).set('X-Humalis-Cache', 'garde').json(json.valeur);
+                return;
+              }
+            }` : ''}
+            url.pathname = url.pathname.replace(/\\/+$/, '') + req.path;
             for (const [cle, valeur] of Object.entries(req.query)) if (typeof valeur === 'string') url.searchParams.set(cle, valeur);
             const entetes = new Headers({ accept: 'application/json', ...config.entetes });
             if (config.place.genre === 'autorisation') entetes.set('authorization', \`Bearer \${secret}\`);
             else if (config.place.genre === 'entete') entetes.set(config.place.nom, secret);
             else url.searchParams.set(config.place.nom, secret);
-            const avecCorps = !['GET', 'HEAD', 'DELETE'].includes(req.method);
+            const avecCorps = !lectureSeule && req.method !== 'DELETE';
             if (avecCorps) entetes.set('content-type', 'application/json');
-            const reponse = await fetch(url, { method: req.method, headers: entetes, body: avecCorps ? JSON.stringify(req.body ?? {}) : undefined, redirect: 'follow', signal: AbortSignal.timeout(15000) });
+            const reponse = await fetch(url, { method: req.method, headers: entetes, body: avecCorps ? JSON.stringify(req.body ?? {}) : undefined, redirect: 'manual', signal: AbortSignal.timeout(15000) });${passerelles.some((p) => p.cache !== undefined) ? `
+            // L'écriture peut avoir abouti même si la réponse est inutilisable.
+            if (config.cache && !lectureSeule) await cacheHumalis.viderPartout(config.cache.espace);` : ''}
+            if (reponse.status >= 300 && reponse.status < 400 && reponse.status !== 304) {
+              void reponse.body?.cancel().catch(() => undefined);
+              res.status(502).json({ erreur: "L'API a répondu par une redirection. Configurez son adresse finale." });
+              return;
+            }
             const texte = await reponse.text();
+            if (texte === '') {
+              res.status(reponse.status).end();
+              return;
+            }
+            const json = lireJson(texte);
             // Une API qui renvoie sa clé dans sa réponse : la réponse ne part pas, et ne se garde pas.
-            if (secret.length >= 8 && texte.includes(secret)) {
+            if (contientSecret(texte) || (json && contientSecret(JSON.stringify(json.valeur)))) {
               res.status(502).json({ erreur: "La réponse de l'API contenait sa clé : elle n'est pas transmise." });
               return;
+            }
+            if (!json) {
+              res.status(502).json({ erreur: "La réponse de l'API n'est pas du JSON valide." });
+              return;
             }${passerelles.some((p) => p.cache !== undefined) ? `
-            if (config.cache && lecture?.lue && reponse.status === 200) void cacheHumalis.garder(config.cache.espace, req.originalUrl, JSON.stringify({ type: reponse.headers.get('content-type') ?? 'application/json', corps: texte }), config.cache.secondes, lecture.lue);
-            // Une écriture par la passerelle : les lectures gardées de la source ne servent plus, ici et ailleurs.
-            if (config.cache && req.method !== 'GET') await cacheHumalis.viderPartout(config.cache.espace);` : ''}
-            res.status(reponse.status).type(reponse.headers.get('content-type') ?? 'application/json').send(texte);
+            if (config.cache && lecture?.lue && reponse.status === 200) void cacheHumalis.garder(config.cache.espace, req.originalUrl, JSON.stringify({ type: 'application/json', corps: JSON.stringify(json.valeur) }), config.cache.secondes, lecture.lue);` : ''}
+            res.status(reponse.status).json(json.valeur);
           } catch (erreur) {
             next(erreur);
           }

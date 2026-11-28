@@ -4190,6 +4190,10 @@ The pages then go through the Humalis server's gateway
 (`/api/passerelle/weather`). The server checks who is calling, adds the key, then
 calls the API.
 
+- Configure the final HTTPS address. HTTP is allowed for loopback testing.
+  The gateway refuses redirects.
+- The API must return JSON or a response with no body. The gateway validates
+  the JSON and serves it as `application/json`, including from the cache.
 - The project needs a `serveur` block: it makes the call.
 - Each route of the source says who can call it: `tout le monde peut …`,
   `connecte peut …` or `seul admin peut …`. An action without a rule is refused.
