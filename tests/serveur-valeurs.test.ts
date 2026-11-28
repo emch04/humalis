@@ -459,3 +459,55 @@ describe('« par defaut "…" » : une valeur que le client peut changer', () =>
     expect(genererProjetServeur(application!.serveurs[0], { nom: 'l', source: 'l.humalis' }).get('src/demarrer.ts')).toContain("WHERE NOT data ? 'sorte'");
   });
 });
+
+describe('une tâche à qui il manque un réglage', () => {
+  it('attend sa prochaine période au lieu de réessayer chaque minute', async () => {
+    const { LOGIQUE } = await import('../src/cibles/serveur/logique.js');
+    expect(LOGIQUE).toContain("const reglage = erreur instanceof Error && erreur.message.includes('réglez « ');");
+    expect(LOGIQUE).toContain('if (prise !== null && !reglage) await reclamer.rendre?.(tache.nom, prise)');
+  });
+});
+
+describe('signaler une fiche trouvée par « premier de … »', () => {
+  it('le service qui écoute reçoit la fiche et joue son corps', () => {
+    const projet = programme(
+      'serveur "comptes" :',
+      '>roles lecteur',
+      '',
+      'serveur "catalogue" :',
+      '>comptes du serveur "comptes"',
+      '>donnee sortie :',
+      '>>serie : texte',
+      '>>numero : nombre',
+      '>route "sorties" :',
+      '>>connecte peut lire sortie',
+      '>toutes les heures :',
+      '>>creer sortie avec serie = "Frieren" et numero = 8',
+      '>>calcul nouvelle = premier de sortie ou serie est "Frieren" et numero est 8',
+      '>>signaler "sortie" avec nouvelle',
+      '',
+      'serveur "bibliotheque" :',
+      '>comptes du serveur "comptes"',
+      '>donnee rappel par compte :',
+      '>>serie : texte',
+      '>donnee alerte par compte :',
+      '>>texte : texte',
+      '>route "rappels" :',
+      '>>connecte peut lire rappel',
+      '>route "alertes" :',
+      '>>connecte peut lire alerte',
+      '>quand le serveur "catalogue" signale "sortie" avec sortie :',
+      '>>pour chaque rappel dans rappel ou serie est sortie.serie :',
+      '>>>creer alerte avec texte = "Épisode {sortie.numero}"',
+      '',
+      'page "accueil" :',
+      '>titre "a"',
+    );
+    const { application, diagnostics } = compiler(projet);
+    expect(diagnostics.filter((d) => d.gravite === 'erreur')).toEqual([]);
+    const bibliotheque = application!.serveurs[2];
+    expect(bibliotheque.projet!.receveurs[0]).toMatchObject({ donnee: 'sortie' });
+    expect(bibliotheque.projet!.receveurs[0].corps).toHaveLength(1);
+    expect(genererProjetServeur(bibliotheque, { nom: 'b', source: 'b.humalis' }).get('src/serveur.ts')).toMatch(/"catalogue\|sortie": async \(corps, id\) => \{[\s\S]*?for \(const [\s\S]*?s\.rappel\.lister[\s\S]*?s\.alerte\.creer/);
+  });
+});

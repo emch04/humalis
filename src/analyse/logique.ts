@@ -49,6 +49,12 @@ export function donneeDuMessage(serveur: Serveur, message: string): Donnee | und
     for (const i of liste) {
       if (i.type === 'Signaler' && i.message === message && !trouvee) trouvee = ici.get(i.fiche);
       else if (i.type === 'RequeteServeur' && i.dans !== undefined) ici.delete(i.dans);
+      // « calcul nouvelle = premier de sortie ou … » : une fiche de la donnée, qu'on peut signaler.
+      else if (i.type === 'CalculServeur' && i.operation === 'premier') {
+        const d = serveur.donnees.find((x) => x.nom === i.donnee && !x.comptes);
+        if (d) ici.set(i.nom, d);
+        else ici.delete(i.nom);
+      } else if (i.type === 'CalculServeur' || i.type === 'ValeurServeur') ici.delete(i.nom);
       else if (i.type === 'PourChaqueServeur') {
         const interieur = new Map(ici);
         const nom = i.parcours.type === 'Reference' ? i.parcours.nom : undefined;

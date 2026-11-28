@@ -22,7 +22,7 @@
     "node": ">=24"
   },
   "scripts": {
-    "build": "node -e \"require('node:fs').rmSync('dist', { recursive: true, force: true })\" && tsc && rolldown dist/navigateur.js --format esm --minify --file dist/navigateur.js && node scripts/construire-editeur.mjs",
+    "build": "node -e \"require('node:fs').rmSync('dist', { recursive: true, force: true })\" && tsc && rolldown dist/navigateur.js --format esm --minify --file dist/navigateur.js && node scripts/construire-editeur.mjs && node -e \"require('node:fs').chmodSync('dist/cli.js', 0o755)\"",
     "test": "vitest run",
     "test:postgres": "vitest run tests/serveur-attaques.test.ts tests/serveur-attaques-calculs.test.ts tests/serveur-attaques-groupes.test.ts tests/serveur-attaques-temps-reel.test.ts tests/serveur-inscription-libre.test.ts tests/serveur-suppression-compte.test.ts tests/serveur-sauvegarde-postgres.test.ts",
     "test:bases": "vitest run tests/serveur-bases.test.ts",

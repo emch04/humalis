@@ -1167,9 +1167,12 @@ export function lancerTaches<S>(taches: Tache<S>[], reclamer: Reclamer, transact
         });
         terminer(travail, annoncer);
       } catch (erreur) {
-        console.error('La tâche « ' + tache.nom + ' » a échoué' + (prise !== null ? ' : elle sera retentée dans une minute' : '') + ' :', erreur instanceof Error ? erreur.message : erreur);
+        // Un réglage qui manque (« réglez « DEEPL_CLE » dans l'environnement ») ne se règle pas en une minute : la tâche
+        // attend sa prochaine période, au lieu d'écrire la même erreur chaque minute.
+        const reglage = erreur instanceof Error && erreur.message.includes('réglez « ');
+        console.error('La tâche « ' + tache.nom + ' » a échoué' + (prise !== null ? (reglage ? ' : elle reprendra à sa prochaine période' : ' : elle sera retentée dans une minute') : '') + ' :', erreur instanceof Error ? erreur.message : erreur);
         // Rien n'a été fait (la transaction est annulée) : la période revient, pour un nouvel essai tant qu'elle dure.
-        if (prise !== null) await reclamer.rendre?.(tache.nom, prise).catch(() => undefined);
+        if (prise !== null && !reglage) await reclamer.rendre?.(tache.nom, prise).catch(() => undefined);
       }
     }
   };
