@@ -2473,8 +2473,8 @@ button {
 .humalis-champ { display: flex; flex-direction: column; gap: 0.25rem; margin: 0.75rem 0; }
 .humalis-champ input { font: inherit; padding: 0.5rem; border: 1px solid #8a8a90; border-radius: 0.375rem; }
 img { max-width: 100%; height: auto; }
-/* Un lien Humalis est un élément à part entière : il va à la ligne. */
-.humalis-page a { display: block; width: fit-content; margin: 0.75rem 0; color: var(--humalis-bleu); }
+/* Un lien Humalis est un élément à part entière : il va à la ligne. « :where » : une classe de l'application l'emporte. */
+:where(.humalis-page) a { display: block; width: fit-content; margin: 0.75rem 0; color: var(--humalis-bleu); }
 
 ${classes}
 
