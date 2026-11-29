@@ -52,7 +52,12 @@ export interface StyleJ {
 }
 
 interface Selecteur { parties: Compose[]; liens: string[]; pseudo?: 'before' | 'after' }
-interface Compose { tag?: string; id?: string; classes: string[]; premier?: boolean; dernier?: boolean; non: Compose[]; a: Compose[]; ou?: Compose[]; sansPoids?: boolean; impossible?: boolean }
+/**
+ * Une partie d'un sélecteur. « impossible » : le traducteur ne sait pas la lire (la règle est écartée) ;
+ * « jamais » : elle ne convient à aucun élément d'un dessin, qui n'a ni attribut ni état (survol, focus…).
+ * « a » : chaque « :has(…) », avec ses choix ; « direct » pour « :has(> x) ».
+ */
+interface Compose { tag?: string; id?: string; classes: string[]; premier?: boolean; dernier?: boolean; non: Compose[]; a: { c: Compose; direct: boolean }[][]; ou?: Compose[]; sansPoids?: boolean; impossible?: boolean; jamais?: boolean }
 /** Les conditions d'une règle : la largeur (« @media »), le mode sombre et l'appareil de sa feuille. */
 interface Condition { min?: number; max?: number; sombre?: boolean; os?: 'ios' | 'macos' }
 
@@ -186,7 +191,7 @@ function lireSelecteur(brut: string): Selecteur | undefined {
   const parties: Compose[] = [];
   for (const m of morceaux) {
     const c = lireCompose(m);
-    if (!c || c.impossible) return undefined;
+    if (!c || c.impossible || c.jamais) return undefined;
     parties.push(c);
   }
   return { parties, liens, ...(pseudo ? { pseudo } : {}) };
@@ -202,7 +207,12 @@ function lireCompose(m: string): Compose | undefined {
     const s = m[i++];
     if (s === '.') c.classes.push(nom());
     else if (s === '#') c.id = nom();
-    else if (s === '[') { c.impossible = true; return c; }
+    else if (s === '[') {
+      // Un attribut : aucun élément dessiné n'en a.
+      let profondeur = 1;
+      while (i < m.length && profondeur > 0) { if (m[i] === '[') profondeur++; if (m[i] === ']') profondeur--; i++; }
+      c.jamais = true;
+    }
     else if (s === ':') {
       if (m[i] === ':') i++;
       const p = nom();
@@ -213,14 +223,30 @@ function lireCompose(m: string): Compose | undefined {
         argument = m.slice(i + 1, j - 1);
         i = j;
       }
-      if (p === 'first-child') c.premier = true;
+      if (ETATS.has(p)) c.jamais = true;
+      else if (p === 'first-child') c.premier = true;
       else if (p === 'last-child') c.dernier = true;
-      else if (p === 'not') for (const a of parVirgules(argument)) { const n = lireCompose(a); if (n) c.non.push(n); }
-      else if (p === 'has') { const n = lireCompose(argument.trim()); if (n) c.a.push(n); }
-      else if (p === 'root') c.tag = 'html';
-      else if (p === 'is' || p === 'where') { c.ou = parVirgules(argument).flatMap((a) => { const n = lireCompose(a); return n && !n.impossible ? [n] : []; }); if (p === 'where') c.sansPoids = true; }
+      else if (p === 'not') {
+        // « :not(x) » : x qui ne convient jamais laisse passer tout le monde ; x illisible écarte la règle.
+        for (const a of parVirgules(argument)) {
+          const n = lireCompose(a);
+          if (!n || n.impossible) { c.impossible = true; return c; }
+          if (!n.jamais) c.non.push(n);
+        }
+      } else if (p === 'has') {
+        // « :has(> x, y) » : un enfant direct x, ou un descendant y.
+        const choix: { c: Compose; direct: boolean }[] = [];
+        for (const a of parVirgules(argument)) {
+          const direct = a.startsWith('>');
+          const n = lireCompose(direct ? a.slice(1).trim() : a);
+          if (!n || n.impossible) { c.impossible = true; return c; }
+          if (!n.jamais) choix.push({ c: n, direct });
+        }
+        if (choix.length === 0) c.jamais = true;
+        else c.a.push(choix);
+      } else if (p === 'root') c.tag = 'html';
+      else if (p === 'is' || p === 'where') { c.ou = parVirgules(argument).flatMap((a) => { const n = lireCompose(a); return n && !n.impossible && !n.jamais ? [n] : []; }); if (p === 'where') c.sansPoids = true; }
       else { c.impossible = true; return c; }
-      if (ETATS.has(p)) { c.impossible = true; return c; }
     } else { c.impossible = true; return c; }
   }
   return c;
@@ -799,12 +825,13 @@ export class CssExact {
     if (c.dernier && !this.estDernier(b, rang)) return false;
     if (c.non.some((n) => this.convient(n, b, rang))) return false;
     if (c.ou && !c.ou.some((n) => this.convient(n, b, rang))) return false;
-    if (c.a.some((n) => !this.contient(b, n))) return false;
+    if (c.a.some((choix) => !choix.some((n) => this.contient(b, n.c, n.direct)))) return false;
     return true;
   }
 
-  private contient(b: Boite, c: Compose): boolean {
-    return b.enfants.some((e) => this.convient(c, e, DEDANS) || this.contient(e, c));
+  /** Un enfant (« direct ») ou un descendant de b qui convient à c. */
+  private contient(b: Boite, c: Compose, direct: boolean): boolean {
+    return b.enfants.some((e) => this.convient(c, e, DEDANS) || (!direct && this.contient(e, c, false)));
   }
 
   private correspond(s: Selecteur, b: Boite, rang: Rang): boolean {
