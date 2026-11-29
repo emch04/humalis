@@ -6,7 +6,7 @@ import { libelleEtape, messageEchec } from './rapport-tests.js';
 export interface ResultatVerification { fichier: string; test: string; page: string; ligne: number; succes: boolean; message: string }
 
 /** Chaque cas repart d'un contexte isolé. */
-export async function executerDansChromium(sortie: string, adresse: string, cas: { fichier: string; test: CasTest }[], detail = false): Promise<ResultatVerification[]> {
+export async function executerDansChromium(sortie: string, adresse: string, cas: { fichier: string; test: CasTest & { page: string } }[], detail = false): Promise<ResultatVerification[]> {
   const require = createRequire(join(sortie, 'package.json'));
   const { chromium } = require('playwright') as { chromium: { launch: () => Promise<any> } };
   const navigateur = await chromium.launch();

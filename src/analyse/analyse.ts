@@ -34,6 +34,7 @@ import type {
   Formulaire,
   Bloc,
   DefinitionFonction,
+  CasTest,
   DeclarationType,
   FonctionAnonyme,
   ListeAvecFonction,
@@ -179,6 +180,12 @@ export interface ResultatAnalyse {
   fonctions: Map<string, InfoFonction>;
   /** « type point : » : chaque type déclaré, en fiche, par nom. */
   typesDeclares: Map<string, TypeValeur>;
+  /** Chaque forme d'un type à plusieurs formes (« cercle ») : le nom de son type (« forme »). */
+  formes: Map<string, string>;
+  /** « cercle avec rayon 3 », « vide » : la valeur d'une forme, qui porte son nom dans le champ « forme ». */
+  valeursDeFormes: Map<Expression, string>;
+  /** « selon f : cas cercle : … » sur un type à plusieurs formes : le cas compare le nom de la forme. */
+  selonsDeFormes: Set<Instruction>;
   /** « f(x) » où f est une valeur (un paramètre, une variable) et non une fonction écrite en haut du fichier. */
   appelsDeValeurs: Set<Expression>;
   /** « double » écrit sans parenthèses : la fonction elle-même, passée comme valeur. */
@@ -369,6 +376,9 @@ export function analyserSens(programme: Programme, classesCss?: Set<string>): Re
     expressions: new Map(),
     fonctions: new Map(),
     typesDeclares: new Map(),
+    formes: new Map(),
+    valeursDeFormes: new Map(),
+    selonsDeFormes: new Set(),
     appelsDeValeurs: new Set(),
     referencesFonctions: new Set(),
     fonctionsAnonymes: new Map(),
@@ -531,6 +541,12 @@ export function analyserSens(programme: Programme, classesCss?: Set<string>): Re
 
   // Un test (décision O3) vise une page de l'application.
   for (const test of programme.tests) {
+    // « test "double" : » : un essai de fonctions ; ses valeurs s'analysent comme celles d'un programme.
+    if (test.page === undefined) {
+      const page: Page = { type: 'Page', nom: `test ${test.nom}`, parametres: [], corps: [], ligne: test.ligne };
+      new AnalysePage(page, nomsPages, resultat, classes, [], composants, [], liens, fonctions).analyserEssai(test);
+      continue;
+    }
     if (!nomsPages.has(test.page)) {
       resultat.diagnostics.push({
         gravite: 'erreur',
@@ -685,6 +701,55 @@ class AnalysePage {
     }
     info.retour = info.retourDeclare ?? this.fonctionOuverte.rendus.find(estConnu) ?? INCONNU;
     this.fonctionOuverte = undefined;
+    this.portees.fermer();
+  }
+
+  /**
+   * « selon f : cas cercle : … » : chaque cas nomme une forme du type ; dans le cas, f est de cette forme (ses champs
+   * se lisent). Sans « sinon », chaque forme a son cas.
+   */
+  private selonDeFormes(instruction: Extract<Instruction, { type: 'Selon' }>, type: Extract<TypeValeur, { genre: 'fiche' }>, contexte: Contexte, place: Place): void {
+    this.resultat.selonsDeFormes.add(instruction);
+    const noms = type.formes!.map((f) => f.nom);
+    const vues = new Set<string>();
+    const symbole = instruction.valeur.type === 'Reference' ? this.portees.chercher(instruction.valeur.nom) : undefined;
+    for (const cas of instruction.cas) {
+      const formes: string[] = [];
+      for (const v of cas.valeurs) {
+        if (v.type !== 'Reference' || !noms.includes(v.nom)) {
+          this.erreur(`« selon » sur « ${type.modele} » : chaque cas nomme une forme (${noms.join(', ')}).`, cas.ligne);
+          continue;
+        }
+        if (vues.has(v.nom)) this.erreur(`la forme « ${v.nom} » a déjà son cas.`, cas.ligne);
+        vues.add(v.nom);
+        formes.push(v.nom);
+      }
+      // Dans « cas cercle », f est un cercle : ses champs se lisent.
+      const avant = symbole?.type;
+      if (symbole && formes.length === 1) symbole.type = { ...type, forme: formes[0] };
+      this.sousBloc(cas.corps, contexte, place);
+      if (symbole) symbole.type = avant!;
+    }
+    const oubliees = noms.filter((n) => !vues.has(n));
+    if (instruction.sinon.length === 0 && oubliees.length > 0) {
+      this.erreur(`« selon » oublie ${oubliees.length > 1 ? 'les formes' : 'la forme'} ${oubliees.join(', ')} de « ${type.modele} » : ajoutez ${oubliees.length > 1 ? 'leurs cas' : 'son cas'} (cas ${oubliees[0]} :), ou « sinon : ».`, instruction.ligne);
+    }
+    this.sousBloc(instruction.sinon, contexte, place);
+  }
+
+  /** « test "double" : » : chaque « verifier que … vaut … » ; la valeur attendue est du type de la valeur obtenue. */
+  analyserEssai(test: CasTest): void {
+    this.portees.ouvrir();
+    this.dansProgramme = true;
+    for (const etape of test.etapes) {
+      if (etape.type !== 'VerifierValeur' && etape.type !== 'VerifierRefus') continue;
+      const obtenu = this.typeDe(etape.valeur);
+      if (etape.type === 'VerifierValeur') {
+        const attendu = this.typeDe(etape.attendu);
+        if (!compatibles(obtenu, attendu)) this.erreur(`le test « ${test.nom} » compare ${decrireType(obtenu)} à ${decrireType(attendu)} : la valeur attendue est de la même sorte.`, etape.ligne);
+      }
+    }
+    this.dansProgramme = false;
     this.portees.fermer();
   }
 
@@ -861,7 +926,11 @@ class AnalysePage {
           );
         }
         if (instruction.type === 'Selon') {
-          this.typeDe(instruction.valeur);
+          const type = this.typeDe(instruction.valeur);
+          if (type.genre === 'fiche' && type.formes) {
+            this.selonDeFormes(instruction, type, contexte, place);
+            return;
+          }
           for (const cas of instruction.cas) {
             cas.valeurs.forEach((v) => this.typeDe(v));
             this.sousBloc(cas.corps, contexte, place);
@@ -2474,6 +2543,14 @@ class AnalysePage {
           this.resultat.referencesLangue.set(expression, langue);
           return TEXTE;
         }
+        // « vide » : une forme sans champ, écrite par son nom.
+        if (!this.portees.chercher(expression.nom) && this.resultat.formes.has(expression.nom)) {
+          const general = this.resultat.typesDeclares.get(this.resultat.formes.get(expression.nom)!) as Extract<TypeValeur, { genre: 'fiche' }>;
+          const forme = general.formes!.find((f) => f.nom === expression.nom)!;
+          if (forme.champs.length > 0) this.erreur(`la forme « ${expression.nom} » a des champs : on l'écrit avec eux (${expression.nom} avec ${forme.champs.map((c) => `${c.nom} …`).join(' et ')}).`, expression.ligne);
+          this.resultat.valeursDeFormes.set(expression, expression.nom);
+          return { ...general, forme: expression.nom };
+        }
         // « double » sans parenthèses : la fonction elle-même, passée comme valeur.
         if (!this.portees.chercher(expression.nom)) {
           const fonction = this.fonctions.get(expression.nom);
@@ -2625,7 +2702,10 @@ class AnalysePage {
           // Une date recopiée dans une fiche garde son format français à l'affichage.
           champs.push({ nom: champ.nom, type: this.typeDe(champ.valeur), ...(this.estExpressionDate(champ.valeur) ? { date: true as const } : {}) });
         }
-        if (expression.modele !== undefined) return this.ficheDuType(expression.modele, champs, expression.ligne);
+        if (expression.modele !== undefined) {
+          if (this.resultat.formes.has(expression.modele)) this.resultat.valeursDeFormes.set(expression, expression.modele);
+          return this.ficheDuType(expression.modele, champs, expression.ligne);
+        }
         return { genre: 'fiche', champs };
       }
       case 'EtatRequete':
@@ -2802,22 +2882,39 @@ class AnalysePage {
 
   /** « point avec x 3 et y 4 » : chaque champ du type, et rien d'autre, du bon type. */
   private ficheDuType(nom: string, champs: { nom: string; type: TypeValeur; date?: true }[], ligne: number): TypeValeur {
+    // « cercle avec rayon 3 » : une forme d'un type à plusieurs formes ; ses champs sont ceux de la forme.
+    const typeDeLaForme = this.resultat.formes.get(nom);
+    if (typeDeLaForme !== undefined) {
+      const general = this.resultat.typesDeclares.get(typeDeLaForme) as Extract<TypeValeur, { genre: 'fiche' }>;
+      const forme = general.formes!.find((f) => f.nom === nom)!;
+      this.verifierChamps(`la forme « ${nom} »`, nom, forme.champs, champs, ligne);
+      return { ...general, forme: nom };
+    }
     const declare = this.resultat.typesDeclares.get(nom);
     if (!declare || declare.genre !== 'fiche') {
       this.erreur(`le type « ${nom} » n'existe pas : déclarez-le en haut du fichier (type ${nom} : puis ses champs, décalés).`, ligne);
       return { genre: 'fiche', champs };
     }
+    if (declare.formes) {
+      this.erreur(`« ${nom} » a plusieurs formes : on crée l'une d'elles (${declare.formes.map((f) => f.nom).join(', ')}), par exemple ${declare.formes[0]!.nom} avec ….`, ligne);
+      return declare;
+    }
+    this.verifierChamps(`le type « ${nom} »`, nom, declare.champs, champs, ligne);
+    return declare;
+  }
+
+  /** Chaque champ du type (ou de la forme), et rien d'autre, du bon type. */
+  private verifierChamps(quoi: string, nom: string, attendus: { nom: string; type: TypeValeur }[], champs: { nom: string; type: TypeValeur }[], ligne: number): void {
     for (const champ of champs) {
-      const attendu = declare.champs.find((c) => c.nom === champ.nom);
+      const attendu = attendus.find((c) => c.nom === champ.nom);
       if (!attendu) {
-        this.erreur(`le type « ${nom} » n'a pas de champ « ${champ.nom} ». Champs : ${declare.champs.map((c) => c.nom).join(', ')}.${proposerNom(champ.nom, declare.champs.map((c) => c.nom))}`, ligne);
+        this.erreur(`${quoi} n'a pas de champ « ${champ.nom} ». Champs : ${attendus.map((c) => c.nom).join(', ') || 'aucun'}.${proposerNom(champ.nom, attendus.map((c) => c.nom))}`, ligne);
       } else if (!compatibles(attendu.type, champ.type)) {
-        this.erreur(`le champ « ${champ.nom} » du type « ${nom} » est ${decrireType(attendu.type)} ; il reçoit ${decrireType(champ.type)}.`, ligne);
+        this.erreur(`le champ « ${champ.nom} » ${quoi.replace(/^l[ae] /, 'de la ').replace(/^de la type/, 'du type')} est ${decrireType(attendu.type)} ; il reçoit ${decrireType(champ.type)}.`, ligne);
       }
     }
-    const manquants = declare.champs.filter((c) => !champs.some((d) => d.nom === c.nom));
-    if (manquants.length > 0) this.erreur(`il manque ${manquants.length > 1 ? 'les champs' : 'le champ'} ${manquants.map((c) => `« ${c.nom} »`).join(', ')} au « ${nom} » : chaque champ du type reçoit une valeur (${nom} avec ${declare.champs.map((c) => `${c.nom} …`).join(' et ')}).`, ligne);
-    return declare;
+    const manquants = attendus.filter((c) => !champs.some((d) => d.nom === c.nom));
+    if (manquants.length > 0) this.erreur(`il manque ${manquants.length > 1 ? 'les champs' : 'le champ'} ${manquants.map((c) => `« ${c.nom} »`).join(', ')} au « ${nom} » : chaque champ ${quoi.startsWith('la forme') ? 'de la forme' : 'du type'} reçoit une valeur (${nom} avec ${attendus.map((c) => `${c.nom} …`).join(' et ')}).`, ligne);
   }
 
   /**
@@ -2828,6 +2925,9 @@ class AnalysePage {
     const MOTS: Record<string, string> = {
       decouper: 'decouper … par', joindre: 'joindre … avec', caracteres: 'caractere … de', place: 'place de … dans', sansEspaces: 'sans espaces de',
       enNombre: 'en nombre de', lireJson: 'lire json', enJson: 'en json de', dictionnaireVide: 'dictionnaire vide', valeurDans: 'valeur de … dans', cles: 'cles de', aLaCle: 'a la cle',
+      puissance: 'puissance de … par', valeurAbsolue: 'valeur absolue de', arrondiInferieur: 'arrondi inferieur de', arrondiSuperieur: 'arrondi superieur de', sinus: 'sinus de', cosinus: 'cosinus de', pi: 'pi', hasardGraine: 'hasard entre … avec la graine',
+      annee: 'annee de', mois: 'mois de', jourDuMois: 'jour du mois de', jourDeLaSemaine: 'jour de la semaine de',
+      correspond: 'correspond au motif', trouverMotif: 'trouver le motif … dans', remplacerMotif: 'remplacer le motif … par … dans',
     };
     const mot = `« ${MOTS[expression.operation]} »`;
     const types = expression.arguments.map((a) => this.typeDe(a));
@@ -2870,6 +2970,43 @@ class AnalysePage {
         attendre(0, 'texte', 'un texte écrit en JSON');
         return INCONNU;
       case 'enJson':
+        return TEXTE;
+      case 'puissance':
+        attendre(0, 'nombre', 'un nombre');
+        attendre(1, 'nombre', 'un exposant en nombre (puissance de 2 par 10)');
+        return NOMBRE;
+      case 'valeurAbsolue':
+      case 'arrondiInferieur':
+      case 'arrondiSuperieur':
+      case 'sinus':
+      case 'cosinus':
+        attendre(0, 'nombre', expression.operation === 'sinus' || expression.operation === 'cosinus' ? 'un angle en radians, en nombre' : 'un nombre');
+        return NOMBRE;
+      case 'pi':
+        return NOMBRE;
+      case 'hasardGraine':
+        attendre(0, 'nombre', 'la plus petite valeur en nombre');
+        attendre(1, 'nombre', 'la plus grande valeur en nombre');
+        attendre(2, 'nombre', 'une graine en nombre (avec la graine 42)');
+        return NOMBRE;
+      case 'annee':
+      case 'mois':
+      case 'jourDuMois':
+      case 'jourDeLaSemaine':
+        attendre(0, 'texte', 'une date (aujourd\'hui, ou un texte AAAA-MM-JJ)');
+        return expression.operation === 'jourDeLaSemaine' ? TEXTE : NOMBRE;
+      case 'correspond':
+        attendre(0, 'texte', 'un texte');
+        attendre(1, 'texte', 'un motif en texte (correspond au motif "^[0-9]+$")');
+        return BOOLEEN;
+      case 'trouverMotif':
+        attendre(0, 'texte', 'un motif en texte (trouver le motif "[0-9]+" dans t)');
+        attendre(1, 'texte', 'le texte où chercher');
+        return listeDe(TEXTE);
+      case 'remplacerMotif':
+        attendre(0, 'texte', 'un motif en texte');
+        attendre(1, 'texte', 'le texte qui remplace');
+        attendre(2, 'texte', 'le texte où remplacer');
         return TEXTE;
       case 'dictionnaireVide':
         return INCONNU;
@@ -3127,9 +3264,11 @@ class AnalysePage {
     }
     const type = this.typeDe(expression);
     this.resultat.expressions.set(partie, expression);
+    // « {annee de d} » : une année s'écrit sans l'espace des milliers (« 2026 », pas « 2 026 »).
+    const annee = expression.type === 'OperationGeneraliste' && expression.operation === 'annee';
     if (habillage.forme) this.resultat.formats.set(partie, habillage.forme);
     else if (habillage.devise) this.resultat.formats.set(partie, habillage.devise);
-    else if (type.genre === 'nombre') this.resultat.formats.set(partie, 'nombre');
+    else if (type.genre === 'nombre' && !annee) this.resultat.formats.set(partie, 'nombre');
   }
 
   /** « r.jour » : le champ « jour » de la donnée que porte « r » est une date. */
@@ -3215,6 +3354,17 @@ class AnalysePage {
 
   private champDe(typeLu: TypeValeur, acces: AccesChamp): TypeValeur {
     const type = this.deplier(typeLu);
+    // Un type à plusieurs formes : « f.forme », un champ de toutes les formes, ou celui de la forme connue (« cas cercle »).
+    if (type.genre === 'fiche' && type.formes) {
+      if (acces.champ === 'forme') return TEXTE;
+      const dans = type.forme !== undefined ? type.formes.filter((f) => f.nom === type.forme) : type.formes;
+      const champs = dans.map((f) => f.champs.find((c) => c.nom === acces.champ));
+      if (champs.every((c) => c !== undefined)) return champs[0]!.type;
+      const avec = type.formes.filter((f) => f.champs.some((c) => c.nom === acces.champ)).map((f) => f.nom);
+      if (avec.length === 0) this.erreur(`aucune forme de « ${type.modele} » n'a de champ « ${acces.champ} ». Formes : ${type.formes.map((f) => `${f.nom} (${f.champs.map((c) => c.nom).join(', ') || 'sans champ'})`).join(', ')}.`, acces.ligne);
+      else this.erreur(`« ${acces.champ} » n'existe que pour ${avec.length > 1 ? 'les formes' : 'la forme'} ${avec.join(', ')} : lisez-le dans « selon … : cas ${avec[0]} : ».`, acces.ligne);
+      return INCONNU;
+    }
     // Chaque donnée du serveur a son identifiant, donné par le serveur.
     if (type.genre === 'donnee' && acces.champ === 'id') return TEXTE;
     if (type.genre === 'donnee') {
@@ -4048,6 +4198,12 @@ function enregistrerTypes(declarations: DeclarationType[], resultat: ResultatAna
       return INCONNU;
     }
     enCours.push(nom);
+    if (declaration.formes) {
+      const type = typeAFormes(declaration);
+      enCours.pop();
+      resultat.typesDeclares.set(nom, type);
+      return type;
+    }
     const champs: { nom: string; type: TypeValeur; date?: true }[] = [];
     for (const champ of declaration.champs) {
       if (champs.some((c) => c.nom === champ.nom)) {
@@ -4070,6 +4226,32 @@ function enregistrerTypes(declarations: DeclarationType[], resultat: ResultatAna
       if (nom) return resoudre(nom);
     }
     return typeDeAnnote(annote, resultat.typesDeclares, resultat.diagnostics);
+  };
+  /** Un type à plusieurs formes : ses formes, et tous leurs champs réunis (plus « forme »). */
+  const typeAFormes = (declaration: DeclarationType): TypeValeur => {
+    const formes: NonNullable<Extract<TypeValeur, { genre: 'fiche' }>['formes']> = [];
+    const reunis: { nom: string; type: TypeValeur; date?: true }[] = [{ nom: 'forme', type: TEXTE }];
+    for (const forme of declaration.formes!) {
+      if (resultat.formes.has(forme.nom) || parNom.has(forme.nom)) {
+        resultat.diagnostics.push({ gravite: 'erreur', ligne: forme.ligne, message: `« ${forme.nom} » nomme déjà ${parNom.has(forme.nom) ? 'un type' : 'une forme'} : chaque forme a son nom.` });
+        continue;
+      }
+      resultat.formes.set(forme.nom, declaration.nom);
+      const champs: { nom: string; type: TypeValeur; date?: true }[] = [];
+      for (const champ of forme.champs) {
+        if (simplifier(champ.nom) === 'forme') {
+          resultat.diagnostics.push({ gravite: 'erreur', ligne: champ.ligne, message: `« forme » est le nom de la forme d'une valeur (f.forme) : donnez un autre nom à ce champ.` });
+          continue;
+        }
+        const type = typeDuChamp(champ.type, false);
+        champs.push({ nom: champ.nom, type, ...(champ.type.genre === 'date' ? { date: true as const } : {}) });
+        const deja = reunis.find((c) => c.nom === champ.nom);
+        if (!deja) reunis.push({ nom: champ.nom, type, ...(champ.type.genre === 'date' ? { date: true as const } : {}) });
+        else if (!compatibles(deja.type, type)) resultat.diagnostics.push({ gravite: 'erreur', ligne: champ.ligne, message: `le champ « ${champ.nom} » est ${decrireType(deja.type)} dans une autre forme de « ${declaration.nom} » : un même nom garde un même type d'une forme à l'autre.` });
+      }
+      formes.push({ nom: forme.nom, champs });
+    }
+    return { genre: 'fiche', champs: reunis, modele: declaration.nom, formes };
   };
   for (const nom of parNom.keys()) resoudre(nom);
 }

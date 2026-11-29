@@ -398,6 +398,84 @@ func trier<T>(_ liste: [T], decroissant: Bool, par cle: (T) -> Double) -> [T] {
     liste.sorted { decroissant ? cle($0) > cle($1) : cle($0) < cle($1) }
 }
 
+// ─── Les nombres, les dates et les motifs ────────────────────────────────
+
+func puissanceHumalis(_ base: Double, _ exposant: Double) -> Double { pow(base, exposant) }
+func valeurAbsolueHumalis(_ n: Double) -> Double { Swift.abs(n) }
+func arrondiInferieurHumalis(_ n: Double) -> Double { n.rounded(.down) }
+func arrondiSuperieurHumalis(_ n: Double) -> Double { n.rounded(.up) }
+func sinusHumalis(_ n: Double) -> Double { sin(n) }
+func cosinusHumalis(_ n: Double) -> Double { cos(n) }
+
+/** L'état de chaque graine : « hasard entre 1 et 6 avec la graine 42 » donne la même suite à chaque lancement. */
+@MainActor var grainesHumalis: [UInt32: UInt32] = [:]
+
+/** Le tirage suivant de la graine (mulberry32, le même calcul en 32 bits que sur les autres cibles), bornes comprises. */
+@MainActor func hasardGraineHumalis(_ minimum: Double, _ maximum: Double, _ graine: Double) -> Double {
+    let bas = (minimum + 0.5).rounded(.down)
+    let haut = (maximum + 0.5).rounded(.down)
+    let cle = graine.isFinite ? UInt32(truncatingIfNeeded: Int64(graine.rounded(.towardZero))) : 0
+    var etat = grainesHumalis[cle] ?? cle
+    etat = etat &+ 0x6D2B79F5
+    grainesHumalis[cle] = etat
+    var t = etat
+    t = (t ^ (t >> 15)) &* (t | 1)
+    t ^= t &+ ((t ^ (t >> 7)) &* (t | 61))
+    let tirage = Double(t ^ (t >> 14)) / 4294967296
+    return haut < bas ? bas : bas + (tirage * (haut - bas + 1)).rounded(.down)
+}
+
+/** L'année, le mois et le jour d'une date (AAAA-MM-JJ, une heure peut suivre). */
+func dateLueHumalis(_ mot: String, _ date: String) -> (Int, Int, Int) {
+    let morceaux = date.prefix(10).split(separator: "-")
+    guard date.count >= 10, morceaux.count == 3, morceaux[0].count == 4, let a = Int(morceaux[0]), let m = Int(morceaux[1]), let j = Int(morceaux[2]) else {
+        fatalError("« \(mot) » lit une date (AAAA-MM-JJ) ; « \(extraitHumalis(date)) » n'en est pas une.")
+    }
+    return (a, m, j)
+}
+
+func anneeHumalis(_ date: String) -> Double {
+    Double(dateLueHumalis("annee de", date).0)
+}
+func moisHumalis(_ date: String) -> Double {
+    Double(dateLueHumalis("mois de", date).1)
+}
+func jourDuMoisHumalis(_ date: String) -> Double {
+    Double(dateLueHumalis("jour du mois de", date).2)
+}
+
+/** « jour de la semaine de d » : « lundi »… « dimanche ». */
+func jourDeLaSemaineHumalis(_ date: String) -> String {
+    let (a, m, j) = dateLueHumalis("jour de la semaine de", date)
+    var calendrier = Calendar(identifier: .gregorian)
+    calendrier.timeZone = TimeZone(identifier: "UTC")!
+    let jour = calendrier.date(from: DateComponents(year: a, month: m, day: j)).map { calendrier.component(.weekday, from: $0) } ?? 1
+    return ["dimanche", "lundi", "mardi", "mercredi", "jeudi", "vendredi", "samedi"][jour - 1]
+}
+
+/** Un motif (expression régulière) ; les motifs de JavaScript courants s'écrivent de la même façon ici. */
+func motifLuHumalis(_ mot: String, _ motif: String) -> NSRegularExpression {
+    guard let expression = try? NSRegularExpression(pattern: motif) else {
+        fatalError("« \(mot) » : le motif « \(extraitHumalis(motif)) » n'est pas valide.")
+    }
+    return expression
+}
+
+/** « t correspond au motif "…" ». */
+func correspondHumalis(_ texte: String, _ motif: String) -> Bool {
+    motifLuHumalis("correspond au motif", motif).firstMatch(in: texte, range: NSRange(texte.startIndex..., in: texte)) != nil
+}
+
+/** « trouver le motif "…" dans t » : chaque morceau trouvé, dans l'ordre. */
+func trouverMotifHumalis(_ motif: String, _ texte: String) -> [String] {
+    motifLuHumalis("trouver le motif", motif).matches(in: texte, range: NSRange(texte.startIndex..., in: texte)).compactMap { Range($0.range, in: texte).map { String(texte[$0]) } }
+}
+
+/** « remplacer le motif "…" par "…" dans t » : « $1 » reprend le premier groupe. */
+func remplacerMotifHumalis(_ motif: String, _ par: String, _ texte: String) -> String {
+    motifLuHumalis("remplacer le motif", motif).stringByReplacingMatches(in: texte, range: NSRange(texte.startIndex..., in: texte), withTemplate: par)
+}
+
 /** Un échec : un refus (« refuser », le serveur), le réseau, ou une fenêtre fermée par la personne. */
 enum ErreurHumalis: LocalizedError {
     case refus(String)
@@ -506,12 +584,12 @@ func retirerPremier<T: Equatable>(_ liste: inout [T], _ valeur: T) {
  * nombre…). Chacun arrête l'application en disant pourquoi ; sa variante « …Essai », produite ici depuis le même
  * texte, lève l'erreur à la place : là où « essayer » la rattrape, ou dans une fonction qui la transmet (« throws »).
  */
-export const OUTILS_QUI_ECHOUENT = ['caracteresHumalis', 'enNombreHumalis', 'lireJsonHumalis', 'dictionnaireLuHumalis', 'valeurDansHumalis', 'clesHumalis', 'aLaCleHumalis', 'changerValeurHumalis', 'elementHumalis', 'changerElementHumalis', 'listeHumalis', 'racineHumalis', 'resteHumalis', 'quotientHumalis'];
+export const OUTILS_QUI_ECHOUENT = ['dateLueHumalis', 'anneeHumalis', 'moisHumalis', 'jourDuMoisHumalis', 'jourDeLaSemaineHumalis', 'motifLuHumalis', 'correspondHumalis', 'trouverMotifHumalis', 'remplacerMotifHumalis', 'caracteresHumalis', 'enNombreHumalis', 'lireJsonHumalis', 'dictionnaireLuHumalis', 'valeurDansHumalis', 'clesHumalis', 'aLaCleHumalis', 'changerValeurHumalis', 'elementHumalis', 'changerElementHumalis', 'listeHumalis', 'racineHumalis', 'resteHumalis', 'quotientHumalis'];
 
 function variantesQuiLevent(source: string): string {
   const noms = OUTILS_QUI_ECHOUENT.join('|');
   const variantes: string[] = [];
-  for (const m of source.matchAll(new RegExp(`^func (${noms})(<[^>]*>)?\\(([^\\n]*)\\) (-> [^\\n]*?)?\\{\\n([\\s\\S]*?)^\\}$`, 'gm'))) {
+  for (const m of source.matchAll(new RegExp(`^func (${noms})(<[^>]*>)?\\(([^\\n]*?)\\) (-> [^\\n]*?)?\\{\\n([\\s\\S]*?)^\\}$`, 'gm'))) {
     const [, nom, generiques = '', parametres, retour = '', corps] = m;
     const leve = corps!
       .replace(/fatalError\(/g, 'throw ErreurHumalis.refus(')

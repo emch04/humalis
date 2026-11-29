@@ -28,22 +28,70 @@ export function lireCasTests(fichier: string): CasTest[] {
 }
 
 import { spawn, spawnSync } from 'node:child_process';
-import { existsSync, mkdirSync } from 'node:fs';
-import { dirname, resolve } from 'node:path';
+import { existsSync, mkdirSync, writeFileSync } from 'node:fs';
+import { dirname, relative, resolve, sep } from 'node:path';
+import { compilerProjet, DECALAGE, ligneLocale } from '../fichiers.js';
+import { genererEssais } from '../cibles/programme/projet.js';
 import { fileURLToPath } from 'node:url';
 import { trouverPrincipal } from './developpement.js';
-import { executerDansChromium } from './tests-web.js';
+import { executerDansChromium, type ResultatVerification } from './tests-web.js';
 import { ligneVerification, resumeVerifications } from './rapport-tests.js';
 import { VERSIONS } from '../cibles/web/projet.js';
+
+/** Le fichier principal d'un projet (humalis.projet.json), ou d'un paquet (paquet.humalis). */
+function principalDe(projet: string): string {
+  if (!existsSync(join(projet, 'humalis.projet.json')) && existsSync(join(projet, 'paquet.humalis'))) return join(projet, 'paquet.humalis');
+  return trouverPrincipal(projet);
+}
+
+/**
+ * « test "double" : » : les essais de fonctions, compilés avec le projet (le fichier principal et les fichiers
+ * d'essais, en mémoire) puis lancés par Node, sans navigateur. Une erreur de compilation est rendue telle quelle.
+ */
+function executerEssaisDeFonctions(projet: string, principal: string, fichiersEssais: string[]): ResultatVerification[] | string {
+  const virtuel = join(projet, '.humalis-essais.humalis');
+  const source = [principal, ...fichiersEssais.filter((f) => f !== principal)].map((f) => `utiliser fichier "./${relative(projet, f).split(sep).join('/')}"`).join('\n') + '\n';
+  const lireFichier = (chemin: string) => {
+    try { return readFileSync(chemin, 'utf8'); } catch { return undefined; }
+  };
+  const resultat = compilerProjet(virtuel, (chemin) => (resolve(chemin) === virtuel ? source : lireFichier(chemin)), source);
+  const erreurs = resultat.diagnostics.filter((d) => d.gravite === 'erreur');
+  if (erreurs.length > 0 || !resultat.application) return erreurs.map((d) => `${d.fichier ?? relative(projet, principal)}, ligne ${d.ligne} : ${d.message}`).join('\n');
+  const dossier = join(projet, '.humalis', 'tests', 'fonctions');
+  mkdirSync(dossier, { recursive: true });
+  writeFileSync(join(dossier, 'essais.mjs'), genererEssais(resultat.application, { nom: 'essais', source: relative(projet, principal) }));
+  const fini = spawnSync(process.execPath, ['essais.mjs'], { cwd: dossier, encoding: 'utf8' });
+  if (fini.status !== 0 && !fini.stdout) return fini.stderr || 'Les essais de fonctions ne se sont pas lancés.';
+  const fichiers = resultat.fichiers ?? [];
+  return fini.stdout.split('\n').filter((l) => l.startsWith('{')).map((l) => {
+    const lu = JSON.parse(l) as { essai: string; ligne: number; reussie: boolean; message: string };
+    const fichier = join(projet, fichiers[Math.floor(lu.ligne / DECALAGE)] ?? relative(projet, principal));
+    return { fichier, test: lu.essai, page: '', ligne: ligneLocale(lu.ligne), succes: lu.reussie, message: lu.message };
+  });
+}
 
 export async function testerProjet(cible: string, detail = false): Promise<number> {
   const fichierUnique = cible.endsWith('.test.humalis');
   const projet = fichierUnique ? dirname(dirname(resolve(cible))) : resolve(cible);
   const fichiers = fichierUnique ? [resolve(cible)] : decouvrirTests(projet);
-  if (fichiers.length === 0) { console.error(`Aucun fichier *.test.humalis trouvé dans « ${cible} ».`); return 1; }
-  const cas = fichiers.flatMap((fichier) => lireCasTests(fichier).map((test) => ({ fichier, test })));
-  if (cas.length === 0) { console.error('Aucun bloc test trouvé.'); return 1; }
-  const principal = trouverPrincipal(projet);
+  const principal = principalDe(projet);
+  // Les essais de fonctions écrits dans le fichier principal lui-même (un paquet, par exemple) comptent aussi.
+  const tousLesCas = [...fichiers, ...(fichierUnique ? [] : [principal])].flatMap((fichier) => lireCasTests(fichier).map((test) => ({ fichier, test })));
+  if (tousLesCas.length === 0) { console.error(fichiers.length === 0 ? `Aucun fichier *.test.humalis trouvé dans « ${cible} ».` : 'Aucun bloc test trouvé.'); return 1; }
+  const resultatsFonctions: ResultatVerification[] = [];
+  const avecFonctions = [...new Set(tousLesCas.filter((c) => c.test.page === undefined).map((c) => c.fichier))];
+  if (avecFonctions.length > 0) {
+    const lus = executerEssaisDeFonctions(projet, principal, avecFonctions);
+    if (typeof lus === 'string') { console.error(lus); return 1; }
+    resultatsFonctions.push(...lus);
+  }
+  const cas = tousLesCas.filter((c): c is { fichier: string; test: CasTest & { page: string } } => c.test.page !== undefined);
+  if (cas.length === 0) {
+    for (const resultat of resultatsFonctions) console.log(ligneVerification(projet, resultat));
+    const echecs = resultatsFonctions.filter((r) => !r.succes).length;
+    console.log(resumeVerifications(resultatsFonctions.length - echecs, echecs));
+    return echecs ? 1 : 0;
+  }
   const sortie = join(projet, '.humalis', 'tests', 'web');
   mkdirSync(dirname(sortie), { recursive: true });
   const cli = fileURLToPath(new URL('../cli.js', import.meta.url));
@@ -68,7 +116,7 @@ export async function testerProjet(cible: string, detail = false): Promise<numbe
       serveur.once('error', (erreur) => { clearTimeout(minuteur); echec(erreur); });
       serveur.once('exit', () => { clearTimeout(minuteur); echec(new Error('Vite s’est arrêté avant les tests.')); });
     });
-    const resultats = await executerDansChromium(sortie, adresse, cas, detail);
+    const resultats = [...resultatsFonctions, ...(await executerDansChromium(sortie, adresse, cas, detail))];
     for (const resultat of resultats) console.log(ligneVerification(projet, resultat));
     const echecs = resultats.filter((r) => !r.succes).length;
     console.log(resumeVerifications(resultats.length - echecs, echecs));

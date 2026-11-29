@@ -94,7 +94,7 @@ export class Types {
    * (« enfants : liste de noeuds ») a pour clé son nom : le renvoi à lui-même et le type complet sont la même structure.
    */
   private cleFiche(type: Extract<TypeValeur, { genre: 'fiche' }>): string {
-    if (type.modele !== undefined && (type.recursif || this.seContient(type))) return `m:${type.modele}`;
+    if (type.modele !== undefined && (type.recursif || type.formes !== undefined || this.seContient(type))) return `m:${type.modele}`;
     return JSON.stringify(type.champs.map((c) => [c.nom, this.signature(c.type)]).sort());
   }
 
@@ -502,6 +502,30 @@ export class Valeurs {
         return { code: this.outil('clesHumalis', souple(a[0])), type: liste, opt: false };
       case 'aLaCle':
         return { code: this.outil('aLaCleHumalis', `${souple(a[0])}, ${souple(a[1])}`), type: BOOLEEN, opt: false };
+      case 'puissance':
+        return { code: `puissanceHumalis(${this.nombre(a[0])}, ${this.nombre(a[1])})`, type: NOMBRE, opt: false };
+      case 'valeurAbsolue':
+      case 'arrondiInferieur':
+      case 'arrondiSuperieur':
+      case 'sinus':
+      case 'cosinus':
+        return { code: `${valeur.operation}Humalis(${this.nombre(a[0])})`, type: NOMBRE, opt: false };
+      case 'pi':
+        return { code: 'Double.pi', type: NOMBRE, opt: false };
+      case 'hasardGraine':
+        return { code: `hasardGraineHumalis(${this.nombre(a[0])}, ${this.nombre(a[1])}, ${this.nombre(a[2])})`, type: NOMBRE, opt: false };
+      case 'annee':
+      case 'mois':
+      case 'jourDuMois':
+        return { code: this.outil(`${valeur.operation}Humalis`, this.texte(a[0])), type: NOMBRE, opt: false };
+      case 'jourDeLaSemaine':
+        return { code: this.outil('jourDeLaSemaineHumalis', this.texte(a[0])), type: TEXTE, opt: false };
+      case 'correspond':
+        return { code: this.outil('correspondHumalis', `${this.texte(a[0])}, ${this.texte(a[1])}`), type: BOOLEEN, opt: false };
+      case 'trouverMotif':
+        return { code: this.outil('trouverMotifHumalis', `${this.texte(a[0])}, ${this.texte(a[1])}`), type: liste, opt: false };
+      case 'remplacerMotif':
+        return { code: this.outil('remplacerMotifHumalis', `${this.texte(a[0])}, ${this.texte(a[1])}, ${this.texte(a[2])}`), type: TEXTE, opt: false };
     }
   }
 

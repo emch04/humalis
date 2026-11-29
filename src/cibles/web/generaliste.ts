@@ -23,6 +23,21 @@ const OUTILS = {
   valeurDans: 'valeurDansHumalis',
   cles: 'clesHumalis',
   aLaCle: 'aLaCleHumalis',
+  puissance: 'puissanceHumalis',
+  valeurAbsolue: 'valeurAbsolueHumalis',
+  arrondiInferieur: 'arrondiInferieurHumalis',
+  arrondiSuperieur: 'arrondiSuperieurHumalis',
+  sinus: 'sinusHumalis',
+  cosinus: 'cosinusHumalis',
+  pi: 'piHumalis',
+  hasardGraine: 'hasardGraineHumalis',
+  annee: 'anneeHumalis',
+  mois: 'moisHumalis',
+  jourDuMois: 'jourDuMoisHumalis',
+  jourDeLaSemaine: 'jourDeLaSemaineHumalis',
+  correspond: 'correspondHumalis',
+  trouverMotif: 'trouverMotifHumalis',
+  remplacerMotif: 'remplacerMotifHumalis',
 } as const satisfies Record<Generaliste['operation'], string>;
 
 /** Les outils des dictionnaires changés : une copie (dans une page) ou sur place (dans une fonction, une liste à elle). */
@@ -218,6 +233,86 @@ export const GENERALISTE_JS = `  // ─── Le texte, le JSON et les dictionna
     Object.defineProperty(dictionnaireLuHumalis(dictionnaire, 'changer valeur de … dans'), String(cle), { value: valeur, enumerable: true, writable: true, configurable: true });
   }
 
+  // ─── Les nombres, les dates et les motifs ────────────────────────────────
+
+  /** Un nombre reçu par un outil des nombres, sinon l'erreur en français. */
+  function nombreLuHumalis(mot, valeur) {
+    const n = typeof valeur === 'number' ? valeur : Number(valeur);
+    if (!Number.isFinite(n)) throw new TypeError(\`« \${mot} » calcule avec un nombre ; \${extraitHumalis(valeur)} n'en est pas un.\`);
+    return n;
+  }
+
+  /** « puissance de 2 par 10 ». */
+  function puissanceHumalis(base, exposant) {
+    return nombreLuHumalis('puissance de', base) ** nombreLuHumalis('puissance de … par', exposant);
+  }
+
+  function valeurAbsolueHumalis(n) { return Math.abs(nombreLuHumalis('valeur absolue de', n)); }
+  function arrondiInferieurHumalis(n) { return Math.floor(nombreLuHumalis('arrondi inferieur de', n)); }
+  function arrondiSuperieurHumalis(n) { return Math.ceil(nombreLuHumalis('arrondi superieur de', n)); }
+  function sinusHumalis(n) { return Math.sin(nombreLuHumalis('sinus de', n)); }
+  function cosinusHumalis(n) { return Math.cos(nombreLuHumalis('cosinus de', n)); }
+  function piHumalis() { return Math.PI; }
+
+  /** L'état de chaque graine : « hasard entre 1 et 6 avec la graine 42 » donne la même suite à chaque lancement. */
+  const grainesHumalis = new Map();
+
+  /** Le tirage suivant de la graine (mulberry32, le même calcul sur chaque cible), entre bas et haut compris. */
+  function hasardGraineHumalis(minimum, maximum, graine) {
+    const bas = Math.round(nombreLuHumalis('hasard entre', minimum));
+    const haut = Math.round(nombreLuHumalis('hasard entre … et', maximum));
+    const cle = Math.trunc(nombreLuHumalis('avec la graine', graine)) >>> 0;
+    let etat = grainesHumalis.has(cle) ? grainesHumalis.get(cle) : cle;
+    etat = (etat + 0x6d2b79f5) >>> 0;
+    grainesHumalis.set(cle, etat);
+    let t = etat;
+    t = Math.imul(t ^ (t >>> 15), t | 1);
+    t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
+    const tirage = ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+    return haut < bas ? bas : bas + Math.floor(tirage * (haut - bas + 1));
+  }
+
+  /** L'année, le mois et le jour d'une date (AAAA-MM-JJ, une heure peut suivre), sinon l'erreur en français. */
+  function dateLueHumalis(mot, date) {
+    const m = /^(\\d{4})-(\\d{2})-(\\d{2})/.exec(String(date ?? ''));
+    if (!m) throw new TypeError(\`« \${mot} » lit une date (AAAA-MM-JJ) ; \${extraitHumalis(date)} n'en est pas une.\`);
+    return [Number(m[1]), Number(m[2]), Number(m[3])];
+  }
+
+  function anneeHumalis(date) { return dateLueHumalis('annee de', date)[0]; }
+  function moisHumalis(date) { return dateLueHumalis('mois de', date)[1]; }
+  function jourDuMoisHumalis(date) { return dateLueHumalis('jour du mois de', date)[2]; }
+
+  /** « jour de la semaine de d » : « lundi »… « dimanche ». */
+  function jourDeLaSemaineHumalis(date) {
+    const [a, m, j] = dateLueHumalis('jour de la semaine de', date);
+    return ['dimanche', 'lundi', 'mardi', 'mercredi', 'jeudi', 'vendredi', 'samedi'][new Date(Date.UTC(a, m - 1, j)).getUTCDay()];
+  }
+
+  /** Un motif (expression régulière de JavaScript), sinon l'erreur en français. */
+  function motifLuHumalis(mot, motif, drapeaux) {
+    try {
+      return new RegExp(String(motif), drapeaux);
+    } catch (erreur) {
+      throw new SyntaxError(\`« \${mot} » : le motif « \${extraitHumalis(motif)} » n'est pas valide (\${erreur instanceof Error ? erreur.message : erreur}).\`);
+    }
+  }
+
+  /** « t correspond au motif "…" ». */
+  function correspondHumalis(texte, motif) {
+    return motifLuHumalis('correspond au motif', motif, 'u').test(String(texte ?? ''));
+  }
+
+  /** « trouver le motif "…" dans t » : chaque morceau trouvé, dans l'ordre. */
+  function trouverMotifHumalis(motif, texte) {
+    return Array.from(String(texte ?? '').matchAll(motifLuHumalis('trouver le motif', motif, 'gu')), (m) => m[0]);
+  }
+
+  /** « remplacer le motif "…" par "…" dans t » : chaque morceau trouvé ; « $1 » reprend le premier groupe. */
+  function remplacerMotifHumalis(motif, par, texte) {
+    return String(texte ?? '').replace(motifLuHumalis('remplacer le motif', motif, 'gu'), String(par ?? ''));
+  }
+
   /** « attendre 2 secondes » : la suite reprend après cette durée (en millisecondes). */
   function attendreHumalis(duree) {
     const ms = Number(duree);
@@ -318,7 +413,7 @@ function OUTILS_EVALUES(): Record<string, unknown> {
 export function generalisteTs(): string {
   return `${GENERALISTE_JS.replace(/^ {2}/gm, '')
     .replace(/^function /gm, 'export function ')
-    .replace(/^export function (extraitHumalis|dictionnaireLuHumalis|trierClesHumalis)\(/gm, 'function $1(')
+    .replace(/^export function (extraitHumalis|dictionnaireLuHumalis|trierClesHumalis|nombreLuHumalis|dateLueHumalis|motifLuHumalis)\(/gm, 'function $1(')
     .replace(/^export function (parcoursHumalis)\(/m, 'function $1(')
     .replace(/function (\w+)\(([^)]*)\)/g, (_, nom: string, params: string) => `function ${nom}(${params.split(',').map((p) => p.trim()).filter(Boolean).map((p) => (p.startsWith('...') ? `${p}: any[]` : `${p}?: any`)).join(', ')}): any`)}`;
 }

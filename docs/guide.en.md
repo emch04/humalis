@@ -2157,6 +2157,107 @@ page "account" :
 Without `essayer`, it is an application error, like a position outside the list; a program stops
 with code 1 and writes the message.
 
+### Waiting, and doing several things at once
+
+In an event or a program, `attendre 2 secondes` makes what follows wait. The lines of an
+`en meme temps :` block start together, and what follows waits until they have all finished: two
+requests, for example, do not wait for each other.
+
+```humalis
+page "home" :
+    titre "Preparing"
+    variable state = "Ready."
+    variable small = 0
+    variable large = 0
+    texte state
+    bouton "Prepare"
+    quand l'utilisateur clique sur "Prepare" :
+        attendre 1 seconde
+        en meme temps :
+            changer small par 10
+            changer large par 1000
+        changer state par "Done."
+```
+
+### A type with several forms
+
+Under `type forme :`, each line `cercle avec rayon : nombre` is a form, with its fields; a form
+without fields is written alone (`point`). `cercle avec rayon 2` creates a value, and `selon` handles it
+case by case: inside `cas cercle :`, its fields can be read. Without `sinon :`, every form has its case,
+and the compiler names the missing one.
+
+```humalis
+type forme :
+    cercle avec rayon : nombre
+    rectangle avec largeur : nombre et hauteur : nombre
+    point
+
+fonction area avec f (forme) rend nombre :
+    selon f :
+        cas cercle :
+            rendre pi * f.rayon * f.rayon
+        cas rectangle :
+            rendre f.largeur * f.hauteur
+        cas point :
+            rendre 0
+
+page "shapes" :
+    titre "Shapes"
+    variable figures = [cercle avec rayon 2, rectangle avec largeur 3 et hauteur 4, point]
+    calcul areas = transformer figures avec area
+    texte "{joindre areas avec ", "}"
+```
+
+`f.forme` gives the name of a value's form.
+
+### Numbers, dates and patterns
+
+```humalis
+page "tools" :
+    titre "Tools"
+    variable day = "2026-07-14"
+    variable order = "Order 12, then 345"
+    texte "{puissance de 2 par 10}, {valeur absolue de -4}, {arrondi inferieur de 3,7}, {arrondi superieur de 3,2}"
+    texte "{sinus de (pi / 2)}, {cosinus de 0}, {hasard entre 1 et 6 avec la graine 42}"
+    texte "{jour du mois de day}/{mois de day}/{annee de day} is a {jour de la semaine de day}."
+    texte "{joindre (trouver le motif "[0-9]+" dans order) avec " and "}"
+    texte "{remplacer le motif "([0-9]+)" par "no. $1" dans order}"
+```
+
+- `hasard entre 1 et 6 avec la graine 42` gives the same sequence on every run, the same on every
+  target: for a replayable game, or a test.
+- Dates are written YYYY-MM-DD; `jour de la semaine de d` gives the French day name.
+- Patterns are regular expressions, written as in JavaScript: `si t correspond au motif "^[0-9]+$" :`,
+  `trouver le motif … dans t`, `remplacer le motif … par … dans t` (`$1` reuses the first group).
+
+### Function tests
+
+`test "…" :`, without a page, tests functions: `verifier que double(2) vaut 4` compares a value (lists
+and records too), and `verifier que withdraw(10, 30) refuse "Insufficient"` expects an error whose
+message contains that text. `humalis tester` runs them with Node, without a browser, next to page tests.
+
+```humalis
+fonction withdraw avec balance (nombre) et amount (nombre) rend nombre :
+    si amount est superieur a balance :
+        refuser "Insufficient balance"
+    rendre balance - amount
+
+test "withdrawal" :
+    verifier que withdraw(50, 20) vaut 30
+    verifier que withdraw(10, 30) refuse "Insufficient balance"
+
+page "account" :
+    titre "Account"
+```
+
+### Packages
+
+A Humalis package gathers functions and types for several projects. `humalis paquet nouveau dates-fr`
+creates `paquets/dates-fr/`, with `paquet.humalis` (starting with `paquet "dates-fr" version "1.0.0"`), a
+`package.json` to publish it on npm, and its guide. A project uses it with `utiliser paquet "dates-fr"`:
+Humalis looks in `paquets/` next to the project, then in `node_modules/` (after `npm install dates-fr`).
+`humalis tester paquets/dates-fr` runs its tests.
+
 ---
 
 ## 14. Events
@@ -5389,6 +5490,22 @@ humalis lancer words.humalis -- text.txt     # right away, writing nothing
 A program can calculate (variables, conditions, loops, functions, lists, text, JSON, dictionaries), show, and
 read and write files. Pages, requests and the server can't be written in it yet: the compiler says so, with the
 line.
+
+A program also sends requests to a full address (`envoyer requete vers "https://…" dans reponse`),
+waits (`attendre`, `en meme temps :`), and reads the machine: `fichiers du dossier "notes"`,
+`si le fichier "config.json" existe :`, `environnement "PORT"`, `creer le dossier "x"`,
+`supprimer le fichier "x"`, and `lancer la commande "git" avec ["status"] dans resultat` (no shell;
+`resultat.sortie`, `resultat.erreur`, `resultat.code`).
+
+```humalis
+programme :
+    pour chaque nom dans fichiers du dossier "." :
+        afficher nom
+    calcul port = environnement "PORT"
+    creer le dossier "sauvegardes"
+    lancer la commande "git" avec ["status", "--short"] dans resultat
+    afficher resultat.sortie
+```
 
 ---
 

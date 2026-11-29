@@ -1,0 +1,44 @@
+# Un type à plusieurs formes, et la bibliothèque des nombres, des dates et des motifs.
+#   humalis compile exemples/formes-et-bibliotheque.humalis
+
+type forme :
+    cercle avec rayon : nombre
+    rectangle avec largeur : nombre et hauteur : nombre
+    point
+
+fonction aire avec f (forme) rend nombre :
+    selon f :
+        cas cercle :
+            rendre pi * puissance de f.rayon par 2
+        cas rectangle :
+            rendre f.largeur * f.hauteur
+        cas point :
+            rendre 0
+
+fonction description avec f (forme) rend texte :
+    selon f :
+        cas cercle :
+            rendre "un cercle de rayon {f.rayon}"
+        sinon :
+            rendre "un {f.forme}"
+
+page "accueil" :
+    titre "Formes"
+    variable formes = [cercle avec rayon 2, rectangle avec largeur 3 et hauteur 4, point]
+    calcul aires = transformer formes avec aire
+    calcul totale = arrondi superieur de (cumuler aires avec (somme et a2 donne somme + a2) depuis 0)
+    calcul noms = transformer formes avec description
+    variable jour = "2026-07-14"
+    variable tirage = 0
+    variable commande = "Commande 12, puis 345"
+    texte "Aire totale : {totale}"
+    texte "{joindre noms avec ", "}"
+    texte "Le {jour du mois de jour}/{mois de jour}/{annee de jour} est un {jour de la semaine de jour}."
+    texte "Numéros : {joindre (trouver le motif "[0-9]+" dans commande) avec " et "}"
+    texte "{valeur absolue de -4}, {arrondi inferieur de 3,7}, {cosinus de 0}"
+    texte "Tirage : {tirage}"
+    bouton "Tirer"
+    quand l'utilisateur clique sur "Tirer" :
+        changer tirage par hasard entre 1 et 6 avec la graine 42
+        si commande correspond au motif "[0-9]+" :
+            changer commande par remplacer le motif "([0-9]+)" par "n° $1" dans commande

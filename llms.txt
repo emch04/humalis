@@ -1431,6 +1431,18 @@ serveur "boutique" :
 - HUM-0927 Le résultat d'une commande dans une variable d'une autre sorte : le résultat d'une commande est une fiche
 - HUM-0928 Le disque ou l'environnement lu dans une page : une page n'a ni fichiers ni environnement
 - HUM-0929 Un chemin lu qui n'est pas un texte : attend un chemin en texte
+- HUM-0930 Des champs et des formes dans un même type : mêle des champs et des formes
+- HUM-0931 Créer le type à plusieurs formes lui-même : a plusieurs formes : on crée l'une d'elles
+- HUM-0932 Une forme écrite sans ses champs : a des champs : on l'écrit avec eux
+- HUM-0933 Un champ qu'aucune forme n'a : n'a de champ « diametre »
+- HUM-0934 Le champ d'une seule forme lu hors de son cas : n'existe que pour la forme cercle
+- HUM-0935 Un cas qui ne nomme pas une forme : chaque cas nomme une forme
+- HUM-0936 Une forme qui a deux cas : a déjà son cas
+- HUM-0937 Une forme oubliée par « selon » : « selon » oublie la forme rectangle
+- HUM-0938 Un paquet sans sa version : on écrit : paquet "dates-fr" version "1.0.0"
+- HUM-0939 Deux paquets dans un même fichier : un fichier ne déclare qu'un paquet
+- HUM-0940 Un paquet introuvable : est introuvable (cherché dans paquets/
+- HUM-0941 Un essai qui compare deux sortes de valeurs : compare un nombre à un texte
 - HUM-0919 « refuser » au milieu de la page : « refuser » ne s'utilise que dans un événement
 - HUM-0920 « refuser » sans message en texte : « refuser » attend un message en texte
 - HUM-0735 Écrire le bloc optimiste : en supposant que ça marche

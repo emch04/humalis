@@ -57,6 +57,11 @@ export interface Application {
   fonctions: FonctionRI[];
   /** « programme : » : ce que fait le programme en ligne de commande (cible « programme »). « arguments » y est une variable. */
   programme?: { corps: Action[]; ligne: number };
+  /**
+   * « test "double" : » : les essais de fonctions, lancés par « humalis tester » avec Node. `attendu` : la valeur
+   * attendue (« vaut ») ; `refus` : le message d'erreur attendu (« refuse »).
+   */
+  essais?: { nom: string; ligne: number; verifications: { ligne: number; valeur: Valeur; attendu?: Valeur; refus?: string }[] }[];
   /** Le bloc « theme : » (absent si le programme n'en a pas). */
   theme?: ThemeRI;
   /** Le bloc « site : » : la déclaration « je publie » (absent sinon, et rien ne change). */

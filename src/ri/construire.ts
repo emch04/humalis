@@ -222,6 +222,20 @@ export function construireRepresentation(
       })),
     })),
   };
+  // « test "double" : » : les essais de fonctions, traduits avant les espaces du français, comme les fonctions qu'ils
+  // appellent (un texte attendu et un texte rendu passent par la même typographie).
+  const essais = programme.tests.filter((t) => t.page === undefined);
+  if (essais.length > 0) {
+    const construction = new Construction({ type: 'Page', nom: 'essais', parametres: [], corps: [], ligne: 0 }, analyse);
+    application.essais = essais.map((t) => ({
+      nom: t.nom,
+      ligne: t.ligne,
+      verifications: t.etapes.flatMap((e): NonNullable<Application['essais']>[number]['verifications'] =>
+        e.type === 'VerifierValeur' ? [{ ligne: e.ligne, valeur: construction.valeurDEssai(e.valeur), attendu: construction.valeurDEssai(e.attendu) }]
+          : e.type === 'VerifierRefus' ? [{ ligne: e.ligne, valeur: construction.valeurDEssai(e.valeur), refus: e.message }]
+            : []),
+    }));
+  }
   // Les espaces insécables du français dans les textes affichés : la langue de base est la première du bloc « langues ».
   const codes = analyse.langues.langues.map((l) => l.code);
   espacerLesTextes(application, codes[0] ?? 'fr', codes);
@@ -1114,14 +1128,20 @@ class Construction {
         case 'PasserAuSuivant':
           actions.push({ type: 'passer' });
           break;
-        case 'Selon':
+        case 'Selon': {
+          // « selon f : cas cercle : » sur un type à plusieurs formes : le nom de la forme de f, comparé à « cercle ».
+          const deFormes = this.analyse.selonsDeFormes.has(instruction);
           actions.push({
             type: 'selon',
-            valeur: this.valeur(instruction.valeur),
-            cas: instruction.cas.map((c) => ({ valeurs: c.valeurs.map((v) => this.valeur(v)), corps: this.actions(c.corps) })),
+            valeur: deFormes ? { type: 'champDonnee', objet: this.valeur(instruction.valeur), champ: 'forme' } : this.valeur(instruction.valeur),
+            cas: instruction.cas.map((c) => ({
+              valeurs: c.valeurs.map((v) => (deFormes && v.type === 'Reference' ? { type: 'texte', parties: [{ texte: v.nom }] } : this.valeur(v))),
+              corps: this.actions(c.corps),
+            })),
             sinon: this.actions(instruction.sinon),
           });
           break;
+        }
 
         case 'Minuterie':
           actions.push({
@@ -1379,6 +1399,11 @@ class Construction {
     };
   }
 
+  /** Une valeur d'un essai de fonctions, traduite comme celles du programme. */
+  valeurDEssai(expression: Expression): Valeur {
+    return this.valeur(expression);
+  }
+
   private valeur(expression: Expression): Valeur {
     return traduireValeur(expression, this.analyse);
   }
@@ -1444,6 +1469,9 @@ function traduireValeur(expression: Expression, analyse: ResultatAnalyse): Valeu
       if (langue === 'langue') return { type: 'variable', nom: 'langue' };
       if (langue !== undefined) return { type: 'texte', parties: [{ texte: langue }] };
       if (analyse.referencesFonctions.has(expression)) return { type: 'fonctionNommee', nom: expression.nom };
+      // « vide » : une forme sans champ, écrite par son nom.
+      const forme = analyse.valeursDeFormes.get(expression);
+      if (forme !== undefined) return { type: 'fiche', champs: [{ nom: 'forme', valeur: { type: 'texte', parties: [{ texte: forme }] } }] };
       return { type: 'variable', nom: expression.nom };
     }
     case 'Champ':
@@ -1457,8 +1485,12 @@ function traduireValeur(expression: Expression, analyse: ResultatAnalyse): Valeu
       };
     case 'Compte':
       return { type: 'compte', liste: valeur(expression.liste) };
-    case 'Fiche':
-      return { type: 'fiche', champs: expression.champs.map((c) => ({ nom: c.nom, valeur: valeur(c.valeur) })) };
+    case 'Fiche': {
+      // « cercle avec rayon 3 » : la valeur porte le nom de sa forme (« selon » le compare).
+      const forme = analyse.valeursDeFormes.get(expression);
+      const champs = expression.champs.map((c) => ({ nom: c.nom, valeur: valeur(c.valeur) }));
+      return { type: 'fiche', champs: forme !== undefined ? [{ nom: 'forme', valeur: { type: 'texte', parties: [{ texte: forme }] } }, ...champs] : champs };
+    }
     case 'Appel':
       return { type: 'appel', nom: expression.nom, arguments: expression.arguments.map((a) => valeur(a)), ...(analyse.appelsDeValeurs.has(expression) ? { valeur: true as const } : {}) };
     case 'OperationSysteme':

@@ -165,6 +165,8 @@ function lireLesInstructions(tokens: Token[]): Programme {
   const sources: Source[] = [];
   const fonctions: DefinitionFonction[] = [];
   const typesDeclares: DeclarationType[] = [];
+  let paquetDeclare: Programme['paquet'];
+  const paquetsHumalis: NonNullable<Programme['paquetsHumalis']> = [];
   let programmePrincipal: Programme['programme'];
   const tests: CasTest[] = [];
   let theme: Programme['theme'];
@@ -282,7 +284,7 @@ function lireLesInstructions(tokens: Token[]): Programme {
 
     // « test "…" de page "…" : » (fichiers *.test.humalis, décision O3).
     if (estUnTest(flux)) {
-      tests.push(analyserTest(flux));
+      tests.push(analyserTest(flux, analyserValeurOuTest));
       flux.sauterFinsDeLigne();
       continue;
     }
@@ -445,6 +447,19 @@ function lireLesInstructions(tokens: Token[]): Programme {
       continue;
     }
 
+    // « paquet "dates-fr" version "1.0.0" » : ce fichier est le point d'entrée d'un paquet Humalis.
+    if (estLeMot(flux.actuel(), 'paquet') && flux.regarder(1).type === 'CHAINE') {
+      const debut = flux.avancer();
+      const nom = flux.avancer().valeur;
+      if (!estLeMot(flux.actuel(), 'version')) throw new ErreurSyntaxique(`on écrit : paquet "${nom}" version "1.0.0"`, debut.ligne);
+      flux.avancer();
+      const version = flux.attendre('CHAINE', undefined, 'le numéro de version entre guillemets (version "1.0.0")').valeur;
+      if (paquetDeclare) throw new ErreurSyntaxique(`un fichier ne déclare qu'un paquet (« ${paquetDeclare.nom} », ligne ${paquetDeclare.ligne}).`, debut.ligne);
+      paquetDeclare = { nom, version, ligne: debut.ligne };
+      flux.sauterFinsDeLigne();
+      continue;
+    }
+
     // « paquet swift "https://…" version "1.2" » : une bibliothèque Swift pour les vues écrites à la main.
     if (estLeMot(flux.actuel(), 'paquet') && estLeMot(flux.regarder(1), 'swift')) {
       const debut = flux.avancer();
@@ -526,6 +541,15 @@ function lireLesInstructions(tokens: Token[]): Programme {
       flux.avancer();
       const chemin = flux.attendre('CHAINE', undefined, 'le chemin du fichier CSV ou JSON entre guillemets').valeur;
       donneesFichiers.push({ nom, chemin, ligne: debut.ligne });
+      flux.sauterFinsDeLigne();
+      continue;
+    }
+
+    // « utiliser paquet "dates-fr" » : un paquet Humalis (paquets/ à côté du projet, puis node_modules/).
+    if (flux.verifier('MOT_CLE', 'utiliser') && estLeMot(flux.regarder(1), 'paquet') && flux.regarder(2).type === 'CHAINE') {
+      const debut = flux.avancer();
+      flux.avancer();
+      paquetsHumalis.push({ nom: flux.avancer().valeur, ligne: debut.ligne });
       flux.sauterFinsDeLigne();
       continue;
     }
@@ -618,7 +642,7 @@ function lireLesInstructions(tokens: Token[]): Programme {
   for (const s of stylesHumalis) styles.push({ type: 'BlocStyle', css: cssDuStyle(s, theme), ligne: s.ligne });
   const stylesDeclares = stylesHumalis.map((s) => ({ nom: s.nom, declarations: declarationsDuStyle(s, theme) }));
   for (const d of formes?.donneesLocales ?? []) partages.push(variableDeDonneeLocale(d));
-  const programme: Programme = { type: 'Programme', ...(stylesDeclares.length ? { stylesHumalis: stylesDeclares } : {}), pages, ...(fichiersIcones.length ? { fichiersIcones } : {}), ...(dossiersMedias.length ? { dossiersMedias } : {}), ...(barreDessinee ? { barreDessinee } : {}), ...(ongletsApplication ? { ongletsApplication } : {}), ...(barreLaterale ? { barreLaterale } : {}), ...(barreSurOngletsSeulement ? { barreSurOngletsSeulement } : {}), ...(paquetsSwift ? { paquetsSwift } : {}), ...(formes ? { formes } : {}), ...(paquetsAndroid ? { paquetsAndroid } : {}), ...(paquetsWindows ? { paquetsWindows } : {}), ...(liensProfonds ? { liensProfonds } : {}), ...(misesAJour ? { misesAJour } : {}), ...(enTete.length > 0 ? { calculsPartages: enTete } : {}), styles, fichiersStyle, donneesFichiers, partages, composantsReact, composants, serveurs, sources, fichiersHumalis, fonctions, ...(typesDeclares.length ? { typesDeclares } : {}), ...(programmePrincipal ? { programme: programmePrincipal } : {}), tests, ...(theme ? { theme } : {}), ...(site ? { site } : {}), ...(langues ? { langues } : {}), ...(traductions.length ? { traductions } : {}), ...(entete ? { entete } : {}), ...(pied ? { pied } : {}), ...(ouverture ? { ouverture } : {}) };
+  const programme: Programme = { type: 'Programme', ...(stylesDeclares.length ? { stylesHumalis: stylesDeclares } : {}), pages, ...(fichiersIcones.length ? { fichiersIcones } : {}), ...(dossiersMedias.length ? { dossiersMedias } : {}), ...(barreDessinee ? { barreDessinee } : {}), ...(ongletsApplication ? { ongletsApplication } : {}), ...(barreLaterale ? { barreLaterale } : {}), ...(barreSurOngletsSeulement ? { barreSurOngletsSeulement } : {}), ...(paquetsSwift ? { paquetsSwift } : {}), ...(formes ? { formes } : {}), ...(paquetsAndroid ? { paquetsAndroid } : {}), ...(paquetsWindows ? { paquetsWindows } : {}), ...(liensProfonds ? { liensProfonds } : {}), ...(misesAJour ? { misesAJour } : {}), ...(enTete.length > 0 ? { calculsPartages: enTete } : {}), styles, fichiersStyle, donneesFichiers, partages, composantsReact, composants, serveurs, sources, fichiersHumalis, fonctions, ...(typesDeclares.length ? { typesDeclares } : {}), ...(paquetDeclare ? { paquet: paquetDeclare } : {}), ...(paquetsHumalis.length ? { paquetsHumalis } : {}), ...(programmePrincipal ? { programme: programmePrincipal } : {}), tests, ...(theme ? { theme } : {}), ...(site ? { site } : {}), ...(langues ? { langues } : {}), ...(traductions.length ? { traductions } : {}), ...(entete ? { entete } : {}), ...(pied ? { pied } : {}), ...(ouverture ? { ouverture } : {}) };
   // Les appels de fonctions d'actions sont remplacés par leur corps (src/parser/fonctionsActions.ts).
   const actions = deplierFonctionsActions(programme);
   if (actions.length) programme.fonctionsActions = actions;
@@ -760,13 +784,30 @@ function analyserDeclarationType(flux: FluxTokens): DeclarationType {
   const { nom } = flux.attendreNom('le nom du type (type point :)');
   flux.attendre('PONCTUATION', ':', 'deux-points après le nom du type, puis ses champs en dessous, décalés (x : nombre)');
   const champs: DeclarationType['champs'] = [];
-  chaqueLigne(flux, () => {
+  const formes: NonNullable<DeclarationType['formes']> = [];
+  const lireChamp = () => {
     const champ = flux.attendreNom('le nom d\'un champ du type (x : nombre)');
     flux.attendre('PONCTUATION', ':', `deux-points entre « ${champ.nom} » et son type (${champ.nom} : nombre)`);
-    champs.push({ nom: champ.nom, type: analyserTypeAnnote(flux, `le type du champ « ${champ.nom} » (texte, nombre, booleen, date, liste de nombres…)`), ligne: champ.ligne });
+    return { nom: champ.nom, type: analyserTypeAnnote(flux, `le type du champ « ${champ.nom} » (texte, nombre, booleen, date, liste de nombres…)`), ligne: champ.ligne };
+  };
+  chaqueLigne(flux, () => {
+    // « cercle avec rayon : nombre » (ou « vide » seul) : une forme ; « rayon : nombre » : un champ.
+    const suivant = flux.regarder(1);
+    if (estUnNom(flux.actuel()) && ((suivant.type === 'MOT_CLE' && suivant.valeur === 'avec') || suivant.type === 'FIN_LIGNE' || suivant.type === 'DEDENT' || suivant.type === 'FIN_FICHIER')) {
+      const forme = flux.attendreNom('le nom de la forme (cercle avec rayon : nombre)');
+      const champsForme: DeclarationType['champs'] = [];
+      if (flux.accepter('MOT_CLE', 'avec')) {
+        do champsForme.push(lireChamp());
+        while (flux.accepter('MOT_CLE', 'et'));
+      }
+      formes.push({ nom: forme.nom, champs: champsForme, ligne: forme.ligne });
+      return;
+    }
+    champs.push(lireChamp());
   });
-  if (champs.length === 0) throw new ErreurSyntaxique(`le type « ${nom} » n'a aucun champ : écrivez-les en dessous, décalés (x : nombre).`, debut.ligne);
-  return { type: 'DeclarationType', nom, champs, ligne: debut.ligne };
+  if (formes.length > 0 && champs.length > 0) throw new ErreurSyntaxique(`le type « ${nom} » mêle des champs et des formes : écrivez une forme par ligne (cercle avec rayon : nombre), ou seulement des champs.`, debut.ligne);
+  if (champs.length === 0 && formes.length === 0) throw new ErreurSyntaxique(`le type « ${nom} » n'a aucun champ : écrivez-les en dessous, décalés (x : nombre).`, debut.ligne);
+  return { type: 'DeclarationType', nom, champs, ...(formes.length ? { formes } : {}), ligne: debut.ligne };
 }
 
 /** Les noms des types déclarés (« type point : ») connus du parser : « point avec x 3 et y 4 » en crée une valeur. */
@@ -780,6 +821,21 @@ function typesDeclaresDans(tokens: Token[]): string[] {
     const enDebut = i === 0 || avant?.type === 'FIN_LIGNE' || avant?.type === 'DEDENT';
     if (enDebut && estLeMot(tokens[i]!, 'type') && estUnNom(tokens[i + 1]!) && tokens[i + 2]!.type === 'PONCTUATION' && tokens[i + 2]!.valeur === ':') {
       noms.push(normaliser(tokens[i + 1]!.original ?? tokens[i + 1]!.valeur));
+      // Les formes du type (« cercle avec rayon : nombre ») : « cercle avec rayon 3 » en crée une valeur.
+      let j = i + 3;
+      while (tokens[j]?.type === 'FIN_LIGNE') j++;
+      if (tokens[j]?.type !== 'INDENT') continue;
+      let profondeur = 0;
+      for (j++; j < tokens.length; j++) {
+        const t = tokens[j]!;
+        if (t.type === 'INDENT') profondeur++;
+        else if (t.type === 'DEDENT') {
+          if (profondeur === 0) break;
+          profondeur--;
+        } else if (profondeur === 0 && ['INDENT', 'FIN_LIGNE'].includes(tokens[j - 1]!.type) && estUnNom(t) && tokens[j + 1]?.type === 'MOT_CLE' && tokens[j + 1]!.valeur === 'avec') {
+          noms.push(normaliser(t.original ?? t.valeur));
+        }
+      }
     }
   }
   return noms;
@@ -2030,8 +2086,8 @@ export function analyserInstruction(flux: FluxTokens): Instruction {
   // « fonction vider_panier : » dans une page : une fonction d'actions de cette page.
   if (estLeMot(flux.actuel(), 'fonction') && estUnNom(flux.regarder(1))) return analyserFonction(flux);
 
-  // « vider_panier() » seul sur une ligne : l'appel d'une fonction d'actions.
-  if (estUnNom(flux.actuel()) && flux.regarder(1).type === 'PONCTUATION' && flux.regarder(1).valeur === '(') {
+  // « vider_panier() » seul sur une ligne : l'appel d'une fonction d'actions (« rendre (a + b) / 2 » n'en est pas un).
+  if (estUnNom(flux.actuel()) && !estLeMot(flux.actuel(), 'rendre') && !estLeMot(flux.actuel(), 'refuser') && flux.regarder(1).type === 'PONCTUATION' && flux.regarder(1).valeur === '(') {
     const appel = analyserExpression(flux);
     if (appel.type === 'Appel') return { type: 'Execution', nom: appel.nom, arguments: appel.arguments, ligne: appel.ligne };
   }
@@ -2485,7 +2541,7 @@ export function analyserValeurOuTest(flux: FluxTokens, lire: (f: FluxTokens) => 
   const suite = flux.actuel();
   // « calcul pret = actif et paye » : deux valeurs vrai ou faux jointes par « et » ou « ou ».
   const jointe = (valeur.type === 'Reference' || valeur.type === 'AccesChamp') && suite.type === 'MOT_CLE' && (suite.valeur === 'et' || suite.valeur === 'ou');
-  if (jointe || (suite.type === 'MOT_CLE' && suite.valeur === 'est') || estLeMot(suite, 'contient') || estLeMot(suite, 'commence') || estLeMot(suite, 'finit')) {
+  if (jointe || (suite.type === 'MOT_CLE' && suite.valeur === 'est') || estLeMot(suite, 'contient') || estLeMot(suite, 'commence') || estLeMot(suite, 'finit') || estLeMot(suite, 'correspond')) {
     flux.revenir(m);
     return { type: 'TestValeur', test: analyserTestCombine(flux), ligne };
   }
@@ -3437,11 +3493,19 @@ function analyserComparaison(flux: FluxTokens): Comparaison {
       gauche.ligne,
     );
   }
+  // « t correspond au motif "^[0-9]+$" » (« au » est un petit mot) : le texte suit le motif.
+  if (estLeMot(flux.actuel(), 'correspond') && estLeMot(flux.regarder(1), 'motif')) {
+    flux.avancer();
+    flux.avancer();
+    const correspond: Expression = { type: 'OperationGeneraliste', operation: 'correspond', arguments: [gauche, analyserOperande(flux)], ligne: gauche.ligne };
+    return { type: 'Comparaison', gauche: correspond, operateur: 'vrai', seule: true, ligne: gauche.ligne };
+  }
   // « produits a une suite » : il reste des fiches à lire sur le serveur.
   const aUneSuite = analyserAUneSuite(flux, gauche);
   if (aUneSuite) return aUneSuite;
-  // « si actif : », « si p.actif et pret : » : une valeur seule vaut « est vrai » ; « si le fichier "x" existe : » aussi.
-  if ((gauche.type === 'Reference' || gauche.type === 'AccesChamp' || (gauche.type === 'OperationSysteme' && gauche.operation === 'existe')) && finDeCondition(flux.actuel())) {
+  // « si actif : », « si p.actif et pret : » : une valeur seule vaut « est vrai » ; « si est_ferie(jour) : » et
+  // « si le fichier "x" existe : » aussi.
+  if ((gauche.type === 'Reference' || gauche.type === 'AccesChamp' || gauche.type === 'Appel' || (gauche.type === 'OperationSysteme' && gauche.operation === 'existe')) && finDeCondition(flux.actuel())) {
     return { type: 'Comparaison', gauche, operateur: 'vrai', seule: true, ligne: gauche.ligne };
   }
   // « compte a la cle mot » : le dictionnaire a cette clé (« a » et « la » sont des petits mots, sautés).
@@ -3842,7 +3906,14 @@ function analyserFacteurSeul(flux: FluxTokens): Expression {
     flux.avancer();
     const minimum = analyserFacteur(flux);
     flux.attendre('MOT_CLE', 'et', '« et » entre les deux bornes (hasard entre 1 et 6)');
-    return { type: 'Hasard', minimum, maximum: analyserFacteur(flux), ligne: token.ligne };
+    const maximum = analyserFacteur(flux);
+    // « hasard entre 1 et 6 avec la graine 42 » : la même suite à chaque lancement (« la » est un petit mot).
+    if (flux.verifier('MOT_CLE', 'avec') && estLeMot(flux.regarder(1), 'graine')) {
+      flux.avancer();
+      flux.avancer();
+      return { type: 'OperationGeneraliste', operation: 'hasardGraine', arguments: [minimum, maximum, analyserFacteur(flux)], ligne: token.ligne };
+    }
+    return { type: 'Hasard', minimum, maximum, ligne: token.ligne };
   }
 
   // « nombre de panier » : « de » est déjà écarté, il reste « nombre panier ».
@@ -4022,6 +4093,41 @@ function analyserOperationGeneraliste(flux: FluxTokens): Expression | undefined 
   if (estLeMot(token, 'sans') && estLeMot(flux.regarder(1), 'espaces') && flux.liaisonA(2)?.valeur === 'de') {
     return essayer(2, () => { const v = valeur(); return v && [v]; }, 'sansEspaces');
   }
+  // « pi » : le nombre π.
+  if (estLeMot(token, 'pi') && !(flux.regarder(1).type === 'PONCTUATION' && ['=', '('].includes(flux.regarder(1).valeur))) {
+    flux.avancer();
+    return { type: 'OperationGeneraliste', operation: 'pi', arguments: [], ligne };
+  }
+  // « valeur absolue de x », « arrondi inferieur de x », « arrondi superieur de x ».
+  if (estLeMot(token, 'valeur') && estLeMot(flux.regarder(1), 'absolue') && flux.liaisonA(2)?.valeur === 'de') {
+    return essayer(2, () => { const v = valeur(); return v && [v]; }, 'valeurAbsolue');
+  }
+  if (estLeMot(token, 'arrondi') && (estLeMot(flux.regarder(1), 'inferieur') || estLeMot(flux.regarder(1), 'superieur')) && flux.liaisonA(2)?.valeur === 'de') {
+    return essayer(2, () => { const v = valeur(); return v && [v]; }, estLeMot(flux.regarder(1), 'inferieur') ? 'arrondiInferieur' : 'arrondiSuperieur');
+  }
+  // « jour du mois de d », « jour de la semaine de d » (« du », « de » et « la » sont des petits mots).
+  if (estLeMot(token, 'jour') && (estLeMot(flux.regarder(1), 'mois') || estLeMot(flux.regarder(1), 'semaine')) && flux.liaisonA(2)?.valeur === 'de') {
+    return essayer(2, () => { const v = valeur(); return v && [v]; }, estLeMot(flux.regarder(1), 'mois') ? 'jourDuMois' : 'jourDeLaSemaine');
+  }
+  // « trouver le motif "…" dans t », « remplacer le motif "…" par "…" dans t » (« le » est un petit mot).
+  if (estLeMot(token, 'trouver') && estLeMot(flux.regarder(1), 'motif')) {
+    return essayer(2, () => {
+      const motif = analyserFacteurSeul(flux);
+      if (!flux.accepter('MOT_CLE', 'dans')) return undefined;
+      const texte = valeur();
+      return texte && [motif, texte];
+    }, 'trouverMotif');
+  }
+  if (estLeMot(token, 'remplacer') && estLeMot(flux.regarder(1), 'motif')) {
+    return essayer(2, () => {
+      const motif = analyserFacteurSeul(flux);
+      if (!flux.accepter('MOT_CLE', 'par')) return undefined;
+      const par = analyserFacteurSeul(flux);
+      if (!flux.accepter('MOT_CLE', 'dans')) return undefined;
+      const texte = valeur();
+      return texte && [motif, par, texte];
+    }, 'remplacerMotif');
+  }
   if (!commenceUneValeurOuParenthese(flux.regarder(1))) return undefined;
   // « decouper t par "," ».
   if (estLeMot(token, 'decouper')) {
@@ -4056,6 +4162,19 @@ function analyserOperationGeneraliste(flux: FluxTokens): Expression | undefined 
     }, 'caracteres');
   }
   if (flux.liaisonA(1)?.valeur !== 'de') return undefined;
+  // « puissance de 2 par 10 ».
+  if (estLeMot(token, 'puissance')) {
+    return essayer(1, () => {
+      const base = analyserFacteurSeul(flux);
+      if (!flux.accepter('MOT_CLE', 'par')) return undefined;
+      const exposant = valeur();
+      return exposant && [base, exposant];
+    }, 'puissance');
+  }
+  // « sinus de x », « cosinus de x », « annee de d », « mois de d ».
+  for (const [mot, operation] of [['sinus', 'sinus'], ['cosinus', 'cosinus'], ['annee', 'annee'], ['mois', 'mois']] as const) {
+    if (estLeMot(token, mot)) return essayer(1, () => { const v = valeur(); return v && [v]; }, operation);
+  }
   // « place de "x" dans t », « valeur de cle dans d ».
   for (const [mot, operation] of [['place', 'place'], ['valeur', 'valeurDans']] as const) {
     if (!estLeMot(token, mot)) continue;

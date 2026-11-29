@@ -2,7 +2,7 @@ import type { Token } from '../lexer/types.js';
 import { normaliser } from '../lexer/motsCles.js';
 import { FluxTokens } from './fluxTokens.js';
 import { ErreurSyntaxique } from './erreurs.js';
-import type { CasTest, EtapeTest } from './ast.js';
+import type { CasTest, EtapeTest, Expression } from './ast.js';
 
 /**
  * Les tests écrits en Humalis (décision O3) : « test "…" de page "…" : »,
@@ -18,10 +18,26 @@ export function estUnTest(flux: FluxTokens): boolean {
   return est(flux.actuel(), 'test') && flux.regarder(1).type === 'CHAINE';
 }
 
-export function analyserTest(flux: FluxTokens): CasTest {
+export function analyserTest(flux: FluxTokens, expression: (f: FluxTokens) => Expression): CasTest {
   const debut = flux.avancer();
   const nom = flux.attendre('CHAINE', undefined, 'le nom du test entre guillemets').valeur;
-  flux.attendre('MOT_CLE', 'page', '« de page » suivi du nom de la page testée');
+  // « test "double" : » sans page : un essai de fonctions, ses lignes vérifient des valeurs.
+  if (flux.verifier('PONCTUATION', ':')) {
+    flux.avancer();
+    const etapes: EtapeTest[] = [];
+    flux.sauterFinsDeLigne();
+    if (flux.accepter('INDENT')) {
+      flux.sauterFinsDeLigne();
+      while (!flux.verifier('DEDENT') && !flux.estFini()) {
+        etapes.push(analyserVerification(flux, expression));
+        flux.sauterFinsDeLigne();
+      }
+      flux.accepter('DEDENT');
+    }
+    if (etapes.length === 0) throw new ErreurSyntaxique(`le test « ${nom} » ne vérifie rien : écrivez en dessous, décalé, verifier que double(2) vaut 4.`, debut.ligne);
+    return { type: 'Test', nom, etapes, ligne: debut.ligne };
+  }
+  flux.attendre('MOT_CLE', 'page', '« de page » suivi du nom de la page testée, ou deux-points pour un essai de fonctions (test "double" :)');
   const page = flux.attendre('CHAINE', undefined, 'le nom de la page testée entre guillemets').valeur;
   flux.attendre('PONCTUATION', ':', 'deux-points après le nom de la page, puis les étapes du test en dessous, décalées');
   const etapes: EtapeTest[] = [];
@@ -38,6 +54,26 @@ export function analyserTest(flux: FluxTokens): CasTest {
 }
 
 const chaine = (flux: FluxTokens, description: string) => flux.attendre('CHAINE', undefined, description).valeur;
+
+/** « verifier que double(2) vaut 4 », « verifier que retirer(10, 30) refuse "Solde insuffisant" ». */
+function analyserVerification(flux: FluxTokens, expression: (f: FluxTokens) => Expression): EtapeTest {
+  const debut = flux.actuel();
+  if (!est(debut, 'verifier') || !est(flux.regarder(1), 'que')) {
+    throw new ErreurSyntaxique('un essai de fonctions vérifie une valeur : verifier que double(2) vaut 4, ou verifier que retirer(10, 30) refuse "Solde insuffisant".', debut.ligne);
+  }
+  flux.avancer();
+  flux.avancer();
+  const valeur = expression(flux);
+  if (est(flux.actuel(), 'vaut')) {
+    flux.avancer();
+    return { type: 'VerifierValeur', valeur, attendu: expression(flux), ligne: debut.ligne };
+  }
+  if (est(flux.actuel(), 'refuse')) {
+    flux.avancer();
+    return { type: 'VerifierRefus', valeur, message: chaine(flux, 'le message attendu entre guillemets (refuse "Solde insuffisant")'), ligne: debut.ligne };
+  }
+  throw new ErreurSyntaxique('après la valeur, écrivez « vaut » et la valeur attendue (vaut 4), ou « refuse » et le message attendu.', flux.actuel().ligne);
+}
 
 function analyserEtape(flux: FluxTokens): EtapeTest {
   const debut = flux.actuel();

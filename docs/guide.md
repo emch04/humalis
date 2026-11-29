@@ -2090,6 +2090,110 @@ page "compte" :
 Sans `essayer`, c'est une erreur de l'application, comme une position hors de la liste ; un
 programme s'arrête avec le code 1 et écrit le message.
 
+### Attendre, et faire plusieurs choses en même temps
+
+Dans un événement ou un programme, `attendre 2 secondes` fait patienter la suite. Les lignes
+d'un bloc `en meme temps :` sont lancées ensemble, et la suite attend qu'elles soient toutes
+finies : deux requêtes, par exemple, ne s'attendent pas l'une l'autre.
+
+```humalis
+page "accueil" :
+    titre "Préparation"
+    variable etat = "Prêt."
+    variable petits = 0
+    variable grands = 0
+    texte etat
+    bouton "Préparer"
+    quand l'utilisateur clique sur "Préparer" :
+        attendre 1 seconde
+        en meme temps :
+            changer petits par 10
+            changer grands par 1000
+        changer etat par "Fini."
+```
+
+### Un type à plusieurs formes
+
+Sous `type forme :`, chaque ligne `cercle avec rayon : nombre` est une forme, avec ses champs ; une
+forme sans champ s'écrit seule (`point`). `cercle avec rayon 2` crée une valeur, et `selon` la traite
+cas par cas : dans `cas cercle :`, ses champs se lisent. Sans `sinon :`, chaque forme a son cas, et le
+compilateur dit celle qui manque.
+
+```humalis
+type forme :
+    cercle avec rayon : nombre
+    rectangle avec largeur : nombre et hauteur : nombre
+    point
+
+fonction aire avec f (forme) rend nombre :
+    selon f :
+        cas cercle :
+            rendre pi * f.rayon * f.rayon
+        cas rectangle :
+            rendre f.largeur * f.hauteur
+        cas point :
+            rendre 0
+
+page "formes" :
+    titre "Formes"
+    variable figures = [cercle avec rayon 2, rectangle avec largeur 3 et hauteur 4, point]
+    calcul aires = transformer figures avec aire
+    texte "{joindre aires avec ", "}"
+```
+
+`f.forme` donne le nom de la forme d'une valeur.
+
+### Les nombres, les dates et les motifs
+
+```humalis
+page "outils" :
+    titre "Outils"
+    variable jour = "2026-07-14"
+    variable commande = "Commande 12, puis 345"
+    texte "{puissance de 2 par 10}, {valeur absolue de -4}, {arrondi inferieur de 3,7}, {arrondi superieur de 3,2}"
+    texte "{sinus de (pi / 2)}, {cosinus de 0}, {hasard entre 1 et 6 avec la graine 42}"
+    texte "Le {jour du mois de jour}/{mois de jour}/{annee de jour} est un {jour de la semaine de jour}."
+    texte "{joindre (trouver le motif "[0-9]+" dans commande) avec " et "}"
+    texte "{remplacer le motif "([0-9]+)" par "n° $1" dans commande}"
+```
+
+- `hasard entre 1 et 6 avec la graine 42` donne la même suite à chaque lancement, la même sur chaque
+  cible : pour un jeu qu'on rejoue, ou un essai.
+- Les dates s'écrivent AAAA-MM-JJ ; `jour de la semaine de d` donne « lundi »… « dimanche ».
+- Les motifs sont des expressions régulières, écrites comme en JavaScript : `si t correspond au motif
+  "^[0-9]+$" :`, `trouver le motif … dans t`, `remplacer le motif … par … dans t` (`$1` reprend le
+  premier groupe).
+
+### Les essais de fonctions
+
+`test "…" :`, sans page, essaie des fonctions : `verifier que double(2) vaut 4` compare une valeur
+(les listes et les fiches aussi), et `verifier que retirer(10, 30) refuse "Solde insuffisant"` attend
+une erreur dont le message contient ce texte. `humalis tester` les lance avec Node, sans navigateur,
+à côté des essais de pages.
+
+```humalis
+fonction retirer avec solde (nombre) et montant (nombre) rend nombre :
+    si montant est superieur a solde :
+        refuser "Solde insuffisant"
+    rendre solde - montant
+
+test "le retrait" :
+    verifier que retirer(50, 20) vaut 30
+    verifier que retirer(10, 30) refuse "Solde insuffisant"
+
+page "compte" :
+    titre "Compte"
+```
+
+### Les paquets
+
+Un paquet Humalis rassemble des fonctions et des types pour plusieurs projets. `humalis paquet
+nouveau dates-fr` crée `paquets/dates-fr/`, avec `paquet.humalis` (qui commence par `paquet
+"dates-fr" version "1.0.0"`), un `package.json` pour le publier sur npm, et son mode d'emploi.
+Un projet s'en sert avec `utiliser paquet "dates-fr"` : Humalis le cherche dans `paquets/` à côté du
+projet, puis dans `node_modules/` (après `npm install dates-fr`). `humalis tester paquets/dates-fr`
+lance ses essais.
+
 ---
 
 ## 14. Les événements
@@ -5171,6 +5275,7 @@ Les autres étapes : `remplir champ "email" avec "…"`, `aller vers "panier"`,
 | Commande | Rôle |
 |---|---|
 | `humalis nouveau <nom>` | crée un projet |
+| `humalis paquet nouveau <nom>` | crée un paquet Humalis dans `paquets/<nom>/` |
 | `humalis --version` | affiche la version installée (`humalis --aide` : le mode d'emploi) |
 | `humalis developper` | lance le site et le recompile à chaque enregistrement |
 | `humalis lancer <fichier>` | fait tourner un fichier tout de suite, en mémoire, avec tous ses services, sans rien installer |
@@ -5330,6 +5435,22 @@ humalis lancer mots.humalis -- texte.txt     # tout de suite, sans rien écrire
 Un programme sait calculer (variables, conditions, boucles, fonctions, listes, texte, JSON,
 dictionnaires), afficher, lire et écrire des fichiers. Les pages, les requêtes et le serveur ne s'y
 écrivent pas encore : le compilateur le dit, avec la ligne.
+
+Un programme envoie aussi des requêtes vers une adresse complète (`envoyer requete vers
+"https://…" dans reponse`), attend (`attendre`, `en meme temps :`), et lit la machine :
+`fichiers du dossier "notes"`, `si le fichier "config.json" existe :`, `environnement "PORT"`,
+`creer le dossier "x"`, `supprimer le fichier "x"`, et `lancer la commande "git" avec ["status"]
+dans resultat` (sans shell ; `resultat.sortie`, `resultat.erreur`, `resultat.code`).
+
+```humalis
+programme :
+    pour chaque nom dans fichiers du dossier "." :
+        afficher nom
+    calcul port = environnement "PORT"
+    creer le dossier "sauvegardes"
+    lancer la commande "git" avec ["status", "--short"] dans resultat
+    afficher resultat.sortie
+```
 
 ---
 

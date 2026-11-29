@@ -176,6 +176,11 @@ function lectures(actions: Action[], declarees = new Set<string>(), lues = new S
 
 /** Le générateur du site statique, avec ce qui est propre au terminal. */
 class GenerateurProgramme extends GenerateurPage {
+  /** Le contexte des valeurs, pour écrire celles des essais de fonctions. */
+  contexteDesEssais() {
+    return this.contexte;
+  }
+
   /** Une requête lève son erreur elle-même : « essayer » est un « try » ordinaire. */
   protected override requetesDirectes = true;
 
@@ -291,4 +296,52 @@ erreur l'arrête (le message est écrit sur la sortie d'erreur).
     ['programme.mjs', code],
     ['LISEZMOI.md', lisezmoi],
   ]);
+}
+
+/**
+ * « test "double" : » : les essais de fonctions, en un script Node. Chaque vérification écrit une ligne JSON
+ * (essai, ligne, réussie, message) ; une valeur attendue est comparée en JSON (les listes et les fiches aussi).
+ */
+export function genererEssais(application: Application, options: { nom: string; source: string }): string {
+  const vide: ComposantHumalis = { nom: 'essais', etat: [], calculs: [], vue: [], gestionnaires: [], parametres: [], ligne: 0 };
+  const site: ContexteSite = { partages: [], cle: `humalis:${options.nom}`, fichiers: new Map(), composants: new Map() };
+  const generateur = new GenerateurProgramme(vide, site, '', []);
+  const fonctions = application.fonctions.map((f) => generateur.fonctionGlobale(f)).join('\n');
+  const x = (v: Parameters<typeof expressionJs>[0]) => expressionJs(v, generateur.contexteDesEssais());
+  const verifications = (application.essais ?? []).flatMap((essai) =>
+    essai.verifications.map((v) => `verifierHumalis(${JSON.stringify(essai.nom)}, ${v.ligne}, () => ${x(v.valeur)}, ${v.attendu ? `() => ${x(v.attendu)}` : 'undefined'}, ${v.refus !== undefined ? JSON.stringify(v.refus) : 'undefined'});`),
+  );
+  return `// Produit par Humalis depuis ${options.source} : les essais de fonctions (humalis tester).
+import { readFileSync, writeFileSync, appendFileSync, readdirSync, existsSync, mkdirSync, unlinkSync } from 'node:fs';
+import { spawnSync } from 'node:child_process';
+
+${sansRetrait(FORMAT_JS)}${sansRetrait(TAILLE_JS)}${sansRetrait(DATES_JS)}${sansRetrait(FORMES_TEXTE_JS)}
+${sansRetrait(LISTES_JS)}${sansRetrait(GENERALISTE_JS)}${PROGRAMME_JS}
+${fonctions}
+
+/** Une vérification : la valeur obtenue, comparée en JSON à l'attendue ; ou une erreur dont le message contient le refus. */
+function verifierHumalis(essai, ligne, calcul, attendu, refus) {
+  const ecrire = (reussie, message) => console.log(JSON.stringify({ essai, ligne, reussie, message }));
+  let obtenu;
+  try {
+    obtenu = calcul();
+  } catch (erreur) {
+    const raison = erreur instanceof Error ? erreur.message : String(erreur);
+    if (refus === undefined) return ecrire(false, \`erreur : \${raison}\`);
+    return raison.includes(refus) ? ecrire(true, \`refuse « \${refus} »\`) : ecrire(false, \`le refus attendu contient « \${refus} », le message est « \${raison} »\`);
+  }
+  if (refus !== undefined) return ecrire(false, \`le refus « \${refus} » est attendu, la valeur est \${enJsonHumalis(obtenu)}\`);
+  let voulu;
+  try {
+    voulu = attendu();
+  } catch (erreur) {
+    return ecrire(false, \`la valeur attendue n'a pas pu être calculée : \${erreur instanceof Error ? erreur.message : erreur}\`);
+  }
+  const a = enJsonHumalis(voulu);
+  const o = enJsonHumalis(obtenu);
+  return a === o ? ecrire(true, \`vaut \${o}\`) : ecrire(false, \`attendu \${a}, obtenu \${o}\`);
+}
+
+${verifications.join('\n')}
+`;
 }

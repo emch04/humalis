@@ -57,6 +57,10 @@ export interface Programme {
   programme?: { corps: Instruction[]; ligne: number };
   /** « type point : » : les types déclarés en haut du fichier. */
   typesDeclares?: DeclarationType[];
+  /** « paquet "dates-fr" version "1.0.0" » : ce fichier est le point d'entrée d'un paquet Humalis. */
+  paquet?: { nom: string; version: string; ligne: number };
+  /** « utiliser paquet "dates-fr" » : les paquets Humalis dont ce fichier se sert. */
+  paquetsHumalis?: { nom: string; ligne: number }[];
   /** Les noms des fonctions d'actions (sans « rendre ») : leurs appels sont déjà dépliés. */
   fonctionsActions?: string[];
   /** Ces fonctions telles qu'elles sont écrites : leurs appels sont dépliés, l'éditeur lit encore leur corps. */
@@ -85,12 +89,17 @@ export interface Programme {
 export interface CasTest {
   type: 'Test';
   nom: string;
-  page: string;
+  /** La page visitée ; absente pour un essai de fonctions (« test "double" : »), lancé par Node. */
+  page?: string;
   etapes: EtapeTest[];
   ligne: number;
 }
 
 export type EtapeTest =
+  /** Un essai de fonctions : « verifier que double(2) vaut 4 ». */
+  | { type: 'VerifierValeur'; valeur: Expression; attendu: Expression; ligne: number }
+  /** « verifier que retirer(10, 30) refuse "Solde insuffisant" » : une erreur dont le message contient ce texte. */
+  | { type: 'VerifierRefus'; valeur: Expression; message: string; ligne: number }
   | { type: 'Cliquer'; cible: string; ligne: number }
   | { type: 'RemplirChamp'; cible: string; valeur: string; ligne: number }
   | { type: 'AllerVers'; cible: string; ligne: number }
@@ -125,6 +134,11 @@ export interface DeclarationType {
   type: 'DeclarationType';
   nom: string;
   champs: { nom: string; type: TypeAnnote; ligne: number }[];
+  /**
+   * Un type à plusieurs formes : « cercle avec rayon : nombre », une ligne par forme (`champs` est alors vide). Une
+   * valeur est d'une seule forme ; « selon f : cas cercle : … » la traite cas par cas.
+   */
+  formes?: { nom: string; champs: { nom: string; type: TypeAnnote; ligne: number }[]; ligne: number }[];
   ligne: number;
 }
 
@@ -2039,7 +2053,13 @@ export interface OperationGeneraliste {
 export type OperationGeneralisteNom =
   | 'decouper' | 'joindre' | 'caracteres' | 'place' | 'sansEspaces' | 'enNombre'
   | 'lireJson' | 'enJson'
-  | 'dictionnaireVide' | 'valeurDans' | 'cles' | 'aLaCle';
+  | 'dictionnaireVide' | 'valeurDans' | 'cles' | 'aLaCle'
+  // Les nombres : « puissance de a par b », « valeur absolue de x », « arrondi inferieur de x »… ; « hasard entre … avec la graine g ».
+  | 'puissance' | 'valeurAbsolue' | 'arrondiInferieur' | 'arrondiSuperieur' | 'sinus' | 'cosinus' | 'pi' | 'hasardGraine'
+  // Les dates : « annee de d », « mois de d », « jour du mois de d », « jour de la semaine de d ».
+  | 'annee' | 'mois' | 'jourDuMois' | 'jourDeLaSemaine'
+  // Les motifs : « t correspond au motif "…" », « trouver le motif "…" dans t », « remplacer le motif "…" par "…" dans t ».
+  | 'correspond' | 'trouverMotif' | 'remplacerMotif';
 
 /** « moyenne de notes », « somme de panier.prix », « minimum de … », « maximum de … ». */
 export interface Agregat {

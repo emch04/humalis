@@ -57,17 +57,33 @@ export function situer(diagnostic: Diagnostic, fichiers: string[] = []): Diagnos
  * Les noms des types déclarés (« type article : », en début de ligne) dans un fichier et dans tous ceux qu'il utilise
  * (« utiliser fichier "…" »), lus avant la grammaire : un type sert dans un fichier avant d'être lu dans un autre.
  */
-function typesDesFichiers(chemin: string, source: string, lire: Lecteur, vus = new Set<string>()): string[] {
+function typesDesFichiers(chemin: string, source: string, lire: Lecteur, vus = new Set<string>(), racine = dossier(chemin)): string[] {
   if (vus.has(chemin)) return [];
   vus.add(chemin);
   const noms = [...source.matchAll(/^type\s+([\p{L}_][\p{L}\p{N}_]*)\s*:/gmu)].map((m) => m[1]!);
+  // Les formes d'un type (« cercle avec rayon : nombre », décalées sous « type forme : »).
+  for (const bloc of source.matchAll(/^type\s+[\p{L}_][\p{L}\p{N}_]*\s*:[^\n]*\n((?:[ \t]+[^\n]*\n?)*)/gmu)) {
+    for (const ligne of bloc[1]!.matchAll(/^[ \t]+([\p{L}_][\p{L}\p{N}_]*)\s+avec\s/gmu)) noms.push(ligne[1]!);
+  }
   for (const m of source.matchAll(/^utiliser\s+fichier\s+"([^"]+)"/gm)) {
     const cible = joindre(dossier(chemin), m[1]!);
     const texte = lire(cible);
-    if (texte !== undefined) noms.push(...typesDesFichiers(cible, texte, lire, vus));
+    if (texte !== undefined) noms.push(...typesDesFichiers(cible, texte, lire, vus, racine));
+  }
+  // Les types d'un paquet servent aussi dans le projet qui l'utilise.
+  for (const m of source.matchAll(/^utiliser\s+paquet\s+"([^"]+)"/gm)) {
+    for (const cible of [joindre(racine, `paquets/${m[1]}/paquet.humalis`), joindre(racine, `node_modules/${m[1]}/paquet.humalis`)]) {
+      const texte = lire(cible);
+      if (texte === undefined) continue;
+      noms.push(...typesDesFichiers(cible, texte, lire, vus, racine));
+      break;
+    }
   }
   return noms;
 }
+
+/** Un nom de paquet : comme sur npm (minuscules, chiffres, tirets, points ; « @groupe/nom » aussi). */
+const NOM_DE_PAQUET = /^(?:@[a-z0-9][a-z0-9._-]*\/)?[a-z0-9][a-z0-9._-]*$/;
 
 /** VS Code, le site et la commande placent la ligne eux-mêmes. */
 const sansPrefixe = (message: string) => message.replace(/^Ligne \d+ : /, '');
@@ -152,6 +168,31 @@ export function compilerProjet(principal: string | undefined, lire: Lecteur, sou
           message: `le fichier « ${utilise.chemin} » est introuvable (cherché à côté de ${aCote}, sous ${cible}).`,
           ligne: utilise.ligne,
         });
+        continue;
+      }
+      charger(cible, texte);
+    }
+    // « utiliser paquet "dates-fr" » : paquets/dates-fr/paquet.humalis à côté du projet, sinon node_modules/dates-fr/.
+    for (const paquet of programme.paquetsHumalis ?? []) {
+      if (!NOM_DE_PAQUET.test(paquet.nom)) {
+        diagnostics.push({ gravite: 'erreur', ligne: paquet.ligne, message: `« ${paquet.nom} » n'est pas un nom de paquet : des minuscules, des chiffres et des tirets (« dates-fr »), comme sur npm.` });
+        continue;
+      }
+      const places = [joindre(base, `paquets/${paquet.nom}/paquet.humalis`), joindre(base, `node_modules/${paquet.nom}/paquet.humalis`)];
+      const cible = places.find((p) => vus.has(p)) ?? places.find((p) => lire(p) !== undefined);
+      if (cible === undefined) {
+        diagnostics.push({ gravite: 'erreur', ligne: paquet.ligne, message: `le paquet « ${paquet.nom} » est introuvable (cherché dans paquets/${paquet.nom}/ et node_modules/${paquet.nom}/, fichier paquet.humalis). Pour en créer un : humalis paquet nouveau ${paquet.nom}.` });
+        continue;
+      }
+      if (vus.has(cible)) continue;
+      const texte = lire(cible)!;
+      const entete = /^paquet\s+"([^"]+)"\s+version\s+"([^"]+)"/m.exec(texte);
+      if (!entete) {
+        diagnostics.push({ gravite: 'erreur', ligne: paquet.ligne, message: `${nomDe(cible)} n'est pas un paquet Humalis : sa première déclaration est « paquet "${paquet.nom}" version "1.0.0" ».` });
+        continue;
+      }
+      if (entete[1] !== paquet.nom) {
+        diagnostics.push({ gravite: 'erreur', ligne: paquet.ligne, message: `${nomDe(cible)} déclare le paquet « ${entete[1]} », pas « ${paquet.nom} ».` });
         continue;
       }
       charger(cible, texte);

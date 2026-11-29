@@ -35,7 +35,7 @@ import { pourLaCible } from './ri/plateforme.js';
 import { gestionnairesDuProgramme, contientAction } from './cibles/web/interactions.js';
 import type { Application } from './ri/types.js';
 import { etatDesPacks, verifierProjet, ErreurPackageJson } from './packs.js';
-import { creerProjet } from './outils/nouveau.js';
+import { creerPaquet, creerProjet } from './outils/nouveau.js';
 import { formaterSource } from './outils/formatage.js';
 import { developper, trouverPrincipal } from './outils/developpement.js';
 import { lancer, listerFichiers } from './machine/lancer.js';
@@ -47,6 +47,7 @@ import { reponseSimple } from './outils/version.js';
 const AIDE = `Utilisation :
   humalis --version
   humalis nouveau <nom>
+  humalis paquet nouveau <nom>
   humalis formater <fichier.humalis> [--verifier]
   humalis developper [<fichier.humalis>] [--port <nombre>]
   humalis lancer [<fichier.humalis>] [--port <nombre>] [--ouvrir]
@@ -1143,6 +1144,15 @@ function principal(tous: string[]): number | Promise<number> {
     try {
       const dossier = creerProjet(process.cwd(), chemin);
       console.log(`Projet créé dans « ${dossier} ».\ncd ${chemin}\nhumalis developper\nhumalis tester`);
+      return 0;
+    } catch (erreur) { console.error((erreur as Error).message); return 1; }
+  }
+  // « humalis paquet nouveau dates-fr » : un paquet Humalis dans paquets/, prêt à « utiliser paquet ».
+  if (commande === 'paquet') {
+    if (chemin !== 'nouveau' || arguments_.length !== 3) { console.error(AIDE); return 2; }
+    try {
+      const dossier = creerPaquet(process.cwd(), arguments_[2]!);
+      console.log(`Paquet créé dans « ${dossier} ».\nDans un projet : utiliser paquet "${arguments_[2]}"`);
       return 0;
     } catch (erreur) { console.error((erreur as Error).message); return 1; }
   }

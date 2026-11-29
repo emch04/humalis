@@ -493,6 +493,69 @@ public static class V
         return new Liste(tries.Select(t => t.e));
     }
 
+    // ─── Les nombres, les dates et les motifs ───────────────────────────
+
+    public static double Puissance(object? b, object? e) => Math.Pow(N(b), N(e));
+    public static double ValeurAbsolue(object? n) => Math.Abs(N(n));
+    public static double ArrondiInferieur(object? n) => Math.Floor(N(n));
+    public static double ArrondiSuperieur(object? n) => Math.Ceiling(N(n));
+    public static double Sinus(object? n) => Math.Sin(N(n));
+    public static double Cosinus(object? n) => Math.Cos(N(n));
+    public static double Pi() => Math.PI;
+
+    /// L'état de chaque graine : « hasard entre 1 et 6 avec la graine 42 » donne la même suite à chaque lancement.
+    static readonly Dictionary<uint, uint> Graines = new();
+
+    /// Le tirage suivant de la graine (mulberry32, le même calcul en 32 bits que sur les autres cibles), bornes comprises.
+    public static double HasardGraine(object? minimum, object? maximum, object? graine)
+    {
+        var bas = Math.Floor(N(minimum) + 0.5);
+        var haut = Math.Floor(N(maximum) + 0.5);
+        var g = N(graine);
+        var cle = double.IsFinite(g) ? unchecked((uint)(long)Math.Truncate(g)) : 0u;
+        var etat = Graines.TryGetValue(cle, out var lu) ? lu : cle;
+        etat = unchecked(etat + 0x6D2B79F5u);
+        Graines[cle] = etat;
+        var t = etat;
+        unchecked
+        {
+            t = (t ^ (t >> 15)) * (t | 1u);
+            t ^= t + ((t ^ (t >> 7)) * (t | 61u));
+        }
+        var tirage = (t ^ (t >> 14)) / 4294967296.0;
+        return haut < bas ? bas : bas + Math.Floor(tirage * (haut - bas + 1));
+    }
+
+    /// L'année, le mois et le jour d'une date (AAAA-MM-JJ, une heure peut suivre).
+    static (int, int, int) DateLue(string mot, object? date)
+    {
+        var m = System.Text.RegularExpressions.Regex.Match(T(date), "^(\\d{4})-(\\d{2})-(\\d{2})");
+        if (!m.Success) throw new ArgumentException($"« {mot} » lit une date (AAAA-MM-JJ) ; {Extrait(date)} n'en est pas une.");
+        return (int.Parse(m.Groups[1].Value), int.Parse(m.Groups[2].Value), int.Parse(m.Groups[3].Value));
+    }
+
+    public static double AnneeDe(object? date) => DateLue("annee de", date).Item1;
+    public static double MoisDe(object? date) => DateLue("mois de", date).Item2;
+    public static double JourDuMoisDe(object? date) => DateLue("jour du mois de", date).Item3;
+
+    /// « jour de la semaine de d » : « lundi »… « dimanche ».
+    public static string JourDeLaSemaine(object? date)
+    {
+        var (a, m, j) = DateLue("jour de la semaine de", date);
+        return new[] { "dimanche", "lundi", "mardi", "mercredi", "jeudi", "vendredi", "samedi" }[(int)new DateTime(a, m, j).DayOfWeek];
+    }
+
+    /// Un motif (expression régulière) ; les motifs de JavaScript courants s'écrivent de la même façon ici.
+    static System.Text.RegularExpressions.Regex MotifLu(string mot, object? motif)
+    {
+        try { return new System.Text.RegularExpressions.Regex(T(motif)); }
+        catch (ArgumentException) { throw new ArgumentException($"« {mot} » : le motif « {Extrait(motif)} » n'est pas valide."); }
+    }
+
+    public static bool Correspond(object? texte, object? motif) => MotifLu("correspond au motif", motif).IsMatch(T(texte));
+    public static Liste TrouverMotif(object? motif, object? texte) => new(MotifLu("trouver le motif", motif).Matches(T(texte)).Select(m => (object?)m.Value).ToList());
+    public static string RemplacerMotif(object? motif, object? par, object? texte) => MotifLu("remplacer le motif", motif).Replace(T(texte), T(par));
+
     /// « f(x) », f étant une valeur reçue : elle doit être une fonction, qui reçoit autant de valeurs qu'on lui en donne.
     public static object? Appeler(string nom, object? f, params object?[] valeurs)
     {

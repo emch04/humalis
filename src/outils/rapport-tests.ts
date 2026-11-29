@@ -3,6 +3,7 @@ import type { EtapeTest } from '../parser/ast.js';
 import type { ResultatVerification } from './tests-web.js';
 
 export function libelleEtape(etape: EtapeTest): string {
+  if (etape.type === 'VerifierValeur' || etape.type === 'VerifierRefus') return `verifier que … (ligne ${etape.ligne})`;
   const cible = `"${etape.cible}"`;
   switch (etape.type) {
     case 'Cliquer': return `cliquer sur ${cible}`;
@@ -18,6 +19,8 @@ export function libelleEtape(etape: EtapeTest): string {
 export function messageEchec(etape: EtapeTest, erreur: Error, obtenu?: string, detail = false): string {
   let message: string;
   switch (etape.type) {
+    case 'VerifierValeur':
+    case 'VerifierRefus': message = erreur.message; break;
     case 'Cliquer': message = `le bouton ou lien « ${etape.cible} » est introuvable (attendu 5 secondes)`; break;
     case 'RemplirChamp': message = `le champ « ${etape.cible} » est introuvable (attendu 5 secondes)`; break;
     case 'AllerVers': message = `la page « ${etape.cible} » ne s’est pas chargée (attendu 5 secondes)`; break;

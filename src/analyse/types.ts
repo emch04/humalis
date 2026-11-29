@@ -15,7 +15,19 @@ export type TypeValeur =
    * `recursif` : un renvoi au type déclaré `modele` depuis l'un de ses champs (« enfants : liste de noeuds ») ; ses
    * champs sont ceux du type déclaré, lus par son nom (aucune boucle dans les objets).
    */
-  | { genre: 'fiche'; champs: { nom: string; type: TypeValeur; date?: true }[]; fichier?: string; modele?: string; recursif?: true }
+  | {
+      genre: 'fiche';
+      champs: { nom: string; type: TypeValeur; date?: true }[];
+      fichier?: string;
+      modele?: string;
+      recursif?: true;
+      /**
+       * Un type à plusieurs formes : chacune avec ses champs ; `champs` les réunit tous, plus « forme » (le nom de la
+       * forme de la valeur). `forme` : la forme connue de cette valeur (« cercle avec … », ou dans « cas cercle »).
+       */
+      formes?: { nom: string; champs: { nom: string; type: TypeValeur; date?: true }[] }[];
+      forme?: string;
+    }
   /**
    * Une fonction passée comme valeur : « double », « (n donne n * 2) ». `parametres` absent : on ne sait pas
    * combien de valeurs elle reçoit (« avec f (fonction) »).

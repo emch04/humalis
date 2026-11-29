@@ -40,7 +40,8 @@ export function typeTS(type: TypeValeur): string {
       return pascal(type.nom);
     case 'fiche':
       // Un renvoi d'un type à lui-même (« enfants : liste de noeuds ») : TypeScript n'en connaît pas les champs ici.
-      if (type.recursif) return 'any';
+      // Un type à plusieurs formes : les champs d'une forme n'existent pas sur une autre.
+      if (type.recursif || type.formes) return 'any';
       return `{ ${type.champs.map((c) => `${camel(c.nom)}: ${typeTS(c.type)}`).join('; ')} }`;
     // Une fonction passée comme valeur : elle reçoit et rend des valeurs que TypeScript ne peut pas toujours connaître.
     case 'fonction':

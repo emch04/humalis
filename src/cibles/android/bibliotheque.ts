@@ -383,6 +383,61 @@ fun trier(l: Any?, champ: String?, decroissant: Boolean, parNombre: Boolean): Li
     return liste(l).sortedWith(if (decroissant) ordre.reversed() else ordre)
 }
 
+// ─── Les nombres, les dates et les motifs ────────────────────────────────
+
+fun puissanceHumalis(base: Any?, exposant: Any?): Double = Math.pow(nombre(base), nombre(exposant))
+fun valeurAbsolueHumalis(n: Any?): Double = Math.abs(nombre(n))
+fun arrondiInferieurHumalis(n: Any?): Double = Math.floor(nombre(n))
+fun arrondiSuperieurHumalis(n: Any?): Double = Math.ceil(nombre(n))
+fun sinusHumalis(n: Any?): Double = Math.sin(nombre(n))
+fun cosinusHumalis(n: Any?): Double = Math.cos(nombre(n))
+fun piHumalis(): Double = Math.PI
+
+/** L'état de chaque graine : « hasard entre 1 et 6 avec la graine 42 » donne la même suite à chaque lancement. */
+private val grainesHumalis = HashMap<Int, Int>()
+
+/** Le tirage suivant de la graine (mulberry32, le même calcul en 32 bits que sur les autres cibles), bornes comprises. */
+fun hasardGraineHumalis(minimum: Any?, maximum: Any?, graine: Any?): Double {
+    val bas = Math.floor(nombre(minimum) + 0.5)
+    val haut = Math.floor(nombre(maximum) + 0.5)
+    val g = nombre(graine)
+    val cle = if (g.isFinite()) g.toLong().toInt() else 0
+    var etat = grainesHumalis[cle] ?: cle
+    etat += 0x6D2B79F5
+    grainesHumalis[cle] = etat
+    var t = etat
+    t = (t xor (t ushr 15)) * (t or 1)
+    t = t xor (t + ((t xor (t ushr 7)) * (t or 61)))
+    val tirage = ((t xor (t ushr 14)).toLong() and 0xFFFFFFFFL).toDouble() / 4294967296.0
+    return if (haut < bas) bas else bas + Math.floor(tirage * (haut - bas + 1))
+}
+
+/** L'année, le mois et le jour d'une date (AAAA-MM-JJ, une heure peut suivre). */
+private fun dateLueHumalis(mot: String, date: Any?): IntArray {
+    val m = Regex("^(\\d{4})-(\\d{2})-(\\d{2})").find(texte(date))
+        ?: throw IllegalArgumentException("« $mot » lit une date (AAAA-MM-JJ) ; #{extraitHumalis(date)} n'en est pas une.")
+    return intArrayOf(m.groupValues[1].toInt(), m.groupValues[2].toInt(), m.groupValues[3].toInt())
+}
+
+fun anneeHumalis(date: Any?): Double = dateLueHumalis("annee de", date)[0].toDouble()
+fun moisHumalis(date: Any?): Double = dateLueHumalis("mois de", date)[1].toDouble()
+fun jourDuMoisHumalis(date: Any?): Double = dateLueHumalis("jour du mois de", date)[2].toDouble()
+
+/** « jour de la semaine de d » : « lundi »… « dimanche ». */
+fun jourDeLaSemaineHumalis(date: Any?): String {
+    val (a, m, j) = dateLueHumalis("jour de la semaine de", date).let { Triple(it[0], it[1], it[2]) }
+    val calendrier = java.util.Calendar.getInstance(java.util.TimeZone.getTimeZone("UTC")).apply { clear(); set(a, m - 1, j) }
+    return listOf("dimanche", "lundi", "mardi", "mercredi", "jeudi", "vendredi", "samedi")[calendrier.get(java.util.Calendar.DAY_OF_WEEK) - 1]
+}
+
+/** Un motif (expression régulière) ; les motifs de JavaScript courants s'écrivent de la même façon ici. */
+private fun motifLuHumalis(mot: String, motif: Any?): Regex =
+    try { Regex(texte(motif)) } catch (erreur: Exception) { throw IllegalArgumentException("« $mot » : le motif « #{extraitHumalis(motif)} » n'est pas valide.") }
+
+fun correspondHumalis(t: Any?, motif: Any?): Boolean = motifLuHumalis("correspond au motif", motif).containsMatchIn(texte(t))
+fun trouverMotifHumalis(motif: Any?, t: Any?): List<Any?> = motifLuHumalis("trouver le motif", motif).findAll(texte(t)).map { it.value }.toList()
+fun remplacerMotifHumalis(motif: Any?, par: Any?, t: Any?): String = motifLuHumalis("remplacer le motif", motif).replace(texte(t), texte(par))
+
 /** Une fonction passée comme valeur (« double », « (n donne n * 2) ») : combien de valeurs elle reçoit, et son calcul. */
 class FonctionHumalis(val nombre: Int, val corps: (List<Any?>) -> Any?) {
     override fun toString(): String = "une fonction"
