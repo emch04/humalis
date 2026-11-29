@@ -1,5 +1,5 @@
 {
-  "date": "2026-11-29 15:34",
+  "date": "2026-11-29 16:09",
   "rapide": false,
   "machine": {
     "processeur": "Apple M4",
@@ -9,7 +9,7 @@
     "architecture": "arm64"
   },
   "versions": {
-    "Humalis": "3.1.0 (commit 74a3c27)",
+    "Humalis": "3.1.0 (commit c9de93d)",
     "Node": "v24.16.0",
     "Python": "Python 3.14.4",
     "Rust": "rustc 1.99.0 (b940084d7 2026-09-28)",
@@ -29,11 +29,11 @@
         "source": "tri/humalis/tri.humalis",
         "lignes": 55,
         "octets_source": 2750,
-        "compilation_s": 0.13502858300125808,
-        "assemblage_s": 0.0531477080003242,
+        "compilation_s": 0.1596215409990691,
+        "assemblage_s": 0.061292124999454245,
         "produit": ".construit/humalis-tri.mjs",
-        "octets_produit": 2728,
-        "octets_ts_produit": 1911,
+        "octets_produit": 3004,
+        "octets_ts_produit": 1926,
         "note": "humalis compile (cible web, moteur Humalis), puis rolldown --minify des fonctions, comme un site construit ; il faut Node pour l'exécuter"
       },
       "JavaScript": {
@@ -58,7 +58,7 @@
         "source": "tri/rust/tri.rs",
         "lignes": 69,
         "octets_source": 2401,
-        "compilation_s": 0.18618337500083726,
+        "compilation_s": 0.22072750000006636,
         "produit": "rust-tri",
         "octets_produit": 512392,
         "note": "rustc -C opt-level=3 (le réglage de cargo --release)"
@@ -67,8 +67,8 @@
         "source": "tri/go/tri.go",
         "lignes": 79,
         "octets_source": 1809,
-        "compilation_s": 1.3900197920011124,
-        "compilation_cache_s": 0.03700445800132002,
+        "compilation_s": 1.7581729169978644,
+        "compilation_cache_s": 0.044138583001767984,
         "produit": "go-tri",
         "octets_produit": 2482098,
         "note": "go build ; à froid (cache vidé, la bibliothèque standard est recompilée) et cache rempli"
@@ -77,7 +77,7 @@
         "source": "tri/cpp/tri.cpp",
         "lignes": 56,
         "octets_source": 2738,
-        "compilation_s": 0.4164097499997297,
+        "compilation_s": 0.48901529199793003,
         "produit": "cpp-tri",
         "octets_produit": 36808,
         "note": "clang++ -std=c++20 -O3"
@@ -88,8 +88,8 @@
         "source": "fib/humalis/fib.humalis",
         "lignes": 6,
         "octets_source": 220,
-        "compilation_s": 0.13315795900052763,
-        "assemblage_s": 0.053652708000299754,
+        "compilation_s": 0.15374862500175368,
+        "assemblage_s": 0.060019624997948995,
         "produit": ".construit/humalis-fib.mjs",
         "octets_produit": 58,
         "octets_ts_produit": 172,
@@ -117,7 +117,7 @@
         "source": "fib/rust/fib.rs",
         "lignes": 14,
         "octets_source": 423,
-        "compilation_s": 0.09768279099807842,
+        "compilation_s": 0.11104670799977612,
         "produit": "rust-fib",
         "octets_produit": 510456,
         "note": "rustc -C opt-level=3 (le réglage de cargo --release)"
@@ -126,8 +126,8 @@
         "source": "fib/go/fib.go",
         "lignes": 20,
         "octets_source": 383,
-        "compilation_s": 1.3886551659998077,
-        "compilation_cache_s": 0.03758079199906206,
+        "compilation_s": 1.6767079170022043,
+        "compilation_cache_s": 0.044396000001142966,
         "produit": "go-fib",
         "octets_produit": 2447074,
         "note": "go build ; à froid (cache vidé, la bibliothèque standard est recompilée) et cache rempli"
@@ -136,7 +136,7 @@
         "source": "fib/cpp/fib.cpp",
         "lignes": 12,
         "octets_source": 590,
-        "compilation_s": 0.3328354169971135,
+        "compilation_s": 0.389619458001107,
         "produit": "cpp-fib",
         "octets_produit": 33608,
         "note": "clang++ -std=c++20 -O3"
@@ -147,8 +147,8 @@
         "source": "arbres/humalis/arbres.humalis",
         "lignes": 22,
         "octets_source": 889,
-        "compilation_s": 0.13761295799849904,
-        "assemblage_s": 0.053305459001421696,
+        "compilation_s": 0.1568958330026362,
+        "assemblage_s": 0.06211004099895945,
         "produit": ".construit/humalis-arbres.mjs",
         "octets_produit": 323,
         "octets_ts_produit": 787,
@@ -176,7 +176,7 @@
         "source": "arbres/rust/arbres.rs",
         "lignes": 40,
         "octets_source": 1246,
-        "compilation_s": 0.1087277090009593,
+        "compilation_s": 0.1214393750015006,
         "produit": "rust-arbres",
         "octets_produit": 510856,
         "note": "rustc -C opt-level=3 (le réglage de cargo --release)"
@@ -185,8 +185,8 @@
         "source": "arbres/go/arbres.go",
         "lignes": 43,
         "octets_source": 891,
-        "compilation_s": 1.426664750000782,
-        "compilation_cache_s": 0.03714558399951784,
+        "compilation_s": 1.6561313749989495,
+        "compilation_cache_s": 0.04468662499857601,
         "produit": "go-arbres",
         "octets_produit": 2447186,
         "note": "go build ; à froid (cache vidé, la bibliothèque standard est recompilée) et cache rempli"
@@ -195,7 +195,7 @@
         "source": "arbres/cpp/arbres.cpp",
         "lignes": 33,
         "octets_source": 1383,
-        "compilation_s": 0.34110375000091153,
+        "compilation_s": 0.36277754199909396,
         "produit": "cpp-arbres",
         "octets_produit": 34008,
         "note": "clang++ -std=c++20 -O3"
@@ -206,11 +206,11 @@
         "source": "spectral/humalis/spectral.humalis",
         "lignes": 34,
         "octets_source": 1367,
-        "compilation_s": 0.13579391700113774,
-        "assemblage_s": 0.05623437500253203,
+        "compilation_s": 0.14648691700131167,
+        "assemblage_s": 0.06260262499927194,
         "produit": ".construit/humalis-spectral.mjs",
-        "octets_produit": 2886,
-        "octets_ts_produit": 1457,
+        "octets_produit": 2788,
+        "octets_ts_produit": 1374,
         "note": "humalis compile (cible web, moteur Humalis), puis rolldown --minify des fonctions, comme un site construit ; il faut Node pour l'exécuter"
       },
       "JavaScript": {
@@ -235,7 +235,7 @@
         "source": "spectral/rust/spectral.rs",
         "lignes": 49,
         "octets_source": 1319,
-        "compilation_s": 0.12787804099934874,
+        "compilation_s": 0.15128145899871015,
         "produit": "rust-spectral",
         "octets_produit": 510512,
         "note": "rustc -C opt-level=3 (le réglage de cargo --release)"
@@ -244,8 +244,8 @@
         "source": "spectral/go/spectral.go",
         "lignes": 59,
         "octets_source": 1169,
-        "compilation_s": 1.4024233340023784,
-        "compilation_cache_s": 0.03829870800109347,
+        "compilation_s": 1.629898792001768,
+        "compilation_cache_s": 0.04183675000240328,
         "produit": "go-spectral",
         "octets_produit": 2447074,
         "note": "go build ; à froid (cache vidé, la bibliothèque standard est recompilée) et cache rempli"
@@ -254,7 +254,7 @@
         "source": "spectral/cpp/spectral.cpp",
         "lignes": 44,
         "octets_source": 1673,
-        "compilation_s": 0.352909291999822,
+        "compilation_s": 0.37229504200149677,
         "produit": "cpp-spectral",
         "octets_produit": 34672,
         "note": "clang++ -std=c++20 -O3"
@@ -265,8 +265,8 @@
         "source": "bonjour/humalis/bonjour.humalis",
         "lignes": 4,
         "octets_source": 147,
-        "compilation_s": 0.13281041699883644,
-        "assemblage_s": 0.05350808300136123,
+        "compilation_s": 0.1370874169988383,
+        "assemblage_s": 0.05387166699802037,
         "produit": ".construit/humalis-bonjour.mjs",
         "octets_produit": 50,
         "octets_ts_produit": 128,
@@ -294,7 +294,7 @@
         "source": "bonjour/rust/bonjour.rs",
         "lignes": 3,
         "octets_source": 39,
-        "compilation_s": 0.0780182499984221,
+        "compilation_s": 0.08056054199914797,
         "produit": "rust-bonjour",
         "octets_produit": 470576,
         "note": "rustc -C opt-level=3 (le réglage de cargo --release)"
@@ -303,8 +303,8 @@
         "source": "bonjour/go/bonjour.go",
         "lignes": 5,
         "octets_source": 68,
-        "compilation_s": 1.4118325839990575,
-        "compilation_cache_s": 0.0378019999989192,
+        "compilation_s": 1.5234391659978428,
+        "compilation_cache_s": 0.03924229099720833,
         "produit": "go-bonjour",
         "octets_produit": 2429714,
         "note": "go build ; à froid (cache vidé, la bibliothèque standard est recompilée) et cache rempli"
@@ -313,7 +313,7 @@
         "source": "bonjour/cpp/bonjour.cpp",
         "lignes": 4,
         "octets_source": 74,
-        "compilation_s": 0.04135641600078088,
+        "compilation_s": 0.042341542000940535,
         "produit": "cpp-bonjour",
         "octets_produit": 33432,
         "note": "clang++ -std=c++20 -O3"
@@ -325,405 +325,405 @@
       "100000": {
         "Humalis": {
           "total_s": {
-            "mediane": 0.04510933399797068,
-            "ecart_type": 0.0010039060588480887,
-            "min": 0.04378091599937761,
-            "max": 0.046976458997960435,
+            "mediane": 0.03342433299985714,
+            "ecart_type": 0.0009511107273073773,
+            "min": 0.03266441699815914,
+            "max": 0.03610245799791301,
             "passages": 11
           },
           "calcul_ms": {
-            "mediane": 13.903,
-            "ecart_type": 0.0536495361328754,
-            "min": 13.859,
-            "max": 14.006,
+            "mediane": 2.595,
+            "ecart_type": 0.017786613965666283,
+            "min": 2.567,
+            "max": 2.625,
             "passages": 11
           },
-          "memoire_max_octets": 60948480,
-          "sortie": "n=100000 somme=145544667 tri_ms=13.998",
+          "memoire_max_octets": 60637184,
+          "sortie": "n=100000 somme=145544667 tri_ms=2.595",
           "somme": 145544667.0
         },
         "JavaScript": {
           "total_s": {
-            "mediane": 0.04398054199918988,
-            "ecart_type": 0.002192948696665274,
-            "min": 0.04335304100095527,
-            "max": 0.0509607079984562,
+            "mediane": 0.0449277500010794,
+            "ecart_type": 0.0007492943978952471,
+            "min": 0.043641500000376254,
+            "max": 0.04576399999859859,
             "passages": 11
           },
           "calcul_ms": {
-            "mediane": 13.798,
-            "ecart_type": 0.3412076680370368,
-            "min": 13.491,
-            "max": 14.799,
+            "mediane": 13.879,
+            "ecart_type": 0.08916277250063478,
+            "min": 13.654,
+            "max": 13.979,
             "passages": 11
           },
-          "memoire_max_octets": 59637760,
-          "sortie": "n=100000 somme=145544667 tri_ms=14.150",
+          "memoire_max_octets": 59555840,
+          "sortie": "n=100000 somme=145544667 tri_ms=13.826",
           "somme": 145544667.0
         },
         "Python": {
           "total_s": {
-            "mediane": 0.03219154199905461,
-            "ecart_type": 0.0003489567959702709,
-            "min": 0.031776499999978114,
-            "max": 0.033046041997295106,
+            "mediane": 0.032662749999872176,
+            "ecart_type": 0.0005166528667032009,
+            "min": 0.03219304099911824,
+            "max": 0.03382149999742978,
             "passages": 11
           },
           "calcul_ms": {
-            "mediane": 8.23,
-            "ecart_type": 0.052069708520929306,
-            "min": 8.145,
-            "max": 8.293,
+            "mediane": 8.243,
+            "ecart_type": 0.12972383253385894,
+            "min": 8.163,
+            "max": 8.616,
             "passages": 11
           },
-          "memoire_max_octets": 19857408,
-          "sortie": "n=100000 somme=145544667 tri_ms=8.243",
+          "memoire_max_octets": 19873792,
+          "sortie": "n=100000 somme=145544667 tri_ms=8.242",
           "somme": 145544667.0
         },
         "Rust": {
           "total_s": {
-            "mediane": 0.005237332999968203,
-            "ecart_type": 0.0017587227157583145,
-            "min": 0.004587125000398373,
-            "max": 0.010168665998207871,
+            "mediane": 0.005555708001338644,
+            "ecart_type": 0.0032504873320815535,
+            "min": 0.004952792001859052,
+            "max": 0.015614167001331225,
             "passages": 11
           },
           "calcul_ms": {
-            "mediane": 0.964,
-            "ecart_type": 0.20708276781826326,
-            "min": 0.834,
-            "max": 1.488,
+            "mediane": 1.007,
+            "ecart_type": 0.3796263473948609,
+            "min": 0.844,
+            "max": 2.078,
             "passages": 11
           },
-          "memoire_max_octets": 2605056,
-          "sortie": "n=100000 somme=145544667 tri_ms=0.835",
+          "memoire_max_octets": 2588672,
+          "sortie": "n=100000 somme=145544667 tri_ms=0.844",
           "somme": 145544667.0
         },
         "Go": {
           "total_s": {
-            "mediane": 0.00947699999960605,
-            "ecart_type": 0.0035585683204340376,
-            "min": 0.009020666999276727,
-            "max": 0.02051516700157663,
+            "mediane": 0.009447750002436806,
+            "ecart_type": 0.000362953565877599,
+            "min": 0.00897212500058231,
+            "max": 0.010396875000878936,
             "passages": 11
           },
           "calcul_ms": {
-            "mediane": 4.818,
-            "ecart_type": 1.2749600778063601,
-            "min": 4.733,
-            "max": 8.879,
+            "mediane": 4.788,
+            "ecart_type": 0.12042908135647142,
+            "min": 4.76,
+            "max": 5.177,
             "passages": 11
           },
-          "memoire_max_octets": 5144576,
-          "sortie": "n=100000 somme=145544667 tri_ms=4.740",
+          "memoire_max_octets": 5193728,
+          "sortie": "n=100000 somme=145544667 tri_ms=4.782",
           "somme": 145544667.0
         },
         "C++": {
           "total_s": {
-            "mediane": 0.006419375000405125,
-            "ecart_type": 0.0016456086081211223,
-            "min": 0.005894499998248648,
-            "max": 0.010814834000484552,
+            "mediane": 0.006229958999028895,
+            "ecart_type": 0.0018301222817240453,
+            "min": 0.005902125001739478,
+            "max": 0.011685292000038316,
             "passages": 11
           },
           "calcul_ms": {
-            "mediane": 1.499,
-            "ecart_type": 0.32155723370102335,
-            "min": 1.354,
-            "max": 2.364,
+            "mediane": 1.503,
+            "ecart_type": 0.27741370484596406,
+            "min": 1.358,
+            "max": 2.192,
             "passages": 11
           },
           "memoire_max_octets": 2490368,
-          "sortie": "n=100000 somme=145544667 tri_ms=1.383",
+          "sortie": "n=100000 somme=145544667 tri_ms=1.380",
           "somme": 145544667.0
         },
         "JavaScript (Int32Array)": {
           "total_s": {
-            "mediane": 0.02983795799809741,
-            "ecart_type": 0.0008697585164787102,
-            "min": 0.028836457997385878,
-            "max": 0.03140204199735308,
+            "mediane": 0.03029824999975972,
+            "ecart_type": 0.00033520122623735413,
+            "min": 0.029718707999563776,
+            "max": 0.03083804099878762,
             "passages": 11
           },
           "calcul_ms": {
-            "mediane": 1.418,
-            "ecart_type": 0.009708478019470673,
-            "min": 1.411,
-            "max": 1.438,
+            "mediane": 1.422,
+            "ecart_type": 0.015096056077363714,
+            "min": 1.414,
+            "max": 1.467,
             "passages": 11
           },
           "memoire_max_octets": 54706176,
-          "sortie": "n=100000 somme=145544667 tri_ms=1.419",
+          "sortie": "n=100000 somme=145544667 tri_ms=1.422",
           "somme": 145544667.0
         }
       },
       "1000000": {
         "Humalis": {
           "total_s": {
-            "mediane": 0.23191066700019292,
-            "ecart_type": 0.0019745162561618,
-            "min": 0.22924745900309063,
-            "max": 0.2346814579977945,
+            "mediane": 0.08843229200283531,
+            "ecart_type": 0.002006182339792997,
+            "min": 0.08642587500071386,
+            "max": 0.09188445800100453,
             "passages": 7
           },
           "calcul_ms": {
-            "mediane": 166.597,
-            "ecart_type": 1.5554645302165835,
-            "min": 164.903,
-            "max": 168.938,
+            "mediane": 22.08,
+            "ecart_type": 2.225549702026553,
+            "min": 21.982,
+            "max": 26.542,
             "passages": 7
           },
-          "memoire_max_octets": 127008768,
-          "sortie": "n=1000000 somme=199621955 tri_ms=166.597",
+          "memoire_max_octets": 127565824,
+          "sortie": "n=1000000 somme=199621955 tri_ms=21.982",
           "somme": 199621955.0
         },
         "JavaScript": {
           "total_s": {
-            "mediane": 0.2293498750004801,
-            "ecart_type": 0.0020289588151543724,
-            "min": 0.22717287499835948,
-            "max": 0.23316725000040606,
+            "mediane": 0.23176629199952004,
+            "ecart_type": 0.0006247725266365068,
+            "min": 0.23066129099970567,
+            "max": 0.2325843749968044,
             "passages": 7
           },
           "calcul_ms": {
-            "mediane": 164.81,
-            "ecart_type": 1.135951248115531,
-            "min": 163.338,
-            "max": 166.815,
+            "mediane": 166.737,
+            "ecart_type": 0.6049404142243315,
+            "min": 165.724,
+            "max": 167.357,
             "passages": 7
           },
-          "memoire_max_octets": 120324096,
-          "sortie": "n=1000000 somme=199621955 tri_ms=165.037",
+          "memoire_max_octets": 120373248,
+          "sortie": "n=1000000 somme=199621955 tri_ms=165.724",
           "somme": 199621955.0
         },
         "Python": {
           "total_s": {
-            "mediane": 0.23611549999986892,
-            "ecart_type": 0.0018494174414589385,
-            "min": 0.2340704589987581,
-            "max": 0.23893674999999348,
+            "mediane": 0.25863508399925195,
+            "ecart_type": 0.007618122164051695,
+            "min": 0.2417948330003128,
+            "max": 0.2606029579983442,
             "passages": 7
           },
           "calcul_ms": {
-            "mediane": 107.368,
-            "ecart_type": 0.5652332009255763,
-            "min": 106.827,
-            "max": 108.159,
+            "mediane": 109.778,
+            "ecart_type": 1.7973041849763,
+            "min": 108.55,
+            "max": 113.314,
             "passages": 7
           },
-          "memoire_max_octets": 65208320,
-          "sortie": "n=1000000 somme=199621955 tri_ms=106.900",
+          "memoire_max_octets": 65191936,
+          "sortie": "n=1000000 somme=199621955 tri_ms=108.550",
           "somme": 199621955.0
         },
         "Rust": {
           "total_s": {
-            "mediane": 0.01726470900030108,
-            "ecart_type": 0.00020268995047490308,
-            "min": 0.016929500001424458,
-            "max": 0.017537499999889405,
+            "mediane": 0.017313749998720596,
+            "ecart_type": 8.38094397287887e-05,
+            "min": 0.017197417000716086,
+            "max": 0.01740987499943003,
             "passages": 7
           },
           "calcul_ms": {
-            "mediane": 9.525,
-            "ecart_type": 0.0678229487780677,
-            "min": 9.452,
-            "max": 9.646,
+            "mediane": 9.53,
+            "ecart_type": 0.032673711582424034,
+            "min": 9.469,
+            "max": 9.581,
             "passages": 7
           },
-          "memoire_max_octets": 9814016,
-          "sortie": "n=1000000 somme=199621955 tri_ms=9.452",
+          "memoire_max_octets": 9797632,
+          "sortie": "n=1000000 somme=199621955 tri_ms=9.530",
           "somme": 199621955.0
         },
         "Go": {
           "total_s": {
-            "mediane": 0.065518332998181,
-            "ecart_type": 0.0001851216372337758,
-            "min": 0.0650614999976824,
-            "max": 0.0656182919992716,
+            "mediane": 0.06799725000018952,
+            "ecart_type": 0.00248977224553156,
+            "min": 0.06572083300125087,
+            "max": 0.07195370900080889,
             "passages": 7
           },
           "calcul_ms": {
-            "mediane": 56.532,
-            "ecart_type": 0.10369414732990573,
-            "min": 56.376,
-            "max": 56.717,
+            "mediane": 58.213,
+            "ecart_type": 2.1035289283442125,
+            "min": 56.649,
+            "max": 61.857,
             "passages": 7
           },
-          "memoire_max_octets": 12976128,
-          "sortie": "n=1000000 somme=199621955 tri_ms=56.376",
+          "memoire_max_octets": 13074432,
+          "sortie": "n=1000000 somme=199621955 tri_ms=60.762",
           "somme": 199621955.0
         },
         "C++": {
           "total_s": {
-            "mediane": 0.030815874997642823,
-            "ecart_type": 0.00020147882827713503,
-            "min": 0.03052508299879264,
-            "max": 0.03111512499890523,
+            "mediane": 0.03203912499884609,
+            "ecart_type": 0.0006787904314267397,
+            "min": 0.031579665999743156,
+            "max": 0.03366837499925168,
             "passages": 7
           },
           "calcul_ms": {
-            "mediane": 15.276,
-            "ecart_type": 0.05098692642890595,
-            "min": 15.216,
-            "max": 15.363,
+            "mediane": 15.451,
+            "ecart_type": 0.6573805884685359,
+            "min": 15.295,
+            "max": 17.146,
             "passages": 7
           },
           "memoire_max_octets": 13811712,
-          "sortie": "n=1000000 somme=199621955 tri_ms=15.331",
+          "sortie": "n=1000000 somme=199621955 tri_ms=17.146",
           "somme": 199621955.0
         },
         "JavaScript (Int32Array)": {
           "total_s": {
-            "mediane": 0.06271295899932738,
-            "ecart_type": 0.001109457346114015,
-            "min": 0.062230209001427284,
-            "max": 0.0649914159985201,
+            "mediane": 0.06477841599917156,
+            "ecart_type": 0.00025912221494398576,
+            "min": 0.06446787499953643,
+            "max": 0.06507208300172351,
             "passages": 7
           },
           "calcul_ms": {
-            "mediane": 15.264,
-            "ecart_type": 0.03627080683651036,
-            "min": 15.239,
-            "max": 15.345,
+            "mediane": 15.502,
+            "ecart_type": 0.11378844196055055,
+            "min": 15.401,
+            "max": 15.765,
             "passages": 7
           },
-          "memoire_max_octets": 62226432,
-          "sortie": "n=1000000 somme=199621955 tri_ms=15.345",
+          "memoire_max_octets": 62291968,
+          "sortie": "n=1000000 somme=199621955 tri_ms=15.765",
           "somme": 199621955.0
         }
       },
       "10000000": {
         "Humalis": {
           "total_s": {
-            "mediane": 2.255550375000894,
-            "ecart_type": 0.008746967407114501,
-            "min": 2.2405985839977802,
-            "max": 2.263702000000194,
+            "mediane": 0.5946604580021813,
+            "ecart_type": 0.0048538695177290855,
+            "min": 0.5884128750003583,
+            "max": 0.5995384580019163,
             "passages": 5
           },
           "calcul_ms": {
-            "mediane": 1887.978,
-            "ecart_type": 9.489538645266181,
-            "min": 1868.95,
-            "max": 1894.005,
+            "mediane": 215.648,
+            "ecart_type": 1.8154332265329935,
+            "min": 213.04,
+            "max": 217.236,
             "passages": 5
           },
-          "memoire_max_octets": 628031488,
-          "sortie": "n=10000000 somme=823060167 tri_ms=1888.527",
+          "memoire_max_octets": 578093056,
+          "sortie": "n=10000000 somme=823060167 tri_ms=216.020",
           "somme": 823060167.0
         },
         "JavaScript": {
           "total_s": {
-            "mediane": 2.235571291999804,
-            "ecart_type": 0.005082126433131988,
-            "min": 2.2303618750011083,
-            "max": 2.24321691699879,
+            "mediane": 2.245527167000546,
+            "ecart_type": 0.017253695260581882,
+            "min": 2.2289323330005573,
+            "max": 2.2686400829988997,
             "passages": 5
           },
           "calcul_ms": {
-            "mediane": 1867.8,
-            "ecart_type": 5.904735497886484,
-            "min": 1861.024,
-            "max": 1875.412,
+            "mediane": 1881.475,
+            "ecart_type": 13.981106923273288,
+            "min": 1862.096,
+            "max": 1895.636,
             "passages": 5
           },
-          "memoire_max_octets": 548126720,
-          "sortie": "n=10000000 somme=823060167 tri_ms=1874.217",
+          "memoire_max_octets": 548077568,
+          "sortie": "n=10000000 somme=823060167 tri_ms=1862.096",
           "somme": 823060167.0
         },
         "Python": {
           "total_s": {
-            "mediane": 3.1515571249983623,
-            "ecart_type": 0.011020561735540592,
-            "min": 3.1409253329984494,
-            "max": 3.171023167000385,
+            "mediane": 3.2004762910000863,
+            "ecart_type": 0.006423779256305079,
+            "min": 3.189696333000029,
+            "max": 3.2069871249987045,
             "passages": 5
           },
           "calcul_ms": {
-            "mediane": 1490.773,
-            "ecart_type": 2.299896041128868,
-            "min": 1488.418,
-            "max": 1494.306,
+            "mediane": 1501.944,
+            "ecart_type": 3.081183019555962,
+            "min": 1497.539,
+            "max": 1504.57,
             "passages": 5
           },
-          "memoire_max_octets": 535117824,
-          "sortie": "n=10000000 somme=823060167 tri_ms=1488.418",
+          "memoire_max_octets": 535101440,
+          "sortie": "n=10000000 somme=823060167 tri_ms=1497.539",
           "somme": 823060167.0
         },
         "Rust": {
           "total_s": {
-            "mediane": 0.14904508299878216,
-            "ecart_type": 0.00034954372294933994,
-            "min": 0.1483689160013455,
-            "max": 0.14928195800166577,
+            "mediane": 0.14927470800103038,
+            "ecart_type": 0.0002655214737726026,
+            "min": 0.1489037079991249,
+            "max": 0.14960195800085785,
             "passages": 5
           },
           "calcul_ms": {
-            "mediane": 107.728,
-            "ecart_type": 0.12146892606753149,
-            "min": 107.456,
-            "max": 107.737,
+            "mediane": 107.747,
+            "ecart_type": 0.10426264911271213,
+            "min": 107.675,
+            "max": 107.933,
             "passages": 5
           },
-          "memoire_max_octets": 81805312,
-          "sortie": "n=10000000 somme=823060167 tri_ms=107.456",
+          "memoire_max_octets": 81788928,
+          "sortie": "n=10000000 somme=823060167 tri_ms=107.675",
           "somme": 823060167.0
         },
         "Go": {
           "total_s": {
-            "mediane": 0.6985479579998355,
-            "ecart_type": 0.0006609027514779496,
-            "min": 0.6973547090019565,
-            "max": 0.6991588339988084,
+            "mediane": 0.7020245829990017,
+            "ecart_type": 0.00044421536251412975,
+            "min": 0.7015204580020509,
+            "max": 0.702746124999976,
             "passages": 5
           },
           "calcul_ms": {
-            "mediane": 650.8,
-            "ecart_type": 0.6636190172079246,
-            "min": 649.505,
-            "max": 651.258,
+            "mediane": 652.888,
+            "ecart_type": 0.3066876260953323,
+            "min": 652.379,
+            "max": 653.237,
             "passages": 5
           },
           "memoire_max_octets": 85344256,
-          "sortie": "n=10000000 somme=823060167 tri_ms=650.800",
+          "sortie": "n=10000000 somme=823060167 tri_ms=652.888",
           "somme": 823060167.0
         },
         "C++": {
           "total_s": {
-            "mediane": 0.29048766599953524,
-            "ecart_type": 0.0004921010485328666,
-            "min": 0.2904057500018098,
-            "max": 0.2914758340011758,
+            "mediane": 0.29226974999983213,
+            "ecart_type": 0.00016151718852433462,
+            "min": 0.2920069589999912,
+            "max": 0.29244899999685003,
             "passages": 5
           },
           "calcul_ms": {
-            "mediane": 166.843,
-            "ecart_type": 0.506330425710321,
-            "min": 166.572,
-            "max": 167.873,
+            "mediane": 166.993,
+            "ecart_type": 0.10657626377388192,
+            "min": 166.905,
+            "max": 167.19,
             "passages": 5
           },
           "memoire_max_octets": 148783104,
-          "sortie": "n=10000000 somme=823060167 tri_ms=166.988",
+          "sortie": "n=10000000 somme=823060167 tri_ms=166.905",
           "somme": 823060167.0
         },
         "JavaScript (Int32Array)": {
           "total_s": {
-            "mediane": 0.40418879199933144,
-            "ecart_type": 0.0004727055689083915,
-            "min": 0.4034383340003842,
-            "max": 0.4047529580020637,
+            "mediane": 0.4052865000012389,
+            "ecart_type": 0.0015389010561799653,
+            "min": 0.4048712909971073,
+            "max": 0.40807912499803933,
             "passages": 5
           },
           "calcul_ms": {
-            "mediane": 166.794,
-            "ecart_type": 0.24948146223717366,
-            "min": 166.623,
-            "max": 167.242,
+            "mediane": 167.16,
+            "ecart_type": 0.6409393106995399,
+            "min": 166.864,
+            "max": 168.166,
             "passages": 5
           },
-          "memoire_max_octets": 134594560,
-          "sortie": "n=10000000 somme=823060167 tri_ms=166.794",
+          "memoire_max_octets": 134512640,
+          "sortie": "n=10000000 somme=823060167 tri_ms=166.915",
           "somme": 823060167.0
         }
       }
@@ -732,348 +732,348 @@
       "100000": {
         "Humalis": {
           "total_s": {
-            "mediane": 0.059240791997581255,
-            "ecart_type": 0.0006659002834078219,
-            "min": 0.05805300000065472,
-            "max": 0.0601859170019452,
+            "mediane": 0.05953508300081012,
+            "ecart_type": 0.0009803605971409448,
+            "min": 0.05807375000222237,
+            "max": 0.0610966250023921,
             "passages": 11
           },
           "calcul_ms": {
-            "mediane": 28.181,
-            "ecart_type": 0.7398423910782378,
-            "min": 26.057,
-            "max": 28.759,
+            "mediane": 28.495,
+            "ecart_type": 0.5231565383672114,
+            "min": 26.989,
+            "max": 28.869,
             "passages": 11
           },
-          "memoire_max_octets": 64651264,
-          "sortie": "n=100000 somme=145544667 tri_ms=28.487",
+          "memoire_max_octets": 64536576,
+          "sortie": "n=100000 somme=145544667 tri_ms=28.738",
           "somme": 145544667.0
         },
         "JavaScript": {
           "total_s": {
-            "mediane": 0.04318037499979255,
-            "ecart_type": 0.0006857174284920708,
-            "min": 0.042280415997083765,
-            "max": 0.0443407919992751,
+            "mediane": 0.04359370800011675,
+            "ecart_type": 0.0007195794788291505,
+            "min": 0.04304329200022039,
+            "max": 0.0450907919985184,
             "passages": 11
           },
           "calcul_ms": {
-            "mediane": 13.232,
-            "ecart_type": 0.026822988783368692,
-            "min": 13.192,
-            "max": 13.283,
+            "mediane": 13.235,
+            "ecart_type": 0.05490355179767527,
+            "min": 13.149,
+            "max": 13.327,
             "passages": 11
           },
-          "memoire_max_octets": 61177856,
-          "sortie": "n=100000 somme=145544667 tri_ms=13.228",
+          "memoire_max_octets": 61194240,
+          "sortie": "n=100000 somme=145544667 tri_ms=13.204",
           "somme": 145544667.0
         },
         "Python": {
           "total_s": {
-            "mediane": 0.09162074999767356,
-            "ecart_type": 0.0003424802107134941,
-            "min": 0.09148908299903269,
-            "max": 0.09241329200085602,
+            "mediane": 0.09243879199857474,
+            "ecart_type": 0.00047636095295706466,
+            "min": 0.09158541599754244,
+            "max": 0.09322175000124844,
             "passages": 11
           },
           "calcul_ms": {
-            "mediane": 67.852,
-            "ecart_type": 0.24381199910810528,
-            "min": 67.676,
-            "max": 68.393,
+            "mediane": 68.074,
+            "ecart_type": 0.3371611699847027,
+            "min": 67.355,
+            "max": 68.588,
             "passages": 11
           },
-          "memoire_max_octets": 21315584,
-          "sortie": "n=100000 somme=145544667 tri_ms=68.178",
+          "memoire_max_octets": 21348352,
+          "sortie": "n=100000 somme=145544667 tri_ms=68.588",
           "somme": 145544667.0
         },
         "Rust": {
           "total_s": {
-            "mediane": 0.008490874999552034,
-            "ecart_type": 0.00016876035928354901,
-            "min": 0.008242625001003034,
-            "max": 0.008789582996541867,
+            "mediane": 0.008572209000703879,
+            "ecart_type": 0.00013731224331434017,
+            "min": 0.008310791999974754,
+            "max": 0.008826166998915141,
             "passages": 11
           },
           "calcul_ms": {
-            "mediane": 4.482,
-            "ecart_type": 0.08543354674301495,
-            "min": 4.294,
-            "max": 4.533,
+            "mediane": 4.524,
+            "ecart_type": 0.02442279114419,
+            "min": 4.478,
+            "max": 4.576,
             "passages": 11
           },
-          "memoire_max_octets": 3424256,
-          "sortie": "n=100000 somme=145544667 tri_ms=4.439",
+          "memoire_max_octets": 3407872,
+          "sortie": "n=100000 somme=145544667 tri_ms=4.507",
           "somme": 145544667.0
         },
         "Go": {
           "total_s": {
-            "mediane": 0.009271625000110362,
-            "ecart_type": 0.0002426062767884963,
-            "min": 0.00892270900294534,
-            "max": 0.009561666996887652,
+            "mediane": 0.00941324999803328,
+            "ecart_type": 7.419946076245183e-05,
+            "min": 0.009283082999900216,
+            "max": 0.009523332999378908,
             "passages": 11
           },
           "calcul_ms": {
-            "mediane": 4.869,
-            "ecart_type": 0.12212080457109216,
-            "min": 4.676,
-            "max": 4.999,
+            "mediane": 4.948,
+            "ecart_type": 0.06492891217603773,
+            "min": 4.884,
+            "max": 5.127,
             "passages": 11
           },
-          "memoire_max_octets": 5996544,
-          "sortie": "n=100000 somme=145544667 tri_ms=4.726",
+          "memoire_max_octets": 5963776,
+          "sortie": "n=100000 somme=145544667 tri_ms=4.943",
           "somme": 145544667.0
         },
         "C++": {
           "total_s": {
-            "mediane": 0.008915417001844617,
-            "ecart_type": 9.440964930620009e-05,
-            "min": 0.00874712500080932,
-            "max": 0.009041041997988941,
+            "mediane": 0.009050125001522247,
+            "ecart_type": 0.0001239447911485501,
+            "min": 0.008934292000049027,
+            "max": 0.00933229099973687,
             "passages": 11
           },
           "calcul_ms": {
-            "mediane": 4.405,
-            "ecart_type": 0.05105896769244531,
-            "min": 4.311,
-            "max": 4.467,
+            "mediane": 4.474,
+            "ecart_type": 0.01255605612660874,
+            "min": 4.454,
+            "max": 4.503,
             "passages": 11
           },
           "memoire_max_octets": 3309568,
-          "sortie": "n=100000 somme=145544667 tri_ms=4.382",
+          "sortie": "n=100000 somme=145544667 tri_ms=4.474",
           "somme": 145544667.0
         }
       },
       "1000000": {
         "Humalis": {
           "total_s": {
-            "mediane": 0.30350766699848464,
-            "ecart_type": 0.0018261862271112498,
-            "min": 0.3000492920000397,
-            "max": 0.30611750000025495,
+            "mediane": 0.3040350830015086,
+            "ecart_type": 0.0036381865685732443,
+            "min": 0.29619670799729647,
+            "max": 0.3068840839987388,
             "passages": 7
           },
           "calcul_ms": {
-            "mediane": 238.609,
-            "ecart_type": 2.246585758752278,
-            "min": 236.086,
-            "max": 242.683,
+            "mediane": 238.529,
+            "ecart_type": 3.521199910474242,
+            "min": 232.823,
+            "max": 243.529,
             "passages": 7
           },
-          "memoire_max_octets": 136855552,
-          "sortie": "n=1000000 somme=199621955 tri_ms=236.086",
+          "memoire_max_octets": 136822784,
+          "sortie": "n=1000000 somme=199621955 tri_ms=232.823",
           "somme": 199621955.0
         },
         "JavaScript": {
           "total_s": {
-            "mediane": 0.20980604099895572,
-            "ecart_type": 0.0007650473880148295,
-            "min": 0.2092785000022559,
-            "max": 0.21118820799893,
+            "mediane": 0.21173533300316194,
+            "ecart_type": 0.0010625185937287757,
+            "min": 0.20937687500190805,
+            "max": 0.2126345000033325,
             "passages": 7
           },
           "calcul_ms": {
-            "mediane": 146.672,
-            "ecart_type": 0.3850845918199539,
-            "min": 146.223,
-            "max": 147.351,
+            "mediane": 147.321,
+            "ecart_type": 0.37935358553352977,
+            "min": 146.677,
+            "max": 147.787,
             "passages": 7
           },
-          "memoire_max_octets": 121257984,
-          "sortie": "n=1000000 somme=199621955 tri_ms=146.672",
+          "memoire_max_octets": 121208832,
+          "sortie": "n=1000000 somme=199621955 tri_ms=146.677",
           "somme": 199621955.0
         },
         "Python": {
           "total_s": {
-            "mediane": 1.0053525000002992,
-            "ecart_type": 0.03990405623116293,
-            "min": 0.9947486669989303,
-            "max": 1.1087257920007687,
+            "mediane": 1.0251685000002908,
+            "ecart_type": 0.007307870160213393,
+            "min": 1.0160432499978924,
+            "max": 1.0391830420012411,
             "passages": 7
           },
           "calcul_ms": {
-            "mediane": 887.929,
-            "ecart_type": 32.01289719710448,
-            "min": 878.114,
-            "max": 969.242,
+            "mediane": 900.937,
+            "ecart_type": 5.22341274136621,
+            "min": 892.478,
+            "max": 908.46,
             "passages": 7
           },
-          "memoire_max_octets": 79233024,
-          "sortie": "n=1000000 somme=199621955 tri_ms=969.242",
+          "memoire_max_octets": 79216640,
+          "sortie": "n=1000000 somme=199621955 tri_ms=902.057",
           "somme": 199621955.0
         },
         "Rust": {
           "total_s": {
-            "mediane": 0.06409516599887866,
-            "ecart_type": 0.0003306662514915863,
-            "min": 0.06365091599946027,
-            "max": 0.06450895799935097,
+            "mediane": 0.06381033300203853,
+            "ecart_type": 0.0007347840853475428,
+            "min": 0.06330362500011688,
+            "max": 0.06525220899857231,
             "passages": 7
           },
           "calcul_ms": {
-            "mediane": 55.615,
-            "ecart_type": 0.14075239996262195,
-            "min": 55.422,
-            "max": 55.858,
+            "mediane": 55.506,
+            "ecart_type": 0.5057755948846813,
+            "min": 55.236,
+            "max": 56.521,
             "passages": 7
           },
-          "memoire_max_octets": 17874944,
-          "sortie": "n=1000000 somme=199621955 tri_ms=55.604",
+          "memoire_max_octets": 17858560,
+          "sortie": "n=1000000 somme=199621955 tri_ms=56.521",
           "somme": 199621955.0
         },
         "Go": {
           "total_s": {
-            "mediane": 0.06930316600119113,
-            "ecart_type": 0.0006505492367663213,
-            "min": 0.06863166699986323,
-            "max": 0.07031416700192494,
+            "mediane": 0.07100254200122436,
+            "ecart_type": 0.007377399645813098,
+            "min": 0.06898104200081434,
+            "max": 0.0897717499974533,
             "passages": 7
           },
           "calcul_ms": {
-            "mediane": 59.902,
-            "ecart_type": 0.49958663865620884,
-            "min": 59.181,
-            "max": 60.617,
+            "mediane": 60.977,
+            "ecart_type": 5.542056829802623,
+            "min": 59.508,
+            "max": 75.098,
             "passages": 7
           },
-          "memoire_max_octets": 17465344,
-          "sortie": "n=1000000 somme=199621955 tri_ms=60.185",
+          "memoire_max_octets": 17498112,
+          "sortie": "n=1000000 somme=199621955 tri_ms=59.508",
           "somme": 199621955.0
         },
         "C++": {
           "total_s": {
-            "mediane": 0.07315558399932343,
-            "ecart_type": 0.004113059826599859,
-            "min": 0.07211858399750781,
-            "max": 0.08346154199898592,
+            "mediane": 0.07064158399953158,
+            "ecart_type": 0.0002956250110967807,
+            "min": 0.07021958399855066,
+            "max": 0.07095783300246694,
             "passages": 7
           },
           "calcul_ms": {
-            "mediane": 55.798,
-            "ecart_type": 1.3477959432947937,
-            "min": 54.776,
-            "max": 58.882,
+            "mediane": 54.502,
+            "ecart_type": 0.1656108462056534,
+            "min": 54.413,
+            "max": 54.834,
             "passages": 7
           },
           "memoire_max_octets": 21872640,
-          "sortie": "n=1000000 somme=199621955 tri_ms=58.882",
+          "sortie": "n=1000000 somme=199621955 tri_ms=54.564",
           "somme": 199621955.0
         }
       },
       "10000000": {
         "Humalis": {
           "total_s": {
-            "mediane": 3.5248590420014807,
-            "ecart_type": 0.04016074340256098,
-            "min": 3.46171116700134,
-            "max": 3.559796416997415,
+            "mediane": 3.4434103750027134,
+            "ecart_type": 0.03102335192289027,
+            "min": 3.379695208001067,
+            "max": 3.4603756659998908,
             "passages": 5
           },
           "calcul_ms": {
-            "mediane": 3153.74,
-            "ecart_type": 36.598380521547554,
-            "min": 3089.962,
-            "max": 3172.988,
+            "mediane": 3064.257,
+            "ecart_type": 28.851515433335674,
+            "min": 3007.191,
+            "max": 3079.043,
             "passages": 5
           },
-          "memoire_max_octets": 735150080,
-          "sortie": "n=10000000 somme=823060167 tri_ms=3167.216",
+          "memoire_max_octets": 735969280,
+          "sortie": "n=10000000 somme=823060167 tri_ms=3073.357",
           "somme": 823060167.0
         },
         "JavaScript": {
           "total_s": {
-            "mediane": 2.0925912499988044,
-            "ecart_type": 0.006497544151528117,
-            "min": 2.08687791599732,
-            "max": 2.101189917000738,
+            "mediane": 2.1073448749993986,
+            "ecart_type": 0.006496971142448784,
+            "min": 2.093383959003404,
+            "max": 2.108456040998135,
             "passages": 5
           },
           "calcul_ms": {
-            "mediane": 1721.076,
-            "ecart_type": 5.063017410596139,
-            "min": 1719.853,
-            "max": 1732.233,
+            "mediane": 1722.315,
+            "ecart_type": 1.7245279064137333,
+            "min": 1721.236,
+            "max": 1725.735,
             "passages": 5
           },
-          "memoire_max_octets": 577683456,
-          "sortie": "n=10000000 somme=823060167 tri_ms=1719.853",
+          "memoire_max_octets": 577716224,
+          "sortie": "n=10000000 somme=823060167 tri_ms=1721.236",
           "somme": 823060167.0
         },
         "Python": {
           "total_s": {
-            "mediane": 15.527815790999739,
-            "ecart_type": 0.013134663109621473,
-            "min": 15.522054667002521,
-            "max": 15.547131292001723,
+            "mediane": 15.373507583997707,
+            "ecart_type": 0.10395165204874335,
+            "min": 15.311333041998296,
+            "max": 15.514230041000701,
             "passages": 3
           },
           "calcul_ms": {
-            "mediane": 13960.917,
-            "ecart_type": 16.31550824624626,
-            "min": 13944.019,
-            "max": 13976.643,
+            "mediane": 13832.168,
+            "ecart_type": 91.3489725120099,
+            "min": 13776.295,
+            "max": 13954.872,
             "passages": 3
           },
-          "memoire_max_octets": 656326656,
-          "sortie": "n=10000000 somme=823060167 tri_ms=13944.019",
+          "memoire_max_octets": 656293888,
+          "sortie": "n=10000000 somme=823060167 tri_ms=13832.168",
           "somme": 823060167.0
         },
         "Rust": {
           "total_s": {
-            "mediane": 0.6810146250027174,
-            "ecart_type": 0.0005089515335948386,
-            "min": 0.6805373330025759,
-            "max": 0.6818561670006602,
+            "mediane": 0.6796811659987725,
+            "ecart_type": 0.0006061975560279094,
+            "min": 0.6791837500022666,
+            "max": 0.6806521250000515,
             "passages": 5
           },
           "calcul_ms": {
-            "mediane": 638.852,
-            "ecart_type": 0.5265812377971569,
-            "min": 638.168,
-            "max": 639.457,
+            "mediane": 637.763,
+            "ecart_type": 0.8246015401392152,
+            "min": 637.101,
+            "max": 639.002,
             "passages": 5
           },
           "memoire_max_octets": 161857536,
-          "sortie": "n=10000000 somme=823060167 tri_ms=638.168",
+          "sortie": "n=10000000 somme=823060167 tri_ms=639.002",
           "somme": 823060167.0
         },
         "Go": {
           "total_s": {
-            "mediane": 0.7474797919967386,
-            "ecart_type": 0.0015081919181923942,
-            "min": 0.7462413330031268,
-            "max": 0.7502239589994133,
+            "mediane": 0.7494252920005238,
+            "ecart_type": 0.0019033788138319273,
+            "min": 0.7475457079999615,
+            "max": 0.7526211249969492,
             "passages": 5
           },
           "calcul_ms": {
-            "mediane": 698.079,
-            "ecart_type": 1.2333749227222341,
-            "min": 697.289,
-            "max": 700.392,
+            "mediane": 700.197,
+            "ecart_type": 1.802526199532215,
+            "min": 698.796,
+            "max": 703.416,
             "passages": 5
           },
           "memoire_max_octets": 165494784,
-          "sortie": "n=10000000 somme=823060167 tri_ms=698.926",
+          "sortie": "n=10000000 somme=823060167 tri_ms=699.401",
           "somme": 823060167.0
         },
         "C++": {
           "total_s": {
-            "mediane": 0.7563570829988748,
-            "ecart_type": 0.0007059057252320811,
-            "min": 0.7551432919972285,
-            "max": 0.7569033330000821,
+            "mediane": 0.7565277499998047,
+            "ecart_type": 0.00038618844905027996,
+            "min": 0.7557907500013243,
+            "max": 0.7567775829993479,
             "passages": 5
           },
           "calcul_ms": {
-            "mediane": 631.317,
-            "ecart_type": 0.3746347554618894,
-            "min": 630.653,
-            "max": 631.591,
+            "mediane": 631.662,
+            "ecart_type": 0.30185294432886695,
+            "min": 631.132,
+            "max": 631.772,
             "passages": 5
           },
           "memoire_max_octets": 228835328,
-          "sortie": "n=10000000 somme=823060167 tri_ms=630.653",
+          "sortie": "n=10000000 somme=823060167 tri_ms=631.132",
           "somme": 823060167.0
         }
       }
@@ -1314,116 +1314,116 @@
   "spectral": {
     "Humalis": {
       "total_s": {
-        "mediane": 0.135223125002085,
-        "ecart_type": 0.012312072784844509,
-        "min": 0.13470445799976005,
-        "max": 0.15886970900101005,
+        "mediane": 0.08554920800088439,
+        "ecart_type": 0.0034129803122972635,
+        "min": 0.07893929199781269,
+        "max": 0.08786483299991232,
         "passages": 5
       },
       "calcul_ms": {
-        "mediane": 107.611,
-        "ecart_type": 11.835020426682835,
-        "min": 107.536,
-        "max": 129.244,
+        "mediane": 59.48,
+        "ecart_type": 3.0498324052314736,
+        "min": 52.661,
+        "max": 59.603,
         "passages": 5
       },
-      "memoire_max_octets": 56573952,
-      "sortie": "resultat=1.274224148 calcul_ms=107.584",
+      "memoire_max_octets": 56131584,
+      "sortie": "resultat=1.274224148 calcul_ms=59.543",
       "valeur": "1.274224148"
     },
     "JavaScript": {
       "total_s": {
-        "mediane": 0.07963779200144927,
-        "ecart_type": 0.003825996053862005,
-        "min": 0.07487058300102944,
-        "max": 0.08322208400204545,
+        "mediane": 0.07472237500041956,
+        "ecart_type": 0.0005867564400284245,
+        "min": 0.07421841700124787,
+        "max": 0.07567516699782573,
         "passages": 5
       },
       "calcul_ms": {
-        "mediane": 53.743,
-        "ecart_type": 2.649621991907525,
-        "min": 48.877,
-        "max": 54.108,
+        "mediane": 48.975,
+        "ecart_type": 0.2552228438051742,
+        "min": 48.467,
+        "max": 49.118,
         "passages": 5
       },
-      "memoire_max_octets": 55099392,
-      "sortie": "resultat=1.274224148 calcul_ms=54.108",
+      "memoire_max_octets": 55164928,
+      "sortie": "resultat=1.274224148 calcul_ms=49.118",
       "valeur": "1.274224148"
     },
     "Python": {
       "total_s": {
-        "mediane": 3.2009385419987666,
-        "ecart_type": 0.008922076155822457,
-        "min": 3.1898714170019957,
-        "max": 3.2110139169999456,
+        "mediane": 3.1978988330010907,
+        "ecart_type": 0.020948237394420054,
+        "min": 3.1597885000010137,
+        "max": 3.2125429999978223,
         "passages": 5
       },
       "calcul_ms": {
-        "mediane": 3183.231,
-        "ecart_type": 8.679128199306756,
-        "min": 3172.374,
-        "max": 3192.822,
+        "mediane": 3180.191,
+        "ecart_type": 20.963677201292565,
+        "min": 3142.155,
+        "max": 3194.816,
         "passages": 5
       },
-      "memoire_max_octets": 14516224,
-      "sortie": "resultat=1.274224148 calcul_ms=3172.374",
+      "memoire_max_octets": 14565376,
+      "sortie": "resultat=1.274224148 calcul_ms=3180.191",
       "valeur": "1.274224148"
     },
     "Rust": {
       "total_s": {
-        "mediane": 0.029974124998261686,
-        "ecart_type": 0.0011830018355074349,
-        "min": 0.02979754199986928,
-        "max": 0.03256737500123563,
+        "mediane": 0.030013874998985557,
+        "ecart_type": 0.002278178341513223,
+        "min": 0.029968332997668767,
+        "max": 0.03511074999914854,
         "passages": 5
       },
       "calcul_ms": {
-        "mediane": 26.158,
-        "ecart_type": 0.8419831946066374,
-        "min": 26.01,
-        "max": 27.985,
+        "mediane": 26.243,
+        "ecart_type": 1.1753695163649598,
+        "min": 26.148,
+        "max": 28.851,
         "passages": 5
       },
-      "memoire_max_octets": 1769472,
-      "sortie": "resultat=1.274224148 calcul_ms=26.091",
+      "memoire_max_octets": 1785856,
+      "sortie": "resultat=1.274224148 calcul_ms=26.148",
       "valeur": "1.274224148"
     },
     "Go": {
       "total_s": {
-        "mediane": 0.03814141600014409,
-        "ecart_type": 0.00034701221152151407,
-        "min": 0.03778333299851511,
-        "max": 0.03856841699962388,
+        "mediane": 0.03818962500008638,
+        "ecart_type": 0.00014919718923215507,
+        "min": 0.03808766699876287,
+        "max": 0.03846737500134623,
         "passages": 5
       },
       "calcul_ms": {
-        "mediane": 34.085,
-        "ecart_type": 0.143814116136073,
-        "min": 33.966,
-        "max": 34.308,
+        "mediane": 34.199,
+        "ecart_type": 0.094006914639296,
+        "min": 34.089,
+        "max": 34.318,
         "passages": 5
       },
       "memoire_max_octets": 4718592,
-      "sortie": "resultat=1.274224148 calcul_ms=34.194",
+      "sortie": "resultat=1.274224148 calcul_ms=34.089",
       "valeur": "1.274224148"
     },
     "C++": {
       "total_s": {
-        "mediane": 0.03746849999879487,
-        "ecart_type": 0.0006229814536867224,
-        "min": 0.03730158300095354,
-        "max": 0.03878254099981859,
+        "mediane": 0.03774579100354458,
+        "ecart_type": 0.0010588249086040547,
+        "min": 0.03752787499979604,
+        "max": 0.040039125000475906,
         "passages": 5
       },
       "calcul_ms": {
-        "mediane": 34.11,
-        "ecart_type": 0.23152386486062326,
-        "min": 33.894,
-        "max": 34.43,
+        "mediane": 34.281,
+        "ecart_type": 0.6725531205785892,
+        "min": 34.146,
+        "max": 35.757,
         "passages": 5
       },
       "memoire_max_octets": 1556480,
-      "sortie": "resultat=1.274224148 calcul_ms=33.894",
+      "sortie": "resultat=1.274224148 calcul_ms=34.281",
       "valeur": "1.274224148"
     }
   },

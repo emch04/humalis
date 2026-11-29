@@ -3,6 +3,7 @@ import { NOMS_GENERALISTE } from './generaliste.js';
 import { verificationsDuChamp, messageEnCode, messageFixeEnCode, libellesEnLangues, type MessageEnLangues } from '../../i18n/messages.js';
 import { titreComplet, adresseImage, sansBarreFinale } from '../publication.js';
 import { sousActions } from '../../ri/actions.js';
+import { marquerPositionsSures } from '../../ri/positions.js';
 import { nomDeLaCopie, estFichierLocal, type InfoMedia } from '../../ri/medias.js';
 import { estCombine } from '../../ri/types.js';
 import type { Ecran, Etat, NoeudVue, Gestionnaire, Action, Valeur, TypeValeur, Option, Saisie, FonctionRI, ImageRI, SiteRI, LangueRI, Test } from '../../ri/types.js';
@@ -434,7 +435,7 @@ export interface ContexteApplication {
 }
 
 /** Les outils des listes lues par position et des calculs sur les nombres (humalis/outils.ts). */
-const OUTILS_NOMBRES = ['elementHumalis', 'avecElementHumalis', 'listeHumalis', 'racineHumalis', 'resteHumalis', 'quotientHumalis', ...NOMS_GENERALISTE];
+const OUTILS_NOMBRES = ['elementHumalis', 'avecElementHumalis', 'listeHumalis', 'trierNombresHumalis', 'racineHumalis', 'resteHumalis', 'quotientHumalis', ...NOMS_GENERALISTE];
 
 /**
  * humalis/fonctions.ts : les fonctions écrites en haut du fichier (décision
@@ -1298,6 +1299,8 @@ class GenerateurEcran {
     const retour = !rend ? ': void' : f.retour.genre === 'inconnu' ? '' : `: ${typeTS(f.retour)}`;
     const avant = this.dansFonctionGlobale;
     this.dansFonctionGlobale = true;
+    // « element i de l » dans « pour chaque i de 1 a nombre de l » : lu directement, sans vérification (voir ri/positions.ts).
+    marquerPositionsSures(f);
     e.bloc(`export function ${camel(f.nom)}(${parametres})${retour} {`, () =>
       this.ecrireActions(e, f.corps, new Set(f.parametres.map((p) => p.nom)), modifiees(f.corps)),
     );
@@ -1462,10 +1465,13 @@ class GenerateurEcran {
             changer(action.nom, action.champs ? ficheAvec(actuel(action.nom), action.champs, x(action.valeur)) : x(action.valeur));
           }
           break;
-        case 'locale':
+        case 'locale': {
           locales.add(action.nom);
-          e.ligne(`${modifiees.has(action.nom) ? 'let' : 'const'} ${camel(action.nom)} = ${x(action.valeur)};`);
+          // « variable trouves = [] » : une liste vide n'a pas de type pour TypeScript strict ; on écrit celui de l'analyse.
+          const vide = action.valeur.type === 'liste' && action.valeur.elements.length === 0;
+          e.ligne(`${modifiees.has(action.nom) ? 'let' : 'const'} ${camel(action.nom)}${vide ? `: ${typeTS(action.typeValeur.genre === 'liste' ? action.typeValeur : { genre: 'liste', de: { genre: 'inconnu' } })}` : ''} = ${x(action.valeur)};`);
           break;
+        }
         case 'ajout': {
           // Une valeur lue d'une fiche peut-être absente (« produit?.id ») : ajoutée seulement si elle existe.
           const valeur = x(action.valeur);

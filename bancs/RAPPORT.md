@@ -7,21 +7,27 @@ tout se relance avec [`lancer-tout.sh`](lancer-tout.sh).
 
 ## En bref
 
-Mesuré le 29 novembre 2026 sur ce Mac (Apple M4), toutes les sommes de contrôle identiques dans les six langages :
+Mesuré le 29 novembre 2026 sur ce Mac (Apple M4), toutes les sommes de contrôle identiques dans les six langages.
+Le tri tout fait et spectral-norm ont été remesurés le même jour, après les deux premières accélérations du code
+produit (commit `c9de93d`, voir [« Ce qui a été accéléré »](#ce-qui-a-été-accéléré)) :
 
 - **Humalis va presque aussi vite que JavaScript écrit à la main**, quand le code produit est direct :
-  Fibonacci (+6 %), binary-trees (égalité), tri tout fait (+1 %), démarrage (+1,3 ms). C'est attendu : le code
-  produit *est* du JavaScript qui tourne sur V8.
-- **Il est 1,6 à 2,1 fois plus lent que JavaScript dès qu'il lit une liste par position** (tri fusion,
-  spectral-norm) : chaque `element i de liste` vérifie que la position est entière et dans la liste. C'est la
-  première piste d'amélioration, et elle est simple (voir la fin).
+  Fibonacci (+6 %), binary-trees (égalité), démarrage (+1,3 ms). C'est attendu : le code produit *est* du
+  JavaScript qui tourne sur V8.
+- **Son tri tout fait est désormais 8,7 fois plus rapide que celui de JavaScript** (`Array.sort` avec
+  comparateur) : `trier` une liste de nombres passe par un tableau typé, trié en natif (216 ms pour 10 millions,
+  contre 1 882 ms ; avant : 1 917 ms). Il reste à 1,3 fois `Int32Array` écrit à la main.
+- **spectral-norm va aussi vite que JavaScript** (59,5 ms contre 49 à 54 ms ; avant : 130 ms) : une position qui
+  vient de `pour chaque i de 1 a nombre de liste` est lue sans vérification.
+- **Le tri fusion reste 1,8 fois plus lent que JavaScript** : il lit ses listes dans des boucles `tant que`, dont
+  le compilateur ne peut pas prouver les bornes ; chaque `element i de liste` y vérifie encore sa position.
 - **Face aux langages compilés en code machine**, Humalis (comme JavaScript) est 3 à 17 fois plus lent pour le
-  calcul pur (tri de 10 millions : 1,9 s contre 0,11 s en Rust, 0,17 s en C++, 0,65 s en Go) et prend 3 à 33 fois
+  calcul pur (tri fusion de 10 millions : 3,1 s contre 0,64 s en Rust et en C++, 0,70 s en Go) et prend 3 à 33 fois
   plus de mémoire (Node seul pèse déjà 46 Mo au démarrage). Seul binary-trees fait exception : le ramasse-miettes
   de V8 alloue plus vite que `malloc`, et Humalis y bat Rust et C++ écrits sans arène.
 - **Face à Python**, Humalis est 4 à 30 fois plus rapide sur les boucles écrites à la main (tri fusion,
-  Fibonacci, spectral-norm, binary-trees), mais le tri tout fait de Python (en C) bat celui de Humalis
-  (1,49 s contre 1,89 s pour 10 millions).
+  Fibonacci, spectral-norm, binary-trees), et son tri tout fait bat désormais celui de Python, écrit en C
+  (0,22 s contre 1,49 s pour 10 millions ; avant : 1,9 s).
 - **Le serveur Humalis traite environ 31 000 requêtes par seconde**, soit 2,7 fois moins qu'Express 5 seul,
   4,5 fois moins que `node:http` et 6,4 fois moins que Go : c'est le prix de la pile de sécurité (sessions,
   CSRF, en-têtes, limites, ETag), à peu près le débit de `http.server` de Python. Avec ses **limites par défaut**,
@@ -104,7 +110,10 @@ cible React n'a pas été construite par Vite avec elles (le code produit est v�
 ## Résultats
 
 Les tableaux complets (avec les écarts types, les minimums et maximums, les tailles de 100 000 et 1 million) sont
-dans [`resultats/resultats.md`](resultats/resultats.md). Ici, l'essentiel ; les temps sont des médianes.
+dans [`resultats/resultats.md`](resultats/resultats.md). Ici, l'essentiel ; les temps sont des médianes. Le tri et
+spectral-norm y sont ceux du passage d'après l'accélération (commit `c9de93d`, l'en-tête du fichier le nomme) ;
+Fibonacci, binary-trees, le démarrage et le serveur HTTP viennent du premier passage (commit `74a3c27`), que ces
+changements ne touchent pas.
 
 ### Tri de 100 000, 1 million et 10 millions d'entiers
 
@@ -116,8 +125,9 @@ Temps du tri seul, en millisecondes (le programme le mesure lui-même ; la lectu
 | C++ | 1,5 | 15,3 | 167 | 4,4 | 56 | 631 |
 | Go | 4,8 | 56,5 | 651 | 4,9 | 60 | 698 |
 | JavaScript | 13,8 | 165 | 1 868 | 13,2 | 147 | 1 721 |
-| JavaScript (`Int32Array`, tri natif) | 1,4 | 15,3 | 167 | — | — | — |
-| **Humalis** | **13,9** | **167** | **1 888** | **28,2** | **239** | **3 154** |
+| JavaScript (`Int32Array`, tri natif) | 1,4 | 15,5 | 167 | — | — | — |
+| **Humalis** | **2,6** | **22,1** | **216** | **28,5** | **239** | **3 064** |
+| Humalis avant l'accélération | 13,9 | 167 | 1 888 | 28,2 | 239 | 3 154 |
 | Python | 8,2 | 107 | 1 491 | 67,9 | 888 | 13 961 |
 
 ### Mémoire maximale (Mo), temps de démarrage
@@ -128,12 +138,13 @@ Temps du tri seul, en millisecondes (le programme le mesure lui-même ; la lectu
 | C++ | 142 | 218 | 1,9 | 1,4 |
 | Go | 81 | 158 | 2,4 | 4,0 |
 | JavaScript | 523 | 551 | 22,5 | 45,6 |
-| **Humalis** | **599** | **701** | **23,8** | **46,7** |
+| **Humalis** | **578** | **736** | **23,8** | **46,7** |
 | Python | 510 | 626 | 13,3 | 13,1 |
 
 La mémoire de Humalis et de JavaScript vient surtout de V8 et des tableaux de nombres « en boîte » (8 octets et
 plus par élément, contre 4 pour un `i32`). Humalis en prend un peu plus que JavaScript : `trier` recopie la liste
-avant de la trier (sémantique par valeur), et le tri fusion recopie la liste reçue. hyperfine donne les mêmes
+avant de la trier (sémantique par valeur) et passe par un tableau typé le temps du tri, et le tri fusion recopie la
+liste reçue. hyperfine donne les mêmes
 temps de démarrage, à une milliseconde près (voir les résultats complets).
 
 ### Autres calculs
@@ -146,7 +157,7 @@ Temps du calcul seul, en millisecondes.
 | C++ | 15,0 | 251 | 34,1 |
 | Go | 21,1 | 121 | 34,1 |
 | JavaScript | 56,5 | 77,3 | 53,7 |
-| **Humalis** | **59,6** | **77,2** | **107,6** |
+| **Humalis** | **59,6** | **77,2** | **59,5** (avant : 107,6) |
 | Python | 554 | 1 542 | 3 183 |
 
 ### Serveur HTTP
@@ -180,6 +191,63 @@ lancement d'un binaire neuf vérifié par macOS : à ne pas lire comme une tenda
 
 Les lignes de Humalis ne contiennent ni la lecture du fichier ni l'écriture du résultat (elles sont dans le
 lanceur) ; celles des autres langages les contiennent (5 à 15 lignes selon le langage).
+
+## Ce qui a été accéléré
+
+Les deux premières pistes de la fin de ce rapport, faites le 29 novembre (commit `c9de93d`). Elles ne changent rien
+à ce que fait un programme : ce sont des changements du code produit, sans nouvelle phrase.
+
+**1. `trier` une liste de nombres passe par un tableau typé.** `trier notes` (des nombres, sans `par champ`)
+devient `trierNombresHumalis(notes)` au lieu de `[...notes].sort((x, y) => x - y)`. L'outil parcourt la liste une
+fois : si ce sont tous des nombres, ni NaN ni -0, il les trie en natif dans un `Int32Array` (des entiers sur 32
+bits) ou un `Float64Array`, puis les recopie dans la nouvelle liste ; sinon, il reprend exactement le tri d'avant.
+Le résultat est donc le même dans tous les cas. Le type n'a pas besoin d'être connu à la compilation : la liste
+reçue par `tri_standard` est un paramètre sans type, et c'est la vérification à l'exécution qui décide.
+
+- **Pourquoi NaN et -0 gardent l'ancien tri** : avec `x - y`, NaN rend un comparateur incohérent et -0 vaut 0
+  (l'ordre d'arrivée reste), alors qu'un tableau typé range NaN à la fin et -0 avant 0. Un texte (`"10"`), `rien`
+  ou un trou de la liste ne sont pas des nombres : ancien tri aussi.
+- **Partout** : le moteur Humalis, le site statique (et le HTML calculé à la compilation), React ; la même phrase
+  sur Apple, Android et Windows n'a pas changé.
+- **Essayé** : 21 listes à pièges (entiers, grands entiers, virgules, infinis, NaN, -0, textes, `rien`, vrai/faux,
+  mélanges, 2 000 nombres au hasard), dans les deux sens, comparées élément par élément (`Object.is`) au tri d'avant.
+
+**2. Une position qu'on sait dans la liste est lue sans vérification.** Dans une fonction, `element i de l` (et
+`changer element i de l par v`) s'écrit `l[i - 1]` au lieu de `elementHumalis(i, l)` quand :
+
+- `i` vient de `pour chaque i de 1 a fin` (un début entier, 1 ou plus), et `i` n'est jamais changé ;
+- `fin` est la taille de `l` : `nombre de l`, ou une variable `n = nombre de l`, ou `l` a été créée par
+  `liste de n fois …` ;
+- ni `l` ni `n` ne changent dans la fonction : déclarées une fois, jamais `changer l par …`, ni `ajouter`, ni
+  `retirer`, et jamais recopiées telles quelles dans une autre variable (`variable m = l` : `m` pourrait être la même
+  liste et grandir).
+
+Au moindre doute (une autre borne, une liste qui grandit, une action inconnue dans la fonction), la position reste
+vérifiée, avec l'erreur qui dit pourquoi. L'analyse est dans [`src/ri/positions.ts`](../src/ri/positions.ts) ; 9
+fonctions d'essai où la lecture directe serait fausse vérifient que l'erreur reste
+([`tests/listes-plus-rapides.test.ts`](../tests/listes-plus-rapides.test.ts)).
+
+| Banc (temps du calcul, médiane) | Avant | Après | Gain | JavaScript à la main |
+|---|---:|---:|---:|---:|
+| Tri tout fait, 100 000 | 14,0 ms | 2,6 ms | × 5,4 | 13,9 ms (`Int32Array` : 1,4) |
+| Tri tout fait, 1 million | 167 ms | 22,1 ms | × 7,6 | 167 ms (`Int32Array` : 15,5) |
+| Tri tout fait, 10 millions | 1 917 ms | 216 ms | × 8,9 | 1 882 ms (`Int32Array` : 167) |
+| spectral-norm (1 000) | 130 ms | 59,5 ms | × 2,2 | 49 à 54 ms |
+| Tri fusion, 10 millions | 3 220 ms | 3 064 ms | égal (bruit) | 1 722 ms |
+
+« Avant » et « après » ont été mesurés à une heure d'intervalle, le même jour, avec le même script
+(`BANCS_SEUL=tri,spectral bancs/lancer-tout.sh`). Le « avant » de spectral-norm (130 ms) est plus lent que celui
+du premier passage (107,6 ms) : c'est le même code, l'écart vient de la machine ; le gain se lit entre deux passages
+faits l'un après l'autre. La mémoire ne change pas (tri tout fait de 10 millions : 578 Mo, contre 628 au passage
+d'avant).
+
+**Ce qui n'a pas marché : une vérification « plus légère » ailleurs.** Pour le tri fusion, six versions de
+`elementHumalis` ont été essayées (sans `Number.isInteger`, lecture d'abord puis vérification si `undefined`, sortie
+de l'erreur dans une autre fonction…). Celles qui gardent exactement le même comportement gagnent 0 à 12 %, dans le
+bruit des mesures. La seule qui gagne nettement (environ 25 %) ne donne plus la même erreur pour une liste qui
+vaut `rien`. Elle n'est pas gardée. Sans aucune vérification, le tri fusion produit prendrait 103 ms pour 1 million
+au lieu de 232 : l'écart restant vient bien des vérifications, et seule une analyse des bornes des boucles
+`tant que` le comblerait.
 
 ## Méthode
 
@@ -249,8 +317,11 @@ lanceur) ; celles des autres langages les contiennent (5 à 15 lignes selon le l
   écrite ici ne leur fait rien perdre, mais un programmeur Rust ou C++ l'écrirait peut-être autrement.
 - **Les entrées et sorties de Humalis passent par un lanceur JavaScript** : le temps total et la mémoire de
   Humalis contiennent Node et ce lanceur, comme ceux de JavaScript.
-- **Bornes vérifiées** : Humalis, Rust, Go et Python vérifient chaque position lue dans une liste ; JavaScript
-  ne le fait pas (une case absente rend `undefined`), C++ non plus (`operator[]`).
+- **Bornes vérifiées** : Humalis, Rust, Go et Python vérifient chaque position lue dans une liste (Humalis et Rust
+  sautent celles qu'ils savent justes, comme dans une boucle sur la taille de la liste) ; JavaScript ne le fait pas
+  (une case absente rend `undefined`), C++ non plus (`operator[]`).
+- **Le tri tout fait de Humalis n'est plus celui de JavaScript** : pour des nombres, c'est le tri natif d'un tableau
+  typé (comme la ligne « JavaScript (`Int32Array`) »), plus un parcours de vérification et une recopie.
 - **oha tourne sur la même machine** que le serveur et prend lui-même du processeur ; les débits sont des ordres
   de grandeur, comparables entre eux, pas des maximums absolus.
 - **Pas de Rust ni de C++ côté HTTP** : leurs bibliothèques standard n'ont pas de serveur HTTP. Il faudrait
@@ -263,13 +334,13 @@ lanceur) ; celles des autres langages les contiennent (5 à 15 lignes selon le l
 
 Classées de la plus rentable à la plus lourde, d'après ce que les bancs montrent.
 
-1. **Trier une liste de nombres avec un tableau typé.** `trier nombres` devient
+1. **Fait le 29 novembre** (voir [« Ce qui a été accéléré »](#ce-qui-a-été-accéléré)). **Trier une liste de nombres avec un tableau typé.** `trier nombres` devient
    `[...nombres].sort((x, y) => x - y)` : un tri générique avec un appel de fonction par comparaison. Le
    compilateur sait souvent que la liste ne contient que des nombres (type inféré) : il pourrait produire
    `Array.from(Float64Array.from(nombres).sort())`, trié en natif par V8. Les bancs donnent l'ordre de grandeur :
    JavaScript avec `Int32Array` trie 10 millions d'entiers environ dix fois plus vite que `Array.sort` avec
    comparateur (voir le tableau du tri tout fait). C'est le gain le plus gros pour le moins de travail.
-2. **Ne pas vérifier une position que l'on sait juste.** `element i de liste` passe par `elementHumalis`, qui
+2. **Fait pour `pour chaque` le 29 novembre ; la vérification plus légère n'a rien gagné.** **Ne pas vérifier une position que l'on sait juste.** `element i de liste` passe par `elementHumalis`, qui
    vérifie à chaque lecture que la position est entière et dans la liste : c'est l'essentiel de l'écart entre
    Humalis et JavaScript écrit à la main sur le tri fusion. Quand `i` vient de `pour chaque i de 1 a nombre de
    liste` et que la liste ne change pas de taille dans la boucle, le compilateur peut écrire `liste[i - 1]`

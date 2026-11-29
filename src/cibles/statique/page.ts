@@ -10,6 +10,7 @@ import { verificationsDuChamp, messageEnCode, messageFixeEnCode, libellesEnLangu
  */
 import { sousActions, listesChangeesSurPlace, estListeNeuve } from '../../ri/actions.js';
 import { changementDeCle, NOMS_GENERALISTE } from '../web/generaliste.js';
+import { marquerPositionsSures, positionSure } from '../../ri/positions.js';
 import { colorerCodeHumalis } from '../commun/colorerCode.js';
 import { attributsFrappe } from '../commun/mouvement.js';
 import { repereSource } from '../commun/reperes.js';
@@ -698,6 +699,8 @@ ${prise}${code}}
     const enPlaceAvant = this.contexte.enPlace;
     const dansFonctionAvant = this.dansFonctionGlobale;
     const enPlace = listesChangeesSurPlace(f.parametres.map((p) => p.nom), f.corps);
+    // « element i de l » dans « pour chaque i de 1 a nombre de l » : lu directement, sans vérification (voir ri/positions.ts).
+    marquerPositionsSures(f);
     this.contexte.enPlace = enPlace;
     this.dansFonctionGlobale = true;
     e.repere(f.ligne);
@@ -717,9 +720,13 @@ ${prise}${code}}
     return `copieHumalis(${code})`;
   }
 
-  /** « changer element i de l par v » : sur place dans une fonction (sa propre liste), sinon une nouvelle liste que la page voit. */
-  protected changementDePosition(nom: string, lu: string, position: Valeur, valeur: Valeur): string {
+  /**
+   * « changer element i de l par v » : sur place dans une fonction (sa propre liste), sinon une nouvelle liste que la page voit.
+   * Une position qu'on sait dans la liste (`sure`, voir ri/positions.ts) s'écrit directement.
+   */
+  protected changementDePosition(nom: string, lu: string, position: Valeur, valeur: Valeur, sure = false): string {
     const x = (v: Valeur) => expressionJs(v, this.contexte);
+    if (sure && this.contexte.enPlace?.has(nom)) return `${lu}[${x(position)} - 1] = ${x(valeur)};`;
     return this.contexte.enPlace?.has(nom) ? `changerElementHumalis(${lu}, ${x(position)}, ${x(valeur)});` : `${lu} = avecElementHumalis(${lu}, ${x(position)}, ${x(valeur)});`;
   }
 
@@ -826,7 +833,7 @@ ${prise}${code}}
           break;
         case 'affectation':
           if (action.position) {
-            e.ligne(this.changementDePosition(action.nom, nomJs(action.nom), action.position, action.valeur));
+            e.ligne(this.changementDePosition(action.nom, nomJs(action.nom), action.position, action.valeur, positionSure(action)));
             break;
           }
           if (action.cle) {
@@ -1941,6 +1948,7 @@ const OUTILS_PAGE = [
   'changerElementHumalis',
   'copieHumalis',
   'listeHumalis',
+  'trierNombresHumalis',
   'racineHumalis',
   'resteHumalis',
   'quotientHumalis',
