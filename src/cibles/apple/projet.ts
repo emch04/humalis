@@ -12,7 +12,7 @@ import { avecReunion, PAQUET_LIVEKIT, REUNION_SWIFT } from './temps-reel.js';
 import type { TypeValeur } from '../../ri/types.js';
 import type { Diagnostic } from '../../analyse/erreurs.js';
 import { simplifier } from '../../analyse/elements.js';
-import { sousActions } from '../../ri/actions.js';
+import { actionsQuiLevent, sousActions } from '../../ri/actions.js';
 import { cheminPropre, nomDeLaCopie, type InfoMedia } from '../../ri/medias.js';
 import type { Action, Application, Ecran, Etat, NoeudVue, SourceRI, ThemeRI } from '../../ri/types.js';
 import { contenuBinaire } from '../binaire.js';
@@ -247,7 +247,10 @@ function fonctionsSwift(application: Application, app: ContexteApple, portee: Po
       nomEtatRequete: (n) => n,
       estHorsLigne: () => false,
       retourSouple: info.retour.genre === 'inconnu',
+      ...(info.opt ? {} : { retour: info.retour }),
     };
+    // Une fonction qui lève une erreur la transmet : ses appels qui échouent s'y écrivent « try ».
+    hote.valeurs.peutLever = info.leve === true;
     ligne = f.ligne;
     const corps = new Ecrivain();
     corps.indenter(() => new EcrivainActions(hote, new Map()).ecrire(corps, f.corps, { fonction: true }));
@@ -255,7 +258,7 @@ function fonctionsSwift(application: Application, app: ContexteApple, portee: Po
     const retour = /\breturn\b/.test(texte) ? ` -> ${app.types.swift(info.retour, info.opt)}` : '';
     const parametres = f.parametres.map((p) => `${nomSwift(p.nom)}: ${app.types.swift(p.type)}`).join(', ');
     e.ligne();
-    e.ligne(`@MainActor func ${nomSwift(f.nom)}(${parametres})${/\bawait\b/.test(texte) ? ' async' : ''}${retour} {`);
+    e.ligne(`@MainActor func ${nomSwift(f.nom)}(${parametres})${/\bawait\b/.test(texte) ? ' async' : ''}${info.leve ? ' throws' : ''}${retour} {`);
     // Un paramètre que la fonction change devient une copie locale (une liste Swift se recopie seulement si elle change).
     const changes = modifies(f.corps);
     for (const p of f.parametres) if (changes.has(p.nom)) e.ligne(`  var ${nomSwift(p.nom)} = ${nomSwift(p.nom)}`);
@@ -1046,6 +1049,18 @@ export function genererProjetApple(application: Application, options: OptionsApp
   const valeurs = new Valeurs(types, portee, (quoi) => refuser(1, `${quoi} ne se traduit pas en Swift`));
   // Le type de retour d'une fonction : celui écrit par la représentation intermédiaire, sinon celui de son premier « rendre ».
   for (const f of application.fonctions) fonctions.set(f.nom, { parametres: f.parametres, retour: f.retour, opt: false });
+  // Les fonctions qui peuvent lever une erreur (« refuser », ou une fonction qui lève) : « throws » en Swift.
+  const levent = new Set<string>();
+  for (let change = true; change; ) {
+    change = false;
+    for (const f of application.fonctions) {
+      if (!levent.has(f.nom) && actionsQuiLevent(f.corps, (nom) => levent.has(nom))) {
+        levent.add(f.nom);
+        change = true;
+      }
+    }
+  }
+  for (const nom of levent) fonctions.get(nom)!.leve = true;
   for (const f of application.fonctions) {
     portee.variables.clear();
     for (const p of f.parametres) portee.variables.set(p.nom, { code: nomSwift(p.nom), type: p.type, opt: false });
@@ -1059,7 +1074,7 @@ export function genererProjetApple(application: Application, options: OptionsApp
     };
     chercher(f.corps);
     const lu = rendus[0] ? valeurs.expr(rendus[0].valeur) : undefined;
-    if (lu) fonctions.set(f.nom, { parametres: f.parametres, retour: plusPrecis(f.retour, lu.type), opt: lu.opt });
+    if (lu) fonctions.set(f.nom, { parametres: f.parametres, retour: plusPrecis(f.retour, lu.type), opt: lu.opt, ...(levent.has(f.nom) ? { leve: true } : {}) });
   }
   portee.variables.clear();
 

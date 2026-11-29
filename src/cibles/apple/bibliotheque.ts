@@ -398,6 +398,92 @@ func trier<T>(_ liste: [T], decroissant: Bool, par cle: (T) -> Double) -> [T] {
     liste.sorted { decroissant ? cle($0) > cle($1) : cle($0) < cle($1) }
 }
 
+/** Un échec : un refus (« refuser », le serveur), le réseau, ou une fenêtre fermée par la personne. */
+enum ErreurHumalis: LocalizedError {
+    case refus(String)
+    /** Pas de réponse à cause du réseau : l'envoi n'est peut-être pas arrivé, on peut le recommencer sous le même identifiant. */
+    case sansReseau
+    /** La personne a fermé la fenêtre du code : rien à lui dire, et la suite ne s'exécute pas. */
+    case annulee
+    var errorDescription: String? {
+        if case .refus(let raison) = self { return raison }
+        return nil
+    }
+}
+
+let pasDeReponse = "Le serveur n'a pas répondu."
+
+/** La raison d'un échec : une phrase écrite pour la personne, jamais le texte anglais du système. */
+func raisonDe(_ erreur: Error) -> String {
+    if case ErreurHumalis.refus(let raison) = erreur { return raison }
+    return pasDeReponse
+}
+
+/**
+ * Une fonction passée comme valeur (« double », « (n donne n * 2) ») : combien de valeurs elle reçoit, et son calcul,
+ * qui reçoit et rend des valeurs souples. Deux fonctions ne sont égales que si c'est la même.
+ */
+struct FonctionHumalis: Hashable, @unchecked Sendable {
+    let nombre: Int
+    let corps: @MainActor ([ValeurHumalis]) throws -> ValeurHumalis
+    private let id = UUID()
+
+    init(nombre: Int, _ corps: @escaping @MainActor ([ValeurHumalis]) throws -> ValeurHumalis) {
+        self.nombre = nombre
+        self.corps = corps
+    }
+
+    /** Une variable de fonction pas encore donnée : l'appeler est une erreur qui le dit. */
+    init() {
+        self.init(nombre: 0) { _ in throw ErreurHumalis.refus("cette fonction n'a pas encore reçu de valeur.") }
+    }
+
+    static func == (a: FonctionHumalis, b: FonctionHumalis) -> Bool { a.id == b.id }
+    func hash(into hasher: inout Hasher) { hasher.combine(id) }
+
+    /** « f(x) » : autant de valeurs que la fonction en reçoit. */
+    @MainActor func appeler(_ nom: String, _ valeurs: ValeurHumalis...) throws -> ValeurHumalis {
+        guard valeurs.count == nombre else {
+            throw ErreurHumalis.refus("« \(nom) » reçoit \(nombre) valeur\(nombre > 1 ? "s" : ""), mais on lui en donne \(valeurs.count).")
+        }
+        return try corps(valeurs)
+    }
+}
+
+/** « trier l avec f » : selon le nombre que f rend pour chaque élément (calculé une fois) ; deux éléments égaux gardent leur ordre. */
+func trierAvecHumalis<T>(_ liste: [T], decroissant: Bool, par cle: (T) throws -> Double) rethrows -> [T] {
+    let cles = try liste.map(cle)
+    return liste.indices.sorted { a, b in cles[a] != cles[b] ? (decroissant ? cles[a] > cles[b] : cles[a] < cles[b]) : a < b }.map { liste[$0] }
+}
+
+/** « trier l avec f » : selon le texte que f rend, dans l'ordre du français. */
+func trierAvecHumalis<T>(_ liste: [T], decroissant: Bool, par cle: (T) throws -> String) rethrows -> [T] {
+    let cles = try liste.map(cle)
+    let francais = Locale(identifier: "fr_FR")
+    return liste.indices.sorted { a, b in
+        let ordre = cles[a].compare(cles[b], locale: francais)
+        return ordre == .orderedSame ? a < b : (decroissant ? ordre == .orderedDescending : ordre == .orderedAscending)
+    }.map { liste[$0] }
+}
+
+/** « trier l avec f » quand f rend une valeur souple : des nombres ou des textes, tous du même genre. */
+func trierAvecHumalis<T>(_ liste: [T], decroissant: Bool, par cle: (T) throws -> ValeurHumalis) rethrows -> [T] {
+    let cles = try liste.map(cle)
+    var nombres: [Double] = []
+    var textes: [String] = []
+    for valeur in cles {
+        switch valeur {
+        case .nombre(let n): nombres.append(n)
+        case .texte(let t): textes.append(t)
+        default: fatalError("« trier … avec » trie selon des nombres ou des textes ; la fonction a rendu \(extraitHumalis(valeur.brutHumalis)).")
+        }
+    }
+    if !nombres.isEmpty && !textes.isEmpty { fatalError("« trier … avec » trie selon des nombres ou des textes, tous du même genre ; la fonction a rendu des nombres et des textes mêlés.") }
+    let indices = Array(liste.indices)
+    if textes.isEmpty { return trierAvecHumalis(indices, decroissant: decroissant) { nombres[$0] }.map { liste[$0] } }
+    return trierAvecHumalis(indices, decroissant: decroissant) { textes[$0] }.map { liste[$0] }
+}
+
 /** Les groupes, dans l'ordre d'apparition. */
 func grouper<T>(_ liste: [T], par cle: (T) -> String) -> [(nom: String, elements: [T])] {
     var groupes: [(nom: String, elements: [T])] = []

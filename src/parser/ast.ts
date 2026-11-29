@@ -55,6 +55,8 @@ export interface Programme {
   fonctions: DefinitionFonction[];
   /** « programme : » : ce que fait le programme en ligne de commande (cible « programme »), une fois, du début à la fin. */
   programme?: { corps: Instruction[]; ligne: number };
+  /** « type point : » : les types déclarés en haut du fichier. */
+  typesDeclares?: DeclarationType[];
   /** Les noms des fonctions d'actions (sans « rendre ») : leurs appels sont déjà dépliés. */
   fonctionsActions?: string[];
   /** Ces fonctions telles qu'elles sont écrites : leurs appels sont dépliés, l'éditeur lit encore leur corps. */
@@ -101,8 +103,60 @@ export type EtapeTest =
 export interface DefinitionFonction {
   type: 'Fonction';
   nom: string;
-  parametres: { nom: string; ligne: number }[];
+  /** `type` : « avec a (point) » : le type que la valeur reçue doit avoir (facultatif). */
+  parametres: { nom: string; type?: TypeAnnote; ligne: number }[];
+  /** « … rend nombre : » : le type de la valeur rendue (facultatif). */
+  retour?: TypeAnnote;
   corps: Instruction[];
+  ligne: number;
+}
+
+/**
+ * Un type écrit dans le programme : « texte », « nombre », « booleen », « date », « dictionnaire », « fonction »,
+ * « liste de nombres », ou le nom d'un type déclaré (« point »).
+ */
+export type TypeAnnote =
+  | { genre: 'texte' | 'nombre' | 'booleen' | 'date' | 'dictionnaire' | 'fonction'; ligne: number }
+  | { genre: 'liste'; de: TypeAnnote; ligne: number }
+  | { genre: 'nomme'; nom: string; ligne: number };
+
+/** « type point : » puis « x : nombre », « y : nombre » : une forme de fiche, créée par « point avec x 3 et y 4 ». */
+export interface DeclarationType {
+  type: 'DeclarationType';
+  nom: string;
+  champs: { nom: string; type: TypeAnnote; ligne: number }[];
+  ligne: number;
+}
+
+/** « (n donne n * 2) », « (a et b donne a + b) » : une fonction sans nom, qui rend la valeur écrite après « donne ». */
+export interface FonctionAnonyme {
+  type: 'FonctionAnonyme';
+  parametres: { nom: string; ligne: number }[];
+  corps: Expression;
+  ligne: number;
+}
+
+/**
+ * Une liste parcourue avec une fonction : « transformer l avec f » (la valeur que f rend pour chaque élément),
+ * « filtrer l avec f » (les éléments pour lesquels f rend vrai), « trier l avec f » (selon la valeur que f rend,
+ * « decroissant » possible), « cumuler l avec f depuis v » (f reçoit le cumul et l'élément, et rend le nouveau cumul).
+ */
+export interface ListeAvecFonction {
+  type: 'ListeAvecFonction';
+  operation: 'transformer' | 'filtrer' | 'trier' | 'cumuler';
+  liste: Expression;
+  fonction: Expression;
+  /** « cumuler … depuis 0 » : la valeur de départ du cumul. */
+  depart?: Expression;
+  /** « trier … avec f decroissant ». */
+  decroissant?: boolean;
+  ligne: number;
+}
+
+/** « refuser "Solde insuffisant" » dans une fonction, une page ou un programme : une erreur, rattrapée par « essayer ». */
+export interface Refus {
+  type: 'Refus';
+  message: Expression;
   ligne: number;
 }
 
@@ -696,6 +750,7 @@ export type Instruction =
   | ModificationListe
   | OperationFichier
   | Quitter
+  | Refus
   | Requete
   | UsageComposant
   | Parametre
@@ -1747,6 +1802,8 @@ export type Expression =
   | ListeRepetee
   | OperationNombre
   | OperationGeneraliste
+  | FonctionAnonyme
+  | ListeAvecFonction
   | OperationTexte
   | Remplacement
   | MouvementReduit
@@ -1997,6 +2054,8 @@ export interface Hasard {
 export interface LitteralFiche {
   type: 'Fiche';
   champs: { nom: string; valeur: Expression; ligne: number }[];
+  /** « point avec x 3 et y 4 » : une fiche du type déclaré « point », dont l'analyse vérifie chaque champ. */
+  modele?: string;
   ligne: number;
 }
 

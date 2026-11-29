@@ -973,7 +973,8 @@ class GenerateurEcran {
       ...(this.besoins.retirer ? ['retirerPremier'] : []),
     ];
     if (outils.length) lignes.push(`import { ${outils.join(', ')} } from '../humalis/outils';`);
-    const fonctions = (this.application.fonctions ?? []).map(camel).filter((f) => new RegExp(`\\b${f}\\(`).test(code)).sort();
+    // Appelée (« remise(… ») ou passée comme valeur (« appliquer(remise, … »).
+    const fonctions = (this.application.fonctions ?? []).map(camel).filter((f) => new RegExp(`(?<![.\\w$])${f}(?=\\s*[(,)])`).test(code)).sort();
     if (fonctions.length) lignes.push(`import { ${fonctions.join(', ')} } from '../humalis/fonctions';`);
     const crochets = [...(this.besoins.memoire ? ['useMemorise'] : []), ...(this.besoins.secret ? ['useMemoriseSecret'] : [])];
     if (crochets.length) lignes.push(`import { ${crochets.join(', ')} } from '../humalis/memoire';`);
@@ -1438,6 +1439,10 @@ class GenerateurEcran {
         case 'rendre':
           e.ligne(`return ${x(action.valeur)};`);
           break;
+        // « refuser "…" » : une erreur ; « essayer … si erreur » lit son message dans « raison ».
+        case 'refus':
+          e.ligne(`throw new Error(String(${x(action.message)}));`);
+          break;
         case 'viderChamp':
           e.ligne(`${setterDe(this.contexte.champs.get(action.id)!)}(${this.vide(action.id)});`);
           break;
@@ -1712,6 +1717,23 @@ class GenerateurEcran {
           const raison = `raisonEssai${n > 1 ? n : ''}`;
           // La connexion passe par la session, pas par le serveur des données : seules les vraies requêtes le demandent.
           const requetes = contientAppelServeur(action.corps);
+          // Dans une fonction (code sans « await ») : un « try » ordinaire, où « rendre », « arreter » et
+          // « passer au suivant » gardent leur sens.
+          if (this.dansFonctionGlobale && !requetes) {
+            e.bloc('try {', () => {
+              const dansEssaiAvant = this.dansEssai;
+              this.dansEssai = true;
+              this.ecrireActions(e, action.corps, locales, modifiees);
+              this.dansEssai = dansEssaiAvant;
+            }, '} catch (erreur) {');
+            e.indenter(() => {
+              e.ligne(`const raison = erreur instanceof Error ? erreur.message : String(erreur);`);
+              if (action.siErreur.length === 0) e.ligne('void raison;');
+              this.ecrireActions(e, action.siErreur, new Set([...locales, 'raison']), modifiees);
+            });
+            e.ligne('}');
+            break;
+          }
           if (requetes) {
             e.ligne(`const ${echecs} = serveur.echecs();`);
             // Le message automatique se tait : c'est « si erreur » qui parle.

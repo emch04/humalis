@@ -20,7 +20,7 @@ import { convertir, parametreDe, type VueNatifCs } from './natifs.js';
 export interface ContexteWindows {
   /** Les variables partagées entre les pages (« avec partagee »). */
   partages: Map<string, Lieu>;
-  fonctions: Set<string>;
+  fonctions: ReadonlyMap<string, number>;
   composants: Map<string, ComposantHumalis>;
   /** Les vues C# écrites à la main (« sur windows "Carte.cs" »), lues dans leur fichier. */
   natifs?: Map<string, VueNatifCs>;

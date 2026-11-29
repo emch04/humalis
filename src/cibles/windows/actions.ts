@@ -190,6 +190,10 @@ export class EcrivainActions {
       case 'rendre':
         e.ligne(`return ${this.x.lue(a.valeur)};`);
         return;
+      // « refuser "…" » : une erreur, que « essayer … si erreur » rattrape (« raison »).
+      case 'refus':
+        e.ligne(`throw new ErreurHumalis(${this.x.enTexte(a.message)});`);
+        return;
       case 'message': {
         const args = [this.x.enTexte(a.texte), chaineCs(a.genre)];
         if (a.duree || a.persistant || a.action) args.push(a.duree ? this.x.enNombre(a.duree) : '4000');

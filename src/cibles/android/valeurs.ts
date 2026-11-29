@@ -14,8 +14,8 @@ export interface Portee {
   variables: Map<string, string>;
   /** L'identifiant d'un champ → la variable Kotlin de sa saisie, et sa sorte. */
   champs: Map<string, { variable: string; sorte?: 'nombre' | 'case' }>;
-  /** Les fonctions écrites en haut du fichier. */
-  fonctions: Set<string>;
+  /** Les fonctions écrites en haut du fichier, avec le nombre de valeurs que chacune reçoit. */
+  fonctions: ReadonlyMap<string, number>;
   /** Les variables dont la page suit l'état de requête. */
   etatsRequetes: Set<string>;
   /** Les variables « avec hors ligne » : sans réseau, elles gardent leur dernière réponse, sans message. */
@@ -29,6 +29,9 @@ export const nomEtatRequete = (variable: string): string => `etat${nomKotlin(var
 const nombreKotlin = (n: number): string => (Number.isInteger(n) ? `${n}.0` : String(n));
 
 export class Valeurs {
+  /** Le numéro de la dernière fonction sans nom : chacune nomme ses valeurs reçues à part. */
+  private anonymes = 0;
+
   constructor(
     readonly portee: Portee,
     private readonly refuser: (quoi: string) => void,
@@ -67,11 +70,38 @@ export class Valeurs {
       case 'fiche':
         return `fiche(${v.champs.map((c) => `${chaineKotlin(cleJson(c.nom))} to ${this.x(c.valeur)}`).join(', ')})`;
       case 'appel':
+        // « f(x) », f étant une valeur reçue : appelée par son outil, qui dit l'erreur si f n'est pas une fonction.
+        if (v.valeur) return `appelerHumalis(${chaineKotlin(v.nom)}, ${this.variable(v.nom)}${v.arguments.map((a) => `, ${this.x(a)}`).join('')})`;
         if (!this.portee.fonctions.has(v.nom)) {
           this.refuser(`la fonction « ${v.nom} », inconnue ici,`);
           return 'null';
         }
         return `${nomKotlin(v.nom)}(${v.arguments.map((a) => this.x(a)).join(', ')})`;
+      // Une fonction passée comme valeur : un FonctionHumalis (Bibliotheque.kt), qui reçoit ses valeurs dans une liste.
+      case 'fonctionNommee': {
+        const n = this.portee.fonctions.get(v.nom) ?? 0;
+        return `FonctionHumalis(${n}) { recues -> ${nomKotlin(v.nom)}(${Array.from({ length: n }, (_, i) => `recues[${i}]`).join(', ')}) }`;
+      }
+      case 'fonctionAnonyme': {
+        const recues = `recues${++this.anonymes}`;
+        const avant = v.parametres.map((p) => [p.nom, this.portee.variables.get(p.nom)] as const);
+        const lignes = v.parametres.map((p, i) => {
+          this.portee.variables.set(p.nom, nomKotlin(p.nom));
+          return `val ${nomKotlin(p.nom)} = ${recues}[${i}]; `;
+        });
+        const corps = this.x(v.corps);
+        for (const [nom, code] of avant) {
+          if (code === undefined) this.portee.variables.delete(nom);
+          else this.portee.variables.set(nom, code);
+        }
+        return `FonctionHumalis(${v.parametres.length}) { ${recues} -> ${lignes.join('')}${corps} }`;
+      }
+      case 'listeAvecFonction': {
+        const f = this.x(v.fonction);
+        if (v.operation === 'cumuler') return `cumulerHumalis(${this.lue(v.liste)}, ${f}, ${this.x(v.depart!)})`;
+        if (v.operation === 'trier') return `trierAvecHumalis(${this.lue(v.liste)}, ${f}${v.decroissant ? ', true' : ''})`;
+        return `${v.operation}Humalis(${this.lue(v.liste)}, ${f})`;
+      }
       case 'agregat':
         return `${v.operation}(${this.lue(v.liste)})`;
       case 'arrondi':

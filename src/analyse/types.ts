@@ -11,7 +11,12 @@ export type TypeValeur =
   /** Un enregistrement d'une donnée du serveur (« produit »). */
   | { genre: 'donnee'; nom: string }
   /** Une fiche écrite dans le programme (« fiche avec nom "Livre" et prix 12 »), avec le type de chaque champ. */
-  | { genre: 'fiche'; champs: { nom: string; type: TypeValeur; date?: true }[]; fichier?: string }
+  | { genre: 'fiche'; champs: { nom: string; type: TypeValeur; date?: true }[]; fichier?: string; modele?: string }
+  /**
+   * Une fonction passée comme valeur : « double », « (n donne n * 2) ». `parametres` absent : on ne sait pas
+   * combien de valeurs elle reçoit (« avec f (fonction) »).
+   */
+  | { genre: 'fonction'; parametres?: TypeValeur[]; retour: TypeValeur }
   | { genre: 'inconnu' };
 
 export const TEXTE: TypeValeur = { genre: 'texte' };
@@ -35,7 +40,9 @@ export function decrireType(type: TypeValeur): string {
     case 'donnee':
       return `une donnée « ${type.nom} »`;
     case 'fiche':
-      return 'une fiche';
+      return type.modele ? `un « ${type.modele} »` : 'une fiche';
+    case 'fonction':
+      return 'une fonction';
     case 'inconnu':
       return 'une valeur de type inconnu';
   }
@@ -51,6 +58,7 @@ export function decrireListe(type: TypeValeur): string {
     liste: 'listes',
     donnee: 'données',
     fiche: 'fiches',
+    fonction: 'fonctions',
   };
   const contenu = pluriels[type.de.genre];
   return contenu ? `une liste de ${contenu}` : 'une liste';
@@ -63,6 +71,7 @@ export function compatibles(a: TypeValeur, b: TypeValeur): boolean {
   if (!estConnu(a) || !estConnu(b)) return true;
   if (a.genre === 'liste' && b.genre === 'liste') return compatibles(a.de, b.de);
   if (a.genre === 'donnee' && b.genre === 'donnee') return a.nom === b.nom;
+  if (a.genre === 'fonction' && b.genre === 'fonction') return !a.parametres || !b.parametres || a.parametres.length === b.parametres.length;
   // Deux fiches vont ensemble si elles ont les mêmes champs, de types qui vont ensemble.
   if (a.genre === 'fiche' && b.genre === 'fiche') {
     return (

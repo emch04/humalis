@@ -36,6 +36,15 @@ public sealed class ErreurHumalis : Exception
     public ErreurHumalis(string message, bool sansReseau = false) : base(message) { SansReseau = sansReseau; }
 }
 
+/// <summary>Une fonction passée comme valeur (« double », « (n donne n * 2) ») : combien de valeurs elle reçoit, et son calcul.</summary>
+public sealed class FonctionHumalis
+{
+    public int Nombre { get; }
+    public Func<object?[], object?> Corps { get; }
+    public FonctionHumalis(int nombre, Func<object?[], object?> corps) { Nombre = nombre; Corps = corps; }
+    public override string ToString() => "une fonction";
+}
+
 public static class V
 {
     public static readonly CultureInfo Fr = CultureInfo.GetCultureInfo("fr-FR");
@@ -482,6 +491,76 @@ public static class V
             return c != 0 ? c : x.rang.CompareTo(y.rang);
         });
         return new Liste(tries.Select(t => t.e));
+    }
+
+    /// « f(x) », f étant une valeur reçue : elle doit être une fonction, qui reçoit autant de valeurs qu'on lui en donne.
+    public static object? Appeler(string nom, object? f, params object?[] valeurs)
+    {
+        if (f is not FonctionHumalis fonction) throw new ArgumentException($"« {nom}(…) » : « {nom} » n'est pas une fonction ({Extrait(f)}).");
+        if (fonction.Nombre != valeurs.Length) throw new ArgumentException($"« {nom} » reçoit {fonction.Nombre} valeur{(fonction.Nombre > 1 ? "s" : "")}, mais on lui en donne {valeurs.Length}.");
+        return fonction.Corps(valeurs);
+    }
+
+    /// La liste et la fonction de « transformer », « filtrer », « trier … avec », « cumuler ».
+    static (Liste, FonctionHumalis) Parcours(string mot, object? liste, object? f, int nombre)
+    {
+        if (liste is not Liste l) throw new ArgumentException($"« {mot} … avec » parcourt une liste ; {Extrait(liste)} n'en est pas une.");
+        if (f is not FonctionHumalis fonction) throw new ArgumentException($"« {mot} … avec » attend une fonction ; {Extrait(f)} n'en est pas une.");
+        if (fonction.Nombre != nombre) throw new ArgumentException($"« {mot} … avec » donne {nombre} valeur{(nombre > 1 ? "s" : "")} à la fonction ; elle en reçoit {fonction.Nombre}.");
+        return (l, fonction);
+    }
+
+    /// « transformer l avec f » : la valeur que f rend pour chaque élément, dans l'ordre.
+    public static Liste Transformer(object? liste, object? f)
+    {
+        var (l, fonction) = Parcours("transformer", liste, f, 1);
+        var resultat = new List<object?>(l.Count);
+        foreach (var element in l) resultat.Add(fonction.Corps(new[] { element }));
+        return new Liste(resultat);
+    }
+
+    /// « filtrer l avec f » : les éléments pour lesquels f rend vrai, dans l'ordre.
+    public static Liste Filtrer(object? liste, object? f)
+    {
+        var (l, fonction) = Parcours("filtrer", liste, f, 1);
+        var resultat = new List<object?>();
+        foreach (var element in l)
+        {
+            var garde = fonction.Corps(new[] { element });
+            if (garde is not bool b) throw new ArgumentException($"« filtrer … avec » garde les éléments pour lesquels la fonction rend vrai ou faux ; elle a rendu {Extrait(garde)}.");
+            if (b) resultat.Add(element);
+        }
+        return new Liste(resultat);
+    }
+
+    /// « trier l avec f » : selon la valeur que f rend (calculée une fois), des nombres ou des textes ; deux éléments égaux gardent leur ordre.
+    public static Liste TrierAvec(object? liste, object? f, bool decroissant = false)
+    {
+        var (l, fonction) = Parcours("trier", liste, f, 1);
+        var cles = l.Select(element => fonction.Corps(new[] { element })).ToList();
+        var nombres = cles.All(c => c is double);
+        if (!nombres && !cles.All(c => c is string))
+        {
+            var autre = cles.FirstOrDefault(c => c is not double && c is not string);
+            throw new ArgumentException($"« trier … avec » trie selon des nombres ou des textes, tous du même genre ; la fonction a rendu {(autre is null && cles.All(c => c is double || c is string) ? "des nombres et des textes mêlés" : Extrait(autre))}.");
+        }
+        var rangs = Enumerable.Range(0, l.Count).ToList();
+        rangs.Sort((a, b) =>
+        {
+            var c = nombres ? ((double)cles[a]!).CompareTo((double)cles[b]!) : string.Compare((string)cles[a]!, (string)cles[b]!, Fr, CompareOptions.None);
+            if (decroissant) c = -c;
+            return c != 0 ? c : a.CompareTo(b);
+        });
+        return new Liste(rangs.Select(i => l[i]).ToList());
+    }
+
+    /// « cumuler l avec f depuis v » : f reçoit le cumul et l'élément, et rend le nouveau cumul.
+    public static object? Cumuler(object? liste, object? f, object? depart)
+    {
+        var (l, fonction) = Parcours("cumuler", liste, f, 2);
+        var cumul = depart;
+        foreach (var element in l) cumul = fonction.Corps(new[] { cumul, element });
+        return cumul;
     }
 
     /// <summary>« grouper produits par categorie » : des fiches { nom, elements }, dans l'ordre d'apparition.</summary>

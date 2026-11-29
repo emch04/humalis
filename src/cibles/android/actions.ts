@@ -380,6 +380,10 @@ export class EcrivainActions {
       case 'note':
         e.ligne(`HumalisNotes.noter(${chaineKotlin(lieuNote(a.ligne))}) { listOf(${a.valeurs.map((v) => `Triple(${chaineKotlin(v.libelle)}, ${this.v.x(v.valeur)}, ${v.titre ? 'true' : 'false'})`).join(', ')}) }`);
         return;
+      // « refuser "…" » : une erreur, que « essayer … si erreur » rattrape (« raison »).
+      case 'refus':
+        e.ligne(`throw ErreurHumalis(texte(${this.v.x(a.message)}))`);
+        return;
       // L'analyse les refuse hors du bloc « programme : », qui n'a pas d'application.
       case 'fichier':
       case 'quitter':

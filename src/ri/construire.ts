@@ -203,9 +203,10 @@ export function construireRepresentation(
     ...(programme.barreLaterale ? { barreLaterale: programme.barreLaterale } : {}),
     ...(programme.barreSurOngletsSeulement ? { barreSurOngletsSeulement: true } : {}),
     composantsReact: programme.composantsReact.map((c) => ({ nom: c.nom, ...(c.chemin !== undefined ? { chemin: c.chemin } : {}), ligne: c.ligne, ...(c.module ? { module: true as const } : {}), ...(c.apple !== undefined ? { apple: c.apple } : {}), ...(c.android !== undefined ? { android: c.android } : {}), ...(c.windows !== undefined ? { windows: c.windows } : {}) })),
-    fonctions: [...analyse.fonctions.values()].map(({ definition, retour, appels }) => ({
+    fonctions: [...analyse.fonctions.values()].map(({ definition, retour, appels, types }) => ({
       nom: definition.nom,
-      parametres: definition.parametres.map((p, i) => ({ nom: p.nom, type: typeParametre(appels.map((a) => a[i])) })),
+      // Le type écrit (« avec a (point) ») passe avant celui des appels.
+      parametres: definition.parametres.map((p, i) => ({ nom: p.nom, type: types?.[i] ?? typeParametre(appels.map((a) => a[i])) })),
       retour,
       corps: new Construction(
         { type: 'Page', nom: `fonction ${definition.nom}`, parametres: [], corps: [], ligne: definition.ligne },
@@ -855,6 +856,9 @@ class Construction {
         case 'Quitter':
           actions.push({ type: 'quitter', code: this.valeur(instruction.code) });
           break;
+        case 'Refus':
+          actions.push({ type: 'refus', message: this.valeur(instruction.message) });
+          break;
         case 'ModificationListe':
           // Deux formes écrites à part : l'union des actions est trop grande pour que TypeScript accepte un type choisi par une condition.
           actions.push(
@@ -1430,6 +1434,7 @@ function traduireValeur(expression: Expression, analyse: ResultatAnalyse): Valeu
       const langue = analyse.referencesLangue.get(expression);
       if (langue === 'langue') return { type: 'variable', nom: 'langue' };
       if (langue !== undefined) return { type: 'texte', parties: [{ texte: langue }] };
+      if (analyse.referencesFonctions.has(expression)) return { type: 'fonctionNommee', nom: expression.nom };
       return { type: 'variable', nom: expression.nom };
     }
     case 'Champ':
@@ -1446,7 +1451,30 @@ function traduireValeur(expression: Expression, analyse: ResultatAnalyse): Valeu
     case 'Fiche':
       return { type: 'fiche', champs: expression.champs.map((c) => ({ nom: c.nom, valeur: valeur(c.valeur) })) };
     case 'Appel':
-      return { type: 'appel', nom: expression.nom, arguments: expression.arguments.map((a) => valeur(a)) };
+      return { type: 'appel', nom: expression.nom, arguments: expression.arguments.map((a) => valeur(a)), ...(analyse.appelsDeValeurs.has(expression) ? { valeur: true as const } : {}) };
+    case 'FonctionAnonyme': {
+      const types = analyse.fonctionsAnonymes.get(expression);
+      return {
+        type: 'fonctionAnonyme',
+        parametres: expression.parametres.map((p, i) => ({ nom: p.nom, type: types?.parametres[i] ?? INCONNU })),
+        corps: valeur(expression.corps),
+        retour: types?.retour ?? INCONNU,
+      };
+    }
+    case 'ListeAvecFonction': {
+      const fonction = expression.fonction.type === 'FonctionAnonyme' ? analyse.fonctionsAnonymes.get(expression.fonction) : undefined;
+      const recus = fonction?.parametres ?? [];
+      return {
+        type: 'listeAvecFonction',
+        operation: expression.operation,
+        liste: valeur(expression.liste),
+        fonction: valeur(expression.fonction),
+        ...(expression.depart ? { depart: valeur(expression.depart) } : {}),
+        ...(expression.decroissant ? { decroissant: true } : {}),
+        element: recus[expression.operation === 'cumuler' ? 1 : 0] ?? INCONNU,
+        rendu: fonction?.retour ?? INCONNU,
+      };
+    }
     case 'AccesChamp':
       return analyse.projections.has(expression)
         ? { type: 'champs', liste: valeur(expression.objet), champ: expression.champ }

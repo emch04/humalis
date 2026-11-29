@@ -26,7 +26,52 @@ const OUTILS = {
 } as const satisfies Record<Generaliste['operation'], string>;
 
 /** Les outils des dictionnaires changés : une copie (dans une page) ou sur place (dans une fonction, une liste à elle). */
-export const NOMS_GENERALISTE = [...Object.values(OUTILS), 'avecValeurHumalis', 'changerValeurHumalis'];
+export const NOMS_GENERALISTE = [...Object.values(OUTILS), 'avecValeurHumalis', 'changerValeurHumalis', 'appelerHumalis', 'transformerHumalis', 'filtrerHumalis', 'trierAvecHumalis', 'cumulerHumalis'];
+
+type ListeAvecFonction = Extract<Valeur, { type: 'listeAvecFonction' }>;
+
+/** « transformer l avec f », « filtrer … », « trier … avec f decroissant », « cumuler … depuis v » : l'appel de leur outil. */
+export function listeAvecFonctionJs(valeur: ListeAvecFonction, x: (v: Valeur) => string, liste: (v: Valeur) => string = x): string {
+  const l = liste(valeur.liste);
+  const f = x(valeur.fonction);
+  switch (valeur.operation) {
+    case 'transformer':
+      return `transformerHumalis(${l}, ${f})`;
+    case 'filtrer':
+      return `filtrerHumalis(${l}, ${f})`;
+    case 'trier':
+      return `trierAvecHumalis(${l}, ${f}${valeur.decroissant ? ', true' : ''})`;
+    case 'cumuler':
+      return `cumulerHumalis(${l}, ${f}, ${x(valeur.depart!)})`;
+  }
+}
+
+/** « f(x) », f étant une valeur : son appel, avec une erreur en français si f n'est pas une fonction. */
+export function appelDeValeurJs(nom: string, f: string, args: string[]): string {
+  return `appelerHumalis(${JSON.stringify(nom)}, ${f}${args.map((a) => `, ${a}`).join('')})`;
+}
+
+/** « (n donne n * 2) » : une fonction fléchée. */
+export function fonctionAnonymeJs(parametres: string[], corps: string): string {
+  return `((${parametres.join(', ')}) => ${corps.startsWith('{') ? `(${corps})` : corps})`;
+}
+
+/**
+ * Les mêmes listes, calculées à la compilation (le HTML de départ). `undefined` quand le script dira une erreur ou
+ * quand la fonction n'est pas connue à la compilation.
+ */
+export function evaluerListeAvecFonction(operation: ListeAvecFonction['operation'], liste: unknown, f: unknown, depart: unknown, decroissant: boolean): unknown {
+  if (typeof f !== 'function') return undefined;
+  const outils = OUTILS_EVALUES();
+  try {
+    if (operation === 'transformer') return (outils.transformerHumalis as (...a: unknown[]) => unknown)(liste, f);
+    if (operation === 'filtrer') return (outils.filtrerHumalis as (...a: unknown[]) => unknown)(liste, f);
+    if (operation === 'trier') return (outils.trierAvecHumalis as (...a: unknown[]) => unknown)(liste, f, decroissant);
+    return (outils.cumulerHumalis as (...a: unknown[]) => unknown)(liste, f, depart);
+  } catch {
+    return undefined;
+  }
+}
 
 /** Le nom de l'outil d'une opération. */
 export const outilGeneraliste = (operation: Generaliste['operation']): string => OUTILS[operation];
@@ -165,6 +210,67 @@ export const GENERALISTE_JS = `  // ─── Le texte, le JSON et les dictionna
     Object.defineProperty(dictionnaireLuHumalis(dictionnaire, 'changer valeur de … dans'), String(cle), { value: valeur, enumerable: true, writable: true, configurable: true });
   }
 
+  // ─── Les fonctions passées comme valeurs ─────────────────────────────────
+
+  /** « f(x) », f étant une valeur reçue : elle doit être une fonction. */
+  function appelerHumalis(nom, fonction, ...valeurs) {
+    if (typeof fonction !== 'function') throw new TypeError(\`« \${nom}(…) » : « \${nom} » n'est pas une fonction (\${extraitHumalis(fonction)}).\`);
+    return fonction(...valeurs);
+  }
+
+  /** La liste et la fonction de « transformer », « filtrer », « trier … avec », « cumuler ». */
+  function parcoursHumalis(mot, liste, fonction) {
+    if (!Array.isArray(liste)) throw new TypeError(\`« \${mot} … avec » parcourt une liste ; \${extraitHumalis(liste)} n'en est pas une.\`);
+    if (typeof fonction !== 'function') throw new TypeError(\`« \${mot} … avec » attend une fonction ; \${extraitHumalis(fonction)} n'en est pas une.\`);
+  }
+
+  /** « transformer l avec f » : la valeur que f rend pour chaque élément, dans l'ordre. */
+  function transformerHumalis(liste, fonction) {
+    parcoursHumalis('transformer', liste, fonction);
+    const resultat = new Array(liste.length);
+    for (let i = 0; i < liste.length; i++) resultat[i] = fonction(liste[i]);
+    return resultat;
+  }
+
+  /** « filtrer l avec f » : les éléments pour lesquels f rend vrai, dans l'ordre. */
+  function filtrerHumalis(liste, fonction) {
+    parcoursHumalis('filtrer', liste, fonction);
+    const resultat = [];
+    for (const element of liste) {
+      const garde = fonction(element);
+      if (typeof garde !== 'boolean') throw new TypeError(\`« filtrer … avec » garde les éléments pour lesquels la fonction rend vrai ou faux ; elle a rendu \${extraitHumalis(garde)}.\`);
+      if (garde) resultat.push(element);
+    }
+    return resultat;
+  }
+
+  /**
+   * « trier l avec f » : selon la valeur que f rend pour chaque élément (calculée une fois), des nombres du plus petit
+   * au plus grand ou des textes dans l'ordre du français ; deux éléments égaux gardent leur ordre.
+   */
+  function trierAvecHumalis(liste, fonction, decroissant) {
+    parcoursHumalis('trier', liste, fonction);
+    const cles = new Array(liste.length);
+    for (let i = 0; i < liste.length; i++) cles[i] = fonction(liste[i]);
+    const nombres = cles.every((c) => typeof c === 'number');
+    if (!nombres && !cles.every((c) => typeof c === 'string')) {
+      const autre = cles.find((c) => typeof c !== 'number' && typeof c !== 'string');
+      throw new TypeError(\`« trier … avec » trie selon des nombres ou des textes, tous du même genre ; la fonction a rendu \${autre === undefined ? 'des nombres et des textes mêlés' : extraitHumalis(autre)}.\`);
+    }
+    const signe = decroissant ? -1 : 1;
+    const ordre = cles.map((_, i) => i);
+    ordre.sort((a, b) => signe * (nombres ? cles[a] - cles[b] : cles[a].localeCompare(cles[b], 'fr')) || a - b);
+    return ordre.map((i) => liste[i]);
+  }
+
+  /** « cumuler l avec f depuis v » : f reçoit le cumul et l'élément, et rend le nouveau cumul. */
+  function cumulerHumalis(liste, fonction, depart) {
+    parcoursHumalis('cumuler', liste, fonction);
+    let cumul = depart;
+    for (const element of liste) cumul = fonction(cumul, element);
+    return cumul;
+  }
+
 `;
 
 /** La même opération, calculée tout de suite (le serveur en mémoire de « humalis lancer ») : une erreur est levée. */
@@ -198,5 +304,6 @@ export function generalisteTs(): string {
   return `${GENERALISTE_JS.replace(/^ {2}/gm, '')
     .replace(/^function /gm, 'export function ')
     .replace(/^export function (extraitHumalis|dictionnaireLuHumalis|trierClesHumalis)\(/gm, 'function $1(')
-    .replace(/function (\w+)\(([^)]*)\)/g, (_, nom: string, params: string) => `function ${nom}(${params.split(',').map((p) => p.trim()).filter(Boolean).map((p) => `${p}?: any`).join(', ')}): any`)}`;
+    .replace(/^export function (parcoursHumalis)\(/m, 'function $1(')
+    .replace(/function (\w+)\(([^)]*)\)/g, (_, nom: string, params: string) => `function ${nom}(${params.split(',').map((p) => p.trim()).filter(Boolean).map((p) => (p.startsWith('...') ? `${p}: any[]` : `${p}?: any`)).join(', ')}): any`)}`;
 }

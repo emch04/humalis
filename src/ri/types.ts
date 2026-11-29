@@ -976,6 +976,8 @@ type ActionSeule =
   | { type: 'fichier'; operation: 'lire' | 'ecrire' | 'ajouter'; chemin: Valeur; valeur?: Valeur; variable?: string }
   /** Dans un programme : « quitter avec le code 1 ». */
   | { type: 'quitter'; code: Valeur }
+  /** « refuser "…" » : une erreur avec ce message, que « essayer … si erreur » rattrape (« raison »). */
+  | { type: 'refus'; message: Valeur }
   | { type: 'locale'; nom: string; typeValeur: TypeValeur; valeur: Valeur }
   | {
       type: 'requete';
@@ -1136,8 +1138,17 @@ export type Valeur =
   | { type: 'compte'; liste: Valeur }
   /** « fiche avec nom "Livre" et prix 12 » (décision L3). */
   | { type: 'fiche'; champs: { nom: string; valeur: Valeur }[] }
-  /** « remise(prix, 10) » : l'appel d'une fonction (décision L2). */
-  | { type: 'appel'; nom: string; arguments: Valeur[] }
+  /** « remise(prix, 10) » : l'appel d'une fonction (décision L2). `valeur` : « f(x) », f étant une valeur (un paramètre, une variable). */
+  | { type: 'appel'; nom: string; arguments: Valeur[]; valeur?: true }
+  /** « double » sans parenthèses : la fonction écrite en haut du fichier, passée comme valeur. */
+  | { type: 'fonctionNommee'; nom: string }
+  /** « (n donne n * 2) » : une fonction sans nom ; le type de chaque valeur reçue et de ce qu'elle rend. */
+  | { type: 'fonctionAnonyme'; parametres: { nom: string; type: TypeValeur }[]; corps: Valeur; retour: TypeValeur }
+  /**
+   * « transformer l avec f », « filtrer l avec f », « trier l avec f [decroissant] », « cumuler l avec f depuis v ».
+   * `element` : le type des éléments de la liste ; `rendu` : ce que rend la fonction.
+   */
+  | { type: 'listeAvecFonction'; operation: 'transformer' | 'filtrer' | 'trier' | 'cumuler'; liste: Valeur; fonction: Valeur; depart?: Valeur; decroissant?: boolean; element: TypeValeur; rendu: TypeValeur }
   /** « moyenne de notes », « somme de … », « minimum de … », « maximum de … ». */
   | { type: 'agregat'; operation: 'moyenne' | 'somme' | 'minimum' | 'maximum'; liste: Valeur }
   /** « arrondi de x [a n chiffres] ». */

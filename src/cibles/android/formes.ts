@@ -33,7 +33,7 @@ export interface ContexteFormes {
   paquet: string;
   /** Les variables partagées : leur nom Humalis → `Partage.x`. */
   partages: Map<string, string>;
-  fonctions: Set<string>;
+  fonctions: ReadonlyMap<string, number>;
   /** La route Kotlin d'une page, avec ses paramètres (expressions Kotlin) ; rien si elle n'existe pas ici. */
   route(page: string, parametres?: string[]): string | undefined;
   /** Les paramètres d'adresse d'une page. */

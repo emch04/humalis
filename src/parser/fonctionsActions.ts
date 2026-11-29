@@ -36,8 +36,13 @@ function renommer<T>(valeur: T, noms: Map<string, string>): T {
     const objet = v as Record<string, unknown>;
     const resultat: Record<string, unknown> = {};
     for (const [cle, contenu] of Object.entries(objet)) resultat[cle] = copie(contenu);
-    if ((objet.type === 'Reference' || objet.type === 'Affectation') && typeof objet.nom === 'string' && noms.has(objet.nom)) {
+    // « f(x) », f étant une valeur reçue, s'appelle par le nouveau nom aussi.
+    if ((objet.type === 'Reference' || objet.type === 'Affectation' || objet.type === 'Appel') && typeof objet.nom === 'string' && noms.has(objet.nom)) {
       resultat.nom = noms.get(objet.nom);
+    }
+    // « (n donne …) » : une valeur reçue du même nom est renommée avec ses lectures ; l'analyse dira qu'il est déjà pris.
+    if (objet.type === 'FonctionAnonyme' && Array.isArray(objet.parametres)) {
+      resultat.parametres = (objet.parametres as { nom: string; ligne: number }[]).map((p) => ({ ...p, nom: noms.get(p.nom) ?? p.nom }));
     }
     // « {nom} », « {client.ville} », « {prix en FC} » dans un texte.
     if (objet.type === 'variable' && typeof objet.valeur === 'string') {

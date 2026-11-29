@@ -183,7 +183,7 @@ function fonctionsCs(application: Application, partages: Map<string, Lieu>, diag
   e.ligne();
   e.ligne('public static class Fonctions');
   e.ligne('{');
-  const fonctions = new Set(application.fonctions.map((f) => f.nom));
+  const fonctions = new Map(application.fonctions.map((f) => [f.nom, f.parametres.length]));
   e.indenter(() => {
     for (const f of application.fonctions) {
       let ligne = f.ligne;
@@ -251,7 +251,7 @@ function partagesCs(application: Application, partages: Map<string, Lieu>): stri
   e.ligne();
   e.ligne('public static class Partage');
   e.ligne('{');
-  const x = new ExpressionsCs({ variables: partages, champs: new Map(), fonctions: new Set(application.fonctions.map((f) => f.nom)) }, () => {});
+  const x = new ExpressionsCs({ variables: partages, champs: new Map(), fonctions: new Map(application.fonctions.map((f) => [f.nom, f.parametres.length])) }, () => {});
   e.indenter(() => {
     for (const p of application.partages) {
       const depart = p.facultatif ? '(object?)null' : x.expr(p.initiale);
@@ -414,7 +414,7 @@ export function genererProjetWindows(application: Application, options: OptionsW
   if (application.langues?.length && !partages.has('langue')) partages.set('langue', { lire: 'Langues.Actuelle' });
   const ctx: ContexteWindows = {
     partages,
-    fonctions: new Set(application.fonctions.map((f) => f.nom)),
+    fonctions: new Map(application.fonctions.map((f) => [f.nom, f.parametres.length])),
     composants: new Map(application.composants.map((c) => [c.nom, c])),
     natifs,
     stylesNatifs,

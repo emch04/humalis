@@ -34,6 +34,10 @@ import type {
   Formulaire,
   Bloc,
   DefinitionFonction,
+  DeclarationType,
+  FonctionAnonyme,
+  ListeAvecFonction,
+  TypeAnnote,
   Disposition,
   Suppression,
   EnvoiFichier,
@@ -173,6 +177,14 @@ export interface ResultatAnalyse {
   chemins: Map<PartieChaine, string>;
   /** Les fonctions écrites en haut du fichier (décision L2), par nom. */
   fonctions: Map<string, InfoFonction>;
+  /** « type point : » : chaque type déclaré, en fiche, par nom. */
+  typesDeclares: Map<string, TypeValeur>;
+  /** « f(x) » où f est une valeur (un paramètre, une variable) et non une fonction écrite en haut du fichier. */
+  appelsDeValeurs: Set<Expression>;
+  /** « double » écrit sans parenthèses : la fonction elle-même, passée comme valeur. */
+  referencesFonctions: Set<Expression>;
+  /** Le type de chaque valeur reçue par une fonction sans nom, et de ce qu'elle rend. */
+  fonctionsAnonymes: Map<FonctionAnonyme, { parametres: TypeValeur[]; retour: TypeValeur }>;
   /** Les fonctions d'actions (sans « rendre ») : leurs appels sont dépliés par le parser. */
   fonctionsActions: Set<string>;
   /** « panier.prix » lu sur une liste : la liste des valeurs de ce champ. */
@@ -211,6 +223,10 @@ export interface InfoFonction {
   retour: TypeValeur;
   /** Pour chaque appel, le type de chaque valeur donnée. */
   appels: TypeValeur[][];
+  /** « avec a (point) » : le type écrit de chaque valeur reçue (undefined si aucun). */
+  types?: (TypeValeur | undefined)[];
+  /** « rend nombre » : le type écrit de la valeur rendue. */
+  retourDeclare?: TypeValeur;
 }
 
 /** Ce que les pages savent du serveur du même fichier (étape 4). */
@@ -352,6 +368,10 @@ export function analyserSens(programme: Programme, classesCss?: Set<string>): Re
     chemins: new Map(),
     expressions: new Map(),
     fonctions: new Map(),
+    typesDeclares: new Map(),
+    appelsDeValeurs: new Set(),
+    referencesFonctions: new Set(),
+    fonctionsAnonymes: new Map(),
     fonctionsActions: new Set(programme.fonctionsActions ?? []),
     projections: new Set(),
     filtres: new Map(),
@@ -431,6 +451,13 @@ export function analyserSens(programme: Programme, classesCss?: Set<string>): Re
       continue;
     }
     fonctions.set(definition.nom, { definition, retour: INCONNU, appels: [] });
+  }
+  // « type point : » : les types déclarés, puis les types écrits des fonctions (« avec a (point) rend nombre »).
+  enregistrerTypes(programme.typesDeclares ?? [], resultat);
+  for (const info of fonctions.values()) {
+    const resoudre = (annote: TypeAnnote) => typeDeAnnote(annote, resultat.typesDeclares, resultat.diagnostics);
+    if (info.definition.parametres.some((p) => p.type)) info.types = info.definition.parametres.map((p) => (p.type ? resoudre(p.type) : undefined));
+    if (info.definition.retour) info.retourDeclare = resoudre(info.definition.retour);
   }
   for (const info of fonctions.values()) {
     const page: Page = { type: 'Page', nom: `fonction ${info.definition.nom}`, parametres: [], corps: [], ligne: info.definition.ligne };
@@ -645,11 +672,18 @@ class AnalysePage {
   /** Le corps d'une fonction : ses paramètres sont déclarés, ses actions calculent. */
   analyserFonction(info: InfoFonction): void {
     this.portees.ouvrir();
-    for (const p of info.definition.parametres) this.declarer(p.nom, p.ligne, INCONNU);
+    info.definition.parametres.forEach((p, i) => this.declarer(p.nom, p.ligne, info.types?.[i] ?? INCONNU));
     this.fonctionOuverte = { info, rendus: [] };
+    // Une fonction qui s'appelle elle-même connaît déjà ce qu'elle rend, s'il est écrit.
+    if (info.retourDeclare) info.retour = info.retourDeclare;
     this.bloc(info.definition.corps, 'evenement', { genre: 'page' });
-    // Ce que rend la fonction : le premier type connu parmi ses « rendre ».
-    info.retour = this.fonctionOuverte.rendus.find(estConnu) ?? INCONNU;
+    // Ce que rend la fonction : le type écrit (« rend nombre »), sinon le premier type connu parmi ses « rendre ».
+    if (info.retourDeclare) {
+      for (const rendu of this.fonctionOuverte.rendus) {
+        if (!compatibles(info.retourDeclare, rendu)) this.erreur(`la fonction « ${info.definition.nom} » rend ${decrireType(info.retourDeclare)} (rend ${decrireAnnote(info.definition.retour!)}), mais un « rendre » donne ${decrireType(rendu)}.`, info.definition.ligne);
+      }
+    }
+    info.retour = info.retourDeclare ?? this.fonctionOuverte.rendus.find(estConnu) ?? INCONNU;
     this.fonctionOuverte = undefined;
     this.portees.fermer();
   }
@@ -999,6 +1033,17 @@ class AnalysePage {
           if (!deja) this.declarer(instruction.variable, instruction.ligne, TEXTE);
           else if (estConnu(deja.type) && deja.type.genre !== 'texte') this.erreur(`« ${instruction.variable} » est ${decrireType(deja.type)} : le contenu d'un fichier est un texte.`, instruction.ligne);
         }
+        return;
+      }
+
+      // « refuser "…" » : une erreur, que « essayer … si erreur » rattrape ; sans « essayer », elle arrête l'action en cours.
+      case 'Refus': {
+        if (contexte === 'vue') {
+          this.horsEvenement('refuser', instruction.ligne, ' Dans une fonction ou un programme, il arrête le calcul avec ce message.');
+          return;
+        }
+        const type = this.typeDe(instruction.message);
+        if (estConnu(type) && type.genre !== 'texte' && type.genre !== 'nombre') this.erreur(`« refuser » attend un message en texte (refuser "Solde insuffisant") ; ${decrire(instruction.message)} est ${decrireType(type)}.`, instruction.ligne);
         return;
       }
 
@@ -2385,8 +2430,24 @@ class AnalysePage {
           this.resultat.referencesLangue.set(expression, langue);
           return TEXTE;
         }
+        // « double » sans parenthèses : la fonction elle-même, passée comme valeur.
+        if (!this.portees.chercher(expression.nom)) {
+          const fonction = this.fonctions.get(expression.nom);
+          if (fonction) {
+            this.resultat.referencesFonctions.add(expression);
+            return { genre: 'fonction', parametres: fonction.definition.parametres.map((_, i) => fonction.types?.[i] ?? INCONNU), retour: fonction.retour };
+          }
+          if (this.resultat.fonctionsActions.has(expression.nom)) {
+            this.erreur(`« ${expression.nom} » fait des actions sans rendre de valeur : elle ne se passe pas comme une valeur. Une fonction passée à une autre rend une valeur (rendre …).`, expression.ligne);
+            return INCONNU;
+          }
+        }
         return this.variable(expression.nom, expression.ligne)?.type ?? INCONNU;
       }
+      case 'FonctionAnonyme':
+        return this.fonctionAnonyme(expression);
+      case 'ListeAvecFonction':
+        return this.listeAvecFonction(expression);
       case 'Calcul':
         return this.calcul(expression);
       case 'AccesChamp':
@@ -2513,6 +2574,7 @@ class AnalysePage {
           // Une date recopiée dans une fiche garde son format français à l'affichage.
           champs.push({ nom: champ.nom, type: this.typeDe(champ.valeur), ...(this.estExpressionDate(champ.valeur) ? { date: true as const } : {}) });
         }
+        if (expression.modele !== undefined) return this.ficheDuType(expression.modele, champs, expression.ligne);
         return { genre: 'fiche', champs };
       }
       case 'EtatRequete':
@@ -2558,8 +2620,15 @@ class AnalysePage {
 
   /** « remise(prix, 10) » : la fonction existe et reçoit autant de valeurs qu'elle en attend. */
   private appel(appel: Extract<Expression, { type: 'Appel' }>): TypeValeur {
-    const types = appel.arguments.map((a) => this.typeDe(a));
+    // « f(x) » où f est une valeur reçue ou une variable : une fonction passée comme valeur.
+    const valeur = this.portees.chercher(appel.nom);
+    if (valeur) return this.appelDeValeur(appel, valeur.type);
     const info = this.fonctions.get(appel.nom);
+    // Une fonction sans nom donnée à une fonction qui l'attend reçoit les types que celle-ci déclare.
+    const types = appel.arguments.map((a, i) => {
+      const attendu = info?.types?.[i];
+      return a.type === 'FonctionAnonyme' && attendu?.genre === 'fonction' ? this.fonctionAnonyme(a, attendu.parametres) : this.typeDe(a);
+    });
     if (!info && this.resultat.fonctionsActions.has(appel.nom)) {
       this.erreur(`« ${appel.nom} » fait des actions sans rendre de valeur : appelle-la seule sur une ligne, dans un événement (« ${appel.nom}() »).`, appel.ligne);
       return INCONNU;
@@ -2583,8 +2652,121 @@ class AnalysePage {
       );
     } else {
       info.appels.push(types);
+      info.definition.parametres.forEach((p, i) => {
+        const attendu = info.types?.[i];
+        if (attendu && !compatibles(attendu, types[i]!)) {
+          this.erreur(`la fonction « ${appel.nom} » attend ${decrireType(attendu)} pour « ${p.nom} » (${p.nom} (${decrireAnnote(p.type!)})) ; ${decrire(appel.arguments[i]!)} est ${decrireType(types[i]!)}.${manquesDeFiche(attendu, types[i]!)}`, appel.ligne);
+        }
+      });
     }
     return info.retour;
+  }
+
+  /** « f(x) » : f doit être une fonction, qui reçoit autant de valeurs qu'on lui en donne. */
+  private appelDeValeur(appel: Extract<Expression, { type: 'Appel' }>, type: TypeValeur): TypeValeur {
+    this.resultat.appelsDeValeurs.add(appel);
+    const types = appel.arguments.map((a, i) => (a.type === 'FonctionAnonyme' ? this.fonctionAnonyme(a, type.genre === 'fonction' ? (type.parametres?.[i]?.genre === 'fonction' ? (type.parametres[i] as { parametres?: TypeValeur[] }).parametres : undefined) : undefined) : this.typeDe(a)));
+    if (!estConnu(type)) return INCONNU;
+    if (type.genre !== 'fonction') {
+      this.erreur(`« ${appel.nom} » est ${decrireType(type)}, pas une fonction : on ne peut pas l'appeler avec des parenthèses.`, appel.ligne);
+      return INCONNU;
+    }
+    if (type.parametres && type.parametres.length !== types.length) {
+      const valeurs = (n: number) => `${n} valeur${n > 1 ? 's' : ''}`;
+      this.erreur(`la fonction « ${appel.nom} » reçoit ${valeurs(type.parametres.length)}, mais on lui en donne ${types.length}.`, appel.ligne);
+    }
+    return type.retour;
+  }
+
+  /**
+   * « (n donne n * 2) » : chaque valeur reçue est une variable du calcul écrit après « donne ». `attendus` : leur type,
+   * quand celui qui reçoit la fonction le sait (les éléments de la liste de « transformer »).
+   */
+  private fonctionAnonyme(fonction: FonctionAnonyme, attendus?: TypeValeur[]): TypeValeur {
+    this.portees.ouvrir();
+    const parametres: TypeValeur[] = [];
+    fonction.parametres.forEach((p, i) => {
+      const deja = this.portees.chercher(p.nom);
+      if (fonction.parametres.findIndex((q) => q.nom === p.nom) !== i) this.erreur(`« ${p.nom} » est reçu deux fois par cette fonction : chaque valeur reçue a son nom.`, p.ligne);
+      else if (deja) this.erreur(`« ${p.nom} » existe déjà (ligne ${deja.ligne}) : donnez un autre nom à la valeur que reçoit la fonction (${fonction.parametres.length > 1 ? 'x et y donne …' : 'x donne …'}).`, p.ligne);
+      const type = attendus?.[i] ?? INCONNU;
+      parametres.push(type);
+      if (!deja) this.portees.declarer({ nom: p.nom, ligne: p.ligne, type });
+    });
+    const retour = this.typeDe(fonction.corps);
+    this.portees.fermer();
+    const deja = this.resultat.fonctionsAnonymes.get(fonction);
+    // Un premier passage sans les types attendus ne remplace pas celui qui les connaissait.
+    if (!deja || attendus) this.resultat.fonctionsAnonymes.set(fonction, { parametres, retour });
+    return { genre: 'fonction', parametres, retour };
+  }
+
+  /**
+   * « transformer l avec f », « filtrer l avec f », « trier l avec f », « cumuler l avec f depuis v » : la fonction
+   * reçoit chaque élément (et le cumul pour « cumuler ») ; l'analyse vérifie combien de valeurs elle reçoit et ce qu'elle rend.
+   */
+  private listeAvecFonction(expression: ListeAvecFonction): TypeValeur {
+    const mot = `« ${expression.operation} … avec »`;
+    const liste = this.typeDe(expression.liste);
+    if (estConnu(liste) && liste.genre !== 'liste') this.erreur(`${mot} parcourt une liste ; ${decrire(expression.liste)} est ${decrireType(liste)}.`, expression.ligne);
+    const element = liste.genre === 'liste' ? liste.de : INCONNU;
+    const depart = expression.depart ? this.typeDe(expression.depart) : undefined;
+    const recus = expression.operation === 'cumuler' ? [depart ?? INCONNU, element] : [element];
+    const exemple = { transformer: '(n donne n * 2)', filtrer: '(n donne n est superieur a 10)', trier: '(m donne longueur de m)', cumuler: '(somme et n donne somme + n)' }[expression.operation];
+    let type: TypeValeur;
+    if (expression.fonction.type === 'FonctionAnonyme') {
+      type = this.fonctionAnonyme(expression.fonction, recus);
+    } else {
+      type = this.typeDe(expression.fonction);
+      // « transformer notes avec double » : double reçoit les éléments de la liste, comme si on l'appelait.
+      if (expression.fonction.type === 'Reference' && this.resultat.referencesFonctions.has(expression.fonction)) {
+        const info = this.fonctions.get(expression.fonction.nom)!;
+        if (info.definition.parametres.length === recus.length) info.appels.push(recus);
+      }
+    }
+    if (estConnu(type) && type.genre !== 'fonction') {
+      this.erreur(`${mot} attend une fonction (${exemple}, ou le nom d'une fonction) ; ${decrire(expression.fonction)} est ${decrireType(type)}.`, expression.ligne);
+      return expression.operation === 'cumuler' ? (depart ?? INCONNU) : expression.operation === 'transformer' ? listeDe(INCONNU) : liste;
+    }
+    const fonction = type.genre === 'fonction' ? type : undefined;
+    if (fonction?.parametres && fonction.parametres.length !== recus.length) {
+      const quoi = expression.operation === 'cumuler' ? 'deux valeurs : le cumul, puis l\'élément' : 'une valeur : l\'élément';
+      this.erreur(`${mot} donne à la fonction ${quoi} ${exemple} ; celle-ci en reçoit ${fonction.parametres.length}.`, expression.ligne);
+    }
+    const rendu = fonction?.retour ?? INCONNU;
+    switch (expression.operation) {
+      case 'transformer':
+        return listeDe(rendu);
+      case 'filtrer':
+        if (estConnu(rendu) && rendu.genre !== 'booleen') this.erreur(`${mot} garde les éléments pour lesquels la fonction rend vrai ; elle rend ${decrireType(rendu)} ${exemple}.`, expression.ligne);
+        return liste.genre === 'liste' ? liste : listeDe(INCONNU);
+      case 'trier':
+        if (estConnu(rendu) && rendu.genre !== 'nombre' && rendu.genre !== 'texte') this.erreur(`${mot} trie selon un nombre ou un texte rendu par la fonction ; elle rend ${decrireType(rendu)} ${exemple}.`, expression.ligne);
+        return liste.genre === 'liste' ? liste : listeDe(INCONNU);
+      case 'cumuler':
+        if (depart && estConnu(depart) && !compatibles(depart, rendu)) this.erreur(`${mot} : le cumul est ${decrireType(depart)} (depuis …), mais la fonction rend ${decrireType(rendu)} ${exemple}.`, expression.ligne);
+        return depart && estConnu(depart) ? depart : rendu;
+    }
+  }
+
+  /** « point avec x 3 et y 4 » : chaque champ du type, et rien d'autre, du bon type. */
+  private ficheDuType(nom: string, champs: { nom: string; type: TypeValeur; date?: true }[], ligne: number): TypeValeur {
+    const declare = this.resultat.typesDeclares.get(nom);
+    if (!declare || declare.genre !== 'fiche') {
+      this.erreur(`le type « ${nom} » n'existe pas : déclarez-le en haut du fichier (type ${nom} : puis ses champs, décalés).`, ligne);
+      return { genre: 'fiche', champs };
+    }
+    for (const champ of champs) {
+      const attendu = declare.champs.find((c) => c.nom === champ.nom);
+      if (!attendu) {
+        this.erreur(`le type « ${nom} » n'a pas de champ « ${champ.nom} ». Champs : ${declare.champs.map((c) => c.nom).join(', ')}.${proposerNom(champ.nom, declare.champs.map((c) => c.nom))}`, ligne);
+      } else if (!compatibles(attendu.type, champ.type)) {
+        this.erreur(`le champ « ${champ.nom} » du type « ${nom} » est ${decrireType(attendu.type)} ; il reçoit ${decrireType(champ.type)}.`, ligne);
+      }
+    }
+    const manquants = declare.champs.filter((c) => !champs.some((d) => d.nom === c.nom));
+    if (manquants.length > 0) this.erreur(`il manque ${manquants.length > 1 ? 'les champs' : 'le champ'} ${manquants.map((c) => `« ${c.nom} »`).join(', ')} au « ${nom} » : chaque champ du type reçoit une valeur (${nom} avec ${declare.champs.map((c) => `${c.nom} …`).join(' et ')}).`, ligne);
+    return declare;
   }
 
   /**
@@ -3740,3 +3922,100 @@ const DECRIRE_VALEUR_SERVEUR: Record<'ValeurAuChoix' | 'ValeurDeSecours' | 'Tabl
   FichierTexte: '« le fichier "…" »',
   TexteAvant: '« … avant "…" »',
 };
+
+/** « liste de nombres », « point » : un type écrit, comme on l'a écrit. */
+export function decrireAnnote(annote: TypeAnnote): string {
+  if (annote.genre === 'liste') return `liste de ${decrireAnnote(annote.de)}`;
+  if (annote.genre === 'nomme') return annote.nom;
+  return annote.genre;
+}
+
+/**
+ * Un type écrit (« nombre », « liste de points »), en type de l'analyse. Une date est un texte qui s'affiche comme une
+ * date ; un dictionnaire est une valeur souple ; « fonction » seul ne dit pas combien de valeurs elle reçoit.
+ */
+export function typeDeAnnote(annote: TypeAnnote, declares: Map<string, TypeValeur>, diagnostics: Diagnostic[]): TypeValeur {
+  switch (annote.genre) {
+    case 'texte':
+    case 'date':
+      return TEXTE;
+    case 'nombre':
+      return NOMBRE;
+    case 'booleen':
+      return BOOLEEN;
+    case 'dictionnaire':
+      return INCONNU;
+    case 'fonction':
+      return { genre: 'fonction', retour: INCONNU };
+    case 'liste':
+      return listeDe(typeDeAnnote(annote.de, declares, diagnostics));
+    case 'nomme': {
+      // « liste de points » : le nom au pluriel.
+      const nom = [annote.nom, annote.nom.replace(/[sx]$/, '')].find((n) => declares.has(n));
+      if (nom) return declares.get(nom)!;
+      const connus = [...declares.keys()];
+      diagnostics.push({
+        gravite: 'erreur',
+        ligne: annote.ligne,
+        message: `le type « ${annote.nom} » n'existe pas. Types : texte, nombre, booleen, date, liste de …, dictionnaire, fonction${connus.length ? `, ${connus.join(', ')}` : ''}.${proposerNom(annote.nom, ['texte', 'nombre', 'booleen', 'date', 'dictionnaire', 'fonction', ...connus])}`,
+      });
+      return INCONNU;
+    }
+  }
+}
+
+/** « type point : » : chaque type devient une fiche, avec le type de chaque champ ; un type ne se contient pas lui-même. */
+function enregistrerTypes(declarations: DeclarationType[], resultat: ResultatAnalyse): void {
+  const parNom = new Map<string, DeclarationType>();
+  for (const declaration of declarations) {
+    const deja = parNom.get(declaration.nom);
+    if (deja) {
+      resultat.diagnostics.push({ gravite: 'erreur', ligne: declaration.ligne, message: `le type « ${declaration.nom} » est déjà déclaré (ligne ${deja.ligne}).` });
+      continue;
+    }
+    if (['texte', 'nombre', 'booleen', 'date', 'dictionnaire', 'fonction', 'liste', 'fiche'].includes(simplifier(declaration.nom))) {
+      resultat.diagnostics.push({ gravite: 'erreur', ligne: declaration.ligne, message: `« ${declaration.nom} » est déjà un type du langage : donnez un autre nom à ce type.` });
+      continue;
+    }
+    parNom.set(declaration.nom, declaration);
+  }
+  const enCours: string[] = [];
+  const resoudre = (nom: string): TypeValeur => {
+    const deja = resultat.typesDeclares.get(nom);
+    if (deja) return deja;
+    const declaration = parNom.get(nom)!;
+    if (enCours.includes(nom)) {
+      resultat.diagnostics.push({ gravite: 'erreur', ligne: declaration.ligne, message: `le type « ${nom} » se contient lui-même (${[...enCours.slice(enCours.indexOf(nom)), nom].join(' → ')}) : un type ne peut pas encore contenir une valeur de son propre type.` });
+      return INCONNU;
+    }
+    enCours.push(nom);
+    const champs: { nom: string; type: TypeValeur; date?: true }[] = [];
+    for (const champ of declaration.champs) {
+      if (champs.some((c) => c.nom === champ.nom)) {
+        resultat.diagnostics.push({ gravite: 'erreur', ligne: champ.ligne, message: `le champ « ${champ.nom} » est déjà dans le type « ${nom} ».` });
+        continue;
+      }
+      champs.push({ nom: champ.nom, type: typeDuChamp(champ.type), ...(champ.type.genre === 'date' ? { date: true as const } : {}) });
+    }
+    enCours.pop();
+    const type: TypeValeur = { genre: 'fiche', champs, modele: nom };
+    resultat.typesDeclares.set(nom, type);
+    return type;
+  };
+  const typeDuChamp = (annote: TypeAnnote): TypeValeur => {
+    if (annote.genre === 'liste') return listeDe(typeDuChamp(annote.de));
+    if (annote.genre === 'nomme') {
+      const nom = [annote.nom, annote.nom.replace(/[sx]$/, '')].find((n) => parNom.has(n));
+      if (nom) return resoudre(nom);
+    }
+    return typeDeAnnote(annote, resultat.typesDeclares, resultat.diagnostics);
+  };
+  for (const nom of parNom.keys()) resoudre(nom);
+}
+
+/** « il manque le champ y » : ce qui sépare une fiche du type attendu. */
+function manquesDeFiche(attendu: TypeValeur, recu: TypeValeur): string {
+  if (attendu.genre !== 'fiche' || recu.genre !== 'fiche') return '';
+  const manquants = attendu.champs.filter((c) => !recu.champs.some((d) => d.nom === c.nom)).map((c) => c.nom);
+  return manquants.length ? ` Il lui manque : ${manquants.join(', ')}.` : '';
+}

@@ -27,7 +27,7 @@ export interface ContexteAndroid {
   partages: Map<string, string>;
   /** Les variables partagées « avec hors ligne ». */
   partagesHorsLigne: Set<string>;
-  fonctions: Set<string>;
+  fonctions: ReadonlyMap<string, number>;
   composants: Map<string, { nom: string; type: unknown }[]>;
   /** Les composants React : refusés une fois par la vérification du projet. */
   composantsReact: Set<string>;

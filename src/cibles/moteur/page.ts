@@ -602,6 +602,22 @@ export class GenerateurMoteur extends GenerateurPage {
         const echecs = `$echecsEssai${n}`;
         const raison = `$raison${n}`;
         const requetes = JSON.stringify(action.corps).match(/"type":"(requete|suppression|modification|envoiFichier)"/) !== null;
+        // Dans une fonction (code sans « await ») : un « try » ordinaire, où « rendre », « arreter » et
+        // « passer au suivant » gardent leur sens ; « si erreur » s'écrit dans le « catch ».
+        if (this.dansFonctionGlobale && !requetes) {
+          e.bloc('try {', () => {
+            const dansAvant = this.dansEssai;
+            this.dansEssai = true;
+            this.ecrireActions(e, action.corps, locales, modif);
+            this.dansEssai = dansAvant;
+          }, '} catch (erreur) {');
+          e.indenter(() => {
+            e.ligne('const raison = erreur instanceof Error ? erreur.message : String(erreur);');
+            this.avecHors(['raison'], () => this.ecrireActions(e, action.siErreur, new Set([...locales, 'raison']), modif));
+          });
+          e.ligne('}');
+          return true;
+        }
         if (requetes) {
           e.ligne(`const ${echecs} = serveur.echecs();`);
           e.ligne('serveur.taire(true);');
@@ -1471,7 +1487,8 @@ function importsDe(code: string, dossier: string, moteur: ContexteMoteur, partag
     const nom = pascal(n);
     return new RegExp(`\\b${nom}\\(`).test(code) ? [nom, `$g${nom}`] : [];
   });
-  const fonctions = [...(moteur.fonctionsGlobales ?? [])].filter((n) => new RegExp(`(?<![.\\w$])${n}\\(`).test(code));
+  // Appelée (« remise(… ») ou passée comme valeur (« appliquer(remise, … »).
+  const fonctions = [...(moteur.fonctionsGlobales ?? [])].filter((n) => new RegExp(`(?<![.\\w$])${n}(?=\\s*[(,)])`).test(code));
   return (
     ligne(['gabarit', ...prendre(NOMS_MOTEUR.filter((n) => n !== 'gabarit'))], `${dossier}/moteur.js`) +
     ligne(prendre(NOMS_OUTILS), `${dossier}/outils.js`) +

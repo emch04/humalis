@@ -2,7 +2,7 @@ import { analyser } from './lexer/lexer.js';
 import { formesVides } from './parser/formes.js';
 import { langueDuStyle, nomsDesStylesNatifs } from './cibles/commun/styles-natifs.js';
 import { ErreurLexicale } from './lexer/types.js';
-import { analyserSyntaxe } from './parser/parser.js';
+import { analyserSyntaxe, avecTypesDuProjet } from './parser/parser.js';
 import { lireIconesSvg } from './icones-svg.js';
 import { ErreurSyntaxique } from './parser/erreurs.js';
 import type { Programme } from './parser/ast.js';
@@ -51,6 +51,22 @@ export function situer(diagnostic: Diagnostic, fichiers: string[] = []): Diagnos
   });
   if (k === 0) return message === diagnostic.message ? diagnostic : { ...diagnostic, message };
   return { ...diagnostic, message, ligne: ligneLocale(diagnostic.ligne), fichier: fichiers[k] };
+}
+
+/**
+ * Les noms des types déclarés (« type article : », en début de ligne) dans un fichier et dans tous ceux qu'il utilise
+ * (« utiliser fichier "…" »), lus avant la grammaire : un type sert dans un fichier avant d'être lu dans un autre.
+ */
+function typesDesFichiers(chemin: string, source: string, lire: Lecteur, vus = new Set<string>()): string[] {
+  if (vus.has(chemin)) return [];
+  vus.add(chemin);
+  const noms = [...source.matchAll(/^type\s+([\p{L}_][\p{L}\p{N}_]*)\s*:/gmu)].map((m) => m[1]!);
+  for (const m of source.matchAll(/^utiliser\s+fichier\s+"([^"]+)"/gm)) {
+    const cible = joindre(dossier(chemin), m[1]!);
+    const texte = lire(cible);
+    if (texte !== undefined) noms.push(...typesDesFichiers(cible, texte, lire, vus));
+  }
+  return noms;
 }
 
 /** VS Code, le site et la commande placent la ligne eux-mêmes. */
@@ -145,7 +161,8 @@ export function compilerProjet(principal: string | undefined, lire: Lecteur, sou
 
   const source = sourcePrincipale ?? lire(complet);
   if (source === undefined) throw new Error(`le fichier principal « ${principal} » n'a pas pu être lu`);
-  charger(complet, source);
+  // « type article : » écrit dans un fichier utilisé : « article avec … » se lit déjà dans le fichier principal.
+  avecTypesDuProjet(typesDesFichiers(complet, source, lire), () => charger(complet, source));
 
   const fin = (): ResultatCompilation => ({
     diagnostics: diagnostics.map((d) => situer(d, fichiers)).sort(parFichierEtLigne),
@@ -278,6 +295,7 @@ function reunir(programmes: Programme[], fichiers: string[], diagnostics: Diagno
     serveurs: [...premier.serveurs],
     sources: [...premier.sources],
     fonctions: [...premier.fonctions],
+    typesDeclares: [...(premier.typesDeclares ?? [])],
     tests: [...premier.tests],
   };
   for (const p of autres) {
@@ -310,6 +328,8 @@ function reunir(programmes: Programme[], fichiers: string[], diagnostics: Diagno
         diagnostics.push({ gravite: 'erreur', message: `la fonction « ${fonction.nom} » est déjà définie (ligne ${deja.ligne}).`, ligne: fonction.ligne });
       } else tout.fonctions.push(fonction);
     }
+    // Un type déclaré deux fois est signalé par l'analyse, avec ses deux lignes.
+    tout.typesDeclares!.push(...(p.typesDeclares ?? []));
     tout.tests.push(...p.tests);
     if (p.site) {
       if (tout.site) {

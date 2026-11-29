@@ -23,6 +23,7 @@ import { ENTREES_ERREURS_FICHIERS_SERVEUR } from './erreurs-fichiers-serveur';
 import { ENTREES_ERREURS_VALEURS_SERVEUR } from './erreurs-valeurs-serveur';
 import { ENTREES_ERREURS_LISTES_NOMBRES } from './erreurs-listes-nombres';
 import { ENTREES_ERREURS_GENERALISTE } from './erreurs-generaliste';
+import { ENTREES_ERREURS_FONCTIONS_TYPES } from './erreurs-fonctions-types';
 
 export type GroupeErreur = 'ecriture' | 'grammaire' | 'sens' | 'avertissement';
 
@@ -5602,6 +5603,7 @@ page "compte" reservee a connecte sinon vers "accueil" :
   ...ENTREES_ERREURS_VALEURS_SERVEUR,
   ...ENTREES_ERREURS_LISTES_NOMBRES,
   ...ENTREES_ERREURS_GENERALISTE,
+  ...ENTREES_ERREURS_FONCTIONS_TYPES,
   e('supposant-forme', 'grammaire', 'Écrire le bloc optimiste',
     'Le bloc annonce que la requête suivante pourrait échouer.',
     'Écris « en supposant que ça marche : ».',

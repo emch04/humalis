@@ -689,6 +689,11 @@ ${prise}${code}}
   /** Dans une fonction écrite en haut du fichier : « pour chaque n de 1 a … » n'a pas de plafond, et ses listes changent sur place. */
   protected dansFonctionGlobale = false;
 
+  /** Les erreurs que « essayer » ne garde pas pour lui (le programme : « quitter avec le code »). */
+  protected erreursARelancer(): string | undefined {
+    return undefined;
+  }
+
   /**
    * Une fonction écrite en haut du fichier, en JavaScript : ses paramètres sont des variables locales. Une liste
    * reçue qu'elle change sur place est d'abord recopiée : la liste de l'appelant ne bouge pas.
@@ -746,6 +751,10 @@ ${prise}${code}}
         case 'rendre':
           // La fonction s'arrête : sa liste rendue n'a pas besoin d'être recopiée.
           e.ligne(`return ${listeLue(action.valeur, this.contexte)};`);
+          break;
+        // « refuser "…" » : une erreur ; « essayer … si erreur » lit son message dans « raison ».
+        case 'refus':
+          e.ligne(`throw new Error(String(${x(action.message)}));`);
           break;
         case 'message': {
           // « pendant 10 secondes », « sans disparaitre » ; « avec action "Annuler" : » est un bouton du message.
@@ -916,6 +925,24 @@ ${prise}${code}}
           const echecs = `echecsEssai${n > 1 ? n : ''}`;
           const raison = `raisonEssai${n > 1 ? n : ''}`;
           const requetes = contientAppelServeur(action.corps);
+          // Dans une fonction ou un programme (code sans « await ») : un « try » ordinaire, où « rendre », « arreter »
+          // et « passer au suivant » gardent leur sens.
+          if (this.dansFonctionGlobale && !requetes) {
+            e.bloc('try {', () => {
+              const dansEssaiAvant = this.dansUnEssai;
+              this.dansUnEssai = true;
+              this.ecrireActions(e, action.corps, locales, modifiees);
+              this.dansUnEssai = dansEssaiAvant;
+            }, '} catch (erreur) {');
+            e.indenter(() => {
+              const relance = this.erreursARelancer();
+              if (relance) e.ligne(`if (${relance}) throw erreur;`);
+              e.ligne(`const raison = erreur instanceof Error ? erreur.message : String(erreur);`);
+              this.ecrireActions(e, action.siErreur, new Set([...locales, 'raison']), modifiees);
+            });
+            e.ligne('}');
+            break;
+          }
           if (requetes) {
             e.ligne(`const ${echecs} = serveur.echecs();`);
             // Le message automatique se tait : c'est « si erreur » qui parle.

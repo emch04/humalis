@@ -752,7 +752,7 @@ export function genererProjetAndroid(complete: Application, options: OptionsAndr
   const ressources = new Map<string, string>();
   const icones = new Set<string>();
   const partages = new Map(application.partages.map((p) => [p.nom, `Partage.${nomKotlin(p.nom)}`]));
-  const fonctions = new Set(application.fonctions.map((f) => f.nom));
+  const fonctions = new Map(application.fonctions.map((f) => [f.nom, f.parametres.length]));
   // Le CSS commun (facultatif), puis les feuilles « sur application », puis celles « sur android ».
   // Un style natif (.kt, .swift, .xaml) n'est pas du CSS : il n'est pas traduit.
   const feuilles = application.fichiersStyle.filter((f) => langueDuStyle(f.chemin) === 'css').flatMap((f) => {

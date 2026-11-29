@@ -380,6 +380,62 @@ fun trier(l: Any?, champ: String?, decroissant: Boolean, parNombre: Boolean): Li
     return liste(l).sortedWith(if (decroissant) ordre.reversed() else ordre)
 }
 
+/** Une fonction passée comme valeur (« double », « (n donne n * 2) ») : combien de valeurs elle reçoit, et son calcul. */
+class FonctionHumalis(val nombre: Int, val corps: (List<Any?>) -> Any?) {
+    override fun toString(): String = "une fonction"
+}
+
+/** « f(x) », f étant une valeur reçue : elle doit être une fonction, qui reçoit autant de valeurs qu'on lui en donne. */
+fun appelerHumalis(nom: String, f: Any?, vararg valeurs: Any?): Any? {
+    if (f !is FonctionHumalis) throw IllegalArgumentException("« $nom(…) » : « $nom » n'est pas une fonction (#{extraitHumalis(f)}).")
+    if (f.nombre != valeurs.size) throw IllegalArgumentException("« $nom » reçoit #{f.nombre} valeur#{if (f.nombre > 1) "s" else ""}, mais on lui en donne #{valeurs.size}.")
+    return f.corps(valeurs.toList())
+}
+
+/** La liste et la fonction de « transformer », « filtrer », « trier … avec », « cumuler ». */
+private fun parcoursHumalis(mot: String, l: Any?, f: Any?, nombre: Int): Pair<List<Any?>, FonctionHumalis> {
+    if (l !is List<*>) throw IllegalArgumentException("« $mot … avec » parcourt une liste ; #{extraitHumalis(l)} n'en est pas une.")
+    if (f !is FonctionHumalis) throw IllegalArgumentException("« $mot … avec » attend une fonction ; #{extraitHumalis(f)} n'en est pas une.")
+    if (f.nombre != nombre) throw IllegalArgumentException("« $mot … avec » donne #{nombre} valeur#{if (nombre > 1) "s" else ""} à la fonction ; elle en reçoit #{f.nombre}.")
+    return Pair(l, f)
+}
+
+/** « transformer l avec f » : la valeur que f rend pour chaque élément, dans l'ordre. */
+fun transformerHumalis(l: Any?, f: Any?): List<Any?> {
+    val (elements, fonction) = parcoursHumalis("transformer", l, f, 1)
+    return elements.map { fonction.corps(listOf(it)) }
+}
+
+/** « filtrer l avec f » : les éléments pour lesquels f rend vrai, dans l'ordre. */
+fun filtrerHumalis(l: Any?, f: Any?): List<Any?> {
+    val (elements, fonction) = parcoursHumalis("filtrer", l, f, 1)
+    return elements.filter {
+        val garde = fonction.corps(listOf(it))
+        garde as? Boolean ?: throw IllegalArgumentException("« filtrer … avec » garde les éléments pour lesquels la fonction rend vrai ou faux ; elle a rendu #{extraitHumalis(garde)}.")
+    }
+}
+
+/** « trier l avec f » : selon la valeur que f rend (calculée une fois), des nombres ou des textes ; deux éléments égaux gardent leur ordre. */
+fun trierAvecHumalis(l: Any?, f: Any?, decroissant: Boolean = false): List<Any?> {
+    val (elements, fonction) = parcoursHumalis("trier", l, f, 1)
+    val cles = elements.map { fonction.corps(listOf(it)) }
+    val nombres = cles.all { it is Double }
+    if (!nombres && !cles.all { it is String }) {
+        val autre = cles.firstOrNull { it !is Double && it !is String }
+        throw IllegalArgumentException("« trier … avec » trie selon des nombres ou des textes, tous du même genre ; la fonction a rendu #{if (autre == null) "des nombres et des textes mêlés" else extraitHumalis(autre)}.")
+    }
+    val ordre = Comparator<Int> { a, b -> if (nombres) (cles[a] as Double).compareTo(cles[b] as Double) else ordreFrancais.compare(cles[a] as String, cles[b] as String) }
+    return elements.indices.sortedWith(if (decroissant) ordre.reversed() else ordre).map { elements[it] }
+}
+
+/** « cumuler l avec f depuis v » : f reçoit le cumul et l'élément, et rend le nouveau cumul. */
+fun cumulerHumalis(l: Any?, f: Any?, depart: Any?): Any? {
+    val (elements, fonction) = parcoursHumalis("cumuler", l, f, 2)
+    var cumul = depart
+    for (element in elements) cumul = fonction.corps(listOf(cumul, element))
+    return cumul
+}
+
 /** Les groupes { nom, elements }, dans l'ordre d'apparition. */
 fun grouper(l: Any?, champ: String): List<Any?> {
     val groupes = LinkedHashMap<String, MutableList<Any?>>()

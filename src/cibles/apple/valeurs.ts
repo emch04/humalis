@@ -157,6 +157,8 @@ export class Types {
         return this.donnees.get(type.nom)?.nom ?? 'ValeurHumalis';
       case 'fiche':
         return estFichierChoisi(type) ? 'FichierChoisi' : this.structFiche(type).nom;
+      case 'fonction':
+        return 'FonctionHumalis';
       case 'inconnu':
         return 'ValeurHumalis';
     }
@@ -216,8 +218,8 @@ export interface Portee {
   variables: Map<string, Lecture>;
   /** Le champ de chaque identifiant : sa variable et sa sorte. */
   champs: Map<string, { variable: string; sorte?: 'nombre' | 'case' }>;
-  /** Les fonctions écrites en haut du fichier. */
-  fonctions: Map<string, { parametres: { nom: string; type: TypeValeur }[]; retour: TypeValeur; opt: boolean }>;
+  /** Les fonctions écrites en haut du fichier ; `leve` : elle peut lever une erreur (« refuser »), elle est donc « throws ». */
+  fonctions: Map<string, { parametres: { nom: string; type: TypeValeur }[]; retour: TypeValeur; opt: boolean; leve?: boolean }>;
   /** L'état de requête de chaque variable suivie. */
   etatsRequetes: Set<string>;
   /** Noté par le code qui lit l'environnement (« mouvement est reduit »). */
@@ -231,6 +233,15 @@ export type Refus = (quoi: string) => void;
 
 /** Traduit les valeurs d'une page. */
 export class Valeurs {
+  /**
+   * Vrai quand le code écrit peut lever une erreur : le corps d'une fonction « throws », ou le « do » d'un « essayer ».
+   * Un appel qui peut échouer s'y écrit « try » ; ailleurs (une page, un calcul), « try! » : une erreur non rattrapée
+   * arrête l'application en disant pourquoi, comme une position hors de la liste.
+   */
+  peutLever = false;
+  /** Le numéro des valeurs reçues par la dernière fonction écrite ici (« recues3 »). */
+  private recues = 0;
+
   constructor(
     readonly types: Types,
     readonly portee: Portee,
@@ -243,6 +254,11 @@ export class Valeurs {
   vers(e: Expr, cible: TypeValeur): string {
     const present = e.opt ? `(${e.code} ?? ${this.defautPour(e.type, cible)})` : e.code;
     if (this.types.egaux(e.type, cible)) return present;
+    // Une fonction n'est pas une valeur souple en Swift : elle ne se range ni dans une liste mêlée, ni dans un dictionnaire.
+    if (e.type.genre === 'fonction' || cible.genre === 'fonction') {
+      this.refuser(cible.genre === 'fonction' ? 'une valeur de type inconnu employée comme une fonction (écrivez son type : avec f (fonction))' : 'une fonction rangée dans une valeur de type inconnu');
+      return cible.genre === 'fonction' ? 'FonctionHumalis()' : '.rien';
+    }
     // « [] » seul n'a pas de type en Swift : une liste vide de valeurs.
     if (cible.genre === 'inconnu') return e.code.trim() === '[]' ? '.liste([])' : `ValeurHumalis(${e.code})`;
     if (e.type.genre === 'inconnu') {
@@ -329,6 +345,12 @@ export class Valeurs {
         return this.fiche(valeur, attendu);
       case 'appel':
         return this.appel(valeur);
+      case 'fonctionNommee':
+        return this.fonctionNommee(valeur.nom);
+      case 'fonctionAnonyme':
+        return this.fonctionAnonyme(valeur);
+      case 'listeAvecFonction':
+        return this.listeAvecFonction(valeur);
       case 'agregat': {
         const liste = this.listeDeNombres(valeur.liste);
         return { code: `${valeur.operation}(${liste})`, type: NOMBRE, opt: false };
@@ -529,7 +551,136 @@ export class Valeurs {
     return { code: `${struct.nom}(${donnes.map((d) => `${d.champ.swift}: ${this.vers(this.expr(d.valeur, d.champ.type), d.champ.type)}`).join(', ')})`, type, opt: false };
   }
 
+  /** Un appel qui peut lever une erreur : « try » là où elle est rattrapée ou transmise, « try! » ailleurs. */
+  private leve(code: string): string {
+    return this.peutLever ? `(try ${code})` : `(try! ${code})`;
+  }
+
+  /** « f(x) », f étant une valeur (FonctionHumalis) : ses valeurs lui arrivent souples, et ce qu'elle rend aussi. */
+  private appelDeValeur(valeur: Extract<Valeur, { type: 'appel' }>): Expr {
+    const f = this.variable(valeur.nom);
+    if (f.type.genre !== 'fonction') {
+      this.refuser(`« ${valeur.nom}(…) », dont le type n'est pas connu comme une fonction (écrivez-le : avec ${valeur.nom} (fonction)),`);
+      return { code: 'ValeurHumalis.rien', type: INCONNU, opt: false };
+    }
+    const args = valeur.arguments.map((a) => `, ${this.vers(this.expr(a), INCONNU)}`).join('');
+    return { code: this.leve(`${f.opt ? `(${f.code} ?? FonctionHumalis())` : f.code}.appeler(${chaineSwift(valeur.nom)}${args})`), type: INCONNU, opt: false };
+  }
+
+  /**
+   * « double » passée comme valeur : une FonctionHumalis qui convertit les valeurs reçues vers les types de la
+   * fonction, puis ce qu'elle rend en valeur souple.
+   */
+  private fonctionNommee(nom: string): Expr {
+    const fonction = this.portee.fonctions.get(nom);
+    if (!fonction) {
+      this.refuser(`la fonction « ${nom} », inconnue ici,`);
+      return { code: 'FonctionHumalis()', type: { genre: 'fonction', retour: INCONNU }, opt: false };
+    }
+    const recues = `recues${++this.recues}`;
+    const args = fonction.parametres.map((p, i) => `${nomSwift(p.nom)}: ${this.vers({ code: `${recues}[${i}]`, type: INCONNU, opt: false }, p.type)}`);
+    const appel = `${fonction.leve ? 'try ' : ''}${nomSwift(nom)}(${args.join(', ')})`;
+    const rendu = this.vers({ code: appel, type: fonction.retour, opt: fonction.opt }, INCONNU);
+    return { code: `FonctionHumalis(nombre: ${fonction.parametres.length}) { ${recues} in ${rendu} }`, type: { genre: 'fonction', parametres: fonction.parametres.map((p) => p.type), retour: fonction.retour }, opt: false };
+  }
+
+  /** « (n donne n * 2) » : une FonctionHumalis ; chaque valeur reçue est convertie vers son type, puis le calcul. */
+  private fonctionAnonyme(valeur: Extract<Valeur, { type: 'fonctionAnonyme' }>): Expr {
+    const recues = `recues${++this.recues}`;
+    const { corps, declarations } = this.dansUneFermeture(
+      valeur.parametres.map((p, i) => ({ nom: p.nom, code: nomSwift(p.nom), type: p.type, depuis: this.vers({ code: `${recues}[${i}]`, type: INCONNU, opt: false }, p.type) })),
+      () => this.vers(this.expr(valeur.corps), INCONNU),
+    );
+    return {
+      code: `FonctionHumalis(nombre: ${valeur.parametres.length}) { ${recues} in ${declarations.map((d) => `${d}; `).join('')}return ${corps} }`,
+      type: { genre: 'fonction', parametres: valeur.parametres.map((p) => p.type), retour: valeur.retour },
+      opt: false,
+    };
+  }
+
+  /**
+   * Le corps d'une fermeture Swift : ses valeurs reçues visibles sous leur nom, et toute erreur transmise (« try »).
+   * `declarations` : les « let n = … » des valeurs reçues que le corps lit.
+   */
+  private dansUneFermeture<T>(recues: { nom: string; code: string; type: TypeValeur; depuis?: string }[], ecrire: () => T): { corps: T; declarations: string[] } {
+    const avant = new Map(this.portee.variables);
+    const leveAvant = this.peutLever;
+    for (const r of recues) this.portee.variables.set(r.nom, { code: r.code, type: r.type, opt: false });
+    this.peutLever = true;
+    try {
+      const corps = ecrire();
+      const texte = String(corps);
+      const declarations = recues.filter((r) => r.depuis !== undefined && new RegExp(`(?<![\\w.])${r.code}(?![\\w])`).test(texte)).map((r) => `let ${r.code} = ${r.depuis}`);
+      return { corps, declarations };
+    } finally {
+      this.peutLever = leveAvant;
+      this.portee.variables.clear();
+      for (const [nom, lecture] of avant) this.portee.variables.set(nom, lecture);
+    }
+  }
+
+  /**
+   * « transformer l avec f », « filtrer », « trier … avec », « cumuler … depuis » : une fermeture Swift typée sur les
+   * éléments de la liste (map, filter, reduce). La fonction donnée par son nom ou par une variable y est appelée.
+   */
+  private listeAvecFonction(valeur: Extract<Valeur, { type: 'listeAvecFonction' }>): Expr {
+    const liste = this.listePresente(valeur.liste);
+    const element = plusPrecis(valeur.element, this.elementDe(liste.type));
+    const depart = valeur.depart ? this.expr(valeur.depart) : undefined;
+    const cumul = depart ? (depart.type.genre === 'inconnu' ? plusPrecis(INCONNU, valeur.rendu) : depart.type) : INCONNU;
+    const n = ++this.recues;
+    // Les valeurs reçues et le calcul de la fermeture, quelle que soit la façon de donner la fonction.
+    let recues: { nom: string; code: string; type: TypeValeur }[];
+    let corps: Valeur;
+    const f = valeur.fonction;
+    const types = valeur.operation === 'cumuler' ? [cumul, element] : [element];
+    if (f.type === 'fonctionAnonyme') {
+      recues = f.parametres.map((p, i) => ({ nom: p.nom, code: nomSwift(p.nom), type: types[i] ?? p.type }));
+      corps = f.corps;
+    } else if (f.type === 'fonctionNommee' || f.type === 'variable') {
+      recues = types.map((type, i) => ({ nom: ` recue${n}_${i}`, code: `${i === 0 && valeur.operation === 'cumuler' ? 'cumul' : 'element'}Humalis${n}`, type }));
+      const args: Valeur[] = recues.map((r) => ({ type: 'variable', nom: r.nom }));
+      corps = { type: 'appel', nom: f.nom, arguments: args, ...(f.type === 'variable' ? { valeur: true as const } : {}) };
+    } else {
+      this.refuser(`« ${valeur.operation} … avec » une fonction qui n'est ni nommée, ni écrite sur place, ni dans une variable,`);
+      return { code: '[]', type: liste.type, opt: false };
+    }
+    const signature = recues.map((r) => `${r.code}: ${this.types.swift(r.type)}`).join(', ');
+    const { corps: rendu } = this.dansUneFermeture(recues, () => this.expr(corps));
+    const fermeture = (retour: TypeValeur, code: string) => {
+      const leve = /\btry\b(?!!)/.test(code);
+      return { texte: `{ ${this.captures(code)}(${signature})${leve ? ' throws' : ''} -> ${this.types.swift(retour)} in ${code} }`, leve };
+    };
+    let resultat: { code: string; type: TypeValeur; leve: boolean };
+    switch (valeur.operation) {
+      case 'transformer': {
+        const type = rendu.type;
+        const { texte, leve } = fermeture(type, this.vers(rendu, type));
+        resultat = { code: `${liste.code}.map(${texte})`, type: { genre: 'liste', de: type }, leve };
+        break;
+      }
+      case 'filtrer': {
+        const { texte, leve } = fermeture(BOOLEEN, this.vers(rendu, BOOLEEN));
+        resultat = { code: `${liste.code}.filter(${texte})`, type: liste.type, leve };
+        break;
+      }
+      case 'trier': {
+        const cle = rendu.type.genre === 'nombre' || rendu.type.genre === 'texte' ? rendu.type : INCONNU;
+        const { texte, leve } = fermeture(cle, this.vers(rendu, cle));
+        resultat = { code: `trierAvecHumalis(${liste.code}, decroissant: ${valeur.decroissant === true}, par: ${texte})`, type: liste.type, leve };
+        break;
+      }
+      case 'cumuler': {
+        const { texte, leve } = fermeture(cumul, this.vers(rendu, cumul));
+        resultat = { code: `${liste.code}.reduce(${this.vers(depart!, cumul)}, ${texte})`, type: cumul, leve };
+        break;
+      }
+    }
+    return { code: resultat.leve ? this.leve(resultat.code) : resultat.code, type: resultat.type, opt: false };
+  }
+
   private appel(valeur: Extract<Valeur, { type: 'appel' }>): Expr {
+    if (valeur.valeur) return this.appelDeValeur(valeur);
     const fonction = this.portee.fonctions.get(valeur.nom);
     if (!fonction) {
       this.refuser(`la fonction « ${valeur.nom} », inconnue ici,`);
@@ -539,7 +690,8 @@ export class Valeurs {
       const parametre = fonction.parametres[i];
       return parametre ? `${nomSwift(parametre.nom)}: ${this.vers(this.expr(a, parametre.type), parametre.type)}` : '';
     });
-    return { code: `${nomSwift(valeur.nom)}(${args.filter(Boolean).join(', ')})`, type: fonction.retour, opt: fonction.opt };
+    const code = `${nomSwift(valeur.nom)}(${args.filter(Boolean).join(', ')})`;
+    return { code: fonction.leve ? this.leve(code) : code, type: fonction.retour, opt: fonction.opt };
   }
 
   private calcul(valeur: Extract<Valeur, { type: 'calcul' }>): Expr {

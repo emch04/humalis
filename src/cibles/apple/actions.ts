@@ -4,7 +4,7 @@
  * les actions s'écrivent donc simplement, l'une après l'autre.
  */
 import type { Action, ArgumentsPage, TypeValeur, Valeur } from '../../ri/types.js';
-import { sousActions } from '../../ri/actions.js';
+import { actionsQuiLevent, sousActions } from '../../ri/actions.js';
 import { lireCible } from '../../analyse/navigation.js';
 import { Ecrivain } from '../web/ecrivain.js';
 import { lieuNote } from '../commun/noter.js';
@@ -18,6 +18,8 @@ const NOMBRE: TypeValeur = { genre: 'nombre' };
 export interface HotePage {
   /** Une fonction dont le type de retour n'est pas connu : ce qu'elle rend devient une valeur souple. */
   retourSouple?: boolean;
+  /** Le type Swift que rend la fonction (toujours présent) : « rendre » y convertit sa valeur. */
+  retour?: TypeValeur;
   valeurs: Valeurs;
   refuser(ligne: number, quoi: string): void;
   ligne: number;
@@ -184,8 +186,18 @@ export class EcrivainActions {
         return this.selon(e, a, c, vars);
       case 'essayer':
         return this.essayer(e, a, c, vars);
+      // « refuser "…" » : rattrapée par « essayer », ou transmise par une fonction « throws » ; ailleurs, l'application
+      // s'arrête en disant pourquoi, comme pour une position hors de la liste.
+      case 'refus':
+        e.ligne(this.v.peutLever ? `throw ErreurHumalis.refus(${this.v.texte(a.message)})` : `fatalError(${this.v.texte(a.message)})`);
+        return;
       case 'rendre': {
         if (!c.fonction) return this.hote.refuser(this.hote.ligne, '« rendre » hors d\'une fonction');
+        // « rend nombre » : la valeur rendue est convertie vers le type de la fonction (« regle(montant) » est souple).
+        if (this.hote.retour && !this.hote.retourSouple) {
+          e.ligne(`return ${this.v.vers(this.x(a.valeur), this.hote.retour)}`);
+          return;
+        }
         e.ligne(`return ${this.hote.retourSouple && this.x(a.valeur).type.genre !== 'inconnu' ? `ValeurHumalis(${this.retour(a.valeur)})` : this.retour(a.valeur)}`);
         return;
       }
@@ -473,9 +485,14 @@ export class EcrivainActions {
 
   private essayer(e: Ecrivain, a: Extract<Action, { type: 'essayer' }>, c: Cadre, vars: Set<string>): void {
     e.ligne('do {');
+    // Dans le « do », un appel qui peut échouer (« refuser ») s'écrit « try » : « catch » le reçoit.
+    const leveAvant = this.v.peutLever;
+    this.v.peutLever = true;
     e.indenter(() => this.dansBranche(e, a.corps, { ...c, essai: true }, vars));
-    // Swift refuse un « catch » que rien ne peut atteindre : un corps sans appel au serveur ne lève rien.
-    if (!/^\s*(try|.*\btry await\b)/m.test(this.dernierCorps(a.corps))) e.indenter(() => e.ligne('if false { throw ErreurHumalis.refus("") }'));
+    this.v.peutLever = leveAvant;
+    // Swift refuse un « catch » que rien ne peut atteindre : un corps sans appel au serveur ni « refuser » ne lève rien.
+    const leve = actionsQuiLevent(a.corps, (nom) => this.v.portee.fonctions.get(nom)?.leve === true);
+    if (!leve && !/^\s*(try|.*\btry await\b)/m.test(this.dernierCorps(a.corps))) e.indenter(() => e.ligne('if false { throw ErreurHumalis.refus("") }'));
     // La personne a fermé la fenêtre du code : ce n'est pas une erreur à traiter.
     if (contient(a.corps, ['connexion'])) {
       e.ligne('} catch ErreurHumalis.annulee {');

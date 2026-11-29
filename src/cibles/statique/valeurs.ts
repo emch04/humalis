@@ -12,7 +12,7 @@
 import { estCombine, type Valeur, type Test, type TypeValeur, type Action, type FonctionRI, type PartiesTexte } from '../../ri/types.js';
 import { camel, chaine } from '../web/noms.js';
 import { typeDe, dateEnCode, combiner, aParentheser, calculDeListe, operationDeListe, operationDeNombres, operationDeTexte, habillage, trierNombres } from '../web/valeurs.js';
-import { evaluerGeneraliste, operationGeneraliste, NOMS_GENERALISTE } from '../web/generaliste.js';
+import { evaluerGeneraliste, operationGeneraliste, NOMS_GENERALISTE, appelDeValeurJs, fonctionAnonymeJs, listeAvecFonctionJs, evaluerListeAvecFonction } from '../web/generaliste.js';
 import { formaterDate, formaterNombre, formaterArgent, formaterTaille, accorder, formaterDateLongue, formaterEnLettres, avecMajuscule, initialesDe } from '../format.js';
 
 /**
@@ -155,7 +155,18 @@ export function expressionJs(valeur: Valeur, contexte: ContexteJs): string {
     case 'fiche':
       return `{ ${valeur.champs.map((c) => `${camel(c.nom)}: ${expressionJs(c.valeur, contexte)}`).join(', ')} }`;
     case 'appel':
+      // « f(x) », f étant une valeur reçue : appelée par son outil, qui dit l'erreur si f n'est pas une fonction.
+      if (valeur.valeur) return appelDeValeurJs(valeur.nom, chemin(valeur.nom, contexte), valeur.arguments.map((a) => expressionJs(a, contexte)));
       return `${nomJs(valeur.nom)}(${valeur.arguments.map((a) => expressionJs(a, contexte)).join(', ')})`;
+    case 'fonctionNommee':
+      return nomJs(valeur.nom);
+    case 'fonctionAnonyme': {
+      // Les valeurs reçues sont de simples noms JavaScript, jamais des variables de la page (ni boîtes, ni calculs).
+      const interieur: ContexteJs = { ...contexte, renommes: new Map([...(contexte.renommes ?? []), ...valeur.parametres.map((p): [string, string] => [p.nom, nomJs(p.nom)])]) };
+      return fonctionAnonymeJs(valeur.parametres.map((p) => nomJs(p.nom)), expressionJs(valeur.corps, interieur));
+    }
+    case 'listeAvecFonction':
+      return listeAvecFonctionJs(valeur, (v) => expressionJs(v, contexte), (v) => listeLue(v, contexte));
     case 'agregat':
     case 'arrondi':
     case 'hasard':
@@ -410,8 +421,23 @@ export function evaluer(valeur: Valeur, env: Environnement): unknown {
       return (evaluer(valeur.liste, env) as unknown[]).length;
     case 'fiche':
       return Object.fromEntries(valeur.champs.map((c) => [camel(c.nom), evaluer(c.valeur, env)]));
-    case 'appel':
-      return appeler(valeur.nom, valeur.arguments.map((a) => evaluer(a, env)));
+    case 'appel': {
+      const valeurs = valeur.arguments.map((a) => evaluer(a, env));
+      if (!valeur.valeur) return appeler(valeur.nom, valeurs);
+      const fonction = lireChemin(valeur.nom, env);
+      return typeof fonction === 'function' ? (fonction as (...a: unknown[]) => unknown)(...valeurs) : undefined;
+    }
+    // Une fonction passée comme valeur : calculée comme le ferait le navigateur, avec les valeurs qu'elle reçoit.
+    case 'fonctionNommee':
+      return (...valeurs: unknown[]) => appeler(valeur.nom, valeurs);
+    case 'fonctionAnonyme':
+      return (...valeurs: unknown[]) => {
+        const interieur = env.enfant();
+        valeur.parametres.forEach((p, i) => interieur.definir(p.nom, valeurs[i]));
+        return evaluer(valeur.corps, interieur);
+      };
+    case 'listeAvecFonction':
+      return evaluerListeAvecFonction(valeur.operation, evaluer(valeur.liste, env), evaluer(valeur.fonction, env), valeur.depart ? evaluer(valeur.depart, env) : undefined, valeur.decroissant === true);
     case 'champs': {
       const liste = evaluer(valeur.liste, env);
       return Array.isArray(liste) ? liste.map((e) => (e as Record<string, unknown>)[camel(valeur.champ)]) : [];

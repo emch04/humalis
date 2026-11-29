@@ -1,0 +1,49 @@
+# Les types déclarés, les fonctions passées comme valeurs et « refuser ».
+#   humalis compile exemples/fonctions-et-types.humalis
+
+type article :
+    nom : texte
+    prix : nombre
+    quantite : nombre
+
+# « (article) » : la fonction n'accepte qu'un article ; « rend nombre » : elle rend un nombre.
+fonction total_ligne avec ligne (article) rend nombre :
+    rendre ligne.prix * ligne.quantite
+
+# « regle » est une fonction, reçue comme une valeur et appelée comme les autres.
+fonction appliquer avec regle (fonction) et montant (nombre) rend nombre :
+    rendre regle(montant)
+
+fonction remise_fidelite avec montant :
+    rendre montant * 0,9
+
+# « refuser » arrête la fonction avec un message, que « essayer … si erreur » reçoit dans « raison ».
+fonction retirer avec solde (nombre) et montant (nombre) rend nombre :
+    si montant est superieur a solde :
+        refuser "Solde insuffisant : il manque {montant - solde} €"
+    rendre solde - montant
+
+page "accueil" :
+    titre "Panier"
+    variable panier = [article avec nom "Cahier" et prix 3 et quantite 4, article avec nom "Stylo" et prix 1,5 et quantite 10, article avec nom "Sac" et prix 25 et quantite 1]
+    calcul totaux = transformer panier avec total_ligne
+    calcul total = cumuler totaux avec (somme et t donne somme + t) depuis 0
+    calcul chers = filtrer panier avec (l donne l.prix est superieur a 2)
+    calcul du_plus_cher = trier panier avec (l donne total_ligne(l)) decroissant
+    calcul noms = transformer du_plus_cher avec (l donne l.nom)
+    calcul fidele = appliquer(remise_fidelite, total)
+    calcul soldes = appliquer((m donne m * 0,8), total)
+    variable solde = 50
+    variable message = "Rien n'est encore payé."
+    texte "Total : {total} €, {fidele} € avec la carte, {soldes} € pendant les soldes"
+    texte "Du plus cher au moins cher : {joindre noms avec ", "}"
+    texte "{nombre de chers} articles à plus de 2 €"
+    texte "Solde : {solde} €"
+    texte message
+    bouton "Payer"
+    quand l'utilisateur clique sur "Payer" :
+        essayer :
+            changer solde par retirer(solde, total)
+            changer message par "Payé."
+        si erreur :
+            changer message par raison

@@ -10,7 +10,7 @@ Les listes de mots ci-dessous disent ce que le langage reconnaît, pas comment l
 - Les éléments d’écran pris en charge : titre, texte, image, bouton, lien, champ, formulaire, section, bloc, ligne, colonne, grille, liste numérotée, sous-titre, liste, tableau, fenêtre, vidéo, menu, icône, badge, avatar, progression, chargement, étoiles, compteur, code QR, vue web, onglets, onglet, déroulant, accordéon, carrousel, fil d’Ariane, audio, fichier, carte, marqueur, graphique, série, sélecteur. Leur texte s’écrit entre guillemets.
 - Déclare une valeur avec `variable nom = valeur` ; une condition commence par `si ... :`.
 - Les événements pris en charge : quand, utilisateur, clique, sur, survole, charge, soumis, ecrit, arrête d’écrire, glisse, appuie, arrive en bas de, change d’adresse, l’ordre de … change, appel. Écris l’événement sous l’élément visé, puis l’action dans son bloc.
-- Les actions prises en charge : lire le fichier, ecrire, quitter avec le code, afficher, erreur, montrer, cacher, changer, rediriger, ajouter, retirer, envoyer, requête, signaler, vider cache, connecter, déconnecter, supprimer mon compte avec …, créer mon compte avec … et …, confirmer mon adresse, connecter avec apple, connecter avec google, inviter … comme admin, demander un lien de mot de passe pour …, choisir le mot de passe avec …, csv, télécharger bon, recharger, charger la suite de, vider champ, basculer thème, continuer vers, revenir, requête, enregistrer, recadrer, réussite, avertissement, pendant, disparaître, action, après, toutes, noter, copier, partager, confirmer, faire, refuser, notification, document, verifier, hors, position, mises à jour depuis, liens, profonds, apple, ios, macos, android, windows, montre, tele, application, site, reglages, recherche, glissant, actualiser, tirant, options, etat, outils, groupe, table, domaine, arriere, plan, scanner, vibrer, identité, signature, paquet, swift, produit, activer, ia, payer, rôle, cle, acces, double, authentification, locale, chiffree, synchronisee, on, widget, activite, raccourcis, commande, vocale, dire, lancer, demarrage, discret, systeme, tuile, mini, voiture, clic, droit, fichiers, clavier, touche, partage, ouvre, boutons, commencer, terminer, barre, minutes, mettre, jour, discussion, ouvrir, salle, réunion, rejoindre, quitter, exclure, appeler, décrocher, raccrocher.
+- Les actions prises en charge : lire le fichier, ecrire, quitter avec le code, refuser, afficher, erreur, montrer, cacher, changer, rediriger, ajouter, retirer, envoyer, requête, signaler, vider cache, connecter, déconnecter, supprimer mon compte avec …, créer mon compte avec … et …, confirmer mon adresse, connecter avec apple, connecter avec google, inviter … comme admin, demander un lien de mot de passe pour …, choisir le mot de passe avec …, csv, télécharger bon, recharger, charger la suite de, vider champ, basculer thème, continuer vers, revenir, requête, enregistrer, recadrer, réussite, avertissement, pendant, disparaître, action, après, toutes, noter, copier, partager, confirmer, faire, refuser, notification, document, verifier, hors, position, mises à jour depuis, liens, profonds, apple, ios, macos, android, windows, montre, tele, application, site, reglages, recherche, glissant, actualiser, tirant, options, etat, outils, groupe, table, domaine, arriere, plan, scanner, vibrer, identité, signature, paquet, swift, produit, activer, ia, payer, rôle, cle, acces, double, authentification, locale, chiffree, synchronisee, on, widget, activite, raccourcis, commande, vocale, dire, lancer, demarrage, discret, systeme, tuile, mini, voiture, clic, droit, fichiers, clavier, touche, partage, ouvre, boutons, commencer, terminer, barre, minutes, mettre, jour, discussion, ouvrir, salle, réunion, rejoindre, quitter, exclure, appeler, décrocher, raccrocher.
 - Les mots de liaison (ignorés dans une phrase mais interdits comme nom de variable) : le, la, les, un, une, des, de, du, à, au, aux, se, l', d', s', n', c', j', m', t'.
 - Les options d’un élément (après « avec », séparées par « et ») : et, minimum, maximum, avec, nom, partagée, mémorisée, secret, sans traduction, repliable, vertical, en cascade, indice, obligatoire, ancre, nouvel onglet, désactivé, accepte, latitude, longitude, zoom, tuiles, attribution, adresse, étiquette, étiquettes, valeur, public, message, annonce, raccourci, oui, h, jours, heures, regroupe, compte, rôles, seuls, peuvent, direct, déplacement, pièces, jointes, animée, en.
 - Les droits d’une route du serveur : peut, lire, créer, modifier, supprimer, connecté, admin, seul, tout, monde, remplacement, auteur.
@@ -1394,6 +1394,34 @@ serveur "boutique" :
 - HUM-0890 Découper ou joindre la mauvaise sorte de valeur : attend un texte à découper
 - HUM-0891 Lire une clé dans ce qui n'est pas un dictionnaire : lit un dictionnaire (variable compte = dictionnaire vide)
 - HUM-0892 Un caractère avant le début du texte : la position est un nombre entier, à partir de 1 (caractere 1 de nom est le premier)
+- HUM-0893 Une parenthèse sans type : il manque le type de « n »
+- HUM-0894 Une liste sans son contenu : on écrit le contenu de la liste
+- HUM-0895 Un type sans champ : n'a aucun champ
+- HUM-0896 Un type qui n'existe pas : le type « articel » n'existe pas
+- HUM-0897 Un type déclaré deux fois : est déjà déclaré
+- HUM-0898 Un type qui porte le nom d'un type du langage : est déjà un type du langage
+- HUM-0899 Un type qui se contient lui-même : se contient lui-même
+- HUM-0900 Un champ écrit deux fois dans un type : est déjà dans le type
+- HUM-0901 Une valeur d'un type absent : déclarez-le en haut du fichier
+- HUM-0902 Un champ que le type n'a pas : n'a pas de champ « poids »
+- HUM-0903 Un champ de la mauvaise sorte : du type « article » est un nombre ; il reçoit un texte
+- HUM-0904 Un champ oublié : il manque le champ « prix »
+- HUM-0905 Une fonction qui rend autre chose que son type : mais un « rendre » donne un texte
+- HUM-0906 Une valeur du mauvais type donnée à une fonction : attend un « article » pour « ligne »
+- HUM-0907 Une fonction d'actions passée comme valeur : fait des actions sans rendre de valeur : elle ne se passe pas comme une valeur
+- HUM-0908 Appeler ce qui n'est pas une fonction : pas une fonction : on ne peut pas l'appeler
+- HUM-0909 Une fonction appelée avec trop ou trop peu de valeurs : reçoit 2 valeurs, mais on lui en donne 1
+- HUM-0910 Une valeur reçue qui porte un nom déjà pris : donnez un autre nom à la valeur que reçoit la fonction
+- HUM-0911 Une valeur reçue deux fois : est reçu deux fois par cette fonction
+- HUM-0912 Transformer ce qui n'est pas une liste : parcourt une liste ; cette valeur est un nombre
+- HUM-0913 Une liste parcourue sans fonction : attend une fonction
+- HUM-0914 Une fonction qui ne reçoit pas le bon nombre de valeurs : celle-ci en reçoit 1
+- HUM-0915 Filtrer avec une fonction qui ne rend pas vrai ou faux : garde les éléments pour lesquels la fonction rend vrai
+- HUM-0916 Trier selon une valeur qui ne se trie pas : trie selon un nombre ou un texte rendu par la fonction
+- HUM-0917 Un cumul qui change de sorte : le cumul est un nombre (depuis …), mais la fonction rend un booléen
+- HUM-0918 Cumuler sans valeur de départ : « depuis » suivi de la valeur de départ du cumul
+- HUM-0919 « refuser » au milieu de la page : « refuser » ne s'utilise que dans un événement
+- HUM-0920 « refuser » sans message en texte : « refuser » attend un message en texte
 - HUM-0735 Écrire le bloc optimiste : en supposant que ça marche
 - HUM-0736 Fermer la phrase du bloc optimiste : deux-points après
 - HUM-0737 Placer le bloc dans un événement : ne sert que dans un événement

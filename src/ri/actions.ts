@@ -58,3 +58,32 @@ export function estListeNeuve(valeur: Valeur): boolean {
   if (valeur.type === 'generaliste') return ['decouper', 'cles', 'lireJson', 'dictionnaireVide'].includes(valeur.operation);
   return ['liste', 'listeRepetee', 'intervalle', 'tri', 'filtre', 'premiers', 'groupement', 'champs'].includes(valeur.type);
 }
+
+/**
+ * Vrai si ces actions peuvent lever une erreur qui sort d'elles : « refuser » hors d'un « essayer », l'appel d'une
+ * fonction passée comme valeur, ou l'appel d'une fonction qui lève elle-même (`leve`). Le corps d'un « essayer » est
+ * rattrapé ; son « si erreur » ne l'est pas. Swift en a besoin : une fonction qui lève s'y déclare « throws ».
+ */
+export function actionsQuiLevent(actions: Action[], leve: (nom: string) => boolean): boolean {
+  const dans = (objet: unknown): boolean => {
+    if (Array.isArray(objet)) return objet.some(dans);
+    if (!objet || typeof objet !== 'object') return false;
+    const o = objet as Record<string, unknown> & { type?: unknown };
+    switch (o.type) {
+      case 'essayer':
+        return dans(o.siErreur);
+      case 'refus':
+        return true;
+      case 'appel':
+        if (o.valeur === true || leve(String(o.nom))) return true;
+        break;
+      case 'listeAvecFonction': {
+        const f = o.fonction as { type: string; nom?: string } | undefined;
+        if (f?.type === 'variable' || (f?.type === 'fonctionNommee' && leve(String(f.nom)))) return true;
+        break;
+      }
+    }
+    return Object.values(o).some(dans);
+  };
+  return dans(actions);
+}

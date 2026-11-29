@@ -16,7 +16,7 @@ import { FORMAT_JS, TAILLE_JS, DATES_JS, FORMES_TEXTE_JS } from '../format.js';
 import type { Ecrivain } from '../web/ecrivain.js';
 
 /** Les actions qu'un programme sait faire aujourd'hui ; les autres (pages, serveur, appareil) sont refusées avec leur ligne. */
-const PERMISES = new Set<Action['type']>(['locale', 'affectation', 'ajout', 'retrait', 'si', 'selon', 'repetition', 'tantQue', 'repeter', 'arreter', 'passer', 'message', 'fichier', 'quitter', 'essayer', 'rendre']);
+const PERMISES = new Set<Action['type']>(['locale', 'affectation', 'ajout', 'retrait', 'si', 'selon', 'repetition', 'tantQue', 'repeter', 'arreter', 'passer', 'message', 'fichier', 'quitter', 'essayer', 'rendre', 'refus']);
 
 /** Le nom du programme lui-même, en Humalis (« programme_humalis ») ; dans le code produit, nomJs l'écrit programmeHumalis. */
 const PRINCIPAL = 'programme_humalis';
@@ -97,6 +97,11 @@ function lectures(actions: Action[], declarees = new Set<string>(), lues = new S
 
 /** Le générateur du site statique, avec ce qui est propre au terminal. */
 class GenerateurProgramme extends GenerateurPage {
+  /** « quitter avec le code … » dans un « essayer » arrête quand même le programme. */
+  protected override erreursARelancer(): string {
+    return 'erreur instanceof QuitterHumalis';
+  }
+
   protected override ecrireActions(e: Ecrivain, actions: Action[], locales: Set<string>, modifiees: Set<string>): void {
     const x = (v: Parameters<typeof expressionJs>[0]) => expressionJs(v, this.contexte);
     for (const action of actions) {

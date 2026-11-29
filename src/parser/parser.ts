@@ -62,6 +62,10 @@ import type {
   Formulaire,
   Bloc,
   DefinitionFonction,
+  DeclarationType,
+  FonctionAnonyme,
+  LitteralFiche,
+  TypeAnnote,
   CasTest,
   Selon,
   GenreBloc,
@@ -131,6 +135,10 @@ function reprendre(flux: FluxTokens, niveau: number): void {
 }
 
 function lireLeProgramme(tokens: Token[]): Programme {
+  return avecTypesDuProjet(typesDeclaresDans(tokens), () => lireLesInstructions(tokens));
+}
+
+function lireLesInstructions(tokens: Token[]): Programme {
   const flux = new FluxTokens(tokens);
   const pages: Page[] = [];
   const styles: BlocStyle[] = [];
@@ -156,6 +164,7 @@ function lireLeProgramme(tokens: Token[]): Programme {
   const serveurs: Serveur[] = [];
   const sources: Source[] = [];
   const fonctions: DefinitionFonction[] = [];
+  const typesDeclares: DeclarationType[] = [];
   let programmePrincipal: Programme['programme'];
   const tests: CasTest[] = [];
   let theme: Programme['theme'];
@@ -284,6 +293,13 @@ function lireLeProgramme(tokens: Token[]): Programme {
       flux.avancer();
       if (programmePrincipal) throw new ErreurSyntaxique(`un fichier n'a qu'un bloc « programme : » (le premier est ligne ${programmePrincipal.ligne}).`, debut.ligne);
       programmePrincipal = { corps: analyserBloc(flux), ligne: debut.ligne };
+      flux.sauterFinsDeLigne();
+      continue;
+    }
+
+    // « type point : » puis ses champs : une forme de fiche, vérifiée par l'analyse.
+    if (estLeMot(flux.actuel(), 'type') && estUnNom(flux.regarder(1)) && flux.regarder(2).type === 'PONCTUATION' && flux.regarder(2).valeur === ':') {
+      typesDeclares.push(analyserDeclarationType(flux));
       flux.sauterFinsDeLigne();
       continue;
     }
@@ -602,7 +618,7 @@ function lireLeProgramme(tokens: Token[]): Programme {
   for (const s of stylesHumalis) styles.push({ type: 'BlocStyle', css: cssDuStyle(s, theme), ligne: s.ligne });
   const stylesDeclares = stylesHumalis.map((s) => ({ nom: s.nom, declarations: declarationsDuStyle(s, theme) }));
   for (const d of formes?.donneesLocales ?? []) partages.push(variableDeDonneeLocale(d));
-  const programme: Programme = { type: 'Programme', ...(stylesDeclares.length ? { stylesHumalis: stylesDeclares } : {}), pages, ...(fichiersIcones.length ? { fichiersIcones } : {}), ...(dossiersMedias.length ? { dossiersMedias } : {}), ...(barreDessinee ? { barreDessinee } : {}), ...(ongletsApplication ? { ongletsApplication } : {}), ...(barreLaterale ? { barreLaterale } : {}), ...(barreSurOngletsSeulement ? { barreSurOngletsSeulement } : {}), ...(paquetsSwift ? { paquetsSwift } : {}), ...(formes ? { formes } : {}), ...(paquetsAndroid ? { paquetsAndroid } : {}), ...(paquetsWindows ? { paquetsWindows } : {}), ...(liensProfonds ? { liensProfonds } : {}), ...(misesAJour ? { misesAJour } : {}), ...(enTete.length > 0 ? { calculsPartages: enTete } : {}), styles, fichiersStyle, donneesFichiers, partages, composantsReact, composants, serveurs, sources, fichiersHumalis, fonctions, ...(programmePrincipal ? { programme: programmePrincipal } : {}), tests, ...(theme ? { theme } : {}), ...(site ? { site } : {}), ...(langues ? { langues } : {}), ...(traductions.length ? { traductions } : {}), ...(entete ? { entete } : {}), ...(pied ? { pied } : {}), ...(ouverture ? { ouverture } : {}) };
+  const programme: Programme = { type: 'Programme', ...(stylesDeclares.length ? { stylesHumalis: stylesDeclares } : {}), pages, ...(fichiersIcones.length ? { fichiersIcones } : {}), ...(dossiersMedias.length ? { dossiersMedias } : {}), ...(barreDessinee ? { barreDessinee } : {}), ...(ongletsApplication ? { ongletsApplication } : {}), ...(barreLaterale ? { barreLaterale } : {}), ...(barreSurOngletsSeulement ? { barreSurOngletsSeulement } : {}), ...(paquetsSwift ? { paquetsSwift } : {}), ...(formes ? { formes } : {}), ...(paquetsAndroid ? { paquetsAndroid } : {}), ...(paquetsWindows ? { paquetsWindows } : {}), ...(liensProfonds ? { liensProfonds } : {}), ...(misesAJour ? { misesAJour } : {}), ...(enTete.length > 0 ? { calculsPartages: enTete } : {}), styles, fichiersStyle, donneesFichiers, partages, composantsReact, composants, serveurs, sources, fichiersHumalis, fonctions, ...(typesDeclares.length ? { typesDeclares } : {}), ...(programmePrincipal ? { programme: programmePrincipal } : {}), tests, ...(theme ? { theme } : {}), ...(site ? { site } : {}), ...(langues ? { langues } : {}), ...(traductions.length ? { traductions } : {}), ...(entete ? { entete } : {}), ...(pied ? { pied } : {}), ...(ouverture ? { ouverture } : {}) };
   // Les appels de fonctions d'actions sont remplacés par leur corps (src/parser/fonctionsActions.ts).
   const actions = deplierFonctionsActions(programme);
   if (actions.length) programme.fonctionsActions = actions;
@@ -691,15 +707,93 @@ function selonEnConditions(corps: Instruction[]): Instruction[] {
 function analyserFonction(flux: FluxTokens): DefinitionFonction {
   const debut = flux.avancer();
   const { nom } = flux.attendreNom('le nom de la fonction');
-  const parametres: { nom: string; ligne: number }[] = [];
+  const parametres: DefinitionFonction['parametres'] = [];
   if (flux.accepter('MOT_CLE', 'avec')) {
     do {
       const parametre = flux.attendreNom('le nom d\'une valeur que reçoit la fonction');
-      parametres.push({ nom: parametre.nom, ligne: parametre.ligne });
+      // « avec a (point) » : le type de la valeur reçue, entre parenthèses.
+      let type: TypeAnnote | undefined;
+      if (flux.accepter('PONCTUATION', '(')) {
+        type = analyserTypeAnnote(flux, `le type de « ${parametre.nom} » (texte, nombre, booleen, date, liste de nombres, dictionnaire, fonction, ou un type déclaré)`);
+        flux.attendre('PONCTUATION', ')', `une parenthèse fermante ) après le type de « ${parametre.nom} »`);
+      }
+      parametres.push({ nom: parametre.nom, ...(type ? { type } : {}), ligne: parametre.ligne });
     } while (flux.accepter('MOT_CLE', 'et'));
   }
+  // « … rend nombre : » : le type de la valeur rendue.
+  let retour: TypeAnnote | undefined;
+  if (estLeMot(flux.actuel(), 'rend') && !(flux.regarder(1).type === 'PONCTUATION' && flux.regarder(1).valeur === ':')) {
+    flux.avancer();
+    retour = analyserTypeAnnote(flux, 'le type de la valeur rendue (fonction distance avec a et b rend nombre :)');
+  }
   flux.attendre('PONCTUATION', ':', 'deux-points à la fin de la ligne « fonction », puis son corps en dessous, décalé');
-  return { type: 'Fonction', nom, parametres, corps: analyserBloc(flux), ligne: debut.ligne };
+  return { type: 'Fonction', nom, parametres, ...(retour ? { retour } : {}), corps: analyserBloc(flux), ligne: debut.ligne };
+}
+
+/** Les mots d'un type simple, au singulier et au pluriel (« liste de nombres »). */
+const TYPES_SIMPLES: Record<string, Exclude<TypeAnnote['genre'], 'liste' | 'nomme'>> = {
+  texte: 'texte', textes: 'texte', nombre: 'nombre', nombres: 'nombre', booleen: 'booleen', booleens: 'booleen',
+  date: 'date', dates: 'date', dictionnaire: 'dictionnaire', dictionnaires: 'dictionnaire', fonction: 'fonction', fonctions: 'fonction',
+};
+
+/**
+ * Un type écrit dans le programme : « nombre », « liste de nombres » (« de » est écarté par le lexer), « liste de
+ * listes de textes », ou le nom d'un type déclaré (« point », « liste de points »).
+ */
+function analyserTypeAnnote(flux: FluxTokens, description: string): TypeAnnote {
+  const token = flux.actuel();
+  if (!estUnNom(token) && token.type !== 'MOT_CLE') throw new ErreurSyntaxique(`il manque ${description}`, token.ligne);
+  flux.avancer();
+  const mot = normaliser(token.original ?? token.valeur);
+  if (mot === 'liste' || mot === 'listes') {
+    if (!estUnNom(flux.actuel()) && flux.actuel().type !== 'MOT_CLE') throw new ErreurSyntaxique('on écrit le contenu de la liste : liste de nombres, liste de textes, liste de points', token.ligne);
+    return { genre: 'liste', de: analyserTypeAnnote(flux, description), ligne: token.ligne };
+  }
+  const simple = TYPES_SIMPLES[mot];
+  if (simple) return { genre: simple, ligne: token.ligne };
+  return { genre: 'nomme', nom: token.original ?? token.valeur, ligne: token.ligne };
+}
+
+/** « type point : » puis, décalés, « x : nombre » et « y : nombre ». */
+function analyserDeclarationType(flux: FluxTokens): DeclarationType {
+  const debut = flux.avancer();
+  const { nom } = flux.attendreNom('le nom du type (type point :)');
+  flux.attendre('PONCTUATION', ':', 'deux-points après le nom du type, puis ses champs en dessous, décalés (x : nombre)');
+  const champs: DeclarationType['champs'] = [];
+  chaqueLigne(flux, () => {
+    const champ = flux.attendreNom('le nom d\'un champ du type (x : nombre)');
+    flux.attendre('PONCTUATION', ':', `deux-points entre « ${champ.nom} » et son type (${champ.nom} : nombre)`);
+    champs.push({ nom: champ.nom, type: analyserTypeAnnote(flux, `le type du champ « ${champ.nom} » (texte, nombre, booleen, date, liste de nombres…)`), ligne: champ.ligne });
+  });
+  if (champs.length === 0) throw new ErreurSyntaxique(`le type « ${nom} » n'a aucun champ : écrivez-les en dessous, décalés (x : nombre).`, debut.ligne);
+  return { type: 'DeclarationType', nom, champs, ligne: debut.ligne };
+}
+
+/** Les noms des types déclarés (« type point : ») connus du parser : « point avec x 3 et y 4 » en crée une valeur. */
+let typesConnus = new Set<string>();
+
+/** Les types déclarés au niveau du fichier, repérés avant la lecture : un type peut servir avant sa déclaration. */
+function typesDeclaresDans(tokens: Token[]): string[] {
+  const noms: string[] = [];
+  for (let i = 0; i + 2 < tokens.length; i++) {
+    const avant = tokens[i - 1];
+    const enDebut = i === 0 || avant?.type === 'FIN_LIGNE' || avant?.type === 'DEDENT';
+    if (enDebut && estLeMot(tokens[i]!, 'type') && estUnNom(tokens[i + 1]!) && tokens[i + 2]!.type === 'PONCTUATION' && tokens[i + 2]!.valeur === ':') {
+      noms.push(normaliser(tokens[i + 1]!.original ?? tokens[i + 1]!.valeur));
+    }
+  }
+  return noms;
+}
+
+/** Les types déclarés dans les autres fichiers du projet (« utiliser fichier ») : connus pendant la lecture de chacun. */
+export function avecTypesDuProjet<T>(noms: string[], lire: () => T): T {
+  const avant = typesConnus;
+  typesConnus = new Set([...avant, ...noms.map((n) => normaliser(n))]);
+  try {
+    return lire();
+  } finally {
+    typesConnus = avant;
+  }
 }
 
 /** Vrai si le token est ce mot, qu'il arrive en mot-clé ou en simple nom. */
@@ -1979,7 +2073,8 @@ export function analyserInstruction(flux: FluxTokens): Instruction {
       (apresRendre.type === 'MOT_CLE' && apresRendre.valeur === 'rien'))
   ) {
     const debut = flux.avancer();
-    return { type: 'Rendre', valeur: analyserExpression(flux), ligne: debut.ligne };
+    // « rendre n est superieur a 10 » : une condition, rendue vraie ou fausse.
+    return { type: 'Rendre', valeur: analyserValeurOuTest(flux), ligne: debut.ligne };
   }
 
   if (flux.verifier('MOT_CLE', 'pour')) {
@@ -2271,6 +2366,11 @@ export function analyserInstruction(flux: FluxTokens): Instruction {
     if (!estLeMot(flux.actuel(), 'fichier')) throw new ErreurSyntaxique('on écrit : ecrire contenu dans le fichier "copie.txt"', debut.ligne);
     flux.avancer();
     return { type: 'OperationFichier', operation: 'ecrire', chemin: analyserExpression(flux), valeur, ligne: debut.ligne };
+  }
+  // « refuser "Solde insuffisant" » : une erreur que « essayer … si erreur » rattrape (« refuser appel » est au temps réel).
+  if (estLeMot(flux.actuel(), 'refuser') && !estLeMot(flux.regarder(1), 'appel') && commenceUneValeurOuParenthese(flux.regarder(1))) {
+    const debut = flux.avancer();
+    return { type: 'Refus', message: analyserExpression(flux), ligne: debut.ligne };
   }
   if (estLeMot(flux.actuel(), 'quitter') && flux.regarder(1).type === 'MOT_CLE' && flux.regarder(1).valeur === 'avec') {
     const debut = flux.avancer();
@@ -3647,6 +3747,10 @@ function analyserFacteurSeul(flux: FluxTokens): Expression {
     return { type: 'JoursEntre', debut, fin: analyserFacteurSeul(flux), ligne: token.ligne };
   }
 
+  // « (n donne n * 2) », « (a et b donne a + b) » : une fonction sans nom.
+  const anonyme = analyserFonctionAnonyme(flux);
+  if (anonyme) return anonyme;
+
   if (flux.accepter('PONCTUATION', '(')) {
     const expression = analyserExpression(flux);
     flux.attendre('PONCTUATION', ')', 'une parenthèse fermante )');
@@ -3747,10 +3851,31 @@ function analyserFacteurSeul(flux: FluxTokens): Expression {
     return { type: 'Remplacement', cherche, remplace, dans: analyserFacteur(flux), ligne: token.ligne };
   }
 
-  // Les listes (tâche 2) : « trier … par … », « premier de … », « les 4 premiers de … ».
+  // « transformer l avec f », « filtrer l avec f », « cumuler l avec f depuis 0 ».
+  for (const operation of ['transformer', 'filtrer', 'cumuler'] as const) {
+    if (estLeMot(token, operation) && (commenceUneValeur(flux.regarder(1)) || parentheseDetachee(flux))) {
+      flux.avancer();
+      const liste = flux.verifier('PONCTUATION', '(') ? analyserFacteurSeul(flux) : analyserValeur(flux);
+      const exemple = { transformer: 'transformer notes avec (n donne n * 2)', filtrer: 'filtrer notes avec (n donne n est superieur a 10)', cumuler: 'cumuler notes avec (somme et n donne somme + n) depuis 0' }[operation];
+      flux.attendre('MOT_CLE', 'avec', `« avec » suivi de la fonction (${exemple})`);
+      const fonction = analyserFacteurSeul(flux);
+      if (operation !== 'cumuler') return { type: 'ListeAvecFonction', operation, liste, fonction, ligne: token.ligne };
+      if (!estLeMot(flux.actuel(), 'depuis')) throw new ErreurSyntaxique(`« depuis » suivi de la valeur de départ du cumul (${exemple})`, token.ligne);
+      flux.avancer();
+      return { type: 'ListeAvecFonction', operation, liste, fonction, depart: analyserFacteurSeul(flux), ligne: token.ligne };
+    }
+  }
+
+  // Les listes (tâche 2) : « trier … par … », « trier … avec f », « premier de … », « les 4 premiers de … ».
   if (estLeMot(token, 'trier') && (commenceUneValeur(flux.regarder(1)) || parentheseDetachee(flux))) {
     flux.avancer();
     const liste = flux.verifier('PONCTUATION', '(') ? analyserFacteurSeul(flux) : analyserValeur(flux);
+    if (flux.accepter('MOT_CLE', 'avec')) {
+      const fonction = analyserFacteurSeul(flux);
+      const decroissantAvec = estLeMot(flux.actuel(), 'decroissant');
+      if (decroissantAvec) flux.avancer();
+      return { type: 'ListeAvecFonction', operation: 'trier', liste, fonction, ...(decroissantAvec ? { decroissant: true } : {}), ligne: token.ligne };
+    }
     const champ = flux.accepter('MOT_CLE', 'par') ? flux.attendreNom('le champ selon lequel trier').nom : undefined;
     const decroissant = estLeMot(flux.actuel(), 'decroissant');
     if (decroissant) flux.avancer();
@@ -3996,6 +4121,10 @@ function analyserValeur(flux: FluxTokens): Expression {
   if (estLeMot(token, 'fiche') && flux.regarder(1).type === 'MOT_CLE' && flux.regarder(1).valeur === 'avec') {
     return analyserFiche(flux);
   }
+  // « point avec x 3 et y 4 » : une valeur du type déclaré « point ».
+  if (estUnNom(token) && typesConnus.has(normaliser(token.original ?? token.valeur)) && flux.regarder(1).type === 'MOT_CLE' && flux.regarder(1).valeur === 'avec' && estUnNom(flux.regarder(2))) {
+    return { ...(analyserFiche(flux) as LitteralFiche), modele: token.original ?? token.valeur };
+  }
 
   // « remise(prix, 10) » : un nom collé à une parenthèse appelle une fonction.
   if (flux.verifierNom() && flux.regarder(1).type === 'PONCTUATION' && flux.regarder(1).valeur === '(') {
@@ -4043,6 +4172,28 @@ function analyserValeur(flux: FluxTokens): Expression {
 }
 
 /** « fiche avec nom "Livre" et prix 12 » : des paires nom valeur, reliées par « et ». */
+/**
+ * « (n donne n * 2) » : une parenthèse, un ou plusieurs noms reliés par « et », puis « donne » et la valeur rendue.
+ * Toute autre parenthèse est un calcul ordinaire.
+ */
+function analyserFonctionAnonyme(flux: FluxTokens): FonctionAnonyme | undefined {
+  if (!flux.verifier('PONCTUATION', '(')) return undefined;
+  let i = 1;
+  while (estUnNom(flux.regarder(i)) && flux.regarder(i + 1).type === 'MOT_CLE' && flux.regarder(i + 1).valeur === 'et') i += 2;
+  if (!estUnNom(flux.regarder(i)) || !estLeMot(flux.regarder(i + 1), 'donne')) return undefined;
+  const debut = flux.avancer();
+  const parametres: FonctionAnonyme['parametres'] = [];
+  do {
+    const p = flux.attendreNom('le nom d\'une valeur que reçoit la fonction (n donne n * 2)');
+    parametres.push({ nom: p.nom, ligne: p.ligne });
+  } while (flux.accepter('MOT_CLE', 'et'));
+  flux.avancer();
+  // « (n donne n est superieur a 10) » : une condition rendue vraie ou fausse.
+  const corps = analyserValeurOuTest(flux);
+  flux.attendre('PONCTUATION', ')', 'une parenthèse fermante ) après la valeur rendue (n donne n * 2)');
+  return { type: 'FonctionAnonyme', parametres, corps, ligne: debut.ligne };
+}
+
 function analyserFiche(flux: FluxTokens): Expression {
   const debut = flux.avancer();
   flux.avancer();

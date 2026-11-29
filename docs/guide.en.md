@@ -2058,6 +2058,105 @@ page "cart" :
         empty_cart()
 ```
 
+### The types of a function
+
+A type declared at the top of the file gives a shape to a record: `type article :`, then its
+fields, indented, each with its type. `article avec nom "Livre" et prix 12` creates a value, and
+the compiler checks that every field is given, with the right type.
+
+The type of a received value is written in parentheses after its name, and `rend` gives the type
+of the returned value. Both are optional; when written, the compiler checks every call and every
+`rendre`.
+
+```humalis
+type article :
+    nom : texte
+    prix : nombre
+    quantite : nombre
+
+fonction line_total avec ligne (article) rend nombre :
+    rendre ligne.prix * ligne.quantite
+
+page "cart" :
+    variable cart = [article avec nom "Notebook" et prix 3 et quantite 4, article avec nom "Bag" et prix 25 et quantite 1]
+    calcul first_total = line_total(element 1 de cart)
+    titre "Cart"
+    texte "First line: {first_total en euros}"
+```
+
+Types: `texte`, `nombre`, `booleen`, `date`, `liste de …` (`liste de nombres`, `liste de
+articles`), `dictionnaire`, `fonction`, or a declared type. A type cannot yet contain a value of
+its own type.
+
+### A function passed as a value
+
+A function is given to another like any value: by its name, without parentheses, or written in
+place between parentheses, with `donne`: `(n donne n * 2)`, `(x et y donne x + y)`. The function
+that receives it calls it with parentheses.
+
+```humalis
+fonction apply avec rule (fonction) et amount (nombre) rend nombre :
+    rendre rule(amount)
+
+fonction loyalty_discount avec amount :
+    rendre amount * 0,9
+
+page "checkout" :
+    variable total = 52
+    calcul loyal = apply(loyalty_discount, total)
+    calcul sales = apply((m donne m * 0,8), total)
+    titre "Checkout"
+    texte "{loyal en euros} with the card, {sales en euros} during the sales"
+```
+
+Four phrases go through a list with a function:
+
+```humalis
+page "grades" :
+    variable grades = [12, 7, 15, 9]
+    calcul doubled = transformer grades avec (n donne n * 2)
+    calcul good = filtrer grades avec (n donne n est superieur a 10)
+    calcul ranked = trier grades avec (n donne n) decroissant
+    calcul total = cumuler grades avec (sum et n donne sum + n) depuis 0
+    titre "Grades"
+    texte "{joindre doubled avec ", "}; {nombre de good} good; {joindre ranked avec ", "}; total {total}"
+```
+
+- `transformer l avec f`: the value `f` returns for each element, in order.
+- `filtrer l avec f`: the elements for which `f` returns true.
+- `trier l avec f`: by the number or text `f` returns for each element (`decroissant` possible);
+  two equal elements keep their order.
+- `cumuler l avec f depuis v`: `f` receives the running total, then the element, and returns the
+  new total.
+
+### Refusing
+
+`refuser "…"` stops a function (or an event, or a program) with a message. `essayer … si erreur`
+catches it, and `raison` gives the message:
+
+```humalis
+fonction withdraw avec balance (nombre) et amount (nombre) rend nombre :
+    si amount est superieur a balance :
+        refuser "Insufficient balance: {amount - balance} € missing"
+    rendre balance - amount
+
+page "account" :
+    variable balance = 50
+    variable message = ""
+    titre "Account"
+    texte "Balance: {balance en euros}"
+    texte message
+    bouton "Withdraw 80 €"
+    quand l'utilisateur clique sur "Withdraw 80 €" :
+        essayer :
+            changer balance par withdraw(balance, 80)
+        si erreur :
+            changer message par raison
+```
+
+Without `essayer`, it is an application error, like a position outside the list; a program stops
+with code 1 and writes the message.
+
 ---
 
 ## 14. Events

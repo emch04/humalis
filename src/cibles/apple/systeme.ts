@@ -437,25 +437,7 @@ struct SelecteurLangueHumalis: View {
 export const SERVEUR_SWIFT = String.raw`// Produit par Humalis : les requêtes vers le serveur et les API, et la session.
 import SwiftUI
 
-enum ErreurHumalis: LocalizedError {
-    case refus(String)
-    /** Pas de réponse à cause du réseau : l'envoi n'est peut-être pas arrivé, on peut le recommencer sous le même identifiant. */
-    case sansReseau
-    /** La personne a fermé la fenêtre du code : rien à lui dire, et la suite ne s'exécute pas. */
-    case annulee
-    var errorDescription: String? {
-        if case .refus(let raison) = self { return raison }
-        return nil
-    }
-}
-
-let pasDeReponse = "Le serveur n'a pas répondu."
-
-/** La raison d'un échec : une phrase écrite pour la personne, jamais le texte anglais du système. */
-func raisonDe(_ erreur: Error) -> String {
-    if case ErreurHumalis.refus(let raison) = erreur { return raison }
-    return pasDeReponse
-}
+// ErreurHumalis, pasDeReponse et raisonDe sont dans Valeurs.swift : « refuser » et « essayer » s'en servent aussi sans serveur.
 
 /** L'état de la requête d'une variable : « produits est en chargement », « erreur de produits ». */
 struct EtatRequete {

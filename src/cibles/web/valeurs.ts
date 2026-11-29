@@ -1,6 +1,6 @@
 import { estCombine, type Valeur, type Test, type TestCombine, type TypeValeur, type PartieVariable, type PartiesTexte } from '../../ri/types.js';
 import { camel, chaine, pascal } from './noms.js';
-import { operationGeneraliste } from './generaliste.js';
+import { operationGeneraliste, appelDeValeurJs, listeAvecFonctionJs } from './generaliste.js';
 import { positionSure } from '../../ri/positions.js';
 
 /** Ce qu'il faut savoir pour traduire une valeur : les types et les champs visibles. */
@@ -40,6 +40,9 @@ export function typeTS(type: TypeValeur): string {
       return pascal(type.nom);
     case 'fiche':
       return `{ ${type.champs.map((c) => `${camel(c.nom)}: ${typeTS(c.type)}`).join('; ')} }`;
+    // Une fonction passée comme valeur : elle reçoit et rend des valeurs que TypeScript ne peut pas toujours connaître.
+    case 'fonction':
+      return '((...valeurs: any[]) => any)';
     case 'inconnu':
       return 'any';
   }
@@ -97,6 +100,14 @@ export function typeDe(valeur: Valeur, contexte: Contexte): TypeValeur {
       return { genre: 'liste', de: typeDe(valeur.valeur, contexte) };
     case 'operationNombre':
       return { genre: 'nombre' };
+    case 'fonctionNommee':
+      return { genre: 'fonction', retour: { genre: 'inconnu' } };
+    case 'fonctionAnonyme':
+      return { genre: 'fonction', parametres: valeur.parametres.map((p) => p.type), retour: valeur.retour };
+    case 'listeAvecFonction':
+      if (valeur.operation === 'transformer') return { genre: 'liste', de: valeur.rendu };
+      if (valeur.operation === 'cumuler') return valeur.depart ? typeDe(valeur.depart, contexte) : valeur.rendu;
+      return typeDe(valeur.liste, contexte);
     case 'generaliste':
       switch (valeur.operation) {
         case 'decouper':
@@ -172,7 +183,18 @@ export function expression(valeur: Valeur, contexte: Contexte): string {
     case 'fiche':
       return `{ ${valeur.champs.map((c) => `${camel(c.nom)}: ${expression(c.valeur, contexte)}`).join(', ')} }`;
     case 'appel':
+      if (valeur.valeur) return appelDeValeurJs(valeur.nom, nomLu(valeur.nom, contexte), valeur.arguments.map((a) => expression(a, contexte)));
       return `${camel(valeur.nom)}(${valeur.arguments.map((a) => expression(a, contexte)).join(', ')})`;
+    case 'fonctionNommee':
+      return camel(valeur.nom);
+    // « (n donne n * 2) » : chaque valeur reçue a son type TypeScript (le projet est en « strict »).
+    case 'fonctionAnonyme': {
+      const interieur: Contexte = { ...contexte, renommes: new Map([...(contexte.renommes ?? []), ...valeur.parametres.map((p): [string, string] => [p.nom, camel(p.nom)])]) };
+      const corps = expression(valeur.corps, interieur);
+      return `((${valeur.parametres.map((p) => `${camel(p.nom)}: ${typeTS(p.type)}`).join(', ')}) => ${corps.startsWith('{') ? `(${corps})` : corps})`;
+    }
+    case 'listeAvecFonction':
+      return listeAvecFonctionJs(valeur, (v) => expression(v, contexte));
     case 'agregat':
     case 'arrondi':
     case 'hasard':

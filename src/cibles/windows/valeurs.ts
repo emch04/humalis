@@ -5,7 +5,7 @@
  */
 import type { PartieVariable, PartiesTexte, Test, Valeur } from '../../ri/types.js';
 import { estCombine } from '../../ri/types.js';
-import { chaineCs, cleJson, nomMethode, nombreCs } from './noms.js';
+import { chaineCs, cleJson, nomCs, nomMethode, nombreCs } from './noms.js';
 
 /** Comment un nom se lit et s'écrit dans le code : une variable suivie (Signal), une variable locale, un calcul. */
 export interface Lieu {
@@ -28,7 +28,8 @@ export interface ChampPage {
 export interface Portee {
   variables: Map<string, Lieu>;
   champs: Map<string, ChampPage>;
-  fonctions: Set<string>;
+  /** Les fonctions écrites en haut du fichier, avec le nombre de valeurs que chacune reçoit. */
+  fonctions: ReadonlyMap<string, number>;
   /** Dans une fonction : les listes qu'elle change sur place ; lues comme une valeur entière, elles sont recopiées. */
   enPlace?: Set<string>;
 }
@@ -112,11 +113,32 @@ export class ExpressionsCs {
       case 'fiche':
         return `V.FicheDe(${v.champs.map((c) => `(${chaineCs(cleJson(c.nom))}, ${this.expr(c.valeur)})`).join(', ')})`;
       case 'appel':
+        // « f(x) », f étant une valeur reçue : appelée par V.Appeler, qui dit l'erreur si f n'est pas une fonction.
+        if (v.valeur) return `V.Appeler(${chaineCs(v.nom)}, ${this.variable(v.nom)}${v.arguments.map((a) => `, ${this.expr(a)}`).join('')})`;
         if (!this.portee.fonctions.has(v.nom)) {
           this.refuser(`la fonction « ${v.nom} », inconnue ici,`);
           return '(object?)null';
         }
         return `Fonctions.${nomMethode(v.nom)}(${v.arguments.map((a) => this.expr(a)).join(', ')})`;
+      // Une fonction passée comme valeur : un FonctionHumalis, qui reçoit ses valeurs dans un tableau.
+      case 'fonctionNommee': {
+        const n = this.portee.fonctions.get(v.nom) ?? 0;
+        const recues = this.nouveauNom('Recues');
+        return `new FonctionHumalis(${n}, ${recues} => Fonctions.${nomMethode(v.nom)}(${Array.from({ length: n }, (_, i) => `${recues}[${i}]`).join(', ')}))`;
+      }
+      case 'fonctionAnonyme': {
+        const recues = this.nouveauNom('Recues');
+        const noms = v.parametres.map((p): [string, Lieu] => [p.nom, { lire: nomCs(p.nom), locale: nomCs(p.nom) }]);
+        const corps = this.avec(noms, () => this.expr(v.corps));
+        const lignes = v.parametres.map((p, i) => `object? ${nomCs(p.nom)} = ${recues}[${i}]; `).join('');
+        return `new FonctionHumalis(${v.parametres.length}, ${recues} => { ${lignes}return ${corps}; })`;
+      }
+      case 'listeAvecFonction': {
+        const f = this.expr(v.fonction);
+        if (v.operation === 'cumuler') return `V.Cumuler(${this.lue(v.liste)}, ${f}, ${this.expr(v.depart!)})`;
+        if (v.operation === 'trier') return `V.TrierAvec(${this.lue(v.liste)}, ${f}${v.decroissant ? ', true' : ''})`;
+        return `V.${v.operation === 'transformer' ? 'Transformer' : 'Filtrer'}(${this.lue(v.liste)}, ${f})`;
+      }
       case 'agregat':
         return `V.${{ moyenne: 'Moyenne', somme: 'Somme', minimum: 'Minimum', maximum: 'Maximum' }[v.operation]}(${this.lue(v.liste)})`;
       case 'arrondi':

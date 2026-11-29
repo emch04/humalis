@@ -1992,6 +1992,104 @@ page "panier" :
         vider_panier()
 ```
 
+### Les types d'une fonction
+
+Un type déclaré en haut du fichier donne une forme à une fiche : `type article :`, puis ses
+champs décalés, chacun avec son type. `article avec nom "Livre" et prix 12` en crée une valeur, et
+le compilateur vérifie que chaque champ est donné, avec le bon type.
+
+Le type d'une valeur reçue s'écrit entre parenthèses après son nom, et `rend` donne le type de la
+valeur rendue. Les deux sont facultatifs ; écrits, le compilateur vérifie chaque appel et chaque
+`rendre`.
+
+```humalis
+type article :
+    nom : texte
+    prix : nombre
+    quantite : nombre
+
+fonction total_ligne avec ligne (article) rend nombre :
+    rendre ligne.prix * ligne.quantite
+
+page "panier" :
+    variable panier = [article avec nom "Cahier" et prix 3 et quantite 4, article avec nom "Sac" et prix 25 et quantite 1]
+    calcul premier_total = total_ligne(element 1 de panier)
+    titre "Panier"
+    texte "Première ligne : {premier_total en euros}"
+```
+
+Types : `texte`, `nombre`, `booleen`, `date`, `liste de …` (`liste de nombres`, `liste de
+articles`), `dictionnaire`, `fonction`, ou un type déclaré. Un type ne contient pas encore une
+valeur de son propre type.
+
+### Une fonction passée comme valeur
+
+Une fonction se donne à une autre comme n'importe quelle valeur : par son nom, sans parenthèses,
+ou écrite sur place entre parenthèses, avec `donne` : `(n donne n * 2)`, `(x et y donne x + y)`.
+Celle qui la reçoit l'appelle avec des parenthèses.
+
+```humalis
+fonction appliquer avec regle (fonction) et montant (nombre) rend nombre :
+    rendre regle(montant)
+
+fonction remise_fidelite avec montant :
+    rendre montant * 0,9
+
+page "caisse" :
+    variable total = 52
+    calcul fidele = appliquer(remise_fidelite, total)
+    calcul soldes = appliquer((m donne m * 0,8), total)
+    titre "Caisse"
+    texte "{fidele en euros} avec la carte, {soldes en euros} pendant les soldes"
+```
+
+Quatre phrases parcourent une liste avec une fonction :
+
+```humalis
+page "notes" :
+    variable notes = [12, 7, 15, 9]
+    calcul doubles = transformer notes avec (n donne n * 2)
+    calcul bonnes = filtrer notes avec (n donne n est superieur a 10)
+    calcul rangees = trier notes avec (n donne n) decroissant
+    calcul total = cumuler notes avec (somme et n donne somme + n) depuis 0
+    titre "Notes"
+    texte "{joindre doubles avec ", "} ; {nombre de bonnes} bonnes ; {joindre rangees avec ", "} ; total {total}"
+```
+
+- `transformer l avec f` : la valeur que `f` rend pour chaque élément, dans l'ordre.
+- `filtrer l avec f` : les éléments pour lesquels `f` rend vrai.
+- `trier l avec f` : selon le nombre ou le texte que `f` rend pour chaque élément (`decroissant`
+  possible) ; deux éléments égaux gardent leur ordre.
+- `cumuler l avec f depuis v` : `f` reçoit le cumul, puis l'élément, et rend le nouveau cumul.
+
+### Refuser
+
+`refuser "…"` arrête une fonction (ou un événement, ou un programme) avec un message.
+`essayer … si erreur` le rattrape, et `raison` donne le message :
+
+```humalis
+fonction retirer avec solde (nombre) et montant (nombre) rend nombre :
+    si montant est superieur a solde :
+        refuser "Solde insuffisant : il manque {montant - solde} €"
+    rendre solde - montant
+
+page "compte" :
+    variable solde = 50
+    variable message = ""
+    titre "Compte"
+    texte "Solde : {solde en euros}"
+    texte message
+    bouton "Retirer 80 €"
+    quand l'utilisateur clique sur "Retirer 80 €" :
+        essayer :
+            changer solde par retirer(solde, 80)
+        si erreur :
+            changer message par raison
+```
+
+Sans `essayer`, c'est une erreur de l'application, comme une position hors de la liste ; un
+programme s'arrête avec le code 1 et écrit le message.
+
 ---
 
 ## 14. Les événements
