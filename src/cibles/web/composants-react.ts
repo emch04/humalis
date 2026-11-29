@@ -4,7 +4,10 @@
  * de ceux qui tirent une bibliothèque 3D, trop lourde pour partir avec la page.
  */
 
-/** Versions essayées ensemble ; un paquet absent de cette liste part en `latest`. */
+/**
+ * Versions essayées ensemble. Le package.json écrit à côté du module (ou plus haut, jusqu'au dossier du fichier
+ * Humalis) passe avant elles ; un paquet que ni l'un ni l'autre ne fixe part en `latest`, et la commande le dit.
+ */
 export const VERSIONS_PAQUETS_REACT: Record<string, string> = {
   three: '0.187.0',
   '@react-three/fiber': '9.8.2',
@@ -44,15 +47,27 @@ export function paquetsImportes(code: string): string[] {
   return [...trouves].sort();
 }
 
-/** Ce qu'il faut ajouter au package.json pour ces composants. */
-export function dependancesDesComposantsReact(codes: string[]): { dependances: Record<string, string>; dependancesDev: Record<string, string> } {
+/** Ce qu'il faut ajouter au package.json pour ces composants ; `versions` : celles des package.json des modules. */
+export function dependancesDesComposantsReact(codes: string[], versions: Record<string, string> = {}): { dependances: Record<string, string>; dependancesDev: Record<string, string> } {
   const dependances: Record<string, string> = {};
   const dependancesDev: Record<string, string> = {};
-  for (const nom of codes.flatMap(paquetsImportes)) dependances[nom] = VERSIONS_PAQUETS_REACT[nom] ?? 'latest';
+  for (const nom of codes.flatMap(paquetsImportes)) dependances[nom] = versions[nom] ?? VERSIONS_PAQUETS_REACT[nom] ?? 'latest';
   // @react-three/* attend three en pair : sans lui, npm en prendrait une version non essayée.
   if (Object.keys(dependances).some((nom) => nom.startsWith('@react-three/'))) dependances.three ??= VERSIONS_PAQUETS_REACT.three;
   if (dependances.three) dependancesDev['@types/three'] = VERSION_TYPES_THREE;
   return { dependances, dependancesDev };
+}
+
+/** Les paquets importés dont aucune version n'est fixée (ni par un package.json, ni par Humalis) : ils partiraient en `latest`. */
+export function paquetsSansVersion(codes: string[], versions: Record<string, string> = {}): string[] {
+  return [...new Set(codes.flatMap(paquetsImportes))].filter((nom) => versions[nom] === undefined && VERSIONS_PAQUETS_REACT[nom] === undefined).sort();
+}
+
+/** Les versions des modules lus, réunies (le premier module qui fixe un paquet l'emporte). */
+export function versionsDesModules(fichiers: Iterable<{ versions?: Record<string, string> }>): Record<string, string> {
+  const versions: Record<string, string> = {};
+  for (const f of fichiers) for (const [nom, version] of Object.entries(f.versions ?? {})) versions[nom] ??= version;
+  return versions;
 }
 
 export const utiliseLa3D = (code: string): boolean => paquetsImportes(code).some((p) => p === 'three' || p.startsWith('@react-three/'));

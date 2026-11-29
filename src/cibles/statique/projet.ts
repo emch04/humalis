@@ -234,14 +234,17 @@ export function enTetePublication(
   page: { titre: string; description: string; html: string[] },
   fichier: string,
   adresse: string | undefined,
+  options: { racine?: string; langue?: string } = {},
 ): { titre: string; description: string; balises: string[] } {
   const site = application.site;
   const apercu = ecran.apercu;
   if (!site && !apercu) return { titre: page.titre, description: page.description, balises: [] };
-  const titre = titreComplet((apercu?.titre && texteDe(apercu.titre)) ?? page.titre, site);
+  // Une page écrite dans une autre langue (« /en/… ») prend la version de l'aperçu dans cette langue.
+  const lu = (valeur: Parameters<typeof texteDe>[0]) => texteDe(valeur, options.langue);
+  const titre = titreComplet((apercu?.titre && lu(apercu.titre)) ?? page.titre, site);
   const aUnTexte = page.description !== page.titre;
-  const description = (apercu?.description && texteDe(apercu.description)) ?? (aUnTexte ? page.description : site?.description ?? page.description);
-  const imageLue = (apercu?.image && texteDe(apercu.image)) ?? site?.image;
+  const description = (apercu?.description && lu(apercu.description)) ?? (aUnTexte ? page.description : site?.description ?? page.description);
+  const imageLue = (apercu?.image && lu(apercu.image)) ?? site?.image;
   const image = imageLue ? adresseImage(imageLue, adresse) : undefined;
   const url = adresse && site ? adresseDePage(adresse, fichier) : undefined;
   const noindex = apercu?.indexation === false || site?.indexation === false;
@@ -255,15 +258,22 @@ export function enTetePublication(
     ...(image ? [`<meta property="og:image" content="${echapper(image)}" />`] : []),
     `<meta name="twitter:card" content="${image ? 'summary_large_image' : 'summary'}" />`,
     ...(noindex ? ['<meta name="robots" content="noindex" />'] : []),
-    ...(site ? balisesIcone(site, '') : []),
+    // L'icône et le manifeste depuis la racine du site : une page sous « /en/ » ou « /produits » les trouve aussi.
+    // Sans racine donnée (le site statique, ouvert aussi depuis le disque), un chemin relatif à la page.
+    ...(site ? balisesIcone(site, options.racine ?? '../'.repeat(fichier.split('/').length - 1)) : []),
   ];
   return { titre, description, balises };
 }
 
-/** Le texte d'une valeur écrite en clair (« apercu : titre "…" ») ; une valeur calculée garde la règle de la page. */
-function texteDe(valeur: NonNullable<NonNullable<Application['ecrans'][number]['apercu']>['titre']>): string | undefined {
-  if (valeur.type !== 'texte' || !valeur.parties.every((p) => 'texte' in p)) return undefined;
-  return valeur.parties.map((p) => ('texte' in p ? p.texte : '')).join('');
+/**
+ * Le texte d'une valeur écrite en clair (« apercu : titre "…" ») ; une valeur calculée garde la règle de la page.
+ * `langue` : la version écrite « en anglais "…" » (ou dans « traductions »), si la page est dans cette langue.
+ */
+function texteDe(valeur: NonNullable<NonNullable<Application['ecrans'][number]['apercu']>['titre']>, langue?: string): string | undefined {
+  if (valeur.type !== 'texte') return undefined;
+  const parties = (langue !== undefined ? valeur.versions?.find((v) => v.code === langue)?.parties : undefined) ?? valeur.parties;
+  if (!parties.every((p) => 'texte' in p)) return undefined;
+  return parties.map((p) => ('texte' in p ? p.texte : '')).join('');
 }
 
 /**

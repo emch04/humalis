@@ -34,6 +34,7 @@ import { LIGNES_NAVIGATEUR_JS, lignesViteJs } from '../commun/lignes-web.js';
 import { GenerateurMoteur, NOMS_RESERVES, type ContexteMoteur } from './page.js';
 import { outilsJs, navigationJs } from './outils.js';
 import { adaptateursJs, baliseDe, paquetsDesExternes, sorteDe } from './adaptateurs.js';
+import { versionsDesModules } from '../web/composants-react.js';
 import { serveurJs } from './serveur.js';
 import { APPAREIL_JS, utiliseAppareil } from '../commun/appareil-web.js';
 import { REUNION_CSS, REUNION_JS, VERSION_LIVEKIT_WEB, utiliseReunion } from './temps-reel.js';
@@ -51,7 +52,7 @@ export interface OptionsMoteur {
   images?: Map<string, string>;
   adresse?: string;
   /** Les modules et composants externes : leur nom de fichier et leur contenu. */
-  externes?: Map<string, { nom: string; contenu: string }>;
+  externes?: Map<string, { nom: string; contenu: string; versions?: Record<string, string> }>;
   /** Le mode développement : les fichiers du projet ; chaque élément porte alors son fichier et sa ligne. */
   sources?: readonly string[];
   /** Ce que le compilateur a lu sur le serveur (voir lecture-construction.ts). */
@@ -90,6 +91,7 @@ function produire(application: Application, options: OptionsMoteur): Map<string,
     fichiers: chemins,
     chemins,
     ...(application.site?.descriptionLangues ? { descriptionSite: messageEnCode(application.site.descriptionLangues, chaine) } : {}),
+    ...(application.site?.nom ? { nomSite: application.site.nom } : {}),
     filtresDesPages: new Map(application.ecrans.filter((e) => e.filtres?.length).map((e) => [e.nom, e.filtres!.map((f) => f.nom)])),
     composants: new Map(application.composants.map((c) => [c.nom, c])),
     externes,
@@ -230,7 +232,7 @@ function produire(application: Application, options: OptionsMoteur): Map<string,
     }
     const dernier = generateurPage(ecran, couches.length - 1);
     const { titre, description } = dernier.titres();
-    const apercu = enTetePublication(application, ecran, { titre, description, html: [] }, chemin.replace(/^\//, ''), adresse);
+    const apercu = enTetePublication(application, ecran, { titre, description, html: [] }, chemin.replace(/^\//, ''), adresse, { racine: '/' });
     const cleEntree = simplifier(ecran.nom) || 'page';
     const entree = `src/routes/${cleEntree}.js`;
     const reservee = garde ? `{ reservee: { qui: ${chaine(garde.qui)}, sinon: ${chaine(chemins.get(garde.sinon) ?? `/${simplifier(garde.sinon)}`)} } }` : '{}';
@@ -266,7 +268,7 @@ enregistrer(import.meta.url, [${couches.map((c, i) => `[${chaine(c.id)}, c${i}${
           contenu = gens[i].htmlDepart(contenu);
         }
         const { titre, description } = generateurPage(ecran, gens.length - 1).titres(code);
-        const apercu = enTetePublication(application, ecran, { titre, description, html: [] }, `${code}${chemin}`.replace(/^\//, ''), adresse);
+        const apercu = enTetePublication(application, ecran, { titre, description, html: [] }, `${code}${chemin}`.replace(/^\//, ''), adresse, { racine: '/', langue: code });
         const cleEntree = simplifier(ecran.nom) || 'page';
         const html = pageHtml(apercu.titre, apercu.description, feuilles, `/src/routes/${cleEntree}.js`, contenu ?? '', { mode: modeTheme, bascule, site: avecEntete, langue: code, cache: garde !== undefined, donnees: donneesDeLaRoute(pages, options.donnees) }, apercu.balises)
           // Les liens vers les pages du site gardent la langue : « /menu » devient « /en/menu ».
@@ -431,7 +433,7 @@ document.title = ${traduit('Page introuvable')};
 
   const lus = [...(options.externes?.values() ?? [])].map((e) => e.contenu);
   const sortes = new Set([...externes.values()].map((e) => e.sorte));
-  const paquets = paquetsDesExternes(lus, sortes);
+  const paquets = paquetsDesExternes(lus, sortes, versionsDesModules(options.externes?.values() ?? []));
   const dependances = {
     ...paquets.dependances,
     ...(utiliseReunion(application) ? { 'livekit-client': VERSION_LIVEKIT_WEB } : {}),

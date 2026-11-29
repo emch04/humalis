@@ -151,7 +151,9 @@ describe('ajouter une valeur lue d’une fiche peut-être absente', () => {
 describe('le pied d’une page courte', () => {
   it('reste en bas de l’écran (pied collant), seulement quand le site a un pied', async () => {
     const { cssEcran } = await import('../src/cibles/web/css-ecran.js');
-    expect(cssEcran(['<footer className="humalis-pied">'])).toContain('#racine > .humalis-pied { position: sticky; top: 100vh; }');
+    expect(cssEcran(['<footer className="humalis-pied">'])).toContain('#racine:not(:has(> .humalis-fixe-oui)) > .humalis-pied { position: sticky; top: 100vh; }');
+    // Avec un en-tête fixe, la racine défile elle-même : le pied suit le contenu, toujours atteignable.
+    expect(cssEcran(['<footer className="humalis-pied">'])).toContain(':where(#racine:has(> .humalis-fixe-oui)) > .humalis-pied { margin-top: auto; }');
     expect(cssEcran(['<footer className="humalis-pied">'])).toContain('#racine { min-height: 100vh; min-height: 100dvh; }');
     expect(cssEcran(['<main className="humalis-page">'])).not.toContain('position: sticky; top: 100vh');
   });

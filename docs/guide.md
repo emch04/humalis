@@ -4839,6 +4839,10 @@ Le module est chargé à part, et ses paquets sont ajoutés au projet. Quand une
 propriété change, il est relancé. S'il sait se mettre à jour lui-même, il rend
 `{ mettreAJour(proprietes) { … }, detruire() { … } }`.
 
+La version d'un paquet se fixe dans un `package.json` à côté du module (ou plus haut, jusqu'au
+dossier du fichier Humalis) : `{ "dependencies": { "cobe": "0.6.3" } }`. Sans version écrite, npm
+prendrait la dernière, qui peut ne plus marcher : la commande le dit.
+
 ### Une vue native écrite à la main
 
 Quand Humalis ne sait pas encore dessiner quelque chose, écris ce morceau dans la

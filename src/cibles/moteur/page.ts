@@ -151,6 +151,8 @@ export interface ContexteMoteur extends ContexteSite {
   donnees?: Map<string, unknown>;
   /** La description du site dans chaque langue, en JavaScript, quand une page n'a pas de texte à elle. */
   descriptionSite?: string;
+  /** Le nom du site (bloc « site »), ajouté au titre de l'onglet comme dans le HTML de départ. */
+  nomSite?: string;
   /** Les chemins des pages (« /produit/:id »). */
   chemins: Map<string, string>;
   /** Les filtres d'adresse de chaque page : un lien n'est actif que si l'adresse a les mêmes. */
@@ -786,7 +788,9 @@ export class GenerateurMoteur extends GenerateurPage {
       numeroter(arbre);
       this.liaisons(arbre, corps);
       // La description de la page suit la langue, comme son titre.
-      const description = this.site.langues ? premiereValeur('texte', this.ecran.vue, this.site.langues) : undefined;
+      // L'aperçu écrit en plusieurs langues passe avant le premier texte de la page.
+      const decrite = this.ecran.apercu?.description;
+      const description = decrite?.type === 'texte' && decrite.versions ? decrite : this.site.langues ? premiereValeur('texte', this.ecran.vue, this.site.langues) : undefined;
       const enLangues = description?.type === 'texte' && description.versions ? expressionJs(description, this.contexte) : !this.parametres && this.ecran.vue.length > 0 ? this.moteur.descriptionSite : undefined;
       if (enLangues) corps.ligne(`descriptionDeLaPage(() => ${enLangues});`);
       corps.ligne(`return { ${options.join(', ')} };`);
@@ -1187,6 +1191,18 @@ ${this.avecPlanificateur(corps.texte())}}
     return liste;
   }
 
+  /**
+   * Le titre de l'onglet tiré de l'aperçu de la page, s'il est écrit en plusieurs langues : en JavaScript, complété du
+   * nom du site comme le HTML de départ (titreComplet). Undefined sans aperçu traduit.
+   */
+  private titreDeLApercu(): string | undefined {
+    const titre = this.ecran.apercu?.titre;
+    if (titre?.type !== 'texte' || !titre.versions) return undefined;
+    const nom = this.moteur.nomSite;
+    const texte = expressionJs(titre, this.contexte);
+    return nom ? `((titre) => (titre.includes(${chaine(nom)}) ? titre : titre + ${chaine(` | ${nom}`)}))(String(${texte}))` : texte;
+  }
+
   private elementM(noeud: Element, env: Environnement | null): MElement {
     const lucideIcone = noeud.reglages?.icone ? chercherIcone(noeud.reglages.icone)?.lucide : undefined;
     // « bouton icone "…" avec nom "…" » : l'icône seule ; le nom va dans aria-label.
@@ -1197,7 +1213,11 @@ ${this.avecPlanificateur(corps.texte())}}
       case 'soustitre': {
         const niveau = this.niveaux.get(noeud) ?? 1;
         const dyn = niveau === 1 && (texteLitteral(noeud.contenu) === undefined || this.textesChanges.has(noeud.id));
-        return el(`h${niveau}`, this.communM(noeud, [], env), contenu, dyn ? [`titreDeLaPage(() => ${this.textesChanges.has(noeud.id) ? `textes.v[${chaine(noeud.id)}] ?? ${contenuJs(noeud.contenu, this.contexte)}` : contenuJs(noeud.contenu, this.contexte)});`] : undefined);
+        // Une page qui a un aperçu (« apercu : titre "…" en anglais "…" ») : l'onglet suit l'aperçu, dans la langue choisie,
+        // comme le HTML de départ ; sinon, son premier titre.
+        const apercu = niveau === 1 ? this.titreDeLApercu() : undefined;
+        const suivi = apercu ?? (this.textesChanges.has(noeud.id) ? `textes.v[${chaine(noeud.id)}] ?? ${contenuJs(noeud.contenu, this.contexte)}` : contenuJs(noeud.contenu, this.contexte));
+        return el(`h${niveau}`, this.communM(noeud, [], env), contenu, dyn || apercu ? [`titreDeLaPage(() => ${suivi});`] : undefined);
       }
       case 'texte':
         return el('p', this.communM(noeud, [], env), contenu);

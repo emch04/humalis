@@ -106,7 +106,8 @@ describe('cible web — boutique', () => {
   it('traduit les styles nommés en classes', () => {
     expect(boutique).toContain('className="humalis-couleur-bleu humalis-taille-grande"');
     expect(fichiers.get('src/humalis/styles.css')).toContain('.humalis-taille-grande');
-    expect(fichiers.get('src/humalis/styles.css')).toContain(':where(.humalis-page) a { display: block;');
+    // Un lien va à la ligne, à sa largeur ; « align-self: stretch » d'une classe de l'application l'étire.
+    expect(fichiers.get('src/humalis/styles.css')).toContain(':where(.humalis-page) a { display: table; align-self: flex-start; justify-self: start;');
     // Le texte d'un bouton vert reste lisible : blanc en clair, foncé en sombre.
     expect(fichiers.get('src/humalis/styles.css')).toContain('.humalis-fond-vert { background: var(--humalis-vert); color: var(--humalis-vert-encre);');
     expect(fichiers.get('src/humalis/styles.css')).toMatch(/prefers-color-scheme: dark[\s\S]*--humalis-vert-encre: #141416;/);

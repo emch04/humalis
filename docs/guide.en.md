@@ -4901,6 +4901,10 @@ The module is loaded separately and its packages are added to the project. When
 a property changes, it is restarted. If it can update itself, it returns
 `{ mettreAJour(properties) { … }, detruire() { … } }`.
 
+A package's version is pinned in a `package.json` next to the module (or higher up, up to the
+Humalis file's folder): `{ "dependencies": { "cobe": "0.6.3" } }`. Without a written version, npm
+would take the latest, which may no longer work: the command says so.
+
 For an older React project, `humalis compile … --composants <folder>` generates
 components to import into it.
 

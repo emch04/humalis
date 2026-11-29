@@ -2,7 +2,7 @@ import { APPAREIL_JS, APPAREIL_TYPES, utiliseAppareil, utiliseFileEnvois } from 
 import { NOMS_GENERALISTE, generalisteTs } from './generaliste.js';
 import { TRAVAILLEUR_NOTIFICATIONS } from '../serveur/logique.js';
 import { copiesDesDossiers, copiesDesMedias } from '../../ri/medias.js';
-import { dependancesDesComposantsReact, enveloppeDifferee, enveloppeModule, utiliseLa3D } from './composants-react.js';
+import { dependancesDesComposantsReact, enveloppeDifferee, enveloppeModule, utiliseLa3D, versionsDesModules } from './composants-react.js';
 import { robotsTxt, manifeste, fichiersDuSite, balisesIcone, estExterne } from '../publication.js';
 import { sousActions } from '../../ri/actions.js';
 import { cssEcran } from './css-ecran.js';
@@ -41,7 +41,7 @@ export interface OptionsWeb {
   /** Le contenu de chaque fichier de « utiliser style "…" », lu par la commande. */
   fichiersStyle?: Map<string, string>;
   /** Pour chaque « utiliser composant … depuis "chemin" » : le fichier React lu par la commande. */
-  composantsReact?: Map<string, { nom: string; contenu: string }>;
+  composantsReact?: Map<string, { nom: string; contenu: string; versions?: Record<string, string> }>;
   /** Pour chaque police du thème écrite avec depuis : le fichier lu par la commande, en base 64. */
   polices?: Map<string, string>;
   /** Les fichiers locaux du programme (images), lus par la commande : leur taille et leurs dimensions. */
@@ -248,7 +248,7 @@ export function genererProjetWeb(application: Application, options: OptionsWeb):
     const fichier = c.chemin === undefined ? undefined : options.composantsReact?.get(c.chemin);
     return fichier ? [fichier.contenu] : [];
   });
-  const paquetsReact = dependancesDesComposantsReact(lusReact);
+  const paquetsReact = dependancesDesComposantsReact(lusReact, versionsDesModules(options.composantsReact?.values() ?? []));
   if (Object.keys(paquetsReact.dependances).length > 0) {
     const paquet = JSON.parse(fichiers.get('package.json')!);
     paquet.dependencies = { ...paquet.dependencies, ...paquetsReact.dependances };
@@ -2549,8 +2549,10 @@ button {
 .humalis-champ { display: flex; flex-direction: column; gap: 0.25rem; margin: 0.75rem 0; }
 .humalis-champ input { font: inherit; padding: 0.5rem; border: 1px solid #8a8a90; border-radius: 0.375rem; }
 img { max-width: 100%; height: auto; }
-/* Un lien Humalis est un élément à part entière : il va à la ligne. « :where » : une classe de l'application l'emporte. */
-:where(.humalis-page) a { display: block; width: fit-content; margin: 0.75rem 0; color: var(--humalis-bleu); }
+/* Un lien Humalis est un élément à part entière : il va à la ligne, à sa largeur. « display: table » (et non une largeur
+   fixée) : dans une colonne ou une grille, « align-self: stretch » d'une classe de l'application l'étire. « :where » : une
+   classe de l'application l'emporte. */
+:where(.humalis-page) a { display: table; align-self: flex-start; justify-self: start; margin: 0.75rem 0; color: var(--humalis-bleu); }
 
 ${classes}
 

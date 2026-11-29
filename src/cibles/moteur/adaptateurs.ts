@@ -23,8 +23,8 @@ export function sorteDe(module: boolean, fichier: string, code = ''): SorteExter
   return 'react';
 }
 
-export function paquetsDesExternes(codes: string[], sortes: Set<SorteExterne>): { dependances: Record<string, string>; dependancesDev: Record<string, string> } {
-  const { dependances, dependancesDev } = dependancesDesComposantsReact(codes);
+export function paquetsDesExternes(codes: string[], sortes: Set<SorteExterne>, versions: Record<string, string> = {}): { dependances: Record<string, string>; dependancesDev: Record<string, string> } {
+  const { dependances, dependancesDev } = dependancesDesComposantsReact(codes, versions);
   void paquetsImportes;
   void VERSIONS_PAQUETS_REACT;
   if (sortes.has('react')) {

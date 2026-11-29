@@ -6,6 +6,7 @@ import { execFileSync, spawnSync } from 'node:child_process';
 import { tmpdir } from 'node:os';
 import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { basename, dirname, join, relative, resolve } from 'node:path';
+import { paquetsSansVersion, versionsDesModules } from './cibles/web/composants-react.js';
 import { activerReperes, appliquerLignesHumalis } from './cibles/lignes-humalis.js';
 import { compilerProjet, situer } from './fichiers.js';
 import type { Diagnostic } from './analyse/erreurs.js';
@@ -559,8 +560,8 @@ function lirePolices(application: Application, chemin: string): Map<string, stri
  * Les fichiers React de « utiliser composant … depuis "…" », cherchés à côté
  * du fichier Humalis, avec ou sans leur extension.
  */
-function lireComposantsReact(application: Application, chemin: string, extensions = ['', '.tsx', '.ts', '.jsx', '.js']): Map<string, { nom: string; contenu: string }> | undefined {
-  const composantsReact = new Map<string, { nom: string; contenu: string }>();
+function lireComposantsReact(application: Application, chemin: string, extensions = ['', '.tsx', '.ts', '.jsx', '.js']): Map<string, { nom: string; contenu: string; versions?: Record<string, string> }> | undefined {
+  const composantsReact = new Map<string, { nom: string; contenu: string; versions?: Record<string, string> }>();
   for (const composant of application.composantsReact) {
     if (composant.chemin === undefined) continue; // sans fichier pour le web : refusé avant
     const base = join(dirname(chemin), composant.chemin);
@@ -571,9 +572,44 @@ function lireComposantsReact(application: Application, chemin: string, extension
       );
       return undefined;
     }
-    composantsReact.set(composant.chemin, { nom: basename(trouve), contenu: readFileSync(trouve, 'utf8') });
+    const versions = versionsPresDuModule(trouve, dirname(chemin));
+    composantsReact.set(composant.chemin, { nom: basename(trouve), contenu: readFileSync(trouve, 'utf8'), ...(versions ? { versions } : {}) });
+  }
+  // Un paquet importé sans version fixée partirait en « latest » : une version majeure suivante peut tout changer.
+  const versions = versionsDesModules(composantsReact.values());
+  for (const [cle, fichier] of composantsReact) {
+    const libres = paquetsSansVersion([fichier.contenu], versions);
+    if (libres.length === 0) continue;
+    const composant = application.composantsReact.find((c) => c.chemin === cle);
+    const message = `le module « ${composant?.nom ?? cle} » importe ${libres.map((p) => `« ${p} »`).join(', ')} sans version fixée : npm installerait la dernière, qui peut ne plus marcher. Écrivez la version dans un package.json à côté du module (« "dependencies": { "${libres[0]}": "1.2.3" } »).`;
+    direCommande(`Avertissement, ${position(composant?.ligne ?? 1)} : ${message}`, 'avertissement', message, composant?.ligne ?? 1);
   }
   return composantsReact;
+}
+
+/**
+ * Les versions écrites dans le package.json le plus proche du module (dependencies, puis peerDependencies, puis
+ * devDependencies), en remontant de son dossier jusqu'à celui du fichier Humalis. Undefined s'il n'y en a pas.
+ */
+function versionsPresDuModule(fichier: string, racine: string): Record<string, string> | undefined {
+  const limite = resolve(racine);
+  for (let dossier = resolve(dirname(fichier)); ; dossier = dirname(dossier)) {
+    const paquet = join(dossier, 'package.json');
+    if (existsSync(paquet)) {
+      try {
+        const lu = JSON.parse(readFileSync(paquet, 'utf8')) as Record<string, unknown>;
+        const versions: Record<string, string> = {};
+        for (const cle of ['devDependencies', 'peerDependencies', 'dependencies']) {
+          const liste = lu[cle];
+          if (liste && typeof liste === 'object') for (const [nom, version] of Object.entries(liste)) if (typeof version === 'string') versions[nom] = version;
+        }
+        return versions;
+      } catch {
+        return undefined;
+      }
+    }
+    if (dossier === limite || dirname(dossier) === dossier || !dossier.startsWith(limite)) return undefined;
+  }
 }
 
 function compileDesktop(application: Application, chemin: string, sortie: string, serveur: string | undefined, moteurDemande?: string): number {

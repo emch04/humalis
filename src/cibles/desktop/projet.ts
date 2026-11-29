@@ -17,7 +17,7 @@ export interface OptionsDesktop {
   /** Le contenu de chaque fichier de « utiliser style "…" », lu par la commande. */
   fichiersStyle?: Map<string, string>;
   /** Pour chaque « utiliser composant … depuis "chemin" » : le fichier React lu par la commande. */
-  composantsReact?: Map<string, { nom: string; contenu: string }>;
+  composantsReact?: Map<string, { nom: string; contenu: string; versions?: Record<string, string> }>;
   /** Les fichiers de police du thème, lus par la commande, en base 64. */
   polices?: Map<string, string>;
   /** Les fichiers locaux du programme (images), lus par la commande : leur taille et leurs dimensions. */

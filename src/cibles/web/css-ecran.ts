@@ -71,7 +71,11 @@ export function cssEcran(codes: string[]): string {
     regles.push('.humalis-pied { padding: 1.5rem 1rem; margin-top: 2rem; border-top: 1px solid rgb(138 138 144 / 0.4); }');
     // Une page courte : le pied reste en bas de l'écran, sans bande vide en dessous (le « pied collant »).
     regles.push('#racine { min-height: 100vh; min-height: 100dvh; }');
-    regles.push('#racine > .humalis-pied { position: sticky; top: 100vh; }');
+    // « entete avec fixe » : la racine est elle-même la zone qui défile ; « sticky » y pousserait le pied hors d'atteinte.
+    // La racine range alors ses enfants en colonne, et le pied descend en bas d'une page courte par sa marge automatique
+    // (« :where » : une marge donnée au pied par une classe de l'application l'emporte, le pied reste atteignable).
+    regles.push('#racine:not(:has(> .humalis-fixe-oui)) > .humalis-pied { position: sticky; top: 100vh; }');
+    regles.push('#racine:has(> .humalis-fixe-oui) { display: flex; flex-direction: column; } #racine:has(> .humalis-fixe-oui) > * { flex-shrink: 0; } :where(#racine:has(> .humalis-fixe-oui)) > .humalis-pied { margin-top: auto; }');
   }
   if (utilises.size === 0 && regles.length === 0) return '';
   const media: string[] = [];
@@ -145,7 +149,9 @@ export function cssEcran(codes: string[]): string {
         regles.push('html:has(#racine > .humalis-fixe-oui), html:has(#racine > .humalis-fixe-oui) body { height: 100%; overflow: hidden; }');
         // La zone couvre tout l'écran et laisse la place de l'en-tête (marge intérieure) : sur iPhone, WebKit
         // coupe un en-tête fixe qui sort de la boîte de la zone qui défile.
-        regles.push('#racine:has(> .humalis-fixe-oui) { position: fixed; inset: 0; padding-top: var(--humalis-hauteur-entete, 0px); scroll-padding-top: var(--humalis-hauteur-entete, 0px); overflow-y: auto; overflow-x: hidden; overscroll-behavior: contain; }');
+        // « min-height: 0 » : la hauteur est celle de l'écran (inset: 0) ; le « min-height: 100vh » du pied collant, ajouté à la
+        // marge du haut, rendrait la zone plus haute que l'écran, et son bas (la fin du pied) hors d'atteinte.
+        regles.push('#racine:has(> .humalis-fixe-oui) { position: fixed; inset: 0; min-height: 0; padding-top: var(--humalis-hauteur-entete, 0px); scroll-padding-top: var(--humalis-hauteur-entete, 0px); overflow-y: auto; overflow-x: hidden; overscroll-behavior: contain; }');
         regles.push('body:has(header.humalis-fixe-oui) { padding-top: var(--humalis-hauteur-entete, 0px); }');
         break;
     }
