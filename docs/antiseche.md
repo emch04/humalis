@@ -702,6 +702,38 @@ calcul taille = longueur de nom
 calcul poli = remplacer "Camille" par "Madame" dans nom
 ```
 
+### Découper, joindre, lire un caractère (la première position est 1) | Split, join, read a character (the first position is 1)
+```humalis page
+calcul mots = decouper nom par " "
+calcul ligne = joindre mots avec ", "
+calcul initiale = caractere 1 de nom
+calcul debut = caracteres 1 a 3 de nom
+calcul rang = place de "a" dans nom
+calcul propre = sans espaces de nom
+calcul age = en nombre de "42"
+```
+
+### Lire et écrire du JSON | Read and write JSON
+```humalis page
+calcul valeurs = lire json "[1, 2, 3]"
+calcul ecrit = en json de notes
+```
+
+### Un dictionnaire : une clé donne une valeur | A dictionary: a key gives a value
+```humalis racine
+page "compte" :
+    titre "Compte"
+    variable compte = dictionnaire vide
+    calcul vus = cles de compte
+    texte "{nombre de vus} mots vus"
+    bouton "Compter"
+    quand l'utilisateur clique sur "Compter" :
+        si compte a la cle "pomme" :
+            changer valeur de "pomme" dans compte par valeur de "pomme" dans compte + 1
+        sinon :
+            changer valeur de "pomme" dans compte par 1
+```
+
 ### Une date en toutes lettres, un nombre en lettres, des initiales | A date written out, a number in words, initials
 ```humalis page
 calcul jour = aujourd'hui
@@ -1277,6 +1309,23 @@ page "accueil" :
 ### Produire le projet : web, statique, mobile, desktop ou serveur | Build the project: web, statique, mobile, desktop or serveur
 ```terminal
 humalis compile mon-projet.humalis --cible web --sortie mon-site
+```
+
+### Un programme en ligne de commande | A command-line program
+```humalis racine
+programme :
+    calcul chemin = element 1 de arguments
+    lire le fichier chemin dans contenu
+    afficher "{longueur de contenu} caractères"
+    ecrire contenu dans le fichier "copie.txt"
+    ajouter "copié" au fichier "journal.txt"
+    quitter avec le code 0
+```
+
+```terminal
+humalis compile mots.humalis --cible programme --sortie mots
+node mots/programme.mjs texte.txt
+humalis lancer mots.humalis -- texte.txt
 ```
 
 ### Produire le site en React | Build the site with React

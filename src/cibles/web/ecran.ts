@@ -1,4 +1,5 @@
 import { lieuNote } from '../commun/noter.js';
+import { NOMS_GENERALISTE } from './generaliste.js';
 import { verificationsDuChamp, messageEnCode, messageFixeEnCode, libellesEnLangues, type MessageEnLangues } from '../../i18n/messages.js';
 import { titreComplet, adresseImage, sansBarreFinale } from '../publication.js';
 import { sousActions } from '../../ri/actions.js';
@@ -433,7 +434,7 @@ export interface ContexteApplication {
 }
 
 /** Les outils des listes lues par position et des calculs sur les nombres (humalis/outils.ts). */
-const OUTILS_NOMBRES = ['elementHumalis', 'avecElementHumalis', 'listeHumalis', 'racineHumalis', 'resteHumalis', 'quotientHumalis'];
+const OUTILS_NOMBRES = ['elementHumalis', 'avecElementHumalis', 'listeHumalis', 'racineHumalis', 'resteHumalis', 'quotientHumalis', ...NOMS_GENERALISTE];
 
 /**
  * humalis/fonctions.ts : les fonctions écrites en haut du fichier (décision
@@ -1447,6 +1448,10 @@ class GenerateurEcran {
           // « changer element i de l par v » : une nouvelle liste (la page voit le changement ; une fonction garde la sémantique des valeurs).
           if (action.position) {
             changer(action.nom, `avecElementHumalis(${actuel(action.nom)}, ${x(action.position)}, ${x(action.valeur)})`);
+            break;
+          }
+          if (action.cle) {
+            changer(action.nom, `avecValeurHumalis(${actuel(action.nom)}, ${x(action.cle)}, ${x(action.valeur)})`);
             break;
           }
           if (action.champs && this.etat.has(action.nom) && !locales.has(action.nom) && !renommes?.has(action.nom)) {

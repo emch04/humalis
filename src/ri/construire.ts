@@ -224,6 +224,14 @@ export function construireRepresentation(
   // Les espaces insécables du français dans les textes affichés : la langue de base est la première du bloc « langues ».
   const codes = analyse.langues.langues.map((l) => l.code);
   espacerLesTextes(application, codes[0] ?? 'fr', codes);
+  // « programme : » écrit dans un terminal et dans des fichiers : ses textes gardent des espaces ordinaires (pas d'espace
+  // insécable avant « : »), pour que la sortie se relise par d'autres programmes. Il est donc construit après.
+  if (programme.programme) {
+    application.programme = {
+      corps: new Construction({ type: 'Page', nom: 'programme', parametres: [], corps: [], ligne: programme.programme.ligne }, analyse).actionsDe(programme.programme.corps),
+      ligne: programme.programme.ligne,
+    };
+  }
   // Les requêtes de capture des pages qui portent un secret ou une adresse du .env : le service des comptes les refait.
   const relais = requetesCapture(application.formes).requetes.filter(estRelayee);
   const relaisDans = application.serveurs.find((s) => s.nom === (serviceDesComptes(programme.serveurs)?.nom ?? programme.serveurs[0]?.nom));
@@ -829,11 +837,24 @@ class Construction {
             nom: instruction.nom,
             ...(instruction.champs ? { champs: instruction.champs } : {}),
             ...(instruction.position ? { position: this.valeur(instruction.position) } : {}),
+            ...(instruction.cle ? { cle: this.valeur(instruction.cle) } : {}),
             valeur: this.valeur(instruction.valeur),
           });
           break;
         }
 
+        case 'OperationFichier':
+          actions.push({
+            type: 'fichier',
+            operation: instruction.operation,
+            chemin: this.valeur(instruction.chemin),
+            ...(instruction.valeur ? { valeur: this.valeur(instruction.valeur) } : {}),
+            ...(instruction.variable !== undefined ? { variable: instruction.variable } : {}),
+          });
+          break;
+        case 'Quitter':
+          actions.push({ type: 'quitter', code: this.valeur(instruction.code) });
+          break;
         case 'ModificationListe':
           // Deux formes écrites à part : l'union des actions est trop grande pour que TypeScript accepte un type choisi par une condition.
           actions.push(
@@ -1473,6 +1494,8 @@ function traduireValeur(expression: Expression, analyse: ResultatAnalyse): Valeu
       return { type: 'element', position: valeur(expression.position), liste: valeur(expression.liste) };
     case 'ListeRepetee':
       return { type: 'listeRepetee', nombre: valeur(expression.nombre), valeur: valeur(expression.valeur) };
+    case 'OperationGeneraliste':
+      return { type: 'generaliste', operation: expression.operation, arguments: expression.arguments.map(valeur) };
     case 'OperationNombre':
       return { type: 'operationNombre', operation: expression.operation, valeur: valeur(expression.valeur), ...(expression.diviseur ? { diviseur: valeur(expression.diviseur) } : {}) };
     case 'EtatUtilisateur':

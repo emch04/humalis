@@ -1,0 +1,33 @@
+# Un programme en ligne de commande : il compte les mots d'un fichier texte.
+#   humalis compile compter-mots.humalis --cible programme --sortie compter-mots
+#   node compter-mots/programme.mjs texte.txt
+#   humalis lancer compter-mots.humalis -- texte.txt
+
+fonction compter avec mots :
+    variable compte = dictionnaire vide
+    pour chaque mot dans mots :
+        si mot est different de "" :
+            si compte a la cle mot :
+                changer valeur de mot dans compte par valeur de mot dans compte + 1
+            sinon :
+                changer valeur de mot dans compte par 1
+    rendre compte
+
+programme :
+    si arguments est vide :
+        afficher erreur "Donnez le fichier à lire : node programme.mjs texte.txt"
+        quitter avec le code 2
+    calcul chemin = element 1 de arguments
+    lire le fichier chemin dans contenu
+    calcul lignes = decouper contenu par "{a la ligne}"
+    variable mots = []
+    pour chaque ligne dans lignes :
+        pour chaque mot dans decouper (minuscules de sans espaces de ligne) par " " :
+            ajouter mot à mots
+    calcul compte = compter(mots)
+    calcul differents = cles de compte
+    afficher "{nombre de lignes} lignes, {nombre de differents} mots différents"
+    pour chaque mot dans differents :
+        afficher "{mot} : {valeur de mot dans compte}"
+    ecrire en json de compte dans le fichier "compte.json"
+    ajouter "lu : {chemin}" au fichier "journal.txt"

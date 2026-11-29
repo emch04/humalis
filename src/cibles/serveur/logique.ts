@@ -11,6 +11,7 @@ import { camel, pascal } from '../web/noms.js';
 import { aCompleter, codeCercles, codeCerclesDuGroupe, codeParDefaut } from './regles.js';
 import { gardeAction } from './separation.js';
 import { codeValeursServeur } from './valeurs-serveur.js';
+import { outilGeneraliste } from '../web/generaliste.js';
 
 type Route = ServeurRI['routes'][number];
 const chaine = (t: string) => JSON.stringify(t);
@@ -64,6 +65,7 @@ function valeur(v: ValeurServeurRI): string {
     case 'intervalle': return `intervalleHumalis(${valeur(v.debut)}, ${valeur(v.fin)})`;
     case 'texteAvant': return `avantHumalis(${valeur(v.valeur)}, ${valeur(v.repere)})`;
     case 'element': return `elementHumalis(${valeur(v.position)}, ${valeur(v.liste)})`;
+    case 'generaliste': return `${outilGeneraliste(v.operation)}(${v.arguments.map(valeur).join(', ')})`;
     case 'operationNombre': return `nombreHumalis(${chaine(v.operation)}, ${valeur(v.valeur)}${v.diviseur ? `, ${valeur(v.diviseur)}` : ''})`;
   }
 }

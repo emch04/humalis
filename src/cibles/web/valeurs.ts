@@ -1,5 +1,6 @@
 import { estCombine, type Valeur, type Test, type TestCombine, type TypeValeur, type PartieVariable, type PartiesTexte } from '../../ri/types.js';
 import { camel, chaine, pascal } from './noms.js';
+import { operationGeneraliste } from './generaliste.js';
 
 /** Ce qu'il faut savoir pour traduire une valeur : les types et les champs visibles. */
 export interface Contexte {
@@ -95,6 +96,24 @@ export function typeDe(valeur: Valeur, contexte: Contexte): TypeValeur {
       return { genre: 'liste', de: typeDe(valeur.valeur, contexte) };
     case 'operationNombre':
       return { genre: 'nombre' };
+    case 'generaliste':
+      switch (valeur.operation) {
+        case 'decouper':
+        case 'cles':
+          return { genre: 'liste', de: { genre: 'texte' } };
+        case 'joindre':
+        case 'caracteres':
+        case 'sansEspaces':
+        case 'enJson':
+          return { genre: 'texte' };
+        case 'place':
+        case 'enNombre':
+          return { genre: 'nombre' };
+        case 'aLaCle':
+          return { genre: 'booleen' };
+        default:
+          return { genre: 'inconnu' };
+      }
     case 'operationTexte':
       return valeur.operation === 'longueur' ? { genre: 'nombre' } : { genre: 'texte' };
     case 'remplacement':
@@ -190,6 +209,8 @@ export function expression(valeur: Valeur, contexte: Contexte): string {
     case 'listeRepetee':
     case 'operationNombre':
       return operationDeNombres(valeur, (v) => expression(v, contexte));
+    case 'generaliste':
+      return operationGeneraliste(valeur, (v) => expression(v, contexte));
     case 'champDonnee': {
       const facultatif = valeur.objet.type === 'variable' && contexte.facultatives?.has(valeur.objet.nom);
       return `${expression(valeur.objet, contexte)}${facultatif ? '?.' : '.'}${camel(valeur.champ)}`;

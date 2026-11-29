@@ -436,6 +436,11 @@ export function analyserSens(programme: Programme, classesCss?: Set<string>): Re
     const page: Page = { type: 'Page', nom: `fonction ${info.definition.nom}`, parametres: [], corps: [], ligne: info.definition.ligne };
     new AnalysePage(page, nomsPages, resultat, classes, [], composants, [], liens, fonctions).analyserFonction(info);
   }
+  // « programme : » : analysé comme le corps d'une fonction, avec « arguments », les fichiers et « quitter ».
+  if (programme.programme) {
+    const page: Page = { type: 'Page', nom: 'programme', parametres: [], corps: [], ligne: programme.programme.ligne };
+    new AnalysePage(page, nomsPages, resultat, classes, [], composants, [], liens, fonctions).analyserProgramme(programme.programme.corps, programme.programme.ligne);
+  }
 
   // Un composant écrit en Humalis s'analyse comme une page dont les
   // paramètres sont des variables déjà déclarées.
@@ -483,8 +488,8 @@ export function analyserSens(programme: Programme, classesCss?: Set<string>): Re
     }
   }
 
-  // Un fichier vide, ou qui ne déclare ni page, ni serveur, ni composant : rien ne serait produit.
-  if (programme.pages.length === 0 && programme.serveurs.length === 0 && programme.composants.length === 0 && (programme.sources ?? []).length === 0) {
+  // Un fichier vide, ou qui ne déclare ni page, ni serveur, ni composant, ni programme : rien ne serait produit.
+  if (programme.pages.length === 0 && programme.serveurs.length === 0 && programme.composants.length === 0 && (programme.sources ?? []).length === 0 && !programme.programme) {
     resultat.diagnostics.push({ gravite: 'avertissement', ligne: 1, message: 'ce programme n’a aucune page : rien ne s’afficherait. Commencez par : page "accueil" :, puis, en dessous et décalé, titre "Bonjour".' });
   }
   // Plusieurs blocs « serveur » : autant de services, qui se connaissent les uns les autres.
@@ -623,6 +628,19 @@ class AnalysePage {
 
   /** La fonction dont on analyse le corps, et les types de ce qu'elle rend. */
   private fonctionOuverte?: { info: InfoFonction; rendus: TypeValeur[] };
+
+  /** Dans « programme : » : les fichiers et « quitter » y sont permis. */
+  private dansProgramme = false;
+
+  /** « programme : » : « arguments » (les textes écrits après le nom du programme) est déclaré, ses actions se suivent. */
+  analyserProgramme(corps: Instruction[], ligne: number): void {
+    this.portees.ouvrir();
+    this.declarer('arguments', ligne, { genre: 'liste', de: TEXTE });
+    this.dansProgramme = true;
+    this.bloc(corps, 'evenement', { genre: 'page' });
+    this.dansProgramme = false;
+    this.portees.fermer();
+  }
 
   /** Le corps d'une fonction : ses paramètres sont déclarés, ses actions calculent. */
   analyserFonction(info: InfoFonction): void {
@@ -912,6 +930,15 @@ class AnalysePage {
           return;
         }
         if (symbole && this.estCalcul(symbole, instruction.ligne)) return;
+        // « changer valeur de mot dans compte par … » : un dictionnaire (une valeur souple, créée par « dictionnaire vide »).
+        if (instruction.cle) {
+          this.typeDe(instruction.cle);
+          const dictionnaire = symbole?.type;
+          if (dictionnaire && estConnu(dictionnaire)) {
+            this.erreur(`« changer valeur de … dans ${instruction.nom} » change un dictionnaire ; « ${instruction.nom} » est ${decrireType(dictionnaire)}. Créez-le avec : variable ${instruction.nom} = dictionnaire vide`, instruction.ligne);
+          }
+          return;
+        }
         // « changer element i de nombres par … » : la liste reste une liste, la position est un nombre.
         if (instruction.position) {
           const position = this.typeDe(instruction.position);
@@ -947,6 +974,33 @@ class AnalysePage {
       case 'ModificationListe':
         this.modificationListe(instruction, contexte);
         return;
+
+      // « lire le fichier … dans contenu », « ecrire … dans le fichier … », « ajouter … au fichier … », « quitter avec le code … » :
+      // un programme en ligne de commande seulement (une page n'a pas de fichiers ni de terminal).
+      case 'OperationFichier':
+      case 'Quitter': {
+        const mot = instruction.type === 'Quitter' ? 'quitter avec le code' : { lire: 'lire le fichier', ecrire: 'ecrire … dans le fichier', ajouter: 'ajouter … au fichier' }[instruction.operation];
+        if (!this.dansProgramme) {
+          this.erreur(`« ${mot} » s'écrit dans le bloc « programme : » (humalis compile … --cible programme) : une page ou une fonction n'a ni fichiers ni terminal.`, instruction.ligne);
+          return;
+        }
+        const nombreOuTexte = (valeur: Expression, attendu: 'texte' | 'nombre', quoi: string) => {
+          const type = this.typeDe(valeur);
+          if (estConnu(type) && type.genre !== attendu) this.erreur(`« ${mot} » attend ${quoi} ; ${decrire(valeur)} est ${decrireType(type)}.`, instruction.ligne);
+        };
+        if (instruction.type === 'Quitter') {
+          nombreOuTexte(instruction.code, 'nombre', 'un code de sortie en nombre (0 quand tout s\'est bien passé)');
+          return;
+        }
+        nombreOuTexte(instruction.chemin, 'texte', 'le chemin du fichier en texte');
+        if (instruction.valeur) this.typeDe(instruction.valeur);
+        if (instruction.variable !== undefined) {
+          const deja = this.portees.chercher(instruction.variable);
+          if (!deja) this.declarer(instruction.variable, instruction.ligne, TEXTE);
+          else if (estConnu(deja.type) && deja.type.genre !== 'texte') this.erreur(`« ${instruction.variable} » est ${decrireType(deja.type)} : le contenu d'un fichier est un texte.`, instruction.ligne);
+        }
+        return;
+      }
 
       case 'Rechargement':
         if (contexte === 'evenement') this.cadre.attente = true;
@@ -2407,6 +2461,8 @@ class AnalysePage {
         }
         return { genre: 'liste', de: NOMBRE };
       }
+      case 'OperationGeneraliste':
+        return this.operationGeneraliste(expression);
       // « element 3 de nombres » : un élément de la liste, lu à sa position (la première est 1).
       case 'ElementDe': {
         const position = this.typeDe(expression.position);
@@ -2529,6 +2585,71 @@ class AnalysePage {
       info.appels.push(types);
     }
     return info.retour;
+  }
+
+  /**
+   * Le texte, le JSON et les dictionnaires. Un dictionnaire et une valeur lue dans du JSON sont des valeurs
+   * souples : leur forme n'est connue qu'à l'exécution, et une erreur dit alors ce qui ne va pas.
+   */
+  private operationGeneraliste(expression: Extract<Expression, { type: 'OperationGeneraliste' }>): TypeValeur {
+    const MOTS: Record<string, string> = {
+      decouper: 'decouper … par', joindre: 'joindre … avec', caracteres: 'caractere … de', place: 'place de … dans', sansEspaces: 'sans espaces de',
+      enNombre: 'en nombre de', lireJson: 'lire json', enJson: 'en json de', dictionnaireVide: 'dictionnaire vide', valeurDans: 'valeur de … dans', cles: 'cles de', aLaCle: 'a la cle',
+    };
+    const mot = `« ${MOTS[expression.operation]} »`;
+    const types = expression.arguments.map((a) => this.typeDe(a));
+    const attendre = (i: number, genre: 'texte' | 'nombre' | 'liste', quoi: string) => {
+      const type = types[i];
+      if (type && estConnu(type) && type.genre !== genre) this.erreur(`${mot} attend ${quoi} ; ${decrire(expression.arguments[i])} est ${decrireType(type)}.`, expression.ligne);
+    };
+    const dictionnaire = (i: number) => {
+      const type = types[i];
+      if (type && estConnu(type)) this.erreur(`${mot} lit un dictionnaire (variable compte = dictionnaire vide) ; ${decrire(expression.arguments[i])} est ${decrireType(type)}.`, expression.ligne);
+    };
+    switch (expression.operation) {
+      case 'decouper':
+        attendre(0, 'texte', 'un texte à découper');
+        attendre(1, 'texte', 'le séparateur en texte (decouper phrase par " ")');
+        return { genre: 'liste', de: TEXTE };
+      case 'joindre':
+        attendre(0, 'liste', 'une liste à joindre');
+        attendre(1, 'texte', 'le séparateur en texte (joindre mots avec ", ")');
+        return TEXTE;
+      case 'caracteres':
+        attendre(0, 'texte', 'un texte');
+        attendre(1, 'nombre', 'une position en nombre (la première est 1)');
+        if (expression.arguments[2]) attendre(2, 'nombre', 'une position en nombre (la première est 1)');
+        for (const position of expression.arguments.slice(1)) {
+          if (position.type === 'Nombre' && (!Number.isInteger(position.valeur) || position.valeur < 1)) this.erreur(`${mot} : la position est un nombre entier, à partir de 1 (caractere 1 de nom est le premier).`, expression.ligne);
+        }
+        return TEXTE;
+      case 'place':
+        attendre(0, 'texte', 'le texte cherché');
+        attendre(1, 'texte', 'le texte où chercher');
+        return NOMBRE;
+      case 'sansEspaces':
+        attendre(0, 'texte', 'un texte');
+        return TEXTE;
+      case 'enNombre':
+        attendre(0, 'texte', 'un texte qui contient un nombre (en nombre de "42")');
+        return NOMBRE;
+      case 'lireJson':
+        attendre(0, 'texte', 'un texte écrit en JSON');
+        return INCONNU;
+      case 'enJson':
+        return TEXTE;
+      case 'dictionnaireVide':
+        return INCONNU;
+      case 'valeurDans':
+        dictionnaire(1);
+        return INCONNU;
+      case 'cles':
+        dictionnaire(0);
+        return { genre: 'liste', de: TEXTE };
+      case 'aLaCle':
+        dictionnaire(1);
+        return BOOLEEN;
+    }
   }
 
   /** « … dont … », « trier … par … », « premier de … », « les n premiers de … » (tâche 2). */
@@ -3559,6 +3680,7 @@ function nomsChanges(instructions: Instruction[], noms = new Set<string>()): Set
   for (const i of instructions) {
     if (i.type === 'Affectation') noms.add(i.nom);
     else if (i.type === 'ModificationListe') noms.add(i.liste);
+    else if (i.type === 'OperationFichier' && i.variable !== undefined) noms.add(i.variable);
     else if (i.type === 'Requete' && i.resultat !== undefined) noms.add(i.resultat);
     else if (i.type === 'EnvoiFichier') {
       if (i.suivi !== undefined) noms.add(i.suivi);

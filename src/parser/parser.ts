@@ -32,6 +32,8 @@ import { analyserAUneSuite, analyserPhraseMorceaux, apresInstruction, lireMorcea
 import { estInteraction, analyserInteraction, lireSuiteMessage, lireEvenementUtilisateur, estEvenementOrdre, lireEvenementOrdre, estEvenementVueWeb, lireEvenementVueWeb, uniteDe, MILLISECONDES, type OutilsParser } from './interactions.js';
 import type {
   Programme,
+  OperationGeneralisteNom,
+  OperationFichier,
   DroitService,
   Apercu,
   Test,
@@ -154,6 +156,7 @@ function lireLeProgramme(tokens: Token[]): Programme {
   const serveurs: Serveur[] = [];
   const sources: Source[] = [];
   const fonctions: DefinitionFonction[] = [];
+  let programmePrincipal: Programme['programme'];
   const tests: CasTest[] = [];
   let theme: Programme['theme'];
   let site: Programme['site'];
@@ -271,6 +274,16 @@ function lireLeProgramme(tokens: Token[]): Programme {
     // « test "…" de page "…" : » (fichiers *.test.humalis, décision O3).
     if (estUnTest(flux)) {
       tests.push(analyserTest(flux));
+      flux.sauterFinsDeLigne();
+      continue;
+    }
+
+    // « programme : » : ce que fait le programme en ligne de commande, du début à la fin.
+    if (estLeMot(flux.actuel(), 'programme') && flux.regarder(1).type === 'PONCTUATION' && flux.regarder(1).valeur === ':') {
+      const debut = flux.avancer();
+      flux.avancer();
+      if (programmePrincipal) throw new ErreurSyntaxique(`un fichier n'a qu'un bloc « programme : » (le premier est ligne ${programmePrincipal.ligne}).`, debut.ligne);
+      programmePrincipal = { corps: analyserBloc(flux), ligne: debut.ligne };
       flux.sauterFinsDeLigne();
       continue;
     }
@@ -589,7 +602,7 @@ function lireLeProgramme(tokens: Token[]): Programme {
   for (const s of stylesHumalis) styles.push({ type: 'BlocStyle', css: cssDuStyle(s, theme), ligne: s.ligne });
   const stylesDeclares = stylesHumalis.map((s) => ({ nom: s.nom, declarations: declarationsDuStyle(s, theme) }));
   for (const d of formes?.donneesLocales ?? []) partages.push(variableDeDonneeLocale(d));
-  const programme: Programme = { type: 'Programme', ...(stylesDeclares.length ? { stylesHumalis: stylesDeclares } : {}), pages, ...(fichiersIcones.length ? { fichiersIcones } : {}), ...(dossiersMedias.length ? { dossiersMedias } : {}), ...(barreDessinee ? { barreDessinee } : {}), ...(ongletsApplication ? { ongletsApplication } : {}), ...(barreLaterale ? { barreLaterale } : {}), ...(barreSurOngletsSeulement ? { barreSurOngletsSeulement } : {}), ...(paquetsSwift ? { paquetsSwift } : {}), ...(formes ? { formes } : {}), ...(paquetsAndroid ? { paquetsAndroid } : {}), ...(paquetsWindows ? { paquetsWindows } : {}), ...(liensProfonds ? { liensProfonds } : {}), ...(misesAJour ? { misesAJour } : {}), ...(enTete.length > 0 ? { calculsPartages: enTete } : {}), styles, fichiersStyle, donneesFichiers, partages, composantsReact, composants, serveurs, sources, fichiersHumalis, fonctions, tests, ...(theme ? { theme } : {}), ...(site ? { site } : {}), ...(langues ? { langues } : {}), ...(traductions.length ? { traductions } : {}), ...(entete ? { entete } : {}), ...(pied ? { pied } : {}), ...(ouverture ? { ouverture } : {}) };
+  const programme: Programme = { type: 'Programme', ...(stylesDeclares.length ? { stylesHumalis: stylesDeclares } : {}), pages, ...(fichiersIcones.length ? { fichiersIcones } : {}), ...(dossiersMedias.length ? { dossiersMedias } : {}), ...(barreDessinee ? { barreDessinee } : {}), ...(ongletsApplication ? { ongletsApplication } : {}), ...(barreLaterale ? { barreLaterale } : {}), ...(barreSurOngletsSeulement ? { barreSurOngletsSeulement } : {}), ...(paquetsSwift ? { paquetsSwift } : {}), ...(formes ? { formes } : {}), ...(paquetsAndroid ? { paquetsAndroid } : {}), ...(paquetsWindows ? { paquetsWindows } : {}), ...(liensProfonds ? { liensProfonds } : {}), ...(misesAJour ? { misesAJour } : {}), ...(enTete.length > 0 ? { calculsPartages: enTete } : {}), styles, fichiersStyle, donneesFichiers, partages, composantsReact, composants, serveurs, sources, fichiersHumalis, fonctions, ...(programmePrincipal ? { programme: programmePrincipal } : {}), tests, ...(theme ? { theme } : {}), ...(site ? { site } : {}), ...(langues ? { langues } : {}), ...(traductions.length ? { traductions } : {}), ...(entete ? { entete } : {}), ...(pied ? { pied } : {}), ...(ouverture ? { ouverture } : {}) };
   // Les appels de fonctions d'actions sont remplacés par leur corps (src/parser/fonctionsActions.ts).
   const actions = deplierFonctionsActions(programme);
   if (actions.length) programme.fonctionsActions = actions;
@@ -2241,6 +2254,32 @@ export function analyserInstruction(flux: FluxTokens): Instruction {
   const elementEcran = lireElementEcran(flux);
   if (elementEcran) return analyserElement(flux, { element: elementEcran, ligne: ligneEcran });
 
+  // Dans un programme : « lire le fichier chemin dans contenu », « ecrire texte dans le fichier chemin »,
+  // « quitter avec le code 1 » (« le » est un petit mot, sauté).
+  if (estLeMot(flux.actuel(), 'lire') && estLeMot(flux.regarder(1), 'fichier') && commenceUneValeurOuParenthese(flux.regarder(2))) {
+    const debut = flux.avancer();
+    flux.avancer();
+    const chemin = analyserExpression(flux);
+    flux.attendre('MOT_CLE', 'dans', '« dans » suivi de la variable qui reçoit le contenu (lire le fichier "notes.txt" dans contenu)');
+    const { nom } = flux.attendreNom('la variable qui reçoit le contenu du fichier');
+    return { type: 'OperationFichier', operation: 'lire', chemin, variable: nom, ligne: debut.ligne };
+  }
+  if (estLeMot(flux.actuel(), 'ecrire') && commenceUneValeurOuParenthese(flux.regarder(1))) {
+    const debut = flux.avancer();
+    const valeur = analyserExpression(flux);
+    flux.attendre('MOT_CLE', 'dans', '« dans le fichier » suivi du chemin (ecrire contenu dans le fichier "copie.txt")');
+    if (!estLeMot(flux.actuel(), 'fichier')) throw new ErreurSyntaxique('on écrit : ecrire contenu dans le fichier "copie.txt"', debut.ligne);
+    flux.avancer();
+    return { type: 'OperationFichier', operation: 'ecrire', chemin: analyserExpression(flux), valeur, ligne: debut.ligne };
+  }
+  if (estLeMot(flux.actuel(), 'quitter') && flux.regarder(1).type === 'MOT_CLE' && flux.regarder(1).valeur === 'avec') {
+    const debut = flux.avancer();
+    flux.avancer();
+    if (!estLeMot(flux.actuel(), 'code')) throw new ErreurSyntaxique('on écrit : quitter avec le code 1 (0 quand tout s\'est bien passé)', debut.ligne);
+    flux.avancer();
+    return { type: 'Quitter', code: analyserExpression(flux), ligne: debut.ligne };
+  }
+
   // Avant les éléments : « changer texte ... » commence par un mot-clé
   // qui est aussi un nom d'élément.
   if (estAction(flux)) {
@@ -2727,13 +2766,18 @@ function estAction(flux: FluxTokens): boolean {
 
 function analyserAction(
   flux: FluxTokens,
-): Action | Affectation | ModificationListe | Requete | EnvoiFichier {
+): Action | Affectation | ModificationListe | Requete | EnvoiFichier | OperationFichier {
   const debut = flux.avancer();
 
   // « ajouter nom à panier » : « à » et « de » sont des mots de liaison
   // déjà écartés par le lexer ; « dans » reste permis.
   if (debut.valeur === 'ajouter' || debut.valeur === 'retirer') {
     const valeur = analyserOperande(flux);
+    // « ajouter "fini" au fichier "journal.txt" » (dans un programme) : le texte va à la fin du fichier.
+    if (debut.valeur === 'ajouter' && estLeMot(flux.actuel(), 'fichier') && commenceUneValeurOuParenthese(flux.regarder(1))) {
+      flux.avancer();
+      return { type: 'OperationFichier', operation: 'ajouter', chemin: analyserExpression(flux), valeur, ligne: debut.ligne };
+    }
     flux.accepter('MOT_CLE', 'dans');
     const { nom } = flux.attendreNom('le nom de la liste');
     return {
@@ -2805,6 +2849,15 @@ function analyserAction(
   const estChangerTexte =
     flux.verifier('MOT_CLE', 'texte') && flux.regarder(1).type === 'CHAINE';
   if (!estChangerTexte) {
+    // « changer valeur de mot dans compte par 1 » : la clé d'un dictionnaire.
+    if (estLeMot(flux.actuel(), 'valeur') && flux.liaisonA(1)?.valeur === 'de' && commenceUneValeurOuParenthese(flux.regarder(1))) {
+      flux.avancer();
+      const cle = analyserFacteurSeul(flux);
+      flux.attendre('MOT_CLE', 'dans', '« dans » suivi du dictionnaire (changer valeur de mot dans compte par 1)');
+      const { nom } = flux.attendreNom('le nom du dictionnaire à changer');
+      flux.attendre('MOT_CLE', 'par', '« par » suivi de la nouvelle valeur (changer valeur de mot dans compte par 1)');
+      return { type: 'Affectation', nom, cle, valeur: analyserValeurOuTest(flux, analyserOperande), ligne: debut.ligne };
+    }
     // « changer element i de nombres par 0 » : une position de la liste (le premier est l'élément 1).
     if (estLeMot(flux.actuel(), 'element') && !estLeMot(flux.regarder(1), 'par') && flux.regarder(1).valeur !== '.') {
       flux.avancer();
@@ -3252,6 +3305,12 @@ function analyserComparaison(flux: FluxTokens): Comparaison {
   if ((gauche.type === 'Reference' || gauche.type === 'AccesChamp') && finDeCondition(flux.actuel())) {
     return { type: 'Comparaison', gauche, operateur: 'vrai', seule: true, ligne: gauche.ligne };
   }
+  // « compte a la cle mot » : le dictionnaire a cette clé (« a » et « la » sont des petits mots, sautés).
+  if (estLeMot(flux.actuel(), 'cle') && ['la', 'a'].includes(flux.liaisonAvant()?.valeur ?? '') && commenceUneValeurOuParenthese(flux.regarder(1))) {
+    flux.avancer();
+    const cle = analyserFacteurSeul(flux);
+    return { type: 'Comparaison', gauche: { type: 'OperationGeneraliste', operation: 'aLaCle', arguments: [cle, gauche], ligne: gauche.ligne }, operateur: 'vrai', ligne: gauche.ligne };
+  }
   // « panier contient "Livre" », « nom contient "Liv" ».
   if (estLeMot(flux.actuel(), 'contient')) {
     flux.avancer();
@@ -3612,7 +3671,7 @@ function analyserFacteurSeul(flux: FluxTokens): Expression {
 
   // « element 3 de nombres », « element (i + 1) de nombres », « liste de 10 fois 0 », « racine de x »,
   // « reste de a par b », « quotient de a par b ». Lus seulement s'ils sont écrits en entier : sinon, le mot reste un nom.
-  const operationDeNombres = analyserOperationDeNombres(flux);
+  const operationDeNombres = analyserOperationDeNombres(flux) ?? analyserOperationGeneraliste(flux);
   if (operationDeNombres) return operationDeNombres;
 
   // « moyenne de notes », « somme de panier.prix » : « de » est déjà écarté.
@@ -3733,6 +3792,95 @@ function analyserFacteurSeul(flux: FluxTokens): Expression {
     valeur = { type: 'Filtre', liste: valeur, test: analyserTestCombine(flux, () => comparaisonSuit(flux, 1)), ligne: token.ligne };
   }
   return valeur;
+}
+
+/**
+ * Le texte, le JSON et les dictionnaires : « decouper t par "," », « joindre l avec ", " », « caractere 3 de t »,
+ * « caracteres 2 a 5 de t », « place de "x" dans t », « sans espaces de t », « en nombre de t », « lire json t »,
+ * « en json de v », « dictionnaire vide », « valeur de cle dans d », « cles de d ». Comme pour les nombres, une
+ * tournure incomplète est relue depuis le début : « valeur », « place » ou « cles » restent des noms ordinaires.
+ */
+function analyserOperationGeneraliste(flux: FluxTokens): Expression | undefined {
+  const token = flux.actuel();
+  const ligne = token.ligne;
+  const essayer = (avance: number, lire: () => Expression[] | undefined, operation: OperationGeneralisteNom): Expression | undefined => {
+    const marque = flux.marque();
+    for (let i = 0; i < avance; i++) flux.avancer();
+    try {
+      const args = lire();
+      if (args) return { type: 'OperationGeneraliste', operation, arguments: args, ligne };
+    } catch (erreur) {
+      if (!(erreur instanceof ErreurSyntaxique)) throw erreur;
+    }
+    flux.revenir(marque);
+    return undefined;
+  };
+  const valeur = () => (commenceUneValeurOuParenthese(flux.actuel()) ? analyserFacteurSeul(flux) : undefined);
+  // « dictionnaire vide ».
+  if (estLeMot(token, 'dictionnaire') && estLeMot(flux.regarder(1), 'vide')) {
+    flux.avancer();
+    flux.avancer();
+    return { type: 'OperationGeneraliste', operation: 'dictionnaireVide', arguments: [], ligne };
+  }
+  // « lire json t ».
+  if (estLeMot(token, 'lire') && estLeMot(flux.regarder(1), 'json') && commenceUneValeurOuParenthese(flux.regarder(2))) {
+    return essayer(2, () => [analyserFacteurSeul(flux)], 'lireJson');
+  }
+  // « en json de v », « en nombre de t ».
+  if (estLeMot(token, 'en') && (estLeMot(flux.regarder(1), 'json') || estLeMot(flux.regarder(1), 'nombre')) && flux.liaisonA(2)?.valeur === 'de') {
+    return essayer(2, () => { const v = valeur(); return v && [v]; }, estLeMot(flux.regarder(1), 'json') ? 'enJson' : 'enNombre');
+  }
+  // « sans espaces de t ».
+  if (estLeMot(token, 'sans') && estLeMot(flux.regarder(1), 'espaces') && flux.liaisonA(2)?.valeur === 'de') {
+    return essayer(2, () => { const v = valeur(); return v && [v]; }, 'sansEspaces');
+  }
+  if (!commenceUneValeurOuParenthese(flux.regarder(1))) return undefined;
+  // « decouper t par "," ».
+  if (estLeMot(token, 'decouper')) {
+    return essayer(1, () => {
+      const texte = analyserFacteurSeul(flux);
+      if (!flux.accepter('MOT_CLE', 'par')) return undefined;
+      const separateur = valeur();
+      return separateur && [texte, separateur];
+    }, 'decouper');
+  }
+  // « joindre l avec ", " ».
+  if (estLeMot(token, 'joindre')) {
+    return essayer(1, () => {
+      const liste = analyserFacteurSeul(flux);
+      if (!flux.accepter('MOT_CLE', 'avec')) return undefined;
+      const separateur = valeur();
+      return separateur && [liste, separateur];
+    }, 'joindre');
+  }
+  // « caractere 3 de t » ; « caracteres 2 a 5 de t » (« a » et « de » sont des petits mots, lus ici).
+  if ((estLeMot(token, 'caractere') || estLeMot(token, 'caracteres')) && !flux.liaisonA(1)) {
+    return essayer(1, () => {
+      const debut = analyserFacteurSeul(flux);
+      let fin: Expression | undefined;
+      if (estLeMot(token, 'caracteres')) {
+        if (!flux.accepterLiaison('a')) return undefined;
+        fin = analyserFacteurSeul(flux);
+      }
+      if (!flux.accepterLiaison('de')) return undefined;
+      const texte = valeur();
+      return texte && (fin ? [texte, debut, fin] : [texte, debut]);
+    }, 'caracteres');
+  }
+  if (flux.liaisonA(1)?.valeur !== 'de') return undefined;
+  // « place de "x" dans t », « valeur de cle dans d ».
+  for (const [mot, operation] of [['place', 'place'], ['valeur', 'valeurDans']] as const) {
+    if (!estLeMot(token, mot)) continue;
+    return essayer(1, () => {
+      const premier = analyserFacteurSeul(flux);
+      if (!flux.accepter('MOT_CLE', 'dans')) return undefined;
+      const second = valeur();
+      return second && [premier, second];
+    }, operation);
+  }
+  // « cles de d ».
+  if (estLeMot(token, 'cles')) return essayer(1, () => [analyserFacteurSeul(flux)], 'cles');
+  return undefined;
 }
 
 /** Une valeur qui commence ici : un nom, un nombre, un texte, une liste, une parenthèse, ou un signe moins (« racine de -4 »). */

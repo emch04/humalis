@@ -84,6 +84,12 @@ export class EcrivainActions {
     e.repere(a.ligne);
     switch (a.type) {
       case 'affectation': {
+        // « changer valeur de cle dans d par v » : sur place pour un dictionnaire de la fonction, sinon un nouveau dictionnaire.
+        const cle = a.cle;
+        if (cle) {
+          const surPlace = this.x.portee.enPlace?.has(a.nom);
+          return this.ecrireAffectation(e, a.nom, (actuel) => `V.${surPlace ? 'ChangerValeurSurPlace' : 'AvecValeur'}(${actuel}, ${this.x.expr(cle)}, ${this.x.expr(a.valeur)})`);
+        }
         // « changer element i de l par v » : sur place pour une liste de la fonction, sinon une nouvelle liste que la page voit.
         const position = a.position;
         if (position) {
@@ -535,6 +541,8 @@ export class EcrivainActions {
 /** Le nom d'une action qui n'existe pas encore sur Windows, tel qu'on l'écrit en Humalis. */
 const NOMS_ACTIONS: Partial<Record<Action['type'], string>> = {
   telechargementBon: 'telecharger bon de commande',
+  fichier: 'lire le fichier » ou « ecrire … dans le fichier (dans un programme seulement)',
+  quitter: 'quitter avec le code (dans un programme seulement)',
   connexionGoogle: 'se connecter avec google',
   connexionApple: 'se connecter avec apple',
   invitation: 'inviter',

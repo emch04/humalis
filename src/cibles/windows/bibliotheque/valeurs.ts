@@ -202,7 +202,7 @@ public static class V
     }
 
     /// Une liste recopiée : celle qu'une fonction change sur place n'est vue de personne d'autre.
-    public static object? Copie(object? v) => v is Liste l ? new Liste(l) : v;
+    public static object? Copie(object? v) => v switch { Liste l => new Liste(l), Fiche f => new Fiche(f), _ => v };
 
     static bool PositionValide(double position, int taille) =>
         !double.IsNaN(position) && !double.IsInfinity(position) && position == Math.Floor(position) && position >= 1 && position <= taille;
@@ -252,6 +252,180 @@ public static class V
         elements.Capacity = (int)n;
         for (var i = 0; i < (int)n; i++) elements.Add(valeur);
         return elements;
+    }
+
+    // ─── Le texte, le JSON et les dictionnaires ──────────────────────────
+
+    /// Comme JavaScript l'écrit : 3 (pas 3,0), un texte tel quel, une liste ou une fiche en JSON.
+    public static string Brut(object? v) => v switch
+    {
+        null => "",
+        double d when !double.IsNaN(d) && !double.IsInfinity(d) && d == Math.Floor(d) && Math.Abs(d) < 1e15 => ((long)d).ToString(CultureInfo.InvariantCulture),
+        double d => d.ToString("R", CultureInfo.InvariantCulture),
+        int i => i.ToString(CultureInfo.InvariantCulture),
+        long l => l.ToString(CultureInfo.InvariantCulture),
+        bool b => b ? "true" : "false",
+        string s => s,
+        Liste or Fiche => EcrireJson(v),
+        _ => v.ToString() ?? "",
+    };
+
+    static string Extrait(object? v)
+    {
+        var t = Brut(v);
+        var lettres = t.EnumerateRunes().ToArray();
+        return lettres.Length > 40 ? string.Concat(lettres.Take(39).Select(r => r.ToString())) + "…" : t;
+    }
+
+    /// « decouper t par "," » : les morceaux du texte ; par "" : chaque caractère.
+    public static Liste Decouper(object? texte, object? separateur)
+    {
+        var t = Brut(texte);
+        var s = Brut(separateur);
+        if (s.Length == 0) return new Liste(t.EnumerateRunes().Select(r => (object?)r.ToString()));
+        return new Liste(t.Split(s).Select(m => (object?)m));
+    }
+
+    /// « joindre l avec ", " » : les éléments, mis bout à bout.
+    public static string Joindre(object? liste, object? separateur)
+    {
+        if (liste is not Liste l) throw new ArgumentException($"« joindre … avec » joint une liste ; {Extrait(liste)} n'en est pas une.");
+        return string.Join(Brut(separateur), l.Select(Brut));
+    }
+
+    /// « caractere 3 de t », « caracteres 2 a 5 de t » : les positions vont de 1 à la longueur du texte.
+    public static string Caracteres(object? texte, object? debut, object? fin = null)
+    {
+        var lettres = Brut(texte).EnumerateRunes().ToArray();
+        double a = N(debut);
+        double? b = fin is null ? null : N(fin);
+        var mot = b is null ? $"caractere {Brut(a)}" : $"caracteres {Brut(a)} a {Brut(b)}";
+        foreach (var p in b is null ? new[] { a } : new[] { a, b.Value })
+        {
+            if (double.IsNaN(p) || double.IsInfinity(p) || p != Math.Floor(p) || p < 1 || p > lettres.Length)
+            {
+                var taille = lettres.Length == 0 ? "le texte est vide" : $"le texte a {lettres.Length} caractère{(lettres.Length > 1 ? "s" : "")}, de la position 1 à {lettres.Length}";
+                throw new ArgumentOutOfRangeException(nameof(debut), $"« {mot} de … » : {(p == Math.Floor(p) ? taille : "la position est un nombre entier")}.");
+            }
+        }
+        var de = (int)a - 1;
+        var jusqua = b is null ? (int)a : (int)b.Value;
+        return jusqua <= de ? "" : string.Concat(lettres.Skip(de).Take(jusqua - de).Select(r => r.ToString()));
+    }
+
+    /// « place de "x" dans t » : la position du premier « x », à partir de 1 ; 0 s'il n'y est pas.
+    public static double Place(object? cherche, object? texte)
+    {
+        var t = Brut(texte);
+        var ici = t.IndexOf(Brut(cherche), StringComparison.Ordinal);
+        return ici < 0 ? 0 : t[..ici].EnumerateRunes().Count() + 1;
+    }
+
+    /// « sans espaces de t ».
+    public static string SansEspaces(object? texte) => Brut(texte).Trim();
+
+    /// « en nombre de "4,5" » : la virgule ou le point, et les espaces des milliers, sont acceptés.
+    public static double EnNombre(object? texte)
+    {
+        if (texte is double d) return d;
+        var ecrit = string.Concat(Brut(texte).Trim().Where(c => !char.IsWhiteSpace(c)));
+        var virgule = ecrit.IndexOf(',');
+        if (virgule >= 0) ecrit = ecrit[..virgule] + "." + ecrit[(virgule + 1)..];
+        if (ecrit.Length == 0 || !double.TryParse(ecrit, NumberStyles.Float, CultureInfo.InvariantCulture, out var n) || double.IsNaN(n) || double.IsInfinity(n))
+            throw new FormatException($"« en nombre de » : « {Extrait(texte)} » n'est pas un nombre.");
+        return n;
+    }
+
+    static object? ValeurDuJson(JsonElement e) => e.ValueKind switch
+    {
+        JsonValueKind.Object => new Fiche(e.EnumerateObject().ToDictionary(p => p.Name, p => ValeurDuJson(p.Value))),
+        JsonValueKind.Array => new Liste(e.EnumerateArray().Select(ValeurDuJson)),
+        JsonValueKind.String => e.GetString(),
+        JsonValueKind.Number => e.GetDouble(),
+        JsonValueKind.True => true,
+        JsonValueKind.False => false,
+        _ => null,
+    };
+
+    /// « lire json t » : la valeur écrite en JSON.
+    public static object? LireJson(object? texte)
+    {
+        try
+        {
+            using var document = JsonDocument.Parse(Brut(texte));
+            return ValeurDuJson(document.RootElement);
+        }
+        catch (JsonException erreur)
+        {
+            throw new FormatException($"« lire json » : ce texte n'est pas du JSON valide ({erreur.Message}).");
+        }
+    }
+
+    static string TexteJson(string t)
+    {
+        var b = new StringBuilder("\"");
+        foreach (var c in t)
+        {
+            switch (c)
+            {
+                case '\u0022': b.Append("\\\""); break;
+                case '\\': b.Append("\\\\"); break;
+                case '\n': b.Append("\\n"); break;
+                case '\r': b.Append("\\r"); break;
+                case '\t': b.Append("\\t"); break;
+                case '\b': b.Append("\\b"); break;
+                case '\f': b.Append("\\f"); break;
+                default:
+                    if (c < 0x20) b.Append("\\u").Append(((int)c).ToString("x4"));
+                    else b.Append(c);
+                    break;
+            }
+        }
+        return b.Append('\u0022').ToString();
+    }
+
+    /// « en json de v » : la valeur écrite en JSON, comme JavaScript, les clés dans l'ordre alphabétique.
+    public static string EcrireJson(object? v) => v switch
+    {
+        null => "null",
+        bool b => b ? "true" : "false",
+        double d => double.IsNaN(d) || double.IsInfinity(d) ? "null" : Brut(d),
+        int or long => Brut(v),
+        string s => TexteJson(s),
+        Fiche f => "{" + string.Join(",", f.OrderBy(p => p.Key, StringComparer.Ordinal).Select(p => TexteJson(p.Key) + ":" + EcrireJson(p.Value))) + "}",
+        Liste l => "[" + string.Join(",", l.Select(EcrireJson)) + "]",
+        _ => TexteJson(v.ToString() ?? ""),
+    };
+
+    /// « dictionnaire vide ».
+    public static Fiche Dictionnaire() => new();
+
+    static Fiche DictionnaireLu(object? d, string mot) =>
+        d as Fiche ?? throw new ArgumentException($"« {mot} » lit un dictionnaire ; {Extrait(d)} n'en est pas un (variable compte = dictionnaire vide).");
+
+    /// « valeur de cle dans d » : rien si la clé n'y est pas.
+    public static object? ValeurDans(object? cle, object? d) => DictionnaireLu(d, "valeur de … dans").TryGetValue(Brut(cle), out var v) ? v : null;
+
+    /// « cles de d » : dans l'ordre alphabétique (le même sur toutes les cibles).
+    public static Liste Cles(object? d) => new(DictionnaireLu(d, "cles de").Keys.OrderBy(k => k, StringComparer.Ordinal).Select(k => (object?)k));
+
+    /// « d a la cle k ».
+    public static bool ALaCle(object? cle, object? d) => DictionnaireLu(d, "a la cle").ContainsKey(Brut(cle));
+
+    /// « changer valeur de cle dans d par v » dans une page : un nouveau dictionnaire, pour que la page voie le changement.
+    public static Fiche AvecValeur(object? d, object? cle, object? valeur)
+    {
+        var copie = new Fiche(DictionnaireLu(d, "changer valeur de … dans"));
+        copie[Brut(cle)] = valeur;
+        return copie;
+    }
+
+    /// « changer valeur de cle dans d par v » dans une fonction : son propre dictionnaire change sur place.
+    public static Fiche ChangerValeurSurPlace(object? d, object? cle, object? valeur)
+    {
+        var modifiable = DictionnaireLu(d, "changer valeur de … dans");
+        modifiable[Brut(cle)] = valeur;
+        return modifiable;
     }
 
     /// « pour chaque n de 1 a fin » dans une fonction : tous les entiers du début à la fin, sans plafond.

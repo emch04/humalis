@@ -5,6 +5,7 @@
  * messages sont ceux du serveur produit par `humalis compile --cible serveur` : la page ne voit pas la différence.
  * Ce qui ne peut pas tourner pour de vrai est dit par limites.ts, jamais simulé en silence.
  */
+import { appliquerGeneraliste } from '../../cibles/web/generaliste.js';
 import type { ConditionRegleRI, FiltreServeurRI, InstructionServeurRI, OperandeRI, QuiPeut, RegleChampRI, ServeurRI, TestServeurRI, ValeurLieeRI, ValeurServeurRI } from '../../ri/types.js';
 import { camel } from '../../cibles/web/noms.js';
 import { simplifier } from '../../analyse/elements.js';
@@ -389,6 +390,7 @@ export class ServeurMemoire {
       case 'premier': return premierHumalis(this.valeur(v.liste, e));
       case 'premiers': return premiersHumalis(v.nombre, this.valeur(v.liste, e));
       case 'element': return elementHumalis(this.valeur(v.position, e), this.valeur(v.liste, e));
+      case 'generaliste': return appliquerGeneraliste(v.operation, v.arguments.map((x) => this.valeur(x, e)));
       case 'operationNombre': return nombreHumalis(v.operation, this.valeur(v.valeur, e), v.diviseur ? this.valeur(v.diviseur, e) : undefined);
       case 'compte': return compteHumalis(this.valeur(v.liste, e));
       case 'filtre': return listeApiExterne(Refus, this.valeur(v.liste, e)).filter((element) => {

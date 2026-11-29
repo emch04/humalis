@@ -137,6 +137,143 @@ fun intervalle(debut: Any?, fin: Any?): List<Any?> {
     return if (bas <= haut) (bas..haut).map { it.toDouble() } else emptyList()
 }
 
+/** Comme JavaScript l'écrit : 3 (pas 3.0), un texte tel quel, une liste ou une fiche en JSON. */
+fun brutHumalis(v: Any?): String = when (v) {
+    null -> ""
+    is Double -> if (v.isFinite() && v == Math.floor(v) && Math.abs(v) < 1e15) v.toLong().toString() else v.toString()
+    is Number -> brutHumalis(v.toDouble())
+    is Boolean -> v.toString()
+    is String -> v
+    is List<*>, is Map<*, *> -> enJsonHumalis(v)
+    else -> v.toString()
+}
+
+private fun extraitHumalis(v: Any?): String = brutHumalis(v).let { if (it.codePointCount(0, it.length) > 40) it.substring(0, it.offsetByCodePoints(0, 39)) + "…" else it }
+
+/** « decouper t par "," » : les morceaux du texte ; par "" : chaque caractère. */
+fun decouperHumalis(texte: Any?, separateur: Any?): Any? {
+    val t = brutHumalis(texte)
+    val s = brutHumalis(separateur)
+    if (s.isEmpty()) return ArrayList<Any?>(t.codePoints().toArray().map { String(Character.toChars(it)) })
+    return ArrayList<Any?>(t.split(s))
+}
+
+/** « joindre l avec ", " » : les éléments, mis bout à bout. */
+fun joindreHumalis(l: Any?, separateur: Any?): String {
+    if (l !is List<*>) throw IllegalArgumentException("« joindre … avec » joint une liste ; #{extraitHumalis(l)} n'en est pas une.")
+    return l.joinToString(brutHumalis(separateur)) { brutHumalis(it) }
+}
+
+/** « caractere 3 de t », « caracteres 2 a 5 de t » : les positions vont de 1 à la longueur du texte. */
+fun caracteresHumalis(texte: Any?, debut: Any?, fin: Any? = null): String {
+    val lettres = brutHumalis(texte).codePoints().toArray()
+    val a = nombre(debut)
+    val b = if (fin == null) null else nombre(fin)
+    val mot = if (b == null) "caractere #{brutHumalis(a)}" else "caracteres #{brutHumalis(a)} a #{brutHumalis(b)}"
+    for (p in listOfNotNull(a, b)) {
+        if (!p.isFinite() || p != Math.floor(p) || p < 1 || p > lettres.size) {
+            val taille = if (lettres.isEmpty()) "le texte est vide" else "le texte a #{lettres.size} caractère#{if (lettres.size > 1) "s" else ""}, de la position 1 à #{lettres.size}"
+            throw IndexOutOfBoundsException("« $mot de … » : #{if (p == Math.floor(p)) taille else "la position est un nombre entier"}.")
+        }
+    }
+    val de = a.toInt() - 1
+    val jusqua = b?.toInt() ?: a.toInt()
+    return if (jusqua <= de) "" else String(lettres, de, jusqua - de)
+}
+
+/** « place de "x" dans t » : la position du premier « x », à partir de 1 ; 0 s'il n'y est pas. */
+fun placeHumalis(cherche: Any?, texte: Any?): Double {
+    val t = brutHumalis(texte)
+    val ici = t.indexOf(brutHumalis(cherche))
+    return if (ici < 0) 0.0 else (t.codePointCount(0, ici) + 1).toDouble()
+}
+
+/** « sans espaces de t ». */
+fun sansEspacesHumalis(texte: Any?): String = brutHumalis(texte).trim()
+
+/** « en nombre de "4,5" » : la virgule ou le point, et les espaces des milliers, sont acceptés. */
+fun enNombreHumalis(texte: Any?): Double {
+    if (texte is Number) return texte.toDouble()
+    val ecrit = brutHumalis(texte).trim().replace(Regex("[\\s\\u00a0\\u202f]"), "").replaceFirst(",", ".")
+    val n = ecrit.toDoubleOrNull()
+    if (ecrit.isEmpty() || n == null || !n.isFinite()) throw NumberFormatException("« en nombre de » : « #{extraitHumalis(texte)} » n'est pas un nombre.")
+    return n
+}
+
+private fun depuisJsonHumalis(v: Any?): Any? = when (v) {
+    org.json.JSONObject.NULL, null -> null
+    is org.json.JSONObject -> LinkedHashMap<String, Any?>().also { m -> v.keys().forEach { k -> m[k] = depuisJsonHumalis(v.get(k)) } }
+    is org.json.JSONArray -> ArrayList<Any?>((0 until v.length()).map { depuisJsonHumalis(v.get(it)) })
+    is Number -> v.toDouble()
+    else -> v
+}
+
+/** « lire json t » : la valeur écrite en JSON. */
+fun lireJsonHumalis(texte: Any?): Any? {
+    try {
+        val lecteur = org.json.JSONTokener(brutHumalis(texte))
+        val valeur = lecteur.nextValue()
+        if (lecteur.nextClean().code != 0) throw org.json.JSONException("du texte après la valeur")
+        return depuisJsonHumalis(valeur)
+    } catch (erreur: org.json.JSONException) {
+        throw IllegalArgumentException("« lire json » : ce texte n'est pas du JSON valide (#{erreur.message}).")
+    }
+}
+
+private fun texteJsonHumalis(t: String): String {
+    val b = StringBuilder("\"")
+    for (c in t) when {
+        c == '"' -> b.append("\\\"")
+        c == '\\' -> b.append("\\\\")
+        c == '\n' -> b.append("\\n")
+        c == '\r' -> b.append("\\r")
+        c == '\t' -> b.append("\\t")
+        c == '\b' -> b.append("\\b")
+        c == '\u000C' -> b.append("\\f")
+        c.code < 0x20 -> b.append(String.format("\\u%04x", c.code))
+        else -> b.append(c)
+    }
+    return b.append('"').toString()
+}
+
+/** « en json de v » : la valeur écrite en JSON, comme JavaScript, les clés dans l'ordre alphabétique. */
+fun enJsonHumalis(v: Any?): String = when (v) {
+    null -> "null"
+    is Boolean -> v.toString()
+    is Number -> if (v.toDouble().isFinite()) brutHumalis(v) else "null"
+    is String -> texteJsonHumalis(v)
+    is List<*> -> v.joinToString(",", "[", "]") { enJsonHumalis(it) }
+    is Map<*, *> -> v.entries.sortedBy { it.key.toString() }.joinToString(",", "{", "}") { texteJsonHumalis(it.key.toString()) + ":" + enJsonHumalis(it.value) }
+    else -> texteJsonHumalis(v.toString())
+}
+
+/** « dictionnaire vide ». */
+fun dictionnaireHumalis(): Any? = LinkedHashMap<String, Any?>()
+
+@Suppress("UNCHECKED_CAST")
+private fun dictionnaireLuHumalis(d: Any?, mot: String): Map<String, Any?> =
+    (d as? Map<String, Any?>) ?: throw IllegalArgumentException("« $mot » lit un dictionnaire ; #{extraitHumalis(d)} n'en est pas un (variable compte = dictionnaire vide).")
+
+/** « valeur de cle dans d » : rien si la clé n'y est pas. */
+fun valeurDansHumalis(cle: Any?, d: Any?): Any? = dictionnaireLuHumalis(d, "valeur de … dans")[brutHumalis(cle)]
+
+/** « cles de d » : dans l'ordre alphabétique (le même sur toutes les cibles). */
+fun clesHumalis(d: Any?): Any? = ArrayList<Any?>(dictionnaireLuHumalis(d, "cles de").keys.sorted())
+
+/** « d a la cle k ». */
+fun aLaCleHumalis(cle: Any?, d: Any?): Boolean = dictionnaireLuHumalis(d, "a la cle").containsKey(brutHumalis(cle))
+
+/** « changer valeur de cle dans d par v » dans une page : un nouveau dictionnaire, pour que la page voie le changement. */
+fun avecValeurHumalis(d: Any?, cle: Any?, valeur: Any?): Any? = LinkedHashMap(dictionnaireLuHumalis(d, "changer valeur de … dans")).also { it[brutHumalis(cle)] = valeur }
+
+/** « changer valeur de cle dans d par v » dans une fonction : son propre dictionnaire change sur place. */
+@Suppress("UNCHECKED_CAST")
+fun changerValeurSurPlace(d: Any?, cle: Any?, valeur: Any?): Any? {
+    val modifiable = (d as? LinkedHashMap<String, Any?>) ?: LinkedHashMap(dictionnaireLuHumalis(d, "changer valeur de … dans"))
+    modifiable[brutHumalis(cle)] = valeur
+    return modifiable
+}
+
 /** « pour chaque n de 1 a fin » dans une fonction : tous les entiers du début à la fin, sans plafond. */
 fun tousLesEntiers(debut: Any?, fin: Any?): Sequence<Any?> {
     val a = nombre(debut)
@@ -191,7 +328,11 @@ fun ajouterSurPlace(l: Any?, valeur: Any?): Any? {
 }
 
 /** Une liste recopiée : celle que la fonction change sur place n'est vue de personne d'autre. */
-fun copieListe(v: Any?): Any? = if (v is List<*>) ArrayList<Any?>(v) else v
+fun copieListe(v: Any?): Any? = when (v) {
+    is List<*> -> ArrayList<Any?>(v)
+    is Map<*, *> -> LinkedHashMap(v)
+    else -> v
+}
 
 /** « liste de 10 fois 0 » : n fois la même valeur. */
 fun listeHumalis(nombre: Any?, valeur: Any?): Any? {

@@ -637,6 +637,35 @@ page "antiseche" a l'adresse "/antiseche" :
                         calcul taille = longueur de nom
                         calcul poli = remplacer "Camille" par "Madame" dans nom
                 bloc avec style "aide-entree" :
+                    texte "Découper, joindre, lire un caractère (la première position est 1)" en anglais "Split, join, read a character (the first position is 1)" avec style "aide-besoin"
+                    code humalis :
+                        calcul mots = decouper nom par " "
+                        calcul ligne = joindre mots avec ", "
+                        calcul initiale = caractere 1 de nom
+                        calcul debut = caracteres 1 a 3 de nom
+                        calcul rang = place de "a" dans nom
+                        calcul propre = sans espaces de nom
+                        calcul age = en nombre de "42"
+                bloc avec style "aide-entree" :
+                    texte "Lire et écrire du JSON" en anglais "Read and write JSON" avec style "aide-besoin"
+                    code humalis :
+                        calcul valeurs = lire json "[1, 2, 3]"
+                        calcul ecrit = en json de notes
+                bloc avec style "aide-entree" :
+                    texte "Un dictionnaire : une clé donne une valeur" en anglais "A dictionary: a key gives a value" avec style "aide-besoin"
+                    code humalis :
+                        page "compte" :
+                            titre "Compte"
+                            variable compte = dictionnaire vide
+                            calcul vus = cles de compte
+                            texte "{nombre de vus} mots vus"
+                            bouton "Compter"
+                            quand l'utilisateur clique sur "Compter" :
+                                si compte a la cle "pomme" :
+                                    changer valeur de "pomme" dans compte par valeur de "pomme" dans compte + 1
+                                sinon :
+                                    changer valeur de "pomme" dans compte par 1
+                bloc avec style "aide-entree" :
                     texte "Une date en toutes lettres, un nombre en lettres, des initiales" en anglais "A date written out, a number in words, initials" avec style "aide-besoin"
                     code humalis :
                         calcul jour = aujourd'hui
@@ -1149,6 +1178,22 @@ page "antiseche" a l'adresse "/antiseche" :
                     texte "Produire le projet : web, statique, mobile, desktop ou serveur" en anglais "Build the project: web, statique, mobile, desktop or serveur" avec style "aide-besoin"
                     code terminal :
                         humalis compile mon-projet.humalis --cible web --sortie mon-site
+                bloc avec style "aide-entree" :
+                    texte "Un programme en ligne de commande" en anglais "A command-line program" avec style "aide-besoin"
+                    texte "À écrire" en anglais "Write" avec style "aide-ecrire"
+                    code humalis :
+                        programme :
+                            calcul chemin = element 1 de arguments
+                            lire le fichier chemin dans contenu
+                            afficher "{longueur de contenu} caractères"
+                            ecrire contenu dans le fichier "copie.txt"
+                            ajouter "copié" au fichier "journal.txt"
+                            quitter avec le code 0
+                    texte "À écrire" en anglais "Write" avec style "aide-ecrire"
+                    code terminal :
+                        humalis compile mots.humalis --cible programme --sortie mots
+                        node mots/programme.mjs texte.txt
+                        humalis lancer mots.humalis -- texte.txt
                 bloc avec style "aide-entree" :
                     texte "Produire le site en React" en anglais "Build the site with React" avec style "aide-besoin"
                     code terminal :

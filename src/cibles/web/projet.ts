@@ -1,4 +1,5 @@
 import { APPAREIL_JS, APPAREIL_TYPES, utiliseAppareil, utiliseFileEnvois } from '../commun/appareil-web.js';
+import { NOMS_GENERALISTE, generalisteTs } from './generaliste.js';
 import { TRAVAILLEUR_NOTIFICATIONS } from '../serveur/logique.js';
 import { copiesDesDossiers, copiesDesMedias } from '../../ri/medias.js';
 import { dependancesDesComposantsReact, enveloppeDifferee, enveloppeModule, utiliseLa3D } from './composants-react.js';
@@ -2369,7 +2370,9 @@ export function outils(codes: string[], langues = false): string {
   const image = codes.some((c) => /\bimageDuSite\(/.test(c)) ? `\n/** Le chemin d'une image lu dans une variable ou les données : une adresse reste telle quelle, un chemin local part de la racine du site. */\nexport ${imageDuSiteJs('imageDuSite', '/', true)}` : '';
   // « element 2 de notes », « liste de 3 fois 0 », « racine de x », « reste de a par b »…, écrits seulement s'ils servent.
   const nombres = codes.some((c) => /\b(elementHumalis|avecElementHumalis|listeHumalis|racineHumalis|resteHumalis|quotientHumalis)\(/.test(c)) ? `\n${NOMBRES_TS}` : '';
-  return `${OUTILS}${format}${groupes}${taille}${dates}${formes}${adresse}${image}${nombres}`;
+  // Le texte, le JSON et les dictionnaires (src/cibles/web/generaliste.ts).
+  const generaliste = codes.some((c) => new RegExp(`\\b(${NOMS_GENERALISTE.join('|')})\\(`).test(c)) ? `\n${generalisteTs()}` : '';
+  return `${OUTILS}${format}${groupes}${taille}${dates}${formes}${adresse}${image}${nombres}${generaliste}`;
 }
 
 /** Les listes lues par position et les calculs sur les nombres : ils disent l'erreur au lieu de rendre « undefined » ou « NaN ». */

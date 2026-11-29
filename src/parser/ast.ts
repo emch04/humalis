@@ -53,6 +53,8 @@ export interface Programme {
   fichiersHumalis: { chemin: string; ligne: number }[];
   /** Les « fonction prix_ttc avec montant : » écrites en haut du fichier (décision L2). */
   fonctions: DefinitionFonction[];
+  /** « programme : » : ce que fait le programme en ligne de commande (cible « programme »), une fois, du début à la fin. */
+  programme?: { corps: Instruction[]; ligne: number };
   /** Les noms des fonctions d'actions (sans « rendre ») : leurs appels sont déjà dépliés. */
   fonctionsActions?: string[];
   /** Ces fonctions telles qu'elles sont écrites : leurs appels sont dépliés, l'éditeur lit encore leur corps. */
@@ -692,6 +694,8 @@ export type Instruction =
   | DeclarationVariable
   | Affectation
   | ModificationListe
+  | OperationFichier
+  | Quitter
   | Requete
   | UsageComposant
   | Parametre
@@ -1244,7 +1248,31 @@ export interface Affectation {
   champs?: string[];
   /** « changer element i de nombres par … » : la position changée dans la liste (le premier est l'élément 1). */
   position?: Expression;
+  /** « changer valeur de mot dans compte par … » : la clé changée dans le dictionnaire `nom`. */
+  cle?: Expression;
   valeur: Expression;
+  ligne: number;
+}
+
+/**
+ * Dans un programme : « lire le fichier chemin dans contenu », « ecrire texte dans le fichier chemin »,
+ * « ajouter texte au fichier chemin ».
+ */
+export interface OperationFichier {
+  type: 'OperationFichier';
+  operation: 'lire' | 'ecrire' | 'ajouter';
+  chemin: Expression;
+  /** Le texte écrit ou ajouté. */
+  valeur?: Expression;
+  /** La variable qui reçoit le contenu lu. */
+  variable?: string;
+  ligne: number;
+}
+
+/** Dans un programme : « quitter avec le code 1 » arrête le programme, avec ce code de sortie. */
+export interface Quitter {
+  type: 'Quitter';
+  code: Expression;
   ligne: number;
 }
 
@@ -1718,6 +1746,7 @@ export type Expression =
   | ElementDe
   | ListeRepetee
   | OperationNombre
+  | OperationGeneraliste
   | OperationTexte
   | Remplacement
   | MouvementReduit
@@ -1891,6 +1920,28 @@ export interface OperationNombre {
   diviseur?: Expression;
   ligne: number;
 }
+
+/**
+ * Le texte, le JSON et les dictionnaires (Humalis généraliste). Les arguments, dans l'ordre :
+ * - « decouper t par "," » : [t, ","] → une liste de textes ; « joindre l avec ", " » : [l, ", "] → un texte ;
+ * - « caractere 3 de t » : [t, 3] ; « caracteres 2 a 5 de t » : [t, 2, 5] (positions à partir de 1) ;
+ * - « place de "x" dans t » : ["x", t] → sa position, 0 s'il n'y est pas ;
+ * - « sans espaces de t » : [t] ; « en nombre de "42" » : ["42"] ;
+ * - « lire json t » : [t] → la valeur ; « en json de v » : [v] → le texte ;
+ * - « dictionnaire vide » : [] ; « valeur de cle dans d » : [cle, d] (rien si absente) ; « cles de d » : [d] ;
+ *   « d a la cle k » (dans une condition) : [k, d] → vrai ou faux.
+ */
+export interface OperationGeneraliste {
+  type: 'OperationGeneraliste';
+  operation: OperationGeneralisteNom;
+  arguments: Expression[];
+  ligne: number;
+}
+
+export type OperationGeneralisteNom =
+  | 'decouper' | 'joindre' | 'caracteres' | 'place' | 'sansEspaces' | 'enNombre'
+  | 'lireJson' | 'enJson'
+  | 'dictionnaireVide' | 'valeurDans' | 'cles' | 'aLaCle';
 
 /** « moyenne de notes », « somme de panier.prix », « minimum de … », « maximum de … ». */
 export interface Agregat {

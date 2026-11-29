@@ -1610,6 +1610,78 @@ page "team" :
     texte "{short}: {department}"
 ```
 
+### Splitting, joining, reading a character
+
+```humalis
+page "words" :
+    variable sentence = "  the cat sleeps  "
+    calcul clean = sans espaces de sentence
+    calcul words = decouper clean par " "
+    calcul line = joindre words avec ", "
+    calcul first = caractere 1 de clean
+    calcul start = caracteres 1 a 3 de clean
+    calcul where = place de "cat" dans clean
+    calcul age = en nombre de "42"
+    titre "Words"
+    texte "{nombre de words} words: {line}"
+    texte "{first}, {start}, “cat” at position {where}, {age + 1}"
+```
+
+- `decouper text par ","` (split by) gives the list of pieces; `par ""` gives each character.
+- `joindre list avec ", "` (join with) puts the items end to end (a number is written as in JSON: 3.5).
+- `caractere 3 de text` and `caracteres 2 a 5 de text` (character 3 of, characters 2 to 5 of) count
+  from 1, like `element 3 de list`; outside the text, an error says why.
+- `place de "x" dans text` (place of … in) gives the position of the first “x”, or 0.
+- `sans espaces de text` (without spaces) trims spaces and line breaks at both ends.
+- `en nombre de text` (as a number) reads a written number (“4,5”, “4.5”, “14 000”); a text that
+  isn't one is an error that says so.
+
+### JSON
+
+```humalis
+page "json" :
+    variable raw = "[12, 15, 9]"
+    calcul grades = lire json raw
+    calcul written = en json de grades
+    titre "JSON"
+    texte "{nombre de grades} grades, rewritten: {written}"
+```
+
+`lire json text` (read JSON) gives the value (list, record, text, number, true or false, nothing); badly
+written JSON is an error that says so. `en json de value` (as JSON) writes the value as JSON, record keys in
+alphabetical order (the same text on every target). A brace inside a Humalis text is a slot (`{name}`):
+JSON with braces is better read from a file.
+
+### Dictionaries
+
+A record has fields written in advance; a dictionary fills up while the program runs: a key (a text) gives a
+value.
+
+```humalis
+fonction count avec words :
+    variable tally = dictionnaire vide
+    pour chaque word dans words :
+        si tally a la cle word :
+            changer valeur de word dans tally par valeur de word dans tally + 1
+        sinon :
+            changer valeur de word dans tally par 1
+    rendre tally
+
+page "tally" :
+    calcul tally = count(["apple", "pear", "apple"])
+    calcul fruits = cles de tally
+    titre "Tally"
+    pour chaque fruit dans fruits :
+        texte "{fruit}: {valeur de fruit dans tally}"
+```
+
+- `dictionnaire vide` (empty dictionary) creates one; `valeur de key dans d` (value of … in) reads a value
+  (nothing when the key is missing); `changer valeur de key dans d par v` changes it; `si d a la cle k :`
+  (has the key) tests a key.
+- `cles de d` (keys of) gives the keys **in alphabetical order**, the same on every target.
+- Like a list, a function's own dictionary changes in place; in a page it is replaced, so the page sees the
+  change. A value read from JSON is read the same way.
+
 ### Money and plurals
 
 Inside a text, `{price en euros}` writes an amount, and `{count item}` agrees
@@ -5059,6 +5131,7 @@ texte "…" est absent` (a text is not shown).
 | `humalis --version` | shows the installed version (`humalis --help`: the usage) |
 | `humalis developper` | runs the site and recompiles it on every save |
 | `humalis lancer <file>` | runs a file right away, in memory, with all its services, installing nothing |
+| `humalis compile <file> --cible programme --sortie <folder>` | builds a command-line program (`programme.mjs`) from the `programme :` block |
 | `humalis compile <file> --cible <target> --sortie <folder>` | generates a target's project |
 | `humalis compile <file> --cible web --composants <folder>` | generates React components to import elsewhere |
 | `humalis compile <file> --cible serveur --sortie <folder> --service <name>` | in a project in services, produces only that service |
@@ -5164,6 +5237,55 @@ with Humalis (`npm install -g humalis`).
 | Zed | the extension in the `editeur/zed` folder of the Humalis GitHub repository, with *zed: install dev extension* |
 | Visual Studio 2022 and 2026 | the "Humalis" extension from the Visual Studio Marketplace |
 | Neovim, Helix, Emacs, Sublime Text | the settings in the `editeur` folder of the Humalis GitHub repository |
+
+### A command-line program
+
+A file can also describe a program you run in a terminal: the `programme :` block holds its actions, done once,
+from start to end.
+
+```humalis
+fonction count avec words :
+    variable tally = dictionnaire vide
+    pour chaque word dans words :
+        si word est different de "" :
+            si tally a la cle word :
+                changer valeur de word dans tally par valeur de word dans tally + 1
+            sinon :
+                changer valeur de word dans tally par 1
+    rendre tally
+
+programme :
+    si arguments est vide :
+        afficher erreur "Give the file to read."
+        quitter avec le code 2
+    calcul path = element 1 de arguments
+    lire le fichier path dans content
+    calcul tally = count(decouper (minuscules de content) par " ")
+    pour chaque word dans cles de tally :
+        afficher "{word}: {valeur de word dans tally}"
+    ecrire en json de tally dans le fichier "tally.json"
+    ajouter "read: {path}" au fichier "log.txt"
+```
+
+```sh
+humalis compile words.humalis --cible programme --sortie words
+node words/programme.mjs text.txt
+humalis lancer words.humalis -- text.txt     # right away, writing nothing
+```
+
+- `afficher "…"` (show) writes a line in the terminal; `afficher erreur "…"`, on the error output.
+- `arguments` is the list of texts written after the program's name.
+- `lire le fichier path dans content` (read the file … into) puts the whole file, as text, in the variable;
+  `ecrire text dans le fichier path` (write … into the file) creates or replaces it; `ajouter text au fichier
+  path` (add … to the file) writes at the end, on a new line.
+- `quitter avec le code 1` (quit with code) stops the program; without it the code is 0, and an error gives 1
+  with its message.
+- `programme.mjs` only needs Node: no `npm install`. With `node --enable-source-maps programme.mjs`, an error
+  shows its Humalis line.
+
+A program can calculate (variables, conditions, loops, functions, lists, text, JSON, dictionaries), show, and
+read and write files. Pages, requests and the server can't be written in it yet: the compiler says so, with the
+line.
 
 ---
 

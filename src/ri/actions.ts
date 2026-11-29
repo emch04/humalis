@@ -45,7 +45,7 @@ export function listesChangeesSurPlace(parametres: string[], corps: Action[]): S
     for (const a of actions) {
       if (a.type === 'locale') proprietaires.add(a.nom);
       if (a.type === 'ajout') changees.add(a.liste);
-      if (a.type === 'affectation' && a.position) changees.add(a.nom);
+      if (a.type === 'affectation' && (a.position || a.cle)) changees.add(a.nom);
       for (const liste of sousActions(a)) parcourir(liste);
     }
   };
@@ -55,5 +55,6 @@ export function listesChangeesSurPlace(parametres: string[], corps: Action[]): S
 
 /** Une valeur toute neuve, que personne d'autre ne tient : une liste écrite, « liste de n fois … », « trier … », « … dont … ». */
 export function estListeNeuve(valeur: Valeur): boolean {
+  if (valeur.type === 'generaliste') return ['decouper', 'cles', 'lireJson', 'dictionnaireVide'].includes(valeur.operation);
   return ['liste', 'listeRepetee', 'intervalle', 'tri', 'filtre', 'premiers', 'groupement', 'champs'].includes(valeur.type);
 }

@@ -3,6 +3,7 @@
  * (`Any?`) : un texte, un nombre, vrai ou faux, une liste ou une fiche. Les
  * fonctions de Valeurs.kt (`texte`, `nombre`, `champ`…) la lisent comme il faut.
  */
+import { outilGeneraliste } from '../web/generaliste.js';
 import type { PartieVariable, PartiesTexte, Test, Valeur } from '../../ri/types.js';
 import { estCombine } from '../../ri/types.js';
 import { chaineKotlin, cleJson, echapper, nomKotlin } from './noms.js';
@@ -110,6 +111,9 @@ export class Valeurs {
         return `listeHumalis(${this.x(v.nombre)}, ${this.x(v.valeur)})`;
       case 'operationNombre':
         return v.operation === 'racine' ? `racineHumalis(${this.x(v.valeur)})` : `${v.operation}Humalis(${this.x(v.valeur)}, ${this.x(v.diviseur!)})`;
+      // Le texte, le JSON et les dictionnaires (Bibliotheque.kt) : les mêmes noms que sur le web.
+      case 'generaliste':
+        return `${outilGeneraliste(v.operation)}(${v.arguments.map((a) => this.lue(a)).join(', ')})`;
       case 'champDonnee':
         return `champ(${this.x(v.objet)}, ${chaineKotlin(cleJson(v.champ))})`;
       case 'utilisateur':

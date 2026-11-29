@@ -120,7 +120,8 @@ Quand le site te plaît, compile-le vers la cible voulue :
 humalis compile mon-projet.humalis --cible web --sortie mon-projet-web
 ```
 
-Les cibles sont `web`, `statique`, `mobile`, `desktop`, `apple` et `serveur`. Le
+Les cibles sont `web`, `statique`, `mobile`, `desktop`, `apple`, `serveur` et `programme` (un
+programme en ligne de commande, voir [la partie 32](#un-programme-en-ligne-de-commande)). Le
 [README](../README.md) explique comment lancer chaque projet produit.
 
 ---
@@ -1565,6 +1566,77 @@ page "equipe" :
     titre "L'équipe"
     texte "{sigle} : {service}"
 ```
+
+### Découper, joindre, lire un caractère
+
+```humalis
+page "mots" :
+    variable phrase = "  le chat dort  "
+    calcul propre = sans espaces de phrase
+    calcul mots = decouper propre par " "
+    calcul ligne = joindre mots avec ", "
+    calcul initiale = caractere 1 de propre
+    calcul debut = caracteres 1 a 3 de propre
+    calcul rang = place de "chat" dans propre
+    calcul age = en nombre de "42"
+    titre "Les mots"
+    texte "{nombre de mots} mots : {ligne}"
+    texte "{initiale}, {debut}, « chat » en position {rang}, {age + 1}"
+```
+
+- `decouper texte par ","` donne la liste des morceaux ; `par ""` donne chaque caractère.
+- `joindre liste avec ", "` met les éléments bout à bout (un nombre s'écrit comme en JSON : 3.5).
+- `caractere 3 de texte` et `caracteres 2 a 5 de texte` comptent à partir de 1, comme
+  `element 3 de liste` ; hors du texte, une erreur dit pourquoi.
+- `place de "x" dans texte` donne la position du premier « x », ou 0.
+- `sans espaces de texte` retire les espaces et les retours à la ligne du début et de la fin.
+- `en nombre de texte` lit un nombre écrit (« 4,5 », « 4.5 », « 14 000 ») ; un texte qui n'en
+  est pas un est une erreur qui le dit.
+
+### Le JSON
+
+```humalis
+page "json" :
+    variable brut = "[12, 15, 9]"
+    calcul notes = lire json brut
+    calcul ecrit = en json de notes
+    titre "JSON"
+    texte "{nombre de notes} notes, réécrites : {ecrit}"
+```
+
+`lire json texte` donne la valeur (liste, fiche, texte, nombre, vrai ou faux, rien) ; un JSON mal
+écrit est une erreur qui le dit. `en json de valeur` écrit la valeur en JSON, les clés des fiches
+dans l'ordre alphabétique (le même texte sur toutes les cibles). Une accolade dans un texte
+Humalis est un emplacement (`{nom}`) : un JSON avec des accolades se lit plutôt dans un fichier.
+
+### Les dictionnaires
+
+Une fiche a des champs écrits d'avance ; un dictionnaire se remplit pendant l'exécution : une clé
+(un texte) donne une valeur.
+
+```humalis
+fonction compter avec mots :
+    variable compte = dictionnaire vide
+    pour chaque mot dans mots :
+        si compte a la cle mot :
+            changer valeur de mot dans compte par valeur de mot dans compte + 1
+        sinon :
+            changer valeur de mot dans compte par 1
+    rendre compte
+
+page "compte" :
+    calcul compte = compter(["pomme", "poire", "pomme"])
+    calcul fruits = cles de compte
+    titre "Compte"
+    pour chaque fruit dans fruits :
+        texte "{fruit} : {valeur de fruit dans compte}"
+```
+
+- `dictionnaire vide` en crée un ; `valeur de cle dans d` lit une valeur (rien si la clé n'y est
+  pas) ; `changer valeur de cle dans d par v` la change ; `si d a la cle k :` teste une clé.
+- `cles de d` donne les clés **dans l'ordre alphabétique**, le même sur toutes les cibles.
+- Comme une liste, un dictionnaire d'une fonction change sur place ; dans une page, il est remplacé,
+  pour que la page voie le changement. Une valeur lue dans du JSON se lit de la même façon.
 
 ### L'argent et le pluriel
 
@@ -5002,6 +5074,7 @@ Les autres étapes : `remplir champ "email" avec "…"`, `aller vers "panier"`,
 | `humalis lancer <fichier>` | fait tourner un fichier tout de suite, en mémoire, avec tous ses services, sans rien installer |
 | `humalis compile <fichier> --cible <cible> --sortie <dossier>` | produit le projet d'une cible |
 | `humalis compile <fichier> --cible web --composants <dossier>` | produit des composants React à importer ailleurs |
+| `humalis compile <fichier> --cible programme --sortie <dossier>` | produit un programme en ligne de commande (`programme.mjs`), depuis le bloc `programme :` |
 | `humalis compile <fichier> --cible serveur --sortie <dossier> --service <nom>` | dans un projet en services, ne produit que ce service |
 | `humalis verifier <fichier>` | affiche les erreurs et les avertissements |
 | `humalis verifier <fichier> --exigeant` | traite les avertissements d'accessibilité, de traduction et de publication comme des erreurs (avant une mise en ligne) |
@@ -5106,6 +5179,55 @@ déclaration, le plan du fichier et la mise en forme. Tous s'appuient sur
 | Zed | l'extension du dossier `editeur/zed` du dépôt GitHub de Humalis, avec *zed: install dev extension* |
 | Visual Studio 2022 et 2026 | l'extension « Humalis » de la marketplace Visual Studio |
 | Neovim, Helix, Emacs, Sublime Text | les réglages du dossier `editeur` du dépôt GitHub de Humalis |
+
+### Un programme en ligne de commande
+
+Un fichier peut aussi décrire un programme qu'on lance dans un terminal : le bloc `programme :`
+contient ses actions, faites une fois, du début à la fin.
+
+```humalis
+fonction compter avec mots :
+    variable compte = dictionnaire vide
+    pour chaque mot dans mots :
+        si mot est different de "" :
+            si compte a la cle mot :
+                changer valeur de mot dans compte par valeur de mot dans compte + 1
+            sinon :
+                changer valeur de mot dans compte par 1
+    rendre compte
+
+programme :
+    si arguments est vide :
+        afficher erreur "Donnez le fichier à lire."
+        quitter avec le code 2
+    calcul chemin = element 1 de arguments
+    lire le fichier chemin dans contenu
+    calcul compte = compter(decouper (minuscules de contenu) par " ")
+    pour chaque mot dans cles de compte :
+        afficher "{mot} : {valeur de mot dans compte}"
+    ecrire en json de compte dans le fichier "compte.json"
+    ajouter "lu : {chemin}" au fichier "journal.txt"
+```
+
+```sh
+humalis compile mots.humalis --cible programme --sortie mots
+node mots/programme.mjs texte.txt
+humalis lancer mots.humalis -- texte.txt     # tout de suite, sans rien écrire
+```
+
+- `afficher "…"` écrit une ligne dans le terminal ; `afficher erreur "…"`, sur la sortie d'erreur.
+- `arguments` est la liste des textes écrits après le nom du programme.
+- `lire le fichier chemin dans contenu` met le fichier entier, en texte, dans la variable ;
+  `ecrire texte dans le fichier chemin` le crée ou le remplace ; `ajouter texte au fichier chemin`
+  écrit à la fin, sur une nouvelle ligne.
+- `quitter avec le code 1` arrête le programme ; sans lui, le code est 0, et une erreur donne 1
+  avec son message.
+- `programme.mjs` ne dépend que de Node : pas de `npm install`. Avec
+  `node --enable-source-maps programme.mjs`, une erreur montre sa ligne Humalis.
+
+Un programme sait calculer (variables, conditions, boucles, fonctions, listes, texte, JSON,
+dictionnaires), afficher, lire et écrire des fichiers. Les pages, les requêtes et le serveur ne s'y
+écrivent pas encore : le compilateur le dit, avec la ligne.
 
 ---
 

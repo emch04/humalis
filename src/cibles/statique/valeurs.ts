@@ -12,6 +12,7 @@
 import { estCombine, type Valeur, type Test, type TypeValeur, type Action, type FonctionRI, type PartiesTexte } from '../../ri/types.js';
 import { camel, chaine } from '../web/noms.js';
 import { typeDe, dateEnCode, combiner, aParentheser, calculDeListe, operationDeListe, operationDeNombres, operationDeTexte, habillage } from '../web/valeurs.js';
+import { evaluerGeneraliste, operationGeneraliste, NOMS_GENERALISTE } from '../web/generaliste.js';
 import { formaterDate, formaterNombre, formaterArgent, formaterTaille, accorder, formaterDateLongue, formaterEnLettres, avecMajuscule, initialesDe } from '../format.js';
 
 /**
@@ -23,7 +24,9 @@ const PRIS = new Set([
   'document', 'window', 'location', 'history', 'navigator', 'console', 'self', 'top', 'parent', 'frames',
   'localStorage', 'sessionStorage', 'fetch', 'setTimeout', 'clearTimeout', 'addEventListener',
   'JSON', 'Math', 'Object', 'Array', 'String', 'Number', 'Boolean', 'Promise', 'Error', 'CSS',
-  'humalis', 'creer', 'demarrer', 'afficherMessage', 'retirerPremier', 'elementHumalis', 'avecElementHumalis', 'changerElementHumalis', 'copieHumalis', 'listeHumalis', 'racineHumalis', 'resteHumalis', 'quotientHumalis', 'formaterNombre', 'formaterDate', 'formaterArgent', 'formaterTaille', 'accorder', 'adresseDe', 'adresseDuLien', 'imageDuSite', 'themeAutomatique', 'dateDuJour', 'maintenant', 'decalerDate', 'joursEntre', 'formaterDepuis', 'formaterDateLongue', 'formaterEnLettres', 'avecMajuscule', 'initialesDe',
+  // Interdits comme noms de variable dans un module (le programme en ligne de commande), et les outils de Node qu'il emploie.
+  'arguments', 'eval', 'process', 'readFileSync', 'writeFileSync', 'appendFileSync',
+  'humalis', 'creer', 'demarrer', 'afficherMessage', 'retirerPremier', ...NOMS_GENERALISTE, 'elementHumalis', 'avecElementHumalis', 'changerElementHumalis', 'copieHumalis', 'listeHumalis', 'racineHumalis', 'resteHumalis', 'quotientHumalis', 'formaterNombre', 'formaterDate', 'formaterArgent', 'formaterTaille', 'accorder', 'adresseDe', 'adresseDuLien', 'imageDuSite', 'themeAutomatique', 'dateDuJour', 'maintenant', 'decalerDate', 'joursEntre', 'formaterDepuis', 'formaterDateLongue', 'formaterEnLettres', 'avecMajuscule', 'initialesDe',
   'lirePartage', 'garderPartage', 'lireMemoire', 'garderMemoire', 'serveur', 'utilisateur',
   'dessiner', 'relire', 'garder', 'auChargement', 'visibilite', 'textes', 'evenement', 'motDePasseSaisi',
 ]);
@@ -185,6 +188,8 @@ export function expressionJs(valeur: Valeur, contexte: ContexteJs): string {
     case 'listeRepetee':
     case 'operationNombre':
       return operationDeNombres(valeur, (v) => listeLue(v, contexte));
+    case 'generaliste':
+      return operationGeneraliste(valeur, (v) => listeLue(v, contexte));
     case 'champDonnee': {
       const facultatif = valeur.objet.type === 'variable' && contexte.facultatives?.has(valeur.objet.nom);
       return `${expressionJs(valeur.objet, contexte)}${facultatif ? '?.' : '.'}${camel(valeur.champ)}`;
@@ -450,6 +455,8 @@ export function evaluer(valeur: Valeur, env: Environnement): unknown {
       const liste = evaluer(valeur.liste, env);
       return Array.isArray(liste) ? liste.slice(0, Number(evaluer(valeur.nombre, env))) : [];
     }
+    case 'generaliste':
+      return evaluerGeneraliste(valeur.operation, valeur.arguments.map((a) => evaluer(a, env)));
     // Hors de la liste, par zéro, ou une racine négative : le HTML de départ n'en montre rien ; le script dira l'erreur.
     case 'element': {
       const liste = evaluer(valeur.liste, env);
@@ -624,6 +631,15 @@ function executer(actions: Action[], env: Environnement): Interruption | undefin
       case 'affectation': {
         const valeur = evaluer(action.valeur, env);
         // « changer element i de l par v » : hors de la liste, le HTML de départ ne calcule pas l'appel (le script dira l'erreur).
+        if (action.cle) {
+          const copie = evaluerGeneraliste('dictionnaireVide', []);
+          const lu = env.lire(action.nom);
+          if (lu === null || typeof lu !== 'object' || Array.isArray(lu)) return 'impossible';
+          Object.assign(copie as object, lu);
+          Object.defineProperty(copie, String(evaluer(action.cle, env)), { value: valeur, enumerable: true, writable: true, configurable: true });
+          env.changer(action.nom, copie);
+          break;
+        }
         if (action.position) {
           const liste = env.lire(action.nom);
           const position = Number(evaluer(action.position, env));

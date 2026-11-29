@@ -202,6 +202,121 @@ func intervalle(_ debut: Double, _ fin: Double) -> [Double] {
     return bas <= haut ? (bas...haut).map { Double($0) } : []
 }
 
+// ─── Le texte, le JSON et les dictionnaires ────────────────────────────────
+
+extension ValeurHumalis {
+    /** Comme JavaScript l'écrit : 3 (pas 3,0), un texte tel quel, une liste ou une fiche en JSON. */
+    var brutHumalis: String {
+        switch self {
+        case .rien: return ""
+        case .booleen(let v): return v ? "true" : "false"
+        case .nombre(let v): return v.rounded() == v && abs(v) < 1e15 ? String(Int64(v)) : String(v)
+        case .texte(let v): return v
+        case .liste, .fiche: return enJsonHumalis(self)
+        }
+    }
+}
+
+/** Un texte pour un message d'erreur : coupé s'il est long. */
+func extraitHumalis(_ texte: String) -> String {
+    texte.unicodeScalars.count > 40 ? String(String.UnicodeScalarView(texte.unicodeScalars.prefix(39))) + "…" : texte
+}
+
+/** « decouper t par "," » : les morceaux du texte ; par "" : chaque caractère. */
+func decouperHumalis(_ texte: String, _ separateur: String) -> [String] {
+    if separateur.isEmpty { return texte.unicodeScalars.map { String($0) } }
+    return texte.components(separatedBy: separateur)
+}
+
+/** « joindre l avec ", " » : les éléments, mis bout à bout. */
+func joindreHumalis(_ liste: [ValeurHumalis], _ separateur: String) -> String {
+    liste.map(\.brutHumalis).joined(separator: separateur)
+}
+
+/** « caractere 3 de t », « caracteres 2 a 5 de t » : les positions vont de 1 à la longueur du texte. */
+func caracteresHumalis(_ texte: String, _ debut: Double, _ fin: Double? = nil) -> String {
+    let lettres = Array(texte.unicodeScalars)
+    let mot = fin == nil ? "caractere \(ValeurHumalis.nombre(debut).brutHumalis)" : "caracteres \(ValeurHumalis.nombre(debut).brutHumalis) a \(ValeurHumalis.nombre(fin!).brutHumalis)"
+    for position in fin == nil ? [debut] : [debut, fin!] {
+        guard position.isFinite, position.rounded(.towardZero) == position, position >= 1, position <= Double(lettres.count) else {
+            let taille = lettres.isEmpty ? "le texte est vide" : "le texte a \(lettres.count) caractère\(lettres.count > 1 ? "s" : ""), de la position 1 à \(lettres.count)"
+            fatalError("« \(mot) de … » : \(position.rounded(.towardZero) == position ? taille : "la position est un nombre entier").")
+        }
+    }
+    let a = Int(debut) - 1
+    let b = fin.map { Int($0) } ?? Int(debut)
+    return b <= a ? "" : String(String.UnicodeScalarView(lettres[a..<b]))
+}
+
+/** « place de "x" dans t » : la position du premier « x », à partir de 1 ; 0 s'il n'y est pas. */
+func placeHumalis(_ cherche: String, _ texte: String) -> Double {
+    guard let ici = texte.range(of: cherche) else { return 0 }
+    return Double(texte[..<ici.lowerBound].unicodeScalars.count + 1)
+}
+
+/** « sans espaces de t ». */
+func sansEspacesHumalis(_ texte: String) -> String {
+    texte.trimmingCharacters(in: .whitespacesAndNewlines)
+}
+
+/** « en nombre de "4,5" » : la virgule ou le point, et les espaces des milliers, sont acceptés. */
+func enNombreHumalis(_ texte: String) -> Double {
+    var ecrit = texte.trimmingCharacters(in: .whitespacesAndNewlines).unicodeScalars.filter { !CharacterSet.whitespaces.contains($0) }.map { String($0) }.joined()
+    if let virgule = ecrit.range(of: ",") { ecrit.replaceSubrange(virgule, with: ".") }
+    guard let nombre = Double(ecrit), nombre.isFinite else { fatalError("« en nombre de » : « \(extraitHumalis(texte)) » n'est pas un nombre.") }
+    return nombre
+}
+
+/** « lire json t » : la valeur écrite en JSON. */
+func lireJsonHumalis(_ texte: String) -> ValeurHumalis {
+    guard let donnees = texte.data(using: .utf8), let valeur = try? JSONDecoder().decode(ValeurHumalis.self, from: donnees),
+          (try? JSONSerialization.jsonObject(with: donnees, options: [.fragmentsAllowed])) != nil else {
+        fatalError("« lire json » : ce texte n'est pas du JSON valide.")
+    }
+    return valeur
+}
+
+/** « en json de v » : la valeur écrite en JSON (les clés dans l'ordre alphabétique). */
+func enJsonHumalis(_ valeur: ValeurHumalis) -> String {
+    let encodeur = JSONEncoder()
+    encodeur.outputFormatting = [.sortedKeys, .withoutEscapingSlashes]
+    guard let donnees = try? encodeur.encode(valeur), let texte = String(data: donnees, encoding: .utf8) else { return "null" }
+    return texte
+}
+
+/** « dictionnaire vide ». */
+func dictionnaireHumalis() -> ValeurHumalis { .fiche([:]) }
+
+/** Les clés et valeurs d'un dictionnaire, sinon l'application s'arrête en disant comment en créer un. */
+func dictionnaireLuHumalis(_ valeur: ValeurHumalis, _ mot: String) -> [String: ValeurHumalis] {
+    guard case .fiche(let champs) = valeur else { fatalError("« \(mot) » lit un dictionnaire ; \(extraitHumalis(valeur.brutHumalis)) n'en est pas un (variable compte = dictionnaire vide).") }
+    return champs
+}
+
+/** « valeur de cle dans d » : rien si la clé n'y est pas. */
+func valeurDansHumalis(_ cle: ValeurHumalis, _ dictionnaire: ValeurHumalis) -> ValeurHumalis {
+    dictionnaireLuHumalis(dictionnaire, "valeur de … dans")[cle.brutHumalis] ?? .rien
+}
+
+/** « cles de d » : dans l'ordre alphabétique (le même sur toutes les cibles). */
+func clesHumalis(_ dictionnaire: ValeurHumalis) -> [String] {
+    dictionnaireLuHumalis(dictionnaire, "cles de").keys.sorted()
+}
+
+/** « d a la cle k ». */
+func aLaCleHumalis(_ cle: ValeurHumalis, _ dictionnaire: ValeurHumalis) -> Bool {
+    dictionnaireLuHumalis(dictionnaire, "a la cle")[cle.brutHumalis] != nil
+}
+
+/** « changer valeur de cle dans d par v ». */
+func changerValeurHumalis(_ dictionnaire: inout ValeurHumalis, _ cle: ValeurHumalis, _ valeur: ValeurHumalis) {
+    var champs = dictionnaireLuHumalis(dictionnaire, "changer valeur de … dans")
+    // La valeur lâche son dictionnaire avant le changement : Swift le change alors sur place.
+    dictionnaire = .rien
+    champs[cle.brutHumalis] = valeur
+    dictionnaire = .fiche(champs)
+}
+
 /** « pour chaque n de 1 a fin » dans une fonction : tous les entiers du début à la fin, sans plafond. */
 func tousLesEntiers(_ debut: Double, _ fin: Double) -> StrideThrough<Double> {
     guard debut.isFinite, fin.isFinite else { return stride(from: 1, through: 0, by: 1) }

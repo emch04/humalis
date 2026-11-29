@@ -72,6 +72,12 @@ export class EcrivainActions {
         const cible = this.variable(a.nom);
         if (!cible) return this.hote.refuser(`« changer ${a.nom} » : cette variable est inconnue ici`);
         // « changer element i de l par v » : sur place pour une liste de la fonction, sinon une nouvelle liste.
+        // « changer valeur de cle dans d par v » : sur place pour un dictionnaire de la fonction, sinon un nouveau dictionnaire.
+        if (a.cle) {
+          const surPlace = this.v.portee.enPlace?.has(a.nom);
+          e.ligne(`${cible} = ${surPlace ? 'changerValeurSurPlace' : 'avecValeurHumalis'}(${cible}, ${this.v.x(a.cle)}, ${this.v.x(a.valeur)})`);
+          return;
+        }
         if (a.position) {
           const surPlace = this.v.portee.enPlace?.has(a.nom);
           e.ligne(`${cible} = ${surPlace ? 'changerElementSurPlace' : 'avecElement'}(${cible}, ${this.v.x(a.position)}, ${this.v.x(a.valeur)})`);
@@ -374,6 +380,10 @@ export class EcrivainActions {
       case 'note':
         e.ligne(`HumalisNotes.noter(${chaineKotlin(lieuNote(a.ligne))}) { listOf(${a.valeurs.map((v) => `Triple(${chaineKotlin(v.libelle)}, ${this.v.x(v.valeur)}, ${v.titre ? 'true' : 'false'})`).join(', ')}) }`);
         return;
+      // L'analyse les refuse hors du bloc « programme : », qui n'a pas d'application.
+      case 'fichier':
+      case 'quitter':
+        return this.hote.refuser('« lire le fichier », « ecrire … dans le fichier » et « quitter » s\'écrivent dans un programme (--cible programme)');
       default: {
         // Une action ajoutée au langage doit être traitée ici : sinon le compilateur TypeScript s'arrête.
         const oubliee: never = a;

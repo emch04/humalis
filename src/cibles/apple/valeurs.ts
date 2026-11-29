@@ -392,6 +392,8 @@ export class Valeurs {
         const de = attendu?.genre === 'liste' ? attendu.de : this.expr(valeur.valeur).type;
         return { code: `listeHumalis(${this.nombre(valeur.nombre)}, ${this.vers(this.expr(valeur.valeur, de), de)})`, type: { genre: 'liste', de }, opt: false };
       }
+      case 'generaliste':
+        return this.generaliste(valeur);
       case 'operationNombre':
         return {
           code: valeur.operation === 'racine' ? `racineHumalis(${this.nombre(valeur.valeur)})` : `${valeur.operation}Humalis(${this.nombre(valeur.valeur)}, ${this.nombre(valeur.diviseur!)})`,
@@ -427,6 +429,39 @@ export class Valeurs {
         return { code: '(Apparence.commun.mode == .automatique)', type: BOOLEEN, opt: false };
       case 'rien':
         return { code: 'nil', type: attendu ?? INCONNU, opt: true };
+    }
+  }
+
+  /** Le texte, le JSON et les dictionnaires (bibliotheque.swift) ; un dictionnaire ou du JSON lu est une valeur souple. */
+  private generaliste(valeur: Extract<Valeur, { type: 'generaliste' }>): Expr {
+    const a = valeur.arguments;
+    const souple = (v: Valeur) => this.vers(this.expr(v), INCONNU);
+    const liste: TypeValeur = { genre: 'liste', de: TEXTE };
+    switch (valeur.operation) {
+      case 'decouper':
+        return { code: `decouperHumalis(${this.texte(a[0])}, ${this.texte(a[1])})`, type: liste, opt: false };
+      case 'joindre':
+        return { code: `joindreHumalis(${this.vers(this.listePresente(a[0]), { genre: 'liste', de: INCONNU })}, ${this.texte(a[1])})`, type: TEXTE, opt: false };
+      case 'caracteres':
+        return { code: `caracteresHumalis(${this.texte(a[0])}, ${this.nombre(a[1])}${a[2] ? `, ${this.nombre(a[2])}` : ''})`, type: TEXTE, opt: false };
+      case 'place':
+        return { code: `placeHumalis(${this.texte(a[0])}, ${this.texte(a[1])})`, type: NOMBRE, opt: false };
+      case 'sansEspaces':
+        return { code: `sansEspacesHumalis(${this.texte(a[0])})`, type: TEXTE, opt: false };
+      case 'enNombre':
+        return { code: `enNombreHumalis(${this.texte(a[0])})`, type: NOMBRE, opt: false };
+      case 'lireJson':
+        return { code: `lireJsonHumalis(${this.texte(a[0])})`, type: INCONNU, opt: false };
+      case 'enJson':
+        return { code: `enJsonHumalis(${souple(a[0])})`, type: TEXTE, opt: false };
+      case 'dictionnaireVide':
+        return { code: 'dictionnaireHumalis()', type: INCONNU, opt: false };
+      case 'valeurDans':
+        return { code: `valeurDansHumalis(${souple(a[0])}, ${souple(a[1])})`, type: INCONNU, opt: false };
+      case 'cles':
+        return { code: `clesHumalis(${souple(a[0])})`, type: liste, opt: false };
+      case 'aLaCle':
+        return { code: `aLaCleHumalis(${souple(a[0])}, ${souple(a[1])})`, type: BOOLEEN, opt: false };
     }
   }
 

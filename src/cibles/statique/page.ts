@@ -9,6 +9,7 @@ import { verificationsDuChamp, messageEnCode, messageFixeEnCode, libellesEnLangu
  * script doivent donner exactement la même page.
  */
 import { sousActions, listesChangeesSurPlace, estListeNeuve } from '../../ri/actions.js';
+import { changementDeCle, NOMS_GENERALISTE } from '../web/generaliste.js';
 import { colorerCodeHumalis } from '../commun/colorerCode.js';
 import { attributsFrappe } from '../commun/mouvement.js';
 import { repereSource } from '../commun/reperes.js';
@@ -826,6 +827,10 @@ ${prise}${code}}
         case 'affectation':
           if (action.position) {
             e.ligne(this.changementDePosition(action.nom, nomJs(action.nom), action.position, action.valeur));
+            break;
+          }
+          if (action.cle) {
+            e.ligne(changementDeCle(Boolean(this.contexte.enPlace?.has(action.nom)), nomJs(action.nom), expressionJs(action.cle, this.contexte), expressionJs(action.valeur, this.contexte)));
             break;
           }
           e.ligne(
@@ -1930,6 +1935,7 @@ const OUTILS_PAGE = [
   'fenetre',
   'confirmer',
   'retirerPremier',
+  ...NOMS_GENERALISTE,
   'elementHumalis',
   'avecElementHumalis',
   'changerElementHumalis',
@@ -2030,6 +2036,7 @@ export function modifiees(actions: Action[], noms = new Set<string>()): Set<stri
     if (a.type === 'affectation') noms.add(a.nom);
     if (a.type === 'ajout' || a.type === 'retrait') noms.add(a.liste);
     if (a.type === 'requete' && a.resultat !== undefined) noms.add(a.resultat);
+    if (a.type === 'fichier' && a.variable !== undefined) noms.add(a.variable);
     for (const liste of sousActions(a)) modifiees(liste, noms);
   }
   return noms;

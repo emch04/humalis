@@ -1,4 +1,5 @@
 import { SQLITE, SYNCHRO_SQLITE } from './sqlite.js';
+import { NOMS_GENERALISTE } from '../web/generaliste.js';
 import { MYSQL, SYNCHRO_MYSQL } from './mysql.js';
 import { EXPLOITATION_DOCUMENTS, EXPLOITATION_MYSQL } from './exploitation-bases.js';
 import { documentsTs, SYNCHRO_DOCUMENTS } from './documents.js';
@@ -30,7 +31,7 @@ import { CACHE } from './cache.js';
 import { codeApiExterne } from './api-externe.js';
 
 /** Les fonctions des valeurs du serveur (valeurs-serveur.ts), recopiées dans src/humalis/logique.ts. */
-const VALEURS_SERVEUR = ['operationTexteHumalis', 'remplacerHumalis', 'secoursHumalis', 'tableHumalis', 'horodatageHumalis', 'coupeHumalis', 'premierHumalis', 'premiersHumalis', 'compteHumalis', 'egalHumalis', 'adresseHumalis', 'intervalleHumalis', 'avantHumalis', 'elementHumalis', 'nombreHumalis'];
+const VALEURS_SERVEUR = ['operationTexteHumalis', 'remplacerHumalis', 'secoursHumalis', 'tableHumalis', 'horodatageHumalis', 'coupeHumalis', 'premierHumalis', 'premiersHumalis', 'compteHumalis', 'egalHumalis', 'adresseHumalis', 'intervalleHumalis', 'avantHumalis', 'elementHumalis', 'nombreHumalis', ...NOMS_GENERALISTE.filter((n) => !n.endsWith('ValeurHumalis'))];
 
 const avecApiExterne = (serveur: ServeurRI) =>
   employe(serveur, (i) => i.type === 'requeteExterne' || (i.type === 'pourChaque' && 'liste' in i) || /"genre":"(acces|filtre)"/.test(JSON.stringify(i)));

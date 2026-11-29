@@ -3,6 +3,7 @@
  * un site en HTML, CSS et JavaScript écrit en clair, sans framework ni
  * construction, qu'on dépose tel quel chez un hébergeur.
  */
+import { GENERALISTE_JS, NOMS_GENERALISTE } from '../web/generaliste.js';
 import { camel } from '../web/noms.js';
 import { gestesJs } from '../commun/gestes-web.js';
 import { codeAvantEnvoi, limitesDesRoutes } from '../serveur/bornes.js';
@@ -512,7 +513,9 @@ export const LISTES_JS = `  // ─── Les listes ─────────�
 
   /** Une liste reçue, recopiée avant d'être changée sur place : celle de l'appelant ne bouge pas. */
   function copieHumalis(liste) {
-    return Array.isArray(liste) ? liste.slice() : liste;
+    if (Array.isArray(liste)) return liste.slice();
+    // Un dictionnaire que la fonction change sur place : recopié lui aussi.
+    return liste !== null && typeof liste === 'object' ? { ...liste } : liste;
   }
 
   /** « liste de 10 fois 0 » : n fois la même valeur. */
@@ -608,6 +611,7 @@ function humalisJs(
     'cliquer',
     'focaliser',
     'retirerPremier',
+    ...NOMS_GENERALISTE,
     'elementHumalis',
     'avecElementHumalis',
     'changerElementHumalis',
@@ -931,7 +935,7 @@ ${interactions.fenetres ? '    // Une fenêtre fermée rend le focus à ce qui l
 ${ADRESSE_DU_LIEN_STATIQUE}
   /** Le chemin d'une image lu dans une variable ou les données : une adresse reste telle quelle, un chemin local part de la racine du site. */
 ${IMAGE_DU_SITE_STATIQUE}
-${MESSAGES_JS}${LISTES_JS}  // ─── Le format français (décision F1) ───────────────────────────────────
+${MESSAGES_JS}${LISTES_JS}${GENERALISTE_JS}  // ─── Le format français (décision F1) ───────────────────────────────────
 
 ${langues ? FORMAT_JS_LANGUES : FORMAT_JS}
 ${TAILLE_JS}

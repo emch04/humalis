@@ -4,6 +4,8 @@
  * Le serveur produit et la machine exécutent les mêmes fonctions : chacune se suffit à elle-même, pour être
  * recopiée telle quelle dans le projet produit (codeValeursServeur).
  */
+import { generalisteTs } from '../web/generaliste.js';
+
 type Lignes = [string | number, string | number | boolean][];
 
 /** Un texte : une liste se lit « a, b, c », une valeur absente est vide. */
@@ -138,5 +140,5 @@ export const intervalleHumalis: (debut: unknown, fin: unknown) => number[] = ${i
 export const avantHumalis: (valeur: unknown, repere: unknown) => string = ${avantHumalis.toString()};
 export const elementHumalis: (position: unknown, liste: unknown) => unknown = ${elementHumalis.toString()};
 export const nombreHumalis: (operation: string, valeur: unknown, diviseur?: unknown) => number = ${nombreHumalis.toString()};
-`;
+${generalisteTs()}`;
 }

@@ -1,0 +1,38 @@
+# Le texte, le JSON et les dictionnaires, dans une page et dans une fonction.
+
+fonction compter avec mots :
+    variable compte = dictionnaire vide
+    pour chaque mot dans mots :
+        si compte a la cle mot :
+            changer valeur de mot dans compte par valeur de mot dans compte + 1
+        sinon :
+            changer valeur de mot dans compte par 1
+    rendre compte
+
+page "accueil" :
+    titre "Textes et dictionnaires"
+    variable phrase = "  le chat et le chien  "
+    variable panier = dictionnaire vide
+    calcul propre = sans espaces de phrase
+    calcul mots = decouper propre par " "
+    calcul compte = compter(mots)
+    calcul differents = cles de compte
+    calcul initiale = caractere 1 de propre
+    calcul debut = caracteres 1 a 3 de propre
+    calcul rang = place de "chat" dans propre
+    calcul prix = en nombre de "4,5"
+    calcul notes = lire json "[12, 15, 9]"
+    calcul ecrit = en json de compte
+    calcul articles = cles de panier
+    texte "Mots : {joindre mots avec ", "}"
+    texte "{nombre de differents} mots différents : {joindre differents avec ", "}"
+    texte "« le » : {valeur de \"le\" dans compte} fois"
+    texte "{initiale}, {debut}, « chat » en position {rang}, prix {prix}"
+    texte "{nombre de notes} notes ; en JSON : {ecrit}"
+    texte "Panier : {en json de panier} ({nombre de articles} article)"
+    bouton "Ajouter un livre"
+    quand l'utilisateur clique sur "Ajouter un livre" :
+        si panier a la cle "livre" :
+            changer valeur de "livre" dans panier par valeur de "livre" dans panier + 1
+        sinon :
+            changer valeur de "livre" dans panier par 1

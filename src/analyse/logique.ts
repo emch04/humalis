@@ -261,6 +261,8 @@ class Traduction {
         return { genre: 'compte', liste: this.valeur(e.liste, portee) };
       case 'ElementDe':
         return { genre: 'element', position: this.valeur(e.position, portee), liste: this.valeur(e.liste, portee) };
+      case 'OperationGeneraliste':
+        return { genre: 'generaliste', operation: e.operation, arguments: e.arguments.map((a) => this.valeur(a, portee)) };
       case 'OperationNombre':
         return { genre: 'operationNombre', operation: e.operation, valeur: this.valeur(e.valeur, portee), ...(e.diviseur ? { diviseur: this.valeur(e.diviseur, portee) } : {}) };
       case 'Intervalle':

@@ -155,6 +155,11 @@ export class ExpressionsCs {
         return `V.ListeDeFois(${this.expr(v.nombre)}, ${this.expr(v.valeur)})`;
       case 'operationNombre':
         return v.operation === 'racine' ? `V.Racine(${this.expr(v.valeur)})` : `V.${v.operation === 'reste' ? 'Reste' : 'Quotient'}(${this.expr(v.valeur)}, ${this.expr(v.diviseur!)})`;
+      // Le texte, le JSON et les dictionnaires (Valeurs.cs).
+      case 'generaliste': {
+        const nom = { decouper: 'Decouper', joindre: 'Joindre', caracteres: 'Caracteres', place: 'Place', sansEspaces: 'SansEspaces', enNombre: 'EnNombre', lireJson: 'LireJson', enJson: 'EcrireJson', dictionnaireVide: 'Dictionnaire', valeurDans: 'ValeurDans', cles: 'Cles', aLaCle: 'ALaCle' }[v.operation];
+        return `V.${nom}(${v.arguments.map((a) => this.lue(a)).join(', ')})`;
+      }
       case 'operationTexte':
         return `V.${{ majuscules: 'Majuscules', minuscules: 'Minuscules', longueur: 'Longueur', initiales: 'Initiales' }[v.operation]}(${this.expr(v.valeur)})`;
       case 'remplacement':

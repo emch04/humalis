@@ -1,9 +1,10 @@
 #!/usr/bin/env node
+import { genererProgramme, verifierPourLeProgramme } from './cibles/programme/projet.js';
 import { lireDossiersMedias, mediasLocaux, type InfoMedia } from './ri/medias.js';
 import { dimensionsImage } from './image/entete.js';
-import { execFileSync } from 'node:child_process';
+import { execFileSync, spawnSync } from 'node:child_process';
 import { tmpdir } from 'node:os';
-import { existsSync, mkdirSync, readdirSync, readFileSync, renameSync, statSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { basename, dirname, join, relative, resolve } from 'node:path';
 import { activerReperes, appliquerLignesHumalis } from './cibles/lignes-humalis.js';
 import { compilerProjet, situer } from './fichiers.js';
@@ -48,6 +49,7 @@ const AIDE = `Utilisation :
   humalis formater <fichier.humalis> [--verifier]
   humalis developper [<fichier.humalis>] [--port <nombre>]
   humalis lancer [<fichier.humalis>] [--port <nombre>] [--ouvrir]
+  humalis lancer <programme.humalis> [-- <arguments du programme>…]
   humalis tester [<dossier-ou-fichier.test.humalis>] [--detail]
   humalis verifier <fichier.humalis> [--exigeant] [--ri] [--cible <cible>] [--json]
   humalis compile <fichier.humalis> --cible web --sortie <dossier> [--adresse https://…] [--exigeant]
@@ -57,6 +59,7 @@ const AIDE = `Utilisation :
   humalis compile <fichier.humalis> --cible android --sortie <dossier> [--serveur https://…] [--identifiant com.exemple.app] [--empreinte AA:BB:…] [--firebase google-services.json]
   humalis compile <fichier.humalis> --cible windows --sortie <dossier> [--serveur https://…] [--identifiant dev.exemple.app]
   humalis compile <fichier.humalis> --cible serveur --sortie <dossier> [--service <nom>]
+  humalis compile <fichier.humalis> --cible programme --sortie <dossier>
   humalis compile <fichier.humalis> --cible web [--moteur humalis|react] --sortie <dossier> [--adresse https://…] [--lire-serveur https://…]
   humalis compile <fichier.humalis> --cible statique --sortie <dossier> [--adresse https://…]
   humalis packs [--verifier <dossier>]
@@ -220,11 +223,11 @@ function compile(arguments_: string[]): number | Promise<number> {
     console.error('La cible « mobile » (Expo) a été retirée : compilez avec --cible apple pour iPhone, iPad et Mac, et --cible android pour Android.');
     return 2;
   }
-  if (cible !== 'web' && cible !== 'desktop' && cible !== 'apple' && cible !== 'android' && cible !== 'windows' && cible !== 'serveur' && cible !== 'statique') {
+  if (cible !== 'web' && cible !== 'desktop' && cible !== 'apple' && cible !== 'android' && cible !== 'windows' && cible !== 'serveur' && cible !== 'statique' && cible !== 'programme') {
     console.error(
       cible === undefined
-        ? 'Précisez la cible avec --cible web, --cible desktop, --cible apple, --cible android, --cible windows, --cible serveur ou --cible statique.'
-        : `La cible « ${cible} » n'existe pas encore. Cibles disponibles : web, statique, apple, android, windows, desktop, serveur.`,
+        ? 'Précisez la cible avec --cible web, --cible desktop, --cible apple, --cible android, --cible windows, --cible serveur, --cible statique ou --cible programme.'
+        : `La cible « ${cible} » n'existe pas encore. Cibles disponibles : web, statique, apple, android, windows, desktop, serveur, programme.`,
     );
     return 2;
   }
@@ -281,6 +284,7 @@ function compile(arguments_: string[]): number | Promise<number> {
     }
   }
 
+  if (cible === 'programme') return compileProgramme(application, chemin, sortie);
   if (cible === 'serveur') return compileServeur(application, chemin, sortie, option(arguments_, 'service'));
   if (cible === 'statique') return compileStatique(application, chemin, sortie, option(arguments_, 'adresse'));
   if (cible === 'desktop') return compileDesktop(application, chemin, sortie, option(arguments_, 'serveur'), option(arguments_, 'moteur') ?? moteurDuProjet(chemin));
@@ -857,6 +861,49 @@ function compileAndroid(application: Application, chemin: string, sortie: string
   return 0;
 }
 
+/** Un fichier qui a un bloc « programme : » et aucune page : « humalis lancer » le fait tourner au lieu d'ouvrir un site. */
+function estUnProgramme(chemin: string | undefined): boolean {
+  if (!chemin || !chemin.endsWith('.humalis') || !existsSync(chemin)) return false;
+  const source = readFileSync(chemin, 'utf8');
+  return /^programme\s*:/m.test(source) && !/^page\s/m.test(source);
+}
+
+/** « humalis lancer programme.humalis -- arguments » : compilé en mémoire, écrit dans un dossier temporaire, lancé par Node. */
+function lancerProgramme(chemin: string, args: string[]): number {
+  const source = lire(chemin);
+  if (source === undefined) return 2;
+  const resultat = compilerLeFichier(chemin, source);
+  afficherDiagnostics(resultat.diagnostics.filter((d) => d.gravite === 'erreur'));
+  if (!resultat.application || resultat.diagnostics.some((d) => d.gravite === 'erreur')) return 1;
+  const refus = verifierPourLeProgramme(resultat.application);
+  afficherDiagnostics(refus);
+  if (refus.length > 0) return 1;
+  const dossier = mkdtempSync(join(tmpdir(), 'humalis-programme-'));
+  const fichier = join(dossier, 'programme.mjs');
+  writeFileSync(fichier, genererProgramme(resultat.application, { nom: basename(chemin, '.humalis'), source: basename(chemin) }).get('programme.mjs')!);
+  try {
+    return spawnSync(process.execPath, [fichier, ...args], { stdio: 'inherit' }).status ?? 1;
+  } finally {
+    rmSync(dossier, { recursive: true, force: true });
+  }
+}
+
+/** « --cible programme » : le bloc « programme : », en un programme Node en ligne de commande (programme.mjs). */
+function compileProgramme(application: Application, chemin: string, sortie: string): number {
+  const refus = verifierPourLeProgramme(application);
+  afficherDiagnostics(refus);
+  if (refus.some((d) => d.gravite === 'erreur')) {
+    console.error('\nLe programme en ligne de commande ne peut pas être produit : rien n\'a été écrit.');
+    return 1;
+  }
+  const nom = basename(chemin).replace(/\.humalis$/, '');
+  const fichiers = genererProgramme(application, { nom, source: basename(chemin) });
+  ecrire(sortie, fichiers);
+  console.error(`Programme écrit dans « ${sortie} » (${fichiers.size} fichiers).`);
+  console.error(`Pour le lancer : node ${join(sortie, 'programme.mjs')}`);
+  return 0;
+}
+
 function compileStatique(application: Application, chemin: string, sortie: string, adresse?: string): number {
   if (application.ecrans.length === 0) {
     console.error(`Le fichier ${basename(chemin)} ne contient aucune page : rien n'a été écrit.`);
@@ -1134,6 +1181,10 @@ if (reponse !== undefined) {
     try { process.exitCode = await developper(fichiers[0] ?? trouverPrincipal(process.cwd()), port); }
     catch (erreur) { console.error((erreur as Error).message); process.exitCode = 1; }
   }
+} else if (argumentsCli[0] === 'lancer' && estUnProgramme(argumentsCli[1])) {
+  // « programme : » sans page : le programme tourne tout de suite, avec ce qui suit « -- » pour arguments.
+  const separation = argumentsCli.indexOf('--');
+  process.exitCode = lancerProgramme(argumentsCli[1], separation < 0 ? [] : argumentsCli.slice(separation + 1));
 } else if (argumentsCli[0] === 'lancer') {
   const autres = argumentsCli.slice(1);
   const valeurPort = option(autres, 'port');

@@ -383,6 +383,10 @@ export class EcrivainActions {
         e.ligne(`HumalisNotes.noter(${chaineSwift(lieuNote(a.ligne))}, [${valeurs.join(', ')}])`);
         return;
       }
+      case 'fichier':
+      case 'quitter':
+        // L'analyse les refuse hors du bloc « programme : », qui n'a pas d'application.
+        return this.hote.refuser(this.hote.ligne, '« lire le fichier », « ecrire … dans le fichier » et « quitter » s\'écrivent dans un programme (--cible programme)');
       default: {
         // Une action ajoutée au langage doit être traitée ici : sinon le compilateur TypeScript s'arrête.
         const oubliee: never = a;
@@ -418,6 +422,12 @@ export class EcrivainActions {
     const cible = this.variable(a.nom);
     if (!cible) return this.hote.refuser(this.hote.ligne, `« changer ${a.nom} » : cette variable est inconnue ici`);
     // « changer element i de l par v » : la liste change à cette position (hors de la liste, l'application s'arrête en le disant).
+    // « changer valeur de cle dans d par v » : un dictionnaire, valeur souple (bibliotheque.swift).
+    if (a.cle) {
+      if (cible.type.genre !== 'inconnu' || cible.opt) return this.hote.refuser(this.hote.ligne, `« changer valeur de … dans ${a.nom} » : cette variable n'est pas un dictionnaire`);
+      e.ligne(`changerValeurHumalis(&${cible.code}, ${this.v.vers(this.x(a.cle), { genre: 'inconnu' })}, ${this.v.vers(this.x(a.valeur), { genre: 'inconnu' })})`);
+      return;
+    }
     if (a.position) {
       // Une valeur souple (un paramètre que rien n'appelle avec une liste typée) : la variante de bibliotheque.swift.
       if (cible.type.genre === 'inconnu' && !cible.opt) {

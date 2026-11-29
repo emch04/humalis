@@ -97,5 +97,7 @@ export function deplierFonctionsActions(programme: Programme): string[] {
     const fonctions = new Map([...enHaut, ...locales.map((f): [string, DefinitionFonction] => [f.nom, f])]);
     lieu.corps = deplier(lieu.corps.filter((i) => i.type !== 'Fonction'), fonctions, []);
   }
+  // « programme : » appelle aussi les fonctions d'actions écrites en haut du fichier.
+  if (programme.programme) programme.programme.corps = deplier(programme.programme.corps, enHaut, []);
   return [...noms];
 }

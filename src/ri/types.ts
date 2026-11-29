@@ -1,4 +1,4 @@
-import type { BornesChamp, DonneeLocaleOptions } from '../parser/ast.js';
+import type { BornesChamp, DonneeLocaleOptions, OperationGeneralisteNom } from '../parser/ast.js';
 import type { IconeDessinee } from '../icones-svg.js';
 /**
  * La représentation intermédiaire (RI) : un arbre neutre, sans aucun mot
@@ -55,6 +55,8 @@ export interface Application {
   sources: SourceRI[];
   /** Les fonctions écrites en haut du fichier (décision L2) : des calculs réutilisables. */
   fonctions: FonctionRI[];
+  /** « programme : » : ce que fait le programme en ligne de commande (cible « programme »). « arguments » y est une variable. */
+  programme?: { corps: Action[]; ligne: number };
   /** Le bloc « theme : » (absent si le programme n'en a pas). */
   theme?: ThemeRI;
   /** Le bloc « site : » : la déclaration « je publie » (absent sinon, et rien ne change). */
@@ -226,7 +228,9 @@ export type ValeurServeurRI =
   /** « element 3 de reponse.liste » : l'élément à cette position (la première est 1). */
   | { genre: 'element'; position: ValeurServeurRI; liste: ValeurServeurRI }
   /** « racine de x », « reste de a par b », « quotient de a par b ». */
-  | { genre: 'operationNombre'; operation: 'racine' | 'reste' | 'quotient'; valeur: ValeurServeurRI; diviseur?: ValeurServeurRI };
+  | { genre: 'operationNombre'; operation: 'racine' | 'reste' | 'quotient'; valeur: ValeurServeurRI; diviseur?: ValeurServeurRI }
+  /** Le texte, le JSON et la lecture d'un dictionnaire (« decouper … par … », « lire json … », « valeur de … dans … »…). */
+  | { genre: 'generaliste'; operation: OperationGeneralisteNom; arguments: ValeurServeurRI[] };
 
 export interface FiltreServeurRI {
   champ: string;
@@ -967,7 +971,11 @@ type ActionSeule =
   /** « rendre … » : la valeur d'une fonction. */
   | { type: 'rendre'; valeur: Valeur }
   /** `champs` : « changer client.adresse.rue par … », le chemin dans la fiche ; `position` : « changer element i de nombres par … ». */
-  | { type: 'affectation'; nom: string; champs?: string[]; position?: Valeur; valeur: Valeur }
+  | { type: 'affectation'; nom: string; champs?: string[]; position?: Valeur; cle?: Valeur; valeur: Valeur }
+  /** Dans un programme : lire un fichier dans une variable, écrire ou ajouter un texte dans un fichier. */
+  | { type: 'fichier'; operation: 'lire' | 'ecrire' | 'ajouter'; chemin: Valeur; valeur?: Valeur; variable?: string }
+  /** Dans un programme : « quitter avec le code 1 ». */
+  | { type: 'quitter'; code: Valeur }
   | { type: 'locale'; nom: string; typeValeur: TypeValeur; valeur: Valeur }
   | {
       type: 'requete';
@@ -1166,6 +1174,8 @@ export type Valeur =
   | { type: 'listeRepetee'; nombre: Valeur; valeur: Valeur }
   /** « racine de x » ; « reste de a par b » (le signe suit a) ; « quotient de a par b » (la division entière, vers zéro). */
   | { type: 'operationNombre'; operation: 'racine' | 'reste' | 'quotient'; valeur: Valeur; diviseur?: Valeur }
+  /** Le texte, le JSON et les dictionnaires : les arguments sont décrits avec `OperationGeneraliste` (src/parser/ast.ts). */
+  | { type: 'generaliste'; operation: OperationGeneralisteNom; arguments: Valeur[] }
   /** « p.prix » : le champ d'une donnée du serveur. */
   | { type: 'champDonnee'; objet: Valeur; champ: string }
   /** « utilisateur est connecte » (ou « admin ») : vrai ou faux, selon la session. */
