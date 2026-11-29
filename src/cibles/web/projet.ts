@@ -2387,7 +2387,8 @@ function positionRefusee(position: number, liste: unknown): string {
 
 /** « element 3 de nombres » : l'élément à cette position (la première est 1) ; hors de la liste, une erreur qui le dit. */
 export function elementHumalis<T = any>(position: number, liste: T[]): T {
-  if (Number.isInteger(position) && position >= 1 && position <= liste?.length) return liste[position - 1];
+  const i = position - 1;
+  if (typeof position === 'number' && (i | 0) === i && i >= 0 && liste != null && i < liste.length) return liste[i];
   throw new RangeError(positionRefusee(position, liste));
 }
 

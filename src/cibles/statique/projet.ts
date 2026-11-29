@@ -503,7 +503,9 @@ export const LISTES_JS = `  // ─── Les listes ─────────�
 
   /** « element 3 de nombres » : l'élément à cette position (la première est 1) ; hors de la liste, une erreur qui le dit. */
   function elementHumalis(position, liste) {
-    if (Number.isInteger(position) && position >= 1 && position <= liste?.length) return liste[position - 1];
+    // Une seule soustraction et des comparaisons entières : la boucle la plus chargée reste rapide.
+    const i = position - 1;
+    if (typeof position === 'number' && (i | 0) === i && i >= 0 && liste != null && i < liste.length) return liste[i];
     throw new RangeError(positionRefusee(position, liste));
   }
 
@@ -517,8 +519,9 @@ export const LISTES_JS = `  // ─── Les listes ─────────�
 
   /** « changer element 3 de nombres par v » dans une fonction : la liste de la fonction change sur place. */
   function changerElementHumalis(liste, position, valeur) {
-    if (!(Number.isInteger(position) && position >= 1 && position <= liste?.length)) throw new RangeError(positionRefusee(position, liste));
-    liste[position - 1] = valeur;
+    const i = position - 1;
+    if (typeof position === 'number' && (i | 0) === i && i >= 0 && liste != null && i < liste.length) liste[i] = valeur;
+    else throw new RangeError(positionRefusee(position, liste));
   }
 
   /** Une liste reçue, recopiée avant d'être changée sur place : celle de l'appelant ne bouge pas. */

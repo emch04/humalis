@@ -249,6 +249,26 @@ vaut `rien`. Elle n'est pas gardée. Sans aucune vérification, le tri fusion pr
 au lieu de 232 : l'écart restant vient bien des vérifications, et seule une analyse des bornes des boucles
 `tant que` le comblerait.
 
+### La vérification des positions, allégée (30 novembre 2026)
+
+`element i de l` et `changer element i de l par v` vérifient toujours la position (un entier, de 1 à la
+taille de la liste), avec la même erreur en français. La vérification ne fait plus qu'une soustraction et
+des comparaisons entières (`(i | 0) === i`), au lieu de `Number.isInteger` et d'un chaînage optionnel.
+
+Mesuré sur le tri fusion du banc, avec un petit script à part (`node mesurer.mjs`, médiane de 7 passages,
+mêmes données que le banc), sur la même machine :
+
+| Éléments | Avant | Après | JavaScript écrit à la main |
+|---:|---:|---:|---:|
+| 1 million | 283 ms | 253 ms | 162 ms |
+| 10 millions | 3 678 ms | 3 435 ms | 1 875 ms |
+
+Le gain est d'environ 10 %. L'écart avec le JavaScript écrit à la main reste d'environ 1,6 à 1,8 fois :
+c'est le prix des vérifications de position dans la boucle la plus chargée. Une variante qui lit la case
+et ne vérifie que si elle est vide n'a pas fait mieux de façon constante (260 ms et 3 056 ms), et
+accepterait une position écrite en texte : elle n'est pas gardée. Le banc complet n'a pas été relancé
+pour cette mesure.
+
 ## Méthode
 
 - **Machine** : Mac mini, Apple M4 (10 cœurs), 16 Go, macOS 27.3, sur secteur ; les autres sessions au repos.

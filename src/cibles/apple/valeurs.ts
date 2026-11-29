@@ -521,7 +521,7 @@ export class Valeurs {
       case 'jourDeLaSemaine':
         return { code: this.outil('jourDeLaSemaineHumalis', this.texte(a[0])), type: TEXTE, opt: false };
       case 'correspond':
-        return { code: this.outil('correspondHumalis', `${this.texte(a[0])}, ${this.texte(a[1])}`), type: BOOLEEN, opt: false };
+        return { code: this.outil('correspondAuMotifHumalis', `${this.texte(a[0])}, ${this.texte(a[1])}`), type: BOOLEEN, opt: false };
       case 'trouverMotif':
         return { code: this.outil('trouverMotifHumalis', `${this.texte(a[0])}, ${this.texte(a[1])}`), type: liste, opt: false };
       case 'remplacerMotif':
