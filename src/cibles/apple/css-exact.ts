@@ -882,7 +882,8 @@ export class CssExact {
     // La barre latérale : la coquille la met à côté de la page ; son placement (« position: fixed ») n'y sert pas.
     if (b.tag === 'header' && b.classes.has('humalis-barre-laterale')) for (const k of ['ab', 'to', 'ri', 'bo', 'le', 'z'] as const) delete r.style[k];
     // Dans Chrome et Safari, le contenu d'un <button> est centré en hauteur dans sa boîte, sauf en flex ou en grille.
-    if (b.tag === 'button' && r.style.d !== 'flex' && r.style.d !== 'grid' && r.style.d !== 'none') r.style.cv = true;
+    // Le texte d'une saisie d'une ligne aussi.
+    if ((b.tag === 'button' || b.tag === 'input') && r.style.d !== 'flex' && r.style.d !== 'grid' && r.style.d !== 'none') r.style.cv = true;
     return r;
   }
 

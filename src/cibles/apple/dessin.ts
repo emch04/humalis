@@ -1138,15 +1138,21 @@ struct SaisieDessineeHumalis: View {
     }
 
     @Environment(\.echelleHumalis) private var z
+    @FocusState private var actif: Bool
 
     var body: some View {
         BoiteHumalis(s) {
             // Comme une saisie du navigateur : exactement ses lignes de « line-height », pas la hauteur du système.
             saisie
                 .textFieldStyle(.plain)
+                .focused($actif)
                 .modifier(StyleTexteHumalis(s))
                 .frame(height: hauteurLigneHumalis(s, z) * CGFloat(lignes))
         }
+        // Comme dans le navigateur : toucher la boîte, même hors de la ligne de texte, y met le curseur. Un geste
+        // simultané laisse au champ les siens (le menu Coller, la loupe, la sélection).
+        .contentShape(Rectangle())
+        .simultaneousGesture(TapGesture().onEnded { actif = true })
         .itemHumalis(s)
     }
 }
