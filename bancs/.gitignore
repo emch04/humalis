@@ -1,0 +1,3 @@
+# Tout ce qui se reconstruit : données, programmes compilés, outils locaux
+.construit/
+.outils/

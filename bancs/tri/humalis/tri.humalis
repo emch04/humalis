@@ -1,0 +1,64 @@
+# Le banc de tri. « tri_standard » : le tri que le langage donne tout fait.
+# « tri_fusion » : le même tri fusion ascendant que dans les autres langages ;
+# chaque tour fusionne des morceaux de largeur 1, 2, 4… de « source » vers
+# « but », puis de « but » vers « source » (deux passes, sans échanger les listes).
+
+fonction tri_standard avec nombres :
+    rendre trier nombres
+
+fonction tri_fusion avec nombres :
+    variable n = nombre de nombres
+    variable source = nombres
+    variable but = liste de n fois 0
+    variable largeur = 1
+    tant que largeur est inferieur a n :
+        # Passe 1 : source → but.
+        variable debut = 1
+        tant que debut est inferieur ou egal a n :
+            variable milieu = debut + largeur
+            si milieu est superieur a n + 1 :
+                changer milieu par n + 1
+            variable fin = debut + 2 * largeur
+            si fin est superieur a n + 1 :
+                changer fin par n + 1
+            variable i = debut
+            variable j = milieu
+            variable k = debut
+            tant que k est inferieur a fin :
+                si j est superieur ou egal a fin ou (i est inferieur a milieu et element i de source est inferieur ou egal a element j de source) :
+                    changer element k de but par element i de source
+                    changer i par i + 1
+                sinon :
+                    changer element k de but par element j de source
+                    changer j par j + 1
+                changer k par k + 1
+            changer debut par fin
+        changer largeur par largeur * 2
+        si largeur est superieur ou egal a n :
+            rendre but
+        # Passe 2 : but → source.
+        changer debut par 1
+        tant que debut est inferieur ou egal a n :
+            variable milieu = debut + largeur
+            si milieu est superieur a n + 1 :
+                changer milieu par n + 1
+            variable fin = debut + 2 * largeur
+            si fin est superieur a n + 1 :
+                changer fin par n + 1
+            variable i = debut
+            variable j = milieu
+            variable k = debut
+            tant que k est inferieur a fin :
+                si j est superieur ou egal a fin ou (i est inferieur a milieu et element i de but est inferieur ou egal a element j de but) :
+                    changer element k de source par element i de but
+                    changer i par i + 1
+                sinon :
+                    changer element k de source par element j de but
+                    changer j par j + 1
+                changer k par k + 1
+            changer debut par fin
+        changer largeur par largeur * 2
+    rendre source
+
+page "accueil" :
+    titre "Banc de tri"

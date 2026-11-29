@@ -1,0 +1,12 @@
+# Le banc HTTP : une route JSON qui rend une seule fiche, lisible par tout le monde.
+serveur "salut" :
+    donnee message :
+        texte : texte
+    route "messages" :
+        tout le monde peut lire message
+        seul admin peut modifier message
+    donnees de depart pour message :
+        texte "Bonjour"
+
+page "accueil" :
+    titre "Salut"
