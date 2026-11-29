@@ -689,6 +689,9 @@ ${prise}${code}}
   /** Dans une fonction écrite en haut du fichier : « pour chaque n de 1 a … » n'a pas de plafond, et ses listes changent sur place. */
   protected dansFonctionGlobale = false;
 
+  /** Les requêtes lèvent leur erreur elles-mêmes (le programme) : « essayer » est alors un « try » ordinaire. */
+  protected requetesDirectes = false;
+
   /** Les erreurs que « essayer » ne garde pas pour lui (le programme : « quitter avec le code »). */
   protected erreursARelancer(): string | undefined {
     return undefined;
@@ -755,6 +758,15 @@ ${prise}${code}}
         // « refuser "…" » : une erreur ; « essayer … si erreur » lit son message dans « raison ».
         case 'refus':
           e.ligne(`throw new Error(String(${x(action.message)}));`);
+          break;
+        case 'attente':
+          e.ligne(`await attendreHumalis(${action.millisecondes === 1 ? x(action.duree) : `(${x(action.duree)}) * ${action.millisecondes}`});`);
+          break;
+        // « en meme temps : » : chaque action dans sa fonction, lancées ensemble ; la suite attend la dernière.
+        case 'enMemeTemps':
+          e.bloc('await Promise.all([', () => {
+            for (const sous of action.corps) e.bloc('(async () => {', () => this.ecrireActions(e, [sous], locales, modifiees), '})(),');
+          }, ']);');
           break;
         case 'message': {
           // « pendant 10 secondes », « sans disparaitre » ; « avec action "Annuler" : » est un bouton du message.
@@ -927,7 +939,7 @@ ${prise}${code}}
           const requetes = contientAppelServeur(action.corps);
           // Dans une fonction ou un programme (code sans « await ») : un « try » ordinaire, où « rendre », « arreter »
           // et « passer au suivant » gardent leur sens.
-          if (this.dansFonctionGlobale && !requetes) {
+          if (this.dansFonctionGlobale && (!requetes || this.requetesDirectes)) {
             e.bloc('try {', () => {
               const dansEssaiAvant = this.dansUnEssai;
               this.dansUnEssai = true;

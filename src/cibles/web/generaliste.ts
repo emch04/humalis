@@ -26,7 +26,7 @@ const OUTILS = {
 } as const satisfies Record<Generaliste['operation'], string>;
 
 /** Les outils des dictionnaires changés : une copie (dans une page) ou sur place (dans une fonction, une liste à elle). */
-export const NOMS_GENERALISTE = [...Object.values(OUTILS), 'avecValeurHumalis', 'changerValeurHumalis', 'appelerHumalis', 'transformerHumalis', 'filtrerHumalis', 'trierAvecHumalis', 'cumulerHumalis'];
+export const NOMS_GENERALISTE = [...Object.values(OUTILS), 'avecValeurHumalis', 'changerValeurHumalis', 'attendreHumalis', 'appelerHumalis', 'transformerHumalis', 'filtrerHumalis', 'trierAvecHumalis', 'cumulerHumalis'];
 
 type ListeAvecFonction = Extract<Valeur, { type: 'listeAvecFonction' }>;
 
@@ -54,6 +54,14 @@ export function appelDeValeurJs(nom: string, f: string, args: string[]): string 
 /** « (n donne n * 2) » : une fonction fléchée. */
 export function fonctionAnonymeJs(parametres: string[], corps: string): string {
   return `((${parametres.join(', ')}) => ${corps.startsWith('{') ? `(${corps})` : corps})`;
+}
+
+/** Les mêmes listes, calculées tout de suite (le serveur en mémoire de « humalis lancer ») : une erreur est levée. */
+export function appliquerListeAvecFonction(operation: ListeAvecFonction['operation'], liste: unknown, f: unknown, depart: unknown, decroissant: boolean): unknown {
+  const outils = OUTILS_EVALUES() as Record<string, (...a: unknown[]) => unknown>;
+  if (operation === 'cumuler') return outils.cumulerHumalis!(liste, f, depart);
+  if (operation === 'trier') return outils.trierAvecHumalis!(liste, f, decroissant);
+  return outils[`${operation}Humalis`]!(liste, f);
 }
 
 /**
@@ -208,6 +216,13 @@ export const GENERALISTE_JS = `  // ─── Le texte, le JSON et les dictionna
   /** « changer valeur de cle dans d par v » dans une fonction : son propre dictionnaire change sur place. */
   function changerValeurHumalis(dictionnaire, cle, valeur) {
     Object.defineProperty(dictionnaireLuHumalis(dictionnaire, 'changer valeur de … dans'), String(cle), { value: valeur, enumerable: true, writable: true, configurable: true });
+  }
+
+  /** « attendre 2 secondes » : la suite reprend après cette durée (en millisecondes). */
+  function attendreHumalis(duree) {
+    const ms = Number(duree);
+    if (!Number.isFinite(ms) || ms < 0) throw new RangeError(\`« attendre » : la durée est un nombre positif ; \${extraitHumalis(duree)} n'en est pas un.\`);
+    return new Promise((fini) => setTimeout(fini, ms));
   }
 
   // ─── Les fonctions passées comme valeurs ─────────────────────────────────

@@ -10,6 +10,7 @@ export function sousActions(action: Action): Action[][] {
     case 'requete':
       return action.suite ? [action.suite] : [];
     case 'optimiste':
+    case 'enMemeTemps':
       return [action.corps];
     case 'essayer':
       return [action.corps, action.siErreur];
@@ -61,7 +62,8 @@ export function estListeNeuve(valeur: Valeur): boolean {
 
 /**
  * Vrai si ces actions peuvent lever une erreur qui sort d'elles : « refuser » hors d'un « essayer », l'appel d'une
- * fonction passée comme valeur, ou l'appel d'une fonction qui lève elle-même (`leve`). Le corps d'un « essayer » est
+ * fonction passée comme valeur, l'appel d'une fonction qui lève elle-même (`leve`), ou un calcul qui peut échouer
+ * (une position hors de la liste, une division par zéro…). Le corps d'un « essayer » est
  * rattrapé ; son « si erreur » ne l'est pas. Swift en a besoin : une fonction qui lève s'y déclare « throws ».
  */
 export function actionsQuiLevent(actions: Action[], leve: (nom: string) => boolean): boolean {
@@ -82,6 +84,18 @@ export function actionsQuiLevent(actions: Action[], leve: (nom: string) => boole
         if (f?.type === 'variable' || (f?.type === 'fonctionNommee' && leve(String(f.nom)))) return true;
         break;
       }
+      // Ce qui peut échouer en chemin : une position hors de la liste, une division par zéro, un texte qui n'est pas un
+      // nombre, une valeur qui n'est pas un dictionnaire…
+      case 'element':
+      case 'listeRepetee':
+      case 'operationNombre':
+        return true;
+      case 'generaliste':
+        if (['caracteres', 'enNombre', 'lireJson', 'valeurDans', 'cles', 'aLaCle'].includes(String(o.operation))) return true;
+        break;
+      case 'affectation':
+        if (o.position !== undefined || o.cle !== undefined) return true;
+        break;
     }
     return Object.values(o).some(dans);
   };

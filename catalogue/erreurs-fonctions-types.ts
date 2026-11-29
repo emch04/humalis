@@ -18,6 +18,9 @@ const calcul = (avant: string[], lignes: string[], affiche = '{x}') => [...avant
 /** Un programme dont le corps est `lignes`, après ces déclarations. */
 const programme = (avant: string[], lignes: string[]) => [...avant, ...(avant.length ? [''] : []), 'programme :', ...lignes.map((l) => `    ${l}`)].join('\n');
 
+/** Un serveur dont la tâche de chaque jour fait `lignes`. */
+const serveurAvec = (lignes: string[]) => ['serveur "mots" :', '    donnee mot :', '        texte : texte', '    route "mots" :', '        tout le monde peut lire mot', '        seul admin peut modifier mot', '    tous les jours a 4 h :', ...lignes.map((l) => `        ${l}`), '        creer mot avec texte = "fini"', '', 'page "accueil" :', '    titre "Accueil"'].join('\n');
+
 export const ENTREES_ERREURS_FONCTIONS_TYPES: EntreeErreur[] = [
   // ─── Les types écrits ─────────────────────────────────────────────────────
   e('type-ecrit-manquant', 'grammaire', 'Une parenthèse sans type',
@@ -152,6 +155,65 @@ export const ENTREES_ERREURS_FONCTIONS_TYPES: EntreeErreur[] = [
     'Ajoutez « depuis » et la valeur de départ.',
     programme([], ['variable x = cumuler [1, 2] avec (somme et n donne somme + n)']), programme([], ['variable x = cumuler [1, 2] avec (somme et n donne somme + n) depuis 0']),
     '« depuis » suivi de la valeur de départ du cumul'),
+
+  // ─── Sur le serveur ────────────────────────────────────────────────────────
+  e('serveur-fonction-par-son-nom', 'sens', 'Une fonction passée par son nom sur le serveur',
+    'Le serveur n\'a pas les fonctions écrites en haut du fichier : la fonction donnée à « transformer », « filtrer », « trier … avec » ou « cumuler » s\'y écrit sur place.',
+    'Écrivez la fonction entre parenthèses : (n donne n * 2).',
+    serveurAvec(['calcul liste = transformer [1, 2] avec double']), serveurAvec(['calcul liste = transformer [1, 2] avec (n donne n * 2)']),
+    'sur le serveur, la fonction s\'écrit sur place'),
+  e('serveur-parcours-nombre-de-valeurs', 'sens', 'Une fonction du serveur qui ne reçoit pas le bon nombre de valeurs',
+    '« transformer », « filtrer » et « trier … avec » donnent un élément à la fonction ; « cumuler » lui donne le cumul, puis l\'élément.',
+    'Écrivez deux noms pour « cumuler » : (somme et n donne somme + n).',
+    serveurAvec(['calcul total = cumuler [1, 2] avec (n donne n) depuis 0']), serveurAvec(['calcul total = cumuler [1, 2] avec (somme et n donne somme + n) depuis 0']),
+    'celle-ci en reçoit 1'),
+
+  // ─── Attendre, en même temps, le système ──────────────────────────────────
+  e('attendre-hors-evenement', 'sens', '« attendre » au milieu de la page',
+    '« attendre » et « en meme temps » font patienter une action : ils s\'écrivent dans un événement ou un programme.',
+    'Écrivez-les dans un événement (quand l\'utilisateur clique sur …).',
+    calcul([], ['variable x = 1', 'attendre 2 secondes']), calcul([], ['variable x = 1']),
+    '« attendre » ne s\'utilise que dans un événement'),
+  e('attendre-dans-une-fonction', 'sens', '« attendre » dans une fonction',
+    'Une fonction calcule une valeur tout de suite : elle n\'attend pas.',
+    'Écrivez « attendre » dans l\'événement ou le programme qui appelle la fonction.',
+    programme(['fonction lente avec n :\n    attendre 1 seconde\n    rendre n'], ['afficher lente(1)']), programme(['fonction lente avec n :\n    rendre n'], ['attendre 1 seconde', 'afficher lente(1)']),
+    'une fonction calcule une valeur sans attendre'),
+  e('attendre-duree-nombre', 'sens', 'Une durée qui n\'est pas un nombre',
+    '« attendre » attend une durée : un nombre suivi de son unité (secondes, minutes…).',
+    'Donnez un nombre : attendre 2 secondes.',
+    programme([], ['variable duree = "deux"', 'attendre duree secondes']), programme([], ['variable duree = 2', 'attendre duree secondes']),
+    '« attendre » attend une durée en nombre'),
+  e('systeme-hors-programme', 'sens', 'Une commande ou un dossier dans une page',
+    'Une page n\'a ni fichiers ni commandes : « creer le dossier », « supprimer le fichier » et « lancer la commande » s\'écrivent dans « programme : ».',
+    'Écrivez ces actions dans « programme : », et compilez avec --cible programme.',
+    ['page "accueil" :', '    titre "Accueil"', '    bouton "Nettoyer"', '    quand l\'utilisateur clique sur "Nettoyer" :', '        supprimer le fichier "brouillon.txt"'].join('\n'), programme([], ['supprimer le fichier "brouillon.txt"']),
+    'une page n\'a ni fichiers ni commandes'),
+  e('systeme-chemin-texte', 'sens', 'Un chemin ou une commande qui n\'est pas un texte',
+    'Le chemin d\'un dossier ou d\'un fichier, et le nom d\'une commande, sont des textes.',
+    'Écrivez-les entre guillemets.',
+    programme([], ['creer le dossier 2026']), programme([], ['creer le dossier "2026"']),
+    'attend un chemin en texte'),
+  e('commande-arguments-liste', 'sens', 'Les arguments d\'une commande hors d\'une liste',
+    'Les arguments d\'une commande sont une liste : chacun part tel quel, sans shell.',
+    'Écrivez-les en liste : avec ["status", "--short"].',
+    programme([], ['lancer la commande "git" avec "status" dans resultat']), programme([], ['lancer la commande "git" avec ["status"] dans resultat']),
+    'attend la liste des arguments'),
+  e('commande-resultat-fiche', 'sens', 'Le résultat d\'une commande dans une variable d\'une autre sorte',
+    'Le résultat d\'une commande est une fiche : sortie, erreur et code.',
+    'Recevez-le dans une nouvelle variable : dans resultat.',
+    programme([], ['variable resultat = 0', 'lancer la commande "git" dans resultat']), programme([], ['lancer la commande "git" dans resultat']),
+    'le résultat d\'une commande est une fiche'),
+  e('systeme-valeur-hors-programme', 'sens', 'Le disque ou l\'environnement lu dans une page',
+    '« fichiers du dossier », « le fichier … existe » et « environnement » lisent la machine : ils s\'écrivent dans « programme : ».',
+    'Écrivez-les dans « programme : ».',
+    calcul([], ['calcul x = environnement "PORT"']), programme([], ['calcul port = environnement "PORT"']),
+    'une page n\'a ni fichiers ni environnement'),
+  e('systeme-valeur-texte', 'sens', 'Un chemin lu qui n\'est pas un texte',
+    'Le chemin d\'un dossier, d\'un fichier ou le nom d\'une variable d\'environnement sont des textes.',
+    'Écrivez-les entre guillemets.',
+    programme([], ['variable n = 3', 'afficher fichiers du dossier n']), programme([], ['afficher fichiers du dossier "notes"']),
+    'attend un chemin en texte', { sites: 1 }),
 
   // ─── refuser ──────────────────────────────────────────────────────────────
   e('refuser-hors-evenement', 'sens', '« refuser » au milieu de la page',

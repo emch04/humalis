@@ -29,7 +29,7 @@ import { estChoixFichier, analyserChoixFichier, estEnvoiFichier, analyserEnvoiFi
 import { estGraphique, analyserGraphique, estSerieSeule, refuserSerieSeule } from './medias.js';
 import { estTheme, analyserTheme, estChangerTheme, analyserChangerTheme } from './theme.js';
 import { analyserAUneSuite, analyserPhraseMorceaux, apresInstruction, lireMorceau, requeteParMorceaux } from './morceaux.js';
-import { estInteraction, analyserInteraction, lireSuiteMessage, lireEvenementUtilisateur, estEvenementOrdre, lireEvenementOrdre, estEvenementVueWeb, lireEvenementVueWeb, uniteDe, MILLISECONDES, type OutilsParser } from './interactions.js';
+import { estInteraction, analyserInteraction, lireSuiteMessage, lireEvenementUtilisateur, estEvenementOrdre, lireEvenementOrdre, estEvenementVueWeb, lireEvenementVueWeb, uniteDe, MILLISECONDES, estUneDuree, type OutilsParser } from './interactions.js';
 import type {
   Programme,
   OperationGeneralisteNom,
@@ -1899,6 +1899,30 @@ export function analyserInstruction(flux: FluxTokens): Instruction {
   const natif = analyserComposantNatif(flux);
   if (natif) return natif;
 
+  // Dans un programme : « creer le dossier "x" », « supprimer le fichier "x" » (« le » est écarté par le lexer).
+  if (estLeMot(flux.actuel(), 'creer') && estLeMot(flux.regarder(1), 'dossier') && commenceUneValeurOuParenthese(flux.regarder(2))) {
+    const debut = flux.avancer();
+    flux.avancer();
+    return { type: 'ActionSysteme', operation: 'creerDossier', chemin: analyserExpression(flux), ligne: debut.ligne };
+  }
+  if (estLeMot(flux.actuel(), 'supprimer') && estLeMot(flux.regarder(1), 'fichier') && commenceUneValeurOuParenthese(flux.regarder(2))) {
+    const debut = flux.avancer();
+    flux.avancer();
+    return { type: 'ActionSysteme', operation: 'supprimerFichier', chemin: analyserExpression(flux), ligne: debut.ligne };
+  }
+  // « lancer la commande "git" avec ["status"] dans resultat » (« la » est écarté par le lexer).
+  if (estLeMot(flux.actuel(), 'lancer') && estLeMot(flux.regarder(1), 'commande') && commenceUneValeurOuParenthese(flux.regarder(2))) {
+    const debut = flux.avancer();
+    flux.avancer();
+    const chemin = analyserFacteurSeul(flux);
+    let arguments_: Expression | undefined;
+    if (flux.accepter('MOT_CLE', 'avec')) arguments_ = analyserFacteurSeul(flux);
+    flux.attendre('MOT_CLE', 'dans', '« dans » suivi du nom qui reçoit le résultat (lancer la commande "git" avec ["status"] dans resultat)');
+    const { nom } = flux.attendreNom('le nom qui reçoit le résultat (resultat.sortie, resultat.erreur, resultat.code)');
+    return { type: 'ActionSysteme', operation: 'commande', chemin, ...(arguments_ ? { arguments: arguments_ } : {}), variable: nom, ligne: debut.ligne };
+  }
+
+
   if (estLeMot(flux.actuel(), 'tableau') && (flux.regarder(1).type === 'CHAINE' || flux.regarder(1).valeur === ':')) {
     const debut = flux.avancer();
     const legende = flux.verifier('PONCTUATION', ':') ? undefined : analyserValeur(flux);
@@ -2366,6 +2390,21 @@ export function analyserInstruction(flux: FluxTokens): Instruction {
     if (!estLeMot(flux.actuel(), 'fichier')) throw new ErreurSyntaxique('on écrit : ecrire contenu dans le fichier "copie.txt"', debut.ligne);
     flux.avancer();
     return { type: 'OperationFichier', operation: 'ecrire', chemin: analyserExpression(flux), valeur, ligne: debut.ligne };
+  }
+  // « attendre 2 secondes » : la suite attend.
+  if (estLeMot(flux.actuel(), 'attendre') && estUneDuree(flux, 1)) {
+    const debut = flux.avancer();
+    const duree = flux.actuel().type === 'NOMBRE' ? analyserFacteurSeul(flux) : analyserFacteurSeul(flux);
+    const unite = uniteDe(flux.avancer())!;
+    return { type: 'Attente', duree, unite: MILLISECONDES[unite], ligne: debut.ligne };
+  }
+  // « en meme temps : » puis les lignes lancées ensemble.
+  if (estLeMot(flux.actuel(), 'en') && estLeMot(flux.regarder(1), 'meme') && estLeMot(flux.regarder(2), 'temps') && flux.regarder(3).type === 'PONCTUATION' && flux.regarder(3).valeur === ':') {
+    const debut = flux.avancer();
+    flux.avancer();
+    flux.avancer();
+    flux.avancer();
+    return { type: 'EnMemeTemps', corps: analyserBloc(flux), ligne: debut.ligne };
   }
   // « refuser "Solde insuffisant" » : une erreur que « essayer … si erreur » rattrape (« refuser appel » est au temps réel).
   if (estLeMot(flux.actuel(), 'refuser') && !estLeMot(flux.regarder(1), 'appel') && commenceUneValeurOuParenthese(flux.regarder(1))) {
@@ -3401,8 +3440,8 @@ function analyserComparaison(flux: FluxTokens): Comparaison {
   // « produits a une suite » : il reste des fiches à lire sur le serveur.
   const aUneSuite = analyserAUneSuite(flux, gauche);
   if (aUneSuite) return aUneSuite;
-  // « si actif : », « si p.actif et pret : » : une valeur seule vaut « est vrai ».
-  if ((gauche.type === 'Reference' || gauche.type === 'AccesChamp') && finDeCondition(flux.actuel())) {
+  // « si actif : », « si p.actif et pret : » : une valeur seule vaut « est vrai » ; « si le fichier "x" existe : » aussi.
+  if ((gauche.type === 'Reference' || gauche.type === 'AccesChamp' || (gauche.type === 'OperationSysteme' && gauche.operation === 'existe')) && finDeCondition(flux.actuel())) {
     return { type: 'Comparaison', gauche, operateur: 'vrai', seule: true, ligne: gauche.ligne };
   }
   // « compte a la cle mot » : le dictionnaire a cette clé (« a » et « la » sont des petits mots, sautés).
@@ -3827,6 +3866,30 @@ function analyserFacteurSeul(flux: FluxTokens): Expression {
     flux.avancer();
     flux.avancer();
     return { type: 'Horodatage', partie: estLeMot(token, 'jour') ? 'jour' : 'heure', valeur: analyserFacteur(flux), ligne: token.ligne };
+  }
+  // Dans un programme : « fichiers du dossier "x" », « le fichier "x" existe », « environnement "PORT" ».
+  if (estLeMot(token, 'fichiers') && estLeMot(flux.regarder(1), 'dossier') && commenceUneValeurOuParenthese(flux.regarder(2))) {
+    flux.avancer();
+    flux.avancer();
+    return { type: 'OperationSysteme', operation: 'fichiers', argument: analyserFacteurSeul(flux), ligne: token.ligne };
+  }
+  if (estLeMot(token, 'fichier') && commenceUneValeurOuParenthese(flux.regarder(1))) {
+    const marque = flux.marque();
+    flux.avancer();
+    try {
+      const chemin = analyserFacteurSeul(flux);
+      if (estLeMot(flux.actuel(), 'existe')) {
+        flux.avancer();
+        return { type: 'OperationSysteme', operation: 'existe', argument: chemin, ligne: token.ligne };
+      }
+    } catch (erreur) {
+      if (!(erreur instanceof ErreurSyntaxique)) throw erreur;
+    }
+    flux.revenir(marque);
+  }
+  if (estLeMot(token, 'environnement') && flux.regarder(1).type === 'CHAINE') {
+    flux.avancer();
+    return { type: 'OperationSysteme', operation: 'environnement', argument: analyserFacteurSeul(flux), ligne: token.ligne };
   }
   if (estLeMot(token, 'fichier') && flux.regarder(1).type === 'CHAINE' && flux.liaisonA(0)?.valeur === 'le') {
     flux.avancer();

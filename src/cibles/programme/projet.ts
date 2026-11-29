@@ -11,12 +11,13 @@ import { sousActions } from '../../ri/actions.js';
 import { GenerateurPage, type ContexteSite } from '../statique/page.js';
 import { LISTES_JS } from '../statique/projet.js';
 import { expressionJs, nomJs } from '../statique/valeurs.js';
+import { adresseAvecParametres } from '../web/lectures.js';
 import { GENERALISTE_JS } from '../web/generaliste.js';
 import { FORMAT_JS, TAILLE_JS, DATES_JS, FORMES_TEXTE_JS } from '../format.js';
 import type { Ecrivain } from '../web/ecrivain.js';
 
 /** Les actions qu'un programme sait faire aujourd'hui ; les autres (pages, serveur, appareil) sont refusées avec leur ligne. */
-const PERMISES = new Set<Action['type']>(['locale', 'affectation', 'ajout', 'retrait', 'si', 'selon', 'repetition', 'tantQue', 'repeter', 'arreter', 'passer', 'message', 'fichier', 'quitter', 'essayer', 'rendre', 'refus']);
+const PERMISES = new Set<Action['type']>(['locale', 'affectation', 'ajout', 'retrait', 'si', 'selon', 'repetition', 'tantQue', 'repeter', 'arreter', 'passer', 'message', 'fichier', 'quitter', 'essayer', 'rendre', 'refus', 'attente', 'enMemeTemps', 'systeme', 'requete']);
 
 /** Le nom du programme lui-même, en Humalis (« programme_humalis ») ; dans le code produit, nomJs l'écrit programmeHumalis. */
 const PRINCIPAL = 'programme_humalis';
@@ -30,7 +31,12 @@ export function verifierPourLeProgramme(application: Application): Diagnostic[] 
   const parcourir = (actions: Action[], ou: string) => {
     for (const action of actions) {
       if (!PERMISES.has(action.type)) {
-        diagnostics.push({ gravite: 'erreur', ligne: action.ligne ?? application.programme!.ligne, message: `${ou} : cette action n'existe pas encore dans un programme en ligne de commande (il sait calculer, afficher, lire et écrire des fichiers, et quitter).` });
+        diagnostics.push({ gravite: 'erreur', ligne: action.ligne ?? application.programme!.ligne, message: `${ou} : cette action n'existe pas encore dans un programme en ligne de commande (il sait calculer, afficher, lire et écrire des fichiers, envoyer des requêtes, attendre, lancer des commandes et quitter).` });
+        continue;
+      }
+      // Une requête d'un programme vise une adresse complète, sans source ni lecture en direct.
+      if (action.type === 'requete' && (action.source !== undefined || action.direct || action.enAttente || action.suite || action.adresseEnvironnement !== undefined)) {
+        diagnostics.push({ gravite: 'erreur', ligne: action.ligne ?? application.programme!.ligne, message: `${ou} : dans un programme, « envoyer requete » vise une adresse complète (https://…), sans source, sans « en direct » ni « hors ligne ».` });
         continue;
       }
       for (const liste of sousActions(action)) parcourir(liste, ou);
@@ -41,8 +47,80 @@ export function verifierPourLeProgramme(application: Application): Diagnostic[] 
   return diagnostics;
 }
 
-/** Les outils des fichiers et de « quitter » : ils disent l'erreur en français. */
+/** Les outils des fichiers, des requêtes, du système et de « quitter » : ils disent l'erreur en français. */
 const PROGRAMME_JS = `// ─── Le terminal, les fichiers, quitter ──────────────────────────────────
+
+/** « envoyer requete vers "https://…" » : la réponse en JSON (ou en texte), une erreur en français sinon. */
+async function requeteHumalis(methode, adresse, corps) {
+  if (!/^https?:\\/\\//.test(String(adresse))) throw new Error(\`« envoyer requete » : dans un programme, l'adresse est complète (https://…) ; « \${adresse} » ne l'est pas.\`);
+  let reponse;
+  try {
+    reponse = await fetch(String(adresse), {
+      method: methode,
+      headers: corps === undefined ? { accept: 'application/json' } : { 'content-type': 'application/json', accept: 'application/json' },
+      body: corps === undefined ? undefined : JSON.stringify(corps),
+    });
+  } catch (erreur) {
+    throw new Error(\`« envoyer requete » : « \${adresse} » ne répond pas (\${erreur?.cause?.code ?? erreur?.message ?? erreur}).\`);
+  }
+  const texte = await reponse.text();
+  if (!reponse.ok) throw new Error(\`« envoyer requete » : « \${adresse} » a répondu \${reponse.status}\${texte ? \` (\${texte.slice(0, 120)})\` : ''}.\`);
+  if (texte === '') return null;
+  try {
+    return JSON.parse(texte);
+  } catch {
+    return texte;
+  }
+}
+
+/** « fichiers du dossier "x" » : les noms, dans l'ordre alphabétique. */
+function fichiersDuDossierHumalis(chemin) {
+  try {
+    return readdirSync(String(chemin)).sort();
+  } catch (erreur) {
+    throw new Error(\`« fichiers du dossier » : impossible de lire « \${chemin} » (\${raisonFichierHumalis(erreur)}).\`);
+  }
+}
+
+/** « le fichier "x" existe » (un dossier aussi). */
+function fichierExisteHumalis(chemin) {
+  return existsSync(String(chemin));
+}
+
+/** « environnement "PORT" » : la valeur, ou rien. */
+function environnementHumalis(nom) {
+  return process.env[String(nom)] ?? null;
+}
+
+/** « creer le dossier "x" » : avec ses dossiers parents ; rien ne change s'il existe déjà. */
+function creerDossierHumalis(chemin) {
+  try {
+    mkdirSync(String(chemin), { recursive: true });
+  } catch (erreur) {
+    throw new Error(\`« creer le dossier » : impossible de créer « \${chemin} » (\${raisonFichierHumalis(erreur)}).\`);
+  }
+}
+
+/** « supprimer le fichier "x" » : un fichier, jamais un dossier. */
+function supprimerFichierHumalis(chemin) {
+  try {
+    unlinkSync(String(chemin));
+  } catch (erreur) {
+    throw new Error(\`« supprimer le fichier » : impossible de supprimer « \${chemin} » (\${raisonFichierHumalis(erreur)}).\`);
+  }
+}
+
+/** « lancer la commande "git" avec ["status"] dans r » : sans shell ; r.sortie, r.erreur, r.code. */
+function lancerCommandeHumalis(commande, arguments_) {
+  const args = arguments_ === undefined ? [] : Array.isArray(arguments_) ? arguments_.map((a) => String(a)) : null;
+  if (args === null) throw new Error(\`« lancer la commande … avec » : les arguments sont une liste (avec ["status", "--short"]).\`);
+  const fini = spawnSync(String(commande), args, { encoding: 'utf8', shell: false, maxBuffer: 64 * 1024 * 1024 });
+  if (fini.error) {
+    const raison = fini.error.code === 'ENOENT' ? 'elle est introuvable' : fini.error.message;
+    throw new Error(\`« lancer la commande » : impossible de lancer « \${commande} » (\${raison}).\`);
+  }
+  return { sortie: fini.stdout ?? '', erreur: fini.stderr ?? '', code: fini.status ?? 1 };
+}
 
 /** « quitter avec le code n » : levée, puis rattrapée en bas du programme, qui s'arrête après avoir tout écrit. */
 class QuitterHumalis {
@@ -90,6 +168,7 @@ function lectures(actions: Action[], declarees = new Set<string>(), lues = new S
   for (const a of actions) {
     if (a.type === 'locale') declarees.add(a.nom);
     if (a.type === 'fichier' && a.variable !== undefined) lues.add(a.variable);
+    if (a.type === 'systeme' && a.variable !== undefined) lues.add(a.variable);
     for (const liste of sousActions(a)) lectures(liste, declarees, lues);
   }
   return { declarees, lues };
@@ -97,6 +176,9 @@ function lectures(actions: Action[], declarees = new Set<string>(), lues = new S
 
 /** Le générateur du site statique, avec ce qui est propre au terminal. */
 class GenerateurProgramme extends GenerateurPage {
+  /** Une requête lève son erreur elle-même : « essayer » est un « try » ordinaire. */
+  protected override requetesDirectes = true;
+
   /** « quitter avec le code … » dans un « essayer » arrête quand même le programme. */
   protected override erreursARelancer(): string {
     return 'erreur instanceof QuitterHumalis';
@@ -119,6 +201,25 @@ class GenerateurProgramme extends GenerateurPage {
         case 'quitter':
           e.repere(action.ligne);
           e.ligne(`throw new QuitterHumalis(Math.trunc(Number(${x(action.code)})));`);
+          break;
+        // « envoyer requete vers "https://…" » : fetch, la réponse dans la variable ; une erreur arrête (ou « essayer »).
+        case 'requete': {
+          e.repere(action.ligne);
+          const adresse = action.filtrant?.length ? adresseAvecParametres(action.adresse, action.filtrant, x) : JSON.stringify(action.adresse);
+          const appel =
+            action.mode === 'envoyer'
+              ? `await requeteHumalis('POST', ${adresse}, ${this.donnees(action.donnees, action.cles, true)})`
+              : action.mode === 'lireUn'
+                ? `await requeteHumalis('GET', ${adresse} + '/' + encodeURIComponent(String(${x(action.donnees[0]!)})))`
+                : `await requeteHumalis('GET', ${adresse})`;
+          e.ligne(action.resultat !== undefined ? `${nomJs(action.resultat)} = ${appel};` : `${appel};`);
+          break;
+        }
+        case 'systeme':
+          e.repere(action.ligne);
+          if (action.operation === 'creerDossier') e.ligne(`creerDossierHumalis(${x(action.chemin)});`);
+          else if (action.operation === 'supprimerFichier') e.ligne(`supprimerFichierHumalis(${x(action.chemin)});`);
+          else e.ligne(`${nomJs(action.variable!)} = lancerCommandeHumalis(${x(action.chemin)}${action.arguments ? `, ${x(action.arguments)}` : ''});`);
           break;
         default:
           super.ecrireActions(e, [action], locales, modifiees);
@@ -143,11 +244,13 @@ export function genererProgramme(application: Application, options: { nom: strin
     ...[...lues].filter((nom) => !declarees.has(nom)).map((nom) => `  let ${nomJs(nom)} = '';`),
   ].join('\n');
   // Les déclarations du programme vont juste après son en-tête (« function programmeHumalis() { »).
-  const corps = generateur.fonctionGlobale(principal).replace(new RegExp(`(function ${nomJs(PRINCIPAL)}\\(\\) \\{\\n)`), `$1${enTete}\n`);
+  // Le programme attend ses requêtes et ses « attendre » : une fonction « async », attendue en bas du fichier.
+  const corps = generateur.fonctionGlobale(principal).replace(new RegExp(`function (${nomJs(PRINCIPAL)}\\(\\) \\{\\n)`), `async function $1${enTete}\n`);
   const code = `#!/usr/bin/env node
 // Produit par Humalis depuis ${options.source} : un programme en ligne de commande.
 // Lancez-le avec : node programme.mjs (puis ses arguments). Il ne dépend que de Node.
-import { readFileSync, writeFileSync, appendFileSync } from 'node:fs';
+import { readFileSync, writeFileSync, appendFileSync, readdirSync, existsSync, mkdirSync, unlinkSync } from 'node:fs';
+import { spawnSync } from 'node:child_process';
 
 ${sansRetrait(FORMAT_JS)}${sansRetrait(TAILLE_JS)}${sansRetrait(DATES_JS)}${sansRetrait(FORMES_TEXTE_JS)}
 ${sansRetrait(LISTES_JS)}${sansRetrait(GENERALISTE_JS)}${PROGRAMME_JS}
@@ -160,7 +263,7 @@ ${fonctions}
 ${corps}
 
 try {
-  ${nomJs(PRINCIPAL)}();
+  await ${nomJs(PRINCIPAL)}();
 } catch (erreur) {
   if (erreur instanceof QuitterHumalis) {
     process.exitCode = erreur.code;

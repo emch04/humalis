@@ -180,7 +180,9 @@ export class EcrivainActions {
         e.ligne('{');
         this.branche(e, a.corps, { ...c, essai: true });
         e.ligne('}');
-        e.ligne(`catch (ErreurHumalis ${erreur})`);
+        // Toute erreur, comme sur le web : un refus, une position hors de la liste, une division par zéro… L'arrêt d'une
+        // tâche (la page quittée) n'en est pas une : il continue son chemin.
+        e.ligne(`catch (Exception ${erreur}) when (${erreur} is not OperationCanceledException)`);
         e.ligne('{');
         e.indenter(() => e.ligne(`object? raison = ${erreur}.Message;`));
         this.branche(e, a.siErreur, c, [['raison', { lire: 'raison', locale: 'raison' }]]);
@@ -190,6 +192,25 @@ export class EcrivainActions {
       case 'rendre':
         e.ligne(`return ${this.x.lue(a.valeur)};`);
         return;
+      case 'attente':
+        e.ligne(`await Task.Delay(TimeSpan.FromMilliseconds(Math.Max(0, ${this.x.enNombre(a.duree)}) * ${a.millisecondes}));`);
+        return;
+      // « en meme temps : » : une tâche par action ; « Task.WhenAll » attend la dernière (et transmet une erreur).
+      case 'enMemeTemps':
+        e.ligne('await Task.WhenAll(');
+        e.indenter(() => {
+          a.corps.forEach((sous, i) => {
+            e.ligne('((Func<Task>)(async () =>');
+            e.ligne('{');
+            this.branche(e, [sous], { ...c, formulaire: false, boucle: false });
+            e.indenter(() => e.ligne('await Task.CompletedTask;'));
+            e.ligne(`}))()${i < a.corps.length - 1 ? ',' : ''}`);
+          });
+        });
+        e.ligne(');');
+        return;
+      case 'systeme':
+        return this.hote.refuser('« creer le dossier », « supprimer le fichier » et « lancer la commande » s\'écrivent dans un programme (--cible programme)');
       // « refuser "…" » : une erreur, que « essayer … si erreur » rattrape (« raison »).
       case 'refus':
         e.ligne(`throw new ErreurHumalis(${this.x.enTexte(a.message)});`);

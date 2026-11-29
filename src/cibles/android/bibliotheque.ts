@@ -30,6 +30,9 @@ import org.json.JSONTokener
 /** Une erreur dite à la personne : le serveur a refusé, ou n'a pas répondu. */
 class ErreurHumalis(val raison: String, val sansReseau: Boolean = false) : Exception(raison)
 
+/** Le message d'une erreur rattrapée par « essayer » : celui d'un refus, sinon celui de l'outil qui a échoué. */
+fun raisonDe(erreur: Exception): String = (erreur as? ErreurHumalis)?.raison ?: erreur.message ?: "Une erreur est survenue."
+
 /** Un nombre écrit à la française (« 4,5 ») ou à l'anglaise ; 0 pour ce qui n'en est pas un. */
 fun nombre(v: Any?): Double = when (v) {
     is Double -> v

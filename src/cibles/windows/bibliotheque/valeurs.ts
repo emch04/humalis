@@ -228,7 +228,7 @@ public static class V
     {
         var elements = L(liste);
         var p = N(position);
-        if (!PositionValide(p, elements.Count)) throw new ArgumentOutOfRangeException(nameof(position), PositionRefusee(p, elements.Count));
+        if (!PositionValide(p, elements.Count)) throw new ArgumentOutOfRangeException(null, PositionRefusee(p, elements.Count));
         return elements[(int)p - 1];
     }
 
@@ -237,7 +237,7 @@ public static class V
     {
         var copie = new Liste(L(liste));
         var p = N(position);
-        if (!PositionValide(p, copie.Count)) throw new ArgumentOutOfRangeException(nameof(position), PositionRefusee(p, copie.Count));
+        if (!PositionValide(p, copie.Count)) throw new ArgumentOutOfRangeException(null, PositionRefusee(p, copie.Count));
         copie[(int)p - 1] = valeur;
         return copie;
     }
@@ -247,7 +247,7 @@ public static class V
     {
         var modifiable = liste as Liste ?? new Liste(L(liste));
         var p = N(position);
-        if (!PositionValide(p, modifiable.Count)) throw new ArgumentOutOfRangeException(nameof(position), PositionRefusee(p, modifiable.Count));
+        if (!PositionValide(p, modifiable.Count)) throw new ArgumentOutOfRangeException(null, PositionRefusee(p, modifiable.Count));
         modifiable[(int)p - 1] = valeur;
         return modifiable;
     }
@@ -256,7 +256,7 @@ public static class V
     public static Liste ListeDeFois(object? nombre, object? valeur)
     {
         var n = N(nombre);
-        if (double.IsNaN(n) || double.IsInfinity(n) || n != Math.Floor(n) || n < 0) throw new ArgumentOutOfRangeException(nameof(nombre), $"« liste de {Nombre(n)} fois … » : le nombre d'éléments est un entier, zéro ou plus.");
+        if (double.IsNaN(n) || double.IsInfinity(n) || n != Math.Floor(n) || n < 0) throw new ArgumentOutOfRangeException(null, $"« liste de {Nombre(n)} fois … » : le nombre d'éléments est un entier, zéro ou plus.");
         var elements = new Liste();
         elements.Capacity = (int)n;
         for (var i = 0; i < (int)n; i++) elements.Add(valeur);
@@ -314,7 +314,7 @@ public static class V
             if (double.IsNaN(p) || double.IsInfinity(p) || p != Math.Floor(p) || p < 1 || p > lettres.Length)
             {
                 var taille = lettres.Length == 0 ? "le texte est vide" : $"le texte a {lettres.Length} caractère{(lettres.Length > 1 ? "s" : "")}, de la position 1 à {lettres.Length}";
-                throw new ArgumentOutOfRangeException(nameof(debut), $"« {mot} de … » : {(p == Math.Floor(p) ? taille : "la position est un nombre entier")}.");
+                throw new ArgumentOutOfRangeException(null, $"« {mot} de … » : {(p == Math.Floor(p) ? taille : "la position est un nombre entier")}.");
             }
         }
         var de = (int)a - 1;
@@ -449,7 +449,7 @@ public static class V
     public static double Racine(object? v)
     {
         var n = N(v);
-        if (n < 0) throw new ArgumentOutOfRangeException(nameof(v), $"« racine de {Nombre(n)} » : un nombre négatif n'a pas de racine.");
+        if (n < 0) throw new ArgumentOutOfRangeException(null, $"« racine de {Nombre(n)} » : un nombre négatif n'a pas de racine.");
         return Math.Sqrt(n);
     }
 

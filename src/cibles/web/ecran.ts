@@ -1443,6 +1443,15 @@ class GenerateurEcran {
         case 'refus':
           e.ligne(`throw new Error(String(${x(action.message)}));`);
           break;
+        case 'attente':
+          e.ligne(`await attendreHumalis(${action.millisecondes === 1 ? x(action.duree) : `(${x(action.duree)}) * ${action.millisecondes}`});`);
+          break;
+        // « en meme temps : » : chaque action dans sa fonction, lancées ensemble ; la suite attend la dernière.
+        case 'enMemeTemps':
+          e.bloc('await Promise.all([', () => {
+            for (const sous of action.corps) e.bloc('(async () => {', () => this.ecrireActions(e, [sous], locales, modifiees), '})(),');
+          }, ']);');
+          break;
         case 'viderChamp':
           e.ligne(`${setterDe(this.contexte.champs.get(action.id)!)}(${this.vide(action.id)});`);
           break;

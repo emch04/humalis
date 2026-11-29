@@ -5,7 +5,7 @@
  * Swift lisible, que l'on peut lire et changer.
  */
 
-export const VALEURS_SWIFT = String.raw`// Produit par Humalis : les valeurs dont le type n'est connu qu'à l'exécution.
+const VALEURS_SWIFT_BASE = String.raw`// Produit par Humalis : les valeurs dont le type n'est connu qu'à l'exécution.
 import Foundation
 
 /** Ce qui s'écrit dans un texte : « {x} ». */
@@ -500,6 +500,28 @@ func retirerPremier<T: Equatable>(_ liste: inout [T], _ valeur: T) {
     if let i = liste.firstIndex(of: valeur) { liste.remove(at: i) }
 }
 `;
+
+/**
+ * Les outils qui peuvent échouer (une position hors de la liste, une division par zéro, un texte qui n'est pas un
+ * nombre…). Chacun arrête l'application en disant pourquoi ; sa variante « …Essai », produite ici depuis le même
+ * texte, lève l'erreur à la place : là où « essayer » la rattrape, ou dans une fonction qui la transmet (« throws »).
+ */
+export const OUTILS_QUI_ECHOUENT = ['caracteresHumalis', 'enNombreHumalis', 'lireJsonHumalis', 'dictionnaireLuHumalis', 'valeurDansHumalis', 'clesHumalis', 'aLaCleHumalis', 'changerValeurHumalis', 'elementHumalis', 'changerElementHumalis', 'listeHumalis', 'racineHumalis', 'resteHumalis', 'quotientHumalis'];
+
+function variantesQuiLevent(source: string): string {
+  const noms = OUTILS_QUI_ECHOUENT.join('|');
+  const variantes: string[] = [];
+  for (const m of source.matchAll(new RegExp(`^func (${noms})(<[^>]*>)?\\(([^\\n]*)\\) (-> [^\\n]*?)?\\{\\n([\\s\\S]*?)^\\}$`, 'gm'))) {
+    const [, nom, generiques = '', parametres, retour = '', corps] = m;
+    const leve = corps!
+      .replace(/fatalError\(/g, 'throw ErreurHumalis.refus(')
+      .replace(new RegExp(`\\b(${noms})\\(`, 'g'), 'try $1Essai(');
+    variantes.push(`func ${nom}Essai${generiques}(${parametres}) throws ${retour}{\n${leve}}`);
+  }
+  return `\n// ─── Les mêmes outils, qui lèvent l'erreur au lieu d'arrêter l'application (« essayer », « throws ») ───\n\n${variantes.join('\n\n')}\n`;
+}
+
+export const VALEURS_SWIFT = VALEURS_SWIFT_BASE + variantesQuiLevent(VALEURS_SWIFT_BASE);
 
 export const FORMATS_SWIFT = String.raw`// Produit par Humalis : les nombres, les dates et les montants, comme sur les autres cibles.
 import Foundation

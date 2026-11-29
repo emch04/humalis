@@ -230,7 +230,13 @@ export type ValeurServeurRI =
   /** « racine de x », « reste de a par b », « quotient de a par b ». */
   | { genre: 'operationNombre'; operation: 'racine' | 'reste' | 'quotient'; valeur: ValeurServeurRI; diviseur?: ValeurServeurRI }
   /** Le texte, le JSON et la lecture d'un dictionnaire (« decouper … par … », « lire json … », « valeur de … dans … »…). */
-  | { genre: 'generaliste'; operation: OperationGeneralisteNom; arguments: ValeurServeurRI[] };
+  | { genre: 'generaliste'; operation: OperationGeneralisteNom; arguments: ValeurServeurRI[] }
+  /** « (n donne n * 2) » : chaque valeur reçue est une valeur libre (`identifiants`), lue par le calcul. */
+  | { genre: 'fonctionAnonyme'; identifiants: number[]; corps: ValeurServeurRI }
+  /** « transformer l avec (…) », « filtrer », « trier … avec », « cumuler … depuis ». */
+  | { genre: 'listeFonction'; operation: 'transformer' | 'filtrer' | 'trier' | 'cumuler'; liste: ValeurServeurRI; fonction: ValeurServeurRI; depart?: ValeurServeurRI; decroissant?: boolean }
+  /** « n est superieur a 10 » rendu comme une valeur, vraie ou fausse. */
+  | { genre: 'condition'; test: TestServeurRI };
 
 export interface FiltreServeurRI {
   champ: string;
@@ -978,6 +984,12 @@ type ActionSeule =
   | { type: 'quitter'; code: Valeur }
   /** « refuser "…" » : une erreur avec ce message, que « essayer … si erreur » rattrape (« raison »). */
   | { type: 'refus'; message: Valeur }
+  /** « attendre 2 secondes » : `millisecondes` par unité de la durée. */
+  | { type: 'attente'; duree: Valeur; millisecondes: number }
+  /** « en meme temps : » : chaque action est lancée en même temps ; la suite attend qu'elles soient toutes finies. */
+  | { type: 'enMemeTemps'; corps: Action[] }
+  /** Dans un programme : « creer le dossier », « supprimer le fichier », « lancer la commande … avec … dans … ». */
+  | { type: 'systeme'; operation: 'creerDossier' | 'supprimerFichier' | 'commande'; chemin: Valeur; arguments?: Valeur; variable?: string }
   | { type: 'locale'; nom: string; typeValeur: TypeValeur; valeur: Valeur }
   | {
       type: 'requete';
@@ -1140,6 +1152,8 @@ export type Valeur =
   | { type: 'fiche'; champs: { nom: string; valeur: Valeur }[] }
   /** « remise(prix, 10) » : l'appel d'une fonction (décision L2). `valeur` : « f(x) », f étant une valeur (un paramètre, une variable). */
   | { type: 'appel'; nom: string; arguments: Valeur[]; valeur?: true }
+  /** Dans un programme : « fichiers du dossier "x" », « le fichier "x" existe », « environnement "PORT" ». */
+  | { type: 'systeme'; operation: 'fichiers' | 'existe' | 'environnement'; argument: Valeur }
   /** « double » sans parenthèses : la fonction écrite en haut du fichier, passée comme valeur. */
   | { type: 'fonctionNommee'; nom: string }
   /** « (n donne n * 2) » : une fonction sans nom ; le type de chaque valeur reçue et de ce qu'elle rend. */

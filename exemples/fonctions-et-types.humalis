@@ -14,6 +14,11 @@ fonction total_ligne avec ligne (article) rend nombre :
 fonction appliquer avec regle (fonction) et montant (nombre) rend nombre :
     rendre regle(montant)
 
+# Une position hors de la liste est une erreur, que « essayer » rattrape aussi.
+fonction nom_numero avec lignes (liste de articles) et rang (nombre) rend texte :
+    variable ligne = element rang de lignes
+    rendre ligne.nom
+
 fonction remise_fidelite avec montant :
     rendre montant * 0,9
 
@@ -45,5 +50,11 @@ page "accueil" :
         essayer :
             changer solde par retirer(solde, total)
             changer message par "Payé."
+        si erreur :
+            changer message par raison
+    bouton "Voir le 9e article"
+    quand l'utilisateur clique sur "Voir le 9e article" :
+        essayer :
+            changer message par nom_numero(panier, 9)
         si erreur :
             changer message par raison

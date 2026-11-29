@@ -186,8 +186,11 @@ describe('le programme en ligne de commande', () => {
   });
 
   it('refuse ce qu’un programme ne sait pas encore faire, et l’absence du bloc', () => {
+    // Une requête vers une adresse complète est permise ; copier dans le presse-papiers ne l'est pas.
     const avecRequete = compiler(programme('programme :', '>variable reponse = rien', '>envoyer requete vers "https://exemple.org/a" dans reponse'));
-    if (avecRequete.application) expect(verifierPourLeProgramme(avecRequete.application)[0].message).toContain('n\'existe pas encore dans un programme en ligne de commande');
+    expect(verifierPourLeProgramme(avecRequete.application!)).toEqual([]);
+    const avecCopie = compiler(programme('programme :', '>copier "bonjour"'));
+    if (avecCopie.application) expect(verifierPourLeProgramme(avecCopie.application)[0].message).toContain('n\'existe pas encore dans un programme en ligne de commande');
     const sansProgramme = compiler(programme('page "a" :', '>titre "A"'));
     expect(verifierPourLeProgramme(sansProgramme.application!)[0].message).toContain('pas de bloc « programme : »');
   });
@@ -229,7 +232,8 @@ describe('Humalis généraliste — les autres cibles', () => {
     const { fichiers, diagnostics } = genererProjetApple(exemple(), { nom: 'a', source: 'a.humalis' });
     expect(diagnostics.filter((d) => d.gravite === 'erreur')).toEqual([]);
     const code = [...fichiers.values()].join('\n');
-    expect(code).toContain('changerValeurHumalis(&compte, ValeurHumalis(mot), ');
+    // Dans une fonction qui transmet ses erreurs (« throws ») : la variante qui lève, que « essayer » peut rattraper.
+    expect(code).toContain('try changerValeurHumalisEssai(&compte, ValeurHumalis(mot), ');
     expect(code).toContain('decouperHumalis(');
     expect(code).toContain('func enJsonHumalis(_ valeur: ValeurHumalis) -> String {');
   });

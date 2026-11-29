@@ -263,6 +263,43 @@ class Traduction {
         return { genre: 'element', position: this.valeur(e.position, portee), liste: this.valeur(e.liste, portee) };
       case 'OperationGeneraliste':
         return { genre: 'generaliste', operation: e.operation, arguments: e.arguments.map((a) => this.valeur(a, portee)) };
+      // « (n donne n * 2) » : chaque valeur reçue devient une valeur libre, le temps du calcul.
+      case 'FonctionAnonyme': {
+        const libresAvant = this.libres;
+        this.libres = new Map(libresAvant);
+        const identifiants = e.parametres.map((p) => {
+          const identifiant = ++this.prochainIdentifiant;
+          this.libres.set(p.nom, identifiant);
+          return identifiant;
+        });
+        try {
+          return { genre: 'fonctionAnonyme', identifiants, corps: this.valeur(e.corps, portee) };
+        } finally {
+          this.libres = libresAvant;
+        }
+      }
+      case 'ListeAvecFonction': {
+        const exemple = { transformer: '(n donne n * 2)', filtrer: '(n donne n est superieur a 10)', trier: '(m donne longueur de m)', cumuler: '(somme et n donne somme + n)' }[e.operation];
+        if (e.fonction.type !== 'FonctionAnonyme') {
+          this.erreur(`« ${e.operation} … avec » : sur le serveur, la fonction s'écrit sur place, par exemple ${exemple}.`, e.ligne);
+          return vide;
+        }
+        const attendus = e.operation === 'cumuler' ? 2 : 1;
+        if (e.fonction.parametres.length !== attendus) {
+          this.erreur(`« ${e.operation} … avec » donne à la fonction ${attendus === 2 ? 'deux valeurs : le cumul, puis l\'élément' : 'une valeur : l\'élément'} ${exemple} ; celle-ci en reçoit ${e.fonction.parametres.length}.`, e.ligne);
+          return vide;
+        }
+        return {
+          genre: 'listeFonction',
+          operation: e.operation,
+          liste: this.valeur(e.liste, portee),
+          fonction: this.valeur(e.fonction, portee),
+          ...(e.depart ? { depart: this.valeur(e.depart, portee) } : {}),
+          ...(e.decroissant ? { decroissant: true } : {}),
+        };
+      }
+      case 'TestValeur':
+        return { genre: 'condition', test: this.test(e.test, portee) };
       case 'OperationNombre':
         return { genre: 'operationNombre', operation: e.operation, valeur: this.valeur(e.valeur, portee), ...(e.diviseur ? { diviseur: this.valeur(e.diviseur, portee) } : {}) };
       case 'Intervalle':

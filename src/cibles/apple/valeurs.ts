@@ -89,9 +89,19 @@ export class Types {
     }
   }
 
-  /** La clé qui identifie une fiche : deux fiches de mêmes champs sont le même type. */
+  /**
+   * La clé qui identifie une fiche : deux fiches de mêmes champs sont le même type. Un type déclaré qui se contient
+   * (« enfants : liste de noeuds ») a pour clé son nom : le renvoi à lui-même et le type complet sont la même structure.
+   */
   private cleFiche(type: Extract<TypeValeur, { genre: 'fiche' }>): string {
+    if (type.modele !== undefined && (type.recursif || this.seContient(type))) return `m:${type.modele}`;
     return JSON.stringify(type.champs.map((c) => [c.nom, this.signature(c.type)]).sort());
+  }
+
+  /** Vrai si l'un des champs renvoie au type lui-même. */
+  private seContient(type: Extract<TypeValeur, { genre: 'fiche' }>): boolean {
+    const renvoie = (t: TypeValeur): boolean => (t.genre === 'liste' ? renvoie(t.de) : t.genre === 'fiche' && ((t.recursif === true && t.modele === type.modele) || (!t.recursif && t.champs.some((c) => renvoie(c.type)))));
+    return type.champs.some((c) => renvoie(c.type));
   }
 
   private signature(t: TypeValeur): string {
@@ -115,6 +125,11 @@ export class Types {
   private structFiche(type: Extract<TypeValeur, { genre: 'fiche' }>): StructSwift {
     const cle = this.cleFiche(type);
     let fiche = this.fiches.get(cle);
+    // Le renvoi à soi-même vu avant le type complet : la structure est réservée, ses champs viennent avec le type complet.
+    if (fiche && fiche.champs.length === 0 && !type.recursif && type.champs.length > 0) {
+      fiche.champs = type.champs.map((c) => ({ nom: c.nom, swift: nomSwift(c.nom), cle: cleJson(c.nom), type: c.type, opt: false }));
+      fiche.commentaire = `Une fiche : ${type.champs.map((c) => c.nom).join(', ')}.`;
+    }
     if (!fiche) {
       fiche = {
         nom: `Fiche${this.fiches.size + 1}`,
@@ -347,6 +362,9 @@ export class Valeurs {
         return this.appel(valeur);
       case 'fonctionNommee':
         return this.fonctionNommee(valeur.nom);
+      case 'systeme':
+        this.refuser('« fichiers du dossier », « le fichier … existe » et « environnement », qui s\'écrivent dans un programme (--cible programme),');
+        return { code: 'ValeurHumalis.rien', type: INCONNU, opt: false };
       case 'fonctionAnonyme':
         return this.fonctionAnonyme(valeur);
       case 'listeAvecFonction':
@@ -408,17 +426,17 @@ export class Valeurs {
       // Hors de la liste, par zéro, une racine négative : l'application s'arrête en disant pourquoi (bibliotheque.swift).
       case 'element': {
         const liste = this.listePresente(valeur.liste);
-        return { code: `elementHumalis(${this.nombre(valeur.position)}, ${liste.code})`, type: this.elementDe(liste.type), opt: false };
+        return { code: this.outil('elementHumalis', `${this.nombre(valeur.position)}, ${liste.code}`), type: this.elementDe(liste.type), opt: false };
       }
       case 'listeRepetee': {
         const de = attendu?.genre === 'liste' ? attendu.de : this.expr(valeur.valeur).type;
-        return { code: `listeHumalis(${this.nombre(valeur.nombre)}, ${this.vers(this.expr(valeur.valeur, de), de)})`, type: { genre: 'liste', de }, opt: false };
+        return { code: this.outil('listeHumalis', `${this.nombre(valeur.nombre)}, ${this.vers(this.expr(valeur.valeur, de), de)}`), type: { genre: 'liste', de }, opt: false };
       }
       case 'generaliste':
         return this.generaliste(valeur);
       case 'operationNombre':
         return {
-          code: valeur.operation === 'racine' ? `racineHumalis(${this.nombre(valeur.valeur)})` : `${valeur.operation}Humalis(${this.nombre(valeur.valeur)}, ${this.nombre(valeur.diviseur!)})`,
+          code: valeur.operation === 'racine' ? this.outil('racineHumalis', this.nombre(valeur.valeur)) : this.outil(`${valeur.operation}Humalis`, `${this.nombre(valeur.valeur)}, ${this.nombre(valeur.diviseur!)}`),
           type: NOMBRE,
           opt: false,
         };
@@ -465,25 +483,25 @@ export class Valeurs {
       case 'joindre':
         return { code: `joindreHumalis(${this.vers(this.listePresente(a[0]), { genre: 'liste', de: INCONNU })}, ${this.texte(a[1])})`, type: TEXTE, opt: false };
       case 'caracteres':
-        return { code: `caracteresHumalis(${this.texte(a[0])}, ${this.nombre(a[1])}${a[2] ? `, ${this.nombre(a[2])}` : ''})`, type: TEXTE, opt: false };
+        return { code: this.outil('caracteresHumalis', `${this.texte(a[0])}, ${this.nombre(a[1])}${a[2] ? `, ${this.nombre(a[2])}` : ''}`), type: TEXTE, opt: false };
       case 'place':
         return { code: `placeHumalis(${this.texte(a[0])}, ${this.texte(a[1])})`, type: NOMBRE, opt: false };
       case 'sansEspaces':
         return { code: `sansEspacesHumalis(${this.texte(a[0])})`, type: TEXTE, opt: false };
       case 'enNombre':
-        return { code: `enNombreHumalis(${this.texte(a[0])})`, type: NOMBRE, opt: false };
+        return { code: this.outil('enNombreHumalis', this.texte(a[0])), type: NOMBRE, opt: false };
       case 'lireJson':
-        return { code: `lireJsonHumalis(${this.texte(a[0])})`, type: INCONNU, opt: false };
+        return { code: this.outil('lireJsonHumalis', this.texte(a[0])), type: INCONNU, opt: false };
       case 'enJson':
         return { code: `enJsonHumalis(${souple(a[0])})`, type: TEXTE, opt: false };
       case 'dictionnaireVide':
         return { code: 'dictionnaireHumalis()', type: INCONNU, opt: false };
       case 'valeurDans':
-        return { code: `valeurDansHumalis(${souple(a[0])}, ${souple(a[1])})`, type: INCONNU, opt: false };
+        return { code: this.outil('valeurDansHumalis', `${souple(a[0])}, ${souple(a[1])}`), type: INCONNU, opt: false };
       case 'cles':
-        return { code: `clesHumalis(${souple(a[0])})`, type: liste, opt: false };
+        return { code: this.outil('clesHumalis', souple(a[0])), type: liste, opt: false };
       case 'aLaCle':
-        return { code: `aLaCleHumalis(${souple(a[0])}, ${souple(a[1])})`, type: BOOLEEN, opt: false };
+        return { code: this.outil('aLaCleHumalis', `${souple(a[0])}, ${souple(a[1])}`), type: BOOLEEN, opt: false };
     }
   }
 
@@ -549,6 +567,25 @@ export class Valeurs {
     });
     donnes.sort((a, b) => struct.champs.indexOf(a.champ) - struct.champs.indexOf(b.champ));
     return { code: `${struct.nom}(${donnes.map((d) => `${d.champ.swift}: ${this.vers(this.expr(d.valeur, d.champ.type), d.champ.type)}`).join(', ')})`, type, opt: false };
+  }
+
+  /**
+   * Un outil qui peut échouer (bibliotheque.swift) : sa variante « …Essai » qui lève l'erreur là où elle est rattrapée
+   * ou transmise ; ailleurs, l'outil qui arrête l'application en disant pourquoi.
+   */
+  outil(nom: string, args: string): string {
+    return this.peutLever ? `(try ${nom}Essai(${args}))` : `${nom}(${args})`;
+  }
+
+  /** Une fermeture Swift qui ne peut pas lever (filter, sorted…) : les outils y arrêtent l'application. */
+  private sansLever<T>(faire: () => T): T {
+    const avant = this.peutLever;
+    this.peutLever = false;
+    try {
+      return faire();
+    } finally {
+      this.peutLever = avant;
+    }
   }
 
   /** Un appel qui peut lever une erreur : « try » là où elle est rattrapée ou transmise, « try! » ailleurs. */
@@ -756,6 +793,10 @@ export class Valeurs {
   }
 
   private testElement(test: Test, champs: string[], de: TypeValeur): string {
+    return this.sansLever(() => this.testElementSeul(test, champs, de));
+  }
+
+  private testElementSeul(test: Test, champs: string[], de: TypeValeur): string {
     const avant = new Map(this.portee.variables);
     for (const nom of champs) {
       // « dont club est egal a club » : à droite, le nom garde son sens dans la page.
@@ -773,7 +814,9 @@ export class Valeurs {
   condition(test: Test, droitePage?: Map<string, Lecture>): string {
     if (estCombine(test)) {
       const partie = (t: Test) => (estCombine(t) ? `(${this.condition(t, droitePage)})` : this.condition(t, droitePage));
-      return `${partie(test.gauche)} ${test.operateur === 'et' ? '&&' : '||'} ${partie(test.droite)}`;
+      const code = `${partie(test.gauche)} ${test.operateur === 'et' ? '&&' : '||'} ${partie(test.droite)}`;
+      // « && » et « || » reçoivent leur droite comme une fermeture : un « try » doit couvrir toute la combinaison.
+      return this.peutLever && /\(try /.test(code) ? `(try ${code})` : code;
     }
     if (test.negation) return `!(${this.condition({ ...test, negation: false }, droitePage)})`;
     const gauche = this.expr(test.gauche);

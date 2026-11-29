@@ -153,6 +153,43 @@ export interface ListeAvecFonction {
   ligne: number;
 }
 
+/** « attendre 2 secondes » : dans un événement ou un programme, la suite attend. */
+export interface Attente {
+  type: 'Attente';
+  duree: Expression;
+  /** En millisecondes, la durée d'une unité (« secondes » : 1000). */
+  unite: number;
+  ligne: number;
+}
+
+/** « en meme temps : » puis des lignes, lancées ensemble ; la suite attend qu'elles soient toutes finies. */
+export interface EnMemeTemps {
+  type: 'EnMemeTemps';
+  corps: Instruction[];
+  ligne: number;
+}
+
+/**
+ * Dans un programme : « creer le dossier "x" », « supprimer le fichier "x" », « lancer la commande "git" avec
+ * ["status"] dans resultat » (les arguments en liste, jamais de shell).
+ */
+export interface ActionSysteme {
+  type: 'ActionSysteme';
+  operation: 'creerDossier' | 'supprimerFichier' | 'commande';
+  chemin: Expression;
+  arguments?: Expression;
+  variable?: string;
+  ligne: number;
+}
+
+/** Dans un programme : « fichiers du dossier "x" », « le fichier "x" existe », « environnement "PORT" ». */
+export interface OperationSysteme {
+  type: 'OperationSysteme';
+  operation: 'fichiers' | 'existe' | 'environnement';
+  argument: Expression;
+  ligne: number;
+}
+
 /** « refuser "Solde insuffisant" » dans une fonction, une page ou un programme : une erreur, rattrapée par « essayer ». */
 export interface Refus {
   type: 'Refus';
@@ -751,6 +788,9 @@ export type Instruction =
   | OperationFichier
   | Quitter
   | Refus
+  | Attente
+  | EnMemeTemps
+  | ActionSysteme
   | Requete
   | UsageComposant
   | Parametre
@@ -1804,6 +1844,7 @@ export type Expression =
   | OperationGeneraliste
   | FonctionAnonyme
   | ListeAvecFonction
+  | OperationSysteme
   | OperationTexte
   | Remplacement
   | MouvementReduit

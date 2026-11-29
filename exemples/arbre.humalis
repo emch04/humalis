@@ -1,0 +1,23 @@
+# Un type qui se contient par une liste : un arbre (un dossier et ses sous-dossiers).
+#   humalis compile exemples/arbre.humalis
+
+type dossier :
+    nom : texte
+    enfants : liste de dossiers
+
+fonction taille avec racine (dossier) rend nombre :
+    variable total = 1
+    pour chaque enfant dans racine.enfants :
+        changer total par total + taille(enfant)
+    rendre total
+
+fonction premiers_noms avec racine (dossier) rend texte :
+    rendre joindre (transformer racine.enfants avec (d donne d.nom)) avec ", "
+
+page "accueil" :
+    titre "Dossiers"
+    variable photos = dossier avec nom "Photos" et enfants [dossier avec nom "2025" et enfants [], dossier avec nom "2026" et enfants []]
+    variable racine = dossier avec nom "Documents" et enfants [photos, dossier avec nom "Factures" et enfants []]
+    calcul nombre_total = taille(racine)
+    calcul sous_dossiers = premiers_noms(racine)
+    texte "{nombre_total} dossiers, dont {sous_dossiers}"

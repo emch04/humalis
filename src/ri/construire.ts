@@ -859,6 +859,15 @@ class Construction {
         case 'Refus':
           actions.push({ type: 'refus', message: this.valeur(instruction.message) });
           break;
+        case 'Attente':
+          actions.push({ type: 'attente', duree: this.valeur(instruction.duree), millisecondes: instruction.unite });
+          break;
+        case 'EnMemeTemps':
+          actions.push({ type: 'enMemeTemps', corps: this.actionsDe(instruction.corps) });
+          break;
+        case 'ActionSysteme':
+          actions.push({ type: 'systeme', operation: instruction.operation, chemin: this.valeur(instruction.chemin), ...(instruction.arguments ? { arguments: this.valeur(instruction.arguments) } : {}), ...(instruction.variable !== undefined ? { variable: instruction.variable } : {}) });
+          break;
         case 'ModificationListe':
           // Deux formes écrites à part : l'union des actions est trop grande pour que TypeScript accepte un type choisi par une condition.
           actions.push(
@@ -1452,6 +1461,8 @@ function traduireValeur(expression: Expression, analyse: ResultatAnalyse): Valeu
       return { type: 'fiche', champs: expression.champs.map((c) => ({ nom: c.nom, valeur: valeur(c.valeur) })) };
     case 'Appel':
       return { type: 'appel', nom: expression.nom, arguments: expression.arguments.map((a) => valeur(a)), ...(analyse.appelsDeValeurs.has(expression) ? { valeur: true as const } : {}) };
+    case 'OperationSysteme':
+      return { type: 'systeme', operation: expression.operation, argument: valeur(expression.argument) };
     case 'FonctionAnonyme': {
       const types = analyse.fonctionsAnonymes.get(expression);
       return {

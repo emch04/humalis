@@ -229,7 +229,8 @@ describe('listes par position et calculs sur les nombres — les autres cibles',
     const { fichiers, diagnostics } = genererProjetApple(exemple(), { nom: 'a', source: 'a.humalis' });
     expect(diagnostics.filter((d) => d.gravite === 'erreur')).toEqual([]);
     const code = [...fichiers.values()].join('\n');
-    expect(code).toContain('changerElementHumalis(&but, k, elementHumalis(i, source))');
+    // Dans une fonction qui transmet ses erreurs (« throws ») : les variantes qui lèvent, que « essayer » peut rattraper.
+    expect(code).toContain('try changerElementHumalisEssai(&but, k, (try elementHumalisEssai(i, source)))');
     expect(code).toContain('for n in tousLesEntiers(2, limite) {');
     expect(code).toContain('func elementHumalis<T>(_ position: Double, _ liste: [T]) -> T {');
     // Après « return source », pas de « return [] » qui ne servirait jamais (les repères #sourceLocation ne comptent pas).
@@ -239,7 +240,7 @@ describe('listes par position et calculs sur les nombres — les autres cibles',
   it('Apple : une liste de type inconnu (un paramètre sans appel) change aussi par position', () => {
     const { fichiers, diagnostics } = genererProjetApple(application(), { nom: 'a', source: 'a.humalis' });
     expect(diagnostics.filter((d) => d.gravite === 'erreur')).toEqual([]);
-    expect([...fichiers.values()].join('\n')).toContain('changerElementHumalis(&source, k, ValeurHumalis(elementHumalis(i, but)))');
+    expect([...fichiers.values()].join('\n')).toContain('try changerElementHumalisEssai(&source, k, ValeurHumalis((try elementHumalisEssai(i, but))))');
   });
 
   it('Android : sur place dans une fonction (ArrayList), boucle sans plafond', () => {

@@ -11,7 +11,11 @@ export type TypeValeur =
   /** Un enregistrement d'une donnée du serveur (« produit »). */
   | { genre: 'donnee'; nom: string }
   /** Une fiche écrite dans le programme (« fiche avec nom "Livre" et prix 12 »), avec le type de chaque champ. */
-  | { genre: 'fiche'; champs: { nom: string; type: TypeValeur; date?: true }[]; fichier?: string; modele?: string }
+  /**
+   * `recursif` : un renvoi au type déclaré `modele` depuis l'un de ses champs (« enfants : liste de noeuds ») ; ses
+   * champs sont ceux du type déclaré, lus par son nom (aucune boucle dans les objets).
+   */
+  | { genre: 'fiche'; champs: { nom: string; type: TypeValeur; date?: true }[]; fichier?: string; modele?: string; recursif?: true }
   /**
    * Une fonction passée comme valeur : « double », « (n donne n * 2) ». `parametres` absent : on ne sait pas
    * combien de valeurs elle reçoit (« avec f (fonction) »).
@@ -72,8 +76,11 @@ export function compatibles(a: TypeValeur, b: TypeValeur): boolean {
   if (a.genre === 'liste' && b.genre === 'liste') return compatibles(a.de, b.de);
   if (a.genre === 'donnee' && b.genre === 'donnee') return a.nom === b.nom;
   if (a.genre === 'fonction' && b.genre === 'fonction') return !a.parametres || !b.parametres || a.parametres.length === b.parametres.length;
-  // Deux fiches vont ensemble si elles ont les mêmes champs, de types qui vont ensemble.
+  // Deux fiches vont ensemble si elles ont les mêmes champs, de types qui vont ensemble ; deux valeurs du même type
+  // déclaré vont ensemble (un renvoi à soi-même n'a pas ses champs).
   if (a.genre === 'fiche' && b.genre === 'fiche') {
+    if (a.modele !== undefined && a.modele === b.modele) return true;
+    if (a.recursif || b.recursif) return true;
     return (
       a.champs.length === b.champs.length &&
       a.champs.every((c) => {

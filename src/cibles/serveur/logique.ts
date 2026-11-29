@@ -67,6 +67,15 @@ function valeur(v: ValeurServeurRI): string {
     case 'element': return `elementHumalis(${valeur(v.position)}, ${valeur(v.liste)})`;
     case 'generaliste': return `${outilGeneraliste(v.operation)}(${v.arguments.map(valeur).join(', ')})`;
     case 'operationNombre': return `nombreHumalis(${chaine(v.operation)}, ${valeur(v.valeur)}${v.diviseur ? `, ${valeur(v.diviseur)}` : ''})`;
+    case 'fonctionAnonyme': return `((${v.identifiants.map((i) => `json_${i}: any`).join(', ')}) => ${valeur(v.corps)})`;
+    case 'listeFonction': {
+      const liste = valeur(v.liste);
+      const f = valeur(v.fonction);
+      if (v.operation === 'cumuler') return `cumulerHumalis(${liste}, ${f}, ${valeur(v.depart!)})`;
+      if (v.operation === 'trier') return `trierAvecHumalis(${liste}, ${f}${v.decroissant ? ', true' : ''})`;
+      return `${v.operation}Humalis(${liste}, ${f})`;
+    }
+    case 'condition': return `(${test(v.test)})`;
   }
 }
 

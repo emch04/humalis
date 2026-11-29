@@ -1,0 +1,24 @@
+# « attendre » et « en meme temps » dans un événement.
+#   humalis compile exemples/en-meme-temps.humalis
+
+fonction compter_jusqua avec fin (nombre) rend nombre :
+    variable total = 0
+    pour chaque n de 1 a fin :
+        changer total par total + n
+    rendre total
+
+page "accueil" :
+    titre "Préparation"
+    variable etat = "Prêt."
+    variable petits = 0
+    variable grands = 0
+    texte etat
+    texte "{petits} et {grands}"
+    bouton "Préparer"
+    quand l'utilisateur clique sur "Préparer" :
+        changer etat par "Un instant…"
+        attendre 1 seconde
+        en meme temps :
+            changer petits par compter_jusqua(10)
+            changer grands par compter_jusqua(1000)
+        changer etat par "Prêt : les deux calculs sont faits."

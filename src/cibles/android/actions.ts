@@ -156,10 +156,13 @@ export class EcrivainActions {
       }
       case 'essayer': {
         const erreur = `erreur${++this.numero}`;
-        e.bloc('try {', () => this.branche(e, a.corps, { ...c, essai: true }), `} catch (${erreur}: ErreurHumalis) {`);
+        // Toute erreur, comme sur le web : un refus, une position hors de la liste, une division par zéro… L'arrêt d'une
+        // coroutine (la page quittée) n'en est pas une : il continue son chemin.
+        e.bloc('try {', () => this.branche(e, a.corps, { ...c, essai: true }), `} catch (${erreur}: Exception) {`);
         e.indenter(() => {
           const avant = this.v.portee.variables.get('raison');
-          e.ligne(`val raisonErreur${this.numero} = ${erreur}.raison`);
+          e.ligne(`if (${erreur} is java.util.concurrent.CancellationException) throw ${erreur}`);
+          e.ligne(`val raisonErreur${this.numero} = raisonDe(${erreur})`);
           this.v.portee.variables.set('raison', `raisonErreur${this.numero}`);
           this.branche(e, a.siErreur, c);
           // Dans un formulaire, les champs restent remplis : la suite (qui les vide) ne s'exécute pas.
@@ -380,6 +383,20 @@ export class EcrivainActions {
       case 'note':
         e.ligne(`HumalisNotes.noter(${chaineKotlin(lieuNote(a.ligne))}) { listOf(${a.valeurs.map((v) => `Triple(${chaineKotlin(v.libelle)}, ${this.v.x(v.valeur)}, ${v.titre ? 'true' : 'false'})`).join(', ')}) }`);
         return;
+      case 'attente':
+        e.ligne(`delay((Math.max(0.0, ${this.v.n(a.duree)}) * ${a.millisecondes}).toLong())`);
+        return;
+      // « en meme temps : » : une coroutine par action ; « coroutineScope » attend la dernière (et transmet une erreur).
+      case 'enMemeTemps':
+        e.bloc('kotlinx.coroutines.coroutineScope {', () => {
+          for (const sous of a.corps) {
+            const etiquette = `ensemble${++this.numero}`;
+            e.bloc(`launch ${etiquette}@{`, () => this.branche(e, [sous], { ...c, formulaire: false, etiquette }));
+          }
+        });
+        return;
+      case 'systeme':
+        return this.hote.refuser('« creer le dossier », « supprimer le fichier » et « lancer la commande » s\'écrivent dans un programme (--cible programme)');
       // « refuser "…" » : une erreur, que « essayer … si erreur » rattrape (« raison »).
       case 'refus':
         e.ligne(`throw ErreurHumalis(texte(${this.v.x(a.message)}))`);

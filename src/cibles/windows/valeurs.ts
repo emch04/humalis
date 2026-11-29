@@ -120,6 +120,9 @@ export class ExpressionsCs {
           return '(object?)null';
         }
         return `Fonctions.${nomMethode(v.nom)}(${v.arguments.map((a) => this.expr(a)).join(', ')})`;
+      case 'systeme':
+        this.refuser('« fichiers du dossier », « le fichier … existe » et « environnement », qui s\'écrivent dans un programme (--cible programme),');
+        return '(object?)null';
       // Une fonction passée comme valeur : un FonctionHumalis, qui reçoit ses valeurs dans un tableau.
       case 'fonctionNommee': {
         const n = this.portee.fonctions.get(v.nom) ?? 0;

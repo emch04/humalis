@@ -186,6 +186,29 @@ export class EcrivainActions {
         return this.selon(e, a, c, vars);
       case 'essayer':
         return this.essayer(e, a, c, vars);
+      case 'attente':
+        e.ligne(`try? await Task.sleep(nanoseconds: UInt64(Swift.max(0, ${this.v.nombre(a.duree)}) * ${a.millisecondes} * 1_000_000))`);
+        return;
+      // « en meme temps : » : un groupe de tâches sur l'acteur principal ; la suite attend qu'elles soient toutes finies.
+      case 'enMemeTemps': {
+        const taches = a.corps.map((sous) => {
+          const corps = new Ecrivain();
+          corps.indenter(() => corps.indenter(() => this.dansBranche(corps, [sous], { ...c, formulaire: false }, vars)));
+          return corps.texte();
+        });
+        const leve = taches.some((t) => /\btry\b(?![!?])|\bthrow\b/.test(t));
+        e.ligne(`${leve ? 'try await withThrowingTaskGroup' : 'await withTaskGroup'}(of: Void.self) { groupe in`);
+        for (const tache of taches) {
+          e.indenter(() => e.ligne('groupe.addTask { @MainActor in'));
+          for (const l of tache.trimEnd().split('\n')) e.ligne(l);
+          e.indenter(() => e.ligne('}'));
+        }
+        if (leve) e.indenter(() => e.ligne('try await groupe.waitForAll()'));
+        e.ligne('}');
+        return;
+      }
+      case 'systeme':
+        return this.hote.refuser(this.hote.ligne, '« creer le dossier », « supprimer le fichier » et « lancer la commande » s\'écrivent dans un programme (--cible programme)');
       // « refuser "…" » : rattrapée par « essayer », ou transmise par une fonction « throws » ; ailleurs, l'application
       // s'arrête en disant pourquoi, comme pour une position hors de la liste.
       case 'refus':
@@ -425,6 +448,11 @@ export class EcrivainActions {
     else e.ligne(`guard await Session.commun.afficherSiRefus({ try await Session.commun.${appel} }) else { return }`);
   }
 
+  /** Un outil qui peut échouer, seul sur sa ligne : « try …Essai » là où l'erreur est rattrapée ou transmise. */
+  private outilEnAction(nom: string, args: string): string {
+    return this.v.peutLever ? `try ${nom}Essai(${args})` : `${nom}(${args})`;
+  }
+
   private retour(valeur: Valeur): string {
     const e = this.x(valeur);
     return e.opt ? this.v.versOpt(e, e.type) : e.code;
@@ -437,18 +465,18 @@ export class EcrivainActions {
     // « changer valeur de cle dans d par v » : un dictionnaire, valeur souple (bibliotheque.swift).
     if (a.cle) {
       if (cible.type.genre !== 'inconnu' || cible.opt) return this.hote.refuser(this.hote.ligne, `« changer valeur de … dans ${a.nom} » : cette variable n'est pas un dictionnaire`);
-      e.ligne(`changerValeurHumalis(&${cible.code}, ${this.v.vers(this.x(a.cle), { genre: 'inconnu' })}, ${this.v.vers(this.x(a.valeur), { genre: 'inconnu' })})`);
+      e.ligne(this.outilEnAction('changerValeurHumalis', `&${cible.code}, ${this.v.vers(this.x(a.cle), { genre: 'inconnu' })}, ${this.v.vers(this.x(a.valeur), { genre: 'inconnu' })}`));
       return;
     }
     if (a.position) {
       // Une valeur souple (un paramètre que rien n'appelle avec une liste typée) : la variante de bibliotheque.swift.
       if (cible.type.genre === 'inconnu' && !cible.opt) {
-        e.ligne(`changerElementHumalis(&${cible.code}, ${this.v.nombre(a.position)}, ${this.v.vers(this.x(a.valeur), { genre: 'inconnu' })})`);
+        e.ligne(this.outilEnAction('changerElementHumalis', `&${cible.code}, ${this.v.nombre(a.position)}, ${this.v.vers(this.x(a.valeur), { genre: 'inconnu' })}`));
         return;
       }
       if (cible.type.genre !== 'liste' || cible.opt) return this.hote.refuser(this.hote.ligne, `« changer element … de ${a.nom} » : cette variable n'est pas une liste connue`);
       const de = cible.type.de;
-      e.ligne(`changerElementHumalis(&${cible.code}, ${this.v.nombre(a.position)}, ${this.v.vers(this.x(a.valeur, de), de)})`);
+      e.ligne(this.outilEnAction('changerElementHumalis', `&${cible.code}, ${this.v.nombre(a.position)}, ${this.v.vers(this.x(a.valeur, de), de)}`));
       return;
     }
     if (!a.champs?.length) {

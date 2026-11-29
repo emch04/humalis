@@ -1036,6 +1036,50 @@ class AnalysePage {
         return;
       }
 
+      // « attendre 2 secondes », « en meme temps : » : dans un événement ou un programme (une fonction calcule sans attendre).
+      case 'Attente':
+      case 'EnMemeTemps': {
+        const mot = instruction.type === 'Attente' ? 'attendre' : 'en meme temps';
+        if (contexte === 'vue') {
+          this.horsEvenement(mot, instruction.ligne);
+          return;
+        }
+        if (this.fonctionOuverte) {
+          this.erreur(`une fonction calcule une valeur sans attendre : « ${mot} » s'écrit dans un événement ou dans le programme.`, instruction.ligne);
+          return;
+        }
+        this.cadre.attente = true;
+        if (instruction.type === 'Attente') {
+          const type = this.typeDe(instruction.duree);
+          if (estConnu(type) && type.genre !== 'nombre') this.erreur(`« attendre » attend une durée en nombre (attendre 2 secondes) ; ${decrire(instruction.duree)} est ${decrireType(type)}.`, instruction.ligne);
+          return;
+        }
+        this.cadre.attente = true;
+        this.bloc(instruction.corps, contexte, place);
+        return;
+      }
+      // Dans un programme : « creer le dossier », « supprimer le fichier », « lancer la commande … dans … ».
+      case 'ActionSysteme': {
+        const mot = { creerDossier: 'creer le dossier', supprimerFichier: 'supprimer le fichier', commande: 'lancer la commande' }[instruction.operation];
+        if (!this.dansProgramme) {
+          this.erreur(`« ${mot} » s'écrit dans le bloc « programme : » (humalis compile … --cible programme) : une page n'a ni fichiers ni commandes.`, instruction.ligne);
+          return;
+        }
+        const chemin = this.typeDe(instruction.chemin);
+        if (estConnu(chemin) && chemin.genre !== 'texte') this.erreur(`« ${mot} » attend ${instruction.operation === 'commande' ? 'le nom de la commande' : 'un chemin'} en texte ; ${decrire(instruction.chemin)} est ${decrireType(chemin)}.`, instruction.ligne);
+        if (instruction.arguments) {
+          const args = this.typeDe(instruction.arguments);
+          if (estConnu(args) && args.genre !== 'liste') this.erreur(`« lancer la commande … avec » attend la liste des arguments (avec ["status", "--short"]) ; ${decrire(instruction.arguments)} est ${decrireType(args)}.`, instruction.ligne);
+        }
+        if (instruction.variable !== undefined) {
+          const resultat: TypeValeur = { genre: 'fiche', champs: [{ nom: 'sortie', type: TEXTE }, { nom: 'erreur', type: TEXTE }, { nom: 'code', type: NOMBRE }] };
+          const deja = this.portees.chercher(instruction.variable);
+          if (!deja) this.declarer(instruction.variable, instruction.ligne, resultat);
+          else if (estConnu(deja.type) && !compatibles(deja.type, resultat)) this.erreur(`« ${instruction.variable} » est ${decrireType(deja.type)} : le résultat d'une commande est une fiche (sortie, erreur, code).`, instruction.ligne);
+        }
+        return;
+      }
+
       // « refuser "…" » : une erreur, que « essayer … si erreur » rattrape ; sans « essayer », elle arrête l'action en cours.
       case 'Refus': {
         if (contexte === 'vue') {
@@ -2446,6 +2490,13 @@ class AnalysePage {
       }
       case 'FonctionAnonyme':
         return this.fonctionAnonyme(expression);
+      case 'OperationSysteme': {
+        const mot = { fichiers: 'fichiers du dossier', existe: 'le fichier … existe', environnement: 'environnement' }[expression.operation];
+        if (!this.dansProgramme) this.erreur(`« ${mot} » s'écrit dans le bloc « programme : » (humalis compile … --cible programme) : une page n'a ni fichiers ni environnement.`, expression.ligne);
+        const type = this.typeDe(expression.argument);
+        if (estConnu(type) && type.genre !== 'texte') this.erreur(`« ${mot} » attend ${expression.operation === 'environnement' ? 'le nom de la variable' : 'un chemin'} en texte ; ${decrire(expression.argument)} est ${decrireType(type)}.`, expression.ligne);
+        return expression.operation === 'fichiers' ? listeDe(TEXTE) : expression.operation === 'existe' ? BOOLEEN : TEXTE;
+      }
       case 'ListeAvecFonction':
         return this.listeAvecFonction(expression);
       case 'Calcul':
@@ -3010,7 +3061,8 @@ class AnalysePage {
       }
       // « {nombre de panier} », « {l.prix * l.quantite} » : un calcul, pas un simple nom.
       if ('majuscule' in habillage && habillage.majuscule) this.resultat.majuscules.add(partie);
-      if (/[\s*+/-]/.test(habillage.chemin)) {
+      // « {taille(arbre)} » : l'appel d'une fonction est un calcul aussi, même sans espace.
+      if (/[\s*+/()-]/.test(habillage.chemin)) {
         this.calculDuTexte(partie, habillage, chaine.ligne);
         continue;
       }
@@ -3090,7 +3142,8 @@ class AnalysePage {
 
   private estChampDate(racine: string, champ: string): boolean {
     const type = this.portees.chercher(racine)?.type;
-    if (type?.genre === 'fiche') return type.champs.some((c) => c.nom === champ && c.date);
+    const deplie = type ? this.deplier(type) : type;
+    if (deplie?.genre === 'fiche') return deplie.champs.some((c) => c.nom === champ && c.date);
     if (type?.genre === 'donnee') return this.liens.donnees.get(type.nom)?.champs.find((c) => c.nom === champ)?.type.genre === 'date';
     if (type && estConnu(type)) return false;
     // Le paramètre d'un composant n'a pas de type : un champ qui est une date dans toutes les données qui le portent en est une.
@@ -3155,7 +3208,13 @@ class AnalysePage {
   }
 
   /** Le type d'un champ lu sur une donnée du serveur ou une fiche. */
-  private champDe(type: TypeValeur, acces: AccesChamp): TypeValeur {
+  /** Un renvoi d'un type à lui-même (« enfants : liste de noeuds ») : le type déclaré, avec ses champs. */
+  private deplier(type: TypeValeur): TypeValeur {
+    return type.genre === 'fiche' && type.recursif && type.modele !== undefined ? (this.resultat.typesDeclares.get(type.modele) ?? type) : type;
+  }
+
+  private champDe(typeLu: TypeValeur, acces: AccesChamp): TypeValeur {
+    const type = this.deplier(typeLu);
     // Chaque donnée du serveur a son identifiant, donné par le serveur.
     if (type.genre === 'donnee' && acces.champ === 'id') return TEXTE;
     if (type.genre === 'donnee') {
@@ -3985,7 +4044,7 @@ function enregistrerTypes(declarations: DeclarationType[], resultat: ResultatAna
     if (deja) return deja;
     const declaration = parNom.get(nom)!;
     if (enCours.includes(nom)) {
-      resultat.diagnostics.push({ gravite: 'erreur', ligne: declaration.ligne, message: `le type « ${nom} » se contient lui-même (${[...enCours.slice(enCours.indexOf(nom)), nom].join(' → ')}) : un type ne peut pas encore contenir une valeur de son propre type.` });
+      resultat.diagnostics.push({ gravite: 'erreur', ligne: declaration.ligne, message: `le type « ${nom} » se contient lui-même (${[...enCours.slice(enCours.indexOf(nom)), nom].join(' → ')}) : une valeur n'aurait jamais de fin. Rangez-les dans une liste (enfants : liste de ${nom}s), qui peut être vide.` });
       return INCONNU;
     }
     enCours.push(nom);
@@ -3995,17 +4054,19 @@ function enregistrerTypes(declarations: DeclarationType[], resultat: ResultatAna
         resultat.diagnostics.push({ gravite: 'erreur', ligne: champ.ligne, message: `le champ « ${champ.nom} » est déjà dans le type « ${nom} ».` });
         continue;
       }
-      champs.push({ nom: champ.nom, type: typeDuChamp(champ.type), ...(champ.type.genre === 'date' ? { date: true as const } : {}) });
+      champs.push({ nom: champ.nom, type: typeDuChamp(champ.type, false), ...(champ.type.genre === 'date' ? { date: true as const } : {}) });
     }
     enCours.pop();
     const type: TypeValeur = { genre: 'fiche', champs, modele: nom };
     resultat.typesDeclares.set(nom, type);
     return type;
   };
-  const typeDuChamp = (annote: TypeAnnote): TypeValeur => {
-    if (annote.genre === 'liste') return listeDe(typeDuChamp(annote.de));
+  // `dansListe` : un type peut se contenir par une liste (un arbre : « enfants : liste de noeuds »), qui peut être vide.
+  const typeDuChamp = (annote: TypeAnnote, dansListe: boolean): TypeValeur => {
+    if (annote.genre === 'liste') return listeDe(typeDuChamp(annote.de, true));
     if (annote.genre === 'nomme') {
       const nom = [annote.nom, annote.nom.replace(/[sx]$/, '')].find((n) => parNom.has(n));
+      if (nom && dansListe && enCours.includes(nom)) return { genre: 'fiche', champs: [], modele: nom, recursif: true };
       if (nom) return resoudre(nom);
     }
     return typeDeAnnote(annote, resultat.typesDeclares, resultat.diagnostics);

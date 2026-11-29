@@ -39,6 +39,8 @@ export function typeTS(type: TypeValeur): string {
       // L'interface produite dans src/humalis/donnees.ts.
       return pascal(type.nom);
     case 'fiche':
+      // Un renvoi d'un type à lui-même (« enfants : liste de noeuds ») : TypeScript n'en connaît pas les champs ici.
+      if (type.recursif) return 'any';
       return `{ ${type.champs.map((c) => `${camel(c.nom)}: ${typeTS(c.type)}`).join('; ')} }`;
     // Une fonction passée comme valeur : elle reçoit et rend des valeurs que TypeScript ne peut pas toujours connaître.
     case 'fonction':
@@ -102,6 +104,8 @@ export function typeDe(valeur: Valeur, contexte: Contexte): TypeValeur {
       return { genre: 'nombre' };
     case 'fonctionNommee':
       return { genre: 'fonction', retour: { genre: 'inconnu' } };
+    case 'systeme':
+      return valeur.operation === 'fichiers' ? { genre: 'liste', de: { genre: 'texte' } } : valeur.operation === 'existe' ? { genre: 'booleen' } : { genre: 'texte' };
     case 'fonctionAnonyme':
       return { genre: 'fonction', parametres: valeur.parametres.map((p) => p.type), retour: valeur.retour };
     case 'listeAvecFonction':
@@ -187,6 +191,9 @@ export function expression(valeur: Valeur, contexte: Contexte): string {
       return `${camel(valeur.nom)}(${valeur.arguments.map((a) => expression(a, contexte)).join(', ')})`;
     case 'fonctionNommee':
       return camel(valeur.nom);
+    // L'analyse les garde au programme en ligne de commande : une page React ne les écrit jamais.
+    case 'systeme':
+      return 'undefined';
     // « (n donne n * 2) » : chaque valeur reçue a son type TypeScript (le projet est en « strict »).
     case 'fonctionAnonyme': {
       const interieur: Contexte = { ...contexte, renommes: new Map([...(contexte.renommes ?? []), ...valeur.parametres.map((p): [string, string] => [p.nom, camel(p.nom)])]) };

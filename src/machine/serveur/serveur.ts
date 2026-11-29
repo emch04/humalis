@@ -5,7 +5,7 @@
  * messages sont ceux du serveur produit par `humalis compile --cible serveur` : la page ne voit pas la différence.
  * Ce qui ne peut pas tourner pour de vrai est dit par limites.ts, jamais simulé en silence.
  */
-import { appliquerGeneraliste } from '../../cibles/web/generaliste.js';
+import { appliquerGeneraliste, appliquerListeAvecFonction } from '../../cibles/web/generaliste.js';
 import type { ConditionRegleRI, FiltreServeurRI, InstructionServeurRI, OperandeRI, QuiPeut, RegleChampRI, ServeurRI, TestServeurRI, ValeurLieeRI, ValeurServeurRI } from '../../ri/types.js';
 import { camel } from '../../cibles/web/noms.js';
 import { simplifier } from '../../analyse/elements.js';
@@ -400,6 +400,14 @@ export class ServeurMemoire {
       case 'filtreDonnee': return this.stock(v.donnee).lister({ egal: {} }).filter((fiche) => this.test(v.test, { ...e, fiches: new Map(e.fiches).set(v.fiche, fiche) }));
       case 'intervalle': return intervalleHumalis(this.valeur(v.debut, e), this.valeur(v.fin, e));
       case 'texteAvant': return avantHumalis(this.valeur(v.valeur, e), this.valeur(v.repere, e));
+      // Une fonction sans nom : ses valeurs reçues sont des valeurs libres, dans un contexte à elle.
+      case 'fonctionAnonyme': return (...valeurs: unknown[]) => {
+        const locaux = new Map(e.locaux);
+        v.identifiants.forEach((identifiant, i) => locaux.set(identifiant, valeurs[i]));
+        return this.valeur(v.corps, { ...e, locaux });
+      };
+      case 'listeFonction': return appliquerListeAvecFonction(v.operation, this.valeur(v.liste, e), this.valeur(v.fonction, e), v.depart ? this.valeur(v.depart, e) : undefined, v.decroissant === true);
+      case 'condition': return this.test(v.test, e);
     }
   }
   private test(t: TestServeurRI, e: Contexte): boolean {
