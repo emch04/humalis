@@ -324,7 +324,7 @@ function themeRI(theme: NonNullable<Programme['theme']>): ThemeRI {
     ...(theme.texte ? { encre: { clair: theme.texte.clair, sombre: theme.texte.sombre } } : {}),
     polices: theme.polices.map((p) => ({ role: p.role as ThemeRI['polices'][number]['role'], nom: p.nom, ...(p.fichier ? { fichier: p.fichier } : {}) })),
     mode: (theme.mode?.valeur ?? 'automatique') as ThemeRI['mode'],
-    largeur: (theme.largeur?.valeur ?? 'normale') as ThemeRI['largeur'],
+    largeur: (theme.largeur?.valeur ?? 'pleine') as ThemeRI['largeur'],
   };
 }
 

@@ -208,10 +208,11 @@ function lireCompose(m: string): Compose | undefined {
     if (s === '.') c.classes.push(nom());
     else if (s === '#') c.id = nom();
     else if (s === '[') {
-      // Un attribut : aucun élément dessiné n'en a.
+      // Un attribut : aucun élément dessiné n'en a, sauf « data-humalis », que porte tout élément produit par Humalis.
+      const debut = i;
       let profondeur = 1;
       while (i < m.length && profondeur > 0) { if (m[i] === '[') profondeur++; if (m[i] === ']') profondeur--; i++; }
-      c.jamais = true;
+      if (m.slice(debut, i - 1).trim() !== 'data-humalis') c.jamais = true;
     }
     else if (s === ':') {
       if (m[i] === ':') i++;
