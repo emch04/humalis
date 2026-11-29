@@ -1460,10 +1460,13 @@ class GenerateurEcran {
             changer(action.nom, action.champs ? ficheAvec(actuel(action.nom), action.champs, x(action.valeur)) : x(action.valeur));
           }
           break;
-        case 'locale':
+        case 'locale': {
           locales.add(action.nom);
-          e.ligne(`${modifiees.has(action.nom) ? 'let' : 'const'} ${camel(action.nom)} = ${x(action.valeur)};`);
+          // « variable trouves = [] » : une liste vide n'a pas de type pour TypeScript strict ; on écrit celui de l'analyse.
+          const vide = action.valeur.type === 'liste' && action.valeur.elements.length === 0;
+          e.ligne(`${modifiees.has(action.nom) ? 'let' : 'const'} ${camel(action.nom)}${vide ? `: ${typeTS(action.typeValeur.genre === 'liste' ? action.typeValeur : { genre: 'liste', de: { genre: 'inconnu' } })}` : ''} = ${x(action.valeur)};`);
           break;
+        }
         case 'ajout': {
           // Une valeur lue d'une fiche peut-être absente (« produit?.id ») : ajoutée seulement si elle existe.
           const valeur = x(action.valeur);

@@ -219,7 +219,7 @@ describe('listes par position et calculs sur les nombres — les autres cibles',
     const fonctions = fichiers.get('src/humalis/fonctions.ts')!;
     expect(fonctions).toContain("import { elementHumalis, avecElementHumalis, listeHumalis, racineHumalis, resteHumalis, quotientHumalis } from './outils';");
     expect(fonctions).toMatch(/for \(let i = 1, i\$fin = Math\.floor\(n\); i <= i\$fin; i\+\+\)/);
-    expect(fichiers.get('src/humalis/outils.ts')).toContain('export function elementHumalis<T>(position: number, liste: T[]): T {');
+    expect(fichiers.get('src/humalis/outils.ts')).toContain('export function elementHumalis<T = any>(position: number, liste: T[]): T {');
   });
 
   // L'exemple du dépôt appelle ses fonctions avec des listes de nombres : les listes y sont typées ([Double]).

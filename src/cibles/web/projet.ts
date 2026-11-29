@@ -2373,6 +2373,8 @@ export function outils(codes: string[], langues = false): string {
 }
 
 /** Les listes lues par position et les calculs sur les nombres : ils disent l'erreur au lieu de rendre « undefined » ou « NaN ». */
+// « T = any » : une liste de type inconnu (un paramètre de fonction jamais appelée, typé « any ») donne des éléments
+// « any », comme elle, et non « unknown », que TypeScript strict refuse de comparer (« element i de l <= … »).
 const NOMBRES_TS = `/** Pourquoi une position ne convient pas à une liste : elle est vide, ou va de 1 à sa taille. */
 function positionRefusee(position: number, liste: unknown): string {
   const taille = Array.isArray(liste) ? liste.length : 0;
@@ -2381,13 +2383,13 @@ function positionRefusee(position: number, liste: unknown): string {
 }
 
 /** « element 3 de nombres » : l'élément à cette position (la première est 1) ; hors de la liste, une erreur qui le dit. */
-export function elementHumalis<T>(position: number, liste: T[]): T {
+export function elementHumalis<T = any>(position: number, liste: T[]): T {
   if (Number.isInteger(position) && position >= 1 && position <= liste?.length) return liste[position - 1];
   throw new RangeError(positionRefusee(position, liste));
 }
 
 /** « changer element 3 de nombres par v » : une nouvelle liste, pour que la page voie le changement. */
-export function avecElementHumalis<T>(liste: T[], position: number, valeur: T): T[] {
+export function avecElementHumalis<T = any>(liste: T[], position: number, valeur: T): T[] {
   if (!(Number.isInteger(position) && position >= 1 && position <= liste?.length)) throw new RangeError(positionRefusee(position, liste));
   const copie = liste.slice();
   copie[position - 1] = valeur;
@@ -2399,7 +2401,7 @@ export function avecElementHumalis<T>(liste: T[], position: number, valeur: T): 
  * Float64Array), dix fois plus vite qu'avec un comparateur. Un élément qui n'est pas un nombre, NaN ou -0 : le tri
  * d'avant, (x, y) => x - y, pour garder exactement le même résultat.
  */
-export function trierNombresHumalis<T>(liste: T[], decroissant = false): T[] {
+export function trierNombresHumalis<T = any>(liste: T[], decroissant = false): T[] {
   const copie = [...liste];
   const n = copie.length;
   let entiers = true;
@@ -2456,7 +2458,7 @@ export function grouper<T, C>(liste: T[], cle: (element: T) => C): { nom: C; ele
 `;
 
 export const OUTILS = `/** Retire la première valeur égale (« retirer … de … ») ; la liste reste telle quelle si elle ne la contient pas. */
-export function retirerPremier<T>(liste: T[], valeur: T | null | undefined): T[] {
+export function retirerPremier<T = any>(liste: T[], valeur: T | null | undefined): T[] {
   const position = liste.indexOf(valeur as T);
   return position === -1 ? liste : [...liste.slice(0, position), ...liste.slice(position + 1)];
 }
