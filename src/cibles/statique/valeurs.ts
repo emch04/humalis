@@ -11,7 +11,7 @@
  */
 import { estCombine, type Valeur, type Test, type TypeValeur, type Action, type FonctionRI, type PartiesTexte } from '../../ri/types.js';
 import { camel, chaine } from '../web/noms.js';
-import { typeDe, dateEnCode, combiner, aParentheser, calculDeListe, operationDeListe, operationDeNombres, operationDeTexte, habillage } from '../web/valeurs.js';
+import { typeDe, dateEnCode, combiner, aParentheser, calculDeListe, operationDeListe, operationDeNombres, operationDeTexte, habillage, trierNombres } from '../web/valeurs.js';
 import { formaterDate, formaterNombre, formaterArgent, formaterTaille, accorder, formaterDateLongue, formaterEnLettres, avecMajuscule, initialesDe } from '../format.js';
 
 /**
@@ -23,7 +23,7 @@ const PRIS = new Set([
   'document', 'window', 'location', 'history', 'navigator', 'console', 'self', 'top', 'parent', 'frames',
   'localStorage', 'sessionStorage', 'fetch', 'setTimeout', 'clearTimeout', 'addEventListener',
   'JSON', 'Math', 'Object', 'Array', 'String', 'Number', 'Boolean', 'Promise', 'Error', 'CSS',
-  'humalis', 'creer', 'demarrer', 'afficherMessage', 'retirerPremier', 'elementHumalis', 'avecElementHumalis', 'changerElementHumalis', 'copieHumalis', 'listeHumalis', 'racineHumalis', 'resteHumalis', 'quotientHumalis', 'formaterNombre', 'formaterDate', 'formaterArgent', 'formaterTaille', 'accorder', 'adresseDe', 'adresseDuLien', 'imageDuSite', 'themeAutomatique', 'dateDuJour', 'maintenant', 'decalerDate', 'joursEntre', 'formaterDepuis', 'formaterDateLongue', 'formaterEnLettres', 'avecMajuscule', 'initialesDe',
+  'humalis', 'creer', 'demarrer', 'afficherMessage', 'retirerPremier', 'elementHumalis', 'avecElementHumalis', 'changerElementHumalis', 'copieHumalis', 'listeHumalis', 'trierNombresHumalis', 'racineHumalis', 'resteHumalis', 'quotientHumalis', 'formaterNombre', 'formaterDate', 'formaterArgent', 'formaterTaille', 'accorder', 'adresseDe', 'adresseDuLien', 'imageDuSite', 'themeAutomatique', 'dateDuJour', 'maintenant', 'decalerDate', 'joursEntre', 'formaterDepuis', 'formaterDateLongue', 'formaterEnLettres', 'avecMajuscule', 'initialesDe',
   'lirePartage', 'garderPartage', 'lireMemoire', 'garderMemoire', 'serveur', 'utilisateur',
   'dessiner', 'relire', 'garder', 'auChargement', 'visibilite', 'textes', 'evenement', 'motDePasseSaisi',
 ]);
@@ -498,6 +498,7 @@ export function evaluer(valeur: Valeur, env: Environnement): unknown {
     }
     case 'tri': {
       const liste = evaluer(valeur.liste, env);
+      if (valeur.genre === 'nombre' && valeur.champ === undefined) return trierNombres(Array.isArray(liste) ? liste : [], valeur.decroissant);
       const lu = (e: unknown) => (valeur.champ !== undefined ? (e as Record<string, unknown>)[camel(valeur.champ)] : e);
       const signe = valeur.decroissant ? -1 : 1;
       return [...(Array.isArray(liste) ? liste : [])].sort(

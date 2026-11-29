@@ -51,7 +51,7 @@ describe('listes — ce que produit chaque cible', () => {
     expect(page).toContain('const parPrix = [...produits].sort((x, y) => x.prix - y.prix);');
     expect(page).toContain('const duPlusCher = [...produits].sort((x, y) => y.prix - x.prix);');
     expect(page).toContain("const parNom = [...produits].sort((x, y) => x.nom.localeCompare(y.nom, 'fr'));");
-    expect(page).toContain('const notesTriees = [...notes].sort((x, y) => x - y);');
+    expect(page).toContain('const notesTriees = trierNombresHumalis(notes);');
     expect(page).toContain("const livre = produits.find((element) => (element.nom?.includes('Liv') ?? false)) ?? null;");
     expect(page).toContain('const vitrine = parPrix.slice(0, 2);');
     expect(page).toContain('notes.includes(15)');

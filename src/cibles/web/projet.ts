@@ -2368,7 +2368,7 @@ export function outils(codes: string[], langues = false): string {
   // « image s.affiche » : un chemin local part de la racine du site, même sous « /fiche/frieren ».
   const image = codes.some((c) => /\bimageDuSite\(/.test(c)) ? `\n/** Le chemin d'une image lu dans une variable ou les données : une adresse reste telle quelle, un chemin local part de la racine du site. */\nexport ${imageDuSiteJs('imageDuSite', '/', true)}` : '';
   // « element 2 de notes », « liste de 3 fois 0 », « racine de x », « reste de a par b »…, écrits seulement s'ils servent.
-  const nombres = codes.some((c) => /\b(elementHumalis|avecElementHumalis|listeHumalis|racineHumalis|resteHumalis|quotientHumalis)\(/.test(c)) ? `\n${NOMBRES_TS}` : '';
+  const nombres = codes.some((c) => /\b(elementHumalis|avecElementHumalis|listeHumalis|trierNombresHumalis|racineHumalis|resteHumalis|quotientHumalis)\(/.test(c)) ? `\n${NOMBRES_TS}` : '';
   return `${OUTILS}${format}${groupes}${taille}${dates}${formes}${adresse}${image}${nombres}`;
 }
 
@@ -2391,6 +2391,26 @@ export function avecElementHumalis<T>(liste: T[], position: number, valeur: T): 
   if (!(Number.isInteger(position) && position >= 1 && position <= liste?.length)) throw new RangeError(positionRefusee(position, liste));
   const copie = liste.slice();
   copie[position - 1] = valeur;
+  return copie;
+}
+
+/**
+ * « trier » une liste de nombres : triée en natif par un tableau typé (Int32Array si ce sont des entiers, sinon
+ * Float64Array), dix fois plus vite qu'avec un comparateur. Un élément qui n'est pas un nombre, NaN ou -0 : le tri
+ * d'avant, (x, y) => x - y, pour garder exactement le même résultat.
+ */
+export function trierNombresHumalis<T>(liste: T[], decroissant = false): T[] {
+  const copie = [...liste];
+  const n = copie.length;
+  let entiers = true;
+  for (let i = 0; i < n; i++) {
+    const x = copie[i] as unknown;
+    if (typeof x !== 'number' || x !== x || (x === 0 && 1 / x < 0)) return copie.sort(decroissant ? (x, y) => (y as number) - (x as number) : (x, y) => (x as number) - (y as number));
+    if (entiers && (x | 0) !== x) entiers = false;
+  }
+  const triee = entiers ? new Int32Array(copie as number[]).sort() : new Float64Array(copie as number[]).sort();
+  if (decroissant) triee.reverse();
+  for (let i = 0; i < n; i++) copie[i] = triee[i] as T;
   return copie;
 }
 

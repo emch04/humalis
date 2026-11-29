@@ -1,5 +1,6 @@
 import { estCombine, type Valeur, type Test, type TestCombine, type TypeValeur, type PartieVariable, type PartiesTexte } from '../../ri/types.js';
 import { camel, chaine, pascal } from './noms.js';
+import { positionSure } from '../../ri/positions.js';
 
 /** Ce qu'il faut savoir pour traduire une valeur : les types et les champs visibles. */
 export interface Contexte {
@@ -443,12 +444,33 @@ export function operationDeListe(
     case 'premiers':
       return `${membre(valeur.liste)}.slice(0, ${x(valeur.nombre)})`;
     case 'tri': {
+      // Des nombres sans champ : triés en natif par un tableau typé quand c'est possible (le même résultat).
+      if (valeur.genre === 'nombre' && valeur.champ === undefined) return `trierNombresHumalis(${x(valeur.liste)}${valeur.decroissant ? ', true' : ''})`;
       const lu = (nom: string) => (valeur.champ !== undefined ? `${nom}.${camel(valeur.champ)}` : nom);
       const [a, b] = valeur.decroissant ? ['y', 'x'] : ['x', 'y'];
       const comparer = valeur.genre === 'texte' ? `${lu(a)}.localeCompare(${lu(b)}, 'fr')` : `${lu(a)} - ${lu(b)}`;
       return `[...${membre(valeur.liste)}].sort((x, y) => ${comparer})`;
     }
   }
+}
+
+/**
+ * « trier » une liste de nombres, comme trierNombresHumalis des sites (pour le HTML calculé à la compilation) :
+ * un tableau typé trie en natif ; un élément qui n'est pas un nombre, NaN ou -0, et c'est le tri d'avant.
+ */
+export function trierNombres(liste: unknown[], decroissant: boolean): unknown[] {
+  const copie = [...liste];
+  const n = copie.length;
+  let entiers = true;
+  for (let i = 0; i < n; i++) {
+    const x = copie[i];
+    if (typeof x !== 'number' || x !== x || (x === 0 && 1 / x < 0)) return copie.sort(decroissant ? (x, y) => (y as number) - (x as number) : (x, y) => (x as number) - (y as number));
+    if (entiers && (x | 0) !== x) entiers = false;
+  }
+  const triee = entiers ? new Int32Array(copie as number[]).sort() : new Float64Array(copie as number[]).sort();
+  if (decroissant) triee.reverse();
+  for (let i = 0; i < n; i++) copie[i] = triee[i];
+  return copie;
 }
 
 /**
@@ -459,7 +481,8 @@ export function operationDeListe(
 export function operationDeNombres(valeur: Extract<Valeur, { type: 'element' | 'listeRepetee' | 'operationNombre' }>, x: (v: Valeur) => string): string {
   switch (valeur.type) {
     case 'element':
-      return `elementHumalis(${x(valeur.position)}, ${x(valeur.liste)})`;
+      // Une position qu'on sait dans la liste (« pour chaque i de 1 a nombre de l », voir ri/positions.ts) : lue directement.
+      return positionSure(valeur) ? `${x(valeur.liste)}[${x(valeur.position)} - 1]` : `elementHumalis(${x(valeur.position)}, ${x(valeur.liste)})`;
     case 'listeRepetee':
       return `listeHumalis(${x(valeur.nombre)}, ${x(valeur.valeur)})`;
     case 'operationNombre':

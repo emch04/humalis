@@ -515,6 +515,26 @@ export const LISTES_JS = `  // ─── Les listes ─────────�
     return Array.isArray(liste) ? liste.slice() : liste;
   }
 
+  /**
+   * « trier » une liste de nombres : triée en natif par un tableau typé (Int32Array si ce sont des entiers, sinon
+   * Float64Array), dix fois plus vite qu'avec un comparateur. Un élément qui n'est pas un nombre, NaN ou -0 : le tri
+   * d'avant, (x, y) => x - y, pour garder exactement le même résultat.
+   */
+  function trierNombresHumalis(liste, decroissant) {
+    const copie = [...liste];
+    const n = copie.length;
+    let entiers = true;
+    for (let i = 0; i < n; i++) {
+      const x = copie[i];
+      if (typeof x !== 'number' || x !== x || (x === 0 && 1 / x < 0)) return copie.sort(decroissant ? (x, y) => y - x : (x, y) => x - y);
+      if (entiers && (x | 0) !== x) entiers = false;
+    }
+    const triee = entiers ? new Int32Array(copie).sort() : new Float64Array(copie).sort();
+    if (decroissant) triee.reverse();
+    for (let i = 0; i < n; i++) copie[i] = triee[i];
+    return copie;
+  }
+
   /** « liste de 10 fois 0 » : n fois la même valeur. */
   function listeHumalis(nombre, valeur) {
     if (!Number.isInteger(nombre) || nombre < 0) throw new RangeError(\`« liste de \${nombre} fois … » : le nombre d'éléments est un entier, zéro ou plus.\`);
@@ -613,6 +633,7 @@ function humalisJs(
     'changerElementHumalis',
     'copieHumalis',
     'listeHumalis',
+    'trierNombresHumalis',
     'racineHumalis',
     'resteHumalis',
     'quotientHumalis',
