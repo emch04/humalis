@@ -80,6 +80,27 @@ export const intervalleHumalis = (debut: unknown, fin: unknown): number[] => {
   return Array.from({ length: haut - bas + 1 }, (_, i) => bas + i);
 };
 
+/** « element 3 de liste » : l'élément à cette position (la première est 1) ; une position hors de la liste est une erreur. */
+export const elementHumalis = (position: unknown, liste: unknown): unknown => {
+  const elements = Array.isArray(liste) ? liste : [];
+  const n = Number(position);
+  if (Number.isInteger(n) && n >= 1 && n <= elements.length) return elements[n - 1];
+  const taille = elements.length === 0 ? 'la liste est vide' : `la liste a ${elements.length} élément${elements.length > 1 ? 's' : ''}, de la position 1 à ${elements.length}`;
+  throw new Error(`« element ${String(position)} de … » : ${Number.isInteger(n) ? taille : 'la position est un nombre entier'}.`);
+};
+
+/** « racine de x », « reste de a par b » (le signe suit a), « quotient de a par b » (la division entière, vers zéro). */
+export const nombreHumalis = (operation: string, valeur: unknown, diviseur?: unknown): number => {
+  const a = Number(valeur);
+  if (operation === 'racine') {
+    if (a < 0) throw new Error(`« racine de ${a} » : un nombre négatif n'a pas de racine.`);
+    return Math.sqrt(a);
+  }
+  const b = Number(diviseur);
+  if (b === 0) throw new Error(`« ${operation} de ${a} par 0 » : on ne divise pas par zéro.`);
+  return operation === 'reste' ? a % b : Math.trunc(a / b);
+};
+
 /** « resume avant "(Source:" » : le texte avant le repère, sans les espaces de la fin ; tout le texte s'il n'y est pas. */
 export const avantHumalis = (valeur: unknown, repere: unknown): string => {
   const texte = valeur === null || valeur === undefined ? '' : String(valeur);
@@ -115,5 +136,7 @@ export const egalHumalis: (a: unknown, b: unknown) => boolean = ${egalHumalis.to
 export const adresseHumalis: (morceaux: ({ texte: string } | { valeur: unknown })[]) => string = ${adresseHumalis.toString()};
 export const intervalleHumalis: (debut: unknown, fin: unknown) => number[] = ${intervalleHumalis.toString()};
 export const avantHumalis: (valeur: unknown, repere: unknown) => string = ${avantHumalis.toString()};
+export const elementHumalis: (position: unknown, liste: unknown) => unknown = ${elementHumalis.toString()};
+export const nombreHumalis: (operation: string, valeur: unknown, diviseur?: unknown) => number = ${nombreHumalis.toString()};
 `;
 }

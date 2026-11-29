@@ -17,7 +17,7 @@ import { champFichier, regleFichier } from '../../cibles/serveur/fichiers.js';
 import { ecrireTaille } from '../../analyse/fichiers.js';
 import { extensionDe, indexer, LIMITE_FICHIERS_MACHINE, lireChamp, lireFormulaire, nomPropre, nouvelleCle, presenter, servir, servirPage, typeDeLExtension, type FichierRange } from './fichiers.js';
 import { champApiExterne, listeApiExterne, type lireApiExterne } from '../../cibles/serveur/api-externe.js';
-import { adresseHumalis, avantHumalis, intervalleHumalis, compteHumalis, coupeHumalis, egalHumalis, horodatageHumalis, operationTexteHumalis, premierHumalis, premiersHumalis, remplacerHumalis, secoursHumalis, tableHumalis, texteHumalis } from '../../cibles/serveur/valeurs-serveur.js';
+import { adresseHumalis, avantHumalis, elementHumalis, nombreHumalis, intervalleHumalis, compteHumalis, coupeHumalis, egalHumalis, horodatageHumalis, operationTexteHumalis, premierHumalis, premiersHumalis, remplacerHumalis, secoursHumalis, tableHumalis, texteHumalis } from '../../cibles/serveur/valeurs-serveur.js';
 import { API_EXTERNE_INDISPONIBLE, APPEL_SERVICE_INDISPONIBLE, limitesDuServeur, MESSAGE_SERVICE_INDISPONIBLE, type Limite } from './limites.js';
 
 export interface Requete {
@@ -388,6 +388,8 @@ export class ServeurMemoire {
       case 'coupe': return coupeHumalis(this.valeur(v.valeur, e), v.longueur);
       case 'premier': return premierHumalis(this.valeur(v.liste, e));
       case 'premiers': return premiersHumalis(v.nombre, this.valeur(v.liste, e));
+      case 'element': return elementHumalis(this.valeur(v.position, e), this.valeur(v.liste, e));
+      case 'operationNombre': return nombreHumalis(v.operation, this.valeur(v.valeur, e), v.diviseur ? this.valeur(v.diviseur, e) : undefined);
       case 'compte': return compteHumalis(this.valeur(v.liste, e));
       case 'filtre': return listeApiExterne(Refus, this.valeur(v.liste, e)).filter((element) => {
         e.locaux.set(v.identifiant, element);

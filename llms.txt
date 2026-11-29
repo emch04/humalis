@@ -1372,6 +1372,18 @@ serveur "boutique" :
 - HUM-0870 Un sens de geste inconnu : le sens du geste est gauche, droite, haut ou bas
 - HUM-0871 Un geste sur un bloc qui n’existe pas : aucun bloc nommé « planche »
 - HUM-0585 Deux fois le même geste sur un bloc : a déjà son « glisse vers la gauche »
+- HUM-0872 Une position qui n’est pas un nombre : « element … de » attend une position en nombre
+- HUM-0873 Une position avant le début de la liste : la position est un nombre entier, à partir de 1
+- HUM-0874 Une position dans ce qui n’est pas une liste : « element … de » lit une liste
+- HUM-0875 Un nombre d’éléments qui n’est pas un nombre : « liste de … fois » attend un nombre d'éléments
+- HUM-0876 Un nombre d’éléments à virgule ou négatif : le nombre d'éléments est un entier, zéro ou plus
+- HUM-0752 Une racine, un reste ou un quotient d’un texte : « racine de » attend un nombre
+- HUM-0877 Un reste ou un quotient par zéro : on ne divise pas par zéro
+- HUM-0878 La racine d’un nombre négatif : un nombre négatif n'a pas de racine
+- HUM-0879 Changer une position qui n’est pas un nombre : attend une position en nombre (changer element 1 de notes par …)
+- HUM-0880 Changer une position de ce qui n’est pas une liste : change une position d'une liste
+- HUM-0881 Mettre dans une liste une valeur d’une autre sorte : « notes » est une liste de nombres ; on ne peut pas y mettre un texte
+- HUM-0882 Changer une position sans « de » : on écrit : changer element 3 de nombres par 0
 - HUM-0735 Écrire le bloc optimiste : en supposant que ça marche
 - HUM-0736 Fermer la phrase du bloc optimiste : deux-points après
 - HUM-0737 Placer le bloc dans un événement : ne sert que dans un événement

@@ -432,6 +432,9 @@ export interface ContexteApplication {
   reperes?: readonly string[];
 }
 
+/** Les outils des listes lues par position et des calculs sur les nombres (humalis/outils.ts). */
+const OUTILS_NOMBRES = ['elementHumalis', 'avecElementHumalis', 'listeHumalis', 'racineHumalis', 'resteHumalis', 'quotientHumalis'];
+
 /**
  * humalis/fonctions.ts : les fonctions écrites en haut du fichier (décision
  * L2), des fonctions TypeScript que les pages importent.
@@ -439,7 +442,7 @@ export interface ContexteApplication {
 export function genererFonctions(fonctions: FonctionRI[], application: ContexteApplication): string {
   const generateur = new GenerateurEcran({ nom: 'fonctions', etat: [], calculs: [], vue: [], gestionnaires: [], ligne: 0 }, new Map(), application);
   const corps = fonctions.map((f) => generateur.fonction(f)).join('\n');
-  const outils = ['accorder', 'formaterArgent', 'formaterDate', 'formaterNombre', 'retirerPremier'].filter((o) => new RegExp(`\\b${o}\\(`).test(corps));
+  const outils = ['accorder', 'formaterArgent', 'formaterDate', 'formaterNombre', 'retirerPremier', ...OUTILS_NOMBRES].filter((o) => new RegExp(`\\b${o}\\(`).test(corps));
   // Un texte à versions (« t({ fr, en }) ») : la langue courante, sans crochet (une fonction n'est pas un composant).
   const langue = application.langues && /\bt\(\{/.test(corps) ? `import { t } from './langue';\n` : '';
   const entete = `// Produit par Humalis : les fonctions écrites en haut du fichier.\n${outils.length ? `import { ${outils.join(', ')} } from './outils';\n` : ''}${langue}`;
@@ -964,7 +967,7 @@ class GenerateurEcran {
     lignes.push(...this.rendu.widgets.imports(code));
     if (this.besoins.messages) lignes.push(`import { useMessages } from '../humalis/messages';`);
     const outils = [
-      ...['accorder', 'adresseDuLien', 'avecMajuscule', 'dateDuJour', 'decalerDate', 'formaterArgent', 'formaterDate', 'formaterDateLongue', 'formaterDepuis', 'formaterEnLettres', 'formaterNombre', 'formaterTaille', 'grouper', 'imageDuSite', 'initialesDe', 'joursEntre', 'maintenant'].filter((o) => new RegExp(`\\b${o}\\(`).test(code)),
+      ...['accorder', 'adresseDuLien', 'avecMajuscule', 'dateDuJour', 'decalerDate', 'formaterArgent', 'formaterDate', 'formaterDateLongue', 'formaterDepuis', 'formaterEnLettres', 'formaterNombre', 'formaterTaille', 'grouper', 'imageDuSite', 'initialesDe', 'joursEntre', 'maintenant', ...OUTILS_NOMBRES].filter((o) => new RegExp(`\\b${o}\\(`).test(code)),
       ...(this.besoins.retirer ? ['retirerPremier'] : []),
     ];
     if (outils.length) lignes.push(`import { ${outils.join(', ')} } from '../humalis/outils';`);
@@ -1292,11 +1295,17 @@ class GenerateurEcran {
     const parametres = f.parametres.map((p) => `${camel(p.nom)}: ${typeTS(p.type)}`).join(', ');
     const rend = contientRendre(f.corps);
     const retour = !rend ? ': void' : f.retour.genre === 'inconnu' ? '' : `: ${typeTS(f.retour)}`;
+    const avant = this.dansFonctionGlobale;
+    this.dansFonctionGlobale = true;
     e.bloc(`export function ${camel(f.nom)}(${parametres})${retour} {`, () =>
       this.ecrireActions(e, f.corps, new Set(f.parametres.map((p) => p.nom)), modifiees(f.corps)),
     );
+    this.dansFonctionGlobale = avant;
     return e.texte();
   }
+
+  /** Dans une fonction écrite en haut du fichier : « pour chaque n de 1 a … » n'a pas le plafond de 10 000 des pages. */
+  private dansFonctionGlobale = false;
 
   private ecrireActions(e: Ecrivain, actions: Action[], locales: Set<string>, modifiees: Set<string>): void {
     const x = (v: Valeur) => expression(v, this.contexte);
@@ -1435,6 +1444,11 @@ class GenerateurEcran {
           e.ligne(`changerLangue(${chaine(action.code)});`);
           break;
         case 'affectation':
+          // « changer element i de l par v » : une nouvelle liste (la page voit le changement ; une fonction garde la sémantique des valeurs).
+          if (action.position) {
+            changer(action.nom, `avecElementHumalis(${actuel(action.nom)}, ${x(action.position)}, ${x(action.valeur)})`);
+            break;
+          }
           if (action.champs && this.etat.has(action.nom) && !locales.has(action.nom) && !renommes?.has(action.nom)) {
             // La forme fonctionnelle : deux changements de champ dans le même événement s'ajoutent.
             const nom = camel(action.nom);
@@ -1668,12 +1682,18 @@ class GenerateurEcran {
             e.ligne('}');
           }
           break;
-        case 'repetition':
+        case 'repetition': {
           locales.add(action.variable);
-          e.bloc(`for (const ${camel(action.variable)} of ${x(action.liste)}) {`, () =>
-            this.dansUneBoucle(() => this.ecrireActions(e, action.corps, locales, modifiees)),
-          );
+          const variable = camel(action.variable);
+          const liste = action.liste;
+          // « pour chaque n de 1 a fin » dans une fonction : une vraie boucle, sans tableau ni plafond.
+          const borne = (v: Valeur) => (v.type === 'nombre' && Number.isInteger(v.valeur) ? String(v.valeur) : `Math.floor(${x(v)})`);
+          const entete = this.dansFonctionGlobale && liste.type === 'intervalle'
+            ? `for (let ${variable} = ${borne(liste.debut)}, ${variable}$fin = ${borne(liste.fin)}; ${variable} <= ${variable}$fin; ${variable}++) {`
+            : `for (const ${variable} of ${x(liste)}) {`;
+          e.bloc(entete, () => this.dansUneBoucle(() => this.ecrireActions(e, action.corps, locales, modifiees)));
           break;
+        }
         case 'essayer': {
           // « essayer : … si erreur : … » (décision L5) : le bloc est une fonction qui rend la raison d'un échec.
           const n = ++this.essais;

@@ -63,6 +63,8 @@ function valeur(v: ValeurServeurRI): string {
     case 'filtreDonnee': return `(await s.${camel(v.donnee)}.lister({ egal: {} })).filter((${fiche(v.fiche)}) => ${test(v.test)})`;
     case 'intervalle': return `intervalleHumalis(${valeur(v.debut)}, ${valeur(v.fin)})`;
     case 'texteAvant': return `avantHumalis(${valeur(v.valeur)}, ${valeur(v.repere)})`;
+    case 'element': return `elementHumalis(${valeur(v.position)}, ${valeur(v.liste)})`;
+    case 'operationNombre': return `nombreHumalis(${chaine(v.operation)}, ${valeur(v.valeur)}${v.diviseur ? `, ${valeur(v.diviseur)}` : ''})`;
   }
 }
 

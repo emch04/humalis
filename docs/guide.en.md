@@ -1546,6 +1546,23 @@ On a list of records or data, these calculations read a field: `somme de panier.
 `maximum de`, `minimum de`, `somme de` (sum of), `hasard entre 1 et 6`
 (random between 1 and 6).
 
+Square root, remainder and integer division:
+
+```humalis
+page "measures" :
+    calcul diagonal = racine de (3 * 3 + 4 * 4)
+    calcul packs = quotient de 17 par 5
+    calcul left = reste de 17 par 5
+    titre "Measures"
+    texte "Diagonal: {diagonal}"
+    texte "17 items: {packs} packs of 5, {left} left"
+```
+
+`racine de` (square root of), `quotient de a par b` (integer division, rounded toward zero:
+`quotient de -7 par 2` is -3), `reste de a par b` (remainder, with the sign of `a`:
+`reste de -7 par 2` is -1). Dividing by zero or taking the root of a negative number is an
+error: written as is, the compiler refuses it; computed, the app says why.
+
 ---
 
 ## 10. Records, text, money and dates
@@ -1773,7 +1790,8 @@ page "volumes" :
 ```
 
 `de 1 a volumes` gives the integers from start to end, end included; nothing when the end is
-smaller. A loop stops at 10,000 rounds (on the server, beyond that, the action is refused).
+smaller. In a page, the loop stops at 10,000 rounds (on the server, beyond that, the action is
+refused). In a [function](#13-functions), it goes all the way, with no cap.
 
 ### Adding, removing, counting
 
@@ -1794,6 +1812,38 @@ page "cart" :
 ```
 
 `ajouter … à` (add to), `retirer … de` (remove from), `nombre de` (count of).
+
+### Reading and changing by position
+
+The first place of a list is item 1, like `premier de` and `pour chaque n de 1 a …`.
+
+```humalis
+page "podium" :
+    variable runners = ["Awa", "Léo", "Mina"]
+    calcul second = element 2 de runners
+    calcul boxes = liste de 3 fois 0
+    titre "Podium"
+    texte "Second: {second}"
+    texte "{nombre de boxes} boxes"
+    bouton "Swap the first two"
+    quand l'utilisateur clique sur "Swap the first two" :
+        changer element 1 de runners par second
+        changer element 2 de runners par "Awa"
+```
+
+- `element i de list` (item i of) reads a position; `element (i + 1) de list` computes one.
+- `changer element i de list par value` replaces the item at that position.
+- `liste de n fois value` (list of n times) gives a list of n times the same value (n a whole
+  number, zero or more).
+- A position outside the list (0, or more than `nombre de list`) is an error that says so:
+  "the list has 3 items, from position 1 to 3".
+
+In a function, a list of its own (declared in the function, or received as a parameter) changes
+in place: `ajouter` and `changer element … de` don't copy it. A received list is copied once, at
+the start: the caller's list doesn't move. As everywhere in Humalis, another variable never sees
+these changes (`variable kept = l`, then `ajouter 3 à l`: `kept` stays as before). The
+[lists and numbers example](../exemples/listes-et-nombres.humalis) sorts a list with a merge
+sort written this way.
 
 ### Sorting, filtering, picking
 

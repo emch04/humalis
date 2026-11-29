@@ -222,7 +222,11 @@ export type ValeurServeurRI =
   /** « de 1 a 3 » : les entiers du début à la fin, 10 000 au plus. */
   | { genre: 'intervalle'; debut: ValeurServeurRI; fin: ValeurServeurRI }
   /** « resume avant "(Source:" » : le texte avant le repère, ou tout le texte. */
-  | { genre: 'texteAvant'; valeur: ValeurServeurRI; repere: ValeurServeurRI };
+  | { genre: 'texteAvant'; valeur: ValeurServeurRI; repere: ValeurServeurRI }
+  /** « element 3 de reponse.liste » : l'élément à cette position (la première est 1). */
+  | { genre: 'element'; position: ValeurServeurRI; liste: ValeurServeurRI }
+  /** « racine de x », « reste de a par b », « quotient de a par b ». */
+  | { genre: 'operationNombre'; operation: 'racine' | 'reste' | 'quotient'; valeur: ValeurServeurRI; diviseur?: ValeurServeurRI };
 
 export interface FiltreServeurRI {
   champ: string;
@@ -962,8 +966,8 @@ type ActionSeule =
   | { type: 'langue'; code: string }
   /** « rendre … » : la valeur d'une fonction. */
   | { type: 'rendre'; valeur: Valeur }
-  /** `champs` : « changer client.adresse.rue par … », le chemin dans la fiche. */
-  | { type: 'affectation'; nom: string; champs?: string[]; valeur: Valeur }
+  /** `champs` : « changer client.adresse.rue par … », le chemin dans la fiche ; `position` : « changer element i de nombres par … ». */
+  | { type: 'affectation'; nom: string; champs?: string[]; position?: Valeur; valeur: Valeur }
   | { type: 'locale'; nom: string; typeValeur: TypeValeur; valeur: Valeur }
   | {
       type: 'requete';
@@ -1156,6 +1160,12 @@ export type Valeur =
   | { type: 'remplacement'; cherche: Valeur; remplace: Valeur; dans: Valeur }
   /** « les n premiers de … ». */
   | { type: 'premiers'; nombre: Valeur; liste: Valeur }
+  /** « element 3 de nombres » : l'élément à cette position, la première étant 1 ; hors de la liste, une erreur. */
+  | { type: 'element'; position: Valeur; liste: Valeur }
+  /** « liste de 10 fois 0 » : n fois la même valeur (n entier, zéro ou plus). */
+  | { type: 'listeRepetee'; nombre: Valeur; valeur: Valeur }
+  /** « racine de x » ; « reste de a par b » (le signe suit a) ; « quotient de a par b » (la division entière, vers zéro). */
+  | { type: 'operationNombre'; operation: 'racine' | 'reste' | 'quotient'; valeur: Valeur; diviseur?: Valeur }
   /** « p.prix » : le champ d'une donnée du serveur. */
   | { type: 'champDonnee'; objet: Valeur; champ: string }
   /** « utilisateur est connecte » (ou « admin ») : vrai ou faux, selon la session. */

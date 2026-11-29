@@ -202,6 +202,70 @@ func intervalle(_ debut: Double, _ fin: Double) -> [Double] {
     return bas <= haut ? (bas...haut).map { Double($0) } : []
 }
 
+/** « pour chaque n de 1 a fin » dans une fonction : tous les entiers du début à la fin, sans plafond. */
+func tousLesEntiers(_ debut: Double, _ fin: Double) -> StrideThrough<Double> {
+    guard debut.isFinite, fin.isFinite else { return stride(from: 1, through: 0, by: 1) }
+    return stride(from: debut.rounded(.down), through: fin.rounded(.down), by: 1)
+}
+
+/** Pourquoi une position ne convient pas à une liste : elle est vide, ou va de 1 à sa taille. */
+func positionRefusee(_ position: Double, _ taille: Int) -> String {
+    let lue = position.rounded(.towardZero) == position && position.isFinite ? String(Int(position)) : String(position)
+    if position.rounded(.towardZero) != position || !position.isFinite { return "« element \(lue) de … » : la position est un nombre entier." }
+    return taille == 0 ? "« element \(lue) de … » : la liste est vide." : "« element \(lue) de … » : la liste a \(taille) élément\(taille > 1 ? "s" : ""), de la position 1 à \(taille)."
+}
+
+/** « element 3 de nombres » : l'élément à cette position (la première est 1) ; hors de la liste, l'application s'arrête en le disant. */
+func elementHumalis<T>(_ position: Double, _ liste: [T]) -> T {
+    guard position.isFinite, position.rounded(.towardZero) == position, position >= 1, position <= Double(liste.count) else {
+        fatalError(positionRefusee(position, liste.count))
+    }
+    return liste[Int(position) - 1]
+}
+
+/** « changer element 3 de nombres par v » : la liste change à cette position. */
+func changerElementHumalis<T>(_ liste: inout [T], _ position: Double, _ valeur: T) {
+    guard position.isFinite, position.rounded(.towardZero) == position, position >= 1, position <= Double(liste.count) else {
+        fatalError(positionRefusee(position, liste.count))
+    }
+    liste[Int(position) - 1] = valeur
+}
+
+/** « changer element 3 de l par v » sur une valeur souple (une liste dont le type n'est connu qu'à l'exécution). */
+func changerElementHumalis(_ liste: inout ValeurHumalis, _ position: Double, _ valeur: ValeurHumalis) {
+    guard case .liste(var elements) = liste else { fatalError(positionRefusee(position, 0)) }
+    // La valeur lâche sa liste avant le changement : Swift la change alors sur place, sans la recopier.
+    liste = .rien
+    changerElementHumalis(&elements, position, valeur)
+    liste = .liste(elements)
+}
+
+/** « liste de 10 fois 0 » : n fois la même valeur. */
+func listeHumalis<T>(_ nombre: Double, _ valeur: T) -> [T] {
+    guard nombre.isFinite, nombre.rounded(.towardZero) == nombre, nombre >= 0 else {
+        fatalError("« liste de \(nombre) fois … » : le nombre d'éléments est un entier, zéro ou plus.")
+    }
+    return Array(repeating: valeur, count: Int(nombre))
+}
+
+/** « racine de x » : un nombre négatif n'a pas de racine. */
+func racineHumalis(_ nombre: Double) -> Double {
+    guard nombre >= 0 else { fatalError("« racine de \(nombre) » : un nombre négatif n'a pas de racine.") }
+    return nombre.squareRoot()
+}
+
+/** « reste de a par b » : le signe suit celui de a. */
+func resteHumalis(_ nombre: Double, _ diviseur: Double) -> Double {
+    guard diviseur != 0 else { fatalError("« reste de \(nombre) par 0 » : on ne divise pas par zéro.") }
+    return nombre.truncatingRemainder(dividingBy: diviseur)
+}
+
+/** « quotient de a par b » : la division entière, arrondie vers zéro. */
+func quotientHumalis(_ nombre: Double, _ diviseur: Double) -> Double {
+    guard diviseur != 0 else { fatalError("« quotient de \(nombre) par 0 » : on ne divise pas par zéro.") }
+    return (nombre / diviseur).rounded(.towardZero)
+}
+
 func hasard(_ minimum: Double, _ maximum: Double) -> Double {
     let bas = Int(minimum.rounded())
     let haut = Int(maximum.rounded())

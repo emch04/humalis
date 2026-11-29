@@ -2805,6 +2805,15 @@ function analyserAction(
   const estChangerTexte =
     flux.verifier('MOT_CLE', 'texte') && flux.regarder(1).type === 'CHAINE';
   if (!estChangerTexte) {
+    // « changer element i de nombres par 0 » : une position de la liste (le premier est l'élément 1).
+    if (estLeMot(flux.actuel(), 'element') && !estLeMot(flux.regarder(1), 'par') && flux.regarder(1).valeur !== '.') {
+      flux.avancer();
+      const position = analyserFacteurSeul(flux);
+      if (!flux.accepterLiaison('de')) throw new ErreurSyntaxique('on écrit : changer element 3 de nombres par 0 (la position, « de », puis la liste)', debut.ligne);
+      const { nom } = flux.attendreNom('le nom de la liste à changer');
+      flux.attendre('MOT_CLE', 'par', '« par » suivi de la nouvelle valeur (changer element 3 de nombres par 0)');
+      return { type: 'Affectation', nom, position, valeur: analyserValeurOuTest(flux, analyserOperande), ligne: debut.ligne };
+    }
     const { nom } = flux.attendreNom('le nom de la variable à changer');
     // « changer client.ville par … » : un champ d'une fiche.
     const champs: string[] = [];
@@ -3601,6 +3610,11 @@ function analyserFacteurSeul(flux: FluxTokens): Expression {
     };
   }
 
+  // « element 3 de nombres », « element (i + 1) de nombres », « liste de 10 fois 0 », « racine de x »,
+  // « reste de a par b », « quotient de a par b ». Lus seulement s'ils sont écrits en entier : sinon, le mot reste un nom.
+  const operationDeNombres = analyserOperationDeNombres(flux);
+  if (operationDeNombres) return operationDeNombres;
+
   // « moyenne de notes », « somme de panier.prix » : « de » est déjà écarté.
   for (const operation of ['moyenne', 'somme', 'minimum', 'maximum'] as const) {
     if (estLeMot(token, operation) && commenceUneValeur(flux.regarder(1))) {
@@ -3719,6 +3733,61 @@ function analyserFacteurSeul(flux: FluxTokens): Expression {
     valeur = { type: 'Filtre', liste: valeur, test: analyserTestCombine(flux, () => comparaisonSuit(flux, 1)), ligne: token.ligne };
   }
   return valeur;
+}
+
+/** Une valeur qui commence ici : un nom, un nombre, un texte, une liste, une parenthèse, ou un signe moins (« racine de -4 »). */
+const commenceUneValeurOuParenthese = (token: Token) => commenceUneValeur(token) || (token.type === 'PONCTUATION' && (token.valeur === '(' || token.valeur === '-'));
+
+/**
+ * « element 3 de nombres », « liste de 10 fois 0 », « racine de x », « reste de a par b », « quotient de a par b ».
+ * Chaque tournure est relue depuis le début si elle n'est pas complète : « element », « liste » ou « reste » restent
+ * alors des noms ordinaires (une variable peut s'appeler « reste »).
+ */
+function analyserOperationDeNombres(flux: FluxTokens): Expression | undefined {
+  const token = flux.actuel();
+  const suivant = flux.regarder(1);
+  const essayer = (lire: () => Expression | undefined): Expression | undefined => {
+    const marque = flux.marque();
+    flux.avancer();
+    try {
+      const lu = lire();
+      if (lu) return lu;
+    } catch (erreur) {
+      if (!(erreur instanceof ErreurSyntaxique)) throw erreur;
+    }
+    flux.revenir(marque);
+    return undefined;
+  };
+  if (!commenceUneValeurOuParenthese(suivant)) return undefined;
+  // « element i de nombres » : « de » se place entre la position et la liste.
+  if (estLeMot(token, 'element') && !flux.liaisonA(1)) {
+    return essayer(() => {
+      const position = analyserFacteurSeul(flux);
+      if (!flux.accepterLiaison('de') || !commenceUneValeurOuParenthese(flux.actuel())) return undefined;
+      return { type: 'ElementDe', position, liste: analyserFacteurSeul(flux), ligne: token.ligne };
+    });
+  }
+  if (flux.liaisonA(1)?.valeur !== 'de') return undefined;
+  if (estLeMot(token, 'liste')) {
+    return essayer(() => {
+      const nombre = analyserFacteurSeul(flux);
+      if (!estLeMot(flux.actuel(), 'fois') || !commenceUneValeurOuParenthese(flux.regarder(1))) return undefined;
+      flux.avancer();
+      return { type: 'ListeRepetee', nombre, valeur: analyserFacteurSeul(flux), ligne: token.ligne };
+    });
+  }
+  if (estLeMot(token, 'racine')) {
+    return essayer(() => ({ type: 'OperationNombre', operation: 'racine', valeur: analyserFacteurSeul(flux), ligne: token.ligne }));
+  }
+  for (const operation of ['reste', 'quotient'] as const) {
+    if (!estLeMot(token, operation)) continue;
+    return essayer(() => {
+      const valeur = analyserFacteurSeul(flux);
+      if (!flux.accepter('MOT_CLE', 'par')) return undefined;
+      return { type: 'OperationNombre', operation, valeur, diviseur: analyserFacteurSeul(flux), ligne: token.ligne };
+    });
+  }
+  return undefined;
 }
 
 /** « trier (…) » : une parenthèse séparée du mot, alors que « trier(…) » reste l'appel d'une fonction. */

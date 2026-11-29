@@ -621,6 +621,12 @@ page "antiseche" a l'adresse "/antiseche" :
                         calcul meilleure = maximum de notes
                         calcul arrondie = arrondi de moyenne_notes a 1 chiffres
                 bloc avec style "aide-entree" :
+                    texte "Racine, reste, division entière" en anglais "Square root, remainder, integer division" avec style "aide-besoin"
+                    code humalis :
+                        calcul diagonale = racine de (3 * 3 + 4 * 4)
+                        calcul paquets = quotient de 17 par 5
+                        calcul restants = reste de 17 par 5
+                bloc avec style "aide-entree" :
                     texte "Tirer au sort" en anglais "Draw at random" avec style "aide-besoin"
                     code humalis :
                         changer note par hasard entre 1 et 6
@@ -739,6 +745,15 @@ page "antiseche" a l'adresse "/antiseche" :
                     texte "Compter les éléments" en anglais "Count the items" avec style "aide-besoin"
                     code humalis :
                         calcul dans_le_panier = nombre de panier
+                bloc avec style "aide-entree" :
+                    texte "Lire et changer par position (la première est 1)" en anglais "Read and change by position (the first is 1)" avec style "aide-besoin"
+                    texte "À écrire" en anglais "Write" avec style "aide-ecrire"
+                    code humalis :
+                        calcul deuxieme = element 2 de notes
+                        calcul zeros = liste de 3 fois 0
+                    texte "À écrire" en anglais "Write" avec style "aide-ecrire"
+                    code humalis :
+                        changer element 1 de notes par 20
                 bloc avec style "aide-entree" :
                     texte "Trier" en anglais "Sort" avec style "aide-besoin"
                     code humalis :

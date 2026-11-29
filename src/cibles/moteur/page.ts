@@ -289,10 +289,16 @@ export class GenerateurMoteur extends GenerateurPage {
       if (!ACTIONS_LUES.has(action.type) && this.actionEnPlus(e, action, locales, modif)) continue;
       switch (action.type) {
         case 'affectation':
-          e.ligne(`${this.lu(action.nom)} = ${action.champs ? ficheAvec(this.lu(action.nom), action.champs, x(action.valeur)) : x(action.valeur)};`);
+          if (action.position) {
+            e.ligne(this.changementDePosition(action.nom, this.lu(action.nom), action.position, action.valeur));
+            break;
+          }
+          e.ligne(`${this.lu(action.nom)} = ${action.champs ? ficheAvec(this.lu(action.nom), action.champs, x(action.valeur)) : this.valeurDeListeEnPlace(action.nom, action.valeur)};`);
           break;
         case 'ajout':
-          e.ligne(`${this.lu(action.liste)} = [...${this.lu(action.liste)}, ${x(action.valeur)}];`);
+          // Une liste de la fonction grandit sur place ; celle d'une page est remplacée, pour qu'elle se redessine.
+          if (this.contexte.enPlace?.has(action.liste)) e.ligne(`${this.lu(action.liste)}.push(${x(action.valeur)});`);
+          else e.ligne(`${this.lu(action.liste)} = [...${this.lu(action.liste)}, ${x(action.valeur)}];`);
           break;
         case 'retrait':
           e.ligne(`${this.lu(action.liste)} = retirerPremier(${this.lu(action.liste)}, ${x(action.valeur)});`);
@@ -1445,7 +1451,7 @@ export const NOMS_RESERVES = (): Set<string> => new Set(['appareil', 'reunion', 
 export const ADAPTATEURS = { module: 'monterModule', react: 'monterReact', vue: 'monterVue', svelte: 'monterSvelte', web: 'monterWeb' } as const;
 
 const NOMS_MOTEUR = ['animerListe', 'signal', 'calcul', 'lecture', 'effet', 'nettoyer', 'gabarit', 'texte', 'attribut', 'ecouter', 'soumettre', 'ecouterLaPause', 'modele', 'si', 'chaque', 'zone', 'contenu', 'executer'];
-const NOMS_OUTILS = ['formaterDateLongue', 'formaterEnLettres', 'avecMajuscule', 'initialesDe', 'creer', 'icone', 'avatar', 'etoiles', 'codeQr', 'carteLieux', 'fenetre', 'observerLeBas', 'glisserHumalis', 'zoomHumalis', 'titreDeLaPage', 'descriptionDeLaPage', 'activerCarrousel', 'activerMotDePasse', 'imageDuSite', 'afficherMessage', 'planifier', 'planificateur', 'minuteriesDeCouche', 'ecouterRaccourcis', 'mouvementReduit', 'themeSombre', 'themeAutomatique', 'copier', 'partager', 'telechargerCsv', 'confirmer', 'noter', 'retirerPremier', 'grouper', 'formaterNombre', 'formaterDate', 'formaterArgent', 'accorder', 'formaterTaille', 'dateDuJour', 'maintenant', 'decalerDate', 'joursEntre', 'formaterDepuis', 'lireMemoire', 'garderMemoire', 'memoriserSecret', 'cliquer', 'focaliser', 't', 'langue', 'changerLangue', 'definirTheme'];
+const NOMS_OUTILS = ['formaterDateLongue', 'formaterEnLettres', 'avecMajuscule', 'initialesDe', 'creer', 'icone', 'avatar', 'etoiles', 'codeQr', 'carteLieux', 'fenetre', 'observerLeBas', 'glisserHumalis', 'zoomHumalis', 'titreDeLaPage', 'descriptionDeLaPage', 'activerCarrousel', 'activerMotDePasse', 'imageDuSite', 'afficherMessage', 'planifier', 'planificateur', 'minuteriesDeCouche', 'ecouterRaccourcis', 'mouvementReduit', 'themeSombre', 'themeAutomatique', 'copier', 'partager', 'telechargerCsv', 'confirmer', 'noter', 'retirerPremier', 'elementHumalis', 'avecElementHumalis', 'changerElementHumalis', 'copieHumalis', 'listeHumalis', 'racineHumalis', 'resteHumalis', 'quotientHumalis', 'grouper', 'formaterNombre', 'formaterDate', 'formaterArgent', 'accorder', 'formaterTaille', 'dateDuJour', 'maintenant', 'decalerDate', 'joursEntre', 'formaterDepuis', 'lireMemoire', 'garderMemoire', 'memoriserSecret', 'cliquer', 'focaliser', 't', 'langue', 'changerLangue', 'definirTheme'];
 const NOMS_NAV = ['naviguer', 'adresseDe', 'adresseDuLien', 'filtre', 'revenir', 'changerFiltre', 'apresLaGarde'];
 const NOMS_ADAPT = ['monterModule', 'monterReact', 'monterVue', 'monterSvelte', 'monterWeb'];
 const NOMS_SERVEUR = ['serveur', 'derniereRequete', 'utilisateur', 'televerser', 'REPOS', 'lectureGardee', 'directDeCouche'];

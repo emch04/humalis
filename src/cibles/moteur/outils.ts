@@ -39,7 +39,7 @@ export function outilsJs(b: BesoinsOutils): string {
   const { usage, langues, theme, parAdresse } = b;
   const exportes = [
     'creer', 'afficherMessage', 'planifier', 'planificateur', 'arreterMinuteries', 'minuteriesDeCouche', 'ecouterRaccourcis', 'mouvementReduit', 'themeSombre', 'themeAutomatique', 'cliquer', 'focaliser', 'fenetre', 'observerLeBas', 'glisserHumalis', 'zoomHumalis', 'titreDeLaPage', 'descriptionDeLaPage',
-    'retirerPremier', 'grouper', 'formaterNombre', 'formaterDate', 'formaterArgent', 'accorder', 'formaterTaille', 'dateDuJour', 'maintenant', 'decalerDate', 'joursEntre', 'formaterDepuis', ...NOMS_FORMES_TEXTE,
+    'retirerPremier', 'elementHumalis', 'avecElementHumalis', 'changerElementHumalis', 'copieHumalis', 'listeHumalis', 'racineHumalis', 'resteHumalis', 'quotientHumalis', 'grouper', 'formaterNombre', 'formaterDate', 'formaterArgent', 'accorder', 'formaterTaille', 'dateDuJour', 'maintenant', 'decalerDate', 'joursEntre', 'formaterDepuis', ...NOMS_FORMES_TEXTE,
     'lireMemoire', 'garderMemoire', 'memoriserSecret', 'lirePartage', 'garderPartage', 'copier', 'partager', 'telechargerCsv', 'confirmer', 'noter', 'imageDuSite',
     ...exportsElements(usage),
     ...(usage.carrousel ? ['activerCarrousel'] : []),
@@ -186,7 +186,8 @@ const media = (requete, repli) => {
 };
 const animationsReduites = media('(prefers-reduced-motion: reduce)', false);
 const schemaSombre = media('(prefers-color-scheme: dark)', false);
-const themeChoisi = signal(document.documentElement.dataset.theme ?? '');
+// Hors d'un navigateur (Node, un test, un worker), le thème n'est pas choisi : les fonctions du projet se chargent quand même.
+const themeChoisi = signal(globalThis.document?.documentElement.dataset.theme ?? '');
 const mouvementReduit = () => animationsReduites.v;
 const themeSombre = () => (themeChoisi.v ? themeChoisi.v === 'sombre' : schemaSombre.v);
 /** « theme est automatique » : ni le visiteur ni le projet n'a fixé le thème, il suit celui du système. */

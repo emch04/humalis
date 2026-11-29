@@ -4,6 +4,7 @@
  * Apple écrit du Swift lisible, celle-ci écrit du C# lisible, qui se compile aussi sur
  * macOS et Linux (`dotnet build`), et se publie en un seul fichier .exe.
  */
+import { listesChangeesSurPlace } from '../../ri/actions.js';
 import { refusDesEnvoisAuServeur } from '../commun/envois-serveur.js';
 import { camel as camelJson } from '../web/noms.js';
 import { refusStyleConditionnel, stylesConditionnels } from '../commun/styles-conditionnels.js';
@@ -192,13 +193,16 @@ function fonctionsCs(application: Application, partages: Map<string, Lieu>, diag
       };
       const variables = new Map(partages);
       for (const p of f.parametres) variables.set(p.nom, { lire: nomCs(p.nom), locale: nomCs(p.nom) });
-      const x = new ExpressionsCs({ variables, champs: new Map(), fonctions }, (quoi) => refuser(quoi));
+      const enPlace = listesChangeesSurPlace(f.parametres.map((p) => p.nom), f.corps);
+      const x = new ExpressionsCs({ variables, champs: new Map(), fonctions, enPlace }, (quoi) => refuser(quoi));
       const actions = new EcrivainActions({ x, refuser, etatsRequetes: new Set(), fenetres: new Set(), dansUnePage: false });
       e.ligne(`/// <summary>« fonction ${commentaireCs(f.nom)} » (ligne ${f.ligne}).</summary>`);
       e.ligne(`public static object? ${nomMethode(f.nom)}(${f.parametres.map((p) => `object? ${nomCs(p.nom)}`).join(', ')})`);
       e.ligne('{');
       e.indenter(() => {
         ligne = f.ligne;
+        // Une liste reçue que la fonction change sur place est d'abord recopiée : celle de l'appelant ne bouge pas.
+        for (const p of f.parametres) if (enPlace.has(p.nom)) e.ligne(`${nomCs(p.nom)} = V.Copie(${nomCs(p.nom)});`);
         actions.ecrire(e, f.corps);
         if (f.corps.at(-1)?.type !== 'rendre') e.ligne('return null;');
       });

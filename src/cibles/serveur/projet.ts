@@ -30,7 +30,7 @@ import { CACHE } from './cache.js';
 import { codeApiExterne } from './api-externe.js';
 
 /** Les fonctions des valeurs du serveur (valeurs-serveur.ts), recopiées dans src/humalis/logique.ts. */
-const VALEURS_SERVEUR = ['operationTexteHumalis', 'remplacerHumalis', 'secoursHumalis', 'tableHumalis', 'horodatageHumalis', 'coupeHumalis', 'premierHumalis', 'premiersHumalis', 'compteHumalis', 'egalHumalis', 'adresseHumalis', 'intervalleHumalis', 'avantHumalis'];
+const VALEURS_SERVEUR = ['operationTexteHumalis', 'remplacerHumalis', 'secoursHumalis', 'tableHumalis', 'horodatageHumalis', 'coupeHumalis', 'premierHumalis', 'premiersHumalis', 'compteHumalis', 'egalHumalis', 'adresseHumalis', 'intervalleHumalis', 'avantHumalis', 'elementHumalis', 'nombreHumalis'];
 
 const avecApiExterne = (serveur: ServeurRI) =>
   employe(serveur, (i) => i.type === 'requeteExterne' || (i.type === 'pourChaque' && 'liste' in i) || /"genre":"(acces|filtre)"/.test(JSON.stringify(i)));

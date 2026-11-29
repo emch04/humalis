@@ -1,4 +1,4 @@
-import type { Action } from './types.js';
+import type { Action, Valeur } from './types.js';
 
 /**
  * Les suites d'actions contenues dans une action (les deux branches d'un
@@ -31,4 +31,29 @@ export function sousActions(action: Action): Action[][] {
     default:
       return [];
   }
+}
+
+/**
+ * Les listes qu'une fonction peut changer sur place, sans les recopier : ses paramètres et ses variables locales
+ * qu'elle remplit (« ajouter … à l ») ou change par position (« changer element … de l par … »). Une variable de la
+ * page n'en fait jamais partie : la page doit voir une nouvelle liste pour se redessiner.
+ */
+export function listesChangeesSurPlace(parametres: string[], corps: Action[]): Set<string> {
+  const proprietaires = new Set(parametres);
+  const changees = new Set<string>();
+  const parcourir = (actions: Action[]) => {
+    for (const a of actions) {
+      if (a.type === 'locale') proprietaires.add(a.nom);
+      if (a.type === 'ajout') changees.add(a.liste);
+      if (a.type === 'affectation' && a.position) changees.add(a.nom);
+      for (const liste of sousActions(a)) parcourir(liste);
+    }
+  };
+  parcourir(corps);
+  return new Set([...changees].filter((nom) => proprietaires.has(nom)));
+}
+
+/** Une valeur toute neuve, que personne d'autre ne tient : une liste écrite, « liste de n fois … », « trier … », « … dont … ». */
+export function estListeNeuve(valeur: Valeur): boolean {
+  return ['liste', 'listeRepetee', 'intervalle', 'tri', 'filtre', 'premiers', 'groupement', 'champs'].includes(valeur.type);
 }

@@ -1505,6 +1505,22 @@ page "notes" :
 
 Sur une liste de fiches ou de données, ces calculs lisent un champ : `somme de panier.prix`, même si `panier` est vide au départ (`variable panier = []`).
 
+La racine carrée, le reste et la division entière :
+
+```humalis
+page "mesures" :
+    calcul diagonale = racine de (3 * 3 + 4 * 4)
+    calcul paquets = quotient de 17 par 5
+    calcul restants = reste de 17 par 5
+    titre "Mesures"
+    texte "Diagonale : {diagonale}"
+    texte "17 objets : {paquets} paquets de 5, {restants} restants"
+```
+
+`quotient de a par b` arrondit vers zéro (`quotient de -7 par 2` vaut -3) ; le signe de `reste de a par b`
+suit celui de `a` (`reste de -7 par 2` vaut -1). Diviser par zéro ou prendre la racine d'un nombre négatif
+est une erreur : écrite telle quelle, le compilateur la refuse ; calculée, l'application dit pourquoi.
+
 ---
 
 ## 10. Les fiches, le texte, l'argent et les dates
@@ -1719,7 +1735,8 @@ page "tomes" :
 ```
 
 `de 1 a tomes` donne les entiers du début à la fin, fin comprise ; rien si la fin est plus petite.
-Une boucle s'arrête à 10 000 tours (sur le serveur, au-delà, l'action est refusée).
+Dans une page, la boucle s'arrête à 10 000 tours (sur le serveur, au-delà, l'action est refusée).
+Dans une [fonction](#13-les-fonctions), elle va jusqu'au bout, sans plafond.
 
 ### Ajouter, retirer, compter
 
@@ -1738,6 +1755,37 @@ page "panier" :
     si panier est vide :
         texte "Le panier est vide"
 ```
+
+### Lire et changer par position
+
+La première place d'une liste est l'élément 1, comme `premier de` et `pour chaque n de 1 a …`.
+
+```humalis
+page "podium" :
+    variable coureurs = ["Awa", "Léo", "Mina"]
+    calcul deuxieme = element 2 de coureurs
+    calcul cases = liste de 3 fois 0
+    titre "Podium"
+    texte "Deuxième : {deuxieme}"
+    texte "{nombre de cases} cases"
+    bouton "Échanger les deux premiers"
+    quand l'utilisateur clique sur "Échanger les deux premiers" :
+        changer element 1 de coureurs par deuxieme
+        changer element 2 de coureurs par "Awa"
+```
+
+- `element i de liste` lit une position ; `element (i + 1) de liste` en calcule une.
+- `changer element i de liste par valeur` remplace l'élément à cette position.
+- `liste de n fois valeur` donne une liste de n fois la même valeur (n entier, zéro ou plus).
+- Une position hors de la liste (0, ou plus que `nombre de liste`) est une erreur qui le dit :
+  « la liste a 3 éléments, de la position 1 à 3 ».
+
+Dans une fonction, une liste à elle (déclarée dans la fonction, ou reçue en paramètre) change
+sur place : `ajouter` et `changer element … de` ne la recopient pas. Une liste reçue est recopiée
+une fois, au début : celle de l'appelant ne bouge pas. Comme partout en Humalis, une autre
+variable ne voit jamais ces changements (`variable gardee = l`, puis `ajouter 3 à l` : `gardee`
+reste comme avant). L'[exemple des listes et des nombres](../exemples/listes-et-nombres.humalis)
+trie une liste avec le tri fusion écrit ainsi.
 
 ### Trier, filtrer, choisir
 

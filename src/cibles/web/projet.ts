@@ -2367,8 +2367,59 @@ export function outils(codes: string[], langues = false): string {
   const adresse = codes.some((c) => /\badresseDuLien\(/.test(c)) ? `\n/** « lien … vers site » : https, http, mailto et tel sortent de l'application ; un autre schéma n'a pas d'adresse ; le reste est une page. */\nexport ${adresseDuLienJs('adresseDuLien', (chemin) => `'/' + ${chemin}`, true)}` : '';
   // « image s.affiche » : un chemin local part de la racine du site, même sous « /fiche/frieren ».
   const image = codes.some((c) => /\bimageDuSite\(/.test(c)) ? `\n/** Le chemin d'une image lu dans une variable ou les données : une adresse reste telle quelle, un chemin local part de la racine du site. */\nexport ${imageDuSiteJs('imageDuSite', '/', true)}` : '';
-  return `${OUTILS}${format}${groupes}${taille}${dates}${formes}${adresse}${image}`;
+  // « element 2 de notes », « liste de 3 fois 0 », « racine de x », « reste de a par b »…, écrits seulement s'ils servent.
+  const nombres = codes.some((c) => /\b(elementHumalis|avecElementHumalis|listeHumalis|racineHumalis|resteHumalis|quotientHumalis)\(/.test(c)) ? `\n${NOMBRES_TS}` : '';
+  return `${OUTILS}${format}${groupes}${taille}${dates}${formes}${adresse}${image}${nombres}`;
 }
+
+/** Les listes lues par position et les calculs sur les nombres : ils disent l'erreur au lieu de rendre « undefined » ou « NaN ». */
+const NOMBRES_TS = `/** Pourquoi une position ne convient pas à une liste : elle est vide, ou va de 1 à sa taille. */
+function positionRefusee(position: number, liste: unknown): string {
+  const taille = Array.isArray(liste) ? liste.length : 0;
+  if (!Number.isInteger(position)) return \`« element \${position} de … » : la position est un nombre entier.\`;
+  return \`« element \${position} de … » : \${taille === 0 ? 'la liste est vide' : \`la liste a \${taille} élément\${taille > 1 ? 's' : ''}, de la position 1 à \${taille}\`}.\`;
+}
+
+/** « element 3 de nombres » : l'élément à cette position (la première est 1) ; hors de la liste, une erreur qui le dit. */
+export function elementHumalis<T>(position: number, liste: T[]): T {
+  if (Number.isInteger(position) && position >= 1 && position <= liste?.length) return liste[position - 1];
+  throw new RangeError(positionRefusee(position, liste));
+}
+
+/** « changer element 3 de nombres par v » : une nouvelle liste, pour que la page voie le changement. */
+export function avecElementHumalis<T>(liste: T[], position: number, valeur: T): T[] {
+  if (!(Number.isInteger(position) && position >= 1 && position <= liste?.length)) throw new RangeError(positionRefusee(position, liste));
+  const copie = liste.slice();
+  copie[position - 1] = valeur;
+  return copie;
+}
+
+/** « liste de 10 fois 0 » : n fois la même valeur. */
+export function listeHumalis<T>(nombre: number, valeur: T): T[] {
+  if (!Number.isInteger(nombre) || nombre < 0) throw new RangeError(\`« liste de \${nombre} fois … » : le nombre d'éléments est un entier, zéro ou plus.\`);
+  const liste: T[] = [];
+  for (let i = 0; i < nombre; i++) liste.push(valeur);
+  return liste;
+}
+
+/** « racine de x » : un nombre négatif n'a pas de racine. */
+export function racineHumalis(nombre: number): number {
+  if (nombre < 0) throw new RangeError(\`« racine de \${nombre} » : un nombre négatif n'a pas de racine.\`);
+  return Math.sqrt(nombre);
+}
+
+/** « reste de a par b » : le signe suit celui de a. */
+export function resteHumalis(nombre: number, diviseur: number): number {
+  if (diviseur === 0) throw new RangeError(\`« reste de \${nombre} par 0 » : on ne divise pas par zéro.\`);
+  return nombre % diviseur;
+}
+
+/** « quotient de a par b » : la division entière, arrondie vers zéro. */
+export function quotientHumalis(nombre: number, diviseur: number): number {
+  if (diviseur === 0) throw new RangeError(\`« quotient de \${nombre} par 0 » : on ne divise pas par zéro.\`);
+  return Math.trunc(nombre / diviseur);
+}
+`;
 
 /** « grouper produits par categorie », écrit seulement si une page s'en sert. */
 const GROUPER_TS = `/** Un groupe par valeur de la clé, dans l'ordre d'apparition : { nom, elements }. */

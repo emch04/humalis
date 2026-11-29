@@ -483,6 +483,64 @@ export const LISTES_JS = `  // ─── Les listes ─────────�
     return position === -1 ? liste : [...liste.slice(0, position), ...liste.slice(position + 1)];
   }
 
+  /** Pourquoi une position ne convient pas à une liste : elle est vide, ou va de 1 à sa taille. */
+  function positionRefusee(position, liste) {
+    const taille = Array.isArray(liste) ? liste.length : 0;
+    if (!Number.isInteger(position)) return \`« element \${position} de … » : la position est un nombre entier.\`;
+    return \`« element \${position} de … » : \${taille === 0 ? 'la liste est vide' : \`la liste a \${taille} élément\${taille > 1 ? 's' : ''}, de la position 1 à \${taille}\`}.\`;
+  }
+
+  /** « element 3 de nombres » : l'élément à cette position (la première est 1) ; hors de la liste, une erreur qui le dit. */
+  function elementHumalis(position, liste) {
+    if (Number.isInteger(position) && position >= 1 && position <= liste?.length) return liste[position - 1];
+    throw new RangeError(positionRefusee(position, liste));
+  }
+
+  /** « changer element 3 de nombres par v » dans une page : une nouvelle liste, pour que la page voie le changement. */
+  function avecElementHumalis(liste, position, valeur) {
+    if (!(Number.isInteger(position) && position >= 1 && position <= liste?.length)) throw new RangeError(positionRefusee(position, liste));
+    const copie = liste.slice();
+    copie[position - 1] = valeur;
+    return copie;
+  }
+
+  /** « changer element 3 de nombres par v » dans une fonction : la liste de la fonction change sur place. */
+  function changerElementHumalis(liste, position, valeur) {
+    if (!(Number.isInteger(position) && position >= 1 && position <= liste?.length)) throw new RangeError(positionRefusee(position, liste));
+    liste[position - 1] = valeur;
+  }
+
+  /** Une liste reçue, recopiée avant d'être changée sur place : celle de l'appelant ne bouge pas. */
+  function copieHumalis(liste) {
+    return Array.isArray(liste) ? liste.slice() : liste;
+  }
+
+  /** « liste de 10 fois 0 » : n fois la même valeur. */
+  function listeHumalis(nombre, valeur) {
+    if (!Number.isInteger(nombre) || nombre < 0) throw new RangeError(\`« liste de \${nombre} fois … » : le nombre d'éléments est un entier, zéro ou plus.\`);
+    const liste = [];
+    for (let i = 0; i < nombre; i++) liste.push(valeur);
+    return liste;
+  }
+
+  /** « racine de x » : un nombre négatif n'a pas de racine. */
+  function racineHumalis(nombre) {
+    if (nombre < 0) throw new RangeError(\`« racine de \${nombre} » : un nombre négatif n'a pas de racine.\`);
+    return Math.sqrt(nombre);
+  }
+
+  /** « reste de a par b » : le signe suit celui de a. */
+  function resteHumalis(nombre, diviseur) {
+    if (diviseur === 0) throw new RangeError(\`« reste de \${nombre} par 0 » : on ne divise pas par zéro.\`);
+    return nombre % diviseur;
+  }
+
+  /** « quotient de a par b » : la division entière, arrondie vers zéro. */
+  function quotientHumalis(nombre, diviseur) {
+    if (diviseur === 0) throw new RangeError(\`« quotient de \${nombre} par 0 » : on ne divise pas par zéro.\`);
+    return Math.trunc(nombre / diviseur);
+  }
+
   /** « grouper produits par categorie » : un groupe par valeur de la clé, dans l'ordre d'apparition. */
   function grouper(liste, cle) {
     const groupes = [];
@@ -550,6 +608,14 @@ function humalisJs(
     'cliquer',
     'focaliser',
     'retirerPremier',
+    'elementHumalis',
+    'avecElementHumalis',
+    'changerElementHumalis',
+    'copieHumalis',
+    'listeHumalis',
+    'racineHumalis',
+    'resteHumalis',
+    'quotientHumalis',
     'grouper',
     'formaterNombre',
     'formaterDate',

@@ -83,16 +83,24 @@ export class EcrivainActions {
     // La ligne Humalis de l'action : #line dans le projet écrit (voir lignes-humalis.ts).
     e.repere(a.ligne);
     switch (a.type) {
-      case 'affectation':
-        return this.ecrireAffectation(e, a.nom, (actuel) => (a.champs?.length ? `V.AvecChamp(${actuel}, new[] { ${a.champs.map((ch) => chaineCs(cleJson(ch))).join(', ')} }, ${this.x.expr(a.valeur)})` : this.x.expr(a.valeur)));
+      case 'affectation': {
+        // « changer element i de l par v » : sur place pour une liste de la fonction, sinon une nouvelle liste que la page voit.
+        const position = a.position;
+        if (position) {
+          const surPlace = this.x.portee.enPlace?.has(a.nom);
+          return this.ecrireAffectation(e, a.nom, (actuel) => `V.${surPlace ? 'ChangerElementSurPlace' : 'AvecElement'}(${actuel}, ${this.x.expr(position)}, ${this.x.expr(a.valeur)})`);
+        }
+        return this.ecrireAffectation(e, a.nom, (actuel) => (a.champs?.length ? `V.AvecChamp(${actuel}, new[] { ${a.champs.map((ch) => chaineCs(cleJson(ch))).join(', ')} }, ${this.x.expr(a.valeur)})` : this.x.pourListeEnPlace(a.nom, a.valeur)));
+      }
       case 'locale': {
         const nom = nomCs(a.nom);
-        e.ligne(`object? ${nom} = ${this.x.expr(a.valeur)};`);
+        e.ligne(`object? ${nom} = ${this.x.pourListeEnPlace(a.nom, a.valeur)};`);
         this.x.portee.variables.set(a.nom, { lire: nom, locale: nom });
         return;
       }
       case 'ajout':
-        return this.ecrireAffectation(e, a.liste, (actuel) => `V.Ajouter(${actuel}, ${this.x.expr(a.valeur)})`);
+        // Une liste de la fonction grandit sur place ; celle d'une page est remplacée, pour qu'elle se redessine.
+        return this.ecrireAffectation(e, a.liste, (actuel) => `V.${this.x.portee.enPlace?.has(a.liste) ? 'AjouterSurPlace' : 'Ajouter'}(${actuel}, ${this.x.expr(a.valeur)})`);
       case 'retrait':
         return this.ecrireAffectation(e, a.liste, (actuel) => `V.Retirer(${actuel}, ${this.x.expr(a.valeur)})`);
       case 'si':
@@ -110,7 +118,9 @@ export class EcrivainActions {
       case 'repetition': {
         const element = this.x.nouveauNom('Element');
         const nom = nomCs(a.variable);
-        e.ligne(`foreach (var ${element} in V.L(${this.x.expr(a.liste)}))`);
+        // « pour chaque n de 1 a fin » dans une fonction : tous les entiers, sans le plafond de 10 000 des pages.
+        const parcours = !this.hote.dansUnePage && a.liste.type === 'intervalle' ? `V.TousLesEntiers(${this.x.expr(a.liste.debut)}, ${this.x.expr(a.liste.fin)})` : `V.L(${this.x.expr(a.liste)})`;
+        e.ligne(`foreach (var ${element} in ${parcours})`);
         e.ligne('{');
         e.indenter(() => e.ligne(`object? ${nom} = ${element};`));
         this.branche(e, a.corps, { ...c, boucle: true }, [[a.variable, { lire: nom, locale: nom }]]);
@@ -172,7 +182,7 @@ export class EcrivainActions {
         return;
       }
       case 'rendre':
-        e.ligne(`return ${this.x.expr(a.valeur)};`);
+        e.ligne(`return ${this.x.lue(a.valeur)};`);
         return;
       case 'message': {
         const args = [this.x.enTexte(a.texte), chaineCs(a.genre)];

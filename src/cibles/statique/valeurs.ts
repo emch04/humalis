@@ -11,7 +11,7 @@
  */
 import { estCombine, type Valeur, type Test, type TypeValeur, type Action, type FonctionRI, type PartiesTexte } from '../../ri/types.js';
 import { camel, chaine } from '../web/noms.js';
-import { typeDe, dateEnCode, combiner, aParentheser, calculDeListe, operationDeListe, operationDeTexte, habillage } from '../web/valeurs.js';
+import { typeDe, dateEnCode, combiner, aParentheser, calculDeListe, operationDeListe, operationDeNombres, operationDeTexte, habillage } from '../web/valeurs.js';
 import { formaterDate, formaterNombre, formaterArgent, formaterTaille, accorder, formaterDateLongue, formaterEnLettres, avecMajuscule, initialesDe } from '../format.js';
 
 /**
@@ -23,7 +23,7 @@ const PRIS = new Set([
   'document', 'window', 'location', 'history', 'navigator', 'console', 'self', 'top', 'parent', 'frames',
   'localStorage', 'sessionStorage', 'fetch', 'setTimeout', 'clearTimeout', 'addEventListener',
   'JSON', 'Math', 'Object', 'Array', 'String', 'Number', 'Boolean', 'Promise', 'Error', 'CSS',
-  'humalis', 'creer', 'demarrer', 'afficherMessage', 'retirerPremier', 'formaterNombre', 'formaterDate', 'formaterArgent', 'formaterTaille', 'accorder', 'adresseDe', 'adresseDuLien', 'imageDuSite', 'themeAutomatique', 'dateDuJour', 'maintenant', 'decalerDate', 'joursEntre', 'formaterDepuis', 'formaterDateLongue', 'formaterEnLettres', 'avecMajuscule', 'initialesDe',
+  'humalis', 'creer', 'demarrer', 'afficherMessage', 'retirerPremier', 'elementHumalis', 'avecElementHumalis', 'changerElementHumalis', 'copieHumalis', 'listeHumalis', 'racineHumalis', 'resteHumalis', 'quotientHumalis', 'formaterNombre', 'formaterDate', 'formaterArgent', 'formaterTaille', 'accorder', 'adresseDe', 'adresseDuLien', 'imageDuSite', 'themeAutomatique', 'dateDuJour', 'maintenant', 'decalerDate', 'joursEntre', 'formaterDepuis', 'formaterDateLongue', 'formaterEnLettres', 'avecMajuscule', 'initialesDe',
   'lirePartage', 'garderPartage', 'lireMemoire', 'garderMemoire', 'serveur', 'utilisateur',
   'dessiner', 'relire', 'garder', 'auChargement', 'visibilite', 'textes', 'evenement', 'motDePasseSaisi',
 ]);
@@ -61,6 +61,12 @@ export interface ContexteJs {
   lu?: (nom: string) => string | undefined;
   /** Le moteur de rendu suit l'état des requêtes dans des boîtes. */
   requetes?: boolean;
+  /**
+   * Dans une fonction : les listes qu'elle change sur place (« ajouter », « changer element … de … »). Lues comme une
+   * valeur entière, elles sont recopiées (une autre variable ne voit pas leurs changements) ; lues par « element … de »,
+   * « nombre de », « somme de »… ou rendues, elles ne le sont pas.
+   */
+  enPlace?: Set<string>;
 }
 
 /** Un texte et ses « {…} » en JavaScript ; `langue` est celle d'une version (« en »). */
@@ -104,6 +110,11 @@ function chemin(variable: string, contexte: ContexteJs): string {
   return [debut, ...champs.map(camel)].join('.');
 }
 
+/** Une liste lue sans être gardée (« element … de », « nombre de », « trier »…) : une liste changée sur place n'est pas recopiée. */
+export function listeLue(valeur: Valeur, contexte: ContexteJs): string {
+  return valeur.type === 'variable' && contexte.enPlace?.has(valeur.nom) ? chemin(valeur.nom, contexte) : expressionJs(valeur, contexte);
+}
+
 /** Une expression JavaScript. */
 export function expressionJs(valeur: Valeur, contexte: ContexteJs): string {
   switch (valeur.type) {
@@ -126,7 +137,7 @@ export function expressionJs(valeur: Valeur, contexte: ContexteJs): string {
     case 'variable':
       // « si langue est anglais » : la langue courante, lue dans humalis.js.
       if (contexte.langues && valeur.nom === 'langue') return 'langue()';
-      return chemin(valeur.nom, contexte);
+      return contexte.enPlace?.has(valeur.nom) ? `copieHumalis(${chemin(valeur.nom, contexte)})` : chemin(valeur.nom, contexte);
     case 'champ': {
       const variable = contexte.champs.get(valeur.id) ?? nomJs(valeur.id);
       // L'état d'un champ nombre est le texte écrit ; sa valeur, ce nombre (la virgule vaut un point).
@@ -137,7 +148,7 @@ export function expressionJs(valeur: Valeur, contexte: ContexteJs): string {
       return `${membre(valeur.gauche)} ${valeur.operateur} ${membre(valeur.droite)}`;
     }
     case 'compte':
-      return `${expressionJs(valeur.liste, contexte)}.length`;
+      return `${listeLue(valeur.liste, contexte)}.length`;
     case 'fiche':
       return `{ ${valeur.champs.map((c) => `${camel(c.nom)}: ${expressionJs(c.valeur, contexte)}`).join(', ')} }`;
     case 'appel':
@@ -146,7 +157,7 @@ export function expressionJs(valeur: Valeur, contexte: ContexteJs): string {
     case 'arrondi':
     case 'hasard':
     case 'champs':
-      return calculDeListe(valeur, (v) => expressionJs(v, contexte));
+      return calculDeListe(valeur, (v) => listeLue(v, contexte));
     case 'dateDuJour':
     case 'dateDecalee':
     case 'joursEntre':
@@ -160,7 +171,7 @@ export function expressionJs(valeur: Valeur, contexte: ContexteJs): string {
     case 'tri':
     case 'premier':
     case 'premiers':
-      return operationDeListe(valeur, (v) => expressionJs(v, contexte), (test, champs) => {
+      return operationDeListe(valeur, (v) => listeLue(v, contexte), (test, champs) => {
         const avant = contexte.renommes;
         const tous = new Map([...(avant ?? []), ...champs.map((c): [string, string] => [c, `element.${camel(c)}`])]);
         // Un champ qui porte le nom d'une variable de la page (« club ») : à droite d'une comparaison, c'est la variable.
@@ -170,6 +181,10 @@ export function expressionJs(valeur: Valeur, contexte: ContexteJs): string {
         contexte.renommes = avant;
         return texte;
       });
+    case 'element':
+    case 'listeRepetee':
+    case 'operationNombre':
+      return operationDeNombres(valeur, (v) => listeLue(v, contexte));
     case 'champDonnee': {
       const facultatif = valeur.objet.type === 'variable' && contexte.facultatives?.has(valeur.objet.nom);
       return `${expressionJs(valeur.objet, contexte)}${facultatif ? '?.' : '.'}${camel(valeur.champ)}`;
@@ -435,6 +450,29 @@ export function evaluer(valeur: Valeur, env: Environnement): unknown {
       const liste = evaluer(valeur.liste, env);
       return Array.isArray(liste) ? liste.slice(0, Number(evaluer(valeur.nombre, env))) : [];
     }
+    // Hors de la liste, par zéro, ou une racine négative : le HTML de départ n'en montre rien ; le script dira l'erreur.
+    case 'element': {
+      const liste = evaluer(valeur.liste, env);
+      const position = Number(evaluer(valeur.position, env));
+      if (!Array.isArray(liste) || !Number.isInteger(position) || position < 1 || position > liste.length) return undefined;
+      return liste[position - 1];
+    }
+    case 'listeRepetee': {
+      const nombre = Number(evaluer(valeur.nombre, env));
+      if (!Number.isInteger(nombre) || nombre < 0 || nombre > 100_000) return undefined;
+      const element = evaluer(valeur.valeur, env);
+      return Array.from({ length: nombre }, () => element);
+    }
+    case 'operationNombre': {
+      const nombre = Number(evaluer(valeur.valeur, env));
+      if (valeur.operation === 'racine') {
+        if (nombre < 0) return undefined;
+        return Math.sqrt(nombre);
+      }
+      const diviseur = Number(evaluer(valeur.diviseur!, env));
+      if (diviseur === 0) return undefined;
+      return valeur.operation === 'reste' ? nombre % diviseur : Math.trunc(nombre / diviseur);
+    }
     case 'operationTexte': {
       const texte = String(evaluer(valeur.valeur, env) ?? '');
       if (valeur.operation === 'initiales') return initialesDe(texte);
@@ -585,6 +623,16 @@ function executer(actions: Action[], env: Environnement): Interruption | undefin
         break;
       case 'affectation': {
         const valeur = evaluer(action.valeur, env);
+        // « changer element i de l par v » : hors de la liste, le HTML de départ ne calcule pas l'appel (le script dira l'erreur).
+        if (action.position) {
+          const liste = env.lire(action.nom);
+          const position = Number(evaluer(action.position, env));
+          if (!Array.isArray(liste) || !Number.isInteger(position) || position < 1 || position > liste.length) return 'impossible';
+          const copie = liste.slice();
+          copie[position - 1] = valeur;
+          env.changer(action.nom, copie);
+          break;
+        }
         if (!action.champs) {
           env.changer(action.nom, valeur);
           break;

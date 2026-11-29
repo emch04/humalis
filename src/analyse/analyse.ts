@@ -912,6 +912,18 @@ class AnalysePage {
           return;
         }
         if (symbole && this.estCalcul(symbole, instruction.ligne)) return;
+        // « changer element i de nombres par … » : la liste reste une liste, la position est un nombre.
+        if (instruction.position) {
+          const position = this.typeDe(instruction.position);
+          if (estConnu(position) && position.genre !== 'nombre') this.erreur(`« changer element … de ${instruction.nom} » attend une position en nombre (changer element 1 de ${instruction.nom} par …) ; ${decrire(instruction.position)} est ${decrireType(position)}.`, instruction.ligne);
+          const liste = symbole?.type;
+          if (liste && estConnu(liste) && liste.genre !== 'liste') {
+            this.erreur(`« changer element … de ${instruction.nom} » change une position d'une liste ; « ${instruction.nom} » est ${decrireType(liste)}.`, instruction.ligne);
+          } else if (liste?.genre === 'liste' && !compatibles(liste.de, type)) {
+            this.erreur(`« ${instruction.nom} » est ${decrireListe(liste)} ; on ne peut pas y mettre ${decrireType(type)}.`, instruction.ligne);
+          }
+          return;
+        }
         // « changer client.ville par … » : le type du champ visé dans la fiche.
         let cible: TypeValeur | undefined = symbole?.type;
         if (symbole && instruction.champs) {
@@ -2394,6 +2406,35 @@ class AnalysePage {
           if (estConnu(type) && type.genre !== 'nombre') this.erreur(`« de … a … » va d'un nombre à un autre ; ${decrire(borne)} est ${decrireType(type)}.`, expression.ligne);
         }
         return { genre: 'liste', de: NOMBRE };
+      }
+      // « element 3 de nombres » : un élément de la liste, lu à sa position (la première est 1).
+      case 'ElementDe': {
+        const position = this.typeDe(expression.position);
+        if (estConnu(position) && position.genre !== 'nombre') this.erreur(`« element … de » attend une position en nombre (element 1 de nombres) ; ${decrire(expression.position)} est ${decrireType(position)}.`, expression.ligne);
+        if (expression.position.type === 'Nombre' && (!Number.isInteger(expression.position.valeur) || expression.position.valeur < 1)) this.erreur(`« element ${expression.position.valeur} de » : la position est un nombre entier, à partir de 1 (element 1 de nombres est le premier).`, expression.ligne);
+        const liste = this.typeDe(expression.liste);
+        if (estConnu(liste) && liste.genre !== 'liste') {
+          this.erreur(`« element … de » lit une liste ; ${decrire(expression.liste)} est ${decrireType(liste)}.`, expression.ligne);
+          return INCONNU;
+        }
+        return liste.genre === 'liste' ? liste.de : INCONNU;
+      }
+      // « liste de 10 fois 0 » : une liste de n fois la même valeur.
+      case 'ListeRepetee': {
+        const nombre = this.typeDe(expression.nombre);
+        if (estConnu(nombre) && nombre.genre !== 'nombre') this.erreur(`« liste de … fois » attend un nombre d'éléments (liste de 10 fois 0) ; ${decrire(expression.nombre)} est ${decrireType(nombre)}.`, expression.ligne);
+        if (expression.nombre.type === 'Nombre' && (!Number.isInteger(expression.nombre.valeur) || expression.nombre.valeur < 0)) this.erreur(`« liste de ${expression.nombre.valeur} fois » : le nombre d'éléments est un entier, zéro ou plus.`, expression.ligne);
+        return { genre: 'liste', de: this.typeDe(expression.valeur) };
+      }
+      // « racine de x », « reste de a par b », « quotient de a par b ».
+      case 'OperationNombre': {
+        for (const valeur of [expression.valeur, ...(expression.diviseur ? [expression.diviseur] : [])]) {
+          const type = this.typeDe(valeur);
+          if (estConnu(type) && type.genre !== 'nombre') this.erreur(`« ${expression.operation} de » attend un nombre ; ${decrire(valeur)} est ${decrireType(type)}.`, expression.ligne);
+        }
+        if (expression.diviseur?.type === 'Nombre' && expression.diviseur.valeur === 0) this.erreur(`« ${expression.operation} de … par 0 » : on ne divise pas par zéro.`, expression.ligne);
+        if (expression.operation === 'racine' && expression.valeur.type === 'Nombre' && expression.valeur.valeur < 0) this.erreur(`« racine de ${expression.valeur.valeur} » : un nombre négatif n'a pas de racine.`, expression.ligne);
+        return NOMBRE;
       }
       case 'Arrondi':
       case 'Hasard': {

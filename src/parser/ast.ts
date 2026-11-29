@@ -1242,6 +1242,8 @@ export interface Affectation {
   nom: string;
   /** « changer client.adresse.rue par … » : le chemin des champs changés dans la fiche. */
   champs?: string[];
+  /** « changer element i de nombres par … » : la position changée dans la liste (le premier est l'élément 1). */
+  position?: Expression;
   valeur: Expression;
   ligne: number;
 }
@@ -1713,6 +1715,9 @@ export type Expression =
   | Groupement
   | Premier
   | Premiers
+  | ElementDe
+  | ListeRepetee
+  | OperationNombre
   | OperationTexte
   | Remplacement
   | MouvementReduit
@@ -1858,6 +1863,32 @@ export interface Premiers {
   type: 'Premiers';
   nombre: Expression;
   liste: Expression;
+  ligne: number;
+}
+
+/** « element 3 de nombres » : l'élément à cette position (le premier est l'élément 1). */
+export interface ElementDe {
+  type: 'ElementDe';
+  position: Expression;
+  liste: Expression;
+  ligne: number;
+}
+
+/** « liste de 10 fois 0 » : une liste de n fois la même valeur. */
+export interface ListeRepetee {
+  type: 'ListeRepetee';
+  nombre: Expression;
+  valeur: Expression;
+  ligne: number;
+}
+
+/** « racine de x », « reste de a par b » (le signe suit celui de a), « quotient de a par b » (la division entière). */
+export interface OperationNombre {
+  type: 'OperationNombre';
+  operation: 'racine' | 'reste' | 'quotient';
+  valeur: Expression;
+  /** Le diviseur de « reste » et « quotient ». */
+  diviseur?: Expression;
   ligne: number;
 }
 

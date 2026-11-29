@@ -89,7 +89,12 @@ export function typeDe(valeur: Valeur, contexte: Contexte): TypeValeur {
     case 'groupement':
       return { genre: 'liste', de: { genre: 'inconnu' } };
     case 'premier':
+    case 'element':
       return { genre: 'inconnu' };
+    case 'listeRepetee':
+      return { genre: 'liste', de: typeDe(valeur.valeur, contexte) };
+    case 'operationNombre':
+      return { genre: 'nombre' };
     case 'operationTexte':
       return valeur.operation === 'longueur' ? { genre: 'nombre' } : { genre: 'texte' };
     case 'remplacement':
@@ -181,6 +186,10 @@ export function expression(valeur: Valeur, contexte: Contexte): string {
         contexte.renommes = avant;
         return texte;
       });
+    case 'element':
+    case 'listeRepetee':
+    case 'operationNombre':
+      return operationDeNombres(valeur, (v) => expression(v, contexte));
     case 'champDonnee': {
       const facultatif = valeur.objet.type === 'variable' && contexte.facultatives?.has(valeur.objet.nom);
       return `${expression(valeur.objet, contexte)}${facultatif ? '?.' : '.'}${camel(valeur.champ)}`;
@@ -439,6 +448,22 @@ export function operationDeListe(
       const comparer = valeur.genre === 'texte' ? `${lu(a)}.localeCompare(${lu(b)}, 'fr')` : `${lu(a)} - ${lu(b)}`;
       return `[...${membre(valeur.liste)}].sort((x, y) => ${comparer})`;
     }
+  }
+}
+
+/**
+ * « element 3 de nombres », « liste de 10 fois 0 », « racine de x », « reste de a par b », « quotient de a par b »,
+ * en JavaScript lisible : les outils elementHumalis, listeHumalis, racineHumalis… de humalis.js (ou humalis/outils).
+ * Ils disent l'erreur (hors de la liste, division par zéro) au lieu de rendre « undefined » ou « NaN ».
+ */
+export function operationDeNombres(valeur: Extract<Valeur, { type: 'element' | 'listeRepetee' | 'operationNombre' }>, x: (v: Valeur) => string): string {
+  switch (valeur.type) {
+    case 'element':
+      return `elementHumalis(${x(valeur.position)}, ${x(valeur.liste)})`;
+    case 'listeRepetee':
+      return `listeHumalis(${x(valeur.nombre)}, ${x(valeur.valeur)})`;
+    case 'operationNombre':
+      return valeur.operation === 'racine' ? `racineHumalis(${x(valeur.valeur)})` : `${valeur.operation}Humalis(${x(valeur.valeur)}, ${x(valeur.diviseur!)})`;
   }
 }
 

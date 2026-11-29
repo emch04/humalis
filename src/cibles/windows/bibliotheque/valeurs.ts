@@ -193,6 +193,99 @@ public static class V
 
     public static Liste Ajouter(object? liste, object? valeur) => new(L(liste)) { valeur };
 
+    /// « ajouter … à l » dans une fonction : sa propre liste grandit sur place.
+    public static Liste AjouterSurPlace(object? liste, object? valeur)
+    {
+        var modifiable = liste as Liste ?? new Liste(L(liste));
+        modifiable.Add(valeur);
+        return modifiable;
+    }
+
+    /// Une liste recopiée : celle qu'une fonction change sur place n'est vue de personne d'autre.
+    public static object? Copie(object? v) => v is Liste l ? new Liste(l) : v;
+
+    static bool PositionValide(double position, int taille) =>
+        !double.IsNaN(position) && !double.IsInfinity(position) && position == Math.Floor(position) && position >= 1 && position <= taille;
+
+    /// Pourquoi une position ne convient pas à une liste : elle est vide, ou va de 1 à sa taille.
+    static string PositionRefusee(double position, int taille)
+    {
+        if (double.IsNaN(position) || double.IsInfinity(position) || position != Math.Floor(position)) return $"« element {Nombre(position)} de … » : la position est un nombre entier.";
+        return taille == 0 ? $"« element {position:0} de … » : la liste est vide." : $"« element {position:0} de … » : la liste a {taille} élément{(taille > 1 ? "s" : "")}, de la position 1 à {taille}.";
+    }
+
+    /// « element 3 de nombres » : l'élément à cette position (la première est 1) ; hors de la liste, une erreur qui le dit.
+    public static object? Element(object? position, object? liste)
+    {
+        var elements = L(liste);
+        var p = N(position);
+        if (!PositionValide(p, elements.Count)) throw new ArgumentOutOfRangeException(nameof(position), PositionRefusee(p, elements.Count));
+        return elements[(int)p - 1];
+    }
+
+    /// « changer element 3 de nombres par v » dans une page : une nouvelle liste, pour que la page voie le changement.
+    public static Liste AvecElement(object? liste, object? position, object? valeur)
+    {
+        var copie = new Liste(L(liste));
+        var p = N(position);
+        if (!PositionValide(p, copie.Count)) throw new ArgumentOutOfRangeException(nameof(position), PositionRefusee(p, copie.Count));
+        copie[(int)p - 1] = valeur;
+        return copie;
+    }
+
+    /// « changer element 3 de nombres par v » dans une fonction : sa propre liste change sur place.
+    public static Liste ChangerElementSurPlace(object? liste, object? position, object? valeur)
+    {
+        var modifiable = liste as Liste ?? new Liste(L(liste));
+        var p = N(position);
+        if (!PositionValide(p, modifiable.Count)) throw new ArgumentOutOfRangeException(nameof(position), PositionRefusee(p, modifiable.Count));
+        modifiable[(int)p - 1] = valeur;
+        return modifiable;
+    }
+
+    /// « liste de 10 fois 0 » : n fois la même valeur.
+    public static Liste ListeDeFois(object? nombre, object? valeur)
+    {
+        var n = N(nombre);
+        if (double.IsNaN(n) || double.IsInfinity(n) || n != Math.Floor(n) || n < 0) throw new ArgumentOutOfRangeException(nameof(nombre), $"« liste de {Nombre(n)} fois … » : le nombre d'éléments est un entier, zéro ou plus.");
+        var elements = new Liste();
+        elements.Capacity = (int)n;
+        for (var i = 0; i < (int)n; i++) elements.Add(valeur);
+        return elements;
+    }
+
+    /// « pour chaque n de 1 a fin » dans une fonction : tous les entiers du début à la fin, sans plafond.
+    public static IEnumerable<object?> TousLesEntiers(object? debut, object? fin)
+    {
+        double a = N(debut), b = N(fin);
+        if (double.IsNaN(a) || double.IsNaN(b) || double.IsInfinity(a) || double.IsInfinity(b)) yield break;
+        for (var n = Math.Floor(a); n <= Math.Floor(b); n++) yield return n;
+    }
+
+    /// « racine de x » : un nombre négatif n'a pas de racine.
+    public static double Racine(object? v)
+    {
+        var n = N(v);
+        if (n < 0) throw new ArgumentOutOfRangeException(nameof(v), $"« racine de {Nombre(n)} » : un nombre négatif n'a pas de racine.");
+        return Math.Sqrt(n);
+    }
+
+    /// « reste de a par b » : le signe suit celui de a.
+    public static double Reste(object? a, object? b)
+    {
+        double x = N(a), y = N(b);
+        if (y == 0) throw new DivideByZeroException($"« reste de {Nombre(x)} par 0 » : on ne divise pas par zéro.");
+        return x % y;
+    }
+
+    /// « quotient de a par b » : la division entière, arrondie vers zéro.
+    public static double Quotient(object? a, object? b)
+    {
+        double x = N(a), y = N(b);
+        if (y == 0) throw new DivideByZeroException($"« quotient de {Nombre(x)} par 0 » : on ne divise pas par zéro.");
+        return Math.Truncate(x / y);
+    }
+
     public static Liste Retirer(object? liste, object? valeur)
     {
         var copie = new Liste(L(liste));

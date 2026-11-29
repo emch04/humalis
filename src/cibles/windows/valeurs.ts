@@ -29,6 +29,8 @@ export interface Portee {
   variables: Map<string, Lieu>;
   champs: Map<string, ChampPage>;
   fonctions: Set<string>;
+  /** Dans une fonction : les listes qu'elle change sur place ; lues comme une valeur entière, elles sont recopiées. */
+  enPlace?: Set<string>;
 }
 
 export class ExpressionsCs {
@@ -65,6 +67,17 @@ export class ExpressionsCs {
     return lieu.lire;
   }
 
+  /** Une liste lue sans être gardée (« element … de », « nombre de », « trier »…) : une liste changée sur place n'est pas recopiée. */
+  lue(v: Valeur): string {
+    return v.type === 'variable' && this.portee.enPlace?.has(v.nom) ? this.variable(v.nom) : this.expr(v);
+  }
+
+  /** La valeur donnée à une liste changée sur place : une copie à elle, sauf si la lecture l'a déjà recopiée. */
+  pourListeEnPlace(nom: string, v: Valeur): string {
+    if (!this.portee.enPlace?.has(nom)) return this.expr(v);
+    return v.type === 'variable' && this.portee.enPlace.has(v.nom) ? this.expr(v) : `V.Copie(${this.expr(v)})`;
+  }
+
   /** La valeur en C#, de type object?. */
   expr(v: Valeur): string {
     switch (v.type) {
@@ -81,7 +94,7 @@ export class ExpressionsCs {
       case 'intervalle':
         return `V.Intervalle(${this.expr(v.debut)}, ${this.expr(v.fin)})`;
       case 'variable':
-        return this.variable(v.nom);
+        return this.portee.enPlace?.has(v.nom) ? `V.Copie(${this.variable(v.nom)})` : this.variable(v.nom);
       case 'champ': {
         const champ = this.portee.champs.get(v.id);
         if (!champ) {
@@ -95,7 +108,7 @@ export class ExpressionsCs {
         return `V.${nom}(${this.expr(v.gauche)}, ${this.expr(v.droite)})`;
       }
       case 'compte':
-        return `V.Compte(${this.expr(v.liste)})`;
+        return `V.Compte(${this.lue(v.liste)})`;
       case 'fiche':
         return `V.FicheDe(${v.champs.map((c) => `(${chaineCs(cleJson(c.nom))}, ${this.expr(c.valeur)})`).join(', ')})`;
       case 'appel':
@@ -105,7 +118,7 @@ export class ExpressionsCs {
         }
         return `Fonctions.${nomMethode(v.nom)}(${v.arguments.map((a) => this.expr(a)).join(', ')})`;
       case 'agregat':
-        return `V.${{ moyenne: 'Moyenne', somme: 'Somme', minimum: 'Minimum', maximum: 'Maximum' }[v.operation]}(${this.expr(v.liste)})`;
+        return `V.${{ moyenne: 'Moyenne', somme: 'Somme', minimum: 'Minimum', maximum: 'Maximum' }[v.operation]}(${this.lue(v.liste)})`;
       case 'arrondi':
         return `V.Arrondi(${this.expr(v.valeur)}, ${v.chiffres ?? 0})`;
       case 'hasard':
@@ -117,24 +130,31 @@ export class ExpressionsCs {
       case 'joursEntre':
         return `V.JoursEntre(${this.expr(v.debut)}, ${this.expr(v.fin)})`;
       case 'champs':
-        return `V.Champs(${this.expr(v.liste)}, ${chaineCs(cleJson(v.champ))})`;
+        return `V.Champs(${this.lue(v.liste)}, ${chaineCs(cleJson(v.champ))})`;
       case 'filtre': {
         const element = this.nouveauNom('E');
         const page = new Map(this.portee.variables);
         const noms: [string, Lieu][] = v.champs.map((c) => [c, { lire: `V.Champ(${element}, ${chaineCs(cleJson(c))})` }]);
         const condition = this.avec(noms, () => this.condition(v.test, page));
-        return `V.Filtrer(${this.expr(v.liste)}, ${element} => ${condition})`;
+        return `V.Filtrer(${this.lue(v.liste)}, ${element} => ${condition})`;
       }
       case 'test':
         return `(${this.condition(v.test)})`;
       case 'tri':
-        return `V.Trier(${this.expr(v.liste)}, ${v.champ !== undefined ? chaineCs(cleJson(v.champ)) : 'null'}, ${v.decroissant})`;
+        return `V.Trier(${this.lue(v.liste)}, ${v.champ !== undefined ? chaineCs(cleJson(v.champ)) : 'null'}, ${v.decroissant})`;
       case 'groupement':
         return `V.Grouper(${this.expr(v.liste)}, ${chaineCs(cleJson(v.champ))})`;
       case 'premier':
-        return `V.Premier(${this.expr(v.liste)})`;
+        return `V.Premier(${this.lue(v.liste)})`;
       case 'premiers':
-        return `V.Premiers(${this.expr(v.nombre)}, ${this.expr(v.liste)})`;
+        return `V.Premiers(${this.expr(v.nombre)}, ${this.lue(v.liste)})`;
+      // Hors de la liste, par zéro, une racine négative : une erreur qui dit pourquoi (Valeurs.cs).
+      case 'element':
+        return `V.Element(${this.expr(v.position)}, ${this.lue(v.liste)})`;
+      case 'listeRepetee':
+        return `V.ListeDeFois(${this.expr(v.nombre)}, ${this.expr(v.valeur)})`;
+      case 'operationNombre':
+        return v.operation === 'racine' ? `V.Racine(${this.expr(v.valeur)})` : `V.${v.operation === 'reste' ? 'Reste' : 'Quotient'}(${this.expr(v.valeur)}, ${this.expr(v.diviseur!)})`;
       case 'operationTexte':
         return `V.${{ majuscules: 'Majuscules', minuscules: 'Minuscules', longueur: 'Longueur', initiales: 'Initiales' }[v.operation]}(${this.expr(v.valeur)})`;
       case 'remplacement':

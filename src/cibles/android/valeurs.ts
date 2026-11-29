@@ -19,6 +19,8 @@ export interface Portee {
   etatsRequetes: Set<string>;
   /** Les variables « avec hors ligne » : sans réseau, elles gardent leur dernière réponse, sans message. */
   horsLigne?: Set<string>;
+  /** Dans une fonction : les listes qu'elle change sur place ; lues comme une valeur entière, elles sont recopiées. */
+  enPlace?: Set<string>;
 }
 
 export const nomEtatRequete = (variable: string): string => `etat${nomKotlin(variable).replace(/^./, (c) => c.toUpperCase())}`;
@@ -47,7 +49,7 @@ export class Valeurs {
       case 'intervalle':
         return `intervalle(${this.x(v.debut)}, ${this.x(v.fin)})`;
       case 'variable':
-        return this.variable(v.nom);
+        return this.portee.enPlace?.has(v.nom) ? `copieListe(${this.variable(v.nom)})` : this.variable(v.nom);
       case 'champ': {
         const champ = this.portee.champs.get(v.id);
         if (!champ) {
@@ -60,7 +62,7 @@ export class Valeurs {
         if (v.operateur === '+') return `plus(${this.x(v.gauche)}, ${this.x(v.droite)})`;
         return `(${this.n(v.gauche)} ${v.operateur} ${this.n(v.droite)})`;
       case 'compte':
-        return `longueur(${this.x(v.liste)})`;
+        return `longueur(${this.lue(v.liste)})`;
       case 'fiche':
         return `fiche(${v.champs.map((c) => `${chaineKotlin(cleJson(c.nom))} to ${this.x(c.valeur)}`).join(', ')})`;
       case 'appel':
@@ -70,7 +72,7 @@ export class Valeurs {
         }
         return `${nomKotlin(v.nom)}(${v.arguments.map((a) => this.x(a)).join(', ')})`;
       case 'agregat':
-        return `${v.operation}(${this.x(v.liste)})`;
+        return `${v.operation}(${this.lue(v.liste)})`;
       case 'arrondi':
         return `arrondi(${this.x(v.valeur)}${v.chiffres ? `, ${v.chiffres}` : ''})`;
       case 'hasard':
@@ -82,17 +84,17 @@ export class Valeurs {
       case 'joursEntre':
         return `joursEntre(${this.t(v.debut)}, ${this.t(v.fin)})`;
       case 'champs':
-        return `champs(${this.x(v.liste)}, ${chaineKotlin(cleJson(v.champ))})`;
+        return `champs(${this.lue(v.liste)}, ${chaineKotlin(cleJson(v.champ))})`;
       case 'filtre':
-        return `liste(${this.x(v.liste)}).filter { element -> ${this.dansElement(v.champs, () => this.b(v.test))} }`;
+        return `liste(${this.lue(v.liste)}).filter { element -> ${this.dansElement(v.champs, () => this.b(v.test))} }`;
       case 'test':
         return this.b(v.test);
       case 'tri':
-        return `trier(${this.x(v.liste)}, ${v.champ ? chaineKotlin(cleJson(v.champ)) : 'null'}, ${v.decroissant}, ${v.genre === 'nombre'})`;
+        return `trier(${this.lue(v.liste)}, ${v.champ ? chaineKotlin(cleJson(v.champ)) : 'null'}, ${v.decroissant}, ${v.genre === 'nombre'})`;
       case 'groupement':
         return `grouper(${this.x(v.liste)}, ${chaineKotlin(cleJson(v.champ))})`;
       case 'premier':
-        return `premier(${this.x(v.liste)})`;
+        return `premier(${this.lue(v.liste)})`;
       case 'operationTexte':
         if (v.operation === 'longueur') return `longueur(${this.x(v.valeur)})`;
         if (v.operation === 'initiales') return `initialesDe(${this.t(v.valeur)})`;
@@ -100,7 +102,14 @@ export class Valeurs {
       case 'remplacement':
         return `remplacer(${this.x(v.cherche)}, ${this.x(v.remplace)}, ${this.x(v.dans)})`;
       case 'premiers':
-        return `premiers(${this.x(v.nombre)}, ${this.x(v.liste)})`;
+        return `premiers(${this.x(v.nombre)}, ${this.lue(v.liste)})`;
+      // Hors de la liste, par zéro, une racine négative : une erreur qui dit pourquoi (Bibliotheque.kt).
+      case 'element':
+        return `elementHumalis(${this.x(v.position)}, ${this.lue(v.liste)})`;
+      case 'listeRepetee':
+        return `listeHumalis(${this.x(v.nombre)}, ${this.x(v.valeur)})`;
+      case 'operationNombre':
+        return v.operation === 'racine' ? `racineHumalis(${this.x(v.valeur)})` : `${v.operation}Humalis(${this.x(v.valeur)}, ${this.x(v.diviseur!)})`;
       case 'champDonnee':
         return `champ(${this.x(v.objet)}, ${chaineKotlin(cleJson(v.champ))})`;
       case 'utilisateur':
@@ -118,6 +127,17 @@ export class Valeurs {
       case 'themeAutomatique':
         return 'Apparence.automatique()';
     }
+  }
+
+  /** Une liste lue sans être gardée (« element … de », « nombre de », « trier »…) : une liste changée sur place n'est pas recopiée. */
+  lue(v: Valeur): string {
+    return v.type === 'variable' && this.portee.enPlace?.has(v.nom) ? this.variable(v.nom) : this.x(v);
+  }
+
+  /** La valeur donnée à une liste changée sur place : une copie à elle (une ArrayList), sauf si la lecture l'a déjà recopiée. */
+  pourListeEnPlace(nom: string, v: Valeur): string {
+    if (!this.portee.enPlace?.has(nom)) return this.x(v);
+    return v.type === 'variable' && this.portee.enPlace.has(v.nom) ? this.x(v) : `copieListe(${this.x(v)})`;
   }
 
   /** Une valeur lue comme un texte (`String`). */

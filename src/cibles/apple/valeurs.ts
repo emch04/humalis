@@ -383,6 +383,21 @@ export class Valeurs {
         const liste = this.listePresente(valeur.liste);
         return { code: `Array(${liste.code}.prefix(Swift.max(0, Int(${this.nombre(valeur.nombre)}))))`, type: liste.type, opt: false };
       }
+      // Hors de la liste, par zéro, une racine négative : l'application s'arrête en disant pourquoi (bibliotheque.swift).
+      case 'element': {
+        const liste = this.listePresente(valeur.liste);
+        return { code: `elementHumalis(${this.nombre(valeur.position)}, ${liste.code})`, type: this.elementDe(liste.type), opt: false };
+      }
+      case 'listeRepetee': {
+        const de = attendu?.genre === 'liste' ? attendu.de : this.expr(valeur.valeur).type;
+        return { code: `listeHumalis(${this.nombre(valeur.nombre)}, ${this.vers(this.expr(valeur.valeur, de), de)})`, type: { genre: 'liste', de }, opt: false };
+      }
+      case 'operationNombre':
+        return {
+          code: valeur.operation === 'racine' ? `racineHumalis(${this.nombre(valeur.valeur)})` : `${valeur.operation}Humalis(${this.nombre(valeur.valeur)}, ${this.nombre(valeur.diviseur!)})`,
+          type: NOMBRE,
+          opt: false,
+        };
       case 'operationTexte': {
         const texte = this.texte(valeur.valeur);
         // En caractères Unicode, comme les autres cibles et les limites « texte de … caracteres ».

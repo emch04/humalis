@@ -71,20 +71,28 @@ export class EcrivainActions {
       case 'affectation': {
         const cible = this.variable(a.nom);
         if (!cible) return this.hote.refuser(`« changer ${a.nom} » : cette variable est inconnue ici`);
-        if (!a.champs?.length) e.ligne(`${cible} = ${this.v.x(a.valeur)}`);
+        // « changer element i de l par v » : sur place pour une liste de la fonction, sinon une nouvelle liste.
+        if (a.position) {
+          const surPlace = this.v.portee.enPlace?.has(a.nom);
+          e.ligne(`${cible} = ${surPlace ? 'changerElementSurPlace' : 'avecElement'}(${cible}, ${this.v.x(a.position)}, ${this.v.x(a.valeur)})`);
+          return;
+        }
+        if (!a.champs?.length) e.ligne(`${cible} = ${this.v.pourListeEnPlace(a.nom, a.valeur)}`);
         else e.ligne(`${cible} = avecChamp(${cible}, listOf(${a.champs.map((ch) => chaineKotlin(cleJson(ch))).join(', ')}), ${this.v.x(a.valeur)})`);
         return;
       }
       case 'locale': {
         const nom = this.nomLocal(a.nom);
-        e.ligne(`var ${nom}: Any? = ${this.v.x(a.valeur)}`);
+        e.ligne(`var ${nom}: Any? = ${this.v.pourListeEnPlace(a.nom, a.valeur)}`);
         this.v.portee.variables.set(a.nom, nom);
         return;
       }
       case 'ajout': {
         const liste = this.variable(a.liste);
         if (!liste) return this.hote.refuser(`« ajouter … a ${a.liste} » : cette liste est inconnue ici`);
-        e.ligne(`${liste} = liste(${liste}) + listOf(${this.v.x(a.valeur)})`);
+        // Une liste de la fonction grandit sur place ; celle d'une page est remplacée, pour qu'elle se redessine.
+        if (this.v.portee.enPlace?.has(a.liste)) e.ligne(`${liste} = ajouterSurPlace(${liste}, ${this.v.x(a.valeur)})`);
+        else e.ligne(`${liste} = liste(${liste}) + listOf(${this.v.x(a.valeur)})`);
         return;
       }
       case 'retrait': {
@@ -112,7 +120,9 @@ export class EcrivainActions {
       }
       case 'repetition': {
         const nom = this.nomLocal(a.variable);
-        e.bloc(`for (${nom} in liste(${this.v.x(a.liste)})) {`, () => {
+        // « pour chaque n de 1 a fin » dans une fonction : tous les entiers, sans le plafond de 10 000 des pages.
+        const parcours = c.fonction && a.liste.type === 'intervalle' ? `tousLesEntiers(${this.v.x(a.liste.debut)}, ${this.v.x(a.liste.fin)})` : `liste(${this.v.x(a.liste)})`;
+        e.bloc(`for (${nom} in ${parcours}) {`, () => {
           this.v.portee.variables.set(a.variable, nom);
           this.branche(e, a.corps, c);
         });
@@ -156,7 +166,7 @@ export class EcrivainActions {
       }
       case 'rendre':
         if (!c.fonction) return this.hote.refuser('« rendre » hors d\'une fonction');
-        e.ligne(`return ${this.v.x(a.valeur)}`);
+        e.ligne(`return ${this.v.lue(a.valeur)}`);
         return;
       case 'message':
         return this.message(e, a);

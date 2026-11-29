@@ -259,6 +259,10 @@ class Traduction {
         return { genre: 'premiers', nombre: e.nombre.valeur, liste: this.valeur(e.liste, portee) };
       case 'Compte':
         return { genre: 'compte', liste: this.valeur(e.liste, portee) };
+      case 'ElementDe':
+        return { genre: 'element', position: this.valeur(e.position, portee), liste: this.valeur(e.liste, portee) };
+      case 'OperationNombre':
+        return { genre: 'operationNombre', operation: e.operation, valeur: this.valeur(e.valeur, portee), ...(e.diviseur ? { diviseur: this.valeur(e.diviseur, portee) } : {}) };
       case 'Intervalle':
         return { genre: 'intervalle', debut: this.valeur(e.debut, portee), fin: this.valeur(e.fin, portee) };
       case 'TexteAvant':

@@ -54,7 +54,7 @@ export function contient(actions: Action[], genres: readonly Action['type'][]): 
 }
 
 /** Les noms qu'une suite d'actions modifie : ceux-là s'écrivent « var ». */
-function modifies(actions: Action[]): Set<string> {
+export function modifies(actions: Action[]): Set<string> {
   const noms = new Set<string>();
   const voir = (liste: Action[]) => {
     for (const a of liste) {
@@ -150,7 +150,9 @@ export class EcrivainActions {
         e.ligne('}');
         return;
       case 'repetition': {
-        const liste = this.v.listePresente(a.liste);
+        // « pour chaque n de 1 a fin » dans une fonction : tous les entiers, sans le plafond de 10 000 des pages.
+        const sansPlafond = c.fonction && a.liste.type === 'intervalle' ? `tousLesEntiers(${this.v.nombre(a.liste.debut)}, ${this.v.nombre(a.liste.fin)})` : undefined;
+        const liste = sansPlafond ? { code: sansPlafond, type: { genre: 'liste', de: { genre: 'nombre' } } as TypeValeur, opt: false } : this.v.listePresente(a.liste);
         const nom = nomSwift(a.variable);
         const type = plusPrecis(a.typeVariable, this.v.elementDe(liste.type));
         this.v.portee.variables.set(a.variable, { code: nom, type, opt: false });
@@ -415,6 +417,18 @@ export class EcrivainActions {
   private affectation(e: Ecrivain, a: Extract<Action, { type: 'affectation' }>): void {
     const cible = this.variable(a.nom);
     if (!cible) return this.hote.refuser(this.hote.ligne, `« changer ${a.nom} » : cette variable est inconnue ici`);
+    // « changer element i de l par v » : la liste change à cette position (hors de la liste, l'application s'arrête en le disant).
+    if (a.position) {
+      // Une valeur souple (un paramètre que rien n'appelle avec une liste typée) : la variante de bibliotheque.swift.
+      if (cible.type.genre === 'inconnu' && !cible.opt) {
+        e.ligne(`changerElementHumalis(&${cible.code}, ${this.v.nombre(a.position)}, ${this.v.vers(this.x(a.valeur), { genre: 'inconnu' })})`);
+        return;
+      }
+      if (cible.type.genre !== 'liste' || cible.opt) return this.hote.refuser(this.hote.ligne, `« changer element … de ${a.nom} » : cette variable n'est pas une liste connue`);
+      const de = cible.type.de;
+      e.ligne(`changerElementHumalis(&${cible.code}, ${this.v.nombre(a.position)}, ${this.v.vers(this.x(a.valeur, de), de)})`);
+      return;
+    }
     if (!a.champs?.length) {
       const valeur = this.x(a.valeur, cible.type);
       e.ligne(`${cible.code} = ${cible.opt ? this.v.versOpt(valeur, cible.type) : this.v.vers(valeur, cible.type)}`);

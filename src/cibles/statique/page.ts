@@ -8,7 +8,7 @@ import { verificationsDuChamp, messageEnCode, messageFixeEnCode, libellesEnLangu
  * attributs dans le même ordre : le HTML de départ et le premier dessin du
  * script doivent donner exactement la même page.
  */
-import { sousActions } from '../../ri/actions.js';
+import { sousActions, listesChangeesSurPlace, estListeNeuve } from '../../ri/actions.js';
 import { colorerCodeHumalis } from '../commun/colorerCode.js';
 import { attributsFrappe } from '../commun/mouvement.js';
 import { repereSource } from '../commun/reperes.js';
@@ -35,6 +35,7 @@ import {
   contenuJs,
   conditionJs,
   evaluer,
+  listeLue,
   texteDe,
   verifier,
 } from './valeurs.js';
@@ -683,15 +684,50 @@ ${prise}${code}}
     return verificationsDuChamp(variable, this.saisies.get(id), libelles);
   }
 
-  /** Une fonction écrite en haut du fichier, en JavaScript : ses paramètres sont des variables locales. */
+  /** Dans une fonction écrite en haut du fichier : « pour chaque n de 1 a … » n'a pas de plafond, et ses listes changent sur place. */
+  protected dansFonctionGlobale = false;
+
+  /**
+   * Une fonction écrite en haut du fichier, en JavaScript : ses paramètres sont des variables locales. Une liste
+   * reçue qu'elle change sur place est d'abord recopiée : la liste de l'appelant ne bouge pas.
+   */
   fonctionGlobale(f: FonctionRI): string {
     const e = new Ecrivain();
     for (const p of f.parametres) this.contexte.types.set(p.nom, p.type);
+    const enPlaceAvant = this.contexte.enPlace;
+    const dansFonctionAvant = this.dansFonctionGlobale;
+    const enPlace = listesChangeesSurPlace(f.parametres.map((p) => p.nom), f.corps);
+    this.contexte.enPlace = enPlace;
+    this.dansFonctionGlobale = true;
     e.repere(f.ligne);
-    e.bloc(`function ${nomJs(f.nom)}(${f.parametres.map((p) => nomJs(p.nom)).join(', ')}) {`, () =>
-      this.ecrireActions(e, f.corps, new Set(f.parametres.map((p) => p.nom)), modifiees(f.corps)),
-    );
+    e.bloc(`function ${nomJs(f.nom)}(${f.parametres.map((p) => nomJs(p.nom)).join(', ')}) {`, () => {
+      for (const p of f.parametres) if (enPlace.has(p.nom)) e.ligne(`${nomJs(p.nom)} = copieHumalis(${nomJs(p.nom)});`);
+      this.ecrireActions(e, f.corps, new Set(f.parametres.map((p) => p.nom)), modifiees(f.corps));
+    });
+    this.contexte.enPlace = enPlaceAvant;
+    this.dansFonctionGlobale = dansFonctionAvant;
     return e.texte();
+  }
+
+  /** La valeur donnée à une liste changée sur place : recopiée, sauf si elle est toute neuve (ou déjà recopiée en la lisant). */
+  protected valeurDeListeEnPlace(nom: string, valeur: Valeur): string {
+    const code = expressionJs(valeur, this.contexte);
+    if (!this.contexte.enPlace?.has(nom) || estListeNeuve(valeur) || (valeur.type === 'variable' && this.contexte.enPlace.has(valeur.nom))) return code;
+    return `copieHumalis(${code})`;
+  }
+
+  /** « changer element i de l par v » : sur place dans une fonction (sa propre liste), sinon une nouvelle liste que la page voit. */
+  protected changementDePosition(nom: string, lu: string, position: Valeur, valeur: Valeur): string {
+    const x = (v: Valeur) => expressionJs(v, this.contexte);
+    return this.contexte.enPlace?.has(nom) ? `changerElementHumalis(${lu}, ${x(position)}, ${x(valeur)});` : `${lu} = avecElementHumalis(${lu}, ${x(position)}, ${x(valeur)});`;
+  }
+
+  /** « pour chaque n de 1 a fin » dans une fonction : une vraie boucle, sans tableau ni plafond ; ailleurs, la liste de 10 000 nombres au plus. */
+  protected enteteDeBoucle(variable: string, liste: Valeur): string {
+    const x = (v: Valeur) => expressionJs(v, this.contexte);
+    if (!this.dansFonctionGlobale || liste.type !== 'intervalle') return `for (const ${variable} of ${x(liste)}) {`;
+    const borne = (v: Valeur) => (v.type === 'nombre' && Number.isInteger(v.valeur) ? String(v.valeur) : `Math.floor(${x(v)})`);
+    return `for (let ${variable} = ${borne(liste.debut)}, ${variable}$fin = ${borne(liste.fin)}; ${variable} <= ${variable}$fin; ${variable}++) {`;
   }
 
   protected ecrireActions(e: Ecrivain, actions: Action[], locales: Set<string>, modifiees: Set<string>): void {
@@ -700,7 +736,8 @@ ${prise}${code}}
       e.repere(action.ligne);
       switch (action.type) {
         case 'rendre':
-          e.ligne(`return ${x(action.valeur)};`);
+          // La fonction s'arrête : sa liste rendue n'a pas besoin d'être recopiée.
+          e.ligne(`return ${listeLue(action.valeur, this.contexte)};`);
           break;
         case 'message': {
           // « pendant 10 secondes », « sans disparaitre » ; « avec action "Annuler" : » est un bouton du message.
@@ -787,16 +824,22 @@ ${prise}${code}}
           e.ligne(`changerLangue(${chaine(action.code)});`);
           break;
         case 'affectation':
+          if (action.position) {
+            e.ligne(this.changementDePosition(action.nom, nomJs(action.nom), action.position, action.valeur));
+            break;
+          }
           e.ligne(
-            `${nomJs(action.nom)} = ${action.champs ? ficheAvec(nomJs(action.nom), action.champs, x(action.valeur)) : x(action.valeur)};`,
+            `${nomJs(action.nom)} = ${action.champs ? ficheAvec(nomJs(action.nom), action.champs, x(action.valeur)) : this.valeurDeListeEnPlace(action.nom, action.valeur)};`,
           );
           break;
         case 'locale':
           locales.add(action.nom);
-          e.ligne(`${modifiees.has(action.nom) ? 'let' : 'const'} ${nomJs(action.nom)} = ${x(action.valeur)};`);
+          e.ligne(`${modifiees.has(action.nom) ? 'let' : 'const'} ${nomJs(action.nom)} = ${this.valeurDeListeEnPlace(action.nom, action.valeur)};`);
           break;
         case 'ajout':
-          e.ligne(`${nomJs(action.liste)} = [...${nomJs(action.liste)}, ${x(action.valeur)}];`);
+          // Une liste de la fonction grandit sur place ; celle d'une page est remplacée, pour qu'elle se redessine.
+          if (this.contexte.enPlace?.has(action.liste)) e.ligne(`${nomJs(action.liste)}.push(${x(action.valeur)});`);
+          else e.ligne(`${nomJs(action.liste)} = [...${nomJs(action.liste)}, ${x(action.valeur)}];`);
           break;
         case 'retrait':
           e.ligne(`${nomJs(action.liste)} = retirerPremier(${nomJs(action.liste)}, ${x(action.valeur)});`);
@@ -921,7 +964,7 @@ ${prise}${code}}
           break;
         case 'repetition':
           locales.add(action.variable);
-          e.bloc(`for (const ${nomJs(action.variable)} of ${x(action.liste)}) {`, () =>
+          e.bloc(this.enteteDeBoucle(nomJs(action.variable), action.liste), () =>
             this.dansUneBoucle(() => this.ecrireActions(e, action.corps, locales, modifiees)),
           );
           break;
@@ -1887,6 +1930,14 @@ const OUTILS_PAGE = [
   'fenetre',
   'confirmer',
   'retirerPremier',
+  'elementHumalis',
+  'avecElementHumalis',
+  'changerElementHumalis',
+  'copieHumalis',
+  'listeHumalis',
+  'racineHumalis',
+  'resteHumalis',
+  'quotientHumalis',
   'grouper',
   'formaterNombre',
   'formaterDate',

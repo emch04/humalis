@@ -20,7 +20,7 @@ import { Ecrivain } from '../web/ecrivain.js';
 import { cheminsDesPages, donneesDesPages, styles as stylesDuSite } from '../web/projet.js';
 import { cssTheme } from '../web/theme.js';
 import { COULEURS_CSS } from '../web/styles.js';
-import { EcrivainActions, type HotePage } from './actions.js';
+import { EcrivainActions, modifies, type HotePage } from './actions.js';
 import { FORMATS_SWIFT, INTERFACE_SWIFT, VALEURS_SWIFT } from './bibliotheque.js';
 import { fichiersElements } from './elements.js';
 import { besoinsCaptures } from './captures.js';
@@ -256,8 +256,13 @@ function fonctionsSwift(application: Application, app: ContexteApple, portee: Po
     const parametres = f.parametres.map((p) => `${nomSwift(p.nom)}: ${app.types.swift(p.type)}`).join(', ');
     e.ligne();
     e.ligne(`@MainActor func ${nomSwift(f.nom)}(${parametres})${/\bawait\b/.test(texte) ? ' async' : ''}${retour} {`);
+    // Un paramètre que la fonction change devient une copie locale (une liste Swift se recopie seulement si elle change).
+    const changes = modifies(f.corps);
+    for (const p of f.parametres) if (changes.has(p.nom)) e.ligne(`  var ${nomSwift(p.nom)} = ${nomSwift(p.nom)}`);
     for (const l of texte.trimEnd().split('\n')) e.ligne(l);
-    if (retour && !/^\s*return\b.*$/m.test(texte.trimEnd().split('\n').at(-1) ?? '')) e.ligne(`  return ${info.opt ? 'nil' : app.types.defaut(info.retour)}`);
+    // La dernière instruction, sans son repère de ligne Humalis (« /*…55*/return x ») : déjà un « return », rien à ajouter.
+    const derniere = (texte.trimEnd().split('\n').at(-1) ?? '').replace(/\/\*.*?\*\//g, '');
+    if (retour && !/^\s*return\b.*$/m.test(derniere)) e.ligne(`  return ${info.opt ? 'nil' : app.types.defaut(info.retour)}`);
     e.ligne('}');
   }
   return e.texte();

@@ -16,7 +16,7 @@ const RESERVES = new Set([
   'accorder', 'activerNotifications', 'enregistrerMedia', 'scannerDocument', 'recadrerPhoto', 'prendrePhoto', 'lirePosition', 'scannerCode', 'verifierIdentite', 'vibrer', 'apparence', 'directs', 'arrondi', 'confirmer', 'copier', 'dateDuJour', 'decalerDate', 'formaterArgent', 'formaterDate',
   'formaterDateLongue', 'formaterEnLettres', 'avecMajuscule', 'initialesDe', 'formaterDepuis', 'formaterNombre', 'formaterTaille', 'grouper', 'hasard', 'intervalle', 'jetons', 'joursEntre', 'maintenant', 'maximum',
   'minimum', 'minuterie', 'moyenne', 'mouvementReduit', 'nombreDe', 'ouvrirExterne', 'partager', 'planificateur', 'raisonDe',
-  'relances', 'retirerPremier', 'somme', 't', 'telechargerCsv', 'texteDe', 'texteRiche', 'textes', 'trier', 'visibilite',
+  'relances', 'retirerPremier', 'elementHumalis', 'changerElementHumalis', 'listeHumalis', 'racineHumalis', 'resteHumalis', 'quotientHumalis', 'tousLesEntiers', 'positionRefusee', 'somme', 't', 'telechargerCsv', 'texteDe', 'texteRiche', 'textes', 'trier', 'visibilite',
 ]);
 
 /** Les types de SwiftUI, de Foundation et de la bibliothèque d'aide : une donnée ne peut pas s'appeler ainsi. */

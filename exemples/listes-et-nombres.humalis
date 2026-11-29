@@ -1,0 +1,90 @@
+# Les listes lues et changées par position, et les calculs sur les nombres.
+# « tri_fusion » trie une liste comme on l'écrirait dans un autre langage :
+# des morceaux de largeur 1, 2, 4… fusionnés de « source » vers « but », puis l'inverse.
+
+fonction tri_fusion avec nombres :
+    variable n = nombre de nombres
+    variable source = nombres
+    variable but = liste de n fois 0
+    variable largeur = 1
+    tant que largeur est inferieur a n :
+        variable debut = 1
+        tant que debut est inferieur ou egal a n :
+            variable milieu = debut + largeur
+            si milieu est superieur a n + 1 :
+                changer milieu par n + 1
+            variable fin = debut + 2 * largeur
+            si fin est superieur a n + 1 :
+                changer fin par n + 1
+            variable i = debut
+            variable j = milieu
+            variable k = debut
+            tant que k est inferieur a fin :
+                si j est superieur ou egal a fin ou (i est inferieur a milieu et element i de source est inferieur ou egal a element j de source) :
+                    changer element k de but par element i de source
+                    changer i par i + 1
+                sinon :
+                    changer element k de but par element j de source
+                    changer j par j + 1
+                changer k par k + 1
+            changer debut par fin
+        changer largeur par largeur * 2
+        si largeur est superieur ou egal a n :
+            rendre but
+        changer debut par 1
+        tant que debut est inferieur ou egal a n :
+            variable milieu = debut + largeur
+            si milieu est superieur a n + 1 :
+                changer milieu par n + 1
+            variable fin = debut + 2 * largeur
+            si fin est superieur a n + 1 :
+                changer fin par n + 1
+            variable i = debut
+            variable j = milieu
+            variable k = debut
+            tant que k est inferieur a fin :
+                si j est superieur ou egal a fin ou (i est inferieur a milieu et element i de but est inferieur ou egal a element j de but) :
+                    changer element k de source par element i de but
+                    changer i par i + 1
+                sinon :
+                    changer element k de source par element j de but
+                    changer j par j + 1
+                changer k par k + 1
+            changer debut par fin
+        changer largeur par largeur * 2
+    rendre source
+
+# Les nombres premiers jusqu'à « limite » : le crible d'Ératosthène, sur une liste de vrai ou faux.
+fonction premiers_jusqua avec limite :
+    variable premier = liste de limite fois vrai
+    variable trouves = []
+    pour chaque n de 2 a limite :
+        si element n de premier est vrai :
+            ajouter n à trouves
+            variable multiple = n * n
+            tant que multiple est inferieur ou egal a limite :
+                changer element multiple de premier par faux
+                changer multiple par multiple + n
+    rendre trouves
+
+page "accueil" :
+    titre "Listes et nombres"
+    variable notes = [15, 9, 18, 12, 7, 11]
+    variable triees = []
+    calcul meilleure = element 1 de (trier notes decroissant)
+    calcul diagonale = arrondi de racine de (3 * 3 + 4 * 4) a 2 chiffres
+    calcul paquets = quotient de 17 par 5
+    calcul restants = reste de 17 par 5
+    calcul premiers = premiers_jusqua(50)
+    texte "Notes : {notes}"
+    texte "Triées : {triees}"
+    texte "Meilleure note : {meilleure}"
+    texte "Diagonale d'un rectangle 3 × 4 : {diagonale}"
+    texte "17 objets par paquets de 5 : {paquets} paquets, {restants} restants"
+    texte "Nombres premiers jusqu'à 50 : {premiers}"
+    bouton "Trier"
+    bouton "Mettre 20 en premier"
+    quand l'utilisateur clique sur "Trier" :
+        changer triees par tri_fusion(notes)
+    quand l'utilisateur clique sur "Mettre 20 en premier" :
+        changer element 1 de notes par 20

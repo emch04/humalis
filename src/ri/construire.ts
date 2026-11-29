@@ -828,6 +828,7 @@ class Construction {
             type: 'affectation',
             nom: instruction.nom,
             ...(instruction.champs ? { champs: instruction.champs } : {}),
+            ...(instruction.position ? { position: this.valeur(instruction.position) } : {}),
             valeur: this.valeur(instruction.valeur),
           });
           break;
@@ -1468,6 +1469,12 @@ function traduireValeur(expression: Expression, analyse: ResultatAnalyse): Valeu
       return { type: 'remplacement', cherche: valeur(expression.cherche), remplace: valeur(expression.remplace), dans: valeur(expression.dans) };
     case 'Premiers':
       return { type: 'premiers', nombre: valeur(expression.nombre), liste: valeur(expression.liste) };
+    case 'ElementDe':
+      return { type: 'element', position: valeur(expression.position), liste: valeur(expression.liste) };
+    case 'ListeRepetee':
+      return { type: 'listeRepetee', nombre: valeur(expression.nombre), valeur: valeur(expression.valeur) };
+    case 'OperationNombre':
+      return { type: 'operationNombre', operation: expression.operation, valeur: valeur(expression.valeur), ...(expression.diviseur ? { diviseur: valeur(expression.diviseur) } : {}) };
     case 'EtatUtilisateur':
       return { type: 'utilisateur', etat: expression.etat };
     case 'EtatRequete':

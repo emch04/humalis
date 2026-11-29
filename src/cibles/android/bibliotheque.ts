@@ -137,6 +137,95 @@ fun intervalle(debut: Any?, fin: Any?): List<Any?> {
     return if (bas <= haut) (bas..haut).map { it.toDouble() } else emptyList()
 }
 
+/** « pour chaque n de 1 a fin » dans une fonction : tous les entiers du début à la fin, sans plafond. */
+fun tousLesEntiers(debut: Any?, fin: Any?): Sequence<Any?> {
+    val a = nombre(debut)
+    val b = nombre(fin)
+    if (!a.isFinite() || !b.isFinite()) return emptySequence()
+    return (Math.floor(a).toLong()..Math.floor(b).toLong()).asSequence().map { it.toDouble() }
+}
+
+private fun positionValide(position: Double, taille: Int): Boolean =
+    position.isFinite() && position == Math.floor(position) && position >= 1 && position <= taille
+
+/** Pourquoi une position ne convient pas à une liste : elle est vide, ou va de 1 à sa taille. */
+fun positionRefusee(position: Double, taille: Int): String {
+    if (!position.isFinite() || position != Math.floor(position)) return "« element $position de … » : la position est un nombre entier."
+    val lue = position.toLong()
+    return if (taille == 0) "« element $lue de … » : la liste est vide." else "« element $lue de … » : la liste a $taille élément#{if (taille > 1) "s" else ""}, de la position 1 à $taille."
+}
+
+/** « element 3 de nombres » : l'élément à cette position (la première est 1) ; hors de la liste, une erreur qui le dit. */
+fun elementHumalis(position: Any?, l: Any?): Any? {
+    val elements = liste(l)
+    val p = nombre(position)
+    if (!positionValide(p, elements.size)) throw IndexOutOfBoundsException(positionRefusee(p, elements.size))
+    return elements[p.toInt() - 1]
+}
+
+/** « changer element 3 de nombres par v » dans une page : une nouvelle liste, pour que la page voie le changement. */
+fun avecElement(l: Any?, position: Any?, valeur: Any?): Any? {
+    val copie = ArrayList(liste(l))
+    val p = nombre(position)
+    if (!positionValide(p, copie.size)) throw IndexOutOfBoundsException(positionRefusee(p, copie.size))
+    copie[p.toInt() - 1] = valeur
+    return copie
+}
+
+/** « changer element 3 de nombres par v » dans une fonction : sa propre liste change sur place. */
+@Suppress("UNCHECKED_CAST")
+fun changerElementSurPlace(l: Any?, position: Any?, valeur: Any?): Any? {
+    val modifiable = (l as? ArrayList<Any?>) ?: ArrayList(liste(l))
+    val p = nombre(position)
+    if (!positionValide(p, modifiable.size)) throw IndexOutOfBoundsException(positionRefusee(p, modifiable.size))
+    modifiable[p.toInt() - 1] = valeur
+    return modifiable
+}
+
+/** « ajouter … à l » dans une fonction : sa propre liste grandit sur place. */
+@Suppress("UNCHECKED_CAST")
+fun ajouterSurPlace(l: Any?, valeur: Any?): Any? {
+    val modifiable = (l as? ArrayList<Any?>) ?: ArrayList(liste(l))
+    modifiable.add(valeur)
+    return modifiable
+}
+
+/** Une liste recopiée : celle que la fonction change sur place n'est vue de personne d'autre. */
+fun copieListe(v: Any?): Any? = if (v is List<*>) ArrayList<Any?>(v) else v
+
+/** « liste de 10 fois 0 » : n fois la même valeur. */
+fun listeHumalis(nombre: Any?, valeur: Any?): Any? {
+    val n = nombre(nombre)
+    if (!n.isFinite() || n != Math.floor(n) || n < 0) throw IllegalArgumentException("« liste de $n fois … » : le nombre d'éléments est un entier, zéro ou plus.")
+    val elements = ArrayList<Any?>(n.toInt())
+    repeat(n.toInt()) { elements.add(valeur) }
+    return elements
+}
+
+/** « racine de x » : un nombre négatif n'a pas de racine. */
+fun racineHumalis(v: Any?): Double {
+    val n = nombre(v)
+    if (n < 0) throw IllegalArgumentException("« racine de $n » : un nombre négatif n'a pas de racine.")
+    return Math.sqrt(n)
+}
+
+/** « reste de a par b » : le signe suit celui de a. */
+fun resteHumalis(a: Any?, b: Any?): Double {
+    val x = nombre(a)
+    val y = nombre(b)
+    if (y == 0.0) throw ArithmeticException("« reste de $x par 0 » : on ne divise pas par zéro.")
+    return x % y
+}
+
+/** « quotient de a par b » : la division entière, arrondie vers zéro. */
+fun quotientHumalis(a: Any?, b: Any?): Double {
+    val x = nombre(a)
+    val y = nombre(b)
+    if (y == 0.0) throw ArithmeticException("« quotient de $x par 0 » : on ne divise pas par zéro.")
+    val q = x / y
+    return if (q < 0) Math.ceil(q) else Math.floor(q)
+}
+
 /** « hasard entre 1 et 6 » : un entier, bornes comprises. */
 fun hasard(min: Any?, max: Any?): Double {
     val bas = Math.round(nombre(min)).toInt()

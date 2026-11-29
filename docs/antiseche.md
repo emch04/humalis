@@ -683,6 +683,13 @@ calcul meilleure = maximum de notes
 calcul arrondie = arrondi de moyenne_notes a 1 chiffres
 ```
 
+### Racine, reste, division entière | Square root, remainder, integer division
+```humalis page
+calcul diagonale = racine de (3 * 3 + 4 * 4)
+calcul paquets = quotient de 17 par 5
+calcul restants = reste de 17 par 5
+```
+
 ### Tirer au sort | Draw at random
 ```humalis action
 changer note par hasard entre 1 et 6
@@ -816,6 +823,16 @@ retirer "Pomme" de panier
 ### Compter les éléments | Count the items
 ```humalis page
 calcul dans_le_panier = nombre de panier
+```
+
+### Lire et changer par position (la première est 1) | Read and change by position (the first is 1)
+```humalis page
+calcul deuxieme = element 2 de notes
+calcul zeros = liste de 3 fois 0
+```
+
+```humalis action
+changer element 1 de notes par 20
 ```
 
 ### Trier | Sort

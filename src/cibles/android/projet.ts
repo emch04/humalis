@@ -14,7 +14,8 @@ import type { Diagnostic } from '../../analyse/erreurs.js';
 import { MESSAGES, versionDe } from '../../i18n/messages.js';
 import { simplifier } from '../../analyse/elements.js';
 import { cheminPropre, nomDeLaCopie, type InfoMedia } from '../../ri/medias.js';
-import type { Application, Ecran, SourceRI, ThemeRI } from '../../ri/types.js';
+import type { Action, Application, Ecran, SourceRI, ThemeRI } from '../../ri/types.js';
+import { listesChangeesSurPlace, sousActions } from '../../ri/actions.js';
 import { contenuBinaire } from '../binaire.js';
 import { cheminsDesPages } from '../web/projet.js';
 import { COULEURS_CSS } from '../web/styles.js';
@@ -828,7 +829,8 @@ export function genererProjetAndroid(complete: Application, options: OptionsAndr
     e.ligne(`package ${paquet}`);
     e.ligne();
     for (const f of application.fonctions) {
-      const portee: Portee = { variables: new Map([...partages, ...f.parametres.map((p) => [p.nom, nomKotlin(p.nom)] as [string, string])]), champs: new Map(), fonctions, etatsRequetes: new Set() };
+      const enPlace = listesChangeesSurPlace(f.parametres.map((p) => p.nom), f.corps);
+      const portee: Portee = { variables: new Map([...partages, ...f.parametres.map((p) => [p.nom, nomKotlin(p.nom)] as [string, string])]), champs: new Map(), fonctions, etatsRequetes: new Set(), enPlace };
       const valeurs = new Valeurs(portee, (quoi) => refuser(f.ligne, `${quoi} ne se traduit pas en Kotlin`));
       const actions = new EcrivainActions({
         valeurs,
@@ -844,6 +846,9 @@ export function genererProjetAndroid(complete: Application, options: OptionsAndr
       const texte = corps.texte();
       if (/\b(Serveur|Session|portee|nav|confirmer)\b/.test(texte)) refuser(f.ligne, `la fonction « ${f.nom} » appelle le serveur ou change de page ; une fonction calcule seulement une valeur`);
       e.ligne(`fun ${nomKotlin(f.nom)}(${f.parametres.map((p) => `${nomKotlin(p.nom)}: Any?`).join(', ')}): Any? {`);
+      // Un paramètre que la fonction change devient une variable locale ; une liste changée sur place, une copie à elle.
+      const changes = nomsChanges(f.corps);
+      for (const p of f.parametres) if (changes.has(p.nom)) e.ligne(`    var ${nomKotlin(p.nom)} = ${enPlace.has(p.nom) ? `copieListe(${nomKotlin(p.nom)})` : nomKotlin(p.nom)}`);
       e.ligne(texte.trimEnd());
       if (f.corps.at(-1)?.type !== 'rendre') e.ligne('    return null');
       e.ligne('}');
@@ -1153,4 +1158,14 @@ export function genererProjetAndroid(complete: Application, options: OptionsAndr
   fichiers.set(MARQUE_ANDROID, `Projet produit par Humalis depuis ${options.source}.\nLe compilateur réécrit ce dossier à chaque compilation.\n`);
   fichiers.set('LISEZMOI.md', lisezmoi(nom, identifiant, serveur) + lisezmoiFormes(application) + (modules.length ? `\n## La montre et la télévision\n\n${modules.map((m) => (m === 'montre' ? '- `montre/` : l\'application Wear OS (Compose for Wear OS), pour Wear OS 3 et plus.' : '- `tele/` : l\'application Android TV (Compose for TV), menée à la télécommande.')).join('\n')}\n\n\`gradle assembleDebug\` construit les ${modules.length + 1} applications ; chacune s'installe sur son appareil.\n` : ''));
   return { fichiers, diagnostics };
+}
+
+/** Les noms qu'une suite d'actions change (« changer », « ajouter », « retirer ») : un paramètre changé devient une variable. */
+function nomsChanges(actions: Action[], noms = new Set<string>()): Set<string> {
+  for (const a of actions) {
+    if (a.type === 'affectation') noms.add(a.nom);
+    if (a.type === 'ajout' || a.type === 'retrait') noms.add(a.liste);
+    for (const liste of sousActions(a)) nomsChanges(liste, noms);
+  }
+  return noms;
 }
