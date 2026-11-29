@@ -81,6 +81,8 @@ describe('chaque cible', () => {
     expect(code).toMatch(/\.zoomHumalis\(/);
     expect([...fichiers.keys()].some((k) => k.endsWith('Humalis/Gestes.swift'))).toBe(true);
     expect(code).toContain('MagnifyGesture()');
+    // Le déplacement d'une image agrandie ne prend le doigt que si elle l'est : sinon, une colonne d'images défile.
+    expect(code).toMatch(/\.onEnded \{ _ in prise = decalage \}, including: echelle > 1 \? \.all : \.subviews\)/);
   });
   it('Android : gesteHumalis et zoomHumalis, et leur fichier', () => {
     const { fichiers } = genererProjetAndroid(application(), { nom: 'e', source: 'e.humalis', identifiant: 'cd.e' } as never);

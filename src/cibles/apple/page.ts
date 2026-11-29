@@ -1534,7 +1534,9 @@ export class GenerateurPage implements HotePage {
       // « object-fit » : l'image remplit sa boîte (rognée au centre) ou y tient entière.
       const lu = this.exact.de(noeud)?.ajustement;
       const imageExacte = lu && !ajustement ? `ImageHumalis(source: ${source}, description: ${description}${proportions}, ajustement: .${lu})` : ligneImage;
-      const cadre = (lu ?? ajustement) === 'remplir' ? '.frame(minWidth: 0, maxWidth: .infinity, minHeight: 0, maxHeight: .infinity).clipped()' : '';
+      // « cover » remplit la boîte, rognée ; « contain » y tient entière, au centre (object-position du navigateur).
+      const pleineBoite = '.frame(minWidth: 0, maxWidth: .infinity, minHeight: 0, maxHeight: .infinity)';
+      const cadre = (lu ?? ajustement) === 'remplir' ? `${pleineBoite}.clipped()` : lu === 'contenir' ? pleineBoite : '';
       const zoomExact = image?.zoom ? `.zoomHumalis(${this.valeurs.enTexte(noeud.contenu)})` : '';
       this.boiteExacte(e, noeud, () => e.ligne(`${imageExacte}${cadre}${zoomExact}.itemHumalis(StyleHumalis.plein)`), [id, ...ancre, ...(image?.zoom ? ['.clipped()'] : [])]);
       return;

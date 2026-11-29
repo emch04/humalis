@@ -1586,7 +1586,7 @@ struct ZoomHumalis: ViewModifier {
                     guard echelle > 1 else { return }
                     decalage = CGSize(width: prise.width + valeur.translation.width, height: prise.height + valeur.translation.height)
                 }
-                .onEnded { _ in prise = decalage })
+                .onEnded { _ in prise = decalage }, including: echelle > 1 ? .all : .subviews)
             .onTapGesture(count: 2) {
                 withAnimation(reduire ? nil : .easeOut(duration: 0.2)) { regler(echelle > 1 ? 1 : 2) }
                 depart = echelle

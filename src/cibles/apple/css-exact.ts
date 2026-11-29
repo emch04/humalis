@@ -1034,8 +1034,26 @@ export class CssExact {
         case 'margin': { const q = quatre(parEspaces(v).map(mg)); if (q && q.every((x) => x !== undefined)) s.ma = q as [Marge, Marge, Marge, Marge]; break; }
         case 'margin-top': case 'margin-right': case 'margin-bottom': case 'margin-left': { const m = mg(v); if (m !== undefined) { s.ma ??= [{ p: 0 }, { p: 0 }, { p: 0 }, { p: 0 }]; s.ma[COTES.indexOf(p.slice(7) as 'top')] = m; } break; }
         case 'box-sizing': boiteAuBord = v === 'border-box'; break;
-        case 'width': if (v === 'auto' || v.endsWith('content')) delete s.la; else { const m = lg(v); if (m) s.la = m; } break;
-        case 'height': if (v === 'auto' || v.endsWith('content')) delete s.ha; else { const m = lg(v); if (m) s.ha = m; } break;
+        case 'width': case 'height': {
+          const [taille, mini, maxi] = p === 'width' ? (['la', 'lm', 'lM'] as const) : (['ha', 'hm', 'hM'] as const);
+          if (v === 'auto' || v.endsWith('content')) { delete s[taille]; break; }
+          // « min(760px, 100%) » : 100 %, au plus 760 ; « max(200px, 50%) » : 50 %, au moins 200.
+          const borne = /^(min|max)\((.*)\)$/is.exec(v);
+          const deux = borne ? parVirgules(borne[2]).map(lg) : [];
+          const pourcent = deux.find((m) => m?.c !== undefined && m.p === undefined);
+          const fixe = deux.find((m) => m && m.c === undefined);
+          if (borne && deux.length === 2 && pourcent && fixe) {
+            s[taille] = pourcent;
+            const cote = borne[1].toLowerCase() === 'min' ? maxi : mini;
+            const avant = s[cote];
+            const plus = (m: Mesure) => m.c === undefined && m.v === undefined && m.w === undefined && m.zt === undefined;
+            s[cote] = avant && plus(avant) && plus(fixe) ? { p: cote === maxi ? Math.min(avant.p ?? 0, fixe.p ?? 0) : Math.max(avant.p ?? 0, fixe.p ?? 0) } : fixe;
+            break;
+          }
+          const m = lg(v);
+          if (m) s[taille] = m;
+          break;
+        }
         case 'min-width': { if (v === 'auto') delete s.lm; else { const m = lg(v); if (m) s.lm = m; } break; }
         case 'min-height': { if (v === 'auto') delete s.hm; else { const m = lg(v); if (m) s.hm = m; } break; }
         case 'max-width': { if (v === 'none') delete s.lM; else { const m = lg(v); if (m) s.lM = m; } break; }
