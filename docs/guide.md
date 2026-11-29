@@ -969,6 +969,11 @@ page "accueil" :
 Humalis vérifie le contraste : une couleur de texte trop pâle sur le fond est
 signalée à la compilation.
 
+La largeur des pages n'est pas limitée par défaut : la page prend toute la
+largeur de la fenêtre. `largeur etroite` (36 rem), `largeur normale` (48 rem) ou
+`largeur large` (72 rem) fixent une limite, et `largeur pleine` écrit
+explicitement qu'il n'y en a pas.
+
 Deux couleurs ont un nom réservé : `couleur fond` est le fond de toutes les
 pages, `couleur texte` leur texte. Elles s'écrivent toujours avec leurs deux
 modes, et suivent le mode choisi par `changer theme` ou `basculer theme`. Sur

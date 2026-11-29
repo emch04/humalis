@@ -994,6 +994,10 @@ a light (`clair`) and dark (`sombre`) value; `police titres` is the headings
 font. Humalis checks contrast: a text colour too pale for its background is
 reported at compile time.
 
+Page width is not limited by default: the page takes the full width of the window.
+`largeur etroite` (36 rem), `largeur normale` (48 rem) or `largeur large` (72 rem)
+set a limit, and `largeur pleine` states explicitly that there is none.
+
 Two colour names are reserved: `couleur fond` is the background of every page,
 `couleur texte` their text. They are always written with both modes, and follow
 the mode chosen with `changer theme` or `basculer theme`. On the web they are

@@ -110,7 +110,7 @@ export function cssTheme(theme: ThemeRI | undefined, bascule: boolean, polices: 
   if (titres) parties.push(`h1, h2, h3, h4, h5, h6 { font-family: ${nomPolice(titres.nom)}, ${texte ? `${nomPolice(texte.nom)}, ` : ''}${PILE_TEXTE}; }`);
   if (code) parties.push(`code, pre { font-family: ${nomPolice(code.nom)}, ${PILE_CODE}; }`);
 
-  if (theme && theme.largeur !== 'normale') parties.push(`.humalis-page { max-width: ${LARGEURS[theme.largeur]}; }`);
+  if (theme) parties.push(`.humalis-page { max-width: ${LARGEURS[theme.largeur]}; }`);
 
   // Le mode fixé par le projet, ou choisi par le visiteur : l'attribut data-theme gagne sur le système.
   if (bascule || (theme && theme.mode !== 'automatique')) {

@@ -102,7 +102,7 @@ describe('3. le titre et la description des pages anglaises', () => {
 describe('4. deux styles par défaut', () => {
   it('un lien garde sa largeur, mais « align-self: stretch » d’une classe l’étire dans une colonne', () => {
     const styles = genererProjetWeb(sansErreur(programme('page "accueil" :', '>titre "Accueil"', '>lien "Suite" vers "accueil"')), { nom: 'a' }).get('src/humalis/styles.css')!;
-    expect(styles).toContain(':where(.humalis-page) a { display: table; align-self: flex-start; justify-self: start;');
+    expect(styles).toContain(':where(.humalis-page) a:where([data-humalis]) { display: table; align-self: flex-start; justify-self: start;');
     expect(styles).not.toContain('width: fit-content; margin: 0.75rem 0');
   });
 

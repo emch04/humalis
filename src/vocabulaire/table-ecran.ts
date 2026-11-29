@@ -202,7 +202,7 @@ export const ENTREES_ECRAN: readonly EntreeVocabulaire[] = [
     ),
     couvre: ['css:custom-properties', 'css:prefers-color-scheme'],
     description:
-      'Le bloc « theme : » en haut du fichier donne au projet ses couleurs (« couleur marque clair "#0e5a6b" sombre "#5fc3d6" »), ses polices, son mode (clair, sombre ou automatique) et la largeur de ses pages. Une couleur du thème s’emploie comme une couleur de base : « avec fond marque ». « couleur fond clair "…" sombre "…" » et « couleur texte clair "…" sombre "…" » donnent le fond et le texte de toutes les pages. « changer theme par sombre » laisse le visiteur choisir.',
+      'Le bloc « theme : » en haut du fichier donne au projet ses couleurs (« couleur marque clair "#0e5a6b" sombre "#5fc3d6" »), ses polices, son mode (clair, sombre ou automatique) et la largeur de ses pages (sans « largeur », la page prend toute la largeur de la fenêtre ; « largeur etroite », « normale » ou « large » la limitent). Une couleur du thème s’emploie comme une couleur de base : « avec fond marque ». « couleur fond clair "…" sombre "…" » et « couleur texte clair "…" sombre "…" » donnent le fond et le texte de toutes les pages. « changer theme par sombre » laisse le visiteur choisir.',
     exemple: 'theme :\n    couleur marque clair "#0e5a6b" sombre "#5fc3d6"\n    mode automatique\n\npage "accueil" :\n    titre "Bienvenue" avec couleur marque\n    bouton "Mode sombre"\n    quand l\'utilisateur clique sur "Mode sombre" :\n        changer theme par sombre',
     statut: 'supporte',
     etape: 9,

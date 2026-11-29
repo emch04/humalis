@@ -2531,7 +2531,11 @@ body {
 }
 
 .humalis-page {
-  max-width: 48rem;
+  /* Aucune limite de largeur par défaut : « largeur etroite » ou « largeur large » (thème) en donnent une. */
+  /* « width: 100% » : dans une racine en colonne (en-tête fixe), la marge automatique empêcherait la page de s'étirer.
+     « border-box » : le remplissage reste dans cette largeur, sans débordement. */
+  width: 100%;
+  box-sizing: border-box;
   margin: 0 auto;
   padding: 1.5rem 1rem 4rem;
 }
@@ -2552,8 +2556,9 @@ button {
 img { max-width: 100%; height: auto; }
 /* Un lien Humalis est un élément à part entière : il va à la ligne, à sa largeur. « display: table » (et non une largeur
    fixée) : dans une colonne ou une grille, « align-self: stretch » d'une classe de l'application l'étire. « :where » : une
-   classe de l'application l'emporte. */
-:where(.humalis-page) a { display: table; align-self: flex-start; justify-self: start; margin: 0.75rem 0; color: var(--humalis-bleu); }
+   classe de l'application l'emporte. Seuls les liens produits par Humalis (ils portent « data-humalis ») sont visés :
+   les liens qu'un module JavaScript crée dans son élément gardent leur style. */
+:where(.humalis-page) a:where([data-humalis]) { display: table; align-self: flex-start; justify-self: start; margin: 0.75rem 0; color: var(--humalis-bleu); }
 
 ${classes}
 
