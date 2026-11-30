@@ -1,0 +1,199 @@
+import { describe, it, expect } from 'vitest';
+import { spawnSync } from 'node:child_process';
+import { mkdtempSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync, existsSync, statSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join, basename } from 'node:path';
+import { compiler } from '../src/compilateur.js';
+import { genererProgramme } from '../src/cibles/programme/projet.js';
+import { genererProgrammeC, verifierPourC } from '../src/cibles/c/projet.js';
+import { avecReperes, appliquerLignesHumalis } from '../src/cibles/lignes-humalis.js';
+import { programme } from './analyse/aide.js';
+
+// La cible C : chaque programme est compilé deux fois, par la cible « programme » (Node) et par la cible C (cc), puis
+// lancé des deux côtés. La sortie, la sortie d'erreur, le code de sortie et les fichiers écrits doivent être identiques.
+// Le C est compilé avec -DH_COMPTER (il dit à la fin s'il reste un objet non libéré : une fuite) et, quand le
+// compilateur les a, avec AddressSanitizer et UBSan (accès hors des bornes, mémoire libérée deux fois…).
+
+const compilateurC = process.env.CC || 'cc';
+const ccPresent = spawnSync(compilateurC, ['--version'], { encoding: 'utf8' }).status === 0;
+const dossierEssais = mkdtempSync(join(tmpdir(), 'humalis-cible-c-'));
+const asan = ccPresent && (() => {
+  writeFileSync(join(dossierEssais, 'asan.c'), 'int main(void) { return 0; }\n');
+  return spawnSync(compilateurC, ['-fsanitize=address,undefined', '-o', join(dossierEssais, 'asan'), join(dossierEssais, 'asan.c')], { encoding: 'utf8' }).status === 0;
+})();
+
+/** Les deux programmes d'un même fichier Humalis, écrits comme la commande les écrit (avec les lignes Humalis). */
+function produire(source: string, nom: string): { dossier: string; c: string; js: string } {
+  const r = compiler(source);
+  expect(r.diagnostics.filter((d) => d.gravite === 'erreur').map((d) => `${d.ligne} : ${d.message}`)).toEqual([]);
+  expect(verifierPourC(r.application!, `${nom}.humalis`)).toEqual([]);
+  const dossier = mkdtempSync(join(dossierEssais, `${nom}-`));
+  const ecrire = (sous: string, fichiers: Map<string, string>) => {
+    mkdirSync(join(dossier, sous), { recursive: true });
+    const lignes = appliquerLignesHumalis(fichiers, { fichiers: [`${nom}.humalis`], versLesSources: '..', dossierAbsolu: dossier, lire: () => source });
+    for (const [chemin, contenu] of lignes) writeFileSync(join(dossier, sous, chemin), contenu);
+  };
+  ecrire('js', avecReperes(() => genererProgramme(r.application!, { nom, source: `${nom}.humalis` })));
+  ecrire('c', avecReperes(() => genererProgrammeC(r.application!, { nom, source: `${nom}.humalis` })));
+  const options = asan ? ['-O1', '-g', '-fsanitize=address,undefined', '-fno-omit-frame-pointer'] : ['-O1'];
+  const cc = spawnSync(compilateurC, [...options, '-std=c11', '-Wall', '-Wextra', '-DH_COMPTER', '-o', 'programme', 'programme.c', 'humalis.c', '-lm'], { cwd: join(dossier, 'c'), encoding: 'utf8' });
+  expect(cc.stderr).not.toMatch(/warning|error/);
+  expect(cc.status).toBe(0);
+  return { dossier, c: join(dossier, 'c', 'programme'), js: join(dossier, 'js', 'programme.mjs') };
+}
+
+/** Lance un programme dans un dossier vide (avec les fichiers donnés) : sa sortie et les fichiers qu'il laisse. */
+function lancer(commande: string[], args: string[], fichiers: Record<string, string>, ici: string) {
+  mkdirSync(ici, { recursive: true });
+  for (const [nom, contenu] of Object.entries(fichiers)) writeFileSync(join(ici, nom), contenu);
+  const fini = spawnSync(commande[0]!, [...commande.slice(1), ...args], { cwd: ici, encoding: 'utf8', env: { ...process.env, ASAN_OPTIONS: 'detect_leaks=0' } });
+  const laisses: Record<string, string> = {};
+  const parcourir = (d: string, prefixe = '') => {
+    for (const n of readdirSync(d).sort()) {
+      const p = join(d, n);
+      if (statSync(p).isDirectory()) parcourir(p, `${prefixe}${n}/`);
+      else laisses[`${prefixe}${n}`] = readFileSync(p, 'utf8');
+    }
+  };
+  parcourir(ici);
+  return { code: fini.status, sortie: fini.stdout, erreur: fini.stderr, fichiers: laisses };
+}
+
+/** Le même programme par les deux cibles : tout doit être identique. */
+function comparer(source: string, nom: string, args: string[] = [], fichiers: Record<string, string> = {}) {
+  const { dossier, c, js } = produire(source, nom);
+  try {
+    const parNode = lancer([process.execPath, '--enable-source-maps', js], args, fichiers, join(dossier, 'lance-js'));
+    const parC = lancer([c], args, fichiers, join(dossier, 'lance-c'));
+    expect(parC.erreur).not.toContain('objets non libérés');
+    expect(parC.erreur).not.toMatch(/AddressSanitizer|runtime error/);
+    expect(parC).toEqual(parNode);
+    return parC;
+  } finally {
+    rmSync(dossier, { recursive: true, force: true });
+  }
+}
+
+/** Les exemples qui ont un bloc « programme : ». */
+function exemplesDeProgramme(): string[] {
+  const trouves: string[] = [];
+  const parcourir = (d: string) => {
+    for (const n of readdirSync(d)) {
+      const p = join(d, n);
+      if (statSync(p).isDirectory()) parcourir(p);
+      else if (n.endsWith('.humalis') && /^programme\s*:/m.test(readFileSync(p, 'utf8'))) trouves.push(p);
+    }
+  };
+  parcourir(new URL('../exemples', import.meta.url).pathname);
+  return trouves.sort();
+}
+
+describe.skipIf(!ccPresent)('la cible C : la même sortie que la cible programme', () => {
+  const exemples = exemplesDeProgramme();
+
+  it('les exemples qui ont un bloc « programme : » existent', () => {
+    expect(exemples.map((e) => basename(e))).toContain('compter-mots.humalis');
+  });
+
+  for (const chemin of exemples) {
+    it(`${basename(chemin)} : avec et sans argument`, () => {
+      const source = readFileSync(chemin, 'utf8');
+      const nom = basename(chemin, '.humalis');
+      const texte = 'Le chat et le chien.\nLe chat dort, été comme hiver.\n  Été   chat  \n';
+      const avec = comparer(source, nom, ['texte.txt'], { 'texte.txt': texte });
+      expect(avec.code).toBe(0);
+      comparer(source, nom, [], {});
+      comparer(source, nom, ['absent.txt'], {});
+    }, 60_000);
+  }
+
+  const corpus = new URL('./cible-c/', import.meta.url).pathname;
+  for (const fichier of readdirSync(corpus).filter((f) => f.endsWith('.humalis')).sort()) {
+    it(`${fichier}`, () => {
+      const source = readFileSync(join(corpus, fichier), 'utf8');
+      const args = (/^# arguments : (.*)$/m.exec(source)?.[1] ?? '').split(' ').filter(Boolean);
+      comparer(source, basename(fichier, '.humalis'), args);
+    }, 60_000);
+  }
+});
+
+describe.skipIf(!ccPresent)('la cible C : le code produit', () => {
+  it('se lit : une fonction C par fonction Humalis, une variable par case, une ligne par action', () => {
+    const r = compiler(readFileSync(new URL('../exemples/compter-mots.humalis', import.meta.url), 'utf8'));
+    const c = genererProgrammeC(r.application!, { nom: 'compter-mots', source: 'compter-mots.humalis' }).get('programme.c')!;
+    expect(c).toContain('static HValeur compter(HValeur mots_recu) {');
+    expect(c).toContain('HValeur *compte = h_variable();');
+    expect(c).toContain('h_ligne = 11; h_changer_cle(compte, *mot, h_plus(h_valeur_dans(*mot, *compte), h_entier(1))); h_vider(cadre);');
+    expect(c).toContain('return h_lancer(argc, argv, programme_humalis);');
+  });
+
+  it('« nombre entier » est un vrai entier (int64_t), vérifié à l’entrée et au « rendre »', () => {
+    const source = programme('fonction factorielle avec n (nombre entier) rend nombre entier :', '>si n est inferieur ou egal a 1 :', '>>rendre 1', '>rendre n * factorielle(n - 1)', '', 'programme :', '>afficher factorielle(20)', '>afficher factorielle(25)');
+    const c = genererProgrammeC(compiler(source).application!, { nom: 'f', source: 'f.humalis' }).get('programme.c')!;
+    expect(c).toContain('h_parametre(h_verifier_entier(n_recu, "la fonction « factorielle » (n)"))');
+    expect(c).toContain('h_verifier_entier(h_fois(*n, factorielle(h_moins(*n, h_entier(1)))), "la fonction « factorielle » (rend nombre entier)")');
+    expect(comparer(source, 'factorielle').sortie).toBe('2432902008176640000\n1.5511210043330986e+25\n');
+  });
+
+  it('les valeurs passent par copie, sans ramasse-miettes : une liste partagée est recopiée quand on la change', () => {
+    const source = programme(
+      'fonction ajouter_un avec l :', '>ajouter 1 a l', '>rendre l', '',
+      'programme :', '>variable a1 = [1, 2]', '>variable b1 = a1', '>ajouter 3 a b1', '>variable c1 = ajouter_un(a1)',
+      '>afficher a1', '>afficher b1', '>afficher c1',
+    );
+    expect(comparer(source, 'copie').sortie).toBe('[ 1, 2 ]\n[ 1, 2, 3 ]\n[ 1, 2, 1 ]\n');
+  });
+
+  it('une erreur non rattrapée donne sa ligne Humalis et le code 1 ; « quitter » donne son code', () => {
+    const erreur = comparer(programme('programme :', '>afficher "avant"', '>refuser "Stock épuisé"'), 'refus');
+    expect(erreur).toMatchObject({ code: 1, sortie: 'avant\n', erreur: 'Erreur, ligne 3 : Stock épuisé\n' });
+    expect(comparer(programme('programme :', '>quitter avec le code 7'), 'quitter').code).toBe(7);
+  });
+
+  it.skipIf(!asan)('« make verifier » construit le programme avec AddressSanitizer et UBSan', () => {
+    const r = compiler(programme('programme :', '>afficher "bonjour"'));
+    const makefile = genererProgrammeC(r.application!, { nom: 'b', source: 'b.humalis' }).get('Makefile')!;
+    expect(makefile).toContain('-fsanitize=address,undefined');
+  });
+});
+
+describe('la cible C : ce qui n’est pas encore traduit est refusé, avec sa ligne', () => {
+  it('une requête, « en meme temps », « lancer la commande » : une erreur par endroit', () => {
+    const r = compiler(programme('programme :', '>variable reponse = rien', '>envoyer requete vers "https://exemple.org/a" dans reponse', '>lancer la commande "git" avec ["status"] dans resultat', '>afficher "x"'));
+    const refus = verifierPourC(r.application!);
+    expect(refus.map((d) => d.ligne)).toEqual([3, 4]);
+    expect(refus[0]!.message).toBe('cible C : « envoyer requete » n\'existe pas encore dans la cible C (un programme C sait calculer, afficher, lire et écrire des fichiers, attendre et quitter).');
+    expect(refus[1]!.message).toBe('cible C : « lancer la commande » n\'existe pas encore dans la cible C.');
+  });
+
+  it('les motifs et le CSV, pas encore écrits en C', () => {
+    const r = compiler(programme('programme :', '>calcul t = "a1"', '>si t correspond au motif "[0-9]" :', '>>afficher en csv de [1]'));
+    expect(verifierPourC(r.application!).map((d) => `${d.ligne} ${d.message}`)).toEqual([
+      '3 cible C : « correspond au motif » n\'existe pas encore dans la cible C.',
+      '4 cible C : « en csv de » n\'existe pas encore dans la cible C.',
+    ]);
+  });
+
+  it('un fichier sans bloc « programme : »', () => {
+    const r = compiler('page "a" :\n    titre "A"');
+    expect(verifierPourC(r.application!)[0]!.message).toContain('ce fichier n\'a pas de bloc « programme : »');
+  });
+});
+
+describe.skipIf(!ccPresent)('la commande « humalis compile --cible c »', () => {
+  const cli = new URL('../dist/cli.js', import.meta.url).pathname;
+  it.skipIf(!existsSync(cli))('écrit programme.c, l’exécution, un Makefile, et construit le programme', () => {
+    const dossier = mkdtempSync(join(dossierEssais, 'commande-'));
+    try {
+      writeFileSync(join(dossier, 'bonjour.humalis'), programme('programme :', '>afficher "Bonjour, {element 1 de arguments}"'));
+      const fini = spawnSync(process.execPath, [cli, 'compile', 'bonjour.humalis', '--cible', 'c', '--sortie', 'sortie'], { cwd: dossier, encoding: 'utf8' });
+      expect(fini.status).toBe(0);
+      expect(readdirSync(join(dossier, 'sortie')).sort()).toEqual(['LISEZMOI.md', 'Makefile', 'humalis.c', 'humalis.h', 'programme', 'programme.c']);
+      expect(spawnSync(join(dossier, 'sortie', 'programme'), ['monde'], { encoding: 'utf8' }).stdout).toBe('Bonjour, monde\n');
+      const refuse = spawnSync(process.execPath, [cli, 'verifier', 'bonjour.humalis', '--cible', 'c'], { cwd: dossier, encoding: 'utf8' });
+      expect(refuse.stderr).toContain('Aucune erreur pour la cible c.');
+    } finally {
+      rmSync(dossier, { recursive: true, force: true });
+    }
+  }, 60_000);
+});

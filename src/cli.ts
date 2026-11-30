@@ -1,5 +1,6 @@
 #!/usr/bin/env node
 import { genererProgramme, verifierPourLeProgramme } from './cibles/programme/projet.js';
+import { genererProgrammeC, verifierPourC } from './cibles/c/projet.js';
 import { lireDossiersMedias, mediasLocaux, type InfoMedia } from './ri/medias.js';
 import { dimensionsImage } from './image/entete.js';
 import { execFileSync, spawnSync } from 'node:child_process';
@@ -63,6 +64,7 @@ const AIDE = `Utilisation :
   humalis compile <fichier.humalis> --cible windows --sortie <dossier> [--serveur https://…] [--identifiant dev.exemple.app]
   humalis compile <fichier.humalis> --cible serveur --sortie <dossier> [--service <nom>]
   humalis compile <fichier.humalis> --cible programme --sortie <dossier>
+  humalis compile <fichier.humalis> --cible c --sortie <dossier> [--sans-construire]
   humalis compile <fichier.humalis> --cible web [--moteur humalis|react] --sortie <dossier> [--adresse https://…] [--lire-serveur https://…]
   humalis compile <fichier.humalis> --cible statique --sortie <dossier> [--adresse https://…]
   humalis packs [--verifier <dossier>]
@@ -259,11 +261,11 @@ function compile(arguments_: string[]): number | Promise<number> {
     console.error('La cible « mobile » (Expo) a été retirée : compilez avec --cible apple pour iPhone, iPad et Mac, et --cible android pour Android.');
     return 2;
   }
-  if (cible !== 'web' && cible !== 'desktop' && cible !== 'apple' && cible !== 'android' && cible !== 'windows' && cible !== 'serveur' && cible !== 'statique' && cible !== 'programme') {
+  if (cible !== 'web' && cible !== 'desktop' && cible !== 'apple' && cible !== 'android' && cible !== 'windows' && cible !== 'serveur' && cible !== 'statique' && cible !== 'programme' && cible !== 'c') {
     console.error(
       cible === undefined
-        ? 'Précisez la cible avec --cible web, --cible desktop, --cible apple, --cible android, --cible windows, --cible serveur, --cible statique ou --cible programme.'
-        : `La cible « ${cible} » n'existe pas encore. Cibles disponibles : web, statique, apple, android, windows, desktop, serveur, programme.`,
+        ? 'Précisez la cible avec --cible web, --cible desktop, --cible apple, --cible android, --cible windows, --cible serveur, --cible statique, --cible programme ou --cible c.'
+        : `La cible « ${cible} » n'existe pas encore. Cibles disponibles : web, statique, apple, android, windows, desktop, serveur, programme, c.`,
     );
     return 2;
   }
@@ -321,6 +323,7 @@ function compile(arguments_: string[]): number | Promise<number> {
   }
 
   if (cible === 'programme') return compileProgramme(application, chemin, sortie);
+  if (cible === 'c') return compileC(application, chemin, sortie, arguments_.includes('--sans-construire'));
   if (cible === 'serveur') return compileServeur(application, chemin, sortie, option(arguments_, 'service'));
   if (cible === 'statique') return compileStatique(application, chemin, sortie, option(arguments_, 'adresse'));
   if (cible === 'desktop') return compileDesktop(application, chemin, sortie, option(arguments_, 'serveur'), option(arguments_, 'moteur') ?? moteurDuProjet(chemin));
@@ -977,6 +980,41 @@ function compileProgramme(application: Application, chemin: string, sortie: stri
   ecrire(sortie, fichiers);
   console.error(`Programme écrit dans « ${sortie} » (${fichiers.size} fichiers).`);
   console.error(`Pour le lancer : node ${join(sortie, 'programme.mjs')}`);
+  return 0;
+}
+
+/**
+ * « --cible c » : le bloc « programme : », en un programme C (programme.c et l'exécution humalis.c), puis compilé par
+ * le compilateur C de la machine (cc, ou celui de la variable CC) ; « --sans-construire » n'écrit que le code.
+ */
+function compileC(application: Application, chemin: string, sortie: string, sansConstruire: boolean): number {
+  const refus = verifierPourC(application, basename(chemin));
+  afficherDiagnostics(refus);
+  if (refus.some((d) => d.gravite === 'erreur')) {
+    console.error('\nLe programme C ne peut pas être produit : rien n\'a été écrit.');
+    return 1;
+  }
+  const nom = basename(chemin).replace(/\.humalis$/, '');
+  const fichiers = genererProgrammeC(application, { nom, source: basename(chemin) });
+  ecrire(sortie, fichiers);
+  if (aBlanc) return 0;
+  console.error(`Programme C écrit dans « ${sortie} » (${fichiers.size} fichiers).`);
+  if (sansConstruire) {
+    console.error(`Pour le construire : cd ${sortie} && make`);
+    return 0;
+  }
+  const compilateur = process.env.CC || 'cc';
+  const executable = process.platform === 'win32' ? 'programme.exe' : 'programme';
+  const fini = spawnSync(compilateur, ['-O2', '-std=c11', '-o', executable, 'programme.c', 'humalis.c', '-lm'], { cwd: sortie, encoding: 'utf8' });
+  if (fini.error) {
+    console.error(`Le compilateur C « ${compilateur} » est introuvable : le code est écrit ; construisez-le avec make dans « ${sortie} », ou donnez le compilateur avec la variable CC.`);
+    return 1;
+  }
+  if (fini.status !== 0) {
+    console.error(`${fini.stderr}\nLe compilateur C a refusé le code produit : c'est un défaut de Humalis, pas de votre programme.`);
+    return 1;
+  }
+  console.error(`Pour le lancer : ${join(sortie, executable)}`);
   return 0;
 }
 

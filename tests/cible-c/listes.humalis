@@ -1,0 +1,72 @@
+type article :
+    nom : texte
+    prix : nombre
+    categorie : texte
+
+fonction double avec n :
+    rendre n * 2
+
+fonction est_pair avec n :
+    rendre reste de n par 2 est egal a 0
+
+fonction modifier avec l :
+    ajouter 99 a l
+    changer element 1 de l par 0
+    rendre l
+
+programme :
+    variable notes = [12, 5, 18, 7]
+    afficher notes
+    afficher transformer notes avec double
+    afficher transformer notes avec (n donne n + 1)
+    afficher filtrer notes avec est_pair
+    afficher trier notes avec (n donne n) decroissant
+    afficher cumuler notes avec (somme et n donne somme + n) depuis 0
+    afficher trier notes
+    afficher trier ["poire", "Pomme", "abricot", "été", "Eté", "ete"]
+    afficher element 2 de notes
+    afficher les 2 premiers de notes
+    afficher premier de notes
+    afficher liste de 3 fois 0
+    variable copie = notes
+    ajouter 100 a copie
+    afficher notes
+    afficher copie
+    afficher modifier(notes)
+    afficher notes
+    retirer 5 de notes
+    afficher notes
+    changer element 2 de notes par 42
+    afficher notes
+    variable articles = [article avec nom "Cahier" et prix 3 et categorie "papier", article avec nom "Sac" et prix 25 et categorie "sacs", article avec nom "Stylo" et prix 2 et categorie "papier"]
+    afficher articles
+    afficher articles.prix
+    afficher articles dont prix est inferieur a 10
+    variable limite = 5
+    variable chers = articles dont prix est superieur a limite
+    afficher joindre chers.nom avec ", "
+    afficher premier de articles dont categorie est egal a "sacs"
+    afficher trier articles par prix decroissant
+    afficher grouper articles par categorie
+    afficher somme de articles.prix
+    afficher joindre (sans doublons de [1, 1, 2, "1"]) avec " "
+    variable e = ensemble de ["Lyon", "Paris", "Lyon"]
+    ajouter "Lyon" a e
+    ajouter "Nice" a e
+    afficher e
+    afficher union de [1, 2, 3] et [2, 3, 4]
+    afficher intersection de [1, 2, 3] et [2, 3, 4]
+    afficher difference de [1, 2, 3] et [2, 3, 4]
+    afficher inverse de [1, 2, 3]
+    afficher elements 2 a 3 de [10, 20, 30, 40]
+    si 3 est dans [1, 2, 3] :
+        afficher "dedans"
+    si [] est vide :
+        afficher "vide"
+    variable trente = []
+    pour chaque i de 1 a 30 :
+        ajouter i * 7 a trente
+    afficher trente
+    afficher transformer trente avec (n donne "n° {n}")
+    afficher ["un texte assez long pour forcer le retour à la ligne", "et un deuxième texte qui dépasse"]
+    afficher [[1, 2], [3, [4, [5, [6]]]]]

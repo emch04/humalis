@@ -1,0 +1,44 @@
+fonction retirer_somme avec solde et montant :
+    si montant est superieur a solde :
+        refuser "Solde insuffisant : il manque {montant - solde}"
+    rendre solde - montant
+
+fonction lente avec n :
+    essayer :
+        rendre element 5 de [1, 2]
+    si erreur :
+        rendre "rattrapé : {raison}"
+
+programme :
+    essayer :
+        afficher retirer_somme(10, 3)
+        afficher retirer_somme(10, 30)
+        afficher "jamais"
+    si erreur :
+        afficher raison
+    afficher lente(1)
+    pour chaque i de 1 a 5 :
+        essayer :
+            si i est egal a 2 :
+                passer au suivant
+            si i est egal a 4 :
+                arreter
+            afficher i
+        si erreur :
+            afficher "non"
+    essayer :
+        afficher en nombre de "abc"
+    si erreur :
+        afficher raison
+    essayer :
+        afficher caractere 10 de "abc"
+    si erreur :
+        afficher raison
+    essayer :
+        afficher lire json "[1"
+    si erreur :
+        afficher "json refusé"
+    essayer :
+        quitter avec le code 3
+    si erreur :
+        afficher "jamais ici"

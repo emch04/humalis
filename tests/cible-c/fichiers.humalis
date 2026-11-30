@@ -1,0 +1,22 @@
+# arguments : premier deuxième
+programme :
+    afficher arguments
+    afficher nombre de arguments
+    creer le dossier "essai/sous"
+    ecrire "bonjour\nété" dans le fichier "essai/sous/a.txt"
+    ajouter "ligne" au fichier "essai/sous/a.txt"
+    lire le fichier "essai/sous/a.txt" dans contenu
+    afficher contenu
+    afficher fichiers du dossier "essai/sous"
+    si le fichier "essai/sous/a.txt" existe :
+        afficher "existe"
+    supprimer le fichier "essai/sous/a.txt"
+    si le fichier "essai/sous/a.txt" existe :
+        afficher "toujours là"
+    sinon :
+        afficher "supprimé"
+    afficher environnement "HUMALIS_ABSENT"
+    noter contenu et arguments
+    attendre 10 millisecondes
+    afficher erreur "sur la sortie d'erreur"
+    lire le fichier "absent.txt" dans x

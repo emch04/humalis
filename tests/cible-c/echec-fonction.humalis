@@ -1,0 +1,24 @@
+type client :
+    nom : texte
+
+fonction suivant avec rang (nombre entier) rend nombre entier :
+    rendre rang + 1
+
+fonction lire_nom avec c :
+    rendre c.nom
+
+programme :
+    afficher suivant(3)
+    variable x = 5 / 2
+    essayer :
+        afficher suivant(x)
+    si erreur :
+        afficher raison
+    variable c = rien
+    essayer :
+        afficher lire_nom(c)
+    si erreur :
+        afficher raison
+    afficher "avant"
+    afficher element 3 de [1]
+    afficher "jamais"
