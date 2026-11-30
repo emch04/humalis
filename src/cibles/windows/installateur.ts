@@ -1,0 +1,124 @@
+/**
+ * L'installateur Windows (.msi) et la signature de code, écrits dans le projet produit :
+ *   - installateur/Application.wxs : le paquet WiX (installe pour toute la machine, dans Program Files, avec un
+ *     raccourci du menu Démarrer ; une nouvelle version remplace l'ancienne) ;
+ *   - .config/dotnet-tools.json : l'outil WiX, à sa version épinglée (dotnet tool restore l'installe dans le projet) ;
+ *   - publier.ps1 : publie le .exe, le signe, construit le .msi et le signe aussi.
+ *
+ * WiX construit un .msi sur Windows seulement. La signature passe par signtool (le SDK Windows) avec un certificat
+ * .pfx donné par l'environnement : rien de secret n'est écrit dans le projet, et aucun service n'est imposé (le serveur
+ * d'horodatage est celui que donne la personne qui publie).
+ */
+
+/** WiX Toolset, publié avant le 15 octobre 2026. */
+export const VERSION_WIX = '5.0.2';
+
+/** Un GUID stable tiré d'un texte : le même identifiant donne toujours le même UpgradeCode (une mise à jour remplace). */
+export function guidStable(texte: string): string {
+  const parts = [0x811c9dc5, 0x01000193, 0x9e3779b1, 0x85ebca6b].map((graine) => {
+    let h = graine >>> 0;
+    for (let i = 0; i < texte.length; i++) h = Math.imul(h ^ texte.charCodeAt(i), 0x01000193) >>> 0;
+    h = Math.imul(h ^ (h >>> 15), 0x2c1b3c6d) >>> 0;
+    return h.toString(16).padStart(8, '0');
+  }).join('');
+  return `${parts.slice(0, 8)}-${parts.slice(8, 12)}-4${parts.slice(13, 16)}-${((parseInt(parts[16]!, 16) & 0x3) | 0x8).toString(16)}${parts.slice(17, 20)}-${parts.slice(20, 32)}`.toUpperCase();
+}
+
+const xml = (t: string) => t.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+
+/** installateur/Application.wxs (WiX v4 et plus). La version et le chemin du .exe sont donnés par publier.ps1. */
+export function paquetWix(application: string, nomAffiche: string, editeur: string, identifiant: string): string {
+  return `<?xml version="1.0" encoding="UTF-8"?>
+<!-- Produit par Humalis : l'installateur Windows. Construit par publier.ps1 (dotnet wix build). -->
+<Wix xmlns="http://wixtoolset.org/schemas/v4/wxs">
+  <Package Name="${xml(nomAffiche)}" Manufacturer="${xml(editeur)}" Version="$(var.Version)" UpgradeCode="${guidStable(`humalis:${identifiant}`)}" Scope="perMachine" Language="1036">
+    <SummaryInformation Description="${xml(nomAffiche)}" />
+    <MajorUpgrade DowngradeErrorMessage="Une version plus récente de ${xml(nomAffiche)} est déjà installée." />
+    <MediaTemplate EmbedCab="yes" />
+
+    <StandardDirectory Id="ProgramFiles6432Folder">
+      <Directory Id="DOSSIER" Name="${xml(nomAffiche)}">
+        <Component Id="Application">
+          <File Id="Executable" Source="$(var.Source)" Name="${xml(application)}.exe" KeyPath="yes" />
+        </Component>
+      </Directory>
+    </StandardDirectory>
+
+    <StandardDirectory Id="ProgramMenuFolder">
+      <Component Id="Raccourci" Guid="${guidStable(`humalis:${identifiant}:raccourci`)}">
+        <Shortcut Id="RaccourciMenu" Name="${xml(nomAffiche)}" Target="[DOSSIER]${xml(application)}.exe" WorkingDirectory="DOSSIER" />
+        <RegistryValue Root="HKLM" Key="Software\\${xml(identifiant)}" Name="raccourci" Type="integer" Value="1" KeyPath="yes" />
+      </Component>
+    </StandardDirectory>
+
+    <Feature Id="Principal">
+      <ComponentRef Id="Application" />
+      <ComponentRef Id="Raccourci" />
+    </Feature>
+  </Package>
+</Wix>
+`;
+}
+
+/** .config/dotnet-tools.json : l'outil WiX du projet. */
+export const OUTILS_DOTNET = `{
+  "version": 1,
+  "isRoot": true,
+  "tools": {
+    "wix": {
+      "version": "${VERSION_WIX}",
+      "commands": ["wix"],
+      "rollForward": false
+    }
+  }
+}
+`;
+
+/** publier.ps1 : le .exe, puis le .msi, signés tous deux quand un certificat est donné. */
+export function scriptPublierWindows(application: string, nomAffiche: string): string {
+  return `# Produit par Humalis : publier l'application Windows (voir LISEZMOI.md, « Publier »).
+#   .\\publier.ps1 -Version 1.2.0                      publication\\${application}-1.2.0-x64.msi
+#   .\\publier.ps1 -Version 1.2.0 -Architecture arm64   pour les PC ARM
+#
+# Signer (conseillé : sans signature, SmartScreen avertit au premier lancement) :
+#   $env:HUMALIS_WINDOWS_CERTIFICAT = "C:\\chemin\\certificat.pfx"
+#   $env:HUMALIS_WINDOWS_CERTIFICAT_MOT_DE_PASSE = "…"
+#   $env:HUMALIS_WINDOWS_HORODATAGE = "http://…"   le serveur d'horodatage de votre autorité de certification
+param(
+  [Parameter(Mandatory = $true)][string]$Version,
+  [ValidateSet('x64', 'arm64')][string]$Architecture = 'x64'
+)
+$ErrorActionPreference = 'Stop'
+Set-Location $PSScriptRoot
+if ($Version -notmatch '^\\d+\\.\\d+\\.\\d+$') { throw "La version s'écrit comme 1.2.0 (trois nombres)." }
+
+$sortie = Join-Path 'publication' "app-$Architecture"
+dotnet publish -c Release -r "win-$Architecture" -p:Version=$Version -o $sortie
+if ($LASTEXITCODE -ne 0) { throw 'La publication du .exe a échoué.' }
+$executable = Join-Path $sortie '${application}.exe'
+
+function Signer([string]$fichier) {
+  if (-not $env:HUMALIS_WINDOWS_CERTIFICAT) { return }
+  $outil = Get-ChildItem "\${env:ProgramFiles(x86)}\\Windows Kits\\10\\bin\\*\\x64\\signtool.exe" -ErrorAction SilentlyContinue | Sort-Object FullName -Descending | Select-Object -First 1
+  if (-not $outil) { throw "signtool manque : installez le SDK Windows (« Windows SDK Signing Tools »)." }
+  $arguments = @('sign', '/fd', 'SHA256', '/f', $env:HUMALIS_WINDOWS_CERTIFICAT)
+  if ($env:HUMALIS_WINDOWS_CERTIFICAT_MOT_DE_PASSE) { $arguments += @('/p', $env:HUMALIS_WINDOWS_CERTIFICAT_MOT_DE_PASSE) }
+  if ($env:HUMALIS_WINDOWS_HORODATAGE) { $arguments += @('/tr', $env:HUMALIS_WINDOWS_HORODATAGE, '/td', 'SHA256') }
+  else { Write-Warning "Sans HUMALIS_WINDOWS_HORODATAGE, la signature cessera d'être valable à l'expiration du certificat." }
+  & $outil.FullName @arguments $fichier
+  if ($LASTEXITCODE -ne 0) { throw "La signature de $fichier a échoué." }
+}
+
+Signer $executable
+
+dotnet tool restore
+if ($LASTEXITCODE -ne 0) { throw "L'outil WiX ne s'est pas installé (dotnet tool restore)." }
+$msi = Join-Path 'publication' "${application}-$Version-$Architecture.msi"
+dotnet wix build installateur\\Application.wxs -arch $Architecture -d "Version=$Version" -d "Source=$executable" -o $msi
+if ($LASTEXITCODE -ne 0) { throw "La construction de l'installateur a échoué." }
+Signer $msi
+
+if (-not $env:HUMALIS_WINDOWS_CERTIFICAT) { Write-Warning "Installateur non signé (HUMALIS_WINDOWS_CERTIFICAT manque) : SmartScreen avertira au premier lancement." }
+Write-Host "Installateur de ${nomAffiche.replace(/"/g, '')} : $msi"
+`;
+}

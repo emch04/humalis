@@ -4997,6 +4997,55 @@ page "accueil" :
     texte "Un restaurant au bord du fleuve Congo, ouvert du mardi au dimanche."
 `),
     'un seul bloc « site »'),
+  e('site-hors-sans-ligne', 'grammaire', '« hors » sans « ligne » dans le bloc site',
+    'La ligne « hors ligne » du bloc « site » garde les pages sur l’appareil : elle s’écrit en deux mots.',
+    'Écris « hors ligne ».',
+    p(`
+site :
+    nom "Le Comptoir"
+    logo "./logo.svg"
+    hors reseau
+
+page "accueil" :
+    titre "Bienvenue"
+    texte "Une cuisine de saison au cœur de la ville, ouverte du lundi au samedi toute l’année."
+`),
+    p(`
+site :
+    nom "Le Comptoir"
+    logo "./logo.svg"
+    hors ligne
+
+page "accueil" :
+    titre "Bienvenue"
+    texte "Une cuisine de saison au cœur de la ville, ouverte du lundi au samedi toute l’année."
+`),
+    '« hors » est suivi de « ligne »'),
+  e('site-hors-ligne-double', 'grammaire', '« hors ligne » écrit deux fois',
+    'Une ligne du bloc « site » ne s’écrit qu’une fois.',
+    'Garde une seule ligne « hors ligne ».',
+    p(`
+site :
+    nom "Le Comptoir"
+    logo "./logo.svg"
+    hors ligne
+    hors ligne
+
+page "accueil" :
+    titre "Bienvenue"
+    texte "Une cuisine de saison au cœur de la ville, ouverte du lundi au samedi toute l’année."
+`),
+    p(`
+site :
+    nom "Le Comptoir"
+    logo "./logo.svg"
+    hors ligne
+
+page "accueil" :
+    titre "Bienvenue"
+    texte "Une cuisine de saison au cœur de la ville, ouverte du lundi au samedi toute l’année."
+`),
+    '« hors ligne » est déjà donné dans le bloc « site »'),
   e('site-apres-page', 'grammaire', 'Le bloc site écrit après une page',
     'Le bloc « site » s’écrit en haut du fichier : il annonce le site avant ses pages.',
     'Remonte le bloc « site » au-dessus de la première page.',

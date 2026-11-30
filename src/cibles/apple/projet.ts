@@ -3,6 +3,7 @@
  * une seule application native pour iPhone, iPad et Mac, sans navigateur
  * embarqué. Comme la cible web écrit du React, celle-ci écrit du Swift lisible.
  */
+import { scriptPublier, reglagesExport } from './publier.js';
 import { cssElements } from '../web/css-elements.js';
 import { camel as camelJson } from '../web/noms.js';
 import { limitesSwift } from '../commun/limites-natives.js';
@@ -955,10 +956,19 @@ ${options.serveur ? `L'application appelle le serveur \`${options.serveur}\`. ` 
 ${options.equipe ? `Le projet est réglé pour l'équipe \`${options.equipe}\`.` : "Recompilez avec `--equipe VOTRE_EQUIPE` (les 10 caractères de votre compte Apple Developer) et `--identifiant com.exemple.application`."}
 
 \`\`\`sh
-xcodebuild -project ${nom}.xcodeproj -scheme ${nom} -destination 'generic/platform=iOS' -archivePath build/${nom}.xcarchive archive
+sh publier.sh ipa          # build/ipa/${nom}.ipa : iPhone et iPad, pour l'App Store et TestFlight
+sh publier.sh envoyer      # la même archive, envoyée sur App Store Connect (TestFlight)
+sh publier.sh pkg          # build/pkg/${nom}.pkg : l'installateur Mac
 \`\`\`
 
-Ouvrez ensuite l'archive dans Xcode (Window > Organizer) pour l'envoyer sur TestFlight. Apple demande une version récente d'Xcode pour accepter un envoi.
+La version se donne à la construction : \`HUMALIS_VERSION=1.2.0 HUMALIS_NUMERO=12 sh publier.sh ipa\`. Chaque envoi
+demande un numéro plus grand que le précédent.
+
+Sans compte dans Xcode, la clé d'App Store Connect signe, envoie et notarise : \`HUMALIS_ASC_CLE\` (le fichier
+\`AuthKey_….p8\`), \`HUMALIS_ASC_CLE_ID\` et \`HUMALIS_ASC_EMETTEUR\`. Pour un installateur Mac distribué hors du
+Mac App Store, donnez aussi \`HUMALIS_SIGNATURE_INSTALLEUR="Developer ID Installer: …"\` : l'application est
+signée « Developer ID », l'installateur aussi, puis notarisé. Sans ce certificat, le \`.pkg\` n'est pas signé et ne
+sert que pour vos propres Mac. Apple demande une version récente d'Xcode pour accepter un envoi.
 
 Le fichier \`Info.plist\` déclare que l'application ne chiffre qu'avec ce que fournit le système (HTTPS, Keychain). Si vous ajoutez votre propre chiffrement en Swift, changez cette déclaration. Avec une adresse \`http://localhost\`, il permet aussi le réseau local : compilez avec \`--serveur https://…\` pour publier.
 `;
@@ -1303,6 +1313,11 @@ export function genererProjetApple(application: Application, options: OptionsApp
     if (c.genre === 'tele') fichiers.set(`${nom}.xcodeproj/xcshareddata/xcschemes/${c.nom}.xcscheme`, schemaXcode(nom, false, { nom: c.nom, rang, projet: nom }));
   });
   if (options.essaisUi !== undefined) fichiers.set(`${nom}Essais/Parcours.swift`, options.essaisUi);
+  // Publier : l'IPA (App Store, TestFlight) et l'installateur Mac, en une commande (publier.sh).
+  fichiers.set('publier.sh', scriptPublier(nom));
+  fichiers.set('publier/ipa.plist', reglagesExport('app-store-connect', options.equipe));
+  fichiers.set('publier/envoyer.plist', reglagesExport('app-store-connect', options.equipe, 'upload'));
+  fichiers.set('publier/mac.plist', reglagesExport('developer-id', options.equipe));
   fichiers.set(MARQUE_APPLE, `Projet produit par Humalis depuis ${options.source}.\nLe compilateur réécrit ce dossier à chaque compilation.\n`);
   fichiers.set('LISEZMOI.md', lisezmoi(nom, options) + (formes ? lisezmoiFormes(nom, application, formes) : '') + lisezmoiDonneesComptes(application, identifiantApp, options.equipe, domaineCles));
   return { fichiers, diagnostics };

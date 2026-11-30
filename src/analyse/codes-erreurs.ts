@@ -263,9 +263,9 @@ export const CODES_DES_GABARITS: readonly (readonly [string, string])[] = [
   ["le bloc «…» s'écrit en haut du fichier, avant les pages.", "HUM-0260"],
   ["un seul bloc «…» par page : il est déjà écrit ligne 0.", "HUM-0261"],
   ["«…» décrit toute la page : écrivez-le directement sous «…», hors des blocs et des événements.", "HUM-0262"],
-  ["une ligne de ce bloc commence par nom, description, image, logo, adresse, indexation ou erreurs : à la place, on trouve «…»", "HUM-0263"],
+  ["une ligne de ce bloc commence par nom, description, image, logo, adresse, indexation, erreurs ou hors ligne : à la place, on trouve «…»", "HUM-0263"],
   ["«…» est suivi de «…» (caché aux moteurs de recherche) ou de «…».", "HUM-0264"],
-  ["«…» n'est pas une ligne du bloc «…». Lignes possibles : nom, description, image, logo, adresse, indexation ou erreurs.", "HUM-0265"],
+  ["«…» n'est pas une ligne du bloc «…». Lignes possibles : nom, description, image, logo, adresse, indexation, erreurs ou hors ligne.", "HUM-0265"],
   ["«…» est déjà donné dans le bloc «…» (ligne 0).", "HUM-0266"],
   ["«…» n'est pas une ligne du bloc «…». Lignes possibles : titre, description, image ou indexation.", "HUM-0267"],
   ["«…» est déjà donné dans le bloc «…».", "HUM-0268"],
@@ -928,6 +928,7 @@ export const CODES_DES_GABARITS: readonly (readonly [string, string])[] = [
   ["«…» est un dictionnaire ; on ne peut ajouter ou retirer que dans une liste. Pour une clé, écrivez : changer valeur de \"…\" dans d par …", "HUM-0942"],
   ["«…» ne se lit pas : «…» n'est pas une opération de Humalis (une opération s'écrit comme «…»).", "HUM-0943"],
   ["dans cette liste, une virgule collée entre deux chiffres fait un nombre à virgule : [0,0] contient 0 et 0. Pour des nombres séparés, mettez une espace après chaque virgule : [0, 0, 0].", "HUM-0944"],
+  ["«…» est suivi de «…» : hors ligne", "HUM-0945"],
 ];
 
 export const CODES_DES_MOTIFS: readonly (readonly [string, string])[] = [
@@ -1005,6 +1006,7 @@ export const CODES_DES_MOTIFS: readonly (readonly [string, string])[] = [
   ["trop lourd à livrer avec le site et les applications", "HUM-0815"],
   ["il manque le chemin du fichier CSS entre guillemets", "HUM-0134"],
   ["aucune route ne permet de lire la donnée « client »", "HUM-0168"],
+  ["« hors ligne » est déjà donné dans le bloc « site »", "HUM-0266"],
   ["donnees de depart pour produit : « nom » doit avoir", "HUM-0505"],
   ["liste livraisons avec titre adresse et texte client", "HUM-0635"],
   ["on écrit : le serveur \"commandes\" peut lire produit", "HUM-0695"],
@@ -1442,6 +1444,7 @@ export const CODES_DES_MOTIFS: readonly (readonly [string, string])[] = [
   ["la source « deep » n'existe pas", "HUM-0858"],
   ["change une position d'une liste", "HUM-0880"],
   ["on écrit le contenu de la liste", "HUM-0894"],
+  ["« hors » est suivi de « ligne »", "HUM-0945"],
   ["deux champs du même formulaire", "HUM-0012"],
   ["donnees de depart pour produit", "HUM-0034"],
   ["le CSS écrase « humalis-page »", "HUM-0136"],

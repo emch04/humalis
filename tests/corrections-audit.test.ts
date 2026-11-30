@@ -133,15 +133,14 @@ describe('le web et la machine', () => {
     }
   });
 
-  it('la machine dit que la double authentification et les clés d’accès ne sont pas simulées', async () => {
+  it('la machine dit que la double authentification et les clés d’accès restent en mémoire', async () => {
     const machine = new Machine({ adresse: () => 'http://localhost:5173', lireApiExterne, journal: () => undefined });
     await machine.charger(programme('serveur "s" :', '>connexion par cle d\'acces', '>double authentification', '>donnee note :', '>>titre : texte', '>route "notes" :', '>>connecte peut lire note', '', 'page "a" :', '>titre "A"'));
     try {
-      const double = await machine.traiter({ methode: 'GET', chemin: '/auth/double', requete: new URLSearchParams(), entetes: {} });
-      expect(double.statut).toBe(501);
-      expect(String(double.corps)).toContain('double authentification');
-      const cle = await machine.traiter({ methode: 'GET', chemin: '/auth/cle-acces', requete: new URLSearchParams(), entetes: {} });
-      expect(cle.statut).toBe(501);
+      const limite = machine.serveur!.limites.find((l) => l.fonction === 'double authentification et clés d’accès');
+      expect(limite?.traitement).toBe('memoire');
+      // Sans session, l'état du code se refuse comme sur le serveur produit (machine-securite.test.ts joue le reste).
+      expect((await machine.traiter({ methode: 'GET', chemin: '/auth/double', requete: new URLSearchParams(), entetes: {} })).statut).toBe(401);
     } finally {
       machine.arreter();
     }

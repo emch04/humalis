@@ -10,7 +10,7 @@ import { codeAvantEnvoi, limitesDesRoutes } from '../serveur/bornes.js';
 import { entetesDuSite, noteEntetes, peutEcrireLesEntetes } from '../commun/entetes-site.js';
 import { adresseDuLienJs, imageDuSiteJs } from '../commun/liens-et-champs.js';
 import { copiesDesDossiers, copiesDesMedias } from '../../ri/medias.js';
-import { titreComplet, adresseImage, sansBarreFinale, robotsTxt, manifeste, fichiersDuSite, balisesIcone, estExterne, echapper } from '../publication.js';
+import { titreComplet, adresseImage, sansBarreFinale, robotsTxt, manifeste, fichiersDuSite, balisesIcone, estExterne, echapper, avecManifeste, fichiersHorsLigne } from '../publication.js';
 import { avecDisposition } from './disposition.js';
 import { usageElements, exportsElements, elementsJs, type UsageElements } from './elements-js.js';
 import { QRCODE_GENERATOR } from './qrcode-donnees.js';
@@ -171,7 +171,7 @@ ${fonctions.join('\n')}`,
     fichiers.set('robots.txt', robotsTxt(application.site, application.site.indexation ? adresse : undefined));
     // Sans adresse complète, pas de plan du site : un plan avec des adresses relatives serait faux.
     if (adresse && application.site.indexation) fichiers.set('sitemap.xml', planDuSite(application, pagesFichiers, adresse));
-    if (application.site.logo && !estExterne(application.site.logo)) fichiers.set('manifest.webmanifest', manifeste(application.site, options.images, ''));
+    if (avecManifeste(application.site)) fichiers.set('manifest.webmanifest', manifeste(application.site, options.images, ''));
     for (const [chemin, contenu] of fichiersDuSite(application.site, options.images, '')) fichiers.set(chemin, contenu);
   }
   // Les outils communs, écrits en dernier : ils dépendent de ce que les pages et les composants emploient.
@@ -214,6 +214,11 @@ ${fonctions.join('\n')}`,
   // Les en-têtes de sécurité, pour Cloudflare Pages et Netlify ; ailleurs, le LISEZMOI dit de les recopier.
   fichiers.set('LISEZMOI.md', `${fichiers.get('LISEZMOI.md') ?? ''}${noteEntetes('_headers')}`);
   // Dans le compilateur pour navigateur (le bac à sable), pas de « _headers » : l'aperçu n'en a pas besoin.
+  // « hors ligne » : le service worker, dont la version suit tout le reste du site.
+  if (application.site?.horsLigne) {
+    const pages = application.ecrans.filter((e) => e.nom !== 'introuvable').map((e) => (pagesFichiers.get(e.nom) ?? '').replace(/index\.html$/, '')).filter((p) => !p.includes(':'));
+    for (const [nom, contenu] of fichiersHorsLigne(application.site, fichiers, [...new Set(pages)], '', application.langues?.[0]?.code)) fichiers.set(nom, contenu);
+  }
   if (peutEcrireLesEntetes()) fichiers.set('_headers', entetesDuSite(fichiers));
   return fichiers;
 }

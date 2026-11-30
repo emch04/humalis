@@ -3376,7 +3376,7 @@ API externe. Pour que la page se mette à jour ensuite, lis la route `en direct`
 exemple) ; sinon la personne le lit. `verifier identite` passe par Touch ID, Face ID ou Windows
 Hello : cela reste sur l'appareil et ne protège pas le serveur, seules les règles du serveur le
 font. `vibrer` n'a d'effet que sur Android, et le compilateur le dit. Une page déjà ouverte
-continue sans réseau, mais le web ne rouvre pas une page entière sans réseau. `liens profonds` n'y
+continue sans réseau ; pour rouvrir une page entière sans réseau, écris `hors ligne` dans le bloc `site :`. `liens profonds` n'y
 change rien, chaque page ayant déjà son adresse. `en arriere plan :` et `memorisee en secret`
 n'existent pas sur le web : le compilateur refuse, plutôt que de faire semblant.
 
@@ -4854,6 +4854,25 @@ aux IA que le site peut apparaître dans leurs recherches et servir de source à
 réponses (`Content-Signal: search=yes, ai-input=yes`). Humalis prévient
 quand un titre ou une description est trop long ou trop court pour les moteurs
 de recherche.
+
+`hors ligne`, une ligne du bloc `site :`, garde les pages du site sur l'appareil :
+
+```humalis
+site :
+    nom "Le Comptoir"
+    hors ligne
+
+page "accueil" :
+    titre "Bienvenue"
+```
+
+À la première visite, chaque page et ses fichiers sont gardés ; ensuite, le site
+s'ouvre sans réseau, et le navigateur propose de l'installer comme une application.
+Avec du réseau, la page vient toujours du site : elle reste à jour. Une page jamais
+ouverte dit qu'il n'y a pas de réseau. Les données du serveur (`/api`, `/auth`) ne
+sont jamais gardées. Chaque compilation qui change le site remplace ce qui était
+gardé. Pour l'icône de l'application installée, donne aussi un `logo` (un PNG carré
+de 512 pixels, ou un SVG).
 
 Sur le desktop, la même `adresse` sert aux mises à jour automatiques :
 l'application installée cherche une nouvelle version dans le dossier

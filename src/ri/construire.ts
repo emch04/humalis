@@ -177,6 +177,7 @@ export function construireRepresentation(
             ...(programme.site.adresse !== undefined ? { adresse: programme.site.adresse } : {}),
             indexation: programme.site.indexation,
             ...(programme.site.erreurs ? { dureeErreurs: millisecondesDe(programme.site.erreurs) } : {}),
+            ...(programme.site.horsLigne !== undefined ? { horsLigne: true } : {}),
             ligne: programme.site.ligne,
           },
         }

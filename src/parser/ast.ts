@@ -2280,6 +2280,8 @@ export interface Site {
   indexation: boolean;
   /** « erreurs pendant 2 secondes » : combien de temps reste une erreur sans durée propre. */
   erreurs?: Duree;
+  /** « hors ligne » (sa ligne) : un service worker garde les pages ouvertes, et le site s'installe. */
+  horsLigne?: number;
   /** « nom "Le Fleuve" en anglais "The River" » : le texte avec ses versions, seulement quand il en a. */
   textes?: Partial<Record<'nom' | 'description', LitteralChaine>>;
   /** La ligne de chaque réglage, pour les messages. */

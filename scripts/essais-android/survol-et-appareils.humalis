@@ -1,0 +1,14 @@
+# Le survol (souris, pavé tactile, stylet) et les blocs par appareil sur Android.
+page "accueil" :
+    titre "Survol"
+    variable vus = 0
+    sur telephone :
+        texte "Sur un téléphone"
+    sur ordinateur :
+        texte "Sur un grand écran"
+    bouton "Passer dessus"
+    quand l'utilisateur survole "Passer dessus" :
+        changer vus par vus + 1
+    quand l'utilisateur clique sur "Passer dessus" :
+        changer vus par vus + 1
+    texte "Vu {vus} fois"

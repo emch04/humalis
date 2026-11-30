@@ -3439,8 +3439,8 @@ the page afterwards, read the route `en direct`.
 a browser that can read codes (Chrome on Android or Mac, for example); otherwise the person is
 told. `verifier identite` uses Touch ID, Face ID or Windows Hello: it stays on the device and does
 not protect the server, only the server's rules do. `vibrer` only has an effect on Android, and
-the compiler says so. A page that is already open keeps working without a network, but the web
-does not reopen a whole page offline. `liens profonds` changes nothing, as each page already has
+the compiler says so. A page that is already open keeps working without a network; to reopen a
+whole page offline, write `hors ligne` in the `site :` block. `liens profonds` changes nothing, as each page already has
 its address. `en arriere plan :` and `memorisee en secret` do not exist on the web: the compiler
 refuses rather than pretends.
 
@@ -4911,6 +4911,24 @@ With an `adresse`, the web target writes the sitemap (`sitemap.xml`) and
 `robots.txt` also tells AI tools the site may appear in their searches and serve as a
 source for their answers (`Content-Signal: search=yes, ai-input=yes`). Humalis warns when a title or description is too long or too short for search
 engines.
+
+`hors ligne` (offline), a line of the `site :` block, keeps the site's pages on the device:
+
+```humalis
+site :
+    nom "Le Comptoir"
+    hors ligne
+
+page "accueil" :
+    titre "Bienvenue"
+```
+
+On the first visit, every page and its files are kept; after that, the site opens
+without a network, and the browser offers to install it as an application. With a
+network, the page always comes from the site, so it stays up to date. A page never
+opened says there is no network. Server data (`/api`, `/auth`) is never kept. Each
+compilation that changes the site replaces what was kept. For the installed
+application's icon, also give a `logo` (a 512-pixel square PNG, or an SVG).
 
 On the desktop, the same `adresse` is used for automatic updates: the installed
 application looks for a new version in the `mises-a-jour/` folder of that

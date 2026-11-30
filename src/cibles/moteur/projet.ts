@@ -26,7 +26,7 @@ import { cssGraphique } from '../web/graphique.js';
 import { cssTheme, changeLeTheme, modeParDefaut, SCRIPT_THEME } from '../web/theme.js';
 import { cssMouvement, animeAuDefilement, OBSERVATEUR_DEFILEMENT, SUIVI_ENTETE, suitLEntete } from '../commun/mouvement.js';
 import { avecDureeDesErreurs } from '../commun/messages.js';
-import { robotsTxt, manifeste, fichiersDuSite } from '../publication.js';
+import { robotsTxt, manifeste, fichiersDuSite, avecManifeste, fichiersHorsLigne } from '../publication.js';
 import { camel, chaine, pascal } from '../web/noms.js';
 import type { Diagnostic } from '../../analyse/erreurs.js';
 import { MOTEUR_JS } from './execution.js';
@@ -398,7 +398,7 @@ document.title = ${traduit('Page introuvable')};
       const parLangue = languesAdresse.length && application.langues ? { premiere: application.langues[0]!.code, autres: languesAdresse } : undefined;
       fichiers.set('public/sitemap.xml', planDuSite(application, new Map([...chemins].map(([n, c]) => [n, c.replace(/^\//, '')])), adresse, parLangue));
     }
-    if (application.site.logo) fichiers.set('public/manifest.webmanifest', manifeste(application.site, options.images, '/'));
+    if (avecManifeste(application.site)) fichiers.set('public/manifest.webmanifest', manifeste(application.site, options.images, '/'));
     for (const [c, contenu] of fichiersDuSite(application.site, options.images, 'public/')) fichiers.set(c, contenu);
   }
   for (const [c, contenu] of copiesDesMedias(options.medias, 'public/images/')) fichiers.set(c, contenu);
@@ -460,6 +460,11 @@ document.title = ${traduit('Page introuvable')};
   }
   // Les en-têtes de sécurité, pour Cloudflare Pages et Netlify ; ailleurs, le LISEZMOI dit de les recopier.
   fichiers.set('LISEZMOI.md', `${fichiers.get('LISEZMOI.md') ?? ''}${noteEntetes('public/_headers')}`);
+  // « hors ligne » : le service worker, dont la version suit tout le reste du site.
+  if (application.site?.horsLigne) {
+    const pages = routes.filter((r) => !r.chemin.includes(':')).map((r) => r.fichier.replace(/^\//, ''));
+    for (const [nom, contenu] of fichiersHorsLigne(application.site, fichiers, [...new Set(pages)], 'public/', application.langues?.[0]?.code)) fichiers.set(nom, contenu);
+  }
   if (peutEcrireLesEntetes()) fichiers.set('public/_headers', entetesDuSite(fichiers, { apple: application.serveurs.some((x) => x.connexionApple) }));
   return fichiers;
 }

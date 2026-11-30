@@ -131,6 +131,12 @@ export class Comptes {
     return this.ouvrir(compte, jetonAleatoire(16), this.maintenant());
   }
 
+  /** Une session pour un compte déjà vérifié autrement (code à six chiffres, clé d'accès). */
+  ouvrirPour(compte: Compte): SessionOuverte | undefined {
+    if (estFerme(compte) || compte.invitation === true) return undefined;
+    return this.ouvrir(compte, jetonAleatoire(16), this.maintenant());
+  }
+
   private ouvrir(compte: Compte, famille: string, debut: number): SessionOuverte {
     const jeton = jetonAleatoire();
     const renouvellement = jetonAleatoire();

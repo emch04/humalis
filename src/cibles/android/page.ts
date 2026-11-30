@@ -83,6 +83,9 @@ export class GenerateurPage implements HoteActions {
   private readonly noms = new Set<string>();
   private readonly fonctions: Fonction[] = [];
   private readonly clics = new Map<string, Fonction[]>();
+  /** « quand l'utilisateur survole … » : par élément, ses fonctions ; l'élément est entouré d'une boîte qui écoute. */
+  private readonly survols = new Map<string, Fonction[]>();
+  private readonly survolsEcrits = new Set<string>();
   private readonly soumissions = new Map<string, Fonction>();
   private readonly saisiesSuivies = new Map<string, { fonction: Fonction; pause?: number }[]>();
   private readonly basDesBlocs = new Map<string, Fonction>();
@@ -270,10 +273,12 @@ export class GenerateurPage implements HoteActions {
       case 'glisse':
         if (g.sens) this.gestes.set(cible, { ...this.gestes.get(cible), [g.sens]: this.fonction(`quandGlisse${majuscule(g.sens)}${nomCible}`, boucles, g) });
         return;
-      case 'survol':
-        // Un écran tactile n'a pas de survol : l'événement n'a pas lieu, et on le dit.
-        this.app.avertir(g.ligne, '« quand l\'utilisateur survole » n\'a pas lieu sur Android (un écran tactile n\'a pas de survol) : ce qu\'il fait n\'arrive jamais. Mettez-le aussi au clic si c\'est utile.');
+      case 'survol': {
+        // La souris, le pavé tactile ou le stylet : au doigt seul, il n'a pas lieu (l'analyse demande aussi un clic).
+        const f = this.fonction(`quandSurvole${nomCible}`, boucles, g);
+        for (const id of g.cibles) this.survols.set(id, [...(this.survols.get(id) ?? []), f]);
         return;
+      }
       case 'commandeMenu':
         // « menu de l'application » : écrit dans Commandes.kt, hors de toute page.
         return;
@@ -533,6 +538,14 @@ export class GenerateurPage implements HoteActions {
 
   private ecrireNoeud(e: EcrivainKotlin, noeud: NoeudVue): void {
     this.ligneCourante = noeud.ligne;
+    const id = (noeud.type === 'element' || noeud.type === 'bloc') ? noeud.id : undefined;
+    const survol = id !== undefined && !this.survolsEcrits.has(id) ? this.survols.get(id) : undefined;
+    if (survol?.length) {
+      this.survolsEcrits.add(id!);
+      e.bloc(`Box(Modifier.survolHumalis { portee.launch { ${survol.map((f) => this.appelFonction(f)).join('; ')} } }) {`, () => this.ecrireNoeud(e, noeud));
+      this.survolsEcrits.delete(id!);
+      return;
+    }
     switch (noeud.type) {
       case 'element':
         if (noeud.ancre !== undefined) {

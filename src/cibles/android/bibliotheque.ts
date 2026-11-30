@@ -557,6 +557,8 @@ import android.content.Intent
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.net.Uri
+import androidx.compose.ui.input.pointer.PointerEventType
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
@@ -720,6 +722,15 @@ fun LigneHumalis(modifier: Modifier = Modifier, espacement: Dp = 12.dp, repartit
         else -> Arrangement.spacedBy(espacement)
     }
     FlowRow(modifier, horizontalArrangement = horizontal, verticalArrangement = Arrangement.spacedBy(espacement), itemVerticalAlignment = alignement) { contenu() }
+}
+
+/** « quand l'utilisateur survole … » : la souris, le pavé tactile ou le stylet entre sur l'élément. */
+fun Modifier.survolHumalis(action: () -> Unit): Modifier = this.pointerInput(Unit) {
+    awaitPointerEventScope {
+        while (true) {
+            if (awaitPointerEvent().type == PointerEventType.Enter) action()
+        }
+    }
 }
 
 /**

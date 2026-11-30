@@ -531,6 +531,8 @@ export interface SiteRI {
   indexation: boolean;
   /** « erreurs pendant 2 secondes », en millisecondes : la durée d'une erreur sans durée propre. */
   dureeErreurs?: number;
+  /** « hors ligne » : un service worker garde les pages ouvertes ; le site s'installe comme une application. */
+  horsLigne?: boolean;
   ligne: number;
 }
 

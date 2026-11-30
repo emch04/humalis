@@ -4,6 +4,7 @@
  * Apple écrit du Swift lisible, celle-ci écrit du C# lisible, qui se compile aussi sur
  * macOS et Linux (`dotnet build`), et se publie en un seul fichier .exe.
  */
+import { paquetWix, OUTILS_DOTNET, scriptPublierWindows, VERSION_WIX } from './installateur.js';
 import { listesChangeesSurPlace } from '../../ri/actions.js';
 import { refusDesEnvoisAuServeur } from '../commun/envois-serveur.js';
 import { camel as camelJson } from '../web/noms.js';
@@ -362,6 +363,22 @@ Le fichier \`${app}.exe\` est dans \`bin/Release/${formes?.toasts || winrt ? DOT
 rien d'autre à installer sur le PC. Sans signature de code, Windows affiche un avertissement
 (SmartScreen) au premier lancement : « Informations complémentaires », puis « Exécuter quand même ».
 
+## Publier un installateur (.msi), signé
+
+Sur Windows, avec le SDK .NET 10 :
+
+\`\`\`powershell
+.\\publier.ps1 -Version 1.2.0
+.\\publier.ps1 -Version 1.2.0 -Architecture arm64
+\`\`\`
+
+Le script publie le \`.exe\`, construit \`publication\\${app}-1.2.0-x64.msi\` avec WiX ${VERSION_WIX} (installé dans le
+projet par \`dotnet tool restore\`), et signe les deux quand un certificat est donné :
+\`HUMALIS_WINDOWS_CERTIFICAT\` (le fichier \`.pfx\`), \`HUMALIS_WINDOWS_CERTIFICAT_MOT_DE_PASSE\` et
+\`HUMALIS_WINDOWS_HORODATAGE\` (le serveur d'horodatage de votre autorité de certification). La signature passe par
+\`signtool\`, du SDK Windows. L'installateur met l'application dans Program Files avec un raccourci du menu Démarrer ;
+une version plus récente remplace l'ancienne, et la désinstallation passe par les Paramètres de Windows.
+
 ## Le serveur
 
 L'application appelle \`${options.serveur ?? 'http://localhost:3000'}\`. Pour essayer avec un autre
@@ -604,6 +621,11 @@ ${application.theme?.page || application.theme?.encre ? '        Apparence.Peind
   }
   const cssPerdu = diagnostics.find((d) => d.message.includes('CSS-SUR-WINDOWS.md'));
   if (cssPerdu) fichiers.set('CSS-SUR-WINDOWS.md', `# Le CSS sur Windows\n\n${cssPerdu.message}\n\n## Les déclarations sans équivalent\n\n${cssIgnore.map((l) => `- \`${l}\``).join('\n')}\n`);
+  // Publier : l'installateur .msi (WiX) et la signature de code, par publier.ps1.
+  const nomAffiche = application.site?.nom ?? options.nom;
+  fichiers.set('installateur/Application.wxs', paquetWix(app, nomAffiche, application.site?.nom ?? options.nom, options.identifiant ?? `humalis.${options.nom}`));
+  fichiers.set('.config/dotnet-tools.json', OUTILS_DOTNET);
+  fichiers.set('publier.ps1', scriptPublierWindows(app, nomAffiche));
   fichiers.set('LISEZMOI.md', lisezmoi(options.nom, options, formes, avecEnregistrement, donnees));
   // Le débogueur de Visual Studio (« Uniquement mon code ») ne s'arrête pas dans la bibliothèque produite.
   for (const [chemin, contenu] of fichiers) if (estBibliotheque(chemin, contenu)) fichiers.set(chemin, horsCodeUtilisateur(contenu));

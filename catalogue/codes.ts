@@ -286,6 +286,8 @@ export const CODES: Record<string, string> = {
   "changer-filtre-champs": "HUM-0257",
   "filtre-type": "HUM-0258",
   "site-double": "HUM-0259",
+  "site-hors-sans-ligne": "HUM-0945",
+  "site-hors-ligne-double": "HUM-0266",
   "site-apres-page": "HUM-0260",
   "apercu-double": "HUM-0261",
   "apercu-mal-place": "HUM-0262",

@@ -19,6 +19,7 @@ import { ecrireTaille } from '../../analyse/fichiers.js';
 import { extensionDe, indexer, LIMITE_FICHIERS_MACHINE, lireChamp, lireFormulaire, nomPropre, nouvelleCle, presenter, servir, servirPage, typeDeLExtension, type FichierRange } from './fichiers.js';
 import { champApiExterne, listeApiExterne, type lireApiExterne } from '../../cibles/serveur/api-externe.js';
 import { adresseHumalis, avantHumalis, elementHumalis, nombreHumalis, intervalleHumalis, compteHumalis, coupeHumalis, egalHumalis, horodatageHumalis, operationTexteHumalis, premierHumalis, premiersHumalis, remplacerHumalis, secoursHumalis, tableHumalis, texteHumalis } from '../../cibles/serveur/valeurs-serveur.js';
+import { SecuriteMachine, Refus as RefusSecurite } from './securite.js';
 import { API_EXTERNE_INDISPONIBLE, APPEL_SERVICE_INDISPONIBLE, limitesDuServeur, MESSAGE_SERVICE_INDISPONIBLE, type Limite } from './limites.js';
 
 export interface Requete {
@@ -168,10 +169,15 @@ export class ServeurMemoire {
   private readonly derniersLiens = new Map<string, number>();
   /** Les fichiers des données (« fichier : fichier … »), par clé : en mémoire, LIMITE_FICHIERS_MACHINE pour tous. */
   private fichiers = new Map<string, Buffer>();
+  /** La double authentification et les clés d'accès, en mémoire (comme le serveur produit). */
+  private securite: SecuriteMachine | undefined;
 
   constructor(readonly serveur: ServeurRI, private readonly options: OptionsServeur) {
     this.maintenant = options.maintenant ?? Date.now;
     this.comptes = options.comptesPartages ?? new Comptes(this.maintenant);
+    if (serveur.doubleAuthentification || serveur.connexionCleAcces) {
+      this.securite = new SecuriteMachine(serveur.nom, () => options.adresse, (compte, motDePasse) => verifierMotDePasse(motDePasse, compte.passwordHash), this.maintenant);
+    }
     for (const d of serveur.donnees) this.stockages.set(d.nom, new Stockage());
     this.transactions = new Transactions(() => [...this.stockages.values()]);
     this.limites = limitesDuServeur(serveur, options.fichiersProjet, options.lireApiExterne !== undefined);
@@ -179,6 +185,8 @@ export class ServeurMemoire {
 
   /** Reprend les données d'une version précédente du programme : ce qui garde son nom garde ses fiches. */
   reprendre(ancien: ServeurMemoire): Promise<void> {
+    // Les secrets et les clés enregistrés restent, tant que le programme les demande encore.
+    if (this.securite && ancien.securite) this.securite = ancien.securite;
     return ancien.transactions.enFile(() => {
       for (const [nom, stock] of ancien.stockages) {
         const ici = this.stockages.get(nom);
@@ -1131,6 +1139,11 @@ export class ServeurMemoire {
       if (this.comptes.tropDEssais(email.trim().toLowerCase())) return rep(429, { erreur: 'trop de tentatives de connexion' });
       const session = typeof entree.password === 'string' ? await this.comptes.connecter(email, entree.password) : undefined;
       if (!session) return rep(401, { erreur: 'identifiants invalides' });
+      // « double authentification » : le mot de passe juste ne suffit pas, le code suit ; pas de session encore.
+      if (this.securite?.aLeCode(session.compte.id)) {
+        this.comptes.fermer(session.renouvellement, session.jeton);
+        return rep(200, { message: 'Second factor required', data: { etape: 'code', jeton: this.securite.etape(session.compte.id) } });
+      }
       return rep(200, { data: { token: session.jeton, user: this.publique(session.compte) } }, { 'set-cookie': this.cookiesDeSession(session) });
     }
     if (chemin === '/refresh' && methode === 'POST') {
@@ -1176,9 +1189,10 @@ export class ServeurMemoire {
     if ((chemin === '/google' && this.serveur.connexionGoogle) || (chemin === '/apple' && this.serveur.connexionApple)) {
       return methode === 'GET' ? rep(200, { clientId: null }) : rep(503, { erreur: `la connexion avec ${chemin === '/google' ? 'Google' : 'Apple'} n'est pas réglée dans la machine` });
     }
-    // Les clés d'accès (WebAuthn) et le code à six chiffres demandent le pack de sécurité du vrai serveur.
-    if (chemin.startsWith('/cle-acces') && this.serveur.connexionCleAcces) return rep(501, { erreur: "la machine ne gère pas les clés d'accès : essayez-les sur le serveur produit (humalis compile --cible serveur). Connectez-vous ici avec un compte d'essai." });
-    if (chemin.startsWith('/double') && this.serveur.doubleAuthentification) return rep(501, { erreur: "la machine ne gère pas la double authentification : essayez-la sur le serveur produit (humalis compile --cible serveur). Ici, la connexion se fait sans code." });
+    // Les clés d'accès (WebAuthn) et le code à six chiffres, sur le contrat du serveur produit.
+    if (this.securite && ((chemin.startsWith('/cle-acces') && this.serveur.connexionCleAcces) || (chemin.startsWith('/double') && this.serveur.doubleAuthentification))) {
+      return this.routeSecurite(c, this.securite, chemin, methode, entree);
+    }
     if (chemin === '/ia' && this.serveur.droitIa) return rep(501, { erreur: "la machine n'a pas de modèle d'IA : cette demande n'est pas disponible ici" });
     if (chemin === '/appareils/cle') return rep(200, { cle: null });
     if (chemin === '/appareils' || chemin === '/activites') return rep(501, { erreur: "la machine ne pousse pas de notifications : cet appareil n'a pas été inscrit" });
@@ -1227,6 +1241,7 @@ export class ServeurMemoire {
     this.comptes.modifier(id, { ...vides, email: `supprime-${id}@supprime.invalid`, role: ROLE_SUPPRIME, invitation: false, inscription: null, passwordHash: null, googleSubject: null, appleSubject: null });
     this.comptes.fermerTout(id);
     this.comptes.oublierLiens(id);
+    this.securite?.oublier(id);
   }
 
   private async inviter(c: ContexteRequete, corps: Record<string, unknown>): Promise<Reponse> {
@@ -1284,6 +1299,50 @@ export class ServeurMemoire {
    * « connecte peut supprimer son compte », comme le serveur produit : son propre compte seulement, le mot de passe
    * redemandé s'il existe, jamais le dernier admin. Les fiches changent toutes ensemble, puis le compte est vidé.
    */
+  /** /auth/double… et /auth/cle-acces… : un refus devient sa réponse, comme sur le serveur produit. */
+  private async routeSecurite(c: ContexteRequete, securite: SecuriteMachine, chemin: string, methode: string, entree: Record<string, unknown>): Promise<Reponse> {
+    const session = (compte: Compte) => {
+      const ouverte = this.comptes.ouvrirPour(compte);
+      if (!ouverte) return rep(401, { erreur: 'ce compte ne peut pas se connecter' });
+      return rep(200, { message: 'Login successful', data: { token: ouverte.jeton, user: this.publique(ouverte.compte) } }, { 'set-cookie': this.cookiesDeSession(ouverte) });
+    };
+    try {
+      // Sans session : finir une connexion (le code après le mot de passe, ou une clé d'accès).
+      if (chemin === '/double/verifier' && methode === 'POST') {
+        const compte = this.comptes.actif(await securite.verifierEtape(entree));
+        return compte ? session(compte) : rep(401, { erreur: 'connectez-vous pour continuer' });
+      }
+      if (chemin === '/cle-acces/connexion/options' && methode === 'POST') return rep(200, securite.optionsConnexion());
+      if (chemin === '/cle-acces/connexion/verifier' && methode === 'POST') {
+        const compte = this.comptes.actif(await securite.verifierConnexion(entree));
+        return compte ? session(compte) : rep(401, { erreur: "cette clé d'accès n'est pas reconnue" });
+      }
+      const moi = c.moi;
+      if (!moi) return rep(401, { erreur: 'connectez-vous pour continuer' });
+      if (chemin === '/double' && methode === 'GET') return rep(200, securite.etatDouble(moi), { 'cache-control': 'private, no-store' });
+      if (chemin === '/double/activer' && methode === 'POST') return rep(200, await securite.activer(moi, entree));
+      if (chemin === '/double/confirmer' && methode === 'POST') return rep(200, await securite.confirmer(moi, entree));
+      if (chemin === '/double/codes' && methode === 'POST') return rep(200, await securite.codesDeSecours(moi, entree));
+      if (chemin === '/double/desactiver' && methode === 'POST') {
+        await securite.desactiver(moi, entree);
+        return rep(204);
+      }
+      if (chemin === '/cle-acces/inscription/options' && methode === 'POST') return rep(200, await securite.optionsInscription(moi, entree));
+      if (chemin === '/cle-acces/inscription/verifier' && methode === 'POST') {
+        await securite.verifierInscription(moi, entree);
+        return rep(200, { verifie: true });
+      }
+      if (chemin === '/cle-acces' && methode === 'GET') return rep(200, securite.listerCles(moi.id), { 'cache-control': 'private, no-store' });
+      const retrait = /^\/cle-acces\/([^/]+)$/.exec(chemin);
+      if (retrait && methode === 'DELETE') return securite.retirerCle(moi.id, decodeURIComponent(retrait[1]!)) ? rep(204) : rep(404, { erreur: "cette clé d'accès n'existe pas" });
+      return rep(404, { erreur: "cette adresse n'existe pas sur ce serveur" });
+    } catch (erreur) {
+      if (erreur instanceof RefusSecurite) return rep(erreur.statut, { erreur: erreur.message, ...erreur.plus });
+      if (erreur instanceof SyntaxError || (erreur instanceof Error && /CBOR|COSE|ECDSA|algorithme/.test(erreur.message))) return rep(400, { erreur: "cette clé d'accès n'a pas pu être vérifiée" });
+      throw erreur;
+    }
+  }
+
   private async supprimerMonCompte(c: ContexteRequete, entree: Record<string, unknown>): Promise<Reponse> {
     const moi = c.moi;
     if (!moi || this.enSuppression.has(moi.id)) return rep(401, { erreur: 'connecte-toi de nouveau' });

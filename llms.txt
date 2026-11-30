@@ -743,6 +743,8 @@ serveur "boutique" :
 - HUM-0257 Un champ lu sur un filtre : il n'a pas de champs
 - HUM-0258 Une valeur du mauvais type pour un filtre : le filtre « tri » est un nombre
 - HUM-0259 Deux blocs site : un seul bloc « site »
+- HUM-0945 « hors » sans « ligne » dans le bloc site : « hors » est suivi de « ligne »
+- HUM-0266 « hors ligne » écrit deux fois : « hors ligne » est déjà donné dans le bloc « site »
 - HUM-0260 Le bloc site écrit après une page : avant les pages
 - HUM-0261 Deux blocs apercu dans une page : un seul bloc « apercu » par page
 - HUM-0262 Un bloc apercu dans un bloc ou un événement : « apercu » décrit toute la page

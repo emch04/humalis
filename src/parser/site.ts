@@ -78,9 +78,17 @@ export function analyserSite(flux: FluxTokens): Site {
   const site: Site = { type: 'Site', indexation: true, lignes: {}, ligne: debut.ligne };
   lignesDuBloc(flux, () => {
     const ligne = flux.actuel().ligne;
-    const genre = motDeLigne(flux, 'nom, description, image, logo, adresse, indexation ou erreurs');
+    const genre = motDeLigne(flux, 'nom, description, image, logo, adresse, indexation, erreurs ou hors ligne');
     if (genre === 'indexation') {
       site.indexation = indexation(flux);
+      return;
+    }
+    // « hors ligne » : les pages déjà ouvertes s'ouvrent sans réseau, et le site s'installe (PWA).
+    if (genre === 'hors') {
+      if (!estLeMot(flux.actuel(), 'ligne')) throw new ErreurSyntaxique('« hors » est suivi de « ligne » : hors ligne', ligne);
+      flux.avancer();
+      if (site.horsLigne !== undefined) throw new ErreurSyntaxique(`« hors ligne » est déjà donné dans le bloc « site » (ligne ${site.horsLigne}).`, ligne);
+      site.horsLigne = ligne;
       return;
     }
     if (genre === 'erreurs') {
@@ -89,7 +97,7 @@ export function analyserSite(flux: FluxTokens): Site {
       return;
     }
     if (!(LIGNES_SITE as readonly string[]).includes(genre)) {
-      throw new ErreurSyntaxique(`« ${genre} » n'est pas une ligne du bloc « site ». Lignes possibles : nom, description, image, logo, adresse, indexation ou erreurs.`, ligne);
+      throw new ErreurSyntaxique(`« ${genre} » n'est pas une ligne du bloc « site ». Lignes possibles : nom, description, image, logo, adresse, indexation, erreurs ou hors ligne.`, ligne);
     }
     const cle = genre as (typeof LIGNES_SITE)[number];
     if (site[cle] !== undefined) throw new ErreurSyntaxique(`« ${cle} » est déjà donné dans le bloc « site » (ligne ${site.lignes[cle]}).`, ligne);
