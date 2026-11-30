@@ -254,7 +254,7 @@ export const ENTREES_ERREURS_GENERALISTE: EntreeErreur[] = [
   e('canal-ou-tache-attendu', 'sens', 'Une opération de canal ou de tâche sur autre chose',
     '« envoyer … dans », « recevoir … depuis » et « fermer » lisent un canal ; « attendre t » et « arreter t », une tâche.',
     'Créez le canal : variable m = canal.',
-    programme(['variable m = 3', 'fermer m']), programme(['variable m = canal', 'fermer m']),
+    programme(['variable m = 3', 'recevoir v depuis m']), programme(['variable m = canal', 'envoyer 1 dans m', 'recevoir v depuis m', 'afficher v']),
     'attend un canal (variable m = canal)'),
   e('canal-sorte', 'sens', 'Envoyer dans un canal une valeur d\'une autre sorte',
     'Un canal passe des valeurs d\'une même sorte : celle de la première valeur envoyée.',

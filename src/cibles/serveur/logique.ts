@@ -20,7 +20,7 @@ const fiche = (nom: string) => `f_${camel(nom)}`;
 export const avecPaiements = (serveur: ServeurRI) => serveur.routes.some((r) => r.apresPaiement !== undefined);
 /** Vrai si le serveur écrit tout ou rien quelque part (actions, paiements, tâches, documents, ou des calculs à tenir justes). */
 // « connecte peut supprimer son compte » : les fiches de la personne changent toutes ensemble, dans une transaction.
-export const avecLogique = (serveur: ServeurRI) => Boolean(serveur.projet) || Boolean(serveur.routeMonCompte?.supprimer) || serveur.routes.some((r) => r.apresPaiement !== undefined || r.apresCreation !== undefined || r.resumes?.length) || Boolean(serveur.taches?.length) || Boolean(serveur.documents?.length) || serveur.routes.some((r) => r.actions?.length) || serveur.donnees.some((d) => d.champs.some((c) => c.regle?.genre === 'somme' || c.regle?.genre === 'nombreDe'));
+export const avecLogique = (serveur: ServeurRI) => Boolean(serveur.websockets?.length) || Boolean(serveur.projet) || Boolean(serveur.routeMonCompte?.supprimer) || serveur.routes.some((r) => r.apresPaiement !== undefined || r.apresCreation !== undefined || r.resumes?.length) || Boolean(serveur.taches?.length) || Boolean(serveur.documents?.length) || serveur.routes.some((r) => r.actions?.length) || serveur.donnees.some((d) => d.champs.some((c) => c.regle?.genre === 'somme' || c.regle?.genre === 'nombreDe'));
 const parcourir = (liste: InstructionServeurRI[], voir: (i: InstructionServeurRI) => void): void => {
   for (const i of liste) {
     voir(i);
@@ -30,7 +30,7 @@ const parcourir = (liste: InstructionServeurRI[], voir: (i: InstructionServeurRI
 };
 export function employe(serveur: ServeurRI, voir: (i: InstructionServeurRI) => boolean): boolean {
   let trouve = false;
-  const blocs = [...(serveur.taches ?? []).map((t) => t.corps), ...serveur.routes.flatMap((r) => [...(r.actions ?? []).map((a) => a.corps), r.apresCreation ?? [], r.apresPaiement ?? []]), ...(serveur.projet?.receveurs ?? []).map((r) => r.corps)];
+  const blocs = [...(serveur.taches ?? []).map((t) => t.corps), ...serveur.routes.flatMap((r) => [...(r.actions ?? []).map((a) => a.corps), r.apresCreation ?? [], r.apresPaiement ?? []]), ...(serveur.projet?.receveurs ?? []).map((r) => r.corps), ...(serveur.websockets ?? []).flatMap((w) => [w.arrivee, w.message, w.depart])];
   for (const bloc of blocs) parcourir(bloc, (i) => { trouve ||= voir(i); });
   return trouve;
 }
@@ -570,6 +570,9 @@ class Ecriture {
         );
         return lignes.join('\n');
       }
+      // « envoyer … au client », « envoyer … a tous » : parti après la transaction, seulement si tout a réussi.
+      case 'websocket':
+        return `${r}{\n${r}  const texte = enTexte(${valeur(i.valeur)});\n${r}  travail.apres.push(async () => envoisWs.${i.a}(texte));\n${r}}`;
       case 'email': {
         const a = i.a.genre === 'admins' ? 'await adressesDesAdmins()' : `enTexte(${valeur(i.a.valeur)})`;
         return `${r}{\n${r}  const envoi = { sujet: ${valeur(i.sujet)}, texte: ${valeur(i.texte)} };\n${r}  travail.apres.push(async () => { await emails.envoyer({ a: ${a}, ...envoi }); });\n${r}}`;
@@ -1025,6 +1028,133 @@ ${taches.join('\n')}
       }
 `;
 }
+
+/**
+ * « websocket "partie" pour joueur : » : /ws/partie. La demande de connexion passe par Express et par les mêmes gardes
+ * qu'une route (session, rôle, limites) ; une page d'un autre site ne l'ouvre pas avec les cookies de la personne.
+ * Chaque événement se joue dans une transaction, comme une tâche ; ce qu'il envoie part ensuite.
+ */
+export function codeWebsockets(serveur: ServeurRI): string {
+  if (!serveur.websockets?.length) return '';
+  const annonce = avecAnnonces(serveur) ? 'direct.annonce' : undefined;
+  const evenements = serveur.websockets.map((w) => {
+    const branches = (['arrivee', 'message', 'depart'] as const).filter((q) => w[q].length > 0).map((q) => `          if (quand === '${q}') {\n${new Ecriture(serveur, undefined, false, annonce).lignes(w[q], '            ')}\n          }`);
+    return `        ${chaine(w.nom)}: async (quand, s, travail, l_client, l_message, envoisWs) => {\n${branches.join('\n')}\n        },`;
+  });
+  const gardes = serveur.websockets.map((w) => {
+    const garde = w.pour.includes('tous') ? '' : w.pour.includes('connecte') ? '...acces.connecte, ' : `...acces.roles(${JSON.stringify(w.pour)}), `;
+    return `      routeWebsockets.get(${chaine(`/ws/${w.nom}`)}, ${garde}(req, res) => ouvrirOuRefuser(req, res, ${w.pour.includes('tous') ? 'false' : 'true'}));`;
+  });
+  return `      // Les websockets : « websocket "…" pour … ». HUMALIS_WEBSOCKET_ORIGINES : les sites d'une autre adresse qui peuvent
+      // les ouvrir (un client hors navigateur n'envoie pas d'origine). HUMALIS_WEBSOCKET_MAX : connexions par websocket.
+      type StockagesWs = Parameters<Parameters<typeof transaction>[0]>[0];
+      type EnvoisWs = Record<'client' | 'tous', (texte: string) => void>;
+      const evenementsWebsocket: Record<string, (quand: 'arrivee' | 'message' | 'depart', s: StockagesWs, travail: ReturnType<typeof nouveauTravail>, l_client: Record<string, unknown>, l_message: Record<string, unknown>, envoisWs: EnvoisWs) => Promise<void>> = {
+${evenements.join('\n')}
+      };
+      const clientsWebsocket = new Map<string, Set<ClientWebsocket>>(Object.keys(evenementsWebsocket).map((nom) => [nom, new Set()]));
+      const originesWebsocket = (process.env.HUMALIS_WEBSOCKET_ORIGINES ?? '').split(',').map((o) => o.trim()).filter(Boolean);
+      const maximumWebsocket = Number(process.env.HUMALIS_WEBSOCKET_MAX ?? 10000);
+      /** Une demande passée par les gardes : la connexion s'ouvre ; une lecture ordinaire de l'adresse reçoit 426. */
+      const ouvrirOuRefuser = (req: express.Request, res: express.Response, avecCompte: boolean) => {
+        const ouvrir = (req as unknown as { humalisWebsocket?: (compte: string | null) => void }).humalisWebsocket;
+        if (!ouvrir) {
+          res.status(426).json({ erreur: 'cette adresse attend une connexion WebSocket' });
+          return;
+        }
+        const id = (req as unknown as { user?: { id?: unknown } }).user?.id;
+        ouvrir(avecCompte && id !== undefined ? String(id) : null);
+      };
+      const routeWebsockets = express.Router();
+${gardes.join('\n')}
+      app.use(routeWebsockets);
+      const ouvrirWebsocket = (nom: string, req: DemandeWs, socket: Duplex, tete: Buffer, compte: string | null) => {
+        const clients = clientsWebsocket.get(nom)!;
+        const evenement = evenementsWebsocket[nom]!;
+        let suite: Promise<void> = Promise.resolve();
+        let enAttente = 0;
+        const envoisWs: EnvoisWs = {
+          client: (texte) => client.envoyer(texte),
+          tous: (texte) => { for (const autre of clients) autre.envoyer(texte); },
+        };
+        // Les événements d'un même client se jouent dans l'ordre ; un client qui en envoie plus que le serveur n'en
+        // traite (cent en attente) est fermé (1008).
+        const jouer = (quand: 'arrivee' | 'message' | 'depart', texte?: string) => {
+          if (++enAttente > 100) {
+            client.fermer(1008, 'trop de messages');
+            return;
+          }
+          suite = suite.then(async () => {
+            const travail = nouveauTravail();
+            await transaction((s) => {
+              recommencer(travail);
+              return evenement(quand, s, travail, { id: client.id, compte }, { texte: texte ?? '' }, envoisWs);
+            });
+            terminer(travail${annonce ? `, ${annonce}` : ''});
+          }).catch((erreur: unknown) => journaliserErreur(erreur, \`websocket \${nom}\`)).finally(() => { enAttente--; });
+        };
+        const client = accepterWebsocket(req, socket, tete, {
+          message: (texte) => jouer('message', texte),
+          fin: () => {
+            clients.delete(client);
+            jouer('depart');
+          },
+        });
+        clients.add(client);
+        jouer('arrivee');
+      };
+      /** Le serveur HTTP reçoit les demandes de websocket (« Upgrade ») : chacune traverse l'application et ses gardes. */
+      brancherWebsockets = (serveurHttp: ServeurHttpWs, application: unknown) => {
+        serveurHttp.on('upgrade', (req: DemandeWs, socket: Duplex, tete: Buffer) => {
+          socket.on('error', () => socket.destroy());
+          const nom = /^\\/ws\\/([a-z0-9][a-z0-9-]*)\\/?(?:\\?.*)?$/.exec(req.url ?? '')?.[1];
+          const clients = nom === undefined ? undefined : clientsWebsocket.get(nom);
+          if (nom === undefined || !clients) return refuserWebsocket(socket, 404, "ce websocket n'existe pas");
+          if (!estDemandeWebsocket(req)) return refuserWebsocket(socket, 400, 'une demande WebSocket (version 13) est attendue');
+          if (!origineAcceptee(req, originesWebsocket)) return refuserWebsocket(socket, 403, "une page d'un autre site ne peut pas ouvrir ce websocket");
+          if (clients.size >= maximumWebsocket) return refuserWebsocket(socket, 503, 'trop de connexions : réessayez plus tard');
+          const res = new ReponseHttpWs(req);
+          res.assignSocket(socket as Socket);
+          // Un refus ferme la connexion : elle ne resservira pas pour une autre demande.
+          res.shouldKeepAlive = false;
+          res.setHeader('Connection', 'close');
+          let ouvert = false;
+          (req as unknown as { humalisWebsocket?: (compte: string | null) => void }).humalisWebsocket = (compte) => {
+            ouvert = true;
+            res.detachSocket(socket as Socket);
+            ouvrirWebsocket(nom, req, socket, tete, compte);
+          };
+          // Refusée par une garde (401, 403, 429…) : la réponse est écrite, puis la connexion se ferme.
+          res.on('finish', () => { if (!ouvert) socket.end(); });
+          (application as (req: DemandeWs, res: ReponseHttpWs) => void)(req, res);
+        });
+      };
+`;
+}
+
+/** Partout où le serveur écoute (demarrer.ts, les essais), ses websockets sont branchés sur l'application entière. */
+export const BRANCHER_WEBSOCKETS = `  const ecouterHttp = application.listen.bind(application) as (...args: unknown[]) => ServeurHttpWs;
+  (application as unknown as { listen: (...args: unknown[]) => ServeurHttpWs }).listen = (...args: unknown[]) => {
+    const serveurHttp = ecouterHttp(...args);
+    brancherWebsockets?.(serveurHttp, application);
+    return serveurHttp;
+  };
+`;
+
+export const IMPORT_WEBSOCKETS = `import { ServerResponse as ReponseHttpWs, type IncomingMessage as DemandeWs, type Server as ServeurHttpWs } from 'node:http';
+import type { Socket } from 'node:net';
+import type { Duplex } from 'node:stream';
+import { accepterWebsocket, estDemandeWebsocket, origineAcceptee, refuserWebsocket, type ClientWebsocket } from './humalis/websocket.js';
+`;
+
+export const ENV_WEBSOCKETS = `# Les websockets (« websocket "…" pour … ») : les sites d'une autre adresse que ce serveur qui peuvent les ouvrir,
+# séparés par des virgules (https://app.exemple.fr). Une application native n'en a pas besoin. Et le nombre de
+# connexions par websocket (10000 par défaut). Avec plusieurs exemplaires, « envoyer … a tous » joint les clients
+# de l'exemplaire qui envoie.
+HUMALIS_WEBSOCKET_ORIGINES=
+HUMALIS_WEBSOCKET_MAX=
+`;
+
 
 /** src/humalis/logique.ts */
 export const LOGIQUE = String.raw`import type pg from 'pg';

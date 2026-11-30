@@ -3352,6 +3352,51 @@ serveur "commerce" :
 runs once. The time is the server's (`TZ` variable). A server that was down at the scheduled
 time catches up within the following hour, not later.
 
+#### A websocket
+
+A websocket keeps a connection open with each client: the server receives its messages and sends some
+whenever it wants, without the page asking again.
+
+```humalis
+serveur "jeu" :
+    roles joueur
+    donnee coup :
+        texte : texte
+    route "coups" :
+        connecte peut lire coup
+        seul admin peut modifier coup
+    websocket "partie" pour joueur :
+        quand un client arrive :
+            envoyer "bienvenue" au client
+        quand un message arrive :
+            creer coup avec texte = message.texte
+            calcul combien = nombre de coup
+            envoyer "{message.texte} ({combien} coups)" a tous
+        quand un client part :
+            envoyer "un joueur est parti" a tous
+```
+
+- The address is `/ws/partie` (`ws://…` locally, `wss://…` behind HTTPS). The name is written in
+  lowercase letters, digits and hyphens.
+- `pour` is required: `pour tous`, `pour connecte`, or roles (`pour joueur et arbitre`). The connection
+  goes through the same guards as a route: the session (cookie or `Authorization` token), the role, the
+  request limits. A page from another site cannot open it with the person's cookies;
+  `HUMALIS_WEBSOCKET_ORIGINES` (in the `.env`) allows a site at another address. A native app sends no
+  origin: it gets through.
+- Each event sees `client.id` (this connection) and `client.compte` (the account, or `rien` with
+  `pour tous`); `quand un message arrive` also sees `message.texte`.
+- `envoyer … au client` answers the one who arrives or writes; `envoyer … a tous`, every client of this
+  websocket.
+- Each event runs in a transaction, like a task: `refuser` undoes what it wrote, and nothing is sent.
+  The events of one client run in order.
+- Only text messages are accepted, 64 KiB at most; a client that sends faster than the server handles
+  (a hundred messages waiting) is closed. `HUMALIS_WEBSOCKET_MAX` caps the number of connections
+  (10,000 by default).
+- With several server instances, `a tous` reaches the clients of the instance that sends.
+
+`humalis lancer` serves the websocket in memory; a program connects to it with `se connecter en
+websocket`.
+
 #### Read an external API from the server
 
 ```humalis
@@ -5494,6 +5539,7 @@ texte "…" est absent` (a text is not shown).
 | `humalis developper` | runs the site and recompiles it on every save |
 | `humalis lancer <file>` | runs a file right away, in memory, with all its services, installing nothing |
 | `humalis compile <file> --cible programme --sortie <folder>` | builds a command-line program (`programme.mjs`) from the `programme :` block |
+| `humalis profiler <program.humalis> [-- <arguments>]` | runs the program under Node's profiler and says where the time goes, in Humalis lines |
 | `humalis compile <file> --cible <target> --sortie <folder>` | generates a target's project |
 | `humalis compile <file> --cible web --composants <folder>` | generates React components to import elsewhere |
 | `humalis compile <file> --cible serveur --sortie <folder> --service <name>` | in a project in services, produces only that service |
@@ -5664,6 +5710,105 @@ programme :
     lancer la commande "git" avec ["status", "--short"] dans resultat
     afficher resultat.sortie
 ```
+
+### Networking in a program: TCP, UDP and WebSocket
+
+A program listens on a port, connects to another machine, sends and receives text. Nothing to install:
+everything comes with Node.
+
+```humalis
+programme :
+    ecouter en tcp sur le port 7000 avec client :
+        recevoir de client dans ligne
+        envoyer "reçu : {ligne}" a client
+        fermer client
+
+    se connecter en tcp a "localhost" port 7000 dans connexion
+    envoyer "bonjour" a connexion
+    recevoir de connexion dans reponse
+    afficher reponse
+    fermer connexion
+    arreter d'ecouter le port 7000
+```
+
+- `ecouter en tcp sur le port 7000 avec client :` opens the port, then the program goes on: the block
+  serves each client on its own, when it arrives. At the end of the block, the connection closes. An error
+  in the block is written with its line and only closes that client.
+- A TCP message is a line of text: `envoyer` adds the line break, `recevoir` reads up to the next one (so
+  a line break inside the text splits it into two messages). A line is one megabyte at most.
+- `recevoir de connexion dans reponse` waits for the next message; `reponse` is `rien` when the other side
+  has closed: `tant que ligne est different de rien :` serves a client to the end.
+- `client.adresse` and `client.port` say where the client comes from.
+- The program stays open while a port is listening; `arreter d'ecouter le port 7000` frees it,
+  `quitter avec le code 0` closes everything.
+
+With UDP, each message arrives on its own, with no connection:
+
+```humalis
+programme :
+    ecouter en udp sur le port 7001 avec message :
+        afficher "{message.texte} venu de {message.adresse}"
+        repondre "bien reçu" a message
+
+    envoyer "bonjour" en udp a "localhost" port 7001 dans reponse
+    afficher reponse
+    envoyer "sans réponse" en udp a "localhost" port 7001
+    arreter d'ecouter le port 7001
+```
+
+With `dans reponse`, the answer is awaited for 5 seconds at most (otherwise `reponse` is `rien`); without
+`dans`, the message leaves without waiting. A UDP message carries 65,507 bytes at most.
+
+A program also connects to a WebSocket, with a full `ws://` or `wss://` address; the same `envoyer`,
+`recevoir` and `fermer` as with TCP, and a message is a text message:
+
+```humalis
+programme :
+    se connecter en websocket a "ws://localhost:5173/ws/partie" dans connexion
+    recevoir de connexion dans accueil
+    afficher accueil
+    envoyer "coucou" a connexion
+    fermer connexion
+```
+
+A refused connection, a port already taken or an unknown machine stop the program with their line:
+`Erreur, ligne 7 : « se connecter en tcp » : personne n'écoute sur localhost:7000.` (or `essayer :`
+catches them). Networking is written in the `programme :` block only: a page, a function or an app
+refuses it, with the line.
+
+### Profiling a program
+
+`humalis profiler` runs the program under Node's profiler, then says where the time goes, in Humalis
+lines:
+
+```sh
+humalis profiler calcul.humalis -- donnees.csv
+```
+
+```
+Profil de calcul.humalis : 89 ms mesurées, mémoire au plus haut 87 Mo.
+  Le programme Humalis : 70 ms (79 %) ; le ramasse-miettes : 8,8 ms ; Node (démarrage, attente) : 10 ms.
+
+Les fonctions, de la plus coûteuse à la moins coûteuse :
+  programme (calcul.humalis:12)    70 ms en tout (100 %), 51 ms en propre, 1 appel
+  somme_carres (calcul.humalis:6)  12 ms en tout (18 %), 12 ms en propre, 1 appel
+  fibonacci (calcul.humalis:1)     6,2 ms en tout (9 %), 6,2 ms en propre, 635 621 appels
+
+Les lignes les plus coûteuses (sans les fonctions Humalis qu'elles appellent) :
+  calcul.humalis:15  48 ms (69 %), 200 000 passages     ajouter "mot {i}" a mots
+  calcul.humalis:8   8,8 ms (12 %), 3 000 000 passages  pour chaque i de 1 a n :
+```
+
+- « en tout » (in total) counts the time the function was running, its calls included; « en propre »
+  (own), the time spent in its own lines.
+- Calls and passes are exact: they come from Node's counter, not from the samples. Time is sampled every
+  200 µs: on a very short program, it is approximate.
+- The time of a computation Humalis does for a line (putting a number into a text, sorting a list) goes
+  back to that line.
+- « mémoire au plus haut » is the process memory at its peak.
+- What follows `--` goes to the program, as with `humalis lancer`. Ctrl+C stops the program and still
+  shows the profile (a TCP server that never ends, for example). The program runs a little slower while it
+  is measured; its output shows as is, the profile comes after, on the error output.
 
 ---
 

@@ -8,6 +8,7 @@
   },
   "files": [
     "dist",
+    "src/reseau/websocket.ts",
     "llms.txt",
     "NOTICE",
     "LICENSE.en.md",

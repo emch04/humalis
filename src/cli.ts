@@ -53,6 +53,7 @@ const AIDE = `Utilisation :
   humalis developper [<fichier.humalis>] [--port <nombre>]
   humalis lancer [<fichier.humalis>] [--port <nombre>] [--ouvrir]
   humalis lancer <programme.humalis> [-- <arguments du programme>…]
+  humalis profiler <programme.humalis> [-- <arguments du programme>…]
   humalis tester [<dossier-ou-fichier.test.humalis>] [--detail]
   humalis verifier <fichier.humalis> [--exigeant] [--ri] [--cible <cible>] [--json]
   humalis compile <fichier.humalis> --cible web --sortie <dossier> [--adresse https://…] [--exigeant]
@@ -964,6 +965,38 @@ function lancerProgramme(chemin: string, args: string[]): number {
   }
 }
 
+/**
+ * « humalis profiler programme.humalis -- arguments » : le programme tourne sous le profileur de Node ; le temps, les
+ * appels et la mémoire sont dits en lignes Humalis (par la carte de sources du programme).
+ */
+async function profilerLeProgramme(chemin: string, args: string[]): Promise<number> {
+  const source = lire(chemin);
+  if (source === undefined) return 2;
+  activerReperes(true);
+  const resultat = compilerLeFichier(chemin, source);
+  afficherDiagnostics(resultat.diagnostics.filter((d) => d.gravite === 'erreur'));
+  if (!resultat.application || resultat.diagnostics.some((d) => d.gravite === 'erreur')) return 1;
+  const refus = verifierPourLeProgramme(resultat.application);
+  afficherDiagnostics(refus);
+  if (refus.length > 0) return 1;
+  const produits = genererProgramme(resultat.application, { nom: basename(chemin, '.humalis'), source: basename(chemin) });
+  produits.delete('LISEZMOI.md');
+  // Les chemins de la carte partent du dossier du fichier principal : le profileur les lit de là.
+  const dossierSource = dirname(resolve(chemin));
+  const fichiers = appliquerLignesHumalis(produits, {
+    fichiers: fichiersDuProjet.length > 0 ? fichiersDuProjet : [basename(chemin)],
+    versLesSources: '.',
+    dossierAbsolu: dossierSource,
+    lire: (fichier) => {
+      try { return readFileSync(join(dossierSource, fichier), 'utf8'); } catch { return undefined; }
+    },
+  });
+  const { profilerProgramme } = await import('./outils/profiler.js');
+  const { code, rapport } = await profilerProgramme(fichiers, args, { nom: basename(chemin), sources: dossierSource });
+  console.error(`\n${rapport}`);
+  return code;
+}
+
 /** « --cible programme » : le bloc « programme : », en un programme Node en ligne de commande (programme.mjs). */
 function compileProgramme(application: Application, chemin: string, sortie: string): number {
   const refus = verifierPourLeProgramme(application);
@@ -1271,6 +1304,14 @@ if (reponse !== undefined) {
     try { process.exitCode = await developper(fichiers[0] ?? trouverPrincipal(process.cwd()), port); }
     catch (erreur) { console.error((erreur as Error).message); process.exitCode = 1; }
   }
+} else if (argumentsCli[0] === 'profiler') {
+  // « humalis profiler programme.humalis -- arguments » : où part le temps, en lignes Humalis.
+  const separation = argumentsCli.indexOf('--');
+  const avant = separation < 0 ? argumentsCli.slice(1) : argumentsCli.slice(1, separation);
+  if (avant.length !== 1 || !estUnProgramme(avant[0])) {
+    console.error(avant.length === 1 && avant[0]!.endsWith('.humalis') && existsSync(avant[0]!) ? `« humalis profiler » mesure un programme : ${avant[0]} n'a pas de bloc « programme : » (ou il a des pages).` : AIDE);
+    process.exitCode = 2;
+  } else process.exitCode = await profilerLeProgramme(avant[0]!, separation < 0 ? [] : argumentsCli.slice(separation + 1));
 } else if (argumentsCli[0] === 'lancer' && estUnProgramme(argumentsCli[1])) {
   // « programme : » sans page : le programme tourne tout de suite, avec ce qui suit « -- » pour arguments.
   const separation = argumentsCli.indexOf('--');

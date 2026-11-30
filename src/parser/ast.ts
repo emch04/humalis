@@ -244,6 +244,32 @@ export interface ActionSysteme {
   ligne: number;
 }
 
+/**
+ * Le réseau dans un programme :
+ * - « ecouter en tcp sur le port 7000 avec client : » (et « en udp … avec message : ») : le bloc sert chaque client
+ *   (chaque message en UDP) ;
+ * - « se connecter en tcp a "localhost" port 7000 dans connexion », « se connecter en websocket a "ws://…" dans c » ;
+ * - « envoyer "bonjour" a connexion », « recevoir de connexion dans reponse », « fermer connexion » ;
+ * - « envoyer "bonjour" en udp a "localhost" port 7001 [dans reponse] », « repondre "bien reçu" a message » ;
+ * - « arreter d'ecouter le port 7000 ».
+ */
+export interface ActionReseau {
+  type: 'ActionReseau';
+  operation: 'ecouter' | 'connecter' | 'envoyer' | 'recevoir' | 'fermer' | 'arreter' | 'envoyerUdp' | 'repondre';
+  protocole?: 'tcp' | 'udp' | 'websocket';
+  port?: Expression;
+  /** L'hôte (tcp, udp) ou l'adresse complète ws:// ou wss:// (websocket). */
+  adresse?: Expression;
+  /** Le texte envoyé. */
+  valeur?: Expression;
+  /** La connexion, le client ou le message visé (envoyer, recevoir, fermer, repondre), ou le nom donné à chaque client (ecouter). */
+  nom?: string;
+  /** « dans x » : la connexion ouverte, ou le texte reçu. */
+  variable?: string;
+  corps?: Instruction[];
+  ligne: number;
+}
+
 /** Dans un programme : « fichiers du dossier "x" », « le fichier "x" existe », « environnement "PORT" ». */
 export interface OperationSysteme {
   type: 'OperationSysteme';
@@ -318,6 +344,8 @@ export interface Disposition {
 
 export interface Serveur {
   type: 'Serveur';
+  /** « websocket "partie" pour joueur : » et ses événements (un client arrive, un message arrive, un client part). */
+  websockets?: WebsocketServeur[];
   /** « discussion "support" entre client et agent ». */
   discussions?: { nom: string; entre: string[]; par?: string; ligne: number }[];
   /** « salle "conseil" pour membre animee par direction ». */
@@ -703,7 +731,17 @@ export interface EnvoiNotification {
 }
 type MorceauTexte = EnvoiEmail['sujet'][number];
 
+/** « websocket "partie" pour joueur : » : l'adresse /ws/partie, ouverte à « tous », à « connecte » ou à des rôles. */
+export interface WebsocketServeur {
+  nom: string;
+  pour: string[];
+  evenements: { quand: 'arrivee' | 'message' | 'depart'; corps: InstructionServeur[]; ligne: number }[];
+  ligne: number;
+}
+
 export type InstructionServeur =
+  /** « envoyer "bienvenue" au client », « envoyer message.texte a tous » : dans un bloc « websocket ». */
+  | { type: 'EnvoiWebsocket'; valeur: Expression; a: 'client' | 'tous'; ligne: number }
   | {
     type: 'RequeteServeur'; adresse: string; /** « vers l'environnement "NOM" » : l'adresse lue dans le .env ; `adresse` est alors vide. */ adresseEnvironnement?: string;
     /** « vers "https://api.x.org/manga?title={titre}" » : les morceaux de l'adresse, chaque valeur encodée ; l'hôte reste écrit en dur. */
@@ -856,6 +894,7 @@ export type Instruction =
   | OperationCanal
   | EnMemeTemps
   | ActionSysteme
+  | ActionReseau
   | Requete
   | UsageComposant
   | Parametre

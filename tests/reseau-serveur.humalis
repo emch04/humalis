@@ -1,0 +1,20 @@
+serveur "jeu" :
+    roles joueur et arbitre
+    donnee coup :
+        texte : texte
+    route "coups" :
+        connecte peut lire coup
+    websocket "partie" pour joueur :
+        quand un client arrive :
+            envoyer "bienvenue" au client
+        quand un message arrive :
+            si message.texte est egal a "refus" :
+                refuser "pas ici"
+            creer coup avec texte = message.texte
+            calcul combien = nombre de coup
+            envoyer "{message.texte} ({combien} coups)" a tous
+        quand un client part :
+            envoyer "un joueur est parti" a tous
+    websocket "salon" pour tous :
+        quand un message arrive :
+            envoyer "écho : {message.texte}" au client

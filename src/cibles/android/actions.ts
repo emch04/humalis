@@ -397,6 +397,8 @@ export class EcrivainActions {
           }
         });
         return;
+      case 'reseau':
+        return this.hote.refuser('« ecouter », « se connecter en tcp », « envoyer … a connexion » et les autres phrases du réseau s\'écrivent dans un programme (--cible programme)');
       case 'systeme':
         return this.hote.refuser('« creer le dossier », « supprimer le fichier » et « lancer la commande » s\'écrivent dans un programme (--cible programme)');
       // « refuser "…" » : une erreur, que « essayer … si erreur » rattrape (« raison »).

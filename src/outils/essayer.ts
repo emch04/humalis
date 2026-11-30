@@ -18,7 +18,7 @@ import { sousActions } from '../ri/actions.js';
 import type { Action } from '../ri/types.js';
 
 /** Ce qui ne se relance pas sans dommage : refusé dans « humalis essayer ». */
-const AGISSENT_DEHORS = new Set<Action['type']>(['systeme', 'requete', 'quitter', 'attente', 'enMemeTemps']);
+const AGISSENT_DEHORS = new Set<Action['type']>(['systeme', 'requete', 'quitter', 'attente', 'enMemeTemps', 'reseau']);
 
 interface Session {
   /** Les fonctions, les types et les constantes : en haut du programme. */

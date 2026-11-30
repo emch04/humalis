@@ -119,6 +119,8 @@ class Traduction {
   private prochainElement = 0;
   /** « , une par une » n'est permis que sur la boucle seule d'une tâche. */
   permetUneParUne = false;
+  /** Dans un bloc « websocket » : « envoyer … au client » et « envoyer … a tous » y sont permis. */
+  dansWebsocket = false;
 
   private lierValeur(nom: string, portee: Portee): number {
     const identifiant = ++this.prochainIdentifiant;
@@ -741,8 +743,32 @@ class Traduction {
         const { a } = this.notification({ destinataire: i.pour, titre: [], texte: [], ligne: i.ligne }, portee);
         return { type: 'activite', nom: i.nom, a };
       }
+      // « envoyer "bienvenue" au client », « envoyer message.texte a tous » : seulement dans un bloc « websocket ».
+      case 'EnvoiWebsocket':
+        if (!this.dansWebsocket) this.erreur(`« envoyer … ${i.a === 'client' ? 'au client' : 'a tous'} » s'écrit dans un bloc « websocket "…" pour … : » du serveur (quand un client arrive, quand un message arrive, quand un client part).`, i.ligne);
+        return { type: 'websocket', a: i.a, valeur: this.valeur(i.valeur, portee) };
     }
   }
+}
+
+/**
+ * « websocket "partie" pour joueur : » : chaque événement voit « client » (client.id, client.compte) et, quand un
+ * message arrive, « message » (message.texte). Ce qu'il écrit dans les données passe par une transaction, comme une tâche.
+ */
+export function traduireWebsocket(websocket: NonNullable<Serveur['websockets']>[number], serveur: Serveur, erreur: Erreur): Record<'arrivee' | 'message' | 'depart', InstructionServeurRI[]> {
+  const roles = new Set(['tous', 'connecte', 'admin', 'membre', ...(serveur.roles ?? [])]);
+  for (const qui of websocket.pour) {
+    if (!roles.has(qui)) erreur(`« pour ${qui} » : on écrit tous, connecte, ou un rôle du serveur (${[...roles].filter((r) => r !== 'tous' && r !== 'connecte').join(', ')}).${proposerNom(qui, [...roles])}`, websocket.ligne);
+  }
+  if ((websocket.pour.includes('tous') || websocket.pour.includes('connecte')) && websocket.pour.length > 1) erreur(`« pour ${websocket.pour.join(' et ')} » : « tous » et « connecte » s'écrivent seuls.`, websocket.ligne);
+  if (websocket.evenements.length === 0) erreur(`le websocket « ${websocket.nom} » n'a aucun événement : écrivez « quand un message arrive : » et ce qu'il fait.`, websocket.ligne);
+  const corps = { arrivee: [] as InstructionServeurRI[], message: [] as InstructionServeurRI[], depart: [] as InstructionServeurRI[] };
+  for (const e of websocket.evenements) {
+    const traduction = new Traduction(serveur, erreur, false, new Set(e.quand === 'message' ? ['client', 'message'] : ['client']));
+    traduction.dansWebsocket = true;
+    corps[e.quand] = traduction.corps(e.corps, new Map());
+  }
+  return corps;
 }
 
 export function traduireAction(action: ActionServeur, serveur: Serveur, erreur: Erreur): InstructionServeurRI[] {

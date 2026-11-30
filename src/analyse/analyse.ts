@@ -245,6 +245,8 @@ export interface ResultatAnalyse {
   bouclesDeCanal: Set<Instruction>;
   /** Les fonctions lancées en tâche (« lancer tache f(x) ») : dans un programme, elles écrivent dans le terminal. */
   fonctionsLancees: Set<string>;
+  /** « fermer m » lu comme une fermeture de connexion, quand m est un canal. */
+  fermeturesDeCanal: Set<Instruction>;
   /** Le fichier a des pages : les tâches et les canaux, qui vivent dans un programme, y sont refusés. */
   avecPages?: boolean;
   /** « f(x) » où f est une valeur (un paramètre, une variable) et non une fonction écrite en haut du fichier. */
@@ -447,6 +449,7 @@ export function analyserSens(programme: Programme, classesCss?: Set<string>): Re
     fonctionsQuiAttendent: new Set(),
     bouclesDeCanal: new Set(),
     fonctionsLancees: new Set(),
+    fermeturesDeCanal: new Set(),
     appelsDeValeurs: new Set(),
     referencesFonctions: new Set(),
     fonctionsAnonymes: new Map(),
@@ -755,6 +758,90 @@ class AnalysePage {
 
   /** Dans « programme : » : les fichiers et « quitter » y sont permis. */
   private dansProgramme = false;
+
+  /**
+   * Le réseau d'un programme : les ports sont des nombres, les adresses des textes ; « envoyer … a », « recevoir de » et
+   * « fermer » visent une connexion (ou le client d'un « ecouter en tcp »), « repondre » un message d'« ecouter en udp ».
+   * Le texte reçu peut être rien (l'autre côté a fermé, ou rien n'est venu en UDP).
+   */
+  private reseau(i: Extract<Instruction, { type: 'ActionReseau' }>, contexte: Contexte, place: Place): void {
+    // « fermer m » quand m est un canal (niveau 5) : la même phrase ferme un canal ou une connexion.
+    // Dans une fonction (où le réseau n'existe pas), une valeur reçue sans type se ferme comme un canal.
+    const typeFerme = i.operation === 'fermer' ? this.portees.chercher(i.nom!)?.type : undefined;
+    if (typeFerme && (typeFerme.genre === 'canal' || (!estConnu(typeFerme) && this.fonctionOuverte))) {
+      this.resultat.fermeturesDeCanal.add(i);
+      this.tacheOuCanal({ type: 'OperationCanal', operation: 'fermer', canal: { type: 'Reference', nom: i.nom!, ligne: i.ligne }, ligne: i.ligne });
+      return;
+    }
+    const mot = { ecouter: `ecouter en ${i.protocole}`, connecter: `se connecter en ${i.protocole}`, envoyer: 'envoyer … a', recevoir: 'recevoir de', fermer: 'fermer', arreter: "arreter d'ecouter", envoyerUdp: 'envoyer … en udp', repondre: 'repondre' }[i.operation];
+    if (!this.dansProgramme || this.fonctionOuverte) {
+      this.erreur(`« ${mot} » s'écrit dans le bloc « programme : » (humalis compile … --cible programme) : une page, une fonction ou une application n'ouvrent pas de connexion réseau.`, i.ligne);
+      return;
+    }
+    this.cadre.attente = true;
+    const sorte = (v: Expression, genre: 'texte' | 'nombre', quoi: string) => {
+      const t = this.typeDe(v);
+      if (estConnu(t) && t.genre !== genre) this.erreur(`« ${mot} » attend ${quoi} ; ${decrire(v)} est ${decrireType(t)}.`, i.ligne);
+    };
+    if (i.port) {
+      sorte(i.port, 'nombre', 'un numéro de port (un nombre)');
+      if (i.port.type === 'Nombre' && (!Number.isInteger(i.port.valeur) || i.port.valeur < 1 || i.port.valeur > 65535)) this.erreur(`le port ${i.port.valeur} n'existe pas : un port va de 1 à 65535.`, i.ligne);
+    }
+    if (i.adresse) {
+      sorte(i.adresse, 'texte', i.protocole === 'websocket' ? 'une adresse en texte (ws://… ou wss://…)' : 'la machine en texte ("localhost", "192.168.1.20")');
+      const ecrite = i.adresse.type === 'Chaine' && i.adresse.parties.every((p) => p.type === 'texte') ? i.adresse.parties.map((p) => p.valeur).join('') : undefined;
+      if (i.protocole === 'websocket' && ecrite !== undefined && !/^wss?:\/\/[^\s/]+/.test(ecrite)) this.erreur(`« se connecter en websocket » attend une adresse complète en ws:// ou wss:// ; « ${ecrite} » n'en est pas une.`, i.ligne);
+    }
+    if (i.valeur) {
+      const t = this.typeDe(i.valeur);
+      if (estConnu(t) && t.genre !== 'texte' && t.genre !== 'nombre') this.erreur(`« ${mot} » envoie un texte ; ${decrire(i.valeur)} est ${decrireType(t)}. Une fiche ou une liste s'envoie en texte avec « en json de … ».`, i.ligne);
+    }
+    // La cible d'un envoi, d'une lecture ou d'une fermeture : une connexion ; d'une réponse : un message UDP.
+    const viser = (modele: string) => {
+      const symbole = this.portees.chercher(i.nom!);
+      if (!symbole) {
+        this.erreur(`« ${i.nom} » n'existe pas ici : « ${mot} » vise ${modele === CONNEXION_RESEAU.modele ? 'une connexion (se connecter en tcp … dans connexion, ou le client d\'un « ecouter en tcp … avec client »)' : 'le message d\'un « ecouter en udp … avec message »'}.`, i.ligne);
+        return;
+      }
+      if (estConnu(symbole.type) && !(symbole.type.genre === 'fiche' && symbole.type.modele === modele)) this.erreur(`« ${mot} » vise ${modele === CONNEXION_RESEAU.modele ? 'une connexion' : 'un message reçu en UDP'} ; « ${i.nom} » est ${decrireType(symbole.type)}.`, i.ligne);
+    };
+    // « dans x » : la connexion, ou le texte reçu (qui peut être rien).
+    const recevoirDans = (nom: string, type: TypeValeur, peutManquer: boolean) => {
+      const deja = this.portees.chercher(nom);
+      if (!deja) {
+        this.declarer(nom, i.ligne, type);
+        const symbole = this.portees.chercher(nom);
+        if (peutManquer && symbole) this.facultatifs.add(symbole);
+      } else if (estConnu(deja.type) && !compatibles(deja.type, type)) this.erreur(`« ${nom} » est ${decrireType(deja.type)} : ${type === TEXTE ? 'le texte reçu est un texte' : 'une connexion ne va pas dans une autre sorte de valeur'}.`, i.ligne);
+    };
+    switch (i.operation) {
+      case 'ecouter':
+        this.portees.ouvrir();
+        this.declarer(i.nom!, i.ligne, i.protocole === 'udp' ? MESSAGE_UDP : CONNEXION_RESEAU);
+        this.bloc(i.corps ?? [], contexte, place);
+        this.portees.fermer();
+        return;
+      case 'connecter':
+        recevoirDans(i.variable!, CONNEXION_RESEAU, false);
+        return;
+      case 'envoyer':
+      case 'fermer':
+        viser(CONNEXION_RESEAU.modele!);
+        return;
+      case 'recevoir':
+        viser(CONNEXION_RESEAU.modele!);
+        recevoirDans(i.variable!, TEXTE, true);
+        return;
+      case 'repondre':
+        viser(MESSAGE_UDP.modele!);
+        return;
+      case 'envoyerUdp':
+        if (i.variable !== undefined) recevoirDans(i.variable, TEXTE, true);
+        return;
+      case 'arreter':
+        return;
+    }
+  }
 
   /** « programme : » : « arguments » (les textes écrits après le nom du programme) est déclaré, ses actions se suivent. */
   analyserProgramme(corps: Instruction[], ligne: number): void {
@@ -1330,6 +1417,11 @@ class AnalysePage {
         }
         return;
       }
+
+      // Le réseau d'un programme : « ecouter en tcp … », « se connecter en tcp … », « envoyer … a connexion »… (parser/reseau.ts).
+      case 'ActionReseau':
+        this.reseau(instruction, contexte, place);
+        return;
 
       // « refuser "…" » : une erreur, que « essayer … si erreur » rattrape ; sans « essayer », elle arrête l'action en cours.
       case 'Refus': {
@@ -4836,3 +4928,8 @@ function nombreEcrit(expression: Expression): number | undefined {
 }
 
 const formaterBorne = (n: number) => String(n).replace('.', ',');
+
+/** Une connexion du réseau (TCP ou WebSocket) : son adresse et son port se lisent. */
+const CONNEXION_RESEAU: Extract<TypeValeur, { genre: 'fiche' }> = { genre: 'fiche', modele: 'connexion', champs: [{ nom: 'adresse', type: TEXTE }, { nom: 'port', type: NOMBRE }] };
+/** Un message reçu par « ecouter en udp » : son texte, et d'où il vient. */
+const MESSAGE_UDP: Extract<TypeValeur, { genre: 'fiche' }> = { genre: 'fiche', modele: 'message udp', champs: [{ nom: 'texte', type: TEXTE }, { nom: 'adresse', type: TEXTE }, { nom: 'port', type: NOMBRE }] };

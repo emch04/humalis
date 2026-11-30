@@ -77,6 +77,11 @@ export class Machine {
     return { projet: this.programme?.fichiersProjet ?? [], ressources: this.programme?.ressourcesLues ?? [] };
   }
 
+  /** Le service qui a ce websocket (« websocket "partie" pour … »), s'il existe. */
+  serveurDuWebsocket(nom: string): ServeurMemoire | undefined {
+    return [...this.services.values()].find((serveur) => serveur.websocket(nom) !== undefined);
+  }
+
   nomsDesServices(): string[] {
     return [...this.services.keys()];
   }

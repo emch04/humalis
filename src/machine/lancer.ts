@@ -10,6 +10,8 @@ import { spawn } from 'node:child_process';
 import { dirname, join, resolve } from 'node:path';
 import { lireApiExterne } from '../cibles/serveur/api-externe.js';
 import { Machine } from './machine.js';
+import type { Duplex } from 'node:stream';
+import { accepterWebsocket, estDemandeWebsocket, origineAcceptee, refuserWebsocket, type ClientWebsocket } from '../reseau/websocket.js';
 import type { Ressources } from './noyau.js';
 
 export interface OptionsLancer {
@@ -63,6 +65,43 @@ const hoteLocal = (hote: string | undefined): boolean => /^(localhost|127\.0\.0\
 function ecrireReponse(res: ServerResponse, statut: number, entetes: Record<string, string | string[]>, corps?: string | Uint8Array): void {
   res.writeHead(statut, entetes);
   res.end(corps);
+}
+
+/**
+ * « websocket "partie" pour joueur : » : /ws/partie. La session est lue comme pour une route ; une page d'un autre site
+ * ne peut pas l'ouvrir avec les cookies de la personne. Chaque événement est joué par le serveur en mémoire.
+ */
+function servirWebsocket(machine: Machine, ouverts: Map<string, Set<ClientWebsocket>>, requete: IncomingMessage, socket: Duplex, tete: Buffer, dire: (m: string) => void): void {
+  socket.on('error', () => socket.destroy());
+  if (!hoteLocal(requete.headers.host)) return refuserWebsocket(socket, 403, 'la machine ne répond qu\'à localhost');
+  const url = new URL(requete.url ?? '/', 'http://localhost');
+  const nom = /^\/ws\/([a-z0-9][a-z0-9-]*)\/?$/.exec(url.pathname)?.[1];
+  const serveur = nom === undefined ? undefined : machine.serveurDuWebsocket(nom);
+  if (nom === undefined || !serveur) return refuserWebsocket(socket, 404, "ce websocket n'existe pas");
+  if (!estDemandeWebsocket(requete)) return refuserWebsocket(socket, 400, 'une demande WebSocket (version 13) est attendue');
+  if (!origineAcceptee(requete)) return refuserWebsocket(socket, 403, "une page d'un autre site ne peut pas ouvrir ce websocket");
+  const entetes: Record<string, string> = {};
+  for (const [n, v] of Object.entries(requete.headers)) if (v !== undefined) entetes[n] = Array.isArray(v) ? v.join(', ') : v;
+  const permis = serveur.ouvrirWebsocket(nom, { methode: 'GET', chemin: url.pathname, requete: url.searchParams, entetes });
+  if ('statut' in permis) return refuserWebsocket(socket, permis.statut, permis.message);
+  const clients = ouverts.get(nom) ?? ouverts.set(nom, new Set()).get(nom)!;
+  // Les événements d'un même client se jouent dans l'ordre : l'arrivée, puis chaque message, puis le départ.
+  let suite: Promise<void> = Promise.resolve();
+  const jouer = (quand: 'arrivee' | 'message' | 'depart', texte?: string) => {
+    suite = suite.then(() => serveur.evenementWebsocket(nom, quand, { id: client.id, compte: permis.compte }, {
+      client: (t) => client.envoyer(t),
+      tous: (t) => { for (const autre of clients) autre.envoyer(t); },
+    }, texte)).catch((erreur: unknown) => dire(`Erreur du websocket « ${nom} » : ${erreur instanceof Error ? erreur.message : String(erreur)}`));
+  };
+  const client = accepterWebsocket(requete, socket, tete, {
+    message: (texte) => jouer('message', texte),
+    fin: () => {
+      clients.delete(client);
+      jouer('depart');
+    },
+  });
+  clients.add(client);
+  jouer('arrivee');
 }
 
 async function servir(machine: Machine, requete: IncomingMessage, res: ServerResponse): Promise<void> {
@@ -167,6 +206,13 @@ export async function demarrer(fichier: string, options: OptionsLancer): Promise
       else reponse.end();
     });
   });
+  // Les websockets du programme ; un programme rechargé les ferme (1012 : le service redémarre), les clients se reconnectent.
+  const websockets = new Map<string, Set<ClientWebsocket>>();
+  serveur.on('upgrade', (requete, socket, tete) => servirWebsocket(machine, websockets, requete, socket, tete, dire));
+  const fermerWebsockets = () => {
+    for (const clients of websockets.values()) for (const client of clients) client.fermer(1012, 'programme rechargé');
+    websockets.clear();
+  };
   let port: number;
   try { port = await ecouter(serveur, options.port); }
   catch (e) { machine.arreter(); dire((e as Error).message); return undefined; }
@@ -213,6 +259,7 @@ export async function demarrer(fichier: string, options: OptionsLancer): Promise
     const change = [...suivantes].some(([c, s]) => signatures.get(c) !== s) || [...signatures.keys()].some((c) => !suivantes.has(c));
     if (!change) return;
     occupe = true;
+    fermerWebsockets();
     void charger().finally(() => { signatures = photographier(); occupe = false; });
   }, 200);
 
@@ -223,6 +270,7 @@ export async function demarrer(fichier: string, options: OptionsLancer): Promise
     arreter: () => new Promise<void>((fin) => {
       clearInterval(minuteur);
       machine.arreter();
+      fermerWebsockets();
       serveur.closeAllConnections();
       serveur.close(() => fin());
     }),

@@ -327,7 +327,9 @@ type InstructionServeurSeule =
   /** « signaler "commande-validee" avec commande » : un message à chaque service de « vers », après la transaction. */
   | { type: 'signaler'; message: string; fiche: string; vers: string[] }
   /** « vider le cache de "livres" » : `espace` est la donnée de la route (« livre »), ou « source:<nom> » pour une source. */
-  | { type: 'viderCache'; cible: string; espace: string };
+  | { type: 'viderCache'; cible: string; espace: string }
+  /** « envoyer "bienvenue" au client », « envoyer message.texte a tous » : dans un websocket. */
+  | { type: 'websocket'; a: 'client' | 'tous'; valeur: ValeurServeurRI };
 
 export type FrequenceRI = { genre: 'heure' } | { genre: 'jour'; heure: number; minute: number } | { genre: 'semaine'; jour: number; heure: number; minute: number };
 
@@ -364,6 +366,11 @@ export interface ProjetServicesRI {
 }
 
 export interface ServeurRI {
+  /**
+   * « websocket "partie" pour joueur : » : l'adresse /ws/partie ; « pour » : tous, connecte ou des rôles. Chaque événement
+   * voit « client » (id, compte) et, à l'arrivée d'un message, « message » (texte).
+   */
+  websockets?: { nom: string; pour: string[]; arrivee: InstructionServeurRI[]; message: InstructionServeurRI[]; depart: InstructionServeurRI[]; ligne: number }[];
   /** Plusieurs services dans le projet : ce service en est un. */
   projet?: ProjetServicesRI;
   /** « discussion "support" entre client et agent ». */
@@ -1009,6 +1016,21 @@ type ActionSeule =
   | { type: 'enMemeTemps'; corps: Action[] }
   /** Dans un programme : « creer le dossier », « supprimer le fichier », « lancer la commande … avec … dans … ». */
   | { type: 'systeme'; operation: 'creerDossier' | 'supprimerFichier' | 'commande'; chemin: Valeur; arguments?: Valeur; variable?: string }
+  /**
+   * Dans un programme, le réseau : écouter un port (TCP, UDP ; `corps` sert chaque client ou message, nommé `nom`), se
+   * connecter (TCP, WebSocket ; la connexion dans `variable`), envoyer, recevoir, fermer, répondre, arrêter d'écouter.
+   */
+  | {
+      type: 'reseau';
+      operation: 'ecouter' | 'connecter' | 'envoyer' | 'recevoir' | 'fermer' | 'arreter' | 'envoyerUdp' | 'repondre';
+      protocole?: 'tcp' | 'udp' | 'websocket';
+      port?: Valeur;
+      adresse?: Valeur;
+      valeur?: Valeur;
+      nom?: string;
+      variable?: string;
+      corps?: Action[];
+    }
   | { type: 'locale'; nom: string; typeValeur: TypeValeur; valeur: Valeur }
   | {
       type: 'requete';

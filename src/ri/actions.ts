@@ -29,6 +29,8 @@ export function sousActions(action: Action): Action[][] {
       return [action.alors, action.sinon];
     case 'message':
       return action.action ? [action.action.actions] : [];
+    case 'reseau':
+      return action.corps ? [action.corps] : [];
     default:
       return [];
   }
