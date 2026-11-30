@@ -2527,6 +2527,9 @@ class AnalysePage {
       case 'Booleen':
         return BOOLEEN;
       case 'Liste': {
+        if (expression.virgulesCollees) {
+          this.avertissement('dans cette liste, une virgule collée entre deux chiffres fait un nombre à virgule : [3,1,2] contient 3,1 et 2. Pour des nombres séparés, mettez une espace après chaque virgule : [3, 1, 2].', expression.ligne);
+        }
         const types = expression.elements.map((e) => this.typeDe(e));
         // Une liste garde un seul genre de valeur : « somme de », « trier » et l'affichage comptent dessus.
         const genres = [...new Set(types.filter(estConnu).map((type) => type.genre))];
@@ -3149,6 +3152,11 @@ class AnalysePage {
     if (!symbole || this.estCalcul(symbole, modification.ligne)) return;
 
     const type = symbole.type;
+    // « variable d = dictionnaire vide » : un dictionnaire n'a pas de type précis, mais son origine le dit.
+    if (!estConnu(type) && symbole.origine?.type === 'Variable' && symbole.origine.valeur.type === 'OperationGeneraliste' && symbole.origine.valeur.operation === 'dictionnaireVide') {
+      this.erreur(`« ${modification.liste} » est un dictionnaire ; on ne peut ajouter ou retirer que dans une liste. Pour une clé, écrivez : changer valeur de "cle" dans ${modification.liste} par …`, modification.ligne);
+      return;
+    }
     if (estConnu(type) && type.genre !== 'liste') {
       this.erreur(
         `« ${modification.liste} » est ${decrireType(type)} ; on ne peut ajouter ou retirer que dans une liste.`,
@@ -3199,7 +3207,8 @@ class AnalysePage {
       // « {nombre de panier} », « {l.prix * l.quantite} » : un calcul, pas un simple nom.
       if ('majuscule' in habillage && habillage.majuscule) this.resultat.majuscules.add(partie);
       // « {taille(arbre)} » : l'appel d'une fonction est un calcul aussi, même sans espace.
-      if (/[\s*+/()-]/.test(habillage.chemin)) {
+      // « {pi} » : la constante du langage, quand aucune variable ne porte ce nom.
+      if (/[\s*+/()-]/.test(habillage.chemin) || (habillage.chemin === 'pi' && !this.portees.chercher('pi'))) {
         this.calculDuTexte(partie, habillage, chaine.ligne);
         continue;
       }

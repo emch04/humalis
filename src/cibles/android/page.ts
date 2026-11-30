@@ -271,7 +271,8 @@ export class GenerateurPage implements HoteActions {
         if (g.sens) this.gestes.set(cible, { ...this.gestes.get(cible), [g.sens]: this.fonction(`quandGlisse${majuscule(g.sens)}${nomCible}`, boucles, g) });
         return;
       case 'survol':
-        // Un écran tactile n'a pas de survol : l'événement n'a pas lieu d'être, rien n'est faux.
+        // Un écran tactile n'a pas de survol : l'événement n'a pas lieu, et on le dit.
+        this.app.avertir(g.ligne, '« quand l\'utilisateur survole » n\'a pas lieu sur Android (un écran tactile n\'a pas de survol) : ce qu\'il fait n\'arrive jamais. Mettez-le aussi au clic si c\'est utile.');
         return;
       case 'commandeMenu':
         // « menu de l'application » : écrit dans Commandes.kt, hors de toute page.
@@ -1059,6 +1060,10 @@ export class GenerateurPage implements HoteActions {
         break;
       case 'grille':
         e.bloc(`GrilleHumalis(${Number(valeur('colonnes') ?? 2)}, Modifier${m}, espacement = ${espace}.dp) {`, () => this.ecrireCorps(e, noeud.corps));
+        break;
+      case 'appareil':
+        // « sur telephone : » : le bloc n'est montré que sur ces appareils (comme sur Apple).
+        e.bloc(`SurAppareilHumalis(listOf(${options.filter((o) => o.nom === 'sur').map((o) => chaineKotlin(String(o.valeur))).join(', ')})) {`, () => this.ecrireCorps(e, noeud.corps));
         break;
       case 'liste':
       case 'listeNumerotee': {

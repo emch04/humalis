@@ -722,6 +722,22 @@ fun LigneHumalis(modifier: Modifier = Modifier, espacement: Dp = 12.dp, repartit
     FlowRow(modifier, horizontalArrangement = horizontal, verticalArrangement = Arrangement.spacedBy(espacement), itemVerticalAlignment = alignement) { contenu() }
 }
 
+/**
+ * « sur telephone : » : le bloc n'est montré que sur ces appareils. Un ordinateur (ChromeOS, Android sur PC) ;
+ * une tablette dès 600 dp sur le plus petit côté ; sinon un téléphone.
+ */
+@Composable
+fun SurAppareilHumalis(appareils: List<String>, contenu: @Composable () -> Unit) {
+    val contexte = androidx.compose.ui.platform.LocalContext.current
+    val configuration = androidx.compose.ui.platform.LocalConfiguration.current
+    val actuel = when {
+        contexte.packageManager.hasSystemFeature("android.hardware.type.pc") -> "ordinateur"
+        configuration.smallestScreenWidthDp >= 600 -> "tablette"
+        else -> "telephone"
+    }
+    if (actuel in appareils) contenu()
+}
+
 /** « grille : » : des colonnes de même largeur. */
 @Composable
 fun GrilleHumalis(colonnes: Int, modifier: Modifier = Modifier, espacement: Dp = 16.dp, contenu: @Composable () -> Unit) {

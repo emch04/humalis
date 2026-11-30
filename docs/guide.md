@@ -1463,7 +1463,7 @@ s'affichent à la française : `14 000`, `4,5`.
 ### Les constantes
 
 Une `constante` ne change jamais. Écrite en haut du fichier, elle sert à
-toutes les pages.
+toutes les pages, aux fonctions et au `programme :`.
 
 ```humalis
 constante livraison = 5
@@ -3314,7 +3314,7 @@ application fermée : sur l'iPhone par le jeton de l'activité (que l'applicatio
 
 #### Les fonctions de l'appareil
 
-Sur la cible Apple, une page peut se servir de l'appareil. Ces phrases s'écrivent dans
+Sur les cibles Apple et Android, et sur le web, une page peut se servir de l'appareil. Ces phrases s'écrivent dans
 un événement, sauf `signature`, qui est un élément de la page :
 
 ```humalis
@@ -3384,7 +3384,8 @@ Pour se servir d'une bibliothèque Swift dans une vue écrite à la main, écris
 fichier `paquet swift "https://github.com/exemple/paquet" version "1.2"`. Si le produit
 ne porte pas le nom du dépôt, ajoute `produit "Nom"`.
 
-Ailleurs que sur Apple, le compilateur dit que ces phrases ne sont pas encore disponibles.
+Sur Android, ces phrases marchent aussi. Sur Windows, le bureau et le site statique, le compilateur
+dit qu'elles ne sont pas encore disponibles, avec la ligne de chacune (Windows prend `en arriere plan :`).
 
 #### Interroger une IA
 
@@ -5434,8 +5435,8 @@ humalis lancer mots.humalis -- texte.txt     # tout de suite, sans rien écrire
   écrit à la fin, sur une nouvelle ligne.
 - `quitter avec le code 1` arrête le programme ; sans lui, le code est 0, et une erreur donne 1
   avec son message.
-- `programme.mjs` ne dépend que de Node : pas de `npm install`. Avec
-  `node --enable-source-maps programme.mjs`, une erreur montre sa ligne Humalis.
+- `programme.mjs` ne dépend que de Node : pas de `npm install`. Une erreur montre sa ligne Humalis
+  (« Erreur, ligne 12 : … ») tant que `programme.mjs.map` reste à côté du programme.
 
 Un programme sait calculer (variables, conditions, boucles, fonctions, listes, texte, JSON,
 dictionnaires), afficher, lire et écrire des fichiers. Les pages, les requêtes et le serveur ne s'y
@@ -5794,9 +5795,9 @@ page "panier" :
         noter "Après paiement" et total * 2
 ```
 
-La console montre `[boutique.humalis:6] panier = ["Livre", "Stylo"] ; total = 42,5`. Un texte entre guillemets s’écrit tel quel. `noter` s’écrit dans un événement, une fonction ou une action du serveur.
+La console montre `[boutique.humalis:6] panier = ["Livre", "Stylo"] ; total = 42,5`. Un texte entre guillemets s’écrit tel quel. `noter` s’écrit dans un événement, une fonction, un `programme :` ou une action du serveur.
 
-En production, `noter` n’écrit rien : le site construit ne contient plus l’appel, une application Release non plus, et le serveur se tait quand `NODE_ENV` vaut `production`. Pendant le développement, les notes vont dans la console du navigateur, le terminal du serveur, la console de Xcode, Logcat (étiquette `Humalis`) ou la fenêtre Sortie de Visual Studio.
+En production, `noter` n’écrit rien : le site construit ne contient plus l’appel, une application Release non plus, et le serveur comme le programme se taisent quand `NODE_ENV` vaut `production`. Pendant le développement, les notes vont dans la console du navigateur, le terminal du serveur, la sortie d’erreur du programme, la console de Xcode, Logcat (étiquette `Humalis`) ou la fenêtre Sortie de Visual Studio.
 
 ### L’inspecteur
 

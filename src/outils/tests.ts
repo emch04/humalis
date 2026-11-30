@@ -70,11 +70,20 @@ function executerEssaisDeFonctions(projet: string, principal: string, fichiersEs
   });
 }
 
+/** Un dossier de projet (humalis.projet.json) ou de paquet (paquet.humalis). */
+const estUnProjet = (dossier: string) => existsSync(join(dossier, 'humalis.projet.json')) || existsSync(join(dossier, 'paquet.humalis'));
+
 export async function testerProjet(cible: string, detail = false): Promise<number> {
   const fichierUnique = cible.endsWith('.test.humalis');
-  const projet = fichierUnique ? dirname(dirname(resolve(cible))) : resolve(cible);
+  // Un fichier d'essais seul : son projet est le dossier au-dessus de tests/, ou son propre dossier ; sans projet,
+  // le fichier se suffit (ses fonctions et leurs essais).
+  const projet = fichierUnique ? [dirname(dirname(resolve(cible))), dirname(resolve(cible))].find(estUnProjet) ?? dirname(resolve(cible)) : resolve(cible);
+  if (!fichierUnique && !estUnProjet(projet)) {
+    console.error(`« ${cible} » n'est pas un projet Humalis : il n'a ni humalis.projet.json ni paquet.humalis. Pour un fichier d'essais seul, écrivez son nom : humalis tester calculs.test.humalis`);
+    return 1;
+  }
   const fichiers = fichierUnique ? [resolve(cible)] : decouvrirTests(projet);
-  const principal = principalDe(projet);
+  const principal = estUnProjet(projet) ? principalDe(projet) : resolve(cible);
   // Les essais de fonctions écrits dans le fichier principal lui-même (un paquet, par exemple) comptent aussi.
   const tousLesCas = [...fichiers, ...(fichierUnique ? [] : [principal])].flatMap((fichier) => lireCasTests(fichier).map((test) => ({ fichier, test })));
   if (tousLesCas.length === 0) { console.error(fichiers.length === 0 ? `Aucun fichier *.test.humalis trouvé dans « ${cible} ».` : 'Aucun bloc test trouvé.'); return 1; }
@@ -86,6 +95,10 @@ export async function testerProjet(cible: string, detail = false): Promise<numbe
     resultatsFonctions.push(...lus);
   }
   const cas = tousLesCas.filter((c): c is { fichier: string; test: CasTest & { page: string } } => c.test.page !== undefined);
+  if (cas.length > 0 && !estUnProjet(projet)) {
+    console.error(`les essais de pages (« test … sur la page … ») ont besoin d'un projet : « ${relative(process.cwd(), cible)} » n'est pas dans un dossier avec humalis.projet.json.`);
+    return 1;
+  }
   if (cas.length === 0) {
     for (const resultat of resultatsFonctions) console.log(ligneVerification(projet, resultat));
     const echecs = resultatsFonctions.filter((r) => !r.succes).length;

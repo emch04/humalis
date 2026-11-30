@@ -38,7 +38,15 @@ export class SiteVirtuel {
 
   constructor(private readonly fichiers: Map<string, string>, chemins: Map<string, string>, private readonly tete: string) {
     const uniques = [...new Set(chemins.values())];
-    this.adresses = uniques.map((chemin) => [new RegExp(`^${chemin.replace(/\/+$/, '').replace(/[.*+?^${}()|[\]\\]/g, '\\$&').replace(/:[A-Za-z0-9_]+/g, '[^/]+')}/?$`), htmlDe(chemin)]);
+    const motif = (chemin: string) => new RegExp(`^${chemin.replace(/\/+$/, '').replace(/[.*+?^${}()|[\]\\]/g, '\\$&').replace(/:[A-Za-z0-9_]+/g, '[^/]+')}/?$`);
+    this.adresses = uniques.map((chemin) => [motif(chemin), htmlDe(chemin)]);
+    // « avec adresse par langue » : les pages des autres langues, écrites sous « en/… » ; « /en/menu » les sert.
+    const codes = new Set([...fichiers.keys()].map((nom) => /^([a-z]{2,3}(?:-[A-Za-z]{2,4})?)\/(?:.+\/)?index\.html$/.exec(nom)?.[1]).filter((code): code is string => code !== undefined && uniques.every((c) => dossierDe(c).split('/')[0] !== code)));
+    for (const code of codes) {
+      for (const chemin of uniques) {
+        if (fichiers.has(`${code}/${htmlDe(chemin)}`)) this.adresses.push([motif(`/${code}${chemin === '/' ? '' : chemin}`), `${code}/${htmlDe(chemin)}`]);
+      }
+    }
     // La racine est une adresse comme une autre ; sans page à « / », elle va à la première.
     if (!uniques.includes('/') && this.fichiers.has('index.html')) this.adresses.push([/^\/?$/, 'index.html']);
   }

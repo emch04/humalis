@@ -77,7 +77,8 @@ const lancer = (port, env) => {
   return 'http://127.0.0.1:' + port;
 };
 const pret = async (base) => {
-  for (let i = 0; i < 120; i++) {
+  // Jusqu'à une minute : quand beaucoup d'essais tournent ensemble, un serveur met plus de temps à démarrer.
+  for (let i = 0; i < 400; i++) {
     if (await fetch(base + '/sante').then((x) => x.ok, () => false)) return;
     await pause(150);
   }

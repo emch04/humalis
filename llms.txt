@@ -1394,6 +1394,9 @@ serveur "boutique" :
 - HUM-0890 Découper ou joindre la mauvaise sorte de valeur : attend un texte à découper
 - HUM-0891 Lire une clé dans ce qui n'est pas un dictionnaire : lit un dictionnaire (variable compte = dictionnaire vide)
 - HUM-0892 Un caractère avant le début du texte : la position est un nombre entier, à partir de 1 (caractere 1 de nom est le premier)
+- HUM-0942 « retirer » dans un dictionnaire : est un dictionnaire ; on ne peut ajouter ou retirer que dans une liste
+- HUM-0943 Une opération que Humalis ne connaît pas : n'est pas une opération de Humalis
+- HUM-0944 Une liste écrite sans espaces après les virgules : une virgule collée entre deux chiffres fait un nombre à virgule
 - HUM-0893 Une parenthèse sans type : il manque le type de « n »
 - HUM-0894 Une liste sans son contenu : on écrit le contenu de la liste
 - HUM-0895 Un type sans champ : n'a aucun champ

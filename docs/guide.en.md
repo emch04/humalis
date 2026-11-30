@@ -1498,7 +1498,7 @@ French way: `14 000`, `4,5`.
 ### Constants
 
 A `constante` never changes. Written at the top of the file, it serves every
-page.
+page, every function and the `programme :`.
 
 ```humalis
 constante shipping = 5
@@ -3380,7 +3380,7 @@ through a Firebase data message.
 
 #### Device features
 
-On the Apple target, a page can use the device. These phrases are written in an event,
+On the Apple and Android targets, and on the web, a page can use the device. These phrases are written in an event,
 except `signature`, which is an element of the page:
 
 ```humalis
@@ -3448,7 +3448,8 @@ To use a Swift library in a hand-written view, write at the top of the file
 `paquet swift "https://github.com/example/package" version "1.2"`. If the product is not
 named after the repository, add `produit "Name"`.
 
-On other targets, the compiler says these phrases are not available yet.
+On Android, these phrases work too. On Windows, the desktop app and the static site, the compiler
+says they are not available yet, with the line of each one (Windows takes `en arriere plan :`).
 
 #### Asking an AI
 
@@ -5488,8 +5489,8 @@ humalis lancer words.humalis -- text.txt     # right away, writing nothing
   path` (add … to the file) writes at the end, on a new line.
 - `quitter avec le code 1` (quit with code) stops the program; without it the code is 0, and an error gives 1
   with its message.
-- `programme.mjs` only needs Node: no `npm install`. With `node --enable-source-maps programme.mjs`, an error
-  shows its Humalis line.
+- `programme.mjs` only needs Node: no `npm install`. An error shows its Humalis line
+  (« Erreur, ligne 12 : … ») as long as `programme.mjs.map` stays next to the program.
 
 A program can calculate (variables, conditions, loops, functions, lists, text, JSON, dictionaries), show, and
 read and write files. Pages, requests and the server can't be written in it yet: the compiler says so, with the
@@ -5822,9 +5823,9 @@ page "panier" :
         noter "Après paiement" et total * 2
 ```
 
-The console shows `[boutique.humalis:6] panier = ["Livre", "Stylo"] ; total = 42,5`. A quoted text is written as is. `noter` goes inside an event, a function, or a server action.
+The console shows `[boutique.humalis:6] panier = ["Livre", "Stylo"] ; total = 42,5`. A quoted text is written as is. `noter` goes inside an event, a function, a `programme :`, or a server action.
 
-In production, `noter` writes nothing: the built site no longer contains the call, neither does a Release app, and the server stays silent when `NODE_ENV` is `production`. During development, notes go to the browser console, the server terminal, the Xcode console, Logcat (tag `Humalis`), or the Visual Studio Output window.
+In production, `noter` writes nothing: the built site no longer contains the call, neither does a Release app, and the server and the program stay silent when `NODE_ENV` is `production`. During development, notes go to the browser console, the server terminal, the program's error output, the Xcode console, Logcat (tag `Humalis`), or the Visual Studio Output window.
 
 ### The inspector
 

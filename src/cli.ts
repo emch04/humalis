@@ -337,6 +337,11 @@ function compile(arguments_: string[]): number | Promise<number> {
 
   // --adresse remplace celle du bloc « site » (on prévisualise sans écrire l'adresse de production).
   let adresse = option(arguments_, 'adresse') ?? application.site?.adresse;
+  // Le plan du site et robots.txt viennent du bloc « site » : sans lui, --adresse ne sert qu'au prérendu.
+  if (option(arguments_, 'adresse') !== undefined && !application.site && composants === undefined) {
+    const message = 'sans bloc « site : », --adresse sert au prérendu et aux aperçus, mais aucun plan du site (sitemap.xml) ni robots.txt n\'est écrit. Ajoutez « site : » avec son nom pour les avoir.';
+    direCommande('Avertissement : ' + message, 'avertissement', message, 0);
+  }
   if (adresse === undefined && composants === undefined) {
     adresse = 'http://localhost';
     const message = 'sans --adresse, le prérendu et le plan du site utilisent http://localhost.';
@@ -665,7 +670,7 @@ function compileDesktop(application: Application, chemin: string, sortie: string
     console.error('\nLe programme ne peut pas être produit pour cette cible : rien n\'a été écrit.');
     return 1;
   }
-  if (!surLeMoteur && moteurDemande !== 'react') console.error('Note : ce programme emploie ce que le moteur Humalis ne sait pas encore faire (un composant React, « memorisee en secret »…) : l\'application de bureau est produite avec React.');
+  if (!surLeMoteur && moteurDemande !== 'react') console.error('Note : ce programme emploie ce que le moteur Humalis ne sait pas encore faire (un composant React, Vue ou Svelte…) : l\'application de bureau est produite avec React.');
   if (!surLeMoteur) console.error(AVERTISSEMENT_REACT);
   const fichiers = genererProjetDesktop(application, options);
   ecrire(sortie, fichiers);

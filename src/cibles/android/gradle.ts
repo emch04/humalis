@@ -86,14 +86,29 @@ android {
         applicationId = "${identifiant}"
         minSdk = ${VERSIONS.sdkMinimum}
         targetSdk = ${VERSIONS.sdkCible}
-        versionCode = 1
-        versionName = "1.0"
+        // La version de chaque publication : gradle bundleRelease -Phumalis.version=1.2.0 -Phumalis.numero=12
+        versionCode = (project.findProperty("humalis.numero") as String?)?.toInt() ?: 1
+        versionName = (project.findProperty("humalis.version") as String?) ?: "1.0"
         resValue("string", "app_name", "${nomAffiche.replace(/["\\$]/g, '')}")
+    }
+
+    // La clé de publication vient de l'environnement, jamais du projet (voir LISEZMOI.md).
+    val cleDePublication = System.getenv("HUMALIS_ANDROID_CLE")
+    signingConfigs {
+        if (cleDePublication != null) {
+            create("publication") {
+                storeFile = file(cleDePublication)
+                storePassword = System.getenv("HUMALIS_ANDROID_CLE_MOT_DE_PASSE")
+                keyAlias = System.getenv("HUMALIS_ANDROID_CLE_ALIAS")
+                keyPassword = System.getenv("HUMALIS_ANDROID_CLE_ALIAS_MOT_DE_PASSE") ?: System.getenv("HUMALIS_ANDROID_CLE_MOT_DE_PASSE")
+            }
+        }
     }
 
     buildTypes {
         release {
             isMinifyEnabled = false
+            if (cleDePublication != null) signingConfig = signingConfigs.getByName("publication")
         }
     }
 

@@ -751,9 +751,12 @@ export class GenerateurBloc implements HoteActions {
       case 'carte':
         code = `UI.Styler(${decaler(this.vue(n.corps, boucles, formulaire, 'UI.Pile'))}, Styles.CarteHumalis)`;
         break;
+      case 'appareil':
+        // « sur telephone : », « sur ordinateur : » : une application Windows tourne sur un ordinateur.
+        code = n.options.some((o) => o.nom === 'sur' && o.valeur === 'ordinateur') ? this.vue(n.corps, boucles, formulaire, 'UI.Pile') : 'UI.Pile()';
+        break;
       case 'carrousel':
       case 'filAriane':
-      case 'appareil':
         this.ctx.diagnostics.push({ gravite: 'avertissement', ligne: n.ligne, message: `« ${n.genre === 'filAriane' ? 'fil d\'ariane' : n.genre} » s'affiche sur Windows comme un simple bloc : ses éléments, les uns sous les autres.` });
         code = this.vue(n.corps, boucles, formulaire, 'UI.Pile');
         break;

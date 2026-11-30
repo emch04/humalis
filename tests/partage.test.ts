@@ -102,7 +102,7 @@ describe('partage — cible web', () => {
       {
         gravite: 'erreur',
         message:
-          "« memorisee en secret » n'existe pas sur le web : le navigateur n'a pas de coffre sûr pour garder un secret. La connexion passera par les packs Astratra (étape 3).",
+          "« memorisee en secret » n'existe pas sur le web : le navigateur n'a pas de coffre sûr pour garder un secret. Laissez-le au serveur (la connexion des comptes garde déjà sa session), ou compilez pour une application (Apple, Android, Windows, bureau), qui a un coffre.",
         ligne: 2,
       },
     ]);

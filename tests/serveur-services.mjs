@@ -58,10 +58,11 @@ if (process.env.ENTREE) {
 const url = (nom, chemin) => (process.env.ENTREE ? 'http://127.0.0.1:' + portEntree : 'http://127.0.0.1:' + ports[nom]) + chemin;
 const attendre = async () => {
   for (const nom of Object.keys(ports)) {
-    for (let i = 0; i < 80; i++) {
+    // Jusqu'à une minute : quand beaucoup d'essais tournent ensemble, un serveur met plus de temps à démarrer.
+    for (let i = 0; i < 400; i++) {
       if (await fetch(url(nom, '/sante')).then((r) => r.ok, () => false)) break;
       await new Promise((p) => setTimeout(p, 150));
-      if (i === 79) throw new Error(nom + ' ne démarre pas :\n' + journaux[nom]);
+      if (i === 399) throw new Error(nom + ' ne démarre pas :\n' + journaux[nom]);
     }
   }
 };

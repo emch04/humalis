@@ -38,7 +38,8 @@ export function bureauSurLeMoteur(application: Application, options: OptionsDesk
   // La commande demande le moteur par défaut ; appelée directement, la fonction garde React.
   if (options.moteur !== 'humalis') return false;
   const etats: Etat[] = [...application.partages, ...application.ecrans.flatMap((e) => e.etat), ...application.composants.flatMap((c) => c.etat)];
-  if (application.composantsReact.length > 0) return false;
+  // Un module JavaScript (« utiliser module ») se monte dans le moteur ; un composant React, Vue ou Svelte demande React.
+  if (application.composantsReact.some((c) => c.module !== true)) return false;
   // Le seul refus du moteur sur le web, « memorisee en secret », n'en est pas un sur le bureau : il a un coffre.
   return !verifierPourLeMoteur(application).some((d) => d.gravite === 'erreur' && !d.message.startsWith('« memorisee en secret »'));
 }
@@ -83,7 +84,7 @@ export function genererProjetDesktop(application: Application, options: OptionsD
   const formes = formesDuBureau(application);
   const avecFormes = applicationAvecFormes(application, formes);
   const web = moteur
-    ? genererProjetMoteur(avecFormes.application, { nom: options.nom, source: options.source, ...(options.fichiersStyle ? { fichiersStyle: options.fichiersStyle } : {}), ...(options.polices ? { polices: options.polices } : {}), ...(options.medias ? { medias: options.medias } : {}), ...(options.images ? { images: options.images } : {}), ...(avecFormes.donnees.size > 0 ? { donnees: avecFormes.donnees } : {}), adresse: 'http://localhost' })
+    ? genererProjetMoteur(avecFormes.application, { nom: options.nom, source: options.source, ...(options.fichiersStyle ? { fichiersStyle: options.fichiersStyle } : {}), ...(options.polices ? { polices: options.polices } : {}), ...(options.medias ? { medias: options.medias } : {}), ...(options.images ? { images: options.images } : {}), ...(avecFormes.donnees.size > 0 ? { donnees: avecFormes.donnees } : {}), ...(options.composantsReact?.size ? { externes: options.composantsReact } : {}), adresse: 'http://localhost' })
     : genererProjetWeb(application, { ...options, adresse: 'http://localhost' });
   const fichiers = new Map<string, string>();
   if (moteur) {

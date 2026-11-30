@@ -130,7 +130,7 @@ export function modeParDefaut(theme: ThemeRI | undefined): 'clair' | 'sombre' | 
 
 /** Le script de `<head>` : retrouve le choix du visiteur avant le premier affichage (pas de clignotement). */
 export const SCRIPT_THEME =
-  `try{var t=localStorage.getItem('${CLE_THEME}');if(t==='clair'||t==='sombre')document.documentElement.dataset.theme=t}catch(e){}`;
+  `(function(){try{var t=localStorage.getItem('${CLE_THEME}');if(t==='clair'||t==='sombre')document.documentElement.dataset.theme=t}catch(e){}})()`;
 
 /** `src/humalis/theme.ts` du projet web : « changer theme par … ». */
 export function themeTs(defaut: 'clair' | 'sombre' | undefined): string {

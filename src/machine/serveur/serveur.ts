@@ -1176,6 +1176,9 @@ export class ServeurMemoire {
     if ((chemin === '/google' && this.serveur.connexionGoogle) || (chemin === '/apple' && this.serveur.connexionApple)) {
       return methode === 'GET' ? rep(200, { clientId: null }) : rep(503, { erreur: `la connexion avec ${chemin === '/google' ? 'Google' : 'Apple'} n'est pas réglée dans la machine` });
     }
+    // Les clés d'accès (WebAuthn) et le code à six chiffres demandent le pack de sécurité du vrai serveur.
+    if (chemin.startsWith('/cle-acces') && this.serveur.connexionCleAcces) return rep(501, { erreur: "la machine ne gère pas les clés d'accès : essayez-les sur le serveur produit (humalis compile --cible serveur). Connectez-vous ici avec un compte d'essai." });
+    if (chemin.startsWith('/double') && this.serveur.doubleAuthentification) return rep(501, { erreur: "la machine ne gère pas la double authentification : essayez-la sur le serveur produit (humalis compile --cible serveur). Ici, la connexion se fait sans code." });
     if (chemin === '/ia' && this.serveur.droitIa) return rep(501, { erreur: "la machine n'a pas de modèle d'IA : cette demande n'est pas disponible ici" });
     if (chemin === '/appareils/cle') return rep(200, { cle: null });
     if (chemin === '/appareils' || chemin === '/activites') return rep(501, { erreur: "la machine ne pousse pas de notifications : cet appareil n'a pas été inscrit" });

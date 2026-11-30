@@ -1,31 +1,54 @@
 /**
  * Les fonctions de l'appareil (photo, scanner, Face ID, vibration, signature,
- * hors ligne) n'existent pour l'instant que sur la cible Apple. Ailleurs, le
- * compilateur le dit au lieu de produire un bouton qui ne ferait rien.
+ * hors ligne) existent sur les cibles Apple, Android et web (le navigateur),
+ * pas encore sur Windows, le bureau ni le statique. Là, le compilateur le dit
+ * au lieu de produire un bouton qui ne ferait rien.
  */
 import type { Diagnostic } from '../analyse/erreurs.js';
 import type { Application } from '../ri/types.js';
 
 /** `android` : la construction existe aussi sur la cible Android. */
 /** `windows` : la construction existe aussi sur la cible Windows. */
-const CONSTRUCTIONS: { motif: RegExp; nom: string; android?: true; windows?: true }[] = [
-  { motif: /"type":"prisePhoto"/, android: true, nom: '« photo dans … »' },
-  { motif: /"type":"scanCode"/, android: true, nom: '« scanner code dans … »' },
-  { motif: /"type":"verificationIdentite"/, android: true, nom: '« verifier identite »' },
-  { motif: /"type":"vibration"/, android: true, nom: '« vibrer »' },
-  { motif: /"genre":"signature"/, android: true, nom: '« signature dans … »' },
-  { motif: /"horsLigne":true/, android: true, nom: '« avec hors ligne »' },
-  { motif: /"type":"localisation"/, android: true, nom: '« position dans … »' },
-  { motif: /"enAttente":true/, android: true, nom: '« … hors ligne » sur un envoi' },
+/** `web` : le navigateur la prend aussi (la cible web). */
+const CONSTRUCTIONS: { motif: RegExp; nom: string; android?: true; windows?: true; web?: true }[] = [
+  { motif: /"type":"prisePhoto"/, android: true, web: true, nom: '« photo dans … »' },
+  { motif: /"type":"scanCode"/, android: true, web: true, nom: '« scanner code dans … »' },
+  { motif: /"type":"verificationIdentite"/, android: true, web: true, nom: '« verifier identite »' },
+  { motif: /"type":"vibration"/, android: true, web: true, nom: '« vibrer »' },
+  { motif: /"genre":"signature"/, android: true, web: true, nom: '« signature dans … »' },
+  { motif: /"horsLigne":true/, android: true, web: true, nom: '« avec hors ligne »' },
+  { motif: /"type":"localisation"/, android: true, web: true, nom: '« position dans … »' },
+  { motif: /"enAttente":true/, android: true, web: true, nom: '« … hors ligne » sur un envoi' },
   { motif: /"declencheur":"arrierePlan"/, android: true, windows: true, nom: '« en arriere plan : »' },
   { motif: /"declencheur":"commandeMenu"/, android: true, nom: '« menu de l’application »' },
 ];
+
+/**
+ * La ligne de l'endroit le plus précis qui contient la construction (l'action « photo dans … », pas la page) :
+ * on descend tant qu'un enfant la contient encore, et on garde la dernière ligne vue.
+ */
+function ligneDansLieu(lieu: unknown, motif: RegExp): number | undefined {
+  let ligne: number | undefined;
+  let courant: unknown = lieu;
+  while (courant && typeof courant === 'object') {
+    const objet = courant as Record<string, unknown>;
+    if (typeof objet.ligne === 'number' && objet.ligne > 0) ligne = objet.ligne;
+    const enfants = Array.isArray(courant) ? courant : Object.values(objet);
+    const suivant = enfants.find((enfant) => enfant && typeof enfant === 'object' && motif.test(JSON.stringify(enfant)));
+    if (suivant === undefined) break;
+    courant = suivant;
+  }
+  return ligne;
+}
 
 /** Sur le web, presque tout existe. Ce que le navigateur ne peut pas faire est dit, jamais simulé. */
 function verifierPourLeNavigateur(application: Application): Diagnostic[] {
   const diagnostics: Diagnostic[] = [];
   const lieux = [...application.ecrans, ...application.composants];
-  const ligneDe = (motif: RegExp) => lieux.find((e) => motif.test(JSON.stringify(e)))?.ligne;
+  const ligneDe = (motif: RegExp) => {
+    const lieu = lieux.find((e) => motif.test(JSON.stringify(e)));
+    return lieu ? ligneDansLieu(lieu, motif) ?? lieu.ligne : undefined;
+  };
   const fond = ligneDe(/"declencheur":"arrierePlan"/);
   if (fond !== undefined) diagnostics.push({ gravite: 'erreur', ligne: fond, message: "« en arriere plan : » n'existe pas sur le web : une page fermée ne peut pas être réveillée par le navigateur. Compilez avec --cible apple, ou faites ce travail sur le serveur avec une tâche planifiée." });
   const commande = ligneDe(/"declencheur":"commandeMenu"/);
@@ -56,13 +79,16 @@ export function verifierAppareilPourLaCible(application: Application, cible: str
   if (cible === 'web') return [...sansWeb, ...verifierPourLeNavigateur(application)];
   const diagnostics: Diagnostic[] = [...sansWeb];
   const lieux = [...application.ecrans, ...application.composants, ...[application.disposition?.entete?.ecran, application.disposition?.pied?.ecran, application.ouverture?.ecran].flatMap((e) => (e ? [e] : []))];
-  for (const { motif, nom, android, windows } of CONSTRUCTIONS) {
+  for (const { motif, nom, android, windows, web } of CONSTRUCTIONS) {
     if (android && cible === 'android') continue;
     if (windows && cible === 'windows') continue;
     const lieu = lieux.find((e) => motif.test(JSON.stringify(e)));
     const partage = application.partages.find((p) => motif.test(JSON.stringify(p)));
-    const ligne = lieu?.ligne ?? partage?.ligne;
-    if (ligne !== undefined) diagnostics.push({ gravite: 'erreur', ligne, message: windows ? `${nom} n'est disponible que sur les cibles Apple, Android et Windows pour l'instant : compilez avec --cible apple, --cible android ou --cible windows (ici, --cible ${cible}).` : android ? `${nom} n'est disponible que sur les cibles Apple et Android pour l'instant : compilez avec --cible apple ou --cible android (ici, --cible ${cible}).` : `${nom} n'est disponible que sur la cible Apple pour l'instant : compilez avec --cible apple (ici, --cible ${cible}).` });
+    const ligne = lieu ? ligneDansLieu(lieu, motif) ?? lieu.ligne : partage ? ligneDansLieu(partage, motif) ?? partage.ligne : undefined;
+    const cibles = ['apple', ...(android ? ['android'] : []), ...(windows ? ['windows'] : []), ...(web ? ['web'] : [])];
+    const noms = cibles.map((c) => ({ apple: 'Apple', android: 'Android', windows: 'Windows', web: 'web' })[c]!);
+    const liste = (mots: string[]) => (mots.length > 1 ? `${mots.slice(0, -1).join(', ')} ou ${mots.at(-1)}` : mots[0]!);
+    if (ligne !== undefined) diagnostics.push({ gravite: 'erreur', ligne, message: cibles.length > 1 ? `${nom} n'est disponible que sur les cibles ${noms.slice(0, -1).join(', ')} et ${noms.at(-1)} pour l'instant : compilez avec ${liste(cibles.map((c) => `--cible ${c}`))} (ici, --cible ${cible}).` : `${nom} n'est disponible que sur la cible Apple pour l'instant : compilez avec --cible apple (ici, --cible ${cible}).` });
   }
   if (['desktop', 'statique'].includes(cible)) {
     const lieu = lieux.find((e) => /"type":"connexionApple"/.test(JSON.stringify(e)));

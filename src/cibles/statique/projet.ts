@@ -282,7 +282,8 @@ function texteDe(valeur: NonNullable<NonNullable<Application['ecrans'][number]['
  * de la page a son adresse, et chacune nomme les autres (xhtml:link) pour les moteurs de recherche.
  */
 export function planDuSite(application: Application, pagesFichiers: Map<string, string>, adresse: string, langues?: { premiere: string; autres: string[] }): string {
-  const pages = application.ecrans.filter((e) => e.apercu?.indexation !== false && e.nom !== 'introuvable');
+  // Une page à paramètre (« /plat/:id ») n'a pas d'adresse à elle seule : le plan du site ne la nomme pas.
+  const pages = application.ecrans.filter((e) => e.apercu?.indexation !== false && e.nom !== 'introuvable' && !pagesFichiers.get(e.nom)?.includes(':'));
   if (!langues || langues.autres.length === 0) {
     const adresses = pages.map((e) => `  <url><loc>${echapper(adresseDePage(adresse, pagesFichiers.get(e.nom)!))}</loc></url>\n`);
     return `<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n${adresses.join('')}</urlset>\n`;
@@ -490,8 +491,17 @@ export const LISTES_JS = `  // ─── Les listes ─────────�
 
   /** Retire la première valeur égale (« retirer … de … ») ; la liste reste telle quelle sinon. */
   function retirerPremier(liste, valeur) {
+    if (!Array.isArray(liste)) throw new TypeError('« retirer … de … » enlève une valeur d’une liste ; ce n’en est pas une.');
     const position = liste.indexOf(valeur);
     return position === -1 ? liste : [...liste.slice(0, position), ...liste.slice(position + 1)];
+  }
+
+  /** Le message d'une erreur, en français : un champ lu sur rien devient une phrase plutôt qu'une erreur JavaScript. */
+  function raisonHumalis(erreur) {
+    if (!(erreur instanceof Error)) return String(erreur);
+    const rien = erreur instanceof TypeError ? /of (?:null|undefined) \\(reading '([^']*)'\\)/.exec(erreur.message) : null;
+    if (rien) return \`« \${rien[1]} » ne se lit pas sur rien : la valeur est vide. Vérifiez-la avant avec « si … est different de rien : ».\`;
+    return erreur.message;
   }
 
   /** Pourquoi une position ne convient pas à une liste : elle est vide, ou va de 1 à sa taille. */
@@ -646,6 +656,7 @@ function humalisJs(
     'retirerPremier',
     ...NOMS_GENERALISTE,
     'elementHumalis',
+    'raisonHumalis',
     'avecElementHumalis',
     'changerElementHumalis',
     'copieHumalis',

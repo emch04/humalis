@@ -1514,7 +1514,7 @@ export function verifierPourLeWeb(application: Application): Diagnostic[] {
     .map((e) => ({
       gravite: 'erreur' as const,
       message:
-        "« memorisee en secret » n'existe pas sur le web : le navigateur n'a pas de coffre sûr pour garder un secret. La connexion passera par les packs Astratra (étape 3).",
+        "« memorisee en secret » n'existe pas sur le web : le navigateur n'a pas de coffre sûr pour garder un secret. Laissez-le au serveur (la connexion des comptes garde déjà sa session), ou compilez pour une application (Apple, Android, Windows, bureau), qui a un coffre.",
       ligne: e.ligne,
     }));
 }
@@ -2463,6 +2463,7 @@ export function grouper<T, C>(liste: T[], cle: (element: T) => C): { nom: C; ele
 
 export const OUTILS = `/** Retire la première valeur égale (« retirer … de … ») ; la liste reste telle quelle si elle ne la contient pas. */
 export function retirerPremier<T = any>(liste: T[], valeur: T | null | undefined): T[] {
+  if (!Array.isArray(liste)) throw new TypeError('« retirer … de … » enlève une valeur d’une liste ; ce n’en est pas une.');
   const position = liste.indexOf(valeur as T);
   return position === -1 ? liste : [...liste.slice(0, position), ...liste.slice(position + 1)];
 }

@@ -15,9 +15,11 @@ import { adresseAvecParametres } from '../web/lectures.js';
 import { GENERALISTE_JS } from '../web/generaliste.js';
 import { FORMAT_JS, TAILLE_JS, DATES_JS, FORMES_TEXTE_JS } from '../format.js';
 import type { Ecrivain } from '../web/ecrivain.js';
+import { APERCU_NOTE_JS, lieuNote } from '../commun/noter.js';
+import { chaine } from '../web/noms.js';
 
 /** Les actions qu'un programme sait faire aujourd'hui ; les autres (pages, serveur, appareil) sont refusées avec leur ligne. */
-const PERMISES = new Set<Action['type']>(['locale', 'affectation', 'ajout', 'retrait', 'si', 'selon', 'repetition', 'tantQue', 'repeter', 'arreter', 'passer', 'message', 'fichier', 'quitter', 'essayer', 'rendre', 'refus', 'attente', 'enMemeTemps', 'systeme', 'requete']);
+const PERMISES = new Set<Action['type']>(['locale', 'affectation', 'ajout', 'retrait', 'si', 'selon', 'repetition', 'tantQue', 'repeter', 'arreter', 'passer', 'message', 'fichier', 'quitter', 'essayer', 'rendre', 'refus', 'attente', 'enMemeTemps', 'systeme', 'requete', 'note']);
 
 /** Le nom du programme lui-même, en Humalis (« programme_humalis ») ; dans le code produit, nomJs l'écrit programmeHumalis. */
 const PRINCIPAL = 'programme_humalis';
@@ -49,6 +51,36 @@ export function verifierPourLeProgramme(application: Application): Diagnostic[] 
 
 /** Les outils des fichiers, des requêtes, du système et de « quitter » : ils disent l'erreur en français. */
 const PROGRAMME_JS = `// ─── Le terminal, les fichiers, quitter ──────────────────────────────────
+
+${APERCU_NOTE_JS}
+/** « noter … » : la sortie d'erreur, avec la ligne Humalis ; rien quand NODE_ENV vaut production. */
+function noterHumalis(lieu, valeurs) {
+  if (process.env.NODE_ENV === 'production') return;
+  console.error(texteNote(lieu, valeurs));
+}
+
+/** La ligne du fichier Humalis où une erreur est née : par la pile (node --enable-source-maps), sinon par la carte .map. */
+async function ligneHumalis(erreur) {
+  const pile = erreur instanceof Error ? String(erreur.stack ?? '') : '';
+  const directe = /\\.humalis:(\\d+):\\d+/.exec(pile);
+  if (directe) return Number(directe[1]);
+  try {
+    const { SourceMap } = await import('node:module');
+    const { fileURLToPath } = await import('node:url');
+    const ici = fileURLToPath(import.meta.url);
+    const carte = new SourceMap(JSON.parse(readFileSync(ici + '.map', 'utf8')));
+    const nom = ici.split(/[\\\\/]/).pop();
+    for (const ligne of pile.split('\\n')) {
+      const position = ligne.includes(nom) ? /:(\\d+):(\\d+)\\)?\\s*$/.exec(ligne) : null;
+      if (!position) continue;
+      const trouve = carte.findEntry(Number(position[1]) - 1, Number(position[2]) - 1);
+      if (trouve && trouve.originalSource) return trouve.originalLine + 1;
+    }
+  } catch {
+    // Pas de carte à côté du programme : le message suffit.
+  }
+  return undefined;
+}
 
 /** « envoyer requete vers "https://…" » : la réponse en JSON (ou en texte), une erreur en français sinon. */
 async function requeteHumalis(methode, adresse, corps) {
@@ -193,6 +225,13 @@ class GenerateurProgramme extends GenerateurPage {
     const x = (v: Parameters<typeof expressionJs>[0]) => expressionJs(v, this.contexte);
     for (const action of actions) {
       switch (action.type) {
+        case 'note': {
+          // « noter … » : la sortie d'erreur, avec la ligne Humalis ; rien quand NODE_ENV vaut production.
+          e.repere(action.ligne);
+          const valeurs = action.valeurs.map((v) => `[${chaine(v.libelle)}, ${x(v.valeur)}${v.titre ? ', true' : ''}]`);
+          e.ligne(`noterHumalis(${chaine(lieuNote(action.ligne))}, [${valeurs.join(', ')}]);`);
+          break;
+        }
         case 'message':
           // « afficher "…" » : une ligne dans le terminal ; « afficher erreur "…" » : sur la sortie d'erreur.
           e.repere(action.ligne);
@@ -273,7 +312,8 @@ try {
   if (erreur instanceof QuitterHumalis) {
     process.exitCode = erreur.code;
   } else {
-    console.error(\`Erreur : \${erreur instanceof Error ? erreur.message : erreur}\`);
+    const ligne = await ligneHumalis(erreur);
+    console.error(\`Erreur\${ligne ? \`, ligne \${ligne}\` : ''} : \${raisonHumalis(erreur)}\`);
     process.exitCode = 1;
   }
 }
@@ -286,8 +326,8 @@ Un programme en ligne de commande, produit par Humalis depuis \`${options.source
 node programme.mjs premier-argument deuxieme-argument
 \`\`\`
 
-Il ne dépend que de Node (24 ou plus récent) : pas de \`npm install\`. Avec \`node --enable-source-maps programme.mjs\`,
-une erreur montre sa ligne dans \`${options.source}\`.
+Il ne dépend que de Node (24 ou plus récent) : pas de \`npm install\`. Une erreur montre sa ligne dans
+\`${options.source}\`, tant que \`programme.mjs.map\` reste à côté du programme.
 
 Le code de sortie est celui de \`quitter avec le code …\`, 0 quand le programme va jusqu'au bout, et 1 quand une
 erreur l'arrête (le message est écrit sur la sortie d'erreur).
@@ -326,7 +366,7 @@ function verifierHumalis(essai, ligne, calcul, attendu, refus) {
   try {
     obtenu = calcul();
   } catch (erreur) {
-    const raison = erreur instanceof Error ? erreur.message : String(erreur);
+    const raison = raisonHumalis(erreur);
     if (refus === undefined) return ecrire(false, \`erreur : \${raison}\`);
     return raison.includes(refus) ? ecrire(true, \`refuse « \${refus} »\`) : ecrire(false, \`le refus attendu contient « \${refus} », le message est « \${raison} »\`);
   }

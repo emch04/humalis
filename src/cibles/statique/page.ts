@@ -949,7 +949,7 @@ ${prise}${code}}
             e.indenter(() => {
               const relance = this.erreursARelancer();
               if (relance) e.ligne(`if (${relance}) throw erreur;`);
-              e.ligne(`const raison = erreur instanceof Error ? erreur.message : String(erreur);`);
+              e.ligne(`const raison = raisonHumalis(erreur);`);
               this.ecrireActions(e, action.siErreur, new Set([...locales, 'raison']), modifiees);
             });
             e.ligne('}');
@@ -1983,6 +1983,7 @@ const OUTILS_PAGE = [
   'retirerPremier',
   ...NOMS_GENERALISTE,
   'elementHumalis',
+  'raisonHumalis',
   'avecElementHumalis',
   'changerElementHumalis',
   'copieHumalis',

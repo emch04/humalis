@@ -619,6 +619,11 @@ function lireLesInstructions(tokens: Token[]): Programme {
   if (enTete.length > 0) {
     for (const lieu of [...pages, ...composants, ...(entete ? [entete] : []), ...(pied ? [pied] : []), ...(ouverture ? [ouverture] : [])]) lieu.corps.unshift(...enTete.map((c) => ({ ...c })));
   }
+  // Les constantes valent aussi dans les fonctions et dans « programme : » : chacun reçoit celles qu'il lit.
+  if (constantes.length > 0) {
+    for (const f of fonctions) f.corps.unshift(...constantesLues(constantes, f.corps, f.parametres.map((p) => p.nom)));
+    if (programmePrincipal) programmePrincipal.corps.unshift(...constantesLues(constantes, programmePrincipal.corps, []));
+  }
   for (const lieu of [...pages, ...composants, ...(entete ? [entete] : []), ...(pied ? [pied] : []), ...(ouverture ? [ouverture] : [])]) lieu.corps = selonEnConditions(lieu.corps);
   // Les onglets donnent un menu aux cibles sans barre d'onglets : c'est aussi la barre latérale du Mac.
   if (ongletsApplication) {
@@ -2505,6 +2510,19 @@ export function analyserInstruction(flux: FluxTokens): Instruction {
   if (token.type === 'IDENTIFIANT' && entreePrevue(token.valeur)) {
     throw new ErreurSyntaxique(messageMotPrevu(token), token.ligne);
   }
+  // « afficher tangente de 1 » : la ligne précédente s'est arrêtée sur un mot inconnu, et « 1 » reste seul. On nomme
+  // le mot inconnu plutôt que ce qui le suit.
+  const avant = flux.marque().position > 0 ? flux.regarder(-1) : undefined;
+  if (avant && avant.ligne === token.ligne && !['FIN_LIGNE', 'INDENT', 'DEDENT'].includes(avant.type)) {
+    const lu = (t: Token) => (t.type === 'CHAINE' ? `"${t.valeur}"` : t.original ?? t.valeur);
+    const liaison = flux.liaisonAvant();
+    throw new ErreurSyntaxique(
+      avant.type === 'IDENTIFIANT'
+        ? `« ${lu(avant)}${liaison ? ` ${liaison.original ?? liaison.valeur}` : ''} … » ne se lit pas : « ${avant.valeur} » n'est pas une opération de Humalis (une opération s'écrit comme « racine de 9 »).${avant.valeur.length > 2 ? proposerNom(avant.valeur, formesConnues()) : ''}`
+        : `« ${lu(token)} » est de trop sur cette ligne, après « ${lu(avant)} ».`,
+      token.ligne,
+    );
+  }
   throw new ErreurSyntaxique(
     `instruction inconnue : « ${token.valeur || token.type} »${token.type === 'IDENTIFIANT' && token.valeur.length > 2 ? proposerNom(token.valeur, formesConnues()) : ''}`,
     token.ligne,
@@ -2521,6 +2539,20 @@ function analyserUsageComposant(flux: FluxTokens): UsageComposant {
     } while (flux.accepter('MOT_CLE', 'et'));
   }
   return { type: 'Composant', nom: debut.valeur, proprietes, ligne: debut.ligne };
+}
+
+/**
+ * Les constantes du haut du fichier qu'un corps lit (directement ou par une autre constante), dans leur ordre
+ * d'écriture. Une valeur reçue du même nom cache la constante.
+ */
+function constantesLues(constantes: DeclarationVariable[], corps: Instruction[], caches: string[]): DeclarationVariable[] {
+  const lit = (valeur: unknown, nom: string) => new RegExp(`(?<![\\p{L}\\p{N}_])${nom.replace(/[.*+?^${}()|[\]\\]/gu, '\\$&')}(?![\\p{L}\\p{N}_])`, 'u').test(JSON.stringify(valeur));
+  const voulues = new Set(constantes.filter((c) => !caches.includes(c.nom) && lit(corps, c.nom)).map((c) => c.nom));
+  for (let i = constantes.length - 1; i >= 0; i--) {
+    if (!voulues.has(constantes[i].nom)) continue;
+    for (const autre of constantes.slice(0, i)) if (!caches.includes(autre.nom) && lit(constantes[i].valeur, autre.nom)) voulues.add(autre.nom);
+  }
+  return constantes.filter((c) => voulues.has(c.nom)).map((c) => ({ ...c }));
 }
 
 /** « constante nom = … » : le mot, un nom, puis « = ». */
@@ -3372,8 +3404,14 @@ function comparaisonSuit(flux: FluxTokens, decalage: number): boolean {
       if (profondeur === 0) return false;
       profondeur--;
     } else if (profondeur === 0 && finDeCondition(token)) return false;
-    else if (motDeComparaison(token)) return true;
+    else if (motDeComparaison(token) || comparaisonDeMots(flux, i)) return true;
   }
+}
+
+/** « d a la cle "x" », « t correspond au motif "…" » : des comparaisons sans « est » (les petits mots sont sautés). */
+function comparaisonDeMots(flux: FluxTokens, i: number): boolean {
+  const token = flux.regarder(i);
+  return (estLeMot(token, 'cle') && ['la', 'a'].includes(flux.liaisonA(i)?.valeur ?? '')) || (estLeMot(token, 'correspond') && estLeMot(flux.regarder(i + 1), 'motif'));
 }
 
 /**
@@ -3391,12 +3429,24 @@ function groupeDeComparaisons(flux: FluxTokens): boolean {
     else if (token.type === 'PONCTUATION' && token.valeur === ')') {
       profondeur--;
       if (profondeur === 0) return compare && !motDeComparaison(flux.regarder(i + 1));
-    } else if (motDeComparaison(token)) compare = true;
+    } else if (motDeComparaison(token) || comparaisonDeMots(flux, i)) compare = true;
   }
 }
 
 /** Une comparaison, ou des comparaisons regroupées entre parenthèses. */
 function analyserTermeDeTest(flux: FluxTokens): Test {
+  // « si non (a contient q ou b contient q) : » : le contraire d'un groupe de comparaisons.
+  if (estLeMot(flux.actuel(), 'non') && flux.regarder(1).type === 'PONCTUATION' && flux.regarder(1).valeur === '(') {
+    const marque = flux.marque();
+    flux.avancer();
+    if (groupeDeComparaisons(flux)) {
+      flux.avancer();
+      const groupe = analyserTestCombine(flux);
+      flux.attendre('PONCTUATION', ')', 'une parenthèse fermante )');
+      return nierTest(groupe);
+    }
+    flux.revenir(marque);
+  }
   if (!groupeDeComparaisons(flux)) return analyserComparaison(flux);
   flux.avancer();
   const test = analyserTestCombine(flux);
@@ -3549,6 +3599,12 @@ const CONTRAIRES: Partial<Record<Comparaison['operateur'], Comparaison['operateu
 };
 
 /** Le contraire d'une comparaison : l'opérateur contraire s'il existe, sinon une négation. */
+/** Le contraire d'un test : « non (a et b) » vaut « non a ou non b ». */
+function nierTest(test: Test): Test {
+  if (test.type === 'Comparaison') return nier(test);
+  return { ...test, operateur: test.operateur === 'et' ? 'ou' : 'et', gauche: nierTest(test.gauche), droite: nierTest(test.droite) };
+}
+
 function nier(comparaison: Comparaison): Comparaison {
   const contraire = CONTRAIRES[comparaison.operateur];
   return contraire ? { ...comparaison, operateur: contraire } : { ...comparaison, negation: true };
@@ -4424,13 +4480,22 @@ function analyserListe(flux: FluxTokens): Expression {
   const debut = flux.avancer();
   const elements: Expression[] = [];
 
+  // « [3,1,2] » se lit [3,1 ; 2] : une virgule collée entre deux chiffres fait un nombre à virgule. On le note pour
+  // que l'analyse prévienne, quand la liste sépare aussi ses éléments par des virgules collées.
+  let decimale = false;
+  let colleeSeparatrice = false;
   if (!flux.verifier('PONCTUATION', ']')) {
+    if (flux.actuel().type === 'NOMBRE' && flux.actuel().valeur.includes('.')) decimale = true;
     elements.push(analyserExpression(flux));
-    while (flux.accepter('PONCTUATION', ',')) {
+    while (flux.verifier('PONCTUATION', ',')) {
+      const virgule = flux.avancer();
+      const suivant = flux.actuel();
+      if (suivant.ligne === virgule.ligne && suivant.colonne === virgule.colonne + 1) colleeSeparatrice = true;
+      if (suivant.type === 'NOMBRE' && suivant.valeur.includes('.')) decimale = true;
       elements.push(analyserExpression(flux));
     }
   }
 
   flux.attendre('PONCTUATION', ']', 'un crochet fermant ] pour la liste');
-  return { type: 'Liste', elements, ligne: debut.ligne };
+  return { type: 'Liste', elements, ligne: debut.ligne, ...(decimale && colleeSeparatrice ? { virgulesCollees: true } : {}) };
 }

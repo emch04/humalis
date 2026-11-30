@@ -2250,6 +2250,8 @@ export interface LitteralListe {
   type: 'Liste';
   elements: Expression[];
   ligne: number;
+  /** « [3,1,2] » : un nombre à virgule et des virgules collées ; l'analyse prévient (on voulait sans doute [3, 1, 2]). */
+  virgulesCollees?: true;
 }
 
 export interface ReferenceVariable {

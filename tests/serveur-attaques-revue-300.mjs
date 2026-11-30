@@ -78,10 +78,11 @@ const json = { 'content-type': 'application/json' };
 const r = {};
 try {
   for (const nom of Object.keys(ports)) {
-    for (let i = 0; i < 120; i++) {
+    // Jusqu'à une minute : quand beaucoup d'essais tournent ensemble, un serveur met plus de temps à démarrer.
+    for (let i = 0; i < 400; i++) {
       if (await fetch(url(nom, '/sante')).then((x) => x.ok, () => false)) break;
       await pause(150);
-      if (i === 119) throw new Error(nom + ' ne démarre pas :\n' + journaux[nom]);
+      if (i === 399) throw new Error(nom + ' ne démarre pas :\n' + journaux[nom]);
     }
   }
   const connecter = async () => (await (await fetch(url('comptes', '/auth/login'), { method: 'POST', headers: json, body: JSON.stringify({ email: 'admin@essai.test', password: MOT_DE_PASSE }) })).json()).data.token;

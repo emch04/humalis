@@ -535,6 +535,22 @@ Depuis l'émulateur, l'ordinateur s'appelle \`10.0.2.2\` : un serveur Humalis la
 \`http://localhost:3000\` est appelé à \`http://10.0.2.2:3000\`. Sur un vrai téléphone,
 compilez avec \`--serveur https://…\`.
 
+## Publier
+
+La version et son numéro se donnent à la construction ; la clé de publication vient de l'environnement,
+jamais de ce dossier :
+
+\`\`\`sh
+export HUMALIS_ANDROID_CLE=/chemin/vers/publication.jks
+export HUMALIS_ANDROID_CLE_MOT_DE_PASSE=…
+export HUMALIS_ANDROID_CLE_ALIAS=publication
+gradle bundleRelease -Phumalis.version=1.2.0 -Phumalis.numero=12
+\`\`\`
+
+Le fichier signé est \`app/build/outputs/bundle/release/app-release.aab\`, à déposer sur la Play Console.
+Sans \`HUMALIS_ANDROID_CLE\`, la construction « release » n'est pas signée. Chaque publication demande un numéro
+plus grand que la précédente.
+
 ## Déboguer
 
 Avec l'extension Humalis d'Android Studio, ouvrez aussi le fichier Humalis (File › Open),

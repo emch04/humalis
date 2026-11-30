@@ -925,6 +925,9 @@ export const CODES_DES_GABARITS: readonly (readonly [string, string])[] = [
   ["un fichier ne déclare qu'un paquet («…», ligne 0).", "HUM-0939"],
   ["le paquet «…» est introuvable (cherché dans paquets/dates-fr/ et node_modules/dates-fr/, fichier paquet.humalis). Pour en créer un : humalis paquet nouveau dates-fr.", "HUM-0940"],
   ["le test «…» compare un nombre à un texte : la valeur attendue est de la même sorte.", "HUM-0941"],
+  ["«…» est un dictionnaire ; on ne peut ajouter ou retirer que dans une liste. Pour une clé, écrivez : changer valeur de \"…\" dans d par …", "HUM-0942"],
+  ["«…» ne se lit pas : «…» n'est pas une opération de Humalis (une opération s'écrit comme «…»).", "HUM-0943"],
+  ["dans cette liste, une virgule collée entre deux chiffres fait un nombre à virgule : [0,0] contient 0 et 0. Pour des nombres séparés, mettez une espace après chaque virgule : [0, 0, 0].", "HUM-0944"],
 ];
 
 export const CODES_DES_MOTIFS: readonly (readonly [string, string])[] = [
@@ -940,12 +943,14 @@ export const CODES_DES_MOTIFS: readonly (readonly [string, string])[] = [
   ["se règle sur un bloc, une ligne, une colonne, une grille ou une section", "HUM-0816"],
   ["l’adresse des tuiles commence par https:// et contient {z}, {x} et {y}", "HUM-0333"],
   ["demande une route du serveur avec : connecte peut supprimer son compte", "HUM-0416"],
+  ["est un dictionnaire ; on ne peut ajouter ou retirer que dans une liste", "HUM-0942"],
   ["« notes » est une liste de nombres ; on ne peut pas y mettre un texte", "HUM-0881"],
   ["n'est pas déclarée : écrivez en haut du fichier « activite en direct", "HUM-0648"],
   ["« se connecter par cle d'acces » ne s'utilise que dans un événement", "HUM-0077"],
   ["le cumul est un nombre (depuis …), mais la fonction rend un booléen", "HUM-0917"],
   ["attend une position en nombre (changer element 1 de notes par …)", "HUM-0879"],
   ["n'existe pas dans le serveur : une donnée locale se synchronise", "HUM-0652"],
+  ["une virgule collée entre deux chiffres fait un nombre à virgule", "HUM-0944"],
   ["« changer le mot de passe » ne s'utilise que dans un événement", "HUM-0077"],
   ["le bloc « traductions » demande d'abord un bloc « langues : »", "HUM-0615"],
   ["est déjà celle du serveur « comptes » : une donnée appartient", "HUM-0723"],
@@ -1341,6 +1346,7 @@ export const CODES_DES_MOTIFS: readonly (readonly [string, string])[] = [
   ["un compte n’a pas de champ fichier", "HUM-0828"],
   ["a des champs : on l'écrit avec eux", "HUM-0932"],
   ["un fichier ne déclare qu'un paquet", "HUM-0939"],
+  ["n'est pas une opération de Humalis", "HUM-0943"],
   ["après la largeur, il faut « par »", "HUM-0119"],
   ["écrivez « tampon » ou « tampons »", "HUM-0153"],
   ["le champ « nom » est déjà déclaré", "HUM-0174"],
