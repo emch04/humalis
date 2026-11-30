@@ -253,6 +253,19 @@ HValeur h_compteur(double n);
 HValeur h_logarithme(HValeur v);
 HValeur h_pi(void);
 
+/* ─── Les fonctions C appelées depuis Humalis (« utiliser bibliotheque ») ── */
+
+double h_c_double(HValeur v, const char *ou);
+int h_c_int(HValeur v, const char *ou);
+const char *h_c_texte(HValeur v, const char *ou);
+bool h_c_booleen(HValeur v, const char *ou);
+/** Le texte rendu par une fonction C : recopié (NULL donne rien). */
+HValeur h_depuis_c_texte(const char *texte);
+/** Les bornes de « pour chaque n de a a b » : floor(Number(x)). */
+double h_plancher(HValeur v);
+HValeur h_non_nombre(void);
+HValeur h_infini(int signe);
+
 /* ─── Les dates ───────────────────────────────────────────────────────── */
 
 HValeur h_date_du_jour(void);

@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 import { genererProgramme, verifierPourLeProgramme } from './cibles/programme/projet.js';
-import { genererProgrammeC, verifierPourC } from './cibles/c/projet.js';
+import { genererProgrammeC, verifierPourC, bibliothequesC, verifierBibliothequesHorsC, OPTIONS_WASM, LANCER_WASM } from './cibles/c/projet.js';
 import { lireDossiersMedias, mediasLocaux, type InfoMedia } from './ri/medias.js';
 import { dimensionsImage } from './image/entete.js';
 import { execFileSync, spawnSync } from 'node:child_process';
@@ -64,7 +64,7 @@ const AIDE = `Utilisation :
   humalis compile <fichier.humalis> --cible windows --sortie <dossier> [--serveur https://…] [--identifiant dev.exemple.app]
   humalis compile <fichier.humalis> --cible serveur --sortie <dossier> [--service <nom>]
   humalis compile <fichier.humalis> --cible programme --sortie <dossier>
-  humalis compile <fichier.humalis> --cible c --sortie <dossier> [--sans-construire]
+  humalis compile <fichier.humalis> --cible c --sortie <dossier> [--sans-construire] [--wasm]
   humalis compile <fichier.humalis> --cible web [--moteur humalis|react] --sortie <dossier> [--adresse https://…] [--lire-serveur https://…]
   humalis compile <fichier.humalis> --cible statique --sortie <dossier> [--adresse https://…]
   humalis packs [--verifier <dossier>]
@@ -302,6 +302,16 @@ function compile(arguments_: string[]): number | Promise<number> {
   // « quand la vue web … change d'adresse » : un cadre de navigateur ne le permet pas (web, statique, bureau).
   afficherDiagnostics(verifierVueWebPourLaCible(application, cible));
 
+  // « utiliser bibliotheque » : des fonctions C, que seule la cible C sait appeler.
+  if (cible !== 'c') {
+    const horsC = verifierBibliothequesHorsC(application, cible);
+    afficherDiagnostics(horsC);
+    if (horsC.length > 0) {
+      console.error('\nLe programme ne peut pas être produit pour cette cible : rien n\'a été écrit.');
+      return 1;
+    }
+  }
+
   // Les tuiles d'une carte viennent d'un fournisseur qui reçoit l'adresse IP des visiteurs : dit une fois.
   if (cible === 'web' || cible === 'statique' || cible === 'desktop' || cible === 'android' || cible === 'windows') afficherDiagnostics(prevenirDesTuiles(application));
 
@@ -323,7 +333,7 @@ function compile(arguments_: string[]): number | Promise<number> {
   }
 
   if (cible === 'programme') return compileProgramme(application, chemin, sortie);
-  if (cible === 'c') return compileC(application, chemin, sortie, arguments_.includes('--sans-construire'));
+  if (cible === 'c') return compileC(application, chemin, sortie, arguments_.includes('--sans-construire'), arguments_.includes('--wasm'));
   if (cible === 'serveur') return compileServeur(application, chemin, sortie, option(arguments_, 'service'));
   if (cible === 'statique') return compileStatique(application, chemin, sortie, option(arguments_, 'adresse'));
   if (cible === 'desktop') return compileDesktop(application, chemin, sortie, option(arguments_, 'serveur'), option(arguments_, 'moteur') ?? moteurDuProjet(chemin));
@@ -987,7 +997,7 @@ function compileProgramme(application: Application, chemin: string, sortie: stri
  * « --cible c » : le bloc « programme : », en un programme C (programme.c et l'exécution humalis.c), puis compilé par
  * le compilateur C de la machine (cc, ou celui de la variable CC) ; « --sans-construire » n'écrit que le code.
  */
-function compileC(application: Application, chemin: string, sortie: string, sansConstruire: boolean): number {
+function compileC(application: Application, chemin: string, sortie: string, sansConstruire: boolean, wasm: boolean): number {
   const refus = verifierPourC(application, basename(chemin));
   afficherDiagnostics(refus);
   if (refus.some((d) => d.gravite === 'erreur')) {
@@ -996,25 +1006,33 @@ function compileC(application: Application, chemin: string, sortie: string, sans
   }
   const nom = basename(chemin).replace(/\.humalis$/, '');
   const fichiers = genererProgrammeC(application, { nom, source: basename(chemin) });
+  if (wasm) fichiers.set('lancer.mjs', LANCER_WASM);
   ecrire(sortie, fichiers);
   if (aBlanc) return 0;
   console.error(`Programme C écrit dans « ${sortie} » (${fichiers.size} fichiers).`);
   if (sansConstruire) {
-    console.error(`Pour le construire : cd ${sortie} && make`);
+    console.error(`Pour le construire : cd ${sortie} && make${wasm ? ' wasm' : ''}`);
     return 0;
   }
-  const compilateur = process.env.CC || 'cc';
-  const executable = process.platform === 'win32' ? 'programme.exe' : 'programme';
-  const fini = spawnSync(compilateur, ['-O2', '-std=c11', '-o', executable, 'programme.c', 'humalis.c', '-lm'], { cwd: sortie, encoding: 'utf8' });
+  const liens = bibliothequesC(application).map((b) => `-l${b}`);
+  // « --wasm » : clang de wasi-sdk (WASI_SDK_PATH, sinon /opt/wasi-sdk), lancé ensuite par Node (lancer.mjs).
+  const wasiSdk = process.env.WASI_SDK_PATH || '/opt/wasi-sdk';
+  const compilateur = wasm ? join(wasiSdk, 'bin', 'clang') : process.env.CC || 'cc';
+  const executable = wasm ? 'programme.wasm' : process.platform === 'win32' ? 'programme.exe' : 'programme';
+  const options = wasm ? ['--target=wasm32-wasip1', ...OPTIONS_WASM] : ['-O2', '-std=c11'];
+  const fini = spawnSync(compilateur, [...options, '-o', executable, 'programme.c', 'humalis.c', ...liens, ...(wasm ? ['-lsetjmp'] : [])], { cwd: sortie, encoding: 'utf8' });
   if (fini.error) {
-    console.error(`Le compilateur C « ${compilateur} » est introuvable : le code est écrit ; construisez-le avec make dans « ${sortie} », ou donnez le compilateur avec la variable CC.`);
+    console.error(wasm
+      ? `wasi-sdk est introuvable (${compilateur}) : le code est écrit. Donnez son dossier avec la variable WASI_SDK_PATH, ou construisez avec make wasm dans « ${sortie} ».`
+      : `Le compilateur C « ${compilateur} » est introuvable : le code est écrit ; construisez-le avec make dans « ${sortie} », ou donnez le compilateur avec la variable CC.`);
     return 1;
   }
   if (fini.status !== 0) {
-    console.error(`${fini.stderr}\nLe compilateur C a refusé le code produit : c'est un défaut de Humalis, pas de votre programme.`);
+    const lien = /undefined (symbol|reference)|library not found|cannot find -l|unable to find library/i.test(fini.stderr);
+    console.error(`${fini.stderr}\n${lien ? 'L\'éditeur de liens ne trouve pas une fonction ou une bibliothèque de « utiliser bibliotheque » : vérifiez son nom et celui de la fonction après « depuis ».' : 'Le compilateur C a refusé le code produit : c\'est un défaut de Humalis, pas de votre programme.'}`);
     return 1;
   }
-  console.error(`Pour le lancer : ${join(sortie, executable)}`);
+  console.error(`Pour le lancer : ${wasm ? `node ${join(sortie, 'lancer.mjs')}` : join(sortie, executable)}`);
   return 0;
 }
 

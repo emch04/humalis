@@ -80,8 +80,8 @@ export function chaineC(texte: string): string {
 /** Un nombre écrit dans le programme : un entier tant qu'il l'est, sinon un double exact. */
 function nombreC(n: number): string {
   if (Number.isInteger(n) && Math.abs(n) < 2 ** 53) return `h_entier(${n})`;
-  if (Number.isNaN(n)) return 'h_nombre(NAN)';
-  if (!Number.isFinite(n)) return n > 0 ? 'h_nombre(HUGE_VAL)' : 'h_nombre(-HUGE_VAL)';
+  if (Number.isNaN(n)) return 'h_non_nombre()';
+  if (!Number.isFinite(n)) return n > 0 ? 'h_infini(1)' : 'h_infini(-1)';
   const ecrit = String(n);
   return `h_nombre(${/[.e]/.test(ecrit) ? ecrit : `${ecrit}.0`})`;
 }
@@ -218,8 +218,12 @@ class GenerateurC {
   private readonly nomsFonctions = new Map<string, string>();
   private readonly fonctions = new Map<string, FonctionRI>();
 
+  /** Les déclarations des fonctions C appelées (« utiliser bibliotheque ») : extern double cbrt(double); */
+  private readonly externes = new Set<string>();
+
   constructor(private readonly application: Application, private readonly source: string) {
-    const pris = new Set<string>();
+    // Un nom de fonction C appelée ne peut pas nommer une fonction du programme (« fonction cbrt … depuis "cbrt" »).
+    const pris = new Set<string>(application.fonctions.flatMap((f) => (f.externe ? [f.externe.symbole] : [])));
     for (const f of application.fonctions) {
       let base = simplifier(f.nom) || 'fonction';
       if (/^[0-9]/.test(base)) base = `f_${base}`;
@@ -715,7 +719,7 @@ ${tete.join('\n')}${tete.length ? '\n' : ''}  return ${condition};
         p.boucles.push(p.essais.length);
         if (a.liste.type === 'intervalle') {
           const i = p.nomLibre(`${a.variable}_i`);
-          const borne = (v: Valeur) => (v.type === 'nombre' && Number.isInteger(v.valeur) ? `${v.valeur}.0` : `floor(h_en_double(${x(v)}))`);
+          const borne = (v: Valeur) => (v.type === 'nombre' && Number.isInteger(v.valeur) ? `${v.valeur}.0` : `h_plancher(${x(v)})`);
           l.push(`${r}for (double ${i} = ${borne(a.liste.debut)}, ${i}_fin = ${borne(a.liste.fin)}; ${i} <= ${i}_fin; ${i}++) {`);
           p.dans(() => {
             const c = p.declarer(a.variable);
@@ -813,7 +817,40 @@ ${tete.join('\n')}${tete.length ? '\n' : ''}  return ${condition};
     return `${entete} {\n${tete.join('\n')}\n${l.join('\n')}${l.length ? '\n' : ''}${finale}\n}\n`;
   }
 
+  /** « fonction racine_cubique avec x (nombre) rend nombre depuis "cbrt" » : la fonction C, et son enveloppe Humalis. */
+  private fonctionExterne(f: FonctionRI): string {
+    const externe = f.externe!;
+    const c = this.nomsFonctions.get(f.nom)!;
+    const typeC = (t: TypeValeur) => (t.genre === 'nombre' ? (t.entier ? 'int' : 'double') : t.genre === 'texte' ? 'const char *' : 'bool');
+    const lire = (t: TypeValeur) => (t.genre === 'nombre' ? (t.entier ? 'h_c_int' : 'h_c_double') : t.genre === 'texte' ? 'h_c_texte' : 'h_c_booleen');
+    const retour = externe.rendVide ? 'void' : typeC(f.retour);
+    this.externes.add(`extern ${retour}${retour.endsWith('*') ? '' : ' '}${externe.symbole}(${f.parametres.map((q) => typeC(q.type)).join(', ') || 'void'});`);
+    const recus = f.parametres.map((q, i) => `h_c_${i}`);
+    const entete = `static HValeur ${c}(${recus.map((r) => `HValeur ${r}`).join(', ') || 'void'})`;
+    this.prototypes.push(`${entete};`);
+    // Une erreur de type montre la ligne de l'appel : h_ligne n'est pas changée ici.
+    const lignes = [`  HCadre cadre = h_ouvrir();`];
+    const noms = f.parametres.map((q, i) => {
+      const nom = `${simplifier(q.nom) || 'valeur'}_c`;
+      lignes.push(`  ${typeC(q.type)}${typeC(q.type).endsWith('*') ? '' : ' '}${nom} = ${lire(q.type)}(${recus[i]}, ${chaineC(`la fonction « ${f.nom} » (${q.nom})`)});`);
+      return nom;
+    });
+    const appel = `${externe.symbole}(${noms.join(', ')})`;
+    if (externe.rendVide) lignes.push(`  ${appel};`, '  return h_fermer(cadre, H_RIEN_V);');
+    else {
+      const t = f.retour;
+      const valeur = t.genre === 'nombre' ? (t.entier ? `h_entier(${appel})` : `h_nombre(${appel})`) : t.genre === 'texte' ? `h_depuis_c_texte(${appel})` : `h_booleen(${appel})`;
+      lignes.push(`  return h_fermer(cadre, ${valeur});`);
+    }
+    return `/* fonction ${f.nom} : « ${externe.symbole} » de la bibliothèque C « ${externe.bibliotheque} » (${this.source}, ligne ${ligneLocale(f.ligne)}) */
+${entete} {
+${lignes.join('\n')}
+}
+`;
+  }
+
   fonction(f: FonctionRI): string {
+    if (f.externe) return this.fonctionExterne(f);
     const p = new Portee(new Set(this.nomsFonctions.values()));
     const c = this.nomsFonctions.get(f.nom)!;
     const parametres = f.parametres.map((q) => {
@@ -846,9 +883,8 @@ ${tete.join('\n')}${tete.length ? '\n' : ''}  return ${condition};
  * valeur, h_changer(total, …) la change. h_vider(cadre) libère d'un coup les valeurs intermédiaires d'une instruction.
  */
 #include "humalis.h"
-#include <math.h>
 #include <stddef.h>
-
+${this.externes.size ? `\n/* ─── Les fonctions C appelées (« utiliser bibliotheque ») ──────────── */\n\n${[...this.externes].join('\n')}\n` : ''}
 /* ─── Les déclarations ─────────────────────────────────────────────── */
 
 ${this.prototypes.join('\n')}
@@ -865,6 +901,41 @@ int main(int argc, char **argv) {
 }
 `;
   }
+}
+
+/** Les options du WebAssembly : setjmp/longjmp par les exceptions de wasm, et 8 Mo de pile (64 Ko par défaut). */
+export const OPTIONS_WASM = ['-O2', '-std=c11', '-mllvm', '-wasm-enable-sjlj', '-Wl,-z,stack-size=8388608'];
+
+/** Lance programme.wasm avec Node (WASI) : les arguments, l'environnement, les fichiers et le code de sortie. */
+export const LANCER_WASM = `// Produit par Humalis : lance programme.wasm avec Node (WASI), sans autre outil.
+//   node lancer.mjs premier-argument deuxieme-argument
+// WASI est encore marqué « expérimental » dans Node : son avertissement est tu.
+process.removeAllListeners('warning');
+const { readFile } = await import('node:fs/promises');
+const { WASI } = await import('node:wasi');
+const wasi = new WASI({
+  version: 'preview1',
+  args: ['programme', ...process.argv.slice(2)],
+  // Le programme voit tout le disque, et part du dossier courant (PWD).
+  env: { ...process.env, PWD: process.cwd() },
+  preopens: { '/': '/' },
+  returnOnExit: true,
+});
+const module = await WebAssembly.compile(await readFile(new URL('./programme.wasm', import.meta.url)));
+const instance = await WebAssembly.instantiate(module, wasi.getImportObject());
+process.exitCode = wasi.start(instance);
+`;
+
+/** Les bibliothèques C à lier (-lm, puis celles de « utiliser bibliotheque »). */
+export function bibliothequesC(application: Application): string[] {
+  return [...new Set(['m', ...application.fonctions.flatMap((f) => (f.externe ? [f.externe.bibliotheque] : []))])];
+}
+
+/** « utiliser bibliotheque » sur une autre cible que C : refusé, avec la ligne de chaque fonction C. */
+export function verifierBibliothequesHorsC(application: Application, cible: string): Diagnostic[] {
+  return application.fonctions
+    .filter((f) => f.externe)
+    .map((f) => ({ gravite: 'erreur' as const, ligne: f.ligne, message: `la fonction « ${f.nom} » vient de la bibliothèque C « ${f.externe!.bibliotheque} » (${f.externe!.symbole}) : elle n'existe que dans la cible C. La cible ${cible} ne sait pas appeler du C ; compilez avec --cible c.` }));
 }
 
 /** Ce que la cible C ne sait pas encore faire : une erreur par endroit, avec sa ligne. Rien n'est écrit s'il y en a. */
@@ -892,17 +963,23 @@ export function genererProgrammeC(application: Application, options: { nom: stri
   const makefile = `# Produit par Humalis depuis ${options.source}.
 #   make            le programme (./programme)
 #   make verifier   avec AddressSanitizer et LeakSanitizer (fuites et accès hors des bornes)
+#   make wasm       en WebAssembly (programme.wasm, lancé par : node lancer.mjs), avec wasi-sdk (WASI_SDK_PATH)
 CC ?= cc
 CFLAGS ?= -O2 -std=c11 -Wall
+LDLIBS = ${bibliothequesC(application).map((b) => `-l${b}`).join(' ')}
+WASI_SDK_PATH ?= /opt/wasi-sdk
 
 programme: programme.c humalis.c humalis.h
-\t$(CC) $(CFLAGS) -o programme programme.c humalis.c -lm
+\t$(CC) $(CFLAGS) -o programme programme.c humalis.c $(LDLIBS)
 
 verifier: programme.c humalis.c humalis.h
-\t$(CC) -O1 -g -std=c11 -fsanitize=address,undefined -fno-omit-frame-pointer -o programme-verifie programme.c humalis.c -lm
+\t$(CC) -O1 -g -std=c11 -fsanitize=address,undefined -fno-omit-frame-pointer -o programme-verifie programme.c humalis.c $(LDLIBS)
+
+wasm: programme.c humalis.c humalis.h
+\t$(WASI_SDK_PATH)/bin/clang --target=wasm32-wasip1 ${OPTIONS_WASM.join(' ')} -o programme.wasm programme.c humalis.c $(LDLIBS) -lsetjmp
 
 clean:
-\trm -f programme programme-verifie
+\trm -f programme programme-verifie programme.wasm
 
 .PHONY: verifier clean
 `;

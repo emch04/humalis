@@ -5418,6 +5418,7 @@ texte "…" est absent` (a text is not shown).
 | `humalis developper` | runs the site and recompiles it on every save |
 | `humalis lancer <file>` | runs a file right away, in memory, with all its services, installing nothing |
 | `humalis compile <file> --cible programme --sortie <folder>` | builds a command-line program (`programme.mjs`) from the `programme :` block |
+| `humalis compile <file> --cible c --sortie <folder>` | the same program in C (`programme.c`), compiled by the machine's C compiler; `--wasm`: in WebAssembly; `--sans-construire`: the code only |
 | `humalis compile <file> --cible <target> --sortie <folder>` | generates a target's project |
 | `humalis compile <file> --cible web --composants <folder>` | generates React components to import elsewhere |
 | `humalis compile <file> --cible serveur --sortie <folder> --service <name>` | in a project in services, produces only that service |
@@ -5588,6 +5589,59 @@ programme :
     lancer la commande "git" avec ["status", "--short"] dans resultat
     afficher resultat.sortie
 ```
+
+### The same program in C
+
+`--cible c` writes the program as readable C, then compiles it with the machine's C compiler
+(`cc`, or the one in the `CC` variable):
+
+```sh
+humalis compile words.humalis --cible c --sortie words-c
+./words-c/programme text.txt
+```
+
+The folder holds `programme.c` (one C function per Humalis function), the runtime (`humalis.h`,
+`humalis.c`), a `Makefile` and a `LISEZMOI.md`. The program only depends on the C library. Its
+output, its error messages (with their Humalis line) and its exit code are those of
+`--cible programme`.
+
+There is no garbage collector: each value counts who holds it and goes as soon as nobody does; a
+list or a dictionary passed to a function is copied only if the function changes it; the
+intermediate values of a line are freed all at once at its end. `make verifier` builds the program
+with AddressSanitizer and UBSan. A `nombre entier` is a real 64-bit integer there.
+
+`--wasm` builds `programme.wasm` with [wasi-sdk](https://github.com/WebAssembly/wasi-sdk) (its
+folder in the `WASI_SDK_PATH` variable, otherwise `/opt/wasi-sdk`), and `lancer.mjs`, which runs it
+with Node, with no other tool:
+
+```sh
+humalis compile words.humalis --cible c --wasm --sortie words-wasm
+node words-wasm/lancer.mjs text.txt
+```
+
+A C program can also call a function from a C library. The `utiliser bibliotheque` block names the
+library; each function in it gets a Humalis name, its values with their type, what it returns, and
+its C name after `depuis`:
+
+```humalis
+utiliser bibliotheque "m" :
+    fonction racine_cubique avec x (nombre) rend nombre depuis "cbrt"
+    fonction angle avec y (nombre) et x (nombre) rend nombre depuis "atan2"
+
+programme :
+    afficher racine_cubique(27)
+    afficher angle(1, 1)
+```
+
+The types: `nombre` (double), `nombre entier` (int), `texte` (const char *), `booleen` (bool);
+without `rend`, the function returns nothing. The library is linked with `-l` followed by its name
+(`-lm` here). These functions only exist in the C target: the other targets refuse the program,
+with the line.
+
+The C target translates calculations, texts, lists, records and types with several forms,
+dictionaries and sets, functions passed as values, `essayer` and `refuser`, dates, files, `noter`,
+`attendre` and `quitter`. Requests, `en meme temps :`, `lancer la commande`, patterns and CSV are
+not written there yet: the compiler says so, with the line, and writes nothing.
 
 ---
 

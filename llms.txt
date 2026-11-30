@@ -1334,6 +1334,9 @@ serveur "boutique" :
 - HUM-0782 Le fichier Swift d’un composant introuvable : le fichier Swift du composant
 - HUM-0783 Le fichier Kotlin d’un composant introuvable : le fichier Kotlin du composant
 - HUM-0784 Le fichier C# d’un composant introuvable : le fichier C# du composant
+- HUM-0957 Une action pas encore traduite en C : n'existe pas encore dans la cible C
+- HUM-0958 La cible C sans bloc « programme : » : la cible C produit un programme depuis ce bloc
+- HUM-0959 Une fonction C sur une autre cible : elle n'existe que dans la cible C
 - HUM-0824 Une liste de fichiers : une liste de fichiers n’existe pas encore
 - HUM-0825 Deux champs fichier dans une donnée : a déjà un champ fichier
 - HUM-0826 Un champ fichier qui n’accepte rien de précis : ne dit pas ce qu’il accepte
@@ -1410,6 +1413,12 @@ serveur "boutique" :
 - HUM-0955 Retourner autre chose qu'une liste ou un texte : retourne une liste ou un texte
 - HUM-0956 Une version de paquet mal écrite : n'est pas une version
 - HUM-0944 Une liste écrite sans espaces après les virgules : une virgule collée entre deux chiffres fait un nombre à virgule
+- HUM-0960 Un nom de bibliothèque C mal écrit : n'est pas un nom de bibliothèque C
+- HUM-0961 Autre chose qu’une fonction dans « utiliser bibliotheque » : chaque ligne déclare une fonction C
+- HUM-0962 Un type qu’une fonction C ne connaît pas : une fonction C reçoit et rend un nombre, un nombre entier, un texte ou un booleen
+- HUM-0963 Une fonction C sans « depuis » : écrivez « depuis » puis le nom de la fonction en C
+- HUM-0964 Un nom de fonction C mal écrit : n'est pas un nom de fonction C
+- HUM-0965 Un bloc « utiliser bibliotheque » vide : déclare au moins une fonction
 - HUM-0893 Une parenthèse sans type : il manque le type de « n »
 - HUM-0894 Une liste sans son contenu : on écrit le contenu de la liste
 - HUM-0895 Un type sans champ : n'a aucun champ

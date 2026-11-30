@@ -122,6 +122,8 @@ export interface FonctionRI {
   /** « rend client ou rien » : la fonction peut rendre rien. */
   retourOuRien?: true;
   corps: Action[];
+  /** « utiliser bibliotheque "m" : fonction … depuis "cbrt" » : une fonction C (la cible C seulement) ; `rendVide` : sans « rend ». */
+  externe?: { bibliotheque: string; symbole: string; rendVide?: true };
   ligne: number;
 }
 

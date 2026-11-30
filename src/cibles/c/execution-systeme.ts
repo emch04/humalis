@@ -146,6 +146,7 @@ HValeur h_jour_de_la_semaine(HValeur date) {
 
 /* ─── Les fichiers et le système ──────────────────────────────────────── */
 
+#ifndef H_SANS_SYSTEME
 static const char *h_raison_fichier(int code) {
   switch (code) {
     case ENOENT: return "il n'existe pas";
@@ -155,6 +156,8 @@ static const char *h_raison_fichier(int code) {
     default: return strerror(code);
   }
 }
+
+#endif
 
 static const char *h_chemin(HValeur chemin) { return h_t(h_en_texte(chemin))->car; }
 
@@ -168,7 +171,7 @@ HValeur h_lire_fichier(HValeur chemin) {
   if (!f) h_erreur("« lire le fichier » : impossible de lire « %s » (%s).", c, h_raison_fichier(errno));
   HEcrit e;
   h_ecrit_debut(&e, 4096);
-  char tampon[65536];
+  char tampon[8192];
   size_t n;
   while ((n = fread(tampon, 1, sizeof tampon, f)) > 0) h_ecrit(&e, tampon, n);
   int erreur = ferror(f) ? errno : 0;

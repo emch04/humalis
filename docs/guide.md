@@ -5399,6 +5399,7 @@ Les autres étapes : `remplir champ "email" avec "…"`, `aller vers "panier"`,
 | `humalis compile <fichier> --cible <cible> --sortie <dossier>` | produit le projet d'une cible |
 | `humalis compile <fichier> --cible web --composants <dossier>` | produit des composants React à importer ailleurs |
 | `humalis compile <fichier> --cible programme --sortie <dossier>` | produit un programme en ligne de commande (`programme.mjs`), depuis le bloc `programme :` |
+| `humalis compile <fichier> --cible c --sortie <dossier>` | le même programme en C (`programme.c`), compilé par le compilateur C de la machine ; `--wasm` : en WebAssembly ; `--sans-construire` : le code seul |
 | `humalis compile <fichier> --cible serveur --sortie <dossier> --service <nom>` | dans un projet en services, ne produit que ce service |
 | `humalis verifier <fichier>` | affiche les erreurs et les avertissements |
 | `humalis verifier <fichier> --exigeant` | traite les avertissements d'accessibilité, de traduction et de publication comme des erreurs (avant une mise en ligne) |
@@ -5568,6 +5569,61 @@ programme :
     lancer la commande "git" avec ["status", "--short"] dans resultat
     afficher resultat.sortie
 ```
+
+### Le même programme en C
+
+`--cible c` écrit le programme en C lisible, puis le compile avec le compilateur C de la machine
+(`cc`, ou celui de la variable `CC`) :
+
+```sh
+humalis compile mots.humalis --cible c --sortie mots-c
+./mots-c/programme texte.txt
+```
+
+Le dossier contient `programme.c` (une fonction C par fonction Humalis), l'exécution (`humalis.h`,
+`humalis.c`), un `Makefile` et un `LISEZMOI.md`. Le programme ne dépend que de la bibliothèque C.
+La sortie, les messages d'erreur (avec leur ligne Humalis) et le code de sortie sont ceux de
+`--cible programme`.
+
+Il n'y a pas de ramasse-miettes : chaque valeur compte ceux qui la tiennent et part dès que plus
+personne ne la tient ; une liste ou un dictionnaire passé à une fonction n'est recopié que si la
+fonction le change ; les valeurs intermédiaires d'une ligne sont libérées d'un coup à sa fin.
+`make verifier` construit le programme avec AddressSanitizer et UBSan. Un `nombre entier` y est un
+vrai entier sur 64 bits.
+
+`--wasm` produit `programme.wasm` avec [wasi-sdk](https://github.com/WebAssembly/wasi-sdk) (son
+dossier dans la variable `WASI_SDK_PATH`, sinon `/opt/wasi-sdk`), et `lancer.mjs`, qui le lance
+avec Node, sans autre outil :
+
+```sh
+humalis compile mots.humalis --cible c --wasm --sortie mots-wasm
+node mots-wasm/lancer.mjs texte.txt
+```
+
+Un programme C appelle aussi une fonction d'une bibliothèque C. Le bloc `utiliser bibliotheque`
+nomme la bibliothèque ; chaque fonction y reçoit un nom Humalis, ses valeurs avec leur type, ce
+qu'elle rend, et son nom C après `depuis` :
+
+```humalis
+utiliser bibliotheque "m" :
+    fonction racine_cubique avec x (nombre) rend nombre depuis "cbrt"
+    fonction angle avec y (nombre) et x (nombre) rend nombre depuis "atan2"
+
+programme :
+    afficher racine_cubique(27)
+    afficher angle(1, 1)
+```
+
+Les types : `nombre` (double), `nombre entier` (int), `texte` (const char *), `booleen` (bool) ;
+sans `rend`, la fonction ne rend rien. La bibliothèque est liée avec `-l` suivi de son nom (`-lm`
+ici). Ces fonctions n'existent que dans la cible C : les autres cibles refusent le programme, avec
+la ligne.
+
+La cible C traduit le calcul, les textes, les listes, les fiches et les types à plusieurs formes,
+les dictionnaires et les ensembles, les fonctions passées comme valeurs, `essayer` et `refuser`,
+les dates, les fichiers, `noter`, `attendre` et `quitter`. Les requêtes, `en meme temps :`,
+`lancer la commande`, les motifs et le CSV ne s'y écrivent pas encore : le compilateur le dit, avec
+la ligne, et n'écrit rien.
 
 ---
 

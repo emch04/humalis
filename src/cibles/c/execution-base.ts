@@ -337,7 +337,7 @@ static HTexte *h_texte_nouveau(const char *octets, size_t n) {
 }
 
 static size_t h_hacher_pointeur(const void *p) {
-  uintptr_t x = (uintptr_t)p;
+  uint64_t x = (uint64_t)(uintptr_t)p;
   x ^= x >> 33;
   x *= 0xff51afd7ed558ccdULL;
   x ^= x >> 33;
@@ -403,6 +403,11 @@ int h_lancer(int argc, char **argv, void (*programme)(HValeur arguments)) {
   h_essai_entrer(&principal);
   int code = 0;
   if (setjmp(principal.saut) == 0) {
+#if defined(__wasi__) && !defined(H_SANS_SYSTEME)
+    /* En WebAssembly (WASI), le programme part du dossier où il est lancé (lancer.mjs le donne dans PWD). */
+    const char *ici = getenv("PWD");
+    if (ici && ici[0] == '/') (void)chdir(ici);
+#endif
     HValeur arguments = h_liste_vide((size_t)(argc > 1 ? argc - 1 : 0));  /* dans la zone */
     for (int i = 1; i < argc; i++) h_liste_pousser(h_l(arguments), h_texte_utf8(argv[i], strlen(argv[i])));
     programme(arguments);

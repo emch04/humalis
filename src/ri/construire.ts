@@ -210,6 +210,7 @@ export function construireRepresentation(
       parametres: definition.parametres.map((p, i) => ({ nom: p.nom, type: types?.[i] ?? typeParametre(appels.map((a) => a[i])), ...(p.type?.ouRien ? { ouRien: true as const } : {}) })),
       retour,
       ...(definition.retour?.ouRien ? { retourOuRien: true as const } : {}),
+      ...(definition.externe ? { externe: { ...definition.externe, ...(definition.retour ? {} : { rendVide: true as const }) } } : {}),
       corps: new Construction(
         { type: 'Page', nom: `fonction ${definition.nom}`, parametres: [], corps: [], ligne: definition.ligne },
         analyse,

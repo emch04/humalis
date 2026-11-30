@@ -59,7 +59,7 @@ function renommer<T>(valeur: T, noms: Map<string, string>): T {
  * que l'analyse explique un appel employé comme une valeur.
  */
 export function deplierFonctionsActions(programme: Programme): string[] {
-  const enHaut = new Map(programme.fonctions.filter((f) => !contientRendre(f.corps)).map((f) => [f.nom, f]));
+  const enHaut = new Map(programme.fonctions.filter((f) => !f.externe && !contientRendre(f.corps)).map((f) => [f.nom, f]));
   programme.fonctions = programme.fonctions.filter((f) => !enHaut.has(f.nom));
   programme.definitionsActions = [...enHaut.values()];
   const noms = new Set(enHaut.keys());

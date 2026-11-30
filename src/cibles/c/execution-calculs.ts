@@ -83,6 +83,36 @@ double h_en_double(HValeur v) {
 }
 
 bool h_moins_que(double fois, HValeur limite) { return fois < h_en_double(limite); }
+double h_plancher(HValeur v) { return floor(h_en_double(v)); }
+HValeur h_non_nombre(void) { return h_nombre(NAN); }
+HValeur h_infini(int signe) { return h_nombre(signe < 0 ? -INFINITY : INFINITY); }
+
+/* ─── Les valeurs passées à une fonction C, et rendues par elle ───────── */
+
+static const char *h_extrait(HValeur v);
+
+double h_c_double(HValeur v, const char *ou) {
+  if (!h_est_nombre(v)) h_erreur("%s attend un nombre ; %s n'en est pas un.", ou, h_extrait(v));
+  return h_double(v);
+}
+
+int h_c_int(HValeur v, const char *ou) {
+  v = h_verifier_entier(v, ou);
+  if (v.genre != H_ENTIER || v.v.e < -2147483647 - 1 || v.v.e > 2147483647) h_erreur("%s attend un nombre entier entre -2147483648 et 2147483647 ; %s n'en est pas un.", ou, h_extrait(v));
+  return (int)v.v.e;
+}
+
+const char *h_c_texte(HValeur v, const char *ou) {
+  if (v.genre != H_TEXTE) h_erreur("%s attend un texte ; %s n'en est pas un.", ou, h_extrait(v));
+  return h_t(v)->car;
+}
+
+bool h_c_booleen(HValeur v, const char *ou) {
+  if (v.genre != H_BOOLEEN) h_erreur("%s attend vrai ou faux ; %s n'en est pas un.", ou, h_extrait(v));
+  return v.v.b;
+}
+
+HValeur h_depuis_c_texte(const char *texte) { return texte ? h_texte_utf8(texte, strlen(texte)) : H_RIEN_V; }
 
 /* ─── Les quatre opérations ───────────────────────────────────────────── */
 
@@ -455,7 +485,9 @@ static uint64_t h_graine_hasard = 0;
 
 static double h_aleatoire(void) {
   if (h_graine_hasard == 0) {
-    h_graine_hasard = (uint64_t)time(NULL) ^ ((uint64_t)clock() << 32) ^ (uint64_t)(uintptr_t)&h_graine_hasard;
+    struct timespec ts;
+    timespec_get(&ts, TIME_UTC);
+    h_graine_hasard = (uint64_t)ts.tv_sec ^ ((uint64_t)ts.tv_nsec << 20) ^ (uint64_t)(uintptr_t)&h_graine_hasard;
     if (h_graine_hasard == 0) h_graine_hasard = 1;
   }
   /* xorshift64* : des tirages uniformes dans [0, 1). */
