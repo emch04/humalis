@@ -206,6 +206,7 @@ function fonctionsCs(application: Application, partages: Map<string, Lieu>, diag
         for (const p of f.parametres) if (enPlace.has(p.nom)) e.ligne(`${nomCs(p.nom)} = V.Copie(${nomCs(p.nom)});`);
         // « (nombre entier) » : vérifié à l'entrée.
         for (const p of f.parametres) if (p.type.genre === 'nombre' && p.type.entier) e.ligne(`V.Entier(${nomCs(p.nom)}, ${chaineCs(`la fonction « ${f.nom} » (${p.nom})`)});`);
+        for (const p of f.parametres) if (p.type.genre === 'nombre' && p.type.bornes) e.ligne(`V.Bornes(${nomCs(p.nom)}, ${p.type.bornes.min}d, ${p.type.bornes.max}d, ${chaineCs(`la fonction « ${f.nom} » attend pour « ${p.nom} »`)});`);
         actions.ecrire(e, f.corps);
         if (f.corps.at(-1)?.type !== 'rendre') e.ligne('return null;');
       });

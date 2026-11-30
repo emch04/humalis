@@ -518,6 +518,13 @@ public static class V
 
     static Liste CollectionLue(string mot, object? v) => v as Liste ?? (v is IEnumerable<object?> e && v is not string ? new Liste(e) : throw new ArgumentException($"« {mot} » lit une liste ou un ensemble ; {Extrait(v)} n'en est pas un."));
 
+    /// <summary>« (nombre entre -90 et 90) » : vérifié à l'entrée d'une fonction.</summary>
+    public static void Bornes(object? v, double min, double max, string ou)
+    {
+        var n = N(v);
+        if (n < min || n > max) throw new ArgumentException($"{ou} un nombre entre {min} et {max} ; {Extrait(v)} n'y est pas.");
+    }
+
     /// <summary>« (nombre entier) » : vérifié à l'entrée d'une fonction.</summary>
     public static void Entier(object? v, string ou)
     {

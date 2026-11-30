@@ -129,7 +129,8 @@ export interface DefinitionFonction {
  */
 export type TypeAnnote = (
   /** `entier` : « nombre entier » (une position, un compteur). */
-  | { genre: 'texte' | 'nombre' | 'booleen' | 'date' | 'dictionnaire' | 'fonction'; ligne: number; entier?: true }
+  /** `bornes` : « nombre entre -90 et 90 », un contrat sur la valeur (bornes comprises). */
+  | { genre: 'texte' | 'nombre' | 'booleen' | 'date' | 'dictionnaire' | 'fonction'; ligne: number; entier?: true; bornes?: { min: number; max: number } }
   | { genre: 'liste' | 'ensemble'; de: TypeAnnote; ligne: number }
   | { genre: 'nomme'; nom: string; ligne: number }
   /** Une sorte libre : « (liste de quelque chose) rend la meme chose », « autre chose » pour une deuxième. */

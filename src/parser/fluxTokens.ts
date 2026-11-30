@@ -60,6 +60,21 @@ export class FluxTokens {
     return texte;
   }
 
+  /** Comme texteDepuis, avec les petits mots écrits (« angle est different de 0 ») : pour redire une condition. */
+  texteEcritDepuis(m: { position: number; liaisons: Map<number, Token> }): string {
+    let texte = '';
+    for (let i = m.position; i < this.position; i++) {
+      const token = this.tokens[i]!;
+      const liaison = m.liaisons.get(i) ?? this.liaisons.get(i);
+      const mots = [...(liaison ? [liaison.original ?? liaison.valeur] : []), token.type === 'CHAINE' ? JSON.stringify(token.valeur) : (token.original ?? token.valeur)];
+      for (const mot of mots) {
+        const colle = texte === '' || /^[.,)\]]$/.test(mot) || /[.([]$/.test(texte) || /'$/.test(texte);
+        texte += (colle ? '' : ' ') + mot;
+      }
+    }
+    return texte;
+  }
+
   revenir(m: { position: number; liaisons: Map<number, Token> }): void {
     this.position = m.position;
     this.liaisons.clear();

@@ -507,6 +507,13 @@ export const LISTES_JS = `  // ─── Les listes ─────────�
     throw new RangeError(\`\${ou} attend un nombre entier ; \${String(valeur).replace('.', ',')} n'en est pas un.\`);
   }
 
+  /** « (nombre entre -90 et 90) », « rend nombre entre 0 et 100 » : vérifié à l'exécution. */
+  function bornesHumalis(valeur, min, max, ou) {
+    if (typeof valeur === 'number' && valeur >= min && valeur <= max) return valeur;
+    const ecrit = (n) => String(n).replace('.', ',');
+    throw new RangeError(\`\${ou} un nombre entre \${ecrit(min)} et \${ecrit(max)} ; \${ecrit(valeur)} n'y est pas.\`);
+  }
+
   /** Le message d'une erreur, en français : un champ lu sur rien devient une phrase plutôt qu'une erreur JavaScript. */
   function raisonHumalis(erreur) {
     if (!(erreur instanceof Error)) return String(erreur);
@@ -669,6 +676,7 @@ function humalisJs(
     'elementHumalis',
     'raisonHumalis',
     'entierHumalis',
+    'bornesHumalis',
     'avecElementHumalis',
     'changerElementHumalis',
     'copieHumalis',

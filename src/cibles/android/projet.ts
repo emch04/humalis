@@ -864,6 +864,7 @@ export function genererProjetAndroid(complete: Application, options: OptionsAndr
       e.ligne(`fun ${nomKotlin(f.nom)}(${f.parametres.map((p) => `${nomKotlin(p.nom)}: Any?`).join(', ')}): Any? {`);
       // « (nombre entier) » : vérifié à l'entrée.
       for (const p of f.parametres) if (p.type.genre === 'nombre' && p.type.entier) e.ligne(`    entierHumalis(${nomKotlin(p.nom)}, ${chaineKotlin(`la fonction « ${f.nom} » (${p.nom})`)})`);
+      for (const p of f.parametres) if (p.type.genre === 'nombre' && p.type.bornes) e.ligne(`    bornesHumalis(${nomKotlin(p.nom)}, ${p.type.bornes.min}.0, ${p.type.bornes.max}.0, ${chaineKotlin(`la fonction « ${f.nom} » attend pour « ${p.nom} »`)})`);
       // Un paramètre que la fonction change devient une variable locale ; une liste changée sur place, une copie à elle.
       const changes = nomsChanges(f.corps);
       for (const p of f.parametres) if (changes.has(p.nom)) e.ligne(`    var ${nomKotlin(p.nom)} = ${enPlace.has(p.nom) ? `copieListe(${nomKotlin(p.nom)})` : nomKotlin(p.nom)}`);

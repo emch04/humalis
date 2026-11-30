@@ -797,6 +797,25 @@ function analyserTypeAnnote(flux: FluxTokens, description: string): TypeAnnote {
   return type;
 }
 
+/** « entre -90 et 90 » après « nombre » : les bornes comprises, des nombres écrits. */
+function lireBornesDuType(flux: FluxTokens, ligne: number): { min: number; max: number } | undefined {
+  if (!estLeMot(flux.actuel(), 'entre')) return undefined;
+  flux.avancer();
+  const nombre = (): number => {
+    const moins = flux.verifier('PONCTUATION', '-');
+    if (moins) flux.avancer();
+    const lu = flux.actuel();
+    if (lu.type !== 'NOMBRE') throw new ErreurSyntaxique('« entre » est suivi de deux nombres écrits : nombre entre -90 et 90', ligne);
+    flux.avancer();
+    return (moins ? -1 : 1) * Number(lu.valeur);
+  };
+  const min = nombre();
+  if (!flux.accepter('MOT_CLE', 'et')) throw new ErreurSyntaxique('on écrit : nombre entre -90 et 90', ligne);
+  const max = nombre();
+  if (max < min) throw new ErreurSyntaxique(`« entre ${min} et ${max} » : le premier nombre est le plus petit.`, ligne);
+  return { min, max };
+}
+
 function analyserTypeAnnoteSeul(flux: FluxTokens, description: string): TypeAnnote {
   const token = flux.actuel();
   // « quelque chose », « autre chose », « la meme chose » : une sorte libre (« la » est un petit mot, sauté).
@@ -816,10 +835,12 @@ function analyserTypeAnnoteSeul(flux: FluxTokens, description: string): TypeAnno
     return { genre, de: analyserTypeAnnoteSeul(flux, description), ligne: token.ligne };
   }
   const simple = TYPES_SIMPLES[mot];
-  // « nombre entier » : un nombre sans virgule.
-  if (simple === 'nombre' && (estLeMot(flux.actuel(), 'entier') || estLeMot(flux.actuel(), 'entiers'))) {
-    flux.avancer();
-    return { genre: 'nombre', entier: true, ligne: token.ligne };
+  if (simple === 'nombre') {
+    // « nombre entier » : un nombre sans virgule ; « nombre entre -90 et 90 » : un contrat sur la valeur.
+    const entier = estLeMot(flux.actuel(), 'entier') || estLeMot(flux.actuel(), 'entiers');
+    if (entier) flux.avancer();
+    const bornes = lireBornesDuType(flux, token.ligne);
+    return { genre: 'nombre', ...(entier ? { entier: true as const } : {}), ...(bornes ? { bornes } : {}), ligne: token.ligne };
   }
   if (simple) return { genre: simple, ligne: token.ligne };
   return { genre: 'nomme', nom: token.original ?? token.valeur, ligne: token.ligne };
@@ -2508,6 +2529,16 @@ export function analyserInstruction(flux: FluxTokens): Instruction {
     flux.avancer();
     flux.avancer();
     return { type: 'EnMemeTemps', corps: analyserBloc(flux), ligne: debut.ligne };
+  }
+  // « exige que montant est superieur a 0 » : un contrat ; s'il n'est pas tenu, c'est un « refuser » avec la condition.
+  if (estLeMot(flux.actuel(), 'exige') && estLeMot(flux.regarder(1), 'que')) {
+    const debut = flux.avancer();
+    flux.avancer();
+    const marque = flux.marque();
+    const test = analyserTestCombine(flux);
+    const ecrit = flux.texteEcritDepuis(marque);
+    const message: Expression = { type: 'Chaine', parties: [{ type: 'texte', valeur: `ce qui est exigé n'est pas tenu : ${ecrit}.` }], ligne: debut.ligne };
+    return { type: 'Condition', test: nierTest(test), alors: [{ type: 'Refus', message, ligne: debut.ligne }], sinon: [], ligne: debut.ligne };
   }
   // « refuser "Solde insuffisant" » : une erreur que « essayer … si erreur » rattrape (« refuser appel » est au temps réel).
   if (estLeMot(flux.actuel(), 'refuser') && !estLeMot(flux.regarder(1), 'appel') && commenceUneValeurOuParenthese(flux.regarder(1))) {

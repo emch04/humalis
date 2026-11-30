@@ -429,6 +429,12 @@ private fun dateLueHumalis(mot: String, date: Any?): IntArray {
 
 private fun collectionLueHumalis(mot: String, v: Any?): List<Any?> = (v as? List<Any?>) ?: throw IllegalArgumentException("« $mot » lit une liste ou un ensemble ; #{extraitHumalis(v)} n'en est pas un.")
 
+/** « (nombre entre -90 et 90) » : vérifié à l'entrée d'une fonction. */
+fun bornesHumalis(v: Any?, min: Double, max: Double, ou: String) {
+    val n = nombre(v)
+    if (n < min || n > max) throw IllegalArgumentException("$ou un nombre entre #{formaterNombre(min)} et #{formaterNombre(max)} ; #{extraitHumalis(v)} n'y est pas.")
+}
+
 /** « (nombre entier) » : vérifié à l'entrée d'une fonction. */
 fun entierHumalis(v: Any?, ou: String) {
     val n = nombre(v)

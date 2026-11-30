@@ -1059,6 +1059,11 @@ class AnalysePage {
           this.fonctionOuverte.rendus.push(type);
           const ecrit = this.fonctionOuverte.info.definition.retour;
           const nom = this.fonctionOuverte.info.definition.nom;
+          // « rend nombre entre 0 et 100 » : un nombre écrit hors des bornes se voit dès ici.
+          const rendu = nombreEcrit(instruction.valeur);
+          if (ecrit?.genre === 'nombre' && ecrit.bornes && rendu !== undefined && (rendu < ecrit.bornes.min || rendu > ecrit.bornes.max)) {
+            this.erreur(`la fonction « ${nom} » rend un nombre entre ${formaterBorne(ecrit.bornes.min)} et ${formaterBorne(ecrit.bornes.max)} ; ${formaterBorne(rendu)} n'y est pas.`, instruction.ligne);
+          }
           // « rend nombre entier » : un nombre à virgule écrit tel quel se voit dès ici.
           if (ecrit?.genre === 'nombre' && ecrit.entier && instruction.valeur.type === 'Nombre' && !Number.isInteger(instruction.valeur.valeur)) {
             this.erreur(`la fonction « ${nom} » rend un nombre entier ; ${String(instruction.valeur.valeur).replace('.', ',')} n'en est pas un.`, instruction.ligne);
@@ -2908,6 +2913,11 @@ class AnalysePage {
         if (attendu?.genre === 'nombre' && attendu.entier && argument.type === 'Nombre' && !Number.isInteger(argument.valeur)) {
           this.erreur(`la fonction « ${appel.nom} » attend un nombre entier pour « ${p.nom} » ; ${String(argument.valeur).replace('.', ',')} n'en est pas un.`, appel.ligne);
         }
+        // « (nombre entre -90 et 90) » : un nombre écrit hors des bornes se voit dès la compilation.
+        const ecrit = nombreEcrit(argument);
+        if (attendu?.genre === 'nombre' && attendu.bornes && ecrit !== undefined && (ecrit < attendu.bornes.min || ecrit > attendu.bornes.max)) {
+          this.erreur(`la fonction « ${appel.nom} » attend pour « ${p.nom} » un nombre entre ${formaterBorne(attendu.bornes.min)} et ${formaterBorne(attendu.bornes.max)} ; ${formaterBorne(ecrit)} n'y est pas.`, appel.ligne);
+        }
         // « quelque chose » : la même sorte partout dans un appel (deux valeurs de sortes différentes, une erreur).
         if (attendu) {
           const ici = new Map<string, TypeValeur>();
@@ -4347,7 +4357,8 @@ export function decrireAnnote(annote: TypeAnnote): string {
   const rien = annote.ouRien ? ' ou rien' : '';
   if (annote.genre === 'liste' || annote.genre === 'ensemble') return `${annote.genre} de ${decrireAnnote(annote.de)}${rien}`;
   if (annote.genre === 'nomme' || annote.genre === 'sorte') return annote.nom + rien;
-  return `${annote.genre}${'entier' in annote && annote.entier ? ' entier' : ''}${rien}`;
+  const bornes = 'bornes' in annote && annote.bornes ? ` entre ${annote.bornes.min} et ${annote.bornes.max}` : '';
+  return `${annote.genre}${'entier' in annote && annote.entier ? ' entier' : ''}${bornes}${rien}`;
 }
 
 /**
@@ -4360,7 +4371,7 @@ export function typeDeAnnote(annote: TypeAnnote, declares: Map<string, TypeValeu
     case 'date':
       return TEXTE;
     case 'nombre':
-      return annote.entier ? NOMBRE_ENTIER : NOMBRE;
+      return { genre: 'nombre', ...(annote.entier ? { entier: true as const } : {}), ...(annote.bornes ? { bornes: annote.bornes } : {}) };
     case 'booleen':
       return BOOLEEN;
     case 'dictionnaire':
@@ -4508,3 +4519,13 @@ function toujoursSortant(corps: Instruction[]): boolean {
   if (['Rendre', 'Retour', 'Refus', 'Arreter', 'PasserAuSuivant', 'Quitter'].includes(derniere.type)) return true;
   return derniere.type === 'Condition' && derniere.sinon.length > 0 && toujoursSortant(derniere.alors) && toujoursSortant(derniere.sinon);
 }
+
+/** Un nombre écrit tel quel (« 45 », « -2,5 »), sinon undefined. */
+function nombreEcrit(expression: Expression): number | undefined {
+  if (expression.type === 'Nombre') return expression.valeur;
+  const e = expression as unknown as { type: string; operateur?: string; valeur?: unknown; droite?: unknown; gauche?: unknown };
+  if (e.type === 'Negation' && typeof (e.valeur as { valeur?: unknown })?.valeur === 'number') return -(e.valeur as { valeur: number }).valeur;
+  return undefined;
+}
+
+const formaterBorne = (n: number) => String(n).replace('.', ',');

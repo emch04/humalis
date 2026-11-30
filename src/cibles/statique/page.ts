@@ -703,6 +703,8 @@ ${prise}${code}}
    */
   /** Dans une fonction qui « rend nombre entier » : son nom, pour le message ; chaque « rendre » est vérifié. */
   protected retourEntier: string | undefined;
+  /** Dans une fonction qui « rend nombre entre … et … » : ses bornes ; chaque « rendre » est vérifié. */
+  protected retourBornes: { min: number; max: number; ou: string } | undefined;
 
   fonctionGlobale(f: FonctionRI): string {
     const e = new Ecrivain();
@@ -717,13 +719,17 @@ ${prise}${code}}
     e.repere(f.ligne);
     const retourEntierAvant = this.retourEntier;
     this.retourEntier = f.retour.genre === 'nombre' && f.retour.entier ? `la fonction « ${f.nom} » (rend nombre entier)` : undefined;
+    this.retourBornes = f.retour.genre === 'nombre' && f.retour.bornes ? { ...f.retour.bornes, ou: `la fonction « ${f.nom} » rend` } : undefined;
     e.bloc(`function ${nomJs(f.nom)}(${f.parametres.map((p) => nomJs(p.nom)).join(', ')}) {`, () => {
       // « (nombre entier) » : vérifié à l'entrée.
       for (const p of f.parametres) if (p.type.genre === 'nombre' && p.type.entier) e.ligne(`entierHumalis(${nomJs(p.nom)}, ${JSON.stringify(`la fonction « ${f.nom} » (${p.nom})`)});`);
+      // « (nombre entre -90 et 90) » : le contrat, vérifié à l'entrée.
+      for (const p of f.parametres) if (p.type.genre === 'nombre' && p.type.bornes) e.ligne(`bornesHumalis(${nomJs(p.nom)}, ${p.type.bornes.min}, ${p.type.bornes.max}, ${JSON.stringify(`la fonction « ${f.nom} » attend pour « ${p.nom} »`)});`);
       for (const p of f.parametres) if (enPlace.has(p.nom)) e.ligne(`${nomJs(p.nom)} = copieHumalis(${nomJs(p.nom)});`);
       this.ecrireActions(e, f.corps, new Set(f.parametres.map((p) => p.nom)), modifiees(f.corps));
     });
     this.retourEntier = retourEntierAvant;
+    this.retourBornes = undefined;
     this.contexte.enPlace = enPlaceAvant;
     this.dansFonctionGlobale = dansFonctionAvant;
     return e.texte();
@@ -761,7 +767,12 @@ ${prise}${code}}
       switch (action.type) {
         case 'rendre':
           // La fonction s'arrête : sa liste rendue n'a pas besoin d'être recopiée.
-          e.ligne(this.retourEntier ? `return entierHumalis(${listeLue(action.valeur, this.contexte)}, ${JSON.stringify(this.retourEntier)});` : `return ${listeLue(action.valeur, this.contexte)};`);
+          {
+            let rendu = listeLue(action.valeur, this.contexte);
+            if (this.retourEntier) rendu = `entierHumalis(${rendu}, ${JSON.stringify(this.retourEntier)})`;
+            if (this.retourBornes) rendu = `bornesHumalis(${rendu}, ${this.retourBornes.min}, ${this.retourBornes.max}, ${JSON.stringify(this.retourBornes.ou)})`;
+            e.ligne(`return ${rendu};`);
+          }
           break;
         // « refuser "…" » : une erreur ; « essayer … si erreur » lit son message dans « raison ».
         case 'refus':
@@ -1995,6 +2006,7 @@ const OUTILS_PAGE = [
   'elementHumalis',
   'raisonHumalis',
   'entierHumalis',
+  'bornesHumalis',
   'avecElementHumalis',
   'changerElementHumalis',
   'copieHumalis',

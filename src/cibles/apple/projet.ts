@@ -257,6 +257,7 @@ function fonctionsSwift(application: Application, app: ContexteApple, portee: Po
     // « (nombre entier) » : vérifié à l'entrée (une erreur levée dans une fonction qui lève, sinon l'arrêt).
     corps.indenter(() => {
       for (const p of f.parametres) if (p.type.genre === 'nombre' && p.type.entier) corps.ligne(`${info.leve ? 'try entierHumalisEssai' : 'entierHumalis'}(${nomSwift(p.nom)}, ${chaineSwift(`la fonction « ${f.nom} » (${p.nom})`)})`);
+      for (const p of f.parametres) if (p.type.genre === 'nombre' && p.type.bornes) corps.ligne(`${info.leve ? 'try bornesHumalisEssai' : 'bornesHumalis'}(${nomSwift(p.nom)}, ${p.type.bornes.min}, ${p.type.bornes.max}, ${chaineSwift(`la fonction « ${f.nom} » attend pour « ${p.nom} »`)})`);
     });
     corps.indenter(() => new EcrivainActions(hote, new Map()).ecrire(corps, f.corps, { fonction: true }));
     const texte = corps.texte();

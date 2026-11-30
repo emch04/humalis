@@ -6,7 +6,7 @@
 export type TypeValeur =
   | { genre: 'texte' }
   /** `entier` : « nombre entier » (un nombre sans virgule, connu à la compilation ou vérifié à l'exécution). */
-  | { genre: 'nombre'; entier?: true }
+  | { genre: 'nombre'; entier?: true; bornes?: { min: number; max: number } }
   | { genre: 'booleen' }
   /** `ensemble` : « ensemble vide », « ensemble de [1, 2] » ; une liste où chaque valeur n'est qu'une fois. */
   | { genre: 'liste'; de: TypeValeur; ensemble?: true }
