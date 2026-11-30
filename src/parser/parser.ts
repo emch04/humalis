@@ -29,6 +29,7 @@ import { estChoixFichier, analyserChoixFichier, estEnvoiFichier, analyserEnvoiFi
 import { estGraphique, analyserGraphique, estSerieSeule, refuserSerieSeule } from './medias.js';
 import { estTheme, analyserTheme, estChangerTheme, analyserChangerTheme } from './theme.js';
 import { analyserAUneSuite, analyserPhraseMorceaux, apresInstruction, lireMorceau, requeteParMorceaux } from './morceaux.js';
+import { uniteDeMesure } from '../analyse/unites.js';
 import { estInteraction, analyserInteraction, lireSuiteMessage, lireEvenementUtilisateur, estEvenementOrdre, lireEvenementOrdre, estEvenementVueWeb, lireEvenementVueWeb, uniteDe, MILLISECONDES, estUneDuree, type OutilsParser } from './interactions.js';
 import type {
   Programme,
@@ -2518,9 +2519,12 @@ export function analyserInstruction(flux: FluxTokens): Instruction {
   // « attendre 2 secondes » : la suite attend.
   if (estLeMot(flux.actuel(), 'attendre') && estUneDuree(flux, 1)) {
     const debut = flux.avancer();
-    const duree = flux.actuel().type === 'NOMBRE' ? analyserFacteurSeul(flux) : analyserFacteurSeul(flux);
+    const lue = analyserFacteurSeul(flux);
+    // « attendre 2 secondes » : le nombre et son unité sont lus ensemble, comme une mesure.
+    const mesure = dureeDeMesure(lue);
+    if (mesure) return { type: 'Attente', duree: mesure.valeur, unite: MILLISECONDES[mesure.unite], ligne: debut.ligne };
     const unite = uniteDe(flux.avancer())!;
-    return { type: 'Attente', duree, unite: MILLISECONDES[unite], ligne: debut.ligne };
+    return { type: 'Attente', duree: lue, unite: MILLISECONDES[unite], ligne: debut.ligne };
   }
   // « en meme temps : » puis les lignes lancées ensemble.
   if (estLeMot(flux.actuel(), 'en') && estLeMot(flux.regarder(1), 'meme') && estLeMot(flux.regarder(2), 'temps') && flux.regarder(3).type === 'PONCTUATION' && flux.regarder(3).valeur === ':') {
@@ -3950,6 +3954,21 @@ function analyserFacteur(flux: FluxTokens): Expression {
   return { type: 'DateDecalee', date: valeur, nombre, unite: lue, signe: signe as 1 | -1, ligne: valeur.ligne };
 }
 
+/** « 100 metres », « 30 degres » : un nombre suivi d'une unité de mesure (niveau 5) ; sinon le nombre seul. */
+function mesureOuNombre(flux: FluxTokens, valeur: number, ligne: number): Expression {
+  const suivant = flux.actuel();
+  const unite = (suivant.type === 'IDENTIFIANT' || suivant.type === 'MOT_CLE') && suivant.ligne === ligne ? uniteDeMesure(suivant.original ?? suivant.valeur) : undefined;
+  if (!unite) return { type: 'Nombre', valeur, ligne };
+  flux.avancer();
+  return { type: 'Mesure', valeur, unite: unite.mot, ligne };
+}
+
+/** « attendre 2 secondes » : une durée lue comme une mesure redevient un nombre et son unité de durée. */
+export function dureeDeMesure(valeur: Expression): { valeur: Expression; unite: 'seconde' | 'minute' | 'heure' } | undefined {
+  if (valeur.type !== 'Mesure' || !['seconde', 'minute', 'heure'].includes(valeur.unite)) return undefined;
+  return { valeur: { type: 'Nombre', valeur: valeur.valeur, ligne: valeur.ligne }, unite: valeur.unite as 'seconde' | 'minute' | 'heure' };
+}
+
 /** Plus que 0 pendant la lecture du nombre de « liste de n fois v » : son « fois » n'est pas un produit de matrices. */
 let lectureDuNombreDeFois = 0;
 
@@ -4004,7 +4023,7 @@ function analyserFacteurSeul(flux: FluxTokens): Expression {
     const suite = flux.actuel();
     if (suite.type === 'NOMBRE') {
       flux.avancer();
-      return { type: 'Nombre', valeur: -Number(suite.valeur), ligne: suite.ligne };
+      return mesureOuNombre(flux, -Number(suite.valeur), suite.ligne);
     }
     return {
       type: 'Calcul',
@@ -4495,7 +4514,7 @@ function analyserValeur(flux: FluxTokens): Expression {
 
   if (token.type === 'NOMBRE') {
     flux.avancer();
-    return { type: 'Nombre', valeur: Number(token.valeur), ligne: token.ligne };
+    return mesureOuNombre(flux, Number(token.valeur), token.ligne);
   }
 
   if (flux.verifier('MOT_CLE', 'vrai') || flux.verifier('MOT_CLE', 'faux')) {

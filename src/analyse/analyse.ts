@@ -117,6 +117,21 @@ import {
   estMatrice,
   estMatriceConnue,
 } from './types.js';
+import { type Dimension, uniteDeMesure, uniteComposee, multiplierDimensions, diviserDimensions, memesDimensions, sansDimension, decrireDimension, symboleDe, motDeLUnite } from './unites.js';
+
+/** Un nombre de cette dimension ; un nombre sans unité quand la dimension s'annule (« distance / distance »). */
+function nombreEn(dimension: Dimension | undefined): TypeValeur {
+  return dimension && !sansDimension(dimension) ? { genre: 'nombre', unite: dimension } : NOMBRE;
+}
+
+/** La dimension d'un type nombre, s'il en a une. */
+const dimensionDe = (type: TypeValeur): Dimension | undefined => (type.genre === 'nombre' ? type.unite : undefined);
+
+/** « 5 » : un nombre écrit, tel qu'on l'a écrit (pour les messages des unités). */
+const nombreEcritTel = (e: Expression): string => (e.type === 'Nombre' ? `« ${String(e.valeur).replace('.', ',')} »` : decrire(e));
+
+/** Un nombre écrit tel quel, sans unité : « 5 », « -2 » (0 vaut 0 dans toutes les unités). */
+const nombreSansUnite = (e: Expression): boolean => e.type === 'Nombre' && e.valeur !== 0;
 
 /** Les classes « humalis-… » sont celles que Humalis pose lui-même (intertitre d'un groupe d'onglets…) : leur CSS est fourni par le projet produit. */
 function estClasseInterne(classe: string): boolean {
@@ -197,6 +212,10 @@ export interface ResultatAnalyse {
   ajoutsUniques: Set<Instruction>;
   /** « a + b », « a - b », « 2 * a » sur des matrices : l'opération de matrices qui remplace le calcul de nombres. */
   calculsMatrices: Map<Expression, { operation: 'additionMatrices' | 'soustractionMatrices' | 'echelleMatrice'; nombreADroite?: true }>;
+  /** « {d} », « {d en kilometres} » : l'unité écrite après le nombre (« 100 m », « 1,5 km »). */
+  unitesAffichees: Map<PartieChaine, string>;
+  /** « afficher vitesse » quand vitesse est une mesure : le nombre, puis son unité (« 5 m/s »). */
+  mesuresAffichees: Map<Expression, string>;
   /** « f(x) » où f est une valeur (un paramètre, une variable) et non une fonction écrite en haut du fichier. */
   appelsDeValeurs: Set<Expression>;
   /** « double » écrit sans parenthèses : la fonction elle-même, passée comme valeur. */
@@ -392,6 +411,8 @@ export function analyserSens(programme: Programme, classesCss?: Set<string>): Re
     selonsDeFormes: new Set(),
     ajoutsUniques: new Set(),
     calculsMatrices: new Map(),
+    unitesAffichees: new Map(),
+    mesuresAffichees: new Map(),
     appelsDeValeurs: new Set(),
     referencesFonctions: new Set(),
     fonctionsAnonymes: new Map(),
@@ -2231,9 +2252,11 @@ class AnalysePage {
 
     switch (action.action) {
       case 'afficher':
-      case 'afficherErreur':
-        this.typeDe(action.arguments[0]);
+      case 'afficherErreur': {
+        const type = this.typeDe(action.arguments[0]);
+        if (type.genre === 'nombre' && type.unite) this.resultat.mesuresAffichees.set(action.arguments[0], symboleDe(type.unite));
         return;
+      }
 
       case 'viderChamp':
         this.typeDe(action.arguments[0]);
@@ -2604,6 +2627,12 @@ class AnalysePage {
             );
           }
         }
+        // « d est plus grand que 2 secondes » : des mesures de même sorte, et « 5 metres » plutôt que « 5 ».
+        const ug = dimensionDe(gauche);
+        const ud = dimensionDe(droite);
+        if (ug && ud && !memesDimensions(ug, ud)) this.erreur(`on ne peut pas comparer ${decrireDimension(ug)} et ${decrireDimension(ud)}.`, test.ligne);
+        const seul = ug && !ud ? test.droite : ud && !ug ? test.gauche : undefined;
+        if (seul && nombreSansUnite(seul)) this.erreur(`${nombreEcritTel(seul)} n'a pas d'unité, et l'autre côté de « ${NOMS_OPERATEURS[test.operateur]} » est ${decrireDimension(ug ?? ud)} : écrivez son unité, par exemple ${(seul as { valeur: number }).valeur} ${motDeLUnite((ug ?? ud)!)}.`, test.ligne);
       }
     }
   }
@@ -2641,6 +2670,8 @@ class AnalysePage {
           this.avertissement('ce nombre est trop grand pour être gardé au chiffre près (au-delà de 9 007 199 254 740 991) : ses derniers chiffres seront arrondis. Pour un numéro, écrivez un texte entre guillemets.', expression.ligne);
         }
         return NOMBRE;
+      case 'Mesure':
+        return nombreEn(uniteDeMesure(expression.unite)!.dimension);
       case 'Booleen':
         return BOOLEEN;
       case 'Liste': {
@@ -3192,9 +3223,13 @@ class AnalysePage {
       case 'valeurAbsolue':
       case 'arrondiInferieur':
       case 'arrondiSuperieur':
+        attendre(0, 'nombre', 'un nombre');
+        // « valeur absolue de d » : une mesure garde son unité.
+        return nombreEn(types[0] ? dimensionDe(types[0]) : undefined);
       case 'sinus':
       case 'cosinus':
-        attendre(0, 'nombre', expression.operation === 'sinus' || expression.operation === 'cosinus' ? 'un angle en radians, en nombre' : 'un nombre');
+        attendre(0, 'nombre', 'un angle en radians, en nombre');
+        this.angleAttendu(mot, expression.arguments[0], types[0], expression.ligne);
         return NOMBRE;
       case 'pi':
         return NOMBRE;
@@ -3250,6 +3285,7 @@ class AnalysePage {
       case 'exponentielle':
       case 'tangente':
         attendre(0, 'nombre', expression.operation === 'tangente' ? 'un angle en radians, en nombre' : 'un nombre');
+        if (expression.operation === 'tangente') this.angleAttendu(mot, expression.arguments[0], types[0], expression.ligne);
         return NOMBRE;
       case 'mediane':
       case 'ecartType': {
@@ -3282,6 +3318,12 @@ class AnalysePage {
         collection(0);
         return TEXTE;
     }
+  }
+
+  /** « sinus de 30 degres » : un angle (en degrés ou en radians), ou un nombre sans unité, lu en radians. */
+  private angleAttendu(mot: string, argument: Expression | undefined, type: TypeValeur | undefined, ligne: number): void {
+    const dimension = type ? dimensionDe(type) : undefined;
+    if (argument && dimension && !memesDimensions(dimension, [0, 0, 0, 0, 1])) this.erreur(`${mot} attend un angle (30 degres, 0,5 radian) ; ${decrire(argument)} est ${decrireDimension(dimension)}.`, ligne);
   }
 
   /** « … dont … », « trier … par … », « premier de … », « les n premiers de … » (tâche 2). */
@@ -3380,6 +3422,7 @@ class AnalysePage {
       this.resultat.calculsMatrices.set(calcul, { operation: 'echelleMatrice', ...(typeDroite.genre === 'nombre' ? { nombreADroite: true as const } : {}) });
       return MATRICE;
     }
+    const resultat = this.calculDesUnites(calcul, typeGauche, typeDroite);
     for (const [membre, type] of [[calcul.gauche, typeGauche], [calcul.droite, typeDroite]] as const) {
       if (estConnu(type) && type.genre !== 'nombre') {
         if (estMatriceConnue(type)) {
@@ -3399,8 +3442,31 @@ class AnalysePage {
     if (calcul.operateur === '/' && calcul.droite.type === 'Nombre' && calcul.droite.valeur === 0) {
       this.erreur('division par zéro : le nombre après « / » ne peut pas être 0.', calcul.ligne);
     }
-    return NOMBRE;
+    return resultat;
   }
+
+  /**
+   * Les unités d'un calcul : « + » et « - » gardent l'unité et la veulent la même des deux côtés, « * » et « / »
+   * multiplient et divisent les dimensions (« distance / duree » est une vitesse).
+   */
+  private calculDesUnites(calcul: Extract<Expression, { type: 'Calcul' }>, gauche: TypeValeur, droite: TypeValeur): TypeValeur {
+    const ug = dimensionDe(gauche);
+    const ud = dimensionDe(droite);
+    if (!ug && !ud) return NOMBRE;
+    if (calcul.operateur === '*') return nombreEn(ug && ud ? multiplierDimensions(ug, ud) : (ug ?? ud));
+    if (calcul.operateur === '/') return nombreEn(ug && ud ? diviserDimensions(ug, ud) : ug ?? diviserDimensions([0, 0, 0, 0, 0], ud!));
+    if (ug && ud && !memesDimensions(ug, ud)) {
+      this.erreur(`« ${calcul.operateur} » ${calcul.operateur === '+' ? 'additionne' : 'soustrait'} des mesures de même sorte ; ${decrire(calcul.gauche)} est ${decrireDimension(ug)}, ${decrire(calcul.droite)} est ${decrireDimension(ud)}.`, calcul.ligne);
+      return NOMBRE;
+    }
+    // « d + 5 » : le 5 n'a pas d'unité ; on écrit « d + 5 metres ».
+    const seul = !ug ? calcul.gauche : !ud ? calcul.droite : undefined;
+    if (seul && nombreSansUnite(seul)) {
+      this.erreur(`${nombreEcritTel(seul)} n'a pas d'unité, et l'autre côté de « ${calcul.operateur} » est ${decrireDimension(ug ?? ud)} : écrivez son unité, par exemple ${(seul as { valeur: number }).valeur} ${motDeLUnite(ug ?? ud!)}.`, calcul.ligne);
+    }
+    return nombreEn(ug ?? ud);
+  }
+
 
   /** « ajouter lu à tous » quand « lu » commence à rien et qu'aucun « si » autour ne le regarde : tsc refuserait le code produit. */
   private avertirSiRien(modification: ModificationListe): void {
@@ -3472,6 +3538,8 @@ class AnalysePage {
   private interpolations(chaine: LitteralChaine): void {
     for (const partie of chaine.parties) {
       if (partie.type !== 'variable') continue;
+      // « {d en kilometres} », « {v en kilometres par heure} » : une mesure convertie à l'affichage.
+      if (this.conversionDUnite(partie, chaine.ligne)) continue;
       // « {prix en FC} » (argent) et « {n article} » (pluriel), décision L6.
       const habillage = habillageDe(partie.valeur);
       if ('erreur' in habillage) {
@@ -3528,6 +3596,7 @@ class AnalysePage {
       }
       // Le format français (décision F1) : les nombres, les champs « date » du serveur, et les dates du programme.
       if (type.genre === 'nombre') this.resultat.formats.set(partie, 'nombre');
+      if (type.genre === 'nombre' && type.unite) this.resultat.unitesAffichees.set(partie, symboleDe(type.unite));
       else if (champs.length === 1 && this.estChampDate(racine, champs[0])) this.resultat.formats.set(partie, 'date');
       else if (champs.length === 1 && this.portees.chercher(racine)?.type.genre === 'fiche' && type.genre === 'texte') {
         this.datesEnAttente.push({ partie, fiche: this.portees.chercher(racine)!.type as Extract<TypeValeur, { genre: 'fiche' }>, champ: champs[0] });
@@ -3552,6 +3621,40 @@ class AnalysePage {
     if (habillage.forme) this.resultat.formats.set(partie, habillage.forme);
     else if (habillage.devise) this.resultat.formats.set(partie, habillage.devise);
     else if (type.genre === 'nombre' && !annee) this.resultat.formats.set(partie, 'nombre');
+    if (type.genre === 'nombre' && type.unite && !habillage.devise && !habillage.forme) this.resultat.unitesAffichees.set(partie, symboleDe(type.unite));
+  }
+
+  /**
+   * « {d en kilometres} » : la mesure divisée par la taille de l'unité, puis son symbole (« 1,5 km »). `false` quand
+   * ce qui suit « en » n'est pas une unité (« {prix en euros} », « {jour en date longue} »).
+   */
+  private conversionDUnite(partie: PartieChaine, ligne: number): boolean {
+    const lu = /^(.+?)\s+en\s+(.+)$/u.exec(partie.valeur.trim());
+    const unite = lu ? uniteComposee(lu[2]!) : undefined;
+    if (!lu || !unite) return false;
+    let expression: Expression;
+    try {
+      expression = lireExpressionDuTexte(lu[1]!, ligne);
+    } catch (erreur) {
+      if (!(erreur instanceof ErreurSyntaxique)) throw erreur;
+      this.erreur(`le texte utilise {${partie.valeur}}, que Humalis ne sait pas lire : ${erreur.message}.`, ligne);
+      return true;
+    }
+    const type = this.typeDe(expression);
+    if (estConnu(type) && type.genre !== 'nombre') {
+      this.erreur(`« ${lu[1]} » est ${decrireType(type)} ; « en ${lu[2]} » s'écrit après une mesure (100 metres).`, ligne);
+      return true;
+    }
+    const dimension = dimensionDe(type);
+    if (estConnu(type) && (!dimension || !memesDimensions(dimension, unite.dimension))) {
+      this.erreur(`« ${lu[1]} » est ${decrireDimension(dimension)} ; « ${lu[2]} » mesure ${decrireDimension(unite.dimension)}.`, ligne);
+      return true;
+    }
+    const convertie: Expression = unite.facteur === 1 ? expression : { type: 'Calcul', operateur: '/', gauche: expression, droite: { type: 'Nombre', valeur: unite.facteur, ligne }, ligne };
+    this.resultat.expressions.set(partie, convertie);
+    this.resultat.formats.set(partie, 'nombre');
+    this.resultat.unitesAffichees.set(partie, unite.symbole);
+    return true;
   }
 
   /** « r.jour » : le champ « jour » de la donnée que porte « r » est une date. */
@@ -4219,6 +4322,7 @@ function nomExpression(expression: Expression): string {
 function decrire(expression: Expression): string {
   if (expression.type === 'Reference' || expression.type === 'AccesChamp') return `« ${nomExpression(expression)} »`;
   if (expression.type === 'Champ') return `le champ « ${expression.nom} »`;
+  if (expression.type === 'Mesure') return `« ${String(expression.valeur).replace('.', ',')} ${expression.unite}${Math.abs(expression.valeur) >= 2 ? 's' : ''} »`;
   return 'cette valeur';
 }
 

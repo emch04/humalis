@@ -1,4 +1,5 @@
 import { ligneLocale } from '../fichiers.js';
+import { uniteDeMesure } from '../analyse/unites.js';
 import { simplifier } from '../analyse/elements.js';
 import { camel } from '../cibles/web/noms.js';
 import type { Test as TestAst,
@@ -1346,6 +1347,13 @@ class Construction {
     };
   }
 
+  /** Ce qu'affiche « afficher … » : une mesure s'écrit avec son unité (« 5 m/s »). */
+  private texteAffiche(expression: Expression): Valeur {
+    const unite = this.analyse.mesuresAffichees.get(expression);
+    if (!unite) return this.valeur(expression);
+    return { type: 'texte', parties: [{ variable: 'mesure', expression: this.valeur(expression), format: 'nombre' }, { texte: unite === '°' ? '°' : `\u00a0${unite}` }] };
+  }
+
   private action(action: Extract<Instruction, { type: 'Action' }>): Action {
     const ids = this.analyse.cibles.get(action) ?? [];
     switch (action.action) {
@@ -1355,7 +1363,7 @@ class Construction {
         return {
           type: 'message',
           genre: action.action === 'afficherErreur' ? 'erreur' : (suite?.genre ?? 'info'),
-          texte: this.valeur(action.arguments[0]),
+          texte: this.texteAffiche(action.arguments[0]),
           ...(suite?.duree ? { duree: this.duree(suite.duree) } : {}),
           ...(suite?.persistant ? { persistant: true } : {}),
           ...(suite?.action ? { action: { libelle: suite.action.libelle, actions: this.actions(suite.action.corps) } } : {}),
@@ -1429,7 +1437,12 @@ function traduireValeur(expression: Expression, analyse: ResultatAnalyse): Valeu
   switch (expression.type) {
     case 'Chaine': {
       const parties = (liste: PartieChaine[]): PartiesTexte =>
-        liste.map((p) => {
+        liste.flatMap((p): PartiesTexte => {
+          // « {d en kilometres} » : le nombre, puis son unité (« 1,5 km »), avec une espace insécable.
+          const unite = analyse.unitesAffichees.get(p);
+          return unite ? [...partie(p), { texte: unite === '°' ? '°' : `\u00a0${unite}` }] : partie(p);
+        });
+      const partie = (p: PartieChaine): PartiesTexte => [((): PartiesTexte[number] => {
           if (p.type === 'texte') return { texte: p.valeur };
           if (p.type === 'accent') return { texte: p.valeur, accent: true };
           if (p.type === 'code') return { texte: p.valeur, code: true };
@@ -1442,12 +1455,17 @@ function traduireValeur(expression: Expression, analyse: ResultatAnalyse): Valeu
             ...(analyse.majuscules.has(p) ? { majuscule: true } : {}),
             ...(pluriel ? { pluriel } : {}),
           };
-        });
+        })()];
       const versions = versionsDe(expression, analyse);
       return { type: 'texte', parties: parties(expression.parties), ...(versions ? { versions: versions.map((v) => ({ code: v.code, parties: parties(v.parties) })) } : {}) };
     }
     case 'Nombre':
       return { type: 'nombre', valeur: expression.valeur };
+    // « 3 kilometres » : rangé dans l'unité de base (3000 mètres) ; 15 chiffres sûrs (« 3 centimetres » vaut 0,03).
+    case 'Mesure': {
+      const valeurEnBase = expression.valeur * uniteDeMesure(expression.unite)!.facteur;
+      return { type: 'nombre', valeur: Number(valeurEnBase.toPrecision(15)) };
+    }
     case 'Booleen':
       return { type: 'booleen', valeur: expression.valeur };
     case 'Rien':

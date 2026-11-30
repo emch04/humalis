@@ -3,10 +3,12 @@
  * « inconnu » veut dire que l'analyse ne sait pas : elle ne refuse rien
  * dans ce cas, elle ne signale que ce qu'elle sait.
  */
+import { type Dimension, decrireDimension, memesDimensions } from './unites.js';
+
 export type TypeValeur =
   | { genre: 'texte' }
   /** `entier` : « nombre entier » (un nombre sans virgule, connu à la compilation ou vérifié à l'exécution). */
-  | { genre: 'nombre'; entier?: true; bornes?: { min: number; max: number } }
+  | { genre: 'nombre'; entier?: true; bornes?: { min: number; max: number }; unite?: Dimension }
   | { genre: 'booleen' }
   /** `ensemble` : « ensemble vide », « ensemble de [1, 2] » ; une liste où chaque valeur n'est qu'une fois. */
   | { genre: 'liste'; de: TypeValeur; ensemble?: true }
@@ -65,6 +67,7 @@ export function decrireType(type: TypeValeur): string {
     case 'texte':
       return 'un texte';
     case 'nombre':
+      if (type.unite) return decrireDimension(type.unite);
       return type.entier ? 'un nombre entier' : 'un nombre';
     case 'sorte':
       return `une valeur de n'importe quelle sorte (${type.nom})`;
@@ -106,6 +109,8 @@ export function compatibles(a: TypeValeur, b: TypeValeur): boolean {
   if (!estConnu(a) || !estConnu(b)) return true;
   if (a.genre === 'sorte' || b.genre === 'sorte') return true;
   if (a.genre === 'liste' && b.genre === 'liste') return compatibles(a.de, b.de);
+  // Deux mesures d'unités différentes : des mètres ne remplacent pas des secondes.
+  if (a.genre === 'nombre' && b.genre === 'nombre' && a.unite && b.unite) return memesDimensions(a.unite, b.unite);
   if (a.genre === 'donnee' && b.genre === 'donnee') return a.nom === b.nom;
   if (a.genre === 'fonction' && b.genre === 'fonction') return !a.parametres || !b.parametres || a.parametres.length === b.parametres.length;
   // Deux fiches vont ensemble si elles ont les mêmes champs, de types qui vont ensemble ; deux valeurs du même type

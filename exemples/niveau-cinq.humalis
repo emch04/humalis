@@ -53,3 +53,8 @@ page "accueil" :
             changer message par "Inverse : {determinant de matrice inverse de matrice [[1, 2], [2, 4]]}"
         si erreur :
             changer message par raison
+    calcul distance = 100 metres
+    calcul duree = 20 secondes
+    calcul vitesse = distance / duree
+    texte "Vitesse : {vitesse}, soit {vitesse en kilometres par heure} ; trajet : {1,5 kilometres + 300 metres en kilometres}"
+    texte "Force : {2 kilogrammes * 3 metres / (1 seconde * 1 seconde)} ; sinus de 30° : {sinus de 30 degres}"

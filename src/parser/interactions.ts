@@ -82,7 +82,10 @@ export function lireDuree(flux: FluxTokens, outils: OutilsParser, exemple: strin
   if (debut.type !== 'NOMBRE' && !estNom(debut)) {
     throw new ErreurSyntaxique(`il manque une durée : un nombre suivi de son unité, par exemple « ${exemple} ».`, debut.ligne);
   }
-  const valeur = outils.expression(flux);
+  const lue = outils.expression(flux);
+  // « 3 secondes » : le nombre et son unité sont lus ensemble, comme une mesure.
+  if (lue.type === 'Mesure' && UNITES[lue.unite]) return { valeur: { type: 'Nombre', valeur: lue.valeur, ligne: lue.ligne }, unite: UNITES[lue.unite]!, ligne: debut.ligne };
+  const valeur = lue;
   const unite = uniteDe(flux.actuel());
   if (!unite) {
     throw new ErreurSyntaxique(

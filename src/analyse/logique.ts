@@ -2,6 +2,7 @@
  * Vérifie ce qui s'exécute sur le serveur et le traduit pour le générateur. Une seule passe :
  * l'analyse s'en sert pour les erreurs, la construction de la RI pour le résultat.
  */
+import { uniteDeMesure } from './unites.js';
 import type { ApresPaiement, ActionServeur, DocumentServeur, EnvoiNotification, Donnee, Expression, FiltreServeur, InstructionServeur, ResumeServeur, Serveur, Source, TachePlanifiee, Test } from '../parser/ast.js';
 import type { FiltreServeurRI, InstructionServeurRI, LigneDocumentRI, ResumeRI, TestServeurRI, ValeurServeurRI } from '../ri/types.js';
 import { simplifier } from './elements.js';
@@ -172,6 +173,9 @@ class Traduction {
       case 'Nombre':
       case 'Booleen':
         return { genre: 'valeur', valeur: e.valeur as number | boolean };
+      // « 3 kilometres » : rangé dans l'unité de base (3000 mètres).
+      case 'Mesure':
+        return { genre: 'valeur', valeur: Number((e.valeur * uniteDeMesure(e.unite)!.facteur).toPrecision(15)) };
       case 'Chaine':
         return {
           genre: 'texte',

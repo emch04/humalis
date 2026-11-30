@@ -1844,6 +1844,7 @@ export type Expression =
   | TestValeur
   | LitteralChaine
   | LitteralNombre
+  | LitteralMesure
   | LitteralBooleen
   | LitteralListe
   | ReferenceVariable
@@ -2264,6 +2265,16 @@ export interface Traductions {
 export interface LitteralNombre {
   type: 'Nombre';
   valeur: number;
+  ligne: number;
+}
+
+/** « 100 metres », « 1,5 kilogramme », « 30 degres » : un nombre écrit avec son unité (niveau 5). */
+export interface LitteralMesure {
+  type: 'Mesure';
+  /** Le nombre écrit, dans l'unité écrite. */
+  valeur: number;
+  /** Le mot de l'unité, au singulier et sans accent : « kilometre ». */
+  unite: string;
   ligne: number;
 }
 
