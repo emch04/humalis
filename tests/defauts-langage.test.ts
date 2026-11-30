@@ -145,7 +145,9 @@ describe('défauts trouvés avec Boutique Démo', () => {
       '>>champ "Nom" avec indice "{reglage.boutique}"',
       '>>bouton "Ok"',
       '>quand le formulaire "f" est soumis :',
-      '>>afficher "{reglage.boutique}"',
+      // « rien » vérifié : dans un événement, la valeur peut-être absente se vérifie avant d'être lue.
+      '>>si reglage est different de rien :',
+      '>>>afficher "{reglage.boutique}"',
     );
     expect(erreurs(source)).toEqual([]);
     const page = genererProjetWeb(compiler(source).application!, { nom: 'b', adresse: 'https://b.cd', source: 'b.humalis' }).get('src/pages/P.tsx')!;

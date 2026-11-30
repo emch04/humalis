@@ -168,6 +168,8 @@ export class Types {
         return 'Bool';
       case 'liste':
         return `[${this.swiftSeul(type.de)}]`;
+      case 'sorte':
+        return 'ValeurHumalis';
       case 'donnee':
         return this.donnees.get(type.nom)?.nom ?? 'ValeurHumalis';
       case 'fiche':
@@ -191,6 +193,7 @@ export class Types {
       case 'liste':
         return '[]';
       case 'inconnu':
+      case 'sorte':
         return '.rien';
       default:
         return `${this.swiftSeul(type)}()`;
@@ -275,8 +278,9 @@ export class Valeurs {
       return cible.genre === 'fonction' ? 'FonctionHumalis()' : '.rien';
     }
     // « [] » seul n'a pas de type en Swift : une liste vide de valeurs.
-    if (cible.genre === 'inconnu') return e.code.trim() === '[]' ? '.liste([])' : `ValeurHumalis(${e.code})`;
-    if (e.type.genre === 'inconnu') {
+    // Une sorte libre (« quelque chose ») est une valeur souple en Swift.
+    if (cible.genre === 'inconnu' || cible.genre === 'sorte') return e.code.trim() === '[]' ? '.liste([])' : `ValeurHumalis(${e.code})`;
+    if (e.type.genre === 'inconnu' || e.type.genre === 'sorte') {
       const base = e.opt ? `(${e.code} ?? .rien)` : e.code;
       switch (cible.genre) {
         case 'texte':
@@ -526,6 +530,50 @@ export class Valeurs {
         return { code: this.outil('trouverMotifHumalis', `${this.texte(a[0])}, ${this.texte(a[1])}`), type: liste, opt: false };
       case 'remplacerMotif':
         return { code: this.outil('remplacerMotifHumalis', `${this.texte(a[0])}, ${this.texte(a[1])}, ${this.texte(a[2])}`), type: TEXTE, opt: false };
+      // Le niveau 4 (bibliotheque.swift). Un ensemble est une liste où chaque valeur n'est qu'une fois.
+      case 'ensembleVide':
+        return { code: '[ValeurHumalis]()', type: { genre: 'liste', de: INCONNU, ensemble: true }, opt: false };
+      case 'ensembleDe':
+      case 'sansDoublons': {
+        const l = this.listePresente(a[0]);
+        return { code: `ensembleDeHumalis(${l.code})`, type: { ...(l.type.genre === 'liste' ? l.type : { genre: 'liste' as const, de: INCONNU }), ensemble: true }, opt: false };
+      }
+      case 'union':
+      case 'intersection':
+      case 'difference': {
+        const g = this.listePresente(a[0]);
+        const typeListe = g.type.genre === 'liste' ? g.type : { genre: 'liste' as const, de: INCONNU };
+        return { code: `${valeur.operation}Humalis(${g.code}, ${this.vers(this.listePresente(a[1]), typeListe)})`, type: { ...typeListe, ensemble: true }, opt: false };
+      }
+      case 'logarithme':
+        return { code: this.outil('logarithmeHumalis', this.nombre(a[0])), type: NOMBRE, opt: false };
+      case 'exponentielle':
+      case 'tangente':
+        return { code: `${valeur.operation}Humalis(${this.nombre(a[0])})`, type: NOMBRE, opt: false };
+      case 'mediane':
+      case 'ecartType':
+        return { code: this.outil(`${valeur.operation}Humalis`, this.vers(this.listePresente(a[0]), { genre: 'liste', de: NOMBRE })), type: NOMBRE, opt: false };
+      case 'inverse': {
+        const e = this.expr(a[0]);
+        if (e.type.genre === 'texte') return { code: `String(${this.vers(e, TEXTE)}.reversed())`, type: TEXTE, opt: false };
+        const l = this.listePresente(a[0]);
+        return { code: `Array(${l.code}.reversed())`, type: l.type, opt: false };
+      }
+      case 'tranche': {
+        const l = this.listePresente(a[0]);
+        return { code: this.outil('trancheHumalis', `${l.code}, ${this.nombre(a[1])}, ${this.nombre(a[2])}`), type: l.type.genre === 'liste' ? { genre: 'liste', de: l.type.de } : l.type, opt: false };
+      }
+      case 'empreinte':
+      case 'enBase64':
+        return { code: `${valeur.operation}Humalis(${this.texte(a[0])})`, type: TEXTE, opt: false };
+      case 'depuisBase64':
+        return { code: this.outil('depuisBase64Humalis', this.texte(a[0])), type: TEXTE, opt: false };
+      case 'identifiantUnique':
+        return { code: 'identifiantUniqueHumalis()', type: TEXTE, opt: false };
+      case 'lireCsv':
+        return { code: `lireCsvHumalis(${this.texte(a[0])})`, type: INCONNU, opt: false };
+      case 'enCsv':
+        return { code: `enCsvHumalis(${souple(a[0])})`, type: TEXTE, opt: false };
     }
   }
 

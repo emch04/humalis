@@ -2199,6 +2199,98 @@ Un projet s'en sert avec `utiliser paquet "dates-fr"` : Humalis le cherche dans 
 projet, puis dans `node_modules/` (après `npm install dates-fr`). `humalis tester paquets/dates-fr`
 lance ses essais.
 
+`utiliser paquet "dates-fr" version "1.2"` demande une version : `1.2` accepte 1.2.0, 1.2.1…, `1` toute
+version 1.x, `1.2.3` celle-là seulement. `humalis compile` écrit `humalis.verrou.json` à côté du projet :
+la version exacte et l'empreinte de chaque paquet employé. Si un paquet change ensuite (une autre
+version, ou ses fichiers), Humalis le signale ; on vérifie, puis on retire sa ligne du verrou pour
+l'accepter.
+
+Dans un paquet, `interne fonction …` et `interne type …` gardent un nom pour le paquet : le projet qui
+l'utilise ne peut pas l'employer, et le paquet peut le changer sans rien casser.
+
+```humalis
+paquet "prix" version "1.0.0"
+
+interne fonction arrondir avec p :
+    rendre arrondi de (p * 100) / 100
+
+fonction prix_ttc avec p :
+    rendre arrondir(p * 1,2)
+```
+
+### Une valeur qui peut manquer : « ou rien »
+
+Une valeur reçue, ou rendue, qui peut manquer s'écrit `ou rien` : `(client ou rien)`, `rend client ou
+rien`. Une variable `= rien`, ou remplie par une fonction qui `rend … ou rien`, peut manquer aussi.
+Dans une fonction, un événement ou un programme, on la vérifie avant de lire un de ses champs, sinon
+le compilateur refuse : on lit sous `si c est different de rien :`, ou on sort plus haut avec `si c
+est rien :` puis `rendre`, `refuser` ou `arreter`. Après `envoyer requete … dans c`, `c` a sa valeur.
+Dans la page elle-même, une valeur absente s'affiche vide.
+
+```humalis
+type client :
+    nom : texte
+    ville : texte
+
+fonction chercher avec clients (liste de clients) et nom (texte) rend client ou rien :
+    pour chaque c dans clients :
+        si c.nom est egal a nom :
+            rendre c
+    rendre rien
+
+fonction ville_de avec c (client ou rien) rend texte :
+    si c est rien :
+        rendre "inconnue"
+    rendre c.ville
+```
+
+### Les nombres entiers
+
+`(nombre entier)` et `rend nombre entier` attendent un nombre sans virgule : une position, un
+compteur. Un nombre à virgule écrit tel quel est refusé à la compilation ; une valeur calculée est
+vérifiée à l'exécution, avec un message en français. `nombre` reste le nombre de tous les jours.
+
+### Une fonction pour toutes les sortes : « quelque chose »
+
+`(liste de quelque chose) rend la meme chose` écrit une fonction qui marche pour une liste de
+n'importe quoi, et rend la même sorte : appelée avec une liste de textes, elle rend un texte.
+`autre chose` nomme une deuxième sorte, différente de la première.
+
+```humalis
+fonction dernier avec l (liste de quelque chose) rend la meme chose :
+    rendre element (nombre de l) de l
+```
+
+### Les ensembles
+
+Un ensemble garde chaque valeur une seule fois : `ensemble vide`, `ensemble de [1, 2, 2]`.
+`ajouter x a e` n'ajoute pas un doublon ; `nombre de`, `contient`, `retirer` et `pour chaque`
+marchent comme sur une liste. `union de a et b`, `intersection de a et b` et `difference de a et b`
+rendent un ensemble. Dans un dictionnaire, `retirer la cle "a" de d` retire une clé.
+
+### La bibliothèque : nombres, listes, empreinte, base64, CSV
+
+| Phrase | Rend |
+|---|---|
+| `logarithme de x`, `exponentielle de x`, `tangente de x` | le logarithme népérien, l'exponentielle, la tangente (en radians) |
+| `mediane de l`, `ecart type de l` | la valeur du milieu ; l'écart type de toute la population |
+| `inverse de l` | la liste (ou le texte) à l'envers |
+| `sans doublons de l` | chaque valeur une fois, dans l'ordre |
+| `elements 2 a 4 de l` | les éléments de la position 2 à la 4 |
+| `empreinte de t` | l'empreinte SHA-256 du texte, en hexadécimal |
+| `identifiant unique` | un identifiant tiré au hasard (UUID) |
+| `en base64 de t`, `depuis base64 de t` | le texte en base64, et retour |
+| `lire csv t` | une fiche de textes par ligne ; la première ligne nomme les champs (« ; » ou « , ») |
+| `en csv de l` | la liste de fiches en CSV, avec « ; » |
+
+### Essayer une ligne : « humalis essayer »
+
+`humalis essayer` ouvre une invite : on tape une ligne Humalis et on voit le résultat. `2 + 3`
+affiche 5 ; les variables, les fonctions et les types restent d'une ligne à l'autre ; une ligne qui
+finit par deux-points ouvre un bloc, fermé par une ligne vide. Comme chaque entrée relance les
+précédentes, ce qui agit hors du programme (écrire un fichier, lancer une commande, envoyer une
+requête) s'essaie dans un fichier, avec `humalis lancer`. `quitter` ferme l'invite.
+
 ---
 
 ## 14. Les événements

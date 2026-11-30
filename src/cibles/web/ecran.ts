@@ -1468,7 +1468,7 @@ class GenerateurEcran {
             break;
           }
           if (action.cle) {
-            changer(action.nom, `avecValeurHumalis(${actuel(action.nom)}, ${x(action.cle)}, ${x(action.valeur)})`);
+            changer(action.nom, action.retraitCle ? `sansCleHumalis(${actuel(action.nom)}, ${x(action.cle)})` : `avecValeurHumalis(${actuel(action.nom)}, ${x(action.cle)}, ${x(action.valeur)})`);
             break;
           }
           if (action.champs && this.etat.has(action.nom) && !locales.has(action.nom) && !renommes?.has(action.nom)) {
@@ -1489,7 +1489,8 @@ class GenerateurEcran {
         case 'ajout': {
           // Une valeur lue d'une fiche peut-être absente (« produit?.id ») : ajoutée seulement si elle existe.
           const valeur = x(action.valeur);
-          changer(action.liste, valeur.includes('?.') ? `[...${actuel(action.liste)}, ...[${valeur}].filter((v) => v != null)]` : `[...${actuel(action.liste)}, ${valeur}]`);
+          if (action.unique) changer(action.liste, `ajouterUniqueHumalis(${actuel(action.liste)}, ${valeur})`);
+          else changer(action.liste, valeur.includes('?.') ? `[...${actuel(action.liste)}, ...[${valeur}].filter((v) => v != null)]` : `[...${actuel(action.liste)}, ${valeur}]`);
           break;
         }
         case 'retrait':

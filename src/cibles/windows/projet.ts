@@ -204,6 +204,8 @@ function fonctionsCs(application: Application, partages: Map<string, Lieu>, diag
         ligne = f.ligne;
         // Une liste reçue que la fonction change sur place est d'abord recopiée : celle de l'appelant ne bouge pas.
         for (const p of f.parametres) if (enPlace.has(p.nom)) e.ligne(`${nomCs(p.nom)} = V.Copie(${nomCs(p.nom)});`);
+        // « (nombre entier) » : vérifié à l'entrée.
+        for (const p of f.parametres) if (p.type.genre === 'nombre' && p.type.entier) e.ligne(`V.Entier(${nomCs(p.nom)}, ${chaineCs(`la fonction « ${f.nom} » (${p.nom})`)});`);
         actions.ecrire(e, f.corps);
         if (f.corps.at(-1)?.type !== 'rendre') e.ligne('return null;');
       });

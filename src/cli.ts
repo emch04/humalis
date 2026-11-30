@@ -48,6 +48,7 @@ const AIDE = `Utilisation :
   humalis --version
   humalis nouveau <nom>
   humalis paquet nouveau <nom>
+  humalis essayer
   humalis formater <fichier.humalis> [--verifier]
   humalis developper [<fichier.humalis>] [--port <nombre>]
   humalis lancer [<fichier.humalis>] [--port <nombre>] [--ouvrir]
@@ -155,7 +156,7 @@ function position(ligne: number): string {
 }
 
 /** Compile le fichier et ceux qu'il utilise (« utiliser fichier "…" »), lus sur le disque. */
-function compilerLeFichier(chemin: string, source: string) {
+function compilerLeFichier(chemin: string, source: string, ecrireVerrou = false) {
   cheminPrincipal = chemin;
   const resultat = compilerProjet(chemin, (autre) => {
     try {
@@ -165,7 +166,40 @@ function compilerLeFichier(chemin: string, source: string) {
     }
   }, source);
   fichiersDuProjet = resultat.fichiers ?? [];
+  verifierVerrou(chemin, resultat, ecrireVerrou);
   return resultat;
+}
+
+/**
+ * humalis.verrou.json, à côté du fichier principal : la version exacte et l'empreinte de chaque paquet Humalis
+ * employé. « compile » l'écrit pour un paquet qui n'y est pas encore ; un paquet qui a changé depuis est signalé.
+ */
+function verifierVerrou(chemin: string, resultat: ReturnType<typeof compilerProjet>, ecrire: boolean): void {
+  if (!resultat.paquets?.length) return;
+  const fichier = join(dirname(resolve(chemin)), 'humalis.verrou.json');
+  let verrou: Record<string, { version: string; empreinte?: string }> = {};
+  if (existsSync(fichier)) {
+    try {
+      verrou = JSON.parse(readFileSync(fichier, 'utf8')) as typeof verrou;
+    } catch {
+      resultat.diagnostics.push({ gravite: 'avertissement', ligne: 1, message: 'humalis.verrou.json n\'est pas du JSON lisible : il est ignoré. Supprimez-le pour qu\'il soit réécrit.' });
+      return;
+    }
+  }
+  let change = false;
+  for (const paquet of resultat.paquets) {
+    const garde = verrou[paquet.nom];
+    if (!garde) {
+      verrou[paquet.nom] = { version: paquet.version, ...(paquet.empreinte ? { empreinte: paquet.empreinte } : {}) };
+      change = true;
+      continue;
+    }
+    if (garde.version !== paquet.version || (garde.empreinte && paquet.empreinte && garde.empreinte !== paquet.empreinte)) {
+      const quoi = garde.version !== paquet.version ? `de la version ${garde.version} à la ${paquet.version}` : `sans changer de version (${paquet.version}), ses fichiers ont changé`;
+      resultat.diagnostics.push({ gravite: 'avertissement', ligne: 1, message: `le paquet « ${paquet.nom} » a changé depuis humalis.verrou.json, ${quoi}. Vérifiez ce changement, puis retirez sa ligne du verrou pour l'accepter.` });
+    }
+  }
+  if (ecrire && change) writeFileSync(fichier, JSON.stringify(verrou, null, 2) + '\n');
 }
 
 function lire(chemin: string): string | undefined {
@@ -241,7 +275,7 @@ function compile(arguments_: string[]): number | Promise<number> {
   exigeantCommande = arguments_.includes('--exigeant');
   refusExigeant = false;
 
-  const resultat = compilerLeFichier(chemin, source);
+  const resultat = compilerLeFichier(chemin, source, true);
   const application = resultat.application ? pourLaCible(resultat.application, cible) : undefined;
   const diagnostics = appliquerExigence(resultat.diagnostics, arguments_.includes('--exigeant'));
   afficherDiagnostics(diagnostics);
@@ -1151,6 +1185,11 @@ function principal(tous: string[]): number | Promise<number> {
       console.log(`Projet créé dans « ${dossier} ».\ncd ${chemin}\nhumalis developper\nhumalis tester`);
       return 0;
     } catch (erreur) { console.error((erreur as Error).message); return 1; }
+  }
+  // « humalis essayer » : la ligne de commande interactive.
+  if (commande === 'essayer') {
+    if (arguments_.length !== 1) { console.error(AIDE); return 2; }
+    return import('./outils/essayer.js').then(({ essayer }) => essayer());
   }
   // « humalis paquet nouveau dates-fr » : un paquet Humalis dans paquets/, prêt à « utiliser paquet ».
   if (commande === 'paquet') {

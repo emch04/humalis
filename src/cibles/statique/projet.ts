@@ -501,6 +501,12 @@ export const LISTES_JS = `  // ─── Les listes ─────────�
     return position === -1 ? liste : [...liste.slice(0, position), ...liste.slice(position + 1)];
   }
 
+  /** « (nombre entier) », « rend nombre entier » : vérifié à l'exécution quand la compilation ne pouvait pas le voir. */
+  function entierHumalis(valeur, ou) {
+    if (typeof valeur === 'number' && Number.isInteger(valeur)) return valeur;
+    throw new RangeError(\`\${ou} attend un nombre entier ; \${String(valeur).replace('.', ',')} n'en est pas un.\`);
+  }
+
   /** Le message d'une erreur, en français : un champ lu sur rien devient une phrase plutôt qu'une erreur JavaScript. */
   function raisonHumalis(erreur) {
     if (!(erreur instanceof Error)) return String(erreur);
@@ -662,6 +668,7 @@ function humalisJs(
     ...NOMS_GENERALISTE,
     'elementHumalis',
     'raisonHumalis',
+    'entierHumalis',
     'avecElementHumalis',
     'changerElementHumalis',
     'copieHumalis',

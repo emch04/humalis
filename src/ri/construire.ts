@@ -207,8 +207,9 @@ export function construireRepresentation(
     fonctions: [...analyse.fonctions.values()].map(({ definition, retour, appels, types }) => ({
       nom: definition.nom,
       // Le type écrit (« avec a (point) ») passe avant celui des appels.
-      parametres: definition.parametres.map((p, i) => ({ nom: p.nom, type: types?.[i] ?? typeParametre(appels.map((a) => a[i])) })),
+      parametres: definition.parametres.map((p, i) => ({ nom: p.nom, type: types?.[i] ?? typeParametre(appels.map((a) => a[i])), ...(p.type?.ouRien ? { ouRien: true as const } : {}) })),
       retour,
+      ...(definition.retour?.ouRien ? { retourOuRien: true as const } : {}),
       corps: new Construction(
         { type: 'Page', nom: `fonction ${definition.nom}`, parametres: [], corps: [], ligne: definition.ligne },
         analyse,
@@ -854,6 +855,7 @@ class Construction {
             ...(instruction.champs ? { champs: instruction.champs } : {}),
             ...(instruction.position ? { position: this.valeur(instruction.position) } : {}),
             ...(instruction.cle ? { cle: this.valeur(instruction.cle) } : {}),
+            ...(instruction.retraitCle ? { retraitCle: true as const } : {}),
             valeur: this.valeur(instruction.valeur),
           });
           break;
@@ -887,7 +889,7 @@ class Construction {
           // Deux formes écrites à part : l'union des actions est trop grande pour que TypeScript accepte un type choisi par une condition.
           actions.push(
             instruction.operation === 'ajouter'
-              ? { type: 'ajout', liste: instruction.liste, valeur: this.valeur(instruction.valeur) }
+              ? { type: 'ajout', liste: instruction.liste, valeur: this.valeur(instruction.valeur), ...(this.analyse.ajoutsUniques.has(instruction) ? { unique: true as const } : {}) }
               : { type: 'retrait', liste: instruction.liste, valeur: this.valeur(instruction.valeur) },
           );
           break;

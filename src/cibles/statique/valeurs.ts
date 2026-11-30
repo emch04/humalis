@@ -26,7 +26,7 @@ const PRIS = new Set([
   'JSON', 'Math', 'Object', 'Array', 'String', 'Number', 'Boolean', 'Promise', 'Error', 'CSS',
   // Interdits comme noms de variable dans un module (le programme en ligne de commande), et les outils de Node qu'il emploie.
   'arguments', 'eval', 'process', 'readFileSync', 'writeFileSync', 'appendFileSync',
-  'humalis', 'creer', 'demarrer', 'afficherMessage', 'retirerPremier', ...NOMS_GENERALISTE, 'elementHumalis', 'raisonHumalis', 'avecElementHumalis', 'changerElementHumalis', 'copieHumalis', 'listeHumalis', 'trierNombresHumalis', 'racineHumalis', 'resteHumalis', 'quotientHumalis', 'formaterNombre', 'formaterDate', 'formaterArgent', 'formaterTaille', 'accorder', 'adresseDe', 'adresseDuLien', 'imageDuSite', 'themeAutomatique', 'dateDuJour', 'maintenant', 'decalerDate', 'joursEntre', 'formaterDepuis', 'formaterDateLongue', 'formaterEnLettres', 'avecMajuscule', 'initialesDe',
+  'humalis', 'creer', 'demarrer', 'afficherMessage', 'retirerPremier', ...NOMS_GENERALISTE, 'elementHumalis', 'raisonHumalis', 'entierHumalis', 'avecElementHumalis', 'changerElementHumalis', 'copieHumalis', 'listeHumalis', 'trierNombresHumalis', 'racineHumalis', 'resteHumalis', 'quotientHumalis', 'formaterNombre', 'formaterDate', 'formaterArgent', 'formaterTaille', 'accorder', 'adresseDe', 'adresseDuLien', 'imageDuSite', 'themeAutomatique', 'dateDuJour', 'maintenant', 'decalerDate', 'joursEntre', 'formaterDepuis', 'formaterDateLongue', 'formaterEnLettres', 'avecMajuscule', 'initialesDe',
   'lirePartage', 'garderPartage', 'lireMemoire', 'garderMemoire', 'serveur', 'utilisateur',
   'dessiner', 'relire', 'garder', 'auChargement', 'visibilite', 'textes', 'evenement', 'motDePasseSaisi',
 ]);
@@ -726,9 +726,12 @@ function executer(actions: Action[], env: Environnement): Interruption | undefin
         }
         break;
       }
-      case 'ajout':
-        env.changer(action.liste, [...((env.lire(action.liste) as unknown[]) ?? []), evaluer(action.valeur, env)]);
+      case 'ajout': {
+        const actuelle = (env.lire(action.liste) as unknown[]) ?? [];
+        const ajoutee = evaluer(action.valeur, env);
+        env.changer(action.liste, action.unique && actuelle.some((v) => JSON.stringify(v) === JSON.stringify(ajoutee)) ? actuelle : [...actuelle, ajoutee]);
         break;
+      }
       default:
         // Une action qui n'est pas un calcul : le HTML de départ ne la prévoit pas.
         return 'impossible';

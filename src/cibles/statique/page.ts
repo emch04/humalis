@@ -701,6 +701,9 @@ ${prise}${code}}
    * Une fonction écrite en haut du fichier, en JavaScript : ses paramètres sont des variables locales. Une liste
    * reçue qu'elle change sur place est d'abord recopiée : la liste de l'appelant ne bouge pas.
    */
+  /** Dans une fonction qui « rend nombre entier » : son nom, pour le message ; chaque « rendre » est vérifié. */
+  protected retourEntier: string | undefined;
+
   fonctionGlobale(f: FonctionRI): string {
     const e = new Ecrivain();
     for (const p of f.parametres) this.contexte.types.set(p.nom, p.type);
@@ -712,10 +715,15 @@ ${prise}${code}}
     this.contexte.enPlace = enPlace;
     this.dansFonctionGlobale = true;
     e.repere(f.ligne);
+    const retourEntierAvant = this.retourEntier;
+    this.retourEntier = f.retour.genre === 'nombre' && f.retour.entier ? `la fonction « ${f.nom} » (rend nombre entier)` : undefined;
     e.bloc(`function ${nomJs(f.nom)}(${f.parametres.map((p) => nomJs(p.nom)).join(', ')}) {`, () => {
+      // « (nombre entier) » : vérifié à l'entrée.
+      for (const p of f.parametres) if (p.type.genre === 'nombre' && p.type.entier) e.ligne(`entierHumalis(${nomJs(p.nom)}, ${JSON.stringify(`la fonction « ${f.nom} » (${p.nom})`)});`);
       for (const p of f.parametres) if (enPlace.has(p.nom)) e.ligne(`${nomJs(p.nom)} = copieHumalis(${nomJs(p.nom)});`);
       this.ecrireActions(e, f.corps, new Set(f.parametres.map((p) => p.nom)), modifiees(f.corps));
     });
+    this.retourEntier = retourEntierAvant;
     this.contexte.enPlace = enPlaceAvant;
     this.dansFonctionGlobale = dansFonctionAvant;
     return e.texte();
@@ -753,7 +761,7 @@ ${prise}${code}}
       switch (action.type) {
         case 'rendre':
           // La fonction s'arrête : sa liste rendue n'a pas besoin d'être recopiée.
-          e.ligne(`return ${listeLue(action.valeur, this.contexte)};`);
+          e.ligne(this.retourEntier ? `return entierHumalis(${listeLue(action.valeur, this.contexte)}, ${JSON.stringify(this.retourEntier)});` : `return ${listeLue(action.valeur, this.contexte)};`);
           break;
         // « refuser "…" » : une erreur ; « essayer … si erreur » lit son message dans « raison ».
         case 'refus':
@@ -858,7 +866,7 @@ ${prise}${code}}
             break;
           }
           if (action.cle) {
-            e.ligne(changementDeCle(Boolean(this.contexte.enPlace?.has(action.nom)), nomJs(action.nom), expressionJs(action.cle, this.contexte), expressionJs(action.valeur, this.contexte)));
+            e.ligne(changementDeCle(Boolean(this.contexte.enPlace?.has(action.nom)), nomJs(action.nom), expressionJs(action.cle, this.contexte), expressionJs(action.valeur, this.contexte), action.retraitCle));
             break;
           }
           e.ligne(
@@ -870,8 +878,10 @@ ${prise}${code}}
           e.ligne(`${modifiees.has(action.nom) ? 'let' : 'const'} ${nomJs(action.nom)} = ${this.valeurDeListeEnPlace(action.nom, action.valeur)};`);
           break;
         case 'ajout':
+          // Un ensemble : la valeur seulement si elle n'y est pas.
+          if (action.unique) e.ligne(`${nomJs(action.liste)} = ajouterUniqueHumalis(${nomJs(action.liste)}, ${x(action.valeur)});`);
           // Une liste de la fonction grandit sur place ; celle d'une page est remplacée, pour qu'elle se redessine.
-          if (this.contexte.enPlace?.has(action.liste)) e.ligne(`${nomJs(action.liste)}.push(${x(action.valeur)});`);
+          else if (this.contexte.enPlace?.has(action.liste)) e.ligne(`${nomJs(action.liste)}.push(${x(action.valeur)});`);
           else e.ligne(`${nomJs(action.liste)} = [...${nomJs(action.liste)}, ${x(action.valeur)}];`);
           break;
         case 'retrait':
@@ -1984,6 +1994,7 @@ const OUTILS_PAGE = [
   ...NOMS_GENERALISTE,
   'elementHumalis',
   'raisonHumalis',
+  'entierHumalis',
   'avecElementHumalis',
   'changerElementHumalis',
   'copieHumalis',

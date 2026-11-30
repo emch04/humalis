@@ -109,6 +109,10 @@ import {
   decrireListe,
   estConnu,
   compatibles,
+  NOMBRE_ENTIER,
+  ensembleDe,
+  lierSortes,
+  avecSortes,
 } from './types.js';
 
 /** Les classes « humalis-… » sont celles que Humalis pose lui-même (intertitre d'un groupe d'onglets…) : leur CSS est fourni par le projet produit. */
@@ -186,6 +190,8 @@ export interface ResultatAnalyse {
   valeursDeFormes: Map<Expression, string>;
   /** « selon f : cas cercle : … » sur un type à plusieurs formes : le cas compare le nom de la forme. */
   selonsDeFormes: Set<Instruction>;
+  /** « ajouter x a vus » quand vus est un ensemble : x seulement s'il n'y est pas déjà. */
+  ajoutsUniques: Set<Instruction>;
   /** « f(x) » où f est une valeur (un paramètre, une variable) et non une fonction écrite en haut du fichier. */
   appelsDeValeurs: Set<Expression>;
   /** « double » écrit sans parenthèses : la fonction elle-même, passée comme valeur. */
@@ -379,6 +385,7 @@ export function analyserSens(programme: Programme, classesCss?: Set<string>): Re
     formes: new Map(),
     valeursDeFormes: new Map(),
     selonsDeFormes: new Set(),
+    ajoutsUniques: new Set(),
     appelsDeValeurs: new Set(),
     referencesFonctions: new Set(),
     fonctionsAnonymes: new Map(),
@@ -688,7 +695,11 @@ class AnalysePage {
   /** Le corps d'une fonction : ses paramètres sont déclarés, ses actions calculent. */
   analyserFonction(info: InfoFonction): void {
     this.portees.ouvrir();
-    info.definition.parametres.forEach((p, i) => this.declarer(p.nom, p.ligne, info.types?.[i] ?? INCONNU));
+    info.definition.parametres.forEach((p, i) => {
+      this.declarer(p.nom, p.ligne, info.types?.[i] ?? INCONNU);
+      const symbole = this.portees.chercher(p.nom);
+      if (p.type?.ouRien && symbole) this.facultatifs.add(symbole);
+    });
     this.fonctionOuverte = { info, rendus: [] };
     // Une fonction qui s'appelle elle-même connaît déjà ce qu'elle rend, s'il est écrit.
     if (info.retourDeclare) info.retour = info.retourDeclare;
@@ -873,9 +884,76 @@ class AnalysePage {
 
   /** `place` dit où se trouve le bloc : dans la page, ou dans une boucle de la vue. */
   private bloc(instructions: Instruction[], contexte: Contexte, place: Place): void {
+    this.surs.push(new Map());
     for (const instruction of instructions) {
+      const avant = this.contexteActuel;
+      this.contexteActuel = contexte;
       this.instruction(instruction, contexte, place);
+      this.contexteActuel = avant;
+      this.apresInstruction(instruction);
     }
+    this.surs.pop();
+  }
+
+  /** Une variable qui peut être rien : « = rien », « premier de … », « (client ou rien) », une fonction qui rend « … ou rien ». */
+  private peutEtreRien(nom: string): boolean {
+    const symbole = this.portees.chercher(nom);
+    if (!symbole) return false;
+    if (this.facultatifs.has(symbole)) return true;
+    return symbole.origine?.type === 'Variable' && this.resultat.facultatives.has(symbole.origine);
+  }
+
+  /** Vrai si, ici, la variable a sûrement une valeur (un « si … est different de rien » autour, une valeur reçue plus haut). */
+  private estSur(nom: string): boolean {
+    for (let i = this.surs.length - 1; i >= 0; i--) {
+      const su = this.surs[i]!.get(nom);
+      if (su !== undefined) return su;
+    }
+    return false;
+  }
+
+  private marquer(noms: Iterable<string>, sur: boolean): void {
+    const ici = this.surs[this.surs.length - 1];
+    if (ici) for (const nom of noms) ici.set(nom, sur);
+  }
+
+  /** Ce qu'une instruction apprend sur les variables qui peuvent être rien, pour les suivantes du même bloc. */
+  private apresInstruction(instruction: Instruction): void {
+    const i = instruction as unknown as Record<string, unknown>;
+    if (instruction.type === 'Affectation') {
+      if (instruction.position || instruction.cle) return;
+      this.marquer([instruction.nom], !(instruction.valeur.type === 'Rien' || this.expressionPeutEtreRien(instruction.valeur)));
+      return;
+    }
+    // « envoyer requete … dans x », « lire le fichier … dans x », « photo dans x » : x a une valeur après.
+    for (const champ of ['resultat', 'variable']) if (typeof i[champ] === 'string' && instruction.type !== 'Variable') this.marquer([i[champ] as string], true);
+    // « en meme temps : » : la suite attend chaque ligne ; ce qu'elles ont rempli a une valeur.
+    if (instruction.type === 'EnMemeTemps') {
+      for (const ligne of instruction.corps as unknown as Record<string, unknown>[]) {
+        for (const champ of ['resultat', 'variable']) if (typeof ligne[champ] === 'string') this.marquer([ligne[champ] as string], true);
+      }
+    }
+    // « si x est rien : rendre … » : après ce « si », x a une valeur.
+    if (instruction.type === 'Condition' && toujoursSortant(instruction.alors) && instruction.sinon.length === 0) this.marquer(sureteDuTest(instruction.test).faux, true);
+  }
+
+  /** Une valeur qui peut être rien : « rien », une variable qui peut l'être, un appel d'une fonction qui « rend … ou rien ». */
+  private expressionPeutEtreRien(expression: Expression): boolean {
+    if (expression.type === 'Rien' || expression.type === 'Premier') return true;
+    if (expression.type === 'Reference') return this.peutEtreRien(expression.nom) && !this.estSur(expression.nom);
+    if (expression.type === 'Appel') return this.fonctions.get(expression.nom)?.definition.retour?.ouRien === true;
+    return false;
+  }
+
+  /** « c.nom » dans du code qui s'exécute, quand c peut être rien et qu'aucun « si » ne l'a vérifié : une erreur. */
+  private verifierRien(acces: AccesChamp): void {
+    if (acces.objet.type !== 'Reference' || this.contexteActuel !== 'evenement') return;
+    const nom = acces.objet.nom;
+    if (!this.peutEtreRien(nom) || this.estSur(nom)) return;
+    const cle = `${acces.ligne}:${nom}`;
+    if (this.rienSignales.has(cle)) return;
+    this.rienSignales.add(cle);
+    this.erreur(`« ${nom} » peut être rien ici : on ne lit pas « ${nom}.${acces.champ} » sans vérifier avant. Écrivez la lecture sous « si ${nom} est different de rien : », ou sortez plus haut avec « si ${nom} est rien : » puis rendre, refuser ou arreter.`, acces.ligne);
   }
 
   /** Ouvre une portée le temps d'analyser un bloc, à la même place que son parent. */
@@ -979,6 +1057,16 @@ class AnalysePage {
           this.erreur('« rendre » ne s\'écrit que dans une fonction (fonction … avec … :).', instruction.ligne);
         } else {
           this.fonctionOuverte.rendus.push(type);
+          const ecrit = this.fonctionOuverte.info.definition.retour;
+          const nom = this.fonctionOuverte.info.definition.nom;
+          // « rend nombre entier » : un nombre à virgule écrit tel quel se voit dès ici.
+          if (ecrit?.genre === 'nombre' && ecrit.entier && instruction.valeur.type === 'Nombre' && !Number.isInteger(instruction.valeur.valeur)) {
+            this.erreur(`la fonction « ${nom} » rend un nombre entier ; ${String(instruction.valeur.valeur).replace('.', ',')} n'en est pas un.`, instruction.ligne);
+          }
+          // « rend texte » sans « ou rien » : rendre rien serait une surprise pour qui l'appelle.
+          if (ecrit && !ecrit.ouRien && this.expressionPeutEtreRien(instruction.valeur)) {
+            this.erreur(`la fonction « ${nom} » rend ${decrireAnnote(ecrit)}, et ici elle peut rendre rien. Écrivez « rend ${decrireAnnote(ecrit)} ou rien », ou vérifiez la valeur avant de la rendre.`, instruction.ligne);
+          }
         }
         return;
       }
@@ -996,6 +1084,10 @@ class AnalysePage {
         // « = rien » et « premier de … » : il peut ne pas y avoir de valeur.
         if (instruction.valeur.type === 'Rien' || instruction.valeur.type === 'Premier') this.resultat.facultatives.add(instruction);
         this.declarer(instruction.nom, instruction.ligne, type, instruction);
+        if (instruction.valeur.type === 'Appel' && this.fonctions.get(instruction.valeur.nom)?.definition.retour?.ouRien) {
+          const symbole = this.portees.chercher(instruction.nom);
+          if (symbole) this.facultatifs.add(symbole);
+        }
         return;
       }
 
@@ -1190,7 +1282,12 @@ class AnalysePage {
           );
         }
         this.requete(instruction);
-        if (instruction.suite) this.sousBloc(instruction.suite, contexte, place);
+        if (instruction.suite) {
+          // La suite s'exécute à l'arrivée de la réponse : le résultat a une valeur.
+          this.surs.push(new Map(instruction.resultat ? [[instruction.resultat, true]] : []));
+          this.sousBloc(instruction.suite, contexte, place);
+          this.surs.pop();
+        }
         return;
 
       case 'Element':
@@ -1245,12 +1342,17 @@ class AnalysePage {
         this.garde = plusForte(avant, gardeDe(instruction.test));
         // Ce que regarde ce « si » : dans ses deux branches, une variable « = rien » est déjà prise en compte.
         this.testees.push(JSON.stringify(instruction.test));
+        const surete = sureteDuTest(instruction.test);
         this.branches.push(this.elements.elementsDe(instruction.alors));
+        this.surs.push(new Map(surete.vrai.map((n) => [n, true])));
         this.sousBloc(instruction.alors, contexte, place);
+        this.surs.pop();
         this.branches.pop();
         this.garde = avant;
         this.branches.push(this.elements.elementsDe(instruction.sinon));
+        this.surs.push(new Map(surete.faux.map((n) => [n, true])));
         this.sousBloc(instruction.sinon, contexte, place);
+        this.surs.pop();
         this.branches.pop();
         this.testees.pop();
         return;
@@ -2402,7 +2504,11 @@ class AnalysePage {
     // « … et … », « … ou … » : chaque morceau est vérifié.
     if (test.type === 'Combinaison') {
       this.comparaison(test.gauche);
+      // « c est different de rien et c.nom … » : à droite d'un « et », ce que la gauche a vérifié vaut.
+      const gauche = sureteDuTest(test.gauche);
+      this.surs.push(new Map((test.operateur === 'et' ? gauche.vrai : gauche.faux).map((n) => [n, true])));
       this.comparaison(test.droite);
+      this.surs.pop();
       return;
     }
     // « contact est en ligne » : une fiche se reconnaît à son identifiant.
@@ -2786,12 +2892,35 @@ class AnalysePage {
       );
     } else {
       info.appels.push(types);
+      const liens = new Map<string, TypeValeur>();
       info.definition.parametres.forEach((p, i) => {
         const attendu = info.types?.[i];
         if (attendu && !compatibles(attendu, types[i]!)) {
           this.erreur(`la fonction « ${appel.nom} » attend ${decrireType(attendu)} pour « ${p.nom} » (${p.nom} (${decrireAnnote(p.type!)})) ; ${decrire(appel.arguments[i]!)} est ${decrireType(types[i]!)}.${manquesDeFiche(attendu, types[i]!)}`, appel.ligne);
+          return;
+        }
+        // « (nombre entier) » : un nombre écrit à virgule se voit dès la compilation.
+        const argument = appel.arguments[i]!;
+        // « (client) » sans « ou rien » : une valeur qui peut être rien ne s'y donne pas sans vérifier.
+        if (p.type && !p.type.ouRien && this.contexteActuel === 'evenement' && this.expressionPeutEtreRien(argument)) {
+          this.erreur(`la fonction « ${appel.nom} » attend ${decrireAnnote(p.type)} pour « ${p.nom} », et ${decrire(argument)} peut être rien ici. Vérifiez-la avant (si … est different de rien :), ou écrivez « ${p.nom} (${decrireAnnote(p.type)} ou rien) ».`, appel.ligne);
+        }
+        if (attendu?.genre === 'nombre' && attendu.entier && argument.type === 'Nombre' && !Number.isInteger(argument.valeur)) {
+          this.erreur(`la fonction « ${appel.nom} » attend un nombre entier pour « ${p.nom} » ; ${String(argument.valeur).replace('.', ',')} n'en est pas un.`, appel.ligne);
+        }
+        // « quelque chose » : la même sorte partout dans un appel (deux valeurs de sortes différentes, une erreur).
+        if (attendu) {
+          const ici = new Map<string, TypeValeur>();
+          lierSortes(attendu, types[i]!, ici);
+          for (const [nom, lie] of ici) {
+            const deja = liens.get(nom);
+            if (deja && !compatibles(deja, lie)) this.erreur(`la fonction « ${appel.nom} » reçoit « ${nom} » deux fois, de sortes différentes : ${decrireType(deja)} puis ${decrireType(lie)}.`, appel.ligne);
+            else if (!deja) liens.set(nom, lie);
+          }
         }
       });
+      // « rend la meme chose » : ce que la sorte a reçu dans cet appel.
+      if (liens.size) return avecSortes(info.retour, liens);
     }
     return info.retour;
   }
@@ -2931,6 +3060,10 @@ class AnalysePage {
       puissance: 'puissance de … par', valeurAbsolue: 'valeur absolue de', arrondiInferieur: 'arrondi inferieur de', arrondiSuperieur: 'arrondi superieur de', sinus: 'sinus de', cosinus: 'cosinus de', pi: 'pi', hasardGraine: 'hasard entre … avec la graine',
       annee: 'annee de', mois: 'mois de', jourDuMois: 'jour du mois de', jourDeLaSemaine: 'jour de la semaine de',
       correspond: 'correspond au motif', trouverMotif: 'trouver le motif … dans', remplacerMotif: 'remplacer le motif … par … dans',
+      ensembleVide: 'ensemble vide', ensembleDe: 'ensemble de', union: 'union de … et', intersection: 'intersection de … et', difference: 'difference de … et',
+      logarithme: 'logarithme de', exponentielle: 'exponentielle de', tangente: 'tangente de', mediane: 'mediane de', ecartType: 'ecart type de',
+      inverse: 'inverse de', sansDoublons: 'sans doublons de', tranche: 'elements … a … de', empreinte: 'empreinte de',
+      identifiantUnique: 'identifiant unique', enBase64: 'en base64 de', depuisBase64: 'depuis base64 de', lireCsv: 'lire csv', enCsv: 'en csv de',
     };
     const mot = `« ${MOTS[expression.operation]} »`;
     const types = expression.arguments.map((a) => this.typeDe(a));
@@ -2941,6 +3074,14 @@ class AnalysePage {
     const dictionnaire = (i: number) => {
       const type = types[i];
       if (type && estConnu(type)) this.erreur(`${mot} lit un dictionnaire (variable compte = dictionnaire vide) ; ${decrire(expression.arguments[i])} est ${decrireType(type)}.`, expression.ligne);
+    };
+    /** Une liste ou un ensemble : le type de ses éléments. */
+    const collection = (i: number): TypeValeur => {
+      const type = types[i];
+      if (!type || !estConnu(type)) return INCONNU;
+      if (type.genre === 'liste') return type.de;
+      this.erreur(`${mot} attend une liste ou un ensemble ; ${decrire(expression.arguments[i])} est ${decrireType(type)}.`, expression.ligne);
+      return INCONNU;
     };
     switch (expression.operation) {
       case 'decouper':
@@ -3022,6 +3163,54 @@ class AnalysePage {
       case 'aLaCle':
         dictionnaire(1);
         return BOOLEEN;
+      // Les ensembles : une liste où chaque valeur n'est qu'une fois.
+      case 'ensembleVide':
+        return ensembleDe(INCONNU);
+      case 'ensembleDe':
+        return ensembleDe(collection(0));
+      case 'union':
+      case 'intersection':
+      case 'difference': {
+        const a = collection(0);
+        const b = collection(1);
+        if (estConnu(a) && estConnu(b) && !compatibles(a, b)) this.erreur(`${mot} réunit des valeurs d'une même sorte ; ici ${decrireType(a)} et ${decrireType(b)}.`, expression.ligne);
+        return ensembleDe(estConnu(a) ? a : b);
+      }
+      case 'logarithme':
+      case 'exponentielle':
+      case 'tangente':
+        attendre(0, 'nombre', expression.operation === 'tangente' ? 'un angle en radians, en nombre' : 'un nombre');
+        return NOMBRE;
+      case 'mediane':
+      case 'ecartType': {
+        const element = collection(0);
+        if (estConnu(element) && element.genre !== 'nombre') this.erreur(`${mot} se calcule sur une liste de nombres ; ${decrire(expression.arguments[0])} est ${decrireListe(types[0]!)}.`, expression.ligne);
+        return NOMBRE;
+      }
+      case 'inverse': {
+        const type = types[0];
+        if (type && estConnu(type) && type.genre !== 'liste' && type.genre !== 'texte') this.erreur(`${mot} retourne une liste ou un texte ; ${decrire(expression.arguments[0])} est ${decrireType(type)}.`, expression.ligne);
+        return type ?? INCONNU;
+      }
+      case 'sansDoublons':
+        return listeDe(collection(0));
+      case 'tranche':
+        attendre(1, 'nombre', 'la première position, en nombre');
+        attendre(2, 'nombre', 'la dernière position, en nombre');
+        return listeDe(collection(0));
+      case 'empreinte':
+      case 'enBase64':
+      case 'depuisBase64':
+        attendre(0, 'texte', 'un texte');
+        return TEXTE;
+      case 'identifiantUnique':
+        return TEXTE;
+      case 'lireCsv':
+        attendre(0, 'texte', 'le texte d\'un fichier CSV');
+        return listeDe(INCONNU);
+      case 'enCsv':
+        collection(0);
+        return TEXTE;
     }
   }
 
@@ -3165,6 +3354,7 @@ class AnalysePage {
       return;
     }
     if (type.genre !== 'liste') return;
+    if (type.ensemble && modification.operation === 'ajouter') this.resultat.ajoutsUniques.add(modification);
 
     if (!estConnu(type.de)) {
       // Une liste vide prend le type de ce qu'on y ajoute.
@@ -3340,6 +3530,7 @@ class AnalysePage {
   }
 
   private accesChamp(acces: AccesChamp): TypeValeur {
+    this.verifierRien(acces);
     const type = this.typeDe(acces.objet);
     // « photo.apercu » d'un PDF : il n'y a rien à montrer.
     if (acces.champ === 'apercu' && acces.objet.type === 'Reference') {
@@ -3614,6 +3805,16 @@ class AnalysePage {
   private readonly ciblesAutres = new Set<string>();
   /** Les tests des « si » autour de l'instruction lue. */
   private readonly testees: string[] = [];
+  /**
+   * « rien » vérifié : par bloc ouvert, ce qu'on sait d'une variable qui peut être rien (vrai : elle a une valeur ici,
+   * faux : elle peut de nouveau être rien). Le bloc le plus proche l'emporte.
+   */
+  private readonly surs: Map<string, boolean>[] = [];
+  /** Les valeurs reçues « (client ou rien) » et les variables remplies par une fonction qui « rend … ou rien ». */
+  private readonly facultatifs = new WeakSet<Symbole>();
+  /** Le contexte de l'instruction lue : un champ lu sur rien n'est refusé que dans du code qui s'exécute (pas la vue). */
+  private contexteActuel: Contexte = 'vue';
+  private readonly rienSignales = new Set<string>();
   private readonly usagesEtat: { nom: string; ligne: number; mot: string }[] = [];
 
   /** « produits est en chargement », « erreur de produits », « recharger produits » : la variable doit recevoir une requête vers une source. */
@@ -4143,9 +4344,10 @@ const DECRIRE_VALEUR_SERVEUR: Record<'ValeurAuChoix' | 'ValeurDeSecours' | 'Tabl
 
 /** « liste de nombres », « point » : un type écrit, comme on l'a écrit. */
 export function decrireAnnote(annote: TypeAnnote): string {
-  if (annote.genre === 'liste') return `liste de ${decrireAnnote(annote.de)}`;
-  if (annote.genre === 'nomme') return annote.nom;
-  return annote.genre;
+  const rien = annote.ouRien ? ' ou rien' : '';
+  if (annote.genre === 'liste' || annote.genre === 'ensemble') return `${annote.genre} de ${decrireAnnote(annote.de)}${rien}`;
+  if (annote.genre === 'nomme' || annote.genre === 'sorte') return annote.nom + rien;
+  return `${annote.genre}${'entier' in annote && annote.entier ? ' entier' : ''}${rien}`;
 }
 
 /**
@@ -4158,7 +4360,7 @@ export function typeDeAnnote(annote: TypeAnnote, declares: Map<string, TypeValeu
     case 'date':
       return TEXTE;
     case 'nombre':
-      return NOMBRE;
+      return annote.entier ? NOMBRE_ENTIER : NOMBRE;
     case 'booleen':
       return BOOLEEN;
     case 'dictionnaire':
@@ -4167,6 +4369,10 @@ export function typeDeAnnote(annote: TypeAnnote, declares: Map<string, TypeValeu
       return { genre: 'fonction', retour: INCONNU };
     case 'liste':
       return listeDe(typeDeAnnote(annote.de, declares, diagnostics));
+    case 'ensemble':
+      return ensembleDe(typeDeAnnote(annote.de, declares, diagnostics));
+    case 'sorte':
+      return { genre: 'sorte', nom: annote.nom };
     case 'nomme': {
       // « liste de points » : le nom au pluriel.
       const nom = [annote.nom, annote.nom.replace(/[sx]$/, '')].find((n) => declares.has(n));
@@ -4270,4 +4476,35 @@ function manquesDeFiche(attendu: TypeValeur, recu: TypeValeur): string {
   if (attendu.genre !== 'fiche' || recu.genre !== 'fiche') return '';
   const manquants = attendu.champs.filter((c) => !recu.champs.some((d) => d.nom === c.nom)).map((c) => c.nom);
   return manquants.length ? ` Il lui manque : ${manquants.join(', ')}.` : '';
+}
+
+/**
+ * Ce qu'un test dit des variables qui peuvent être rien : `vrai`, celles qui ont une valeur quand le test est vrai
+ * (« c est different de rien », « c n'est pas rien ») ; `faux`, quand il est faux (« c est rien »).
+ */
+function sureteDuTest(test: Test): { vrai: string[]; faux: string[] } {
+  if (test.type === 'Combinaison') {
+    const g = sureteDuTest(test.gauche);
+    const d = sureteDuTest(test.droite);
+    if (test.operateur === 'et') return { vrai: [...g.vrai, ...d.vrai], faux: g.faux.filter((n) => d.faux.includes(n)) };
+    return { vrai: g.vrai.filter((n) => d.vrai.includes(n)), faux: [...g.faux, ...d.faux] };
+  }
+  if (test.gauche.type !== 'Reference') return { vrai: [], faux: [] };
+  const nom = test.gauche.nom;
+  const droiteRien = test.droite?.type === 'Rien';
+  let aUneValeurSiVrai: boolean | undefined;
+  if (test.operateur === 'rien') aUneValeurSiVrai = false;
+  else if (test.operateur === 'different' && droiteRien) aUneValeurSiVrai = true;
+  else if (test.operateur === 'egal' && droiteRien) aUneValeurSiVrai = false;
+  if (aUneValeurSiVrai === undefined) return { vrai: [], faux: [] };
+  if (test.negation) aUneValeurSiVrai = !aUneValeurSiVrai;
+  return aUneValeurSiVrai ? { vrai: [nom], faux: [] } : { vrai: [], faux: [nom] };
+}
+
+/** Un bloc qui sort toujours : sa dernière instruction rend, refuse, arrête ou quitte. */
+function toujoursSortant(corps: Instruction[]): boolean {
+  const derniere = corps[corps.length - 1];
+  if (!derniere) return false;
+  if (['Rendre', 'Retour', 'Refus', 'Arreter', 'PasserAuSuivant', 'Quitter'].includes(derniere.type)) return true;
+  return derniere.type === 'Condition' && derniere.sinon.length > 0 && toujoursSortant(derniere.alors) && toujoursSortant(derniere.sinon);
 }

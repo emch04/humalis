@@ -132,8 +132,10 @@ export class EcrivainActions {
         const de = this.v.elementDe(liste.type);
         const valeur = this.x(a.valeur, de);
         if (liste.type.genre === 'inconnu') return this.hote.refuser(this.hote.ligne, `« ajouter à ${a.liste} » : cette variable n'est pas une liste connue`);
-        if (valeur.opt) e.bloc(`if let valeur = ${valeur.code} {`, () => e.ligne(`${liste.code}.append(${this.v.vers({ code: 'valeur', type: valeur.type, opt: false }, de)})`));
-        else e.ligne(`${liste.code}.append(${this.v.vers(valeur, de)})`);
+        // Un ensemble : la valeur seulement si elle n'y est pas (comparée comme « contient »).
+        const ajouter = (v: string) => (a.unique ? `if !${liste.code}.contains(${v}) { ${liste.code}.append(${v}) }` : `${liste.code}.append(${v})`);
+        if (valeur.opt) e.bloc(`if let valeur = ${valeur.code} {`, () => e.ligne(ajouter(this.v.vers({ code: 'valeur', type: valeur.type, opt: false }, de))));
+        else e.ligne(ajouter(this.v.vers(valeur, de)));
         return;
       }
       case 'retrait': {
@@ -465,7 +467,8 @@ export class EcrivainActions {
     // « changer valeur de cle dans d par v » : un dictionnaire, valeur souple (bibliotheque.swift).
     if (a.cle) {
       if (cible.type.genre !== 'inconnu' || cible.opt) return this.hote.refuser(this.hote.ligne, `« changer valeur de … dans ${a.nom} » : cette variable n'est pas un dictionnaire`);
-      e.ligne(this.outilEnAction('changerValeurHumalis', `&${cible.code}, ${this.v.vers(this.x(a.cle), { genre: 'inconnu' })}, ${this.v.vers(this.x(a.valeur), { genre: 'inconnu' })}`));
+      if (a.retraitCle) e.ligne(this.outilEnAction('retirerCleHumalis', `&${cible.code}, ${this.v.vers(this.x(a.cle), { genre: 'inconnu' })}`));
+      else e.ligne(this.outilEnAction('changerValeurHumalis', `&${cible.code}, ${this.v.vers(this.x(a.cle), { genre: 'inconnu' })}, ${this.v.vers(this.x(a.valeur), { genre: 'inconnu' })}`));
       return;
     }
     if (a.position) {

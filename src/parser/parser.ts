@@ -299,6 +299,15 @@ function lireLesInstructions(tokens: Token[]): Programme {
       continue;
     }
 
+    // « interne fonction … », « interne type … » : dans un paquet, visible seulement dans ce paquet.
+    if (estLeMot(flux.actuel(), 'interne') && (estLeMot(flux.regarder(1), 'fonction') || estLeMot(flux.regarder(1), 'type')) && estUnNom(flux.regarder(2))) {
+      flux.avancer();
+      if (estLeMot(flux.actuel(), 'fonction')) fonctions.push({ ...analyserFonction(flux), interne: true });
+      else typesDeclares.push({ ...analyserDeclarationType(flux), interne: true });
+      flux.sauterFinsDeLigne();
+      continue;
+    }
+
     // « type point : » puis ses champs : une forme de fiche, vérifiée par l'analyse.
     if (estLeMot(flux.actuel(), 'type') && estUnNom(flux.regarder(1)) && flux.regarder(2).type === 'PONCTUATION' && flux.regarder(2).valeur === ':') {
       typesDeclares.push(analyserDeclarationType(flux));
@@ -549,7 +558,15 @@ function lireLesInstructions(tokens: Token[]): Programme {
     if (flux.verifier('MOT_CLE', 'utiliser') && estLeMot(flux.regarder(1), 'paquet') && flux.regarder(2).type === 'CHAINE') {
       const debut = flux.avancer();
       flux.avancer();
-      paquetsHumalis.push({ nom: flux.avancer().valeur, ligne: debut.ligne });
+      const nom = flux.avancer().valeur;
+      // « version "1.2" » : les versions 1.2.x conviennent ; « version "1.2.3" », celle-là seulement.
+      let version: string | undefined;
+      if (estLeMot(flux.actuel(), 'version')) {
+        flux.avancer();
+        version = flux.attendre('CHAINE', undefined, 'la version entre guillemets (version "1.2")').valeur;
+        if (!/^\d+(\.\d+){0,2}$/.test(version)) throw new ErreurSyntaxique(`« ${version} » n'est pas une version : écrivez « 1 », « 1.2 » ou « 1.2.3 ».`, debut.ligne);
+      }
+      paquetsHumalis.push({ nom, ligne: debut.ligne, ...(version ? { version } : {}) });
       flux.sauterFinsDeLigne();
       continue;
     }
@@ -760,7 +777,7 @@ function analyserFonction(flux: FluxTokens): DefinitionFonction {
 }
 
 /** Les mots d'un type simple, au singulier et au pluriel (« liste de nombres »). */
-const TYPES_SIMPLES: Record<string, Exclude<TypeAnnote['genre'], 'liste' | 'nomme'>> = {
+const TYPES_SIMPLES: Record<string, Exclude<TypeAnnote['genre'], 'liste' | 'nomme' | 'ensemble' | 'sorte'>> = {
   texte: 'texte', textes: 'texte', nombre: 'nombre', nombres: 'nombre', booleen: 'booleen', booleens: 'booleen',
   date: 'date', dates: 'date', dictionnaire: 'dictionnaire', dictionnaires: 'dictionnaire', fonction: 'fonction', fonctions: 'fonction',
 };
@@ -770,15 +787,40 @@ const TYPES_SIMPLES: Record<string, Exclude<TypeAnnote['genre'], 'liste' | 'nomm
  * listes de textes », ou le nom d'un type déclaré (« point », « liste de points »).
  */
 function analyserTypeAnnote(flux: FluxTokens, description: string): TypeAnnote {
+  const type = analyserTypeAnnoteSeul(flux, description);
+  // « client ou rien » : la valeur peut manquer.
+  if (estLeMot(flux.actuel(), 'ou') && estLeMot(flux.regarder(1), 'rien')) {
+    flux.avancer();
+    flux.avancer();
+    return { ...type, ouRien: true };
+  }
+  return type;
+}
+
+function analyserTypeAnnoteSeul(flux: FluxTokens, description: string): TypeAnnote {
   const token = flux.actuel();
+  // « quelque chose », « autre chose », « la meme chose » : une sorte libre (« la » est un petit mot, sauté).
+  for (const [mot, nom] of [['quelque', 'quelque chose'], ['autre', 'autre chose'], ['meme', 'quelque chose']] as const) {
+    if (estLeMot(token, mot) && estLeMot(flux.regarder(1), 'chose')) {
+      flux.avancer();
+      flux.avancer();
+      return { genre: 'sorte', nom, ligne: token.ligne };
+    }
+  }
   if (!estUnNom(token) && token.type !== 'MOT_CLE') throw new ErreurSyntaxique(`il manque ${description}`, token.ligne);
   flux.avancer();
   const mot = normaliser(token.original ?? token.valeur);
-  if (mot === 'liste' || mot === 'listes') {
-    if (!estUnNom(flux.actuel()) && flux.actuel().type !== 'MOT_CLE') throw new ErreurSyntaxique('on écrit le contenu de la liste : liste de nombres, liste de textes, liste de points', token.ligne);
-    return { genre: 'liste', de: analyserTypeAnnote(flux, description), ligne: token.ligne };
+  if (mot === 'liste' || mot === 'listes' || mot === 'ensemble' || mot === 'ensembles') {
+    const genre = mot.startsWith('liste') ? 'liste' : 'ensemble';
+    if (!estUnNom(flux.actuel()) && flux.actuel().type !== 'MOT_CLE') throw new ErreurSyntaxique(`on écrit le contenu ${genre === 'liste' ? 'de la liste : liste de nombres, liste de textes, liste de points' : "de l'ensemble : ensemble de textes, ensemble de nombres"}`, token.ligne);
+    return { genre, de: analyserTypeAnnoteSeul(flux, description), ligne: token.ligne };
   }
   const simple = TYPES_SIMPLES[mot];
+  // « nombre entier » : un nombre sans virgule.
+  if (simple === 'nombre' && (estLeMot(flux.actuel(), 'entier') || estLeMot(flux.actuel(), 'entiers'))) {
+    flux.avancer();
+    return { genre: 'nombre', entier: true, ligne: token.ligne };
+  }
   if (simple) return { genre: simple, ligne: token.ligne };
   return { genre: 'nomme', nom: token.original ?? token.valeur, ligne: token.ligne };
 }
@@ -2998,6 +3040,13 @@ function analyserAction(
 
   // « ajouter nom à panier » : « à » et « de » sont des mots de liaison
   // déjà écartés par le lexer ; « dans » reste permis.
+  // « retirer la cle "a" de compte » (« la » et « de » sont des petits mots) : la clé quitte le dictionnaire.
+  if (debut.valeur === 'retirer' && estLeMot(flux.actuel(), 'cle') && flux.liaisonAvant()?.valeur === 'la' && commenceUneValeurOuParenthese(flux.regarder(1))) {
+    flux.avancer();
+    const cle = analyserFacteurSeul(flux);
+    const { nom } = flux.attendreNom('le nom du dictionnaire (retirer la cle "a" de compte)');
+    return { type: 'Affectation', nom, cle, retraitCle: true, valeur: { type: 'Rien', ligne: debut.ligne }, ligne: debut.ligne };
+  }
   if (debut.valeur === 'ajouter' || debut.valeur === 'retirer') {
     const valeur = analyserOperande(flux);
     // « ajouter "fini" au fichier "journal.txt" » (dans un programme) : le texte va à la fin du fichier.
@@ -4137,9 +4186,31 @@ function analyserOperationGeneraliste(flux: FluxTokens): Expression | undefined 
     flux.avancer();
     return { type: 'OperationGeneraliste', operation: 'dictionnaireVide', arguments: [], ligne };
   }
-  // « lire json t ».
-  if (estLeMot(token, 'lire') && estLeMot(flux.regarder(1), 'json') && commenceUneValeurOuParenthese(flux.regarder(2))) {
-    return essayer(2, () => [analyserFacteurSeul(flux)], 'lireJson');
+  // « ensemble vide », « identifiant unique ».
+  if (estLeMot(token, 'ensemble') && estLeMot(flux.regarder(1), 'vide')) {
+    flux.avancer();
+    flux.avancer();
+    return { type: 'OperationGeneraliste', operation: 'ensembleVide', arguments: [], ligne };
+  }
+  if (estLeMot(token, 'identifiant') && estLeMot(flux.regarder(1), 'unique')) {
+    flux.avancer();
+    flux.avancer();
+    return { type: 'OperationGeneraliste', operation: 'identifiantUnique', arguments: [], ligne };
+  }
+  // « lire json t », « lire csv t ».
+  if (estLeMot(token, 'lire') && (estLeMot(flux.regarder(1), 'json') || estLeMot(flux.regarder(1), 'csv')) && commenceUneValeurOuParenthese(flux.regarder(2))) {
+    return essayer(2, () => [analyserFacteurSeul(flux)], estLeMot(flux.regarder(1), 'json') ? 'lireJson' : 'lireCsv');
+  }
+  // « en csv de l », « en base64 de t », « depuis base64 de t ».
+  if ((estLeMot(token, 'en') && (estLeMot(flux.regarder(1), 'csv') || estLeMot(flux.regarder(1), 'base64'))) || (estLeMot(token, 'depuis') && estLeMot(flux.regarder(1), 'base64'))) {
+    if (flux.liaisonA(2)?.valeur === 'de') {
+      const operation: OperationGeneralisteNom = estLeMot(token, 'depuis') ? 'depuisBase64' : estLeMot(flux.regarder(1), 'csv') ? 'enCsv' : 'enBase64';
+      return essayer(2, () => { const v = valeur(); return v && [v]; }, operation);
+    }
+  }
+  // « ecart type de l », « sans doublons de l ».
+  if ((estLeMot(token, 'ecart') && estLeMot(flux.regarder(1), 'type')) || (estLeMot(token, 'sans') && estLeMot(flux.regarder(1), 'doublons'))) {
+    if (flux.liaisonA(2)?.valeur === 'de') return essayer(2, () => { const v = valeur(); return v && [v]; }, estLeMot(token, 'ecart') ? 'ecartType' : 'sansDoublons');
   }
   // « en json de v », « en nombre de t ».
   if (estLeMot(token, 'en') && (estLeMot(flux.regarder(1), 'json') || estLeMot(flux.regarder(1), 'nombre')) && flux.liaisonA(2)?.valeur === 'de') {
@@ -4203,6 +4274,18 @@ function analyserOperationGeneraliste(flux: FluxTokens): Expression | undefined 
       return separateur && [liste, separateur];
     }, 'joindre');
   }
+  // « elements 2 a 4 de l » : une tranche de la liste, de la position 2 à la 4.
+  if (estLeMot(token, 'elements') && !flux.liaisonA(1)) {
+    const tranche = essayer(1, () => {
+      const debut = analyserFacteurSeul(flux);
+      if (!flux.accepterLiaison('a')) return undefined;
+      const fin = analyserFacteurSeul(flux);
+      if (!flux.accepterLiaison('de')) return undefined;
+      const liste = valeur();
+      return liste && [liste, debut, fin];
+    }, 'tranche');
+    if (tranche) return tranche;
+  }
   // « caractere 3 de t » ; « caracteres 2 a 5 de t » (« a » et « de » sont des petits mots, lus ici).
   if ((estLeMot(token, 'caractere') || estLeMot(token, 'caracteres')) && !flux.liaisonA(1)) {
     return essayer(1, () => {
@@ -4227,9 +4310,19 @@ function analyserOperationGeneraliste(flux: FluxTokens): Expression | undefined 
       return exposant && [base, exposant];
     }, 'puissance');
   }
-  // « sinus de x », « cosinus de x », « annee de d », « mois de d ».
-  for (const [mot, operation] of [['sinus', 'sinus'], ['cosinus', 'cosinus'], ['annee', 'annee'], ['mois', 'mois']] as const) {
+  // « sinus de x », « cosinus de x », « annee de d », « mois de d », « logarithme de x », « mediane de l »…
+  for (const [mot, operation] of [['sinus', 'sinus'], ['cosinus', 'cosinus'], ['annee', 'annee'], ['mois', 'mois'], ['logarithme', 'logarithme'], ['exponentielle', 'exponentielle'], ['tangente', 'tangente'], ['mediane', 'mediane'], ['inverse', 'inverse'], ['empreinte', 'empreinte'], ['ensemble', 'ensembleDe']] as const) {
     if (estLeMot(token, mot)) return essayer(1, () => { const v = valeur(); return v && [v]; }, operation);
+  }
+  // « union de a et b », « intersection de a et b », « difference de a et b ».
+  for (const operation of ['union', 'intersection', 'difference'] as const) {
+    if (!estLeMot(token, operation)) continue;
+    return essayer(1, () => {
+      const a = analyserFacteurSeul(flux);
+      if (!flux.accepter('MOT_CLE', 'et')) return undefined;
+      const b = valeur();
+      return b && [a, b];
+    }, operation);
   }
   // « place de "x" dans t », « valeur de cle dans d ».
   for (const [mot, operation] of [['place', 'place'], ['valeur', 'valeurDans']] as const) {

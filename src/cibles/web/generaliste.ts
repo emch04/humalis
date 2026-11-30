@@ -38,10 +38,29 @@ const OUTILS = {
   correspond: 'correspondHumalis',
   trouverMotif: 'trouverMotifHumalis',
   remplacerMotif: 'remplacerMotifHumalis',
+  ensembleVide: 'ensembleVideHumalis',
+  ensembleDe: 'ensembleDeHumalis',
+  union: 'unionHumalis',
+  intersection: 'intersectionHumalis',
+  difference: 'differenceHumalis',
+  logarithme: 'logarithmeHumalis',
+  exponentielle: 'exponentielleHumalis',
+  tangente: 'tangenteHumalis',
+  mediane: 'medianeHumalis',
+  ecartType: 'ecartTypeHumalis',
+  inverse: 'inverseHumalis',
+  sansDoublons: 'sansDoublonsHumalis',
+  tranche: 'trancheHumalis',
+  empreinte: 'empreinteHumalis',
+  identifiantUnique: 'identifiantUniqueHumalis',
+  enBase64: 'enBase64Humalis',
+  depuisBase64: 'depuisBase64Humalis',
+  lireCsv: 'lireCsvHumalis',
+  enCsv: 'enCsvHumalis',
 } as const satisfies Record<Generaliste['operation'], string>;
 
 /** Les outils des dictionnaires changés : une copie (dans une page) ou sur place (dans une fonction, une liste à elle). */
-export const NOMS_GENERALISTE = [...Object.values(OUTILS), 'avecValeurHumalis', 'changerValeurHumalis', 'attendreHumalis', 'appelerHumalis', 'transformerHumalis', 'filtrerHumalis', 'trierAvecHumalis', 'cumulerHumalis'];
+export const NOMS_GENERALISTE = [...Object.values(OUTILS), 'ajouterUniqueHumalis', 'sansCleHumalis', 'avecValeurHumalis', 'changerValeurHumalis', 'attendreHumalis', 'appelerHumalis', 'transformerHumalis', 'filtrerHumalis', 'trierAvecHumalis', 'cumulerHumalis'];
 
 type ListeAvecFonction = Extract<Valeur, { type: 'listeAvecFonction' }>;
 
@@ -105,7 +124,9 @@ export function operationGeneraliste(valeur: Generaliste, x: (v: Valeur) => stri
 }
 
 /** « changer valeur de cle dans d par v » : sur place pour un dictionnaire de la fonction, sinon un nouveau dictionnaire. */
-export function changementDeCle(surPlace: boolean, lu: string, cle: string, valeur: string): string {
+export function changementDeCle(surPlace: boolean, lu: string, cle: string, valeur: string, retrait = false): string {
+  // « retirer la cle k de d » : un nouveau dictionnaire sans cette clé.
+  if (retrait) return `${lu} = sansCleHumalis(${lu}, ${cle});`;
   return surPlace ? `changerValeurHumalis(${lu}, ${cle}, ${valeur});` : `${lu} = avecValeurHumalis(${lu}, ${cle}, ${valeur});`;
 }
 
@@ -225,6 +246,13 @@ export const GENERALISTE_JS = `  // ─── Le texte, le JSON et les dictionna
   function avecValeurHumalis(dictionnaire, cle, valeur) {
     const copie = { ...dictionnaireLuHumalis(dictionnaire, 'changer valeur de … dans') };
     Object.defineProperty(copie, String(cle), { value: valeur, enumerable: true, writable: true, configurable: true });
+    return copie;
+  }
+
+  /** « retirer la cle k de d » : une copie du dictionnaire, sans cette clé (une clé absente ne change rien). */
+  function sansCleHumalis(dictionnaire, cle) {
+    const copie = { ...dictionnaireLuHumalis(dictionnaire, 'retirer la cle … de') };
+    delete copie[String(cle)];
     return copie;
   }
 
@@ -381,6 +409,228 @@ export const GENERALISTE_JS = `  // ─── Le texte, le JSON et les dictionna
     return cumul;
   }
 
+  // ─── Le niveau 4 : les ensembles, les nombres, les listes, les dates, l'empreinte, base64 et CSV ───────
+  // (Écrits sans fonction fléchée : le serveur les reprend en TypeScript strict, où seules les fonctions nommées sont typées.)
+
+  /** Une liste ou un ensemble, sinon l'erreur en français. */
+  function collectionLueHumalis(mot, valeur) {
+    if (Array.isArray(valeur)) return valeur;
+    throw new TypeError('« ' + mot + ' » lit une liste ou un ensemble ; ' + extraitHumalis(valeur) + " n'en est pas un.");
+  }
+
+  /** Deux valeurs égales pour un ensemble : comparées en JSON (les fiches et les listes aussi). */
+  function cleEnsembleHumalis(valeur) {
+    return typeof valeur === 'object' && valeur !== null ? 'o:' + JSON.stringify(valeur) : typeof valeur + ':' + String(valeur);
+  }
+
+  /** « ensemble de l » : chaque valeur une fois, dans l'ordre où elle apparaît. */
+  function ensembleDeHumalis(liste) {
+    const vus = new Set();
+    const resultat = [];
+    for (const v of collectionLueHumalis('ensemble de', liste)) {
+      const cle = cleEnsembleHumalis(v);
+      if (!vus.has(cle)) { vus.add(cle); resultat.push(v); }
+    }
+    return resultat;
+  }
+  function ensembleVideHumalis() { return []; }
+  function sansDoublonsHumalis(liste) { return ensembleDeHumalis(collectionLueHumalis('sans doublons de', liste)); }
+  function unionHumalis(a, b) { return ensembleDeHumalis(collectionLueHumalis('union de', a).concat(collectionLueHumalis('union de … et', b))); }
+  /** Les éléments de a qui sont (garder vrai) ou ne sont pas (faux) dans b. */
+  function filtrerParEnsembleHumalis(mot, a, b, garder) {
+    const dans = new Set();
+    for (const v of collectionLueHumalis(mot + ' … et', b)) dans.add(cleEnsembleHumalis(v));
+    const resultat = [];
+    for (const v of collectionLueHumalis(mot, a)) if (dans.has(cleEnsembleHumalis(v)) === garder) resultat.push(v);
+    return ensembleDeHumalis(resultat);
+  }
+  function intersectionHumalis(a, b) { return filtrerParEnsembleHumalis('intersection de', a, b, true); }
+  function differenceHumalis(a, b) { return filtrerParEnsembleHumalis('difference de', a, b, false); }
+  /** « ajouter x a e » pour un ensemble : x seulement s'il n'y est pas. */
+  function ajouterUniqueHumalis(ensemble, valeur) {
+    const cle = cleEnsembleHumalis(valeur);
+    for (const v of ensemble) if (cleEnsembleHumalis(v) === cle) return ensemble;
+    return ensemble.concat([valeur]);
+  }
+
+  function logarithmeHumalis(n) {
+    const x = nombreLuHumalis('logarithme de', n);
+    if (x <= 0) throw new RangeError('« logarithme de » se calcule sur un nombre plus grand que 0 ; ' + extraitHumalis(n) + " ne l'est pas.");
+    return Math.log(x);
+  }
+  function exponentielleHumalis(n) { return Math.exp(nombreLuHumalis('exponentielle de', n)); }
+  function tangenteHumalis(n) { return Math.tan(nombreLuHumalis('tangente de', n)); }
+
+  /** Les nombres d'une liste (pour « mediane de », « ecart type de »), sinon l'erreur en français. */
+  function nombresLusHumalis(mot, liste) {
+    const nombres = [];
+    for (const v of collectionLueHumalis(mot, liste)) nombres.push(nombreLuHumalis(mot, v));
+    if (nombres.length === 0) throw new RangeError('« ' + mot + ' » se calcule sur une liste qui a au moins un nombre ; celle-ci est vide.');
+    return nombres;
+  }
+  function comparerNombresHumalis(a, b) { return a - b; }
+  function medianeHumalis(liste) {
+    const n = nombresLusHumalis('mediane de', liste).sort(comparerNombresHumalis);
+    const milieu = Math.floor(n.length / 2);
+    return n.length % 2 ? n[milieu] : (n[milieu - 1] + n[milieu]) / 2;
+  }
+  /** L'écart type de toute la population (comme en statistique scolaire). */
+  function ecartTypeHumalis(liste) {
+    const n = nombresLusHumalis('ecart type de', liste);
+    let somme = 0;
+    for (const x of n) somme += x;
+    const moyenne = somme / n.length;
+    let ecarts = 0;
+    for (const x of n) ecarts += (x - moyenne) * (x - moyenne);
+    return Math.sqrt(ecarts / n.length);
+  }
+
+  /** « inverse de l » : la liste à l'envers (ou le texte). */
+  function inverseHumalis(valeur) {
+    if (typeof valeur === 'string') return Array.from(valeur).reverse().join('');
+    return collectionLueHumalis('inverse de', valeur).slice().reverse();
+  }
+
+  /** « elements 2 a 4 de l » : de la position 2 à la 4, comprises. */
+  function trancheHumalis(liste, debut, fin) {
+    const l = collectionLueHumalis('elements … a … de', liste);
+    const d = nombreLuHumalis('elements … a … de', debut);
+    const f = nombreLuHumalis('elements … a … de', fin);
+    if (!Number.isInteger(d) || !Number.isInteger(f) || d < 1 || f < d - 1 || f > l.length) {
+      throw new RangeError('« elements ' + d + ' a ' + f + ' de … » : la liste a ' + l.length + ' élément' + (l.length > 1 ? 's' : '') + ', de la position 1 à ' + l.length + '.');
+    }
+    return l.slice(d - 1, f);
+  }
+
+  function rotationHumalis(x, n) { return (x >>> n) | (x << (32 - n)); }
+  const constantesSha256Humalis = [0x428a2f98, 0x71374491, 0xb5c0fbcf, 0xe9b5dba5, 0x3956c25b, 0x59f111f1, 0x923f82a4, 0xab1c5ed5, 0xd807aa98, 0x12835b01, 0x243185be, 0x550c7dc3, 0x72be5d74, 0x80deb1fe, 0x9bdc06a7, 0xc19bf174, 0xe49b69c1, 0xefbe4786, 0x0fc19dc6, 0x240ca1cc, 0x2de92c6f, 0x4a7484aa, 0x5cb0a9dc, 0x76f988da, 0x983e5152, 0xa831c66d, 0xb00327c8, 0xbf597fc7, 0xc6e00bf3, 0xd5a79147, 0x06ca6351, 0x14292967, 0x27b70a85, 0x2e1b2138, 0x4d2c6dfc, 0x53380d13, 0x650a7354, 0x766a0abb, 0x81c2c92e, 0x92722c85, 0xa2bfe8a1, 0xa81a664b, 0xc24b8b70, 0xc76c51a3, 0xd192e819, 0xd6990624, 0xf40e3585, 0x106aa070, 0x19a4c116, 0x1e376c08, 0x2748774c, 0x34b0bcb5, 0x391c0cb3, 0x4ed8aa4a, 0x5b9cca4f, 0x682e6ff3, 0x748f82ee, 0x78a5636f, 0x84c87814, 0x8cc70208, 0x90befffa, 0xa4506ceb, 0xbef9a3f7, 0xc67178f2];
+
+  /** « empreinte de t » : SHA-256 du texte (UTF-8), en hexadécimal ; calculée ici, sans attente. */
+  function empreinteHumalis(texte) {
+    const K = constantesSha256Humalis;
+    const octets = new TextEncoder().encode(String(texte ?? ''));
+    const h = [0x6a09e667, 0xbb67ae85, 0x3c6ef372, 0xa54ff53a, 0x510e527f, 0x9b05688c, 0x1f83d9ab, 0x5be0cd19];
+    const longueur = octets.length;
+    const total = Math.ceil((longueur + 9) / 64) * 64;
+    const bloc = new Uint8Array(total);
+    bloc.set(octets);
+    bloc[longueur] = 0x80;
+    const vue = new DataView(bloc.buffer);
+    vue.setUint32(total - 8, Math.floor((longueur * 8) / 4294967296));
+    vue.setUint32(total - 4, (longueur * 8) >>> 0);
+    const w = new Uint32Array(64);
+    for (let debut = 0; debut < total; debut += 64) {
+      for (let i = 0; i < 16; i++) w[i] = vue.getUint32(debut + i * 4);
+      for (let i = 16; i < 64; i++) {
+        const s0 = rotationHumalis(w[i - 15], 7) ^ rotationHumalis(w[i - 15], 18) ^ (w[i - 15] >>> 3);
+        const s1 = rotationHumalis(w[i - 2], 17) ^ rotationHumalis(w[i - 2], 19) ^ (w[i - 2] >>> 10);
+        w[i] = (w[i - 16] + s0 + w[i - 7] + s1) >>> 0;
+      }
+      let a = h[0], b = h[1], c = h[2], d = h[3], e = h[4], f = h[5], g = h[6], k = h[7];
+      for (let i = 0; i < 64; i++) {
+        const t1 = (k + (rotationHumalis(e, 6) ^ rotationHumalis(e, 11) ^ rotationHumalis(e, 25)) + ((e & f) ^ (~e & g)) + K[i] + w[i]) >>> 0;
+        const t2 = ((rotationHumalis(a, 2) ^ rotationHumalis(a, 13) ^ rotationHumalis(a, 22)) + ((a & b) ^ (a & c) ^ (b & c))) >>> 0;
+        k = g; g = f; f = e; e = (d + t1) >>> 0; d = c; c = b; b = a; a = (t1 + t2) >>> 0;
+      }
+      h[0] = (h[0] + a) >>> 0; h[1] = (h[1] + b) >>> 0; h[2] = (h[2] + c) >>> 0; h[3] = (h[3] + d) >>> 0;
+      h[4] = (h[4] + e) >>> 0; h[5] = (h[5] + f) >>> 0; h[6] = (h[6] + g) >>> 0; h[7] = (h[7] + k) >>> 0;
+    }
+    let hex = '';
+    for (const x of h) hex += x.toString(16).padStart(8, '0');
+    return hex;
+  }
+
+  /** « identifiant unique » : un UUID v4, tiré par le générateur sûr du navigateur ou de Node. */
+  function identifiantUniqueHumalis() {
+    if (typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function') return crypto.randomUUID();
+    const o = crypto.getRandomValues(new Uint8Array(16));
+    o[6] = (o[6] & 0x0f) | 0x40;
+    o[8] = (o[8] & 0x3f) | 0x80;
+    let x = '';
+    for (const b of o) x += b.toString(16).padStart(2, '0');
+    return x.slice(0, 8) + '-' + x.slice(8, 12) + '-' + x.slice(12, 16) + '-' + x.slice(16, 20) + '-' + x.slice(20);
+  }
+
+  /** « en base64 de t », « depuis base64 de t » : le texte en UTF-8. */
+  function enBase64Humalis(texte) {
+    let binaire = '';
+    for (const octet of new TextEncoder().encode(String(texte ?? ''))) binaire += String.fromCharCode(octet);
+    return btoa(binaire);
+  }
+  function depuisBase64Humalis(texte) {
+    let binaire = '';
+    try {
+      binaire = atob(String(texte ?? '').trim());
+    } catch {
+      throw new TypeError('« depuis base64 de » lit un texte en base64 ; ' + extraitHumalis(texte) + " n'en est pas un.");
+    }
+    const octets = new Uint8Array(binaire.length);
+    for (let i = 0; i < binaire.length; i++) octets[i] = binaire.charCodeAt(i);
+    return new TextDecoder().decode(octets);
+  }
+
+  /** « lire csv t » : la première ligne nomme les champs ; chaque ligne suivante est une fiche de textes. Le séparateur « ; » ou « , » se reconnaît. */
+  function lireCsvHumalis(texte) {
+    const source = String(texte ?? '').replace(/^﻿/, '');
+    const premiere = source.split('\\n', 1)[0] ?? '';
+    const separateur = premiere.split(';').length >= premiere.split(',').length ? ';' : ',';
+    const lignes = [];
+    let ligne = [];
+    let cellule = '';
+    let guillemets = false;
+    for (let i = 0; i < source.length; i++) {
+      const c = source[i];
+      if (guillemets) {
+        if (c === '"' && source[i + 1] === '"') { cellule += '"'; i++; }
+        else if (c === '"') guillemets = false;
+        else cellule += c;
+      } else if (c === '"') guillemets = true;
+      else if (c === separateur) { ligne.push(cellule); cellule = ''; }
+      else if (c === '\\n' || c === '\\r') {
+        if (c === '\\r' && source[i + 1] === '\\n') i++;
+        ligne.push(cellule); cellule = '';
+        if (ligne.length > 1 || ligne[0] !== '') lignes.push(ligne);
+        ligne = [];
+      } else cellule += c;
+    }
+    if (cellule !== '' || ligne.length) { ligne.push(cellule); lignes.push(ligne); }
+    if (!lignes.length) return [];
+    const resultat = [];
+    const champs = Object.keys({});
+    for (const c of lignes[0]) champs.push(String(c).trim());
+    for (let r = 1; r < lignes.length; r++) {
+      const fiche = {};
+      for (let i = 0; i < champs.length; i++) Object.defineProperty(fiche, champs[i], { value: lignes[r][i] ?? '', enumerable: true, writable: true, configurable: true });
+      resultat.push(fiche);
+    }
+    return resultat;
+  }
+
+  /** Une cellule CSV : une formule de tableur est neutralisée, un « ; », un guillemet ou une fin de ligne met des guillemets. */
+  function celluleCsvHumalis(v) {
+    const lu = v === null || v === undefined ? '' : Array.isArray(v) ? v.join(', ') : typeof v === 'boolean' ? (v ? 'vrai' : 'faux') : typeof v === 'object' ? JSON.stringify(v) : String(v);
+    const sur = typeof v === 'string' && /^[=+\\-@\\t\\r]/.test(lu) && !/^[+-]?[\\d\\s().-]+$/.test(lu) ? "'" + lu : lu;
+    return /[;"\\n\\r]/.test(sur) ? '"' + sur.replace(/"/g, '""') + '"' : sur;
+  }
+
+  /** « en csv de l » : une ligne d'en-tête, puis une ligne par élément ; « ; » comme séparateur (le tableur en français l'ouvre tel quel). */
+  function enCsvHumalis(liste) {
+    const lignes = [];
+    for (const e of collectionLueHumalis('en csv de', liste)) lignes.push(e !== null && typeof e === 'object' && !Array.isArray(e) ? e : { valeur: e });
+    const champs = Object.keys({});
+    for (const l of lignes) for (const c of Object.keys(l)) if (!champs.includes(c)) champs.push(c);
+    const sortie = [];
+    const entete = [];
+    for (const c of champs) entete.push(celluleCsvHumalis(c));
+    sortie.push(entete.join(';'));
+    for (const l of lignes) {
+      const cellules = [];
+      for (const c of champs) cellules.push(celluleCsvHumalis(l[c]));
+      sortie.push(cellules.join(';'));
+    }
+    return sortie.join('\\r\\n');
+  }
+
 `;
 
 /** La même opération, calculée tout de suite (le serveur en mémoire de « humalis lancer ») : une erreur est levée. */
@@ -393,6 +643,8 @@ export function appliquerGeneraliste(operation: Generaliste['operation'], args: 
  * le HTML de départ n'en montre rien.
  */
 export function evaluerGeneraliste(operation: Generaliste['operation'], args: unknown[]): unknown {
+  // Un identifiant tiré au hasard ne s'écrit pas dans le HTML de départ : il change à chaque ouverture.
+  if (operation === 'identifiantUnique') return undefined;
   const outils = OUTILS_EVALUES();
   try {
     return (outils[OUTILS[operation]] as (...a: unknown[]) => unknown)(...args);

@@ -136,7 +136,9 @@ describe('requêtes : ordre des lignes et noms donnés', () => {
       '>>Carte avec modele m',
       '>bouton "Ajouter"',
       '>quand l\'utilisateur clique sur "Ajouter" :',
-      '>>ajouter fiche avec ref produit.nom et montant produit.prix * quantite à lignes',
+      // « rien » vérifié : le produit peut ne pas être chargé quand on clique.
+      '>>si produit est different de rien :',
+      '>>>ajouter fiche avec ref produit.nom et montant produit.prix * quantite à lignes',
     );
     expect(erreurs(source)).toEqual([]);
     const fichiers = genererProjetWeb(compiler(source).application!, { nom: 'b', adresse: 'https://b.cd', source: 'b.humalis' });

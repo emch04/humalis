@@ -186,6 +186,9 @@ export class ExpressionsCs {
           decouper: 'Decouper', joindre: 'Joindre', caracteres: 'Caracteres', place: 'Place', sansEspaces: 'SansEspaces', enNombre: 'EnNombre', lireJson: 'LireJson', enJson: 'EcrireJson', dictionnaireVide: 'Dictionnaire', valeurDans: 'ValeurDans', cles: 'Cles', aLaCle: 'ALaCle',
           puissance: 'Puissance', valeurAbsolue: 'ValeurAbsolue', arrondiInferieur: 'ArrondiInferieur', arrondiSuperieur: 'ArrondiSuperieur', sinus: 'Sinus', cosinus: 'Cosinus', pi: 'Pi', hasardGraine: 'HasardGraine',
           annee: 'AnneeDe', mois: 'MoisDe', jourDuMois: 'JourDuMoisDe', jourDeLaSemaine: 'JourDeLaSemaine', correspond: 'Correspond', trouverMotif: 'TrouverMotif', remplacerMotif: 'RemplacerMotif',
+          ensembleVide: 'EnsembleVide', ensembleDe: 'EnsembleDe', union: 'Union', intersection: 'Intersection', difference: 'Difference',
+          logarithme: 'Logarithme', exponentielle: 'Exponentielle', tangente: 'Tangente', mediane: 'Mediane', ecartType: 'EcartType', inverse: 'Inverse', sansDoublons: 'SansDoublons',
+          tranche: 'Tranche', empreinte: 'Empreinte', identifiantUnique: 'IdentifiantUnique', enBase64: 'EnBase64', depuisBase64: 'DepuisBase64', lireCsv: 'LireCsv', enCsv: 'EnCsv',
         }[v.operation];
         return `V.${nom}(${v.arguments.map((a) => this.lue(a)).join(', ')})`;
       }

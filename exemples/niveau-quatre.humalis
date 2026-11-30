@@ -1,0 +1,54 @@
+# Le niveau 4 : « rien » vérifié, les nombres entiers, les sortes libres, les ensembles et la bibliothèque.
+#   humalis compile exemples/niveau-quatre.humalis
+
+type client :
+    nom : texte
+    ville : texte
+
+# « (client ou rien) » : la valeur peut manquer ; elle se vérifie avant d'être lue.
+fonction ville_de avec c (client ou rien) rend texte :
+    si c est rien :
+        rendre "inconnue"
+    rendre c.ville
+
+# « rend … ou rien » : celui qui appelle vérifie à son tour.
+fonction chercher avec clients (liste de clients) et nom (texte) rend client ou rien :
+    pour chaque c dans clients :
+        si c.nom est egal a nom :
+            rendre c
+    rendre rien
+
+# « quelque chose » : la fonction marche pour une liste de n'importe quoi, et rend la même sorte.
+fonction dernier avec l (liste de quelque chose) rend la meme chose :
+    rendre element (nombre de l) de l
+
+# « nombre entier » : vérifié à la compilation quand il est écrit, et à l'exécution sinon.
+fonction rang_suivant avec rang (nombre entier) rend nombre entier :
+    rendre rang + 1
+
+page "accueil" :
+    titre "Niveau 4"
+    variable clients = [client avec nom "Awa" et ville "Lyon", client avec nom "Léo" et ville "Lille"]
+    variable villes = ensemble vide
+    variable message = "Rien encore."
+    variable notes = dictionnaire vide
+    calcul grandes = ensemble de ["Lyon", "Paris", "Lyon"]
+    texte "{nombre de grandes} villes : {joindre grandes avec ", "}"
+    texte "Médiane : {mediane de [3, 1, 2, 10]}, écart type : {ecart type de [2, 4, 4, 4, 5, 5, 7, 9]}"
+    texte "Dernière ville : {dernier(["Lyon", "Lille"])}, rang suivant : {rang_suivant(3)}"
+    texte message
+    bouton "Chercher Awa"
+    quand l'utilisateur clique sur "Chercher Awa" :
+        variable trouve = chercher(clients, "Awa")
+        si trouve est different de rien :
+            ajouter trouve.ville a villes
+            changer message par "{trouve.nom} habite {ville_de(trouve)} ; {nombre de villes} ville(s) vue(s)."
+    bouton "Empreinte"
+    quand l'utilisateur clique sur "Empreinte" :
+        changer message par empreinte de "abc"
+    bouton "Notes"
+    quand l'utilisateur clique sur "Notes" :
+        changer valeur de "maths" dans notes par 12
+        changer valeur de "dessin" dans notes par 15
+        retirer la cle "dessin" de notes
+        changer message par en base64 de (joindre (cles de notes) avec ",")

@@ -236,7 +236,7 @@ function fonctionsSwift(application: Application, app: ContexteApple, portee: Po
   for (const f of application.fonctions) {
     const info = app.fonctions.get(f.nom)!;
     portee.variables.clear();
-    for (const p of f.parametres) portee.variables.set(p.nom, { code: nomSwift(p.nom), type: p.type, opt: false });
+    for (const p of f.parametres) portee.variables.set(p.nom, { code: nomSwift(p.nom), type: p.type, opt: p.ouRien === true });
     let ligne = f.ligne;
     const hote: HotePage = {
       valeurs: new Valeurs(app.types, portee, (quoi) => app.refuser(ligne, `${quoi} ne se traduit pas en Swift (fonction « ${f.nom} »).`)),
@@ -254,10 +254,14 @@ function fonctionsSwift(application: Application, app: ContexteApple, portee: Po
     hote.valeurs.peutLever = info.leve === true;
     ligne = f.ligne;
     const corps = new Ecrivain();
+    // « (nombre entier) » : vérifié à l'entrée (une erreur levée dans une fonction qui lève, sinon l'arrêt).
+    corps.indenter(() => {
+      for (const p of f.parametres) if (p.type.genre === 'nombre' && p.type.entier) corps.ligne(`${info.leve ? 'try entierHumalisEssai' : 'entierHumalis'}(${nomSwift(p.nom)}, ${chaineSwift(`la fonction « ${f.nom} » (${p.nom})`)})`);
+    });
     corps.indenter(() => new EcrivainActions(hote, new Map()).ecrire(corps, f.corps, { fonction: true }));
     const texte = corps.texte();
     const retour = /\breturn\b/.test(texte) ? ` -> ${app.types.swift(info.retour, info.opt)}` : '';
-    const parametres = f.parametres.map((p) => `${nomSwift(p.nom)}: ${app.types.swift(p.type)}`).join(', ');
+    const parametres = f.parametres.map((p) => `${nomSwift(p.nom)}: ${app.types.swift(p.type, p.ouRien === true)}`).join(', ');
     e.ligne();
     e.ligne(`@MainActor func ${nomSwift(f.nom)}(${parametres})${/\bawait\b/.test(texte) ? ' async' : ''}${info.leve ? ' throws' : ''}${retour} {`);
     // Un paramètre que la fonction change devient une copie locale (une liste Swift se recopie seulement si elle change).
@@ -1058,7 +1062,7 @@ export function genererProjetApple(application: Application, options: OptionsApp
   const portee: Portee = { variables: new Map(), champs: new Map(), fonctions, etatsRequetes: new Set(), besoins: new Set(), langues: application.langues !== undefined };
   const valeurs = new Valeurs(types, portee, (quoi) => refuser(1, `${quoi} ne se traduit pas en Swift`));
   // Le type de retour d'une fonction : celui écrit par la représentation intermédiaire, sinon celui de son premier « rendre ».
-  for (const f of application.fonctions) fonctions.set(f.nom, { parametres: f.parametres, retour: f.retour, opt: false });
+  for (const f of application.fonctions) fonctions.set(f.nom, { parametres: f.parametres, retour: f.retour, opt: f.retourOuRien === true });
   // Les fonctions qui peuvent lever une erreur (« refuser », ou une fonction qui lève) : « throws » en Swift.
   const levent = new Set<string>();
   for (let change = true; change; ) {
@@ -1073,18 +1077,20 @@ export function genererProjetApple(application: Application, options: OptionsApp
   for (const nom of levent) fonctions.get(nom)!.leve = true;
   for (const f of application.fonctions) {
     portee.variables.clear();
-    for (const p of f.parametres) portee.variables.set(p.nom, { code: nomSwift(p.nom), type: p.type, opt: false });
+    for (const p of f.parametres) portee.variables.set(p.nom, { code: nomSwift(p.nom), type: p.type, opt: p.ouRien === true });
     const rendus: { valeur: Parameters<Valeurs['expr']>[0] }[] = [];
     const chercher = (actions: Action[]) => {
       for (const a of actions) {
         if (a.type === 'locale') portee.variables.set(a.nom, { code: nomSwift(a.nom), type: a.typeValeur, opt: false });
+        // « pour chaque c dans l : rendre c » : la variable de la boucle est connue de ce qu'on rend.
+        if (a.type === 'repetition') portee.variables.set(a.variable, { code: nomSwift(a.variable), type: a.typeVariable ?? (a.liste.type === 'intervalle' ? { genre: 'nombre' } : valeurs.elementDe(valeurs.listePresente(a.liste).type)), opt: false });
         if (a.type === 'rendre') rendus.push({ valeur: a.valeur });
         sousActions(a).forEach(chercher);
       }
     };
     chercher(f.corps);
     const lu = rendus[0] ? valeurs.expr(rendus[0].valeur) : undefined;
-    if (lu) fonctions.set(f.nom, { parametres: f.parametres, retour: plusPrecis(f.retour, lu.type), opt: lu.opt, ...(levent.has(f.nom) ? { leve: true } : {}) });
+    if (lu) fonctions.set(f.nom, { parametres: f.parametres, retour: plusPrecis(f.retour, lu.type), opt: lu.opt || f.retourOuRien === true, ...(levent.has(f.nom) ? { leve: true } : {}) });
   }
   portee.variables.clear();
 

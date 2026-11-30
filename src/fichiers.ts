@@ -22,6 +22,20 @@ export interface ResultatCompilation {
   diagnostics: Diagnostic[];
   /** Les fichiers du projet, relatifs au dossier du fichier principal ; le premier est le principal. */
   fichiers?: string[];
+  /** Les paquets Humalis employés : leur version écrite et l'empreinte de leurs fichiers (pour humalis.verrou.json). */
+  paquets?: { nom: string; version: string; empreinte?: string }[];
+}
+
+/** « version "1.2" » demandée : 1.2.x convient ; « 1 » : 1.x.x ; « 1.2.3 » : celle-là seulement. */
+export function versionConvient(declaree: string, demandee: string): boolean {
+  const d = declaree.split('.');
+  return demandee.split('.').every((partie, i) => Number(partie) === Number(d[i] ?? '0'));
+}
+
+/** L'empreinte SHA-256 d'un texte, quand le module crypto de Node est là (pas dans le compilateur pour navigateur). */
+function empreinteDe(texte: string): string | undefined {
+  const crypto = (globalThis as { process?: { getBuiltinModule?: (nom: string) => unknown } }).process?.getBuiltinModule?.('node:crypto') as typeof import('node:crypto') | undefined;
+  return crypto ? 'sha256-' + crypto.createHash('sha256').update(texte).digest('base64') : undefined;
 }
 
 /** Lit un fichier du projet ; undefined s'il n'existe pas. Le compilateur ne touche jamais au disque lui-même. */
@@ -104,11 +118,16 @@ export function compilerProjet(principal: string | undefined, lire: Lecteur, sou
   const vus = new Set<string>();
   const enCours: string[] = [];
 
-  const charger = (chemin: string, source: string): void => {
+  /** Le paquet de chaque fichier chargé (« » : le projet lui-même), et le texte des fichiers de chaque paquet. */
+  const paquetDuFichier: string[] = [];
+  const textesDesPaquets = new Map<string, { version: string; textes: string[] }>();
+  const charger = (chemin: string, source: string, paquet = ''): void => {
     const k = fichiers.length;
     const decalage = k * DECALAGE;
     vus.add(chemin);
     fichiers.push(nomDe(chemin));
+    paquetDuFichier.push(paquet);
+    if (paquet) textesDesPaquets.get(paquet)?.textes.push(source);
     let programme: Programme;
     try {
       programme = analyserSyntaxe(analyser(source));
@@ -170,7 +189,7 @@ export function compilerProjet(principal: string | undefined, lire: Lecteur, sou
         });
         continue;
       }
-      charger(cible, texte);
+      charger(cible, texte, paquet);
     }
     // « utiliser paquet "dates-fr" » : paquets/dates-fr/paquet.humalis à côté du projet, sinon node_modules/dates-fr/.
     for (const paquet of programme.paquetsHumalis ?? []) {
@@ -195,7 +214,12 @@ export function compilerProjet(principal: string | undefined, lire: Lecteur, sou
         diagnostics.push({ gravite: 'erreur', ligne: paquet.ligne, message: `${nomDe(cible)} déclare le paquet « ${entete[1]} », pas « ${paquet.nom} ».` });
         continue;
       }
-      charger(cible, texte);
+      if (paquet.version && !versionConvient(entete[2]!, paquet.version)) {
+        diagnostics.push({ gravite: 'erreur', ligne: paquet.ligne, message: `le paquet « ${paquet.nom} » trouvé (${nomDe(cible)}) est en version ${entete[2]} ; ce projet demande la version ${paquet.version}${paquet.version.split('.').length < 3 ? '.x' : ''}. Installez une version qui convient, ou changez « version "${paquet.version}" ».` });
+        continue;
+      }
+      textesDesPaquets.set(paquet.nom, { version: entete[2]!, textes: [] });
+      charger(cible, texte, paquet.nom);
     }
     enCours.pop();
   };
@@ -205,9 +229,15 @@ export function compilerProjet(principal: string | undefined, lire: Lecteur, sou
   // « type article : » écrit dans un fichier utilisé : « article avec … » se lit déjà dans le fichier principal.
   avecTypesDuProjet(typesDesFichiers(complet, source, lire), () => charger(complet, source));
 
+  verifierInternes(programmes, paquetDuFichier, diagnostics);
+  const paquets = [...textesDesPaquets].map(([nom, { version, textes }]) => {
+    const empreinte = empreinteDe(textes.join('\n'));
+    return { nom, version, ...(empreinte ? { empreinte } : {}) };
+  });
   const fin = (): ResultatCompilation => ({
     diagnostics: diagnostics.map((d) => situer(d, fichiers)).sort(parFichierEtLigne),
     fichiers,
+    ...(paquets.length ? { paquets } : {}),
   });
   if (diagnostics.some((d) => d.gravite === 'erreur')) return fin();
 
@@ -486,4 +516,36 @@ function fichiersTexte(racine: unknown): FichierTexte[] {
   };
   parcourir(racine);
   return trouves;
+}
+
+/**
+ * « interne fonction … », « interne type … » : un nom gardé pour son paquet. Employé dans un fichier d'un autre paquet
+ * (ou du projet), c'est une erreur, à la ligne de l'emploi.
+ */
+function verifierInternes(programmes: Programme[], paquetDuFichier: string[], diagnostics: Diagnostic[]): void {
+  const internes = new Map<string, string>();
+  programmes.forEach((p, k) => {
+    const paquet = paquetDuFichier[k] ?? '';
+    if (!paquet) return;
+    for (const f of p.fonctions) if (f.interne) internes.set(f.nom, paquet);
+    for (const t of p.typesDeclares ?? []) if (t.interne) internes.set(t.nom, paquet);
+  });
+  if (internes.size === 0) return;
+  programmes.forEach((p, k) => {
+    const ici = paquetDuFichier[k] ?? '';
+    const vus = new Set<string>();
+    const parcourir = (v: unknown): void => {
+      if (Array.isArray(v)) return v.forEach(parcourir);
+      if (!v || typeof v !== 'object') return;
+      const o = v as Record<string, unknown>;
+      const nom = (o.type === 'Appel' || o.type === 'Reference') && typeof o.nom === 'string' ? o.nom : o.genre === 'nomme' && typeof o.nom === 'string' ? o.nom : typeof o.modele === 'string' ? o.modele : undefined;
+      const paquet = nom !== undefined ? internes.get(nom) : undefined;
+      if (nom !== undefined && paquet !== undefined && paquet !== ici && typeof o.ligne === 'number' && !vus.has(nom)) {
+        vus.add(nom);
+        diagnostics.push({ gravite: 'erreur', ligne: o.ligne, message: `« ${nom} » est interne au paquet « ${paquet} » : il ne s'emploie que dans ce paquet. Employez ce que le paquet montre (ses fonctions et ses types sans « interne »).` });
+      }
+      for (const valeur of Object.values(o)) parcourir(valeur);
+    };
+    parcourir({ pages: p.pages, fonctions: p.fonctions, programme: p.programme, composants: p.composants, typesDeclares: p.typesDeclares, tests: p.tests, partages: p.partages });
+  });
 }

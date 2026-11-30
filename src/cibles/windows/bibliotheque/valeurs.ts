@@ -203,6 +203,9 @@ public static class V
     public static Liste Ajouter(object? liste, object? valeur) => new(L(liste)) { valeur };
 
     /// « ajouter … à l » dans une fonction : sa propre liste grandit sur place.
+    /// <summary>« ajouter x a vus » quand vus est un ensemble : x seulement s'il n'y est pas.</summary>
+    public static Liste AjouterUnique(object? liste, object? valeur) => Contient(liste, valeur) ? new Liste(L(liste)) : Ajouter(liste, valeur);
+
     public static Liste AjouterSurPlace(object? liste, object? valeur)
     {
         var modifiable = liste as Liste ?? new Liste(L(liste));
@@ -422,6 +425,14 @@ public static class V
     public static bool ALaCle(object? cle, object? d) => DictionnaireLu(d, "a la cle").ContainsKey(Brut(cle));
 
     /// « changer valeur de cle dans d par v » dans une page : un nouveau dictionnaire, pour que la page voie le changement.
+    /// <summary>« retirer la cle k de d » : un nouveau dictionnaire, sans cette clé.</summary>
+    public static Fiche SansCle(object? d, object? cle)
+    {
+        var copie = new Fiche(DictionnaireLu(d, "retirer la cle … de"));
+        copie.Remove(Brut(cle));
+        return copie;
+    }
+
     public static Fiche AvecValeur(object? d, object? cle, object? valeur)
     {
         var copie = new Fiche(DictionnaireLu(d, "changer valeur de … dans"));
@@ -502,6 +513,131 @@ public static class V
     public static double Sinus(object? n) => Math.Sin(N(n));
     public static double Cosinus(object? n) => Math.Cos(N(n));
     public static double Pi() => Math.PI;
+
+    // ─── Le niveau 4 : les ensembles, les nombres, les listes, les dates, l'empreinte, base64 et CSV ───
+
+    static Liste CollectionLue(string mot, object? v) => v as Liste ?? (v is IEnumerable<object?> e && v is not string ? new Liste(e) : throw new ArgumentException($"« {mot} » lit une liste ou un ensemble ; {Extrait(v)} n'en est pas un."));
+
+    /// <summary>« (nombre entier) » : vérifié à l'entrée d'une fonction.</summary>
+    public static void Entier(object? v, string ou)
+    {
+        var n = N(v);
+        if (n != Math.Floor(n) || double.IsInfinity(n)) throw new ArgumentException($"{ou} attend un nombre entier ; {Extrait(v)} n'en est pas un.");
+    }
+
+    /// <summary>« ensemble de l » : chaque valeur une fois, dans l'ordre où elle apparaît.</summary>
+    public static Liste EnsembleDe(object? l)
+    {
+        var resultat = new Liste();
+        foreach (var v in CollectionLue("ensemble de", l)) if (!Contient(resultat, v)) resultat.Add(v);
+        return resultat;
+    }
+    public static Liste EnsembleVide() => new();
+    public static Liste SansDoublons(object? l) => EnsembleDe(CollectionLue("sans doublons de", l));
+    public static Liste Union(object? a, object? b) => EnsembleDe(new Liste(CollectionLue("union de", a).Concat(CollectionLue("union de … et", b))));
+    public static Liste Intersection(object? a, object? b) { var dans = CollectionLue("intersection de … et", b); return EnsembleDe(new Liste(CollectionLue("intersection de", a).Where(v => Contient(dans, v)))); }
+    public static Liste Difference(object? a, object? b) { var hors = CollectionLue("difference de … et", b); return EnsembleDe(new Liste(CollectionLue("difference de", a).Where(v => !Contient(hors, v)))); }
+
+    public static double Logarithme(object? n)
+    {
+        var x = N(n);
+        if (x <= 0) throw new ArgumentException($"« logarithme de » se calcule sur un nombre plus grand que 0 ; {Extrait(n)} ne l'est pas.");
+        return Math.Log(x);
+    }
+    public static double Exponentielle(object? n) => Math.Exp(N(n));
+    public static double Tangente(object? n) => Math.Tan(N(n));
+
+    static List<double> NombresLus(string mot, object? l)
+    {
+        var n = CollectionLue(mot, l).Select(N).ToList();
+        if (n.Count == 0) throw new ArgumentException($"« {mot} » se calcule sur une liste qui a au moins un nombre ; celle-ci est vide.");
+        return n;
+    }
+    public static double Mediane(object? l)
+    {
+        var n = NombresLus("mediane de", l).OrderBy(x => x).ToList();
+        var milieu = n.Count / 2;
+        return n.Count % 2 == 1 ? n[milieu] : (n[milieu - 1] + n[milieu]) / 2;
+    }
+    /// <summary>L'écart type de toute la population (comme en statistique scolaire).</summary>
+    public static double EcartType(object? l)
+    {
+        var n = NombresLus("ecart type de", l);
+        var moyenne = n.Average();
+        return Math.Sqrt(n.Sum(x => (x - moyenne) * (x - moyenne)) / n.Count);
+    }
+
+    /// <summary>« inverse de l » : la liste à l'envers (ou le texte).</summary>
+    public static object? Inverse(object? v) => v is string t ? new string(t.Reverse().ToArray()) : new Liste(CollectionLue("inverse de", v).AsEnumerable().Reverse());
+
+    /// <summary>« elements 2 a 4 de l » : de la position 2 à la 4, comprises.</summary>
+    public static Liste Tranche(object? l, object? debut, object? fin)
+    {
+        var liste = CollectionLue("elements … a … de", l);
+        double d = N(debut), f = N(fin);
+        var pluriel = liste.Count > 1 ? "s" : "";
+        if (d != Math.Floor(d) || f != Math.Floor(f) || d < 1 || f < d - 1 || f > liste.Count)
+            throw new ArgumentOutOfRangeException(null, $"« elements {d} a {f} de … » : la liste a {liste.Count} élément{pluriel}, de la position 1 à {liste.Count}.");
+        return new Liste(liste.Skip((int)d - 1).Take((int)f - (int)d + 1));
+    }
+
+    /// <summary>« empreinte de t » : SHA-256 du texte (UTF-8), en hexadécimal.</summary>
+    public static string Empreinte(object? t) => Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(Encoding.UTF8.GetBytes(T(t)))).ToLowerInvariant();
+
+    /// <summary>« identifiant unique » : un UUID v4.</summary>
+    public static string IdentifiantUnique() => Guid.NewGuid().ToString();
+
+    /// <summary>« en base64 de t », « depuis base64 de t » : le texte en UTF-8.</summary>
+    public static string EnBase64(object? t) => Convert.ToBase64String(Encoding.UTF8.GetBytes(T(t)));
+    public static string DepuisBase64(object? t)
+    {
+        try { return Encoding.UTF8.GetString(Convert.FromBase64String(T(t).Trim())); }
+        catch (FormatException) { throw new FormatException($"« depuis base64 de » lit un texte en base64 ; {Extrait(t)} n'en est pas un."); }
+    }
+
+    /// <summary>« lire csv t » : la première ligne nomme les champs ; chaque ligne suivante est une fiche de textes. « ; » ou « , » se reconnaît.</summary>
+    public static Liste LireCsv(object? t)
+    {
+        var source = T(t).TrimStart('﻿');
+        var premiere = source.Split('\n')[0];
+        var separateur = premiere.Count(c => c == ';') >= premiere.Count(c => c == ',') ? ';' : ',';
+        var lignes = new List<List<string>>();
+        var ligne = new List<string>();
+        var cellule = new StringBuilder();
+        var guillemets = false;
+        for (var i = 0; i < source.Length; i++)
+        {
+            var c = source[i];
+            if (guillemets)
+            {
+                if (c == '\u0022' && i + 1 < source.Length && source[i + 1] == '\u0022') { cellule.Append('\u0022'); i++; }
+                else if (c == '\u0022') guillemets = false;
+                else cellule.Append(c);
+            }
+            else if (c == '\u0022') guillemets = true;
+            else if (c == separateur) { ligne.Add(cellule.ToString()); cellule.Clear(); }
+            else if (c == '\n' || c == '\r')
+            {
+                if (c == '\r' && i + 1 < source.Length && source[i + 1] == '\n') i++;
+                ligne.Add(cellule.ToString()); cellule.Clear();
+                if (ligne.Count > 1 || ligne[0] != "") lignes.Add(ligne);
+                ligne = new List<string>();
+            }
+            else cellule.Append(c);
+        }
+        if (cellule.Length > 0 || ligne.Count > 0) { ligne.Add(cellule.ToString()); lignes.Add(ligne); }
+        var resultat = new Liste();
+        if (lignes.Count == 0) return resultat;
+        var champs = lignes[0].Select(c => c.Trim()).ToList();
+        foreach (var l in lignes.Skip(1))
+        {
+            var fiche = new Fiche();
+            for (var rang = 0; rang < champs.Count; rang++) fiche[champs[rang]] = rang < l.Count ? l[rang] : "";
+            resultat.Add(fiche);
+        }
+        return resultat;
+    }
+
 
     /// L'état de chaque graine : « hasard entre 1 et 6 avec la graine 42 » donne la même suite à chaque lancement.
     static readonly Dictionary<uint, uint> Graines = new();

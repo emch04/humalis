@@ -75,7 +75,7 @@ describe('le langage', () => {
 
   it('un mot inconnu au milieu d’une ligne est nommé, pas le mot qui le suit', () => {
     const message = (source: string) => compiler(source).diagnostics.map((d) => d.message).join('\n');
-    expect(message(programme('programme :', '>afficher tangente de 1'))).toContain('« tangente » n\'est pas une opération de Humalis');
+    expect(message(programme('programme :', '>afficher cotangente de 1'))).toContain('« cotangente » n\'est pas une opération de Humalis');
     expect(message(programme('programme :', '>afficher "a" "b"'))).toContain('« "b" » est de trop sur cette ligne, après « "a" »');
   });
 });

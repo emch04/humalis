@@ -7,6 +7,7 @@
 
 const VALEURS_SWIFT_BASE = String.raw`// Produit par Humalis : les valeurs dont le type n'est connu qu'à l'exécution.
 import Foundation
+import CryptoKit
 
 /** Ce qui s'écrit dans un texte : « {x} ». */
 protocol AffichableHumalis {
@@ -309,6 +310,14 @@ func aLaCleHumalis(_ cle: ValeurHumalis, _ dictionnaire: ValeurHumalis) -> Bool 
 }
 
 /** « changer valeur de cle dans d par v ». */
+/** « retirer la cle k de d » : la clé quitte le dictionnaire (une clé absente ne change rien). */
+func retirerCleHumalis(_ dictionnaire: inout ValeurHumalis, _ cle: ValeurHumalis) {
+    var champs = dictionnaireLuHumalis(dictionnaire, "retirer la cle … de")
+    dictionnaire = .rien
+    champs.removeValue(forKey: cle.brutHumalis)
+    dictionnaire = .fiche(champs)
+}
+
 func changerValeurHumalis(_ dictionnaire: inout ValeurHumalis, _ cle: ValeurHumalis, _ valeur: ValeurHumalis) {
     var champs = dictionnaireLuHumalis(dictionnaire, "changer valeur de … dans")
     // La valeur lâche son dictionnaire avant le changement : Swift le change alors sur place.
@@ -471,6 +480,118 @@ func trouverMotifHumalis(_ motif: String, _ texte: String) -> [String] {
     motifLuHumalis("trouver le motif", motif).matches(in: texte, range: NSRange(texte.startIndex..., in: texte)).compactMap { Range($0.range, in: texte).map { String(texte[$0]) } }
 }
 
+// ─── Le niveau 4 : les ensembles, les nombres, les listes, les dates, l'empreinte, base64 et CSV ─────
+
+/** « (nombre entier) » : vérifié à l'entrée d'une fonction. */
+func entierHumalis(_ n: Double, _ ou: String) {
+    guard n == n.rounded(), n.isFinite else { fatalError("\(ou) attend un nombre entier ; \(formaterNombre(n)) n'en est pas un.") }
+}
+
+/** « ensemble de l » : chaque valeur une fois, dans l'ordre où elle apparaît. */
+func ensembleDeHumalis<T: Equatable>(_ liste: [T]) -> [T] {
+    var resultat: [T] = []
+    for v in liste where !resultat.contains(v) { resultat.append(v) }
+    return resultat
+}
+func unionHumalis<T: Equatable>(_ a: [T], _ b: [T]) -> [T] { ensembleDeHumalis(a + b) }
+func intersectionHumalis<T: Equatable>(_ a: [T], _ b: [T]) -> [T] { ensembleDeHumalis(a.filter { b.contains($0) }) }
+func differenceHumalis<T: Equatable>(_ a: [T], _ b: [T]) -> [T] { ensembleDeHumalis(a.filter { !b.contains($0) }) }
+
+func logarithmeHumalis(_ n: Double) -> Double {
+    guard n > 0 else { fatalError("« logarithme de » se calcule sur un nombre plus grand que 0 ; \(formaterNombre(n)) ne l'est pas.") }
+    return Foundation.log(n)
+}
+func exponentielleHumalis(_ n: Double) -> Double { Foundation.exp(n) }
+func tangenteHumalis(_ n: Double) -> Double { Foundation.tan(n) }
+
+func medianeHumalis(_ liste: [Double]) -> Double {
+    guard !liste.isEmpty else { fatalError("« mediane de » se calcule sur une liste qui a au moins un nombre ; celle-ci est vide.") }
+    let n = liste.sorted()
+    let milieu = n.count / 2
+    return n.count % 2 == 1 ? n[milieu] : (n[milieu - 1] + n[milieu]) / 2
+}
+/** L'écart type de toute la population (comme en statistique scolaire). */
+func ecartTypeHumalis(_ liste: [Double]) -> Double {
+    guard !liste.isEmpty else { fatalError("« ecart type de » se calcule sur une liste qui a au moins un nombre ; celle-ci est vide.") }
+    let moyenne = liste.reduce(0, +) / Double(liste.count)
+    return (liste.reduce(0) { $0 + ($1 - moyenne) * ($1 - moyenne) } / Double(liste.count)).squareRoot()
+}
+
+/** « elements 2 a 4 de l » : de la position 2 à la 4, comprises. */
+func trancheHumalis<T>(_ liste: [T], _ debut: Double, _ fin: Double) -> [T] {
+    guard debut == debut.rounded(), fin == fin.rounded(), debut >= 1, fin >= debut - 1, Int(fin) <= liste.count else {
+        fatalError("« elements \(formaterNombre(debut)) a \(formaterNombre(fin)) de … » : la liste a \(liste.count) élément\(liste.count > 1 ? "s" : ""), de la position 1 à \(liste.count).")
+    }
+    return Array(liste[(Int(debut) - 1)..<Int(fin)])
+}
+
+/** « empreinte de t » : SHA-256 du texte (UTF-8), en hexadécimal. */
+func empreinteHumalis(_ texte: String) -> String {
+    SHA256.hash(data: Data(texte.utf8)).map { String(format: "%02x", $0) }.joined()
+}
+
+/** « identifiant unique » : un UUID v4. */
+func identifiantUniqueHumalis() -> String { UUID().uuidString.lowercased() }
+
+/** « en base64 de t », « depuis base64 de t » : le texte en UTF-8. */
+func enBase64Humalis(_ texte: String) -> String { Data(texte.utf8).base64EncodedString() }
+func depuisBase64Humalis(_ texte: String) -> String {
+    guard let octets = Data(base64Encoded: texte.trimmingCharacters(in: .whitespacesAndNewlines)), let lu = String(data: octets, encoding: .utf8) else {
+        fatalError("« depuis base64 de » lit un texte en base64 ; « \(extraitHumalis(texte)) » n'en est pas un.")
+    }
+    return lu
+}
+
+/** « lire csv t » : la première ligne nomme les champs ; chaque ligne suivante est une fiche de textes. « ; » ou « , » se reconnaît. */
+func lireCsvHumalis(_ texte: String) -> ValeurHumalis {
+    let source = texte.hasPrefix("\u{FEFF}") ? String(texte.dropFirst()) : texte
+    let premiere = source.split(separator: "\n", maxSplits: 1, omittingEmptySubsequences: false).first.map(String.init) ?? ""
+    let separateur: Character = premiere.filter { $0 == ";" }.count >= premiere.filter { $0 == "," }.count ? ";" : ","
+    var lignes: [[String]] = []
+    var ligne: [String] = []
+    var cellule = ""
+    var guillemets = false
+    let caracteres = Array(source)
+    var i = 0
+    while i < caracteres.count {
+        let c = caracteres[i]
+        if guillemets {
+            if c == "\"" && i + 1 < caracteres.count && caracteres[i + 1] == "\"" { cellule.append("\""); i += 1 }
+            else if c == "\"" { guillemets = false }
+            else { cellule.append(c) }
+        } else if c == "\"" { guillemets = true }
+        else if c == separateur { ligne.append(cellule); cellule = "" }
+        else if c == "\n" || c == "\r" || c == "\r\n" {
+            ligne.append(cellule); cellule = ""
+            if ligne.count > 1 || ligne.first != "" { lignes.append(ligne) }
+            ligne = []
+        } else { cellule.append(c) }
+        i += 1
+    }
+    if !cellule.isEmpty || !ligne.isEmpty { ligne.append(cellule); lignes.append(ligne) }
+    guard let entete = lignes.first else { return .liste([]) }
+    let champs = entete.map { $0.trimmingCharacters(in: .whitespaces) }
+    return .liste(lignes.dropFirst().map { l in
+        var fiche: [String: ValeurHumalis] = [:]
+        for (rang, champ) in champs.enumerated() { fiche[champ] = .texte(rang < l.count ? l[rang] : "") }
+        return .fiche(fiche)
+    })
+}
+
+/** « en csv de l » : une ligne d'en-tête, puis une ligne par élément, « ; » comme séparateur. */
+func enCsvHumalis(_ valeur: ValeurHumalis) -> String {
+    guard case .liste(let elements) = valeur else { return "" }
+    let lignes: [[String: ValeurHumalis]] = elements.map { if case .fiche(let f) = $0 { return f } else { return ["valeur": $0] } }
+    var champs: [String] = []
+    for l in lignes { for c in l.keys.sorted() where !champs.contains(c) { champs.append(c) } }
+    func cellule(_ v: ValeurHumalis?) -> String {
+        let lu = v?.brutHumalis ?? ""
+        let sur = (lu.first.map { "=+-@\t\r".contains($0) } ?? false) && Double(lu) == nil ? "'" + lu : lu
+        return sur.contains(where: { ";\"\n\r".contains($0) }) ? "\"" + sur.replacingOccurrences(of: "\"", with: "\"\"") + "\"" : sur
+    }
+    return ([champs.map { cellule(.texte($0)) }] + lignes.map { l in champs.map { cellule(l[$0]) } }).map { $0.joined(separator: ";") }.joined(separator: "\r\n")
+}
+
 /** « remplacer le motif "…" par "…" dans t » : « $1 » reprend le premier groupe. */
 func remplacerMotifHumalis(_ motif: String, _ par: String, _ texte: String) -> String {
     motifLuHumalis("remplacer le motif", motif).stringByReplacingMatches(in: texte, range: NSRange(texte.startIndex..., in: texte), withTemplate: par)
@@ -584,7 +705,7 @@ func retirerPremier<T: Equatable>(_ liste: inout [T], _ valeur: T) {
  * nombre…). Chacun arrête l'application en disant pourquoi ; sa variante « …Essai », produite ici depuis le même
  * texte, lève l'erreur à la place : là où « essayer » la rattrape, ou dans une fonction qui la transmet (« throws »).
  */
-export const OUTILS_QUI_ECHOUENT = ['dateLueHumalis', 'anneeHumalis', 'moisHumalis', 'jourDuMoisHumalis', 'jourDeLaSemaineHumalis', 'motifLuHumalis', 'correspondAuMotifHumalis', 'trouverMotifHumalis', 'remplacerMotifHumalis', 'caracteresHumalis', 'enNombreHumalis', 'lireJsonHumalis', 'dictionnaireLuHumalis', 'valeurDansHumalis', 'clesHumalis', 'aLaCleHumalis', 'changerValeurHumalis', 'elementHumalis', 'changerElementHumalis', 'listeHumalis', 'racineHumalis', 'resteHumalis', 'quotientHumalis'];
+export const OUTILS_QUI_ECHOUENT = ['dateLueHumalis', 'anneeHumalis', 'moisHumalis', 'jourDuMoisHumalis', 'jourDeLaSemaineHumalis', 'motifLuHumalis', 'correspondAuMotifHumalis', 'trouverMotifHumalis', 'remplacerMotifHumalis', 'caracteresHumalis', 'enNombreHumalis', 'lireJsonHumalis', 'dictionnaireLuHumalis', 'valeurDansHumalis', 'clesHumalis', 'aLaCleHumalis', 'changerValeurHumalis', 'elementHumalis', 'changerElementHumalis', 'listeHumalis', 'racineHumalis', 'resteHumalis', 'quotientHumalis', 'logarithmeHumalis', 'medianeHumalis', 'ecartTypeHumalis', 'trancheHumalis', 'depuisBase64Humalis', 'retirerCleHumalis', 'entierHumalis'];
 
 function variantesQuiLevent(source: string): string {
   const noms = OUTILS_QUI_ECHOUENT.join('|');

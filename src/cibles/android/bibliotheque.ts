@@ -267,6 +267,9 @@ fun clesHumalis(d: Any?): Any? = ArrayList<Any?>(dictionnaireLuHumalis(d, "cles 
 fun aLaCleHumalis(cle: Any?, d: Any?): Boolean = dictionnaireLuHumalis(d, "a la cle").containsKey(brutHumalis(cle))
 
 /** « changer valeur de cle dans d par v » dans une page : un nouveau dictionnaire, pour que la page voie le changement. */
+/** « retirer la cle k de d » : un nouveau dictionnaire, sans cette clé. */
+fun sansCleHumalis(d: Any?, cle: Any?): Any? = LinkedHashMap(dictionnaireLuHumalis(d, "retirer la cle … de")).also { it.remove(brutHumalis(cle)) }
+
 fun avecValeurHumalis(d: Any?, cle: Any?, valeur: Any?): Any? = LinkedHashMap(dictionnaireLuHumalis(d, "changer valeur de … dans")).also { it[brutHumalis(cle)] = valeur }
 
 /** « changer valeur de cle dans d par v » dans une fonction : son propre dictionnaire change sur place. */
@@ -324,6 +327,9 @@ fun changerElementSurPlace(l: Any?, position: Any?, valeur: Any?): Any? {
 
 /** « ajouter … à l » dans une fonction : sa propre liste grandit sur place. */
 @Suppress("UNCHECKED_CAST")
+/** « ajouter x a vus » quand vus est un ensemble : x seulement s'il n'y est pas. */
+fun ajouterUniqueHumalis(l: Any?, valeur: Any?): Any? = if (contient(l, valeur)) l else liste(l) + listOf(valeur)
+
 fun ajouterSurPlace(l: Any?, valeur: Any?): Any? {
     val modifiable = (l as? ArrayList<Any?>) ?: ArrayList(liste(l))
     modifiable.add(valeur)
@@ -417,6 +423,125 @@ private fun dateLueHumalis(mot: String, date: Any?): IntArray {
     val m = Regex("^(\\d{4})-(\\d{2})-(\\d{2})").find(texte(date))
         ?: throw IllegalArgumentException("« $mot » lit une date (AAAA-MM-JJ) ; #{extraitHumalis(date)} n'en est pas une.")
     return intArrayOf(m.groupValues[1].toInt(), m.groupValues[2].toInt(), m.groupValues[3].toInt())
+}
+
+// ─── Le niveau 4 : les ensembles, les nombres, les listes, les dates, l'empreinte, base64 et CSV ─────
+
+private fun collectionLueHumalis(mot: String, v: Any?): List<Any?> = (v as? List<Any?>) ?: throw IllegalArgumentException("« $mot » lit une liste ou un ensemble ; #{extraitHumalis(v)} n'en est pas un.")
+
+/** « (nombre entier) » : vérifié à l'entrée d'une fonction. */
+fun entierHumalis(v: Any?, ou: String) {
+    val n = nombre(v)
+    if (n != Math.floor(n) || n.isInfinite()) throw IllegalArgumentException("$ou attend un nombre entier ; #{extraitHumalis(v)} n'en est pas un.")
+}
+
+/** « ensemble de l » : chaque valeur une fois, dans l'ordre où elle apparaît. */
+fun ensembleDeHumalis(l: Any?): List<Any?> {
+    val resultat = ArrayList<Any?>()
+    for (v in collectionLueHumalis("ensemble de", l)) if (!contient(resultat, v)) resultat.add(v)
+    return resultat
+}
+fun ensembleVideHumalis(): List<Any?> = ArrayList()
+fun sansDoublonsHumalis(l: Any?): List<Any?> = ensembleDeHumalis(collectionLueHumalis("sans doublons de", l))
+fun unionHumalis(a: Any?, b: Any?): List<Any?> = ensembleDeHumalis(collectionLueHumalis("union de", a) + collectionLueHumalis("union de … et", b))
+fun intersectionHumalis(a: Any?, b: Any?): List<Any?> = collectionLueHumalis("intersection de … et", b).let { dans -> ensembleDeHumalis(collectionLueHumalis("intersection de", a).filter { contient(dans, it) }) }
+fun differenceHumalis(a: Any?, b: Any?): List<Any?> = collectionLueHumalis("difference de … et", b).let { hors -> ensembleDeHumalis(collectionLueHumalis("difference de", a).filter { !contient(hors, it) }) }
+
+fun logarithmeHumalis(n: Any?): Double {
+    val x = nombre(n)
+    if (x <= 0) throw IllegalArgumentException("« logarithme de » se calcule sur un nombre plus grand que 0 ; #{extraitHumalis(n)} ne l'est pas.")
+    return Math.log(x)
+}
+fun exponentielleHumalis(n: Any?): Double = Math.exp(nombre(n))
+fun tangenteHumalis(n: Any?): Double = Math.tan(nombre(n))
+
+private fun nombresLusHumalis(mot: String, l: Any?): List<Double> {
+    val n = collectionLueHumalis(mot, l).map { nombre(it) }
+    if (n.isEmpty()) throw IllegalArgumentException("« $mot » se calcule sur une liste qui a au moins un nombre ; celle-ci est vide.")
+    return n
+}
+fun medianeHumalis(l: Any?): Double {
+    val n = nombresLusHumalis("mediane de", l).sorted()
+    val milieu = n.size / 2
+    return if (n.size % 2 == 1) n[milieu] else (n[milieu - 1] + n[milieu]) / 2
+}
+/** L'écart type de toute la population (comme en statistique scolaire). */
+fun ecartTypeHumalis(l: Any?): Double {
+    val n = nombresLusHumalis("ecart type de", l)
+    val moyenne = n.sum() / n.size
+    return Math.sqrt(n.sumOf { (it - moyenne) * (it - moyenne) } / n.size)
+}
+
+/** « inverse de l » : la liste à l'envers (ou le texte). */
+fun inverseHumalis(v: Any?): Any? = if (v is String) v.reversed() else collectionLueHumalis("inverse de", v).reversed()
+
+/** « elements 2 a 4 de l » : de la position 2 à la 4, comprises. */
+fun trancheHumalis(l: Any?, debut: Any?, fin: Any?): List<Any?> {
+    val liste = collectionLueHumalis("elements … a … de", l)
+    val d = nombre(debut)
+    val f = nombre(fin)
+    if (d != Math.floor(d) || f != Math.floor(f) || d < 1 || f < d - 1 || f > liste.size) {
+        throw IndexOutOfBoundsException("« elements #{formaterNombre(d)} a #{formaterNombre(f)} de … » : la liste a #{liste.size} élément#{if (liste.size > 1) "s" else ""}, de la position 1 à #{liste.size}.")
+    }
+    return liste.subList(d.toInt() - 1, f.toInt())
+}
+
+/** « empreinte de t » : SHA-256 du texte (UTF-8), en hexadécimal. */
+fun empreinteHumalis(t: Any?): String = java.security.MessageDigest.getInstance("SHA-256").digest(texte(t).toByteArray(Charsets.UTF_8)).joinToString("") { "%02x".format(it) }
+
+/** « identifiant unique » : un UUID v4. */
+fun identifiantUniqueHumalis(): String = java.util.UUID.randomUUID().toString()
+
+/** « en base64 de t », « depuis base64 de t » : le texte en UTF-8. */
+fun enBase64Humalis(t: Any?): String = java.util.Base64.getEncoder().encodeToString(texte(t).toByteArray(Charsets.UTF_8))
+fun depuisBase64Humalis(t: Any?): String = try {
+    String(java.util.Base64.getDecoder().decode(texte(t).trim()), Charsets.UTF_8)
+} catch (_: IllegalArgumentException) {
+    throw IllegalArgumentException("« depuis base64 de » lit un texte en base64 ; #{extraitHumalis(t)} n'en est pas un.")
+}
+
+/** « lire csv t » : la première ligne nomme les champs ; chaque ligne suivante est une fiche de textes. « ; » ou « , » se reconnaît. */
+fun lireCsvHumalis(t: Any?): List<Any?> {
+    val source = texte(t).removePrefix("﻿")
+    val premiere = source.substringBefore('\n')
+    val separateur = if (premiere.count { it == ';' } >= premiere.count { it == ',' }) ';' else ','
+    val lignes = ArrayList<List<String>>()
+    var ligne = ArrayList<String>()
+    val cellule = StringBuilder()
+    var guillemets = false
+    var i = 0
+    while (i < source.length) {
+        val c = source[i]
+        if (guillemets) {
+            if (c == '"' && i + 1 < source.length && source[i + 1] == '"') { cellule.append('"'); i++ }
+            else if (c == '"') guillemets = false
+            else cellule.append(c)
+        } else if (c == '"') guillemets = true
+        else if (c == separateur) { ligne.add(cellule.toString()); cellule.clear() }
+        else if (c == '\n' || c == '\r') {
+            if (c == '\r' && i + 1 < source.length && source[i + 1] == '\n') i++
+            ligne.add(cellule.toString()); cellule.clear()
+            if (ligne.size > 1 || ligne[0] != "") lignes.add(ligne)
+            ligne = ArrayList()
+        } else cellule.append(c)
+        i++
+    }
+    if (cellule.isNotEmpty() || ligne.isNotEmpty()) { ligne.add(cellule.toString()); lignes.add(ligne) }
+    val entete = lignes.firstOrNull() ?: return emptyList()
+    val champs = entete.map { it.trim() }
+    return lignes.drop(1).map { l -> LinkedHashMap<String, Any?>().also { fiche -> champs.forEachIndexed { rang, champ -> fiche[champ] = l.getOrElse(rang) { "" } } } }
+}
+
+/** « en csv de l » : une ligne d'en-tête, puis une ligne par élément, « ; » comme séparateur. */
+fun enCsvHumalis(l: Any?): String {
+    val lignes = collectionLueHumalis("en csv de", l).map { e -> (e as? Map<*, *>)?.entries?.associate { brutHumalis(it.key) to it.value } ?: mapOf("valeur" to e) }
+    val champs = LinkedHashSet<String>().also { s -> lignes.forEach { s.addAll(it.keys) } }.toList()
+    fun cellule(v: Any?): String {
+        val lu = if (v == null) "" else brutHumalis(v)
+        val sur = if (v is String && lu.isNotEmpty() && lu[0] in "=+-@\t\r" && lu.toDoubleOrNull() == null) "'$lu" else lu
+        return if (sur.any { it in ";\"\n\r" }) "\"" + sur.replace("\"", "\"\"") + "\"" else sur
+    }
+    return (listOf(champs.map { cellule(it) }) + lignes.map { m -> champs.map { cellule(m[it]) } }).joinToString("\r\n") { it.joinToString(";") }
 }
 
 fun anneeHumalis(date: Any?): Double = dateLueHumalis("annee de", date)[0].toDouble()

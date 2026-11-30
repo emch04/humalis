@@ -2262,6 +2262,65 @@ creates `paquets/dates-fr/`, with `paquet.humalis` (starting with `paquet "dates
 Humalis looks in `paquets/` next to the project, then in `node_modules/` (after `npm install dates-fr`).
 `humalis tester paquets/dates-fr` runs its tests.
 
+`utiliser paquet "dates-fr" version "1.2"` asks for a version: `1.2` accepts 1.2.0, 1.2.1…, `1` any 1.x
+version, `1.2.3` only that one. `humalis compile` writes `humalis.verrou.json` next to the project: the
+exact version and fingerprint of each package used. If a package changes later (another version, or its
+files), Humalis says so; check it, then remove its line from the lock file to accept it.
+
+In a package, `interne fonction …` and `interne type …` (internal) keep a name for the package: the project
+that uses it cannot use that name, and the package can change it without breaking anything.
+
+### A value that may be missing: « ou rien »
+
+A received or returned value that may be missing is written `ou rien` (or nothing): `(client ou rien)`,
+`rend client ou rien`. A variable `= rien`, or filled by a function that `rend … ou rien`, may be missing
+too. In a function, an event or a program, it is checked before one of its fields is read, otherwise the
+compiler refuses: read it under `si c est different de rien :`, or leave earlier with `si c est rien :`
+then `rendre`, `refuser` or `arreter`. After `envoyer requete … dans c`, `c` has its value. In the page
+itself, a missing value shows as empty.
+
+### Whole numbers
+
+`(nombre entier)` and `rend nombre entier` expect a number without decimals: a position, a counter. A
+decimal number written as is is refused at compile time; a computed value is checked at run time, with a
+message in French. `nombre` stays the everyday number.
+
+### A function for every kind: « quelque chose »
+
+`(liste de quelque chose) rend la meme chose` (a list of something, returns the same thing) writes a
+function that works for a list of anything and returns the same kind: called with a list of texts, it
+returns a text. `autre chose` (something else) names a second kind.
+
+### Sets
+
+A set keeps each value once: `ensemble vide`, `ensemble de [1, 2, 2]`. `ajouter x a e` does not add a
+duplicate; `nombre de`, `contient`, `retirer` and `pour chaque` work as on a list. `union de a et b`,
+`intersection de a et b` and `difference de a et b` return a set. In a dictionary, `retirer la cle "a" de
+d` removes a key.
+
+### The library: numbers, lists, fingerprint, base64, CSV
+
+| Phrase | Returns |
+|---|---|
+| `logarithme de x`, `exponentielle de x`, `tangente de x` | natural logarithm, exponential, tangent (radians) |
+| `mediane de l`, `ecart type de l` | the middle value; the population standard deviation |
+| `inverse de l` | the list (or text) reversed |
+| `sans doublons de l` | each value once, in order |
+| `elements 2 a 4 de l` | the elements from position 2 to 4 |
+| `empreinte de t` | the SHA-256 fingerprint of the text, in hexadecimal |
+| `identifiant unique` | a random identifier (UUID) |
+| `en base64 de t`, `depuis base64 de t` | the text in base64, and back |
+| `lire csv t` | one record of texts per line; the first line names the fields (« ; » or « , ») |
+| `en csv de l` | the list of records as CSV, with « ; » |
+
+### Trying a line: « humalis essayer »
+
+`humalis essayer` opens a prompt: type a Humalis line and see the result. `2 + 3` shows 5; variables,
+functions and types stay from one line to the next; a line ending with a colon opens a block, closed by
+an empty line. Since each entry runs the previous ones again, what acts outside the program (writing a
+file, running a command, sending a request) is tried in a file, with `humalis lancer`. `quitter` closes
+the prompt.
+
 ---
 
 ## 14. Events

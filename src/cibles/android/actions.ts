@@ -75,7 +75,8 @@ export class EcrivainActions {
         // « changer valeur de cle dans d par v » : sur place pour un dictionnaire de la fonction, sinon un nouveau dictionnaire.
         if (a.cle) {
           const surPlace = this.v.portee.enPlace?.has(a.nom);
-          e.ligne(`${cible} = ${surPlace ? 'changerValeurSurPlace' : 'avecValeurHumalis'}(${cible}, ${this.v.x(a.cle)}, ${this.v.x(a.valeur)})`);
+          if (a.retraitCle) e.ligne(`${cible} = sansCleHumalis(${cible}, ${this.v.x(a.cle)})`);
+          else e.ligne(`${cible} = ${surPlace ? 'changerValeurSurPlace' : 'avecValeurHumalis'}(${cible}, ${this.v.x(a.cle)}, ${this.v.x(a.valeur)})`);
           return;
         }
         if (a.position) {
@@ -97,7 +98,8 @@ export class EcrivainActions {
         const liste = this.variable(a.liste);
         if (!liste) return this.hote.refuser(`« ajouter … a ${a.liste} » : cette liste est inconnue ici`);
         // Une liste de la fonction grandit sur place ; celle d'une page est remplacée, pour qu'elle se redessine.
-        if (this.v.portee.enPlace?.has(a.liste)) e.ligne(`${liste} = ajouterSurPlace(${liste}, ${this.v.x(a.valeur)})`);
+        if (a.unique) e.ligne(`${liste} = ajouterUniqueHumalis(${liste}, ${this.v.x(a.valeur)})`);
+        else if (this.v.portee.enPlace?.has(a.liste)) e.ligne(`${liste} = ajouterSurPlace(${liste}, ${this.v.x(a.valeur)})`);
         else e.ligne(`${liste} = liste(${liste}) + listOf(${this.v.x(a.valeur)})`);
         return;
       }

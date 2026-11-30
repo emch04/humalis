@@ -5,9 +5,13 @@
  */
 export type TypeValeur =
   | { genre: 'texte' }
-  | { genre: 'nombre' }
+  /** `entier` : « nombre entier » (un nombre sans virgule, connu à la compilation ou vérifié à l'exécution). */
+  | { genre: 'nombre'; entier?: true }
   | { genre: 'booleen' }
-  | { genre: 'liste'; de: TypeValeur }
+  /** `ensemble` : « ensemble vide », « ensemble de [1, 2] » ; une liste où chaque valeur n'est qu'une fois. */
+  | { genre: 'liste'; de: TypeValeur; ensemble?: true }
+  /** Une sorte libre d'une fonction : « (liste de quelque chose) rend la meme chose ». Va avec tout. */
+  | { genre: 'sorte'; nom: string }
   /** Un enregistrement d'une donnée du serveur (« produit »). */
   | { genre: 'donnee'; nom: string }
   /** Une fiche écrite dans le programme (« fiche avec nom "Livre" et prix 12 »), avec le type de chaque champ. */
@@ -48,11 +52,13 @@ export function decrireType(type: TypeValeur): string {
     case 'texte':
       return 'un texte';
     case 'nombre':
-      return 'un nombre';
+      return type.entier ? 'un nombre entier' : 'un nombre';
+    case 'sorte':
+      return `une valeur de n'importe quelle sorte (${type.nom})`;
     case 'booleen':
       return 'un booléen (vrai ou faux)';
     case 'liste':
-      return 'une liste';
+      return type.ensemble ? 'un ensemble' : 'une liste';
     case 'donnee':
       return `une donnée « ${type.nom} »`;
     case 'fiche':
@@ -85,6 +91,7 @@ export const estConnu = (type: TypeValeur) => type.genre !== 'inconnu';
 /** Deux types qui peuvent se remplacer : un type inconnu va avec tout. */
 export function compatibles(a: TypeValeur, b: TypeValeur): boolean {
   if (!estConnu(a) || !estConnu(b)) return true;
+  if (a.genre === 'sorte' || b.genre === 'sorte') return true;
   if (a.genre === 'liste' && b.genre === 'liste') return compatibles(a.de, b.de);
   if (a.genre === 'donnee' && b.genre === 'donnee') return a.nom === b.nom;
   if (a.genre === 'fonction' && b.genre === 'fonction') return !a.parametres || !b.parametres || a.parametres.length === b.parametres.length;
@@ -102,4 +109,24 @@ export function compatibles(a: TypeValeur, b: TypeValeur): boolean {
     );
   }
   return a.genre === b.genre;
+}
+
+export const NOMBRE_ENTIER: TypeValeur = { genre: 'nombre', entier: true };
+export const ensembleDe = (de: TypeValeur): TypeValeur => ({ genre: 'liste', de, ensemble: true });
+
+/** Les sortes libres d'un type attendu, liées à ce qui est reçu : « liste de quelque chose » et une liste de textes. */
+export function lierSortes(attendu: TypeValeur, recu: TypeValeur, liens: Map<string, TypeValeur>): void {
+  if (!estConnu(recu)) return;
+  if (attendu.genre === 'sorte') {
+    if (!liens.has(attendu.nom)) liens.set(attendu.nom, recu);
+    return;
+  }
+  if (attendu.genre === 'liste' && recu.genre === 'liste') lierSortes(attendu.de, recu.de, liens);
+}
+
+/** Un type où chaque sorte libre est remplacée par ce qu'elle a reçu (sinon : inconnu). */
+export function avecSortes(type: TypeValeur, liens: Map<string, TypeValeur>): TypeValeur {
+  if (type.genre === 'sorte') return liens.get(type.nom) ?? { genre: 'inconnu' };
+  if (type.genre === 'liste') return { ...type, de: avecSortes(type.de, liens) };
+  return type;
 }

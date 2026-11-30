@@ -116,8 +116,11 @@ export interface PartieVariable {
 /** « fonction remise avec prix et taux : » ; le type des paramètres vient des appels. */
 export interface FonctionRI {
   nom: string;
-  parametres: { nom: string; type: TypeValeur }[];
+  /** `ouRien` : « (client ou rien) », la valeur reçue peut manquer. */
+  parametres: { nom: string; type: TypeValeur; ouRien?: true }[];
   retour: TypeValeur;
+  /** « rend client ou rien » : la fonction peut rendre rien. */
+  retourOuRien?: true;
   corps: Action[];
   ligne: number;
 }
@@ -984,7 +987,8 @@ type ActionSeule =
   /** « rendre … » : la valeur d'une fonction. */
   | { type: 'rendre'; valeur: Valeur }
   /** `champs` : « changer client.adresse.rue par … », le chemin dans la fiche ; `position` : « changer element i de nombres par … ». */
-  | { type: 'affectation'; nom: string; champs?: string[]; position?: Valeur; cle?: Valeur; valeur: Valeur }
+  /** `retraitCle` : « retirer la cle k de d » (la valeur ne sert pas). */
+  | { type: 'affectation'; nom: string; champs?: string[]; position?: Valeur; cle?: Valeur; retraitCle?: true; valeur: Valeur }
   /** Dans un programme : lire un fichier dans une variable, écrire ou ajouter un texte dans un fichier. */
   | { type: 'fichier'; operation: 'lire' | 'ecrire' | 'ajouter'; chemin: Valeur; valeur?: Valeur; variable?: string }
   /** Dans un programme : « quitter avec le code 1 ». */
@@ -1053,7 +1057,8 @@ type ActionSeule =
       /** La ligne Humalis : une cible qui ne sait pas encore envoyer au serveur du projet la cite dans son refus. */
       ligne?: number;
     }
-  | { type: 'ajout'; liste: string; valeur: Valeur }
+  /** `unique` : la liste est un ensemble ; la valeur n'est ajoutée que si elle n'y est pas. */
+  | { type: 'ajout'; liste: string; valeur: Valeur; unique?: true }
   /** Retire la première valeur égale ; ne fait rien si la liste ne la contient pas. */
   | { type: 'retrait'; liste: string; valeur: Valeur }
   | { type: 'si'; test: Test; alors: Action[]; sinon: Action[] }

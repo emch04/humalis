@@ -88,6 +88,7 @@ export class EcrivainActions {
         const cle = a.cle;
         if (cle) {
           const surPlace = this.x.portee.enPlace?.has(a.nom);
+          if (a.retraitCle) return this.ecrireAffectation(e, a.nom, (actuel) => `V.SansCle(${actuel}, ${this.x.expr(cle)})`);
           return this.ecrireAffectation(e, a.nom, (actuel) => `V.${surPlace ? 'ChangerValeurSurPlace' : 'AvecValeur'}(${actuel}, ${this.x.expr(cle)}, ${this.x.expr(a.valeur)})`);
         }
         // « changer element i de l par v » : sur place pour une liste de la fonction, sinon une nouvelle liste que la page voit.
@@ -106,7 +107,7 @@ export class EcrivainActions {
       }
       case 'ajout':
         // Une liste de la fonction grandit sur place ; celle d'une page est remplacée, pour qu'elle se redessine.
-        return this.ecrireAffectation(e, a.liste, (actuel) => `V.${this.x.portee.enPlace?.has(a.liste) ? 'AjouterSurPlace' : 'Ajouter'}(${actuel}, ${this.x.expr(a.valeur)})`);
+        return this.ecrireAffectation(e, a.liste, (actuel) => `V.${a.unique ? 'AjouterUnique' : this.x.portee.enPlace?.has(a.liste) ? 'AjouterSurPlace' : 'Ajouter'}(${actuel}, ${this.x.expr(a.valeur)})`);
       case 'retrait':
         return this.ecrireAffectation(e, a.liste, (actuel) => `V.Retirer(${actuel}, ${this.x.expr(a.valeur)})`);
       case 'si':

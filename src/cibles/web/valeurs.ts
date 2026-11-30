@@ -35,6 +35,8 @@ export function typeTS(type: TypeValeur): string {
       return 'boolean';
     case 'liste':
       return `${typeTS(type.de)}[]`;
+    case 'sorte':
+      return 'any';
     case 'donnee':
       // L'interface produite dans src/humalis/donnees.ts.
       return pascal(type.nom);

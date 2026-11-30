@@ -60,7 +60,8 @@ export interface Programme {
   /** « paquet "dates-fr" version "1.0.0" » : ce fichier est le point d'entrée d'un paquet Humalis. */
   paquet?: { nom: string; version: string; ligne: number };
   /** « utiliser paquet "dates-fr" » : les paquets Humalis dont ce fichier se sert. */
-  paquetsHumalis?: { nom: string; ligne: number }[];
+  /** `version` : « utiliser paquet "dates-fr" version "1.2" » (1.2.x convient). */
+  paquetsHumalis?: { nom: string; ligne: number; version?: string }[];
   /** Les noms des fonctions d'actions (sans « rendre ») : leurs appels sont déjà dépliés. */
   fonctionsActions?: string[];
   /** Ces fonctions telles qu'elles sont écrites : leurs appels sont dépliés, l'éditeur lit encore leur corps. */
@@ -112,6 +113,8 @@ export type EtapeTest =
 export interface DefinitionFonction {
   type: 'Fonction';
   nom: string;
+  /** « interne fonction … » : dans un paquet, visible seulement dans ce paquet. */
+  interne?: true;
   /** `type` : « avec a (point) » : le type que la valeur reçue doit avoir (facultatif). */
   parametres: { nom: string; type?: TypeAnnote; ligne: number }[];
   /** « … rend nombre : » : le type de la valeur rendue (facultatif). */
@@ -124,15 +127,24 @@ export interface DefinitionFonction {
  * Un type écrit dans le programme : « texte », « nombre », « booleen », « date », « dictionnaire », « fonction »,
  * « liste de nombres », ou le nom d'un type déclaré (« point »).
  */
-export type TypeAnnote =
-  | { genre: 'texte' | 'nombre' | 'booleen' | 'date' | 'dictionnaire' | 'fonction'; ligne: number }
-  | { genre: 'liste'; de: TypeAnnote; ligne: number }
-  | { genre: 'nomme'; nom: string; ligne: number };
+export type TypeAnnote = (
+  /** `entier` : « nombre entier » (une position, un compteur). */
+  | { genre: 'texte' | 'nombre' | 'booleen' | 'date' | 'dictionnaire' | 'fonction'; ligne: number; entier?: true }
+  | { genre: 'liste' | 'ensemble'; de: TypeAnnote; ligne: number }
+  | { genre: 'nomme'; nom: string; ligne: number }
+  /** Une sorte libre : « (liste de quelque chose) rend la meme chose », « autre chose » pour une deuxième. */
+  | { genre: 'sorte'; nom: 'quelque chose' | 'autre chose'; ligne: number }
+) & {
+  /** « (client ou rien) », « rend texte ou rien » : la valeur peut être rien ; il faut la vérifier avant de la lire. */
+  ouRien?: true;
+};
 
 /** « type point : » puis « x : nombre », « y : nombre » : une forme de fiche, créée par « point avec x 3 et y 4 ». */
 export interface DeclarationType {
   type: 'DeclarationType';
   nom: string;
+  /** « interne type … » : dans un paquet, visible seulement dans ce paquet. */
+  interne?: true;
   champs: { nom: string; type: TypeAnnote; ligne: number }[];
   /**
    * Un type à plusieurs formes : « cercle avec rayon : nombre », une ligne par forme (`champs` est alors vide). Une
@@ -1359,6 +1371,8 @@ export interface Affectation {
   position?: Expression;
   /** « changer valeur de mot dans compte par … » : la clé changée dans le dictionnaire `nom`. */
   cle?: Expression;
+  /** « retirer la cle "a" de compte » : la clé `cle` est retirée du dictionnaire (`valeur` est rien). */
+  retraitCle?: true;
   valeur: Expression;
   ligne: number;
 }
@@ -2058,6 +2072,13 @@ export type OperationGeneralisteNom =
   | 'puissance' | 'valeurAbsolue' | 'arrondiInferieur' | 'arrondiSuperieur' | 'sinus' | 'cosinus' | 'pi' | 'hasardGraine'
   // Les dates : « annee de d », « mois de d », « jour du mois de d », « jour de la semaine de d ».
   | 'annee' | 'mois' | 'jourDuMois' | 'jourDeLaSemaine'
+  // Les ensembles : « ensemble vide », « ensemble de l », « union de a et b », « intersection de a et b », « difference de a et b ».
+  | 'ensembleVide' | 'ensembleDe' | 'union' | 'intersection' | 'difference'
+  // Le niveau 4 : « logarithme de x », « exponentielle de x », « tangente de x », « mediane de l », « ecart type de l »,
+  // « inverse de l », « sans doublons de l », « elements 2 a 4 de l », « empreinte de t »,
+  // « identifiant unique », « en base64 de t », « depuis base64 de t », « lire csv t », « en csv de l ».
+  | 'logarithme' | 'exponentielle' | 'tangente' | 'mediane' | 'ecartType' | 'inverse' | 'sansDoublons' | 'tranche'
+  | 'empreinte' | 'identifiantUnique' | 'enBase64' | 'depuisBase64' | 'lireCsv' | 'enCsv'
   // Les motifs : « t correspond au motif "…" », « trouver le motif "…" dans t », « remplacer le motif "…" par "…" dans t ».
   | 'correspond' | 'trouverMotif' | 'remplacerMotif';
 
