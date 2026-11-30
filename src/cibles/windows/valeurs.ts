@@ -189,6 +189,8 @@ export class ExpressionsCs {
           ensembleVide: 'EnsembleVide', ensembleDe: 'EnsembleDe', union: 'Union', intersection: 'Intersection', difference: 'Difference',
           logarithme: 'Logarithme', exponentielle: 'Exponentielle', tangente: 'Tangente', mediane: 'Mediane', ecartType: 'EcartType', inverse: 'Inverse', sansDoublons: 'SansDoublons',
           tranche: 'Tranche', empreinte: 'Empreinte', identifiantUnique: 'IdentifiantUnique', enBase64: 'EnBase64', depuisBase64: 'DepuisBase64', lireCsv: 'LireCsv', enCsv: 'EnCsv',
+          matrice: 'Matrice', produitMatrices: 'ProduitMatrices', additionMatrices: 'AdditionMatrices', soustractionMatrices: 'SoustractionMatrices', echelleMatrice: 'EchelleMatrice',
+          transposee: 'Transposee', determinant: 'Determinant', inverseMatrice: 'InverseMatrice', identite: 'Identite', produitScalaire: 'ProduitScalaire', elementMatrice: 'ElementMatrice',
         }[v.operation];
         return `V.${nom}(${v.arguments.map((a) => this.lue(a)).join(', ')})`;
       }

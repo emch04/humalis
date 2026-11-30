@@ -2080,6 +2080,11 @@ export type OperationGeneralisteNom =
   // « identifiant unique », « en base64 de t », « depuis base64 de t », « lire csv t », « en csv de l ».
   | 'logarithme' | 'exponentielle' | 'tangente' | 'mediane' | 'ecartType' | 'inverse' | 'sansDoublons' | 'tranche'
   | 'empreinte' | 'identifiantUnique' | 'enBase64' | 'depuisBase64' | 'lireCsv' | 'enCsv'
+  // Les matrices (niveau 5) : « matrice [[1, 2], [3, 4]] », « a fois b », « transposee de a », « determinant de a »,
+  // « matrice inverse de a », « identite de 3 », « produit scalaire de u et v », « element 1, 2 de a » ; « a + b »,
+  // « a - b » et « 2 * a » sur des matrices deviennent additionMatrices, soustractionMatrices et echelleMatrice.
+  | 'matrice' | 'produitMatrices' | 'additionMatrices' | 'soustractionMatrices' | 'echelleMatrice' | 'transposee' | 'determinant'
+  | 'inverseMatrice' | 'identite' | 'produitScalaire' | 'elementMatrice'
   // Les motifs : « t correspond au motif "…" », « trouver le motif "…" dans t », « remplacer le motif "…" par "…" dans t ».
   | 'correspond' | 'trouverMotif' | 'remplacerMotif';
 

@@ -46,6 +46,19 @@ export const INCONNU: TypeValeur = { genre: 'inconnu' };
 
 export const listeDe = (de: TypeValeur): TypeValeur => ({ genre: 'liste', de });
 
+/** Une matrice : une liste de lignes, chacune une liste de nombres (niveau 5). */
+export const MATRICE: TypeValeur = listeDe(listeDe(NOMBRE));
+
+/** Ce qui peut être une matrice : une liste de listes de nombres, ou une liste dont les éléments ne sont pas encore connus. */
+export function estMatrice(type: TypeValeur): boolean {
+  if (type.genre !== 'liste') return false;
+  if (type.de.genre === 'inconnu') return true;
+  return type.de.genre === 'liste' && (type.de.de.genre === 'inconnu' || type.de.de.genre === 'nombre');
+}
+
+/** Une matrice sûre : une liste de listes (de nombres, ou pas encore connus). */
+export const estMatriceConnue = (type: TypeValeur): boolean => estMatrice(type) && type.genre === 'liste' && type.de.genre === 'liste';
+
 /** « un texte », « un nombre »… pour les messages d'erreur. */
 export function decrireType(type: TypeValeur): string {
   switch (type.genre) {

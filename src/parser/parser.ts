@@ -3950,6 +3950,9 @@ function analyserFacteur(flux: FluxTokens): Expression {
   return { type: 'DateDecalee', date: valeur, nombre, unite: lue, signe: signe as 1 | -1, ligne: valeur.ligne };
 }
 
+/** Plus que 0 pendant la lecture du nombre de « liste de n fois v » : son « fois » n'est pas un produit de matrices. */
+let lectureDuNombreDeFois = 0;
+
 function analyserFacteurSeul(flux: FluxTokens): Expression {
   const token = flux.actuel();
 
@@ -4181,6 +4184,11 @@ function analyserFacteurSeul(flux: FluxTokens): Expression {
     flux.avancer();
     return { type: 'TexteCoupe', valeur, longueur, ligne: token.ligne };
   }
+  // « a fois b » : le produit de deux matrices (pas le nombre de « liste de 3 fois 0 »).
+  while (!lectureDuNombreDeFois && valeur.type !== 'Nombre' && estLeMot(flux.actuel(), 'fois') && commenceUneValeurOuParenthese(flux.regarder(1))) {
+    flux.avancer();
+    valeur = { type: 'OperationGeneraliste', operation: 'produitMatrices', arguments: [valeur, analyserFacteurSeul(flux)], ligne: token.ligne };
+  }
   while (estLeMot(flux.actuel(), 'dont')) {
     flux.avancer();
     // Le « et » ou le « ou » restent au filtre seulement si une comparaison les suit : « fiche avec l liste dont a est vrai et prix 3 ».
@@ -4216,6 +4224,22 @@ function analyserOperationGeneraliste(flux: FluxTokens): Expression | undefined 
     flux.avancer();
     flux.avancer();
     return { type: 'OperationGeneraliste', operation: 'dictionnaireVide', arguments: [], ligne };
+  }
+  // « matrice [[1, 2], [3, 4]] », « matrice inverse de a ».
+  if (estLeMot(token, 'matrice') && estLeMot(flux.regarder(1), 'inverse') && flux.liaisonA(2)?.valeur === 'de') {
+    return essayer(2, () => { const v = valeur(); return v && [v]; }, 'inverseMatrice');
+  }
+  if (estLeMot(token, 'matrice') && commenceUneValeurOuParenthese(flux.regarder(1)) && !flux.liaisonA(1)) {
+    return essayer(1, () => { const v = valeur(); return v && [v]; }, 'matrice');
+  }
+  // « produit scalaire de u et v ».
+  if (estLeMot(token, 'produit') && estLeMot(flux.regarder(1), 'scalaire') && flux.liaisonA(2)?.valeur === 'de') {
+    return essayer(2, () => {
+      const u = analyserFacteurSeul(flux);
+      if (!flux.accepter('MOT_CLE', 'et')) return undefined;
+      const v = valeur();
+      return v && [u, v];
+    }, 'produitScalaire');
   }
   // « ensemble vide », « identifiant unique ».
   if (estLeMot(token, 'ensemble') && estLeMot(flux.regarder(1), 'vide')) {
@@ -4342,7 +4366,7 @@ function analyserOperationGeneraliste(flux: FluxTokens): Expression | undefined 
     }, 'puissance');
   }
   // « sinus de x », « cosinus de x », « annee de d », « mois de d », « logarithme de x », « mediane de l »…
-  for (const [mot, operation] of [['sinus', 'sinus'], ['cosinus', 'cosinus'], ['annee', 'annee'], ['mois', 'mois'], ['logarithme', 'logarithme'], ['exponentielle', 'exponentielle'], ['tangente', 'tangente'], ['mediane', 'mediane'], ['inverse', 'inverse'], ['empreinte', 'empreinte'], ['ensemble', 'ensembleDe']] as const) {
+  for (const [mot, operation] of [['sinus', 'sinus'], ['cosinus', 'cosinus'], ['annee', 'annee'], ['mois', 'mois'], ['logarithme', 'logarithme'], ['exponentielle', 'exponentielle'], ['tangente', 'tangente'], ['mediane', 'mediane'], ['inverse', 'inverse'], ['empreinte', 'empreinte'], ['ensemble', 'ensembleDe'], ['transposee', 'transposee'], ['determinant', 'determinant'], ['identite', 'identite']] as const) {
     if (estLeMot(token, mot)) return essayer(1, () => { const v = valeur(); return v && [v]; }, operation);
   }
   // « union de a et b », « intersection de a et b », « difference de a et b ».
@@ -4398,6 +4422,16 @@ function analyserOperationDeNombres(flux: FluxTokens): Expression | undefined {
   if (estLeMot(token, 'element') && !flux.liaisonA(1)) {
     return essayer(() => {
       const position = analyserFacteurSeul(flux);
+      // « element 1, 2 de a » : la ligne 1, la colonne 2 d'une matrice.
+      if (flux.verifier('PONCTUATION', ',') && commenceUneValeurOuParenthese(flux.regarder(1))) {
+        const marque = flux.marque();
+        flux.avancer();
+        const colonne = analyserFacteurSeul(flux);
+        if (flux.accepterLiaison('de') && commenceUneValeurOuParenthese(flux.actuel())) {
+          return { type: 'OperationGeneraliste', operation: 'elementMatrice', arguments: [analyserFacteurSeul(flux), position, colonne], ligne: token.ligne };
+        }
+        flux.revenir(marque);
+      }
       if (!flux.accepterLiaison('de') || !commenceUneValeurOuParenthese(flux.actuel())) return undefined;
       return { type: 'ElementDe', position, liste: analyserFacteurSeul(flux), ligne: token.ligne };
     });
@@ -4405,7 +4439,13 @@ function analyserOperationDeNombres(flux: FluxTokens): Expression | undefined {
   if (flux.liaisonA(1)?.valeur !== 'de') return undefined;
   if (estLeMot(token, 'liste')) {
     return essayer(() => {
-      const nombre = analyserFacteurSeul(flux);
+      lectureDuNombreDeFois++;
+      let nombre: Expression;
+      try {
+        nombre = analyserFacteurSeul(flux);
+      } finally {
+        lectureDuNombreDeFois--;
+      }
       if (!estLeMot(flux.actuel(), 'fois') || !commenceUneValeurOuParenthese(flux.regarder(1))) return undefined;
       flux.avancer();
       return { type: 'ListeRepetee', nombre, valeur: analyserFacteurSeul(flux), ligne: token.ligne };

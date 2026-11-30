@@ -11,6 +11,8 @@ import { chaineSwift, cleJson, echapper, nomSwift, nomType } from './noms.js';
 
 const TEXTE: TypeValeur = { genre: 'texte' };
 const NOMBRE: TypeValeur = { genre: 'nombre' };
+/** Une matrice : une liste de lignes de nombres (niveau 5). */
+const MATRICE: TypeValeur = { genre: 'liste', de: { genre: 'liste', de: NOMBRE } };
 const BOOLEEN: TypeValeur = { genre: 'booleen' };
 const INCONNU: TypeValeur = { genre: 'inconnu' };
 
@@ -481,6 +483,7 @@ export class Valeurs {
     const a = valeur.arguments;
     const souple = (v: Valeur) => this.vers(this.expr(v), INCONNU);
     const liste: TypeValeur = { genre: 'liste', de: TEXTE };
+    const matrice = (v: Valeur) => this.vers(this.listePresente(v), MATRICE);
     switch (valeur.operation) {
       case 'decouper':
         return { code: `decouperHumalis(${this.texte(a[0])}, ${this.texte(a[1])})`, type: liste, opt: false };
@@ -574,6 +577,27 @@ export class Valeurs {
         return { code: `lireCsvHumalis(${this.texte(a[0])})`, type: INCONNU, opt: false };
       case 'enCsv':
         return { code: `enCsvHumalis(${souple(a[0])})`, type: TEXTE, opt: false };
+      // Les matrices (niveau 5) : [[Double]] ; une forme fausse est une erreur qui dit pourquoi (bibliotheque.swift).
+      case 'matrice':
+      case 'transposee':
+      case 'inverseMatrice':
+        return { code: this.outil(`${valeur.operation}Humalis`, matrice(a[0])), type: MATRICE, opt: false };
+      case 'produitMatrices':
+      case 'additionMatrices':
+      case 'soustractionMatrices':
+        return { code: this.outil(`${valeur.operation}Humalis`, `${matrice(a[0])}, ${matrice(a[1])}`), type: MATRICE, opt: false };
+      case 'echelleMatrice':
+        return { code: this.outil('echelleMatriceHumalis', `${this.nombre(a[0])}, ${matrice(a[1])}`), type: MATRICE, opt: false };
+      case 'determinant':
+        return { code: this.outil('determinantHumalis', matrice(a[0])), type: NOMBRE, opt: false };
+      case 'identite':
+        return { code: this.outil('identiteHumalis', this.nombre(a[0])), type: MATRICE, opt: false };
+      case 'produitScalaire': {
+        const nombres: TypeValeur = { genre: 'liste', de: NOMBRE };
+        return { code: this.outil('produitScalaireHumalis', `${this.vers(this.listePresente(a[0]), nombres)}, ${this.vers(this.listePresente(a[1]), nombres)}`), type: NOMBRE, opt: false };
+      }
+      case 'elementMatrice':
+        return { code: this.outil('elementMatriceHumalis', `${matrice(a[0])}, ${this.nombre(a[1])}, ${this.nombre(a[2])}`), type: NOMBRE, opt: false };
     }
   }
 

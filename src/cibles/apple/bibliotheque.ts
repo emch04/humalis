@@ -597,6 +597,133 @@ func enCsvHumalis(_ valeur: ValeurHumalis) -> String {
     return ([champs.map { cellule(.texte($0)) }] + lignes.map { l in champs.map { cellule(l[$0]) } }).map { $0.joined(separator: ";") }.joined(separator: "\r\n")
 }
 
+// ─── Les matrices (niveau 5) : une liste de lignes de nombres, toutes de même longueur ───
+func plurielHumalis(_ n: Int, _ mot: String) -> String {
+    "\(n) \(mot)\(n > 1 ? "s" : "")"
+}
+func tailleMatriceHumalis(_ m: [[Double]]) -> String {
+    "\(m.count) × \(m.first?.count ?? 0)"
+}
+/** La matrice lue, vérifiée : au moins une ligne, au moins un nombre, des lignes de même longueur. */
+func matriceLueHumalis(_ mot: String, _ m: [[Double]]) -> [[Double]] {
+    guard let premiere = m.first, !premiere.isEmpty else { fatalError("« \(mot) » lit une matrice d'au moins une ligne d'au moins un nombre (matrice [[1, 2], [3, 4]]).") }
+    guard m.allSatisfy({ $0.count == premiere.count }) else {
+        fatalError("« \(mot) » : chaque ligne d'une matrice a autant de nombres ; ici \(m.map { String($0.count) }.joined(separator: ", ")).")
+    }
+    return m
+}
+/** Un résultat calculé à virgule : les 15 chiffres sûrs d'un nombre, et 0 pour ce qui n'est qu'une erreur d'arrondi. */
+func arrondiMatriceHumalis(_ m: [[Double]]) -> [[Double]] {
+    let plusGrand = m.flatMap { $0 }.map { abs($0) }.max() ?? 0
+    return m.map { ligne in ligne.map { x in abs(x) <= plusGrand * 1e-13 ? 0 : Double(String(format: "%.15g", x)) ?? x } }
+}
+/** « matrice [[1, 2], [3, 4]] ». */
+func matriceHumalis(_ m: [[Double]]) -> [[Double]] {
+    matriceLueHumalis("matrice", m)
+}
+/** « a fois b » : le produit de deux matrices. */
+func produitMatricesHumalis(_ a: [[Double]], _ b: [[Double]]) -> [[Double]] {
+    let x = matriceLueHumalis("fois", a)
+    let y = matriceLueHumalis("fois", b)
+    guard x[0].count == y.count else {
+        fatalError("« a fois b » : la première matrice a \(plurielHumalis(x[0].count, "colonne")), la seconde \(plurielHumalis(y.count, "ligne")) ; il en faut autant.")
+    }
+    return x.map { ligne in (0..<y[0].count).map { j in (0..<y.count).reduce(0.0) { $0 + ligne[$1] * y[$1][j] } } }
+}
+func ajoutMatricesHumalis(_ mot: String, _ a: [[Double]], _ b: [[Double]], _ signe: Double) -> [[Double]] {
+    let x = matriceLueHumalis(mot, a)
+    let y = matriceLueHumalis(mot, b)
+    guard x.count == y.count, x[0].count == y[0].count else {
+        fatalError("« \(mot) » réunit deux matrices de même taille ; ici \(tailleMatriceHumalis(x)) et \(tailleMatriceHumalis(y)).")
+    }
+    return (0..<x.count).map { i in (0..<x[0].count).map { j in x[i][j] + signe * y[i][j] } }
+}
+/** « a + b ». */
+func additionMatricesHumalis(_ a: [[Double]], _ b: [[Double]]) -> [[Double]] {
+    ajoutMatricesHumalis("+", a, b, 1)
+}
+/** « a - b ». */
+func soustractionMatricesHumalis(_ a: [[Double]], _ b: [[Double]]) -> [[Double]] {
+    ajoutMatricesHumalis("-", a, b, -1)
+}
+/** « 2 * a ». */
+func echelleMatriceHumalis(_ k: Double, _ a: [[Double]]) -> [[Double]] {
+    matriceLueHumalis("*", a).map { ligne in ligne.map { k * $0 } }
+}
+/** « transposee de a » : les lignes deviennent les colonnes. */
+func transposeeHumalis(_ a: [[Double]]) -> [[Double]] {
+    let x = matriceLueHumalis("transposee de", a)
+    return (0..<x[0].count).map { j in x.map { $0[j] } }
+}
+func matriceCarreeHumalis(_ mot: String, _ a: [[Double]]) -> [[Double]] {
+    let x = matriceLueHumalis(mot, a)
+    guard x.count == x[0].count else {
+        fatalError("« \(mot) » se calcule sur une matrice carrée ; celle-ci a \(plurielHumalis(x.count, "ligne")) et \(plurielHumalis(x[0].count, "colonne")).")
+    }
+    return x
+}
+/** « determinant de a » : par la méthode de Bareiss, exacte quand les nombres sont entiers. */
+func determinantHumalis(_ a: [[Double]]) -> Double {
+    var m = matriceCarreeHumalis("determinant de", a)
+    let n = m.count
+    var signe = 1.0
+    var precedent = 1.0
+    for k in 0..<(n - 1) {
+        if m[k][k] == 0 {
+            guard let r = ((k + 1)..<n).first(where: { m[$0][k] != 0 }) else { return 0 }
+            m.swapAt(k, r)
+            signe = -signe
+        }
+        for i in (k + 1)..<n {
+            for j in (k + 1)..<n { m[i][j] = (m[i][j] * m[k][k] - m[i][k] * m[k][j]) / precedent }
+        }
+        precedent = m[k][k]
+    }
+    let d = signe * m[n - 1][n - 1]
+    return d == 0 ? 0 : Double(String(format: "%.15g", d)) ?? d
+}
+/** « matrice inverse de a » : par l'élimination de Gauss-Jordan ; une erreur si la matrice n'a pas d'inverse. */
+func inverseMatriceHumalis(_ a: [[Double]]) -> [[Double]] {
+    let x = matriceCarreeHumalis("matrice inverse de", a)
+    let n = x.count
+    guard determinantHumalis(x) != 0 else { fatalError("« matrice inverse de » : cette matrice n'a pas d'inverse (son déterminant est 0).") }
+    var m = (0..<n).map { i in x[i] + (0..<n).map { j in i == j ? 1.0 : 0.0 } }
+    for k in 0..<n {
+        let pivot = (k..<n).max(by: { abs(m[$0][k]) < abs(m[$1][k]) }) ?? k
+        m.swapAt(k, pivot)
+        let p = m[k][k]
+        m[k] = m[k].map { $0 / p }
+        for i in 0..<n where i != k && m[i][k] != 0 {
+            let f = m[i][k]
+            m[i] = (0..<(2 * n)).map { j in m[i][j] - f * m[k][j] }
+        }
+    }
+    return arrondiMatriceHumalis(m.map { Array($0[n...]) })
+}
+/** « identite de 3 » : des 1 sur la diagonale, des 0 ailleurs. */
+func identiteHumalis(_ taille: Double) -> [[Double]] {
+    guard taille == taille.rounded(), taille >= 1, taille.isFinite else {
+        fatalError("« identite de » : la taille est un nombre entier, au moins 1 ; \(formaterNombre(taille)) n'en est pas un.")
+    }
+    let n = Int(taille)
+    return (0..<n).map { i in (0..<n).map { j in i == j ? 1.0 : 0.0 } }
+}
+/** « produit scalaire de u et v ». */
+func produitScalaireHumalis(_ u: [Double], _ v: [Double]) -> Double {
+    guard u.count == v.count else {
+        fatalError("« produit scalaire de … et … » : les deux listes ont autant de nombres ; ici \(u.count) et \(v.count).")
+    }
+    return zip(u, v).reduce(0.0) { $0 + $1.0 * $1.1 }
+}
+/** « element 1, 2 de a » : la ligne 1, la colonne 2. */
+func elementMatriceHumalis(_ a: [[Double]], _ ligne: Double, _ colonne: Double) -> Double {
+    let x = matriceLueHumalis("element … , … de", a)
+    guard ligne == ligne.rounded(), colonne == colonne.rounded(), ligne >= 1, colonne >= 1, ligne <= Double(x.count), colonne <= Double(x[0].count) else {
+        fatalError("« element \(formaterNombre(ligne)), \(formaterNombre(colonne)) de … » : la matrice a \(plurielHumalis(x.count, "ligne")) et \(plurielHumalis(x[0].count, "colonne")), à partir de 1.")
+    }
+    return x[Int(ligne) - 1][Int(colonne) - 1]
+}
+
 /** « remplacer le motif "…" par "…" dans t » : « $1 » reprend le premier groupe. */
 func remplacerMotifHumalis(_ motif: String, _ par: String, _ texte: String) -> String {
     motifLuHumalis("remplacer le motif", motif).stringByReplacingMatches(in: texte, range: NSRange(texte.startIndex..., in: texte), withTemplate: par)
@@ -710,7 +837,7 @@ func retirerPremier<T: Equatable>(_ liste: inout [T], _ valeur: T) {
  * nombre…). Chacun arrête l'application en disant pourquoi ; sa variante « …Essai », produite ici depuis le même
  * texte, lève l'erreur à la place : là où « essayer » la rattrape, ou dans une fonction qui la transmet (« throws »).
  */
-export const OUTILS_QUI_ECHOUENT = ['dateLueHumalis', 'anneeHumalis', 'moisHumalis', 'jourDuMoisHumalis', 'jourDeLaSemaineHumalis', 'motifLuHumalis', 'correspondAuMotifHumalis', 'trouverMotifHumalis', 'remplacerMotifHumalis', 'caracteresHumalis', 'enNombreHumalis', 'lireJsonHumalis', 'dictionnaireLuHumalis', 'valeurDansHumalis', 'clesHumalis', 'aLaCleHumalis', 'changerValeurHumalis', 'elementHumalis', 'changerElementHumalis', 'listeHumalis', 'racineHumalis', 'resteHumalis', 'quotientHumalis', 'logarithmeHumalis', 'medianeHumalis', 'ecartTypeHumalis', 'trancheHumalis', 'depuisBase64Humalis', 'retirerCleHumalis', 'entierHumalis', 'bornesHumalis'];
+export const OUTILS_QUI_ECHOUENT = ['dateLueHumalis', 'anneeHumalis', 'moisHumalis', 'jourDuMoisHumalis', 'jourDeLaSemaineHumalis', 'motifLuHumalis', 'correspondAuMotifHumalis', 'trouverMotifHumalis', 'remplacerMotifHumalis', 'caracteresHumalis', 'enNombreHumalis', 'lireJsonHumalis', 'dictionnaireLuHumalis', 'valeurDansHumalis', 'clesHumalis', 'aLaCleHumalis', 'changerValeurHumalis', 'elementHumalis', 'changerElementHumalis', 'listeHumalis', 'racineHumalis', 'resteHumalis', 'quotientHumalis', 'logarithmeHumalis', 'medianeHumalis', 'ecartTypeHumalis', 'trancheHumalis', 'depuisBase64Humalis', 'retirerCleHumalis', 'entierHumalis', 'bornesHumalis', 'matriceLueHumalis', 'matriceHumalis', 'produitMatricesHumalis', 'ajoutMatricesHumalis', 'additionMatricesHumalis', 'soustractionMatricesHumalis', 'echelleMatriceHumalis', 'transposeeHumalis', 'matriceCarreeHumalis', 'determinantHumalis', 'inverseMatriceHumalis', 'identiteHumalis', 'produitScalaireHumalis', 'elementMatriceHumalis'];
 
 function variantesQuiLevent(source: string): string {
   const noms = OUTILS_QUI_ECHOUENT.join('|');

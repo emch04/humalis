@@ -1479,13 +1479,20 @@ function traduireValeur(expression: Expression, analyse: ResultatAnalyse): Valeu
     }
     case 'Champ':
       return { type: 'champ', id: analyse.champs.get(expression) ?? expression.nom };
-    case 'Calcul':
+    case 'Calcul': {
+      // « a + b », « a - b », « 2 * a » sur des matrices : l'opération de matrices (le nombre vient d'abord).
+      const matrices = analyse.calculsMatrices.get(expression);
+      if (matrices) {
+        const args = matrices.nombreADroite ? [expression.droite, expression.gauche] : [expression.gauche, expression.droite];
+        return { type: 'generaliste', operation: matrices.operation, arguments: args.map(valeur) };
+      }
       return {
         type: 'calcul',
         operateur: expression.operateur,
         gauche: valeur(expression.gauche),
         droite: valeur(expression.droite),
       };
+    }
     case 'Compte':
       return { type: 'compte', liste: valeur(expression.liste) };
     case 'Fiche': {

@@ -1,0 +1,55 @@
+# Le niveau 5 : les contrats et les matrices.
+#   humalis compile exemples/niveau-cinq.humalis
+
+# « (nombre entre -90 et 90) » : vérifié à la compilation quand il est écrit, et à l'exécution sinon.
+fonction latitude_lue avec l (nombre entre -90 et 90) rend nombre entre -90 et 90 :
+    rendre l
+
+# « exige que … » : un refus qui redit la condition.
+fonction moyenne_de avec total (nombre) et compte (nombre) rend nombre :
+    exige que compte est plus grand que 0
+    rendre total / compte
+
+# Une matrice est une liste de lignes de nombres.
+fonction trace_de avec m (liste de listes de nombres) rend nombre :
+    variable somme = 0
+    variable i = 1
+    repeter nombre de m fois :
+        changer somme par somme + element i, i de m
+        changer i par i + 1
+    rendre somme
+
+page "accueil" :
+    titre "Niveau 5"
+    variable message = "Rien encore."
+    variable saisie = 120
+    calcul m = matrice [[1, 2], [3, 4]]
+    calcul n = matrice [[5, 6], [7, 8]]
+    calcul produit = m fois n
+    calcul somme = m + n
+    calcul double = 2 * m
+    calcul inverse_m = matrice inverse de m
+    texte "Produit : {element 1, 1 de produit}, {element 1, 2 de produit}, {element 2, 1 de produit}, {element 2, 2 de produit}"
+    texte "Somme : {element 2, 2 de somme} ; double : {element 1, 2 de double} ; trace : {trace_de(m)}"
+    texte "Déterminant : {determinant de m} ; inverse : {element 2, 1 de inverse_m}"
+    texte "Transposée : {element 1, 2 de transposee de m} ; identité : {element 2, 2 de identite de 3}"
+    texte "Produit scalaire : {produit scalaire de [1, 2, 3] et [4, 5, 6]} ; latitude : {latitude_lue(45)}"
+    texte message
+    bouton "Moyenne"
+    quand l'utilisateur clique sur "Moyenne" :
+        essayer :
+            changer message par "Moyenne : {moyenne_de(10, 0)}"
+        si erreur :
+            changer message par raison
+    bouton "Latitude"
+    quand l'utilisateur clique sur "Latitude" :
+        essayer :
+            changer message par "Latitude : {latitude_lue(saisie)}"
+        si erreur :
+            changer message par raison
+    bouton "Inverse"
+    quand l'utilisateur clique sur "Inverse" :
+        essayer :
+            changer message par "Inverse : {determinant de matrice inverse de matrice [[1, 2], [2, 4]]}"
+        si erreur :
+            changer message par raison

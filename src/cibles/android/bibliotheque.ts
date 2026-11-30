@@ -550,6 +550,122 @@ fun enCsvHumalis(l: Any?): String {
     return (listOf(champs.map { cellule(it) }) + lignes.map { m -> champs.map { cellule(m[it]) } }).joinToString("\r\n") { it.joinToString(";") }
 }
 
+// ─── Les matrices (niveau 5) : une liste de lignes de nombres, toutes de même longueur ───
+private fun plurielHumalis(n: Int, mot: String): String = "$n $mot#{if (n > 1) "s" else ""}"
+private fun tailleMatriceHumalis(m: List<List<Double>>): String = "#{m.size} × #{m[0].size}"
+/** La matrice lue, vérifiée : au moins une ligne, au moins un nombre, des lignes de même longueur. */
+private fun matriceLueHumalis(mot: String, v: Any?): List<List<Double>> {
+    val lignes = (v as? List<*>) ?: throw IllegalArgumentException("« $mot » lit une matrice : une liste de lignes de nombres (matrice [[1, 2], [3, 4]]) ; #{extraitHumalis(v)} n'en est pas une.")
+    if (lignes.isEmpty()) throw IllegalArgumentException("« $mot » lit une matrice d'au moins une ligne d'au moins un nombre (matrice [[1, 2], [3, 4]]).")
+    val m = lignes.mapIndexed { i, l ->
+        val ligne = (l as? List<*>) ?: throw IllegalArgumentException("« $mot » lit une matrice : chaque ligne est une liste d'au moins un nombre ; la ligne #{i + 1} est #{extraitHumalis(l)}.")
+        if (ligne.isEmpty()) throw IllegalArgumentException("« $mot » lit une matrice : chaque ligne est une liste d'au moins un nombre ; la ligne #{i + 1} est vide.")
+        ligne.map { nombre(it) }
+    }
+    if (m.any { it.size != m[0].size }) throw IllegalArgumentException("« $mot » : chaque ligne d'une matrice a autant de nombres ; ici #{m.joinToString(", ") { it.size.toString() }}.")
+    return m
+}
+/** Un résultat calculé à virgule : les 15 chiffres sûrs d'un nombre, et 0 pour ce qui n'est qu'une erreur d'arrondi. */
+private fun arrondiMatriceHumalis(m: List<List<Double>>): List<List<Double>> {
+    val plusGrand = m.flatten().maxOf { Math.abs(it) }
+    return m.map { ligne -> ligne.map { x -> if (Math.abs(x) <= plusGrand * 1e-13) 0.0 else java.math.BigDecimal(x).round(java.math.MathContext(15)).toDouble() } }
+}
+/** « matrice [[1, 2], [3, 4]] ». */
+fun matriceHumalis(v: Any?): List<List<Double>> = matriceLueHumalis("matrice", v)
+/** « a fois b » : le produit de deux matrices. */
+fun produitMatricesHumalis(a: Any?, b: Any?): List<List<Double>> {
+    val x = matriceLueHumalis("fois", a)
+    val y = matriceLueHumalis("fois", b)
+    if (x[0].size != y.size) throw IllegalArgumentException("« a fois b » : la première matrice a #{plurielHumalis(x[0].size, "colonne")}, la seconde #{plurielHumalis(y.size, "ligne")} ; il en faut autant.")
+    return x.map { ligne -> (0 until y[0].size).map { j -> (0 until y.size).sumOf { k -> ligne[k] * y[k][j] } } }
+}
+private fun ajoutMatricesHumalis(mot: String, a: Any?, b: Any?, signe: Double): List<List<Double>> {
+    val x = matriceLueHumalis(mot, a)
+    val y = matriceLueHumalis(mot, b)
+    if (x.size != y.size || x[0].size != y[0].size) throw IllegalArgumentException("« $mot » réunit deux matrices de même taille ; ici #{tailleMatriceHumalis(x)} et #{tailleMatriceHumalis(y)}.")
+    return x.indices.map { i -> x[0].indices.map { j -> x[i][j] + signe * y[i][j] } }
+}
+/** « a + b ». */
+fun additionMatricesHumalis(a: Any?, b: Any?): List<List<Double>> = ajoutMatricesHumalis("+", a, b, 1.0)
+/** « a - b ». */
+fun soustractionMatricesHumalis(a: Any?, b: Any?): List<List<Double>> = ajoutMatricesHumalis("-", a, b, -1.0)
+/** « 2 * a ». */
+fun echelleMatriceHumalis(k: Any?, a: Any?): List<List<Double>> {
+    val n = nombre(k)
+    return matriceLueHumalis("*", a).map { ligne -> ligne.map { n * it } }
+}
+/** « transposee de a » : les lignes deviennent les colonnes. */
+fun transposeeHumalis(a: Any?): List<List<Double>> {
+    val x = matriceLueHumalis("transposee de", a)
+    return x[0].indices.map { j -> x.map { it[j] } }
+}
+private fun matriceCarreeHumalis(mot: String, a: Any?): List<List<Double>> {
+    val x = matriceLueHumalis(mot, a)
+    if (x.size != x[0].size) throw IllegalArgumentException("« $mot » se calcule sur une matrice carrée ; celle-ci a #{plurielHumalis(x.size, "ligne")} et #{plurielHumalis(x[0].size, "colonne")}.")
+    return x
+}
+/** « determinant de a » : par la méthode de Bareiss, exacte quand les nombres sont entiers. */
+fun determinantHumalis(a: Any?): Double {
+    val m = matriceCarreeHumalis("determinant de", a).map { it.toMutableList() }.toMutableList()
+    val n = m.size
+    var signe = 1.0
+    var precedent = 1.0
+    for (k in 0 until n - 1) {
+        if (m[k][k] == 0.0) {
+            val r = (k + 1 until n).firstOrNull { m[it][k] != 0.0 } ?: return 0.0
+            val echange = m[k]; m[k] = m[r]; m[r] = echange
+            signe = -signe
+        }
+        for (i in k + 1 until n) for (j in k + 1 until n) m[i][j] = (m[i][j] * m[k][k] - m[i][k] * m[k][j]) / precedent
+        precedent = m[k][k]
+    }
+    val d = signe * m[n - 1][n - 1]
+    return if (d == 0.0) 0.0 else java.math.BigDecimal(d).round(java.math.MathContext(15)).toDouble()
+}
+/** « matrice inverse de a » : par l'élimination de Gauss-Jordan ; une erreur si la matrice n'a pas d'inverse. */
+fun inverseMatriceHumalis(a: Any?): List<List<Double>> {
+    val x = matriceCarreeHumalis("matrice inverse de", a)
+    val n = x.size
+    if (determinantHumalis(x) == 0.0) throw IllegalArgumentException("« matrice inverse de » : cette matrice n'a pas d'inverse (son déterminant est 0).")
+    val m = x.mapIndexed { i, ligne -> (ligne + List(n) { j -> if (i == j) 1.0 else 0.0 }).toMutableList() }.toMutableList()
+    for (k in 0 until n) {
+        val pivot = (k until n).maxByOrNull { Math.abs(m[it][k]) } ?: k
+        val echange = m[k]; m[k] = m[pivot]; m[pivot] = echange
+        val p = m[k][k]
+        for (j in 0 until 2 * n) m[k][j] = m[k][j] / p
+        for (i in 0 until n) {
+            if (i == k || m[i][k] == 0.0) continue
+            val f = m[i][k]
+            for (j in 0 until 2 * n) m[i][j] = m[i][j] - f * m[k][j]
+        }
+    }
+    return arrondiMatriceHumalis(m.map { it.subList(n, 2 * n).toList() })
+}
+/** « identite de 3 » : des 1 sur la diagonale, des 0 ailleurs. */
+fun identiteHumalis(taille: Any?): List<List<Double>> {
+    val t = nombre(taille)
+    if (t != Math.floor(t) || t < 1 || t.isInfinite()) throw IllegalArgumentException("« identite de » : la taille est un nombre entier, au moins 1 ; #{formaterNombre(t)} n'en est pas un.")
+    val n = t.toInt()
+    return List(n) { i -> List(n) { j -> if (i == j) 1.0 else 0.0 } }
+}
+/** « produit scalaire de u et v ». */
+fun produitScalaireHumalis(u: Any?, v: Any?): Double {
+    val x = collectionLueHumalis("produit scalaire de", u).map { nombre(it) }
+    val y = collectionLueHumalis("produit scalaire de … et", v).map { nombre(it) }
+    if (x.size != y.size) throw IllegalArgumentException("« produit scalaire de … et … » : les deux listes ont autant de nombres ; ici #{x.size} et #{y.size}.")
+    return x.indices.sumOf { x[it] * y[it] }
+}
+/** « element 1, 2 de a » : la ligne 1, la colonne 2. */
+fun elementMatriceHumalis(a: Any?, ligne: Any?, colonne: Any?): Double {
+    val x = matriceLueHumalis("element … , … de", a)
+    val i = nombre(ligne)
+    val j = nombre(colonne)
+    if (i != Math.floor(i) || j != Math.floor(j) || i < 1 || j < 1 || i > x.size || j > x[0].size) {
+        throw IndexOutOfBoundsException("« element #{formaterNombre(i)}, #{formaterNombre(j)} de … » : la matrice a #{plurielHumalis(x.size, "ligne")} et #{plurielHumalis(x[0].size, "colonne")}, à partir de 1.")
+    }
+    return x[i.toInt() - 1][j.toInt() - 1]
+}
+
 fun anneeHumalis(date: Any?): Double = dateLueHumalis("annee de", date)[0].toDouble()
 fun moisHumalis(date: Any?): Double = dateLueHumalis("mois de", date)[1].toDouble()
 fun jourDuMoisHumalis(date: Any?): Double = dateLueHumalis("jour du mois de", date)[2].toDouble()

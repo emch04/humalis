@@ -113,6 +113,9 @@ import {
   ensembleDe,
   lierSortes,
   avecSortes,
+  MATRICE,
+  estMatrice,
+  estMatriceConnue,
 } from './types.js';
 
 /** Les classes « humalis-… » sont celles que Humalis pose lui-même (intertitre d'un groupe d'onglets…) : leur CSS est fourni par le projet produit. */
@@ -192,6 +195,8 @@ export interface ResultatAnalyse {
   selonsDeFormes: Set<Instruction>;
   /** « ajouter x a vus » quand vus est un ensemble : x seulement s'il n'y est pas déjà. */
   ajoutsUniques: Set<Instruction>;
+  /** « a + b », « a - b », « 2 * a » sur des matrices : l'opération de matrices qui remplace le calcul de nombres. */
+  calculsMatrices: Map<Expression, { operation: 'additionMatrices' | 'soustractionMatrices' | 'echelleMatrice'; nombreADroite?: true }>;
   /** « f(x) » où f est une valeur (un paramètre, une variable) et non une fonction écrite en haut du fichier. */
   appelsDeValeurs: Set<Expression>;
   /** « double » écrit sans parenthèses : la fonction elle-même, passée comme valeur. */
@@ -386,6 +391,7 @@ export function analyserSens(programme: Programme, classesCss?: Set<string>): Re
     valeursDeFormes: new Map(),
     selonsDeFormes: new Set(),
     ajoutsUniques: new Set(),
+    calculsMatrices: new Map(),
     appelsDeValeurs: new Set(),
     referencesFonctions: new Set(),
     fonctionsAnonymes: new Map(),
@@ -3074,6 +3080,8 @@ class AnalysePage {
       logarithme: 'logarithme de', exponentielle: 'exponentielle de', tangente: 'tangente de', mediane: 'mediane de', ecartType: 'ecart type de',
       inverse: 'inverse de', sansDoublons: 'sans doublons de', tranche: 'elements … a … de', empreinte: 'empreinte de',
       identifiantUnique: 'identifiant unique', enBase64: 'en base64 de', depuisBase64: 'depuis base64 de', lireCsv: 'lire csv', enCsv: 'en csv de',
+      matrice: 'matrice', produitMatrices: 'fois', additionMatrices: '+', soustractionMatrices: '-', echelleMatrice: '*', transposee: 'transposee de',
+      determinant: 'determinant de', inverseMatrice: 'matrice inverse de', identite: 'identite de', produitScalaire: 'produit scalaire de … et', elementMatrice: 'element … , … de',
     };
     const mot = `« ${MOTS[expression.operation]} »`;
     const types = expression.arguments.map((a) => this.typeDe(a));
@@ -3093,7 +3101,59 @@ class AnalysePage {
       this.erreur(`${mot} attend une liste ou un ensemble ; ${decrire(expression.arguments[i])} est ${decrireType(type)}.`, expression.ligne);
       return INCONNU;
     };
+    /** Une matrice : une liste de lignes, chacune une liste de nombres. */
+    const matrice = (i: number) => {
+      const type = types[i];
+      if (!type || !estConnu(type) || estMatrice(type)) return;
+      this.erreur(`${mot} attend une matrice (matrice [[1, 2], [3, 4]]) ; ${decrire(expression.arguments[i])} est ${decrireType(type)}.`, expression.ligne);
+    };
     switch (expression.operation) {
+      // Les matrices (niveau 5) : une liste de lignes de nombres, de même longueur.
+      case 'matrice': {
+        const lignes = expression.arguments[0];
+        if (lignes?.type === 'Liste') {
+          const longueurs = lignes.elements.map((l) => (l.type === 'Liste' ? l.elements.length : undefined));
+          if (!lignes.elements.length || longueurs.some((n) => n === 0)) this.erreur('« matrice » attend au moins une ligne d\'au moins un nombre : matrice [[1, 2], [3, 4]].', expression.ligne);
+          else if (longueurs.every((n) => n !== undefined) && new Set(longueurs).size > 1) this.erreur(`« matrice » : chaque ligne a autant de nombres ; ici ${longueurs.join(', ')}.`, expression.ligne);
+        }
+        matrice(0);
+        return MATRICE;
+      }
+      case 'produitMatrices':
+      case 'additionMatrices':
+      case 'soustractionMatrices':
+        matrice(0);
+        matrice(1);
+        return MATRICE;
+      case 'echelleMatrice':
+        attendre(0, 'nombre', 'un nombre');
+        matrice(1);
+        return MATRICE;
+      case 'transposee':
+      case 'inverseMatrice':
+        matrice(0);
+        return MATRICE;
+      case 'determinant':
+        matrice(0);
+        return NOMBRE;
+      case 'identite':
+        attendre(0, 'nombre', 'une taille en nombre (identite de 3)');
+        if (expression.arguments[0]?.type === 'Nombre' && (!Number.isInteger(expression.arguments[0].valeur) || expression.arguments[0].valeur < 1)) this.erreur(`${mot} : la taille est un nombre entier, au moins 1.`, expression.ligne);
+        return MATRICE;
+      case 'produitScalaire':
+        for (const i of [0, 1]) {
+          const element = collection(i);
+          if (estConnu(element) && element.genre !== 'nombre') this.erreur(`${mot} se calcule sur deux listes de nombres ; ${decrire(expression.arguments[i])} est ${decrireListe(types[i]!)}.`, expression.ligne);
+        }
+        return NOMBRE;
+      case 'elementMatrice':
+        matrice(0);
+        attendre(1, 'nombre', 'une ligne en nombre (la première est 1)');
+        attendre(2, 'nombre', 'une colonne en nombre (la première est 1)');
+        for (const position of expression.arguments.slice(1)) {
+          if (position.type === 'Nombre' && (!Number.isInteger(position.valeur) || position.valeur < 1)) this.erreur(`${mot} : la ligne et la colonne sont des nombres entiers, à partir de 1.`, expression.ligne);
+        }
+        return NOMBRE;
       case 'decouper':
         attendre(0, 'texte', 'un texte à découper');
         attendre(1, 'texte', 'le séparateur en texte (decouper phrase par " ")');
@@ -3309,9 +3369,23 @@ class AnalysePage {
   }
 
   private calcul(calcul: Extract<Expression, { type: 'Calcul' }>): TypeValeur {
-    for (const membre of [calcul.gauche, calcul.droite]) {
-      const type = this.typeDe(membre);
+    const typeGauche = this.typeDe(calcul.gauche);
+    const typeDroite = this.typeDe(calcul.droite);
+    // « a + b », « a - b » : deux matrices ; « 2 * a » : un nombre et une matrice.
+    if ((calcul.operateur === '+' || calcul.operateur === '-') && estMatrice(typeGauche) && estMatrice(typeDroite) && (estMatriceConnue(typeGauche) || estMatriceConnue(typeDroite))) {
+      this.resultat.calculsMatrices.set(calcul, { operation: calcul.operateur === '+' ? 'additionMatrices' : 'soustractionMatrices' });
+      return MATRICE;
+    }
+    if (calcul.operateur === '*' && ((typeGauche.genre === 'nombre' && estMatriceConnue(typeDroite)) || (typeDroite.genre === 'nombre' && estMatriceConnue(typeGauche)))) {
+      this.resultat.calculsMatrices.set(calcul, { operation: 'echelleMatrice', ...(typeDroite.genre === 'nombre' ? { nombreADroite: true as const } : {}) });
+      return MATRICE;
+    }
+    for (const [membre, type] of [[calcul.gauche, typeGauche], [calcul.droite, typeDroite]] as const) {
       if (estConnu(type) && type.genre !== 'nombre') {
+        if (estMatriceConnue(type)) {
+          this.erreur(`${decrire(membre)} est une matrice ; « ${calcul.operateur} » ${calcul.operateur === '*' ? 'multiplie une matrice par un nombre (2 * a) ; deux matrices se multiplient avec « fois » (a fois b)' : calcul.operateur === '/' ? 'ne divise pas une matrice : multipliez par son inverse (a fois matrice inverse de b)' : 'réunit deux matrices'}.`, calcul.ligne);
+          continue;
+        }
         const conseil =
           type.genre === 'texte' && calcul.operateur === '+'
             ? ' Pour coller du texte, écrivez par exemple : "Total : {total}"'

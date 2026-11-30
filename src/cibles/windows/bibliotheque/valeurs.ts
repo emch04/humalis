@@ -588,6 +588,171 @@ public static class V
         return new Liste(liste.Skip((int)d - 1).Take((int)f - (int)d + 1));
     }
 
+    // ─── Les matrices (niveau 5) : une liste de lignes de nombres, toutes de même longueur ───
+    static string Pluriel(int n, string mot) => n > 1 ? $"{n} {mot}s" : $"{n} {mot}";
+    static string TailleMatrice(double[][] m) => $"{m.Length} × {m[0].Length}";
+    static Liste EnMatrice(double[][] m) => new Liste(m.Select(l => (object?)new Liste(l.Select(x => (object?)x))));
+    /// <summary>La matrice lue, vérifiée : au moins une ligne, au moins un nombre, des lignes de même longueur.</summary>
+    static double[][] MatriceLue(string mot, object? v)
+    {
+        if (v is string || v is not IEnumerable<object?> lignes) throw new ArgumentException($"« {mot} » lit une matrice : une liste de lignes de nombres (matrice [[1, 2], [3, 4]]) ; {Extrait(v)} n'en est pas une.");
+        var m = new List<double[]>();
+        foreach (var l in lignes)
+        {
+            var numero = m.Count + 1;
+            if (l is string || l is not IEnumerable<object?> ligne) throw new ArgumentException($"« {mot} » lit une matrice : chaque ligne est une liste d'au moins un nombre ; la ligne {numero} est {Extrait(l)}.");
+            var nombres = ligne.Select(N).ToArray();
+            if (nombres.Length == 0) throw new ArgumentException($"« {mot} » lit une matrice : chaque ligne est une liste d'au moins un nombre ; la ligne {numero} est vide.");
+            m.Add(nombres);
+        }
+        if (m.Count == 0) throw new ArgumentException($"« {mot} » lit une matrice d'au moins une ligne d'au moins un nombre (matrice [[1, 2], [3, 4]]).");
+        if (m.Any(l => l.Length != m[0].Length))
+        {
+            var longueurs = string.Join(", ", m.Select(l => l.Length));
+            throw new ArgumentException($"« {mot} » : chaque ligne d'une matrice a autant de nombres ; ici {longueurs}.");
+        }
+        return m.ToArray();
+    }
+    /// <summary>Un nombre calculé à virgule : ses 15 chiffres sûrs.</summary>
+    static double QuinzeChiffres(double x) => double.Parse(x.ToString("G15", CultureInfo.InvariantCulture), CultureInfo.InvariantCulture);
+    /// <summary>Un résultat calculé à virgule : les 15 chiffres sûrs, et 0 pour ce qui n'est qu'une erreur d'arrondi.</summary>
+    static double[][] ArrondiMatrice(double[][] m)
+    {
+        var plusGrand = m.SelectMany(l => l).Max(x => Math.Abs(x));
+        return m.Select(l => l.Select(x => Math.Abs(x) <= plusGrand * 1e-13 ? 0 : QuinzeChiffres(x)).ToArray()).ToArray();
+    }
+    /// <summary>« matrice [[1, 2], [3, 4]] ».</summary>
+    public static Liste Matrice(object? v) => EnMatrice(MatriceLue("matrice", v));
+    /// <summary>« a fois b » : le produit de deux matrices.</summary>
+    public static Liste ProduitMatrices(object? a, object? b)
+    {
+        var x = MatriceLue("fois", a);
+        var y = MatriceLue("fois", b);
+        if (x[0].Length != y.Length)
+        {
+            var colonnes = Pluriel(x[0].Length, "colonne");
+            var lignes = Pluriel(y.Length, "ligne");
+            throw new ArgumentException($"« a fois b » : la première matrice a {colonnes}, la seconde {lignes} ; il en faut autant.");
+        }
+        return EnMatrice(x.Select(ligne => Enumerable.Range(0, y[0].Length).Select(j => Enumerable.Range(0, y.Length).Sum(k => ligne[k] * y[k][j])).ToArray()).ToArray());
+    }
+    static Liste AjoutMatrices(string mot, object? a, object? b, double signe)
+    {
+        var x = MatriceLue(mot, a);
+        var y = MatriceLue(mot, b);
+        if (x.Length != y.Length || x[0].Length != y[0].Length)
+        {
+            var tx = TailleMatrice(x);
+            var ty = TailleMatrice(y);
+            throw new ArgumentException($"« {mot} » réunit deux matrices de même taille ; ici {tx} et {ty}.");
+        }
+        return EnMatrice(x.Select((ligne, i) => ligne.Select((v, j) => v + signe * y[i][j]).ToArray()).ToArray());
+    }
+    /// <summary>« a + b ».</summary>
+    public static Liste AdditionMatrices(object? a, object? b) => AjoutMatrices("+", a, b, 1);
+    /// <summary>« a - b ».</summary>
+    public static Liste SoustractionMatrices(object? a, object? b) => AjoutMatrices("-", a, b, -1);
+    /// <summary>« 2 * a ».</summary>
+    public static Liste EchelleMatrice(object? k, object? a)
+    {
+        var n = N(k);
+        return EnMatrice(MatriceLue("*", a).Select(l => l.Select(x => n * x).ToArray()).ToArray());
+    }
+    /// <summary>« transposee de a » : les lignes deviennent les colonnes.</summary>
+    public static Liste Transposee(object? a)
+    {
+        var x = MatriceLue("transposee de", a);
+        return EnMatrice(Enumerable.Range(0, x[0].Length).Select(j => x.Select(l => l[j]).ToArray()).ToArray());
+    }
+    static double[][] MatriceCarree(string mot, object? a)
+    {
+        var x = MatriceLue(mot, a);
+        if (x.Length != x[0].Length)
+        {
+            var lignes = Pluriel(x.Length, "ligne");
+            var colonnes = Pluriel(x[0].Length, "colonne");
+            throw new ArgumentException($"« {mot} » se calcule sur une matrice carrée ; celle-ci a {lignes} et {colonnes}.");
+        }
+        return x;
+    }
+    /// <summary>Le déterminant, par la méthode de Bareiss : exact quand les nombres sont entiers.</summary>
+    static double DeterminantDe(double[][] carree)
+    {
+        var m = carree.Select(l => (double[])l.Clone()).ToArray();
+        var n = m.Length;
+        double signe = 1, precedent = 1;
+        for (var k = 0; k < n - 1; k++)
+        {
+            if (m[k][k] == 0)
+            {
+                var r = k + 1;
+                while (r < n && m[r][k] == 0) r++;
+                if (r == n) return 0;
+                (m[k], m[r]) = (m[r], m[k]);
+                signe = -signe;
+            }
+            for (var i = k + 1; i < n; i++)
+                for (var j = k + 1; j < n; j++) m[i][j] = (m[i][j] * m[k][k] - m[i][k] * m[k][j]) / precedent;
+            precedent = m[k][k];
+        }
+        var d = signe * m[n - 1][n - 1];
+        return d == 0 ? 0 : QuinzeChiffres(d);
+    }
+    /// <summary>« determinant de a ».</summary>
+    public static double Determinant(object? a) => DeterminantDe(MatriceCarree("determinant de", a));
+    /// <summary>« matrice inverse de a » : par l'élimination de Gauss-Jordan ; une erreur si la matrice n'a pas d'inverse.</summary>
+    public static Liste InverseMatrice(object? a)
+    {
+        var x = MatriceCarree("matrice inverse de", a);
+        var n = x.Length;
+        if (DeterminantDe(x) == 0) throw new ArgumentException("« matrice inverse de » : cette matrice n'a pas d'inverse (son déterminant est 0).");
+        var m = x.Select((l, i) => l.Concat(Enumerable.Range(0, n).Select(j => i == j ? 1.0 : 0.0)).ToArray()).ToArray();
+        for (var k = 0; k < n; k++)
+        {
+            var pivot = k;
+            for (var i = k + 1; i < n; i++) if (Math.Abs(m[i][k]) > Math.Abs(m[pivot][k])) pivot = i;
+            (m[k], m[pivot]) = (m[pivot], m[k]);
+            var p = m[k][k];
+            for (var j = 0; j < 2 * n; j++) m[k][j] /= p;
+            for (var i = 0; i < n; i++)
+            {
+                if (i == k || m[i][k] == 0) continue;
+                var f = m[i][k];
+                for (var j = 0; j < 2 * n; j++) m[i][j] -= f * m[k][j];
+            }
+        }
+        return EnMatrice(ArrondiMatrice(m.Select(l => l.Skip(n).ToArray()).ToArray()));
+    }
+    /// <summary>« identite de 3 » : des 1 sur la diagonale, des 0 ailleurs.</summary>
+    public static Liste Identite(object? taille)
+    {
+        var t = N(taille);
+        if (t != Math.Floor(t) || t < 1 || double.IsInfinity(t)) throw new ArgumentException($"« identite de » : la taille est un nombre entier, au moins 1 ; {Extrait(taille)} n'en est pas un.");
+        var n = (int)t;
+        return EnMatrice(Enumerable.Range(0, n).Select(i => Enumerable.Range(0, n).Select(j => i == j ? 1.0 : 0.0).ToArray()).ToArray());
+    }
+    /// <summary>« produit scalaire de u et v ».</summary>
+    public static double ProduitScalaire(object? u, object? v)
+    {
+        var x = CollectionLue("produit scalaire de", u).Select(N).ToArray();
+        var y = CollectionLue("produit scalaire de … et", v).Select(N).ToArray();
+        if (x.Length != y.Length) throw new ArgumentException($"« produit scalaire de … et … » : les deux listes ont autant de nombres ; ici {x.Length} et {y.Length}.");
+        return x.Select((e, i) => e * y[i]).Sum();
+    }
+    /// <summary>« element 1, 2 de a » : la ligne 1, la colonne 2.</summary>
+    public static double ElementMatrice(object? a, object? ligne, object? colonne)
+    {
+        var x = MatriceLue("element … , … de", a);
+        double i = N(ligne), j = N(colonne);
+        if (i != Math.Floor(i) || j != Math.Floor(j) || i < 1 || j < 1 || i > x.Length || j > x[0].Length)
+        {
+            var lignes = Pluriel(x.Length, "ligne");
+            var colonnes = Pluriel(x[0].Length, "colonne");
+            throw new ArgumentOutOfRangeException(null, $"« element {i}, {j} de … » : la matrice a {lignes} et {colonnes}, à partir de 1.");
+        }
+        return x[(int)i - 1][(int)j - 1];
+    }
+
     /// <summary>« empreinte de t » : SHA-256 du texte (UTF-8), en hexadécimal.</summary>
     public static string Empreinte(object? t) => Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(Encoding.UTF8.GetBytes(T(t)))).ToLowerInvariant();
 

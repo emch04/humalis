@@ -57,6 +57,17 @@ const OUTILS = {
   depuisBase64: 'depuisBase64Humalis',
   lireCsv: 'lireCsvHumalis',
   enCsv: 'enCsvHumalis',
+  matrice: 'matriceHumalis',
+  produitMatrices: 'produitMatricesHumalis',
+  additionMatrices: 'additionMatricesHumalis',
+  soustractionMatrices: 'soustractionMatricesHumalis',
+  echelleMatrice: 'echelleMatriceHumalis',
+  transposee: 'transposeeHumalis',
+  determinant: 'determinantHumalis',
+  inverseMatrice: 'inverseMatriceHumalis',
+  identite: 'identiteHumalis',
+  produitScalaire: 'produitScalaireHumalis',
+  elementMatrice: 'elementMatriceHumalis',
 } as const satisfies Record<Generaliste['operation'], string>;
 
 /** Les outils des dictionnaires changés : une copie (dans une page) ou sur place (dans une fonction, une liste à elle). */
@@ -611,6 +622,179 @@ export const GENERALISTE_JS = `  // ─── Le texte, le JSON et les dictionna
     const lu = v === null || v === undefined ? '' : Array.isArray(v) ? v.join(', ') : typeof v === 'boolean' ? (v ? 'vrai' : 'faux') : typeof v === 'object' ? JSON.stringify(v) : String(v);
     const sur = typeof v === 'string' && /^[=+\\-@\\t\\r]/.test(lu) && !/^[+-]?[\\d\\s().-]+$/.test(lu) ? "'" + lu : lu;
     return /[;"\\n\\r]/.test(sur) ? '"' + sur.replace(/"/g, '""') + '"' : sur;
+  }
+
+  // ─── Les matrices (niveau 5) : une liste de lignes de nombres, toutes de même longueur ───
+  /** La matrice lue, vérifiée : au moins une ligne, au moins un nombre, des lignes de même longueur. */
+  function matriceLueHumalis(mot, valeur) {
+    if (!Array.isArray(valeur) || valeur.length === 0) throw new TypeError('« ' + mot + ' » lit une matrice : une liste de lignes de nombres (matrice [[1, 2], [3, 4]]) ; ' + extraitHumalis(valeur) + " n'en est pas une.");
+    const lignes = new Array(valeur.length);
+    for (let i = 0; i < valeur.length; i++) {
+      const ligne = valeur[i];
+      if (!Array.isArray(ligne) || ligne.length === 0) throw new TypeError('« ' + mot + ' » lit une matrice : chaque ligne est une liste d\\'au moins un nombre ; la ligne ' + (i + 1) + ' est ' + extraitHumalis(ligne) + '.');
+      const nombres = new Array(ligne.length);
+      for (let j = 0; j < ligne.length; j++) nombres[j] = nombreLuHumalis(mot, ligne[j]);
+      lignes[i] = nombres;
+    }
+    for (const ligne of lignes) {
+      if (ligne.length !== lignes[0].length) {
+        const longueurs = new Array(lignes.length);
+        for (let i = 0; i < lignes.length; i++) longueurs[i] = lignes[i].length;
+        throw new RangeError('« ' + mot + ' » : chaque ligne d\\'une matrice a autant de nombres ; ici ' + longueurs.join(', ') + '.');
+      }
+    }
+    return lignes;
+  }
+  function tailleMatriceHumalis(m) {
+    return m.length + ' × ' + m[0].length;
+  }
+  /** Un résultat calculé à virgule : les 15 chiffres sûrs d'un nombre, et 0 pour ce qui n'est qu'une erreur d'arrondi. */
+  function arrondiMatriceHumalis(lignes) {
+    let plusGrand = 0;
+    for (const ligne of lignes) for (const x of ligne) plusGrand = Math.max(plusGrand, Math.abs(x));
+    for (const ligne of lignes) {
+      for (let j = 0; j < ligne.length; j++) ligne[j] = Math.abs(ligne[j]) <= plusGrand * 1e-13 ? 0 : Number(ligne[j].toPrecision(15));
+    }
+    return lignes;
+  }
+  function matriceVideHumalis(lignes, colonnes) {
+    const m = new Array(lignes);
+    for (let i = 0; i < lignes; i++) m[i] = new Array(colonnes).fill(0);
+    return m;
+  }
+  /** « matrice [[1, 2], [3, 4]] ». */
+  function matriceHumalis(valeur) {
+    return matriceLueHumalis('matrice', valeur);
+  }
+  /** « a fois b » : le produit de deux matrices. */
+  function produitMatricesHumalis(a, b) {
+    const x = matriceLueHumalis('fois', a);
+    const y = matriceLueHumalis('fois', b);
+    if (x[0].length !== y.length) throw new RangeError('« a fois b » : la première matrice a ' + x[0].length + ' colonne' + (x[0].length > 1 ? 's' : '') + ', la seconde ' + y.length + ' ligne' + (y.length > 1 ? 's' : '') + ' ; il en faut autant.');
+    const r = matriceVideHumalis(x.length, y[0].length);
+    for (let i = 0; i < x.length; i++) {
+      for (let j = 0; j < y[0].length; j++) {
+        let somme = 0;
+        for (let k = 0; k < y.length; k++) somme += x[i][k] * y[k][j];
+        r[i][j] = somme;
+      }
+    }
+    return r;
+  }
+  function ajoutMatricesHumalis(mot, a, b, signe) {
+    const x = matriceLueHumalis(mot, a);
+    const y = matriceLueHumalis(mot, b);
+    if (x.length !== y.length || x[0].length !== y[0].length) throw new RangeError('« ' + mot + ' » réunit deux matrices de même taille ; ici ' + tailleMatriceHumalis(x) + ' et ' + tailleMatriceHumalis(y) + '.');
+    const r = matriceVideHumalis(x.length, x[0].length);
+    for (let i = 0; i < x.length; i++) for (let j = 0; j < x[0].length; j++) r[i][j] = x[i][j] + signe * y[i][j];
+    return r;
+  }
+  /** « a + b ». */
+  function additionMatricesHumalis(a, b) {
+    return ajoutMatricesHumalis('+', a, b, 1);
+  }
+  /** « a - b ». */
+  function soustractionMatricesHumalis(a, b) {
+    return ajoutMatricesHumalis('-', a, b, -1);
+  }
+  /** « 2 * a ». */
+  function echelleMatriceHumalis(k, a) {
+    const n = nombreLuHumalis('*', k);
+    const x = matriceLueHumalis('*', a);
+    const r = matriceVideHumalis(x.length, x[0].length);
+    for (let i = 0; i < x.length; i++) for (let j = 0; j < x[0].length; j++) r[i][j] = n * x[i][j];
+    return r;
+  }
+  /** « transposee de a » : les lignes deviennent les colonnes. */
+  function transposeeHumalis(a) {
+    const x = matriceLueHumalis('transposee de', a);
+    const r = matriceVideHumalis(x[0].length, x.length);
+    for (let i = 0; i < x.length; i++) for (let j = 0; j < x[0].length; j++) r[j][i] = x[i][j];
+    return r;
+  }
+  function matriceCarreeHumalis(mot, a) {
+    const x = matriceLueHumalis(mot, a);
+    if (x.length !== x[0].length) throw new RangeError('« ' + mot + ' » se calcule sur une matrice carrée ; celle-ci a ' + x.length + ' ligne' + (x.length > 1 ? 's' : '') + ' et ' + x[0].length + ' colonne' + (x[0].length > 1 ? 's' : '') + '.');
+    return x;
+  }
+  /** « determinant de a » : par la méthode de Bareiss, exacte quand les nombres sont entiers. */
+  function determinantHumalis(a) {
+    const m = matriceCarreeHumalis('determinant de', a);
+    const n = m.length;
+    let signe = 1;
+    let precedent = 1;
+    for (let k = 0; k < n - 1; k++) {
+      if (m[k][k] === 0) {
+        let r = k + 1;
+        while (r < n && m[r][k] === 0) r++;
+        if (r === n) return 0;
+        const echange = m[k];
+        m[k] = m[r];
+        m[r] = echange;
+        signe = -signe;
+      }
+      for (let i = k + 1; i < n; i++) {
+        for (let j = k + 1; j < n; j++) m[i][j] = (m[i][j] * m[k][k] - m[i][k] * m[k][j]) / precedent;
+      }
+      precedent = m[k][k];
+    }
+    const d = signe * m[n - 1][n - 1];
+    return d === 0 ? 0 : Number(d.toPrecision(15));
+  }
+  /** « matrice inverse de a » : par l'élimination de Gauss-Jordan ; une erreur si la matrice n'a pas d'inverse. */
+  function inverseMatriceHumalis(a) {
+    const x = matriceCarreeHumalis('matrice inverse de', a);
+    const n = x.length;
+    if (determinantHumalis(x) === 0) throw new RangeError("« matrice inverse de » : cette matrice n'a pas d'inverse (son déterminant est 0).");
+    const m = matriceVideHumalis(n, 2 * n);
+    for (let i = 0; i < n; i++) {
+      for (let j = 0; j < n; j++) m[i][j] = x[i][j];
+      m[i][n + i] = 1;
+    }
+    for (let k = 0; k < n; k++) {
+      let pivot = k;
+      for (let i = k + 1; i < n; i++) if (Math.abs(m[i][k]) > Math.abs(m[pivot][k])) pivot = i;
+      const echange = m[k];
+      m[k] = m[pivot];
+      m[pivot] = echange;
+      const p = m[k][k];
+      for (let j = 0; j < 2 * n; j++) m[k][j] /= p;
+      for (let i = 0; i < n; i++) {
+        if (i === k || m[i][k] === 0) continue;
+        const f = m[i][k];
+        for (let j = 0; j < 2 * n; j++) m[i][j] -= f * m[k][j];
+      }
+    }
+    const r = matriceVideHumalis(n, n);
+    for (let i = 0; i < n; i++) for (let j = 0; j < n; j++) r[i][j] = m[i][n + j];
+    return arrondiMatriceHumalis(r);
+  }
+  /** « identite de 3 » : des 1 sur la diagonale, des 0 ailleurs. */
+  function identiteHumalis(taille) {
+    const n = nombreLuHumalis('identite de', taille);
+    if (!Number.isInteger(n) || n < 1) throw new RangeError('« identite de » : la taille est un nombre entier, au moins 1 ; ' + n + " n'en est pas un.");
+    const r = matriceVideHumalis(n, n);
+    for (let i = 0; i < n; i++) r[i][i] = 1;
+    return r;
+  }
+  /** « produit scalaire de u et v ». */
+  function produitScalaireHumalis(u, v) {
+    const x = collectionLueHumalis('produit scalaire de', u);
+    const y = collectionLueHumalis('produit scalaire de … et', v);
+    if (x.length !== y.length) throw new RangeError('« produit scalaire de … et … » : les deux listes ont autant de nombres ; ici ' + x.length + ' et ' + y.length + '.');
+    let somme = 0;
+    for (let i = 0; i < x.length; i++) somme += nombreLuHumalis('produit scalaire de', x[i]) * nombreLuHumalis('produit scalaire de', y[i]);
+    return somme;
+  }
+  /** « element 1, 2 de a » : la ligne 1, la colonne 2. */
+  function elementMatriceHumalis(a, ligne, colonne) {
+    const x = matriceLueHumalis('element … , … de', a);
+    const i = nombreLuHumalis('element … , … de', ligne);
+    const j = nombreLuHumalis('element … , … de', colonne);
+    if (!Number.isInteger(i) || !Number.isInteger(j) || i < 1 || j < 1 || i > x.length || j > x[0].length) {
+      throw new RangeError('« element ' + i + ', ' + j + ' de … » : la matrice a ' + x.length + ' ligne' + (x.length > 1 ? 's' : '') + ' et ' + x[0].length + ' colonne' + (x[0].length > 1 ? 's' : '') + ', à partir de 1.');
+    }
+    return x[i - 1][j - 1];
   }
 
   /** « en csv de l » : une ligne d'en-tête, puis une ligne par élément ; « ; » comme séparateur (le tableur en français l'ouvre tel quel). */
