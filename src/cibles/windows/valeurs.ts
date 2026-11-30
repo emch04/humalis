@@ -37,6 +37,16 @@ export interface Portee {
 export class ExpressionsCs {
   private numero = 0;
 
+  /** Dans une fonction qui attend (niveau 5) : la tâche en cours (« tacheHumalis »), passée à chaque attente. */
+  tache: string | undefined;
+
+  /** « lancer tache f(x) dans t » : les valeurs sont calculées tout de suite ; f les reçoit, avec sa tâche (Taches.cs). */
+  tacheLancee(v: { fonction: string; arguments: Valeur[]; relances: number; ligne: number }): string {
+    const calculees = v.arguments.map((a, i) => `var v${i} = ${this.expr(a)}; `).join('');
+    const args = [...v.arguments.map((_, i) => `v${i}`), 'tache'];
+    return `((Func<TacheHumalis>)(() => { ${calculees}return Taches.Lancer(${chaineCs(v.fonction)}, ${v.ligne}, ${v.relances}, tache => Taches.Finir(Fonctions.${nomMethode(v.fonction)}(${args.join(', ')}))); }))()`;
+  }
+
   constructor(
     readonly portee: Portee,
     private readonly refuser: (quoi: string) => void,
@@ -119,13 +129,19 @@ export class ExpressionsCs {
           this.refuser(`la fonction « ${v.nom} », inconnue ici,`);
           return '(object?)null';
         }
+        // Une fonction qui attend (niveau 5) : son appel est attendu, avec la tâche en cours en dernier.
+        if (v.attend) return `(await Fonctions.${nomMethode(v.nom)}(${[...v.arguments.map((a) => this.expr(a)), this.tache ?? 'null'].join(', ')}))`;
         return `Fonctions.${nomMethode(v.nom)}(${v.arguments.map((a) => this.expr(a)).join(', ')})`;
       case 'systeme':
         this.refuser('« fichiers du dossier », « le fichier … existe » et « environnement », qui s\'écrivent dans un programme (--cible programme),');
         return '(object?)null';
+      // Les tâches et les canaux (niveau 5, Taches.cs).
       case 'canalVide':
-        this.refuser('« canal », « lancer tache » et leurs suites, qui s\'écrivent dans un programme (--cible programme),');
-        return '(object?)null';
+        return 'new CanalHumalis()';
+      case 'reception':
+        return `(await Taches.Recevoir(${this.expr(v.canal)}, ${this.tache ?? 'null'}))`;
+      case 'tacheLancee':
+        return this.tacheLancee(v);
       // Une fonction passée comme valeur : un FonctionHumalis, qui reçoit ses valeurs dans un tableau.
       case 'fonctionNommee': {
         const n = this.portee.fonctions.get(v.nom) ?? 0;

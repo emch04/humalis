@@ -1,6 +1,8 @@
 import { readFileSync } from 'node:fs';
 import { SQLITE, SYNCHRO_SQLITE } from './sqlite.js';
 import { NOMS_GENERALISTE } from '../web/generaliste.js';
+// Les tâches et les canaux (niveau 5) ne vivent pas sur le serveur : leurs outils n'y sont pas.
+import { NOMS_TACHES } from '../web/taches.js';
 import { MYSQL, SYNCHRO_MYSQL } from './mysql.js';
 import { EXPLOITATION_DOCUMENTS, EXPLOITATION_MYSQL } from './exploitation-bases.js';
 import { documentsTs, SYNCHRO_DOCUMENTS } from './documents.js';
@@ -32,7 +34,7 @@ import { CACHE } from './cache.js';
 import { codeApiExterne } from './api-externe.js';
 
 /** Les fonctions des valeurs du serveur (valeurs-serveur.ts), recopiées dans src/humalis/logique.ts. */
-const VALEURS_SERVEUR = ['operationTexteHumalis', 'remplacerHumalis', 'secoursHumalis', 'tableHumalis', 'horodatageHumalis', 'coupeHumalis', 'premierHumalis', 'premiersHumalis', 'compteHumalis', 'egalHumalis', 'adresseHumalis', 'intervalleHumalis', 'avantHumalis', 'elementHumalis', 'nombreHumalis', ...NOMS_GENERALISTE.filter((n) => !n.endsWith('ValeurHumalis'))];
+const VALEURS_SERVEUR = ['operationTexteHumalis', 'remplacerHumalis', 'secoursHumalis', 'tableHumalis', 'horodatageHumalis', 'coupeHumalis', 'premierHumalis', 'premiersHumalis', 'compteHumalis', 'egalHumalis', 'adresseHumalis', 'intervalleHumalis', 'avantHumalis', 'elementHumalis', 'nombreHumalis', ...NOMS_GENERALISTE.filter((n) => !n.endsWith('ValeurHumalis') && !NOMS_TACHES.includes(n))];
 
 const avecApiExterne = (serveur: ServeurRI) =>
   employe(serveur, (i) => i.type === 'requeteExterne' || (i.type === 'pourChaque' && 'liste' in i) || /"genre":"(acces|filtre)"/.test(JSON.stringify(i)));

@@ -2373,15 +2373,19 @@ programme :
 
 ### Tasks and channels
 
-In a program, `lancer tache f(x) dans t` runs `f` alongside: the rest goes on. `attendre t` waits
+In an event, the program or a function, `lancer tache f(x) dans t` runs `f` alongside: the rest goes
+on. In an app (web, iPhone, Android, Windows), the task lives as long as the app is open, even when the
+page changes. `attendre t` waits
 for it to finish (its error comes back there, `essayer` catches it) and `arreter t` stops it at its
 next wait. `avec relance 3 fois` restarts it after an error. The error of a task nobody waits for is
-reported when the program ends.
+reported when the program ends; in an app, it shows as a message (web) or in the log (iPhone, Android,
+Windows).
 
 A channel passes values from one task to another: `variable m = canal`, `envoyer v dans m`,
 `recevoir v depuis m`, `fermer m`. `pour chaque v dans m` receives each value until the channel is
-closed. A function that waits (a channel, a task, a duration) is launched as a task or called from
-the program. A program waiting for something that will never come says so.
+closed. A function that waits (a channel, a task, a duration) is launched as a task, or called in an
+event or the program; never in what a page displays, which is computed without waiting. A program
+waiting for something that will never come says so.
 
 ```humalis
 fonction compter avec m et n :

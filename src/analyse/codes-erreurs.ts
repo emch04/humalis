@@ -957,7 +957,6 @@ export const CODES_DES_GABARITS: readonly (readonly [string, string])[] = [
   ["«…» est un texte ; «…» s'écrit après une mesure (0 metres).", "HUM-0971"],
   ["«…» est une longueur (m) ; «…» mesure une durée (s).", "HUM-0972"],
   ["«…» attend un angle (0 degres, 0 radian) ; «…» est une longueur (m).", "HUM-0973"],
-  ["«…» s'écrit dans un programme (programme : …, --cible programme), ou dans une fonction d'un fichier sans page : une page ne lance pas de tâche.", "HUM-0974"],
   ["«…» lance une fonction écrite dans le fichier ; «…» n'en est pas une.", "HUM-0975"],
   ["«…» attend un canal (variable m = canal) ; «…» est un nombre.", "HUM-0976"],
   ["ce canal passe des nombres ; cette valeur est un texte.", "HUM-0977"],
@@ -997,6 +996,8 @@ export const CODES_DES_GABARITS: readonly (readonly [string, string])[] = [
   ["écrivez «…» puis le nom de la fonction en C : fonction racine_cubique … depuis \"…\"", "HUM-1011"],
   ["«…» n'est pas un nom de fonction C (des lettres sans accent, des chiffres et «…»).", "HUM-1012"],
   ["«…» déclare au moins une fonction, décalée en dessous : fonction racine_cubique avec x (nombre) rend nombre depuis \"…\"", "HUM-1013"],
+  ["«…» s'écrit dans un événement, le programme ou une fonction : ce qu'une page affiche se calcule sans attendre.", "HUM-1014"],
+  ["«…» attend (un canal, une tâche ou une durée) : appelez-la dans un événement, et gardez son résultat dans une variable que la page affiche.", "HUM-1015"],
 ];
 
 export const CODES_DES_MOTIFS: readonly (readonly [string, string])[] = [
@@ -1125,6 +1126,7 @@ export const CODES_DES_MOTIFS: readonly (readonly [string, string])[] = [
   ["parcourt une liste ; cette valeur est un nombre", "HUM-0912"],
   ["la ligne et la colonne sont des nombres entiers", "HUM-0965"],
   ["s'écrit dans un bloc « websocket \"…\" pour … : »", "HUM-1000"],
+  ["ce qu'une page affiche se calcule sans attendre", "HUM-1014"],
   ["un tableau contient « colonnes » et « rangee »", "HUM-0002"],
   ["demande la ligne « connexion par cle d'acces »", "HUM-0148"],
   ["le nom « utilisateur » est pris par la session", "HUM-0189"],
@@ -1587,7 +1589,6 @@ export const CODES_DES_MOTIFS: readonly (readonly [string, string])[] = [
   ["« element … de » lit une liste", "HUM-0874"],
   ["déclarez-le en haut du fichier", "HUM-0901"],
   ["retourne une liste ou un texte", "HUM-0955"],
-  ["une page ne lance pas de tâche", "HUM-0974"],
   ["n'est pas un nom de fonction C", "HUM-1012"],
   ["un tableau attend une légende", "HUM-0005"],
   ["n'explique pas sa destination", "HUM-0016"],
@@ -1672,6 +1673,7 @@ export const CODES_DES_MOTIFS: readonly (readonly [string, string])[] = [
   ["attend un nombre entier pour", "HUM-0950"],
   ["que Humalis ne sait pas lire", "HUM-0970"],
   ["cet événement est déjà écrit", "HUM-0996"],
+  ["appelez-la dans un événement", "HUM-1015"],
   ["plusieurs titres principaux", "HUM-0017"],
   ["n’est pas encore disponible", "HUM-0032"],
   ["ne peut pas nommer un style", "HUM-0041"],

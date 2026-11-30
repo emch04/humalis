@@ -4,6 +4,8 @@
  * écrit du SwiftUI, celle-ci écrit du Kotlin lisible, sans navigateur embarqué
  * ni JavaScript.
  */
+import { TACHES_KT } from './taches.js';
+import { utiliseTaches } from '../web/taches.js';
 import { refusDesEnvoisAuServeur } from '../commun/envois-serveur.js';
 import { camel as camelJson } from '../web/noms.js';
 import { refusStyleConditionnel, stylesConditionnels } from '../commun/styles-conditionnels.js';
@@ -839,15 +841,23 @@ export function genererProjetAndroid(complete: Application, options: OptionsAndr
   });
 
   // Les fonctions écrites en haut du fichier.
+  const avecTaches = utiliseTaches(application);
   if (application.fonctions.length > 0) {
     const e = new EcrivainKotlin();
     e.ligne('// Produit par Humalis : les fonctions écrites en haut du fichier.');
     e.ligne(`package ${paquet}`);
     e.ligne();
+    // Une fonction qui attend (« attendre 2 secondes », niveau 5) : une coroutine.
+    if (application.fonctions.some((f) => f.attend)) {
+      e.ligne('import kotlinx.coroutines.delay');
+      e.ligne();
+    }
     for (const f of application.fonctions) {
       const enPlace = listesChangeesSurPlace(f.parametres.map((p) => p.nom), f.corps);
       const portee: Portee = { variables: new Map([...partages, ...f.parametres.map((p) => [p.nom, nomKotlin(p.nom)] as [string, string])]), champs: new Map(), fonctions, etatsRequetes: new Set(), enPlace };
       const valeurs = new Valeurs(portee, (quoi) => refuser(f.ligne, `${quoi} ne se traduit pas en Kotlin`));
+      // Une fonction qui attend (niveau 5) : « suspend », et la tâche en cours en dernier paramètre.
+      valeurs.tache = f.attend ? 'tacheHumalis' : undefined;
       const actions = new EcrivainActions({
         valeurs,
         visibilite: () => '',
@@ -861,7 +871,7 @@ export function genererProjetAndroid(complete: Application, options: OptionsAndr
       corps.indenter(() => actions.ecrire(corps, f.corps, { fonction: true }));
       const texte = corps.texte();
       if (/\b(Serveur|Session|portee|nav|confirmer)\b/.test(texte)) refuser(f.ligne, `la fonction « ${f.nom} » appelle le serveur ou change de page ; une fonction calcule seulement une valeur`);
-      e.ligne(`fun ${nomKotlin(f.nom)}(${f.parametres.map((p) => `${nomKotlin(p.nom)}: Any?`).join(', ')}): Any? {`);
+      e.ligne(`${f.attend ? 'suspend ' : ''}fun ${nomKotlin(f.nom)}(${[...f.parametres.map((p) => `${nomKotlin(p.nom)}: Any?`), ...(avecTaches ? ['tacheHumalis: TacheHumalis? = null'] : [])].join(', ')}): Any? {`);
       // « (nombre entier) » : vérifié à l'entrée.
       for (const p of f.parametres) if (p.type.genre === 'nombre' && p.type.entier) e.ligne(`    entierHumalis(${nomKotlin(p.nom)}, ${chaineKotlin(`la fonction « ${f.nom} » (${p.nom})`)})`);
       for (const p of f.parametres) if (p.type.genre === 'nombre' && p.type.bornes) e.ligne(`    bornesHumalis(${nomKotlin(p.nom)}, ${p.type.bornes.min}.0, ${p.type.bornes.max}.0, ${chaineKotlin(`la fonction « ${f.nom} » attend pour « ${p.nom} »`)})`);
@@ -985,6 +995,8 @@ export function genererProjetAndroid(complete: Application, options: OptionsAndr
   }
   ecrireCode('Theme.kt', themeKotlin(paquet, application.theme, policesCopiees));
   ecrireCode('Valeurs.kt', kotlin(paquet, VALEURS_KT));
+  // Les tâches et les canaux (niveau 5) : seulement quand le programme en lance.
+  if (utiliseTaches(application)) ecrireCode('Taches.kt', kotlin(paquet, TACHES_KT));
   ecrireCode('Formats.kt', kotlin(paquet, FORMATS_KT));
   ecrireCode('Interface.kt', kotlin(paquet, INTERFACE_KT));
   ecrireCode('Memoire.kt', kotlin(paquet, MEMOIRE_KT));

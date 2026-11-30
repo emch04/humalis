@@ -1430,7 +1430,8 @@ serveur "boutique" :
 - HUM-0971 Convertir ce qui n'est pas une mesure : s'écrit après une mesure
 - HUM-0972 Convertir vers une unité d'une autre sorte :  mesure une
 - HUM-0973 Un sinus d'autre chose qu'un angle : attend un angle
-- HUM-0974 Une tâche ou un canal dans une page : une page ne lance pas de tâche
+- HUM-1014 Une tâche ou un canal dans ce qu'une page affiche : ce qu'une page affiche se calcule sans attendre
+- HUM-1015 Une fonction qui attend, appelée dans ce qu'une page affiche : appelez-la dans un événement
 - HUM-0975 Lancer une fonction qui n'existe pas : lance une fonction écrite dans le fichier
 - HUM-0976 Une opération de canal ou de tâche sur autre chose : attend un canal (variable m = canal)
 - HUM-0977 Envoyer dans un canal une valeur d'une autre sorte : ce canal passe
@@ -1472,7 +1473,7 @@ serveur "boutique" :
 - HUM-0921 Une fonction passée par son nom sur le serveur : sur le serveur, la fonction s'écrit sur place
 - HUM-0914 Une fonction du serveur qui ne reçoit pas le bon nombre de valeurs : celle-ci en reçoit 1
 - HUM-0077 « attendre » au milieu de la page : « attendre » ne s'utilise que dans un événement
-- HUM-0922 « attendre » dans une fonction d'un fichier à pages : une fonction calcule une valeur sans attendre
+- HUM-0922 « en meme temps » dans une fonction : une fonction calcule une valeur sans attendre
 - HUM-0923 Une durée qui n'est pas un nombre : « attendre » attend une durée en nombre
 - HUM-0924 Une commande ou un dossier dans une page : une page n'a ni fichiers ni commandes
 - HUM-0925 Un chemin ou une commande qui n'est pas un texte : attend un chemin en texte

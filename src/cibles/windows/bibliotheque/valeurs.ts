@@ -282,7 +282,7 @@ public static class V
         _ => v.ToString() ?? "",
     };
 
-    static string Extrait(object? v)
+    internal static string Extrait(object? v)
     {
         var t = Brut(v);
         var lettres = t.EnumerateRunes().ToArray();

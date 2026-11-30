@@ -112,6 +112,10 @@ export function typeDe(valeur: Valeur, contexte: Contexte): TypeValeur {
       return { genre: 'fonction', retour: { genre: 'inconnu' } };
     case 'canalVide':
       return { genre: 'canal', de: { genre: 'inconnu' } };
+    case 'reception':
+      return { genre: 'inconnu' };
+    case 'tacheLancee':
+      return { genre: 'tache' };
     case 'systeme':
       return valeur.operation === 'fichiers' ? { genre: 'liste', de: { genre: 'texte' } } : valeur.operation === 'existe' ? { genre: 'booleen' } : { genre: 'texte' };
     case 'fonctionAnonyme':
@@ -202,6 +206,8 @@ export function expression(valeur: Valeur, contexte: Contexte): string {
     // L'analyse les garde au programme en ligne de commande : une page React ne les écrit jamais.
     case 'systeme':
     case 'canalVide':
+    case 'reception':
+    case 'tacheLancee':
       return 'undefined';
     // « (n donne n * 2) » : chaque valeur reçue a son type TypeScript (le projet est en « strict »).
     case 'fonctionAnonyme': {

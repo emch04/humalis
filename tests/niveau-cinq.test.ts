@@ -195,11 +195,56 @@ describe('les tâches et les canaux', () => {
     expect(r.erreur).toContain('le programme attend encore, et plus rien ne peut arriver');
   });
 
-  it('les erreurs à la compilation ; une page ne lance pas de tâche', () => {
+  it('les erreurs à la compilation ; une page lance ses tâches dans un événement', () => {
     expect(erreurs(programme('programme :', '>variable m = canal', '>envoyer 1 dans m', '>envoyer "a" dans m'))[0]).toContain('ce canal passe des nombres');
     expect(erreurs(programme('programme :', '>variable t = 3', '>attendre t'))[0]).toContain('attend une tâche');
     expect(erreurs(programme('programme :', '>lancer tache inconnue(1)'))[0]).toContain('lance une fonction écrite dans le fichier');
-    expect(erreurs(programme('fonction f avec x :', '>rendre x', '', 'page "accueil" :', '>titre "x"', '>bouton "go"', '>quand l\'utilisateur clique sur "go" :', '>>lancer tache f(1)'))[0]).toContain('une page ne lance pas de tâche');
+    // Une page lance ses tâches dans un événement ; ce qu'elle affiche se calcule sans attendre.
+    expect(erreurs(programme('fonction f avec x :', '>rendre x', '', 'page "accueil" :', '>titre "x"', '>bouton "go"', '>quand l\'utilisateur clique sur "go" :', '>>lancer tache f(1)'))).toEqual([]);
+    expect(erreurs(programme('fonction f avec x :', '>rendre x', '', 'page "accueil" :', '>titre "x"', '>lancer tache f(1)'))[0]).toContain("ce qu'une page affiche se calcule sans attendre");
+  });
+});
+
+describe('les tâches dans une application', () => {
+  const PAGE = [
+    'fonction compter avec m et n :',
+    '>pour chaque i de 1 a n :',
+    '>>envoyer i * 2 dans m',
+    '>>attendre 5 millisecondes',
+    '>fermer m',
+    '',
+    'page "accueil" :',
+    '>titre "T"',
+    '>variable total = 0',
+    '>texte "{total}"',
+    '>bouton "Lancer"',
+    '>quand l\'utilisateur clique sur "Lancer" :',
+    '>>variable nombres = canal',
+    '>>lancer tache compter(nombres, 4) dans t',
+    '>>pour chaque v dans nombres :',
+    '>>>changer total par total + v',
+    '>>attendre t',
+  ];
+
+  it('une page lance une tâche dans un événement, sur chaque cible native', () => {
+    const { application, diagnostics } = compiler(programme(...PAGE));
+    expect(diagnostics.filter((d) => d.gravite === 'erreur')).toEqual([]);
+    const apple = [...genererProjetApple(application!, { nom: 'a', source: 'a.humalis' }).fichiers.values()].join('\n');
+    expect(apple).toContain('@MainActor func compter(m: CanalHumalis, n: Double, _ tacheHumalis: TacheHumalis? = nil) async throws');
+    expect(apple).toContain('lancerTacheHumalis("compter"');
+    expect(apple).toContain('await prochaineValeurHumalis(');
+    const android = [...genererProjetAndroid(application!, { nom: 'a', source: 'a.humalis' }).fichiers.values()].join('\n');
+    expect(android).toContain('suspend fun compter(m: Any?, n: Any?, tacheHumalis: TacheHumalis? = null): Any?');
+    expect(android).toContain('LectureCanalHumalis(');
+    expect(android).toContain('class CanalHumalis');
+    const windows = [...genererProjetWindows(application!, { nom: 'a', source: 'a.humalis' }).fichiers.values()].join('\n');
+    expect(windows).toContain('public static async Task<object?> Compter(object? m, object? n, TacheHumalis? tacheHumalis = null)');
+    expect(windows).toContain('await Taches.Attendre(');
+    expect(windows).toContain('public sealed class CanalHumalis');
+  });
+
+  it('une fonction qui attend ne s’appelle pas dans ce que la page affiche', () => {
+    expect(erreurs(programme('fonction lente avec n :', '>attendre 1 seconde', '>rendre n', '', 'page "a" :', '>titre "A"', '>texte "{lente(1)}"'))[0]).toContain('appelez-la dans un événement');
   });
 });
 

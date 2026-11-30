@@ -128,6 +128,17 @@ export class EcrivainActions {
       }
       case 'repetition': {
         const nom = this.nomLocal(a.variable);
+        // « pour chaque v dans m », m étant un canal : chaque valeur attendue, jusqu'à « fermer m ».
+        if (a.canal) {
+          const lecture = `${nom}Lecture`;
+          e.ligne(`val ${lecture} = LectureCanalHumalis(${this.v.x(a.liste)}, ${this.v.tache ?? 'null'})`);
+          e.bloc(`while (${lecture}.suivante()) {`, () => {
+            e.ligne(`val ${nom}: Any? = ${lecture}.valeur`);
+            this.v.portee.variables.set(a.variable, nom);
+            this.branche(e, a.corps, c);
+          });
+          return;
+        }
         // « pour chaque n de 1 a fin » dans une fonction : tous les entiers, sans le plafond de 10 000 des pages.
         const parcours = c.fonction && a.liste.type === 'intervalle' ? `tousLesEntiers(${this.v.x(a.liste.debut)}, ${this.v.x(a.liste.fin)})` : `liste(${this.v.x(a.liste)})`;
         e.bloc(`for (${nom} in ${parcours}) {`, () => {
@@ -387,6 +398,18 @@ export class EcrivainActions {
         return;
       case 'attente':
         e.ligne(`delay((Math.max(0.0, ${this.v.n(a.duree)}) * ${a.millisecondes}).toLong())`);
+        // Dans une tâche : « arreter t » l'arrête à la fin de son attente.
+        if (this.v.tache) e.ligne(`verifierArretHumalis(${this.v.tache})`);
+        return;
+      // Les tâches et les canaux (niveau 5, Taches.kt).
+      case 'lancementTache':
+        e.ligne(this.v.tacheLancee(a));
+        return;
+      case 'finDeTache':
+        e.ligne(a.operation === 'attendre' ? `attendreTacheHumalis(${this.v.x(a.tache)}, ${this.v.tache ?? 'null'})` : `arreterTacheHumalis(${this.v.x(a.tache)})`);
+        return;
+      case 'canal':
+        e.ligne(a.operation === 'envoyer' ? `envoyerCanalHumalis(${this.v.x(a.canal)}, ${this.v.x(a.valeur!)}, ${this.v.tache ?? 'null'})` : `fermerCanalHumalis(${this.v.x(a.canal)})`);
         return;
       // « en meme temps : » : une coroutine par action ; « coroutineScope » attend la dernière (et transmet une erreur).
       case 'enMemeTemps':
@@ -406,11 +429,6 @@ export class EcrivainActions {
         e.ligne(`throw ErreurHumalis(texte(${this.v.x(a.message)}))`);
         return;
       // L'analyse les refuse hors du bloc « programme : », qui n'a pas d'application.
-      case 'lancementTache':
-      case 'finDeTache':
-      case 'canal':
-        // L'analyse les refuse dans un fichier qui a des pages : ils vivent dans un programme.
-        return this.hote.refuser('« lancer tache », « attendre t », « envoyer … dans », « recevoir … depuis » et « fermer » s\'écrivent dans un programme (--cible programme)');
       case 'fichier':
       case 'quitter':
         return this.hote.refuser('« lire le fichier », « ecrire … dans le fichier » et « quitter » s\'écrivent dans un programme (--cible programme)');

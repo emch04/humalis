@@ -73,7 +73,7 @@ export function nomsLances(noeud: unknown, noms = new Set<string>()): Set<string
  */
 export function deplierFonctionsActions(programme: Programme): string[] {
   // « lancer tache f(x) » : f travaille à côté, dans sa propre fonction ; elle n'est jamais dépliée.
-  const lancees = nomsLances([programme.programme?.corps ?? [], ...programme.fonctions.map((f) => f.corps)]);
+  const lancees = nomsLances(programme);
   const enHaut = new Map(programme.fonctions.filter((f) => !f.externe && !contientRendre(f.corps) && !lancees.has(f.nom)).map((f) => [f.nom, f]));
   programme.fonctions = programme.fonctions.filter((f) => !enHaut.has(f.nom));
   programme.definitionsActions = [...enHaut.values()];
