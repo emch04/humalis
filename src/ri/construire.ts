@@ -805,6 +805,11 @@ class Construction {
   }
 
   /** Les actions du corps d'une fonction. */
+  /** « recevoir v depuis m », « lancer tache … dans t » : v est déclarée ici, ou changée si elle existe déjà. */
+  private donnerA(instruction: Instruction, nom: string, type: TypeValeur, valeur: Valeur): Action {
+    return this.analyse.declarationsDeTaches.has(instruction) ? { type: 'locale', nom, typeValeur: type, valeur } : { type: 'affectation', nom, valeur };
+  }
+
   actionsDe(instructions: Instruction[]): Action[] {
     return this.actions(instructions);
   }
@@ -884,14 +889,18 @@ class Construction {
         case 'Attente':
           actions.push({ type: 'attente', duree: this.valeur(instruction.duree), millisecondes: instruction.unite });
           break;
-        case 'LancementTache':
-          actions.push({ type: 'lancementTache', fonction: instruction.appel.nom, arguments: instruction.appel.arguments.map((a) => this.valeur(a)), ...(instruction.variable ? { variable: instruction.variable } : {}), relances: instruction.relances });
+        case 'LancementTache': {
+          const lancement = { fonction: instruction.appel.nom, arguments: instruction.appel.arguments.map((a) => this.valeur(a)), relances: instruction.relances, ligne: instruction.ligne };
+          if (!instruction.variable) actions.push({ type: 'lancementTache', ...lancement });
+          else actions.push(this.donnerA(instruction, instruction.variable, { genre: 'tache' }, { type: 'tacheLancee', ...lancement }));
           break;
+        }
         case 'FinDeTache':
           actions.push({ type: 'finDeTache', operation: instruction.operation, tache: this.valeur(instruction.tache) });
           break;
         case 'OperationCanal':
-          actions.push({ type: 'canal', operation: instruction.operation, canal: this.valeur(instruction.canal), ...(instruction.valeur ? { valeur: this.valeur(instruction.valeur) } : {}), ...(instruction.variable ? { variable: instruction.variable } : {}) });
+          if (instruction.operation === 'recevoir') actions.push(this.donnerA(instruction, instruction.variable!, this.analyse.typesDeReception.get(instruction) ?? INCONNU, { type: 'reception', canal: this.valeur(instruction.canal) }));
+          else actions.push({ type: 'canal', operation: instruction.operation, canal: this.valeur(instruction.canal), ...(instruction.valeur ? { valeur: this.valeur(instruction.valeur) } : {}) });
           break;
         case 'EnMemeTemps':
           actions.push({ type: 'enMemeTemps', corps: this.actionsDe(instruction.corps) });
@@ -1545,7 +1554,7 @@ function traduireValeur(expression: Expression, analyse: ResultatAnalyse): Valeu
       return { type: 'fiche', champs: forme !== undefined ? [{ nom: 'forme', valeur: { type: 'texte', parties: [{ texte: forme }] } }, ...champs] : champs };
     }
     case 'Appel':
-      return { type: 'appel', nom: expression.nom, arguments: expression.arguments.map((a) => valeur(a)), ...(analyse.appelsDeValeurs.has(expression) ? { valeur: true as const } : {}) };
+      return { type: 'appel', nom: expression.nom, arguments: expression.arguments.map((a) => valeur(a)), ...(analyse.appelsDeValeurs.has(expression) ? { valeur: true as const } : {}), ...(analyse.fonctionsQuiAttendent.has(expression.nom) && !analyse.appelsDeValeurs.has(expression) ? { attend: true as const } : {}) };
     case 'OperationSysteme':
       return { type: 'systeme', operation: expression.operation, argument: valeur(expression.argument) };
     case 'FonctionAnonyme': {

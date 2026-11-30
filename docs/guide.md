@@ -2343,15 +2343,19 @@ programme :
 
 ### Les tâches et les canaux
 
-Dans un programme, `lancer tache f(x) dans t` fait travailler `f` à côté : la suite continue.
+Dans un événement, le programme ou une fonction, `lancer tache f(x) dans t` fait travailler `f` à
+côté : la suite continue. Dans une application (web, iPhone, Android, Windows), la tâche vit tant que
+l'application est ouverte, même quand on change de page.
 `attendre t` attend qu'elle finisse (son erreur remonte là, `essayer` la rattrape) et `arreter t`
 l'arrête à sa prochaine attente. `avec relance 3 fois` la relance après une erreur. L'erreur d'une
-tâche que personne n'attend est dite à la fin du programme.
+tâche que personne n'attend est dite à la fin du programme ; dans une application, elle s'affiche en
+message (web) ou dans le journal (iPhone, Android, Windows).
 
 Un canal passe des valeurs d'une tâche à l'autre : `variable m = canal`, `envoyer v dans m`,
 `recevoir v depuis m`, `fermer m`. `pour chaque v dans m` reçoit chaque valeur jusqu'à ce que le
-canal soit fermé. Une fonction qui attend (un canal, une tâche, une durée) se lance en tâche ou
-s'appelle depuis le programme. Un programme qui attend ce qui n'arrivera jamais le dit.
+canal soit fermé. Une fonction qui attend (un canal, une tâche, une durée) se lance en tâche, ou
+s'appelle dans un événement ou le programme ; jamais dans ce que la page affiche, qui se calcule sans
+attendre. Un programme qui attend ce qui n'arrivera jamais le dit.
 
 ```humalis
 fonction compter avec m et n :

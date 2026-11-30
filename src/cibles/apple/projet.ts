@@ -252,6 +252,8 @@ function fonctionsSwift(application: Application, app: ContexteApple, portee: Po
     };
     // Une fonction qui lève une erreur la transmet : ses appels qui échouent s'y écrivent « try ».
     hote.valeurs.peutLever = info.leve === true;
+    // Une fonction qui attend (niveau 5) : la tâche en cours est son dernier paramètre.
+    hote.valeurs.tache = f.attend ? 'tacheHumalis' : undefined;
     ligne = f.ligne;
     const corps = new Ecrivain();
     // « (nombre entier) » : vérifié à l'entrée (une erreur levée dans une fonction qui lève, sinon l'arrêt).
@@ -262,9 +264,9 @@ function fonctionsSwift(application: Application, app: ContexteApple, portee: Po
     corps.indenter(() => new EcrivainActions(hote, new Map()).ecrire(corps, f.corps, { fonction: true }));
     const texte = corps.texte();
     const retour = /\breturn\b/.test(texte) ? ` -> ${app.types.swift(info.retour, info.opt)}` : '';
-    const parametres = f.parametres.map((p) => `${nomSwift(p.nom)}: ${app.types.swift(p.type, p.ouRien === true)}`).join(', ');
+    const parametres = [...f.parametres.map((p) => `${nomSwift(p.nom)}: ${app.types.swift(p.type, p.ouRien === true)}`), ...(f.attend ? ['_ tacheHumalis: TacheHumalis? = nil'] : [])].join(', ');
     e.ligne();
-    e.ligne(`@MainActor func ${nomSwift(f.nom)}(${parametres})${/\bawait\b/.test(texte) ? ' async' : ''}${info.leve ? ' throws' : ''}${retour} {`);
+    e.ligne(`@MainActor func ${nomSwift(f.nom)}(${parametres})${f.attend || /\bawait\b/.test(texte) ? ' async' : ''}${info.leve ? ' throws' : ''}${retour} {`);
     // Un paramètre que la fonction change devient une copie locale (une liste Swift se recopie seulement si elle change).
     const changes = modifies(f.corps);
     for (const p of f.parametres) if (changes.has(p.nom)) e.ligne(`  var ${nomSwift(p.nom)} = ${nomSwift(p.nom)}`);
@@ -1063,13 +1065,14 @@ export function genererProjetApple(application: Application, options: OptionsApp
   const portee: Portee = { variables: new Map(), champs: new Map(), fonctions, etatsRequetes: new Set(), besoins: new Set(), langues: application.langues !== undefined };
   const valeurs = new Valeurs(types, portee, (quoi) => refuser(1, `${quoi} ne se traduit pas en Swift`));
   // Le type de retour d'une fonction : celui écrit par la représentation intermédiaire, sinon celui de son premier « rendre ».
-  for (const f of application.fonctions) fonctions.set(f.nom, { parametres: f.parametres, retour: f.retour, opt: f.retourOuRien === true });
+  for (const f of application.fonctions) fonctions.set(f.nom, { parametres: f.parametres, retour: f.retour, opt: f.retourOuRien === true, ...(f.attend ? { attend: true } : {}) });
   // Les fonctions qui peuvent lever une erreur (« refuser », ou une fonction qui lève) : « throws » en Swift.
   const levent = new Set<string>();
   for (let change = true; change; ) {
     change = false;
     for (const f of application.fonctions) {
-      if (!levent.has(f.nom) && actionsQuiLevent(f.corps, (nom) => levent.has(nom))) {
+      // Une fonction qui attend (un canal, une tâche) peut lever : un canal fermé, une tâche arrêtée.
+      if (!levent.has(f.nom) && (f.attend || actionsQuiLevent(f.corps, (nom) => levent.has(nom)))) {
         levent.add(f.nom);
         change = true;
       }
@@ -1091,7 +1094,7 @@ export function genererProjetApple(application: Application, options: OptionsApp
     };
     chercher(f.corps);
     const lu = rendus[0] ? valeurs.expr(rendus[0].valeur) : undefined;
-    if (lu) fonctions.set(f.nom, { parametres: f.parametres, retour: plusPrecis(f.retour, lu.type), opt: lu.opt || f.retourOuRien === true, ...(levent.has(f.nom) ? { leve: true } : {}) });
+    if (lu) fonctions.set(f.nom, { parametres: f.parametres, retour: plusPrecis(f.retour, lu.type), opt: lu.opt || f.retourOuRien === true, ...(levent.has(f.nom) ? { leve: true } : {}), ...(f.attend ? { attend: true } : {}) });
   }
   portee.variables.clear();
 

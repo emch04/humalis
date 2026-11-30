@@ -47,6 +47,8 @@ export type Element = Extract<NoeudVue, { type: 'element' }>;
 /** Ce que les pages du site partagent. */
 export interface ContexteSite {
   partages: Etat[];
+  /** Le code de fonctions.js : chaque page prend aussi dans humalis.js les outils que ces fonctions appellent. */
+  codeDesFonctions?: string;
   /** Le début des clés du stockage du navigateur (« humalis:boutique »), comme sur le web. */
   cle: string;
   /** Pour chaque page : son fichier (« index.html », « panier.html »). */
@@ -487,7 +489,7 @@ export class GenerateurPage {
       .filter((partie) => partie !== '\n')
       .join('')
       .replace(/^\n+/, '');
-    const outils = OUTILS_PAGE.filter((o) => new RegExp(`\\b${o}(\\(|\\.)`).test(code));
+    const outils = OUTILS_PAGE.filter((o) => new RegExp(`\\b${o}(\\(|\\.)`).test(code) || new RegExp(`\\b${o}(\\(|\\.)`).test(this.site.codeDesFonctions ?? ''));
     const entete = [
       `// Produit par Humalis depuis ${this.source} : la page « ${this.ecran.nom} ».`,
       '// Son HTML contient déjà le contenu de départ, lisible sans JavaScript ;',
@@ -720,7 +722,10 @@ ${prise}${code}}
     const retourEntierAvant = this.retourEntier;
     this.retourEntier = f.retour.genre === 'nombre' && f.retour.entier ? `la fonction « ${f.nom} » (rend nombre entier)` : undefined;
     this.retourBornes = f.retour.genre === 'nombre' && f.retour.bornes ? { ...f.retour.bornes, ou: `la fonction « ${f.nom} » rend` } : undefined;
-    e.bloc(`function ${nomJs(f.nom)}(${f.parametres.map((p) => nomJs(p.nom)).join(', ')}) {`, () => {
+    // Une fonction qui attend (un canal, une tâche, une durée) : « async », et la tâche en cours en dernier paramètre.
+    const tacheAvant = this.contexte.tacheCourante;
+    this.contexte.tacheCourante = f.attend ? 'tacheHumalis' : undefined;
+    e.bloc(`${f.attend ? 'async ' : ''}function ${nomJs(f.nom)}(${[...f.parametres.map((p) => nomJs(p.nom)), ...(f.attend ? ['tacheHumalis'] : [])].join(', ')}) {`, () => {
       // « (nombre entier) » : vérifié à l'entrée.
       for (const p of f.parametres) if (p.type.genre === 'nombre' && p.type.entier) e.ligne(`entierHumalis(${nomJs(p.nom)}, ${JSON.stringify(`la fonction « ${f.nom} » (${p.nom})`)});`);
       // « (nombre entre -90 et 90) » : le contrat, vérifié à l'entrée.
@@ -730,6 +735,7 @@ ${prise}${code}}
     });
     this.retourEntier = retourEntierAvant;
     this.retourBornes = undefined;
+    this.contexte.tacheCourante = tacheAvant;
     this.contexte.enPlace = enPlaceAvant;
     this.dansFonctionGlobale = dansFonctionAvant;
     return e.texte();
@@ -780,6 +786,18 @@ ${prise}${code}}
           break;
         case 'attente':
           e.ligne(`await attendreHumalis(${action.millisecondes === 1 ? x(action.duree) : `(${x(action.duree)}) * ${action.millisecondes}`});`);
+          // Dans une tâche : « arreter t » l'arrête à la fin de son attente.
+          if (this.contexte.tacheCourante) e.ligne(`verifierArretHumalis(${this.contexte.tacheCourante});`);
+          break;
+        // Les tâches et les canaux (niveau 5, web/taches.ts).
+        case 'lancementTache':
+          e.ligne(`${x({ type: 'tacheLancee', fonction: action.fonction, arguments: action.arguments, relances: action.relances, ligne: action.ligne })};`);
+          break;
+        case 'finDeTache':
+          e.ligne(action.operation === 'attendre' ? `await attendreTacheHumalis(${x(action.tache)}, ${this.contexte.tacheCourante ?? 'undefined'});` : `arreterTacheHumalis(${x(action.tache)});`);
+          break;
+        case 'canal':
+          e.ligne(action.operation === 'envoyer' ? `envoyerCanalHumalis(${x(action.canal)}, ${x(action.valeur!)}, ${this.contexte.tacheCourante ?? 'undefined'});` : `fermerCanalHumalis(${x(action.canal)});`);
           break;
         // « en meme temps : » : chaque action dans sa fonction, lancées ensemble ; la suite attend la dernière.
         case 'enMemeTemps':
@@ -1037,7 +1055,7 @@ ${prise}${code}}
         case 'repetition':
           locales.add(action.variable);
           // « pour chaque v dans m », m étant un canal (programme) : chaque valeur est attendue, jusqu'à « fermer m ».
-          e.bloc(action.canal ? `for await (const ${nomJs(action.variable)} of valeursDuCanalHumalis(${x(action.liste)})) {` : this.enteteDeBoucle(nomJs(action.variable), action.liste), () =>
+          e.bloc(action.canal ? `for await (const ${nomJs(action.variable)} of valeursDuCanalHumalis(${x(action.liste)}, ${this.contexte.tacheCourante ?? 'undefined'})) {` : this.enteteDeBoucle(nomJs(action.variable), action.liste), () =>
             this.dansUneBoucle(() => this.ecrireActions(e, action.corps, locales, modifiees)),
           );
           break;
@@ -2091,8 +2109,27 @@ export function contientRequete(actions: Action[]): boolean {
   return actions.some(
     (a) =>
       ATTENTES.has(a.type) ||
+      // Les tâches et les canaux (niveau 5) : une attente, une boucle sur un canal, ou une valeur qui attend.
+      a.type === 'attente' ||
+      a.type === 'enMemeTemps' ||
+      a.type === 'finDeTache' ||
+      (a.type === 'repetition' && a.canal === true) ||
+      valeursQuiAttendent(a) ||
       (a.type !== 'minuterie' && a.type !== 'message' && sousActions(a).some((liste) => contientRequete(liste))),
   );
+}
+
+/** Une valeur de l'action (hors de ses sous-actions) attend : « recevoir … depuis », ou l'appel d'une fonction qui attend. */
+function valeursQuiAttendent(action: Action): boolean {
+  const sous = new Set<unknown>(sousActions(action));
+  const parcourir = (noeud: unknown): boolean => {
+    if (!noeud || typeof noeud !== 'object' || sous.has(noeud)) return false;
+    if (Array.isArray(noeud)) return noeud.some(parcourir);
+    const objet = noeud as { type?: string; attend?: unknown };
+    if (objet.type === 'reception' || (objet.type === 'appel' && objet.attend === true)) return true;
+    return Object.values(objet).some(parcourir);
+  };
+  return Object.entries(action).some(([, v]) => parcourir(v));
 }
 
 const ATTENTES = new Set<Action['type']>(['gesteReunion', 'compteSecurise', 'prisePhoto', 'enregistrerAudio', 'enregistrerVideo', 'recadrerPhoto', 'scannerDocument', 'scanCode', 'localisation', 'verificationIdentite', 'changementCompte', 'paiement', 'demandeIa', 'changementRole', 'activationNotifications', 'requete', 'suppression', 'modification', 'connexion', 'deconnexion', 'suppressionCompte', 'creationCompte', 'confirmationAdresse', 'confirmation', 'copie', 'partage', 'telechargementCsv', 'recharger', 'envoiFichier', 'telechargementBon', 'connexionGoogle', 'changementMotDePasse', 'invitation', 'demandeLienMotDePasse', 'choixMotDePasse', 'essayer']);

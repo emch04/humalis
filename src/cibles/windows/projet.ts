@@ -4,6 +4,8 @@
  * Apple écrit du Swift lisible, celle-ci écrit du C# lisible, qui se compile aussi sur
  * macOS et Linux (`dotnet build`), et se publie en un seul fichier .exe.
  */
+import { TACHES_CS } from './bibliotheque/taches.js';
+import { utiliseTaches } from '../web/taches.js';
 import { paquetWix, OUTILS_DOTNET, scriptPublierWindows, VERSION_WIX } from './installateur.js';
 import { listesChangeesSurPlace } from '../../ri/actions.js';
 import { refusDesEnvoisAuServeur } from '../commun/envois-serveur.js';
@@ -185,6 +187,8 @@ function fonctionsCs(application: Application, partages: Map<string, Lieu>, diag
   e.ligne('public static class Fonctions');
   e.ligne('{');
   const fonctions = new Map(application.fonctions.map((f) => [f.nom, f.parametres.length]));
+  // Dans un projet qui lance des tâches, chaque fonction reçoit la tâche en cours en dernier (Taches.cs).
+  const avecTaches = utiliseTaches(application);
   e.indenter(() => {
     for (const f of application.fonctions) {
       let ligne = f.ligne;
@@ -196,9 +200,11 @@ function fonctionsCs(application: Application, partages: Map<string, Lieu>, diag
       for (const p of f.parametres) variables.set(p.nom, { lire: nomCs(p.nom), locale: nomCs(p.nom) });
       const enPlace = listesChangeesSurPlace(f.parametres.map((p) => p.nom), f.corps);
       const x = new ExpressionsCs({ variables, champs: new Map(), fonctions, enPlace }, (quoi) => refuser(quoi));
+      // Une fonction qui attend (niveau 5) : « async Task<object?> », et la tâche en cours en dernier paramètre.
+      x.tache = f.attend ? 'tacheHumalis' : undefined;
       const actions = new EcrivainActions({ x, refuser, etatsRequetes: new Set(), fenetres: new Set(), dansUnePage: false });
       e.ligne(`/// <summary>« fonction ${commentaireCs(f.nom)} » (ligne ${f.ligne}).</summary>`);
-      e.ligne(`public static object? ${nomMethode(f.nom)}(${f.parametres.map((p) => `object? ${nomCs(p.nom)}`).join(', ')})`);
+      e.ligne(`public static ${f.attend ? 'async Task<object?>' : 'object?'} ${nomMethode(f.nom)}(${[...f.parametres.map((p) => `object? ${nomCs(p.nom)}`), ...(avecTaches ? ['TacheHumalis? tacheHumalis = null'] : [])].join(', ')})`);
       e.ligne('{');
       e.indenter(() => {
         ligne = f.ligne;
@@ -603,6 +609,8 @@ ${application.theme?.page || application.theme?.encre ? '        Apparence.Peind
   fichiers.set('Humalis/Partage.cs', quatreEspaces(partagesCs(application, partages)));
   fichiers.set('Humalis/Sources.cs', quatreEspaces(sourcesCs(application)));
   fichiers.set('Humalis/Valeurs.cs', VALEURS_CS);
+  // Les tâches et les canaux (niveau 5) : seulement quand le programme en lance.
+  if (utiliseTaches(application)) fichiers.set('Humalis/Taches.cs', TACHES_CS);
   fichiers.set('Humalis/Reactif.cs', REACTIF_CS);
   fichiers.set('Humalis/Interface.cs', INTERFACE_CS);
   fichiers.set('Humalis/Systeme.cs', SYSTEME_CS);

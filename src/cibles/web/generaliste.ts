@@ -5,6 +5,7 @@
  * Un dictionnaire est un objet JavaScript ordinaire (il s'écrit tel quel en JSON). Ses clés sont des textes ; une
  * clé est écrite avec `Object.defineProperty`, pour qu'une clé « __proto__ » reste une clé comme une autre.
  */
+import { NOMS_TACHES, TACHES_JS } from './taches.js';
 import type { Valeur } from '../../ri/types.js';
 
 type Generaliste = Extract<Valeur, { type: 'generaliste' }>;
@@ -71,7 +72,7 @@ const OUTILS = {
 } as const satisfies Record<Generaliste['operation'], string>;
 
 /** Les outils des dictionnaires changés : une copie (dans une page) ou sur place (dans une fonction, une liste à elle). */
-export const NOMS_GENERALISTE = [...Object.values(OUTILS), 'ajouterUniqueHumalis', 'sansCleHumalis', 'avecValeurHumalis', 'changerValeurHumalis', 'attendreHumalis', 'appelerHumalis', 'transformerHumalis', 'filtrerHumalis', 'trierAvecHumalis', 'cumulerHumalis'];
+export const NOMS_GENERALISTE = [...NOMS_TACHES, ...Object.values(OUTILS), 'ajouterUniqueHumalis', 'sansCleHumalis', 'avecValeurHumalis', 'changerValeurHumalis', 'attendreHumalis', 'appelerHumalis', 'transformerHumalis', 'filtrerHumalis', 'trierAvecHumalis', 'cumulerHumalis'];
 
 type ListeAvecFonction = Extract<Valeur, { type: 'listeAvecFonction' }>;
 
@@ -145,7 +146,7 @@ export function changementDeCle(surPlace: boolean, lu: string, cle: string, vale
  * Les outils, en JavaScript (indentés comme ceux de humalis.js). Chacun dit l'erreur, en français, au lieu de
  * rendre « undefined » ou « NaN ».
  */
-export const GENERALISTE_JS = `  // ─── Le texte, le JSON et les dictionnaires ──────────────────────────────
+const GENERALISTE_BASE_JS = `  // ─── Le texte, le JSON et les dictionnaires ──────────────────────────────
 
   /** Un texte pour un message d'erreur : coupé s'il est long. */
   function extraitHumalis(valeur) {
@@ -817,6 +818,9 @@ export const GENERALISTE_JS = `  // ─── Le texte, le JSON et les dictionna
 
 `;
 
+/** Les outils, puis les tâches et les canaux (niveau 5 ; ni le serveur ni le HTML de départ ne les lancent). */
+export const GENERALISTE_JS = GENERALISTE_BASE_JS + TACHES_JS;
+
 /** La même opération, calculée tout de suite (le serveur en mémoire de « humalis lancer ») : une erreur est levée. */
 export function appliquerGeneraliste(operation: Generaliste['operation'], args: unknown[]): unknown {
   return (OUTILS_EVALUES()[OUTILS[operation]] as (...a: unknown[]) => unknown)(...args);
@@ -847,7 +851,7 @@ function OUTILS_EVALUES(): Record<string, unknown> {
 
 /** Les mêmes outils, en TypeScript, pour la cible React (src/humalis/outils.ts) : écrits seulement s'ils servent. */
 export function generalisteTs(): string {
-  return `${GENERALISTE_JS.replace(/^ {2}/gm, '')
+  return `${GENERALISTE_BASE_JS.replace(/^ {2}/gm, '')
     .replace(/^function /gm, 'export function ')
     .replace(/^export function (extraitHumalis|dictionnaireLuHumalis|trierClesHumalis|nombreLuHumalis|dateLueHumalis|motifLuHumalis)\(/gm, 'function $1(')
     .replace(/^export function (parcoursHumalis)\(/m, 'function $1(')

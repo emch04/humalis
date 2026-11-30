@@ -270,6 +270,15 @@ class GenerateurC {
     return this.refuser(`« ${nom} » n'est pas une variable que la cible C connaît ici.`);
   }
 
+  /** « lancer tache f(x) » : la tâche lancée (refusée en WebAssembly, qui n'a pas de fils d'exécution). */
+  private lancement(fonction: string, arguments_: Valeur[], relances: number, ligne: number | undefined, p: Portee): string {
+    if (this.wasm) return this.refuser('« lancer tache » n\'existe pas en WebAssembly, qui n\'a pas de fils d\'exécution : compilez sans --wasm.');
+    const f = this.fonctions.get(fonction);
+    if (!f || f.externe) return this.refuser(`« lancer tache » lance une fonction écrite dans le fichier ; « ${fonction} » n'en est pas une.`);
+    const args = f.parametres.map((_, i) => (arguments_[i] ? this.valeur(arguments_[i]!, p) : 'H_RIEN_V'));
+    return `h_lancer_tache(${chaineC(fonction)}, ${ligne ?? 0}, ${relances}, ${this.enveloppeTache(fonction)}, ${args.length}, ${this.tableau('HValeur', args)})`;
+  }
+
   /** « lancer tache f(…) » : f appelée avec les valeurs gardées par la tâche. */
   private enveloppeTache(nom: string): string {
     const c = this.nomsFonctions.get(nom)!;
@@ -359,6 +368,11 @@ static HValeur ${c}_valeur(const HValeur *captures, int nombre, const HValeur *v
         return 'H_RIEN_V';
       case 'canalVide':
         return 'h_canal()';
+      // « lancer tache f(x) dans t » : la tâche lancée est la valeur de t ; « recevoir v depuis m » : la valeur reçue.
+      case 'tacheLancee':
+        return this.lancement(v.fonction, v.arguments, v.relances, v.ligne, p);
+      case 'reception':
+        return `h_recevoir(${x(v.canal)})`;
       case 'liste':
         return `h_liste(${v.elements.length}, ${this.tableau('HValeur', v.elements.map(x))})`;
       case 'variable':
@@ -712,29 +726,15 @@ ${tete.join('\n')}${tete.length ? '\n' : ''}  return ${condition};
         else this.refuser('« lancer la commande » n\'existe pas encore dans la cible C.');
         return;
       // Les tâches et les canaux (niveau 5).
-      case 'lancementTache': {
-        if (this.wasm) {
-          // La variable existe quand même : ses lectures plus bas ne font pas d'autre refus.
-          if (a.variable !== undefined && p.trouver(a.variable) === undefined) p.declarer(a.variable);
-          return void this.refuser('« lancer tache » n\'existe pas en WebAssembly, qui n\'a pas de fils d\'exécution : compilez sans --wasm.');
-        }
-        const f = this.fonctions.get(a.fonction);
-        if (!f || f.externe) return void this.refuser(`« lancer tache » lance une fonction écrite dans le fichier ; « ${a.fonction} » n'en est pas une.`);
-        const args = f.parametres.map((_, i) => (a.arguments[i] ? x(a.arguments[i]!) : 'H_RIEN_V'));
-        const lancement = `h_lancer_tache(${chaineC(a.fonction)}, ${a.ligne ?? 0}, ${a.relances}, ${this.enveloppeTache(a.fonction)}, ${args.length}, ${this.tableau('HValeur', args)})`;
-        if (a.variable !== undefined) instruction(`h_changer(${p.trouver(a.variable) ?? p.declarer(a.variable)}, ${lancement});`);
-        else instruction(`(void)${lancement};`);
+      case 'lancementTache':
+        instruction(`(void)${this.lancement(a.fonction, a.arguments, a.relances, a.ligne, p)};`);
         return;
-      }
       case 'finDeTache':
         instruction(`${a.operation === 'attendre' ? 'h_attendre_tache' : 'h_arreter_tache'}(${x(a.tache)});`);
         return;
       case 'canal':
         if (a.operation === 'envoyer') instruction(`h_envoyer(${x(a.canal)}, ${x(a.valeur!)});`);
-        else if (a.operation === 'recevoir') {
-          const canal = x(a.canal);
-          instruction(`h_changer(${p.trouver(a.variable!) ?? p.declarer(a.variable!)}, h_recevoir(${canal}));`);
-        } else instruction(`h_fermer_canal(${x(a.canal)});`);
+        else instruction(`h_fermer_canal(${x(a.canal)});`);
         return;
       case 'quitter':
         instruction(`h_quitter(${x(a.code)});`);

@@ -70,8 +70,8 @@ export interface ContexteJs {
    * « nombre de », « somme de »… ou rendues, elles ne le sont pas.
    */
   enPlace?: Set<string>;
-  /** Dans un programme : les fonctions qui attendent (un canal, une tâche, une durée) ; leurs appels sont attendus. */
-  fonctionsQuiAttendent?: Set<string>;
+  /** Dans une fonction qui attend : la tâche en cours (« tacheHumalis »), passée à chaque attente et à chaque appel qui attend. */
+  tacheCourante?: string;
 }
 
 /** Un texte et ses « {…} » en JavaScript ; `langue` est celle d'une version (« en »). */
@@ -159,13 +159,20 @@ export function expressionJs(valeur: Valeur, contexte: ContexteJs): string {
     case 'appel':
       // « f(x) », f étant une valeur reçue : appelée par son outil, qui dit l'erreur si f n'est pas une fonction.
       if (valeur.valeur) return appelDeValeurJs(valeur.nom, chemin(valeur.nom, contexte), valeur.arguments.map((a) => expressionJs(a, contexte)));
-      if (contexte.fonctionsQuiAttendent?.has(valeur.nom)) return `(await ${nomJs(valeur.nom)}(${valeur.arguments.map((a) => expressionJs(a, contexte)).join(', ')}))`;
+      // Une fonction qui attend : son appel est attendu, avec la tâche en cours en dernier.
+      if (valeur.attend) return `(await ${nomJs(valeur.nom)}(${[...valeur.arguments.map((a) => expressionJs(a, contexte)), ...(contexte.tacheCourante ? [contexte.tacheCourante] : [])].join(', ')}))`;
       return `${nomJs(valeur.nom)}(${valeur.arguments.map((a) => expressionJs(a, contexte)).join(', ')})`;
     case 'fonctionNommee':
       return nomJs(valeur.nom);
-    // « canal » (dans un programme) : une file de valeurs, que les tâches attendent (programme.mjs).
+    // « canal » : une file de valeurs, que les tâches attendent (web/taches.ts).
     case 'canalVide':
       return 'new CanalHumalis()';
+    // « recevoir v depuis m » : la prochaine valeur, attendue.
+    case 'reception':
+      return `(await recevoirCanalHumalis(${expressionJs(valeur.canal, contexte)}, ${contexte.tacheCourante ?? 'undefined'}))`;
+    // « lancer tache f(x) dans t » : les valeurs sont calculées tout de suite, f les reçoit avec sa tâche.
+    case 'tacheLancee':
+      return `lancerTacheHumalis(${JSON.stringify(valeur.fonction)}, ${valeur.ligne}, ${valeur.relances}, ${nomJs(valeur.fonction)}, [${valeur.arguments.map((a) => expressionJs(a, contexte)).join(', ')}])`;
     // Dans un programme (programme.mjs) : ses outils lisent le disque et l'environnement.
     case 'systeme':
       return `${{ fichiers: 'fichiersDuDossierHumalis', existe: 'fichierExisteHumalis', environnement: 'environnementHumalis' }[valeur.operation]}(${expressionJs(valeur.argument, contexte)})`;
@@ -443,6 +450,8 @@ export function evaluer(valeur: Valeur, env: Environnement): unknown {
     case 'fonctionNommee':
       return (...valeurs: unknown[]) => appeler(valeur.nom, valeurs);
     case 'canalVide':
+    case 'reception':
+    case 'tacheLancee':
       return undefined;
     case 'fonctionAnonyme':
       return (...valeurs: unknown[]) => {

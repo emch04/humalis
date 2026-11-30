@@ -125,6 +125,16 @@ export class EcrivainActions {
       case 'repetition': {
         const element = this.x.nouveauNom('Element');
         const nom = nomCs(a.variable);
+        // « pour chaque v dans m », m étant un canal : chaque valeur attendue, jusqu'à « fermer m ».
+        if (a.canal) {
+          e.ligne(`var ${element} = new LectureCanalHumalis(${this.x.expr(a.liste)}, ${this.x.tache ?? 'null'});`);
+          e.ligne(`while (await ${element}.Suivante())`);
+          e.ligne('{');
+          e.indenter(() => e.ligne(`object? ${nom} = ${element}.Valeur;`));
+          this.branche(e, a.corps, { ...c, boucle: true }, [[a.variable, { lire: nom, locale: nom }]]);
+          e.ligne('}');
+          return;
+        }
         // « pour chaque n de 1 a fin » dans une fonction : tous les entiers, sans le plafond de 10 000 des pages.
         const parcours = !this.hote.dansUnePage && a.liste.type === 'intervalle' ? `V.TousLesEntiers(${this.x.expr(a.liste.debut)}, ${this.x.expr(a.liste.fin)})` : `V.L(${this.x.expr(a.liste)})`;
         e.ligne(`foreach (var ${element} in ${parcours})`);
@@ -194,7 +204,19 @@ export class EcrivainActions {
         e.ligne(`return ${this.x.lue(a.valeur)};`);
         return;
       case 'attente':
-        e.ligne(`await Task.Delay(TimeSpan.FromMilliseconds(Math.Max(0, ${this.x.enNombre(a.duree)}) * ${a.millisecondes}));`);
+        // Dans une tâche : « arreter t » interrompt l'attente.
+        if (this.x.tache) e.ligne(`await Taches.Pause(${this.x.enNombre(a.duree)} * ${a.millisecondes}, ${this.x.tache});`);
+        else e.ligne(`await Task.Delay(TimeSpan.FromMilliseconds(Math.Max(0, ${this.x.enNombre(a.duree)}) * ${a.millisecondes}));`);
+        return;
+      // Les tâches et les canaux (niveau 5, Taches.cs).
+      case 'lancementTache':
+        e.ligne(`_ = ${this.x.tacheLancee(a)};`);
+        return;
+      case 'finDeTache':
+        e.ligne(a.operation === 'attendre' ? `await Taches.Attendre(${this.x.expr(a.tache)}, ${this.x.tache ?? 'null'});` : `Taches.Arreter(${this.x.expr(a.tache)});`);
+        return;
+      case 'canal':
+        e.ligne(a.operation === 'envoyer' ? `Taches.Envoyer(${this.x.expr(a.canal)}, ${this.x.expr(a.valeur!)}, ${this.x.tache ?? 'null'});` : `Taches.Fermer(${this.x.expr(a.canal)});`);
         return;
       // « en meme temps : » : une tâche par action ; « Task.WhenAll » attend la dernière (et transmet une erreur).
       case 'enMemeTemps':

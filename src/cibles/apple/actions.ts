@@ -13,6 +13,8 @@ import { plusPrecis, type Expr, type Valeurs } from './valeurs.js';
 
 const TEXTE: TypeValeur = { genre: 'texte' };
 const NOMBRE: TypeValeur = { genre: 'nombre' };
+/** Une valeur souple (ValeurHumalis) : ce que porte un canal. */
+const INCONNU_SWIFT: TypeValeur = { genre: 'inconnu' };
 
 /** Ce que les actions demandent à la page qui les écrit. */
 export interface HotePage {
@@ -154,6 +156,20 @@ export class EcrivainActions {
         e.ligne('}');
         return;
       case 'repetition': {
+        // « pour chaque v dans m », m étant un canal : chaque valeur attendue, jusqu'à « fermer m ».
+        if (a.canal) {
+          const nom = nomSwift(a.variable);
+          const lu = `${nom}Lu`;
+          e.ligne(`while let ${lu} = ${this.v.leve(`await prochaineValeurHumalis(${this.v.canal(a.liste)}, ${this.v.tache ?? 'nil'})`)} {`);
+          const type = a.typeVariable.genre === 'inconnu' ? INCONNU_SWIFT : a.typeVariable;
+          e.indenter(() => {
+            e.ligne(`let ${nom}: ${this.v.types.swift(type, false)} = ${this.v.vers({ code: lu, type: INCONNU_SWIFT, opt: false }, type)}`);
+            this.v.portee.variables.set(a.variable, { code: nom, type, opt: false });
+            this.dansBranche(e, a.corps, { ...c, minuterie: false }, vars);
+          });
+          e.ligne('}');
+          return;
+        }
         // « pour chaque n de 1 a fin » dans une fonction : tous les entiers, sans le plafond de 10 000 des pages.
         const sansPlafond = c.fonction && a.liste.type === 'intervalle' ? `tousLesEntiers(${this.v.nombre(a.liste.debut)}, ${this.v.nombre(a.liste.fin)})` : undefined;
         const liste = sansPlafond ? { code: sansPlafond, type: { genre: 'liste', de: { genre: 'nombre' } } as TypeValeur, opt: false } : this.v.listePresente(a.liste);
@@ -190,6 +206,22 @@ export class EcrivainActions {
         return this.essayer(e, a, c, vars);
       case 'attente':
         e.ligne(`try? await Task.sleep(nanoseconds: UInt64(Swift.max(0, ${this.v.nombre(a.duree)}) * ${a.millisecondes} * 1_000_000))`);
+        // Dans une tâche : « arreter t » l'arrête à la fin de son attente.
+        if (this.v.tache) e.ligne(`try verifierArretHumalis(${this.v.tache})`);
+        return;
+      // Les tâches et les canaux (niveau 5, bibliotheque.swift).
+      case 'lancementTache':
+        e.ligne(`_ = ${this.v.tacheLancee(a)}`);
+        return;
+      case 'finDeTache': {
+        const tache = this.x(a.tache, { genre: 'tache' });
+        if (tache.type.genre !== 'tache') return this.hote.refuser(this.hote.ligne, `« ${a.operation} t » : t n'est pas une tâche connue ici`);
+        e.ligne(a.operation === 'attendre' ? this.v.leve(`await attendreTacheHumalis(${tache.code}, ${this.v.tache ?? 'nil'})`) : `arreterTacheHumalis(${tache.code})`);
+        return;
+      }
+      case 'canal':
+        if (a.operation === 'envoyer') e.ligne(this.v.leve(`envoyerCanalHumalis(${this.v.canal(a.canal)}, ${this.v.vers(this.x(a.valeur!), INCONNU_SWIFT)}, ${this.v.tache ?? 'nil'})`));
+        else e.ligne(`fermerCanalHumalis(${this.v.canal(a.canal)})`);
         return;
       // « en meme temps : » : un groupe de tâches sur l'acteur principal ; la suite attend qu'elles soient toutes finies.
       case 'enMemeTemps': {
@@ -422,11 +454,6 @@ export class EcrivainActions {
         e.ligne(`HumalisNotes.noter(${chaineSwift(lieuNote(a.ligne))}, [${valeurs.join(', ')}])`);
         return;
       }
-      case 'lancementTache':
-      case 'finDeTache':
-      case 'canal':
-        // L'analyse les refuse dans un fichier qui a des pages : ils vivent dans un programme.
-        return this.hote.refuser(this.hote.ligne, '« lancer tache », « attendre t », « envoyer … dans », « recevoir … depuis » et « fermer » s\'écrivent dans un programme (--cible programme)');
       case 'fichier':
       case 'quitter':
         // L'analyse les refuse hors du bloc « programme : », qui n'a pas d'application.

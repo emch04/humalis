@@ -32,10 +32,21 @@ export class Valeurs {
   /** Le numéro de la dernière fonction sans nom : chacune nomme ses valeurs reçues à part. */
   private anonymes = 0;
 
+  /** Dans une fonction qui attend (niveau 5) : la tâche en cours (« tacheHumalis »), passée à chaque attente. */
+  tache: string | undefined;
+
   constructor(
     readonly portee: Portee,
     private readonly refuser: (quoi: string) => void,
   ) {}
+
+  /** « lancer tache f(x) dans t » : les valeurs sont calculées tout de suite ; f les reçoit, avec sa tâche. */
+  tacheLancee(v: { fonction: string; arguments: Valeur[]; relances: number; ligne: number }): string {
+    const calculees = v.arguments.map((a, i) => `val v${i} = ${this.x(a)}; `).join('');
+    // Dans un projet qui lance des tâches, chaque fonction reçoit la tâche en cours en dernier (Fonctions.kt).
+    const args = [...v.arguments.map((_, i) => `v${i}`), 'tache'];
+    return `run { ${calculees}lancerTacheHumalis(${chaineKotlin(v.fonction)}, ${v.ligne}, ${v.relances}) { tache -> ${nomKotlin(v.fonction)}(${args.join(', ')}) } }`;
+  }
 
   /** Une valeur souple. */
   x(v: Valeur): string {
@@ -76,13 +87,18 @@ export class Valeurs {
           this.refuser(`la fonction « ${v.nom} », inconnue ici,`);
           return 'null';
         }
-        return `${nomKotlin(v.nom)}(${v.arguments.map((a) => this.x(a)).join(', ')})`;
+        // Une fonction qui attend (niveau 5) : la tâche en cours en dernier.
+        return `${nomKotlin(v.nom)}(${[...v.arguments.map((a) => this.x(a)), ...(v.attend ? [this.tache ?? 'null'] : [])].join(', ')})`;
       case 'systeme':
         this.refuser('« fichiers du dossier », « le fichier … existe » et « environnement », qui s\'écrivent dans un programme (--cible programme),');
         return 'null';
+      // Les tâches et les canaux (niveau 5, Taches.kt).
       case 'canalVide':
-        this.refuser('« canal », « lancer tache » et leurs suites, qui s\'écrivent dans un programme (--cible programme),');
-        return 'null';
+        return 'CanalHumalis()';
+      case 'reception':
+        return `recevoirCanalHumalis(${this.x(v.canal)}, ${this.tache ?? 'null'})`;
+      case 'tacheLancee':
+        return this.tacheLancee(v);
       // Une fonction passée comme valeur : un FonctionHumalis (Bibliotheque.kt), qui reçoit ses valeurs dans une liste.
       case 'fonctionNommee': {
         const n = this.portee.fonctions.get(v.nom) ?? 0;

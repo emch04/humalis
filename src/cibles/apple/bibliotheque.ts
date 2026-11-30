@@ -729,6 +729,159 @@ func remplacerMotifHumalis(_ motif: String, _ par: String, _ texte: String) -> S
     motifLuHumalis("remplacer le motif", motif).stringByReplacingMatches(in: texte, range: NSRange(texte.startIndex..., in: texte), withTemplate: par)
 }
 
+// ─── Les tâches et les canaux (niveau 5) ───────────────────────────────────
+// Une tâche est une fonction qui travaille à côté, sur l'acteur principal : elle avance chaque fois que les autres
+// attendent. La tâche en cours est passée à chaque fonction qui attend (« tacheHumalis ») : « arreter t » l'arrête à
+// sa prochaine attente, et la réveille si elle attend un canal.
+
+/** « arreter t » : levée dans la tâche à sa prochaine attente ; elle finit sans erreur. */
+struct ArretTacheHumalis: Error {}
+
+@MainActor final class TacheHumalis {
+    let nom: String
+    let ligne: Int
+    var arretee = false
+    var attendue = false
+    var erreur: Error?
+    var reveiller: (() -> Void)?
+    var travail: Task<Void, Error>?
+    init(nom: String, ligne: Int) {
+        self.nom = nom
+        self.ligne = ligne
+    }
+    /** Une tâche déjà finie : la valeur d'une variable de tâche pas encore lancée. */
+    static var finie: TacheHumalis { TacheHumalis(nom: "", ligne: 0) }
+}
+
+/** Toutes les tâches lancées. */
+@MainActor var tachesHumalis: [TacheHumalis] = []
+
+/** Une attente dans une tâche arrêtée l'arrête. */
+@MainActor func verifierArretHumalis(_ tache: TacheHumalis?) throws {
+    if tache?.arretee == true { throw ArretTacheHumalis() }
+}
+
+/** L'erreur d'une tâche que personne n'attend : écrite dans la console, avec sa ligne Humalis. */
+@MainActor func erreurDeTacheHumalis(_ tache: TacheHumalis, _ erreur: Error) {
+    print("Erreur dans la tâche « \(tache.nom) » (lancée ligne \(tache.ligne)) : \(erreur.localizedDescription)")
+}
+
+/** « lancer tache f(x) dans t avec relance 3 fois » : f travaille à côté ; une erreur la relance, au plus « relances » fois. */
+@MainActor func lancerTacheHumalis(_ nom: String, _ ligne: Int, _ relances: Int, _ travail: @escaping @MainActor (TacheHumalis) async throws -> Void) -> TacheHumalis {
+    let tache = TacheHumalis(nom: nom, ligne: ligne)
+    tache.travail = Task { @MainActor in
+        var essai = 0
+        while true {
+            await Task.yield()
+            do {
+                try verifierArretHumalis(tache)
+                try await travail(tache)
+                return
+            } catch is ArretTacheHumalis {
+                return
+            } catch {
+                if tache.arretee { return }
+                if essai >= relances {
+                    tache.erreur = error
+                    if !tache.attendue { erreurDeTacheHumalis(tache, error) }
+                    throw error
+                }
+                essai += 1
+            }
+        }
+    }
+    tachesHumalis.append(tache)
+    return tache
+}
+
+/** « attendre t » : la suite attend que la tâche finisse ; son erreur remonte ici (« essayer » la rattrape). */
+@MainActor func attendreTacheHumalis(_ tache: TacheHumalis, _ courante: TacheHumalis?) async throws {
+    tache.attendue = true
+    try verifierArretHumalis(courante)
+    try await tache.travail?.value
+    try verifierArretHumalis(courante)
+}
+
+/** « arreter t » : la tâche s'arrête à sa prochaine attente (réveillée si elle attend un canal ou une durée). */
+@MainActor func arreterTacheHumalis(_ tache: TacheHumalis) {
+    tache.arretee = true
+    tache.reveiller?()
+    tache.travail?.cancel()
+}
+
+/** Ce que rend l'attente d'un canal : une valeur, la fin (fermé et vide), ou l'arrêt de la tâche. */
+enum LuCanalHumalis {
+    case valeur(ValeurHumalis)
+    case fini
+    case arret
+}
+
+@MainActor final class AttenteCanalHumalis {
+    let suite: CheckedContinuation<LuCanalHumalis, Never>
+    init(_ suite: CheckedContinuation<LuCanalHumalis, Never>) { self.suite = suite }
+}
+
+/** « variable m = canal » : une file de valeurs ; « envoyer » ne fait jamais attendre, « recevoir » attend une valeur. */
+@MainActor final class CanalHumalis {
+    var valeurs: [ValeurHumalis] = []
+    var attentes: [AttenteCanalHumalis] = []
+    var ferme = false
+}
+
+/** « envoyer v dans m ». */
+@MainActor func envoyerCanalHumalis(_ canal: CanalHumalis, _ valeur: ValeurHumalis, _ courante: TacheHumalis?) throws {
+    if canal.ferme { throw ErreurHumalis.refus("« envoyer … dans » : ce canal est fermé, il ne reçoit plus rien.") }
+    try verifierArretHumalis(courante)
+    if canal.attentes.isEmpty {
+        canal.valeurs.append(valeur)
+    } else {
+        canal.attentes.removeFirst().suite.resume(returning: .valeur(valeur))
+    }
+}
+
+/** La prochaine valeur du canal, ou nil quand il est fermé et vide. */
+@MainActor func prochaineValeurHumalis(_ canal: CanalHumalis, _ courante: TacheHumalis?) async throws -> ValeurHumalis? {
+    try verifierArretHumalis(courante)
+    if !canal.valeurs.isEmpty { return canal.valeurs.removeFirst() }
+    if canal.ferme { return nil }
+    let lu: LuCanalHumalis = await withCheckedContinuation { suite in
+        let attente = AttenteCanalHumalis(suite)
+        canal.attentes.append(attente)
+        // « arreter t » pendant que la tâche attend : elle se réveille, et s'arrête.
+        courante?.reveiller = {
+            if let place = canal.attentes.firstIndex(where: { $0 === attente }) {
+                canal.attentes.remove(at: place)
+                attente.suite.resume(returning: .arret)
+            }
+        }
+    }
+    courante?.reveiller = nil
+    switch lu {
+    case .valeur(let v):
+        return v
+    case .fini:
+        return nil
+    case .arret:
+        throw ArretTacheHumalis()
+    }
+}
+
+/** « recevoir v depuis m » : attend une valeur ; une erreur si le canal est fermé et vide. */
+@MainActor func recevoirCanalHumalis(_ canal: CanalHumalis, _ courante: TacheHumalis?) async throws -> ValeurHumalis {
+    guard let v = try await prochaineValeurHumalis(canal, courante) else {
+        throw ErreurHumalis.refus("« recevoir … depuis » : ce canal est fermé et vide, plus rien n'y arrivera.")
+    }
+    return v
+}
+
+/** « fermer m » : plus rien n'y entre ; ceux qui attendent finissent leur « pour chaque ». */
+@MainActor func fermerCanalHumalis(_ canal: CanalHumalis) {
+    canal.ferme = true
+    let attentes = canal.attentes
+    canal.attentes = []
+    for attente in attentes { attente.suite.resume(returning: .fini) }
+}
+
 /** Un échec : un refus (« refuser », le serveur), le réseau, ou une fenêtre fermée par la personne. */
 enum ErreurHumalis: LocalizedError {
     case refus(String)

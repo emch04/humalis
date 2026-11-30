@@ -151,7 +151,7 @@ fun brutHumalis(v: Any?): String = when (v) {
     else -> v.toString()
 }
 
-private fun extraitHumalis(v: Any?): String = brutHumalis(v).let { if (it.codePointCount(0, it.length) > 40) it.substring(0, it.offsetByCodePoints(0, 39)) + "…" else it }
+fun extraitHumalis(v: Any?): String = brutHumalis(v).let { if (it.codePointCount(0, it.length) > 40) it.substring(0, it.offsetByCodePoints(0, 39)) + "…" else it }
 
 /** « decouper t par "," » : les morceaux du texte ; par "" : chaque caractère. */
 fun decouperHumalis(texte: Any?, separateur: Any?): Any? {

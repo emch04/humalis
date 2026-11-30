@@ -1,4 +1,5 @@
 #!/usr/bin/env node
+import { utiliseTaches, REFUS_TACHES_REACT } from './cibles/web/taches.js';
 import { genererProgramme, verifierPourLeProgramme } from './cibles/programme/projet.js';
 import { genererProgrammeC, verifierPourC, bibliothequesC, verifierBibliothequesHorsC, OPTIONS_WASM, LANCER_WASM } from './cibles/c/projet.js';
 import { lireDossiersMedias, mediasLocaux, type InfoMedia } from './ri/medias.js';
@@ -370,6 +371,10 @@ function compile(arguments_: string[]): number | Promise<number> {
       console.error(`Note : ce programme utilise ce que le moteur Humalis ne sait pas encore faire ; il est produit avec React.\n${refusMoteur.map((d) => `  - ${d.message}`).join('\n')}`);
     } else moteur = 'humalis';
   }
+  if (moteur === 'react' && utiliseTaches(application)) {
+    console.error(`Erreur : ${REFUS_TACHES_REACT}`);
+    return 1;
+  }
   if (moteur === 'react') console.error(AVERTISSEMENT_REACT);
   // « --composants » écrit des composants React pour un projet React : le moteur n'a pas de sens ici.
   if (moteur === 'humalis' && composants === undefined) return compileMoteur(application, chemin, sortie, option(arguments_, 'adresse'), option(arguments_, 'diagnostics-port'), option(arguments_, 'lire-serveur'));
@@ -711,6 +716,10 @@ function compileDesktop(application: Application, chemin: string, sortie: string
   // Le moteur Humalis est le défaut : l'application de bureau sans React. « --moteur react » garde React.
   const options = { nom, source: basename(chemin), fichiersStyle, composantsReact, serveur, polices, images, medias, moteur: moteurDemande === 'react' ? ('react' as const) : ('humalis' as const) };
   const surLeMoteur = bureauSurLeMoteur(application, options);
+  if (!surLeMoteur && utiliseTaches(application)) {
+    console.error(`Erreur : ${REFUS_TACHES_REACT}`);
+    return 1;
+  }
   // Les formes spéciales : la limite du Finder, et ce qui demande le moteur Humalis.
   const formesBureau = verifierFormesBureau(application, surLeMoteur);
   if (formesBureau.length > 0) afficherDiagnostics(formesBureau);

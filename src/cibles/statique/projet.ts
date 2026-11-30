@@ -126,6 +126,9 @@ export function genererProjetStatique(application: Application, options: Options
   const modeTheme = modeParDefaut(application.theme);
   const avecEntete = application.disposition !== undefined;
   const adresse = options.adresse ?? application.site?.adresse;
+  // fonctions.js d'abord : chaque page prend dans humalis.js les outils que ces fonctions appellent.
+  const codeDesFonctions = application.fonctions.length > 0 ? genererFonctionsStatique(application.fonctions, site, options.source) : undefined;
+  site.codeDesFonctions = codeDesFonctions;
   const pages = application.ecrans.map((ecran) => ({ ecran, page: genererPageStatique(avecDisposition(ecran, application.disposition), site, options.source) }));
   const serveur = pages.some(({ page }) => page.serveur);
   const session = pages.some(({ page }) => page.session);
@@ -135,7 +138,7 @@ export function genererProjetStatique(application: Application, options: Options
   const formulaires = JSON.stringify([...application.ecrans, ...application.composants].map((e) => e.vue)).match(/"type":"formulaire"|"saisie":/) !== null;
   const blocs = JSON.stringify([...application.ecrans, ...application.composants].map((e) => e.vue)).includes('"type":"bloc"');
   fichiers.set('humalis/styles.css', styles(formulaires, blocs));
-  if (application.fonctions.length > 0) fichiers.set('fonctions.js', genererFonctionsStatique(application.fonctions, site, options.source));
+  if (codeDesFonctions !== undefined) fichiers.set('fonctions.js', codeDesFonctions);
   if (application.composants.length > 0) {
     const fonctions = application.composants.map((c) => genererComposantStatique(c, site));
     fichiers.set(

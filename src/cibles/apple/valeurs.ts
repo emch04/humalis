@@ -178,9 +178,11 @@ export class Types {
         return estFichierChoisi(type) ? 'FichierChoisi' : this.structFiche(type).nom;
       case 'fonction':
         return 'FonctionHumalis';
-      // Les canaux et les tâches vivent dans un programme (--cible programme) : l'analyse les refuse ailleurs.
+      // Les tâches et les canaux (niveau 5, bibliotheque.swift).
       case 'canal':
+        return 'CanalHumalis';
       case 'tache':
+        return 'TacheHumalis';
       case 'inconnu':
         return 'ValeurHumalis';
     }
@@ -200,6 +202,8 @@ export class Types {
       case 'inconnu':
       case 'sorte':
         return '.rien';
+      case 'tache':
+        return 'TacheHumalis.finie';
       default:
         return `${this.swiftSeul(type)}()`;
     }
@@ -242,7 +246,7 @@ export interface Portee {
   /** Le champ de chaque identifiant : sa variable et sa sorte. */
   champs: Map<string, { variable: string; sorte?: 'nombre' | 'case' }>;
   /** Les fonctions écrites en haut du fichier ; `leve` : elle peut lever une erreur (« refuser »), elle est donc « throws ». */
-  fonctions: Map<string, { parametres: { nom: string; type: TypeValeur }[]; retour: TypeValeur; opt: boolean; leve?: boolean }>;
+  fonctions: Map<string, { parametres: { nom: string; type: TypeValeur; ouRien?: true }[]; retour: TypeValeur; opt: boolean; leve?: boolean; attend?: boolean }>;
   /** L'état de requête de chaque variable suivie. */
   etatsRequetes: Set<string>;
   /** Noté par le code qui lit l'environnement (« mouvement est reduit »). */
@@ -262,6 +266,9 @@ export class Valeurs {
    * arrête l'application en disant pourquoi, comme une position hors de la liste.
    */
   peutLever = false;
+
+  /** Dans une fonction qui attend : la tâche en cours (« tacheHumalis »), passée à chaque attente et à chaque appel qui attend. */
+  tache: string | undefined;
   /** Le numéro des valeurs reçues par la dernière fonction écrite ici (« recues3 »). */
   private recues = 0;
 
@@ -374,9 +381,13 @@ export class Valeurs {
       case 'systeme':
         this.refuser('« fichiers du dossier », « le fichier … existe » et « environnement », qui s\'écrivent dans un programme (--cible programme),');
         return { code: 'ValeurHumalis.rien', type: INCONNU, opt: false };
+      // Les tâches et les canaux (niveau 5, bibliotheque.swift).
       case 'canalVide':
-        this.refuser('« canal », « lancer tache » et leurs suites, qui s\'écrivent dans un programme (--cible programme),');
-        return { code: 'ValeurHumalis.rien', type: INCONNU, opt: false };
+        return { code: 'CanalHumalis()', type: { genre: 'canal', de: INCONNU }, opt: false };
+      case 'reception':
+        return { code: this.leve(`await recevoirCanalHumalis(${this.canal(valeur.canal)}, ${this.tache ?? 'nil'})`), type: INCONNU, opt: false };
+      case 'tacheLancee':
+        return { code: this.tacheLancee(valeur), type: { genre: 'tache' }, opt: false };
       case 'fonctionAnonyme':
         return this.fonctionAnonyme(valeur);
       case 'listeAvecFonction':
@@ -691,7 +702,7 @@ export class Valeurs {
   }
 
   /** Un appel qui peut lever une erreur : « try » là où elle est rattrapée ou transmise, « try! » ailleurs. */
-  private leve(code: string): string {
+  leve(code: string): string {
     return this.peutLever ? `(try ${code})` : `(try! ${code})`;
   }
 
@@ -829,8 +840,33 @@ export class Valeurs {
       const parametre = fonction.parametres[i];
       return parametre ? `${nomSwift(parametre.nom)}: ${this.vers(this.expr(a, parametre.type), parametre.type)}` : '';
     });
-    const code = `${nomSwift(valeur.nom)}(${args.filter(Boolean).join(', ')})`;
-    return { code: fonction.leve ? this.leve(code) : code, type: fonction.retour, opt: fonction.opt };
+    // Une fonction qui attend (niveau 5) : son appel est attendu, avec la tâche en cours en dernier.
+    if (valeur.attend) args.push(this.tache ?? 'nil');
+    const appel = `${nomSwift(valeur.nom)}(${args.filter(Boolean).join(', ')})`;
+    const code = valeur.attend ? `await ${appel}` : appel;
+    return { code: fonction.leve || valeur.attend ? this.leve(code) : code, type: fonction.retour, opt: fonction.opt };
+  }
+
+  /** Un canal : la valeur, lue comme un CanalHumalis. */
+  canal(valeur: Valeur): string {
+    const e = this.expr(valeur);
+    if (e.type.genre !== 'canal') this.refuser('un canal attendu à cet endroit, qui n\'en est pas un,');
+    return e.opt ? `${e.code}!` : e.code;
+  }
+
+  /** « lancer tache f(x) dans t » : les valeurs sont calculées tout de suite ; f les reçoit, avec sa tâche. */
+  tacheLancee(valeur: { fonction: string; arguments: Valeur[]; relances: number; ligne: number }): string {
+    const fonction = this.portee.fonctions.get(valeur.fonction);
+    if (!fonction) {
+      this.refuser(`la fonction « ${valeur.fonction} », inconnue ici,`);
+      return 'TacheHumalis.finie';
+    }
+    const calculees = valeur.arguments.map((a, i) => {
+      const parametre = fonction.parametres[i];
+      return parametre ? `let v${i}: ${this.types.swift(parametre.type, parametre.ouRien === true)} = ${this.vers(this.expr(a, parametre.type), parametre.type)}` : '';
+    });
+    const args = [...fonction.parametres.map((p, i) => `${nomSwift(p.nom)}: v${i}`), ...(fonction.attend ? ['tache'] : [])];
+    return `{ () -> TacheHumalis in ${calculees.filter(Boolean).join('; ')}${calculees.length ? '; ' : ''}return lancerTacheHumalis(${chaineSwift(valeur.fonction)}, ${valeur.ligne}, ${valeur.relances}) { tache in _ = try await ${nomSwift(valeur.fonction)}(${args.join(', ')}) } }()`;
   }
 
   private calcul(valeur: Extract<Valeur, { type: 'calcul' }>): Expr {

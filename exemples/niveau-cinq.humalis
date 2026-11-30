@@ -1,4 +1,4 @@
-# Le niveau 5 : les contrats et les matrices.
+# Le niveau 5 : les contrats, les matrices, les unités, les tâches et les canaux.
 #   humalis compile exemples/niveau-cinq.humalis
 
 # « (nombre entre -90 et 90) » : vérifié à la compilation quand il est écrit, et à l'exécution sinon.
@@ -18,6 +18,13 @@ fonction trace_de avec m (liste de listes de nombres) rend nombre :
         changer somme par somme + element i, i de m
         changer i par i + 1
     rendre somme
+
+# Une tâche : elle envoie ses nombres dans un canal, puis le ferme.
+fonction compter avec m et n :
+    pour chaque i de 1 a n :
+        envoyer i * 2 dans m
+        attendre 5 millisecondes
+    fermer m
 
 page "accueil" :
     titre "Niveau 5"
@@ -58,3 +65,12 @@ page "accueil" :
     calcul vitesse = distance / duree
     texte "Vitesse : {vitesse}, soit {vitesse en kilometres par heure} ; trajet : {1,5 kilometres + 300 metres en kilometres}"
     texte "Force : {2 kilogrammes * 3 metres / (1 seconde * 1 seconde)} ; sinus de 30° : {sinus de 30 degres}"
+    variable total = 0
+    texte "Tâche : {total}"
+    bouton "Tâche"
+    quand l'utilisateur clique sur "Tâche" :
+        variable nombres = canal
+        lancer tache compter(nombres, 4) dans t
+        pour chaque v dans nombres :
+            changer total par total + v
+        attendre t

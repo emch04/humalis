@@ -473,6 +473,8 @@ void h_attendre(HValeur millisecondes) {
   moi->ordre = h_ordre_dodo++;
   h_passer(moi);
   h_apres_reveil(moi);
+  /* Une tâche arrêtée pendant qu'elle dormait s'arrête à son réveil. */
+  h_verifier_arret();
 }
 
 static void h_liberer_tache_ou_canal(HObjet *o) {
