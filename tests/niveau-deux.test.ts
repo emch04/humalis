@@ -114,7 +114,9 @@ describe('niveau 2 — le programme en ligne de commande', () => {
 
 describe('niveau 2 — l’analyse', () => {
   it('« attendre » s’écrit dans un événement ou un programme ; le système, dans un programme', () => {
-    expect(erreurs(programme('fonction lente avec n :', '>attendre 1 seconde', '>rendre n', '', 'programme :', '>afficher lente(1)'))[0]).toContain('une fonction calcule une valeur sans attendre');
+    // Dans un fichier à pages, une fonction calcule sans attendre ; dans un programme, elle peut attendre (niveau 5 : elle travaille comme une tâche).
+    expect(erreurs(programme('fonction lente avec n :', '>attendre 1 seconde', '>rendre n', '', 'page "a" :', '>titre "A"', '>texte "{lente(1)}"'))[0]).toContain('une fonction calcule une valeur sans attendre');
+    expect(erreurs(programme('fonction lente avec n :', '>attendre 1 seconde', '>rendre n', '', 'programme :', '>afficher lente(1)'))).toEqual([]);
     expect(erreurs(programme('page "a" :', '>titre "A"', '>calcul p = environnement "PORT"', '>texte p'))[0]).toContain('une page n\'a ni fichiers ni environnement');
     expect(erreurs(programme('programme :', '>lancer la commande "git" avec "status" dans r'))[0]).toContain('attend la liste des arguments');
   });

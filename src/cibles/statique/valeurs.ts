@@ -70,6 +70,8 @@ export interface ContexteJs {
    * « nombre de », « somme de »… ou rendues, elles ne le sont pas.
    */
   enPlace?: Set<string>;
+  /** Dans un programme : les fonctions qui attendent (un canal, une tâche, une durée) ; leurs appels sont attendus. */
+  fonctionsQuiAttendent?: Set<string>;
 }
 
 /** Un texte et ses « {…} » en JavaScript ; `langue` est celle d'une version (« en »). */
@@ -157,9 +159,13 @@ export function expressionJs(valeur: Valeur, contexte: ContexteJs): string {
     case 'appel':
       // « f(x) », f étant une valeur reçue : appelée par son outil, qui dit l'erreur si f n'est pas une fonction.
       if (valeur.valeur) return appelDeValeurJs(valeur.nom, chemin(valeur.nom, contexte), valeur.arguments.map((a) => expressionJs(a, contexte)));
+      if (contexte.fonctionsQuiAttendent?.has(valeur.nom)) return `(await ${nomJs(valeur.nom)}(${valeur.arguments.map((a) => expressionJs(a, contexte)).join(', ')}))`;
       return `${nomJs(valeur.nom)}(${valeur.arguments.map((a) => expressionJs(a, contexte)).join(', ')})`;
     case 'fonctionNommee':
       return nomJs(valeur.nom);
+    // « canal » (dans un programme) : une file de valeurs, que les tâches attendent (programme.mjs).
+    case 'canalVide':
+      return 'new CanalHumalis()';
     // Dans un programme (programme.mjs) : ses outils lisent le disque et l'environnement.
     case 'systeme':
       return `${{ fichiers: 'fichiersDuDossierHumalis', existe: 'fichierExisteHumalis', environnement: 'environnementHumalis' }[valeur.operation]}(${expressionJs(valeur.argument, contexte)})`;
@@ -436,6 +442,8 @@ export function evaluer(valeur: Valeur, env: Environnement): unknown {
     // Une fonction passée comme valeur : calculée comme le ferait le navigateur, avec les valeurs qu'elle reçoit.
     case 'fonctionNommee':
       return (...valeurs: unknown[]) => appeler(valeur.nom, valeurs);
+    case 'canalVide':
+      return undefined;
     case 'fonctionAnonyme':
       return (...valeurs: unknown[]) => {
         const interieur = env.enfant();

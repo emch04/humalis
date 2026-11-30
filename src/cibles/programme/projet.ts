@@ -19,7 +19,7 @@ import { APERCU_NOTE_JS, lieuNote } from '../commun/noter.js';
 import { chaine } from '../web/noms.js';
 
 /** Les actions qu'un programme sait faire aujourd'hui ; les autres (pages, serveur, appareil) sont refusées avec leur ligne. */
-const PERMISES = new Set<Action['type']>(['locale', 'affectation', 'ajout', 'retrait', 'si', 'selon', 'repetition', 'tantQue', 'repeter', 'arreter', 'passer', 'message', 'fichier', 'quitter', 'essayer', 'rendre', 'refus', 'attente', 'enMemeTemps', 'systeme', 'requete', 'note']);
+const PERMISES = new Set<Action['type']>(['lancementTache', 'finDeTache', 'canal', 'locale', 'affectation', 'ajout', 'retrait', 'si', 'selon', 'repetition', 'tantQue', 'repeter', 'arreter', 'passer', 'message', 'fichier', 'quitter', 'essayer', 'rendre', 'refus', 'attente', 'enMemeTemps', 'systeme', 'requete', 'note']);
 
 /** Le nom du programme lui-même, en Humalis (« programme_humalis ») ; dans le code produit, nomJs l'écrit programmeHumalis. */
 const PRINCIPAL = 'programme_humalis';
@@ -154,6 +154,151 @@ function lancerCommandeHumalis(commande, arguments_) {
   return { sortie: fini.stdout ?? '', erreur: fini.stderr ?? '', code: fini.status ?? 1 };
 }
 
+// ─── Les tâches et les canaux (niveau 5) ──────────────────────────────────
+// Une tâche est une fonction qui travaille à côté : elle avance chaque fois que les autres attendent (un canal, une
+// durée, une autre tâche). « arreter t » l'arrête à sa prochaine attente.
+
+/** « arreter t » : levée dans la tâche à sa prochaine attente ; elle finit sans erreur. */
+class ArretTacheHumalis {}
+
+const tacheEnCoursHumalis = new AsyncLocalStorage();
+const tachesHumalis = [];
+
+/** Une attente dans une tâche arrêtée l'arrête. */
+function verifierArretHumalis() {
+  const tache = tacheEnCoursHumalis.getStore();
+  if (tache && tache.arretee) throw new ArretTacheHumalis();
+}
+
+/** « lancer tache f(x) dans t avec relance 3 fois » : f travaille à côté ; une erreur la relance, au plus « relances » fois. */
+function lancerTacheHumalis(nom, ligne, relances, travail) {
+  const tache = { nom, ligne, arretee: false, attendue: false, erreur: undefined, reveiller: undefined };
+  tache.promesse = tacheEnCoursHumalis.run(tache, async () => {
+    for (let essai = 0; ; essai++) {
+      await Promise.resolve();
+      try {
+        verifierArretHumalis();
+        return await travail();
+      } catch (erreur) {
+        if (erreur instanceof ArretTacheHumalis || tache.arretee) return undefined;
+        if (erreur instanceof QuitterHumalis || essai >= relances) {
+          tache.erreur = erreur;
+          throw erreur;
+        }
+      }
+    }
+  });
+  // Une erreur que personne n'attend est dite à la fin du programme (voir plus bas), jamais perdue.
+  tache.promesse.catch(() => {});
+  tachesHumalis.push(tache);
+  return tache;
+}
+
+function tacheLueHumalis(mot, tache) {
+  if (!tache || typeof tache !== 'object' || !tache.promesse) throw new TypeError('« ' + mot + ' » attend une tâche (lancer tache compter(10) dans t) ; ' + extraitHumalis(tache) + " n'en est pas une.");
+  return tache;
+}
+
+/** « attendre t » : la suite attend que la tâche finisse ; son erreur remonte ici (« essayer » la rattrape). */
+async function attendreTacheHumalis(tache) {
+  const t = tacheLueHumalis('attendre', tache);
+  t.attendue = true;
+  verifierArretHumalis();
+  await t.promesse;
+  verifierArretHumalis();
+}
+
+/** « arreter t » : la tâche s'arrête à sa prochaine attente (elle est réveillée si elle attend un canal). */
+function arreterTacheHumalis(tache) {
+  const t = tacheLueHumalis('arreter', tache);
+  t.arretee = true;
+  if (t.reveiller) t.reveiller();
+}
+
+/** « variable m = canal » : une file de valeurs ; « envoyer » ne fait jamais attendre, « recevoir » attend une valeur. */
+class CanalHumalis {
+  constructor() {
+    this.valeurs = [];
+    this.attentes = [];
+    this.ferme = false;
+  }
+  [Symbol.iterator]() {
+    throw new TypeError("« pour chaque … dans » un canal attend chaque valeur : il s'écrit dans le programme, ou dans une fonction lancée avec « lancer tache ».");
+  }
+}
+
+function canalLuHumalis(mot, canal) {
+  if (!(canal instanceof CanalHumalis)) throw new TypeError('« ' + mot + ' » attend un canal (variable m = canal) ; ' + extraitHumalis(canal) + " n'en est pas un.");
+  return canal;
+}
+
+/** « envoyer v dans m ». */
+function envoyerCanalHumalis(canal, valeur) {
+  const c = canalLuHumalis('envoyer … dans', canal);
+  if (c.ferme) throw new Error("« envoyer … dans » : ce canal est fermé, il ne reçoit plus rien.");
+  verifierArretHumalis();
+  const attente = c.attentes.shift();
+  if (attente) attente.recevoir({ valeur });
+  else c.valeurs.push(valeur);
+}
+
+/** La prochaine valeur, ou { fini: true } quand le canal est fermé et vide. */
+function prochaineValeurHumalis(c) {
+  verifierArretHumalis();
+  if (c.valeurs.length) return Promise.resolve({ valeur: c.valeurs.shift() });
+  if (c.ferme) return Promise.resolve({ fini: true });
+  const tache = tacheEnCoursHumalis.getStore();
+  return new Promise((recevoir) => {
+    const attente = { recevoir };
+    c.attentes.push(attente);
+    // « arreter t » pendant que la tâche attend : elle se réveille, et s'arrête.
+    if (tache) tache.reveiller = () => {
+      c.attentes.splice(c.attentes.indexOf(attente), 1);
+      recevoir({ arret: true });
+    };
+  }).then((lu) => {
+    if (tache) tache.reveiller = undefined;
+    if (lu.arret) throw new ArretTacheHumalis();
+    return lu;
+  });
+}
+
+/** « recevoir v depuis m » : attend une valeur ; une erreur si le canal est fermé et vide. */
+async function recevoirCanalHumalis(canal) {
+  const lu = await prochaineValeurHumalis(canalLuHumalis('recevoir … depuis', canal));
+  if (lu.fini) throw new Error("« recevoir … depuis » : ce canal est fermé et vide, plus rien n'y arrivera.");
+  return lu.valeur;
+}
+
+/** « pour chaque v dans m » : chaque valeur, jusqu'à ce que le canal soit fermé et vide. */
+async function* valeursDuCanalHumalis(canal) {
+  if (!(canal instanceof CanalHumalis)) {
+    yield* canal;
+    return;
+  }
+  for (;;) {
+    const lu = await prochaineValeurHumalis(canal);
+    if (lu.fini) return;
+    yield lu.valeur;
+  }
+}
+
+/** « fermer m » : plus rien n'y entre ; ceux qui attendent finissent leur « pour chaque ». */
+function fermerCanalHumalis(canal) {
+  const c = canalLuHumalis('fermer', canal);
+  c.ferme = true;
+  for (const attente of c.attentes.splice(0)) attente.recevoir({ fini: true });
+}
+
+/** À la fin du programme : l'erreur d'une tâche que personne n'a attendue est dite, et le programme échoue. */
+process.on('exit', () => {
+  for (const tache of tachesHumalis) {
+    if (tache.erreur === undefined || tache.attendue || tache.erreur instanceof QuitterHumalis) continue;
+    process.stderr.write('Erreur dans la tâche « ' + tache.nom + ' » (lancée ligne ' + tache.ligne + ') : ' + raisonHumalis(tache.erreur) + '\\n');
+    process.exitCode = 1;
+  }
+});
+
 /** « quitter avec le code n » : levée, puis rattrapée en bas du programme, qui s'arrête après avoir tout écrit. */
 class QuitterHumalis {
   constructor(code) {
@@ -213,6 +358,18 @@ class GenerateurProgramme extends GenerateurPage {
     return this.contexte;
   }
 
+  /** Les fonctions qui attendent : leurs appels sont écrits « await f(…) ». */
+  fonctionsQuiAttendent(noms: Set<string>): void {
+    this.contexte.fonctionsQuiAttendent = noms;
+  }
+
+  /** « recevoir v depuis m », « lancer tache … dans t » : la variable est déclarée la première fois (« let »). */
+  private declaree(nom: string, locales: Set<string>): string {
+    if (locales.has(nom)) return nomJs(nom);
+    locales.add(nom);
+    return `let ${nomJs(nom)}`;
+  }
+
   /** Une requête lève son erreur elle-même : « essayer » est un « try » ordinaire. */
   protected override requetesDirectes = true;
 
@@ -246,6 +403,24 @@ class GenerateurProgramme extends GenerateurPage {
           e.repere(action.ligne);
           e.ligne(`throw new QuitterHumalis(Math.trunc(Number(${x(action.code)})));`);
           break;
+        // Les tâches et les canaux (niveau 5).
+        case 'lancementTache': {
+          e.repere(action.ligne);
+          const appel = `${nomJs(action.fonction)}(${action.arguments.map(x).join(', ')})`;
+          const lancement = `lancerTacheHumalis(${chaine(action.fonction)}, ${action.ligne ?? 0}, ${action.relances}, async () => ${appel})`;
+          e.ligne(action.variable !== undefined ? `${this.declaree(action.variable, locales)} = ${lancement};` : `${lancement};`);
+          break;
+        }
+        case 'finDeTache':
+          e.repere(action.ligne);
+          e.ligne(action.operation === 'attendre' ? `await attendreTacheHumalis(${x(action.tache)});` : `arreterTacheHumalis(${x(action.tache)});`);
+          break;
+        case 'canal':
+          e.repere(action.ligne);
+          if (action.operation === 'envoyer') e.ligne(`envoyerCanalHumalis(${x(action.canal)}, ${x(action.valeur!)});`);
+          else if (action.operation === 'recevoir') e.ligne(`${this.declaree(action.variable!, locales)} = await recevoirCanalHumalis(${x(action.canal)});`);
+          else e.ligne(`fermerCanalHumalis(${x(action.canal)});`);
+          break;
         // « envoyer requete vers "https://…" » : fetch, la réponse dans la variable ; une erreur arrête (ou « essayer »).
         case 'requete': {
           e.repere(action.ligne);
@@ -275,12 +450,19 @@ class GenerateurProgramme extends GenerateurPage {
 /** Retire l'indentation des outils de humalis.js (écrits pour une fonction englobante). */
 const sansRetrait = (code: string) => code.replace(/^ {2}/gm, '');
 
+/** Les fonctions du fichier ; celles qui attendent (un canal, une tâche, une durée) sont « async », et leurs appels attendus. */
+function fonctionsDuProgramme(application: Application, generateur: GenerateurProgramme): string {
+  const attendent = new Set(application.fonctions.filter((f) => f.attend).map((f) => f.nom));
+  generateur.fonctionsQuiAttendent(attendent);
+  return application.fonctions.map((f) => (attendent.has(f.nom) ? generateur.fonctionGlobale(f).replace(/^((?:\s*\/\/[^\n]*\n)*\s*)function /, '$1async function ') : generateur.fonctionGlobale(f))).join('\n');
+}
+
 export function genererProgramme(application: Application, options: { nom: string; source: string }): Map<string, string> {
   const programme = application.programme!;
   const vide: ComposantHumalis = { nom: 'programme', etat: [], calculs: [], vue: [], gestionnaires: [], parametres: [], ligne: 0 };
   const site: ContexteSite = { partages: [], cle: `humalis:${options.nom}`, fichiers: new Map(), composants: new Map() };
   const generateur = new GenerateurProgramme(vide, site, '', []);
-  const fonctions = application.fonctions.map((f) => generateur.fonctionGlobale(f)).join('\n');
+  const fonctions = fonctionsDuProgramme(application, generateur);
   const principal: FonctionRI = { nom: PRINCIPAL, parametres: [], retour: { genre: 'inconnu' }, corps: programme.corps, ligne: programme.ligne };
   const { declarees, lues } = lectures(programme.corps);
   const enTete = [
@@ -295,6 +477,7 @@ export function genererProgramme(application: Application, options: { nom: strin
 // Lancez-le avec : node programme.mjs (puis ses arguments). Il ne dépend que de Node.
 import { readFileSync, writeFileSync, appendFileSync, readdirSync, existsSync, mkdirSync, unlinkSync } from 'node:fs';
 import { spawnSync } from 'node:child_process';
+import { AsyncLocalStorage } from 'node:async_hooks';
 
 ${sansRetrait(FORMAT_JS)}${sansRetrait(TAILLE_JS)}${sansRetrait(DATES_JS)}${sansRetrait(FORMES_TEXTE_JS)}
 ${sansRetrait(LISTES_JS)}${sansRetrait(GENERALISTE_JS)}${PROGRAMME_JS}
@@ -306,9 +489,17 @@ ${fonctions}
 
 ${corps}
 
-try {
-  await ${nomJs(PRINCIPAL)}();
-} catch (erreur) {
+// Le programme attend encore quand plus rien ne peut arriver (un canal vide que personne ne remplit) : il le dit.
+let programmeFiniHumalis = false;
+process.on('exit', () => {
+  if (programmeFiniHumalis) return;
+  process.stderr.write("Erreur : le programme attend encore, et plus rien ne peut arriver (un canal vide que personne ne remplit, une tâche qui ne finit pas). Fermez le canal avec « fermer », ou envoyez-y ce qui est attendu.\\n");
+  process.exitCode = 1;
+});
+${nomJs(PRINCIPAL)}().then(() => {
+  programmeFiniHumalis = true;
+}, async (erreur) => {
+  programmeFiniHumalis = true;
   if (erreur instanceof QuitterHumalis) {
     process.exitCode = erreur.code;
   } else {
@@ -316,7 +507,7 @@ try {
     console.error(\`Erreur\${ligne ? \`, ligne \${ligne}\` : ''} : \${raisonHumalis(erreur)}\`);
     process.exitCode = 1;
   }
-}
+});
 `;
   const lisezmoi = `# ${options.nom}
 
@@ -346,7 +537,7 @@ export function genererEssais(application: Application, options: { nom: string; 
   const vide: ComposantHumalis = { nom: 'essais', etat: [], calculs: [], vue: [], gestionnaires: [], parametres: [], ligne: 0 };
   const site: ContexteSite = { partages: [], cle: `humalis:${options.nom}`, fichiers: new Map(), composants: new Map() };
   const generateur = new GenerateurProgramme(vide, site, '', []);
-  const fonctions = application.fonctions.map((f) => generateur.fonctionGlobale(f)).join('\n');
+  const fonctions = fonctionsDuProgramme(application, generateur);
   const x = (v: Parameters<typeof expressionJs>[0]) => expressionJs(v, generateur.contexteDesEssais());
   const verifications = (application.essais ?? []).flatMap((essai) =>
     essai.verifications.map((v) => `verifierHumalis(${JSON.stringify(essai.nom)}, ${v.ligne}, () => ${x(v.valeur)}, ${v.attendu ? `() => ${x(v.attendu)}` : 'undefined'}, ${v.refus !== undefined ? JSON.stringify(v.refus) : 'undefined'});`),
@@ -354,6 +545,7 @@ export function genererEssais(application: Application, options: { nom: string; 
   return `// Produit par Humalis depuis ${options.source} : les essais de fonctions (humalis tester).
 import { readFileSync, writeFileSync, appendFileSync, readdirSync, existsSync, mkdirSync, unlinkSync } from 'node:fs';
 import { spawnSync } from 'node:child_process';
+import { AsyncLocalStorage } from 'node:async_hooks';
 
 ${sansRetrait(FORMAT_JS)}${sansRetrait(TAILLE_JS)}${sansRetrait(DATES_JS)}${sansRetrait(FORMES_TEXTE_JS)}
 ${sansRetrait(LISTES_JS)}${sansRetrait(GENERALISTE_JS)}${PROGRAMME_JS}

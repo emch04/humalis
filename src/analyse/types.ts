@@ -10,6 +10,10 @@ export type TypeValeur =
   /** `entier` : « nombre entier » (un nombre sans virgule, connu à la compilation ou vérifié à l'exécution). */
   | { genre: 'nombre'; entier?: true; bornes?: { min: number; max: number }; unite?: Dimension }
   | { genre: 'booleen' }
+  /** « canal » : des valeurs passent d'une tâche à l'autre ; `de` est la sorte de ce qu'on y envoie. */
+  | { genre: 'canal'; de: TypeValeur }
+  /** « lancer tache f(x) dans t » : la tâche, qu'on attend ou qu'on arrête. */
+  | { genre: 'tache' }
   /** `ensemble` : « ensemble vide », « ensemble de [1, 2] » ; une liste où chaque valeur n'est qu'une fois. */
   | { genre: 'liste'; de: TypeValeur; ensemble?: true }
   /** Une sorte libre d'une fonction : « (liste de quelque chose) rend la meme chose ». Va avec tout. */
@@ -73,6 +77,10 @@ export function decrireType(type: TypeValeur): string {
       return `une valeur de n'importe quelle sorte (${type.nom})`;
     case 'booleen':
       return 'un booléen (vrai ou faux)';
+    case 'canal':
+      return 'un canal';
+    case 'tache':
+      return 'une tâche';
     case 'liste':
       return type.ensemble ? 'un ensemble' : 'une liste';
     case 'donnee':

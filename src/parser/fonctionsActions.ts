@@ -53,13 +53,28 @@ function renommer<T>(valeur: T, noms: Map<string, string>): T {
   return copie(valeur) as T;
 }
 
+/** Les fonctions lancées en tâche (« lancer tache f(x) »), où qu'elles le soient. */
+export function nomsLances(noeud: unknown, noms = new Set<string>()): Set<string> {
+  if (Array.isArray(noeud)) {
+    for (const n of noeud) nomsLances(n, noms);
+    return noms;
+  }
+  if (!noeud || typeof noeud !== 'object') return noms;
+  const objet = noeud as { type?: string; appel?: { nom?: string } };
+  if (objet.type === 'LancementTache' && objet.appel?.nom) noms.add(objet.appel.nom);
+  for (const valeur of Object.values(objet)) if (valeur && typeof valeur === 'object') nomsLances(valeur, noms);
+  return noms;
+}
+
 /**
  * Déplie les appels de fonctions d'actions dans tout le programme, et retire
  * ces fonctions de la liste des fonctions de calcul. Rend leurs noms, pour
  * que l'analyse explique un appel employé comme une valeur.
  */
 export function deplierFonctionsActions(programme: Programme): string[] {
-  const enHaut = new Map(programme.fonctions.filter((f) => !contientRendre(f.corps)).map((f) => [f.nom, f]));
+  // « lancer tache f(x) » : f travaille à côté, dans sa propre fonction ; elle n'est jamais dépliée.
+  const lancees = nomsLances([programme.programme?.corps ?? [], ...programme.fonctions.map((f) => f.corps)]);
+  const enHaut = new Map(programme.fonctions.filter((f) => !contientRendre(f.corps) && !lancees.has(f.nom)).map((f) => [f.nom, f]));
   programme.fonctions = programme.fonctions.filter((f) => !enHaut.has(f.nom));
   programme.definitionsActions = [...enHaut.values()];
   const noms = new Set(enHaut.keys());

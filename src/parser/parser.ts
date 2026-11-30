@@ -35,6 +35,7 @@ import type {
   Programme,
   OperationGeneralisteNom,
   OperationFichier,
+  OperationCanal,
   DroitService,
   Apercu,
   Test,
@@ -2516,6 +2517,57 @@ export function analyserInstruction(flux: FluxTokens): Instruction {
     flux.avancer();
     return { type: 'OperationFichier', operation: 'ecrire', chemin: analyserExpression(flux), valeur, ligne: debut.ligne };
   }
+  // Les tâches et les canaux (niveau 5) : « lancer tache f(x) dans t avec relance 3 fois ».
+  if (estLeMot(flux.actuel(), 'lancer') && estLeMot(flux.regarder(1), 'tache')) {
+    const debut = flux.avancer();
+    flux.avancer();
+    // L'appel : un nom, puis ses valeurs entre parenthèses (« avec relance » qui suit n'est pas une fiche).
+    const exemple = '« lancer tache » est suivi de l\'appel d\'une fonction : lancer tache compter(10) dans t.';
+    const nomFonction = flux.actuel();
+    if ((nomFonction.type !== 'IDENTIFIANT' && nomFonction.type !== 'MOT_CLE') || !(flux.regarder(1).type === 'PONCTUATION' && flux.regarder(1).valeur === '(')) throw new ErreurSyntaxique(exemple, debut.ligne);
+    flux.avancer();
+    flux.avancer();
+    const valeurs: Expression[] = [];
+    while (!flux.accepter('PONCTUATION', ')')) {
+      if (valeurs.length && !flux.accepter('PONCTUATION', ',')) throw new ErreurSyntaxique(exemple, debut.ligne);
+      valeurs.push(analyserExpression(flux));
+    }
+    const appel: Extract<Expression, { type: 'Appel' }> = { type: 'Appel', nom: nomFonction.valeur, arguments: valeurs, ligne: nomFonction.ligne };
+    let variable: string | undefined;
+    let relances = 0;
+    // « dans t » et « avec relance 3 fois », dans un ordre ou dans l'autre.
+    for (let tour = 0; tour < 2; tour++) {
+      if (variable === undefined && flux.accepter('MOT_CLE', 'dans')) variable = flux.attendreNom('le nom de la tâche (lancer tache compter(10) dans t)').nom;
+      else if (!relances && estLeMot(flux.actuel(), 'avec') && estLeMot(flux.regarder(1), 'relance')) {
+        flux.avancer();
+        flux.avancer();
+        const nombre = flux.actuel();
+        if (nombre.type !== 'NOMBRE' || !estLeMot(flux.regarder(1), 'fois') || !Number.isInteger(Number(nombre.valeur)) || Number(nombre.valeur) < 1) {
+          throw new ErreurSyntaxique('on écrit : avec relance 3 fois (un nombre entier, au moins 1).', debut.ligne);
+        }
+        relances = Number(flux.avancer().valeur);
+        flux.avancer();
+      }
+    }
+    return { type: 'LancementTache', appel, ...(variable ? { variable } : {}), relances, ligne: debut.ligne };
+  }
+  // « attendre t », « arreter t » : t est une tâche lancée (« attendre 2 secondes » est une durée, « arreter » seul sort d'une boucle).
+  if ((estLeMot(flux.actuel(), 'attendre') || estLeMot(flux.actuel(), 'arreter')) && !estUneDuree(flux, 1) && (flux.regarder(1).type === 'IDENTIFIANT' || (flux.regarder(1).type === 'MOT_CLE' && !flux.regarder(1).reserve)) && finDeLigne(flux.regarder(2))) {
+    const debut = flux.avancer();
+    const tache = analyserFacteurSeul(flux);
+    return { type: 'FinDeTache', operation: estLeMot(debut, 'attendre') ? 'attendre' : 'arreter', tache, ligne: debut.ligne };
+  }
+  // « recevoir v depuis m », « fermer m ».
+  if (estLeMot(flux.actuel(), 'recevoir') && estLeMot(flux.regarder(2), 'depuis')) {
+    const debut = flux.avancer();
+    const { nom } = flux.attendreNom('le nom de la variable qui reçoit (recevoir v depuis m)');
+    flux.avancer();
+    return { type: 'OperationCanal', operation: 'recevoir', variable: nom, canal: analyserFacteurSeul(flux), ligne: debut.ligne };
+  }
+  if (estLeMot(flux.actuel(), 'fermer') && (flux.regarder(1).type === 'IDENTIFIANT' || (flux.regarder(1).type === 'MOT_CLE' && !flux.regarder(1).reserve)) && finDeLigne(flux.regarder(2))) {
+    const debut = flux.avancer();
+    return { type: 'OperationCanal', operation: 'fermer', canal: analyserFacteurSeul(flux), ligne: debut.ligne };
+  }
   // « attendre 2 secondes » : la suite attend.
   if (estLeMot(flux.actuel(), 'attendre') && estUneDuree(flux, 1)) {
     const debut = flux.avancer();
@@ -3070,7 +3122,7 @@ function estAction(flux: FluxTokens): boolean {
 
 function analyserAction(
   flux: FluxTokens,
-): Action | Affectation | ModificationListe | Requete | EnvoiFichier | OperationFichier {
+): Action | Affectation | ModificationListe | Requete | EnvoiFichier | OperationFichier | OperationCanal {
   const debut = flux.avancer();
 
   // « ajouter nom à panier » : « à » et « de » sont des mots de liaison
@@ -3151,6 +3203,21 @@ function analyserAction(
   if (debut.valeur === 'envoyer') {
     // « envoyer fichier photo vers … » ; sinon « envoyer requete vers … ».
     if (estEnvoiFichier(flux)) return analyserEnvoiFichier(flux, debut.ligne, analyserExpression);
+    // « envoyer v dans m » : une valeur dans un canal (niveau 5).
+    if (!estLeMot(flux.actuel(), 'requete') && commenceUneValeurOuParenthese(flux.actuel())) {
+      const marque = flux.marque();
+      try {
+        const valeur = analyserExpression(flux);
+        if (flux.accepter('MOT_CLE', 'dans') && commenceUneValeurOuParenthese(flux.actuel())) {
+          const canal = analyserFacteurSeul(flux);
+          const fin = flux.actuel();
+          if (fin.type === 'FIN_LIGNE' || fin.type === 'FIN_FICHIER' || fin.type === 'DEDENT') return { type: 'OperationCanal', operation: 'envoyer', valeur, canal, ligne: debut.ligne };
+        }
+      } catch (erreur) {
+        if (!(erreur instanceof ErreurSyntaxique)) throw erreur;
+      }
+      flux.revenir(marque);
+    }
     return analyserRequete(flux, debut.ligne);
   }
 
@@ -4515,6 +4582,11 @@ function analyserValeur(flux: FluxTokens): Expression {
   if (token.type === 'NOMBRE') {
     flux.avancer();
     return mesureOuNombre(flux, Number(token.valeur), token.ligne);
+  }
+  // « variable m = canal » : un canal vide (niveau 5), seul en fin de ligne.
+  if (estLeMot(token, 'canal') && ['FIN_LIGNE', 'FIN_FICHIER', 'DEDENT'].includes(flux.regarder(1).type)) {
+    flux.avancer();
+    return { type: 'CanalVide', ligne: token.ligne };
   }
 
   if (flux.verifier('MOT_CLE', 'vrai') || flux.verifier('MOT_CLE', 'faux')) {

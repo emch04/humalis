@@ -2291,6 +2291,82 @@ finit par deux-points ouvre un bloc, fermé par une ligne vide. Comme chaque ent
 précédentes, ce qui agit hors du programme (écrire un fichier, lancer une commande, envoyer une
 requête) s'essaie dans un fichier, avec `humalis lancer`. `quitter` ferme l'invite.
 
+### Les contrats : « entre » et « exige que »
+
+Un nombre reçu ou rendu peut porter ses bornes : `(nombre entre -90 et 90)`,
+`rend nombre entre 0 et 100`. Un nombre écrit tel quel hors des bornes est refusé à la
+compilation ; sinon, il est vérifié à l'exécution, et l'erreur dit les bornes.
+`exige que compte est plus grand que 0` refuse la suite quand la condition n'est pas tenue, avec
+un message qui la redit ; `essayer … si erreur` le rattrape.
+
+```humalis
+fonction moyenne avec total et compte (nombre entre 1 et 1000) rend nombre :
+    exige que total est plus grand que 0
+    rendre total / compte
+```
+
+### Les matrices
+
+Une matrice est une liste de lignes de nombres, toutes de même longueur :
+`matrice [[1, 2], [3, 4]]`. Une forme fausse écrite telle quelle est refusée à la compilation ;
+sinon, l'erreur arrive à l'exécution et dit pourquoi.
+
+| Phrase | Rend |
+|---|---|
+| `m + n`, `m - n` | la somme, la différence (deux matrices de même taille) |
+| `2 * m` | chaque nombre multiplié par 2 |
+| `m fois n` | le produit de deux matrices |
+| `transposee de m` | les lignes deviennent les colonnes |
+| `determinant de m` | le déterminant (exact quand les nombres sont entiers) |
+| `matrice inverse de m` | l'inverse ; une matrice sans inverse est une erreur qui le dit |
+| `identite de 3` | des 1 sur la diagonale, des 0 ailleurs |
+| `element 1, 2 de m` | la ligne 1, colonne 2 |
+| `produit scalaire de u et v` | la somme des produits deux à deux de deux listes de nombres |
+
+### Les unités de mesure
+
+Un nombre suivi de son unité est une mesure : `100 metres`, `1,5 kilogramme`, `30 degres`. Le
+compilateur suit les unités : `distance / duree` est une vitesse en m/s, additionner ou comparer des
+mètres et des secondes est une erreur, et à côté d'une mesure un nombre écrit dit son unité
+(`d + 5 metres`). `{d}` s'affiche avec son unité ; `{d en kilometres}` et
+`{v en kilometres par heure}` convertissent. Les unités : metres, kilometres, centimetres,
+millimetres, grammes, kilogrammes, secondes, minutes, heures, degres, radians, volts, amperes,
+watts, newtons. À l'exécution, une mesure est un simple nombre, rangé dans l'unité de base.
+
+```humalis
+programme :
+    variable distance = 100 metres
+    variable duree = 20 secondes
+    variable vitesse = distance / duree
+    afficher "{vitesse}, soit {vitesse en kilometres par heure}"
+```
+
+### Les tâches et les canaux
+
+Dans un programme, `lancer tache f(x) dans t` fait travailler `f` à côté : la suite continue.
+`attendre t` attend qu'elle finisse (son erreur remonte là, `essayer` la rattrape) et `arreter t`
+l'arrête à sa prochaine attente. `avec relance 3 fois` la relance après une erreur. L'erreur d'une
+tâche que personne n'attend est dite à la fin du programme.
+
+Un canal passe des valeurs d'une tâche à l'autre : `variable m = canal`, `envoyer v dans m`,
+`recevoir v depuis m`, `fermer m`. `pour chaque v dans m` reçoit chaque valeur jusqu'à ce que le
+canal soit fermé. Une fonction qui attend (un canal, une tâche, une durée) se lance en tâche ou
+s'appelle depuis le programme. Un programme qui attend ce qui n'arrivera jamais le dit.
+
+```humalis
+fonction compter avec m et n :
+    pour chaque i de 1 a n :
+        envoyer i dans m
+    fermer m
+
+programme :
+    variable m = canal
+    lancer tache compter(m, 3) dans t
+    pour chaque v dans m :
+        afficher v
+    attendre t
+```
+
 ---
 
 ## 14. Les événements

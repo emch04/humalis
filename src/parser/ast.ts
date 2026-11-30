@@ -189,6 +189,41 @@ export interface Attente {
   ligne: number;
 }
 
+/**
+ * Les tâches et les canaux (niveau 5), dans un programme. « lancer tache f(x) dans t » : f travaille à côté, la suite
+ * continue ; « avec relance 3 fois » la relance si elle échoue.
+ */
+export interface LancementTache {
+  type: 'LancementTache';
+  /** L'appel de la fonction lancée : « f(x) ». */
+  appel: Extract<Expression, { type: 'Appel' }>;
+  /** « dans t » : la variable qui garde la tâche (pour « attendre t » ou « arreter t »). */
+  variable?: string;
+  /** « avec relance 3 fois » : combien de fois elle est relancée après une erreur. */
+  relances: number;
+  ligne: number;
+}
+
+/** « attendre t » : la suite attend que la tâche finisse ; son erreur remonte ici. « arreter t » l'arrête. */
+export interface FinDeTache {
+  type: 'FinDeTache';
+  operation: 'attendre' | 'arreter';
+  tache: Expression;
+  ligne: number;
+}
+
+/** « envoyer v dans m », « recevoir v depuis m », « fermer m » : un canal passe des valeurs d'une tâche à l'autre. */
+export interface OperationCanal {
+  type: 'OperationCanal';
+  operation: 'envoyer' | 'recevoir' | 'fermer';
+  canal: Expression;
+  /** « envoyer v dans m » : la valeur envoyée. */
+  valeur?: Expression;
+  /** « recevoir v depuis m » : la variable qui reçoit (déclarée si elle ne l'est pas). */
+  variable?: string;
+  ligne: number;
+}
+
 /** « en meme temps : » puis des lignes, lancées ensemble ; la suite attend qu'elles soient toutes finies. */
 export interface EnMemeTemps {
   type: 'EnMemeTemps';
@@ -816,6 +851,9 @@ export type Instruction =
   | Quitter
   | Refus
   | Attente
+  | LancementTache
+  | FinDeTache
+  | OperationCanal
   | EnMemeTemps
   | ActionSysteme
   | Requete
@@ -1845,6 +1883,7 @@ export type Expression =
   | LitteralChaine
   | LitteralNombre
   | LitteralMesure
+  | CanalVide
   | LitteralBooleen
   | LitteralListe
   | ReferenceVariable
@@ -2265,6 +2304,12 @@ export interface Traductions {
 export interface LitteralNombre {
   type: 'Nombre';
   valeur: number;
+  ligne: number;
+}
+
+/** « variable m = canal » : un canal vide, où des tâches envoient et reçoivent des valeurs (niveau 5). */
+export interface CanalVide {
+  type: 'CanalVide';
   ligne: number;
 }
 

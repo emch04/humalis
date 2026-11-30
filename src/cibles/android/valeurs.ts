@@ -80,6 +80,9 @@ export class Valeurs {
       case 'systeme':
         this.refuser('« fichiers du dossier », « le fichier … existe » et « environnement », qui s\'écrivent dans un programme (--cible programme),');
         return 'null';
+      case 'canalVide':
+        this.refuser('« canal », « lancer tache » et leurs suites, qui s\'écrivent dans un programme (--cible programme),');
+        return 'null';
       // Une fonction passée comme valeur : un FonctionHumalis (Bibliotheque.kt), qui reçoit ses valeurs dans une liste.
       case 'fonctionNommee': {
         const n = this.portee.fonctions.get(v.nom) ?? 0;

@@ -48,6 +48,9 @@ export function typeTS(type: TypeValeur): string {
     // Une fonction passée comme valeur : elle reçoit et rend des valeurs que TypeScript ne peut pas toujours connaître.
     case 'fonction':
       return '((...valeurs: any[]) => any)';
+    // Les canaux et les tâches vivent dans un programme : l'analyse les refuse ailleurs.
+    case 'canal':
+    case 'tache':
     case 'inconnu':
       return 'any';
   }
@@ -107,6 +110,8 @@ export function typeDe(valeur: Valeur, contexte: Contexte): TypeValeur {
       return { genre: 'nombre' };
     case 'fonctionNommee':
       return { genre: 'fonction', retour: { genre: 'inconnu' } };
+    case 'canalVide':
+      return { genre: 'canal', de: { genre: 'inconnu' } };
     case 'systeme':
       return valeur.operation === 'fichiers' ? { genre: 'liste', de: { genre: 'texte' } } : valeur.operation === 'existe' ? { genre: 'booleen' } : { genre: 'texte' };
     case 'fonctionAnonyme':
@@ -196,6 +201,7 @@ export function expression(valeur: Valeur, contexte: Contexte): string {
       return camel(valeur.nom);
     // L'analyse les garde au programme en ligne de commande : une page React ne les écrit jamais.
     case 'systeme':
+    case 'canalVide':
       return 'undefined';
     // « (n donne n * 2) » : chaque valeur reçue a son type TypeScript (le projet est en « strict »).
     case 'fonctionAnonyme': {

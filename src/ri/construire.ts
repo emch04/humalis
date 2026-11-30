@@ -211,6 +211,7 @@ export function construireRepresentation(
       parametres: definition.parametres.map((p, i) => ({ nom: p.nom, type: types?.[i] ?? typeParametre(appels.map((a) => a[i])), ...(p.type?.ouRien ? { ouRien: true as const } : {}) })),
       retour,
       ...(definition.retour?.ouRien ? { retourOuRien: true as const } : {}),
+      ...(analyse.fonctionsQuiAttendent.has(definition.nom) ? { attend: true as const } : {}),
       corps: new Construction(
         { type: 'Page', nom: `fonction ${definition.nom}`, parametres: [], corps: [], ligne: definition.ligne },
         analyse,
@@ -880,6 +881,15 @@ class Construction {
         case 'Attente':
           actions.push({ type: 'attente', duree: this.valeur(instruction.duree), millisecondes: instruction.unite });
           break;
+        case 'LancementTache':
+          actions.push({ type: 'lancementTache', fonction: instruction.appel.nom, arguments: instruction.appel.arguments.map((a) => this.valeur(a)), ...(instruction.variable ? { variable: instruction.variable } : {}), relances: instruction.relances });
+          break;
+        case 'FinDeTache':
+          actions.push({ type: 'finDeTache', operation: instruction.operation, tache: this.valeur(instruction.tache) });
+          break;
+        case 'OperationCanal':
+          actions.push({ type: 'canal', operation: instruction.operation, canal: this.valeur(instruction.canal), ...(instruction.valeur ? { valeur: this.valeur(instruction.valeur) } : {}), ...(instruction.variable ? { variable: instruction.variable } : {}) });
+          break;
         case 'EnMemeTemps':
           actions.push({ type: 'enMemeTemps', corps: this.actionsDe(instruction.corps) });
           break;
@@ -1114,6 +1124,7 @@ class Construction {
             typeVariable: this.analyse.types.get(instruction) ?? INCONNU,
             liste: this.valeur(instruction.liste),
             corps: this.actions(instruction.corps),
+            ...(this.analyse.bouclesDeCanal.has(instruction) ? { canal: true as const } : {}),
           });
           break;
 
@@ -1462,6 +1473,8 @@ function traduireValeur(expression: Expression, analyse: ResultatAnalyse): Valeu
     case 'Nombre':
       return { type: 'nombre', valeur: expression.valeur };
     // « 3 kilometres » : rangé dans l'unité de base (3000 mètres) ; 15 chiffres sûrs (« 3 centimetres » vaut 0,03).
+    case 'CanalVide':
+      return { type: 'canalVide' };
     case 'Mesure': {
       const valeurEnBase = expression.valeur * uniteDeMesure(expression.unite)!.facteur;
       return { type: 'nombre', valeur: Number(valeurEnBase.toPrecision(15)) };

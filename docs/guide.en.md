@@ -2321,6 +2321,82 @@ an empty line. Since each entry runs the previous ones again, what acts outside 
 file, running a command, sending a request) is tried in a file, with `humalis lancer`. `quitter` closes
 the prompt.
 
+### Contracts: « entre » and « exige que »
+
+A number received or returned can carry its bounds: `(nombre entre -90 et 90)`,
+`rend nombre entre 0 et 100`. A literal number outside the bounds is refused at compile time;
+otherwise it is checked at run time, and the error states the bounds.
+`exige que compte est plus grand que 0` refuses to go on when the condition does not hold, with a
+message that repeats it; `essayer … si erreur` catches it.
+
+```humalis
+fonction moyenne avec total et compte (nombre entre 1 et 1000) rend nombre :
+    exige que total est plus grand que 0
+    rendre total / compte
+```
+
+### Matrices
+
+A matrix is a list of rows of numbers, all the same length: `matrice [[1, 2], [3, 4]]`. A wrong
+shape written as such is refused at compile time; otherwise the error comes at run time and says
+why.
+
+| Phrase | Gives |
+|---|---|
+| `m + n`, `m - n` | the sum, the difference (two matrices of the same size) |
+| `2 * m` | each number multiplied by 2 |
+| `m fois n` | the product of two matrices |
+| `transposee de m` | rows become columns |
+| `determinant de m` | the determinant (exact when the numbers are integers) |
+| `matrice inverse de m` | the inverse; a matrix with no inverse is an error that says so |
+| `identite de 3` | 1 on the diagonal, 0 elsewhere |
+| `element 1, 2 de m` | row 1, column 2 |
+| `produit scalaire de u et v` | the sum of pairwise products of two lists of numbers |
+
+### Units of measure
+
+A number followed by its unit is a measure: `100 metres`, `1,5 kilogramme`, `30 degres`. The
+compiler follows units: `distance / duree` is a speed in m/s, adding or comparing metres and
+seconds is an error, and next to a measure a literal number states its unit (`d + 5 metres`).
+`{d}` shows its unit; `{d en kilometres}` and `{v en kilometres par heure}` convert. Units:
+metres, kilometres, centimetres, millimetres, grammes, kilogrammes, secondes, minutes, heures,
+degres, radians, volts, amperes, watts, newtons. At run time a measure is a plain number, stored in
+the base unit.
+
+```humalis
+programme :
+    variable distance = 100 metres
+    variable duree = 20 secondes
+    variable vitesse = distance / duree
+    afficher "{vitesse}, soit {vitesse en kilometres par heure}"
+```
+
+### Tasks and channels
+
+In a program, `lancer tache f(x) dans t` runs `f` alongside: the rest goes on. `attendre t` waits
+for it to finish (its error comes back there, `essayer` catches it) and `arreter t` stops it at its
+next wait. `avec relance 3 fois` restarts it after an error. The error of a task nobody waits for is
+reported when the program ends.
+
+A channel passes values from one task to another: `variable m = canal`, `envoyer v dans m`,
+`recevoir v depuis m`, `fermer m`. `pour chaque v dans m` receives each value until the channel is
+closed. A function that waits (a channel, a task, a duration) is launched as a task or called from
+the program. A program waiting for something that will never come says so.
+
+```humalis
+fonction compter avec m et n :
+    pour chaque i de 1 a n :
+        envoyer i dans m
+    fermer m
+
+programme :
+    variable m = canal
+    lancer tache compter(m, 3) dans t
+    pour chaque v dans m :
+        afficher v
+    attendre t
+```
+
 ---
 
 ## 14. Events

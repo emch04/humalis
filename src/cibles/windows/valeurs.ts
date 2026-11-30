@@ -123,6 +123,9 @@ export class ExpressionsCs {
       case 'systeme':
         this.refuser('« fichiers du dossier », « le fichier … existe » et « environnement », qui s\'écrivent dans un programme (--cible programme),');
         return '(object?)null';
+      case 'canalVide':
+        this.refuser('« canal », « lancer tache » et leurs suites, qui s\'écrivent dans un programme (--cible programme),');
+        return '(object?)null';
       // Une fonction passée comme valeur : un FonctionHumalis, qui reçoit ses valeurs dans un tableau.
       case 'fonctionNommee': {
         const n = this.portee.fonctions.get(v.nom) ?? 0;

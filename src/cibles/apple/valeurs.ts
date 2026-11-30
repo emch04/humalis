@@ -178,6 +178,9 @@ export class Types {
         return estFichierChoisi(type) ? 'FichierChoisi' : this.structFiche(type).nom;
       case 'fonction':
         return 'FonctionHumalis';
+      // Les canaux et les tâches vivent dans un programme (--cible programme) : l'analyse les refuse ailleurs.
+      case 'canal':
+      case 'tache':
       case 'inconnu':
         return 'ValeurHumalis';
     }
@@ -370,6 +373,9 @@ export class Valeurs {
         return this.fonctionNommee(valeur.nom);
       case 'systeme':
         this.refuser('« fichiers du dossier », « le fichier … existe » et « environnement », qui s\'écrivent dans un programme (--cible programme),');
+        return { code: 'ValeurHumalis.rien', type: INCONNU, opt: false };
+      case 'canalVide':
+        this.refuser('« canal », « lancer tache » et leurs suites, qui s\'écrivent dans un programme (--cible programme),');
         return { code: 'ValeurHumalis.rien', type: INCONNU, opt: false };
       case 'fonctionAnonyme':
         return this.fonctionAnonyme(valeur);

@@ -404,6 +404,11 @@ export class EcrivainActions {
         e.ligne(`throw ErreurHumalis(texte(${this.v.x(a.message)}))`);
         return;
       // L'analyse les refuse hors du bloc « programme : », qui n'a pas d'application.
+      case 'lancementTache':
+      case 'finDeTache':
+      case 'canal':
+        // L'analyse les refuse dans un fichier qui a des pages : ils vivent dans un programme.
+        return this.hote.refuser('« lancer tache », « attendre t », « envoyer … dans », « recevoir … depuis » et « fermer » s\'écrivent dans un programme (--cible programme)');
       case 'fichier':
       case 'quitter':
         return this.hote.refuser('« lire le fichier », « ecrire … dans le fichier » et « quitter » s\'écrivent dans un programme (--cible programme)');

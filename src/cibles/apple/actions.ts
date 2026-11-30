@@ -420,6 +420,11 @@ export class EcrivainActions {
         e.ligne(`HumalisNotes.noter(${chaineSwift(lieuNote(a.ligne))}, [${valeurs.join(', ')}])`);
         return;
       }
+      case 'lancementTache':
+      case 'finDeTache':
+      case 'canal':
+        // L'analyse les refuse dans un fichier qui a des pages : ils vivent dans un programme.
+        return this.hote.refuser(this.hote.ligne, '« lancer tache », « attendre t », « envoyer … dans », « recevoir … depuis » et « fermer » s\'écrivent dans un programme (--cible programme)');
       case 'fichier':
       case 'quitter':
         // L'analyse les refuse hors du bloc « programme : », qui n'a pas d'application.

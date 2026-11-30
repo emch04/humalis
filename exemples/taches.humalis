@@ -1,0 +1,38 @@
+# Le niveau 5 : les tâches et les canaux, dans un programme en ligne de commande.
+#   humalis lancer exemples/taches.humalis
+
+# Trois travailleurs reçoivent des nombres par un canal, et rendent leurs carrés par un autre.
+fonction travailleur avec numero et entree et sortie :
+    pour chaque n dans entree :
+        attendre 5 millisecondes
+        envoyer n * n dans sortie
+
+# Une tâche qui échoue deux fois avant de réussir : « avec relance » la relance.
+fonction fragile avec compteur :
+    recevoir essai depuis compteur
+    envoyer essai + 1 dans compteur
+    si essai est plus petit que 2 :
+        refuser "pas encore prête"
+    afficher "Prête au essai {essai + 1}."
+
+programme :
+    variable entree = canal
+    variable sortie = canal
+    lancer tache travailleur(1, entree, sortie) dans t1
+    lancer tache travailleur(2, entree, sortie) dans t2
+    lancer tache travailleur(3, entree, sortie) dans t3
+    pour chaque n de 1 a 9 :
+        envoyer n dans entree
+    fermer entree
+    variable total = 0
+    repeter 9 fois :
+        recevoir carre depuis sortie
+        changer total par total + carre
+    attendre t1
+    attendre t2
+    attendre t3
+    afficher "Somme des carrés de 1 à 9 : {total}"
+    variable compteur = canal
+    envoyer 0 dans compteur
+    lancer tache fragile(compteur) avec relance 3 fois dans f
+    attendre f

@@ -1036,7 +1036,8 @@ ${prise}${code}}
           break;
         case 'repetition':
           locales.add(action.variable);
-          e.bloc(this.enteteDeBoucle(nomJs(action.variable), action.liste), () =>
+          // « pour chaque v dans m », m étant un canal (programme) : chaque valeur est attendue, jusqu'à « fermer m ».
+          e.bloc(action.canal ? `for await (const ${nomJs(action.variable)} of valeursDuCanalHumalis(${x(action.liste)})) {` : this.enteteDeBoucle(nomJs(action.variable), action.liste), () =>
             this.dansUneBoucle(() => this.ecrireActions(e, action.corps, locales, modifiees)),
           );
           break;

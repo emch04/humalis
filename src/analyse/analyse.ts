@@ -1,4 +1,5 @@
 import { analyserPublication } from './site.js';
+import { nomsLances } from '../parser/fonctionsActions.js';
 import { analyserFormes } from './formes.js';
 import { analyserTempsReel, estRouteTempsReel } from './temps-reel.js';
 import { estStyleDefini } from '../cibles/commun/styles-natifs.js';
@@ -127,6 +128,25 @@ function nombreEn(dimension: Dimension | undefined): TypeValeur {
 /** La dimension d'un type nombre, s'il en a une. */
 const dimensionDe = (type: TypeValeur): Dimension | undefined => (type.genre === 'nombre' ? type.unite : undefined);
 
+/** Les noms des fonctions appelées quelque part dans ces lignes (« f(x) »), sauf celles lancées en tâche. */
+function nomsAppeles(corps: unknown): Set<string> {
+  const noms = new Set<string>();
+  const parcourir = (noeud: unknown): void => {
+    if (Array.isArray(noeud)) {
+      for (const n of noeud) parcourir(n);
+      return;
+    }
+    if (!noeud || typeof noeud !== 'object') return;
+    const objet = noeud as { type?: string; nom?: unknown; appel?: { arguments?: unknown } };
+    // « lancer tache f(x) » : f travaille à côté ; seules ses valeurs sont calculées ici.
+    if (objet.type === 'LancementTache') return parcourir(objet.appel?.arguments);
+    if (objet.type === 'Appel' && typeof objet.nom === 'string') noms.add(objet.nom);
+    for (const valeur of Object.values(objet)) if (valeur && typeof valeur === 'object') parcourir(valeur);
+  };
+  parcourir(corps);
+  return noms;
+}
+
 /** « 5 » : un nombre écrit, tel qu'on l'a écrit (pour les messages des unités). */
 const nombreEcritTel = (e: Expression): string => (e.type === 'Nombre' ? `« ${String(e.valeur).replace('.', ',')} »` : decrire(e));
 
@@ -216,6 +236,17 @@ export interface ResultatAnalyse {
   unitesAffichees: Map<PartieChaine, string>;
   /** « afficher vitesse » quand vitesse est une mesure : le nombre, puis son unité (« 5 m/s »). */
   mesuresAffichees: Map<Expression, string>;
+  /**
+   * Les fonctions qui attendent (niveau 5) : un canal, une tâche, une durée, ou une autre fonction qui attend. Dans le
+   * programme, elles sont « async » et leurs appels attendus.
+   */
+  fonctionsQuiAttendent: Set<string>;
+  /** « pour chaque v dans m » quand m est un canal : la boucle attend chaque valeur. */
+  bouclesDeCanal: Set<Instruction>;
+  /** Les fonctions lancées en tâche (« lancer tache f(x) ») : dans un programme, elles écrivent dans le terminal. */
+  fonctionsLancees: Set<string>;
+  /** Le fichier a des pages : les tâches et les canaux, qui vivent dans un programme, y sont refusés. */
+  avecPages?: boolean;
   /** « f(x) » où f est une valeur (un paramètre, une variable) et non une fonction écrite en haut du fichier. */
   appelsDeValeurs: Set<Expression>;
   /** « double » écrit sans parenthèses : la fonction elle-même, passée comme valeur. */
@@ -413,6 +444,9 @@ export function analyserSens(programme: Programme, classesCss?: Set<string>): Re
     calculsMatrices: new Map(),
     unitesAffichees: new Map(),
     mesuresAffichees: new Map(),
+    fonctionsQuiAttendent: new Set(),
+    bouclesDeCanal: new Set(),
+    fonctionsLancees: new Set(),
     appelsDeValeurs: new Set(),
     referencesFonctions: new Set(),
     fonctionsAnonymes: new Map(),
@@ -482,6 +516,8 @@ export function analyserSens(programme: Programme, classesCss?: Set<string>): Re
     humalis: new Map(programme.composants.map((c) => [c.nom, c.parametres.map((p) => p.nom)])),
   };
 
+  resultat.avecPages = programme.pages.length > 0;
+  resultat.fonctionsLancees = nomsLances([programme.programme?.corps ?? [], ...programme.fonctions.map((f) => f.corps)]);
   // Les fonctions d'abord : les pages connaissent ce qu'elles rendent.
   const fonctions = resultat.fonctions;
   for (const definition of programme.fonctions) {
@@ -511,6 +547,17 @@ export function analyserSens(programme: Programme, classesCss?: Set<string>): Re
   if (programme.programme) {
     const page: Page = { type: 'Page', nom: 'programme', parametres: [], corps: [], ligne: programme.programme.ligne };
     new AnalysePage(page, nomsPages, resultat, classes, [], composants, [], liens, fonctions).analyserProgramme(programme.programme.corps, programme.programme.ligne);
+  }
+  // Une fonction qui en appelle une qui attend attend à son tour (son appel est attendu dans le programme).
+  const appelees = new Map([...fonctions.values()].map((info) => [info.definition.nom, nomsAppeles(info.definition.corps)]));
+  for (let change = true; change; ) {
+    change = false;
+    for (const [nom, noms] of appelees) {
+      if (!resultat.fonctionsQuiAttendent.has(nom) && [...noms].some((n) => resultat.fonctionsQuiAttendent.has(n))) {
+        resultat.fonctionsQuiAttendent.add(nom);
+        change = true;
+      }
+    }
   }
 
   // Un composant écrit en Humalis s'analyse comme une page dont les
@@ -993,7 +1040,9 @@ class AnalysePage {
   private instruction(instruction: Instruction, contexte: Contexte, place: Place): void {
     // Une fonction calcule : elle n'affiche rien, n'envoie rien, ne change pas de page.
     const interdite = this.fonctionOuverte ? actionInterditeDansUneFonction(instruction) : undefined;
-    if (interdite) {
+    // Une tâche d'un programme (« lancer tache f(x) ») écrit dans le terminal, comme le programme.
+    const tacheQuiAffiche = interdite?.startsWith('afficher') && !this.resultat.avecPages && this.resultat.fonctionsLancees.has(this.fonctionOuverte!.info.definition.nom);
+    if (interdite && !tacheQuiAffiche) {
       this.erreur(`une fonction calcule une valeur : « ${interdite} » s'écrit dans un événement, pas dans une fonction.`, instruction.ligne);
       return;
     }
@@ -1229,6 +1278,13 @@ class AnalysePage {
         return;
       }
 
+      // Les tâches et les canaux (niveau 5) : dans un programme, ou une fonction d'un fichier sans page.
+      case 'LancementTache':
+      case 'FinDeTache':
+      case 'OperationCanal':
+        this.tacheOuCanal(instruction);
+        return;
+
       // « attendre 2 secondes », « en meme temps : » : dans un événement ou un programme (une fonction calcule sans attendre).
       case 'Attente':
       case 'EnMemeTemps': {
@@ -1237,10 +1293,12 @@ class AnalysePage {
           this.horsEvenement(mot, instruction.ligne);
           return;
         }
-        if (this.fonctionOuverte) {
+        // Dans un fichier sans page (un programme), une fonction peut attendre : elle travaille alors comme une tâche.
+        if (this.fonctionOuverte && (instruction.type !== 'Attente' || this.resultat.avecPages)) {
           this.erreur(`une fonction calcule une valeur sans attendre : « ${mot} » s'écrit dans un événement ou dans le programme.`, instruction.ligne);
           return;
         }
+        if (this.fonctionOuverte) this.resultat.fonctionsQuiAttendent.add(this.fonctionOuverte.info.definition.nom);
         this.cadre.attente = true;
         if (instruction.type === 'Attente') {
           const type = this.typeDe(instruction.duree);
@@ -2363,14 +2421,21 @@ class AnalysePage {
 
   private boucle(boucle: Boucle, contexte: Contexte, parent: Place): void {
     const typeListe = this.typeDe(boucle.liste);
-    if (estConnu(typeListe) && typeListe.genre !== 'liste') {
+    // « pour chaque v dans m » sur un canal : chaque valeur reçue, jusqu'à ce que le canal soit fermé.
+    // Dans une tâche, une valeur de sorte inconnue (une valeur reçue sans type) peut être un canal : la boucle attend.
+    const peutEtreUnCanal = !estConnu(typeListe) && this.fonctionOuverte !== undefined && !this.resultat.avecPages && this.resultat.fonctionsLancees.has(this.fonctionOuverte.info.definition.nom);
+    if (typeListe.genre === 'canal' || peutEtreUnCanal) {
+      this.resultat.bouclesDeCanal.add(boucle);
+      this.attenteDeCanal('pour chaque … dans', boucle.ligne);
+    }
+    if (estConnu(typeListe) && typeListe.genre !== 'liste' && typeListe.genre !== 'canal') {
       this.erreur(
         `${decrire(boucle.liste)} est ${decrireType(typeListe)} ; pour chaque … dans attend une liste.`,
         boucle.ligne,
       );
     }
 
-    const typeVariable = typeListe.genre === 'liste' ? typeListe.de : INCONNU;
+    const typeVariable = typeListe.genre === 'liste' || typeListe.genre === 'canal' ? typeListe.de : INCONNU;
     this.resultat.types.set(boucle, typeVariable);
     if (boucle.deplacement) this.deplacement(boucle, contexte);
 
@@ -2672,6 +2737,8 @@ class AnalysePage {
         return NOMBRE;
       case 'Mesure':
         return nombreEn(uniteDeMesure(expression.unite)!.dimension);
+      case 'CanalVide':
+        return { genre: 'canal', de: INCONNU };
       case 'Booleen':
         return BOOLEEN;
       case 'Liste': {
@@ -3318,6 +3385,68 @@ class AnalysePage {
         collection(0);
         return TEXTE;
     }
+  }
+
+  /** Une attente de canal ou de tâche : permise dans le programme, et dans une fonction d'un fichier sans page (qui attend alors). */
+  private attenteDeCanal(mot: string, ligne: number): boolean {
+    if (this.resultat.avecPages || (!this.dansProgramme && !this.fonctionOuverte)) {
+      this.erreur(`« ${mot} » s'écrit dans un programme (programme : …, --cible programme), ou dans une fonction d'un fichier sans page : une page ne lance pas de tâche.`, ligne);
+      return false;
+    }
+    if (this.fonctionOuverte) this.resultat.fonctionsQuiAttendent.add(this.fonctionOuverte.info.definition.nom);
+    return true;
+  }
+
+  /** « lancer tache f(x) dans t », « attendre t », « arreter t », « envoyer v dans m », « recevoir v depuis m », « fermer m ». */
+  private tacheOuCanal(instruction: Extract<Instruction, { type: 'LancementTache' | 'FinDeTache' | 'OperationCanal' }>): void {
+    const mot =
+      instruction.type === 'LancementTache' ? 'lancer tache' : instruction.type === 'FinDeTache' ? `${instruction.operation} …` : { envoyer: 'envoyer … dans', recevoir: 'recevoir … depuis', fermer: 'fermer' }[instruction.operation];
+    const attend = (instruction.type === 'FinDeTache' && instruction.operation === 'attendre') || (instruction.type === 'OperationCanal' && instruction.operation === 'recevoir');
+    if (attend ? !this.attenteDeCanal(mot, instruction.ligne) : this.resultat.avecPages || (!this.dansProgramme && !this.fonctionOuverte)) {
+      if (!attend) this.erreur(`« ${mot} » s'écrit dans un programme (programme : …, --cible programme), ou dans une fonction d'un fichier sans page : une page ne lance pas de tâche.`, instruction.ligne);
+      return;
+    }
+    if (instruction.type === 'LancementTache') {
+      const appel = instruction.appel;
+      if (!this.fonctions.has(appel.nom)) {
+        this.erreur(`« lancer tache » lance une fonction écrite dans le fichier ; « ${appel.nom} » n'en est pas une.${proposerNom(appel.nom, [...this.fonctions.keys()])}`, instruction.ligne);
+        return;
+      }
+      this.typeDe(appel);
+      if (instruction.variable) this.declarerOuChanger(instruction.variable, { genre: 'tache' }, instruction.ligne);
+      return;
+    }
+    const type = this.typeDe(instruction.type === 'FinDeTache' ? instruction.tache : instruction.canal);
+    const attendu = instruction.type === 'FinDeTache' ? 'tache' : 'canal';
+    if (estConnu(type) && type.genre !== attendu) {
+      const exemple = attendu === 'tache' ? 'lancer tache compter(10) dans t' : 'variable m = canal';
+      this.erreur(`« ${mot} » ${attendu === 'tache' ? 'attend une tâche' : 'attend un canal'} (${exemple}) ; ${decrire(instruction.type === 'FinDeTache' ? instruction.tache : instruction.canal)} est ${decrireType(type)}.`, instruction.ligne);
+      return;
+    }
+    if (instruction.type !== 'OperationCanal') return;
+    const canal = type.genre === 'canal' ? type : undefined;
+    if (instruction.operation === 'envoyer') {
+      const envoye = this.typeDe(instruction.valeur!);
+      if (canal && estConnu(canal.de) && estConnu(envoye) && !compatibles(canal.de, envoye)) {
+        const contenu = decrireListe(listeDe(canal.de)).replace(/^une liste de /, 'des ').replace(/^une liste$/, `des valeurs comme ${decrireType(canal.de)}`);
+        this.erreur(`ce canal passe ${contenu} ; ${decrire(instruction.valeur!)} est ${decrireType(envoye)}.`, instruction.ligne);
+      }
+      // Un canal tout neuf prend la sorte de la première valeur envoyée.
+      const symbole = instruction.canal.type === 'Reference' ? this.portees.chercher(instruction.canal.nom) : undefined;
+      if (symbole && canal && !estConnu(canal.de) && estConnu(envoye)) symbole.type = { genre: 'canal', de: envoye };
+      return;
+    }
+    if (instruction.operation === 'recevoir') this.declarerOuChanger(instruction.variable!, canal?.de ?? INCONNU, instruction.ligne);
+  }
+
+  /** « recevoir v depuis m », « lancer tache … dans t » : la variable est déclarée ici, ou changée si elle l'est déjà. */
+  private declarerOuChanger(nom: string, type: TypeValeur, ligne: number): void {
+    const symbole = this.portees.chercher(nom);
+    if (!symbole) {
+      this.declarer(nom, ligne, type);
+      return;
+    }
+    if (!compatibles(symbole.type, type)) this.erreur(`« ${nom} » est ${decrireType(symbole.type)}, et ce qu'il reçoit ici est ${decrireType(type)}.`, ligne);
   }
 
   /** « sinus de 30 degres » : un angle (en degrés ou en radians), ou un nombre sans unité, lu en radians. */

@@ -121,6 +121,8 @@ export interface FonctionRI {
   retour: TypeValeur;
   /** « rend client ou rien » : la fonction peut rendre rien. */
   retourOuRien?: true;
+  /** Elle attend (un canal, une tâche, une durée) : dans le programme, « async », et ses appels attendus (niveau 5). */
+  attend?: true;
   corps: Action[];
   ligne: number;
 }
@@ -997,6 +999,12 @@ type ActionSeule =
   | { type: 'refus'; message: Valeur }
   /** « attendre 2 secondes » : `millisecondes` par unité de la durée. */
   | { type: 'attente'; duree: Valeur; millisecondes: number }
+  /** « lancer tache f(x) dans t avec relance 3 fois » : f travaille à côté (niveau 5, dans un programme). */
+  | { type: 'lancementTache'; fonction: string; arguments: Valeur[]; variable?: string; relances: number }
+  /** « attendre t », « arreter t ». */
+  | { type: 'finDeTache'; operation: 'attendre' | 'arreter'; tache: Valeur }
+  /** « envoyer v dans m », « recevoir v depuis m », « fermer m ». */
+  | { type: 'canal'; operation: 'envoyer' | 'recevoir' | 'fermer'; canal: Valeur; valeur?: Valeur; variable?: string }
   /** « en meme temps : » : chaque action est lancée en même temps ; la suite attend qu'elles soient toutes finies. */
   | { type: 'enMemeTemps'; corps: Action[] }
   /** Dans un programme : « creer le dossier », « supprimer le fichier », « lancer la commande … avec … dans … ». */
@@ -1135,6 +1143,8 @@ type ActionSeule =
       typeVariable: TypeValeur;
       liste: Valeur;
       corps: Action[];
+      /** « pour chaque v dans m », m étant un canal : chaque valeur est attendue (niveau 5). */
+      canal?: true;
     };
 
 export type Valeur =
@@ -1168,6 +1178,8 @@ export type Valeur =
   | { type: 'systeme'; operation: 'fichiers' | 'existe' | 'environnement'; argument: Valeur }
   /** « double » sans parenthèses : la fonction écrite en haut du fichier, passée comme valeur. */
   | { type: 'fonctionNommee'; nom: string }
+  /** « canal » : un canal vide (niveau 5, dans un programme). */
+  | { type: 'canalVide' }
   /** « (n donne n * 2) » : une fonction sans nom ; le type de chaque valeur reçue et de ce qu'elle rend. */
   | { type: 'fonctionAnonyme'; parametres: { nom: string; type: TypeValeur }[]; corps: Valeur; retour: TypeValeur }
   /**
