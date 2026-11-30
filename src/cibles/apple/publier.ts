@@ -72,16 +72,23 @@ exporter() {
   xcodebuild -exportArchive -archivePath "$1" -exportOptionsPlist "$2" -exportPath "$3" -allowProvisioningUpdates $cle
 }
 
+distribution() {
+  echo "" >&2
+  echo "L'archive est faite (build/${nom}-iOS.xcarchive), mais l'App Store demande un certificat « Apple Distribution »." >&2
+  echo "Deux façons de l'avoir : donner le rôle Admin à la clé d'App Store Connect (Apple gère alors le certificat)," >&2
+  echo "ou créer le certificat « Apple Distribution » (developer.apple.com, Certificates) et l'ajouter au trousseau." >&2
+}
+
 case "$mode" in
   ipa)
     archiver iOS
-    exporter "build/${nom}-iOS.xcarchive" publier/ipa.plist build/ipa
+    exporter "build/${nom}-iOS.xcarchive" publier/ipa.plist build/ipa || { distribution; exit 1; }
     echo "IPA : build/ipa/${nom}.ipa (à envoyer avec « sh publier.sh envoyer », ou avec Transporter)."
     ;;
   envoyer)
     [ -n "$cle" ] || { echo "L'envoi demande la clé d'App Store Connect : HUMALIS_ASC_CLE, HUMALIS_ASC_CLE_ID et HUMALIS_ASC_EMETTEUR." >&2; exit 2; }
     archiver iOS
-    exporter "build/${nom}-iOS.xcarchive" publier/envoyer.plist build/envoi
+    exporter "build/${nom}-iOS.xcarchive" publier/envoyer.plist build/envoi || { distribution; exit 1; }
     echo "Envoyé sur App Store Connect : la version apparaît dans TestFlight après son traitement par Apple."
     ;;
   pkg)

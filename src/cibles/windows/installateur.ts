@@ -76,7 +76,8 @@ export const OUTILS_DOTNET = `{
 
 /** publier.ps1 : le .exe, puis le .msi, signés tous deux quand un certificat est donné. */
 export function scriptPublierWindows(application: string, nomAffiche: string): string {
-  return `# Produit par Humalis : publier l'application Windows (voir LISEZMOI.md, « Publier »).
+  // La marque UTF-8 en tête : sans elle, Windows PowerShell 5.1 lit le script en ANSI et abîme les accents.
+  return `\uFEFF# Produit par Humalis : publier l'application Windows (voir LISEZMOI.md, « Publier »).
 #   .\\publier.ps1 -Version 1.2.0                      publication\\${application}-1.2.0-x64.msi
 #   .\\publier.ps1 -Version 1.2.0 -Architecture arm64   pour les PC ARM
 #

@@ -80,6 +80,8 @@ describe('publier les applications', () => {
     expect(wxs).toContain('<MajorUpgrade');
     expect(JSON.parse(fichiers.get('.config/dotnet-tools.json')!).tools.wix.version).toMatch(/^\d+\.\d+\.\d+$/);
     const ps1 = fichiers.get('publier.ps1')!;
+    // La marque UTF-8 : Windows PowerShell 5.1 lit sinon le script en ANSI (vu dans la VM le 30 novembre 2026).
+    expect(ps1.charCodeAt(0)).toBe(0xfeff);
     expect(ps1).toContain('dotnet wix build installateur\\Application.wxs');
     expect(ps1).toContain("$arguments = @('sign', '/fd', 'SHA256', '/f', $env:HUMALIS_WINDOWS_CERTIFICAT)");
     expect(fichiers.get('LISEZMOI.md')).toContain('.\\publier.ps1 -Version 1.2.0');
