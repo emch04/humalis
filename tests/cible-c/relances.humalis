@@ -1,0 +1,31 @@
+fonction fragile avec compteur :
+    recevoir n depuis compteur
+    envoyer n + 1 dans compteur
+    si n est plus petit que 2 :
+        refuser "pas encore"
+    afficher "réussi au essai {n + 1}"
+
+fonction veilleur avec m :
+    recevoir v depuis m
+    afficher "jamais"
+
+fonction cassee avec x :
+    refuser "cassée"
+
+programme :
+    variable compteur = canal
+    envoyer 0 dans compteur
+    lancer tache fragile(compteur) avec relance 3 fois dans f
+    attendre f
+    variable vide = canal
+    lancer tache veilleur(vide) dans w
+    attendre 10 millisecondes
+    arreter w
+    attendre w
+    lancer tache cassee(1) dans k
+    essayer :
+        attendre k
+    si erreur :
+        afficher "rattrapée : {raison}"
+    lancer tache cassee(2)
+    afficher "fin"

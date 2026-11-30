@@ -878,6 +878,7 @@ export const CODES: Record<string, string> = {
   "commande-composant-kotlin": "HUM-0783",
   "commande-composant-csharp": "HUM-0784",
   "commande-c-pas-encore": "HUM-1005",
+  "commande-c-taches-wasm": "HUM-1014",
   "commande-c-sans-programme": "HUM-1006",
   "commande-bibliotheque-hors-c": "HUM-1007",
   "fichier-serveur-liste": "HUM-0824",

@@ -1,0 +1,11 @@
+fonction cassee avec x :
+    refuser "cassée"
+
+fonction attend_toujours avec m :
+    recevoir v depuis m
+
+programme :
+    variable m = canal
+    lancer tache cassee(1)
+    lancer tache attend_toujours(m) dans t
+    attendre t

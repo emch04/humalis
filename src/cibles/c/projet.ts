@@ -227,7 +227,10 @@ class GenerateurC {
   /** Les déclarations des fonctions C appelées (« utiliser bibliotheque ») : extern double cbrt(double); */
   private readonly externes = new Set<string>();
 
-  constructor(private readonly application: Application, private readonly source: string) {
+  /** Les enveloppes des fonctions lancées en tâche : HValeur f_tache(const HValeur *valeurs). */
+  private readonly enveloppesTaches = new Set<string>();
+
+  constructor(private readonly application: Application, private readonly source: string, private readonly wasm = false) {
     // Un nom de fonction C appelée ne peut pas nommer une fonction du programme (« fonction cbrt … depuis "cbrt" »).
     const pris = new Set<string>(application.fonctions.flatMap((f) => (f.externe ? [f.externe.symbole] : [])));
     for (const f of application.fonctions) {
@@ -265,6 +268,23 @@ class GenerateurC {
     if (c !== undefined) return `*${c}`;
     if (this.fonctions.has(nom)) return this.fonctionEnValeur(nom);
     return this.refuser(`« ${nom} » n'est pas une variable que la cible C connaît ici.`);
+  }
+
+  /** « lancer tache f(…) » : f appelée avec les valeurs gardées par la tâche. */
+  private enveloppeTache(nom: string): string {
+    const c = this.nomsFonctions.get(nom)!;
+    if (!this.enveloppesTaches.has(nom)) {
+      this.enveloppesTaches.add(nom);
+      const f = this.fonctions.get(nom)!;
+      this.prototypes.push(`static HValeur ${c}_tache(const HValeur *valeurs);`);
+      this.tirees.push(`/* « lancer tache ${nom}(…) » : le corps de la tâche. */
+static HValeur ${c}_tache(const HValeur *valeurs) {
+  (void)valeurs;
+  return ${c}(${f.parametres.map((_, i) => `valeurs[${i}]`).join(', ')});
+}
+`);
+    }
+    return `${c}_tache`;
   }
 
   private fonctionEnValeur(nom: string): string {
@@ -337,6 +357,8 @@ static HValeur ${c}_valeur(const HValeur *captures, int nombre, const HValeur *v
         return `h_booleen(${v.valeur})`;
       case 'rien':
         return 'H_RIEN_V';
+      case 'canalVide':
+        return 'h_canal()';
       case 'liste':
         return `h_liste(${v.elements.length}, ${this.tableau('HValeur', v.elements.map(x))})`;
       case 'variable':
@@ -476,6 +498,18 @@ static HValeur ${c}_valeur(const HValeur *captures, int nombre, const HValeur *v
       case 'identifiantUnique': return 'h_identifiant_unique()';
       case 'enBase64': return `h_en_base64(${a[0]})`;
       case 'depuisBase64': return `h_depuis_base64(${a[0]})`;
+      // Les matrices (niveau 5).
+      case 'matrice': return `h_matrice(${a[0]})`;
+      case 'produitMatrices': return `h_produit_matrices(${a[0]}, ${a[1]})`;
+      case 'additionMatrices': return `h_addition_matrices(${a[0]}, ${a[1]})`;
+      case 'soustractionMatrices': return `h_soustraction_matrices(${a[0]}, ${a[1]})`;
+      case 'echelleMatrice': return `h_echelle_matrice(${a[0]}, ${a[1]})`;
+      case 'transposee': return `h_transposee(${a[0]})`;
+      case 'determinant': return `h_determinant(${a[0]})`;
+      case 'inverseMatrice': return `h_inverse_matrice(${a[0]})`;
+      case 'identite': return `h_identite(${a[0]})`;
+      case 'produitScalaire': return `h_produit_scalaire(${a[0]}, ${a[1]})`;
+      case 'elementMatrice': return `h_element_matrice(${a[0]}, ${a[1]}, ${a[2]})`;
       default:
         return this.refuser(`${NOMS_GENERALISTE_REFUSES[v.operation] ?? `« ${v.operation} »`} n'existe pas encore dans la cible C.`);
     }
@@ -677,6 +711,31 @@ ${tete.join('\n')}${tete.length ? '\n' : ''}  return ${condition};
         else if (a.operation === 'supprimerFichier') instruction(`h_supprimer_fichier(${x(a.chemin)});`);
         else this.refuser('« lancer la commande » n\'existe pas encore dans la cible C.');
         return;
+      // Les tâches et les canaux (niveau 5).
+      case 'lancementTache': {
+        if (this.wasm) {
+          // La variable existe quand même : ses lectures plus bas ne font pas d'autre refus.
+          if (a.variable !== undefined && p.trouver(a.variable) === undefined) p.declarer(a.variable);
+          return void this.refuser('« lancer tache » n\'existe pas en WebAssembly, qui n\'a pas de fils d\'exécution : compilez sans --wasm.');
+        }
+        const f = this.fonctions.get(a.fonction);
+        if (!f || f.externe) return void this.refuser(`« lancer tache » lance une fonction écrite dans le fichier ; « ${a.fonction} » n'en est pas une.`);
+        const args = f.parametres.map((_, i) => (a.arguments[i] ? x(a.arguments[i]!) : 'H_RIEN_V'));
+        const lancement = `h_lancer_tache(${chaineC(a.fonction)}, ${a.ligne ?? 0}, ${a.relances}, ${this.enveloppeTache(a.fonction)}, ${args.length}, ${this.tableau('HValeur', args)})`;
+        if (a.variable !== undefined) instruction(`h_changer(${p.trouver(a.variable) ?? p.declarer(a.variable)}, ${lancement});`);
+        else instruction(`(void)${lancement};`);
+        return;
+      }
+      case 'finDeTache':
+        instruction(`${a.operation === 'attendre' ? 'h_attendre_tache' : 'h_arreter_tache'}(${x(a.tache)});`);
+        return;
+      case 'canal':
+        if (a.operation === 'envoyer') instruction(`h_envoyer(${x(a.canal)}, ${x(a.valeur!)});`);
+        else if (a.operation === 'recevoir') {
+          const canal = x(a.canal);
+          instruction(`h_changer(${p.trouver(a.variable!) ?? p.declarer(a.variable!)}, h_recevoir(${canal}));`);
+        } else instruction(`h_fermer_canal(${x(a.canal)});`);
+        return;
       case 'quitter':
         instruction(`h_quitter(${x(a.code)});`);
         return;
@@ -724,7 +783,20 @@ ${tete.join('\n')}${tete.length ? '\n' : ''}  return ${condition};
       case 'repetition': {
         l.push(`${r}h_ligne = ${ligne};`);
         p.boucles.push(p.essais.length);
-        if (a.liste.type === 'intervalle') {
+        if (a.canal) {
+          // « pour chaque v dans m » sur un canal : chaque valeur, jusqu'à ce qu'il soit fermé et vide.
+          const source = p.cache(`${a.variable}_canal`);
+          const i = p.nomLibre(`${a.variable}_i`);
+          l.push(`${r}h_changer(${source}, ${x(a.liste)});${fin}`);
+          p.dans(() => {
+            const c = p.declarer(a.variable);
+            p.types.set(a.variable, a.typeVariable);
+            l.push(`${r}for (size_t ${i} = 0; H_TEST(cadre, h_canal_suivant(*${source}, &${i}, ${c}));) {`);
+            this.actions(a.corps, p, l, `${r}  `, retourEntier);
+          });
+          l.push(`${r}}`);
+          l.push(`${r}h_changer(${source}, H_RIEN_V);`);
+        } else if (a.liste.type === 'intervalle') {
           const i = p.nomLibre(`${a.variable}_i`);
           const borne = (v: Valeur) => (v.type === 'nombre' && Number.isInteger(v.valeur) ? `${v.valeur}.0` : `h_plancher(${x(v)})`);
           l.push(`${r}for (double ${i} = ${borne(a.liste.debut)}, ${i}_fin = ${borne(a.liste.fin)}; ${i} <= ${i}_fin; ${i}++) {`);
@@ -957,11 +1029,11 @@ export function verifierBibliothequesHorsC(application: Application, cible: stri
 }
 
 /** Ce que la cible C ne sait pas encore faire : une erreur par endroit, avec sa ligne. Rien n'est écrit s'il y en a. */
-export function verifierPourC(application: Application, source = 'programme.humalis'): Diagnostic[] {
+export function verifierPourC(application: Application, source = 'programme.humalis', options: { wasm?: boolean } = {}): Diagnostic[] {
   if (!application.programme) {
     return [{ gravite: 'erreur', ligne: 1, message: 'ce fichier n\'a pas de bloc « programme : » : la cible C produit un programme depuis ce bloc (programme : puis ses actions, décalées).' }];
   }
-  const g = new GenerateurC(application, source);
+  const g = new GenerateurC(application, source, Boolean(options.wasm));
   g.generer();
   const vus = new Set<string>();
   return g.refus
@@ -983,7 +1055,7 @@ export function genererProgrammeC(application: Application, options: { nom: stri
 #   make verifier   avec AddressSanitizer et LeakSanitizer (fuites et accès hors des bornes)
 #   make wasm       en WebAssembly (programme.wasm, lancé par : node lancer.mjs), avec wasi-sdk (WASI_SDK_PATH)
 CC ?= cc
-CFLAGS ?= -O2 -std=c11 -Wall
+CFLAGS ?= -O2 -std=c11 -Wall -pthread
 LDLIBS = ${bibliothequesC(application).map((b) => `-l${b}`).join(' ')}
 WASI_SDK_PATH ?= /opt/wasi-sdk
 
@@ -991,7 +1063,7 @@ programme: programme.c humalis.c humalis.h
 \t$(CC) $(CFLAGS) -o programme programme.c humalis.c $(LDLIBS)
 
 verifier: programme.c humalis.c humalis.h
-\t$(CC) -O1 -g -std=c11 -fsanitize=address,undefined -fno-omit-frame-pointer -o programme-verifie programme.c humalis.c $(LDLIBS)
+\t$(CC) -O1 -g -std=c11 -pthread -fsanitize=address,undefined -fno-omit-frame-pointer -o programme-verifie programme.c humalis.c $(LDLIBS)
 
 wasm: programme.c humalis.c humalis.h
 \t$(WASI_SDK_PATH)/bin/clang --target=wasm32-wasip1 ${OPTIONS_WASM.join(' ')} -o programme.wasm programme.c humalis.c $(LDLIBS) -lsetjmp

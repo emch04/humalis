@@ -1335,6 +1335,7 @@ serveur "boutique" :
 - HUM-0783 Le fichier Kotlin d’un composant introuvable : le fichier Kotlin du composant
 - HUM-0784 Le fichier C# d’un composant introuvable : le fichier C# du composant
 - HUM-1005 Une action pas encore traduite en C : n'existe pas encore dans la cible C
+- HUM-1014 Une tâche en WebAssembly : n'existe pas en WebAssembly, qui n'a pas de fils d'exécution
 - HUM-1006 La cible C sans bloc « programme : » : la cible C produit un programme depuis ce bloc
 - HUM-1007 Une fonction C sur une autre cible : elle n'existe que dans la cible C
 - HUM-0824 Une liste de fichiers : une liste de fichiers n’existe pas encore

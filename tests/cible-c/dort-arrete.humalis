@@ -1,0 +1,17 @@
+fonction dormeuse avec m :
+    attendre 10 millisecondes
+    afficher "réveillée"
+    envoyer 1 dans m
+    afficher "jamais : arrêtée à l'envoi"
+
+programme :
+    variable m = canal
+    lancer tache dormeuse(m) dans d
+    arreter d
+    attendre d
+    afficher "fini"
+    lancer tache dormeuse(m) dans d2
+    attendre 1 milliseconde
+    arreter d2
+    attendre d2
+    afficher "fin"

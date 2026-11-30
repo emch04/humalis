@@ -26,7 +26,20 @@ export const HUMALIS_H = String.raw`/*
 #include <stdint.h>
 #include <setjmp.h>
 
-typedef enum { H_RIEN, H_BOOLEEN, H_NOMBRE, H_ENTIER, H_TEXTE, H_LISTE, H_DICO, H_FONCTION } HGenre;
+/*
+ * Les tâches (« lancer tache ») tournent chacune dans un fil d'exécution, mais un seul fil tourne à la fois : il passe
+ * la main quand il attend (un canal, une tâche, une durée). Les compteurs de références restent donc sûrs sans
+ * opération atomique. Sans fils (WebAssembly, -DH_SANS_SYSTEME, -DH_SANS_FILS), les canaux marchent dans le
+ * programme seul, et « lancer tache » est refusé.
+ */
+#if !defined(__wasi__) && !defined(H_SANS_SYSTEME) && !defined(H_SANS_FILS) && !defined(_WIN32)
+#define H_FILS 1
+#define H_PAR_FIL _Thread_local
+#else
+#define H_PAR_FIL
+#endif
+
+typedef enum { H_RIEN, H_BOOLEEN, H_NOMBRE, H_ENTIER, H_TEXTE, H_LISTE, H_DICO, H_FONCTION, H_CANAL, H_TACHE } HGenre;
 
 /** L'en-tête commun des objets du tas : le nombre de références (UINT32_MAX : un texte écrit dans le programme). */
 typedef struct { uint32_t references; uint32_t genre; } HObjet;
@@ -55,12 +68,14 @@ typedef struct HEssai {
   size_t variables, zone;
   int ligne;
   HValeur raison;
+  /** Ce qui l'a fait remonter : 0 une erreur, 1 « quitter » (avec son code), 2 « arreter » la tâche, 3 la fin forcée. */
+  int genre, code;
 } HEssai;
 
 extern const HValeur H_RIEN_V;
-extern int h_ligne;
-extern bool h_condition;
-extern HEssai *h_essai_courant;
+extern H_PAR_FIL int h_ligne;
+extern H_PAR_FIL bool h_condition;
+extern H_PAR_FIL HEssai *h_essai_courant;
 
 /* ─── Les valeurs ─────────────────────────────────────────────────────── */
 
@@ -266,6 +281,36 @@ HValeur h_depuis_c_texte(const char *texte);
 double h_plancher(HValeur v);
 HValeur h_non_nombre(void);
 HValeur h_infini(int signe);
+
+/* ─── Les tâches et les canaux (niveau 5) ─────────────────────────────── */
+
+/** Le corps d'une tâche : la fonction Humalis, appelée avec les valeurs de « lancer tache f(…) ». */
+typedef HValeur (*HCorpsTache)(const HValeur *valeurs);
+/** « lancer tache f(x) dans t avec relance 3 fois ». */
+HValeur h_lancer_tache(const char *nom, int ligne, int relances, HCorpsTache corps, size_t nombre, const HValeur *valeurs);
+void h_attendre_tache(HValeur tache);
+void h_arreter_tache(HValeur tache);
+/** « variable m = canal ». */
+HValeur h_canal(void);
+void h_envoyer(HValeur canal, HValeur valeur);
+HValeur h_recevoir(HValeur canal);
+void h_fermer_canal(HValeur canal);
+/** « pour chaque v dans m » : la valeur suivante (vrai), ou faux quand le canal est fermé et vide. */
+bool h_canal_suivant(HValeur source, size_t *position, HValeur *variable);
+
+/* ─── Les matrices (une liste de lignes de nombres) ───────────────────── */
+
+HValeur h_matrice(HValeur valeur);
+HValeur h_produit_matrices(HValeur a, HValeur b);
+HValeur h_addition_matrices(HValeur a, HValeur b);
+HValeur h_soustraction_matrices(HValeur a, HValeur b);
+HValeur h_echelle_matrice(HValeur k, HValeur a);
+HValeur h_transposee(HValeur a);
+HValeur h_determinant(HValeur a);
+HValeur h_inverse_matrice(HValeur a);
+HValeur h_identite(HValeur taille);
+HValeur h_produit_scalaire(HValeur u, HValeur v);
+HValeur h_element_matrice(HValeur a, HValeur ligne, HValeur colonne);
 
 /* ─── Les dates ───────────────────────────────────────────────────────── */
 

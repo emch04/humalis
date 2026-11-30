@@ -1031,7 +1031,7 @@ function compileProgramme(application: Application, chemin: string, sortie: stri
  * le compilateur C de la machine (cc, ou celui de la variable CC) ; « --sans-construire » n'écrit que le code.
  */
 function compileC(application: Application, chemin: string, sortie: string, sansConstruire: boolean, wasm: boolean): number {
-  const refus = verifierPourC(application, basename(chemin));
+  const refus = verifierPourC(application, basename(chemin), { wasm });
   afficherDiagnostics(refus);
   if (refus.some((d) => d.gravite === 'erreur')) {
     console.error('\nLe programme C ne peut pas être produit : rien n\'a été écrit.');
@@ -1052,7 +1052,7 @@ function compileC(application: Application, chemin: string, sortie: string, sans
   const wasiSdk = process.env.WASI_SDK_PATH || '/opt/wasi-sdk';
   const compilateur = wasm ? join(wasiSdk, 'bin', 'clang') : process.env.CC || 'cc';
   const executable = wasm ? 'programme.wasm' : process.platform === 'win32' ? 'programme.exe' : 'programme';
-  const options = wasm ? ['--target=wasm32-wasip1', ...OPTIONS_WASM] : ['-O2', '-std=c11'];
+  const options = wasm ? ['--target=wasm32-wasip1', ...OPTIONS_WASM] : ['-O2', '-std=c11', '-pthread'];
   const fini = spawnSync(compilateur, [...options, '-o', executable, 'programme.c', 'humalis.c', ...liens, ...(wasm ? ['-lsetjmp'] : [])], { cwd: sortie, encoding: 'utf8' });
   if (fini.error) {
     console.error(wasm

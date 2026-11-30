@@ -997,6 +997,7 @@ export const CODES_DES_GABARITS: readonly (readonly [string, string])[] = [
   ["écrivez «…» puis le nom de la fonction en C : fonction racine_cubique … depuis \"…\"", "HUM-1011"],
   ["«…» n'est pas un nom de fonction C (des lettres sans accent, des chiffres et «…»).", "HUM-1012"],
   ["«…» déclare au moins une fonction, décalée en dessous : fonction racine_cubique avec x (nombre) rend nombre depuis \"…\"", "HUM-1013"],
+  ["cible C : «…» n'existe pas en WebAssembly, qui n'a pas de fils d'exécution : compilez sans --wasm.", "HUM-1014"],
 ];
 
 export const CODES_DES_MOTIFS: readonly (readonly [string, string])[] = [
@@ -1028,6 +1029,7 @@ export const CODES_DES_MOTIFS: readonly (readonly [string, string])[] = [
   ["le bloc « traductions » demande d'abord un bloc « langues : »", "HUM-0615"],
   ["est déjà celle du serveur « comptes » : une donnée appartient", "HUM-0723"],
   ["s'écrit seulement dans « quand une erreur arrive » : ailleurs", "HUM-0788"],
+  ["n'existe pas en WebAssembly, qui n'a pas de fils d'exécution", "HUM-1014"],
   ["« supprimer mon compte » ne s'utilise que dans un événement", "HUM-0077"],
   ["le projet n'a qu'un serveur, qui garde lui-même ses comptes", "HUM-0719"],
   ["décrivez la vue web pour les personnes qui ne la voient pas", "HUM-0801"],

@@ -7,7 +7,9 @@ import { C_LISTES } from './execution-listes.js';
 import { C_CALCULS } from './execution-calculs.js';
 import { C_JSON } from './execution-json.js';
 import { C_SYSTEME } from './execution-systeme.js';
+import { C_MATRICES } from './execution-matrices.js';
+import { C_TACHES } from './execution-taches.js';
 
 export { HUMALIS_H } from './execution-h.js';
 
-export const HUMALIS_C = C_BASE + C_TEXTES + C_LISTES + C_CALCULS + C_JSON + C_SYSTEME;
+export const HUMALIS_C = C_BASE + C_TEXTES + C_LISTES + C_CALCULS + C_JSON + C_MATRICES + C_SYSTEME + C_TACHES;

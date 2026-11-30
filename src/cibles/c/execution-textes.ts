@@ -215,7 +215,7 @@ static void h_ecrit_js(HEcrit *e, HValeur v, bool dans_liste) {
       }
       break;
     }
-    case H_DICO: h_ecrit_c(e, "[object Object]"); break;
+    case H_DICO: case H_CANAL: case H_TACHE: h_ecrit_c(e, "[object Object]"); break;
     case H_FONCTION: h_ecrit_c(e, "function () { [native code] }"); break;
   }
 }

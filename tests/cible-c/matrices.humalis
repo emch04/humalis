@@ -1,0 +1,60 @@
+programme :
+    variable ma = matrice [[1, 2], [3, 4]]
+    variable mb = matrice [[0, 1], [1, 0]]
+    afficher ma + mb
+    afficher ma - mb
+    afficher 2 * ma
+    afficher ma fois mb
+    afficher transposee de (matrice [[1, 2, 3], [4, 5, 6]])
+    afficher determinant de ma
+    afficher determinant de (matrice [[2, 0, 1], [1, 3, 2], [1, 1, 1]])
+    afficher determinant de (matrice [[0, 1], [1, 0]])
+    afficher determinant de (matrice [[1, 2], [2, 4]])
+    afficher determinant de (matrice [[0,1, 0,2], [0,3, 0,7]])
+    afficher matrice inverse de ma
+    afficher matrice inverse de (matrice [[4, 7], [2, 6]])
+    afficher matrice inverse de (matrice [[1, 2, 3], [0, 1, 4], [5, 6, 0]])
+    afficher identite de 3
+    afficher element 1, 2 de ma
+    afficher produit scalaire de [1, 2, 3] et [4, 5, 6]
+    essayer :
+        afficher matrice inverse de (matrice [[1, 2], [2, 4]])
+    si erreur :
+        afficher raison
+    variable mc = matrice [[1, 2, 3]]
+    essayer :
+        afficher ma fois mc
+        afficher mc fois ma
+    si erreur :
+        afficher raison
+    essayer :
+        afficher ma + mc
+    si erreur :
+        afficher raison
+    essayer :
+        afficher determinant de mc
+    si erreur :
+        afficher raison
+    essayer :
+        afficher element 3, 1 de ma
+    si erreur :
+        afficher raison
+    variable taille = 2,5
+    essayer :
+        afficher identite de taille
+    si erreur :
+        afficher raison
+    essayer :
+        afficher produit scalaire de [1, 2] et [1]
+    si erreur :
+        afficher raison
+    variable lignes = [[1, 2], [3]]
+    essayer :
+        afficher matrice lignes
+    si erreur :
+        afficher raison
+    variable vide = []
+    essayer :
+        afficher matrice vide
+    si erreur :
+        afficher raison

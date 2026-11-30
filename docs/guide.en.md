@@ -5859,9 +5859,15 @@ without `rend`, the function returns nothing. The library is linked with `-l` fo
 with the line.
 
 The C target translates calculations, texts, lists, records and types with several forms,
-dictionaries and sets, functions passed as values, `essayer` and `refuser`, dates, files, `noter`,
-`attendre` and `quitter`. Requests, `en meme temps :`, `lancer la commande`, patterns and CSV are
-not written there yet: the compiler says so, with the line, and writes nothing.
+dictionaries and sets, matrices, functions passed as values, `essayer` and `refuser`, dates, files,
+`noter`, `attendre`, `quitter`, tasks and channels. Requests, `en meme temps :`,
+`lancer la commande`, patterns and CSV are not written there yet: the compiler says so, with the
+line, and writes nothing.
+
+In the C program, each task has its own thread, but only one runs at a time: it hands over when it
+waits (a channel, another task, a duration), in the same order as `--cible programme`. WebAssembly
+has no threads: `--wasm` refuses `lancer tache`, with the line (channels still work in the program
+itself).
 
 ---
 

@@ -1,0 +1,21 @@
+fonction producteur avec m et n :
+    pour chaque i de 1 a n :
+        envoyer i * 10 dans m
+        attendre 5 millisecondes
+    fermer m
+
+fonction consommateur avec m et sortie :
+    variable total = 0
+    pour chaque v dans m :
+        changer total par total + v
+    envoyer total dans sortie
+
+programme :
+    variable m = canal
+    variable sortie = canal
+    lancer tache producteur(m, 5) dans p
+    lancer tache consommateur(m, sortie) dans c
+    recevoir total depuis sortie
+    afficher "Total : {total}"
+    attendre p
+    attendre c

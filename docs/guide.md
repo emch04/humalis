@@ -5842,10 +5842,15 @@ ici). Ces fonctions n'existent que dans la cible C : les autres cibles refusent 
 la ligne.
 
 La cible C traduit le calcul, les textes, les listes, les fiches et les types à plusieurs formes,
-les dictionnaires et les ensembles, les fonctions passées comme valeurs, `essayer` et `refuser`,
-les dates, les fichiers, `noter`, `attendre` et `quitter`. Les requêtes, `en meme temps :`,
-`lancer la commande`, les motifs et le CSV ne s'y écrivent pas encore : le compilateur le dit, avec
-la ligne, et n'écrit rien.
+les dictionnaires et les ensembles, les matrices, les fonctions passées comme valeurs, `essayer` et
+`refuser`, les dates, les fichiers, `noter`, `attendre`, `quitter`, les tâches et les canaux. Les
+requêtes, `en meme temps :`, `lancer la commande`, les motifs et le CSV ne s'y écrivent pas encore :
+le compilateur le dit, avec la ligne, et n'écrit rien.
+
+Dans le programme C, chaque tâche a son fil d'exécution, mais une seule tourne à la fois : elle
+passe la main quand elle attend (un canal, une autre tâche, une durée), dans le même ordre que
+`--cible programme`. Le WebAssembly n'a pas de fils : `--wasm` refuse `lancer tache`, avec la ligne
+(les canaux, eux, y marchent dans le programme).
 
 ---
 

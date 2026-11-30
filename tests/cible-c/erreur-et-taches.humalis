@@ -1,0 +1,12 @@
+fonction lente avec x :
+    attendre 20 millisecondes
+    afficher "la tâche finit après l'erreur"
+
+fonction cassee avec x :
+    refuser "en panne {x}"
+
+programme :
+    lancer tache lente(1)
+    lancer tache cassee(7)
+    attendre 5 millisecondes
+    afficher element 5 de [1, 2]

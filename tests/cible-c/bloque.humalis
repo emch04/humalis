@@ -1,0 +1,4 @@
+programme :
+    variable m = canal
+    recevoir x depuis m
+    afficher x

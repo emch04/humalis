@@ -160,6 +160,8 @@ static HValeur h_inspecter(HValeur v, int profondeur, HInspection *ctx, bool hau
       else h_ecrit_c(&e, "[Function (anonymous)]");
       return h_ecrit_fin(&e);
     }
+    case H_CANAL: return h_texte("CanalHumalis {}");
+    case H_TACHE: return h_texte("Tache {}");
     case H_LISTE: {
       HListe *l = h_l(v);
       if (l->nombre == 0) return h_texte("[]");
@@ -252,6 +254,7 @@ static void h_ecrit_json(HEcrit *e, HValeur v, bool trier) {
   char nombre[40];
   switch (v.genre) {
     case H_RIEN: case H_FONCTION: h_ecrit_c(e, "null"); break;
+    case H_CANAL: case H_TACHE: h_ecrit_c(e, "{}"); break;
     case H_BOOLEEN: h_ecrit_c(e, v.v.b ? "true" : "false"); break;
     case H_NOMBRE: case H_ENTIER:
       if (v.genre == H_NOMBRE && !isfinite(v.v.n)) { h_ecrit_c(e, "null"); break; }
@@ -543,6 +546,8 @@ static void h_apercu(HEcrit *e, HValeur v, int profondeur) {
       return;
     }
     case H_FONCTION: h_ecrit_c(e, "function"); return;
+    case H_CANAL: h_ecrit_c(e, "{ canal }"); return;
+    case H_TACHE: h_ecrit_c(e, "{ tâche }"); return;
   }
 }
 

@@ -469,7 +469,7 @@ const sansRetrait = (code: string) => code.replace(/^ {2}/gm, '');
 function fonctionsDuProgramme(application: Application, generateur: GenerateurProgramme): string {
   const attendent = new Set(application.fonctions.filter((f) => f.attend).map((f) => f.nom));
   generateur.fonctionsQuiAttendent(attendent);
-  return application.fonctions.map((f) => (attendent.has(f.nom) ? generateur.fonctionGlobale(f).replace(/^((?:\s*\/\/[^\n]*\n)*\s*)function /, '$1async function ') : generateur.fonctionGlobale(f))).join('\n');
+  return application.fonctions.map((f) => (attendent.has(f.nom) ? generateur.fonctionGlobale(f).replace(/^((?:\s*\/\/[^\n]*\n)*\s*(?:\/\*@humalis-[^*]*\*\/)*)function /, '$1async function ') : generateur.fonctionGlobale(f))).join('\n');
 }
 
 export function genererProgramme(application: Application, options: { nom: string; source: string }): Map<string, string> {

@@ -23,14 +23,19 @@ export const C_BASE = String.raw`/*
 #include <sys/stat.h>
 #include <unistd.h>
 #endif
+#ifdef H_FILS
+#include <pthread.h>
+#endif
 
 #define H_TAMPON 99u
 #define H_IMMORTEL UINT32_MAX
 
 const HValeur H_RIEN_V = { H_RIEN, { .e = 0 } };
-int h_ligne = 0;
-bool h_condition = false;
-HEssai *h_essai_courant = NULL;
+H_PAR_FIL int h_ligne = 0;
+H_PAR_FIL bool h_condition = false;
+H_PAR_FIL HEssai *h_essai_courant = NULL;
+/** L'essai du bas de chaque fil : le programme, ou le corps d'une tâche (« quitter » et « arreter » y remontent). */
+static H_PAR_FIL HEssai *h_essai_base = NULL;
 
 /* ─── La mémoire ──────────────────────────────────────────────────────── */
 
@@ -68,6 +73,7 @@ static long h_vivants = 0;
 #endif
 
 static void h_liberer_objet(HObjet *o);
+static void h_liberer_tache_ou_canal(HObjet *o);
 
 static void h_garder_objet(HObjet *o) {
   if (o->references != H_IMMORTEL) o->references++;
@@ -113,6 +119,10 @@ static void h_liberer_objet(HObjet *o) {
     case H_TAMPON:
       free(((HBloc *)o)->memoire);
       break;
+    case H_CANAL:
+    case H_TACHE:
+      h_liberer_tache_ou_canal(o);
+      break;
     default:
       break;
   }
@@ -122,8 +132,8 @@ static void h_liberer_objet(HObjet *o) {
 
 /* ─── La zone des valeurs intermédiaires ──────────────────────────────── */
 
-static HObjet **h_zone_objets = NULL;
-static size_t h_zone_nombre = 0, h_zone_capacite = 0;
+static H_PAR_FIL HObjet **h_zone_objets = NULL;
+static H_PAR_FIL size_t h_zone_nombre = 0, h_zone_capacite = 0;
 
 static void h_zone_ajouter(HObjet *o) {
   if (h_zone_nombre == h_zone_capacite) {
@@ -164,8 +174,8 @@ static void *h_bloc(size_t octets) {
 /* ─── Les variables des fonctions ─────────────────────────────────────── */
 
 #define H_CASES_PAR_BLOC 4096
-static HValeur **h_cases = NULL;
-static size_t h_cases_nombre = 0, h_cases_blocs = 0;
+static H_PAR_FIL HValeur **h_cases = NULL;
+static H_PAR_FIL size_t h_cases_nombre = 0, h_cases_blocs = 0;
 
 HValeur *h_variable(void) {
   size_t bloc = h_cases_nombre / H_CASES_PAR_BLOC;
@@ -245,16 +255,14 @@ static double h_double(HValeur v) { return v.genre == H_ENTIER ? (double)v.v.e :
 
 /* ─── Les erreurs ─────────────────────────────────────────────────────── */
 
-static HEssai *h_essai_principal = NULL;
-static bool h_quitte = false;
-static int h_code_de_sortie = 0;
-
 void h_essai_entrer(HEssai *essai) {
   essai->avant = h_essai_courant;
   essai->variables = h_cases_nombre;
   essai->zone = h_zone_nombre;
   essai->ligne = h_ligne;
   essai->raison = H_RIEN_V;
+  essai->genre = 0;
+  essai->code = 0;
   h_essai_courant = essai;
 }
 
@@ -262,6 +270,7 @@ void h_essai_sortir(HEssai *essai) { h_essai_courant = essai->avant; }
 
 /** Remonte jusqu'à l'essai le plus proche : les variables et les valeurs intermédiaires traversées sont libérées. */
 H_SANS_RETOUR static void h_remonter(HEssai *essai, HValeur raison) {
+  essai->genre = 0;
   h_variables_liberer(essai->variables);
   h_zone_liberer(essai->zone);
   h_essai_courant = essai->avant;
@@ -294,11 +303,21 @@ H_SANS_RETOUR void h_refuser(HValeur message) {
   h_remonter(h_essai_courant, texte);
 }
 
+/** Remonte jusqu'au bas du fil (« quitter », « arreter » une tâche, la fin forcée) : aucun « essayer » ne l'arrête. */
+H_SANS_RETOUR static void h_remonter_au_bas(int genre, int code) {
+  HEssai *base = h_essai_base;
+  h_variables_liberer(base->variables);
+  h_zone_liberer(base->zone);
+  h_essai_courant = base->avant;
+  base->raison = H_RIEN_V;
+  base->genre = genre;
+  base->code = code;
+  longjmp(base->saut, 1);
+}
+
 H_SANS_RETOUR void h_quitter(HValeur code) {
   double c = h_en_double(code);
-  h_code_de_sortie = isfinite(c) ? (int)trunc(c) : 0;
-  h_quitte = true;
-  h_remonter(h_essai_principal, H_RIEN_V);
+  h_remonter_au_bas(1, isfinite(c) ? (int)trunc(c) : 0);
 }
 
 HValeur h_verifier_entier(HValeur v, const char *ou) {
@@ -411,9 +430,26 @@ static HValeur h_texte_utf8(const char *octets, size_t n);
 static HValeur h_liste_vide(size_t capacite);
 static void h_liste_pousser(HListe *l, HValeur v);
 
+/** Les variables, la zone et leurs tableaux : rendus quand un fil (le programme ou une tâche) se termine. */
+static void h_memoire_du_fil_liberer(void) {
+  h_variables_liberer(0);
+  h_zone_liberer(0);
+  for (size_t i = 0; i < h_cases_blocs; i++) free(h_cases[i]);
+  free(h_cases);
+  h_cases = NULL;
+  h_cases_blocs = 0;
+  free(h_zone_objets);
+  h_zone_objets = NULL;
+  h_zone_capacite = 0;
+}
+
+static void h_ordonnanceur_debut(void);
+static int h_ordonnanceur_fin(int code);
+
 int h_lancer(int argc, char **argv, void (*programme)(HValeur arguments)) {
   HEssai principal;
-  h_essai_principal = &principal;
+  h_essai_base = &principal;
+  h_ordonnanceur_debut();
   h_essai_entrer(&principal);
   int code = 0;
   if (setjmp(principal.saut) == 0) {
@@ -426,8 +462,11 @@ int h_lancer(int argc, char **argv, void (*programme)(HValeur arguments)) {
     for (int i = 1; i < argc; i++) h_liste_pousser(h_l(arguments), h_texte_utf8(argv[i], strlen(argv[i])));
     programme(arguments);
     code = 0;
-  } else if (h_quitte) {
-    code = h_code_de_sortie;
+  } else if (principal.genre == 1) {
+    code = principal.code;
+  } else if (principal.genre == 3) {
+    /* Le programme attend ce qui n'arrivera jamais : h_ordonnanceur_fin le dit. */
+    code = 1;
   } else {
     fflush(stdout);
     HTexte *raison = h_t(principal.raison);
@@ -436,15 +475,10 @@ int h_lancer(int argc, char **argv, void (*programme)(HValeur arguments)) {
     code = 1;
   }
   h_essai_courant = NULL;
-  h_variables_liberer(0);
   h_zone_liberer(0);
-  for (size_t i = 0; i < h_cases_blocs; i++) free(h_cases[i]);
-  free(h_cases);
-  h_cases = NULL;
-  h_cases_blocs = 0;
-  free(h_zone_objets);
-  h_zone_objets = NULL;
-  h_zone_capacite = 0;
+  /* Les tâches qui travaillent encore finissent ; l'erreur d'une tâche que personne n'a attendue est dite. */
+  code = h_ordonnanceur_fin(code);
+  h_memoire_du_fil_liberer();
   h_litteraux_liberer();
   fflush(stdout);
 #ifdef H_COMPTER

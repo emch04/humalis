@@ -1,0 +1,38 @@
+fonction bavarde avec nom et fois :
+    pour chaque i de 1 a fois :
+        afficher "{nom} {i}"
+        attendre 2 millisecondes
+
+fonction echo avec entree et sortie :
+    pour chaque v dans entree :
+        afficher "écho {v}"
+        envoyer v * 2 dans sortie
+    fermer sortie
+
+fonction lente avec m :
+    attendre 30 millisecondes
+    afficher "lente a fini"
+
+fonction recevoir_un avec m :
+    recevoir v depuis m
+    rendre v + 1
+
+programme :
+    lancer tache bavarde("a1", 3) dans t1
+    afficher "lancée"
+    attendre t1
+    variable entree = canal
+    variable sortie = canal
+    lancer tache echo(entree, sortie) dans e
+    envoyer 1 dans entree
+    envoyer 2 dans entree
+    afficher "envoyés"
+    fermer entree
+    pour chaque r dans sortie :
+        afficher "reçu {r}"
+    attendre e
+    variable m = canal
+    envoyer 41 dans m
+    afficher recevoir_un(m)
+    lancer tache lente(m)
+    afficher "le programme finit avant la tâche lente"

@@ -41,10 +41,11 @@ function produire(source: string, nom: string): { dossier: string; c: string; js
   ecrire('c', avecReperes(() => genererProgrammeC(r.application!, { nom, source: `${nom}.humalis` })));
   const options = asan ? ['-O1', '-g', '-fsanitize=address,undefined', '-fno-omit-frame-pointer'] : ['-O1'];
   const liens = bibliothequesC(r.application!).map((b) => `-l${b}`);
-  const cc = spawnSync(compilateurC, [...options, '-std=c11', '-Wall', '-Wextra', '-DH_COMPTER', '-o', 'programme', 'programme.c', 'humalis.c', ...liens], { cwd: join(dossier, 'c'), encoding: 'utf8' });
+  const cc = spawnSync(compilateurC, [...options, '-std=c11', '-pthread', '-Wall', '-Wextra', '-DH_COMPTER', '-o', 'programme', 'programme.c', 'humalis.c', ...liens], { cwd: join(dossier, 'c'), encoding: 'utf8' });
   expect(cc.stderr).not.toMatch(/warning|error/);
   expect(cc.status).toBe(0);
-  if (wasm) {
+  // Les tâches demandent des fils d'exécution : pas de WebAssembly pour elles (refusées à la compilation).
+  if (wasm && !/^\s*lancer tache /m.test(source)) {
     writeFileSync(join(dossier, 'c', 'lancer.mjs'), LANCER_WASM);
     const w = spawnSync(clangWasm, ['--target=wasm32-wasip1', ...OPTIONS_WASM, '-Wall', '-Wextra', '-DH_COMPTER', '-o', 'programme.wasm', 'programme.c', 'humalis.c', ...liens, '-lsetjmp'], { cwd: join(dossier, 'c'), encoding: 'utf8' });
     expect(w.stderr).not.toMatch(/warning|error/);
@@ -59,7 +60,7 @@ function produireC(source: string): { dossier: string; c: string } {
   const dossier = mkdtempSync(join(dossierEssais, 'c-'));
   for (const [chemin, contenu] of genererProgrammeC(r.application!, { nom: 'b', source: 'b.humalis' })) writeFileSync(join(dossier, chemin), contenu);
   const options = asan ? ['-O1', '-g', '-fsanitize=address,undefined', '-fno-omit-frame-pointer'] : ['-O1'];
-  const cc = spawnSync(compilateurC, [...options, '-std=c11', '-Wall', '-DH_COMPTER', '-o', 'programme', 'programme.c', 'humalis.c', ...bibliothequesC(r.application!).map((b) => `-l${b}`)], { cwd: dossier, encoding: 'utf8' });
+  const cc = spawnSync(compilateurC, [...options, '-std=c11', '-pthread', '-Wall', '-DH_COMPTER', '-o', 'programme', 'programme.c', 'humalis.c', ...bibliothequesC(r.application!).map((b) => `-l${b}`)], { cwd: dossier, encoding: 'utf8' });
   expect(cc.stderr).toBe('');
   return { dossier, c: join(dossier, 'programme') };
 }
@@ -90,7 +91,7 @@ function comparer(source: string, nom: string, args: string[] = [], fichiers: Re
     expect(parC.erreur).not.toContain('objets non libérés');
     expect(parC.erreur).not.toMatch(/AddressSanitizer|runtime error/);
     expect(parC).toEqual(parNode);
-    if (wasm) {
+    if (wasm && existsSync(join(dossier, 'c', 'programme.wasm'))) {
       const parWasm = lancer([process.execPath, join(dossier, 'c', 'lancer.mjs')], args, fichiers, join(dossier, 'lance-wasm'));
       expect(parWasm.erreur).not.toContain('objets non libérés');
       expect(parWasm).toEqual(parNode);
@@ -108,8 +109,7 @@ function exemplesDeProgramme(): string[] {
     for (const n of readdirSync(d)) {
       const p = join(d, n);
       if (statSync(p).isDirectory()) parcourir(p);
-      // Les tâches et les canaux (niveau 5) ne sont pas encore traduits en C : la cible les refuse (essai plus bas).
-      else if (n.endsWith('.humalis') && /^programme\s*:/m.test(readFileSync(p, 'utf8')) && !/^\s*lancer tache /m.test(readFileSync(p, 'utf8'))) trouves.push(p);
+      else if (n.endsWith('.humalis') && /^programme\s*:/m.test(readFileSync(p, 'utf8'))) trouves.push(p);
     }
   };
   parcourir(new URL('../exemples', import.meta.url).pathname);
@@ -163,11 +163,15 @@ describe.skipIf(!ccPresent)('la cible C : le code produit', () => {
     expect(comparer(source, 'factorielle').sortie).toBe('2432902008176640000\n1.5511210043330986e+25\n');
   }, 60_000);
 
-  it('les tâches, les canaux et les matrices ne sont pas encore traduits en C : refusés avec leur ligne', () => {
+  it('les tâches ne vont pas en WebAssembly (sans fils d’exécution) : refusées avec leur ligne', () => {
     const taches = compiler(readFileSync(new URL('../exemples/taches.humalis', import.meta.url), 'utf8'));
-    expect(verifierPourC(taches.application!).map((d) => d.message).join('\n')).toContain("n'existe pas encore dans la cible C");
-    const matrices = compiler(programme('programme :', '>afficher determinant de matrice [[1, 2], [3, 4]]'));
-    expect(verifierPourC(matrices.application!).map((d) => d.message).join('\n')).toContain("n'existe pas encore dans la cible C");
+    expect(verifierPourC(taches.application!)).toEqual([]);
+    expect(verifierPourC(taches.application!, 'taches.humalis', { wasm: true }).map((d) => `${d.ligne} ${d.message}`)).toEqual([
+      "21 cible C : « lancer tache » n'existe pas en WebAssembly, qui n'a pas de fils d'exécution : compilez sans --wasm.",
+      "22 cible C : « lancer tache » n'existe pas en WebAssembly, qui n'a pas de fils d'exécution : compilez sans --wasm.",
+      "23 cible C : « lancer tache » n'existe pas en WebAssembly, qui n'a pas de fils d'exécution : compilez sans --wasm.",
+      "37 cible C : « lancer tache » n'existe pas en WebAssembly, qui n'a pas de fils d'exécution : compilez sans --wasm.",
+    ]);
   });
 
   it('les contrats (« entre », « exige que ») et les unités de mesure : la même sortie que Node', () => {

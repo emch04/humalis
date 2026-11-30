@@ -1,0 +1,35 @@
+fonction joueur avec nom et recoit et envoie et coups :
+    pour chaque i de 1 a coups :
+        recevoir balle depuis recoit
+        afficher "{nom} reçoit {balle}"
+        envoyer balle + 1 dans envoie
+    afficher "{nom} a fini"
+
+fonction rapide avec m :
+    pour chaque i de 1 a 4 :
+        envoyer i dans m
+        afficher "envoyé {i}"
+    fermer m
+
+fonction lecteur avec m :
+    pour chaque v dans m :
+        afficher "lu {v}"
+
+programme :
+    variable aller = canal
+    variable retour = canal
+    lancer tache joueur("ping", aller, retour, 3) dans p1
+    lancer tache joueur("pong", retour, aller, 3) dans p2
+    envoyer 0 dans aller
+    attendre p1
+    attendre p2
+    variable m = canal
+    lancer tache lecteur(m) dans l
+    lancer tache rapide(m) dans r
+    afficher "deux tâches lancées"
+    attendre r
+    attendre l
+    variable m2 = canal
+    lancer tache rapide(m2) dans r2
+    pour chaque v dans m2 :
+        afficher "le programme lit {v}"

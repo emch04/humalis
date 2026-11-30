@@ -258,13 +258,4 @@ HValeur h_environnement(HValeur nom) {
   return v ? h_texte_utf8(v, strlen(v)) : H_RIEN_V;
 }
 
-void h_attendre(HValeur millisecondes) {
-  double ms = h_en_double(millisecondes);
-  if (!isfinite(ms) || ms < 0) h_erreur("« attendre » : la durée est un nombre positif ; %s n'en est pas un.", h_extrait(millisecondes));
-  fflush(stdout);
-#ifndef H_SANS_SYSTEME
-  struct timespec duree = { (time_t)(ms / 1000), (long)(fmod(ms, 1000) * 1000000) };
-  while (nanosleep(&duree, &duree) != 0 && errno == EINTR) {}
-#endif
-}
 `;
