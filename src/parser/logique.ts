@@ -6,6 +6,7 @@ import { estMot } from './miseEnPage.js';
 import { FluxTokens } from './fluxTokens.js';
 import { ErreurSyntaxique } from './erreurs.js';
 import { chaqueLigne, commenceUneValeur, estLeMot, analyserIntervalle, analyserOperande, analyserExpression, analyserTestCombine, analyserCreationLiee, analyserEnvoiEmail, analyserEnvoiNotification, analyserTypeChamp } from './parser.js';
+import { analyserEnvoiWebsocket } from './reseau.js';
 import type { ActionServeur, DocumentServeur, Expression, FiltreServeur, FrequenceTache, InstructionServeur, OperationCalcul, Qui, ResumeServeur, TableServeur, TachePlanifiee, TypeChamp } from './ast.js';
 
 /** « faire "rembourser" sur commande : » (le « qui » et « peut » sont déjà lus). */
@@ -515,6 +516,9 @@ function analyserInstructionServeur(flux: FluxTokens): InstructionServeur {
     return { type: 'CreerFiche', creation: { donnee, expressions: champsAvec(flux).map(({ nom, valeur }) => ({ nom, valeur })) }, ligne };
   }
   if (estLeMot(debut, 'envoyer') && estLeMot(flux.regarder(1), 'notification')) return { type: 'NotificationServeur', envoi: analyserEnvoiNotification(flux), ligne };
+  // « envoyer "bienvenue" au client », « envoyer message.texte a tous » : dans un websocket (reseau.ts).
+  const envoiWebsocket = analyserEnvoiWebsocket(flux);
+  if (envoiWebsocket) return envoiWebsocket;
   // « mettre a jour activite "livraison" pour commande.client » : l'activité en direct, application fermée.
   if (estLeMot(debut, 'mettre') && estLeMot(flux.regarder(1), 'jour') && estLeMot(flux.regarder(2), 'activite')) {
     const exemple = 'mettre a jour activite "livraison" pour commande.client';

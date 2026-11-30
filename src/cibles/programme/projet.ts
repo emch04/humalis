@@ -17,9 +17,10 @@ import { FORMAT_JS, TAILLE_JS, DATES_JS, FORMES_TEXTE_JS } from '../format.js';
 import type { Ecrivain } from '../web/ecrivain.js';
 import { APERCU_NOTE_JS, lieuNote } from '../commun/noter.js';
 import { chaine } from '../web/noms.js';
+import { avecReseau, ecrireActionReseau, IMPORTS_RESEAU, RESEAU_JS } from './reseau.js';
 
 /** Les actions qu'un programme sait faire aujourd'hui ; les autres (pages, serveur, appareil) sont refusées avec leur ligne. */
-const PERMISES = new Set<Action['type']>(['locale', 'affectation', 'ajout', 'retrait', 'si', 'selon', 'repetition', 'tantQue', 'repeter', 'arreter', 'passer', 'message', 'fichier', 'quitter', 'essayer', 'rendre', 'refus', 'attente', 'enMemeTemps', 'systeme', 'requete', 'note']);
+const PERMISES = new Set<Action['type']>(['locale', 'affectation', 'ajout', 'retrait', 'si', 'selon', 'repetition', 'tantQue', 'repeter', 'arreter', 'passer', 'message', 'fichier', 'quitter', 'essayer', 'rendre', 'refus', 'attente', 'enMemeTemps', 'systeme', 'requete', 'note', 'reseau']);
 
 /** Le nom du programme lui-même, en Humalis (« programme_humalis ») ; dans le code produit, nomJs l'écrit programmeHumalis. */
 const PRINCIPAL = 'programme_humalis';
@@ -201,6 +202,11 @@ function lectures(actions: Action[], declarees = new Set<string>(), lues = new S
     if (a.type === 'locale') declarees.add(a.nom);
     if (a.type === 'fichier' && a.variable !== undefined) lues.add(a.variable);
     if (a.type === 'systeme' && a.variable !== undefined) lues.add(a.variable);
+    // Un bloc « ecouter » déclare lui-même ce que le réseau y remplit : chaque client a les siens.
+    if (a.type === 'reseau') {
+      if (a.variable !== undefined) lues.add(a.variable);
+      if (a.operation === 'ecouter') continue;
+    }
     for (const liste of sousActions(a)) lectures(liste, declarees, lues);
   }
   return { declarees, lues };
@@ -259,6 +265,11 @@ class GenerateurProgramme extends GenerateurPage {
           e.ligne(action.resultat !== undefined ? `${nomJs(action.resultat)} = ${appel};` : `${appel};`);
           break;
         }
+        // Le réseau : TCP, UDP, le client WebSocket (reseau.ts).
+        case 'reseau':
+          e.repere(action.ligne);
+          ecrireActionReseau(e, action, x, (corps) => this.ecrireActions(e, corps, new Set(locales), modifiees));
+          break;
         case 'systeme':
           e.repere(action.ligne);
           if (action.operation === 'creerDossier') e.ligne(`creerDossierHumalis(${x(action.chemin)});`);
@@ -283,6 +294,7 @@ export function genererProgramme(application: Application, options: { nom: strin
   const fonctions = application.fonctions.map((f) => generateur.fonctionGlobale(f)).join('\n');
   const principal: FonctionRI = { nom: PRINCIPAL, parametres: [], retour: { genre: 'inconnu' }, corps: programme.corps, ligne: programme.ligne };
   const { declarees, lues } = lectures(programme.corps);
+  const reseau = avecReseau([programme.corps, ...application.fonctions.map((f) => f.corps)]);
   const enTete = [
     `  const ${nomJs('arguments')} = process.argv.slice(2);`,
     ...[...lues].filter((nom) => !declarees.has(nom)).map((nom) => `  let ${nomJs(nom)} = '';`),
@@ -295,9 +307,9 @@ export function genererProgramme(application: Application, options: { nom: strin
 // Lancez-le avec : node programme.mjs (puis ses arguments). Il ne dépend que de Node.
 import { readFileSync, writeFileSync, appendFileSync, readdirSync, existsSync, mkdirSync, unlinkSync } from 'node:fs';
 import { spawnSync } from 'node:child_process';
-
+${reseau ? IMPORTS_RESEAU : ''}
 ${sansRetrait(FORMAT_JS)}${sansRetrait(TAILLE_JS)}${sansRetrait(DATES_JS)}${sansRetrait(FORMES_TEXTE_JS)}
-${sansRetrait(LISTES_JS)}${sansRetrait(GENERALISTE_JS)}${PROGRAMME_JS}
+${sansRetrait(LISTES_JS)}${sansRetrait(GENERALISTE_JS)}${PROGRAMME_JS}${reseau ? RESEAU_JS : ''}
 // ─── Les fonctions du fichier ────────────────────────────────────────────
 
 ${fonctions}
@@ -310,8 +322,8 @@ try {
   await ${nomJs(PRINCIPAL)}();
 } catch (erreur) {
   if (erreur instanceof QuitterHumalis) {
-    process.exitCode = erreur.code;
-  } else {
+    process.exitCode = erreur.code;${reseau ? '\n    fermerToutHumalis();' : ''}
+  } else {${reseau ? '\n    // Une erreur arrête le programme : ses ports et ses connexions se ferment.\n    fermerToutHumalis();' : ''}
     const ligne = await ligneHumalis(erreur);
     console.error(\`Erreur\${ligne ? \`, ligne \${ligne}\` : ''} : \${raisonHumalis(erreur)}\`);
     process.exitCode = 1;

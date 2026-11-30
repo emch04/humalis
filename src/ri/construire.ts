@@ -24,7 +24,7 @@ import { INCONNU, NOMBRE, BOOLEEN, type TypeValeur } from '../analyse/types.js';
 import { optionCanonique } from '../analyse/styles.js';
 import { adresseNormalisee, conditionsDeRoute, droitsDeRoute } from '../analyse/serveur.js';
 import { champsDeLaPersonne, choixSuppressionCompte } from '../analyse/suppression-compte.js';
-import { avecServices, traduireAction, traduireApresCreation, traduireApresPaiement, traduireCaptureErreurs, traduireDocument, traduireNotification, traduireReceveur, traduireResume, traduireTache } from '../analyse/logique.js';
+import { avecServices, traduireAction, traduireApresCreation, traduireApresPaiement, traduireCaptureErreurs, traduireDocument, traduireNotification, traduireReceveur, traduireResume, traduireTache, traduireWebsocket } from '../analyse/logique.js';
 import { enServices, serviceDesComptes } from '../analyse/services.js';
 import type { ProjetServicesRI } from './types.js';
 import type { InstructionServeurRI, JetonRI } from './types.js';
@@ -41,6 +41,7 @@ function blocsDuService(serveur: Serveur): InstructionServeurRI[][] {
     if (route.apresPaiement && payee) blocs.push(traduireApresPaiement(route.apresPaiement, payee, serveur, () => undefined));
   }
   for (const tache of serveur.taches ?? []) blocs.push(traduireTache(tache, serveur, () => undefined));
+  for (const ws of serveur.websockets ?? []) blocs.push(...Object.values(traduireWebsocket(ws, serveur, () => undefined)));
   for (const r of serveur.receveurs ?? []) blocs.push(traduireReceveur(r, serveur, () => undefined).corps);
   return blocs;
 }
@@ -443,6 +444,7 @@ function serveurRI(serveur: Serveur, analyse: ResultatAnalyse): ServeurRI {
     ...(serveur.droitIa ? { droitIa: serveur.droitIa.qui } : {}),
     ...(serveur.documents?.length ? { documents: serveur.documents.map((d) => ({ nom: d.nom, donnee: d.donnee, lignes: traduireDocument(d, serveur, () => undefined) })) } : {}),
     ...(serveur.taches?.length ? { taches: serveur.taches.map((t, i) => ({ nom: `tache-${i + 1}`, frequence: t.frequence, corps: traduireTache(t, serveur, () => undefined) })) } : {}),
+    ...(serveur.websockets?.length ? { websockets: serveur.websockets.map((ws) => ({ nom: ws.nom, pour: ws.pour, ...traduireWebsocket(ws, serveur, () => undefined), ligne: ws.ligne })) } : {}),
     // L'analyse a déjà vérifié le bloc : ses deux lignes sont là, et le champ existe sous ce nom ou un nom voisin (accents).
     ...(fidelite?.gain && fidelite.objectif
       ? {
@@ -882,6 +884,11 @@ class Construction {
         case 'EnMemeTemps':
           actions.push({ type: 'enMemeTemps', corps: this.actionsDe(instruction.corps) });
           break;
+        case 'ActionReseau': {
+          const { type: _type, ligne: _ligne, port, adresse, valeur, corps, ...reste } = instruction;
+          actions.push({ type: 'reseau', ...reste, ...(port ? { port: this.valeur(port) } : {}), ...(adresse ? { adresse: this.valeur(adresse) } : {}), ...(valeur ? { valeur: this.valeur(valeur) } : {}), ...(corps ? { corps: this.actionsDe(corps) } : {}) });
+          break;
+        }
         case 'ActionSysteme':
           actions.push({ type: 'systeme', operation: instruction.operation, chemin: this.valeur(instruction.chemin), ...(instruction.arguments ? { arguments: this.valeur(instruction.arguments) } : {}), ...(instruction.variable !== undefined ? { variable: instruction.variable } : {}) });
           break;

@@ -5,7 +5,7 @@ import { simplifier } from './elements.js';
 import { proposerNom } from './suggestions.js';
 import { champsDeLaPersonne } from './suppression-compte.js';
 import { ecrireTaille, verifierAccepte } from './fichiers.js';
-import { traduireAction, traduireApresCreation, traduireApresPaiement, traduireCaptureErreurs, traduireDocument, traduireNotification, traduireReceveur, traduireResume, traduireTache } from './logique.js';
+import { traduireAction, traduireApresCreation, traduireApresPaiement, traduireCaptureErreurs, traduireDocument, traduireNotification, traduireReceveur, traduireResume, traduireTache, traduireWebsocket } from './logique.js';
 
 const ACTIONS: ActionDonnee[] = ['lire', 'creer', 'modifier', 'supprimer'];
 
@@ -112,6 +112,14 @@ export function analyserServeur(serveur: Serveur, diagnostics: Diagnostic[], pag
   }
 
   for (const tache of serveur.taches ?? []) traduireTache(tache, serveur, erreur);
+  // « websocket "partie" pour joueur : » : un nom par websocket, « pour » vérifié, « envoyer … au client » à sa place.
+  const websockets = new Set<string>();
+  for (const ws of serveur.websockets ?? []) {
+    if (!/^[a-z0-9][a-z0-9-]*$/.test(ws.nom)) erreur(`le websocket « ${ws.nom} » : son nom forme l'adresse /ws/${ws.nom} ; écrivez-le en minuscules, chiffres et tirets (« partie », « salon-1 »).`, ws.ligne);
+    if (websockets.has(ws.nom)) erreur(`le websocket « ${ws.nom} » existe déjà dans ce serveur.`, ws.ligne);
+    websockets.add(ws.nom);
+    traduireWebsocket(ws, serveur, erreur);
+  }
   // « quand le serveur "x" signale "m" avec c : » : la fiche reçue a la donnée que l'autre service signale.
   for (const receveur of serveur.receveurs ?? []) traduireReceveur(receveur, serveur, erreur);
   if (serveur.captureErreurs) traduireCaptureErreurs(serveur.captureErreurs, serveur, erreur);

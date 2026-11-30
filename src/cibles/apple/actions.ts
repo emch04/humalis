@@ -209,6 +209,8 @@ export class EcrivainActions {
         e.ligne('}');
         return;
       }
+      case 'reseau':
+        return this.hote.refuser(this.hote.ligne, '« ecouter », « se connecter en tcp », « envoyer … a connexion » et les autres phrases du réseau s\'écrivent dans un programme (--cible programme)');
       case 'systeme':
         return this.hote.refuser(this.hote.ligne, '« creer le dossier », « supprimer le fichier » et « lancer la commande » s\'écrivent dans un programme (--cible programme)');
       // « refuser "…" » : rattrapée par « essayer », ou transmise par une fonction « throws » ; ailleurs, l'application

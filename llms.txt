@@ -9,8 +9,8 @@ Les listes de mots ci-dessous disent ce que le langage reconnaît, pas comment l
 - Une page commence par `page "nom" :`. Son contenu est indenté de 4 espaces ; chaque bloc ajoute 4 espaces.
 - Les éléments d’écran pris en charge : titre, texte, image, bouton, lien, champ, formulaire, section, bloc, ligne, colonne, grille, liste numérotée, sous-titre, liste, tableau, fenêtre, vidéo, menu, icône, badge, avatar, progression, chargement, étoiles, compteur, code QR, vue web, onglets, onglet, déroulant, accordéon, carrousel, fil d’Ariane, audio, fichier, carte, marqueur, graphique, série, sélecteur. Leur texte s’écrit entre guillemets.
 - Déclare une valeur avec `variable nom = valeur` ; une condition commence par `si ... :`.
-- Les événements pris en charge : quand, utilisateur, clique, sur, survole, charge, soumis, ecrit, arrête d’écrire, glisse, appuie, arrive en bas de, change d’adresse, l’ordre de … change, appel. Écris l’événement sous l’élément visé, puis l’action dans son bloc.
-- Les actions prises en charge : retirer la cle, lire le fichier, ecrire, quitter avec le code, attendre, creer le dossier, supprimer le fichier, lancer la commande, refuser, afficher, erreur, montrer, cacher, changer, rediriger, ajouter, retirer, envoyer, requête, signaler, vider cache, connecter, déconnecter, supprimer mon compte avec …, créer mon compte avec … et …, confirmer mon adresse, connecter avec apple, connecter avec google, inviter … comme admin, demander un lien de mot de passe pour …, choisir le mot de passe avec …, csv, télécharger bon, recharger, charger la suite de, vider champ, basculer thème, continuer vers, revenir, requête, enregistrer, recadrer, réussite, avertissement, pendant, disparaître, action, après, toutes, noter, copier, partager, confirmer, faire, refuser, notification, document, verifier, hors, position, mises à jour depuis, liens, profonds, apple, ios, macos, android, windows, montre, tele, application, site, reglages, recherche, glissant, actualiser, tirant, options, etat, outils, groupe, table, domaine, arriere, plan, scanner, vibrer, identité, signature, paquet, swift, produit, activer, ia, payer, rôle, cle, acces, double, authentification, locale, chiffree, synchronisee, on, widget, activite, raccourcis, commande, vocale, dire, lancer, demarrage, discret, systeme, tuile, mini, voiture, clic, droit, fichiers, clavier, touche, partage, ouvre, boutons, commencer, terminer, barre, minutes, mettre, jour, discussion, ouvrir, salle, réunion, rejoindre, quitter, exclure, appeler, décrocher, raccrocher.
+- Les événements pris en charge : quand client part, quand, utilisateur, clique, sur, survole, charge, soumis, ecrit, arrête d’écrire, glisse, appuie, arrive en bas de, change d’adresse, l’ordre de … change, appel. Écris l’événement sous l’élément visé, puis l’action dans son bloc.
+- Les actions prises en charge : retirer la cle, lire le fichier, ecrire, quitter avec le code, attendre, creer le dossier, supprimer le fichier, lancer la commande, ecouter en tcp, ecouter en udp, se connecter en tcp, se connecter en websocket, envoyer a connexion, recevoir de, fermer, envoyer en udp, repondre, arreter d'ecouter, envoyer au client, refuser, afficher, erreur, montrer, cacher, changer, rediriger, ajouter, retirer, envoyer, requête, signaler, vider cache, connecter, déconnecter, supprimer mon compte avec …, créer mon compte avec … et …, confirmer mon adresse, connecter avec apple, connecter avec google, inviter … comme admin, demander un lien de mot de passe pour …, choisir le mot de passe avec …, csv, télécharger bon, recharger, charger la suite de, vider champ, basculer thème, continuer vers, revenir, requête, enregistrer, recadrer, réussite, avertissement, pendant, disparaître, action, après, toutes, noter, copier, partager, confirmer, faire, refuser, notification, document, verifier, hors, position, mises à jour depuis, liens, profonds, apple, ios, macos, android, windows, montre, tele, application, site, reglages, recherche, glissant, actualiser, tirant, options, etat, outils, groupe, table, domaine, arriere, plan, scanner, vibrer, identité, signature, paquet, swift, produit, activer, ia, payer, rôle, cle, acces, double, authentification, locale, chiffree, synchronisee, on, widget, activite, raccourcis, commande, vocale, dire, lancer, demarrage, discret, systeme, tuile, mini, voiture, clic, droit, fichiers, clavier, touche, partage, ouvre, boutons, commencer, terminer, barre, minutes, mettre, jour, discussion, ouvrir, salle, réunion, rejoindre, quitter, exclure, appeler, décrocher, raccrocher.
 - Les mots de liaison (ignorés dans une phrase mais interdits comme nom de variable) : le, la, les, un, une, des, de, du, à, au, aux, se, l', d', s', n', c', j', m', t'.
 - Les options d’un élément (après « avec », séparées par « et ») : et, minimum, maximum, avec, nom, partagée, mémorisée, secret, sans traduction, repliable, vertical, en cascade, indice, obligatoire, ancre, nouvel onglet, désactivé, accepte, latitude, longitude, zoom, tuiles, attribution, adresse, étiquette, étiquettes, valeur, public, message, annonce, raccourci, oui, h, jours, heures, regroupe, compte, rôles, seuls, peuvent, direct, déplacement, pièces, jointes, animée, en.
 - Les droits d’une route du serveur : peut, lire, créer, modifier, supprimer, connecté, admin, seul, tout, monde, remplacement, auteur.
@@ -1461,6 +1461,30 @@ serveur "boutique" :
 - HUM-0941 Un essai qui compare deux sortes de valeurs : compare un nombre à un texte
 - HUM-0919 « refuser » au milieu de la page : « refuser » ne s'utilise que dans un événement
 - HUM-0920 « refuser » sans message en texte : « refuser » attend un message en texte
+- HUM-0957 Un protocole inconnu : le protocole est « tcp » ou « udp »
+- HUM-0958 Un mot oublié dans une phrase du réseau : il manque « sur »
+- HUM-0959 « envoyer » sans rien après : ou dans un programme « envoyer "bonjour" a connexion »
+- HUM-0960 Un texte envoyé sans sa connexion : (le texte, puis la connexion)
+- HUM-0961 Le réseau dans une page : une page, une fonction ou une application n'ouvrent pas de connexion réseau
+- HUM-0962 Un port ou une adresse de la mauvaise sorte : attend un numéro de port (un nombre)
+- HUM-0963 Un port qui n'existe pas : un port va de 1 à 65535
+- HUM-0964 Une adresse WebSocket incomplète : attend une adresse complète en ws:// ou wss://
+- HUM-0965 Une liste envoyée telle quelle : Une fiche ou une liste s'envoie en texte avec « en json de … »
+- HUM-0966 Une connexion qui n'existe pas : n'existe pas ici : « fermer » vise une connexion
+- HUM-0967 Une valeur qui n'est pas une connexion : vise une connexion ; « compteur » est
+- HUM-0968 Le texte reçu dans une variable d'une autre sorte : le texte reçu est un texte
+- HUM-0969 Un websocket sans « pour » : il manque « pour » et qui peut s'y connecter
+- HUM-0970 « pour » sans personne : après « pour », qui peut s'y connecter
+- HUM-0971 Un événement inconnu dans un websocket : dans un websocket, on écrit « quand un client arrive : »
+- HUM-0972 Un événement écrit deux fois : cet événement est déjà écrit
+- HUM-0973 Un envoi sans destinataire : on écrit « envoyer "bonjour" au client » ou « envoyer message.texte a tous »
+- HUM-0974 Un nom de websocket qui ne fait pas une adresse : écrivez-le en minuscules, chiffres et tirets
+- HUM-0975 Deux websockets du même nom : existe déjà dans ce serveur
+- HUM-0976 « envoyer … a tous » hors d'un websocket : s'écrit dans un bloc « websocket "…" pour … : »
+- HUM-0977 Un rôle inconnu après « pour » : on écrit tous, connecte, ou un rôle du serveur
+- HUM-0978 « tous » ou « connecte » avec des rôles : s'écrivent seuls
+- HUM-0979 Un websocket sans événement : n'a aucun événement
+- HUM-0980 Profiler un fichier sans programme : « humalis profiler » mesure un programme
 - HUM-0735 Écrire le bloc optimiste : en supposant que ça marche
 - HUM-0736 Fermer la phrase du bloc optimiste : deux-points après
 - HUM-0737 Placer le bloc dans un événement : ne sert que dans un événement

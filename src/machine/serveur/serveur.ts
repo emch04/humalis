@@ -345,6 +345,49 @@ export class ServeurMemoire {
     }
   }
 
+  // ─── Les websockets : « websocket "partie" pour joueur : » ─────────────────
+
+  /** Le websocket de ce nom, s'il est écrit dans ce serveur. */
+  websocket(nom: string): NonNullable<ServeurRI['websockets']>[number] | undefined {
+    return this.serveur.websockets?.find((w) => w.nom === nom);
+  }
+
+  /**
+   * Qui peut ouvrir /ws/<nom> : la session (cookie ou jeton) est lue comme pour une route. Rend le refus (un statut et
+   * son message), ou le compte de la personne (rien pour « pour tous »).
+   */
+  ouvrirWebsocket(nom: string, requete: Requete): { statut: number; message: string } | { compte?: string } {
+    const websocket = this.websocket(nom);
+    if (!websocket) return { statut: 404, message: "ce websocket n'existe pas sur ce serveur" };
+    const cookies = lireCookies(requete.entetes.cookie);
+    const autorisation = requete.entetes.authorization ?? '';
+    const moi = this.comptes.lireJeton(/^Bearer\s/i.test(autorisation) ? autorisation.replace(/^Bearer\s+/i, '') : cookies.astratra_session);
+    const pour = websocket.pour;
+    // « pour tous » : personne n'est identifié, comme sur le serveur produit (client.compte vaut rien).
+    if (pour.includes('tous')) return {};
+    if (!moi) return { statut: 401, message: 'connectez-vous pour continuer' };
+    if (pour.includes('connecte') || moi.role === 'admin' || pour.includes(moi.role)) return { compte: String(moi.id) };
+    return { statut: 403, message: "ce websocket n'est pas ouvert à votre rôle" };
+  }
+
+  /**
+   * Un événement d'un websocket : joué dans une transaction, comme une tâche. Ce qu'il envoie part après, seulement
+   * s'il a réussi ; une erreur (« refuser » compris) est écrite dans le journal, et rien ne part.
+   */
+  async evenementWebsocket(nom: string, quand: 'arrivee' | 'message' | 'depart', client: { id: string; compte?: string }, envois: Record<'client' | 'tous', (texte: string) => void>, texte?: string): Promise<void> {
+    const corps = this.websocket(nom)?.[quand] ?? [];
+    if (corps.length === 0) return;
+    const travail = nouveauTravail();
+    const locaux = new Map<string | number, unknown>([['client', { id: client.id, compte: client.compte ?? null }]]);
+    if (texte !== undefined) locaux.set('message', { texte });
+    try {
+      await this.transactions.executer(() => this.jouer(corps, { fiches: new Map(), locaux, travail, websocket: envois }));
+      this.terminer(travail);
+    } catch (erreur) {
+      this.options.journal?.(`Le websocket « ${nom} » : ${erreur instanceof Error ? erreur.message : String(erreur)}`);
+    }
+  }
+
   /** « payer » à la main (panneau de la machine) : ce que le programme fait après un paiement confirmé. */
   async marquerPaye(adresse: string, id: string): Promise<{ ok: true } | { ok: false; erreur: string }> {
     const route = this.serveur.routes.find((r) => r.adresse === adresse && r.apresPaiement);
@@ -475,6 +518,13 @@ export class ServeurMemoire {
   }
   private async instruction(i: InstructionServeurRI, e: Contexte): Promise<void> {
     switch (i.type) {
+      // « envoyer … au client », « envoyer … a tous » : parti seulement quand tout l'événement a réussi.
+      case 'websocket': {
+        const texte = texteHumalis(this.valeur(i.valeur, e));
+        const ws = e.websocket;
+        if (ws) e.travail.apres.push(() => ws[i.a](texte));
+        return;
+      }
       case 'requeteExterne': {
         if (!this.options.lireApiExterne) throw new Refus(API_EXTERNE_INDISPONIBLE);
         const champs = i.champs.length ? Object.fromEntries(i.champs.map((c) => [c.nom, this.valeur(c.valeur, e)])) : undefined;
@@ -1446,6 +1496,8 @@ interface Contexte {
   fiches: Map<string, Record<string, unknown> & { id: string }>;
   locaux: Map<string | number, unknown>;
   travail: Travail;
+  /** Dans un websocket : à qui part « envoyer … au client » et « envoyer … a tous ». */
+  websocket?: Record<'client' | 'tous', (texte: string) => void>;
   moi?: Compte;
   groupeImpose?: { champ: string; fiche: Record<string, unknown> };
 }

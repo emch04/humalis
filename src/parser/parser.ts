@@ -10,6 +10,7 @@ import { OPTIONS } from '../analyse/styles.js';
 import type { Token, PartieChaine } from '../lexer/types.js';
 import { analyser as analyserLexique } from '../lexer/lexer.js';
 import { FluxTokens } from './fluxTokens.js';
+import { analyserActionReseau, analyserWebsocket } from './reseau.js';
 import { analyserResume, analyserActionServeur, analyserCorpsServeur, analyserDocument, analyserTable, analyserTache, estCreationAvecExpressions, estJetonCapture, estTache } from './logique.js';
 import { analyserSource, analyserClausesRequete, analyserJeton, analyserSourceSeule, lireEnCache } from './source.js';
 import { analyserEntetePage, analyserAvecPage } from './navigation.js';
@@ -941,6 +942,7 @@ function analyserServeur(flux: FluxTokens): Serveur {
   let inscriptionLibre: Serveur['inscriptionLibre'];
   let fidelite: Fidelite | undefined;
   const taches: TachePlanifiee[] = [];
+  const websockets: NonNullable<Serveur['websockets']> = [];
   const tables: TableServeur[] = [];
   const documents: DocumentServeur[] = [];
   let ia: Serveur['ia'];
@@ -1039,6 +1041,8 @@ function analyserServeur(flux: FluxTokens): Serveur {
       ia = analyserBesoin(flux, 'ia', 'anthropic', 'le service d’IA se choisit dans le .env');
     } else if (estTache(flux)) {
       taches.push(analyserTache(flux));
+    } else if (estLeMot(token, 'websocket') && flux.regarder(1).type === 'CHAINE') {
+      websockets.push(analyserWebsocket(flux));
     } else if (estLeMot(token, 'table') && estNomJetonServeur(flux.regarder(1)) && flux.regarder(2).valeur === ':') {
       tables.push(analyserTable(flux));
     } else if (estLeMot(token, 'document') && flux.regarder(1).type === 'CHAINE') {
@@ -1136,6 +1140,7 @@ function analyserServeur(flux: FluxTokens): Serveur {
     ...(doubleAuthentification !== undefined ? { doubleAuthentification } : {}),
     ...(roles?.length ? { roles } : {}),
     ...(taches.length ? { taches } : {}),
+    ...(websockets.length ? { websockets } : {}),
     ...(tables.length ? { tables } : {}),
     ...(documents.length ? { documents } : {}),
     ...(ia ? { ia } : {}),
@@ -2001,6 +2006,9 @@ export function analyserBloc(flux: FluxTokens, intercepter?: (flux: FluxTokens) 
 export function analyserInstruction(flux: FluxTokens): Instruction {
   const natif = analyserComposantNatif(flux);
   if (natif) return natif;
+  // Le réseau d'un programme : « ecouter en tcp … », « se connecter en tcp … », « envoyer … a connexion »… (reseau.ts).
+  const reseau = analyserActionReseau(flux);
+  if (reseau) return reseau;
 
   // Dans un programme : « creer le dossier "x" », « supprimer le fichier "x" » (« le » est écarté par le lexer).
   if (estLeMot(flux.actuel(), 'creer') && estLeMot(flux.regarder(1), 'dossier') && commenceUneValeurOuParenthese(flux.regarder(2))) {
@@ -4021,8 +4029,9 @@ function analyserFacteurSeul(flux: FluxTokens): Expression {
     return { type: 'Hasard', minimum, maximum, ligne: token.ligne };
   }
 
-  // « nombre de panier » : « de » est déjà écarté, il reste « nombre panier ».
-  if (flux.verifier('MOT_CLE', 'nombre') && estUnNom(flux.regarder(1))) {
+  // « nombre de panier » : « de » est déjà écarté, il reste « nombre panier ». « nombre de (cles de d) » : « de » puis
+  // une valeur entre parenthèses, et non l'appel d'une fonction « nombre ».
+  if (flux.verifier('MOT_CLE', 'nombre') && (estUnNom(flux.regarder(1)) || (flux.regarder(1).valeur === '(' && flux.regarder(1).type === 'PONCTUATION' && flux.liaisonA(1)?.valeur === 'de'))) {
     flux.avancer();
     return { type: 'Compte', liste: analyserFacteur(flux), ligne: token.ligne };
   }

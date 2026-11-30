@@ -1,3 +1,4 @@
+import { readFileSync } from 'node:fs';
 import { SQLITE, SYNCHRO_SQLITE } from './sqlite.js';
 import { NOMS_GENERALISTE } from '../web/generaliste.js';
 import { MYSQL, SYNCHRO_MYSQL } from './mysql.js';
@@ -16,7 +17,7 @@ import { codeFicheVisible, codePortee, compteRelu, conditionsDe, constantesSepar
 import { avecIa, ENV_IA, IA, routeIa } from './ia.js';
 import { ENVOIS } from './envois.js';
 import { MOTIF_SQL_DU_PACK, MOTIFS_SQL_CODE } from './pare-feu.js';
-import { codeResumes, avecPaiements, codePaiements, codeSurPaiement, ENV_PAIEMENTS, PAIEMENTS, avecLogique, avecNotifications, codeActions, codeApresCreation, codeDocuments, codeNotificationsCreation, codeReceveurs, codeTaches, DOCUMENT, employe, LOGIQUE, avecAnnonces, NOTIFICATIONS, ROUTES_APPAREILS } from './logique.js';
+import { codeResumes, avecPaiements, codePaiements, codeSurPaiement, ENV_PAIEMENTS, PAIEMENTS, avecLogique, avecNotifications, codeActions, codeApresCreation, codeDocuments, codeNotificationsCreation, codeReceveurs, codeTaches, codeWebsockets, BRANCHER_WEBSOCKETS, ENV_WEBSOCKETS, IMPORT_WEBSOCKETS, DOCUMENT, employe, LOGIQUE, avecAnnonces, NOTIFICATIONS, ROUTES_APPAREILS } from './logique.js';
 import { champsDuServeur, codeCompleter, codeEcritureModification, codeCreation, codePlafondsModification, noms as nomsVerifier, reglesEnvoi } from './regles.js';
 import { avecSynchro, codeAvantSynchro, codeCreationSynchro, codeSynchroRoute, ENV_SYNCHRO, SYNCHRO, tablesSynchro, testsSynchro } from './synchro.js';
 import { avecSecurite, codeAvantSecurite, codeCreationSecurite, codeRoutesSecurite, envSecurite, SECURITE, testsSecurite } from './securite.js';
@@ -126,6 +127,7 @@ export function genererProjetServeur(complet: ServeurRI, options: OptionsServeur
   if (serveur.projet) fichiers.set('src/humalis/services.ts', servicesTs(serveur));
   fichiers.set('src/humalis/documents.ts', documentsTs({ securite: avecSecurite(serveur), comptes: avecComptes(serveur), taches: Boolean(serveur.taches?.length), ia: avecIa(serveur) }));
   fichiers.set('src/humalis/envois.ts', ENVOIS);
+  if (serveur.websockets?.length) fichiers.set('src/humalis/websocket.ts', websocketTs());
   fichiers.set('src/humalis/compresser.ts', COMPRESSER);
   fichiers.set('src/humalis/renouvellements.ts', RENOUVELLEMENTS);
   fichiers.set('src/humalis/sessions.ts', SESSIONS);
@@ -368,6 +370,11 @@ const TSCONFIG = JSON.stringify(
   2,
 ) + '\n';
 
+/** src/humalis/websocket.ts : le côté serveur du WebSocket, le même fichier que celui de la machine (src/reseau/websocket.ts). */
+export function websocketTs(): string {
+  return readFileSync(new URL('../../../src/reseau/websocket.ts', import.meta.url), 'utf8');
+}
+
 /** « envoyer notification » : chaque appareil reçoit par son service ; sans ces réglages, la notification ne part pas (le serveur le dit). */
 const ENV_NOTIFICATIONS = `# Les notifications (« envoyer notification »). Sans réglage, rien ne part vers ce genre d'appareil.
 # Le web (Web Push) : une paire de clés VAPID (npx web-push generate-vapid-keys) et un contact (mailto:…).
@@ -493,6 +500,7 @@ function envExemple(serveur: ServeurRI): string {
     `# Requêtes par adresse et par 15 minutes (300 par défaut), tentatives de connexion (10 par défaut). À monter si beaucoup de personnes partagent une même adresse.\nHUMALIS_LIMITE_API=\nHUMALIS_LIMITE_CONNEXION=\n`,
     ...(avecIa(serveur) ? [ENV_IA] : []),
     ...((serveur as { tempsReel?: boolean }).tempsReel ? [ENV_TEMPS_REEL] : []),
+    ...(serveur.websockets?.length ? [ENV_WEBSOCKETS] : []),
     ...(avecPaiements(serveur) ? [ENV_PAIEMENTS] : []),
     ...(serveur.invitations || serveur.inscriptionLibre || serveur.motDePasseOublie || serveur.donnees.some((d) => d.champs.some((c) => c.regle?.genre === 'site')) ? [ENV_LIENS] : []),
     ...[...adressesApi].map((nom) => `# Adresse d’une API externe appelée par le serveur.\n${nom}=\n`),
@@ -1788,7 +1796,7 @@ import { createSaasApp, ${comptes ? 'createMemoryPasswordResetStore, type Passwo
 import { ${[...(serveur.connexionGoogle ? ['createGoogleIdTokenVerifier'] : []), ...(serveur.connexionApple ? ['createAppleIdTokenVerifier'] : []), ...(serveur.connexionGoogle || serveur.connexionApple ? ['IdTokenError'] : []), ...(serveur.invitations || serveur.inscriptionLibre ? ['createApiLimiter'] : []), ].map((n) => n + ', ').join('')}createMemoryRevocationStore, type RevocationStore, createLoginLimiter, hashPassword, isStrongPassword, verifyPasswordHash, WAF_PATTERNS } from '@astratra/security';
 import express, { type RequestHandler, type Response } from 'express';
 import { cacheHumalis } from './humalis/cache.js';
-${avecFichiers(serveur) ? "import { effacerFichier, presenterFichiers, rangementDeLEnvironnement, recevoirFichier, servirFichier, servirPage, type Rangement } from './humalis/fichiers.js';\n" : ''}${montageTempsReel ? IMPORT_TEMPS_REEL : ''}import { erreurDuJournal, journaliserErreur, noterHumalis } from './humalis/lignes.js';
+${avecFichiers(serveur) ? "import { effacerFichier, presenterFichiers, rangementDeLEnvironnement, recevoirFichier, servirFichier, servirPage, type Rangement } from './humalis/fichiers.js';\n" : ''}${montageTempsReel ? IMPORT_TEMPS_REEL : ''}${serveur.websockets?.length ? IMPORT_WEBSOCKETS : ''}import { erreurDuJournal, journaliserErreur, noterHumalis } from './humalis/lignes.js';
 ${serveur.captureErreurs ? "import { brancherErreursProcessus, rapporterErreur } from './humalis/capture-erreurs.js';\n" : ''}${serveur.relaisErreurs?.length ? "import { relaisErreurs } from './humalis/relais-erreurs.js';\n" : ''}
 ${avecAnnonces(serveur) ? "import { direct } from './humalis/direct.js';\n" : ''}import { ${schemas} } from './donnees.js';${avecCache(serveur) ? `
 
@@ -2001,7 +2009,7 @@ ${serveur.captureErreurs ? `    // Un paiement reçu mais non enregistré part a
       terminer(travail${avecAnnonces(serveur) ? ', direct.annonce' : ''});
     },
   });
-` : ''}${avecSynchro(serveur) ? codeCreationSynchro(serveur) : ''}${avecSecurite(serveur) ? codeCreationSecurite(serveur).replace('jwtSecret,', 'jwtSecret,\n    horloge: horlogeSecurite,') : ''}  const serveur = createSaasApp({
+` : ''}${avecSynchro(serveur) ? codeCreationSynchro(serveur) : ''}${avecSecurite(serveur) ? codeCreationSecurite(serveur).replace('jwtSecret,', 'jwtSecret,\n    horloge: horlogeSecurite,') : ''}  ${serveur.websockets?.length ? '// Donné par le montage des websockets (dans extendRoutes) : les demandes « Upgrade » y passent.\n  let brancherWebsockets: ((serveurHttp: ServeurHttpWs, application: unknown) => void) | undefined;\n  ' : ''}const serveur = createSaasApp({
     jwtSecret${serveur.projet ? ": cleDesJetons ?? jwtSecret,\n    // Plusieurs services : le service des comptes signe les jetons avec sa clé privée, les autres les vérifient avec la publique.\n    ...(cleDesJetons ? { jwtAlgorithms: ['ES256'] } : {})" : ''},
     // Le pare-feu du pack, sans son motif des commentaires SQL : le stockage passe par des requêtes paramétrées,
     // et « avenue #12 » ou « appeler -- après 18h » sont de vrais textes. Son motif « select … from » est remplacé
@@ -2095,7 +2103,7 @@ ${avecCache(serveur) ? "      // Une écriture (action, paiement, message d'un a
       Object.assign(receveurs, {
 ${codeReceveurs(serveur)}      } satisfies typeof receveurs);
 ` : ''}${comptes ? codeRoutesComptes(serveur, adresseApi, (a) => `route${pascal(a)}`) : ''}${routes}${codePasserelles(serveur)}
-${fidelite}${avecPaiements(serveur) ? codeSurPaiement(serveur) : ''}${codeTaches(serveur)}${montageTempsReel}      // Une erreur venue d'une ligne Humalis est écrite avec cette ligne dans le journal.
+${fidelite}${avecPaiements(serveur) ? codeSurPaiement(serveur) : ''}${codeTaches(serveur)}${codeWebsockets(serveur)}${montageTempsReel}      // Une erreur venue d'une ligne Humalis est écrite avec cette ligne dans le journal.
       app.use((erreur: unknown, req: express.Request, _res: express.Response, next: express.NextFunction) => { journaliserErreur(erreur, \`\${req.method} \${req.path}\`); next(erreur); });
 ${serveur.captureErreurs ? "      app.use((erreur: unknown, req: express.Request, _res: express.Response, next: express.NextFunction) => { void rapporterErreur(erreur, req.path); next(erreur); });\n" : ''}      // Le dernier avant la réponse d'erreur.
       // La réponse d'erreur, écrite ici plutôt que par le pack : jamais la pile ni le message interne
@@ -2126,7 +2134,7 @@ ${serveur.captureErreurs ? "      app.use((erreur: unknown, req: express.Request
     next();
   });
 ${CODE_SANTE}${avecPaiements(serveur) ? "  avant.post('/paiements/webhook', ...paiements.webhook);\n" : ''}${serveur.relaisErreurs?.length ? "  // Les rapports d'erreur des pages et des applications : ce serveur y ajoute la clé et l'adresse du .env.\n  avant.post('/humalis/erreurs', ...relaisErreurs);\n" : ''}${serveur.projet ? codeAvantServices(serveur) : ''}${codeAvantSecurite(serveur)}${codeAvantSynchro(serveur, adresseApi)}${comptes ? "\n  avant.post('/auth/reset-password', express.json({ limit: '16kb' }), refuserMotDePasseFaible);" : ''}
-  return avant.use(renouvellementEnCookie(session.dureeMs)).use(serveur as unknown as express.Application);
+  ${serveur.websockets?.length ? `const application = avant.use(renouvellementEnCookie(session.dureeMs)).use(serveur as unknown as express.Application);\n${BRANCHER_WEBSOCKETS}  return application;` : 'return avant.use(renouvellementEnCookie(session.dureeMs)).use(serveur as unknown as express.Application);'}
 }
 `;
 }

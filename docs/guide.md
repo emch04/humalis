@@ -3235,6 +3235,51 @@ On écrit aussi `toutes les heures :` et `chaque lundi a 8 h 30 :`. Même avec p
 serveurs, une seule exécution a lieu. L'heure est celle du serveur (variable `TZ`). Un serveur
 arrêté au moment prévu rattrape la tâche dans l'heure qui suit, pas au-delà.
 
+#### Un websocket
+
+Un websocket garde une connexion ouverte avec chaque client : le serveur reçoit ses messages et lui en
+envoie quand il veut, sans que la page redemande.
+
+```humalis
+serveur "jeu" :
+    roles joueur
+    donnee coup :
+        texte : texte
+    route "coups" :
+        connecte peut lire coup
+        seul admin peut modifier coup
+    websocket "partie" pour joueur :
+        quand un client arrive :
+            envoyer "bienvenue" au client
+        quand un message arrive :
+            creer coup avec texte = message.texte
+            calcul combien = nombre de coup
+            envoyer "{message.texte} ({combien} coups)" a tous
+        quand un client part :
+            envoyer "un joueur est parti" a tous
+```
+
+- L'adresse est `/ws/partie` (`ws://…` en local, `wss://…` derrière HTTPS). Le nom s'écrit en
+  minuscules, chiffres et tirets.
+- `pour` est obligatoire : `pour tous`, `pour connecte`, ou des rôles (`pour joueur et arbitre`). La
+  connexion passe par les mêmes gardes qu'une route : la session (cookie ou jeton `Authorization`), le
+  rôle, les limites de requêtes. Une page d'un autre site ne peut pas l'ouvrir avec les cookies de la
+  personne ; `HUMALIS_WEBSOCKET_ORIGINES` (dans le `.env`) permet un site d'une autre adresse. Une
+  application native n'envoie pas d'origine : elle passe.
+- Chaque événement voit `client.id` (cette connexion) et `client.compte` (le compte, ou `rien` pour
+  `pour tous`) ; `quand un message arrive` voit aussi `message.texte`.
+- `envoyer … au client` répond à celui qui arrive ou écrit ; `envoyer … a tous`, à chaque client de ce
+  websocket.
+- Chaque événement se joue dans une transaction, comme une tâche : `refuser` annule ce qu'il a écrit, et
+  rien n'est envoyé. Les événements d'un même client se jouent dans l'ordre.
+- Seuls les messages texte sont acceptés, de 64 Kio au plus ; un client qui envoie plus vite que le
+  serveur ne traite (cent messages en attente) est fermé. `HUMALIS_WEBSOCKET_MAX` borne le nombre de
+  connexions (10 000 par défaut).
+- Avec plusieurs exemplaires du serveur, `a tous` joint les clients de l'exemplaire qui envoie.
+
+`humalis lancer` sert le websocket en mémoire ; un programme s'y connecte avec `se connecter en
+websocket`.
+
 #### Lire une API externe depuis le serveur
 
 ```humalis
@@ -5399,6 +5444,7 @@ Les autres étapes : `remplir champ "email" avec "…"`, `aller vers "panier"`,
 | `humalis compile <fichier> --cible <cible> --sortie <dossier>` | produit le projet d'une cible |
 | `humalis compile <fichier> --cible web --composants <dossier>` | produit des composants React à importer ailleurs |
 | `humalis compile <fichier> --cible programme --sortie <dossier>` | produit un programme en ligne de commande (`programme.mjs`), depuis le bloc `programme :` |
+| `humalis profiler <programme.humalis> [-- <arguments>]` | lance le programme sous le profileur de Node et dit où part le temps, en lignes Humalis |
 | `humalis compile <fichier> --cible serveur --sortie <dossier> --service <nom>` | dans un projet en services, ne produit que ce service |
 | `humalis verifier <fichier>` | affiche les erreurs et les avertissements |
 | `humalis verifier <fichier> --exigeant` | traite les avertissements d'accessibilité, de traduction et de publication comme des erreurs (avant une mise en ligne) |
@@ -5568,6 +5614,107 @@ programme :
     lancer la commande "git" avec ["status", "--short"] dans resultat
     afficher resultat.sortie
 ```
+
+### Le réseau d'un programme : TCP, UDP et WebSocket
+
+Un programme écoute un port, se connecte à une autre machine, envoie et reçoit du texte. Rien à
+installer : tout vient de Node.
+
+```humalis
+programme :
+    ecouter en tcp sur le port 7000 avec client :
+        recevoir de client dans ligne
+        envoyer "reçu : {ligne}" a client
+        fermer client
+
+    se connecter en tcp a "localhost" port 7000 dans connexion
+    envoyer "bonjour" a connexion
+    recevoir de connexion dans reponse
+    afficher reponse
+    fermer connexion
+    arreter d'ecouter le port 7000
+```
+
+- `ecouter en tcp sur le port 7000 avec client :` ouvre le port, puis la suite continue : le bloc sert
+  chaque client à part, quand il arrive. À la fin du bloc, la connexion se ferme. Une erreur dans le bloc
+  est écrite avec sa ligne et ne ferme que ce client.
+- Un message TCP est une ligne de texte : `envoyer` ajoute le retour à la ligne, `recevoir` lit jusqu'au
+  suivant (un retour à la ligne dans le texte le coupe donc en deux messages). Une ligne fait un mégaoctet
+  au plus.
+- `recevoir de connexion dans reponse` attend le message suivant ; `reponse` vaut `rien` quand l'autre
+  côté a fermé : `tant que ligne est different de rien :` sert un client jusqu'au bout.
+- `client.adresse` et `client.port` disent d'où vient le client.
+- Le programme reste ouvert tant qu'un port écoute ; `arreter d'ecouter le port 7000` le libère,
+  `quitter avec le code 0` ferme tout.
+
+En UDP, chaque message arrive seul, sans connexion :
+
+```humalis
+programme :
+    ecouter en udp sur le port 7001 avec message :
+        afficher "{message.texte} venu de {message.adresse}"
+        repondre "bien reçu" a message
+
+    envoyer "bonjour" en udp a "localhost" port 7001 dans reponse
+    afficher reponse
+    envoyer "sans réponse" en udp a "localhost" port 7001
+    arreter d'ecouter le port 7001
+```
+
+Avec `dans reponse`, la réponse est attendue 5 secondes au plus (sinon `reponse` vaut `rien`) ; sans
+`dans`, le message part sans attendre. Un message UDP porte 65 507 octets au plus.
+
+Un programme se connecte aussi à un WebSocket, avec une adresse complète en `ws://` ou `wss://` ; les
+mêmes `envoyer`, `recevoir` et `fermer` qu'en TCP, et un message est un message texte :
+
+```humalis
+programme :
+    se connecter en websocket a "ws://localhost:5173/ws/partie" dans connexion
+    recevoir de connexion dans accueil
+    afficher accueil
+    envoyer "coucou" a connexion
+    fermer connexion
+```
+
+Une connexion refusée, un port déjà pris ou une machine introuvable arrêtent le programme avec leur
+ligne : `Erreur, ligne 7 : « se connecter en tcp » : personne n'écoute sur localhost:7000.` (ou
+`essayer :` les rattrape). Le réseau s'écrit dans le bloc `programme :` seulement : une page, une fonction
+ou une application le refusent avec la ligne.
+
+### Profiler un programme
+
+`humalis profiler` lance le programme sous le profileur de Node, puis dit où part le temps, en lignes
+Humalis :
+
+```sh
+humalis profiler calcul.humalis -- donnees.csv
+```
+
+```
+Profil de calcul.humalis : 89 ms mesurées, mémoire au plus haut 87 Mo.
+  Le programme Humalis : 70 ms (79 %) ; le ramasse-miettes : 8,8 ms ; Node (démarrage, attente) : 10 ms.
+
+Les fonctions, de la plus coûteuse à la moins coûteuse :
+  programme (calcul.humalis:12)    70 ms en tout (100 %), 51 ms en propre, 1 appel
+  somme_carres (calcul.humalis:6)  12 ms en tout (18 %), 12 ms en propre, 1 appel
+  fibonacci (calcul.humalis:1)     6,2 ms en tout (9 %), 6,2 ms en propre, 635 621 appels
+
+Les lignes les plus coûteuses (sans les fonctions Humalis qu'elles appellent) :
+  calcul.humalis:15  48 ms (69 %), 200 000 passages     ajouter "mot {i}" a mots
+  calcul.humalis:8   8,8 ms (12 %), 3 000 000 passages  pour chaque i de 1 a n :
+```
+
+- « en tout » compte le temps où la fonction était en cours, ses appels compris ; « en propre », celui
+  passé dans ses propres lignes.
+- Les appels et les passages sont exacts : ils viennent du compteur de Node, pas des échantillons. Le
+  temps, lui, est échantillonné toutes les 200 µs : sur un programme très court, il est approximatif.
+- Le temps d'un calcul fait par Humalis pour une ligne (mettre un nombre dans un texte, trier une liste)
+  revient à cette ligne.
+- « mémoire au plus haut » est la mémoire du processus à son maximum.
+- Ce qui suit `--` va au programme, comme avec `humalis lancer`. Ctrl+C arrête le programme et montre le
+  profil quand même (un serveur TCP qui n'en finit pas, par exemple). Le programme tourne un peu plus
+  lentement pendant la mesure ; ses sorties s'affichent telles quelles, le profil vient après, sur la
+  sortie d'erreur.
 
 ---
 
