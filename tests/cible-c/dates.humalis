@@ -1,0 +1,8 @@
+programme :
+    variable d = "2026-07-14"
+    afficher "{jour de la semaine de d} {jour du mois de d}/{mois de d}/{annee de d}"
+    afficher d plus 3 jours
+    afficher d moins 2 semaines
+    afficher "2026-01-31" plus 1 mois
+    afficher jours entre "2026-01-01" et "2026-12-25"
+

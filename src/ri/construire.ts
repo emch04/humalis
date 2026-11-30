@@ -213,6 +213,7 @@ export function construireRepresentation(
       retour,
       ...(definition.retour?.ouRien ? { retourOuRien: true as const } : {}),
       ...(analyse.fonctionsQuiAttendent.has(definition.nom) ? { attend: true as const } : {}),
+      ...(definition.externe ? { externe: { ...definition.externe, ...(definition.retour ? {} : { rendVide: true as const }) } } : {}),
       corps: new Construction(
         { type: 'Page', nom: `fonction ${definition.nom}`, parametres: [], corps: [], ligne: definition.ligne },
         analyse,

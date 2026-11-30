@@ -1,0 +1,70 @@
+fonction appliquer avec f et x :
+    rendre f(x)
+
+fonction composer avec facteur :
+    rendre (n donne n * facteur)
+
+fonction trier_noms avec noms :
+    rendre trier noms avec (m donne longueur de m)
+
+fonction ajouter_un avec l :
+    pour chaque i de 1 a nombre de l :
+        changer element i de l par element i de l + 1
+    rendre l
+
+fonction profond avec n :
+    si n est egal a 0 :
+        rendre []
+    variable l = profond(n - 1)
+    ajouter n a l
+    rendre l
+
+programme :
+    variable fois3 = composer(3)
+    afficher appliquer(fois3, 5)
+    afficher appliquer((x donne x + 10), 1)
+    afficher transformer [1, 2, 3] avec composer(10)
+    variable decalage = 100
+    variable f = (x donne x + decalage)
+    afficher f(1)
+    afficher trier_noms(["ccc", "a", "bb", "dddd", "ee"])
+    variable base = [1, 2, 3]
+    variable autre = ajouter_un(base)
+    afficher base
+    afficher autre
+    afficher profond(5)
+    variable grande = []
+    pour chaque i de 1 a 120 :
+        ajouter i a grande
+    afficher grande
+    variable mots = []
+    pour chaque i de 1 a 12 :
+        ajouter "mot{i}" a mots
+    afficher mots
+    afficher [[], [[]], dictionnaire vide]
+    variable d = dictionnaire vide
+    changer valeur de "liste" dans d par [1, 2, 3]
+    changer valeur de "fiche" dans d par d
+    afficher d
+    pour chaque c dans decouper "été!" par "" :
+        afficher c
+    variable compteur = 0
+    tant que compteur est inferieur a 100 :
+        changer compteur par compteur + 1
+        si compteur est superieur a 3 :
+            arreter
+    afficher compteur
+    si non (3 est dans [1, 2]) :
+        afficher "pas dedans"
+    si [1] n'est pas vide :
+        afficher "pas vide"
+    si 10 est superieur a 9 :
+        afficher "ordres"
+    selon "mardi" :
+        cas "lundi" :
+            afficher "début"
+        cas "mardi" ou "mercredi" :
+            afficher "milieu"
+    noter d et compteur et "titre"
+    afficher [1,5, -0,25, 1000000, 0,1]
+    afficher ["quote ' dedans", "deux \" guillemets", "ligne\nsuite"]

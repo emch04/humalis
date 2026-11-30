@@ -1,0 +1,69 @@
+type forme :
+    cercle avec rayon : nombre
+    rectangle avec largeur : nombre et hauteur : nombre
+    point
+
+type adresse :
+    rue : texte
+    ville : texte
+
+type client :
+    nom : texte
+    adresse : adresse
+    age : nombre entier
+
+fonction aire avec f (forme) rend nombre :
+    selon f :
+        cas cercle :
+            rendre 3 * f.rayon * f.rayon
+        cas rectangle :
+            rendre f.largeur * f.hauteur
+        cas point :
+            rendre 0
+
+fonction description avec f (forme) rend texte :
+    selon f :
+        cas cercle :
+            rendre "un cercle de rayon {f.rayon}"
+        sinon :
+            rendre "un {f.forme}"
+
+fonction ville_de avec c (client ou rien) rend texte :
+    si c est rien :
+        rendre "inconnue"
+    rendre c.adresse.ville
+
+programme :
+    variable formes = [cercle avec rayon 2, rectangle avec largeur 3 et hauteur 4, point]
+    pour chaque f dans formes :
+        afficher "{description(f)} : {aire(f)}"
+    afficher transformer formes avec aire
+    variable c = client avec nom "Awa" et adresse (adresse avec rue "1 rue des Lilas" et ville "Lyon") et age 30
+    variable d = c
+    changer c.adresse.ville par "Lille"
+    changer c.age par c.age + 1
+    afficher c
+    afficher d
+    afficher ville_de(c)
+    afficher ville_de(rien)
+    afficher en json de c
+    variable compte = dictionnaire vide
+    changer valeur de "b" dans compte par 2
+    changer valeur de "a" dans compte par 1
+    changer valeur de "10" dans compte par 3
+    changer valeur de "9" dans compte par 4
+    changer valeur de "le chien" dans compte par 5
+    afficher compte
+    afficher cles de compte
+    afficher en json de compte
+    afficher valeur de "a" dans compte
+    afficher valeur de "z" dans compte
+    retirer la cle "a" de compte
+    afficher compte
+    selon nombre de cles de compte :
+        cas 4 :
+            afficher "quatre"
+        cas 5 ou 6 :
+            afficher "cinq ou six"
+        sinon :
+            afficher "autre"

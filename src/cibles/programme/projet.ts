@@ -31,6 +31,10 @@ export function verifierPourLeProgramme(application: Application): Diagnostic[] 
     return [{ gravite: 'erreur', ligne: 1, message: 'ce fichier n\'a pas de bloc « programme : » : la cible « programme » produit un programme en ligne de commande depuis ce bloc (programme : puis ses actions, décalées).' }];
   }
   const diagnostics: Diagnostic[] = [];
+  // « utiliser bibliotheque » : des fonctions C, que seule la cible C sait appeler.
+  for (const f of application.fonctions) {
+    if (f.externe) diagnostics.push({ gravite: 'erreur', ligne: f.ligne, message: `la fonction « ${f.nom} » vient de la bibliothèque C « ${f.externe.bibliotheque} » (${f.externe.symbole}) : elle n'existe que dans la cible C. Compilez avec --cible c.` });
+  }
   const parcourir = (actions: Action[], ou: string) => {
     for (const action of actions) {
       if (!PERMISES.has(action.type)) {

@@ -1,0 +1,317 @@
+import { describe, it, expect } from 'vitest';
+import { spawnSync } from 'node:child_process';
+import { mkdtempSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync, existsSync, statSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join, basename } from 'node:path';
+import { compiler } from '../src/compilateur.js';
+import { genererProgramme } from '../src/cibles/programme/projet.js';
+import { genererProgrammeC, verifierPourC, bibliothequesC, OPTIONS_WASM, LANCER_WASM } from '../src/cibles/c/projet.js';
+import { avecReperes, appliquerLignesHumalis } from '../src/cibles/lignes-humalis.js';
+import { programme } from './analyse/aide.js';
+
+// La cible C : chaque programme est compilé deux fois, par la cible « programme » (Node) et par la cible C (cc), puis
+// lancé des deux côtés. La sortie, la sortie d'erreur, le code de sortie et les fichiers écrits doivent être identiques.
+// Le C est compilé avec -DH_COMPTER (il dit à la fin s'il reste un objet non libéré : une fuite) et, quand le
+// compilateur les a, avec AddressSanitizer et UBSan (accès hors des bornes, mémoire libérée deux fois…).
+
+const compilateurC = process.env.CC || 'cc';
+const ccPresent = spawnSync(compilateurC, ['--version'], { encoding: 'utf8' }).status === 0;
+const dossierEssais = mkdtempSync(join(tmpdir(), 'humalis-cible-c-'));
+const asan = ccPresent && (() => {
+  writeFileSync(join(dossierEssais, 'asan.c'), 'int main(void) { return 0; }\n');
+  return spawnSync(compilateurC, ['-fsanitize=address,undefined', '-o', join(dossierEssais, 'asan'), join(dossierEssais, 'asan.c')], { encoding: 'utf8' }).status === 0;
+})();
+
+// Le WebAssembly : par wasi-sdk (WASI_SDK_PATH, sinon /opt/wasi-sdk), lancé par Node (lancer.mjs).
+const clangWasm = join(process.env.WASI_SDK_PATH || '/opt/wasi-sdk', 'bin', 'clang');
+const wasm = existsSync(clangWasm);
+
+/** Les deux programmes d'un même fichier Humalis, écrits comme la commande les écrit (avec les lignes Humalis). */
+function produire(source: string, nom: string): { dossier: string; c: string; js: string } {
+  const r = compiler(source);
+  expect(r.diagnostics.filter((d) => d.gravite === 'erreur').map((d) => `${d.ligne} : ${d.message}`)).toEqual([]);
+  expect(verifierPourC(r.application!, `${nom}.humalis`)).toEqual([]);
+  const dossier = mkdtempSync(join(dossierEssais, `${nom}-`));
+  const ecrire = (sous: string, fichiers: Map<string, string>) => {
+    mkdirSync(join(dossier, sous), { recursive: true });
+    const lignes = appliquerLignesHumalis(fichiers, { fichiers: [`${nom}.humalis`], versLesSources: '..', dossierAbsolu: dossier, lire: () => source });
+    for (const [chemin, contenu] of lignes) writeFileSync(join(dossier, sous, chemin), contenu);
+  };
+  ecrire('js', avecReperes(() => genererProgramme(r.application!, { nom, source: `${nom}.humalis` })));
+  ecrire('c', avecReperes(() => genererProgrammeC(r.application!, { nom, source: `${nom}.humalis` })));
+  const options = asan ? ['-O1', '-g', '-fsanitize=address,undefined', '-fno-omit-frame-pointer'] : ['-O1'];
+  const liens = bibliothequesC(r.application!).map((b) => `-l${b}`);
+  const cc = spawnSync(compilateurC, [...options, '-std=c11', '-Wall', '-Wextra', '-DH_COMPTER', '-o', 'programme', 'programme.c', 'humalis.c', ...liens], { cwd: join(dossier, 'c'), encoding: 'utf8' });
+  expect(cc.stderr).not.toMatch(/warning|error/);
+  expect(cc.status).toBe(0);
+  if (wasm) {
+    writeFileSync(join(dossier, 'c', 'lancer.mjs'), LANCER_WASM);
+    const w = spawnSync(clangWasm, ['--target=wasm32-wasip1', ...OPTIONS_WASM, '-Wall', '-Wextra', '-DH_COMPTER', '-o', 'programme.wasm', 'programme.c', 'humalis.c', ...liens, '-lsetjmp'], { cwd: join(dossier, 'c'), encoding: 'utf8' });
+    expect(w.stderr).not.toMatch(/warning|error/);
+    expect(w.status).toBe(0);
+  }
+  return { dossier, c: join(dossier, 'c', 'programme'), js: join(dossier, 'js', 'programme.mjs') };
+}
+
+/** Le programme C seul (sans la comparaison avec Node), compilé avec ses bibliothèques. */
+function produireC(source: string): { dossier: string; c: string } {
+  const r = compiler(source);
+  const dossier = mkdtempSync(join(dossierEssais, 'c-'));
+  for (const [chemin, contenu] of genererProgrammeC(r.application!, { nom: 'b', source: 'b.humalis' })) writeFileSync(join(dossier, chemin), contenu);
+  const options = asan ? ['-O1', '-g', '-fsanitize=address,undefined', '-fno-omit-frame-pointer'] : ['-O1'];
+  const cc = spawnSync(compilateurC, [...options, '-std=c11', '-Wall', '-DH_COMPTER', '-o', 'programme', 'programme.c', 'humalis.c', ...bibliothequesC(r.application!).map((b) => `-l${b}`)], { cwd: dossier, encoding: 'utf8' });
+  expect(cc.stderr).toBe('');
+  return { dossier, c: join(dossier, 'programme') };
+}
+
+/** Lance un programme dans un dossier vide (avec les fichiers donnés) : sa sortie et les fichiers qu'il laisse. */
+function lancer(commande: string[], args: string[], fichiers: Record<string, string>, ici: string) {
+  mkdirSync(ici, { recursive: true });
+  for (const [nom, contenu] of Object.entries(fichiers)) writeFileSync(join(ici, nom), contenu);
+  const fini = spawnSync(commande[0]!, [...commande.slice(1), ...args], { cwd: ici, encoding: 'utf8', env: { ...process.env, ASAN_OPTIONS: 'detect_leaks=0' } });
+  const laisses: Record<string, string> = {};
+  const parcourir = (d: string, prefixe = '') => {
+    for (const n of readdirSync(d).sort()) {
+      const p = join(d, n);
+      if (statSync(p).isDirectory()) parcourir(p, `${prefixe}${n}/`);
+      else laisses[`${prefixe}${n}`] = readFileSync(p, 'utf8');
+    }
+  };
+  parcourir(ici);
+  return { code: fini.status, sortie: fini.stdout, erreur: fini.stderr, fichiers: laisses };
+}
+
+/** Le même programme par les deux cibles : tout doit être identique. */
+function comparer(source: string, nom: string, args: string[] = [], fichiers: Record<string, string> = {}) {
+  const { dossier, c, js } = produire(source, nom);
+  try {
+    const parNode = lancer([process.execPath, '--enable-source-maps', js], args, fichiers, join(dossier, 'lance-js'));
+    const parC = lancer([c], args, fichiers, join(dossier, 'lance-c'));
+    expect(parC.erreur).not.toContain('objets non libérés');
+    expect(parC.erreur).not.toMatch(/AddressSanitizer|runtime error/);
+    expect(parC).toEqual(parNode);
+    if (wasm) {
+      const parWasm = lancer([process.execPath, join(dossier, 'c', 'lancer.mjs')], args, fichiers, join(dossier, 'lance-wasm'));
+      expect(parWasm.erreur).not.toContain('objets non libérés');
+      expect(parWasm).toEqual(parNode);
+    }
+    return parC;
+  } finally {
+    rmSync(dossier, { recursive: true, force: true });
+  }
+}
+
+/** Les exemples qui ont un bloc « programme : ». */
+function exemplesDeProgramme(): string[] {
+  const trouves: string[] = [];
+  const parcourir = (d: string) => {
+    for (const n of readdirSync(d)) {
+      const p = join(d, n);
+      if (statSync(p).isDirectory()) parcourir(p);
+      // Les tâches et les canaux (niveau 5) ne sont pas encore traduits en C : la cible les refuse (essai plus bas).
+      else if (n.endsWith('.humalis') && /^programme\s*:/m.test(readFileSync(p, 'utf8')) && !/^\s*lancer tache /m.test(readFileSync(p, 'utf8'))) trouves.push(p);
+    }
+  };
+  parcourir(new URL('../exemples', import.meta.url).pathname);
+  return trouves.sort();
+}
+
+describe.skipIf(!ccPresent)('la cible C : la même sortie que la cible programme', () => {
+  const exemples = exemplesDeProgramme();
+
+  it('les exemples qui ont un bloc « programme : » existent', () => {
+    expect(exemples.map((e) => basename(e))).toContain('compter-mots.humalis');
+  });
+
+  for (const chemin of exemples) {
+    it(`${basename(chemin)} : avec et sans argument`, () => {
+      const source = readFileSync(chemin, 'utf8');
+      const nom = basename(chemin, '.humalis');
+      const texte = 'Le chat et le chien.\nLe chat dort, été comme hiver.\n  Été   chat  \n';
+      const avec = comparer(source, nom, ['texte.txt'], { 'texte.txt': texte });
+      expect(avec.code).toBe(0);
+      comparer(source, nom, [], {});
+      comparer(source, nom, ['absent.txt'], {});
+    }, 60_000);
+  }
+
+  const corpus = new URL('./cible-c/', import.meta.url).pathname;
+  for (const fichier of readdirSync(corpus).filter((f) => f.endsWith('.humalis')).sort()) {
+    it(`${fichier}`, () => {
+      const source = readFileSync(join(corpus, fichier), 'utf8');
+      const args = (/^# arguments : (.*)$/m.exec(source)?.[1] ?? '').split(' ').filter(Boolean);
+      comparer(source, basename(fichier, '.humalis'), args);
+    }, 60_000);
+  }
+});
+
+describe.skipIf(!ccPresent)('la cible C : le code produit', () => {
+  it('se lit : une fonction C par fonction Humalis, une variable par case, une ligne par action', () => {
+    const r = compiler(readFileSync(new URL('../exemples/compter-mots.humalis', import.meta.url), 'utf8'));
+    const c = genererProgrammeC(r.application!, { nom: 'compter-mots', source: 'compter-mots.humalis' }).get('programme.c')!;
+    expect(c).toContain('static HValeur compter(HValeur mots_recu) {');
+    expect(c).toContain('HValeur *compte = h_variable();');
+    expect(c).toContain('h_ligne = 11; h_changer_cle(compte, *mot, h_plus(h_valeur_dans(*mot, *compte), h_entier(1))); h_vider(cadre);');
+    expect(c).toContain('return h_lancer(argc, argv, programme_humalis);');
+  });
+
+  it('« nombre entier » est un vrai entier (int64_t), vérifié à l’entrée et au « rendre »', () => {
+    const source = programme('fonction factorielle avec n (nombre entier) rend nombre entier :', '>si n est inferieur ou egal a 1 :', '>>rendre 1', '>rendre n * factorielle(n - 1)', '', 'programme :', '>afficher factorielle(20)', '>afficher factorielle(25)');
+    const c = genererProgrammeC(compiler(source).application!, { nom: 'f', source: 'f.humalis' }).get('programme.c')!;
+    expect(c).toContain('h_parametre(h_verifier_entier(n_recu, "la fonction « factorielle » (n)"))');
+    expect(c).toContain('h_verifier_entier(h_fois(*n, factorielle(h_moins(*n, h_entier(1)))), "la fonction « factorielle » (rend nombre entier)")');
+    expect(comparer(source, 'factorielle').sortie).toBe('2432902008176640000\n1.5511210043330986e+25\n');
+  }, 60_000);
+
+  it('les tâches, les canaux et les matrices ne sont pas encore traduits en C : refusés avec leur ligne', () => {
+    const taches = compiler(readFileSync(new URL('../exemples/taches.humalis', import.meta.url), 'utf8'));
+    expect(verifierPourC(taches.application!).map((d) => d.message).join('\n')).toContain("n'existe pas encore dans la cible C");
+    const matrices = compiler(programme('programme :', '>afficher determinant de matrice [[1, 2], [3, 4]]'));
+    expect(verifierPourC(matrices.application!).map((d) => d.message).join('\n')).toContain("n'existe pas encore dans la cible C");
+  });
+
+  it('les contrats (« entre », « exige que ») et les unités de mesure : la même sortie que Node', () => {
+    const source = programme(
+      'fonction n avec x (nombre entre 0 et 10) rend nombre entre 0 et 5 :',
+      '>exige que x est plus grand que 1',
+      '>rendre x',
+      '',
+      'programme :',
+      '>variable lu = 20',
+      '>essayer :',
+      '>>afficher n(lu)',
+      '>si erreur :',
+      '>>afficher raison',
+      '>essayer :',
+      '>>afficher n(8)',
+      '>si erreur :',
+      '>>afficher raison',
+      '>afficher n(4)',
+      '>variable vitesse = 100 metres / 20 secondes',
+      '>afficher "{vitesse en kilometres par heure}"',
+    );
+    expect(comparer(source, 'contrats').sortie).toBe("la fonction « n » attend pour « x » un nombre entre 0 et 10 ; 20 n'y est pas.\nla fonction « n » rend un nombre entre 0 et 5 ; 8 n'y est pas.\n4\n18\u00a0km/h\n");
+  }, 60_000);
+
+  it('les valeurs passent par copie, sans ramasse-miettes : une liste partagée est recopiée quand on la change', () => {
+    const source = programme(
+      'fonction ajouter_un avec l :', '>ajouter 1 a l', '>rendre l', '',
+      'programme :', '>variable a1 = [1, 2]', '>variable b1 = a1', '>ajouter 3 a b1', '>variable c1 = ajouter_un(a1)',
+      '>afficher a1', '>afficher b1', '>afficher c1',
+    );
+    expect(comparer(source, 'copie').sortie).toBe('[ 1, 2 ]\n[ 1, 2, 3 ]\n[ 1, 2, 1 ]\n');
+  }, 60_000);
+
+  it('une erreur non rattrapée donne sa ligne Humalis et le code 1 ; « quitter » donne son code', () => {
+    const erreur = comparer(programme('programme :', '>afficher "avant"', '>refuser "Stock épuisé"'), 'refus');
+    expect(erreur).toMatchObject({ code: 1, sortie: 'avant\n', erreur: 'Erreur, ligne 3 : Stock épuisé\n' });
+    expect(comparer(programme('programme :', '>quitter avec le code 7'), 'quitter').code).toBe(7);
+  }, 60_000);
+
+  it('se compile aussi sans système de fichiers (-DH_SANS_SYSTEME), pour une carte sans système d’exploitation', () => {
+    const dossier = mkdtempSync(join(dossierEssais, 'sans-systeme-'));
+    try {
+      const r = compiler(programme('programme :', '>afficher "bonjour"'));
+      for (const [chemin, contenu] of genererProgrammeC(r.application!, { nom: 'b', source: 'b.humalis' })) writeFileSync(join(dossier, chemin), contenu);
+      const cc = spawnSync(compilateurC, ['-std=c11', '-Wall', '-Wextra', '-pedantic', '-DH_SANS_SYSTEME', '-c', 'humalis.c', '-o', 'humalis.o'], { cwd: dossier, encoding: 'utf8' });
+      expect(cc.stderr).toBe('');
+      expect(cc.status).toBe(0);
+    } finally {
+      rmSync(dossier, { recursive: true, force: true });
+    }
+  }, 60_000);
+
+  it.skipIf(!asan)('« make verifier » construit le programme avec AddressSanitizer et UBSan', () => {
+    const r = compiler(programme('programme :', '>afficher "bonjour"'));
+    const makefile = genererProgrammeC(r.application!, { nom: 'b', source: 'b.humalis' }).get('Makefile')!;
+    expect(makefile).toContain('-fsanitize=address,undefined');
+  });
+});
+
+describe.skipIf(!ccPresent)('« utiliser bibliotheque » : appeler une fonction C depuis Humalis', () => {
+  const BIBLIOTHEQUES = [
+    'utiliser bibliotheque "m" :',
+    '>fonction racine_cubique avec x (nombre) rend nombre depuis "cbrt"',
+    '>fonction angle avec y (nombre) et x (nombre) rend nombre depuis "atan2"',
+    '',
+    'utiliser bibliotheque "c" :',
+    '>fonction valeur_absolue avec n (nombre entier) rend nombre entier depuis "abs"',
+    '>fonction variable_systeme avec nom (texte) rend texte depuis "getenv"',
+    '',
+  ];
+
+  it('la fonction C reçoit et rend des valeurs Humalis ; un nombre entier est vérifié à l’appel', () => {
+    const source = programme(...BIBLIOTHEQUES, 'programme :', '>afficher racine_cubique(27)', '>afficher angle(1, 1)', '>afficher valeur_absolue(-42)',
+      '>afficher variable_systeme("HUMALIS_ABSENTE")', '>afficher transformer [8, 64] avec racine_cubique', '>variable moitie = 5 / 2', '>afficher valeur_absolue(moitie)');
+    const r = compiler(source);
+    expect(r.diagnostics.filter((d) => d.gravite === 'erreur')).toEqual([]);
+    const { dossier, c } = produireC(source);
+    try {
+      const fini = spawnSync(c, [], { encoding: 'utf8', env: { ...process.env, ASAN_OPTIONS: 'detect_leaks=0' } });
+      expect(fini.stdout).toBe('3\n0.7853981633974483\n42\nnull\n[ 2, 4 ]\n');
+      expect(fini.stderr).toBe('Erreur, ligne 16 : la fonction « valeur_absolue » (n) attend un nombre entier ; 2,5 n\'en est pas un.\n');
+    } finally {
+      rmSync(dossier, { recursive: true, force: true });
+    }
+    const code = genererProgrammeC(r.application!, { nom: 'b', source: 'b.humalis' }).get('programme.c')!;
+    expect(code).toContain('extern double cbrt(double);');
+    expect(code).toContain('extern const char *getenv(const char *);');
+    expect(code).toContain('double x_c = h_c_double(h_c_0, "la fonction « racine_cubique » (x)");');
+    expect(bibliothequesC(r.application!)).toEqual(['m', 'c']);
+  }, 60_000);
+
+  it('les autres cibles la refusent, avec sa ligne', async () => {
+    const { verifierPourLeProgramme } = await import('../src/cibles/programme/projet.js');
+    const r = compiler(programme(...BIBLIOTHEQUES, 'programme :', '>afficher racine_cubique(27)'));
+    expect(verifierPourLeProgramme(r.application!).map((d) => `${d.ligne} ${d.message}`)[0]).toBe('2 la fonction « racine_cubique » vient de la bibliothèque C « m » (cbrt) : elle n\'existe que dans la cible C. Compilez avec --cible c.');
+  });
+
+  it('la phrase est vérifiée : les types, « depuis », le nom C', () => {
+    const erreur = (...lignes: string[]) => compiler(programme(...lignes, '', 'programme :', '>afficher "x"')).diagnostics.filter((d) => d.gravite === 'erreur').map((d) => d.message)[0];
+    expect(erreur('utiliser bibliotheque "m" :', '>fonction f avec x rend nombre depuis "cbrt"')).toContain('le type de « x » entre parenthèses');
+    expect(erreur('utiliser bibliotheque "m" :', '>fonction f avec x (liste de nombres) rend nombre depuis "cbrt"')).toContain('une fonction C reçoit et rend un nombre, un nombre entier, un texte ou un booleen');
+    expect(erreur('utiliser bibliotheque "m" :', '>fonction f avec x (nombre) rend nombre')).toContain('écrivez « depuis » puis le nom de la fonction en C');
+    expect(erreur('utiliser bibliotheque "m" :', '>fonction f avec x (nombre) rend nombre depuis "racine cubique"')).toContain('n\'est pas un nom de fonction C');
+  });
+});
+
+describe('la cible C : ce qui n’est pas encore traduit est refusé, avec sa ligne', () => {
+  it('une requête, « en meme temps », « lancer la commande » : une erreur par endroit', () => {
+    const r = compiler(programme('programme :', '>variable reponse = rien', '>envoyer requete vers "https://exemple.org/a" dans reponse', '>lancer la commande "git" avec ["status"] dans resultat', '>afficher "x"'));
+    const refus = verifierPourC(r.application!);
+    expect(refus.map((d) => d.ligne)).toEqual([3, 4]);
+    expect(refus[0]!.message).toBe('cible C : « envoyer requete » n\'existe pas encore dans la cible C (un programme C sait calculer, afficher, lire et écrire des fichiers, attendre et quitter).');
+    expect(refus[1]!.message).toBe('cible C : « lancer la commande » n\'existe pas encore dans la cible C.');
+  });
+
+  it('les motifs et le CSV, pas encore écrits en C', () => {
+    const r = compiler(programme('programme :', '>calcul t = "a1"', '>si t correspond au motif "[0-9]" :', '>>afficher en csv de [1]'));
+    expect(verifierPourC(r.application!).map((d) => `${d.ligne} ${d.message}`)).toEqual([
+      '3 cible C : « correspond au motif » n\'existe pas encore dans la cible C.',
+      '4 cible C : « en csv de » n\'existe pas encore dans la cible C.',
+    ]);
+  });
+
+  it('un fichier sans bloc « programme : »', () => {
+    const r = compiler('page "a" :\n    titre "A"');
+    expect(verifierPourC(r.application!)[0]!.message).toContain('ce fichier n\'a pas de bloc « programme : »');
+  });
+});
+
+describe.skipIf(!ccPresent)('la commande « humalis compile --cible c »', () => {
+  const cli = new URL('../dist/cli.js', import.meta.url).pathname;
+  it.skipIf(!existsSync(cli))('écrit programme.c, l’exécution, un Makefile, et construit le programme', () => {
+    const dossier = mkdtempSync(join(dossierEssais, 'commande-'));
+    try {
+      writeFileSync(join(dossier, 'bonjour.humalis'), programme('programme :', '>afficher "Bonjour, {element 1 de arguments}"'));
+      const fini = spawnSync(process.execPath, [cli, 'compile', 'bonjour.humalis', '--cible', 'c', '--sortie', 'sortie'], { cwd: dossier, encoding: 'utf8' });
+      expect(fini.status).toBe(0);
+      expect(readdirSync(join(dossier, 'sortie')).filter((n) => !n.startsWith('.')).sort()).toEqual(['LISEZMOI.md', 'Makefile', 'humalis.c', 'humalis.h', 'programme', 'programme.c']);
+      expect(spawnSync(join(dossier, 'sortie', 'programme'), ['monde'], { encoding: 'utf8' }).stdout).toBe('Bonjour, monde\n');
+      const refuse = spawnSync(process.execPath, [cli, 'verifier', 'bonjour.humalis', '--cible', 'c'], { cwd: dossier, encoding: 'utf8' });
+      expect(refuse.stderr).toContain('Aucune erreur pour la cible c.');
+    } finally {
+      rmSync(dossier, { recursive: true, force: true });
+    }
+  }, 60_000);
+});

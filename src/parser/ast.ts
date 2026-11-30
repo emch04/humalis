@@ -120,6 +120,8 @@ export interface DefinitionFonction {
   /** « … rend nombre : » : le type de la valeur rendue (facultatif). */
   retour?: TypeAnnote;
   corps: Instruction[];
+  /** « utiliser bibliotheque "m" : fonction … depuis "cbrt" » : une fonction C, sans corps (la cible C seulement). */
+  externe?: { bibliotheque: string; symbole: string };
   ligne: number;
 }
 

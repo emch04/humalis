@@ -4,6 +4,7 @@ import { proposerNom } from '../analyse/suggestions.js';
 import { formesConnues } from '../vocabulaire/recherche.js';
 import { analyserStyleHumalis, cssDuStyle, declarationsDuStyle, estStyleHumalis, type StyleHumalis } from './styleHumalis.js';
 import { deplierFonctionsActions } from './fonctionsActions.js';
+import { analyserBibliotheque } from './bibliotheque.js';
 import { estSite, analyserSite, estApercu, analyserApercu } from './site.js';
 import { estLangues, analyserLangues, estTraductions, analyserTraductions, lireVersions, estSelecteurLangue } from './langues.js';
 import { OPTIONS } from '../analyse/styles.js';
@@ -570,6 +571,13 @@ function lireLesInstructions(tokens: Token[]): Programme {
         if (!/^\d+(\.\d+){0,2}$/.test(version)) throw new ErreurSyntaxique(`« ${version} » n'est pas une version : écrivez « 1 », « 1.2 » ou « 1.2.3 ».`, debut.ligne);
       }
       paquetsHumalis.push({ nom, ligne: debut.ligne, ...(version ? { version } : {}) });
+      flux.sauterFinsDeLigne();
+      continue;
+    }
+
+    // « utiliser bibliotheque "m" : » : des fonctions écrites en C, pour la cible C (src/parser/bibliotheque.ts).
+    if (flux.verifier('MOT_CLE', 'utiliser') && estLeMot(flux.regarder(1), 'bibliotheque') && flux.regarder(2).type === 'CHAINE') {
+      fonctions.push(...analyserBibliotheque(flux, analyserTypeAnnote));
       flux.sauterFinsDeLigne();
       continue;
     }

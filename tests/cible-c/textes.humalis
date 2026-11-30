@@ -1,0 +1,39 @@
+programme :
+    variable t = "  Bonjour, le Monde Été  "
+    afficher majuscules de t
+    afficher minuscules de t
+    afficher longueur de t
+    afficher sans espaces de t
+    afficher "[{sans espaces de t}]"
+    afficher remplacer "o" par "0" dans t
+    afficher joindre (decouper "a,b,,c" par ",") avec " | "
+    afficher joindre (decouper "été" par "") avec "-"
+    afficher caractere 2 de "été"
+    afficher caracteres 1 a 3 de "bonjour"
+    afficher place de "jour" dans "bonjour"
+    afficher place de "x" dans "bonjour"
+    afficher en nombre de " 4,5 "
+    afficher en nombre de "1 000"
+    afficher inverse de "abc"
+    afficher initiales de "direction générale des finances"
+    afficher empreinte de "abc"
+    afficher en base64 de "Bonjour é"
+    afficher depuis base64 de "Qm9uam91ciDDqQ=="
+    afficher longueur de identifiant unique
+    si "bonjour" contient "jour" :
+        afficher "contient"
+    si "bonjour" commence par "bon" et "bonjour" finit par "jour" :
+        afficher "bornes"
+    variable ok = vrai
+    afficher ok
+    variable l = [1, 2, 3]
+    afficher "{nombre de l} éléments"
+    variable trois = 3
+    variable seul = 1
+    variable deux = 2
+    afficher "{trois article} {seul article} {deux journal} {deux bateau} {deux prix}"
+    variable fiche_x = fiche avec nom "Livre" et prix 12 et tags ["a", "b"] et vide rien
+    variable valeur = lire json (en json de [1, "deux", vrai, fiche_x, "é\tà"])
+    afficher valeur
+    afficher en json de valeur
+    afficher joindre [1, "deux", fiche_x, [1, 2], rien, vrai] avec " ; "

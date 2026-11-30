@@ -1,0 +1,293 @@
+/**
+ * L'en-tête de l'exécution C (humalis.h), recopié à côté de chaque programme produit par la cible C.
+ *
+ * Écrit avec String.raw : le C s'écrit tel quel (aucun accent grave ni « dollar-accolade » dedans).
+ */
+export const HUMALIS_H = String.raw`/*
+ * humalis.h : l'exécution des programmes Humalis traduits en C.
+ *
+ * Une valeur Humalis (HValeur) est petite et se passe par valeur : rien, un booléen, un nombre (double), un nombre
+ * entier (int64_t), ou un objet du tas (texte, liste, dictionnaire, fonction) compté par références.
+ *
+ * Pas de ramasse-miettes :
+ *   - chaque objet compte ses références et part dès que la dernière est lâchée ; la sémantique de Humalis est par
+ *     valeur (rien ne pointe vers une variable), il n'y a donc jamais de cycle ;
+ *   - une liste ou un dictionnaire partagé est recopié au moment où on le change (copie à l'écriture) : passer une
+ *     liste à une fonction ne coûte rien tant que la fonction ne la change pas ;
+ *   - les valeurs intermédiaires d'une instruction vont dans une zone, libérée d'un coup à la fin de l'instruction ;
+ *   - les variables d'une fonction sont des cases d'une pile, libérées d'un coup quand la fonction rend sa valeur
+ *     (ou quand une erreur la traverse).
+ */
+#ifndef HUMALIS_H
+#define HUMALIS_H
+
+#include <stdbool.h>
+#include <stddef.h>
+#include <stdint.h>
+#include <setjmp.h>
+
+typedef enum { H_RIEN, H_BOOLEEN, H_NOMBRE, H_ENTIER, H_TEXTE, H_LISTE, H_DICO, H_FONCTION } HGenre;
+
+/** L'en-tête commun des objets du tas : le nombre de références (UINT32_MAX : un texte écrit dans le programme). */
+typedef struct { uint32_t references; uint32_t genre; } HObjet;
+
+typedef struct {
+  HGenre genre;
+  union { bool b; double n; int64_t e; HObjet *o; } v;
+} HValeur;
+
+typedef struct { HObjet tete; size_t octets; size_t unites; char car[]; } HTexte;
+typedef struct { HObjet tete; size_t nombre, capacite; HValeur *elements; } HListe;
+typedef struct { HObjet tete; size_t nombre, capacite; HTexte **cles; HValeur *valeurs; uint32_t *index; size_t places; } HDico;
+typedef HValeur (*HCode)(const HValeur *captures, int nombre, const HValeur *valeurs);
+typedef struct { HObjet tete; HCode code; const char *nom; size_t captures; HValeur valeurs[]; } HFonction;
+
+/** Un champ d'une fiche écrite dans le programme : « fiche avec nom "Livre" et prix 12 ». */
+typedef struct { const char *nom; HValeur valeur; } HChamp;
+
+/** Les marques d'une fonction en cours : ses variables, sa zone de valeurs intermédiaires, la ligne de l'appel. */
+typedef struct { size_t variables, zone; int ligne; } HCadre;
+
+/** « essayer : … si erreur : … » : le point de reprise, et la raison de l'erreur. */
+typedef struct HEssai {
+  jmp_buf saut;
+  struct HEssai *avant;
+  size_t variables, zone;
+  int ligne;
+  HValeur raison;
+} HEssai;
+
+extern const HValeur H_RIEN_V;
+extern int h_ligne;
+extern bool h_condition;
+extern HEssai *h_essai_courant;
+
+/* ─── Les valeurs ─────────────────────────────────────────────────────── */
+
+HValeur h_nombre(double n);
+HValeur h_entier(int64_t e);
+HValeur h_booleen(bool b);
+/** Un texte écrit dans le programme : créé une fois, jamais libéré avant la fin. */
+HValeur h_texte(const char *litteral);
+/** Un texte calculé (copié), mis dans la zone. */
+HValeur h_texte_n(const char *octets, size_t n);
+HValeur h_liste(size_t nombre, const HValeur *elements);
+HValeur h_fiche(size_t nombre, const HChamp *champs);
+HValeur h_fonction(HCode code, const char *nom, size_t captures, const HValeur *valeurs);
+HValeur h_dictionnaire_vide(void);
+
+void h_garder(HValeur v);
+void h_lacher(HValeur v);
+/** Met une valeur (déjà gardée une fois) dans la zone de l'instruction : elle sera lâchée à sa fin. */
+HValeur h_temporaire(HValeur v);
+
+/* ─── Les fonctions, les variables, la zone ───────────────────────────── */
+
+HCadre h_ouvrir(void);
+/** Une variable de la fonction (rien au départ). */
+HValeur *h_variable(void);
+/** Un paramètre : la valeur reçue, gardée. */
+HValeur *h_parametre(HValeur recue);
+/** Rend la valeur : les variables de la fonction et sa zone sont libérées, la valeur passe à la zone de l'appelant. */
+HValeur h_fermer(HCadre cadre, HValeur rendue);
+/** La fin d'une instruction : ses valeurs intermédiaires sont libérées d'un coup. */
+void h_vider(HCadre cadre);
+size_t h_zone(void);
+void h_zone_liberer(size_t marque);
+/** « changer x par v » : v est gardée, l'ancienne valeur lâchée. */
+void h_changer(HValeur *variable, HValeur valeur);
+/** Une condition : calculée, puis les valeurs intermédiaires libérées. */
+#define H_TEST(cadre, condition) ((h_condition = (condition)), h_vider(cadre), h_condition)
+
+/* ─── Les erreurs ─────────────────────────────────────────────────────── */
+
+void h_essai_entrer(HEssai *essai);
+void h_essai_sortir(HEssai *essai);
+#ifdef __GNUC__
+#define H_SANS_RETOUR __attribute__((noreturn))
+#else
+#define H_SANS_RETOUR
+#endif
+H_SANS_RETOUR void h_erreur(const char *format, ...);
+H_SANS_RETOUR void h_refuser(HValeur message);
+H_SANS_RETOUR void h_quitter(HValeur code);
+/** « essayer : » ; HEssai essai; h_essai_entrer(&essai); if (setjmp(essai.saut) == 0) { … } */
+#define H_ESSAYER(essai) h_essai_entrer(&(essai)); if (setjmp((essai).saut) == 0)
+
+/* ─── Le programme ────────────────────────────────────────────────────── */
+
+/** Lance le programme : « arguments », la reprise des erreurs, le code de sortie, et tout est libéré à la fin. */
+int h_lancer(int argc, char **argv, void (*programme)(HValeur arguments));
+/** « nombre entier » : vérifié à l'entrée d'une fonction ou à son « rendre ». */
+HValeur h_verifier_entier(HValeur v, const char *ou);
+HValeur h_verifier_bornes(HValeur v, double min, double max, const char *ou, const char *bornes);
+
+/* ─── Les calculs ─────────────────────────────────────────────────────── */
+
+HValeur h_plus(HValeur a, HValeur b);
+HValeur h_moins(HValeur a, HValeur b);
+HValeur h_fois(HValeur a, HValeur b);
+HValeur h_divise(HValeur a, HValeur b);
+bool h_egal(HValeur a, HValeur b);
+bool h_inferieur(HValeur a, HValeur b);
+bool h_superieur(HValeur a, HValeur b);
+bool h_inferieur_ou_egal(HValeur a, HValeur b);
+bool h_superieur_ou_egal(HValeur a, HValeur b);
+/** « x est vrai » sur une valeur booléenne : sa vérité, comme « if (x) ». */
+bool h_verite(HValeur v);
+/** « x est vrai » sur une valeur d'une autre sorte : « x === true ». */
+bool h_est_vrai(HValeur v);
+bool h_est_faux(HValeur v);
+bool h_est_rien(HValeur v);
+bool h_est_vide(HValeur v);
+bool h_contient(HValeur dans, HValeur cherche);
+bool h_dans(HValeur cherche, HValeur dans);
+bool h_commence_par(HValeur texte, HValeur debut);
+bool h_finit_par(HValeur texte, HValeur fin);
+double h_en_double(HValeur v);
+bool h_moins_que(double fois, HValeur limite);
+
+/* ─── Les textes ──────────────────────────────────────────────────────── */
+
+/** String(v) de JavaScript : le texte d'une valeur dans « {…} » ou « + ». */
+HValeur h_en_texte(HValeur v);
+/** « {liste} » d'une variable liste : les éléments joints par « , ». */
+HValeur h_texte_liste(HValeur v);
+/** « {vrai} » d'une variable booléenne : « vrai » ou « faux ». */
+HValeur h_texte_booleen(HValeur v);
+/** « {x} » d'un calcul : rien s'écrit vide. */
+HValeur h_texte_calcul(HValeur v);
+/** Assemble les morceaux d'un texte « … {x} … ». */
+HValeur h_assembler(size_t nombre, const HValeur *morceaux);
+HValeur h_formater_nombre(HValeur v);
+HValeur h_formater_argent(HValeur v, const char *devise);
+HValeur h_formater_taille(HValeur v, const char *unite);
+HValeur h_formater_date(HValeur v);
+HValeur h_accorder(HValeur v, const char *mot);
+HValeur h_majuscules(HValeur v);
+HValeur h_minuscules(HValeur v);
+HValeur h_longueur(HValeur v);
+HValeur h_initiales(HValeur v);
+HValeur h_avec_majuscule(HValeur v);
+HValeur h_remplacer(HValeur cherche, HValeur par, HValeur dans);
+HValeur h_decouper(HValeur texte, HValeur separateur);
+HValeur h_joindre(HValeur liste, HValeur separateur);
+HValeur h_caracteres(HValeur texte, HValeur debut, HValeur fin, bool seul);
+HValeur h_place(HValeur cherche, HValeur texte);
+HValeur h_sans_espaces(HValeur texte);
+HValeur h_en_nombre(HValeur texte);
+HValeur h_lire_json(HValeur texte);
+HValeur h_en_json(HValeur valeur);
+HValeur h_empreinte(HValeur texte);
+HValeur h_en_base64(HValeur texte);
+HValeur h_depuis_base64(HValeur texte);
+HValeur h_identifiant_unique(void);
+
+/* ─── Les listes, les fiches, les dictionnaires ───────────────────────── */
+
+HValeur h_nombre_de(HValeur v);
+size_t h_taille(HValeur liste);
+/** Ce que « pour chaque » parcourt : une liste, ou les caractères d'un texte. */
+HValeur h_parcourir(HValeur v);
+/** L'élément i (à partir de 0) d'une liste parcourue : gardé dans la zone. */
+HValeur h_element_i(HValeur liste, size_t i);
+HValeur h_element(HValeur position, HValeur liste);
+HValeur h_champ(HValeur objet, const char *nom);
+/** « p.prix » d'une variable qui peut être rien (« variable p = rien ») : rien plutôt qu'une erreur. */
+HValeur h_champ_facultatif(HValeur objet, const char *nom);
+HValeur h_champs(HValeur liste, const char *nom);
+void h_ajouter(HValeur *liste, HValeur valeur);
+void h_ajouter_unique(HValeur *liste, HValeur valeur);
+void h_retirer(HValeur *liste, HValeur valeur);
+void h_changer_element(HValeur *liste, HValeur position, HValeur valeur);
+void h_changer_champ(HValeur *fiche, size_t profondeur, const char *const *chemin, HValeur valeur);
+void h_changer_cle(HValeur *dico, HValeur cle, HValeur valeur);
+void h_retirer_cle(HValeur *dico, HValeur cle);
+HValeur h_valeur_dans(HValeur cle, HValeur dico);
+HValeur h_cles(HValeur dico);
+bool h_a_la_cle(HValeur cle, HValeur dico);
+HValeur h_intervalle(HValeur debut, HValeur fin);
+HValeur h_liste_repetee(HValeur nombre, HValeur valeur);
+HValeur h_premier(HValeur liste);
+HValeur h_premiers(HValeur nombre, HValeur liste);
+HValeur h_somme(HValeur liste);
+HValeur h_moyenne(HValeur liste);
+HValeur h_minimum(HValeur liste);
+HValeur h_maximum(HValeur liste);
+HValeur h_trier_nombres(HValeur liste, bool decroissant);
+HValeur h_trier_textes(HValeur liste, bool decroissant);
+HValeur h_trier_par(HValeur liste, const char *champ, bool textes, bool decroissant);
+HValeur h_grouper(HValeur liste, const char *champ);
+typedef bool (*HDont)(HValeur element, const HValeur *captures);
+HValeur h_filtrer_dont(HValeur liste, HDont test, const HValeur *captures);
+HValeur h_premier_dont(HValeur liste, HDont test, const HValeur *captures);
+HValeur h_ensemble_de(HValeur liste, const char *mot);
+HValeur h_union(HValeur a, HValeur b);
+HValeur h_intersection(HValeur a, HValeur b);
+HValeur h_difference(HValeur a, HValeur b);
+HValeur h_inverse(HValeur v);
+HValeur h_tranche(HValeur liste, HValeur debut, HValeur fin);
+HValeur h_mediane(HValeur liste);
+HValeur h_ecart_type(HValeur liste);
+
+/* ─── Les fonctions passées comme valeurs ─────────────────────────────── */
+
+HValeur h_appeler(const char *nom, HValeur fonction, int nombre, const HValeur *valeurs);
+HValeur h_transformer(HValeur liste, HValeur fonction);
+HValeur h_filtrer(HValeur liste, HValeur fonction);
+HValeur h_trier_avec(HValeur liste, HValeur fonction, bool decroissant);
+HValeur h_cumuler(HValeur liste, HValeur fonction, HValeur depart);
+
+/* ─── Les nombres ─────────────────────────────────────────────────────── */
+
+HValeur h_arrondi(HValeur v, int chiffres);
+HValeur h_hasard(HValeur minimum, HValeur maximum);
+HValeur h_hasard_graine(HValeur minimum, HValeur maximum, HValeur graine);
+HValeur h_racine(HValeur v);
+HValeur h_reste(HValeur a, HValeur b);
+HValeur h_quotient(HValeur a, HValeur b);
+HValeur h_puissance(HValeur a, HValeur b);
+typedef enum { H_ABS, H_PLANCHER, H_PLAFOND, H_SINUS, H_COSINUS, H_TANGENTE, H_EXP } HFonctionMath;
+HValeur h_math(const char *mot, HFonctionMath f, HValeur v);
+/** Un compteur de « pour chaque n de 1 a 10 » : un nombre entier quand il l'est. */
+HValeur h_compteur(double n);
+HValeur h_logarithme(HValeur v);
+HValeur h_pi(void);
+
+/* ─── Les fonctions C appelées depuis Humalis (« utiliser bibliotheque ») ── */
+
+double h_c_double(HValeur v, const char *ou);
+int h_c_int(HValeur v, const char *ou);
+const char *h_c_texte(HValeur v, const char *ou);
+bool h_c_booleen(HValeur v, const char *ou);
+/** Le texte rendu par une fonction C : recopié (NULL donne rien). */
+HValeur h_depuis_c_texte(const char *texte);
+/** Les bornes de « pour chaque n de a a b » : floor(Number(x)). */
+double h_plancher(HValeur v);
+HValeur h_non_nombre(void);
+HValeur h_infini(int signe);
+
+/* ─── Les dates ───────────────────────────────────────────────────────── */
+
+HValeur h_date_du_jour(void);
+HValeur h_maintenant(void);
+HValeur h_decaler_date(HValeur date, HValeur nombre, int signe, const char *unite);
+HValeur h_jours_entre(HValeur debut, HValeur fin);
+HValeur h_partie_date(HValeur date, int partie);
+HValeur h_jour_de_la_semaine(HValeur date);
+
+/* ─── Le terminal, les fichiers, le système ───────────────────────────── */
+
+void h_afficher(HValeur v, bool erreur);
+void h_noter(const char *lieu, size_t nombre, const char *const *libelles, const HValeur *valeurs, const bool *titres);
+HValeur h_lire_fichier(HValeur chemin);
+void h_ecrire_fichier(HValeur chemin, HValeur texte, bool ajouter);
+HValeur h_fichiers_du_dossier(HValeur chemin);
+HValeur h_fichier_existe(HValeur chemin);
+HValeur h_environnement(HValeur nom);
+void h_creer_dossier(HValeur chemin);
+void h_supprimer_fichier(HValeur chemin);
+void h_attendre(HValeur millisecondes);
+
+#endif
+`;

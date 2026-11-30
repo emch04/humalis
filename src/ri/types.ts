@@ -124,6 +124,8 @@ export interface FonctionRI {
   /** Elle attend (un canal, une tâche, une durée) : dans le programme, « async », et ses appels attendus (niveau 5). */
   attend?: true;
   corps: Action[];
+  /** « utiliser bibliotheque "m" : fonction … depuis "cbrt" » : une fonction C (la cible C seulement) ; `rendVide` : sans « rend ». */
+  externe?: { bibliotheque: string; symbole: string; rendVide?: true };
   ligne: number;
 }
 

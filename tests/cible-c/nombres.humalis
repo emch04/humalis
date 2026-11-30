@@ -1,0 +1,58 @@
+fonction suivant avec rang (nombre entier) rend nombre entier :
+    rendre rang + 1
+
+fonction factorielle avec n (nombre entier) rend nombre entier :
+    si n est inferieur ou egal a 1 :
+        rendre 1
+    rendre n * factorielle(n - 1)
+
+fonction fib avec n :
+    si n est inferieur a 2 :
+        rendre n
+    rendre fib(n - 1) + fib(n - 2)
+
+programme :
+    afficher 1 + 2
+    afficher 7 / 2
+    afficher 0,1 + 0,2
+    afficher 10 - 3 * 2
+    afficher suivant(41)
+    afficher factorielle(20)
+    afficher fib(20)
+    variable grand = 1234567,891
+    variable demi = 0,5
+    variable mille = 1000
+    afficher "{grand} {demi} {mille}"
+    variable deux_et_demi = 2,5
+    variable moins = -2,5
+    variable pi_ecrit = 3,14159
+    afficher [arrondi de deux_et_demi, arrondi de moins, arrondi de pi_ecrit a 2 chiffres]
+    afficher [racine de 16, reste de 17 par 5, reste de -17 par 5, quotient de 17 par 5, quotient de -17 par 5]
+    afficher [puissance de 2 par 10, valeur absolue de -4, arrondi inferieur de pi_ecrit, arrondi superieur de pi_ecrit]
+    afficher [sinus de 0, cosinus de 0, tangente de 0, exponentielle de 0, logarithme de 1]
+    afficher pi
+    afficher 1 / 3
+    afficher 123456789012345678901234567890
+    afficher 0,000001
+    afficher 0,0000001
+    afficher [moyenne de [1, 2, 3, 4], somme de [1, 2, 3], minimum de [3, 1, 2], maximum de [3, 1, 2]]
+    afficher [mediane de [3, 1, 2, 10], ecart type de [2, 4, 4, 4, 5, 5, 7, 9]]
+    afficher joindre [hasard entre 1 et 1000 avec la graine 42, hasard entre 1 et 1000 avec la graine 42, hasard entre -5 et 5 avec la graine -7] avec " "
+    variable x = 5 / 2
+    afficher x * 2
+    variable montant = 15000
+    variable b = 12,5
+    variable c = 1234,5
+    variable g = 12400
+    afficher "{montant en FC} {b en euros} {c en euros} {b en dollars} {g en dollars} {c}"
+    variable n = 0
+    tant que n est inferieur a 5 :
+        changer n par n + 1
+    afficher n
+    repeter 3 fois :
+        afficher "encore"
+    pour chaque i de 1 a 3 :
+        afficher i * 10
+    pour chaque i de 3 a 1 :
+        afficher "jamais"
+    afficher suivant(x)
