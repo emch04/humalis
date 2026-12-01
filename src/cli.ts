@@ -1090,10 +1090,10 @@ async function signer(args: string[]): Promise<number> {
   }
 }
 
-/** Un fichier qui a un bloc « micrologiciel pour … » : « humalis lancer » le fait tourner sur la carte simulée. */
+/** Un fichier qui a un bloc « micrologiciel pour … », ou des nœuds ROS 2 : « humalis lancer » le fait tourner sur la carte simulée. */
 function estUnMicrologiciel(chemin: string | undefined): boolean {
   if (!chemin || !chemin.endsWith('.humalis') || !existsSync(chemin)) return false;
-  return /^micrologiciel\s+pour\s/m.test(readFileSync(chemin, 'utf8'));
+  return /^(micrologiciel\s+pour\s|noeud\s+")/m.test(readFileSync(chemin, 'utf8'));
 }
 
 /** « humalis lancer micrologiciel.humalis --scenario s.txt » : sur la carte simulée, avec les lignes Humalis dans les erreurs. */

@@ -219,19 +219,23 @@ function cleFlash(nom: string): string {
 function description(m: MicrologicielRI, carte: Carte, ecrit: string, preparations: string[], memoire: Ecrit['memoire'], pilotes: PiloteRI[]): string {
   const l: string[] = ['/* ─── La carte ─────────────────────────────────────────────────────── */', ''];
   const reserver = (nom: string, octets: number) => l.push(`static _Alignas(16) unsigned char ${nom}[${octets}];`);
+  // Un ordinateur sous Linux a de la mémoire : des zones plus grandes (un balayage laser compte 720 distances).
+  const linux = carte.nom === 'ros2';
+  const zoneTache = (octets: number) => (linux && octets === MEMOIRE.zoneTache ? 256 * 1024 : octets);
+  const zoneEvenements = linux ? 1024 * 1024 : MEMOIRE.zoneEvenements;
   // Le démarrage : les variables de la carte d'abord, puis le bloc « micrologiciel ».
   l.push('static void hc_demarrage(void) {', ...preparations, '  hc_corps_demarrage();', '}', '');
   reserver('hc_zone_demarrage', MEMOIRE.zoneDemarrage);
   memoire.push({ nom: 'le démarrage', zone: MEMOIRE.zoneDemarrage, pile: MEMOIRE.pileDemarrage });
   for (const t of m.taches) {
-    reserver(`hc_zone_${nomC(t.nom)}`, t.memoire);
+    reserver(`hc_zone_${nomC(t.nom)}`, zoneTache(t.memoire));
     reserver(`hc_pile_${nomC(t.nom)}`, MEMOIRE.pileTache);
-    memoire.push({ nom: `la tâche « ${t.nom} »`, zone: t.memoire, pile: MEMOIRE.pileTache });
+    memoire.push({ nom: `la tâche « ${t.nom} »`, zone: zoneTache(t.memoire), pile: MEMOIRE.pileTache });
   }
   if (m.evenements.length) {
-    reserver('hc_zone_evenements', MEMOIRE.zoneEvenements);
+    reserver('hc_zone_evenements', zoneEvenements);
     reserver('hc_pile_evenements', MEMOIRE.pileEvenements);
-    memoire.push({ nom: 'les interruptions et les minuteries', zone: MEMOIRE.zoneEvenements, pile: MEMOIRE.pileEvenements });
+    memoire.push({ nom: 'les interruptions et les minuteries', zone: zoneEvenements, pile: MEMOIRE.pileEvenements });
   }
   const commune = zoneCommune(ecrit, m.variables.filter((v) => v.sorte === 'canal').length, m.evenements.length > 0);
   reserver('hc_zone_commune', commune);

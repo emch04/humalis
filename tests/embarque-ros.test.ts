@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import { spawnSync } from 'node:child_process';
-import { mkdirSync, mkdtempSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { compiler } from '../src/compilateur.js';
 import { genererMicrologiciel, verifierPourCarte } from '../src/cibles/carte/projet.js';
@@ -234,7 +234,7 @@ const NOEUD_SEUL = [
   '>>passer en etat "batterie faible"',
 ];
 
-describe('la cible ros2', () => {
+describe('la cible ros2', { timeout: 60_000 }, () => {
   it('un fichier de nœuds sans « micrologiciel pour » vise un ordinateur sous Linux : un paquet ROS 2 et son Dockerfile', () => {
     const r = compiler(programme(...NOEUD_SEUL));
     expect(r.diagnostics.filter((d) => d.gravite === 'erreur').map((d) => d.message)).toEqual([]);
@@ -314,4 +314,55 @@ describe('la cible ros2', () => {
       spawnSync('docker', ['rm', '-f', nom], { encoding: 'utf8' });
     }
   }, 900_000);
+});
+
+// Le robot à deux roues (exemples/robotique) : la base mobile (ESP32-S3) et le cerveau (Raspberry Pi, ROS 2).
+const exemple = (nom: string) => readFileSync(new URL(`../exemples/robotique/${nom}`, import.meta.url), 'utf8');
+
+describe.skipIf(!ccPresent)('le robot à deux roues, sur la carte simulée', { timeout: 60_000 }, () => {
+  it('la base mobile : régulation, odométrie, batterie, arrêt sans consigne, choc', () => {
+    const r = simuler(exemple('base-mobile.humalis'), exemple('base-mobile-scenario.txt'));
+    expect(r.erreur).toBe('');
+    expect(r.sortie).toContain('[50 ms] moteur_gauche : 56 %');
+    expect(r.sortie).toContain('[1000 ms] /odom : position.x 0,231, vitesse.lineaire.x 0,33');
+    expect(r.sortie).toContain('[1000 ms] /batterie : tension 11,997');
+    // Le dernier ordre à 1150 ms : 500 ms plus tard, la supervision arrête les moteurs.
+    expect(r.sortie).toContain('[1650 ms] moteur_gauche : 0 %\n[1650 ms] moteur_droit : 0 %');
+    expect(r.sortie).toContain('[2000 ms] état : choc');
+    expect(r.sortie).not.toMatch(/Erreur|dépassé son échéance|chien de garde/);
+  });
+
+  it('le cerveau : voie libre, obstacle, laser muet, reprise seulement quand le laser répond', () => {
+    const r = simuler(exemple('cerveau.humalis'), exemple('cerveau-scenario.txt'));
+    expect(r.erreur).toBe('');
+    expect(r.sortie).toBe(
+      [
+        '[100 ms] /cmd_vel : lineaire.x 0,4',
+        '[200 ms] /cmd_vel : lineaire.x 0,1714285714, angulaire.z 0,8',
+        ...[300, 400, 500, 600, 700, 800].map((t) => `[${t} ms] /cmd_vel : angulaire.z 0,8`),
+        '[800 ms] état : laser muet',
+        ...[900, 1000, 1100].map((t) => `[${t} ms] /cmd_vel : tout à zéro`),
+        '[1200 ms] état : normal',
+        '[1200 ms] service reprendre : reprise',
+        '[1200 ms] /cmd_vel : tout à zéro',
+        '[1200 ms] état : laser muet',
+        '[1300 ms] /cmd_vel : tout à zéro',
+        '[1400 ms] /cmd_vel : tout à zéro',
+        '[1450 ms] état : normal',
+        '[1450 ms] service reprendre : reprise',
+        '[1500 ms] /cmd_vel : lineaire.x 0,4',
+        '[1600 ms] /cmd_vel : lineaire.x 0,4',
+        '[1650 ms] fin de la simulation',
+        '',
+      ].join('\n'),
+    );
+  });
+
+  it('le cerveau est un fichier de nœuds seul : il devient un paquet ROS 2', () => {
+    const r = compiler(exemple('cerveau.humalis'));
+    expect(r.application!.micrologiciel!.carte).toBe('ros2');
+    expect(verifierPourCarte(r.application!, 'cerveau.humalis', false)).toEqual([]);
+    const f = genererMicrologiciel(r.application!, { nom: 'cerveau', source: 'cerveau.humalis', simulee: false });
+    expect(f.get('src/programme.c')).toContain('"sensor_msgs/msg/LaserScan", "/scan"');
+  });
 });

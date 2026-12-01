@@ -1,0 +1,152 @@
+# La base mobile du robot à deux roues, sur une ESP32-S3 : deux moteurs à courant continu (un pont en H : une
+# modulation et un sens par moteur), deux codeurs optiques (20 fentes par tour de roue), un pare-chocs et la tension
+# de la batterie (par un pont diviseur). Elle reçoit la consigne du cerveau (/cmd_vel, exemples/robotique/cerveau),
+# régule la vitesse de chaque roue à 100 Hz, publie l'odométrie et la batterie ; sa supervision arrête les moteurs
+# sans consigne depuis 500 ms, sur un choc, ou quand la batterie faiblit.
+#
+# Les nœuds d'une ESP32 passeront par micro-ROS ; en attendant, la base tourne sur la carte simulée :
+#   humalis lancer exemples/robotique/base-mobile.humalis --scenario exemples/robotique/base-mobile-scenario.txt
+
+branchements :
+    moteur_gauche sur la broche 4 en modulation a 20 kilohertz, entre 0 et 100 %
+    moteur_droit sur la broche 5 en modulation a 20 kilohertz, entre 0 et 100 %
+    sens_gauche sur la broche 6 en sortie
+    sens_droit sur la broche 7 en sortie
+    codeur_gauche sur la broche 15 en entree, tiree vers le haut
+    codeur_droit sur la broche 16 en entree, tiree vers le haut
+    pare_chocs sur la broche 17 en entree, tiree vers le haut
+    batterie_pont sur la broche 1 en analogique
+
+chien de garde 1 seconde
+
+constante tour_de_roue = 0,22 metres
+constante fentes = 20
+constante demi_voie = 0,08 metres
+constante pont_diviseur = 4,3
+constante vitesse_moteur = 0,8 metres par seconde
+# Le régulateur de chaque roue : la consigne en avance, plus une correction proportionnelle et intégrale.
+constante gain = 60
+constante gain_integral = 40
+
+# Partagées par les interruptions, les tâches et le nœud.
+variable impulsions_gauche = 0
+variable impulsions_droite = 0
+variable consigne_gauche = 0 metres par seconde
+variable consigne_droite = 0 metres par seconde
+variable vitesse_gauche = 0 metres par seconde
+variable vitesse_droite = 0 metres par seconde
+variable integrale_gauche = 0
+variable integrale_droite = 0
+variable choc = faux
+
+noeud "base_mobile" :
+    parametre vitesse_max = 0,5 metres par seconde
+    variable odometrie (Odometry)
+    variable batterie (BatteryState)
+
+    recevoir commande (Twist) sur "/cmd_vel" :
+        variable v = commande.lineaire.x
+        si v est superieur a vitesse_max :
+            changer v par vitesse_max
+        si v est inferieur a 0 metres par seconde - vitesse_max :
+            changer v par 0 metres par seconde - vitesse_max
+        variable ecart = commande.angulaire.z * demi_voie / 1 radian
+        changer consigne_gauche par v - ecart
+        changer consigne_droite par v + ecart
+
+    publier odometrie sur "/odom" toutes les 100 millisecondes
+    publier batterie sur "/batterie" toutes les 1 seconde
+
+    service "arret_urgence" :
+        passer en etat "urgence"
+        rendre "arrêt demandé"
+
+    service "reprendre" :
+        passer en etat "normal"
+        rendre "reprise"
+
+# Les codeurs et le pare-chocs : les interruptions ne font que compter et noter.
+quand codeur_gauche monte :
+    changer impulsions_gauche par impulsions_gauche + 1
+
+quand codeur_droit monte :
+    changer impulsions_droite par impulsions_droite + 1
+
+quand pare_chocs descend :
+    changer choc par vrai
+
+# Le rapport d'un moteur : la consigne en avance, corrigée par l'écart à la vitesse mesurée.
+fonction rapport_moteur avec consigne (metres par seconde) et mesure (metres par seconde) et integrale (nombre) rend pourcents :
+    variable avance = valeur absolue de (consigne / vitesse_moteur) * 100
+    variable ecart = (valeur absolue de consigne - valeur absolue de mesure) / 1 metres par seconde
+    variable p = avance + gain * ecart + gain_integral * integrale
+    si p est inferieur a 0 :
+        changer p par 0
+    si p est superieur a 100 :
+        changer p par 100
+    # Au pourcent près : plus fin que ce que sent le moteur.
+    rendre arrondi de p a 0 chiffres * 1 pourcent
+
+# La vitesse des roues, dix fois par seconde (20 fentes par tour : une mesure plus courte serait trop grossière),
+# et l'odométrie.
+tache mesure toutes les 100 millisecondes, priorite haute :
+    variable n_g = impulsions_gauche
+    variable n_d = impulsions_droite
+    changer impulsions_gauche par 0
+    changer impulsions_droite par 0
+    variable vg = n_g / fentes * tour_de_roue / 100 millisecondes
+    variable vd = n_d / fentes * tour_de_roue / 100 millisecondes
+    si consigne_gauche est inferieur a 0 metres par seconde :
+        changer vg par 0 metres par seconde - vg
+    si consigne_droite est inferieur a 0 metres par seconde :
+        changer vd par 0 metres par seconde - vd
+    changer vitesse_gauche par vg
+    changer vitesse_droite par vd
+    variable v = (vg + vd) / 2
+    variable w = (vd - vg) / (2 * demi_voie) * 1 radian
+    changer odometrie.cap par odometrie.cap + w * 100 millisecondes
+    variable cap = odometrie.cap / 1 radian
+    changer odometrie.position.x par odometrie.position.x + v * cosinus de cap * 100 millisecondes
+    changer odometrie.position.y par odometrie.position.y + v * sinus de cap * 100 millisecondes
+    changer odometrie.vitesse.lineaire.x par v
+    changer odometrie.vitesse.angulaire.z par w
+    changer batterie.tension par tension de batterie_pont * pont_diviseur
+
+# La régulation des deux roues, cent fois par seconde.
+tache regulation toutes les 10 millisecondes, priorite haute, au plus 2 millisecondes :
+    si consigne_gauche est egal a 0 metres par seconde :
+        changer integrale_gauche par 0
+    sinon :
+        changer integrale_gauche par integrale_gauche + (valeur absolue de consigne_gauche - valeur absolue de vitesse_gauche) / 1 metres par seconde * 0,01
+    si consigne_droite est egal a 0 metres par seconde :
+        changer integrale_droite par 0
+    sinon :
+        changer integrale_droite par integrale_droite + (valeur absolue de consigne_droite - valeur absolue de vitesse_droite) / 1 metres par seconde * 0,01
+    si consigne_gauche est inferieur a 0 metres par seconde :
+        allumer sens_gauche
+    sinon :
+        eteindre sens_gauche
+    si consigne_droite est inferieur a 0 metres par seconde :
+        allumer sens_droit
+    sinon :
+        eteindre sens_droit
+    regler moteur_gauche a rapport_moteur(consigne_gauche, vitesse_gauche, integrale_gauche)
+    regler moteur_droit a rapport_moteur(consigne_droite, vitesse_droite, integrale_droite)
+
+superviser base_mobile :
+    si aucune commande depuis 500 millisecondes :
+        changer consigne_gauche par 0 metres par seconde
+        changer consigne_droite par 0 metres par seconde
+        arreter les moteurs
+    si choc est vrai :
+        changer choc par faux
+        passer en etat "choc"
+        arreter les moteurs
+    si batterie.tension est inferieure a 10,5 volts et batterie.tension est superieure a 0 volts et etat est egal a "normal" :
+        passer en etat "batterie faible"
+        arreter les moteurs
+
+micrologiciel pour "esp32-s3" :
+    eteindre sens_gauche
+    eteindre sens_droit
+    afficher "Base mobile prête."

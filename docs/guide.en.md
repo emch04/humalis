@@ -58,6 +58,7 @@ its own.
 38. [A board's firmware](#38-a-boards-firmware)
 39. [Buses and drivers](#39-buses-and-drivers)
 40. [A connected board](#40-a-connected-board)
+41. [Robots: ROS 2](#41-robots-ros-2)
 
 [French keywords at a glance](#french-keywords-at-a-glance)
 
@@ -6813,6 +6814,86 @@ PSA for the signature and a 4 MB partition table (two slots when the board updat
 variable is encrypted in flash when flash encryption is enabled. The complete example is
 `exemples/station-de-mesure.humalis`: a BME280, a PMS5003, set-up over Bluetooth, publishing at the
 interval received, updating on request.
+
+## 41. Robots: ROS 2
+
+Humalis writes ROS 2 nodes: what a node receives, what it publishes, its services and parameters, with units in the
+messages; and a supervision that has the last word.
+
+```humalis
+noeud "base_mobile" :
+    parametre vitesse_max = 0,5 metres par seconde
+    variable odometrie (Odometry)
+    variable batterie (BatteryState)
+
+    recevoir commande (Twist) sur "/cmd_vel" :
+        variable v = commande.lineaire.x
+        si v est superieur a vitesse_max :
+            changer v par vitesse_max
+        changer odometrie.vitesse.lineaire.x par v
+        changer odometrie.vitesse.angulaire.z par commande.angulaire.z
+
+    recevoir mesure (BatteryState) sur "/batterie" :
+        changer batterie par mesure
+
+    publier odometrie sur "/odom" toutes les 100 millisecondes
+
+    service "arret_urgence" :
+        passer en etat "urgence"
+        rendre "arrêt demandé"
+
+superviser base_mobile :
+    si aucune commande depuis 500 millisecondes :
+        changer odometrie.vitesse.lineaire.x par 0 metres par seconde
+        arreter les moteurs
+    si batterie.tension est inferieure a 10,5 volts et etat est egal a "normal" :
+        passer en etat "batterie faible"
+```
+
+- **Messages**: `Twist` (`lineaire`, `angulaire`), `Odometry` (`position`, `cap`, `vitesse`), `Imu`
+  (`acceleration`, `rotation`, `roulis`, `tangage`, `cap`), `BatteryState` (`tension`, `courant`, `charge`),
+  `LaserScan` (`angle_min`, `angle_max`, `pas`, `distances`). Every field has its unit: degrees in a radian field
+  are converted, metres per second in a radians-per-second field are refused.
+- **Receiving**: `recevoir commande (Twist) sur "/cmd_vel" :`; `commande.lineaire.x` is read in the block.
+  `changer batterie par mesure` copies a whole message.
+- **Publishing**: `publier odometrie sur "/odom" toutes les 100 millisecondes`, or `publier odometrie sur "/odom"`
+  once, inside a block.
+- **Parameters**: `parametre vitesse_max = 0,5 metres par seconde` is read like a variable and set from outside
+  (`ros2 param set /base_mobile vitesse_max 0.2`).
+- **Services**: `service "arret_urgence" :` (the standard Trigger service); `rendre "…"` gives the answer; a block
+  that fails answers "failure" with the reason.
+- **Supervision**: `superviser base_mobile :` is checked every 10 milliseconds, before any task.
+  `aucune commande depuis 500 millisecondes` is true when the last message received is older (or none ever came).
+  `passer en etat "…"` changes the robot's state, published on `/diagnostics`; `etat` reads it.
+  `arreter les moteurs` sets every PWM output to 0 %; until the robot is back to the "normal" state, `regler` on
+  them is ignored.
+
+**Where it runs.** A file of nodes without `micrologiciel pour` targets a Linux computer (a Raspberry Pi, a PC)
+with ROS 2 Jazzy:
+
+```sh
+humalis compile robot.humalis --cible ros2 --sortie robot-ros2
+docker run --rm -it --network host robot
+```
+
+The command writes a colcon package (C on rclc, `package.xml`, Dockerfile) and builds it in Docker when Docker
+answers. With pins (`branchements :` and `micrologiciel pour "esp32-s3"`), the nodes run on the simulated board; on
+the ESP32 itself, they will go through micro-ROS. The simulated board plays messages, services and parameters:
+
+```
+0 ms : /batterie recoit tension 12
+50 ms : /cmd_vel recoit lineaire.x 0,3, angulaire.z 0,1
+120 ms : /scan recoit angle_min -1,5708, angle_max 1,5708, pas 0,3927, distances [3; 2; 0,4]
+250 ms : appel arret_urgence
+300 ms : parametre vitesse_max a 0,2
+fin a 1 seconde
+```
+
+The log shows every publication (`[100 ms] /odom : vitesse.lineaire.x 0,3`), every state and every answer. The
+complete example is `exemples/robotique/`: the mobile base (ESP32-S3: motors, encoders, 100 Hz control, odometry,
+bumper, battery) and the brain (Raspberry Pi: it reads the laser and decides the command). The brain's whole
+decision lives in two functions with written units, `avancer` and `tourner`: a model can one day replace the rules
+there, without changing the node or the supervision.
 
 ---
 

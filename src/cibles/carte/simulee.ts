@@ -662,16 +662,32 @@ static bool hs_lire_entree_ros(HEntree *e, const char *nom, size_t n, const char
     const HRecevoirRos *r = &ros->recevoirs[e->registre];
     if (strncmp(p, "recoit", 6) != 0) hs_refuser_scenario(numero, ligne, "un message s'écrit : /cmd_vel recoit lineaire.x 0,3, angulaire.z 0,1");
     p += 6;
-    /* Les valeurs des champs numériques, dans l'ordre du message ; les autres valent 0. */
+    /* Les valeurs des champs numériques, dans l'ordre du message ; les autres valent 0. Puis la liste (les distances
+     * d'un LaserScan : « distances [3; 2; 0,4] »). */
     int nombre = 0;
     for (int k = 0; k < r->nombre_champs; k++) if (!r->champs[k].liste) nombre++;
-    double *valeurs = calloc((size_t)nombre + 1, sizeof *valeurs);
+    double *valeurs = calloc((size_t)nombre + 1 + 2048, sizeof *valeurs);
+    int nombre_liste = 0;
     for (;;) {
       while (*p == ' ' || *p == ',') p++;
       if (!*p) break;
       const char *c = p;
       while (*p && *p != ' ') p++;
       size_t nc = (size_t)(p - c);
+      bool liste = false;
+      for (int k = 0; k < r->nombre_champs; k++) if (r->champs[k].liste && strlen(r->champs[k].chemin) == nc && strncmp(r->champs[k].chemin, c, nc) == 0) liste = true;
+      if (liste) {
+        while (*p == ' ') p++;
+        if (*p != '[') hs_refuser_scenario(numero, ligne, "une liste s'écrit entre crochets, ses nombres séparés par « ; » : distances [3; 2; 0,4]");
+        p++;
+        for (;;) {
+          while (*p == ' ' || *p == ';') p++;
+          if (*p == ']') { p++; break; }
+          if (nombre_liste == 2048 || !hs_lire_nombre(&p, &valeurs[nombre + 1 + nombre_liste])) hs_refuser_scenario(numero, ligne, "une liste s'écrit entre crochets, ses nombres séparés par « ; » : distances [3; 2; 0,4]");
+          nombre_liste++;
+        }
+        continue;
+      }
       int place = -1;
       for (int k = 0, j = 0; k < r->nombre_champs; k++) {
         if (r->champs[k].liste) continue;
@@ -687,6 +703,7 @@ static bool hs_lire_entree_ros(HEntree *e, const char *nom, size_t n, const char
     }
     e->octets = (uint8_t *)valeurs;
     e->nombre = (size_t)nombre;
+    e->adresse = nombre_liste;
     return true;
   }
   if (n == 5 && strncmp(nom, "appel", 5) == 0) {
@@ -1225,7 +1242,7 @@ static void hs_nombre_fr(char *t, size_t place, double x) {
 
 static void hs_appliquer_ros(const HEntree *e) {
   const HRos *ros = hs_m->ros;
-  if (e->genre == 9) hc_ros_recevoir(e->registre, (const double *)e->octets, NULL, 0);
+  if (e->genre == 9) hc_ros_recevoir(e->registre, (const double *)e->octets, (const double *)e->octets + e->nombre + 1, (size_t)e->adresse);
   else if (e->genre == 10) hc_ros_appeler(e->registre);
   else {
     hc_ros_regler_parametre(e->registre, e->valeur);

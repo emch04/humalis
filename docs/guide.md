@@ -51,6 +51,7 @@ qui t'intéresse.
 38. [Le micrologiciel d'une carte](#38-le-micrologiciel-dune-carte)
 39. [Les bus et les pilotes](#39-les-bus-et-les-pilotes)
 40. [Une carte connectée](#40-une-carte-connectée)
+41. [Les robots : ROS 2](#41-les-robots--ros-2)
 
 ---
 
@@ -6831,3 +6832,84 @@ construction), PSA pour la signature et une table de partitions sur 4 Mo (deux e
 met à jour). Une variable `en secret` est chiffrée dans la flash quand le chiffrement de la flash est activé.
 L'exemple complet est `exemples/station-de-mesure.humalis` : un BME280, un PMS5003, le réglage par Bluetooth,
 la publication à l'intervalle reçu, la mise à jour sur demande.
+
+## 41. Les robots : ROS 2
+
+Humalis écrit des nœuds ROS 2 : ce qu'un nœud reçoit, ce qu'il publie, ses services et ses paramètres, avec les
+unités dans les messages ; et une supervision qui a le dernier mot.
+
+```humalis
+noeud "base_mobile" :
+    parametre vitesse_max = 0,5 metres par seconde
+    variable odometrie (Odometry)
+    variable batterie (BatteryState)
+
+    recevoir commande (Twist) sur "/cmd_vel" :
+        variable v = commande.lineaire.x
+        si v est superieur a vitesse_max :
+            changer v par vitesse_max
+        changer odometrie.vitesse.lineaire.x par v
+        changer odometrie.vitesse.angulaire.z par commande.angulaire.z
+
+    recevoir mesure (BatteryState) sur "/batterie" :
+        changer batterie par mesure
+
+    publier odometrie sur "/odom" toutes les 100 millisecondes
+
+    service "arret_urgence" :
+        passer en etat "urgence"
+        rendre "arrêt demandé"
+
+superviser base_mobile :
+    si aucune commande depuis 500 millisecondes :
+        changer odometrie.vitesse.lineaire.x par 0 metres par seconde
+        arreter les moteurs
+    si batterie.tension est inferieure a 10,5 volts et etat est egal a "normal" :
+        passer en etat "batterie faible"
+```
+
+- **Les messages** : `Twist` (`lineaire`, `angulaire`), `Odometry` (`position`, `cap`, `vitesse`), `Imu`
+  (`acceleration`, `rotation`, `roulis`, `tangage`, `cap`), `BatteryState` (`tension`, `courant`, `charge`),
+  `LaserScan` (`angle_min`, `angle_max`, `pas`, `distances`). Chaque champ a son unité : des degrés dans un champ
+  en radians sont convertis, des mètres par seconde dans un champ en radians par seconde sont refusés.
+- **Recevoir** : `recevoir commande (Twist) sur "/cmd_vel" :` ; `commande.lineaire.x` se lit dans le bloc.
+  `changer batterie par mesure` copie tout un message.
+- **Publier** : `publier odometrie sur "/odom" toutes les 100 millisecondes`, ou `publier odometrie sur "/odom"`
+  une fois, dans un bloc.
+- **Les paramètres** : `parametre vitesse_max = 0,5 metres par seconde` se lit comme une variable et se règle de
+  l'extérieur (`ros2 param set /base_mobile vitesse_max 0.2`).
+- **Les services** : `service "arret_urgence" :` (le service standard Trigger) ; `rendre "…"` donne la réponse ;
+  un bloc qui échoue répond « échec » avec la raison.
+- **La supervision** : `superviser base_mobile :` est vérifié toutes les 10 millisecondes, avant toute tâche.
+  `aucune commande depuis 500 millisecondes` est vrai si le dernier message reçu est plus vieux (ou s'il n'y en a
+  jamais eu). `passer en etat "…"` change l'état du robot, publié sur `/diagnostics` ; `etat` le lit.
+  `arreter les moteurs` met chaque sortie en modulation à 0 % ; tant que le robot n'est pas revenu à l'état
+  « normal », `regler` y est ignoré.
+
+**Où ça tourne.** Un fichier de nœuds sans `micrologiciel pour` vise un ordinateur sous Linux (un Raspberry Pi, un
+PC) avec ROS 2 Jazzy :
+
+```sh
+humalis compile robot.humalis --cible ros2 --sortie robot-ros2
+docker run --rm -it --network host robot
+```
+
+La commande écrit un paquet colcon (C sur rclc, `package.xml`, Dockerfile) et le construit dans Docker quand il
+répond. Avec des broches (`branchements :` et `micrologiciel pour "esp32-s3"`), les nœuds tournent sur la carte
+simulée ; sur l'ESP32 elle-même, ils passeront par micro-ROS. La carte simulée joue les messages, les services et
+les paramètres :
+
+```
+0 ms : /batterie recoit tension 12
+50 ms : /cmd_vel recoit lineaire.x 0,3, angulaire.z 0,1
+120 ms : /scan recoit angle_min -1,5708, angle_max 1,5708, pas 0,3927, distances [3; 2; 0,4]
+250 ms : appel arret_urgence
+300 ms : parametre vitesse_max a 0,2
+fin a 1 seconde
+```
+
+Le journal montre chaque publication (`[100 ms] /odom : vitesse.lineaire.x 0,3`), chaque état et chaque réponse.
+L'exemple complet est `exemples/robotique/` : la base mobile (ESP32-S3 : moteurs, codeurs, régulation à 100 Hz,
+odométrie, pare-chocs, batterie) et le cerveau (Raspberry Pi : il lit le laser et décide de la consigne). Toute la
+décision du cerveau tient dans deux fonctions aux unités écrites, `avancer` et `tourner` : un modèle pourra un
+jour y prendre la place des règles, sans rien changer au nœud ni à la supervision.
