@@ -77,19 +77,8 @@ fonction est_dans_intervalle avec valeur (nombre) et min (nombre) et max (nombre
     rendre faux
 
 fonction nettoyer_espaces avec valeur (texte) rend texte :
-    variable propre = sans espaces de valeur
-    variable resultat = ""
-    variable precedent_espace = faux
-    pour chaque i de 1 a longueur de propre :
-        variable c = caractere i de propre
-        si c est egal a " " ou c est egal a "\t" ou c est egal a "\n" :
-            si non precedent_espace :
-                changer resultat par "{resultat} "
-                changer precedent_espace par vrai
-        sinon :
-            changer resultat par "{resultat}{c}"
-            changer precedent_espace par faux
-    rendre resultat
+    # Toute suite d'espaces, de tabulations ou de retours à la ligne devient un seul espace.
+    rendre sans espaces de (remplacer le motif "\s+" par " " dans valeur)
 
 fonction tronquer avec valeur (texte) et max (nombre) rend texte :
     exige que max est superieur ou egal a 1
@@ -124,7 +113,7 @@ fonction est_email avec valeur (texte) rend booleen :
     variable propre = sans espaces de valeur
     si longueur de propre est inferieur a 5 :
         rendre faux
-    si propre contient " " ou propre contient "\t" ou propre contient "\n" :
+    si propre correspond au motif "\s" :
         rendre faux
     variable parties = decouper propre par "@"
     si nombre de parties est different de 2 :
@@ -155,7 +144,7 @@ fonction est_email avec valeur (texte) rend booleen :
 
 fonction est_adresse_web avec valeur (texte) rend booleen :
     variable propre = sans espaces de valeur
-    si propre contient " " ou propre contient "\t" ou propre contient "\n" :
+    si propre correspond au motif "\s" :
         rendre faux
     variable reste = ""
     si propre commence par "https://" :
@@ -229,7 +218,7 @@ fonction est_mot_de_passe_fort avec valeur (texte) rend booleen :
 test "validations de texte" :
     verifier que est_non_vide("  Bonjour  ") vaut vrai
     verifier que est_non_vide("   ") vaut faux
-    verifier que a_longueur_entre("  Scolaris ", 3, 20) vaut vrai
+    verifier que a_longueur_entre("  Bibliothèque ", 3, 20) vaut vrai
     verifier que a_longueur_entre("ab", 3, 20) vaut faux
     verifier que nettoyer_espaces("  Bonjour   le   monde  ") vaut "Bonjour le monde"
     verifier que tronquer("Bonjour tout le monde", 10) vaut "Bonjour t…"
@@ -238,14 +227,14 @@ test "validations de texte" :
 
 test "email, adresse web, téléphone et mot de passe" :
     verifier que est_email("camille@exemple.fr") vaut vrai
-    verifier que est_email("camille@sous.exemple.cd") vaut vrai
+    verifier que est_email("camille@sous.exemple.fr") vaut vrai
     verifier que est_email("pas-un-email") vaut faux
     verifier que est_email("a..b@exemple.fr") vaut faux
     verifier que est_email("a@exemple.1") vaut faux
     verifier que est_adresse_web("https://humalis.dev/guide") vaut vrai
     verifier que est_adresse_web("http://localhost:3000") vaut vrai
     verifier que est_adresse_web("javascript:alert(1)") vaut faux
-    verifier que est_telephone("+243 81 234 56 78") vaut vrai
+    verifier que est_telephone("+33 6 12 34 56 78") vaut vrai
     verifier que est_telephone("06-12-34-56-78") vaut vrai
     verifier que est_telephone("123") vaut faux
     verifier que est_mot_de_passe_fort("Humalis2026") vaut vrai

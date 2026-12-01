@@ -1,7 +1,7 @@
 # @humalis/robotique
 
 Bibliothèque officielle de robotique et de contrôle, écrite en Humalis pur.
-Compatible avec toutes les cibles (Node, C, Web, Apple, Android, Windows, cartes embarquées et ROS 2).
+Vérifiée en programme (Node) et en C, avec les mêmes résultats. Pas encore sur une carte embarquée : la carte refuse aujourd'hui les fiches dans ses tâches.
 
 ## Utilisation
 

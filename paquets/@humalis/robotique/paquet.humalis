@@ -1,7 +1,8 @@
 paquet "@humalis/robotique" version "1.0.0"
 
 # Régulateur PID, filtres de capteurs, cinématique différentielle, odométrie 2D et freinage d'obstacle.
-# Écrit en Humalis pur, compatible avec toutes les cibles (Node, C, Web, Apple, Android, Windows, ESP32/ROS 2).
+# Écrit en Humalis ; vérifié en programme (Node) et en C, avec les mêmes résultats.
+# Sur une carte (ESP32) : pas encore, la carte refuse les fiches dans ses tâches ; les unités viendront avec l'embarqué.
 
 type vitesses_roues :
     gauche : nombre

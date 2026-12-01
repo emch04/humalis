@@ -1,7 +1,7 @@
 paquet "@humalis/interface" version "1.0.0"
 
 # Composants d'interface réutilisables, écrits en Humalis pur.
-# Compatibles avec le web (moteur et React), le site statique, Apple, Android, Windows et Linux.
+# Compatibles avec le web, le site statique, Apple, Android, Windows et Linux.
 
 composant "CarteInfo" :
     parametre titre_carte

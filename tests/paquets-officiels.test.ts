@@ -78,7 +78,7 @@ describe('@humalis/validation — compilation, exécution, C et encapsulation', 
     'programme :',
     '>afficher "vide1={est_non_vide("  ok ")}"',
     '>afficher "vide0={est_non_vide("   ")}"',
-    '>afficher "long1={a_longueur_entre("Scolaris", 3, 20)}"',
+    '>afficher "long1={a_longueur_entre("Bibliothèque", 3, 20)}"',
     '>afficher "long0={a_longueur_entre("ab", 3, 20)}"',
     '>afficher "int1={est_dans_intervalle(10, 0, 20)}"',
     '>afficher "int0={est_dans_intervalle(25, 0, 20)}"',
@@ -87,14 +87,14 @@ describe('@humalis/validation — compilation, exécution, C et encapsulation', 
     '>afficher "tronq2={tronquer("Court", 10)}"',
     '>afficher "slug={en_slug("Café & Thé d\'Été !")}"',
     '>afficher "mail1={est_email("camille@exemple.fr")}"',
-    '>afficher "mail2={est_email("camille@sous.exemple.cd")}"',
+    '>afficher "mail2={est_email("camille@sous.exemple.fr")}"',
     '>afficher "mail0a={est_email("pas-un-email")}"',
     '>afficher "mail0b={est_email("a..b@exemple.fr")}"',
     '>afficher "mail0c={est_email("a@exemple.1")}"',
     '>afficher "web1={est_adresse_web("https://humalis.dev/guide")}"',
     '>afficher "web2={est_adresse_web("http://localhost:3000")}"',
     '>afficher "web0={est_adresse_web("javascript:alert(1)")}"',
-    '>afficher "tel1={est_telephone("+243 81 234 56 78")}"',
+    '>afficher "tel1={est_telephone("+33 6 12 34 56 78")}"',
     '>afficher "tel0={est_telephone("123")}"',
     '>afficher "mdp1={est_mot_de_passe_fort("Humalis2026")}"',
     '>variable bilan = verifier_mot_de_passe("humalis2026")',
@@ -151,6 +151,32 @@ describe('@humalis/validation — compilation, exécution, C et encapsulation', 
       '>afficher est_chiffre("5")',
     ));
     expect(r.diagnostics.filter((d) => d.gravite === 'erreur').map((d) => d.message).join('\n')).toContain('est interne au paquet « @humalis/validation »');
+  });
+});
+
+describe('@humalis/validation — les défauts trouvés à la relecture', () => {
+  it('« nettoyer_espaces » ramène aussi les tabulations à un seul espace', () => {
+    expect(executerProgramme(programme(
+      'utiliser paquet "@humalis/validation" version "1.0"',
+      '',
+      'programme :',
+      '>afficher "[{nettoyer_espaces("a\tb \t c")}]"',
+    )).trim()).toBe('[a b c]');
+  });
+
+  it('« est_email » refuse une tabulation, un point au début ou à la fin du domaine, une extension d’une lettre ou avec des chiffres', () => {
+    const sortie = executerProgramme(programme(
+      'utiliser paquet "@humalis/validation" version "1.0"',
+      '',
+      'programme :',
+      '>afficher est_email("camille\t@exemple.fr")',
+      '>afficher est_email("camille@.exemple.fr")',
+      '>afficher est_email("camille@exemple.fr.")',
+      '>afficher est_email("camille@exemple.f")',
+      '>afficher est_email("camille@exemple.f2")',
+      '>afficher est_email("prenom.nom+liste@exemple.co.uk")',
+    ));
+    expect(sortie.trim().split('\n')).toEqual(['faux', 'faux', 'faux', 'faux', 'faux', 'vrai']);
   });
 });
 
