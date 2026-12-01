@@ -259,6 +259,7 @@ export function boucleDeJeu(options) {
 
 // ─── La scène ───
 const COULEUR = /^#([0-9a-f]{3}|[0-9a-f]{6})$/i;
+const couleursSignalees = new Set();
 function couleur(c, defaut) {
   if (c === undefined || c === null) return defaut;
   if (!COULEUR.test(String(c))) throw new Error('« ' + c + ' » n’est pas une couleur : écrivez "#e63946" (ou "#e34").');
@@ -288,9 +289,19 @@ function peindre(toile, options, formes, fond) {
     ctx.fillRect(0, 0, options.largeur, options.hauteur);
   }
   for (const f of formes) {
+    let c;
+    try {
+      c = couleur(f.c, '#1d1d1f');
+    } catch (erreur) {
+      // Une couleur fausse : la forme est sautée, l'erreur dite une fois.
+      if (!couleursSignalees.has(f.c)) {
+        couleursSignalees.add(f.c);
+        signalerErreur(erreur);
+      }
+      continue;
+    }
     ctx.save();
     ctx.globalAlpha = f.o === undefined ? 1 : Math.max(0, Math.min(1, Number(f.o) || 0));
-    const c = couleur(f.c, '#1d1d1f');
     // Le centre de la rotation : le milieu de la forme (le point écrit pour un texte et un cercle).
     if (f.a) {
       const [cx, cy] = f.g === 'r' || f.g === 'i' ? [f.x + f.l / 2, f.y + f.h / 2] : f.g === 'l' ? [(f.x + f.x2) / 2, (f.y + f.y2) / 2] : [f.x, f.y];
@@ -371,10 +382,15 @@ export function sceneHumalis(toile, options) {
     if (options.boucle) void tic.v;
     try {
       formes = options.dessiner();
-      fond = options.fond ? couleur(options.fond(), undefined) : undefined;
     } catch (erreur) {
       signalerErreur(erreur);
       formes = [];
+    }
+    try {
+      fond = options.fond ? couleur(options.fond(), undefined) : undefined;
+    } catch (erreur) {
+      fond = undefined;
+      signalerErreur(erreur);
     }
     redessiner();
   });

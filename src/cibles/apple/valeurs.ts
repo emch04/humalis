@@ -497,7 +497,7 @@ export class Valeurs {
         this.portee.besoins.add('mouvementReduit');
         return { code: 'mouvementReduit', type: BOOLEEN, opt: false };
       case 'jeu':
-        return { code: 'false /* jeux : à venir */', type: BOOLEEN, opt: false };
+        return this.valeurJeu(valeur);
       case 'themeSombre':
         this.portee.besoins.add('themeSombre');
         return { code: '(apparence == .dark)', type: BOOLEEN, opt: false };
@@ -917,6 +917,44 @@ export class Valeurs {
 
   elementDe(type: TypeValeur): TypeValeur {
     return type.genre === 'liste' ? type.de : INCONNU;
+  }
+
+  // ─── Les jeux (src/cibles/apple/jeux.ts) ─────────────────────────────────
+
+  /** Une valeur lue pendant une partie : touches, manette, doigt, collisions (JeuHumalis, Humalis/Jeux.swift). */
+  private valeurJeu(v: Extract<Valeur, { type: 'jeu' }>): Expr {
+    this.portee.besoins.add('jeux');
+    switch (v.operation) {
+      case 'touche':
+        return { code: `JeuHumalis.touche(${chaineSwift(v.touche ?? '')})`, type: BOOLEEN, opt: false };
+      case 'bouton':
+        return { code: `JeuHumalis.bouton(${chaineSwift(v.bouton ?? 'a')}, ${v.manette ?? 1})`, type: BOOLEEN, opt: false };
+      case 'axe':
+        return { code: `JeuHumalis.axe(${chaineSwift(v.axe ?? 'horizontal')}, ${v.manette ?? 1})`, type: NOMBRE, opt: false };
+      case 'sceneTouchee':
+        return { code: `JeuHumalis.sceneTouchee(${chaineSwift(v.scene ?? '')})`, type: BOOLEEN, opt: false };
+      case 'point': {
+        const type: TypeValeur = { genre: 'fiche', champs: [{ nom: 'x', type: NOMBRE }, { nom: 'y', type: NOMBRE }] };
+        const p = `JeuHumalis.point(${chaineSwift(v.scene ?? '')})`;
+        return { code: `${this.types.swift(type)}(x: ${p}.x, y: ${p}.y)`, type, opt: false };
+      }
+      case 'collision':
+        return { code: `JeuHumalis.collision(${this.boiteJeu(this.expr(v.gauche!))}, ${this.boiteJeu(this.expr(v.droite!))})`, type: BOOLEEN, opt: false };
+      case 'collisions': {
+        const liste = this.listePresente(v.gauche!);
+        const autre = this.boiteJeu(this.expr(v.droite!));
+        const element = this.boiteJeu({ code: '$0', type: this.elementDe(liste.type), opt: false });
+        return { code: `${liste.code}.filter { JeuHumalis.collision(${element}, ${autre}) ${v.negation ? '!=' : '=='} true }`, type: liste.type, opt: false };
+      }
+    }
+  }
+
+  /** Ce qu'une collision regarde d'une valeur : un rectangle (largeur, hauteur) ou un cercle (rayon). */
+  private boiteJeu(e: Expr): string {
+    if (e.type.genre !== 'fiche') return `BoiteJeu(${e.type.genre === 'inconnu' ? (e.opt ? `${e.code} ?? .rien` : e.code) : e.opt ? `(${e.code}).map { ValeurHumalis($0) } ?? .rien` : `ValeurHumalis(${e.code})`})`;
+    const champ = (nom: string) => this.vers(this.lireChamp(e, nom), NOMBRE);
+    const cercle = e.type.champs.some((c) => c.nom === 'rayon');
+    return cercle ? `BoiteJeu(x: ${champ('x')}, y: ${champ('y')}, rayon: ${champ('rayon')})` : `BoiteJeu(x: ${champ('x')}, y: ${champ('y')}, largeur: ${champ('largeur')}, hauteur: ${champ('hauteur')})`;
   }
 
   /** « p.prix » : un champ d'une donnée, d'une fiche ou d'une valeur souple. */

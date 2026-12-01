@@ -576,7 +576,7 @@ class Construction {
       declencheur,
       cibles,
       // « ecart » (a chaque image) et « point » (touche une scène) : des locales en tête (jeux.ts).
-      actions: [...localesEvenement({ declencheur, cibles, actions: [], ligne: evenement.ligne }), ...this.actions(evenement.corps)],
+      actions: [...localesEvenement({ declencheur, cibles, actions: [], ligne: evenement.ligne }, evenement.corps), ...this.actions(evenement.corps)],
       ...(evenement.touches !== undefined ? { touches: touchesDe(evenement.touches) } : {}),
       ...(evenement.sens !== undefined ? { sens: evenement.sens } : {}),
       // « arrete d'ecrire » attend 300 millisecondes, sauf si une autre durée est écrite.
@@ -655,7 +655,7 @@ class Construction {
           noeuds.push({
             type: 'condition',
             test: this.test(instruction.test),
-            alors: [...localePointVue(instruction.test, instruction.ligne), ...this.vue(instruction.alors, gestionnaires)],
+            alors: [...localePointVue(instruction.test, instruction.alors, instruction.ligne), ...this.vue(instruction.alors, gestionnaires)],
             sinon: this.vue(instruction.sinon, gestionnaires),
             ligne: instruction.ligne,
           });
@@ -1150,7 +1150,7 @@ class Construction {
           actions.push({
             type: 'si',
             test: this.test(instruction.test),
-            alors: [...localePoint(instruction.test), ...this.actions(instruction.alors)],
+            alors: [...localePoint(instruction.test, instruction.alors), ...this.actions(instruction.alors)],
             sinon: this.actions(instruction.sinon),
           });
           break;

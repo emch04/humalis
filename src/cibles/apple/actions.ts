@@ -38,6 +38,8 @@ export interface HotePage {
   nomEtatRequete(nom: string): string;
   /** Vrai pour une variable « avec hors ligne » : sans réseau, pas de message d'erreur. */
   estHorsLigne(nom: string): boolean;
+  /** Un son d'un jeu, recopié dans l'application : son nom de ressource. */
+  ressource?(chemin: string): string;
 }
 
 /** La clé d'un champ envoyé, déjà traduite pour le serveur. */
@@ -460,8 +462,19 @@ export class EcrivainActions {
       case 'quitter':
         // L'analyse les refuse hors du bloc « programme : », qui n'a pas d'application.
         return this.hote.refuser(this.hote.ligne, '« lire le fichier », « ecrire … dans le fichier » et « quitter » s\'écrivent dans un programme (--cible programme)');
-      case 'son':
-        return this.hote.refuser(this.hote.ligne, '« jouer le son » (jeux, à venir sur Apple)');
+      case 'son': {
+        // Les sons d'un jeu (Humalis/Jeux.swift) : un fichier recopié, ou une adresse.
+        if (a.operation === 'arreterMusique') {
+          e.ligne('JeuHumalis.arreterMusique()');
+          return;
+        }
+        const fichier = a.fichier ?? '';
+        const local = !/^([a-z][a-z0-9+.-]*:|\/)/i.test(fichier.trim());
+        const source = local && this.hote.ressource ? `.locale(${chaineSwift(this.hote.ressource(fichier))})` : `.adresse(${chaineSwift(fichier)})`;
+        const volume = a.volume ? `, volume: ${this.hote.valeurs.nombre(a.volume)}` : '';
+        e.ligne(a.operation === 'son' ? `JeuHumalis.jouerSon(${source}${volume})` : `JeuHumalis.jouerMusique(${source}, boucle: ${a.boucle ? 'true' : 'false'}${volume})`);
+        return;
+      }
       default: {
         // Une action ajoutée au langage doit être traitée ici : sinon le compilateur TypeScript s'arrête.
         const oubliee: never = a;

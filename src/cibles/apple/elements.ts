@@ -3,6 +3,7 @@
  * que si une page s'en sert (voir `fichiersElements`).
  */
 
+import { JEUX_SWIFT } from './jeux.js';
 import { CAPTURES, emploieCaptures } from './captures.js';
 
 const CHAMPS = String.raw`// Produit par Humalis : les champs d'un formulaire.
@@ -1616,7 +1617,9 @@ export function fichiersElements(code: string): Map<string, string> {
   if (emploie(/\b(ChampHumalis|MotDePasseHumalis|TexteLongHumalis|ChoixHumalis|ListeHumalis|ChampDateHumalis|estVideHumalis|SaisieDessineeHumalis|CaseDessineeHumalis|ListeDessineeHumalis)\b/)) fichiers.set('Humalis/Champs.swift', CHAMPS);
   if (emploie(/\b(BadgeHumalis|AvatarHumalis|ProgressionHumalis|ChargementHumalis|EtoilesHumalis|CompteurHumalis)\b/)) fichiers.set('Humalis/Widgets.swift', WIDGETS);
   if (emploie(/\b(AnimeHumalis|EffetSurvolHumalis)\b/)) fichiers.set('Humalis/Mouvement.swift', MOUVEMENT);
-  if (emploie(/\b(ImageHumalis|BadgeHumalis|AvatarHumalis|ProgressionHumalis|ChargementHumalis|EtoilesHumalis|CompteurHumalis|LecteurHumalis|VideoHumalis)\b/)) fichiers.set('Humalis/Images.swift', IMAGES);
+  if (emploie(/\b(ImageHumalis|BadgeHumalis|AvatarHumalis|ProgressionHumalis|ChargementHumalis|EtoilesHumalis|CompteurHumalis|LecteurHumalis|VideoHumalis|SceneHumalis|JeuHumalis)\b/)) fichiers.set('Humalis/Images.swift', IMAGES);
+  // Les jeux : scènes, « a chaque image », clavier, manettes, doigt et sons (jeux.ts).
+  if (emploie(/\b(SceneHumalis|JeuHumalis|boucleDeJeu)\b/)) fichiers.set('Humalis/Jeux.swift', JEUX_SWIFT);
   if (emploie(/\b(ChoixFichierHumalis|FichierChoisi|televerser)\b/)) fichiers.set('Humalis/Fichiers.swift', FICHIERS);
   if (emploie(/\b(prendrePhoto|scannerCode|verifierIdentite|vibrer|SignatureHumalis)\(/)) {
     fichiers.set('Humalis/Appareil.swift', APPAREIL);

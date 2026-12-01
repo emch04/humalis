@@ -87,22 +87,27 @@ interface Traduire {
   vue(i: Instruction[]): NoeudVue[];
 }
 
+/** Vrai si ces instructions lisent ce nom (« ecart », « point ») : la locale n'est écrite que si elle sert. */
+function lit(corps: Instruction[], nom: string): boolean {
+  return JSON.stringify(corps).includes(`"nom":${JSON.stringify(nom)}`);
+}
+
 /** « point » dans la branche d'un « si l'utilisateur touche "terrain" : » : une locale ajoutée en tête. */
-export function localePoint(test: TestAst): Action[] {
+export function localePoint(test: TestAst, corps: Instruction[]): Action[] {
   const scene = sceneDuTest(test);
-  return scene === undefined ? [] : [{ type: 'locale', nom: 'point', typeValeur: TYPE_POINT, valeur: { type: 'jeu', operation: 'point', scene: idScene(scene) } }];
+  return scene === undefined || !lit(corps, 'point') ? [] : [{ type: 'locale', nom: 'point', typeValeur: TYPE_POINT, valeur: { type: 'jeu', operation: 'point', scene: idScene(scene) } }];
 }
 
 /** Le même « point », en tête de la branche d'un « si » d'une scène. */
-export function localePointVue(test: TestAst, ligne: number): NoeudVue[] {
+export function localePointVue(test: TestAst, corps: Instruction[], ligne: number): NoeudVue[] {
   const scene = sceneDuTest(test);
-  return scene === undefined ? [] : [{ type: 'locale', nom: 'point', typeValeur: TYPE_POINT, valeur: { type: 'jeu', operation: 'point', scene: idScene(scene) }, ligne }];
+  return scene === undefined || !lit(corps, 'point') ? [] : [{ type: 'locale', nom: 'point', typeValeur: TYPE_POINT, valeur: { type: 'jeu', operation: 'point', scene: idScene(scene) }, ligne }];
 }
 
 /** Ce que l'événement offre en tête de ses actions : « ecart » (a chaque image) ou « point » (touche une scène). */
-export function localesEvenement(gestionnaire: Gestionnaire): Action[] {
-  if (gestionnaire.declencheur === 'image') return [{ type: 'locale', nom: 'ecart', typeValeur: { genre: 'nombre' }, valeur: { type: 'nombre', valeur: ECART_IMAGE } }];
-  if (gestionnaire.declencheur === 'toucheScene' && gestionnaire.cibles[0]) {
+export function localesEvenement(gestionnaire: Gestionnaire, corps: Instruction[]): Action[] {
+  if (gestionnaire.declencheur === 'image' && lit(corps, 'ecart')) return [{ type: 'locale', nom: 'ecart', typeValeur: { genre: 'nombre' }, valeur: { type: 'nombre', valeur: ECART_IMAGE } }];
+  if (gestionnaire.declencheur === 'toucheScene' && gestionnaire.cibles[0] && lit(corps, 'point')) {
     return [{ type: 'locale', nom: 'point', typeValeur: TYPE_POINT, valeur: { type: 'jeu', operation: 'point', scene: gestionnaire.cibles[0] } }];
   }
   return [];

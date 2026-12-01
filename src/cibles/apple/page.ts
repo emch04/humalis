@@ -7,6 +7,7 @@ import { simplifier } from '../../analyse/elements.js';
 import { verificationsDuChamp, libellesEnLangues } from '../../i18n/messages.js';
 import type { Ecran, Etat, Gestionnaire, LangueRI, NoeudVue, Saisie, Test, TypeValeur, Valeur } from '../../ri/types.js';
 import { nomDeLaCopie } from '../../ri/medias.js';
+import type { FormeRI, SceneRI } from '../../ri/jeux.js';
 import { Ecrivain } from '../web/ecrivain.js';
 import { titreEtDescription } from '../web/ecran.js';
 import { EcrivainActions, type HotePage } from './actions.js';
@@ -111,6 +112,8 @@ export class GenerateurPage implements HotePage {
   private readonly survols = new Map<string, Fonction[]>();
   private readonly chargements: Gestionnaire[] = [];
   private readonly minuteries: Gestionnaire[] = [];
+  /** « a chaque image » (sa fonction, sa condition), et une fonction par scène qu'on touche. */
+  private readonly jeu: { boucle?: { fonction: Fonction; tantQue?: import('../../ri/types.js').Test }; garde?: string; touches: Map<string, Fonction> } = { touches: new Map() };
   private readonly saisiesSuivies: { gestionnaire: Gestionnaire; fonction: Fonction }[] = [];
   private readonly raccourcis: { touches: string; fonction: Fonction }[] = [];
   private readonly basDesBlocs = new Map<string, Fonction>();
@@ -314,6 +317,13 @@ export class GenerateurPage implements HotePage {
         if (formulaire) formulaire.fonction = this.fonction(`quandSoumis${majuscule(nomSwift(formulaire.nom))}`, parametres, g, cible);
         return;
       }
+      // Les jeux : « a chaque image » (une fonction appelée 60 fois par seconde), « quand l'utilisateur touche "…" ».
+      case 'image':
+        this.jeu.boucle = { fonction: this.fonction('aChaqueImage', parametres, g), ...(g.tantQue ? { tantQue: g.tantQue } : {}) };
+        return;
+      case 'toucheScene':
+        this.jeu.touches.set(cible, this.fonction(`quandToucheScene${majuscule(nomSwift(cible.replace(/^scene-/, '')))}`, parametres, g));
+        return;
       case 'adresseVueWeb': {
         // La fonction reçoit la nouvelle adresse (« adresse »), en plus des variables de sa boucle.
         const f = this.fonction(`quandAdresseChange${nomCible}`, [...parametres, { nom: 'adresse', type: TEXTE, opt: false }], g);
@@ -367,6 +377,9 @@ export class GenerateurPage implements HotePage {
 
     const chargements = this.corpsDesChargements(variablesDeLaPage);
     const minuteries = this.corpsDesMinuteries(variablesDeLaPage);
+    // « a chaque image tant que … » : la condition, lue avec les variables de la page.
+    this.restaurer(variablesDeLaPage);
+    if (this.jeu.boucle?.tantQue) this.jeu.garde = this.valeurs.condition(this.jeu.boucle.tantQue);
 
     const vue = new Ecrivain();
     this.restaurer(variablesDeLaPage);
@@ -627,6 +640,14 @@ export class GenerateurPage implements HotePage {
           }
           e.ligne(`.task${parametres.length ? `(id: ${parametres.length === 1 ? parametres[0] : `[${parametres.join(', ')}]`})` : ''} { await ${nom}() }`);
         });
+        // « a chaque image » : 60 pas par seconde tant que la page est ouverte (Humalis/Jeux.swift).
+        const boucle = this.jeu.boucle;
+        if (boucle) {
+          e.bloc(`.task${this.jeu.garde ? `(id: ${this.jeu.garde})` : ''} {`, () => {
+            if (this.jeu.garde) e.ligne(`guard ${this.jeu.garde} else { return }`);
+            e.ligne(`await boucleDeJeu(actif: { ${this.jeu.garde ?? 'true'} }) { ${this.appel(boucle.fonction)} }`);
+          });
+        }
         for (const m of minuteries) {
           e.bloc(`.task${m.id ? `(id: ${m.id})` : ''} {`, () => {
             if (m.garde) e.ligne(`guard ${m.garde} else { return }`);
@@ -889,6 +910,10 @@ export class GenerateurPage implements HotePage {
         return this.ecrireFenetre(e, noeud);
       case 'graphique':
         return this.ecrireGraphique(e, noeud);
+      case 'scene':
+        return this.ecrireScene(e, noeud);
+      case 'forme':
+        return;
       case 'carte':
         return this.ecrireCarte(e, noeud);
       case 'marqueur':
@@ -1756,6 +1781,81 @@ export class GenerateurPage implements HotePage {
     const titre = noeud.titreLangues ? `t([${noeud.titreLangues.map((v) => `${chaineSwift(v.code)}: ${chaineSwift(v.texte)}`).join(', ')}])` : chaineSwift(noeud.titre);
     e.ligne(`GraphiqueHumalis(genre: .${noeud.genre}, titre: ${titre}, description: ${this.valeurs.enTexte(noeud.description)}, etiquettes: ${etiquettes}, series: [${series.join(', ')}]${noeud.devise ? `, devise: .${noeud.devise}` : ''}${proportions})`);
     e.indenter(() => e.ligne(`.accessibilityIdentifier(${chaineSwift(noeud.id)})`));
+  }
+
+  // ─── Les jeux (src/cibles/apple/jeux.ts) ─────────────────────────────────
+
+  /** Une scène : SceneHumalis, et ses formes relues dans une fermeture à chaque dessin. */
+  private ecrireScene(e: Ecrivain, noeud: SceneRI): void {
+    this.portee.besoins.add('jeux');
+    const touche = this.jeu.touches.get(noeud.id);
+    const reglages = [
+      `id: ${chaineSwift(noeud.id)}`,
+      `largeur: ${noeud.largeur}`,
+      `hauteur: ${noeud.hauteur}`,
+      `description: ${this.valeurs.enTexte(noeud.description)}`,
+      ...(noeud.fond ? [`fond: ${this.valeurs.texte(noeud.fond)}`] : []),
+      ...(this.jeu.boucle ? ['boucle: true'] : []),
+      ...(touche ? [`touche: { ${this.appel(touche)} }`] : []),
+    ];
+    e.bloc(`SceneHumalis(${reglages.join(', ')}) {`, () => {
+      e.ligne('var formes: [FormeJeu] = []');
+      this.ecrireFormes(e, noeud.corps);
+      e.ligne('return formes');
+    });
+  }
+
+  private ecrireFormes(e: Ecrivain, noeuds: NoeudVue[]): void {
+    const avant = new Map(this.portee.variables);
+    for (const n of noeuds) {
+      this.ligne = n.ligne;
+      if (n.type === 'forme') e.ligne(`formes.append(${this.formeSwift(n)})`);
+      else if (n.type === 'condition') {
+        e.ligne(`if ${this.valeurs.condition(n.test)} {`);
+        e.indenter(() => this.ecrireFormes(e, n.alors));
+        if (n.sinon.length > 0) {
+          e.ligne('} else {');
+          e.indenter(() => this.ecrireFormes(e, n.sinon));
+        }
+        e.ligne('}');
+      } else if (n.type === 'repetition') {
+        const liste = this.valeurs.listePresente(n.liste);
+        const nom = nomSwift(n.variable);
+        const type = plusPrecis(n.typeVariable, this.valeurs.elementDe(liste.type));
+        const dehors = new Map(this.portee.variables);
+        this.portee.variables.set(n.variable, { code: nom, type, opt: false });
+        e.bloc(`for ${nom} in ${liste.code} {`, () => this.ecrireFormes(e, n.corps));
+        this.restaurer(dehors);
+      } else if (n.type === 'locale') {
+        const v = this.valeurs.expr(n.valeur, n.typeValeur.genre === 'inconnu' ? undefined : n.typeValeur);
+        const nom = nomSwift(n.nom);
+        e.ligne(`let ${nom} = ${v.code}`);
+        this.portee.variables.set(n.nom, { code: nom, type: v.type, opt: v.opt });
+      }
+    }
+    this.restaurer(avant);
+  }
+
+  private formeSwift(f: FormeRI): string {
+    const n = (v: Valeur) => this.valeurs.nombre(v);
+    const champs: string[] = [`genre: ${chaineSwift({ rectangle: 'r', cercle: 'c', ligne: 'l', image: 'i', texte: 't' }[f.genre])}`, `x: ${n(f.x)}`, `y: ${n(f.y)}`];
+    if (f.largeur) champs.push(`l: ${n(f.largeur)}`);
+    if (f.hauteur) champs.push(`h: ${n(f.hauteur)}`);
+    if (f.rayon) champs.push(`r: ${n(f.rayon)}`);
+    if (f.x2) champs.push(`x2: ${n(f.x2)}`);
+    if (f.y2) champs.push(`y2: ${n(f.y2)}`);
+    if (f.genre === 'texte' && f.contenu) champs.push(`texte: ${this.valeurs.enTexte(f.contenu)}`, `taille: ${f.taille ?? 20}`);
+    if (f.genre === 'image') champs.push(`source: ${f.locale !== undefined ? `.locale(${chaineSwift(this.app.ressource(nomDeLaCopie(f.locale)))})` : `.adresse(${f.contenu ? this.valeurs.enTexte(f.contenu) : '""'})`}`);
+    if (f.couleur) champs.push(`couleur: ${this.valeurs.texte(f.couleur)}`);
+    if (f.rotation) champs.push(`angle: ${n(f.rotation)}`);
+    if (f.opacite) champs.push(`opacite: ${n(f.opacite)}`);
+    if (f.case) champs.push(`kase: ${n(f.case.numero)}`, `total: ${f.case.total}`);
+    return `FormeJeu(${champs.join(', ')})`;
+  }
+
+  /** Les sons d'un jeu : le fichier recopié dans l'application (ses actions le demandent ici). */
+  ressource(chemin: string): string {
+    return this.app.ressource(nomDeLaCopie(chemin));
   }
 
   private ecrireCarte(e: Ecrivain, noeud: Extract<NoeudVue, { type: 'carte' }>): void {
