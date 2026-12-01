@@ -45,8 +45,8 @@ it('la CLI refuse un fichier invalide sans toucher à ses octets', () => {
     const fichier = join(dossier, 'invalide.humalis');
     const source = Buffer.from('page :\n# commentaire avec é et {accolades}\n');
     writeFileSync(fichier, source);
-    const construction = spawnSync('npm', ['run', 'build'], { encoding: 'utf8' });
-    expect(construction.status).toBe(0);
+    // Le compilateur construit (« npm run build ») avant la suite, comme les autres essais de la CLI :
+    // le reconstruire ici effacerait « dist » pendant que les essais voisins s’en servent.
     const resultat = spawnSync(process.execPath, ['dist/cli.js', 'formater', fichier], { encoding: 'utf8' });
     expect(resultat.status).toBe(1);
     expect(resultat.stderr).toContain('Erreur');
