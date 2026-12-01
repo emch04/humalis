@@ -1520,6 +1520,37 @@ serveur "boutique" :
 - HUM-1002 « tous » ou « connecte » avec des rôles : s'écrivent seuls
 - HUM-1003 Un websocket sans événement : n'a aucun événement
 - HUM-1004 Profiler un fichier sans programme : « humalis profiler » mesure un programme
+- HUM-1017 Une méthode écrite avant un champ : les champs viennent d'abord, puis les fonctions
+- HUM-1018 Deux méthodes du même nom : a deux méthodes « lire »
+- HUM-1019 Une méthode qui porte le nom d'un champ : porte le nom d'un champ
+- HUM-1020 Le nom d'une méthode déjà pris par une fonction : est trop proche du nom
+- HUM-1021 Une valeur reçue ou une variable qui porte le nom d'un champ : est déjà un champ du type
+- HUM-1022 Le nom réservé de la fiche : est réservé dans les méthodes
+- HUM-1023 « ajouter » sur un champ, dans une méthode : écrivez « changer historique par … »
+- HUM-1024 Une méthode qui ne rend rien et ne change rien : ne rend rien et ne change aucun champ
+- HUM-1025 Une méthode qui n'existe pas : n'a pas de méthode « deposr »
+- HUM-1026 Une méthode sur une valeur de type inconnu : écrivez son type
+- HUM-1027 Une méthode qui change, employée au milieu d'une valeur : rangez d'abord le résultat dans une variable
+- HUM-1028 Une méthode qui change sans rendre de valeur, employée comme valeur : sans en rendre une
+- HUM-1029 Une méthode qui rend une valeur, appelée seule sur une ligne : rend une valeur sans rien changer
+- HUM-1030 Une méthode qui change, appelée sur une valeur de passage : elle s'appelle sur une variable, un champ
+- HUM-1031 Un calcul qui appelle une méthode qui change : un calcul se recalcule seul
+- HUM-1032 Un appel de méthode dans le contenu d'une page : s'appelle dans un événement, une fonction ou le programme
+- HUM-1033 « ce compte » hors d'une méthode : s'écrit dans une méthode du type
+- HUM-1034 Un rôle qui contient autre chose que des fonctions : contient des fonctions
+- HUM-1035 Une fonction écrite avec un corps dans un rôle : un rôle ne contient que des signatures
+- HUM-1036 Un rôle sans fonction : n'a aucune fonction
+- HUM-1037 Un rôle déclaré deux fois : le rôle « bavard » est déjà déclaré
+- HUM-1038 Un rôle qui n'existe pas : le rôle « bavrd » n'existe pas
+- HUM-1039 Un type à plusieurs formes qui respecte un rôle : ne respecte pas encore de rôle
+- HUM-1040 Un champ « forme » dans un type qui respecte un rôle : le champ « forme » est réservé
+- HUM-1041 Une fonction du rôle absente du type : il lui manque la fonction « parler »
+- HUM-1042 Une fonction du rôle qui ne reçoit pas les mêmes valeurs : mais le rôle « bavard » la veut avec fois (nombre)
+- HUM-1043 Une fonction du rôle qui ne rend pas le même type : mais le rôle « bavard » la veut avec rend texte
+- HUM-1044 Une fonction trop proche d'une fonction de rôle : est trop proche du nom que Humalis donne à la fonction
+- HUM-1045 Un champ lu sur une valeur de rôle : seules les fonctions du rôle « bavard » s'appellent
+- HUM-1046 Une valeur d'un type qui ne respecte pas le rôle : ne respecte pas le rôle « bavard »
+- HUM-1047 Une variable qui ne reçoit pas le type écrit : la valeur donnée est un texte
 - HUM-0735 Écrire le bloc optimiste : en supposant que ça marche
 - HUM-0736 Fermer la phrase du bloc optimiste : deux-points après
 - HUM-0737 Placer le bloc dans un événement : ne sert que dans un événement

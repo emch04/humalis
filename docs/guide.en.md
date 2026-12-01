@@ -2218,6 +2218,87 @@ page "shapes" :
 
 `f.forme` gives the name of a value's form.
 
+### The methods of a type
+
+A function written in the block of a type, after its fields, is a method: it is called with a dot,
+`mien.deposer(5)`. In its body, each field is read by its name (`solde`), another method of the type
+is called without a dot (`deposer(solde)`), and `ce compte` is the whole record (`cette forme`,
+`cet objet`, depending on the type's name).
+
+```humalis
+type compte :
+    titulaire : texte
+    solde : nombre
+
+    fonction deposer avec montant (nombre) :
+        changer solde par solde + montant
+
+    fonction retirer avec montant (nombre) rend booleen :
+        si montant est superieur a solde :
+            rendre faux
+        changer solde par solde - montant
+        rendre vrai
+
+    fonction description rend texte :
+        rendre "{titulaire} : {solde} €"
+
+programme :
+    variable mien = compte avec titulaire "Camille" et solde 10
+    mien.deposer(5)
+    variable ok = mien.retirer(3)
+    afficher mien.description()
+```
+
+- A record is a copied value: a method that changes a field puts the changed record back in its
+  place. So it is called on a variable, a field (`banque.principal.deposer(5)`) or a list element
+  (`(element 2 de comptes).deposer(5)`), alone on a line; if it also returns a value, in
+  `variable ok = mien.retirer(3)`.
+- A method follows the rules of a calculation function: it shows nothing and sends nothing. It
+  returns a value, changes a field, or both.
+- In a type with several forms, a method uses `selon cette forme :`, and each `cas` reads the fields
+  of its form by their names.
+
+### Roles
+
+A role says what a type can do: `role affichable :`, then signatures, without a body. A type promises
+it with `qui respecte`, and writes each of its functions; the compiler names the one that is missing
+or different. A function that receives an `affichable` then accepts any value of a type that respects
+it, and `chose.description()` calls the method of the right type.
+
+```humalis
+role affichable :
+    fonction description rend texte
+
+type compte qui respecte affichable :
+    titulaire : texte
+    solde : nombre
+
+    fonction description rend texte :
+        rendre "{titulaire} : {solde} €"
+
+type livret qui respecte affichable :
+    titulaire : texte
+    taux : nombre
+
+    fonction description rend texte :
+        rendre "livret de {titulaire} à {taux} %"
+
+fonction montrer avec chose (affichable) rend texte :
+    rendre "→ {chose.description()}"
+
+programme :
+    variable mien = compte avec titulaire "Camille" et solde 10
+    variable choses (liste de affichables) = [mien, livret avec titulaire "Lou" et taux 3]
+    pour chaque chose dans choses :
+        afficher montrer(chose)
+```
+
+- A role is written wherever a type is written: a received value, `rend`, a field, `liste de
+  affichables`, and a variable: `variable choses (liste de affichables) = […]`.
+- On a value of a role, only its functions are called; `chose.forme` gives the name of its type
+  ("compte"). In JSON it is written `{"forme": "compte", "compte": {…}}`, and reads back as is.
+- Two types that respect the same role may have fields with the same name and different types.
+
 ### Numbers, dates and patterns
 
 ```humalis
