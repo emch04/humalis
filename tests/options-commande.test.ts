@@ -7,7 +7,7 @@ import { compiler } from '../src/compilateur.js';
 import { genererProgramme, verifierPourLeProgramme } from '../src/cibles/programme/projet.js';
 import { programme, erreursDe } from './methodes-roles/aide.js';
 
-// Les options de la ligne de commande (groupe A, validé par le responsable le 1er décembre 2026) :
+// Les options de la ligne de commande (groupe A, validé le 1er décembre 2026) :
 // « option sortie (texte) = "resultat.txt" : "le fichier écrit" », au début d'un « programme : ».
 
 function lancerAvec(source: string, args: string[]): { code: number | null; sortie: string; erreur: string } {

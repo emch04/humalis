@@ -1,7 +1,7 @@
 import { describe, it, expect } from 'vitest';
 import { programme, lancer, erreursDe } from './methodes-roles/aide.js';
 
-// Les types génériques (groupe A, validé par le responsable le 1er décembre 2026) : « type boite de quelque chose : »,
+// Les types génériques (groupe A, validé le 1er décembre 2026) : « type boite de quelque chose : »,
 // « type paire de quelque chose et autre chose : », et leur emploi « boite de nombres », « paire de nombres et textes ».
 
 const BOITE = [

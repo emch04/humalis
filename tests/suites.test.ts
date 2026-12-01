@@ -1,7 +1,7 @@
 import { describe, it, expect } from 'vitest';
 import { programme, lancer, erreursDe } from './methodes-roles/aide.js';
 
-// Les suites paresseuses (groupe A, validé par le responsable le 1er décembre 2026) : « rend suite de nombres », « produire n »,
+// Les suites paresseuses (groupe A, validé le 1er décembre 2026) : « rend suite de nombres », « produire n »,
 // « pour chaque n dans pairs(1000000) », « lignes du fichier "gros.csv" ».
 
 const PAIRS = [
