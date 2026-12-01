@@ -285,6 +285,12 @@ describe('le projet ESP-IDF', () => {
     expect(fini.status, fini.stdout.slice(-4000) + fini.stderr.slice(-4000)).toBe(0);
     expect(existsSync(join(dossier, 'build', 'station.bin'))).toBe(true);
     expect(readFileSync(join(dossier, 'build', 'station.map'), 'utf8')).toContain('hc_lancer');
+    // Les variables propres à chaque tâche (_Thread_local) sont recopiées dans la pile de TOUTES les tâches, celles
+    // d'ESP-IDF comprises (ipc0 et ipc1 n'ont que 1 280 octets) : au-delà, la carte s'arrête dès le démarrage.
+    const tls = spawnSync('bash', ['-c', `. "${idf}/export.sh" >/dev/null 2>&1 && xtensa-esp32s3-elf-readelf -lW build/station.elf`], { cwd: dossier, encoding: 'utf8', env: { ...process.env, IDF_TOOLS_PATH: process.env.IDF_TOOLS_PATH || '/Volumes/MacSSD/outils/espressif' } });
+    const ligneTls = tls.stdout.split('\n').find((l) => l.trim().startsWith('TLS'));
+    expect(ligneTls, tls.stdout + tls.stderr).toBeDefined();
+    expect(parseInt(ligneTls!.trim().split(/\s+/)[5]!, 16)).toBeLessThanOrEqual(512);
   }, 900_000);
 
   // QEMU d'Espressif (idf_tools.py install qemu-xtensa) : le micrologiciel démarre et ses tâches tournent sur un ESP32-S3

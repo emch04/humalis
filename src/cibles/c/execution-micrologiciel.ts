@@ -1033,7 +1033,7 @@ H_SANS_RETOUR void hc_dormir_jusqua(int broche, int front) {
 /* La tâche de la messagerie : chaque message reçu joue le bloc de son abonnement. */
 static void hc_corps_messagerie(void *argument) {
   (void)argument;
-  static H_PAR_FIL HZone zone;
+  static HZone zone; /* une seule tâche joue cette fonction */
   hz_preparer(&zone, hc_m->zone_messagerie, hc_m->octets_messagerie, "la messagerie");
   hz_courante = &zone;
   size_t place = hcs_place_file(8, sizeof(HMessage));
@@ -1053,7 +1053,7 @@ static void hc_corps_messagerie(void *argument) {
     snprintf(adresse, sizeof adresse, "%s", t->car);
   }
   hcs_messagerie(hc_m, adresse, file);
-  static H_PAR_FIL HMessage recu;
+  static HMessage recu; /* la seule tâche de la messagerie */
   for (;;) {
     hcs_prendre(file, &recu);
     const HAbonnement *a = &hc_m->abonnements[recu.abonnement];
@@ -1125,7 +1125,16 @@ bool hc_ros_aucune(int r, int64_t microsecondes) {
 void hc_ros_publier(int p) {
   const HPublicationRos *x = &hc_m->ros->publications[p];
   double valeurs[64];
-  static H_PAR_FIL double liste[1024];
+  /* La liste du message (un balayage…) va dans la zone de la tâche qui publie, à sa taille : deux tâches publient sans
+   * se gêner, et aucune tâche (ni celles d'ESP-IDF) ne porte 8 ko de variables propres pour rien. */
+  size_t place = 0;
+  hcs_verrouiller();
+  for (int k = 0; k < x->nombre_champs; k++) {
+    if (x->champs[k].liste && h_l(*x->champs[k].variable)->nombre > place) place = h_l(*x->champs[k].variable)->nombre;
+  }
+  hcs_deverrouiller();
+  if (place > 1024) place = 1024;
+  double *liste = place ? hz_allouer(place * sizeof(double)) : NULL;
   size_t nombre_liste = 0;
   int n = 0;
   hcs_verrouiller();
@@ -1133,12 +1142,13 @@ void hc_ros_publier(int p) {
     const HValeur *v = x->champs[k].variable;
     if (x->champs[k].liste) {
       HListe *l = h_l(*v);
-      nombre_liste = l->nombre < 1024 ? l->nombre : 1024;
+      nombre_liste = l->nombre < place ? l->nombre : place;
       for (size_t q = 0; q < nombre_liste; q++) liste[q] = hc_ros_nombre(&l->elements[q]);
     } else valeurs[n++] = hc_ros_nombre(v);
   }
   hcs_deverrouiller();
   hcs_ros_publier(p, valeurs, liste, nombre_liste);
+  if (liste) hz_rendre(liste);
 }
 
 void hc_ros_copier(HValeur *const *vers, HValeur *const *de, size_t n) {
@@ -1189,9 +1199,10 @@ void hc_ros_arreter(void) {
 }
 
 /* La réponse d'un service : « rendre "…" » la donne ; un bloc qui échoue répond « échec » avec la raison. */
-static H_PAR_FIL char hc_ros_reponse[512];
-static H_PAR_FIL size_t hc_ros_reponse_octets;
-static H_PAR_FIL bool hc_ros_reponse_donnee;
+/* Seule la tâche des événements répond aux services : des variables communes suffisent. */
+static char hc_ros_reponse[512];
+static size_t hc_ros_reponse_octets;
+static bool hc_ros_reponse_donnee;
 
 static void hc_ros_reponse_preparer(void) {
   hc_ros_reponse_donnee = false;
@@ -1246,7 +1257,7 @@ static void hc_corps_tache(void *argument) {
 
 static void hc_corps_evenements(void *argument) {
   (void)argument;
-  static H_PAR_FIL HZone zone;
+  static HZone zone; /* une seule tâche joue cette fonction */
   hz_preparer(&zone, hc_m->zone_evenements, hc_m->octets_evenements, "les événements");
   hz_courante = &zone;
   for (;;) {

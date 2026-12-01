@@ -96,7 +96,9 @@ static void *h_agrandir(void *p, size_t octets) {
 #endif
 #endif
 #define H_CLASSES 32
+#ifndef H_SANS_RECYCLAGE
 static H_PAR_FIL void *h_libres[H_CLASSES];
+#endif
 
 static void *h_petit_allouer(size_t octets) {
 #ifndef H_SANS_RECYCLAGE
@@ -127,6 +129,7 @@ static void h_petit_rendre(void *p, size_t octets) {
 }
 
 H_PEUT_SERVIR static void h_petits_liberer(void) {
+#ifndef H_SANS_RECYCLAGE
   for (size_t k = 0; k < H_CLASSES; k++) {
     while (h_libres[k]) {
       void *p = h_libres[k];
@@ -134,6 +137,7 @@ H_PEUT_SERVIR static void h_petits_liberer(void) {
       free(p);
     }
   }
+#endif
 }
 
 /** Un bloc de mémoire brute (un tableau de travail) rangé dans la zone : libéré avec elle, même après une erreur. */
@@ -500,8 +504,13 @@ static size_t h_hacher_pointeur(const void *p) {
   return (size_t)x;
 }
 
-/** Les derniers textes écrits demandés : retrouvés sans chercher dans la table. */
+/** Les derniers textes écrits demandés : retrouvés sans chercher dans la table. Sur une carte, la table se lit sous le
+ * verrou des textes (h_texte) : le cache est commun, et ne s'ajoute pas aux variables propres de chaque tâche. */
+#ifdef H_CARTE
+static struct { const char *cle; HTexte *texte; } h_derniers_litteraux[64];
+#else
 static H_PAR_FIL struct { const char *cle; HTexte *texte; } h_derniers_litteraux[64];
+#endif
 #ifdef H_FILS
 static pthread_mutex_t h_verrou_litteraux = PTHREAD_MUTEX_INITIALIZER;
 #endif
