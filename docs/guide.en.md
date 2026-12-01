@@ -1647,6 +1647,37 @@ page "garage" :
 - Lights: `lumiere du soleil venant de 1, -1, 0,5 avec intensite 3` (the direction the light travels),
   `lumiere a x, y, z avec couleur … et portee 10` (8 at most), `lumiere ambiante 0,2`. With no light written,
   a default sun lights the scene.
+- Sun shadows: add `et ombres` (or `et ombres sur 80 metres`, 60 metres by default) on `lumiere du soleil` to cast
+  3-cascade shadows around the camera; without `ombres`, the sun keeps its zero-shadow cost. Add `sans ombre` to a
+  shape or model (`cube a 0, 2, 0 de 1 par 1 par 1 avec couleur "#ffd23f" sans ombre`) so it neither casts nor
+  receives shadows.
+- Sky: inside a `scene 3d` (one per scene), `ciel avec heure 17,5 et nuages 0,4` (hour from 0 to 24, clouds from 0
+  to 1, default 0) computes a physical sky, horizon and ambient tint from the time of day, and sets the sun if no
+  `lumiere du soleil` is written; `ciel avec image "coucher-soleil.hdr"` converts a `.hdr`, `.png` or `.jpg`
+  panorama at compile time into a prefiltered cubemap (`.hciel`) for both the background and reflections on
+  metallic/smooth materials.
+- Fog: inside a `scene 3d` (one per scene), `brouillard entre 40 et 220 metres` or `brouillard entre 30 et 180
+  metres avec couleur "#c9d9e8"` fades distant objects between the two distances (in metres); without a colour, it
+  matches the sky horizon.
+
+```humalis
+page "vallee" :
+    materiau "pierre" avec couleur "#8c8d91" et metal 0 et rugosite 0,85
+    materiau "cuivre" avec couleur "#d98a4e" et metal 1 et rugosite 0,2
+    variable heure_du_jour = 17,5
+    titre "Valley"
+    scene 3d "vallee" de 800 par 500 avec description "A valley at sunset with shadows and fog" :
+        camera a 0, 4, 12 regardant 0, 1, 0
+        ciel avec heure heure_du_jour et nuages 0,4
+        lumiere du soleil venant de 1, -2, -1 avec intensite 3 et ombres sur 80 metres
+        brouillard entre 30 et 180 metres
+        plan a 0, 0, 0 de 120 par 120 avec materiau "pierre"
+        cube a -2, 1, 0 de 2 par 2 par 2 avec materiau "pierre"
+        sphere a 2, 1, 0 de rayon 1 avec materiau "cuivre"
+        cube a 0, 3, -2 de 0,6 par 0,6 par 0,6 avec couleur "#ffd23f" sans ombre
+    a chaque image :
+        changer heure_du_jour par heure_du_jour + 0,05 * ecart
+```
 - Collisions: `si voiture touche mur :` compares two 3d records (x, y, z, and centred largeur, hauteur and
   profondeur, or rayon). `si l'utilisateur touche voiture :`: a finger (or the mouse) on the record.
 - The mouse: `axe horizontal de la souris` and `axe vertical de la souris` give the movement since the previous

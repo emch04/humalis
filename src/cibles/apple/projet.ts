@@ -1343,7 +1343,7 @@ export function genererProjetApple(application: Application, options: OptionsApp
       if (info.contenu !== undefined) ecrire(`Ressources/${cheminPropre(chemin).replace(/[^A-Za-z0-9._-]/g, '_')}`, contenuBinaire(info.contenu));
       continue;
     }
-    const copie = nomDeLaCopie(chemin) + (info.genre === 'modele' ? '.hmod' : '');
+    const copie = nomDeLaCopie(chemin) + (info.genre === 'modele' ? '.hmod' : info.genre === 'ciel' ? '.hciel' : '');
     const fichier = ressources.get(copie) ?? ressources.get(chemin);
     if (!fichier || info.contenu === undefined) continue;
     // Un SVG passe par le catalogue d'images : c'est là que le système sait le dessiner.

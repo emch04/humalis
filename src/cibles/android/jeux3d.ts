@@ -4,9 +4,11 @@
  * ES 3.0 parlent la même langue). La scène vit dans une GLSurfaceView ; ce qu'elle dessine est relu à chaque image
  * sur le fil de l'interface, puis passé au fil du dessin.
  */
-import { CIEL, GLSL_CIEL_PIXELS, GLSL_CIEL_SOMMETS, GLSL_PIXELS, GLSL_SOMMETS, LUMIERES_MAX } from '../commun/nuanceurs.js';
+import { CASCADES_OMBRES, CIEL, GLSL_CIEL_PIXELS, GLSL_CIEL_SOMMETS, GLSL_OMBRE_PIXELS, GLSL_OMBRE_SOMMETS, GLSL_PIXELS, GLSL_SOMMETS, LUMIERES_MAX, TAILLE_OMBRE } from '../commun/nuanceurs.js';
 
 const texteKt = (t: string) => JSON.stringify(t).replace(/\$/g, '${"$"}');
+/** Un nombre écrit en Double pour Kotlin : 1 devient 1.0 (Math.pow n accepte pas d entier). */
+const reelKt = (v: number) => (Number.isInteger(v) ? `${v}.0` : String(v));
 
 export const JEUX3D_KT = String.raw`// Produit par Humalis : la 3d (modèles glTF convertis, formes, lumières, caméra), dessinée avec OpenGL ES 3.0.
 package PAQUET
@@ -58,6 +60,9 @@ data class Forme3dJeu(
     // ses roues ; et la rotation du corps (pour le dessin), mise par le monde.
     val ph: Int = -1, val k: Int = 0, val masse: Double = 0.0, val rebond: Double = 0.0, val frottement: Double = 0.5,
     val roues: Int = 0, val rayonRoues: Double = 0.35, val st: Boolean = false, val q: FloatArray? = null,
+    val ombres: Boolean = false, val porteeOmbres: Double? = null, val sansOmbre: Boolean = false,
+    val heure: Double? = null, val nuages: Double = 0.0, val cielImage: String? = null,
+    val debut: Double = 0.0, val fin: Double = 0.0,
 )
 
 /** La physique d'une scène 3d (niveau 4) : fournie par Physique.kt (Jolt) quand la page en a. */
@@ -122,6 +127,110 @@ private fun regarder(oeil: DoubleArray, cible: DoubleArray): FloatArray {
 private fun perspective(champ: Double, rapport: Double, pres: Double, loin: Double): FloatArray {
     val f = 1 / tan(champ * Math.PI / 360)
     return floatArrayOf((f / rapport).toFloat(), 0f, 0f, 0f, 0f, f.toFloat(), 0f, 0f, 0f, 0f, ((loin + pres) / (pres - loin)).toFloat(), -1f, 0f, 0f, (2 * loin * pres / (pres - loin)).toFloat(), 0f)
+}
+private fun ortho(g: Double, d: Double, b: Double, h: Double, pres: Double, loin: Double): FloatArray = floatArrayOf(
+    (2 / (d - g)).toFloat(), 0f, 0f, 0f,
+    0f, (2 / (h - b)).toFloat(), 0f, 0f,
+    0f, 0f, (-2 / (loin - pres)).toFloat(), 0f,
+    (-(d + g) / (d - g)).toFloat(), (-(h + b) / (h - b)).toFloat(), (-(loin + pres) / (loin - pres)).toFloat(), 1f,
+)
+private fun mix3(u: FloatArray, v: FloatArray, t: Float) = floatArrayOf(u[0] + (v[0] - u[0]) * t, u[1] + (v[1] - u[1]) * t, u[2] + (v[2] - u[2]) * t)
+private class EtatCiel(val versSoleil: DoubleArray, val dirLumiere: DoubleArray, val couleurSoleil: FloatArray, val forceSoleil: Float, val ambiante: FloatArray, val horizon: FloatArray)
+private fun etatCielPhysique(heure: Double): EtatCiel {
+    val h = ((heure % 24.0) + 24.0) % 24.0
+    val angle = ((h - 6.0) / 12.0) * Math.PI
+    val versSoleil = unite(doubleArrayOf(cos(angle), sin(angle), -0.35))
+    val dirLumiere = doubleArrayOf(-versSoleil[0], -versSoleil[1], -versSoleil[2])
+    val sh = versSoleil[1].toFloat()
+    val jour = max(0f, min(1f, (sh + 0.05f) / 0.35f))
+    val soir = max(0f, min(1f, 1f - kotlin.math.abs(sh - 0.04f) / 0.26f))
+    val couleurSoleil = mix3(floatArrayOf(1f, 0.48f, 0.16f), floatArrayOf(1f, 0.96f, 0.88f), jour)
+    val forceSoleil = 3.2f * max(0f, min(1f, (sh + 0.03f) / 0.25f))
+    val ambiante = mix3(mix3(floatArrayOf(0.04f, 0.06f, 0.12f), floatArrayOf(0.22f, 0.28f, 0.38f), jour), floatArrayOf(0.28f, 0.18f, 0.18f), soir * 0.65f)
+    val horBrut = mix3(mix3(floatArrayOf(0.02f, 0.035f, 0.075f), floatArrayOf(0.76f, 0.92f, 1.12f), jour), floatArrayOf(1.45f, 0.58f, 0.22f), soir * 0.78f)
+    val horizon = floatArrayOf(horBrut[0] / (horBrut[0] + 1f), horBrut[1] / (horBrut[1] + 1f), horBrut[2] / (horBrut[2] + 1f))
+    return EtatCiel(versSoleil, dirLumiere, couleurSoleil, forceSoleil, ambiante, horizon)
+}
+private fun matricesCascades(oeil: DoubleArray, cible: DoubleArray, champ: Double, rapport: Double, dirSoleil: DoubleArray, portee: Double): Pair<List<FloatArray>, FloatArray> {
+    val p = max(5.0, portee)
+    val coupes = doubleArrayOf(0.1, p * 0.15, p * 0.45, p)
+    val avant = unite(doubleArrayOf(cible[0] - oeil[0], cible[1] - oeil[1], cible[2] - oeil[2]))
+    var droite = croix(avant, doubleArrayOf(0.0, 1.0, 0.0))
+    if (sqrt(point(droite, droite)) < 1e-6) droite = doubleArrayOf(1.0, 0.0, 0.0)
+    droite = unite(droite)
+    val haut = croix(droite, avant)
+    val tanDemie = tan(champ * Math.PI / 360)
+    val mats = ArrayList<FloatArray>(${CASCADES_OMBRES})
+    for (k in 0 until ${CASCADES_OMBRES}) {
+        val near = coupes[k]; val far = coupes[k + 1]
+        val hn = near * tanDemie; val wn = hn * rapport
+        val hf = far * tanDemie; val wf = hf * rapport
+        val cn = doubleArrayOf(oeil[0] + avant[0] * near, oeil[1] + avant[1] * near, oeil[2] + avant[2] * near)
+        val cf = doubleArrayOf(oeil[0] + avant[0] * far, oeil[1] + avant[1] * far, oeil[2] + avant[2] * far)
+        val coins = ArrayList<DoubleArray>(8)
+        for ((c, hh, ww) in listOf(Triple(cn, hn, wn), Triple(cf, hf, wf))) {
+            for (sx in doubleArrayOf(-1.0, 1.0)) for (sy in doubleArrayOf(-1.0, 1.0)) {
+                coins.add(doubleArrayOf(c[0] + droite[0] * sx * ww + haut[0] * sy * hh, c[1] + droite[1] * sx * ww + haut[1] * sy * hh, c[2] + droite[2] * sx * ww + haut[2] * sy * hh))
+            }
+        }
+        val centre = DoubleArray(3) { j -> coins.sumOf { it[j] } / 8.0 }
+        var rayon = 0.0
+        for (q in coins) rayon = max(rayon, sqrt((q[0] - centre[0]) * (q[0] - centre[0]) + (q[1] - centre[1]) * (q[1] - centre[1]) + (q[2] - centre[2]) * (q[2] - centre[2])))
+        rayon = kotlin.math.ceil(rayon * 16.0) / 16.0
+        val dist = rayon * 2.5 + 40.0
+        val vueLum = regarder(doubleArrayOf(centre[0] - dirSoleil[0] * dist, centre[1] - dirSoleil[1] * dist, centre[2] - dirSoleil[2] * dist), centre)
+        val proj = ortho(-rayon, rayon, -rayon, rayon, 0.5, dist + rayon * 2.0 + 40.0)
+        val mat = multiplier(proj, vueLum)
+        val pas = (2.0 * rayon) / ${TAILLE_OMBRE}
+        val ox = (mat[12] * rayon) / pas; val oy = (mat[13] * rayon) / pas
+        mat[12] += (((kotlin.math.round(ox) - ox) * pas) / rayon).toFloat()
+        mat[13] += (((kotlin.math.round(oy) - oy) * pas) / rayon).toFloat()
+        mats.add(mat)
+    }
+    return mats to floatArrayOf(coupes[1].toFloat(), coupes[2].toFloat(), coupes[3].toFloat(), 0f)
+}
+
+/** Un ciel panoramique converti (.hciel) : carte cube de fond + carte cube de reflets préfiltrée. */
+class Ciel3dHumalis(val fond: Int, val reflets: Int, val horizon: FloatArray, val ambiante: FloatArray) {
+    companion object {
+        fun charger(octets: ByteArray): Ciel3dHumalis? {
+            if (octets.size < 12 || String(octets, 0, 4) != "HCIE") return null
+            val b = ByteBuffer.wrap(octets).order(ByteOrder.LITTLE_ENDIAN)
+            val len = b.getInt(8)
+            val json = org.json.JSONObject(String(octets, 12, len, Charsets.UTF_8))
+            val debut = 12 + len
+            fun creerCube(niveaux: List<Pair<Int, Int>>, tailleBase: Int): Int {
+                val t = IntArray(1); GLES30.glGenTextures(1, t, 0)
+                GLES30.glBindTexture(GLES30.GL_TEXTURE_CUBE_MAP, t[0])
+                niveaux.forEachIndexed { mip, (off, _) ->
+                    val sz = max(1, tailleBase shr mip)
+                    val pas = sz * sz * 4
+                    for (face in 0 until 6) {
+                        val buf = ByteBuffer.allocateDirect(pas).apply { put(octets, debut + off + face * pas, pas); position(0) }
+                        GLES30.glTexImage2D(GLES30.GL_TEXTURE_CUBE_MAP_POSITIVE_X + face, mip, GLES30.GL_RGBA, sz, sz, 0, GLES30.GL_RGBA, GLES30.GL_UNSIGNED_BYTE, buf)
+                    }
+                }
+                GLES30.glTexParameteri(GLES30.GL_TEXTURE_CUBE_MAP, GLES30.GL_TEXTURE_BASE_LEVEL, 0)
+                GLES30.glTexParameteri(GLES30.GL_TEXTURE_CUBE_MAP, GLES30.GL_TEXTURE_MAX_LEVEL, niveaux.size - 1)
+                GLES30.glTexParameteri(GLES30.GL_TEXTURE_CUBE_MAP, GLES30.GL_TEXTURE_MIN_FILTER, if (niveaux.size > 1) GLES30.GL_LINEAR_MIPMAP_LINEAR else GLES30.GL_LINEAR)
+                GLES30.glTexParameteri(GLES30.GL_TEXTURE_CUBE_MAP, GLES30.GL_TEXTURE_MAG_FILTER, GLES30.GL_LINEAR)
+                GLES30.glTexParameteri(GLES30.GL_TEXTURE_CUBE_MAP, GLES30.GL_TEXTURE_WRAP_S, GLES30.GL_CLAMP_TO_EDGE)
+                GLES30.glTexParameteri(GLES30.GL_TEXTURE_CUBE_MAP, GLES30.GL_TEXTURE_WRAP_T, GLES30.GL_CLAMP_TO_EDGE)
+                return t[0]
+            }
+            val fArr = json.getJSONArray("fond")
+            val rArr = json.getJSONArray("reflets")
+            val refNiv = (0 until rArr.length()).map { i -> val e = rArr.getJSONArray(i); e.getInt(0) to e.getInt(1) }
+            val fondTex = creerCube(listOf(fArr.getInt(0) to fArr.getInt(1)), json.getInt("tailleFond"))
+            val refTex = creerCube(refNiv, json.getInt("tailleReflets"))
+            val hArr = json.getJSONArray("horizon"); val aArr = json.getJSONArray("ambiante")
+            return Ciel3dHumalis(
+                fondTex, refTex,
+                floatArrayOf(hArr.getDouble(0).toFloat(), hArr.getDouble(1).toFloat(), hArr.getDouble(2).toFloat()),
+                floatArrayOf(aArr.getDouble(0).toFloat(), aArr.getDouble(1).toFloat(), aArr.getDouble(2).toFloat()),
+            )
+        }
+    }
 }
 private fun normalesDe(m: FloatArray): FloatArray {
     val (a, b, c) = Triple(m[0], m[1], m[2]); val (d, e, f) = Triple(m[4], m[5], m[6]); val (g, h, i) = Triple(m[8], m[9], m[10])
@@ -343,13 +452,21 @@ class Moteur3dHumalis(val largeur: Double, val hauteur: Double, val ciel: Boolea
     val poses = java.util.concurrent.ConcurrentHashMap<Int, Pair<Float, Float>>()
     private var formes = 0
     private var cielProg = 0
+    private var ombreProg = 0
     private val lieux = HashMap<String, Int>()
     private val geometries = HashMap<String, IntArray>()
     private val tampons = HashMap<String, IntArray>()
     private val modeles = HashMap<String, Modele3dHumalis?>()
     private val textures = HashMap<String, Int>()
+    private val ciels = HashMap<String, Ciel3dHumalis?>()
     private val dessins = HashMap<String, Dessin3dHumalis?>()
     private var blanc = 0
+    private var ombreVide = 0
+    private var ombreFbo = 0
+    private var ombreTex = 0
+    private var cubeVide = 0
+    private var surfL = 1
+    private var surfH = 1
     private var pas = 0
     private var dernier = -1L
     private var reste = 0.0
@@ -413,19 +530,52 @@ class Moteur3dHumalis(val largeur: Double, val hauteur: Double, val ciel: Boolea
         return m
     }
 
+    private fun cielPanoramique(nom: String): Ciel3dHumalis? {
+        if (ciels.containsKey(nom)) return ciels[nom]
+        val c = try { Appli.contexte.assets.open(nom).use { Ciel3dHumalis.charger(it.readBytes()) } } catch (e: Exception) { null }
+        ciels[nom] = c
+        return c
+    }
+
+    private fun preparerOmbres() {
+        if (ombreFbo != 0) return
+        val fb = IntArray(1); GLES30.glGenFramebuffers(1, fb, 0); ombreFbo = fb[0]
+        val tx = IntArray(1); GLES30.glGenTextures(1, tx, 0); ombreTex = tx[0]
+        GLES30.glBindTexture(GLES30.GL_TEXTURE_2D_ARRAY, ombreTex)
+        GLES30.glTexStorage3D(GLES30.GL_TEXTURE_2D_ARRAY, 1, GLES30.GL_DEPTH_COMPONENT24, ${TAILLE_OMBRE}, ${TAILLE_OMBRE}, ${CASCADES_OMBRES})
+        GLES30.glTexParameteri(GLES30.GL_TEXTURE_2D_ARRAY, GLES30.GL_TEXTURE_COMPARE_MODE, GLES30.GL_COMPARE_REF_TO_TEXTURE)
+        GLES30.glTexParameteri(GLES30.GL_TEXTURE_2D_ARRAY, GLES30.GL_TEXTURE_COMPARE_FUNC, GLES30.GL_LEQUAL)
+        GLES30.glTexParameteri(GLES30.GL_TEXTURE_2D_ARRAY, GLES30.GL_TEXTURE_MIN_FILTER, GLES30.GL_LINEAR)
+        GLES30.glTexParameteri(GLES30.GL_TEXTURE_2D_ARRAY, GLES30.GL_TEXTURE_MAG_FILTER, GLES30.GL_LINEAR)
+        GLES30.glTexParameteri(GLES30.GL_TEXTURE_2D_ARRAY, GLES30.GL_TEXTURE_WRAP_S, GLES30.GL_CLAMP_TO_EDGE)
+        GLES30.glTexParameteri(GLES30.GL_TEXTURE_2D_ARRAY, GLES30.GL_TEXTURE_WRAP_T, GLES30.GL_CLAMP_TO_EDGE)
+    }
+
     override fun onSurfaceCreated(gl: GL10?, config: EGLConfig?) {
         formes = programme(${texteKt(GLSL_SOMMETS)}, ${texteKt(GLSL_PIXELS)})
         cielProg = programme(${texteKt(GLSL_CIEL_SOMMETS)}, ${texteKt(GLSL_CIEL_PIXELS)})
-        lieux.clear(); geometries.clear(); tampons.clear(); textures.clear(); dessins.clear()
+        ombreProg = programme(${texteKt(GLSL_OMBRE_SOMMETS)}, ${texteKt(GLSL_OMBRE_PIXELS)})
+        lieux.clear(); geometries.clear(); tampons.clear(); textures.clear(); ciels.clear(); dessins.clear()
+        ombreFbo = 0; ombreTex = 0
         geometrieCube().let { geometries["cube"] = tampon(it.P, it.N, it.U, it.I, false) }
         geometrieSphere().let { geometries["sphere"] = tampon(it.P, it.N, it.U, it.I, false) }
         geometriePlan().let { geometries["plan"] = tampon(it.P, it.N, it.U, it.I, false) }
-        val t = IntArray(1); GLES30.glGenTextures(1, t, 0); blanc = t[0]
+        val t = IntArray(3); GLES30.glGenTextures(3, t, 0); blanc = t[0]; ombreVide = t[1]; cubeVide = t[2]
         GLES30.glBindTexture(GLES30.GL_TEXTURE_2D, blanc)
         GLES30.glTexImage2D(GLES30.GL_TEXTURE_2D, 0, GLES30.GL_RGBA, 1, 1, 0, GLES30.GL_RGBA, GLES30.GL_UNSIGNED_BYTE, ByteBuffer.wrap(byteArrayOf(-1, -1, -1, -1)))
+        GLES30.glBindTexture(GLES30.GL_TEXTURE_2D_ARRAY, ombreVide)
+        GLES30.glTexStorage3D(GLES30.GL_TEXTURE_2D_ARRAY, 1, GLES30.GL_DEPTH_COMPONENT24, 1, 1, ${CASCADES_OMBRES})
+        GLES30.glTexParameteri(GLES30.GL_TEXTURE_2D_ARRAY, GLES30.GL_TEXTURE_COMPARE_MODE, GLES30.GL_COMPARE_REF_TO_TEXTURE)
+        GLES30.glTexParameteri(GLES30.GL_TEXTURE_2D_ARRAY, GLES30.GL_TEXTURE_COMPARE_FUNC, GLES30.GL_LEQUAL)
+        GLES30.glTexParameteri(GLES30.GL_TEXTURE_2D_ARRAY, GLES30.GL_TEXTURE_MIN_FILTER, GLES30.GL_LINEAR)
+        GLES30.glTexParameteri(GLES30.GL_TEXTURE_2D_ARRAY, GLES30.GL_TEXTURE_MAG_FILTER, GLES30.GL_LINEAR)
+        GLES30.glBindTexture(GLES30.GL_TEXTURE_CUBE_MAP, cubeVide)
+        for (face in 0 until 6) GLES30.glTexImage2D(GLES30.GL_TEXTURE_CUBE_MAP_POSITIVE_X + face, 0, GLES30.GL_RGBA, 1, 1, 0, GLES30.GL_RGBA, GLES30.GL_UNSIGNED_BYTE, ByteBuffer.wrap(byteArrayOf(0, 0, 0, 0)))
+        GLES30.glTexParameteri(GLES30.GL_TEXTURE_CUBE_MAP, GLES30.GL_TEXTURE_MIN_FILTER, GLES30.GL_LINEAR)
+        GLES30.glTexParameteri(GLES30.GL_TEXTURE_CUBE_MAP, GLES30.GL_TEXTURE_MAG_FILTER, GLES30.GL_LINEAR)
     }
 
-    override fun onSurfaceChanged(gl: GL10?, l: Int, h: Int) { GLES30.glViewport(0, 0, l, h) }
+    override fun onSurfaceChanged(gl: GL10?, l: Int, h: Int) { surfL = max(1, l); surfH = max(1, h); GLES30.glViewport(0, 0, surfL, surfH) }
 
     /** La caméra à ce pas : l'œil, ce qu'il regarde, le champ de vision. */
     private fun cameraDe(liste: List<Forme3dJeu>): Triple<DoubleArray, DoubleArray, Double> {
@@ -469,52 +619,175 @@ class Moteur3dHumalis(val largeur: Double, val hauteur: Double, val ciel: Boolea
         if (n == 5) reste = 0.0
         val liste = this.liste
         val mats = this.materiaux
+        val (o, cible, champ) = cameraDe(liste)
+        camera = o to cible
+        val vp = multiplier(perspective(champ, largeur / hauteur, 0.1, 1000.0), regarder(o, cible))
+        vueProjection = vp
+        val invVp = inverser(vp).let { d -> FloatArray(16) { d[it].toFloat() } }
+
+        val cielForme = liste.firstOrNull { it.genre == "ciel" }
+        val brouillard = liste.firstOrNull { it.genre == "brouillard" }
+        val soleil = liste.firstOrNull { it.genre == "soleil" }
+        val lumieres = liste.filter { it.genre == "lum" }.take(${LUMIERES_MAX})
+        val ambiante = liste.firstOrNull { it.genre == "amb" }
+
+        val cielPhys = cielForme?.heure?.let { etatCielPhysique(it) }
+        val pano = cielForme?.cielImage?.let { cielPanoramique(it) }
+
+        val dir = unite(when {
+            soleil != null -> doubleArrayOf(soleil.dx, soleil.dy, soleil.dz)
+            cielPhys != null -> cielPhys.dirLumiere
+            else -> doubleArrayOf(1.0, -1.0, -0.5)
+        })
+        val force = (when {
+            soleil != null -> max(0.0, soleil.i ?: 3.0)
+            cielPhys != null -> cielPhys.forceSoleil.toDouble()
+            lumieres.isEmpty() -> 3.0
+            else -> 0.0
+        }).toFloat()
+        val cs = if (soleil != null) lineaire(soleil.couleur, floatArrayOf(1f, 1f, 1f)) else (cielPhys?.couleurSoleil ?: floatArrayOf(1f, 1f, 1f))
+        val ca = when {
+            ambiante != null -> { val fa = max(0.0, min(1.0, ambiante.i ?: 0.2)).toFloat(); val col = lineaire(ambiante.couleur, floatArrayOf(1f, 1f, 1f)); floatArrayOf(col[0] * fa, col[1] * fa, col[2] * fa) }
+            cielPhys != null -> cielPhys.ambiante
+            pano != null -> pano.ambiante
+            else -> floatArrayOf(0.15f, 0.15f, 0.15f)
+        }
+        val temps = pas / 60f
+
+        // Passe profondeur des ombres (3 cascades) : exécutée uniquement si le soleil demande « ombres ».
+        var cascades: Pair<List<FloatArray>, FloatArray>? = null
+        if (soleil?.ombres == true) {
+            preparerOmbres()
+            val calc = matricesCascades(o, cible, champ, largeur / hauteur, dir, soleil.porteeOmbres ?: 60.0)
+            cascades = calc
+            GLES30.glBindFramebuffer(GLES30.GL_FRAMEBUFFER, ombreFbo)
+            GLES30.glViewport(0, 0, ${TAILLE_OMBRE}, ${TAILLE_OMBRE})
+            GLES30.glColorMask(false, false, false, false)
+            GLES30.glEnable(GLES30.GL_DEPTH_TEST)
+            GLES30.glDisable(GLES30.GL_CULL_FACE)
+            GLES30.glEnable(GLES30.GL_POLYGON_OFFSET_FILL)
+            GLES30.glPolygonOffset(2.5f, 4.5f)
+            GLES30.glUseProgram(ombreProg)
+            val uLumVp = GLES30.glGetUniformLocation(ombreProg, "uLumiereVP")
+            val uModO = GLES30.glGetUniformLocation(ombreProg, "uModele")
+            for (k in 0 until ${CASCADES_OMBRES}) {
+                GLES30.glFramebufferTextureLayer(GLES30.GL_FRAMEBUFFER, GLES30.GL_DEPTH_ATTACHMENT, ombreTex, 0, k)
+                GLES30.glClear(GLES30.GL_DEPTH_BUFFER_BIT)
+                GLES30.glUniformMatrix4fv(uLumVp, 1, false, calc.first[k], 0)
+                for (f in liste) {
+                    if (f.sansOmbre) continue
+                    val position = floatArrayOf(f.x.toFloat(), f.y.toFloat(), f.z.toFloat())
+                    val rotation = quaternion(f.rx, f.ry, f.rz)
+                    val e = f.e.toFloat()
+                    val g = geometries[f.genre]
+                    if (g != null) {
+                        val taille = if (f.genre == "sphere") floatArrayOf((2 * f.r).toFloat(), (2 * f.r).toFloat(), (2 * f.r).toFloat()) else floatArrayOf(f.l.toFloat(), if (f.genre == "plan") 1f else f.h.toFloat(), f.p.toFloat())
+                        GLES30.glUniformMatrix4fv(uModO, 1, false, depuisTRS(position, rotation, FloatArray(3) { taille[it] * e }), 0)
+                        GLES30.glBindVertexArray(g[0])
+                        GLES30.glDrawElements(GLES30.GL_TRIANGLES, g[3], GLES30.GL_UNSIGNED_INT, 0)
+                    } else if (f.genre == "mod" && f.modele != null) {
+                        val nom = f.modele
+                        val modele = modele(nom) ?: continue
+                        val racine = depuisTRS(position, rotation, floatArrayOf(e, e, e))
+                        val mondes = modele.poses(f.animation, temps)
+                        modele.noeuds.forEachIndexed { i, noeud ->
+                            val maillage = noeud.maillage ?: return@forEachIndexed
+                            modele.primitives.getOrNull(maillage)?.forEachIndexed { kk, p ->
+                                val peau = noeud.peau
+                                val cle = "$nom#$maillage#$kk" + (if (peau != null) "#$i" else "")
+                                val t = tampons.getOrPut(cle) { tampon(p.P, p.N, p.U, p.I, peau != null) }
+                                var place = multiplier(racine, mondes[i])
+                                if (peau != null && p.J != null) {
+                                    val (P, N) = modele.peau(p, peau, mondes)
+                                    GLES30.glBindBuffer(GLES30.GL_ARRAY_BUFFER, t[1]); GLES30.glBufferSubData(GLES30.GL_ARRAY_BUFFER, 0, P.size * 4, tamponF(P))
+                                    GLES30.glBindBuffer(GLES30.GL_ARRAY_BUFFER, t[2]); GLES30.glBufferSubData(GLES30.GL_ARRAY_BUFFER, 0, N.size * 4, tamponF(N))
+                                    place = racine
+                                }
+                                GLES30.glUniformMatrix4fv(uModO, 1, false, place, 0)
+                                GLES30.glBindVertexArray(t[0])
+                                GLES30.glDrawElements(GLES30.GL_TRIANGLES, t[3], GLES30.GL_UNSIGNED_INT, 0)
+                            }
+                        }
+                    }
+                }
+            }
+            GLES30.glBindVertexArray(0)
+            GLES30.glDisable(GLES30.GL_POLYGON_OFFSET_FILL)
+            GLES30.glColorMask(true, true, true, true)
+            GLES30.glBindFramebuffer(GLES30.GL_FRAMEBUFFER, 0)
+            GLES30.glViewport(0, 0, surfL, surfH)
+        }
+
         val fondRVB = fond?.let { JeuHumalis.couleur(it) }
-        GLES30.glClearColor(fondRVB?.red ?: 0f, fondRVB?.green ?: 0f, fondRVB?.blue ?: 0f, if (fondRVB != null || ciel) 1f else 0f)
+        GLES30.glClearColor(fondRVB?.red ?: 0f, fondRVB?.green ?: 0f, fondRVB?.blue ?: 0f, if (fondRVB != null || ciel || cielForme != null) 1f else 0f)
         GLES30.glClear(GLES30.GL_COLOR_BUFFER_BIT or GLES30.GL_DEPTH_BUFFER_BIT)
-        if (ciel) {
+        val soleilVers = cielPhys?.versSoleil ?: doubleArrayOf(-dir[0], -dir[1], -dir[2])
+        val nuagesVal = max(0.0, min(1.0, cielForme?.nuages ?: 0.0)).toFloat()
+        if (pano != null || cielPhys != null || ciel) {
             GLES30.glDisable(GLES30.GL_DEPTH_TEST)
             GLES30.glUseProgram(cielProg)
+            GLES30.glUniform1i(GLES30.glGetUniformLocation(cielProg, "uModeCiel"), if (pano != null) 2 else if (cielPhys != null) 1 else 0)
             GLES30.glUniform3f(GLES30.glGetUniformLocation(cielProg, "uHaut"), ${CIEL.haut.map((v) => `${v}f`).join(', ')})
             GLES30.glUniform3f(GLES30.glGetUniformLocation(cielProg, "uBas"), ${CIEL.bas.map((v) => `${v}f`).join(', ')})
+            GLES30.glUniformMatrix4fv(GLES30.glGetUniformLocation(cielProg, "uInvVueProj"), 1, false, invVp, 0)
+            GLES30.glUniform3f(GLES30.glGetUniformLocation(cielProg, "uCameraCiel"), o[0].toFloat(), o[1].toFloat(), o[2].toFloat())
+            GLES30.glUniform3f(GLES30.glGetUniformLocation(cielProg, "uSoleilCiel"), soleilVers[0].toFloat(), soleilVers[1].toFloat(), soleilVers[2].toFloat())
+            GLES30.glUniform1f(GLES30.glGetUniformLocation(cielProg, "uNuages"), nuagesVal)
+            GLES30.glActiveTexture(GLES30.GL_TEXTURE2)
+            GLES30.glBindTexture(GLES30.GL_TEXTURE_CUBE_MAP, pano?.fond ?: cubeVide)
+            GLES30.glUniform1i(GLES30.glGetUniformLocation(cielProg, "uCielCube"), 2)
             GLES30.glBindVertexArray(0)
             GLES30.glDrawArrays(GLES30.GL_TRIANGLES, 0, 3)
         }
         GLES30.glEnable(GLES30.GL_DEPTH_TEST)
         GLES30.glDisable(GLES30.GL_CULL_FACE)
-        val (o, cible, champ) = cameraDe(liste)
-        camera = o to cible
-        val vp = multiplier(perspective(champ, largeur / hauteur, 0.1, 1000.0), regarder(o, cible))
-        vueProjection = vp
         GLES30.glUseProgram(formes)
         GLES30.glUniformMatrix4fv(lieu("uVueProjection"), 1, false, vp, 0)
         GLES30.glUniform3f(lieu("uCamera"), o[0].toFloat(), o[1].toFloat(), o[2].toFloat())
-        // Les lumières : sans soleil ni lumière écrits, un soleil par défaut, pour que la scène ne soit pas noire.
-        val soleil = liste.firstOrNull { it.genre == "soleil" }
-        val lumieres = liste.filter { it.genre == "lum" }.take(${LUMIERES_MAX})
-        val ambiante = liste.firstOrNull { it.genre == "amb" }
-        val dir = unite(if (soleil != null) doubleArrayOf(soleil.dx, soleil.dy, soleil.dz) else doubleArrayOf(1.0, -1.0, -0.5))
-        val force = (if (soleil != null) max(0.0, soleil.i ?: 3.0) else if (lumieres.isEmpty()) 3.0 else 0.0).toFloat()
         GLES30.glUniform3f(lieu("uSoleilDirection"), dir[0].toFloat(), dir[1].toFloat(), dir[2].toFloat())
-        val cs = lineaire(soleil?.couleur, floatArrayOf(1f, 1f, 1f))
         GLES30.glUniform3f(lieu("uSoleil"), cs[0] * force, cs[1] * force, cs[2] * force)
-        val fa = (if (ambiante != null) max(0.0, min(1.0, ambiante.i ?: 0.2)) else 0.15).toFloat()
-        val ca = lineaire(ambiante?.couleur, floatArrayOf(1f, 1f, 1f))
-        GLES30.glUniform3f(lieu("uAmbiante"), ca[0] * fa, ca[1] * fa, ca[2] * fa)
+        GLES30.glUniform3f(lieu("uAmbiante"), ca[0], ca[1], ca[2])
         GLES30.glUniform1i(lieu("uNombreLumieres"), lumieres.size)
         if (lumieres.isNotEmpty()) {
             GLES30.glUniform4fv(lieu("uLumieres"), lumieres.size, lumieres.flatMap { listOf(it.x.toFloat(), it.y.toFloat(), it.z.toFloat(), max(0.01, it.portee).toFloat()) }.toFloatArray(), 0)
             GLES30.glUniform3fv(lieu("uCouleursLumieres"), lumieres.size, lumieres.flatMap { l -> val c = lineaire(l.couleur, floatArrayOf(1f, 1f, 1f)); val k = max(0.0, l.i ?: 10.0).toFloat(); listOf(c[0] * k, c[1] * k, c[2] * k) }.toFloatArray(), 0)
         }
+        GLES30.glActiveTexture(GLES30.GL_TEXTURE1)
+        GLES30.glBindTexture(GLES30.GL_TEXTURE_2D_ARRAY, if (cascades != null) ombreTex else ombreVide)
+        GLES30.glUniform1i(lieu("uOmbres"), 1)
+        GLES30.glUniform1i(lieu("uOmbresActives"), if (cascades != null) 1 else 0)
+        if (cascades != null) {
+            val plat = FloatArray(${CASCADES_OMBRES} * 16)
+            for (k in 0 until ${CASCADES_OMBRES}) System.arraycopy(cascades.first[k], 0, plat, k * 16, 16)
+            GLES30.glUniformMatrix4fv(lieu("uMatricesOmbres"), ${CASCADES_OMBRES}, false, plat, 0)
+            GLES30.glUniform4fv(lieu("uCoupesOmbres"), 1, cascades.second, 0)
+        } else {
+            GLES30.glUniform4f(lieu("uCoupesOmbres"), 0f, 0f, 0f, 0f)
+        }
+        GLES30.glActiveTexture(GLES30.GL_TEXTURE2)
+        GLES30.glBindTexture(GLES30.GL_TEXTURE_CUBE_MAP, pano?.reflets ?: cubeVide)
+        GLES30.glUniform1i(lieu("uReflets"), 2)
+        GLES30.glUniform1i(lieu("uModeEnv"), if (pano != null) 2 else if (cielPhys != null) 1 else 0)
+        GLES30.glUniform3f(lieu("uSoleilCiel"), soleilVers[0].toFloat(), soleilVers[1].toFloat(), soleilVers[2].toFloat())
+        GLES30.glUniform1f(lieu("uNuagesCiel"), nuagesVal)
+        val horizonDefaut = pano?.horizon ?: cielPhys?.horizon ?: if (ciel) floatArrayOf(Math.pow(${reelKt(CIEL.bas[0])}, 2.2).toFloat(), Math.pow(${reelKt(CIEL.bas[1])}, 2.2).toFloat(), Math.pow(${reelKt(CIEL.bas[2])}, 2.2).toFloat()) else floatArrayOf(0.7f, 0.78f, 0.85f)
+        if (brouillard != null) {
+            GLES30.glUniform2f(lieu("uBrouillard"), max(0.0, brouillard.debut).toFloat(), max(0.0, brouillard.fin).toFloat())
+            val bc = if (brouillard.couleur != null) lineaire(brouillard.couleur, horizonDefaut) else horizonDefaut
+            GLES30.glUniform3f(lieu("uBrouillardCouleur"), bc[0], bc[1], bc[2])
+        } else {
+            GLES30.glUniform2f(lieu("uBrouillard"), 0f, 0f)
+            GLES30.glUniform3f(lieu("uBrouillardCouleur"), horizonDefaut[0], horizonDefaut[1], horizonDefaut[2])
+        }
         GLES30.glActiveTexture(GLES30.GL_TEXTURE0)
         GLES30.glUniform1i(lieu("uTexture"), 0)
-        val temps = pas / 60f
-        fun tracer(g: IntArray, modele: FloatArray, couleur: FloatArray, metal: Double, rugosite: Double, tex: Int?) {
+        fun tracer(g: IntArray, modele: FloatArray, couleur: FloatArray, metal: Double, rugosite: Double, tex: Int?, recoitOmbre: Boolean) {
             GLES30.glUniformMatrix4fv(lieu("uModele"), 1, false, modele, 0)
             GLES30.glUniformMatrix3fv(lieu("uNormales"), 1, false, normalesDe(modele), 0)
             GLES30.glUniform4f(lieu("uCouleur"), couleur[0], couleur[1], couleur[2], 1f)
             GLES30.glUniform1f(lieu("uMetal"), max(0.0, min(1.0, metal)).toFloat())
             GLES30.glUniform1f(lieu("uRugosite"), max(0.0, min(1.0, rugosite)).toFloat())
+            GLES30.glUniform1f(lieu("uRecoitOmbre"), if (recoitOmbre) 1f else 0f)
             GLES30.glBindTexture(GLES30.GL_TEXTURE_2D, tex ?: blanc)
             GLES30.glBindVertexArray(g[0])
             GLES30.glDrawElements(GLES30.GL_TRIANGLES, g[3], GLES30.GL_UNSIGNED_INT, 0)
@@ -529,7 +802,7 @@ class Moteur3dHumalis(val largeur: Double, val hauteur: Double, val ciel: Boolea
                 val taille = if (f.genre == "sphere") floatArrayOf((2 * f.r).toFloat(), (2 * f.r).toFloat(), (2 * f.r).toFloat()) else floatArrayOf(f.l.toFloat(), if (f.genre == "plan") 1f else f.h.toFloat(), f.p.toFloat())
                 val mat = f.materiau?.let { mats[it] }
                 val tex = mat?.texture?.let { nom -> texture(nom) { Appli.contexte.assets.open(nom).use { it.readBytes() } } }
-                tracer(g, depuisTRS(position, rotation, FloatArray(3) { taille[it] * e }), lineaire(mat?.couleur ?: f.couleur, floatArrayOf(0.8f, 0.8f, 0.8f)), mat?.metal ?: 0.0, mat?.rugosite ?: 0.5, tex)
+                tracer(g, depuisTRS(position, rotation, FloatArray(3) { taille[it] * e }), lineaire(mat?.couleur ?: f.couleur, floatArrayOf(0.8f, 0.8f, 0.8f)), mat?.metal ?: 0.0, mat?.rugosite ?: 0.5, tex, !f.sansOmbre)
             } else if ((f.genre == "mod" || f.genre == "veh") && f.modele != null) {
                 val nom = f.modele
                 val modele = modele(nom) ?: continue
@@ -552,7 +825,7 @@ class Moteur3dHumalis(val largeur: Double, val hauteur: Double, val ciel: Boolea
                         val mat = modele.materiaux.getOrNull(p.materiau)
                         val c = mat?.couleur ?: floatArrayOf(0.8f, 0.8f, 0.8f, 1f)
                         val tex = mat?.texture?.let { idx -> texture("$nom#image$idx") { modele.images.getOrNull(idx) } }
-                        tracer(t, place, c, (mat?.metal ?: 0f).toDouble(), (mat?.rugosite ?: 0.5f).toDouble(), tex)
+                        tracer(t, place, c, (mat?.metal ?: 0f).toDouble(), (mat?.rugosite ?: 0.5f).toDouble(), tex, !f.sansOmbre)
                     }
                 }
             }

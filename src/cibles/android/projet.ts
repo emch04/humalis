@@ -1184,7 +1184,7 @@ export function genererProjetAndroid(complete: Application, options: OptionsAndr
       if (info.contenu !== undefined) fichiers.set(`app/src/main/assets/${cheminPropre(chemin)}`, contenuBinaire(info.contenu));
       continue;
     }
-    const copie = nomDeLaCopie(chemin) + (info.genre === 'modele' ? '.hmod' : '');
+    const copie = nomDeLaCopie(chemin) + (info.genre === 'modele' ? '.hmod' : info.genre === 'ciel' ? '.hciel' : '');
     const fichier = ressources.get(copie) ?? ressources.get(chemin);
     if (fichier && info.contenu !== undefined) fichiers.set(`app/src/main/assets/${fichier}`, contenuBinaire(info.contenu));
   }

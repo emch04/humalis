@@ -786,8 +786,8 @@ export class GenerateurPage implements HoteActions {
   /** Une forme d'une scène 3d : Forme3dJeu (Jeux3D.kt). */
   private forme3dKotlin(f: FormeRI): string {
     const n = (v: Valeur | undefined) => (v ? `nombre(${this.valeurs.x(v)})` : undefined);
-    const genre = { vue: 'vue', poursuite: 'suit', modele: 'mod', cube: 'cube', sphere: 'sphere', plan: 'plan', soleil: 'soleil', lumiere: 'lum', ambiante: 'amb', natif: 'natif', vehicule: 'veh', personnage: 'perso' }[f.genre as string] ?? f.genre;
-    const sansPlace = f.genre === 'soleil' || f.genre === 'ambiante' || f.genre === 'poursuite';
+    const genre = { vue: 'vue', poursuite: 'suit', modele: 'mod', cube: 'cube', sphere: 'sphere', plan: 'plan', soleil: 'soleil', lumiere: 'lum', ambiante: 'amb', natif: 'natif', ciel: 'ciel', brouillard: 'brouillard', vehicule: 'veh', personnage: 'perso' }[f.genre as string] ?? f.genre;
+    const sansPlace = f.genre === 'soleil' || f.genre === 'ambiante' || f.genre === 'poursuite' || f.genre === 'ciel' || f.genre === 'brouillard';
     const champs: [string, string | undefined][] = [
       ['genre', chaineKotlin(genre)],
       ['x', sansPlace ? undefined : n(f.x)], ['y', sansPlace ? undefined : n(f.y)], ['z', n(f.z)],
@@ -810,6 +810,14 @@ export class GenerateurPage implements HoteActions {
       ['masse', n(f.masse)], ['rebond', n(f.rebond)], ['frottement', n(f.frottement)],
       ['roues', f.roues ? String(f.roues.nombre) : undefined], ['rayonRoues', f.roues ? n(f.roues.rayon) : undefined],
       ['st', f.sansTraverser ? 'true' : undefined],
+      ['ombres', f.ombres ? 'true' : undefined],
+      ['porteeOmbres', n(f.porteeOmbres)],
+      ['sansOmbre', f.sansOmbre ? 'true' : undefined],
+      ['heure', n(f.heure)],
+      ['nuages', n(f.nuages)],
+      ['cielImage', f.genre === 'ciel' && f.fichier !== undefined ? chaineKotlin(this.app.ressource(`${nomDeLaCopie(f.fichier)}.hciel`)) : undefined],
+      ['debut', n(f.debut)],
+      ['fin', n(f.fin)],
     ];
     return `Forme3dJeu(${champs.filter(([, v]) => v !== undefined).map(([k, v]) => `${k} = ${v}`).join(', ')})`;
   }

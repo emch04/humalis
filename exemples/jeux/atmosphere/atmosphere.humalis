@@ -1,0 +1,47 @@
+# Atmosphère 3D (niveau 5A des jeux, phrases 42, 43 et 44) :
+# - ombres du soleil en 3 cascades autour de la caméra, et forme lumineuse « sans ombre » ;
+# - ciel physique selon l'heure et la couverture de nuages ;
+# - brouillard qui fond les colonnes lointaines dans l'horizon du ciel.
+#   humalis compile exemples/jeux/atmosphere/atmosphere.humalis --cible web --sortie atmosphere
+
+page "atmosphere" :
+    materiau "pierre" avec couleur "#9a9b96" et metal 0 et rugosite 0,85
+    materiau "chrome" avec couleur "#dce2ea" et metal 1 et rugosite 0,12
+    materiau "terre" avec couleur "#7a8568" et metal 0 et rugosite 0,92
+
+    variable heure_du_jour = 16,5
+    variable nuages = 0,4
+    variable colonnes = [fiche avec x -6 et z -10, fiche avec x 6 et z -10, fiche avec x -12 et z -35, fiche avec x 12 et z -35, fiche avec x 0 et z -75]
+
+    titre "Atmosphère 3D"
+    texte "Flèches gauche et droite pour changer l'heure du jour ({heure_du_jour} h), haut et bas pour les nuages ({nuages})."
+
+    scene 3d "vallee" de 800 par 500 avec description "Une vallée éclairée par un ciel physique, avec des colonnes projetant des ombres et un brouillard à l'horizon" :
+        camera a 0, 4, 14 regardant 0, 1, -10 avec champ de vision 60 degres
+        ciel avec heure heure_du_jour et nuages nuages
+        lumiere du soleil venant de 1, -1,4, -0,8 avec intensite 3 et ombres sur 80 metres
+        brouillard entre 25 et 120 metres
+
+        plan a 0, 0, -30 de 180 par 180 avec materiau "terre"
+        cube a -2, 1, 2 de 2 par 2 par 2 avec materiau "pierre"
+        sphere a 2,5, 1,2, 2 de rayon 1,2 avec materiau "chrome"
+        cube a 0, 3,5, 0 de 0,6 par 0,6 par 0,6 avec couleur "#ffd23f" sans ombre
+        pour chaque colonne dans colonnes :
+            cube a colonne.x, 3, colonne.z de 1,6 par 6 par 1,6 avec materiau "pierre"
+
+    a chaque image :
+        si la touche "droite" est enfoncee :
+            changer heure_du_jour par heure_du_jour + 2 * ecart
+            si heure_du_jour est superieur a 24 :
+                changer heure_du_jour par heure_du_jour - 24
+        si la touche "gauche" est enfoncee :
+            changer heure_du_jour par heure_du_jour - 2 * ecart
+            si heure_du_jour est inferieur a 0 :
+                changer heure_du_jour par heure_du_jour + 24
+        si la touche "haut" est enfoncee :
+            si nuages est inferieur a 1 :
+                changer nuages par nuages + 0,5 * ecart
+        si la touche "bas" est enfoncee :
+            si nuages est superieur a 0 :
+                changer nuages par nuages - 0,5 * ecart
+        tourner la camera de axe horizontal de la souris

@@ -664,7 +664,7 @@ ${application.theme?.page || application.theme?.encre ? '        Apparence.Peind
   if (formes.toasts) fichiers.set('Humalis/Toasts.cs', TOASTS_CS);
   for (const [chemin, info] of options.medias ?? []) {
     // « utiliser dossier "./images" » : au même chemin, que UI.Image retrouve (pack://…/Ressources/images/…).
-    if (info.contenu !== undefined) fichiers.set(`Ressources/${info.dossier ? cheminPropre(chemin) : nomDeLaCopie(chemin)}${info.genre === 'modele' ? '.hmod' : ''}`, contenuBinaire(info.contenu));
+    if (info.contenu !== undefined) fichiers.set(`Ressources/${info.dossier ? cheminPropre(chemin) : nomDeLaCopie(chemin)}${info.genre === 'modele' ? '.hmod' : info.genre === 'ciel' ? '.hciel' : ''}`, contenuBinaire(info.contenu));
   }
   const cssPerdu = diagnostics.find((d) => d.message.includes('CSS-SUR-WINDOWS.md'));
   if (cssPerdu) fichiers.set('CSS-SUR-WINDOWS.md', `# Le CSS sur Windows\n\n${cssPerdu.message}\n\n## Les déclarations sans équivalent\n\n${cssIgnore.map((l) => `- \`${l}\``).join('\n')}\n`);

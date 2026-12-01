@@ -52,7 +52,7 @@ export type GenreForme = 'rectangle' | 'cercle' | 'ligne' | 'image' | 'texte' | 
  * physique) ajoute `vehicule` (« vehicule a … avec modele "voiture.glb" et masse 1200 et 4 roues de rayon 0,35 ») et
  * `personnage` (« personnage a heros.x, heros.y, heros.z de 1,8 metres »).
  */
-export type GenreForme3d = 'vue' | 'poursuite' | 'modele' | 'cube' | 'sphere' | 'plan' | 'soleil' | 'lumiere' | 'ambiante' | 'natif' | 'vehicule' | 'personnage';
+export type GenreForme3d = 'vue' | 'poursuite' | 'modele' | 'cube' | 'sphere' | 'plan' | 'soleil' | 'lumiere' | 'ambiante' | 'natif' | 'vehicule' | 'personnage' | 'ciel' | 'brouillard';
 
 /** Une forme d'une scène : « rectangle a x, y de 40 par 10 », « cercle a x, y de rayon 8 »… */
 export interface FormeScene {
@@ -127,6 +127,19 @@ export interface FormeScene {
   roues?: { nombre: number; rayon: Expression };
   /** « camera qui suit voiture a 7 metres derriere sans traverser les murs ». */
   sansTraverser?: true;
+  // ─── Niveau 5A : l'atmosphère (phrases 42 à 44) ───
+  /** « lumiere du soleil ... et ombres » ou « ... et ombres sur 80 metres ». */
+  ombres?: true;
+  /** Portée maximale des ombres en cascades, en mètres (défaut : 60). */
+  porteeOmbres?: Expression;
+  /** « cube ... sans ombre » ou « modele ... sans ombre » : ne projette ni ne reçoit d'ombre. */
+  sansOmbre?: true;
+  /** « ciel avec heure 17,5 et nuages 0,4 » : heure de 0 à 24, couverture nuageuse de 0 à 1 (défaut : 0). */
+  heure?: Expression;
+  nuages?: Expression;
+  /** « brouillard entre 40 et 220 metres avec couleur "#c9d9e8" » : distances en mètres. */
+  debut?: Expression;
+  fin?: Expression;
   ligne: number;
 }
 

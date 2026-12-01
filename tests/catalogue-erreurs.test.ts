@@ -94,7 +94,9 @@ describe('catalogue des erreurs', () => {
       compter(lire('src/analyse/gpu.ts'), /\bthis\.refuser\(|\b(erreur|avertissement)\(\s*[`'"]/g) +
       compter(lire('src/parser/jeux3d.ts'), /new ErreurSyntaxique\(/g) +
       compter(lire('src/analyse/jeux3d.ts'), /\bhote\.erreur\(\s*[`'"]/g) +
-      compter(lire('src/analyse/physique.ts'), /\bhote\.erreur\(\s*[`'"]/g);
+      compter(lire('src/analyse/physique.ts'), /\bhote\.erreur\(\s*[`'"]/g) +
+      compter(lire('src/parser/atmosphere.ts'), /new ErreurSyntaxique\(/g) +
+      compter(lire('src/analyse/atmosphere.ts'), /\bhote\.erreur\(\s*[`'"]/g);
     const sitesQualite = compter(lire('src/analyse/accessibilite.ts'), /\bsignaler\('(?:erreur|avertissement)'/g);
     const expliques = ENTREES_ERREURS.reduce((n, x) => n + x.sites, 0);
     // Si le compilateur gagne ou perd un message, ce test échoue : ajoute ou retire une entrée.

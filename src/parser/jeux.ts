@@ -29,6 +29,7 @@ import { BOUTONS_MANETTE, type BoutonManette, type FormeScene, type GenreForme, 
 import type { Boucle } from './ast.js';
 import type { GenreForme3d } from './ast-jeux.js';
 import { analyserForme3d, analyserMateriau, analyserPhysique, analyserTourner, analyserValeurPhysique, estPhysique, estScene3d } from './jeux3d.js';
+import { analyserFormeAtmosphere } from './atmosphere.js';
 import { estLeMot } from './miseEnPage.js';
 import { commenceUneValeur } from './elements.js';
 import { COULEURS_NOMMEES } from './styleHumalis.js';
@@ -80,7 +81,7 @@ export function analyserInstructionJeu(flux: FluxTokens, outils: OutilsJeux): In
   }
   // Dans une scène 3d, une forme 2d est lue aussi : l'analyse dit alors qu'elle se dessine dans une scène 2d.
   if (profondeur3d > 0) return analyserForme3d(flux, outils3d(outils)) ?? analyserForme(flux, outils);
-  if (profondeurScene > 0) return analyserForme(flux, outils);
+  if (profondeurScene > 0) return analyserForme(flux, outils) ?? analyserFormeAtmosphere(flux, outils3d(outils));
   return undefined;
 }
 
