@@ -376,6 +376,15 @@ function commenceUneInstruction(contenu: string, precedente: string): boolean {
 export function versSwift(lu: CodeLu, fichiers: readonly string[], chemin: (fichier: string) => string, suivre = false): string {
   const lignes = lu.code.split('\n');
   const couvertes = lignesCouvertes(lu.segments);
+  // Swift tire le #fileID du seul nom du fichier : deux fichiers de même nom (le « paquet.humalis » de deux paquets)
+  // donneraient deux fois le même, et un avertissement par repère. Seul le premier garde ses repères ; les suivants
+  // reviennent au fichier produit (la capture des erreurs garde leur ligne Humalis par HumalisLignes.ici).
+  const premiers = new Map<string, string>();
+  for (const f of fichiers) {
+    const nom = f.split('/').pop()!;
+    if (!premiers.has(nom)) premiers.set(nom, f);
+  }
+  const repere = (f: string) => premiers.get(f.split('/').pop()!) === f;
   const sortie: string[] = [];
   let active = 0;
   let precedente = '';
@@ -389,7 +398,12 @@ export function versSwift(lu: CodeLu, fichiers: readonly string[], chemin: (fich
     if (debutInstruction && (voulue > 0 || active > 0)) {
       const situe = voulue > 0 ? situerLigne(voulue, fichiers) : undefined;
       const retrait = texte.slice(0, texte.length - texte.trimStart().length);
-      if (situe) {
+      if (situe && !repere(situe.fichier)) {
+        // Un second fichier du même nom : pas de repère ; la capture des erreurs suit quand même sa ligne Humalis.
+        if (active > 0) sortie.push(`${retrait}#sourceLocation()`);
+        active = 0;
+        if (suivre && lu.segments[i]![0]?.repere && lu.segments[i]![0]!.colonne === retrait.length) sortie.push(`${retrait}HumalisLignes.ici = ${voulue}`);
+      } else if (situe) {
         sortie.push(`${retrait}#sourceLocation(file: ${guillemets(chemin(situe.fichier))}, line: ${situe.ligne})`);
         active = voulue;
         // La capture des erreurs fatales lit la dernière ligne Humalis commencée (un signal ne peut rien lire d'autre).

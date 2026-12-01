@@ -173,6 +173,21 @@ describe('les lignes Humalis du code natif', () => {
     expect(swift.trimEnd().endsWith('#sourceLocation()')).toBe(true);
   });
 
+  it('Swift : deux fichiers de même nom (deux paquets) ne donnent pas deux fois le même #fileID (230 avertissements d’Xcode, 1er déc.)', () => {
+    // Le fichier principal, puis deux paquets dont le fichier s'appelle « paquet.humalis » : Swift tire le #fileID du seul
+    // nom du fichier ; seul le premier « paquet.humalis » garde ses repères, le second revient au fichier produit.
+    const fichiers = ['app.humalis', 'paquets/@humalis/validation/paquet.humalis', 'paquets/@humalis/calcul/paquet.humalis'];
+    const lu = lireReperes(['func f() {', `    ${R(3)}a()`, `    ${R(DECALAGE + 4)}b()`, `    ${R(2 * DECALAGE + 5)}c()`, '}'].join('\n'));
+    const swift = versSwift(lu, fichiers, (f) => `../${f}`);
+    expect(swift).toContain('#sourceLocation(file: "../app.humalis", line: 3)');
+    expect(swift).toContain('#sourceLocation(file: "../paquets/@humalis/validation/paquet.humalis", line: 4)');
+    expect(swift).not.toContain('calcul/paquet.humalis');
+    const noms = [...swift.matchAll(/#sourceLocation\(file: "([^"]+)"/g)].map((m) => m[1]!);
+    const parNom = new Map<string, Set<string>>();
+    for (const n of noms) parNom.set(n.split('/').pop()!, (parNom.get(n.split('/').pop()!) ?? new Set()).add(n));
+    for (const chemins of parNom.values()) expect(chemins.size).toBe(1);
+  });
+
   it('Swift : le chemin écrit est relatif au projet, jamais celui du disque de l’auteur (revue 5)', () => {
     const swift = ['func f() {', `    ${R(4)}a()`, '}'].join('\n');
     const sortie = appliquerLignesHumalis(new Map([['App/Vue.swift', swift]]), { fichiers: ['app.humalis'], versLesSources: '..', dossierAbsolu: '/Users/quelquun/projets/boutique' });

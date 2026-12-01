@@ -923,7 +923,7 @@ export const CODES_DES_GABARITS: readonly (readonly [string, string])[] = [
   ["«…» oublie la forme rectangle de «…» : ajoutez son cas (cas rectangle :), ou «…».", "HUM-0937"],
   ["on écrit : paquet \"…\" version \"…\"", "HUM-0938"],
   ["un fichier ne déclare qu'un paquet («…», ligne 0).", "HUM-0939"],
-  ["le paquet «…» est introuvable (cherché dans paquets/dates-fr/ et node_modules/dates-fr/, fichier paquet.humalis). Pour en créer un : humalis paquet nouveau dates-fr.", "HUM-0940"],
+  ["le paquet «…» est introuvable (cherché dans paquets/dates-fr/ et node_modules/dates-fr/, à côté du projet puis dans les dossiers au-dessus, fichier paquet.humalis). Pour en créer un : humalis paquet nouveau dates-fr.", "HUM-0940"],
   ["le test «…» compare un nombre à un texte : la valeur attendue est de la même sorte.", "HUM-0941"],
   ["«…» est un dictionnaire ; on ne peut ajouter ou retirer que dans une liste. Pour une clé, écrivez : changer valeur de \"…\" dans d par …", "HUM-0942"],
   ["«…» ne se lit pas : «…» n'est pas une opération de Humalis (une opération s'écrit comme «…»).", "HUM-0943"],

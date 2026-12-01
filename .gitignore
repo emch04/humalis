@@ -27,3 +27,6 @@ CLAUDE.md
 
 # Dossier de l'outil Serena (réglages, cache et notes de la machine)
 .serena/
+
+# Le verrou des paquets d un exemple : les bibliothèques du dépôt évoluent avec lui.
+exemples/**/humalis.verrou.json

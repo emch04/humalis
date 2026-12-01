@@ -118,6 +118,19 @@ describe('les essais de fonctions et les paquets', () => {
     expect(autreNom.diagnostics.map((d) => d.message).join('\n')).toContain('déclare le paquet « autre », pas « outils-fr »');
   });
 
+  it('un projet dans un sous-dossier trouve le paquets/ des dossiers au-dessus ; le plus proche passe en premier', () => {
+    const outils = (texte: string) => programme('paquet "outils-fr" version "1.0.0"', '', 'type carnet :', '>nom : texte', '', 'fonction poli avec nom (texte) rend texte :', `>rendre "${texte}, {nom}"`);
+    const projet = programme('utiliser paquet "outils-fr"', '', 'programme :', '>variable c = carnet avec nom "Camille"', '>afficher poli(c.nom)');
+    const loin: Record<string, string> = { 'apps/caisse/projet.humalis': projet, 'paquets/outils-fr/paquet.humalis': outils('Bonjour') };
+    const r = compilerProjet('apps/caisse/projet.humalis', (chemin) => loin[chemin]);
+    expect(r.diagnostics.filter((d) => d.gravite === 'erreur')).toEqual([]);
+    const proche = { ...loin, 'apps/caisse/paquets/outils-fr/paquet.humalis': outils('Salut') };
+    const r2 = compilerProjet('apps/caisse/projet.humalis', (chemin) => proche[chemin]);
+    expect(r2.diagnostics.filter((d) => d.gravite === 'erreur')).toEqual([]);
+    expect(JSON.stringify(r2.application)).toContain('Salut');
+    expect(JSON.stringify(r2.application)).not.toContain('Bonjour');
+  });
+
   it('humalis paquet nouveau crée un paquet dont les essais passent', () => {
     const dossier = mkdtempSync(join(tmpdir(), 'humalis-paquet-'));
     try {

@@ -87,7 +87,7 @@ function typesDesFichiers(chemin: string, source: string, lire: Lecteur, vus = n
   }
   // Les types d'un paquet servent aussi dans le projet qui l'utilise.
   for (const m of source.matchAll(/^utiliser\s+paquet\s+"([^"]+)"/gm)) {
-    for (const cible of [joindre(racine, `paquets/${m[1]}/paquet.humalis`), joindre(racine, `node_modules/${m[1]}/paquet.humalis`)]) {
+    for (const cible of placesDuPaquet(racine, m[1]!)) {
       const texte = lire(cible);
       if (texte === undefined) continue;
       noms.push(...typesDesFichiers(cible, texte, lire, vus, racine));
@@ -198,10 +198,10 @@ export function compilerProjet(principal: string | undefined, lire: Lecteur, sou
         diagnostics.push({ gravite: 'erreur', ligne: paquet.ligne, message: `« ${paquet.nom} » n'est pas un nom de paquet : des minuscules, des chiffres et des tirets (« dates-fr »), comme sur npm.` });
         continue;
       }
-      const places = [joindre(base, `paquets/${paquet.nom}/paquet.humalis`), joindre(base, `node_modules/${paquet.nom}/paquet.humalis`)];
+      const places = placesDuPaquet(base, paquet.nom);
       const cible = places.find((p) => vus.has(p)) ?? places.find((p) => lire(p) !== undefined);
       if (cible === undefined) {
-        diagnostics.push({ gravite: 'erreur', ligne: paquet.ligne, message: `le paquet « ${paquet.nom} » est introuvable (cherché dans paquets/${paquet.nom}/ et node_modules/${paquet.nom}/, fichier paquet.humalis). Pour en créer un : humalis paquet nouveau ${paquet.nom}.` });
+        diagnostics.push({ gravite: 'erreur', ligne: paquet.ligne, message: `le paquet « ${paquet.nom} » est introuvable (cherché dans paquets/${paquet.nom}/ et node_modules/${paquet.nom}/, à côté du projet puis dans les dossiers au-dessus, fichier paquet.humalis). Pour en créer un : humalis paquet nouveau ${paquet.nom}.` });
         continue;
       }
       if (vus.has(cible)) continue;
@@ -497,6 +497,19 @@ function normaliser(chemin: string): string {
 }
 
 const dossier = (chemin: string) => (chemin.includes('/') ? chemin.slice(0, chemin.lastIndexOf('/')) || '/' : '');
+
+/**
+ * Où chercher un paquet : paquets/<nom>/ puis node_modules/<nom>/, à côté du projet, puis dans chaque dossier au-dessus
+ * (comme node_modules pour Node) : un projet rangé dans apps/caisse/ trouve les paquets du dépôt. Le plus proche gagne.
+ */
+function placesDuPaquet(base: string, nom: string): string[] {
+  const places: string[] = [];
+  for (let d = base; ; d = dossier(d)) {
+    places.push(joindre(d, `paquets/${nom}/paquet.humalis`), joindre(d, `node_modules/${nom}/paquet.humalis`));
+    if (d === '' || d === '/') break;
+  }
+  return places;
+}
 const nomFichier = (chemin: string) => chemin.slice(chemin.lastIndexOf('/') + 1);
 const joindre = (base: string, chemin: string) =>
   normaliser(chemin.startsWith('/') || base === '' ? chemin : `${base}/${chemin}`);

@@ -1,0 +1,49 @@
+# Une petite caisse : des prix en décimaux exacts (l'argent ne perd jamais un centime), un ticket gardé en octets,
+# et deux bibliothèques @humalis : validation (le nom et l'e-mail du client) et calcul (la part de la remise).
+
+utiliser paquet "@humalis/validation" version "1.0"
+utiliser paquet "@humalis/calcul" version "1.0"
+
+type article :
+    nom : texte
+    prix : decimal
+
+page "caisse" :
+    variable articles = [article avec nom "Cahier" et prix 2,10, article avec nom "Stylo" et prix 0,70, article avec nom "Classeur" et prix 4,35]
+    variable remise (decimal) = 0
+    variable client = ""
+    variable courriel = ""
+    variable message = ""
+    variable ticket = ""
+
+    titre "Caisse"
+    pour chaque produit dans articles :
+        texte "{produit.nom} : {produit.prix en euros}"
+    texte "Total : {somme de (transformer articles avec (x donne x.prix)) - remise en euros}"
+    texte "{message}"
+    texte "{ticket}"
+
+    champ texte "Client"
+    champ email "E-mail"
+    bouton "Remise de 10 %"
+    bouton "Encaisser"
+
+    quand l'utilisateur clique sur "Remise de 10 %" :
+        variable total (decimal) = somme de (transformer articles avec (x donne x.prix))
+        changer remise par total / 10
+        changer message par "Remise : {remise en euros} ({arrondi de pourcentage(en nombre de remise, en nombre de total)} %)"
+
+    quand l'utilisateur clique sur "Encaisser" :
+        changer client par champ "Client"
+        changer courriel par champ "E-mail"
+        variable probleme = erreur_de_nom(client, "Le nom du client")
+        si longueur de probleme est superieur a 0 :
+            changer message par probleme
+        sinon :
+            si non est_email(courriel) :
+                changer message par "L’e-mail n’est pas valide."
+            sinon :
+                variable total (decimal) = somme de (transformer articles avec (x donne x.prix)) - remise
+                variable recu = octets de "{client} : {total en euros}"
+                changer ticket par "Ticket ({nombre de recu} octets) : {en base64 de recu}"
+                changer message par "Merci {client} !"
