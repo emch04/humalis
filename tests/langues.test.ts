@@ -430,7 +430,7 @@ describe('langues — les messages intégrés (T10)', () => {
       }
     }
     expect([...new Set(restes)]).toEqual([]);
-  });
+  }, 30_000); // parcourt tous les projets produits : 4 s seul, davantage sous charge
 
   it('les erreurs de champ prennent le libellé de la langue', () => {
     const contact = genererProjetWeb(application(), OPTIONS).get('src/pages/Contact.tsx')!;

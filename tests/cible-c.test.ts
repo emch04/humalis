@@ -132,7 +132,8 @@ describe.skipIf(!ccPresent)('la cible C : la même sortie que la cible programme
       expect(avec.code).toBe(0);
       comparer(source, nom, [], {});
       comparer(source, nom, ['absent.txt'], {});
-    }, 60_000);
+      // Trois compilations C par exemple : sous une forte charge (d'autres constructions en même temps), une minute ne suffit pas.
+    }, 240_000);
   }
 
   const corpus = new URL('./cible-c/', import.meta.url).pathname;
