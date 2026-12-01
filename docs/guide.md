@@ -357,8 +357,11 @@ page "a_propos" :
 Un lien mène à une page (`vers "a_propos"`) ou à une adresse web
 (`vers "https://exemple.fr"`). Une adresse qui commence par `/` et finit par
 une extension de fichier (`vers "/images/logo.svg"`, `vers "/presse.pdf"`) mène
-à ce fichier du site : elle est gardée telle quelle. Un bouton déclenche une
-action (voir les [événements](#14-les-événements)).
+à ce fichier du site : elle est gardée telle quelle. Dans une application
+(iPhone, Android, Windows), le site n'est pas dans l'application : le lien ouvre
+le fichier en ligne, à l'adresse du site (bloc `site :`, ligne `adresse`) ; sans
+elle, le compilateur prévient. Un bouton déclenche une action (voir les
+[événements](#14-les-événements)).
 
 Un bouton peut aussi mener à une page, comme un lien, avec les mêmes
 paramètres : c'est un vrai bouton, qui fait `rediriger vers` quand on clique.

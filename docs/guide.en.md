@@ -366,8 +366,10 @@ page "about" :
 A link (`lien`) goes to a page (`vers "about"`) or to a web address
 (`vers "https://example.com"`). An address starting with `/` and ending with a
 file extension (`vers "/images/logo.svg"`, `vers "/press.pdf"`) goes to that
-file of the site: it is kept as written. A button (`bouton`) triggers an action
-(see [events](#14-events)).
+file of the site: it is kept as written. In an app (iPhone, Android, Windows),
+the site is not inside the app: the link opens the file online, at the site's
+address (`site :` block, `adresse` line); without it, the compiler warns. A
+button (`bouton`) triggers an action (see [events](#14-events)).
 
 A button can also go to a page, like a link, with the same parameters: it is a
 real button that does `rediriger vers` (redirect) when clicked. Inside a form,

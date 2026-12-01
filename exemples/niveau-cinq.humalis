@@ -1,6 +1,11 @@
 # Le niveau 5 : les contrats, les matrices, les unités, les tâches et les canaux.
 #   humalis compile exemples/niveau-cinq.humalis
 
+# L'adresse du site en ligne : dans une application, un lien vers « /images/logo.svg » y mène.
+site :
+    nom "Niveau 5"
+    adresse "https://exemple.fr"
+
 # « (nombre entre -90 et 90) » : vérifié à la compilation quand il est écrit, et à l'exécution sinon.
 fonction latitude_lue avec l (nombre entre -90 et 90) rend nombre entre -90 et 90 :
     rendre l
@@ -28,6 +33,7 @@ fonction compter avec m et n :
 
 page "accueil" :
     titre "Niveau 5"
+    lien "Logo du site" vers "/images/logo.svg"
     variable message = "Rien encore."
     variable saisie = 120
     calcul m = matrice [[1, 2], [3, 4]]

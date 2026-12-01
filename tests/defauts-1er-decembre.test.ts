@@ -118,3 +118,23 @@ describe('2. un lien vers un fichier du site reste un lien vers ce fichier', () 
     expect(moteur).not.toContain('images_logo_svg');
   });
 });
+
+describe('un lien vers un fichier du site, dans une application native', () => {
+  const avec = (site: string) => compiler(`${site}page "accueil" :\n    titre "A"\n    lien "Logo" vers "/images/logo.svg"\n`).application!;
+
+  it('ouvre le fichier à l’adresse du site, sinon celle du serveur ; sans adresse de site, le compilateur prévient', async () => {
+    const { genererProjetApple } = await import('../src/cibles/apple/projet.js');
+    const { genererProjetAndroid } = await import('../src/cibles/android/projet.js');
+    const { genererProjetWindows } = await import('../src/cibles/windows/projet.js');
+    for (const [nom, generer] of [['Apple', genererProjetApple], ['Android', genererProjetAndroid], ['Windows', genererProjetWindows]] as const) {
+      const sans = generer(avec(''), { nom: 'a', source: 'a.humalis' });
+      expect(sans.diagnostics.map((d) => d.message).join('\n')).toContain(`dans l'application ${nom}, « /images/logo.svg » s'ouvre sur le serveur`);
+      const site = generer(avec('site :\n    nom "Essai"\n    adresse "https://exemple.fr/"\n\n'), { nom: 'a', source: 'a.humalis' });
+      expect(site.diagnostics.filter((d) => d.message.includes('/images/logo.svg'))).toEqual([]);
+      const code = [...site.fichiers.values()].join('\n');
+      expect(code).toContain('https://exemple.fr');
+    }
+    const apple = [...genererProjetApple(avec(''), { nom: 'a', source: 'a.humalis' }).fichiers.values()].join('\n');
+    expect(apple).toContain('let complete = propre.hasPrefix("/") && !propre.hasPrefix("//") ? site + propre : propre');
+  }, 60_000);
+});

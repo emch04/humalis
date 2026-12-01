@@ -4,6 +4,7 @@
  * écrit du SwiftUI, celle-ci écrit du Kotlin lisible, sans navigateur embarqué
  * ni JavaScript.
  */
+import { avertissementsLiensVersUnFichier } from '../commun/liens-fichiers.js';
 import { TACHES_KT } from './taches.js';
 import { utiliseTaches } from '../web/taches.js';
 import { refusDesEnvoisAuServeur } from '../commun/envois-serveur.js';
@@ -77,6 +78,8 @@ function verifier(application: Application): Diagnostic[] {
   const d: Diagnostic[] = [];
   // « envoyer fichier … vers "tomes" » vers le serveur du projet : pas encore envoyé par l'application native.
   d.push(...refusDesEnvoisAuServeur(application, 'Android'));
+  // « lien … vers "/images/logo.svg" » : sans l'adresse du site, le fichier s'ouvre sur le serveur.
+  d.push(...avertissementsLiensVersUnFichier(application, 'Android'));
   const avertir = (ligne: number, message: string) => d.push({ gravite: 'avertissement', ligne, message });
   const refuser = (ligne: number, message: string) => d.push({ gravite: 'erreur', ligne, message: `${message} : ${PAS_ENCORE}.` });
   const utilises = new Set<string>();
@@ -917,7 +920,11 @@ export function genererProjetAndroid(complete: Application, options: OptionsAndr
   e.ligne("// Produit par Humalis : l'adresse du serveur, choisie à la compilation (--serveur).");
   e.ligne(`package ${paquet}`);
   e.ligne();
-  e.bloc('object Configuration {', () => e.ligne(`const val SERVEUR = ${chaineKotlin(serveur)}`));
+  e.bloc('object Configuration {', () => {
+    e.ligne(`const val SERVEUR = ${chaineKotlin(serveur)}`);
+    // L'adresse du site en ligne (bloc « site : ») : un lien vers « /images/logo.svg » y mène.
+    e.ligne(`const val ADRESSE_DU_SITE = ${chaineKotlin((application.site?.adresse ?? '').replace(/\/+$/, ''))}`);
+  });
   ecrireCode('Configuration.kt', e.texte());
   if (application.sources.length > 0) ecrireCode('Sources.kt', sourcesKotlin(paquet, application.sources, serveur));
   if (/^http:\/\//.test(serveur) && !/^http:\/\/(10\.0\.2\.2|localhost|127\.0\.0\.1)([:/]|$)/.test(serveur)) {

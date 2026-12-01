@@ -308,7 +308,12 @@ import UIKit
 }
 
 @MainActor func ouvrirExterne(_ adresse: String) {
-    guard let url = URL(string: adresse), ["http", "https", "mailto", "tel"].contains(url.scheme?.lowercased() ?? "") else {
+    // « /images/logo.svg » : un fichier du site, qui n'est pas dans l'application ; il s'ouvre sur le site en ligne
+    // (bloc « site : », ligne « adresse »), sinon sur le serveur.
+    let propre = adresse.trimmingCharacters(in: .whitespaces)
+    let site = Configuration.adresseDuSite.isEmpty ? String(Configuration.serveur.reversed().drop(while: { $0 == "/" }).reversed()) : Configuration.adresseDuSite
+    let complete = propre.hasPrefix("/") && !propre.hasPrefix("//") ? site + propre : propre
+    guard let url = URL(string: complete), ["http", "https", "mailto", "tel"].contains(url.scheme?.lowercased() ?? "") else {
         Messages.commun.afficher("Ce lien ne peut pas s'ouvrir.", .erreur)
         return
     }

@@ -947,7 +947,11 @@ fun partager(texte: String, titre: String?) {
 
 /** Une adresse externe (https, mailto, tel) s'ouvre dans l'application du système ; les autres sont écartées. */
 fun ouvrirExterne(adresse: String) {
-    val propre = adresse.trim()
+    // « /images/logo.svg » : un fichier du site, qui n'est pas dans l'application ; il s'ouvre sur le site en ligne
+    // (bloc « site : », ligne « adresse »), sinon sur le serveur.
+    val lue = adresse.trim()
+    val site = Configuration.ADRESSE_DU_SITE.ifEmpty { Configuration.SERVEUR.trimEnd('/') }
+    val propre = if (lue.startsWith("/") && !lue.startsWith("//")) site + lue else lue
     if (!Regex("^(https?:|mailto:|tel:)", RegexOption.IGNORE_CASE).containsMatchIn(propre)) return
     try {
         Appli.contexte.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(propre)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))

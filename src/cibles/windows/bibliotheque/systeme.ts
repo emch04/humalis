@@ -25,6 +25,8 @@ public static class Configuration
 {
     public static string Nom = "Application";
     public static string Serveur = "http://localhost:3000";
+    /// <summary>L'adresse du site en ligne (bloc « site : ») : un lien vers « /images/logo.svg » y mène.</summary>
+    public static string AdresseDuSite = "";
     /// <summary>Le dossier des données de l'application, dans %LOCALAPPDATA%.</summary>
     public static string Identifiant = "humalis.application";
     public static string ModeDepart = "automatique";

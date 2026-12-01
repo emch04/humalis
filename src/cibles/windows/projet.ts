@@ -4,6 +4,7 @@
  * Apple écrit du Swift lisible, celle-ci écrit du C# lisible, qui se compile aussi sur
  * macOS et Linux (`dotnet build`), et se publie en un seul fichier .exe.
  */
+import { avertissementsLiensVersUnFichier } from '../commun/liens-fichiers.js';
 import { TACHES_CS } from './bibliotheque/taches.js';
 import { utiliseTaches } from '../web/taches.js';
 import { paquetWix, OUTILS_DOTNET, scriptPublierWindows, VERSION_WIX } from './installateur.js';
@@ -76,6 +77,8 @@ function verifier(application: Application, options: OptionsWindows): { diagnost
   const d: Diagnostic[] = [];
   // « envoyer fichier … vers "tomes" » vers le serveur du projet : pas encore envoyé par l'application native.
   d.push(...refusDesEnvoisAuServeur(application, 'Windows'));
+  // « lien … vers "/images/logo.svg" » : sans l'adresse du site, le fichier s'ouvre sur le serveur.
+  d.push(...avertissementsLiensVersUnFichier(application, 'Windows'));
   const natifs = new Map<string, VueNatifCs>();
   const refuser = (ligne: number, message: string) => d.push({ gravite: 'erreur', ligne, message });
   for (const c of application.composantsReact) {
@@ -555,6 +558,7 @@ public static class Programme
     {
         Configuration.Nom = ${chaineCs(titre)};
         Configuration.Serveur = ${chaineCs(options.serveur ?? 'http://localhost:3000')};
+        Configuration.AdresseDuSite = ${chaineCs((application.site?.adresse ?? '').replace(/\/+$/, ''))};
         Configuration.Identifiant = ${chaineCs(identifiant)};
         Configuration.ModeDepart = ${chaineCs(application.theme?.mode ?? 'automatique')};
         Configuration.LargeurContenu = ${application.theme ? LARGEURS[application.theme.largeur] : 960};

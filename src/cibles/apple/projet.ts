@@ -3,6 +3,7 @@
  * une seule application native pour iPhone, iPad et Mac, sans navigateur
  * embarqué. Comme la cible web écrit du React, celle-ci écrit du Swift lisible.
  */
+import { avertissementsLiensVersUnFichier } from '../commun/liens-fichiers.js';
 import { scriptPublier, reglagesExport } from './publier.js';
 import { cssElements } from '../web/css-elements.js';
 import { camel as camelJson } from '../web/noms.js';
@@ -82,6 +83,8 @@ function donneesDe(a: Application) {
 /** Ce qui n'a pas d'équivalent ici : rien n'est écrit, ou la différence est dite. */
 function verifier(application: Application): Diagnostic[] {
   const d: Diagnostic[] = [];
+  // « lien … vers "/images/logo.svg" » : sans l'adresse du site, le fichier s'ouvre sur le serveur.
+  d.push(...avertissementsLiensVersUnFichier(application, 'Apple'));
   const avertir = (ligne: number, message: string) => d.push({ gravite: 'avertissement', ligne, message });
   const refuser = (ligne: number, message: string) => d.push({ gravite: 'erreur', ligne, message });
 

@@ -531,7 +531,11 @@ public static class UI
     /// <summary>Ouvre une adresse externe : https, http, mailto et tel seulement.</summary>
     public static Task OuvrirExterne(string adresse)
     {
-        var propre = adresse.Trim();
+        // « /images/logo.svg » : un fichier du site, qui n'est pas dans l'application ; il s'ouvre sur le site en
+        // ligne (bloc « site : », ligne « adresse »), sinon sur le serveur.
+        var lue = adresse.Trim();
+        var site = Configuration.AdresseDuSite.Length > 0 ? Configuration.AdresseDuSite : Configuration.Serveur.TrimEnd('/');
+        var propre = lue.StartsWith("/") && !lue.StartsWith("//") ? site + lue : lue;
         var schema = propre.Split(':')[0].ToLowerInvariant();
         if (schema is "https" or "http" or "mailto" or "tel")
         {
