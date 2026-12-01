@@ -394,9 +394,12 @@ export function verifierPourCarte(application: Application, source = 'micrologic
   if (!m) return [{ gravite: 'erreur', ligne: 1, message: 'ce fichier n\'a pas de bloc « micrologiciel pour "esp32-s3" : » : la cible carte produit le micrologiciel d\'une carte depuis ce bloc.' }];
   const carte = carteNommee(m.carte);
   if (!carte) return [{ gravite: 'erreur', ligne: m.ligne, message: `la carte « ${m.carte} » n'est pas encore connue.` }];
-  // Les nœuds ROS 2 sur une carte passeront par micro-ROS : ce composant d'ESP-IDF n'est pas encore installé.
+  // Les nœuds ROS 2 sur une carte passent par micro-ROS, sur la liaison série UART0 : ses broches restent libres.
   if (!simulee && m.ros && carte.nom !== 'ros2') {
-    return [{ gravite: 'erreur', ligne: m.ros.noeuds[0]?.ligne ?? m.ligne, message: `les nœuds ROS 2 sur l'${carte.titre} passent par micro-ROS, qui n'est pas encore dans Humalis : essayez-les sur la carte simulée (--simulee, ou humalis lancer), ou sur un ordinateur sous Linux (un fichier de nœuds sans « micrologiciel pour », --cible ros2).` }];
+    const uart0 = carte.nom === 'esp32-s3' ? [43, 44] : [1, 3];
+    const prises = [...m.broches.map((b) => ({ numero: b.numero, nom: b.nom, ligne: b.ligne })), ...m.bus.flatMap((b) => b.broches.map((r) => ({ numero: r.numero, nom: b.nom, ligne: b.ligne })))];
+    const prise = prises.find((b) => uart0.includes(b.numero));
+    if (prise) return [{ gravite: 'erreur', ligne: prise.ligne, message: `les nœuds ROS 2 parlent à l'agent micro-ROS par la liaison série UART0 de l'${carte.titre} (broches ${uart0.join(' et ')}) : « ${prise.nom} » prend la broche ${prise.numero} ; branchez-le ailleurs.` }];
   }
   const vus = new Set<string>();
   return ecrireProgramme(application, source, carte)
@@ -423,7 +426,21 @@ export function rapportMemoire(application: Application, source = 'micrologiciel
 }
 
 /** Les fichiers du micrologiciel : la carte simulée, ou un projet ESP-IDF. */
-export function genererMicrologiciel(application: Application, options: { nom: string; source: string; simulee: boolean }): Map<string, string> {
+/**
+ * main/idf_component.yml : les composants téléchargés par idf.py. `microRos` : une copie de micro-ROS déjà sur la
+ * machine (construite une fois, réutilisée par chaque projet) ; sinon celle du registre.
+ */
+function manifesteComposants(m: MicrologicielRI, microRos?: string): string {
+  const l = ['# Produit par Humalis : les composants du registre d\'Espressif.', 'dependencies:'];
+  if (m.messagerie) l.push('  espressif/mqtt: "^1.1.0"');
+  if (m.ros) {
+    l.push('  micro-ros/micro_ros_espidf_component:', '    version: "^24"');
+    if (microRos) l.push(`    override_path: ${JSON.stringify(microRos)}`);
+  }
+  return `${l.join('\n')}\n`;
+}
+
+export function genererMicrologiciel(application: Application, options: { nom: string; source: string; simulee: boolean; microRos?: string }): Map<string, string> {
   const m = application.micrologiciel!;
   const carte = carteNommee(m.carte)!;
   const { code } = ecrireProgramme(application, options.source, carte);
@@ -458,8 +475,8 @@ export function genererMicrologiciel(application: Application, options: { nom: s
     ['sdkconfig.defaults', sdkconfig(m, carte)],
     ['main/CMakeLists.txt', cmakeMain(m)],
     ...(partitions(m) ? [['partitions.csv', partitions(m)!] as [string, string]] : []),
-    // La messagerie : le client MQTT d'Espressif, un composant de son registre (téléchargé par idf.py à la construction).
-    ...(m.messagerie ? [['main/idf_component.yml', '# Produit par Humalis : les composants du registre d\'Espressif.\ndependencies:\n  espressif/mqtt: "^1.1.0"\n'] as [string, string]] : []),
+    // Les composants du registre d'Espressif : le client MQTT (la messagerie), micro-ROS (les nœuds ROS 2).
+    ...(m.messagerie || m.ros ? [['main/idf_component.yml', manifesteComposants(m, options.microRos)] as [string, string]] : []),
     ['main/programme.c', code],
     ['main/humalis.h', HUMALIS_H],
     ['main/humalis-carte.h', HUMALIS_CARTE_H],
@@ -485,13 +502,14 @@ function cmakeMain(m: MicrologicielRI): string {
   const mqtt = Boolean(m.messagerie);
   const ble = Boolean(m.bluetooth);
   const pm = Boolean(m.sommeilLeger);
-  const composants = ['esp_driver_gpio', 'nvs_flash', ...(ledc ? ['esp_driver_ledc'] : []), ...(adc ? ['esp_adc'] : []), ...(i2c ? ['esp_driver_i2c'] : []), ...(spi ? ['esp_driver_spi'] : []), ...(uart ? ['esp_driver_uart'] : []), ...(wifi ? ['esp_wifi', 'esp_netif', 'esp_event'] : []), ...(mqtt ? ['espressif__mqtt', 'mbedtls'] : []), ...(ota ? ['app_update', 'esp_http_client', 'mbedtls'] : []), ...(ble ? ['bt'] : []), ...(pm ? ['esp_pm'] : []), 'esp_timer'];
-  const definitions = ['H_CARTE=1', 'H_SANS_SYSTEME=1', ...(adc ? ['HC_AVEC_ADC=1'] : []), ...(ledc ? ['HC_AVEC_LEDC=1'] : []), ...(i2c ? ['HC_AVEC_I2C=1'] : []), ...(spi ? ['HC_AVEC_SPI=1'] : []), ...(uart ? ['HC_AVEC_UART=1'] : []), ...(wifi ? ['HC_AVEC_WIFI=1'] : []), ...(mqtt ? ['HC_AVEC_MQTT=1'] : []), ...(ota ? ['HC_AVEC_OTA=1'] : []), ...(ble ? ['HC_AVEC_BLE=1'] : []), ...(pm ? ['HC_AVEC_PM=1'] : [])];
+  const ros = Boolean(m.ros);
+  const composants = ['esp_driver_gpio', 'nvs_flash', ...(ledc ? ['esp_driver_ledc'] : []), ...(adc ? ['esp_adc'] : []), ...(i2c ? ['esp_driver_i2c'] : []), ...(spi ? ['esp_driver_spi'] : []), ...(uart ? ['esp_driver_uart'] : []), ...(wifi ? ['esp_wifi', 'esp_netif', 'esp_event'] : []), ...(mqtt ? ['espressif__mqtt', 'mbedtls'] : []), ...(ota ? ['app_update', 'esp_http_client', 'mbedtls'] : []), ...(ble ? ['bt'] : []), ...(pm ? ['esp_pm'] : []), ...(ros ? ['pthread', 'esp_driver_uart', 'micro-ros__micro_ros_espidf_component'] : []), 'esp_timer'];
+  const definitions = ['H_CARTE=1', 'H_SANS_SYSTEME=1', ...(adc ? ['HC_AVEC_ADC=1'] : []), ...(ledc ? ['HC_AVEC_LEDC=1'] : []), ...(i2c ? ['HC_AVEC_I2C=1'] : []), ...(spi ? ['HC_AVEC_SPI=1'] : []), ...(uart ? ['HC_AVEC_UART=1'] : []), ...(wifi ? ['HC_AVEC_WIFI=1'] : []), ...(mqtt ? ['HC_AVEC_MQTT=1'] : []), ...(ota ? ['HC_AVEC_OTA=1'] : []), ...(ble ? ['HC_AVEC_BLE=1'] : []), ...(pm ? ['HC_AVEC_PM=1'] : []), ...(ros ? ['HC_AVEC_ROS=1'] : [])];
   return `# Le micrologiciel : programme.c (produit), humalis.c (l'exécution), carte-esp32.c (la carte).
 idf_component_register(
   SRCS "programme.c" "humalis.c" "carte-esp32.c"
   INCLUDE_DIRS "."
-  PRIV_REQUIRES ${composants.join(' ').replace('espressif__mqtt ', '')}
+  PRIV_REQUIRES ${composants.filter((c) => !['espressif__mqtt', 'micro-ros__micro_ros_espidf_component'].includes(c)).join(' ')}${ros ? ' micro_ros_espidf_component' : ''}
 )
 target_compile_definitions(\${COMPONENT_LIB} PRIVATE ${definitions.join(' ')})
 target_compile_options(\${COMPONENT_LIB} PRIVATE -std=gnu11 -Wno-unused-function -Wno-format-truncation)
@@ -536,6 +554,16 @@ function sdkconfig(m: MicrologicielRI, carte: Carte): string {
     ...(avecMiseAJour(m) ? ['# La mise à jour à distance : le retour à l\'ancienne version si la nouvelle n\'est pas validée.', 'CONFIG_BOOTLOADER_APP_ROLLBACK_ENABLE=y'] : []),
     ...(m.bluetooth ? ['# Le Bluetooth LE, par NimBLE.', 'CONFIG_BT_ENABLED=y', 'CONFIG_BT_NIMBLE_ENABLED=y', 'CONFIG_BT_BLUEDROID_ENABLED=n'] : []),
     ...(m.sommeilLeger ? ['# Le sommeil léger automatique.', 'CONFIG_PM_ENABLE=y', 'CONFIG_FREERTOS_USE_TICKLESS_IDLE=y'] : []),
+    ...(m.ros
+      ? [
+          '# Les nœuds ROS 2 : micro-ROS sur Micro XRCE-DDS, par la liaison série UART0 (l\'agent est de l\'autre côté).',
+          'CONFIG_MICRO_ROS_ESP_XRCE_DDS_MIDDLEWARE=y',
+          'CONFIG_MICRO_ROS_ESP_UART_TRANSPORT=y',
+          ...(carte.nom === 'esp32-s3'
+            ? ['# Le journal passe par l\'USB de la carte (USB Serial/JTAG) : UART0 est à l\'agent.', 'CONFIG_ESP_CONSOLE_USB_SERIAL_JTAG=y']
+            : ['# L\'ESP32 d\'origine n\'a qu\'une console série : UART0 est à l\'agent, le journal se tait.', 'CONFIG_ESP_CONSOLE_NONE=y']),
+        ]
+      : []),
     '',
   ].join('\n');
 }
@@ -618,6 +646,23 @@ function noteConnectee(m: MicrologicielRI): string {
       '`humalis signer build/<nom>.bin --cle <dossier>/cle-privee.pem`, puis déposez le `.signe.bin` sur le serveur. La carte',
       'vérifie la signature avant d\'écrire quoi que ce soit, et revient à l\'ancienne version si la nouvelle n\'appelle pas',
       '« valider la mise a jour ».',
+      '',
+    );
+  }
+  if (m.ros) {
+    l.push(
+      '**Les nœuds ROS 2** passent par micro-ROS : la carte parle à un agent par sa liaison série UART0, à 115 200 bauds.',
+      'Sur l\'ordinateur ou le Raspberry Pi qui fait tourner ROS 2 :',
+      '',
+      '```sh',
+      'docker run -it --rm -v /dev:/dev --privileged --net=host microros/micro-ros-agent:jazzy serial --dev /dev/ttyUSB0 -b 115200',
+      '```',
+      '',
+      '(ou `ros2 run micro_ros_agent micro_ros_agent serial --dev /dev/ttyUSB0 -b 115200`). La carte attend l\'agent, crée ses',
+      'nœuds dès qu\'il répond, et les recrée s\'il disparaît puis revient ; tant qu\'aucun ordre n\'arrive, sa supervision',
+      'garde les moteurs arrêtés. Sur l\'ESP32-S3, le journal passe par le port USB de la carte ; sur l\'ESP32 d\'origine, il se',
+      'tait. La première construction compile micro-ROS (plusieurs minutes) ; `HUMALIS_MICRO_ROS` désigne une copie déjà',
+      'construite (git clone -b jazzy https://github.com/micro-ROS/micro_ros_espidf_component) pour la réutiliser.',
       '',
     );
   }

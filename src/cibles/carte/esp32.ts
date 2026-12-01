@@ -12,6 +12,8 @@
  *
  * Écrit avec String.raw : le C s'écrit tel quel.
  */
+import { NOEUDS_RCLC_C } from './ros2.js';
+
 export const CARTE_ESP32_C = String.raw`/*
  * carte-esp32.c : la carte d'un micrologiciel Humalis, pour l'ESP32 et l'ESP32-S3 (ESP-IDF).
  * Produit par Humalis. Voir humalis-carte.h pour ce que chaque fonction doit faire.
@@ -844,13 +846,73 @@ void hcs_valider_mise_a_jour(void) {
 #endif
 }
 
-/* Niveau 5 : les nœuds ROS 2 passeront par micro-ROS (composant d'ESP-IDF, pas encore installé) ; la compilation
- * refuse un micrologiciel qui en a. Ces fonctions ne servent qu'à l'édition des liens. */
+/* ─── Niveau 5 : les nœuds ROS 2, par micro-ROS ────────────────────────
+ * La carte parle à un agent micro-ROS (sur l'ordinateur ou le Raspberry Pi) par sa liaison série UART0, à
+ * 115 200 bauds : ros2 run micro_ros_agent micro_ros_agent serial --dev /dev/ttyUSB0. Le journal passe par l'USB de
+ * la carte (ESP32-S3) ; sur l'ESP32 d'origine, UART0 sert à l'agent et le journal se tait. */
+#ifdef HC_AVEC_ROS
+#define HR_MICRO_ROS 1
+#include <math.h>
+#include "driver/uart.h"
+#include <pthread.h>
+#include <rmw_microros/rmw_microros.h>
+#include <rmw_microxrcedds_c/config.h>
+#include <uxr/client/profile/transport/custom/custom_transport.h>
+
+static uart_port_t hr_port = UART_NUM_0;
+
+static bool hr_ouvrir(struct uxrCustomTransport *t) {
+  (void)t;
+  uart_config_t c = { .baud_rate = 115200, .data_bits = UART_DATA_8_BITS, .parity = UART_PARITY_DISABLE, .stop_bits = UART_STOP_BITS_1, .flow_ctrl = UART_HW_FLOWCTRL_DISABLE };
+  if (uart_param_config(hr_port, &c) != ESP_OK) return false;
+  if (uart_set_pin(hr_port, UART_PIN_NO_CHANGE, UART_PIN_NO_CHANGE, UART_PIN_NO_CHANGE, UART_PIN_NO_CHANGE) != ESP_OK) return false;
+  return uart_driver_install(hr_port, 2048, 0, 0, NULL, 0) == ESP_OK;
+}
+
+static bool hr_fermer(struct uxrCustomTransport *t) {
+  (void)t;
+  return uart_driver_delete(hr_port) == ESP_OK;
+}
+
+static size_t hr_ecrire(struct uxrCustomTransport *t, const uint8_t *octets, size_t n, uint8_t *erreur) {
+  (void)t;
+  (void)erreur;
+  int k = uart_write_bytes(hr_port, (const char *)octets, n);
+  return k < 0 ? 0 : (size_t)k;
+}
+
+static size_t hr_lire(struct uxrCustomTransport *t, uint8_t *octets, size_t n, int attente, uint8_t *erreur) {
+  (void)t;
+  (void)erreur;
+  int k = uart_read_bytes(hr_port, octets, n, pdMS_TO_TICKS(attente));
+  return k < 0 ? 0 : (size_t)k;
+}
+
+${NOEUDS_RCLC_C}
+
+/* L'agent répond-il ? La liaison est déclarée une fois, au premier essai. */
+static bool hr_agent_present(void) {
+  static bool liaison = false;
+  if (!liaison) {
+    rmw_uros_set_custom_transport(true, NULL, hr_ouvrir, hr_fermer, hr_ecrire, hr_lire);
+    liaison = true;
+  }
+  return rmw_uros_ping_agent(100, 1) == RMW_RET_OK;
+}
+
+/* Le contexte rclc, puis l'heure de l'agent (pour horodater les messages). */
+static rcl_ret_t hr_relier(rclc_support_t *support, rcl_allocator_t *allocateur) {
+  rcl_ret_t r = rclc_support_init(support, 0, NULL, allocateur);
+  if (r == RCL_RET_OK) (void)rmw_uros_sync_session(1000);
+  return r;
+}
+#else
 void hcs_ros_lancer(const HMicrologiciel *m) { (void)m; }
 void hcs_ros_publier(int p, const double *valeurs, const double *liste, size_t n) { (void)p; (void)valeurs; (void)liste; (void)n; }
 void hcs_ros_etat(int etat) { (void)etat; }
 void hcs_ros_repondre(int service, bool reussi, const char *texte, size_t octets) { (void)service; (void)reussi; (void)texte; (void)octets; }
 void hcs_ros_arreter(void) {}
+#endif
 
 H_SANS_RETOUR void hcs_dormir_profond(int64_t us, int broche, int niveau) {
   if (broche >= 0) esp_sleep_enable_ext0_wakeup((gpio_num_t)broche, niveau);

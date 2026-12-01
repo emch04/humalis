@@ -4,6 +4,490 @@
  * programme produit, dans un paquet ROS 2 (colcon) et son Dockerfile.
  */
 
+/** Les nœuds ROS 2 en C sur rclc : communs à la carte Linux (ROS 2) et à l'ESP32 (micro-ROS). */
+export const NOEUDS_RCLC_C = String.raw`/*
+ * Les nœuds ROS 2 en C sur rclc, communs à la carte Linux (ROS 2) et à l'ESP32 (micro-ROS). La carte fournit avant
+ * ce code : hr_relier (le contexte rclc), hr_agent_present (vrai sur Linux), et HR_MICRO_ROS sur une carte.
+ */
+#include <rcl/rcl.h>
+#include <rcl/error_handling.h>
+#include <rclc/rclc.h>
+#include <rclc/executor.h>
+#include <rclc_parameter/rclc_parameter.h>
+#include <rosidl_runtime_c/string_functions.h>
+#include <rosidl_runtime_c/primitives_sequence_functions.h>
+#include <geometry_msgs/msg/twist.h>
+#include <nav_msgs/msg/odometry.h>
+#include <sensor_msgs/msg/imu.h>
+#include <sensor_msgs/msg/battery_state.h>
+#include <sensor_msgs/msg/laser_scan.h>
+#include <std_srvs/srv/trigger.h>
+#include <diagnostic_msgs/msg/diagnostic_array.h>
+#include <diagnostic_msgs/msg/diagnostic_status.h>
+
+/* Ce que chaque carte définit après ce code : le contexte rclc, et l'agent (micro-ROS) qui répond. */
+static rcl_ret_t hr_relier(rclc_support_t *support, rcl_allocator_t *allocateur);
+static bool hr_agent_present(void);
+
+static const HMicrologiciel *hr_ros = NULL;
+static volatile bool hr_pret = false;
+static volatile bool hr_tourne = true;
+
+/* ─── Les nœuds ROS 2 (rclc) ──────────────────────────────────────────── */
+
+#define HR_MAX 16
+#define HR_LASER 2048
+
+static rcl_allocator_t hr_allocateur;
+static rclc_support_t hr_support;
+static rcl_node_t hr_noeuds[HR_MAX];
+static rclc_parameter_server_t hr_parametres[HR_MAX];
+static bool hr_avec_parametres[HR_MAX];
+static rclc_executor_t hr_executeur;
+static rcl_subscription_t hr_abonnements[HR_MAX];
+static rcl_publisher_t hr_editeurs[HR_MAX];
+static rcl_service_t hr_services[HR_MAX];
+static rcl_publisher_t hr_diagnostics;
+static pthread_mutex_t hr_rcl;
+
+/* Les messages reçus, et les requêtes et réponses des services. */
+static union {
+  geometry_msgs__msg__Twist twist;
+  nav_msgs__msg__Odometry odometrie;
+  sensor_msgs__msg__Imu imu;
+  sensor_msgs__msg__BatteryState batterie;
+  sensor_msgs__msg__LaserScan laser;
+} hr_recus[HR_MAX];
+static std_srvs__srv__Trigger_Request hr_requetes[HR_MAX];
+static std_srvs__srv__Trigger_Response hr_reponses[HR_MAX];
+
+/* Une réponse de service : le fil des événements la donne, le fil de l'exécuteur l'attend (5 secondes au plus). */
+static pthread_mutex_t hr_attente_verrou = PTHREAD_MUTEX_INITIALIZER;
+static pthread_cond_t hr_attente = PTHREAD_COND_INITIALIZER;
+static bool hr_repondu[HR_MAX];
+
+static const rosidl_message_type_support_t *hr_type(const char *message) {
+  if (strcmp(message, "Twist") == 0) return ROSIDL_GET_MSG_TYPE_SUPPORT(geometry_msgs, msg, Twist);
+  if (strcmp(message, "Odometry") == 0) return ROSIDL_GET_MSG_TYPE_SUPPORT(nav_msgs, msg, Odometry);
+  if (strcmp(message, "Imu") == 0) return ROSIDL_GET_MSG_TYPE_SUPPORT(sensor_msgs, msg, Imu);
+  if (strcmp(message, "BatteryState") == 0) return ROSIDL_GET_MSG_TYPE_SUPPORT(sensor_msgs, msg, BatteryState);
+  return ROSIDL_GET_MSG_TYPE_SUPPORT(sensor_msgs, msg, LaserScan);
+}
+
+static void hr_init_message(const char *message, void *m) {
+  if (strcmp(message, "Twist") == 0) geometry_msgs__msg__Twist__init(m);
+  else if (strcmp(message, "Odometry") == 0) nav_msgs__msg__Odometry__init(m);
+  else if (strcmp(message, "Imu") == 0) sensor_msgs__msg__Imu__init(m);
+  else if (strcmp(message, "BatteryState") == 0) sensor_msgs__msg__BatteryState__init(m);
+  else {
+    sensor_msgs__msg__LaserScan__init(m);
+    rosidl_runtime_c__float__Sequence__init(&((sensor_msgs__msg__LaserScan *)m)->ranges, HR_LASER);
+    ((sensor_msgs__msg__LaserScan *)m)->ranges.size = 0;
+  }
+}
+
+static void hr_fini_message(const char *message, void *m) {
+  if (strcmp(message, "Twist") == 0) geometry_msgs__msg__Twist__fini(m);
+  else if (strcmp(message, "Odometry") == 0) nav_msgs__msg__Odometry__fini(m);
+  else if (strcmp(message, "Imu") == 0) sensor_msgs__msg__Imu__fini(m);
+  else if (strcmp(message, "BatteryState") == 0) sensor_msgs__msg__BatteryState__fini(m);
+  else sensor_msgs__msg__LaserScan__fini(m);
+}
+
+/* Un cap (et un roulis, un tangage) en quaternion, et le retour. */
+static void hr_quaternion(geometry_msgs__msg__Quaternion *q, double roulis, double tangage, double cap) {
+  double cr = cos(roulis / 2), sr = sin(roulis / 2), ct = cos(tangage / 2), st = sin(tangage / 2), cc = cos(cap / 2), sc = sin(cap / 2);
+  q->w = cr * ct * cc + sr * st * sc;
+  q->x = sr * ct * cc - cr * st * sc;
+  q->y = cr * st * cc + sr * ct * sc;
+  q->z = cr * ct * sc - sr * st * cc;
+}
+
+static void hr_angles(const geometry_msgs__msg__Quaternion *q, double *roulis, double *tangage, double *cap) {
+  *roulis = atan2(2 * (q->w * q->x + q->y * q->z), 1 - 2 * (q->x * q->x + q->y * q->y));
+  double s = 2 * (q->w * q->y - q->z * q->x);
+  *tangage = fabs(s) >= 1 ? copysign(M_PI / 2, s) : asin(s);
+  *cap = atan2(2 * (q->w * q->z + q->x * q->y), 1 - 2 * (q->y * q->y + q->z * q->z));
+}
+
+static void hr_horodater(builtin_interfaces__msg__Time *t) {
+#ifdef HR_MICRO_ROS
+  if (rmw_uros_epoch_synchronized()) {
+    int64_t ns = rmw_uros_epoch_nanos();
+    t->sec = (int32_t)(ns / 1000000000);
+    t->nanosec = (uint32_t)(ns % 1000000000);
+    return;
+  }
+#endif
+  struct timespec r;
+  clock_gettime(CLOCK_REALTIME, &r);
+  t->sec = (int32_t)r.tv_sec;
+  t->nanosec = (uint32_t)r.tv_nsec;
+}
+
+/* Les champs Humalis (dans l'ordre de leur type, unités de base) → le message ROS 2. */
+static void hr_vers_ros(const char *message, const double *v, const double *liste, size_t n, void *m) {
+  if (strcmp(message, "Twist") == 0) {
+    geometry_msgs__msg__Twist *t = m;
+    t->linear.x = v[0]; t->linear.y = v[1]; t->linear.z = v[2];
+    t->angular.x = v[3]; t->angular.y = v[4]; t->angular.z = v[5];
+  } else if (strcmp(message, "Odometry") == 0) {
+    nav_msgs__msg__Odometry *o = m;
+    hr_horodater(&o->header.stamp);
+    rosidl_runtime_c__String__assign(&o->header.frame_id, "odom");
+    rosidl_runtime_c__String__assign(&o->child_frame_id, "base_link");
+    o->pose.pose.position.x = v[0]; o->pose.pose.position.y = v[1]; o->pose.pose.position.z = v[2];
+    hr_quaternion(&o->pose.pose.orientation, 0, 0, v[3]);
+    o->twist.twist.linear.x = v[4]; o->twist.twist.linear.y = v[5]; o->twist.twist.linear.z = v[6];
+    o->twist.twist.angular.x = v[7]; o->twist.twist.angular.y = v[8]; o->twist.twist.angular.z = v[9];
+  } else if (strcmp(message, "Imu") == 0) {
+    sensor_msgs__msg__Imu *u = m;
+    hr_horodater(&u->header.stamp);
+    rosidl_runtime_c__String__assign(&u->header.frame_id, "imu");
+    u->linear_acceleration.x = v[0]; u->linear_acceleration.y = v[1]; u->linear_acceleration.z = v[2];
+    u->angular_velocity.x = v[3]; u->angular_velocity.y = v[4]; u->angular_velocity.z = v[5];
+    hr_quaternion(&u->orientation, v[6], v[7], v[8]);
+  } else if (strcmp(message, "BatteryState") == 0) {
+    sensor_msgs__msg__BatteryState *b = m;
+    hr_horodater(&b->header.stamp);
+    b->voltage = (float)v[0];
+    b->current = (float)v[1];
+    b->percentage = (float)(v[2] / 100.0);
+    b->present = true;
+  } else {
+    sensor_msgs__msg__LaserScan *l = m;
+    hr_horodater(&l->header.stamp);
+    rosidl_runtime_c__String__assign(&l->header.frame_id, "laser");
+    l->angle_min = (float)v[0]; l->angle_max = (float)v[1]; l->angle_increment = (float)v[2];
+    if (n > HR_LASER) n = HR_LASER;
+    for (size_t k = 0; k < n; k++) l->ranges.data[k] = (float)liste[k];
+    l->ranges.size = n;
+  }
+}
+
+/* Le message ROS 2 → les champs Humalis ; rend le nombre de distances (LaserScan). */
+static size_t hr_depuis_ros(const char *message, const void *m, double *v, double *liste) {
+  if (strcmp(message, "Twist") == 0) {
+    const geometry_msgs__msg__Twist *t = m;
+    v[0] = t->linear.x; v[1] = t->linear.y; v[2] = t->linear.z;
+    v[3] = t->angular.x; v[4] = t->angular.y; v[5] = t->angular.z;
+  } else if (strcmp(message, "Odometry") == 0) {
+    const nav_msgs__msg__Odometry *o = m;
+    double r, t;
+    v[0] = o->pose.pose.position.x; v[1] = o->pose.pose.position.y; v[2] = o->pose.pose.position.z;
+    hr_angles(&o->pose.pose.orientation, &r, &t, &v[3]);
+    v[4] = o->twist.twist.linear.x; v[5] = o->twist.twist.linear.y; v[6] = o->twist.twist.linear.z;
+    v[7] = o->twist.twist.angular.x; v[8] = o->twist.twist.angular.y; v[9] = o->twist.twist.angular.z;
+  } else if (strcmp(message, "Imu") == 0) {
+    const sensor_msgs__msg__Imu *u = m;
+    v[0] = u->linear_acceleration.x; v[1] = u->linear_acceleration.y; v[2] = u->linear_acceleration.z;
+    v[3] = u->angular_velocity.x; v[4] = u->angular_velocity.y; v[5] = u->angular_velocity.z;
+    hr_angles(&u->orientation, &v[6], &v[7], &v[8]);
+  } else if (strcmp(message, "BatteryState") == 0) {
+    const sensor_msgs__msg__BatteryState *b = m;
+    v[0] = b->voltage; v[1] = b->current; v[2] = b->percentage * 100.0;
+  } else {
+    const sensor_msgs__msg__LaserScan *l = m;
+    v[0] = l->angle_min; v[1] = l->angle_max; v[2] = l->angle_increment;
+    size_t n = l->ranges.size < HR_LASER ? l->ranges.size : HR_LASER;
+    for (size_t k = 0; k < n; k++) liste[k] = l->ranges.data[k];
+    return n;
+  }
+  return 0;
+}
+
+static void hr_recu(const void *message, void *contexte) {
+  int r = (int)(intptr_t)contexte;
+  double v[16] = { 0 };
+  static double liste[HR_LASER];
+  size_t n = hr_depuis_ros(hr_ros->ros->recevoirs[r].message, message, v, liste);
+  hc_ros_recevoir(r, v, liste, n);
+}
+
+/* Un service appelé : son bloc tourne dans le fil des événements ; la réponse revient ici. */
+static void hr_service(const void *requete, void *reponse, void *contexte) {
+  (void)requete;
+  (void)reponse;
+  int s = (int)(intptr_t)contexte;
+  pthread_mutex_lock(&hr_attente_verrou);
+  hr_repondu[s] = false;
+  pthread_mutex_unlock(&hr_attente_verrou);
+  hc_ros_appeler(s);
+  pthread_mutex_unlock(&hr_rcl);
+  struct timespec limite;
+  clock_gettime(CLOCK_REALTIME, &limite);
+  limite.tv_sec += 5;
+  pthread_mutex_lock(&hr_attente_verrou);
+  while (!hr_repondu[s]) {
+    if (pthread_cond_timedwait(&hr_attente, &hr_attente_verrou, &limite) == ETIMEDOUT) {
+      hr_reponses[s].success = false;
+      rosidl_runtime_c__String__assign(&hr_reponses[s].message, "le service n'a pas répondu en 5 secondes");
+      break;
+    }
+  }
+  pthread_mutex_unlock(&hr_attente_verrou);
+  pthread_mutex_lock(&hr_rcl);
+}
+
+void hcs_ros_repondre(int service, bool reussi, const char *texte, size_t octets) {
+  char t[600];
+  snprintf(t, sizeof t, "%.*s", (int)octets, texte);
+  pthread_mutex_lock(&hr_attente_verrou);
+  hr_reponses[service].success = reussi;
+  rosidl_runtime_c__String__assign(&hr_reponses[service].message, t);
+  hr_repondu[service] = true;
+  pthread_cond_broadcast(&hr_attente);
+  pthread_mutex_unlock(&hr_attente_verrou);
+}
+
+/* Un paramètre réglé de l'extérieur (ros2 param set) : la variable de la carte prend sa valeur. */
+static bool hr_parametre(const Parameter *ancien, const Parameter *nouveau, void *contexte) {
+  (void)ancien;
+  int noeud = (int)(intptr_t)contexte;
+  if (!nouveau) return false;
+  for (int p = 0; p < hr_ros->ros->nombre_parametres; p++) {
+    const HParametreRos *q = &hr_ros->ros->parametres[p];
+    if (q->noeud != noeud || strcmp(q->nom, nouveau->name.data) != 0) continue;
+    const ParameterValue *v = &nouveau->value;
+    if (v->type == RCLC_PARAMETER_DOUBLE) hc_ros_regler_parametre(p, v->double_value);
+    else if (v->type == RCLC_PARAMETER_INT) hc_ros_regler_parametre(p, (double)v->integer_value);
+    else if (v->type == RCLC_PARAMETER_BOOL) hc_ros_regler_parametre(p, v->bool_value ? 1 : 0);
+    else return false;
+    char t[48];
+    snprintf(t, sizeof t, "%.10g", v->type == RCLC_PARAMETER_DOUBLE ? v->double_value : v->type == RCLC_PARAMETER_INT ? (double)v->integer_value : (double)v->bool_value);
+    char *virgule = strchr(t, '.');
+    if (virgule) *virgule = ',';
+    printf("paramètre %s : %s\n", q->nom, t);
+    fflush(stdout);
+    return true;
+  }
+  return false;
+}
+
+/* Un résultat qu'on ne regarde pas (ce qui est défait l'est au mieux). */
+static void hr_ignorer(rcl_ret_t r) { (void)r; }
+
+/* La raison d'un échec de création (le contexte, un nœud, un sujet…). */
+static char hr_raison[1400];
+static int hr_crees_noeuds, hr_crees_abonnements, hr_crees_editeurs, hr_crees_services;
+static bool hr_crees_parametres[HR_MAX], hr_cree_executeur, hr_cree_support, hr_cree_diagnostics;
+
+#define HR_ESSAYER(appel, quoi) do { if ((appel) != RCL_RET_OK) { snprintf(hr_raison, sizeof hr_raison, "ROS 2 : %s (%s).", quoi, rcl_get_error_string().str); rcl_reset_error(); return false; } } while (0)
+
+/* Défait ce qui a été créé (après un échec, ou quand l'agent micro-ROS est perdu). */
+static void hr_detruire(void) {
+  for (int i = 0; i < hr_crees_abonnements; i++) hr_ignorer(rcl_subscription_fini(&hr_abonnements[i], &hr_noeuds[hr_ros->ros->recevoirs[i].noeud]));
+  for (int i = 0; i < hr_crees_editeurs; i++) hr_ignorer(rcl_publisher_fini(&hr_editeurs[i], &hr_noeuds[hr_ros->ros->publications[i].noeud]));
+  for (int i = 0; i < hr_crees_services; i++) hr_ignorer(rcl_service_fini(&hr_services[i], &hr_noeuds[hr_ros->ros->services[i].noeud]));
+  for (int i = 0; i < HR_MAX; i++) if (hr_crees_parametres[i]) hr_ignorer(rclc_parameter_server_fini(&hr_parametres[i], &hr_noeuds[i]));
+  if (hr_cree_diagnostics) hr_ignorer(rcl_publisher_fini(&hr_diagnostics, &hr_noeuds[0]));
+  if (hr_cree_executeur) hr_ignorer(rclc_executor_fini(&hr_executeur));
+  for (int i = 0; i < hr_crees_noeuds; i++) hr_ignorer(rcl_node_fini(&hr_noeuds[i]));
+  if (hr_cree_support) hr_ignorer(rclc_support_fini(&hr_support));
+  hr_crees_noeuds = hr_crees_abonnements = hr_crees_editeurs = hr_crees_services = 0;
+  for (int i = 0; i < HR_MAX; i++) hr_crees_parametres[i] = false;
+  hr_cree_executeur = hr_cree_support = hr_cree_diagnostics = false;
+  rcl_reset_error();
+}
+
+/* Crée le contexte, les nœuds, les abonnements, les éditeurs, les services, les paramètres et /diagnostics. */
+static bool hr_creer(void) {
+  const HRos *ros = hr_ros->ros;
+  hr_allocateur = rcl_get_default_allocator();
+  HR_ESSAYER(hr_relier(&hr_support, &hr_allocateur), "le contexte ne démarre pas");
+  hr_cree_support = true;
+  size_t poignees = (size_t)(ros->nombre_recevoirs + ros->nombre_services);
+  for (int i = 0; i < ros->nombre_noeuds; i++) {
+    HR_ESSAYER(rclc_node_init_default(&hr_noeuds[i], ros->noeuds[i], "", &hr_support), "un nœud ne démarre pas");
+    hr_crees_noeuds = i + 1;
+    hr_avec_parametres[i] = false;
+    for (int p = 0; p < ros->nombre_parametres; p++) if (ros->parametres[p].noeud == i) hr_avec_parametres[i] = true;
+    if (hr_avec_parametres[i]) poignees += RCLC_EXECUTOR_PARAMETER_SERVER_HANDLES;
+  }
+  HR_ESSAYER(rclc_executor_init(&hr_executeur, &hr_support.context, poignees ? poignees : 1, &hr_allocateur), "l'exécuteur ne démarre pas");
+  hr_cree_executeur = true;
+  for (int r = 0; r < ros->nombre_recevoirs; r++) {
+    const HRecevoirRos *x = &ros->recevoirs[r];
+    hr_init_message(x->message, &hr_recus[r]);
+    HR_ESSAYER(rclc_subscription_init_default(&hr_abonnements[r], &hr_noeuds[x->noeud], hr_type(x->message), x->sujet), "un abonnement ne démarre pas");
+    hr_crees_abonnements = r + 1;
+    HR_ESSAYER(rclc_executor_add_subscription_with_context(&hr_executeur, &hr_abonnements[r], &hr_recus[r], hr_recu, (void *)(intptr_t)r, ON_NEW_DATA), "un abonnement ne s'ajoute pas");
+  }
+  for (int p = 0; p < ros->nombre_publications; p++) {
+    const HPublicationRos *x = &ros->publications[p];
+    HR_ESSAYER(rclc_publisher_init_default(&hr_editeurs[p], &hr_noeuds[x->noeud], hr_type(x->message), x->sujet), "un éditeur ne démarre pas");
+    hr_crees_editeurs = p + 1;
+  }
+  for (int s = 0; s < ros->nombre_services; s++) {
+    std_srvs__srv__Trigger_Request__init(&hr_requetes[s]);
+    std_srvs__srv__Trigger_Response__init(&hr_reponses[s]);
+    HR_ESSAYER(rclc_service_init_default(&hr_services[s], &hr_noeuds[ros->services[s].noeud], ROSIDL_GET_SRV_TYPE_SUPPORT(std_srvs, srv, Trigger), ros->services[s].nom), "un service ne démarre pas");
+    hr_crees_services = s + 1;
+    HR_ESSAYER(rclc_executor_add_service_with_context(&hr_executeur, &hr_services[s], &hr_requetes[s], &hr_reponses[s], hr_service, (void *)(intptr_t)s), "un service ne s'ajoute pas");
+  }
+  /* Les paramètres : déclarés avec la valeur que la variable de la carte a maintenant. */
+  for (int i = 0; i < ros->nombre_noeuds; i++) {
+    if (!hr_avec_parametres[i]) continue;
+    HR_ESSAYER(rclc_parameter_server_init_default(&hr_parametres[i], &hr_noeuds[i]), "les paramètres ne démarrent pas");
+    hr_crees_parametres[i] = true;
+    for (int p = 0; p < ros->nombre_parametres; p++) {
+      const HParametreRos *q = &ros->parametres[p];
+      if (q->noeud != i) continue;
+      if (q->variable->genre == H_BOOLEEN) {
+        HR_ESSAYER(rclc_add_parameter(&hr_parametres[i], q->nom, RCLC_PARAMETER_BOOL), "un paramètre ne se déclare pas");
+        hr_ignorer(rclc_parameter_set_bool(&hr_parametres[i], q->nom, q->variable->v.b));
+      } else {
+        HR_ESSAYER(rclc_add_parameter(&hr_parametres[i], q->nom, RCLC_PARAMETER_DOUBLE), "un paramètre ne se déclare pas");
+        hr_ignorer(rclc_parameter_set_double(&hr_parametres[i], q->nom, q->variable->genre == H_ENTIER ? (double)q->variable->v.e : q->variable->v.n));
+      }
+    }
+    HR_ESSAYER(rclc_executor_add_parameter_server_with_context(&hr_executeur, &hr_parametres[i], hr_parametre, (void *)(intptr_t)i), "les paramètres ne s'ajoutent pas");
+  }
+  /* L'état du robot, sur /diagnostics. */
+  HR_ESSAYER(rclc_publisher_init_default(&hr_diagnostics, &hr_noeuds[0], ROSIDL_GET_MSG_TYPE_SUPPORT(diagnostic_msgs, msg, DiagnosticArray), "/diagnostics"), "/diagnostics ne démarre pas");
+  hr_cree_diagnostics = true;
+  return true;
+}
+
+static void hr_annoncer(void) {
+  printf("Nœuds ROS 2 prêts :");
+  for (int i = 0; i < hr_ros->ros->nombre_noeuds; i++) printf(" %s", hr_ros->ros->noeuds[i]);
+  printf("\n");
+  fflush(stdout);
+}
+
+static void hr_publier_etat(int etat);
+
+/* L'exécuteur : les messages reçus, les services, les paramètres ; l'état sur /diagnostics chaque seconde. Sur une
+ * carte, il attend l'agent micro-ROS, crée les nœuds, et les recrée si l'agent disparaît puis revient. Un seul fil à
+ * la fois parle à rcl (micro-ROS n'est pas sûr entre plusieurs fils). */
+static void *hr_executeur_fil(void *p) {
+  (void)p;
+  int64_t prochain = 0, verification = 0;
+  while (hr_tourne) {
+    if (!hr_pret) {
+      if (!hr_agent_present()) {
+        hcs_dormir(500000);
+        continue;
+      }
+      pthread_mutex_lock(&hr_rcl);
+      bool cree = hr_creer();
+      if (!cree) hr_detruire();
+      pthread_mutex_unlock(&hr_rcl);
+      if (!cree) {
+        fprintf(stderr, "%s Nouvel essai dans une seconde.\n", hr_raison);
+        hcs_dormir(1000000);
+        continue;
+      }
+      hr_pret = true;
+      hr_annoncer();
+    }
+    pthread_mutex_lock(&hr_rcl);
+    hr_ignorer(rclc_executor_spin_some(&hr_executeur, RCL_MS_TO_NS(10)));
+    pthread_mutex_unlock(&hr_rcl);
+    int64_t maintenant = hcs_maintenant();
+    if (maintenant >= prochain) {
+      hr_publier_etat(hc_ros_etat_numero());
+      prochain = maintenant + 1000000;
+    }
+#ifdef HR_MICRO_ROS
+    /* L'agent répond-il encore ? Sinon, les nœuds sont défaits et recréés à son retour. */
+    if (maintenant >= verification) {
+      verification = maintenant + 1000000;
+      pthread_mutex_lock(&hr_rcl);
+      bool present = rmw_uros_ping_agent(100, 3) == RMW_RET_OK;
+      if (!present) {
+        hr_pret = false;
+        rmw_context_t *contexte = rcl_context_get_rmw_context(&hr_support.context);
+        hr_ignorer(rmw_uros_set_context_entity_destroy_session_timeout(contexte, 0));
+        hr_detruire();
+      }
+      pthread_mutex_unlock(&hr_rcl);
+      if (!present) fprintf(stderr, "ROS 2 : l'agent micro-ROS ne répond plus ; la carte attend son retour.\n");
+    }
+#else
+    (void)verification;
+#endif
+  }
+  return NULL;
+}
+
+void hcs_ros_lancer(const HMicrologiciel *m) {
+  hr_ros = m;
+  if (m->ros->nombre_noeuds > HR_MAX || m->ros->nombre_recevoirs > HR_MAX || m->ros->nombre_publications > HR_MAX || m->ros->nombre_services > HR_MAX) hcs_arreter("trop de nœuds, de sujets ou de services (16 au plus de chaque).");
+  pthread_mutexattr_t a;
+  pthread_mutexattr_init(&a);
+  pthread_mutexattr_settype(&a, PTHREAD_MUTEX_RECURSIVE);
+  pthread_mutex_init(&hr_rcl, &a);
+#ifndef HR_MICRO_ROS
+  /* Sur Linux, les nœuds sont prêts avant les tâches ; un échec arrête le programme (le lanceur le dit). */
+  if (!hr_creer()) hcs_arreter(hr_raison);
+  hr_pret = true;
+  hr_annoncer();
+#endif
+  pthread_t fil;
+  pthread_attr_t attributs;
+  pthread_attr_init(&attributs);
+  pthread_attr_setstacksize(&attributs, 16384);
+  pthread_create(&fil, &attributs, hr_executeur_fil, NULL);
+  pthread_attr_destroy(&attributs);
+  pthread_detach(fil);
+}
+
+void hcs_ros_publier(int publication, const double *valeurs, const double *liste, size_t nombre_liste) {
+  if (!hr_pret) return;
+  const HPublicationRos *x = &hr_ros->ros->publications[publication];
+  union {
+    geometry_msgs__msg__Twist twist;
+    nav_msgs__msg__Odometry odometrie;
+    sensor_msgs__msg__Imu imu;
+    sensor_msgs__msg__BatteryState batterie;
+    sensor_msgs__msg__LaserScan laser;
+  } m;
+  hr_init_message(x->message, &m);
+  hr_vers_ros(x->message, valeurs, liste, nombre_liste, &m);
+  pthread_mutex_lock(&hr_rcl);
+  rcl_ret_t r = rcl_publish(&hr_editeurs[publication], &m, NULL);
+  pthread_mutex_unlock(&hr_rcl);
+  if (r != RCL_RET_OK) fprintf(stderr, "ROS 2 : « %s » n'est pas publié sur %s (%s).\n", x->variable, x->sujet, rcl_get_error_string().str);
+  hr_fini_message(x->message, &m);
+}
+
+void hcs_ros_etat(int etat) {
+  hr_publier_etat(etat);
+  printf("état : %s\n", hr_ros->ros->etats[etat]);
+  fflush(stdout);
+}
+
+/* L'état du robot sur /diagnostics : « normal » OK, un état d'urgence ERROR, les autres WARN. */
+static void hr_publier_etat(int etat) {
+  if (!hr_pret) return;
+  const char *nom = hr_ros->ros->etats[etat];
+  diagnostic_msgs__msg__DiagnosticArray d;
+  diagnostic_msgs__msg__DiagnosticArray__init(&d);
+  hr_horodater(&d.header.stamp);
+  diagnostic_msgs__msg__DiagnosticStatus__Sequence__init(&d.status, 1);
+  diagnostic_msgs__msg__DiagnosticStatus *s = &d.status.data[0];
+  s->level = etat == 0 ? diagnostic_msgs__msg__DiagnosticStatus__OK : strstr(nom, "urgence") ? diagnostic_msgs__msg__DiagnosticStatus__ERROR : diagnostic_msgs__msg__DiagnosticStatus__WARN;
+  rosidl_runtime_c__String__assign(&s->name, hr_ros->ros->noeuds[0]);
+  rosidl_runtime_c__String__assign(&s->message, nom);
+  rosidl_runtime_c__String__assign(&s->hardware_id, "humalis");
+  pthread_mutex_lock(&hr_rcl);
+  rcl_ret_t r = rcl_publish(&hr_diagnostics, &d, NULL);
+  pthread_mutex_unlock(&hr_rcl);
+  if (r != RCL_RET_OK) fprintf(stderr, "ROS 2 : l'état n'est pas publié sur /diagnostics (%s).\n", rcl_get_error_string().str);
+  diagnostic_msgs__msg__DiagnosticArray__fini(&d);
+}
+
+/* « arreter les moteurs » sur un ordinateur : un Twist nul sur chaque sujet Twist que les nœuds publient. */
+void hcs_ros_arreter(void) {
+  static const double zero[6] = { 0 };
+  for (int p = 0; p < hr_ros->ros->nombre_publications; p++) {
+    if (strcmp(hr_ros->ros->publications[p].message, "Twist") == 0) hcs_ros_publier(p, zero, NULL, 0);
+  }
+}
+`;
+
 /** carte-ros2.c : la carte Linux d'un micrologiciel Humalis qui a des nœuds ROS 2. */
 export const CARTE_ROS2_C = String.raw`/*
  * carte-ros2.c : la carte Linux (ROS 2 Jazzy, rclc) d'un programme Humalis à nœuds ROS 2 (produit par Humalis).
@@ -27,20 +511,6 @@ export const CARTE_ROS2_C = String.raw`/*
 #include <time.h>
 #include <unistd.h>
 
-#include <rcl/rcl.h>
-#include <rclc/rclc.h>
-#include <rclc/executor.h>
-#include <rclc_parameter/rclc_parameter.h>
-#include <rosidl_runtime_c/string_functions.h>
-#include <rosidl_runtime_c/primitives_sequence_functions.h>
-#include <geometry_msgs/msg/twist.h>
-#include <nav_msgs/msg/odometry.h>
-#include <sensor_msgs/msg/imu.h>
-#include <sensor_msgs/msg/battery_state.h>
-#include <sensor_msgs/msg/laser_scan.h>
-#include <std_srvs/srv/trigger.h>
-#include <diagnostic_msgs/msg/diagnostic_array.h>
-#include <diagnostic_msgs/msg/diagnostic_status.h>
 
 static const HMicrologiciel *hr_m = NULL;
 static int hr_argc = 0;
@@ -316,365 +786,15 @@ void hcs_garder(const char *cle, const void *valeur, size_t n, bool secret) {
   rename(provisoire, chemin);
 }
 
-/* ─── Les nœuds ROS 2 (rclc) ──────────────────────────────────────────── */
+/* ─── Le contexte rclc : DDS directement, avec les arguments de la ligne de commande ── */
 
-#define HR_MAX 16
-#define HR_LASER 2048
+${NOEUDS_RCLC_C}
 
-static rcl_allocator_t hr_allocateur;
-static rclc_support_t hr_support;
-static rcl_node_t hr_noeuds[HR_MAX];
-static rclc_parameter_server_t hr_parametres[HR_MAX];
-static bool hr_avec_parametres[HR_MAX];
-static rclc_executor_t hr_executeur;
-static rcl_subscription_t hr_abonnements[HR_MAX];
-static rcl_publisher_t hr_editeurs[HR_MAX];
-static rcl_service_t hr_services[HR_MAX];
-static rcl_publisher_t hr_diagnostics;
-static pthread_mutex_t hr_rcl;
-
-/* Les messages reçus, et les requêtes et réponses des services. */
-static union {
-  geometry_msgs__msg__Twist twist;
-  nav_msgs__msg__Odometry odometrie;
-  sensor_msgs__msg__Imu imu;
-  sensor_msgs__msg__BatteryState batterie;
-  sensor_msgs__msg__LaserScan laser;
-} hr_recus[HR_MAX];
-static std_srvs__srv__Trigger_Request hr_requetes[HR_MAX];
-static std_srvs__srv__Trigger_Response hr_reponses[HR_MAX];
-
-/* Une réponse de service : le fil des événements la donne, le fil de l'exécuteur l'attend (5 secondes au plus). */
-static pthread_mutex_t hr_attente_verrou = PTHREAD_MUTEX_INITIALIZER;
-static pthread_cond_t hr_attente = PTHREAD_COND_INITIALIZER;
-static bool hr_repondu[HR_MAX];
-
-static const rosidl_message_type_support_t *hr_type(const char *message) {
-  if (strcmp(message, "Twist") == 0) return ROSIDL_GET_MSG_TYPE_SUPPORT(geometry_msgs, msg, Twist);
-  if (strcmp(message, "Odometry") == 0) return ROSIDL_GET_MSG_TYPE_SUPPORT(nav_msgs, msg, Odometry);
-  if (strcmp(message, "Imu") == 0) return ROSIDL_GET_MSG_TYPE_SUPPORT(sensor_msgs, msg, Imu);
-  if (strcmp(message, "BatteryState") == 0) return ROSIDL_GET_MSG_TYPE_SUPPORT(sensor_msgs, msg, BatteryState);
-  return ROSIDL_GET_MSG_TYPE_SUPPORT(sensor_msgs, msg, LaserScan);
+static rcl_ret_t hr_relier(rclc_support_t *support, rcl_allocator_t *allocateur) {
+  return rclc_support_init(support, hr_argc, (const char *const *)hr_argv, allocateur);
 }
 
-static void hr_init_message(const char *message, void *m) {
-  if (strcmp(message, "Twist") == 0) geometry_msgs__msg__Twist__init(m);
-  else if (strcmp(message, "Odometry") == 0) nav_msgs__msg__Odometry__init(m);
-  else if (strcmp(message, "Imu") == 0) sensor_msgs__msg__Imu__init(m);
-  else if (strcmp(message, "BatteryState") == 0) sensor_msgs__msg__BatteryState__init(m);
-  else {
-    sensor_msgs__msg__LaserScan__init(m);
-    rosidl_runtime_c__float__Sequence__init(&((sensor_msgs__msg__LaserScan *)m)->ranges, HR_LASER);
-    ((sensor_msgs__msg__LaserScan *)m)->ranges.size = 0;
-  }
-}
-
-static void hr_fini_message(const char *message, void *m) {
-  if (strcmp(message, "Twist") == 0) geometry_msgs__msg__Twist__fini(m);
-  else if (strcmp(message, "Odometry") == 0) nav_msgs__msg__Odometry__fini(m);
-  else if (strcmp(message, "Imu") == 0) sensor_msgs__msg__Imu__fini(m);
-  else if (strcmp(message, "BatteryState") == 0) sensor_msgs__msg__BatteryState__fini(m);
-  else sensor_msgs__msg__LaserScan__fini(m);
-}
-
-/* Un cap (et un roulis, un tangage) en quaternion, et le retour. */
-static void hr_quaternion(geometry_msgs__msg__Quaternion *q, double roulis, double tangage, double cap) {
-  double cr = cos(roulis / 2), sr = sin(roulis / 2), ct = cos(tangage / 2), st = sin(tangage / 2), cc = cos(cap / 2), sc = sin(cap / 2);
-  q->w = cr * ct * cc + sr * st * sc;
-  q->x = sr * ct * cc - cr * st * sc;
-  q->y = cr * st * cc + sr * ct * sc;
-  q->z = cr * ct * sc - sr * st * cc;
-}
-
-static void hr_angles(const geometry_msgs__msg__Quaternion *q, double *roulis, double *tangage, double *cap) {
-  *roulis = atan2(2 * (q->w * q->x + q->y * q->z), 1 - 2 * (q->x * q->x + q->y * q->y));
-  double s = 2 * (q->w * q->y - q->z * q->x);
-  *tangage = fabs(s) >= 1 ? copysign(M_PI / 2, s) : asin(s);
-  *cap = atan2(2 * (q->w * q->z + q->x * q->y), 1 - 2 * (q->y * q->y + q->z * q->z));
-}
-
-static void hr_horodater(builtin_interfaces__msg__Time *t) {
-  struct timespec r;
-  clock_gettime(CLOCK_REALTIME, &r);
-  t->sec = (int32_t)r.tv_sec;
-  t->nanosec = (uint32_t)r.tv_nsec;
-}
-
-/* Les champs Humalis (dans l'ordre de leur type, unités de base) → le message ROS 2. */
-static void hr_vers_ros(const char *message, const double *v, const double *liste, size_t n, void *m) {
-  if (strcmp(message, "Twist") == 0) {
-    geometry_msgs__msg__Twist *t = m;
-    t->linear.x = v[0]; t->linear.y = v[1]; t->linear.z = v[2];
-    t->angular.x = v[3]; t->angular.y = v[4]; t->angular.z = v[5];
-  } else if (strcmp(message, "Odometry") == 0) {
-    nav_msgs__msg__Odometry *o = m;
-    hr_horodater(&o->header.stamp);
-    rosidl_runtime_c__String__assign(&o->header.frame_id, "odom");
-    rosidl_runtime_c__String__assign(&o->child_frame_id, "base_link");
-    o->pose.pose.position.x = v[0]; o->pose.pose.position.y = v[1]; o->pose.pose.position.z = v[2];
-    hr_quaternion(&o->pose.pose.orientation, 0, 0, v[3]);
-    o->twist.twist.linear.x = v[4]; o->twist.twist.linear.y = v[5]; o->twist.twist.linear.z = v[6];
-    o->twist.twist.angular.x = v[7]; o->twist.twist.angular.y = v[8]; o->twist.twist.angular.z = v[9];
-  } else if (strcmp(message, "Imu") == 0) {
-    sensor_msgs__msg__Imu *u = m;
-    hr_horodater(&u->header.stamp);
-    rosidl_runtime_c__String__assign(&u->header.frame_id, "imu");
-    u->linear_acceleration.x = v[0]; u->linear_acceleration.y = v[1]; u->linear_acceleration.z = v[2];
-    u->angular_velocity.x = v[3]; u->angular_velocity.y = v[4]; u->angular_velocity.z = v[5];
-    hr_quaternion(&u->orientation, v[6], v[7], v[8]);
-  } else if (strcmp(message, "BatteryState") == 0) {
-    sensor_msgs__msg__BatteryState *b = m;
-    hr_horodater(&b->header.stamp);
-    b->voltage = (float)v[0];
-    b->current = (float)v[1];
-    b->percentage = (float)(v[2] / 100.0);
-    b->present = true;
-  } else {
-    sensor_msgs__msg__LaserScan *l = m;
-    hr_horodater(&l->header.stamp);
-    rosidl_runtime_c__String__assign(&l->header.frame_id, "laser");
-    l->angle_min = (float)v[0]; l->angle_max = (float)v[1]; l->angle_increment = (float)v[2];
-    if (n > HR_LASER) n = HR_LASER;
-    for (size_t k = 0; k < n; k++) l->ranges.data[k] = (float)liste[k];
-    l->ranges.size = n;
-  }
-}
-
-/* Le message ROS 2 → les champs Humalis ; rend le nombre de distances (LaserScan). */
-static size_t hr_depuis_ros(const char *message, const void *m, double *v, double *liste) {
-  if (strcmp(message, "Twist") == 0) {
-    const geometry_msgs__msg__Twist *t = m;
-    v[0] = t->linear.x; v[1] = t->linear.y; v[2] = t->linear.z;
-    v[3] = t->angular.x; v[4] = t->angular.y; v[5] = t->angular.z;
-  } else if (strcmp(message, "Odometry") == 0) {
-    const nav_msgs__msg__Odometry *o = m;
-    double r, t;
-    v[0] = o->pose.pose.position.x; v[1] = o->pose.pose.position.y; v[2] = o->pose.pose.position.z;
-    hr_angles(&o->pose.pose.orientation, &r, &t, &v[3]);
-    v[4] = o->twist.twist.linear.x; v[5] = o->twist.twist.linear.y; v[6] = o->twist.twist.linear.z;
-    v[7] = o->twist.twist.angular.x; v[8] = o->twist.twist.angular.y; v[9] = o->twist.twist.angular.z;
-  } else if (strcmp(message, "Imu") == 0) {
-    const sensor_msgs__msg__Imu *u = m;
-    v[0] = u->linear_acceleration.x; v[1] = u->linear_acceleration.y; v[2] = u->linear_acceleration.z;
-    v[3] = u->angular_velocity.x; v[4] = u->angular_velocity.y; v[5] = u->angular_velocity.z;
-    hr_angles(&u->orientation, &v[6], &v[7], &v[8]);
-  } else if (strcmp(message, "BatteryState") == 0) {
-    const sensor_msgs__msg__BatteryState *b = m;
-    v[0] = b->voltage; v[1] = b->current; v[2] = b->percentage * 100.0;
-  } else {
-    const sensor_msgs__msg__LaserScan *l = m;
-    v[0] = l->angle_min; v[1] = l->angle_max; v[2] = l->angle_increment;
-    size_t n = l->ranges.size < HR_LASER ? l->ranges.size : HR_LASER;
-    for (size_t k = 0; k < n; k++) liste[k] = l->ranges.data[k];
-    return n;
-  }
-  return 0;
-}
-
-static void hr_recu(const void *message, void *contexte) {
-  int r = (int)(intptr_t)contexte;
-  double v[16] = { 0 };
-  static double liste[HR_LASER];
-  size_t n = hr_depuis_ros(hr_m->ros->recevoirs[r].message, message, v, liste);
-  hc_ros_recevoir(r, v, liste, n);
-}
-
-/* Un service appelé : son bloc tourne dans le fil des événements ; la réponse revient ici. */
-static void hr_service(const void *requete, void *reponse, void *contexte) {
-  (void)requete;
-  (void)reponse;
-  int s = (int)(intptr_t)contexte;
-  pthread_mutex_lock(&hr_attente_verrou);
-  hr_repondu[s] = false;
-  pthread_mutex_unlock(&hr_attente_verrou);
-  hc_ros_appeler(s);
-  struct timespec limite;
-  clock_gettime(CLOCK_REALTIME, &limite);
-  limite.tv_sec += 5;
-  pthread_mutex_lock(&hr_attente_verrou);
-  while (!hr_repondu[s]) {
-    if (pthread_cond_timedwait(&hr_attente, &hr_attente_verrou, &limite) == ETIMEDOUT) {
-      hr_reponses[s].success = false;
-      rosidl_runtime_c__String__assign(&hr_reponses[s].message, "le service n'a pas répondu en 5 secondes");
-      break;
-    }
-  }
-  pthread_mutex_unlock(&hr_attente_verrou);
-}
-
-void hcs_ros_repondre(int service, bool reussi, const char *texte, size_t octets) {
-  char t[600];
-  snprintf(t, sizeof t, "%.*s", (int)octets, texte);
-  pthread_mutex_lock(&hr_attente_verrou);
-  hr_reponses[service].success = reussi;
-  rosidl_runtime_c__String__assign(&hr_reponses[service].message, t);
-  hr_repondu[service] = true;
-  pthread_cond_broadcast(&hr_attente);
-  pthread_mutex_unlock(&hr_attente_verrou);
-}
-
-/* Un paramètre réglé de l'extérieur (ros2 param set) : la variable de la carte prend sa valeur. */
-static bool hr_parametre(const Parameter *ancien, const Parameter *nouveau, void *contexte) {
-  (void)ancien;
-  int noeud = (int)(intptr_t)contexte;
-  if (!nouveau) return false;
-  for (int p = 0; p < hr_m->ros->nombre_parametres; p++) {
-    const HParametreRos *q = &hr_m->ros->parametres[p];
-    if (q->noeud != noeud || strcmp(q->nom, nouveau->name.data) != 0) continue;
-    const ParameterValue *v = &nouveau->value;
-    if (v->type == RCLC_PARAMETER_DOUBLE) hc_ros_regler_parametre(p, v->double_value);
-    else if (v->type == RCLC_PARAMETER_INT) hc_ros_regler_parametre(p, (double)v->integer_value);
-    else if (v->type == RCLC_PARAMETER_BOOL) hc_ros_regler_parametre(p, v->bool_value ? 1 : 0);
-    else return false;
-    char t[48];
-    snprintf(t, sizeof t, "%.10g", v->type == RCLC_PARAMETER_DOUBLE ? v->double_value : v->type == RCLC_PARAMETER_INT ? (double)v->integer_value : (double)v->bool_value);
-    char *virgule = strchr(t, '.');
-    if (virgule) *virgule = ',';
-    printf("paramètre %s : %s\n", q->nom, t);
-    fflush(stdout);
-    return true;
-  }
-  return false;
-}
-
-static void hr_verifier(rcl_ret_t r, const char *quoi) {
-  if (r != RCL_RET_OK) {
-    char t[1400];
-    snprintf(t, sizeof t, "ROS 2 : %s (%s).", quoi, rcl_get_error_string().str);
-    hcs_arreter(t);
-  }
-}
-
-static volatile bool hr_tourne = true;
-
-static void hr_publier_etat(int etat);
-
-/* L'exécuteur : les messages reçus, les services, les paramètres ; et l'état sur /diagnostics chaque seconde. */
-static void *hr_executeur_fil(void *p) {
-  (void)p;
-  int64_t prochain = 0;
-  while (hr_tourne) {
-    rclc_executor_spin_some(&hr_executeur, RCL_MS_TO_NS(10));
-    if (hcs_maintenant() >= prochain) {
-      hr_publier_etat(hc_ros_etat_numero());
-      prochain = hcs_maintenant() + 1000000;
-    }
-  }
-  return NULL;
-}
-
-void hcs_ros_lancer(const HMicrologiciel *m) {
-  const HRos *ros = m->ros;
-  pthread_mutexattr_t a;
-  pthread_mutexattr_init(&a);
-  pthread_mutexattr_settype(&a, PTHREAD_MUTEX_RECURSIVE);
-  pthread_mutex_init(&hr_rcl, &a);
-  hr_allocateur = rcl_get_default_allocator();
-  hr_verifier(rclc_support_init(&hr_support, hr_argc, (const char *const *)hr_argv, &hr_allocateur), "le contexte ne démarre pas");
-  if (ros->nombre_noeuds > HR_MAX || ros->nombre_recevoirs > HR_MAX || ros->nombre_publications > HR_MAX || ros->nombre_services > HR_MAX) hcs_arreter("trop de nœuds, de sujets ou de services (16 au plus de chaque).");
-  size_t poignees = (size_t)(ros->nombre_recevoirs + ros->nombre_services);
-  for (int i = 0; i < ros->nombre_noeuds; i++) {
-    hr_verifier(rclc_node_init_default(&hr_noeuds[i], ros->noeuds[i], "", &hr_support), "un nœud ne démarre pas");
-    for (int p = 0; p < ros->nombre_parametres; p++) {
-      if (ros->parametres[p].noeud == i) hr_avec_parametres[i] = true;
-    }
-    if (hr_avec_parametres[i]) poignees += RCLC_EXECUTOR_PARAMETER_SERVER_HANDLES;
-  }
-  hr_verifier(rclc_executor_init(&hr_executeur, &hr_support.context, poignees ? poignees : 1, &hr_allocateur), "l'exécuteur ne démarre pas");
-  for (int r = 0; r < ros->nombre_recevoirs; r++) {
-    const HRecevoirRos *x = &ros->recevoirs[r];
-    hr_init_message(x->message, &hr_recus[r]);
-    hr_verifier(rclc_subscription_init_default(&hr_abonnements[r], &hr_noeuds[x->noeud], hr_type(x->message), x->sujet), "un abonnement ne démarre pas");
-    hr_verifier(rclc_executor_add_subscription_with_context(&hr_executeur, &hr_abonnements[r], &hr_recus[r], hr_recu, (void *)(intptr_t)r, ON_NEW_DATA), "un abonnement ne s'ajoute pas");
-  }
-  for (int p = 0; p < ros->nombre_publications; p++) {
-    const HPublicationRos *x = &ros->publications[p];
-    hr_verifier(rclc_publisher_init_default(&hr_editeurs[p], &hr_noeuds[x->noeud], hr_type(x->message), x->sujet), "un éditeur ne démarre pas");
-  }
-  for (int s = 0; s < ros->nombre_services; s++) {
-    std_srvs__srv__Trigger_Request__init(&hr_requetes[s]);
-    std_srvs__srv__Trigger_Response__init(&hr_reponses[s]);
-    hr_verifier(rclc_service_init_default(&hr_services[s], &hr_noeuds[ros->services[s].noeud], ROSIDL_GET_SRV_TYPE_SUPPORT(std_srvs, srv, Trigger), ros->services[s].nom), "un service ne démarre pas");
-    hr_verifier(rclc_executor_add_service_with_context(&hr_executeur, &hr_services[s], &hr_requetes[s], &hr_reponses[s], hr_service, (void *)(intptr_t)s), "un service ne s'ajoute pas");
-  }
-  /* Les paramètres : déclarés avec la valeur de départ écrite dans le fichier. */
-  for (int i = 0; i < ros->nombre_noeuds; i++) {
-    if (!hr_avec_parametres[i]) continue;
-    hr_verifier(rclc_parameter_server_init_default(&hr_parametres[i], &hr_noeuds[i]), "les paramètres ne démarrent pas");
-    for (int p = 0; p < ros->nombre_parametres; p++) {
-      const HParametreRos *q = &ros->parametres[p];
-      if (q->noeud != i) continue;
-      if (q->variable->genre == H_BOOLEEN) {
-        hr_verifier(rclc_add_parameter(&hr_parametres[i], q->nom, RCLC_PARAMETER_BOOL), "un paramètre ne se déclare pas");
-        rclc_parameter_set_bool(&hr_parametres[i], q->nom, q->variable->v.b);
-      } else {
-        hr_verifier(rclc_add_parameter(&hr_parametres[i], q->nom, RCLC_PARAMETER_DOUBLE), "un paramètre ne se déclare pas");
-        rclc_parameter_set_double(&hr_parametres[i], q->nom, q->variable->genre == H_ENTIER ? (double)q->variable->v.e : q->variable->v.n);
-      }
-    }
-    hr_verifier(rclc_executor_add_parameter_server_with_context(&hr_executeur, &hr_parametres[i], hr_parametre, (void *)(intptr_t)i), "les paramètres ne s'ajoutent pas");
-  }
-  /* L'état du robot, publié sur /diagnostics à chaque changement (et au départ). */
-  hr_verifier(rclc_publisher_init_default(&hr_diagnostics, &hr_noeuds[0], ROSIDL_GET_MSG_TYPE_SUPPORT(diagnostic_msgs, msg, DiagnosticArray), "/diagnostics"), "/diagnostics ne démarre pas");
-  pthread_t fil;
-  pthread_create(&fil, NULL, hr_executeur_fil, NULL);
-  pthread_detach(fil);
-  printf("Nœuds ROS 2 prêts :");
-  for (int i = 0; i < ros->nombre_noeuds; i++) printf(" %s", ros->noeuds[i]);
-  printf("\n");
-  fflush(stdout);
-}
-
-void hcs_ros_publier(int publication, const double *valeurs, const double *liste, size_t nombre_liste) {
-  const HPublicationRos *x = &hr_m->ros->publications[publication];
-  union {
-    geometry_msgs__msg__Twist twist;
-    nav_msgs__msg__Odometry odometrie;
-    sensor_msgs__msg__Imu imu;
-    sensor_msgs__msg__BatteryState batterie;
-    sensor_msgs__msg__LaserScan laser;
-  } m;
-  hr_init_message(x->message, &m);
-  hr_vers_ros(x->message, valeurs, liste, nombre_liste, &m);
-  pthread_mutex_lock(&hr_rcl);
-  rcl_ret_t r = rcl_publish(&hr_editeurs[publication], &m, NULL);
-  pthread_mutex_unlock(&hr_rcl);
-  if (r != RCL_RET_OK) fprintf(stderr, "ROS 2 : « %s » n'est pas publié sur %s (%s).\n", x->variable, x->sujet, rcl_get_error_string().str);
-  hr_fini_message(x->message, &m);
-}
-
-void hcs_ros_etat(int etat) {
-  hr_publier_etat(etat);
-  printf("état : %s\n", hr_m->ros->etats[etat]);
-  fflush(stdout);
-}
-
-/* L'état du robot sur /diagnostics : « normal » OK, un état d'urgence ERROR, les autres WARN. */
-static void hr_publier_etat(int etat) {
-  const char *nom = hr_m->ros->etats[etat];
-  diagnostic_msgs__msg__DiagnosticArray d;
-  diagnostic_msgs__msg__DiagnosticArray__init(&d);
-  hr_horodater(&d.header.stamp);
-  diagnostic_msgs__msg__DiagnosticStatus__Sequence__init(&d.status, 1);
-  diagnostic_msgs__msg__DiagnosticStatus *s = &d.status.data[0];
-  s->level = etat == 0 ? diagnostic_msgs__msg__DiagnosticStatus__OK : strstr(nom, "urgence") ? diagnostic_msgs__msg__DiagnosticStatus__ERROR : diagnostic_msgs__msg__DiagnosticStatus__WARN;
-  rosidl_runtime_c__String__assign(&s->name, hr_m->ros->noeuds[0]);
-  rosidl_runtime_c__String__assign(&s->message, nom);
-  rosidl_runtime_c__String__assign(&s->hardware_id, "humalis");
-  pthread_mutex_lock(&hr_rcl);
-  rcl_ret_t r = rcl_publish(&hr_diagnostics, &d, NULL);
-  pthread_mutex_unlock(&hr_rcl);
-  if (r != RCL_RET_OK) fprintf(stderr, "ROS 2 : l'état n'est pas publié sur /diagnostics (%s).\n", rcl_get_error_string().str);
-  diagnostic_msgs__msg__DiagnosticArray__fini(&d);
-}
-
-/* « arreter les moteurs » sur un ordinateur : un Twist nul sur chaque sujet Twist que les nœuds publient. */
-void hcs_ros_arreter(void) {
-  static const double zero[6] = { 0 };
-  for (int p = 0; p < hr_m->ros->nombre_publications; p++) {
-    if (strcmp(hr_m->ros->publications[p].message, "Twist") == 0) hcs_ros_publier(p, zero, NULL, 0);
-  }
-}
+static bool hr_agent_present(void) { return true; }
 
 /* ─── Le départ ───────────────────────────────────────────────────────── */
 

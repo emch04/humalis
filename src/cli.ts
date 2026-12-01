@@ -992,7 +992,8 @@ function compileCarte(application: Application, chemin: string, sortie: string, 
     return 1;
   }
   const nom = basename(chemin).replace(/\.humalis$/, '');
-  const fichiers = genererMicrologiciel(application, { nom, source: basename(chemin), simulee });
+  // HUMALIS_MICRO_ROS : une copie locale de micro-ROS (construite une fois), au lieu de celle du registre d'Espressif.
+  const fichiers = genererMicrologiciel(application, { nom, source: basename(chemin), simulee, ...(process.env.HUMALIS_MICRO_ROS ? { microRos: process.env.HUMALIS_MICRO_ROS } : {}) });
   ecrire(sortie, fichiers);
   if (aBlanc) return 0;
   const carte = carteNommee(application.micrologiciel.carte)!;

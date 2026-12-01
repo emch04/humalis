@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import { spawnSync } from 'node:child_process';
-import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { compiler } from '../src/compilateur.js';
 import { genererMicrologiciel, verifierPourCarte } from '../src/cibles/carte/projet.js';
@@ -248,10 +248,18 @@ describe('la cible ros2', { timeout: 60_000 }, () => {
     expect(f.get('src/programme.c')).toContain('"geometry_msgs/msg/Twist", "/cmd_vel"');
   });
 
-  it('les nœuds d’une ESP32 attendent micro-ROS : refusés pour la carte, permis sur la carte simulée', () => {
+  it('les nœuds d’une ESP32 passent par micro-ROS (UART0) : le projet le déclare, une broche de l’UART0 est refusée', () => {
     const r = compiler(programme(...BASE));
-    expect(verifierPourCarte(r.application!, 'm.humalis', false)[0]?.message).toContain('passent par micro-ROS');
-    expect(verifierPourCarte(r.application!, 'm.humalis', true)).toEqual([]);
+    expect(verifierPourCarte(r.application!, 'm.humalis', false)).toEqual([]);
+    const f = genererMicrologiciel(r.application!, { nom: 'base', source: 'm.humalis', simulee: false, microRos: '/chemin/vers/micro_ros_espidf_component' });
+    expect(f.get('main/idf_component.yml')).toContain('micro-ros/micro_ros_espidf_component:\n    version: "^24"\n    override_path: "/chemin/vers/micro_ros_espidf_component"');
+    expect(f.get('main/CMakeLists.txt')).toContain('HC_AVEC_ROS=1');
+    expect(f.get('sdkconfig.defaults')).toContain('CONFIG_MICRO_ROS_ESP_UART_TRANSPORT=y');
+    expect(f.get('sdkconfig.defaults')).toContain('CONFIG_ESP_CONSOLE_USB_SERIAL_JTAG=y');
+    expect(f.get('LISEZMOI.md')).toContain('micro_ros_agent serial');
+    const pris = compiler(programme(...BASE.slice(0, 3), '>codeur sur la broche 44 en entree', ...BASE.slice(3)));
+    expect(verifierPourCarte(pris.application!, 'm.humalis', false)[0]?.message).toContain('« codeur » prend la broche 44');
+    expect(verifierPourCarte(pris.application!, 'm.humalis', true)).toEqual([]);
   });
 
   it.skipIf(!ccPresent)('un fichier de nœuds seul tourne aussi sur la carte simulée', () => {
@@ -365,4 +373,23 @@ describe.skipIf(!ccPresent)('le robot à deux roues, sur la carte simulée', { t
     const f = genererMicrologiciel(r.application!, { nom: 'cerveau', source: 'cerveau.humalis', simulee: false });
     expect(f.get('src/programme.c')).toContain('"sensor_msgs/msg/LaserScan", "/scan"');
   });
+});
+
+// Les nœuds d'une ESP32-S3 par micro-ROS : le projet ESP-IDF se construit (avec une copie de micro-ROS sur la machine).
+describe('les nœuds ROS 2 sur l’ESP32-S3 (micro-ROS)', () => {
+  const idf = process.env.HUMALIS_ESP_IDF || process.env.IDF_PATH;
+  const microRos = process.env.HUMALIS_MICRO_ROS;
+  it.skipIf(!idf || !microRos || !existsSync(join(idf ?? '', 'tools', 'idf.py')))('la base mobile du robot se compile pour l’ESP32-S3', () => {
+    const r = compiler(exemple('base-mobile.humalis'));
+    expect(verifierPourCarte(r.application!, 'base-mobile.humalis', false)).toEqual([]);
+    const dossier = mkdtempSync(join(racine, 'idf-ros-'));
+    for (const [chemin, contenu] of genererMicrologiciel(r.application!, { nom: 'base_mobile', source: 'base-mobile.humalis', simulee: false, microRos })) {
+      mkdirSync(join(dossier, chemin, '..'), { recursive: true });
+      writeFileSync(join(dossier, chemin), contenu);
+    }
+    const script = `. "${idf}/export.sh" >/dev/null 2>&1 && idf.py set-target esp32s3 >/dev/null && idf.py build`;
+    const fini = spawnSync('bash', ['-c', script], { cwd: dossier, encoding: 'utf8', timeout: 1_800_000, env: { ...process.env, IDF_TOOLS_PATH: process.env.IDF_TOOLS_PATH || '/Volumes/MacSSD/outils/espressif' } });
+    expect(fini.status, fini.stdout.slice(-5000) + fini.stderr.slice(-3000)).toBe(0);
+    expect(existsSync(join(dossier, 'build', 'base-mobile.bin'))).toBe(true);
+  }, 1_800_000);
 });
