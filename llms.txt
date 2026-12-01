@@ -9,10 +9,10 @@ Les listes de mots ci-dessous disent ce que le langage reconnaît, pas comment l
 - Une page commence par `page "nom" :`. Son contenu est indenté de 4 espaces ; chaque bloc ajoute 4 espaces.
 - Les éléments d’écran pris en charge : titre, texte, image, bouton, lien, champ, formulaire, section, bloc, ligne, colonne, grille, liste numérotée, sous-titre, liste, tableau, fenêtre, vidéo, menu, icône, badge, avatar, progression, chargement, étoiles, compteur, code QR, vue web, onglets, onglet, déroulant, accordéon, carrousel, fil d’Ariane, audio, fichier, carte, marqueur, graphique, série, sélecteur. Leur texte s’écrit entre guillemets.
 - Déclare une valeur avec `variable nom = valeur` ; une condition commence par `si ... :`.
-- Les événements pris en charge : quand client part, quand, utilisateur, clique, sur, survole, charge, soumis, ecrit, arrête d’écrire, glisse, appuie, arrive en bas de, change d’adresse, l’ordre de … change, appel. Écris l’événement sous l’élément visé, puis l’action dans son bloc.
-- Les actions prises en charge : retirer la cle, lancer tache, recevoir depuis, lire le fichier, ecrire, quitter avec le code, attendre, creer le dossier, supprimer le fichier, lancer la commande, ecouter en tcp, ecouter en udp, se connecter en tcp, se connecter en websocket, envoyer a connexion, recevoir de, fermer, envoyer en udp, repondre, arreter d'ecouter, envoyer au client, refuser, afficher, erreur, montrer, cacher, changer, rediriger, ajouter, retirer, envoyer, requête, signaler, vider cache, connecter, déconnecter, supprimer mon compte avec …, créer mon compte avec … et …, confirmer mon adresse, connecter avec apple, connecter avec google, inviter … comme admin, demander un lien de mot de passe pour …, choisir le mot de passe avec …, csv, télécharger bon, recharger, charger la suite de, vider champ, basculer thème, continuer vers, revenir, requête, enregistrer, recadrer, réussite, avertissement, pendant, disparaître, action, après, toutes, noter, copier, partager, confirmer, faire, refuser, notification, document, verifier, hors, position, mises à jour depuis, liens, profonds, apple, ios, macos, android, windows, montre, tele, application, site, reglages, recherche, glissant, actualiser, tirant, options, etat, outils, groupe, table, domaine, arriere, plan, scanner, vibrer, identité, signature, paquet, swift, produit, activer, ia, payer, rôle, cle, acces, double, authentification, locale, chiffree, synchronisee, on, widget, activite, raccourcis, commande, vocale, dire, lancer, demarrage, discret, systeme, tuile, mini, voiture, clic, droit, fichiers, clavier, touche, partage, ouvre, boutons, commencer, terminer, barre, minutes, mettre, jour, discussion, ouvrir, salle, réunion, rejoindre, quitter, exclure, appeler, décrocher, raccrocher.
+- Les événements pris en charge : quand client part, quand, utilisateur, clique, sur, survole, charge, soumis, ecrit, arrête d’écrire, glisse, appuie, arrive en bas de, change d’adresse, l’ordre de … change, appel, dépasse, elle. Écris l’événement sous l’élément visé, puis l’action dans son bloc.
+- Les actions prises en charge : retirer la cle, lancer tache, recevoir depuis, lire le fichier, ecrire, quitter avec le code, attendre, creer le dossier, supprimer le fichier, lancer la commande, ecouter en tcp, ecouter en udp, se connecter en tcp, se connecter en websocket, envoyer a connexion, recevoir de, fermer, envoyer en udp, repondre, arreter d'ecouter, envoyer au client, refuser, afficher, erreur, montrer, cacher, changer, rediriger, ajouter, retirer, envoyer, requête, signaler, vider cache, connecter, déconnecter, supprimer mon compte avec …, créer mon compte avec … et …, confirmer mon adresse, connecter avec apple, connecter avec google, inviter … comme admin, demander un lien de mot de passe pour …, choisir le mot de passe avec …, csv, télécharger bon, recharger, charger la suite de, vider champ, basculer thème, continuer vers, revenir, requête, enregistrer, recadrer, réussite, avertissement, pendant, disparaître, action, après, toutes, noter, copier, partager, confirmer, faire, refuser, notification, document, verifier, hors, position, mises à jour depuis, liens, profonds, apple, ios, macos, android, windows, montre, tele, application, site, reglages, recherche, glissant, actualiser, tirant, options, etat, outils, groupe, table, domaine, arriere, plan, scanner, vibrer, identité, signature, paquet, swift, produit, activer, ia, payer, rôle, cle, acces, double, authentification, locale, chiffree, synchronisee, on, widget, activite, raccourcis, commande, vocale, dire, lancer, demarrage, discret, systeme, tuile, mini, voiture, clic, droit, fichiers, clavier, touche, partage, ouvre, boutons, commencer, terminer, barre, minutes, mettre, jour, discussion, ouvrir, salle, réunion, rejoindre, quitter, exclure, appeler, décrocher, raccrocher, allumer, éteindre, basculer, régler.
 - Les mots de liaison (ignorés dans une phrase mais interdits comme nom de variable) : le, la, les, un, une, des, de, du, à, au, aux, se, l', d', s', n', c', j', m', t'.
-- Les options d’un élément (après « avec », séparées par « et ») : et, minimum, maximum, avec, nom, partagée, mémorisée, secret, sans traduction, repliable, vertical, en cascade, indice, obligatoire, ancre, nouvel onglet, désactivé, accepte, latitude, longitude, zoom, tuiles, attribution, adresse, étiquette, étiquettes, valeur, public, message, annonce, raccourci, oui, h, jours, heures, regroupe, compte, rôles, seuls, peuvent, direct, déplacement, pièces, jointes, animée, en.
+- Les options d’un élément (après « avec », séparées par « et ») : et, minimum, maximum, avec, nom, partagée, mémorisée, secret, sans traduction, repliable, vertical, en cascade, indice, obligatoire, ancre, nouvel onglet, désactivé, accepte, latitude, longitude, zoom, tuiles, attribution, adresse, étiquette, étiquettes, valeur, public, message, annonce, raccourci, oui, h, jours, heures, regroupe, compte, rôles, seuls, peuvent, direct, déplacement, pièces, jointes, animée, broche, sortie, entrée, tirée, modulation, analogique, priorité, mémoire, en.
 - Les droits d’une route du serveur : peut, lire, créer, modifier, supprimer, connecté, admin, seul, tout, monde, remplacement, auteur.
 
 ## Pièges fréquents
@@ -1520,6 +1520,75 @@ serveur "boutique" :
 - HUM-1002 « tous » ou « connecte » avec des rôles : s'écrivent seuls
 - HUM-1003 Un websocket sans événement : n'a aucun événement
 - HUM-1004 Profiler un fichier sans programme : « humalis profiler » mesure un programme
+- HUM-1048 Un mot oublié dans une phrase de la carte : il manque « sur »
+- HUM-1049 Les deux-points d'un bloc de la carte : il manque les deux-points à la fin de la ligne
+- HUM-1050 Un nombre attendu : le numéro de la broche est un nombre
+- HUM-1051 Deux chiens de garde : un seul chien de garde par micrologiciel
+- HUM-1052 Un chien de garde sans durée : le chien de garde attend sa durée
+- HUM-0883 Deux blocs « micrologiciel » : un fichier n'a qu'un bloc « micrologiciel »
+- HUM-1053 Deux blocs « branchements » : un seul bloc « branchements » par fichier
+- HUM-1054 Les branchements après une tâche : s'écrit en haut du fichier, avant les tâches
+- HUM-1055 Deux broches du même nom : est déjà branché plus haut
+- HUM-1056 Des branchements vides : « branchements » attend au moins une broche
+- HUM-1057 Une broche sans nom : commence par le nom de la broche
+- HUM-1058 Un numéro de broche à virgule : le numéro d'une broche est un nombre entier
+- HUM-1059 Un mode de broche inconnu : une broche est « en sortie », « en entree », « en modulation » ou « en analogique »
+- HUM-1060 Une modulation sans fréquence : une modulation a sa fréquence
+- HUM-1061 Une fréquence qui n'est pas un nombre : la fréquence s'écrit avec son unité
+- HUM-1062 Une sortie tirée : « tiree vers … » s'écrit pour une entrée
+- HUM-1063 Un tirage dans un sens inconnu : une entrée est tirée « vers le haut » ou « vers le bas »
+- HUM-1064 Des bornes sur une broche qui n'est pas en modulation : borne le rapport d'une modulation
+- HUM-1065 Des bornes sans pourcent : les bornes d'une modulation sont en pourcents
+- HUM-1066 Des bornes à l'envers : les bornes d'une modulation vont de 0 à 100 %
+- HUM-1067 Un réglage de broche inconnu : après la virgule : « tiree vers le haut »
+- HUM-1068 Un mot de trop après une broche : est de trop sur cette ligne : led sur la broche 2 en sortie
+- HUM-1069 Des réglages de tâche sans virgule : les réglages d'une tâche sont séparés par des virgules
+- HUM-1070 Une priorité inconnue : la priorité est « haute », « normale » ou « basse »
+- HUM-1071 Un réglage de tâche inconnu : une tâche se règle par « toutes les … »
+- HUM-1072 Deux « si elle depasse » : une tâche n'a qu'un « si elle depasse »
+- HUM-1073 Une broche qui n'est pas branchée : n'est pas une broche nommée dans « branchements : »
+- HUM-1074 « regler » sans rapport : « regler » attend le rapport, en pourcents
+- HUM-1075 Une liste bornée à zéro : la borne d'une liste est un nombre entier, au moins 1
+- HUM-1076 Une durée sans unité de temps : est une durée écrite avec son unité
+- HUM-1077 La tension d'une broche qui n'est pas analogique : lit une broche en analogique
+- HUM-1078 « est appuye » sur une sortie : est appuye » lit une entrée
+- HUM-1079 Le niveau d'une broche analogique ou en modulation : lit une broche tout-ou-rien
+- HUM-1080 Allumer une broche qui n'est pas une sortie : est une entrée ; on lit son état
+- HUM-1081 Régler une broche qui n'est pas en modulation : est pour une broche en modulation
+- HUM-1082 Un rapport qui n'est pas en pourcents : attend un rapport en pourcents
+- HUM-1083 Un rapport hors des bornes : se règle entre 0 et 80 %
+- HUM-1084 Une variable de la carte qui n'est pas simple : une variable de la carte est un nombre, un booléen, un canal ou une liste bornée
+- HUM-1085 Des branchements sans micrologiciel : vont avec un bloc « micrologiciel pour "esp32-s3" : »
+- HUM-1086 Un programme et un micrologiciel : un fichier est un programme ou un micrologiciel, pas les deux
+- HUM-1087 Une page dans un micrologiciel : un micrologiciel n'a pas de page
+- HUM-1088 Un serveur dans un micrologiciel : un micrologiciel n'a pas de bloc « serveur »
+- HUM-1089 Une carte inconnue : n'est pas encore connue ; cartes connues
+- HUM-1090 Une broche branchée deux fois : est déjà prise par « led »
+- HUM-1091 Une broche réservée : ne se branche pas : elle sert à la mémoire flash
+- HUM-1092 Une broche qui n'existe pas : n'existe pas sur l'ESP32-S3
+- HUM-1093 Une broche en entrée seulement : est en entrée seulement
+- HUM-1094 Une broche qui ne lit pas de tension : n'est pas analogique ; broches analogiques
+- HUM-1095 Une fréquence qui n'est pas en hertz : la fréquence d'une modulation s'écrit en hertz
+- HUM-1096 Une fréquence hors de portée : la fréquence d'une modulation va de 1 hertz à 40 megahertz
+- HUM-1097 Un chien de garde trop court : le chien de garde attend au moins 100 millisecondes
+- HUM-1098 Deux tâches du même nom : la tâche « t » existe déjà
+- HUM-1099 Une tâche qui porte le nom d'une fonction : est déjà le nom d'une fonction
+- HUM-1100 Une tâche trop fréquente : une tâche se réveille au plus souvent toutes les 1 milliseconde
+- HUM-1101 Une échéance plus longue que la période : dépasse sa période
+- HUM-1102 Une échéance nulle : l'échéance d'une tâche est une durée plus grande que 0
+- HUM-1103 « si elle depasse » sans échéance : « si elle depasse » va avec une échéance
+- HUM-1104 Un cœur qui n'existe pas : a 2 cœurs : 0 et 1
+- HUM-1105 Une mémoire qui n'est pas en octets : la mémoire d'une tâche s'écrit en kilooctets
+- HUM-1106 Une mémoire de tâche hors limites : la mémoire d'une tâche va de 2 ko à 256 ko
+- HUM-1107 Une interruption sur une broche qui n'est pas une entrée : attend une entrée ; « led » est une sortie
+- HUM-1108 Une minuterie trop fréquente : une minuterie revient au plus souvent toutes les 1 milliseconde
+- HUM-1109 Une variable de la carte partagée ou mémorisée : une variable de la carte n'est ni partagée entre des pages ni mémorisée
+- HUM-1110 Un texte dans un canal de la carte : passe d'une tâche à l'autre des nombres ou des booléens
+- HUM-1111 Trop de mémoire réservée : dépasse ce que l'ESP32-S3 offre aux tâches
+- HUM-1112 Une interruption qui fait trop : seulement ce qui est court et sûr
+- HUM-1113 Ajouter à une liste sans borne dans une tâche : « ajouter » va à une liste bornée
+- HUM-1114 « lancer tache » dans un micrologiciel : « lancer tache » n'y est pas permis
+- HUM-1115 Une broche écrite dans ce qu'une page affiche : s'écrit dans un événement
 - HUM-1017 Une méthode écrite avant un champ : les champs viennent d'abord, puis les fonctions
 - HUM-1018 Deux méthodes du même nom : a deux méthodes « lire »
 - HUM-1019 Une méthode qui porte le nom d'un champ : porte le nom d'un champ

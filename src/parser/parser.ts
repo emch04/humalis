@@ -13,7 +13,7 @@ import type { Token, PartieChaine } from '../lexer/types.js';
 import { analyser as analyserLexique } from '../lexer/lexer.js';
 import { FluxTokens } from './fluxTokens.js';
 import { analyserActionReseau, analyserWebsocket } from './reseau.js';
-import { commencerLectureEmbarque, lireHautEmbarque, micrologicielLu, lireActionBroche, lireValeurEmbarque } from './embarque.js';
+import { commencerLectureEmbarque, lireHautEmbarque, micrologicielLu, lireActionBroche, lireValeurEmbarque, corpsEmbarques } from './embarque.js';
 import { analyserResume, analyserActionServeur, analyserCorpsServeur, analyserDocument, analyserTable, analyserTache, estCreationAvecExpressions, estJetonCapture, estTache } from './logique.js';
 import { analyserSource, analyserClausesRequete, analyserJeton, analyserSourceSeule, lireEnCache } from './source.js';
 import { analyserEntetePage, analyserAvecPage } from './navigation.js';
@@ -674,6 +674,7 @@ function lireLesInstructions(tokens: Token[]): Programme {
   if (constantes.length > 0) {
     for (const f of fonctions) f.corps.unshift(...constantesLues(constantes, f.corps, f.parametres.map((p) => p.nom)));
     if (programmePrincipal) programmePrincipal.corps.unshift(...constantesLues(constantes, programmePrincipal.corps, []));
+    for (const corps of corpsEmbarques()) corps.unshift(...constantesLues(constantes, corps, []));
   }
   for (const lieu of [...pages, ...composants, ...(entete ? [entete] : []), ...(pied ? [pied] : []), ...(ouverture ? [ouverture] : [])]) lieu.corps = selonEnConditions(lieu.corps);
   // Les onglets donnent un menu aux cibles sans barre d'onglets : c'est aussi la barre latérale du Mac.
@@ -2816,7 +2817,9 @@ function analyserUsageComposant(flux: FluxTokens): UsageComposant {
  * d'écriture. Une valeur reçue du même nom cache la constante.
  */
 function constantesLues(constantes: DeclarationVariable[], corps: Instruction[], caches: string[]): DeclarationVariable[] {
-  const lit = (valeur: unknown, nom: string) => new RegExp(`(?<![\\p{L}\\p{N}_])${nom.replace(/[.*+?^${}()|[\]\\]/gu, '\\$&')}(?![\\p{L}\\p{N}_])`, 'u').test(JSON.stringify(valeur));
+  // Le texte écrit entre guillemets ne nomme rien (« Alerte : surchauffe ») : seules ses accolades lisent une valeur.
+  const sansTexteEcrit = (_cle: string, v: unknown) => (v && typeof v === 'object' && ['texte', 'accent', 'code'].includes((v as { type?: string }).type ?? '') && typeof (v as { valeur?: unknown }).valeur === 'string' ? undefined : v);
+  const lit = (valeur: unknown, nom: string) => new RegExp(`(?<![\\p{L}\\p{N}_])${nom.replace(/[.*+?^${}()|[\]\\]/gu, '\\$&')}(?![\\p{L}\\p{N}_])`, 'u').test(JSON.stringify(valeur, sansTexteEcrit));
   const voulues = new Set(constantes.filter((c) => !caches.includes(c.nom) && lit(corps, c.nom)).map((c) => c.nom));
   for (let i = constantes.length - 1; i >= 0; i--) {
     if (!voulues.has(constantes[i].nom)) continue;

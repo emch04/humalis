@@ -48,6 +48,7 @@ qui t'intéresse.
 35. [Enregistrer et recadrer des médias](#35-enregistrer-et-recadrer-des-médias)
 36. [Déboguer](#36-déboguer)
 37. [Mettre en production](#37-mettre-en-production)
+38. [Le micrologiciel d'une carte](#38-le-micrologiciel-dune-carte)
 
 ---
 
@@ -2419,8 +2420,13 @@ compilateur suit les unités : `distance / duree` est une vitesse en m/s, additi
 mètres et des secondes est une erreur, et à côté d'une mesure un nombre écrit dit son unité
 (`d + 5 metres`). `{d}` s'affiche avec son unité ; `{d en kilometres}` et
 `{v en kilometres par heure}` convertissent. Les unités : metres, kilometres, centimetres,
-millimetres, grammes, kilogrammes, secondes, minutes, heures, degres, radians, volts, amperes,
-watts, newtons. À l'exécution, une mesure est un simple nombre, rangé dans l'unité de base.
+millimetres, grammes, kilogrammes, secondes, minutes, heures, millisecondes, microsecondes, degres,
+radians, tours, degres celsius, volts, millivolts, amperes, milliamperes, ohms, watts, joules,
+wattheures, newtons, pascals, hectopascals, hertz, kilohertz, megahertz, lux, octets, kilooctets
+(1024 octets) et pourcents (`65 %` s'écrit aussi). Une unité composée s'écrit avec `par` :
+`3000 tours par minute`, `2 metres par seconde`. La température a pour base le degré Celsius, et le
+pourcentage est sa propre sorte : `{humidite}` affiche « 65 % ». À l'exécution, une mesure est un
+simple nombre, rangé dans l'unité de base.
 
 ```humalis
 programme :
@@ -6519,3 +6525,147 @@ heure.
 
 Louer la machine, ouvrir le domaine, surveiller l'espace disque, garder les sauvegardes ailleurs et
 vérifier de temps en temps qu'elles se relisent.
+
+---
+
+## 38. Le micrologiciel d'une carte
+
+Humalis écrit aussi le micrologiciel d'une carte électronique : l'ESP32-S3 et l'ESP32 pour commencer.
+Le fichier nomme ses broches, déclare ses tâches en temps réel, ses interruptions et ses minuteries,
+puis dit ce que fait la carte au démarrage. `--cible carte` en fait un projet ESP-IDF ; `humalis lancer`
+le fait tourner sur une carte simulée, sans matériel.
+
+```humalis
+branchements :
+    voyant sur la broche 2 en sortie
+    bouton sur la broche 0 en entree, tiree vers le haut
+    ventilateur sur la broche 6 en modulation a 25 kilohertz, entre 0 et 90 %
+    sonde sur la broche 1 en analogique
+
+chien de garde 2 secondes
+
+variable seuil_atteint = faux
+variable appuis = canal
+variable mesures = liste de nombres de 60 au plus
+
+tache mesure toutes les 100 millisecondes, priorite haute, au plus 5 millisecondes :
+    variable v = tension de sonde
+    si v est plus grand que 1,5 volts :
+        changer seuil_atteint par vrai
+        regler ventilateur a 80 %
+    sinon :
+        changer seuil_atteint par faux
+        regler ventilateur a 20 %
+    si elle depasse :
+        noter "mesure en retard"
+
+tache boutons :
+    pour chaque n dans appuis :
+        afficher "appui sur le bouton"
+
+tache journal toutes les 1 minute, priorite basse, memoire 16 kilooctets :
+    si nombre de mesures est egal a 60 :
+        retirer element 1 de mesures de mesures
+    variable volts = arrondi de (tension de sonde / 1 volt) a 2 chiffres
+    ajouter volts a mesures
+    afficher "{nombre de mesures} mesures"
+
+quand bouton descend :
+    envoyer 1 dans appuis
+
+toutes les 500 millisecondes :
+    basculer voyant
+
+micrologiciel pour "esp32-s3" :
+    allumer voyant
+    afficher "démarrage"
+```
+
+### Les broches
+
+`branchements :` nomme chaque broche une fois : son nom, `sur la broche` et son numéro (GPIO), puis son mode.
+
+| Mode | S'emploie avec |
+|---|---|
+| `en sortie` | `allumer voyant`, `eteindre voyant`, `basculer voyant` ; `voyant est haut` |
+| `en entree` (`, tiree vers le haut` ou `vers le bas`) | `bouton est appuye`, `est haut`, `est bas` ; `quand bouton descend :` |
+| `en modulation a 25 kilohertz` (`, entre 0 et 90 %`) | `regler ventilateur a 60 %` |
+| `en analogique` | `tension de sonde` : une mesure en volts |
+
+Le compilateur vérifie que la broche existe sur la carte (et ne sert pas à la mémoire flash), qu'elle
+n'est branchée qu'une fois, qu'une broche analogique est sur l'ADC1 (l'ADC2 est gardé par le Wi-Fi),
+et que chaque phrase va avec le mode. Tirée vers le haut, une entrée est « appuyée » quand elle est basse.
+Un rapport écrit hors des bornes d'une modulation est refusé ; calculé, il est ramené dans les bornes et
+le journal le note. Les broches se nomment en haut du fichier, avant les tâches et les fonctions qui s'en
+servent.
+
+### Les tâches
+
+`tache nom :` est une tâche FreeRTOS, avec ses réglages séparés par des virgules :
+
+- `toutes les 10 millisecondes` : la période ; la tâche se réveille à l'heure visée, sans dérive. Sans
+  période, elle tourne une fois (et peut attendre un canal, comme `boutons`) ;
+- `priorite haute`, `normale` (sans réglage) ou `basse` ;
+- `au plus 2 millisecondes` : l'échéance d'un tour ; `si elle depasse :` (dans la tâche) est joué quand un
+  tour a duré plus, sinon le journal le note ;
+- `memoire 16 kilooctets` : sa zone (8 ko sans réglage) ;
+- `sur le coeur 1` : le cœur où elle tourne.
+
+Une erreur que rien ne rattrape est dite dans le journal, avec sa ligne, et la tâche repart au tour
+suivant. `attendre`, les canaux, `essayer` et `refuser` marchent dans une tâche. `lancer tache` n'y est pas
+permis : la mémoire d'une tâche est réservée au démarrage, une tâche se déclare donc en haut du fichier.
+
+`chien de garde 2 secondes` fait redémarrer la carte quand un tour de tâche dure plus longtemps.
+
+### Les interruptions et les minuteries
+
+`quand bouton monte :`, `descend :` ou `change :` écoute une entrée ; `toutes les 500 millisecondes :`, en
+haut du fichier, est une minuterie. Leur bloc doit finir vite et ne jamais attendre : le compilateur n'y
+permet que des nombres, des booléens, les broches et `envoyer … dans` un canal de la carte ; un texte, une
+liste, `attendre` ou une fonction qui en fait sont refusés, avec la ligne. Le reste passe par un canal vers
+une tâche. Sur la carte, l'interruption ne fait que déposer son numéro dans une file : une tâche de
+priorité 20 joue le bloc.
+
+### La mémoire, sans ramasse-miettes
+
+Les variables du haut du fichier sont celles de la carte, partagées par les tâches : un nombre (avec son
+unité ou non), un booléen, un canal de nombres ou de booléens, ou une liste bornée
+(`liste de nombres de 60 au plus`). Elles se lisent et se changent sans course entre les deux cœurs. Une
+liste bornée refuse un élément de plus que sa borne ; dans une tâche, `ajouter` ne va qu'à une liste
+bornée, pour que la mémoire ne grandisse jamais sans fin.
+
+Chaque tâche a sa zone de mémoire, réservée au démarrage, et rien ne passe par `malloc` ensuite. La zone
+est vidée à la fin de chaque tour ; pleine, elle arrête le tour (le journal le dit) et la tâche repart au
+tour suivant. Le compilateur compte la mémoire de chaque tâche (zone et pile) et refuse ce qui dépasse la
+carte ; `--cible carte` écrit ce compte.
+
+### Essayer sur la carte simulée
+
+```sh
+humalis lancer serre.humalis --scenario serre-scenario.txt
+```
+
+La carte simulée fait tourner le même C sur cette machine, avec un temps virtuel : seules les attentes
+font avancer le temps. Le scénario donne les entrées, à leur heure :
+
+```
+0 ms : sonde a 1,65 volts
+120 ms : bouton descend
+130 ms : bouton monte
+fin a 3 secondes
+```
+
+Chaque ligne du journal porte son temps : `[120 ms] appui sur le bouton`, `[250 ms] voyant : éteinte`.
+
+### Le projet ESP-IDF
+
+```sh
+humalis compile serre.humalis --cible carte --sortie serre-esp32
+cd serre-esp32 && idf.py set-target esp32s3 && idf.py build && idf.py flash monitor
+```
+
+Le dossier contient `main/programme.c` (une fonction C par tâche, interruption et démarrage), l'exécution
+(`humalis.c`, `humalis.h`, `humalis-carte.h`), `main/carte-esp32.c` (FreeRTOS, GPIO, LEDC, ADC, minuteries,
+chien de garde) et `sdkconfig.defaults`. Quand `idf.py` est dans le PATH, la commande construit aussi le
+micrologiciel ; sinon, elle dit comment. `--simulee` écrit la carte simulée à la place (`make`, puis
+`./micrologiciel scenario.txt`). L'exemple complet est `exemples/regulateur-de-serre.humalis`.

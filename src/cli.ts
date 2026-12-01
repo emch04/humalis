@@ -2,6 +2,8 @@
 import { utiliseTaches, REFUS_TACHES_REACT } from './cibles/web/taches.js';
 import { genererProgramme, verifierPourLeProgramme } from './cibles/programme/projet.js';
 import { genererProgrammeC, verifierPourC, bibliothequesC, verifierBibliothequesHorsC, OPTIONS_WASM, LANCER_WASM } from './cibles/c/projet.js';
+import { genererMicrologiciel, verifierPourCarte, rapportMemoire } from './cibles/carte/projet.js';
+import { carteNommee } from './embarque/cartes.js';
 import { lireDossiersMedias, mediasLocaux, type InfoMedia } from './ri/medias.js';
 import { dimensionsImage } from './image/entete.js';
 import { execFileSync, spawnSync } from 'node:child_process';
@@ -55,6 +57,7 @@ const AIDE = `Utilisation :
   humalis developper [<fichier.humalis>] [--port <nombre>]
   humalis lancer [<fichier.humalis>] [--port <nombre>] [--ouvrir]
   humalis lancer <programme.humalis> [-- <arguments du programme>…]
+  humalis lancer <micrologiciel.humalis> [--scenario <fichier>]
   humalis profiler <programme.humalis> [-- <arguments du programme>…]
   humalis tester [<dossier-ou-fichier.test.humalis>] [--detail]
   humalis verifier <fichier.humalis> [--exigeant] [--ri] [--cible <cible>] [--json]
@@ -67,6 +70,7 @@ const AIDE = `Utilisation :
   humalis compile <fichier.humalis> --cible serveur --sortie <dossier> [--service <nom>]
   humalis compile <fichier.humalis> --cible programme --sortie <dossier>
   humalis compile <fichier.humalis> --cible c --sortie <dossier> [--sans-construire] [--wasm]
+  humalis compile <fichier.humalis> --cible carte --sortie <dossier> [--simulee] [--sans-construire]
   humalis compile <fichier.humalis> --cible web [--moteur humalis|react] --sortie <dossier> [--adresse https://…] [--lire-serveur https://…]
   humalis compile <fichier.humalis> --cible statique --sortie <dossier> [--adresse https://…]
   humalis packs [--verifier <dossier>]
@@ -263,11 +267,11 @@ function compile(arguments_: string[]): number | Promise<number> {
     console.error('La cible « mobile » (Expo) a été retirée : compilez avec --cible apple pour iPhone, iPad et Mac, et --cible android pour Android.');
     return 2;
   }
-  if (cible !== 'web' && cible !== 'desktop' && cible !== 'apple' && cible !== 'android' && cible !== 'windows' && cible !== 'serveur' && cible !== 'statique' && cible !== 'programme' && cible !== 'c') {
+  if (cible !== 'web' && cible !== 'desktop' && cible !== 'apple' && cible !== 'android' && cible !== 'windows' && cible !== 'serveur' && cible !== 'statique' && cible !== 'programme' && cible !== 'c' && cible !== 'carte') {
     console.error(
       cible === undefined
-        ? 'Précisez la cible avec --cible web, --cible desktop, --cible apple, --cible android, --cible windows, --cible serveur, --cible statique, --cible programme ou --cible c.'
-        : `La cible « ${cible} » n'existe pas encore. Cibles disponibles : web, statique, apple, android, windows, desktop, serveur, programme, c.`,
+        ? 'Précisez la cible avec --cible web, --cible desktop, --cible apple, --cible android, --cible windows, --cible serveur, --cible statique, --cible programme, --cible c ou --cible carte.'
+        : `La cible « ${cible} » n'existe pas encore. Cibles disponibles : web, statique, apple, android, windows, desktop, serveur, programme, c, carte.`,
     );
     return 2;
   }
@@ -303,6 +307,13 @@ function compile(arguments_: string[]): number | Promise<number> {
 
   // « quand la vue web … change d'adresse » : un cadre de navigateur ne le permet pas (web, statique, bureau).
   afficherDiagnostics(verifierVueWebPourLaCible(application, cible));
+
+  // Un micrologiciel tourne sur une carte : la cible carte, seulement.
+  if (application.micrologiciel && cible !== 'carte') {
+    console.error(`Ce fichier est un micrologiciel (ligne ${application.micrologiciel.ligne}) : compilez-le avec --cible carte (un projet ESP-IDF), ou --cible carte --simulee pour l'essayer sur cette machine.`);
+    return 1;
+  }
+  if (cible === 'carte') return compileCarte(application, chemin, sortie, arguments_.includes('--simulee'), arguments_.includes('--sans-construire'));
 
   // « utiliser bibliotheque » : des fonctions C, que seule la cible C sait appeler.
   if (cible !== 'c') {
@@ -960,6 +971,97 @@ function compileAndroid(application: Application, chemin: string, sortie: string
   return 0;
 }
 
+/**
+ * « --cible carte » : le micrologiciel, en un projet ESP-IDF (construit par idf.py quand il est là), ou avec « --simulee »
+ * pour la carte simulée de cette machine (construite par cc). Le rapport de mémoire est dit à chaque fois.
+ */
+function compileCarte(application: Application, chemin: string, sortie: string, simulee: boolean, sansConstruire: boolean): number {
+  if (!application.micrologiciel) {
+    console.error(`Le fichier ${basename(chemin)} n'a pas de bloc « micrologiciel pour "esp32-s3" : » : la cible carte produit le micrologiciel d'une carte.`);
+    return 1;
+  }
+  const refus = verifierPourCarte(application, basename(chemin));
+  afficherDiagnostics(refus);
+  if (refus.some((d) => d.gravite === 'erreur')) {
+    console.error('\nLe micrologiciel ne peut pas être produit : rien n\'a été écrit.');
+    return 1;
+  }
+  const nom = basename(chemin).replace(/\.humalis$/, '');
+  const fichiers = genererMicrologiciel(application, { nom, source: basename(chemin), simulee });
+  ecrire(sortie, fichiers);
+  if (aBlanc) return 0;
+  const carte = carteNommee(application.micrologiciel.carte)!;
+  console.error(`Micrologiciel ${simulee ? 'pour la carte simulée' : `pour l'${carte.titre} (projet ESP-IDF)`} écrit dans « ${sortie} » (${fichiers.size} fichiers).`);
+  console.error(rapportMemoire(application, basename(chemin)));
+  if (simulee) {
+    if (sansConstruire) {
+      console.error(`Pour le construire : cd ${sortie} && make`);
+      return 0;
+    }
+    const compilateur = process.env.CC || 'cc';
+    const fini = spawnSync(compilateur, ['-O2', '-std=c11', '-pthread', '-DH_CARTE', '-DH_CARTE_SIMULEE', '-o', 'micrologiciel', 'programme.c', 'humalis.c', 'carte-simulee.c', '-lm'], { cwd: sortie, encoding: 'utf8' });
+    if (fini.error || fini.status !== 0) {
+      console.error(fini.error ? `Le compilateur C « ${compilateur} » est introuvable : le code est écrit ; construisez-le avec make dans « ${sortie} ».` : `${fini.stderr}\nLe compilateur C a refusé le code produit : c'est un défaut de Humalis, pas de votre micrologiciel.`);
+      return 1;
+    }
+    console.error(`Pour le lancer : ${join(sortie, 'micrologiciel')} scenario.txt   (voir LISEZMOI.md pour le scénario)`);
+    return 0;
+  }
+  const idf = spawnSync('idf.py', ['--version'], { encoding: 'utf8' });
+  if (sansConstruire || idf.error || idf.status !== 0) {
+    console.error(`Pour le construire : . $IDF_PATH/export.sh && cd ${sortie} && idf.py set-target ${carte.cibleIdf} && idf.py build${idf.error && !sansConstruire ? '   (idf.py n\'est pas dans le PATH : le projet est écrit, rien n\'est construit)' : ''}`);
+    return 0;
+  }
+  for (const etape of [['set-target', carte.cibleIdf], ['build']]) {
+    const fini = spawnSync('idf.py', etape, { cwd: sortie, stdio: 'inherit' });
+    if (fini.status !== 0) {
+      console.error(`\nidf.py ${etape.join(' ')} a échoué : si l'erreur vient du C produit, c'est un défaut de Humalis.`);
+      return 1;
+    }
+  }
+  console.error(`Pour l'envoyer sur la carte : cd ${sortie} && idf.py -p <port série> flash monitor`);
+  return 0;
+}
+
+/** Un fichier qui a un bloc « micrologiciel pour … » : « humalis lancer » le fait tourner sur la carte simulée. */
+function estUnMicrologiciel(chemin: string | undefined): boolean {
+  if (!chemin || !chemin.endsWith('.humalis') || !existsSync(chemin)) return false;
+  return /^micrologiciel\s+pour\s/m.test(readFileSync(chemin, 'utf8'));
+}
+
+/** « humalis lancer micrologiciel.humalis --scenario s.txt » : sur la carte simulée, avec les lignes Humalis dans les erreurs. */
+function lancerMicrologiciel(chemin: string, scenario: string | undefined): number {
+  const source = lire(chemin);
+  if (source === undefined) return 2;
+  activerReperes(true);
+  const resultat = compilerLeFichier(chemin, source);
+  afficherDiagnostics(resultat.diagnostics.filter((d) => d.gravite === 'erreur'));
+  if (!resultat.application || resultat.diagnostics.some((d) => d.gravite === 'erreur')) return 1;
+  const refus = verifierPourCarte(resultat.application, basename(chemin));
+  afficherDiagnostics(refus);
+  if (refus.length > 0) return 1;
+  if (scenario !== undefined && !existsSync(scenario)) {
+    console.error(`Le scénario « ${scenario} » est introuvable.`);
+    return 2;
+  }
+  const dossier = mkdtempSync(join(tmpdir(), 'humalis-carte-'));
+  try {
+    const produits = genererMicrologiciel(resultat.application, { nom: basename(chemin, '.humalis'), source: basename(chemin), simulee: true });
+    const dossierSource = dirname(resolve(chemin));
+    const fichiers = appliquerLignesHumalis(produits, { fichiers: [basename(chemin)], versLesSources: '.', dossierAbsolu: dossierSource, lire: (f) => { try { return readFileSync(join(dossierSource, f), 'utf8'); } catch { return undefined; } } });
+    for (const [relatif, contenu] of fichiers) writeFileSync(join(dossier, relatif), contenu);
+    const compilateur = process.env.CC || 'cc';
+    const cc = spawnSync(compilateur, ['-O1', '-std=c11', '-pthread', '-DH_CARTE', '-DH_CARTE_SIMULEE', '-o', 'micrologiciel', 'programme.c', 'humalis.c', 'carte-simulee.c', '-lm'], { cwd: dossier, encoding: 'utf8' });
+    if (cc.error || cc.status !== 0) {
+      console.error(cc.error ? `Le compilateur C « ${compilateur} » est introuvable : la carte simulée demande un compilateur C.` : `${cc.stderr}\nLe compilateur C a refusé le code produit : c'est un défaut de Humalis.`);
+      return 1;
+    }
+    return spawnSync(join(dossier, 'micrologiciel'), scenario ? [resolve(scenario)] : [], { stdio: 'inherit' }).status ?? 1;
+  } finally {
+    rmSync(dossier, { recursive: true, force: true });
+  }
+}
+
 /** Un fichier qui a un bloc « programme : » et aucune page : « humalis lancer » le fait tourner au lieu d'ouvrir un site. */
 function estUnProgramme(chemin: string | undefined): boolean {
   if (!chemin || !chemin.endsWith('.humalis') || !existsSync(chemin)) return false;
@@ -1377,6 +1479,9 @@ if (reponse !== undefined) {
     console.error(avant.length === 1 && avant[0]!.endsWith('.humalis') && existsSync(avant[0]!) ? `« humalis profiler » mesure un programme : ${avant[0]} n'a pas de bloc « programme : » (ou il a des pages).` : AIDE);
     process.exitCode = 2;
   } else process.exitCode = await profilerLeProgramme(avant[0]!, separation < 0 ? [] : argumentsCli.slice(separation + 1));
+} else if (argumentsCli[0] === 'lancer' && estUnMicrologiciel(argumentsCli[1])) {
+  // « micrologiciel pour … » : sur la carte simulée, avec son scénario.
+  process.exitCode = lancerMicrologiciel(argumentsCli[1]!, option(argumentsCli.slice(2), 'scenario'));
 } else if (argumentsCli[0] === 'lancer' && estUnProgramme(argumentsCli[1])) {
   // « programme : » sans page : le programme tourne tout de suite, avec ce qui suit « -- » pour arguments.
   const separation = argumentsCli.indexOf('--');

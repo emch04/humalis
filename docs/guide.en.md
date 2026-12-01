@@ -55,6 +55,7 @@ its own.
 35. [Recording and cropping media](#35-recording-and-cropping-media)
 36. [Debugging](#36-debugging)
 37. [Going to production](#37-going-to-production)
+38. [A board's firmware](#38-a-boards-firmware)
 
 [French keywords at a glance](#french-keywords-at-a-glance)
 
@@ -2448,8 +2449,12 @@ compiler follows units: `distance / duree` is a speed in m/s, adding or comparin
 seconds is an error, and next to a measure a literal number states its unit (`d + 5 metres`).
 `{d}` shows its unit; `{d en kilometres}` and `{v en kilometres par heure}` convert. Units:
 metres, kilometres, centimetres, millimetres, grammes, kilogrammes, secondes, minutes, heures,
-degres, radians, volts, amperes, watts, newtons. At run time a measure is a plain number, stored in
-the base unit.
+millisecondes, microsecondes, degres, radians, tours (turns), degres celsius, volts, millivolts,
+amperes, milliamperes, ohms, watts, joules, wattheures, newtons, pascals, hectopascals, hertz,
+kilohertz, megahertz, lux, octets, kilooctets (bytes, 1024 bytes) and pourcents (`65 %` works too). A
+compound unit is written with `par` (per): `3000 tours par minute`, `2 metres par seconde`.
+Temperature is based on the degree Celsius, and a percentage is its own kind: `{humidite}` shows
+"65 %". At run time a measure is a plain number, stored in the base unit.
 
 ```humalis
 programme :
@@ -6504,6 +6509,149 @@ instance: rate limits, and the attachment volume per hour.
 
 Renting the machine, opening the domain, watching disk space, keeping backups elsewhere, and
 checking from time to time that they can be read back.
+
+---
+
+## 38. A board's firmware
+
+Humalis also writes the firmware of an electronic board: the ESP32-S3 and the ESP32 to begin with. The
+file names its pins, declares its real-time tasks, its interrupts and its timers, then says what the board
+does at start-up. `--cible carte` turns it into an ESP-IDF project; `humalis lancer` runs it on a simulated
+board, with no hardware.
+
+```humalis
+branchements :
+    voyant sur la broche 2 en sortie
+    bouton sur la broche 0 en entree, tiree vers le haut
+    ventilateur sur la broche 6 en modulation a 25 kilohertz, entre 0 et 90 %
+    sonde sur la broche 1 en analogique
+
+chien de garde 2 secondes
+
+variable seuil_atteint = faux
+variable appuis = canal
+variable mesures = liste de nombres de 60 au plus
+
+tache mesure toutes les 100 millisecondes, priorite haute, au plus 5 millisecondes :
+    variable v = tension de sonde
+    si v est plus grand que 1,5 volts :
+        changer seuil_atteint par vrai
+        regler ventilateur a 80 %
+    sinon :
+        changer seuil_atteint par faux
+        regler ventilateur a 20 %
+    si elle depasse :
+        noter "mesure en retard"
+
+tache boutons :
+    pour chaque n dans appuis :
+        afficher "appui sur le bouton"
+
+tache journal toutes les 1 minute, priorite basse, memoire 16 kilooctets :
+    si nombre de mesures est egal a 60 :
+        retirer element 1 de mesures de mesures
+    variable volts = arrondi de (tension de sonde / 1 volt) a 2 chiffres
+    ajouter volts a mesures
+    afficher "{nombre de mesures} mesures"
+
+quand bouton descend :
+    envoyer 1 dans appuis
+
+toutes les 500 millisecondes :
+    basculer voyant
+
+micrologiciel pour "esp32-s3" :
+    allumer voyant
+    afficher "démarrage"
+```
+
+### Pins
+
+`branchements :` names each pin once: its name, `sur la broche` (on pin) and its number (GPIO), then its mode.
+
+| Mode | Used with |
+|---|---|
+| `en sortie` (output) | `allumer voyant`, `eteindre voyant`, `basculer voyant` (on, off, toggle); `voyant est haut` |
+| `en entree` (input; `, tiree vers le haut` or `vers le bas`: pull-up, pull-down) | `bouton est appuye` (pressed), `est haut`, `est bas`; `quand bouton descend :` |
+| `en modulation a 25 kilohertz` (PWM; `, entre 0 et 90 %`) | `regler ventilateur a 60 %` (set the duty cycle) |
+| `en analogique` (analog) | `tension de sonde`: a measure in volts |
+
+The compiler checks that the pin exists on the board (and is not used by the flash memory), that it is
+wired only once, that an analog pin is on ADC1 (ADC2 is kept by Wi-Fi), and that each sentence fits the
+mode. With a pull-up, an input is "pressed" when it is low. A duty cycle written outside a PWM pin's bounds
+is refused; a computed one is brought back within the bounds and the log says so. Pins are named at the
+top of the file, before the tasks and functions that use them.
+
+### Tasks
+
+`tache nom :` is a FreeRTOS task, with its settings separated by commas:
+
+- `toutes les 10 millisecondes` (every 10 ms): the period; the task wakes at the planned time, with no
+  drift. Without a period it runs once (and may wait on a channel, like `boutons`);
+- `priorite haute`, `normale` (the default) or `basse`: high, normal or low priority;
+- `au plus 2 millisecondes` (at most): the deadline of one round; `si elle depasse :` (if it overruns),
+  inside the task, runs when a round took longer, otherwise the log notes it;
+- `memoire 16 kilooctets`: its memory zone (8 KB by default);
+- `sur le coeur 1`: the core it runs on.
+
+An error that nothing catches is written to the log with its line, and the task starts again at its next
+round. `attendre`, channels, `essayer` and `refuser` work in a task. `lancer tache` is not allowed: a task's
+memory is reserved at start-up, so a task is declared at the top of the file.
+
+`chien de garde 2 secondes` (watchdog) restarts the board when a task round lasts longer.
+
+### Interrupts and timers
+
+`quand bouton monte :`, `descend :` or `change :` (rises, falls, changes) listens to an input;
+`toutes les 500 millisecondes :`, at the top of the file, is a timer. Their block must finish quickly and
+never wait: the compiler only allows numbers, booleans, pins and `envoyer … dans` a board channel there; a
+text, a list, `attendre` or a function that uses them is refused, with the line. The rest goes through a
+channel to a task. On the board, the interrupt only drops its number into a queue: a priority-20 task runs
+the block.
+
+### Memory, without a garbage collector
+
+The variables at the top of the file are the board's, shared by the tasks: a number (with or without a
+unit), a boolean, a channel of numbers or booleans, or a bounded list (`liste de nombres de 60 au plus`,
+a list of at most 60 numbers). They are read and changed without races between the two cores. A bounded
+list refuses one element more than its bound; in a task, `ajouter` only goes to a bounded list, so memory
+never grows without end.
+
+Each task has its own memory zone, reserved at start-up, and nothing goes through `malloc` afterwards. The
+zone is emptied at the end of each round; when full, it stops the round (the log says so) and the task
+starts again at its next round. The compiler counts each task's memory (zone and stack) and refuses what
+exceeds the board; `--cible carte` prints this count.
+
+### Trying it on the simulated board
+
+```sh
+humalis lancer serre.humalis --scenario serre-scenario.txt
+```
+
+The simulated board runs the same C on this machine, with a virtual clock: only waits move time forward.
+The scenario gives the inputs, at their time:
+
+```
+0 ms : sonde a 1,65 volts
+120 ms : bouton descend
+130 ms : bouton monte
+fin a 3 secondes
+```
+
+Each log line carries its time: `[120 ms] appui sur le bouton`, `[250 ms] voyant : éteinte`.
+
+### The ESP-IDF project
+
+```sh
+humalis compile serre.humalis --cible carte --sortie serre-esp32
+cd serre-esp32 && idf.py set-target esp32s3 && idf.py build && idf.py flash monitor
+```
+
+The folder holds `main/programme.c` (one C function per task, interrupt and start-up), the runtime
+(`humalis.c`, `humalis.h`, `humalis-carte.h`), `main/carte-esp32.c` (FreeRTOS, GPIO, LEDC, ADC, timers,
+watchdog) and `sdkconfig.defaults`. When `idf.py` is on the PATH, the command also builds the firmware;
+otherwise it says how. `--simulee` writes the simulated board instead (`make`, then
+`./micrologiciel scenario.txt`). The complete example is `exemples/regulateur-de-serre.humalis`.
 
 ---
 

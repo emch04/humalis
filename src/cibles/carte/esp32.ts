@@ -1,3 +1,322 @@
-/** carte-esp32.c : la bibliothèque de l'ESP32 et de l'ESP32-S3 (ESP-IDF, FreeRTOS). Écrite plus bas. */
-export const CARTE_ESP32_C = String.raw`/* carte-esp32.c */
+/**
+ * carte-esp32.c : la bibliothèque de l'ESP32 et de l'ESP32-S3, pour ESP-IDF (FreeRTOS, GPIO, LEDC, ADC, esp_timer,
+ * chien de garde des tâches). Elle fournit les fonctions hcs_… de humalis-carte.h.
+ *
+ * - Chaque tâche est une tâche FreeRTOS statique (sa pile est un tableau de programme.c), sur le cœur demandé.
+ * - Les variables de la carte se lisent sous une section critique (portMUX : deux cœurs).
+ * - Une interruption de broche ne fait que déposer son numéro dans la file des événements ; une minuterie (esp_timer,
+ *   dans la tâche des minuteries) aussi. La tâche des événements joue leur bloc.
+ * - Le chien de garde (esp_task_wdt) suit chaque tour d'une tâche périodique ; un tour trop long fait redémarrer.
+ * - La modulation passe par le LEDC, à la résolution la plus fine que permet la fréquence ; l'analogique par l'ADC1
+ *   en lecture simple, étalonné (courbe sur l'ESP32-S3, droite sur l'ESP32), rendu en volts.
+ *
+ * Écrit avec String.raw : le C s'écrit tel quel.
+ */
+export const CARTE_ESP32_C = String.raw`/*
+ * carte-esp32.c : la carte d'un micrologiciel Humalis, pour l'ESP32 et l'ESP32-S3 (ESP-IDF).
+ * Produit par Humalis. Voir humalis-carte.h pour ce que chaque fonction doit faire.
+ */
+#include "humalis.h"
+
+#include <math.h>
+#include <stdio.h>
+#include <string.h>
+
+#include "freertos/FreeRTOS.h"
+#include "freertos/task.h"
+#include "freertos/queue.h"
+#include "freertos/semphr.h"
+#include "driver/gpio.h"
+#include "driver/ledc.h"
+#include "esp_adc/adc_oneshot.h"
+#include "esp_adc/adc_cali.h"
+#include "esp_adc/adc_cali_scheme.h"
+#include "esp_timer.h"
+#include "esp_task_wdt.h"
+#include "esp_system.h"
+#include "soc/soc_caps.h"
+
+#define HCS_BROCHES 64
+#define HCS_TACHES 32
+
+/* ─── Le journal, les verrous, le temps ───────────────────────────────── */
+
+void hcs_ligne(const char *texte, size_t octets, bool erreur) {
+  (void)erreur;
+  fwrite(texte, 1, octets, stdout);
+  fputc('\n', stdout);
+  fflush(stdout);
+}
+
+H_SANS_RETOUR void hcs_arreter(const char *raison) {
+  printf("%s La carte redémarre.\n", raison);
+  fflush(stdout);
+  esp_restart();
+}
+
+static portMUX_TYPE hcs_section = portMUX_INITIALIZER_UNLOCKED;
+void hcs_verrouiller(void) { portENTER_CRITICAL(&hcs_section); }
+void hcs_deverrouiller(void) { portEXIT_CRITICAL(&hcs_section); }
+
+static StaticSemaphore_t hcs_textes_place, hcs_adc_place;
+static SemaphoreHandle_t hcs_textes = NULL, hcs_adc = NULL;
+void hcs_textes_prendre(void) { if (hcs_textes) xSemaphoreTake(hcs_textes, portMAX_DELAY); }
+void hcs_textes_rendre(void) { if (hcs_textes) xSemaphoreGive(hcs_textes); }
+
+int64_t hcs_maintenant(void) { return esp_timer_get_time(); }
+
+static TickType_t hcs_tics(int64_t us) {
+  if (us <= 0) return 0;
+  int64_t ms = (us + 999) / 1000;
+  TickType_t t = pdMS_TO_TICKS(ms);
+  return t ? t : 1;
+}
+
+void hcs_dormir(int64_t us) {
+  TickType_t t = hcs_tics(us);
+  if (t) vTaskDelay(t);
+}
+
+/* Le réveil avance d'une période à chaque fois : l'heure visée ne dérive pas, même si un tour a duré. */
+void hcs_attendre_jusqua(int64_t *reveil, int64_t periode) {
+  *reveil += periode;
+  int64_t maintenant = esp_timer_get_time();
+  if (*reveil < maintenant) *reveil = maintenant;
+  hcs_dormir(*reveil - maintenant);
+}
+
+/* ─── Les files ───────────────────────────────────────────────────────── */
+
+size_t hcs_place_file(size_t places, size_t taille) { return sizeof(StaticQueue_t) + places * taille + 16; }
+
+void *hcs_file(void *place, size_t places, size_t taille) {
+  StaticQueue_t *tete = (StaticQueue_t *)place;
+  uint8_t *valeurs = (uint8_t *)(tete + 1);
+  return xQueueCreateStatic((UBaseType_t)places, (UBaseType_t)taille, valeurs, tete);
+}
+
+bool hcs_deposer(void *file, const void *element) { return xQueueSend((QueueHandle_t)file, element, 0) == pdTRUE; }
+void hcs_prendre(void *file, void *element) { xQueueReceive((QueueHandle_t)file, element, portMAX_DELAY); }
+size_t hcs_nombre(void *file) { return (size_t)uxQueueMessagesWaiting((QueueHandle_t)file); }
+
+/* ─── Les tâches ──────────────────────────────────────────────────────── */
+
+typedef struct { void (*corps)(void *); void *argument; } HDepart;
+static StaticTask_t hcs_tcb[HCS_TACHES];
+static HDepart hcs_departs[HCS_TACHES];
+static int hcs_nombre_taches = 0;
+
+/* Une tâche FreeRTOS ne rend jamais la main : une tâche Humalis qui finit est supprimée. */
+static void hcs_depart(void *p) {
+  HDepart *d = (HDepart *)p;
+  d->corps(d->argument);
+  vTaskDelete(NULL);
+}
+
+void hcs_creer_tache(const char *nom, void (*corps)(void *), void *argument, void *pile, size_t octets_pile, int priorite, int coeur) {
+  if (hcs_nombre_taches == HCS_TACHES) hcs_arreter("trop de tâches pour cette carte.");
+  int i = hcs_nombre_taches++;
+  hcs_departs[i].corps = corps;
+  hcs_departs[i].argument = argument;
+  TaskHandle_t t = xTaskCreateStaticPinnedToCore(hcs_depart, nom, (uint32_t)octets_pile, &hcs_departs[i], (UBaseType_t)priorite, (StackType_t *)pile, &hcs_tcb[i], coeur < 0 ? tskNO_AFFINITY : (BaseType_t)coeur);
+  if (!t) hcs_arreter("une tâche n'a pas pu être créée.");
+}
+
+int hcs_tourner(const HMicrologiciel *m) {
+  (void)m;
+  return 0;
+}
+
+/* ─── Le chien de garde ───────────────────────────────────────────────── */
+
+void hcs_chien(int64_t us) {
+  esp_task_wdt_config_t c = { .timeout_ms = (uint32_t)(us / 1000), .idle_core_mask = 0, .trigger_panic = true };
+  if (esp_task_wdt_reconfigure(&c) != ESP_OK) esp_task_wdt_init(&c);
+}
+void hcs_chien_suivre(const char *tache) {
+  (void)tache;
+  esp_task_wdt_add(NULL);
+}
+void hcs_chien_lacher(void) { esp_task_wdt_delete(NULL); }
+
+/* ─── Les broches ─────────────────────────────────────────────────────── */
+
+static const HMicrologiciel *hcs_m = NULL;
+/** Modulation : le canal LEDC et sa résolution. Analogique : le canal de l'ADC et son étalonnage. */
+static int hcs_canal_ledc[HCS_BROCHES];
+static int hcs_bits[HCS_BROCHES];
+static adc_channel_t hcs_canal_adc[HCS_BROCHES];
+static adc_cali_handle_t hcs_etalonnage[HCS_BROCHES];
+static adc_oneshot_unit_handle_t hcs_adc1 = NULL;
+
+static void hcs_verifier(esp_err_t e, const char *quoi, const HBroche *b) {
+  if (e == ESP_OK) return;
+  char raison[160];
+  snprintf(raison, sizeof raison, "la broche « %s » (%d, ligne %d) : %s a échoué (%s).", b->nom, b->numero, b->ligne, quoi, esp_err_to_name(e));
+  hcs_arreter(raison);
+}
+
+static void hcs_preparer_modulation(const HBroche *b, int i, int *timers, double *frequences, int *nombre_timers, int *canaux) {
+  int timer = -1;
+  for (int t = 0; t < *nombre_timers; t++) if (frequences[t] == b->frequence) timer = t;
+  if (timer < 0) {
+    if (*nombre_timers == LEDC_TIMER_MAX) hcs_arreter("plus de 4 fréquences de modulation différentes.");
+    timer = (*nombre_timers)++;
+    frequences[timer] = b->frequence;
+    /* La résolution la plus fine que permet la fréquence (horloge de 80 MHz). */
+    int bits = (int)floor(log2(80000000.0 / b->frequence));
+    if (bits > SOC_LEDC_TIMER_BIT_WIDTH) bits = SOC_LEDC_TIMER_BIT_WIDTH;
+    if (bits < 1) bits = 1;
+    timers[timer] = bits;
+    ledc_timer_config_t c = { .speed_mode = LEDC_LOW_SPEED_MODE, .duty_resolution = (ledc_timer_bit_t)bits, .timer_num = (ledc_timer_t)timer, .freq_hz = (uint32_t)b->frequence, .clk_cfg = LEDC_AUTO_CLK };
+    hcs_verifier(ledc_timer_config(&c), "la minuterie LEDC", b);
+  }
+  if (*canaux == LEDC_CHANNEL_MAX) hcs_arreter("plus de 8 broches en modulation.");
+  int canal = (*canaux)++;
+  hcs_canal_ledc[i] = canal;
+  hcs_bits[i] = timers[timer];
+  ledc_channel_config_t c = { .gpio_num = b->numero, .speed_mode = LEDC_LOW_SPEED_MODE, .channel = (ledc_channel_t)canal, .timer_sel = (ledc_timer_t)timer, .duty = 0, .hpoint = 0 };
+  hcs_verifier(ledc_channel_config(&c), "le canal LEDC", b);
+}
+
+static void hcs_preparer_analogique(const HBroche *b, int i) {
+  adc_unit_t unite;
+  hcs_verifier(adc_oneshot_io_to_channel(b->numero, &unite, &hcs_canal_adc[i]), "la lecture analogique", b);
+  if (unite != ADC_UNIT_1) hcs_arreter("une broche analogique est sur l'ADC2, que garde le Wi-Fi.");
+  if (!hcs_adc1) {
+    adc_oneshot_unit_init_cfg_t u = { .unit_id = ADC_UNIT_1 };
+    hcs_verifier(adc_oneshot_new_unit(&u, &hcs_adc1), "l'ADC1", b);
+  }
+  adc_oneshot_chan_cfg_t c = { .atten = ADC_ATTEN_DB_12, .bitwidth = ADC_BITWIDTH_DEFAULT };
+  hcs_verifier(adc_oneshot_config_channel(hcs_adc1, hcs_canal_adc[i], &c), "le canal de l'ADC", b);
+  hcs_etalonnage[i] = NULL;
+#if ADC_CALI_SCHEME_CURVE_FITTING_SUPPORTED
+  adc_cali_curve_fitting_config_t e = { .unit_id = ADC_UNIT_1, .chan = hcs_canal_adc[i], .atten = ADC_ATTEN_DB_12, .bitwidth = ADC_BITWIDTH_DEFAULT };
+  if (adc_cali_create_scheme_curve_fitting(&e, &hcs_etalonnage[i]) != ESP_OK) hcs_etalonnage[i] = NULL;
+#elif ADC_CALI_SCHEME_LINE_FITTING_SUPPORTED
+  adc_cali_line_fitting_config_t e = { .unit_id = ADC_UNIT_1, .atten = ADC_ATTEN_DB_12, .bitwidth = ADC_BITWIDTH_DEFAULT };
+  if (adc_cali_create_scheme_line_fitting(&e, &hcs_etalonnage[i]) != ESP_OK) hcs_etalonnage[i] = NULL;
+#endif
+}
+
+void hcs_preparer(const HMicrologiciel *m) {
+  hcs_m = m;
+  hcs_textes = xSemaphoreCreateMutexStatic(&hcs_textes_place);
+  hcs_adc = xSemaphoreCreateMutexStatic(&hcs_adc_place);
+  int timers[LEDC_TIMER_MAX];
+  double frequences[LEDC_TIMER_MAX];
+  int nombre_timers = 0, canaux = 0;
+  for (int i = 0; i < m->nombre_broches && i < HCS_BROCHES; i++) {
+    const HBroche *b = &m->broches[i];
+    if (b->mode == HC_SORTIE || b->mode == HC_ENTREE) {
+      gpio_config_t c = {
+        .pin_bit_mask = 1ULL << b->numero,
+        .mode = b->mode == HC_SORTIE ? GPIO_MODE_INPUT_OUTPUT : GPIO_MODE_INPUT,
+        .pull_up_en = b->tirage > 0 ? GPIO_PULLUP_ENABLE : GPIO_PULLUP_DISABLE,
+        .pull_down_en = b->tirage < 0 ? GPIO_PULLDOWN_ENABLE : GPIO_PULLDOWN_DISABLE,
+        .intr_type = GPIO_INTR_DISABLE,
+      };
+      hcs_verifier(gpio_config(&c), "la configuration de la broche", b);
+      if (b->mode == HC_SORTIE) gpio_set_level(b->numero, 0);
+    } else if (b->mode == HC_MODULATION) {
+      hcs_preparer_modulation(b, i, timers, frequences, &nombre_timers, &canaux);
+    } else {
+      hcs_preparer_analogique(b, i);
+    }
+  }
+}
+
+void hcs_ecrire(const HBroche *b, int i, bool niveau) {
+  (void)i;
+  gpio_set_level(b->numero, niveau ? 1 : 0);
+}
+
+bool hcs_lire(const HBroche *b, int i) {
+  (void)i;
+  return gpio_get_level(b->numero) != 0;
+}
+
+void hcs_regler(const HBroche *b, int i, double rapport) {
+  (void)b;
+  uint32_t plein = 1u << hcs_bits[i];
+  uint32_t cycle = (uint32_t)lround(rapport * (double)plein);
+  ledc_set_duty(LEDC_LOW_SPEED_MODE, (ledc_channel_t)hcs_canal_ledc[i], cycle);
+  ledc_update_duty(LEDC_LOW_SPEED_MODE, (ledc_channel_t)hcs_canal_ledc[i]);
+}
+
+double hcs_tension(const HBroche *b, int i) {
+  int mv = 0, brut = 0;
+  xSemaphoreTake(hcs_adc, portMAX_DELAY);
+  esp_err_t e = hcs_etalonnage[i] ? adc_oneshot_get_calibrated_result(hcs_adc1, hcs_etalonnage[i], hcs_canal_adc[i], &mv) : adc_oneshot_read(hcs_adc1, hcs_canal_adc[i], &brut);
+  xSemaphoreGive(hcs_adc);
+  if (e != ESP_OK) h_erreur("la lecture de « %s » (broche %d) a échoué : %s.", b->nom, b->numero, esp_err_to_name(e));
+  /* Sans étalonnage : 12 bits, environ 3,1 V à pleine échelle avec 12 dB d'atténuation. */
+  return hcs_etalonnage[i] ? mv / 1000.0 : brut * 3.1 / 4095.0;
+}
+
+/* ─── Les interruptions et les minuteries ─────────────────────────────── */
+
+static QueueHandle_t hcs_evenements = NULL;
+/** Pour chaque broche : les événements qui l'écoutent (au plus 3 : monte, descend, change). */
+static int hcs_ecoutes[HCS_BROCHES][3];
+static int hcs_nombre_ecoutes[HCS_BROCHES];
+static esp_timer_handle_t hcs_minuteries[32];
+
+static void hcs_interruption(void *p) {
+  int i = (int)(intptr_t)p;
+  const HBroche *b = &hcs_m->broches[i];
+  int niveau = gpio_get_level(b->numero);
+  BaseType_t reveil = pdFALSE;
+  for (int k = 0; k < hcs_nombre_ecoutes[i]; k++) {
+    int e = hcs_ecoutes[i][k];
+    int front = hcs_m->evenements[e].front;
+    if (front == 0 || (front > 0) == (niveau != 0)) xQueueSendFromISR(hcs_evenements, &e, &reveil);
+  }
+  if (reveil) portYIELD_FROM_ISR();
+}
+
+static void hcs_minuterie(void *p) {
+  int e = (int)(intptr_t)p;
+  xQueueSend(hcs_evenements, &e, 0);
+}
+
+void hcs_activer_evenements(const HMicrologiciel *m, void *file) {
+  hcs_evenements = (QueueHandle_t)file;
+  bool service = false;
+  int minuteries = 0;
+  for (int e = 0; e < m->nombre_evenements; e++) {
+    const HEvenementCarte *x = &m->evenements[e];
+    if (x->genre == 1) {
+      if (minuteries == 32) hcs_arreter("plus de 32 minuteries.");
+      esp_timer_create_args_t a = { .callback = hcs_minuterie, .arg = (void *)(intptr_t)e, .dispatch_method = ESP_TIMER_TASK, .name = "humalis", .skip_unhandled_events = true };
+      esp_timer_create(&a, &hcs_minuteries[minuteries]);
+      esp_timer_start_periodic(hcs_minuteries[minuteries++], (uint64_t)x->periode);
+      continue;
+    }
+    int i = x->broche;
+    if (hcs_nombre_ecoutes[i] < 3) hcs_ecoutes[i][hcs_nombre_ecoutes[i]++] = e;
+  }
+  for (int i = 0; i < m->nombre_broches && i < HCS_BROCHES; i++) {
+    if (!hcs_nombre_ecoutes[i]) continue;
+    if (!service) {
+      gpio_install_isr_service(0);
+      service = true;
+    }
+    const HBroche *b = &m->broches[i];
+    /* Un seul front écouté : celui-là ; sinon les deux, et le gestionnaire trie selon le niveau lu. */
+    int front = m->evenements[hcs_ecoutes[i][0]].front;
+    for (int k = 1; k < hcs_nombre_ecoutes[i]; k++) if (m->evenements[hcs_ecoutes[i][k]].front != front) front = 0;
+    gpio_set_intr_type(b->numero, front > 0 ? GPIO_INTR_POSEDGE : front < 0 ? GPIO_INTR_NEGEDGE : GPIO_INTR_ANYEDGE);
+    hcs_verifier(gpio_isr_handler_add(b->numero, hcs_interruption, (void *)(intptr_t)i), "l'interruption", b);
+    gpio_intr_enable(b->numero);
+  }
+}
+
+/* ─── Le lancement ────────────────────────────────────────────────────── */
+
+extern HMicrologiciel hc_micrologiciel;
+
+void app_main(void) {
+  hc_lancer(&hc_micrologiciel);
+}
 `;

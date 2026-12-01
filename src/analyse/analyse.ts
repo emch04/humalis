@@ -1484,7 +1484,7 @@ class AnalysePage {
       // L'embarqué : « allumer led », « regler ventilateur a 60 % ».
       case 'ActionBroche':
         if (contexte === 'vue') return this.horsEvenement(instruction.operation, instruction.ligne);
-        verifierActionBroche(instruction, instruction.valeur ? this.typeDe(instruction.valeur) : undefined, (m, l) => this.erreur(m, l));
+        verifierActionBroche(instruction, instruction.valeur ? this.typeDe(instruction.valeur) : undefined, this.erreur.bind(this));
         return;
 
       // « refuser "…" » : une erreur, que « essayer … si erreur » rattrape ; sans « essayer », elle arrête l'action en cours.
@@ -2901,7 +2901,8 @@ class AnalysePage {
         return { genre: 'canal', de: INCONNU };
       // L'embarqué : « bouton est appuye » (un booléen), « tension de sonde » (des volts), « liste de nombres de 60 au plus ».
       case 'ValeurBroche':
-        return typeValeurBroche(expression, (m, l) => this.erreur(m, l));
+        // Les messages sont ceux de src/analyse/embarque.ts (comptés là par le catalogue).
+        return typeValeurBroche(expression, this.erreur.bind(this));
       case 'ListeBornee':
         return { genre: 'liste', de: expression.de === 'booleen' ? BOOLEEN : expression.de === 'entier' ? { genre: 'nombre', entier: true } : NOMBRE };
       case 'Booleen':

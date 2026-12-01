@@ -136,3 +136,13 @@ describe('le micrologiciel : les règles vérifiées par le compilateur', () => 
     expect(premiereErreur(programme(...BRANCHEMENTS, ...DEMARRAGE, '', 'programme :', '>afficher 1'))).toContain('un fichier est un programme ou un micrologiciel, pas les deux');
   });
 });
+
+describe('défaut trouvé en écrivant le régulateur de serre (1er déc. 2026)', () => {
+  it('une constante n’est pas recopiée dans un bloc qui ne la nomme que dans un texte entre guillemets', () => {
+    const lit = (source: string) => compiler(source).application!.programme!.corps.some((a) => a.type === 'locale' && a.nom === 'surchauffe');
+    expect(lit(programme('constante surchauffe = 35', '', 'programme :', '>afficher "Alerte : surchauffe"'))).toBe(false);
+    // Lue dans des accolades ou dans un calcul, elle l'est.
+    expect(lit(programme('constante surchauffe = 35', '', 'programme :', '>afficher "Seuil : {surchauffe}"'))).toBe(true);
+    expect(lit(programme('constante surchauffe = 35', '', 'programme :', '>afficher surchauffe + 1'))).toBe(true);
+  });
+});

@@ -384,6 +384,12 @@ void hcs_preparer(const HMicrologiciel *m) {
     hs_rapports[i] = 0;
     hs_sorties_vues[i] = false;
   }
+  /* Les entrées du temps 0 (une tension de départ, une entrée déjà basse) sont là avant le démarrage. */
+  while (hs_prochaine_entree < hs_nombre_entrees && hs_entrees[hs_prochaine_entree].quand <= 0) {
+    const HEntree *e = &hs_entrees[hs_prochaine_entree++];
+    if (e->genre == 1) hs_tensions[e->broche] = e->valeur;
+    else hs_niveaux[e->broche] = e->valeur != 0;
+  }
 }
 
 void hcs_activer_evenements(const HMicrologiciel *m, void *file) {
@@ -479,14 +485,7 @@ extern HMicrologiciel hc_micrologiciel;
 
 int main(int argc, char **argv) {
   hs_m = &hc_micrologiciel;
-  hcs_preparer(&hc_micrologiciel);
   if (argc > 1) hs_lire_scenario(argv[1]);
-  /* Les entrées du temps 0 (une tension de départ, une entrée déjà basse) sont là avant le démarrage. */
-  while (hs_prochaine_entree < hs_nombre_entrees && hs_entrees[hs_prochaine_entree].quand <= 0) {
-    const HEntree *e = &hs_entrees[hs_prochaine_entree++];
-    if (e->genre == 1) hs_tensions[e->broche] = e->valeur;
-    else hs_niveaux[e->broche] = e->valeur != 0;
-  }
   return hc_lancer(&hc_micrologiciel);
 }
 `;

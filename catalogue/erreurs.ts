@@ -25,6 +25,7 @@ import { ENTREES_ERREURS_LISTES_NOMBRES } from './erreurs-listes-nombres';
 import { ENTREES_ERREURS_GENERALISTE } from './erreurs-generaliste';
 import { ENTREES_ERREURS_METHODES_ROLES } from './erreurs-methodes-roles';
 import { ENTREES_ERREURS_RESEAU } from './erreurs-reseau';
+import { ENTREES_ERREURS_EMBARQUE } from './erreurs-embarque';
 import { ENTREES_ERREURS_FONCTIONS_TYPES } from './erreurs-fonctions-types';
 
 export type GroupeErreur = 'ecriture' | 'grammaire' | 'sens' | 'avertissement';
@@ -5656,6 +5657,7 @@ page "compte" reservee a connecte sinon vers "accueil" :
   ...ENTREES_ERREURS_GENERALISTE,
   ...ENTREES_ERREURS_FONCTIONS_TYPES,
   ...ENTREES_ERREURS_RESEAU,
+  ...ENTREES_ERREURS_EMBARQUE,
   ...ENTREES_ERREURS_METHODES_ROLES,
   e('supposant-forme', 'grammaire', 'Écrire le bloc optimiste',
     'Le bloc annonce que la requête suivante pourrait échouer.',

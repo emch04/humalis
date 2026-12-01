@@ -51,7 +51,8 @@ const BRANCHEMENTS = [
   '',
 ];
 
-describe.skipIf(!ccPresent)('la carte simulée', () => {
+// Chaque essai compile du C : 60 s sous la charge de la suite complète.
+describe.skipIf(!ccPresent)('la carte simulée', { timeout: 60_000 }, () => {
   it('tâches périodiques, interruption, canal, minuterie, modulation, entrée analogique', () => {
     const r = simuler(
       programme(
@@ -81,11 +82,11 @@ describe.skipIf(!ccPresent)('la carte simulée', () => {
         '>allumer led',
         '>afficher "démarrage"',
       ),
-      ['# le scénario de l’essai', '0 ms : sonde a 1 volt', '150 ms : sonde a 2,5 volts', '120 ms : bouton descend', '130 ms : bouton monte', 'fin a 500 ms', ''].join('\n'),
+      ['# le scénario de l’essai', '0 ms : sonde a 2,5 volts', '150 ms : sonde a 1 volt', '250 ms : sonde a 2,5 volts', '120 ms : bouton descend', '130 ms : bouton monte', 'fin a 500 ms', ''].join('\n'),
     );
     expect(r.erreur).toBe('');
     expect(r.sortie).toBe(
-      ['[0 ms] led : allumée', '[0 ms] démarrage', '[0 ms] ventilateur : 20 %', '[120 ms] appuis : 1', '[200 ms] ventilateur : 80 %', '[250 ms] led : éteinte', '[500 ms] fin de la simulation', ''].join('\n'),
+      ['[0 ms] led : allumée', '[0 ms] démarrage', '[0 ms] ventilateur : 80 %', '[120 ms] appuis : 1', '[200 ms] ventilateur : 20 %', '[250 ms] led : éteinte', '[300 ms] ventilateur : 80 %', '[500 ms] fin de la simulation', ''].join('\n'),
     );
     expect(r.code).toBe(0);
   });
@@ -178,6 +179,51 @@ describe.skipIf(!ccPresent)('la carte simulée', () => {
         '',
       ].join('\n'),
     );
+  });
+
+  it('l’exemple du régulateur de serre tourne avec son scénario (régulation, surchauffe, alerte par un canal, bouton)', () => {
+    const lire = (f: string) => readFileSync(new URL(`../exemples/${f}`, import.meta.url), 'utf8');
+    const r = simuler(lire('regulateur-de-serre.humalis'), lire('regulateur-de-serre-scenario.txt'));
+    expect(r.erreur).toBe('');
+    expect(r.sortie).toBe(
+      [
+        "[0 ms] chauffage : éteinte",
+        "[0 ms] alarme : éteinte",
+        "[0 ms] ventilateur : 0 %",
+        "[0 ms] voyant : allumée",
+        "[0 ms] Régulateur de serre : consigne 24 °C.",
+        "[0 ms] chauffage : allumée",
+        "[0 ms] Serre : 20 °C ; moyenne de l'heure : 20 °C",
+        "[4000 ms] chauffage : éteinte",
+        "[4000 ms] ventilateur : 90 %",
+        "[7000 ms] alarme : allumée",
+        "[7000 ms] Alerte : surchauffe à 39,243 °C.",
+        "[7250 ms] voyant : éteinte",
+        "[7500 ms] voyant : allumée",
+        "[7750 ms] voyant : éteinte",
+        "[8000 ms] voyant : allumée",
+        "[8250 ms] voyant : éteinte",
+        "[8500 ms] voyant : allumée",
+        "[8750 ms] voyant : éteinte",
+        "[9000 ms] voyant : allumée",
+        "[9250 ms] voyant : éteinte",
+        "[9500 ms] voyant : allumée",
+        "[9750 ms] voyant : éteinte",
+        "[10000 ms] voyant : allumée",
+        "[10000 ms] chauffage : allumée",
+        "[10000 ms] ventilateur : 0 %",
+        "[10000 ms] alarme : éteinte",
+        "[10000 ms] Fin de l'alerte : 21,62 °C.",
+        "[12000 ms] chauffage : éteinte",
+        "[12000 ms] Mode manuel : chauffage et ventilateur arrêtés.",
+        "[14000 ms] Mode automatique.",
+        "[15000 ms] chauffage : allumée",
+        "[60000 ms] Serre : 19,9 °C ; moyenne de l'heure : 20 °C",
+        "[61000 ms] fin de la simulation",
+        '',
+      ].join('\n'),
+    );
+    expect(r.code).toBe(0);
   });
 });
 

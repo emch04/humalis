@@ -31,7 +31,7 @@
 import { ErreurSyntaxique } from './erreurs.js';
 import type { FluxTokens } from './fluxTokens.js';
 import type { Token } from '../lexer/types.js';
-import type { ActionBroche, Branchement, EvenementCarte, Expression, ListeBornee, Micrologiciel, TacheCarte, ValeurBroche } from './ast.js';
+import type { ActionBroche, Branchement, EvenementCarte, Expression, Instruction, ListeBornee, Micrologiciel, TacheCarte, ValeurBroche } from './ast.js';
 import { analyserBloc, analyserOperande, analyserExpression, chaqueLigne, estLeMot } from './parser.js';
 
 const EXEMPLES = {
@@ -67,6 +67,11 @@ export function micrologicielLu(): Micrologiciel | undefined {
   const vu = lu.carte !== undefined || lu.branchements.length > 0 || lu.taches.length > 0 || lu.evenements.length > 0 || lu.chienDeGarde;
   if (!vu) return undefined;
   return { carte: lu.carte ?? '', corps: lu.corps ?? [], ligne: lu.ligne ?? 0, branchements: lu.branchements, taches: lu.taches, evenements: lu.evenements, ...(lu.chienDeGarde ? { chienDeGarde: lu.chienDeGarde } : {}) };
+}
+
+/** Chaque corps du micrologiciel lu (démarrage, tâches, dépassements, événements) : les constantes y sont ajoutées. */
+export function corpsEmbarques(): Instruction[][] {
+  return [...(lu.corps ? [lu.corps] : []), ...lu.taches.flatMap((t) => [t.corps, ...(t.depasse ? [t.depasse.corps] : [])]), ...lu.evenements.map((e) => e.corps)];
 }
 
 /* ─── Petits outils ───────────────────────────────────────────────────── */

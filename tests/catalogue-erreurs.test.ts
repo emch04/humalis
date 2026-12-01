@@ -77,6 +77,8 @@ describe('catalogue des erreurs', () => {
       compter(lire('src/parser/formes.ts'), /new ErreurSyntaxique\(/g) +
       compter(lire('src/parser/temps-reel.ts'), /new ErreurSyntaxique\(/g) +
       compter(lire('src/parser/reseau.ts'), /new ErreurSyntaxique\(/g) +
+      compter(lire('src/parser/embarque.ts'), /new ErreurSyntaxique\(/g) +
+      compter(lire('src/analyse/embarque.ts'), /\b(?:outils\.)?erreur\(\s*[`'"]/g) +
       compter(lire('src/parser/morceaux.ts'), /new ErreurSyntaxique\(/g) +
       compter(lire('src/analyse/temps-reel.ts'), /gravite: 'erreur'/g) +
       compter(lire('src/analyse/formes.ts'), /\berreur\(\s*[`'"]|gravite: 'avertissement'/g) +

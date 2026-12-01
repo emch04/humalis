@@ -1,0 +1,53 @@
+/**
+ * Les mots de l'embarqué (niveaux 1 et 4, validés par le responsable le 1er décembre 2026) : le micrologiciel d'une carte, ses
+ * broches, ses tâches en temps réel, ses interruptions, son chien de garde et ses listes bornées. Seule la cible
+ * « carte » les traduit (un projet ESP-IDF, ou la carte simulée) ; les autres cibles refusent un micrologiciel.
+ */
+import type { EntreeVocabulaire, Traduction } from './types.js';
+
+const BRANCHEMENTS = `branchements :
+    led sur la broche 2 en sortie
+    bouton sur la broche 0 en entree, tiree vers le haut
+    ventilateur sur la broche 5 en modulation a 25 kilohertz, entre 0 et 80 %
+    sonde sur la broche 4 en analogique
+`;
+/** Un micrologiciel complet : les branchements, `haut` (tâches, variables…), puis le démarrage. */
+const CARTE = (haut = '') => `${BRANCHEMENTS}\n${haut ? `${haut}\n\n` : ''}micrologiciel pour "esp32-s3" :\n    allumer led`;
+const TACHE = (...lignes: string[]) => CARTE(`tache t toutes les 1 seconde :\n${lignes.map((l) => `    ${l}`).join('\n')}`);
+
+/** Le web et le bureau refusent un micrologiciel (la cible « carte » seule le traduit) ; ni serveur ni statique. */
+function carte(produit: string) {
+  const refus: Traduction = { produit: '(cible carte seulement)', note: 'refusé : un micrologiciel se compile avec --cible carte' };
+  return { web: refus, desktop: refus, serveur: null, statique: null, note: produit } as const;
+}
+
+function mot(entree: { mot: string; accentue?: string; variantes?: string[]; categorie: EntreeVocabulaire['categorie']; concept: string; produit: string; description: string; exemple: string; contextes?: EntreeVocabulaire['contextes'] }): EntreeVocabulaire {
+  const { produit, variantes, contextes, ...reste } = entree;
+  const { note, ...cibles } = carte(produit);
+  return { variantes: variantes ?? [], contextes: contextes ?? ['declaration'], statut: 'supporte', etape: 9, couvre: [], cibles, note: `cible carte : ${note}`, ...reste };
+}
+
+export const ENTREES_EMBARQUE: EntreeVocabulaire[] = [
+  mot({ mot: 'micrologiciel', categorie: 'structure', concept: 'embarque.micrologiciel', produit: 'app_main (ESP-IDF) : le démarrage, puis les tâches FreeRTOS', description: '« micrologiciel pour "esp32-s3" : » : ce que fait la carte au démarrage, une fois ; puis les tâches, les interruptions et les minuteries prennent le relais. Cartes : "esp32-s3", "esp32". « humalis compile … --cible carte » écrit le projet ESP-IDF ; « humalis lancer » le fait tourner sur la carte simulée.', exemple: CARTE() }),
+  mot({ mot: 'branchements', categorie: 'structure', concept: 'embarque.branchements', produit: 'gpio_config, LEDC, ADC1', description: '« branchements : » puis une broche par ligne : son nom, « sur la broche » et son numéro, puis « en sortie », « en entree », « en modulation » (avec sa fréquence) ou « en analogique ». Le compilateur vérifie que la broche existe sur la carte et n\'est branchée qu\'une fois.', exemple: CARTE() }),
+  mot({ mot: 'broche', categorie: 'option', concept: 'embarque.broche', produit: 'un numéro de GPIO', description: '« led sur la broche 2 en sortie » : le numéro de la broche (GPIO) de la carte.', exemple: CARTE() }),
+  mot({ mot: 'sortie', categorie: 'option', concept: 'embarque.sortie', produit: 'GPIO_MODE_INPUT_OUTPUT', description: '« en sortie » : une broche tout-ou-rien qu\'on allume, éteint ou bascule (une lampe, un relais).', exemple: CARTE() }),
+  mot({ mot: 'entree', accentue: 'entrée', categorie: 'option', concept: 'embarque.entree', produit: 'GPIO_MODE_INPUT', description: '« en entree » : une broche qu\'on lit (un bouton, un contact) ; « tiree vers le haut » ou « vers le bas » lui donne son niveau de repos.', exemple: CARTE() }),
+  mot({ mot: 'tiree', accentue: 'tirée', categorie: 'option', concept: 'embarque.tirage', produit: 'GPIO_PULLUP_ENABLE ou GPIO_PULLDOWN_ENABLE', description: '« bouton sur la broche 0 en entree, tiree vers le haut » : la résistance de tirage de l\'entrée. Tirée vers le haut, « bouton est appuye » quand l\'entrée est basse.', exemple: CARTE() }),
+  mot({ mot: 'modulation', categorie: 'option', concept: 'embarque.modulation', produit: 'LEDC (ledc_timer_config, ledc_channel_config)', description: '« ventilateur sur la broche 5 en modulation a 25 kilohertz, entre 0 et 80 % » : une modulation de largeur d\'impulsion, sa fréquence et, au besoin, les bornes de son rapport (refusées à la compilation, ramenées et notées à l\'exécution).', exemple: CARTE() }),
+  mot({ mot: 'pourcents', accentue: 'pourcents', variantes: ['pourcent'], categorie: 'valeur', concept: 'embarque.pourcent', produit: 'un rapport de 0 à 100', description: '« 60 % » ou « 60 pourcents » : un pourcentage, une unité suivie par le compilateur ; « regler ventilateur a 60 % ».', exemple: TACHE('regler ventilateur a 60 pourcents') }),
+  mot({ mot: 'analogique', categorie: 'option', concept: 'embarque.analogique', produit: 'adc_oneshot (ADC1), étalonné', description: '« sonde sur la broche 4 en analogique » : une entrée qui lit une tension (ADC1 ; l\'ADC2 est gardé par le Wi-Fi). « tension de sonde » la rend en volts.', exemple: CARTE() }),
+  mot({ mot: 'allumer', categorie: 'action', concept: 'embarque.allumer', produit: 'gpio_set_level(broche, 1)', description: '« allumer led » : met une sortie à 1.', exemple: TACHE('allumer led') }),
+  mot({ mot: 'eteindre', accentue: 'éteindre', categorie: 'action', concept: 'embarque.eteindre', produit: 'gpio_set_level(broche, 0)', description: '« eteindre led » : met une sortie à 0.', exemple: TACHE('eteindre led') }),
+  mot({ mot: 'basculer', categorie: 'action', concept: 'embarque.basculer', produit: 'gpio_set_level(broche, !état)', description: '« basculer led » : inverse une sortie (aussi « basculer theme » dans une page).', exemple: TACHE('basculer led') }),
+  mot({ mot: 'regler', accentue: 'régler', categorie: 'action', concept: 'embarque.regler', produit: 'ledc_set_duty, ledc_update_duty', description: '« regler ventilateur a 60 % » : le rapport d\'une broche en modulation, en pourcents.', exemple: TACHE('regler ventilateur a 60 %') }),
+  mot({ mot: 'appuye', accentue: 'appuyé', categorie: 'comparaison', concept: 'embarque.appuye', produit: 'gpio_get_level, selon le tirage', description: '« si bouton est appuye : » : l\'entrée est active (basse si elle est tirée vers le haut). « est haut » et « est bas » lisent le niveau tel quel.', exemple: TACHE('si bouton est appuye :', '    allumer led') }),
+  mot({ mot: 'tension', categorie: 'valeur', concept: 'embarque.tension', produit: 'adc_oneshot_get_calibrated_result, en volts', description: '« tension de sonde » : la tension d\'une entrée analogique, une mesure en volts.', exemple: TACHE('variable v = tension de sonde', 'si v est plus grand que 1,5 volts :', '    allumer led') }),
+  mot({ mot: 'chien', categorie: 'structure', concept: 'embarque.chienDeGarde', produit: 'esp_task_wdt', description: '« chien de garde 2 secondes » : un tour de tâche qui dure plus fait redémarrer la carte (chaque tâche périodique est suivie pendant son tour, sans rien écrire).', exemple: CARTE('chien de garde 2 secondes') }),
+  mot({ mot: 'garde', categorie: 'structure', concept: 'embarque.chienDeGarde', produit: 'esp_task_wdt', description: '« chien de garde 2 secondes ».', exemple: CARTE('chien de garde 2 secondes') }),
+  mot({ mot: 'priorite', accentue: 'priorité', categorie: 'option', concept: 'embarque.priorite', produit: 'la priorité FreeRTOS (haute 15, normale 10, basse 5)', description: '« tache regulation toutes les 10 millisecondes, priorite haute : » : quand plusieurs tâches sont prêtes, la plus prioritaire passe d\'abord.', exemple: CARTE('tache t toutes les 10 millisecondes, priorite haute :\n    basculer led') }),
+  mot({ mot: 'memoire', accentue: 'mémoire', categorie: 'option', concept: 'embarque.memoire', produit: 'un tableau statique : la zone de la tâche', description: '« tache journal toutes les 1 minute, memoire 16 kilooctets : » : la zone de la tâche, réservée au démarrage (8 ko sans ce réglage). Elle est vidée à chaque tour ; pleine, elle arrête le tour et le journal le dit.', exemple: CARTE('tache t toutes les 1 minute, memoire 16 kilooctets :\n    basculer led') }),
+  mot({ mot: 'depasse', accentue: 'dépasse', categorie: 'evenement', concept: 'embarque.depasse', produit: 'esp_timer_get_time autour du tour', description: '« si elle depasse : » dans une tâche qui a une échéance (« au plus 2 millisecondes ») : joué quand un tour a duré plus.', exemple: CARTE('tache t toutes les 10 millisecondes, au plus 2 millisecondes :\n    basculer led\n    si elle depasse :\n        eteindre led') }),
+  mot({ mot: 'elle', categorie: 'evenement', concept: 'embarque.depasse', produit: 'esp_timer_get_time autour du tour', description: '« si elle depasse : ».', exemple: CARTE('tache t toutes les 10 millisecondes, au plus 2 millisecondes :\n    basculer led\n    si elle depasse :\n        eteindre led') }),
+  mot({ mot: 'booleens', accentue: 'booléens', categorie: 'valeur', concept: 'embarque.listeBornee', produit: 'une liste de booléens de taille fixe', description: '« liste de booleens de 8 au plus » : une liste bornée de booléens (« liste de nombres de 60 au plus », « liste de entiers de 10 au plus »). « ajouter » au-delà de la borne est une erreur qui la dit.', exemple: CARTE('variable etats = liste de booleens de 8 au plus') }),
+];
