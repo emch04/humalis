@@ -31,6 +31,15 @@ export const CARTE_ESP32_C = String.raw`/*
 #ifdef HC_AVEC_LEDC
 #include "driver/ledc.h"
 #endif
+#ifdef HC_AVEC_I2C
+#include "driver/i2c_master.h"
+#endif
+#ifdef HC_AVEC_SPI
+#include "driver/spi_master.h"
+#endif
+#ifdef HC_AVEC_UART
+#include "driver/uart.h"
+#endif
 #ifdef HC_AVEC_ADC
 #include "esp_adc/adc_oneshot.h"
 #include "esp_adc/adc_cali.h"
@@ -43,6 +52,7 @@ export const CARTE_ESP32_C = String.raw`/*
 
 #define HCS_BROCHES 64
 #define HCS_TACHES 32
+#define HCS_BUS 8
 
 /* ─── Le journal, les verrous, le temps ───────────────────────────────── */
 
@@ -147,6 +157,7 @@ void hcs_chien_lacher(void) { esp_task_wdt_delete(NULL); }
 /* ─── Les broches ─────────────────────────────────────────────────────── */
 
 static const HMicrologiciel *hcs_m = NULL;
+static void hcs_preparer_bus(HBus *b, int i);
 /** Modulation : le canal LEDC et sa résolution. Analogique : le canal de l'ADC et son étalonnage. */
 #ifdef HC_AVEC_LEDC
 static int hcs_canal_ledc[HCS_BROCHES];
@@ -215,6 +226,7 @@ static void hcs_preparer_analogique(const HBroche *b, int i) {
 
 void hcs_preparer(const HMicrologiciel *m) {
   hcs_m = m;
+  for (int i = 0; i < m->nombre_bus && i < HCS_BUS; i++) hcs_preparer_bus(&m->bus[i], i);
   hcs_textes = xSemaphoreCreateMutexStatic(&hcs_textes_place);
   hcs_adc = xSemaphoreCreateMutexStatic(&hcs_adc_place);
 #ifdef HC_AVEC_LEDC
@@ -278,6 +290,158 @@ double hcs_tension(const HBroche *b, int i) {
   if (e != ESP_OK) h_erreur("la lecture de « %s » (broche %d) a échoué : %s.", b->nom, b->numero, esp_err_to_name(e));
   /* Sans étalonnage : 12 bits, environ 3,1 V à pleine échelle avec 12 dB d'atténuation. */
   return hcs_etalonnage[i] ? mv / 1000.0 : brut * 3.1 / 4095.0;
+#endif
+}
+
+
+/* ─── Les bus (niveau 2) ──────────────────────────────────────────────── */
+
+#define HCS_ADRESSES 16
+
+/** Ce que la carte garde pour chaque bus : la poignée du pilote d'ESP-IDF, et les composants i2c déjà vus. */
+typedef struct {
+#ifdef HC_AVEC_I2C
+  i2c_master_bus_handle_t i2c;
+  struct { int adresse; i2c_master_dev_handle_t composant; } composants[HCS_ADRESSES];
+  int nombre_composants;
+#endif
+#ifdef HC_AVEC_SPI
+  spi_device_handle_t spi;
+#endif
+  int uart;
+  SemaphoreHandle_t verrou;
+  StaticSemaphore_t place_verrou;
+} HBusEsp;
+
+static HBusEsp hcs_bus[HCS_BUS];
+static int hcs_spi_hotes = 0, hcs_uarts = 0;
+
+static HBusEsp *hcs_bus_de(HBus *b) { return (HBusEsp *)b->systeme; }
+
+const char *hcs_erreur_bus(int code) { return esp_err_to_name((esp_err_t)code); }
+
+static void hcs_preparer_bus(HBus *b, int i) {
+  HBusEsp *e = &hcs_bus[i];
+  memset(e, 0, sizeof *e);
+  e->verrou = xSemaphoreCreateMutexStatic(&e->place_verrou);
+  b->systeme = e;
+  char raison[160];
+  esp_err_t r = ESP_OK;
+  if (b->genre == 0) {
+#ifdef HC_AVEC_I2C
+    i2c_master_bus_config_t c = { .i2c_port = -1, .sda_io_num = b->broches[0], .scl_io_num = b->broches[1], .clk_source = I2C_CLK_SRC_DEFAULT, .glitch_ignore_cnt = 7, .flags.enable_internal_pullup = true };
+    r = i2c_new_master_bus(&c, &e->i2c);
+#endif
+  } else if (b->genre == 1) {
+#ifdef HC_AVEC_SPI
+    spi_host_device_t hote = hcs_spi_hotes++ == 0 ? SPI2_HOST : SPI3_HOST;
+    spi_bus_config_t c = { .mosi_io_num = b->broches[1], .miso_io_num = b->broches[2], .sclk_io_num = b->broches[0], .quadwp_io_num = -1, .quadhd_io_num = -1, .max_transfer_sz = 256 };
+    r = spi_bus_initialize(hote, &c, SPI_DMA_CH_AUTO);
+    if (r == ESP_OK) {
+      spi_device_interface_config_t d = { .clock_speed_hz = (int)b->frequence, .mode = 0, .spics_io_num = b->broches[3], .queue_size = 1 };
+      r = spi_bus_add_device(hote, &d, &e->spi);
+    }
+#endif
+  } else {
+#ifdef HC_AVEC_UART
+    e->uart = hcs_uarts++ == 0 ? UART_NUM_1 : UART_NUM_2;
+    uart_config_t c = { .baud_rate = (int)b->frequence, .data_bits = UART_DATA_8_BITS, .parity = UART_PARITY_DISABLE, .stop_bits = UART_STOP_BITS_1, .flow_ctrl = UART_HW_FLOWCTRL_DISABLE, .source_clk = UART_SCLK_DEFAULT };
+    r = uart_driver_install(e->uart, 1024, 0, 0, NULL, 0);
+    if (r == ESP_OK) r = uart_param_config(e->uart, &c);
+    if (r == ESP_OK) r = uart_set_pin(e->uart, b->broches[0], b->broches[1], UART_PIN_NO_CHANGE, UART_PIN_NO_CHANGE);
+#endif
+  }
+  if (r != ESP_OK) {
+    snprintf(raison, sizeof raison, "le bus « %s » (ligne %d) n'a pas pu être préparé (%s).", b->nom, b->ligne, esp_err_to_name(r));
+    hcs_arreter(raison);
+  }
+}
+
+#ifdef HC_AVEC_I2C
+/** Le composant à cette adresse : ajouté au bus la première fois (sous le verrou du bus). */
+static i2c_master_dev_handle_t hcs_composant(HBus *b, int adresse, esp_err_t *r) {
+  HBusEsp *e = hcs_bus_de(b);
+  i2c_master_dev_handle_t trouve = NULL;
+  xSemaphoreTake(e->verrou, portMAX_DELAY);
+  for (int i = 0; i < e->nombre_composants && !trouve; i++) if (e->composants[i].adresse == adresse) trouve = e->composants[i].composant;
+  if (!trouve && e->nombre_composants < HCS_ADRESSES) {
+    i2c_device_config_t d = { .dev_addr_length = I2C_ADDR_BIT_LEN_7, .device_address = (uint16_t)adresse, .scl_speed_hz = (uint32_t)b->frequence };
+    *r = i2c_master_bus_add_device(e->i2c, &d, &trouve);
+    if (*r == ESP_OK) {
+      e->composants[e->nombre_composants].adresse = adresse;
+      e->composants[e->nombre_composants++].composant = trouve;
+    }
+  } else if (!trouve) *r = ESP_ERR_NO_MEM;
+  xSemaphoreGive(e->verrou);
+  return trouve;
+}
+#endif
+
+int hcs_i2c(HBus *b, int adresse, const uint8_t *ecrit, size_t n_ecrit, uint8_t *lu, size_t n_lu) {
+#ifdef HC_AVEC_I2C
+  esp_err_t r = ESP_OK;
+  i2c_master_dev_handle_t c = hcs_composant(b, adresse, &r);
+  if (!c) return (int)r;
+  if (n_lu == 0) r = i2c_master_transmit(c, ecrit, n_ecrit, 100);
+  else if (n_ecrit == 0) r = i2c_master_receive(c, lu, n_lu, 100);
+  else r = i2c_master_transmit_receive(c, ecrit, n_ecrit, lu, n_lu, 100);
+  if (r == ESP_ERR_INVALID_RESPONSE) return HCS_SANS_REPONSE;
+  return (int)r;
+#else
+  (void)b; (void)adresse; (void)ecrit; (void)n_ecrit; (void)lu; (void)n_lu;
+  return ESP_ERR_NOT_SUPPORTED;
+#endif
+}
+
+int hcs_spi(HBus *b, const uint8_t *envoye, uint8_t *recu, size_t n) {
+#ifdef HC_AVEC_SPI
+  spi_transaction_t t = { .length = n * 8, .tx_buffer = envoye, .rx_buffer = recu };
+  return (int)spi_device_polling_transmit(hcs_bus_de(b)->spi, &t);
+#else
+  (void)b; (void)envoye; (void)recu; (void)n;
+  return ESP_ERR_NOT_SUPPORTED;
+#endif
+}
+
+int hcs_serie_ecrire(HBus *b, const uint8_t *octets, size_t n) {
+#ifdef HC_AVEC_UART
+  return uart_write_bytes(hcs_bus_de(b)->uart, octets, n) < 0 ? ESP_FAIL : 0;
+#else
+  (void)b; (void)octets; (void)n;
+  return ESP_ERR_NOT_SUPPORTED;
+#endif
+}
+
+int hcs_serie_lire(HBus *b, uint8_t *octets, size_t n) {
+#ifdef HC_AVEC_UART
+  size_t lus = 0;
+  while (lus < n) {
+    int k = uart_read_bytes(hcs_bus_de(b)->uart, octets + lus, (uint32_t)(n - lus), portMAX_DELAY);
+    if (k < 0) return ESP_FAIL;
+    lus += (size_t)k;
+  }
+  return 0;
+#else
+  (void)b; (void)octets; (void)n;
+  return ESP_ERR_NOT_SUPPORTED;
+#endif
+}
+
+int hcs_serie_ligne(HBus *b, char *ligne, size_t place, size_t *n) {
+#ifdef HC_AVEC_UART
+  size_t k = 0;
+  for (;;) {
+    uint8_t c;
+    if (uart_read_bytes(hcs_bus_de(b)->uart, &c, 1, portMAX_DELAY) != 1) continue;
+    if (c == '\n') break;
+    if (k < place) ligne[k++] = (char)c;
+  }
+  if (k > 0 && ligne[k - 1] == '\r') k--;
+  *n = k;
+  return 0;
+#else
+  (void)b; (void)ligne; (void)place; (void)n;
+  return ESP_ERR_NOT_SUPPORTED;
 #endif
 }
 

@@ -115,6 +115,10 @@ export function typeDe(valeur: Valeur, contexte: Contexte): TypeValeur {
       return valeur.lecture === 'tension' ? { genre: 'nombre' } : { genre: 'booleen' };
     case 'listeBornee':
       return { genre: 'liste', de: valeur.de === 'booleen' ? { genre: 'booleen' } : { genre: 'nombre' } };
+    case 'lectureBus':
+      return valeur.operation === 'lireLigne' ? { genre: 'texte' } : { genre: 'liste', de: { genre: 'nombre' } };
+    case 'appelPilote':
+      return { genre: 'inconnu' };
     case 'canalVide':
       return { genre: 'canal', de: { genre: 'inconnu' } };
     case 'reception':
@@ -212,6 +216,8 @@ export function expression(valeur: Valeur, contexte: Contexte): string {
     case 'systeme':
     case 'lectureBroche':
     case 'listeBornee':
+    case 'lectureBus':
+    case 'appelPilote':
       throw new Error('les broches et les listes bornées s\'écrivent dans un micrologiciel (--cible carte)');
     case 'canalVide':
     case 'reception':

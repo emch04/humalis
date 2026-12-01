@@ -368,6 +368,7 @@ function reunir(programmes: Programme[], fichiers: string[], diagnostics: Diagno
     sources: [...premier.sources],
     fonctions: [...premier.fonctions],
     typesDeclares: [...(premier.typesDeclares ?? [])],
+    pilotes: [...(premier.pilotes ?? [])],
     roles: [...(premier.roles ?? [])],
     methodes: new Map(premier.methodes ?? []),
     tests: [...premier.tests],
@@ -404,6 +405,8 @@ function reunir(programmes: Programme[], fichiers: string[], diagnostics: Diagno
     }
     // Un type déclaré deux fois est signalé par l'analyse, avec ses deux lignes.
     tout.typesDeclares!.push(...(p.typesDeclares ?? []));
+    // Les pilotes des paquets (« pilote bme280 sur i2c … ») : un appareil des branchements s'en sert.
+    tout.pilotes!.push(...(p.pilotes ?? []));
     // Les rôles et les méthodes (dépliées dans chaque fichier) : les rôles se vérifient sur le projet réuni.
     tout.roles!.push(...(p.roles ?? []));
     for (const [type, methodes] of p.methodes ?? []) tout.methodes!.set(type, methodes);

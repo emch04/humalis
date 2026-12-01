@@ -25,6 +25,8 @@ export interface Carte {
   memoire: number;
   /** La fréquence de modulation la plus haute (LEDC, avec 1 bit de résolution). */
   frequenceMax: number;
+  /** Les bus que la carte offre : I2C, SPI (hors celui de la flash), liaisons série (hors la console). */
+  nombreBus: { i2c: number; spi: number; serie: number };
 }
 
 const intervalle = (debut: number, fin: number): number[] => Array.from({ length: fin - debut + 1 }, (_, i) => debut + i);
@@ -42,6 +44,7 @@ const ESP32_S3: Carte = {
   analogiques: new Map(intervalle(1, 10).map((n) => [n, n - 1])),
   memoire: 320 * 1024,
   frequenceMax: 40_000_000,
+  nombreBus: { i2c: 2, spi: 2, serie: 2 },
 };
 
 /** L'ESP32 : deux cœurs Xtensa LX6. Les broches 6 à 11 servent à la flash ; 34 à 39 sont en entrée seulement. */
@@ -57,6 +60,7 @@ const ESP32: Carte = {
   analogiques: new Map([[36, 0], [37, 1], [38, 2], [39, 3], [32, 4], [33, 5], [34, 6], [35, 7]]),
   memoire: 160 * 1024,
   frequenceMax: 40_000_000,
+  nombreBus: { i2c: 2, spi: 2, serie: 2 },
 };
 
 export const CARTES: ReadonlyMap<string, Carte> = new Map([ESP32_S3, ESP32].map((c) => [c.nom, c]));

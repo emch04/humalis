@@ -14,7 +14,7 @@ import { analyser as analyserLexique } from '../lexer/lexer.js';
 import { FluxTokens } from './fluxTokens.js';
 import { analyserActionReseau, analyserWebsocket } from './reseau.js';
 import { operationBinaire, lireValeurBinaire } from './binaire.js';
-import { commencerLectureEmbarque, lireHautEmbarque, micrologicielLu, lireActionBroche, lireValeurEmbarque, corpsEmbarques } from './embarque.js';
+import { commencerLectureEmbarque, lireHautEmbarque, micrologicielLu, pilotesLus, lireActionBroche, lireValeurEmbarque, corpsEmbarques } from './embarque.js';
 import { analyserResume, analyserActionServeur, analyserCorpsServeur, analyserDocument, analyserTable, analyserTache, estCreationAvecExpressions, estJetonCapture, estTache } from './logique.js';
 import { analyserSource, analyserClausesRequete, analyserJeton, analyserSourceSeule, lireEnCache } from './source.js';
 import { analyserEntetePage, analyserAvecPage } from './navigation.js';
@@ -700,7 +700,7 @@ function lireLesInstructions(tokens: Token[]): Programme {
   for (const s of stylesHumalis) styles.push({ type: 'BlocStyle', css: cssDuStyle(s, theme), ligne: s.ligne });
   const stylesDeclares = stylesHumalis.map((s) => ({ nom: s.nom, declarations: declarationsDuStyle(s, theme) }));
   for (const d of formes?.donneesLocales ?? []) partages.push(variableDeDonneeLocale(d));
-  const programme: Programme = { type: 'Programme', ...(stylesDeclares.length ? { stylesHumalis: stylesDeclares } : {}), pages, ...(fichiersIcones.length ? { fichiersIcones } : {}), ...(dossiersMedias.length ? { dossiersMedias } : {}), ...(barreDessinee ? { barreDessinee } : {}), ...(ongletsApplication ? { ongletsApplication } : {}), ...(barreLaterale ? { barreLaterale } : {}), ...(barreSurOngletsSeulement ? { barreSurOngletsSeulement } : {}), ...(paquetsSwift ? { paquetsSwift } : {}), ...(formes ? { formes } : {}), ...(paquetsAndroid ? { paquetsAndroid } : {}), ...(paquetsWindows ? { paquetsWindows } : {}), ...(liensProfonds ? { liensProfonds } : {}), ...(misesAJour ? { misesAJour } : {}), ...(enTete.length > 0 ? { calculsPartages: enTete } : {}), styles, fichiersStyle, donneesFichiers, partages, composantsReact, composants, serveurs, sources, fichiersHumalis, fonctions, ...(typesDeclares.length ? { typesDeclares } : {}), ...(roles.length ? { roles } : {}), ...(paquetDeclare ? { paquet: paquetDeclare } : {}), ...(paquetsHumalis.length ? { paquetsHumalis } : {}), ...(programmePrincipal ? { programme: programmePrincipal } : {}), ...(micrologicielLu() ? { micrologiciel: micrologicielLu()! } : {}), tests, ...(theme ? { theme } : {}), ...(site ? { site } : {}), ...(langues ? { langues } : {}), ...(traductions.length ? { traductions } : {}), ...(entete ? { entete } : {}), ...(pied ? { pied } : {}), ...(ouverture ? { ouverture } : {}) };
+  const programme: Programme = { type: 'Programme', ...(stylesDeclares.length ? { stylesHumalis: stylesDeclares } : {}), pages, ...(fichiersIcones.length ? { fichiersIcones } : {}), ...(dossiersMedias.length ? { dossiersMedias } : {}), ...(barreDessinee ? { barreDessinee } : {}), ...(ongletsApplication ? { ongletsApplication } : {}), ...(barreLaterale ? { barreLaterale } : {}), ...(barreSurOngletsSeulement ? { barreSurOngletsSeulement } : {}), ...(paquetsSwift ? { paquetsSwift } : {}), ...(formes ? { formes } : {}), ...(paquetsAndroid ? { paquetsAndroid } : {}), ...(paquetsWindows ? { paquetsWindows } : {}), ...(liensProfonds ? { liensProfonds } : {}), ...(misesAJour ? { misesAJour } : {}), ...(enTete.length > 0 ? { calculsPartages: enTete } : {}), styles, fichiersStyle, donneesFichiers, partages, composantsReact, composants, serveurs, sources, fichiersHumalis, fonctions, ...(typesDeclares.length ? { typesDeclares } : {}), ...(roles.length ? { roles } : {}), ...(paquetDeclare ? { paquet: paquetDeclare } : {}), ...(paquetsHumalis.length ? { paquetsHumalis } : {}), ...(programmePrincipal ? { programme: programmePrincipal } : {}), ...(micrologicielLu() ? { micrologiciel: micrologicielLu()! } : {}), ...(pilotesLus().length ? { pilotes: pilotesLus() } : {}), tests, ...(theme ? { theme } : {}), ...(site ? { site } : {}), ...(langues ? { langues } : {}), ...(traductions.length ? { traductions } : {}), ...(entete ? { entete } : {}), ...(pied ? { pied } : {}), ...(ouverture ? { ouverture } : {}) };
   // Les méthodes des types deviennent des fonctions du haut du fichier (src/parser/methodes.ts), avant le dépliage des actions.
   if (!garderLesMethodes) deplierMethodes(programme);
   // Les appels de fonctions d'actions sont remplacés par leur corps (src/parser/fonctionsActions.ts).
@@ -788,7 +788,7 @@ function selonEnConditions(corps: Instruction[]): Instruction[] {
 }
 
 /** « fonction remise avec prix et taux : », puis le corps décalé. */
-function analyserFonction(flux: FluxTokens): DefinitionFonction {
+export function analyserFonction(flux: FluxTokens): DefinitionFonction {
   const debut = flux.avancer();
   const { nom, parametres, retour } = analyserSignature(flux);
   flux.attendre('PONCTUATION', ':', 'deux-points à la fin de la ligne « fonction », puis son corps en dessous, décalé');
@@ -830,7 +830,7 @@ const TYPES_SIMPLES: Record<string, Exclude<TypeAnnote['genre'], 'liste' | 'nomm
  * Un type écrit dans le programme : « nombre », « liste de nombres » (« de » est écarté par le lexer), « liste de
  * listes de textes », ou le nom d'un type déclaré (« point », « liste de points »).
  */
-function analyserTypeAnnote(flux: FluxTokens, description: string): TypeAnnote {
+export function analyserTypeAnnote(flux: FluxTokens, description: string): TypeAnnote {
   const type = analyserTypeAnnoteSeul(flux, description);
   // « client ou rien » : la valeur peut manquer.
   if (estLeMot(flux.actuel(), 'ou') && estLeMot(flux.regarder(1), 'rien')) {

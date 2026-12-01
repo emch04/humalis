@@ -31,8 +31,8 @@
 import { ErreurSyntaxique } from './erreurs.js';
 import type { FluxTokens } from './fluxTokens.js';
 import type { Token } from '../lexer/types.js';
-import type { ActionBroche, Branchement, EvenementCarte, Expression, Instruction, ListeBornee, Micrologiciel, TacheCarte, ValeurBroche } from './ast.js';
-import { analyserBloc, analyserOperande, analyserExpression, chaqueLigne, estLeMot } from './parser.js';
+import type { ActionBroche, ActionBus, AppareilCarte, AppelPilote, Branchement, BusCarte, EvenementCarte, Expression, GenreBus, Instruction, ListeBornee, Micrologiciel, Pilote, TacheCarte, ValeurBroche } from './ast.js';
+import { analyserBloc, analyserOperande, analyserExpression, analyserFonction, analyserTypeAnnote, chaqueLigne, estLeMot } from './parser.js';
 
 const EXEMPLES = {
   branchement: 'led sur la broche 2 en sortie',
@@ -44,29 +44,56 @@ const EXEMPLES = {
   chien: 'chien de garde 2 secondes',
   regler: 'regler ventilateur a 60 %',
   liste: 'liste de nombres de 60 au plus',
+  busI2c: 'bus i2c capteurs : donnees 8, horloge 9, a 400 kilohertz',
+  busSpi: 'bus spi ecran : horloge 12, donnees 11, retour 13, choix 10, a 20 megahertz',
+  liaison: 'liaison serie gps : emission 17, reception 18, a 9600 bauds',
+  appareil: 'meteo sur le bus capteurs en bme280',
+  pilote: 'pilote bme280 sur i2c a l\'adresse 0x76 :',
+  ecrire: 'ecrire [0xF4, 0x27] sur capteurs a 0x76',
+  lire: 'lire 6 octets de capteurs a 0x76 au registre 0xF7 dans brut',
+  ligne: 'lire une ligne de gps dans phrase',
+  echanger: 'echanger donnees avec ecran dans retour',
 };
 
 /* ─── Ce que la lecture du fichier a déjà vu ─────────────────────────────── */
 
 /** Les broches nommées par « branchements : », avec leur mode : les phrases des blocs les reconnaissent. */
 let broches = new Map<string, Branchement>();
+/** Les bus (« bus i2c capteurs », « liaison serie gps ») et les appareils (« meteo sur le bus capteurs en bme280 »). */
+let bus = new Map<string, BusCarte>();
+let appareils = new Map<string, AppareilCarte>();
+/** Les pilotes lus, et le genre de bus du pilote en cours de lecture (ses actions de bus sont implicites). */
+let pilotes: Pilote[] = [];
+let piloteEnCours: GenreBus | undefined;
 let lu: Omit<Micrologiciel, 'carte' | 'corps' | 'ligne'> & Partial<Pick<Micrologiciel, 'carte' | 'corps' | 'ligne'>> & { lignesBranchements?: number } = nouveau();
 
 function nouveau() {
-  return { branchements: [], taches: [], evenements: [] } as typeof lu;
+  return { branchements: [], taches: [], evenements: [], bus: [], appareils: [] } as typeof lu;
 }
 
 /** Au début de la lecture d'un fichier. */
 export function commencerLectureEmbarque(): void {
   broches = new Map();
+  bus = new Map();
+  appareils = new Map();
+  pilotes = [];
+  piloteEnCours = undefined;
   lu = nouveau();
 }
 
+/** Les pilotes lus dans ce fichier. */
+export function pilotesLus(): Pilote[] {
+  return pilotes;
+}
+
+/** Un nom de broche, de bus ou d'appareil, déjà pris dans les branchements. */
+const nomPris = (nom: string) => broches.has(nom) || bus.has(nom) || appareils.has(nom);
+
 /** À la fin : le micrologiciel lu, s'il y en a un (ou ses morceaux sans le bloc, que l'analyse signale). */
 export function micrologicielLu(): Micrologiciel | undefined {
-  const vu = lu.carte !== undefined || lu.branchements.length > 0 || lu.taches.length > 0 || lu.evenements.length > 0 || lu.chienDeGarde;
+  const vu = lu.carte !== undefined || lu.branchements.length > 0 || lu.taches.length > 0 || lu.evenements.length > 0 || lu.chienDeGarde || lu.bus.length > 0;
   if (!vu) return undefined;
-  return { carte: lu.carte ?? '', corps: lu.corps ?? [], ligne: lu.ligne ?? 0, branchements: lu.branchements, taches: lu.taches, evenements: lu.evenements, ...(lu.chienDeGarde ? { chienDeGarde: lu.chienDeGarde } : {}) };
+  return { carte: lu.carte ?? '', corps: lu.corps ?? [], ligne: lu.ligne ?? 0, branchements: lu.branchements, taches: lu.taches, evenements: lu.evenements, bus: lu.bus, appareils: lu.appareils, ...(lu.chienDeGarde ? { chienDeGarde: lu.chienDeGarde } : {}) };
 }
 
 /** Chaque corps du micrologiciel lu (démarrage, tâches, dépassements, événements) : les constantes y sont ajoutées. */
@@ -142,6 +169,10 @@ export function lireHautEmbarque(flux: FluxTokens): boolean {
     lu.evenements.push(evenement);
     return true;
   }
+  if (estLeMot(t, 'pilote') && estLeMot(flux.regarder(2), 'sur')) {
+    pilotes.push(lirePilote(flux));
+    return true;
+  }
   if (estLeMot(t, 'micrologiciel')) {
     const debut = flux.avancer();
     if (lu.ligne !== undefined) throw new ErreurSyntaxique(`un fichier n'a qu'un bloc « micrologiciel » (le premier est ligne ${lu.ligne}).`, debut.ligne);
@@ -163,12 +194,27 @@ function lireBranchements(flux: FluxTokens): void {
   if (lu.taches.length || lu.evenements.length || lu.ligne !== undefined) throw new ErreurSyntaxique('le bloc « branchements » s\'écrit en haut du fichier, avant les tâches, les interruptions et le micrologiciel.', debut.ligne);
   lu.lignesBranchements = debut.ligne;
   chaqueLigne(flux, () => {
+    const t = flux.actuel();
+    if ((estLeMot(t, 'bus') && (estLeMot(flux.regarder(1), 'i2c') || estLeMot(flux.regarder(1), 'spi'))) || (estLeMot(t, 'liaison') && estLeMot(flux.regarder(1), 'serie'))) {
+      const b = lireBus(flux);
+      if (nomPris(b.nom)) throw new ErreurSyntaxique(`« ${b.nom} » est déjà branché plus haut : chaque broche, bus ou appareil a son propre nom.`, b.ligne);
+      bus.set(b.nom, b);
+      lu.bus.push(b);
+      return;
+    }
+    if (estNomDeBroche(t) && estLeMot(flux.regarder(1), 'sur') && (estLeMot(flux.regarder(2), 'bus') || estLeMot(flux.regarder(2), 'liaison'))) {
+      const a = lireAppareil(flux);
+      if (nomPris(a.nom)) throw new ErreurSyntaxique(`« ${a.nom} » est déjà branché plus haut : chaque broche, bus ou appareil a son propre nom.`, a.ligne);
+      appareils.set(a.nom, a);
+      lu.appareils.push(a);
+      return;
+    }
     const b = lireBranchement(flux);
-    if (broches.has(b.nom)) throw new ErreurSyntaxique(`« ${b.nom} » est déjà branché plus haut : chaque broche a son propre nom.`, b.ligne);
+    if (nomPris(b.nom)) throw new ErreurSyntaxique(`« ${b.nom} » est déjà branché plus haut : chaque broche a son propre nom.`, b.ligne);
     broches.set(b.nom, b);
     lu.branchements.push(b);
   });
-  if (lu.branchements.length === 0) throw new ErreurSyntaxique(`« branchements » attend au moins une broche en dessous, décalée : ${EXEMPLES.branchement}`, debut.ligne);
+  if (lu.branchements.length === 0 && lu.bus.length === 0) throw new ErreurSyntaxique(`« branchements » attend au moins une broche en dessous, décalée : ${EXEMPLES.branchement}`, debut.ligne);
 }
 
 function lireBranchement(flux: FluxTokens): Branchement {
@@ -220,6 +266,109 @@ function lireBranchement(flux: FluxTokens): Branchement {
   }
   if (!finDeLigne(flux.actuel())) throw new ErreurSyntaxique(`« ${flux.actuel().original ?? flux.actuel().valeur} » est de trop sur cette ligne : ${mode === 'entree' ? EXEMPLES.entree : mode === 'modulation' ? EXEMPLES.modulation : EXEMPLES.branchement}`, flux.actuel().ligne);
   return b;
+}
+
+/** « bus i2c capteurs : donnees 8, horloge 9, a 400 kilohertz », « liaison serie gps : emission 17, reception 18, a 9600 bauds ». */
+function lireBus(flux: FluxTokens): BusCarte {
+  const debut = flux.avancer();
+  const genre: GenreBus = estLeMot(debut, 'liaison') ? 'serie' : estLeMot(flux.actuel(), 'i2c') ? 'i2c' : 'spi';
+  flux.avancer();
+  const exemple = genre === 'i2c' ? EXEMPLES.busI2c : genre === 'spi' ? EXEMPLES.busSpi : EXEMPLES.liaison;
+  const t = flux.actuel();
+  if (!estNomDeBroche(t)) throw new ErreurSyntaxique(`le bus a un nom : ${exemple}`, debut.ligne);
+  flux.avancer();
+  deuxPoints(flux, exemple);
+  const b: BusCarte = { nom: t.valeur, genre, broches: [], ligne: debut.ligne };
+  const roles = genre === 'i2c' ? ['donnees', 'horloge'] : genre === 'spi' ? ['horloge', 'donnees', 'retour', 'choix'] : ['emission', 'reception'];
+  for (let premier = true; !finDeLigne(flux.actuel()); premier = false) {
+    if (!premier) {
+      if (!estPonctuation(flux.actuel(), ',')) throw new ErreurSyntaxique(`les broches et la fréquence d'un bus sont séparées par des virgules : ${exemple}`, debut.ligne);
+      flux.avancer();
+    }
+    const r = flux.actuel();
+    const role = roles.find((x) => estLeMot(r, x));
+    if (role) {
+      flux.avancer();
+      if (b.broches.some((x) => x.role === role)) throw new ErreurSyntaxique(`la broche « ${role} » est donnée deux fois : ${exemple}`, debut.ligne);
+      const numero = nombre(flux, `la broche « ${role} »`, exemple);
+      if (!Number.isInteger(numero) || numero < 0) throw new ErreurSyntaxique(`le numéro d'une broche est un nombre entier : ${exemple}`, debut.ligne);
+      b.broches.push({ role: role as BusCarte['broches'][number]['role'], numero, ligne: debut.ligne });
+      continue;
+    }
+    if (r.type === 'NOMBRE') {
+      const f = analyserOperande(flux);
+      if (f.type !== 'Mesure' && f.type !== 'Nombre') throw new ErreurSyntaxique(`la ${genre === 'serie' ? 'vitesse' : 'fréquence'} s'écrit avec son unité : ${exemple}`, debut.ligne);
+      b.frequence = f;
+      continue;
+    }
+    throw new ErreurSyntaxique(`un bus ${genre === 'serie' ? 'série' : genre} se règle par ${roles.map((x) => `« ${x} »`).join(', ')} et sa ${genre === 'serie' ? 'vitesse' : 'fréquence'} : ${exemple}`, debut.ligne);
+  }
+  const manque = roles.filter((x) => !b.broches.some((y) => y.role === x));
+  if (manque.length) throw new ErreurSyntaxique(`il manque ${manque.map((x) => `la broche « ${x} »`).join(' et ')} : ${exemple}`, debut.ligne);
+  if (!b.frequence) throw new ErreurSyntaxique(`il manque la ${genre === 'serie' ? 'vitesse' : 'fréquence'} du bus : ${exemple}`, debut.ligne);
+  return b;
+}
+
+/** « meteo sur le bus capteurs en bme280 [a l'adresse 0x77] », « air sur la liaison gps en pms5003 ». */
+function lireAppareil(flux: FluxTokens): AppareilCarte {
+  const t = flux.avancer();
+  flux.avancer();
+  const surLiaison = estLeMot(flux.avancer(), 'liaison');
+  const nomBus = flux.actuel();
+  if (!estNomDeBroche(nomBus)) throw new ErreurSyntaxique(`un appareil se branche sur un bus nommé plus haut : ${EXEMPLES.appareil}`, t.ligne);
+  flux.avancer();
+  const b = bus.get(nomBus.valeur);
+  if (!b) throw new ErreurSyntaxique(`« ${nomBus.valeur} » n'est pas un bus des branchements (écrit plus haut) : ${surLiaison ? EXEMPLES.liaison : EXEMPLES.busI2c}`, t.ligne);
+  mot(flux, 'en', EXEMPLES.appareil);
+  const pilote = flux.actuel();
+  if (!estNomDeBroche(pilote)) throw new ErreurSyntaxique(`après « en » vient le pilote de l'appareil : ${EXEMPLES.appareil}`, t.ligne);
+  flux.avancer();
+  const a: AppareilCarte = { nom: t.valeur, bus: b.nom, pilote: pilote.valeur, ligne: t.ligne };
+  if (estLeMot(flux.actuel(), 'adresse')) {
+    flux.avancer();
+    a.adresse = nombre(flux, 'l\'adresse', 'meteo sur le bus capteurs en bme280 a l\'adresse 0x77');
+  }
+  if (!finDeLigne(flux.actuel())) throw new ErreurSyntaxique(`« ${flux.actuel().original ?? flux.actuel().valeur} » est de trop sur cette ligne : ${EXEMPLES.appareil}`, t.ligne);
+  return a;
+}
+
+/** « pilote bme280 sur i2c a l'adresse 0x76 : », puis ses champs (« t1 : nombre ») et ses fonctions. */
+function lirePilote(flux: FluxTokens): Pilote {
+  const debut = flux.avancer();
+  const nom = flux.actuel();
+  if (!estNomDeBroche(nom)) throw new ErreurSyntaxique(`un pilote a un nom : ${EXEMPLES.pilote}`, debut.ligne);
+  flux.avancer();
+  mot(flux, 'sur', EXEMPLES.pilote);
+  const g = flux.actuel();
+  const genre: GenreBus | undefined = estLeMot(g, 'i2c') ? 'i2c' : estLeMot(g, 'spi') ? 'spi' : estLeMot(g, 'liaison') && estLeMot(flux.regarder(1), 'serie') ? 'serie' : undefined;
+  if (!genre) throw new ErreurSyntaxique(`un pilote parle « sur i2c », « sur spi » ou « sur liaison serie » : ${EXEMPLES.pilote}`, debut.ligne);
+  flux.avancer();
+  if (genre === 'serie') flux.avancer();
+  const p: Pilote = { nom: nom.valeur, genre, champs: [], fonctions: [], ligne: debut.ligne };
+  if (estLeMot(flux.actuel(), 'adresse')) {
+    if (genre !== 'i2c') throw new ErreurSyntaxique(`une adresse est celle d'un composant i2c : ${EXEMPLES.pilote}`, debut.ligne);
+    flux.avancer();
+    p.adresse = nombre(flux, 'l\'adresse', EXEMPLES.pilote);
+  }
+  deuxPoints(flux, EXEMPLES.pilote);
+  piloteEnCours = genre;
+  try {
+    chaqueLigne(flux, () => {
+      if (estLeMot(flux.actuel(), 'fonction')) {
+        p.fonctions.push(analyserFonction(flux));
+        return;
+      }
+      const champ = flux.actuel();
+      if (!estNomDeBroche(champ) || !estPonctuation(flux.regarder(1), ':')) throw new ErreurSyntaxique(`un pilote a des champs (« lectures : nombre ») et des fonctions (« fonction temperature rend degres celsius : ») : ${EXEMPLES.pilote}`, champ.ligne);
+      flux.avancer();
+      flux.avancer();
+      p.champs.push({ nom: champ.valeur, type: analyserTypeAnnote(flux, 'le type du champ : lectures : nombre'), ligne: champ.ligne });
+    });
+  } finally {
+    piloteEnCours = undefined;
+  }
+  if (p.fonctions.length === 0) throw new ErreurSyntaxique(`un pilote a au moins une fonction : ${EXEMPLES.pilote}`, debut.ligne);
+  return p;
 }
 
 function lireTache(flux: FluxTokens): TacheCarte {
@@ -277,8 +426,122 @@ function lireTache(flux: FluxTokens): TacheCarte {
 
 /* ─── Dans les blocs ──────────────────────────────────────────────────── */
 
-/** « allumer led », « eteindre led », « basculer led », « regler ventilateur a 60 % » ; sinon undefined. */
-export function lireActionBroche(flux: FluxTokens): ActionBroche | undefined {
+/** Un nom de bus écrit plus loin sur la ligne, après « sur », « de » (écarté) ou « avec » : le bus visé, s'il y en a un. */
+function busSurLaLigne(flux: FluxTokens): BusCarte | undefined {
+  const ligne = flux.actuel().ligne;
+  for (let k = 1; flux.regarder(k).ligne === ligne && !finDeLigne(flux.regarder(k)); k++) {
+    const x = flux.regarder(k);
+    if (bus.has(x.valeur) && (estLeMot(flux.regarder(k - 1), 'sur') || estLeMot(flux.regarder(k - 1), 'avec') || estLeMot(flux.regarder(k - 1), 'octets') || estLeMot(flux.regarder(k - 1), 'ligne'))) return bus.get(x.valeur);
+  }
+  return undefined;
+}
+
+/** « 6 octets » : le nombre d'octets (lu comme une mesure en octets, ou une valeur suivie du mot « octets »). */
+function nombreDOctets(flux: FluxTokens, ligne: number): Expression {
+  const n = analyserOperande(flux);
+  if (n.type === 'Mesure' && n.unite === 'octet') return { type: 'Nombre', valeur: n.valeur, ligne: n.ligne };
+  if (!estLeMot(flux.actuel(), 'octets') && !estLeMot(flux.actuel(), 'octet')) throw new ErreurSyntaxique(`il manque « octets » après le nombre : ${EXEMPLES.lire}`, ligne);
+  flux.avancer();
+  return n;
+}
+
+function variableDans(flux: FluxTokens, exemple: string, ligne: number): string {
+  if (!estLeMot(flux.actuel(), 'dans')) throw new ErreurSyntaxique(`il manque « dans » et la variable qui reçoit : ${exemple}`, ligne);
+  flux.avancer();
+  const v = flux.actuel();
+  if (!estNomDeBroche(v)) throw new ErreurSyntaxique(`après « dans » vient le nom de la variable qui reçoit : ${exemple}`, ligne);
+  flux.avancer();
+  return v.valeur;
+}
+
+/**
+ * Les actions de bus : « ecrire [..] sur capteurs a 0x76 », « lire 6 octets de capteurs a 0x76 au registre 0xF7 dans
+ * brut », « lire une ligne de gps dans phrase », « echanger donnees avec ecran dans retour » ; dans un pilote, sans le bus
+ * ni l'adresse. Sinon undefined.
+ */
+function lireActionBus(flux: FluxTokens): ActionBus | undefined {
+  const t = flux.actuel();
+  const ecrire = estLeMot(t, 'ecrire');
+  const lire = estLeMot(t, 'lire') && (estLeMot(flux.regarder(1), 'ligne') || flux.regarder(1).type === 'NOMBRE' || estLeMot(flux.regarder(2), 'octets') || estLeMot(flux.regarder(2), 'octet'));
+  const echanger = estLeMot(t, 'echanger');
+  if (!ecrire && !lire && !echanger) return undefined;
+  const cible = busSurLaLigne(flux);
+  // Dans un pilote : « ecrire [..] » seul (sans « dans » ni « sur ») vise l'appareil.
+  const implicite = !cible && piloteEnCours !== undefined;
+  if (!cible && !implicite) {
+    if (ecrire) return undefined; // « ecrire … dans le fichier … » : une autre phrase.
+    if (echanger || lire) return undefined;
+  }
+  const genre = cible?.genre ?? piloteEnCours!;
+  flux.avancer();
+  const action: ActionBus = { type: 'ActionBus', operation: 'ecrire', genre, ...(cible ? { bus: cible.nom } : {}), ligne: t.ligne };
+  const adresse = () => {
+    if (genre === 'i2c' && cible && !finDeLigne(flux.actuel()) && !estLeMot(flux.actuel(), 'registre') && !estLeMot(flux.actuel(), 'dans')) action.adresse = analyserOperande(flux);
+  };
+  if (ecrire) {
+    action.valeur = analyserExpression(flux);
+    if (cible) {
+      mot(flux, 'sur', EXEMPLES.ecrire);
+      flux.avancer();
+      adresse();
+      if (genre === 'i2c' && !action.adresse) throw new ErreurSyntaxique(`sur un bus i2c, on écrit à une adresse : ${EXEMPLES.ecrire}`, t.ligne);
+    }
+    return action;
+  }
+  if (echanger) {
+    action.operation = 'echanger';
+    action.valeur = analyserExpression(flux);
+    if (cible) {
+      mot(flux, 'avec', EXEMPLES.echanger);
+      flux.avancer();
+    }
+    action.variable = variableDans(flux, EXEMPLES.echanger, t.ligne);
+    return action;
+  }
+  if (estLeMot(flux.actuel(), 'ligne')) {
+    flux.avancer();
+    action.operation = 'lireLigne';
+    if (cible) flux.avancer();
+    action.variable = variableDans(flux, EXEMPLES.ligne, t.ligne);
+    return action;
+  }
+  action.operation = 'lire';
+  action.nombre = nombreDOctets(flux, t.ligne);
+  if (cible) {
+    flux.avancer();
+    adresse();
+    if (genre === 'i2c' && !action.adresse) throw new ErreurSyntaxique(`sur un bus i2c, on lit à une adresse : ${EXEMPLES.lire}`, t.ligne);
+  }
+  if (estLeMot(flux.actuel(), 'registre')) {
+    flux.avancer();
+    action.registre = analyserOperande(flux);
+  }
+  action.variable = variableDans(flux, EXEMPLES.lire, t.ligne);
+  return action;
+}
+
+/** « meteo.temperature() », « meteo.regler(3) » : une fonction du pilote d'un appareil ; sinon undefined. */
+function lireAppelPilote(flux: FluxTokens): AppelPilote | undefined {
+  const t = flux.actuel();
+  if (!appareils.has(t.valeur) || !estPonctuation(flux.regarder(1), '.') || !estPonctuation(flux.regarder(3), '(')) return undefined;
+  flux.avancer();
+  flux.avancer();
+  const fonction = flux.avancer().valeur;
+  flux.avancer();
+  const arguments_: Expression[] = [];
+  if (!estPonctuation(flux.actuel(), ')')) {
+    do arguments_.push(analyserExpression(flux));
+    while (estPonctuation(flux.actuel(), ',') && flux.avancer());
+  }
+  if (!estPonctuation(flux.actuel(), ')')) throw new ErreurSyntaxique(`il manque la parenthèse fermante : ${t.valeur}.${fonction}()`, t.ligne);
+  flux.avancer();
+  return { type: 'AppelPilote', appareil: t.valeur, fonction, arguments: arguments_, ligne: t.ligne };
+}
+
+/** « allumer led », « eteindre led », « basculer led », « regler ventilateur a 60 % », une action de bus, « meteo.preparer() » ; sinon undefined. */
+export function lireActionBroche(flux: FluxTokens): ActionBroche | ActionBus | AppelPilote | undefined {
+  const busOuAppel = lireActionBus(flux) ?? lireAppelPilote(flux);
+  if (busOuAppel) return busOuAppel;
   const t = flux.actuel();
   const operation = (['allumer', 'eteindre', 'basculer', 'regler'] as const).find((o) => estLeMot(t, o));
   if (!operation) return undefined;
@@ -297,7 +560,9 @@ export function lireActionBroche(flux: FluxTokens): ActionBroche | undefined {
 }
 
 /** « bouton est appuye », « tension de sonde », « liste de nombres de 60 au plus » ; sinon undefined. */
-export function lireValeurEmbarque(flux: FluxTokens): ValeurBroche | ListeBornee | undefined {
+export function lireValeurEmbarque(flux: FluxTokens): ValeurBroche | ListeBornee | AppelPilote | undefined {
+  const appel = lireAppelPilote(flux);
+  if (appel) return appel;
   const t = flux.actuel();
   if (broches.has(t.valeur) && estLeMot(flux.regarder(1), 'est')) {
     const lecture = (['appuye', 'haut', 'bas'] as const).find((l) => estLeMot(flux.regarder(2), l));

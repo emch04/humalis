@@ -244,7 +244,9 @@ static double hs_tensions[64];
 static double hs_rapports[64];
 static bool hs_sorties_vues[64];
 
-typedef struct { int64_t quand; int broche; int genre; /* 0 niveau, 1 tension */ double valeur; } HEntree;
+/** Une entrée du scénario : genre 0 un niveau, 1 une tension, 2 des registres d'un composant i2c, 3 un texte reçu par une
+ * liaison série. */
+typedef struct { int64_t quand; int broche; int genre; double valeur; int adresse, registre; uint8_t *octets; size_t nombre; size_t ordre; } HEntree;
 static HEntree *hs_entrees = NULL;
 static size_t hs_nombre_entrees = 0, hs_prochaine_entree = 0;
 static void *hs_file_evenements = NULL;
@@ -271,6 +273,138 @@ void hcs_regler(const HBroche *b, int i, double rapport) {
 }
 
 double hcs_tension(const HBroche *b, int i) { (void)b; return hs_tensions[i]; }
+
+/* ─── Les bus ─────────────────────────────────────────────────────────── */
+
+/** Un composant i2c imité : ses 256 registres et le registre en cours (il avance à chaque octet). */
+typedef struct { int bus, adresse; uint8_t registres[256]; uint8_t pointeur; } HComposant;
+#define HS_COMPOSANTS 64
+static HComposant hs_composants[HS_COMPOSANTS];
+static int hs_nombre_composants = 0;
+/** Ce que chaque liaison série a reçu, pas encore lu. */
+typedef struct { char *octets; size_t nombre, place; } HRecu;
+static HRecu hs_recus[16];
+
+static HComposant *hs_composant(int bus, int adresse, bool creer) {
+  for (int i = 0; i < hs_nombre_composants; i++) if (hs_composants[i].bus == bus && hs_composants[i].adresse == adresse) return &hs_composants[i];
+  if (!creer || hs_nombre_composants == HS_COMPOSANTS) return NULL;
+  HComposant *c = &hs_composants[hs_nombre_composants++];
+  memset(c, 0, sizeof *c);
+  c->bus = bus;
+  c->adresse = adresse;
+  return c;
+}
+
+static int hs_place_bus(HBus *b) { return (int)(b - hs_m->bus); }
+
+static void hs_hexa(char *dans, size_t place, const uint8_t *octets, size_t n) {
+  size_t k = 0;
+  dans[0] = 0;
+  for (size_t i = 0; i < n && k + 4 < place; i++) k += (size_t)snprintf(dans + k, place - k, i ? " %02X" : "%02X", octets[i]);
+}
+
+const char *hcs_erreur_bus(int code) { return code == HCS_SANS_REPONSE ? "rien ne répond" : "erreur de la carte simulée"; }
+
+int hcs_i2c(HBus *b, int adresse, const uint8_t *ecrit, size_t n_ecrit, uint8_t *lu, size_t n_lu) {
+  HComposant *c = hs_composant(hs_place_bus(b), adresse, false);
+  if (!c) return HCS_SANS_REPONSE;
+  if (n_ecrit > 0) {
+    c->pointeur = ecrit[0];
+    for (size_t i = 1; i < n_ecrit; i++) c->registres[c->pointeur++] = ecrit[i];
+    if (n_lu == 0) {
+      char h[800];
+      hs_hexa(h, sizeof h, ecrit, n_ecrit);
+      hs_dire("%s → 0x%02X : %s", b->nom, adresse, h);
+    }
+  }
+  for (size_t i = 0; i < n_lu; i++) lu[i] = c->registres[c->pointeur++];
+  return 0;
+}
+
+int hcs_spi(HBus *b, const uint8_t *envoye, uint8_t *recu, size_t n) {
+  char h[800];
+  hs_hexa(h, sizeof h, envoye, n);
+  hs_dire("%s → %s", b->nom, h);
+  if (recu) memset(recu, 0, n);
+  return 0;
+}
+
+int hcs_serie_ecrire(HBus *b, const uint8_t *octets, size_t n) {
+  bool texte = true;
+  for (size_t i = 0; i < n; i++) if (octets[i] < 32 && octets[i] != '\r' && octets[i] != '\n') texte = false;
+  if (texte) {
+    char t[800];
+    size_t k = 0;
+    for (size_t i = 0; i < n && k + 3 < sizeof t; i++) {
+      if (octets[i] == '\r') { t[k++] = '\\'; t[k++] = 'r'; }
+      else if (octets[i] == '\n') { t[k++] = '\\'; t[k++] = 'n'; }
+      else t[k++] = (char)octets[i];
+    }
+    t[k] = 0;
+    hs_dire("%s → \"%s\"", b->nom, t);
+  } else {
+    char h[800];
+    hs_hexa(h, sizeof h, octets, n);
+    hs_dire("%s → %s", b->nom, h);
+  }
+  return 0;
+}
+
+/** Attend que la liaison ait reçu de quoi lire (une ligne entière, ou n octets). */
+static void hs_attendre_recu(HRecu *r, bool ligne, size_t n) {
+  for (;;) {
+    if (ligne ? memchr(r->octets ? r->octets : "", '\n', r->nombre) != NULL : r->nombre >= n) return;
+    if (!hs_demarre || !hs_moi) hcs_arreter("le démarrage attend sur une liaison série ce qui n'arrivera jamais.");
+    pthread_mutex_lock(&hs_verrou);
+    hs_moi->etat = F_FILE;
+    hs_moi->file = r;
+    hs_ceder();
+    pthread_mutex_unlock(&hs_verrou);
+  }
+}
+
+static void hs_consommer(HRecu *r, size_t n) {
+  memmove(r->octets, r->octets + n, r->nombre - n);
+  r->nombre -= n;
+}
+
+int hcs_serie_lire(HBus *b, uint8_t *octets, size_t n) {
+  HRecu *r = &hs_recus[hs_place_bus(b)];
+  hs_attendre_recu(r, false, n);
+  memcpy(octets, r->octets, n);
+  hs_consommer(r, n);
+  return 0;
+}
+
+int hcs_serie_ligne(HBus *b, char *ligne, size_t place, size_t *n) {
+  HRecu *r = &hs_recus[hs_place_bus(b)];
+  hs_attendre_recu(r, true, 0);
+  size_t fin = (size_t)((char *)memchr(r->octets, '\n', r->nombre) - r->octets);
+  size_t k = fin > 0 && r->octets[fin - 1] == '\r' ? fin - 1 : fin;
+  if (k > place) k = place;
+  memcpy(ligne, r->octets, k);
+  *n = k;
+  hs_consommer(r, fin + 1);
+  return 0;
+}
+
+/** Une entrée du scénario arrive sur un bus : des registres changent, ou une liaison reçoit une ligne. */
+static void hs_appliquer_bus(const HEntree *e) {
+  if (e->genre == 2) {
+    HComposant *c = hs_composant(e->broche, e->adresse, true);
+    if (c) for (size_t i = 0; i < e->nombre; i++) c->registres[(e->registre + i) & 0xFF] = e->octets[i];
+    return;
+  }
+  HRecu *r = &hs_recus[e->broche];
+  if (r->nombre + e->nombre + 1 > r->place) {
+    r->place = (r->nombre + e->nombre + 1) * 2;
+    r->octets = realloc(r->octets, r->place);
+  }
+  memcpy(r->octets + r->nombre, e->octets, e->nombre);
+  r->nombre += e->nombre;
+  r->octets[r->nombre++] = '\n';
+  for (int i = 0; i < hs_nombre_fils; i++) if (hs_fils[i].etat == F_FILE && hs_fils[i].file == r) hs_fils[i].etat = F_PRET;
+}
 
 static void hs_refuser_scenario(int ligne, const char *texte, const char *pourquoi) {
   fprintf(stderr, "Scénario, ligne %d : %s (« %s »).\n", ligne, pourquoi, texte);
@@ -309,9 +443,78 @@ static int hs_broche_nommee(const char *nom, size_t n) {
   return -1;
 }
 
+static void hs_ajouter_entree(HEntree e, size_t *places) {
+  if (hs_nombre_entrees == *places) {
+    *places = *places ? *places * 2 : 16;
+    hs_entrees = realloc(hs_entrees, *places * sizeof *hs_entrees);
+  }
+  e.ordre = hs_nombre_entrees;
+  hs_entrees[hs_nombre_entrees++] = e;
+}
+
+static int hs_bus_nomme(const char *nom, size_t n) {
+  for (int i = 0; i < hs_m->nombre_bus; i++) {
+    if (strlen(hs_m->bus[i].nom) == n && strncmp(hs_m->bus[i].nom, nom, n) == 0) return i;
+  }
+  return -1;
+}
+
+/** « 0x76 », « 0b1010 » ou « 118 » ; -1 si ce n'en est pas un. */
+static long hs_entier(const char **p) {
+  while (**p == ' ') (*p)++;
+  char *fin;
+  long x;
+  if ((*p)[0] == '0' && ((*p)[1] == 'x' || (*p)[1] == 'X')) x = strtol(*p + 2, &fin, 16);
+  else if ((*p)[0] == '0' && ((*p)[1] == 'b' || (*p)[1] == 'B')) x = strtol(*p + 2, &fin, 2);
+  else if (isdigit((unsigned char)**p)) x = strtol(*p, &fin, 10);
+  else return -1;
+  *p = fin;
+  return x;
+}
+
+/** « capteurs a 0x76, registre 0xD0 = [0x60] » ou « gps recoit "$GPGGA,…" ». */
+static void hs_lire_entree_bus(HEntree *e, int bus, const char *p, int numero, const char *ligne) {
+  e->broche = bus;
+  while (*p == ' ') p++;
+  if (strncmp(p, "recoit ", 7) == 0 || strncmp(p, "reçoit ", 8) == 0) {
+    if (hs_m->bus[bus].genre != 2) hs_refuser_scenario(numero, ligne, "« recoit » va à une liaison série");
+    p = strchr(p, '"');
+    const char *fin = p ? strrchr(p + 1, '"') : NULL;
+    if (!p || !fin || fin == p) hs_refuser_scenario(numero, ligne, "le texte reçu s'écrit entre guillemets : gps recoit \"$GPGGA,…\"");
+    e->genre = 3;
+    e->nombre = (size_t)(fin - p - 1);
+    e->octets = malloc(e->nombre + 1);
+    memcpy(e->octets, p + 1, e->nombre);
+    return;
+  }
+  if (hs_m->bus[bus].genre != 0) hs_refuser_scenario(numero, ligne, "des registres sont ceux d'un composant i2c : capteurs a 0x76, registre 0xD0 = [0x60]");
+  if (p[0] == 'a' && p[1] == ' ') p += 2;
+  e->adresse = (int)hs_entier(&p);
+  while (*p == ' ' || *p == ',') p++;
+  if (e->adresse < 0 || strncmp(p, "registre", 8) != 0) hs_refuser_scenario(numero, ligne, "un composant i2c s'écrit : capteurs a 0x76, registre 0xD0 = [0x60]");
+  p += 8;
+  e->registre = (int)hs_entier(&p);
+  while (*p == ' ') p++;
+  if (e->registre < 0 || e->registre > 255 || *p != '=') hs_refuser_scenario(numero, ligne, "un registre va de 0 à 255 (0xFF), puis « = [ … ] »");
+  p++;
+  while (*p == ' ') p++;
+  if (*p != '[') hs_refuser_scenario(numero, ligne, "les octets s'écrivent entre crochets : [0x60, 0x01]");
+  p++;
+  e->genre = 2;
+  e->octets = malloc(256);
+  for (;;) {
+    while (*p == ' ' || *p == ',') p++;
+    if (*p == ']') break;
+    long o = hs_entier(&p);
+    if (o < 0 || o > 255 || e->nombre == 256) hs_refuser_scenario(numero, ligne, "un octet va de 0 à 255 (0xFF)");
+    e->octets[e->nombre++] = (uint8_t)o;
+  }
+}
+
 static int hs_comparer_entrees(const void *a, const void *b) {
   const HEntree *x = a, *y = b;
-  return x->quand < y->quand ? -1 : x->quand > y->quand ? 1 : 0;
+  /* Au même instant, l'ordre du scénario. */
+  return x->quand < y->quand ? -1 : x->quand > y->quand ? 1 : x->ordre < y->ordre ? -1 : 1;
 }
 
 static void hs_lire_scenario(const char *chemin) {
@@ -344,10 +547,17 @@ static void hs_lire_scenario(const char *chemin) {
     while (*p == ' ') p++;
     const char *nom = p;
     while (*p && *p != ' ') p++;
+    HEntree e = { quand, 0, 0, 0, 0, 0, NULL, 0, 0 };
+    int bus = hs_bus_nomme(nom, (size_t)(p - nom));
+    if (bus >= 0) {
+      hs_lire_entree_bus(&e, bus, p, numero, ligne);
+      hs_ajouter_entree(e, &places);
+      continue;
+    }
     int b = hs_broche_nommee(nom, (size_t)(p - nom));
-    if (b < 0) hs_refuser_scenario(numero, ligne, "cette broche n'est pas dans les branchements");
+    if (b < 0) hs_refuser_scenario(numero, ligne, "ce nom n'est ni une broche ni un bus des branchements");
     while (*p == ' ') p++;
-    HEntree e = { quand, b, 0, 0 };
+    e.broche = b;
     if (strcmp(p, "descend") == 0 || strcmp(p, "monte") == 0) {
       if (hs_m->broches[b].mode != HC_ENTREE) hs_refuser_scenario(numero, ligne, "« monte » et « descend » vont à une entrée");
       e.valeur = strcmp(p, "monte") == 0;
@@ -366,11 +576,7 @@ static void hs_lire_scenario(const char *chemin) {
     } else {
       hs_refuser_scenario(numero, ligne, "une entrée « monte » ou « descend » ; une entrée analogique est « a 1,65 volts »");
     }
-    if (hs_nombre_entrees == places) {
-      places = places ? places * 2 : 16;
-      hs_entrees = realloc(hs_entrees, places * sizeof *hs_entrees);
-    }
-    hs_entrees[hs_nombre_entrees++] = e;
+    hs_ajouter_entree(e, &places);
   }
   fclose(f);
   qsort(hs_entrees, hs_nombre_entrees, sizeof *hs_entrees, hs_comparer_entrees);
@@ -384,10 +590,13 @@ void hcs_preparer(const HMicrologiciel *m) {
     hs_rapports[i] = 0;
     hs_sorties_vues[i] = false;
   }
-  /* Les entrées du temps 0 (une tension de départ, une entrée déjà basse) sont là avant le démarrage. */
+  /* Les appareils des branchements répondent (leurs registres valent 0 tant que le scénario ne dit rien). */
+  for (int i = 0; i < m->nombre_appareils; i++) if (m->bus[m->appareils[i].bus].genre == 0) hs_composant(m->appareils[i].bus, m->appareils[i].adresse, true);
+  /* Les entrées du temps 0 (une tension de départ, une entrée déjà basse, des registres) sont là avant le démarrage. */
   while (hs_prochaine_entree < hs_nombre_entrees && hs_entrees[hs_prochaine_entree].quand <= 0) {
     const HEntree *e = &hs_entrees[hs_prochaine_entree++];
-    if (e->genre == 1) hs_tensions[e->broche] = e->valeur;
+    if (e->genre >= 2) hs_appliquer_bus(e);
+    else if (e->genre == 1) hs_tensions[e->broche] = e->valeur;
     else hs_niveaux[e->broche] = e->valeur != 0;
   }
 }
@@ -400,6 +609,10 @@ void hcs_activer_evenements(const HMicrologiciel *m, void *file) {
 
 /* Une entrée du scénario : son niveau ou sa tension change ; une interruption sur ce front dépose son numéro. */
 static void hs_appliquer(const HEntree *e) {
+  if (e->genre >= 2) {
+    hs_appliquer_bus(e);
+    return;
+  }
   if (e->genre == 1) {
     hs_tensions[e->broche] = e->valeur;
     return;

@@ -81,6 +81,8 @@ const UNITES: UniteDeMesure[] = [
   u('hertz', 1, FREQUENCE, 'Hz', 'hertz'),
   u('kilohertz', 1000, FREQUENCE, 'kHz', 'kilohertz'),
   u('megahertz', 1_000_000, FREQUENCE, 'MHz', 'megahertz'),
+  // Le débit d'une liaison série : des symboles par seconde.
+  u('baud', 1, FREQUENCE, 'Bd'),
   u('lux', 1, ECLAIREMENT, 'lx', 'lux'),
   // Un kilooctet vaut 1024 octets, comme la mémoire d'une carte se compte.
   u('octet', 1, MEMOIRE, 'o'),

@@ -9,7 +9,8 @@
  * - une variable de la carte est un nombre, un booléen, un canal (de nombres ou de booléens) ou une liste bornée ;
  * - la mémoire réservée (zones et piles) tient dans la carte.
  */
-import type { ActionBroche, Branchement, DefinitionFonction, Expression, Instruction, Micrologiciel, Programme, ValeurBroche } from '../parser/ast.js';
+import type { ActionBroche, ActionBus, AppareilCarte, AppelPilote, Branchement, BusCarte, DefinitionFonction, Expression, GenreBus, Instruction, Micrologiciel, Pilote, Programme, TypeAnnote, ValeurBroche } from '../parser/ast.js';
+import type { InfoFonction } from './analyse.js';
 import type { TypeValeur } from './types.js';
 import { carteNommee, CARTES, MEMOIRE, type Carte } from '../embarque/cartes.js';
 import { mesureEcrite, decrireDimension } from './unites.js';
@@ -98,6 +99,109 @@ export function verifierActionBroche(a: ActionBroche, typeValeur: TypeValeur | u
   }
 }
 
+/* ─── Les pilotes et les appareils (niveau 2) ─────────────────────────── */
+
+/** Un pilote analysé : ses fonctions (comme celles du fichier) et le type de ses champs. */
+export interface PiloteConnu {
+  pilote: Pilote;
+  fonctions: Map<string, InfoFonction>;
+  champs: Map<string, TypeValeur>;
+}
+
+export interface OutilsPilotes {
+  erreur(message: string, ligne: number): void;
+  resoudre(annote: TypeAnnote): TypeValeur;
+  /** Analyse une fonction d'un pilote : ses champs sont visibles, ses actions de bus visent l'appareil. */
+  fonction(info: InfoFonction, champs: Map<string, TypeValeur>): void;
+}
+
+let pilotesConnus = new Map<string, PiloteConnu>();
+/** Les appareils des branchements, avec leur pilote : pour typer « meteo.temperature() ». */
+let appareilsConnus = new Map<string, { appareil: AppareilCarte; pilote?: PiloteConnu }>();
+
+/** Les pilotes du projet (fichier et paquets), analysés avant les fonctions et le micrologiciel. */
+export function analyserPilotes(programme: Programme, outils: OutilsPilotes): Map<string, PiloteConnu> {
+  pilotesConnus = new Map();
+  appareilsConnus = new Map();
+  for (const p of programme.pilotes ?? []) {
+    const deja = pilotesConnus.get(p.nom);
+    if (deja) {
+      outils.erreur(`le pilote « ${p.nom} » existe déjà (ligne ${deja.pilote.ligne}).`, p.ligne);
+      continue;
+    }
+    const champs = new Map<string, TypeValeur>();
+    for (const c of p.champs) {
+      const t = outils.resoudre(c.type);
+      if (t.genre !== 'nombre' && t.genre !== 'booleen') outils.erreur(`un champ de pilote garde un nombre ou un booléen (lectures : nombre) : « ${c.nom} » n'en est pas un.`, c.ligne);
+      if (champs.has(c.nom)) outils.erreur(`le champ « ${c.nom} » existe déjà dans le pilote « ${p.nom} ».`, c.ligne);
+      champs.set(c.nom, t);
+    }
+    const fonctions = new Map<string, InfoFonction>();
+    for (const f of p.fonctions) {
+      if (fonctions.has(f.nom)) outils.erreur(`la fonction « ${f.nom} » existe déjà dans le pilote « ${p.nom} ».`, f.ligne);
+      const info: InfoFonction = { definition: f, retour: { genre: 'inconnu' } as unknown as TypeValeur, appels: [] };
+      if (f.parametres.some((q) => q.type)) info.types = f.parametres.map((q) => (q.type ? outils.resoudre(q.type) : undefined));
+      if (f.retour) info.retourDeclare = outils.resoudre(f.retour);
+      fonctions.set(f.nom, info);
+    }
+    pilotesConnus.set(p.nom, { pilote: p, fonctions, champs });
+  }
+  for (const a of programme.micrologiciel?.appareils ?? []) appareilsConnus.set(a.nom, { appareil: a, ...(pilotesConnus.get(a.pilote) ? { pilote: pilotesConnus.get(a.pilote)! } : {}) });
+  for (const connu of pilotesConnus.values()) for (const info of connu.fonctions.values()) outils.fonction(info, connu.champs);
+  return pilotesConnus;
+}
+
+/** « meteo.temperature() » : la fonction existe, reçoit ce qu'il faut ; son type est ce qu'elle rend. */
+export function typeAppelPilote(appel: AppelPilote, types: TypeValeur[], erreur: (m: string, l: number) => void): TypeValeur {
+  const inconnu = { genre: 'inconnu' } as unknown as TypeValeur;
+  const a = appareilsConnus.get(appel.appareil);
+  if (!a?.pilote) return inconnu;
+  const info = a.pilote.fonctions.get(appel.fonction);
+  if (!info) {
+    erreur(`le pilote « ${a.pilote.pilote.nom} » n'a pas de fonction « ${appel.fonction} » ; ses fonctions : ${[...a.pilote.fonctions.keys()].join(', ')}.`, appel.ligne);
+    return inconnu;
+  }
+  const attendus = info.definition.parametres.length;
+  if (types.length !== attendus) erreur(`« ${appel.appareil}.${appel.fonction} » reçoit ${attendus} valeur${attendus > 1 ? 's' : ''} ; ${types.length} ${types.length > 1 ? 'sont données' : 'est donnée'}.`, appel.ligne);
+  info.appels.push(types);
+  return info.retourDeclare ?? info.retour;
+}
+
+/** Une action de bus : les sortes des valeurs, ce que le bus sait faire, et la variable qui reçoit. */
+export function verifierActionBus(a: ActionBus, outils: { typeDe(e: Expression): TypeValeur; recevoir(nom: string, type: TypeValeur): void; erreur(m: string, l: number): void }): void {
+  const sur = a.bus ? `le bus « ${a.bus} »` : `ce pilote ${a.genre === 'serie' ? 'série' : a.genre}`;
+  const nombre = (e: Expression | undefined, quoi: string) => {
+    if (!e) return;
+    const t = outils.typeDe(e);
+    if (t.genre !== 'nombre' && (t.genre as string) !== 'inconnu') outils.erreur(`${quoi} est un nombre (0x76) ; c'est ici ${t.genre === 'texte' ? 'un texte' : t.genre === 'liste' ? 'une liste' : `un ${t.genre}`}.`, a.ligne);
+  };
+  nombre(a.adresse, 'l\'adresse');
+  nombre(a.registre, 'le registre');
+  nombre(a.nombre, 'le nombre d\'octets');
+  const octets: TypeValeur = { genre: 'liste', de: { genre: 'nombre', entier: true } };
+  if (a.operation === 'ecrire') {
+    const t = outils.typeDe(a.valeur!);
+    const permis = a.genre === 'serie' ? ['liste', 'texte'] : ['liste'];
+    if (!permis.includes(t.genre) && (t.genre as string) !== 'inconnu') outils.erreur(`« ecrire » sur ${sur} envoie ${a.genre === 'serie' ? 'un texte ou une liste d\'octets' : 'une liste d\'octets ([0xF4, 0x27])'}.`, a.ligne);
+    return;
+  }
+  if (a.operation === 'lireLigne') {
+    if (a.genre !== 'serie') outils.erreur(`« lire une ligne » se fait sur une liaison série ; ${sur} n'en est pas une.`, a.ligne);
+    outils.recevoir(a.variable!, { genre: 'texte' });
+    return;
+  }
+  if (a.operation === 'echanger') {
+    if (a.genre !== 'spi') outils.erreur(`« echanger » se fait sur un bus spi ; ${sur} n'en est pas un.`, a.ligne);
+    const t = outils.typeDe(a.valeur!);
+    if (t.genre !== 'liste' && (t.genre as string) !== 'inconnu') outils.erreur('« echanger » envoie une liste d\'octets, et reçoit autant d\'octets.', a.ligne);
+    outils.recevoir(a.variable!, octets);
+    return;
+  }
+  if (a.genre === 'spi') outils.erreur(`sur un bus spi, on lit en échangeant : ${'echanger donnees avec ecran dans retour'}.`, a.ligne);
+  if (a.registre && a.genre !== 'i2c') outils.erreur(`un registre est celui d'un composant i2c ; ${sur} n'est pas un bus i2c.`, a.ligne);
+  outils.recevoir(a.variable!, octets);
+}
+
 /* ─── Le micrologiciel ────────────────────────────────────────────────── */
 
 /** Les variables de la carte : celles écrites en haut du fichier. */
@@ -158,6 +262,59 @@ export function analyserMicrologiciel(programme: Programme, outils: OutilsCarte)
       const f = b.frequence.type === 'Mesure' ? mesureConstante(b.frequence, FREQUENCE) : undefined;
       if (f === undefined) outils.erreur(`la fréquence d'une modulation s'écrit en hertz : ventilateur sur la broche 5 en modulation a 25 kilohertz.`, b.ligne);
       else if (f < 1 || f > carte.frequenceMax) outils.erreur(`la fréquence d'une modulation va de 1 hertz à ${carte.frequenceMax / 1_000_000} megahertz sur l'${carte.titre}.`, b.ligne);
+    }
+  }
+
+  // Les bus (niveau 2) : leurs broches, leur fréquence, leur nombre sur la carte.
+  const NOMS_GENRES: Record<GenreBus, string> = { i2c: 'i2c', spi: 'spi', serie: 'série' };
+  const comptes: Record<GenreBus, number> = { i2c: 0, spi: 0, serie: 0 };
+  for (const b of m.bus) {
+    comptes[b.genre]++;
+    for (const r of b.broches) {
+      const deja = prises.get(r.numero);
+      if (deja) outils.erreur(`la broche ${r.numero} est déjà prise par « ${deja.nom} » (ligne ${deja.ligne}).`, b.ligne);
+      prises.set(r.numero, { nom: `${b.nom} (${r.role})`, ligne: b.ligne } as Branchement);
+      const reservee = carte.reservees.get(r.numero);
+      if (reservee) outils.erreur(`la broche ${r.numero} de l'${carte.titre} ne se branche pas : ${reservee}.`, b.ligne);
+      else if (!carte.broches.has(r.numero)) outils.erreur(`la broche ${r.numero} n'existe pas sur l'${carte.titre}.`, b.ligne);
+      else if (r.role !== 'retour' && r.role !== 'reception' && carte.entreeSeulement.has(r.numero)) outils.erreur(`la broche ${r.numero} de l'${carte.titre} est en entrée seulement : elle ne peut pas être « ${r.role} » du bus « ${b.nom} ».`, b.ligne);
+    }
+    const f = mesureConstante(b.frequence, FREQUENCE);
+    const [min, max, unite] = b.genre === 'i2c' ? [1000, 1_000_000, 'de 1 kilohertz à 1 megahertz'] : b.genre === 'spi' ? [1000, 80_000_000, 'de 1 kilohertz à 80 megahertz'] : [300, 5_000_000, 'de 300 à 5000000 bauds'];
+    if (f === undefined) outils.erreur(`la ${b.genre === 'serie' ? 'vitesse' : 'fréquence'} du bus « ${b.nom} » s'écrit en ${b.genre === 'serie' ? 'bauds (a 9600 bauds)' : 'hertz (a 400 kilohertz)'}.`, b.ligne);
+    else if (f < min || f > max) outils.erreur(`la ${b.genre === 'serie' ? 'vitesse' : 'fréquence'} d'un bus ${NOMS_GENRES[b.genre]} va ${unite}.`, b.ligne);
+  }
+  for (const g of ['i2c', 'spi', 'serie'] as const) {
+    if (comptes[g] > carte.nombreBus[g]) outils.erreur(`l'${carte.titre} a ${carte.nombreBus[g]} ${g === 'serie' ? 'liaisons série' : `bus ${g}`} pour le micrologiciel ; ce fichier en déclare ${comptes[g]}.`, m.bus.filter((b) => b.genre === g)[carte.nombreBus[g]]!.ligne);
+  }
+
+  // Les appareils : leur pilote, son genre de bus, leur adresse.
+  const adresses = new Map<string, AppareilCarte>();
+  for (const a of m.appareils) {
+    const b = m.bus.find((x) => x.nom === a.bus)!;
+    const connu = pilotesConnus.get(a.pilote);
+    if (!connu) {
+      outils.erreur(`le pilote « ${a.pilote} » n'existe pas : écrivez-le dans le fichier (pilote ${a.pilote} sur ${b.genre === 'serie' ? 'liaison serie' : b.genre} :), ou utilisez le paquet qui le contient (utiliser paquet "${a.pilote}").`, a.ligne);
+      continue;
+    }
+    if (connu.pilote.genre !== b.genre) {
+      outils.erreur(`« ${a.pilote} » est un pilote ${NOMS_GENRES[connu.pilote.genre]} : « ${a.bus} » est ${b.genre === 'serie' ? 'une liaison série' : `un bus ${b.genre}`}.`, a.ligne);
+      continue;
+    }
+    if (b.genre === 'i2c') {
+      const adresse = a.adresse ?? connu.pilote.adresse;
+      if (adresse === undefined) outils.erreur(`« ${a.nom} » a besoin de son adresse sur le bus : ${a.nom} sur le bus ${a.bus} en ${a.pilote} a l'adresse 0x76.`, a.ligne);
+      else if (adresse < 0x08 || adresse > 0x77) outils.erreur(`une adresse i2c va de 0x08 à 0x77 ; celle de « ${a.nom} » est 0x${adresse.toString(16).toUpperCase()}.`, a.ligne);
+      else {
+        const cle = `${a.bus}:${adresse}`;
+        const autre = adresses.get(cle);
+        if (autre) outils.erreur(`« ${a.nom} » et « ${autre.nom} » (ligne ${autre.ligne}) ont la même adresse sur le bus « ${a.bus} » : changez l'adresse de l'un (a l'adresse 0x77).`, a.ligne);
+        adresses.set(cle, a);
+      }
+    } else {
+      if (a.adresse !== undefined) outils.erreur(`une adresse est celle d'un composant i2c ; « ${a.bus} » est ${b.genre === 'serie' ? 'une liaison série' : 'un bus spi'}.`, a.ligne);
+      const autre = m.appareils.find((x) => x !== a && x.bus === a.bus);
+      if (autre && m.appareils.indexOf(autre) < m.appareils.indexOf(a)) outils.erreur(`${b.genre === 'serie' ? 'une liaison série' : 'un bus spi (une seule broche « choix »)'} porte un seul appareil : « ${autre.nom} » (ligne ${autre.ligne}) y est déjà.`, a.ligne);
     }
   }
 
@@ -228,6 +385,23 @@ export function analyserMicrologiciel(programme: Programme, outils: OutilsCarte)
   }
   verifierSansLancement(m.corps, outils.erreur);
   outils.corps(m.corps, m.ligne, variables);
+
+  // Un appareil, ou une liaison série, appartient à une seule tâche (le démarrage peut le préparer).
+  const usages = new Map<string, Set<string>>();
+  const noter = (cle: string, qui: string) => usages.set(cle, (usages.get(cle) ?? new Set()).add(qui));
+  for (const t of m.taches) {
+    for (const corps of [t.corps, t.depasse?.corps ?? []]) {
+      parcourirAppels(corps, fonctions, new Set(), (n) => {
+        if (n.type === 'AppelPilote') noter(n.appareil as string, `« ${t.nom} »`);
+        if (n.type === 'ActionBus' && n.genre === 'serie' && n.bus) noter(n.bus as string, `« ${t.nom} »`);
+      });
+    }
+  }
+  for (const [nom, qui] of usages) {
+    if (qui.size < 2) continue;
+    const ligne = m.appareils.find((a) => a.nom === nom)?.ligne ?? m.bus.find((b) => b.nom === nom)?.ligne ?? m.ligne;
+    outils.erreur(`« ${nom} » s'emploie dans les tâches ${[...qui].join(' et ')} : un appareil (et une liaison série) appartient à une seule tâche, le démarrage peut le préparer. Passez ses mesures aux autres par une variable de la carte ou un canal.`, ligne);
+  }
   for (const [nom, v] of variables) {
     if (v.type.genre !== 'canal') continue;
     const de = v.type.de;
@@ -329,6 +503,22 @@ function verifierBornees(corps: readonly object[], ou: string, fonctions: Map<st
       if (f && !vues.has(f.nom)) {
         vues.add(f.nom);
         verifierBornees(f.corps, `${ou} (par la fonction « ${f.nom} »)`, fonctions, sortes, erreur, vues, new Set());
+      }
+    }
+    for (const e of enfants(n)) visiter(e as never);
+  };
+  for (const i of corps) visiter(i as never);
+}
+
+/** Chaque nœud d'un corps, et des fonctions du fichier qu'il appelle. */
+function parcourirAppels(corps: readonly object[], fonctions: Map<string, DefinitionFonction>, vues: Set<string>, voir: (n: { type: string; [cle: string]: unknown }) => void): void {
+  const visiter = (n: { type: string; [cle: string]: unknown }) => {
+    voir(n);
+    if (n.type === 'Appel') {
+      const f = fonctions.get(n.nom as string);
+      if (f && !vues.has(f.nom)) {
+        vues.add(f.nom);
+        parcourirAppels(f.corps, fonctions, vues, voir);
       }
     }
     for (const e of enfants(n)) visiter(e as never);

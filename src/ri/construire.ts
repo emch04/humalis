@@ -1,6 +1,6 @@
 import { ligneLocale } from '../fichiers.js';
 import { mesureEcrite } from '../analyse/unites.js';
-import { construireMicrologiciel } from './embarque.js';
+import { construireMicrologiciel, construirePilotes } from './embarque.js';
 import { simplifier } from '../analyse/elements.js';
 import { camel } from '../cibles/web/noms.js';
 import type { Test as TestAst,
@@ -257,6 +257,9 @@ export function construireRepresentation(
   // « micrologiciel pour "…" : » : construit comme le programme (ses textes vont au port série, sans espace insécable).
   if (programme.micrologiciel && analyse.carte) {
     application.micrologiciel = construireMicrologiciel(programme, analyse, (corps, ligne) => new Construction({ type: 'Page', nom: 'micrologiciel', parametres: [], corps: [], ligne }, analyse).actionsDe(corps));
+  }
+  if (analyse.pilotes?.size) {
+    application.pilotes = construirePilotes(analyse, (corps, ligne, nom) => new Construction({ type: 'Page', nom: `fonction ${nom}`, parametres: [], corps: [], ligne }, analyse).actionsDe(corps));
   }
   // Les requêtes de capture des pages qui portent un secret ou une adresse du .env : le service des comptes les refait.
   const relais = requetesCapture(application.formes).requetes.filter(estRelayee);
@@ -913,6 +916,21 @@ class Construction {
         case 'ActionBroche':
           actions.push({ type: 'broche', operation: instruction.operation, broche: instruction.broche, ...(instruction.valeur ? { valeur: this.valeur(instruction.valeur) } : {}) });
           break;
+        case 'AppelPilote':
+          actions.push({ type: 'appelPilote', appareil: instruction.appareil, fonction: instruction.fonction, arguments: instruction.arguments.map((a) => this.valeur(a)) });
+          break;
+        case 'ActionBus': {
+          const { operation, genre, bus } = instruction;
+          const commun = { genre, ...(bus ? { bus } : {}), ...(instruction.adresse ? { adresse: this.valeur(instruction.adresse) } : {}) };
+          if (operation === 'ecrire') {
+            actions.push({ type: 'bus', operation, ...commun, valeur: this.valeur(instruction.valeur!) });
+            break;
+          }
+          const lu: Valeur = { type: 'lectureBus', operation, ...commun, ...(instruction.registre ? { registre: this.valeur(instruction.registre) } : {}), ...(instruction.nombre ? { nombre: this.valeur(instruction.nombre) } : {}), ...(instruction.valeur ? { valeur: this.valeur(instruction.valeur) } : {}) };
+          const type: TypeValeur = operation === 'lireLigne' ? { genre: 'texte' } : { genre: 'liste', de: { genre: 'nombre', entier: true } };
+          actions.push(this.donnerA(instruction, instruction.variable!, type, lu));
+          break;
+        }
         case 'ActionReseau': {
           if (this.analyse.fermeturesDeCanal.has(instruction)) {
             actions.push({ type: 'canal', operation: 'fermer', canal: { type: 'variable', nom: instruction.nom! } });
@@ -1508,6 +1526,8 @@ function traduireValeur(expression: Expression, analyse: ResultatAnalyse): Valeu
       return { type: 'lectureBroche', lecture: expression.lecture, broche: expression.broche };
     case 'ListeBornee':
       return { type: 'listeBornee', de: expression.de, borne: expression.borne };
+    case 'AppelPilote':
+      return { type: 'appelPilote', appareil: expression.appareil, fonction: expression.fonction, arguments: expression.arguments.map(valeur) };
     case 'Mesure': {
       const valeurEnBase = expression.valeur * mesureEcrite(expression.unite).facteur;
       return { type: 'nombre', valeur: Number(valeurEnBase.toPrecision(15)) };

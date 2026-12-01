@@ -68,10 +68,35 @@ typedef struct {
   int ligne;
 } HEvenementCarte;
 
+/** Un bus : genre 0 i2c, 1 spi, 2 liaison série. Broches : i2c données, horloge ; spi horloge, données, retour, choix ;
+ * série émission, réception (-1 : aucune). « systeme » : ce que la bibliothèque de la carte y range. */
+typedef struct {
+  const char *nom;
+  int genre;
+  int broches[4];
+  double frequence;
+  int ligne;
+  void *systeme;
+} HBus;
+
+/** Un appareil : son bus, son adresse (i2c) et les champs de son pilote. */
+typedef struct {
+  const char *nom;
+  int bus;
+  int adresse;
+  HValeur *champs;
+  int nombre_champs;
+  int ligne;
+} HAppareil;
+
 typedef struct {
   const char *carte;
   const HBroche *broches;
   int nombre_broches;
+  HBus *bus;
+  int nombre_bus;
+  HAppareil *appareils;
+  int nombre_appareils;
   HTacheCarte *taches;
   int nombre_taches;
   const HEvenementCarte *evenements;
@@ -124,6 +149,15 @@ void hc_regler(int broche, HValeur pourcents);
 bool hc_niveau(int broche, int lecture);
 /** « tension de sonde », en volts. */
 double hc_tension(int broche);
+/** Les bus (bus -1 : celui de l'appareil en cours, dans un pilote ; adresse H_RIEN_V : la sienne). */
+void hc_bus_ecrire(int bus, HValeur adresse, HValeur valeur);
+HValeur hc_bus_lire(int bus, HValeur adresse, HValeur registre, HValeur nombre);
+HValeur hc_bus_ligne(int bus);
+HValeur hc_bus_echanger(int bus, HValeur valeur);
+/** « meteo.temperature() » : l'appareil en cours, pour les actions de bus et les champs de son pilote. */
+void hc_appareil(int appareil);
+HValeur hc_champ(int champ);
+void hc_changer_champ(int champ, HValeur valeur, const char *nom);
 
 /* ─── Ce que la bibliothèque de la carte fournit ───────────────────────── */
 
@@ -159,6 +193,15 @@ void hcs_chien_suivre(const char *tache);
 void hcs_chien_lacher(void);
 /** Une ligne du journal (le port série de la carte). */
 void hcs_ligne(const char *texte, size_t octets, bool erreur);
+/** Les bus : 0 si tout va bien ; HCS_SANS_REPONSE si rien ne répond à l'adresse ; un autre code sinon (hcs_erreur_bus). */
+#define HCS_SANS_REPONSE 1
+int hcs_i2c(HBus *b, int adresse, const uint8_t *ecrit, size_t n_ecrit, uint8_t *lu, size_t n_lu);
+int hcs_spi(HBus *b, const uint8_t *envoye, uint8_t *recu, size_t n);
+int hcs_serie_ecrire(HBus *b, const uint8_t *octets, size_t n);
+/** Attend n octets, ou une ligne entière (sans sa fin, « \r\n » ou « \n ») ; *n reçoit sa longueur. */
+int hcs_serie_lire(HBus *b, uint8_t *octets, size_t n);
+int hcs_serie_ligne(HBus *b, char *ligne, size_t place, size_t *n);
+const char *hcs_erreur_bus(int code);
 /** Le verrou de la table des textes écrits (on y réserve de la mémoire : ce n'est pas une section critique). */
 void hcs_textes_prendre(void);
 void hcs_textes_rendre(void);
@@ -549,6 +592,121 @@ bool hc_niveau(int i, int lecture) {
 }
 
 double hc_tension(int i) { return hcs_tension(hc_broche(i), i); }
+
+/* ─── Les bus et les appareils (niveau 2) ─────────────────────────────── */
+
+#define HC_OCTETS_MAX 256
+
+static H_PAR_FIL HAppareil *hc_appareil_courant = NULL;
+
+void hc_appareil(int i) { hc_appareil_courant = &hc_m->appareils[i]; }
+
+HValeur hc_champ(int i) { return hc_appareil_courant->champs[i]; }
+
+void hc_changer_champ(int i, HValeur valeur, const char *nom) {
+  if (h_tas(valeur)) h_erreur("le champ « %s » d'un pilote garde un nombre ou un booléen.", nom);
+  hc_appareil_courant->champs[i] = valeur;
+}
+
+/** Le bus visé, et l'adresse (i2c) : ceux de l'action, ou ceux de l'appareil en cours dans un pilote. */
+static HBus *hc_bus_vise(int i, HValeur adresse, int *a) {
+  if (i < 0) {
+    *a = hc_appareil_courant->adresse;
+    return &hc_m->bus[hc_appareil_courant->bus];
+  }
+  HBus *b = &hc_m->bus[i];
+  *a = -1;
+  if (b->genre == 0) {
+    double x = h_est_nombre(adresse) ? h_double(adresse) : -1;
+    if (!(x >= 0x08 && x <= 0x77 && x == floor(x))) h_erreur("une adresse i2c va de 0x08 à 0x77 ; %s n'y est pas.", h_extrait(adresse));
+    *a = (int)x;
+  }
+  return b;
+}
+
+/** Les octets d'une liste (ou les octets UTF-8 d'un texte, sur une liaison série). */
+static size_t hc_octets(HValeur v, uint8_t *dans, bool texte_permis) {
+  if (texte_permis && v.genre == H_TEXTE) {
+    HTexte *t = h_t(v);
+    if (t->octets > HC_OCTETS_MAX) h_erreur("un envoi fait au plus %d octets ; celui-ci en a %zu.", HC_OCTETS_MAX, t->octets);
+    memcpy(dans, t->car, t->octets);
+    return t->octets;
+  }
+  if (v.genre != H_LISTE) h_erreur("« ecrire » envoie une liste d'octets ; %s n'en est pas une.", h_extrait(v));
+  HListe *l = h_l(v);
+  if (l->nombre > HC_OCTETS_MAX) h_erreur("un envoi fait au plus %d octets ; celui-ci en a %zu.", HC_OCTETS_MAX, l->nombre);
+  for (size_t i = 0; i < l->nombre; i++) {
+    double x = h_est_nombre(l->elements[i]) ? h_double(l->elements[i]) : -1;
+    if (!(x >= 0 && x <= 255 && x == floor(x))) h_erreur("« ecrire » envoie des octets (de 0 à 255) ; %s n'en est pas un.", h_extrait(l->elements[i]));
+    dans[i] = (uint8_t)x;
+  }
+  return l->nombre;
+}
+
+static HValeur hc_liste_octets(const uint8_t *octets, size_t n) {
+  HValeur l = h_liste_vide(n);
+  for (size_t i = 0; i < n; i++) h_l(l)->elements[i] = h_entier(octets[i]);
+  h_l(l)->nombre = n;
+  return l;
+}
+
+H_SANS_RETOUR static void hc_bus_echec(HBus *b, int adresse, int code) {
+  if (code == HCS_SANS_REPONSE && adresse >= 0) h_erreur("le bus « %s » : rien ne répond à l'adresse 0x%02X.", b->nom, adresse);
+  h_erreur("le bus « %s » : l'échange a échoué (%s).", b->nom, hcs_erreur_bus(code));
+}
+
+void hc_bus_ecrire(int i, HValeur adresse, HValeur valeur) {
+  int a;
+  HBus *b = hc_bus_vise(i, adresse, &a);
+  uint8_t octets[HC_OCTETS_MAX];
+  size_t n = hc_octets(valeur, octets, b->genre == 2);
+  int code = b->genre == 0 ? hcs_i2c(b, a, octets, n, NULL, 0) : b->genre == 1 ? hcs_spi(b, octets, NULL, n) : hcs_serie_ecrire(b, octets, n);
+  if (code) hc_bus_echec(b, a, code);
+}
+
+HValeur hc_bus_lire(int i, HValeur adresse, HValeur registre, HValeur nombre) {
+  int a;
+  HBus *b = hc_bus_vise(i, adresse, &a);
+  double x = h_est_nombre(nombre) ? h_double(nombre) : -1;
+  if (!(x >= 1 && x <= HC_OCTETS_MAX && x == floor(x))) h_erreur("on lit de 1 à %d octets ; %s n'y est pas.", HC_OCTETS_MAX, h_extrait(nombre));
+  size_t n = (size_t)x;
+  uint8_t lu[HC_OCTETS_MAX];
+  int code;
+  if (b->genre == 0) {
+    uint8_t r = 0;
+    bool avec = registre.genre != H_RIEN;
+    if (avec) {
+      double y = h_est_nombre(registre) ? h_double(registre) : -1;
+      if (!(y >= 0 && y <= 255 && y == floor(y))) h_erreur("un registre va de 0 à 255 (0xFF) ; %s n'y est pas.", h_extrait(registre));
+      r = (uint8_t)y;
+    }
+    code = hcs_i2c(b, a, avec ? &r : NULL, avec ? 1 : 0, lu, n);
+  } else {
+    code = hcs_serie_lire(b, lu, n);
+  }
+  if (code) hc_bus_echec(b, a, code);
+  return hc_liste_octets(lu, n);
+}
+
+HValeur hc_bus_ligne(int i) {
+  int a;
+  HBus *b = hc_bus_vise(i, H_RIEN_V, &a);
+  char ligne[HC_OCTETS_MAX];
+  size_t n = 0;
+  int code = hcs_serie_ligne(b, ligne, sizeof ligne, &n);
+  if (code) hc_bus_echec(b, -1, code);
+  return h_texte_n(ligne, n);
+}
+
+HValeur hc_bus_echanger(int i, HValeur valeur) {
+  int a;
+  HBus *b = hc_bus_vise(i, H_RIEN_V, &a);
+  uint8_t envoye[HC_OCTETS_MAX], recu[HC_OCTETS_MAX];
+  size_t n = hc_octets(valeur, envoye, false);
+  int code = hcs_spi(b, envoye, recu, n);
+  if (code) hc_bus_echec(b, -1, code);
+  return hc_liste_octets(recu, n);
+}
 
 /* ─── Les tâches et les événements ────────────────────────────────────── */
 

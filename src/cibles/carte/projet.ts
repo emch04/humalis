@@ -8,7 +8,7 @@
  * Chaque tâche a sa zone et sa pile, réservées dans programme.c (des tableaux statiques) : rien n'est réservé après le
  * démarrage. Ce que la cible C ne sait pas encore traduire est refusé avant d'écrire, avec la ligne.
  */
-import type { Application, MicrologicielRI } from '../../ri/types.js';
+import type { Application, MicrologicielRI, PiloteRI } from '../../ri/types.js';
 import type { Diagnostic } from '../../analyse/erreurs.js';
 import { GenerateurC, avecCarte, chaineC } from '../c/projet.js';
 import { HUMALIS_C, HUMALIS_H, HUMALIS_CARTE_H } from '../c/execution.js';
@@ -41,8 +41,13 @@ function zoneCommune(code: string, canaux: number, evenements: boolean): number 
 
 function ecrireProgramme(application: Application, source: string, carte: Carte): Ecrit {
   const m = application.micrologiciel!;
-  const g = new GenerateurC(application, source);
+  // Les fonctions des pilotes (« bme280.temperature ») s'écrivent comme celles du fichier.
+  const pilotes = application.pilotes ?? [];
+  const g = new GenerateurC({ ...application, fonctions: [...application.fonctions, ...pilotes.flatMap((p) => p.fonctions.map((f) => ({ ...f, nom: `${p.nom}.${f.nom}` })))] }, source);
   const broches = new Map(m.broches.map((b, i) => [b.nom, i]));
+  const bus = new Map(m.bus.map((b, i) => [b.nom, i]));
+  const appareils = new Map(m.appareils.map((a, i) => [a.nom, { place: i, pilote: a.pilote }]));
+  const champsDe = new Map(pilotes.flatMap((p) => p.fonctions.map((f) => [`${p.nom}.${f.nom}`, new Map(p.champs.map((c, i) => [c.nom, i]))] as const)));
   const variables = new Map(m.variables.map((v) => [v.nom, { c: `hcv_${nomC(v.nom)}`, ...(v.sorte === 'liste' ? { liste: true } : {}) }]));
   const memoire: Ecrit['memoire'] = [];
 
@@ -65,7 +70,7 @@ function ecrireProgramme(application: Application, source: string, carte: Carte)
     }
   }
 
-  const code = avecCarte({ variables, broches }, () =>
+  const code = avecCarte({ variables, broches, bus, appareils, champsDe }, () =>
     g.genererCarte(
       declarations.join('\n') + '\n',
       () => {
@@ -78,14 +83,14 @@ function ecrireProgramme(application: Application, source: string, carte: Carte)
         m.evenements.forEach((e, i) => corps.push(g.corpsCarte(`hc_evenement_${i + 1}`, e.corps, e.ligne, e.genre === 'interruption' ? `quand ${e.broche} ${e.front}` : `toutes les ${duree(e.periode)}`)));
         return corps;
       },
-      (ecrit) => description(m, carte, ecrit, preparations, memoire),
+      (ecrit) => description(m, carte, ecrit, preparations, memoire, pilotes),
     ),
   );
   return { code, refus: g.refus, memoire };
 }
 
 /** La fin de programme.c : les zones et les piles, les broches, les tâches, les événements, le micrologiciel. */
-function description(m: MicrologicielRI, carte: Carte, ecrit: string, preparations: string[], memoire: Ecrit['memoire']): string {
+function description(m: MicrologicielRI, carte: Carte, ecrit: string, preparations: string[], memoire: Ecrit['memoire'], pilotes: PiloteRI[]): string {
   const l: string[] = ['/* ─── La carte ─────────────────────────────────────────────────────── */', ''];
   const reserver = (nom: string, octets: number) => l.push(`static _Alignas(16) unsigned char ${nom}[${octets}];`);
   // Le démarrage : les variables de la carte d'abord, puis le bloc « micrologiciel ».
@@ -117,6 +122,31 @@ function description(m: MicrologicielRI, carte: Carte, ecrit: string, preparatio
     }
     l.push('};', '');
   }
+  // Les bus : leurs broches dans l'ordre de leur genre (i2c : données, horloge ; spi : horloge, données, retour, choix ;
+  // série : émission, réception).
+  const ordre: Record<string, string[]> = { i2c: ['donnees', 'horloge'], spi: ['horloge', 'donnees', 'retour', 'choix'], serie: ['emission', 'reception'] };
+  if (m.bus.length) {
+    l.push('static HBus hc_bus[] = {');
+    for (const b of m.bus) {
+      const numeros = [0, 1, 2, 3].map((k) => b.broches.find((r) => r.role === ordre[b.genre]![k])?.numero ?? -1);
+      l.push(`  { ${chaineC(b.nom)}, ${{ i2c: 0, spi: 1, serie: 2 }[b.genre]}, { ${numeros.join(', ')} }, ${b.frequence}, ${b.ligne}, NULL },`);
+    }
+    l.push('};', '');
+  }
+  // Les appareils : les champs de leur pilote (des valeurs simples, nombre 0 ou faux au départ).
+  if (m.appareils.length) {
+    for (const a of m.appareils) {
+      const p = pilotes.find((x) => x.nom === a.pilote)!;
+      const champs = p.champs.map((c) => (c.typeValeur.genre === 'booleen' ? '{ H_BOOLEEN, { .b = false } }' : '{ H_NOMBRE, { .n = 0.0 } }'));
+      l.push(`static HValeur hc_champs_${nomC(a.nom)}[${Math.max(champs.length, 1)}] = { ${champs.join(', ') || '{ H_RIEN, { .e = 0 } }'} };`);
+    }
+    l.push('static HAppareil hc_appareils[] = {');
+    for (const a of m.appareils) {
+      const p = pilotes.find((x) => x.nom === a.pilote)!;
+      l.push(`  { ${chaineC(a.nom)}, ${m.bus.findIndex((b) => b.nom === a.bus)}, ${a.adresse ?? -1}, hc_champs_${nomC(a.nom)}, ${p.champs.length}, ${a.ligne} },`);
+    }
+    l.push('};', '');
+  }
   const priorite = { haute: PRIORITES.haute, normale: PRIORITES.normale, basse: PRIORITES.basse };
   if (m.taches.length) {
     l.push('static HTacheCarte hc_taches[] = {');
@@ -142,6 +172,8 @@ function description(m: MicrologicielRI, carte: Carte, ecrit: string, preparatio
     'HMicrologiciel hc_micrologiciel = {',
     `  ${chaineC(m.carte)},`,
     `  ${m.broches.length ? 'hc_broches' : 'NULL'}, ${m.broches.length},`,
+    `  ${m.bus.length ? 'hc_bus' : 'NULL'}, ${m.bus.length},`,
+    `  ${m.appareils.length ? 'hc_appareils' : 'NULL'}, ${m.appareils.length},`,
     `  ${m.taches.length ? 'hc_taches' : 'NULL'}, ${m.taches.length},`,
     `  ${m.evenements.length ? 'hc_evenements' : 'NULL'}, ${m.evenements.length},`,
     `  ${m.chienDeGarde ?? 0},`,
@@ -224,8 +256,11 @@ export function genererMicrologiciel(application: Application, options: { nom: s
 function cmakeMain(m: MicrologicielRI): string {
   const adc = m.broches.some((b) => b.mode === 'analogique');
   const ledc = m.broches.some((b) => b.mode === 'modulation');
-  const composants = ['esp_driver_gpio', ...(ledc ? ['esp_driver_ledc'] : []), ...(adc ? ['esp_adc'] : []), 'esp_timer'];
-  const definitions = ['H_CARTE=1', 'H_SANS_SYSTEME=1', ...(adc ? ['HC_AVEC_ADC=1'] : []), ...(ledc ? ['HC_AVEC_LEDC=1'] : [])];
+  const i2c = m.bus.some((b) => b.genre === 'i2c');
+  const spi = m.bus.some((b) => b.genre === 'spi');
+  const uart = m.bus.some((b) => b.genre === 'serie');
+  const composants = ['esp_driver_gpio', ...(ledc ? ['esp_driver_ledc'] : []), ...(adc ? ['esp_adc'] : []), ...(i2c ? ['esp_driver_i2c'] : []), ...(spi ? ['esp_driver_spi'] : []), ...(uart ? ['esp_driver_uart'] : []), 'esp_timer'];
+  const definitions = ['H_CARTE=1', 'H_SANS_SYSTEME=1', ...(adc ? ['HC_AVEC_ADC=1'] : []), ...(ledc ? ['HC_AVEC_LEDC=1'] : []), ...(i2c ? ['HC_AVEC_I2C=1'] : []), ...(spi ? ['HC_AVEC_SPI=1'] : []), ...(uart ? ['HC_AVEC_UART=1'] : [])];
   return `# Le micrologiciel : programme.c (produit), humalis.c (l'exécution), carte-esp32.c (la carte).
 idf_component_register(
   SRCS "programme.c" "humalis.c" "carte-esp32.c"

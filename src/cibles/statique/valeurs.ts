@@ -167,6 +167,8 @@ export function expressionJs(valeur: Valeur, contexte: ContexteJs): string {
     // « canal » : une file de valeurs, que les tâches attendent (web/taches.ts).
     case 'lectureBroche':
     case 'listeBornee':
+    case 'lectureBus':
+    case 'appelPilote':
       throw new Error('les broches et les listes bornées s\'écrivent dans un micrologiciel (--cible carte)');
     case 'canalVide':
       return 'new CanalHumalis()';
@@ -454,6 +456,8 @@ export function evaluer(valeur: Valeur, env: Environnement): unknown {
       return (...valeurs: unknown[]) => appeler(valeur.nom, valeurs);
     case 'lectureBroche':
     case 'listeBornee':
+    case 'lectureBus':
+    case 'appelPilote':
       throw new Error('les broches et les listes bornées s\'écrivent dans un micrologiciel (--cible carte)');
     case 'canalVide':
     case 'reception':

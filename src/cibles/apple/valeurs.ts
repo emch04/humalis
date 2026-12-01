@@ -396,6 +396,8 @@ export class Valeurs {
       // Les tâches et les canaux (niveau 5, bibliotheque.swift).
       case 'lectureBroche':
       case 'listeBornee':
+      case 'lectureBus':
+      case 'appelPilote':
         throw new Error('les broches et les listes bornées s\'écrivent dans un micrologiciel (--cible carte)');
       case 'canalVide':
         return { code: 'CanalHumalis()', type: { genre: 'canal', de: INCONNU }, opt: false };

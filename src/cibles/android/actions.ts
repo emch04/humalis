@@ -421,6 +421,8 @@ export class EcrivainActions {
         });
         return;
       case 'broche':
+      case 'bus':
+      case 'appelPilote':
         return this.hote.refuser('les broches (allumer, regler…) s\'écrivent dans un micrologiciel (--cible carte)');
       case 'reseau':
         return this.hote.refuser('« ecouter », « se connecter en tcp », « envoyer … a connexion » et les autres phrases du réseau s\'écrivent dans un programme (--cible programme)');

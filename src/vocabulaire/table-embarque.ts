@@ -35,6 +35,24 @@ function nombreDuMateriel(entree: { mot: string; accentue?: string; produit: str
   return { variantes: [], categorie: 'valeur', concept: `embarque.binaire.${entree.mot}`, contextes: ['declaration'], statut: 'supporte', etape: 9, couvre: [], cibles: { web: traduction, desktop: traduction, serveur: null, statique: traduction }, ...reste };
 }
 
+const BUS = `branchements :
+    led sur la broche 2 en sortie
+    bus i2c capteurs : donnees 8, horloge 9, a 400 kilohertz
+    bus spi ecran : horloge 12, donnees 11, retour 13, choix 10, a 20 megahertz
+    liaison serie gps : emission 17, reception 18, a 9600 bauds
+    thermo sur le bus capteurs en tmp102
+
+pilote tmp102 sur i2c a l'adresse 0x48 :
+    lectures : nombre
+
+    fonction temperature rend degres celsius :
+        lire 2 octets au registre 0x00 dans brut
+        changer lectures par lectures + 1
+        variable brute = entier de brut 1 a 2, poids fort d'abord, signe
+        rendre (quotient de brute par 16) * 0,0625 degres celsius
+`;
+const TACHE_BUS = (...lignes: string[]) => `${BUS}\ntache t toutes les 1 seconde :\n${lignes.map((l) => `    ${l}`).join('\n')}\n\nmicrologiciel pour "esp32-s3" :\n    allumer led`;
+
 export const ENTREES_EMBARQUE: EntreeVocabulaire[] = [
   nombreDuMateriel({ mot: 'binaire', produit: '(a & b) >>> 0, (a | b) >>> 0, ~a >>> 0', description: '« statut et binaire 0x08 », « statut ou binaire 0x01 », « non binaire masque » : les opérations bit à bit, sur des entiers de 32 bits sans signe (de 0 à 4294967295). Elles passent après le calcul ; 0x76 (hexadécimal) et 0b1010 (binaire) s\'écrivent tels quels.', exemple: PROGRAMME('statut et binaire 0x08') }),
   nombreDuMateriel({ mot: 'exclusif', produit: '(a ^ b) >>> 0', description: '« statut ou exclusif 0xFF » : le ou exclusif bit à bit.', exemple: PROGRAMME('statut ou exclusif 0xFF') }),
@@ -44,6 +62,14 @@ export const ENTREES_EMBARQUE: EntreeVocabulaire[] = [
   nombreDuMateriel({ mot: 'faible', produit: 'le premier octet est le plus faible', description: '« entier de brut 1 a 2, poids faible d\'abord ».', exemple: PROGRAMME('entier de brut 1 a 2, poids faible d\'abord') }),
   nombreDuMateriel({ mot: 'abord', accentue: 'abord', produit: 'l\'ordre des octets', description: '« poids fort d\'abord », « poids faible d\'abord ».', exemple: PROGRAMME('entier de brut 1 a 2, poids fort d\'abord') }),
   nombreDuMateriel({ mot: 'signe', produit: 'le complément à deux', description: '« entier de brut 1 a 2, poids fort d\'abord, signe » : un entier signé (0xFFFE vaut -2).', exemple: PROGRAMME('entier de brut 1 a 2, poids fort d\'abord, signe') }),
+  mot({ mot: 'bus', categorie: 'structure', concept: 'embarque.bus', produit: 'i2c_new_master_bus, spi_bus_initialize', description: '« bus i2c capteurs : donnees 8, horloge 9, a 400 kilohertz », « bus spi ecran : horloge 12, donnees 11, retour 13, choix 10, a 20 megahertz » dans les branchements ; « meteo sur le bus capteurs en bme280 » y branche un appareil.', exemple: TACHE_BUS('afficher thermo.temperature()') }),
+  mot({ mot: 'i2c', categorie: 'option', concept: 'embarque.i2c', produit: 'i2c_master', description: 'Un bus à deux fils (données, horloge) où chaque composant a son adresse (0x08 à 0x77) : capteurs, petits écrans. « ecrire [0xF4, 0x27] sur capteurs a 0x76 », « lire 6 octets de capteurs a 0x76 au registre 0xF7 dans brut ».', exemple: TACHE_BUS('ecrire [0xF4, 0x27] sur capteurs a 0x50') }),
+  mot({ mot: 'spi', categorie: 'option', concept: 'embarque.spi', produit: 'spi_master', description: 'Un bus rapide à quatre fils (horloge, données, retour, choix) : chaque octet envoyé en fait revenir un. « echanger donnees avec ecran dans retour ».', exemple: TACHE_BUS('echanger [1, 2] avec ecran dans retour') }),
+  mot({ mot: 'liaison', categorie: 'structure', concept: 'embarque.liaisonSerie', produit: 'uart_driver_install', description: '« liaison serie gps : emission 17, reception 18, a 9600 bauds » : une liaison série (UART) ; « lire une ligne de gps dans phrase », « ecrire "AT" sur gps ».', exemple: TACHE_BUS('lire une ligne de gps dans phrase', 'afficher phrase') }),
+  mot({ mot: 'pilote', categorie: 'structure', concept: 'embarque.pilote', produit: 'des fonctions C sur l\'appareil en cours', description: '« pilote bme280 sur i2c a l\'adresse 0x76 : » puis ses champs (« lectures : nombre ») et ses fonctions : ce qu\'il faut pour parler à un composant. Dans un pilote, « lire 3 octets au registre 0xFA dans brut » et « ecrire [0xF4, 0x27] » visent l\'appareil. Un pilote se range dans un paquet ; un appareil des branchements s\'en sert, et « meteo.temperature() » appelle sa fonction.', exemple: TACHE_BUS('afficher thermo.temperature()') }),
+  mot({ mot: 'octet', variantes: ['octets'], categorie: 'valeur', concept: 'embarque.octets', produit: 'une liste d\'entiers de 0 à 255', description: '« lire 6 octets de capteurs a 0x76 dans brut » : des octets, rangés dans une liste ; « (octets) » est leur type dans une fonction.', exemple: TACHE_BUS('lire 2 octets de capteurs a 0x50 dans brut', 'afficher brut') }),
+  mot({ mot: 'echanger', accentue: 'échanger', categorie: 'action', concept: 'embarque.echanger', produit: 'spi_device_polling_transmit', description: '« echanger donnees avec ecran dans retour » : envoie des octets sur un bus spi et reçoit autant d\'octets.', exemple: TACHE_BUS('echanger [1, 2] avec ecran dans retour') }),
+  mot({ mot: 'registre', categorie: 'option', concept: 'embarque.registre', produit: 'i2c_master_transmit_receive', description: '« lire 6 octets de capteurs a 0x76 au registre 0xF7 dans brut » : la case du composant i2c d\'où la lecture part.', exemple: TACHE_BUS('lire 2 octets de capteurs a 0x50 au registre 0x10 dans brut') }),
   mot({ mot: 'micrologiciel', categorie: 'structure', concept: 'embarque.micrologiciel', produit: 'app_main (ESP-IDF) : le démarrage, puis les tâches FreeRTOS', description: '« micrologiciel pour "esp32-s3" : » : ce que fait la carte au démarrage, une fois ; puis les tâches, les interruptions et les minuteries prennent le relais. Cartes : "esp32-s3", "esp32". « humalis compile … --cible carte » écrit le projet ESP-IDF ; « humalis lancer » le fait tourner sur la carte simulée.', exemple: CARTE() }),
   mot({ mot: 'branchements', categorie: 'structure', concept: 'embarque.branchements', produit: 'gpio_config, LEDC, ADC1', description: '« branchements : » puis une broche par ligne : son nom, « sur la broche » et son numéro, puis « en sortie », « en entree », « en modulation » (avec sa fréquence) ou « en analogique ». Le compilateur vérifie que la broche existe sur la carte et n\'est branchée qu\'une fois.', exemple: CARTE() }),
   mot({ mot: 'broche', categorie: 'option', concept: 'embarque.broche', produit: 'un numéro de GPIO', description: '« led sur la broche 2 en sortie » : le numéro de la broche (GPIO) de la carte.', exemple: CARTE() }),

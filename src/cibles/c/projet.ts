@@ -123,19 +123,29 @@ type Sorte = 'n' | 'b';
  */
 interface Lien {
   c: string;
-  /** « carte » : une variable de la carte (micrologiciel), statique, lue et changée sous une section critique. */
-  genre: 'case' | Sorte | 'recu' | 'carte';
+  /** « carte » : une variable de la carte (micrologiciel), statique, lue et changée sous une section critique ;
+   * « champ » : un champ du pilote de l'appareil en cours (`c` : sa place). */
+  genre: 'case' | Sorte | 'recu' | 'carte' | 'champ';
   /** Une variable de la carte qui est une liste bornée. */
   liste?: boolean;
 }
 
 /** Pendant l'écriture d'un micrologiciel (cible « carte ») : ses variables (nom Humalis → lien) et ses broches (nom → place). */
-let carteEnCours: { variables: Map<string, Lien>; broches: Map<string, number> } | undefined;
+let carteEnCours: {
+  variables: Map<string, Lien>;
+  broches: Map<string, number>;
+  bus: Map<string, number>;
+  /** L'appareil → sa place et son pilote ; le pilote d'une fonction (« bme280.temperature ») → la place de chaque champ. */
+  appareils: Map<string, { place: number; pilote: string }>;
+  champsDe: Map<string, Map<string, number>>;
+  /** Les champs du pilote dont la fonction s'écrit en ce moment. */
+  champs?: Map<string, number>;
+} | undefined;
 
 /** Écrit un micrologiciel : les variables de la carte sont visibles dans chaque fonction C, et les broches connues. */
-export function avecCarte<T>(carte: { variables: Map<string, { c: string; liste?: boolean }>; broches: Map<string, number> }, f: () => T): T {
+export function avecCarte<T>(carte: { variables: Map<string, { c: string; liste?: boolean }>; broches: Map<string, number>; bus?: Map<string, number>; appareils?: Map<string, { place: number; pilote: string }>; champsDe?: Map<string, Map<string, number>> }, f: () => T): T {
   const avant = carteEnCours;
-  carteEnCours = { variables: new Map([...carte.variables].map(([n, v]) => [n, { c: v.c, genre: 'carte' as const, ...(v.liste ? { liste: true } : {}) }])), broches: carte.broches };
+  carteEnCours = { variables: new Map([...carte.variables].map(([n, v]) => [n, { c: v.c, genre: 'carte' as const, ...(v.liste ? { liste: true } : {}) }])), broches: carte.broches, bus: carte.bus ?? new Map(), appareils: carte.appareils ?? new Map(), champsDe: carte.champsDe ?? new Map() };
   try {
     return f();
   } finally {
@@ -170,6 +180,8 @@ class Portee {
       const l = this.niveaux[i]!.get(nom);
       if (l !== undefined) return l;
     }
+    const champ = carteEnCours?.champs?.get(nom);
+    if (champ !== undefined) return { c: String(champ), genre: 'champ' };
     return carteEnCours?.variables.get(nom);
   }
 
@@ -414,6 +426,17 @@ export class GenerateurC {
     return typeDe(v, { types: p.types, champs: new Map() } as Parameters<typeof typeDe>[1]);
   }
 
+  /** « meteo.temperature() » : `(hc_appareil(k), appel)`, l'appel de la fonction du pilote (« bme280.temperature »). */
+  private appelPilote(v: Extract<Valeur, { type: 'appelPilote' }>, p: Portee): string {
+    const a = carteEnCours?.appareils.get(v.appareil);
+    if (!a) return this.refuser(`l'appareil « ${v.appareil} » n'existe que dans un micrologiciel (--cible carte).`);
+    const nom = `${a.pilote}.${v.fonction}`;
+    if (!this.fonctions.has(nom)) return this.refuser(`le pilote « ${a.pilote} » n'a pas de fonction « ${v.fonction} ».`);
+    const r = this.appel({ type: 'appel', nom, arguments: v.arguments }, p);
+    const code = r.sorte === 'n' ? `h_nombre(${r.code})` : r.sorte === 'b' ? `h_booleen(${r.code})` : r.code;
+    return `(hc_appareil(${a.place}), ${code})`;
+  }
+
   /** « tension de sonde » (un double) ou « bouton est appuye » (un bool) ; `natif` faux : en valeur générique. */
   private lectureBroche(v: Extract<Valeur, { type: 'lectureBroche' }>, natif: boolean): string {
     const i = carteEnCours?.broches.get(v.broche);
@@ -427,6 +450,7 @@ export class GenerateurC {
   private lire(l: Lien): string {
     if (l.genre === 'case') return `*${l.c}`;
     if (l.genre === 'carte') return l.liste ? `hc_lire_liste(&${l.c})` : `hc_lire(&${l.c})`;
+    if (l.genre === 'champ') return `hc_champ(${l.c})`;
     if (l.genre === 'recu') return l.c;
     return l.genre === 'n' ? `h_nombre(${l.c})` : `h_booleen(${l.c})`;
   }
@@ -678,6 +702,17 @@ static HValeur ${c}_valeur(const HValeur *captures, int nombre, const HValeur *v
         return this.lectureBroche(v, false);
       case 'listeBornee':
         return `h_liste_bornee(${v.borne})`;
+      // « meteo.temperature() » : l'appareil en cours, puis la fonction de son pilote.
+      case 'appelPilote':
+        return this.appelPilote(v, p);
+      // « lire 6 octets de capteurs a 0x76 au registre 0xF7 », « lire une ligne de gps », « echanger … avec ecran ».
+      case 'lectureBus': {
+        const b = v.bus === undefined ? -1 : carteEnCours?.bus.get(v.bus);
+        if (b === undefined) return this.refuser(`le bus « ${v.bus} » n'existe que dans un micrologiciel (--cible carte).`);
+        if (v.operation === 'lireLigne') return `hc_bus_ligne(${b})`;
+        if (v.operation === 'echanger') return `hc_bus_echanger(${b}, ${x(v.valeur!)})`;
+        return `hc_bus_lire(${b}, ${v.adresse ? x(v.adresse) : 'H_RIEN_V'}, ${v.registre ? x(v.registre) : 'H_RIEN_V'}, ${x(v.nombre!)})`;
+      }
       // « lancer tache f(x) dans t » : la tâche lancée est la valeur de t ; « recevoir v depuis m » : la valeur reçue.
       case 'tacheLancee':
         return this.lancement(v.fonction, v.arguments, v.relances, v.ligne, p);
@@ -1063,6 +1098,11 @@ ${tete.join('\n')}${tete.length ? '\n' : ''}  return ${condition};
       }
       case 'affectation': {
         const lien = p.lien(a.nom);
+        if (lien?.genre === 'champ') {
+          if (a.position || a.cle || a.champs?.length) return void this.refuser(`« ${a.nom} » est un champ du pilote : il garde un nombre ou un booléen.`);
+          instruction(`hc_changer_champ(${lien.c}, ${x(a.valeur)}, ${chaineC(a.nom)});`);
+          return;
+        }
         if (lien?.genre === 'carte') {
           if (a.cle || a.champs?.length) return void this.refuser(`« ${a.nom} » est une variable de la carte : elle garde un nombre, un booléen ou une liste bornée.`);
           if (a.position) {
@@ -1111,6 +1151,17 @@ ${tete.join('\n')}${tete.length ? '\n' : ''}  return ${condition};
         instruction(`h_retirer(${c}, ${x(a.valeur)});`);
         return;
       }
+      // « ecrire [0xF4, 0x27] sur capteurs a 0x76 » ; dans un pilote, vers son appareil.
+      case 'bus': {
+        const b = a.bus === undefined ? -1 : carteEnCours?.bus.get(a.bus);
+        if (b === undefined) return void this.refuser(`le bus « ${a.bus} » n'existe que dans un micrologiciel (--cible carte).`);
+        instruction(`hc_bus_ecrire(${b}, ${a.adresse ? x(a.adresse) : 'H_RIEN_V'}, ${x(a.valeur)});`);
+        return;
+      }
+      // « meteo.preparer() » seul sur une ligne.
+      case 'appelPilote':
+        instruction(`(void)${this.appelPilote(a, p)};`);
+        return;
       // L'embarqué : « allumer led », « regler ventilateur a 60 % ».
       case 'broche': {
         const i = carteEnCours?.broches.get(a.broche);
@@ -1525,6 +1576,8 @@ ${lignes.join('\n')}
   private retourNatif: Sorte | undefined;
 
   fonction(f: FonctionRI): string {
+    // Une fonction d'un pilote (« bme280.temperature ») : ses champs sont ceux de l'appareil en cours.
+    if (carteEnCours) carteEnCours.champs = carteEnCours.champsDe.get(f.nom);
     this.retourBornes = undefined;
     this.retourBornesNatif = undefined;
     if (f.externe) return this.fonctionExterne(f);
@@ -1594,6 +1647,7 @@ int main(int argc, char **argv) {
 
   /** Un corps d'un micrologiciel (le tour d'une tâche, une interruption, le démarrage) : une fonction C sans paramètre. */
   corpsCarte(nom: string, corps: Action[], ligne: number, commentaire: string): string {
+    if (carteEnCours) carteEnCours.champs = undefined;
     this.retourBornes = undefined;
     this.retourBornesNatif = undefined;
     const r = this.corpsDeFonction({ nom, parametres: [], corps, ligneDebut: ligne, retour: undefined, vide: true, commentaire: `/* ${commentaire} (${this.source}, ligne ${ligneLocale(ligne)}) */` });

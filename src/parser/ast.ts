@@ -57,6 +57,8 @@ export interface Programme {
   programme?: { corps: Instruction[]; ligne: number };
   /** « micrologiciel pour "esp32-s3" : » avec ses branchements, ses tâches et ses interruptions (src/parser/embarque.ts). */
   micrologiciel?: Micrologiciel;
+  /** « pilote bme280 sur i2c a l'adresse 0x76 : » : les pilotes de composants (dans un paquet, ou dans le fichier). */
+  pilotes?: Pilote[];
   /** « type point : » : les types déclarés en haut du fichier. */
   typesDeclares?: DeclarationType[];
   /** « role affichable : » puis des signatures : ce qu'un type promet de savoir faire (« type compte qui respecte affichable »). */
@@ -967,6 +969,8 @@ export type Instruction =
   | ActionSysteme
   | ActionReseau
   | ActionBroche
+  | ActionBus
+  | AppelPilote
   | Requete
   | UsageComposant
   | Parametre
@@ -2046,7 +2050,8 @@ export type Expression =
   | Intervalle
   | TexteAvant
   | ValeurBroche
-  | ListeBornee;
+  | ListeBornee
+  | AppelPilote;
 
 /** « de 1 a 3 » dans « pour chaque n de 1 a 3 : » : les entiers de 1 à 3. */
 export interface Intervalle {
@@ -2632,6 +2637,68 @@ export interface Micrologiciel {
   evenements: EvenementCarte[];
   /** « chien de garde 2 secondes ». */
   chienDeGarde?: { duree: Expression; ligne: number };
+  /** « bus i2c capteurs : … », « bus spi ecran : … », « liaison serie gps : … » (niveau 2). */
+  bus: BusCarte[];
+  /** « meteo sur le bus capteurs en bme280 » : un composant, son bus et son pilote. */
+  appareils: AppareilCarte[];
+}
+
+export type GenreBus = 'i2c' | 'spi' | 'serie';
+
+/** « bus i2c capteurs : donnees 8, horloge 9, a 400 kilohertz » ; « liaison serie gps : emission 17, reception 18, a 9600 bauds ». */
+export interface BusCarte {
+  nom: string;
+  genre: GenreBus;
+  broches: { role: 'donnees' | 'horloge' | 'retour' | 'choix' | 'emission' | 'reception'; numero: number; ligne: number }[];
+  /** La fréquence (I2C, SPI) ou le débit (liaison série), écrits. */
+  frequence?: LitteralMesure | LitteralNombre;
+  ligne: number;
+}
+
+/** « meteo sur le bus capteurs en bme280 [a l'adresse 0x77] ». */
+export interface AppareilCarte {
+  nom: string;
+  bus: string;
+  pilote: string;
+  adresse?: number;
+  ligne: number;
+}
+
+/** « pilote bme280 sur i2c a l'adresse 0x76 : » puis ses champs (« t1 : nombre ») et ses fonctions. */
+export interface Pilote {
+  nom: string;
+  genre: GenreBus;
+  adresse?: number;
+  champs: { nom: string; type: TypeAnnote; ligne: number }[];
+  fonctions: DefinitionFonction[];
+  ligne: number;
+}
+
+/**
+ * Une action sur un bus : « ecrire [0xF4, 0x27] sur capteurs a 0x76 », « lire 6 octets de capteurs a 0x76 au registre
+ * 0xF7 dans brut », « lire une ligne de gps dans phrase », « echanger donnees avec ecran dans retour ». Sans `bus` : dans
+ * un pilote, le bus et l'adresse de l'appareil (« lire 3 octets au registre 0xFA dans brut », « ecrire [0xF4, 0x27] »).
+ */
+export interface ActionBus {
+  type: 'ActionBus';
+  operation: 'ecrire' | 'lire' | 'lireLigne' | 'echanger';
+  genre: GenreBus;
+  bus?: string;
+  adresse?: Expression;
+  registre?: Expression;
+  nombre?: Expression;
+  valeur?: Expression;
+  variable?: string;
+  ligne: number;
+}
+
+/** « meteo.temperature() » : une fonction du pilote d'un appareil (une valeur, ou seule sur une ligne). */
+export interface AppelPilote {
+  type: 'AppelPilote';
+  appareil: string;
+  fonction: string;
+  arguments: Expression[];
+  ligne: number;
 }
 
 /** « allumer led », « eteindre led », « basculer led », « regler ventilateur a 60 % ». */

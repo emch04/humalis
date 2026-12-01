@@ -10,9 +10,9 @@ Les listes de mots ci-dessous disent ce que le langage reconnaît, pas comment l
 - Les éléments d’écran pris en charge : titre, texte, image, bouton, lien, champ, formulaire, section, bloc, ligne, colonne, grille, liste numérotée, sous-titre, liste, tableau, fenêtre, vidéo, menu, icône, badge, avatar, progression, chargement, étoiles, compteur, code QR, vue web, onglets, onglet, déroulant, accordéon, carrousel, fil d’Ariane, audio, fichier, carte, marqueur, graphique, série, sélecteur. Leur texte s’écrit entre guillemets.
 - Déclare une valeur avec `variable nom = valeur` ; une condition commence par `si ... :`.
 - Les événements pris en charge : quand client part, quand, utilisateur, clique, sur, survole, charge, soumis, ecrit, arrête d’écrire, glisse, appuie, arrive en bas de, change d’adresse, l’ordre de … change, appel, dépasse, elle. Écris l’événement sous l’élément visé, puis l’action dans son bloc.
-- Les actions prises en charge : retirer la cle, lancer tache, recevoir depuis, lire le fichier, ecrire, quitter avec le code, attendre, creer le dossier, supprimer le fichier, lancer la commande, ecouter en tcp, ecouter en udp, se connecter en tcp, se connecter en websocket, envoyer a connexion, recevoir de, fermer, envoyer en udp, repondre, arreter d'ecouter, envoyer au client, refuser, afficher, erreur, montrer, cacher, changer, rediriger, ajouter, retirer, envoyer, requête, signaler, vider cache, connecter, déconnecter, supprimer mon compte avec …, créer mon compte avec … et …, confirmer mon adresse, connecter avec apple, connecter avec google, inviter … comme admin, demander un lien de mot de passe pour …, choisir le mot de passe avec …, csv, télécharger bon, recharger, charger la suite de, vider champ, basculer thème, continuer vers, revenir, requête, enregistrer, recadrer, réussite, avertissement, pendant, disparaître, action, après, toutes, noter, copier, partager, confirmer, faire, refuser, notification, document, verifier, hors, position, mises à jour depuis, liens, profonds, apple, ios, macos, android, windows, montre, tele, application, site, reglages, recherche, glissant, actualiser, tirant, options, etat, outils, groupe, table, domaine, arriere, plan, scanner, vibrer, identité, signature, paquet, swift, produit, activer, ia, payer, rôle, cle, acces, double, authentification, locale, chiffree, synchronisee, on, widget, activite, raccourcis, commande, vocale, dire, lancer, demarrage, discret, systeme, tuile, mini, voiture, clic, droit, fichiers, clavier, touche, partage, ouvre, boutons, commencer, terminer, barre, minutes, mettre, jour, discussion, ouvrir, salle, réunion, rejoindre, quitter, exclure, appeler, décrocher, raccrocher, allumer, éteindre, basculer, régler.
+- Les actions prises en charge : retirer la cle, lancer tache, recevoir depuis, lire le fichier, ecrire, quitter avec le code, attendre, creer le dossier, supprimer le fichier, lancer la commande, ecouter en tcp, ecouter en udp, se connecter en tcp, se connecter en websocket, envoyer a connexion, recevoir de, fermer, envoyer en udp, repondre, arreter d'ecouter, envoyer au client, refuser, afficher, erreur, montrer, cacher, changer, rediriger, ajouter, retirer, envoyer, requête, signaler, vider cache, connecter, déconnecter, supprimer mon compte avec …, créer mon compte avec … et …, confirmer mon adresse, connecter avec apple, connecter avec google, inviter … comme admin, demander un lien de mot de passe pour …, choisir le mot de passe avec …, csv, télécharger bon, recharger, charger la suite de, vider champ, basculer thème, continuer vers, revenir, requête, enregistrer, recadrer, réussite, avertissement, pendant, disparaître, action, après, toutes, noter, copier, partager, confirmer, faire, refuser, notification, document, verifier, hors, position, mises à jour depuis, liens, profonds, apple, ios, macos, android, windows, montre, tele, application, site, reglages, recherche, glissant, actualiser, tirant, options, etat, outils, groupe, table, domaine, arriere, plan, scanner, vibrer, identité, signature, paquet, swift, produit, activer, ia, payer, rôle, cle, acces, double, authentification, locale, chiffree, synchronisee, on, widget, activite, raccourcis, commande, vocale, dire, lancer, demarrage, discret, systeme, tuile, mini, voiture, clic, droit, fichiers, clavier, touche, partage, ouvre, boutons, commencer, terminer, barre, minutes, mettre, jour, discussion, ouvrir, salle, réunion, rejoindre, quitter, exclure, appeler, décrocher, raccrocher, échanger, allumer, éteindre, basculer, régler.
 - Les mots de liaison (ignorés dans une phrase mais interdits comme nom de variable) : le, la, les, un, une, des, de, du, à, au, aux, se, l', d', s', n', c', j', m', t'.
-- Les options d’un élément (après « avec », séparées par « et ») : et, minimum, maximum, avec, nom, partagée, mémorisée, secret, sans traduction, repliable, vertical, en cascade, indice, obligatoire, ancre, nouvel onglet, désactivé, accepte, latitude, longitude, zoom, tuiles, attribution, adresse, étiquette, étiquettes, valeur, public, message, annonce, raccourci, oui, h, jours, heures, regroupe, compte, rôles, seuls, peuvent, direct, déplacement, pièces, jointes, animée, broche, sortie, entrée, tirée, modulation, analogique, priorité, mémoire, en.
+- Les options d’un élément (après « avec », séparées par « et ») : et, minimum, maximum, avec, nom, partagée, mémorisée, secret, sans traduction, repliable, vertical, en cascade, indice, obligatoire, ancre, nouvel onglet, désactivé, accepte, latitude, longitude, zoom, tuiles, attribution, adresse, étiquette, étiquettes, valeur, public, message, annonce, raccourci, oui, h, jours, heures, regroupe, compte, rôles, seuls, peuvent, direct, déplacement, pièces, jointes, animée, i2c, spi, registre, broche, sortie, entrée, tirée, modulation, analogique, priorité, mémoire, en.
 - Les droits d’une route du serveur : peut, lire, créer, modifier, supprimer, connecté, admin, seul, tout, monde, remplacement, auteur.
 
 ## Pièges fréquents
@@ -1588,6 +1588,58 @@ serveur "boutique" :
 - HUM-1112 Une interruption qui fait trop : seulement ce qui est court et sûr
 - HUM-1113 Ajouter à une liste sans borne dans une tâche : « ajouter » va à une liste bornée
 - HUM-1114 « lancer tache » dans un micrologiciel : « lancer tache » n'y est pas permis
+- HUM-1116 Un nombre hexadécimal ou binaire mal écrit : n'est pas un nombre hexadécimal
+- HUM-1117 Un nombre hexadécimal trop grand : est trop grand pour être gardé au chiffre près
+- HUM-1118 Un décalage sans sens : un décalage va « a gauche » ou « a droite »
+- HUM-1119 « entier de » sans l'ordre des octets : « entier de » dit l'ordre des octets
+- HUM-1120 Un ordre des octets inconnu : l'ordre des octets est « poids fort d'abord »
+- HUM-1121 Un bus ou un appareil au nom déjà pris : chaque broche, bus ou appareil a son propre nom
+- HUM-1122 Un bus sans nom : le bus a un nom
+- HUM-1123 Des réglages de bus sans virgule : sont séparées par des virgules
+- HUM-1124 Une broche de bus donnée deux fois : est donnée deux fois
+- HUM-1125 Une fréquence de bus qui n'est pas un nombre : s'écrit avec son unité : bus i2c
+- HUM-1126 Un réglage de bus inconnu : se règle par « donnees », « horloge »
+- HUM-1127 Une broche de bus oubliée : il manque la broche « horloge »
+- HUM-1128 Un bus sans fréquence : il manque la fréquence du bus
+- HUM-1129 Un appareil sans bus : un appareil se branche sur un bus nommé plus haut
+- HUM-1130 Un appareil sur un bus inconnu : n'est pas un bus des branchements
+- HUM-1131 Un appareil sans pilote : après « en » vient le pilote de l'appareil
+- HUM-1132 Un mot de trop après un appareil : est de trop sur cette ligne : meteo sur le bus capteurs en bme280
+- HUM-1133 Un pilote sans nom : un pilote a un nom
+- HUM-1134 Un pilote sans genre de bus : un pilote parle « sur i2c », « sur spi » ou « sur liaison serie »
+- HUM-1135 Une adresse pour un pilote qui n'est pas i2c : une adresse est celle d'un composant i2c : pilote
+- HUM-1136 Une ligne de pilote inconnue : un pilote a des champs
+- HUM-1137 Un pilote sans fonction : un pilote a au moins une fonction
+- HUM-1138 « lire » sans le mot « octets » : il manque « octets » après le nombre
+- HUM-1139 Une lecture de bus sans variable : il manque « dans » et la variable qui reçoit
+- HUM-1140 Un nom manquant après « dans » : après « dans » vient le nom de la variable qui reçoit
+- HUM-1141 Une écriture i2c sans adresse : sur un bus i2c, on écrit à une adresse
+- HUM-1142 Une lecture i2c sans adresse : sur un bus i2c, on lit à une adresse
+- HUM-1143 Un appel de pilote sans parenthèse fermante : il manque la parenthèse fermante : thermo.temperature()
+- HUM-1144 Deux pilotes du même nom : le pilote « tmp102 » existe déjà
+- HUM-1145 Un champ de pilote qui n'est pas simple : un champ de pilote garde un nombre ou un booléen
+- HUM-1146 Deux champs du même nom dans un pilote : le champ « n » existe déjà dans le pilote
+- HUM-1147 Deux fonctions du même nom dans un pilote : la fonction « lire_tout » existe déjà dans le pilote
+- HUM-1148 Une fonction que le pilote n'a pas : n'a pas de fonction « humidite »
+- HUM-1149 Un appel de pilote avec trop de valeurs : reçoit 0 valeur ; 1 est donnée
+- HUM-1150 Une adresse ou un registre qui n'est pas un nombre : est un nombre (0x76)
+- HUM-1151 Un texte écrit sur un bus i2c : envoie une liste d'octets ([0xF4, 0x27])
+- HUM-1152 Une ligne lue ailleurs que sur une liaison série : « lire une ligne » se fait sur une liaison série
+- HUM-1153 Un échange ailleurs que sur un bus spi : « echanger » se fait sur un bus spi
+- HUM-1154 Un échange qui n'envoie pas d'octets : « echanger » envoie une liste d'octets
+- HUM-1155 Une lecture sur un bus spi : sur un bus spi, on lit en échangeant
+- HUM-1156 Un registre sur une liaison série : un registre est celui d'un composant i2c
+- HUM-1157 Une fréquence de bus sans unité de fréquence : du bus « capteurs » s'écrit en hertz
+- HUM-1158 Une fréquence de bus hors de portée : d'un bus i2c va de 1 kilohertz à 1 megahertz
+- HUM-1159 Trop de bus pour la carte : a 2 bus i2c pour le micrologiciel ; ce fichier en déclare 3
+- HUM-1160 Un appareil dont le pilote n'existe pas : le pilote « bme280 » n'existe pas
+- HUM-1161 Un appareil sur un bus d'un autre genre : est un pilote i2c : « gps » est une liaison série
+- HUM-1162 Un appareil i2c sans adresse : a besoin de son adresse sur le bus
+- HUM-1163 Une adresse i2c hors de portée : une adresse i2c va de 0x08 à 0x77 ; celle de
+- HUM-1164 Deux appareils à la même adresse : ont la même adresse sur le bus
+- HUM-1165 Une adresse sur un bus qui n'est pas i2c : une adresse est celle d'un composant i2c ; « gps »
+- HUM-1166 Deux appareils sur une liaison série : porte un seul appareil
+- HUM-1167 Un appareil employé par deux tâches : appartient à une seule tâche
 - HUM-1115 Une broche écrite dans ce qu'une page affiche : s'écrit dans un événement
 - HUM-1017 Une méthode écrite avant un champ : les champs viennent d'abord, puis les fonctions
 - HUM-1018 Deux méthodes du même nom : a deux méthodes « lire »

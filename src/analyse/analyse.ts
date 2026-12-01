@@ -120,7 +120,7 @@ import {
   estMatrice,
   estMatriceConnue,
 } from './types.js';
-import { analyserMicrologiciel, typeValeurBroche, verifierActionBroche, type InfoCarte } from './embarque.js';
+import { analyserMicrologiciel, analyserPilotes, typeAppelPilote, typeValeurBroche, verifierActionBroche, verifierActionBus, type InfoCarte, type PiloteConnu } from './embarque.js';
 import { type Dimension, DIMENSION_ANGLE, SANS_UNITE, mesureEcrite, uniteComposee, multiplierDimensions, diviserDimensions, memesDimensions, sansDimension, decrireDimension, symboleDe, motDeLUnite } from './unites.js';
 
 /** Un nombre de cette dimension ; un nombre sans unité quand la dimension s'annule (« distance / distance »). */
@@ -176,6 +176,8 @@ export interface ResultatAnalyse {
   diagnostics: Diagnostic[];
   /** Un micrologiciel : la carte, et la mémoire réservée par chaque partie (src/analyse/embarque.ts). */
   carte?: InfoCarte;
+  /** Les pilotes analysés (« pilote bme280 sur i2c … ») : leurs fonctions et leurs champs. */
+  pilotes?: Map<string, PiloteConnu>;
   /** Les éléments de chaque page, avec leurs identifiants. */
   elements: Map<Page, ElementsPage>;
   /** Pour un événement, montrer, cacher ou changer texte : les éléments visés. */
@@ -559,6 +561,17 @@ export function analyserSens(programme: Programme, classesCss?: Set<string>): Re
     if (info.definition.parametres.some((p) => p.type)) info.types = info.definition.parametres.map((p) => (p.type ? resoudre(p.type) : undefined));
     if (info.definition.retour) info.retourDeclare = resoudre(info.definition.retour);
   }
+  // Les pilotes (« pilote bme280 sur i2c … », src/analyse/embarque.ts) : avant les fonctions et le micrologiciel qui s'en servent.
+  if (programme.pilotes?.length || programme.micrologiciel?.appareils.length) {
+    resultat.pilotes = analyserPilotes(programme, {
+      erreur: (message, ligne) => resultat.diagnostics.push({ gravite: 'erreur', message, ligne }),
+      resoudre: (annote) => typeDeAnnote(annote, resultat.typesDeclares, resultat.diagnostics),
+      fonction: (info, champs) => {
+        const page: Page = { type: 'Page', nom: `fonction ${info.definition.nom}`, parametres: [], corps: [], ligne: info.definition.ligne };
+        new AnalysePage(page, nomsPages, resultat, classes, [], composants, [], liens, fonctions).analyserFonctionPilote(info, champs);
+      },
+    });
+  }
   for (const info of fonctions.values()) {
     const page: Page = { type: 'Page', nom: `fonction ${info.definition.nom}`, parametres: [], corps: [], ligne: info.definition.ligne };
     new AnalysePage(page, nomsPages, resultat, classes, [], composants, [], liens, fonctions).analyserFonction(info);
@@ -883,6 +896,14 @@ class AnalysePage {
     this.dansProgramme = false;
     this.portees.fermer();
     for (const [nom, v] of variables) v.type = this.portees.chercher(nom)?.type ?? v.type;
+    this.portees.fermer();
+  }
+
+  /** Une fonction d'un pilote : ses champs sont des variables, que ses actions changent (src/analyse/embarque.ts). */
+  analyserFonctionPilote(info: InfoFonction, champs: Map<string, TypeValeur>): void {
+    this.portees.ouvrir();
+    for (const [nom, type] of champs) this.declarer(nom, info.definition.ligne, type);
+    this.analyserFonction(info);
     this.portees.fermer();
   }
 
@@ -1480,6 +1501,20 @@ class AnalysePage {
       // Le réseau d'un programme : « ecouter en tcp … », « se connecter en tcp … », « envoyer … a connexion »… (parser/reseau.ts).
       case 'ActionReseau':
         this.reseau(instruction, contexte, place);
+        return;
+      // L'embarqué : « ecrire [0xF4] sur capteurs a 0x76 », « lire 6 octets de … dans brut », « meteo.preparer() ».
+      case 'ActionBus':
+        if (contexte === 'vue') return this.horsEvenement(instruction.operation === 'lireLigne' ? 'lire une ligne' : instruction.operation, instruction.ligne);
+        verifierActionBus(instruction, {
+          typeDe: (e) => this.typeDe(e),
+          recevoir: (nom, type) => {
+            if (this.declarerOuChanger(nom, type, instruction.ligne)) this.resultat.declarationsDeTaches.add(instruction);
+          },
+          erreur: this.erreur.bind(this),
+        });
+        return;
+      case 'AppelPilote':
+        this.typeDe(instruction);
         return;
       // L'embarqué : « allumer led », « regler ventilateur a 60 % ».
       case 'ActionBroche':
@@ -2905,6 +2940,9 @@ class AnalysePage {
         return typeValeurBroche(expression, this.erreur.bind(this));
       case 'ListeBornee':
         return { genre: 'liste', de: expression.de === 'booleen' ? BOOLEEN : expression.de === 'entier' ? { genre: 'nombre', entier: true } : NOMBRE };
+      // « meteo.temperature() » : ce que rend la fonction du pilote.
+      case 'AppelPilote':
+        return typeAppelPilote(expression, expression.arguments.map((a) => this.typeDe(a)), this.erreur.bind(this));
       case 'Booleen':
         return BOOLEEN;
       case 'Liste': {

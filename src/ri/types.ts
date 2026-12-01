@@ -59,6 +59,8 @@ export interface Application {
   programme?: { corps: Action[]; ligne: number };
   /** « micrologiciel pour "esp32-s3" : » : le micrologiciel d'une carte (cible « carte »). */
   micrologiciel?: MicrologicielRI;
+  /** « pilote bme280 sur i2c … » : les pilotes de composants, avec leurs champs et leurs fonctions. */
+  pilotes?: PiloteRI[];
   /**
    * « test "double" : » : les essais de fonctions, lancés par « humalis tester » avec Node. `attendu` : la valeur
    * attendue (« vaut ») ; `refus` : le message d'erreur attendu (« refuse »).
@@ -1038,6 +1040,10 @@ type ActionSeule =
   | { type: 'locale'; nom: string; typeValeur: TypeValeur; valeur: Valeur }
   /** L'embarqué : « allumer led », « eteindre led », « basculer led », « regler ventilateur a 60 % » (`valeur` en pourcents). */
   | { type: 'broche'; operation: 'allumer' | 'eteindre' | 'basculer' | 'regler'; broche: string; valeur?: Valeur }
+  /** « ecrire [0xF4, 0x27] sur capteurs a 0x76 » ; sans `bus` : dans un pilote, vers son appareil. */
+  | { type: 'bus'; operation: 'ecrire'; genre: 'i2c' | 'spi' | 'serie'; bus?: string; adresse?: Valeur; valeur: Valeur }
+  /** « meteo.preparer() » seul sur une ligne. */
+  | { type: 'appelPilote'; appareil: string; fonction: string; arguments: Valeur[] }
   | {
       type: 'requete';
       adresse: string;
@@ -1180,6 +1186,10 @@ export type Valeur =
   | { type: 'lectureBroche'; lecture: 'appuye' | 'haut' | 'bas' | 'tension'; broche: string }
   /** « liste de nombres de 60 au plus » : une liste vide qui ne dépassera jamais `borne` éléments. */
   | { type: 'listeBornee'; de: 'nombre' | 'entier' | 'booleen'; borne: number }
+  /** Ce qu'un bus rend : « lire 6 octets de capteurs a 0x76 au registre 0xF7 », « lire une ligne de gps », « echanger … avec ecran ». */
+  | { type: 'lectureBus'; operation: 'lire' | 'lireLigne' | 'echanger'; genre: 'i2c' | 'spi' | 'serie'; bus?: string; adresse?: Valeur; registre?: Valeur; nombre?: Valeur; valeur?: Valeur }
+  /** « meteo.temperature() » : la valeur que rend une fonction du pilote d'un appareil. */
+  | { type: 'appelPilote'; appareil: string; fonction: string; arguments: Valeur[] }
   /**
    * Un texte ; un « {…} » au format français porte `format` (nombre et date :
    * décision F1 ; devise : L6), et un mot à accorder porte `pluriel` (L6).
@@ -1402,4 +1412,17 @@ export interface MicrologicielRI {
   /** En microsecondes. */
   chienDeGarde?: number;
   variables: VariableCarteRI[];
+  /** Les bus : leurs broches et leur fréquence (en hertz, ou en bauds pour une liaison série). */
+  bus: { nom: string; genre: 'i2c' | 'spi' | 'serie'; broches: { role: string; numero: number }[]; frequence: number; ligne: number }[];
+  /** Les appareils : leur bus, leur pilote, leur adresse (i2c). */
+  appareils: { nom: string; bus: string; pilote: string; adresse?: number; ligne: number }[];
+}
+
+export interface PiloteRI {
+  nom: string;
+  genre: 'i2c' | 'spi' | 'serie';
+  adresse?: number;
+  champs: { nom: string; typeValeur: TypeValeur }[];
+  fonctions: FonctionRI[];
+  ligne: number;
 }

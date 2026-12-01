@@ -4,13 +4,33 @@
  */
 import type { Expression, Instruction, Programme } from '../parser/ast.js';
 import type { ResultatAnalyse } from '../analyse/analyse.js';
-import type { Action, MicrologicielRI, VariableCarteRI } from './types.js';
+import type { Action, MicrologicielRI, PiloteRI, VariableCarteRI } from './types.js';
+import type { TypeValeur } from '../analyse/types.js';
 import { mesureEcrite } from '../analyse/unites.js';
 import { MEMOIRE } from '../embarque/cartes.js';
 
 /** Une mesure écrite, dans l'unité de base (secondes, hertz, octets) ; 0 si elle n'en est pas une (l'analyse l'a dit). */
 const base = (e: Expression | undefined): number => (e?.type === 'Mesure' ? e.valeur * mesureEcrite(e.unite).facteur : 0);
 const microsecondes = (e: Expression | undefined): number => Math.round(base(e) * 1_000_000);
+
+/** Les pilotes : leurs champs et leurs fonctions, construites comme celles du fichier. */
+export function construirePilotes(analyse: ResultatAnalyse, actionsDe: (corps: Instruction[], ligne: number, nom: string) => Action[]): PiloteRI[] {
+  const inconnu = { genre: 'inconnu' } as unknown as TypeValeur;
+  return [...(analyse.pilotes?.values() ?? [])].map(({ pilote, fonctions, champs }) => ({
+    nom: pilote.nom,
+    genre: pilote.genre,
+    ...(pilote.adresse !== undefined ? { adresse: pilote.adresse } : {}),
+    champs: [...champs].map(([nom, typeValeur]) => ({ nom, typeValeur })),
+    fonctions: [...fonctions.values()].map(({ definition, retour, appels, types }) => ({
+      nom: definition.nom,
+      parametres: definition.parametres.map((q, i) => ({ nom: q.nom, type: types?.[i] ?? appels.map((a) => a[i]).find((t) => t && (t.genre as string) !== 'inconnu') ?? inconnu })),
+      retour,
+      corps: actionsDe(definition.corps, definition.ligne, definition.nom),
+      ligne: definition.ligne,
+    })),
+    ligne: pilote.ligne,
+  }));
+}
 
 export function construireMicrologiciel(programme: Programme, analyse: ResultatAnalyse, actionsDe: (corps: Instruction[], ligne: number) => Action[]): MicrologicielRI {
   const m = programme.micrologiciel!;
@@ -56,5 +76,10 @@ export function construireMicrologiciel(programme: Programme, analyse: ResultatA
     ),
     ...(m.chienDeGarde ? { chienDeGarde: microsecondes(m.chienDeGarde.duree) } : {}),
     variables,
+    bus: m.bus.map((b) => ({ nom: b.nom, genre: b.genre, broches: b.broches.map((r) => ({ role: r.role, numero: r.numero })), frequence: b.frequence?.type === 'Mesure' ? base(b.frequence) : (b.frequence?.valeur ?? 0), ligne: b.ligne })),
+    appareils: m.appareils.map((a) => {
+      const adresse = a.adresse ?? analyse.pilotes?.get(a.pilote)?.pilote.adresse;
+      return { nom: a.nom, bus: a.bus, pilote: a.pilote, ...(adresse !== undefined ? { adresse } : {}), ligne: a.ligne };
+    }),
   };
 }
