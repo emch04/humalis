@@ -14,10 +14,80 @@ page "nouveautes" a l'adresse "/nouveautes" :
             colonne avec style "frise" et animation montee au defilement et en cascade :
                 bloc avec style "version version-recente" :
                     ligne avec style "version-tete" :
-                        texte "3.1.0" sans traduction avec style "version-numero"
+                        texte "4.0.0" sans traduction avec style "version-numero"
                         texte "Dernière version" en anglais "Latest" avec style "pastille pastille-vive"
+                        texte "1er décembre 2026" en anglais "December 1, 2026" avec style "version-date"
+                    deroulant "Détails de la version 4.0.0" en anglais "Version 4.0.0 details" avec ouvert et style "version-detail" :
+                        soustitre "Ce qui change pour toi" en anglais "What changes for you"
+                        liste :
+                            texte "Humalis devient un langage généraliste : programmes en ligne de commande, calcul, tâches, réseau et code machine, en plus des sites, des serveurs et des applications." en anglais "Humalis becomes a general-purpose language: command-line programs, computing, tasks, networking and machine code, on top of sites, servers and apps."
+                            texte "Un programme qui marche avec la 3.1.0 marche avec la 4.0.0. Seule exception : `canal` seul en fin de ligne crée maintenant un canal ; une variable qui s’appelle `canal` se renomme." en anglais "A program that works with 3.1.0 works with 4.0.0. One exception: `canal` alone at the end of a line now creates a channel; a variable named `canal` gets renamed."
+                            texte "Neuf cibles : `web`, `statique`, `desktop`, `serveur`, `apple`, `android`, `windows`, et les nouvelles `programme` et `c`." en anglais "Nine targets: `web`, `statique`, `desktop`, `serveur`, `apple`, `android`, `windows`, and the new `programme` and `c`."
+                        soustitre "Des programmes en ligne de commande" en anglais "Command-line programs"
+                        liste :
+                            texte "`programme :` puis ses actions : `humalis compile … --cible programme` écrit `programme.mjs`, et `humalis lancer fichier.humalis -- arguments` le lance tout de suite." en anglais "`programme :` then its actions: `humalis compile … --cible programme` writes `programme.mjs`, and `humalis lancer fichier.humalis -- arguments` runs it right away."
+                            texte "`arguments`, `lire le fichier … dans …`, `ecrire … dans le fichier …`, `ajouter … au fichier …`, `quitter avec le code …`." en anglais "`arguments`, `lire le fichier … dans …`, `ecrire … dans le fichier …`, `ajouter … au fichier …`, `quitter avec le code …`."
+                            texte "Le système : `fichiers du dossier "…"`, `si le fichier "…" existe`, `environnement "PORT"`, `creer le dossier "…"`, `supprimer le fichier "…"`, `lancer la commande "git" avec ["status"] dans r`." en anglais "The system: `fichiers du dossier "…"`, `si le fichier "…" existe`, `environnement "PORT"`, `creer le dossier "…"`, `supprimer le fichier "…"`, `lancer la commande "git" avec ["status"] dans r`."
+                            texte "Le texte, le JSON et les dictionnaires : `decouper … par`, `joindre … avec`, `lire json`, `en json de`, `dictionnaire vide`, `valeur de … dans`, `cles de`, `retirer la cle … de`." en anglais "Text, JSON and dictionaries: `decouper … par`, `joindre … avec`, `lire json`, `en json de`, `dictionnaire vide`, `valeur de … dans`, `cles de`, `retirer la cle … de`."
+                        soustitre "Des types plus sûrs" en anglais "Safer types"
+                        liste :
+                            texte "`type article :` et ses champs ; un type à plusieurs formes (`cercle avec rayon : nombre`), lu avec `selon f : cas cercle :`, qui doit nommer chaque forme." en anglais "`type article :` and its fields; a type with several shapes (`cercle avec rayon : nombre`), read with `selon f : cas cercle :`, which must name every shape."
+                            texte "`(client ou rien)` et `rend texte ou rien` : une valeur qui peut manquer se vérifie avant d’être lue." en anglais "`(client ou rien)` and `rend texte ou rien`: a value that may be missing is checked before it is read."
+                            texte "`(nombre entier)`, `rend nombre entier` ; sur iPhone, iPad et Mac, un vrai entier, exact au-delà de 2⁵³." en anglais "`(nombre entier)`, `rend nombre entier`; on iPhone, iPad and Mac, a real integer, exact beyond 2⁵³."
+                            texte "`(liste de quelque chose) rend la meme chose` : une fonction pour toutes les sortes." en anglais "`(liste de quelque chose) rend la meme chose`: one function for every kind."
+                            texte "Les contrats : `(nombre entre -90 et 90)`, `rend nombre entre 0 et 100`, `exige que …`." en anglais "Contracts: `(nombre entre -90 et 90)`, `rend nombre entre 0 et 100`, `exige que …`."
+                        soustitre "Les fonctions" en anglais "Functions"
+                        liste :
+                            texte "Une fonction est une valeur : `(n donne n * 2)`, `transformer … avec f`, `filtrer … avec f`, `trier … avec f decroissant`, `cumuler … avec f depuis 0`." en anglais "A function is a value: `(n donne n * 2)`, `transformer … avec f`, `filtrer … avec f`, `trier … avec f decroissant`, `cumuler … avec f depuis 0`."
+                            texte "`refuser "…"` partout, rattrapé par `essayer … si erreur`." en anglais "`refuser "…"` anywhere, caught by `essayer … si erreur`."
+                            texte "Les essais : `test "double" :` puis `verifier que double(2) vaut 4`, lancés par `humalis tester`." en anglais "Tests: `test "double" :` then `verifier que double(2) vaut 4`, run by `humalis tester`."
+                        soustitre "La bibliothèque" en anglais "The library"
+                        liste :
+                            texte "Les listes par position : `element 2 de l`, `changer element 2 de l par 0`, `liste de 10 fois 0`, `elements 2 a 4 de l`, `inverse de l`, `sans doublons de l`." en anglais "Lists by position: `element 2 de l`, `changer element 2 de l par 0`, `liste de 10 fois 0`, `elements 2 a 4 de l`, `inverse de l`, `sans doublons de l`."
+                            texte "Les ensembles : `ensemble vide`, `ensemble de [1, 2, 2]`, `union de a et b`, `intersection de a et b`, `difference de a et b`." en anglais "Sets: `ensemble vide`, `ensemble de [1, 2, 2]`, `union de a et b`, `intersection de a et b`, `difference de a et b`."
+                            texte "Les maths : `puissance de a par b`, `racine de`, `reste de … par`, `quotient de … par`, `valeur absolue de`, `arrondi inferieur de`, `sinus de`, `logarithme de`, `mediane de`, `ecart type de`, `hasard entre 1 et 6 avec la graine 42`." en anglais "Maths: `puissance de a par b`, `racine de`, `reste de … par`, `quotient de … par`, `valeur absolue de`, `arrondi inferieur de`, `sinus de`, `logarithme de`, `mediane de`, `ecart type de`, `hasard entre 1 et 6 avec la graine 42`."
+                            texte "Les dates et les motifs : `annee de d`, `jour de la semaine de d`, `t correspond au motif "…"`, `remplacer le motif "…" par "…" dans t`." en anglais "Dates and patterns: `annee de d`, `jour de la semaine de d`, `t correspond au motif "…"`, `remplacer le motif "…" par "…" dans t`."
+                            texte "`empreinte de t` (SHA-256), `identifiant unique`, `en base64 de t`, `lire csv t`, `en csv de l`." en anglais "`empreinte de t` (SHA-256), `identifiant unique`, `en base64 de t`, `lire csv t`, `en csv de l`."
+                        soustitre "Le calcul scientifique" en anglais "Scientific computing"
+                        liste :
+                            texte "Les matrices : `matrice [[1, 2], [3, 4]]`, `m fois n`, `m + n`, `2 * m`, `transposee de m`, `determinant de m`, `matrice inverse de m`, `identite de 3`, `element 1, 2 de m`, `produit scalaire de u et v`." en anglais "Matrices: `matrice [[1, 2], [3, 4]]`, `m fois n`, `m + n`, `2 * m`, `transposee de m`, `determinant de m`, `matrice inverse de m`, `identite de 3`, `element 1, 2 de m`, `produit scalaire de u et v`."
+                            texte "Les unités : `100 metres`, `20 secondes`, `30 degres` ; `distance / duree` donne des m/s, additionner des mètres et des secondes est refusé, et `{v en kilometres par heure}` convertit." en anglais "Units: `100 metres`, `20 secondes`, `30 degres`; `distance / duree` gives m/s, adding metres and seconds is refused, and `{v en kilometres par heure}` converts."
+                        soustitre "Les tâches et les canaux" en anglais "Tasks and channels"
+                        liste :
+                            texte "`lancer tache f(x) dans t` fait travailler `f` à côté ; `attendre t`, `arreter t`, et `avec relance 3 fois` après une erreur." en anglais "`lancer tache f(x) dans t` runs `f` alongside; `attendre t`, `arreter t`, and `avec relance 3 fois` after an error."
+                            texte "`variable m = canal`, `envoyer v dans m`, `recevoir v depuis m`, `pour chaque v dans m`, `fermer m`." en anglais "`variable m = canal`, `envoyer v dans m`, `recevoir v depuis m`, `pour chaque v dans m`, `fermer m`."
+                            texte "Dans un programme comme dans une application (web, iPhone, Android, Windows) : la tâche vit tant que l’application est ouverte." en anglais "In a program as in an app (web, iPhone, Android, Windows): the task lives as long as the app is open."
+                        soustitre "Le réseau" en anglais "Networking"
+                        liste :
+                            texte "TCP : `ecouter en tcp sur le port 7000 avec client :`, `se connecter en tcp a "localhost" port 7000 dans connexion`, `envoyer "…" a connexion`, `recevoir de connexion dans reponse`." en anglais "TCP: `ecouter en tcp sur le port 7000 avec client :`, `se connecter en tcp a "localhost" port 7000 dans connexion`, `envoyer "…" a connexion`, `recevoir de connexion dans reponse`."
+                            texte "UDP et WebSocket : `ecouter en udp …`, `repondre "…" a message`, `se connecter en websocket a "wss://…" dans connexion`." en anglais "UDP and WebSocket: `ecouter en udp …`, `repondre "…" a message`, `se connecter en websocket a "wss://…" dans connexion`."
+                        soustitre "La cible C" en anglais "The C target"
+                        liste :
+                            texte "`humalis compile … --cible c` écrit un programme C lisible, sans ramasse-miettes, compilé par le compilateur C de la machine ; `--wasm` le donne en WebAssembly." en anglais "`humalis compile … --cible c` writes a readable C program, with no garbage collector, compiled by the machine’s C compiler; `--wasm` gives it as WebAssembly."
+                            texte "Les types connus deviennent de vrais nombres en C : il démarre en une milliseconde, et son calcul s’approche de Go et de C++." en anglais "Known types become real numbers in C: it starts in a millisecond, and its computing comes close to Go and C++."
+                            texte "`utiliser bibliotheque "m" :` appelle une fonction d’une bibliothèque C (`fonction racine_cubique avec x (nombre) rend nombre depuis "cbrt"`)." en anglais "`utiliser bibliotheque "m" :` calls a function of a C library (`fonction racine_cubique avec x (nombre) rend nombre depuis "cbrt"`)."
+                        soustitre "Les paquets et les outils" en anglais "Packages and tools"
+                        liste :
+                            texte "`paquet "dates-fr" version "1.0.0"`, `utiliser paquet "dates-fr" version "1.2"`, `interne fonction …` ; `humalis.verrou.json` garde la version exacte ; `humalis paquet nouveau` crée un paquet." en anglais "`paquet "dates-fr" version "1.0.0"`, `utiliser paquet "dates-fr" version "1.2"`, `interne fonction …`; `humalis.verrou.json` keeps the exact version; `humalis paquet nouveau` creates a package."
+                            texte "`humalis essayer` : on tape une ligne Humalis, on voit le résultat." en anglais "`humalis essayer`: type a Humalis line, see the result."
+                            texte "`humalis profiler` dit où part le temps d’un programme, en lignes Humalis." en anglais "`humalis profiler` tells where a program’s time goes, in Humalis lines."
+                        soustitre "Les sites et les applications" en anglais "Sites and apps"
+                        liste :
+                            texte "`hors ligne` dans le bloc `site :` : les pages s’ouvrent sans réseau, et le site s’installe comme une application." en anglais "`hors ligne` in the `site :` block: pages open without a network, and the site installs like an app."
+                            texte "La double authentification et les clés d’accès marchent aussi avec `humalis lancer`." en anglais "Two-factor authentication and passkeys also work with `humalis lancer`."
+                            texte "Les projets Apple et Windows ont leur script `publier` : IPA, envoi et paquet Mac pour Apple, installeur MSI pour Windows." en anglais "Apple and Windows projects have their `publier` script: IPA, upload and Mac package for Apple, MSI installer for Windows."
+                            texte "Dans une application, `lien … vers "/images/logo.svg"` ouvre le fichier à l’adresse du site." en anglais "In an app, `lien … vers "/images/logo.svg"` opens the file at the site’s address."
+                        soustitre "Plus juste partout" en anglais "More accurate everywhere"
+                        liste :
+                            texte "Le flou d’un fond translucide reste après la compression du CSS." en anglais "A translucent background’s blur survives CSS minification."
+                            texte "Sur le web, `lien … vers "/presse.pdf"` mène au fichier, sans avertissement." en anglais "On the web, `lien … vers "/presse.pdf"` goes to the file, with no warning."
+                            texte "`trier` une liste de nombres va huit fois plus vite qu’avant, et le tri à la main dans une fonction ne s’arrête plus à 10 000 tours." en anglais "`trier` on a list of numbers is eight times faster than before, and a hand-written sort in a function no longer stops at 10,000 rounds."
+                            texte "`nombre de (cles de d)` se lit comme on l’écrit." en anglais "`nombre de (cles de d)` reads as written."
+                bloc avec style "version" :
+                    ligne avec style "version-tete" :
+                        texte "3.1.0" sans traduction avec style "version-numero"
                         texte "18 novembre 2026" en anglais "November 18, 2026" avec style "version-date"
-                    deroulant "Détails de la version 3.1.0" en anglais "Version 3.1.0 details" avec ouvert et style "version-detail" :
+                    deroulant "Détails de la version 3.1.0" en anglais "Version 3.1.0 details" avec style "version-detail" :
                         soustitre "Ce qui change pour toi" en anglais "What changes for you"
                         liste :
                             texte "Dans un projet en services, chaque service signe ses appels et ses messages avec sa propre clé : `npm run cle-service` écrit sa clé privée (`HUMALIS_SERVICE_CLE_PRIVEE`, dans son `.env`) et sa clé publique (`HUMALIS_SERVICE_<NOM>_CLE`, dans le `.env` des autres). `HUMALIS_SERVICES_SECRET` n’est plus lu : un service ne peut plus signer au nom d’un autre." en anglais "In a services project, each service signs its calls and messages with its own key: `npm run cle-service` writes its private key (`HUMALIS_SERVICE_CLE_PRIVEE`, in its `.env`) and its public key (`HUMALIS_SERVICE_<NAME>_CLE`, in the others’ `.env`). `HUMALIS_SERVICES_SECRET` is no longer read: a service can no longer sign on behalf of another."
@@ -361,7 +431,7 @@ page "nouveautes" a l'adresse "/nouveautes" :
         colonne avec style "nouveautes-aside" et animation montee au defilement et en cascade :
             bloc avec style "aside-carte aside-vive" :
                 texte "Version actuelle" en anglais "Current version" avec style "aside-etiquette"
-                texte "3.1.0" sans traduction avec style "aside-version"
+                texte "4.0.0" sans traduction avec style "aside-version"
                 texte "Pour mettre à jour Humalis sur ta machine :" en anglais "To update Humalis on your machine:"
                 ligne avec style "install-command" :
                     texte "npm install -g humalis" sans traduction avec style "install-code"
@@ -372,10 +442,10 @@ page "nouveautes" a l'adresse "/nouveautes" :
                 texte "En bref" en anglais "At a glance" avec style "aside-etiquette"
                 ligne avec style "aside-chiffres" :
                     colonne avec style "aside-chiffre" :
-                        texte "24" sans traduction avec style "aside-nombre"
+                        texte "25" sans traduction avec style "aside-nombre"
                         texte "versions" sans traduction
                     colonne avec style "aside-chiffre" :
-                        texte "6" sans traduction avec style "aside-nombre"
+                        texte "9" sans traduction avec style "aside-nombre"
                         texte "cibles" en anglais "targets"
                     colonne avec style "aside-chiffre" :
                         texte "2" sans traduction avec style "aside-nombre"
