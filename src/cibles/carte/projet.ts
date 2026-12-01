@@ -399,6 +399,16 @@ export function verifierPourCarte(application: Application, source = 'micrologic
     const uart0 = carte.nom === 'esp32-s3' ? [43, 44] : [1, 3];
     const prises = [...m.broches.map((b) => ({ numero: b.numero, nom: b.nom, ligne: b.ligne })), ...m.bus.flatMap((b) => b.broches.map((r) => ({ numero: r.numero, nom: b.nom, ligne: b.ligne })))];
     const prise = prises.find((b) => uart0.includes(b.numero));
+    const ros = m.ros;
+    const l = LIMITES_MICRO_ROS;
+    const parametres = new Set(ros.parametres.map((q) => q.noeud)).size;
+    const laser = ros.recevoirs.find((r) => r.message === 'LaserScan') ?? ros.publications.find((p) => p.message === 'LaserScan');
+    if (laser) return [{ gravite: 'erreur', ligne: 'ligne' in laser ? laser.ligne : m.ligne, message: `un balayage laser (LaserScan) ne passe pas par la liaison série de micro-ROS : lisez-le sur le Raspberry Pi (un fichier de nœuds, --cible ros2), qui envoie ses ordres à la carte.` }];
+    const depasse = ros.noeuds.length > l.noeuds ? `${ros.noeuds.length} nœuds (${l.noeuds} au plus)`
+      : ros.publications.length + 1 + parametres > l.editeurs ? `${ros.publications.length} publications (${l.editeurs - 1 - parametres} au plus)`
+      : ros.recevoirs.length > l.abonnements ? `${ros.recevoirs.length} messages reçus (${l.abonnements} au plus)`
+      : ros.services.length + 6 * parametres > l.services ? `${ros.services.length} services (${l.services - 6 * parametres} au plus, les paramètres en prennent 6 par nœud)` : undefined;
+    if (depasse) return [{ gravite: 'erreur', ligne: ros.noeuds[0]?.ligne ?? m.ligne, message: `micro-ROS réserve sa mémoire au départ : ce micrologiciel demande ${depasse}.` }];
     if (prise) return [{ gravite: 'erreur', ligne: prise.ligne, message: `les nœuds ROS 2 parlent à l'agent micro-ROS par la liaison série UART0 de l'${carte.titre} (broches ${uart0.join(' et ')}) : « ${prise.nom} » prend la broche ${prise.numero} ; branchez-le ailleurs.` }];
   }
   const vus = new Set<string>();
@@ -426,6 +436,27 @@ export function rapportMemoire(application: Application, source = 'micrologiciel
 }
 
 /** Les fichiers du micrologiciel : la carte simulée, ou un projet ESP-IDF. */
+/** Les limites de micro-ROS, les mêmes pour tout projet Humalis (une copie construite une fois sert à chacun). */
+export const LIMITES_MICRO_ROS = { noeuds: 4, editeurs: 16, abonnements: 16, services: 24 };
+
+/**
+ * app-colcon.meta, écrit par le CMakeLists.txt du projet : le transport série, les limites, et le chemin de microcdr
+ * donné au client XRCE-DDS (colcon ne le lui transmet pas toujours).
+ */
+function reglagesMicroRos(microRos?: string): string {
+  const composant = microRos ? JSON.stringify(microRos) : '"${CMAKE_CURRENT_LIST_DIR}/managed_components/micro-ros__micro_ros_espidf_component"';
+  const l = LIMITES_MICRO_ROS;
+  const meta = `{"names":{"rmw_microxrcedds":{"cmake-args":["-DRMW_UXRCE_TRANSPORT=custom","-DRMW_UXRCE_MAX_NODES=${l.noeuds}","-DRMW_UXRCE_MAX_PUBLISHERS=${l.editeurs}","-DRMW_UXRCE_MAX_SUBSCRIPTIONS=${l.abonnements}","-DRMW_UXRCE_MAX_SERVICES=${l.services}","-DRMW_UXRCE_MAX_CLIENTS=1","-DRMW_UXRCE_MAX_HISTORY=4"]},"microxrcedds_client":{"cmake-args":["-DCMAKE_PREFIX_PATH=\${MICRO_ROS_COMPOSANT}/micro_ros_src/install"]}}}`;
+  return [
+    '# micro-ROS (les nœuds ROS 2) : ses réglages, lus par le composant dans app-colcon.meta.',
+    `set(MICRO_ROS_COMPOSANT ${composant})`,
+    `file(WRITE \${CMAKE_CURRENT_LIST_DIR}/app-colcon.meta "${meta.replace(/"/g, '\\"')}")`,
+    '# Chaque paquet de micro-ROS trouve ceux déjà construits (colcon ne transmet pas toujours ce chemin).',
+    'set(ENV{CMAKE_PREFIX_PATH} "${MICRO_ROS_COMPOSANT}/micro_ros_src/install:$ENV{CMAKE_PREFIX_PATH}")',
+    '',
+  ].join('\n');
+}
+
 /**
  * main/idf_component.yml : les composants téléchargés par idf.py. `microRos` : une copie de micro-ROS déjà sur la
  * machine (construite une fois, réutilisée par chaque projet) ; sinon celle du registre.
@@ -471,7 +502,7 @@ export function genererMicrologiciel(application: Application, options: { nom: s
   }
   const nom = nomC(options.nom).replace(/_/g, '-') || 'micrologiciel';
   return new Map([
-    ['CMakeLists.txt', `# Produit par Humalis depuis ${options.source} : le projet ESP-IDF du micrologiciel.\n# MINIMAL_BUILD : seuls les composants dont le micrologiciel se sert sont construits.\ncmake_minimum_required(VERSION 3.22)\ninclude($ENV{IDF_PATH}/tools/cmake/project.cmake)\nidf_build_set_property(MINIMAL_BUILD ON)\nproject(${nom})\n`],
+    ['CMakeLists.txt', `# Produit par Humalis depuis ${options.source} : le projet ESP-IDF du micrologiciel.\n# MINIMAL_BUILD : seuls les composants dont le micrologiciel se sert sont construits.\ncmake_minimum_required(VERSION 3.22)\n${m.ros ? reglagesMicroRos(options.microRos) : ''}include($ENV{IDF_PATH}/tools/cmake/project.cmake)\nidf_build_set_property(MINIMAL_BUILD ON)\nproject(${nom})\n`],
     ['sdkconfig.defaults', sdkconfig(m, carte)],
     ['main/CMakeLists.txt', cmakeMain(m)],
     ...(partitions(m) ? [['partitions.csv', partitions(m)!] as [string, string]] : []),
@@ -661,8 +692,19 @@ function noteConnectee(m: MicrologicielRI): string {
       '(ou `ros2 run micro_ros_agent micro_ros_agent serial --dev /dev/ttyUSB0 -b 115200`). La carte attend l\'agent, crée ses',
       'nœuds dès qu\'il répond, et les recrée s\'il disparaît puis revient ; tant qu\'aucun ordre n\'arrive, sa supervision',
       'garde les moteurs arrêtés. Sur l\'ESP32-S3, le journal passe par le port USB de la carte ; sur l\'ESP32 d\'origine, il se',
-      'tait. La première construction compile micro-ROS (plusieurs minutes) ; `HUMALIS_MICRO_ROS` désigne une copie déjà',
-      'construite (git clone -b jazzy https://github.com/micro-ROS/micro_ros_espidf_component) pour la réutiliser.',
+      'tait.',
+      '',
+      'La première construction compile micro-ROS (plusieurs minutes). Il lui faut, dans l\'environnement Python d\'ESP-IDF :',
+      '',
+      '```sh',
+      '. $IDF_PATH/export.sh',
+      'pip3 install catkin_pkg colcon-common-extensions lark "colcon-cmake==0.2.28"',
+      'export VIRTUAL_ENV="$IDF_PYTHON_ENV_PATH"   # CMake prend ce Python-là pour les paquets ROS 2',
+      '```',
+      '',
+      '(colcon-cmake 0.2.30 ne transmet pas le chemin de microcdr au client XRCE-DDS : la 0.2.28 le fait.)',
+      '`HUMALIS_MICRO_ROS` désigne une copie déjà construite (git clone -b jazzy',
+      'https://github.com/micro-ROS/micro_ros_espidf_component), réutilisée par chaque projet.',
       '',
     );
   }

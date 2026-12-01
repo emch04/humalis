@@ -852,6 +852,7 @@ void hcs_valider_mise_a_jour(void) {
  * la carte (ESP32-S3) ; sur l'ESP32 d'origine, UART0 sert à l'agent et le journal se tait. */
 #ifdef HC_AVEC_ROS
 #define HR_MICRO_ROS 1
+#include <errno.h>
 #include <math.h>
 #include "driver/uart.h"
 #include <pthread.h>

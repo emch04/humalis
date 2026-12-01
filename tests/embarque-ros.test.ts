@@ -257,6 +257,11 @@ describe('la cible ros2', { timeout: 60_000 }, () => {
     expect(f.get('sdkconfig.defaults')).toContain('CONFIG_MICRO_ROS_ESP_UART_TRANSPORT=y');
     expect(f.get('sdkconfig.defaults')).toContain('CONFIG_ESP_CONSOLE_USB_SERIAL_JTAG=y');
     expect(f.get('LISEZMOI.md')).toContain('micro_ros_agent serial');
+    // Le transport série, les limites de micro-ROS, et le chemin de microcdr donné au client XRCE-DDS.
+    expect(f.get('CMakeLists.txt')).toContain('-DRMW_UXRCE_TRANSPORT=custom');
+    expect(f.get('CMakeLists.txt')).toContain('-DCMAKE_PREFIX_PATH=${MICRO_ROS_COMPOSANT}/micro_ros_src/install');
+    const laser = compiler(programme(...BASE.slice(0, 5), '>recevoir lecture (LaserScan) sur "/scan" :', '>>regler moteur_gauche a 10 %', '', 'micrologiciel pour "esp32-s3" :', '>afficher "prêt"'));
+    expect(verifierPourCarte(laser.application!, 'm.humalis', false)[0]?.message).toContain('un balayage laser (LaserScan) ne passe pas par la liaison série');
     const pris = compiler(programme(...BASE.slice(0, 3), '>codeur sur la broche 44 en entree', ...BASE.slice(3)));
     expect(verifierPourCarte(pris.application!, 'm.humalis', false)[0]?.message).toContain('« codeur » prend la broche 44');
     expect(verifierPourCarte(pris.application!, 'm.humalis', true)).toEqual([]);

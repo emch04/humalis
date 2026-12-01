@@ -6878,7 +6878,9 @@ docker run --rm -it --network host robot
 
 The command writes a colcon package (C on rclc, `package.xml`, Dockerfile) and builds it in Docker when Docker
 answers. With pins (`branchements :` and `micrologiciel pour "esp32-s3"`), the nodes run on the simulated board; on
-the ESP32 itself, they will go through micro-ROS. The simulated board plays messages, services and parameters:
+the ESP32 itself through micro-ROS: the board talks to a micro-ROS agent over its UART0 serial link (`--cible carte`;
+the generated `LISEZMOI.md` says how to start the agent). The simulated board plays messages, services and
+parameters:
 
 ```
 0 ms : /batterie recoit tension 12

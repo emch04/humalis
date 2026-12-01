@@ -6896,8 +6896,9 @@ docker run --rm -it --network host robot
 
 La commande écrit un paquet colcon (C sur rclc, `package.xml`, Dockerfile) et le construit dans Docker quand il
 répond. Avec des broches (`branchements :` et `micrologiciel pour "esp32-s3"`), les nœuds tournent sur la carte
-simulée ; sur l'ESP32 elle-même, ils passeront par micro-ROS. La carte simulée joue les messages, les services et
-les paramètres :
+simulée, et sur l'ESP32 elle-même par micro-ROS : la carte parle à un agent micro-ROS par sa liaison série UART0
+(`--cible carte` ; le `LISEZMOI.md` produit dit comment lancer l'agent). La carte simulée joue les messages, les
+services et les paramètres :
 
 ```
 0 ms : /batterie recoit tension 12

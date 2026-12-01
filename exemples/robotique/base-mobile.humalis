@@ -8,8 +8,9 @@
 # (PID avec anti-emballement, rampe, zone morte) viendra de la bibliothèque @humalis/robotique, à brancher à cet
 # endroit sans rien changer au nœud ni à la supervision.
 #
-# Les nœuds d'une ESP32 passeront par micro-ROS ; en attendant, la base tourne sur la carte simulée :
+# Sur la carte simulée, puis sur l'ESP32-S3 (les nœuds par micro-ROS, l'agent sur la liaison série UART0) :
 #   humalis lancer exemples/robotique/base-mobile.humalis --scenario exemples/robotique/base-mobile-scenario.txt
+#   humalis compile exemples/robotique/base-mobile.humalis --cible carte --sortie base-mobile-esp32
 
 branchements :
     moteur_gauche sur la broche 4 en modulation a 20 kilohertz, entre 0 et 100 %
