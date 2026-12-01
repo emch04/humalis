@@ -1639,9 +1639,13 @@ page "garage" :
   the ground), centred on their place, with `avec couleur …` or `avec materiau "…"`, `avec rotation 0, 90, 0
   degres` (around y, then x, then z) and `avec echelle 2`.
 - Models: `modele "voiture.glb" a x, y, z` (glTF 2.0, a .glb, or a .gltf with its files), read at compile time
-  with their materials, textures, skeletons and animations; `avec animation "rouler"` loops an animation (an
-  unknown name is reported at compile time). Compressed models (Draco, meshopt) are refused with the step to
-  follow in Blender.
+  with their materials, textures, skeletons (skinned on the GPU, up to 128 bones per skin) and animations; `avec
+  animation "rouler"` loops an animation (any unknown literal name is reported at compile time). Animation options
+  support smooth cross-fading when the animation changes (`avec animation allure en fondu de 0,25 seconde`),
+  continuous blending of two animations (`avec melange de "marcher" et "courir" par facteur`, factor from 0 to 1),
+  and one-shot playback with adjustable speed (`avec animation "saluer" sans boucle et vitesse 1,2`). Compressed
+  models (Draco, meshopt) are refused with the step to follow in Blender. The
+  [skeletons example](../exemples/jeux/squelette/squelette.humalis) demonstrates all three forms.
 - Materials: `materiau "name" avec couleur … et metal 0,9 et rugosite 0,2 et texture "paint.png"`, in the page;
   metal and roughness go from 0 to 1 (the glTF model).
 - Lights: `lumiere du soleil venant de 1, -1, 0,5 avec intensite 3` (the direction the light travels),

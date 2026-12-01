@@ -4,37 +4,38 @@
  * celui de src/cibles/commun/nuanceurs.ts, traduit en MSL ; les modèles sont les .hmod convertis à la compilation.
  * Metal range la profondeur de 0 à 1 (OpenGL de -1 à 1) : seule la projection change.
  */
-import { traduireNuanceur, ECLAIRAGE, ATMOSPHERE, LUMIERES_MAX, CIEL, CASCADES_OMBRES, TAILLE_OMBRE } from '../commun/nuanceurs.js';
+import { traduireNuanceur, ECLAIRAGE, ATMOSPHERE, PEAU, LUMIERES_MAX, OS_MAX, CIEL, CASCADES_OMBRES, TAILLE_OMBRE } from '../commun/nuanceurs.js';
 
 /** Un nombre en précision simple pour MSL : « 1.0f » (« 1f » n'est pas un nombre en MSL). */
-const flottant = (v: number) => `${Number.isInteger(v) ? `${v}.0` : v}f`;
+const reelMsl = (v: number) => `${Number.isInteger(v) ? `${v}.0` : v}f`;
+/** Un entier écrit pour MSL. */
+const entierMsl = (v: number) => String(Math.trunc(v));
 /** Un nombre écrit pour Swift, sans le suffixe f du langage des nuanceurs. */
 const reelSwift = (v: number) => (Number.isInteger(v) ? `${v}.0` : String(v));
+/** Un entier écrit pour Swift. */
+const entierSwift = (v: number) => String(Math.trunc(v));
 
-/** Les programmes de dessin en MSL : les portes, la lumière et l'atmosphère traduites. */
+/** Les programmes de dessin en MSL : les portes, la peau GPU, la lumière et l'atmosphère traduites. */
 const MSL = `#include <metal_stdlib>
 using namespace metal;
 struct SommetHumalis { float3 position [[attribute(0)]]; float3 normale [[attribute(1)]]; float2 uv [[attribute(2)]]; };
+struct SommetPeauHumalis { float3 position [[attribute(0)]]; float3 normale [[attribute(1)]]; float2 uv [[attribute(2)]]; float4 articulations [[attribute(3)]]; float4 poids [[attribute(4)]]; };
 struct SortieHumalis { float4 position [[position]]; float3 monde; float3 normale; float2 uv; };
 struct ObjetHumalis { float4x4 modele; float4x4 vueProjection; float4 n0; float4 n1; float4 n2; };
 struct OmbreObjetHumalis { float4x4 modele; float4x4 lumiereVP; };
-struct LumieresHumalis {
-  float4 camera;
-  float4 couleur;
-  float4 reglages;
-  float4 soleilDirection;
-  float4 soleil;
-  float4 ambiante;
-  float4 positions[${LUMIERES_MAX}];
-  float4 couleurs[${LUMIERES_MAX}];
-  float4x4 matricesOmbres[${CASCADES_OMBRES}];
-  float4 coupesOmbres;
-  float4 brouillard;
-  float4 brouillardCouleur;
-  float4 soleilCiel;
-};
+struct OsHumalis { float4x4 os[${entierMsl(OS_MAX)}]; };
+${traduireNuanceur(PEAU, 'msl')}
 vertex float4 ombreSommets(SommetHumalis s [[stage_in]], constant OmbreObjetHumalis& o [[buffer(3)]]) {
   return o.lumiereVP * o.modele * float4(s.position, 1.0f);
+}
+vertex float4 ombreSommetsPeau(SommetPeauHumalis s [[stage_in]], constant OmbreObjetHumalis& o [[buffer(5)]], constant OsHumalis& squelette [[buffer(6)]]) {
+  int i0 = clamp(int(s.articulations.x + 0.5f), 0, ${entierMsl(OS_MAX - 1)});
+  int i1 = clamp(int(s.articulations.y + 0.5f), 0, ${entierMsl(OS_MAX - 1)});
+  int i2 = clamp(int(s.articulations.z + 0.5f), 0, ${entierMsl(OS_MAX - 1)});
+  int i3 = clamp(int(s.articulations.w + 0.5f), 0, ${entierMsl(OS_MAX - 1)});
+  float4x4 mPeau = matricePeauHumalis(squelette.os[i0], squelette.os[i1], squelette.os[i2], squelette.os[i3], s.poids);
+  float3 posPeau = deformerPositionHumalis(mPeau, s.position);
+  return o.lumiereVP * o.modele * float4(posPeau, 1.0f);
 }
 vertex SortieHumalis sommetsHumalis(SommetHumalis s [[stage_in]], constant ObjetHumalis& o [[buffer(3)]]) {
   SortieHumalis r;
@@ -45,6 +46,37 @@ vertex SortieHumalis sommetsHumalis(SommetHumalis s [[stage_in]], constant Objet
   r.position = o.vueProjection * p;
   return r;
 }
+vertex SortieHumalis sommetsPeauHumalis(SommetPeauHumalis s [[stage_in]], constant ObjetHumalis& o [[buffer(5)]], constant OsHumalis& squelette [[buffer(6)]]) {
+  int i0 = clamp(int(s.articulations.x + 0.5f), 0, ${entierMsl(OS_MAX - 1)});
+  int i1 = clamp(int(s.articulations.y + 0.5f), 0, ${entierMsl(OS_MAX - 1)});
+  int i2 = clamp(int(s.articulations.z + 0.5f), 0, ${entierMsl(OS_MAX - 1)});
+  int i3 = clamp(int(s.articulations.w + 0.5f), 0, ${entierMsl(OS_MAX - 1)});
+  float4x4 mPeau = matricePeauHumalis(squelette.os[i0], squelette.os[i1], squelette.os[i2], squelette.os[i3], s.poids);
+  float3 posPeau = deformerPositionHumalis(mPeau, s.position);
+  float3 normPeau = deformerNormaleHumalis(mPeau, s.normale);
+  SortieHumalis r;
+  float4 p = o.modele * float4(posPeau, 1.0f);
+  r.monde = p.xyz;
+  r.normale = float3x3(o.n0.xyz, o.n1.xyz, o.n2.xyz) * normPeau;
+  r.uv = s.uv;
+  r.position = o.vueProjection * p;
+  return r;
+}
+struct LumieresHumalis {
+  float4 camera;
+  float4 couleur;
+  float4 reglages;
+  float4 soleilDirection;
+  float4 soleil;
+  float4 ambiante;
+  float4 positions[${entierMsl(LUMIERES_MAX)}];
+  float4 couleurs[${entierMsl(LUMIERES_MAX)}];
+  float4x4 matricesOmbres[${entierMsl(CASCADES_OMBRES)}];
+  float4 coupesOmbres;
+  float4 brouillard;
+  float4 brouillardCouleur;
+  float4 soleilCiel;
+};
 ${traduireNuanceur(ECLAIRAGE + ATMOSPHERE, 'msl')}
 static float calculerOmbreMsl(float3 position, float3 n, float3 versSoleil, float distVue, constant LumieresHumalis& l, depth2d_array<float> ombres, sampler sOmbre) {
   if (l.coupesOmbres.w < 0.5f || l.reglages.w < 0.5f || distVue > l.coupesOmbres.z) return 1.0f;
@@ -55,7 +87,7 @@ static float calculerOmbreMsl(float3 position, float3 n, float3 versSoleil, floa
   float zRef = ndc.z;
   if (uv.x < 0.0f || uv.x > 1.0f || uv.y < 0.0f || uv.y > 1.0f || zRef < 0.0f || zRef > 1.0f) return 1.0f;
   float biais = biaisOmbreHumalis(n, versSoleil, float(tranche + 1));
-  float pas = 1.0f / ${flottant(TAILLE_OMBRE)};
+  float pas = 1.0f / ${reelMsl(TAILLE_OMBRE)};
   float somme = 0.0f;
   for (int dy = -1; dy <= 1; dy++) {
     for (int dx = -1; dx <= 1; dx++) {
@@ -115,8 +147,8 @@ vertex CielHumalis cielSommets(uint id [[vertex_id]]) {
 fragment float4 cielPixels(CielHumalis e [[stage_in]], constant CielParamHumalis& p [[buffer(0)]], texturecube<float> cielCube [[texture(0)]], sampler s [[sampler(0)]]) {
   int mode = int(p.reglages.x);
   if (mode == 0) {
-    float3 haut = float3(${CIEL.haut.map(flottant).join(', ')});
-    float3 bas = float3(${CIEL.bas.map(flottant).join(', ')});
+    float3 haut = float3(${CIEL.haut.map(reelMsl).join(', ')});
+    float3 bas = float3(${CIEL.bas.map(reelMsl).join(', ')});
     return float4(mix(bas, haut, clamp(e.ecran.y * 1.2f - 0.1f, 0.0f, 1.0f)), 1.0f);
   }
   float2 ndc = e.ecran * 2.0f - 1.0f;
@@ -184,6 +216,13 @@ struct Forme3dJeu {
     var cielImage: String? = nil
     var debut = 0.0
     var fin = 0.0
+    /// Niveau 5B : fondu, mélange d'animations, lecture sans boucle et vitesse.
+    var fondu: Double? = nil
+    var melange1: String? = nil
+    var melange2: String? = nil
+    var melangeFacteur = 0.0
+    var sansBoucle = false
+    var vitesseAnim: Double? = nil
 }
 
 /// La physique d'une scène 3d (niveau 4) : fournie par Humalis/Physique.swift (Jolt) quand la page en a.
@@ -341,32 +380,85 @@ final class Modele3dHumalis {
         return (points, indices)
     }
 
-    func poses(_ animation: String?, _ temps: Float) -> [[Float]] {
-        var locaux = noeuds.map { (m: $0.m, t: $0.t, r: $0.r, s: $0.s) }
+    struct PoseLocale { var m: [Float]?; var t: [Float]; var r: [Float]; var s: [Float] }
+    final class EtatAnimModele {
+        var cle: String?
+        var temps: Float = 0
+        var fonduPose: [PoseLocale]?
+        var fonduDuree: Float = 0
+        var fonduEcoule: Float = 0
+        var dernierePose: [PoseLocale]?
+    }
+
+    private static func slerpQuat(_ q1: [Float], _ q2: [Float], _ frac: Float) -> [Float] {
+        var d = q1[0] * q2[0] + q1[1] * q2[1] + q1[2] * q2[2] + q1[3] * q2[3]
+        var b0 = q2[0], b1 = q2[1], b2 = q2[2], b3 = q2[3]
+        if d < 0 { b0 = -b0; b1 = -b1; b2 = -b2; b3 = -b3; d = -d }
+        d = min(1, d)
+        var w1 = 1 - frac, w2 = frac
+        if d < 0.9995 {
+            let o = acos(d), so = sin(o)
+            w1 = sin((1 - frac) * o) / so
+            w2 = sin(frac * o) / so
+        }
+        let qx = q1[0] * w1 + b0 * w2, qy = q1[1] * w1 + b1 * w2, qz = q1[2] * w1 + b2 * w2, qw = q1[3] * w1 + b3 * w2
+        let len = sqrt(qx * qx + qy * qy + qz * qz + qw * qw)
+        let inv: Float = len > 0 ? 1 / len : 1
+        return [qx * inv, qy * inv, qz * inv, qw * inv]
+    }
+
+    func echantillonnerPose(_ animation: String?, _ tempsLocal: Float, _ boucle: Bool) -> [PoseLocale] {
+        var locaux = noeuds.map { PoseLocale(m: $0.m, t: $0.t, r: $0.r, s: $0.s) }
         if let nom = animation, let piste = pistes.first(where: { $0.nom == nom }), piste.duree > 0 {
-            let t = temps.truncatingRemainder(dividingBy: piste.duree)
-            for c in piste.canaux where c.noeud < locaux.count && locaux[c.noeud].m == nil {
+            let t: Float
+            if boucle {
+                let rem = tempsLocal.truncatingRemainder(dividingBy: piste.duree)
+                t = rem < 0 ? rem + piste.duree : rem
+            } else {
+                t = min(piste.duree, max(0, tempsLocal))
+            }
+            for c in piste.canaux where c.noeud < locaux.count && locaux[c.noeud].m == nil && !c.T.isEmpty {
                 let k = c.chemin == "r" ? 4 : 3
                 var i = 0
-                while i < c.T.count - 1 && c.T[i + 1] <= t { i += 1 }
-                let j = min(i + 1, c.T.count - 1)
-                let a: Float = c.T[j] > c.T[i] && !c.marche ? min(1, max(0, (t - c.T[i]) / (c.T[j] - c.T[i]))) : 0
-                let A = Array(c.V[(i * k)..<(i * k + k)])
-                var B = Array(c.V[(j * k)..<(j * k + k)])
-                if k == 4 {
-                    var d = zip(A, B).map { $0 * $1 }.reduce(0, +)
-                    if d < 0 { B = B.map { -$0 }; d = -d }
-                    var wa = 1 - a, wb = a
-                    if d < 0.9995 { let o = acos(d), so = sin(o); wa = sin((1 - a) * o) / so; wb = sin(a * o) / so }
-                    let q = zip(A, B).map { $0 * wa + $1 * wb }
-                    let l = sqrt(q.map { $0 * $0 }.reduce(0, +))
-                    locaux[c.noeud].r = q.map { $0 / (l > 0 ? l : 1) }
+                var j = 0
+                var frac: Float = 0
+                if t <= c.T[0] {
+                    i = 0; j = 0; frac = 0
+                } else if t >= c.T[c.T.count - 1] {
+                    i = c.T.count - 1; j = i; frac = 0
                 } else {
-                    let v = zip(A, B).map { $0 + ($1 - $0) * a }
+                    while i < c.T.count - 1 && c.T[i + 1] <= t { i += 1 }
+                    j = min(i + 1, c.T.count - 1)
+                    frac = c.T[j] > c.T[i] && !c.marche ? min(1, max(0, (t - c.T[i]) / (c.T[j] - c.T[i]))) : 0
+                }
+                let vA = Array(c.V[(i * k)..<(i * k + k)])
+                let vB = Array(c.V[(j * k)..<(j * k + k)])
+                if k == 4 {
+                    locaux[c.noeud].r = Self.slerpQuat(vA, vB, frac)
+                } else {
+                    let v = [vA[0] + (vB[0] - vA[0]) * frac, vA[1] + (vB[1] - vA[1]) * frac, vA[2] + (vB[2] - vA[2]) * frac]
                     if c.chemin == "t" { locaux[c.noeud].t = v } else { locaux[c.noeud].s = v }
                 }
             }
         }
+        return locaux
+    }
+
+    func melangerPoses(_ p1: [PoseLocale], _ p2: [PoseLocale], _ facteur: Float) -> [PoseLocale] {
+        let f = min(1, max(0, facteur))
+        return p1.enumerated().map { idx, l1 in
+            guard idx < p2.count, l1.m == nil, p2[idx].m == nil else { return l1 }
+            let l2 = p2[idx]
+            return PoseLocale(
+                m: nil,
+                t: [l1.t[0] + (l2.t[0] - l1.t[0]) * f, l1.t[1] + (l2.t[1] - l1.t[1]) * f, l1.t[2] + (l2.t[2] - l1.t[2]) * f],
+                r: Self.slerpQuat(l1.r, l2.r, f),
+                s: [l1.s[0] + (l2.s[0] - l1.s[0]) * f, l1.s[1] + (l2.s[1] - l1.s[1]) * f, l1.s[2] + (l2.s[2] - l1.s[2]) * f]
+            )
+        }
+    }
+
+    func matricesMondes(_ locaux: [PoseLocale]) -> [[Float]] {
         var mondes = [[Float]](repeating: identite, count: noeuds.count)
         func visiter(_ i: Int, _ parent: [Float]) {
             let l = locaux[i]
@@ -377,28 +469,74 @@ final class Modele3dHumalis {
         return mondes
     }
 
-    /// Les sommets d'une primitive à peau, placés par les os (sur le processeur).
-    func peau(_ p: Primitive, _ indice: Int, _ mondes: [[Float]]) -> (P: [Float], N: [Float]) {
-        let s = peaux[indice]
-        let os = s.articulations.enumerated().map { k, n in multiplier(mondes[n], Array(s.inverses[(k * 16)..<(k * 16 + 16)])) }
-        var P = [Float](repeating: 0, count: p.P.count), N = [Float](repeating: 0, count: p.N.count)
-        guard let J = p.J, let W = p.W else { return (p.P, p.N) }
-        for v in 0..<(p.P.count / 3) {
-            var m = [Float](repeating: 0, count: 16)
-            for k in 0..<4 {
-                let w = W[v * 4 + k]
-                if w == 0 { continue }
-                let o = Int(J[v * 4 + k]) < os.count ? os[Int(J[v * 4 + k])] : identite
-                for c in 0..<16 { m[c] += o[c] * w }
+    func poses(_ animation: String?, _ temps: Float) -> [[Float]] {
+        matricesMondes(echantillonnerPose(animation, temps, true))
+    }
+
+    func evaluer(_ f: Forme3dJeu, _ dt: Float, _ etat: EtatAnimModele) -> [[Float]] {
+        let boucle = !f.sansBoucle
+        let vitesse = Float((f.vitesseAnim ?? 1.0) > 0 ? (f.vitesseAnim ?? 1.0) : 1.0)
+        let dureeFondu = Float(max(0.0, f.fondu ?? 0.0))
+        let estMelange = f.melange1 != nil && f.melange2 != nil
+        let cleCible = estMelange ? "mel:\(f.melange1!)\0\(f.melange2!)" : "anim:\(f.animation ?? "")"
+        let pasSec = max(0, dt)
+        if etat.cle == nil {
+            etat.cle = cleCible
+            etat.temps = 0
+            etat.fonduPose = nil
+            etat.fonduDuree = 0
+            etat.fonduEcoule = 0
+        } else if cleCible != etat.cle {
+            if dureeFondu > 0, let derniere = etat.dernierePose {
+                etat.fonduPose = derniere
+                etat.fonduDuree = dureeFondu
+                etat.fonduEcoule = 0
+            } else {
+                etat.fonduPose = nil
+                etat.fonduDuree = 0
+                etat.fonduEcoule = 0
             }
-            let (x, y, z) = (p.P[v * 3], p.P[v * 3 + 1], p.P[v * 3 + 2])
-            let (a, b, c) = (p.N[v * 3], p.N[v * 3 + 1], p.N[v * 3 + 2])
-            for l in 0..<3 {
-                P[v * 3 + l] = m[l] * x + m[4 + l] * y + m[8 + l] * z + m[12 + l]
-                N[v * 3 + l] = m[l] * a + m[4 + l] * b + m[8 + l] * c
+            etat.cle = cleCible
+            etat.temps = 0
+        } else {
+            etat.temps += pasSec * vitesse
+            if etat.fonduPose != nil {
+                etat.fonduEcoule += pasSec
+                if etat.fonduEcoule >= etat.fonduDuree { etat.fonduPose = nil }
             }
         }
-        return (P, N)
+        var pose: [PoseLocale]
+        if estMelange {
+            let p1 = echantillonnerPose(f.melange1, etat.temps, boucle)
+            let p2 = echantillonnerPose(f.melange2, etat.temps, boucle)
+            pose = melangerPoses(p1, p2, Float(min(1.0, max(0.0, f.melangeFacteur))))
+        } else {
+            pose = echantillonnerPose(f.animation, etat.temps, boucle)
+        }
+        if let fp = etat.fonduPose {
+            let alpha: Float = etat.fonduDuree > 0 ? min(1, max(0, etat.fonduEcoule / etat.fonduDuree)) : 1
+            pose = melangerPoses(fp, pose, alpha)
+        }
+        etat.dernierePose = pose
+        return matricesMondes(pose)
+    }
+
+    /// Matrices d'os à plat (${entierSwift(OS_MAX)} × 16 flottants) pour la déformation sur la carte graphique.
+    func matricesOs(_ indice: Int, _ mondes: [[Float]]) -> [Float] {
+        let s = peaux[indice]
+        let compte = min(${entierSwift(OS_MAX)}, s.articulations.count)
+        var sortie = [Float](repeating: 0, count: ${entierSwift(OS_MAX)} * 16)
+        for k in 0..<compte {
+            let n = s.articulations[k]
+            let os = multiplier(mondes[n], Array(s.inverses[(k * 16)..<(k * 16 + 16)]))
+            let base = k * 16
+            for c in 0..<16 { sortie[base + c] = os[c] }
+        }
+        for k in compte..<${entierSwift(OS_MAX)} {
+            let base = k * 16
+            sortie[base] = 1; sortie[base + 5] = 1; sortie[base + 10] = 1; sortie[base + 15] = 1
+        }
+        return sortie
     }
 }
 
@@ -576,8 +714,10 @@ private final class Ciel3dHumalis {
     var monde: MondePhysique3d?
     var gravite: () -> Double = { 9.81 }
     private var dessin: MTLRenderPipelineState?
+    private var dessinPeau: MTLRenderPipelineState?
     private var dessinCiel: MTLRenderPipelineState?
     private var dessinOmbre: MTLRenderPipelineState?
+    private var dessinOmbrePeau: MTLRenderPipelineState?
     private var profondeur: MTLDepthStencilState?
     private var echantillon: MTLSamplerState?
     private var echantillonOmbre: MTLSamplerState?
@@ -588,6 +728,9 @@ private final class Ciel3dHumalis {
     private var ciels: [String: Ciel3dHumalis?] = [:]
     private var geometries: [String: (MTLBuffer, MTLBuffer, MTLBuffer, MTLBuffer, Int)] = [:]
     private var tampons: [String: (MTLBuffer, MTLBuffer, MTLBuffer, MTLBuffer, Int)] = [:]
+    private var tamponsPeau: [String: (MTLBuffer, MTLBuffer, MTLBuffer, MTLBuffer, MTLBuffer, MTLBuffer, Int)] = [:]
+    private var anims: [String: Modele3dHumalis.EtatAnimModele] = [:]
+    private var dernierPasAnim: Int? = nil
     private var modeles: [String: Modele3dHumalis?] = [:]
     private var textures: [String: MTLTexture?] = [:]
     // L'horloge (60 pas par seconde) et la caméra.
@@ -615,6 +758,12 @@ private final class Ciel3dHumalis {
                 sommets.attributes[i].bufferIndex = i
                 sommets.layouts[i].stride = taille * 4
             }
+            let sommetsPeau = MTLVertexDescriptor()
+            for (i, taille) in [(0, 3), (1, 3), (2, 2), (3, 4), (4, 4)] {
+                sommetsPeau.attributes[i].format = taille == 4 ? .float4 : (taille == 3 ? .float3 : .float2)
+                sommetsPeau.attributes[i].bufferIndex = i
+                sommetsPeau.layouts[i].stride = taille * 4
+            }
             let d = MTLRenderPipelineDescriptor()
             d.vertexFunction = bibliotheque.makeFunction(name: "sommetsHumalis")
             d.fragmentFunction = bibliotheque.makeFunction(name: "pixelsHumalis")
@@ -622,6 +771,13 @@ private final class Ciel3dHumalis {
             d.colorAttachments[0].pixelFormat = .bgra8Unorm
             d.depthAttachmentPixelFormat = .depth32Float
             dessin = try appareil.makeRenderPipelineState(descriptor: d)
+            let dp = MTLRenderPipelineDescriptor()
+            dp.vertexFunction = bibliotheque.makeFunction(name: "sommetsPeauHumalis")
+            dp.fragmentFunction = bibliotheque.makeFunction(name: "pixelsHumalis")
+            dp.vertexDescriptor = sommetsPeau
+            dp.colorAttachments[0].pixelFormat = .bgra8Unorm
+            dp.depthAttachmentPixelFormat = .depth32Float
+            dessinPeau = try appareil.makeRenderPipelineState(descriptor: dp)
             let c = MTLRenderPipelineDescriptor()
             c.vertexFunction = bibliotheque.makeFunction(name: "cielSommets")
             c.fragmentFunction = bibliotheque.makeFunction(name: "cielPixels")
@@ -634,6 +790,12 @@ private final class Ciel3dHumalis {
             omb.colorAttachments[0].pixelFormat = .invalid
             omb.depthAttachmentPixelFormat = .depth32Float
             dessinOmbre = try appareil.makeRenderPipelineState(descriptor: omb)
+            let ombP = MTLRenderPipelineDescriptor()
+            ombP.vertexFunction = bibliotheque.makeFunction(name: "ombreSommetsPeau")
+            ombP.vertexDescriptor = sommetsPeau
+            ombP.colorAttachments[0].pixelFormat = .invalid
+            ombP.depthAttachmentPixelFormat = .depth32Float
+            dessinOmbrePeau = try appareil.makeRenderPipelineState(descriptor: ombP)
         } catch {
             print("Humalis : le programme de dessin 3d ne se compile pas : \(error)")
             return nil
@@ -672,6 +834,17 @@ private final class Ciel3dHumalis {
         guard !g.I.isEmpty, let p = appareil.makeBuffer(bytes: g.P, length: max(4, g.P.count * 4)), let n = appareil.makeBuffer(bytes: g.N, length: max(4, g.N.count * 4)),
               let u = appareil.makeBuffer(bytes: g.U.isEmpty ? [0] : g.U, length: max(4, g.U.count * 4)), let i = appareil.makeBuffer(bytes: g.I, length: g.I.count * 4) else { return nil }
         return (p, n, u, i, g.I.count)
+    }
+
+    private func tamponPeau(_ g: (P: [Float], N: [Float], U: [Float], J: [Float], W: [Float], I: [UInt32])) -> (MTLBuffer, MTLBuffer, MTLBuffer, MTLBuffer, MTLBuffer, MTLBuffer, Int)? {
+        guard !g.I.isEmpty,
+              let p = appareil.makeBuffer(bytes: g.P, length: max(4, g.P.count * 4)),
+              let n = appareil.makeBuffer(bytes: g.N, length: max(4, g.N.count * 4)),
+              let u = appareil.makeBuffer(bytes: g.U.isEmpty ? [0] : g.U, length: max(4, g.U.count * 4)),
+              let j = appareil.makeBuffer(bytes: g.J, length: max(4, g.J.count * 4)),
+              let w = appareil.makeBuffer(bytes: g.W, length: max(4, g.W.count * 4)),
+              let i = appareil.makeBuffer(bytes: g.I, length: g.I.count * 4) else { return nil }
+        return (p, n, u, j, w, i, g.I.count)
     }
 
     private func modele(_ nom: String) -> Modele3dHumalis? {
@@ -776,12 +949,26 @@ private final class Ciel3dHumalis {
             : (cielPhys?.ambiante ?? pano?.ambiante ?? SIMD3(0.15, 0.15, 0.15))
 
         let temps = Float(pas) / 60
+        // Évaluation des poses d'animation une fois par image (partagée entre ombres et couleur).
+        let dtAnim: Float = dernierPasAnim == nil ? 0 : max(0, Float(pas - dernierPasAnim!) / 60)
+        dernierPasAnim = pas
+        var posesParForme: [Int: (Modele3dHumalis, [[Float]])] = [:]
+        var rangsModeles: [String: Int] = [:]
+        for (numero, f) in liste.enumerated() where (f.genre == "mod" || f.genre == "veh") && f.modele != nil {
+            guard let nom = f.modele, let modele = modele(nom) else { continue }
+            let rang = rangsModeles[nom, default: 0]
+            rangsModeles[nom] = rang + 1
+            let cleAnim = "\(nom)#\(rang)"
+            let etatAnim = anims[cleAnim] ?? { let e = Modele3dHumalis.EtatAnimModele(); anims[cleAnim] = e; return e }()
+            posesParForme[numero] = (modele, modele.evaluer(f, dtAnim, etatAnim))
+        }
+
         // Passe profondeur des ombres (3 cascades) : exécutée uniquement si le soleil demande « ombres ».
         var cascades: (matrices: [simd_float4x4], coupes: SIMD4<Float>)? = nil
         if soleil?.ombres == true, let dessinOmbre, let oTex = preparerOmbres() {
             let calc = matricesCascadesMetal(cam.oeil, cam.cible, cam.champ, largeur / hauteur, dir, soleil?.porteeOmbres ?? 60)
             cascades = calc
-            for k in 0..<${CASCADES_OMBRES} {
+            for k in 0..<${entierSwift(CASCADES_OMBRES)} {
                 let dp = MTLRenderPassDescriptor()
                 dp.depthAttachment.texture = oTex
                 dp.depthAttachment.slice = k
@@ -789,16 +976,18 @@ private final class Ciel3dHumalis {
                 dp.depthAttachment.storeAction = .store
                 dp.depthAttachment.clearDepth = 1.0
                 guard let encO = commandes.makeRenderCommandEncoder(descriptor: dp) else { continue }
+                var ombrePeauActif = false
                 encO.setRenderPipelineState(dessinOmbre)
                 encO.setDepthStencilState(profondeur)
                 encO.setDepthBias(2.0, slopeScale: 4.0, clamp: 0.0)
                 encO.setCullMode(.none)
                 let matL = calc.matrices[k]
-                for f in liste where !f.sansOmbre {
+                for (numero, f) in liste.enumerated() where !f.sansOmbre {
                     let position: [Float] = [Float(f.x), Float(f.y), Float(f.z)]
-                    let rotation = quaternion(f.rx, f.ry, f.rz)
+                    let rotation = (f.ph == 1 ? monde?.orientation(numero) : nil) ?? quaternion(f.rx, f.ry, f.rz)
                     let e = Float(f.e)
                     if f.genre == "cube" || f.genre == "sphere" || f.genre == "plan", let g = geometries[f.genre] {
+                        if ombrePeauActif { encO.setRenderPipelineState(dessinOmbre); ombrePeauActif = false }
                         let taille: [Float] = f.genre == "sphere" ? [Float(2 * f.r), Float(2 * f.r), Float(2 * f.r)] : [Float(f.l), f.genre == "plan" ? 1 : Float(f.h), Float(f.p)]
                         var oo = OmbreObjetMetal(modele: versSimd(depuisTRS(position, rotation, taille.map { $0 * e })), lumiereVP: matL)
                         encO.setVertexBuffer(g.0, offset: 0, index: 0)
@@ -806,29 +995,39 @@ private final class Ciel3dHumalis {
                         encO.setVertexBuffer(g.2, offset: 0, index: 2)
                         encO.setVertexBytes(&oo, length: MemoryLayout<OmbreObjetMetal>.stride, index: 3)
                         encO.drawIndexedPrimitives(type: .triangle, indexCount: g.4, indexType: .uint32, indexBuffer: g.3, indexBufferOffset: 0)
-                    } else if f.genre == "mod", let nom = f.modele, let modele = modele(nom) {
+                    } else if (f.genre == "mod" || f.genre == "veh"), let nom = f.modele, let (modele, mondes) = posesParForme[numero] {
                         let racine = depuisTRS(position, rotation, [e, e, e])
-                        let mondes = modele.poses(f.animation, temps)
                         for (i, noeud) in modele.noeuds.enumerated() {
                             guard let maillage = noeud.maillage, maillage < modele.primitives.count else { continue }
                             for (kk, p) in modele.primitives[maillage].enumerated() {
-                                let cle = "\(nom)#\(maillage)#\(kk)"
-                                var g: (MTLBuffer, MTLBuffer, MTLBuffer, MTLBuffer, Int)?
-                                var place = multiplier(racine, mondes[i])
-                                if let peau = noeud.peau, p.J != nil {
-                                    let s = modele.peau(p, peau, mondes)
-                                    g = tampon((s.P, s.N, p.U, p.I)); place = racine
+                                if let peau = noeud.peau, let J = p.J, let W = p.W, let dessinOmbrePeau {
+                                    let cleP = "\(nom)#\(maillage)#\(kk)#peau"
+                                    if tamponsPeau[cleP] == nil { tamponsPeau[cleP] = tamponPeau((p.P, p.N, p.U, J, W, p.I)) }
+                                    guard let gp = tamponsPeau[cleP] else { continue }
+                                    let osPlat = modele.matricesOs(peau, mondes)
+                                    guard let bufOs = appareil.makeBuffer(bytes: osPlat, length: osPlat.count * 4, options: .storageModeShared) else { continue }
+                                    if !ombrePeauActif { encO.setRenderPipelineState(dessinOmbrePeau); ombrePeauActif = true }
+                                    var oo = OmbreObjetMetal(modele: versSimd(racine), lumiereVP: matL)
+                                    encO.setVertexBuffer(gp.0, offset: 0, index: 0)
+                                    encO.setVertexBuffer(gp.1, offset: 0, index: 1)
+                                    encO.setVertexBuffer(gp.2, offset: 0, index: 2)
+                                    encO.setVertexBuffer(gp.3, offset: 0, index: 3)
+                                    encO.setVertexBuffer(gp.4, offset: 0, index: 4)
+                                    encO.setVertexBytes(&oo, length: MemoryLayout<OmbreObjetMetal>.stride, index: 5)
+                                    encO.setVertexBuffer(bufOs, offset: 0, index: 6)
+                                    encO.drawIndexedPrimitives(type: .triangle, indexCount: gp.6, indexType: .uint32, indexBuffer: gp.5, indexBufferOffset: 0)
                                 } else {
+                                    let cle = "\(nom)#\(maillage)#\(kk)"
                                     if tampons[cle] == nil { tampons[cle] = tampon((p.P, p.N, p.U, p.I)) }
-                                    g = tampons[cle]
+                                    guard let g = tampons[cle] else { continue }
+                                    if ombrePeauActif { encO.setRenderPipelineState(dessinOmbre); ombrePeauActif = false }
+                                    var oo = OmbreObjetMetal(modele: versSimd(multiplier(racine, mondes[i])), lumiereVP: matL)
+                                    encO.setVertexBuffer(g.0, offset: 0, index: 0)
+                                    encO.setVertexBuffer(g.1, offset: 0, index: 1)
+                                    encO.setVertexBuffer(g.2, offset: 0, index: 2)
+                                    encO.setVertexBytes(&oo, length: MemoryLayout<OmbreObjetMetal>.stride, index: 3)
+                                    encO.drawIndexedPrimitives(type: .triangle, indexCount: g.4, indexType: .uint32, indexBuffer: g.3, indexBufferOffset: 0)
                                 }
-                                guard let g else { continue }
-                                var oo = OmbreObjetMetal(modele: versSimd(place), lumiereVP: matL)
-                                encO.setVertexBuffer(g.0, offset: 0, index: 0)
-                                encO.setVertexBuffer(g.1, offset: 0, index: 1)
-                                encO.setVertexBuffer(g.2, offset: 0, index: 2)
-                                encO.setVertexBytes(&oo, length: MemoryLayout<OmbreObjetMetal>.stride, index: 3)
-                                encO.drawIndexedPrimitives(type: .triangle, indexCount: g.4, indexType: .uint32, indexBuffer: g.3, indexBufferOffset: 0)
                             }
                         }
                     }
@@ -889,7 +1088,9 @@ private final class Ciel3dHumalis {
         enc.setFragmentSamplerState(echantillonOmbre, index: 1)
         enc.setFragmentTexture(cascades != nil ? ombreTex : ombreVide, index: 1)
         enc.setFragmentTexture(pano?.reflets ?? cubeVide, index: 2)
+        var peauActif = false
         func tracer(_ g: (MTLBuffer, MTLBuffer, MTLBuffer, MTLBuffer, Int), _ modele: [Float], _ couleur: SIMD3<Float>, _ metal: Double, _ rugosite: Double, _ tex: MTLTexture?, _ recoitOmbre: Bool) {
+            if peauActif { enc.setRenderPipelineState(dessin); peauActif = false }
             let m = versSimd(modele)
             let nm = simd_transpose(simd_inverse(simd_float3x3(SIMD3(m.columns.0.x, m.columns.0.y, m.columns.0.z), SIMD3(m.columns.1.x, m.columns.1.y, m.columns.1.z), SIMD3(m.columns.2.x, m.columns.2.y, m.columns.2.z))))
             var o = ObjetMetal(modele: m, vueProjection: vp, n0: SIMD4(nm.columns.0, 0), n1: SIMD4(nm.columns.1, 0), n2: SIMD4(nm.columns.2, 0))
@@ -903,6 +1104,25 @@ private final class Ciel3dHumalis {
             enc.setFragmentTexture(tex ?? blanc, index: 0)
             enc.drawIndexedPrimitives(type: .triangle, indexCount: g.4, indexType: .uint32, indexBuffer: g.3, indexBufferOffset: 0)
         }
+        func tracerPeau(_ gp: (MTLBuffer, MTLBuffer, MTLBuffer, MTLBuffer, MTLBuffer, MTLBuffer, Int), _ modele: [Float], _ osPlat: [Float], _ couleur: SIMD3<Float>, _ metal: Double, _ rugosite: Double, _ tex: MTLTexture?, _ recoitOmbre: Bool) {
+            guard let dessinPeau, let bufOs = appareil.makeBuffer(bytes: osPlat, length: osPlat.count * 4, options: .storageModeShared) else { return }
+            if !peauActif { enc.setRenderPipelineState(dessinPeau); peauActif = true }
+            let m = versSimd(modele)
+            let nm = simd_transpose(simd_inverse(simd_float3x3(SIMD3(m.columns.0.x, m.columns.0.y, m.columns.0.z), SIMD3(m.columns.1.x, m.columns.1.y, m.columns.1.z), SIMD3(m.columns.2.x, m.columns.2.y, m.columns.2.z))))
+            var o = ObjetMetal(modele: m, vueProjection: vp, n0: SIMD4(nm.columns.0, 0), n1: SIMD4(nm.columns.1, 0), n2: SIMD4(nm.columns.2, 0))
+            l.couleur = SIMD4(couleur, 1)
+            l.reglages = SIMD4(Float(max(0, min(1, metal))), Float(max(0, min(1, rugosite))), Float(lumieres.count), recoitOmbre ? 1 : 0)
+            enc.setVertexBuffer(gp.0, offset: 0, index: 0)
+            enc.setVertexBuffer(gp.1, offset: 0, index: 1)
+            enc.setVertexBuffer(gp.2, offset: 0, index: 2)
+            enc.setVertexBuffer(gp.3, offset: 0, index: 3)
+            enc.setVertexBuffer(gp.4, offset: 0, index: 4)
+            enc.setVertexBytes(&o, length: MemoryLayout<ObjetMetal>.stride, index: 5)
+            enc.setVertexBuffer(bufOs, offset: 0, index: 6)
+            enc.setFragmentBytes(&l, length: MemoryLayout<LumieresMetal>.stride, index: 0)
+            enc.setFragmentTexture(tex ?? blanc, index: 0)
+            enc.drawIndexedPrimitives(type: .triangle, indexCount: gp.6, indexType: .uint32, indexBuffer: gp.5, indexBufferOffset: 0)
+        }
         for (numero, f) in liste.enumerated() {
             let position: [Float] = [Float(f.x), Float(f.y), Float(f.z)]
             // Un corps qui bouge (niveau 4) se dessine tourné comme lui.
@@ -913,29 +1133,25 @@ private final class Ciel3dHumalis {
                 let mat = f.materiau.flatMap { mats[$0] }
                 let tex = mat?.texture.map { nom in texture(nom) { Bundle.main.url(forResource: nom, withExtension: nil).flatMap { try? Data(contentsOf: $0) } } } ?? nil
                 tracer(g, depuisTRS(position, rotation, taille.map { $0 * e }), lineaire(mat?.couleur ?? f.couleur, SIMD3(0.8, 0.8, 0.8)), mat?.metal ?? 0, mat?.rugosite ?? 0.5, tex, !f.sansOmbre)
-            } else if f.genre == "mod" || f.genre == "veh", let nom = f.modele, let modele = modele(nom) {
+            } else if f.genre == "mod" || f.genre == "veh", let nom = f.modele, let (modele, mondes) = posesParForme[numero] {
                 let racine = depuisTRS(position, rotation, [e, e, e])
-                let mondes = modele.poses(f.animation, temps)
                 for (i, noeud) in modele.noeuds.enumerated() {
                     guard let maillage = noeud.maillage, maillage < modele.primitives.count else { continue }
                     for (k, p) in modele.primitives[maillage].enumerated() {
-                        let cle = "\(nom)#\(maillage)#\(k)"
-                        var g: (MTLBuffer, MTLBuffer, MTLBuffer, MTLBuffer, Int)?
-                        var place = multiplier(racine, mondes[i])
-                        if let peau = noeud.peau, p.J != nil {
-                            // Une peau : les sommets sont recalculés à chaque image ; seule la racine les place.
-                            let s = modele.peau(p, peau, mondes)
-                            g = tampon((s.P, s.N, p.U, p.I))
-                            place = racine
-                        } else {
-                            if tampons[cle] == nil { tampons[cle] = tampon((p.P, p.N, p.U, p.I)) }
-                            g = tampons[cle]
-                        }
-                        guard let g else { continue }
                         let mat = p.materiau >= 0 && p.materiau < modele.materiaux.count ? modele.materiaux[p.materiau] : nil
                         let c = mat?.couleur ?? [0.8, 0.8, 0.8, 1]
                         let tex = mat?.texture.map { idx in texture("\(nom)#image\(idx)") { idx < modele.images.count ? modele.images[idx] : nil } } ?? nil
-                        tracer(g, place, SIMD3(c[0], c[1], c[2]), Double(mat?.metal ?? 0), Double(mat?.rugosite ?? 0.5), tex, !f.sansOmbre)
+                        if let peau = noeud.peau, let J = p.J, let W = p.W {
+                            let cleP = "\(nom)#\(maillage)#\(k)#peau"
+                            if tamponsPeau[cleP] == nil { tamponsPeau[cleP] = tamponPeau((p.P, p.N, p.U, J, W, p.I)) }
+                            guard let gp = tamponsPeau[cleP] else { continue }
+                            tracerPeau(gp, racine, modele.matricesOs(peau, mondes), SIMD3(c[0], c[1], c[2]), Double(mat?.metal ?? 0), Double(mat?.rugosite ?? 0.5), tex, !f.sansOmbre)
+                        } else {
+                            let cle = "\(nom)#\(maillage)#\(k)"
+                            if tampons[cle] == nil { tampons[cle] = tampon((p.P, p.N, p.U, p.I)) }
+                            guard let g = tampons[cle] else { continue }
+                            tracer(g, multiplier(racine, mondes[i]), SIMD3(c[0], c[1], c[2]), Double(mat?.metal ?? 0), Double(mat?.rugosite ?? 0.5), tex, !f.sansOmbre)
+                        }
                     }
                 }
             }

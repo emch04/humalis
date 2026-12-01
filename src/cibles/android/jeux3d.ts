@@ -4,11 +4,15 @@
  * ES 3.0 parlent la même langue). La scène vit dans une GLSurfaceView ; ce qu'elle dessine est relu à chaque image
  * sur le fil de l'interface, puis passé au fil du dessin.
  */
-import { CASCADES_OMBRES, CIEL, GLSL_CIEL_PIXELS, GLSL_CIEL_SOMMETS, GLSL_OMBRE_PIXELS, GLSL_OMBRE_SOMMETS, GLSL_PIXELS, GLSL_SOMMETS, LUMIERES_MAX, TAILLE_OMBRE } from '../commun/nuanceurs.js';
+import { CASCADES_OMBRES, CIEL, GLSL_CIEL_PIXELS, GLSL_CIEL_SOMMETS, GLSL_OMBRE_PIXELS, GLSL_OMBRE_SOMMETS, GLSL_OMBRE_SOMMETS_PEAU, GLSL_PIXELS, GLSL_SOMMETS, GLSL_SOMMETS_PEAU, LUMIERES_MAX, OS_MAX, TAILLE_OMBRE } from '../commun/nuanceurs.js';
 
 const texteKt = (t: string) => JSON.stringify(t).replace(/\$/g, '${"$"}');
-/** Un nombre écrit en Double pour Kotlin : 1 devient 1.0 (Math.pow n accepte pas d entier). */
-const reelKt = (v: number) => (Number.isInteger(v) ? `${v}.0` : String(v));
+/** Un nombre écrit en Double pour Kotlin : 1 devient 1.0 (Math.pow n'accepte pas d'entier). */
+const doubleKt = (v: number) => (Number.isInteger(v) ? `${v}.0` : String(v));
+/** Un nombre écrit en Float pour Kotlin : « 0.81f », « 1.0f ». */
+const floatKt = (v: number) => `${Number.isInteger(v) ? `${v}.0` : v}f`;
+/** Un entier écrit pour Kotlin. */
+const entierKt = (v: number) => String(Math.trunc(v));
 
 export const JEUX3D_KT = String.raw`// Produit par Humalis : la 3d (modèles glTF convertis, formes, lumières, caméra), dessinée avec OpenGL ES 3.0.
 package PAQUET
@@ -63,6 +67,8 @@ data class Forme3dJeu(
     val ombres: Boolean = false, val porteeOmbres: Double? = null, val sansOmbre: Boolean = false,
     val heure: Double? = null, val nuages: Double = 0.0, val cielImage: String? = null,
     val debut: Double = 0.0, val fin: Double = 0.0,
+    val fondu: Double? = null, val melange1: String? = null, val melange2: String? = null,
+    val melangeFacteur: Double = 0.0, val sansBoucle: Boolean = false, val vitesseAnim: Double? = null,
 )
 
 /** La physique d'une scène 3d (niveau 4) : fournie par Physique.kt (Jolt) quand la page en a. */
@@ -338,66 +344,160 @@ class Modele3dHumalis(octets: ByteArray) {
         return points.toFloatArray() to indices.toIntArray()
     }
 
-    fun poses(animation: String?, temps: Float): Array<FloatArray> {
-        val t0 = noeuds.map { it.t.copyOf() }; val r0 = noeuds.map { it.r.copyOf() }.toMutableList(); val s0 = noeuds.map { it.s.copyOf() }
-        val tt = t0.toMutableList(); val ss = s0.toMutableList()
+    class PoseLocale(val m: FloatArray?, var t: FloatArray, var r: FloatArray, var s: FloatArray)
+    class EtatAnimModele {
+        var cle: String? = null
+        var temps: Float = 0f
+        var fonduPose: List<PoseLocale>? = null
+        var fonduDuree: Float = 0f
+        var fonduEcoule: Float = 0f
+        var dernierePose: List<PoseLocale>? = null
+    }
+
+    private fun slerpQuat(q1: FloatArray, q2: FloatArray, frac: Float): FloatArray {
+        var d = q1[0] * q2[0] + q1[1] * q2[1] + q1[2] * q2[2] + q1[3] * q2[3]
+        var b0 = q2[0]; var b1 = q2[1]; var b2 = q2[2]; var b3 = q2[3]
+        if (d < 0f) { b0 = -b0; b1 = -b1; b2 = -b2; b3 = -b3; d = -d }
+        d = min(1f, d)
+        var w1 = 1f - frac; var w2 = frac
+        if (d < 0.9995f) {
+            val o = acos(d); val so = sin(o)
+            w1 = sin((1f - frac) * o) / so
+            w2 = sin(frac * o) / so
+        }
+        val qx = q1[0] * w1 + b0 * w2; val qy = q1[1] * w1 + b1 * w2; val qz = q1[2] * w1 + b2 * w2; val qw = q1[3] * w1 + b3 * w2
+        val len = sqrt((qx * qx + qy * qy + qz * qz + qw * qw).toDouble()).toFloat()
+        val inv = if (len > 0f) 1f / len else 1f
+        return floatArrayOf(qx * inv, qy * inv, qz * inv, qw * inv)
+    }
+
+    fun echantillonnerPose(animation: String?, tempsLocal: Float, boucle: Boolean): List<PoseLocale> {
+        val locaux = noeuds.map { PoseLocale(it.m, it.t.copyOf(), it.r.copyOf(), it.s.copyOf()) }
         val piste = pistes.firstOrNull { it.nom == animation }
-        if (piste != null && piste.duree > 0) {
-            val t = temps % piste.duree
+        if (piste != null && piste.duree > 0f) {
+            val t = if (boucle) {
+                val rem = tempsLocal % piste.duree
+                if (rem < 0f) rem + piste.duree else rem
+            } else {
+                min(piste.duree, max(0f, tempsLocal))
+            }
             for (c in piste.canaux) {
-                if (c.noeud >= noeuds.size || noeuds[c.noeud].m != null) continue
+                if (c.noeud >= locaux.size || locaux[c.noeud].m != null || c.T.isEmpty()) continue
                 val k = if (c.chemin == "r") 4 else 3
-                var i = 0
-                while (i < c.T.size - 1 && c.T[i + 1] <= t) i++
-                val j = min(i + 1, c.T.size - 1)
-                val a = if (c.T[j] > c.T[i] && !c.marche) min(1f, max(0f, (t - c.T[i]) / (c.T[j] - c.T[i]))) else 0f
-                val A = c.V.copyOfRange(i * k, i * k + k); val B = c.V.copyOfRange(j * k, j * k + k)
-                if (k == 4) {
-                    var d = (0 until 4).sumOf { (A[it] * B[it]).toDouble() }.toFloat()
-                    if (d < 0) { for (n in 0 until 4) B[n] = -B[n]; d = -d }
-                    var wa = 1 - a; var wb = a
-                    if (d < 0.9995f) { val o = acos(d); val so = sin(o); wa = sin((1 - a) * o) / so; wb = sin(a * o) / so }
-                    val q = FloatArray(4) { A[it] * wa + B[it] * wb }
-                    val l = sqrt(q.sumOf { (it * it).toDouble() }).toFloat().let { if (it > 0) it else 1f }
-                    r0[c.noeud] = FloatArray(4) { q[it] / l }
+                var i = 0; var j = 0; var frac = 0f
+                if (t <= c.T[0]) {
+                    i = 0; j = 0; frac = 0f
+                } else if (t >= c.T[c.T.size - 1]) {
+                    i = c.T.size - 1; j = i; frac = 0f
                 } else {
-                    val v = FloatArray(3) { A[it] + (B[it] - A[it]) * a }
-                    if (c.chemin == "t") tt[c.noeud] = v else ss[c.noeud] = v
+                    while (i < c.T.size - 1 && c.T[i + 1] <= t) i++
+                    j = min(i + 1, c.T.size - 1)
+                    frac = if (c.T[j] > c.T[i] && !c.marche) min(1f, max(0f, (t - c.T[i]) / (c.T[j] - c.T[i]))) else 0f
+                }
+                val vA = c.V.copyOfRange(i * k, i * k + k)
+                val vB = c.V.copyOfRange(j * k, j * k + k)
+                if (k == 4) {
+                    locaux[c.noeud].r = slerpQuat(vA, vB, frac)
+                } else {
+                    val v = floatArrayOf(vA[0] + (vB[0] - vA[0]) * frac, vA[1] + (vB[1] - vA[1]) * frac, vA[2] + (vB[2] - vA[2]) * frac)
+                    if (c.chemin == "t") locaux[c.noeud].t = v else locaux[c.noeud].s = v
                 }
             }
         }
+        return locaux
+    }
+
+    fun melangerPoses(p1: List<PoseLocale>, p2: List<PoseLocale>, facteur: Float): List<PoseLocale> {
+        val f = min(1f, max(0f, facteur))
+        return p1.mapIndexed { idx, l1 ->
+            val l2 = p2.getOrNull(idx)
+            if (l2 == null || l1.m != null || l2.m != null) l1
+            else PoseLocale(
+                null,
+                floatArrayOf(l1.t[0] + (l2.t[0] - l1.t[0]) * f, l1.t[1] + (l2.t[1] - l1.t[1]) * f, l1.t[2] + (l2.t[2] - l1.t[2]) * f),
+                slerpQuat(l1.r, l2.r, f),
+                floatArrayOf(l1.s[0] + (l2.s[0] - l1.s[0]) * f, l1.s[1] + (l2.s[1] - l1.s[1]) * f, l1.s[2] + (l2.s[2] - l1.s[2]) * f),
+            )
+        }
+    }
+
+    fun matricesMondes(locaux: List<PoseLocale>): Array<FloatArray> {
         val mondes = Array(noeuds.size) { IDENTITE }
         fun visiter(i: Int, parent: FloatArray) {
-            mondes[i] = multiplier(parent, noeuds[i].m ?: depuisTRS(tt[i], r0[i], ss[i]))
+            val l = locaux[i]
+            mondes[i] = multiplier(parent, l.m ?: depuisTRS(l.t, l.r, l.s))
             for (e in noeuds[i].enfants) visiter(e, mondes[i])
         }
         for (r in racines) visiter(r, IDENTITE)
         return mondes
     }
 
-    /** Les sommets d'une primitive à peau, placés par les os (sur le processeur). */
-    fun peau(p: Primitive, indice: Int, mondes: Array<FloatArray>): Pair<FloatArray, FloatArray> {
-        val (articulations, inverses) = peaux[indice]
-        val os = articulations.mapIndexed { k, n -> multiplier(mondes[n], inverses.copyOfRange(k * 16, k * 16 + 16)) }
-        val J = p.J ?: return p.P to p.N
-        val W = p.W ?: return p.P to p.N
-        val P = FloatArray(p.P.size); val N = FloatArray(p.N.size)
-        for (v in 0 until p.P.size / 3) {
-            val m = FloatArray(16)
-            for (k in 0 until 4) {
-                val w = W[v * 4 + k]
-                if (w == 0f) continue
-                val o = os.getOrNull(J[v * 4 + k].toInt()) ?: IDENTITE
-                for (c in 0 until 16) m[c] += o[c] * w
+    fun poses(animation: String?, temps: Float): Array<FloatArray> =
+        matricesMondes(echantillonnerPose(animation, temps, true))
+
+    fun evaluer(f: Forme3dJeu, dt: Float, etat: EtatAnimModele): Array<FloatArray> {
+        val boucle = !f.sansBoucle
+        val vit = (f.vitesseAnim ?: 1.0).let { if (it > 0.0) it.toFloat() else 1f }
+        val dureeFondu = max(0.0, f.fondu ?: 0.0).toFloat()
+        val estMelange = f.melange1 != null && f.melange2 != null
+        val cleCible = if (estMelange) "mel:${"$"}{f.melange1}\u0000${"$"}{f.melange2}" else "anim:${"$"}{f.animation ?: ""}"
+        val pasSec = max(0f, dt)
+        if (etat.cle == null) {
+            etat.cle = cleCible
+            etat.temps = 0f
+            etat.fonduPose = null
+            etat.fonduDuree = 0f
+            etat.fonduEcoule = 0f
+        } else if (cleCible != etat.cle) {
+            val derniere = etat.dernierePose
+            if (dureeFondu > 0f && derniere != null) {
+                etat.fonduPose = derniere
+                etat.fonduDuree = dureeFondu
+                etat.fonduEcoule = 0f
+            } else {
+                etat.fonduPose = null
+                etat.fonduDuree = 0f
+                etat.fonduEcoule = 0f
             }
-            val (x, y, z) = Triple(p.P[v * 3], p.P[v * 3 + 1], p.P[v * 3 + 2])
-            val (a, b, c) = Triple(p.N[v * 3], p.N[v * 3 + 1], p.N[v * 3 + 2])
-            for (l in 0 until 3) {
-                P[v * 3 + l] = m[l] * x + m[4 + l] * y + m[8 + l] * z + m[12 + l]
-                N[v * 3 + l] = m[l] * a + m[4 + l] * b + m[8 + l] * c
+            etat.cle = cleCible
+            etat.temps = 0f
+        } else {
+            etat.temps += pasSec * vit
+            if (etat.fonduPose != null) {
+                etat.fonduEcoule += pasSec
+                if (etat.fonduEcoule >= etat.fonduDuree) etat.fonduPose = null
             }
         }
-        return P to N
+        var pose = if (estMelange) {
+            val p1 = echantillonnerPose(f.melange1, etat.temps, boucle)
+            val p2 = echantillonnerPose(f.melange2, etat.temps, boucle)
+            melangerPoses(p1, p2, min(1.0, max(0.0, f.melangeFacteur)).toFloat())
+        } else {
+            echantillonnerPose(f.animation, etat.temps, boucle)
+        }
+        val fp = etat.fonduPose
+        if (fp != null) {
+            val alpha = if (etat.fonduDuree > 0f) min(1f, max(0f, etat.fonduEcoule / etat.fonduDuree)) else 1f
+            pose = melangerPoses(fp, pose, alpha)
+        }
+        etat.dernierePose = pose
+        return matricesMondes(pose)
+    }
+
+    /** Matrices d'os à plat (${entierKt(OS_MAX)} × 16 flottants = 8 Ko en std140) pour l'UBO OpenGL ES 3.0. */
+    fun matricesOs(indice: Int, mondes: Array<FloatArray>, sortie: FloatArray) {
+        val (articulations, inverses) = peaux[indice]
+        val compte = min(${entierKt(OS_MAX)}, articulations.size)
+        for (k in 0 until compte) {
+            val n = articulations[k]
+            val os = multiplier(mondes[n], inverses.copyOfRange(k * 16, k * 16 + 16))
+            System.arraycopy(os, 0, sortie, k * 16, 16)
+        }
+        for (k in compte until ${entierKt(OS_MAX)}) {
+            val base = k * 16
+            java.util.Arrays.fill(sortie, base, base + 16, 0f)
+            sortie[base] = 1f; sortie[base + 5] = 1f; sortie[base + 10] = 1f; sortie[base + 15] = 1f
+        }
     }
 }
 
@@ -451,12 +551,20 @@ class Moteur3dHumalis(val largeur: Double, val hauteur: Double, val ciel: Boolea
     @Volatile var materiaux: Map<String, Materiau3dJeu> = emptyMap()
     val poses = java.util.concurrent.ConcurrentHashMap<Int, Pair<Float, Float>>()
     private var formes = 0
+    private var formesPeau = 0
     private var cielProg = 0
     private var ombreProg = 0
+    private var ombrePeauProg = 0
+    private var uboOs = 0
+    private val tamponOs = FloatArray(${entierKt(OS_MAX)} * 16)
+    private val tamponOsBuf: FloatBuffer = ByteBuffer.allocateDirect(${entierKt(OS_MAX)} * 64).order(ByteOrder.nativeOrder()).asFloatBuffer()
     private val lieux = HashMap<String, Int>()
+    private val lieuxPeau = HashMap<String, Int>()
     private val geometries = HashMap<String, IntArray>()
     private val tampons = HashMap<String, IntArray>()
     private val modeles = HashMap<String, Modele3dHumalis?>()
+    private val anims = HashMap<String, Modele3dHumalis.EtatAnimModele>()
+    private var dernierPasAnim = -1
     private val textures = HashMap<String, Int>()
     private val ciels = HashMap<String, Ciel3dHumalis?>()
     private val dessins = HashMap<String, Dessin3dHumalis?>()
@@ -493,22 +601,33 @@ class Moteur3dHumalis(val largeur: Double, val hauteur: Double, val ciel: Boolea
         GLES30.glLinkProgram(p)
         return p
     }
-    private fun lieu(nom: String) = lieux.getOrPut(nom) { GLES30.glGetUniformLocation(formes, nom) }
+    private fun lieu(prog: Int, cache: HashMap<String, Int>, nom: String) = cache.getOrPut(nom) { GLES30.glGetUniformLocation(prog, nom) }
 
-    /** Un tableau de sommets : [vao, tampon des positions, tampon des normales, nombre d'indices]. */
-    private fun tampon(P: FloatArray, N: FloatArray, U: FloatArray, I: IntArray, dynamique: Boolean): IntArray {
+    /** Un tableau de sommets statique : [vao, nombre d'indices]. Ajoute articulations (3) et poids (4) pour les peaux GPU. */
+    private fun tampon(P: FloatArray, N: FloatArray, U: FloatArray, I: IntArray, J: FloatArray? = null, W: FloatArray? = null): IntArray {
         val vao = IntArray(1); GLES30.glGenVertexArrays(1, vao, 0); GLES30.glBindVertexArray(vao[0])
-        val b = IntArray(4); GLES30.glGenBuffers(4, b, 0)
-        for ((k, donnees) in listOf(P, N, U).withIndex()) {
+        val nb = if (J != null && W != null) 6 else 4
+        val b = IntArray(nb); GLES30.glGenBuffers(nb, b, 0)
+        val listes = if (J != null && W != null) listOf(P to 3, N to 3, U to 2, J to 4, W to 4) else listOf(P to 3, N to 3, U to 2)
+        listes.forEachIndexed { k, (donnees, taille) ->
             GLES30.glBindBuffer(GLES30.GL_ARRAY_BUFFER, b[k])
-            GLES30.glBufferData(GLES30.GL_ARRAY_BUFFER, max(4, donnees.size * 4), tamponF(donnees), if (dynamique) GLES30.GL_DYNAMIC_DRAW else GLES30.GL_STATIC_DRAW)
+            GLES30.glBufferData(GLES30.GL_ARRAY_BUFFER, max(4, donnees.size * 4), tamponF(donnees), GLES30.GL_STATIC_DRAW)
             GLES30.glEnableVertexAttribArray(k)
-            GLES30.glVertexAttribPointer(k, if (k == 2) 2 else 3, GLES30.GL_FLOAT, false, 0, 0)
+            GLES30.glVertexAttribPointer(k, taille, GLES30.GL_FLOAT, false, 0, 0)
         }
-        GLES30.glBindBuffer(GLES30.GL_ELEMENT_ARRAY_BUFFER, b[3])
+        GLES30.glBindBuffer(GLES30.GL_ELEMENT_ARRAY_BUFFER, b[nb - 1])
         GLES30.glBufferData(GLES30.GL_ELEMENT_ARRAY_BUFFER, max(4, I.size * 4), tamponI(I), GLES30.GL_STATIC_DRAW)
         GLES30.glBindVertexArray(0)
-        return intArrayOf(vao[0], b[0], b[1], I.size)
+        return intArrayOf(vao[0], I.size)
+    }
+
+    private fun envoyerOs(modele: Modele3dHumalis, indicePeau: Int, mondes: Array<FloatArray>) {
+        modele.matricesOs(indicePeau, mondes, tamponOs)
+        tamponOsBuf.clear()
+        tamponOsBuf.put(tamponOs)
+        tamponOsBuf.position(0)
+        GLES30.glBindBuffer(GLES30.GL_UNIFORM_BUFFER, uboOs)
+        GLES30.glBufferSubData(GLES30.GL_UNIFORM_BUFFER, 0, ${entierKt(OS_MAX)} * 64, tamponOsBuf)
     }
 
     private fun texture(cle: String, donnees: () -> ByteArray?): Int = textures.getOrPut(cle) {
@@ -553,13 +672,24 @@ class Moteur3dHumalis(val largeur: Double, val hauteur: Double, val ciel: Boolea
 
     override fun onSurfaceCreated(gl: GL10?, config: EGLConfig?) {
         formes = programme(${texteKt(GLSL_SOMMETS)}, ${texteKt(GLSL_PIXELS)})
+        formesPeau = programme(${texteKt(GLSL_SOMMETS_PEAU)}, ${texteKt(GLSL_PIXELS)})
         cielProg = programme(${texteKt(GLSL_CIEL_SOMMETS)}, ${texteKt(GLSL_CIEL_PIXELS)})
         ombreProg = programme(${texteKt(GLSL_OMBRE_SOMMETS)}, ${texteKt(GLSL_OMBRE_PIXELS)})
-        lieux.clear(); geometries.clear(); tampons.clear(); textures.clear(); ciels.clear(); dessins.clear()
+        ombrePeauProg = programme(${texteKt(GLSL_OMBRE_SOMMETS_PEAU)}, ${texteKt(GLSL_OMBRE_PIXELS)})
+        // UBO d'os : 128 × mat4 = 8 192 octets (8 Ko ≤ 16 Ko garantis par OpenGL ES 3.0).
+        val ub = IntArray(1); GLES30.glGenBuffers(1, ub, 0); uboOs = ub[0]
+        GLES30.glBindBuffer(GLES30.GL_UNIFORM_BUFFER, uboOs)
+        GLES30.glBufferData(GLES30.GL_UNIFORM_BUFFER, ${entierKt(OS_MAX)} * 64, null, GLES30.GL_DYNAMIC_DRAW)
+        GLES30.glBindBufferBase(GLES30.GL_UNIFORM_BUFFER, 0, uboOs)
+        for (progPeau in intArrayOf(formesPeau, ombrePeauProg)) {
+            val idxBloc = GLES30.glGetUniformBlockIndex(progPeau, "OsHumalis")
+            if (idxBloc != GLES30.GL_INVALID_INDEX) GLES30.glUniformBlockBinding(progPeau, idxBloc, 0)
+        }
+        lieux.clear(); lieuxPeau.clear(); geometries.clear(); tampons.clear(); textures.clear(); ciels.clear(); dessins.clear()
         ombreFbo = 0; ombreTex = 0
-        geometrieCube().let { geometries["cube"] = tampon(it.P, it.N, it.U, it.I, false) }
-        geometrieSphere().let { geometries["sphere"] = tampon(it.P, it.N, it.U, it.I, false) }
-        geometriePlan().let { geometries["plan"] = tampon(it.P, it.N, it.U, it.I, false) }
+        geometrieCube().let { geometries["cube"] = tampon(it.P, it.N, it.U, it.I) }
+        geometrieSphere().let { geometries["sphere"] = tampon(it.P, it.N, it.U, it.I) }
+        geometriePlan().let { geometries["plan"] = tampon(it.P, it.N, it.U, it.I) }
         val t = IntArray(3); GLES30.glGenTextures(3, t, 0); blanc = t[0]; ombreVide = t[1]; cubeVide = t[2]
         GLES30.glBindTexture(GLES30.GL_TEXTURE_2D, blanc)
         GLES30.glTexImage2D(GLES30.GL_TEXTURE_2D, 0, GLES30.GL_RGBA, 1, 1, 0, GLES30.GL_RGBA, GLES30.GL_UNSIGNED_BYTE, ByteBuffer.wrap(byteArrayOf(-1, -1, -1, -1)))
@@ -653,6 +783,21 @@ class Moteur3dHumalis(val largeur: Double, val hauteur: Double, val ciel: Boolea
             else -> floatArrayOf(0.15f, 0.15f, 0.15f)
         }
         val temps = pas / 60f
+        // Évaluation des poses d'animation une seule fois par image (partagée entre ombres et couleur).
+        val dtAnim = if (dernierPasAnim < 0) 0f else max(0f, (pas - dernierPasAnim) / 60f)
+        dernierPasAnim = pas
+        val posesParForme = HashMap<Int, Pair<Modele3dHumalis, Array<FloatArray>>>()
+        val rangsModeles = HashMap<String, Int>()
+        liste.forEachIndexed { idx, f ->
+            if ((f.genre == "mod" || f.genre == "veh") && f.modele != null) {
+                val modele = modele(f.modele) ?: return@forEachIndexed
+                val rang = rangsModeles[f.modele] ?: 0
+                rangsModeles[f.modele] = rang + 1
+                val cleAnim = "${"$"}{f.modele}#$rang"
+                val etatAnim = anims.getOrPut(cleAnim) { Modele3dHumalis.EtatAnimModele() }
+                posesParForme[idx] = modele to modele.evaluer(f, dtAnim, etatAnim)
+            }
+        }
 
         // Passe profondeur des ombres (3 cascades) : exécutée uniquement si le soleil demande « ombres ».
         var cascades: Pair<List<FloatArray>, FloatArray>? = null
@@ -661,51 +806,60 @@ class Moteur3dHumalis(val largeur: Double, val hauteur: Double, val ciel: Boolea
             val calc = matricesCascades(o, cible, champ, largeur / hauteur, dir, soleil.porteeOmbres ?: 60.0)
             cascades = calc
             GLES30.glBindFramebuffer(GLES30.GL_FRAMEBUFFER, ombreFbo)
-            GLES30.glViewport(0, 0, ${TAILLE_OMBRE}, ${TAILLE_OMBRE})
+            GLES30.glViewport(0, 0, ${entierKt(TAILLE_OMBRE)}, ${entierKt(TAILLE_OMBRE)})
             GLES30.glColorMask(false, false, false, false)
             GLES30.glEnable(GLES30.GL_DEPTH_TEST)
             GLES30.glDisable(GLES30.GL_CULL_FACE)
             GLES30.glEnable(GLES30.GL_POLYGON_OFFSET_FILL)
             GLES30.glPolygonOffset(2.5f, 4.5f)
-            GLES30.glUseProgram(ombreProg)
             val uLumVp = GLES30.glGetUniformLocation(ombreProg, "uLumiereVP")
             val uModO = GLES30.glGetUniformLocation(ombreProg, "uModele")
-            for (k in 0 until ${CASCADES_OMBRES}) {
+            val uLumVpP = GLES30.glGetUniformLocation(ombrePeauProg, "uLumiereVP")
+            val uModOP = GLES30.glGetUniformLocation(ombrePeauProg, "uModele")
+            for (k in 0 until ${entierKt(CASCADES_OMBRES)}) {
                 GLES30.glFramebufferTextureLayer(GLES30.GL_FRAMEBUFFER, GLES30.GL_DEPTH_ATTACHMENT, ombreTex, 0, k)
                 GLES30.glClear(GLES30.GL_DEPTH_BUFFER_BIT)
-                GLES30.glUniformMatrix4fv(uLumVp, 1, false, calc.first[k], 0)
-                for (f in liste) {
-                    if (f.sansOmbre) continue
+                var progOmbre = 0
+                fun activerOmbre(prog: Int) {
+                    if (progOmbre == prog) return
+                    progOmbre = prog
+                    GLES30.glUseProgram(prog)
+                    GLES30.glUniformMatrix4fv(if (prog == ombrePeauProg) uLumVpP else uLumVp, 1, false, calc.first[k], 0)
+                }
+                liste.forEachIndexed { idx, f ->
+                    if (f.sansOmbre) return@forEachIndexed
                     val position = floatArrayOf(f.x.toFloat(), f.y.toFloat(), f.z.toFloat())
-                    val rotation = quaternion(f.rx, f.ry, f.rz)
+                    val rotation = f.q ?: quaternion(f.rx, f.ry, f.rz)
                     val e = f.e.toFloat()
                     val g = geometries[f.genre]
                     if (g != null) {
+                        activerOmbre(ombreProg)
                         val taille = if (f.genre == "sphere") floatArrayOf((2 * f.r).toFloat(), (2 * f.r).toFloat(), (2 * f.r).toFloat()) else floatArrayOf(f.l.toFloat(), if (f.genre == "plan") 1f else f.h.toFloat(), f.p.toFloat())
                         GLES30.glUniformMatrix4fv(uModO, 1, false, depuisTRS(position, rotation, FloatArray(3) { taille[it] * e }), 0)
                         GLES30.glBindVertexArray(g[0])
-                        GLES30.glDrawElements(GLES30.GL_TRIANGLES, g[3], GLES30.GL_UNSIGNED_INT, 0)
-                    } else if (f.genre == "mod" && f.modele != null) {
+                        GLES30.glDrawElements(GLES30.GL_TRIANGLES, g[1], GLES30.GL_UNSIGNED_INT, 0)
+                    } else if ((f.genre == "mod" || f.genre == "veh") && f.modele != null) {
                         val nom = f.modele
-                        val modele = modele(nom) ?: continue
+                        val info = posesParForme[idx] ?: return@forEachIndexed
+                        val (modele, mondes) = info
                         val racine = depuisTRS(position, rotation, floatArrayOf(e, e, e))
-                        val mondes = modele.poses(f.animation, temps)
                         modele.noeuds.forEachIndexed { i, noeud ->
                             val maillage = noeud.maillage ?: return@forEachIndexed
                             modele.primitives.getOrNull(maillage)?.forEachIndexed { kk, p ->
                                 val peau = noeud.peau
-                                val cle = "$nom#$maillage#$kk" + (if (peau != null) "#$i" else "")
-                                val t = tampons.getOrPut(cle) { tampon(p.P, p.N, p.U, p.I, peau != null) }
-                                var place = multiplier(racine, mondes[i])
-                                if (peau != null && p.J != null) {
-                                    val (P, N) = modele.peau(p, peau, mondes)
-                                    GLES30.glBindBuffer(GLES30.GL_ARRAY_BUFFER, t[1]); GLES30.glBufferSubData(GLES30.GL_ARRAY_BUFFER, 0, P.size * 4, tamponF(P))
-                                    GLES30.glBindBuffer(GLES30.GL_ARRAY_BUFFER, t[2]); GLES30.glBufferSubData(GLES30.GL_ARRAY_BUFFER, 0, N.size * 4, tamponF(N))
-                                    place = racine
+                                val estPeau = peau != null && p.J != null && p.W != null
+                                val cle = "$nom#$maillage#$kk" + (if (estPeau) "#peau" else "")
+                                val t = tampons.getOrPut(cle) { if (estPeau) tampon(p.P, p.N, p.U, p.I, p.J, p.W) else tampon(p.P, p.N, p.U, p.I) }
+                                if (estPeau) {
+                                    activerOmbre(ombrePeauProg)
+                                    envoyerOs(modele, peau!!, mondes)
+                                    GLES30.glUniformMatrix4fv(uModOP, 1, false, racine, 0)
+                                } else {
+                                    activerOmbre(ombreProg)
+                                    GLES30.glUniformMatrix4fv(uModO, 1, false, multiplier(racine, mondes[i]), 0)
                                 }
-                                GLES30.glUniformMatrix4fv(uModO, 1, false, place, 0)
                                 GLES30.glBindVertexArray(t[0])
-                                GLES30.glDrawElements(GLES30.GL_TRIANGLES, t[3], GLES30.GL_UNSIGNED_INT, 0)
+                                GLES30.glDrawElements(GLES30.GL_TRIANGLES, t[1], GLES30.GL_UNSIGNED_INT, 0)
                             }
                         }
                     }
@@ -727,8 +881,8 @@ class Moteur3dHumalis(val largeur: Double, val hauteur: Double, val ciel: Boolea
             GLES30.glDisable(GLES30.GL_DEPTH_TEST)
             GLES30.glUseProgram(cielProg)
             GLES30.glUniform1i(GLES30.glGetUniformLocation(cielProg, "uModeCiel"), if (pano != null) 2 else if (cielPhys != null) 1 else 0)
-            GLES30.glUniform3f(GLES30.glGetUniformLocation(cielProg, "uHaut"), ${CIEL.haut.map((v) => `${v}f`).join(', ')})
-            GLES30.glUniform3f(GLES30.glGetUniformLocation(cielProg, "uBas"), ${CIEL.bas.map((v) => `${v}f`).join(', ')})
+            GLES30.glUniform3f(GLES30.glGetUniformLocation(cielProg, "uHaut"), ${CIEL.haut.map(floatKt).join(', ')})
+            GLES30.glUniform3f(GLES30.glGetUniformLocation(cielProg, "uBas"), ${CIEL.bas.map(floatKt).join(', ')})
             GLES30.glUniformMatrix4fv(GLES30.glGetUniformLocation(cielProg, "uInvVueProj"), 1, false, invVp, 0)
             GLES30.glUniform3f(GLES30.glGetUniformLocation(cielProg, "uCameraCiel"), o[0].toFloat(), o[1].toFloat(), o[2].toFloat())
             GLES30.glUniform3f(GLES30.glGetUniformLocation(cielProg, "uSoleilCiel"), soleilVers[0].toFloat(), soleilVers[1].toFloat(), soleilVers[2].toFloat())
@@ -741,58 +895,65 @@ class Moteur3dHumalis(val largeur: Double, val hauteur: Double, val ciel: Boolea
         }
         GLES30.glEnable(GLES30.GL_DEPTH_TEST)
         GLES30.glDisable(GLES30.GL_CULL_FACE)
-        GLES30.glUseProgram(formes)
-        GLES30.glUniformMatrix4fv(lieu("uVueProjection"), 1, false, vp, 0)
-        GLES30.glUniform3f(lieu("uCamera"), o[0].toFloat(), o[1].toFloat(), o[2].toFloat())
-        GLES30.glUniform3f(lieu("uSoleilDirection"), dir[0].toFloat(), dir[1].toFloat(), dir[2].toFloat())
-        GLES30.glUniform3f(lieu("uSoleil"), cs[0] * force, cs[1] * force, cs[2] * force)
-        GLES30.glUniform3f(lieu("uAmbiante"), ca[0], ca[1], ca[2])
-        GLES30.glUniform1i(lieu("uNombreLumieres"), lumieres.size)
-        if (lumieres.isNotEmpty()) {
-            GLES30.glUniform4fv(lieu("uLumieres"), lumieres.size, lumieres.flatMap { listOf(it.x.toFloat(), it.y.toFloat(), it.z.toFloat(), max(0.01, it.portee).toFloat()) }.toFloatArray(), 0)
-            GLES30.glUniform3fv(lieu("uCouleursLumieres"), lumieres.size, lumieres.flatMap { l -> val c = lineaire(l.couleur, floatArrayOf(1f, 1f, 1f)); val k = max(0.0, l.i ?: 10.0).toFloat(); listOf(c[0] * k, c[1] * k, c[2] * k) }.toFloatArray(), 0)
-        }
         GLES30.glActiveTexture(GLES30.GL_TEXTURE1)
         GLES30.glBindTexture(GLES30.GL_TEXTURE_2D_ARRAY, if (cascades != null) ombreTex else ombreVide)
-        GLES30.glUniform1i(lieu("uOmbres"), 1)
-        GLES30.glUniform1i(lieu("uOmbresActives"), if (cascades != null) 1 else 0)
-        if (cascades != null) {
-            val plat = FloatArray(${CASCADES_OMBRES} * 16)
-            for (k in 0 until ${CASCADES_OMBRES}) System.arraycopy(cascades.first[k], 0, plat, k * 16, 16)
-            GLES30.glUniformMatrix4fv(lieu("uMatricesOmbres"), ${CASCADES_OMBRES}, false, plat, 0)
-            GLES30.glUniform4fv(lieu("uCoupesOmbres"), 1, cascades.second, 0)
-        } else {
-            GLES30.glUniform4f(lieu("uCoupesOmbres"), 0f, 0f, 0f, 0f)
-        }
         GLES30.glActiveTexture(GLES30.GL_TEXTURE2)
         GLES30.glBindTexture(GLES30.GL_TEXTURE_CUBE_MAP, pano?.reflets ?: cubeVide)
-        GLES30.glUniform1i(lieu("uReflets"), 2)
-        GLES30.glUniform1i(lieu("uModeEnv"), if (pano != null) 2 else if (cielPhys != null) 1 else 0)
-        GLES30.glUniform3f(lieu("uSoleilCiel"), soleilVers[0].toFloat(), soleilVers[1].toFloat(), soleilVers[2].toFloat())
-        GLES30.glUniform1f(lieu("uNuagesCiel"), nuagesVal)
-        val horizonDefaut = pano?.horizon ?: cielPhys?.horizon ?: if (ciel) floatArrayOf(Math.pow(${reelKt(CIEL.bas[0])}, 2.2).toFloat(), Math.pow(${reelKt(CIEL.bas[1])}, 2.2).toFloat(), Math.pow(${reelKt(CIEL.bas[2])}, 2.2).toFloat()) else floatArrayOf(0.7f, 0.78f, 0.85f)
-        if (brouillard != null) {
-            GLES30.glUniform2f(lieu("uBrouillard"), max(0.0, brouillard.debut).toFloat(), max(0.0, brouillard.fin).toFloat())
-            val bc = if (brouillard.couleur != null) lineaire(brouillard.couleur, horizonDefaut) else horizonDefaut
-            GLES30.glUniform3f(lieu("uBrouillardCouleur"), bc[0], bc[1], bc[2])
-        } else {
-            GLES30.glUniform2f(lieu("uBrouillard"), 0f, 0f)
-            GLES30.glUniform3f(lieu("uBrouillardCouleur"), horizonDefaut[0], horizonDefaut[1], horizonDefaut[2])
-        }
         GLES30.glActiveTexture(GLES30.GL_TEXTURE0)
-        GLES30.glUniform1i(lieu("uTexture"), 0)
-        fun tracer(g: IntArray, modele: FloatArray, couleur: FloatArray, metal: Double, rugosite: Double, tex: Int?, recoitOmbre: Boolean) {
-            GLES30.glUniformMatrix4fv(lieu("uModele"), 1, false, modele, 0)
-            GLES30.glUniformMatrix3fv(lieu("uNormales"), 1, false, normalesDe(modele), 0)
-            GLES30.glUniform4f(lieu("uCouleur"), couleur[0], couleur[1], couleur[2], 1f)
-            GLES30.glUniform1f(lieu("uMetal"), max(0.0, min(1.0, metal)).toFloat())
-            GLES30.glUniform1f(lieu("uRugosite"), max(0.0, min(1.0, rugosite)).toFloat())
-            GLES30.glUniform1f(lieu("uRecoitOmbre"), if (recoitOmbre) 1f else 0f)
+        val horizonDefaut = pano?.horizon ?: cielPhys?.horizon ?: if (ciel) floatArrayOf(Math.pow(${doubleKt(CIEL.bas[0])}, 2.2).toFloat(), Math.pow(${doubleKt(CIEL.bas[1])}, 2.2).toFloat(), Math.pow(${doubleKt(CIEL.bas[2])}, 2.2).toFloat()) else floatArrayOf(0.7f, 0.78f, 0.85f)
+        val lumPos = if (lumieres.isNotEmpty()) lumieres.flatMap { listOf(it.x.toFloat(), it.y.toFloat(), it.z.toFloat(), max(0.01, it.portee).toFloat()) }.toFloatArray() else null
+        val lumCol = if (lumieres.isNotEmpty()) lumieres.flatMap { l -> val c = lineaire(l.couleur, floatArrayOf(1f, 1f, 1f)); val k = max(0.0, l.i ?: 10.0).toFloat(); listOf(c[0] * k, c[1] * k, c[2] * k) }.toFloatArray() else null
+        val matOmbresPlat = if (cascades != null) FloatArray(${entierKt(CASCADES_OMBRES)} * 16).apply { for (k in 0 until ${entierKt(CASCADES_OMBRES)}) System.arraycopy(cascades.first[k], 0, this, k * 16, 16) } else null
+        val brouillardCol = if (brouillard != null && brouillard.couleur != null) lineaire(brouillard.couleur, horizonDefaut) else horizonDefaut
+        val bDeb = if (brouillard != null) max(0.0, brouillard.debut).toFloat() else 0f
+        val bFin = if (brouillard != null) max(0.0, brouillard.fin).toFloat() else 0f
+        val prets = HashSet<Int>()
+        var progActif = 0
+        fun activerFormes(prog: Int, cache: HashMap<String, Int>) {
+            if (progActif == prog) return
+            progActif = prog
+            GLES30.glUseProgram(prog)
+            if (prets.add(prog)) {
+                GLES30.glUniformMatrix4fv(lieu(prog, cache, "uVueProjection"), 1, false, vp, 0)
+                GLES30.glUniform3f(lieu(prog, cache, "uCamera"), o[0].toFloat(), o[1].toFloat(), o[2].toFloat())
+                GLES30.glUniform3f(lieu(prog, cache, "uSoleilDirection"), dir[0].toFloat(), dir[1].toFloat(), dir[2].toFloat())
+                GLES30.glUniform3f(lieu(prog, cache, "uSoleil"), cs[0] * force, cs[1] * force, cs[2] * force)
+                GLES30.glUniform3f(lieu(prog, cache, "uAmbiante"), ca[0], ca[1], ca[2])
+                GLES30.glUniform1i(lieu(prog, cache, "uNombreLumieres"), lumieres.size)
+                if (lumPos != null && lumCol != null) {
+                    GLES30.glUniform4fv(lieu(prog, cache, "uLumieres"), lumieres.size, lumPos, 0)
+                    GLES30.glUniform3fv(lieu(prog, cache, "uCouleursLumieres"), lumieres.size, lumCol, 0)
+                }
+                GLES30.glUniform1i(lieu(prog, cache, "uOmbres"), 1)
+                GLES30.glUniform1i(lieu(prog, cache, "uOmbresActives"), if (cascades != null) 1 else 0)
+                if (matOmbresPlat != null && cascades != null) {
+                    GLES30.glUniformMatrix4fv(lieu(prog, cache, "uMatricesOmbres"), ${entierKt(CASCADES_OMBRES)}, false, matOmbresPlat, 0)
+                    GLES30.glUniform4fv(lieu(prog, cache, "uCoupesOmbres"), 1, cascades.second, 0)
+                } else {
+                    GLES30.glUniform4f(lieu(prog, cache, "uCoupesOmbres"), 0f, 0f, 0f, 0f)
+                }
+                GLES30.glUniform1i(lieu(prog, cache, "uReflets"), 2)
+                GLES30.glUniform1i(lieu(prog, cache, "uModeEnv"), if (pano != null) 2 else if (cielPhys != null) 1 else 0)
+                GLES30.glUniform3f(lieu(prog, cache, "uSoleilCiel"), soleilVers[0].toFloat(), soleilVers[1].toFloat(), soleilVers[2].toFloat())
+                GLES30.glUniform1f(lieu(prog, cache, "uNuagesCiel"), nuagesVal)
+                GLES30.glUniform2f(lieu(prog, cache, "uBrouillard"), bDeb, bFin)
+                GLES30.glUniform3f(lieu(prog, cache, "uBrouillardCouleur"), brouillardCol[0], brouillardCol[1], brouillardCol[2])
+                GLES30.glUniform1i(lieu(prog, cache, "uTexture"), 0)
+            }
+        }
+        fun tracer(prog: Int, cache: HashMap<String, Int>, g: IntArray, modele: FloatArray, couleur: FloatArray, metal: Double, rugosite: Double, tex: Int?, recoitOmbre: Boolean) {
+            activerFormes(prog, cache)
+            GLES30.glUniformMatrix4fv(lieu(prog, cache, "uModele"), 1, false, modele, 0)
+            GLES30.glUniformMatrix3fv(lieu(prog, cache, "uNormales"), 1, false, normalesDe(modele), 0)
+            GLES30.glUniform4f(lieu(prog, cache, "uCouleur"), couleur[0], couleur[1], couleur[2], 1f)
+            GLES30.glUniform1f(lieu(prog, cache, "uMetal"), max(0.0, min(1.0, metal)).toFloat())
+            GLES30.glUniform1f(lieu(prog, cache, "uRugosite"), max(0.0, min(1.0, rugosite)).toFloat())
+            GLES30.glUniform1f(lieu(prog, cache, "uRecoitOmbre"), if (recoitOmbre) 1f else 0f)
             GLES30.glBindTexture(GLES30.GL_TEXTURE_2D, tex ?: blanc)
             GLES30.glBindVertexArray(g[0])
-            GLES30.glDrawElements(GLES30.GL_TRIANGLES, g[3], GLES30.GL_UNSIGNED_INT, 0)
+            GLES30.glDrawElements(GLES30.GL_TRIANGLES, g[1], GLES30.GL_UNSIGNED_INT, 0)
         }
-        for (f in liste) {
+        liste.forEachIndexed { idx, f ->
             val position = floatArrayOf(f.x.toFloat(), f.y.toFloat(), f.z.toFloat())
             // Un corps qui bouge (niveau 4) se dessine tourné comme lui.
             val rotation = f.q ?: quaternion(f.rx, f.ry, f.rz)
@@ -802,30 +963,28 @@ class Moteur3dHumalis(val largeur: Double, val hauteur: Double, val ciel: Boolea
                 val taille = if (f.genre == "sphere") floatArrayOf((2 * f.r).toFloat(), (2 * f.r).toFloat(), (2 * f.r).toFloat()) else floatArrayOf(f.l.toFloat(), if (f.genre == "plan") 1f else f.h.toFloat(), f.p.toFloat())
                 val mat = f.materiau?.let { mats[it] }
                 val tex = mat?.texture?.let { nom -> texture(nom) { Appli.contexte.assets.open(nom).use { it.readBytes() } } }
-                tracer(g, depuisTRS(position, rotation, FloatArray(3) { taille[it] * e }), lineaire(mat?.couleur ?: f.couleur, floatArrayOf(0.8f, 0.8f, 0.8f)), mat?.metal ?: 0.0, mat?.rugosite ?: 0.5, tex, !f.sansOmbre)
+                tracer(formes, lieux, g, depuisTRS(position, rotation, FloatArray(3) { taille[it] * e }), lineaire(mat?.couleur ?: f.couleur, floatArrayOf(0.8f, 0.8f, 0.8f)), mat?.metal ?: 0.0, mat?.rugosite ?: 0.5, tex, !f.sansOmbre)
             } else if ((f.genre == "mod" || f.genre == "veh") && f.modele != null) {
                 val nom = f.modele
-                val modele = modele(nom) ?: continue
+                val info = posesParForme[idx] ?: return@forEachIndexed
+                val (modele, mondes) = info
                 val racine = depuisTRS(position, rotation, floatArrayOf(e, e, e))
-                val mondes = modele.poses(f.animation, temps)
                 modele.noeuds.forEachIndexed { i, noeud ->
                     val maillage = noeud.maillage ?: return@forEachIndexed
                     modele.primitives.getOrNull(maillage)?.forEachIndexed { k, p ->
                         val peau = noeud.peau
-                        val cle = "$nom#$maillage#$k" + (if (peau != null) "#$i" else "")
-                        val t = tampons.getOrPut(cle) { tampon(p.P, p.N, p.U, p.I, peau != null) }
-                        var place = multiplier(racine, mondes[i])
-                        if (peau != null && p.J != null) {
-                            // Une peau : les sommets sont recalculés à chaque image ; seule la racine les place.
-                            val (P, N) = modele.peau(p, peau, mondes)
-                            GLES30.glBindBuffer(GLES30.GL_ARRAY_BUFFER, t[1]); GLES30.glBufferSubData(GLES30.GL_ARRAY_BUFFER, 0, P.size * 4, tamponF(P))
-                            GLES30.glBindBuffer(GLES30.GL_ARRAY_BUFFER, t[2]); GLES30.glBufferSubData(GLES30.GL_ARRAY_BUFFER, 0, N.size * 4, tamponF(N))
-                            place = racine
-                        }
+                        val estPeau = peau != null && p.J != null && p.W != null
+                        val cle = "$nom#$maillage#$k" + (if (estPeau) "#peau" else "")
+                        val t = tampons.getOrPut(cle) { if (estPeau) tampon(p.P, p.N, p.U, p.I, p.J, p.W) else tampon(p.P, p.N, p.U, p.I) }
                         val mat = modele.materiaux.getOrNull(p.materiau)
                         val c = mat?.couleur ?: floatArrayOf(0.8f, 0.8f, 0.8f, 1f)
-                        val tex = mat?.texture?.let { idx -> texture("$nom#image$idx") { modele.images.getOrNull(idx) } }
-                        tracer(t, place, c, (mat?.metal ?: 0f).toDouble(), (mat?.rugosite ?: 0.5f).toDouble(), tex, !f.sansOmbre)
+                        val tex = mat?.texture?.let { idxIm -> texture("$nom#image$idxIm") { modele.images.getOrNull(idxIm) } }
+                        if (estPeau) {
+                            envoyerOs(modele, peau!!, mondes)
+                            tracer(formesPeau, lieuxPeau, t, racine, c, (mat?.metal ?: 0f).toDouble(), (mat?.rugosite ?: 0.5f).toDouble(), tex, !f.sansOmbre)
+                        } else {
+                            tracer(formes, lieux, t, multiplier(racine, mondes[i]), c, (mat?.metal ?: 0f).toDouble(), (mat?.rugosite ?: 0.5f).toDouble(), tex, !f.sansOmbre)
+                        }
                     }
                 }
             }

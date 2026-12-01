@@ -114,6 +114,11 @@ export interface FormeRI {
   nuages?: Valeur;
   debut?: Valeur;
   fin?: Valeur;
+  /** Niveau 5B : squelettes GPU et animations mélangées (phrase 49). */
+  fonduAnimation?: Valeur;
+  melangeAnimation?: { premiere: Valeur; seconde: Valeur; facteur: Valeur };
+  sansBoucle?: true;
+  vitesseAnimation?: Valeur;
   ligne: number;
 }
 
@@ -289,6 +294,10 @@ export function formeDe(forme: FormeScene, t: Traduire): FormeRI {
     ...(forme.nuages ? { nuages: t.valeur(forme.nuages) } : {}),
     ...(forme.debut ? { debut: t.valeur(forme.debut) } : {}),
     ...(forme.fin ? { fin: t.valeur(forme.fin) } : {}),
+    ...(forme.fonduAnimation ? { fonduAnimation: t.valeur(forme.fonduAnimation) } : {}),
+    ...(forme.melangeAnimation ? { melangeAnimation: { premiere: t.valeur(forme.melangeAnimation.premiere), seconde: t.valeur(forme.melangeAnimation.seconde), facteur: t.valeur(forme.melangeAnimation.facteur) } } : {}),
+    ...(forme.sansBoucle ? { sansBoucle: true as const } : {}),
+    ...(forme.vitesseAnimation ? { vitesseAnimation: t.valeur(forme.vitesseAnimation) } : {}),
     ...(forme.genre === 'texte' ? { taille: TAILLES_TEXTE[forme.taille ?? 'normale'] } : {}),
     ligne: forme.ligne,
   } as FormeRI;

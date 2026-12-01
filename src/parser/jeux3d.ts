@@ -29,6 +29,7 @@ import type { Dessin3d, FormeScene, Materiau, PhysiqueJeu, TournerCamera, Valeur
 import { estLeMot } from './miseEnPage.js';
 import { commenceUneValeur } from './elements.js';
 import { analyserFormeAtmosphere, lireOptionOmbres, lireSansOmbre } from './atmosphere.js';
+import { lireOptionAnimation, lireOptionMelange, lireOptionVitesseAnimation } from './squelettes.js';
 
 /** Ce que le parser prête à la 3D. */
 export interface Outils3d {
@@ -273,11 +274,11 @@ function lireOptions3d(flux: FluxTokens, outils: Outils3d, forme: FormeScene, ex
   const permis: Record<string, string[]> = {
     vue: ['champ'],
     poursuite: ['champ'],
-    modele: ['rotation', 'echelle', 'animation', 'masse', 'rebond', 'frottement'],
+    modele: ['rotation', 'echelle', 'animation', 'melange', 'vitesse', 'masse', 'rebond', 'frottement'],
     cube: ['couleur', 'materiau', 'rotation', 'echelle', 'masse', 'rebond', 'frottement'],
     sphere: ['couleur', 'materiau', 'rotation', 'echelle', 'masse', 'rebond', 'frottement'],
     plan: ['couleur', 'materiau', 'rotation', 'echelle', 'rebond', 'frottement'],
-    vehicule: ['modele', 'masse', 'roues', 'echelle', 'animation'],
+    vehicule: ['modele', 'masse', 'roues', 'echelle', 'animation', 'melange', 'vitesse'],
     soleil: ['intensite', 'couleur', 'ombres'],
     lumiere: ['intensite', 'couleur', 'portee'],
     ambiante: ['couleur'],
@@ -309,7 +310,9 @@ function lireOptions3d(flux: FluxTokens, outils: Outils3d, forme: FormeScene, ex
       const nombre = (e: Expression): Expression => (e.type === 'Mesure' && DEGRES.includes(normaliser(e.unite)) ? { type: 'Nombre', valeur: e.valeur, ligne: e.ligne } : e);
       forme.rotation3 = [nombre(a), nombre(b), nombre(c)];
     } else if (nom === 'echelle') forme.echelle = outils.expression(flux);
-    else if (nom === 'animation') forme.animationModele = outils.expression(flux);
+    else if (nom === 'animation') lireOptionAnimation(flux, outils, forme, option.ligne);
+    else if (nom === 'melange') lireOptionMelange(flux, outils, forme, option.ligne);
+    else if (nom === 'vitesse') lireOptionVitesseAnimation(flux, outils, forme, option.ligne);
     else if (nom === 'champ') {
       if (!estLeMot(flux.actuel(), 'vision')) throw new ErreurSyntaxique('on écrit : avec champ de vision 60 degres', option.ligne);
       flux.avancer();

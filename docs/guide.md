@@ -1609,9 +1609,14 @@ page "garage" :
   (au sol), centrées sur leur place, avec `avec couleur …` ou `avec materiau "…"`, `avec rotation 0, 90, 0
   degres` (en y, puis x, puis z) et `avec echelle 2`.
 - Les modèles : `modele "voiture.glb" a x, y, z` (glTF 2.0, un .glb, ou un .gltf avec ses fichiers), lus à la
-  compilation avec leurs matériaux, leurs textures, leurs squelettes et leurs animations ; `avec animation
-  "rouler"` joue une animation en boucle (un nom inconnu est dit à la compilation). Les modèles compressés
-  (Draco, meshopt) sont refusés avec la phrase à suivre dans Blender.
+  compilation avec leurs matériaux, leurs textures, leurs squelettes (déformés sur la carte graphique, jusqu'à 128 os
+  par peau) et leurs animations ; `avec animation "rouler"` joue une animation en boucle (un nom écrit en toutes
+  lettres inconnu est dit à la compilation). Les options d'animation permettent de glisser d'une pose à une autre
+  (`avec animation allure en fondu de 0,25 seconde`), de mélanger deux animations en continu (`avec melange de
+  "marcher" et "courir" par facteur`, facteur entre 0 et 1), ou de jouer une animation une seule fois à l'allure
+  choisie (`avec animation "saluer" sans boucle et vitesse 1,2`). Les modèles compressés (Draco, meshopt) sont
+  refusés avec la phrase à suivre dans Blender. L'[exemple des squelettes](../exemples/jeux/squelette/squelette.humalis)
+  montre les trois tournures.
 - Les matériaux : `materiau "nom" avec couleur … et metal 0,9 et rugosite 0,2 et texture "peinture.png"`, dans
   la page ; le métal et la rugosité vont de 0 à 1 (le modèle du glTF).
 - Les lumières : `lumiere du soleil venant de 1, -1, 0,5 avec intensite 3` (la direction où va la lumière),

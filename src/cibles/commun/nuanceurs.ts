@@ -22,10 +22,13 @@ const TYPES: Record<LangueNuanceur, Record<string, string>> = {
 
 /** Traduit une source écrite dans le sous-ensemble de WGSL dans la langue demandée. */
 export function traduireNuanceur(source: string, langue: LangueNuanceur): string {
-  if (langue === 'wgsl') return source;
+  const avecMul = source.replace(/\bmulMat4\(\s*([^,]+?)\s*,\s*([^)]+?)\s*\)/g, (_, mat: string, vec: string) =>
+    langue === 'hlsl' ? `mul(${mat}, ${vec})` : `(${mat} * ${vec})`,
+  );
+  if (langue === 'wgsl') return avecMul;
   const types = TYPES[langue];
   const type = (t: string) => types[t.trim()] ?? t.trim();
-  return source
+  return avecMul
     // « fn nom(p: f32, q: vec3f) -> vec3f { » devient « vec3 nom(float p, vec3 q) { ».
     .replace(/fn\s+(\w+)\s*\(([^)]*)\)\s*->\s*(\w+)\s*\{/g, (_, nom: string, params: string, retour: string) => {
       const liste = params.split(',').map((p) => p.trim()).filter(Boolean).map((p) => {
@@ -208,11 +211,53 @@ fn cielPhysiqueHumalis(dir: vec3f, soleilDir: vec3f, nuages: f32) -> vec3f {
 /** Le nombre de lumières ponctuelles d'une scène 3d (le soleil et la lumière ambiante en plus). */
 export const LUMIERES_MAX = 8;
 
+/**
+ * Nombre maximal d'os par peau sur la carte graphique (niveau 5B, phrase 49) :
+ * 128 × mat4 (64 octets en std140) = 8 192 octets = 8 Ko, soit la moitié du minimum garanti
+ * de 16 Ko (`GL_MAX_UNIFORM_BLOCK_SIZE`) en OpenGL ES 3.0 et WebGL 2.
+ */
+export const OS_MAX = 128;
+
+/**
+ * Déformation des sommets par les os sur la carte graphique (niveau 5B, phrase 49) : écrit UNE fois ici,
+ * traduit en GLSL ES 3.00 (WebGL 2 / OpenGL ES 3.0), MSL (Metal), HLSL (Direct3D 11) et WGSL.
+ */
+export const PEAU = `
+fn appliquerMat4Humalis(m: mat4x4f, v: vec4f) -> vec4f {
+  return mulMat4(m, v);
+}
+
+fn matricePeauHumalis(m0: mat4x4f, m1: mat4x4f, m2: mat4x4f, m3: mat4x4f, poids: vec4f) -> mat4x4f {
+  let somme: f32 = poids.x + poids.y + poids.z + poids.w;
+  if (somme < 0.0001) {
+    return mat4x4f(
+      vec4f(1.0, 0.0, 0.0, 0.0),
+      vec4f(0.0, 1.0, 0.0, 0.0),
+      vec4f(0.0, 0.0, 1.0, 0.0),
+      vec4f(0.0, 0.0, 0.0, 1.0)
+    );
+  }
+  let w: vec4f = poids / somme;
+  return m0 * w.x + m1 * w.y + m2 * w.z + m3 * w.w;
+}
+
+fn deformerPositionHumalis(mPeau: mat4x4f, position: vec3f) -> vec3f {
+  let p: vec4f = appliquerMat4Humalis(mPeau, vec4f(position, 1.0));
+  return p.xyz;
+}
+
+fn deformerNormaleHumalis(mPeau: mat4x4f, normale: vec3f) -> vec3f {
+  let n: vec4f = appliquerMat4Humalis(mPeau, vec4f(normale, 0.0));
+  let l: f32 = length(n.xyz);
+  return n.xyz / max(l, 0.0001);
+}
+`;
+
 /** Les ombres en cascades du soleil : 3 tranches autour de la caméra, 1024 × 1024 chacune. */
 export const CASCADES_OMBRES = 3;
 export const TAILLE_OMBRE = 1024;
 
-/** Les portes GLSL ES 3.00 (WebGL 2, OpenGL ES 3.0) : passe profondeur des ombres. */
+/** Les portes GLSL ES 3.00 (WebGL 2, OpenGL ES 3.0) : passe profondeur des ombres (statique et peau GPU). */
 export const GLSL_OMBRE_SOMMETS = `#version 300 es
 layout(location = 0) in vec3 aPosition;
 uniform mat4 uModele;
@@ -222,12 +267,33 @@ void main() {
 }
 `;
 
+export const GLSL_OMBRE_SOMMETS_PEAU = `#version 300 es
+layout(location = 0) in vec3 aPosition;
+layout(location = 3) in vec4 aArticulations;
+layout(location = 4) in vec4 aPoids;
+layout(std140) uniform OsHumalis {
+  mat4 uOs[${OS_MAX}];
+};
+uniform mat4 uModele;
+uniform mat4 uLumiereVP;
+${traduireNuanceur(PEAU, 'glsl')}
+void main() {
+  int i0 = clamp(int(aArticulations.x + 0.5), 0, ${OS_MAX - 1});
+  int i1 = clamp(int(aArticulations.y + 0.5), 0, ${OS_MAX - 1});
+  int i2 = clamp(int(aArticulations.z + 0.5), 0, ${OS_MAX - 1});
+  int i3 = clamp(int(aArticulations.w + 0.5), 0, ${OS_MAX - 1});
+  mat4 mPeau = matricePeauHumalis(uOs[i0], uOs[i1], uOs[i2], uOs[i3], aPoids);
+  vec3 posPeau = deformerPositionHumalis(mPeau, aPosition);
+  gl_Position = uLumiereVP * uModele * vec4(posPeau, 1.0);
+}
+`;
+
 export const GLSL_OMBRE_PIXELS = `#version 300 es
 precision highp float;
 void main() {}
 `;
 
-/** Les portes GLSL ES 3.00 (WebGL 2, OpenGL ES 3.0) : le programme des formes, puis celui du ciel. */
+/** Les portes GLSL ES 3.00 (WebGL 2, OpenGL ES 3.0) : le programme des formes (statique et peau GPU), puis celui du ciel. */
 export const GLSL_SOMMETS = `#version 300 es
 layout(location = 0) in vec3 aPosition;
 layout(location = 1) in vec3 aNormale;
@@ -242,6 +308,38 @@ void main() {
   vec4 p = uModele * vec4(aPosition, 1.0);
   vPosition = p.xyz;
   vNormale = uNormales * aNormale;
+  vUv = aUv;
+  gl_Position = uVueProjection * p;
+}
+`;
+
+export const GLSL_SOMMETS_PEAU = `#version 300 es
+layout(location = 0) in vec3 aPosition;
+layout(location = 1) in vec3 aNormale;
+layout(location = 2) in vec2 aUv;
+layout(location = 3) in vec4 aArticulations;
+layout(location = 4) in vec4 aPoids;
+layout(std140) uniform OsHumalis {
+  mat4 uOs[${OS_MAX}];
+};
+uniform mat4 uModele;
+uniform mat4 uVueProjection;
+uniform mat3 uNormales;
+out vec3 vPosition;
+out vec3 vNormale;
+out vec2 vUv;
+${traduireNuanceur(PEAU, 'glsl')}
+void main() {
+  int i0 = clamp(int(aArticulations.x + 0.5), 0, ${OS_MAX - 1});
+  int i1 = clamp(int(aArticulations.y + 0.5), 0, ${OS_MAX - 1});
+  int i2 = clamp(int(aArticulations.z + 0.5), 0, ${OS_MAX - 1});
+  int i3 = clamp(int(aArticulations.w + 0.5), 0, ${OS_MAX - 1});
+  mat4 mPeau = matricePeauHumalis(uOs[i0], uOs[i1], uOs[i2], uOs[i3], aPoids);
+  vec3 posPeau = deformerPositionHumalis(mPeau, aPosition);
+  vec3 normPeau = deformerNormaleHumalis(mPeau, aNormale);
+  vec4 p = uModele * vec4(posPeau, 1.0);
+  vPosition = p.xyz;
+  vNormale = uNormales * normPeau;
   vUv = aUv;
   gl_Position = uVueProjection * p;
 }

@@ -577,6 +577,12 @@ export class GenerateurBloc implements HoteActions {
       ['CielImage', f.genre === 'ciel' && f.fichier !== undefined ? chaineCs(`${nomDeLaCopie(f.fichier)}.hciel`) : undefined],
       ['Debut', n(f.debut)],
       ['Fin', n(f.fin)],
+      ['Fondu', n(f.fonduAnimation)],
+      ['Melange1', f.melangeAnimation ? this.x.enTexte(f.melangeAnimation.premiere) : undefined],
+      ['Melange2', f.melangeAnimation ? this.x.enTexte(f.melangeAnimation.seconde) : undefined],
+      ['MelangeFacteur', f.melangeAnimation ? n(f.melangeAnimation.facteur) : undefined],
+      ['SansBoucle', f.sansBoucle ? 'true' : undefined],
+      ['VitesseAnim', n(f.vitesseAnimation)],
     ];
     return `new Forme3dJeu { ${champs.filter(([, v]) => v !== undefined).map(([k, v]) => `${k} = ${v}`).join(', ')} }`;
   }

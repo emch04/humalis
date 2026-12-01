@@ -19,6 +19,8 @@ import type { InfoMedia } from './medias.js';
 const TAILLES: Record<string, number> = { SCALAR: 1, VEC2: 2, VEC3: 3, VEC4: 4, MAT2: 4, MAT3: 9, MAT4: 16 };
 const OCTETS: Record<number, number> = { 5120: 1, 5121: 1, 5122: 2, 5123: 2, 5125: 4, 5126: 4 };
 const NON_PRIS = ['KHR_draco_mesh_compression', 'EXT_meshopt_compression', 'KHR_mesh_quantization', 'KHR_texture_basisu', 'EXT_texture_webp_LOSSY'];
+/** Nombre maximal d'os par peau pris en charge sur la carte graphique (UBO de 8 Ko ≤ 16 Ko en OpenGL ES 3.0). */
+export const OS_MAX_PEAU = 128;
 
 type Json = Record<string, unknown>;
 type Vec = number[];
@@ -265,6 +267,9 @@ export function convertirModele(fichier: string, lire: (chemin: string) => Uint8
   const racines = (scenes[Number(json.scene ?? 0)]?.nodes as number[] | undefined) ?? noeudsGltf.map((_, i) => i).filter((i) => !noeudsGltf.some((nd) => ((nd.children as number[] | undefined) ?? []).includes(i)));
   const peaux = ((json.skins as Json[] | undefined) ?? []).map((sk) => {
     const articulations = (sk.joints as number[]) ?? [];
+    if (articulations.length > OS_MAX_PEAU) {
+      throw new Error(`une peau de « ${fichier} » a ${articulations.length} os : Humalis en accepte jusqu’à ${OS_MAX_PEAU} par peau.`);
+    }
     const inverses = sk.inverseBindMatrices !== undefined ? acc(Number(sk.inverseBindMatrices)).valeurs : articulations.flatMap(() => IDENTITE);
     return { articulations, inverses: flottants(inverses) };
   });
@@ -357,8 +362,18 @@ export function chargerModeles3d(application: Application, lire: (chemin: string
     if (o.type === 'forme' && (o.genre === 'modele' || o.genre === 'vehicule') && typeof o.fichier === 'string') {
       const m = modeles.get(o.fichier) ?? { ligne: ici, animations: new Map<string, number>() };
       modeles.set(o.fichier, m);
-      const a = o.animationModele as { type?: string; parties?: { texte?: string }[] } | undefined;
-      if (a?.type === 'texte' && a.parties?.every((p) => typeof p.texte === 'string')) m.animations.set(a.parties.map((p) => p.texte).join(''), ici);
+      const enregistrerNom = (valeur: unknown) => {
+        const txt = valeur as { type?: string; parties?: { texte?: string }[] } | undefined;
+        if (txt?.type === 'texte' && txt.parties?.every((p) => typeof p.texte === 'string')) {
+          m.animations.set(txt.parties.map((p) => p.texte).join(''), ici);
+        }
+      };
+      enregistrerNom(o.animationModele);
+      const mel = o.melangeAnimation as { premiere?: unknown; seconde?: unknown } | undefined;
+      if (mel) {
+        enregistrerNom(mel.premiere);
+        enregistrerNom(mel.seconde);
+      }
     }
     for (const valeur of Object.values(o)) if (valeur && typeof valeur === 'object') voir(valeur, ici);
   };
