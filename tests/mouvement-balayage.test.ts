@@ -17,12 +17,17 @@ import { genererProjetStatique } from '../src/cibles/statique/projet.js';
 import { genererProjetDesktop } from '../src/cibles/desktop/projet.js';
 import { mouvementHorsBloc } from '../src/cibles/commun/mouvement.js';
 
+// Un exemple est lu dans exemples/ ; un paquet officiel (paquets/@humalis/…), dans le dossier au-dessus, comme le
+// compilateur le cherche pour un vrai projet.
 const lire = (chemin: string) => {
-  try {
-    return readFileSync(`exemples/${chemin}`, 'utf8');
-  } catch {
-    return undefined;
+  for (const lieu of [`exemples/${chemin}`, chemin]) {
+    try {
+      return readFileSync(lieu, 'utf8');
+    } catch {
+      // le lieu suivant
+    }
   }
+  return undefined;
 };
 
 /** Les composants React d'un exemple (vitrine), lus à côté de lui. */
