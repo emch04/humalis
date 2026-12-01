@@ -81,6 +81,18 @@ export function commencerLectureEmbarque(): void {
   lu = nouveau();
 }
 
+/**
+ * Avant l'analyse d'un projet : les broches, les bus et les appareils de son micrologiciel redeviennent connus. Un texte
+ * comme « {meteo.temperature()} » est relu pendant l'analyse, quand la lecture d'un paquet a pu effacer ce que le
+ * fichier principal avait nommé.
+ */
+export function restaurerBranchements(m: Micrologiciel | undefined): void {
+  if (!m) return;
+  broches = new Map(m.branchements.map((b) => [b.nom, b]));
+  bus = new Map(m.bus.map((b) => [b.nom, b]));
+  appareils = new Map(m.appareils.map((a) => [a.nom, a]));
+}
+
 /** Les pilotes lus dans ce fichier. */
 export function pilotesLus(): Pilote[] {
   return pilotes;

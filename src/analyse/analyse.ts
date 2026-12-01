@@ -120,6 +120,7 @@ import {
   estMatrice,
   estMatriceConnue,
 } from './types.js';
+import { restaurerBranchements } from '../parser/embarque.js';
 import { analyserMicrologiciel, analyserPilotes, typeAppelPilote, typeValeurBroche, verifierActionBroche, verifierActionBus, type InfoCarte, type PiloteConnu } from './embarque.js';
 import { type Dimension, DIMENSION_ANGLE, SANS_UNITE, mesureEcrite, uniteComposee, multiplierDimensions, diviserDimensions, memesDimensions, sansDimension, decrireDimension, symboleDe, motDeLUnite } from './unites.js';
 
@@ -562,6 +563,7 @@ export function analyserSens(programme: Programme, classesCss?: Set<string>): Re
     if (info.definition.retour) info.retourDeclare = resoudre(info.definition.retour);
   }
   // Les pilotes (« pilote bme280 sur i2c … », src/analyse/embarque.ts) : avant les fonctions et le micrologiciel qui s'en servent.
+  restaurerBranchements(programme.micrologiciel);
   if (programme.pilotes?.length || programme.micrologiciel?.appareils.length) {
     resultat.pilotes = analyserPilotes(programme, {
       erreur: (message, ligne) => resultat.diagnostics.push({ gravite: 'erreur', message, ligne }),

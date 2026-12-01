@@ -402,7 +402,7 @@ static void hs_appliquer_bus(const HEntree *e) {
   }
   memcpy(r->octets + r->nombre, e->octets, e->nombre);
   r->nombre += e->nombre;
-  r->octets[r->nombre++] = '\n';
+  if (e->genre == 3) r->octets[r->nombre++] = '\n';
   for (int i = 0; i < hs_nombre_fils; i++) if (hs_fils[i].etat == F_FILE && hs_fils[i].file == r) hs_fils[i].etat = F_PRET;
 }
 
@@ -478,6 +478,22 @@ static void hs_lire_entree_bus(HEntree *e, int bus, const char *p, int numero, c
   while (*p == ' ') p++;
   if (strncmp(p, "recoit ", 7) == 0 || strncmp(p, "reçoit ", 8) == 0) {
     if (hs_m->bus[bus].genre != 2) hs_refuser_scenario(numero, ligne, "« recoit » va à une liaison série");
+    p += p[1] == 'e' ? 7 : 8;
+    while (*p == ' ') p++;
+    /* « air recoit [0x42, 0x4D, …] » : des octets, tels quels (sans fin de ligne). */
+    if (*p == '[') {
+      p++;
+      e->genre = 4;
+      e->octets = malloc(512);
+      for (;;) {
+        while (*p == ' ' || *p == ',') p++;
+        if (*p == ']') break;
+        long o = hs_entier(&p);
+        if (o < 0 || o > 255 || e->nombre == 512) hs_refuser_scenario(numero, ligne, "un octet va de 0 à 255 (0xFF)");
+        e->octets[e->nombre++] = (uint8_t)o;
+      }
+      return;
+    }
     p = strchr(p, '"');
     const char *fin = p ? strrchr(p + 1, '"') : NULL;
     if (!p || !fin || fin == p) hs_refuser_scenario(numero, ligne, "le texte reçu s'écrit entre guillemets : gps recoit \"$GPGGA,…\"");

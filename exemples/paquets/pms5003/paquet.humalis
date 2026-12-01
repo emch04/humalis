@@ -1,0 +1,59 @@
+paquet "pms5003" version "1.0.0"
+
+# Le pilote du PMS5003 (Plantower) : les particules fines PM1, PM2,5 et PM10, en microgrammes par mètre cube, sur une
+# liaison série à 9600 bauds. Le capteur envoie une trame de 32 octets par seconde environ : 0x42 0x4D, la longueur,
+# treize mesures de deux octets (poids fort d'abord), puis la somme des 30 premiers octets.
+#
+#     branchements :
+#         liaison serie air : emission 17, reception 18, a 9600 bauds
+#         particules sur la liaison air en pms5003
+#
+#     tache air toutes les 2 secondes :
+#         particules.mesurer()
+#         afficher "PM2,5 : {particules.pm25()} µg/m³"
+
+pilote pms5003 sur liaison serie :
+    mesure_pm1 : nombre
+    mesure_pm25 : nombre
+    mesure_pm10 : nombre
+    trames : nombre
+    trames_abimees : nombre
+
+    # Attend le début d'une trame (0x42 puis 0x4D), lit la suite, vérifie sa somme et garde les trois mesures
+    # « atmosphériques ». Une trame abîmée est comptée, puis refusée.
+    fonction mesurer :
+        variable precedent = 0
+        variable synchro = faux
+        tant que synchro est faux :
+            lire 1 octets dans o
+            si precedent est egal a 0x42 et element 1 de o est egal a 0x4D :
+                changer synchro par vrai
+            sinon :
+                changer precedent par element 1 de o
+        lire 30 octets dans reste
+        variable somme = 0x42 + 0x4D
+        pour chaque i de 1 a 28 :
+            changer somme par somme + element i de reste
+        variable attendue = entier de reste 29 a 30, poids fort d'abord
+        si somme est different de attendue :
+            changer trames_abimees par trames_abimees + 1
+            refuser "trame du PMS5003 abîmée : somme {somme} au lieu de {attendue}"
+        changer mesure_pm1 par entier de reste 9 a 10, poids fort d'abord
+        changer mesure_pm25 par entier de reste 11 a 12, poids fort d'abord
+        changer mesure_pm10 par entier de reste 13 a 14, poids fort d'abord
+        changer trames par trames + 1
+
+    fonction pm1 rend nombre :
+        rendre mesure_pm1
+
+    fonction pm25 rend nombre :
+        rendre mesure_pm25
+
+    fonction pm10 rend nombre :
+        rendre mesure_pm10
+
+    fonction trames_lues rend nombre :
+        rendre trames
+
+    fonction trames_refusees rend nombre :
+        rendre trames_abimees
