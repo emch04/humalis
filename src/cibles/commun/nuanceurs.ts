@@ -60,15 +60,19 @@ fn smithHumalis(nv: f32, nl: f32, rugosite: f32) -> f32 {
 }
 
 fn fresnelHumalis(vh: f32, f0: vec3f) -> vec3f {
-  return f0 + (vec3f(1.0, 1.0, 1.0) - f0) * pow(1.0 - vh, 5.0);
+  let m: f32 = clamp(1.0 - vh, 0.0, 1.0);
+  let m2: f32 = m * m;
+  return f0 + (vec3f(1.0, 1.0, 1.0) - f0) * (m2 * m2 * m);
 }
 
 fn lumiereHumalis(n: vec3f, v: vec3f, l: vec3f, couleur: vec3f, base: vec3f, metal: f32, rugosite: f32) -> vec3f {
-  let h: vec3f = normalize(v + l);
+  let vl: vec3f = v + l;
+  let hl: f32 = length(vl);
+  let h: vec3f = vl / max(hl, 0.0001);
   let nl: f32 = max(dot(n, l), 0.0);
   let nv: f32 = max(dot(n, v), 0.0001);
   let nh: f32 = max(dot(n, h), 0.0);
-  let vh: f32 = max(dot(v, h), 0.0);
+  let vh: f32 = clamp(dot(v, h), 0.0, 1.0);
   let r: f32 = max(rugosite, 0.04);
   let f0: vec3f = mix(vec3f(0.04, 0.04, 0.04), base, vec3f(metal, metal, metal));
   let f: vec3f = fresnelHumalis(vh, f0);
@@ -78,12 +82,15 @@ fn lumiereHumalis(n: vec3f, v: vec3f, l: vec3f, couleur: vec3f, base: vec3f, met
 }
 
 fn attenuationHumalis(distance: f32, portee: f32) -> f32 {
-  let q: f32 = clamp(1.0 - pow(distance / portee, 4.0), 0.0, 1.0);
+  let r: f32 = distance / max(portee, 0.0001);
+  let r2: f32 = r * r;
+  let q: f32 = clamp(1.0 - r2 * r2, 0.0, 1.0);
   return q * q / (distance * distance + 1.0);
 }
 
 fn finirHumalis(c: vec3f) -> vec3f {
-  let t: vec3f = c / (c + vec3f(1.0, 1.0, 1.0));
+  let positif: vec3f = max(c, vec3f(0.0, 0.0, 0.0));
+  let t: vec3f = positif / (positif + vec3f(1.0, 1.0, 1.0));
   return pow(t, vec3f(0.4545454, 0.4545454, 0.4545454));
 }
 `;

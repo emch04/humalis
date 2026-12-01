@@ -38,6 +38,13 @@ describe('jeux, niveau 3 — la lecture et l’analyse', () => {
     expect(erreurs(p('>>modele "a.fbx" a 0, 0, 0'))[0]).toContain('n’est pas un modèle glTF');
     expect(erreurs(p('>>camera qui suit plat a 4 metres derriere'))[0]).toContain('une fiche 3d');
   });
+
+  it('les messages de bornes 3d accordent le genre (féminin et masculin)', () => {
+    const p = (...l: string[]) => programme('page "p" :', '>titre "P"', '>scene 3d "s" de 10 par 10 avec description "s" :', ...l);
+    expect(erreurs(p('>>cube a 0, 0, 0 de 0 par 1 par 1'))[0]).toContain('la largeur est plus grande que 0 : 0 n’en est pas une.');
+    expect(erreurs(p('>>sphere a 0, 0, 0 de rayon 0'))[0]).toContain('le rayon est plus grand que 0 : 0 n’en est pas un.');
+    expect(erreurs(p('>>lumiere du soleil venant de 1, -1, 0 avec intensite -1'))[0]).toContain('l’intensité d’une lumière est positive ou nulle : -1 n’en est pas une.');
+  });
 });
 
 describe('jeux, niveau 3 — la représentation', () => {
@@ -200,7 +207,23 @@ describe('jeux, niveau 3 — les programmes de dessin', () => {
     expect(msl).toContain('float3 fresnelHumalis(float vh, float3 f0) {');
     expect(msl).toContain('3.14159265f');
     expect(msl).not.toMatch(/\b\d+\.\d+(?!f)\b/);
+    const hlsl = traduireNuanceur(ECLAIRAGE, 'hlsl');
+    expect(hlsl).toContain('lerp(');
+    expect(hlsl).not.toMatch(/\b(let|fn|vec3f|f32|mix)\b/);
     expect(GLSL_PIXELS).toContain('uniform vec4 uLumieres[8];');
+  });
+
+  it('l’éclairage évite les NaN quand la vue et la lumière sont opposées ou quand vh dépasse 1', () => {
+    // Pas de normalize(v + l) nu (qui donne NaN si v + l == 0), ni de pow(1.0 - vh, 5.0) non borné.
+    expect(ECLAIRAGE).not.toContain('normalize(v + l)');
+    expect(ECLAIRAGE).toContain('clamp(dot(v, h), 0.0, 1.0)');
+    expect(ECLAIRAGE).not.toContain('pow(1.0 - vh, 5.0)');
+    for (const langue of ['wgsl', 'glsl', 'msl', 'hlsl'] as const) {
+      const code = traduireNuanceur(ECLAIRAGE, langue);
+      expect(code, langue).toContain('length(');
+      if (langue !== 'wgsl') expect(code, langue).not.toMatch(/\b(let|fn|vec3f|f32)\b/);
+      if (langue === 'msl') expect(code, langue).not.toMatch(/\b\d+\.\d+(?!f)\b/);
+    }
   });
 });
 
