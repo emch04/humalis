@@ -1,0 +1,14 @@
+{
+  "name": "@humalis/validation",
+  "version": "1.0.0",
+  "description": "Validations et mise en forme de textes et de nombres pour Humalis.",
+  "keywords": [
+    "humalis",
+    "humalis-paquet",
+    "validation"
+  ],
+  "files": [
+    "*.humalis",
+    "LISEZMOI.md"
+  ]
+}

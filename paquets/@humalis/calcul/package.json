@@ -1,0 +1,15 @@
+{
+  "name": "@humalis/calcul",
+  "version": "1.0.0",
+  "description": "Statistiques, interpolation, bornes et distances pour Humalis.",
+  "keywords": [
+    "humalis",
+    "humalis-paquet",
+    "calcul",
+    "statistiques"
+  ],
+  "files": [
+    "*.humalis",
+    "LISEZMOI.md"
+  ]
+}

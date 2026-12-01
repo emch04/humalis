@@ -1,0 +1,15 @@
+{
+  "name": "@humalis/interface",
+  "version": "1.0.0",
+  "description": "Composants d'interface réutilisables (cartes, indicateurs, états vides, bandeaux) pour Humalis.",
+  "keywords": [
+    "humalis",
+    "humalis-paquet",
+    "interface",
+    "composants"
+  ],
+  "files": [
+    "*.humalis",
+    "LISEZMOI.md"
+  ]
+}

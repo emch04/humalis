@@ -1,0 +1,16 @@
+{
+  "name": "@humalis/robotique",
+  "version": "1.0.0",
+  "description": "Régulateur PID, filtres de capteurs, cinématique différentielle, odométrie 2D et sécurité obstacle pour Humalis.",
+  "keywords": [
+    "humalis",
+    "humalis-paquet",
+    "robotique",
+    "pid",
+    "odometrie"
+  ],
+  "files": [
+    "*.humalis",
+    "LISEZMOI.md"
+  ]
+}
