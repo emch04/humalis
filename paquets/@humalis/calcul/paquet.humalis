@@ -1,6 +1,7 @@
 paquet "@humalis/calcul" version "1.0.0"
 
 # Statistiques, interpolation, bornes et distances, en Humalis pur.
+# La médiane et l'écart type sont dans le langage : « mediane de l », « ecart type de l ».
 # Compatible avec toutes les cibles (web, statique, serveur, Apple, Android, Windows, programme, C).
 
 type statistique :
@@ -37,15 +38,6 @@ fonction arrondir_au_pas avec valeur (nombre) et pas (nombre) rend nombre :
     exige que pas est superieur a 0
     rendre (arrondi de (valeur / pas)) * pas
 
-fonction mediane avec valeurs (liste de nombres) rend nombre :
-    variable n = nombre de valeurs
-    exige que n est superieur a 0
-    variable triees = trier valeurs
-    variable milieu = quotient de n par 2
-    si reste de n par 2 est egal a 1 :
-        rendre element (milieu + 1) de triees
-    rendre (element milieu de triees + element (milieu + 1) de triees) / 2
-
 fonction centile avec valeurs (liste de nombres) et rang (nombre entre 0 et 100) rend nombre :
     variable n = nombre de valeurs
     exige que n est superieur a 0
@@ -70,9 +62,6 @@ fonction variance avec valeurs (liste de nombres) rend nombre :
         changer somme_carres par somme_carres + d * d
     rendre somme_carres / n
 
-fonction ecart_type avec valeurs (liste de nombres) rend nombre :
-    rendre racine de variance(valeurs)
-
 fonction etendue avec valeurs (liste de nombres) rend nombre :
     exige que nombre de valeurs est superieur a 0
     rendre (maximum de valeurs) - (minimum de valeurs)
@@ -80,7 +69,7 @@ fonction etendue avec valeurs (liste de nombres) rend nombre :
 fonction resume_statistique avec valeurs (liste de nombres) rend statistique :
     variable n = nombre de valeurs
     exige que n est superieur a 0
-    rendre statistique avec compte n et somme (somme de valeurs) et moyenne (moyenne de valeurs) et mediane mediane(valeurs) et minimum (minimum de valeurs) et maximum (maximum de valeurs) et ecart_type ecart_type(valeurs)
+    rendre statistique avec compte n et somme (somme de valeurs) et moyenne (moyenne de valeurs) et mediane (mediane de valeurs) et minimum (minimum de valeurs) et maximum (maximum de valeurs) et ecart_type (ecart type de valeurs)
 
 fonction distance_2d avec x1 (nombre) et y1 (nombre) et x2 (nombre) et y2 (nombre) rend nombre :
     variable dx = x2 - x1
@@ -107,11 +96,10 @@ test "bornes, interpolation et distances" :
     verifier que distance_3d(1, 2, 2, 4, 6, 2) vaut 5
 
 test "statistiques" :
-    verifier que mediane([10, 2, 8]) vaut 8
-    verifier que mediane([10, 2, 8, 4]) vaut 6
+    verifier que (resume_statistique([10, 2, 8, 4])).mediane vaut 6
     verifier que centile([10, 20, 30, 40, 50], 50) vaut 30
     verifier que centile([10, 20, 30, 40, 50], 25) vaut 20
     verifier que variance([2, 4, 4, 4, 5, 5, 7, 9]) vaut 4
-    verifier que ecart_type([2, 4, 4, 4, 5, 5, 7, 9]) vaut 2
+    verifier que (resume_statistique([2, 4, 4, 4, 5, 5, 7, 9])).ecart_type vaut 2
     verifier que etendue([5, 12, 3, 19]) vaut 16
-    verifier que mediane([]) refuse "superieur"
+    verifier que resume_statistique([]) refuse "superieur"
