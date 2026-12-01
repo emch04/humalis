@@ -26,6 +26,7 @@ import { lecturesPermises, lireLesDonnees, type ReglageLecture } from './cibles/
 import { genererProjetStatique, verifierPourLeStatique, MARQUE_STATIQUE } from './cibles/statique/projet.js';
 import { utiliseLesJeux, REFUS_JEUX_REACT } from './cibles/commun/jeux-web.js';
 import { chargerCartesTuiles } from './ri/tuiles.js';
+import { chargerModeles3d } from './ri/modeles.js';
 import { genererProjetDesktop, adresseDesMisesAJour, bureauSurLeMoteur, MARQUE_DESKTOP, SERVEUR_PAR_DEFAUT } from './cibles/desktop/projet.js';
 import { genererProjetApple, MARQUE_APPLE } from './cibles/apple/projet.js';
 import { genererProjetAndroid, identifiantDe, MARQUE_ANDROID } from './cibles/android/projet.js';
@@ -539,6 +540,15 @@ function lireMedias(application: Application, chemin: string): Map<string, InfoM
     for (const e of tuiles.erreurs) direCommande(`Erreur, ${position(e.ligne)} : ${e.message}`, 'erreur', e.message, e.ligne);
     return undefined;
   }
+  // Les modèles 3d : convertis à la compilation (src/ri/modeles.ts), recopiés avec les autres médias.
+  const modeles = chargerModeles3d(application, (c) => {
+    try { return readFileSync(join(dirname(chemin), c)); } catch { return undefined; }
+  });
+  if (modeles.erreurs.length > 0) {
+    for (const e of modeles.erreurs) direCommande(`Erreur, ${position(e.ligne)} : ${e.message}`, 'erreur', e.message, e.ligne);
+    return undefined;
+  }
+  for (const [c, info] of modeles.medias) medias.set(c, info);
   for (const media of mediasLocaux(application)) {
     let octets: Buffer;
     try {

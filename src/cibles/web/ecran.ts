@@ -536,7 +536,7 @@ class GenerateurEcran {
   };
 
   constructor(
-    private readonly ecran: Ecran,
+    protected readonly ecran: Ecran,
     private readonly chemins: Map<string, string>,
     private readonly application: ContexteApplication,
     /** Présents quand l'écran est un composant écrit en Humalis. */

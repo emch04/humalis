@@ -501,11 +501,16 @@ export class EcrivainActions {
           e.ligne(`JeuHumalis.vibrer(${a.duree ? this.hote.valeurs.nombre(a.duree) : '0.2'}, ${a.manette ?? 1})`);
           return;
         }
+        if (a.operation === 'tourner') {
+          e.ligne(`Camera3dHumalis.tourner(${a.angle ? this.hote.valeurs.nombre(a.angle) : '0'})`);
+          return;
+        }
         const fichier = a.fichier ?? '';
         const local = !/^([a-z][a-z0-9+.-]*:|\/)/i.test(fichier.trim());
         const source = local && this.hote.ressource ? `.locale(${chaineSwift(this.hote.ressource(fichier))})` : `.adresse(${chaineSwift(fichier)})`;
         const volume = a.volume ? `, volume: ${this.hote.valeurs.nombre(a.volume)}` : '';
-        e.ligne(a.operation === 'son' ? `JeuHumalis.jouerSon(${source}${volume})` : `JeuHumalis.jouerMusique(${source}, boucle: ${a.boucle ? 'true' : 'false'}${volume})`);
+        const depuis = a.depuis ? `, depuis: ${this.hote.valeurs.boiteJeu(this.hote.valeurs.expr(a.depuis))}` : '';
+        e.ligne(a.operation === 'son' ? `JeuHumalis.jouerSon(${source}${volume}${depuis})` : `JeuHumalis.jouerMusique(${source}, boucle: ${a.boucle ? 'true' : 'false'}${volume})`);
         return;
       }
       default: {

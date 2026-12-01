@@ -32,6 +32,7 @@ import { camel, chaine, pascal } from '../web/noms.js';
 import type { Diagnostic } from '../../analyse/erreurs.js';
 import { MOTEUR_JS } from './execution.js';
 import { JEUX_CSS, JEUX_JS, cartesJs } from '../commun/jeux-web.js';
+import { JEUX3D_JS } from '../commun/jeux3d-web.js';
 import { CARTE_JS, NOMS_CARTE } from '../commun/gpu-web.js';
 import { LIGNES_NAVIGATEUR_JS, lignesViteJs } from '../commun/lignes-web.js';
 import { GenerateurMoteur, NOMS_RESERVES, type ContexteMoteur } from './page.js';
@@ -382,6 +383,14 @@ document.title = ${traduit('Page introuvable')};
     fichiers.set('src/humalis/jeux.js', JEUX_JS);
     fichiers.set('src/humalis/cartes.js', cartesJs(application.cartesTuiles));
   }
+  // La 3D : notre moteur de rendu sur WebGL 2 (commun/jeux3d-web.ts) ; il importe jeux.js.
+  if (textes.some((c) => /from '\.\.\/humalis\/jeux3d\.js'|from '\.\/jeux3d\.js'/.test(c))) {
+    fichiers.set('src/humalis/jeux3d.js', JEUX3D_JS);
+    if (!fichiers.has('src/humalis/jeux.js')) {
+      fichiers.set('src/humalis/jeux.js', JEUX_JS);
+      fichiers.set('src/humalis/cartes.js', cartesJs(application.cartesTuiles));
+    }
+  }
   // La carte graphique : WebGPU, sinon le processeur en précision simple (commun/gpu-web.ts).
   if (textes.some((c) => /from '\.\.\/humalis\/carte\.js'|from '\.\/carte\.js'/.test(c))) fichiers.set('src/humalis/carte.js', `${CARTE_JS}\nexport { ${NOMS_CARTE.join(', ')} };\n`);
   if (textes.some((c) => /\bhumalisGraphique\./.test(c))) {
@@ -414,6 +423,7 @@ document.title = ${traduit('Page introuvable')};
   for (const [c, contenu] of copiesDesMedias(options.medias, 'public/images/')) fichiers.set(c, contenu);
   for (const [c, contenu] of copiesDesMedias(options.medias, 'public/audio/', 'audio')) fichiers.set(c, contenu);
   for (const [c, contenu] of copiesDesMedias(options.medias, 'public/video/', 'video')) fichiers.set(c, contenu);
+  for (const [c, contenu] of copiesDesMedias(options.medias, 'public/modeles/', 'modele')) fichiers.set(c, contenu);
   // « utiliser dossier "./images" » : tout le dossier, au même chemin depuis la racine du site.
   for (const [c, contenu] of copiesDesDossiers(options.medias, 'public/')) fichiers.set(c, contenu);
 

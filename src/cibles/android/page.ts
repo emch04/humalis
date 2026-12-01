@@ -708,6 +708,11 @@ export class GenerateurPage implements HoteActions {
 
   /** Une scène : SceneHumalis, et ses formes relues dans une fonction à chaque dessin. */
   private ecrireScene(e: EcrivainKotlin, noeud: SceneRI): void {
+    if (noeud.troisD) {
+      // La 3d (niveau 3 des jeux) : OpenGL ES 3.0 viendra après le web et Apple.
+      this.refuser('une scène 3d (niveau 3 des jeux) n’existe pas encore sur Android : compilez pour le web, le bureau ou Apple, ou retirez-la.');
+      return;
+    }
     const touche = this.jeu.touches.get(noeud.id);
     const reglages = [
       `id = ${chaineKotlin(noeud.id)}`,
@@ -760,8 +765,8 @@ export class GenerateurPage implements HoteActions {
     const n = (v: Valeur) => `nombre(${this.valeurs.x(v)})`;
     if (f.genre === 'camera') return `FormeJeu(genre = 'k', l = ${n(f.mondeLargeur!)}, h = ${n(f.mondeHauteur!)}, suivi = ${this.valeurs.x(f.suivi!)}${f.zoom ? `, z = ${n(f.zoom)}` : ''})`;
     if (f.genre === 'tuiles') return `FormeJeu(genre = 'u', x = ${n(f.x)}, y = ${n(f.y)}, carte = ${chaineKotlin(f.fichier ?? '')})`;
-    const genres: Record<FormeRI['genre'], string> = { rectangle: 'r', cercle: 'c', ligne: 'l', image: 'i', texte: 't', camera: 'k', tuiles: 'u', animation: 'a', particules: 'p' };
-    const champs: string[] = [`genre = '${genres[f.genre]}'`, `x = ${n(f.x)}`, `y = ${n(f.y)}`];
+    const genres: Partial<Record<FormeRI['genre'], string>> = { rectangle: 'r', cercle: 'c', ligne: 'l', image: 'i', texte: 't', camera: 'k', tuiles: 'u', animation: 'a', particules: 'p' };
+    const champs: string[] = [`genre = '${genres[f.genre] ?? 'r'}'`, `x = ${n(f.x)}`, `y = ${n(f.y)}`];
     if (f.largeur) champs.push(`l = ${n(f.largeur)}`);
     if (f.hauteur) champs.push(`h = ${n(f.hauteur)}`);
     if (f.rayon) champs.push(`r = ${n(f.rayon)}`);

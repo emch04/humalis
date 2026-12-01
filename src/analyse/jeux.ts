@@ -6,7 +6,8 @@
  * des jeux ; les messages et les règles vivent ici, pour que le reste du langage n'y rencontre pas ces lignes.
  */
 import type { Evenement, Expression, Instruction, Test } from '../parser/ast.js';
-import type { FormeScene, MouvementJeu, Scene, SonJeu, ValeurJeu } from '../parser/ast-jeux.js';
+import type { FormeScene, Materiau, MouvementJeu, Scene, SonJeu, TournerCamera, ValeurJeu } from '../parser/ast-jeux.js';
+import { GENRES_3D, forme3d, materiau as verifierMateriau } from './jeux3d.js';
 import { normaliser } from '../lexer/motsCles.js';
 import type { Hote } from './interactions.js';
 import { lireTouches } from './interactions.js';
@@ -55,10 +56,13 @@ export function sceneDuTest(test: Test): string | undefined {
   return g.type === 'ValeurJeu' && g.operation === 'sceneTouchee' ? g.scene : undefined;
 }
 
-/** Ce qu'une forme garde d'une valeur qu'on peut heurter : un rectangle (x, y, largeur, hauteur) ou un cercle (x, y, rayon). */
-type Boite = 'rectangle' | 'cercle' | 'inconnue' | { manque: string };
+/**
+ * Ce qu'une forme garde d'une valeur qu'on peut heurter : un rectangle (x, y, largeur, hauteur) ou un cercle
+ * (x, y, rayon) ; en 3d (niveau 3, la fiche a z), une boîte (largeur, hauteur, profondeur) ou une sphère (rayon).
+ */
+export type Boite = 'rectangle' | 'cercle' | 'boite' | 'sphere' | 'inconnue' | { manque: string };
 
-function boiteDe(type: TypeValeur): Boite {
+export function boiteDe(type: TypeValeur): Boite {
   if (!estConnu(type) || type.genre === 'sorte' || type.genre === 'donnee') return 'inconnue';
   if (type.genre !== 'fiche') return { manque: `${decrireType(type)}, pas une fiche` };
   if (type.formes?.length) return 'inconnue';
@@ -67,12 +71,19 @@ function boiteDe(type: TypeValeur): Boite {
     return champ !== undefined && (!estConnu(champ.type) || champ.type.genre === 'nombre');
   };
   if (!nombre('x') || !nombre('y')) return { manque: 'une fiche sans x et y en nombres' };
+  if (nombre('z')) {
+    if (nombre('rayon')) return 'sphere';
+    if (nombre('largeur') && nombre('hauteur') && nombre('profondeur')) return 'boite';
+    return { manque: 'une fiche 3d (avec z) sans largeur, hauteur et profondeur, ni rayon' };
+  }
   if (nombre('rayon')) return 'cercle';
   if (nombre('largeur') && nombre('hauteur')) return 'rectangle';
   return { manque: 'une fiche sans largeur et hauteur, ni rayon' };
 }
+const en3d = (b: Boite) => b === 'boite' || b === 'sphere';
 
 const PHRASES_SCENE = 'rectangle, cercle, ligne, image, texte, camera, tuiles, animation, particules, avec pour chaque, si et variable';
+const PHRASES_SCENE_3D = 'camera, modele, cube, sphere, plan, lumiere, un dessin écrit à la main, avec pour chaque, si et variable';
 
 /** « heros », « partie.heros » : la variable et le chemin des champs ; undefined pour une autre valeur. */
 function cheminDe(e: Expression): { nom: string; champs: string[] } | undefined {
@@ -105,9 +116,14 @@ export interface PlaceJeu {
   dansFonction: boolean;
 }
 
+/** Les matériaux de la page de chaque scène 3d (niveau 3) : la représentation intermédiaire les lui donne. */
+export const MATERIAUX_DES_SCENES = new WeakMap<Scene, Materiau[]>();
+
 export class JeuxDeLaPage {
   /** Les scènes de la page, par nom. */
-  readonly scenes = new Map<string, { id: string; ligne: number }>();
+  readonly scenes = new Map<string, { id: string; ligne: number; troisD: boolean }>();
+  /** Les matériaux de la page (niveau 3), par nom. */
+  readonly materiaux = new Map<string, Materiau>();
   /** La ligne du « a chaque image » de la page. */
   private image?: number;
   /** Plus que 0 pendant l'analyse des formes d'une scène. */
@@ -115,11 +131,43 @@ export class JeuxDeLaPage {
 
   constructor(private readonly hote: Hote, corps: Instruction[]) {
     parcourir(corps, (i) => {
+      if (i.type === 'Materiau') {
+        const deja = this.materiaux.get(i.nom);
+        if (deja) this.hote.erreur(`la page a déjà un matériau « ${i.nom} » (ligne ${deja.ligne}) : donnez-lui un autre nom.`, i.ligne);
+        else this.materiaux.set(i.nom, i);
+      }
       if (i.type !== 'Scene') return;
       const deja = this.scenes.get(i.nom);
       if (deja) this.hote.erreur(`la page a déjà une scène « ${i.nom} » (ligne ${deja.ligne}) : donnez-lui un autre nom.`, i.ligne);
-      else this.scenes.set(i.nom, { id: idScene(i.nom), ligne: i.ligne });
+      else this.scenes.set(i.nom, { id: idScene(i.nom), ligne: i.ligne, troisD: i.troisD === true });
     });
+    parcourir(corps, (i) => {
+      if (i.type === 'Scene' && i.troisD) MATERIAUX_DES_SCENES.set(i, [...this.materiaux.values()]);
+    });
+  }
+
+  /** Vrai si la page a une scène 3d. */
+  get aUneScene3d(): boolean {
+    return [...this.scenes.values()].some((s) => s.troisD);
+  }
+
+  /** « materiau "carrosserie" avec … » : dans la page, hors des scènes ; couleur, metal et rugosite dans leurs bornes. */
+  materiau(m: Materiau, place: PlaceJeu): void {
+    if (place.dansFonction || place.contexte === 'evenement' || this.profondeur > 0) {
+      this.hote.erreur('un matériau se déclare dans la page, hors des scènes et des événements : materiau "carrosserie" avec couleur rouge', m.ligne);
+      return;
+    }
+    verifierMateriau(this.hote, m, (e) => this.couleur(e));
+  }
+
+  /** « tourner la camera de … » : dans un événement d'une page qui a une scène 3d. */
+  tourner(t: TournerCamera, place: PlaceJeu): void {
+    if (place.dansFonction || place.contexte === 'vue') {
+      this.hote.erreur('« tourner la camera » s’écrit dans un événement ou dans « a chaque image ».', t.ligne);
+      return;
+    }
+    if (!this.aUneScene3d) this.hote.erreur('« tourner la camera » tourne la caméra d’une scène 3d, et la page n’en a pas : scene 3d "garage" de 800 par 600 avec description "…" :', t.ligne);
+    this.attendre(t.angle, 'nombre', 'l’angle de « tourner la camera » est un nombre de degrés');
   }
 
   get dansUneScene(): boolean {
@@ -143,14 +191,29 @@ export class JeuxDeLaPage {
     } else {
       this.attendre(scene.description, 'texte', 'la description d’une scène est un texte');
     }
-    if (scene.fond) this.couleur(scene.fond);
+    // « fond "ciel" » : un ciel dégradé, dans une scène 3d.
+    const ciel = scene.troisD && scene.fond?.type === 'Chaine' && scene.fond.parties.length === 1 && scene.fond.parties[0]!.type === 'texte' && scene.fond.parties[0]!.valeur === 'ciel';
+    if (scene.fond && !ciel) this.couleur(scene.fond);
     if (scene.corps.length === 0) this.hote.avertissement(`la scène « ${scene.nom} » ne dessine rien : écrivez ses formes en dessous, décalées (rectangle a 0, 0 de 10 par 10).`, scene.ligne);
     parcourir(scene.corps, (i) => {
       if (!['FormeScene', 'Boucle', 'Condition', 'Variable', 'Selon'].includes(i.type)) {
-        const quoi = i.type === 'Element' ? `un élément « ${i.element} »` : i.type === 'Evenement' ? 'un événement' : i.type === 'Bloc' ? `un bloc « ${i.genre} »` : 'cette ligne';
-        erreur(`dans une scène, on dessine : ${PHRASES_SCENE}. ${quoi[0].toUpperCase()}${quoi.slice(1)} se place hors de la scène, dans la page.`, i.ligne);
+        const quoi = i.type === 'Element' ? `un élément « ${i.element} »` : i.type === 'Evenement' ? 'un événement' : i.type === 'Bloc' ? `un bloc « ${i.genre} »` : i.type === 'Materiau' ? 'un matériau' : 'cette ligne';
+        erreur(`dans une scène${scene.troisD ? ' 3d' : ''}, on dessine : ${scene.troisD ? PHRASES_SCENE_3D : PHRASES_SCENE}. ${quoi[0]!.toUpperCase()}${quoi.slice(1)} se place hors de la scène, dans la page.`, i.ligne);
+      } else if (i.type === 'FormeScene' && GENRES_3D.has(i.genre) !== (scene.troisD === true)) {
+        erreur(scene.troisD ? `« ${i.genre} » se dessine dans une scène 2d ; dans une scène 3d, on dessine : ${PHRASES_SCENE_3D}.` : `« ${i.genre} » se dessine dans une scène 3d : scene 3d "${scene.nom}" de ${scene.largeur} par ${scene.hauteur} avec description "…" :`, i.ligne);
       }
     });
+    if (scene.troisD) {
+      const formes: FormeScene[] = [];
+      parcourir(scene.corps, (i) => {
+        if (i.type === 'FormeScene') formes.push(i);
+      });
+      const compter = (genres: string[]) => formes.filter((f) => genres.includes(f.genre));
+      if (compter(['vue', 'poursuite']).length > 1) erreur('une scène 3d a une seule caméra.', compter(['vue', 'poursuite'])[1]!.ligne);
+      if (compter(['soleil']).length > 1) erreur('une scène 3d a un seul soleil.', compter(['soleil'])[1]!.ligne);
+      if (compter(['ambiante']).length > 1) erreur('une scène 3d a une seule lumière ambiante.', compter(['ambiante'])[1]!.ligne);
+      if (compter(['lumiere']).length > 8) erreur('une scène 3d a 8 lumières au plus (le soleil et la lumière ambiante en plus).', compter(['lumiere'])[8]!.ligne);
+    }
     this.profondeur++;
     const avant = this.sceneEnCours;
     this.sceneEnCours = scene;
@@ -164,6 +227,16 @@ export class JeuxDeLaPage {
 
   /** Une forme : ses valeurs ont le bon type, ses réglages écrits sont dans leurs bornes. */
   forme(forme: FormeScene): void {
+    if (GENRES_3D.has(forme.genre)) {
+      forme3d(this.hote, forme, {
+        couleur: (e) => this.couleur(e),
+        nombre: (e, message) => this.attendre(e, 'nombre', message),
+        texte: (e, message) => this.attendre(e, 'texte', message),
+        materiaux: this.materiaux,
+        boite3d: (e, exemple, quoi) => this.boite3d(e, exemple, quoi),
+      });
+      return;
+    }
     const nombres: [string, Expression | undefined][] = [
       ['x', forme.x],
       ['y', forme.y],
@@ -289,6 +362,10 @@ export class JeuxDeLaPage {
   son(son: SonJeu, place: PlaceJeu): void {
     const phrase = son.operation === 'arreterMusique' ? 'arreter la musique' : son.operation === 'vibrer' ? 'faire vibrer la manette' : `jouer ${son.operation === 'son' ? 'le son' : 'la musique'}`;
     if (son.duree) this.duree(son.duree, 'la durée de la vibration', son.ligne);
+    if (son.depuis) {
+      if (!this.aUneScene3d) this.hote.erreur('« jouer le son … depuis … » place le son dans une scène 3d, et la page n’en a pas : scene 3d "garage" de 800 par 600 avec description "…" :', son.ligne);
+      else this.boite3d(son.depuis, 'jouer le son "moteur.wav" depuis voiture', 'le son vient d’');
+    }
     if (place.dansFonction) {
       this.hote.erreur(`une fonction calcule une valeur : « ${phrase} » s’écrit dans un événement ou dans « a chaque image ».`, son.ligne);
       return;
@@ -370,13 +447,25 @@ export class JeuxDeLaPage {
         else if (!this.scenes.has(valeur.scene ?? '')) erreur(this.scenes.size ? `aucune scène ne s’appelle « ${valeur.scene} » dans cette page. Scènes : ${[...this.scenes.keys()].join(', ')}.` : `« pour chaque doigt sur "${valeur.scene}" » vise une scène, et la page n’en a pas.`, valeur.ligne);
         horsDeLaVue(`pour chaque doigt sur "${valeur.scene}"`);
         return listeDe(TYPE_POINT);
+      case 'souris':
+        horsDeLaVue(`axe ${valeur.axe} de la souris`);
+        return NOMBRE;
+      case 'objetTouche':
+        if (place.dansFonction) erreur('« l’utilisateur touche … » vise une fiche d’une scène 3d de la page : écrivez-le dans la page, pas dans une fonction.', valeur.ligne);
+        else if (!this.aUneScene3d) erreur('« si l’utilisateur touche voiture » vise une fiche d’une scène 3d, et la page n’en a pas. Pour une scène 2d : si l’utilisateur touche "terrain".', valeur.ligne);
+        else this.boite3d(valeur.gauche!, 'si l’utilisateur touche voiture', 'le doigt touche');
+        horsDeLaVue('l’utilisateur touche …');
+        return BOOLEEN;
       case 'deplacer':
         return TYPE_DEPLACEMENT;
       case 'rebondir':
         return TYPE_REBOND;
       case 'collision': {
-        this.boite(valeur.gauche!, 'balle touche raquette');
-        this.boite(valeur.droite!, 'balle touche raquette');
+        const a = this.boite(valeur.gauche!, 'balle touche raquette');
+        const b = this.boite(valeur.droite!, 'balle touche raquette');
+        if (a !== undefined && b !== undefined && a !== 'inconnue' && b !== 'inconnue' && en3d(a) !== en3d(b)) {
+          erreur('« touche » compare deux fiches de même sorte : deux formes 2d (x, y), ou deux formes 3d (x, y, z).', valeur.ligne);
+        }
         return BOOLEEN;
       }
       case 'collisions': {
@@ -396,22 +485,33 @@ export class JeuxDeLaPage {
     }
   }
 
-  /** Une valeur qu'on peut heurter (ou suivre) : un rectangle ou un cercle. */
-  private boite(expression: Expression, exemple: string, quoi = 'compare deux formes'): void {
+  /** Une valeur qu'on peut heurter (ou suivre) : un rectangle ou un cercle (une boîte ou une sphère en 3d). Rend sa sorte. */
+  private boite(expression: Expression, exemple: string, quoi = 'compare deux formes'): Boite | undefined {
     const type = this.hote.typeDe(expression);
     if (type.genre === 'liste') {
       if (quoi === 'compare deux formes') this.hote.erreur(`« touche » compare deux formes ; pour une liste, écrivez : briques qui touchent balle.`, expression.ligne);
       else this.hote.erreur(`« ${exemple} » : ${quoi} une seule fiche, pas une liste.`, expression.ligne);
-      return;
+      return undefined;
     }
     const boite = boiteDe(type);
     if (typeof boite === 'object') {
       this.hote.erreur(`« ${exemple} » ${quoi} : ${quoi === 'compare deux formes' ? 'chacune a' : 'elle a'} x et y, et largeur et hauteur (un rectangle) ou rayon (un cercle). Ici, ${boite.manque}.`, expression.ligne);
+      return undefined;
+    }
+    return boite;
+  }
+
+  /** Une fiche 3d : x, y, z, et largeur, hauteur et profondeur, ou rayon. */
+  private boite3d(expression: Expression, exemple: string, quoi: string): void {
+    const type = this.hote.typeDe(expression);
+    const boite = type.genre === 'liste' ? { manque: 'une liste' } : boiteDe(type);
+    if (boite !== 'inconnue' && !en3d(boite)) {
+      this.hote.erreur(`« ${exemple} » : ${quoi} une fiche 3d, qui a x, y et z, et largeur, hauteur et profondeur, ou rayon. Ici, ${typeof boite === 'object' ? boite.manque : 'une forme 2d, sans z'}.`, expression.ligne);
     }
   }
 
   /** Une couleur : un texte, et "#rgb" ou "#rrggbb" quand il est écrit. */
-  private couleur(expression: Expression): void {
+  couleur(expression: Expression): void {
     this.attendre(expression, 'texte', 'une couleur est un texte, comme "#e63946"');
     if (expression.type === 'Chaine' && expression.parties.every((p) => p.type === 'texte')) {
       const texte = expression.parties.map((p) => (p.type === 'texte' ? p.valeur : '')).join('');

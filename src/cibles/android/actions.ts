@@ -463,6 +463,10 @@ export class EcrivainActions {
           e.ligne('JeuHumalis.arreterMusique()');
           return;
         }
+        if (a.operation === 'tourner' || a.depuis) {
+          this.hote.refuser(`« ${a.operation === 'tourner' ? 'tourner la camera' : 'jouer le son … depuis …'} » (la 3d, niveau 3 des jeux) n’existe pas encore sur Android : compilez pour le web, le bureau ou Apple.`);
+          return;
+        }
         if (a.operation === 'vibrer') {
           e.ligne(`JeuHumalis.vibrer(${a.duree ? `nombre(${this.hote.valeurs.x(a.duree)})` : '0.2'}, ${a.manette ?? 1})`);
           return;

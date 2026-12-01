@@ -23,6 +23,7 @@ import { ficheAvec } from '../web/valeurs.js';
 import { changementDeCle, NOMS_GENERALISTE } from '../web/generaliste.js';
 import { positionSure } from '../../ri/positions.js';
 import { NOMS_JEUX, reglagesSceneJs, sonJs, variablesDesFormes } from '../commun/jeux-web.js';
+import { NOMS_JEUX3D, litLaSouris, reglagesScene3dJs } from '../commun/jeux3d-web.js';
 import { NOMS_CARTE } from '../commun/gpu-web.js';
 import { lieuNote } from '../commun/noter.js';
 import { lireCible } from '../../analyse/navigation.js';
@@ -1055,13 +1056,17 @@ ${this.avecPlanificateur(corps.texte())}}
         sortie.push({ zone: `[${appelGraphique(noeud, (v) => expressionJs(v, this.contexte))}]`, initial: env ? htmlGraphique(noeud, (v) => this.initial(v, env), (v) => this.texteInitial(v, env)) : '' });
         break;
       case 'scene': {
-        // Une scène : un canvas, redessiné par humalis/jeux.js ; ses boucles et ses variables sont de vraies variables JavaScript.
+        // Une scène : un canvas, redessiné par humalis/jeux.js (2d) ou humalis/jeux3d.js (3d, WebGL 2) ; ses boucles
+        // et ses variables sont de vraies variables JavaScript.
         let reglages = '';
+        const traduire = { x: (v: Valeur) => expressionJs(v, this.contexte), condition: (t: import('../../ri/types.js').Test) => conditionJs(t, this.contexte), nom: nomJs };
         this.avecHors(variablesDesFormes(noeud.corps), () => {
-          reglages = reglagesSceneJs(noeud, { x: (v) => expressionJs(v, this.contexte), condition: (t) => conditionJs(t, this.contexte), nom: nomJs }, { touche: this.jeu?.touches.get(noeud.id), boucle: this.jeu?.boucle !== undefined, description: contenuJs(noeud.description, this.contexte) });
+          reglages = noeud.troisD
+            ? reglagesScene3dJs(noeud, traduire, { boucle: this.jeu?.boucle !== undefined, description: contenuJs(noeud.description, this.contexte), souris: litLaSouris(JSON.stringify(this.ecran.gestionnaires)) })
+            : reglagesSceneJs(noeud, traduire, { touche: this.jeu?.touches.get(noeud.id), boucle: this.jeu?.boucle !== undefined, description: contenuJs(noeud.description, this.contexte) });
         });
         const description = env ? this.texteInitial(noeud.description, env) : '';
-        sortie.push(el('canvas', [['class', ['humalis-scene', ...noeud.classes].join(' ')], ['id', noeud.id], ['role', 'img'], ['aria-label', description], ['width', String(noeud.largeur)], ['height', String(noeud.hauteur)]], [{ texte: description }], [`sceneHumalis(@, { ${reglages} });`]));
+        sortie.push(el('canvas', [['class', ['humalis-scene', ...noeud.classes].join(' ')], ['id', noeud.id], ['role', 'img'], ['aria-label', description], ['width', String(noeud.largeur)], ['height', String(noeud.hauteur)]], [{ texte: description }], [`${noeud.troisD ? 'scene3dHumalis' : 'sceneHumalis'}(@, { ${reglages} });`]));
         break;
       }
       case 'forme':
@@ -1527,7 +1532,7 @@ const TYPES_SAISIE: Partial<Record<string, { type: string; autocomplete?: string
 };
 
 /** Les noms que les pages produites emploient : une variable du programme ne peut pas les cacher. */
-export const NOMS_RESERVES = (): Set<string> => new Set(['appareil', 'reunion', 'r', 'adresse', 'couche', 'relances', 'minuteries', 'raccourcis', 'session', 'valeur', 'evenement', 'etat', ...NOMS_MOTEUR, ...NOMS_OUTILS, ...NOMS_NAV, ...NOMS_ADAPT, ...NOMS_SERVEUR, 'listeDeplacable', 'choixFichier', 'humalisGraphique', ...NOMS_JEUX, ...NOMS_CARTE]);
+export const NOMS_RESERVES = (): Set<string> => new Set(['appareil', 'reunion', 'r', 'adresse', 'couche', 'relances', 'minuteries', 'raccourcis', 'session', 'valeur', 'evenement', 'etat', ...NOMS_MOTEUR, ...NOMS_OUTILS, ...NOMS_NAV, ...NOMS_ADAPT, ...NOMS_SERVEUR, 'listeDeplacable', 'choixFichier', 'humalisGraphique', ...NOMS_JEUX, ...NOMS_JEUX3D, ...NOMS_CARTE]);
 
 export const ADAPTATEURS = { module: 'monterModule', react: 'monterReact', vue: 'monterVue', svelte: 'monterSvelte', web: 'monterWeb' } as const;
 
@@ -1554,6 +1559,7 @@ function importsDe(code: string, dossier: string, moteur: ContexteMoteur, partag
     ligne(prendre(NOMS_NAV), `${dossier}/navigation.js`) +
     ligne(/\bhumalisGraphique\./.test(code) ? ['humalisGraphique'] : [], `${dossier}/graphique.js`) +
     ligne(prendre(NOMS_JEUX), `${dossier}/jeux.js`) +
+    ligne(prendre(NOMS_JEUX3D), `${dossier}/jeux3d.js`) +
     ligne(prendre(NOMS_CARTE), `${dossier}/carte.js`) +
     ligne(prendre(['listeDeplacable']), `${dossier}/deplacement.js`) +
     ligne(prendre(['choixFichier']), `${dossier}/fichier.js`) +

@@ -422,6 +422,10 @@ export class EcrivainActions {
           e.ligne('JeuHumalis.ArreterMusique();');
           return;
         }
+        if (a.operation === 'tourner' || a.depuis) {
+          this.hote.refuser(`« ${a.operation === 'tourner' ? 'tourner la camera' : 'jouer le son … depuis …'} » (la 3d, niveau 3 des jeux)`);
+          return;
+        }
         if (a.operation === 'vibrer') {
           e.ligne(`JeuHumalis.Vibrer(${a.duree ? this.x.enNombre(a.duree) : '0.2'}, ${a.manette ?? 1});`);
           return;

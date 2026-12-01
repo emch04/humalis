@@ -1242,7 +1242,7 @@ export function genererProjetApple(application: Application, options: OptionsApp
   const tout = [...fichiers.values()].join('\n');
   for (const [chemin, contenu] of fichiersElements(tout)) ecrire(chemin, contenu);
   // Les cartes de Tiled des jeux (src/ri/tuiles.ts) : leurs données, et leurs images recopiées comme les autres.
-  if (/\b(SceneHumalis|JeuHumalis)\b/.test(tout)) ecrire('Humalis/CartesTuiles.swift', cartesSwift(application.cartesTuiles, (c) => app.ressource(nomDeLaCopie(c))));
+  if (/\b(SceneHumalis|Scene3dHumalis|JeuHumalis)\b/.test(tout)) ecrire('Humalis/CartesTuiles.swift', cartesSwift(application.cartesTuiles, (c) => app.ressource(nomDeLaCopie(c))));
   ecrire('Humalis/Donnees.swift', donneesSwift(types));
 
   // Les fichiers écrits à la main (« sur apple "…" »).
@@ -1256,7 +1256,7 @@ export function genererProjetApple(application: Application, options: OptionsApp
       if (info.contenu !== undefined) ecrire(`Ressources/${cheminPropre(chemin).replace(/[^A-Za-z0-9._-]/g, '_')}`, contenuBinaire(info.contenu));
       continue;
     }
-    const copie = nomDeLaCopie(chemin);
+    const copie = nomDeLaCopie(chemin) + (info.genre === 'modele' ? '.hmod' : '');
     const fichier = ressources.get(copie) ?? ressources.get(chemin);
     if (!fichier || info.contenu === undefined) continue;
     // Un SVG passe par le catalogue d'images : c'est là que le système sait le dessiner.

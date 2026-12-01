@@ -1,0 +1,50 @@
+# Une voiture dans un garage (niveau 3 des jeux) : une scène 3d, la caméra qui suit, un modèle glTF animé,
+# un bras articulé (une peau), des formes, des matériaux, des lumières, la souris, le son placé et le toucher.
+#   humalis compile exemples/jeux/garage/garage.humalis --cible web --sortie garage
+#
+# Les modèles voiture.glb et bras.glb s'ouvrent et se modifient dans Blender ; ils sont lus à la compilation.
+
+page "garage" :
+    materiau "beton" avec couleur "#9a9a96" et metal 0 et rugosite 0,9
+    materiau "chrome" avec couleur "#d8d8e0" et metal 1 et rugosite 0,15
+    materiau "brique" avec couleur "#b5533c" et metal 0 et rugosite 0,8
+
+    variable voiture = fiche avec x 0 et y 0 et z 0 et largeur 2 et hauteur 1,4 et profondeur 4 et rotation 0 et vitesse 0
+    variable mur = fiche avec x 0 et y 1,5 et z -14 et largeur 20 et hauteur 3 et profondeur 1
+    variable boule = fiche avec x 3 et y 1 et z -4 et rayon 1
+    variable heurts = 0
+
+    titre "Garage"
+    texte "Flèches ou manette pour conduire ; la souris tourne la caméra. Heurts : {heurts}"
+
+    scene 3d "garage" de 800 par 500 avec description "Une voiture rouge dans un garage, un mur de briques au fond" et fond "ciel" :
+        camera qui suit voiture a 7 metres derriere avec champ de vision 60 degres
+        plan a 0, 0, 0 de 40 par 40 avec materiau "beton"
+        cube a mur.x, mur.y, mur.z de mur.largeur par mur.hauteur par mur.profondeur avec materiau "brique"
+        sphere a boule.x, boule.y, boule.z de rayon boule.rayon avec materiau "chrome"
+        modele "voiture.glb" a voiture.x, voiture.y, voiture.z avec rotation 0, voiture.rotation, 0 degres et animation "rouler"
+        modele "bras.glb" a -4, 0, -6 avec echelle 1,5 et animation "plier"
+        lumiere du soleil venant de 1, -2, -1 avec intensite 3
+        lumiere a 0, 3, -10 avec couleur "orange" et portee 12
+        lumiere ambiante 0,25
+
+    a chaque image :
+        variable avance = 0
+        si la touche "haut" est enfoncee ou le bouton "a" de la manette est enfonce :
+            changer avance par 1
+        si la touche "bas" est enfoncee :
+            changer avance par -1
+        changer voiture.rotation par voiture.rotation - 120 * axe horizontal de la manette * ecart
+        si la touche "gauche" est enfoncee :
+            changer voiture.rotation par voiture.rotation + 120 * ecart
+        si la touche "droite" est enfoncee :
+            changer voiture.rotation par voiture.rotation - 120 * ecart
+        changer voiture.x par voiture.x + sinus de (voiture.rotation * pi / 180) * 6 * avance * ecart
+        changer voiture.z par voiture.z + cosinus de (voiture.rotation * pi / 180) * 6 * avance * ecart
+        tourner la camera de axe horizontal de la souris
+        si voiture touche mur :
+            changer voiture.z par voiture.z + 0,5
+            changer heurts par heurts + 1
+            jouer le son "choc.wav" depuis mur
+        si l'utilisateur touche boule :
+            changer boule.y par 1 + 0,5

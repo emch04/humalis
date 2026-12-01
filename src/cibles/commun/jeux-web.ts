@@ -13,7 +13,7 @@ import { nomDeLaCopie } from '../../ri/medias.js';
 import type { CarteTuilesRI } from '../../ri/tuiles.js';
 
 /** Les noms que le module exporte : une variable du programme ne peut pas les cacher. */
-export const NOMS_JEUX = ['sceneHumalis', 'boucleDeJeu', 'jeuTouche', 'jeuBouton', 'jeuAxe', 'jeuSceneTouchee', 'jeuPoint', 'jeuCollision', 'jeuCollisions', 'jouerSon', 'jouerMusique', 'arreterMusique', 'jeuDoigts', 'jeuDeplacer', 'jeuRebondir', 'jeuVibrer'];
+export const NOMS_JEUX = ['sceneHumalis', 'boucleDeJeu', 'jeuTouche', 'jeuBouton', 'jeuAxe', 'jeuSceneTouchee', 'jeuPoint', 'jeuCollision', 'jeuCollisions', 'jouerSon', 'jouerMusique', 'arreterMusique', 'jeuDoigts', 'jeuDeplacer', 'jeuRebondir', 'jeuVibrer', 'jeuSouris'];
 
 /** L'indice de chaque bouton dans la disposition standard des manettes (W3C Gamepad, « standard »). */
 export const BOUTONS_STANDARD: Record<string, number> = { a: 0, b: 1, x: 2, y: 3, 'epaule gauche': 4, 'epaule droite': 5, 'gachette gauche': 6, 'gachette droite': 7, menu: 9, haut: 12, bas: 13, gauche: 14, droite: 15 };
@@ -54,7 +54,8 @@ import { imageDuSite } from './outils.js';
 import { CARTES } from './cartes.js';
 
 const PAS = 1000 / 60;
-const tic = signal(0);
+/** Augmente à chaque image d'une partie : les scènes (2d et 3d) se redessinent. */
+export const tic = signal(0);
 
 // ─── Le clavier ───
 const tenues = new Set();
@@ -107,6 +108,31 @@ export function jeuAxe(axe, numero = 1) {
   return (jeuBouton(plus, numero) ? 1 : 0) - (jeuBouton(moins, numero) ? 1 : 0);
 }
 
+// ─── La souris (niveau 3) ───
+// Le mouvement s'accumule entre deux pas ; le premier pas d'une image le prend, les pas de rattrapage n'ont rien.
+// Il compte quand la souris est capturée (un clic dans une scène 3d), ou quand on glisse, bouton ou doigt enfoncé.
+let sourisCumul = { x: 0, y: 0 };
+let sourisPas = { x: 0, y: 0 };
+if (typeof window !== 'undefined') {
+  window.addEventListener('pointermove', (e) => {
+    if (typeof document !== 'undefined' && document.pointerLockElement) {
+      sourisCumul.x += e.movementX || 0;
+      sourisCumul.y += e.movementY || 0;
+    } else if (e.buttons) {
+      sourisCumul.x += e.movementX || 0;
+      sourisCumul.y += e.movementY || 0;
+    }
+  });
+}
+function prendreLaSouris() {
+  sourisPas = sourisCumul;
+  sourisCumul = { x: 0, y: 0 };
+}
+/** « axe horizontal de la souris » : le mouvement depuis le pas d'avant, à peu près en degrés (0,2 par pixel). */
+export function jeuSouris(axe) {
+  return (axe === 'horizontal' ? sourisPas.x : sourisPas.y) * 0.2;
+}
+
 // ─── Le doigt ───
 // Les places sont gardées dans les coordonnées de la scène à l'écran ; la caméra les rend dans celles du monde.
 const doigts = new Map();
@@ -131,8 +157,29 @@ export function jeuDoigts(id) {
 
 // ─── Les collisions ───
 const nombre = (v) => (typeof v === 'number' ? v : NaN);
+/** En 3d (les deux fiches ont z) : des boîtes centrées (largeur, hauteur, profondeur) ou des sphères (rayon). */
+function collision3d(a, b) {
+  const sphere = (f) => typeof f.rayon === 'number';
+  const c = (f) => [nombre(f.x), nombre(f.y), nombre(f.z)];
+  const d = (f) => [nombre(f.largeur) / 2, nombre(f.hauteur) / 2, nombre(f.profondeur) / 2];
+  if (sphere(a) && sphere(b)) {
+    const [p, q] = [c(a), c(b)];
+    const r = nombre(a.rayon) + nombre(b.rayon);
+    return (p[0] - q[0]) ** 2 + (p[1] - q[1]) ** 2 + (p[2] - q[2]) ** 2 <= r * r;
+  }
+  if (sphere(a) || sphere(b)) {
+    const [s, k] = sphere(a) ? [a, b] : [b, a];
+    const [p, q, e] = [c(s), c(k), d(k)];
+    let somme = 0;
+    for (let i = 0; i < 3; i++) somme += (p[i] - Math.max(q[i] - e[i], Math.min(p[i], q[i] + e[i]))) ** 2;
+    return somme <= nombre(s.rayon) ** 2;
+  }
+  const [p, q, ea, eb] = [c(a), c(b), d(a), d(b)];
+  return [0, 1, 2].every((i) => Math.abs(p[i] - q[i]) <= ea[i] + eb[i]);
+}
 export function jeuCollision(a, b) {
   if (a == null || b == null) return false;
+  if (typeof a.z === 'number' && typeof b.z === 'number') return collision3d(a, b);
   const cercle = (f) => typeof f.rayon === 'number';
   if (cercle(a) && cercle(b)) {
     const dx = nombre(a.x) - nombre(b.x), dy = nombre(a.y) - nombre(b.y), r = nombre(a.rayon) + nombre(b.rayon);
@@ -158,6 +205,7 @@ function boiteDe(f, phrase) {
   if (typeof f.rayon === 'number') return { x: nombre(f.x) - f.rayon, y: nombre(f.y) - f.rayon, l: 2 * f.rayon, h: 2 * f.rayon, r: f.rayon };
   return { x: nombre(f.x), y: nombre(f.y), l: nombre(f.largeur), h: nombre(f.hauteur), r: undefined };
 }
+export { boiteDe };
 const resultat = (b, vx, vy) => ({ x: b.r === undefined ? b.x : b.x + b.r, y: b.r === undefined ? b.y : b.y + b.r, vx, vy });
 const grilles = new Map();
 function grilleDe(fichier, couche) {
@@ -267,14 +315,27 @@ if (typeof window !== 'undefined') {
   for (const type of ['pointerdown', 'keydown', 'touchstart']) window.addEventListener(type, premier, { capture: true, passive: true });
 }
 const volumeDe = (v) => (v === undefined ? 1 : Math.max(0, Math.min(1, Number(v) || 0)));
-export function jouerSon(adresse, volume) {
+/** L'écouteur d'une scène 3d (niveau 3) : rend la balance et le volume d'un son venu d'une fiche (x, y, z). */
+let ecouteur;
+export function definirEcouteur(f) {
+  ecouteur = f;
+}
+export function jouerSon(adresse, volume, depuis) {
   if (!geste || typeof window === 'undefined') return;
+  // « depuis voiture » : la balance et la baisse avec la distance, calculées par Humalis (les mêmes partout).
+  const place = depuis !== undefined && ecouteur ? ecouteur(depuis) : { balance: 0, volume: 1 };
   sonDe(adresse).then((tampon) => {
     const source = contexte.createBufferSource();
     const gain = contexte.createGain();
-    gain.gain.value = volumeDe(volume);
+    gain.gain.value = volumeDe(volume) * place.volume;
     source.buffer = tampon;
-    source.connect(gain).connect(contexte.destination);
+    let suite = source.connect(gain);
+    if (place.balance && contexte.createStereoPanner) {
+      const panneau = contexte.createStereoPanner();
+      panneau.pan.value = Math.max(-1, Math.min(1, place.balance));
+      suite = suite.connect(panneau);
+    }
+    suite.connect(contexte.destination);
     source.start();
   }, () => {});
 }
@@ -323,6 +384,8 @@ export function boucleDeJeu(options) {
       reste -= PAS;
       pas++;
       if (options.actif && !sansSuivi(options.actif)) break;
+      if (pas === 1) prendreLaSouris();
+      else sourisPas = { x: 0, y: 0 };
       try {
         options.pas();
       } catch (erreur) {
@@ -747,7 +810,7 @@ function imageJs(forme: FormeRI, t: TraduireJs, racine: '/' | ''): string {
 }
 
 /** Le nom court de chaque forme dans le dessin (voir `peindre` dans JEUX_JS). */
-const GENRES_JS: Record<FormeRI['genre'], string> = { rectangle: 'r', cercle: 'c', ligne: 'l', image: 'i', texte: 't', camera: 'cam', tuiles: 'tu', animation: 'an', particules: 'pa' };
+const GENRES_JS: Partial<Record<FormeRI['genre'], string>> = { rectangle: 'r', cercle: 'c', ligne: 'l', image: 'i', texte: 't', camera: 'cam', tuiles: 'tu', animation: 'an', particules: 'pa' };
 
 /** Une forme en objet court : { g, x, y, … } (voir `peindre` dans JEUX_JS). */
 export function formeJs(forme: FormeRI, t: TraduireJs, racine: '/' | '' = '/'): string {
@@ -755,7 +818,7 @@ export function formeJs(forme: FormeRI, t: TraduireJs, racine: '/' | '' = '/'): 
     return `{ g: 'cam', s: ${t.x(forme.suivi!)}, ml: ${t.x(forme.mondeLargeur!)}, mh: ${t.x(forme.mondeHauteur!)}${forme.zoom ? `, z: ${t.x(forme.zoom)}` : ''} }`;
   }
   if (forme.genre === 'tuiles') return `{ g: 'tu', m: ${chaine(forme.fichier ?? '')}, x: ${t.x(forme.x)}, y: ${t.x(forme.y)} }`;
-  const champs: string[] = [`g: ${chaine(GENRES_JS[forme.genre])}`, `x: ${t.x(forme.x)}`, `y: ${t.x(forme.y)}`];
+  const champs: string[] = [`g: ${chaine(GENRES_JS[forme.genre] ?? forme.genre)}`, `x: ${t.x(forme.x)}`, `y: ${t.x(forme.y)}`];
   if (forme.largeur) champs.push(`l: ${t.x(forme.largeur)}`);
   if (forme.hauteur) champs.push(`h: ${t.x(forme.hauteur)}`);
   if (forme.rayon) champs.push(`r: ${t.x(forme.rayon)}`);
@@ -819,6 +882,10 @@ export function valeurJeuJs(v: ValeurJeuRI, x: (v: Valeur) => string): string {
       return `jeuDeplacer(${x(v.gauche!)}, ${chaine(v.fichier ?? '')}, ${chaine(v.couche ?? '')})`;
     case 'rebondir':
       return `jeuRebondir(${x(v.gauche!)}, ${x(v.droite!)})`;
+    case 'souris':
+      return `jeuSouris(${chaine(v.axe ?? 'horizontal')})`;
+    case 'objetTouche':
+      return `jeuObjetTouche(${x(v.gauche!)})`;
   }
 }
 
@@ -835,6 +902,10 @@ export function valeurJeuInitiale(v: ValeurJeuRI, evaluer: (v: Valeur) => unknow
       return { x: 0, y: 0 };
     case 'doigts':
       return [];
+    case 'souris':
+      return 0;
+    case 'objetTouche':
+      return false;
     case 'deplacer':
     case 'rebondir': {
       // Écrits seulement dans un événement : jamais lus pour le HTML de départ.
@@ -858,9 +929,11 @@ export function valeurJeuInitiale(v: ValeurJeuRI, evaluer: (v: Valeur) => unknow
 export function sonJs(action: ActionSonRI, x: (v: Valeur) => string, racine: '/' | '' = '/'): string {
   if (action.operation === 'arreterMusique') return 'arreterMusique();';
   if (action.operation === 'vibrer') return `jeuVibrer(${action.duree ? x(action.duree) : '0.2'}, ${action.manette ?? 1});`;
+  if (action.operation === 'tourner') return `jeuTournerCamera(${action.angle ? x(action.angle) : '0'});`;
   const fichier = action.fichier ?? '';
   const adresse = /^([a-z][a-z0-9+.-]*:|\/)/i.test(fichier) ? chaine(fichier) : chaine(`${racine}audio/${nomDeLaCopie(fichier)}`);
   const volume = action.volume ? x(action.volume) : 'undefined';
+  if (action.operation === 'son' && action.depuis) return `jouerSon(${adresse}, ${volume}, ${x(action.depuis)});`;
   return action.operation === 'son' ? `jouerSon(${adresse}, ${volume});` : `jouerMusique(${adresse}, ${action.boucle ? 'true' : 'false'}, ${volume});`;
 }
 

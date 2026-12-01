@@ -3647,7 +3647,7 @@ function analyserEt(flux: FluxTokens, continuer: () => boolean = () => true): Te
 function analyserComparaison(flux: FluxTokens): Comparaison {
   const etatReunion = analyserEtatReunion(flux);
   if (etatReunion) return etatReunion;
-  const etatJeu = analyserComparaisonJeu(flux);
+  const etatJeu = analyserComparaisonJeu(flux, analyserOperande);
   if (etatJeu) return etatJeu;
   // « si non actif : » : le contraire d'une valeur ; « si non prix est egal a 1 », « non minuscules de titre
   // contient q » : d'une comparaison, dont la valeur peut être calculée.

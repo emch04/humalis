@@ -1,0 +1,378 @@
+/**
+ * Les modèles 3d (niveau 3 des jeux, plan 2026-12-01-jeux-niveaux-2-3, phrases 23 et 24) : « modele "voiture.glb" ».
+ *
+ * La commande lit chaque modèle glTF 2.0 à la compilation (un .glb, ou un .gltf avec ses fichiers) et le convertit
+ * dans un format simple, propre à Humalis, le même pour chaque cible (« .hmod ») : des listes de nombres à plat
+ * (positions, normales, coordonnées de texture, indices, articulations et poids), les matériaux (couleur, métal,
+ * rugosité, image de la couleur), les nœuds, les peaux et les animations. Chaque cible n'a ainsi qu'un lecteur
+ * simple, au lieu d'un lecteur glTF complet ; les accesseurs entrelacés, normalisés ou clairsemés, les normales
+ * absentes et les courbes cubiques sont réglés ici, une fois.
+ *
+ * Le format : « HMOD », la version (1), la longueur du JSON, le JSON (complété d'espaces jusqu'à un multiple de
+ * 4 octets), puis les données. Chaque liste est donnée par [début en octets dans les données, nombre d'éléments] ;
+ * les nombres sont des flottants de 32 bits, les indices des entiers de 32 bits, tous en petit-boutiste.
+ */
+import { posix } from 'node:path';
+import type { Application } from './types.js';
+import type { InfoMedia } from './medias.js';
+
+const TAILLES: Record<string, number> = { SCALAR: 1, VEC2: 2, VEC3: 3, VEC4: 4, MAT2: 4, MAT3: 9, MAT4: 16 };
+const OCTETS: Record<number, number> = { 5120: 1, 5121: 1, 5122: 2, 5123: 2, 5125: 4, 5126: 4 };
+const NON_PRIS = ['KHR_draco_mesh_compression', 'EXT_meshopt_compression', 'KHR_mesh_quantization', 'KHR_texture_basisu', 'EXT_texture_webp_LOSSY'];
+
+type Json = Record<string, unknown>;
+type Vec = number[];
+
+/** Ce que la conversion rend : le fichier .hmod, et ce qu'il faut savoir du modèle à la compilation. */
+export interface ModeleConverti {
+  octets: Uint8Array;
+  animations: string[];
+  boite: { min: Vec; max: Vec };
+  sommets: number;
+}
+
+// ─── Les matrices (4 × 4, par colonnes, comme glTF) ───
+
+const IDENTITE: Vec = [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1];
+function multiplier(a: Vec, b: Vec): Vec {
+  const r = new Array(16).fill(0);
+  for (let c = 0; c < 4; c++) for (let l = 0; l < 4; l++) for (let k = 0; k < 4; k++) r[c * 4 + l] += a[k * 4 + l]! * b[c * 4 + k]!;
+  return r;
+}
+function depuisTRS(t: Vec, q: Vec, s: Vec): Vec {
+  const [x, y, z, w] = q as [number, number, number, number];
+  const [sx, sy, sz] = s as [number, number, number];
+  return [
+    (1 - 2 * (y * y + z * z)) * sx, 2 * (x * y + z * w) * sx, 2 * (x * z - y * w) * sx, 0,
+    2 * (x * y - z * w) * sy, (1 - 2 * (x * x + z * z)) * sy, 2 * (y * z + x * w) * sy, 0,
+    2 * (x * z + y * w) * sz, 2 * (y * z - x * w) * sz, (1 - 2 * (x * x + y * y)) * sz, 0,
+    t[0]!, t[1]!, t[2]!, 1,
+  ];
+}
+const appliquer = (m: Vec, p: Vec): Vec => [0, 1, 2].map((l) => m[l]! * p[0]! + m[4 + l]! * p[1]! + m[8 + l]! * p[2]! + m[12 + l]!);
+
+// ─── La lecture du fichier ───
+
+function decouper(fichier: string, octets: Uint8Array, lire: (chemin: string) => Uint8Array | undefined): { json: Json; tampons: Uint8Array[]; dossier: string } {
+  const dossier = posix.dirname(fichier.split('\\').join('/'));
+  let json: Json;
+  let bin: Uint8Array | undefined;
+  const vue = new DataView(octets.buffer, octets.byteOffset, octets.byteLength);
+  if (octets.byteLength >= 12 && vue.getUint32(0, true) === 0x46546c67) {
+    if (vue.getUint32(4, true) !== 2) throw new Error(`« ${fichier} » est un glTF ${vue.getUint32(4, true)} : Humalis lit le glTF 2.0 (le format exporté par Blender aujourd'hui).`);
+    let position = 12;
+    let texte: string | undefined;
+    while (position + 8 <= octets.byteLength) {
+      const longueur = vue.getUint32(position, true);
+      const genre = vue.getUint32(position + 4, true);
+      const morceau = octets.subarray(position + 8, position + 8 + longueur);
+      if (genre === 0x4e4f534a) texte = new TextDecoder().decode(morceau);
+      else if (genre === 0x004e4942 && bin === undefined) bin = morceau;
+      position += 8 + longueur;
+    }
+    if (texte === undefined) throw new Error(`« ${fichier} » n'a pas de partie JSON : ce n'est pas un .glb lisible.`);
+    json = JSON.parse(texte) as Json;
+  } else {
+    try {
+      json = JSON.parse(new TextDecoder().decode(octets)) as Json;
+    } catch {
+      throw new Error(`« ${fichier} » n'est pas un modèle glTF lisible : exportez-le en .glb (Blender : Fichier › Exporter › glTF 2.0).`);
+    }
+  }
+  const version = String((json.asset as Json | undefined)?.version ?? '');
+  if (!version.startsWith('2')) throw new Error(`« ${fichier} » est un glTF ${version || 'sans version'} : Humalis lit le glTF 2.0.`);
+  const requises = (json.extensionsRequired as string[] | undefined) ?? [];
+  const refusee = requises.find((e) => NON_PRIS.includes(e)) ?? requises[0];
+  if (refusee) throw new Error(`« ${fichier} » demande l'extension « ${refusee} », que Humalis ne lit pas encore : exportez-le sans compression (Blender : décochez « Compression »).`);
+  const tampons = ((json.buffers as Json[] | undefined) ?? []).map((b, i) => {
+    const uri = b.uri as string | undefined;
+    if (uri === undefined) {
+      if (i !== 0 || !bin) throw new Error(`le tampon ${i} de « ${fichier} » n'a pas de données.`);
+      return bin;
+    }
+    if (uri.startsWith('data:')) return Uint8Array.from(Buffer.from(uri.slice(uri.indexOf(',') + 1), 'base64'));
+    const chemin = posix.normalize(posix.join(dossier, decodeURIComponent(uri)));
+    const lu = lire(chemin);
+    if (!lu) throw new Error(`le fichier « ${chemin} » de « ${fichier} » est introuvable.`);
+    return lu;
+  });
+  return { json, tampons, dossier };
+}
+
+/** Les nombres d'un accesseur : `n` éléments de `taille` composantes, en nombres (les entiers normalisés ramenés à 0 … 1 ou -1 … 1). */
+function accesseur(json: Json, tampons: Uint8Array[], index: number, fichier: string): { valeurs: number[]; n: number; taille: number } {
+  const a = ((json.accessors as Json[] | undefined) ?? [])[index];
+  if (!a) throw new Error(`« ${fichier} » nomme un accesseur ${index} qui n'existe pas.`);
+  const n = Number(a.count);
+  const taille = TAILLES[String(a.type)] ?? 1;
+  const genre = Number(a.componentType);
+  const octets = OCTETS[genre];
+  if (!octets) throw new Error(`« ${fichier} » : un accesseur a un type de nombres inconnu (${genre}).`);
+  const normalise = a.normalized === true;
+  const valeurs = new Array<number>(n * taille).fill(0);
+  const lireDe = (bv: Json, debut: number, combien: number, cible: (i: number, v: number) => void, tailleElement: number) => {
+    const tampon = tampons[Number(bv.buffer)];
+    if (!tampon) throw new Error(`« ${fichier} » nomme un tampon qui n'existe pas.`);
+    const vue = new DataView(tampon.buffer, tampon.byteOffset, tampon.byteLength);
+    const pas = Number(bv.byteStride) || tailleElement * octets;
+    const base = (Number(bv.byteOffset) || 0) + debut;
+    for (let i = 0; i < combien; i++) {
+      for (let c = 0; c < tailleElement; c++) {
+        const o = base + i * pas + c * octets;
+        let v: number;
+        switch (genre) {
+          case 5120: v = vue.getInt8(o); if (normalise) v = Math.max(v / 127, -1); break;
+          case 5121: v = vue.getUint8(o); if (normalise) v /= 255; break;
+          case 5122: v = vue.getInt16(o, true); if (normalise) v = Math.max(v / 32767, -1); break;
+          case 5123: v = vue.getUint16(o, true); if (normalise) v /= 65535; break;
+          case 5125: v = vue.getUint32(o, true); break;
+          default: v = vue.getFloat32(o, true);
+        }
+        cible(i * tailleElement + c, v);
+      }
+    }
+  };
+  const vues = (json.bufferViews as Json[] | undefined) ?? [];
+  if (a.bufferView !== undefined) lireDe(vues[Number(a.bufferView)]!, Number(a.byteOffset) || 0, n, (i, v) => (valeurs[i] = v), taille);
+  const clairseme = a.sparse as Json | undefined;
+  if (clairseme) {
+    const combien = Number(clairseme.count);
+    const indices: number[] = [];
+    const idx = clairseme.indices as Json;
+    const genreIdx = Number(idx.componentType);
+    const octetsIdx = OCTETS[genreIdx]!;
+    const bvI = vues[Number(idx.bufferView)]!;
+    const tI = tampons[Number(bvI.buffer)]!;
+    const vI = new DataView(tI.buffer, tI.byteOffset, tI.byteLength);
+    for (let i = 0; i < combien; i++) {
+      const o = (Number(bvI.byteOffset) || 0) + (Number(idx.byteOffset) || 0) + i * octetsIdx;
+      indices.push(genreIdx === 5121 ? vI.getUint8(o) : genreIdx === 5123 ? vI.getUint16(o, true) : vI.getUint32(o, true));
+    }
+    const val = clairseme.values as Json;
+    lireDe(vues[Number(val.bufferView)]!, Number(val.byteOffset) || 0, combien, (i, v) => (valeurs[indices[Math.floor(i / taille)]! * taille + (i % taille)] = v), taille);
+  }
+  return { valeurs, n, taille };
+}
+
+/** Des normales lisses, quand le modèle n'en a pas : la somme des normales des triangles voisins. */
+function normalesDe(positions: number[], indices: number[]): number[] {
+  const normales = new Array<number>(positions.length).fill(0);
+  for (let i = 0; i + 2 < indices.length; i += 3) {
+    const [a, b, c] = [indices[i]!, indices[i + 1]!, indices[i + 2]!];
+    const p = (k: number) => [positions[k * 3]!, positions[k * 3 + 1]!, positions[k * 3 + 2]!];
+    const [pa, pb, pc] = [p(a), p(b), p(c)];
+    const u = [pb[0]! - pa[0]!, pb[1]! - pa[1]!, pb[2]! - pa[2]!];
+    const v = [pc[0]! - pa[0]!, pc[1]! - pa[1]!, pc[2]! - pa[2]!];
+    const n = [u[1]! * v[2]! - u[2]! * v[1]!, u[2]! * v[0]! - u[0]! * v[2]!, u[0]! * v[1]! - u[1]! * v[0]!];
+    for (const k of [a, b, c]) for (let j = 0; j < 3; j++) normales[k * 3 + j]! += n[j]!;
+  }
+  for (let k = 0; k < normales.length; k += 3) {
+    const l = Math.hypot(normales[k]!, normales[k + 1]!, normales[k + 2]!) || 1;
+    for (let j = 0; j < 3; j++) normales[k + j] = normales[k + j]! / l;
+  }
+  return normales;
+}
+
+/** Convertit un modèle glTF 2.0 au format .hmod ; `lire` rend les octets d'un fichier relatif au fichier Humalis. */
+export function convertirModele(fichier: string, lire: (chemin: string) => Uint8Array | undefined): ModeleConverti {
+  const octets = lire(fichier);
+  if (!octets) throw new Error(`le modèle « ${fichier} » est introuvable (il est cherché à côté du fichier Humalis).`);
+  const { json, tampons, dossier } = decouper(fichier, octets, lire);
+  const donnees: Uint8Array[] = [];
+  let taille = 0;
+  const ajouter = (morceau: Uint8Array): number => {
+    const debut = taille;
+    donnees.push(morceau);
+    taille += morceau.byteLength;
+    const reste = (4 - (taille % 4)) % 4;
+    if (reste) {
+      donnees.push(new Uint8Array(reste));
+      taille += reste;
+    }
+    return debut;
+  };
+  const flottants = (v: number[]): [number, number] => [ajouter(new Uint8Array(Float32Array.from(v).buffer)), v.length];
+  const entiers = (v: number[]): [number, number] => [ajouter(new Uint8Array(Uint32Array.from(v).buffer)), v.length];
+  const acc = (i: number) => accesseur(json, tampons, i, fichier);
+
+  // Les images (PNG, JPEG, WebP), dans le fichier ou à côté.
+  const images = ((json.images as Json[] | undefined) ?? []).map((im) => {
+    let morceau: Uint8Array;
+    let type = String(im.mimeType ?? '');
+    if (im.bufferView !== undefined) {
+      const bv = ((json.bufferViews as Json[]) ?? [])[Number(im.bufferView)]!;
+      const t = tampons[Number(bv.buffer)]!;
+      morceau = t.subarray(Number(bv.byteOffset) || 0, (Number(bv.byteOffset) || 0) + Number(bv.byteLength));
+    } else {
+      const uri = String(im.uri ?? '');
+      if (uri.startsWith('data:')) {
+        type ||= uri.slice(5, uri.indexOf(';'));
+        morceau = Uint8Array.from(Buffer.from(uri.slice(uri.indexOf(',') + 1), 'base64'));
+      } else {
+        const chemin = posix.normalize(posix.join(dossier, decodeURIComponent(uri)));
+        const lu = lire(chemin);
+        if (!lu) throw new Error(`l'image « ${chemin} » de « ${fichier} » est introuvable.`);
+        morceau = lu;
+        type ||= /\.png$/i.test(uri) ? 'image/png' : /\.webp$/i.test(uri) ? 'image/webp' : 'image/jpeg';
+      }
+    }
+    if (!/^image\/(png|jpeg|webp)$/.test(type)) throw new Error(`une image de « ${fichier} » est au format « ${type || 'inconnu'} » : Humalis lit les images PNG, JPEG et WebP.`);
+    return { debut: ajouter(morceau), longueur: morceau.byteLength, type };
+  });
+  const textures = (json.textures as Json[] | undefined) ?? [];
+  const materiaux = ((json.materials as Json[] | undefined) ?? []).map((m) => {
+    const pbr = (m.pbrMetallicRoughness as Json | undefined) ?? {};
+    const texture = pbr.baseColorTexture as Json | undefined;
+    const source = texture ? (textures[Number(texture.index)]?.source as number | undefined) : undefined;
+    return {
+      couleur: (pbr.baseColorFactor as number[] | undefined) ?? [1, 1, 1, 1],
+      metal: pbr.metallicFactor === undefined ? 1 : Number(pbr.metallicFactor),
+      rugosite: pbr.roughnessFactor === undefined ? 1 : Number(pbr.roughnessFactor),
+      ...(source !== undefined ? { texture: source } : {}),
+    };
+  });
+
+  let sommets = 0;
+  const maillages = ((json.meshes as Json[] | undefined) ?? []).map((mesh) =>
+    ((mesh.primitives as Json[] | undefined) ?? []).flatMap((p) => {
+      if ((p.mode ?? 4) !== 4) return []; // Des lignes ou des points : la 3D de Humalis dessine des triangles.
+      const attributs = p.attributes as Record<string, number>;
+      if (attributs.POSITION === undefined) return [];
+      const positions = acc(attributs.POSITION).valeurs;
+      const n = positions.length / 3;
+      sommets += n;
+      const indices = p.indices !== undefined ? acc(Number(p.indices)).valeurs : Array.from({ length: n }, (_, i) => i);
+      const normales = attributs.NORMAL !== undefined ? acc(attributs.NORMAL).valeurs : normalesDe(positions, indices);
+      const uvs = attributs.TEXCOORD_0 !== undefined ? acc(attributs.TEXCOORD_0).valeurs : new Array<number>(n * 2).fill(0);
+      const primitive: Json = { positions: flottants(positions), normales: flottants(normales), uvs: flottants(uvs), indices: entiers(indices), materiau: p.material === undefined ? -1 : Number(p.material) };
+      if (attributs.JOINTS_0 !== undefined && attributs.WEIGHTS_0 !== undefined) {
+        primitive.articulations = flottants(acc(attributs.JOINTS_0).valeurs);
+        primitive.poids = flottants(acc(attributs.WEIGHTS_0).valeurs);
+      }
+      return [primitive];
+    }),
+  );
+
+  const noeudsGltf = (json.nodes as Json[] | undefined) ?? [];
+  const noeuds = noeudsGltf.map((nd, i) => ({
+    nom: String(nd.name ?? `nœud ${i + 1}`),
+    enfants: (nd.children as number[] | undefined) ?? [],
+    ...(nd.matrix ? { m: nd.matrix as number[] } : { t: (nd.translation as number[] | undefined) ?? [0, 0, 0], r: (nd.rotation as number[] | undefined) ?? [0, 0, 0, 1], s: (nd.scale as number[] | undefined) ?? [1, 1, 1] }),
+    ...(nd.mesh !== undefined ? { maillage: Number(nd.mesh) } : {}),
+    ...(nd.skin !== undefined ? { peau: Number(nd.skin) } : {}),
+  }));
+  const scenes = (json.scenes as Json[] | undefined) ?? [];
+  const racines = (scenes[Number(json.scene ?? 0)]?.nodes as number[] | undefined) ?? noeudsGltf.map((_, i) => i).filter((i) => !noeudsGltf.some((nd) => ((nd.children as number[] | undefined) ?? []).includes(i)));
+  const peaux = ((json.skins as Json[] | undefined) ?? []).map((sk) => {
+    const articulations = (sk.joints as number[]) ?? [];
+    const inverses = sk.inverseBindMatrices !== undefined ? acc(Number(sk.inverseBindMatrices)).valeurs : articulations.flatMap(() => IDENTITE);
+    return { articulations, inverses: flottants(inverses) };
+  });
+  const animations = ((json.animations as Json[] | undefined) ?? []).map((an, ia) => {
+    const echantillons = (an.samplers as Json[]) ?? [];
+    let duree = 0;
+    const canaux = ((an.channels as Json[]) ?? []).flatMap((c) => {
+      const cible = c.target as Json;
+      const chemin = { translation: 't', rotation: 'r', scale: 's' }[String(cible.path)];
+      if (!chemin || cible.node === undefined) return []; // Les poids des formes clés viendront plus tard.
+      const e = echantillons[Number(c.sampler)]!;
+      const temps = acc(Number(e.input)).valeurs;
+      let valeurs = acc(Number(e.output)).valeurs;
+      const largeur = chemin === 'r' ? 4 : 3;
+      // Une courbe cubique : la valeur du milieu de chaque triplet (tangente, valeur, tangente), puis une ligne droite.
+      if (e.interpolation === 'CUBICSPLINE') valeurs = temps.flatMap((_, k) => valeurs.slice((k * 3 + 1) * largeur, (k * 3 + 2) * largeur));
+      duree = Math.max(duree, temps[temps.length - 1] ?? 0);
+      return [{ noeud: Number(cible.node), chemin, temps: flottants(temps), valeurs: flottants(valeurs), ...(e.interpolation === 'STEP' ? { marche: true } : {}) }];
+    });
+    return { nom: String(an.name ?? `animation ${ia + 1}`), duree, canaux };
+  });
+
+  // La boîte du modèle au repos : chaque sommet, placé par son nœud.
+  const min = [Infinity, Infinity, Infinity];
+  const max = [-Infinity, -Infinity, -Infinity];
+  const visiter = (i: number, parent: Vec) => {
+    const nd = noeuds[i]!;
+    const local = 'm' in nd ? nd.m : depuisTRS(nd.t, nd.r, nd.s);
+    const monde = multiplier(parent, local);
+    if (nd.maillage !== undefined) {
+      const mesh = ((json.meshes as Json[])[nd.maillage]!.primitives as Json[]) ?? [];
+      for (const p of mesh) {
+        const a = (p.attributes as Record<string, number>).POSITION;
+        if (a === undefined) continue;
+        const acs = ((json.accessors as Json[]) ?? [])[a]!;
+        const amin = acs.min as number[] | undefined;
+        const amax = acs.max as number[] | undefined;
+        const coins = amin && amax ? [0, 1, 2, 3, 4, 5, 6, 7].map((k) => [k & 1 ? amax[0]! : amin[0]!, k & 2 ? amax[1]! : amin[1]!, k & 4 ? amax[2]! : amin[2]!]) : [];
+        for (const coin of coins) {
+          const q = appliquer(monde, coin);
+          for (let j = 0; j < 3; j++) {
+            min[j] = Math.min(min[j]!, q[j]!);
+            max[j] = Math.max(max[j]!, q[j]!);
+          }
+        }
+      }
+    }
+    for (const e of nd.enfants) visiter(e, monde);
+  };
+  for (const r of racines) visiter(r, IDENTITE);
+  const boite = Number.isFinite(min[0]) ? { min, max } : { min: [0, 0, 0], max: [0, 0, 0] };
+
+  const description = { version: 1, maillages, materiaux, images, noeuds, racines, peaux, animations, boite };
+  let texte = JSON.stringify(description);
+  while (Buffer.byteLength(texte) % 4) texte += ' ';
+  const json8 = new TextEncoder().encode(texte);
+  const sortie = new Uint8Array(12 + json8.byteLength + taille);
+  const vue = new DataView(sortie.buffer);
+  sortie.set([0x48, 0x4d, 0x4f, 0x44], 0); // « HMOD »
+  vue.setUint32(4, 1, true);
+  vue.setUint32(8, json8.byteLength, true);
+  sortie.set(json8, 12);
+  let position = 12 + json8.byteLength;
+  for (const d of donnees) {
+    sortie.set(d, position);
+    position += d.byteLength;
+  }
+  return { octets: sortie, animations: animations.map((a) => a.nom), boite, sommets };
+}
+
+/** Le nom de la copie d'un modèle converti, dans chaque projet produit. */
+export const extensionModele = '.hmod';
+
+/**
+ * Lit les modèles nommés par le programme, les convertit et vérifie les animations écrites en toutes lettres.
+ * Rend les erreurs (vide si tout va bien) et les modèles convertis, à recopier avec les autres médias.
+ */
+export function chargerModeles3d(application: Application, lire: (chemin: string) => Uint8Array | undefined): { erreurs: { message: string; ligne: number }[]; medias: Map<string, InfoMedia> } {
+  const erreurs: { message: string; ligne: number }[] = [];
+  const medias = new Map<string, InfoMedia>();
+  const modeles = new Map<string, { ligne: number; animations: Map<string, number> }>();
+  const voir = (x: unknown, ligne: number): void => {
+    if (Array.isArray(x)) {
+      for (const e of x) voir(e, ligne);
+      return;
+    }
+    if (!x || typeof x !== 'object') return;
+    const o = x as Record<string, unknown>;
+    const ici = typeof o.ligne === 'number' ? o.ligne : ligne;
+    if (o.type === 'forme' && o.genre === 'modele' && typeof o.fichier === 'string') {
+      const m = modeles.get(o.fichier) ?? { ligne: ici, animations: new Map<string, number>() };
+      modeles.set(o.fichier, m);
+      const a = o.animationModele as { type?: string; parties?: { texte?: string }[] } | undefined;
+      if (a?.type === 'texte' && a.parties?.every((p) => typeof p.texte === 'string')) m.animations.set(a.parties.map((p) => p.texte).join(''), ici);
+    }
+    for (const valeur of Object.values(o)) if (valeur && typeof valeur === 'object') voir(valeur, ici);
+  };
+  for (const e of [...application.ecrans, ...application.composants]) voir(e.vue, 0);
+  for (const [fichier, { ligne, animations }] of modeles) {
+    try {
+      const m = convertirModele(fichier, lire);
+      medias.set(fichier, { octets: m.octets.byteLength, genre: 'modele', contenu: Buffer.from(m.octets).toString('base64') });
+      for (const [nom, ligneAnimation] of animations) {
+        if (!m.animations.includes(nom)) erreurs.push({ message: `le modèle « ${fichier} » n'a pas d'animation « ${nom} ». ${m.animations.length ? `Animations : ${m.animations.join(', ')}.` : 'Il n’a aucune animation.'}`, ligne: ligneAnimation });
+      }
+    } catch (e) {
+      erreurs.push({ message: (e as Error).message, ligne });
+    }
+  }
+  return { erreurs, medias };
+}

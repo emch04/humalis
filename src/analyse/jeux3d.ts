@@ -1,0 +1,80 @@
+/**
+ * L'analyse de la 3D (niveau 3 des jeux, plan 2026-12-01-jeux-niveaux-2-3) : les formes d'une scène 3d et les
+ * matériaux. La scène elle-même, le son placé, « tourner la camera », la souris et le toucher d'une fiche sont
+ * vérifiés par JeuxDeLaPage (jeux.ts), qui appelle ces fonctions.
+ */
+import type { Expression } from '../parser/ast.js';
+import type { FormeScene, GenreForme, Materiau } from '../parser/ast-jeux.js';
+import type { Hote } from './interactions.js';
+
+/** Les formes qui ne vivent que dans une scène 3d. */
+export const GENRES_3D: ReadonlySet<GenreForme> = new Set<GenreForme>(['vue', 'poursuite', 'modele', 'cube', 'sphere', 'plan', 'soleil', 'lumiere', 'ambiante', 'natif']);
+
+/** Les modèles acceptés : glTF 2.0, en un fichier (.glb) ou en JSON avec ses fichiers (.gltf). */
+export const EXTENSIONS_MODELES = /\.(glb|gltf)$/i;
+
+/** Ce que JeuxDeLaPage prête à l'analyse d'une forme 3d. */
+export interface OutilsForme3d {
+  couleur(e: Expression): void;
+  nombre(e: Expression, message: string): void;
+  texte(e: Expression, message: string): void;
+  materiaux: ReadonlyMap<string, Materiau>;
+  boite3d(e: Expression, exemple: string, quoi: string): void;
+}
+
+/** Un nombre écrit qui doit être plus grand que 0 (ou au moins 0). */
+function positif(hote: Hote, e: Expression | undefined, quoi: string, ligne: number, zeroPermis = false): void {
+  if (e?.type !== 'Nombre') return;
+  if (zeroPermis ? e.valeur < 0 : e.valeur <= 0) hote.erreur(`${quoi} est ${zeroPermis ? 'positive ou nulle' : 'plus grand que 0'} : ${e.valeur} n’en est pas un.`, ligne);
+}
+
+/** Une forme d'une scène 3d : ses valeurs ont le bon type, ses réglages écrits sont dans leurs bornes. */
+export function forme3d(hote: Hote, forme: FormeScene, o: OutilsForme3d): void {
+  const nombres: [string, Expression | undefined][] = [
+    ['x', forme.x],
+    ['y', forme.y],
+    ['z', forme.z],
+    ['la largeur', forme.largeur],
+    ['la hauteur', forme.hauteur],
+    ['la profondeur', forme.profondeur],
+    ['le rayon', forme.rayon],
+    ['l’échelle', forme.echelle],
+    ['le champ de vision', forme.champ],
+    ['la distance de la caméra', forme.distance],
+    ['l’intensité', forme.intensite],
+    ['la portée', forme.portee],
+    ...(forme.rotation3 ?? []).map((e): [string, Expression] => ['la rotation', e]),
+    ...(forme.cible ?? []).map((e): [string, Expression] => ['ce que regarde la caméra', e]),
+    ...(forme.direction ?? []).map((e): [string, Expression] => ['la direction du soleil', e]),
+  ];
+  for (const [quoi, e] of nombres) if (e) o.nombre(e, `${quoi} est un nombre`);
+  for (const [quoi, e] of [['la largeur', forme.largeur], ['la hauteur', forme.hauteur], ['la profondeur', forme.profondeur], ['le rayon', forme.rayon], ['l’échelle', forme.echelle], ['la distance de la caméra', forme.distance], ['la portée', forme.portee]] as const) positif(hote, e, quoi, forme.ligne);
+  positif(hote, forme.intensite, 'l’intensité d’une lumière', forme.ligne, true);
+  if (forme.champ?.type === 'Nombre' && (forme.champ.valeur < 10 || forme.champ.valeur > 170)) hote.erreur(`le champ de vision va de 10 à 170 degrés : ${forme.champ.valeur} n’en est pas un.`, forme.ligne);
+  if (forme.genre === 'soleil' && forme.direction?.every((e) => e.type === 'Nombre' && e.valeur === 0)) hote.erreur('le soleil vient d’une direction : 0, 0, 0 n’en est pas une. Par exemple : lumiere du soleil venant de 1, -1, 0,5', forme.ligne);
+  if (forme.genre === 'ambiante' && forme.intensite?.type === 'Nombre' && forme.intensite.valeur > 1) hote.erreur(`la lumière ambiante va de 0 à 1 : ${forme.intensite.valeur} n’en est pas une.`, forme.ligne);
+  if (forme.couleur) o.couleur(forme.couleur);
+  if (forme.genre === 'poursuite' && forme.suivi) o.boite3d(forme.suivi, 'camera qui suit voiture a 6 metres derriere', 'la caméra suit');
+  if (forme.genre === 'modele' && forme.fichier !== undefined && !EXTENSIONS_MODELES.test(forme.fichier)) {
+    hote.erreur(`« ${forme.fichier} » n’est pas un modèle glTF : enregistrez-le en .glb (par exemple depuis Blender : Fichier › Exporter › glTF 2.0).`, forme.ligne);
+  }
+  if (forme.animationModele) o.texte(forme.animationModele, 'le nom d’une animation est un texte');
+  if (forme.materiau !== undefined && !o.materiaux.has(forme.materiau)) {
+    hote.erreur(o.materiaux.size ? `la page n’a pas de matériau « ${forme.materiau} ». Matériaux : ${[...o.materiaux.keys()].join(', ')}.` : `la page n’a pas de matériau « ${forme.materiau} » : materiau "${forme.materiau}" avec couleur rouge et metal 0 et rugosite 0,5`, forme.ligne);
+  }
+  if (forme.genre === 'natif') {
+    hote.erreur(`le dessin « ${forme.natif?.nom} » n’est pas déclaré : utiliser dessin 3d "${forme.natif?.nom}" sur web "./natif/${(forme.natif?.nom ?? '').toLowerCase()}.js" et sur apple "./natif/${forme.natif?.nom}.swift"`, forme.ligne);
+  }
+}
+
+/** « materiau "carrosserie" avec couleur … et metal 0,9 et rugosite 0,2 et texture "peinture.png" ». */
+export function materiau(hote: Hote, m: Materiau, couleur: (e: Expression) => void): void {
+  if (m.couleur) couleur(m.couleur);
+  for (const [quoi, e] of [['le métal', m.metal], ['la rugosité', m.rugosite]] as const) {
+    if (!e) continue;
+    const type = hote.typeDe(e);
+    if (type.genre !== 'nombre' && type.genre !== 'inconnu') hote.erreur(`${quoi} d’un matériau est un nombre, de 0 à 1.`, m.ligne);
+    if (e.type === 'Nombre' && (e.valeur < 0 || e.valeur > 1)) hote.erreur(`${quoi} va de 0 à 1 : ${e.valeur} n’en est pas un.`, m.ligne);
+  }
+  if (m.texture !== undefined && !/\.(png|jpe?g|webp)$/i.test(m.texture)) hote.erreur(`« ${m.texture} » n’est pas une image : la texture d’un matériau est un .png, un .jpg ou un .webp.`, m.ligne);
+}

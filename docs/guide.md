@@ -1568,6 +1568,62 @@ page "plateforme" :
 - L'[exemple de la plateforme](../exemples/jeux/plateforme/plateforme.humalis) réunit
   tout ; `npm run essai:plateforme` le joue dans Chromium.
 
+### Les jeux : la 3d
+
+Une scène en trois dimensions, dessinée par le moteur de rendu de Humalis (WebGL 2 sur le web et le bureau, Metal
+sur iPhone, iPad et Mac) : la même image partout. Les modèles viennent d'outils comme Blender, au format glTF.
+
+```humalis
+page "garage" :
+    materiau "beton" avec couleur "#9a9a96" et metal 0 et rugosite 0,9
+    materiau "chrome" avec couleur "#d8d8e0" et metal 1 et rugosite 0,15
+    variable voiture = fiche avec x 0 et y 0 et z 0 et largeur 2 et hauteur 1,4 et profondeur 4 et rotation 0
+    variable boule = fiche avec x 3 et y 1 et z -4 et rayon 1
+    titre "Garage"
+    scene 3d "garage" de 800 par 500 avec description "Une voiture rouge dans un garage" et fond "ciel" :
+        camera qui suit voiture a 7 metres derriere avec champ de vision 60 degres
+        plan a 0, 0, 0 de 40 par 40 avec materiau "beton"
+        sphere a boule.x, boule.y, boule.z de rayon boule.rayon avec materiau "chrome"
+        modele "voiture.glb" a voiture.x, voiture.y, voiture.z avec rotation 0, voiture.rotation, 0 degres et animation "rouler"
+        lumiere du soleil venant de 1, -2, -1 avec intensite 3
+        lumiere a 0, 3, -10 avec couleur "orange" et portee 12
+        lumiere ambiante 0,25
+    a chaque image :
+        si la touche "gauche" est enfoncee :
+            changer voiture.rotation par voiture.rotation + 120 * ecart
+        tourner la camera de axe horizontal de la souris
+        si l'utilisateur touche boule :
+            jouer le son "choc.wav" depuis boule
+```
+
+- `scene 3d "nom" de 800 par 500 avec description "…" :` : des mètres, y vers le haut, z vers soi. `fond "ciel"`
+  dessine un ciel dégradé ; une couleur fait un fond uni.
+- La caméra : `camera a 0, 2, 8 regardant 0, 0, 0`, ou `camera qui suit voiture a 6 metres derriere` (derrière
+  la fiche, selon son champ `rotation` en degrés, un tiers plus haut, avec un lissage) ; `avec champ de vision 60
+  degres`. Une par scène ; sans elle, `camera a 0, 2, 8 regardant 0, 0, 0`.
+- Les formes : `cube a x, y, z de 1 par 1 par 1`, `sphere a x, y, z de rayon 1`, `plan a x, y, z de 50 par 50`
+  (au sol), centrées sur leur place, avec `avec couleur …` ou `avec materiau "…"`, `avec rotation 0, 90, 0
+  degres` (en y, puis x, puis z) et `avec echelle 2`.
+- Les modèles : `modele "voiture.glb" a x, y, z` (glTF 2.0, un .glb, ou un .gltf avec ses fichiers), lus à la
+  compilation avec leurs matériaux, leurs textures, leurs squelettes et leurs animations ; `avec animation
+  "rouler"` joue une animation en boucle (un nom inconnu est dit à la compilation). Les modèles compressés
+  (Draco, meshopt) sont refusés avec la phrase à suivre dans Blender.
+- Les matériaux : `materiau "nom" avec couleur … et metal 0,9 et rugosite 0,2 et texture "peinture.png"`, dans
+  la page ; le métal et la rugosité vont de 0 à 1 (le modèle du glTF).
+- Les lumières : `lumiere du soleil venant de 1, -1, 0,5 avec intensite 3` (la direction où va la lumière),
+  `lumiere a x, y, z avec couleur … et portee 10` (8 au plus), `lumiere ambiante 0,2`. Sans lumière écrite, un
+  soleil par défaut éclaire la scène.
+- Les collisions : `si voiture touche mur :` compare deux fiches 3d (x, y, z, et largeur, hauteur et profondeur
+  centrées, ou rayon). `si l'utilisateur touche voiture :` : un doigt (ou la souris) posé sur la fiche.
+- La souris : `axe horizontal de la souris` et `axe vertical de la souris` donnent le mouvement depuis le pas
+  d'avant (à peu près en degrés) ; un clic dans la scène capture la souris, Échap la libère ; sur un écran
+  tactile, le doigt qui glisse joue la souris. `tourner la camera de …` tourne la caméra, en degrés.
+- `jouer le son "moteur.wav" depuis voiture` : la balance et le volume suivent la place de la fiche par rapport
+  à la caméra, calculés par Humalis (les mêmes partout).
+- Produit pour le web et le bureau (WebGL 2) et pour iPhone, iPad et Mac (Metal). Android et Windows viendront
+  ensuite : le compilateur le dit. L'[exemple du garage](../exemples/jeux/garage/garage.humalis) réunit tout ;
+  `npm run essai:garage` le joue dans Chromium.
+
 ---
 
 ## 9. Les variables et les calculs
@@ -6110,6 +6166,7 @@ chose de faux.
 | Plan du site, aperçu de partage | oui | oui | non | non | non | non |
 | Jeux : scène, `a chaque image`, touches, manette, sons | oui | non | oui | oui | oui | oui |
 | Jeux, niveau 2 : caméra, tuiles de Tiled, animation, particules, `deplacer`, `rebondir`, doigts, vibration | oui | non | oui | oui | oui | oui |
+| Jeux, niveau 3 : la 3d (modèles glTF, caméra, lumières, matériaux, souris, son placé) | oui | non | oui | oui | non | non |
 | Carte graphique | oui (WebGPU, sinon le processeur) | non | oui (WebGPU, sinon le processeur) | oui (Metal) | oui (OpenGL ES 3.1, sinon le processeur) | oui (sur le processeur) |
 
 Le serveur (`--cible serveur`) se produit à part, depuis le bloc `serveur`.

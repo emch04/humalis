@@ -1598,6 +1598,62 @@ page "plateforme" :
 - The [platformer example](../exemples/jeux/plateforme/plateforme.humalis) brings it all
   together; `npm run essai:plateforme` plays it in Chromium.
 
+### Games: 3d
+
+A three-dimensional scene, drawn by the Humalis rendering engine (WebGL 2 on the web and the desktop, Metal on
+iPhone, iPad and Mac): the same picture everywhere. Models come from tools such as Blender, in glTF format.
+
+```humalis
+page "garage" :
+    materiau "beton" avec couleur "#9a9a96" et metal 0 et rugosite 0,9
+    materiau "chrome" avec couleur "#d8d8e0" et metal 1 et rugosite 0,15
+    variable voiture = fiche avec x 0 et y 0 et z 0 et largeur 2 et hauteur 1,4 et profondeur 4 et rotation 0
+    variable boule = fiche avec x 3 et y 1 et z -4 et rayon 1
+    titre "Garage"
+    scene 3d "garage" de 800 par 500 avec description "A red car in a garage" et fond "ciel" :
+        camera qui suit voiture a 7 metres derriere avec champ de vision 60 degres
+        plan a 0, 0, 0 de 40 par 40 avec materiau "beton"
+        sphere a boule.x, boule.y, boule.z de rayon boule.rayon avec materiau "chrome"
+        modele "voiture.glb" a voiture.x, voiture.y, voiture.z avec rotation 0, voiture.rotation, 0 degres et animation "rouler"
+        lumiere du soleil venant de 1, -2, -1 avec intensite 3
+        lumiere a 0, 3, -10 avec couleur "orange" et portee 12
+        lumiere ambiante 0,25
+    a chaque image :
+        si la touche "gauche" est enfoncee :
+            changer voiture.rotation par voiture.rotation + 120 * ecart
+        tourner la camera de axe horizontal de la souris
+        si l'utilisateur touche boule :
+            jouer le son "choc.wav" depuis boule
+```
+
+- `scene 3d "name" de 800 par 500 avec description "…" :`: metres, y up, z towards you. `fond "ciel"` draws a
+  gradient sky; a colour gives a plain background.
+- The camera: `camera a 0, 2, 8 regardant 0, 0, 0`, or `camera qui suit voiture a 6 metres derriere` (behind
+  the record, according to its `rotation` field in degrees, a third higher, smoothed); `avec champ de vision 60
+  degres`. One per scene; without one, `camera a 0, 2, 8 regardant 0, 0, 0`.
+- Shapes: `cube a x, y, z de 1 par 1 par 1`, `sphere a x, y, z de rayon 1`, `plan a x, y, z de 50 par 50` (on
+  the ground), centred on their place, with `avec couleur …` or `avec materiau "…"`, `avec rotation 0, 90, 0
+  degres` (around y, then x, then z) and `avec echelle 2`.
+- Models: `modele "voiture.glb" a x, y, z` (glTF 2.0, a .glb, or a .gltf with its files), read at compile time
+  with their materials, textures, skeletons and animations; `avec animation "rouler"` loops an animation (an
+  unknown name is reported at compile time). Compressed models (Draco, meshopt) are refused with the step to
+  follow in Blender.
+- Materials: `materiau "name" avec couleur … et metal 0,9 et rugosite 0,2 et texture "paint.png"`, in the page;
+  metal and roughness go from 0 to 1 (the glTF model).
+- Lights: `lumiere du soleil venant de 1, -1, 0,5 avec intensite 3` (the direction the light travels),
+  `lumiere a x, y, z avec couleur … et portee 10` (8 at most), `lumiere ambiante 0,2`. With no light written,
+  a default sun lights the scene.
+- Collisions: `si voiture touche mur :` compares two 3d records (x, y, z, and centred largeur, hauteur and
+  profondeur, or rayon). `si l'utilisateur touche voiture :`: a finger (or the mouse) on the record.
+- The mouse: `axe horizontal de la souris` and `axe vertical de la souris` give the movement since the previous
+  step (roughly in degrees); a click in the scene captures the mouse, Escape releases it; on a touch screen, a
+  sliding finger acts as the mouse. `tourner la camera de …` turns the camera, in degrees.
+- `jouer le son "moteur.wav" depuis voiture`: balance and volume follow the record's place relative to the
+  camera, computed by Humalis (the same everywhere).
+- Produced for the web and the desktop (WebGL 2) and for iPhone, iPad and Mac (Metal). Android and Windows come
+  next: the compiler says so. The [garage example](../exemples/jeux/garage/garage.humalis) brings it all
+  together; `npm run essai:garage` plays it in Chromium.
+
 ---
 
 ## 9. Variables and calculations
@@ -6123,6 +6179,7 @@ target, the compiler says so clearly instead of producing something wrong.
 | Sitemap, share preview | yes | yes | no | no | no | no |
 | Games: scene, `a chaque image`, keys, gamepad, sounds | yes | no | yes | yes | yes | yes |
 | Games, level 2: camera, Tiled tiles, animation, particles, `deplacer`, `rebondir`, fingers, vibration | yes | no | yes | yes | yes | yes |
+| Games, level 3: 3d (glTF models, camera, lights, materials, mouse, placed sound) | yes | no | yes | yes | no | no |
 | Graphics card | yes (WebGPU, else the processor) | no | yes (WebGPU, else the processor) | yes (Metal) | yes (OpenGL ES 3.1, else the processor) | yes (on the processor) |
 
 The server (`--cible serveur`) is generated separately, from the `serveur`

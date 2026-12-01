@@ -129,6 +129,10 @@ export class ExpressionsCs {
         return `JeuHumalis.Deplacer(${this.expr(v.gauche!)}, ${chaineCs(v.fichier ?? '')}, ${chaineCs(v.couche ?? '')})`;
       case 'rebondir':
         return `JeuHumalis.Rebondir(${this.expr(v.gauche!)}, ${this.expr(v.droite!)})`;
+      case 'souris':
+      case 'objetTouche':
+        this.refuser(`« ${v.operation === 'souris' ? 'axe … de la souris' : 'l’utilisateur touche …'} » (la 3d, niveau 3 des jeux)`);
+        return v.operation === 'souris' ? '0d' : 'false';
     }
   }
 

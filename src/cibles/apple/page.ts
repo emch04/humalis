@@ -7,6 +7,7 @@ import { simplifier } from '../../analyse/elements.js';
 import { verificationsDuChamp, libellesEnLangues } from '../../i18n/messages.js';
 import type { Ecran, Etat, Gestionnaire, LangueRI, NoeudVue, Saisie, Test, TypeValeur, Valeur } from '../../ri/types.js';
 import { sceneAnimee } from '../commun/jeux-web.js';
+import { GENRES_3D } from '../../analyse/jeux3d.js';
 import { nomDeLaCopie } from '../../ri/medias.js';
 import type { FormeRI, SceneRI } from '../../ri/jeux.js';
 import { Ecrivain } from '../web/ecrivain.js';
@@ -1789,6 +1790,31 @@ export class GenerateurPage implements HotePage {
   /** Une scène : SceneHumalis, et ses formes relues dans une fermeture à chaque dessin. */
   private ecrireScene(e: Ecrivain, noeud: SceneRI): void {
     this.portee.besoins.add('jeux');
+    if (noeud.troisD) {
+      // Une scène 3d : Metal (Humalis/Jeux3D.swift) ; ses matériaux sont relus avec ses formes.
+      const materiaux = (noeud.materiaux ?? []).map((m) => `${chaineSwift(m.nom)}: Materiau3dJeu(${[
+        m.couleur ? `couleur: ${this.valeurs.texte(m.couleur)}` : '',
+        m.metal ? `metal: ${this.valeurs.nombre(m.metal)}` : '',
+        m.rugosite ? `rugosite: ${this.valeurs.nombre(m.rugosite)}` : '',
+        m.texture !== undefined ? `texture: ${chaineSwift(this.app.ressource(nomDeLaCopie(m.texture)))}` : '',
+      ].filter(Boolean).join(', ')})`);
+      const reglages3d = [
+        `id: ${chaineSwift(noeud.id)}`,
+        `largeur: ${noeud.largeur}`,
+        `hauteur: ${noeud.hauteur}`,
+        `description: ${this.valeurs.enTexte(noeud.description)}`,
+        ...(noeud.fond ? [`fond: ${this.valeurs.texte(noeud.fond)}`] : []),
+        ...(noeud.ciel ? ['ciel: true'] : []),
+        ...(/"operation":"souris"/.test(JSON.stringify(this.ecran.gestionnaires)) ? ['capturer: true'] : []),
+        `materiaux: { [${materiaux.length ? materiaux.join(', ') : ':'}] }`,
+      ];
+      e.bloc(`Scene3dHumalis(${reglages3d.join(', ')}) {`, () => {
+        e.ligne('var formes: [Forme3dJeu] = []');
+        this.ecrireFormes(e, noeud.corps);
+        e.ligne('return formes');
+      });
+      return;
+    }
     const touche = this.jeu.touches.get(noeud.id);
     const reglages = [
       `id: ${chaineSwift(noeud.id)}`,
@@ -1838,14 +1864,52 @@ export class GenerateurPage implements HotePage {
     this.restaurer(avant);
   }
 
+  /** Une forme d'une scène 3d : Forme3dJeu, ses champs dans l'ordre de Humalis/Jeux3D.swift. */
+  private forme3dSwift(f: FormeRI): string {
+    const n = (v: Valeur | undefined) => (v ? this.valeurs.nombre(v) : undefined);
+    const genre = { vue: 'vue', poursuite: 'suit', modele: 'mod', cube: 'cube', sphere: 'sphere', plan: 'plan', soleil: 'soleil', lumiere: 'lum', ambiante: 'amb' }[f.genre as string] ?? f.genre;
+    const sansPlace = f.genre === 'soleil' || f.genre === 'ambiante' || f.genre === 'poursuite';
+    const champs: [string, string | undefined][] = [
+      ['genre', chaineSwift(genre)],
+      ['x', sansPlace ? undefined : n(f.x)],
+      ['y', sansPlace ? undefined : n(f.y)],
+      ['z', n(f.z)],
+      ['l', n(f.largeur)],
+      ['h', n(f.hauteur)],
+      ['p', f.genre === 'lumiere' ? undefined : n(f.profondeur)],
+      ['r', n(f.rayon)],
+      ['e', n(f.echelle)],
+      ['rx', n(f.rotation3?.[0])],
+      ['ry', n(f.rotation3?.[1])],
+      ['rz', n(f.rotation3?.[2])],
+      ['couleur', f.couleur ? this.valeurs.texte(f.couleur) : undefined],
+      ['materiau', f.materiau !== undefined ? chaineSwift(f.materiau) : undefined],
+      ['modele', f.genre === 'modele' && f.fichier !== undefined ? chaineSwift(this.app.ressource(`${nomDeLaCopie(f.fichier)}.hmod`)) : undefined],
+      ['animation', f.animationModele ? this.valeurs.enTexte(f.animationModele) : undefined],
+      ['suivi', f.suivi ? this.valeurs.boiteJeu(this.valeurs.expr(f.suivi)) : undefined],
+      ['d', n(f.distance)],
+      ['champ', n(f.champ)],
+      ['cx', n(f.cible?.[0])],
+      ['cy', n(f.cible?.[1])],
+      ['cz', n(f.cible?.[2])],
+      ['dx', n(f.direction?.[0])],
+      ['dy', n(f.direction?.[1])],
+      ['dz', n(f.direction?.[2])],
+      ['i', n(f.intensite)],
+      ['portee', f.genre === 'lumiere' ? n(f.portee) : undefined],
+    ];
+    return `Forme3dJeu(${champs.filter(([, v]) => v !== undefined).map(([k, v]) => `${k}: ${v}`).join(', ')})`;
+  }
+
   private formeSwift(f: FormeRI): string {
+    if (GENRES_3D.has(f.genre)) return this.forme3dSwift(f);
     const n = (v: Valeur) => this.valeurs.nombre(v);
     if (f.genre === 'camera') {
       return `FormeJeu(genre: "k", l: ${n(f.mondeLargeur!)}, h: ${n(f.mondeHauteur!)}, suivi: ${this.valeurs.boiteJeu(this.valeurs.expr(f.suivi!))}${f.zoom ? `, z: ${n(f.zoom)}` : ''})`;
     }
     if (f.genre === 'tuiles') return `FormeJeu(genre: "u", x: ${n(f.x)}, y: ${n(f.y)}, carte: ${chaineSwift(f.fichier ?? '')})`;
-    const genres: Record<FormeRI['genre'], string> = { rectangle: 'r', cercle: 'c', ligne: 'l', image: 'i', texte: 't', camera: 'k', tuiles: 'u', animation: 'a', particules: 'p' };
-    const champs: string[] = [`genre: ${chaineSwift(genres[f.genre])}`, `x: ${n(f.x)}`, `y: ${n(f.y)}`];
+    const genres: Partial<Record<FormeRI['genre'], string>> = { rectangle: 'r', cercle: 'c', ligne: 'l', image: 'i', texte: 't', camera: 'k', tuiles: 'u', animation: 'a', particules: 'p' };
+    const champs: string[] = [`genre: ${chaineSwift(genres[f.genre] ?? 'r')}`, `x: ${n(f.x)}`, `y: ${n(f.y)}`];
     if (f.largeur) champs.push(`l: ${n(f.largeur)}`);
     if (f.hauteur) champs.push(`h: ${n(f.hauteur)}`);
     if (f.rayon) champs.push(`r: ${n(f.rayon)}`);

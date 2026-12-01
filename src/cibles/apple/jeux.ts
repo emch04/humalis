@@ -136,17 +136,21 @@ struct JeuTuiles {
     let espacement: Double
 }
 
-/// Ce qu'une collision regarde : un rectangle (largeur, hauteur) ou un cercle (rayon).
+/// Ce qu'une collision regarde : un rectangle (largeur, hauteur) ou un cercle (rayon) ; en 3d (niveau 3, avec z),
+/// une boîte centrée (largeur, hauteur, profondeur) ou une sphère (rayon), et sa rotation (pour la caméra qui suit).
 struct BoiteJeu {
     var x: Double
     var y: Double
     var largeur = 0.0
     var hauteur = 0.0
     var rayon: Double? = nil
+    var z: Double? = nil
+    var profondeur = 0.0
+    var rotation = 0.0
 }
 
 extension BoiteJeu {
-    /// Une valeur souple : un cercle si elle a un rayon, sinon un rectangle.
+    /// Une valeur souple : un cercle si elle a un rayon, sinon un rectangle (avec z : une sphère ou une boîte).
     init(_ v: ValeurHumalis) {
         x = v["x"].enNombre
         y = v["y"].enNombre
@@ -154,6 +158,8 @@ extension BoiteJeu {
             largeur = v["largeur"].enNombre
             hauteur = v["hauteur"].enNombre
         }
+        if case .nombre(let zz) = v["z"] { z = zz; profondeur = v["profondeur"].enNombre }
+        if case .nombre(let r) = v["rotation"] { rotation = r }
     }
 }
 
@@ -352,6 +358,24 @@ ${Object.entries(BOUTONS_SWIFT).map(([nom, code]) => `        case ${JSON.string
 
     // ─── Les collisions ───
     nonisolated static func collision(_ a: BoiteJeu, _ b: BoiteJeu) -> Bool {
+        if let za = a.z, let zb = b.z {
+            // En 3d : des boîtes centrées ou des sphères.
+            let pa = [a.x, a.y, za], pb = [b.x, b.y, zb]
+            if let ra = a.rayon, let rb = b.rayon {
+                var somme = 0.0
+                for i in 0..<3 { somme += (pa[i] - pb[i]) * (pa[i] - pb[i]) }
+                return somme <= (ra + rb) * (ra + rb)
+            }
+            if a.rayon != nil || b.rayon != nil {
+                let (s, k, ps, pk) = a.rayon != nil ? (a, b, pa, pb) : (b, a, pb, pa)
+                let e = [k.largeur / 2, k.hauteur / 2, k.profondeur / 2]
+                var somme = 0.0
+                for i in 0..<3 { let c = max(pk[i] - e[i], min(ps[i], pk[i] + e[i])); somme += (ps[i] - c) * (ps[i] - c) }
+                return somme <= s.rayon! * s.rayon!
+            }
+            let ea = [a.largeur / 2, a.hauteur / 2, a.profondeur / 2], eb = [b.largeur / 2, b.hauteur / 2, b.profondeur / 2]
+            return (0..<3).allSatisfy { abs(pa[$0] - pb[$0]) <= ea[$0] + eb[$0] }
+        }
         if let ra = a.rayon, let rb = b.rayon {
             let dx = a.x - b.x, dy = a.y - b.y, r = ra + rb
             return dx * dx + dy * dy <= r * r
@@ -365,6 +389,19 @@ ${Object.entries(BOUTONS_SWIFT).map(([nom, code]) => `        case ${JSON.string
         }
         return a.x <= b.x + b.largeur && b.x <= a.x + a.largeur && a.y <= b.y + b.hauteur && b.y <= a.y + a.hauteur
     }
+
+    // ─── La souris (niveau 3) ───
+    // Le mouvement s'accumule entre deux pas ; le premier pas d'une image le prend (0,2 degré par point).
+    static var sourisCumul = (x: 0.0, y: 0.0)
+    static var sourisPas = (x: 0.0, y: 0.0)
+    static func prendreLaSouris(_ premier: Bool) {
+        sourisPas = premier ? sourisCumul : (0, 0)
+        if premier { sourisCumul = (0, 0) }
+    }
+    static func souris(_ axe: String) -> Double { (axe == "horizontal" ? sourisPas.x : sourisPas.y) * 0.2 }
+
+    /// L'écouteur d'une scène 3d : la balance et le volume d'un son venu d'une fiche (niveau 3).
+    static var ecouteur: ((BoiteJeu) -> (balance: Double, volume: Double))?
 
     // ─── Les sons ───
     static var joueurs: [AVAudioPlayer] = []
@@ -384,13 +421,16 @@ ${Object.entries(BOUTONS_SWIFT).map(([nom, code]) => `        case ${JSON.string
     }
     static var telecharges: [URL: Data] = [:]
     /// Un son court : plusieurs peuvent se superposer. Une adresse https est téléchargée une fois, puis gardée.
-    static func jouerSon(_ source: SourceMedia, volume: Double = 1) {
+    static func jouerSon(_ source: SourceMedia, volume: Double = 1, depuis: BoiteJeu? = nil) {
         guard let url = url(source) else { print("Humalis : le son est introuvable dans l'application."); return }
         preparerSon()
         joueurs.removeAll { !$0.isPlaying }
+        // « depuis voiture » : la balance et la baisse avec la distance, calculées par Humalis (les mêmes partout).
+        let place = depuis.flatMap { d in ecouteur?(d) } ?? (balance: 0, volume: 1)
         let jouer = { (joueur: AVAudioPlayer?) in
             guard let joueur else { return }
-            joueur.volume = Float(max(0, min(1, volume)))
+            joueur.pan = Float(max(-1, min(1, place.balance)))
+            joueur.volume = Float(max(0, min(1, volume)) * place.volume)
             joueur.play()
             joueurs.append(joueur)
         }
@@ -429,6 +469,15 @@ ${Object.entries(BOUTONS_SWIFT).map(([nom, code]) => `        case ${JSON.string
     }
 
     // ─── Les couleurs ───
+    /// "#rrggbb" (ou "#rgb") en trois nombres de 0 à 1 ; nil pour une couleur fausse (dite une fois).
+    static func couleurRVB(_ texte: String) -> (Float, Float, Float)? {
+        var h = texte.trimmingCharacters(in: .whitespaces)
+        guard h.hasPrefix("#") else { _ = couleur(texte); return nil }
+        h.removeFirst()
+        if h.count == 3 { h = h.map { "\($0)\($0)" }.joined() }
+        guard h.count == 6, let n = UInt32(h, radix: 16) else { _ = couleur(texte); return nil }
+        return (Float((n >> 16) & 0xff) / 255, Float((n >> 8) & 0xff) / 255, Float(n & 0xff) / 255)
+    }
     static var couleursSignalees = Set<String>()
     static func couleur(_ texte: String?) -> Color? {
         guard let texte else { return Color(red: 0x1d / 255, green: 0x1d / 255, blue: 0x1f / 255) }
@@ -500,6 +549,7 @@ ${Object.entries(BOUTONS_SWIFT).map(([nom, code]) => `        case ${JSON.string
             reste -= duree
             n += 1
             guard actif() else { break }
+            JeuHumalis.prendreLaSouris(n == 1)
             pas()
         }
         if n == 5 { reste = 0 }

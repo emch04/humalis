@@ -8,8 +8,8 @@
  * seconde exactement (rattrapage de 5 pas au plus par image affichée), et `ecart` vaut 1/60.
  */
 import type { Expression, Instruction, Test as TestAst } from '../parser/ast.js';
-import type { FormeScene, Scene, SonJeu, ValeurJeu } from '../parser/ast-jeux.js';
-import { ECART_IMAGE, idScene, sceneDuTest, toucheTenue, TYPE_POINT, ROTATIONS_EN_RADIANS } from '../analyse/jeux.js';
+import type { FormeScene, Scene, SonJeu, TournerCamera, ValeurJeu } from '../parser/ast-jeux.js';
+import { ECART_IMAGE, idScene, sceneDuTest, toucheTenue, TYPE_POINT, ROTATIONS_EN_RADIANS, MATERIAUX_DES_SCENES } from '../analyse/jeux.js';
 import type { Action, Gestionnaire, NoeudVue, Valeur } from './types.js';
 import { estFichierLocal } from './medias.js';
 
@@ -24,9 +24,23 @@ export interface SceneRI {
   hauteur: number;
   description: Valeur;
   fond?: Valeur;
+  /** Niveau 3 : une scène 3d ; `ciel` pour « fond "ciel" » (un dégradé) ; ses matériaux (ceux de la page). */
+  troisD?: true;
+  ciel?: true;
+  materiaux?: MateriauRI[];
   classes: string[];
   corps: NoeudVue[];
   ligne: number;
+}
+
+/** « materiau "carrosserie" avec couleur … et metal … et rugosite … et texture "…" » (niveau 3). */
+export interface MateriauRI {
+  nom: string;
+  couleur?: Valeur;
+  metal?: Valeur;
+  rugosite?: Valeur;
+  /** L'image, écrite à côté du fichier Humalis (recopiée avec les autres). */
+  texture?: string;
 }
 
 /** Une forme d'une scène. Les angles sont en radians ; les couleurs, des textes "#rrggbb" (ou "#rgb"). */
@@ -61,6 +75,19 @@ export interface FormeRI {
   duree?: Valeur;
   /** Les particules : leur place dans le programme, pour reconnaître une source d'une image à l'autre. */
   source?: number;
+  /** Niveau 3, en mètres et en degrés (voir FormeScene dans src/parser/ast-jeux.ts). */
+  z?: Valeur;
+  rotation3?: [Valeur, Valeur, Valeur];
+  echelle?: Valeur;
+  profondeur?: Valeur;
+  materiau?: string;
+  animationModele?: Valeur;
+  cible?: [Valeur, Valeur, Valeur];
+  champ?: Valeur;
+  distance?: Valeur;
+  direction?: [Valeur, Valeur, Valeur];
+  intensite?: Valeur;
+  portee?: Valeur;
   ligne: number;
 }
 
@@ -74,6 +101,9 @@ export interface ActionSonRI {
   /** Vibrer : en secondes ; la manette 1 à 4. */
   duree?: Valeur;
   manette?: number;
+  /** Niveau 3 : « jouer le son … depuis voiture » ; « tourner la camera de … » (operation « tourner », en degrés). */
+  depuis?: Valeur;
+  angle?: Valeur;
 }
 
 /** Une valeur lue pendant une partie (voir ValeurJeu dans src/parser/ast-jeux.ts) ; `scene` est l'identifiant de la scène. */
@@ -131,6 +161,8 @@ export function localesEvenement(gestionnaire: Gestionnaire, corps: Instruction[
 }
 
 export function sceneDe(scene: Scene, t: Traduire): SceneRI {
+  const ciel = scene.troisD === true && texteEcrit(scene.fond) === 'ciel';
+  const materiaux = scene.troisD ? (MATERIAUX_DES_SCENES.get(scene) ?? []) : [];
   return {
     type: 'scene',
     id: idScene(scene.nom),
@@ -138,7 +170,20 @@ export function sceneDe(scene: Scene, t: Traduire): SceneRI {
     largeur: scene.largeur,
     hauteur: scene.hauteur,
     description: scene.description ? t.valeur(scene.description) : { type: 'texte', parties: [{ texte: scene.nom }] },
-    ...(scene.fond ? { fond: t.valeur(scene.fond) } : {}),
+    ...(scene.fond && !ciel ? { fond: t.valeur(scene.fond) } : {}),
+    ...(scene.troisD ? { troisD: true as const } : {}),
+    ...(ciel ? { ciel: true as const } : {}),
+    ...(scene.troisD
+      ? {
+          materiaux: materiaux.map((m) => ({
+            nom: m.nom,
+            ...(m.couleur ? { couleur: t.valeur(m.couleur) } : {}),
+            ...(m.metal ? { metal: t.valeur(m.metal) } : {}),
+            ...(m.rugosite ? { rugosite: t.valeur(m.rugosite) } : {}),
+            ...(m.texture !== undefined ? { texture: m.texture } : {}),
+          })),
+        }
+      : {}),
     classes: scene.classes,
     corps: t.vue(scene.corps),
     ligne: scene.ligne,
@@ -170,6 +215,18 @@ export function formeDe(forme: FormeScene, t: Traduire): FormeRI {
     ...(forme.fichier !== undefined ? { fichier: forme.fichier } : {}),
     ...(forme.cases ? { cases: { debut: t.valeur(forme.cases.debut), fin: t.valeur(forme.cases.fin), vitesse: t.valeur(forme.cases.vitesse) } } : {}),
     ...(forme.genre === 'particules' ? { source: forme.ligne } : {}),
+    ...(forme.z ? { z: t.valeur(forme.z) } : {}),
+    ...(forme.rotation3 ? { rotation3: forme.rotation3.map((e) => t.valeur(e)) as [Valeur, Valeur, Valeur] } : {}),
+    ...(forme.echelle ? { echelle: t.valeur(forme.echelle) } : {}),
+    ...(forme.profondeur ? { profondeur: t.valeur(forme.profondeur) } : {}),
+    ...(forme.materiau !== undefined ? { materiau: forme.materiau } : {}),
+    ...(forme.animationModele ? { animationModele: t.valeur(forme.animationModele) } : {}),
+    ...(forme.cible ? { cible: forme.cible.map((e) => t.valeur(e)) as [Valeur, Valeur, Valeur] } : {}),
+    ...(forme.champ ? { champ: t.valeur(forme.champ) } : {}),
+    ...(forme.distance ? { distance: t.valeur(forme.distance) } : {}),
+    ...(forme.direction ? { direction: forme.direction.map((e) => t.valeur(e)) as [Valeur, Valeur, Valeur] } : {}),
+    ...(forme.intensite ? { intensite: t.valeur(forme.intensite) } : {}),
+    ...(forme.portee ? { portee: t.valeur(forme.portee) } : {}),
     ...(forme.case ? { case: { numero: t.valeur(forme.case.numero), total: forme.case.total } } : {}),
     ...(forme.genre === 'texte' ? { taille: TAILLES_TEXTE[forme.taille ?? 'normale'] } : {}),
     ligne: forme.ligne,
@@ -185,7 +242,13 @@ export function sonDe(son: SonJeu, t: Pick<Traduire, 'valeur'>): ActionSonRI {
     ...(son.boucle ? { boucle: true } : {}),
     ...(son.duree ? { duree: t.valeur(son.duree) } : {}),
     ...(son.manette !== undefined ? { manette: son.manette } : {}),
+    ...(son.depuis ? { depuis: t.valeur(son.depuis) } : {}),
   };
+}
+
+/** « tourner la camera de … » (niveau 3) : une action de jeu, comme les sons. */
+export function tournerDe(t: TournerCamera, tr: Pick<Traduire, 'valeur'>): ActionSonRI {
+  return { type: 'son', operation: 'tourner', angle: tr.valeur(t.angle) };
 }
 
 export function valeurJeuDe(valeur: ValeurJeu, t: Pick<Traduire, 'valeur'>): ValeurJeuRI {
@@ -241,6 +304,10 @@ export function mediasDesJeux(ecrans: { vue: NoeudVue[]; gestionnaires: Gestionn
     const o = x as Record<string, unknown>;
     const ici = typeof o.ligne === 'number' ? o.ligne : ligne;
     if (o.type === 'forme' && typeof o.locale === 'string') trouves.push({ chemin: o.locale, genre: 'image', ligne: ici });
+    // Les textures des matériaux 3d (niveau 3), écrites à côté du fichier Humalis.
+    if (o.type === 'scene' && Array.isArray(o.materiaux)) {
+      for (const m of o.materiaux as { texture?: string }[]) if (typeof m.texture === 'string' && estFichierLocal(m.texture)) trouves.push({ chemin: m.texture, genre: 'image', ligne: ici });
+    }
     if (o.type === 'son' && typeof o.fichier === 'string' && estFichierLocal(o.fichier)) trouves.push({ chemin: o.fichier, genre: 'audio', ligne: ici });
     for (const valeur of Object.values(o)) if (valeur && typeof valeur === 'object') voir(valeur, ici);
   };

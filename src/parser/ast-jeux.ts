@@ -29,6 +29,8 @@ export interface Scene {
   fond?: Expression;
   /** « avec style "x" » : les classes CSS du web. */
   classes: string[];
+  /** « scene 3d "garage" … » : une scène en trois dimensions (niveau 3, plan 2026-12-01-jeux-niveaux-2-3). */
+  troisD?: true;
   /** Les formes, dans l'ordre du dessin (la dernière par-dessus), avec des « pour chaque » et des « si ». */
   corps: Instruction[];
   ligne: number;
@@ -39,7 +41,14 @@ export interface Scene {
  * fiche dans un monde plus grand que la scène), `tuiles` (une carte faite avec Tiled), `animation` (une bande
  * d'images qui défile) et `particules` (des gerbes).
  */
-export type GenreForme = 'rectangle' | 'cercle' | 'ligne' | 'image' | 'texte' | 'camera' | 'tuiles' | 'animation' | 'particules';
+export type GenreForme = 'rectangle' | 'cercle' | 'ligne' | 'image' | 'texte' | 'camera' | 'tuiles' | 'animation' | 'particules' | GenreForme3d;
+
+/**
+ * Les formes d'une scène 3d (niveau 3) : `vue` (« camera a x, y, z regardant x, y, z »), `poursuite` (« camera qui
+ * suit voiture a 6 metres derriere »), `modele` (un fichier glTF), `cube`, `sphere`, `plan`, les lumières
+ * (`soleil`, `lumiere`, `ambiante`) et `natif` (un dessin écrit à la main, « Ocean a x, y, z »).
+ */
+export type GenreForme3d = 'vue' | 'poursuite' | 'modele' | 'cube' | 'sphere' | 'plan' | 'soleil' | 'lumiere' | 'ambiante' | 'natif';
 
 /** Une forme d'une scène : « rectangle a x, y de 40 par 10 », « cercle a x, y de rayon 8 »… */
 export interface FormeScene {
@@ -78,6 +87,51 @@ export interface FormeScene {
   /** « particules a x, y avec couleur "orange" et nombre 40 et duree 0,5 seconde ». */
   nombre?: Expression;
   duree?: Expression;
+  // ─── Niveau 3 : la 3D (en mètres, y vers le haut ; les angles en degrés) ───
+  /** La troisième coordonnée ; le centre d'un cube, d'une sphère, d'un plan, l'origine d'un modèle. */
+  z?: Expression;
+  /** « avec rotation 0, 90, 0 degres » : autour de x, de y et de z (appliquée en y, puis x, puis z). */
+  rotation3?: [Expression, Expression, Expression];
+  /** « avec echelle 2 ». */
+  echelle?: Expression;
+  /** « cube a x, y, z de 1 par 1 par 1 » : la profondeur (le long de z). */
+  profondeur?: Expression;
+  /** « avec materiau "carrosserie" » : un matériau de la page. */
+  materiau?: string;
+  /** « modele … avec animation "rouler" » : l'animation jouée. */
+  animationModele?: Expression;
+  /** « camera a … regardant x, y, z ». */
+  cible?: [Expression, Expression, Expression];
+  /** « avec champ de vision 60 degres ». */
+  champ?: Expression;
+  /** « camera qui suit voiture a 6 metres derriere ». */
+  distance?: Expression;
+  /** « lumiere du soleil venant de 1, -1, 0,5 » : la direction de la lumière. */
+  direction?: [Expression, Expression, Expression];
+  /** « avec intensite 3 », « avec portee 10 », « lumiere ambiante 0,2 ». */
+  intensite?: Expression;
+  portee?: Expression;
+  /** Un dessin écrit à la main : son nom et ses réglages (« hauteur des vagues 0,5 » devient hauteurVagues). */
+  natif?: { nom: string; reglages: { nom: string; valeur: Expression }[] };
+  ligne: number;
+}
+
+/** « materiau "carrosserie" avec couleur "rouge" et metal 0,9 et rugosite 0,2 et texture "peinture.png" ». */
+export interface Materiau {
+  type: 'Materiau';
+  nom: string;
+  couleur?: Expression;
+  metal?: Expression;
+  rugosite?: Expression;
+  /** L'image de la couleur, écrite en toutes lettres (recopiée). */
+  texture?: string;
+  ligne: number;
+}
+
+/** « tourner la camera de axe horizontal de la souris » : l'angle horizontal de la caméra 3d, en degrés. */
+export interface TournerCamera {
+  type: 'TournerCamera';
+  angle: Expression;
   ligne: number;
 }
 
@@ -104,13 +158,15 @@ export interface MouvementJeu {
  */
 export interface SonJeu {
   type: 'SonJeu';
-  operation: 'son' | 'musique' | 'arreterMusique' | 'vibrer';
+  operation: 'son' | 'musique' | 'arreterMusique' | 'vibrer' | 'tourner';
   fichier?: string;
   volume?: Expression;
   boucle?: boolean;
   /** Vibrer : la durée en secondes et la manette (1 sans numéro). */
   duree?: Expression;
   manette?: number;
+  /** « jouer le son "moteur.wav" depuis voiture » : le son vient de cette fiche (x, y, z) dans la scène 3d. */
+  depuis?: Expression;
   ligne: number;
 }
 
@@ -128,13 +184,15 @@ export type BoutonManette = (typeof BOUTONS_MANETTE)[number];
  * - `collision` : « balle touche raquette » ;
  * - `collisions` : « briques qui touchent balle » (`negation` : « qui ne touchent pas ») ;
  * - `doigts` : les doigts posés sur une scène, une liste de fiches { x, y } (« pour chaque doigt sur "niveau" ») ;
+ * - `souris` : « axe horizontal de la souris » (niveau 3), le mouvement depuis le pas d'avant ;
+ * - `objetTouche` : « l'utilisateur touche voiture » (niveau 3), le doigt sur la fiche `gauche` dans la scène 3d ;
  * - `deplacer`, `rebondir` : la nouvelle place et la nouvelle vitesse de la fiche `gauche` (contre la couche
  *   `couche` de la carte `fichier`, ou contre la fiche `droite`) ; écrites par l'analyse pour « deplacer … » et
  *   « rebondir … » (src/analyse/jeux.ts), jamais par le parser.
  */
 export interface ValeurJeu {
   type: 'ValeurJeu';
-  operation: 'touche' | 'bouton' | 'axe' | 'sceneTouchee' | 'point' | 'collision' | 'collisions' | 'doigts' | 'deplacer' | 'rebondir';
+  operation: 'touche' | 'bouton' | 'axe' | 'sceneTouchee' | 'point' | 'collision' | 'collisions' | 'doigts' | 'deplacer' | 'rebondir' | 'souris' | 'objetTouche';
   touche?: string;
   bouton?: BoutonManette;
   axe?: 'horizontal' | 'vertical';

@@ -26,6 +26,11 @@ const NIVEAU = (formes: string, apres = '') =>
   `page "jeu" :\n    variable heros = fiche avec x 64 et y 200 et largeur 24 et hauteur 32 et vx 0 et vy 0 et au_sol faux\n    variable mur = fiche avec x 0 et y 300 et largeur 800 et hauteur 10\n    titre "Jeu"\n    scene "niveau" de 640 par 384 avec description "Le niveau" :\n${formes}${apres}`;
 const HEROS = '        rectangle a heros.x, heros.y de 24 par 32\n';
 
+/** Une page du niveau 3 (la 3d) ; `formes` et `apres` sont déjà indentés. */
+const GARAGE = (formes: string, apres = '', avant = '') =>
+  `page "jeu" :\n    variable voiture = fiche avec x 0 et y 0 et z 0 et largeur 2 et hauteur 1 et profondeur 4 et rotation 0\n${avant}    titre "Jeu"\n    scene 3d "garage" de 800 par 500 avec description "Le garage" :\n${formes}${apres}`;
+const CUBE3D = '        cube a voiture.x, voiture.y, voiture.z de 2 par 1 par 4\n';
+
 function mot(entree: Omit<EntreeVocabulaire, 'variantes' | 'statut' | 'etape' | 'couvre'> & { variantes?: readonly string[] }): EntreeVocabulaire {
   return { variantes: [], statut: 'supporte', etape: 9, couvre: [], ...entree };
 }
@@ -247,5 +252,102 @@ export const ENTREES_JEUX: EntreeVocabulaire[] = [
     cibles: jeu('vibrationActuator de la manette'),
     description: '« faire vibrer la manette pendant 0,2 seconde » (« de la manette 2 ») : rien sans manette, ou si elle ne vibre pas. Pour le téléphone, « vibrer » seul.',
     exemple: NIVEAU(HEROS, '    a chaque image :\n        si heros touche mur :\n            faire vibrer la manette pendant 0,2 seconde\n'),
+  }),
+  // ─── Le niveau 3 : la 3d (plan 2026-12-01-jeux-niveaux-2-3, phrases validées le 1er décembre) ───
+  mot({
+    mot: 'materiau', accentue: 'matériau', categorie: 'element', concept: 'jeuTroisD.materiau', contextes: ['miseEnPage'],
+    cibles: jeu('les réglages de la lumière d’une forme (couleur, métal, rugosité, texture)'),
+    description: '« materiau "carrosserie" avec couleur rouge et metal 0,9 et rugosite 0,2 et texture "peinture.png" » : dans la page, une fois ; les formes 3d le nomment (avec materiau "carrosserie").',
+    exemple: GARAGE('        cube a 0, 0, 0 de 1 par 1 par 1 avec materiau "acier"\n', '', '    materiau "acier" avec couleur gris et metal 1 et rugosite 0,3\n'),
+  }),
+  mot({
+    mot: 'metal', accentue: 'métal', categorie: 'option', concept: 'jeuTroisD.metal', contextes: ['tournure'],
+    cibles: jeu('metallic, de 0 à 1 (le modèle du glTF)'),
+    description: '« avec metal 0,9 » sur un matériau : de 0 (une matière, comme du bois) à 1 (un métal).',
+    exemple: GARAGE(CUBE3D, '', '    materiau "acier" avec metal 1\n'),
+  }),
+  mot({
+    mot: 'rugosite', accentue: 'rugosité', categorie: 'option', concept: 'jeuTroisD.rugosite', contextes: ['tournure'],
+    cibles: jeu('roughness, de 0 à 1'),
+    description: '« avec rugosite 0,2 » sur un matériau : de 0 (lisse, des reflets nets) à 1 (mat).',
+    exemple: GARAGE(CUBE3D, '', '    materiau "acier" avec rugosite 0,3\n'),
+  }),
+  mot({
+    mot: '3d', categorie: 'element', concept: 'jeuTroisD.scene', contextes: ['tournure'],
+    cibles: jeu('<canvas class="humalis-scene"> dessiné par humalis/jeux3d.js (WebGL 2)'),
+    description: '« scene 3d "garage" de 800 par 500 avec description "…" et fond "ciel" : » : une scène en trois dimensions, en mètres, y vers le haut ; « fond "ciel" » dessine un ciel dégradé.',
+    exemple: GARAGE(CUBE3D),
+  }),
+  mot({
+    mot: 'regardant', categorie: 'option', concept: 'jeuTroisD.regardant', contextes: ['tournure'],
+    cibles: jeu('lookAt'),
+    description: '« camera a 0, 2, 8 regardant 0, 0, 0 » : une caméra posée, et le point qu’elle regarde.',
+    exemple: GARAGE('        camera a 0, 2, 8 regardant 0, 0, 0\n' + CUBE3D),
+  }),
+  mot({
+    mot: 'vision', categorie: 'option', concept: 'jeuTroisD.champ', contextes: ['tournure'],
+    cibles: jeu('le champ vertical de la projection'),
+    description: '« avec champ de vision 60 degres » : de 10 à 170 degrés (60 par défaut).',
+    exemple: GARAGE('        camera a 0, 2, 8 regardant 0, 0, 0 avec champ de vision 50 degres\n' + CUBE3D),
+  }),
+  mot({
+    mot: 'derriere', accentue: 'derrière', categorie: 'option', concept: 'jeuTroisD.derriere', contextes: ['tournure'],
+    cibles: jeu('la caméra derrière la fiche, selon sa rotation'),
+    description: '« camera qui suit voiture a 6 metres derriere » : derrière la fiche (selon son champ « rotation », en degrés), un tiers plus haut, avec un lissage.',
+    exemple: GARAGE('        camera qui suit voiture a 6 metres derriere\n' + CUBE3D),
+  }),
+  mot({
+    mot: 'modele', accentue: 'modèle', categorie: 'element', concept: 'jeuTroisD.modele', contextes: ['tournure'],
+    cibles: jeu('un modèle glTF converti à la compilation (.hmod)'),
+    description: '« modele "voiture.glb" a x, y, z avec rotation 0, 90, 0 degres et echelle 2 et animation "rouler" » : un modèle glTF 2.0 (Blender, …), lu à la compilation, avec ses matériaux, ses squelettes et ses animations.',
+    exemple: GARAGE('        modele "voiture.glb" a voiture.x, voiture.y, voiture.z\n'),
+  }),
+  mot({
+    mot: 'cube', categorie: 'element', concept: 'jeuTroisD.cube', contextes: ['tournure'],
+    cibles: jeu('une boîte centrée'),
+    description: '« cube a x, y, z de 1 par 1 par 1 » : une boîte centrée sur sa place (largeur, hauteur, profondeur).',
+    exemple: GARAGE(CUBE3D),
+  }),
+  mot({
+    mot: 'sphere', accentue: 'sphère', categorie: 'element', concept: 'jeuTroisD.sphere', contextes: ['tournure'],
+    cibles: jeu('une sphère'),
+    description: '« sphere a x, y, z de rayon 1 ».',
+    exemple: GARAGE('        sphere a 0, 1, 0 de rayon 1 avec couleur bleu\n'),
+  }),
+  mot({
+    mot: 'lumiere', accentue: 'lumière', categorie: 'element', concept: 'jeuTroisD.lumiere', contextes: ['tournure'],
+    cibles: jeu('le soleil, 8 lumières placées, la lumière ambiante'),
+    description: '« lumiere du soleil venant de 1, -1, 0,5 avec intensite 3 », « lumiere a 0, 3, 0 avec couleur orange et portee 10 », « lumiere ambiante 0,2 ». Sans lumière écrite, un soleil par défaut.',
+    exemple: GARAGE(CUBE3D + '        lumiere a 0, 3, 0 avec couleur orange et portee 10\n'),
+  }),
+  mot({
+    mot: 'soleil', categorie: 'element', concept: 'jeuTroisD.soleil', contextes: ['tournure'],
+    cibles: jeu('une lumière venue d’une direction'),
+    description: '« lumiere du soleil venant de 1, -1, 0,5 » : la direction où va la lumière.',
+    exemple: GARAGE(CUBE3D + '        lumiere du soleil venant de 1, -1, 0,5 avec intensite 3\n'),
+  }),
+  mot({
+    mot: 'venant', categorie: 'option', concept: 'jeuTroisD.venant', contextes: ['tournure'],
+    cibles: jeu('la direction du soleil'),
+    description: '« lumiere du soleil venant de 1, -1, 0,5 ».',
+    exemple: GARAGE(CUBE3D + '        lumiere du soleil venant de 0, -1, 0\n'),
+  }),
+  mot({
+    mot: 'ambiante', categorie: 'element', concept: 'jeuTroisD.ambiante', contextes: ['tournure'],
+    cibles: jeu('une lumière égale partout'),
+    description: '« lumiere ambiante 0,2 » : de 0 à 1 (0,15 sans elle).',
+    exemple: GARAGE(CUBE3D + '        lumiere ambiante 0,25\n'),
+  }),
+  mot({
+    mot: 'tourner', categorie: 'action', concept: 'jeuTroisD.tourner', contextes: ['interaction'],
+    cibles: jeu('l’angle horizontal de la caméra'),
+    description: '« tourner la camera de axe horizontal de la souris » : ajoute l’angle, en degrés, à la caméra de chaque scène 3d (autour de la fiche suivie).',
+    exemple: GARAGE(CUBE3D, '    a chaque image :\n        tourner la camera de axe horizontal de la souris\n'),
+  }),
+  mot({
+    mot: 'souris', categorie: 'valeur', concept: 'jeuTroisD.souris', contextes: ['tournure'],
+    cibles: jeu('le mouvement de la souris (capturée par un clic), ou du doigt qui glisse'),
+    description: '« axe horizontal de la souris », « axe vertical de la souris » : le mouvement depuis le pas d’avant, à peu près en degrés. Un clic dans une scène 3d capture la souris (Échap la libère).',
+    exemple: GARAGE(CUBE3D, '    a chaque image :\n        tourner la camera de axe vertical de la souris\n'),
   }),
 ];

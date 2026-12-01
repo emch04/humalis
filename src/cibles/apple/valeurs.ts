@@ -986,6 +986,10 @@ export class Valeurs {
           : `JeuHumalis.rebondir(${this.boiteJeu(fiche)}, vx: ${vitesse('vx')}, vy: ${vitesse('vy')}, sur: ${this.boiteJeu(this.expr(v.droite!))})`;
         return { code: `${appel}${vers}`, type, opt: false };
       }
+      case 'souris':
+        return { code: `JeuHumalis.souris(${chaineSwift(v.axe ?? 'horizontal')})`, type: NOMBRE, opt: false };
+      case 'objetTouche':
+        return { code: `Camera3dHumalis.objetTouche(${this.boiteJeu(this.expr(v.gauche!))})`, type: BOOLEEN, opt: false };
     }
   }
 
@@ -993,8 +997,13 @@ export class Valeurs {
   boiteJeu(e: Expr): string {
     if (e.type.genre !== 'fiche') return `BoiteJeu(${e.type.genre === 'inconnu' ? (e.opt ? `${e.code} ?? .rien` : e.code) : e.opt ? `(${e.code}).map { ValeurHumalis($0) } ?? .rien` : `ValeurHumalis(${e.code})`})`;
     const champ = (nom: string) => this.vers(this.lireChamp(e, nom), NOMBRE);
-    const cercle = e.type.champs.some((c) => c.nom === 'rayon');
-    return cercle ? `BoiteJeu(x: ${champ('x')}, y: ${champ('y')}, rayon: ${champ('rayon')})` : `BoiteJeu(x: ${champ('x')}, y: ${champ('y')}, largeur: ${champ('largeur')}, hauteur: ${champ('hauteur')})`;
+    const a = (nom: string) => e.type.genre === 'fiche' && e.type.champs.some((c) => c.nom === nom);
+    const cercle = a('rayon');
+    // En 3d (niveau 3) : z, la profondeur, et la rotation pour la caméra qui suit (dans l'ordre de BoiteJeu).
+    const z = a('z') ? `, z: ${champ('z')}` : '';
+    const profondeur = a('z') && !cercle && a('profondeur') ? `, profondeur: ${champ('profondeur')}` : '';
+    const rotation = a('z') && a('rotation') ? `, rotation: ${champ('rotation')}` : '';
+    return cercle ? `BoiteJeu(x: ${champ('x')}, y: ${champ('y')}, rayon: ${champ('rayon')}${z}${rotation})` : `BoiteJeu(x: ${champ('x')}, y: ${champ('y')}, largeur: ${champ('largeur')}, hauteur: ${champ('hauteur')}${z}${profondeur}${rotation})`;
   }
 
   /** « p.prix » : un champ d'une donnée, d'une fiche ou d'une valeur souple. */

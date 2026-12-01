@@ -1,5 +1,5 @@
 import { ligneLocale } from '../fichiers.js';
-import { sceneDe, formeDe, sonDe, valeurJeuDe, localePoint, localePointVue, localesEvenement } from './jeux.js';
+import { sceneDe, formeDe, sonDe, tournerDe, valeurJeuDe, localePoint, localePointVue, localesEvenement } from './jeux.js';
 import { MOUVEMENTS } from '../analyse/jeux.js';
 import { valeurGpuDe, paralleleDe, attacherFonctionsGpu } from './gpu.js';
 import { uniteDeMesure } from '../analyse/unites.js';
@@ -629,6 +629,9 @@ class Construction {
         case 'Scene':
           noeuds.push(sceneDe(instruction, { valeur: (e) => this.valeur(e), vue: (i) => this.vue(i, gestionnaires) }));
           break;
+        case 'Materiau':
+          // Donné aux scènes 3d de la page (sceneDe, src/ri/jeux.ts).
+          break;
         case 'FormeScene':
           noeuds.push(formeDe(instruction, { valeur: (e) => this.valeur(e), vue: (i) => this.vue(i, gestionnaires) }));
           break;
@@ -1105,6 +1108,9 @@ class Construction {
           break;
         case 'SonJeu':
           actions.push(sonDe(instruction, { valeur: (e) => this.valeur(e) }));
+          break;
+        case 'TournerCamera':
+          actions.push(tournerDe(instruction, { valeur: (e) => this.valeur(e) }));
           break;
         case 'MouvementJeu':
           // « deplacer heros … », « rebondir balle sur … » : les lignes écrites par l'analyse (src/analyse/jeux.ts).

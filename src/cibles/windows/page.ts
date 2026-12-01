@@ -498,6 +498,11 @@ export class GenerateurBloc implements HoteActions {
 
   /** Une scène : JeuHumalis.Scene, et ses formes relues dans une fermeture à chaque dessin. */
   private scene(n: SceneRI): string {
+    if (n.troisD) {
+      // La 3d (niveau 3 des jeux) : Direct3D attend l'accord pour son paquet.
+      this.refuser('« une scène 3d » (niveau 3 des jeux)');
+      return 'new System.Windows.Controls.Border()';
+    }
     const touche = this.touchesScene.get(n.id);
     const formes = `() =>\n{\n    var formes = new System.Collections.Generic.List<FormeJeu>();\n${this.formesCs(n.corps).map((l) => `    ${l}`).join('\n')}\n    return formes;\n}`;
     return `JeuHumalis.Scene(${chaineCs(n.id)}, ${n.largeur}, ${n.hauteur}, () => ${this.x.enTexte(n.description)}, ${n.fond ? `() => ${this.x.enTexte(n.fond)}` : 'null'}, ${this.jeuEnBoucle ? 'true' : 'false'}, ${touche ?? 'null'}, ${formes}${sceneAnimee(n) ? ', anime: true' : ''})`;
@@ -530,8 +535,8 @@ export class GenerateurBloc implements HoteActions {
     const n = (v: Valeur) => this.x.enNombre(v);
     if (f.genre === 'camera') return `new FormeJeu { Genre = 'k', L = ${n(f.mondeLargeur!)}, H = ${n(f.mondeHauteur!)}, Suivi = ${this.x.expr(f.suivi!)}${f.zoom ? `, Z = ${n(f.zoom)}` : ''} }`;
     if (f.genre === 'tuiles') return `new FormeJeu { Genre = 'u', X = ${n(f.x)}, Y = ${n(f.y)}, Carte = ${chaineCs(f.fichier ?? '')} }`;
-    const genres: Record<FormeRI['genre'], string> = { rectangle: 'r', cercle: 'c', ligne: 'l', image: 'i', texte: 't', camera: 'k', tuiles: 'u', animation: 'a', particules: 'p' };
-    const champs: string[] = [`Genre = '${genres[f.genre]}'`, `X = ${n(f.x)}`, `Y = ${n(f.y)}`];
+    const genres: Partial<Record<FormeRI['genre'], string>> = { rectangle: 'r', cercle: 'c', ligne: 'l', image: 'i', texte: 't', camera: 'k', tuiles: 'u', animation: 'a', particules: 'p' };
+    const champs: string[] = [`Genre = '${genres[f.genre] ?? 'r'}'`, `X = ${n(f.x)}`, `Y = ${n(f.y)}`];
     if (f.largeur) champs.push(`L = ${n(f.largeur)}`);
     if (f.hauteur) champs.push(`H = ${n(f.hauteur)}`);
     if (f.rayon) champs.push(`R = ${n(f.rayon)}`);

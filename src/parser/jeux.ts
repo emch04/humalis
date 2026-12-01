@@ -27,6 +27,8 @@ import type { Comparaison, Evenement, Expression, Instruction } from './ast.js';
 import type { SurCarteGraphique } from './ast-gpu.js';
 import { BOUTONS_MANETTE, type BoutonManette, type FormeScene, type GenreForme, type MouvementJeu, type Scene, type SonJeu, type ValeurJeu } from './ast-jeux.js';
 import type { Boucle } from './ast.js';
+import type { GenreForme3d } from './ast-jeux.js';
+import { analyserForme3d, analyserMateriau, analyserTourner, estScene3d } from './jeux3d.js';
 import { estLeMot } from './miseEnPage.js';
 import { commenceUneValeur } from './elements.js';
 import { COULEURS_NOMMEES } from './styleHumalis.js';
@@ -40,6 +42,11 @@ export interface OutilsJeux {
 
 /** Plus que 0 pendant la lecture du corps d'une scène : « rectangle », « cercle », « ligne de » y sont des formes. */
 let profondeurScene = 0;
+/** Plus que 0 dans une scène 3d (niveau 3) : « cube », « camera a … regardant », « lumiere » y sont des formes. */
+let profondeur3d = 0;
+
+/** La 3D emprunte au parser ses valeurs et la lecture d'une couleur. */
+const outils3d = (outils: OutilsJeux) => ({ expression: outils.expression, couleur: (flux: FluxTokens) => lireCouleur(flux, outils) });
 
 const valeurSuit = (token: Token): boolean => commenceUneValeur(token) || (token.type === 'PONCTUATION' && (token.valeur === '(' || token.valeur === '-'));
 const mot = (token: Token): string => normaliser(token.original ?? token.valeur);
@@ -50,7 +57,10 @@ const finDeLigne = (token: Token): boolean => token.type === 'FIN_LIGNE' || toke
 /** Une phrase des jeux en tête de ligne, ou undefined. */
 export function analyserInstructionJeu(flux: FluxTokens, outils: OutilsJeux): Instruction | undefined {
   const token = flux.actuel();
-  if (estLeMot(token, 'scene') && flux.regarder(1).type === 'CHAINE') return analyserScene(flux, outils);
+  if (estLeMot(token, 'scene') && (flux.regarder(1).type === 'CHAINE' || estScene3d(flux))) return analyserScene(flux, outils);
+  // Le niveau 3 : un matériau, « tourner la camera de … ».
+  if (estLeMot(token, 'materiau') && flux.regarder(1).type === 'CHAINE') return analyserMateriau(flux, outils3d(outils));
+  if (estLeMot(token, 'tourner') && estLeMot(flux.regarder(1), 'camera')) return analyserTourner(flux, outils3d(outils));
   // « a chaque image : » (« a » est un petit mot, écarté).
   if (estLeMot(token, 'chaque') && flux.liaisonAvant()?.valeur === 'a' && estLeMot(flux.regarder(1), 'image')) return analyserChaqueImage(flux, outils);
   if (estLeMot(token, 'jouer') && (estLeMot(flux.regarder(1), 'son') || estLeMot(flux.regarder(1), 'musique')) && flux.regarder(2).type === 'CHAINE') return analyserJouer(flux, outils);
@@ -66,6 +76,8 @@ export function analyserInstructionJeu(flux: FluxTokens, outils: OutilsJeux): In
   if (estLeMot(token, 'pour') && estLeMot(flux.regarder(1), 'chaque') && flux.regarder(2).type === 'IDENTIFIANT' && estLeMot(flux.regarder(3), 'sur') && flux.regarder(4).type === 'CHAINE') {
     return analyserDoigts(flux, outils);
   }
+  // Dans une scène 3d, une forme 2d est lue aussi : l'analyse dit alors qu'elle se dessine dans une scène 2d.
+  if (profondeur3d > 0) return analyserForme3d(flux, outils3d(outils)) ?? analyserForme(flux, outils);
   if (profondeurScene > 0) return analyserForme(flux, outils);
   return undefined;
 }
@@ -153,8 +165,13 @@ function analyserDoigts(flux: FluxTokens, outils: OutilsJeux): Boucle {
 }
 
 function analyserScene(flux: FluxTokens, outils: OutilsJeux): Scene {
+  const troisD = estScene3d(flux);
   const debut = flux.avancer();
-  const exemple = 'scene "terrain" de 800 par 600 avec description "Le terrain du jeu" :';
+  if (troisD) {
+    flux.avancer();
+    flux.avancer();
+  }
+  const exemple = troisD ? 'scene 3d "garage" de 800 par 600 avec description "Le garage" :' : 'scene "terrain" de 800 par 600 avec description "Le terrain du jeu" :';
   const nom = flux.avancer().valeur;
   if (!flux.accepterLiaison('de') || flux.actuel().type !== 'NOMBRE') throw new ErreurSyntaxique(`une scène a sa taille, en nombres : ${exemple}`, debut.ligne);
   const largeur = Number(flux.avancer().valeur);
@@ -162,7 +179,7 @@ function analyserScene(flux: FluxTokens, outils: OutilsJeux): Scene {
   if (estLeMot(flux.actuel(), 'par')) flux.avancer();
   if (flux.actuel().type !== 'NOMBRE') throw new ErreurSyntaxique(`la hauteur de la scène est un nombre : ${exemple}`, debut.ligne);
   const hauteur = Number(flux.avancer().valeur);
-  const scene: Scene = { type: 'Scene', nom, largeur, hauteur, classes: [], corps: [], ligne: debut.ligne };
+  const scene: Scene = { type: 'Scene', nom, largeur, hauteur, classes: [], corps: [], ligne: debut.ligne, ...(troisD ? { troisD: true as const } : {}) };
   if (flux.accepter('MOT_CLE', 'avec')) {
     do {
       const option = flux.actuel();
@@ -183,10 +200,15 @@ function analyserScene(flux: FluxTokens, outils: OutilsJeux): Scene {
   }
   flux.attendre('PONCTUATION', ':', `deux-points à la fin de la scène, puis ses formes en dessous : ${exemple}`);
   profondeurScene++;
+  if (troisD) profondeur3d++;
+  // Une scène 2d dans une scène 3d (ou l'inverse) est refusée par l'analyse ; le compte reprend ici.
+  const avant3d = profondeur3d;
+  if (!troisD) profondeur3d = 0;
   try {
     scene.corps = outils.bloc(flux);
   } finally {
     profondeurScene--;
+    profondeur3d = troisD ? avant3d - 1 : avant3d;
   }
   return scene;
 }
@@ -219,6 +241,11 @@ function analyserJouer(flux: FluxTokens, outils: OutilsJeux): SonJeu {
       flux.avancer();
       flux.avancer();
       son.volume = outils.expression(flux);
+    } else if (estLeMot(flux.actuel(), 'depuis') && !musique) {
+      // « jouer le son "moteur.wav" depuis voiture » (niveau 3) : le son vient de cette fiche.
+      flux.avancer();
+      if (!valeurSuit(flux.actuel())) throw new ErreurSyntaxique('il manque la fiche d’où vient le son : jouer le son "moteur.wav" depuis voiture', debut.ligne);
+      son.depuis = outils.expression(flux);
     } else break;
   }
   return son;
@@ -227,7 +254,8 @@ function analyserJouer(flux: FluxTokens, outils: OutilsJeux): SonJeu {
 /** Une couleur : « "#e63946" », un nom (« rouge », lu tout de suite en "#c62828"), ou une valeur (« b.couleur »). */
 function lireCouleur(flux: FluxTokens, outils: OutilsJeux): Expression {
   const token = flux.actuel();
-  const nommee = (token.type === 'IDENTIFIANT' || token.type === 'MOT_CLE') ? COULEURS_NOMMEES[mot(token)] : undefined;
+  // Un nom (« rouge ») ou un nom entre guillemets (« "orange" ») : lu tout de suite en "#rrggbb".
+  const nommee = token.type === 'IDENTIFIANT' || token.type === 'MOT_CLE' ? COULEURS_NOMMEES[mot(token)] : token.type === 'CHAINE' ? COULEURS_NOMMEES[normaliser(token.valeur.trim())] : undefined;
   if (nommee && nommee !== 'transparent') {
     flux.avancer();
     return { type: 'Chaine', parties: [{ type: 'texte', valeur: nommee }], ligne: token.ligne };
@@ -236,8 +264,9 @@ function lireCouleur(flux: FluxTokens, outils: OutilsJeux): Expression {
   return outils.expression(flux);
 }
 
-const FORMES: GenreForme[] = ['rectangle', 'cercle', 'ligne', 'image', 'texte', 'camera', 'tuiles', 'animation', 'particules'];
-const EXEMPLES: Record<GenreForme, string> = {
+type GenreForme2d = Exclude<GenreForme, GenreForme3d>;
+const FORMES: GenreForme2d[] = ['rectangle', 'cercle', 'ligne', 'image', 'texte', 'camera', 'tuiles', 'animation', 'particules'];
+const EXEMPLES: Record<GenreForme2d, string> = {
   rectangle: 'rectangle a x, y de 40 par 10',
   cercle: 'cercle a x, y de rayon 8',
   ligne: 'ligne de 0, 0 a 100, 50',
@@ -424,6 +453,13 @@ export function analyserValeurJeu(flux: FluxTokens): Expression | undefined {
     const axe = mot(flux.avancer()) as 'horizontal' | 'vertical';
     return { type: 'ValeurJeu', operation: 'axe', axe, manette: lireManette(flux), ligne: token.ligne } satisfies ValeurJeu;
   }
+  // « axe horizontal de la souris » (niveau 3) : le mouvement de la souris depuis le pas d'avant.
+  if (estLeMot(token, 'axe') && (estLeMot(flux.regarder(1), 'horizontal') || estLeMot(flux.regarder(1), 'vertical')) && estLeMot(flux.regarder(2), 'souris')) {
+    flux.avancer();
+    const axe = mot(flux.avancer()) as 'horizontal' | 'vertical';
+    flux.avancer();
+    return { type: 'ValeurJeu', operation: 'souris', axe, ligne: token.ligne } satisfies ValeurJeu;
+  }
   return undefined;
 }
 
@@ -452,7 +488,7 @@ function lireEnfonce(flux: FluxTokens, exemple: string, ligne: number): boolean 
  * Une condition des jeux, au début d'une comparaison : « la touche "gauche" est enfoncee »,
  * « le bouton "a" de la manette est enfonce », « l'utilisateur touche "terrain" ». Undefined sinon.
  */
-export function analyserComparaisonJeu(flux: FluxTokens): Comparaison | undefined {
+export function analyserComparaisonJeu(flux: FluxTokens, facteur?: (flux: FluxTokens) => Expression): Comparaison | undefined {
   const token = flux.actuel();
   if (estLeMot(token, 'touche') && flux.regarder(1).type === 'CHAINE' && flux.regarder(2).type === 'MOT_CLE' && flux.regarder(2).valeur === 'est') {
     flux.avancer();
@@ -474,6 +510,13 @@ export function analyserComparaisonJeu(flux: FluxTokens): Comparaison | undefine
     flux.avancer();
     const scene = flux.avancer().valeur;
     return { type: 'Comparaison', gauche: { type: 'ValeurJeu', operation: 'sceneTouchee', scene, ligne: token.ligne }, operateur: 'vrai', ligne: token.ligne };
+  }
+  // « si l'utilisateur touche voiture : » (niveau 3) : le doigt sur une fiche de la scène 3d.
+  if (facteur && estLeMot(token, 'utilisateur') && estLeMot(flux.regarder(1), 'touche') && flux.regarder(2).type === 'IDENTIFIANT') {
+    flux.avancer();
+    flux.avancer();
+    const gauche = facteur(flux);
+    return { type: 'Comparaison', gauche: { type: 'ValeurJeu', operation: 'objetTouche', gauche, ligne: token.ligne }, operateur: 'vrai', ligne: token.ligne };
   }
   return undefined;
 }
