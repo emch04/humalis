@@ -49,6 +49,8 @@ qui t'intéresse.
 36. [Déboguer](#36-déboguer)
 37. [Mettre en production](#37-mettre-en-production)
 38. [Le micrologiciel d'une carte](#38-le-micrologiciel-dune-carte)
+39. [Les bus et les pilotes](#39-les-bus-et-les-pilotes)
+40. [Une carte connectée](#40-une-carte-connectée)
 
 ---
 
@@ -6669,3 +6671,162 @@ Le dossier contient `main/programme.c` (une fonction C par tâche, interruption 
 chien de garde) et `sdkconfig.defaults`. Quand `idf.py` est dans le PATH, la commande construit aussi le
 micrologiciel ; sinon, elle dit comment. `--simulee` écrit la carte simulée à la place (`make`, puis
 `./micrologiciel scenario.txt`). L'exemple complet est `exemples/regulateur-de-serre.humalis`.
+
+
+## 39. Les bus et les pilotes
+
+Un capteur, un écran ou un GPS se parle par un bus i2c, un bus spi ou une liaison série. Les branchements
+déclarent le bus, puis chaque appareil qui s'y trouve et le pilote qui sait lui parler. Un pilote a ses champs
+et ses fonctions ; dans ses fonctions, `lire` et `ecrire` visent son appareil.
+
+```humalis
+branchements :
+    voyant sur la broche 2 en sortie
+    bus i2c capteurs : donnees 8, horloge 9, a 400 kilohertz
+    thermo sur le bus capteurs en tmp102
+
+pilote tmp102 sur i2c a l'adresse 0x48 :
+    lectures : nombre
+
+    # Deux octets, poids fort d'abord : la température en 256es de degré.
+    fonction temperature rend degres celsius :
+        lire 2 octets au registre 0x00 dans brut
+        changer lectures par lectures + 1
+        rendre entier de brut 1 a 2, poids fort d'abord, signe / 256 * 1 degres celsius
+
+tache mesure toutes les 1 seconde :
+    variable t = arrondi de (thermo.temperature() / 1 degres celsius) a 2 chiffres
+    afficher "{t} °C"
+
+micrologiciel pour "esp32-s3" :
+    allumer voyant
+```
+
+- **Les bus** : `bus i2c capteurs : donnees 8, horloge 9, a 400 kilohertz` ;
+  `bus spi ecran : horloge 12, donnees 11, retour 13, choix 10, a 20 megahertz` ;
+  `liaison serie gps : emission 17, reception 18, a 9600 bauds`. Le compilateur vérifie les broches, les
+  fréquences et le nombre de bus de la carte.
+- **Les appareils** : `thermo sur le bus capteurs en tmp102` prend l'adresse du pilote ;
+  `en tmp102 a l'adresse 0x49` la change. Deux appareils d'un même bus i2c n'ont jamais la même adresse ; une
+  liaison série ou un bus spi porte un seul appareil.
+- **Lire et écrire** : `lire 6 octets au registre 0xF7 dans brut`, `ecrire [0xF4, 0x27]` (i2c) ;
+  `echanger [0x9F, 0, 0] avec ecran dans retour` (spi) ; `lire 32 octets dans trame` et `lire une ligne dans
+  phrase` (liaison série). Hors d'un pilote, on nomme le bus : `lire 2 octets de capteurs a 0x50 dans brut`.
+- **Les octets** : `0x76` et `0b1010` s'écrivent tels quels ; `et binaire`, `ou binaire`, `ou exclusif`,
+  `non binaire`, `decale de 4 a droite` (ou `a gauche`) et `bit 3 de x` travaillent sur 32 bits sans signe,
+  sur toutes les cibles. `entier de brut 1 a 2, poids fort d'abord, signe` assemble des octets ; `(octets)`
+  est leur type dans une fonction.
+- **Les unités dans les types** : `rend degres celsius`, `(metres par seconde)`.
+- **Un appareil, une tâche** : deux tâches tournent en même temps ; un appareil employé par les deux
+  mélangerait leurs échanges. Une tâche s'en occupe et passe ses mesures aux autres.
+
+Les pilotes se rangent dans des paquets : `utiliser paquet "bme280"` (température, humidité, pression, avec la
+compensation de la fiche technique) et `utiliser paquet "pms5003"` (particules fines) sont dans
+`exemples/paquets/`. Sur la carte simulée, le scénario remplit les registres et la liaison série :
+
+```
+0 ms : capteurs a 0x48, registre 0x00 = [0x19, 0x40]
+500 ms : gps recoit "$GPGGA,123519,4807.038,N,01131.000,E,1,08,0.9,545.4,M,46.9,M,,*47"
+1000 ms : air recoit [0x42, 0x4D, 0x00, 0x1C]
+fin a 3 secondes
+```
+
+Le journal montre chaque écriture : `[3 ms] capteurs → 0x76 : F4 27`. Le projet ESP-IDF emploie `i2c_master`,
+`spi_master` et `uart`.
+
+## 40. Une carte connectée
+
+Une carte se relie au Wi-Fi, parle à une messagerie MQTT, se montre à un téléphone par Bluetooth, garde ses
+réglages dans sa mémoire flash, dort, et se met à jour à distance avec un micrologiciel signé.
+
+```humalis
+branchements :
+    voyant sur la broche 2 en sortie
+    bouton sur la broche 0 en entree, tiree vers le haut
+
+variable reseau = "" avec memorisee en secret
+variable cle_reseau = "" avec memorisee en secret
+variable intervalle = 60 avec memorisee
+variable temperature = 21,5
+variable reveils = 0 gardee pendant le sommeil
+
+messagerie "mqtts://messages.exemple:8883" :
+    quand un message arrive sur "station/commandes" :
+        si message est egal a "dors" :
+            dormir 10 minutes
+
+bluetooth "Station" :
+    service "181A" :
+        caracteristique temperature "2A6E" en lecture et en notification
+        caracteristique intervalle "2A21" en lecture et en ecriture
+        caracteristique reseau "FF01" en ecriture
+        caracteristique cle_reseau "FF02" en ecriture
+
+quand le wifi se coupe :
+    eteindre voyant
+
+quand le wifi revient :
+    allumer voyant
+
+sommeil leger autorise
+
+tache mesure toutes les 1 minute :
+    publier temperature sur "station/temperature"
+    notifier temperature
+
+tache mise_a_jour toutes les 6 heures, priorite basse, memoire 16 kilooctets :
+    essayer :
+        mettre a jour depuis "https://maj.exemple/station.signe.bin" signee par "-----BEGIN PUBLIC KEY----- MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAEYgpAskDCCfeFmwtarscArniUSlau NRx1atBehcDn12ba4e7NeqVxP14hIfDf7KA7t6xscrql11Dh9wLIgtwZaw== -----END PUBLIC KEY-----"
+    si erreur :
+        afficher "Mise à jour refusée : {raison}"
+
+micrologiciel pour "esp32-s3" :
+    changer reveils par reveils + 1
+    essayer :
+        se connecter au wifi reseau avec cle_reseau
+        valider la mise a jour
+    si erreur :
+        afficher "Wi-Fi : {raison} ; réglez le réseau par Bluetooth."
+```
+
+- **Le Wi-Fi** : `se connecter au wifi reseau avec cle_reseau` attend dix secondes au plus, puis lève une
+  erreur que `essayer` rattrape. La carte se relie seule ensuite ; `quand le wifi se coupe :` et
+  `quand le wifi revient :` sont joués à chaque changement.
+- **La mémoire flash** : `avec memorisee` garde une variable de la carte quand elle s'éteint (un nombre, un
+  booléen ou un texte) ; `en secret` pour un mot de passe. Chaque changement est écrit.
+- **La messagerie** : `messagerie "mqtts://…" :`, puis un `quand un message arrive sur "sujet" :` par sujet
+  suivi ; `message` est le texte reçu. `publier temperature sur "station/temperature"` envoie un texte, un
+  nombre (avec un point : `21.5`) ou un booléen.
+- **Le Bluetooth** : `bluetooth "Station" :`, ses services et leurs caractéristiques. Chacune montre une
+  variable de la carte, `en lecture`, `en ecriture` ou `en notification` ; `notifier temperature` prévient le
+  téléphone qui écoute. Les identifiants connus (2A6E température, 2A6F humidité, 2A6D pression, 2A19 batterie)
+  sont codés comme le veut la norme ; un téléphone règle le réseau en écrivant `reseau` et `cle_reseau`.
+- **Le sommeil** : `dormir 10 minutes` ou `dormir jusqu'a ce que bouton descende` endort la carte
+  profondément ; elle redémarre au réveil, avec ses variables mémorisées et `gardee pendant le sommeil`
+  (un nombre ou un booléen). `sommeil leger autorise` l'endort seule entre deux tours de ses tâches.
+- **La mise à jour** : `mettre a jour depuis "https://…" signee par "…"` télécharge le micrologiciel suivant,
+  vérifie sa signature avant d'écrire quoi que ce soit, l'installe et redémarre. La nouvelle version appelle
+  `valider la mise a jour` une fois qu'elle a fait ses preuves ; sinon, la carte revient à l'ancienne.
+
+```sh
+humalis signer cles cles-station
+humalis signer station-esp32/build/station.bin --cle cles-station/cle-privee.pem
+```
+
+La première commande crée la paire de clés (la clé publique va dans `signee par`, la clé privée reste hors du
+dépôt) ; la seconde écrit `station.signe.bin`, à déposer sur le serveur. Sur la carte simulée, le scénario fait
+vivre le réseau et le téléphone :
+
+```
+3 secondes : bluetooth ecrit reseau = "Atelier"
+12 secondes : messagerie station/commandes recoit "dors"
+24 secondes : wifi se coupe
+27 secondes : wifi revient
+fin a 36 secondes
+```
+
+Le projet ESP-IDF emploie NimBLE, le client MQTT d'Espressif (téléchargé de son registre à la première
+construction), PSA pour la signature et une table de partitions sur 4 Mo (deux emplacements quand la carte se
+met à jour). Une variable `en secret` est chiffrée dans la flash quand le chiffrement de la flash est activé.
+L'exemple complet est `exemples/station-de-mesure.humalis` : un BME280, un PMS5003, le réglage par Bluetooth,
+la publication à l'intervalle reçu, la mise à jour sur demande.

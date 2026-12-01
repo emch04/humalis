@@ -783,6 +783,7 @@ void hcs_garder(const char *cle, const void *valeur, size_t n, bool secret) {
 
 static bool hs_wifi_connecte = false;
 static char hs_reseau[HC_TEXTE_CARTE + 1];
+static void hs_messagerie_relier(void);
 
 int hcs_wifi(const char *reseau, const char *cle, void *file) {
   (void)cle;
@@ -790,6 +791,7 @@ int hcs_wifi(const char *reseau, const char *cle, void *file) {
   snprintf(hs_reseau, sizeof hs_reseau, "%s", reseau);
   hs_wifi_connecte = true;
   hs_dire("wifi : connecté à « %s »", reseau);
+  hs_messagerie_relier();
   return 0;
 }
 
@@ -806,11 +808,21 @@ static void hs_wifi_change(bool revient) {
 }
 
 static void *hs_file_messages = NULL;
+static char hs_adresse_messagerie[HC_TEXTE_CARTE + 1];
+static bool hs_messagerie_reliee = false;
+
+/* La messagerie se relie dès que le Wi-Fi l'est (comme le client MQTT, qui réessaie tant que le réseau manque). */
+static void hs_messagerie_relier(void) {
+  if (!hs_file_messages || hs_messagerie_reliee || !hs_wifi_connecte) return;
+  hs_messagerie_reliee = true;
+  hs_dire("messagerie : connectée à %s", hs_adresse_messagerie);
+}
 
 void hcs_messagerie(const HMicrologiciel *m, const char *adresse, void *file) {
   (void)m;
   hs_file_messages = file;
-  hs_dire("messagerie : connectée à %s", adresse);
+  snprintf(hs_adresse_messagerie, sizeof hs_adresse_messagerie, "%s", adresse);
+  hs_messagerie_relier();
 }
 
 int hcs_publier(const char *sujet, const char *texte, size_t n) {

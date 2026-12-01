@@ -56,6 +56,8 @@ its own.
 36. [Debugging](#36-debugging)
 37. [Going to production](#37-going-to-production)
 38. [A board's firmware](#38-a-boards-firmware)
+39. [Buses and drivers](#39-buses-and-drivers)
+40. [A connected board](#40-a-connected-board)
 
 [French keywords at a glance](#french-keywords-at-a-glance)
 
@@ -6652,6 +6654,164 @@ The folder holds `main/programme.c` (one C function per task, interrupt and star
 watchdog) and `sdkconfig.defaults`. When `idf.py` is on the PATH, the command also builds the firmware;
 otherwise it says how. `--simulee` writes the simulated board instead (`make`, then
 `./micrologiciel scenario.txt`). The complete example is `exemples/regulateur-de-serre.humalis`.
+
+## 39. Buses and drivers
+
+A sensor, a display or a GPS talks over an i2c bus, an spi bus or a serial link. The wiring declares the bus,
+then each device on it and the driver that knows how to talk to it. A driver has its fields and functions;
+inside them, `lire` (read) and `ecrire` (write) address its device.
+
+```humalis
+branchements :
+    voyant sur la broche 2 en sortie
+    bus i2c capteurs : donnees 8, horloge 9, a 400 kilohertz
+    thermo sur le bus capteurs en tmp102
+
+pilote tmp102 sur i2c a l'adresse 0x48 :
+    lectures : nombre
+
+    # Deux octets, poids fort d'abord : la température en 256es de degré.
+    fonction temperature rend degres celsius :
+        lire 2 octets au registre 0x00 dans brut
+        changer lectures par lectures + 1
+        rendre entier de brut 1 a 2, poids fort d'abord, signe / 256 * 1 degres celsius
+
+tache mesure toutes les 1 seconde :
+    variable t = arrondi de (thermo.temperature() / 1 degres celsius) a 2 chiffres
+    afficher "{t} °C"
+
+micrologiciel pour "esp32-s3" :
+    allumer voyant
+```
+
+- **Buses**: `bus i2c capteurs : donnees 8, horloge 9, a 400 kilohertz`;
+  `bus spi ecran : horloge 12, donnees 11, retour 13, choix 10, a 20 megahertz`;
+  `liaison serie gps : emission 17, reception 18, a 9600 bauds`. The compiler checks the pins, the
+  frequencies and how many buses the board has.
+- **Devices**: `thermo sur le bus capteurs en tmp102` takes the driver's address;
+  `en tmp102 a l'adresse 0x49` changes it. Two devices on one i2c bus never share an address; a serial link
+  or an spi bus carries a single device.
+- **Reading and writing**: `lire 6 octets au registre 0xF7 dans brut`, `ecrire [0xF4, 0x27]` (i2c);
+  `echanger [0x9F, 0, 0] avec ecran dans retour` (spi); `lire 32 octets dans trame` and
+  `lire une ligne dans phrase` (serial). Outside a driver, name the bus:
+  `lire 2 octets de capteurs a 0x50 dans brut`.
+- **Bytes**: `0x76` and `0b1010` are written as is; `et binaire`, `ou binaire`, `ou exclusif`, `non binaire`,
+  `decale de 4 a droite` (or `a gauche`) and `bit 3 de x` work on unsigned 32 bits, on every target.
+  `entier de brut 1 a 2, poids fort d'abord, signe` assembles bytes; `(octets)` is their type in a function.
+- **Units in types**: `rend degres celsius`, `(metres par seconde)`.
+- **One device, one task**: two tasks run at the same time; a device used by both would mix their exchanges.
+  One task owns it and passes its readings to the others.
+
+Drivers live in packages: `utiliser paquet "bme280"` (temperature, humidity, pressure, with the datasheet's
+compensation) and `utiliser paquet "pms5003"` (fine particles) are in `exemples/paquets/`. On the simulated
+board, the scenario fills the registers and the serial link:
+
+```
+0 ms : capteurs a 0x48, registre 0x00 = [0x19, 0x40]
+500 ms : gps recoit "$GPGGA,123519,4807.038,N,01131.000,E,1,08,0.9,545.4,M,46.9,M,,*47"
+1000 ms : air recoit [0x42, 0x4D, 0x00, 0x1C]
+fin a 3 secondes
+```
+
+The log shows every write: `[3 ms] capteurs → 0x76 : F4 27`. The ESP-IDF project uses `i2c_master`,
+`spi_master` and `uart`.
+
+## 40. A connected board
+
+A board joins Wi-Fi, talks to an MQTT broker, shows itself to a phone over Bluetooth, keeps its settings in
+flash, sleeps, and updates itself remotely with a signed firmware.
+
+```humalis
+branchements :
+    voyant sur la broche 2 en sortie
+    bouton sur la broche 0 en entree, tiree vers le haut
+
+variable reseau = "" avec memorisee en secret
+variable cle_reseau = "" avec memorisee en secret
+variable intervalle = 60 avec memorisee
+variable temperature = 21,5
+variable reveils = 0 gardee pendant le sommeil
+
+messagerie "mqtts://messages.exemple:8883" :
+    quand un message arrive sur "station/commandes" :
+        si message est egal a "dors" :
+            dormir 10 minutes
+
+bluetooth "Station" :
+    service "181A" :
+        caracteristique temperature "2A6E" en lecture et en notification
+        caracteristique intervalle "2A21" en lecture et en ecriture
+        caracteristique reseau "FF01" en ecriture
+        caracteristique cle_reseau "FF02" en ecriture
+
+quand le wifi se coupe :
+    eteindre voyant
+
+quand le wifi revient :
+    allumer voyant
+
+sommeil leger autorise
+
+tache mesure toutes les 1 minute :
+    publier temperature sur "station/temperature"
+    notifier temperature
+
+tache mise_a_jour toutes les 6 heures, priorite basse, memoire 16 kilooctets :
+    essayer :
+        mettre a jour depuis "https://maj.exemple/station.signe.bin" signee par "-----BEGIN PUBLIC KEY----- MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAEYgpAskDCCfeFmwtarscArniUSlau NRx1atBehcDn12ba4e7NeqVxP14hIfDf7KA7t6xscrql11Dh9wLIgtwZaw== -----END PUBLIC KEY-----"
+    si erreur :
+        afficher "Mise à jour refusée : {raison}"
+
+micrologiciel pour "esp32-s3" :
+    changer reveils par reveils + 1
+    essayer :
+        se connecter au wifi reseau avec cle_reseau
+        valider la mise a jour
+    si erreur :
+        afficher "Wi-Fi : {raison} ; réglez le réseau par Bluetooth."
+```
+
+- **Wi-Fi**: `se connecter au wifi reseau avec cle_reseau` waits at most ten seconds, then raises an error
+  that `essayer` catches. The board reconnects by itself afterwards; `quand le wifi se coupe :` and
+  `quand le wifi revient :` run on every change.
+- **Flash memory**: `avec memorisee` keeps a board variable when power goes off (a number, a boolean or a
+  text); `en secret` for a password. Every change is written.
+- **Messaging**: `messagerie "mqtts://…" :`, then one `quand un message arrive sur "sujet" :` per subscribed
+  topic; `message` is the text received. `publier temperature sur "station/temperature"` sends a text, a
+  number (with a dot: `21.5`) or a boolean.
+- **Bluetooth**: `bluetooth "Station" :`, its services and their characteristics. Each one shows a board
+  variable, `en lecture` (read), `en ecriture` (write) or `en notification`; `notifier temperature` tells the
+  listening phone. Known identifiers (2A6E temperature, 2A6F humidity, 2A6D pressure, 2A19 battery) are
+  encoded as the standard says; a phone sets the network by writing `reseau` and `cle_reseau`.
+- **Sleep**: `dormir 10 minutes` or `dormir jusqu'a ce que bouton descende` puts the board in deep sleep; it
+  restarts on wake-up, with its stored variables and those `gardee pendant le sommeil` (a number or a
+  boolean). `sommeil leger autorise` lets it doze between two rounds of its tasks.
+- **Updates**: `mettre a jour depuis "https://…" signee par "…"` downloads the next firmware, checks its
+  signature before writing anything, installs it and restarts. The new version calls
+  `valider la mise a jour` once it has proved itself; otherwise the board goes back to the previous one.
+
+```sh
+humalis signer cles cles-station
+humalis signer station-esp32/build/station.bin --cle cles-station/cle-privee.pem
+```
+
+The first command creates the key pair (the public key goes into `signee par`, the private key stays out of
+the repository); the second writes `station.signe.bin`, to put on the server. On the simulated board, the
+scenario drives the network and the phone:
+
+```
+3 secondes : bluetooth ecrit reseau = "Atelier"
+12 secondes : messagerie station/commandes recoit "dors"
+24 secondes : wifi se coupe
+27 secondes : wifi revient
+fin a 36 secondes
+```
+
+The ESP-IDF project uses NimBLE, Espressif's MQTT client (downloaded from its registry on the first build),
+PSA for the signature and a 4 MB partition table (two slots when the board updates itself). An `en secret`
+variable is encrypted in flash when flash encryption is enabled. The complete example is
+`exemples/station-de-mesure.humalis`: a BME280, a PMS5003, set-up over Bluetooth, publishing at the
+interval received, updating on request.
 
 ---
 

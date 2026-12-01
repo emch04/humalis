@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import { spawnSync } from 'node:child_process';
-import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { compilerProjet } from '../src/fichiers.js';
 import { genererMicrologiciel, verifierPourCarte } from '../src/cibles/carte/projet.js';
@@ -14,7 +14,7 @@ const racine = dossierDEssai('embarque-pilotes');
 mkdirSync(racine, { recursive: true });
 
 /** Un projet : le fichier principal (dans exemples/, pour trouver exemples/paquets/), compilé et lancé sur la carte simulée. */
-function simulerProjet(source: string, scenario: string) {
+function compilerAvecPaquets(source: string) {
   const lire = (chemin: string) => {
     if (chemin === 'essai.humalis') return source;
     try {
@@ -26,6 +26,11 @@ function simulerProjet(source: string, scenario: string) {
   const r = compilerProjet('essai.humalis', lire);
   expect(r.diagnostics.filter((d) => d.gravite === 'erreur').map((d) => `${d.ligne} : ${d.message}`)).toEqual([]);
   expect(verifierPourCarte(r.application!, 'essai.humalis')).toEqual([]);
+  return r;
+}
+
+function simulerProjet(source: string, scenario: string) {
+  const r = compilerAvecPaquets(source);
   const dossier = mkdtempSync(join(racine, 'p-'));
   for (const [chemin, contenu] of genererMicrologiciel(r.application!, { nom: 'essai', source: 'essai.humalis', simulee: true })) writeFileSync(join(dossier, chemin), contenu);
   const cc = spawnSync(process.env.CC || 'cc', ['-O1', '-std=c11', '-pthread', '-Wall', '-Wextra', '-DH_CARTE', '-DH_CARTE_SIMULEE', '-o', 'micrologiciel', 'programme.c', 'humalis.c', 'carte-simulee.c', '-lm'], { cwd: dossier, encoding: 'utf8' });
@@ -175,4 +180,56 @@ describe.skipIf(!ccPresent)('les pilotes des paquets, sur la carte simulée', { 
       ].join('\n'),
     );
   });
+});
+
+const exemple = (nom: string) => readFileSync(new URL(`../exemples/${nom}`, import.meta.url), 'utf8');
+
+describe.skipIf(!ccPresent)('l’exemple de la station de mesure, sur la carte simulée', { timeout: 60_000 }, () => {
+  it('réglée par Bluetooth, reliée, publie à l’intervalle reçu, refuse un intervalle hors bornes, suit le Wi-Fi', () => {
+    const r = simulerProjet(exemple('station-de-mesure.humalis'), exemple('station-de-mesure-scenario.txt'));
+    expect(r.stderr).toBe('');
+    const lignes = r.stdout.split('\n');
+    // Les lignes attendues, dans cet ordre (les notifications Bluetooth, toutes les deux secondes, sont entre elles).
+    const attendues = [
+      '[3 ms] Station : aucun réseau. Réglez-le par Bluetooth (« Station »).',
+      '[3 ms] bluetooth → temperature : CC 09',
+      '[3 ms] bluetooth → humidite : 5B 17',
+      '[3000 ms] bluetooth ← reseau',
+      '[3000 ms] bluetooth ← cle_reseau',
+      '[10003 ms] wifi : connecté à « Atelier »',
+      '[10003 ms] messagerie : connectée à mqtts://messages.exemple:8883',
+      '[10003 ms] mise à jour validée',
+      '[12000 ms] Intervalle : 20 s.',
+      '[13000 ms] Intervalle refusé : 2 (de 10 à 3600 secondes).',
+      '[20003 ms] messagerie → station/temperature : 25.08',
+      '[20003 ms] messagerie → station/humidite : 59.79',
+      '[20003 ms] messagerie → station/pression : 100653.3',
+      '[20003 ms] messagerie → station/pm25 : 13',
+      '[24000 ms] wifi : coupé (« Atelier »)',
+      '[27000 ms] wifi : revenu (« Atelier »)',
+      '[33000 ms] messagerie ← station/commandes : mettre a jour',
+      '[36000 ms] fin de la simulation',
+    ];
+    let k = 0;
+    for (const l of lignes) if (l === attendues[k]) k++;
+    expect(attendues[k], r.stdout).toBeUndefined();
+    // Aucune trame du PMS5003 refusée, aucun tour arrêté par le chien de garde.
+    expect(r.stdout).not.toMatch(/abîmée|chien de garde|Erreur/);
+  });
+});
+
+describe('l’exemple de la station de mesure dans ESP-IDF', () => {
+  const idf = process.env.HUMALIS_ESP_IDF || process.env.IDF_PATH;
+  it.skipIf(!idf || !existsSync(join(idf ?? '', 'tools', 'idf.py')))('se compile pour l’ESP32-S3', () => {
+    const r = compilerAvecPaquets(exemple('station-de-mesure.humalis'));
+    const dossier = mkdtempSync(join(racine, 'idf-'));
+    for (const [chemin, contenu] of genererMicrologiciel(r.application!, { nom: 'station', source: 'station-de-mesure.humalis', simulee: false })) {
+      mkdirSync(join(dossier, chemin, '..'), { recursive: true });
+      writeFileSync(join(dossier, chemin), contenu);
+    }
+    const script = `. "${idf}/export.sh" >/dev/null 2>&1 && idf.py set-target esp32s3 >/dev/null && idf.py build`;
+    const fini = spawnSync('bash', ['-c', script], { cwd: dossier, encoding: 'utf8', timeout: 900_000, env: { ...process.env, IDF_TOOLS_PATH: process.env.IDF_TOOLS_PATH || '/Volumes/MacSSD/outils/espressif' } });
+    expect(fini.status, fini.stdout.slice(-5000) + fini.stderr.slice(-2000)).toBe(0);
+    expect(existsSync(join(dossier, 'build', 'station.bin'))).toBe(true);
+  }, 900_000);
 });

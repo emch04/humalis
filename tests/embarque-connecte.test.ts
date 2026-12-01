@@ -148,6 +148,21 @@ describe.skipIf(!ccPresent)('le niveau 3 sur la carte simulée', { timeout: 60_0
     );
   });
 
+  it('la messagerie se relie après le Wi-Fi, pas avant', () => {
+    const r = simuler(
+      programme(
+        'branchements :', '>led sur la broche 2 en sortie', '',
+        'messagerie "mqtts://messages.exemple:8883" :', '>quand un message arrive sur "station/commandes" :', '>>afficher message', '',
+        'tache reseau_wifi toutes les 1 seconde :', '>se connecter au wifi "Atelier" avec "cle"', '',
+        'micrologiciel pour "esp32-s3" :', '>afficher "prête"',
+      ),
+      '500 ms : messagerie station/commandes recoit "recu"\nfin a 1500 ms\n',
+    );
+    expect(r.stdout).toBe(
+      ['[0 ms] prête', '[0 ms] wifi : connecté à « Atelier »', '[0 ms] messagerie : connectée à mqtts://messages.exemple:8883', '[500 ms] messagerie ← station/commandes : recu', '[500 ms] recu', '[1000 ms] wifi : connecté à « Atelier »', '[1500 ms] fin de la simulation', ''].join('\n'),
+    );
+  });
+
   it('dormir jusqu’à ce qu’une broche descende : la carte se réveille à l’appui', () => {
     const r = simuler(
       programme('branchements :', '>bouton sur la broche 0 en entree, tiree vers le haut', '', 'variable appuis = 0 gardee pendant le sommeil', '', 'micrologiciel pour "esp32-s3" :', '>afficher "éveillée ({appuis} appuis)"', '>changer appuis par appuis + 1', '>dormir jusqu\'a ce que bouton descende'),
