@@ -8,6 +8,9 @@
 export const VERSIONS = {
   gradle: '9.3.1',
   pluginAndroid: '9.1.1',
+  /** La physique des jeux (niveau 4) : le NDK et CMake qui compilent Jolt. */
+  ndk: '27.1.12297006',
+  cmake: '3.22.1',
   kotlin: '2.3.21',
   composeBom: '2026.06.01',
   activite: '1.12.4',
@@ -68,7 +71,7 @@ zipStoreBase=GRADLE_USER_HOME
 zipStorePath=wrapper/dists
 `;
 
-export function constructionApp(identifiant: string, nomAffiche: string, avec: { appareil?: boolean; scanner?: boolean; qr?: boolean; lecteurs?: boolean; cartes?: boolean; google?: boolean; apple?: boolean; travail?: boolean; notifications?: boolean; paquets?: { nom: string; version: string }[]; formes?: string[] } = {}): string {
+export function constructionApp(identifiant: string, nomAffiche: string, avec: { physique?: boolean; appareil?: boolean; scanner?: boolean; qr?: boolean; lecteurs?: boolean; cartes?: boolean; google?: boolean; apple?: boolean; travail?: boolean; notifications?: boolean; paquets?: { nom: string; version: string }[]; formes?: string[] } = {}): string {
   const travail = `implementation("androidx.work:work-runtime-ktx:${VERSIONS.travail}")`;
   const formes = (avec.formes ?? []).filter((d) => !(avec.travail && d.startsWith('implementation("androidx.work:')));
   return `// Produit par Humalis.
@@ -90,8 +93,19 @@ android {
         versionCode = (project.findProperty("humalis.numero") as String?)?.toInt() ?: 1
         versionName = (project.findProperty("humalis.version") as String?) ?: "1.0"
         resValue("string", "app_name", "${nomAffiche.replace(/["\\$]/g, '')}")
+${avec.physique ? `        // La physique des jeux (Jolt, en C++) : pour les téléphones (arm64) et les émulateurs des ordinateurs (x86_64).
+        ndk { abiFilters += listOf("arm64-v8a", "x86_64") }
+` : ''}    }
+${avec.physique ? `
+    // La physique des jeux : Jolt et sa couche C, compilés par CMake avec le NDK (app/src/main/cpp).
+    ndkVersion = "${VERSIONS.ndk}"
+    externalNativeBuild {
+        cmake {
+            path = file("src/main/cpp/CMakeLists.txt")
+            version = "${VERSIONS.cmake}"
+        }
     }
-
+` : ''}
     // La clé de publication vient de l'environnement, jamais du projet (voir LISEZMOI.md).
     val cleDePublication = System.getenv("HUMALIS_ANDROID_CLE")
     signingConfigs {

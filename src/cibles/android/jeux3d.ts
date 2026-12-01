@@ -54,7 +54,24 @@ data class Forme3dJeu(
     val dx: Double = 1.0, val dy: Double = -1.0, val dz: Double = -0.5,
     val i: Double? = null, val portee: Double = 10.0,
     val natif: String? = null, val reglages: Map<String, Double> = emptyMap(),
+    // La physique (niveau 4) : -1 pas solide, 0 immobile, 1 un corps qui bouge ; la ligne qui le reconnaît ; sa matière,
+    // ses roues ; et la rotation du corps (pour le dessin), mise par le monde.
+    val ph: Int = -1, val k: Int = 0, val masse: Double = 0.0, val rebond: Double = 0.0, val frottement: Double = 0.5,
+    val roues: Int = 0, val rayonRoues: Double = 0.35, val st: Boolean = false, val q: FloatArray? = null,
 )
+
+/** La physique d'une scène 3d (niveau 4) : fournie par Physique.kt (Jolt) quand la page en a. */
+interface MondePhysique3d {
+    /** Les formes de la scène, à cette lecture : chacune retrouve son corps ; rend la liste avec la rotation des corps. */
+    fun lire(liste: List<Forme3dJeu>, gravite: Double, modele: (String) -> Modele3dHumalis?): List<Forme3dJeu>
+    /** « sans traverser les murs » : l'œil ramené devant le premier mur entre la cible et lui. */
+    fun camera(cible: DoubleArray, oeil: DoubleArray): DoubleArray
+    fun fermer()
+}
+
+/** Un modèle lu dans assets/ (la physique le lit sur le fil de l'interface, le dessin a le sien). */
+fun modele3dDepuisAssets(nom: String): Modele3dHumalis? =
+    try { Appli.contexte.assets.open(nom).use { Modele3dHumalis(it.readBytes()) } } catch (e: Exception) { null }
 
 /** Un matériau d'une page : couleur, métal, rugosité, image de la couleur (dans assets/). */
 data class Materiau3dJeu(val couleur: String? = null, val metal: Double = 0.0, val rugosite: Double = 0.5, val texture: String? = null)
@@ -112,7 +129,21 @@ private fun normalesDe(m: FloatArray): FloatArray {
     val det = (a * A + b * B + c * C).let { if (it == 0f) 1f else it }
     return floatArrayOf(A / det, B / det, C / det, -(b * i - c * h) / det, (a * i - c * g) / det, -(a * h - b * g) / det, (b * f - c * e) / det, -(a * f - c * d) / det, (a * e - b * d) / det)
 }
-private fun inverser(m: FloatArray): FloatArray { val r = FloatArray(16); android.opengl.Matrix.invertM(r, 0, m, 0); return r }
+/** L'inverse en double précision : le rayon du doigt va du plan proche (0,1 m) au plan lointain (1 000 m), trop loin pour la simple précision. */
+private fun inverser(f: FloatArray): DoubleArray {
+    val m = DoubleArray(16) { f[it].toDouble() }
+    val b00 = m[0] * m[5] - m[1] * m[4]; val b01 = m[0] * m[6] - m[2] * m[4]; val b02 = m[0] * m[7] - m[3] * m[4]; val b03 = m[1] * m[6] - m[2] * m[5]
+    val b04 = m[1] * m[7] - m[3] * m[5]; val b05 = m[2] * m[7] - m[3] * m[6]; val b06 = m[8] * m[13] - m[9] * m[12]; val b07 = m[8] * m[14] - m[10] * m[12]
+    val b08 = m[8] * m[15] - m[11] * m[12]; val b09 = m[9] * m[14] - m[10] * m[13]; val b10 = m[9] * m[15] - m[11] * m[13]; val b11 = m[10] * m[15] - m[11] * m[14]
+    var det = b00 * b11 - b01 * b10 + b02 * b09 + b03 * b08 - b04 * b07 + b05 * b06
+    if (det == 0.0) det = 1.0
+    return doubleArrayOf(
+        (m[5] * b11 - m[6] * b10 + m[7] * b09) / det, (m[2] * b10 - m[1] * b11 - m[3] * b09) / det, (m[13] * b05 - m[14] * b04 + m[15] * b03) / det, (m[10] * b04 - m[9] * b05 - m[11] * b03) / det,
+        (m[6] * b08 - m[4] * b11 - m[7] * b07) / det, (m[0] * b11 - m[2] * b08 + m[3] * b07) / det, (m[14] * b02 - m[12] * b05 - m[15] * b01) / det, (m[8] * b05 - m[10] * b02 + m[11] * b01) / det,
+        (m[4] * b10 - m[5] * b08 + m[7] * b06) / det, (m[1] * b08 - m[0] * b10 - m[3] * b06) / det, (m[12] * b04 - m[13] * b02 + m[15] * b00) / det, (m[9] * b02 - m[8] * b04 - m[11] * b00) / det,
+        (m[5] * b07 - m[4] * b09 - m[6] * b06) / det, (m[0] * b09 - m[1] * b07 + m[2] * b06) / det, (m[13] * b01 - m[12] * b03 - m[14] * b00) / det, (m[8] * b03 - m[9] * b01 + m[10] * b00) / det,
+    )
+}
 
 /** "#rrggbb" en couleur linéaire. */
 private fun lineaire(c: String?, defaut: FloatArray): FloatArray {
@@ -175,6 +206,29 @@ class Modele3dHumalis(octets: ByteArray) {
     }
 
     /** Les matrices des nœuds à ce moment de cette animation (en boucle). */
+    /** Les sommets et les triangles du modèle au repos, dans son repère (niveau 4 : sa forme solide). */
+    fun geometrie(): Pair<FloatArray, IntArray> {
+        val mondes = poses(null, 0f)
+        val points = ArrayList<Float>()
+        val indices = ArrayList<Int>()
+        for ((i, noeud) in noeuds.withIndex()) {
+            val maillage = noeud.maillage ?: continue
+            if (maillage >= primitives.size) continue
+            val m = if (noeud.peau != null) IDENTITE else mondes[i]
+            for (p in primitives[maillage]) {
+                val base = points.size / 3
+                var v = 0
+                while (v + 2 < p.P.size) {
+                    val x = p.P[v]; val y = p.P[v + 1]; val z = p.P[v + 2]
+                    for (l in 0 until 3) points.add(m[l] * x + m[4 + l] * y + m[8 + l] * z + m[12 + l])
+                    v += 3
+                }
+                for (k in p.I) indices.add(k + base)
+            }
+        }
+        return points.toFloatArray() to indices.toIntArray()
+    }
+
     fun poses(animation: String?, temps: Float): Array<FloatArray> {
         val t0 = noeuds.map { it.t.copyOf() }; val r0 = noeuds.map { it.r.copyOf() }.toMutableList(); val s0 = noeuds.map { it.s.copyOf() }
         val tt = t0.toMutableList(); val ss = s0.toMutableList()
@@ -302,6 +356,8 @@ class Moteur3dHumalis(val largeur: Double, val hauteur: Double, val ciel: Boolea
     private var oeil: DoubleArray? = null
     private var voulu: DoubleArray? = null
     @Volatile var camera: Pair<DoubleArray, DoubleArray>? = null
+    /** La physique (niveau 4) : pour la caméra qui ne traverse pas les murs. */
+    @Volatile var monde: MondePhysique3d? = null
     @Volatile private var vueProjection = IDENTITE
 
     private fun programme(sommets: String, pixels: String): Int {
@@ -380,10 +436,14 @@ class Moteur3dHumalis(val largeur: Double, val hauteur: Double, val ciel: Boolea
             val cible = b?.c ?: doubleArrayOf(0.0, 0.0, 0.0)
             val d = max(0.1, cam.d)
             val a = ((b?.rotation ?: 0.0) + Camera3dHumalis.angle) * Math.PI / 180
-            val v = doubleArrayOf(cible[0] - sin(a) * d, cible[1] + d / 3, cible[2] - cos(a) * d)
+            var v = doubleArrayOf(cible[0] - sin(a) * d, cible[1] + d / 3, cible[2] - cos(a) * d)
+            // « sans traverser les murs » (niveau 4) : l'œil s'arrête devant le premier mur entre la cible et lui.
+            val vise = doubleArrayOf(cible[0], cible[1] + 1, cible[2])
+            val m = monde
+            if (cam.st && m != null) v = m.camera(vise, v)
             voulu = v
             if (oeil == null) oeil = v
-            return Triple(oeil!!, cible, champ)
+            return Triple(if (cam.st && m != null) m.camera(vise, oeil!!) else oeil!!, cible, champ)
         }
         voulu = null
         val o = if (cam != null) doubleArrayOf(cam.x, cam.y, cam.z) else doubleArrayOf(0.0, 2.0, 8.0)
@@ -461,7 +521,8 @@ class Moteur3dHumalis(val largeur: Double, val hauteur: Double, val ciel: Boolea
         }
         for (f in liste) {
             val position = floatArrayOf(f.x.toFloat(), f.y.toFloat(), f.z.toFloat())
-            val rotation = quaternion(f.rx, f.ry, f.rz)
+            // Un corps qui bouge (niveau 4) se dessine tourné comme lui.
+            val rotation = f.q ?: quaternion(f.rx, f.ry, f.rz)
             val e = f.e.toFloat()
             val g = geometries[f.genre]
             if (g != null) {
@@ -469,7 +530,7 @@ class Moteur3dHumalis(val largeur: Double, val hauteur: Double, val ciel: Boolea
                 val mat = f.materiau?.let { mats[it] }
                 val tex = mat?.texture?.let { nom -> texture(nom) { Appli.contexte.assets.open(nom).use { it.readBytes() } } }
                 tracer(g, depuisTRS(position, rotation, FloatArray(3) { taille[it] * e }), lineaire(mat?.couleur ?: f.couleur, floatArrayOf(0.8f, 0.8f, 0.8f)), mat?.metal ?: 0.0, mat?.rugosite ?: 0.5, tex)
-            } else if (f.genre == "mod" && f.modele != null) {
+            } else if ((f.genre == "mod" || f.genre == "veh") && f.modele != null) {
                 val nom = f.modele
                 val modele = modele(nom) ?: continue
                 val racine = depuisTRS(position, rotation, floatArrayOf(e, e, e))
@@ -515,9 +576,9 @@ class Moteur3dHumalis(val largeur: Double, val hauteur: Double, val ciel: Boolea
     fun touche(b: Boite3d): Boolean {
         val inv = inverser(vueProjection)
         return poses.values.any { (x, y) ->
-            val ndc = floatArrayOf(x / largeur.toFloat() * 2 - 1, 1 - y / hauteur.toFloat() * 2)
-            fun ouvrir(z: Float): DoubleArray { val v = FloatArray(4) { l -> inv[l] * ndc[0] + inv[4 + l] * ndc[1] + inv[8 + l] * z + inv[12 + l] }; return doubleArrayOf((v[0] / v[3]).toDouble(), (v[1] / v[3]).toDouble(), (v[2] / v[3]).toDouble()) }
-            val a = ouvrir(-1f); val c = ouvrir(1f)
+            val ndc = doubleArrayOf(x / largeur * 2 - 1, 1 - y / hauteur * 2)
+            fun ouvrir(z: Double): DoubleArray { val v = DoubleArray(4) { l -> inv[l] * ndc[0] + inv[4 + l] * ndc[1] + inv[8 + l] * z + inv[12 + l] }; return doubleArrayOf(v[0] / v[3], v[1] / v[3], v[2] / v[3]) }
+            val a = ouvrir(-1.0); val c = ouvrir(1.0)
             val d = unite(doubleArrayOf(c[0] - a[0], c[1] - a[1], c[2] - a[2]))
             if (b.rayon != null) {
                 val oc = doubleArrayOf(a[0] - b.c[0], a[1] - b.c[1], a[2] - b.c[2]); val q = point(oc, d); val k = point(oc, oc) - b.rayon * b.rayon
@@ -555,19 +616,29 @@ fun Scene3dHumalis(
     fond: String? = null,
     ciel: Boolean = false,
     materiaux: () -> Map<String, Materiau3dJeu> = { emptyMap() },
+    physique: (() -> MondePhysique3d)? = null,
+    gravite: () -> Double = { 9.81 },
     formes: () -> List<Forme3dJeu>,
 ) {
     val moteur = remember(id) { Moteur3dHumalis(largeur, hauteur, ciel, fond) }
+    // La physique (niveau 4) : le monde de la scène, lu sur le fil de l'interface comme la partie.
+    val monde = remember(id) { physique?.invoke() }
     DisposableEffect(moteur) {
         Camera3dHumalis.moteurs.add(moteur)
         JeuHumalis.ecouteur = { f -> moteur.ecouter(f) }
-        onDispose { Camera3dHumalis.moteurs.remove(moteur) }
+        moteur.monde = monde
+        onDispose {
+            Camera3dHumalis.moteurs.remove(moteur)
+            moteur.monde = null
+            monde?.fermer()
+        }
     }
     // Ce que la scène dessine est relu à chaque image, sur le fil de l'interface, puis passé au fil du dessin.
     LaunchedEffect(moteur) {
         while (true) {
             withFrameNanos { }
-            moteur.liste = formes()
+            val liste = formes()
+            moteur.liste = monde?.lire(liste, gravite()) { nom -> modele3dDepuisAssets(nom) } ?: liste
             moteur.materiaux = materiaux()
         }
     }

@@ -133,6 +133,13 @@ export class ExpressionsCs {
         return `JeuHumalis.Souris(${chaineCs(v.axe ?? 'horizontal')})`;
       case 'objetTouche':
         return `Camera3dHumalis.ObjetTouche(${this.expr(v.gauche!)})`;
+      // Le niveau 4 : la physique (Humalis/Physique.cs, Jolt).
+      case 'vitesse':
+        return `PhysiqueHumalis.Vitesse(${this.expr(v.gauche!)})`;
+      case 'rayon':
+        return `PhysiqueHumalis.Rayon(${this.expr(v.gauche!)}, ${(v.vecteur ?? []).map((c) => this.enNombre(c)).join(', ')}, ${v.distance ? this.enNombre(v.distance) : '1.0'})`;
+      case 'corps':
+        return `PhysiqueHumalis.${v.liste ? 'RelireListe' : 'Relire'}(${this.expr(v.gauche!)}, new[] { ${(v.champs ?? ['x', 'y', 'z']).map(chaineCs).join(', ')} })`;
     }
   }
 

@@ -512,6 +512,16 @@ export class JeuxDeLaPage {
       case 'rebondir':
         return TYPE_REBOND;
       case 'collision': {
+        // Le niveau 4 : avec la physique, deux corps se touchent par contact, même si leur fiche n'a pas de taille.
+        const corps = (e: Expression) => {
+          const t = this.hote.typeDe(e);
+          return t.genre === 'fiche' && ['x', 'y', 'z'].every((n) => t.champs.some((c) => c.nom === n)) && !['largeur', 'rayon'].some((n) => t.champs.some((c) => c.nom === n));
+        };
+        if (this.aDeLaPhysique && (corps(valeur.gauche!) || corps(valeur.droite!))) {
+          this.point3d(valeur.gauche!, 'caisse touche voiture', 'compare');
+          this.point3d(valeur.droite!, 'caisse touche voiture', 'compare');
+          return BOOLEEN;
+        }
         const a = this.boite(valeur.gauche!, 'balle touche raquette');
         const b = this.boite(valeur.droite!, 'balle touche raquette');
         if (a !== undefined && b !== undefined && a !== 'inconnue' && b !== 'inconnue' && en3d(a) !== en3d(b)) {

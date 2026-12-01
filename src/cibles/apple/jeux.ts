@@ -357,8 +357,12 @@ ${Object.entries(BOUTONS_SWIFT).map(([nom, code]) => `        case ${JSON.string
     }
 
     // ─── Les collisions ───
+    /// La physique (niveau 4, Humalis/Physique.swift) : « touche » devient un vrai contact quand les deux fiches sont des corps.
+    nonisolated(unsafe) static var contacts: ((BoiteJeu, BoiteJeu) -> Bool?)?
+
     nonisolated static func collision(_ a: BoiteJeu, _ b: BoiteJeu) -> Bool {
         if let za = a.z, let zb = b.z {
+            if let contact = contacts?(a, b) { return contact }
             // En 3d : des boîtes centrées ou des sphères.
             let pa = [a.x, a.y, za], pb = [b.x, b.y, zb]
             if let ra = a.rayon, let rb = b.rayon {

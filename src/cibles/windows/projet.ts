@@ -6,6 +6,8 @@
  */
 import { JEUX_CS, cartesCs } from './jeux.js';
 import { JEUX3D_CS, PAQUETS_3D_WINDOWS, dessins3dCs } from './jeux3d.js';
+import { PAQUET_PHYSIQUE_WINDOWS, PHYSIQUE_CS } from './physique.js';
+import { emploieLaPhysique } from '../commun/physique-natif.js';
 import { CARTE_CS } from './gpu.js';
 import { avertissementsLiensVersUnFichier } from '../commun/liens-fichiers.js';
 import { TACHES_CS } from './bibliotheque/taches.js';
@@ -280,6 +282,7 @@ function partagesCs(application: Application, partages: Map<string, Lieu>): stri
 }
 
 function csproj(nom: string, application: Application, aDesRessources: boolean, formes?: FormesWindows, winrt = false, donnees?: DonneesComptesWindows, reunion = false): string {
+  const physique = emploieLaPhysique(application);
   return `<Project Sdk="Microsoft.NET.Sdk">
   <!-- Produit par Humalis depuis ${nom} : une application WPF pour Windows 10 et 11. -->
   <PropertyGroup>
@@ -323,7 +326,7 @@ ${PAQUETS_REUNION_WINDOWS.map((p) => `    <PackageReference Include="${p.nom}" V
   </ItemGroup>
 ` : ''}${JSON.stringify(application.ecrans).includes('"troisD":true') ? `  <!-- La 3d : Direct3D 11 par Vortice (licence MIT), seulement quand une page a une scène 3d. -->
   <ItemGroup>
-${PAQUETS_3D_WINDOWS.map((p) => `    <PackageReference Include="${p.nom}" Version="${p.version}" />`).join('\n')}
+${PAQUETS_3D_WINDOWS.map((p) => `    <PackageReference Include="${p.nom}" Version="${p.version}" />`).join('\n')}${physique ? `\n    <!-- La physique des jeux : Jolt par JoltPhysicsSharp (licence MIT). -->\n    <PackageReference Include="${PAQUET_PHYSIQUE_WINDOWS.nom}" Version="${PAQUET_PHYSIQUE_WINDOWS.version}" />` : ''}
   </ItemGroup>
 ` : ''}${donnees?.sqlite ? `  <!-- « donnee locale » : une base SQLite sur l'appareil. -->
   <ItemGroup>
@@ -640,6 +643,8 @@ ${application.theme?.page || application.theme?.encre ? '        Apparence.Peind
     // Les cartes de Tiled des jeux (src/ri/tuiles.ts) : leurs données ; leurs images sont recopiées avec les autres médias.
     fichiers.set('Humalis/CartesTuiles.cs', cartesCs(application.cartesTuiles));
   }
+  // La physique (niveau 4 des jeux) : Jolt par JoltPhysicsSharp (physique.ts).
+  if (emploieLaPhysique(application)) fichiers.set('Humalis/Physique.cs', PHYSIQUE_CS);
   // La 3d : Direct3D 11 par Vortice (jeux3d.ts), les dessins écrits à la main et leur registre.
   if ([...fichiers.values()].some((c) => /\bScene3dHumalis\(/.test(c))) {
     fichiers.set('Humalis/Jeux3D.cs', JEUX3D_CS);

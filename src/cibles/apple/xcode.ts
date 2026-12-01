@@ -11,6 +11,8 @@ export interface PaquetSwift {
   produit: string;
   /** Vrai pour une version épinglée : le projet ne prend ni correctif ni version suivante sans qu'on le décide. */
   exacte?: boolean;
+  /** Un paquet du projet lui-même (« JoltHumalis », niveau 4 des jeux) : son dossier, à côté du .xcodeproj. */
+  local?: string;
 }
 
 export interface OptionsXcode {
@@ -302,7 +304,13 @@ function avecPaquets(texte: string, paquets: PaquetSwift[]): string {
   remplacer(`${ID.phaseFrameworks} /* Frameworks */ = {\n\t\t\tisa = PBXFrameworksBuildPhase;\n\t\t\tbuildActionMask = 2147483647;\n\t\t\tfiles = (\n`, `${ID.phaseFrameworks} /* Frameworks */ = {\n\t\t\tisa = PBXFrameworksBuildPhase;\n\t\t\tbuildActionMask = 2147483647;\n\t\t\tfiles = (\n${liste('A')}\n`);
   remplacer('\t\t\tfileSystemSynchronizedGroups = (', `\t\t\tpackageProductDependencies = (\n${liste('C')}\n\t\t\t);\n\t\t\tfileSystemSynchronizedGroups = (`);
   remplacer('\t\t\tproductRefGroup =', `\t\t\tpackageReferences = (\n${liste('B')}\n\t\t\t);\n\t\t\tproductRefGroup =`);
-  remplacer('\t};\n\trootObject', `/* Begin XCRemoteSwiftPackageReference section */\n${paquets.map((p, i) => `\t\t${id('B', i)} = {\n\t\t\tisa = XCRemoteSwiftPackageReference;\n\t\t\trepositoryURL = ${pb(p.adresse)};\n\t\t\trequirement = {\n\t\t\t\t${p.exacte ? `kind = exactVersion;\n\t\t\t\tversion = ${pb(p.version)};` : `kind = upToNextMajorVersion;\n\t\t\t\tminimumVersion = ${pb(p.version)};`}\n\t\t\t};\n\t\t};`).join('\n')}\n/* End XCRemoteSwiftPackageReference section */\n\n/* Begin XCSwiftPackageProductDependency section */\n${paquets.map((p, i) => `\t\t${id('C', i)} = {\n\t\t\tisa = XCSwiftPackageProductDependency;\n\t\t\tpackage = ${id('B', i)};\n\t\t\tproductName = ${pb(p.produit)};\n\t\t};`).join('\n')}\n/* End XCSwiftPackageProductDependency section */\n\t};\n\trootObject`);
+  const distants = paquets.map((p, i) => ({ p, i })).filter(({ p }) => p.local === undefined);
+  const locaux = paquets.map((p, i) => ({ p, i })).filter(({ p }) => p.local !== undefined);
+  const references = [
+    ...(locaux.length ? [`/* Begin XCLocalSwiftPackageReference section */\n${locaux.map(({ p, i }) => `\t\t${id('B', i)} = {\n\t\t\tisa = XCLocalSwiftPackageReference;\n\t\t\trelativePath = ${pb(p.local!)};\n\t\t};`).join('\n')}\n/* End XCLocalSwiftPackageReference section */\n\n`] : []),
+    ...(distants.length ? [`/* Begin XCRemoteSwiftPackageReference section */\n${distants.map(({ p, i }) => `\t\t${id('B', i)} = {\n\t\t\tisa = XCRemoteSwiftPackageReference;\n\t\t\trepositoryURL = ${pb(p.adresse)};\n\t\t\trequirement = {\n\t\t\t\t${p.exacte ? `kind = exactVersion;\n\t\t\t\tversion = ${pb(p.version)};` : `kind = upToNextMajorVersion;\n\t\t\t\tminimumVersion = ${pb(p.version)};`}\n\t\t\t};\n\t\t};`).join('\n')}\n/* End XCRemoteSwiftPackageReference section */\n\n`] : []),
+  ].join('');
+  remplacer('\t};\n\trootObject', `${references}/* Begin XCSwiftPackageProductDependency section */\n${paquets.map((p, i) => `\t\t${id('C', i)} = {\n\t\t\tisa = XCSwiftPackageProductDependency;\n\t\t\tpackage = ${id('B', i)};\n\t\t\tproductName = ${pb(p.produit)};\n\t\t};`).join('\n')}\n/* End XCSwiftPackageProductDependency section */\n\t};\n\trootObject`);
   return texte;
 }
 

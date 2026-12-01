@@ -1632,6 +1632,67 @@ page "garage" :
   graphique, Windows dessine avec WARP). L'[exemple du garage](../exemples/jeux/garage/garage.humalis) réunit tout ;
   `npm run essai:garage` le joue dans Chromium.
 
+### Les jeux : la physique
+
+Dans une scène 3d, des corps qui tombent, se heurtent, roulent et rebondissent, une voiture sur ses roues, un
+personnage qui marche et monte les marches. La physique est celle de Jolt, la même sur chaque appareil.
+
+```humalis
+page "garage" :
+    variable voiture = fiche avec x 0 et y 0 et z 0 et largeur 2 et hauteur 1,4 et profondeur 4 et rotation 0
+    variable mur = fiche avec x 0 et y 1,5 et z -14 et largeur 20 et hauteur 3 et profondeur 1
+    variable caisses = [fiche avec x 0 et y 2 et z 9, fiche avec x 0,1 et y 4 et z 9]
+    variable heurts = 0
+    titre "Garage"
+    scene 3d "garage" de 800 par 500 avec description "Une voiture et des caisses" et fond "ciel" et gravite 9,81 :
+        camera qui suit voiture a 7 metres derriere sans traverser les murs
+        plan a 0, 0, 0 de 60 par 60 avec couleur gris
+        cube a mur.x, mur.y, mur.z de mur.largeur par mur.hauteur par mur.profondeur avec couleur "#b5533c"
+        vehicule a voiture.x, voiture.y, voiture.z avec modele "voiture.glb" et masse 1200 et 4 roues de rayon 0,35
+        pour chaque caisse dans caisses :
+            cube a caisse.x, caisse.y, caisse.z de 1 par 1 par 1 avec masse 15 et rebond 0,2 et frottement 0,8
+    a chaque image :
+        variable gaz = 0
+        si la touche "haut" est enfoncee :
+            changer gaz par 1
+        conduire voiture avec acceleration gaz et direction axe horizontal de la manette
+        si voiture touche mur :
+            changer heurts par heurts + 1
+```
+
+- `avec masse 10` (en kilogrammes) fait d'un cube, d'une sphère ou d'un modèle un corps qui bouge : sa place s'écrit
+  `caisse.x, caisse.y, caisse.z`, et Humalis la réécrit dans la fiche à chaque image (avec `vitesse_x`, `vitesse_y`,
+  `vitesse_z` et `rotation`, le cap en degrés, si la fiche les a). Pour des corps répétés, `pour chaque caisse dans
+  caisses :` réécrit la liste. Un corps se dessine tourné comme il roule.
+- Sans masse, les cubes, sphères, plans et modèles de la scène sont immobiles et solides ; un modèle avec masse prend
+  son enveloppe, sans masse ses triangles. Une forme dessinée à la place d'un corps (`heros.y + 0,9`) le suit sans le
+  heurter.
+- `et rebond 0,3` (0 sans lui, 1 sans perte) et `et frottement 0,8` (0,5 sans lui). La scène : `et gravite 1,62`, en
+  m/s² (9,81 sans elle ; 0 pour l'espace).
+- `pousser caisse de 0, 6, 0` ajoute cette vitesse d'un coup, en m/s ; `appliquer une force de 0, 0, -20 a caisse`
+  pousse pendant l'image, en newtons.
+- `vitesse de caisse` : sa vitesse, en m/s. `si caisse touche mur :` devient un vrai contact quand les deux fiches
+  sont des corps.
+- `ce que touche le rayon depuis voiture vers 0, -1, 0 sur 2 metres` : une fiche `touche`, `distance`, `x`, `y`,
+  `z` ; le corps d'où part le rayon est ignoré.
+- `vehicule a … avec modele "voiture.glb" et masse 1200 et 4 roues de rayon 0,35` : la caisse est la boîte de la
+  fiche (largeur, hauteur, profondeur, roues comprises), le modèle se dessine à sa place. `conduire voiture avec
+  acceleration A et direction D et frein F` vaut pour l'image (chacun de -1 à 1 ; la direction -1 tourne à gauche) ;
+  repartir en arrière freine d'abord.
+- `personnage a heros.x, heros.y, heros.z de 1,8 metres` : sa place est celle de ses pieds. `deplacer heros de dx, 0,
+  dz` est son pas pour cette image : il glisse le long des murs, monte les marches et les pentes douces ;
+  `heros.au_sol` dit s'il est posé, et `pousser heros de 0, 5, 0` le fait sauter. Il ne se dessine pas : un modèle
+  ou un cube placé à `heros.x, heros.y, heros.z` le montre.
+- `camera qui suit voiture a 7 metres derriere sans traverser les murs` : l'œil s'arrête devant ce qui est immobile
+  et solide ; trop près, il monte au-dessus de la fiche suivie et regarde vers le bas.
+- Humalis écrit en tête de `a chaque image` le pas de la physique (1/60 de seconde) puis la relecture des corps ; il
+  ajoute `a chaque image` s'il manque.
+- Produit pour le web et le bureau (Jolt par le paquet jolt-physics, en WebAssembly, chargé seulement quand une page
+  a de la physique), pour iPhone, iPad et Mac et pour Android (les sources de Jolt 5.7.0, téléchargées une fois à la
+  compilation, vérifiées et gardées dans le cache de Humalis, puis compilées dans le projet) et pour Windows (le
+  paquet JoltPhysicsSharp). L'[exemple du garage](../exemples/jeux/garage/garage.humalis) et celui de
+  l'[escalier](../exemples/jeux/escalier/escalier.humalis) réunissent tout.
+
 ---
 
 ## 9. Les variables et les calculs
@@ -6299,6 +6360,7 @@ chose de faux.
 | Jeux : scène, `a chaque image`, touches, manette, sons | oui | non | oui | oui | oui | oui |
 | Jeux, niveau 2 : caméra, tuiles de Tiled, animation, particules, `deplacer`, `rebondir`, doigts, vibration | oui | non | oui | oui | oui | oui |
 | Jeux, niveau 3 : la 3d (modèles glTF, caméra, lumières, matériaux, souris, son placé) | oui | non | oui | oui | oui | oui |
+| Jeux, niveau 4 : la physique (Jolt : masse, rebond, gravité, véhicule, personnage, rayon, caméra qui ne traverse pas les murs) | oui | non | oui | oui | oui | oui |
 | Carte graphique | oui (WebGPU, sinon le processeur) | non | oui (WebGPU, sinon le processeur) | oui (Metal) | oui (OpenGL ES 3.1, sinon le processeur) | oui (sur le processeur) |
 
 Le serveur (`--cible serveur`) se produit à part, depuis le bloc `serveur`.

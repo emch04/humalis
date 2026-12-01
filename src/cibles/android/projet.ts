@@ -4,6 +4,7 @@
  * écrit du SwiftUI, celle-ci écrit du Kotlin lisible, sans navigateur embarqué
  * ni JavaScript.
  */
+import { PHYSIQUE_KT, fichiersCppAndroid } from './physique.js';
 import { JEUX_KT, cartesKotlin } from './jeux.js';
 import { JEUX3D_KT, dessins3dKotlin } from './jeux3d.js';
 import { CARTE_KT } from './gpu.js';
@@ -72,6 +73,8 @@ export interface OptionsAndroid {
   natifs?: Map<string, { nom: string; contenu: string }>;
   /** Le module de la montre (Wear OS) ou de la télévision (Android TV) : seulement les pages « sur montre » ou « sur tele ». */
   appareil?: 'montre' | 'tele';
+  /** Les sources de Jolt (la physique, niveau 4 des jeux), recopiées dans app/src/main/cpp ; lues par la commande. */
+  jolt?: ReadonlyMap<string, string>;
 }
 
 const PAS_ENCORE = "cela n'est pas encore disponible sur la cible Android";
@@ -1069,6 +1072,12 @@ export function genererProjetAndroid(complete: Application, options: OptionsAndr
       ecrireCode(d.android.split(/[\\/]/).pop()!, /^\s*package\s/m.test(contenu) ? contenu : `package ${paquet}\n\n${contenu}`);
     }
   }
+  // La physique (niveau 4 des jeux) : Physique.kt, et Jolt avec sa couche C compilés par CMake (physique.ts).
+  const physique = /\b(PhysiqueHumalis|MondePhysiqueHumalis)\b/.test(codePages);
+  if (physique) {
+    ecrireCode('Physique.kt', kotlin(paquet, PHYSIQUE_KT));
+    for (const [chemin, contenu] of fichiersCppAndroid(paquet, options.jolt)) fichiers.set(chemin, contenu);
+  }
   // La carte graphique : OpenGL ES 3.1, sinon le processeur (gpu.ts).
   if (/\bCarteGraphiqueHumalis\./.test(codePages)) ecrireCode('CarteGraphique.kt', kotlin(paquet, CARTE_KT));
   ecrireCode('Mouvement.kt', kotlin(paquet, MOUVEMENT_KT));
@@ -1190,7 +1199,7 @@ export function genererProjetAndroid(complete: Application, options: OptionsAndr
   fichiers.set('build.gradle.kts', CONSTRUCTION_RACINE);
   fichiers.set('gradle.properties', PROPRIETES_GRADLE);
   fichiers.set('gradle/wrapper/gradle-wrapper.properties', ENVELOPPE_GRADLE);
-  fichiers.set('app/build.gradle.kts', constructionApp(identifiant, nomAffiche, { appareil: avecAppareil, scanner: besoins.scanner, ...medias, ...connexions, travail: fonds.length > 0, notifications: avecNotifications, ...(application.paquetsAndroid?.length ? { paquets: application.paquetsAndroid } : {}), formes: [...new Set([...formes.dependances, ...dependancesCaptures(captures), ...donneesComptes.dependances, ...(avecReunion ? [`implementation("io.livekit:livekit-android:${VERSION_LIVEKIT_ANDROID}")`] : [])])] }));
+  fichiers.set('app/build.gradle.kts', constructionApp(identifiant, nomAffiche, { physique, appareil: avecAppareil, scanner: besoins.scanner, ...medias, ...connexions, travail: fonds.length > 0, notifications: avecNotifications, ...(application.paquetsAndroid?.length ? { paquets: application.paquetsAndroid } : {}), formes: [...new Set([...formes.dependances, ...dependancesCaptures(captures), ...donneesComptes.dependances, ...(avecReunion ? [`implementation("io.livekit:livekit-android:${VERSION_LIVEKIT_ANDROID}")`] : [])])] }));
   fichiers.set('app/src/main/AndroidManifest.xml', manifeste(true, application.liensProfonds, { ...besoins, notifications: avecNotifications, micro: captures.son || captures.video || avecReunion, camera: captures.video || avecReunion, audio: avecReunion, ecranCapture: captures.son || captures.video || captures.recadrage }, { ...formes, permissions: [...formes.permissions, ...donneesComptes.permissions] }));
   if (besoins.fichiers) fichiers.set('app/src/main/res/xml/chemins_fichiers.xml', CHEMINS_FICHIERS);
   const domaine = application.liensProfonds?.domaine;

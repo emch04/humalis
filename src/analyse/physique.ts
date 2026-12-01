@@ -162,13 +162,6 @@ export function preparerPhysique(hote: Hote, corps: Instruction[]): void {
         }
         mobiles.push({ forme, scene, chemin: fiche, liste: false, texte: t });
       }
-      // La caisse d'un véhicule : la boîte de sa fiche (largeur, hauteur, profondeur).
-      if (forme.genre === 'vehicule') {
-        const objet = fiche;
-        forme.largeur ??= { type: 'AccesChamp', objet, champ: 'largeur', ligne: forme.ligne };
-        forme.hauteur ??= { type: 'AccesChamp', objet, champ: 'hauteur', ligne: forme.ligne };
-        forme.profondeur ??= { type: 'AccesChamp', objet, champ: 'profondeur', ligne: forme.ligne };
-      }
     }
     const vus = new Map<string, number>();
     for (const m of mobiles.filter((c) => c.scene === scene)) {
@@ -263,6 +256,11 @@ export function formePhysique(hote: Hote, forme: FormeScene, nombre: (e: Express
       const a = (nom: string) => type.genre === 'fiche' && type.champs.some((c) => c.nom === nom);
       if (estConnu(type) && type.genre === 'fiche' && !(a('largeur') && a('hauteur') && a('profondeur'))) {
         hote.erreur(`la fiche d’un véhicule a sa largeur, sa hauteur et sa profondeur (la boîte de la caisse, roues comprises) : ${decrireType(type)} ne les a pas.`, forme.ligne);
+      } else {
+        // La caisse : la boîte de sa fiche.
+        forme.largeur ??= { type: 'AccesChamp', objet: fiche, champ: 'largeur', ligne: forme.ligne };
+        forme.hauteur ??= { type: 'AccesChamp', objet: fiche, champ: 'hauteur', ligne: forme.ligne };
+        forme.profondeur ??= { type: 'AccesChamp', objet: fiche, champ: 'profondeur', ligne: forme.ligne };
       }
     }
   }

@@ -95,6 +95,26 @@ struct Forme3dJeu {
     /// Un dessin écrit à la main (« utiliser dessin 3d "Ocean" sur apple "Ocean.swift" ») et ses réglages.
     var natif: String? = nil
     var reglages: [String: Double] = [:]
+    /// La physique (niveau 4) : -1 pas solide, 0 immobile, 1 un corps qui bouge ; la ligne qui le reconnaît ; sa matière, ses roues.
+    var ph = -1
+    var k = 0
+    var masse = 0.0
+    var rebond = 0.0
+    var frottement = 0.5
+    var roues = 0
+    var rayonRoues = 0.35
+    var st = false
+}
+
+/// La physique d'une scène 3d (niveau 4) : fournie par Humalis/Physique.swift (Jolt) quand la page en a.
+@MainActor protocol MondePhysique3d: AnyObject {
+    /// Les formes de la scène, à cette lecture : chacune retrouve son corps, ou en crée un.
+    func lire(_ liste: [Forme3dJeu], _ gravite: Double, _ modele: (String) -> Modele3dHumalis?)
+    /// La rotation (x, y, z, w) du corps de la forme numéro i, s'il bouge.
+    func orientation(_ i: Int) -> [Float]?
+    /// « sans traverser les murs » : l'œil ramené devant le premier mur entre la cible et lui.
+    func camera(_ cible: SIMD3<Double>, _ oeil: SIMD3<Double>) -> SIMD3<Double>
+    func fermer()
 }
 
 /// Ce que reçoit un dessin écrit à la main, à chaque image : de quoi dessiner dans la passe de la scène.
@@ -222,6 +242,25 @@ final class Modele3dHumalis {
     }
 
     /// Les matrices des nœuds à ce moment de cette animation (en boucle).
+    /// Les sommets et les triangles du modèle au repos, dans son repère (niveau 4 : sa forme solide).
+    func geometrie() -> (points: [Float], indices: [UInt32]) {
+        let mondes = poses(nil, 0)
+        var points: [Float] = [], indices: [UInt32] = []
+        for (i, noeud) in noeuds.enumerated() {
+            guard let maillage = noeud.maillage, maillage < primitives.count else { continue }
+            let m = noeud.peau != nil ? identite : mondes[i]
+            for p in primitives[maillage] {
+                let base = UInt32(points.count / 3)
+                for v in stride(from: 0, to: p.P.count - 2, by: 3) {
+                    let (x, y, z) = (p.P[v], p.P[v + 1], p.P[v + 2])
+                    for l in 0..<3 { points.append(m[l] * x + m[4 + l] * y + m[8 + l] * z + m[12 + l]) }
+                }
+                indices.append(contentsOf: p.I.map { $0 + base })
+            }
+        }
+        return (points, indices)
+    }
+
     func poses(_ animation: String?, _ temps: Float) -> [[Float]] {
         var locaux = noeuds.map { (m: $0.m, t: $0.t, r: $0.r, s: $0.s) }
         if let nom = animation, let piste = pistes.first(where: { $0.nom == nom }), piste.duree > 0 {
@@ -342,6 +381,9 @@ private struct LumieresMetal {
     var largeur = 800.0, hauteur = 600.0
     var ciel = false
     var fond: String? = nil
+    /// La physique (niveau 4) : le monde de la scène, et sa gravité relue à chaque image.
+    var monde: MondePhysique3d?
+    var gravite: () -> Double = { 9.81 }
     private var dessin: MTLRenderPipelineState?
     private var dessinCiel: MTLRenderPipelineState?
     private var profondeur: MTLDepthStencilState?
@@ -442,10 +484,13 @@ private struct LumieresMetal {
             let cible = SIMD3(b?.x ?? 0, b?.y ?? 0, b?.z ?? 0)
             let d = max(0.1, cam.d)
             let a = ((b?.rotation ?? 0) + Camera3dHumalis.angle) * .pi / 180
-            let v = SIMD3(cible.x - sin(a) * d, cible.y + d / 3, cible.z - cos(a) * d)
+            var v = SIMD3(cible.x - sin(a) * d, cible.y + d / 3, cible.z - cos(a) * d)
+            // « sans traverser les murs » (niveau 4) : l'œil s'arrête devant le premier mur entre la cible et lui.
+            let vise = SIMD3(cible.x, cible.y + 1, cible.z)
+            if cam.st, let monde { v = monde.camera(vise, v) }
             voulu = v
             if oeil == nil { oeil = v }
-            return (oeil!, cible, champ)
+            return (cam.st && monde != nil ? monde!.camera(vise, oeil!) : oeil!, cible, champ)
         }
         voulu = nil
         let o = cam.map { SIMD3($0.x, $0.y, $0.z) } ?? SIMD3(0, 2, 8)
@@ -476,6 +521,7 @@ private struct LumieresMetal {
         if n == 5 { reste = 0 }
         let liste = formes()
         let mats = materiaux()
+        monde?.lire(liste, gravite(), { [unowned self] nom in self.modele(nom) })
         guard let dessin, let dessinCiel, let passe = vue.currentRenderPassDescriptor, let drawable = vue.currentDrawable, let commandes = file.makeCommandBuffer() else { return }
         let fondRVB = fond.flatMap { JeuHumalis.couleurRVB($0) }
         passe.colorAttachments[0].clearColor = MTLClearColor(red: Double(fondRVB?.0 ?? 0), green: Double(fondRVB?.1 ?? 0), blue: Double(fondRVB?.2 ?? 0), alpha: fondRVB != nil || ciel ? 1 : 0)
@@ -528,16 +574,17 @@ private struct LumieresMetal {
             enc.setFragmentTexture(tex ?? blanc, index: 0)
             enc.drawIndexedPrimitives(type: .triangle, indexCount: g.4, indexType: .uint32, indexBuffer: g.3, indexBufferOffset: 0)
         }
-        for f in liste {
+        for (numero, f) in liste.enumerated() {
             let position: [Float] = [Float(f.x), Float(f.y), Float(f.z)]
-            let rotation = quaternion(f.rx, f.ry, f.rz)
+            // Un corps qui bouge (niveau 4) se dessine tourné comme lui.
+            let rotation = (f.ph == 1 ? monde?.orientation(numero) : nil) ?? quaternion(f.rx, f.ry, f.rz)
             let e = Float(f.e)
             if f.genre == "cube" || f.genre == "sphere" || f.genre == "plan", let g = geometries[f.genre] {
                 let taille: [Float] = f.genre == "sphere" ? [Float(2 * f.r), Float(2 * f.r), Float(2 * f.r)] : [Float(f.l), f.genre == "plan" ? 1 : Float(f.h), Float(f.p)]
                 let mat = f.materiau.flatMap { mats[$0] }
                 let tex = mat?.texture.map { nom in texture(nom) { Bundle.main.url(forResource: nom, withExtension: nil).flatMap { try? Data(contentsOf: $0) } } } ?? nil
                 tracer(g, depuisTRS(position, rotation, taille.map { $0 * e }), lineaire(mat?.couleur ?? f.couleur, SIMD3(0.8, 0.8, 0.8)), mat?.metal ?? 0, mat?.rugosite ?? 0.5, tex)
-            } else if f.genre == "mod", let nom = f.modele, let modele = modele(nom) {
+            } else if f.genre == "mod" || f.genre == "veh", let nom = f.modele, let modele = modele(nom) {
                 let racine = depuisTRS(position, rotation, [e, e, e])
                 let mondes = modele.poses(f.animation, temps)
                 for (i, noeud) in modele.noeuds.enumerated() {
@@ -715,6 +762,9 @@ struct Scene3dHumalis: View {
     var ciel = false
     var capturer = false
     var materiaux: () -> [String: Materiau3dJeu] = { [:] }
+    /// La physique (niveau 4) : de quoi créer le monde de la scène, et sa gravité.
+    var physique: (() -> MondePhysique3d)? = nil
+    var gravite: () -> Double = { 9.81 }
     let formes: () -> [Forme3dJeu]
     @State private var moteur = Moteur3dHumalis(MTLCreateSystemDefaultDevice())
 
@@ -737,7 +787,13 @@ struct Scene3dHumalis: View {
         .accessibilityLabel(description)
         .accessibilityAddTraits(.isImage)
         .accessibilityIdentifier(id)
-        .onDisappear { if let moteur { Camera3dHumalis.moteurs[ObjectIdentifier(moteur)] = nil } }
+        .onDisappear {
+            if let moteur {
+                Camera3dHumalis.moteurs[ObjectIdentifier(moteur)] = nil
+                moteur.monde?.fermer()
+                moteur.monde = nil
+            }
+        }
         .task { if let moteur { regler(moteur) } }
     }
 
@@ -748,6 +804,8 @@ struct Scene3dHumalis: View {
         m.hauteur = hauteur
         m.ciel = ciel
         m.fond = fond
+        m.gravite = gravite
+        if m.monde == nil, let physique { m.monde = physique() }
         Camera3dHumalis.moteurs[ObjectIdentifier(m)] = m
     }
 }

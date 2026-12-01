@@ -115,6 +115,27 @@ public sealed class Forme3dJeu
     public double Portee { get; init; } = 10;
     public string? Natif { get; init; }
     public Dictionary<string, double> Reglages { get; init; } = new();
+    // La physique (niveau 4) : -1 pas solide, 0 immobile, 1 un corps qui bouge ; la ligne qui le reconnaît ; sa matière, ses roues.
+    public int Ph { get; init; } = -1;
+    public int K { get; init; }
+    public double Masse { get; init; }
+    public double Rebond { get; init; }
+    public double Frottement { get; init; } = 0.5;
+    public int Roues { get; init; }
+    public double RayonRoues { get; init; } = 0.35;
+    public bool St { get; init; }
+}
+
+/// <summary>La physique d'une scène 3d (niveau 4) : fournie par Humalis/Physique.cs (Jolt) quand la page en a.</summary>
+public interface MondePhysique3d
+{
+    /// <summary>Les formes de la scène, à cette lecture : chacune retrouve son corps, ou en crée un.</summary>
+    void Lire(List<Forme3dJeu> liste, double gravite, Func<string, Modele3dHumalis?> modele);
+    /// <summary>La rotation (x, y, z, w) du corps de la forme numéro i, s'il bouge.</summary>
+    float[]? Orientation(int i);
+    /// <summary>« sans traverser les murs » : l'œil ramené devant le premier mur entre la cible et lui.</summary>
+    double[] Camera(double[] cible, double[] oeil);
+    void Fermer();
 }
 
 /// <summary>Un matériau d'une page : couleur, métal, rugosité, image de la couleur (dans les ressources).</summary>
@@ -250,6 +271,28 @@ public sealed class Modele3dHumalis
     }
 
     /// <summary>Les matrices des nœuds à ce moment de cette animation (en boucle).</summary>
+    /// <summary>Les sommets et les triangles du modèle au repos, dans son repère (niveau 4 : sa forme solide).</summary>
+    public (float[] Points, uint[] Indices) Geometrie()
+    {
+        var mondes = Poses(null, 0);
+        var points = new List<float>();
+        var indices = new List<uint>();
+        for (var i = 0; i < Noeuds.Count; i++)
+        {
+            var noeud = Noeuds[i];
+            if (noeud.Maillage is not int maillage || maillage >= Primitives.Count) continue;
+            var m = noeud.Peau is not null ? M3.Identite : mondes[i];
+            foreach (var p in Primitives[maillage])
+            {
+                var debut = (uint)(points.Count / 3);
+                for (var v = 0; v + 2 < p.P.Length; v += 3)
+                    for (var l = 0; l < 3; l++) points.Add(m[l] * p.P[v] + m[4 + l] * p.P[v + 1] + m[8 + l] * p.P[v + 2] + m[12 + l]);
+                indices.AddRange(p.I.Select(k => k + debut));
+            }
+        }
+        return (points.ToArray(), indices.ToArray());
+    }
+
     public float[][] Poses(string? animation, float temps)
     {
         var t0 = Noeuds.Select(n => (float[])n.T.Clone()).ToArray();
@@ -376,8 +419,15 @@ public sealed class Scene3dHumalis : FrameworkElement
     private Point? avant;
     private bool capturee, enPanne;
 
-    public Scene3dHumalis(string id, double largeur, double hauteur, Func<string> description, Func<string>? fond, bool ciel, bool capturer, Func<Dictionary<string, Materiau3dJeu>> materiaux, Func<List<Forme3dJeu>> formes)
+    /// <summary>La physique (niveau 4) : le monde de la scène, créé quand elle s'ouvre, et sa gravité.</summary>
+    private readonly Func<MondePhysique3d>? physique;
+    private readonly Func<double>? gravite;
+    private MondePhysique3d? monde;
+
+    public Scene3dHumalis(string id, double largeur, double hauteur, Func<string> description, Func<string>? fond, bool ciel, bool capturer, Func<Dictionary<string, Materiau3dJeu>> materiaux, Func<List<Forme3dJeu>> formes, Func<MondePhysique3d>? physique = null, Func<double>? gravite = null)
     {
+        this.physique = physique;
+        this.gravite = gravite;
         this.largeur = largeur;
         this.hauteur = hauteur;
         this.fond = fond;
@@ -395,6 +445,7 @@ public sealed class Scene3dHumalis : FrameworkElement
         {
             Camera3dHumalis.Scenes.Add(this);
             JeuHumalis.Ecouteur = Ecouter;
+            monde ??= this.physique?.Invoke();
             CompositionTarget.Rendering += tour;
             fenetre = Window.GetWindow(this);
             fenetre?.AddHandler(UIElement.PreviewKeyDownEvent, new KeyEventHandler(Echap), true);
@@ -405,6 +456,8 @@ public sealed class Scene3dHumalis : FrameworkElement
             CompositionTarget.Rendering -= tour;
             fenetre?.RemoveHandler(UIElement.PreviewKeyDownEvent, new KeyEventHandler(Echap));
             fenetre = null;
+            monde?.Fermer();
+            monde = null;
             Liberer();
         };
         // La souris et les doigts : le toucher d'une fiche ; un clic capture la souris (Échap la libère).
@@ -556,8 +609,11 @@ public sealed class Scene3dHumalis : FrameworkElement
             var d = Math.Max(0.1, cam.D);
             var a = ((b?.Rotation ?? 0) + Camera3dHumalis.Angle) * Math.PI / 180;
             voulu = new[] { c[0] - Math.Sin(a) * d, c[1] + d / 3, c[2] - Math.Cos(a) * d };
+            // « sans traverser les murs » (niveau 4) : l'œil s'arrête devant le premier mur entre la cible et lui.
+            var vise = new[] { c[0], c[1] + 1, c[2] };
+            if (cam.St && monde is not null) voulu = monde.Camera(vise, voulu);
             oeil ??= voulu;
-            return (oeil, c, champ);
+            return (cam.St && monde is not null ? monde.Camera(vise, oeil) : oeil, c, champ);
         }
         voulu = null;
         var o = cam is null ? new[] { 0.0, 2, 8 } : new[] { cam.X, cam.Y, cam.Z };
@@ -591,7 +647,10 @@ public sealed class Scene3dHumalis : FrameworkElement
             var l = Math.Max(1, (int)Math.Round(ActualWidth * echelle));
             var h = Math.Max(1, (int)Math.Round(l * hauteur / largeur));
             Preparer(l, h);
-            Rendre(l, h, Effet.SansSuivre(() => formes()), Effet.SansSuivre(() => materiaux()));
+            var liste = Effet.SansSuivre(() => formes());
+            // La physique (niveau 4) : chaque forme solide retrouve son corps, ou en crée un.
+            monde?.Lire(liste, gravite?.Invoke() ?? 9.81, ModeleDe);
+            Rendre(l, h, liste, Effet.SansSuivre(() => materiaux()));
         }
         catch (Exception erreur)
         {
@@ -666,10 +725,12 @@ public sealed class Scene3dHumalis : FrameworkElement
             c.IASetIndexBuffer(g.I, Format.R32_UInt, 0);
             c.DrawIndexed((uint)g.Nombre, 0, 0);
         }
-        foreach (var f in liste)
+        for (var numero = 0; numero < liste.Count; numero++)
         {
+            var f = liste[numero];
             var position = new[] { (float)f.X, (float)f.Y, (float)f.Z };
-            var rotation = M3.Quaternion(f.Rx, f.Ry, f.Rz);
+            // Un corps qui bouge (niveau 4) se dessine tourné comme lui.
+            var rotation = (f.Ph == 1 ? monde?.Orientation(numero) : null) ?? M3.Quaternion(f.Rx, f.Ry, f.Rz);
             var e = (float)f.E;
             if (f.Genre is "cube" or "sphere" or "plan")
             {
@@ -678,7 +739,7 @@ public sealed class Scene3dHumalis : FrameworkElement
                 var tex = mat?.Texture is string nt ? TextureDe(nt, () => Medias.Adresse(nt) is Uri u ? File.ReadAllBytes(u.LocalPath) : null) : null;
                 Tracer(tampons[f.Genre], M3.TRS(position, rotation, taille.Select(t => t * e).ToArray()), M3.Lineaire(mat?.Couleur ?? f.Couleur, new[] { 0.8f, 0.8f, 0.8f }), mat?.Metal ?? 0, mat?.Rugosite ?? 0.5, tex);
             }
-            else if (f.Genre == "mod" && f.Modele is string nom && ModeleDe(nom) is Modele3dHumalis modele)
+            else if (f.Genre is "mod" or "veh" && f.Modele is string nom && ModeleDe(nom) is Modele3dHumalis modele)
             {
                 var racine = M3.TRS(position, rotation, new[] { e, e, e });
                 var mondes = modele.Poses(f.Animation, temps);

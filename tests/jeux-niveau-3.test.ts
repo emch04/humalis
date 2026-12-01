@@ -11,7 +11,8 @@ import { traduireNuanceur, ECLAIRAGE, GLSL_PIXELS } from '../src/cibles/commun/n
 import { chargerModeles3d, convertirModele } from '../src/ri/modeles.js';
 import type { SceneRI } from '../src/ri/jeux.js';
 
-const GARAGE = readFileSync(new URL('../exemples/jeux/garage/garage.humalis', import.meta.url), 'utf8');
+// Le garage du niveau 3 (sans physique), gardé tel quel : l'exemple du dépôt a la physique du niveau 4.
+const GARAGE = readFileSync(new URL('./jeux/garage-niveau-3.humalis', import.meta.url), 'utf8');
 const lireExemple = (chemin: string) => {
   try {
     return new Uint8Array(readFileSync(new URL(`../exemples/jeux/garage/${chemin}`, import.meta.url)));

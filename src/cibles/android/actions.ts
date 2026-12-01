@@ -457,6 +457,18 @@ export class EcrivainActions {
         e.ligne('}');
         return;
       }
+      case 'physique': {
+        // La physique (niveau 4, Physique.kt) : le pas, pousser, une force, conduire, deplacer un personnage.
+        if (a.operation === 'avancer') {
+          e.ligne('PhysiqueHumalis.avancer()');
+          return;
+        }
+        const n = (v: Valeur | undefined) => (v ? `nombre(${this.hote.valeurs.x(v)})` : '0.0');
+        const objet = this.hote.valeurs.x(a.objet!);
+        if (a.operation === 'conduire') e.ligne(`PhysiqueHumalis.conduire(${objet}, ${n(a.acceleration)}, ${n(a.direction)}, ${n(a.frein)})`);
+        else e.ligne(`PhysiqueHumalis.${a.operation === 'pousser' ? 'pousser' : a.operation === 'force' ? 'force' : 'deplacer'}(${objet}, ${(a.vecteur ?? []).map((v) => n(v)).join(', ')})`);
+        return;
+      }
       case 'son': {
         // Les sons d'un jeu (Jeux.kt) : un fichier recopié dans assets/, ou une adresse.
         if (a.operation === 'arreterMusique') {

@@ -21,6 +21,7 @@ page "garage" :
     variable caisses = [fiche avec x 0 et y 2 et z 9, fiche avec x 0,1 et y 4 et z 9, fiche avec x -0,1 et y 6 et z 9,1, fiche avec x 1,2 et y 3 et z 9]
     variable heurts = 0
     variable contre_le_mur = faux
+    variable boule_touchee = faux
     variable kmh = 0
 
     titre "Garage"
@@ -66,5 +67,9 @@ page "garage" :
         sinon :
             changer contre_le_mur par faux
         si l'utilisateur touche boule :
-            pour chaque caisse dans caisses :
-                pousser caisse de 0, 6, 0
+            si boule_touchee est faux :
+                pour chaque caisse dans caisses :
+                    pousser caisse de 0, 6, 0
+            changer boule_touchee par vrai
+        sinon :
+            changer boule_touchee par faux

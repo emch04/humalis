@@ -7,12 +7,12 @@ Humalis est un langage en français. Un fichier .humalis décrit des pages, des 
 Les listes de mots ci-dessous disent ce que le langage reconnaît, pas comment l’écrire : un mot seul (« minutes », « jour », « h ») n’est pas une phrase. Pour écrire une phrase, pars toujours d’un exemple de ce guide, et vérifie avec `humalis verifier`.
 
 - Une page commence par `page "nom" :`. Son contenu est indenté de 4 espaces ; chaque bloc ajoute 4 espaces.
-- Les éléments d’écran pris en charge : titre, texte, image, bouton, lien, champ, formulaire, section, bloc, ligne, colonne, grille, liste numérotée, sous-titre, liste, tableau, fenêtre, vidéo, menu, icône, badge, avatar, progression, chargement, étoiles, compteur, code QR, vue web, onglets, onglet, déroulant, accordéon, carrousel, fil d’Ariane, audio, fichier, carte, marqueur, graphique, série, scène, rectangle, cercle, caméra, tuiles, animation, particules, matériau, 3d, modèle, cube, sphère, lumière, soleil, ambiante, dessin, sélecteur. Leur texte s’écrit entre guillemets.
+- Les éléments d’écran pris en charge : titre, texte, image, bouton, lien, champ, formulaire, section, bloc, ligne, colonne, grille, liste numérotée, sous-titre, liste, tableau, fenêtre, vidéo, menu, icône, badge, avatar, progression, chargement, étoiles, compteur, code QR, vue web, onglets, onglet, déroulant, accordéon, carrousel, fil d’Ariane, audio, fichier, carte, marqueur, graphique, série, scène, rectangle, cercle, caméra, tuiles, animation, particules, matériau, 3d, modèle, cube, sphère, lumière, soleil, ambiante, dessin, véhicule, personnage, sélecteur. Leur texte s’écrit entre guillemets.
 - Déclare une valeur avec `variable nom = valeur` ; une condition commence par `si ... :`.
 - Les événements pris en charge : quand client part, quand, utilisateur, clique, sur, survole, charge, soumis, ecrit, arrête d’écrire, glisse, appuie, arrive en bas de, change d’adresse, l’ordre de … change, appel, chaque image, touche. Écris l’événement sous l’élément visé, puis l’action dans son bloc.
-- Les actions prises en charge : retirer la cle, lancer tache, recevoir depuis, lire le fichier, ecrire, quitter avec le code, attendre, creer le dossier, supprimer le fichier, lancer la commande, ecouter en tcp, ecouter en udp, se connecter en tcp, se connecter en websocket, envoyer a connexion, recevoir de, fermer, envoyer en udp, repondre, arreter d'ecouter, envoyer au client, refuser, afficher, erreur, montrer, cacher, changer, rediriger, ajouter, retirer, envoyer, requête, signaler, vider cache, connecter, déconnecter, supprimer mon compte avec …, créer mon compte avec … et …, confirmer mon adresse, connecter avec apple, connecter avec google, inviter … comme admin, demander un lien de mot de passe pour …, choisir le mot de passe avec …, csv, télécharger bon, recharger, charger la suite de, vider champ, basculer thème, continuer vers, revenir, requête, enregistrer, recadrer, réussite, avertissement, pendant, disparaître, action, après, toutes, noter, copier, partager, confirmer, faire, refuser, notification, document, verifier, hors, position, mises à jour depuis, liens, profonds, apple, ios, macos, android, windows, montre, tele, application, site, reglages, recherche, glissant, actualiser, tirant, options, etat, outils, groupe, table, domaine, arriere, plan, scanner, vibrer, identité, signature, paquet, swift, produit, activer, ia, payer, rôle, cle, acces, double, authentification, locale, chiffree, synchronisee, on, widget, activite, raccourcis, commande, vocale, dire, lancer, demarrage, discret, systeme, tuile, mini, voiture, clic, droit, fichiers, clavier, touche, partage, ouvre, boutons, commencer, terminer, barre, minutes, mettre, jour, discussion, ouvrir, salle, réunion, rejoindre, quitter, exclure, appeler, décrocher, raccrocher, jouer, musique, déplacer, traverser, rebondir, faire vibrer, tourner.
+- Les actions prises en charge : retirer la cle, lancer tache, recevoir depuis, lire le fichier, ecrire, quitter avec le code, attendre, creer le dossier, supprimer le fichier, lancer la commande, ecouter en tcp, ecouter en udp, se connecter en tcp, se connecter en websocket, envoyer a connexion, recevoir de, fermer, envoyer en udp, repondre, arreter d'ecouter, envoyer au client, refuser, afficher, erreur, montrer, cacher, changer, rediriger, ajouter, retirer, envoyer, requête, signaler, vider cache, connecter, déconnecter, supprimer mon compte avec …, créer mon compte avec … et …, confirmer mon adresse, connecter avec apple, connecter avec google, inviter … comme admin, demander un lien de mot de passe pour …, choisir le mot de passe avec …, csv, télécharger bon, recharger, charger la suite de, vider champ, basculer thème, continuer vers, revenir, requête, enregistrer, recadrer, réussite, avertissement, pendant, disparaître, action, après, toutes, noter, copier, partager, confirmer, faire, refuser, notification, document, verifier, hors, position, mises à jour depuis, liens, profonds, apple, ios, macos, android, windows, montre, tele, application, site, reglages, recherche, glissant, actualiser, tirant, options, etat, outils, groupe, table, domaine, arriere, plan, scanner, vibrer, identité, signature, paquet, swift, produit, activer, ia, payer, rôle, cle, acces, double, authentification, locale, chiffree, synchronisee, on, widget, activite, raccourcis, commande, vocale, dire, lancer, demarrage, discret, systeme, tuile, mini, voiture, clic, droit, fichiers, clavier, touche, partage, ouvre, boutons, commencer, terminer, barre, minutes, mettre, jour, discussion, ouvrir, salle, réunion, rejoindre, quitter, exclure, appeler, décrocher, raccrocher, jouer, musique, déplacer, traverser, rebondir, faire vibrer, tourner, pousser, appliquer, conduire.
 - Les mots de liaison (ignorés dans une phrase mais interdits comme nom de variable) : le, la, les, un, une, des, de, du, à, au, aux, se, l', d', s', n', c', j', m', t'.
-- Les options d’un élément (après « avec », séparées par « et ») : et, minimum, maximum, avec, nom, partagée, mémorisée, secret, sans traduction, repliable, vertical, en cascade, indice, obligatoire, ancre, nouvel onglet, désactivé, accepte, latitude, longitude, zoom, tuiles, attribution, adresse, étiquette, étiquettes, valeur, public, message, annonce, raccourci, oui, h, jours, heures, regroupe, compte, rôles, seuls, peuvent, direct, déplacement, pièces, jointes, animée, rayon, opacité, rotation, case, volume, suit, monde, zoom, cases, images par seconde, couche, métal, rugosité, regardant, vision, derrière, venant, en.
+- Les options d’un élément (après « avec », séparées par « et ») : et, minimum, maximum, avec, nom, partagée, mémorisée, secret, sans traduction, repliable, vertical, en cascade, indice, obligatoire, ancre, nouvel onglet, désactivé, accepte, latitude, longitude, zoom, tuiles, attribution, adresse, étiquette, étiquettes, valeur, public, message, annonce, raccourci, oui, h, jours, heures, regroupe, compte, rôles, seuls, peuvent, direct, déplacement, pièces, jointes, animée, rayon, opacité, rotation, case, volume, suit, monde, zoom, cases, images par seconde, couche, métal, rugosité, regardant, vision, derrière, venant, masse, rebond, frottement, gravité, murs, en.
 - Les droits d’une route du serveur : peut, lire, créer, modifier, supprimer, connecté, admin, seul, tout, monde, remplacement, auteur.
 
 ## Pièges fréquents
@@ -1588,6 +1588,44 @@ serveur "boutique" :
 - HUM-1127 Un dessin écrit à la main qui n’est pas déclaré : n’est pas déclaré
 - HUM-1128 Un dessin 3d écrit à la main mal déclaré : commence par une majuscule
 - HUM-1129 Un matériau hors de ses bornes : va de 0 à 1
+- HUM-1137 Un rayon qui ne part pas d’une fiche : il manque la fiche du corps
+- HUM-1138 Une caméra qui ne traverse pas… mal écrite : sans traverser les murs
+- HUM-1139 Un véhicule sans sa place : un véhicule a sa place
+- HUM-1140 Un véhicule sans masse ou sans roues : un véhicule a sa masse et ses roues
+- HUM-1141 Un personnage sans sa place : un personnage a sa place
+- HUM-1142 Un personnage sans sa taille : un personnage a sa taille
+- HUM-1143 Un nombre de roues impair : 2, 4, 6 ou 8 roues
+- HUM-1144 Des roues sans rayon : les roues ont leur rayon
+- HUM-1145 Une force sans la fiche qu’elle pousse : la force s'applique à une fiche
+- HUM-1146 Conduire sans dire comment : on dit comment conduire
+- HUM-1147 Une commande de conduite inconnue : ne se règle pas en conduisant
+- HUM-1148 Une commande de conduite donnée deux fois : est donnée deux fois
+- HUM-1149 Une commande de conduite sans valeur : il manque la valeur de « frein »
+- HUM-1150 Pousser, mal écrit : on écrit : pousser caisse de 0, 6, 0
+- HUM-1151 Un rayon sans son départ : le rayon part d'une fiche
+- HUM-1152 Un rayon sans sa direction : le rayon a sa direction
+- HUM-1153 Un rayon sans sa longueur : le rayon a sa longueur
+- HUM-1154 La vitesse d’un corps sans scène 3d : lit la vitesse d’un corps d’une scène 3d
+- HUM-1155 Un rayon sans scène 3d : cherche dans une scène 3d
+- HUM-1156 Un rayon qui ne va nulle part : le rayon a une direction
+- HUM-1157 Un rayon de longueur nulle : la longueur du rayon est plus grande que 0
+- HUM-1158 Un corps sans place en 3d : une fiche 3d, qui a x, y et z en nombres
+- HUM-1159 Un corps qui bouge sans fiche : Humalis réécrit sa place dans une fiche
+- HUM-1160 Des corps répétés dans deux boucles : se place dans une seule boucle
+- HUM-1161 Des corps répétés d’une liste calculée : viennent d’une liste gardée dans une variable
+- HUM-1162 Un corps répété à la place d’un champ : a la place d’un élément de la liste parcourue
+- HUM-1163 Deux corps sur une même fiche : porte déjà un corps
+- HUM-1164 Une masse nulle : la masse est plus grande que 0
+- HUM-1165 Un rebond hors de ses bornes : le rebond va de 0
+- HUM-1166 Un frottement négatif : le frottement est positif ou nul
+- HUM-1167 Des roues de rayon nul : le rayon des roues est plus grand que 0
+- HUM-1168 Un personnage trop grand ou trop petit : de 0,5 à 20 mètres
+- HUM-1169 Un véhicule sans la taille de sa caisse : sa largeur, sa hauteur et sa profondeur
+- HUM-1170 Pousser hors d’un événement : s’écrit dans un événement ou dans « a chaque image » : pousser
+- HUM-1171 Pousser sans scène 3d : fait bouger un corps d’une scène 3d, et la page n’en a pas
+- HUM-1172 Conduire sans véhicule : vise un véhicule de la scène
+- HUM-1173 Déplacer sans personnage : vise un personnage de la scène
+- HUM-1174 Une commande de conduite hors de ses bornes : va de -1 à 1
 - HUM-1130 Une boucle sur la carte qui écrit ailleurs que dans sa case : n'écrit que dans la case de son tour
 - HUM-1131 Une boucle sur la carte qui change une variable d’avant elle : ne change pas une variable d'avant la boucle
 - HUM-1132 Ce que la carte graphique ne sait pas faire : sur la carte graphique, on calcule avec des nombres
