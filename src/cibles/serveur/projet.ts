@@ -2011,7 +2011,33 @@ ${serveur.captureErreurs ? `    // Un paiement reçu mais non enregistré part a
       terminer(travail${avecAnnonces(serveur) ? ', direct.annonce' : ''});
     },
   });
-` : ''}${avecSynchro(serveur) ? codeCreationSynchro(serveur) : ''}${avecSecurite(serveur) ? codeCreationSecurite(serveur).replace('jwtSecret,', 'jwtSecret,\n    horloge: horlogeSecurite,') : ''}  ${serveur.websockets?.length ? '// Donné par le montage des websockets (dans extendRoutes) : les demandes « Upgrade » y passent.\n  let brancherWebsockets: ((serveurHttp: ServeurHttpWs, application: unknown) => void) | undefined;\n  ' : ''}const serveur = createSaasApp({
+` : ''}${avecSynchro(serveur) ? codeCreationSynchro(serveur) : ''}${avecSecurite(serveur) ? codeCreationSecurite(serveur).replace('jwtSecret,', 'jwtSecret,\n    horloge: horlogeSecurite,') : ''}  ${serveur.websockets?.length ? '// Donné par le montage des websockets (dans extendRoutes) : les demandes « Upgrade » y passent.\n  let brancherWebsockets: ((serveurHttp: ServeurHttpWs, application: unknown) => void) | undefined;\n  ' : ''}// Le journal de sécurité (refus 401, 403, 429) : le premier refus d'une adresse, sur un chemin, s'écrit tout de suite ;
+  // les suivants sont comptés, puis résumés en une ligne chaque minute. Une attaque ne remplit ni le journal ni la mémoire.
+  const refusDeSecurite = new Map<string, { status: unknown; method: unknown; path: unknown; ip: unknown; nombre: number }>();
+  let refusNonSuivis = 0;
+  let resumeDeSecurite: ReturnType<typeof setInterval> | undefined;
+  const ecrireSecurite = (evenement: string, details: object) => console.warn(\`\${new Date().toISOString()} [astratra-security-audit] WARN: \${evenement} \${JSON.stringify(details)}\`);
+  const journalDeSecurite = (_evenement: string, evenement: object) => {
+    const details = evenement as Record<string, unknown>;
+    const cle = \`\${String(details.status)} \${String(details.ip ?? '?')} \${String(details.method)} \${String(details.path)}\`;
+    const deja = refusDeSecurite.get(cle);
+    if (deja) deja.nombre++;
+    else if (refusDeSecurite.size >= 10_000) refusNonSuivis++;
+    else {
+      refusDeSecurite.set(cle, { status: details.status, method: details.method, path: details.path, ip: details.ip, nombre: 0 });
+      ecrireSecurite('security_event', details);
+    }
+    resumeDeSecurite ??= setInterval(() => {
+      for (const refus of refusDeSecurite.values()) if (refus.nombre > 0) ecrireSecurite('security_event_repeated', { status: refus.status, method: refus.method, path: refus.path, ip: refus.ip, count: refus.nombre, windowSeconds: 60 });
+      if (refusNonSuivis > 0) ecrireSecurite('security_event_untracked', { count: refusNonSuivis, windowSeconds: 60 });
+      refusDeSecurite.clear();
+      refusNonSuivis = 0;
+      clearInterval(resumeDeSecurite);
+      resumeDeSecurite = undefined;
+    }, 60_000);
+    resumeDeSecurite.unref?.();
+  };
+  const serveur = createSaasApp({
     jwtSecret${serveur.projet ? ": cleDesJetons ?? jwtSecret,\n    // Plusieurs services : le service des comptes signe les jetons avec sa clé privée, les autres les vérifient avec la publique.\n    ...(cleDesJetons ? { jwtAlgorithms: ['ES256'] } : {})" : ''},
     // Le pare-feu du pack, sans son motif des commentaires SQL : le stockage passe par des requêtes paramétrées,
     // et « avenue #12 » ou « appeler -- après 18h » sont de vrais textes. Son motif « select … from » est remplacé
@@ -2021,6 +2047,7 @@ ${serveur.captureErreurs ? `    // Un paiement reçu mais non enregistré part a
       message: REFUS_DU_PARE_FEU as unknown as Record<string, unknown>,
       patterns: motifsDuPareFeu,
     },
+    securityAudit: { log: journalDeSecurite },
     // Les limites par adresse : un établissement entier peut sortir par une seule adresse.
 ${serveur.projet ? `    // Une requête signée par un autre service du projet ne compte pas dans les limites : elle vient d'une seule adresse.
     apiRateLimit: {
