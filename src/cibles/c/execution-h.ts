@@ -49,14 +49,18 @@ typedef struct {
   union { bool b; double n; int64_t e; HObjet *o; } v;
 } HValeur;
 
-typedef struct { HObjet tete; size_t octets; size_t unites; char car[]; } HTexte;
+/** Un texte UTF-8 ; « source » : le texte écrit dans le programme d'où il vient (pour lire un champ sans comparer). */
+typedef struct { HObjet tete; size_t octets; size_t unites; const char *source; char car[]; } HTexte;
 typedef struct { HObjet tete; size_t nombre, capacite; HValeur *elements; } HListe;
-typedef struct { HObjet tete; size_t nombre, capacite; HTexte **cles; HValeur *valeurs; uint32_t *index; size_t places; } HDico;
+/** Un dictionnaire, ou une fiche  ; « interne » : la place réservée dans le même bloc (une fiche tient en une allocation). */
+typedef struct { HObjet tete; size_t nombre, capacite; HTexte **cles; HValeur *valeurs; uint32_t *index; size_t places, interne; } HDico;
 typedef HValeur (*HCode)(const HValeur *captures, int nombre, const HValeur *valeurs);
 typedef struct { HObjet tete; HCode code; const char *nom; size_t captures; HValeur valeurs[]; } HFonction;
 
 /** Un champ d'une fiche écrite dans le programme : « fiche avec nom "Livre" et prix 12 ». */
 typedef struct { const char *nom; HValeur valeur; } HChamp;
+/** Les clés d'une fiche écrite, gardées à côté de l'appel : trouvées une fois, au premier passage. */
+typedef struct { const char *nom; HTexte *cle; } HCle;
 
 /** Les marques d'une fonction en cours : ses variables, sa zone de valeurs intermédiaires, la ligne de l'appel. */
 typedef struct { size_t variables, zone; int ligne; } HCadre;
@@ -88,6 +92,7 @@ HValeur h_texte(const char *litteral);
 HValeur h_texte_n(const char *octets, size_t n);
 HValeur h_liste(size_t nombre, const HValeur *elements);
 HValeur h_fiche(size_t nombre, const HChamp *champs);
+HValeur h_fiche_cles(size_t nombre, HCle *cles, const HValeur *valeurs);
 HValeur h_fonction(HCode code, const char *nom, size_t captures, const HValeur *valeurs);
 HValeur h_dictionnaire_vide(void);
 
@@ -264,6 +269,7 @@ HValeur h_quotient(HValeur a, HValeur b);
 HValeur h_puissance(HValeur a, HValeur b);
 typedef enum { H_ABS, H_PLANCHER, H_PLAFOND, H_SINUS, H_COSINUS, H_TANGENTE, H_EXP } HFonctionMath;
 HValeur h_math(const char *mot, HFonctionMath f, HValeur v);
+double h_math_n(const char *mot, HFonctionMath f, double x, int ligne);
 /** Un compteur de « pour chaque n de 1 a 10 » : un nombre entier quand il l'est. */
 HValeur h_compteur(double n);
 HValeur h_logarithme(HValeur v);
@@ -281,6 +287,39 @@ HValeur h_depuis_c_texte(const char *texte);
 double h_plancher(HValeur v);
 HValeur h_non_nombre(void);
 HValeur h_infini(int signe);
+
+/* ─── Le code typé : des double et des bool, sans valeur générique ──────── */
+/*
+ * Quand le type d'une valeur est connu (nombre, booleen), programme.c l'écrit en double ou en bool. Ces outils
+ * gardent les règles de Humalis (les mêmes calculs que JavaScript, les mêmes erreurs) ; « ligne » est la ligne
+ * Humalis, posée seulement si une erreur arrive.
+ */
+void h_fermer_rien(HCadre cadre);
+double h_element_n_refuse(HValeur liste, double position, int ligne);
+/** « element i de l » pour une liste de nombres : le nombre, sans valeur générique. */
+static inline double h_element_n(HValeur liste, double position, int ligne) {
+  if (liste.genre == H_LISTE && position >= 1 && position <= (double)((HListe *)liste.v.o)->nombre && position == __builtin_trunc(position)) {
+    HValeur e = ((HListe *)liste.v.o)->elements[(size_t)position - 1];
+    if (e.genre == H_NOMBRE) return e.v.n;
+    if (e.genre == H_ENTIER) return (double)e.v.e;
+  }
+  return h_element_n_refuse(liste, position, ligne);
+}
+double h_nombre_de_n(HValeur v, int ligne);
+double h_entier_n_refuse(double x, const char *ou, int ligne);
+/** « (nombre entier) » : un nombre sans virgule (et fini), sinon l'erreur de la fonction. */
+static inline double h_entier_n(double x, const char *ou, int ligne) {
+  if (x == __builtin_trunc(x) && x - x == 0) return x;
+  return h_entier_n_refuse(x, ou, ligne);
+}
+double h_bornes_n(double x, double min, double max, const char *ou, const char *bornes, int ligne);
+double h_plancher_n(double x);
+double h_racine_n(double x, int ligne);
+double h_reste_n(double a, double b, int ligne);
+double h_quotient_n(double a, double b, int ligne);
+double h_arrondi_n(double n, int chiffres);
+double h_puissance_n(double a, double b, int ligne);
+double h_logarithme_n(double x, int ligne);
 
 /* ─── Les tâches et les canaux (niveau 5) ─────────────────────────────── */
 

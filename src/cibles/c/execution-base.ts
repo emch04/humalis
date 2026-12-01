@@ -57,6 +57,58 @@ static void *h_agrandir(void *p, size_t octets) {
   return q;
 }
 
+/*
+ * Les petits blocs (les fiches) : un bloc rendu est gardé pour le prochain de même taille, sans repasser par malloc.
+ * Sous AddressSanitizer, chaque bloc va à malloc et free, pour que les accès hors des bornes restent vus.
+ */
+#if defined(__SANITIZE_ADDRESS__)
+#define H_SANS_RECYCLAGE 1
+#elif defined(__has_feature)
+#if __has_feature(address_sanitizer)
+#define H_SANS_RECYCLAGE 1
+#endif
+#endif
+#define H_CLASSES 32
+static void *h_libres[H_CLASSES];
+
+static void *h_petit_allouer(size_t octets) {
+#ifndef H_SANS_RECYCLAGE
+  size_t k = (octets + 15) / 16;
+  if (k >= 1 && k <= H_CLASSES) {
+    void *p = h_libres[k - 1];
+    if (p) {
+      h_libres[k - 1] = *(void **)p;
+      return p;
+    }
+    return h_allouer(k * 16);
+  }
+#endif
+  return h_allouer(octets);
+}
+
+static void h_petit_rendre(void *p, size_t octets) {
+#ifndef H_SANS_RECYCLAGE
+  size_t k = (octets + 15) / 16;
+  if (k >= 1 && k <= H_CLASSES) {
+    *(void **)p = h_libres[k - 1];
+    h_libres[k - 1] = p;
+    return;
+  }
+#endif
+  (void)octets;
+  free(p);
+}
+
+static void h_petits_liberer(void) {
+  for (size_t k = 0; k < H_CLASSES; k++) {
+    while (h_libres[k]) {
+      void *p = h_libres[k];
+      h_libres[k] = *(void **)p;
+      free(p);
+    }
+  }
+}
+
 /** Un bloc de mémoire brute (un tableau de travail) rangé dans la zone : libéré avec elle, même après une erreur. */
 typedef struct { HObjet tete; void *memoire; } HBloc;
 
@@ -106,10 +158,14 @@ static void h_liberer_objet(HObjet *o) {
         h_lacher_objet(&d->cles[i]->tete);
         h_lacher(d->valeurs[i]);
       }
-      free(d->cles);
-      free(d->valeurs);
-      free(d->index);
-      break;
+      if (d->valeurs != (HValeur *)(d + 1)) {
+        free(d->cles);
+        free(d->valeurs);
+      }
+      if (d->index) free(d->index);
+      H_MORT();
+      h_petit_rendre(d, sizeof *d + d->interne * (sizeof(HValeur) + sizeof(HTexte *)));
+      return;
     }
     case H_FONCTION: {
       HFonction *f = (HFonction *)o;
@@ -220,6 +276,12 @@ HValeur h_fermer(HCadre cadre, HValeur rendue) {
 }
 
 void h_vider(HCadre cadre) { h_zone_liberer(cadre.zone); }
+
+void h_fermer_rien(HCadre cadre) {
+  h_variables_liberer(cadre.variables);
+  h_zone_liberer(cadre.zone);
+  h_ligne = cadre.ligne;
+}
 
 void h_changer(HValeur *variable, HValeur valeur) {
   HValeur ancienne = *variable;
@@ -366,6 +428,7 @@ static HTexte *h_texte_nouveau(const char *octets, size_t n) {
   memcpy(t->car, octets, n);
   t->car[n] = '\0';
   t->unites = h_unites_utf16(octets, n);
+  t->source = NULL;
   return t;
 }
 
@@ -377,7 +440,12 @@ static size_t h_hacher_pointeur(const void *p) {
   return (size_t)x;
 }
 
+/** Les derniers textes écrits demandés : retrouvés sans chercher dans la table. */
+static struct { const char *cle; HTexte *texte; } h_derniers_litteraux[64];
+
 HValeur h_texte(const char *litteral) {
+  size_t k = (size_t)(((uint64_t)(uintptr_t)litteral * 0x9E3779B97F4A7C15ULL) >> 58);
+  if (h_derniers_litteraux[k].cle == litteral) return h_objet(&h_derniers_litteraux[k].texte->tete);
   if (h_litteraux_nombre * 2 >= h_litteraux_places) {
     size_t places = h_litteraux_places ? h_litteraux_places * 2 : 256;
     HLitteral *nouveaux = calloc(places, sizeof *nouveaux);
@@ -397,14 +465,18 @@ HValeur h_texte(const char *litteral) {
   if (!h_litteraux[j].cle) {
     HTexte *t = h_texte_nouveau(litteral, strlen(litteral));
     t->tete.references = H_IMMORTEL;
+    t->source = litteral;
     h_litteraux[j].cle = litteral;
     h_litteraux[j].texte = t;
     h_litteraux_nombre++;
   }
+  h_derniers_litteraux[k].cle = litteral;
+  h_derniers_litteraux[k].texte = h_litteraux[j].texte;
   return h_objet(&h_litteraux[j].texte->tete);
 }
 
 static void h_litteraux_liberer(void) {
+  memset(h_derniers_litteraux, 0, sizeof h_derniers_litteraux);
   for (size_t i = 0; i < h_litteraux_places; i++) {
     if (!h_litteraux[i].cle) continue;
     H_MORT();
@@ -480,6 +552,7 @@ int h_lancer(int argc, char **argv, void (*programme)(HValeur arguments)) {
   code = h_ordonnanceur_fin(code);
   h_memoire_du_fil_liberer();
   h_litteraux_liberer();
+  h_petits_liberer();
   fflush(stdout);
 #ifdef H_COMPTER
   if (h_vivants != 0) fprintf(stderr, "humalis : %ld objets non libérés à la fin du programme.\n", h_vivants);

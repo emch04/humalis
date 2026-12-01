@@ -84,6 +84,64 @@ double h_en_double(HValeur v) {
 
 bool h_moins_que(double fois, HValeur limite) { return fois < h_en_double(limite); }
 double h_plancher(HValeur v) { return floor(h_en_double(v)); }
+double h_plancher_n(double x) { return floor(x); }
+static double h_math_round(double x);
+
+double h_entier_n_refuse(double x, const char *ou, int ligne) {
+  h_ligne = ligne;
+  return h_en_double(h_verifier_entier(h_nombre(x), ou));
+}
+
+double h_bornes_n(double x, double min, double max, const char *ou, const char *bornes, int ligne) {
+  if (x >= min && x <= max) return x;
+  h_ligne = ligne;
+  return h_en_double(h_verifier_bornes(h_nombre(x), min, max, ou, bornes));
+}
+
+double h_racine_n(double x, int ligne) {
+  if (x < 0) { h_ligne = ligne; (void)h_racine(h_nombre(x)); }
+  return sqrt(x);
+}
+
+double h_reste_n(double a, double b, int ligne) {
+  if (b == 0) { h_ligne = ligne; (void)h_reste(h_nombre(a), h_nombre(b)); }
+  return fmod(a, b);
+}
+
+double h_quotient_n(double a, double b, int ligne) {
+  if (b == 0) { h_ligne = ligne; (void)h_quotient(h_nombre(a), h_nombre(b)); }
+  return trunc(a / b);
+}
+
+double h_arrondi_n(double n, int chiffres) {
+  double f = pow(10, chiffres);
+  double s = n > 0 ? 1 : n < 0 ? -1 : n;
+  return s * h_math_round(fabs(n) * f) / f;
+}
+
+double h_math_n(const char *mot, HFonctionMath f, double x, int ligne) {
+  if (!isfinite(x)) { h_ligne = ligne; (void)h_math(mot, f, h_nombre(x)); }
+  switch (f) {
+    case H_ABS: return fabs(x);
+    case H_PLANCHER: return floor(x);
+    case H_PLAFOND: return ceil(x);
+    case H_SINUS: return sin(x);
+    case H_COSINUS: return cos(x);
+    case H_TANGENTE: return tan(x);
+    case H_EXP: return exp(x);
+  }
+  return x;
+}
+
+double h_puissance_n(double a, double b, int ligne) {
+  if (!isfinite(a) || !isfinite(b)) { h_ligne = ligne; return h_en_double(h_puissance(h_nombre(a), h_nombre(b))); }
+  return pow(a, b);
+}
+
+double h_logarithme_n(double x, int ligne) {
+  if (!isfinite(x) || x <= 0) { h_ligne = ligne; (void)h_logarithme(h_nombre(x)); }
+  return log(x);
+}
 HValeur h_non_nombre(void) { return h_nombre(NAN); }
 HValeur h_infini(int signe) { return h_nombre(signe < 0 ? -INFINITY : INFINITY); }
 

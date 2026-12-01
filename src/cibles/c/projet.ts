@@ -11,6 +11,7 @@
  */
 import type { Action, Application, FonctionRI, PartieVariable, Test, TypeValeur, Valeur } from '../../ri/types.js';
 import { estCombine } from '../../ri/types.js';
+import { sousActions } from '../../ri/actions.js';
 import type { Diagnostic } from '../../analyse/erreurs.js';
 import { typeDe } from '../web/valeurs.js';
 import { camel } from '../web/noms.js';
@@ -83,6 +84,25 @@ function contratC(bornes: { min: number; max: number }, ou: string): (valeur: st
   return (valeur) => `h_verifier_bornes(${valeur}, ${bornes.min}, ${bornes.max}, ${chaineC(ou)}, ${chaineC(`${ecrite(bornes.min)} et ${ecrite(bornes.max)}`)})`;
 }
 
+/** La même vérification sur un double : la ligne Humalis n'est posée que si le nombre sort des bornes. */
+function contratNatifC(bornes: { min: number; max: number }, ou: string): (valeur: string, ligne: number) => string {
+  const ecrite = (n: number) => String(n).replace('.', ',');
+  return (valeur, ligne) => `h_bornes_n(${valeur}, ${bornes.min}, ${bornes.max}, ${chaineC(ou)}, ${chaineC(`${ecrite(bornes.min)} et ${ecrite(bornes.max)}`)}, ${ligne})`;
+}
+
+/** Les outils qui ne lèvent jamais d'erreur (ou qui reçoivent la ligne) : une instruction qui n'appelle qu'eux ne pose pas h_ligne. */
+const SANS_ERREUR = new Set(['h_nombre', 'h_booleen', 'h_entier', 'h_texte', 'h_verite', 'h_est_rien', 'h_est_vrai', 'h_est_faux', 'h_est_vide', 'h_egal', 'h_inferieur', 'h_superieur', 'h_inferieur_ou_egal', 'h_superieur_ou_egal', 'h_en_double', 'h_changer', 'h_vider', 'h_fermer', 'h_fermer_rien', 'h_compteur', 'h_dictionnaire_vide', 'h_canal', 'h_liste', 'h_fiche', 'h_fiche_cles', 'h_essai_sortir', 'h_non_nombre', 'h_infini', 'h_pi', 'h_en_texte', 'h_texte_calcul', 'h_assembler']);
+
+/** Vrai si ce code C appelle un outil qui peut lever une erreur sans recevoir la ligne : h_ligne doit être posée avant. */
+function peutLever(code: string): boolean {
+  for (const m of code.matchAll(/\b(h_[a-z0-9_]+)\(/g)) {
+    const nom = m[1]!;
+    if (SANS_ERREUR.has(nom) || nom.endsWith('_n')) continue;
+    return true;
+  }
+  return false;
+}
+
 /** Un nombre écrit dans le programme : un entier tant qu'il l'est, sinon un double exact. */
 function nombreC(n: number): string {
   if (Number.isInteger(n) && Math.abs(n) < 2 ** 53) return `h_entier(${n})`;
@@ -92,12 +112,28 @@ function nombreC(n: number): string {
   return `h_nombre(${/[.e]/.test(ecrit) ? ecrit : `${ecrit}.0`})`;
 }
 
-/** Les noms d'une fonction C en cours d'écriture : ses variables (cases de la pile), ses essais, ses boucles. */
+/** Le type C d'une valeur connue : un double (« n ») ou un bool (« b »). */
+type Sorte = 'n' | 'b';
+
+/**
+ * Le nom C d'une variable Humalis, et sa nature : une case de la pile (HValeur *, lue par *c), un double ou un bool
+ * (le type est connu), ou une valeur reçue en paramètre que la fonction ne change pas (HValeur, lue telle quelle).
+ */
+interface Lien {
+  c: string;
+  genre: 'case' | Sorte | 'recu';
+}
+
+/** Les noms d'une fonction C en cours d'écriture : ses variables, ses essais, ses boucles. */
 class Portee {
-  /** Le nom Humalis → le nom C (un pointeur vers la case de la variable). */
-  readonly niveaux: Map<string, string>[] = [new Map()];
+  /** Le nom Humalis → son lien C. */
+  readonly niveaux: Map<string, Lien>[] = [new Map()];
   /** Les cases à déclarer en tête de la fonction, avec leur valeur de départ éventuelle. */
   readonly cases: { nom: string; depart?: string }[] = [];
+  /** Les variables typées à déclarer en tête : double total = 0; bool fini = false; */
+  readonly natifs: { nom: string; sorte: Sorte }[] = [];
+  /** Les noms Humalis qui sont des double ou des bool dans cette fonction (décidé avant d'écrire). */
+  natives = new Map<string, Sorte>();
   readonly pris = new Set<string>();
   readonly types = new Map<string, TypeValeur>();
   readonly facultatives = new Set<string>();
@@ -110,12 +146,18 @@ class Portee {
 
   constructor(readonly fonctions: ReadonlySet<string>) {}
 
-  trouver(nom: string): string | undefined {
+  lien(nom: string): Lien | undefined {
     for (let i = this.niveaux.length - 1; i >= 0; i--) {
-      const c = this.niveaux[i]!.get(nom);
-      if (c !== undefined) return c;
+      const l = this.niveaux[i]!.get(nom);
+      if (l !== undefined) return l;
     }
     return undefined;
+  }
+
+  /** La case d'une variable (pour la changer) ; undefined pour une variable typée ou reçue. */
+  trouver(nom: string): string | undefined {
+    const l = this.lien(nom);
+    return l?.genre === 'case' ? l.c : undefined;
   }
 
   /** Un nom C libre, lisible : celui de Humalis tant qu'il ne gêne pas. */
@@ -133,11 +175,27 @@ class Portee {
   declarer(nom: string, depart?: string): string {
     const ici = this.niveaux[this.niveaux.length - 1]!;
     const deja = ici.get(nom);
-    if (deja !== undefined) return deja;
+    if (deja?.genre === 'case') return deja.c;
     const c = this.nomLibre(nom);
-    ici.set(nom, c);
+    ici.set(nom, { c, genre: 'case' });
     this.cases.push({ nom: c, ...(depart !== undefined ? { depart } : {}) });
     return c;
+  }
+
+  /** Une variable typée déclarée ici : un double ou un bool, déclaré en tête de la fonction. */
+  declarerNatif(nom: string, sorte: Sorte): string {
+    const ici = this.niveaux[this.niveaux.length - 1]!;
+    const deja = ici.get(nom);
+    if (deja?.genre === sorte) return deja.c;
+    const c = this.nomLibre(nom);
+    ici.set(nom, { c, genre: sorte });
+    this.natifs.push({ nom: c, sorte });
+    return c;
+  }
+
+  /** Un lien au premier niveau (un paramètre, une capture). */
+  lier(nom: string, lien: Lien): void {
+    this.niveaux[0]!.set(nom, lien);
   }
 
   /** Une case cachée (la liste d'un « pour chaque ») : jamais visible en Humalis. */
@@ -206,6 +264,48 @@ function nomsLus(valeur: Valeur | undefined, sortie: Set<string>, exclus: Readon
   }
 }
 
+/** Vrai si ces actions finissent toujours par « rendre », « refuser » ou « quitter » (jamais en tombant au bout). */
+function finitToujours(actions: Action[]): boolean {
+  const derniere = actions[actions.length - 1];
+  if (!derniere) return false;
+  switch (derniere.type) {
+    case 'rendre':
+    case 'refus':
+    case 'quitter':
+      return true;
+    case 'si':
+      return finitToujours(derniere.alors) && finitToujours(derniere.sinon);
+    case 'selon':
+      return derniere.sinon.length > 0 && finitToujours(derniere.sinon) && derniere.cas.every((c) => finitToujours(c.corps));
+    case 'essayer':
+      return finitToujours(derniere.corps) && finitToujours(derniere.siErreur);
+    default:
+      return false;
+  }
+}
+
+/** Chaque action, et celles de ses blocs. */
+function parcourirActions(actions: Action[], faire: (a: Action) => void): void {
+  for (const a of actions) {
+    faire(a);
+    for (const liste of sousActions(a)) parcourirActions(liste, faire);
+  }
+}
+
+/** Les noms qu'une fonction change (une variable, une liste, un dictionnaire, une fiche, une variable remplie). */
+function nomsChanges(actions: Action[]): Set<string> {
+  const noms = new Set<string>();
+  parcourirActions(actions, (a) => {
+    if (a.type === 'affectation') noms.add(a.nom);
+    else if (a.type === 'ajout' || a.type === 'retrait') noms.add(a.liste);
+    else if ((a.type === 'fichier' || a.type === 'systeme') && a.variable !== undefined) noms.add(a.variable);
+    else if (a.type === 'locale') noms.add(a.nom);
+    else if (a.type === 'repetition') noms.add(a.variable);
+    else if (a.type === 'essayer') noms.add('raison');
+  });
+  return noms;
+}
+
 /** Vrai si le code C nomme `nom` en dehors de ses textes entre guillemets. */
 function nomme(code: string, nom: string): boolean {
   return new RegExp(`\\b${nom}\\b`).test(code.replace(/"(?:[^"\\]|\\.)*"/g, '""'));
@@ -217,6 +317,8 @@ class GenerateurC {
   /** Les fonctions tirées des expressions (fonctions sans nom, « dont ») et les enveloppes des fonctions passées en valeur. */
   private readonly tirees: string[] = [];
   private readonly prototypes: string[] = [];
+  /** Les tables statiques (les clés des fiches écrites). */
+  private readonly statiques: string[] = [];
   private readonly enveloppes = new Set<string>();
   private compteur = 0;
   private ligne = 0;
@@ -230,6 +332,17 @@ class GenerateurC {
   /** Les enveloppes des fonctions lancées en tâche : HValeur f_tache(const HValeur *valeurs). */
   private readonly enveloppesTaches = new Set<string>();
 
+  /**
+   * La signature C de chaque fonction : un paramètre ou un retour dont le type est connu (nombre, booleen) est un
+   * double ou un bool ; les autres sont des valeurs génériques (HValeur).
+   */
+  private readonly signatures = new Map<string, { params: (Sorte | undefined)[]; retour: Sorte | undefined }>();
+  /** Pendant l'écriture d'une fonction : sans cadre (ni cases ni zone à libérer), et ce que ses instructions font. */
+  private sansCadre = false;
+  private alloue = false;
+  private alloueFonction = false;
+  private ligneTouchee = false;
+
   constructor(private readonly application: Application, private readonly source: string, private readonly wasm = false) {
     // Un nom de fonction C appelée ne peut pas nommer une fonction du programme (« fonction cbrt … depuis "cbrt" »).
     const pris = new Set<string>(application.fonctions.flatMap((f) => (f.externe ? [f.externe.symbole] : [])));
@@ -242,6 +355,28 @@ class GenerateurC {
       pris.add(c);
       this.nomsFonctions.set(f.nom, c);
       this.fonctions.set(f.nom, f);
+      const sorteDe = (t: TypeValeur, ouRien?: true): Sorte | undefined => (ouRien ? undefined : t.genre === 'nombre' ? 'n' : t.genre === 'booleen' ? 'b' : undefined);
+      this.signatures.set(f.nom, f.externe
+        ? { params: f.parametres.map(() => undefined), retour: undefined }
+        : { params: f.parametres.map((q) => sorteDe(q.type, q.ouRien)), retour: finitToujours(f.corps) ? sorteDe(f.retour, f.retourOuRien) : undefined });
+    }
+    // Un retour typé seulement si chaque « rendre » a ce type (le type déduit vient du premier « rendre » connu).
+    for (const f of application.fonctions) {
+      const sig = this.signatures.get(f.nom)!;
+      if (!sig.retour) continue;
+      const p = new Portee(new Set(this.nomsFonctions.values()));
+      f.parametres.forEach((q, i) => {
+        p.types.set(q.nom, q.type);
+        p.lier(q.nom, sig.params[i] ? { c: q.nom, genre: sig.params[i]! } : { c: q.nom, genre: 'case' });
+      });
+      parcourirActions(f.corps, (a) => {
+        if (a.type === 'locale' && !p.lien(a.nom)) { p.types.set(a.nom, a.typeValeur); p.lier(a.nom, { c: a.nom, genre: 'case' }); }
+        if (a.type === 'repetition' && !p.lien(a.variable)) { p.types.set(a.variable, a.typeVariable); p.lier(a.variable, { c: a.variable, genre: 'case' }); }
+        if (a.type === 'essayer' && !p.lien('raison')) { p.types.set('raison', { genre: 'texte' }); p.lier('raison', { c: 'raison', genre: 'case' }); }
+      });
+      parcourirActions(f.corps, (a) => {
+        if (a.type === 'rendre' && this.sorte(a.valeur, p) !== sig.retour) sig.retour = undefined;
+      });
     }
   }
 
@@ -260,14 +395,134 @@ class GenerateurC {
     return typeDe(v, { types: p.types, champs: new Map() } as Parameters<typeof typeDe>[1]);
   }
 
-  /** La valeur d'une variable Humalis (son nom C est un pointeur vers sa case). */
+  /** La valeur générique (HValeur) d'une variable, selon son lien. */
+  private lire(l: Lien): string {
+    if (l.genre === 'case') return `*${l.c}`;
+    if (l.genre === 'recu') return l.c;
+    return l.genre === 'n' ? `h_nombre(${l.c})` : `h_booleen(${l.c})`;
+  }
+
+  /** La valeur d'une variable Humalis, en valeur générique. */
   private variable(nom: string, p: Portee): string {
     const renomme = p.renommes.get(nom);
     if (renomme !== undefined) return renomme;
-    const c = p.trouver(nom);
-    if (c !== undefined) return `*${c}`;
-    if (this.fonctions.has(nom)) return this.fonctionEnValeur(nom);
+    const l = p.lien(nom);
+    if (l !== undefined) return this.lire(l);
+    if (this.fonctions.has(nom)) {
+      this.alloue = true;
+      return this.fonctionEnValeur(nom);
+    }
     return this.refuser(`« ${nom} » n'est pas une variable que la cible C connaît ici.`);
+  }
+
+  /** Le type C connu d'une valeur (double, bool), ou undefined : elle reste une valeur générique. */
+  private sorte(v: Valeur, p: Portee): Sorte | undefined {
+    const n = (w: Valeur) => this.sorte(w, p) === 'n';
+    switch (v.type) {
+      case 'nombre':
+        return Number.isFinite(v.valeur) ? 'n' : undefined;
+      case 'booleen':
+      case 'test':
+        return 'b';
+      case 'variable': {
+        if (p.renommes.has(v.nom) || p.facultatives.has(v.nom)) return undefined;
+        const l = p.lien(v.nom);
+        if (!l) return undefined;
+        if (l.genre === 'n' || l.genre === 'b') return l.genre;
+        const t = p.types.get(v.nom);
+        return t?.genre === 'nombre' ? 'n' : t?.genre === 'booleen' ? 'b' : undefined;
+      }
+      case 'calcul':
+        return n(v.gauche) && n(v.droite) ? 'n' : undefined;
+      case 'compte':
+        return 'n';
+      case 'element': {
+        const t = this.typeDe(v.liste, p);
+        return t.genre === 'liste' && t.de.genre === 'nombre' ? 'n' : undefined;
+      }
+      case 'appel': {
+        if (v.valeur) return undefined;
+        const f = this.fonctions.get(v.nom);
+        if (!f || f.retourOuRien) return undefined;
+        return f.retour.genre === 'nombre' ? 'n' : f.retour.genre === 'booleen' ? 'b' : undefined;
+      }
+      case 'operationNombre':
+        return n(v.valeur) && (!v.diviseur || n(v.diviseur)) ? 'n' : undefined;
+      case 'arrondi':
+        return n(v.valeur) ? 'n' : undefined;
+      case 'generaliste':
+        if (v.operation === 'pi') return 'n';
+        if (v.operation === 'aLaCle') return 'b';
+        if (['puissance', 'valeurAbsolue', 'arrondiInferieur', 'arrondiSuperieur', 'sinus', 'cosinus', 'tangente', 'exponentielle', 'logarithme'].includes(v.operation)) return v.arguments.every(n) ? 'n' : undefined;
+        return undefined;
+      default: {
+        const t = this.typeDe(v, p);
+        return t.genre === 'nombre' ? 'n' : t.genre === 'booleen' ? 'b' : undefined;
+      }
+    }
+  }
+
+  /** Le code C d'une valeur de type connu : un double ou un bool, sans valeur générique. */
+  private natif(v: Valeur, p: Portee, sorte: Sorte): string {
+    const ligne = ligneLocale(this.ligne);
+    const n = (w: Valeur) => this.natif(w, p, 'n');
+    if (this.sorte(v, p) !== sorte) return sorte === 'n' ? `h_en_double(${this.valeur(v, p)})` : `h_verite(${this.valeur(v, p)})`;
+    switch (v.type) {
+      case 'nombre':
+        return Number.isInteger(v.valeur) ? `${v.valeur}.0` : String(v.valeur);
+      case 'booleen':
+        return String(v.valeur);
+      case 'test':
+        return this.test(v.test, p);
+      case 'variable': {
+        const l = p.lien(v.nom)!;
+        if (l.genre === 'n' || l.genre === 'b') return l.c;
+        return sorte === 'n' ? `h_en_double(${this.lire(l)})` : `h_verite(${this.lire(l)})`;
+      }
+      case 'calcul':
+        return `(${n(v.gauche)} ${v.operateur} ${n(v.droite)})`;
+      case 'compte':
+        return `h_nombre_de_n(${this.valeur(v.liste, p)}, ${ligne})`;
+      case 'element':
+        return `h_element_n(${this.valeur(v.liste, p)}, ${n(v.position)}, ${ligne})`;
+      case 'appel': {
+        const r = this.appel(v, p);
+        if (r.sorte === sorte) return r.code;
+        return sorte === 'n' ? `h_en_double(${r.code})` : `h_verite(${r.code})`;
+      }
+      case 'operationNombre':
+        if (v.operation === 'racine') return `h_racine_n(${n(v.valeur)}, ${ligne})`;
+        return `h_${v.operation}_n(${n(v.valeur)}, ${n(v.diviseur!)}, ${ligne})`;
+      case 'arrondi':
+        return `h_arrondi_n(${n(v.valeur)}, ${v.chiffres ?? 0})`;
+      case 'generaliste': {
+        const a = v.arguments.map(n);
+        const math: Record<string, [string, string]> = { valeurAbsolue: ['valeur absolue de', 'H_ABS'], arrondiInferieur: ['arrondi inferieur de', 'H_PLANCHER'], arrondiSuperieur: ['arrondi superieur de', 'H_PLAFOND'], sinus: ['sinus de', 'H_SINUS'], cosinus: ['cosinus de', 'H_COSINUS'], tangente: ['tangente de', 'H_TANGENTE'], exponentielle: ['exponentielle de', 'H_EXP'] };
+        if (v.operation === 'pi') return '3.141592653589793';
+        if (v.operation === 'aLaCle' && sorte === 'b') return `h_a_la_cle(${this.valeur(v.arguments[0]!, p)}, ${this.valeur(v.arguments[1]!, p)})`;
+        if (v.operation === 'puissance') return `h_puissance_n(${a[0]}, ${a[1]}, ${ligne})`;
+        if (v.operation === 'logarithme') return `h_logarithme_n(${a[0]}, ${ligne})`;
+        const m = math[v.operation];
+        if (m) return `h_math_n(${chaineC(m[0])}, ${m[1]}, ${a[0]}, ${ligne})`;
+        return `h_en_double(${this.valeur(v, p)})`;
+      }
+      default:
+        return sorte === 'n' ? `h_en_double(${this.valeur(v, p)})` : `h_verite(${this.valeur(v, p)})`;
+    }
+  }
+
+  /** L'appel d'une fonction du fichier : chaque valeur selon sa signature (double, bool ou valeur générique). */
+  private appel(v: Extract<Valeur, { type: 'appel' }>, p: Portee): { code: string; sorte?: Sorte } {
+    const f = this.fonctions.get(v.nom)!;
+    const sig = this.signatures.get(v.nom)!;
+    const args = f.parametres.map((_, i) => {
+      const a = v.arguments[i];
+      const s = sig.params[i];
+      if (s) return a ? this.natif(a, p, s) : s === 'n' ? 'h_en_double(H_RIEN_V)' : 'false';
+      return a ? this.valeur(a, p) : 'H_RIEN_V';
+    });
+    if (!sig.retour) this.alloue = true;
+    return { code: `${this.nomsFonctions.get(v.nom)}(${args.join(', ')})`, ...(sig.retour ? { sorte: sig.retour } : {}) };
   }
 
   /** « lancer tache f(x) » : la tâche lancée (refusée en WebAssembly, qui n'a pas de fils d'exécution). */
@@ -289,11 +544,19 @@ class GenerateurC {
       this.tirees.push(`/* « lancer tache ${nom}(…) » : le corps de la tâche. */
 static HValeur ${c}_tache(const HValeur *valeurs) {
   (void)valeurs;
-  return ${c}(${f.parametres.map((_, i) => `valeurs[${i}]`).join(', ')});
+  return ${this.appelEnValeur(nom, f.parametres.map((_, i) => `valeurs[${i}]`))};
 }
 `);
     }
     return `${c}_tache`;
+  }
+
+  /** L'appel d'une fonction avec des valeurs génériques, converties selon sa signature ; le résultat en valeur générique. */
+  private appelEnValeur(nom: string, valeurs: string[]): string {
+    const sig = this.signatures.get(nom)!;
+    const args = valeurs.map((v, i) => (sig.params[i] === 'n' ? `h_en_double(${v})` : sig.params[i] === 'b' ? `h_verite(${v})` : v));
+    const appel = `${this.nomsFonctions.get(nom)}(${args.join(', ')})`;
+    return sig.retour === 'n' ? `h_nombre(${appel})` : sig.retour === 'b' ? `h_booleen(${appel})` : appel;
   }
 
   private fonctionEnValeur(nom: string): string {
@@ -301,14 +564,14 @@ static HValeur ${c}_tache(const HValeur *valeurs) {
     if (!this.enveloppes.has(nom)) {
       this.enveloppes.add(nom);
       const f = this.fonctions.get(nom)!;
-      const args = f.parametres.map((_, i) => `nombre > ${i} ? valeurs[${i}] : H_RIEN_V`);
+      const args = f.parametres.map((_, i) => `(nombre > ${i} ? valeurs[${i}] : H_RIEN_V)`);
       this.prototypes.push(`static HValeur ${c}_valeur(const HValeur *captures, int nombre, const HValeur *valeurs);`);
       this.tirees.push(`/* « ${nom} » passée comme valeur. */
 static HValeur ${c}_valeur(const HValeur *captures, int nombre, const HValeur *valeurs) {
   (void)captures;
   (void)nombre;
   (void)valeurs;
-  return ${c}(${args.join(', ')});
+  return ${this.appelEnValeur(nom, args)};
 }
 `);
     }
@@ -353,10 +616,19 @@ static HValeur ${c}_valeur(const HValeur *captures, int nombre, const HValeur *v
 
   valeur(v: Valeur, p: Portee): string {
     const x = (w: Valeur) => this.valeur(w, p);
+    // Ce qui ne met rien dans la zone : une variable, un nombre, une lecture (gardée par son conteneur), une comparaison.
+    if (!['variable', 'nombre', 'booleen', 'rien', 'champDonnee', 'element', 'compte', 'test', 'appel', 'texte', 'calcul', 'operationNombre', 'arrondi', 'generaliste'].includes(v.type)) this.alloue = true;
+    // Un calcul de type connu : écrit en double ou en bool, puis rendu en valeur générique.
+    if (['calcul', 'operationNombre', 'arrondi', 'generaliste'].includes(v.type)) {
+      const s = this.sorte(v, p);
+      if (s) return s === 'n' ? `h_nombre(${this.natif(v, p, 'n')})` : `h_booleen(${this.natif(v, p, 'b')})`;
+      this.alloue = true;
+    }
     switch (v.type) {
       case 'texte': {
         const parties = v.parties;
         if (parties.every((q) => 'texte' in q)) return `h_texte(${chaineC(parties.map((q) => ('texte' in q ? q.texte : '')).join(''))})`;
+        this.alloue = true;
         const morceaux = parties.map((q) => ('texte' in q ? `h_texte(${chaineC(q.texte)})` : this.partie(q, p)));
         return `h_assembler(${morceaux.length}, ${this.tableau('HValeur', morceaux)})`;
       }
@@ -383,15 +655,22 @@ static HValeur ${c}_valeur(const HValeur *captures, int nombre, const HValeur *v
       }
       case 'compte':
         return `h_nombre_de(${x(v.liste)})`;
-      case 'fiche':
-        return `h_fiche(${v.champs.length}, ${this.tableau('HChamp', v.champs.map((c) => `{${chaineC(camel(c.nom))}, ${x(c.valeur)}}`))})`;
+      case 'fiche': {
+        if (v.champs.length === 0) return 'h_fiche(0, NULL)';
+        // Les clés de la fiche, gardées dans une table à côté : trouvées une fois, au premier passage.
+        const cles = `cles_${++this.compteur}`;
+        this.statiques.push(`static HCle ${cles}[] = {${v.champs.map((c) => `{${chaineC(camel(c.nom))}, NULL}`).join(', ')}};`);
+        return `h_fiche_cles(${v.champs.length}, ${cles}, ${this.tableau('HValeur', v.champs.map((c) => x(c.valeur)))})`;
+      }
       case 'appel': {
-        const args = v.arguments.map(x);
-        if (v.valeur) return `h_appeler(${chaineC(v.nom)}, ${this.variable(v.nom, p)}, ${args.length}, ${this.tableau('HValeur', args)})`;
-        const f = this.fonctions.get(v.nom);
-        if (!f) return this.refuser(`la fonction « ${v.nom} » n'est pas dans ce fichier : la cible C ne traduit que les fonctions du fichier.`);
-        const complets = f.parametres.map((_, i) => args[i] ?? 'H_RIEN_V');
-        return `${this.nomsFonctions.get(v.nom)}(${complets.join(', ')})`;
+        const args = v.valeur ? v.arguments.map(x) : [];
+        if (v.valeur) {
+          this.alloue = true;
+          return `h_appeler(${chaineC(v.nom)}, ${this.variable(v.nom, p)}, ${args.length}, ${this.tableau('HValeur', args)})`;
+        }
+        if (!this.fonctions.has(v.nom)) return this.refuser(`la fonction « ${v.nom} » n'est pas dans ce fichier : la cible C ne traduit que les fonctions du fichier.`);
+        const r = this.appel(v, p);
+        return r.sorte === 'n' ? `h_nombre(${r.code})` : r.sorte === 'b' ? `h_booleen(${r.code})` : r.code;
       }
       case 'fonctionNommee':
         if (!this.fonctions.has(v.nom)) return this.refuser(`la fonction « ${v.nom} » n'est pas dans ce fichier.`);
@@ -535,10 +814,10 @@ static HValeur ${c}_valeur(const HValeur *captures, int nombre, const HValeur *v
     const valeurs: string[] = [];
     for (const nom of lus) {
       if (p.renommes.has(nom)) continue;
-      const c = p.trouver(nom);
-      if (c === undefined) continue;
+      const l = p.lien(nom);
+      if (l === undefined) continue;
       noms.push(nom);
-      valeurs.push(`*${c}`);
+      valeurs.push(this.lire(l));
     }
     return { noms, valeurs };
   }
@@ -551,7 +830,7 @@ static HValeur ${c}_valeur(const HValeur *captures, int nombre, const HValeur *v
     const tete: string[] = [];
     captures.forEach((nom, i) => {
       const c = portee.nomLibre(nom);
-      portee.niveaux[0]!.set(nom, c);
+      portee.lier(nom, { c, genre: 'case' });
       tete.push(`  const HValeur *${c} = &captures[${i}];`);
     });
     return { portee, tete };
@@ -566,7 +845,7 @@ static HValeur ${c}_valeur(const HValeur *captures, int nombre, const HValeur *v
     const nom = this.nouveauNom('sans_nom');
     v.parametres.forEach((q, i) => {
       const c = portee.nomLibre(q.nom);
-      portee.niveaux[0]!.set(q.nom, c);
+      portee.lier(q.nom, { c, genre: 'case' });
       portee.types.set(q.nom, q.type);
       tete.push(`  const HValeur *${c} = nombre > ${i} ? &valeurs[${i}] : &H_RIEN_V;`);
     });
@@ -594,7 +873,7 @@ ${tete.join('\n')}${tete.length ? '\n' : ''}  return ${corps};
     const { noms, valeurs } = this.captures(lus, p);
     const { portee, tete } = this.porteeTiree(p, noms);
     const nom = this.nouveauNom('dont');
-    const ambigus = new Set(champs.filter((c) => p.trouver(c) !== undefined));
+    const ambigus = new Set(champs.filter((c) => p.lien(c) !== undefined));
     const tous = new Map(champs.map((c): [string, string] => [c, `h_champ(element, ${chaineC(camel(c))})`]));
     const condition = this.test(test, portee, tous, ambigus);
     this.prototypes.push(`static bool ${nom}(HValeur element, const HValeur *captures);`);
@@ -620,8 +899,18 @@ ${tete.join('\n')}${tete.length ? '\n' : ''}  return ${condition};
         p.renommes = avant;
       }
     };
-    const gauche = avec(champs, () => this.valeur(t.gauche, p));
     const droiteChamps = champs && ambigus?.size ? new Map([...champs].filter(([nom]) => !ambigus.has(nom))) : champs;
+    // Deux nombres, deux booléens : une comparaison C, sans valeur générique.
+    const operateursC: Partial<Record<string, string>> = { egal: '==', different: '!=', inferieur: '<', superieur: '>', inferieurOuEgal: '<=', superieurOuEgal: '>=' };
+    const sg = avec(champs, () => this.sorte(t.gauche, p));
+    const sd = t.droite ? avec(droiteChamps, () => this.sorte(t.droite!, p)) : undefined;
+    const op = operateursC[t.operateur];
+    if (op && sg && sg === sd && (sg === 'n' || t.operateur === 'egal' || t.operateur === 'different')) {
+      return `(${avec(champs, () => this.natif(t.gauche, p, sg))} ${op} ${avec(droiteChamps, () => this.natif(t.droite!, p, sg))})`;
+    }
+    if ((t.operateur === 'vrai' || t.operateur === 'faux') && sg === 'b') return `${t.operateur === 'faux' ? '!' : ''}(${avec(champs, () => this.natif(t.gauche, p, 'b'))})`;
+    if (['dans', 'contient', 'commencePar', 'finitPar'].includes(t.operateur)) this.alloue = true;
+    const gauche = avec(champs, () => this.valeur(t.gauche, p));
     const droite = () => avec(droiteChamps, () => this.valeur(t.droite!, p));
     const booleen = avec(champs, () => this.typeDe(t.gauche, p)).genre === 'booleen';
     switch (t.operateur) {
@@ -661,15 +950,63 @@ ${tete.join('\n')}${tete.length ? '\n' : ''}  return ${condition};
     for (const a of actions) this.action(a, p, l, retrait, retourEntier);
   }
 
+  /** « h_ligne = 12; » devant une instruction qui peut lever une erreur sans recevoir la ligne. */
+  private poserLigne(code: string): string {
+    if (!peutLever(code)) return '';
+    this.ligneTouchee = true;
+    return `h_ligne = ${ligneLocale(this.ligne)}; `;
+  }
+
+  /** Une condition : ses valeurs intermédiaires libérées si elle en a (H_TEST), sinon telle quelle. */
+  private condition(calcul: () => string): string {
+    this.alloue = false;
+    const code = calcul();
+    const alloue = this.alloue;
+    this.alloueFonction ||= alloue;
+    if (alloue && !this.sansCadre) return `(H_TEST(cadre, ${code}))`;
+    // « (n == 0.0) » est déjà entre parenthèses : pas de deuxième paire (clang le signale).
+    const nu = code.replace(/"(?:[^"\\]|\\.)*"/g, '""');
+    let profondeur = 0;
+    let enveloppe = nu.startsWith('(') && nu.endsWith(')');
+    for (let i = 0; enveloppe && i < nu.length - 1; i++) {
+      if (nu[i] === '(') profondeur++;
+      else if (nu[i] === ')') profondeur--;
+      if (profondeur === 0) enveloppe = false;
+    }
+    return enveloppe ? code : `(${code})`;
+  }
+
   private action(a: Action, p: Portee, l: string[], r: string, retourEntier?: string): void {
     if (a.ligne !== undefined) this.ligne = a.ligne;
     const ligne = ligneLocale(this.ligne);
     const x = (v: Valeur) => this.valeur(v, p);
-    const fin = ' h_vider(cadre);';
-    const instruction = (code: string) => l.push(`${r}h_ligne = ${ligne}; ${code}${fin}`);
+    // Ce que l'instruction met dans la zone : h_vider(cadre) la libère à sa fin.
+    this.alloue = false;
+    const vider = () => {
+      const a_ = this.alloue;
+      this.alloueFonction ||= a_;
+      return a_ && !this.sansCadre ? ' h_vider(cadre);' : '';
+    };
+    const fin = this.sansCadre ? '' : ' h_vider(cadre);';
+    // Les outils des instructions (afficher, ajouter, changer un élément…) gardent leurs valeurs dans la zone.
+    if (a.type !== 'locale' && !(a.type === 'affectation' && !a.position && !a.cle && !a.champs?.length)) this.alloue = true;
+    const instruction = (code: string) => l.push(`${r}${this.poserLigne(code)}${code}${vider()}`);
+    const enTete = (code: string) => {
+      const pose = this.poserLigne(code);
+      if (pose) l.push(`${r}${pose.trim()}`);
+    };
     const bloc = (actions: Action[]) => p.dans(() => this.actions(actions, p, l, `${r}  `, retourEntier));
     switch (a.type) {
       case 'locale': {
+        const sorte = p.natives.get(a.nom);
+        if (sorte) {
+          const valeur = this.natif(a.valeur, p, sorte);
+          const c = p.declarerNatif(a.nom, sorte);
+          p.types.set(a.nom, a.typeValeur);
+          p.facultatives.delete(a.nom);
+          instruction(`${c} = ${valeur};`);
+          return;
+        }
         const valeur = x(a.valeur);
         const c = p.declarer(a.nom);
         p.types.set(a.nom, a.typeValeur);
@@ -679,6 +1016,11 @@ ${tete.join('\n')}${tete.length ? '\n' : ''}  return ${condition};
         return;
       }
       case 'affectation': {
+        const lien = p.lien(a.nom);
+        if (lien && (lien.genre === 'n' || lien.genre === 'b') && !a.position && !a.cle && !a.champs?.length) {
+          instruction(`${lien.c} = ${this.natif(a.valeur, p, lien.genre)};`);
+          return;
+        }
         const c = p.trouver(a.nom);
         if (c === undefined) {
           this.refuser(`« ${a.nom} » n'est pas une variable que la cible C connaît ici.`);
@@ -746,17 +1088,27 @@ ${tete.join('\n')}${tete.length ? '\n' : ''}  return ${condition};
         instruction(`h_attendre(${a.millisecondes === 1 ? x(a.duree) : `h_fois(${x(a.duree)}, h_entier(${a.millisecondes}))`});`);
         return;
       case 'rendre': {
+        const sorties = this.sortirDesEssais(p, 0);
+        if (this.retourNatif) {
+          let valeur = this.natif(a.valeur, p, this.retourNatif);
+          if (retourEntier) valeur = `h_entier_n(${valeur}, ${chaineC(retourEntier)}, ${ligne})`;
+          if (this.retourBornesNatif) valeur = this.retourBornesNatif(valeur, ligne);
+          const fermer = this.sansCadre ? '/*@restaurer*/' : 'h_fermer_rien(cadre); ';
+          l.push(`${r}${this.poserLigne(valeur)}{ ${this.retourNatif === 'n' ? 'double' : 'bool'} rendue = ${valeur}; ${sorties}${fermer}return rendue; }`);
+          return;
+        }
         let valeur = x(a.valeur);
         if (retourEntier) valeur = `h_verifier_entier(${valeur}, ${chaineC(retourEntier)})`;
         if (this.retourBornes) valeur = this.retourBornes(valeur);
-        const sorties = this.sortirDesEssais(p, 0);
-        if (sorties) l.push(`${r}h_ligne = ${ligne}; { HValeur rendue = ${valeur}; ${sorties}return h_fermer(cadre, rendue); }`);
-        else l.push(`${r}h_ligne = ${ligne}; return h_fermer(cadre, ${valeur});`);
+        if (this.sansCadre) l.push(`${r}${this.poserLigne(valeur)}{ HValeur rendue = ${valeur}; /*@restaurer*/return rendue; }`);
+        else if (sorties) l.push(`${r}h_ligne = ${ligne}; { HValeur rendue = ${valeur}; ${sorties}return h_fermer(cadre, rendue); }`);
+        else l.push(`${r}${this.poserLigne(valeur)}return h_fermer(cadre, ${valeur});`);
         return;
       }
       case 'si': {
-        l.push(`${r}h_ligne = ${ligne};`);
-        l.push(`${r}if (H_TEST(cadre, ${this.test(a.test, p)})) {`);
+        const condition = this.condition(() => this.test(a.test, p));
+        enTete(condition);
+        l.push(`${r}if ${condition} {`);
         bloc(a.alors);
         if (a.sinon.length) {
           l.push(`${r}} else {`);
@@ -766,11 +1118,13 @@ ${tete.join('\n')}${tete.length ? '\n' : ''}  return ${condition};
         return;
       }
       case 'selon': {
-        l.push(`${r}h_ligne = ${ligne};`);
-        const valeur = x(a.valeur);
+        const tests = a.cas.map((c) => this.condition(() => {
+          const valeur = x(a.valeur);
+          return c.valeurs.map((v) => `h_egal(${valeur}, ${x(v)})`).join(' || ');
+        }));
+        enTete(tests.join(' '));
         a.cas.forEach((c, i) => {
-          const test = c.valeurs.map((v) => `h_egal(${valeur}, ${x(v)})`).join(' || ');
-          l.push(`${r}${i ? '} else ' : ''}if (H_TEST(cadre, ${test})) {`);
+          l.push(`${r}${i ? '} else ' : ''}if ${tests[i]} {`);
           bloc(c.corps);
         });
         if (a.sinon.length) {
@@ -781,22 +1135,44 @@ ${tete.join('\n')}${tete.length ? '\n' : ''}  return ${condition};
         return;
       }
       case 'repetition': {
-        l.push(`${r}h_ligne = ${ligne};`);
         p.boucles.push(p.essais.length);
         if (a.canal) {
           // « pour chaque v dans m » sur un canal : chaque valeur, jusqu'à ce qu'il soit fermé et vide.
           const source = p.cache(`${a.variable}_canal`);
           const i = p.nomLibre(`${a.variable}_i`);
+          enTete('h_canal_suivant(');
           l.push(`${r}h_changer(${source}, ${x(a.liste)});${fin}`);
           p.dans(() => {
             const c = p.declarer(a.variable);
             p.types.set(a.variable, a.typeVariable);
-            l.push(`${r}for (size_t ${i} = 0; H_TEST(cadre, h_canal_suivant(*${source}, &${i}, ${c}));) {`);
+            l.push(`${r}for (size_t ${i} = 0; ${this.sansCadre ? '' : 'H_TEST(cadre, '}h_canal_suivant(*${source}, &${i}, ${c})${this.sansCadre ? '' : ')'};) {`);
             this.actions(a.corps, p, l, `${r}  `, retourEntier);
           });
           l.push(`${r}}`);
           l.push(`${r}h_changer(${source}, H_RIEN_V);`);
+        } else if (a.liste.type === 'intervalle' && p.natives.get(a.variable) === 'n') {
+          // « pour chaque i de 1 a n » : i est un double, compteur de la boucle (comme le « let » de JavaScript).
+          const intervalle = a.liste;
+          this.alloue = false;
+          const borne = (v: Valeur) => (v.type === 'nombre' && Number.isInteger(v.valeur) ? `${v.valeur}.0` : `h_plancher_n(${this.natif(v, p, 'n')})`);
+          const debut = borne(intervalle.debut);
+          const finBorne = borne(intervalle.fin);
+          const alloueBornes = this.alloue;
+          this.alloueFonction ||= alloueBornes;
+          enTete(`${debut} ${finBorne}`);
+          p.dans(() => {
+            const c = p.declarerNatif(a.variable, 'n');
+            p.types.set(a.variable, a.typeVariable);
+            const finC = p.nomLibre(`${a.variable}_fin`);
+            l.push(`${r}{`);
+            l.push(`${r}  double ${finC};`);
+            l.push(`${r}  for (${c} = ${debut}, ${finC} = ${finBorne}${alloueBornes && !this.sansCadre ? ', h_vider(cadre)' : ''}; ${c} <= ${finC}; ${c}++) {`);
+            this.actions(a.corps, p, l, `${r}    `, retourEntier);
+            l.push(`${r}  }`);
+            l.push(`${r}}`);
+          });
         } else if (a.liste.type === 'intervalle') {
+          enTete('h_plancher(');
           const i = p.nomLibre(`${a.variable}_i`);
           const borne = (v: Valeur) => (v.type === 'nombre' && Number.isInteger(v.valeur) ? `${v.valeur}.0` : `h_plancher(${x(v)})`);
           l.push(`${r}for (double ${i} = ${borne(a.liste.debut)}, ${i}_fin = ${borne(a.liste.fin)}; ${i} <= ${i}_fin; ${i}++) {`);
@@ -810,6 +1186,7 @@ ${tete.join('\n')}${tete.length ? '\n' : ''}  return ${condition};
         } else {
           const liste = p.cache(`${a.variable}_liste`);
           const i = p.nomLibre(`${a.variable}_i`);
+          enTete('h_parcourir(');
           l.push(`${r}h_changer(${liste}, h_parcourir(${x(a.liste)}));${fin}`);
           l.push(`${r}for (size_t ${i} = 0; ${i} < h_taille(*${liste}); ${i}++) {`);
           p.dans(() => {
@@ -824,19 +1201,22 @@ ${tete.join('\n')}${tete.length ? '\n' : ''}  return ${condition};
         p.boucles.pop();
         return;
       }
-      case 'tantQue':
-        l.push(`${r}h_ligne = ${ligne};`);
+      case 'tantQue': {
         p.boucles.push(p.essais.length);
-        l.push(`${r}while (H_TEST(cadre, ${this.test(a.test, p)})) {`);
+        const condition = this.condition(() => this.test(a.test, p));
+        enTete(condition);
+        l.push(`${r}while ${condition} {`);
         bloc(a.corps);
         l.push(`${r}}`);
         p.boucles.pop();
         return;
+      }
       case 'repeter': {
-        l.push(`${r}h_ligne = ${ligne};`);
         const fois = p.nomLibre('fois');
         p.boucles.push(p.essais.length);
-        l.push(`${r}for (double ${fois} = 0; H_TEST(cadre, h_moins_que(${fois}, ${x(a.fois)})); ${fois}++) {`);
+        const condition = this.condition(() => (this.sorte(a.fois, p) === 'n' ? `${fois} < ${this.natif(a.fois, p, 'n')}` : `h_moins_que(${fois}, ${x(a.fois)})`));
+        enTete(condition);
+        l.push(`${r}for (double ${fois} = 0; ${condition}; ${fois}++) {`);
         bloc(a.corps);
         l.push(`${r}}`);
         p.boucles.pop();
@@ -874,26 +1254,163 @@ ${tete.join('\n')}${tete.length ? '\n' : ''}  return ${condition};
 
   // ─── Les fonctions ────────────────────────────────────────────────────
 
-  /** Une fonction C : ses cases en tête, puis son corps ; elle rend sa valeur par h_fermer. */
-  private corpsDeFonction(entete: string, parametres: { nom: string; c: string; recu: string; verifie?: string; borne?: boolean; type: TypeValeur }[], corps: Action[], p: Portee, ligneDebut: number, retourEntier?: string, sansRetour = false): string {
-    const l: string[] = [];
-    this.ligne = ligneDebut;
-    for (const q of parametres) {
-      p.niveaux[0]!.set(q.nom, q.c);
-      p.types.set(q.nom, q.type);
+  /** Le type C d'une sorte. */
+  private static typeC(sorte: Sorte | undefined): string {
+    return sorte === 'n' ? 'double' : sorte === 'b' ? 'bool' : 'HValeur';
+  }
+
+  /**
+   * Les variables qui deviennent des double ou des bool dans ce corps : leur type déclaré est nombre ou booleen, et
+   * chaque valeur qu'elles reçoivent a ce type (calculé jusqu'à ce que plus rien ne change). Un corps qui a un
+   * « essayer » garde des valeurs génériques : setjmp ne garde pas les variables C changées après lui.
+   */
+  private choisirNatives(corps: Action[], liens: Map<string, Lien>, types: Map<string, TypeValeur>): Map<string, Sorte> {
+    const candidats = new Map<string, Sorte>();
+    const exclus = new Set<string>();
+    let essayer = false;
+    const exclure = (nom: string) => {
+      exclus.add(nom);
+      candidats.delete(nom);
+    };
+    const proposer = (nom: string, sorte: Sorte | undefined) => {
+      if (liens.has(nom) || exclus.has(nom)) return;
+      if (!sorte || (candidats.has(nom) && candidats.get(nom) !== sorte)) return exclure(nom);
+      candidats.set(nom, sorte);
+    };
+    const sorteDe = (t: TypeValeur): Sorte | undefined => (t.genre === 'nombre' ? 'n' : t.genre === 'booleen' ? 'b' : undefined);
+    parcourirActions(corps, (a) => {
+      if (a.type === 'locale') {
+        if (!types.has(a.nom)) types.set(a.nom, a.typeValeur);
+        if (a.valeur.type === 'rien') exclure(a.nom);
+        else proposer(a.nom, sorteDe(a.typeValeur));
+      } else if (a.type === 'repetition') {
+        if (!types.has(a.variable)) types.set(a.variable, a.typeVariable);
+        if (a.canal || a.liste.type !== 'intervalle') exclure(a.variable);
+        else proposer(a.variable, 'n');
+      } else if (a.type === 'affectation' && (a.position || a.cle || a.champs?.length)) exclure(a.nom);
+      else if (a.type === 'ajout' || a.type === 'retrait') exclure(a.liste);
+      else if ((a.type === 'fichier' || a.type === 'systeme') && a.variable !== undefined) exclure(a.variable);
+      else if (a.type === 'essayer') essayer = true;
+    });
+    if (essayer) return new Map();
+    for (let change = true; change;) {
+      change = false;
+      const p = new Portee(new Set(this.nomsFonctions.values()));
+      for (const [k, t] of types) p.types.set(k, t);
+      for (const [nom, l] of liens) p.lier(nom, l);
+      for (const nom of types.keys()) if (!liens.has(nom)) p.lier(nom, candidats.has(nom) ? { c: nom, genre: candidats.get(nom)! } : { c: nom, genre: 'case' });
+      parcourirActions(corps, (a) => {
+        const nom = a.type === 'locale' || (a.type === 'affectation' && !a.position && !a.cle && !a.champs?.length) ? a.nom : undefined;
+        if (nom === undefined || !candidats.has(nom) || a.type === 'repetition') return;
+        if (this.sorte((a as { valeur: Valeur }).valeur, p) !== candidats.get(nom)) {
+          exclure(nom);
+          change = true;
+        }
+      });
     }
-    this.actions(corps, p, l, '  ', retourEntier);
-    const tete = [`  HCadre cadre = h_ouvrir();`];
-    if (parametres.some((q) => q.verifie || q.borne)) tete.push(`  h_ligne = ${ligneLocale(ligneDebut)};`);
-    const corps_ = l.join('\n');
-    for (const q of parametres) {
-      const recu = q.verifie ? `h_verifier_entier(${q.recu}, ${chaineC(q.verifie)})` : q.recu;
-      if (nomme(corps_, q.c)) tete.push(`  HValeur *${q.c} = h_parametre(${recu});`);
-      else tete.push(q.verifie ? `  (void)${recu};` : `  (void)${q.recu};`);
+    return candidats;
+  }
+
+  /**
+   * Une fonction C. Ses paramètres de type connu sont des double ou des bool ; un paramètre qu'elle ne change pas est
+   * lu tel quel ; les autres sont des cases de la pile. Sans case, sans « essayer », et sans valeur intermédiaire dans
+   * une boucle, elle s'écrit sans cadre : ni h_ouvrir, ni h_fermer.
+   */
+  private corpsDeFonction(o: {
+    nom: string;
+    parametres: { nom: string; type: TypeValeur; sorte?: Sorte; verifie?: string; contrat?: { min: number; max: number; ou: string } }[];
+    corps: Action[];
+    ligneDebut: number;
+    retour: Sorte | undefined;
+    retourEntier?: string;
+    vide?: boolean;
+    commentaire: string;
+  }): { entete: string; texte: string } {
+    const changes = nomsChanges(o.corps);
+    let essayer = false;
+    let boucle = false;
+    parcourirActions(o.corps, (a) => {
+      if (a.type === 'essayer') essayer = true;
+      if (a.type === 'repetition' || a.type === 'tantQue' || a.type === 'repeter') boucle = true;
+    });
+    const ligneF = ligneLocale(o.ligneDebut);
+    const tenter = (sansCadre: boolean) => {
+      const p = new Portee(new Set(this.nomsFonctions.values()));
+      this.sansCadre = sansCadre;
+      this.alloueFonction = false;
+      this.ligneTouchee = false;
+      this.ligne = o.ligneDebut;
+      this.retourNatif = o.retour;
+      const signature: string[] = [];
+      const entree: string[] = [];
+      const casesParametres: string[] = [];
+      const liens = new Map<string, Lien>();
+      for (const q of o.parametres) {
+        const c = p.nomLibre(q.nom);
+        p.types.set(q.nom, q.type);
+        if (q.sorte) {
+          const enCase = essayer && changes.has(q.nom);
+          const recu = enCase ? `${c}_recu` : c;
+          signature.push(`${GenerateurC.typeC(q.sorte)} ${recu}`);
+          if (q.contrat) entree.push(`${recu} = ${contratNatifC(q.contrat, q.contrat.ou)(recu, ligneF)};`);
+          if (q.verifie) entree.push(`${recu} = h_entier_n(${recu}, ${chaineC(q.verifie)}, ${ligneF});`);
+          if (enCase) {
+            casesParametres.push(`  HValeur *${c} = h_parametre(${q.sorte === 'n' ? `h_nombre(${recu})` : `h_booleen(${recu})`});`);
+            liens.set(q.nom, { c, genre: 'case' });
+          } else liens.set(q.nom, { c, genre: q.sorte });
+        } else if (changes.has(q.nom)) {
+          signature.push(`HValeur ${c}_recu`);
+          casesParametres.push(`  HValeur *${c} = h_parametre(${c}_recu);`);
+          liens.set(q.nom, { c, genre: 'case' });
+        } else {
+          signature.push(`HValeur ${c}`);
+          liens.set(q.nom, { c, genre: 'recu' });
+        }
+      }
+      for (const [nom, l] of liens) p.lier(nom, l);
+      p.natives = this.choisirNatives(o.corps, liens, new Map(p.types));
+      const l: string[] = [];
+      this.actions(o.corps, p, l, '  ', o.retourEntier);
+      return { p, l, signature, entree, casesParametres };
+    };
+    const etat = { statiques: this.statiques.length, prototypes: this.prototypes.length, tirees: this.tirees.length, refus: this.refus.length, compteur: this.compteur, enveloppes: new Set(this.enveloppes), taches: new Set(this.enveloppesTaches) };
+    let r = tenter(false);
+    if (r.p.cases.length === 0 && r.casesParametres.length === 0 && !essayer && (!this.alloueFonction || !boucle)) {
+      this.prototypes.length = etat.prototypes;
+      this.statiques.length = etat.statiques;
+      this.tirees.length = etat.tirees;
+      this.refus.length = etat.refus;
+      this.compteur = etat.compteur;
+      this.enveloppes.clear();
+      for (const e of etat.enveloppes) this.enveloppes.add(e);
+      this.enveloppesTaches.clear();
+      for (const e of etat.taches) this.enveloppesTaches.add(e);
+      r = tenter(true);
     }
-    for (const c of p.cases) tete.push(`  HValeur *${c.nom} = h_variable();${c.depart ? ` h_changer(${c.nom}, ${c.depart});` : ''}`);
-    const finale = sansRetour ? '  h_fermer(cadre, H_RIEN_V);' : '  return h_fermer(cadre, H_RIEN_V);';
-    return `${entete} {\n${tete.join('\n')}\n${l.join('\n')}${l.length ? '\n' : ''}${finale}\n}\n`;
+    const sansCadre = this.sansCadre;
+    const retourC = o.vide ? 'void' : GenerateurC.typeC(o.retour);
+    const entete = `static ${retourC} ${this.nomsFonctions.get(o.nom) ?? o.nom}(${r.signature.join(', ') || 'void'})`;
+    const corps = r.l.join('\n');
+    const tete: string[] = [];
+    if (!sansCadre) tete.push('  HCadre cadre = h_ouvrir();');
+    else if (this.ligneTouchee) tete.push('  int h_ligne_avant = h_ligne;');
+    for (const e of r.entree) tete.push(`  ${e}`);
+    tete.push(...r.casesParametres);
+    for (const c of r.p.cases) tete.push(`  HValeur *${c.nom} = h_variable();${c.depart ? ` h_changer(${c.nom}, ${c.depart});` : ''}`);
+    for (const n of r.p.natifs) tete.push(`  ${n.sorte === 'n' ? 'double' : 'bool'} ${n.nom} = ${n.sorte === 'n' ? '0' : 'false'};`);
+    for (const q of r.signature) {
+      const nom = q.split(' ').pop()!;
+      if (!nomme(`${corps}\n${r.entree.join('\n')}\n${r.casesParametres.join('\n')}`, nom)) tete.push(`  (void)${nom};`);
+    }
+    const restaurer = sansCadre && this.ligneTouchee ? 'h_ligne = h_ligne_avant; ' : '';
+    let finale: string;
+    if (o.vide) finale = sansCadre ? `  ${restaurer}return;` : '  h_fermer(cadre, H_RIEN_V);';
+    else if (o.retour) finale = sansCadre ? '  return 0;' : '  h_fermer_rien(cadre);\n  return 0;';
+    else finale = sansCadre ? `  ${restaurer}return H_RIEN_V;` : '  return h_fermer(cadre, H_RIEN_V);';
+    this.sansCadre = false;
+    this.retourNatif = undefined;
+    const texte = `${o.commentaire}\n${entete} {\n${tete.join('\n')}${tete.length ? '\n' : ''}${corps}${corps ? '\n' : ''}${finale}\n}\n`;
+    return { entete, texte: texte.replaceAll('/*@restaurer*/', restaurer) };
   }
 
   /** « fonction racine_cubique avec x (nombre) rend nombre depuis "cbrt" » : la fonction C, et son enveloppe Humalis. */
@@ -930,36 +1447,45 @@ ${lignes.join('\n')}
 
   /** Dans une fonction qui « rend nombre entre … et … » : la vérification de chaque valeur rendue. */
   private retourBornes: ((valeur: string) => string) | undefined;
+  private retourBornesNatif: ((valeur: string, ligne: number) => string) | undefined;
+  /** Dans une fonction qui rend un double ou un bool. */
+  private retourNatif: Sorte | undefined;
 
   fonction(f: FonctionRI): string {
     this.retourBornes = undefined;
+    this.retourBornesNatif = undefined;
     if (f.externe) return this.fonctionExterne(f);
-    const p = new Portee(new Set(this.nomsFonctions.values()));
-    const c = this.nomsFonctions.get(f.nom)!;
-    const parametres = f.parametres.map((q) => {
-      const nom = p.nomLibre(q.nom);
-      const verifie = q.type.genre === 'nombre' && q.type.entier ? `la fonction « ${f.nom} » (${q.nom})` : undefined;
+    const sig = this.signatures.get(f.nom)!;
+    const parametres = f.parametres.map((q, i) => ({
+      nom: q.nom,
+      type: q.type,
+      ...(sig.params[i] ? { sorte: sig.params[i] } : {}),
+      ...(q.type.genre === 'nombre' && q.type.entier ? { verifie: `la fonction « ${f.nom} » (${q.nom})` } : {}),
       // « (nombre entre 0 et 20) » : le contrat, vérifié à l'entrée.
-      const bornes = q.type.genre === 'nombre' && q.type.bornes ? contratC(q.type.bornes, `la fonction « ${f.nom} » attend pour « ${q.nom} »`) : undefined;
-      return { nom: q.nom, c: nom, recu: bornes ? bornes(`${nom}_recu`) : `${nom}_recu`, type: q.type, ...(verifie ? { verifie } : {}), ...(bornes ? { borne: true } : {}) };
-    });
-    const recus = parametres.map((q) => (q.borne ? q.recu.match(/^h_verifier_bornes\((\w+)/)![1]! : q.recu));
-    const entete = `static HValeur ${c}(${recus.map((r) => `HValeur ${r}`).join(', ') || 'void'})`;
-    this.prototypes.push(`${entete};`);
+      ...(q.type.genre === 'nombre' && q.type.bornes ? { contrat: { ...q.type.bornes, ou: `la fonction « ${f.nom} » attend pour « ${q.nom} »` } } : {}),
+    }));
     const retourEntier = f.retour.genre === 'nombre' && f.retour.entier ? `la fonction « ${f.nom} » (rend nombre entier)` : undefined;
     // « rend nombre entre 0 et 100 » : chaque « rendre » est vérifié.
-    this.retourBornes = f.retour.genre === 'nombre' && f.retour.bornes ? contratC(f.retour.bornes, `la fonction « ${f.nom} » rend`) : undefined;
+    if (f.retour.genre === 'nombre' && f.retour.bornes) {
+      this.retourBornes = contratC(f.retour.bornes, `la fonction « ${f.nom} » rend`);
+      this.retourBornesNatif = contratNatifC(f.retour.bornes, `la fonction « ${f.nom} » rend`);
+    }
     const signature = `fonction ${f.nom}${f.parametres.length ? ` avec ${f.parametres.map((q) => q.nom).join(' et ')}` : ''}`;
-    return `/* ${signature} (${this.source}, ligne ${ligneLocale(f.ligne)}) */\n${this.corpsDeFonction(entete, parametres, f.corps, p, f.ligne, retourEntier)}`;
+    const r = this.corpsDeFonction({ nom: f.nom, parametres, corps: f.corps, ligneDebut: f.ligne, retour: sig.retour, ...(retourEntier ? { retourEntier } : {}), commentaire: `/* ${signature} (${this.source}, ligne ${ligneLocale(f.ligne)}) */` });
+    this.prototypes.push(`${r.entete};`);
+    return r.texte;
   }
 
   programme(): string {
     this.retourBornes = undefined;
+    this.retourBornesNatif = undefined;
     const prog = this.application.programme!;
-    const p = new Portee(new Set(this.nomsFonctions.values()));
-    const arguments_ = { nom: 'arguments', c: p.nomLibre('arguments'), recu: 'arguments_recus', type: { genre: 'liste', de: { genre: 'texte' } } as TypeValeur };
-    return `/* programme : (${this.source}, ligne ${ligneLocale(prog.ligne)}) */\n${this.corpsDeFonction('static void programme_humalis(HValeur arguments_recus)', [arguments_], prog.corps, p, prog.ligne, undefined, true)}`;
+    const r = this.corpsDeFonction({ nom: 'programme_humalis', parametres: [{ nom: 'arguments', type: { genre: 'liste', de: { genre: 'texte' } } }], corps: prog.corps, ligneDebut: prog.ligne, retour: undefined, vide: true, commentaire: `/* programme : (${this.source}, ligne ${ligneLocale(prog.ligne)}) */` });
+    this.prototypePrincipal = `${r.entete};`;
+    return r.texte;
   }
+
+  private prototypePrincipal = 'static void programme_humalis(HValeur arguments);';
 
   /** Tout programme.c. */
   generer(): string {
@@ -978,7 +1504,8 @@ ${this.externes.size ? `\n/* ─── Les fonctions C appelées (« utiliser bi
 /* ─── Les déclarations ─────────────────────────────────────────────── */
 
 ${this.prototypes.join('\n')}
-static void programme_humalis(HValeur arguments_recus);
+${this.prototypePrincipal}
+${this.statiques.length ? `\n${this.statiques.join('\n')}\n` : ''}
 ${this.tirees.length ? `\n/* ─── Les fonctions sans nom et les conditions des « dont » ─────────── */\n\n${this.tirees.join('\n')}` : ''}
 /* ─── Les fonctions du fichier ─────────────────────────────────────── */
 
@@ -1094,9 +1621,12 @@ d'un coup à sa fin. \`make verifier\` construit le programme avec AddressSaniti
 Le code de sortie est celui de \`quitter avec le code …\`, 0 quand le programme va jusqu'au bout, et 1 quand une
 erreur l'arrête (le message, avec sa ligne dans \`${options.source}\`, est écrit sur la sortie d'erreur).
 `;
+  // Sans « lancer tache », le programme n'a qu'un fil : ses variables d'exécution sont de simples globales (plus rapides).
+  const fils = /"type":"(lancementTache|tacheLancee)"/.test(JSON.stringify([application.programme, application.fonctions]));
+  const entete = fils ? HUMALIS_H : `/* Ce programme ne lance pas de tâche : un seul fil d'exécution. */\n#ifndef H_SANS_FILS\n#define H_SANS_FILS 1\n#endif\n${HUMALIS_H}`;
   return new Map([
     ['programme.c', code],
-    ['humalis.h', HUMALIS_H],
+    ['humalis.h', entete],
     ['humalis.c', HUMALIS_C],
     ['Makefile', makefile],
     ['LISEZMOI.md', lisezmoi],

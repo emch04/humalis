@@ -5835,7 +5835,10 @@ output, its error messages (with their Humalis line) and its exit code are those
 There is no garbage collector: each value counts who holds it and goes as soon as nobody does; a
 list or a dictionary passed to a function is copied only if the function changes it; the
 intermediate values of a line are freed all at once at its end. `make verifier` builds the program
-with AddressSanitizer and UBSan. A `nombre entier` is a real 64-bit integer there.
+with AddressSanitizer and UBSan. When a value's type is known (`nombre`, `booleen`, written or inferred from the
+calls), the C writes it as a `double` or a `bool`, with no generic value: a function like `fib` computes as fast as
+hand-written C (see `bancs/c`). A `nombre entier` is checked to have no decimal part, and computes like in
+JavaScript (the same results beyond 2^53).
 
 `--wasm` builds `programme.wasm` with [wasi-sdk](https://github.com/WebAssembly/wasi-sdk) (its
 folder in the `WASI_SDK_PATH` variable, otherwise `/opt/wasi-sdk`), and `lancer.mjs`, which runs it

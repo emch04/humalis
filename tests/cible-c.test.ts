@@ -149,18 +149,31 @@ describe.skipIf(!ccPresent)('la cible C : le code produit', () => {
   it('se lit : une fonction C par fonction Humalis, une variable par case, une ligne par action', () => {
     const r = compiler(readFileSync(new URL('../exemples/compter-mots.humalis', import.meta.url), 'utf8'));
     const c = genererProgrammeC(r.application!, { nom: 'compter-mots', source: 'compter-mots.humalis' }).get('programme.c')!;
-    expect(c).toContain('static HValeur compter(HValeur mots_recu) {');
+    // « mots » n'est pas changé par la fonction : il est lu tel quel, sans copie ni case.
+    expect(c).toContain('static HValeur compter(HValeur mots) {');
     expect(c).toContain('HValeur *compte = h_variable();');
     expect(c).toContain('h_ligne = 11; h_changer_cle(compte, *mot, h_plus(h_valeur_dans(*mot, *compte), h_entier(1))); h_vider(cadre);');
+    expect(c).toContain('h_ligne = 13; h_changer_cle(compte, *mot, h_entier(1)); h_vider(cadre);');
     expect(c).toContain('return h_lancer(argc, argv, programme_humalis);');
   });
 
-  it('« nombre entier » est un vrai entier (int64_t), vérifié à l’entrée et au « rendre »', () => {
+  it('le type connu s’écrit en C : des double et des bool, sans valeur générique ni cadre ; « nombre entier » est vérifié', () => {
     const source = programme('fonction factorielle avec n (nombre entier) rend nombre entier :', '>si n est inferieur ou egal a 1 :', '>>rendre 1', '>rendre n * factorielle(n - 1)', '', 'programme :', '>afficher factorielle(20)', '>afficher factorielle(25)');
     const c = genererProgrammeC(compiler(source).application!, { nom: 'f', source: 'f.humalis' }).get('programme.c')!;
-    expect(c).toContain('h_parametre(h_verifier_entier(n_recu, "la fonction « factorielle » (n)"))');
-    expect(c).toContain('h_verifier_entier(h_fois(*n, factorielle(h_moins(*n, h_entier(1)))), "la fonction « factorielle » (rend nombre entier)")');
+    expect(c).toContain('static double factorielle(double n) {');
+    expect(c).toContain('n = h_entier_n(n, "la fonction « factorielle » (n)", 1);');
+    expect(c).toContain('if (n <= 1.0) {');
+    expect(c).toContain('h_entier_n((n * factorielle((n - 1.0))), "la fonction « factorielle » (rend nombre entier)", 4)');
+    expect(c).not.toMatch(/factorielle\(double n\) \{\n  HCadre/);
+    // Les mêmes nombres que JavaScript (des doubles), même au-delà de 2^53.
     expect(comparer(source, 'factorielle').sortie).toBe('2432902008176640000\n1.5511210043330986e+25\n');
+  }, 60_000);
+
+  it('un type déduit qui ne tient pas (un « rendre » d’un autre type) garde la valeur générique', () => {
+    const source = programme('fonction lente avec n :', '>essayer :', '>>rendre element 5 de [1, 2]', '>si erreur :', '>>rendre "rattrapé : {raison}"', '', 'programme :', '>afficher lente(1)');
+    const c = genererProgrammeC(compiler(source).application!, { nom: 'l', source: 'l.humalis' }).get('programme.c')!;
+    expect(c).toContain('static HValeur lente(double n) {');
+    expect(comparer(source, 'lente').sortie).toBe('rattrapé : « element 5 de … » : la liste a 2 éléments, de la position 1 à 2.\n');
   }, 60_000);
 
   it('les tâches ne vont pas en WebAssembly (sans fils d’exécution) : refusées avec leur ligne', () => {
