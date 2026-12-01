@@ -86,7 +86,7 @@ describe.skipIf(!ccPresent)('la carte simulée', { timeout: 60_000 }, () => {
     );
     expect(r.erreur).toBe('');
     expect(r.sortie).toBe(
-      ['[0 ms] led : allumée', '[0 ms] démarrage', '[0 ms] ventilateur : 80 %', '[120 ms] appuis : 1', '[200 ms] ventilateur : 20 %', '[250 ms] led : éteinte', '[300 ms] ventilateur : 80 %', '[500 ms] fin de la simulation', ''].join('\n'),
+      ['[0 ms] led : haut', '[0 ms] démarrage', '[0 ms] ventilateur : 80 %', '[120 ms] appuis : 1', '[200 ms] ventilateur : 20 %', '[250 ms] led : bas', '[300 ms] ventilateur : 80 %', '[500 ms] fin de la simulation', ''].join('\n'),
     );
     expect(r.code).toBe(0);
   });
@@ -145,7 +145,7 @@ describe.skipIf(!ccPresent)('la carte simulée', { timeout: 60_000 }, () => {
       programme('branchements :', '>led sur la broche 2 en sortie', '', 'chien de garde 1 seconde', '', 'tache bloquee toutes les 5 secondes :', '>attendre 3 secondes', '', 'micrologiciel pour "esp32-s3" :', '>allumer led'),
       'fin a 10 secondes\n',
     );
-    expect(r.sortie).toBe(['[0 ms] led : allumée', '[1000 ms] chien de garde : la tâche « bloquee » n\'a pas fini son tour depuis 1 s ; la carte redémarre.', ''].join('\n'));
+    expect(r.sortie).toBe(['[0 ms] led : haut', '[1000 ms] chien de garde : la tâche « bloquee » n\'a pas fini son tour depuis 1 s ; la carte redémarre.', ''].join('\n'));
     expect(r.code).toBe(3);
   });
 
@@ -171,7 +171,7 @@ describe.skipIf(!ccPresent)('la carte simulée', { timeout: 60_000 }, () => {
     expect(r.erreur).toBe('');
     expect(r.sortie).toBe(
       [
-        '[0 ms] led : allumée',
+        '[0 ms] led : haut',
         '[0 ms] la tâche « gourmande » n\'a plus de mémoire (2 ko) : donnez-lui plus de mémoire (memoire 16 kilooctets).',
         '[100 ms] la tâche « gourmande » n\'a plus de mémoire (2 ko) : donnez-lui plus de mémoire (memoire 16 kilooctets).',
         '[200 ms] la tâche « gourmande » n\'a plus de mémoire (2 ko) : donnez-lui plus de mémoire (memoire 16 kilooctets).',
@@ -187,37 +187,37 @@ describe.skipIf(!ccPresent)('la carte simulée', { timeout: 60_000 }, () => {
     expect(r.erreur).toBe('');
     expect(r.sortie).toBe(
       [
-        "[0 ms] chauffage : éteinte",
-        "[0 ms] alarme : éteinte",
+        "[0 ms] chauffage : bas",
+        "[0 ms] alarme : bas",
         "[0 ms] ventilateur : 0 %",
-        "[0 ms] voyant : allumée",
+        "[0 ms] voyant : haut",
         "[0 ms] Régulateur de serre : consigne 24 °C.",
-        "[0 ms] chauffage : allumée",
+        "[0 ms] chauffage : haut",
         "[0 ms] Serre : 20 °C ; moyenne de l'heure : 20 °C",
-        "[4000 ms] chauffage : éteinte",
+        "[4000 ms] chauffage : bas",
         "[4000 ms] ventilateur : 90 %",
-        "[7000 ms] alarme : allumée",
+        "[7000 ms] alarme : haut",
         "[7000 ms] Alerte : surchauffe à 39,243 °C.",
-        "[7250 ms] voyant : éteinte",
-        "[7500 ms] voyant : allumée",
-        "[7750 ms] voyant : éteinte",
-        "[8000 ms] voyant : allumée",
-        "[8250 ms] voyant : éteinte",
-        "[8500 ms] voyant : allumée",
-        "[8750 ms] voyant : éteinte",
-        "[9000 ms] voyant : allumée",
-        "[9250 ms] voyant : éteinte",
-        "[9500 ms] voyant : allumée",
-        "[9750 ms] voyant : éteinte",
-        "[10000 ms] voyant : allumée",
-        "[10000 ms] chauffage : allumée",
+        "[7250 ms] voyant : bas",
+        "[7500 ms] voyant : haut",
+        "[7750 ms] voyant : bas",
+        "[8000 ms] voyant : haut",
+        "[8250 ms] voyant : bas",
+        "[8500 ms] voyant : haut",
+        "[8750 ms] voyant : bas",
+        "[9000 ms] voyant : haut",
+        "[9250 ms] voyant : bas",
+        "[9500 ms] voyant : haut",
+        "[9750 ms] voyant : bas",
+        "[10000 ms] voyant : haut",
+        "[10000 ms] chauffage : haut",
         "[10000 ms] ventilateur : 0 %",
-        "[10000 ms] alarme : éteinte",
+        "[10000 ms] alarme : bas",
         "[10000 ms] Fin de l'alerte : 21,62 °C.",
-        "[12000 ms] chauffage : éteinte",
+        "[12000 ms] chauffage : bas",
         "[12000 ms] Mode manuel : chauffage et ventilateur arrêtés.",
         "[14000 ms] Mode automatique.",
-        "[15000 ms] chauffage : allumée",
+        "[15000 ms] chauffage : haut",
         "[60000 ms] Serre : 19,9 °C ; moyenne de l'heure : 20 °C",
         "[61000 ms] fin de la simulation",
         '',

@@ -7,6 +7,7 @@ import { genererMicrologiciel, verifierPourCarte } from '../src/cibles/carte/pro
 import { avecReperes, appliquerLignesHumalis } from '../src/cibles/lignes-humalis.js';
 import { programme } from './analyse/aide.js';
 import { dossierDEssai } from './aide-installation.js';
+import { creerClesDeSignature, signerMicrologiciel } from '../src/embarque/signature.js';
 
 // Le niveau 3 de l'embarqué (validé par le responsable le 1er déc. 2026) : le Wi-Fi, la messagerie (MQTT), le Bluetooth, les
 // variables mémorisées dans la flash, le sommeil profond et les variables gardées pendant le sommeil.
@@ -126,9 +127,10 @@ describe.skipIf(!ccPresent)('le niveau 3 sur la carte simulée', { timeout: 60_0
         '[500 ms] bluetooth ← intervalle',
         ...mesure(1000),
         '[1500 ms] wifi : coupé (« Atelier »)',
-        '[1500 ms] led : éteinte',
+        '[1500 ms] led : bas',
         '[1800 ms] wifi : revenu (« Atelier »)',
-        '[1800 ms] led : allumée',
+        '[1800 ms] messagerie : connectée à mqtts://messages.exemple:8883',
+        '[1800 ms] led : haut',
         ...mesure(2000),
         '[2200 ms] messagerie ← station/commandes : bonjour',
         '[2200 ms] commande : bonjour',
@@ -163,6 +165,102 @@ describe.skipIf(!ccPresent)('le niveau 3 sur la carte simulée', { timeout: 60_0
     );
   });
 
+  it('publier hors connexion : le message attend en file et part dès que la messagerie se relie', () => {
+    const r = simuler(
+      programme(
+        'branchements :', '>led sur la broche 2 en sortie', '',
+        'messagerie "mqtts://messages.exemple:8883" :', '>quand un message arrive sur "station/commandes" :', '>>afficher message', '',
+        'tache mesure toutes les 1 seconde :', '>publier 7 sur "station/mesures"', '',
+        'micrologiciel pour "esp32-s3" :', '>publier "en route" sur "station/etat"', '>se connecter au wifi "Atelier" avec "cle"',
+      ),
+      ['1500 ms : wifi se coupe', '2500 ms : wifi revient', 'fin a 3500 ms', ''].join('\n'),
+    );
+    expect(r.stderr).toBe('');
+    expect(r.stdout).toBe(
+      [
+        '[0 ms] wifi : connecté à « Atelier »',
+        '[0 ms] messagerie : connectée à mqtts://messages.exemple:8883',
+        '[0 ms] messagerie → station/etat : en route',
+        '[0 ms] messagerie → station/mesures : 7',
+        '[1000 ms] messagerie → station/mesures : 7',
+        '[1500 ms] wifi : coupé (« Atelier »)',
+        '[2500 ms] wifi : revenu (« Atelier »)',
+        '[2500 ms] messagerie : connectée à mqtts://messages.exemple:8883',
+        '[2500 ms] messagerie → station/mesures : 7',
+        '[3000 ms] messagerie → station/mesures : 7',
+        '[3500 ms] fin de la simulation',
+        '',
+      ].join('\n'),
+    );
+  });
+
+  describe('la mise à jour signée, jouée par la carte simulée', () => {
+    const dossier = mkdtempSync(join(racine, 'maj-'));
+    const { privee, publique } = creerClesDeSignature(join(dossier, 'cles'));
+    const cle = readFileSync(publique, 'utf8').trim().split('\n').join(' ');
+    const version = Buffer.alloc(4096, 0x2a);
+    writeFileSync(join(dossier, 'station.signe.bin'), signerMicrologiciel(version, readFileSync(privee, 'utf8')));
+    const abimee = signerMicrologiciel(version, readFileSync(privee, 'utf8'));
+    abimee[10] = abimee[10]! ^ 1;
+    writeFileSync(join(dossier, 'abimee.signe.bin'), abimee);
+    const source = (validee: boolean) =>
+      programme(
+        'branchements :', '>led sur la broche 2 en sortie', '',
+        'variable demarrages = 0 gardee pendant le sommeil',
+        'variable tentee = faux', '',
+        // Une seule tentative, au premier démarrage : un serveur qui sert toujours la même version la réinstallerait.
+        'tache maj toutes les 1 seconde :',
+        '>si demarrages est egal a 1 et tentee est faux :',
+        '>>changer tentee par vrai',
+        '>>essayer :',
+        `>>>mettre a jour depuis "https://maj.exemple/station.signe.bin" signee par "${cle}"`,
+        '>>si erreur :',
+        '>>>afficher "refusée : {raison}"',
+        '',
+        'micrologiciel pour "esp32-s3" :',
+        '>changer demarrages par demarrages + 1',
+        '>afficher "démarrage n° {demarrages}"',
+        '>se connecter au wifi "Atelier" avec "cle"',
+        ...(validee ? ['>valider la mise a jour'] : []),
+        '>si demarrages est egal a 2 :',
+        '>>dormir 100 millisecondes',
+      );
+
+    it('signature vérifiée : installée, la carte redémarre et la nouvelle version se valide', () => {
+      const r = simuler(source(true), [`0 ms : serveur "https://maj.exemple/station.signe.bin" sert "${join(dossier, 'station.signe.bin')}"`, 'fin a 1500 ms', ''].join('\n'));
+      expect(r.stderr).toBe('');
+      expect(r.stdout).toBe(
+        [
+          '[0 ms] démarrage n° 1',
+          '[0 ms] wifi : connecté à « Atelier »',
+          '[0 ms] mise à jour téléchargée, signature vérifiée : la carte redémarre sur la nouvelle version',
+          '[0 ms] redémarrage',
+          '[0 ms] démarrage n° 2',
+          '[0 ms] wifi : connecté à « Atelier »',
+          '[0 ms] mise à jour validée',
+          '[0 ms] la carte dort 100 ms',
+          '[100 ms] réveil',
+          '[100 ms] démarrage n° 3',
+          '[100 ms] wifi : connecté à « Atelier »',
+          '[1500 ms] fin de la simulation',
+          '',
+        ].join('\n'),
+      );
+    });
+
+    it('non validée avant le redémarrage suivant : la carte revient à l’ancienne version', () => {
+      const r = simuler(source(false), [`0 ms : serveur "https://maj.exemple/station.signe.bin" sert "${join(dossier, 'station.signe.bin')}"`, 'fin a 1500 ms', ''].join('\n'));
+      expect(r.stdout).toContain('[100 ms] réveil\n[100 ms] la nouvelle version n\'a pas été validée : retour à l\'ancienne\n[100 ms] démarrage n° 3');
+    });
+
+    it('un fichier abîmé ou une adresse que le serveur ne sert pas : refusés, rien n’est installé', () => {
+      const r = simuler(source(true), [`0 ms : serveur "https://maj.exemple/station.signe.bin" sert "${join(dossier, 'abimee.signe.bin')}"`, 'fin a 1500 ms', ''].join('\n'));
+      expect(r.stdout).toBe(['[0 ms] démarrage n° 1', '[0 ms] wifi : connecté à « Atelier »', '[0 ms] refusée : la mise à jour depuis « https://maj.exemple/station.signe.bin » n\'a pas eu lieu : la signature ne correspond pas : le micrologiciel est refusé.', '[1500 ms] fin de la simulation', ''].join('\n'));
+      const sans = simuler(source(true), 'fin a 1500 ms\n');
+      expect(sans.stdout).toContain('n\'a pas eu lieu : le serveur ne répond pas.');
+    });
+  });
+
   it('dormir jusqu’à ce qu’une broche descende : la carte se réveille à l’appui', () => {
     const r = simuler(
       programme('branchements :', '>bouton sur la broche 0 en entree, tiree vers le haut', '', 'variable appuis = 0 gardee pendant le sommeil', '', 'micrologiciel pour "esp32-s3" :', '>afficher "éveillée ({appuis} appuis)"', '>changer appuis par appuis + 1', '>dormir jusqu\'a ce que bouton descende'),
@@ -182,6 +280,17 @@ describe.skipIf(!ccPresent)('le niveau 3 sur la carte simulée', { timeout: 60_0
         '',
       ].join('\n'),
     );
+  });
+});
+
+describe('le projet ESP-IDF dit ce que le micrologiciel connecté demande', () => {
+  it('le chiffrement de la flash pour un secret (irréversible, non activé d’office), la version du client MQTT, la signature', () => {
+    const r = compiler(programme(...STATION, '', 'tache maj toutes les 1 heure :', '>mettre a jour depuis "https://maj.exemple/station.bin" signee par "-----BEGIN PUBLIC KEY-----"'));
+    const f = genererMicrologiciel(r.application!, { nom: 'station', source: 'm.humalis', simulee: false });
+    expect(f.get('LISEZMOI.md')).toContain('**irréversible**');
+    expect(f.get('LISEZMOI.md')).toContain('humalis signer cles');
+    expect(f.get('main/idf_component.yml')).toContain('espressif/mqtt: "^1.1.0"');
+    expect(f.get('sdkconfig.defaults')).not.toContain('FLASH_ENCRYPTION');
   });
 });
 

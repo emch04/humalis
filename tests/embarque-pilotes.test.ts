@@ -198,7 +198,6 @@ describe.skipIf(!ccPresent)('l’exemple de la station de mesure, sur la carte s
       '[3000 ms] bluetooth ← cle_reseau',
       '[10003 ms] wifi : connecté à « Atelier »',
       '[10003 ms] messagerie : connectée à mqtts://messages.exemple:8883',
-      '[10003 ms] mise à jour validée',
       '[12000 ms] Intervalle : 20 s.',
       '[13000 ms] Intervalle refusé : 2 (de 10 à 3600 secondes).',
       '[20003 ms] messagerie → station/temperature : 25.08',

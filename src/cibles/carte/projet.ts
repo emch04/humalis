@@ -303,13 +303,13 @@ export function genererMicrologiciel(application: Application, options: { nom: s
     ['main/CMakeLists.txt', cmakeMain(m)],
     ...(partitions(m) ? [['partitions.csv', partitions(m)!] as [string, string]] : []),
     // La messagerie : le client MQTT d'Espressif, un composant de son registre (téléchargé par idf.py à la construction).
-    ...(m.messagerie ? [['main/idf_component.yml', '# Produit par Humalis : les composants du registre d\'Espressif.\ndependencies:\n  espressif/mqtt: "*"\n'] as [string, string]] : []),
+    ...(m.messagerie ? [['main/idf_component.yml', '# Produit par Humalis : les composants du registre d\'Espressif.\ndependencies:\n  espressif/mqtt: "^1.1.0"\n'] as [string, string]] : []),
     ['main/programme.c', code],
     ['main/humalis.h', HUMALIS_H],
     ['main/humalis-carte.h', HUMALIS_CARTE_H],
     ['main/humalis.c', HUMALIS_C],
     ['main/carte-esp32.c', CARTE_ESP32_C],
-    ['LISEZMOI.md', lisezmoiEsp(options.nom, options.source, carte, rapport)],
+    ['LISEZMOI.md', lisezmoiEsp(options.nom, options.source, carte, rapport, m)],
   ]);
 }
 
@@ -406,6 +406,16 @@ const SCENARIO = `\`\`\`
 0 ms : sonde a 1,65 volts
 120 ms : bouton descend
 130 ms : bouton monte
+# Les bus : les registres d'un composant i2c, ce qu'une liaison série reçoit.
+0 ms : capteurs a 0x76, registre 0xD0 = [0x60]
+500 ms : gps recoit "$GPGGA,123519,4807.038,N,01131.000,E,1,08,0.9,545.4,M,46.9,M,,*47"
+600 ms : air recoit [0x42, 0x4D]
+# Le réseau, la messagerie, le téléphone, le serveur des mises à jour (un fichier de cette machine, signé).
+1 seconde : wifi se coupe
+2 secondes : wifi revient
+2 secondes : messagerie station/commandes recoit "dors"
+3 secondes : bluetooth ecrit intervalle = 30
+0 ms : serveur "https://maj.exemple/station.signe.bin" sert "station.signe.bin"
 fin a 3 secondes
 \`\`\``;
 
@@ -420,19 +430,45 @@ make
 ./micrologiciel scenario.txt
 \`\`\`
 
-Le scénario donne les entrées (une entrée monte ou descend ; une entrée analogique prend une tension) et la fin
-(10 secondes sans « fin a … ») :
+Le scénario donne les entrées (une entrée monte ou descend ; une entrée analogique prend une tension ; les bus, le
+réseau, le téléphone et le serveur, quand le micrologiciel s'en sert) et la fin (10 secondes sans « fin a … ») :
 
 ${SCENARIO}
 
-Chaque ligne du journal porte son temps : \`[120 ms] led : allumée\`. Seules les attentes font avancer le temps : le
+Chaque ligne du journal porte son temps : \`[120 ms] led : haut\`. Seules les attentes font avancer le temps : le
 temps de calcul n'est pas mesuré (une échéance se dépasse par une attente).
 
 ${rapport}
 `;
 }
 
-function lisezmoiEsp(nom: string, source: string, carte: Carte, rapport: string): string {
+/** Ce que le micrologiciel connecté demande à celui qui le livre : le secret, la messagerie, la signature. */
+function noteConnectee(m: MicrologicielRI): string {
+  const l: string[] = [];
+  if (m.variables.some((v) => v.secret)) {
+    l.push(
+      '**Les variables « en secret »** sont rangées dans la flash (NVS). Elles ne sont chiffrées que si le chiffrement de la',
+      'flash est activé : `idf.py menuconfig`, puis « Security features » → « Enable flash encryption on boot » (et',
+      '« NVS encryption »). Ce réglage écrit une clé dans les fusibles de la carte : il est **irréversible**, c\'est pourquoi',
+      'Humalis ne l\'active pas de lui-même. Activez-le avant de livrer une carte qui garde un mot de passe.',
+      '',
+    );
+  }
+  if (m.messagerie) l.push('**La messagerie** emploie le client MQTT d\'Espressif (`main/idf_component.yml`, version 1.x) : la première construction le télécharge depuis le registre d\'Espressif.', '');
+  if (avecMiseAJour(m)) {
+    l.push(
+      '**La mise à jour à distance** : le serveur sert le micrologiciel suivi de sa signature. Une fois, `humalis signer cles <dossier>`',
+      '(la clé publique va dans le fichier Humalis, la clé privée reste hors du dépôt) ; à chaque version,',
+      '`humalis signer build/<nom>.bin --cle <dossier>/cle-privee.pem`, puis déposez le `.signe.bin` sur le serveur. La carte',
+      'vérifie la signature avant d\'écrire quoi que ce soit, et revient à l\'ancienne version si la nouvelle n\'appelle pas',
+      '« valider la mise a jour ».',
+      '',
+    );
+  }
+  return l.length ? `\n${l.join('\n')}` : '';
+}
+
+function lisezmoiEsp(nom: string, source: string, carte: Carte, rapport: string, m: MicrologicielRI): string {
   return `# ${nom}
 
 Le micrologiciel produit par Humalis depuis \`${source}\`, pour l'${carte.titre} : un projet ESP-IDF.
@@ -453,7 +489,7 @@ déposer son numéro dans une file : la tâche des événements (priorité 20) j
 
 Sans carte, le QEMU d'Espressif (\`idf_tools.py install qemu-xtensa\`, puis \`idf.py qemu monitor\`) fait tourner le
 démarrage, les tâches, les minuteries et le journal ; il n'émule pas l'entrée analogique (l'ADC).
-
+${noteConnectee(m)}
 ${rapport}
 `;
 }

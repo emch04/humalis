@@ -6657,7 +6657,7 @@ font avancer le temps. Le scénario donne les entrées, à leur heure :
 fin a 3 secondes
 ```
 
-Chaque ligne du journal porte son temps : `[120 ms] appui sur le bouton`, `[250 ms] voyant : éteinte`.
+Chaque ligne du journal porte son temps : `[120 ms] appui sur le bouton`, `[250 ms] voyant : bas`.
 
 ### Le projet ESP-IDF
 
@@ -6815,9 +6815,10 @@ humalis signer station-esp32/build/station.bin --cle cles-station/cle-privee.pem
 
 La première commande crée la paire de clés (la clé publique va dans `signee par`, la clé privée reste hors du
 dépôt) ; la seconde écrit `station.signe.bin`, à déposer sur le serveur. Sur la carte simulée, le scénario fait
-vivre le réseau et le téléphone :
+vivre le serveur (un fichier signé de cette machine, vérifié avec `openssl`), le réseau et le téléphone :
 
 ```
+0 ms : serveur "https://maj.exemple/station.signe.bin" sert "station.signe.bin"
 3 secondes : bluetooth ecrit reseau = "Atelier"
 12 secondes : messagerie station/commandes recoit "dors"
 24 secondes : wifi se coupe

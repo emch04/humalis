@@ -6,7 +6,7 @@
  * - Chaque tâche a son fil d'exécution, mais un seul tourne à la fois : à chaque instant, la tâche prête de plus haute
  *   priorité (puis la première écrite) ; la tâche des événements (interruptions, minuteries) passe avant toutes.
  * - Un scénario donne les entrées : « 120 ms : bouton descend », « 0 ms : sonde a 1,65 volts », « fin a 3 secondes ».
- * - Le journal porte le temps : « [120 ms] led : allumée ».
+ * - Le journal porte le temps : « [120 ms] led : haut ».
  *
  * Écrit avec String.raw : le C s'écrit tel quel.
  */
@@ -29,6 +29,8 @@ export const CARTE_SIMULEE_C = String.raw`/*
 #include <stdlib.h>
 #include <string.h>
 #include <unistd.h>
+#include <sys/stat.h>
+#include <sys/wait.h>
 
 /* ─── Le temps, les fils, l'ordonnanceur ──────────────────────────────── */
 
@@ -249,6 +251,7 @@ static bool hs_sorties_vues[64];
  * liaison série. */
 typedef struct { int64_t quand; int broche; int genre; double valeur; int adresse, registre; uint8_t *octets; size_t nombre; size_t ordre; } HEntree;
 static HEntree *hs_entrees = NULL;
+static void hs_servir(const HEntree *e);
 static size_t hs_nombre_entrees = 0, hs_prochaine_entree = 0;
 static void *hs_file_evenements = NULL;
 static int64_t *hs_minuteries = NULL;
@@ -257,7 +260,7 @@ void hcs_ecrire(const HBroche *b, int i, bool niveau) {
   if (hs_sorties_vues[i] && hs_niveaux[i] == niveau) return;
   hs_sorties_vues[i] = true;
   hs_niveaux[i] = niveau;
-  hs_dire("%s : %s", b->nom, niveau ? "allumée" : "éteinte");
+  hs_dire("%s : %s", b->nom, niveau ? "haut" : "bas");
 }
 
 bool hcs_lire(const HBroche *b, int i) { (void)b; return hs_niveaux[i]; }
@@ -528,9 +531,27 @@ static void hs_lire_entree_bus(HEntree *e, int bus, const char *p, int numero, c
   }
 }
 
-/** « wifi se coupe », « wifi revient », « messagerie station/commandes recoit "…" », « bluetooth ecrit intervalle = 30 ». */
+/** « wifi se coupe », « wifi revient », « messagerie station/commandes recoit "…" », « bluetooth ecrit intervalle = 30 »,
+ * « serveur "https://…/station.signe.bin" sert "station.signe.bin" » (un fichier de cette machine). */
 static bool hs_lire_entree_connectee(HEntree *e, const char *nom, size_t n, const char *p, int numero, const char *ligne) {
   while (*p == ' ') p++;
+  if (n == 7 && strncmp(nom, "serveur", 7) == 0) {
+    /* Deux textes entre guillemets : l'adresse, puis le fichier ; rangés l'un après l'autre, séparés par un zéro. */
+    const char *a1 = strchr(p, '"'), *a2 = a1 ? strchr(a1 + 1, '"') : NULL;
+    const char *milieu = a2 ? a2 + 1 : NULL;
+    while (milieu && *milieu == ' ') milieu++;
+    const char *f1 = milieu && strncmp(milieu, "sert", 4) == 0 ? strchr(milieu, '"') : NULL, *f2 = f1 ? strchr(f1 + 1, '"') : NULL;
+    if (!a2 || !f2) hs_refuser_scenario(numero, ligne, "un serveur s'écrit : serveur \"https://…/station.signe.bin\" sert \"station.signe.bin\"");
+    size_t na = (size_t)(a2 - a1 - 1), nf = (size_t)(f2 - f1 - 1);
+    e->genre = 8;
+    e->nombre = na + 1 + nf;
+    e->octets = malloc(e->nombre + 1);
+    memcpy(e->octets, a1 + 1, na);
+    e->octets[na] = 0;
+    memcpy(e->octets + na + 1, f1 + 1, nf);
+    e->octets[e->nombre] = 0;
+    return true;
+  }
   if (n == 4 && strncmp(nom, "wifi", 4) == 0) {
     e->genre = 5;
     if (strncmp(p, "se coupe", 8) == 0) e->valeur = 0;
@@ -693,6 +714,7 @@ void hcs_preparer(const HMicrologiciel *m) {
     if (e->genre == 1) hs_tensions[e->broche] = e->valeur;
     else if (e->genre == 0) hs_niveaux[e->broche] = e->valeur != 0;
     else if (e->genre == 2) hs_appliquer_bus(e);
+    else if (e->genre == 8) hs_servir(e);
     else if ((e->genre == 3 || e->genre == 4) && !reveil) hs_appliquer_bus(e);
     if (k + 1 > hs_prochaine_entree) hs_prochaine_entree = k + 1;
   }
@@ -722,6 +744,10 @@ static void hs_appliquer(const HEntree *e) {
     memcpy(m.texte, e->octets, m.n);
     hs_dire("messagerie ← %s : %.*s", hs_m->abonnements[e->registre].sujet, (int)m.n, m.texte);
     hs_deposer(hs_file_messages, &m);
+    return;
+  }
+  if (e->genre == 8) {
+    hs_servir(e);
     return;
   }
   if (e->genre == 7) {
@@ -783,6 +809,7 @@ void hcs_garder(const char *cle, const void *valeur, size_t n, bool secret) {
 
 static bool hs_wifi_connecte = false;
 static char hs_reseau[HC_TEXTE_CARTE + 1];
+static bool hs_messagerie_reliee = false;
 static void hs_messagerie_relier(void);
 
 int hcs_wifi(const char *reseau, const char *cle, void *file) {
@@ -800,6 +827,8 @@ static void hs_wifi_change(bool revient) {
   if (revient == hs_wifi_connecte) return;
   hs_wifi_connecte = revient;
   hs_dire(revient ? "wifi : revenu (« %s »)" : "wifi : coupé (« %s »)", hs_reseau);
+  if (revient) hs_messagerie_relier();
+  else hs_messagerie_reliee = false;
   if (!hs_file_evenements) return;
   for (int i = 0; i < hs_m->nombre_evenements; i++) {
     const HEvenementCarte *x = &hs_m->evenements[i];
@@ -809,13 +838,21 @@ static void hs_wifi_change(bool revient) {
 
 static void *hs_file_messages = NULL;
 static char hs_adresse_messagerie[HC_TEXTE_CARTE + 1];
-static bool hs_messagerie_reliee = false;
 
-/* La messagerie se relie dès que le Wi-Fi l'est (comme le client MQTT, qui réessaie tant que le réseau manque). */
+/* Les messages publiés hors connexion attendent en file (comme dans le client MQTT, qui les garde en mémoire). */
+#define HS_EN_ATTENTE 64
+typedef struct { char sujet[HC_TEXTE_CARTE + 1]; char texte[256]; size_t n; } HEnAttente;
+static HEnAttente hs_en_attente[HS_EN_ATTENTE];
+static int hs_nombre_en_attente = 0;
+
+/* La messagerie se relie dès que le Wi-Fi l'est (comme le client MQTT, qui réessaie tant que le réseau manque), puis
+ * envoie ce qui attendait. */
 static void hs_messagerie_relier(void) {
   if (!hs_file_messages || hs_messagerie_reliee || !hs_wifi_connecte) return;
   hs_messagerie_reliee = true;
   hs_dire("messagerie : connectée à %s", hs_adresse_messagerie);
+  for (int i = 0; i < hs_nombre_en_attente; i++) hs_dire("messagerie → %s : %.*s", hs_en_attente[i].sujet, (int)hs_en_attente[i].n, hs_en_attente[i].texte);
+  hs_nombre_en_attente = 0;
 }
 
 void hcs_messagerie(const HMicrologiciel *m, const char *adresse, void *file) {
@@ -826,8 +863,17 @@ void hcs_messagerie(const HMicrologiciel *m, const char *adresse, void *file) {
 }
 
 int hcs_publier(const char *sujet, const char *texte, size_t n) {
-  if (!hs_wifi_connecte) return 2;
-  hs_dire("messagerie → %s : %.*s", sujet, (int)n, texte);
+  if (n > sizeof hs_en_attente[0].texte) n = sizeof hs_en_attente[0].texte;
+  if (hs_messagerie_reliee) {
+    hs_dire("messagerie → %s : %.*s", sujet, (int)n, texte);
+    return 0;
+  }
+  /* Hors connexion : en file ; la file pleine, le message est refusé (une erreur que « essayer » rattrape). */
+  if (hs_nombre_en_attente == HS_EN_ATTENTE) return 2;
+  HEnAttente *a = &hs_en_attente[hs_nombre_en_attente++];
+  snprintf(a->sujet, sizeof a->sujet, "%s", sujet);
+  memcpy(a->texte, texte, n);
+  a->n = n;
   return 0;
 }
 
@@ -839,13 +885,134 @@ void hcs_notifier(int i, const uint8_t *octets, size_t n) {
   hs_dire("bluetooth → %s : %s", hs_m->caracteristiques[i].nom, h);
 }
 
-int hcs_mettre_a_jour(const char *adresse, const char *cle, char *raison, size_t place) {
-  (void)adresse; (void)cle;
-  snprintf(raison, place, "la carte simulée ne télécharge pas de micrologiciel.");
-  return 1;
+/* La mise à jour : le scénario dit quel fichier de cette machine le serveur sert à une adresse. La carte simulée vérifie
+ * la signature comme la vraie (ECDSA P-256 sur SHA-256, les 64 derniers octets), par la commande openssl. */
+#define HS_SERVEURS 8
+static char *hs_serveurs[HS_SERVEURS][2];
+static int hs_nombre_serveurs = 0;
+static bool hs_en_essai = false, hs_essai_premier = false;
+
+static void hs_servir(const HEntree *e) {
+  const char *adresse = (const char *)e->octets, *fichier = adresse + strlen(adresse) + 1;
+  for (int i = 0; i < hs_nombre_serveurs; i++) {
+    if (strcmp(hs_serveurs[i][0], adresse) == 0) {
+      hs_serveurs[i][1] = (char *)fichier;
+      return;
+    }
+  }
+  if (hs_nombre_serveurs < HS_SERVEURS) {
+    hs_serveurs[hs_nombre_serveurs][0] = (char *)adresse;
+    hs_serveurs[hs_nombre_serveurs++][1] = (char *)fichier;
+  }
 }
 
-void hcs_valider_mise_a_jour(void) { hs_dire("mise à jour validée"); }
+/* Un entier ASN.1 (DER) : sans les zéros de tête, avec un zéro si le premier bit est levé. */
+static size_t hs_entier_der(uint8_t *o, const uint8_t *x) {
+  int k = 0;
+  while (k < 31 && x[k] == 0) k++;
+  size_t n = (size_t)(32 - k), j = 0;
+  bool zero = x[k] & 0x80;
+  o[j++] = 0x02;
+  o[j++] = (uint8_t)(n + zero);
+  if (zero) o[j++] = 0;
+  memcpy(o + j, x + k, n);
+  return j + n;
+}
+
+H_SANS_RETOUR static void hs_relancer(int64_t quand);
+
+int hcs_mettre_a_jour(const char *adresse, const char *cle, char *raison, size_t place) {
+  const char *fichier = NULL;
+  for (int i = 0; i < hs_nombre_serveurs; i++) if (strcmp(hs_serveurs[i][0], adresse) == 0) fichier = hs_serveurs[i][1];
+  if (!fichier || !hs_wifi_connecte) {
+    snprintf(raison, place, "le serveur ne répond pas.");
+    return 1;
+  }
+  FILE *f = fopen(fichier, "rb");
+  if (!f) {
+    snprintf(raison, place, "le fichier « %s » ne s'ouvre pas.", fichier);
+    return 1;
+  }
+  fseek(f, 0, SEEK_END);
+  long n = ftell(f);
+  fseek(f, 0, SEEK_SET);
+  uint8_t *octets = n > 64 ? malloc((size_t)n) : NULL;
+  if (!octets || fread(octets, 1, (size_t)n, f) != (size_t)n) {
+    fclose(f);
+    free(octets);
+    snprintf(raison, place, "le serveur répond 200 (longueur %ld).", n);
+    return 1;
+  }
+  fclose(f);
+  /* La clé en PEM (sur une ligne ou plusieurs), le corps, la signature en DER : trois fichiers pour openssl. */
+  const char *tmp = getenv("TMPDIR");
+  char modele[600];
+  snprintf(modele, sizeof modele, "%s/humalis-maj-%d", tmp && *tmp ? tmp : "/tmp", (int)getpid());
+  char *d = mkdir(modele, 0700) == 0 || errno == EEXIST ? modele : NULL;
+  if (!d) {
+    free(octets);
+    snprintf(raison, place, "la carte simulée ne peut pas préparer la vérification.");
+    return 1;
+  }
+  char chemin[3][700];
+  snprintf(chemin[0], sizeof chemin[0], "%s/cle.pem", d);
+  snprintf(chemin[1], sizeof chemin[1], "%s/corps.bin", d);
+  snprintf(chemin[2], sizeof chemin[2], "%s/signature.der", d);
+  FILE *c = fopen(chemin[0], "w");
+  const char *debut = strstr(cle, "-----BEGIN PUBLIC KEY-----"), *fin = strstr(cle, "-----END PUBLIC KEY-----");
+  int sortie = 1;
+  if (c && debut && fin && fin > debut) {
+    fprintf(c, "-----BEGIN PUBLIC KEY-----\n");
+    int colonne = 0;
+    for (const char *q = debut + 26; q < fin; q++) {
+      if (isspace((unsigned char)*q)) continue;
+      fputc(*q, c);
+      if (++colonne == 64) { fputc('\n', c); colonne = 0; }
+    }
+    if (colonne) fputc('\n', c);
+    fprintf(c, "-----END PUBLIC KEY-----\n");
+    fclose(c);
+    c = NULL;
+    FILE *b = fopen(chemin[1], "wb");
+    FILE *s = fopen(chemin[2], "wb");
+    if (b && s) {
+      fwrite(octets, 1, (size_t)n - 64, b);
+      uint8_t der[80];
+      size_t k = 2;
+      k += hs_entier_der(der + k, octets + n - 64);
+      k += hs_entier_der(der + k, octets + n - 32);
+      der[0] = 0x30;
+      der[1] = (uint8_t)(k - 2);
+      fwrite(der, 1, k, s);
+    }
+    if (b) fclose(b);
+    if (s) fclose(s);
+    char commande[2400];
+    snprintf(commande, sizeof commande, "openssl dgst -sha256 -verify '%s' -signature '%s' '%s' >/dev/null 2>&1", chemin[0], chemin[2], chemin[1]);
+    sortie = system(commande);
+  }
+  if (c) fclose(c);
+  for (int i = 0; i < 3; i++) remove(chemin[i]);
+  rmdir(d);
+  free(octets);
+  if (sortie != 0) {
+    if (WIFEXITED(sortie) && WEXITSTATUS(sortie) == 127) snprintf(raison, place, "la carte simulée vérifie la signature avec openssl, absent de cette machine.");
+    else snprintf(raison, place, "la signature ne correspond pas : le micrologiciel est refusé.");
+    return 1;
+  }
+  hs_dire("mise à jour téléchargée, signature vérifiée : la carte redémarre sur la nouvelle version");
+  hs_en_essai = true;
+  hs_essai_premier = false;
+  hs_relancer(hs_maintenant);
+  return 0;
+}
+
+/* La nouvelle version a fait ses preuves : elle reste. Sans mise à jour en essai, rien à valider. */
+void hcs_valider_mise_a_jour(void) {
+  if (!hs_en_essai) return;
+  hs_en_essai = false;
+  hs_dire("mise à jour validée");
+}
 
 /* Le sommeil profond : la carte simulée se relance elle-même, au temps du réveil, avec ses variables gardées et sa
  * flash (dans la variable d'environnement HUMALIS_REPRISE). */
@@ -872,10 +1039,15 @@ H_SANS_RETOUR void hcs_dormir_profond(int64_t us, int broche, int niveau) {
     hs_dire("fin de la simulation");
     exit(0);
   }
-  /* L'état qui survit : le temps, les variables gardées, la flash. */
+  hs_relancer(reveil);
+}
+
+/* La carte redémarre (réveil, ou nouvelle version) : la carte simulée se relance elle-même, à ce temps. */
+H_SANS_RETOUR static void hs_relancer(int64_t reveil) {
+  /* L'état qui survit : le temps, la nouvelle version en essai, les variables gardées, la flash. */
   size_t place = 64 + (size_t)hs_m->nombre_gardees * 40 + (size_t)hs_nombre_flash * (32 + 3 * (HC_TEXTE_CARTE + 16));
   char *etat = malloc(place);
-  size_t k = (size_t)snprintf(etat, place, "%lld", (long long)reveil);
+  size_t k = (size_t)snprintf(etat, place, "%lld%s", (long long)reveil, !hs_en_essai ? "" : hs_essai_premier ? "?" : "!");
   for (int i = 0; i < hs_m->nombre_gardees; i++) {
     HValeur *v = hs_m->gardees[i];
     k += (size_t)snprintf(etat + k, place - k, ";%d:%.17g", (int)v->genre, v->genre == H_BOOLEEN ? (double)v->v.b : v->genre == H_ENTIER ? (double)v->v.e : v->v.n);
@@ -887,7 +1059,7 @@ H_SANS_RETOUR void hcs_dormir_profond(int64_t us, int broche, int niveau) {
   setenv("HUMALIS_REPRISE", etat, 1);
   fflush(stdout);
   execv(hs_arguments[0], hs_arguments);
-  hcs_arreter("la carte simulée ne peut pas se relancer après son sommeil.");
+  hcs_arreter("la carte simulée ne peut pas se relancer.");
 }
 
 /* Au réveil : le temps, les variables gardées et la flash reprennent leur valeur. */
@@ -896,6 +1068,10 @@ static void hs_reprendre(void) {
   if (!etat) return;
   char *fin;
   hs_maintenant = strtoll(etat, &fin, 10);
+  /* « ! » : une nouvelle version vient d'être installée (premier démarrage) ; « ? » : elle a déjà démarré une fois sans
+   * être validée, et ce redémarrage-ci la défait. */
+  int essai = *fin == '!' ? 1 : *fin == '?' ? 2 : 0;
+  if (essai) fin++;
   for (int i = 0; i < hs_m->nombre_gardees && *fin == ';'; i++) {
     int genre = (int)strtol(fin + 1, &fin, 10);
     double x = strtod(fin + 1, &fin);
@@ -919,7 +1095,14 @@ static void hs_reprendre(void) {
     }
   }
   unsetenv("HUMALIS_REPRISE");
-  hs_dire("réveil");
+  if (essai == 1) {
+    hs_dire("redémarrage");
+    hs_en_essai = true;
+    hs_essai_premier = true;
+  } else {
+    hs_dire("réveil");
+    if (essai == 2) hs_dire("la nouvelle version n'a pas été validée : retour à l'ancienne");
+  }
 }
 
 /* ─── La boucle de la simulation ──────────────────────────────────────── */

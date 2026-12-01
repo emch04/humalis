@@ -6640,7 +6640,7 @@ The scenario gives the inputs, at their time:
 fin a 3 secondes
 ```
 
-Each log line carries its time: `[120 ms] appui sur le bouton`, `[250 ms] voyant : éteinte`.
+Each log line carries its time: `[120 ms] appui sur le bouton`, `[250 ms] voyant : bas`.
 
 ### The ESP-IDF project
 
@@ -6797,9 +6797,10 @@ humalis signer station-esp32/build/station.bin --cle cles-station/cle-privee.pem
 
 The first command creates the key pair (the public key goes into `signee par`, the private key stays out of
 the repository); the second writes `station.signe.bin`, to put on the server. On the simulated board, the
-scenario drives the network and the phone:
+scenario drives the server (a signed file on this machine, checked with `openssl`), the network and the phone:
 
 ```
+0 ms : serveur "https://maj.exemple/station.signe.bin" sert "station.signe.bin"
 3 secondes : bluetooth ecrit reseau = "Atelier"
 12 secondes : messagerie station/commandes recoit "dors"
 24 secondes : wifi se coupe
