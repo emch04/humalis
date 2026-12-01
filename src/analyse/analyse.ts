@@ -3319,7 +3319,8 @@ class AnalysePage {
       return INCONNU;
     }
     if (!info) {
-      const connues = [...this.fonctions.keys()];
+      // Les fonctions « interne » d'un paquet restent cachées : on ne propose que ce que les paquets montrent.
+      const connues = [...this.fonctions].filter(([, f]) => !f.definition.interne).map(([nom]) => nom);
       this.erreur(
         connues.length > 0
           ? `la fonction « ${appel.nom} » n'existe pas. Fonctions : ${connues.join(', ')}.${proposerNom(appel.nom, connues)}`

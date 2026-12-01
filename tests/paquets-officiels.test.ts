@@ -210,6 +210,16 @@ describe('@humalis/validation — le nom d’une personne (tiré de deux vrais p
   });
 });
 
+describe('une fonction inconnue : le message ne cite pas les fonctions internes d’un paquet (défaut trouvé le 1er déc.)', () => {
+  it('les fonctions montrées sont proposées, jamais « est_chiffre » ni « sans_accents_bas »', () => {
+    const r = compilerDepuisRacine(programme('utiliser paquet "@humalis/validation" version "1.0"', '', 'programme :', '>afficher est_courriel("x")'));
+    const message = r.diagnostics.filter((d) => d.gravite === 'erreur').map((d) => d.message).join('\n');
+    expect(message).toContain('est_email');
+    expect(message).not.toContain('est_chiffre');
+    expect(message).not.toContain('sans_accents_bas');
+  });
+});
+
 describe('@humalis/calcul — compilation, exécution et cible C', () => {
   const SOURCE = programme(
     'utiliser paquet "@humalis/calcul" version "1.0"',
