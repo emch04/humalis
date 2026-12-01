@@ -19,7 +19,8 @@ describe('méthodes — le comportement', () => {
   });
 
   it('une méthode qui change et rend : la valeur, et la fiche rangée', () => {
-    expect(lancer(avec('variable ok = mien.retirer(4)', 'afficher ok', 'afficher mien.solde', 'variable non = mien.retirer(100)', 'afficher non', 'afficher mien.solde')).sortie).toBe('vrai\n6\nfaux\n6\n');
+    const oui = (nom: string) => [`si ${nom} :`, `>afficher "oui"`, 'sinon :', '>afficher "non"'];
+    expect(lancer(avec('variable ok = mien.retirer(4)', ...oui('ok'), 'afficher mien.solde', 'variable refus = mien.retirer(100)', ...oui('refus'), 'afficher mien.solde')).sortie).toBe('oui\n6\nnon\n6\n');
   });
 
   it('« ce compte » rend la fiche entière', () => {
@@ -36,7 +37,8 @@ describe('méthodes — le comportement', () => {
       'programme :',
       '>variable comptes = [compte avec titulaire "Camille" et solde 10, compte avec titulaire "Rey" et solde 3]',
       '>(element 2 de comptes).deposer(7)',
-      '>afficher (element 2 de comptes).solde',
+      '>variable deuxieme = element 2 de comptes',
+      '>afficher deuxieme.solde',
       '>variable b = banque avec nom "B" et principal (compte avec titulaire "Lou" et solde 1)',
       '>b.principal.deposer(4)',
       '>afficher b.principal.solde',
@@ -94,5 +96,38 @@ describe('méthodes — les refus', () => {
 
   it('« ajouter … a » un champ liste', () => {
     expect(erreursDe(programme('type compte :', '>historique : liste de nombres', '', '>fonction noter_depot avec montant (nombre) :', '>>ajouter montant a historique', '', 'programme :', '>afficher 1'))[0]).toContain('écrivez « changer historique par … »');
+  });
+});
+
+describe('appels de méthodes — les refus', () => {
+  const avec = (...lignes: string[]) => erreursDe(programme(...COMPTE, 'programme :', '>variable mien = compte avec titulaire "Camille" et solde 10', ...lignes.map((l) => `>${l}`)));
+
+  it('une méthode inconnue, avec une suggestion', () => {
+    expect(avec('mien.deposr(5)')[0]).toContain('le type « compte » n\'a pas de méthode « deposr »');
+    expect(avec('mien.deposr(5)')[0]).toContain('deposer');
+  });
+
+  it('une méthode qui change, appelée sur une valeur de passage', () => {
+    expect(avec('(compte avec titulaire "Lou" et solde 1).deposer(5)')[0]).toContain('elle s\'appelle sur une variable, un champ');
+  });
+
+  it('une méthode qui change et rend, appelée au milieu d’un calcul', () => {
+    expect(avec('afficher 1 + mien.retirer(2)')[0]).toContain('rangez d\'abord le résultat dans une variable');
+  });
+
+  it('une méthode qui change sans rendre, employée comme valeur', () => {
+    expect(avec('variable x = mien.deposer(2)')[0]).toContain('s\'appelle seule sur une ligne');
+  });
+
+  it('une méthode sur une valeur dont on ne connaît pas le type', () => {
+    expect(erreursDe(programme(...COMPTE, 'fonction verser avec c et m :', '>rendre c.description()', '', 'programme :', '>afficher 1'))[0]).toContain('écrivez son type');
+  });
+
+  it('une méthode qui rend sans rien changer, seule sur une ligne', () => {
+    expect(avec('mien.description()')[0]).toContain('rend une valeur sans rien changer');
+  });
+
+  it('un calcul ne peut pas appeler une méthode qui change', () => {
+    expect(avec('calcul ok = mien.retirer(1)')[0]).toContain('un calcul se recalcule seul');
   });
 });

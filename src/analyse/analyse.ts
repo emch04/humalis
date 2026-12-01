@@ -9,6 +9,7 @@ import { texteSource } from '../parser/langues.js';
 import { lireExpressionDuTexte } from '../parser/parser.js';
 import { ErreurSyntaxique } from '../parser/erreurs.js';
 import type { FaireAction, Localisation, Paiement, PrisePhoto, EnregistrementMedia, ScanDocument, RecadragePhoto, ScanCode, TelechargementDocument, VerificationIdentite, Vibration } from '../parser/ast.js';
+import type { InfoMethode, AppelMethode, Affectation as AffectationAst } from '../parser/ast.js';
 import type {
   Programme,
   RegleSource,
@@ -222,6 +223,8 @@ export interface ResultatAnalyse {
   fonctions: Map<string, InfoFonction>;
   /** « type point : » : chaque type déclaré, en fiche, par nom. */
   typesDeclares: Map<string, TypeValeur>;
+  /** Les méthodes des types, dépliées en fonctions (src/parser/methodes.ts) : type, puis méthode. */
+  methodes: Map<string, Map<string, InfoMethode>>;
   /** Chaque forme d'un type à plusieurs formes (« cercle ») : le nom de son type (« forme »). */
   formes: Map<string, string>;
   /** « cercle avec rayon 3 », « vide » : la valeur d'une forme, qui porte son nom dans le champ « forme ». */
@@ -443,6 +446,7 @@ export function analyserSens(programme: Programme, classesCss?: Set<string>): Re
     expressions: new Map(),
     fonctions: new Map(),
     typesDeclares: new Map(),
+    methodes: programme.methodes ?? new Map(),
     formes: new Map(),
     valeursDeFormes: new Map(),
     selonsDeFormes: new Set(),
@@ -1053,7 +1057,15 @@ class AnalysePage {
   /** `place` dit où se trouve le bloc : dans la page, ou dans une boucle de la vue. */
   private bloc(instructions: Instruction[], contexte: Contexte, place: Place): void {
     this.surs.push(new Map());
-    for (const instruction of instructions) {
+    for (let i = 0; i < instructions.length; i++) {
+      // « mien.deposer(5) » : l'appel d'une méthode qui change devient « changer mien par compte__deposer(mien, 5) ».
+      const deplie = this.deplierAppelQuiChange(instructions[i]!);
+      if (deplie) {
+        instructions.splice(i, 1, ...deplie);
+        i--;
+        continue;
+      }
+      const instruction = instructions[i]!;
       const avant = this.contexteActuel;
       this.contexteActuel = contexte;
       this.instruction(instruction, contexte, place);
@@ -1779,6 +1791,10 @@ class AnalysePage {
         return;
 
       // Un appel resté tel quel : une fonction de calcul, ou une fonction inconnue (les fonctions d'actions sont déjà dépliées).
+      case 'ExecutionMethode':
+        this.erreur(`« ${instruction.appel.methode}(…) » s'appelle dans un événement, une fonction ou le programme.`, instruction.ligne);
+        return;
+
       case 'Execution':
         if (this.fonctions.has(instruction.nom)) {
           this.erreur(`« ${instruction.nom} » rend une valeur : emploie-la dans un calcul, par exemple « calcul x = ${instruction.nom}(…) ».`, instruction.ligne);
@@ -3064,7 +3080,20 @@ class AnalysePage {
         const sorte = this.sorteDuChamp(expression);
         return sorte === 'nombre' ? NOMBRE : sorte === 'case' ? BOOLEEN : TEXTE;
       }
-      case 'AppelMethode':
+      case 'AppelMethode': {
+        const resolue = this.resoudreMethode(expression);
+        if (!resolue) return INCONNU;
+        if (resolue.info.change) {
+          this.erreur(
+            resolue.info.rendValeur
+              ? `« ${expression.methode} » change ${decrireType(resolue.type)} et rend une valeur : rangez d'abord le résultat dans une variable (variable resultat = x.${expression.methode}(…)).`
+              : `« ${expression.methode} » change ${decrireType(resolue.type)} sans rendre de valeur : elle s'appelle seule sur une ligne (x.${expression.methode}(…)).`,
+            expression.ligne,
+          );
+          return INCONNU;
+        }
+        return this.typeDe(this.versAppel(expression, resolue.info));
+      }
       case 'CetteFiche':
       case 'EmballageRole':
         this.erreur('les méthodes et les rôles ne sont pas encore compris ici.', expression.ligne);
@@ -3236,6 +3265,119 @@ class AnalysePage {
   }
 
   /** « point avec x 3 et y 4 » : chaque champ du type, et rien d'autre, du bon type. */
+  /**
+   * « mien.deposer(5) » : la méthode, d'après le type de la valeur. Le type est lu sans laisser de diagnostic quand la
+   * méthode est trouvée : l'appel réécrit relira la valeur et dira ses erreurs une seule fois.
+   */
+  private resoudreMethode(appel: AppelMethode): { info: InfoMethode; type: TypeValeur } | undefined {
+    const avant = this.resultat.diagnostics.length;
+    const type = this.typeDe(appel.objet);
+    if (!estConnu(type)) {
+      this.erreur(`on ne sait pas de quel type est la valeur dont on appelle « ${appel.methode} » : écrivez son type (avec x (compte), ou variable x (compte) = …).`, appel.ligne);
+      return undefined;
+    }
+    const modele = type.genre === 'fiche' ? type.modele : undefined;
+    const methodes = modele !== undefined ? this.resultat.methodes.get(modele) : undefined;
+    const info = methodes?.get(appel.methode);
+    if (!info) {
+      const connues = [...(methodes?.keys() ?? [])];
+      this.erreur(
+        modele !== undefined
+          ? `le type « ${modele} » n'a pas de méthode « ${appel.methode} ».${connues.length ? proposerNom(appel.methode, connues) : ` Écrivez-la dans son bloc (fonction ${appel.methode} … :).`}`
+          : `${decrireType(type)} n'a pas de méthode : « ${appel.methode} » s'appelle sur une valeur d'un type déclaré qui l'écrit dans son bloc.`,
+        appel.ligne,
+      );
+      return undefined;
+    }
+    this.resultat.diagnostics.length = avant;
+    return { info, type };
+  }
+
+  /** L'appel réécrit en place : « mien.deposer(5) » devient « compte__deposer(mien, 5) ». */
+  private versAppel(appel: AppelMethode, info: InfoMethode): Expression {
+    const noeud = appel as unknown as Record<string, unknown>;
+    const objet = appel.objet;
+    const arguments_ = appel.arguments;
+    delete noeud.objet;
+    delete noeud.methode;
+    Object.assign(noeud, { type: 'Appel', nom: info.fonction, arguments: [objet, ...arguments_] });
+    return noeud as unknown as Expression;
+  }
+
+  /** La case où ranger la fiche changée : « mien », « b.principal », « element 2 de comptes ». */
+  private caseDe(objet: Expression): Pick<AffectationAst, 'nom' | 'champs' | 'position'> | undefined {
+    if (objet.type === 'Reference') return { nom: objet.nom };
+    if (objet.type === 'AccesChamp') {
+      const champs: string[] = [];
+      let racine: Expression = objet;
+      while (racine.type === 'AccesChamp') {
+        champs.unshift(racine.champ);
+        racine = racine.objet;
+      }
+      return racine.type === 'Reference' ? { nom: racine.nom, champs } : undefined;
+    }
+    if (objet.type === 'ElementDe' && objet.liste.type === 'Reference') return { nom: objet.liste.nom, position: objet.position };
+    return undefined;
+  }
+
+  /**
+   * Les appels de méthodes qui changent, dépliés avant d'être analysés :
+   * - « mien.deposer(5) » devient « changer mien par compte__deposer(mien, 5) » ;
+   * - « variable ok = mien.retirer(4) » devient « variable r = compte__retirer(mien, 4) », « changer mien par r.fiche »,
+   *   « variable ok = r.valeur » (de même pour « changer x par … » et « rendre … »).
+   * Rend undefined quand l'instruction reste telle quelle.
+   */
+  private deplierAppelQuiChange(instruction: Instruction): Instruction[] | undefined {
+    const ligne = instruction.ligne;
+    if (instruction.type === 'ExecutionMethode') {
+      const appel = instruction.appel;
+      const resolue = this.resoudreMethode(appel);
+      if (!resolue) return [];
+      if (!resolue.info.change) {
+        this.erreur(`« ${appel.methode} » rend une valeur sans rien changer : emploie-la, par exemple « variable x = …${appel.methode}(…) ».`, ligne);
+        return [];
+      }
+      const place = this.caseDe(appel.objet);
+      if (!place) {
+        this.erreur(`« ${appel.methode} » change la valeur : elle s'appelle sur une variable, un champ (b.principal) ou un élément de liste (element 2 de comptes), où la valeur changée est rangée.`, ligne);
+        return [];
+      }
+      const objet = appel.objet;
+      const nouvelle: Expression = this.versAppel(appel, resolue.info);
+      const valeur: Expression = resolue.info.rendValeur ? { type: 'AccesChamp', objet: nouvelle, champ: 'fiche', ligne } : nouvelle;
+      void objet;
+      return [{ type: 'Affectation', ...place, valeur, ligne }];
+    }
+    const porteuse = instruction.type === 'Variable' || instruction.type === 'Affectation' || instruction.type === 'Rendre' ? instruction : undefined;
+    if (!porteuse || porteuse.valeur.type !== 'AppelMethode') return undefined;
+    const appel = porteuse.valeur;
+    const avant = this.resultat.diagnostics.length;
+    const resolue = this.resoudreMethode(appel);
+    this.resultat.diagnostics.length = avant;
+    if (!resolue?.info.change) return undefined;
+    if (!resolue.info.rendValeur) {
+      this.erreur(`« ${appel.methode} » change la valeur sans en rendre une : elle s'appelle seule sur une ligne (x.${appel.methode}(…)).`, ligne);
+      return [];
+    }
+    if (porteuse.type === 'Variable' && porteuse.calcul) {
+      this.erreur(`« ${appel.methode} » change la valeur : un calcul se recalcule seul et ne peut pas l'appeler ; écrivez « variable … = ».`, ligne);
+      return [];
+    }
+    const place = this.caseDe(appel.objet);
+    if (!place) {
+      this.erreur(`« ${appel.methode} » change la valeur : elle s'appelle sur une variable, un champ (b.principal) ou un élément de liste (element 2 de comptes), où la valeur changée est rangée.`, ligne);
+      return [];
+    }
+    this.compteurMethodes = (this.compteurMethodes ?? 0) + 1;
+    const temporaire = `${resolue.info.fonction}_resultat_${this.compteurMethodes}`;
+    const lu = (champ: string): Expression => ({ type: 'AccesChamp', objet: { type: 'Reference', nom: temporaire, ligne }, champ, ligne });
+    const resultat: Instruction = { type: 'Variable', nom: temporaire, valeur: this.versAppel(appel, resolue.info), ligne };
+    porteuse.valeur = lu('valeur');
+    return [resultat, { type: 'Affectation', ...place, valeur: lu('fiche'), ligne }, porteuse];
+  }
+
+  private compteurMethodes: number | undefined;
+
   private ficheDuType(nom: string, champs: { nom: string; type: TypeValeur; date?: true }[], ligne: number): TypeValeur {
     // « cercle avec rayon 3 » : une forme d'un type à plusieurs formes ; ses champs sont ceux de la forme.
     const typeDeLaForme = this.resultat.formes.get(nom);

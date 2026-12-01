@@ -4215,8 +4215,8 @@ function analyserFacteurSeul(flux: FluxTokens): Expression {
   if (flux.accepter('PONCTUATION', '(')) {
     const expression = analyserExpression(flux);
     flux.attendre('PONCTUATION', ')', 'une parenthèse fermante )');
-    // « (element 1 de comptes).deposer(5) » : une méthode appelée sur la valeur entre parenthèses.
-    return flux.verifier('PONCTUATION', '.') && estMot(flux.regarder(1)) && flux.regarder(2).type === 'PONCTUATION' && flux.regarder(2).valeur === '(' ? suiteDePoints(flux, expression, token.ligne) : expression;
+    // « (element 1 de comptes).deposer(5) », « (element 1 de comptes).solde » : une méthode ou un champ de la valeur entre parenthèses.
+    return flux.verifier('PONCTUATION', '.') && estMot(flux.regarder(1)) ? suiteDePoints(flux, expression, token.ligne) : expression;
   }
 
   // « -3 », ou « -prix », qui se lit 0 - prix.
