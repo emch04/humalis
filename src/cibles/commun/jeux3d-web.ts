@@ -10,7 +10,7 @@
 import type { NoeudVue, Valeur } from '../../ri/types.js';
 import type { FormeRI, MateriauRI, SceneRI } from '../../ri/jeux.js';
 import { nomDeLaCopie } from '../../ri/medias.js';
-import { CASCADES_OMBRES, CIEL, GLSL_CIEL_PIXELS, GLSL_CIEL_SOMMETS, GLSL_OMBRE_PIXELS, GLSL_OMBRE_SOMMETS, GLSL_PIXELS, GLSL_SOMMETS, LUMIERES_MAX, TAILLE_OMBRE } from './nuanceurs.js';
+import { CASCADES_OMBRES, CIEL, GLSL_CIEL_PIXELS, GLSL_CIEL_SOMMETS, GLSL_OMBRE_PIXELS, GLSL_OMBRE_SOMMETS, GLSL_OMBRE_SOMMETS_PEAU, GLSL_PIXELS, GLSL_SOMMETS, GLSL_SOMMETS_PEAU, LUMIERES_MAX, OS_MAX, TAILLE_OMBRE } from './nuanceurs.js';
 import type { TraduireJs } from './jeux-web.js';
 
 /** Les noms que le module exporte : une variable du programme ne peut pas les cacher. */
@@ -267,37 +267,72 @@ function modeleDe(adresse, redessiner) {
   return m.pret ? m : undefined;
 }
 
-/** Les matrices des nœuds d'un modèle, à ce moment de cette animation (en boucle). */
-function posesDe(m, nomAnimation, temps) {
+/** Plus court chemin sphérique (slerp) entre deux quaternions normalisés. */
+function slerpQuat(q1, q2, frac) {
+  let d = q1[0] * q2[0] + q1[1] * q2[1] + q1[2] * q2[2] + q1[3] * q2[3];
+  let b0 = q2[0], b1 = q2[1], b2 = q2[2], b3 = q2[3];
+  if (d < 0) { b0 = -b0; b1 = -b1; b2 = -b2; b3 = -b3; d = -d; }
+  d = Math.min(1, d);
+  let w1 = 1 - frac, w2 = frac;
+  if (d < 0.9995) {
+    const o = Math.acos(d), so = Math.sin(o);
+    w1 = Math.sin((1 - frac) * o) / so;
+    w2 = Math.sin(frac * o) / so;
+  }
+  const qx = q1[0] * w1 + b0 * w2, qy = q1[1] * w1 + b1 * w2, qz = q1[2] * w1 + b2 * w2, qw = q1[3] * w1 + b3 * w2;
+  const len = Math.hypot(qx, qy, qz, qw) || 1;
+  return [qx / len, qy / len, qz / len, qw / len];
+}
+
+/** Pose locale (t, r, s ou matrice fixe m) de chaque nœud à ce temps local d'une animation. */
+function echantillonnerPose(m, nomAnimation, tempsLocal, boucle = true) {
   const locaux = m.noeuds.map((n) => (n.m ? { m: n.m } : { t: [...n.t], r: [...n.r], s: [...n.s] }));
-  const piste = nomAnimation === undefined ? undefined : m.pistes.find((a) => a.nom === nomAnimation);
+  const piste = nomAnimation === undefined ? undefined : m.pistes.find((p) => p.nom === nomAnimation);
   if (nomAnimation !== undefined && !piste && !signalees.has('anim:' + nomAnimation)) {
     signalees.add('anim:' + nomAnimation);
-    signalerErreur(new Error('le modèle n’a pas d’animation « ' + nomAnimation + ' ». Animations : ' + (m.pistes.map((a) => a.nom).join(', ') || 'aucune') + '.'));
+    signalerErreur(new Error('le modèle n’a pas d’animation « ' + nomAnimation + ' ». Animations : ' + (m.pistes.map((p) => p.nom).join(', ') || 'aucune') + '.'));
   }
   if (piste && piste.duree > 0) {
-    const t = temps % piste.duree;
+    const t = boucle ? (((tempsLocal % piste.duree) + piste.duree) % piste.duree) : clamp(tempsLocal, 0, piste.duree);
     for (const c of piste.canaux) {
       const local = locaux[c.noeud];
-      if (!local || local.m) continue;
+      if (!local || local.m || c.T.length === 0) continue;
       const T = c.T, V = c.V, k = c.chemin === 'r' ? 4 : 3;
-      let i = 0;
-      while (i < T.length - 1 && T[i + 1] <= t) i++;
-      const j = Math.min(i + 1, T.length - 1);
-      const a = T[j] > T[i] && !c.marche ? Math.min(1, Math.max(0, (t - T[i]) / (T[j] - T[i]))) : 0;
-      const A = Array.from(V.subarray(i * k, i * k + k)), B = Array.from(V.subarray(j * k, j * k + k));
-      if (k === 4) {
-        // Le plus court chemin entre deux rotations (slerp).
-        let d = point(A, B) + A[3] * B[3];
-        if (d < 0) { B.forEach((v, n) => (B[n] = -v)); d = -d; }
-        let wa = 1 - a, wb = a;
-        if (d < 0.9995) { const o = Math.acos(d), so = Math.sin(o); wa = Math.sin((1 - a) * o) / so; wb = Math.sin(a * o) / so; }
-        const q = A.map((v, n) => v * wa + B[n] * wb);
-        const l = Math.hypot(...q) || 1;
-        local.r = q.map((v) => v / l);
-      } else local[c.chemin] = A.map((v, n) => v + (B[n] - v) * a);
+      let i = 0, j = 0, frac = 0;
+      if (t <= T[0]) {
+        i = 0; j = 0; frac = 0;
+      } else if (t >= T[T.length - 1]) {
+        i = T.length - 1; j = i; frac = 0;
+      } else {
+        while (i < T.length - 1 && T[i + 1] <= t) i++;
+        j = Math.min(i + 1, T.length - 1);
+        frac = T[j] > T[i] && !c.marche ? clamp((t - T[i]) / (T[j] - T[i]), 0, 1) : 0;
+      }
+      const vA = Array.from(V.subarray(i * k, i * k + k));
+      const vB = Array.from(V.subarray(j * k, j * k + k));
+      if (k === 4) local.r = slerpQuat(vA, vB, frac);
+      else local[c.chemin] = [vA[0] + (vB[0] - vA[0]) * frac, vA[1] + (vB[1] - vA[1]) * frac, vA[2] + (vB[2] - vA[2]) * frac];
     }
   }
+  return locaux;
+}
+
+/** Mélange deux poses locales (quaternions par slerp, translations et échelles linéaires) par facteur dans 0..1. */
+function melangerPoses(pose1, pose2, facteur) {
+  const f = clamp(nombre(facteur, 0), 0, 1);
+  return pose1.map((p1, idx) => {
+    const p2 = pose2[idx];
+    if (!p2 || p1.m || p2.m) return p1.m ? { m: p1.m } : { t: [...p1.t], r: [...p1.r], s: [...p1.s] };
+    return {
+      t: mix3(p1.t, p2.t, f),
+      r: slerpQuat(p1.r, p2.r, f),
+      s: mix3(p1.s, p2.s, f),
+    };
+  });
+}
+
+/** Matrices mondes de tous les nœuds à partir des poses locales. */
+function matricesMondes(m, locaux) {
   const mondes = new Array(m.noeuds.length);
   const visiter = (i, parent) => {
     const l = locaux[i];
@@ -306,6 +341,60 @@ function posesDe(m, nomAnimation, temps) {
   };
   for (const r of m.racines) visiter(r, identite());
   return mondes;
+}
+
+/** Les matrices des nœuds d'un modèle, à ce moment de cette animation (en boucle). */
+function posesDe(m, nomAnimation, temps) {
+  return matricesMondes(m, echantillonnerPose(m, nomAnimation, temps, true));
+}
+
+/** Évalue l'état d'animation d'une instance de modèle (fondu, mélange, sans boucle, vitesse) sur un pas dt. */
+function evaluerModele(m, f, dt, etatAnim) {
+  const boucle = !f.sb;
+  const vitesse = f.va !== undefined && nombre(f.va, 1) > 0 ? nombre(f.va, 1) : 1;
+  const dureeFondu = f.fd !== undefined ? Math.max(0, nombre(f.fd, 0)) : 0;
+  const estMelange = f.m1 !== undefined && f.m2 !== undefined;
+  const cleCible = estMelange ? 'mel:' + String(f.m1) + '\0' + String(f.m2) : 'anim:' + (f.a === undefined ? '' : String(f.a));
+  const pasSec = Math.max(0, nombre(dt, 0));
+  if (etatAnim.cle === undefined) {
+    etatAnim.cle = cleCible;
+    etatAnim.temps = 0;
+    etatAnim.fonduPose = null;
+    etatAnim.fonduDuree = 0;
+    etatAnim.fonduEcoule = 0;
+  } else if (cleCible !== etatAnim.cle) {
+    if (dureeFondu > 0 && etatAnim.dernierePose) {
+      etatAnim.fonduPose = etatAnim.dernierePose;
+      etatAnim.fonduDuree = dureeFondu;
+      etatAnim.fonduEcoule = 0;
+    } else {
+      etatAnim.fonduPose = null;
+      etatAnim.fonduDuree = 0;
+      etatAnim.fonduEcoule = 0;
+    }
+    etatAnim.cle = cleCible;
+    etatAnim.temps = 0;
+  } else {
+    etatAnim.temps += pasSec * vitesse;
+    if (etatAnim.fonduPose) {
+      etatAnim.fonduEcoule += pasSec;
+      if (etatAnim.fonduEcoule >= etatAnim.fonduDuree) etatAnim.fonduPose = null;
+    }
+  }
+  let pose;
+  if (estMelange) {
+    const p1 = echantillonnerPose(m, String(f.m1), etatAnim.temps, boucle);
+    const p2 = echantillonnerPose(m, String(f.m2), etatAnim.temps, boucle);
+    pose = melangerPoses(p1, p2, clamp(nombre(f.mf, 0), 0, 1));
+  } else {
+    pose = echantillonnerPose(m, f.a === undefined ? undefined : String(f.a), etatAnim.temps, boucle);
+  }
+  if (etatAnim.fonduPose) {
+    const alpha = etatAnim.fonduDuree > 0 ? clamp(etatAnim.fonduEcoule / etatAnim.fonduDuree, 0, 1) : 1;
+    pose = melangerPoses(etatAnim.fonduPose, pose, alpha);
+  }
+  etatAnim.dernierePose = pose;
+  return matricesMondes(m, pose);
 }
 
 /** Les sommets et les triangles d'un modèle au repos, dans son repère (niveau 4 : sa forme solide) ; undefined tant qu'il arrive. */
@@ -331,25 +420,46 @@ function geometrieDe(f, redessiner) {
   return m.geometrie;
 }
 
-/** Les sommets d'une primitive à peau, placés par les os (sur le processeur) : positions et normales. */
-function peau(m, p, peau, mondes) {
-  const s = m.peaux[peau];
-  const os = s.articulations.map((n, k) => multiplier(mondes[n], Array.from(m.inverses[peau].subarray(k * 16, k * 16 + 16))));
+/** Matrices d'os à plat (OS_MAX × 16 flottants = 8 Ko en std140) pour l'envoi vers la carte graphique. */
+function matricesOs(m, indicePeau, mondes, cible) {
+  const sortie = cible ?? new Float32Array(${OS_MAX} * 16);
+  const s = m.peaux[indicePeau];
+  const inv = m.inverses[indicePeau];
+  const compte = Math.min(${OS_MAX}, s.articulations.length);
+  for (let k = 0; k < compte; k++) {
+    const os = multiplier(mondes[s.articulations[k]], Array.from(inv.subarray(k * 16, k * 16 + 16)));
+    sortie.set(os, k * 16);
+  }
+  for (let k = compte; k < ${OS_MAX}; k++) {
+    const o = k * 16;
+    sortie.fill(0, o, o + 16);
+    sortie[o] = 1; sortie[o + 5] = 1; sortie[o + 10] = 1; sortie[o + 15] = 1;
+  }
+  return sortie;
+}
+
+/** Déformation CPU équivalente au nuanceur de peau (référence géométrique et compatibilité d'essai). */
+function peau(m, p, indicePeau, mondes) {
+  const osPlat = matricesOs(m, indicePeau, mondes);
   const n = p.P.length / 3;
   const P = new Float32Array(p.P.length), N = new Float32Array(p.N.length);
   for (let v = 0; v < n; v++) {
     const mat = new Array(16).fill(0);
+    let somme = 0;
+    for (let k = 0; k < 4; k++) somme += p.W[v * 4 + k];
+    const inv = somme > 0.0001 ? 1 / somme : 0;
     for (let k = 0; k < 4; k++) {
-      const w = p.W[v * 4 + k];
+      const w = p.W[v * 4 + k] * inv;
       if (!w) continue;
-      const o = os[p.J[v * 4 + k]] ?? identite();
-      for (let c = 0; c < 16; c++) mat[c] += o[c] * w;
+      const idx = Math.min(${OS_MAX - 1}, Math.max(0, Math.floor(p.J[v * 4 + k] + 0.5)));
+      const base = idx * 16;
+      for (let c = 0; c < 16; c++) mat[c] += osPlat[base + c] * w;
     }
     const [x, y, z] = [p.P[v * 3], p.P[v * 3 + 1], p.P[v * 3 + 2]];
-    const [a, b, c] = [p.N[v * 3], p.N[v * 3 + 1], p.N[v * 3 + 2]];
+    const [nx, ny, nz] = [p.N[v * 3], p.N[v * 3 + 1], p.N[v * 3 + 2]];
     for (let l = 0; l < 3; l++) {
       P[v * 3 + l] = mat[l] * x + mat[4 + l] * y + mat[8 + l] * z + mat[12 + l];
-      N[v * 3 + l] = mat[l] * a + mat[4 + l] * b + mat[8 + l] * c;
+      N[v * 3 + l] = mat[l] * nx + mat[4 + l] * ny + mat[8 + l] * nz;
     }
   }
   return { P, N };
@@ -374,24 +484,29 @@ function programme(gl, sommets, pixels) {
   for (let i = 0; i < n; i++) { const nom = gl.getActiveUniform(p, i).name.replace(/\[0\]$/, ''); u[nom] = gl.getUniformLocation(p, nom); }
   return { p, u };
 }
-function tamponDe(gl, g, dynamique) {
+function tamponDe(gl, g) {
   const vao = gl.createVertexArray();
   gl.bindVertexArray(vao);
   const attribut = (lieu, donnees, taille) => {
     const b = gl.createBuffer();
     gl.bindBuffer(gl.ARRAY_BUFFER, b);
-    gl.bufferData(gl.ARRAY_BUFFER, donnees instanceof Float32Array ? donnees : new Float32Array(donnees), dynamique ? gl.DYNAMIC_DRAW : gl.STATIC_DRAW);
+    gl.bufferData(gl.ARRAY_BUFFER, donnees instanceof Float32Array ? donnees : new Float32Array(donnees), gl.STATIC_DRAW);
     gl.enableVertexAttribArray(lieu);
     gl.vertexAttribPointer(lieu, taille, gl.FLOAT, false, 0, 0);
     return b;
   };
-  const bP = attribut(0, g.p, 3), bN = attribut(1, g.n, 3);
+  attribut(0, g.p, 3);
+  attribut(1, g.n, 3);
   attribut(2, g.u, 2);
+  if (g.j && g.w) {
+    attribut(3, g.j, 4);
+    attribut(4, g.w, 4);
+  }
   const bi = gl.createBuffer();
   gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, bi);
   gl.bufferData(gl.ELEMENT_ARRAY_BUFFER, g.i instanceof Uint32Array ? g.i : new Uint32Array(g.i), gl.STATIC_DRAW);
   gl.bindVertexArray(null);
-  return { vao, n: g.i.length, bP, bN };
+  return { vao, n: g.i.length };
 }
 
 /** Le moteur d'une scène : son contexte WebGL 2, ses programmes, ses tampons et ses textures. */
@@ -399,8 +514,20 @@ function moteur3d(toile, redessiner) {
   const gl = toile.getContext('webgl2', { antialias: true, alpha: true, premultipliedAlpha: false });
   if (!gl) throw new Error('ce navigateur ne sait pas dessiner en 3d (WebGL 2) : la scène reste vide.');
   const formes = programme(gl, ${chaine('§SOMMETS§')}, ${chaine('§PIXELS§')});
+  const formesPeau = programme(gl, ${chaine('§SOMMETS_PEAU§')}, ${chaine('§PIXELS§')});
   const ciel = programme(gl, ${chaine('§CIEL_SOMMETS§')}, ${chaine('§CIEL_PIXELS§')});
   const ombre = programme(gl, ${chaine('§OMBRE_SOMMETS§')}, ${chaine('§OMBRE_PIXELS§')});
+  const ombrePeau = programme(gl, ${chaine('§OMBRE_SOMMETS_PEAU§')}, ${chaine('§OMBRE_PIXELS§')});
+  // UBO d'os : 128 × mat4 (8 192 octets = 8 Ko ≤ 16 Ko garantis en OpenGL ES 3.0 / WebGL 2).
+  const uboOs = gl.createBuffer();
+  gl.bindBuffer(gl.UNIFORM_BUFFER, uboOs);
+  gl.bufferData(gl.UNIFORM_BUFFER, ${OS_MAX} * 64, gl.DYNAMIC_DRAW);
+  gl.bindBufferBase(gl.UNIFORM_BUFFER, 0, uboOs);
+  for (const progPeau of [formesPeau.p, ombrePeau.p]) {
+    const idxBloc = gl.getUniformBlockIndex(progPeau, 'OsHumalis');
+    if (idxBloc !== gl.INVALID_INDEX) gl.uniformBlockBinding(progPeau, idxBloc, 0);
+  }
+  const tamponOs = new Float32Array(${OS_MAX} * 16);
   const geometries = { cube: tamponDe(gl, geometrieCube()), sphere: tamponDe(gl, geometrieSphere()), plan: tamponDe(gl, geometriePlan()) };
   const blanc = gl.createTexture();
   gl.bindTexture(gl.TEXTURE_2D, blanc);
@@ -481,7 +608,7 @@ function moteur3d(toile, redessiner) {
     return t.tex ?? blanc;
   };
   const tampons = new Map();
-  return { gl, formes, ciel, ombre, geometries, blanc, ombreVide, cubeVide, preparerOmbres, chargerCubeCiel, texture, tampons };
+  return { gl, formes, formesPeau, ciel, ombre, ombrePeau, uboOs, tamponOs, geometries, blanc, ombreVide, cubeVide, preparerOmbres, chargerCubeCiel, texture, tampons };
 }
 
 // ─── La caméra, les lumières, et ce que la scène dessine ───
@@ -579,6 +706,30 @@ function dessiner(m, etat, options, liste, toile) {
         : [0.15, 0.15, 0.15];
 
   const temps = etat.pas / 60;
+  // Évaluation des poses d'animation une seule fois par image (partagée entre ombres et couleur).
+  const dtAnim = etat.dernierPasAnim === undefined ? 0 : Math.max(0, (etat.pas - etat.dernierPasAnim) / 60);
+  etat.dernierPasAnim = etat.pas;
+  etat.anims ??= new Map();
+  const posesParForme = new Map();
+  const rangsModeles = new Map();
+  for (const f of liste) {
+    if ((f.g === 'mod' || f.g === 'veh') && f.m) {
+      const modele = modeleDe(f.m, options.redessiner);
+      if (!modele) continue;
+      const rang = rangsModeles.get(f.m) ?? 0;
+      rangsModeles.set(f.m, rang + 1);
+      const cleAnim = f.m + '#' + rang;
+      let etatAnim = etat.anims.get(cleAnim);
+      if (!etatAnim) { etatAnim = {}; etat.anims.set(cleAnim, etatAnim); }
+      posesParForme.set(f, { modele, mondes: evaluerModele(modele, f, dtAnim, etatAnim) });
+    }
+  }
+  const envoyerOs = (modele, indicePeau, mondes) => {
+    matricesOs(modele, indicePeau, mondes, m.tamponOs);
+    gl.bindBuffer(gl.UNIFORM_BUFFER, m.uboOs);
+    gl.bufferSubData(gl.UNIFORM_BUFFER, 0, m.tamponOs);
+  };
+
   // Passe profondeur des ombres (3 cascades) : exécutée uniquement si le soleil demande « ombres ».
   let cascades = null;
   if (soleil?.om) {
@@ -591,40 +742,49 @@ function dessiner(m, etat, options, liste, toile) {
     gl.disable(gl.CULL_FACE);
     gl.enable(gl.POLYGON_OFFSET_FILL);
     gl.polygonOffset(2.0, 4.0);
-    gl.useProgram(m.ombre.p);
-    const uo = m.ombre.u;
     for (let k = 0; k < ${CASCADES_OMBRES}; k++) {
       gl.framebufferTextureLayer(gl.FRAMEBUFFER, gl.DEPTH_ATTACHMENT, omb.tex, 0, k);
       gl.clear(gl.DEPTH_BUFFER_BIT);
-      gl.uniformMatrix4fv(uo.uLumiereVP, false, cascades.matrices[k]);
+      let progOmbre = null;
+      const utiliserOmbre = (prog) => {
+        if (progOmbre === prog) return prog.u;
+        progOmbre = prog;
+        gl.useProgram(prog.p);
+        gl.uniformMatrix4fv(prog.u.uLumiereVP, false, cascades.matrices[k]);
+        return prog.u;
+      };
       for (const f of liste) {
         if (f.so) continue;
         const position = [nombre(f.x), nombre(f.y), nombre(f.z)];
         const rotation = (f.ph === 'mobile' && etat.monde?.orientation(f)) || quaternionDe(nombre(f.rx), nombre(f.ry), nombre(f.rz));
         const e = nombre(f.e, 1);
         if (f.g === 'cube' || f.g === 'sphere' || f.g === 'plan') {
+          const uo = utiliserOmbre(m.ombre);
           const taille = f.g === 'sphere' ? [2 * nombre(f.r, 1), 2 * nombre(f.r, 1), 2 * nombre(f.r, 1)] : [nombre(f.l, 1), f.g === 'plan' ? 1 : nombre(f.h, 1), nombre(f.p, 1)];
           gl.uniformMatrix4fv(uo.uModele, false, depuisTRS(position, rotation, taille.map((t) => t * e)));
           const g = m.geometries[f.g];
           gl.bindVertexArray(g.vao);
           gl.drawElements(gl.TRIANGLES, g.n, gl.UNSIGNED_INT, 0);
         } else if ((f.g === 'mod' || f.g === 'veh') && f.m) {
-          const modele = modeleDe(f.m, options.redessiner);
-          if (!modele) continue;
+          const info = posesParForme.get(f);
+          if (!info) continue;
+          const { modele, mondes } = info;
           const racine = depuisTRS(position, rotation, [e, e, e]);
-          const mondes = posesDe(modele, f.a === undefined ? undefined : String(f.a), temps);
           modele.noeuds.forEach((noeud, i) => {
             if (noeud.maillage === undefined) return;
             modele.primitives[noeud.maillage].forEach((p, kk) => {
-              const cle = f.m + '#' + noeud.maillage + '#' + kk + (noeud.peau !== undefined ? '#' + i : '');
+              const estPeau = noeud.peau !== undefined && p.J && p.W;
+              const cle = f.m + '#' + noeud.maillage + '#' + kk + (estPeau ? '#peau' : '');
               let t = m.tampons.get(cle);
-              if (!t) { t = tamponDe(gl, { p: p.P, n: p.N, u: p.U, i: p.I }, noeud.peau !== undefined); m.tampons.set(cle, t); }
-              if (noeud.peau !== undefined && p.J) {
-                const s = peau(modele, p, noeud.peau, mondes);
-                gl.bindBuffer(gl.ARRAY_BUFFER, t.bP); gl.bufferSubData(gl.ARRAY_BUFFER, 0, s.P);
-                gl.bindBuffer(gl.ARRAY_BUFFER, t.bN); gl.bufferSubData(gl.ARRAY_BUFFER, 0, s.N);
+              if (!t) { t = tamponDe(gl, estPeau ? { p: p.P, n: p.N, u: p.U, i: p.I, j: p.J, w: p.W } : { p: p.P, n: p.N, u: p.U, i: p.I }); m.tampons.set(cle, t); }
+              if (estPeau) {
+                const uo = utiliserOmbre(m.ombrePeau);
+                envoyerOs(modele, noeud.peau, mondes);
                 gl.uniformMatrix4fv(uo.uModele, false, racine);
-              } else gl.uniformMatrix4fv(uo.uModele, false, multiplier(racine, mondes[i]));
+              } else {
+                const uo = utiliserOmbre(m.ombre);
+                gl.uniformMatrix4fv(uo.uModele, false, multiplier(racine, mondes[i]));
+              }
               gl.bindVertexArray(t.vao);
               gl.drawElements(gl.TRIANGLES, t.n, gl.UNSIGNED_INT, 0);
             });
@@ -663,54 +823,64 @@ function dessiner(m, etat, options, liste, toile) {
   // Les deux faces sont dessinées (la normale se retourne derrière) : un modèle mal orienté reste entier.
   gl.enable(gl.DEPTH_TEST);
   gl.disable(gl.CULL_FACE);
-  const u = m.formes.u;
-  gl.useProgram(m.formes.p);
-  gl.uniformMatrix4fv(u.uVueProjection, false, etat.vueProjection);
-  gl.uniform3fv(u.uCamera, camera.oeil);
-  gl.uniform3fv(u.uSoleilDirection, dirSoleil);
-  gl.uniform3fv(u.uSoleil, couleurSoleil.map((v) => v * forceSoleil));
-  gl.uniform3fv(u.uAmbiante, couleurAmbiante);
-  gl.uniform1i(u.uNombreLumieres, lumieres.length);
-  if (lumieres.length) {
-    gl.uniform4fv(u.uLumieres, lumieres.flatMap((l) => [nombre(l.x), nombre(l.y), nombre(l.z), Math.max(0.01, nombre(l.p, 10))]));
-    gl.uniform3fv(u.uCouleursLumieres, lumieres.flatMap((l) => lineaire(l.c, [1, 1, 1]).map((v) => v * Math.max(0, nombre(l.i, 10)))));
-  }
-  // Ombres en cascades (unité 1).
+  // Textures globales (ombres unité 1, reflets unité 2).
   gl.activeTexture(gl.TEXTURE1);
   gl.bindTexture(gl.TEXTURE_2D_ARRAY, cascades ? m.preparerOmbres().tex : m.ombreVide);
-  gl.uniform1i(u.uOmbres, 1);
-  gl.uniform1i(u.uOmbresActives, cascades ? 1 : 0);
-  if (cascades) {
-    gl.uniformMatrix4fv(u.uMatricesOmbres, false, new Float32Array(cascades.matrices.flat()));
-    gl.uniform4fv(u.uCoupesOmbres, cascades.coupes);
-  } else {
-    gl.uniform4fv(u.uCoupesOmbres, [0, 0, 0, 0]);
-  }
-  // Reflets environnementaux (unité 2).
   gl.activeTexture(gl.TEXTURE2);
   gl.bindTexture(gl.TEXTURE_CUBE_MAP, pano ? pano.reflets : m.cubeVide);
-  gl.uniform1i(u.uReflets, 2);
-  gl.uniform1i(u.uModeEnv, pano ? 2 : cielPhysique ? 1 : 0);
-  gl.uniform3fv(u.uSoleilCiel, cielPhysique ? cielPhysique.versSoleil : [-dirSoleil[0], -dirSoleil[1], -dirSoleil[2]]);
-  gl.uniform1f(u.uNuagesCiel, cielForme ? clamp(nombre(cielForme.nu, 0), 0, 1) : 0);
-  // Brouillard : sans couleur écrite, prend l'horizon du ciel.
-  const horizonDefaut = pano ? pano.horizon : cielPhysique ? cielPhysique.horizon : options.ciel ? ${JSON.stringify(CIEL.bas)}.map((v) => Math.pow(v, 2.2)) : [0.7, 0.78, 0.85];
-  if (brouillard) {
-    gl.uniform2f(u.uBrouillard, Math.max(0, nombre(brouillard.db, 40)), Math.max(0, nombre(brouillard.fn, 220)));
-    gl.uniform3fv(u.uBrouillardCouleur, brouillard.c ? lineaire(brouillard.c, horizonDefaut) : horizonDefaut);
-  } else {
-    gl.uniform2f(u.uBrouillard, 0, 0);
-    gl.uniform3fv(u.uBrouillardCouleur, horizonDefaut);
-  }
   gl.activeTexture(gl.TEXTURE0);
-  gl.uniform1i(u.uTexture, 0);
-  const materiau = (couleur, metal, rugosite, tex) => {
+  const horizonDefaut = pano ? pano.horizon : cielPhysique ? cielPhysique.horizon : options.ciel ? ${JSON.stringify(CIEL.bas)}.map((v) => Math.pow(v, 2.2)) : [0.7, 0.78, 0.85];
+  const lumPosPlat = lumieres.length ? lumieres.flatMap((l) => [nombre(l.x), nombre(l.y), nombre(l.z), Math.max(0.01, nombre(l.p, 10))]) : null;
+  const lumColPlat = lumieres.length ? lumieres.flatMap((l) => lineaire(l.c, [1, 1, 1]).map((v) => v * Math.max(0, nombre(l.i, 10)))) : null;
+  const matricesOmbresPlat = cascades ? new Float32Array(cascades.matrices.flat()) : null;
+  const soleilCielVec = cielPhysique ? cielPhysique.versSoleil : [-dirSoleil[0], -dirSoleil[1], -dirSoleil[2]];
+  const nuagesVal = cielForme ? clamp(nombre(cielForme.nu, 0), 0, 1) : 0;
+  const brouillardCouleur = brouillard && brouillard.c ? lineaire(brouillard.c, horizonDefaut) : horizonDefaut;
+  const brouillardBornes = brouillard ? [Math.max(0, nombre(brouillard.db, 40)), Math.max(0, nombre(brouillard.fn, 220))] : [0, 0];
+  const prets = new Set();
+  let progActif = null;
+  const utiliserFormes = (prog) => {
+    if (progActif === prog) return prog.u;
+    progActif = prog;
+    gl.useProgram(prog.p);
+    const u = prog.u;
+    if (!prets.has(prog)) {
+      prets.add(prog);
+      gl.uniformMatrix4fv(u.uVueProjection, false, etat.vueProjection);
+      gl.uniform3fv(u.uCamera, camera.oeil);
+      gl.uniform3fv(u.uSoleilDirection, dirSoleil);
+      gl.uniform3fv(u.uSoleil, couleurSoleil.map((v) => v * forceSoleil));
+      gl.uniform3fv(u.uAmbiante, couleurAmbiante);
+      gl.uniform1i(u.uNombreLumieres, lumieres.length);
+      if (lumPosPlat && lumColPlat) {
+        gl.uniform4fv(u.uLumieres, lumPosPlat);
+        gl.uniform3fv(u.uCouleursLumieres, lumColPlat);
+      }
+      gl.uniform1i(u.uOmbres, 1);
+      gl.uniform1i(u.uOmbresActives, cascades ? 1 : 0);
+      if (matricesOmbresPlat) {
+        gl.uniformMatrix4fv(u.uMatricesOmbres, false, matricesOmbresPlat);
+        gl.uniform4fv(u.uCoupesOmbres, cascades.coupes);
+      } else {
+        gl.uniform4fv(u.uCoupesOmbres, [0, 0, 0, 0]);
+      }
+      gl.uniform1i(u.uReflets, 2);
+      gl.uniform1i(u.uModeEnv, pano ? 2 : cielPhysique ? 1 : 0);
+      gl.uniform3fv(u.uSoleilCiel, soleilCielVec);
+      gl.uniform1f(u.uNuagesCiel, nuagesVal);
+      gl.uniform2f(u.uBrouillard, brouillardBornes[0], brouillardBornes[1]);
+      gl.uniform3fv(u.uBrouillardCouleur, brouillardCouleur);
+      gl.uniform1i(u.uTexture, 0);
+    }
+    return u;
+  };
+  const materiau = (u, couleur, metal, rugosite, tex) => {
     gl.uniform4fv(u.uCouleur, [...couleur, 1]);
     gl.uniform1f(u.uMetal, Math.max(0, Math.min(1, metal)));
     gl.uniform1f(u.uRugosite, Math.max(0, Math.min(1, rugosite)));
     gl.bindTexture(gl.TEXTURE_2D, tex ?? m.blanc);
   };
-  const placer = (modele) => {
+  const placer = (u, modele) => {
     gl.uniformMatrix4fv(u.uModele, false, modele);
     gl.uniformMatrix3fv(u.uNormales, false, normalesDe(modele));
   };
@@ -719,37 +889,42 @@ function dessiner(m, etat, options, liste, toile) {
     // Un corps qui bouge (niveau 4) se dessine tourné comme lui.
     const rotation = (f.ph === 'mobile' && etat.monde?.orientation(f)) || quaternionDe(nombre(f.rx), nombre(f.ry), nombre(f.rz));
     const e = nombre(f.e, 1);
-    gl.uniform1f(u.uRecoitOmbre, f.so ? 0 : 1);
+    const recoitOmbre = f.so ? 0 : 1;
     if (f.g === 'cube' || f.g === 'sphere' || f.g === 'plan') {
+      const u = utiliserFormes(m.formes);
+      gl.uniform1f(u.uRecoitOmbre, recoitOmbre);
       const taille = f.g === 'sphere' ? [2 * nombre(f.r, 1), 2 * nombre(f.r, 1), 2 * nombre(f.r, 1)] : [nombre(f.l, 1), f.g === 'plan' ? 1 : nombre(f.h, 1), nombre(f.p, 1)];
-      placer(depuisTRS(position, rotation, taille.map((t) => t * e)));
+      placer(u, depuisTRS(position, rotation, taille.map((t) => t * e)));
       const mat = f.mat ? etat.materiaux?.[f.mat] : undefined;
       const couleur = lineaire(mat ? mat.c : f.c, [0.8, 0.8, 0.8]);
-      materiau(couleur, nombre(mat?.m, 0), nombre(mat?.r, 0.5), mat?.t ? m.texture(mat.t, mat.t) : undefined);
+      materiau(u, couleur, nombre(mat?.m, 0), nombre(mat?.r, 0.5), mat?.t ? m.texture(mat.t, mat.t) : undefined);
       const g = m.geometries[f.g];
       gl.bindVertexArray(g.vao);
       gl.drawElements(gl.TRIANGLES, g.n, gl.UNSIGNED_INT, 0);
     } else if ((f.g === 'mod' || f.g === 'veh') && f.m) {
-      const modele = modeleDe(f.m, options.redessiner);
-      if (!modele) continue;
+      const info = posesParForme.get(f);
+      if (!info) continue;
+      const { modele, mondes } = info;
       const racine = depuisTRS(position, rotation, [e, e, e]);
-      const mondes = posesDe(modele, f.a === undefined ? undefined : String(f.a), temps);
       modele.noeuds.forEach((noeud, i) => {
         if (noeud.maillage === undefined) return;
         modele.primitives[noeud.maillage].forEach((p, k) => {
-          const cle = f.m + '#' + noeud.maillage + '#' + k + (noeud.peau !== undefined ? '#' + i : '');
+          const estPeau = noeud.peau !== undefined && p.J && p.W;
+          const cle = f.m + '#' + noeud.maillage + '#' + k + (estPeau ? '#peau' : '');
           let t = m.tampons.get(cle);
-          if (!t) { t = tamponDe(gl, { p: p.P, n: p.N, u: p.U, i: p.I }, noeud.peau !== undefined); m.tampons.set(cle, t); }
-          if (noeud.peau !== undefined && p.J) {
-            // Une peau : les sommets sont déjà dans le repère du modèle ; seule la racine les place.
-            const s = peau(modele, p, noeud.peau, mondes);
-            gl.bindBuffer(gl.ARRAY_BUFFER, t.bP); gl.bufferSubData(gl.ARRAY_BUFFER, 0, s.P);
-            gl.bindBuffer(gl.ARRAY_BUFFER, t.bN); gl.bufferSubData(gl.ARRAY_BUFFER, 0, s.N);
-            placer(racine);
-          } else placer(multiplier(racine, mondes[i]));
+          if (!t) { t = tamponDe(gl, estPeau ? { p: p.P, n: p.N, u: p.U, i: p.I, j: p.J, w: p.W } : { p: p.P, n: p.N, u: p.U, i: p.I }); m.tampons.set(cle, t); }
+          const u = utiliserFormes(estPeau ? m.formesPeau : m.formes);
+          gl.uniform1f(u.uRecoitOmbre, recoitOmbre);
+          if (estPeau) {
+            // Peau GPU : les sommets statiques sont déformés sur la carte graphique par l'UBO d'os.
+            envoyerOs(modele, noeud.peau, mondes);
+            placer(u, racine);
+          } else {
+            placer(u, multiplier(racine, mondes[i]));
+          }
           const mat = modele.materiaux[p.materiau];
           const c = mat ? mat.couleur : [0.8, 0.8, 0.8, 1];
-          materiau([c[0], c[1], c[2]], mat ? mat.metal : 0, mat ? mat.rugosite : 0.5, mat && mat.texture !== undefined ? m.texture(f.m + '#image' + mat.texture, modele.blobs[mat.texture]) : undefined);
+          materiau(u, [c[0], c[1], c[2]], mat ? mat.metal : 0, mat ? mat.rugosite : 0.5, mat && mat.texture !== undefined ? m.texture(f.m + '#image' + mat.texture, modele.blobs[mat.texture]) : undefined);
           gl.bindVertexArray(t.vao);
           gl.drawElements(gl.TRIANGLES, t.n, gl.UNSIGNED_INT, 0);
         });
@@ -900,12 +1075,14 @@ export function scene3dHumalis(toile, options) {
   });
 }
 `
-  .replace(JSON.stringify('§SOMMETS§'), JSON.stringify(GLSL_SOMMETS))
-  .replace(JSON.stringify('§PIXELS§'), JSON.stringify(GLSL_PIXELS))
-  .replace(JSON.stringify('§CIEL_SOMMETS§'), JSON.stringify(GLSL_CIEL_SOMMETS))
-  .replace(JSON.stringify('§CIEL_PIXELS§'), JSON.stringify(GLSL_CIEL_PIXELS))
-  .replace(JSON.stringify('§OMBRE_SOMMETS§'), JSON.stringify(GLSL_OMBRE_SOMMETS))
-  .replace(JSON.stringify('§OMBRE_PIXELS§'), JSON.stringify(GLSL_OMBRE_PIXELS));
+  .replaceAll(JSON.stringify('§SOMMETS§'), JSON.stringify(GLSL_SOMMETS))
+  .replaceAll(JSON.stringify('§SOMMETS_PEAU§'), JSON.stringify(GLSL_SOMMETS_PEAU))
+  .replaceAll(JSON.stringify('§PIXELS§'), JSON.stringify(GLSL_PIXELS))
+  .replaceAll(JSON.stringify('§CIEL_SOMMETS§'), JSON.stringify(GLSL_CIEL_SOMMETS))
+  .replaceAll(JSON.stringify('§CIEL_PIXELS§'), JSON.stringify(GLSL_CIEL_PIXELS))
+  .replaceAll(JSON.stringify('§OMBRE_SOMMETS§'), JSON.stringify(GLSL_OMBRE_SOMMETS))
+  .replaceAll(JSON.stringify('§OMBRE_SOMMETS_PEAU§'), JSON.stringify(GLSL_OMBRE_SOMMETS_PEAU))
+  .replaceAll(JSON.stringify('§OMBRE_PIXELS§'), JSON.stringify(GLSL_OMBRE_PIXELS));
 
 // ─── Les formes 3d en JavaScript ───
 
@@ -961,6 +1138,13 @@ export function forme3dJs(f: FormeRI, t: TraduireJs, racine: '/' | '' = '/'): st
     ['ci', f.genre === 'ciel' && f.fichier !== undefined ? chaine(`${racine}ciels/${nomDeLaCopie(f.fichier)}.hciel`) : undefined],
     ['db', x(f.debut)],
     ['fn', x(f.fin)],
+    // Niveau 5B : squelettes GPU et animations mélangées (phrase 49).
+    ['fd', x(f.fonduAnimation)],
+    ['m1', x(f.melangeAnimation?.premiere)],
+    ['m2', x(f.melangeAnimation?.seconde)],
+    ['mf', x(f.melangeAnimation?.facteur)],
+    ['sb', f.sansBoucle ? 'true' : undefined],
+    ['va', x(f.vitesseAnimation)],
   ];
   return `{ ${champs.filter(([, v]) => v !== undefined).map(([k, v]) => `${k}: ${v}`).join(', ')} }`;
 }

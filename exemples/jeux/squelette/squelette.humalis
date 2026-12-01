@@ -1,0 +1,42 @@
+# Squelettes sur la carte graphique et animations mélangées (étape 5B des jeux, phrase 49) :
+# - déformation des sommets par les os sur la carte graphique (jusqu'à 128 os par peau) ;
+# - fondu doux au changement d'animation (« en fondu de 0,25 seconde ») ;
+# - mélange continu entre deux animations (« melange de "marcher" et "courir" par facteur ») ;
+# - lecture unique et allure réglable (« sans boucle et vitesse 1,2 »).
+#   humalis compile exemples/jeux/squelette/squelette.humalis --cible web --sortie squelette
+
+page "squelette" :
+    materiau "sol" avec couleur "#8e969f" et metal 0 et rugosite 0,85
+
+    variable allure = "repos"
+    variable facteur = 0
+    variable chrono = 0
+
+    titre "Squelettes sur la carte graphique"
+    texte "Allure : {allure} · Mélange marche/course : {arrondi de (facteur * 100)} %"
+    bouton "Basculer allure"
+
+    scene 3d "squelette" de 800 par 500 avec description "Trois voyageurs animés sur la carte graphique : fondu, mélange marche-course, et salut sans boucle" :
+        camera a 0, 2,2, 6,5 regardant 0, 1,1, 0 avec champ de vision 50 degres
+        ciel avec heure 15 et nuages 0,25
+        lumiere du soleil venant de 1, -2, -1 avec intensite 3 et ombres sur 30 metres
+        plan a 0, 0, 0 de 30 par 30 avec materiau "sol"
+
+        modele "voyageur.glb" a -2,2, 0, 0 avec animation allure en fondu de 0,25 seconde
+        modele "voyageur.glb" a 0, 0, 0 avec melange de "marcher" et "courir" par facteur
+        modele "voyageur.glb" a 2,2, 0, 0 avec animation "saluer" sans boucle et vitesse 1,2
+
+    quand l'utilisateur clique sur "Basculer allure" :
+        si allure est egal a "repos" :
+            changer allure par "marcher"
+        sinon :
+            changer allure par "repos"
+
+    a chaque image :
+        changer chrono par chrono + ecart
+        si chrono est inferieur a 2 :
+            changer facteur par chrono / 2
+        sinon :
+            changer facteur par 1
+            si chrono est superieur a 4 :
+                changer chrono par 0

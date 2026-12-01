@@ -140,6 +140,15 @@ export interface FormeScene {
   /** « brouillard entre 40 et 220 metres avec couleur "#c9d9e8" » : distances en mètres. */
   debut?: Expression;
   fin?: Expression;
+  // ─── Niveau 5B : squelettes sur la carte graphique et animations mélangées (phrase 49) ───
+  /** « en fondu de 0,25 seconde » : durée de transition en secondes quand l'animation change. */
+  fonduAnimation?: Expression;
+  /** « melange de "marcher" et "courir" par facteur » : deux animations et leur facteur de mélange (0 à 1). */
+  melangeAnimation?: { premiere: Expression; seconde: Expression; facteur: Expression };
+  /** « sans boucle » : joue l'animation une fois et s'arrête sur sa dernière pose. */
+  sansBoucle?: true;
+  /** « et vitesse 1,2 » : allure de lecture de l'animation (> 0, défaut : 1). */
+  vitesseAnimation?: Expression;
   ligne: number;
 }
 

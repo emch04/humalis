@@ -1962,6 +1962,12 @@ export class GenerateurPage implements HotePage {
       ['cielImage', f.genre === 'ciel' && f.fichier !== undefined ? chaineSwift(this.app.ressource(`${nomDeLaCopie(f.fichier)}.hciel`)) : undefined],
       ['debut', n(f.debut)],
       ['fin', n(f.fin)],
+      ['fondu', n(f.fonduAnimation)],
+      ['melange1', f.melangeAnimation ? this.valeurs.enTexte(f.melangeAnimation.premiere) : undefined],
+      ['melange2', f.melangeAnimation ? this.valeurs.enTexte(f.melangeAnimation.seconde) : undefined],
+      ['melangeFacteur', f.melangeAnimation ? n(f.melangeAnimation.facteur) : undefined],
+      ['sansBoucle', f.sansBoucle ? 'true' : undefined],
+      ['vitesseAnim', n(f.vitesseAnimation)],
     ];
     return `Forme3dJeu(${champs.filter(([, v]) => v !== undefined).map(([k, v]) => `${k}: ${v}`).join(', ')})`;
   }

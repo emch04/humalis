@@ -307,8 +307,8 @@ export const ENTREES_JEUX: EntreeVocabulaire[] = [
   }),
   mot({
     mot: 'modele', accentue: 'modèle', categorie: 'element', concept: 'jeuTroisD.modele', contextes: ['tournure'],
-    cibles: jeu('un modèle glTF converti à la compilation (.hmod)'),
-    description: '« modele "voiture.glb" a x, y, z avec rotation 0, 90, 0 degres et echelle 2 et animation "rouler" » : un modèle glTF 2.0 (Blender, …), lu à la compilation, avec ses matériaux, ses squelettes et ses animations.',
+    cibles: jeu('un modèle glTF converti à la compilation (.hmod), squelettes déformés sur la carte graphique (≤ 128 os)'),
+    description: '« modele "voyageur.glb" a x, y, z avec rotation 0, 90, 0 degres et echelle 2 et animation "marcher" en fondu de 0,25 seconde » (ou « sans boucle et vitesse 1,2 », ou « avec melange de "marcher" et "courir" par facteur ») : un modèle glTF 2.0 (Blender, …), lu à la compilation, avec ses matériaux, ses squelettes sur carte graphique et ses animations.',
     exemple: GARAGE('        modele "voiture.glb" a voiture.x, voiture.y, voiture.z\n'),
   }),
   mot({
@@ -463,5 +463,17 @@ export const ENTREES_JEUX: EntreeVocabulaire[] = [
     cibles: jeu('brouillard linéaire dans les nuanceurs, teinté sur l’horizon sans couleur'),
     description: '« brouillard entre 40 et 220 metres » ou « brouillard entre 30 et 180 metres avec couleur "#c9d9e8" » : efface progressivement les objets lointains entre les deux distances (en mètres). Sans couleur, reprend l’horizon du ciel.',
     exemple: GARAGE('        brouillard entre 30 et 180 metres avec couleur "#c9d9e8"\n' + CUBE3D),
+  }),
+  mot({
+    mot: 'fondu', categorie: 'option', concept: 'jeuTroisD.fondu', contextes: ['tournure'],
+    cibles: jeu('transition douce (slerp sur les os) lors d’un changement d’animation d’un modèle 3d'),
+    description: '« modele "voyageur.glb" a … avec animation allure en fondu de 0,25 seconde » : glisse doucement de l’ancienne pose vers la nouvelle pendant la durée indiquée (en secondes ou millisecondes) quand l’animation change.',
+    exemple: GARAGE('        modele "voyageur.glb" a voiture.x, voiture.y, voiture.z avec animation allure en fondu de 0,25 seconde\n', '', '    variable allure = "marcher"\n'),
+  }),
+  mot({
+    mot: 'melange', accentue: 'mélange', categorie: 'option', concept: 'jeuTroisD.melange', contextes: ['tournure'],
+    cibles: jeu('mélange continu de deux animations (quaternions slerp + déformation sur la carte graphique)'),
+    description: '« modele "voyageur.glb" a … avec melange de "marcher" et "courir" par facteur » : mélange en continu deux animations selon un facteur entre 0 (première) et 1 (seconde). Peut aussi se combiner avec « sans boucle » et « vitesse ».',
+    exemple: GARAGE('        modele "voyageur.glb" a voiture.x, voiture.y, voiture.z avec melange de "marcher" et "courir" par facteur\n', '', '    variable facteur = 0,5\n'),
   }),
 ];
