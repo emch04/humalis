@@ -6909,7 +6909,7 @@ programme :
 
 - `journal "…"` writes an information event; `avertissement` (warning), `erreur` (error) and `detail` come right after the word. Values come after `avec`, each with its name, as with `noter`.
 - Each line carries the time, the level, the message, the values and the Humalis line: `2026-12-01T22:14:03.120Z AVERTISSEMENT Stock bas ; stock = 3 ; jeton_api = «masqué» [caisse.humalis:7]`.
-- A name that means a password, a token, a key or a secret (`mot_de_passe`, `jeton_api`, `cle`…) never shows its value: it is written `«masqué»`, even inside a record field.
+- A name that means a password, a token, a key or a secret (`mot_de_passe`, `jeton_api`, `cle`…) never shows its value: it is written `«masqué»`; in a program, a server or a site, even inside a record field (native apps and the C target check the name of the value written after `avec`).
 - Program and server: information and detail go to standard output, warning and error to the error output.
 
 The threshold and the format are set in the `programme :` block, or right under `serveur … :`:

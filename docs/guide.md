@@ -6929,7 +6929,7 @@ programme :
 
 - `journal "…"` écrit une information ; `avertissement`, `erreur` et `detail` se disent juste après le mot. Les valeurs viennent après `avec`, chacune avec son nom, comme pour `noter`.
 - Chaque ligne porte l’heure, le niveau, le message, les valeurs et la ligne Humalis : `2026-12-01T22:14:03.120Z AVERTISSEMENT Stock bas ; stock = 3 ; jeton_api = «masqué» [caisse.humalis:7]`.
-- Un nom qui désigne un mot de passe, un jeton, une clé ou un secret (`mot_de_passe`, `jeton_api`, `cle`…) ne montre jamais sa valeur : elle s’écrit `«masqué»`, même dans le champ d’une fiche.
+- Un nom qui désigne un mot de passe, un jeton, une clé ou un secret (`mot_de_passe`, `jeton_api`, `cle`…) ne montre jamais sa valeur : elle s’écrit `«masqué»` ; dans un programme, un serveur ou un site, même dans le champ d’une fiche (les applications natives et la cible C vérifient le nom de la valeur écrite après `avec`).
 - Programme et serveur : information et détail sur la sortie standard, avertissement et erreur sur la sortie d’erreur.
 
 Le seuil et le format se règlent dans le bloc `programme :`, ou juste sous `serveur … :` :
