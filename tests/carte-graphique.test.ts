@@ -155,4 +155,35 @@ describe('carte graphique — les langues des cartes', () => {
     k(Float32Array.of(1, 4, 4, 4, 4, 0.5), [xs, sortie, vxs]);
     expect(Array.from(sortie)).toEqual([6, 12, 18, 100]);
   });
+
+  it('des noms accentués ou commençant par un souligné ne se confondent pas et ne produisent jamais « __ »', () => {
+    const source = programme(
+      'fonction _aide avec été (nombre) et ôté (nombre) rend nombre :',
+      '>variable a__b = été + ôté * 10',
+      '>rendre a__b',
+      'fonction calculer avec xs (liste de nombres) rend liste de nombres :',
+      '>variable sortie = liste de nombre de xs fois 0',
+      '>pour chaque _i de 1 a nombre de xs sur la carte graphique :',
+      '>>variable été = element _i de xs',
+      '>>variable ôté = été + 1',
+      '>>changer element _i de sortie par _aide(été, ôté)',
+      '>rendre sortie',
+      'programme :',
+      '>afficher "{joindre calculer([1, 2, 3]) avec ", "}"',
+    );
+    expect(tout(source)).toEqual([]);
+    const appNoms = compiler(source).application!;
+    const fn = appNoms.fonctions.find((f) => f.nom === 'calculer')!;
+    const b = fn.corps.find((a) => a.type === 'parallele') as ActionParalleleRI;
+    for (const d of ['wgsl', 'msl', 'glsl', 'js', 'kotlin', 'csharp', 'c'] as const) {
+      const code = ecrireNoyau(d, b.noyau, b.corps, b.variable, b.noyau.definitions ?? []).code;
+      expect(code, `double souligné interdit en ${d}`).not.toContain('__');
+    }
+    const { code, entree } = ecrireNoyau('js', b.noyau, b.corps, b.variable, b.noyau.definitions ?? [], 'k');
+    const k = new Function(`${code}; return ${entree};`)() as (p: Float32Array, bufs: Float32Array[]) => void;
+    const xs = Float32Array.of(1, 2, 3);
+    const sortie = new Float32Array(3);
+    k(Float32Array.of(1, 3, 3, 3), [xs, sortie]);
+    expect(Array.from(sortie)).toEqual([21, 32, 43]);
+  });
 });
