@@ -18,7 +18,7 @@ utiliser paquet "@humalis/calcul"
 | `pourcentage(partie, total)` | Pourcentage (`0` si `total` vaut `0`) |
 | `arrondir_au_pas(valeur, pas)` | Arrondit au multiple de `pas` le plus proche |
 | `mediane(valeurs)` | Médiane d'une liste de nombres non vide |
-| `percentile(valeurs, rang)` | Percentile (`0` à `100`) par interpolation linéaire |
+| `centile(valeurs, rang)` | Centile (`0` à `100`) par interpolation linéaire |
 | `variance(valeurs)` | Variance d'une liste de nombres non vide |
 | `ecart_type(valeurs)` | Écart-type d'une liste de nombres non vide |
 | `etendue(valeurs)` | Écart entre le maximum et le minimum |

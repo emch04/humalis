@@ -46,7 +46,7 @@ fonction mediane avec valeurs (liste de nombres) rend nombre :
         rendre element (milieu + 1) de triees
     rendre (element milieu de triees + element (milieu + 1) de triees) / 2
 
-fonction percentile avec valeurs (liste de nombres) et rang (nombre entre 0 et 100) rend nombre :
+fonction centile avec valeurs (liste de nombres) et rang (nombre entre 0 et 100) rend nombre :
     variable n = nombre de valeurs
     exige que n est superieur a 0
     variable triees = trier valeurs
@@ -109,8 +109,8 @@ test "bornes, interpolation et distances" :
 test "statistiques" :
     verifier que mediane([10, 2, 8]) vaut 8
     verifier que mediane([10, 2, 8, 4]) vaut 6
-    verifier que percentile([10, 20, 30, 40, 50], 50) vaut 30
-    verifier que percentile([10, 20, 30, 40, 50], 25) vaut 20
+    verifier que centile([10, 20, 30, 40, 50], 50) vaut 30
+    verifier que centile([10, 20, 30, 40, 50], 25) vaut 20
     verifier que variance([2, 4, 4, 4, 5, 5, 7, 9]) vaut 4
     verifier que ecart_type([2, 4, 4, 4, 5, 5, 7, 9]) vaut 2
     verifier que etendue([5, 12, 3, 19]) vaut 16

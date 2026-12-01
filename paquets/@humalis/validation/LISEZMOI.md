@@ -17,7 +17,7 @@ utiliser paquet "@humalis/validation"
 | `est_dans_intervalle(valeur, min, max)` | Vérifie qu'un nombre est compris entre `min` et `max` |
 | `nettoyer_espaces(valeur)` | Supprime les espaces en trop aux bords et entre les mots |
 | `tronquer(valeur, max)` | Coupe le texte avec `…` s'il dépasse `max` caractères |
-| `en_slug(valeur)` | Transforme un titre en identifiant d'adresse (`cafe-the-d-ete`) |
+| `en_nom_d_adresse(valeur)` | Transforme un titre en identifiant d'adresse (`cafe-the-d-ete`) |
 | `est_email(valeur)` | Vérifie le format d'une adresse e-mail |
 | `est_adresse_web(valeur)` | Vérifie une adresse `http://` ou `https://` |
 | `est_telephone(valeur)` | Vérifie un numéro de téléphone (8 à 15 chiffres, `+` en tête admis) |

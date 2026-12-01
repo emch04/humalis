@@ -27,7 +27,7 @@ interne fonction est_lettre_ascii avec c (texte) rend booleen :
         rendre vrai
     rendre faux
 
-interne fonction est_caractere_slug avec c (texte) rend booleen :
+interne fonction est_caractere_d_adresse avec c (texte) rend booleen :
     si est_minuscule(c) ou est_chiffre(c) :
         rendre vrai
     rendre faux
@@ -90,13 +90,13 @@ fonction tronquer avec valeur (texte) et max (nombre) rend texte :
     variable coupe = sans espaces de (caracteres 1 a (max - 1) de propre)
     rendre "{coupe}…"
 
-fonction en_slug avec valeur (texte) rend texte :
+fonction en_nom_d_adresse avec valeur (texte) rend texte :
     variable base = sans_accents_bas(sans espaces de valeur)
     variable resultat = ""
     variable precedent_tiret = vrai
     pour chaque i de 1 a longueur de base :
         variable c = caractere i de base
-        si est_caractere_slug(c) :
+        si est_caractere_d_adresse(c) :
             changer resultat par "{resultat}{c}"
             changer precedent_tiret par faux
         sinon :
@@ -223,7 +223,7 @@ test "validations de texte" :
     verifier que nettoyer_espaces("  Bonjour   le   monde  ") vaut "Bonjour le monde"
     verifier que tronquer("Bonjour tout le monde", 10) vaut "Bonjour t…"
     verifier que tronquer("Court", 10) vaut "Court"
-    verifier que en_slug("Café & Thé d'Été !") vaut "cafe-the-d-ete"
+    verifier que en_nom_d_adresse("Café & Thé d'Été !") vaut "cafe-the-d-ete"
 
 test "email, adresse web, téléphone et mot de passe" :
     verifier que est_email("camille@exemple.fr") vaut vrai
