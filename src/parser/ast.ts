@@ -138,6 +138,7 @@ export type TypeAnnote = (
   /** `bornes` : « nombre entre -90 et 90 », un contrat sur la valeur (bornes comprises). */
   | { genre: 'texte' | 'nombre' | 'booleen' | 'date' | 'dictionnaire' | 'fonction'; ligne: number; entier?: true; bornes?: { min: number; max: number } }
   | { genre: 'liste' | 'ensemble'; de: TypeAnnote; ligne: number }
+  | { genre: 'tuple'; elements: TypeAnnote[]; ligne: number }
   | { genre: 'nomme'; nom: string; ligne: number }
   /** Une sorte libre : « (liste de quelque chose) rend la meme chose », « autre chose » pour une deuxième. */
   | { genre: 'sorte'; nom: 'quelque chose' | 'autre chose'; ligne: number }
@@ -544,6 +545,7 @@ export type TypeChamp =
   | { genre: 'booleen' }
   | { genre: 'date' }
   | { genre: 'liste'; de: TypeChamp }
+  | { genre: 'fiche'; champs: { nom: string; type: TypeChamp }[]; tuple: true }
   /** Une autre donnée de la même source (« variants : liste de variante ») : un objet imbriqué. */
   | { genre: 'donnee'; nom: string }
   /**
@@ -833,7 +835,7 @@ export type InstructionServeur =
    */
   | { type: 'CalculServeur'; nom: string; operation: OperationCalcul | 'premier'; donnee: string; champ?: string; filtres: FiltreServeur[]; valeur?: Expression; ligne: number }
   /** « calcul statut = "termine" si m.status est "FINISHED" sinon "en_cours" » : une valeur locale, de toute forme. */
-  | { type: 'ValeurServeur'; nom: string; valeur: Expression; ligne: number }
+  | { type: 'ValeurServeur'; nom: string; valeur: Expression; ligne: number; tailleTuple?: number }
   | { type: 'ChangerChamp'; cible: string; champ: string; valeur: Expression; ligne: number }
   | { type: 'SupprimerFiche'; cible: string; ligne: number }
   | { type: 'Refuser'; message: Expression; ligne: number }
@@ -1506,6 +1508,8 @@ export interface DeclarationVariable {
   fichierDonnees?: string;
   /** « variable choses (liste de affichables) = […] » : le type écrit, vérifié comme celui d'un paramètre. */
   typeAnnote?: TypeAnnote;
+  /** Taille attendue pour la variable cachée d'une décomposition. */
+  tailleTuple?: number;
   ligne: number;
 }
 
@@ -2225,6 +2229,7 @@ export type OperationGeneralisteNom =
   | 'puissance' | 'valeurAbsolue' | 'arrondiInferieur' | 'arrondiSuperieur' | 'sinus' | 'cosinus' | 'pi' | 'hasardGraine'
   // Les dates : « annee de d », « mois de d », « jour du mois de d », « jour de la semaine de d ».
   | 'annee' | 'mois' | 'jourDuMois' | 'jourDeLaSemaine'
+  | 'heureLocale' | 'heureDansFuseau' | 'fuseauHoraire' | 'dateEtHeure'
   // Les ensembles : « ensemble vide », « ensemble de l », « union de a et b », « intersection de a et b », « difference de a et b ».
   | 'ensembleVide' | 'ensembleDe' | 'union' | 'intersection' | 'difference'
   // Le niveau 4 : « logarithme de x », « exponentielle de x », « tangente de x », « mediane de l », « ecart type de l »,
@@ -2293,6 +2298,7 @@ export interface Hasard {
 /** « fiche avec nom "Livre" et prix 12 » : une fiche (décision L3), lue par « livre.prix ». */
 export interface LitteralFiche {
   type: 'Fiche';
+  tuple?: true;
   champs: { nom: string; valeur: Expression; ligne: number }[];
   /** « point avec x 3 et y 4 » : une fiche du type déclaré « point », dont l'analyse vérifie chaque champ. */
   modele?: string;

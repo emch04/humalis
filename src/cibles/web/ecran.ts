@@ -1058,7 +1058,9 @@ class GenerateurEcran {
         // Déjà lue (page déjà vue, lien survolé) : la dernière réponse s'affiche tout de suite, puis la page relit le serveur.
         e.ligne(`const [${camel(etat.nom)}, ${setter(etat.nom)}] = useState${annotation}(() => lectureGardee(${this.lectures.get(etat.nom)!.code}, ${initiale}));`);
       } else {
-        e.ligne(`const [${camel(etat.nom)}, ${setter(etat.nom)}] = useState${annotation}(${initiale});`);
+        // Une fiche ou une valeur calculée par appel n'est évaluée qu'à l'initialisation de l'état.
+        const depart = ['appel', 'generaliste'].includes(etat.initiale.type) ? `() => ${initiale}` : initiale;
+        e.ligne(`const [${camel(etat.nom)}, ${setter(etat.nom)}] = useState${annotation}(${depart});`);
       }
     }
     for (const [id, variable] of this.contexte.champs) {

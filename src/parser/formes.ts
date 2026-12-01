@@ -10,7 +10,7 @@ import type { FluxTokens } from './fluxTokens.js';
 import type { DeclarationVariable, Formes, Instruction, JetonSource, TypeChamp } from './ast.js';
 import { analyserJeton } from './source.js';
 import { estJetonCapture } from './logique.js';
-import { analyserBloc, analyserExpression, analyserInstruction, analyserTypeChamp, chaqueLigne, estLeMot } from './parser.js';
+import { analyserBloc, analyserExpression, analyserInstruction, analyserDecomposition, estDecomposition, analyserTypeChamp, chaqueLigne, estLeMot } from './parser.js';
 import { FluxTokens as Flux } from './fluxTokens.js';
 import { analyser } from '../lexer/lexer.js';
 import { estMot } from './miseEnPage.js';
@@ -98,7 +98,8 @@ function corpsDeWidget(flux: FluxTokens): { corps: Instruction[]; actualiser?: {
       actualiser = { nombre, unite: lue };
       return;
     }
-    corps.push(analyserInstruction(flux));
+    if (estDecomposition(flux)) corps.push(...analyserDecomposition(flux));
+    else corps.push(analyserInstruction(flux));
   });
   return { corps, ...(actualiser ? { actualiser } : {}) };
 }

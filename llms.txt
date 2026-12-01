@@ -1551,6 +1551,21 @@ serveur "boutique" :
 - HUM-1045 Un champ lu sur une valeur de rôle : seules les fonctions du rôle « bavard » s'appellent
 - HUM-1046 Une valeur d'un type qui ne respecte pas le rôle : ne respecte pas le rôle « bavard »
 - HUM-1047 Une variable qui ne reçoit pas le type écrit : la valeur donnée est un texte
+- HUM-1048 Un fuseau inconnu : » est inconnu. Peut-être
+- HUM-1049 Un fuseau manquant : avec le fuseau après « a »
+- HUM-1050 Une date et une heure mal formées : attend une date au format AAAA-MM-JJ HH:MM
+- HUM-1051 Une décomposition de la mauvaise taille : la décomposition attend un tuple
+- HUM-1052 Une position invalide dans un tuple : la position dans un tuple doit être
+- HUM-1057 Une virgule manquante dans un tuple : une virgule après le premier élément du tuple
+- HUM-1058 Une parenthèse fermante manquante : une parenthèse fermante ) après les éléments du tuple
+- HUM-1059 Un signe égal manquant dans la décomposition : le signe = après les noms des variables
+- HUM-1060 Un fichier dans un tuple de donnée : une fiche contenant des fichiers n’existe pas encore
+- HUM-1061 Une fiche dont les champs diffèrent du type déclaré : doit être une fiche avec les champs attendus
+- HUM-1048 Un fuseau calculé inconnu : » est inconnu.
+- HUM-1053 Un instant invalide : « heure de » attend un instant
+- HUM-1054 Une heure locale inexistante : n’existe pas dans le fuseau
+- HUM-1055 Des fuseaux horaires sans POSIX : les fuseaux horaires demandent un système POSIX
+- HUM-1056 Un fuseau local impossible à rétablir : impossible de rétablir le fuseau horaire de l’appareil
 - HUM-0735 Écrire le bloc optimiste : en supposant que ça marche
 - HUM-0736 Fermer la phrase du bloc optimiste : deux-points après
 - HUM-0737 Placer le bloc dans un événement : ne sert que dans un événement

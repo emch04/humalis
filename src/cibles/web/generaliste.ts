@@ -36,6 +36,10 @@ const OUTILS = {
   mois: 'moisHumalis',
   jourDuMois: 'jourDuMoisHumalis',
   jourDeLaSemaine: 'jourDeLaSemaineHumalis',
+  heureLocale: 'heureLocaleHumalis',
+  heureDansFuseau: 'heureDansFuseauHumalis',
+  dateEtHeure: 'dateEtHeureHumalis',
+  fuseauHoraire: 'fuseauHoraireHumalis',
   correspond: 'correspondHumalis',
   trouverMotif: 'trouverMotifHumalis',
   remplacerMotif: 'remplacerMotifHumalis',
@@ -146,7 +150,68 @@ export function changementDeCle(surPlace: boolean, lu: string, cle: string, vale
  * Les outils, en JavaScript (indentés comme ceux de humalis.js). Chacun dit l'erreur, en français, au lieu de
  * rendre « undefined » ou « NaN ».
  */
-const GENERALISTE_BASE_JS = `  // ─── Le texte, le JSON et les dictionnaires ──────────────────────────────
+const FUSEAUX_JS = String.raw`
+  function fuseauHoraireHumalis() {
+    return new Intl.DateTimeFormat().resolvedOptions().timeZone;
+  }
+
+  function formatFuseauHumalis(zone, options, langue) {
+    try {
+      if (typeof zone === 'string' && /^[a-z][a-z0-9_+/-]*$/i.test(zone)) {
+        return new Intl.DateTimeFormat(langue, { ...options, timeZone: zone });
+      }
+    } catch (erreur) {
+      if (!(erreur instanceof RangeError)) throw erreur;
+    }
+    throw new Error('le fuseau « ' + zone + ' » est inconnu.');
+  }
+
+  function heureLocaleHumalis(instant) {
+    return heureDansFuseauHumalis(instant, fuseauHoraireHumalis());
+  }
+
+  function heureDansFuseauHumalis(instant, zone) {
+    const format = formatFuseauHumalis(zone, { hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }, 'fr-FR');
+    const date = new Date(instant);
+    if (!Number.isFinite(date.getTime()) || typeof instant !== 'string' || !instant.includes('T')) {
+      throw new Error('« heure de » attend un instant ; « ' + instant + ' » n’en est pas un.');
+    }
+    return format.format(date);
+  }
+
+  function dateEtHeureHumalis(texte, zone) {
+    const format = formatFuseauHumalis(zone, {
+      era: 'short', year: 'numeric', month: '2-digit', day: '2-digit',
+      hour: '2-digit', minute: '2-digit', second: '2-digit', hourCycle: 'h23',
+    }, 'en-US');
+    const iso = String(texte).replace(' ', 'T') + ':00.000Z';
+    const murale = new Date(iso);
+    if (typeof texte !== 'string' || !/^\d{4}-\d{2}-\d{2} \d{2}:\d{2}$/.test(texte) || texte.startsWith('0000') ||
+        !Number.isFinite(murale.getTime()) || murale.toISOString() !== iso) {
+      throw new Error('« date et heure » attend une date au format AAAA-MM-JJ HH:MM ; « ' + texte + ' » n’en est pas une.');
+    }
+
+    // Les décalages de part et d'autre d'une transition donnent les instants candidats.
+    const commeUtc = (instant = 0) => {
+      const parties = Object.fromEntries(format.formatToParts(instant).map(({ type = '', value = '' } = {}) => [type, value]));
+      const projete = new Date(0);
+      const annee = Number(parties.year);
+      projete.setUTCFullYear(parties.era === 'BC' ? 1 - annee : annee, Number(parties.month) - 1, Number(parties.day));
+      projete.setUTCHours(Number(parties.hour), Number(parties.minute), Number(parties.second));
+      return projete.getTime();
+    };
+    const attendu = murale.getTime();
+    const jour = 86400000;
+    const candidats = [-jour, 0, jour].map((delta) => {
+      const voisin = attendu + delta;
+      return attendu - (commeUtc(voisin) - voisin);
+    }).filter((instant) => commeUtc(instant) === attendu);
+    if (candidats.length === 0) throw new Error('la date et heure « ' + texte + ' » n’existe pas dans le fuseau « ' + zone + ' ».');
+    return new Date(Math.min(...candidats)).toISOString();
+  }
+`;
+
+const GENERALISTE_BASE_JS = FUSEAUX_JS + `  // ─── Le texte, le JSON et les dictionnaires ──────────────────────────────
 
   /** Un texte pour un message d'erreur : coupé s'il est long. */
   function extraitHumalis(valeur) {
@@ -853,7 +918,7 @@ function OUTILS_EVALUES(): Record<string, unknown> {
 export function generalisteTs(): string {
   return `${GENERALISTE_BASE_JS.replace(/^ {2}/gm, '')
     .replace(/^function /gm, 'export function ')
-    .replace(/^export function (extraitHumalis|dictionnaireLuHumalis|trierClesHumalis|nombreLuHumalis|dateLueHumalis|motifLuHumalis)\(/gm, 'function $1(')
+    .replace(/^export function (extraitHumalis|dictionnaireLuHumalis|trierClesHumalis|nombreLuHumalis|dateLueHumalis|motifLuHumalis|formatFuseauHumalis)\(/gm, 'function $1(')
     .replace(/^export function (parcoursHumalis)\(/m, 'function $1(')
     .replace(/function (\w+)\(([^)]*)\)/g, (_, nom: string, params: string) => `function ${nom}(${params.split(',').map((p) => p.trim()).filter(Boolean).map((p) => (p.startsWith('...') ? `${p}: any[]` : `${p}?: any`)).join(', ')}): any`)}`;
 }

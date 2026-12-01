@@ -1706,6 +1706,24 @@ page "agenda" :
 `en date longue`, `en lettres`, `avec majuscule` et `initiales de` suivent la
 langue de la page (voir [plusieurs langues](#28-plusieurs-langues)).
 
+`heure de reunion` donne un texte sur 24 heures (« HH:MM »), dans le fuseau
+de l’appareil ou du serveur. Ajoutez `a "Europe/Paris"` pour lire le même
+instant dans un autre fuseau. `fuseau horaire` donne le nom IANA du fuseau local.
+
+`date et heure` prend un texte `AAAA-MM-JJ HH:MM` et un fuseau IANA. Une
+date mal formée ou un fuseau inconnu écrit entre guillemets est signalé à la
+compilation. Si le texte est calculé, l’erreur est signalée à l’exécution.
+Lors d’un changement d’heure, une minute sautée est refusée et une minute
+répétée désigne le premier des deux instants. En C, ces opérations demandent
+un système POSIX et sont indisponibles en WebAssembly.
+
+```humalis
+programme :
+    variable reunion = date et heure "2026-12-15 09:30" a "America/New_York"
+    afficher heure de reunion a "Europe/Paris"
+    afficher fuseau horaire
+```
+
 ---
 
 ## 11. Les conditions
@@ -2152,6 +2170,30 @@ page "formes" :
 ```
 
 `f.forme` donne le nom de la forme d'une valeur.
+
+### Les tuples
+
+Un tuple regroupe au moins deux valeurs, éventuellement de types différents.
+La virgule le distingue d’un calcul entre parenthèses. Entre deux nombres,
+un espace après la virgule distingue `(3, 4)` du nombre décimal `(3,4)`. `variable (q, r) = …`
+range les éléments dans les variables, une par position. `element 2 de point`
+lit le deuxième élément. La position s’écrit en nombre entier, à partir de 1.
+Le compilateur vérifie la position et le nombre de variables.
+
+Un tuple se note `(nombre, texte)` dans une annotation de type, par exemple
+`rend (nombre, texte)` ou `avec point ((nombre, texte))`. Un champ de donnée
+peut aussi porter ce type, par exemple `position : (nombre, texte)`.
+
+```humalis
+fonction division avec dividende (nombre) et diviseur (nombre) rend (nombre, nombre) :
+    rendre (quotient de dividende par diviseur, reste de dividende par diviseur)
+
+programme :
+    variable (q, r) = division(17, 5)
+    afficher "{q} reste {r}"
+    variable point = (3, "nord")
+    afficher element 2 de point
+```
 
 ### Les méthodes d'un type
 

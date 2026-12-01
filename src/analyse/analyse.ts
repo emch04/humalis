@@ -1,3 +1,4 @@
+import { verifierFuseaux } from './fuseaux.js';
 import { analyserPublication } from './site.js';
 import { nomsLances } from '../parser/fonctionsActions.js';
 import { analyserFormes } from './formes.js';
@@ -103,6 +104,9 @@ import { Portees, type Symbole } from './portees.js';
 import { proposerNom } from './suggestions.js';
 import {
   type TypeValeur,
+  typeTuple,
+  estTuple,
+  positionTuple,
   TEXTE,
   NOMBRE,
   BOOLEEN,
@@ -267,6 +271,7 @@ export interface ResultatAnalyse {
   fonctionsActions: Set<string>;
   /** « panier.prix » lu sur une liste : la liste des valeurs de ce champ. */
   projections: Set<AccesChamp>;
+  champsDeTuple: Map<Extract<Expression, { type: 'ElementDe' }>, string>;
   /** « … dont … » : les champs de chaque élément, lus par leur nom dans la condition. */
   filtres: Map<Expression, string[]>;
   /** « trier … » : trier des nombres ou des textes. */
@@ -468,6 +473,7 @@ export function analyserSens(programme: Programme, classesCss?: Set<string>): Re
     fonctionsAnonymes: new Map(),
     fonctionsActions: new Set(programme.fonctionsActions ?? []),
     projections: new Set(),
+    champsDeTuple: new Map(),
     filtres: new Map(),
     tris: new Map(),
     couleursTheme: new Set((programme.theme?.couleurs ?? []).map((c) => c.nom)),
@@ -1277,7 +1283,11 @@ class AnalysePage {
         // « variable produits = [] » remplie plus bas par une requête : son type est connu dès ici,
         // pour qu'un calcul écrit avant « quand la page se charge » lise ses champs.
         const attendu = declare ?? (estConnu(ecrit) && !(ecrit.genre === 'liste' && !estConnu(ecrit.de)) ? undefined : this.typeRecuDuServeur(instruction.nom));
-        const type = attendu ?? ecrit;
+        let type = attendu ?? ecrit;
+        if (instruction.tailleTuple !== undefined && (!estTuple(type) || type.champs.length !== instruction.tailleTuple)) {
+          this.erreur(`la décomposition attend un tuple : ${estTuple(type) ? `le tuple a ${type.champs.length} éléments` : `la valeur donnée est ${decrireType(type)}`}, et ${instruction.tailleTuple} variables sont écrites.`, instruction.ligne);
+          type = INCONNU;
+        }
         this.resultat.types.set(instruction, type);
         // « = rien » et « premier de … » : il peut ne pas y avoir de valeur.
         if (instruction.valeur.type === 'Rien' || instruction.valeur.type === 'Premier') this.resultat.facultatives.add(instruction);
@@ -2999,10 +3009,19 @@ class AnalysePage {
         return this.operationGeneraliste(expression);
       // « element 3 de nombres » : un élément de la liste, lu à sa position (la première est 1).
       case 'ElementDe': {
+        const liste = this.typeDe(expression.liste);
+        if (estTuple(liste)) {
+          const champ = liste.champs[positionTuple(expression.position, liste.champs.length) - 1];
+          if (!champ) {
+            this.erreur(`la position dans un tuple doit être un nombre entier écrit entre 1 et ${liste.champs.length}.`, expression.ligne);
+            return INCONNU;
+          }
+          this.resultat.champsDeTuple.set(expression, champ.nom);
+          return champ.type;
+        }
         const position = this.typeDe(expression.position);
         if (estConnu(position) && position.genre !== 'nombre') this.erreur(`« element … de » attend une position en nombre (element 1 de nombres) ; ${decrire(expression.position)} est ${decrireType(position)}.`, expression.ligne);
         if (expression.position.type === 'Nombre' && (!Number.isInteger(expression.position.valeur) || expression.position.valeur < 1)) this.erreur(`« element ${expression.position.valeur} de » : la position est un nombre entier, à partir de 1 (element 1 de nombres est le premier).`, expression.ligne);
-        const liste = this.typeDe(expression.liste);
         if (estConnu(liste) && liste.genre !== 'liste') {
           this.erreur(`« element … de » lit une liste ; ${decrire(expression.liste)} est ${decrireType(liste)}.`, expression.ligne);
           return INCONNU;
@@ -3056,7 +3075,7 @@ class AnalysePage {
           if (this.resultat.formes.has(expression.modele)) this.resultat.valeursDeFormes.set(expression, expression.modele);
           return this.ficheDuType(expression.modele, champs, expression.ligne);
         }
-        return { genre: 'fiche', champs };
+        return { genre: 'fiche', champs, ...(expression.tuple ? { tuple: true as const } : {}) };
       }
       case 'EtatRequete':
         this.usagesEtat.push({ nom: expression.variable, ligne: expression.ligne, mot: `est ${expression.etat === 'introuvable' ? '' : 'en '}${expression.etat}` });
@@ -3323,6 +3342,11 @@ class AnalysePage {
    * de ce qui est rangé.
    */
   private versLaCase(expression: Expression, attendu: TypeValeur | undefined, remplacer: (e: Expression) => void): TypeValeur {
+    if (attendu && estTuple(attendu) && expression.type === 'Fiche' && expression.tuple) {
+      return typeTuple(expression.champs.map((champ, i) => this.versLaCase(champ.valeur, attendu.champs[i]?.type, (valeur) => {
+        champ.valeur = valeur;
+      })));
+    }
     const role = attendu?.genre === 'fiche' && attendu.role ? attendu : undefined;
     const roleDesElements = attendu?.genre === 'liste' && attendu.de.genre === 'fiche' && attendu.de.role ? attendu.de : undefined;
     if (roleDesElements && expression.type === 'Liste') {
@@ -3502,6 +3526,7 @@ class AnalysePage {
       decouper: 'decouper … par', joindre: 'joindre … avec', caracteres: 'caractere … de', place: 'place de … dans', sansEspaces: 'sans espaces de',
       enNombre: 'en nombre de', lireJson: 'lire json', enJson: 'en json de', dictionnaireVide: 'dictionnaire vide', valeurDans: 'valeur de … dans', cles: 'cles de', aLaCle: 'a la cle',
       puissance: 'puissance de … par', valeurAbsolue: 'valeur absolue de', arrondiInferieur: 'arrondi inferieur de', arrondiSuperieur: 'arrondi superieur de', sinus: 'sinus de', cosinus: 'cosinus de', pi: 'pi', hasardGraine: 'hasard entre … avec la graine',
+      heureLocale: 'heure de', heureDansFuseau: 'heure de … a', dateEtHeure: 'date et heure', fuseauHoraire: 'fuseau horaire',
       annee: 'annee de', mois: 'mois de', jourDuMois: 'jour du mois de', jourDeLaSemaine: 'jour de la semaine de',
       correspond: 'correspond au motif', trouverMotif: 'trouver le motif … dans', remplacerMotif: 'remplacer le motif … par … dans',
       ensembleVide: 'ensemble vide', ensembleDe: 'ensemble de', union: 'union de … et', intersection: 'intersection de … et', difference: 'difference de … et',
@@ -3635,6 +3660,15 @@ class AnalysePage {
         attendre(1, 'nombre', 'la plus grande valeur en nombre');
         attendre(2, 'nombre', 'une graine en nombre (avec la graine 42)');
         return NOMBRE;
+      case 'heureLocale':
+      case 'heureDansFuseau':
+      case 'dateEtHeure':
+        attendre(0, 'texte', expression.operation === 'dateEtHeure' ? 'une date écrite en texte' : 'un instant');
+        attendre(1, 'texte', 'un nom de fuseau');
+        verifierFuseaux(expression, this.erreur.bind(this));
+        return TEXTE;
+      case 'fuseauHoraire':
+        return TEXTE;
       case 'annee':
       case 'mois':
       case 'jourDuMois':
@@ -4151,6 +4185,7 @@ class AnalysePage {
   /** Le type d'un champ de donnée, vu depuis une page. */
   private typeDeChamp(type: TypeChamp): TypeValeur {
     if (type.genre === 'liste') return listeDe(this.typeDeChamp(type.de));
+    if (type.genre === 'fiche') return typeTuple(type.champs.map((champ) => this.typeDeChamp(champ.type)));
     // « fichier : fichier … » : la page lit son nom, son type, sa taille et son adresse, jamais sa clé de rangement.
     if (type.genre === 'fichier') return TYPE_FICHIER_DU_SERVEUR;
     if (type.genre === 'donnee') return { genre: 'donnee', nom: type.nom };
@@ -4990,6 +5025,7 @@ function habillageDe(texteLu: string): { chemin: string; devise?: FormatDevise; 
     if (!devise) return { erreur: `« ${argent[2]} » n'est pas une devise connue. Devises : FC, euros, dollars (et Ko, Mo pour une taille).${proposerNom(argent[2], [...Object.keys(DEVISES), 'Ko', 'Mo'])}` };
     return { chemin: argent[1], devise, mot: argent[2] };
   }
+  if (/^fuseau\s+horaire$/iu.test(texte)) return { chemin: texte };
   const pluriel = /^(\S+)\s+(\p{L}[\p{L}'-]*)$/u.exec(texte);
   if (pluriel) return { chemin: pluriel[1], pluriel: pluriel[2] };
   return { chemin: texte };
@@ -5011,6 +5047,7 @@ const DECRIRE_VALEUR_SERVEUR: Record<'ValeurAuChoix' | 'ValeurDeSecours' | 'Tabl
 export function decrireAnnote(annote: TypeAnnote): string {
   const rien = annote.ouRien ? ' ou rien' : '';
   if (annote.genre === 'liste' || annote.genre === 'ensemble') return `${annote.genre} de ${decrireAnnote(annote.de)}${rien}`;
+  if (annote.genre === 'tuple') return `(${annote.elements.map(decrireAnnote).join(', ')})${rien}`;
   if (annote.genre === 'nomme' || annote.genre === 'sorte') return annote.nom + rien;
   const bornes = 'bornes' in annote && annote.bornes ? ` entre ${annote.bornes.min} et ${annote.bornes.max}` : '';
   return `${annote.genre}${'entier' in annote && annote.entier ? ' entier' : ''}${bornes}${rien}`;
@@ -5035,6 +5072,8 @@ export function typeDeAnnote(annote: TypeAnnote, declares: Map<string, TypeValeu
       return { genre: 'fonction', retour: INCONNU };
     case 'liste':
       return listeDe(typeDeAnnote(annote.de, declares, diagnostics));
+    case 'tuple':
+      return typeTuple(annote.elements.map((element) => typeDeAnnote(element, declares, diagnostics)));
     case 'ensemble':
       return ensembleDe(typeDeAnnote(annote.de, declares, diagnostics));
     case 'sorte':
@@ -5101,6 +5140,7 @@ function enregistrerTypes(declarations: DeclarationType[], resultat: ResultatAna
   // `dansListe` : un type peut se contenir par une liste (un arbre : « enfants : liste de noeuds »), qui peut être vide.
   const typeDuChamp = (annote: TypeAnnote, dansListe: boolean): TypeValeur => {
     if (annote.genre === 'liste') return listeDe(typeDuChamp(annote.de, true));
+    if (annote.genre === 'tuple') return typeTuple(annote.elements.map((element) => typeDuChamp(element, dansListe)));
     if (annote.genre === 'nomme') {
       const nom = [annote.nom, annote.nom.replace(/[sx]$/, '')].find((n) => parNom.has(n));
       if (nom && dansListe && enCours.includes(nom)) return { genre: 'fiche', champs: [], modele: nom, recursif: true };

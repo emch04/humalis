@@ -4,6 +4,7 @@
  * vrais types Swift ; seul ce que le compilateur ne peut pas connaître passe
  * par `ValeurHumalis`.
  */
+import { typeTuple } from '../../analyse/types.js';
 import { TYPE_FICHIER_DU_SERVEUR } from '../../analyse/fichiers.js';
 import type { Application, PartieVariable, PartiesTexte, Test, TypeChamp, TypeValeur, Valeur } from '../../ri/types.js';
 import { estCombine } from '../../ri/types.js';
@@ -77,6 +78,8 @@ export class Types {
     switch (t.genre) {
       case 'liste':
         return { genre: 'liste', de: this.typeDeChamp(t.de) };
+      case 'fiche':
+        return typeTuple(t.champs.map((champ) => this.typeDeChamp(champ.type)));
       case 'donnee':
         return { genre: 'donnee', nom: t.nom };
       case 'nombre':
@@ -554,6 +557,12 @@ export class Valeurs {
       case 'mois':
       case 'jourDuMois':
         return { code: this.outil(`${valeur.operation}Humalis`, this.texte(a[0])), type: NOMBRE, opt: false };
+      case 'fuseauHoraire':
+        return { code: 'fuseauHoraireHumalis()', type: TEXTE, opt: false };
+      case 'heureLocale':
+      case 'heureDansFuseau':
+      case 'dateEtHeure':
+        return { code: this.outil(`${valeur.operation}Humalis`, a.map((v) => this.texte(v)).join(', ')), type: TEXTE, opt: false };
       case 'jourDeLaSemaine':
         return { code: this.outil('jourDeLaSemaineHumalis', this.texte(a[0])), type: TEXTE, opt: false };
       case 'correspond':

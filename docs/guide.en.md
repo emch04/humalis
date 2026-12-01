@@ -1753,6 +1753,23 @@ page "calendar" :
 `en date longue`, `en lettres`, `avec majuscule` and `initiales de` follow the
 page's language (see [several languages](#28-several-languages)).
 
+`heure de reunion` returns 24-hour text (“HH:MM”) in the device’s or
+server’s time zone. Add `a "Europe/Paris"` to read the same instant in
+another zone. `fuseau horaire` returns the local IANA time zone name.
+
+`date et heure` takes `YYYY-MM-DD HH:MM` text and an IANA time zone. A
+malformed date or a quoted unknown zone is reported at compile time. Computed
+texts are checked at run time. When clocks change, a skipped minute is rejected
+and a repeated minute selects the earlier instant. The C target requires POSIX
+for these operations, which are unavailable in WebAssembly.
+
+```humalis
+programme :
+    variable reunion = date et heure "2026-12-15 09:30" a "America/New_York"
+    afficher heure de reunion a "Europe/Paris"
+    afficher fuseau horaire
+```
+
 ---
 
 ## 11. Conditions
@@ -2217,6 +2234,30 @@ page "shapes" :
 ```
 
 `f.forme` gives the name of a value's form.
+
+### Tuples
+
+A tuple groups at least two values, which may have different types. The comma
+distinguishes it from a parenthesized calculation. Between two numbers, a
+space after the comma distinguishes `(3, 4)` from the decimal `(3,4)`. `variable (q, r) = …`
+binds the elements to variables in order. `element 2 de point` reads the
+second element. Write the position as an integer, starting at 1. The compiler
+checks the position and the number of variables.
+
+Write a tuple type as `(nombre, texte)`, for example
+`rend (nombre, texte)` or `avec point ((nombre, texte))`. A data field can
+also use that type, for example `position : (nombre, texte)`.
+
+```humalis
+fonction division avec dividende (nombre) et diviseur (nombre) rend (nombre, nombre) :
+    rendre (quotient de dividende par diviseur, reste de dividende par diviseur)
+
+programme :
+    variable (q, r) = division(17, 5)
+    afficher "{q} reste {r}"
+    variable point = (3, "nord")
+    afficher element 2 de point
+```
 
 ### The methods of a type
 

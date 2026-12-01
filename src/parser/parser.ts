@@ -811,7 +811,7 @@ function analyserSignature(flux: FluxTokens): { nom: string; parametres: Definit
 }
 
 /** Les mots d'un type simple, au singulier et au pluriel (« liste de nombres »). */
-const TYPES_SIMPLES: Record<string, Exclude<TypeAnnote['genre'], 'liste' | 'nomme' | 'ensemble' | 'sorte'>> = {
+const TYPES_SIMPLES: Record<string, Exclude<TypeAnnote['genre'], 'liste' | 'nomme' | 'ensemble' | 'sorte' | 'tuple'>> = {
   texte: 'texte', textes: 'texte', nombre: 'nombre', nombres: 'nombre', booleen: 'booleen', booleens: 'booleen',
   date: 'date', dates: 'date', dictionnaire: 'dictionnaire', dictionnaires: 'dictionnaire', fonction: 'fonction', fonctions: 'fonction',
 };
@@ -852,6 +852,10 @@ function lireBornesDuType(flux: FluxTokens, ligne: number): { min: number; max: 
 
 function analyserTypeAnnoteSeul(flux: FluxTokens, description: string): TypeAnnote {
   const token = flux.actuel();
+  if (flux.accepter('PONCTUATION', '(')) {
+    const elements = lireVirgules(flux, () => analyserTypeAnnote(flux, description));
+    return { genre: 'tuple', elements, ligne: token.ligne };
+  }
   // « quelque chose », « autre chose », « la meme chose » : une sorte libre (« la » est un petit mot, sauté).
   for (const [mot, nom] of [['quelque', 'quelque chose'], ['autre', 'autre chose'], ['meme', 'quelque chose']] as const) {
     if (estLeMot(token, mot) && estLeMot(flux.regarder(1), 'chose')) {
@@ -865,7 +869,7 @@ function analyserTypeAnnoteSeul(flux: FluxTokens, description: string): TypeAnno
   const mot = normaliser(token.original ?? token.valeur);
   if (mot === 'liste' || mot === 'listes' || mot === 'ensemble' || mot === 'ensembles') {
     const genre = mot.startsWith('liste') ? 'liste' : 'ensemble';
-    if (!estUnNom(flux.actuel()) && flux.actuel().type !== 'MOT_CLE') throw new ErreurSyntaxique(`on écrit le contenu ${genre === 'liste' ? 'de la liste : liste de nombres, liste de textes, liste de points' : "de l'ensemble : ensemble de textes, ensemble de nombres"}`, token.ligne);
+    if (!flux.verifier('PONCTUATION', '(') && !estUnNom(flux.actuel()) && flux.actuel().type !== 'MOT_CLE') throw new ErreurSyntaxique(`on écrit le contenu ${genre === 'liste' ? 'de la liste : liste de nombres, liste de textes, liste de points' : "de l'ensemble : ensemble de textes, ensemble de nombres"}`, token.ligne);
     return { genre, de: analyserTypeAnnoteSeul(flux, description), ligne: token.ligne };
   }
   const simple = TYPES_SIMPLES[mot];
@@ -1523,6 +1527,10 @@ function analyserRegleChamp(flux: FluxTokens): RegleChamp | undefined {
 
 /** « texte », « nombre », « booleen », « date », « liste de … ». */
 export function analyserTypeChamp(flux: FluxTokens, ouverte = false): TypeChamp {
+  if (flux.accepter('PONCTUATION', '(')) {
+    const elements = lireVirgules(flux, () => analyserTypeChamp(flux, ouverte));
+    return { genre: 'fiche', tuple: true, champs: elements.map((type, i) => ({ nom: `element_${i + 1}`, type })) };
+  }
   const token = flux.avancer();
   const mot = motDe(token);
   if (mot === 'texte' || mot === 'nombre' || mot === 'booleen' || mot === 'date') return { genre: mot };
@@ -2113,7 +2121,9 @@ export function analyserBloc(flux: FluxTokens, intercepter?: (flux: FluxTokens) 
         flux.sauterFinsDeLigne();
         continue;
       }
-      const plusieurs = flux.verifier('MOT_CLE', 'quand') ? analyserEvenementTempsReel(flux) : (analyserPhraseTempsReel(flux) ?? analyserPhraseMorceaux(flux));
+      const plusieurs = estDecomposition(flux)
+        ? analyserDecomposition(flux)
+        : flux.verifier('MOT_CLE', 'quand') ? analyserEvenementTempsReel(flux) : (analyserPhraseTempsReel(flux) ?? analyserPhraseMorceaux(flux));
       if (plusieurs) instructions.push(...plusieurs);
       else {
         const instruction = analyserInstruction(flux);
@@ -2837,6 +2847,37 @@ export function analyserValeurOuTest(flux: FluxTokens, lire: (f: FluxTokens) => 
     return { type: 'TestValeur', test: analyserTestCombine(flux), ligne };
   }
   return valeur;
+}
+
+/** Lit au moins deux valeurs après la parenthèse ouvrante d'un tuple. */
+function lireVirgules<T>(flux: FluxTokens, lire: () => T, premier: T = lire()): T[] {
+  const elements = [premier];
+  flux.attendre('PONCTUATION', ',', 'une virgule après le premier élément du tuple');
+  do elements.push(lire());
+  while (flux.accepter('PONCTUATION', ','));
+  flux.attendre('PONCTUATION', ')', 'une parenthèse fermante ) après les éléments du tuple');
+  return elements;
+}
+
+export function estDecomposition(flux: FluxTokens): boolean {
+  const suivant = flux.regarder(1);
+  return flux.verifier('MOT_CLE', 'variable') && suivant.type === 'PONCTUATION' && suivant.valeur === '(';
+}
+
+export function analyserDecomposition(flux: FluxTokens): DeclarationVariable[] {
+  const { ligne, colonne } = flux.avancer();
+  flux.avancer(); // (
+  const noms = lireVirgules(flux, () => flux.attendreNom('le nom de la variable'));
+  flux.attendre('PONCTUATION', '=', 'le signe = après les noms des variables');
+  const nom = flux.nomCache(`humalis_tuple_${ligne}_${colonne}`);
+  const valeur = analyserValeurOuTest(flux);
+  return [
+    { type: 'Variable', nom, valeur, tailleTuple: noms.length, ligne },
+    ...noms.map((variable, i): DeclarationVariable => ({
+      type: 'Variable', nom: variable.nom, ligne,
+      valeur: { type: 'ElementDe', position: { type: 'Nombre', valeur: i + 1, ligne }, liste: { type: 'Reference', nom, ligne }, ligne },
+    })),
+  ];
 }
 
 function analyserVariable(flux: FluxTokens): DeclarationVariable {
@@ -4198,7 +4239,7 @@ function analyserFacteurSeul(flux: FluxTokens): Expression {
     }
     return { type: 'DateDuJour', maintenant: false, ligne: token.ligne };
   }
-  if (estLeMot(token, 'maintenant') && !estUnNom(flux.regarder(1)) && flux.regarder(1).valeur !== '=') {
+  if (estLeMot(token, 'maintenant') && ((!estUnNom(flux.regarder(1)) && flux.regarder(1).valeur !== '=') || flux.liaisonA(1)?.valeur === 'a')) {
     flux.avancer();
     return { type: 'DateDuJour', maintenant: true, ligne: token.ligne };
   }
@@ -4216,8 +4257,11 @@ function analyserFacteurSeul(flux: FluxTokens): Expression {
   if (anonyme) return anonyme;
 
   if (flux.accepter('PONCTUATION', '(')) {
-    const expression = analyserExpression(flux);
-    flux.attendre('PONCTUATION', ')', 'une parenthèse fermante )');
+    const premier = analyserExpression(flux);
+    const expression: Expression = flux.verifier('PONCTUATION', ',')
+      ? { type: 'Fiche', tuple: true, champs: lireVirgules(flux, () => analyserExpression(flux), premier)
+          .map((valeur, i) => ({ nom: `element_${i + 1}`, valeur, ligne: valeur.ligne })), ligne: token.ligne }
+      : (flux.attendre('PONCTUATION', ')', 'une parenthèse fermante )'), premier);
     // « (element 1 de comptes).deposer(5) », « (element 1 de comptes).solde » : une méthode ou un champ de la valeur entre parenthèses.
     return flux.verifier('PONCTUATION', '.') && estMot(flux.regarder(1)) ? suiteDePoints(flux, expression, token.ligne) : expression;
   }
@@ -4300,6 +4344,28 @@ function analyserFacteurSeul(flux: FluxTokens): Expression {
     flux.avancer();
     flux.avancer();
     return { type: 'Horodatage', partie: estLeMot(token, 'jour') ? 'jour' : 'heure', valeur: analyserFacteur(flux), ligne: token.ligne };
+  }
+  if (estLeMot(token, 'fuseau') && estLeMot(flux.regarder(1), 'horaire')) {
+    flux.avancer();
+    flux.avancer();
+    return { type: 'OperationGeneraliste', operation: 'fuseauHoraire', arguments: [], ligne: token.ligne };
+  }
+  if (estLeMot(token, 'date') && estLeMot(flux.regarder(1), 'et') && estLeMot(flux.regarder(2), 'heure') &&
+      commenceUneValeurOuParenthese(flux.regarder(3))) {
+    flux.avancer();
+    flux.avancer();
+    flux.avancer();
+    const date = analyserFacteurSeul(flux);
+    if (!flux.accepterLiaison('a')) throw new ErreurSyntaxique('écrivez « date et heure "2026-12-15 09:30" a "Europe/Paris" » avec le fuseau après « a ».', token.ligne);
+    return { type: 'OperationGeneraliste', operation: 'dateEtHeure', arguments: [date, analyserFacteurSeul(flux)], ligne: token.ligne };
+  }
+  if (estLeMot(token, 'heure') && flux.liaisonA(1)?.valeur === 'de' && commenceUneValeurOuParenthese(flux.regarder(1))) {
+    flux.avancer();
+    const instant = analyserFacteurSeul(flux);
+    if (flux.accepterLiaison('a')) {
+      return { type: 'OperationGeneraliste', operation: 'heureDansFuseau', arguments: [instant, analyserFacteurSeul(flux)], ligne: token.ligne };
+    }
+    return { type: 'OperationGeneraliste', operation: 'heureLocale', arguments: [instant], ligne: token.ligne };
   }
   // Dans un programme : « fichiers du dossier "x" », « le fichier "x" existe », « environnement "PORT" ».
   if (estLeMot(token, 'fichiers') && estLeMot(flux.regarder(1), 'dossier') && commenceUneValeurOuParenthese(flux.regarder(2))) {
@@ -4758,7 +4824,8 @@ function analyserValeur(flux: FluxTokens): Expression {
   }
 
   // « remise(prix, 10) » : un nom collé à une parenthèse appelle une fonction.
-  if (flux.verifierNom() && flux.regarder(1).type === 'PONCTUATION' && flux.regarder(1).valeur === '(') {
+  if (flux.verifierNom() && flux.regarder(1).type === 'PONCTUATION' && flux.regarder(1).valeur === '(' &&
+      !['de', 'a'].includes(flux.liaisonA(1)?.valeur ?? '')) {
     flux.avancer();
     flux.avancer();
     const arguments_: Expression[] = [];

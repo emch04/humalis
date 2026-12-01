@@ -44,8 +44,8 @@ export function analyserServeur(serveur: Serveur, diagnostics: Diagnostic[], pag
   for (const donnee of serveur.donnees) {
     let premier: Donnee['champs'][number] | undefined;
     for (const champ of donnee.champs) {
-      if (champ.type.genre === 'liste' && contientUnFichier(champ.type)) {
-        erreur(`« ${champ.nom} » : une liste de fichiers n’existe pas encore. Une donnée a un seul champ fichier : fichier : fichier accepte pdf avec maximum 20 Mo.`, champ.ligne);
+      if (champ.type.genre !== 'fichier' && contientUnFichier(champ.type)) {
+        erreur(`« ${champ.nom} » : une ${champ.type.genre === 'liste' ? 'liste de fichiers' : 'fiche contenant des fichiers'} n’existe pas encore. Une donnée a un seul champ fichier : fichier : fichier accepte pdf avec maximum 20 Mo.`, champ.ligne);
       }
       const type = champ.type;
       if (type.genre !== 'fichier') continue;
@@ -347,10 +347,10 @@ function valeurVaDans(valeur: ValeurFixe, type: TypeChamp): boolean {
   return typeof valeur.valeur === attendu;
 }
 
-const TYPES_EN_CLAIR = { texte: 'un texte', nombre: 'un nombre', booleen: 'un booléen', date: 'une date', liste: 'une liste', donnee: 'une fiche', fichier: 'un fichier' } as const;
+const TYPES_EN_CLAIR = { texte: 'un texte', nombre: 'un nombre', booleen: 'un booléen', date: 'une date', liste: 'une liste', fiche: 'une fiche', donnee: 'une fiche', fichier: 'un fichier' } as const;
 
 /** « liste de fichier », ou un fichier tout court. */
-const contientUnFichier = (type: TypeChamp): boolean => type.genre === 'fichier' || (type.genre === 'liste' && contientUnFichier(type.de));
+const contientUnFichier = (type: TypeChamp): boolean => type.genre === 'fichier' || (type.genre === 'liste' && contientUnFichier(type.de)) || (type.genre === 'fiche' && type.champs.some((champ) => contientUnFichier(champ.type)));
 
 /** « accepte ".cbz", ".pdf" », « accepte images ou pdf » : ce que le champ accepte, tel qu'on l'écrit. */
 const accepteEcrit = (type: Extract<TypeChamp, { genre: 'fichier' }>): string =>

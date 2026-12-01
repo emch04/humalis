@@ -5,7 +5,7 @@
 import { estMot } from './miseEnPage.js';
 import { FluxTokens } from './fluxTokens.js';
 import { ErreurSyntaxique } from './erreurs.js';
-import { chaqueLigne, commenceUneValeur, estLeMot, analyserIntervalle, analyserOperande, analyserExpression, analyserTestCombine, analyserCreationLiee, analyserEnvoiEmail, analyserEnvoiNotification, analyserTypeChamp } from './parser.js';
+import { chaqueLigne, commenceUneValeur, estLeMot, analyserIntervalle, analyserOperande, analyserExpression, analyserTestCombine, analyserCreationLiee, analyserEnvoiEmail, analyserEnvoiNotification, analyserTypeChamp, estDecomposition, analyserDecomposition } from './parser.js';
 import { analyserEnvoiWebsocket } from './reseau.js';
 import type { ActionServeur, DocumentServeur, Expression, FiltreServeur, FrequenceTache, InstructionServeur, OperationCalcul, Qui, ResumeServeur, TableServeur, TachePlanifiee, TypeChamp } from './ast.js';
 
@@ -299,7 +299,11 @@ export function analyserCorpsServeur(flux: FluxTokens, intercepter?: (flux: Flux
   const corps: InstructionServeur[] = [];
   chaqueLigne(flux, () => {
     if (intercepter?.(flux)) return;
-    corps.push(analyserInstructionServeur(flux));
+    if (estDecomposition(flux)) {
+      for (const { nom, valeur, ligne, tailleTuple } of analyserDecomposition(flux)) {
+        corps.push({ type: 'ValeurServeur', nom, valeur, ligne, tailleTuple });
+      }
+    } else corps.push(analyserInstructionServeur(flux));
   });
   return corps;
 }

@@ -1629,8 +1629,11 @@ function traduireValeur(expression: Expression, analyse: ResultatAnalyse): Valeu
       return { type: 'remplacement', cherche: valeur(expression.cherche), remplace: valeur(expression.remplace), dans: valeur(expression.dans) };
     case 'Premiers':
       return { type: 'premiers', nombre: valeur(expression.nombre), liste: valeur(expression.liste) };
-    case 'ElementDe':
+    case 'ElementDe': {
+      const champ = analyse.champsDeTuple.get(expression);
+      if (champ !== undefined) return { type: 'champDonnee', objet: valeur(expression.liste), champ };
       return { type: 'element', position: valeur(expression.position), liste: valeur(expression.liste) };
+    }
     case 'ListeRepetee':
       return { type: 'listeRepetee', nombre: valeur(expression.nombre), valeur: valeur(expression.valeur) };
     case 'OperationGeneraliste':

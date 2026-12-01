@@ -552,8 +552,11 @@ static void h_apercu(HEcrit *e, HValeur v, int profondeur) {
 }
 
 void h_noter(const char *lieu, size_t nombre, const char *const *libelles, const HValeur *valeurs, const bool *titres) {
+  h_verrouiller_fuseau();
   const char *mode = getenv("NODE_ENV");
-  if (mode && strcmp(mode, "production") == 0) return;
+  const bool production = mode && strcmp(mode, "production") == 0;
+  h_deverrouiller_fuseau();
+  if (production) return;
   HEcrit e;
   h_ecrit_debut(&e, 64);
   if (lieu && lieu[0]) { h_ecrit_c(&e, "["); h_ecrit_c(&e, lieu); h_ecrit_c(&e, "] "); }

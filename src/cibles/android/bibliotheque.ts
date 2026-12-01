@@ -15,6 +15,12 @@ export const VALEURS_KT = String.raw`// Produit par Humalis : les valeurs dont l
 package PAQUET
 
 import java.text.Collator
+import java.time.DateTimeException
+import java.time.LocalDateTime
+import java.time.OffsetDateTime
+import java.time.ZoneId
+import java.time.format.DateTimeFormatter
+import java.time.format.ResolverStyle
 import java.util.Locale
 import org.json.JSONArray
 import org.json.JSONObject
@@ -669,6 +675,50 @@ fun elementMatriceHumalis(a: Any?, ligne: Any?, colonne: Any?): Double {
 fun anneeHumalis(date: Any?): Double = dateLueHumalis("annee de", date)[0].toDouble()
 fun moisHumalis(date: Any?): Double = dateLueHumalis("mois de", date)[1].toDouble()
 fun jourDuMoisHumalis(date: Any?): Double = dateLueHumalis("jour du mois de", date)[2].toDouble()
+
+fun fuseauHoraireHumalis(): String = ZoneId.systemDefault().id
+
+private fun fuseauLuHumalis(nom: Any?): ZoneId {
+    if (nom is String && Regex("^[A-Za-z][A-Za-z0-9_+/-]*$").matches(nom)) {
+        try {
+            return ZoneId.of(nom)
+        } catch (_: DateTimeException) {
+            // Le nom n'existe pas dans la base de fuseaux de cet appareil.
+        }
+    }
+    throw ErreurHumalis("le fuseau « $nom » est inconnu.")
+}
+
+private fun heureLueHumalis(instant: Any?, fuseau: ZoneId): String {
+    val texte = instant.toString().replace(Regex("([+-][0-9]{2})([0-9]{2})$")) {
+        it.groupValues[1] + ":" + it.groupValues[2]
+    }
+    val date = try {
+        OffsetDateTime.parse(texte)
+    } catch (_: DateTimeException) {
+        throw ErreurHumalis("« heure de » attend un instant ; « $instant » n’en est pas un.")
+    }
+    return date.atZoneSameInstant(fuseau).format(DateTimeFormatter.ofPattern("HH:mm", Locale.ROOT))
+}
+
+fun heureLocaleHumalis(instant: Any?): String = heureLueHumalis(instant, ZoneId.systemDefault())
+
+fun heureDansFuseauHumalis(instant: Any?, nom: Any?): String = heureLueHumalis(instant, fuseauLuHumalis(nom))
+
+fun dateEtHeureHumalis(texte: Any?, nom: Any?): String {
+    val fuseau = fuseauLuHumalis(nom)
+    val format = DateTimeFormatter.ofPattern("uuuu-MM-dd HH:mm", Locale.ROOT).withResolverStyle(ResolverStyle.STRICT)
+    val murale = try {
+        val date = LocalDateTime.parse(texte.toString(), format)
+        if (date.year !in 1..9999 || date.format(format) != texte) throw DateTimeException("")
+        date
+    } catch (_: DateTimeException) {
+        throw ErreurHumalis("« date et heure » attend une date au format AAAA-MM-JJ HH:MM ; « $texte » n’en est pas une.")
+    }
+    val decalage = fuseau.rules.getValidOffsets(murale).maxByOrNull { it.totalSeconds }
+        ?: throw ErreurHumalis("la date et heure « $texte » n’existe pas dans le fuseau « $nom ».")
+    return murale.toInstant(decalage).toString()
+}
 
 /** « jour de la semaine de d » : « lundi »… « dimanche ». */
 fun jourDeLaSemaineHumalis(date: Any?): String {

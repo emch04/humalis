@@ -161,6 +161,7 @@ export type TypeChamp =
   | { genre: 'booleen' }
   | { genre: 'date' }
   | { genre: 'liste'; de: TypeChamp }
+  | { genre: 'fiche'; champs: { nom: string; type: TypeChamp }[]; tuple: true }
   | { genre: 'donnee'; nom: string }
   /**
    * « fichier : fichier accepte ".cbz", ".pdf" avec maximum 500 Mo » : un fichier reçu et rangé par le serveur (disque ou
@@ -204,6 +205,7 @@ export type ValeurServeurRI =
   | { genre: 'erreur'; champ: 'message' | 'pile' | 'page' | 'version' | 'ligne' }
   | { genre: 'valeur'; valeur: string | number | boolean | null }
   | { genre: 'aujourdhui' }
+  | { genre: 'maintenant' }
   | { genre: 'champ'; fiche: string; champ: string }
   | { genre: 'local'; nom: string }
   | { genre: 'libre'; identifiant: number }

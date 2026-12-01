@@ -747,6 +747,9 @@ static HValeur ${c}_valeur(const HValeur *captures, int nombre, const HValeur *v
   }
 
   private generaliste(v: Extract<Valeur, { type: 'generaliste' }>, p: Portee): string {
+    if (this.wasm && ['heureLocale', 'heureDansFuseau', 'dateEtHeure', 'fuseauHoraire'].includes(v.operation)) {
+      return this.refuser('les fuseaux horaires demandent un système POSIX : compilez sans --wasm sur un système compatible.');
+    }
     const a = v.arguments.map((w) => this.valeur(w, p));
     const math = (mot: string, f: string) => `h_math(${chaineC(mot)}, ${f}, ${a[0]})`;
     switch (v.operation) {
@@ -773,6 +776,10 @@ static HValeur ${c}_valeur(const HValeur *captures, int nombre, const HValeur *v
       case 'logarithme': return `h_logarithme(${a[0]})`;
       case 'pi': return 'h_pi()';
       case 'hasardGraine': return `h_hasard_graine(${a[0]}, ${a[1]}, ${a[2]})`;
+      case 'fuseauHoraire': return 'h_fuseau_horaire()';
+      case 'heureLocale': return `h_heure_fuseau(${a[0]}, H_RIEN_V, false)`;
+      case 'heureDansFuseau': return `h_heure_fuseau(${a[0]}, ${a[1]}, true)`;
+      case 'dateEtHeure': return `h_date_et_heure(${a[0]}, ${a[1]})`;
       case 'annee': return `h_partie_date(${a[0]}, 0)`;
       case 'mois': return `h_partie_date(${a[0]}, 1)`;
       case 'jourDuMois': return `h_partie_date(${a[0]}, 2)`;

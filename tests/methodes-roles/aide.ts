@@ -19,14 +19,14 @@ export function erreursDe(source: string): string[] {
 }
 
 /** Compile pour la cible programme, lance avec Node, et rend la sortie. */
-export function lancer(source: string): { code: number | null; sortie: string; erreur: string } {
+export function lancer(source: string, environnement: NodeJS.ProcessEnv = process.env): { code: number | null; sortie: string; erreur: string } {
   const r = compiler(source);
   expect(r.diagnostics.filter((d) => d.gravite === 'erreur').map((d) => `${d.ligne} : ${d.message}`)).toEqual([]);
   expect(verifierPourLeProgramme(r.application!)).toEqual([]);
   const dossier = mkdtempSync(join(tmpdir(), 'humalis-methodes-'));
   try {
     writeFileSync(join(dossier, 'programme.mjs'), genererProgramme(r.application!, { nom: 'methodes', source: 'methodes.humalis' }).get('programme.mjs')!);
-    const fini = spawnSync(process.execPath, ['programme.mjs'], { cwd: dossier, encoding: 'utf8' });
+    const fini = spawnSync(process.execPath, ['programme.mjs'], { cwd: dossier, encoding: 'utf8', env: environnement });
     return { code: fini.status, sortie: fini.stdout, erreur: fini.stderr };
   } finally {
     rmSync(dossier, { recursive: true, force: true });

@@ -361,6 +361,9 @@ HValeur h_element_matrice(HValeur a, HValeur ligne, HValeur colonne);
 
 HValeur h_date_du_jour(void);
 HValeur h_maintenant(void);
+HValeur h_fuseau_horaire(void);
+HValeur h_heure_fuseau(HValeur instant, HValeur zone, bool nommee);
+HValeur h_date_et_heure(HValeur date, HValeur zone);
 HValeur h_decaler_date(HValeur date, HValeur nombre, int signe, const char *unite);
 HValeur h_jours_entre(HValeur debut, HValeur fin);
 HValeur h_partie_date(HValeur date, int partie);

@@ -27,6 +27,16 @@ export const C_BASE = String.raw`/*
 #include <pthread.h>
 #endif
 
+/* Toute lecture interne de l'environnement attend que TZ soit rétabli. */
+#ifdef H_FILS
+static pthread_mutex_t h_verrou_fuseau = PTHREAD_MUTEX_INITIALIZER;
+static void h_verrouiller_fuseau(void) { pthread_mutex_lock(&h_verrou_fuseau); }
+static void h_deverrouiller_fuseau(void) { pthread_mutex_unlock(&h_verrou_fuseau); }
+#else
+static void h_verrouiller_fuseau(void) {}
+static void h_deverrouiller_fuseau(void) {}
+#endif
+
 #define H_TAMPON 99u
 #define H_IMMORTEL UINT32_MAX
 

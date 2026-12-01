@@ -5,6 +5,7 @@
  * Les règles sont celles du serveur produit par `humalis compile --cible serveur`.
  */
 import { horsBornes, type Bornes } from '../../cibles/serveur/bornes.js';
+import { camel } from '../../cibles/web/noms.js';
 import type { TypeChamp } from '../../ri/types.js';
 
 export interface Enregistrement {
@@ -89,11 +90,12 @@ export class Transactions {
 // ─── La forme des données ───────────────────────────────────────────────────
 
 export type Schema = Record<string, SchemaChamp>;
-export type SchemaChamp = 'texte' | 'nombre' | 'booleen' | 'date' | 'image' | 'fichier' | { liste: SchemaChamp };
+export type SchemaChamp = 'texte' | 'nombre' | 'booleen' | 'date' | 'image' | 'fichier' | { liste: SchemaChamp } | { fiche: Schema };
 
 export const schemaDe = (type: TypeChamp): SchemaChamp => {
   if (type.genre === 'texte' && type.image) return 'image';
   if (type.genre === 'liste') return { liste: schemaDe(type.de) };
+  if (type.genre === 'fiche') return { fiche: Object.fromEntries(type.champs.map((champ) => [camel(champ.nom), schemaDe(champ.type)])) };
   return type.genre === 'donnee' ? 'texte' : type.genre;
 };
 
@@ -109,7 +111,13 @@ const IMAGE = /^data:image\/(png|jpeg|webp);base64,[A-Za-z0-9+/]+=*$/;
 const TAILLE_IMAGE = 95_000;
 
 function conforme(type: SchemaChamp, valeur: unknown): boolean {
-  if (typeof type === 'object') return Array.isArray(valeur) && valeur.every((v) => conforme(type.liste, v));
+  if (typeof type === 'object') {
+    if ('liste' in type) return Array.isArray(valeur) && valeur.every((v) => conforme(type.liste, v));
+    if (valeur === null || typeof valeur !== 'object' || Array.isArray(valeur)) return false;
+    const fiche = valeur as Record<string, unknown>;
+    return Object.keys(fiche).length === Object.keys(type.fiche).length &&
+      Object.entries(type.fiche).every(([nom, champ]) => Object.hasOwn(fiche, nom) && conforme(champ, fiche[nom]));
+  }
   if (type === 'texte') return typeof valeur === 'string';
   if (type === 'image') {
     if (valeur === null) return true;
@@ -120,7 +128,7 @@ function conforme(type: SchemaChamp, valeur: unknown): boolean {
   if (type === 'booleen') return typeof valeur === 'boolean';
   return typeof valeur === 'string' && !Number.isNaN(Date.parse(valeur));
 }
-const decrire = (type: SchemaChamp): string => (typeof type === 'object' ? `une liste dont chaque élément est ${decrire(type.liste)}` : NOMS[type]);
+const decrire = (type: SchemaChamp): string => (typeof type === 'object' ? ('liste' in type ? `une liste dont chaque élément est ${decrire(type.liste)}` : 'une fiche avec les champs attendus') : NOMS[type]);
 
 /** « du site » : un chemin de ce site, son adresse, une image choisie dans la page, ou rien. */
 export function estDuSite(valeur: unknown, adresseDuSite = ''): boolean {

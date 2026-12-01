@@ -47,6 +47,7 @@ describe('catalogue des erreurs', () => {
       compter(lire('src/parser/parser.ts'), /new ErreurSyntaxique\(/g) +
       compter(lire('src/parser/fluxTokens.ts'), /new ErreurSyntaxique\(/g) +
       compter(lire('src/parser/bornes.ts'), /new ErreurSyntaxique\(/g) +
+      compter(lire('src/analyse/fuseaux.ts'), /\berreur\(\s*[`'"]/g) +
       compter(lire('src/analyse/analyse.ts'), /this\.(erreur|avertissement|horsEvenement)\(/g) +
       compter(lire('src/analyse/noms.ts'), /gravite: 'avertissement'/g) +
       compter(lire('src/analyse/serveur.ts'), /\b(erreur|avertissement)\(\s*`/g) +
