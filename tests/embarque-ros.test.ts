@@ -320,10 +320,10 @@ describe('la cible ros2', { timeout: 60_000 }, () => {
 const exemple = (nom: string) => readFileSync(new URL(`../exemples/robotique/${nom}`, import.meta.url), 'utf8');
 
 describe.skipIf(!ccPresent)('le robot à deux roues, sur la carte simulée', { timeout: 60_000 }, () => {
-  it('la base mobile : régulation, odométrie, batterie, arrêt sans consigne, choc', () => {
+  it('la base mobile : commande des roues, odométrie, batterie, arrêt sans consigne, choc', () => {
     const r = simuler(exemple('base-mobile.humalis'), exemple('base-mobile-scenario.txt'));
     expect(r.erreur).toBe('');
-    expect(r.sortie).toContain('[50 ms] moteur_gauche : 56 %');
+    expect(r.sortie).toContain('[50 ms] moteur_gauche : 37 %');
     expect(r.sortie).toContain('[1000 ms] /odom : position.x 0,231, vitesse.lineaire.x 0,33');
     expect(r.sortie).toContain('[1000 ms] /batterie : tension 11,997');
     // Le dernier ordre à 1150 ms : 500 ms plus tard, la supervision arrête les moteurs.

@@ -6890,7 +6890,7 @@ fin a 1 seconde
 ```
 
 The log shows every publication (`[100 ms] /odom : vitesse.lineaire.x 0,3`), every state and every answer. The
-complete example is `exemples/robotique/`: the mobile base (ESP32-S3: motors, encoders, 100 Hz control, odometry,
+complete example is `exemples/robotique/`: the mobile base (ESP32-S3: motors, encoders, wheel control at 100 Hz, odometry,
 bumper, battery) and the brain (Raspberry Pi: it reads the laser and decides the command). The brain's whole
 decision lives in two functions with written units, `avancer` and `tourner`: a model can one day replace the rules
 there, without changing the node or the supervision.

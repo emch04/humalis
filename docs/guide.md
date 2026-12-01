@@ -6909,7 +6909,7 @@ fin a 1 seconde
 ```
 
 Le journal montre chaque publication (`[100 ms] /odom : vitesse.lineaire.x 0,3`), chaque état et chaque réponse.
-L'exemple complet est `exemples/robotique/` : la base mobile (ESP32-S3 : moteurs, codeurs, régulation à 100 Hz,
+L'exemple complet est `exemples/robotique/` : la base mobile (ESP32-S3 : moteurs, codeurs, commande des roues à 100 Hz,
 odométrie, pare-chocs, batterie) et le cerveau (Raspberry Pi : il lit le laser et décide de la consigne). Toute la
 décision du cerveau tient dans deux fonctions aux unités écrites, `avancer` et `tourner` : un modèle pourra un
 jour y prendre la place des règles, sans rien changer au nœud ni à la supervision.

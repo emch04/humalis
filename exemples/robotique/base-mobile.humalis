@@ -1,8 +1,12 @@
 # La base mobile du robot à deux roues, sur une ESP32-S3 : deux moteurs à courant continu (un pont en H : une
 # modulation et un sens par moteur), deux codeurs optiques (20 fentes par tour de roue), un pare-chocs et la tension
 # de la batterie (par un pont diviseur). Elle reçoit la consigne du cerveau (/cmd_vel, exemples/robotique/cerveau),
-# régule la vitesse de chaque roue à 100 Hz, publie l'odométrie et la batterie ; sa supervision arrête les moteurs
-# sans consigne depuis 500 ms, sur un choc, ou quand la batterie faiblit.
+# commande chaque roue à 100 Hz, publie l'odométrie et la batterie ; sa supervision arrête les moteurs sans
+# consigne depuis 500 ms, sur un choc, ou quand la batterie faiblit.
+#
+# La commande des roues tient dans « rapport_moteur » : ici, la consigne en avance seule. La régulation complète
+# (PID avec anti-emballement, rampe, zone morte) viendra de la bibliothèque @humalis/robotique, à brancher à cet
+# endroit sans rien changer au nœud ni à la supervision.
 #
 # Les nœuds d'une ESP32 passeront par micro-ROS ; en attendant, la base tourne sur la carte simulée :
 #   humalis lancer exemples/robotique/base-mobile.humalis --scenario exemples/robotique/base-mobile-scenario.txt
@@ -24,9 +28,6 @@ constante fentes = 20
 constante demi_voie = 0,08 metres
 constante pont_diviseur = 4,3
 constante vitesse_moteur = 0,8 metres par seconde
-# Le régulateur de chaque roue : la consigne en avance, plus une correction proportionnelle et intégrale.
-constante gain = 60
-constante gain_integral = 40
 
 # Partagées par les interruptions, les tâches et le nœud.
 variable impulsions_gauche = 0
@@ -35,8 +36,6 @@ variable consigne_gauche = 0 metres par seconde
 variable consigne_droite = 0 metres par seconde
 variable vitesse_gauche = 0 metres par seconde
 variable vitesse_droite = 0 metres par seconde
-variable integrale_gauche = 0
-variable integrale_droite = 0
 variable choc = faux
 
 noeud "base_mobile" :
@@ -75,16 +74,12 @@ quand codeur_droit monte :
 quand pare_chocs descend :
     changer choc par vrai
 
-# Le rapport d'un moteur : la consigne en avance, corrigée par l'écart à la vitesse mesurée.
-fonction rapport_moteur avec consigne (metres par seconde) et mesure (metres par seconde) et integrale (nombre) rend pourcents :
-    variable avance = valeur absolue de (consigne / vitesse_moteur) * 100
-    variable ecart = (valeur absolue de consigne - valeur absolue de mesure) / 1 metres par seconde
-    variable p = avance + gain * ecart + gain_integral * integrale
-    si p est inferieur a 0 :
-        changer p par 0
+# La commande d'un moteur : l'emplacement de la régulation (@humalis/robotique s'y branchera, avec la vitesse
+# mesurée). Ici, la consigne en avance : le rapport qui donne cette vitesse à vide.
+fonction rapport_moteur avec consigne (metres par seconde) et mesure (metres par seconde) rend pourcents :
+    variable p = valeur absolue de (consigne / vitesse_moteur) * 100
     si p est superieur a 100 :
         changer p par 100
-    # Au pourcent près : plus fin que ce que sent le moteur.
     rendre arrondi de p a 0 chiffres * 1 pourcent
 
 # La vitesse des roues, dix fois par seconde (20 fentes par tour : une mesure plus courte serait trop grossière),
@@ -112,16 +107,8 @@ tache mesure toutes les 100 millisecondes, priorite haute :
     changer odometrie.vitesse.angulaire.z par w
     changer batterie.tension par tension de batterie_pont * pont_diviseur
 
-# La régulation des deux roues, cent fois par seconde.
+# La commande des deux roues, cent fois par seconde.
 tache regulation toutes les 10 millisecondes, priorite haute, au plus 2 millisecondes :
-    si consigne_gauche est egal a 0 metres par seconde :
-        changer integrale_gauche par 0
-    sinon :
-        changer integrale_gauche par integrale_gauche + (valeur absolue de consigne_gauche - valeur absolue de vitesse_gauche) / 1 metres par seconde * 0,01
-    si consigne_droite est egal a 0 metres par seconde :
-        changer integrale_droite par 0
-    sinon :
-        changer integrale_droite par integrale_droite + (valeur absolue de consigne_droite - valeur absolue de vitesse_droite) / 1 metres par seconde * 0,01
     si consigne_gauche est inferieur a 0 metres par seconde :
         allumer sens_gauche
     sinon :
@@ -130,8 +117,8 @@ tache regulation toutes les 10 millisecondes, priorite haute, au plus 2 millisec
         allumer sens_droit
     sinon :
         eteindre sens_droit
-    regler moteur_gauche a rapport_moteur(consigne_gauche, vitesse_gauche, integrale_gauche)
-    regler moteur_droit a rapport_moteur(consigne_droite, vitesse_droite, integrale_droite)
+    regler moteur_gauche a rapport_moteur(consigne_gauche, vitesse_gauche)
+    regler moteur_droit a rapport_moteur(consigne_droite, vitesse_droite)
 
 superviser base_mobile :
     si aucune commande depuis 500 millisecondes :
