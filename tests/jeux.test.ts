@@ -182,3 +182,44 @@ describe('jeux — la collision', () => {
     for (const [a, b, attendu] of cas) expect(jeuCollision(a, b)).toBe(attendu);
   });
 });
+
+describe('jeux — les applications natives', () => {
+  const app = compiler(JEU).application!;
+  const tout = (f: Map<string, string>) => [...f.values()].join('\n');
+
+  it('Apple : SceneHumalis, la boucle, les touches, la manette, les collisions et les sons', async () => {
+    const { genererProjetApple } = await import('../src/cibles/apple/projet.js');
+    const { fichiers, diagnostics } = genererProjetApple(app, { nom: 'jeu', source: 'jeu.humalis' });
+    expect(diagnostics.filter((d) => d.gravite === 'erreur')).toEqual([]);
+    const code = tout(fichiers);
+    expect([...fichiers.keys()].some((n) => n.endsWith('Humalis/Jeux.swift'))).toBe(true);
+    expect(code).toContain('SceneHumalis(id: "scene-terrain", largeur: 800, hauteur: 600');
+    expect(code).toContain('await boucleDeJeu(actif: { enJeu }) { aChaqueImage() }');
+    expect(code).toContain('JeuHumalis.axe("horizontal", 2)');
+    expect(code).toContain('JeuHumalis.jouerSon(.locale("rebond.wav"), volume: 0.5)');
+    expect(code).toContain('JeuHumalis.jouerMusique(.locale("theme.mp3"), boucle: true)');
+    expect(code).toMatch(/BoiteJeu\(x: balle\.x, y: balle\.y, rayon: balle\.rayon\)/);
+  });
+
+  it('Android : SceneHumalis, la boucle relancée par sa condition, les sons', async () => {
+    const { genererProjetAndroid } = await import('../src/cibles/android/projet.js');
+    const { fichiers, diagnostics } = genererProjetAndroid(app, { nom: 'jeu', source: 'jeu.humalis' });
+    expect(diagnostics.filter((d) => d.gravite === 'erreur')).toEqual([]);
+    const code = tout(fichiers);
+    expect([...fichiers.keys()].some((n) => n.endsWith('/Jeux.kt'))).toBe(true);
+    expect(code).toMatch(/LaunchedEffect\(vrai\(enJeu\)\) \{ if \(vrai\(enJeu\)\) boucleDeJeu\(\{ vrai\(enJeu\) \}\) \{ aChaqueImage\(\) \} \}/);
+    expect(code).toContain('JeuHumalis.collisions(briques, balle, true)');
+    expect(code).toContain('JeuHumalis.jouerSon("rebond.wav", nombre(0.5))');
+  });
+
+  it('Windows : JeuHumalis.Scene, la boucle arrêtée avec la page, XInput', async () => {
+    const { genererProjetWindows } = await import('../src/cibles/windows/projet.js');
+    const { fichiers, diagnostics } = genererProjetWindows(app, { nom: 'jeu', source: 'jeu.humalis' });
+    expect(diagnostics.filter((d) => d.gravite === 'erreur')).toEqual([]);
+    const code = tout(fichiers);
+    expect(fichiers.get('Humalis/Jeux.cs')).toContain('XInputGetState');
+    expect(code).toContain('JeuHumalis.Scene("scene-terrain", 800, 600');
+    expect(code).toMatch(/var hBoucle\d* = JeuHumalis\.Boucle\(AChaqueImage, \(\) => V\.B\(enJeu\.Lire\(\)\)\);/);
+    expect(code).toContain('JeuHumalis.JouerMusique("theme.mp3", true);');
+  });
+});
