@@ -1406,6 +1406,106 @@ plus) : des images découpées dans un même cadre se recomposent exactement. Le
 - Jouée sur iPhone, iPad, Mac et le web (une fois par session) ; pas encore sur
   Android ni Windows, et le compilateur le dit.
 
+### Les jeux : la scène
+
+Une scène est une zone où l'on dessine, avec ses propres coordonnées. Elle garde
+ses proportions et suit la largeur de la page ; ses formes se redessinent quand ce
+qu'elles lisent change. Elle sert aussi au dessin libre, sans partie.
+
+```humalis
+page "dessin" :
+    variable x = 120
+    titre "Un soleil"
+    scene "ciel" de 400 par 300 avec description "Un soleil au-dessus d'une colline" et fond "#bfe3ff" :
+        cercle a x, 90 de rayon 50 avec couleur jaune
+        rectangle a 0, 220 de 400 par 80 avec couleur vert
+        ligne de 0, 220 a 400, 220 avec couleur "#1d6b2f"
+        texte "Bonjour" a 20, 20 avec couleur noir et taille grande
+```
+
+- `scene "nom" de 800 par 600 avec description "…" :` : la description est
+  obligatoire, comme pour une vidéo ; `fond` est facultatif (transparent sans lui).
+- Les formes : `rectangle a x, y de L par H`, `cercle a x, y de rayon r`,
+  `ligne de x1, y1 a x2, y2`, `image "heros.png" a x, y de 32 par 32` et
+  `texte "…" a x, y`. Pour un rectangle, une image ou un texte, x et y sont le coin
+  en haut à gauche ; pour un cercle, le centre. y va vers le bas.
+- Les réglages : `avec couleur …` (un nom, ou `"#e63946"`), `avec rotation 30 degres`
+  (un nombre seul est lu en degrés), `avec opacite 0,5`, et pour une image
+  `avec case etape sur 4` : la case montrée d'une planche de 4 images côte à côte
+  (après la dernière, on reprend au début). Un texte prend `avec taille petite`,
+  `normale`, `grande` ou `tres_grande`.
+- `pour chaque`, `si` et `variable` s'écrivent dans une scène.
+
+### Les jeux : a chaque image
+
+```humalis
+type brique :
+    x : nombre
+    y : nombre
+    largeur : nombre
+    hauteur : nombre
+
+page "jeu" :
+    variable raquette = fiche avec x 350 et y 560 et largeur 100 et hauteur 12
+    variable balle = fiche avec x 400 et y 300 et rayon 8 et vx 240 et vy -240
+    variable briques = [brique avec x 40 et y 40 et largeur 70 et hauteur 20]
+    variable points = 0
+    variable en_jeu = vrai
+    titre "Casse-briques"
+    texte "Points : {points}"
+    scene "terrain" de 800 par 600 avec description "Le terrain du casse-briques" et fond "#101820" :
+        rectangle a raquette.x, raquette.y de raquette.largeur par raquette.hauteur avec couleur blanc
+        cercle a balle.x, balle.y de rayon balle.rayon avec couleur "#ffd23f"
+        pour chaque b dans briques :
+            rectangle a b.x, b.y de b.largeur par b.hauteur avec couleur rouge
+    a chaque image tant que en_jeu est vrai :
+        si la touche "gauche" est enfoncee :
+            changer raquette.x par raquette.x - 400 * ecart
+        changer raquette.x par raquette.x + 400 * axe horizontal de la manette * ecart
+        changer balle.x par balle.x + balle.vx * ecart
+        changer balle.y par balle.y + balle.vy * ecart
+        si balle touche raquette :
+            changer balle.vy par -(valeur absolue de balle.vy)
+            jouer le son "rebond.wav" avec volume 0,6
+        variable cassees = briques qui touchent balle
+        changer points par points + nombre de cassees
+        changer briques par briques qui ne touchent pas balle
+    quand l'utilisateur touche "terrain" :
+        changer raquette.x par point.x - 50
+```
+
+- `a chaque image :` passe **60 fois par seconde exactement**, sur chaque appareil :
+  un écran rapide ne va pas plus vite, un appareil en retard rattrape jusqu'à 5 pas
+  par image, puis ralentit. `ecart` vaut le temps d'une image, en secondes (1/60) :
+  `x + 300 * ecart` avance de 300 par seconde. Avec `hasard … avec la graine`, une
+  partie se rejoue à l'identique sur chaque cible.
+- `a chaque image tant que en_jeu est vrai :` s'arrête avec sa condition, et repart
+  quand elle redevient vraie. La partie se met en pause quand l'application est
+  cachée et s'arrête quand on quitte la page. Une seule par page, au premier niveau,
+  dans une page qui a une scène ; elle n'attend jamais (ni requête, ni durée).
+- Les touches tenues : `si la touche "gauche" est enfoncee :` (une lettre, un
+  chiffre, `espace`, `entree`, `echap`, `tab`, `haut`, `bas`, `gauche`, `droite`,
+  `maj`, `controle`, `alt`). Une pression seule reste `quand l'utilisateur appuie sur "espace" :`.
+- La manette : `si le bouton "a" de la manette est enfonce :` (boutons `a`, `b`, `x`,
+  `y`, `haut`, `bas`, `gauche`, `droite`, `epaule gauche`, `epaule droite`,
+  `gachette gauche`, `gachette droite`, `menu`), `axe horizontal de la manette` et
+  `axe vertical de la manette` (de -1 à 1, le levier gauche puis la croix ; vers le
+  bas, l'axe vertical est positif, comme y). `de la manette 2` pour un deuxième joueur.
+- Le doigt (ou la souris) : `quand l'utilisateur touche "terrain" :` quand il se
+  pose, et `si l'utilisateur touche "terrain" :` tant qu'il touche ; `point.x` et
+  `point.y` donnent sa place, dans les coordonnées de la scène.
+- Les collisions : `si balle touche raquette :` (bords compris), `briques qui touchent balle`,
+  `briques qui ne touchent pas balle`. Une forme est une fiche qui a `x` et `y`, et
+  `largeur` et `hauteur` (un rectangle) ou `rayon` (un cercle).
+- Les sons : `jouer le son "rebond.wav"` (plusieurs se superposent ; `avec volume 0,5`),
+  `jouer la musique "theme.mp3" en boucle`, `arreter la musique`. Rien ne sonne avant
+  le premier geste de la personne. Formats : .wav, .mp3, .m4a, .aac (le .ogg ne se lit
+  pas sur iPhone).
+- Les jeux sont produits pour le web et le bureau (moteur Humalis), iPhone, iPad et
+  Mac, Android et Windows. Le site statique et `--moteur react` les refusent avec une
+  phrase claire. L'[exemple du casse-briques](../exemples/jeux/casse-briques.humalis)
+  joue une partie entière ; `npm run essai:jeux` le joue dans Chromium.
+
 ---
 
 ## 9. Les variables et les calculs
@@ -2330,6 +2430,61 @@ sinon, l'erreur arrive à l'exécution et dit pourquoi.
 | `identite de 3` | des 1 sur la diagonale, des 0 ailleurs |
 | `element 1, 2 de m` | la ligne 1, colonne 2 |
 | `produit scalaire de u et v` | la somme des produits deux à deux de deux listes de nombres |
+
+### Le calcul sur la carte graphique
+
+La carte graphique fait des milliers de calculs en même temps. `sur la carte graphique`
+envoie une opération entière, ou une boucle dont les tours vont en même temps :
+
+```humalis
+fonction limite avec v (nombre) et haut (nombre) rend nombre :
+    si v est superieur a haut :
+        rendre haut
+    rendre v
+
+fonction avancer avec xs (liste de nombres) et vitesses (liste de nombres) et duree (nombre) rend liste de nombres :
+    variable suivantes = liste de nombre de xs fois 0
+    pour chaque i de 1 a nombre de xs sur la carte graphique :
+        changer element i de suivantes par limite(element i de xs + element i de vitesses * duree, 1000)
+    rendre suivantes
+
+programme :
+    variable xs = liste de 100000 fois 1
+    variable vitesses = liste de 100000 fois 2
+    variable apres = avancer(xs, vitesses, 0,5)
+    variable total = somme de apres sur la carte graphique
+    variable racines = transformer [1, 4, 9] avec (x donne racine de x) sur la carte graphique
+    variable m = matrice [[1, 2], [3, 4]]
+    variable carre = m fois m sur la carte graphique
+    afficher "{total}, {joindre racines avec ", "}, {element 1, 1 de carre}"
+```
+
+- `m fois n`, `transformer … avec f` et `somme de …` prennent `sur la carte graphique`
+  à la fin ; une boucle, à la fin de son intervalle :
+  `pour chaque i de 1 a n sur la carte graphique :`.
+- La carte calcule en **précision simple** (7 chiffres environ) : WebGPU et Metal n'ont
+  pas de double. Sans carte (serveur, programme Node, cible C, Windows, navigateur sans
+  WebGPU, téléphone sans OpenGL ES 3.1), le même calcul se fait sur le processeur, en
+  précision simple aussi : les résultats sont les mêmes, à 6 chiffres près (le sinus
+  ou la racine peuvent différer au dernier chiffre). Une somme s'additionne toujours
+  dans le même ordre.
+- Ce qui va sur la carte : des nombres, des booléens, des listes de nombres lues par
+  position (`element i de xs`, `nombre de xs`), des variables, `si`, des boucles
+  `pour chaque k de a a b` et `repeter`, les calculs (`racine`, `puissance`, `sinus`,
+  `reste`, `quotient`…) et les fonctions du fichier qui ne font que calculer (sans
+  s'appeler elles-mêmes). Le compilateur refuse le reste, avec la ligne : un texte,
+  une fiche, un affichage, une requête.
+- Chaque tour n'écrit que dans **la case de son tour** (`changer element i de sortie par …`)
+  d'une liste déclarée avant la boucle, avec sa longueur. Il ne change pas une variable
+  d'avant la boucle, et ne lit une liste qu'il écrit qu'à sa propre case : les tours
+  vont en même temps. `passer au suivant` finit le tour ; `arreter` ne sert que dans
+  une boucle du tour. Une lecture hors de la liste vaut 0.
+- Le calcul attend son résultat, comme une requête : il s'écrit dans un événement, une
+  tâche, le programme ou une fonction (qui attend alors à son tour), jamais dans ce
+  que la page affiche.
+- Où il tourne : WebGPU sur le web et le bureau, Metal sur iPhone, iPad et Mac,
+  OpenGL ES 3.1 sur Android ; le processeur ailleurs. L'[exemple de la carte
+  graphique](../exemples/carte-graphique.humalis) fait vivre le jeu de la vie.
 
 ### Les unités de mesure
 
@@ -5891,6 +6046,8 @@ chose de faux.
 | Photo, scanner, Face ID, vibration, signature, hors ligne | oui (vibration : Android) | non | non | oui | oui | non |
 | `en arriere plan` | non | non | non | oui | oui | oui (tâche planifiée) |
 | Plan du site, aperçu de partage | oui | oui | non | non | non | non |
+| Jeux : scène, `a chaque image`, touches, manette, sons | oui | non | oui | oui | oui | oui |
+| Carte graphique | oui (WebGPU, sinon le processeur) | non | oui (WebGPU, sinon le processeur) | oui (Metal) | oui (OpenGL ES 3.1, sinon le processeur) | oui (sur le processeur) |
 
 Le serveur (`--cible serveur`) se produit à part, depuis le bloc `serveur`.
 

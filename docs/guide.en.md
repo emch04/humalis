@@ -1438,6 +1438,106 @@ milliseconds, everything rises a little and fades out.
 - Played on iPhone, iPad, Mac and the web (once per session); not yet on Android or
   Windows, and the compiler says so.
 
+### Games: the scene
+
+A scene is an area you draw in, with its own coordinates. It keeps its proportions and
+follows the width of the page; its shapes are redrawn when what they read changes. It
+also serves for free drawing, without a game.
+
+```humalis
+page "dessin" :
+    variable x = 120
+    titre "Un soleil"
+    scene "ciel" de 400 par 300 avec description "Un soleil au-dessus d'une colline" et fond "#bfe3ff" :
+        cercle a x, 90 de rayon 50 avec couleur jaune
+        rectangle a 0, 220 de 400 par 80 avec couleur vert
+        ligne de 0, 220 a 400, 220 avec couleur "#1d6b2f"
+        texte "Bonjour" a 20, 20 avec couleur noir et taille grande
+```
+
+- `scene "name" de 800 par 600 avec description "…" :`: the description is required,
+  as for a video; `fond` (the background) is optional (transparent without it).
+- The shapes: `rectangle a x, y de L par H`, `cercle a x, y de rayon r`,
+  `ligne de x1, y1 a x2, y2`, `image "hero.png" a x, y de 32 par 32` and
+  `texte "…" a x, y`. For a rectangle, an image or a text, x and y are the top-left
+  corner; for a circle, the centre. y goes down.
+- The settings: `avec couleur …` (a name, or `"#e63946"`), `avec rotation 30 degres`
+  (a plain number is read in degrees), `avec opacite 0,5`, and for an image
+  `avec case etape sur 4`: the cell shown from a sheet of 4 images side by side (after
+  the last one, it starts again). A text takes `avec taille petite`, `normale`,
+  `grande` or `tres_grande`.
+- `pour chaque`, `si` and `variable` can be written in a scene.
+
+### Games: a chaque image
+
+```humalis
+type brique :
+    x : nombre
+    y : nombre
+    largeur : nombre
+    hauteur : nombre
+
+page "jeu" :
+    variable raquette = fiche avec x 350 et y 560 et largeur 100 et hauteur 12
+    variable balle = fiche avec x 400 et y 300 et rayon 8 et vx 240 et vy -240
+    variable briques = [brique avec x 40 et y 40 et largeur 70 et hauteur 20]
+    variable points = 0
+    variable en_jeu = vrai
+    titre "Casse-briques"
+    texte "Points : {points}"
+    scene "terrain" de 800 par 600 avec description "Le terrain du casse-briques" et fond "#101820" :
+        rectangle a raquette.x, raquette.y de raquette.largeur par raquette.hauteur avec couleur blanc
+        cercle a balle.x, balle.y de rayon balle.rayon avec couleur "#ffd23f"
+        pour chaque b dans briques :
+            rectangle a b.x, b.y de b.largeur par b.hauteur avec couleur rouge
+    a chaque image tant que en_jeu est vrai :
+        si la touche "gauche" est enfoncee :
+            changer raquette.x par raquette.x - 400 * ecart
+        changer raquette.x par raquette.x + 400 * axe horizontal de la manette * ecart
+        changer balle.x par balle.x + balle.vx * ecart
+        changer balle.y par balle.y + balle.vy * ecart
+        si balle touche raquette :
+            changer balle.vy par -(valeur absolue de balle.vy)
+            jouer le son "rebond.wav" avec volume 0,6
+        variable cassees = briques qui touchent balle
+        changer points par points + nombre de cassees
+        changer briques par briques qui ne touchent pas balle
+    quand l'utilisateur touche "terrain" :
+        changer raquette.x par point.x - 50
+```
+
+- `a chaque image :` ("at each frame") runs **exactly 60 times per second** on every
+  device: a fast screen does not go faster, a device that falls behind catches up to 5
+  steps per frame, then slows down. `ecart` is the duration of one frame in seconds
+  (1/60): `x + 300 * ecart` moves 300 per second. With `hasard … avec la graine`, a game
+  replays identically on every target.
+- `a chaque image tant que en_jeu est vrai :` stops with its condition and starts again
+  when it becomes true. The game pauses when the app is hidden and stops when you leave
+  the page. One per page, at the top level, in a page that has a scene; it never waits
+  (no request, no duration).
+- Held keys: `si la touche "gauche" est enfoncee :` (a letter, a digit, `espace`,
+  `entree`, `echap`, `tab`, `haut`, `bas`, `gauche`, `droite`, `maj`, `controle`,
+  `alt`). A single press stays `quand l'utilisateur appuie sur "espace" :`.
+- The gamepad: `si le bouton "a" de la manette est enfonce :` (buttons `a`, `b`, `x`, `y`,
+  `haut`, `bas`, `gauche`, `droite`, `epaule gauche`, `epaule droite`,
+  `gachette gauche`, `gachette droite`, `menu`), `axe horizontal de la manette` and
+  `axe vertical de la manette` (from -1 to 1, the left stick then the D-pad; downwards
+  the vertical axis is positive, like y). `de la manette 2` for a second player.
+- The finger (or the mouse): `quand l'utilisateur touche "terrain" :` when it lands,
+  and `si l'utilisateur touche "terrain" :` while it touches; `point.x` and `point.y`
+  give its position, in the scene's coordinates.
+- Collisions: `si balle touche raquette :` (edges included), `briques qui touchent balle`,
+  `briques qui ne touchent pas balle`. A shape is a record with `x` and `y`, and
+  `largeur` and `hauteur` (a rectangle) or `rayon` (a circle).
+- Sounds: `jouer le son "rebond.wav"` (several can overlap; `avec volume 0,5`),
+  `jouer la musique "theme.mp3" en boucle`, `arreter la musique`. Nothing plays before
+  the person's first gesture. Formats: .wav, .mp3, .m4a, .aac (.ogg does not play on
+  iPhone).
+- Games are produced for the web and the desktop (Humalis engine), iPhone, iPad and
+  Mac, Android and Windows. The static site and `--moteur react` refuse them with a
+  clear sentence. The [breakout example](../exemples/jeux/casse-briques.humalis) plays a
+  whole game; `npm run essai:jeux` plays it in Chromium.
+
 ---
 
 ## 9. Variables and calculations
@@ -2359,6 +2459,60 @@ why.
 | `identite de 3` | 1 on the diagonal, 0 elsewhere |
 | `element 1, 2 de m` | row 1, column 2 |
 | `produit scalaire de u et v` | the sum of pairwise products of two lists of numbers |
+
+### Computing on the graphics card
+
+The graphics card does thousands of calculations at once. `sur la carte graphique`
+("on the graphics card") sends a whole operation, or a loop whose turns run at the same
+time:
+
+```humalis
+fonction limite avec v (nombre) et haut (nombre) rend nombre :
+    si v est superieur a haut :
+        rendre haut
+    rendre v
+
+fonction avancer avec xs (liste de nombres) et vitesses (liste de nombres) et duree (nombre) rend liste de nombres :
+    variable suivantes = liste de nombre de xs fois 0
+    pour chaque i de 1 a nombre de xs sur la carte graphique :
+        changer element i de suivantes par limite(element i de xs + element i de vitesses * duree, 1000)
+    rendre suivantes
+
+programme :
+    variable xs = liste de 100000 fois 1
+    variable vitesses = liste de 100000 fois 2
+    variable apres = avancer(xs, vitesses, 0,5)
+    variable total = somme de apres sur la carte graphique
+    variable racines = transformer [1, 4, 9] avec (x donne racine de x) sur la carte graphique
+    variable m = matrice [[1, 2], [3, 4]]
+    variable carre = m fois m sur la carte graphique
+    afficher "{total}, {joindre racines avec ", "}, {element 1, 1 de carre}"
+```
+
+- `m fois n`, `transformer … avec f` and `somme de …` take `sur la carte graphique` at
+  the end; a loop takes it at the end of its range:
+  `pour chaque i de 1 a n sur la carte graphique :`.
+- The card computes in **single precision** (about 7 digits): WebGPU and Metal have no
+  double. Without a card (server, Node program, C target, Windows, a browser without
+  WebGPU, a phone without OpenGL ES 3.1), the same computation runs on the processor,
+  also in single precision: results are the same to 6 digits (sine or square root may
+  differ in the last digit). A sum is always added in the same order.
+- What goes on the card: numbers, booleans, lists of numbers read by position
+  (`element i de xs`, `nombre de xs`), variables, `si`, `pour chaque k de a a b` and
+  `repeter` loops, calculations (`racine`, `puissance`, `sinus`, `reste`, `quotient`…)
+  and functions of the file that only compute (without calling themselves). The
+  compiler refuses the rest, with the line: a text, a record, a display, a request.
+- Each turn writes only to **the cell of its turn** (`changer element i de sortie par …`)
+  of a list declared before the loop, with its length. It does not change a variable
+  from before the loop, and reads a list it writes only at its own cell: the turns run
+  at the same time. `passer au suivant` ends the turn; `arreter` only works in a loop
+  inside the turn. A read outside the list gives 0.
+- The computation waits for its result, like a request: it is written in an event, a
+  task, the program or a function (which then waits in turn), never in what the page
+  displays.
+- Where it runs: WebGPU on the web and the desktop, Metal on iPhone, iPad and Mac,
+  OpenGL ES 3.1 on Android; the processor elsewhere. The [graphics card
+  example](../exemples/carte-graphique.humalis) runs the Game of Life.
 
 ### Units of measure
 
@@ -5907,6 +6061,8 @@ target, the compiler says so clearly instead of producing something wrong.
 | Photo, scanner, Face ID, vibration, signature, offline | yes (vibration: Android) | no | no | yes | yes | no |
 | `en arriere plan` | no | no | no | yes | yes | yes (scheduled task) |
 | Sitemap, share preview | yes | yes | no | no | no | no |
+| Games: scene, `a chaque image`, keys, gamepad, sounds | yes | no | yes | yes | yes | yes |
+| Graphics card | yes (WebGPU, else the processor) | no | yes (WebGPU, else the processor) | yes (Metal) | yes (OpenGL ES 3.1, else the processor) | yes (on the processor) |
 
 The server (`--cible serveur`) is generated separately, from the `serveur`
 block.
