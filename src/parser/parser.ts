@@ -2284,7 +2284,8 @@ export function analyserInstruction(flux: FluxTokens): Instruction {
   }
 
   // « vider_panier() » seul sur une ligne : l'appel d'une fonction d'actions (« rendre (a + b) / 2 » n'en est pas un).
-  if (estUnNom(flux.actuel()) && !estLeMot(flux.actuel(), 'rendre') && !estLeMot(flux.actuel(), 'refuser') && flux.regarder(1).type === 'PONCTUATION' && flux.regarder(1).valeur === '(') {
+  // « afficher (x).solde » est une action suivie d'une valeur entre parenthèses, pas l'appel d'une fonction « afficher ».
+  if (estUnNom(flux.actuel()) && !estAction(flux) && !estLeMot(flux.actuel(), 'rendre') && !estLeMot(flux.actuel(), 'refuser') && flux.regarder(1).type === 'PONCTUATION' && flux.regarder(1).valeur === '(') {
     const appel = analyserExpression(flux);
     if (appel.type === 'Appel') return { type: 'Execution', nom: appel.nom, arguments: appel.arguments, ligne: appel.ligne };
   }

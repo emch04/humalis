@@ -138,6 +138,10 @@ export function deplierMethodes(programme: Programme): void {
   const types = (programme.typesDeclares ?? []).filter((t) => t.methodes?.length);
   if (types.length === 0) return;
   const pris = new Set(programme.fonctions.map((f) => f.nom));
+  // Les cibles écrivent les noms à leur façon (« compte__lire » devient « compteLire » en JavaScript) : un nom écrit qui
+  // donnerait le même nom produit est refusé.
+  const proche = (nom: string) => nom.replace(/_/g, '').toLowerCase();
+  const prisProches = new Map(programme.fonctions.map((f) => [proche(f.nom), f.nom]));
   const infos = new Map<string, Map<string, InfoMethode>>();
   const produites: DefinitionFonction[] = [];
 
@@ -151,6 +155,8 @@ export function deplierMethodes(programme: Programme): void {
       nomsMethodes.add(m.nom);
       if (champs.has(m.nom)) throw new ErreurSyntaxique(`la méthode « ${m.nom} » porte le nom d'un champ du type « ${type.nom} » : donnez-lui un autre nom (calculer_${m.nom}, par exemple).`, m.ligne);
       if (pris.has(nomDeMethode(type.nom, m.nom))) throw new ErreurSyntaxique(`le nom « ${nomDeMethode(type.nom, m.nom)} » est déjà pris par une fonction : Humalis l'emploie pour la méthode « ${m.nom} » du type « ${type.nom} ».`, m.ligne);
+      const voisine = prisProches.get(proche(nomDeMethode(type.nom, m.nom)));
+      if (voisine !== undefined) throw new ErreurSyntaxique(`la fonction « ${voisine} » est trop proche du nom que Humalis donne à la méthode « ${m.nom} » du type « ${type.nom} » (${nomDeMethode(type.nom, m.nom)}) : les cibles les écriraient de la même façon. Renommez la fonction.`, m.ligne);
       for (const p of m.parametres) {
         if (champs.has(p.nom)) throw new ErreurSyntaxique(`« ${p.nom} » est déjà un champ du type « ${type.nom} » : dans la méthode « ${m.nom} », la valeur reçue prend un autre nom (nouveau_${p.nom}, par exemple).`, p.ligne);
         if (p.nom === fiche) throw new ErreurSyntaxique(`« ${fiche} » est réservé dans les méthodes du type « ${type.nom} » : écrivez « ce ${type.nom} » pour la fiche entière.`, p.ligne);

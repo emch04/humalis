@@ -74,9 +74,10 @@ export function situer(diagnostic: Diagnostic, fichiers: string[] = []): Diagnos
 function typesDesFichiers(chemin: string, source: string, lire: Lecteur, vus = new Set<string>(), racine = dossier(chemin)): string[] {
   if (vus.has(chemin)) return [];
   vus.add(chemin);
-  const noms = [...source.matchAll(/^type\s+([\p{L}_][\p{L}\p{N}_]*)\s*:/gmu)].map((m) => m[1]!);
+  // « type compte : », « type compte qui respecte affichable : ».
+  const noms = [...source.matchAll(/^type\s+([\p{L}_][\p{L}\p{N}_]*)(?:\s+qui\s+respecte\s[^:\n]*)?\s*:/gmu)].map((m) => m[1]!);
   // Les formes d'un type (« cercle avec rayon : nombre », décalées sous « type forme : »).
-  for (const bloc of source.matchAll(/^type\s+[\p{L}_][\p{L}\p{N}_]*\s*:[^\n]*\n((?:[ \t]+[^\n]*\n?)*)/gmu)) {
+  for (const bloc of source.matchAll(/^type\s+[\p{L}_][\p{L}\p{N}_]*(?:\s+qui\s+respecte\s[^:\n]*)?\s*:[^\n]*\n((?:[ \t]+[^\n]*\n?)*)/gmu)) {
     for (const ligne of bloc[1]!.matchAll(/^[ \t]+([\p{L}_][\p{L}\p{N}_]*)\s+avec\s/gmu)) noms.push(ligne[1]!);
   }
   for (const m of source.matchAll(/^utiliser\s+fichier\s+"([^"]+)"/gm)) {
@@ -367,6 +368,8 @@ function reunir(programmes: Programme[], fichiers: string[], diagnostics: Diagno
     sources: [...premier.sources],
     fonctions: [...premier.fonctions],
     typesDeclares: [...(premier.typesDeclares ?? [])],
+    roles: [...(premier.roles ?? [])],
+    methodes: new Map(premier.methodes ?? []),
     tests: [...premier.tests],
   };
   for (const p of autres) {
@@ -401,6 +404,9 @@ function reunir(programmes: Programme[], fichiers: string[], diagnostics: Diagno
     }
     // Un type déclaré deux fois est signalé par l'analyse, avec ses deux lignes.
     tout.typesDeclares!.push(...(p.typesDeclares ?? []));
+    // Les rôles et les méthodes (dépliées dans chaque fichier) : les rôles se vérifient sur le projet réuni.
+    tout.roles!.push(...(p.roles ?? []));
+    for (const [type, methodes] of p.methodes ?? []) tout.methodes!.set(type, methodes);
     tout.tests.push(...p.tests);
     if (p.site) {
       if (tout.site) {
@@ -529,6 +535,7 @@ function verifierInternes(programmes: Programme[], paquetDuFichier: string[], di
     if (!paquet) return;
     for (const f of p.fonctions) if (f.interne) internes.set(f.nom, paquet);
     for (const t of p.typesDeclares ?? []) if (t.interne) internes.set(t.nom, paquet);
+    for (const r of p.roles ?? []) if (r.interne) internes.set(r.nom, paquet);
   });
   if (internes.size === 0) return;
   programmes.forEach((p, k) => {

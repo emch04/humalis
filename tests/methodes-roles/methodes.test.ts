@@ -90,6 +90,10 @@ describe('méthodes — les refus', () => {
     expect(erreursDe(programme('fonction compte__lire :', '>rendre 1', '', 'type compte :', '>solde : nombre', '', '>fonction lire rend nombre :', '>>rendre 2', '', 'programme :', '>afficher 1'))[0]).toContain('« compte__lire » est déjà pris');
   });
 
+  it('un nom produit qui ressemble à une fonction écrite (compte_lire s\'écrit compteLire en JavaScript)', () => {
+    expect(erreursDe(programme('fonction compte_lire :', '>rendre 1', '', 'type compte :', '>solde : nombre', '', '>fonction lire rend nombre :', '>>rendre 2', '', 'programme :', '>afficher 1'))[0]).toContain('« compte_lire » est trop proche');
+  });
+
   it('une méthode qui ne rend rien et ne change rien', () => {
     expect(erreursDe(programme('type compte :', '>solde : nombre', '', '>fonction rien_du_tout :', '>>variable x = 1', '', 'programme :', '>afficher 1'))[0]).toContain('ne rend rien et ne change aucun champ');
   });

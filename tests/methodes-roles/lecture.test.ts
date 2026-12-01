@@ -97,3 +97,10 @@ describe('méthodes et rôles — la lecture', () => {
     expect(p.roles ?? []).toHaveLength(0);
   });
 });
+
+describe('« afficher (…) » (défaut trouvé le 1er décembre)', () => {
+  it('« afficher (x).champ » affiche le champ, au lieu d’appeler une fonction nommée « afficher »', () => {
+    const p = analyserSyntaxe(analyser(programme('programme :', '>variable comptes = [fiche avec solde 3]', '>afficher (element 1 de comptes).solde')));
+    expect(p.programme!.corps[1]).toMatchObject({ type: 'Action', action: 'afficher', arguments: [{ type: 'AccesChamp', champ: 'solde' }] });
+  });
+});

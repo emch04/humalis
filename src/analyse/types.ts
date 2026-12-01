@@ -37,6 +37,8 @@ export type TypeValeur =
        */
       formes?: { nom: string; champs: { nom: string; type: TypeValeur; date?: true }[] }[];
       forme?: string;
+      /** Le type caché d'un rôle (« affichable ») : une forme par type qui le respecte (src/analyse/roles-langage.ts). */
+      role?: true;
     }
   /**
    * Une fonction passée comme valeur : « double », « (n donne n * 2) ». `parametres` absent : on ne sait pas
