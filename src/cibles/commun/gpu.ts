@@ -458,7 +458,8 @@ export function ecrireNoyau(d: Dialecte, noyau: NoyauRI, corps: Action[], variab
     case 'csharp':
       return {
         entree: nom,
-        code: [`static void ${nom}(float[] p, float[][] b)`, '{', ...lignesFonctions.map((l) => `  ${l.replace(/^static /, '')}`).map((l) => l.replace(/^ {2}(float|bool) (f_\w+)\(/, '  $1 $2(')), '  for (int t = 0; t < p[1]; t++)', '  {', ...corpsTour, '  }', '}'].join('\n'),
+        // Une fonction locale de la méthode qui l'emploie ; ses fonctions à elle sont imbriquées.
+        code: [`void ${nom}(float[] p, float[][] b)`, '{', ...lecture(d).map((l) => `  ${l.replace(/^static /, '')}`), ...lignesFonctions.map((l) => `  ${l.replace(/^static /, '')}`), '  for (int t = 0; t < p[1]; t++)', '  {', ...corpsTour, '  }', '}'].join('\n'),
       };
     case 'c': {
       // Le C n'a pas de fonctions imbriquées : celles du noyau portent son nom, pour ne pas croiser un autre noyau.

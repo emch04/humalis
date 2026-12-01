@@ -3,6 +3,7 @@
  * devient une méthode `async Task` ; une variable de la page s'écrit par son Signal,
  * et ce qui la lit se redessine seul.
  */
+import { ecrireNoyau } from '../commun/gpu.js';
 import { estFichierLocal, nomDeLaCopie } from '../../ri/medias.js';
 import { lieuNote } from '../commun/noter.js';
 import { lireCible } from '../../analyse/navigation.js';
@@ -391,6 +392,30 @@ export class EcrivainActions {
       case 'note':
         e.ligne(`HumalisNotes.Noter(${chaineCs(lieuNote(a.ligne))}${a.valeurs.map((v) => `, (${chaineCs(v.libelle)}, (object?)(${this.x.expr(v.valeur)}), ${v.titre ? 'true' : 'false'})`).join('')});`);
         return;
+      case 'parallele': {
+        // « pour chaque i … sur la carte graphique » : en C#, sur le processeur, en précision simple (CarteGraphique.cs).
+        const n = this.x.nouveauNom('Noyau');
+        const cpu = ecrireNoyau('csharp', a.noyau, a.corps, a.variable, a.noyau.definitions ?? [], n).code;
+        e.ligne('{');
+        e.indenter(() => {
+          for (const l of cpu.split('\n')) e.ligne(l);
+          a.noyau.listes.forEach((l, k) => e.ligne(`var ${n}_l${k} = CarteGraphiqueHumalis.Simple(${this.x.expr({ type: 'variable', nom: l.nom })});`));
+          e.ligne(`var ${n}_debut = Math.Truncate(${this.x.enNombre(a.debut)});`);
+          e.ligne(`var ${n}_tours = Math.Max(0, (int)(Math.Truncate(${this.x.enNombre(a.fin)}) - ${n}_debut) + 1);`);
+          const scalaires = a.noyau.scalaires.map((s) => (s.genre === 'booleen' ? `(V.B(${this.x.expr({ type: 'variable', nom: s.nom })}) ? 1f : 0f)` : `(float)V.N(${this.x.expr({ type: 'variable', nom: s.nom })})`));
+          const p = [`(float)${n}_debut`, `${n}_tours`, ...a.noyau.listes.map((_, k) => `${n}_l${k}.Length`), ...scalaires];
+          e.ligne(`var ${n}_b = new float[][] { ${a.noyau.listes.map((_, k) => `${n}_l${k}`).join(', ')} };`);
+          e.ligne(`${n}(new float[] { ${p.join(', ')} }, ${n}_b);`);
+          a.noyau.listes.forEach((l, k) => {
+            if (!l.ecrite) return;
+            const lieu = this.lieu(l.nom);
+            const ligne = lieu && this.affecter(lieu, l.nom, `CarteGraphiqueHumalis.Doubles(${n}_b[${k}])`);
+            if (ligne) e.ligne(ligne);
+          });
+        });
+        e.ligne('}');
+        return;
+      }
       case 'son': {
         // Les sons d'un jeu (Humalis/Jeux.cs) : un fichier recopié dans l'application, ou une adresse.
         if (a.operation === 'arreterMusique') {

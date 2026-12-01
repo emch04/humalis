@@ -134,7 +134,7 @@ describe('carte graphique — les langues des cartes', () => {
   it('le processeur : JavaScript, Kotlin, C#, C, en précision simple', () => {
     expect(ecrit('js')).toContain('Math.fround(');
     expect(ecrit('kotlin')).toContain('fun noyau(p: FloatArray, b: Array<FloatArray>) {');
-    expect(ecrit('csharp')).toContain('static void noyau(float[] p, float[][] b)');
+    expect(ecrit('csharp')).toContain('void noyau(float[] p, float[][] b)');
     expect(ecrit('c')).toContain('static float noyau_f_borne(float a_v, float a_haut) {');
   });
 

@@ -5,6 +5,7 @@
  * macOS et Linux (`dotnet build`), et se publie en un seul fichier .exe.
  */
 import { JEUX_CS } from './jeux.js';
+import { CARTE_CS } from './gpu.js';
 import { avertissementsLiensVersUnFichier } from '../commun/liens-fichiers.js';
 import { TACHES_CS } from './bibliotheque/taches.js';
 import { utiliseTaches } from '../web/taches.js';
@@ -208,7 +209,7 @@ function fonctionsCs(application: Application, partages: Map<string, Lieu>, diag
       x.tache = f.attend ? 'tacheHumalis' : undefined;
       const actions = new EcrivainActions({ x, refuser, etatsRequetes: new Set(), fenetres: new Set(), dansUnePage: false });
       e.ligne(`/// <summary>« fonction ${commentaireCs(f.nom)} » (ligne ${f.ligne}).</summary>`);
-      e.ligne(`public static ${f.attend ? 'async Task<object?>' : 'object?'} ${nomMethode(f.nom)}(${[...f.parametres.map((p) => `object? ${nomCs(p.nom)}`), ...(avecTaches ? ['TacheHumalis? tacheHumalis = null'] : [])].join(', ')})`);
+      e.ligne(`public static ${f.attend ? 'async Task<object?>' : 'object?'} ${nomMethode(f.nom)}(${[...f.parametres.map((p) => `object? ${nomCs(p.nom)}`), ...(avecTaches ? ['TacheHumalis? tacheHumalis = null'] : f.attend ? ['object? tacheHumalis = null'] : [])].join(', ')})`);
       e.ligne('{');
       e.indenter(() => {
         ligne = f.ligne;
@@ -630,6 +631,8 @@ ${application.theme?.page || application.theme?.encre ? '        Apparence.Peind
   fichiers.set('Humalis/Medias.cs', MEDIAS_CS);
   // Les jeux : scènes, « a chaque image », clavier, manettes, souris et sons (jeux.ts).
   if ([...fichiers.values()].some((c) => /\bJeuHumalis\./.test(c))) fichiers.set('Humalis/Jeux.cs', JEUX_CS);
+  // La carte graphique : sur le processeur, en précision simple (gpu.ts).
+  if ([...fichiers.values()].some((c) => /\bCarteGraphiqueHumalis\./.test(c))) fichiers.set('Humalis/CarteGraphique.cs', CARTE_CS);
   if (formes.actives) fichiers.set('Humalis/Formes.cs', FORMES_CS);
   if (formes.zone) fichiers.set('Humalis/Zone.cs', ZONE_CS);
   if (formes.toasts) fichiers.set('Humalis/Toasts.cs', TOASTS_CS);

@@ -3,6 +3,7 @@
  * (rien, nombre, texte, vrai ou faux, liste, fiche) : les opérations du langage passent
  * par la classe V de la bibliothèque, qui les fait comme sur le web.
  */
+import { ecrireNoyau, noyauTransformer } from '../commun/gpu.js';
 import type { PartieVariable, PartiesTexte, Test, Valeur } from '../../ri/types.js';
 import { estCombine } from '../../ri/types.js';
 import { chaineCs, cleJson, nomCs, nomMethode, nombreCs } from './noms.js';
@@ -87,6 +88,22 @@ export class ExpressionsCs {
   pourListeEnPlace(nom: string, v: Valeur): string {
     if (!this.portee.enPlace?.has(nom)) return this.expr(v);
     return v.type === 'variable' && this.portee.enPlace.has(v.nom) ? this.expr(v) : `V.Copie(${this.expr(v)})`;
+  }
+
+  /** « m fois n », « transformer … avec f », « somme de … » sur la carte graphique : en C#, sur le processeur (CarteGraphique.cs). */
+  private valeurGpu(v: Extract<Valeur, { type: 'gpu' }>): string {
+    switch (v.operation) {
+      case 'somme':
+        return `CarteGraphiqueHumalis.Somme(${this.expr(v.liste!)})`;
+      case 'produitMatrices':
+        return `CarteGraphiqueHumalis.Produit(${this.expr(v.gauche!)}, ${this.expr(v.droite!)})`;
+      case 'transformer': {
+        const k = noyauTransformer(v.fonction!, v.noyau.fonctions);
+        const cpu = ecrireNoyau('csharp', k.noyau, k.corps, k.variable, v.noyau.definitions ?? [], 'noyau').code;
+        // Une fonction écrite sur place : (p, b) => { … le noyau … ; noyau(p, b); }.
+        return `CarteGraphiqueHumalis.Transformer(${this.expr(v.liste!)}, (p_, b_) => { ${cpu.replace(/\n/g, ' ')} noyau(p_, b_); })`;
+      }
+    }
   }
 
   /** Une valeur lue pendant une partie : touches, manette, souris, collisions (JeuHumalis, Humalis/Jeux.cs). */
@@ -252,7 +269,7 @@ export class ExpressionsCs {
       case 'jeu':
         return this.valeurJeu(v);
       case 'gpu':
-        return 'null /* carte graphique : à venir */';
+        return this.valeurGpu(v);
       case 'themeSombre':
         return 'Apparence.Sombre';
       case 'themeAutomatique':
