@@ -1379,6 +1379,8 @@ export const CODES_DES_GABARITS: readonly (readonly [string, string])[] = [
   ["le seuil et le format du journal se règlent une fois, dans le bloc du serveur (juste sous «…»), pas dans une action.", "HUM-1398"],
   ["«…» écrit un événement : il va dans une action, une tâche ou «…» du serveur. Ici, sous «…», seuls «…» et «…» se règlent.", "HUM-1399"],
   ["«…» et «…» se règlent dans le bloc «…» ou sous «…».", "HUM-1400"],
+  ["écris «…» (ou «…»).", "HUM-1401"],
+  ["la documentation de l'api se lit par tout le monde, ou seulement par les admins : écris «…» ou «…» (pas «…»).", "HUM-1402"],
 ];
 
 export const CODES_DES_MOTIFS: readonly (readonly [string, string])[] = [
@@ -1386,6 +1388,7 @@ export const CODES_DES_MOTIFS: readonly (readonly [string, string])[] = [
   ["une broche est « en sortie », « en entree », « en modulation » ou « en analogique »", "HUM-1214"],
   ["une fonction C reçoit et rend un nombre, un nombre entier, un texte ou un booleen", "HUM-1010"],
   ["une variable de la carte est un nombre, un booléen, un canal ou une liste bornée", "HUM-1239"],
+  ["la documentation de l'api se lit par tout le monde, ou seulement par les admins", "HUM-1402"],
   ["fait des actions sans rendre de valeur : elle ne se passe pas comme une valeur", "HUM-0907"],
   ["une caractéristique est « en lecture », « en ecriture » ou « en notification »", "HUM-1327"],
   ["on écrit « envoyer \"bonjour\" au client » ou « envoyer message.texte a tous »", "HUM-0997"],
@@ -1570,6 +1573,7 @@ export const CODES_DES_MOTIFS: readonly (readonly [string, string])[] = [
   ["« https » ne peut pas servir de début d’adresse", "HUM-0531"],
   ["après la virgule, il manque le nom d'une langue", "HUM-0601"],
   ["déclarez d'abord les langues en haut du fichier", "HUM-0621"],
+  ["« documentation de l'api » est déjà écrit ligne", "HUM-0641"],
   ["la position est un nombre entier, à partir de 1", "HUM-0873"],
   ["« liste de … fois » attend un nombre d'éléments", "HUM-0875"],
   ["parcourt une liste ; cette valeur est un nombre", "HUM-0912"],
@@ -2134,6 +2138,7 @@ export const CODES_DES_MOTIFS: readonly (readonly [string, string])[] = [
   ["s'écrit avec son unité : bus i2c", "HUM-1279"],
   ["le pilote « tmp102 » existe déjà", "HUM-1298"],
   ["n'a pas de fonction « humidite »", "HUM-1302"],
+  ["écris « documentation de l'api »", "HUM-1401"],
   ["chaque ligne commence par « cas", "HUM-0106"],
   ["n'est pas un champ des éléments", "HUM-0110"],
   ["une route ne sert qu'une donnée", "HUM-0176"],

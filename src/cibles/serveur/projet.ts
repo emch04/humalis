@@ -42,6 +42,7 @@ const avecApiExterne = (serveur: ServeurRI) =>
   employe(serveur, (i) => i.type === 'requeteExterne' || (i.type === 'pourChaque' && 'liste' in i) || /"genre":"(acces|filtre)"/.test(JSON.stringify(i)));
 import { codeArchives, EXTENSIONS_ARCHIVES } from './archives.js';
 import { JOURNAL_SERVEUR_TS } from '../commun/journal.js';
+import { genererOpenApi, pageDocumentation } from './openapi.js';
 import { avecFichiers, champFichier, essaisEnFormulaire, FICHIERS_TS, regleFichier, routesAFichier, VERSION_AWS4FETCH, VERSION_BUSBOY, VERSION_TYPES_BUSBOY } from './fichiers.js';
 
 export interface OptionsServeur {
@@ -51,6 +52,8 @@ export interface OptionsServeur {
   source: string;
   /** Le chemin de chaque page : celui qu'ouvre un lien envoyé par e-mail. */
   chemins?: Map<string, string>;
+  /** Le texte du fichier Humalis : ses commentaires « # » décrivent les routes, données et actions d'openapi.json. */
+  texteSource?: string;
 }
 
 /** Versions épinglées des dépendances du serveur produit. */
@@ -155,6 +158,10 @@ export function genererProjetServeur(complet: ServeurRI, options: OptionsServeur
   // Les lignes Humalis : les erreurs du journal et de la capture nomment le fichier .humalis et sa ligne.
   fichiers.set('src/humalis/lignes.ts', LIGNES_SERVEUR_TS);
   if (avecJournal(serveur)) fichiers.set('src/humalis/journal.ts', JOURNAL_SERVEUR_TS);
+  // La description de l'API, toujours écrite ; servie seulement avec « documentation de l'api ».
+  const descriptionApi = genererOpenApi(serveur, { nom: options.source, ...(options.texteSource !== undefined ? { texteSource: options.texteSource } : {}) });
+  fichiers.set('openapi.json', JSON.stringify(descriptionApi, null, 2) + '\n');
+  if (serveur.documentationApi) fichiers.set('src/humalis/documentation.ts', `// Produit par Humalis : la description de l'API (OpenAPI 3.1) et sa page de lecture, écrites à la compilation.\nexport const DESCRIPTION_API = ${JSON.stringify(descriptionApi)} as const;\n\nexport const PAGE_DOCUMENTATION = ${JSON.stringify(pageDocumentation(descriptionApi))};\n`);
   fichiers.set('humalis-cartes.mjs', COMPOSER_CARTES_JS);
   fichiers.set('src/humalis/coffre.ts', coffreTs(serveur));
   fichiers.set('src/donnees.ts', donneesTs(serveur));
@@ -1837,7 +1844,7 @@ import { ${[...(serveur.connexionGoogle ? ['createGoogleIdTokenVerifier'] : []),
 import express, { type RequestHandler, type Response } from 'express';
 import { cacheHumalis } from './humalis/cache.js';
 ${avecFichiers(serveur) ? "import { effacerFichier, presenterFichiers, rangementDeLEnvironnement, recevoirFichier, servirFichier, servirPage, type Rangement } from './humalis/fichiers.js';\n" : ''}${montageTempsReel ? IMPORT_TEMPS_REEL : ''}${serveur.websockets?.length ? IMPORT_WEBSOCKETS : ''}import { erreurDuJournal, journaliserErreur, noterHumalis } from './humalis/lignes.js';
-${serveur.captureErreurs ? "import { brancherErreursProcessus, rapporterErreur } from './humalis/capture-erreurs.js';\n" : ''}${avecJournal(serveur) ? `import { journalHumalis, nommerJournalHumalis, reglerJournalHumalis, requeteJournal } from './humalis/journal.js';\n\n// « journal … » : le nom du service dans chaque ligne${serveur.journal ? ', et le seuil ou le format écrits sous « serveur … : »' : ''}.\nnommerJournalHumalis(${JSON.stringify(serveur.nom)});\n${serveur.journal ? `reglerJournalHumalis({ ${[serveur.journal.seuil ? `seuil: ${JSON.stringify(serveur.journal.seuil)}` : '', serveur.journal.json ? 'json: true' : ''].filter(Boolean).join(', ')} });\n` : ''}` : ''}${serveur.relaisErreurs?.length ? "import { relaisErreurs } from './humalis/relais-erreurs.js';\n" : ''}
+${serveur.captureErreurs ? "import { brancherErreursProcessus, rapporterErreur } from './humalis/capture-erreurs.js';\n" : ''}${serveur.documentationApi ? "import { DESCRIPTION_API, PAGE_DOCUMENTATION } from './humalis/documentation.js';\n" : ''}${avecJournal(serveur) ? `import { journalHumalis, nommerJournalHumalis, reglerJournalHumalis, requeteJournal } from './humalis/journal.js';\n\n// « journal … » : le nom du service dans chaque ligne${serveur.journal ? ', et le seuil ou le format écrits sous « serveur … : »' : ''}.\nnommerJournalHumalis(${JSON.stringify(serveur.nom)});\n${serveur.journal ? `reglerJournalHumalis({ ${[serveur.journal.seuil ? `seuil: ${JSON.stringify(serveur.journal.seuil)}` : '', serveur.journal.json ? 'json: true' : ''].filter(Boolean).join(', ')} });\n` : ''}` : ''}${serveur.relaisErreurs?.length ? "import { relaisErreurs } from './humalis/relais-erreurs.js';\n" : ''}
 ${avecAnnonces(serveur) ? "import { direct } from './humalis/direct.js';\n" : ''}import { ${schemas} } from './donnees.js';${avecCache(serveur) ? `
 
 // Le cache suit les annonces : une écriture faite ici (action, tâche) le vide partout, une annonce reçue le vide ici.
@@ -2159,7 +2166,14 @@ ${avecJournal(serveur) ? "      // « journal … » : chaque ligne écrite pend
       };
       // Les réponses des routes ci-dessous partent compressées (brotli ou gzip) quand le navigateur l'accepte.
       app.use(compresser);
-${google}${avecSecurite(serveur) ? codeRoutesSecurite(serveur) : ''}
+${serveur.documentationApi ? `      // « documentation de l'api${serveur.documentationApi.pour === 'admin' ? ' pour admin' : ''} » : la description OpenAPI et sa page de lecture (HTML sans script).
+      const routeDocumentation = express.Router();
+      routeDocumentation.get('/openapi.json', ...acces.${serveur.documentationApi.pour === 'admin' ? 'seulAdmin' : 'toutLeMonde'}, (_req, res) => { res.json(DESCRIPTION_API); });
+      routeDocumentation.get('/documentation', ...acces.${serveur.documentationApi.pour === 'admin' ? 'seulAdmin' : 'toutLeMonde'}, (_req, res) => {
+        res.set('Content-Security-Policy', "default-src 'none'; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'").type('html').send(PAGE_DOCUMENTATION);
+      });
+      app.use(routeDocumentation);
+` : ''}${google}${avecSecurite(serveur) ? codeRoutesSecurite(serveur) : ''}
       // Le coffre des clés de service : admin seulement, et le CSRF garde les écritures.
       const coffreFerme: RequestHandler = (_req, res) => {
         res.status(503).json({ erreur: "le coffre des clés n'est pas ouvert sur ce serveur (ENCRYPTION_KEY)" });

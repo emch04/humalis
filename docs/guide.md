@@ -6953,6 +6953,37 @@ serveur "boutique" :
 
 Dans les applications, `journal` s’écrit dans un événement ou une fonction, comme `noter` : la console du navigateur (information et plus dans le site construit), Console.app sur Apple (sous-système : l’identifiant de l’application), Logcat sur Android (étiquette `Humalis`), et sur Windows la fenêtre Sortie plus un fichier par jour dans `%LOCALAPPDATA%\<application>\journal` (les sept derniers jours gardés). Sur une carte, il passe par le journal d’ESP-IDF.
 
+### La documentation de l’API
+
+`humalis compile … --cible serveur` écrit toujours `openapi.json` (OpenAPI 3.1) à côté du serveur : chaque route, ce qu’elle lit et écrit, chaque action (`peut faire "…"`), chaque paiement et résumé, `/sante` et la connexion. Les champs viennent des données (types, bornes, champs décidés par le serveur), et chaque opération dit qui peut l’appeler, d’après les règles écrites. Les commentaires `#` collés au-dessus d’une `route`, d’une `donnee` ou d’une action deviennent leur description :
+
+```humalis
+serveur "boutique" :
+    documentation de l'api
+    # Un article du catalogue.
+    donnee article :
+        nom : texte
+        prix : nombre entre 0 et 1000
+    # Le catalogue : tout le monde le lit, seul un admin le change.
+    route "articles" :
+        tout le monde peut lire article
+        seul admin peut modifier article
+```
+
+- `documentation de l'api` sert ce fichier (`GET /openapi.json`) et une page pour le lire (`/documentation`), écrite à la compilation, sans script ni service extérieur.
+- `documentation de l'api pour admin` les réserve aux admins.
+- Sans la phrase, rien n’est servi : le fichier reste dans le dossier produit, pour qui écrit une autre application.
+
+`humalis documenter` fait la même chose pour un fichier ou un paquet : chaque `fonction` et chaque `type` qui n’est pas `interne`, avec ses paramètres, ses types, ses contrats (`exige que …`, `entre … et …`), ses commentaires `#` et les `test` qui l’appellent, montrés comme exemples.
+
+```bash
+humalis documenter paquets/dates-fr
+humalis documenter paquets/dates-fr --sortie docs
+humalis documenter outils.humalis --json
+```
+
+Sans `--sortie`, la page Markdown s’écrit dans le terminal ; `--json` donne la même chose pour un autre outil.
+
 ### L’inspecteur
 
 Avec `humalis developper`, un bouton rond en bas à droite de la page ouvre l’inspecteur (ou Alt + Maj + I). Il montre en direct :

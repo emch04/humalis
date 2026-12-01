@@ -455,6 +455,8 @@ export interface Serveur {
   discussions?: { nom: string; entre: string[]; par?: string; ligne: number }[];
   /** « salle "conseil" pour membre animee par direction ». */
   salles?: { nom: string; pour: string[]; par?: string; animateurs?: string[]; ligne: number }[];
+  /** « documentation de l'api [pour admin] » : sert GET /openapi.json et la page /documentation. */
+  documentationApi?: { pour: 'tous' | 'admin'; ligne: number };
   /** « journal a partir de avertissement », « journal en json » : le seuil et le format du journal du serveur. */
   journal?: { seuil?: NiveauJournal; json?: true; ligne: number };
   /** Capture des erreurs du processus et d'Express. */

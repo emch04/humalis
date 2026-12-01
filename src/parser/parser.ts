@@ -1182,6 +1182,7 @@ function analyserServeur(flux: FluxTokens): Serveur {
   const departs: NonNullable<Serveur['departs']> = [];
   let captureErreurs: Serveur['captureErreurs'];
   let journal: Serveur['journal'];
+  let documentationApi: Serveur['documentationApi'];
 
   const discussions: NonNullable<Serveur['discussions']> = [];
   const salles: NonNullable<Serveur['salles']> = [];
@@ -1278,6 +1279,22 @@ function analyserServeur(flux: FluxTokens): Serveur {
       tables.push(analyserTable(flux));
     } else if (estLeMot(token, 'document') && flux.regarder(1).type === 'CHAINE') {
       documents.push(analyserDocument(flux));
+    } else if (estLeMot(token, 'documentation')) {
+      // « documentation de l'api », « documentation de l'api pour admin » : GET /openapi.json et /documentation.
+      flux.avancer();
+      if (estLeMot(flux.actuel(), 'de')) flux.avancer();
+      if (!estLeMot(flux.actuel(), 'api')) throw new ErreurSyntaxique('écris « documentation de l\'api » (ou « documentation de l\'api pour admin »).', token.ligne);
+      flux.avancer();
+      let pour: 'tous' | 'admin' = 'tous';
+      if (estLeMot(flux.actuel(), 'pour')) {
+        flux.avancer();
+        const qui = flux.actuel();
+        if (!estLeMot(qui, 'admin')) throw new ErreurSyntaxique(`la documentation de l'api se lit par tout le monde, ou seulement par les admins : écris « documentation de l'api » ou « documentation de l'api pour admin »${qui.type === 'IDENTIFIANT' || qui.type === 'MOT_CLE' ? ` (pas « pour ${qui.original ?? qui.valeur} »)` : ''}.`, token.ligne);
+        flux.avancer();
+        pour = 'admin';
+      }
+      if (documentationApi) throw new ErreurSyntaxique(`« documentation de l'api » est déjà écrit ligne ${documentationApi.ligne}.`, token.ligne);
+      documentationApi = { pour, ligne: token.ligne };
     } else if (estJournal(flux)) {
       // « journal a partir de avertissement », « journal en json » : une fois, sous « serveur … : ».
       const lu = analyserJournal(flux, analyserExpression);
@@ -1366,6 +1383,7 @@ function analyserServeur(flux: FluxTokens): Serveur {
     routes,
     ...(captureErreurs ? { captureErreurs } : {}),
     ...(journal ? { journal } : {}),
+    ...(documentationApi ? { documentationApi } : {}),
     ...(comptesDu ? { comptesDu } : {}),
     ...(receveurs.length ? { receveurs } : {}),
     ...(departs.length ? { departs } : {}),

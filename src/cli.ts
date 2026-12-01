@@ -60,6 +60,7 @@ const AIDE = `Utilisation :
   humalis paquet nouveau <nom>
   humalis essayer
   humalis formater <fichier.humalis> [--verifier]
+  humalis documenter <fichier.humalis | dossier-du-paquet> [--sortie <dossier>] [--json]
   humalis developper [<fichier.humalis>] [--port <nombre>]
   humalis lancer [<fichier.humalis>] [--port <nombre>] [--ouvrir]
   humalis lancer <programme.humalis> [-- <arguments du programme>…]
@@ -1362,6 +1363,8 @@ function compileServeur(application: Application, chemin: string, sortie: string
     nom: application.serveurs[0].nom,
     source: basename(chemin),
     chemins: cheminsDesPages(application),
+    // Les commentaires « # » au-dessus des routes, données et actions décrivent openapi.json.
+    texteSource: readFileSync(chemin, 'utf8'),
   });
   ecrire(sortie, fichiers);
   console.error(`Serveur écrit dans « ${sortie} » (${fichiers.size} fichiers).`);
@@ -1388,7 +1391,7 @@ function compileServices(application: Application, chemin: string, sortie: strin
   for (const s of choisis) if (!dossierLibre(dossierDe(s.nom), MARQUE_SERVEUR)) return 1;
   if (service === undefined && !dossierLibre(join(sortie, 'entree'), MARQUE_SERVEUR)) return 1;
   for (const s of choisis) {
-    const fichiers = genererProjetServeur(s, { nom: s.nom, source: basename(chemin), chemins: cheminsDesPages(application) });
+    const fichiers = genererProjetServeur(s, { nom: s.nom, source: basename(chemin), chemins: cheminsDesPages(application), texteSource: readFileSync(chemin, 'utf8') });
     ecrire(dossierDe(s.nom), fichiers);
     console.error(`Service « ${s.nom} » écrit dans « ${dossierDe(s.nom)} » (${fichiers.size} fichiers).`);
   }
@@ -1551,6 +1554,36 @@ function principal(tous: string[]): number | Promise<number> {
       console.log('Fichier formaté.');
       return 0;
     } catch (erreur) { console.error(`Erreur, ${chemin} : ${(erreur as Error).message}`); return 1; }
+  }
+
+  // « humalis documenter » : les fonctions et les types (hors « interne »), leurs contrats, commentaires et essais.
+  if (commande === 'documenter') {
+    if (!chemin || chemin.startsWith('--')) { console.error(AIDE); return 2; }
+    const fichier = existsSync(chemin) && statSync(chemin).isDirectory() ? join(chemin, 'paquet.humalis') : chemin;
+    if (!fichier.endsWith('.humalis')) { console.error(`« ${chemin} » n'est ni un fichier .humalis ni le dossier d'un paquet (avec son paquet.humalis).`); return 2; }
+    const source = lire(fichier);
+    if (source === undefined) return 1;
+    const json = arguments_.includes('--json');
+    const sortieDoc = option(arguments_, 'sortie');
+    return import('./outils/documenter.js').then(({ documenter, enMarkdown }) => {
+      let doc;
+      try {
+        doc = documenter(source, basename(fichier));
+      } catch (erreur) {
+        console.error(`Erreur, ${fichier} : ${(erreur as Error).message}`);
+        return 1;
+      }
+      const texte = json ? JSON.stringify(doc, null, 2) + '\n' : enMarkdown(doc);
+      if (sortieDoc === undefined) {
+        process.stdout.write(texte);
+        return 0;
+      }
+      mkdirSync(sortieDoc, { recursive: true });
+      const cible = join(sortieDoc, `${doc.titre.replace(/[^a-zA-Z0-9._-]+/g, '-')}.${json ? 'json' : 'md'}`);
+      writeFileSync(cible, texte);
+      console.error(`Documentation écrite dans « ${cible} » (${doc.fonctions.length} fonction${doc.fonctions.length > 1 ? 's' : ''}, ${doc.types.length} type${doc.types.length > 1 ? 's' : ''}).`);
+      return 0;
+    });
   }
 
   // « humalis signer » : la signature d'un micrologiciel pour « mettre a jour depuis … signee par … ».

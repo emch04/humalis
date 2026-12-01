@@ -6933,6 +6933,37 @@ serveur "boutique" :
 
 In apps, `journal` goes inside an event or a function, like `noter`: the browser console (information and up in the built site), Console.app on Apple (subsystem: the app identifier), Logcat on Android (tag `Humalis`), and on Windows the Output window plus one file per day in `%LOCALAPPDATA%\<app>\journal` (the last seven days kept). On a board, it goes through the ESP-IDF log.
 
+### The API documentation
+
+`humalis compile … --cible serveur` always writes `openapi.json` (OpenAPI 3.1) next to the server: each route, what it reads and writes, each action (`peut faire "…"`), each payment and summary, `/sante` and the login. Fields come from the data (types, bounds, fields the server decides), and each operation says who may call it, from the written rules. `#` comments placed right above a `route`, a `donnee` or an action become their description:
+
+```humalis
+serveur "boutique" :
+    documentation de l'api
+    # Un article du catalogue.
+    donnee article :
+        nom : texte
+        prix : nombre entre 0 et 1000
+    # Le catalogue : tout le monde le lit, seul un admin le change.
+    route "articles" :
+        tout le monde peut lire article
+        seul admin peut modifier article
+```
+
+- `documentation de l'api` serves this file (`GET /openapi.json`) and a page to read it (`/documentation`), written at compile time, with no script and no outside service.
+- `documentation de l'api pour admin` keeps them for admins.
+- Without the sentence, nothing is served: the file stays in the output folder, for whoever writes another app.
+
+`humalis documenter` does the same for a file or a package: each `fonction` and each `type` that is not `interne`, with its parameters, types, contracts (`exige que …`, `entre … et …`), its `#` comments and the `test`s that call it, shown as examples.
+
+```bash
+humalis documenter paquets/dates-fr
+humalis documenter paquets/dates-fr --sortie docs
+humalis documenter outils.humalis --json
+```
+
+Without `--sortie`, the Markdown page is printed in the terminal; `--json` gives the same for another tool.
+
 ### The inspector
 
 With `humalis developper`, a round button at the bottom right of the page opens the inspector (or Alt + Shift + I). It shows live:
