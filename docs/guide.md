@@ -2987,11 +2987,11 @@ compilateur suit les unités : `distance / duree` est une vitesse en m/s, additi
 mètres et des secondes est une erreur, et à côté d'une mesure un nombre écrit dit son unité
 (`d + 5 metres`). `{d}` s'affiche avec son unité ; `{d en kilometres}` et
 `{v en kilometres par heure}` convertissent. Les unités : metres, kilometres, centimetres,
-millimetres, grammes, kilogrammes, secondes, minutes, heures, millisecondes, microsecondes, degres,
+millimetres, metres cubes, microgrammes, grammes, kilogrammes, secondes, minutes, heures, millisecondes, microsecondes, degres,
 radians, tours, degres celsius, volts, millivolts, amperes, milliamperes, ohms, watts, joules,
 wattheures, newtons, pascals, hectopascals, hertz, kilohertz, megahertz, lux, octets, kilooctets
 (1024 octets) et pourcents (`65 %` s'écrit aussi). Une unité composée s'écrit avec `par` :
-`3000 tours par minute`, `2 metres par seconde`. La température a pour base le degré Celsius, et le
+`3000 tours par minute`, `2 metres par seconde`, `12 microgrammes par metre cube` (des particules fines). La température a pour base le degré Celsius, et le
 pourcentage est sa propre sorte : `{humidite}` affiche « 65 % ». À l'exécution, une mesure est un
 simple nombre, rangé dans l'unité de base.
 

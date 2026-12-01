@@ -85,6 +85,20 @@ describe('les unités de l’embarqué', () => {
     );
   });
 
+  it('concentration : microgrammes par metre cube, et le volume en metres cubes', () => {
+    const sortie = lancer(
+      programme(
+        'programme :',
+        '>variable pm = 12 microgrammes par metre cube',
+        '>afficher "{pm en microgrammes par metre cube} ; {pm + 3 microgrammes par metre cube en microgrammes par metre cube}"',
+        '>variable cuve = 2 metres cubes',
+        '>afficher "{cuve} ; {500 microgrammes en grammes} ; {pm * cuve en microgrammes}"',
+      ),
+    );
+    expect(sortie).toBe([`12${e}µg/m³ ; 15${e}µg/m³`, `2${e}m³ ; 0,001${e}g ; 24${e}µg`, ''].join('\n'));
+    expect(erreurs(programme('programme :', '>afficher 12 microgrammes par metre cube + 2 metres cubes'))[0]).toContain('un volume (m³)');
+  });
+
   it('les sortes différentes restent refusées, avec leur nom', () => {
     expect(erreurs(programme('programme :', '>afficher 21 degres celsius + 3 metres'))[0]).toContain('une température (°C)');
     expect(erreurs(programme('programme :', '>afficher 65 % + 2 volts'))[0]).toContain('un pourcentage (%)');

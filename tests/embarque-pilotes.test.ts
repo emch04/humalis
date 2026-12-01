@@ -149,7 +149,7 @@ describe.skipIf(!ccPresent)('les pilotes des paquets, sur la carte simulée', { 
       '    pour chaque i de 1 a 3 :',
       '        essayer :',
       '            particules.mesurer()',
-      '            afficher "PM1 {particules.pm1()} ; PM2,5 {particules.pm25()} ; PM10 {particules.pm10()}"',
+      '            afficher "PM1 {particules.pm1() en microgrammes par metre cube} ; PM2,5 {particules.pm25() en microgrammes par metre cube} ; PM10 {particules.pm10() en microgrammes par metre cube}"',
       '        si erreur :',
       '            afficher raison',
       '    variable lues = particules.trames_lues()',
@@ -171,9 +171,9 @@ describe.skipIf(!ccPresent)('les pilotes des paquets, sur la carte simulée', { 
     expect(r.stdout).toBe(
       [
         '[0 ms] prêt',
-        '[100 ms] PM1 5 ; PM2,5 12 ; PM10 18',
+        `[100 ms] PM1 5\u00a0µg/m³ ; PM2,5 12\u00a0µg/m³ ; PM10 18\u00a0µg/m³`,
         '[1100 ms] trame du PMS5003 abîmée : somme 574 au lieu de 575',
-        '[2100 ms] PM1 7 ; PM2,5 15 ; PM10 22',
+        `[2100 ms] PM1 7\u00a0µg/m³ ; PM2,5 15\u00a0µg/m³ ; PM10 22\u00a0µg/m³`,
         '[2100 ms] 2 trames lues, 1 refusée',
         '[3000 ms] fin de la simulation',
         '',

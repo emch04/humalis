@@ -25,6 +25,6 @@ micrologiciel pour "esp32-s3" :
 | Pilote | Composant | Branchement | Fonctions |
 |---|---|---|---|
 | `bme280` | BME280 : température, pression, humidité | bus i2c, adresse 0x76 (0x77 quand SDO est relié au 3,3 V) | `preparer()`, `mesurer()`, `temperature()` (degrés Celsius), `pression()` (hectopascals), `humidite()` (pourcents) |
-| `pms5003` | PMS5003 : particules fines PM1, PM2,5 et PM10 | liaison série à 9600 bauds | `mesurer()`, `pm1()`, `pm25()`, `pm10()` (microgrammes par mètre cube, en nombres pour l'instant), `trames_lues()`, `trames_refusees()` |
+| `pms5003` | PMS5003 : particules fines PM1, PM2,5 et PM10 | liaison série à 9600 bauds | `mesurer()`, `pm1()`, `pm25()`, `pm10()` (microgrammes par mètre cube), `trames_lues()`, `trames_refusees()` |
 
 La version est écrite deux fois, dans `paquet.humalis` et dans `package.json` : changez les deux ensemble.

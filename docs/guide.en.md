@@ -3006,11 +3006,11 @@ A number followed by its unit is a measure: `100 metres`, `1,5 kilogramme`, `30 
 compiler follows units: `distance / duree` is a speed in m/s, adding or comparing metres and
 seconds is an error, and next to a measure a literal number states its unit (`d + 5 metres`).
 `{d}` shows its unit; `{d en kilometres}` and `{v en kilometres par heure}` convert. Units:
-metres, kilometres, centimetres, millimetres, grammes, kilogrammes, secondes, minutes, heures,
+metres, kilometres, centimetres, millimetres, metres cubes (cubic metres), microgrammes, grammes, kilogrammes, secondes, minutes, heures,
 millisecondes, microsecondes, degres, radians, tours (turns), degres celsius, volts, millivolts,
 amperes, milliamperes, ohms, watts, joules, wattheures, newtons, pascals, hectopascals, hertz,
 kilohertz, megahertz, lux, octets, kilooctets (bytes, 1024 bytes) and pourcents (`65 %` works too). A
-compound unit is written with `par` (per): `3000 tours par minute`, `2 metres par seconde`.
+compound unit is written with `par` (per): `3000 tours par minute`, `2 metres par seconde`, `12 microgrammes par metre cube` (fine particles).
 Temperature is based on the degree Celsius, and a percentage is its own kind: `{humidite}` shows
 "65 %". At run time a measure is a plain number, stored in the base unit.
 

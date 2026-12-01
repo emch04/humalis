@@ -97,7 +97,7 @@ tache mesure toutes les 2 secondes :
 tache air toutes les 1 seconde :
     essayer :
         particules.mesurer()
-        changer pm25 par particules.pm25()
+        changer pm25 par particules.pm25() / 1 microgramme par metre cube
     si erreur :
         noter raison
 

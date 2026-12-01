@@ -8,7 +8,7 @@
 #
 #     tache air toutes les 2 secondes :
 #         particules.mesurer()
-#         afficher "PM2,5 : {particules.pm25()} µg/m³"
+#         afficher "PM2,5 : {particules.pm25() en microgrammes par metre cube}"
 
 pilote pms5003 sur liaison serie :
     mesure_pm1 : nombre
@@ -41,14 +41,14 @@ pilote pms5003 sur liaison serie :
         changer mesure_pm10 par entier de reste 13 a 14, poids fort d'abord
         changer trames par trames + 1
 
-    fonction pm1 rend nombre :
-        rendre mesure_pm1
+    fonction pm1 rend microgrammes par metre cube :
+        rendre mesure_pm1 * 1 microgramme par metre cube
 
-    fonction pm25 rend nombre :
-        rendre mesure_pm25
+    fonction pm25 rend microgrammes par metre cube :
+        rendre mesure_pm25 * 1 microgramme par metre cube
 
-    fonction pm10 rend nombre :
-        rendre mesure_pm10
+    fonction pm10 rend microgrammes par metre cube :
+        rendre mesure_pm10 * 1 microgramme par metre cube
 
     fonction trames_lues rend nombre :
         rendre trames

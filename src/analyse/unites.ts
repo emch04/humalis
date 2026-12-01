@@ -56,8 +56,11 @@ const UNITES: UniteDeMesure[] = [
   u('kilometre', 1000, LONGUEUR, 'km'),
   u('centimetre', 0.01, LONGUEUR, 'cm'),
   u('millimetre', 0.001, LONGUEUR, 'mm'),
+  // Un volume, pour une concentration : « 12 microgrammes par metre cube » (les particules fines d'un capteur).
+  u('metre cube', 1, dim({ m: 3 }), 'm³', 'metres cubes'),
   u('gramme', 0.001, MASSE, 'g'),
   u('kilogramme', 1, MASSE, 'kg'),
+  u('microgramme', 1e-9, MASSE, 'µg'),
   u('seconde', 1, TEMPS, 's'),
   u('minute', 60, TEMPS, 'min'),
   u('heure', 3600, TEMPS, 'h'),
@@ -184,6 +187,7 @@ const NOMS_DIMENSIONS: [Dimension, string][] = [
   [dim({ rad: 1, s: -1 }), 'une vitesse de rotation'],
   [dim({ m: 2 }), 'une surface'],
   [dim({ m: 3 }), 'un volume'],
+  [dim({ kg: 1, m: -3 }), 'une concentration'],
 ]
 
 /** « une longueur », « une vitesse », ou « un nombre en m·s » : pour les messages d'erreur. */
