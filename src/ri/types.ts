@@ -11,9 +11,9 @@ import type { IconeDessinee } from '../icones-svg.js';
  */
 import type { TypeValeur } from '../analyse/types.js';
 import type { GenreBloc } from '../parser/ast.js';
-import type { ActionSonRI, FormeRI, SceneRI, ValeurJeuRI } from './jeux.js';
+import type { ActionPhysiqueRI, ActionSonRI, FormeRI, SceneRI, ValeurJeuRI } from './jeux.js';
 
-export type { ActionSonRI, FormeRI, SceneRI, ValeurJeuRI } from './jeux.js';
+export type { ActionPhysiqueRI, ActionSonRI, FormeRI, SceneRI, ValeurJeuRI } from './jeux.js';
 import type { ActionParalleleRI, ValeurGpuRI } from './gpu.js';
 export type { ActionParalleleRI, ValeurGpuRI } from './gpu.js';
 
@@ -969,6 +969,7 @@ export type Action = ActionSeule & { ligne?: number };
 type ActionSeule =
   /** « jouer le son "…" », « jouer la musique "…" en boucle », « arreter la musique » (jeux.ts). */
   | ActionSonRI
+  | ActionPhysiqueRI
   /** « pour chaque i de a a b sur la carte graphique : » (gpu.ts). */
   | ActionParalleleRI
   | { type: 'optimiste'; corps: Action[]; variables: string[] }

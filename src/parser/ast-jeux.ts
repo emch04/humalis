@@ -31,6 +31,8 @@ export interface Scene {
   classes: string[];
   /** « scene 3d "garage" … » : une scène en trois dimensions (niveau 3, plan 2026-12-01-jeux-niveaux-2-3). */
   troisD?: true;
+  /** « avec gravite 9,8 » (niveau 4) : la pesanteur de la scène 3d, en m/s² (9,81 sans elle ; 0 pour l'espace). */
+  gravite?: Expression;
   /** Les formes, dans l'ordre du dessin (la dernière par-dessus), avec des « pour chaque » et des « si ». */
   corps: Instruction[];
   ligne: number;
@@ -46,9 +48,11 @@ export type GenreForme = 'rectangle' | 'cercle' | 'ligne' | 'image' | 'texte' | 
 /**
  * Les formes d'une scène 3d (niveau 3) : `vue` (« camera a x, y, z regardant x, y, z »), `poursuite` (« camera qui
  * suit voiture a 6 metres derriere »), `modele` (un fichier glTF), `cube`, `sphere`, `plan`, les lumières
- * (`soleil`, `lumiere`, `ambiante`) et `natif` (un dessin écrit à la main, « Ocean a x, y, z »).
+ * (`soleil`, `lumiere`, `ambiante`) et `natif` (un dessin écrit à la main, « Ocean a x, y, z »). Le niveau 4 (la
+ * physique) ajoute `vehicule` (« vehicule a … avec modele "voiture.glb" et masse 1200 et 4 roues de rayon 0,35 ») et
+ * `personnage` (« personnage a heros.x, heros.y, heros.z de 1,8 metres »).
  */
-export type GenreForme3d = 'vue' | 'poursuite' | 'modele' | 'cube' | 'sphere' | 'plan' | 'soleil' | 'lumiere' | 'ambiante' | 'natif';
+export type GenreForme3d = 'vue' | 'poursuite' | 'modele' | 'cube' | 'sphere' | 'plan' | 'soleil' | 'lumiere' | 'ambiante' | 'natif' | 'vehicule' | 'personnage';
 
 /** Une forme d'une scène : « rectangle a x, y de 40 par 10 », « cercle a x, y de rayon 8 »… */
 export interface FormeScene {
@@ -113,6 +117,16 @@ export interface FormeScene {
   portee?: Expression;
   /** Un dessin écrit à la main : son nom et ses réglages (« hauteur des vagues 0,5 » devient hauteurVagues). */
   natif?: { nom: string; reglages: { nom: string; valeur: Expression }[] };
+  // ─── Niveau 4 : la physique (plan 2026-12-01-jeux-niveaux-2-3, phrases 32 à 41) ───
+  /** « avec masse 10 » : en kilogrammes ; la forme devient un corps qui tombe, heurte et tourne. Sans elle, immobile et solide. */
+  masse?: Expression;
+  /** « et rebond 0,3 » (0 à 1, 0 sans lui) et « et frottement 0,8 » (0,5 sans lui). */
+  rebond?: Expression;
+  frottement?: Expression;
+  /** « et 4 roues de rayon 0,35 » : les roues d'un véhicule. */
+  roues?: { nombre: number; rayon: Expression };
+  /** « camera qui suit voiture a 7 metres derriere sans traverser les murs ». */
+  sansTraverser?: true;
   ligne: number;
 }
 
@@ -170,6 +184,26 @@ export interface SonJeu {
   ligne: number;
 }
 
+/**
+ * La physique d'une scène 3d (niveau 4) :
+ * - `pousser` : « pousser caisse de 0, 6, 0 », un élan d'un coup (la vitesse ajoutée, en m/s) ;
+ * - `force` : « appliquer une force de 0, 0, -20 a caisse », en newtons, pendant l'image ;
+ * - `conduire` : « conduire voiture avec acceleration A et direction D et frein F », chacun de -1 à 1 (0 s'il manque) ;
+ * - `deplacer` : « deplacer heros de dx, dy, dz », le pas voulu d'un personnage (il glisse le long des murs) ;
+ * - `avancer` : le pas de la physique (1/60 de seconde), écrit par l'analyse en tête de « a chaque image ».
+ */
+export interface PhysiqueJeu {
+  type: 'PhysiqueJeu';
+  operation: 'pousser' | 'force' | 'conduire' | 'deplacer' | 'avancer';
+  /** La fiche du corps : une variable, ou un champ d'une variable (pas pour « avancer », écrit par l'analyse). */
+  objet?: Expression;
+  vecteur?: [Expression, Expression, Expression];
+  acceleration?: Expression;
+  direction?: Expression;
+  frein?: Expression;
+  ligne: number;
+}
+
 /** Les boutons d'une manette, les mêmes noms sur chaque appareil. */
 export const BOUTONS_MANETTE = ['a', 'b', 'x', 'y', 'haut', 'bas', 'gauche', 'droite', 'epaule gauche', 'epaule droite', 'gachette gauche', 'gachette droite', 'menu'] as const;
 export type BoutonManette = (typeof BOUTONS_MANETTE)[number];
@@ -188,11 +222,16 @@ export type BoutonManette = (typeof BOUTONS_MANETTE)[number];
  * - `objetTouche` : « l'utilisateur touche voiture » (niveau 3), le doigt sur la fiche `gauche` dans la scène 3d ;
  * - `deplacer`, `rebondir` : la nouvelle place et la nouvelle vitesse de la fiche `gauche` (contre la couche
  *   `couche` de la carte `fichier`, ou contre la fiche `droite`) ; écrites par l'analyse pour « deplacer … » et
- *   « rebondir … » (src/analyse/jeux.ts), jamais par le parser.
+ *   « rebondir … » (src/analyse/jeux.ts), jamais par le parser ;
+ * - `vitesse` : « vitesse de caisse » (niveau 4), en m/s ;
+ * - `rayon` : « ce que touche le rayon depuis voiture vers 0, -1, 0 sur 2 metres » (niveau 4), une fiche
+ *   { touche, distance, x, y, z } ;
+ * - `corps` : la fiche `gauche` (ou chaque fiche de la liste `gauche` si `liste`) dont les `champs` sont relus dans
+ *   le corps physique qu'elle dessine ; écrite par l'analyse en tête de « a chaque image », jamais par le parser.
  */
 export interface ValeurJeu {
   type: 'ValeurJeu';
-  operation: 'touche' | 'bouton' | 'axe' | 'sceneTouchee' | 'point' | 'collision' | 'collisions' | 'doigts' | 'deplacer' | 'rebondir' | 'souris' | 'objetTouche';
+  operation: 'touche' | 'bouton' | 'axe' | 'sceneTouchee' | 'point' | 'collision' | 'collisions' | 'doigts' | 'deplacer' | 'rebondir' | 'souris' | 'objetTouche' | 'vitesse' | 'rayon' | 'corps';
   touche?: string;
   bouton?: BoutonManette;
   axe?: 'horizontal' | 'vertical';
@@ -205,6 +244,12 @@ export interface ValeurJeu {
   negation?: boolean;
   fichier?: string;
   couche?: string;
+  /** Le rayon : sa direction et sa longueur, en mètres. */
+  vecteur?: [Expression, Expression, Expression];
+  distance?: Expression;
+  /** Le corps relu : les champs réécrits (x, y, z, et vitesse_x, vitesse_y, vitesse_z, rotation, au_sol s'ils existent). */
+  champs?: string[];
+  liste?: boolean;
   ligne: number;
 }
 

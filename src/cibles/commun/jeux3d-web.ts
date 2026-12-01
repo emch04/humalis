@@ -207,6 +207,29 @@ function posesDe(m, nomAnimation, temps) {
   return mondes;
 }
 
+/** Les sommets et les triangles d'un modèle au repos, dans son repère (niveau 4 : sa forme solide) ; undefined tant qu'il arrive. */
+function geometrieDe(f, redessiner) {
+  const m = f.m ? modeleDe(f.m, redessiner) : undefined;
+  if (!m) return undefined;
+  if (m.geometrie) return m.geometrie;
+  const mondes = posesDe(m, undefined, 0);
+  const points = [], indices = [];
+  m.noeuds.forEach((noeud, i) => {
+    if (noeud.maillage === undefined) return;
+    const mat = noeud.peau !== undefined ? identite() : mondes[i];
+    for (const p of m.primitives[noeud.maillage]) {
+      const base = points.length / 3;
+      for (let v = 0; v < p.P.length; v += 3) {
+        const [x, y, z] = [p.P[v], p.P[v + 1], p.P[v + 2]];
+        for (let l = 0; l < 3; l++) points.push(mat[l] * x + mat[4 + l] * y + mat[8 + l] * z + mat[12 + l]);
+      }
+      for (const k of p.I) indices.push(base + k);
+    }
+  });
+  m.geometrie = { points: new Float32Array(points), indices: new Uint32Array(indices) };
+  return m.geometrie;
+}
+
 /** Les sommets d'une primitive à peau, placés par les os (sur le processeur) : positions et normales. */
 function peau(m, p, peau, mondes) {
   const s = m.peaux[peau];
@@ -332,10 +355,14 @@ function cameraDe(etat, liste) {
     const cible = b ? b.c : [0, 0, 0];
     const d = Math.max(0.1, nombre(cam.d, 6));
     const a = (nombre(cam.s?.rotation, 0) + angleCamera) * RAD;
-    const voulu = [cible[0] - Math.sin(a) * d, cible[1] + d / 3, cible[2] - Math.cos(a) * d];
+    let voulu = [cible[0] - Math.sin(a) * d, cible[1] + d / 3, cible[2] - Math.cos(a) * d];
+    // « sans traverser les murs » (niveau 4) : l'œil s'arrête devant le premier mur entre la cible et lui.
+    const vise = [cible[0], cible[1] + 1, cible[2]];
+    if (cam.st && etat.monde) voulu = etat.monde.camera(vise, voulu);
     // Un lissage à pas fixe : la caméra rejoint sa place sans à-coups, la même chose sur chaque appareil.
     if (!etat.oeil || etat.sauter) { etat.oeil = voulu; etat.sauter = false; }
-    return { oeil: etat.oeil, cible, voulu, champ };
+    const oeil = cam.st && etat.monde ? etat.monde.camera(vise, etat.oeil) : etat.oeil;
+    return { oeil, cible, voulu, champ };
   }
   const oeil = cam ? [nombre(cam.x), nombre(cam.y, 2), nombre(cam.z, 8)] : [0, 2, 8];
   let cible = cam ? [nombre(cam.cx), nombre(cam.cy), nombre(cam.cz)] : [0, 0, 0];
@@ -412,7 +439,8 @@ function dessiner(m, etat, options, liste, toile) {
   const temps = etat.pas / 60;
   for (const f of liste) {
     const position = [nombre(f.x), nombre(f.y), nombre(f.z)];
-    const rotation = quaternionDe(nombre(f.rx), nombre(f.ry), nombre(f.rz));
+    // Un corps qui bouge (niveau 4) se dessine tourné comme lui.
+    const rotation = (f.ph === 'mobile' && etat.monde?.orientation(f)) || quaternionDe(nombre(f.rx), nombre(f.ry), nombre(f.rz));
     const e = nombre(f.e, 1);
     if (f.g === 'cube' || f.g === 'sphere' || f.g === 'plan') {
       const taille = f.g === 'sphere' ? [2 * nombre(f.r, 1), 2 * nombre(f.r, 1), 2 * nombre(f.r, 1)] : [nombre(f.l, 1), f.g === 'plan' ? 1 : nombre(f.h, 1), nombre(f.p, 1)];
@@ -423,7 +451,7 @@ function dessiner(m, etat, options, liste, toile) {
       const g = m.geometries[f.g];
       gl.bindVertexArray(g.vao);
       gl.drawElements(gl.TRIANGLES, g.n, gl.UNSIGNED_INT, 0);
-    } else if (f.g === 'mod' && f.m) {
+    } else if ((f.g === 'mod' || f.g === 'veh') && f.m) {
       const modele = modeleDe(f.m, options.redessiner);
       if (!modele) continue;
       const racine = depuisTRS(position, rotation, [e, e, e]);
@@ -517,7 +545,7 @@ definirEcouteur((depuis) => {
  */
 export function scene3dHumalis(toile, options) {
   toile.style.aspectRatio = options.largeur + ' / ' + options.hauteur;
-  const etat = { pas: 0, sauter: true };
+  const etat = { pas: 0, sauter: true, monde: options.monde };
   const poses = new Map();
   const entree = { etat, options, poses };
   scenes.add(entree);
@@ -542,6 +570,8 @@ export function scene3dHumalis(toile, options) {
     try {
       liste = options.dessiner();
       etat.materiaux = options.materiaux;
+      // La physique (niveau 4) : chaque forme solide retrouve son corps, ou en crée un.
+      etat.monde?.synchroniser(liste, (f) => geometrieDe(f, redessiner));
     } catch (erreur) {
       signalerErreur(erreur);
       liste = [];
@@ -585,6 +615,7 @@ export function scene3dHumalis(toile, options) {
   toile.addEventListener('webglcontextrestored', () => redessiner());
   nettoyer(() => {
     scenes.delete(entree);
+    etat.monde?.fermer();
     suivi?.disconnect();
     if (dessin) cancelAnimationFrame(dessin);
     if (horloge) cancelAnimationFrame(horloge);
@@ -598,7 +629,7 @@ export function scene3dHumalis(toile, options) {
 
 // ─── Les formes 3d en JavaScript ───
 
-const GENRES_3D_JS: Partial<Record<FormeRI['genre'], string>> = { vue: 'vue', poursuite: 'suit', modele: 'mod', cube: 'cube', sphere: 'sphere', plan: 'plan', soleil: 'soleil', lumiere: 'lum', ambiante: 'amb', natif: 'natif' };
+const GENRES_3D_JS: Partial<Record<FormeRI['genre'], string>> = { vue: 'vue', poursuite: 'suit', modele: 'mod', cube: 'cube', sphere: 'sphere', plan: 'plan', soleil: 'soleil', lumiere: 'lum', ambiante: 'amb', natif: 'natif', vehicule: 'veh', personnage: 'perso' };
 
 /** Une forme 3d en objet court : { g, x, y, z, … } (voir `dessiner` dans JEUX3D_JS). */
 export function forme3dJs(f: FormeRI, t: TraduireJs, racine: '/' | '' = '/'): string {
@@ -617,7 +648,7 @@ export function forme3dJs(f: FormeRI, t: TraduireJs, racine: '/' | '' = '/'): st
     ['rz', x(f.rotation3?.[2])],
     ['c', x(f.couleur)],
     ['mat', f.materiau !== undefined ? chaine(f.materiau) : undefined],
-    ['m', f.genre === 'modele' && f.fichier !== undefined ? chaine(`${racine}modeles/${nomDeLaCopie(f.fichier)}.hmod`) : undefined],
+    ['m', (f.genre === 'modele' || f.genre === 'vehicule') && f.fichier !== undefined ? chaine(`${racine}modeles/${nomDeLaCopie(f.fichier)}.hmod`) : undefined],
     ['a', x(f.animationModele)],
     ['s', x(f.suivi)],
     ['d', x(f.distance)],
@@ -631,6 +662,15 @@ export function forme3dJs(f: FormeRI, t: TraduireJs, racine: '/' | '' = '/'): st
     ['i', x(f.intensite)],
     ['n', f.natif ? chaine(f.natif.nom) : undefined],
     ['r', f.natif ? `{ ${f.natif.reglages.map((r) => `${chaine(r.nom)}: ${t.x(r.valeur)}`).join(', ')} }` : x(f.rayon)],
+    // Niveau 4 : le rôle dans la physique, la ligne qui reconnaît le corps, sa masse, sa matière, ses roues.
+    ['ph', f.physique ? chaine(f.physique) : undefined],
+    ['k', f.physique ? String(f.cle ?? f.ligne) : undefined],
+    ['ma', x(f.masse)],
+    ['rb', x(f.rebond)],
+    ['fr', x(f.frottement)],
+    ['nr', f.roues ? String(f.roues.nombre) : undefined],
+    ['rr', f.roues ? t.x(f.roues.rayon) : undefined],
+    ['st', f.sansTraverser ? 'true' : undefined],
   ];
   return `{ ${champs.filter(([, v]) => v !== undefined).map(([k, v]) => `${k}: ${v}`).join(', ')} }`;
 }
@@ -672,6 +712,8 @@ export function reglagesScene3dJs(scene: SceneRI, t: TraduireJs, extra: { boucle
     ...(scene.ciel ? ['ciel: true'] : []),
     ...(extra.boucle ? ['boucle: true'] : []),
     ...(extra.souris ? ['capturer: true'] : []),
+    // Niveau 4 : le monde de la physique (Jolt), sa gravité relue à chaque pas.
+    ...(scene.physique ? [`monde: mondePhysique(() => ${scene.gravite ? t.x(scene.gravite) : '9.81'})`] : []),
     `get materiaux() { return ${materiauxJs(scene.materiaux, t, racine)}; }`,
     `dessiner: () => ${formes3dJs(scene.corps, t, racine)}`,
   ].join(', ');

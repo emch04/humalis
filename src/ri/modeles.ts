@@ -354,7 +354,7 @@ export function chargerModeles3d(application: Application, lire: (chemin: string
     if (!x || typeof x !== 'object') return;
     const o = x as Record<string, unknown>;
     const ici = typeof o.ligne === 'number' ? o.ligne : ligne;
-    if (o.type === 'forme' && o.genre === 'modele' && typeof o.fichier === 'string') {
+    if (o.type === 'forme' && (o.genre === 'modele' || o.genre === 'vehicule') && typeof o.fichier === 'string') {
       const m = modeles.get(o.fichier) ?? { ligne: ici, animations: new Map<string, number>() };
       modeles.set(o.fichier, m);
       const a = o.animationModele as { type?: string; parties?: { texte?: string }[] } | undefined;

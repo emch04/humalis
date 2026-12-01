@@ -33,6 +33,7 @@ import type { Diagnostic } from '../../analyse/erreurs.js';
 import { MOTEUR_JS } from './execution.js';
 import { JEUX_CSS, JEUX_JS, cartesJs } from '../commun/jeux-web.js';
 import { JEUX3D_JS, dessins3dJs } from '../commun/jeux3d-web.js';
+import { PHYSIQUE_JS, VERSION_JOLT_JS } from '../commun/physique-web.js';
 import { CARTE_JS, NOMS_CARTE } from '../commun/gpu-web.js';
 import { LIGNES_NAVIGATEUR_JS, lignesViteJs } from '../commun/lignes-web.js';
 import { GenerateurMoteur, NOMS_RESERVES, type ContexteMoteur } from './page.js';
@@ -394,6 +395,9 @@ document.title = ${traduit('Page introuvable')};
       fichiers.set('src/humalis/cartes.js', cartesJs(application.cartesTuiles));
     }
   }
+  // La physique (niveau 4) : Jolt, par JoltPhysics.js (commun/physique-web.ts) ; il importe jeux.js.
+  const physique = textes.some((c) => /from '\.\.\/humalis\/physique\.js'|from '\.\/physique\.js'/.test(c));
+  if (physique) fichiers.set('src/humalis/physique.js', PHYSIQUE_JS);
   // La carte graphique : WebGPU, sinon le processeur en précision simple (commun/gpu-web.ts).
   if (textes.some((c) => /from '\.\.\/humalis\/carte\.js'|from '\.\/carte\.js'/.test(c))) fichiers.set('src/humalis/carte.js', `${CARTE_JS}\nexport { ${NOMS_CARTE.join(', ')} };\n`);
   if (textes.some((c) => /\bhumalisGraphique\./.test(c))) {
@@ -461,6 +465,7 @@ document.title = ${traduit('Page introuvable')};
     ...paquets.dependances,
     ...(utiliseReunion(application) ? { 'livekit-client': VERSION_LIVEKIT_WEB } : {}),
     ...(sessionDuServeur ? { '@astratra/client': VERSIONS.client } : {}),
+    ...(physique ? { 'jolt-physics': VERSION_JOLT_JS } : {}),
   };
   fichiers.set('package.json', JSON.stringify({
     name: simplifier(options.nom) || 'site',

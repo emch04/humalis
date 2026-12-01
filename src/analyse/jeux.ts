@@ -6,7 +6,8 @@
  * des jeux ; les messages et les règles vivent ici, pour que le reste du langage n'y rencontre pas ces lignes.
  */
 import type { Evenement, Expression, Instruction, Test } from '../parser/ast.js';
-import type { FormeScene, Materiau, MouvementJeu, Scene, SonJeu, TournerCamera, ValeurJeu } from '../parser/ast-jeux.js';
+import type { FormeScene, Materiau, MouvementJeu, PhysiqueJeu, Scene, SonJeu, TournerCamera, ValeurJeu } from '../parser/ast-jeux.js';
+import { champsDuCorps, phrasePhysique, preparerPhysique, SCENES_PHYSIQUES, TYPE_RAYON } from './physique.js';
 import { GENRES_3D, forme3d, materiau as verifierMateriau } from './jeux3d.js';
 import { normaliser } from '../lexer/motsCles.js';
 import type { Hote } from './interactions.js';
@@ -129,7 +130,21 @@ export class JeuxDeLaPage {
   /** Plus que 0 pendant l'analyse des formes d'une scène. */
   private profondeur = 0;
 
+  /** Les genres des formes des scènes qui ont de la physique (niveau 4) : « vehicule », « personnage »… */
+  private readonly genresPhysiques = new Set<string>();
+  private aDeLaPhysique = false;
+
   constructor(private readonly hote: Hote, corps: Instruction[], private readonly dessins3d: ReadonlySet<string> = new Set()) {
+    // Le niveau 4 : les scènes qui ont de la physique, et le pas écrit en tête de « a chaque image » (physique.ts).
+    preparerPhysique(hote, corps);
+    parcourir(corps, (i) => {
+      if (i.type === 'Scene' && SCENES_PHYSIQUES.has(i)) {
+        this.aDeLaPhysique = true;
+        parcourir(i.corps, (f) => {
+          if (f.type === 'FormeScene') this.genresPhysiques.add(f.genre);
+        });
+      }
+    });
     parcourir(corps, (i) => {
       if (i.type === 'Materiau') {
         const deja = this.materiaux.get(i.nom);
@@ -158,6 +173,17 @@ export class JeuxDeLaPage {
       return;
     }
     verifierMateriau(this.hote, m, (e) => this.couleur(e));
+  }
+
+  /** « pousser … », « appliquer une force … », « conduire … », « deplacer … de x, y, z » (niveau 4, physique.ts). */
+  physique(p: PhysiqueJeu, place: PlaceJeu): void {
+    phrasePhysique(this.hote, p, {
+      dansUnEvenement: place.contexte === 'evenement' && !place.dansFonction,
+      aDeLaPhysique: this.aDeLaPhysique,
+      genres: this.genresPhysiques,
+      nombre: (e, message) => this.attendre(e, 'nombre', message),
+      fiche3d: (e, exemple) => this.point3d(e, exemple, 'vise'),
+    });
   }
 
   /** « tourner la camera de … » : dans un événement d'une page qui a une scène 3d. */
@@ -235,7 +261,9 @@ export class JeuxDeLaPage {
         materiaux: this.materiaux,
         dessins: this.dessins3d,
         boite3d: (e, exemple, quoi) => this.boite3d(e, exemple, quoi),
+        point3d: (e, exemple, quoi) => this.point3d(e, exemple, quoi),
       });
+      if (this.sceneEnCours?.gravite) this.attendre(this.sceneEnCours.gravite, 'nombre', 'la gravité est un nombre de m/s² (9,81 sur Terre, 0 dans l’espace)');
       return;
     }
     const nombres: [string, Expression | undefined][] = [
@@ -459,6 +487,28 @@ export class JeuxDeLaPage {
         return BOOLEEN;
       case 'deplacer':
         return TYPE_DEPLACEMENT;
+      // Le niveau 4 : la vitesse d'un corps, un rayon, et le corps relu dans sa fiche (écrit par l'analyse).
+      case 'vitesse':
+        if (!this.aDeLaPhysique) erreur('« vitesse de … » lit la vitesse d’un corps d’une scène 3d, et la page n’en a pas : cube a caisse.x, caisse.y, caisse.z de 1 par 1 par 1 avec masse 10.', valeur.ligne);
+        this.point3d(valeur.gauche!, 'vitesse de caisse', 'lit la vitesse d’');
+        horsDeLaVue('vitesse de …');
+        return NOMBRE;
+      case 'rayon':
+        if (!this.aDeLaPhysique) erreur('« ce que touche le rayon … » cherche dans une scène 3d, et la page n’en a pas.', valeur.ligne);
+        this.point3d(valeur.gauche!, 'ce que touche le rayon depuis voiture vers 0, -1, 0 sur 2 metres', 'part d’');
+        for (const v of valeur.vecteur ?? []) this.attendre(v, 'nombre', 'la direction du rayon est faite de nombres (x, y, z)');
+        if (valeur.vecteur?.every((v) => v.type === 'Nombre' && v.valeur === 0)) erreur('le rayon a une direction : 0, 0, 0 n’en est pas une. Par exemple : vers 0, -1, 0 (vers le bas).', valeur.ligne);
+        if (valeur.distance) {
+          this.attendre(valeur.distance, 'nombre', 'la longueur du rayon est un nombre de mètres');
+          if (valeur.distance.type === 'Nombre' && valeur.distance.valeur <= 0) erreur(`la longueur du rayon est plus grande que 0 : ${valeur.distance.valeur} n’en est pas une.`, valeur.ligne);
+        }
+        horsDeLaVue('ce que touche le rayon …');
+        return TYPE_RAYON;
+      case 'corps': {
+        const type = this.hote.typeDe(valeur.gauche!);
+        valeur.champs = champsDuCorps(valeur.liste ? (type.genre === 'liste' ? type.de : type) : type);
+        return type;
+      }
       case 'rebondir':
         return TYPE_REBOND;
       case 'collision': {
@@ -508,6 +558,16 @@ export class JeuxDeLaPage {
     const boite = type.genre === 'liste' ? { manque: 'une liste' } : boiteDe(type);
     if (boite !== 'inconnue' && !en3d(boite)) {
       this.hote.erreur(`« ${exemple} » : ${quoi} une fiche 3d, qui a x, y et z, et largeur, hauteur et profondeur, ou rayon. Ici, ${typeof boite === 'object' ? boite.manque : 'une forme 2d, sans z'}.`, expression.ligne);
+    }
+  }
+
+  /** Une fiche qui a x, y et z en nombres (un corps, ce que suit la caméra 3d). */
+  private point3d(expression: Expression, exemple: string, quoi: string): void {
+    const type = this.hote.typeDe(expression);
+    if (!estConnu(type) || type.genre === 'sorte' || type.genre === 'donnee') return;
+    const nombre = (nom: string) => type.genre === 'fiche' && type.champs.some((c) => c.nom === nom && (!estConnu(c.type) || c.type.genre === 'nombre'));
+    if (type.genre !== 'fiche' || type.formes?.length || !nombre('x') || !nombre('y') || !nombre('z')) {
+      this.hote.erreur(`« ${exemple} » ${quoi} une fiche 3d, qui a x, y et z en nombres ; ici, ${decrireType(type)}.`, expression.ligne);
     }
   }
 

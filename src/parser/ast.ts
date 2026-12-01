@@ -1,9 +1,9 @@
 import type { IconeDessinee } from '../icones-svg.js';
 import type { PartieChaine } from '../lexer/types.js';
-import type { Dessin3d, FormeScene, Materiau, MouvementJeu, Scene, SonJeu, TournerCamera, ValeurJeu } from './ast-jeux.js';
+import type { Dessin3d, FormeScene, Materiau, MouvementJeu, PhysiqueJeu, Scene, SonJeu, TournerCamera, ValeurJeu } from './ast-jeux.js';
 import type { SurCarteGraphique } from './ast-gpu.js';
 
-export type { Dessin3d, FormeScene, Materiau, MouvementJeu, Scene, SonJeu, TournerCamera, ValeurJeu } from './ast-jeux.js';
+export type { Dessin3d, FormeScene, Materiau, MouvementJeu, PhysiqueJeu, Scene, SonJeu, TournerCamera, ValeurJeu } from './ast-jeux.js';
 export type { SurCarteGraphique } from './ast-gpu.js';
 
 export interface Programme {
@@ -1047,7 +1047,8 @@ export type Instruction =
   | SonJeu
   | MouvementJeu
   | Materiau
-  | TournerCamera;
+  | TournerCamera
+  | PhysiqueJeu;
 
 /** Une unité de durée : « 300 millisecondes », « 2 secondes », « 1 minute », « 1 heure ». */
 export type UniteDuree = 'milliseconde' | 'seconde' | 'minute' | 'heure';

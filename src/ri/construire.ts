@@ -1,5 +1,5 @@
 import { ligneLocale } from '../fichiers.js';
-import { sceneDe, formeDe, sonDe, tournerDe, valeurJeuDe, localePoint, localePointVue, localesEvenement } from './jeux.js';
+import { sceneDe, formeDe, sonDe, tournerDe, physiqueDe, valeurJeuDe, localePoint, localePointVue, localesEvenement } from './jeux.js';
 import { MOUVEMENTS } from '../analyse/jeux.js';
 import { valeurGpuDe, paralleleDe, attacherFonctionsGpu } from './gpu.js';
 import { uniteDeMesure } from '../analyse/unites.js';
@@ -1112,6 +1112,9 @@ class Construction {
           break;
         case 'TournerCamera':
           actions.push(tournerDe(instruction, { valeur: (e) => this.valeur(e) }));
+          break;
+        case 'PhysiqueJeu':
+          actions.push(physiqueDe(instruction, { valeur: (e) => this.valeur(e) }));
           break;
         case 'MouvementJeu':
           // « deplacer heros … », « rebondir balle sur … » : les lignes écrites par l'analyse (src/analyse/jeux.ts).

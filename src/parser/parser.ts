@@ -4240,7 +4240,7 @@ function analyserFacteurSeul(flux: FluxTokens): Expression {
 
   const tempsReel = analyserValeurTempsReel(flux);
   if (tempsReel) return tempsReel;
-  const valeurJeu = analyserValeurJeu(flux);
+  const valeurJeu = analyserValeurJeu(flux, analyserExpression);
   if (valeurJeu) return valeurJeu;
 
   // « champ "Confirme" » partout où une valeur est attendue : à droite d'une comparaison,

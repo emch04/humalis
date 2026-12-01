@@ -25,7 +25,7 @@ import { normaliser } from '../lexer/motsCles.js';
 import type { FluxTokens } from './fluxTokens.js';
 import { ErreurSyntaxique } from './erreurs.js';
 import type { Expression } from './ast.js';
-import type { Dessin3d, FormeScene, Materiau, TournerCamera } from './ast-jeux.js';
+import type { Dessin3d, FormeScene, Materiau, PhysiqueJeu, TournerCamera, ValeurJeu } from './ast-jeux.js';
 import { estLeMot } from './miseEnPage.js';
 import { commenceUneValeur } from './elements.js';
 
@@ -58,7 +58,31 @@ export const EXEMPLES_3D = {
   ambiante: 'lumiere ambiante 0,2',
   natif: 'Ocean a 0, 0, 0 avec hauteur des vagues 0,5',
   materiau: 'materiau "carrosserie" avec couleur "rouge" et metal 0,9 et rugosite 0,2',
+  vehicule: 'vehicule a voiture.x, voiture.y, voiture.z avec modele "voiture.glb" et masse 1200 et 4 roues de rayon 0,35',
+  personnage: 'personnage a heros.x, heros.y, heros.z de 1,8 metres',
+  pousser: 'pousser caisse de 0, 6, 0',
+  force: 'appliquer une force de 0, 0, -20 a caisse',
+  conduire: 'conduire voiture avec acceleration 1 et direction 0 et frein 0',
+  deplacer: 'deplacer heros de 2 * ecart, 0, 0',
+  vitesse: 'vitesse de caisse',
+  rayon: 'ce que touche le rayon depuis voiture vers 0, -1, 0 sur 2 metres',
 } as const;
+
+const METRES = ['metre', 'metres', 'm'];
+
+/** « caisse », « partie.caisse » : une fiche nommée (pas un calcul), lue sans prendre le « de » qui suit. */
+function lireFiche(flux: FluxTokens, exemple: string, ligne: number): Expression {
+  const t = flux.actuel();
+  if (t.type !== 'IDENTIFIANT') throw new ErreurSyntaxique(`il manque la fiche du corps, par son nom : ${exemple}`, ligne);
+  flux.avancer();
+  let valeur: Expression = { type: 'Reference', nom: t.original ?? t.valeur, ligne: t.ligne };
+  while (flux.verifier('PONCTUATION', '.') && (flux.regarder(1).type === 'IDENTIFIANT' || flux.regarder(1).type === 'MOT_CLE')) {
+    flux.avancer();
+    const champ = flux.avancer();
+    valeur = { type: 'AccesChamp', objet: valeur, champ: champ.original ?? champ.valeur, ligne: t.ligne };
+  }
+  return valeur;
+}
 
 /** « x, y, z » : trois valeurs séparées par des virgules (le petit mot qui les précède est déjà écarté). */
 function lireTrois(flux: FluxTokens, outils: Outils3d, exemple: string, ligne: number): [Expression, Expression, Expression] {
@@ -113,6 +137,14 @@ export function analyserForme3d(flux: FluxTokens, outils: Outils3d): FormeScene 
       if (!estLeMot(flux.actuel(), 'derriere')) throw new ErreurSyntaxique(`la caméra se place derrière la fiche suivie : ${exemple}`, token.ligne);
       flux.avancer();
       const forme: FormeScene = { ...base, genre: 'poursuite', suivi, distance };
+      // « sans traverser les murs » (niveau 4) : la caméra s'arrête devant ce qui est solide.
+      if (estLeMot(flux.actuel(), 'sans') && estLeMot(flux.regarder(1), 'traverser')) {
+        flux.avancer();
+        flux.avancer();
+        if (!estLeMot(flux.actuel(), 'murs')) throw new ErreurSyntaxique(`on écrit : ${exemple} sans traverser les murs`, token.ligne);
+        flux.avancer();
+        forme.sansTraverser = true;
+      }
       lireOptions3d(flux, outils, forme, exemple);
       return forme;
     }
@@ -152,6 +184,26 @@ export function analyserForme3d(flux: FluxTokens, outils: Outils3d): FormeScene 
     const forme: FormeScene = { ...base, genre: 'lumiere', x, y, z };
     lireOptions3d(flux, outils, forme, exemple);
     return forme;
+  }
+  // « vehicule a x, y, z avec modele "…" et masse 1200 et 4 roues de rayon 0,35 » (niveau 4).
+  if (estLeMot(token, 'vehicule')) {
+    const exemple = EXEMPLES_3D.vehicule;
+    flux.avancer();
+    if (flux.liaisonAvant()?.valeur !== 'a') throw new ErreurSyntaxique(`un véhicule a sa place, après « a » : ${exemple}`, token.ligne);
+    const [x, y, z] = lireTrois(flux, outils, exemple, token.ligne);
+    const forme: FormeScene = { ...base, genre: 'vehicule', x, y, z };
+    lireOptions3d(flux, outils, forme, exemple);
+    if (!forme.masse || !forme.roues) throw new ErreurSyntaxique(`un véhicule a sa masse et ses roues : ${exemple}`, token.ligne);
+    return forme;
+  }
+  // « personnage a heros.x, heros.y, heros.z de 1,8 metres » (niveau 4) : sa place est celle de ses pieds.
+  if (estLeMot(token, 'personnage')) {
+    const exemple = EXEMPLES_3D.personnage;
+    flux.avancer();
+    if (flux.liaisonAvant()?.valeur !== 'a') throw new ErreurSyntaxique(`un personnage a sa place, après « a » : ${exemple}`, token.ligne);
+    const [x, y, z] = lireTrois(flux, outils, exemple, token.ligne);
+    if (!flux.accepterLiaison('de') || !valeurSuit(flux.actuel())) throw new ErreurSyntaxique(`un personnage a sa taille, en mètres : ${exemple}`, token.ligne);
+    return { ...base, genre: 'personnage', x, y, z, hauteur: sansUnite(flux, outils, METRES, exemple, token.ligne) };
   }
   const genre = (['modele', 'cube', 'sphere', 'plan'] as const).find((g) => estLeMot(token, g));
   if (genre) {
@@ -215,16 +267,27 @@ function lireOptions3d(flux: FluxTokens, outils: Outils3d, forme: FormeScene, ex
   const permis: Record<string, string[]> = {
     vue: ['champ'],
     poursuite: ['champ'],
-    modele: ['rotation', 'echelle', 'animation'],
-    cube: ['couleur', 'materiau', 'rotation', 'echelle'],
-    sphere: ['couleur', 'materiau', 'rotation', 'echelle'],
-    plan: ['couleur', 'materiau', 'rotation', 'echelle'],
+    modele: ['rotation', 'echelle', 'animation', 'masse', 'rebond', 'frottement'],
+    cube: ['couleur', 'materiau', 'rotation', 'echelle', 'masse', 'rebond', 'frottement'],
+    sphere: ['couleur', 'materiau', 'rotation', 'echelle', 'masse', 'rebond', 'frottement'],
+    plan: ['couleur', 'materiau', 'rotation', 'echelle', 'rebond', 'frottement'],
+    vehicule: ['modele', 'masse', 'roues', 'echelle', 'animation'],
     soleil: ['intensite', 'couleur'],
     lumiere: ['intensite', 'couleur', 'portee'],
     ambiante: ['couleur'],
   };
   do {
     const option = flux.actuel();
+    // « et 4 roues de rayon 0,35 » : le nombre vient avant le mot.
+    if (forme.genre === 'vehicule' && option.type === 'NOMBRE' && estLeMot(flux.regarder(1), 'roues')) {
+      const nombre = Number(flux.avancer().valeur);
+      flux.avancer();
+      if (!Number.isInteger(nombre) || nombre < 2 || nombre > 8 || nombre % 2 !== 0) throw new ErreurSyntaxique(`un véhicule a 2, 4, 6 ou 8 roues : ${nombre} n’en est pas un nombre.`, option.ligne);
+      if (!flux.accepterLiaison('de') || !estLeMot(flux.actuel(), 'rayon')) throw new ErreurSyntaxique(`les roues ont leur rayon, en mètres : ${exemple}`, option.ligne);
+      flux.avancer();
+      forme.roues = { nombre, rayon: sansUnite(flux, outils, METRES, exemple, option.ligne) };
+      continue;
+    }
     const nom = mot(option);
     if (!(permis[forme.genre] ?? []).includes(nom)) {
       throw new ErreurSyntaxique(`« ${option.original ?? option.valeur} » ne se règle pas ici. Réglages possibles : ${(permis[forme.genre] ?? []).join(', ')}. Par exemple : ${exemple}`, option.ligne);
@@ -245,9 +308,91 @@ function lireOptions3d(flux: FluxTokens, outils: Outils3d, forme: FormeScene, ex
       if (!estLeMot(flux.actuel(), 'vision')) throw new ErreurSyntaxique('on écrit : avec champ de vision 60 degres', option.ligne);
       flux.avancer();
       forme.champ = sansUnite(flux, outils, DEGRES, 'avec champ de vision 60 degres', option.ligne);
-    } else if (nom === 'intensite') forme.intensite = outils.expression(flux);
+    } else if (nom === 'modele') {
+      if (flux.actuel().type !== 'CHAINE') throw new ErreurSyntaxique(`le fichier du modèle s'écrit entre guillemets, en toutes lettres : il est lu à la compilation. ${exemple}`, option.ligne);
+      forme.fichier = flux.avancer().valeur;
+    } else if (nom === 'masse') forme.masse = sansUnite(flux, outils, ['kilogramme', 'kilogrammes', 'kg'], `${exemple} avec masse 10`, option.ligne);
+    else if (nom === 'rebond') forme.rebond = outils.expression(flux);
+    else if (nom === 'frottement') forme.frottement = outils.expression(flux);
+    else if (nom === 'intensite') forme.intensite = outils.expression(flux);
     else if (nom === 'portee') forme.portee = sansUnite(flux, outils, ['metre', 'metres', 'm'], 'avec portee 10', option.ligne);
   } while (flux.accepter('MOT_CLE', 'et'));
+}
+
+// ─── La physique (niveau 4) ───
+
+/** Vrai si la ligne commence par une phrase de la physique : pousser, appliquer une force, conduire, deplacer … de x, y, z. */
+export function estPhysique(flux: FluxTokens): boolean {
+  const t = flux.actuel();
+  const fiche = flux.regarder(1).type === 'IDENTIFIANT';
+  if (estLeMot(t, 'pousser') && fiche) return true;
+  if (estLeMot(t, 'appliquer') && estLeMot(flux.regarder(1), 'force')) return true;
+  if (estLeMot(t, 'conduire') && fiche) return true;
+  if (estLeMot(t, 'deplacer') && fiche) {
+    // « deplacer heros de dx, 0, dz » : un « de » puis trois valeurs ; « deplacer … sans traverser … » est le niveau 2.
+    for (let i = 1; ; i++) {
+      const s = flux.regarder(i);
+      if (finDeLigne(s) || (s.type === 'PONCTUATION' && s.valeur === ':')) return false;
+      if (estLeMot(s, 'traverser')) return false;
+      if (s.type === 'PONCTUATION' && s.valeur === ',') return true;
+    }
+  }
+  return false;
+}
+
+/** « pousser caisse de 0, 6, 0 », « appliquer une force de 0, 0, -20 a caisse », « conduire voiture avec … », « deplacer heros de dx, 0, dz ». */
+export function analyserPhysique(flux: FluxTokens, outils: Outils3d): PhysiqueJeu {
+  const debut = flux.avancer();
+  const verbe = mot(debut);
+  const ligne = debut.ligne;
+  if (verbe === 'appliquer') {
+    const exemple = EXEMPLES_3D.force;
+    flux.avancer();
+    const vecteur = lireTrois(flux, outils, exemple, ligne);
+    if (flux.liaisonAvant()?.valeur !== 'a' || flux.actuel().type !== 'IDENTIFIANT') throw new ErreurSyntaxique(`la force s'applique à une fiche : ${exemple}`, ligne);
+    return { type: 'PhysiqueJeu', operation: 'force', objet: lireFiche(flux, exemple, ligne), vecteur, ligne };
+  }
+  if (verbe === 'conduire') {
+    const exemple = EXEMPLES_3D.conduire;
+    const objet = lireFiche(flux, exemple, ligne);
+    const physique: PhysiqueJeu = { type: 'PhysiqueJeu', operation: 'conduire', objet, ligne };
+    if (!flux.accepter('MOT_CLE', 'avec')) throw new ErreurSyntaxique(`on dit comment conduire, chaque commande de -1 à 1 : ${exemple}`, ligne);
+    do {
+      const option = flux.actuel();
+      const nom = mot(option) as 'acceleration' | 'direction' | 'frein';
+      if (!['acceleration', 'direction', 'frein'].includes(nom)) throw new ErreurSyntaxique(`« ${option.original ?? option.valeur} » ne se règle pas en conduisant. Commandes : acceleration, direction, frein (de -1 à 1). Par exemple : ${exemple}`, option.ligne);
+      if (physique[nom]) throw new ErreurSyntaxique(`« ${nom} » est donnée deux fois.`, option.ligne);
+      flux.avancer();
+      if (!valeurSuit(flux.actuel())) throw new ErreurSyntaxique(`il manque la valeur de « ${nom} », de -1 à 1 : ${exemple}`, option.ligne);
+      physique[nom] = outils.expression(flux);
+    } while (flux.accepter('MOT_CLE', 'et'));
+    return physique;
+  }
+  const exemple = verbe === 'pousser' ? EXEMPLES_3D.pousser : EXEMPLES_3D.deplacer;
+  const objet = lireFiche(flux, exemple, ligne);
+  if (flux.liaisonAvant()?.valeur !== 'de') throw new ErreurSyntaxique(`on écrit : ${exemple}`, ligne);
+  return { type: 'PhysiqueJeu', operation: verbe === 'pousser' ? 'pousser' : 'deplacer', objet, vecteur: lireTrois(flux, outils, exemple, ligne), ligne };
+}
+
+/** « vitesse de caisse », « ce que touche le rayon depuis voiture vers 0, -1, 0 sur 2 metres » : une valeur, ou undefined. */
+export function analyserValeurPhysique(flux: FluxTokens, outils: Outils3d): ValeurJeu | undefined {
+  const t = flux.actuel();
+  if (estLeMot(t, 'vitesse') && flux.liaisonA(1)?.valeur === 'de' && flux.regarder(1).type === 'IDENTIFIANT') {
+    flux.avancer();
+    return { type: 'ValeurJeu', operation: 'vitesse', gauche: lireFiche(flux, EXEMPLES_3D.vitesse, t.ligne), ligne: t.ligne };
+  }
+  if (estLeMot(t, 'ce') && estLeMot(flux.regarder(1), 'que') && estLeMot(flux.regarder(2), 'touche') && estLeMot(flux.regarder(3), 'rayon')) {
+    const exemple = EXEMPLES_3D.rayon;
+    for (let i = 0; i < 4; i++) flux.avancer();
+    if (!estLeMot(flux.actuel(), 'depuis')) throw new ErreurSyntaxique(`le rayon part d'une fiche : ${exemple}`, t.ligne);
+    flux.avancer();
+    const gauche = lireFiche(flux, exemple, t.ligne);
+    if (!flux.accepter('MOT_CLE', 'vers') && !(estLeMot(flux.actuel(), 'vers') && flux.avancer())) throw new ErreurSyntaxique(`le rayon a sa direction : ${exemple}`, t.ligne);
+    const vecteur = lireTrois(flux, outils, exemple, t.ligne);
+    if (!flux.accepter('MOT_CLE', 'sur') && !(estLeMot(flux.actuel(), 'sur') && flux.avancer())) throw new ErreurSyntaxique(`le rayon a sa longueur, en mètres : ${exemple}`, t.ligne);
+    return { type: 'ValeurJeu', operation: 'rayon', gauche, vecteur, distance: sansUnite(flux, outils, METRES, exemple, t.ligne), ligne: t.ligne };
+  }
+  return undefined;
 }
 
 /** « materiau "carrosserie" avec couleur "rouge" et metal 0,9 et rugosite 0,2 et texture "peinture.png" ». */
