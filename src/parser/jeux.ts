@@ -24,6 +24,7 @@ import { normaliser } from '../lexer/motsCles.js';
 import type { FluxTokens } from './fluxTokens.js';
 import { ErreurSyntaxique } from './erreurs.js';
 import type { Comparaison, Evenement, Expression, Instruction } from './ast.js';
+import type { SurCarteGraphique } from './ast-gpu.js';
 import { BOUTONS_MANETTE, type BoutonManette, type FormeScene, type GenreForme, type Scene, type SonJeu, type ValeurJeu } from './ast-jeux.js';
 import { estLeMot } from './miseEnPage.js';
 import { commenceUneValeur } from './elements.js';
@@ -337,6 +338,82 @@ export function lireEvenementToucheScene(flux: FluxTokens): Omit<Evenement, 'typ
   if ((estLeMot(flux.actuel(), 'touche') || estLeMot(flux.actuel(), 'touches')) && flux.regarder(1).type === 'CHAINE') {
     flux.avancer();
     return { genre: 'toucheScene', cible: flux.avancer().valeur };
+  }
+  return undefined;
+}
+
+// ─── La carte graphique (ast-gpu.ts) ──────────────────────────────────────
+
+/** « sur la carte graphique » (« la » est écarté) suit cette valeur : elle l'enveloppe ; sinon, la valeur seule. */
+export function analyserSurCarteGraphique(flux: FluxTokens, valeur: Expression): Expression {
+  if (!(flux.verifier('MOT_CLE', 'sur') || estLeMot(flux.actuel(), 'sur')) || !estLeMot(flux.regarder(1), 'carte') || !estLeMot(flux.regarder(2), 'graphique')) return valeur;
+  const debut = flux.avancer();
+  flux.avancer();
+  flux.avancer();
+  return { type: 'SurCarteGraphique', valeur, ligne: debut.ligne };
+}
+
+const estSur = (e: unknown): e is SurCarteGraphique => !!e && typeof e === 'object' && (e as { type?: string }).type === 'SurCarteGraphique';
+
+/**
+ * Remonte « sur la carte graphique », posé par le parser sur la dernière valeur lue, sur l'opération entière
+ * (m fois n, transformer … avec f, somme de …), et marque la boucle « pour chaque i de a a b ». Rend le nœud,
+ * remplacé s'il le faut ; à appeler sur le programme entier, et sur chaque « {…} » lu plus tard.
+ */
+export function remonterCarteGraphique(noeud: unknown): unknown {
+  if (Array.isArray(noeud)) return noeud.map(remonterCarteGraphique);
+  if (!noeud || typeof noeud !== 'object') return noeud;
+  const o = noeud as Record<string, unknown>;
+  for (const [cle, valeur] of Object.entries(o)) if (valeur && typeof valeur === 'object') o[cle] = remonterCarteGraphique(valeur);
+  // « somme de mesures sur la carte graphique » : le parser a lu « mesures sur la carte graphique ».
+  if (o.type === 'Agregat' && o.operation === 'somme' && estSur(o.liste)) {
+    const sur = o.liste;
+    o.liste = sur.valeur;
+    return { type: 'SurCarteGraphique', valeur: o, ligne: sur.ligne };
+  }
+  if (o.type === 'ListeAvecFonction' && o.operation === 'transformer' && estSur(o.fonction)) {
+    const sur = o.fonction;
+    o.fonction = sur.valeur;
+    return { type: 'SurCarteGraphique', valeur: o, ligne: sur.ligne };
+  }
+  if (o.type === 'OperationGeneraliste' && o.operation === 'produitMatrices' && Array.isArray(o.arguments) && estSur(o.arguments[1])) {
+    const sur = o.arguments[1] as SurCarteGraphique;
+    o.arguments = [o.arguments[0], sur.valeur];
+    return { type: 'SurCarteGraphique', valeur: o, ligne: sur.ligne };
+  }
+  // « pour chaque i de 1 a n sur la carte graphique : » : la fin de l'intervalle porte la marque.
+  // La marque est au bout de la fin : « nombre de xs sur la carte graphique » se lit « nombre de (xs sur …) ».
+  if (o.type === 'Boucle' && (o.liste as { type?: string })?.type === 'Intervalle') {
+    const intervalle = o.liste as { fin: Expression };
+    const sans = sansMarque(intervalle.fin);
+    if (sans) {
+      intervalle.fin = sans;
+      o.carteGraphique = true;
+    }
+  }
+  return o;
+}
+
+/** L'expression sans la première marque « sur la carte graphique » qu'elle contient ; undefined si elle n'en a pas. */
+function sansMarque(e: Expression): Expression | undefined {
+  if (estSur(e)) return e.valeur;
+  for (const [cle, valeur] of Object.entries(e)) {
+    if (Array.isArray(valeur)) {
+      for (let i = 0; i < valeur.length; i++) {
+        const v = valeur[i];
+        if (v && typeof v === 'object' && 'type' in v) {
+          const sans = sansMarque(v as Expression);
+          if (sans) {
+            const copie = [...valeur];
+            copie[i] = sans;
+            return { ...e, [cle]: copie } as Expression;
+          }
+        }
+      }
+    } else if (valeur && typeof valeur === 'object' && 'type' in valeur) {
+      const sans = sansMarque(valeur as Expression);
+      if (sans) return { ...e, [cle]: sans } as Expression;
+    }
   }
   return undefined;
 }

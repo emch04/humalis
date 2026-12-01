@@ -200,6 +200,8 @@ export class Valeurs {
         return 'mouvementReduit()';
       case 'jeu':
         return this.valeurJeu(v);
+      case 'gpu':
+        return 'null /* carte graphique : à venir */';
       case 'themeSombre':
         return 'Apparence.sombre()';
       case 'themeAutomatique':

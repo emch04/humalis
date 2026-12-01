@@ -1,5 +1,6 @@
 import { ligneLocale } from '../fichiers.js';
 import { sceneDe, formeDe, sonDe, valeurJeuDe, localePoint, localePointVue, localesEvenement } from './jeux.js';
+import { valeurGpuDe, paralleleDe, attacherFonctionsGpu } from './gpu.js';
 import { uniteDeMesure } from '../analyse/unites.js';
 import { simplifier } from '../analyse/elements.js';
 import { camel } from '../cibles/web/noms.js';
@@ -260,6 +261,8 @@ export function construireRepresentation(
   const relais = requetesCapture(application.formes).requetes.filter(estRelayee);
   const relaisDans = application.serveurs.find((s) => s.nom === (serviceDesComptes(programme.serveurs)?.nom ?? programme.serveurs[0]?.nom));
   if (relais.length > 0 && relaisDans) relaisDans.relaisErreurs = relais;
+  // Les fonctions qu'un noyau de la carte graphique appelle : chaque cible les traduit avec lui (gpu.ts).
+  attacherFonctionsGpu(application);
   return application;
 }
 
@@ -1156,6 +1159,11 @@ class Construction {
           break;
 
         case 'Boucle':
+          // « pour chaque i de 1 a n sur la carte graphique : » (gpu.ts).
+          if (instruction.carteGraphique) {
+            actions.push(paralleleDe(instruction, (e) => this.valeur(e), (i) => this.actions(i)));
+            break;
+          }
           actions.push({
             type: 'repetition',
             variable: instruction.variable,
@@ -1662,6 +1670,8 @@ function traduireValeur(expression: Expression, analyse: ResultatAnalyse): Valeu
       return { type: 'themeAutomatique' };
     case 'ValeurJeu':
       return valeurJeuDe(expression, { valeur });
+    case 'SurCarteGraphique':
+      return valeurGpuDe(expression, valeur);
   }
 }
 

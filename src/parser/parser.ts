@@ -32,7 +32,7 @@ import { estGraphique, analyserGraphique, estSerieSeule, refuserSerieSeule } fro
 import { estTheme, analyserTheme, estChangerTheme, analyserChangerTheme } from './theme.js';
 import { analyserAUneSuite, analyserPhraseMorceaux, apresInstruction, lireMorceau, requeteParMorceaux } from './morceaux.js';
 import { uniteDeMesure } from '../analyse/unites.js';
-import { analyserInstructionJeu, analyserValeurJeu, analyserSuiteJeu, analyserComparaisonJeu, analyserCollision } from './jeux.js';
+import { analyserInstructionJeu, analyserValeurJeu, analyserSuiteJeu, analyserComparaisonJeu, analyserCollision, analyserSurCarteGraphique, remonterCarteGraphique } from './jeux.js';
 import { estInteraction, analyserInteraction, lireSuiteMessage, lireEvenementUtilisateur, estEvenementOrdre, lireEvenementOrdre, estEvenementVueWeb, lireEvenementVueWeb, uniteDe, MILLISECONDES, estUneDuree, type OutilsParser } from './interactions.js';
 import type {
   Programme,
@@ -4104,7 +4104,7 @@ function analyserFacteurSeul(flux: FluxTokens): Expression {
 
   // « (n donne n * 2) », « (a et b donne a + b) » : une fonction sans nom.
   const anonyme = analyserFonctionAnonyme(flux);
-  if (anonyme) return anonyme;
+  if (anonyme) return analyserSurCarteGraphique(flux, anonyme);
 
   if (flux.accepter('PONCTUATION', '(')) {
     const expression = analyserExpression(flux);
@@ -4303,8 +4303,8 @@ function analyserFacteurSeul(flux: FluxTokens): Expression {
     flux.avancer();
     valeur = { type: 'OperationGeneraliste', operation: 'produitMatrices', arguments: [valeur, analyserFacteurSeul(flux)], ligne: token.ligne };
   }
-  // « briques qui touchent balle » (jeux.ts).
-  valeur = analyserSuiteJeu(flux, valeur, analyserFacteurSeul);
+  // « briques qui touchent balle », « … sur la carte graphique » (jeux.ts).
+  valeur = analyserSurCarteGraphique(flux, analyserSuiteJeu(flux, valeur, analyserFacteurSeul));
   while (estLeMot(flux.actuel(), 'dont')) {
     flux.avancer();
     // Le « et » ou le « ou » restent au filtre seulement si une comparaison les suit : « fiche avec l liste dont a est vrai et prix 3 ».
@@ -4742,7 +4742,8 @@ export function lireExpressionDuTexte(source: string, ligne: number): Expression
   const expression = analyserExpression(flux);
   flux.sauterFinsDeLigne();
   if (!flux.estFini()) throw new ErreurSyntaxique(`« ${flux.actuel().valeur} » ne va pas dans ce calcul`, ligne);
-  return expression;
+  // « {somme de xs sur la carte graphique} » : la marque remonte sur l'opération entière (jeux.ts).
+  return remonterCarteGraphique(expression) as Expression;
 }
 
 /** Le message d'un mot du vocabulaire prévu mais pas encore pris en charge. */

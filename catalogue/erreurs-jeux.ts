@@ -106,3 +106,49 @@ export const ENTREES_ERREURS_JEUX: readonly EntreeErreur[] = [
     jeu('    scene "terrain" de 800 par 600 avec description "Le terrain" :\n        image "https://exemple.fr/h.png" a 1, 1 de 2 par 2 avec case 4 sur 4\n'),
     'n’existe pas'),
 ];
+
+/** Un programme qui calcule sur la carte graphique : `corps` est déjà indenté (dans « programme : »). */
+const carte = (corps: string) => `programme :
+    variable xs = [1, 2, 3]
+    variable ys = liste de 3 fois 0
+    variable total = 0
+${corps}`;
+
+export const ENTREES_ERREURS_CARTE: readonly EntreeErreur[] = [
+  e('carte-case-du-tour', 'sens', 'Une boucle sur la carte qui écrit ailleurs que dans sa case',
+    'Les tours d’une boucle sur la carte graphique vont en même temps : chacun n’écrit que dans la case de son tour, sinon deux tours écriraient au même endroit.',
+    'Écris dans « element i de … », où i est la variable de la boucle.',
+    carte('    pour chaque i de 1 a 3 sur la carte graphique :\n        changer element 1 de ys par i\n'),
+    carte('    pour chaque i de 1 a 3 sur la carte graphique :\n        changer element i de ys par i\n'),
+    'n\'écrit que dans la case de son tour'),
+  e('carte-variable-d-avant', 'sens', 'Une boucle sur la carte qui change une variable d’avant elle',
+    'Les tours vont en même temps : une variable d’avant la boucle changée par chacun n’aurait pas de valeur sûre.',
+    'Écris dans une liste, case par case ; pour une somme, écris « somme de … sur la carte graphique ».',
+    carte('    pour chaque i de 1 a 3 sur la carte graphique :\n        changer total par total + i\n'),
+    carte('    pour chaque i de 1 a 3 sur la carte graphique :\n        changer element i de ys par i\n    changer total par somme de ys sur la carte graphique\n'),
+    'ne change pas une variable d\'avant la boucle'),
+  e('carte-hors-du-calcul', 'sens', 'Ce que la carte graphique ne sait pas faire',
+    'Sur la carte graphique, on calcule avec des nombres, des listes de nombres lues par position, des « si » et des boucles bornées : pas de texte, pas d’affichage, pas de requête.',
+    'Sors cette ligne de la boucle, avant ou après elle.',
+    carte('    pour chaque i de 1 a 3 sur la carte graphique :\n        afficher "tour"\n'),
+    carte('    pour chaque i de 1 a 3 sur la carte graphique :\n        changer element i de ys par i\n    afficher "fini"\n'),
+    'sur la carte graphique, on calcule avec des nombres'),
+  e('carte-liste-ecrite-lue', 'sens', 'Une liste écrite lue à une autre case',
+    'Pendant qu’un tour lit une case, un autre peut l’écrire : une liste écrite par la boucle ne se lit qu’à la case du tour.',
+    'Lis les voisines dans une autre liste, que la boucle n’écrit pas.',
+    carte('    pour chaque i de 1 a 3 sur la carte graphique :\n        changer element i de ys par element 1 de ys\n'),
+    carte('    pour chaque i de 1 a 3 sur la carte graphique :\n        changer element i de ys par element 1 de xs\n'),
+    'elle ne la lit qu\'à la case de son tour'),
+  e('carte-mal-placee', 'grammaire', '« sur la carte graphique » mal placé',
+    '« sur la carte graphique » suit m fois n, transformer … avec f, somme de …, ou la fin d’une boucle « pour chaque i de 1 a n ».',
+    'Place « sur la carte graphique » après l’une de ces opérations.',
+    carte('    variable z = xs sur la carte graphique\n'),
+    carte('    variable z = somme de xs sur la carte graphique\n'),
+    '« sur la carte graphique » suit m fois n'),
+  e('carte-nombres', 'sens', 'Une liste qui n’est pas faite de nombres',
+    'La carte graphique calcule avec des nombres : une somme, une transformation ou un produit sur la carte demandent des nombres.',
+    'Donne une liste de nombres.',
+    carte('    variable noms = ["a", "b"]\n    variable n = somme de noms sur la carte graphique\n'),
+    carte('    variable n = somme de xs sur la carte graphique\n'),
+    'demande une liste de nombres'),
+];

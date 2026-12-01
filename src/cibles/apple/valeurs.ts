@@ -498,6 +498,8 @@ export class Valeurs {
         return { code: 'mouvementReduit', type: BOOLEEN, opt: false };
       case 'jeu':
         return this.valeurJeu(valeur);
+      case 'gpu':
+        return { code: 'ValeurHumalis.rien /* carte graphique : à venir */', type: INCONNU, opt: false };
       case 'themeSombre':
         this.portee.besoins.add('themeSombre');
         return { code: '(apparence == .dark)', type: BOOLEEN, opt: false };

@@ -434,6 +434,8 @@ export class EcrivainActions {
       case 'fichier':
       case 'quitter':
         return this.hote.refuser('« lire le fichier », « ecrire … dans le fichier » et « quitter » s\'écrivent dans un programme (--cible programme)');
+      case 'parallele':
+        return this.hote.refuser('« pour chaque … sur la carte graphique » (à venir sur Android)');
       case 'son': {
         // Les sons d'un jeu (Jeux.kt) : un fichier recopié dans assets/, ou une adresse.
         if (a.operation === 'arreterMusique') {

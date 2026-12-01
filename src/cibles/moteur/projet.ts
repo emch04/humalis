@@ -32,6 +32,7 @@ import { camel, chaine, pascal } from '../web/noms.js';
 import type { Diagnostic } from '../../analyse/erreurs.js';
 import { MOTEUR_JS } from './execution.js';
 import { JEUX_CSS, JEUX_JS } from '../commun/jeux-web.js';
+import { CARTE_JS, NOMS_CARTE } from '../commun/gpu-web.js';
 import { LIGNES_NAVIGATEUR_JS, lignesViteJs } from '../commun/lignes-web.js';
 import { GenerateurMoteur, NOMS_RESERVES, type ContexteMoteur } from './page.js';
 import { outilsJs, navigationJs } from './outils.js';
@@ -378,6 +379,8 @@ document.title = ${traduit('Page introuvable')};
   }
   // Les jeux : scènes, « a chaque image », clavier, manettes, doigt et sons (commun/jeux-web.ts).
   if (textes.some((c) => /from '\.\.\/humalis\/jeux\.js'|from '\.\/jeux\.js'/.test(c))) fichiers.set('src/humalis/jeux.js', JEUX_JS);
+  // La carte graphique : WebGPU, sinon le processeur en précision simple (commun/gpu-web.ts).
+  if (textes.some((c) => /from '\.\.\/humalis\/carte\.js'|from '\.\/carte\.js'/.test(c))) fichiers.set('src/humalis/carte.js', `${CARTE_JS}\nexport { ${NOMS_CARTE.join(', ')} };\n`);
   if (textes.some((c) => /\bhumalisGraphique\./.test(c))) {
     fichiers.set('src/humalis/graphique.js', `import * as humalis from './outils.js';\n${GRAPHIQUE_JS.replace("'use strict';", '')}\nexport { humalisGraphique };\n`);
   }

@@ -1,8 +1,10 @@
 import type { IconeDessinee } from '../icones-svg.js';
 import type { PartieChaine } from '../lexer/types.js';
 import type { FormeScene, Scene, SonJeu, ValeurJeu } from './ast-jeux.js';
+import type { SurCarteGraphique } from './ast-gpu.js';
 
 export type { FormeScene, Scene, SonJeu, ValeurJeu } from './ast-jeux.js';
+export type { SurCarteGraphique } from './ast-gpu.js';
 
 export interface Programme {
   type: 'Programme';
@@ -1872,6 +1874,8 @@ export interface Boucle {
   deplacement?: boolean;
   /** « pour chaque t dans taches avec animation : » : les lignes glissent quand la liste change. */
   animation?: boolean;
+  /** « pour chaque i de 1 a n sur la carte graphique : » : chaque tour sur la carte graphique (ast-gpu.ts). */
+  carteGraphique?: true;
   corps: Instruction[];
   ligne: number;
 }
@@ -1981,7 +1985,8 @@ export type Expression =
   | FichierTexte
   | Intervalle
   | TexteAvant
-  | ValeurJeu;
+  | ValeurJeu
+  | SurCarteGraphique;
 
 /** « de 1 a 3 » dans « pour chaque n de 1 a 3 : » : les entiers de 1 à 3. */
 export interface Intervalle {

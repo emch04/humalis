@@ -14,6 +14,8 @@ import type { GenreBloc } from '../parser/ast.js';
 import type { ActionSonRI, FormeRI, SceneRI, ValeurJeuRI } from './jeux.js';
 
 export type { ActionSonRI, FormeRI, SceneRI, ValeurJeuRI } from './jeux.js';
+import type { ActionParalleleRI, ValeurGpuRI } from './gpu.js';
+export type { ActionParalleleRI, ValeurGpuRI } from './gpu.js';
 
 export type { TypeValeur };
 
@@ -961,6 +963,8 @@ export type Action = ActionSeule & { ligne?: number };
 type ActionSeule =
   /** « jouer le son "…" », « jouer la musique "…" en boucle », « arreter la musique » (jeux.ts). */
   | ActionSonRI
+  /** « pour chaque i de a a b sur la carte graphique : » (gpu.ts). */
+  | ActionParalleleRI
   | { type: 'optimiste'; corps: Action[]; variables: string[] }
   /** « recharger produits » : relance la requête de la variable, sans le cache. */
   | { type: 'recharger'; variable: string }
@@ -1282,7 +1286,9 @@ export type Valeur =
   /** « rien » : pas encore de valeur. */
   | { type: 'rien' }
   /** Une valeur lue pendant une partie : touches, manette, doigt, collisions (jeux.ts). */
-  | ValeurJeuRI;
+  | ValeurJeuRI
+  /** « m fois n », « transformer … avec f », « somme de … » sur la carte graphique (gpu.ts). */
+  | ValeurGpuRI;
 
 /** Une condition : une comparaison, ou deux conditions reliées par « et » ou « ou ». */
 export type Test = TestSimple | TestCombine;

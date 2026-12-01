@@ -462,6 +462,8 @@ export class EcrivainActions {
       case 'quitter':
         // L'analyse les refuse hors du bloc « programme : », qui n'a pas d'application.
         return this.hote.refuser(this.hote.ligne, '« lire le fichier », « ecrire … dans le fichier » et « quitter » s\'écrivent dans un programme (--cible programme)');
+      case 'parallele':
+        return this.hote.refuser(this.hote.ligne, '« pour chaque … sur la carte graphique » (à venir sur Apple)');
       case 'son': {
         // Les sons d'un jeu (Humalis/Jeux.swift) : un fichier recopié, ou une adresse.
         if (a.operation === 'arreterMusique') {
