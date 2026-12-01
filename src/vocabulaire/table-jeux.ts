@@ -356,4 +356,28 @@ export const ENTREES_JEUX: EntreeVocabulaire[] = [
     description: '« utiliser dessin 3d "Ocean" sur web "./natif/ocean.js" et sur apple "./natif/Ocean.swift" » : un dessin écrit à la main dans la langue de chaque plateforme (WebGL 2, Metal), placé dans une scène 3d par « Ocean a x, y, z avec hauteur des vagues 0,5 » ; ses réglages sont des nombres.',
     exemple: `utiliser dessin 3d "Ocean" sur web "./natif/ocean.js"\n\n${GARAGE('        Ocean a 0, 0, 0 avec hauteur des vagues 0,5\n')}`,
   }),
+  mot({
+    mot: 'ombres', variantes: ['ombre'], categorie: 'option', concept: 'jeuTroisD.ombres', contextes: ['tournure'],
+    cibles: jeu('ombres en cascades du soleil (3 tranches) et exclusion « sans ombre »'),
+    description: '« lumiere du soleil venant de 1, -2, -1 avec intensite 3 et ombres sur 80 metres » : active les ombres du soleil en 3 cascades (60 mètres par défaut). « sans ombre » sur une forme ou un modèle l’exclut des ombres.',
+    exemple: GARAGE('        lumiere du soleil venant de 1, -2, -1 avec intensite 3 et ombres sur 80 metres\n        cube a 0, 2, 0 de 1 par 1 par 1 avec couleur "#ffd23f" sans ombre\n'),
+  }),
+  mot({
+    mot: 'ciel', categorie: 'element', concept: 'jeuTroisD.ciel', contextes: ['tournure'],
+    cibles: jeu('ciel physique (heure, nuages) ou panorama converti en .hciel'),
+    description: '« ciel avec heure 17,5 et nuages 0,4 » (heure de 0 à 24, nuages de 0 à 1) ou « ciel avec image "coucher-soleil.hdr" » (converti en .hciel à la compilation, avec reflets préfiltrés). Sans « lumiere du soleil », le ciel règle aussi le soleil selon l’heure.',
+    exemple: GARAGE('        ciel avec heure 17,5 et nuages 0,4\n' + CUBE3D),
+  }),
+  mot({
+    mot: 'nuages', variantes: ['nuage'], categorie: 'option', concept: 'jeuTroisD.nuages', contextes: ['tournure'],
+    cibles: jeu('couverture nuageuse procédurale du ciel physique (0 à 1)'),
+    description: '« ciel avec heure 17,5 et nuages 0,4 » : couverture de nuages de 0 (dégagé) à 1 (couvert), 0 par défaut.',
+    exemple: GARAGE('        ciel avec heure 15 et nuages 0,35\n' + CUBE3D),
+  }),
+  mot({
+    mot: 'brouillard', categorie: 'element', concept: 'jeuTroisD.brouillard', contextes: ['tournure'],
+    cibles: jeu('brouillard linéaire dans les nuanceurs, teinté sur l’horizon sans couleur'),
+    description: '« brouillard entre 40 et 220 metres » ou « brouillard entre 30 et 180 metres avec couleur "#c9d9e8" » : efface progressivement les objets lointains entre les deux distances (en mètres). Sans couleur, reprend l’horizon du ciel.',
+    exemple: GARAGE('        brouillard entre 30 et 180 metres avec couleur "#c9d9e8"\n' + CUBE3D),
+  }),
 ];

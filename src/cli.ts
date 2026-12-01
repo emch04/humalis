@@ -27,6 +27,7 @@ import { genererProjetStatique, verifierPourLeStatique, MARQUE_STATIQUE } from '
 import { utiliseLesJeux, REFUS_JEUX_REACT } from './cibles/commun/jeux-web.js';
 import { chargerCartesTuiles } from './ri/tuiles.js';
 import { chargerModeles3d } from './ri/modeles.js';
+import { chargerCiels3d } from './ri/ciels.js';
 import { genererProjetDesktop, adresseDesMisesAJour, bureauSurLeMoteur, MARQUE_DESKTOP, SERVEUR_PAR_DEFAUT } from './cibles/desktop/projet.js';
 import { genererProjetApple, MARQUE_APPLE } from './cibles/apple/projet.js';
 import { genererProjetAndroid, identifiantDe, MARQUE_ANDROID } from './cibles/android/projet.js';
@@ -549,6 +550,15 @@ function lireMedias(application: Application, chemin: string): Map<string, InfoM
     return undefined;
   }
   for (const [c, info] of modeles.medias) medias.set(c, info);
+  // Les ciels panoramiques 3d (niveau 5A) : convertis en .hciel à la compilation (src/ri/ciels.ts).
+  const ciels = chargerCiels3d(application, (c) => {
+    try { return readFileSync(join(dirname(chemin), c)); } catch { return undefined; }
+  });
+  if (ciels.erreurs.length > 0) {
+    for (const e of ciels.erreurs) direCommande(`Erreur, ${position(e.ligne)} : ${e.message}`, 'erreur', e.message, e.ligne);
+    return undefined;
+  }
+  for (const [c, info] of ciels.medias) medias.set(c, info);
   // Les dessins 3d écrits à la main : le fichier de chaque plateforme, lu ici pour toutes les cibles.
   for (const d of application.dessins3d ?? []) {
     d.contenus = {};

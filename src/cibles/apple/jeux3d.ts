@@ -4,18 +4,36 @@
  * celui de src/cibles/commun/nuanceurs.ts, traduit en MSL ; les modèles sont les .hmod convertis à la compilation.
  * Metal range la profondeur de 0 à 1 (OpenGL de -1 à 1) : seule la projection change.
  */
-import { traduireNuanceur, ECLAIRAGE, LUMIERES_MAX, CIEL } from '../commun/nuanceurs.js';
+import { traduireNuanceur, ECLAIRAGE, ATMOSPHERE, LUMIERES_MAX, CIEL, CASCADES_OMBRES, TAILLE_OMBRE } from '../commun/nuanceurs.js';
 
 /** Un nombre en précision simple pour MSL : « 1.0f » (« 1f » n'est pas un nombre en MSL). */
 const flottant = (v: number) => `${Number.isInteger(v) ? `${v}.0` : v}f`;
 
-/** Les programmes de dessin en MSL : les portes, et la lumière traduite. */
+/** Les programmes de dessin en MSL : les portes, la lumière et l'atmosphère traduites. */
 const MSL = `#include <metal_stdlib>
 using namespace metal;
 struct SommetHumalis { float3 position [[attribute(0)]]; float3 normale [[attribute(1)]]; float2 uv [[attribute(2)]]; };
 struct SortieHumalis { float4 position [[position]]; float3 monde; float3 normale; float2 uv; };
 struct ObjetHumalis { float4x4 modele; float4x4 vueProjection; float4 n0; float4 n1; float4 n2; };
-struct LumieresHumalis { float4 camera; float4 couleur; float4 reglages; float4 soleilDirection; float4 soleil; float4 ambiante; float4 positions[${LUMIERES_MAX}]; float4 couleurs[${LUMIERES_MAX}]; };
+struct OmbreObjetHumalis { float4x4 modele; float4x4 lumiereVP; };
+struct LumieresHumalis {
+  float4 camera;
+  float4 couleur;
+  float4 reglages;
+  float4 soleilDirection;
+  float4 soleil;
+  float4 ambiante;
+  float4 positions[${LUMIERES_MAX}];
+  float4 couleurs[${LUMIERES_MAX}];
+  float4x4 matricesOmbres[${CASCADES_OMBRES}];
+  float4 coupesOmbres;
+  float4 brouillard;
+  float4 brouillardCouleur;
+  float4 soleilCiel;
+};
+vertex float4 ombreSommets(SommetHumalis s [[stage_in]], constant OmbreObjetHumalis& o [[buffer(3)]]) {
+  return o.lumiereVP * o.modele * float4(s.position, 1.0f);
+}
 vertex SortieHumalis sommetsHumalis(SommetHumalis s [[stage_in]], constant ObjetHumalis& o [[buffer(3)]]) {
   SortieHumalis r;
   float4 p = o.modele * float4(s.position, 1.0f);
@@ -25,15 +43,47 @@ vertex SortieHumalis sommetsHumalis(SommetHumalis s [[stage_in]], constant Objet
   r.position = o.vueProjection * p;
   return r;
 }
-${traduireNuanceur(ECLAIRAGE, 'msl')}
-fragment float4 pixelsHumalis(SortieHumalis e [[stage_in]], bool devant [[front_facing]], constant LumieresHumalis& l [[buffer(0)]], texture2d<float> tex [[texture(0)]], sampler s [[sampler(0)]]) {
+${traduireNuanceur(ECLAIRAGE + ATMOSPHERE, 'msl')}
+static float calculerOmbreMsl(float3 position, float3 n, float3 versSoleil, float distVue, constant LumieresHumalis& l, depth2d_array<float> ombres, sampler sOmbre) {
+  if (l.coupesOmbres.w < 0.5f || l.reglages.w < 0.5f || distVue > l.coupesOmbres.z) return 1.0f;
+  int tranche = distVue < l.coupesOmbres.x ? 0 : (distVue < l.coupesOmbres.y ? 1 : 2);
+  float4 clip = l.matricesOmbres[tranche] * float4(position, 1.0f);
+  float3 ndc = clip.xyz / max(clip.w, 0.0001f);
+  float2 uv = float2(ndc.x * 0.5f + 0.5f, 1.0f - (ndc.y * 0.5f + 0.5f));
+  float zRef = ndc.z;
+  if (uv.x < 0.0f || uv.x > 1.0f || uv.y < 0.0f || uv.y > 1.0f || zRef < 0.0f || zRef > 1.0f) return 1.0f;
+  float biais = biaisOmbreHumalis(n, versSoleil, float(tranche + 1));
+  float pas = 1.0f / ${flottant(TAILLE_OMBRE)};
+  float somme = 0.0f;
+  for (int dy = -1; dy <= 1; dy++) {
+    for (int dx = -1; dx <= 1; dx++) {
+      somme += ombres.sample_compare(sOmbre, uv + float2(float(dx), float(dy)) * pas, uint(tranche), zRef - biais);
+    }
+  }
+  float ombre = somme / 9.0f;
+  float fondu = clamp((l.coupesOmbres.z - distVue) / max(l.coupesOmbres.z * 0.12f, 1.0f), 0.0f, 1.0f);
+  return mix(1.0f, ombre, fondu);
+}
+fragment float4 pixelsHumalis(
+  SortieHumalis e [[stage_in]],
+  bool devant [[front_facing]],
+  constant LumieresHumalis& l [[buffer(0)]],
+  texture2d<float> tex [[texture(0)]],
+  depth2d_array<float> ombres [[texture(1)]],
+  texturecube<float> reflets [[texture(2)]],
+  sampler s [[sampler(0)]],
+  sampler sOmbre [[sampler(1)]]
+) {
   float4 t = tex.sample(s, e.uv);
   float3 base = l.couleur.rgb * pow(t.rgb, float3(2.2f));
   float3 n = normalize(e.normale);
   if (!devant) n = -n;
-  float3 v = normalize(l.camera.xyz - e.monde);
+  float3 versCam = l.camera.xyz - e.monde;
+  float distCam = length(versCam);
+  float3 v = versCam / max(distCam, 0.0001f);
   float3 c = l.ambiante.rgb * base;
-  c += lumiereHumalis(n, v, -l.soleilDirection.xyz, l.soleil.rgb, base, l.reglages.x, l.reglages.y);
+  float facteurOmbre = calculerOmbreMsl(e.monde, n, -l.soleilDirection.xyz, distCam, l, ombres, sOmbre);
+  c += lumiereHumalis(n, v, -l.soleilDirection.xyz, l.soleil.rgb, base, l.reglages.x, l.reglages.y) * facteurOmbre;
   int nombre = int(l.reglages.z);
   for (int i = 0; i < ${LUMIERES_MAX}; i++) {
     if (i >= nombre) break;
@@ -41,9 +91,18 @@ fragment float4 pixelsHumalis(SortieHumalis e [[stage_in]], bool devant [[front_
     float distance = max(length(d), 0.0001f);
     c += lumiereHumalis(n, v, d / distance, l.couleurs[i].rgb * attenuationHumalis(distance, l.positions[i].w), base, l.reglages.x, l.reglages.y);
   }
-  return float4(finirHumalis(c), 1.0f);
+  int modeEnv = int(l.brouillard.z);
+  if (modeEnv > 0) {
+    float3 refDir = reflect(-v, n);
+    float3 env = modeEnv == 2
+      ? decoderRgbmHumalis(reflets.sample(s, refDir, level(clamp(l.reglages.y, 0.0f, 1.0f) * 3.0f)))
+      : cielPhysiqueHumalis(refDir, l.soleilCiel.xyz, l.brouillard.w) * 0.45f;
+    c += refletEnvironnementHumalis(n, v, base, l.reglages.x, l.reglages.y, env);
+  }
+  return float4(finirAtmosphereHumalis(c, distCam, l.brouillard.x, l.brouillard.y, l.brouillardCouleur.rgb), 1.0f);
 }
 struct CielHumalis { float4 position [[position]]; float2 ecran; };
+struct CielParamHumalis { float4x4 invVueProj; float4 camera; float4 soleil; float4 reglages; };
 vertex CielHumalis cielSommets(uint id [[vertex_id]]) {
   float2 p = float2(float((id << 1) & 2), float(id & 2));
   CielHumalis r;
@@ -51,10 +110,20 @@ vertex CielHumalis cielSommets(uint id [[vertex_id]]) {
   r.position = float4(p * 2.0f - 1.0f, 0.0f, 1.0f);
   return r;
 }
-fragment float4 cielPixels(CielHumalis e [[stage_in]]) {
-  float3 haut = float3(${CIEL.haut.map(flottant).join(', ')});
-  float3 bas = float3(${CIEL.bas.map(flottant).join(', ')});
-  return float4(mix(bas, haut, clamp(e.ecran.y * 1.2f - 0.1f, 0.0f, 1.0f)), 1.0f);
+fragment float4 cielPixels(CielHumalis e [[stage_in]], constant CielParamHumalis& p [[buffer(0)]], texturecube<float> cielCube [[texture(0)]], sampler s [[sampler(0)]]) {
+  int mode = int(p.reglages.x);
+  if (mode == 0) {
+    float3 haut = float3(${CIEL.haut.map(flottant).join(', ')});
+    float3 bas = float3(${CIEL.bas.map(flottant).join(', ')});
+    return float4(mix(bas, haut, clamp(e.ecran.y * 1.2f - 0.1f, 0.0f, 1.0f)), 1.0f);
+  }
+  float2 ndc = e.ecran * 2.0f - 1.0f;
+  float4 loin = p.invVueProj * float4(ndc, 1.0f, 1.0f);
+  float3 dir = normalize(loin.xyz / max(abs(loin.w), 0.0001f) * sign(loin.w) - p.camera.xyz);
+  if (mode == 2) {
+    return float4(finirHumalis(decoderRgbmHumalis(cielCube.sample(s, dir))), 1.0f);
+  }
+  return float4(finirHumalis(cielPhysiqueHumalis(dir, p.soleil.xyz, p.reglages.y)), 1.0f);
 }
 `;
 
@@ -95,6 +164,15 @@ struct Forme3dJeu {
     /// Un dessin écrit à la main (« utiliser dessin 3d "Ocean" sur apple "Ocean.swift" ») et ses réglages.
     var natif: String? = nil
     var reglages: [String: Double] = [:]
+    /// Niveau 5A : ombres du soleil, sans ombre, ciel physique/panoramique et brouillard.
+    var ombres = false
+    var porteeOmbres: Double? = nil
+    var sansOmbre = false
+    var heure: Double? = nil
+    var nuages = 0.0
+    var cielImage: String? = nil
+    var debut = 0.0
+    var fin = 0.0
 }
 
 /// Ce que reçoit un dessin écrit à la main, à chaque image : de quoi dessiner dans la passe de la scène.
@@ -313,15 +391,126 @@ private let geometriePlan: (P: [Float], N: [Float], U: [Float], I: [UInt32]) = (
 
 /// Ce que la carte reçoit pour un objet et pour la lumière (les mêmes champs que les structures MSL).
 private struct ObjetMetal { var modele: simd_float4x4; var vueProjection: simd_float4x4; var n0: SIMD4<Float>; var n1: SIMD4<Float>; var n2: SIMD4<Float> }
+private struct OmbreObjetMetal { var modele: simd_float4x4; var lumiereVP: simd_float4x4 }
+private struct CielParamMetal { var invVueProj = simd_float4x4(1); var camera = SIMD4<Float>(0, 0, 0, 0); var soleil = SIMD4<Float>(0, 1, 0, 0); var reglages = SIMD4<Float>(0, 0, 0, 0) }
 private struct LumieresMetal {
     var camera = SIMD4<Float>(0, 0, 0, 0)
     var couleur = SIMD4<Float>(1, 1, 1, 1)
-    var reglages = SIMD4<Float>(0, 0.5, 0, 0)
+    var reglages = SIMD4<Float>(0, 0.5, 0, 1)
     var soleilDirection = SIMD4<Float>(0, -1, 0, 0)
     var soleil = SIMD4<Float>(0, 0, 0, 0)
     var ambiante = SIMD4<Float>(0, 0, 0, 0)
     var positions: (SIMD4<Float>, SIMD4<Float>, SIMD4<Float>, SIMD4<Float>, SIMD4<Float>, SIMD4<Float>, SIMD4<Float>, SIMD4<Float>) = (.zero, .zero, .zero, .zero, .zero, .zero, .zero, .zero)
     var couleurs: (SIMD4<Float>, SIMD4<Float>, SIMD4<Float>, SIMD4<Float>, SIMD4<Float>, SIMD4<Float>, SIMD4<Float>, SIMD4<Float>) = (.zero, .zero, .zero, .zero, .zero, .zero, .zero, .zero)
+    var matricesOmbres: (simd_float4x4, simd_float4x4, simd_float4x4) = (simd_float4x4(1), simd_float4x4(1), simd_float4x4(1))
+    var coupesOmbres = SIMD4<Float>(0, 0, 0, 0)
+    var brouillard = SIMD4<Float>(0, 0, 0, 0)
+    var brouillardCouleur = SIMD4<Float>(0.7, 0.78, 0.85, 0)
+    var soleilCiel = SIMD4<Float>(0, 1, 0, 0)
+}
+
+/// Projection orthographique Metal (profondeur 0..1).
+private func orthoMetal(_ g: Double, _ d: Double, _ b: Double, _ h: Double, _ pres: Double, _ loin: Double) -> simd_double4x4 {
+    simd_double4x4(
+        SIMD4(2 / (d - g), 0, 0, 0),
+        SIMD4(0, 2 / (h - b), 0, 0),
+        SIMD4(0, 0, -1 / (loin - pres), 0),
+        SIMD4(-(d + g) / (d - g), -(h + b) / (h - b), -pres / (loin - pres), 1)
+    )
+}
+private func mix3(_ u: SIMD3<Float>, _ v: SIMD3<Float>, _ t: Float) -> SIMD3<Float> { u + (v - u) * t }
+private func etatCielPhysique(_ heure: Double) -> (versSoleil: SIMD3<Double>, dirLumiere: SIMD3<Double>, couleurSoleil: SIMD3<Float>, forceSoleil: Float, ambiante: SIMD3<Float>, horizon: SIMD3<Float>) {
+    let h = ((heure.truncatingRemainder(dividingBy: 24)) + 24).truncatingRemainder(dividingBy: 24)
+    let angle = ((h - 6) / 12) * .pi
+    let versSoleil = unite(SIMD3(cos(angle), sin(angle), -0.35))
+    let dirLumiere = -versSoleil
+    let sh = Float(versSoleil.y)
+    let jour = max(0, min(1, (sh + 0.05) / 0.35))
+    let soir = max(0, min(1, 1 - abs(sh - 0.04) / 0.26))
+    let couleurSoleil = mix3(SIMD3(1.0, 0.48, 0.16), SIMD3(1.0, 0.96, 0.88), jour)
+    let forceSoleil = 3.2 * max(0, min(1, (sh + 0.03) / 0.25))
+    let ambiante = mix3(mix3(SIMD3(0.04, 0.06, 0.12), SIMD3(0.22, 0.28, 0.38), jour), SIMD3(0.28, 0.18, 0.18), soir * 0.65)
+    let horBrut = mix3(mix3(SIMD3(0.02, 0.035, 0.075), SIMD3(0.76, 0.92, 1.12), jour), SIMD3(1.45, 0.58, 0.22), soir * 0.78)
+    let horizon = SIMD3(horBrut.x / (horBrut.x + 1), horBrut.y / (horBrut.y + 1), horBrut.z / (horBrut.z + 1))
+    return (versSoleil, dirLumiere, couleurSoleil, forceSoleil, ambiante, horizon)
+}
+private func matricesCascadesMetal(_ oeil: SIMD3<Double>, _ cible: SIMD3<Double>, _ champ: Double, _ rapport: Double, _ dirSoleil: SIMD3<Double>, _ portee: Double) -> (matrices: [simd_float4x4], coupes: SIMD4<Float>) {
+    let p = max(5.0, portee)
+    let coupes = [0.1, p * 0.15, p * 0.45, p]
+    let avant = unite(cible - oeil)
+    var droite = simd_cross(avant, SIMD3(0, 1, 0))
+    if simd_length(droite) < 1e-6 { droite = SIMD3(1, 0, 0) }
+    droite = unite(droite)
+    let haut = simd_cross(droite, avant)
+    let tanDemie = tan(champ * .pi / 360)
+    var mats: [simd_float4x4] = []
+    for k in 0..<${CASCADES_OMBRES} {
+        let n = coupes[k], f = coupes[k + 1]
+        let hn = n * tanDemie, wn = hn * rapport
+        let hf = f * tanDemie, wf = hf * rapport
+        let cn = oeil + avant * n, cf = oeil + avant * f
+        var coins: [SIMD3<Double>] = []
+        for (c, hh, ww) in [(cn, hn, wn), (cf, hf, wf)] {
+            for sx in [-1.0, 1.0] { for sy in [-1.0, 1.0] { coins.append(c + droite * (sx * ww) + haut * (sy * hh)) } }
+        }
+        let centre = coins.reduce(SIMD3<Double>(0, 0, 0), +) / 8.0
+        var rayon = 0.0
+        for q in coins { rayon = max(rayon, simd_length(q - centre)) }
+        rayon = ceil(rayon * 16) / 16
+        let dist = rayon * 2.5 + 40
+        let vueLum = regarder(centre - dirSoleil * dist, centre)
+        let proj = orthoMetal(-rayon, rayon, -rayon, rayon, 0.5, dist + rayon * 2 + 40)
+        var mat = proj * vueLum
+        let pas = (2 * rayon) / Double(${TAILLE_OMBRE})
+        let ox = (mat.columns.3.x * rayon) / pas, oy = (mat.columns.3.y * rayon) / pas
+        mat.columns.3.x += ((round(ox) - ox) * pas) / rayon
+        mat.columns.3.y += ((round(oy) - oy) * pas) / rayon
+        mats.append(versSimd(enFloat(mat)))
+    }
+    return (mats, SIMD4<Float>(Float(coupes[1]), Float(coupes[2]), Float(coupes[3]), 1))
+}
+
+/// Un ciel panoramique converti à la compilation (.hciel) : carte cube de fond + carte cube de reflets préfiltrée.
+private final class Ciel3dHumalis {
+    let fond: MTLTexture
+    let reflets: MTLTexture
+    let horizon: SIMD3<Float>
+    let ambiante: SIMD3<Float>
+    init?(_ donnees: Data, appareil: MTLDevice) {
+        guard donnees.count >= 12, String(data: donnees.subdata(in: 0..<4), encoding: .utf8) == "HCIE" else { return nil }
+        let len = donnees.withUnsafeBytes { Int($0.loadUnaligned(fromByteOffset: 8, as: UInt32.self)) }
+        guard 12 + len <= donnees.count,
+              let json = try? JSONSerialization.jsonObject(with: donnees.subdata(in: 12..<(12 + len))) as? [String: Any],
+              let tailleFond = json["tailleFond"] as? Int,
+              let fondInfo = json["fond"] as? [Int], fondInfo.count == 2,
+              let tailleReflets = json["tailleReflets"] as? Int,
+              let refletsInfo = json["reflets"] as? [[Int]], !refletsInfo.isEmpty else { return nil }
+        let debut = 12 + len
+        func creerCube(_ niveaux: [[Int]], _ tailleBase: Int) -> MTLTexture? {
+            let desc = MTLTextureDescriptor.textureCubeDescriptor(pixelFormat: .rgba8Unorm, size: tailleBase, mipmapped: niveaux.count > 1)
+            desc.mipmapLevelCount = niveaux.count
+            guard let tex = appareil.makeTexture(descriptor: desc) else { return nil }
+            for (mip, info) in niveaux.enumerated() {
+                let t = max(1, tailleBase >> mip)
+                let pas = t * t * 4
+                let base = debut + info[0]
+                guard base + 6 * pas <= donnees.count else { continue }
+                for face in 0..<6 {
+                    donnees.withUnsafeBytes { ptr in
+                        tex.replace(region: MTLRegionMake2D(0, 0, t, t), mipmapLevel: mip, slice: face, withBytes: ptr.baseAddress!.advanced(by: base + face * pas), bytesPerRow: t * 4, bytesPerImage: pas)
+                    }
+                }
+            }
+            return tex
+        }
+        guard let fTex = creerCube([fondInfo], tailleFond), let rTex = creerCube(refletsInfo, tailleReflets) else { return nil }
+        self.fond = fTex
+        self.reflets = rTex
+        let h = (json["horizon"] as? [Double]) ?? [0.6, 0.7, 0.8]
+        let amb = (json["ambiante"] as? [Double]) ?? [0.2, 0.22, 0.25]
+        self.horizon = SIMD3(Float(h[0]), Float(h[1]), Float(h[2]))
+        self.ambiante = SIMD3(Float(amb[0]), Float(amb[1]), Float(amb[2]))
+    }
 }
 
 /// L'angle horizontal ajouté par « tourner la camera de … », en degrés, pour chaque scène 3d.
@@ -344,9 +533,15 @@ private struct LumieresMetal {
     var fond: String? = nil
     private var dessin: MTLRenderPipelineState?
     private var dessinCiel: MTLRenderPipelineState?
+    private var dessinOmbre: MTLRenderPipelineState?
     private var profondeur: MTLDepthStencilState?
     private var echantillon: MTLSamplerState?
+    private var echantillonOmbre: MTLSamplerState?
     private var blanc: MTLTexture?
+    private var ombreVide: MTLTexture?
+    private var ombreTex: MTLTexture?
+    private var cubeVide: MTLTexture?
+    private var ciels: [String: Ciel3dHumalis?] = [:]
     private var geometries: [String: (MTLBuffer, MTLBuffer, MTLBuffer, MTLBuffer, Int)] = [:]
     private var tampons: [String: (MTLBuffer, MTLBuffer, MTLBuffer, MTLBuffer, Int)] = [:]
     private var modeles: [String: Modele3dHumalis?] = [:]
@@ -389,6 +584,12 @@ private struct LumieresMetal {
             c.colorAttachments[0].pixelFormat = .bgra8Unorm
             c.depthAttachmentPixelFormat = .depth32Float
             dessinCiel = try appareil.makeRenderPipelineState(descriptor: c)
+            let omb = MTLRenderPipelineDescriptor()
+            omb.vertexFunction = bibliotheque.makeFunction(name: "ombreSommets")
+            omb.vertexDescriptor = sommets
+            omb.colorAttachments[0].pixelFormat = .invalid
+            omb.depthAttachmentPixelFormat = .depth32Float
+            dessinOmbre = try appareil.makeRenderPipelineState(descriptor: omb)
         } catch {
             print("Humalis : le programme de dessin 3d ne se compile pas : \(error)")
             return nil
@@ -401,10 +602,21 @@ private struct LumieresMetal {
         s.minFilter = .linear; s.magFilter = .linear; s.mipFilter = .linear
         s.sAddressMode = .repeat; s.tAddressMode = .repeat
         echantillon = appareil.makeSamplerState(descriptor: s)
+        let so = MTLSamplerDescriptor()
+        so.minFilter = .linear; so.magFilter = .linear; so.compareFunction = .lessEqual
+        so.sAddressMode = .clampToEdge; so.tAddressMode = .clampToEdge
+        echantillonOmbre = appareil.makeSamplerState(descriptor: so)
         let t = MTLTextureDescriptor.texture2DDescriptor(pixelFormat: .rgba8Unorm, width: 1, height: 1, mipmapped: false)
         blanc = appareil.makeTexture(descriptor: t)
         var b: [UInt8] = [255, 255, 255, 255]
         blanc?.replace(region: MTLRegionMake2D(0, 0, 1, 1), mipmapLevel: 0, withBytes: &b, bytesPerRow: 4)
+        let ov = MTLTextureDescriptor()
+        ov.textureType = .type2DArray; ov.pixelFormat = .depth32Float; ov.width = 1; ov.height = 1; ov.arrayLength = ${CASCADES_OMBRES}; ov.storageMode = .private; ov.usage = [.renderTarget, .shaderRead]
+        ombreVide = appareil.makeTexture(descriptor: ov)
+        let cv = MTLTextureDescriptor.textureCubeDescriptor(pixelFormat: .rgba8Unorm, size: 1, mipmapped: false)
+        cubeVide = appareil.makeTexture(descriptor: cv)
+        var z0: [UInt8] = [0, 0, 0, 0]
+        for face in 0..<6 { cubeVide?.replace(region: MTLRegionMake2D(0, 0, 1, 1), mipmapLevel: 0, slice: face, withBytes: &z0, bytesPerRow: 4, bytesPerImage: 4) }
         geometries["cube"] = tampon(geometrieCube())
         geometries["sphere"] = tampon(geometrieSphere())
         geometries["plan"] = tampon(geometriePlan)
@@ -424,6 +636,21 @@ private struct LumieresMetal {
         if m == nil { print("Humalis : le modèle « \(nom) » est introuvable dans l'application.") }
         modeles[nom] = m
         return m
+    }
+
+    private func cielPanoramique(_ nom: String) -> Ciel3dHumalis? {
+        if let c = ciels[nom] { return c }
+        let c = Bundle.main.url(forResource: nom, withExtension: nil).flatMap { try? Data(contentsOf: $0) }.flatMap { Ciel3dHumalis($0, appareil: appareil) }
+        ciels[nom] = c
+        return c
+    }
+
+    private func preparerOmbres() -> MTLTexture? {
+        if let t = ombreTex { return t }
+        let desc = MTLTextureDescriptor()
+        desc.textureType = .type2DArray; desc.pixelFormat = .depth32Float; desc.width = ${TAILLE_OMBRE}; desc.height = ${TAILLE_OMBRE}; desc.arrayLength = ${CASCADES_OMBRES}; desc.storageMode = .private; desc.usage = [.renderTarget, .shaderRead]
+        ombreTex = appareil.makeTexture(descriptor: desc)
+        return ombreTex
     }
 
     private func texture(_ cle: String, _ donnees: () -> Data?) -> MTLTexture? {
@@ -477,49 +704,149 @@ private struct LumieresMetal {
         let liste = formes()
         let mats = materiaux()
         guard let dessin, let dessinCiel, let passe = vue.currentRenderPassDescriptor, let drawable = vue.currentDrawable, let commandes = file.makeCommandBuffer() else { return }
+        let cam = cameraDe(liste)
+        camera = (cam.oeil, cam.cible)
+        vueProjection = perspective(cam.champ, largeur / hauteur, 0.1, 1000) * regarder(cam.oeil, cam.cible)
+        let vp = versSimd(enFloat(vueProjection))
+        let invVp = versSimd(enFloat(vueProjection.inverse))
+
+        // Atmosphère (niveau 5A) : ciel physique ou panoramique, lumières, ombres en cascades, brouillard.
+        let cielForme = liste.first { $0.genre == "ciel" }
+        let brouillard = liste.first { $0.genre == "brouillard" }
+        let soleil = liste.first { $0.genre == "soleil" }
+        let lumieres = Array(liste.filter { $0.genre == "lum" }.prefix(${LUMIERES_MAX}))
+        let ambiante = liste.first { $0.genre == "amb" }
+
+        let cielPhys = cielForme?.heure.map { etatCielPhysique($0) }
+        let pano = cielForme?.cielImage.flatMap { cielPanoramique($0) }
+
+        let dir = unite(soleil.map { SIMD3($0.dx, $0.dy, $0.dz) } ?? cielPhys?.dirLumiere ?? SIMD3(1, -1, -0.5))
+        let force = Float(soleil.map { max(0, $0.i ?? 3) } ?? cielPhys.map { Double($0.forceSoleil) } ?? (lumieres.isEmpty ? 3 : 0))
+        let cs = (soleil != nil ? lineaire(soleil?.couleur, SIMD3(1, 1, 1)) : (cielPhys?.couleurSoleil ?? SIMD3(1, 1, 1))) * force
+        let ca: SIMD3<Float> = ambiante != nil
+            ? lineaire(ambiante?.couleur, SIMD3(1, 1, 1)) * Float(max(0, min(1, ambiante?.i ?? 0.2)))
+            : (cielPhys?.ambiante ?? pano?.ambiante ?? SIMD3(0.15, 0.15, 0.15))
+
+        let temps = Float(pas) / 60
+        // Passe profondeur des ombres (3 cascades) : exécutée uniquement si le soleil demande « ombres ».
+        var cascades: (matrices: [simd_float4x4], coupes: SIMD4<Float>)? = nil
+        if soleil?.ombres == true, let dessinOmbre, let oTex = preparerOmbres() {
+            let calc = matricesCascadesMetal(cam.oeil, cam.cible, cam.champ, largeur / hauteur, dir, soleil?.porteeOmbres ?? 60)
+            cascades = calc
+            for k in 0..<${CASCADES_OMBRES} {
+                let dp = MTLRenderPassDescriptor()
+                dp.depthAttachment.texture = oTex
+                dp.depthAttachment.slice = k
+                dp.depthAttachment.loadAction = .clear
+                dp.depthAttachment.storeAction = .store
+                dp.depthAttachment.clearDepth = 1.0
+                guard let encO = commandes.makeRenderCommandEncoder(descriptor: dp) else { continue }
+                encO.setRenderPipelineState(dessinOmbre)
+                encO.setDepthStencilState(profondeur)
+                encO.setDepthBias(2.0, slopeScale: 4.0, clamp: 0.0)
+                encO.setCullMode(.none)
+                let matL = calc.matrices[k]
+                for f in liste where !f.sansOmbre {
+                    let position: [Float] = [Float(f.x), Float(f.y), Float(f.z)]
+                    let rotation = quaternion(f.rx, f.ry, f.rz)
+                    let e = Float(f.e)
+                    if f.genre == "cube" || f.genre == "sphere" || f.genre == "plan", let g = geometries[f.genre] {
+                        let taille: [Float] = f.genre == "sphere" ? [Float(2 * f.r), Float(2 * f.r), Float(2 * f.r)] : [Float(f.l), f.genre == "plan" ? 1 : Float(f.h), Float(f.p)]
+                        var oo = OmbreObjetMetal(modele: versSimd(depuisTRS(position, rotation, taille.map { $0 * e })), lumiereVP: matL)
+                        encO.setVertexBuffer(g.0, offset: 0, index: 0)
+                        encO.setVertexBuffer(g.1, offset: 0, index: 1)
+                        encO.setVertexBuffer(g.2, offset: 0, index: 2)
+                        encO.setVertexBytes(&oo, length: MemoryLayout<OmbreObjetMetal>.stride, index: 3)
+                        encO.drawIndexedPrimitives(type: .triangle, indexCount: g.4, indexType: .uint32, indexBuffer: g.3, indexBufferOffset: 0)
+                    } else if f.genre == "mod", let nom = f.modele, let modele = modele(nom) {
+                        let racine = depuisTRS(position, rotation, [e, e, e])
+                        let mondes = modele.poses(f.animation, temps)
+                        for (i, noeud) in modele.noeuds.enumerated() {
+                            guard let maillage = noeud.maillage, maillage < modele.primitives.count else { continue }
+                            for (kk, p) in modele.primitives[maillage].enumerated() {
+                                let cle = "\(nom)#\(maillage)#\(kk)"
+                                var g: (MTLBuffer, MTLBuffer, MTLBuffer, MTLBuffer, Int)?
+                                var place = multiplier(racine, mondes[i])
+                                if let peau = noeud.peau, p.J != nil {
+                                    let s = modele.peau(p, peau, mondes)
+                                    g = tampon((s.P, s.N, p.U, p.I)); place = racine
+                                } else {
+                                    if tampons[cle] == nil { tampons[cle] = tampon((p.P, p.N, p.U, p.I)) }
+                                    g = tampons[cle]
+                                }
+                                guard let g else { continue }
+                                var oo = OmbreObjetMetal(modele: versSimd(place), lumiereVP: matL)
+                                encO.setVertexBuffer(g.0, offset: 0, index: 0)
+                                encO.setVertexBuffer(g.1, offset: 0, index: 1)
+                                encO.setVertexBuffer(g.2, offset: 0, index: 2)
+                                encO.setVertexBytes(&oo, length: MemoryLayout<OmbreObjetMetal>.stride, index: 3)
+                                encO.drawIndexedPrimitives(type: .triangle, indexCount: g.4, indexType: .uint32, indexBuffer: g.3, indexBufferOffset: 0)
+                            }
+                        }
+                    }
+                }
+                encO.endEncoding()
+            }
+        }
+
         let fondRVB = fond.flatMap { JeuHumalis.couleurRVB($0) }
-        passe.colorAttachments[0].clearColor = MTLClearColor(red: Double(fondRVB?.0 ?? 0), green: Double(fondRVB?.1 ?? 0), blue: Double(fondRVB?.2 ?? 0), alpha: fondRVB != nil || ciel ? 1 : 0)
+        passe.colorAttachments[0].clearColor = MTLClearColor(red: Double(fondRVB?.0 ?? 0), green: Double(fondRVB?.1 ?? 0), blue: Double(fondRVB?.2 ?? 0), alpha: fondRVB != nil || ciel || cielForme != nil ? 1 : 0)
         guard let enc = commandes.makeRenderCommandEncoder(descriptor: passe) else { return }
-        if ciel {
+        let soleilVers = cielPhys?.versSoleil ?? -dir
+        let nuagesVal = Float(max(0, min(1, cielForme?.nuages ?? 0)))
+        if pano != nil || cielPhys != nil || ciel {
             enc.setRenderPipelineState(dessinCiel)
+            var cp = CielParamMetal(
+                invVueProj: invVp,
+                camera: SIMD4(Float(cam.oeil.x), Float(cam.oeil.y), Float(cam.oeil.z), 0),
+                soleil: SIMD4(Float(soleilVers.x), Float(soleilVers.y), Float(soleilVers.z), 0),
+                reglages: SIMD4(pano != nil ? 2 : (cielPhys != nil ? 1 : 0), nuagesVal, 0, 0)
+            )
+            enc.setFragmentBytes(&cp, length: MemoryLayout<CielParamMetal>.stride, index: 0)
+            enc.setFragmentTexture(pano?.fond ?? cubeVide, index: 0)
+            enc.setFragmentSamplerState(echantillon, index: 0)
             enc.drawPrimitives(type: .triangle, vertexStart: 0, vertexCount: 3)
         }
         enc.setRenderPipelineState(dessin)
         enc.setDepthStencilState(profondeur)
         enc.setFrontFacing(.counterClockwise)
         enc.setCullMode(.none)
-        let cam = cameraDe(liste)
-        camera = (cam.oeil, cam.cible)
-        vueProjection = perspective(cam.champ, largeur / hauteur, 0.1, 1000) * regarder(cam.oeil, cam.cible)
-        let vp = versSimd(enFloat(vueProjection))
-        // Les lumières : sans soleil ni lumière écrits, un soleil par défaut, pour que la scène ne soit pas noire.
         var l = LumieresMetal()
         l.camera = SIMD4(Float(cam.oeil.x), Float(cam.oeil.y), Float(cam.oeil.z), 0)
-        let soleil = liste.first { $0.genre == "soleil" }
-        let lumieres = Array(liste.filter { $0.genre == "lum" }.prefix(${LUMIERES_MAX}))
-        let ambiante = liste.first { $0.genre == "amb" }
-        let dir = unite(soleil.map { SIMD3($0.dx, $0.dy, $0.dz) } ?? SIMD3(1, -1, -0.5))
-        let force = Float(soleil.map { max(0, $0.i ?? 3) } ?? (lumieres.isEmpty ? 3 : 0))
         l.soleilDirection = SIMD4(Float(dir.x), Float(dir.y), Float(dir.z), 0)
-        let cs = lineaire(soleil?.couleur, SIMD3(1, 1, 1)) * force
         l.soleil = SIMD4(cs.x, cs.y, cs.z, 0)
-        let fa = Float(ambiante.map { max(0, min(1, $0.i ?? 0.2)) } ?? 0.15)
-        let ca = lineaire(ambiante?.couleur, SIMD3(1, 1, 1)) * fa
         l.ambiante = SIMD4(ca.x, ca.y, ca.z, 0)
+        if let calc = cascades {
+            l.matricesOmbres = (calc.matrices[0], calc.matrices[1], calc.matrices[2])
+            l.coupesOmbres = calc.coupes
+        }
+        let horizonDefaut = pano?.horizon ?? cielPhys?.horizon ?? (ciel ? SIMD3<Float>(pow(${flottant(CIEL.bas[0])}, 2.2), pow(${flottant(CIEL.bas[1])}, 2.2), pow(${flottant(CIEL.bas[2])}, 2.2)) : SIMD3<Float>(0.7, 0.78, 0.85))
+        let modeEnv: Float = pano != nil ? 2 : (cielPhys != nil ? 1 : 0)
+        if let br = brouillard {
+            l.brouillard = SIMD4(Float(max(0, br.debut)), Float(max(0, br.fin)), modeEnv, nuagesVal)
+            let bc = br.couleur != nil ? lineaire(br.couleur, horizonDefaut) : horizonDefaut
+            l.brouillardCouleur = SIMD4(bc.x, bc.y, bc.z, 0)
+        } else {
+            l.brouillard = SIMD4(0, 0, modeEnv, nuagesVal)
+            l.brouillardCouleur = SIMD4(horizonDefaut.x, horizonDefaut.y, horizonDefaut.z, 0)
+        }
+        l.soleilCiel = SIMD4(Float(soleilVers.x), Float(soleilVers.y), Float(soleilVers.z), 0)
         withUnsafeMutableBytes(of: &l.positions) { p in
             for (k, lum) in lumieres.enumerated() { p.storeBytes(of: SIMD4<Float>(Float(lum.x), Float(lum.y), Float(lum.z), Float(max(0.01, lum.portee))), toByteOffset: k * 16, as: SIMD4<Float>.self) }
         }
         withUnsafeMutableBytes(of: &l.couleurs) { p in
             for (k, lum) in lumieres.enumerated() { let c = lineaire(lum.couleur, SIMD3(1, 1, 1)) * Float(max(0, lum.i ?? 10)); p.storeBytes(of: SIMD4<Float>(c.x, c.y, c.z, 0), toByteOffset: k * 16, as: SIMD4<Float>.self) }
         }
-        let temps = Float(pas) / 60
         enc.setFragmentSamplerState(echantillon, index: 0)
-        func tracer(_ g: (MTLBuffer, MTLBuffer, MTLBuffer, MTLBuffer, Int), _ modele: [Float], _ couleur: SIMD3<Float>, _ metal: Double, _ rugosite: Double, _ tex: MTLTexture?) {
+        enc.setFragmentSamplerState(echantillonOmbre, index: 1)
+        enc.setFragmentTexture(cascades != nil ? ombreTex : ombreVide, index: 1)
+        enc.setFragmentTexture(pano?.reflets ?? cubeVide, index: 2)
+        func tracer(_ g: (MTLBuffer, MTLBuffer, MTLBuffer, MTLBuffer, Int), _ modele: [Float], _ couleur: SIMD3<Float>, _ metal: Double, _ rugosite: Double, _ tex: MTLTexture?, _ recoitOmbre: Bool) {
             let m = versSimd(modele)
             let nm = simd_transpose(simd_inverse(simd_float3x3(SIMD3(m.columns.0.x, m.columns.0.y, m.columns.0.z), SIMD3(m.columns.1.x, m.columns.1.y, m.columns.1.z), SIMD3(m.columns.2.x, m.columns.2.y, m.columns.2.z))))
             var o = ObjetMetal(modele: m, vueProjection: vp, n0: SIMD4(nm.columns.0, 0), n1: SIMD4(nm.columns.1, 0), n2: SIMD4(nm.columns.2, 0))
             l.couleur = SIMD4(couleur, 1)
-            l.reglages = SIMD4(Float(max(0, min(1, metal))), Float(max(0, min(1, rugosite))), Float(lumieres.count), 0)
+            l.reglages = SIMD4(Float(max(0, min(1, metal))), Float(max(0, min(1, rugosite))), Float(lumieres.count), recoitOmbre ? 1 : 0)
             enc.setVertexBuffer(g.0, offset: 0, index: 0)
             enc.setVertexBuffer(g.1, offset: 0, index: 1)
             enc.setVertexBuffer(g.2, offset: 0, index: 2)
@@ -536,7 +863,7 @@ private struct LumieresMetal {
                 let taille: [Float] = f.genre == "sphere" ? [Float(2 * f.r), Float(2 * f.r), Float(2 * f.r)] : [Float(f.l), f.genre == "plan" ? 1 : Float(f.h), Float(f.p)]
                 let mat = f.materiau.flatMap { mats[$0] }
                 let tex = mat?.texture.map { nom in texture(nom) { Bundle.main.url(forResource: nom, withExtension: nil).flatMap { try? Data(contentsOf: $0) } } } ?? nil
-                tracer(g, depuisTRS(position, rotation, taille.map { $0 * e }), lineaire(mat?.couleur ?? f.couleur, SIMD3(0.8, 0.8, 0.8)), mat?.metal ?? 0, mat?.rugosite ?? 0.5, tex)
+                tracer(g, depuisTRS(position, rotation, taille.map { $0 * e }), lineaire(mat?.couleur ?? f.couleur, SIMD3(0.8, 0.8, 0.8)), mat?.metal ?? 0, mat?.rugosite ?? 0.5, tex, !f.sansOmbre)
             } else if f.genre == "mod", let nom = f.modele, let modele = modele(nom) {
                 let racine = depuisTRS(position, rotation, [e, e, e])
                 let mondes = modele.poses(f.animation, temps)
@@ -559,7 +886,7 @@ private struct LumieresMetal {
                         let mat = p.materiau >= 0 && p.materiau < modele.materiaux.count ? modele.materiaux[p.materiau] : nil
                         let c = mat?.couleur ?? [0.8, 0.8, 0.8, 1]
                         let tex = mat?.texture.map { idx in texture("\(nom)#image\(idx)") { idx < modele.images.count ? modele.images[idx] : nil } } ?? nil
-                        tracer(g, place, SIMD3(c[0], c[1], c[2]), Double(mat?.metal ?? 0), Double(mat?.rugosite ?? 0.5), tex)
+                        tracer(g, place, SIMD3(c[0], c[1], c[2]), Double(mat?.metal ?? 0), Double(mat?.rugosite ?? 0.5), tex, !f.sansOmbre)
                     }
                 }
             }

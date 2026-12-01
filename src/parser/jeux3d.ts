@@ -28,6 +28,7 @@ import type { Expression } from './ast.js';
 import type { Dessin3d, FormeScene, Materiau, PhysiqueJeu, TournerCamera, ValeurJeu } from './ast-jeux.js';
 import { estLeMot } from './miseEnPage.js';
 import { commenceUneValeur } from './elements.js';
+import { analyserFormeAtmosphere, lireOptionOmbres, lireSansOmbre } from './atmosphere.js';
 
 /** Ce que le parser prête à la 3D. */
 export interface Outils3d {
@@ -121,6 +122,8 @@ const DEGRES = ['degre', 'degres'];
 
 /** Une forme d'une scène 3d, ou undefined pour les autres lignes (pour chaque, si, variable…). */
 export function analyserForme3d(flux: FluxTokens, outils: Outils3d): FormeScene | undefined {
+  const atmosphere = analyserFormeAtmosphere(flux, outils);
+  if (atmosphere) return atmosphere;
   const token = flux.actuel();
   const zero: Expression = { type: 'Nombre', valeur: 0, ligne: token.ligne };
   const base = { type: 'FormeScene' as const, x: zero, y: zero, ligne: token.ligne };
@@ -193,6 +196,7 @@ export function analyserForme3d(flux: FluxTokens, outils: Outils3d): FormeScene 
     const [x, y, z] = lireTrois(flux, outils, exemple, token.ligne);
     const forme: FormeScene = { ...base, genre: 'vehicule', x, y, z };
     lireOptions3d(flux, outils, forme, exemple);
+    lireSansOmbre(flux, forme, exemple);
     if (!forme.masse || !forme.roues) throw new ErreurSyntaxique(`un véhicule a sa masse et ses roues : ${exemple}`, token.ligne);
     return forme;
   }
@@ -231,7 +235,9 @@ export function analyserForme3d(flux: FluxTokens, outils: Outils3d): FormeScene 
       }
       forme.profondeur = outils.expression(flux);
     }
+    lireSansOmbre(flux, forme, exemple);
     lireOptions3d(flux, outils, forme, exemple);
+    lireSansOmbre(flux, forme, exemple);
     return forme;
   }
   // « Ocean a 0, 0, 0 avec hauteur des vagues 0,5 » : un dessin écrit à la main (utiliser dessin 3d "Ocean" …).
@@ -272,7 +278,7 @@ function lireOptions3d(flux: FluxTokens, outils: Outils3d, forme: FormeScene, ex
     sphere: ['couleur', 'materiau', 'rotation', 'echelle', 'masse', 'rebond', 'frottement'],
     plan: ['couleur', 'materiau', 'rotation', 'echelle', 'rebond', 'frottement'],
     vehicule: ['modele', 'masse', 'roues', 'echelle', 'animation'],
-    soleil: ['intensite', 'couleur'],
+    soleil: ['intensite', 'couleur', 'ombres'],
     lumiere: ['intensite', 'couleur', 'portee'],
     ambiante: ['couleur'],
   };
@@ -315,6 +321,7 @@ function lireOptions3d(flux: FluxTokens, outils: Outils3d, forme: FormeScene, ex
     else if (nom === 'rebond') forme.rebond = outils.expression(flux);
     else if (nom === 'frottement') forme.frottement = outils.expression(flux);
     else if (nom === 'intensite') forme.intensite = outils.expression(flux);
+    else if (nom === 'ombres') lireOptionOmbres(flux, outils, forme, option.ligne);
     else if (nom === 'portee') forme.portee = sansUnite(flux, outils, ['metre', 'metres', 'm'], 'avec portee 10', option.ligne);
   } while (flux.accepter('MOT_CLE', 'et'));
 }

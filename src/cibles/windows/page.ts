@@ -542,8 +542,8 @@ export class GenerateurBloc implements HoteActions {
   /** Une forme d'une scène 3d : Forme3dJeu (Humalis/Jeux3D.cs). */
   private forme3dCs(f: FormeRI): string {
     const n = (v: Valeur | undefined) => (v ? this.x.enNombre(v) : undefined);
-    const genre = { vue: 'vue', poursuite: 'suit', modele: 'mod', cube: 'cube', sphere: 'sphere', plan: 'plan', soleil: 'soleil', lumiere: 'lum', ambiante: 'amb', natif: 'natif' }[f.genre as string] ?? f.genre;
-    const sansPlace = f.genre === 'soleil' || f.genre === 'ambiante' || f.genre === 'poursuite';
+    const genre = { vue: 'vue', poursuite: 'suit', modele: 'mod', cube: 'cube', sphere: 'sphere', plan: 'plan', soleil: 'soleil', lumiere: 'lum', ambiante: 'amb', natif: 'natif', ciel: 'ciel', brouillard: 'brouillard' }[f.genre as string] ?? f.genre;
+    const sansPlace = f.genre === 'soleil' || f.genre === 'ambiante' || f.genre === 'poursuite' || f.genre === 'ciel' || f.genre === 'brouillard';
     const champs: [string, string | undefined][] = [
       ['Genre', chaineCs(genre)],
       ['X', sansPlace ? undefined : n(f.x)], ['Y', sansPlace ? undefined : n(f.y)], ['Z', n(f.z)],
@@ -560,6 +560,14 @@ export class GenerateurBloc implements HoteActions {
       ['I', n(f.intensite)], ['Portee', f.genre === 'lumiere' ? n(f.portee) : undefined],
       ['Natif', f.natif ? chaineCs(f.natif.nom) : undefined],
       ['Reglages', f.natif?.reglages.length ? `new() { ${f.natif.reglages.map((r) => `[${chaineCs(r.nom)}] = ${this.x.enNombre(r.valeur)}`).join(', ')} }` : undefined],
+      ['Ombres', f.ombres ? 'true' : undefined],
+      ['PorteeOmbres', n(f.porteeOmbres)],
+      ['SansOmbre', f.sansOmbre ? 'true' : undefined],
+      ['Heure', n(f.heure)],
+      ['Nuages', n(f.nuages)],
+      ['CielImage', f.genre === 'ciel' && f.fichier !== undefined ? chaineCs(`${nomDeLaCopie(f.fichier)}.hciel`) : undefined],
+      ['Debut', n(f.debut)],
+      ['Fin', n(f.fin)],
     ];
     return `new Forme3dJeu { ${champs.filter(([, v]) => v !== undefined).map(([k, v]) => `${k} = ${v}`).join(', ')} }`;
   }

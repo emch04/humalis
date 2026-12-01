@@ -1613,6 +1613,37 @@ page "garage" :
 - Les lumières : `lumiere du soleil venant de 1, -1, 0,5 avec intensite 3` (la direction où va la lumière),
   `lumiere a x, y, z avec couleur … et portee 10` (8 au plus), `lumiere ambiante 0,2`. Sans lumière écrite, un
   soleil par défaut éclaire la scène.
+- Les ombres du soleil : ajoutez `et ombres` (ou `et ombres sur 80 metres`, 60 mètres par défaut) sur `lumiere du
+  soleil` pour projeter des ombres en 3 cascades autour de la caméra ; sans `ombres`, le soleil garde son coût
+  initial. Ajoutez `sans ombre` à une forme ou un modèle (`cube a 0, 2, 0 de 1 par 1 par 1 avec couleur "#ffd23f"
+  sans ombre`) pour qu'il ne projette ni ne reçoive d'ombre.
+- Le ciel : dans une `scene 3d` (une ligne par scène), `ciel avec heure 17,5 et nuages 0,4` (heure de 0 à 24,
+  nuages de 0 à 1, 0 par défaut) calcule un ciel physique, l'horizon et la teinte ambiante selon l'heure, et règle
+  le soleil s'il n'est pas écrit à côté ; `ciel avec image "coucher-soleil.hdr"` convertit un panorama `.hdr`,
+  `.png` ou `.jpg` à la compilation en carte cube préfiltrée (`.hciel`) pour le fond et les reflets des matériaux
+  métalliques ou lisses.
+- Le brouillard : dans une `scene 3d` (une ligne par scène), `brouillard entre 40 et 220 metres` ou `brouillard
+  entre 30 et 180 metres avec couleur "#c9d9e8"` fond progressivement les objets lointains entre les deux
+  distances (en mètres) ; sans couleur, il reprend la couleur de l'horizon du ciel.
+
+```humalis
+page "vallee" :
+    materiau "pierre" avec couleur "#8c8d91" et metal 0 et rugosite 0,85
+    materiau "cuivre" avec couleur "#d98a4e" et metal 1 et rugosite 0,2
+    variable heure_du_jour = 17,5
+    titre "Vallée"
+    scene 3d "vallee" de 800 par 500 avec description "Une vallée au coucher du soleil avec ombres et brouillard" :
+        camera a 0, 4, 12 regardant 0, 1, 0
+        ciel avec heure heure_du_jour et nuages 0,4
+        lumiere du soleil venant de 1, -2, -1 avec intensite 3 et ombres sur 80 metres
+        brouillard entre 30 et 180 metres
+        plan a 0, 0, 0 de 120 par 120 avec materiau "pierre"
+        cube a -2, 1, 0 de 2 par 2 par 2 avec materiau "pierre"
+        sphere a 2, 1, 0 de rayon 1 avec materiau "cuivre"
+        cube a 0, 3, -2 de 0,6 par 0,6 par 0,6 avec couleur "#ffd23f" sans ombre
+    a chaque image :
+        changer heure_du_jour par heure_du_jour + 0,05 * ecart
+```
 - Les collisions : `si voiture touche mur :` compare deux fiches 3d (x, y, z, et largeur, hauteur et profondeur
   centrées, ou rayon). `si l'utilisateur touche voiture :` : un doigt (ou la souris) posé sur la fiche.
 - La souris : `axe horizontal de la souris` et `axe vertical de la souris` donnent le mouvement depuis le pas

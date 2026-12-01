@@ -106,6 +106,14 @@ export interface FormeRI {
   frottement?: Valeur;
   roues?: { nombre: number; rayon: Valeur };
   sansTraverser?: true;
+  /** Niveau 5A : l'atmosphère (ombres du soleil, sans ombre, ciel physique/panoramique, brouillard). */
+  ombres?: true;
+  porteeOmbres?: Valeur;
+  sansOmbre?: true;
+  heure?: Valeur;
+  nuages?: Valeur;
+  debut?: Valeur;
+  fin?: Valeur;
   ligne: number;
 }
 
@@ -274,6 +282,13 @@ export function formeDe(forme: FormeScene, t: Traduire): FormeRI {
     ...(forme.frottement ? { frottement: t.valeur(forme.frottement) } : {}),
     ...(forme.roues ? { roues: { nombre: forme.roues.nombre, rayon: t.valeur(forme.roues.rayon) } } : {}),
     ...(forme.sansTraverser ? { sansTraverser: true as const } : {}),
+    ...(forme.ombres ? { ombres: true as const } : {}),
+    ...(forme.porteeOmbres ? { porteeOmbres: t.valeur(forme.porteeOmbres) } : {}),
+    ...(forme.sansOmbre ? { sansOmbre: true as const } : {}),
+    ...(forme.heure ? { heure: t.valeur(forme.heure) } : {}),
+    ...(forme.nuages ? { nuages: t.valeur(forme.nuages) } : {}),
+    ...(forme.debut ? { debut: t.valeur(forme.debut) } : {}),
+    ...(forme.fin ? { fin: t.valeur(forme.fin) } : {}),
     ...(forme.genre === 'texte' ? { taille: TAILLES_TEXTE[forme.taille ?? 'normale'] } : {}),
     ligne: forme.ligne,
   } as FormeRI;

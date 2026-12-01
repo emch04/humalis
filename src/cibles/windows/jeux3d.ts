@@ -7,7 +7,7 @@
  * comme les autres éléments (pas de fenêtre à part). Sans carte graphique (une machine virtuelle), Direct3D passe
  * par WARP, son moteur sur le processeur. Direct3D range la profondeur de 0 à 1, comme Metal.
  */
-import { traduireNuanceur, ECLAIRAGE, LUMIERES_MAX, CIEL } from '../commun/nuanceurs.js';
+import { traduireNuanceur, ECLAIRAGE, ATMOSPHERE, LUMIERES_MAX, CIEL, CASCADES_OMBRES, TAILLE_OMBRE } from '../commun/nuanceurs.js';
 
 /** Les paquets NuGet de la 3D (Direct3D 11, DXGI, le compilateur HLSL). */
 export const PAQUETS_3D_WINDOWS = [
@@ -17,11 +17,37 @@ export const PAQUETS_3D_WINDOWS = [
 ];
 
 const HLSL = `cbuffer ObjetHumalis : register(b0) { float4x4 uModele; float4x4 uVueProjection; float4x4 uNormales; };
-cbuffer LumieresHumalis : register(b1) { float4 uCamera; float4 uCouleur; float4 uReglages; float4 uSoleilDirection; float4 uSoleil; float4 uAmbiante; float4 uPositions[${LUMIERES_MAX}]; float4 uCouleurs[${LUMIERES_MAX}]; };
+cbuffer LumieresHumalis : register(b1) {
+  float4 uCamera;
+  float4 uCouleur;
+  float4 uReglages;
+  float4 uSoleilDirection;
+  float4 uSoleil;
+  float4 uAmbiante;
+  float4 uPositions[${LUMIERES_MAX}];
+  float4 uCouleurs[${LUMIERES_MAX}];
+  float4x4 uMatricesOmbres[${CASCADES_OMBRES}];
+  float4 uCoupesOmbres;
+  float4 uBrouillard;
+  float4 uBrouillardCouleur;
+  float4 uSoleilCiel;
+};
+cbuffer CielParamHumalis : register(b2) {
+  float4x4 uInvVueProj;
+  float4 uCameraCiel;
+  float4 uSoleilCielParam;
+  float4 uReglagesCiel;
+};
 Texture2D uTexture : register(t0);
+Texture2DArray<float> uOmbres : register(t1);
+TextureCube uReflets : register(t2);
 SamplerState uEchantillon : register(s0);
+SamplerComparisonState uEchantillonOmbre : register(s1);
 struct EntreeHumalis { float3 position : POSITION; float3 normale : NORMAL; float2 uv : TEXCOORD0; };
 struct SortieHumalis { float4 position : SV_POSITION; float3 monde : TEXCOORD1; float3 normale : TEXCOORD2; float2 uv : TEXCOORD0; };
+float4 ombreSommets(EntreeHumalis e) : SV_POSITION {
+  return mul(uVueProjection, mul(uModele, float4(e.position, 1.0)));
+}
 SortieHumalis sommetsHumalis(EntreeHumalis e) {
   SortieHumalis s;
   float4 p = mul(uModele, float4(e.position, 1.0));
@@ -31,15 +57,41 @@ SortieHumalis sommetsHumalis(EntreeHumalis e) {
   s.position = mul(uVueProjection, p);
   return s;
 }
-${traduireNuanceur(ECLAIRAGE, 'hlsl')}
+${traduireNuanceur(ECLAIRAGE + ATMOSPHERE, 'hlsl')}
+float calculerOmbreHlsl(float3 position, float3 n, float3 versSoleil, float distVue) {
+  if (uCoupesOmbres.w < 0.5 || uReglages.w < 0.5 || distVue > uCoupesOmbres.z) return 1.0;
+  int tranche = distVue < uCoupesOmbres.x ? 0 : (distVue < uCoupesOmbres.y ? 1 : 2);
+  float4 clip = mul(uMatricesOmbres[tranche], float4(position, 1.0));
+  float3 ndc = clip.xyz / max(clip.w, 0.0001);
+  float2 uv = float2(ndc.x * 0.5 + 0.5, 1.0 - (ndc.y * 0.5 + 0.5));
+  float zRef = ndc.z;
+  if (uv.x < 0.0 || uv.x > 1.0 || uv.y < 0.0 || uv.y > 1.0 || zRef < 0.0 || zRef > 1.0) return 1.0;
+  float biais = biaisOmbreHumalis(n, versSoleil, (float)(tranche + 1));
+  float pas = 1.0 / ${TAILLE_OMBRE}.0;
+  float couche = (float)tranche;
+  float somme = 0.0;
+  [unroll]
+  for (int dy = -1; dy <= 1; dy++) {
+    [unroll]
+    for (int dx = -1; dx <= 1; dx++) {
+      somme += uOmbres.SampleCmpLevelZero(uEchantillonOmbre, float3(uv + float2((float)dx, (float)dy) * pas, couche), zRef - biais);
+    }
+  }
+  float ombre = somme / 9.0;
+  float fondu = clamp((uCoupesOmbres.z - distVue) / max(uCoupesOmbres.z * 0.12, 1.0), 0.0, 1.0);
+  return lerp(1.0, ombre, fondu);
+}
 float4 pixelsHumalis(SortieHumalis e, bool devant : SV_IsFrontFace) : SV_TARGET {
   float4 t = uTexture.Sample(uEchantillon, e.uv);
   float3 base = uCouleur.rgb * pow(abs(t.rgb), float3(2.2, 2.2, 2.2));
   float3 n = normalize(e.normale);
   if (!devant) n = -n;
-  float3 v = normalize(uCamera.xyz - e.monde);
+  float3 versCam = uCamera.xyz - e.monde;
+  float distCam = length(versCam);
+  float3 v = versCam / max(distCam, 0.0001);
   float3 c = uAmbiante.rgb * base;
-  c += lumiereHumalis(n, v, -uSoleilDirection.xyz, uSoleil.rgb, base, uReglages.x, uReglages.y);
+  float facteurOmbre = calculerOmbreHlsl(e.monde, n, -uSoleilDirection.xyz, distCam);
+  c += lumiereHumalis(n, v, -uSoleilDirection.xyz, uSoleil.rgb, base, uReglages.x, uReglages.y) * facteurOmbre;
   int nombre = (int)uReglages.z;
   for (int i = 0; i < ${LUMIERES_MAX}; i++) {
     if (i >= nombre) break;
@@ -47,7 +99,15 @@ float4 pixelsHumalis(SortieHumalis e, bool devant : SV_IsFrontFace) : SV_TARGET 
     float distance = max(length(d), 0.0001);
     c += lumiereHumalis(n, v, d / distance, uCouleurs[i].rgb * attenuationHumalis(distance, uPositions[i].w), base, uReglages.x, uReglages.y);
   }
-  return float4(finirHumalis(c), 1.0);
+  int modeEnv = (int)uBrouillard.z;
+  if (modeEnv > 0) {
+    float3 refDir = reflect(-v, n);
+    float3 env = modeEnv == 2
+      ? decoderRgbmHumalis(uReflets.SampleLevel(uEchantillon, refDir, clamp(uReglages.y, 0.0, 1.0) * 3.0))
+      : cielPhysiqueHumalis(refDir, uSoleilCiel.xyz, uBrouillard.w) * 0.45;
+    c += refletEnvironnementHumalis(n, v, base, uReglages.x, uReglages.y, env);
+  }
+  return float4(finirAtmosphereHumalis(c, distCam, uBrouillard.x, uBrouillard.y, uBrouillardCouleur.rgb), 1.0);
 }
 struct CielHumalis { float4 position : SV_POSITION; float2 ecran : TEXCOORD0; };
 CielHumalis cielSommets(uint id : SV_VertexID) {
@@ -58,7 +118,17 @@ CielHumalis cielSommets(uint id : SV_VertexID) {
   return s;
 }
 float4 cielPixels(CielHumalis e) : SV_TARGET {
-  return float4(lerp(float3(${CIEL.bas.join(', ')}), float3(${CIEL.haut.join(', ')}), saturate(e.ecran.y * 1.2 - 0.1)), 1.0);
+  int mode = (int)uReglagesCiel.x;
+  if (mode == 0) {
+    return float4(lerp(float3(${CIEL.bas.join(', ')}), float3(${CIEL.haut.join(', ')}), saturate(e.ecran.y * 1.2 - 0.1)), 1.0);
+  }
+  float2 ndc = e.ecran * 2.0 - 1.0;
+  float4 loin = mul(uInvVueProj, float4(ndc, 1.0, 1.0));
+  float3 dir = normalize(loin.xyz / max(abs(loin.w), 0.0001) * sign(loin.w) - uCameraCiel.xyz);
+  if (mode == 2) {
+    return float4(finirHumalis(decoderRgbmHumalis(uReflets.Sample(uEchantillon, dir))), 1.0);
+  }
+  return float4(finirHumalis(cielPhysiqueHumalis(dir, uSoleilCielParam.xyz, uReglagesCiel.y)), 1.0);
 }
 `;
 
@@ -115,6 +185,14 @@ public sealed class Forme3dJeu
     public double Portee { get; init; } = 10;
     public string? Natif { get; init; }
     public Dictionary<string, double> Reglages { get; init; } = new();
+    public bool Ombres { get; init; }
+    public double? PorteeOmbres { get; init; }
+    public bool SansOmbre { get; init; }
+    public double? Heure { get; init; }
+    public double Nuages { get; init; }
+    public string? CielImage { get; init; }
+    public double Debut { get; init; }
+    public double Fin { get; init; }
 }
 
 /// <summary>Un matériau d'une page : couleur, métal, rugosité, image de la couleur (dans les ressources).</summary>
@@ -173,6 +251,69 @@ internal static class M3
     {
         var f = 1 / Math.Tan(champ * Math.PI / 360);
         return new[] { (float)(f / rapport), 0, 0, 0, 0, (float)f, 0, 0, 0, 0, (float)(loin / (pres - loin)), -1, 0, 0, (float)(loin * pres / (pres - loin)), 0 };
+    }
+    /// <summary>Projection orthographique Direct3D (profondeur 0..1).</summary>
+    public static float[] OrthoD3d(double g, double d, double b, double h, double pres, double loin) => new[]
+    {
+        (float)(2 / (d - g)), 0, 0, 0,
+        0, (float)(2 / (h - b)), 0, 0,
+        0, 0, (float)(-1 / (loin - pres)), 0,
+        (float)(-(d + g) / (d - g)), (float)(-(h + b) / (h - b)), (float)(-pres / (loin - pres)), 1,
+    };
+    public static float[] Mix3(float[] u, float[] v, float t) => new[] { u[0] + (v[0] - u[0]) * t, u[1] + (v[1] - u[1]) * t, u[2] + (v[2] - u[2]) * t };
+    public static (double[] VersSoleil, double[] DirLumiere, float[] CouleurSoleil, float ForceSoleil, float[] Ambiante, float[] Horizon) EtatCielPhysique(double heure)
+    {
+        var h = ((heure % 24.0) + 24.0) % 24.0;
+        var angle = ((h - 6.0) / 12.0) * Math.PI;
+        var versSoleil = Unite(new[] { Math.Cos(angle), Math.Sin(angle), -0.35 });
+        var dirLumiere = new[] { -versSoleil[0], -versSoleil[1], -versSoleil[2] };
+        var sh = (float)versSoleil[1];
+        var jour = Math.Clamp((sh + 0.05f) / 0.35f, 0f, 1f);
+        var soir = Math.Clamp(1f - Math.Abs(sh - 0.04f) / 0.26f, 0f, 1f);
+        var couleurSoleil = Mix3(new[] { 1f, 0.48f, 0.16f }, new[] { 1f, 0.96f, 0.88f }, jour);
+        var forceSoleil = 3.2f * Math.Clamp((sh + 0.03f) / 0.25f, 0f, 1f);
+        var ambiante = Mix3(Mix3(new[] { 0.04f, 0.06f, 0.12f }, new[] { 0.22f, 0.28f, 0.38f }, jour), new[] { 0.28f, 0.18f, 0.18f }, soir * 0.65f);
+        var horBrut = Mix3(Mix3(new[] { 0.02f, 0.035f, 0.075f }, new[] { 0.76f, 0.92f, 1.12f }, jour), new[] { 1.45f, 0.58f, 0.22f }, soir * 0.78f);
+        var horizon = new[] { horBrut[0] / (horBrut[0] + 1f), horBrut[1] / (horBrut[1] + 1f), horBrut[2] / (horBrut[2] + 1f) };
+        return (versSoleil, dirLumiere, couleurSoleil, forceSoleil, ambiante, horizon);
+    }
+    public static (float[][] Matrices, float[] Coupes) MatricesCascadesD3d(double[] oeil, double[] cible, double champ, double rapport, double[] dirSoleil, double portee)
+    {
+        var p = Math.Max(5.0, portee);
+        var coupes = new[] { 0.1, p * 0.15, p * 0.45, p };
+        var avant = Unite(new[] { cible[0] - oeil[0], cible[1] - oeil[1], cible[2] - oeil[2] });
+        var droite = Croix(avant, new[] { 0.0, 1, 0 });
+        if (Math.Sqrt(Point(droite, droite)) < 1e-6) droite = new[] { 1.0, 0, 0 };
+        droite = Unite(droite);
+        var haut = Croix(droite, avant);
+        var tanDemie = Math.Tan(champ * Math.PI / 360);
+        var mats = new float[${CASCADES_OMBRES}][];
+        for (var k = 0; k < ${CASCADES_OMBRES}; k++)
+        {
+            double near = coupes[k], far = coupes[k + 1];
+            double hn = near * tanDemie, wn = hn * rapport, hf = far * tanDemie, wf = hf * rapport;
+            var cn = new[] { oeil[0] + avant[0] * near, oeil[1] + avant[1] * near, oeil[2] + avant[2] * near };
+            var cf = new[] { oeil[0] + avant[0] * far, oeil[1] + avant[1] * far, oeil[2] + avant[2] * far };
+            var coins = new List<double[]>(8);
+            foreach (var (c, hh, ww) in new[] { (cn, hn, wn), (cf, hf, wf) })
+                foreach (var sx in new[] { -1.0, 1.0 })
+                    foreach (var sy in new[] { -1.0, 1.0 })
+                        coins.Add(new[] { c[0] + droite[0] * sx * ww + haut[0] * sy * hh, c[1] + droite[1] * sx * ww + haut[1] * sy * hh, c[2] + droite[2] * sx * ww + haut[2] * sy * hh });
+            var centre = new[] { coins.Average(q => q[0]), coins.Average(q => q[1]), coins.Average(q => q[2]) };
+            var rayon = 0.0;
+            foreach (var q in coins) rayon = Math.Max(rayon, Math.Sqrt((q[0] - centre[0]) * (q[0] - centre[0]) + (q[1] - centre[1]) * (q[1] - centre[1]) + (q[2] - centre[2]) * (q[2] - centre[2])));
+            rayon = Math.Ceiling(rayon * 16.0) / 16.0;
+            var dist = rayon * 2.5 + 40.0;
+            var vueLum = Regarder(new[] { centre[0] - dirSoleil[0] * dist, centre[1] - dirSoleil[1] * dist, centre[2] - dirSoleil[2] * dist }, centre);
+            var proj = OrthoD3d(-rayon, rayon, -rayon, rayon, 0.5, dist + rayon * 2.0 + 40.0);
+            var mat = Multiplier(proj, vueLum);
+            var pas = (2.0 * rayon) / ${TAILLE_OMBRE};
+            var ox = (mat[12] * rayon) / pas; var oy = (mat[13] * rayon) / pas;
+            mat[12] += (float)(((Math.Round(ox) - ox) * pas) / rayon);
+            mat[13] += (float)(((Math.Round(oy) - oy) * pas) / rayon);
+            mats[k] = mat;
+        }
+        return (mats, new[] { (float)coupes[1], (float)coupes[2], (float)coupes[3], 1f });
     }
     /// <summary>La matrice des normales (l'inverse transposée de la partie 3 × 3), rangée dans une 4 × 4.</summary>
     public static float[] Normales(float[] m)
@@ -352,20 +493,23 @@ public sealed class Scene3dHumalis : FrameworkElement
     private WriteableBitmap? bitmap;
     private ID3D11Device? appareil;
     private ID3D11DeviceContext? ctx;
-    private ID3D11Texture2D? cible, copie, profondeur;
+    private ID3D11Texture2D? cible, copie, profondeur, ombreTex, ombreVideTex;
     private ID3D11RenderTargetView? vueCible;
     private ID3D11DepthStencilView? vueProfondeur;
-    private ID3D11VertexShader? vs, vsCiel;
+    private ID3D11DepthStencilView[]? vuesOmbre;
+    private ID3D11ShaderResourceView? ombreSrv, ombreVideSrv, cubeVideSrv;
+    private ID3D11VertexShader? vs, vsCiel, vsOmbre;
     private ID3D11PixelShader? ps, psCiel;
     private ID3D11InputLayout? disposition;
-    private ID3D11Buffer? cbObjet, cbLumieres;
-    private ID3D11SamplerState? echantillon;
-    private ID3D11RasterizerState? raster;
+    private ID3D11Buffer? cbObjet, cbLumieres, cbCiel;
+    private ID3D11SamplerState? echantillon, echantillonOmbre;
+    private ID3D11RasterizerState? raster, rasterOmbre;
     private ID3D11DepthStencilState? avecProfondeur, sansProfondeur;
     private ID3D11ShaderResourceView? blanc;
     private readonly Dictionary<string, (ID3D11Buffer P, ID3D11Buffer N, ID3D11Buffer U, ID3D11Buffer I, int Nombre)> tampons = new();
     private readonly Dictionary<string, Modele3dHumalis?> modeles = new();
     private readonly Dictionary<string, ID3D11ShaderResourceView?> textures = new();
+    private readonly Dictionary<string, (ID3D11ShaderResourceView Fond, ID3D11ShaderResourceView Reflets, float[] Horizon, float[] Ambiante)?> ciels = new();
     private readonly Dictionary<string, Dessin3dHumalis?> dessins = new();
     private int pas;
     private double dernier = -1, reste;
@@ -473,6 +617,7 @@ public sealed class Scene3dHumalis : FrameworkElement
             ps = appareil.CreatePixelShader(Compiler.Compile(source, "pixelsHumalis", "humalis", "ps_4_0").Span);
             vsCiel = appareil.CreateVertexShader(Compiler.Compile(source, "cielSommets", "humalis", "vs_4_0").Span);
             psCiel = appareil.CreatePixelShader(Compiler.Compile(source, "cielPixels", "humalis", "ps_4_0").Span);
+            vsOmbre = appareil.CreateVertexShader(Compiler.Compile(source, "ombreSommets", "humalis", "vs_4_0").Span);
             disposition = appareil.CreateInputLayout(new[]
             {
                 new InputElementDescription("POSITION", 0, Format.R32G32B32_Float, 0, 0),
@@ -480,12 +625,18 @@ public sealed class Scene3dHumalis : FrameworkElement
                 new InputElementDescription("TEXCOORD", 0, Format.R32G32_Float, 0, 2),
             }, codeVs.Span);
             cbObjet = appareil.CreateBuffer(new BufferDescription(3 * 64, BindFlags.ConstantBuffer));
-            cbLumieres = appareil.CreateBuffer(new BufferDescription((6 + 2 * ${LUMIERES_MAX}) * 16, BindFlags.ConstantBuffer));
+            cbLumieres = appareil.CreateBuffer(new BufferDescription((10 + 2 * ${LUMIERES_MAX} + 4 * ${CASCADES_OMBRES}) * 16, BindFlags.ConstantBuffer));
+            cbCiel = appareil.CreateBuffer(new BufferDescription(7 * 16, BindFlags.ConstantBuffer));
             echantillon = appareil.CreateSamplerState(new SamplerDescription(Filter.MinMagMipLinear, TextureAddressMode.Wrap));
+            echantillonOmbre = appareil.CreateSamplerState(new SamplerDescription(Filter.ComparisonMinMagLinearMipPoint, TextureAddressMode.Clamp, TextureAddressMode.Clamp, TextureAddressMode.Clamp, 0, 1, ComparisonFunction.LessEqual));
             raster = appareil.CreateRasterizerState(new RasterizerDescription(CullMode.None, FillMode.Solid) { FrontCounterClockwise = true, DepthClipEnable = true });
+            rasterOmbre = appareil.CreateRasterizerState(new RasterizerDescription(CullMode.None, FillMode.Solid) { FrontCounterClockwise = true, DepthClipEnable = true, DepthBias = 2, SlopeScaledDepthBias = 4f });
             avecProfondeur = appareil.CreateDepthStencilState(new DepthStencilDescription(true, DepthWriteMask.All, ComparisonFunction.Less));
             sansProfondeur = appareil.CreateDepthStencilState(new DepthStencilDescription(false, DepthWriteMask.Zero, ComparisonFunction.Always));
             blanc = Texture(new byte[] { 255, 255, 255, 255 }, 1, 1);
+            ombreVideTex = appareil.CreateTexture2D(new Texture2DDescription(Format.R32_Typeless, 1, 1, ${CASCADES_OMBRES}, 1, BindFlags.ShaderResource | BindFlags.DepthStencil));
+            ombreVideSrv = appareil.CreateShaderResourceView(ombreVideTex, new ShaderResourceViewDescription(ombreVideTex, ShaderResourceViewDimension.Texture2DArray, Format.R32_Float, 0, 1, 0, ${CASCADES_OMBRES}));
+            cubeVideSrv = CreerCube(new[] { new byte[6 * 4] }, 1);
             foreach (var (nom, g) in new[] { ("cube", Geometries.Cube()), ("sphere", Geometries.Sphere()), ("plan", Geometries.Plan()) }) tampons[nom] = Tampon(g.P, g.N, g.U, g.I, false);
         }
         if (cible is not null && cible.Description.Width == l && cible.Description.Height == h) return;
@@ -542,6 +693,65 @@ public sealed class Scene3dHumalis : FrameworkElement
         try { m = Medias.Adresse(nom) is Uri u ? new Modele3dHumalis(File.ReadAllBytes(u.LocalPath)) : null; }
         catch (Exception erreur) { Debug.WriteLine($"Humalis : le modèle « {nom} » ne se lit pas : {erreur.Message}"); m = null; }
         return modeles[nom] = m;
+    }
+
+    private ID3D11ShaderResourceView CreerCube(byte[][] niveaux, int tailleBase)
+    {
+        var desc = new Texture2DDescription(Format.R8G8B8A8_UNorm, (uint)tailleBase, (uint)tailleBase, 6, (uint)niveaux.Length, BindFlags.ShaderResource, ResourceUsage.Default, CpuAccessFlags.None, 1, 0, ResourceOptionFlags.TextureCube);
+        var sous = new SubresourceData[6 * niveaux.Length];
+        var poignees = new GCHandle[niveaux.Length];
+        try
+        {
+            for (var mip = 0; mip < niveaux.Length; mip++)
+            {
+                poignees[mip] = GCHandle.Alloc(niveaux[mip], GCHandleType.Pinned);
+                var ptr = poignees[mip].AddrOfPinnedObject();
+                var sz = Math.Max(1, tailleBase >> mip);
+                var pas = sz * sz * 4;
+                for (var face = 0; face < 6; face++) sous[face * niveaux.Length + mip] = new SubresourceData(ptr + face * pas, (uint)(sz * 4), (uint)pas);
+            }
+            using var tex = appareil!.CreateTexture2D(desc, sous);
+            return appareil.CreateShaderResourceView(tex, new ShaderResourceViewDescription(tex, ShaderResourceViewDimension.TextureCube, Format.R8G8B8A8_UNorm, 0, (uint)niveaux.Length));
+        }
+        finally { foreach (var g in poignees) if (g.IsAllocated) g.Free(); }
+    }
+
+    private (ID3D11ShaderResourceView Fond, ID3D11ShaderResourceView Reflets, float[] Horizon, float[] Ambiante)? CielDe(string nom)
+    {
+        if (ciels.TryGetValue(nom, out var res)) return res;
+        try
+        {
+            if (Medias.Adresse(nom) is Uri u)
+            {
+                var octets = File.ReadAllBytes(u.LocalPath);
+                if (octets.Length >= 12 && System.Text.Encoding.ASCII.GetString(octets, 0, 4) == "HCIE")
+                {
+                    var len = BitConverter.ToInt32(octets, 8);
+                    using var doc = JsonDocument.Parse(octets.AsMemory(12, len));
+                    var r = doc.RootElement;
+                    var debut = 12 + len;
+                    byte[] Slice(JsonElement el) { var o = el[0].GetInt32(); var n = el[1].GetInt32(); var buf = new byte[n]; Array.Copy(octets, debut + o, buf, 0, n); return buf; }
+                    var fondTex = CreerCube(new[] { Slice(r.GetProperty("fond")) }, r.GetProperty("tailleFond").GetInt32());
+                    var refArr = r.GetProperty("reflets").EnumerateArray().Select(Slice).ToArray();
+                    var refTex = CreerCube(refArr, r.GetProperty("tailleReflets").GetInt32());
+                    var hor = r.GetProperty("horizon").EnumerateArray().Select(v => (float)v.GetDouble()).ToArray();
+                    var amb = r.GetProperty("ambiante").EnumerateArray().Select(v => (float)v.GetDouble()).ToArray();
+                    res = (fondTex, refTex, hor, amb);
+                }
+            }
+        }
+        catch (Exception erreur) { Debug.WriteLine($"Humalis : le ciel « {nom} » ne se lit pas : {erreur.Message}"); res = null; }
+        return ciels[nom] = res;
+    }
+
+    private void PreparerOmbres()
+    {
+        if (ombreTex is not null) return;
+        ombreTex = appareil!.CreateTexture2D(new Texture2DDescription(Format.R32_Typeless, ${TAILLE_OMBRE}, ${TAILLE_OMBRE}, ${CASCADES_OMBRES}, 1, BindFlags.DepthStencil | BindFlags.ShaderResource));
+        ombreSrv = appareil.CreateShaderResourceView(ombreTex, new ShaderResourceViewDescription(ombreTex, ShaderResourceViewDimension.Texture2DArray, Format.R32_Float, 0, 1, 0, ${CASCADES_OMBRES}));
+        vuesOmbre = new ID3D11DepthStencilView[${CASCADES_OMBRES}];
+        for (uint k = 0; k < ${CASCADES_OMBRES}; k++)
+            vuesOmbre[k] = appareil.CreateDepthStencilView(ombreTex, new DepthStencilViewDescription(ombreTex, DepthStencilViewDimension.Texture2DArray, Format.D32_Float, 0, k, 1));
     }
 
     /// <summary>La caméra à ce pas : l'œil, ce qu'il regarde, le champ de vision.</summary>
@@ -605,20 +815,131 @@ public sealed class Scene3dHumalis : FrameworkElement
     private void Rendre(int l, int h, List<Forme3dJeu> liste, Dictionary<string, Materiau3dJeu> mats)
     {
         var c = ctx!;
+        var (o, cibleCam, champ) = CameraDe(liste);
+        Camera = (o, cibleCam);
+        var vp = M3.Multiplier(M3.Perspective(champ, largeur / hauteur, 0.1, 1000), M3.Regarder(o, cibleCam));
+        vueProjection = vp;
+        var invVp = M3.Inverser(vp);
+
+        var cielForme = liste.FirstOrDefault(f => f.Genre == "ciel");
+        var brouillard = liste.FirstOrDefault(f => f.Genre == "brouillard");
+        var soleil = liste.FirstOrDefault(f => f.Genre == "soleil");
+        var lumieres = liste.Where(f => f.Genre == "lum").Take(${LUMIERES_MAX}).ToList();
+        var ambiante = liste.FirstOrDefault(f => f.Genre == "amb");
+
+        var cielPhys = cielForme?.Heure is double heure ? M3.EtatCielPhysique(heure) : ((double[] VersSoleil, double[] DirLumiere, float[] CouleurSoleil, float ForceSoleil, float[] Ambiante, float[] Horizon)?)null;
+        var pano = cielForme?.CielImage is string ciNom ? CielDe(ciNom) : null;
+
+        var dir = M3.Unite(soleil is not null ? new[] { soleil.Dx, soleil.Dy, soleil.Dz } : cielPhys is not null ? cielPhys.Value.DirLumiere : new[] { 1.0, -1, -0.5 });
+        var force = (float)(soleil is not null ? Math.Max(0, soleil.I ?? 3) : cielPhys is not null ? cielPhys.Value.ForceSoleil : lumieres.Count == 0 ? 3 : 0);
+        var cs = soleil is not null ? M3.Lineaire(soleil.Couleur, new float[] { 1, 1, 1 }) : cielPhys is not null ? cielPhys.Value.CouleurSoleil : new float[] { 1, 1, 1 };
+        float[] ca;
+        if (ambiante is not null)
+        {
+            var fa = (float)Math.Max(0, Math.Min(1, ambiante.I ?? 0.2));
+            var col = M3.Lineaire(ambiante.Couleur, new float[] { 1, 1, 1 });
+            ca = new[] { col[0] * fa, col[1] * fa, col[2] * fa };
+        }
+        else ca = cielPhys is not null ? cielPhys.Value.Ambiante : pano is not null ? pano.Value.Ambiante : new[] { 0.15f, 0.15f, 0.15f };
+
+        var temps = pas / 60f;
+        // Passe profondeur des ombres (3 cascades) : exécutée uniquement si le soleil demande « ombres ».
+        (float[][] Matrices, float[] Coupes)? cascades = null;
+        if (soleil is { Ombres: true })
+        {
+            PreparerOmbres();
+            cascades = M3.MatricesCascadesD3d(o, cibleCam, champ, largeur / hauteur, dir, soleil.PorteeOmbres ?? 60);
+            c.PSSetShaderResource(1, null!);
+            c.RSSetViewport(new Vortice.Mathematics.Viewport(${TAILLE_OMBRE}, ${TAILLE_OMBRE}));
+            c.RSSetState(rasterOmbre);
+            c.OMSetDepthStencilState(avecProfondeur);
+            c.IASetPrimitiveTopology(PrimitiveTopology.TriangleList);
+            c.IASetInputLayout(disposition);
+            c.VSSetShader(vsOmbre);
+            c.PSSetShader(null);
+            c.VSSetConstantBuffer(0, cbObjet);
+            for (var k = 0; k < ${CASCADES_OMBRES}; k++)
+            {
+                c.ClearDepthStencilView(vuesOmbre![k], DepthStencilClearFlags.Depth, 1, 0);
+                c.OMSetRenderTargets(Array.Empty<ID3D11RenderTargetView>(), vuesOmbre[k]);
+                var matL = cascades.Value.Matrices[k];
+                foreach (var f in liste)
+                {
+                    if (f.SansOmbre) continue;
+                    var position = new[] { (float)f.X, (float)f.Y, (float)f.Z };
+                    var rotation = M3.Quaternion(f.Rx, f.Ry, f.Rz);
+                    var e = (float)f.E;
+                    if (f.Genre is "cube" or "sphere" or "plan")
+                    {
+                        var taille = f.Genre == "sphere" ? new[] { (float)(2 * f.R), (float)(2 * f.R), (float)(2 * f.R) } : new[] { (float)f.L, f.Genre == "plan" ? 1 : (float)f.H, (float)f.P };
+                        var modeleMat = M3.TRS(position, rotation, taille.Select(t => t * e).ToArray());
+                        c.UpdateSubresource<float>(modeleMat.Concat(matL).Concat(M3.Identite).ToArray(), cbObjet!);
+                        var g = tampons[f.Genre];
+                        c.IASetVertexBuffers(0, new[] { g.P, g.N, g.U }, new uint[] { 12, 12, 8 }, new uint[] { 0, 0, 0 });
+                        c.IASetIndexBuffer(g.I, Format.R32_UInt, 0);
+                        c.DrawIndexed((uint)g.Nombre, 0, 0);
+                    }
+                    else if (f.Genre == "mod" && f.Modele is string nom && ModeleDe(nom) is Modele3dHumalis modele)
+                    {
+                        var racine = M3.TRS(position, rotation, new[] { e, e, e });
+                        var mondes = modele.Poses(f.Animation, temps);
+                        for (var i = 0; i < modele.Noeuds.Count; i++)
+                        {
+                            var noeud = modele.Noeuds[i];
+                            if (noeud.Maillage is not int maillage || maillage >= modele.Primitives.Count) continue;
+                            for (var kk = 0; kk < modele.Primitives[maillage].Count; kk++)
+                            {
+                                var p = modele.Primitives[maillage][kk];
+                                var cle = $"{nom}#{maillage}#{kk}" + (noeud.Peau is int ? $"#{i}" : "");
+                                if (!tampons.TryGetValue(cle, out var t)) tampons[cle] = t = Tampon(p.P, p.N, p.U, p.I, noeud.Peau is not null);
+                                var place = M3.Multiplier(racine, mondes[i]);
+                                if (noeud.Peau is int peau && p.J is not null)
+                                {
+                                    var (P, N) = modele.Peau(p, peau, mondes);
+                                    foreach (var (tampon, donnees) in new[] { (t.P, P), (t.N, N) })
+                                    {
+                                        var m = c.Map(tampon, 0, MapMode.WriteDiscard);
+                                        Marshal.Copy(donnees, 0, m.DataPointer, donnees.Length);
+                                        c.Unmap(tampon, 0);
+                                    }
+                                    place = racine;
+                                }
+                                c.UpdateSubresource<float>(place.Concat(matL).Concat(M3.Identite).ToArray(), cbObjet!);
+                                c.IASetVertexBuffers(0, new[] { t.P, t.N, t.U }, new uint[] { 12, 12, 8 }, new uint[] { 0, 0, 0 });
+                                c.IASetIndexBuffer(t.I, Format.R32_UInt, 0);
+                                c.DrawIndexed((uint)t.Nombre, 0, 0);
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
         var fondTexte = fond?.Invoke();
         var fondRVB = fondTexte is null ? null : JeuHumalis.Pinceau(fondTexte) as SolidColorBrush;
-        c.ClearRenderTargetView(vueCible!, fondRVB is null ? new Vortice.Mathematics.Color4(0, 0, 0, ciel ? 1 : 0) : new Vortice.Mathematics.Color4(fondRVB.Color.R / 255f, fondRVB.Color.G / 255f, fondRVB.Color.B / 255f, 1));
+        c.ClearRenderTargetView(vueCible!, fondRVB is null ? new Vortice.Mathematics.Color4(0, 0, 0, ciel || cielForme is not null ? 1 : 0) : new Vortice.Mathematics.Color4(fondRVB.Color.R / 255f, fondRVB.Color.G / 255f, fondRVB.Color.B / 255f, 1));
         c.ClearDepthStencilView(vueProfondeur!, DepthStencilClearFlags.Depth, 1, 0);
         c.OMSetRenderTargets(vueCible!, vueProfondeur);
         c.RSSetViewport(new Vortice.Mathematics.Viewport(l, h));
         c.RSSetState(raster);
         c.IASetPrimitiveTopology(PrimitiveTopology.TriangleList);
-        if (ciel)
+        var soleilVers = cielPhys is not null ? cielPhys.Value.VersSoleil : new[] { -dir[0], -dir[1], -dir[2] };
+        var nuagesVal = (float)Math.Clamp(cielForme?.Nuages ?? 0, 0, 1);
+        if (pano is not null || cielPhys is not null || ciel)
         {
+            var cp = new float[28];
+            Array.Copy(invVp, 0, cp, 0, 16);
+            cp[16] = (float)o[0]; cp[17] = (float)o[1]; cp[18] = (float)o[2];
+            cp[20] = (float)soleilVers[0]; cp[21] = (float)soleilVers[1]; cp[22] = (float)soleilVers[2];
+            cp[24] = pano is not null ? 2f : cielPhys is not null ? 1f : 0f; cp[25] = nuagesVal;
+            c.UpdateSubresource<float>(cp, cbCiel!);
             c.OMSetDepthStencilState(sansProfondeur);
             c.IASetInputLayout(null);
             c.VSSetShader(vsCiel);
             c.PSSetShader(psCiel);
+            c.PSSetConstantBuffer(2, cbCiel);
+            c.PSSetSampler(0, echantillon);
+            c.PSSetShaderResource(2, (pano?.Fond ?? cubeVideSrv)!);
             c.Draw(3, 0);
         }
         c.OMSetDepthStencilState(avecProfondeur);
@@ -628,24 +949,15 @@ public sealed class Scene3dHumalis : FrameworkElement
         c.VSSetConstantBuffer(0, cbObjet);
         c.PSSetConstantBuffer(1, cbLumieres);
         c.PSSetSampler(0, echantillon);
-        var (o, cibleCam, champ) = CameraDe(liste);
-        Camera = (o, cibleCam);
-        var vp = M3.Multiplier(M3.Perspective(champ, largeur / hauteur, 0.1, 1000), M3.Regarder(o, cibleCam));
-        vueProjection = vp;
-        // Les lumières : sans soleil ni lumière écrits, un soleil par défaut, pour que la scène ne soit pas noire.
-        var soleil = liste.FirstOrDefault(f => f.Genre == "soleil");
-        var lumieres = liste.Where(f => f.Genre == "lum").Take(${LUMIERES_MAX}).ToList();
-        var ambiante = liste.FirstOrDefault(f => f.Genre == "amb");
-        var dir = M3.Unite(soleil is null ? new[] { 1.0, -1, -0.5 } : new[] { soleil.Dx, soleil.Dy, soleil.Dz });
-        var force = (float)(soleil is not null ? Math.Max(0, soleil.I ?? 3) : lumieres.Count == 0 ? 3 : 0);
-        var cs = M3.Lineaire(soleil?.Couleur, new float[] { 1, 1, 1 });
-        var fa = (float)(ambiante is not null ? Math.Max(0, Math.Min(1, ambiante.I ?? 0.2)) : 0.15);
-        var ca = M3.Lineaire(ambiante?.Couleur, new float[] { 1, 1, 1 });
-        var lum = new float[(6 + 2 * ${LUMIERES_MAX}) * 4];
+        c.PSSetSampler(1, echantillonOmbre);
+        c.PSSetShaderResource(1, (cascades is not null ? ombreSrv : ombreVideSrv)!);
+        c.PSSetShaderResource(2, (pano?.Reflets ?? cubeVideSrv)!);
+        var baseOmbres = (6 + 2 * ${LUMIERES_MAX}) * 4;
+        var lum = new float[(10 + 2 * ${LUMIERES_MAX} + 4 * ${CASCADES_OMBRES}) * 4];
         lum[0] = (float)o[0]; lum[1] = (float)o[1]; lum[2] = (float)o[2];
         lum[12] = (float)dir[0]; lum[13] = (float)dir[1]; lum[14] = (float)dir[2];
         lum[16] = cs[0] * force; lum[17] = cs[1] * force; lum[18] = cs[2] * force;
-        lum[20] = ca[0] * fa; lum[21] = ca[1] * fa; lum[22] = ca[2] * fa;
+        lum[20] = ca[0]; lum[21] = ca[1]; lum[22] = ca[2];
         for (var k = 0; k < lumieres.Count; k++)
         {
             var li = lumieres[k];
@@ -654,12 +966,34 @@ public sealed class Scene3dHumalis : FrameworkElement
             var ki = (float)Math.Max(0, li.I ?? 10);
             lum[24 + ${LUMIERES_MAX} * 4 + k * 4] = cl[0] * ki; lum[25 + ${LUMIERES_MAX} * 4 + k * 4] = cl[1] * ki; lum[26 + ${LUMIERES_MAX} * 4 + k * 4] = cl[2] * ki;
         }
-        var temps = pas / 60f;
-        void Tracer((ID3D11Buffer P, ID3D11Buffer N, ID3D11Buffer U, ID3D11Buffer I, int Nombre) g, float[] modele, float[] couleur, double metal, double rugosite, ID3D11ShaderResourceView? tex)
+        var basePostOmbres = baseOmbres + ${CASCADES_OMBRES} * 16;
+        if (cascades is not null)
+        {
+            for (var k = 0; k < ${CASCADES_OMBRES}; k++) Array.Copy(cascades.Value.Matrices[k], 0, lum, baseOmbres + k * 16, 16);
+            Array.Copy(cascades.Value.Coupes, 0, lum, basePostOmbres, 4);
+        }
+        var horizonDefaut = pano?.Horizon ?? cielPhys?.Horizon ?? (ciel ? new[] { (float)Math.Pow(${CIEL.bas[0]}, 2.2), (float)Math.Pow(${CIEL.bas[1]}, 2.2), (float)Math.Pow(${CIEL.bas[2]}, 2.2) } : new[] { 0.7f, 0.78f, 0.85f });
+        var modeEnv = pano is not null ? 2f : cielPhys is not null ? 1f : 0f;
+        if (brouillard is not null)
+        {
+            lum[basePostOmbres + 4] = (float)Math.Max(0, brouillard.Debut);
+            lum[basePostOmbres + 5] = (float)Math.Max(0, brouillard.Fin);
+            var bc = brouillard.Couleur is not null ? M3.Lineaire(brouillard.Couleur, horizonDefaut) : horizonDefaut;
+            lum[basePostOmbres + 8] = bc[0]; lum[basePostOmbres + 9] = bc[1]; lum[basePostOmbres + 10] = bc[2];
+        }
+        else
+        {
+            lum[basePostOmbres + 8] = horizonDefaut[0]; lum[basePostOmbres + 9] = horizonDefaut[1]; lum[basePostOmbres + 10] = horizonDefaut[2];
+        }
+        lum[basePostOmbres + 6] = modeEnv;
+        lum[basePostOmbres + 7] = nuagesVal;
+        lum[basePostOmbres + 12] = (float)soleilVers[0]; lum[basePostOmbres + 13] = (float)soleilVers[1]; lum[basePostOmbres + 14] = (float)soleilVers[2];
+
+        void Tracer((ID3D11Buffer P, ID3D11Buffer N, ID3D11Buffer U, ID3D11Buffer I, int Nombre) g, float[] modele, float[] couleur, double metal, double rugosite, ID3D11ShaderResourceView? tex, bool recoitOmbre)
         {
             c.UpdateSubresource<float>(modele.Concat(vp).Concat(M3.Normales(modele)).ToArray(), cbObjet!);
             lum[4] = couleur[0]; lum[5] = couleur[1]; lum[6] = couleur[2]; lum[7] = 1;
-            lum[8] = (float)Math.Max(0, Math.Min(1, metal)); lum[9] = (float)Math.Max(0, Math.Min(1, rugosite)); lum[10] = lumieres.Count;
+            lum[8] = (float)Math.Max(0, Math.Min(1, metal)); lum[9] = (float)Math.Max(0, Math.Min(1, rugosite)); lum[10] = lumieres.Count; lum[11] = recoitOmbre ? 1f : 0f;
             c.UpdateSubresource<float>(lum, cbLumieres!);
             c.PSSetShaderResource(0, (tex ?? blanc)!);
             c.IASetVertexBuffers(0, new[] { g.P, g.N, g.U }, new uint[] { 12, 12, 8 }, new uint[] { 0, 0, 0 });
@@ -676,7 +1010,7 @@ public sealed class Scene3dHumalis : FrameworkElement
                 var taille = f.Genre == "sphere" ? new[] { (float)(2 * f.R), (float)(2 * f.R), (float)(2 * f.R) } : new[] { (float)f.L, f.Genre == "plan" ? 1 : (float)f.H, (float)f.P };
                 var mat = f.Materiau is string nm && mats.TryGetValue(nm, out var mm) ? mm : null;
                 var tex = mat?.Texture is string nt ? TextureDe(nt, () => Medias.Adresse(nt) is Uri u ? File.ReadAllBytes(u.LocalPath) : null) : null;
-                Tracer(tampons[f.Genre], M3.TRS(position, rotation, taille.Select(t => t * e).ToArray()), M3.Lineaire(mat?.Couleur ?? f.Couleur, new[] { 0.8f, 0.8f, 0.8f }), mat?.Metal ?? 0, mat?.Rugosite ?? 0.5, tex);
+                Tracer(tampons[f.Genre], M3.TRS(position, rotation, taille.Select(t => t * e).ToArray()), M3.Lineaire(mat?.Couleur ?? f.Couleur, new[] { 0.8f, 0.8f, 0.8f }), mat?.Metal ?? 0, mat?.Rugosite ?? 0.5, tex, !f.SansOmbre);
             }
             else if (f.Genre == "mod" && f.Modele is string nom && ModeleDe(nom) is Modele3dHumalis modele)
             {
@@ -707,7 +1041,7 @@ public sealed class Scene3dHumalis : FrameworkElement
                         var mat = p.Materiau >= 0 && p.Materiau < modele.Materiaux.Count ? modele.Materiaux[p.Materiau] : null;
                         var couleur = mat?.Couleur ?? new[] { 0.8f, 0.8f, 0.8f, 1 };
                         var tex = mat?.Texture is int idx ? TextureDe($"{nom}#image{idx}", () => idx < modele.Images.Count ? modele.Images[idx] : null) : null;
-                        Tracer(t, place, couleur, mat?.Metal ?? 0, mat?.Rugosite ?? 0.5, tex);
+                        Tracer(t, place, couleur, mat?.Metal ?? 0, mat?.Rugosite ?? 0.5, tex, !f.SansOmbre);
                     }
                 }
             }
@@ -795,7 +1129,11 @@ public sealed class Scene3dHumalis : FrameworkElement
         tampons.Clear();
         foreach (var t in textures.Values) t?.Dispose();
         textures.Clear();
-        foreach (var d in new IDisposable?[] { vueCible, vueProfondeur, cible, copie, profondeur, vs, ps, vsCiel, psCiel, disposition, cbObjet, cbLumieres, echantillon, raster, avecProfondeur, sansProfondeur, blanc, ctx, appareil }) d?.Dispose();
+        foreach (var ci in ciels.Values) { ci?.Fond.Dispose(); ci?.Reflets.Dispose(); }
+        ciels.Clear();
+        if (vuesOmbre is not null) foreach (var vo in vuesOmbre) vo?.Dispose();
+        vuesOmbre = null;
+        foreach (var d in new IDisposable?[] { vueCible, vueProfondeur, cible, copie, profondeur, ombreSrv, ombreTex, ombreVideSrv, ombreVideTex, cubeVideSrv, vs, ps, vsCiel, psCiel, vsOmbre, disposition, cbObjet, cbLumieres, cbCiel, echantillon, echantillonOmbre, raster, rasterOmbre, avecProfondeur, sansProfondeur, blanc, ctx, appareil }) d?.Dispose();
         appareil = null;
         cible = null;
     }

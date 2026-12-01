@@ -7,9 +7,10 @@ import type { Expression } from '../parser/ast.js';
 import type { FormeScene, GenreForme, Materiau } from '../parser/ast-jeux.js';
 import type { Hote } from './interactions.js';
 import { formePhysique } from './physique.js';
+import { formeAtmosphere } from './atmosphere.js';
 
 /** Les formes qui ne vivent que dans une scène 3d. */
-export const GENRES_3D: ReadonlySet<GenreForme> = new Set<GenreForme>(['vue', 'poursuite', 'modele', 'cube', 'sphere', 'plan', 'soleil', 'lumiere', 'ambiante', 'natif', 'vehicule', 'personnage']);
+export const GENRES_3D: ReadonlySet<GenreForme> = new Set<GenreForme>(['vue', 'poursuite', 'modele', 'cube', 'sphere', 'plan', 'soleil', 'lumiere', 'ambiante', 'natif', 'vehicule', 'personnage', 'ciel', 'brouillard']);
 
 /** Les modèles acceptés : glTF 2.0, en un fichier (.glb) ou en JSON avec ses fichiers (.gltf). */
 export const EXTENSIONS_MODELES = /\.(glb|gltf)$/i;
@@ -61,6 +62,7 @@ export function forme3d(hote: Hote, forme: FormeScene, o: OutilsForme3d): void {
   if (forme.couleur) o.couleur(forme.couleur);
   if (forme.genre === 'poursuite' && forme.suivi) o.point3d(forme.suivi, 'camera qui suit voiture a 6 metres derriere', 'la caméra suit');
   formePhysique(hote, forme, o.nombre);
+  formeAtmosphere(hote, forme, o);
   if (forme.genre === 'modele' && forme.fichier !== undefined && !EXTENSIONS_MODELES.test(forme.fichier)) {
     hote.erreur(`« ${forme.fichier} » n’est pas un modèle glTF : enregistrez-le en .glb (par exemple depuis Blender : Fichier › Exporter › glTF 2.0).`, forme.ligne);
   }

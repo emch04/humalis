@@ -1,13 +1,14 @@
 /**
- * Les programmes de dessin de la 3D (niveau 3 des jeux, plan 2026-12-01-jeux-niveaux-2-3, approche A) : le calcul
- * de la lumière est écrit une seule fois, ici, et traduit dans la langue de chaque carte graphique : GLSL ES 3.00
- * (WebGL 2 sur le web, OpenGL ES 3.0 sur Android), MSL (Metal sur Apple), HLSL (Direct3D 11 sur Windows) et WGSL
- * (WebGPU). Le même calcul donne la
- * même image partout ; seule l'entrée et la sortie de chaque programme (les « portes ») s'écrivent par langue.
+ * Les programmes de dessin de la 3D (niveaux 3 et 5A des jeux) : le calcul de la lumière, des ombres, du ciel
+ * physique, des reflets et du brouillard est écrit une seule fois, ici, et traduit dans la langue de chaque carte
+ * graphique : GLSL ES 3.00 (WebGL 2 sur le web, OpenGL ES 3.0 sur Android), MSL (Metal sur Apple), HLSL
+ * (Direct3D 11 sur Windows) et WGSL (WebGPU). Le même calcul donne la même image partout ; seule l'entrée et la
+ * sortie de chaque programme (les « portes ») s'écrivent par langue.
  *
- * La source s'écrit dans un sous-ensemble de WGSL, toujours typé : `fn nom(a: f32, b: vec3f) -> vec3f { … }`,
- * `let x: f32 = …;`, `vec3f(…)`, et les fonctions communes aux trois langues (dot, normalize, max, min, clamp, mix,
- * pow, length, sqrt). La traduction est textuelle : elle change les types, les déclarations et les signatures.
+ * La source s'écrit dans un sous-ensemble de WGSL, toujours typé : `fn nom(p: f32, q: vec3f) -> vec3f { … }`,
+ * `let x: f32 = …;`, `vec3f(…)`, et les fonctions communes aux quatre langues (dot, normalize, max, min, clamp,
+ * mix, pow, length, sqrt, sin, cos, floor, fract, abs, reflect). La traduction est textuelle : elle change les
+ * types, les déclarations et les signatures.
  */
 
 export type LangueNuanceur = 'wgsl' | 'glsl' | 'msl' | 'hlsl';
@@ -25,7 +26,7 @@ export function traduireNuanceur(source: string, langue: LangueNuanceur): string
   const types = TYPES[langue];
   const type = (t: string) => types[t.trim()] ?? t.trim();
   return source
-    // « fn nom(a: f32, b: vec3f) -> vec3f { » devient « vec3 nom(float a, vec3 b) { ».
+    // « fn nom(p: f32, q: vec3f) -> vec3f { » devient « vec3 nom(float p, vec3 q) { ».
     .replace(/fn\s+(\w+)\s*\(([^)]*)\)\s*->\s*(\w+)\s*\{/g, (_, nom: string, params: string, retour: string) => {
       const liste = params.split(',').map((p) => p.trim()).filter(Boolean).map((p) => {
         const [n, t] = p.split(':').map((x) => x.trim());
@@ -39,8 +40,9 @@ export function traduireNuanceur(source: string, langue: LangueNuanceur): string
     .replace(/\b(vec[234]f|mat[34]x[34]f|f32|i32)\b/g, (t) => type(t))
     // Metal : les nombres à virgule en précision simple (« 0.5f »), sans quoi ils seraient des doubles.
     .replace(/(?<![\w.])(\d+\.\d+)(?![\w.])/g, (n) => (langue === 'msl' ? `${n}f` : n))
-    // HLSL (Direct3D) : « mix » s'appelle « lerp ».
-    .replace(/\bmix\(/g, (m) => (langue === 'hlsl' ? 'lerp(' : m));
+    // HLSL (Direct3D) : « mix » s'appelle « lerp », « fract » s'appelle « frac ».
+    .replace(/\bmix\(/g, (m) => (langue === 'hlsl' ? 'lerp(' : m))
+    .replace(/\bfract\(/g, (m) => (langue === 'hlsl' ? 'frac(' : m));
 }
 
 /**
@@ -88,8 +90,135 @@ fn finirHumalis(c: vec3f) -> vec3f {
 }
 `;
 
+/**
+ * L'atmosphère 3D (niveau 5A, phrases 42 à 44) : biais des ombres, brouillard linéaire (avant correction gamma),
+ * décodage RGBM des ciels .hciel, reflets environnementaux et ciel physique avec nuages procéduraux.
+ */
+export const ATMOSPHERE = `
+fn biaisOmbreHumalis(normale: vec3f, versLumiere: vec3f, echelle: f32) -> f32 {
+  let nl: f32 = clamp(dot(normale, versLumiere), 0.0, 1.0);
+  return max(0.0007 * echelle, 0.0028 * (1.0 - nl) * echelle);
+}
+
+fn brouillardHumalis(couleur: vec3f, distance: f32, debut: f32, fin: f32, teinte: vec3f) -> vec3f {
+  if (fin <= debut) {
+    return couleur;
+  }
+  let facteur: f32 = clamp((distance - debut) / (fin - debut), 0.0, 1.0);
+  return mix(couleur, teinte, vec3f(facteur, facteur, facteur));
+}
+
+fn finirAtmosphereHumalis(c: vec3f, distance: f32, debut: f32, fin: f32, teinte: vec3f) -> vec3f {
+  let t: vec3f = c / (c + vec3f(1.0, 1.0, 1.0));
+  let b: vec3f = brouillardHumalis(t, distance, debut, fin, teinte);
+  return pow(max(b, vec3f(0.0, 0.0, 0.0)), vec3f(0.4545454, 0.4545454, 0.4545454));
+}
+
+fn decoderRgbmHumalis(echantillon: vec4f) -> vec3f {
+  return echantillon.rgb * (echantillon.a * 16.0);
+}
+
+fn refletEnvironnementHumalis(normale: vec3f, vue: vec3f, base: vec3f, metal: f32, rugosite: f32, env: vec3f) -> vec3f {
+  let nv: f32 = max(dot(normale, vue), 0.0001);
+  let f0: vec3f = mix(vec3f(0.04, 0.04, 0.04), base, vec3f(metal, metal, metal));
+  let invR: f32 = 1.0 - rugosite;
+  let f: vec3f = f0 + (max(vec3f(invR, invR, invR), f0) - f0) * pow(1.0 - nv, 5.0);
+  return env * f * (1.0 - rugosite * 0.6);
+}
+
+fn hachageCielHumalis(coord: vec2f) -> f32 {
+  let valeur: f32 = sin(dot(coord, vec2f(127.1, 311.7))) * 43758.5453;
+  return fract(valeur);
+}
+
+fn bruitCielHumalis(coord: vec2f) -> f32 {
+  let entier: vec2f = floor(coord);
+  let reste: vec2f = fract(coord);
+  let lisse: vec2f = reste * reste * (vec2f(3.0, 3.0) - reste * 2.0);
+  let c00: f32 = hachageCielHumalis(entier);
+  let c10: f32 = hachageCielHumalis(entier + vec2f(1.0, 0.0));
+  let c01: f32 = hachageCielHumalis(entier + vec2f(0.0, 1.0));
+  let c11: f32 = hachageCielHumalis(entier + vec2f(1.0, 1.0));
+  return mix(mix(c00, c10, lisse.x), mix(c01, c11, lisse.x), lisse.y);
+}
+
+fn nuagesHumalis(coord: vec2f) -> f32 {
+  let n1: f32 = bruitCielHumalis(coord);
+  let n2: f32 = bruitCielHumalis(coord * 2.07 + vec2f(11.3, 5.7));
+  let n3: f32 = bruitCielHumalis(coord * 4.21 + vec2f(23.1, 17.9));
+  return n1 * 0.56 + n2 * 0.29 + n3 * 0.15;
+}
+
+fn horizonCielPhysiqueHumalis(soleilHauteur: f32) -> vec3f {
+  let jour: f32 = clamp((soleilHauteur + 0.05) / 0.35, 0.0, 1.0);
+  let soir: f32 = clamp(1.0 - abs(soleilHauteur - 0.04) / 0.26, 0.0, 1.0);
+  let nuit: vec3f = vec3f(0.02, 0.035, 0.075);
+  let midi: vec3f = vec3f(0.76, 0.92, 1.12);
+  let crepuscule: vec3f = vec3f(1.45, 0.58, 0.22);
+  let base: vec3f = mix(nuit, midi, vec3f(jour, jour, jour));
+  return mix(base, crepuscule, vec3f(soir * 0.78, soir * 0.78, soir * 0.78));
+}
+
+fn cielPhysiqueHumalis(dir: vec3f, soleilDir: vec3f, nuages: f32) -> vec3f {
+  let d: vec3f = normalize(dir);
+  let s: vec3f = normalize(soleilDir);
+  let hauteur: f32 = clamp(d.y, 0.0, 1.0);
+  let jour: f32 = clamp((s.y + 0.05) / 0.35, 0.0, 1.0);
+  let soir: f32 = clamp(1.0 - abs(s.y - 0.04) / 0.26, 0.0, 1.0);
+  let zenithNuit: vec3f = vec3f(0.006, 0.012, 0.035);
+  let zenithJour: vec3f = vec3f(0.11, 0.32, 0.82);
+  let zenithSoir: vec3f = vec3f(0.16, 0.19, 0.42);
+  let zenith: vec3f = mix(mix(zenithNuit, zenithJour, vec3f(jour, jour, jour)), zenithSoir, vec3f(soir * 0.65, soir * 0.65, soir * 0.65));
+  let horizon: vec3f = horizonCielPhysiqueHumalis(s.y);
+  let courbe: f32 = pow(1.0 - hauteur, 2.4);
+  let ciel: vec3f = mix(zenith, horizon, vec3f(courbe, courbe, courbe));
+
+  let cosTheta: f32 = max(dot(d, s), 0.0);
+  let halo: f32 = pow(cosTheta, 8.0) * (0.25 + 0.65 * soir) * clamp(s.y * 4.0 + 0.4, 0.0, 1.0);
+  let disque: f32 = pow(cosTheta, 420.0) * 6.0 * clamp(s.y * 8.0 + 0.2, 0.0, 1.0);
+  let teinteSoleil: vec3f = mix(vec3f(1.0, 0.48, 0.16), vec3f(1.0, 0.96, 0.88), vec3f(jour, jour, jour));
+  let avecSoleil: vec3f = ciel + teinteSoleil * (halo + disque);
+
+  let sousHorizon: vec3f = horizon * vec3f(0.28, 0.26, 0.24);
+  let facteurSol: f32 = clamp(-d.y * 6.0, 0.0, 1.0);
+  var resultat: vec3f = mix(avecSoleil, sousHorizon, vec3f(facteurSol, facteurSol, facteurSol));
+
+  if (nuages > 0.001 && d.y > 0.01) {
+    let planUv: vec2f = vec2f(d.x, d.z) / (d.y + 0.18) * 1.15;
+    let densiteBrute: f32 = nuagesHumalis(planUv);
+    let seuil: f32 = 1.0 - clamp(nuages, 0.0, 1.0) * 0.78;
+    let masque: f32 = clamp((densiteBrute - seuil) / max(0.32, 1.0 - seuil), 0.0, 1.0);
+    let fonduHorizon: f32 = clamp(d.y * 4.5, 0.0, 1.0);
+    let poids: f32 = masque * fonduHorizon * clamp(nuages * 1.25, 0.0, 1.0);
+    let eclatNuage: vec3f = mix(horizon * 0.45, teinteSoleil * 1.15 + horizon * 0.35, vec3f(jour * 0.75 + soir * 0.25, jour * 0.75 + soir * 0.25, jour * 0.75 + soir * 0.25));
+    let nuanceNuage: vec3f = eclatNuage * (0.65 + 0.35 * (1.0 - masque));
+    resultat = mix(resultat, nuanceNuage, vec3f(poids, poids, poids));
+  }
+  return resultat;
+}
+`;
+
 /** Le nombre de lumières ponctuelles d'une scène 3d (le soleil et la lumière ambiante en plus). */
 export const LUMIERES_MAX = 8;
+
+/** Les ombres en cascades du soleil : 3 tranches autour de la caméra, 1024 × 1024 chacune. */
+export const CASCADES_OMBRES = 3;
+export const TAILLE_OMBRE = 1024;
+
+/** Les portes GLSL ES 3.00 (WebGL 2, OpenGL ES 3.0) : passe profondeur des ombres. */
+export const GLSL_OMBRE_SOMMETS = `#version 300 es
+layout(location = 0) in vec3 aPosition;
+uniform mat4 uModele;
+uniform mat4 uLumiereVP;
+void main() {
+  gl_Position = uLumiereVP * uModele * vec4(aPosition, 1.0);
+}
+`;
+
+export const GLSL_OMBRE_PIXELS = `#version 300 es
+precision highp float;
+void main() {}
+`;
 
 /** Les portes GLSL ES 3.00 (WebGL 2, OpenGL ES 3.0) : le programme des formes, puis celui du ciel. */
 export const GLSL_SOMMETS = `#version 300 es
@@ -113,6 +242,7 @@ void main() {
 
 export const GLSL_PIXELS = `#version 300 es
 precision highp float;
+precision highp sampler2DArrayShadow;
 in vec3 vPosition;
 in vec3 vNormale;
 in vec2 vUv;
@@ -127,27 +257,68 @@ uniform vec3 uAmbiante;
 uniform int uNombreLumieres;
 uniform vec4 uLumieres[${LUMIERES_MAX}];
 uniform vec3 uCouleursLumieres[${LUMIERES_MAX}];
+uniform int uOmbresActives;
+uniform float uRecoitOmbre;
+uniform mat4 uMatricesOmbres[${CASCADES_OMBRES}];
+uniform vec4 uCoupesOmbres;
+uniform sampler2DArrayShadow uOmbres;
+uniform int uModeEnv;
+uniform vec3 uSoleilCiel;
+uniform float uNuagesCiel;
+uniform samplerCube uReflets;
+uniform vec2 uBrouillard;
+uniform vec3 uBrouillardCouleur;
 out vec4 sortie;
-${traduireNuanceur(ECLAIRAGE, 'glsl')}
+${traduireNuanceur(ECLAIRAGE + ATMOSPHERE, 'glsl')}
+float calculerOmbreGl(vec3 position, vec3 n, vec3 versSoleil, float distVue) {
+  if (uOmbresActives == 0 || uRecoitOmbre < 0.5 || distVue > uCoupesOmbres.z) return 1.0;
+  int tranche = distVue < uCoupesOmbres.x ? 0 : (distVue < uCoupesOmbres.y ? 1 : 2);
+  mat4 matL = tranche == 0 ? uMatricesOmbres[0] : (tranche == 1 ? uMatricesOmbres[1] : uMatricesOmbres[2]);
+  vec4 clip = matL * vec4(position, 1.0);
+  vec3 proj = clip.xyz / max(clip.w, 0.0001) * 0.5 + 0.5;
+  if (proj.x < 0.0 || proj.x > 1.0 || proj.y < 0.0 || proj.y > 1.0 || proj.z < 0.0 || proj.z > 1.0) return 1.0;
+  float biais = biaisOmbreHumalis(n, versSoleil, float(tranche + 1));
+  float pas = 1.0 / float(${TAILLE_OMBRE});
+  float couche = float(tranche);
+  float somme = 0.0;
+  for (int dy = -1; dy <= 1; dy++) {
+    for (int dx = -1; dx <= 1; dx++) {
+      somme += texture(uOmbres, vec4(proj.xy + vec2(float(dx), float(dy)) * pas, couche, proj.z - biais));
+    }
+  }
+  float ombre = somme / 9.0;
+  float fondu = clamp((uCoupesOmbres.z - distVue) / max(uCoupesOmbres.z * 0.12, 1.0), 0.0, 1.0);
+  return mix(1.0, ombre, fondu);
+}
 void main() {
   vec4 t = texture(uTexture, vUv);
   vec3 base = uCouleur.rgb * pow(t.rgb, vec3(2.2));
   vec3 n = normalize(vNormale);
   if (!gl_FrontFacing) n = -n;
-  vec3 v = normalize(uCamera - vPosition);
+  vec3 versCam = uCamera - vPosition;
+  float distCam = length(versCam);
+  vec3 v = versCam / max(distCam, 0.0001);
   vec3 c = uAmbiante * base;
-  c += lumiereHumalis(n, v, -uSoleilDirection, uSoleil, base, uMetal, uRugosite);
+  float facteurOmbre = calculerOmbreGl(vPosition, n, -uSoleilDirection, distCam);
+  c += lumiereHumalis(n, v, -uSoleilDirection, uSoleil, base, uMetal, uRugosite) * facteurOmbre;
   for (int i = 0; i < ${LUMIERES_MAX}; i++) {
     if (i >= uNombreLumieres) break;
     vec3 d = uLumieres[i].xyz - vPosition;
     float distance = max(length(d), 0.0001);
     c += lumiereHumalis(n, v, d / distance, uCouleursLumieres[i] * attenuationHumalis(distance, uLumieres[i].w), base, uMetal, uRugosite);
   }
-  sortie = vec4(finirHumalis(c), 1.0);
+  if (uModeEnv > 0) {
+    vec3 refDir = reflect(-v, n);
+    vec3 env = uModeEnv == 2
+      ? decoderRgbmHumalis(textureLod(uReflets, refDir, clamp(uRugosite, 0.0, 1.0) * 3.0))
+      : cielPhysiqueHumalis(refDir, uSoleilCiel, uNuagesCiel) * 0.45;
+    c += refletEnvironnementHumalis(n, v, base, uMetal, uRugosite, env);
+  }
+  sortie = vec4(finirAtmosphereHumalis(c, distCam, uBrouillard.x, uBrouillard.y, uBrouillardCouleur), 1.0);
 }
 `;
 
-/** Le ciel : un dégradé du zénith à l'horizon, sur tout l'écran, derrière les formes. */
+/** Le ciel : un dégradé (mode 0), un ciel physique (mode 1) ou une carte cube .hciel (mode 2), derrière les formes. */
 export const GLSL_CIEL_SOMMETS = `#version 300 es
 out vec2 vEcran;
 void main() {
@@ -160,11 +331,30 @@ void main() {
 export const GLSL_CIEL_PIXELS = `#version 300 es
 precision highp float;
 in vec2 vEcran;
+uniform int uModeCiel;
 uniform vec3 uHaut;
 uniform vec3 uBas;
+uniform mat4 uInvVueProj;
+uniform vec3 uCameraCiel;
+uniform vec3 uSoleilCiel;
+uniform float uNuages;
+uniform samplerCube uCielCube;
 out vec4 sortie;
+${traduireNuanceur(ECLAIRAGE + ATMOSPHERE, 'glsl')}
 void main() {
-  sortie = vec4(mix(uBas, uHaut, clamp(vEcran.y * 1.2 - 0.1, 0.0, 1.0)), 1.0);
+  if (uModeCiel == 0) {
+    sortie = vec4(mix(uBas, uHaut, clamp(vEcran.y * 1.2 - 0.1, 0.0, 1.0)), 1.0);
+    return;
+  }
+  vec2 ndc = vEcran * 2.0 - 1.0;
+  vec4 loin = uInvVueProj * vec4(ndc, 1.0, 1.0);
+  vec3 dir = normalize(loin.xyz / max(abs(loin.w), 0.0001) * sign(loin.w) - uCameraCiel);
+  if (uModeCiel == 2) {
+    vec3 c = decoderRgbmHumalis(texture(uCielCube, dir));
+    sortie = vec4(finirHumalis(c), 1.0);
+    return;
+  }
+  sortie = vec4(finirHumalis(cielPhysiqueHumalis(dir, uSoleilCiel, uNuages)), 1.0);
 }
 `;
 

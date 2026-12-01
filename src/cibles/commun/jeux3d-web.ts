@@ -10,7 +10,7 @@
 import type { NoeudVue, Valeur } from '../../ri/types.js';
 import type { FormeRI, MateriauRI, SceneRI } from '../../ri/jeux.js';
 import { nomDeLaCopie } from '../../ri/medias.js';
-import { CIEL, GLSL_CIEL_PIXELS, GLSL_CIEL_SOMMETS, GLSL_PIXELS, GLSL_SOMMETS, LUMIERES_MAX } from './nuanceurs.js';
+import { CASCADES_OMBRES, CIEL, GLSL_CIEL_PIXELS, GLSL_CIEL_SOMMETS, GLSL_OMBRE_PIXELS, GLSL_OMBRE_SOMMETS, GLSL_PIXELS, GLSL_SOMMETS, LUMIERES_MAX, TAILLE_OMBRE } from './nuanceurs.js';
 import type { TraduireJs } from './jeux-web.js';
 
 /** Les noms que le module exporte : une variable du programme ne peut pas les cacher. */
@@ -51,6 +51,73 @@ function quaternionDe(rx, ry, rz) {
 function perspective(champ, rapport, pres, loin) {
   const f = 1 / Math.tan((champ * RAD) / 2);
   return [f / rapport, 0, 0, 0, 0, f, 0, 0, 0, 0, (loin + pres) / (pres - loin), -1, 0, 0, (2 * loin * pres) / (pres - loin), 0];
+}
+function ortho(gauche, droite, bas, haut, pres, loin) {
+  return [
+    2 / (droite - gauche), 0, 0, 0,
+    0, 2 / (haut - bas), 0, 0,
+    0, 0, -2 / (loin - pres), 0,
+    -(droite + gauche) / (droite - gauche), -(haut + bas) / (haut - bas), -(loin + pres) / (loin - pres), 1,
+  ];
+}
+const add = (u, v) => [u[0] + v[0], u[1] + v[1], u[2] + v[2]];
+const mulS = (u, s) => [u[0] * s, u[1] * s, u[2] * s];
+const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
+const mix3 = (u, v, t) => [u[0] + (v[0] - u[0]) * t, u[1] + (v[1] - u[1]) * t, u[2] + (v[2] - u[2]) * t];
+/** Direction du soleil, lumière, ambiante et horizon (post-tonemap) selon l'heure (0 à 24). */
+function etatCielPhysique(heure) {
+  const h = ((nombre(heure, 12) % 24) + 24) % 24;
+  const angle = ((h - 6) / 12) * Math.PI;
+  const versSoleil = unite([Math.cos(angle), Math.sin(angle), -0.35]);
+  const dirLumiere = [-versSoleil[0], -versSoleil[1], -versSoleil[2]];
+  const sh = versSoleil[1];
+  const jour = clamp((sh + 0.05) / 0.35, 0, 1);
+  const soir = clamp(1 - Math.abs(sh - 0.04) / 0.26, 0, 1);
+  const couleurSoleil = mix3([1.0, 0.48, 0.16], [1.0, 0.96, 0.88], jour);
+  const forceSoleil = 3.2 * clamp((sh + 0.03) / 0.25, 0, 1);
+  const ambiante = mix3(mix3([0.04, 0.06, 0.12], [0.22, 0.28, 0.38], jour), [0.28, 0.18, 0.18], soir * 0.65);
+  const horBrut = mix3(mix3([0.02, 0.035, 0.075], [0.76, 0.92, 1.12], jour), [1.45, 0.58, 0.22], soir * 0.78);
+  const horizon = horBrut.map((c) => c / (c + 1));
+  return { versSoleil, dirLumiere, couleurSoleil, forceSoleil, ambiante, horizon };
+}
+/** 3 cascades d'ombres autour de la caméra (tranches de 0.1 m jusqu'à la portée demandée). */
+function matricesCascades(camera, rapport, dirSoleil, portee) {
+  const p = Math.max(5, nombre(portee, 60));
+  const coupes = [0.1, p * 0.15, p * 0.45, p];
+  const avant = unite(sous(camera.cible, camera.oeil));
+  let droite = croix(avant, [0, 1, 0]);
+  if (Math.hypot(...droite) < 1e-6) droite = [1, 0, 0];
+  droite = unite(droite);
+  const haut = croix(droite, avant);
+  const tanDemie = Math.tan((camera.champ * RAD) / 2);
+  const matrices = [];
+  for (let k = 0; k < ${CASCADES_OMBRES}; k++) {
+    const n = coupes[k], f = coupes[k + 1];
+    const hn = n * tanDemie, wn = hn * rapport;
+    const hf = f * tanDemie, wf = hf * rapport;
+    const cn = add(camera.oeil, mulS(avant, n));
+    const cf = add(camera.oeil, mulS(avant, f));
+    const coins = [];
+    for (const [c, hh, ww] of [[cn, hn, wn], [cf, hf, wf]]) {
+      for (const sx of [-1, 1]) for (const sy of [-1, 1]) coins.push(add(add(c, mulS(droite, sx * ww)), mulS(haut, sy * hh)));
+    }
+    const centre = coins.reduce((s, q) => add(s, q), [0, 0, 0]).map((v) => v / 8);
+    let rayon = 0;
+    for (const q of coins) rayon = Math.max(rayon, Math.hypot(...sous(q, centre)));
+    rayon = Math.ceil(rayon * 16) / 16;
+    const dist = rayon * 2.5 + 40;
+    const oeilLum = sous(centre, mulS(dirSoleil, dist));
+    const vueLum = regarder(oeilLum, centre);
+    const proj = ortho(-rayon, rayon, -rayon, rayon, 0.5, dist + rayon * 2 + 40);
+    // Stabilisation par texel : évite le scintillement des ombres quand la caméra bouge.
+    const mat = multiplier(proj, vueLum);
+    const pas = (2 * rayon) / ${TAILLE_OMBRE};
+    const ox = (mat[12] * rayon) / pas, oy = (mat[13] * rayon) / pas;
+    const dx = ((Math.round(ox) - ox) * pas) / rayon, dy = ((Math.round(oy) - oy) * pas) / rayon;
+    mat[12] += dx; mat[13] += dy;
+    matrices.push(mat);
+  }
+  return { matrices, coupes: [coupes[1], coupes[2], coupes[3], 0] };
 }
 const sous = (a, b) => [a[0] - b[0], a[1] - b[1], a[2] - b[2]];
 const croix = (a, b) => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
@@ -148,6 +215,40 @@ function lireHmod(octets, adresse) {
   };
 }
 const modeles = new Map();
+/** Un ciel panoramique converti (.hciel, src/ri/ciels.ts) : fond cube + reflets préfiltrés + horizon + ambiante. */
+function lireHciel(octets, adresse) {
+  const vue = new DataView(octets);
+  if (vue.getUint32(0, false) !== 0x48434945) throw new Error('« ' + adresse + ' » n’est pas un ciel converti par Humalis.');
+  const longueur = vue.getUint32(8, true);
+  const json = JSON.parse(new TextDecoder().decode(new Uint8Array(octets, 12, longueur)));
+  const debut = 12 + longueur;
+  const tranche = ([o, n]) => new Uint8Array(octets, debut + o, n);
+  return {
+    tailleFond: json.tailleFond,
+    fond: tranche(json.fond),
+    tailleReflets: json.tailleReflets,
+    reflets: json.reflets.map(tranche),
+    horizon: json.horizon,
+    ambiante: json.ambiante,
+  };
+}
+const cielsCaches = new Map();
+function cielDe(adresse, redessiner) {
+  let c = cielsCaches.get(adresse);
+  if (!c) {
+    c = { pret: false, attente: [] };
+    cielsCaches.set(adresse, c);
+    fetch(adresse).then((r) => {
+      if (!r.ok) throw new Error('le ciel « ' + adresse + ' » est introuvable.');
+      return r.arrayBuffer();
+    }).then((octets) => {
+      Object.assign(c, lireHciel(octets, adresse), { pret: true });
+      for (const r of c.attente.splice(0)) r();
+    }).catch((erreur) => signalerErreur(erreur));
+  }
+  if (!c.pret && redessiner && !c.attente.includes(redessiner)) c.attente.push(redessiner);
+  return c.pret ? c : undefined;
+}
 /** Le modèle à cette adresse : lu une fois ; undefined tant qu'il arrive. */
 function modeleDe(adresse, redessiner) {
   let m = modeles.get(adresse);
@@ -299,10 +400,64 @@ function moteur3d(toile, redessiner) {
   if (!gl) throw new Error('ce navigateur ne sait pas dessiner en 3d (WebGL 2) : la scène reste vide.');
   const formes = programme(gl, ${chaine('§SOMMETS§')}, ${chaine('§PIXELS§')});
   const ciel = programme(gl, ${chaine('§CIEL_SOMMETS§')}, ${chaine('§CIEL_PIXELS§')});
+  const ombre = programme(gl, ${chaine('§OMBRE_SOMMETS§')}, ${chaine('§OMBRE_PIXELS§')});
   const geometries = { cube: tamponDe(gl, geometrieCube()), sphere: tamponDe(gl, geometrieSphere()), plan: tamponDe(gl, geometriePlan()) };
   const blanc = gl.createTexture();
   gl.bindTexture(gl.TEXTURE_2D, blanc);
   gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, 1, 1, 0, gl.RGBA, gl.UNSIGNED_BYTE, new Uint8Array([255, 255, 255, 255]));
+  // Textures par défaut pour les unités 1 (ombres) et 2 (reflets cube) : coût nul sans ombres ni ciel panoramique.
+  const ombreVide = gl.createTexture();
+  gl.bindTexture(gl.TEXTURE_2D_ARRAY, ombreVide);
+  gl.texStorage3D(gl.TEXTURE_2D_ARRAY, 1, gl.DEPTH_COMPONENT24, 1, 1, ${CASCADES_OMBRES});
+  gl.texParameteri(gl.TEXTURE_2D_ARRAY, gl.TEXTURE_COMPARE_MODE, gl.COMPARE_REF_TO_TEXTURE);
+  gl.texParameteri(gl.TEXTURE_2D_ARRAY, gl.TEXTURE_COMPARE_FUNC, gl.LEQUAL);
+  gl.texParameteri(gl.TEXTURE_2D_ARRAY, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
+  gl.texParameteri(gl.TEXTURE_2D_ARRAY, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
+  const cubeVide = gl.createTexture();
+  gl.bindTexture(gl.TEXTURE_CUBE_MAP, cubeVide);
+  for (let f = 0; f < 6; f++) gl.texImage2D(gl.TEXTURE_CUBE_MAP_POSITIVE_X + f, 0, gl.RGBA, 1, 1, 0, gl.RGBA, gl.UNSIGNED_BYTE, new Uint8Array([0, 0, 0, 0]));
+  gl.texParameteri(gl.TEXTURE_CUBE_MAP, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
+  gl.texParameteri(gl.TEXTURE_CUBE_MAP, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
+  let ombres = null;
+  const preparerOmbres = () => {
+    if (ombres) return ombres;
+    const fbo = gl.createFramebuffer();
+    const tex = gl.createTexture();
+    gl.bindTexture(gl.TEXTURE_2D_ARRAY, tex);
+    gl.texStorage3D(gl.TEXTURE_2D_ARRAY, 1, gl.DEPTH_COMPONENT24, ${TAILLE_OMBRE}, ${TAILLE_OMBRE}, ${CASCADES_OMBRES});
+    gl.texParameteri(gl.TEXTURE_2D_ARRAY, gl.TEXTURE_COMPARE_MODE, gl.COMPARE_REF_TO_TEXTURE);
+    gl.texParameteri(gl.TEXTURE_2D_ARRAY, gl.TEXTURE_COMPARE_FUNC, gl.LEQUAL);
+    gl.texParameteri(gl.TEXTURE_2D_ARRAY, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
+    gl.texParameteri(gl.TEXTURE_2D_ARRAY, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
+    gl.texParameteri(gl.TEXTURE_2D_ARRAY, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
+    gl.texParameteri(gl.TEXTURE_2D_ARRAY, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+    ombres = { fbo, tex };
+    return ombres;
+  };
+  const cubesCiel = new Map();
+  const chargerCubeCiel = (adresse, donnees) => {
+    let entry = cubesCiel.get(adresse);
+    if (entry) return entry;
+    const creerCube = (niveaux, tailleBase) => {
+      const tex = gl.createTexture();
+      gl.bindTexture(gl.TEXTURE_CUBE_MAP, tex);
+      niveaux.forEach((buf, mip) => {
+        const t = Math.max(1, tailleBase >> mip);
+        const pas = t * t * 4;
+        for (let f = 0; f < 6; f++) gl.texImage2D(gl.TEXTURE_CUBE_MAP_POSITIVE_X + f, mip, gl.RGBA, t, t, 0, gl.RGBA, gl.UNSIGNED_BYTE, buf.subarray(f * pas, (f + 1) * pas));
+      });
+      gl.texParameteri(gl.TEXTURE_CUBE_MAP, gl.TEXTURE_BASE_LEVEL, 0);
+      gl.texParameteri(gl.TEXTURE_CUBE_MAP, gl.TEXTURE_MAX_LEVEL, niveaux.length - 1);
+      gl.texParameteri(gl.TEXTURE_CUBE_MAP, gl.TEXTURE_MIN_FILTER, niveaux.length > 1 ? gl.LINEAR_MIPMAP_LINEAR : gl.LINEAR);
+      gl.texParameteri(gl.TEXTURE_CUBE_MAP, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
+      gl.texParameteri(gl.TEXTURE_CUBE_MAP, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
+      gl.texParameteri(gl.TEXTURE_CUBE_MAP, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+      return tex;
+    };
+    entry = { fond: creerCube([donnees.fond], donnees.tailleFond), reflets: creerCube(donnees.reflets, donnees.tailleReflets), horizon: donnees.horizon, ambiante: donnees.ambiante };
+    cubesCiel.set(adresse, entry);
+    return entry;
+  };
   const textures = new Map();
   /** Une texture lue d'une adresse ou d'un Blob : le blanc tant qu'elle arrive. */
   const texture = (cle, source) => {
@@ -326,7 +481,7 @@ function moteur3d(toile, redessiner) {
     return t.tex ?? blanc;
   };
   const tampons = new Map();
-  return { gl, formes, ciel, geometries, blanc, texture, tampons };
+  return { gl, formes, ciel, ombre, geometries, blanc, ombreVide, cubeVide, preparerOmbres, chargerCubeCiel, texture, tampons };
 }
 
 // ─── La caméra, les lumières, et ce que la scène dessine ───
@@ -385,44 +540,167 @@ function dessiner(m, etat, options, liste, toile) {
   const ratio = window.devicePixelRatio || 1;
   const largeur = Math.max(1, Math.round(toile.clientWidth * ratio)), hauteur = Math.max(1, Math.round((largeur * options.hauteur) / options.largeur));
   if (toile.width !== largeur || toile.height !== hauteur) { toile.width = largeur; toile.height = hauteur; }
+  const camera = (etat.camera = cameraDe(etat, liste));
+  const vue = regarder(camera.oeil, camera.cible);
+  const projection = perspective(camera.champ, options.largeur / options.hauteur, 0.1, 1000);
+  etat.vueProjection = multiplier(projection, vue);
+  const invVueProj = inverser(etat.vueProjection);
+
+  // L'atmosphère (niveau 5A) : ciel physique ou panoramique, lumières, ombres en cascades, brouillard.
+  const cielForme = liste.find((f) => f.g === 'ciel');
+  const brouillard = liste.find((f) => f.g === 'brouillard');
+  const soleil = liste.find((f) => f.g === 'soleil');
+  const lumieres = liste.filter((f) => f.g === 'lum').slice(0, ${LUMIERES_MAX});
+  const ambiante = liste.find((f) => f.g === 'amb');
+
+  const cielPhysique = cielForme && cielForme.he !== undefined ? etatCielPhysique(cielForme.he) : null;
+  const donneesPano = cielForme && cielForme.ci ? cielDe(cielForme.ci, options.redessiner) : undefined;
+  const pano = donneesPano ? m.chargerCubeCiel(cielForme.ci, donneesPano) : null;
+
+  const dirSoleil = soleil
+    ? unite([nombre(soleil.dx), nombre(soleil.dy, -1), nombre(soleil.dz)])
+    : cielPhysique
+      ? cielPhysique.dirLumiere
+      : unite([1, -1, -0.5]);
+  const forceSoleil = soleil
+    ? Math.max(0, nombre(soleil.i, 3))
+    : cielPhysique
+      ? cielPhysique.forceSoleil
+      : lumieres.length
+        ? 0
+        : 3;
+  const couleurSoleil = soleil ? lineaire(soleil.c, [1, 1, 1]) : cielPhysique ? cielPhysique.couleurSoleil : [1, 1, 1];
+  const couleurAmbiante = ambiante
+    ? lineaire(ambiante.c, [1, 1, 1]).map((v) => v * Math.max(0, Math.min(1, nombre(ambiante.i, 0.2))))
+    : cielPhysique
+      ? cielPhysique.ambiante
+      : pano
+        ? pano.ambiante
+        : [0.15, 0.15, 0.15];
+
+  const temps = etat.pas / 60;
+  // Passe profondeur des ombres (3 cascades) : exécutée uniquement si le soleil demande « ombres ».
+  let cascades = null;
+  if (soleil?.om) {
+    const omb = m.preparerOmbres();
+    cascades = matricesCascades(camera, options.largeur / options.hauteur, dirSoleil, soleil.po);
+    gl.bindFramebuffer(gl.FRAMEBUFFER, omb.fbo);
+    gl.viewport(0, 0, ${TAILLE_OMBRE}, ${TAILLE_OMBRE});
+    gl.colorMask(false, false, false, false);
+    gl.enable(gl.DEPTH_TEST);
+    gl.disable(gl.CULL_FACE);
+    gl.enable(gl.POLYGON_OFFSET_FILL);
+    gl.polygonOffset(2.0, 4.0);
+    gl.useProgram(m.ombre.p);
+    const uo = m.ombre.u;
+    for (let k = 0; k < ${CASCADES_OMBRES}; k++) {
+      gl.framebufferTextureLayer(gl.FRAMEBUFFER, gl.DEPTH_ATTACHMENT, omb.tex, 0, k);
+      gl.clear(gl.DEPTH_BUFFER_BIT);
+      gl.uniformMatrix4fv(uo.uLumiereVP, false, cascades.matrices[k]);
+      for (const f of liste) {
+        if (f.so) continue;
+        const position = [nombre(f.x), nombre(f.y), nombre(f.z)];
+        const rotation = (f.ph === 'mobile' && etat.monde?.orientation(f)) || quaternionDe(nombre(f.rx), nombre(f.ry), nombre(f.rz));
+        const e = nombre(f.e, 1);
+        if (f.g === 'cube' || f.g === 'sphere' || f.g === 'plan') {
+          const taille = f.g === 'sphere' ? [2 * nombre(f.r, 1), 2 * nombre(f.r, 1), 2 * nombre(f.r, 1)] : [nombre(f.l, 1), f.g === 'plan' ? 1 : nombre(f.h, 1), nombre(f.p, 1)];
+          gl.uniformMatrix4fv(uo.uModele, false, depuisTRS(position, rotation, taille.map((t) => t * e)));
+          const g = m.geometries[f.g];
+          gl.bindVertexArray(g.vao);
+          gl.drawElements(gl.TRIANGLES, g.n, gl.UNSIGNED_INT, 0);
+        } else if ((f.g === 'mod' || f.g === 'veh') && f.m) {
+          const modele = modeleDe(f.m, options.redessiner);
+          if (!modele) continue;
+          const racine = depuisTRS(position, rotation, [e, e, e]);
+          const mondes = posesDe(modele, f.a === undefined ? undefined : String(f.a), temps);
+          modele.noeuds.forEach((noeud, i) => {
+            if (noeud.maillage === undefined) return;
+            modele.primitives[noeud.maillage].forEach((p, kk) => {
+              const cle = f.m + '#' + noeud.maillage + '#' + kk + (noeud.peau !== undefined ? '#' + i : '');
+              let t = m.tampons.get(cle);
+              if (!t) { t = tamponDe(gl, { p: p.P, n: p.N, u: p.U, i: p.I }, noeud.peau !== undefined); m.tampons.set(cle, t); }
+              if (noeud.peau !== undefined && p.J) {
+                const s = peau(modele, p, noeud.peau, mondes);
+                gl.bindBuffer(gl.ARRAY_BUFFER, t.bP); gl.bufferSubData(gl.ARRAY_BUFFER, 0, s.P);
+                gl.bindBuffer(gl.ARRAY_BUFFER, t.bN); gl.bufferSubData(gl.ARRAY_BUFFER, 0, s.N);
+                gl.uniformMatrix4fv(uo.uModele, false, racine);
+              } else gl.uniformMatrix4fv(uo.uModele, false, multiplier(racine, mondes[i]));
+              gl.bindVertexArray(t.vao);
+              gl.drawElements(gl.TRIANGLES, t.n, gl.UNSIGNED_INT, 0);
+            });
+          });
+        }
+      }
+    }
+    gl.bindVertexArray(null);
+    gl.disable(gl.POLYGON_OFFSET_FILL);
+    gl.colorMask(true, true, true, true);
+    gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+  }
+
   gl.viewport(0, 0, largeur, hauteur);
   const fond = options.fond ? lineaire(options.fond(), [0, 0, 0]).map((v) => Math.pow(v, 1 / 2.2)) : null;
-  gl.clearColor(fond ? fond[0] : 0, fond ? fond[1] : 0, fond ? fond[2] : 0, fond || options.ciel ? 1 : 0);
+  gl.clearColor(fond ? fond[0] : 0, fond ? fond[1] : 0, fond ? fond[2] : 0, fond || options.ciel || cielForme ? 1 : 0);
   gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
-  if (options.ciel) {
+  if (pano || cielPhysique || options.ciel) {
     gl.disable(gl.DEPTH_TEST);
     gl.useProgram(m.ciel.p);
-    gl.uniform3fv(m.ciel.u.uHaut, ${JSON.stringify(CIEL.haut)});
-    gl.uniform3fv(m.ciel.u.uBas, ${JSON.stringify(CIEL.bas)});
+    const uc = m.ciel.u;
+    const modeCiel = pano ? 2 : cielPhysique ? 1 : 0;
+    gl.uniform1i(uc.uModeCiel, modeCiel);
+    gl.uniform3fv(uc.uHaut, ${JSON.stringify(CIEL.haut)});
+    gl.uniform3fv(uc.uBas, ${JSON.stringify(CIEL.bas)});
+    gl.uniformMatrix4fv(uc.uInvVueProj, false, invVueProj);
+    gl.uniform3fv(uc.uCameraCiel, camera.oeil);
+    gl.uniform3fv(uc.uSoleilCiel, cielPhysique ? cielPhysique.versSoleil : [-dirSoleil[0], -dirSoleil[1], -dirSoleil[2]]);
+    gl.uniform1f(uc.uNuages, cielForme ? clamp(nombre(cielForme.nu, 0), 0, 1) : 0);
+    gl.activeTexture(gl.TEXTURE2);
+    gl.bindTexture(gl.TEXTURE_CUBE_MAP, pano ? pano.fond : m.cubeVide);
+    gl.uniform1i(uc.uCielCube, 2);
     gl.bindVertexArray(null);
     gl.drawArrays(gl.TRIANGLES, 0, 3);
   }
   // Les deux faces sont dessinées (la normale se retourne derrière) : un modèle mal orienté reste entier.
   gl.enable(gl.DEPTH_TEST);
   gl.disable(gl.CULL_FACE);
-  const camera = (etat.camera = cameraDe(etat, liste));
-  const vue = regarder(camera.oeil, camera.cible);
-  const projection = perspective(camera.champ, options.largeur / options.hauteur, 0.1, 1000);
-  etat.vueProjection = multiplier(projection, vue);
   const u = m.formes.u;
   gl.useProgram(m.formes.p);
   gl.uniformMatrix4fv(u.uVueProjection, false, etat.vueProjection);
   gl.uniform3fv(u.uCamera, camera.oeil);
-  // Les lumières : sans soleil ni lumière écrits, un soleil par défaut, pour que la scène ne soit pas noire.
-  const soleil = liste.find((f) => f.g === 'soleil');
-  const lumieres = liste.filter((f) => f.g === 'lum').slice(0, ${LUMIERES_MAX});
-  const ambiante = liste.find((f) => f.g === 'amb');
-  const dirSoleil = soleil ? unite([nombre(soleil.dx), nombre(soleil.dy, -1), nombre(soleil.dz)]) : unite([1, -1, -0.5]);
-  const forceSoleil = soleil ? Math.max(0, nombre(soleil.i, 3)) : lumieres.length ? 0 : 3;
-  const couleurSoleil = soleil ? lineaire(soleil.c, [1, 1, 1]) : [1, 1, 1];
   gl.uniform3fv(u.uSoleilDirection, dirSoleil);
   gl.uniform3fv(u.uSoleil, couleurSoleil.map((v) => v * forceSoleil));
-  const fa = ambiante ? Math.max(0, Math.min(1, nombre(ambiante.i, 0.2))) : 0.15;
-  gl.uniform3fv(u.uAmbiante, lineaire(ambiante?.c, [1, 1, 1]).map((v) => v * fa));
+  gl.uniform3fv(u.uAmbiante, couleurAmbiante);
   gl.uniform1i(u.uNombreLumieres, lumieres.length);
   if (lumieres.length) {
     gl.uniform4fv(u.uLumieres, lumieres.flatMap((l) => [nombre(l.x), nombre(l.y), nombre(l.z), Math.max(0.01, nombre(l.p, 10))]));
     gl.uniform3fv(u.uCouleursLumieres, lumieres.flatMap((l) => lineaire(l.c, [1, 1, 1]).map((v) => v * Math.max(0, nombre(l.i, 10)))));
+  }
+  // Ombres en cascades (unité 1).
+  gl.activeTexture(gl.TEXTURE1);
+  gl.bindTexture(gl.TEXTURE_2D_ARRAY, cascades ? m.preparerOmbres().tex : m.ombreVide);
+  gl.uniform1i(u.uOmbres, 1);
+  gl.uniform1i(u.uOmbresActives, cascades ? 1 : 0);
+  if (cascades) {
+    gl.uniformMatrix4fv(u.uMatricesOmbres, false, new Float32Array(cascades.matrices.flat()));
+    gl.uniform4fv(u.uCoupesOmbres, cascades.coupes);
+  } else {
+    gl.uniform4fv(u.uCoupesOmbres, [0, 0, 0, 0]);
+  }
+  // Reflets environnementaux (unité 2).
+  gl.activeTexture(gl.TEXTURE2);
+  gl.bindTexture(gl.TEXTURE_CUBE_MAP, pano ? pano.reflets : m.cubeVide);
+  gl.uniform1i(u.uReflets, 2);
+  gl.uniform1i(u.uModeEnv, pano ? 2 : cielPhysique ? 1 : 0);
+  gl.uniform3fv(u.uSoleilCiel, cielPhysique ? cielPhysique.versSoleil : [-dirSoleil[0], -dirSoleil[1], -dirSoleil[2]]);
+  gl.uniform1f(u.uNuagesCiel, cielForme ? clamp(nombre(cielForme.nu, 0), 0, 1) : 0);
+  // Brouillard : sans couleur écrite, prend l'horizon du ciel.
+  const horizonDefaut = pano ? pano.horizon : cielPhysique ? cielPhysique.horizon : options.ciel ? ${JSON.stringify(CIEL.bas)}.map((v) => Math.pow(v, 2.2)) : [0.7, 0.78, 0.85];
+  if (brouillard) {
+    gl.uniform2f(u.uBrouillard, Math.max(0, nombre(brouillard.db, 40)), Math.max(0, nombre(brouillard.fn, 220)));
+    gl.uniform3fv(u.uBrouillardCouleur, brouillard.c ? lineaire(brouillard.c, horizonDefaut) : horizonDefaut);
+  } else {
+    gl.uniform2f(u.uBrouillard, 0, 0);
+    gl.uniform3fv(u.uBrouillardCouleur, horizonDefaut);
   }
   gl.activeTexture(gl.TEXTURE0);
   gl.uniform1i(u.uTexture, 0);
@@ -436,12 +714,12 @@ function dessiner(m, etat, options, liste, toile) {
     gl.uniformMatrix4fv(u.uModele, false, modele);
     gl.uniformMatrix3fv(u.uNormales, false, normalesDe(modele));
   };
-  const temps = etat.pas / 60;
   for (const f of liste) {
     const position = [nombre(f.x), nombre(f.y), nombre(f.z)];
     // Un corps qui bouge (niveau 4) se dessine tourné comme lui.
     const rotation = (f.ph === 'mobile' && etat.monde?.orientation(f)) || quaternionDe(nombre(f.rx), nombre(f.ry), nombre(f.rz));
     const e = nombre(f.e, 1);
+    gl.uniform1f(u.uRecoitOmbre, f.so ? 0 : 1);
     if (f.g === 'cube' || f.g === 'sphere' || f.g === 'plan') {
       const taille = f.g === 'sphere' ? [2 * nombre(f.r, 1), 2 * nombre(f.r, 1), 2 * nombre(f.r, 1)] : [nombre(f.l, 1), f.g === 'plan' ? 1 : nombre(f.h, 1), nombre(f.p, 1)];
       placer(depuisTRS(position, rotation, taille.map((t) => t * e)));
@@ -625,19 +903,22 @@ export function scene3dHumalis(toile, options) {
   .replace(JSON.stringify('§SOMMETS§'), JSON.stringify(GLSL_SOMMETS))
   .replace(JSON.stringify('§PIXELS§'), JSON.stringify(GLSL_PIXELS))
   .replace(JSON.stringify('§CIEL_SOMMETS§'), JSON.stringify(GLSL_CIEL_SOMMETS))
-  .replace(JSON.stringify('§CIEL_PIXELS§'), JSON.stringify(GLSL_CIEL_PIXELS));
+  .replace(JSON.stringify('§CIEL_PIXELS§'), JSON.stringify(GLSL_CIEL_PIXELS))
+  .replace(JSON.stringify('§OMBRE_SOMMETS§'), JSON.stringify(GLSL_OMBRE_SOMMETS))
+  .replace(JSON.stringify('§OMBRE_PIXELS§'), JSON.stringify(GLSL_OMBRE_PIXELS));
 
 // ─── Les formes 3d en JavaScript ───
 
-const GENRES_3D_JS: Partial<Record<FormeRI['genre'], string>> = { vue: 'vue', poursuite: 'suit', modele: 'mod', cube: 'cube', sphere: 'sphere', plan: 'plan', soleil: 'soleil', lumiere: 'lum', ambiante: 'amb', natif: 'natif', vehicule: 'veh', personnage: 'perso' };
+const GENRES_3D_JS: Partial<Record<FormeRI['genre'], string>> = { vue: 'vue', poursuite: 'suit', modele: 'mod', cube: 'cube', sphere: 'sphere', plan: 'plan', soleil: 'soleil', lumiere: 'lum', ambiante: 'amb', natif: 'natif', vehicule: 'veh', personnage: 'perso', ciel: 'ciel', brouillard: 'brouillard' };
 
 /** Une forme 3d en objet court : { g, x, y, z, … } (voir `dessiner` dans JEUX3D_JS). */
 export function forme3dJs(f: FormeRI, t: TraduireJs, racine: '/' | '' = '/'): string {
   const x = (v: Valeur | undefined) => (v ? t.x(v) : undefined);
+  const sansPlace = f.genre === 'soleil' || f.genre === 'ambiante' || f.genre === 'poursuite' || f.genre === 'ciel' || f.genre === 'brouillard';
   const champs: [string, string | undefined][] = [
     ['g', chaine(GENRES_3D_JS[f.genre] ?? f.genre)],
-    ['x', f.genre === 'soleil' || f.genre === 'ambiante' || f.genre === 'poursuite' ? undefined : x(f.x)],
-    ['y', f.genre === 'soleil' || f.genre === 'ambiante' || f.genre === 'poursuite' ? undefined : x(f.y)],
+    ['x', sansPlace ? undefined : x(f.x)],
+    ['y', sansPlace ? undefined : x(f.y)],
     ['z', x(f.z)],
     ['l', x(f.largeur)],
     ['h', x(f.hauteur)],
@@ -671,6 +952,15 @@ export function forme3dJs(f: FormeRI, t: TraduireJs, racine: '/' | '' = '/'): st
     ['nr', f.roues ? String(f.roues.nombre) : undefined],
     ['rr', f.roues ? t.x(f.roues.rayon) : undefined],
     ['st', f.sansTraverser ? 'true' : undefined],
+    // Niveau 5A : l'atmosphère (ombres du soleil, sans ombre, ciel, brouillard).
+    ['om', f.ombres ? 'true' : undefined],
+    ['po', x(f.porteeOmbres)],
+    ['so', f.sansOmbre ? 'true' : undefined],
+    ['he', x(f.heure)],
+    ['nu', x(f.nuages)],
+    ['ci', f.genre === 'ciel' && f.fichier !== undefined ? chaine(`${racine}ciels/${nomDeLaCopie(f.fichier)}.hciel`) : undefined],
+    ['db', x(f.debut)],
+    ['fn', x(f.fin)],
   ];
   return `{ ${champs.filter(([, v]) => v !== undefined).map(([k, v]) => `${k}: ${v}`).join(', ')} }`;
 }
