@@ -1,3 +1,5 @@
+import { utilisePersistance } from '../../ri/actions.js';
+import { PERSISTANCE_KT } from './persistance.js';
 /**
  * La cible Android : un programme Humalis devient un projet Android natif,
  * en Kotlin et Jetpack Compose, construit par Gradle. Comme la cible Apple
@@ -1020,6 +1022,7 @@ export function genererProjetAndroid(complete: Application, options: OptionsAndr
   }
   ecrireCode('Theme.kt', themeKotlin(paquet, application.theme, policesCopiees));
   ecrireCode('Valeurs.kt', kotlin(paquet, VALEURS_KT));
+  if (utilisePersistance(application)) ecrireCode('Parties.kt', kotlin(paquet, PERSISTANCE_KT));
   // Les tâches et les canaux (niveau 5) : seulement quand le programme en lance.
   if (utiliseTaches(application)) ecrireCode('Taches.kt', kotlin(paquet, TACHES_KT));
   ecrireCode('Formats.kt', kotlin(paquet, FORMATS_KT));

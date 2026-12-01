@@ -1354,6 +1354,10 @@ export const CODES_DES_GABARITS: readonly (readonly [string, string])[] = [
   ["«…» n’est pas un message reçu par un nœud : «…» compte le temps depuis le dernier message reçu (recevoir odometrie (Twist) sur \"…\" :).", "HUM-1372"],
   ["des octets s'écrivent [0x0, 0x0D] : des nombres de 0 à 0 ; ici, un texte.", "HUM-1374"],
   ["un octet va de 0 à 0 (0xFF) : 0 n'en est pas un.", "HUM-1375"],
+  ["il manque «…» dans cette phrase de sauvegarde ou de succès.", "HUM-1376"],
+  ["«…» attend une fiche composée de nombres, textes, booléens, listes ou fiches.", "HUM-1377"],
+  ["«…» attend une version entière positive (avec version 0).", "HUM-1378"],
+  ["«…» demande une variable qui contient une fiche.", "HUM-1379"],
 ];
 
 export const CODES_DES_MOTIFS: readonly (readonly [string, string])[] = [
@@ -1636,6 +1640,7 @@ export const CODES_DES_MOTIFS: readonly (readonly [string, string])[] = [
   ["le type du message s'écrit entre parenthèses", "HUM-1349"],
   ["un nœud déclare ses paramètres, ses messages", "HUM-1358"],
   ["le nom d'un nœud ROS 2 s'écrit en minuscules", "HUM-1364"],
+  ["dans cette phrase de sauvegarde ou de succès", "HUM-1376"],
   ["ce niveau ne correspond à aucun bloc ouvert", "HUM-0027"],
   ["« dire » ne s'utilise que dans un événement", "HUM-0077"],
   ["n’est pas un champ des éléments de la liste", "HUM-0361"],
@@ -1656,6 +1661,7 @@ export const CODES_DES_MOTIFS: readonly (readonly [string, string])[] = [
   ["un décalage va « a gauche » ou « a droite »", "HUM-1272"],
   ["le sujet d'un abonnement est un texte écrit", "HUM-1337"],
   ["il manque la parenthèse fermante : recevoir", "HUM-1351"],
+  ["demande une variable qui contient une fiche", "HUM-1379"],
   ["demande le nom de la page entre guillemets", "HUM-0195"],
   ["ne s'écrivent que dans une adresse externe", "HUM-0244"],
   ["« etiquettes » sert à une liste de nombres", "HUM-0362"],
@@ -1897,6 +1903,7 @@ export const CODES_DES_MOTIFS: readonly (readonly [string, string])[] = [
   ["du bus « capteurs » s'écrit en hertz", "HUM-1311"],
   ["le Wi-Fi « se coupe » ou « revient »", "HUM-1322"],
   ["un bloc « bluetooth » a des services", "HUM-1325"],
+  ["attend une fiche composée de nombres", "HUM-1377"],
   ["est un petit mot ignoré par Humalis", "HUM-0059"],
   ["a déjà son événement « est soumis »", "HUM-0091"],
   ["n'est pas un paramètre du composant", "HUM-0143"],
@@ -1951,6 +1958,7 @@ export const CODES_DES_MOTIFS: readonly (readonly [string, string])[] = [
   ["« echanger » se fait sur un bus spi", "HUM-1307"],
   ["le nom du réseau Wi-Fi est un texte", "HUM-1331"],
   ["la carte se réveille par une entrée", "HUM-1345"],
+  ["attend une version entière positive", "HUM-1378"],
   ["ne s'utilise que dans un événement", "HUM-0077"],
   ["ne s'utilise que dans un événement", "HUM-0077"],
   ["ne s'utilise que dans un événement", "HUM-0077"],

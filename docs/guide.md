@@ -1699,6 +1699,37 @@ page "garage" :
 
 ---
 
+### Les jeux : les parties et les succès locaux
+
+Sauvegarde une fiche entière dans un emplacement nommé. Ses champs peuvent contenir des nombres, des textes, des booléens, des listes et d’autres fiches. Le jeu garde la date de l’écriture en UTC et le numéro de format. La version vaut 1 par défaut. Choisis un nouveau numéro quand tu changes le format, et lis-le avant de reprendre une ancienne partie.
+
+```humalis
+programme :
+    variable etat = fiche avec score 12 et objets ["carte", "boussole"]
+    sauvegarder etat dans la partie "départ" avec version 2
+
+    si la partie "départ" existe :
+        afficher version de la partie "départ"
+    essayer :
+        charger la partie "départ" dans etat
+    si erreur :
+        afficher raison
+
+    pour chaque emplacement dans parties sauvegardees :
+        afficher "{emplacement.nom} : {emplacement.date}, version {emplacement.version}"
+    supprimer la partie "départ"
+
+    succes "balise" titre "Balise" avec description "Trouver le passage"
+    debloquer le succes "balise"
+    si le succes "balise" est debloque :
+        pour chaque obtenu dans succes debloques :
+            afficher obtenu.titre
+```
+
+Si la partie manque ou que sa somme de contrôle est fausse, `charger` laisse la variable intacte. `essayer` permet d’afficher le message ou de continuer. Le test d’existence et la liste ne retiennent que les sauvegardes lisibles. Chaque succès débloqué apparaît avec son `nom`, son `titre` et sa `description`. Les succès restent disponibles après fermeture du jeu.
+
+Ces phrases s’emploient dans un programme, une page ou une scène. Dans une page ou une scène, place une sauvegarde dans l’événement qui doit la déclencher, par exemple un clic sur « Sauvegarder ». Une action de sauvegarde écrite directement dans la vue s’exécute à l’ouverture. Les données restent sur l’appareil, sans compte. Le web et le bureau utilisent `localStorage`. Sur Apple, Android et Windows, un dossier `sauvegardes` se trouve respectivement dans Application Support, les fichiers de l’application et LocalApplicationData. Les programmes Node et C natif utilisent un dossier `sauvegardes` à côté du programme.
+
 ## 9. Les variables et les calculs
 
 ### Les variables

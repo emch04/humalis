@@ -127,6 +127,9 @@ export class EcrivainActions {
     // La ligne Humalis de l'action : #sourceLocation dans le projet écrit (voir lignes-humalis.ts).
     e.repere(a.ligne);
     switch (a.type) {
+      case 'persistance':
+        e.ligne(this.x(a.valeur).code);
+        return;
       case 'affectation':
         return this.affectation(e, a);
       case 'locale': {

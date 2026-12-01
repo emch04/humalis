@@ -990,6 +990,7 @@ export interface SousPage {
 export type Instruction =
   | Production
   | OptionProgramme
+  | import('./persistance.js').ActionPersistance
   | ExecutionMethode
   | CodeDocumentation
   | TableauDocumentation
@@ -2293,6 +2294,7 @@ export type OperationGeneralisteNom =
   | 'enDecimal' | 'additionDecimale' | 'soustractionDecimale' | 'produitDecimal' | 'divisionDecimale' | 'comparerDecimaux'
   | 'trierDecimaux' | 'agregatDecimal' | 'comparerOctets'
   | 'formaterDecimal' | 'decimalDuServeur' | 'octetsDuServeur' | 'octetsDe' | 'texteDesOctets' | 'compterOctets' | 'elementOctets'
+  | import('./persistance.js').OperationPersistance
   | 'decouper' | 'joindre' | 'caracteres' | 'place' | 'sansEspaces' | 'enNombre'
   | 'lireJson' | 'enJson'
   | 'dictionnaireVide' | 'valeurDans' | 'cles' | 'aLaCle'

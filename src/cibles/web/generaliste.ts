@@ -1,3 +1,5 @@
+import { PERSISTANCE_JS } from '../commun/persistance-js.js';
+import { estOperationPersistance } from '../../analyse/persistance.js';
 /**
  * Le texte, le JSON et les dictionnaires (Humalis généraliste), en JavaScript : la même traduction pour le moteur,
  * le site statique, React et le programme en ligne de commande, et les mêmes règles pour le HTML de départ.
@@ -29,6 +31,16 @@ const OUTILS = {
   texteDesOctets: 'texteDesOctetsHumalis',
   compterOctets: 'compterOctetsHumalis',
   elementOctets: 'elementOctetsHumalis',
+  enregistrerPartie: 'enregistrerPartieHumalis',
+  lirePartie: 'lirePartieHumalis',
+  supprimerPartie: 'supprimerPartieHumalis',
+  versionPartie: 'versionPartieHumalis',
+  partieExiste: 'partieExisteHumalis',
+  partiesSauvegardees: 'partiesSauvegardeesHumalis',
+  declarerSucces: 'declarerSuccesHumalis',
+  debloquerSucces: 'debloquerSuccesHumalis',
+  succesEstDebloque: 'succesEstDebloqueHumalis',
+  succesDebloques: 'succesDebloquesHumalis',
   decouper: 'decouperHumalis',
   joindre: 'joindreHumalis',
   caracteres: 'caracteresHumalis',
@@ -1015,7 +1027,7 @@ const GENERALISTE_BASE_JS = FUSEAUX_JS + `  // ─── Le texte, le JSON et le
 `;
 
 /** Les outils, puis les tâches et les canaux (niveau 5 ; ni le serveur ni le HTML de départ ne les lancent). */
-export const GENERALISTE_JS = DECIMAUX_OCTETS_JS + GENERALISTE_BASE_JS + TACHES_JS;
+export const GENERALISTE_JS = DECIMAUX_OCTETS_JS + GENERALISTE_BASE_JS + PERSISTANCE_JS + TACHES_JS;
 
 /** La même opération, calculée tout de suite (le serveur en mémoire de « humalis lancer ») : une erreur est levée. */
 export function appliquerGeneraliste(operation: Generaliste['operation'], args: unknown[]): unknown {
@@ -1029,6 +1041,11 @@ export function appliquerGeneraliste(operation: Generaliste['operation'], args: 
 export function evaluerGeneraliste(operation: Generaliste['operation'], args: unknown[]): unknown {
   // Un identifiant tiré au hasard ne s'écrit pas dans le HTML de départ : il change à chaque ouverture.
   if (operation === 'identifiantUnique') return undefined;
+  if (estOperationPersistance(operation)) {
+    if (operation === 'partiesSauvegardees' || operation === 'succesDebloques') return [];
+    if (operation === 'partieExiste' || operation === 'succesEstDebloque') return false;
+    return undefined;
+  }
   const outils = OUTILS_EVALUES();
   try {
     return (outils[OUTILS[operation]] as (...a: unknown[]) => unknown)(...args);
@@ -1046,8 +1063,12 @@ function OUTILS_EVALUES(): Record<string, unknown> {
 }
 
 /** Les mêmes outils, en TypeScript, pour la cible React (src/humalis/outils.ts) : écrits seulement s'ils servent. */
-export function generalisteTs(): string {
-  return `${(DECIMAUX_OCTETS_JS + GENERALISTE_BASE_JS).replace(/^ {2}/gm, '')
+export function generalisteTs(cle = "humalis:application"): string {
+  return `${(DECIMAUX_OCTETS_JS + GENERALISTE_BASE_JS + PERSISTANCE_JS
+    .replace("'humalis:jeu:'", JSON.stringify(cle + ':jeu:'))
+    .replaceAll(/^    (lire|ecrire|supprimer)\(cle(, texte)?\)/gm, (_, nom: string, texte: string | undefined) => `    ${nom}(cle: string${texte ? ', texte: string' : ''})`)
+    .replace('filter(cle => cle && cle.startsWith(prefixePartiesHumalis))', 'filter((cle): cle is string => cle !== null && cle.startsWith(prefixePartiesHumalis))')
+  ).replace(/^ {2}/gm, '')
     .replace(/^function /gm, 'export function ')
     .replace(/^export function (extraitHumalis|dictionnaireLuHumalis|trierClesHumalis|nombreLuHumalis|dateLueHumalis|motifLuHumalis|formatFuseauHumalis)\(/gm, 'function $1(')
     .replace(/^export function (estDecimalHumalis|ecritDecimalHumalis|decimalHumalis|alignerDecimauxHumalis|arrondirQuotientDecimalHumalis|afficherDecimalHumalis|octetsHumalis|parcoursHumalis)\(/m, 'function $1(')
