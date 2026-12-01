@@ -38,3 +38,10 @@ describe('« somme de (…) », « moyenne de (…) », « minimum de (…) », 
     expect(lancer(source).sortie).toBe('12\n2\n2\n2\n');
   });
 });
+
+describe('une fonction nommée comme une opération', () => {
+  it('« moyenne(10, 4) », collé à la parenthèse, appelle la fonction « moyenne » écrite par l’auteur', () => {
+    const source = programme('fonction moyenne avec total et compte :', '>rendre total / compte', '', 'programme :', '>afficher moyenne(10, 4)', '>afficher moyenne de [1, 3]');
+    expect(lancer(source).sortie).toBe('2.5\n2\n');
+  });
+});

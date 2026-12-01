@@ -4318,8 +4318,11 @@ function analyserFacteurSeul(flux: FluxTokens): Expression {
 
   // « moyenne de notes », « somme de panier.prix » : « de » est déjà écarté.
   for (const operation of ['moyenne', 'somme', 'minimum', 'maximum'] as const) {
-    // « somme de (transformer l avec f) » : une valeur entre parenthèses aussi.
-    if (estLeMot(token, operation) && commenceUneValeurOuParenthese(flux.regarder(1))) {
+    // « somme de (transformer l avec f) » : une valeur entre parenthèses aussi ; « moyenne(10, 4) », collé, reste
+    // l'appel d'une fonction écrite par l'auteur.
+    const suivant = flux.regarder(1);
+    const colle = suivant.type === 'PONCTUATION' && suivant.valeur === '(' && suivant.colonne === token.colonne + (token.original ?? token.valeur).length;
+    if (estLeMot(token, operation) && commenceUneValeurOuParenthese(suivant) && !colle) {
       flux.avancer();
       return { type: 'Agregat', operation, liste: analyserFacteur(flux), ligne: token.ligne };
     }
