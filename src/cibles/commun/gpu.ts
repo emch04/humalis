@@ -41,8 +41,10 @@ interface Contexte {
   compteur: { n: number };
 }
 
-const nomLocal = (n: string) => `v_${n.replace(/[^A-Za-z0-9_]/g, '_')}`;
-const nomFonction = (n: string) => `f_${n.replace(/[^A-Za-z0-9_]/g, '_')}`;
+/** Un nom sûr dans chaque langue : GLSL réserve les noms à deux soulignés de suite, « $i » devient « v_xi ». */
+const propre = (n: string) => n.replace(/[^A-Za-z0-9_]/g, 'x').replace(/__/g, '_u');
+const nomLocal = (n: string) => `v_${propre(n)}`;
+const nomFonction = (n: string) => `f_${propre(n)}`;
 
 function sorteDe(type: TypeValeur | undefined): 'nombre' | 'booleen' {
   return type?.genre === 'booleen' ? 'booleen' : 'nombre';
@@ -324,7 +326,7 @@ function fonctions(c: Contexte): string[] {
   return ordre.flatMap((f) => {
     const sous: Contexte = { ...c, profondeur: 0, variable: undefined, locales: [new Map(f.parametres.map((p) => [p.nom, sorteDe(p.type)]))] };
     const retour = sorteDe(f.retour);
-    const params = f.parametres.map((p) => ({ nom: nomLocal(p.nom), arg: `a_${p.nom.replace(/[^A-Za-z0-9_]/g, '_')}`, sorte: sorteDe(p.type) }));
+    const params = f.parametres.map((p) => ({ nom: nomLocal(p.nom), arg: `a_${propre(p.nom)}`, sorte: sorteDe(p.type) }));
     // Les paramètres se recopient : le corps peut les changer.
     const copies = params.map((p) => declarer(sous, p.nom, p.sorte, p.arg));
     // Un « return » de secours, si le corps ne finit pas par « rendre » (WGSL veut un retour sur chaque chemin).
