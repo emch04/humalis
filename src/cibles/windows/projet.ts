@@ -4,6 +4,9 @@
  * Apple écrit du Swift lisible, celle-ci écrit du C# lisible, qui se compile aussi sur
  * macOS et Linux (`dotnet build`), et se publie en un seul fichier .exe.
  */
+import { JEUX_CS, cartesCs } from './jeux.js';
+import { JEUX3D_CS, PAQUETS_3D_WINDOWS, dessins3dCs } from './jeux3d.js';
+import { CARTE_CS } from './gpu.js';
 import { avertissementsLiensVersUnFichier } from '../commun/liens-fichiers.js';
 import { TACHES_CS } from './bibliotheque/taches.js';
 import { utiliseTaches } from '../web/taches.js';
@@ -210,7 +213,7 @@ function fonctionsCs(application: Application, partages: Map<string, Lieu>, diag
       const actions = new EcrivainActions({ x, refuser, etatsRequetes: new Set(), fenetres: new Set(), dansUnePage: false });
       e.ligne(`/// <summary>« fonction ${commentaireCs(f.nom)} » (ligne ${f.ligne}).</summary>`);
       const retourCs = f.suite ? 'IEnumerable<object?>' : f.attend ? 'async Task<object?>' : 'object?';
-      e.ligne(`public static ${retourCs} ${nomMethode(f.nom)}(${[...f.parametres.map((p) => `object? ${nomCs(p.nom)}`), ...(!f.suite && avecTaches ? ['TacheHumalis? tacheHumalis = null'] : [])].join(', ')})`);
+      e.ligne(`public static ${retourCs} ${nomMethode(f.nom)}(${[...f.parametres.map((p) => `object? ${nomCs(p.nom)}`), ...(f.suite ? [] : avecTaches ? ['TacheHumalis? tacheHumalis = null'] : f.attend ? ['object? tacheHumalis = null'] : [])].join(', ')})`);
       e.ligne('{');
       e.indenter(() => {
         ligne = f.ligne;
@@ -323,6 +326,10 @@ ${application.paquetsWindows.map((p) => `    <PackageReference Include="${echapp
 ` : ''}${reunion ? `  <!-- Les réunions : LiveKit (sa bibliothèque native pour x64 et ARM64 vient avec le paquet), le son par winmm. -->
   <ItemGroup>
 ${PAQUETS_REUNION_WINDOWS.map((p) => `    <PackageReference Include="${p.nom}" Version="${p.version}" />`).join('\n')}
+  </ItemGroup>
+` : ''}${JSON.stringify(application.ecrans).includes('"troisD":true') ? `  <!-- La 3d : Direct3D 11 par Vortice (licence MIT), seulement quand une page a une scène 3d. -->
+  <ItemGroup>
+${PAQUETS_3D_WINDOWS.map((p) => `    <PackageReference Include="${p.nom}" Version="${p.version}" />`).join('\n')}
   </ItemGroup>
 ` : ''}${donnees?.sqlite ? `  <!-- « donnee locale » : une base SQLite sur l'appareil. -->
   <ItemGroup>
@@ -633,12 +640,26 @@ ${application.theme?.page || application.theme?.encre ? '        Apparence.Peind
   fichiers.set('Humalis/Fichiers.cs', FICHIERS_CS);
   fichiers.set('Humalis/Qr.cs', QR_CS);
   fichiers.set('Humalis/Medias.cs', MEDIAS_CS);
+  // Les jeux : scènes, « a chaque image », clavier, manettes, souris et sons (jeux.ts).
+  if ([...fichiers.values()].some((c) => /\bJeuHumalis\./.test(c))) {
+    fichiers.set('Humalis/Jeux.cs', JEUX_CS);
+    // Les cartes de Tiled des jeux (src/ri/tuiles.ts) : leurs données ; leurs images sont recopiées avec les autres médias.
+    fichiers.set('Humalis/CartesTuiles.cs', cartesCs(application.cartesTuiles));
+  }
+  // La 3d : Direct3D 11 par Vortice (jeux3d.ts), les dessins écrits à la main et leur registre.
+  if ([...fichiers.values()].some((c) => /\bScene3dHumalis\(/.test(c))) {
+    fichiers.set('Humalis/Jeux3D.cs', JEUX3D_CS);
+    fichiers.set('Humalis/DessinsHumalis.cs', dessins3dCs(application.dessins3d));
+    for (const d of application.dessins3d ?? []) if (d.windows !== undefined && d.contenus?.windows !== undefined) fichiers.set(`Natif/${d.windows.split(/[\\/]/).pop()!}`, d.contenus.windows);
+  }
+  // La carte graphique : sur le processeur, en précision simple (gpu.ts).
+  if ([...fichiers.values()].some((c) => /\bCarteGraphiqueHumalis\./.test(c))) fichiers.set('Humalis/CarteGraphique.cs', CARTE_CS);
   if (formes.actives) fichiers.set('Humalis/Formes.cs', FORMES_CS);
   if (formes.zone) fichiers.set('Humalis/Zone.cs', ZONE_CS);
   if (formes.toasts) fichiers.set('Humalis/Toasts.cs', TOASTS_CS);
   for (const [chemin, info] of options.medias ?? []) {
     // « utiliser dossier "./images" » : au même chemin, que UI.Image retrouve (pack://…/Ressources/images/…).
-    if (info.contenu !== undefined) fichiers.set(`Ressources/${info.dossier ? cheminPropre(chemin) : nomDeLaCopie(chemin)}`, contenuBinaire(info.contenu));
+    if (info.contenu !== undefined) fichiers.set(`Ressources/${info.dossier ? cheminPropre(chemin) : nomDeLaCopie(chemin)}${info.genre === 'modele' ? '.hmod' : ''}`, contenuBinaire(info.contenu));
   }
   const cssPerdu = diagnostics.find((d) => d.message.includes('CSS-SUR-WINDOWS.md'));
   if (cssPerdu) fichiers.set('CSS-SUR-WINDOWS.md', `# Le CSS sur Windows\n\n${cssPerdu.message}\n\n## Les déclarations sans équivalent\n\n${cssIgnore.map((l) => `- \`${l}\``).join('\n')}\n`);

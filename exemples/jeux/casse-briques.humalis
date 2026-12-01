@@ -1,0 +1,68 @@
+# Un casse-briques : la scène, « a chaque image », le clavier, la manette, le doigt et les sons.
+#   humalis compile exemples/jeux/casse-briques.humalis --cible web --sortie casse-briques
+
+type brique :
+    x : nombre
+    y : nombre
+    largeur : nombre
+    hauteur : nombre
+
+fonction mur rend liste de briques :
+    variable briques = []
+    pour chaque ligne de 0 a 2 :
+        pour chaque i de 0 a 8 :
+            ajouter brique avec x 20 + i * 86 et y 60 + ligne * 30 et largeur 80 et hauteur 22 à briques
+    rendre briques
+
+page "casse-briques" :
+    variable raquette = fiche avec x 350 et y 560 et largeur 100 et hauteur 12
+    variable balle = fiche avec x 400 et y 400 et rayon 8 et vx 240 et vy -260
+    variable briques = mur()
+    variable points = 0
+    variable meilleur = 0 avec memorisee
+    variable en_jeu = vrai
+
+    titre "Casse-briques"
+    texte "Points : {points} — meilleur : {meilleur}"
+
+    scene "terrain" de 800 par 600 avec description "Le terrain : une raquette en bas, une balle, {nombre de briques} briques en haut" et fond "#101820" :
+        rectangle a raquette.x, raquette.y de raquette.largeur par raquette.hauteur avec couleur blanc
+        cercle a balle.x, balle.y de rayon balle.rayon avec couleur "#ffd23f"
+        pour chaque b dans briques :
+            rectangle a b.x, b.y de b.largeur par b.hauteur avec couleur "#e63946"
+        si non en_jeu :
+            texte "Perdu ! Touchez pour rejouer." a 230, 300 avec couleur blanc et taille grande
+
+    a chaque image tant que en_jeu est vrai :
+        si la touche "gauche" est enfoncee ou le bouton "gauche" de la manette est enfonce :
+            changer raquette.x par raquette.x - 420 * ecart
+        si la touche "droite" est enfoncee ou le bouton "droite" de la manette est enfonce :
+            changer raquette.x par raquette.x + 420 * ecart
+        changer raquette.x par raquette.x + 420 * axe horizontal de la manette * ecart
+        si l'utilisateur touche "terrain" :
+            changer raquette.x par point.x - raquette.largeur / 2
+        changer balle.x par balle.x + balle.vx * ecart
+        changer balle.y par balle.y + balle.vy * ecart
+        si balle.x est inferieur a balle.rayon ou balle.x est superieur a 800 - balle.rayon :
+            changer balle.vx par -balle.vx
+        si balle.y est inferieur a balle.rayon :
+            changer balle.vy par valeur absolue de balle.vy
+        si balle touche raquette :
+            changer balle.vy par -(valeur absolue de balle.vy)
+            jouer le son "rebond.wav" avec volume 0,6
+        variable cassees = briques qui touchent balle
+        si cassees n'est pas vide :
+            changer briques par briques qui ne touchent pas balle
+            changer balle.vy par -balle.vy
+            changer points par points + nombre de cassees
+        si balle.y est superieur a 600 :
+            changer en_jeu par faux
+            si points est superieur a meilleur :
+                changer meilleur par points
+
+    quand l'utilisateur touche "terrain" :
+        si non en_jeu :
+            changer balle par fiche avec x 400 et y 400 et rayon 8 et vx 240 et vy -260
+            changer briques par mur()
+            changer points par 0
+            changer en_jeu par vrai

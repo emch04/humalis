@@ -1438,6 +1438,230 @@ milliseconds, everything rises a little and fades out.
 - Played on iPhone, iPad, Mac and the web (once per session); not yet on Android or
   Windows, and the compiler says so.
 
+### Games: the scene
+
+A scene is an area you draw in, with its own coordinates. It keeps its proportions and
+follows the width of the page; its shapes are redrawn when what they read changes. It
+also serves for free drawing, without a game.
+
+```humalis
+page "dessin" :
+    variable x = 120
+    titre "Un soleil"
+    scene "ciel" de 400 par 300 avec description "Un soleil au-dessus d'une colline" et fond "#bfe3ff" :
+        cercle a x, 90 de rayon 50 avec couleur jaune
+        rectangle a 0, 220 de 400 par 80 avec couleur vert
+        ligne de 0, 220 a 400, 220 avec couleur "#1d6b2f"
+        texte "Bonjour" a 20, 20 avec couleur noir et taille grande
+```
+
+- `scene "name" de 800 par 600 avec description "…" :`: the description is required,
+  as for a video; `fond` (the background) is optional (transparent without it).
+- The shapes: `rectangle a x, y de L par H`, `cercle a x, y de rayon r`,
+  `ligne de x1, y1 a x2, y2`, `image "hero.png" a x, y de 32 par 32` and
+  `texte "…" a x, y`. For a rectangle, an image or a text, x and y are the top-left
+  corner; for a circle, the centre. y goes down.
+- The settings: `avec couleur …` (a name, or `"#e63946"`), `avec rotation 30 degres`
+  (a plain number is read in degrees), `avec opacite 0,5`, and for an image
+  `avec case etape sur 4`: the cell shown from a sheet of 4 images side by side (after
+  the last one, it starts again). A text takes `avec taille petite`, `normale`,
+  `grande` or `tres_grande`.
+- `pour chaque`, `si` and `variable` can be written in a scene.
+
+### Games: a chaque image
+
+```humalis
+type brique :
+    x : nombre
+    y : nombre
+    largeur : nombre
+    hauteur : nombre
+
+page "jeu" :
+    variable raquette = fiche avec x 350 et y 560 et largeur 100 et hauteur 12
+    variable balle = fiche avec x 400 et y 300 et rayon 8 et vx 240 et vy -240
+    variable briques = [brique avec x 40 et y 40 et largeur 70 et hauteur 20]
+    variable points = 0
+    variable en_jeu = vrai
+    titre "Casse-briques"
+    texte "Points : {points}"
+    scene "terrain" de 800 par 600 avec description "Le terrain du casse-briques" et fond "#101820" :
+        rectangle a raquette.x, raquette.y de raquette.largeur par raquette.hauteur avec couleur blanc
+        cercle a balle.x, balle.y de rayon balle.rayon avec couleur "#ffd23f"
+        pour chaque b dans briques :
+            rectangle a b.x, b.y de b.largeur par b.hauteur avec couleur rouge
+    a chaque image tant que en_jeu est vrai :
+        si la touche "gauche" est enfoncee :
+            changer raquette.x par raquette.x - 400 * ecart
+        changer raquette.x par raquette.x + 400 * axe horizontal de la manette * ecart
+        changer balle.x par balle.x + balle.vx * ecart
+        changer balle.y par balle.y + balle.vy * ecart
+        si balle touche raquette :
+            changer balle.vy par -(valeur absolue de balle.vy)
+            jouer le son "rebond.wav" avec volume 0,6
+        variable cassees = briques qui touchent balle
+        changer points par points + nombre de cassees
+        changer briques par briques qui ne touchent pas balle
+    quand l'utilisateur touche "terrain" :
+        changer raquette.x par point.x - 50
+```
+
+- `a chaque image :` ("at each frame") runs **exactly 60 times per second** on every
+  device: a fast screen does not go faster, a device that falls behind catches up to 5
+  steps per frame, then slows down. `ecart` is the duration of one frame in seconds
+  (1/60): `x + 300 * ecart` moves 300 per second. With `hasard … avec la graine`, a game
+  replays identically on every target.
+- `a chaque image tant que en_jeu est vrai :` stops with its condition and starts again
+  when it becomes true. The game pauses when the app is hidden and stops when you leave
+  the page. One per page, at the top level, in a page that has a scene; it never waits
+  (no request, no duration).
+- Held keys: `si la touche "gauche" est enfoncee :` (a letter, a digit, `espace`,
+  `entree`, `echap`, `tab`, `haut`, `bas`, `gauche`, `droite`, `maj`, `controle`,
+  `alt`). A single press stays `quand l'utilisateur appuie sur "espace" :`.
+- The gamepad: `si le bouton "a" de la manette est enfonce :` (buttons `a`, `b`, `x`, `y`,
+  `haut`, `bas`, `gauche`, `droite`, `epaule gauche`, `epaule droite`,
+  `gachette gauche`, `gachette droite`, `menu`), `axe horizontal de la manette` and
+  `axe vertical de la manette` (from -1 to 1, the left stick then the D-pad; downwards
+  the vertical axis is positive, like y). `de la manette 2` for a second player.
+- The finger (or the mouse): `quand l'utilisateur touche "terrain" :` when it lands,
+  and `si l'utilisateur touche "terrain" :` while it touches; `point.x` and `point.y`
+  give its position, in the scene's coordinates.
+- Collisions: `si balle touche raquette :` (edges included), `briques qui touchent balle`,
+  `briques qui ne touchent pas balle`. A shape is a record with `x` and `y`, and
+  `largeur` and `hauteur` (a rectangle) or `rayon` (a circle).
+- Sounds: `jouer le son "rebond.wav"` (several can overlap; `avec volume 0,5`),
+  `jouer la musique "theme.mp3" en boucle`, `arreter la musique`. Nothing plays before
+  the person's first gesture. Formats: .wav, .mp3, .m4a, .aac (.ogg does not play on
+  iPhone).
+- Games are produced for the web and the desktop (Humalis engine), iPhone, iPad and
+  Mac, Android and Windows. The static site and `--moteur react` refuse them with a
+  clear sentence. The [breakout example](../exemples/jeux/casse-briques.humalis) plays a
+  whole game; `npm run essai:jeux` plays it in Chromium.
+
+### Games: the camera, tiles and movement
+
+A world larger than the screen, a map made with [Tiled](https://www.mapeditor.org), an
+animated hero who runs, jumps and stops against walls:
+
+```humalis
+page "plateforme" :
+    variable heros = fiche avec x 64 et y 200 et largeur 24 et hauteur 32 et vx 0 et vy 0 et au_sol faux
+    variable eclat = 0
+    titre "Platformer"
+    scene "niveau" de 640 par 384 avec description "The hero runs on platforms" et fond "#8fd3ff" :
+        camera qui suit heros dans un monde de 1920 par 384
+        tuiles "niveau1.tmj" a 0, 0
+        animation "heros.png" a heros.x, heros.y de 24 par 32 avec cases 1 a 4 a 10 images par seconde
+        si eclat est superieur a 0 :
+            particules a heros.x, heros.y avec couleur "#ffd23f" et nombre 30 et duree 0,4 seconde
+    a chaque image :
+        changer heros.vx par 220 * axe horizontal de la manette
+        pour chaque doigt sur "niveau" :
+            si doigt.x est inferieur a heros.x :
+                changer heros.vx par -220
+            sinon :
+                changer heros.vx par 220
+        si heros.au_sol est vrai et la touche "espace" est enfoncee :
+            changer heros.vy par -560
+            faire vibrer la manette pendant 0,1 seconde
+        changer heros.vy par heros.vy + 1400 * ecart
+        deplacer heros sans traverser la couche "murs" de "niveau1.tmj"
+```
+
+- `camera qui suit heros dans un monde de 4000 par 600`: the scene shows part of the
+  world, centred on the followed record, without leaving it; `avec zoom 2` magnifies
+  twice. One camera per scene. Every shape, `point` and the fingers are in world
+  coordinates.
+- `tuiles "niveau1.tmj" a 0, 0`: a Tiled map saved as JSON (`.tmj`), orthogonal, of
+  fixed size, its layers in CSV or uncompressed base 64. It is read at compile time: a
+  missing file, an unknown layer or a compressed format is reported with its line. Its
+  tilesets (embedded or in a `.tsj` next to it) and their images are copied with the
+  other media. Visible layers are drawn in order, only the tiles on screen.
+- `animation "heros.png" a x, y de 24 par 32 avec cases 1 a 4 a 10 images par seconde`:
+  a strip of images side by side. Each cell has the proportions of the written size
+  (here 24 by 32). The animation counts the scene's steps, 60 per second.
+- `particules a x, y avec couleur "orange" et nombre 40 et duree 0,5 seconde`: a burst
+  when the line appears, then one every « duree » while it stays; when it disappears,
+  the particles live out their life. They touch nothing, and their randomness is the
+  same on every device. Defaults: 20 white particles, 0.5 second.
+- `deplacer heros sans traverser la couche "murs" de "niveau1.tmj"`: the record moves by
+  `vx * ecart`, then by `vy * ecart`, and stops against the layer's full cells, never
+  skipping one, even very fast. Against a wall, its speed on that axis becomes 0; if
+  the record has an `au_sol` field, it says whether it has just landed. The record has
+  `x`, `y`, `vx`, `vy`, and `largeur` and `hauteur` (or `rayon`).
+- `rebondir balle sur raquette`: if they touch, the ball leaves by the least deep side,
+  and its speed on that axis turns around.
+- `pour chaque doigt sur "niveau" :`: each finger on the scene (a pressed mouse counts
+  as one), with `doigt.x` and `doigt.y`.
+- `faire vibrer la manette pendant 0,2 seconde` (`de la manette 2`): nothing without a
+  gamepad, or with one that does not vibrate.
+- The [platformer example](../exemples/jeux/plateforme/plateforme.humalis) brings it all
+  together; `npm run essai:plateforme` plays it in Chromium.
+
+### Games: 3d
+
+A three-dimensional scene, drawn by the Humalis rendering engine (WebGL 2 on the web and the desktop, Metal on
+iPhone, iPad and Mac): the same picture everywhere. Models come from tools such as Blender, in glTF format.
+
+```humalis
+page "garage" :
+    materiau "beton" avec couleur "#9a9a96" et metal 0 et rugosite 0,9
+    materiau "chrome" avec couleur "#d8d8e0" et metal 1 et rugosite 0,15
+    variable voiture = fiche avec x 0 et y 0 et z 0 et largeur 2 et hauteur 1,4 et profondeur 4 et rotation 0
+    variable boule = fiche avec x 3 et y 1 et z -4 et rayon 1
+    titre "Garage"
+    scene 3d "garage" de 800 par 500 avec description "A red car in a garage" et fond "ciel" :
+        camera qui suit voiture a 7 metres derriere avec champ de vision 60 degres
+        plan a 0, 0, 0 de 40 par 40 avec materiau "beton"
+        sphere a boule.x, boule.y, boule.z de rayon boule.rayon avec materiau "chrome"
+        modele "voiture.glb" a voiture.x, voiture.y, voiture.z avec rotation 0, voiture.rotation, 0 degres et animation "rouler"
+        lumiere du soleil venant de 1, -2, -1 avec intensite 3
+        lumiere a 0, 3, -10 avec couleur "orange" et portee 12
+        lumiere ambiante 0,25
+    a chaque image :
+        si la touche "gauche" est enfoncee :
+            changer voiture.rotation par voiture.rotation + 120 * ecart
+        tourner la camera de axe horizontal de la souris
+        si l'utilisateur touche boule :
+            jouer le son "choc.wav" depuis boule
+```
+
+- `scene 3d "name" de 800 par 500 avec description "…" :`: metres, y up, z towards you. `fond "ciel"` draws a
+  gradient sky; a colour gives a plain background.
+- The camera: `camera a 0, 2, 8 regardant 0, 0, 0`, or `camera qui suit voiture a 6 metres derriere` (behind
+  the record, according to its `rotation` field in degrees, a third higher, smoothed); `avec champ de vision 60
+  degres`. One per scene; without one, `camera a 0, 2, 8 regardant 0, 0, 0`.
+- Shapes: `cube a x, y, z de 1 par 1 par 1`, `sphere a x, y, z de rayon 1`, `plan a x, y, z de 50 par 50` (on
+  the ground), centred on their place, with `avec couleur …` or `avec materiau "…"`, `avec rotation 0, 90, 0
+  degres` (around y, then x, then z) and `avec echelle 2`.
+- Models: `modele "voiture.glb" a x, y, z` (glTF 2.0, a .glb, or a .gltf with its files), read at compile time
+  with their materials, textures, skeletons and animations; `avec animation "rouler"` loops an animation (an
+  unknown name is reported at compile time). Compressed models (Draco, meshopt) are refused with the step to
+  follow in Blender.
+- Materials: `materiau "name" avec couleur … et metal 0,9 et rugosite 0,2 et texture "paint.png"`, in the page;
+  metal and roughness go from 0 to 1 (the glTF model).
+- Lights: `lumiere du soleil venant de 1, -1, 0,5 avec intensite 3` (the direction the light travels),
+  `lumiere a x, y, z avec couleur … et portee 10` (8 at most), `lumiere ambiante 0,2`. With no light written,
+  a default sun lights the scene.
+- Collisions: `si voiture touche mur :` compares two 3d records (x, y, z, and centred largeur, hauteur and
+  profondeur, or rayon). `si l'utilisateur touche voiture :`: a finger (or the mouse) on the record.
+- The mouse: `axe horizontal de la souris` and `axe vertical de la souris` give the movement since the previous
+  step (roughly in degrees); a click in the scene captures the mouse, Escape releases it; on a touch screen, a
+  sliding finger acts as the mouse. `tourner la camera de …` turns the camera, in degrees.
+- `jouer le son "moteur.wav" depuis voiture`: balance and volume follow the record's place relative to the
+  camera, computed by Humalis (the same everywhere).
+- A hand-written drawing: `utiliser dessin 3d "Fanion" sur web "./natif/fanion.js" et sur apple
+  "./natif/Fanion.swift"` (at the top of the file), then `Fanion a 0, 4, -13 avec vent 1` in the scene. The web file
+  exports a function `Fanion({ gl, vueProjection, camera, modele, temps, reglages })` (WebGL 2); the Apple one, a class
+  `Fanion: Dessin3dHumalis` drawing with the scene's Metal encoder; the Android one, a class `Fanion :
+  Dessin3dHumalis` drawing with OpenGL ES 3.0, on the drawing thread; the Windows one, a class `Fanion :
+  Dessin3dHumalis` drawing with the scene's Direct3D 11 context. Settings are numbers (« vent des collines »
+  becomes `ventCollines`). They are drawn after the shapes, in the same pass.
+- Produced for the web and the desktop (WebGL 2), for iPhone, iPad and Mac (Metal), for Android (OpenGL ES
+  3.0) and for Windows (Direct3D 11, through the Vortice packages, added only when a page has a 3d scene; without a
+  graphics card, Windows draws with WARP). The [garage example](../exemples/jeux/garage/garage.humalis) brings it all
+  together; `npm run essai:garage` plays it in Chromium.
+
 ---
 
 ## 9. Variables and calculations
@@ -2595,6 +2819,60 @@ why.
 | `identite de 3` | 1 on the diagonal, 0 elsewhere |
 | `element 1, 2 de m` | row 1, column 2 |
 | `produit scalaire de u et v` | the sum of pairwise products of two lists of numbers |
+
+### Computing on the graphics card
+
+The graphics card does thousands of calculations at once. `sur la carte graphique`
+("on the graphics card") sends a whole operation, or a loop whose turns run at the same
+time:
+
+```humalis
+fonction limite avec v (nombre) et haut (nombre) rend nombre :
+    si v est superieur a haut :
+        rendre haut
+    rendre v
+
+fonction avancer avec xs (liste de nombres) et vitesses (liste de nombres) et duree (nombre) rend liste de nombres :
+    variable suivantes = liste de nombre de xs fois 0
+    pour chaque i de 1 a nombre de xs sur la carte graphique :
+        changer element i de suivantes par limite(element i de xs + element i de vitesses * duree, 1000)
+    rendre suivantes
+
+programme :
+    variable xs = liste de 100000 fois 1
+    variable vitesses = liste de 100000 fois 2
+    variable apres = avancer(xs, vitesses, 0,5)
+    variable total = somme de apres sur la carte graphique
+    variable racines = transformer [1, 4, 9] avec (x donne racine de x) sur la carte graphique
+    variable m = matrice [[1, 2], [3, 4]]
+    variable carre = m fois m sur la carte graphique
+    afficher "{total}, {joindre racines avec ", "}, {element 1, 1 de carre}"
+```
+
+- `m fois n`, `transformer … avec f` and `somme de …` take `sur la carte graphique` at
+  the end; a loop takes it at the end of its range:
+  `pour chaque i de 1 a n sur la carte graphique :`.
+- The card computes in **single precision** (about 7 digits): WebGPU and Metal have no
+  double. Without a card (server, Node program, C target, Windows, a browser without
+  WebGPU, a phone without OpenGL ES 3.1), the same computation runs on the processor,
+  also in single precision: results are the same to 6 digits (sine or square root may
+  differ in the last digit). A sum is always added in the same order.
+- What goes on the card: numbers, booleans, lists of numbers read by position
+  (`element i de xs`, `nombre de xs`), variables, `si`, `pour chaque k de a a b` and
+  `repeter` loops, calculations (`racine`, `puissance`, `sinus`, `reste`, `quotient`…)
+  and functions of the file that only compute (without calling themselves). The
+  compiler refuses the rest, with the line: a text, a record, a display, a request.
+- Each turn writes only to **the cell of its turn** (`changer element i de sortie par …`)
+  of a list declared before the loop, with its length. It does not change a variable
+  from before the loop, and reads a list it writes only at its own cell: the turns run
+  at the same time. `passer au suivant` ends the turn; `arreter` only works in a loop
+  inside the turn. A read outside the list gives 0.
+- The computation waits for its result, like a request: it is written in an event, a
+  task, the program or a function (which then waits in turn), never in what the page
+  displays.
+- Where it runs: WebGPU on the web and the desktop, Metal on iPhone, iPad and Mac,
+  OpenGL ES 3.1 on Android; the processor elsewhere. The [graphics card
+  example](../exemples/carte-graphique.humalis) runs the Game of Life.
 
 ### Units of measure
 
@@ -6184,6 +6462,10 @@ target, the compiler says so clearly instead of producing something wrong.
 | Photo, scanner, Face ID, vibration, signature, offline | yes (vibration: Android) | no | no | yes | yes | no |
 | `en arriere plan` | no | no | no | yes | yes | yes (scheduled task) |
 | Sitemap, share preview | yes | yes | no | no | no | no |
+| Games: scene, `a chaque image`, keys, gamepad, sounds | yes | no | yes | yes | yes | yes |
+| Games, level 2: camera, Tiled tiles, animation, particles, `deplacer`, `rebondir`, fingers, vibration | yes | no | yes | yes | yes | yes |
+| Games, level 3: 3d (glTF models, camera, lights, materials, mouse, placed sound) | yes | no | yes | yes | yes | yes |
+| Graphics card | yes (WebGPU, else the processor) | no | yes (WebGPU, else the processor) | yes (Metal) | yes (OpenGL ES 3.1, else the processor) | yes (on the processor) |
 
 The server (`--cible serveur`) is generated separately, from the `serveur`
 block.

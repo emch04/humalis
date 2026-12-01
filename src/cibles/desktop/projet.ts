@@ -100,7 +100,7 @@ export function genererProjetDesktop(application: Application, options: OptionsD
       }
     }
     // Les images, les sons et les vidéos à côté du programme, et les dossiers de « utiliser dossier » : Vite les sert depuis public/.
-    for (const copies of [copiesDesMedias(options.medias, 'public/images/'), copiesDesMedias(options.medias, 'public/audio/', 'audio'), copiesDesMedias(options.medias, 'public/video/', 'video'), copiesDesDossiers(options.medias, 'public/')]) {
+    for (const copies of [copiesDesMedias(options.medias, 'public/images/'), copiesDesMedias(options.medias, 'public/audio/', 'audio'), copiesDesMedias(options.medias, 'public/video/', 'video'), copiesDesMedias(options.medias, 'public/modeles/', 'modele'), copiesDesDossiers(options.medias, 'public/')]) {
       for (const [chemin, contenu] of copies) fichiers.set(chemin, contenu);
     }
   }

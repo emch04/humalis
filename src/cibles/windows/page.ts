@@ -3,11 +3,14 @@
  * des Signal, les calculs des propriétés, les événements des méthodes `async Task`, et
  * l'affichage une seule expression qui assemble les éléments de la bibliothèque (UI.*).
  */
+import type { FormeRI, SceneRI } from '../../ri/jeux.js';
 import type { ComposantHumalis, Ecran, Etat, Gestionnaire, NoeudVue, Option, Saisie, Valeur } from '../../ri/types.js';
 import type { Diagnostic } from '../../analyse/erreurs.js';
 import { simplifier } from '../../analyse/elements.js';
 import { sousActions } from '../../ri/actions.js';
 import { estFichierLocal, nomDeLaCopie } from '../../ri/medias.js';
+import { sceneAnimee } from '../commun/jeux-web.js';
+import { GENRES_3D } from '../../analyse/jeux3d.js';
 import { libellesEnLangues, verificationsDuChamp } from '../../i18n/messages.js';
 import { Ecrivain } from '../web/ecrivain.js';
 import { EcrivainActions, type HoteActions } from './actions.js';
@@ -77,6 +80,9 @@ export class GenerateurBloc implements HoteActions {
   private readonly chargements: string[] = [];
   private readonly constructeur: string[] = [];
   private readonly touches: { touches: string; appel: string }[] = [];
+  /** Les jeux : la méthode de chaque scène qu'on touche, et « a chaque image » dans la page. */
+  private readonly touchesScene = new Map<string, string>();
+  private jeuEnBoucle = false;
   private readonly nomsPris = new Set<string>();
   private titreVu = false;
   /** « arrive en bas de "catalogue" » : la méthode, et le bouton « Voir plus » sous le bloc. */
@@ -168,7 +174,7 @@ export class GenerateurBloc implements HoteActions {
       clic: `QuandClique${cible}`, survol: `QuandSurvole${cible}`, soumission: `QuandEnvoie${cible}`, chargement: 'QuandLaPageSeCharge',
       minuterie: 'QuandLaMinuterieSonne', touche: 'QuandOnAppuie', saisie: `QuandOnEcritDans${cible}`, pauseSaisie: `QuandOnArreteDEcrireDans${cible}`,
       bas: 'QuandOnArriveEnBas', ordre: 'QuandLOrdreChange', glisse: `QuandOnGlisse${pascalSens(g.sens)}`, commandeMenu: 'QuandLaCommandeEstChoisie', arrierePlan: 'EnArrierePlan',
-      adresseVueWeb: 'QuandLAdresseChange',
+      adresseVueWeb: 'QuandLAdresseChange', image: 'AChaqueImage', toucheScene: `QuandOnToucheLaScene${nomMethode(simplifier((g.cibles[0] ?? '').replace(/^scene-/, '')) || 'jeu')}`,
     }[g.declencheur];
     // « en arriere plan » d'une page : une tâche planifiée à part (voir formes.ts), pas une méthode de la page.
     if (g.declencheur === 'arrierePlan') {
@@ -198,6 +204,16 @@ export class GenerateurBloc implements HoteActions {
         break;
       case 'touche':
         if (g.touches) this.touches.push({ touches: g.touches, appel: lancer });
+        break;
+      // Les jeux (Humalis/Jeux.cs) : « a chaque image » démarre avec la page et s'arrête en la quittant.
+      case 'image': {
+        const boucle = this.nomUnique('hBoucle');
+        this.chargements.push(`var ${boucle} = JeuHumalis.Boucle(${methode.nom}${g.tantQue ? `, () => ${this.x.condition(g.tantQue)}` : ''});`, `Arreter(${boucle});`);
+        this.jeuEnBoucle = true;
+        break;
+      }
+      case 'toucheScene':
+        for (const id of g.cibles) this.touchesScene.set(id, methode.nom);
         break;
       case 'saisie':
       case 'pauseSaisie':
@@ -469,12 +485,109 @@ export class GenerateurBloc implements HoteActions {
         return 'SousPage()';
       case 'graphique':
         return this.graphique(n);
+      case 'scene':
+        return this.scene(n);
       case 'carte':
         return this.carte(n);
       case 'marqueur':
       case 'locale':
+      case 'forme':
         return undefined;
     }
+  }
+
+  // ─── Les jeux (src/cibles/windows/jeux.ts) ───────────────────────────────
+
+  /** Une scène : JeuHumalis.Scene, et ses formes relues dans une fermeture à chaque dessin. */
+  private scene(n: SceneRI): string {
+    if (n.troisD) {
+      // Une scène 3d : Direct3D 11 par Vortice (Humalis/Jeux3D.cs) ; ses matériaux sont relus avec ses formes.
+      const materiaux = (n.materiaux ?? []).map((m) => `[${chaineCs(m.nom)}] = new Materiau3dJeu(${[
+        m.couleur ? `Couleur: ${this.x.enTexte(m.couleur)}` : '',
+        m.metal ? `Metal: ${this.x.enNombre(m.metal)}` : '',
+        m.rugosite ? `Rugosite: ${this.x.enNombre(m.rugosite)}` : '',
+        m.texture !== undefined ? `Texture: ${chaineCs(nomDeLaCopie(m.texture))}` : '',
+      ].filter(Boolean).join(', ')})`);
+      const formes3d = `() =>\n{\n    var formes = new System.Collections.Generic.List<Forme3dJeu>();\n${this.formesCs(n.corps).map((l) => `    ${l}`).join('\n')}\n    return formes;\n}`;
+      const souris = /"operation":"souris"/.test(JSON.stringify(this.ecran.gestionnaires));
+      return `new Scene3dHumalis(${chaineCs(n.id)}, ${n.largeur}, ${n.hauteur}, () => ${this.x.enTexte(n.description)}, ${n.fond ? `() => ${this.x.enTexte(n.fond)}` : 'null'}, ${n.ciel ? 'true' : 'false'}, ${souris ? 'true' : 'false'}, () => new System.Collections.Generic.Dictionary<string, Materiau3dJeu> { ${materiaux.join(', ')} }, ${formes3d})`;
+    }
+    const touche = this.touchesScene.get(n.id);
+    const formes = `() =>\n{\n    var formes = new System.Collections.Generic.List<FormeJeu>();\n${this.formesCs(n.corps).map((l) => `    ${l}`).join('\n')}\n    return formes;\n}`;
+    return `JeuHumalis.Scene(${chaineCs(n.id)}, ${n.largeur}, ${n.hauteur}, () => ${this.x.enTexte(n.description)}, ${n.fond ? `() => ${this.x.enTexte(n.fond)}` : 'null'}, ${this.jeuEnBoucle ? 'true' : 'false'}, ${touche ?? 'null'}, ${formes}${sceneAnimee(n) ? ', anime: true' : ''})`;
+  }
+
+  private formesCs(noeuds: NoeudVue[]): string[] {
+    const lignes: string[] = [];
+    for (let i = 0; i < noeuds.length; i++) {
+      const m = noeuds[i]!;
+      if (m.type === 'forme') lignes.push(`formes.Add(${this.formeCs(m)});`);
+      else if (m.type === 'condition') {
+        lignes.push(`if (${this.x.condition(m.test)})`, '{', ...this.formesCs(m.alors).map((l) => `    ${l}`), '}');
+        if (m.sinon.length) lignes.push('else', '{', ...this.formesCs(m.sinon).map((l) => `    ${l}`), '}');
+      } else if (m.type === 'repetition') {
+        const nom = nomCs(m.variable);
+        const corps = this.x.avec([[m.variable, { lire: nom, locale: nom }]], () => this.formesCs(m.corps));
+        lignes.push(`foreach (var ${nom} in V.L(${this.x.expr(m.liste)}))`, '{', ...corps.map((l) => `    ${l}`), '}');
+      } else if (m.type === 'locale') {
+        const nom = nomCs(m.nom);
+        lignes.push(`var ${nom} = ${this.x.expr(m.valeur)};`);
+        // Une variable de la scène : le reste des formes la voit.
+        lignes.push(...this.x.avec([[m.nom, { lire: nom, locale: nom }]], () => this.formesCs(noeuds.slice(i + 1))));
+        break;
+      }
+    }
+    return lignes;
+  }
+
+  /** Une forme d'une scène 3d : Forme3dJeu (Humalis/Jeux3D.cs). */
+  private forme3dCs(f: FormeRI): string {
+    const n = (v: Valeur | undefined) => (v ? this.x.enNombre(v) : undefined);
+    const genre = { vue: 'vue', poursuite: 'suit', modele: 'mod', cube: 'cube', sphere: 'sphere', plan: 'plan', soleil: 'soleil', lumiere: 'lum', ambiante: 'amb', natif: 'natif' }[f.genre as string] ?? f.genre;
+    const sansPlace = f.genre === 'soleil' || f.genre === 'ambiante' || f.genre === 'poursuite';
+    const champs: [string, string | undefined][] = [
+      ['Genre', chaineCs(genre)],
+      ['X', sansPlace ? undefined : n(f.x)], ['Y', sansPlace ? undefined : n(f.y)], ['Z', n(f.z)],
+      ['L', n(f.largeur)], ['H', n(f.hauteur)], ['P', f.genre === 'lumiere' ? undefined : n(f.profondeur)], ['R', n(f.rayon)], ['E', n(f.echelle)],
+      ['Rx', n(f.rotation3?.[0])], ['Ry', n(f.rotation3?.[1])], ['Rz', n(f.rotation3?.[2])],
+      ['Couleur', f.couleur ? this.x.enTexte(f.couleur) : undefined],
+      ['Materiau', f.materiau !== undefined ? chaineCs(f.materiau) : undefined],
+      ['Modele', f.genre === 'modele' && f.fichier !== undefined ? chaineCs(`${nomDeLaCopie(f.fichier)}.hmod`) : undefined],
+      ['Animation', f.animationModele ? this.x.enTexte(f.animationModele) : undefined],
+      ['Suivi', f.suivi ? this.x.expr(f.suivi) : undefined],
+      ['D', n(f.distance)], ['Champ', n(f.champ)],
+      ['Cx', n(f.cible?.[0])], ['Cy', n(f.cible?.[1])], ['Cz', n(f.cible?.[2])],
+      ['Dx', n(f.direction?.[0])], ['Dy', n(f.direction?.[1])], ['Dz', n(f.direction?.[2])],
+      ['I', n(f.intensite)], ['Portee', f.genre === 'lumiere' ? n(f.portee) : undefined],
+      ['Natif', f.natif ? chaineCs(f.natif.nom) : undefined],
+      ['Reglages', f.natif?.reglages.length ? `new() { ${f.natif.reglages.map((r) => `[${chaineCs(r.nom)}] = ${this.x.enNombre(r.valeur)}`).join(', ')} }` : undefined],
+    ];
+    return `new Forme3dJeu { ${champs.filter(([, v]) => v !== undefined).map(([k, v]) => `${k} = ${v}`).join(', ')} }`;
+  }
+
+  private formeCs(f: FormeRI): string {
+    if (GENRES_3D.has(f.genre)) return this.forme3dCs(f);
+    const n = (v: Valeur) => this.x.enNombre(v);
+    if (f.genre === 'camera') return `new FormeJeu { Genre = 'k', L = ${n(f.mondeLargeur!)}, H = ${n(f.mondeHauteur!)}, Suivi = ${this.x.expr(f.suivi!)}${f.zoom ? `, Z = ${n(f.zoom)}` : ''} }`;
+    if (f.genre === 'tuiles') return `new FormeJeu { Genre = 'u', X = ${n(f.x)}, Y = ${n(f.y)}, Carte = ${chaineCs(f.fichier ?? '')} }`;
+    const genres: Partial<Record<FormeRI['genre'], string>> = { rectangle: 'r', cercle: 'c', ligne: 'l', image: 'i', texte: 't', camera: 'k', tuiles: 'u', animation: 'a', particules: 'p' };
+    const champs: string[] = [`Genre = '${genres[f.genre] ?? 'r'}'`, `X = ${n(f.x)}`, `Y = ${n(f.y)}`];
+    if (f.largeur) champs.push(`L = ${n(f.largeur)}`);
+    if (f.hauteur) champs.push(`H = ${n(f.hauteur)}`);
+    if (f.rayon) champs.push(`R = ${n(f.rayon)}`);
+    if (f.x2) champs.push(`X2 = ${n(f.x2)}`);
+    if (f.y2) champs.push(`Y2 = ${n(f.y2)}`);
+    if (f.genre === 'texte' && f.contenu) champs.push(`Texte = ${this.x.enTexte(f.contenu)}`, `Taille = ${f.taille ?? 20}`);
+    if (f.genre === 'image' || f.genre === 'animation') champs.push(`Source = ${f.locale !== undefined ? chaineCs(nomDeLaCopie(f.locale)) : f.contenu ? this.x.enTexte(f.contenu) : '""'}`);
+    if (f.couleur) champs.push(`Couleur = ${this.x.enTexte(f.couleur)}`);
+    if (f.rotation) champs.push(`Angle = ${n(f.rotation)}`);
+    if (f.opacite) champs.push(`Opacite = ${n(f.opacite)}`);
+    if (f.case) champs.push(`Case = ${n(f.case.numero)}`, `Total = ${f.case.total}`);
+    if (f.cases) champs.push(`Ka = ${n(f.cases.debut)}`, `Kb = ${n(f.cases.fin)}`, `Vitesse = ${n(f.cases.vitesse)}`);
+    if (f.nombre) champs.push(`Nombre = ${n(f.nombre)}`);
+    if (f.duree) champs.push(`Duree = ${n(f.duree)}`);
+    if (f.source !== undefined) champs.push(`Q = ${f.source}`);
+    return `new FormeJeu { ${champs.join(', ')} }`;
   }
 
   /** Un fichier du projet (« extrait.wav ») : le nom de sa copie dans l'application ; une adresse reste telle quelle. */

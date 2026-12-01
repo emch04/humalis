@@ -4,6 +4,9 @@
  * écrit du SwiftUI, celle-ci écrit du Kotlin lisible, sans navigateur embarqué
  * ni JavaScript.
  */
+import { JEUX_KT, cartesKotlin } from './jeux.js';
+import { JEUX3D_KT, dessins3dKotlin } from './jeux3d.js';
+import { CARTE_KT } from './gpu.js';
 import { avertissementsLiensVersUnFichier } from '../commun/liens-fichiers.js';
 import { TACHES_KT } from './taches.js';
 import { utiliseTaches } from '../web/taches.js';
@@ -886,7 +889,7 @@ export function genererProjetAndroid(complete: Application, options: OptionsAndr
         e.ligne();
         continue;
       }
-      e.ligne(`${f.attend ? 'suspend ' : ''}fun ${nomKotlin(f.nom)}(${[...f.parametres.map((p) => `${nomKotlin(p.nom)}: Any?`), ...(avecTaches ? ['tacheHumalis: TacheHumalis? = null'] : [])].join(', ')}): Any? {`);
+      e.ligne(`${f.attend ? 'suspend ' : ''}fun ${nomKotlin(f.nom)}(${[...f.parametres.map((p) => `${nomKotlin(p.nom)}: Any?`), ...(avecTaches ? ['tacheHumalis: TacheHumalis? = null'] : f.attend ? ['tacheHumalis: Any? = null'] : [])].join(', ')}): Any? {`);
       // « (nombre entier) » : vérifié à l'entrée.
       for (const p of f.parametres) if (p.type.genre === 'nombre' && p.type.entier) e.ligne(`    entierHumalis(${nomKotlin(p.nom)}, ${chaineKotlin(`la fonction « ${f.nom} » (${p.nom})`)})`);
       for (const p of f.parametres) if (p.type.genre === 'nombre' && p.type.bornes) e.ligne(`    bornesHumalis(${nomKotlin(p.nom)}, ${p.type.bornes.min}.0, ${p.type.bornes.max}.0, ${chaineKotlin(`la fonction « ${f.nom} » attend pour « ${p.nom} »`)})`);
@@ -1062,6 +1065,24 @@ export function genererProjetAndroid(complete: Application, options: OptionsAndr
   if (medias.cartes) ecrireCode('Cartes.kt', kotlin(paquet, CARTES_KT));
   if (medias.vueWeb) ecrireCode('VueWeb.kt', kotlin(paquet, VUE_WEB_KT));
   ecrireCode('Graphiques.kt', kotlin(paquet, GRAPHIQUES_KT));
+  // Les jeux : scènes, « a chaque image », clavier, manettes, doigt et sons (jeux.ts).
+  if (/\b(SceneHumalis|JeuHumalis|boucleDeJeu)\b/.test(codePages)) {
+    ecrireCode('Jeux.kt', kotlin(paquet, JEUX_KT));
+    // Les cartes de Tiled des jeux (src/ri/tuiles.ts) : leurs données, et leurs images recopiées dans assets/.
+    ecrireCode('CartesTuiles.kt', kotlin(paquet, cartesKotlin(application.cartesTuiles, (c) => app.ressource(nomDeLaCopie(c)))));
+  }
+  // La 3d : OpenGL ES 3.0 (jeux3d.ts), les dessins écrits à la main et leur registre.
+  if (/\bScene3dHumalis\b/.test(codePages)) {
+    ecrireCode('Jeux3D.kt', kotlin(paquet, JEUX3D_KT));
+    ecrireCode('DessinsHumalis.kt', kotlin(paquet, dessins3dKotlin(application.dessins3d)));
+    for (const d of application.dessins3d ?? []) {
+      if (d.android === undefined || d.contenus?.android === undefined) continue;
+      const contenu = d.contenus.android;
+      ecrireCode(d.android.split(/[\\/]/).pop()!, /^\s*package\s/m.test(contenu) ? contenu : `package ${paquet}\n\n${contenu}`);
+    }
+  }
+  // La carte graphique : OpenGL ES 3.1, sinon le processeur (gpu.ts).
+  if (/\bCarteGraphiqueHumalis\./.test(codePages)) ecrireCode('CarteGraphique.kt', kotlin(paquet, CARTE_KT));
   ecrireCode('Mouvement.kt', kotlin(paquet, MOUVEMENT_KT));
   if (/\b(ActualiserHumalis|GlisserHumalis|OptionsHumalis|EtatVideHumalis)\(/.test(codePages)) ecrireCode('Natifs.kt', kotlin(paquet, NATIFS_KT));
   // « en arriere plan : » : une tâche que WorkManager lance, avec les seules variables partagées.
@@ -1154,7 +1175,7 @@ export function genererProjetAndroid(complete: Application, options: OptionsAndr
       if (info.contenu !== undefined) fichiers.set(`app/src/main/assets/${cheminPropre(chemin)}`, contenuBinaire(info.contenu));
       continue;
     }
-    const copie = nomDeLaCopie(chemin);
+    const copie = nomDeLaCopie(chemin) + (info.genre === 'modele' ? '.hmod' : '');
     const fichier = ressources.get(copie) ?? ressources.get(chemin);
     if (fichier && info.contenu !== undefined) fichiers.set(`app/src/main/assets/${fichier}`, contenuBinaire(info.contenu));
   }

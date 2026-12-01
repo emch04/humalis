@@ -1,0 +1,359 @@
+/**
+ * Les mots des jeux (plan 2026-12-01-jeux-et-gpu, phrases validées le 1er décembre) : la scène et ses
+ * formes, « a chaque image », les touches tenues, la manette, le doigt, les collisions et les sons.
+ *
+ * Aucun n'est réservé ni un mot-clé du lexer (contextes « miseEnPage », « tournure », « option »,
+ * « interaction ») : le parser les reconnaît à leur place (src/parser/jeux.ts). Ailleurs, ce sont des
+ * noms libres (« variable scene = 1 » garde son sens).
+ */
+import type { Cible, EntreeVocabulaire, Traduction } from './types.js';
+
+const t = (produit: string): Traduction => ({ produit });
+
+/** Le web et le bureau (moteur Humalis) ; le site statique refuse les jeux ; pas de serveur. */
+function jeu(web: string): Readonly<Record<Cible, Traduction | null>> {
+  return { web: t(web), desktop: { produit: web, note: 'comme la cible web : Electron affiche la page du moteur' }, serveur: null, statique: null };
+}
+
+/** Une page qui a une scène ; `formes` et `apres` sont déjà indentés. */
+const SCENE = (formes: string, apres = '', avant = '') =>
+  `page "jeu" :\n    variable x = 100\n    variable balle = fiche avec x 100 et y 100 et rayon 8\n    variable mur = fiche avec x 0 et y 0 et largeur 800 et hauteur 10\n${avant}    titre "Jeu"\n    scene "terrain" de 800 par 600 avec description "Le terrain" :\n${formes}${apres}`;
+const CERCLE = '        cercle a balle.x, balle.y de rayon balle.rayon\n';
+const IMAGE = (lignes: string) => SCENE(CERCLE, `    a chaque image :\n${lignes}`);
+
+/** Une page du niveau 2 (plan 2026-12-01-jeux-niveaux-2-3) ; `formes` et `apres` sont déjà indentés. */
+const NIVEAU = (formes: string, apres = '') =>
+  `page "jeu" :\n    variable heros = fiche avec x 64 et y 200 et largeur 24 et hauteur 32 et vx 0 et vy 0 et au_sol faux\n    variable mur = fiche avec x 0 et y 300 et largeur 800 et hauteur 10\n    titre "Jeu"\n    scene "niveau" de 640 par 384 avec description "Le niveau" :\n${formes}${apres}`;
+const HEROS = '        rectangle a heros.x, heros.y de 24 par 32\n';
+
+/** Une page du niveau 3 (la 3d) ; `formes` et `apres` sont déjà indentés. */
+const GARAGE = (formes: string, apres = '', avant = '') =>
+  `page "jeu" :\n    variable voiture = fiche avec x 0 et y 0 et z 0 et largeur 2 et hauteur 1 et profondeur 4 et rotation 0\n${avant}    titre "Jeu"\n    scene 3d "garage" de 800 par 500 avec description "Le garage" :\n${formes}${apres}`;
+const CUBE3D = '        cube a voiture.x, voiture.y, voiture.z de 2 par 1 par 4\n';
+
+function mot(entree: Omit<EntreeVocabulaire, 'variantes' | 'statut' | 'etape' | 'couvre'> & { variantes?: readonly string[] }): EntreeVocabulaire {
+  return { variantes: [], statut: 'supporte', etape: 9, couvre: [], ...entree };
+}
+
+export const ENTREES_JEUX: EntreeVocabulaire[] = [
+  mot({
+    mot: 'scene', accentue: 'scène', categorie: 'element', concept: 'jeu.scene', contextes: ['miseEnPage'],
+    cibles: jeu('<canvas class="humalis-scene"> redessiné par humalis/jeux.js'),
+    description: '« scene "terrain" de 800 par 600 avec description "…" : » : une zone où l’on dessine, avec ses propres coordonnées ; elle garde ses proportions et suit la largeur de la page.',
+    exemple: SCENE(CERCLE),
+  }),
+  mot({
+    mot: 'rectangle', categorie: 'element', concept: 'jeu.rectangle', contextes: ['miseEnPage'],
+    cibles: jeu('fillRect'),
+    description: 'Dans une scène, « rectangle a x, y de 40 par 10 » : x et y sont le coin en haut à gauche.',
+    exemple: SCENE('        rectangle a mur.x, mur.y de mur.largeur par mur.hauteur avec couleur gris\n'),
+  }),
+  mot({
+    mot: 'cercle', categorie: 'element', concept: 'jeu.cercle', contextes: ['miseEnPage'],
+    cibles: jeu('arc'),
+    description: 'Dans une scène, « cercle a x, y de rayon 8 » : x et y sont le centre.',
+    exemple: SCENE(CERCLE),
+  }),
+  mot({
+    mot: 'rayon', categorie: 'option', concept: 'jeu.rayon', contextes: ['tournure'],
+    cibles: jeu('arc(x, y, rayon)'),
+    description: '« cercle a x, y de rayon 8 » : le rayon d’un cercle.',
+    exemple: SCENE('        cercle a 400, 300 de rayon 60 avec couleur jaune\n'),
+  }),
+  mot({
+    mot: 'opacite', accentue: 'opacité', categorie: 'option', concept: 'jeu.opacite', contextes: ['option'],
+    cibles: jeu('globalAlpha'),
+    description: '« avec opacite 0,5 » sur une forme : de 0 (invisible) à 1 (pleine).',
+    exemple: SCENE('        cercle a 400, 300 de rayon 60 avec opacite 0,5\n'),
+  }),
+  mot({
+    mot: 'rotation', categorie: 'option', concept: 'jeu.rotation', contextes: ['option'],
+    cibles: jeu('rotate, autour du milieu de la forme'),
+    description: '« avec rotation 30 degres » sur une forme : un angle, ou un nombre lu en degrés.',
+    exemple: SCENE('        rectangle a 100, 100 de 80 par 20 avec rotation 30 degres\n'),
+  }),
+  mot({
+    mot: 'case', categorie: 'option', concept: 'jeu.case', contextes: ['option'],
+    cibles: jeu('drawImage d’une case de la planche'),
+    description: '« image "heros.png" a x, y de 32 par 32 avec case etape sur 4 » : la case montrée d’une planche de 4 images côte à côte ; après la dernière, on reprend au début.',
+    exemple: SCENE('        image "https://exemple.fr/heros.png" a 10, 10 de 32 par 32 avec case 2 sur 4\n'),
+  }),
+  mot({
+    mot: 'chaque image', categorie: 'evenement', concept: 'jeu.chaqueImage', contextes: ['interaction'],
+    cibles: jeu('boucleDeJeu : requestAnimationFrame, 60 pas par seconde'),
+    description: '« a chaque image : » : 60 fois par seconde exactement, sur chaque appareil ; « ecart » vaut le temps d’une image (1/60 de seconde). « a chaque image tant que en_jeu est vrai : » s’arrête avec la condition.',
+    exemple: IMAGE('        changer balle.x par balle.x + 120 * ecart\n'),
+  }),
+  mot({
+    mot: 'ecart', accentue: 'écart', categorie: 'valeur', concept: 'jeu.ecart', contextes: ['tournure'],
+    cibles: jeu('const ecart = 1 / 60'),
+    description: 'Dans « a chaque image », le temps d’une image en secondes (1/60) : « x + 300 * ecart » avance de 300 par seconde.',
+    exemple: IMAGE('        changer x par x + 300 * ecart\n'),
+  }),
+  mot({
+    mot: 'enfoncee', accentue: 'enfoncée', variantes: ['enfonce', 'enfonces', 'enfoncees'], categorie: 'comparaison', concept: 'jeu.enfonce', contextes: ['tournure'],
+    cibles: jeu('jeuTouche / jeuBouton (keydown, Gamepad)'),
+    description: '« si la touche "gauche" est enfoncee : », « si le bouton "a" de la manette est enfonce : » : vrai tant que la touche ou le bouton est tenu.',
+    exemple: IMAGE('        si la touche "gauche" est enfoncee :\n            changer x par x - 300 * ecart\n'),
+  }),
+  mot({
+    mot: 'manette', categorie: 'appareil', concept: 'jeu.manette', contextes: ['tournure'],
+    cibles: jeu('navigator.getGamepads()'),
+    description: '« le bouton "a" de la manette 2 est enfonce », « axe horizontal de la manette » : les manettes, numérotées de 1 à 4. Boutons : a, b, x, y, haut, bas, gauche, droite, epaule gauche, epaule droite, gachette gauche, gachette droite, menu.',
+    exemple: IMAGE('        si le bouton "a" de la manette est enfonce :\n            changer x par 0\n'),
+  }),
+  mot({
+    mot: 'axe', categorie: 'valeur', concept: 'jeu.axe', contextes: ['tournure'],
+    cibles: jeu('jeuAxe (le levier gauche, puis la croix)'),
+    description: '« axe horizontal de la manette », « axe vertical de la manette 2 » : de -1 à 1 (le levier gauche, sinon la croix) ; vers le bas, l’axe vertical est positif, comme y.',
+    exemple: IMAGE('        changer x par x + 300 * axe horizontal de la manette * ecart\n'),
+  }),
+  mot({
+    mot: 'horizontal', categorie: 'valeur', concept: 'jeu.axeHorizontal', contextes: ['tournure'],
+    cibles: jeu('axes[0]'),
+    description: '« axe horizontal de la manette » : de -1 (à gauche) à 1 (à droite).',
+    exemple: IMAGE('        changer x par x + 300 * axe horizontal de la manette * ecart\n'),
+  }),
+  mot({
+    mot: 'vertical', categorie: 'valeur', concept: 'jeu.axeVertical', contextes: ['tournure'],
+    cibles: jeu('axes[1]'),
+    description: '« axe vertical de la manette » : de -1 (en haut) à 1 (en bas).',
+    exemple: IMAGE('        changer balle.y par balle.y + 300 * axe vertical de la manette * ecart\n'),
+  }),
+  mot({
+    mot: 'touche', variantes: ['touches'], categorie: 'evenement', concept: 'jeu.touche', contextes: ['interaction'],
+    cibles: jeu('pointerdown sur la scène ; la collision de deux formes'),
+    description: '« quand l’utilisateur touche "terrain" : » (un doigt ou la souris se pose sur la scène ; « point.x », « point.y » donnent la place), « si l’utilisateur touche "terrain" : » (tant qu’il touche), « si balle touche mur : » (deux formes se touchent, bords compris).',
+    exemple: SCENE(CERCLE, '    quand l\'utilisateur touche "terrain" :\n        changer balle.x par point.x\n'),
+  }),
+  mot({
+    mot: 'touchent', categorie: 'comparaison', concept: 'jeu.touchent', contextes: ['tournure'],
+    cibles: jeu('jeuCollisions : filter'),
+    description: '« briques qui touchent balle », « briques qui ne touchent pas balle » : les éléments d’une liste qui touchent une forme (ou non).',
+    exemple: SCENE(CERCLE, '    a chaque image :\n        changer briques par briques qui ne touchent pas balle\n', '    variable briques = [fiche avec x 0 et y 0 et largeur 10 et hauteur 10]\n'),
+  }),
+  mot({
+    mot: 'qui', categorie: 'comparaison', concept: 'jeu.qui', contextes: ['tournure'],
+    cibles: jeu('jeuCollisions'),
+    description: 'Dans « briques qui touchent balle » : choisit les éléments d’une liste.',
+    exemple: SCENE(CERCLE, '    a chaque image :\n        variable cassees = briques qui touchent balle\n', '    variable briques = [fiche avec x 0 et y 0 et largeur 10 et hauteur 10]\n'),
+  }),
+  mot({
+    mot: 'ne', categorie: 'comparaison', concept: 'jeu.ne', contextes: ['tournure'],
+    cibles: jeu('le contraire de la collision'),
+    description: '« si balle ne touche pas mur : », « briques qui ne touchent pas balle » : le contraire.',
+    exemple: IMAGE('        si balle ne touche pas mur :\n            changer balle.y par balle.y - 1\n'),
+  }),
+  mot({
+    mot: 'jouer', categorie: 'action', concept: 'jeu.jouer', contextes: ['interaction'],
+    cibles: jeu('Web Audio (sons courts), Audio (musique)'),
+    description: '« jouer le son "rebond.wav" avec volume 0,5 », « jouer la musique "theme.mp3" en boucle » : rien ne sonne avant le premier geste de la personne.',
+    exemple: SCENE(CERCLE, '    bouton "Son"\n    quand l\'utilisateur clique sur "Son" :\n        jouer le son "https://exemple.fr/rebond.wav"\n'),
+  }),
+  mot({
+    mot: 'musique', categorie: 'action', concept: 'jeu.musique', contextes: ['interaction'],
+    cibles: jeu('Audio, loop'),
+    description: '« jouer la musique "theme.mp3" en boucle », « arreter la musique » : une seule musique à la fois.',
+    exemple: SCENE(CERCLE, '    bouton "Musique"\n    quand l\'utilisateur clique sur "Musique" :\n        jouer la musique "https://exemple.fr/theme.mp3" en boucle\n    bouton "Silence"\n    quand l\'utilisateur clique sur "Silence" :\n        arreter la musique\n'),
+  }),
+  mot({
+    mot: 'volume', categorie: 'option', concept: 'jeu.volume', contextes: ['interaction'],
+    cibles: jeu('GainNode, volume'),
+    description: '« jouer le son "rebond.wav" avec volume 0,5 » : de 0 (muet) à 1 (plein).',
+    exemple: SCENE(CERCLE, '    bouton "Son"\n    quand l\'utilisateur clique sur "Son" :\n        jouer le son "https://exemple.fr/rebond.wav" avec volume 0,5\n'),
+  }),
+  // ─── Le niveau 2 (plan 2026-12-01-jeux-niveaux-2-3, phrases validées le 1er décembre) ───
+  mot({
+    mot: 'camera', accentue: 'caméra', categorie: 'element', concept: 'jeu.camera', contextes: ['miseEnPage'],
+    cibles: jeu('setTransform : le coin du monde montré, et le zoom'),
+    description: '« camera qui suit heros dans un monde de 4000 par 600 avec zoom 2 » : la scène montre une partie d’un monde plus grand, centrée sur la fiche suivie, sans sortir du monde. Une par scène.',
+    exemple: NIVEAU('        camera qui suit heros dans un monde de 1920 par 384\n' + HEROS),
+  }),
+  mot({
+    mot: 'suit', categorie: 'option', concept: 'jeu.suit', contextes: ['tournure'],
+    cibles: jeu('le centre de la fiche suivie'),
+    description: '« camera qui suit heros … » : la fiche que la caméra garde au milieu de l’écran (x, y, et largeur et hauteur ou rayon).',
+    exemple: NIVEAU('        camera qui suit heros dans un monde de 1920 par 384\n' + HEROS),
+  }),
+  mot({
+    mot: 'monde', categorie: 'option', concept: 'jeu.monde', contextes: ['tournure'],
+    cibles: jeu('les bornes de la caméra'),
+    description: '« camera qui suit heros dans un monde de 4000 par 600 » : la taille du monde, dans les coordonnées des formes.',
+    exemple: NIVEAU('        camera qui suit heros dans un monde de 4000 par 384\n' + HEROS),
+  }),
+  mot({
+    mot: 'zoom', categorie: 'option', concept: 'jeu.zoom', contextes: ['tournure'],
+    cibles: jeu('scale autour du coin montré'),
+    description: '« camera qui suit heros dans un monde de 4000 par 600 avec zoom 2 » : 2 montre le monde deux fois plus gros.',
+    exemple: NIVEAU('        camera qui suit heros dans un monde de 1920 par 384 avec zoom 2\n' + HEROS),
+  }),
+  mot({
+    mot: 'tuiles', categorie: 'element', concept: 'jeu.tuiles', contextes: ['tournure'],
+    cibles: jeu('drawImage de chaque tuile visible, couche après couche (humalis/cartes.js)'),
+    description: '« tuiles "niveau1.tmj" a 0, 0 » : une carte faite avec Tiled (format JSON, orthogonale), lue à la compilation ; ses images de tuiles sont recopiées avec les autres.',
+    exemple: NIVEAU('        tuiles "niveau1.tmj" a 0, 0\n' + HEROS),
+  }),
+  mot({
+    mot: 'animation', categorie: 'element', concept: 'jeu.animation', contextes: ['miseEnPage'],
+    cibles: jeu('drawImage de la case du moment'),
+    description: '« animation "heros.png" a x, y de 32 par 32 avec cases 1 a 6 a 12 images par seconde » : une bande d’images côte à côte, dont les cases ont les proportions de la taille écrite.',
+    exemple: NIVEAU('        animation "https://exemple.fr/heros.png" a heros.x, heros.y de 24 par 32 avec cases 1 a 4 a 10 images par seconde\n'),
+  }),
+  mot({
+    mot: 'cases', categorie: 'option', concept: 'jeu.cases', contextes: ['tournure'],
+    cibles: jeu('la case : a + (pas × vitesse / 60) modulo le nombre de cases'),
+    description: '« avec cases 1 a 6 a 12 images par seconde » : la première case, la dernière, et la vitesse (de plus de 0 à 60).',
+    exemple: NIVEAU('        animation "https://exemple.fr/heros.png" a heros.x, heros.y de 24 par 32 avec cases 2 a 5 a 8 images par seconde\n'),
+  }),
+  mot({
+    mot: 'images par seconde', categorie: 'option', concept: 'jeu.imagesParSeconde', contextes: ['tournure'],
+    cibles: jeu('la vitesse de l’animation'),
+    description: '« avec cases 1 a 6 a 12 images par seconde » : la vitesse d’une animation, de plus de 0 à 60.',
+    exemple: NIVEAU('        animation "https://exemple.fr/heros.png" a heros.x, heros.y de 24 par 32 avec cases 1 a 4 a 12 images par seconde\n'),
+  }),
+  mot({
+    mot: 'particules', categorie: 'element', concept: 'jeu.particules', contextes: ['miseEnPage'],
+    cibles: jeu('petits carrés qui s’éloignent et s’effacent'),
+    description: '« particules a x, y avec couleur "orange" et nombre 40 et duree 0,5 seconde » : une gerbe quand la ligne apparaît, puis une toutes les « duree » tant qu’elle reste. Le même hasard sur chaque appareil.',
+    exemple: NIVEAU(HEROS + '        particules a heros.x, heros.y avec couleur "#ffd23f" et nombre 30 et duree 0,4 seconde\n'),
+  }),
+  mot({
+    mot: 'deplacer', accentue: 'déplacer', categorie: 'action', concept: 'jeu.deplacer', contextes: ['interaction'],
+    cibles: jeu('jeuDeplacer : en x, puis en y, arrêté par les cases pleines'),
+    description: '« deplacer heros sans traverser la couche "murs" de "niveau1.tmj" » : la fiche avance de vx et vy fois ecart et s’arrête contre les cases pleines ; sa vitesse devient 0 contre un mur, et « au_sol » (s’il existe) dit si elle s’est posée.',
+    exemple: NIVEAU(HEROS, '    a chaque image :\n        changer heros.vy par heros.vy + 1400 * ecart\n        deplacer heros sans traverser la couche "murs" de "niveau1.tmj"\n'),
+  }),
+  mot({
+    mot: 'traverser', categorie: 'action', concept: 'jeu.traverser', contextes: ['tournure'],
+    cibles: jeu('jeuDeplacer'),
+    description: '« deplacer heros sans traverser la couche "murs" de "niveau1.tmj" ».',
+    exemple: NIVEAU(HEROS, '    a chaque image :\n        deplacer heros sans traverser la couche "murs" de "niveau1.tmj"\n'),
+  }),
+  mot({
+    mot: 'couche', categorie: 'option', concept: 'jeu.couche', contextes: ['tournure'],
+    cibles: jeu('la couche de tuiles de la carte'),
+    description: '« la couche "murs" de "niveau1.tmj" » : une couche de tuiles de la carte de Tiled ; chaque case non vide arrête.',
+    exemple: NIVEAU(HEROS, '    a chaque image :\n        deplacer heros sans traverser la couche "murs" de "niveau1.tmj"\n'),
+  }),
+  mot({
+    mot: 'rebondir', categorie: 'action', concept: 'jeu.rebondir', contextes: ['interaction'],
+    cibles: jeu('jeuRebondir : sortie par le côté le moins enfoncé'),
+    description: '« rebondir balle sur raquette » : si elles se touchent, la fiche sort par le côté le moins enfoncé et sa vitesse change de signe sur cet axe.',
+    exemple: NIVEAU(HEROS, '    a chaque image :\n        rebondir heros sur mur\n'),
+  }),
+  mot({
+    mot: 'doigt', variantes: ['doigts'], categorie: 'valeur', concept: 'jeu.doigts', contextes: ['tournure'],
+    cibles: jeu('les pointeurs posés sur le canvas'),
+    description: '« pour chaque doigt sur "niveau" : » : les doigts posés sur la scène (la souris enfoncée compte pour un), chacun une fiche { x, y } dans les coordonnées du monde.',
+    exemple: NIVEAU(HEROS, '    a chaque image :\n        pour chaque doigt sur "niveau" :\n            changer heros.x par doigt.x\n'),
+  }),
+  mot({
+    mot: 'faire vibrer', categorie: 'action', concept: 'jeu.vibrer', contextes: ['interaction'],
+    cibles: jeu('vibrationActuator de la manette'),
+    description: '« faire vibrer la manette pendant 0,2 seconde » (« de la manette 2 ») : rien sans manette, ou si elle ne vibre pas. Pour le téléphone, « vibrer » seul.',
+    exemple: NIVEAU(HEROS, '    a chaque image :\n        si heros touche mur :\n            faire vibrer la manette pendant 0,2 seconde\n'),
+  }),
+  // ─── Le niveau 3 : la 3d (plan 2026-12-01-jeux-niveaux-2-3, phrases validées le 1er décembre) ───
+  mot({
+    mot: 'materiau', accentue: 'matériau', categorie: 'element', concept: 'jeuTroisD.materiau', contextes: ['miseEnPage'],
+    cibles: jeu('les réglages de la lumière d’une forme (couleur, métal, rugosité, texture)'),
+    description: '« materiau "carrosserie" avec couleur rouge et metal 0,9 et rugosite 0,2 et texture "peinture.png" » : dans la page, une fois ; les formes 3d le nomment (avec materiau "carrosserie").',
+    exemple: GARAGE('        cube a 0, 0, 0 de 1 par 1 par 1 avec materiau "acier"\n', '', '    materiau "acier" avec couleur gris et metal 1 et rugosite 0,3\n'),
+  }),
+  mot({
+    mot: 'metal', accentue: 'métal', categorie: 'option', concept: 'jeuTroisD.metal', contextes: ['tournure'],
+    cibles: jeu('metallic, de 0 à 1 (le modèle du glTF)'),
+    description: '« avec metal 0,9 » sur un matériau : de 0 (une matière, comme du bois) à 1 (un métal).',
+    exemple: GARAGE(CUBE3D, '', '    materiau "acier" avec metal 1\n'),
+  }),
+  mot({
+    mot: 'rugosite', accentue: 'rugosité', categorie: 'option', concept: 'jeuTroisD.rugosite', contextes: ['tournure'],
+    cibles: jeu('roughness, de 0 à 1'),
+    description: '« avec rugosite 0,2 » sur un matériau : de 0 (lisse, des reflets nets) à 1 (mat).',
+    exemple: GARAGE(CUBE3D, '', '    materiau "acier" avec rugosite 0,3\n'),
+  }),
+  mot({
+    mot: '3d', categorie: 'element', concept: 'jeuTroisD.scene', contextes: ['tournure'],
+    cibles: jeu('<canvas class="humalis-scene"> dessiné par humalis/jeux3d.js (WebGL 2)'),
+    description: '« scene 3d "garage" de 800 par 500 avec description "…" et fond "ciel" : » : une scène en trois dimensions, en mètres, y vers le haut ; « fond "ciel" » dessine un ciel dégradé.',
+    exemple: GARAGE(CUBE3D),
+  }),
+  mot({
+    mot: 'regardant', categorie: 'option', concept: 'jeuTroisD.regardant', contextes: ['tournure'],
+    cibles: jeu('lookAt'),
+    description: '« camera a 0, 2, 8 regardant 0, 0, 0 » : une caméra posée, et le point qu’elle regarde.',
+    exemple: GARAGE('        camera a 0, 2, 8 regardant 0, 0, 0\n' + CUBE3D),
+  }),
+  mot({
+    mot: 'vision', categorie: 'option', concept: 'jeuTroisD.champ', contextes: ['tournure'],
+    cibles: jeu('le champ vertical de la projection'),
+    description: '« avec champ de vision 60 degres » : de 10 à 170 degrés (60 par défaut).',
+    exemple: GARAGE('        camera a 0, 2, 8 regardant 0, 0, 0 avec champ de vision 50 degres\n' + CUBE3D),
+  }),
+  mot({
+    mot: 'derriere', accentue: 'derrière', categorie: 'option', concept: 'jeuTroisD.derriere', contextes: ['tournure'],
+    cibles: jeu('la caméra derrière la fiche, selon sa rotation'),
+    description: '« camera qui suit voiture a 6 metres derriere » : derrière la fiche (selon son champ « rotation », en degrés), un tiers plus haut, avec un lissage.',
+    exemple: GARAGE('        camera qui suit voiture a 6 metres derriere\n' + CUBE3D),
+  }),
+  mot({
+    mot: 'modele', accentue: 'modèle', categorie: 'element', concept: 'jeuTroisD.modele', contextes: ['tournure'],
+    cibles: jeu('un modèle glTF converti à la compilation (.hmod)'),
+    description: '« modele "voiture.glb" a x, y, z avec rotation 0, 90, 0 degres et echelle 2 et animation "rouler" » : un modèle glTF 2.0 (Blender, …), lu à la compilation, avec ses matériaux, ses squelettes et ses animations.',
+    exemple: GARAGE('        modele "voiture.glb" a voiture.x, voiture.y, voiture.z\n'),
+  }),
+  mot({
+    mot: 'cube', categorie: 'element', concept: 'jeuTroisD.cube', contextes: ['tournure'],
+    cibles: jeu('une boîte centrée'),
+    description: '« cube a x, y, z de 1 par 1 par 1 » : une boîte centrée sur sa place (largeur, hauteur, profondeur).',
+    exemple: GARAGE(CUBE3D),
+  }),
+  mot({
+    mot: 'sphere', accentue: 'sphère', categorie: 'element', concept: 'jeuTroisD.sphere', contextes: ['tournure'],
+    cibles: jeu('une sphère'),
+    description: '« sphere a x, y, z de rayon 1 ».',
+    exemple: GARAGE('        sphere a 0, 1, 0 de rayon 1 avec couleur bleu\n'),
+  }),
+  mot({
+    mot: 'lumiere', accentue: 'lumière', categorie: 'element', concept: 'jeuTroisD.lumiere', contextes: ['tournure'],
+    cibles: jeu('le soleil, 8 lumières placées, la lumière ambiante'),
+    description: '« lumiere du soleil venant de 1, -1, 0,5 avec intensite 3 », « lumiere a 0, 3, 0 avec couleur orange et portee 10 », « lumiere ambiante 0,2 ». Sans lumière écrite, un soleil par défaut.',
+    exemple: GARAGE(CUBE3D + '        lumiere a 0, 3, 0 avec couleur orange et portee 10\n'),
+  }),
+  mot({
+    mot: 'soleil', categorie: 'element', concept: 'jeuTroisD.soleil', contextes: ['tournure'],
+    cibles: jeu('une lumière venue d’une direction'),
+    description: '« lumiere du soleil venant de 1, -1, 0,5 » : la direction où va la lumière.',
+    exemple: GARAGE(CUBE3D + '        lumiere du soleil venant de 1, -1, 0,5 avec intensite 3\n'),
+  }),
+  mot({
+    mot: 'venant', categorie: 'option', concept: 'jeuTroisD.venant', contextes: ['tournure'],
+    cibles: jeu('la direction du soleil'),
+    description: '« lumiere du soleil venant de 1, -1, 0,5 ».',
+    exemple: GARAGE(CUBE3D + '        lumiere du soleil venant de 0, -1, 0\n'),
+  }),
+  mot({
+    mot: 'ambiante', categorie: 'element', concept: 'jeuTroisD.ambiante', contextes: ['tournure'],
+    cibles: jeu('une lumière égale partout'),
+    description: '« lumiere ambiante 0,2 » : de 0 à 1 (0,15 sans elle).',
+    exemple: GARAGE(CUBE3D + '        lumiere ambiante 0,25\n'),
+  }),
+  mot({
+    mot: 'tourner', categorie: 'action', concept: 'jeuTroisD.tourner', contextes: ['interaction'],
+    cibles: jeu('l’angle horizontal de la caméra'),
+    description: '« tourner la camera de axe horizontal de la souris » : ajoute l’angle, en degrés, à la caméra de chaque scène 3d (autour de la fiche suivie).',
+    exemple: GARAGE(CUBE3D, '    a chaque image :\n        tourner la camera de axe horizontal de la souris\n'),
+  }),
+  mot({
+    mot: 'souris', categorie: 'valeur', concept: 'jeuTroisD.souris', contextes: ['tournure'],
+    cibles: jeu('le mouvement de la souris (capturée par un clic), ou du doigt qui glisse'),
+    description: '« axe horizontal de la souris », « axe vertical de la souris » : le mouvement depuis le pas d’avant, à peu près en degrés. Un clic dans une scène 3d capture la souris (Échap la libère).',
+    exemple: GARAGE(CUBE3D, '    a chaque image :\n        tourner la camera de axe vertical de la souris\n'),
+  }),
+  mot({
+    mot: 'dessin', categorie: 'element', concept: 'jeuTroisD.dessin', contextes: ['tournure'],
+    cibles: jeu('une fonction JavaScript appelée à chaque image (humalis/dessins3d.js)'),
+    description: '« utiliser dessin 3d "Ocean" sur web "./natif/ocean.js" et sur apple "./natif/Ocean.swift" » : un dessin écrit à la main dans la langue de chaque plateforme (WebGL 2, Metal), placé dans une scène 3d par « Ocean a x, y, z avec hauteur des vagues 0,5 » ; ses réglages sont des nombres.',
+    exemple: `utiliser dessin 3d "Ocean" sur web "./natif/ocean.js"\n\n${GARAGE('        Ocean a 0, 0, 0 avec hauteur des vagues 0,5\n')}`,
+  }),
+];

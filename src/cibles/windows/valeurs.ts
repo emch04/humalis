@@ -3,6 +3,7 @@
  * (rien, nombre, texte, vrai ou faux, liste, fiche) : les opérations du langage passent
  * par la classe V de la bibliothèque, qui les fait comme sur le web.
  */
+import { ecrireNoyau, noyauTransformer } from '../commun/gpu.js';
 import type { PartieVariable, PartiesTexte, Test, Valeur } from '../../ri/types.js';
 import { estCombine } from '../../ri/types.js';
 import { chaineCs, cleJson, nomCs, nomMethode, nombreCs } from './noms.js';
@@ -87,6 +88,52 @@ export class ExpressionsCs {
   pourListeEnPlace(nom: string, v: Valeur): string {
     if (!this.portee.enPlace?.has(nom)) return this.expr(v);
     return v.type === 'variable' && this.portee.enPlace.has(v.nom) ? this.expr(v) : `V.Copie(${this.expr(v)})`;
+  }
+
+  /** « m fois n », « transformer … avec f », « somme de … » sur la carte graphique : en C#, sur le processeur (CarteGraphique.cs). */
+  private valeurGpu(v: Extract<Valeur, { type: 'gpu' }>): string {
+    switch (v.operation) {
+      case 'somme':
+        return `CarteGraphiqueHumalis.Somme(${this.expr(v.liste!)})`;
+      case 'produitMatrices':
+        return `CarteGraphiqueHumalis.Produit(${this.expr(v.gauche!)}, ${this.expr(v.droite!)})`;
+      case 'transformer': {
+        const k = noyauTransformer(v.fonction!, v.noyau.fonctions);
+        const cpu = ecrireNoyau('csharp', k.noyau, k.corps, k.variable, v.noyau.definitions ?? [], 'noyau').code;
+        // Une fonction écrite sur place : (p, b) => { … le noyau … ; noyau(p, b); }.
+        return `CarteGraphiqueHumalis.Transformer(${this.expr(v.liste!)}, (p_, b_) => { ${cpu.replace(/\n/g, ' ')} noyau(p_, b_); })`;
+      }
+    }
+  }
+
+  /** Une valeur lue pendant une partie : touches, manette, souris, collisions (JeuHumalis, Humalis/Jeux.cs). */
+  private valeurJeu(v: Extract<Valeur, { type: 'jeu' }>): string {
+    switch (v.operation) {
+      case 'touche':
+        return `JeuHumalis.Touche(${chaineCs(v.touche ?? '')})`;
+      case 'bouton':
+        return `JeuHumalis.Bouton(${chaineCs(v.bouton ?? 'a')}, ${v.manette ?? 1})`;
+      case 'axe':
+        return `JeuHumalis.Axe(${chaineCs(v.axe ?? 'horizontal')}, ${v.manette ?? 1})`;
+      case 'sceneTouchee':
+        return `JeuHumalis.SceneTouchee(${chaineCs(v.scene ?? '')})`;
+      case 'point':
+        return `JeuHumalis.Point(${chaineCs(v.scene ?? '')})`;
+      case 'collision':
+        return `JeuHumalis.Collision(${this.expr(v.gauche!)}, ${this.expr(v.droite!)})`;
+      case 'collisions':
+        return `JeuHumalis.Collisions(${this.expr(v.gauche!)}, ${this.expr(v.droite!)}, ${v.negation ? 'true' : 'false'})`;
+      case 'doigts':
+        return `JeuHumalis.DoigtsPoses(${chaineCs(v.scene ?? '')})`;
+      case 'deplacer':
+        return `JeuHumalis.Deplacer(${this.expr(v.gauche!)}, ${chaineCs(v.fichier ?? '')}, ${chaineCs(v.couche ?? '')})`;
+      case 'rebondir':
+        return `JeuHumalis.Rebondir(${this.expr(v.gauche!)}, ${this.expr(v.droite!)})`;
+      case 'souris':
+        return `JeuHumalis.Souris(${chaineCs(v.axe ?? 'horizontal')})`;
+      case 'objetTouche':
+        return `Camera3dHumalis.ObjetTouche(${this.expr(v.gauche!)})`;
+    }
   }
 
   /** La valeur en C#, de type object?. */
@@ -236,6 +283,10 @@ export class ExpressionsCs {
         return `V.T(Etat(${chaineCs(v.variable)}).Message.Lire())`;
       case 'mouvementReduit':
         return '!SystemParameters.ClientAreaAnimation';
+      case 'jeu':
+        return this.valeurJeu(v);
+      case 'gpu':
+        return this.valeurGpu(v);
       case 'themeSombre':
         return 'Apparence.Sombre';
       case 'themeAutomatique':

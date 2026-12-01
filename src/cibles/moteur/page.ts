@@ -22,6 +22,9 @@ import { premiereValeur, titreEtDescription } from '../web/ecran.js';
 import { ficheAvec } from '../web/valeurs.js';
 import { changementDeCle, NOMS_GENERALISTE } from '../web/generaliste.js';
 import { positionSure } from '../../ri/positions.js';
+import { NOMS_JEUX, reglagesSceneJs, sonJs, variablesDesFormes } from '../commun/jeux-web.js';
+import { NOMS_JEUX3D, litLaSouris, reglagesScene3dJs } from '../commun/jeux3d-web.js';
+import { NOMS_CARTE } from '../commun/gpu-web.js';
 import { lieuNote } from '../commun/noter.js';
 import { lireCible } from '../../analyse/navigation.js';
 import { adresseAvecParametres, lecturesDuChargement } from '../web/lectures.js';
@@ -182,8 +185,24 @@ export class GenerateurMoteur extends GenerateurPage {
     return (this.ordres ??= new Map());
   }
 
+  /** « a chaque image » : sa fonction et sa condition ; « quand l'utilisateur touche "…" » : une fonction par scène (jeux). */
+  declare private jeu?: { boucle?: { fonction: string; tantQue?: import('../../ri/types.js').Test }; touches: Map<string, string> };
+
+  private jeuDe(): NonNullable<typeof this.jeu> {
+    return (this.jeu ??= { touches: new Map() });
+  }
+
   /** « l'ordre de taches change » : appelé après chaque déplacement. */
   protected override enregistrer(gestionnaire: Gestionnaire, parametres: Parametre[]): void {
+    if (gestionnaire.declencheur === 'image' || gestionnaire.declencheur === 'toucheScene') {
+      this.parcourirActions(gestionnaire.actions);
+      const scene = gestionnaire.cibles[0] ?? '';
+      const fonction = this.nomUnique(gestionnaire.declencheur === 'image' ? 'aChaqueImage' : `quandToucheScene${pascal(scene.replace(/^scene-/, ''))}`, false);
+      this.fonctions.push({ nom: fonction, parametres, actions: gestionnaire.actions, ligne: gestionnaire.ligne });
+      if (gestionnaire.declencheur === 'image') this.jeuDe().boucle = { fonction, ...(gestionnaire.tantQue ? { tantQue: gestionnaire.tantQue } : {}) };
+      else this.jeuDe().touches.set(scene, fonction);
+      return;
+    }
     if (gestionnaire.declencheur !== 'ordre') {
       super.enregistrer(gestionnaire, parametres);
       return;
@@ -559,6 +578,9 @@ export class GenerateurMoteur extends GenerateurPage {
       case 'vibration':
         e.ligne('appareil.vibrer();');
         return true;
+      case 'son':
+        e.ligne(sonJs(action, x));
+        return true;
       case 'verificationIdentite':
         e.bloc('if (await appareil.verifierIdentite()) {', () => this.ecrireActions(e, action.alors, locales, modif), action.sinon.length > 0 ? '} else {' : '}');
         if (action.sinon.length > 0) e.bloc('', () => this.ecrireActions(e, action.sinon, locales, modif), '}');
@@ -775,6 +797,9 @@ export class GenerateurMoteur extends GenerateurPage {
       this.ecrireDepartsMoteur(corps);
       this.ecrireInspection(corps);
       for (const fonction of this.fonctions) this.ecrireFonction(corps, fonction);
+      // « a chaque image » : 60 pas par seconde tant que la page est ouverte (humalis/jeux.js).
+      const boucle = this.jeu?.boucle;
+      if (boucle) corps.ligne(`boucleDeJeu({ pas: ${boucle.fonction}${boucle.tantQue ? `, actif: () => ${conditionJs(boucle.tantQue, this.contexte)}` : ''} });`);
       if (this.chargements.length > 0) {
         const asynchrone = contientRequete(this.chargements) ? 'async ' : '';
         corps.bloc(`${asynchrone}function auChargement() {`, () => this.avecHors([], () => this.ecrireActions(corps, this.chargements, new Set(), modifiees(this.chargements))));
@@ -1029,6 +1054,23 @@ ${this.avecPlanificateur(corps.texte())}}
       }
       case 'graphique':
         sortie.push({ zone: `[${appelGraphique(noeud, (v) => expressionJs(v, this.contexte))}]`, initial: env ? htmlGraphique(noeud, (v) => this.initial(v, env), (v) => this.texteInitial(v, env)) : '' });
+        break;
+      case 'scene': {
+        // Une scène : un canvas, redessiné par humalis/jeux.js (2d) ou humalis/jeux3d.js (3d, WebGL 2) ; ses boucles
+        // et ses variables sont de vraies variables JavaScript.
+        let reglages = '';
+        const traduire = { x: (v: Valeur) => expressionJs(v, this.contexte), condition: (t: import('../../ri/types.js').Test) => conditionJs(t, this.contexte), nom: nomJs };
+        this.avecHors(variablesDesFormes(noeud.corps), () => {
+          reglages = noeud.troisD
+            ? reglagesScene3dJs(noeud, traduire, { boucle: this.jeu?.boucle !== undefined, description: contenuJs(noeud.description, this.contexte), souris: litLaSouris(JSON.stringify(this.ecran.gestionnaires)) })
+            : reglagesSceneJs(noeud, traduire, { touche: this.jeu?.touches.get(noeud.id), boucle: this.jeu?.boucle !== undefined, description: contenuJs(noeud.description, this.contexte) });
+        });
+        const description = env ? this.texteInitial(noeud.description, env) : '';
+        sortie.push(el('canvas', [['class', ['humalis-scene', ...noeud.classes].join(' ')], ['id', noeud.id], ['role', 'img'], ['aria-label', description], ['width', String(noeud.largeur)], ['height', String(noeud.hauteur)]], [{ texte: description }], [`${noeud.troisD ? 'scene3dHumalis' : 'sceneHumalis'}(@, { ${reglages} });`]));
+        break;
+      }
+      case 'forme':
+        // Dessinée par sa scène.
         break;
       case 'codeDocumentation': {
         const frappe = attributsFrappe(noeud);
@@ -1490,7 +1532,7 @@ const TYPES_SAISIE: Partial<Record<string, { type: string; autocomplete?: string
 };
 
 /** Les noms que les pages produites emploient : une variable du programme ne peut pas les cacher. */
-export const NOMS_RESERVES = (): Set<string> => new Set(['appareil', 'reunion', 'r', 'adresse', 'couche', 'relances', 'minuteries', 'raccourcis', 'session', 'valeur', 'evenement', 'etat', ...NOMS_MOTEUR, ...NOMS_OUTILS, ...NOMS_NAV, ...NOMS_ADAPT, ...NOMS_SERVEUR, 'listeDeplacable', 'choixFichier', 'humalisGraphique']);
+export const NOMS_RESERVES = (): Set<string> => new Set(['appareil', 'reunion', 'r', 'adresse', 'couche', 'relances', 'minuteries', 'raccourcis', 'session', 'valeur', 'evenement', 'etat', ...NOMS_MOTEUR, ...NOMS_OUTILS, ...NOMS_NAV, ...NOMS_ADAPT, ...NOMS_SERVEUR, 'listeDeplacable', 'choixFichier', 'humalisGraphique', ...NOMS_JEUX, ...NOMS_JEUX3D, ...NOMS_CARTE]);
 
 export const ADAPTATEURS = { module: 'monterModule', react: 'monterReact', vue: 'monterVue', svelte: 'monterSvelte', web: 'monterWeb' } as const;
 
@@ -1516,6 +1558,9 @@ function importsDe(code: string, dossier: string, moteur: ContexteMoteur, partag
     ligne(prendre(NOMS_OUTILS), `${dossier}/outils.js`) +
     ligne(prendre(NOMS_NAV), `${dossier}/navigation.js`) +
     ligne(/\bhumalisGraphique\./.test(code) ? ['humalisGraphique'] : [], `${dossier}/graphique.js`) +
+    ligne(prendre(NOMS_JEUX), `${dossier}/jeux.js`) +
+    ligne(prendre(NOMS_JEUX3D), `${dossier}/jeux3d.js`) +
+    ligne(prendre(NOMS_CARTE), `${dossier}/carte.js`) +
     ligne(prendre(['listeDeplacable']), `${dossier}/deplacement.js`) +
     ligne(prendre(['choixFichier']), `${dossier}/fichier.js`) +
     ligne(prendre(NOMS_ADAPT), `${dossier}/adaptateurs.js`) +

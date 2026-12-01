@@ -1,0 +1,61 @@
+# Le calcul sur la carte graphique : sans carte, le même calcul en précision simple, identique en JavaScript et en C.
+fonction borne avec v (nombre) et haut (nombre) rend nombre :
+    si v est superieur a haut :
+        rendre haut
+    rendre v
+
+fonction vivante avec voisines (nombre) et etait (nombre) rend nombre :
+    si voisines est egal a 3 ou (voisines est egal a 2 et etait est egal a 1) :
+        rendre borne(1, 1)
+    rendre 0
+
+fonction etape avec grille (liste de nombres) et cote (nombre) rend liste de nombres :
+    variable suivante = liste de nombre de grille fois 0
+    variable bord = vrai
+    pour chaque i de 1 a nombre de grille sur la carte graphique :
+        variable ligne = quotient de (i - 1) par cote
+        variable colonne = reste de (i - 1) par cote
+        variable voisines = 0
+        pour chaque dl de -1 a 1 :
+            pour chaque dc de -1 a 1 :
+                si dl est different de 0 ou dc est different de 0 :
+                    variable l = ligne + dl
+                    variable c = colonne + dc
+                    si l est superieur ou egal a 0 et l est inferieur a cote et c est superieur ou egal a 0 et c est inferieur a cote :
+                        changer voisines par voisines + element (l * cote + c + 1) de grille
+        si bord et (ligne est egal a 0) :
+            changer element i de suivante par 0
+            passer au suivant
+        changer element i de suivante par vivante(voisines, element i de grille)
+    rendre suivante
+
+fonction carre avec x (nombre) rend nombre :
+    rendre x * x
+
+fonction avancer avec xs (liste de nombres) et vxs (liste de nombres) et duree (nombre) rend liste de nombres :
+    variable suivantes = liste de nombre de xs fois 0
+    pour chaque i de 1 a nombre de xs sur la carte graphique :
+        changer element i de suivantes par element i de xs + element i de vxs * duree
+    rendre suivantes
+
+programme :
+    variable g = [0, 0, 0, 0, 0,  0, 0, 1, 0, 0,  0, 0, 1, 0, 0,  0, 0, 1, 0, 0,  0, 0, 0, 0, 0]
+    variable h = etape(g, 5)
+    afficher "{joindre h avec ""}"
+    variable r = transformer [0, 1, 4, 9] avec (x donne racine de x + puissance de 2 par 3 + sinus de 0 + valeur absolue de -1) sur la carte graphique
+    afficher "{joindre r avec " "}"
+    variable xs = [1, 2, 3, 4]
+    variable vxs = [10, 20, 30, 40]
+    variable apres = avancer(xs, vxs, 0,5)
+    afficher "avancer : {joindre apres avec ", "}"
+    variable carres = transformer xs avec carre sur la carte graphique
+    afficher "carrés : {joindre carres avec ", "}"
+    variable doubles = transformer xs avec (x donne x * 2) sur la carte graphique
+    afficher "doubles : {joindre doubles avec ", "}"
+    variable total = somme de vxs sur la carte graphique
+    afficher "somme : {total}"
+    variable m = matrice [[1, 2], [3, 4]]
+    variable p = m fois m sur la carte graphique
+    afficher "produit : {element 1, 1 de p} {element 1, 2 de p} {element 2, 1 de p} {element 2, 2 de p}"
+    variable tiers = transformer [1, 2] avec (x donne x / 3) sur la carte graphique
+    afficher "tiers : {element 1 de tiers}"

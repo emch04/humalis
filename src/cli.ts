@@ -24,6 +24,9 @@ import { verifierSourcesPourLaCible, verifierNavigationPourLaCible, verifierFich
 import { genererProjetMoteur, verifierPourLeMoteur, MARQUE_MOTEUR } from './cibles/moteur/projet.js';
 import { lecturesPermises, lireLesDonnees, type ReglageLecture } from './cibles/moteur/lecture-construction.js';
 import { genererProjetStatique, verifierPourLeStatique, MARQUE_STATIQUE } from './cibles/statique/projet.js';
+import { utiliseLesJeux, REFUS_JEUX_REACT } from './cibles/commun/jeux-web.js';
+import { chargerCartesTuiles } from './ri/tuiles.js';
+import { chargerModeles3d } from './ri/modeles.js';
 import { genererProjetDesktop, adresseDesMisesAJour, bureauSurLeMoteur, MARQUE_DESKTOP, SERVEUR_PAR_DEFAUT } from './cibles/desktop/projet.js';
 import { genererProjetApple, MARQUE_APPLE } from './cibles/apple/projet.js';
 import { genererProjetAndroid, identifiantDe, MARQUE_ANDROID } from './cibles/android/projet.js';
@@ -375,6 +378,10 @@ function compile(arguments_: string[]): number | Promise<number> {
     console.error(`Erreur : ${REFUS_TACHES_REACT}`);
     return 1;
   }
+  if (moteur === 'react' && utiliseLesJeux(application)) {
+    console.error(`Erreur : ${REFUS_JEUX_REACT}`);
+    return 1;
+  }
   if (moteur === 'react') console.error(AVERTISSEMENT_REACT);
   // « --composants » écrit des composants React pour un projet React : le moteur n'a pas de sens ici.
   if (moteur === 'humalis' && composants === undefined) return compileMoteur(application, chemin, sortie, option(arguments_, 'adresse'), option(arguments_, 'diagnostics-port'), option(arguments_, 'lire-serveur'));
@@ -525,6 +532,38 @@ function lireFichiersStyle(application: Application, chemin: string): Map<string
  */
 function lireMedias(application: Application, chemin: string): Map<string, InfoMedia> | undefined {
   const medias = new Map<string, InfoMedia>();
+  // Les cartes de Tiled des jeux : lues d'abord, leurs images de tuiles sont recopiées avec les autres.
+  const tuiles = chargerCartesTuiles(application, (c) => {
+    try { return readFileSync(join(dirname(chemin), c), 'utf8'); } catch { return undefined; }
+  });
+  if (tuiles.erreurs.length > 0) {
+    for (const e of tuiles.erreurs) direCommande(`Erreur, ${position(e.ligne)} : ${e.message}`, 'erreur', e.message, e.ligne);
+    return undefined;
+  }
+  // Les modèles 3d : convertis à la compilation (src/ri/modeles.ts), recopiés avec les autres médias.
+  const modeles = chargerModeles3d(application, (c) => {
+    try { return readFileSync(join(dirname(chemin), c)); } catch { return undefined; }
+  });
+  if (modeles.erreurs.length > 0) {
+    for (const e of modeles.erreurs) direCommande(`Erreur, ${position(e.ligne)} : ${e.message}`, 'erreur', e.message, e.ligne);
+    return undefined;
+  }
+  for (const [c, info] of modeles.medias) medias.set(c, info);
+  // Les dessins 3d écrits à la main : le fichier de chaque plateforme, lu ici pour toutes les cibles.
+  for (const d of application.dessins3d ?? []) {
+    d.contenus = {};
+    for (const plateforme of ['web', 'apple', 'android', 'windows'] as const) {
+      const fichier = d[plateforme];
+      if (fichier === undefined) continue;
+      try {
+        d.contenus[plateforme] = readFileSync(join(dirname(chemin), fichier), 'utf8');
+      } catch {
+        const message = `le fichier du dessin « ${d.nom} » pour ${plateforme} est introuvable (${fichier}, cherché à côté de ${basename(chemin)}).`;
+        direCommande(`Erreur, ${position(d.ligne)} : ${message}`, 'erreur', message, d.ligne);
+        return undefined;
+      }
+    }
+  }
   for (const media of mediasLocaux(application)) {
     let octets: Buffer;
     try {
@@ -718,6 +757,10 @@ function compileDesktop(application: Application, chemin: string, sortie: string
   const surLeMoteur = bureauSurLeMoteur(application, options);
   if (!surLeMoteur && utiliseTaches(application)) {
     console.error(`Erreur : ${REFUS_TACHES_REACT}`);
+    return 1;
+  }
+  if (!surLeMoteur && utiliseLesJeux(application)) {
+    console.error(`Erreur : ${REFUS_JEUX_REACT}`);
     return 1;
   }
   // Les formes spéciales : la limite du Finder, et ce qui demande le moteur Humalis.

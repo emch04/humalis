@@ -90,6 +90,8 @@ import { verifierElementEcran, verifierBlocEcran, type Signaler } from './ecran.
 import { connaitreIconesDessinees } from '../vocabulaire/icones.js';
 import { verifierChoixFichier, verifierEnvoiFichier, typeFichierChoisi, aUnApercu, recenserFichiers, recenserCaptures, TYPE_FICHIER_DU_SERVEUR, type FichiersDeLaPage } from './fichiers.js';
 import { verifierCarte, verifierMarqueur } from './carte.js';
+import { JeuxDeLaPage, MOUVEMENTS, sceneDuTest, TYPE_POINT } from './jeux.js';
+import { normaliserCarteGraphique, verifierBoucleCarteGraphique, verifierCarteGraphique, type HoteNoyau } from './gpu.js';
 import { verifierMouvement, verifierDefilementsDeLaPage, verifierImage, verifierAudio, verifierVideo, verifierVueWeb, verifierPrioritairesDeLaPage, verifierGraphique, verifierDossiersMedias } from './medias.js';
 import { DEVISES } from '../cibles/format.js';
 import { COULEURS_CSS } from '../cibles/web/styles.js';
@@ -366,6 +368,8 @@ interface Composants {
   react: Set<string>;
   /** Nom du composant Humalis → ses paramètres. */
   humalis: Map<string, string[]>;
+  /** Les dessins 3d écrits à la main (« utiliser dessin 3d "Ocean" … »). */
+  dessins3d?: Set<string>;
 }
 
 /** Ce que la page sait déjà de la personne : connectée, ou admin (« si utilisateur est … »). */
@@ -440,6 +444,8 @@ export function analyserSens(programme: Programme, classesCss?: Set<string>): Re
   connaitreIconesDessinees(programme.iconesDessinees ?? []);
   // Les rôles : vérifiés, puis dépliés en un type caché et des fonctions d'aiguillage (src/analyse/roles-langage.ts).
   const diagnosticsDesRoles = deplierRoles(programme);
+  // « … sur la carte graphique » enveloppe son opération entière (gpu.ts).
+  normaliserCarteGraphique(programme);
   const resultat: ResultatAnalyse = {
     diagnostics: [],
     elements: new Map(),
@@ -555,6 +561,7 @@ export function analyserSens(programme: Programme, classesCss?: Set<string>): Re
   const composants: Composants = {
     react: new Set(programme.composantsReact.map((c) => c.nom)),
     humalis: new Map(programme.composants.map((c) => [c.nom, c.parametres.map((p) => p.nom)])),
+    dessins3d: new Set((programme.dessins3d ?? []).map((d) => d.nom)),
   };
 
   resultat.diagnostics.push(...diagnosticsDesRoles);
@@ -777,6 +784,7 @@ class AnalysePage {
   ) {
     this.elements = new ElementsPage(page, resultat.diagnostics);
     resultat.elements.set(page, this.elements);
+    this.jeux = new JeuxDeLaPage(this.hote(), page.corps, composants.dessins3d ?? new Set());
     this.recenserInteractions(page.corps);
 
     for (const instruction of page.corps) {
@@ -785,6 +793,9 @@ class AnalysePage {
       }
     }
   }
+
+  /** Les scènes, « a chaque image » et les valeurs des jeux de la page (jeux.ts). */
+  private readonly jeux: JeuxDeLaPage;
 
   /** Le nombre de boucles ouvertes dans un événement ou une fonction (pour « arreter »). */
   private boucles = 0;
@@ -1559,6 +1570,32 @@ class AnalysePage {
         this.graphique(instruction, contexte);
         return;
 
+      // Les jeux (jeux.ts).
+      case 'Scene':
+        this.jeux.scene(instruction, { contexte, dansFonction: this.fonctionOuverte !== undefined, dansUneBoucle: this.bouclesDeVue > 0, corps: () => this.sousBloc(instruction.corps, 'vue', place) });
+        return;
+      case 'FormeScene':
+        this.jeux.forme(instruction);
+        return;
+      case 'SonJeu':
+        this.jeux.son(instruction, { contexte, dansFonction: this.fonctionOuverte !== undefined });
+        return;
+      case 'Materiau':
+        this.jeux.materiau(instruction, { contexte, dansFonction: this.fonctionOuverte !== undefined });
+        return;
+      case 'TournerCamera':
+        this.jeux.tourner(instruction, { contexte, dansFonction: this.fonctionOuverte !== undefined });
+        return;
+      case 'MouvementJeu': {
+        // « deplacer heros … », « rebondir balle sur … » : des lignes ordinaires (une variable, des « changer »).
+        const lignes = this.jeux.mouvement(instruction, { contexte, dansFonction: this.fonctionOuverte !== undefined });
+        if (lignes) {
+          MOUVEMENTS.set(instruction, lignes);
+          this.sousBloc(lignes, contexte, place);
+        }
+        return;
+      }
+
       case 'Formulaire':
         this.formulaire(instruction, contexte, place);
         return;
@@ -1606,7 +1643,14 @@ class AnalysePage {
         const surete = sureteDuTest(instruction.test);
         this.branches.push(this.elements.elementsDe(instruction.alors));
         this.surs.push(new Map(surete.vrai.map((n) => [n, true])));
+        // « si l'utilisateur touche "terrain" : » : sa branche lit « point » (jeux.ts).
+        const touchee = sceneDuTest(instruction.test) !== undefined;
+        if (touchee) {
+          this.portees.ouvrir();
+          this.portees.declarerSymbole({ nom: 'point', ligne: instruction.ligne, type: TYPE_POINT });
+        }
         this.sousBloc(instruction.alors, contexte, place);
+        if (touchee) this.portees.fermer();
         this.surs.pop();
         this.branches.pop();
         this.garde = avant;
@@ -1927,6 +1971,17 @@ class AnalysePage {
   }
 
   // ─── Les interactions ───────────────────────────────────────────────────
+
+  /** Ce que l'analyse prête à la vérification des noyaux de la carte graphique (gpu.ts). */
+  private hoteNoyau(): HoteNoyau {
+    return {
+      ...this.hote(),
+      fonction: (nom) => {
+        const info = this.fonctions.get(nom);
+        return info ? { parametres: info.definition.parametres.map((p) => p.nom), corps: info.definition.corps } : undefined;
+      },
+    };
+  }
 
   /** Ce que l'analyse prête au fichier des interactions (ses messages sont comptés dans ce fichier-là). */
   private hote(): Hote {
@@ -2639,6 +2694,11 @@ class AnalysePage {
     this.bloc(boucle.corps, contexte, place);
     if (contexte === 'evenement') this.boucles--;
     else this.bouclesDeVue--;
+    // « pour chaque i de 1 a n sur la carte graphique : » : un noyau, qui attend son résultat (gpu.ts).
+    if (boucle.carteGraphique && this.attenteDeCanal('pour chaque … sur la carte graphique', boucle.ligne)) {
+      verifierBoucleCarteGraphique(this.hoteNoyau(), boucle);
+      this.cadre.attente = true;
+    }
     this.portees.fermer();
 
     this.boucleFermee.set(boucle.variable, boucle.ligne);
@@ -2652,6 +2712,7 @@ class AnalysePage {
       );
     }
 
+    let implicite: { nom: string; type: TypeValeur } | undefined;
     if (evenement.genre === 'arrierePlan' && (place.genre !== 'page' || this.pileBlocs.length > 0)) {
       this.erreur('« en arriere plan : » s’écrit directement dans la page, hors de tout bloc et de toute boucle.', evenement.ligne);
     }
@@ -2659,6 +2720,11 @@ class AnalysePage {
       this.soumission(evenement, place);
     } else if (evenement.genre === 'adresseVueWeb') {
       this.vueWebVisee(evenement, place);
+    } else if (evenement.genre === 'image' || evenement.genre === 'toucheScene') {
+      // Les jeux (jeux.ts) : « a chaque image », « quand l'utilisateur touche "terrain" ».
+      const jeu = this.jeux.evenement(evenement, { auPremierNiveau: place.genre === 'page' && this.pileBlocs.length === 0, dansUneBoucle: place.genre === 'boucle' });
+      this.resultat.cibles.set(evenement, jeu.cibles);
+      implicite = jeu.implicite;
     } else if (['touche', 'saisie', 'pauseSaisie', 'bas', 'ordre', 'glisse'].includes(evenement.genre)) {
       this.evenementInteraction(evenement, place);
     } else if (evenement.cible !== undefined) {
@@ -2703,6 +2769,8 @@ class AnalysePage {
     // « change d'adresse » : « adresse » est la nouvelle adresse de la vue web, lisible dans l'événement seulement.
     this.portees.ouvrir();
     if (evenement.genre === 'adresseVueWeb') this.portees.declarerSymbole({ nom: 'adresse', ligne: evenement.ligne, type: TEXTE });
+    // « ecart » dans « a chaque image », « point » dans « quand l'utilisateur touche "…" ».
+    if (implicite) this.portees.declarerSymbole({ ...implicite, ligne: evenement.ligne });
     this.sousBloc(evenement.corps, 'evenement', place);
     this.portees.fermer();
     Object.assign(this.cadre, cadre);
@@ -3162,6 +3230,15 @@ class AnalysePage {
       case 'ThemeSombre':
       case 'ThemeAutomatique':
         return BOOLEEN;
+      case 'ValeurJeu':
+        return this.jeux.valeur(expression, { contexte: this.contexteActuel, dansFonction: this.fonctionOuverte !== undefined });
+      case 'SurCarteGraphique':
+        // « … sur la carte graphique » : un calcul qui attend son résultat (gpu.ts).
+        if (this.attenteDeCanal('… sur la carte graphique', expression.ligne)) {
+          verifierCarteGraphique(this.hoteNoyau(), expression, (e) => this.typeDe(e));
+          this.cadre.attente = true;
+        }
+        return this.typeDe(expression.valeur);
       case 'EtatUtilisateur':
         this.litLaSession = true;
         this.demandeUnServeur(`utilisateur est ${expression.etat.replace(/^role:/, '')}`, expression.ligne);

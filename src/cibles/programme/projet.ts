@@ -19,9 +19,10 @@ import { APERCU_NOTE_JS, lieuNote } from '../commun/noter.js';
 import { chaine } from '../web/noms.js';
 import { avecReseau, ecrireActionReseau, IMPORTS_RESEAU, RESEAU_JS } from './reseau.js';
 import { IMPORTS_PARALLELE, PARALLELE_JS, blocParalleleProgramme } from './parallele.js';
+import { CARTE_JS } from '../commun/gpu-web.js';
 
 /** Les actions qu'un programme sait faire aujourd'hui ; les autres (pages, serveur, appareil) sont refusées avec leur ligne. */
-const PERMISES = new Set<Action['type']>(['produire', 'lancementTache', 'finDeTache', 'canal', 'locale', 'affectation', 'ajout', 'retrait', 'si', 'selon', 'repetition', 'tantQue', 'repeter', 'arreter', 'passer', 'message', 'fichier', 'quitter', 'essayer', 'rendre', 'refus', 'attente', 'enMemeTemps', 'systeme', 'requete', 'note', 'reseau']);
+const PERMISES = new Set<Action['type']>(['produire', 'parallele', 'lancementTache', 'finDeTache', 'canal', 'locale', 'affectation', 'ajout', 'retrait', 'si', 'selon', 'repetition', 'tantQue', 'repeter', 'arreter', 'passer', 'message', 'fichier', 'quitter', 'essayer', 'rendre', 'refus', 'attente', 'enMemeTemps', 'systeme', 'requete', 'note', 'reseau']);
 
 /** Le nom du programme lui-même, en Humalis (« programme_humalis ») ; dans le code produit, nomJs l'écrit programmeHumalis. */
 const PRINCIPAL = 'programme_humalis';
@@ -404,7 +405,7 @@ import { readFileSync, writeFileSync, appendFileSync, readdirSync, existsSync, m
 import { spawnSync } from 'node:child_process';
 ${avecParallele ? IMPORTS_PARALLELE : ''}${reseau ? IMPORTS_RESEAU : ''}
 ${sansRetrait(FORMAT_JS)}${sansRetrait(TAILLE_JS)}${sansRetrait(DATES_JS)}${sansRetrait(FORMES_TEXTE_JS)}
-${sansRetrait(LISTES_JS)}${sansRetrait(GENERALISTE_JS)}${PROGRAMME_JS}${avecParallele ? PARALLELE_JS : ''}${reseau ? RESEAU_JS : ''}
+${sansRetrait(LISTES_JS)}${sansRetrait(GENERALISTE_JS)}${PROGRAMME_JS}${avecParallele ? PARALLELE_JS : ''}${reseau ? RESEAU_JS : ''}${/\b(noyauHumalis|sommeCarteHumalis|produitCarteHumalis|transformerCarteHumalis)\(/.test(fonctions + corps) ? CARTE_JS : ''}
 // ─── Les fonctions du fichier ────────────────────────────────────────────
 
 ${fonctions}
@@ -453,7 +454,7 @@ import { readFileSync, writeFileSync, appendFileSync, readdirSync, existsSync, m
 import { spawnSync } from 'node:child_process';
 
 ${sansRetrait(FORMAT_JS)}${sansRetrait(TAILLE_JS)}${sansRetrait(DATES_JS)}${sansRetrait(FORMES_TEXTE_JS)}
-${sansRetrait(LISTES_JS)}${sansRetrait(GENERALISTE_JS)}${PROGRAMME_JS}
+${sansRetrait(LISTES_JS)}${sansRetrait(GENERALISTE_JS)}${PROGRAMME_JS}${/\b(noyauHumalis|sommeCarteHumalis|produitCarteHumalis|transformerCarteHumalis)\(/.test(fonctions) ? CARTE_JS : ''}
 ${fonctions}
 
 /** Une vérification : la valeur obtenue, comparée en JSON à l'attendue ; ou une erreur dont le message contient le refus. */

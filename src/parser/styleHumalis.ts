@@ -33,7 +33,7 @@ export interface StyleHumalis {
 }
 
 /** Les couleurs nommées du langage (les mêmes que « avec couleur bleu »), en mode clair. */
-const COULEURS: Record<string, string> = {
+export const COULEURS_NOMMEES: Record<string, string> = {
   bleu: '#1f5fbf',
   rouge: '#c62828',
   vert: '#2e7d32',
@@ -95,8 +95,8 @@ function couleur(mots: LigneStyle['mots'], ligne: number, theme?: Theme): string
     return premier.valeur;
   }
   const duTheme = theme?.couleurs.find((c) => normaliser(c.nom) === premier.valeur);
-  const base = duTheme ? duTheme.clair : COULEURS[premier.valeur];
-  if (!base) throw new ErreurSyntaxique(`« ${premier.valeur} » n'est pas une couleur connue. Couleurs : ${Object.keys(COULEURS).join(', ')}${theme?.couleurs.length ? `, ${theme.couleurs.map((c) => c.nom).join(', ')}` : ''} ; ou "#1f5fbf".`, ligne);
+  const base = duTheme ? duTheme.clair : COULEURS_NOMMEES[premier.valeur];
+  if (!base) throw new ErreurSyntaxique(`« ${premier.valeur} » n'est pas une couleur connue. Couleurs : ${Object.keys(COULEURS_NOMMEES).join(', ')}${theme?.couleurs.length ? `, ${theme.couleurs.map((c) => c.nom).join(', ')}` : ''} ; ou "#1f5fbf".`, ligne);
   const valeur = !nuance ? base : nuance.valeur === 'clair' || nuance.valeur === 'claire' ? melanger(base, '#ffffff', 0.7) : nuance.valeur === 'fonce' || nuance.valeur === 'foncee' ? melanger(base, '#000000', 0.35) : undefined;
   if (valeur === undefined) throw new ErreurSyntaxique(`après « ${premier.valeur} », on attend « clair » ou « fonce » : à la place, on trouve « ${nuance!.valeur} ».`, ligne);
   // Une couleur du thème suit le thème (mode sombre compris) sur le web ; la valeur claire sert ailleurs.

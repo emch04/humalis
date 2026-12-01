@@ -1,3 +1,5 @@
+import { valeurJeuJs } from '../commun/jeux-web.js';
+import { valeurGpuJs } from '../commun/gpu-web.js';
 import { estCombine, type Valeur, type Test, type TestCombine, type TypeValeur, type PartieVariable, type PartiesTexte } from '../../ri/types.js';
 import { camel, chaine, pascal } from './noms.js';
 import { operationGeneraliste, appelDeValeurJs, listeAvecFonctionJs } from './generaliste.js';
@@ -122,6 +124,15 @@ export function typeDe(valeur: Valeur, contexte: Contexte): TypeValeur {
       return { genre: 'inconnu' };
     case 'tacheLancee':
       return { genre: 'tache' };
+    case 'gpu':
+      // La carte graphique (src/ri/gpu.ts) : une somme, une matrice, une liste de nombres.
+      return valeur.operation === 'somme' ? { genre: 'nombre' } : valeur.operation === 'produitMatrices' ? { genre: 'liste', de: { genre: 'liste', de: { genre: 'nombre' } } } : { genre: 'liste', de: { genre: 'nombre' } };
+    case 'jeu':
+      // Les valeurs d'une partie (src/ri/jeux.ts) : vrai ou faux, un nombre, un point, ou la liste filtrée.
+      if (valeur.operation === 'axe') return { genre: 'nombre' };
+      if (valeur.operation === 'point') return { genre: 'fiche', champs: [{ nom: 'x', type: { genre: 'nombre' } }, { nom: 'y', type: { genre: 'nombre' } }] };
+      if (valeur.operation === 'collisions') return typeDe(valeur.gauche!, contexte);
+      return { genre: 'booleen' };
     case 'systeme':
       return valeur.operation === 'fichiers' ? { genre: 'liste', de: { genre: 'texte' } } : valeur.operation === 'existe' ? { genre: 'booleen' } : { genre: 'texte' };
     case 'fonctionAnonyme':
@@ -295,6 +306,12 @@ export function expression(valeur: Valeur, contexte: Contexte): string {
     case 'mouvementReduit':
       // « réduire les animations » du système, suivi en direct (src/humalis/temps.ts).
       return 'mouvementReduit';
+    case 'jeu':
+      // Les jeux demandent le moteur Humalis : le projet React le refuse avant d'écrire cette page (projet.ts).
+      return valeurJeuJs(valeur, (v) => expression(v, contexte));
+    case 'gpu':
+      // La carte graphique demande le moteur Humalis : le projet React le refuse (projet.ts).
+      return valeurGpuJs(valeur, { x: (v) => expression(v, contexte), numero: () => 1, carte: true });
     case 'themeSombre':
       // Le thème affiché, suivi en direct (src/humalis/temps.ts).
       return 'themeSombre';

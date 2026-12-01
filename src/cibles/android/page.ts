@@ -7,6 +7,9 @@ import { simplifier } from '../../analyse/elements.js';
 import { lireCible } from '../../analyse/navigation.js';
 import { libellesEnLangues, messageEnLangues, verificationsDuChamp } from '../../i18n/messages.js';
 import { nomDeLaCopie } from '../../ri/medias.js';
+import { sceneAnimee } from '../commun/jeux-web.js';
+import { GENRES_3D } from '../../analyse/jeux3d.js';
+import type { FormeRI, SceneRI } from '../../ri/jeux.js';
 import type { Action, ArgumentsPage, Ecran, Gestionnaire, NoeudVue, Option, Saisie, Valeur } from '../../ri/types.js';
 import { EcrivainActions, type HoteActions } from './actions.js';
 import { EcrivainKotlin } from './ecrivain.js';
@@ -94,6 +97,8 @@ export class GenerateurPage implements HoteActions {
   /** « la vue web "x" change d'adresse » : pour chaque vue web, les fonctions qui reçoivent la nouvelle adresse. */
   private readonly adressesVueWeb = new Map<string, Fonction[]>();
   private readonly chargements: Gestionnaire[] = [];
+  /** « a chaque image » (sa fonction, sa condition), et une fonction par scène qu'on touche. */
+  private readonly jeu: { boucle?: { fonction: Fonction; tantQue?: import('../../ri/types.js').Test }; touches: Map<string, Fonction> } = { touches: new Map() };
   private readonly champs: Champ[] = [];
   private readonly formulaireDe = new Map<string, string>();
   private readonly champsDuFormulaire = new Map<string, string[]>();
@@ -294,6 +299,13 @@ export class GenerateurPage implements HoteActions {
       case 'ordre':
         this.ordres.set(g.variable ?? '', this.fonction(`quandOrdreChange${majuscule(nomKotlin(g.variable ?? 'liste'))}`, boucles, g));
         return;
+      // Les jeux : « a chaque image » (60 fois par seconde), « quand l'utilisateur touche "…" » (jeux.ts).
+      case 'image':
+        this.jeu.boucle = { fonction: this.fonction('aChaqueImage', boucles, g), ...(g.tantQue ? { tantQue: g.tantQue } : {}) };
+        return;
+      case 'toucheScene':
+        this.jeu.touches.set(cible, this.fonction(`quandToucheScene${majuscule(nomKotlin(cible.replace(/^scene-/, '')))}`, boucles, g));
+        return;
       case 'touche':
         // Un clavier branché (tablette, Chromebook) : la page écoute ses touches.
         if (g.touches !== undefined) {
@@ -408,6 +420,12 @@ export class GenerateurPage implements HoteActions {
         for (const l of texte.trimEnd().split('\n')) e.ligne(l);
         e.ligne('}');
         e.ligne(`LaunchedEffect(Unit) { ${f}() }`);
+      }
+      // « a chaque image » : 60 pas par seconde, relancé quand sa condition redevient vraie (Jeux.kt).
+      const boucle = this.jeu.boucle;
+      if (boucle) {
+        const garde = boucle.tantQue ? this.valeurs.b(boucle.tantQue) : undefined;
+        e.ligne(`LaunchedEffect(${garde ?? 'Unit'}) { ${garde ? `if (${garde}) ` : ''}boucleDeJeu({ ${garde ?? 'true'} }) { ${this.appelFonction(boucle.fonction)} } }`);
       }
       for (const [id, suivies] of this.saisiesSuivies) {
         const variable = this.champVariable(id);
@@ -641,6 +659,10 @@ export class GenerateurPage implements HoteActions {
         return;
       case 'graphique':
         return this.ecrireGraphique(e, noeud);
+      case 'scene':
+        return this.ecrireScene(e, noeud);
+      case 'forme':
+        return;
       case 'carte':
         return this.ecrireCarte(e, noeud);
       case 'marqueur':
@@ -676,6 +698,137 @@ export class GenerateurPage implements HoteActions {
       default:
         return false;
     }
+  }
+
+  // ─── Les jeux (src/cibles/android/jeux.ts) ───────────────────────────────
+
+  /** Un son ou une image d'un jeu, recopié dans assets/ : son nom. */
+  ressource(chemin: string): string {
+    return this.app.ressource(nomDeLaCopie(chemin));
+  }
+
+  /** Une scène : SceneHumalis, et ses formes relues dans une fonction à chaque dessin. */
+  private ecrireScene(e: EcrivainKotlin, noeud: SceneRI): void {
+    if (noeud.troisD) {
+      // Une scène 3d : OpenGL ES 3.0 (Jeux3D.kt) ; ses matériaux sont relus avec ses formes.
+      const materiaux = (noeud.materiaux ?? []).map((m) => `${chaineKotlin(m.nom)} to Materiau3dJeu(${[
+        m.couleur ? `couleur = ${this.valeurs.t(m.couleur)}` : '',
+        m.metal ? `metal = nombre(${this.valeurs.x(m.metal)})` : '',
+        m.rugosite ? `rugosite = nombre(${this.valeurs.x(m.rugosite)})` : '',
+        m.texture !== undefined ? `texture = ${chaineKotlin(this.app.ressource(nomDeLaCopie(m.texture)))}` : '',
+      ].filter(Boolean).join(', ')})`);
+      const reglages3d = [
+        `id = ${chaineKotlin(noeud.id)}`,
+        `largeur = ${noeud.largeur}.0`,
+        `hauteur = ${noeud.hauteur}.0`,
+        `description = ${this.valeurs.t(noeud.description)}`,
+        ...(noeud.fond ? [`fond = ${this.valeurs.t(noeud.fond)}`] : []),
+        ...(noeud.ciel ? ['ciel = true'] : []),
+        `materiaux = { mapOf(${materiaux.join(', ')}) }`,
+      ];
+      e.bloc(`Scene3dHumalis(${reglages3d.join(', ')}) {`, () => {
+        e.ligne('val formes = mutableListOf<Forme3dJeu>()');
+        this.ecrireFormes(e, noeud.corps);
+        e.ligne('formes');
+      });
+      return;
+    }
+    const touche = this.jeu.touches.get(noeud.id);
+    const reglages = [
+      `id = ${chaineKotlin(noeud.id)}`,
+      `largeur = ${noeud.largeur}.0`,
+      `hauteur = ${noeud.hauteur}.0`,
+      `description = ${this.valeurs.t(noeud.description)}`,
+      ...(noeud.fond ? [`fond = ${this.valeurs.t(noeud.fond)}`] : []),
+      ...(this.jeu.boucle ? ['boucle = true'] : []),
+      ...(sceneAnimee(noeud) ? ['anime = true'] : []),
+      ...(touche ? [`touche = { portee.launch { ${this.appelFonction(touche)} } }`] : []),
+    ];
+    e.bloc(`SceneHumalis(${reglages.join(', ')}) {`, () => {
+      e.ligne('val formes = mutableListOf<FormeJeu>()');
+      this.ecrireFormes(e, noeud.corps);
+      e.ligne('formes');
+    });
+  }
+
+  private ecrireFormes(e: EcrivainKotlin, noeuds: NoeudVue[]): void {
+    const avant = new Map(this.portee.variables);
+    for (const n of noeuds) {
+      this.ligneCourante = n.ligne;
+      if (n.type === 'forme') e.ligne(`formes.add(${this.formeKotlin(n)})`);
+      else if (n.type === 'condition') {
+        e.ligne(`if (${this.valeurs.b(n.test)}) {`);
+        e.indenter(() => this.ecrireFormes(e, n.alors));
+        if (n.sinon.length > 0) {
+          e.ligne('} else {');
+          e.indenter(() => this.ecrireFormes(e, n.sinon));
+        }
+        e.ligne('}');
+      } else if (n.type === 'repetition') {
+        const nom = nomKotlin(n.variable);
+        const dehors = new Map(this.portee.variables);
+        this.portee.variables.set(n.variable, nom);
+        e.bloc(`for (${nom} in liste(${this.valeurs.x(n.liste)})) {`, () => this.ecrireFormes(e, n.corps));
+        this.portee.variables.clear();
+        for (const [k, v] of dehors) this.portee.variables.set(k, v);
+      } else if (n.type === 'locale') {
+        const nom = nomKotlin(n.nom);
+        e.ligne(`val ${nom}: Any? = ${this.valeurs.x(n.valeur)}`);
+        this.portee.variables.set(n.nom, nom);
+      }
+    }
+    this.portee.variables.clear();
+    for (const [k, v] of avant) this.portee.variables.set(k, v);
+  }
+
+  /** Une forme d'une scène 3d : Forme3dJeu (Jeux3D.kt). */
+  private forme3dKotlin(f: FormeRI): string {
+    const n = (v: Valeur | undefined) => (v ? `nombre(${this.valeurs.x(v)})` : undefined);
+    const genre = { vue: 'vue', poursuite: 'suit', modele: 'mod', cube: 'cube', sphere: 'sphere', plan: 'plan', soleil: 'soleil', lumiere: 'lum', ambiante: 'amb', natif: 'natif' }[f.genre as string] ?? f.genre;
+    const sansPlace = f.genre === 'soleil' || f.genre === 'ambiante' || f.genre === 'poursuite';
+    const champs: [string, string | undefined][] = [
+      ['genre', chaineKotlin(genre)],
+      ['x', sansPlace ? undefined : n(f.x)], ['y', sansPlace ? undefined : n(f.y)], ['z', n(f.z)],
+      ['l', n(f.largeur)], ['h', n(f.hauteur)], ['p', f.genre === 'lumiere' ? undefined : n(f.profondeur)], ['r', n(f.rayon)], ['e', n(f.echelle)],
+      ['rx', n(f.rotation3?.[0])], ['ry', n(f.rotation3?.[1])], ['rz', n(f.rotation3?.[2])],
+      ['couleur', f.couleur ? this.valeurs.t(f.couleur) : undefined],
+      ['materiau', f.materiau !== undefined ? chaineKotlin(f.materiau) : undefined],
+      ['modele', f.genre === 'modele' && f.fichier !== undefined ? chaineKotlin(this.app.ressource(`${nomDeLaCopie(f.fichier)}.hmod`)) : undefined],
+      ['animation', f.animationModele ? this.valeurs.t(f.animationModele) : undefined],
+      ['suivi', f.suivi ? this.valeurs.x(f.suivi) : undefined],
+      ['d', n(f.distance)], ['champ', n(f.champ)],
+      ['cx', n(f.cible?.[0])], ['cy', n(f.cible?.[1])], ['cz', n(f.cible?.[2])],
+      ['dx', n(f.direction?.[0])], ['dy', n(f.direction?.[1])], ['dz', n(f.direction?.[2])],
+      ['i', n(f.intensite)], ['portee', f.genre === 'lumiere' ? n(f.portee) : undefined],
+      ['natif', f.natif ? chaineKotlin(f.natif.nom) : undefined],
+      ['reglages', f.natif?.reglages.length ? `mapOf(${f.natif.reglages.map((r) => `${chaineKotlin(r.nom)} to nombre(${this.valeurs.x(r.valeur)})`).join(', ')})` : undefined],
+    ];
+    return `Forme3dJeu(${champs.filter(([, v]) => v !== undefined).map(([k, v]) => `${k} = ${v}`).join(', ')})`;
+  }
+
+  private formeKotlin(f: FormeRI): string {
+    if (GENRES_3D.has(f.genre)) return this.forme3dKotlin(f);
+    const n = (v: Valeur) => `nombre(${this.valeurs.x(v)})`;
+    if (f.genre === 'camera') return `FormeJeu(genre = 'k', l = ${n(f.mondeLargeur!)}, h = ${n(f.mondeHauteur!)}, suivi = ${this.valeurs.x(f.suivi!)}${f.zoom ? `, z = ${n(f.zoom)}` : ''})`;
+    if (f.genre === 'tuiles') return `FormeJeu(genre = 'u', x = ${n(f.x)}, y = ${n(f.y)}, carte = ${chaineKotlin(f.fichier ?? '')})`;
+    const genres: Partial<Record<FormeRI['genre'], string>> = { rectangle: 'r', cercle: 'c', ligne: 'l', image: 'i', texte: 't', camera: 'k', tuiles: 'u', animation: 'a', particules: 'p' };
+    const champs: string[] = [`genre = '${genres[f.genre] ?? 'r'}'`, `x = ${n(f.x)}`, `y = ${n(f.y)}`];
+    if (f.largeur) champs.push(`l = ${n(f.largeur)}`);
+    if (f.hauteur) champs.push(`h = ${n(f.hauteur)}`);
+    if (f.rayon) champs.push(`r = ${n(f.rayon)}`);
+    if (f.x2) champs.push(`x2 = ${n(f.x2)}`);
+    if (f.y2) champs.push(`y2 = ${n(f.y2)}`);
+    if (f.genre === 'texte' && f.contenu) champs.push(`texte = ${this.valeurs.t(f.contenu)}`, `taille = ${f.taille ?? 20}.0`);
+    if (f.genre === 'image' || f.genre === 'animation') champs.push(`source = ${f.locale !== undefined ? chaineKotlin(this.app.ressource(nomDeLaCopie(f.locale))) : f.contenu ? this.valeurs.t(f.contenu) : '""'}`);
+    if (f.couleur) champs.push(`couleur = ${this.valeurs.t(f.couleur)}`);
+    if (f.rotation) champs.push(`angle = ${n(f.rotation)}`);
+    if (f.opacite) champs.push(`opacite = ${n(f.opacite)}`);
+    if (f.case) champs.push(`kase = ${n(f.case.numero)}`, `total = ${f.case.total}`);
+    if (f.cases) champs.push(`ka = ${n(f.cases.debut)}`, `kb = ${n(f.cases.fin)}`, `vitesse = ${n(f.cases.vitesse)}`);
+    if (f.nombre) champs.push(`nombre = ${n(f.nombre)}`);
+    if (f.duree) champs.push(`duree = ${n(f.duree)}`);
+    if (f.source !== undefined) champs.push(`q = ${f.source}`);
+    return `FormeJeu(${champs.join(', ')})`;
   }
 
   private appelFonction(f: Fonction): string {

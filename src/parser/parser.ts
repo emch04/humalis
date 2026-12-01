@@ -34,6 +34,8 @@ import { estGraphique, analyserGraphique, estSerieSeule, refuserSerieSeule } fro
 import { estTheme, analyserTheme, estChangerTheme, analyserChangerTheme } from './theme.js';
 import { analyserAUneSuite, analyserPhraseMorceaux, apresInstruction, lireMorceau, requeteParMorceaux } from './morceaux.js';
 import { uniteDeMesure } from '../analyse/unites.js';
+import { analyserInstructionJeu, analyserValeurJeu, analyserSuiteJeu, analyserComparaisonJeu, analyserCollision, analyserSurCarteGraphique, remonterCarteGraphique } from './jeux.js';
+import { analyserDessin3d } from './jeux3d.js';
 import { estInteraction, analyserInteraction, lireSuiteMessage, lireEvenementUtilisateur, estEvenementOrdre, lireEvenementOrdre, estEvenementVueWeb, lireEvenementVueWeb, uniteDe, MILLISECONDES, estUneDuree, type OutilsParser } from './interactions.js';
 import type {
   Programme,
@@ -46,6 +48,7 @@ import type {
   Page,
   OptionsVariable,
   ComposantReact,
+  Dessin3d,
   DefinitionComposant,
   Serveur,
   Source,
@@ -161,6 +164,7 @@ function lireLesInstructions(tokens: Token[]): Programme {
   const donneesFichiers: Programme['donneesFichiers'] = [];
   const partages: DeclarationVariable[] = [];
   const composantsReact: ComposantReact[] = [];
+  const dessins3d: Dessin3d[] = [];
   let paquetsSwift: NonNullable<Programme['paquetsSwift']> | undefined;
   let formes: Programme['formes'];
   let paquetsAndroid: NonNullable<Programme['paquetsAndroid']> | undefined;
@@ -531,6 +535,13 @@ function lireLesInstructions(tokens: Token[]): Programme {
       continue;
     }
 
+    // « utiliser dessin 3d "Ocean" sur web "…" et sur apple "…" » : un dessin 3d écrit à la main (jeux3d.ts).
+    if (flux.verifier('MOT_CLE', 'utiliser') && estLeMot(flux.regarder(1), 'dessin')) {
+      dessins3d.push(analyserDessin3d(flux));
+      flux.sauterFinsDeLigne();
+      continue;
+    }
+
     // « utiliser composant » : une vue écrite à la main dans la langue de chaque plateforme (« sur apple "….swift"
     // et sur android "….kt" et sur windows "….cs" ») ; « depuis "…" » donne en plus son fichier pour le web.
     // « utiliser module » : du JavaScript simple, sans framework.
@@ -700,7 +711,7 @@ function lireLesInstructions(tokens: Token[]): Programme {
   for (const s of stylesHumalis) styles.push({ type: 'BlocStyle', css: cssDuStyle(s, theme), ligne: s.ligne });
   const stylesDeclares = stylesHumalis.map((s) => ({ nom: s.nom, declarations: declarationsDuStyle(s, theme) }));
   for (const d of formes?.donneesLocales ?? []) partages.push(variableDeDonneeLocale(d));
-  const programme: Programme = { type: 'Programme', ...(stylesDeclares.length ? { stylesHumalis: stylesDeclares } : {}), pages, ...(fichiersIcones.length ? { fichiersIcones } : {}), ...(dossiersMedias.length ? { dossiersMedias } : {}), ...(barreDessinee ? { barreDessinee } : {}), ...(ongletsApplication ? { ongletsApplication } : {}), ...(barreLaterale ? { barreLaterale } : {}), ...(barreSurOngletsSeulement ? { barreSurOngletsSeulement } : {}), ...(paquetsSwift ? { paquetsSwift } : {}), ...(formes ? { formes } : {}), ...(paquetsAndroid ? { paquetsAndroid } : {}), ...(paquetsWindows ? { paquetsWindows } : {}), ...(liensProfonds ? { liensProfonds } : {}), ...(misesAJour ? { misesAJour } : {}), ...(enTete.length > 0 ? { calculsPartages: enTete } : {}), styles, fichiersStyle, donneesFichiers, partages, composantsReact, composants, serveurs, sources, fichiersHumalis, fonctions, ...(typesDeclares.length ? { typesDeclares } : {}), ...(roles.length ? { roles } : {}), ...(paquetDeclare ? { paquet: paquetDeclare } : {}), ...(paquetsHumalis.length ? { paquetsHumalis } : {}), ...(programmePrincipal ? { programme: programmePrincipal } : {}), tests, ...(theme ? { theme } : {}), ...(site ? { site } : {}), ...(langues ? { langues } : {}), ...(traductions.length ? { traductions } : {}), ...(entete ? { entete } : {}), ...(pied ? { pied } : {}), ...(ouverture ? { ouverture } : {}) };
+  const programme: Programme = { type: 'Programme', ...(stylesDeclares.length ? { stylesHumalis: stylesDeclares } : {}), pages, ...(fichiersIcones.length ? { fichiersIcones } : {}), ...(dossiersMedias.length ? { dossiersMedias } : {}), ...(dessins3d.length ? { dessins3d } : {}), ...(barreDessinee ? { barreDessinee } : {}), ...(ongletsApplication ? { ongletsApplication } : {}), ...(barreLaterale ? { barreLaterale } : {}), ...(barreSurOngletsSeulement ? { barreSurOngletsSeulement } : {}), ...(paquetsSwift ? { paquetsSwift } : {}), ...(formes ? { formes } : {}), ...(paquetsAndroid ? { paquetsAndroid } : {}), ...(paquetsWindows ? { paquetsWindows } : {}), ...(liensProfonds ? { liensProfonds } : {}), ...(misesAJour ? { misesAJour } : {}), ...(enTete.length > 0 ? { calculsPartages: enTete } : {}), styles, fichiersStyle, donneesFichiers, partages, composantsReact, composants, serveurs, sources, fichiersHumalis, fonctions, ...(typesDeclares.length ? { typesDeclares } : {}), ...(roles.length ? { roles } : {}), ...(paquetDeclare ? { paquet: paquetDeclare } : {}), ...(paquetsHumalis.length ? { paquetsHumalis } : {}), ...(programmePrincipal ? { programme: programmePrincipal } : {}), tests, ...(theme ? { theme } : {}), ...(site ? { site } : {}), ...(langues ? { langues } : {}), ...(traductions.length ? { traductions } : {}), ...(entete ? { entete } : {}), ...(pied ? { pied } : {}), ...(ouverture ? { ouverture } : {}) };
   // Les méthodes des types deviennent des fonctions du haut du fichier (src/parser/methodes.ts), avant le dépliage des actions.
   if (!garderLesMethodes) deplierMethodes(programme);
   // Les appels de fonctions d'actions sont remplacés par leur corps (src/parser/fonctionsActions.ts).
@@ -2215,6 +2226,9 @@ export function analyserBloc(flux: FluxTokens, intercepter?: (flux: FluxTokens) 
 export function analyserInstruction(flux: FluxTokens): Instruction {
   const natif = analyserComposantNatif(flux);
   if (natif) return natif;
+  // Les jeux : « scene … : », « a chaque image : », les formes d'une scène, les sons (jeux.ts).
+  const jeu = analyserInstructionJeu(flux, OUTILS);
+  if (jeu) return jeu;
   // Le réseau d'un programme : « ecouter en tcp … », « se connecter en tcp … », « envoyer … a connexion »… (reseau.ts).
   const reseau = analyserActionReseau(flux);
   if (reseau) return reseau;
@@ -3820,7 +3834,7 @@ function comparaisonSuit(flux: FluxTokens, decalage: number): boolean {
 /** « d a la cle "x" », « t correspond au motif "…" » : des comparaisons sans « est » (les petits mots sont sautés). */
 function comparaisonDeMots(flux: FluxTokens, i: number): boolean {
   const token = flux.regarder(i);
-  return (estLeMot(token, 'cle') && ['la', 'a'].includes(flux.liaisonA(i)?.valeur ?? '')) || (estLeMot(token, 'correspond') && estLeMot(flux.regarder(i + 1), 'motif'));
+  return (estLeMot(token, 'cle') && ['la', 'a'].includes(flux.liaisonA(i)?.valeur ?? '')) || (estLeMot(token, 'correspond') && estLeMot(flux.regarder(i + 1), 'motif')) || estLeMot(token, 'touche');
 }
 
 /**
@@ -3885,6 +3899,8 @@ function analyserEt(flux: FluxTokens, continuer: () => boolean = () => true): Te
 function analyserComparaison(flux: FluxTokens): Comparaison {
   const etatReunion = analyserEtatReunion(flux);
   if (etatReunion) return etatReunion;
+  const etatJeu = analyserComparaisonJeu(flux, analyserOperande);
+  if (etatJeu) return etatJeu;
   // « si non actif : » : le contraire d'une valeur ; « si non prix est egal a 1 », « non minuscules de titre
   // contient q » : d'une comparaison, dont la valeur peut être calculée.
   if (estLeMot(flux.actuel(), 'non')) {
@@ -3945,6 +3961,9 @@ function analyserComparaison(flux: FluxTokens): Comparaison {
   }
 
   const gauche = analyserOperande(flux);
+  // « balle touche raquette » (jeux.ts).
+  const collision = analyserCollision(flux, gauche, analyserFacteurSeul);
+  if (collision) return collision;
   // « tant que vrai : », « si faux : » : une valeur écrite ne change jamais, ce n'est pas une condition.
   if (gauche.type === 'Booleen' && finDeCondition(flux.actuel())) {
     throw new ErreurSyntaxique(
@@ -4303,6 +4322,8 @@ function analyserFacteurSeul(flux: FluxTokens): Expression {
 
   const tempsReel = analyserValeurTempsReel(flux);
   if (tempsReel) return tempsReel;
+  const valeurJeu = analyserValeurJeu(flux);
+  if (valeurJeu) return valeurJeu;
 
   // « champ "Confirme" » partout où une valeur est attendue : à droite d'une comparaison,
   // dans « avec telephone = champ "Téléphone" », dans un calcul.
@@ -4336,7 +4357,7 @@ function analyserFacteurSeul(flux: FluxTokens): Expression {
 
   // « (n donne n * 2) », « (a et b donne a + b) » : une fonction sans nom.
   const anonyme = analyserFonctionAnonyme(flux);
-  if (anonyme) return anonyme;
+  if (anonyme) return analyserSurCarteGraphique(flux, anonyme);
 
   if (flux.accepter('PONCTUATION', '(')) {
     const premier = analyserExpression(flux);
@@ -4576,6 +4597,8 @@ function analyserFacteurSeul(flux: FluxTokens): Expression {
     flux.avancer();
     valeur = { type: 'OperationGeneraliste', operation: 'produitMatrices', arguments: [valeur, analyserFacteurSeul(flux)], ligne: token.ligne };
   }
+  // « briques qui touchent balle », « … sur la carte graphique » (jeux.ts).
+  valeur = analyserSurCarteGraphique(flux, analyserSuiteJeu(flux, valeur, analyserFacteurSeul));
   while (estLeMot(flux.actuel(), 'dont')) {
     flux.avancer();
     // Le « et » ou le « ou » restent au filtre seulement si une comparaison les suit : « fiche avec l liste dont a est vrai et prix 3 ».
@@ -5022,7 +5045,8 @@ export function lireExpressionDuTexte(source: string, ligne: number, types: stri
     const expression = analyserExpression(flux);
     flux.sauterFinsDeLigne();
     if (!flux.estFini()) throw new ErreurSyntaxique(`« ${flux.actuel().valeur} » ne va pas dans ce calcul`, ligne);
-    return expression;
+    // « {somme de xs sur la carte graphique} » : la marque remonte sur l'opération entière (jeux.ts).
+    return remonterCarteGraphique(expression) as Expression;
   });
 }
 

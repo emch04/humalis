@@ -25,6 +25,8 @@ import { cssTheme } from '../web/theme.js';
 import { COULEURS_CSS } from '../web/styles.js';
 import { EcrivainActions, modifies, type HotePage } from './actions.js';
 import { FORMATS_SWIFT, INTERFACE_SWIFT, VALEURS_SWIFT } from './bibliotheque.js';
+import { cartesSwift } from './jeux.js';
+import { dessins3dSwift } from './jeux3d.js';
 import { fichiersElements } from './elements.js';
 import { besoinsCaptures } from './captures.js';
 import { nomIcone } from './icones.js';
@@ -1312,6 +1314,13 @@ export function genererProjetApple(application: Application, options: OptionsApp
   if (application.langues) ecrire('Humalis/Langues.swift', LANGUES_SWIFT);
   const tout = [...fichiers.values()].join('\n');
   for (const [chemin, contenu] of fichiersElements(tout)) ecrire(chemin, contenu);
+  // Les cartes de Tiled des jeux (src/ri/tuiles.ts) : leurs données, et leurs images recopiées comme les autres.
+  if (/\b(SceneHumalis|Scene3dHumalis|JeuHumalis)\b/.test(tout)) ecrire('Humalis/CartesTuiles.swift', cartesSwift(application.cartesTuiles, (c) => app.ressource(nomDeLaCopie(c))));
+  // Les dessins 3d écrits à la main (« utiliser dessin 3d … sur apple "…" ») : leurs fichiers, et le registre qui les crée.
+  if (/\bScene3dHumalis\b/.test(tout)) {
+    ecrire('Humalis/Dessins3D.swift', dessins3dSwift(application.dessins3d));
+    for (const d of application.dessins3d ?? []) if (d.apple !== undefined && d.contenus?.apple !== undefined) ecrire(`Natif/${d.apple.split(/[\\/]/).pop()!}`, d.contenus.apple);
+  }
   ecrire('Humalis/Donnees.swift', donneesSwift(types));
 
   // Les fichiers écrits à la main (« sur apple "…" »).
@@ -1325,7 +1334,7 @@ export function genererProjetApple(application: Application, options: OptionsApp
       if (info.contenu !== undefined) ecrire(`Ressources/${cheminPropre(chemin).replace(/[^A-Za-z0-9._-]/g, '_')}`, contenuBinaire(info.contenu));
       continue;
     }
-    const copie = nomDeLaCopie(chemin);
+    const copie = nomDeLaCopie(chemin) + (info.genre === 'modele' ? '.hmod' : '');
     const fichier = ressources.get(copie) ?? ressources.get(chemin);
     if (!fichier || info.contenu === undefined) continue;
     // Un SVG passe par le catalogue d'images : c'est là que le système sait le dessiner.

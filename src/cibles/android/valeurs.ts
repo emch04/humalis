@@ -3,6 +3,7 @@
  * (`Any?`) : un texte, un nombre, vrai ou faux, une liste ou une fiche. Les
  * fonctions de Valeurs.kt (`texte`, `nombre`, `champ`…) la lisent comme il faut.
  */
+import { ecrireNoyau, noyauTransformer } from '../commun/gpu.js';
 import { outilGeneraliste } from '../web/generaliste.js';
 import type { PartieVariable, PartiesTexte, Test, Valeur } from '../../ri/types.js';
 import { estCombine } from '../../ri/types.js';
@@ -46,6 +47,52 @@ export class Valeurs {
     // Dans un projet qui lance des tâches, chaque fonction reçoit la tâche en cours en dernier (Fonctions.kt).
     const args = [...v.arguments.map((_, i) => `v${i}`), 'tache'];
     return `run { ${calculees}lancerTacheHumalis(${chaineKotlin(v.fonction)}, ${v.ligne}, ${v.relances}) { tache -> ${nomKotlin(v.fonction)}(${args.join(', ')}) } }`;
+  }
+
+  /** « m fois n », « transformer … avec f », « somme de … » sur la carte graphique (CarteGraphique.kt). */
+  private valeurGpu(v: Extract<Valeur, { type: 'gpu' }>): string {
+    switch (v.operation) {
+      case 'somme':
+        return `CarteGraphiqueHumalis.somme(${this.x(v.liste!)})`;
+      case 'produitMatrices':
+        return `CarteGraphiqueHumalis.produit(${this.x(v.gauche!)}, ${this.x(v.droite!)})`;
+      case 'transformer': {
+        const k = noyauTransformer(v.fonction!, v.noyau.fonctions);
+        const glsl = ecrireNoyau('glsl', k.noyau, k.corps, k.variable, v.noyau.definitions ?? []).code;
+        const cpu = ecrireNoyau('kotlin', k.noyau, k.corps, k.variable, v.noyau.definitions ?? [], 'noyau').code;
+        return `run { ${cpu.replace(/\n/g, '\n')}\n CarteGraphiqueHumalis.transformer(${this.x(v.liste!)}, ${chaineKotlin(glsl)}, ::noyau) }`;
+      }
+    }
+  }
+
+  /** Une valeur lue pendant une partie : touches, manette, doigt, collisions (JeuHumalis, Jeux.kt). */
+  private valeurJeu(v: Extract<Valeur, { type: 'jeu' }>): string {
+    switch (v.operation) {
+      case 'touche':
+        return `JeuHumalis.touche(${chaineKotlin(v.touche ?? '')})`;
+      case 'bouton':
+        return `JeuHumalis.bouton(${chaineKotlin(v.bouton ?? 'a')}, ${v.manette ?? 1})`;
+      case 'axe':
+        return `JeuHumalis.axe(${chaineKotlin(v.axe ?? 'horizontal')}, ${v.manette ?? 1})`;
+      case 'sceneTouchee':
+        return `JeuHumalis.sceneTouchee(${chaineKotlin(v.scene ?? '')})`;
+      case 'point':
+        return `JeuHumalis.point(${chaineKotlin(v.scene ?? '')})`;
+      case 'collision':
+        return `JeuHumalis.collision(${this.x(v.gauche!)}, ${this.x(v.droite!)})`;
+      case 'collisions':
+        return `JeuHumalis.collisions(${this.x(v.gauche!)}, ${this.x(v.droite!)}, ${v.negation ? 'true' : 'false'})`;
+      case 'doigts':
+        return `JeuHumalis.doigtsPoses(${chaineKotlin(v.scene ?? '')})`;
+      case 'deplacer':
+        return `JeuHumalis.deplacer(${this.x(v.gauche!)}, ${chaineKotlin(v.fichier ?? '')}, ${chaineKotlin(v.couche ?? '')})`;
+      case 'rebondir':
+        return `JeuHumalis.rebondir(${this.x(v.gauche!)}, ${this.x(v.droite!)})`;
+      case 'souris':
+        return `JeuHumalis.souris(${chaineKotlin(v.axe ?? 'horizontal')})`;
+      case 'objetTouche':
+        return `Camera3dHumalis.objetTouche(${this.x(v.gauche!)})`;
+    }
   }
 
   /** Une valeur souple. */
@@ -179,6 +226,10 @@ export class Valeurs {
         return `${nomEtatRequete(v.variable)}.message`;
       case 'mouvementReduit':
         return 'mouvementReduit()';
+      case 'jeu':
+        return this.valeurJeu(v);
+      case 'gpu':
+        return this.valeurGpu(v);
       case 'themeSombre':
         return 'Apparence.sombre()';
       case 'themeAutomatique':

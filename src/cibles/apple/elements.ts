@@ -3,6 +3,9 @@
  * que si une page s'en sert (voir `fichiersElements`).
  */
 
+import { JEUX_SWIFT } from './jeux.js';
+import { JEUX3D_SWIFT } from './jeux3d.js';
+import { CARTE_SWIFT } from './gpu.js';
 import { CAPTURES, emploieCaptures } from './captures.js';
 
 const CHAMPS = String.raw`// Produit par Humalis : les champs d'un formulaire.
@@ -1626,7 +1629,13 @@ export function fichiersElements(code: string): Map<string, string> {
   if (emploie(/\b(ChampHumalis|MotDePasseHumalis|TexteLongHumalis|ChoixHumalis|ListeHumalis|ChampDateHumalis|estVideHumalis|SaisieDessineeHumalis|CaseDessineeHumalis|ListeDessineeHumalis)\b/)) fichiers.set('Humalis/Champs.swift', CHAMPS);
   if (emploie(/\b(BadgeHumalis|AvatarHumalis|ProgressionHumalis|ChargementHumalis|EtoilesHumalis|CompteurHumalis)\b/)) fichiers.set('Humalis/Widgets.swift', WIDGETS);
   if (emploie(/\b(AnimeHumalis|EffetSurvolHumalis)\b/)) fichiers.set('Humalis/Mouvement.swift', MOUVEMENT);
-  if (emploie(/\b(ImageHumalis|BadgeHumalis|AvatarHumalis|ProgressionHumalis|ChargementHumalis|EtoilesHumalis|CompteurHumalis|LecteurHumalis|VideoHumalis)\b/)) fichiers.set('Humalis/Images.swift', IMAGES);
+  if (emploie(/\b(ImageHumalis|BadgeHumalis|AvatarHumalis|ProgressionHumalis|ChargementHumalis|EtoilesHumalis|CompteurHumalis|LecteurHumalis|VideoHumalis|SceneHumalis|Scene3dHumalis|JeuHumalis)\b/)) fichiers.set('Humalis/Images.swift', IMAGES);
+  // Les jeux : scènes, « a chaque image », clavier, manettes, doigt et sons (jeux.ts).
+  if (emploie(/\b(SceneHumalis|Scene3dHumalis|JeuHumalis|boucleDeJeu)\b/)) fichiers.set('Humalis/Jeux.swift', JEUX_SWIFT);
+  // La 3D : Metal (jeux3d.ts).
+  if (emploie(/\b(Scene3dHumalis|Camera3dHumalis)\b/)) fichiers.set('Humalis/Jeux3D.swift', JEUX3D_SWIFT);
+  // La carte graphique : Metal, en précision simple (gpu.ts).
+  if (emploie(/\bCarteGraphiqueHumalis\./)) fichiers.set('Humalis/CarteGraphique.swift', CARTE_SWIFT);
   if (emploie(/\b(ChoixFichierHumalis|FichierChoisi|televerser)\b/)) fichiers.set('Humalis/Fichiers.swift', FICHIERS);
   if (emploie(/\b(prendrePhoto|scannerCode|verifierIdentite|vibrer|SignatureHumalis)\(/)) {
     fichiers.set('Humalis/Appareil.swift', APPAREIL);

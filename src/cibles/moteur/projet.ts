@@ -31,6 +31,9 @@ import { robotsTxt, manifeste, fichiersDuSite, avecManifeste, fichiersHorsLigne 
 import { camel, chaine, pascal } from '../web/noms.js';
 import type { Diagnostic } from '../../analyse/erreurs.js';
 import { MOTEUR_JS } from './execution.js';
+import { JEUX_CSS, JEUX_JS, cartesJs } from '../commun/jeux-web.js';
+import { JEUX3D_JS, dessins3dJs } from '../commun/jeux3d-web.js';
+import { CARTE_JS, NOMS_CARTE } from '../commun/gpu-web.js';
 import { LIGNES_NAVIGATEUR_JS, lignesViteJs } from '../commun/lignes-web.js';
 import { GenerateurMoteur, NOMS_RESERVES, type ContexteMoteur } from './page.js';
 import { outilsJs, navigationJs } from './outils.js';
@@ -375,6 +378,24 @@ document.title = ${traduit('Page introuvable')};
     fichiers.set('public/humalis/leaflet.js', LEAFLET_JS);
     fichiers.set('public/humalis/leaflet.css', LEAFLET_CSS);
   }
+  // Les jeux : scènes, « a chaque image », clavier, manettes, doigt et sons (commun/jeux-web.ts).
+  if (textes.some((c) => /from '\.\.\/humalis\/jeux\.js'|from '\.\/jeux\.js'/.test(c))) {
+    fichiers.set('src/humalis/jeux.js', JEUX_JS);
+    fichiers.set('src/humalis/cartes.js', cartesJs(application.cartesTuiles));
+  }
+  // La 3D : notre moteur de rendu sur WebGL 2 (commun/jeux3d-web.ts) ; il importe jeux.js.
+  if (textes.some((c) => /from '\.\.\/humalis\/jeux3d\.js'|from '\.\/jeux3d\.js'/.test(c))) {
+    fichiers.set('src/humalis/jeux3d.js', JEUX3D_JS);
+    const dessins = dessins3dJs(application.dessins3d);
+    fichiers.set('src/humalis/dessins3d.js', dessins.registre);
+    for (const [c, contenu] of dessins.fichiers) fichiers.set(c, contenu);
+    if (!fichiers.has('src/humalis/jeux.js')) {
+      fichiers.set('src/humalis/jeux.js', JEUX_JS);
+      fichiers.set('src/humalis/cartes.js', cartesJs(application.cartesTuiles));
+    }
+  }
+  // La carte graphique : WebGPU, sinon le processeur en précision simple (commun/gpu-web.ts).
+  if (textes.some((c) => /from '\.\.\/humalis\/carte\.js'|from '\.\/carte\.js'/.test(c))) fichiers.set('src/humalis/carte.js', `${CARTE_JS}\nexport { ${NOMS_CARTE.join(', ')} };\n`);
   if (textes.some((c) => /\bhumalisGraphique\./.test(c))) {
     fichiers.set('src/humalis/graphique.js', `import * as humalis from './outils.js';\n${GRAPHIQUE_JS.replace("'use strict';", '')}\nexport { humalisGraphique };\n`);
   }
@@ -389,7 +410,7 @@ document.title = ${traduit('Page introuvable')};
   const tout = [...fichiers.values()];
   const formulaires = JSON.stringify([...application.ecrans, ...application.composants].map((e) => e.vue)).match(/"type":"formulaire"|"saisie":/) !== null;
   const blocs = JSON.stringify([...application.ecrans, ...application.composants].map((e: { vue: NoeudVue[] }) => e.vue)).includes('"type":"bloc"');
-  fichiers.set('src/humalis/styles.css', styles(formulaires, blocs) + cssEcran(tout) + cssElements(tout) + cssSautsDeLigne(application) + cssMouvement(tout) + cssInteractions(tout) + cssGraphique(tout, application.theme?.couleurs.map((c) => c.nom)) + cssTheme(application.theme, bascule, options.polices) + '\n::view-transition-old(root), ::view-transition-new(root) { animation-duration: 0.15s; }\n');
+  fichiers.set('src/humalis/styles.css', styles(formulaires, blocs) + cssEcran(tout) + cssElements(tout) + cssSautsDeLigne(application) + cssMouvement(tout) + cssInteractions(tout) + cssGraphique(tout, application.theme?.couleurs.map((c) => c.nom)) + (tout.some((c) => c.includes('humalis-scene')) ? JEUX_CSS : '') + cssTheme(application.theme, bascule, options.polices) + '\n::view-transition-old(root), ::view-transition-new(root) { animation-duration: 0.15s; }\n');
 
   if (application.site) {
     fichiers.set('public/robots.txt', robotsTxt(application.site, application.site.indexation ? adresse : undefined));
@@ -405,6 +426,7 @@ document.title = ${traduit('Page introuvable')};
   for (const [c, contenu] of copiesDesMedias(options.medias, 'public/images/')) fichiers.set(c, contenu);
   for (const [c, contenu] of copiesDesMedias(options.medias, 'public/audio/', 'audio')) fichiers.set(c, contenu);
   for (const [c, contenu] of copiesDesMedias(options.medias, 'public/video/', 'video')) fichiers.set(c, contenu);
+  for (const [c, contenu] of copiesDesMedias(options.medias, 'public/modeles/', 'modele')) fichiers.set(c, contenu);
   // « utiliser dossier "./images" » : tout le dossier, au même chemin depuis la racine du site.
   for (const [c, contenu] of copiesDesDossiers(options.medias, 'public/')) fichiers.set(c, contenu);
 

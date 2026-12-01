@@ -1,0 +1,322 @@
+/**
+ * Les jeux dans la représentation intermédiaire (plan 2026-12-01-jeux-et-gpu) : la scène et ses formes,
+ * les sons, les valeurs lues pendant une partie, et ce que chaque cible partage (taille des textes,
+ * couleurs, collisions, médias à recopier).
+ *
+ * Une scène est redessinée entière à chaque image où ce qu'elle lit a changé : chaque cible évalue ses
+ * formes dans l'ordre (la dernière par-dessus) et les peint. « a chaque image » passe 60 fois par
+ * seconde exactement (rattrapage de 5 pas au plus par image affichée), et `ecart` vaut 1/60.
+ */
+import type { Expression, Instruction, Test as TestAst } from '../parser/ast.js';
+import type { FormeScene, Scene, SonJeu, TournerCamera, ValeurJeu } from '../parser/ast-jeux.js';
+import { ECART_IMAGE, idScene, sceneDuTest, toucheTenue, TYPE_POINT, ROTATIONS_EN_RADIANS, MATERIAUX_DES_SCENES } from '../analyse/jeux.js';
+import type { Action, Gestionnaire, NoeudVue, Valeur } from './types.js';
+import { estFichierLocal } from './medias.js';
+
+export { ECART_IMAGE, idScene };
+
+/** Une scène : sa taille écrite, sa description, son fond, et ses formes (avec des `repetition`, `condition`, `locale`). */
+export interface SceneRI {
+  type: 'scene';
+  id: string;
+  nom: string;
+  largeur: number;
+  hauteur: number;
+  description: Valeur;
+  fond?: Valeur;
+  /** Niveau 3 : une scène 3d ; `ciel` pour « fond "ciel" » (un dégradé) ; ses matériaux (ceux de la page). */
+  troisD?: true;
+  ciel?: true;
+  materiaux?: MateriauRI[];
+  classes: string[];
+  corps: NoeudVue[];
+  ligne: number;
+}
+
+/** « materiau "carrosserie" avec couleur … et metal … et rugosite … et texture "…" » (niveau 3). */
+export interface MateriauRI {
+  nom: string;
+  couleur?: Valeur;
+  metal?: Valeur;
+  rugosite?: Valeur;
+  /** L'image, écrite à côté du fichier Humalis (recopiée avec les autres). */
+  texture?: string;
+}
+
+/** Une forme d'une scène. Les angles sont en radians ; les couleurs, des textes "#rrggbb" (ou "#rgb"). */
+export interface FormeRI {
+  type: 'forme';
+  genre: FormeScene['genre'];
+  x: Valeur;
+  y: Valeur;
+  largeur?: Valeur;
+  hauteur?: Valeur;
+  rayon?: Valeur;
+  x2?: Valeur;
+  y2?: Valeur;
+  /** Le texte écrit, ou le chemin de l'image. */
+  contenu?: Valeur;
+  /** Une image écrite en toutes lettres, à côté du fichier Humalis : recopiée par la commande. */
+  locale?: string;
+  couleur?: Valeur;
+  rotation?: Valeur;
+  opacite?: Valeur;
+  case?: { numero: Valeur; total: number };
+  /** La taille d'un texte, en unités de la scène. */
+  taille?: number;
+  /** Niveau 2 : la caméra (fiche suivie, monde, zoom), les tuiles (fichier de Tiled), l'animation, les particules. */
+  suivi?: Valeur;
+  mondeLargeur?: Valeur;
+  mondeHauteur?: Valeur;
+  zoom?: Valeur;
+  fichier?: string;
+  cases?: { debut: Valeur; fin: Valeur; vitesse: Valeur };
+  nombre?: Valeur;
+  duree?: Valeur;
+  /** Les particules : leur place dans le programme, pour reconnaître une source d'une image à l'autre. */
+  source?: number;
+  /** Niveau 3, en mètres et en degrés (voir FormeScene dans src/parser/ast-jeux.ts). */
+  z?: Valeur;
+  rotation3?: [Valeur, Valeur, Valeur];
+  echelle?: Valeur;
+  profondeur?: Valeur;
+  materiau?: string;
+  animationModele?: Valeur;
+  cible?: [Valeur, Valeur, Valeur];
+  champ?: Valeur;
+  distance?: Valeur;
+  direction?: [Valeur, Valeur, Valeur];
+  intensite?: Valeur;
+  portee?: Valeur;
+  /** Un dessin écrit à la main : son nom et ses réglages (des nombres). */
+  natif?: { nom: string; reglages: { nom: string; valeur: Valeur }[] };
+  ligne: number;
+}
+
+/** Les retours d'une partie : « jouer le son "…" », « jouer la musique "…" en boucle », « arreter la musique », « faire vibrer la manette ». */
+export interface ActionSonRI {
+  type: 'son';
+  operation: SonJeu['operation'];
+  fichier?: string;
+  volume?: Valeur;
+  boucle?: boolean;
+  /** Vibrer : en secondes ; la manette 1 à 4. */
+  duree?: Valeur;
+  manette?: number;
+  /** Niveau 3 : « jouer le son … depuis voiture » ; « tourner la camera de … » (operation « tourner », en degrés). */
+  depuis?: Valeur;
+  angle?: Valeur;
+}
+
+/** Une valeur lue pendant une partie (voir ValeurJeu dans src/parser/ast-jeux.ts) ; `scene` est l'identifiant de la scène. */
+export interface ValeurJeuRI {
+  type: 'jeu';
+  operation: ValeurJeu['operation'];
+  touche?: string;
+  bouton?: ValeurJeu['bouton'];
+  axe?: 'horizontal' | 'vertical';
+  manette?: number;
+  scene?: string;
+  gauche?: Valeur;
+  droite?: Valeur;
+  negation?: boolean;
+  /** Déplacer : la carte de Tiled et la couche des murs. */
+  fichier?: string;
+  couche?: string;
+}
+
+/** La taille d'un texte de scène, en unités de la scène. */
+export const TAILLES_TEXTE: Record<NonNullable<FormeScene['taille']>, number> = { petite: 14, normale: 20, grande: 28, tres_grande: 40 };
+
+/** L'épaisseur d'une ligne, en unités de la scène. */
+export const EPAISSEUR_LIGNE = 2;
+
+interface Traduire {
+  valeur(e: Expression): Valeur;
+  vue(i: Instruction[]): NoeudVue[];
+}
+
+/** Vrai si ces instructions lisent ce nom (« ecart », « point ») : la locale n'est écrite que si elle sert. */
+function lit(corps: Instruction[], nom: string): boolean {
+  return JSON.stringify(corps).includes(`"nom":${JSON.stringify(nom)}`);
+}
+
+/** « point » dans la branche d'un « si l'utilisateur touche "terrain" : » : une locale ajoutée en tête. */
+export function localePoint(test: TestAst, corps: Instruction[]): Action[] {
+  const scene = sceneDuTest(test);
+  return scene === undefined || !lit(corps, 'point') ? [] : [{ type: 'locale', nom: 'point', typeValeur: TYPE_POINT, valeur: { type: 'jeu', operation: 'point', scene: idScene(scene) } }];
+}
+
+/** Le même « point », en tête de la branche d'un « si » d'une scène. */
+export function localePointVue(test: TestAst, corps: Instruction[], ligne: number): NoeudVue[] {
+  const scene = sceneDuTest(test);
+  return scene === undefined || !lit(corps, 'point') ? [] : [{ type: 'locale', nom: 'point', typeValeur: TYPE_POINT, valeur: { type: 'jeu', operation: 'point', scene: idScene(scene) }, ligne }];
+}
+
+/** Ce que l'événement offre en tête de ses actions : « ecart » (a chaque image) ou « point » (touche une scène). */
+export function localesEvenement(gestionnaire: Gestionnaire, corps: Instruction[]): Action[] {
+  if (gestionnaire.declencheur === 'image' && lit(corps, 'ecart')) return [{ type: 'locale', nom: 'ecart', typeValeur: { genre: 'nombre' }, valeur: { type: 'nombre', valeur: ECART_IMAGE } }];
+  if (gestionnaire.declencheur === 'toucheScene' && gestionnaire.cibles[0] && lit(corps, 'point')) {
+    return [{ type: 'locale', nom: 'point', typeValeur: TYPE_POINT, valeur: { type: 'jeu', operation: 'point', scene: gestionnaire.cibles[0] } }];
+  }
+  return [];
+}
+
+export function sceneDe(scene: Scene, t: Traduire): SceneRI {
+  const ciel = scene.troisD === true && texteEcrit(scene.fond) === 'ciel';
+  const materiaux = scene.troisD ? (MATERIAUX_DES_SCENES.get(scene) ?? []) : [];
+  return {
+    type: 'scene',
+    id: idScene(scene.nom),
+    nom: scene.nom,
+    largeur: scene.largeur,
+    hauteur: scene.hauteur,
+    description: scene.description ? t.valeur(scene.description) : { type: 'texte', parties: [{ texte: scene.nom }] },
+    ...(scene.fond && !ciel ? { fond: t.valeur(scene.fond) } : {}),
+    ...(scene.troisD ? { troisD: true as const } : {}),
+    ...(ciel ? { ciel: true as const } : {}),
+    ...(scene.troisD
+      ? {
+          materiaux: materiaux.map((m) => ({
+            nom: m.nom,
+            ...(m.couleur ? { couleur: t.valeur(m.couleur) } : {}),
+            ...(m.metal ? { metal: t.valeur(m.metal) } : {}),
+            ...(m.rugosite ? { rugosite: t.valeur(m.rugosite) } : {}),
+            ...(m.texture !== undefined ? { texture: m.texture } : {}),
+          })),
+        }
+      : {}),
+    classes: scene.classes,
+    corps: t.vue(scene.corps),
+    ligne: scene.ligne,
+  };
+}
+
+const texteEcrit = (e: Expression | undefined): string | undefined =>
+  e?.type === 'Chaine' && e.parties.every((p) => p.type === 'texte') ? e.parties.map((p) => (p.type === 'texte' ? p.valeur : '')).join('') : undefined;
+
+export function formeDe(forme: FormeScene, t: Traduire): FormeRI {
+  const v = (e: Expression | undefined) => (e ? t.valeur(e) : undefined);
+  const rotation = forme.rotation
+    ? ROTATIONS_EN_RADIANS.has(forme.rotation)
+      ? t.valeur(forme.rotation)
+      : ({ type: 'calcul', operateur: '*', gauche: t.valeur(forme.rotation), droite: { type: 'nombre', valeur: Math.PI / 180 } } satisfies Valeur)
+    : undefined;
+  const ecrite = forme.genre === 'image' ? texteEcrit(forme.contenu) : undefined;
+  const ecriteAnimation = forme.genre === 'animation' ? texteEcrit(forme.contenu) : undefined;
+  const champs = {
+    x: v(forme.x)!, y: v(forme.y)!, largeur: v(forme.largeur), hauteur: v(forme.hauteur), rayon: v(forme.rayon), x2: v(forme.x2), y2: v(forme.y2), contenu: v(forme.contenu), couleur: v(forme.couleur), rotation, opacite: v(forme.opacite),
+    suivi: v(forme.suivi), mondeLargeur: v(forme.mondeLargeur), mondeHauteur: v(forme.mondeHauteur), zoom: v(forme.zoom), nombre: v(forme.nombre), duree: v(forme.duree),
+  };
+  return {
+    type: 'forme',
+    genre: forme.genre,
+    ...Object.fromEntries(Object.entries(champs).filter(([, valeur]) => valeur !== undefined)),
+    ...(ecrite !== undefined && estFichierLocal(ecrite) ? { locale: ecrite } : {}),
+    ...(ecriteAnimation !== undefined && estFichierLocal(ecriteAnimation) ? { locale: ecriteAnimation } : {}),
+    ...(forme.fichier !== undefined ? { fichier: forme.fichier } : {}),
+    ...(forme.cases ? { cases: { debut: t.valeur(forme.cases.debut), fin: t.valeur(forme.cases.fin), vitesse: t.valeur(forme.cases.vitesse) } } : {}),
+    ...(forme.genre === 'particules' ? { source: forme.ligne } : {}),
+    ...(forme.z ? { z: t.valeur(forme.z) } : {}),
+    ...(forme.rotation3 ? { rotation3: forme.rotation3.map((e) => t.valeur(e)) as [Valeur, Valeur, Valeur] } : {}),
+    ...(forme.echelle ? { echelle: t.valeur(forme.echelle) } : {}),
+    ...(forme.profondeur ? { profondeur: t.valeur(forme.profondeur) } : {}),
+    ...(forme.materiau !== undefined ? { materiau: forme.materiau } : {}),
+    ...(forme.animationModele ? { animationModele: t.valeur(forme.animationModele) } : {}),
+    ...(forme.cible ? { cible: forme.cible.map((e) => t.valeur(e)) as [Valeur, Valeur, Valeur] } : {}),
+    ...(forme.champ ? { champ: t.valeur(forme.champ) } : {}),
+    ...(forme.distance ? { distance: t.valeur(forme.distance) } : {}),
+    ...(forme.direction ? { direction: forme.direction.map((e) => t.valeur(e)) as [Valeur, Valeur, Valeur] } : {}),
+    ...(forme.intensite ? { intensite: t.valeur(forme.intensite) } : {}),
+    ...(forme.portee ? { portee: t.valeur(forme.portee) } : {}),
+    ...(forme.natif ? { natif: { nom: forme.natif.nom, reglages: forme.natif.reglages.map((r) => ({ nom: r.nom, valeur: t.valeur(r.valeur) })) } } : {}),
+    ...(forme.case ? { case: { numero: t.valeur(forme.case.numero), total: forme.case.total } } : {}),
+    ...(forme.genre === 'texte' ? { taille: TAILLES_TEXTE[forme.taille ?? 'normale'] } : {}),
+    ligne: forme.ligne,
+  } as FormeRI;
+}
+
+export function sonDe(son: SonJeu, t: Pick<Traduire, 'valeur'>): ActionSonRI {
+  return {
+    type: 'son',
+    operation: son.operation,
+    ...(son.fichier !== undefined ? { fichier: son.fichier } : {}),
+    ...(son.volume ? { volume: t.valeur(son.volume) } : {}),
+    ...(son.boucle ? { boucle: true } : {}),
+    ...(son.duree ? { duree: t.valeur(son.duree) } : {}),
+    ...(son.manette !== undefined ? { manette: son.manette } : {}),
+    ...(son.depuis ? { depuis: t.valeur(son.depuis) } : {}),
+  };
+}
+
+/** « tourner la camera de … » (niveau 3) : une action de jeu, comme les sons. */
+export function tournerDe(t: TournerCamera, tr: Pick<Traduire, 'valeur'>): ActionSonRI {
+  return { type: 'son', operation: 'tourner', angle: tr.valeur(t.angle) };
+}
+
+export function valeurJeuDe(valeur: ValeurJeu, t: Pick<Traduire, 'valeur'>): ValeurJeuRI {
+  return {
+    type: 'jeu',
+    operation: valeur.operation,
+    ...(valeur.touche !== undefined ? { touche: toucheTenue(valeur.touche) ?? valeur.touche } : {}),
+    ...(valeur.bouton !== undefined ? { bouton: valeur.bouton } : {}),
+    ...(valeur.axe !== undefined ? { axe: valeur.axe } : {}),
+    ...(valeur.manette !== undefined ? { manette: valeur.manette } : {}),
+    ...(valeur.scene !== undefined ? { scene: idScene(valeur.scene) } : {}),
+    ...(valeur.gauche ? { gauche: t.valeur(valeur.gauche) } : {}),
+    ...(valeur.droite ? { droite: t.valeur(valeur.droite) } : {}),
+    ...(valeur.negation ? { negation: true } : {}),
+    ...(valeur.fichier !== undefined ? { fichier: valeur.fichier } : {}),
+    ...(valeur.couche !== undefined ? { couche: valeur.couche } : {}),
+  };
+}
+
+// ─── Ce que les cibles partagent ──────────────────────────────────────────
+
+/** Les scènes d'une vue (dans les blocs, les conditions, les fenêtres). */
+export function scenesDe(vue: NoeudVue[]): SceneRI[] {
+  const trouvees: SceneRI[] = [];
+  const parcourir = (noeuds: NoeudVue[]) => {
+    for (const n of noeuds) {
+      if (n.type === 'scene') trouvees.push(n);
+      else if (n.type === 'condition') {
+        parcourir(n.alors);
+        parcourir(n.sinon);
+      } else if ('corps' in n && Array.isArray(n.corps)) parcourir(n.corps as NoeudVue[]);
+    }
+  };
+  parcourir(vue);
+  return trouvees;
+}
+
+/** Vrai si l'écran emploie une phrase des jeux (une scène, un son, une valeur de partie). */
+export function emploieLesJeux(ecran: { vue: NoeudVue[]; gestionnaires: Gestionnaire[] }): boolean {
+  const texte = JSON.stringify([ecran.vue, ecran.gestionnaires]);
+  return /"type":"(scene|son|jeu)"/.test(texte) || /"declencheur":"(image|toucheScene)"/.test(texte);
+}
+
+/** Les images des scènes et les sons écrits en toutes lettres : la commande les recopie avec les autres médias. */
+export function mediasDesJeux(ecrans: { vue: NoeudVue[]; gestionnaires: Gestionnaire[] }[]): { chemin: string; genre: 'image' | 'audio'; ligne: number }[] {
+  const trouves: { chemin: string; genre: 'image' | 'audio'; ligne: number }[] = [];
+  const voir = (x: unknown, ligne: number): void => {
+    if (Array.isArray(x)) {
+      for (const e of x) voir(e, ligne);
+      return;
+    }
+    if (!x || typeof x !== 'object') return;
+    const o = x as Record<string, unknown>;
+    const ici = typeof o.ligne === 'number' ? o.ligne : ligne;
+    if (o.type === 'forme' && typeof o.locale === 'string') trouves.push({ chemin: o.locale, genre: 'image', ligne: ici });
+    // Les textures des matériaux 3d (niveau 3), écrites à côté du fichier Humalis.
+    if (o.type === 'scene' && Array.isArray(o.materiaux)) {
+      for (const m of o.materiaux as { texture?: string }[]) if (typeof m.texture === 'string' && estFichierLocal(m.texture)) trouves.push({ chemin: m.texture, genre: 'image', ligne: ici });
+    }
+    if (o.type === 'son' && typeof o.fichier === 'string' && estFichierLocal(o.fichier)) trouves.push({ chemin: o.fichier, genre: 'audio', ligne: ici });
+    for (const valeur of Object.values(o)) if (valeur && typeof valeur === 'object') voir(valeur, ici);
+  };
+  for (const e of ecrans) {
+    voir(e.vue, 0);
+    for (const g of e.gestionnaires) voir(g, g.ligne);
+  }
+  return trouves;
+}

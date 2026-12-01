@@ -3,6 +3,7 @@
  * Contrairement à React, une variable SwiftUI est à jour dès qu'on l'écrit :
  * les actions s'écrivent donc simplement, l'une après l'autre.
  */
+import { ecrireNoyau } from '../commun/gpu.js';
 import type { Action, ArgumentsPage, TypeValeur, Valeur } from '../../ri/types.js';
 import { actionsQuiLevent, sousActions } from '../../ri/actions.js';
 import { lireCible } from '../../analyse/navigation.js';
@@ -13,6 +14,7 @@ import { plusPrecis, type Expr, type Valeurs } from './valeurs.js';
 
 const TEXTE: TypeValeur = { genre: 'texte' };
 const NOMBRE: TypeValeur = { genre: 'nombre' };
+const BOOLEEN: TypeValeur = { genre: 'booleen' };
 /** Une valeur souple (ValeurHumalis) : ce que porte un canal. */
 const INCONNU_SWIFT: TypeValeur = { genre: 'inconnu' };
 
@@ -40,6 +42,8 @@ export interface HotePage {
   nomEtatRequete(nom: string): string;
   /** Vrai pour une variable « avec hors ligne » : sans réseau, pas de message d'erreur. */
   estHorsLigne(nom: string): boolean;
+  /** Un son d'un jeu, recopié dans l'application : son nom de ressource. */
+  ressource?(chemin: string): string;
 }
 
 /** La clé d'un champ envoyé, déjà traduite pour le serveur. */
@@ -69,6 +73,8 @@ export function modifies(actions: Action[]): Set<string> {
       if (a.type === 'affectation') noms.add(a.nom);
       if (a.type === 'ajout' || a.type === 'retrait') noms.add(a.liste);
       if (a.type === 'requete' && a.resultat) noms.add(a.resultat);
+      // Les listes qu'une boucle sur la carte graphique écrit.
+      if (a.type === 'parallele') for (const l of a.noyau.listes) if (l.ecrite) noms.add(l.nom);
       sousActions(a).forEach(voir);
     }
   };
@@ -477,6 +483,53 @@ export class EcrivainActions {
         const valeur = this.v.expr(a.valeur, this.hote.retourSuite);
         const convertie = this.hote.retourSuite ? this.v.vers(valeur, this.hote.retourSuite) : valeur.code;
         e.ligne(`try produireHumalis(${convertie})`);
+        return;
+      }
+      case 'parallele': {
+        // « pour chaque i … sur la carte graphique » : le noyau Metal, puis les listes écrites (Humalis/CarteGraphique.swift).
+        const n = ++this.numero;
+        const source = ecrireNoyau('msl', a.noyau, a.corps, a.variable, a.noyau.definitions ?? []).code;
+        const lire = (nom: string) => this.v.listePresente({ type: 'variable', nom }).code;
+        e.bloc('do {', () => {
+          a.noyau.listes.forEach((l, k) => e.ligne(`let l${n}_${k} = CarteGraphiqueHumalis.simple(${lire(l.nom)})`));
+          e.ligne(`let debut${n} = (${this.v.nombre(a.debut)}).rounded(.towardZero)`);
+          e.ligne(`let tours${n} = max(0, Int((${this.v.nombre(a.fin)}).rounded(.towardZero) - debut${n}) + 1)`);
+          const scalaires = a.noyau.scalaires.map((s) => {
+            const lu = this.v.expr({ type: 'variable', nom: s.nom });
+            return s.genre === 'booleen' ? `Float(${this.v.vers(lu, BOOLEEN)} ? 1 : 0)` : `Float(${this.v.vers(lu, NOMBRE)})`;
+          });
+          const p = [`Float(debut${n})`, `Float(tours${n})`, ...a.noyau.listes.map((_, k) => `Float(l${n}_${k}.count)`), ...scalaires];
+          e.ligne(`let r${n} = ${this.v.leve(`await CarteGraphiqueHumalis.noyau(${chaineSwift(source)}, [${p.join(', ')}], [${a.noyau.listes.map((_, k) => `l${n}_${k}`).join(', ')}], tours: tours${n})`)}`);
+          a.noyau.listes.forEach((l, k) => {
+            if (!l.ecrite) return;
+            const lieu = this.v.portee.variables.get(l.nom);
+            const type = lieu?.type;
+            const valeur = type?.genre === 'liste' && type.de.genre === 'nombre' ? `CarteGraphiqueHumalis.doubles(r${n}[${k}])` : type?.genre === 'liste' ? `CarteGraphiqueHumalis.valeurs(r${n}[${k}])` : `ValeurHumalis.liste(CarteGraphiqueHumalis.valeurs(r${n}[${k}]))`;
+            e.ligne(`${lieu?.code ?? nomSwift(l.nom)} = ${valeur}`);
+          });
+        });
+        return;
+      }
+      case 'son': {
+        // Les sons d'un jeu (Humalis/Jeux.swift) : un fichier recopié, ou une adresse.
+        if (a.operation === 'arreterMusique') {
+          e.ligne('JeuHumalis.arreterMusique()');
+          return;
+        }
+        if (a.operation === 'vibrer') {
+          e.ligne(`JeuHumalis.vibrer(${a.duree ? this.hote.valeurs.nombre(a.duree) : '0.2'}, ${a.manette ?? 1})`);
+          return;
+        }
+        if (a.operation === 'tourner') {
+          e.ligne(`Camera3dHumalis.tourner(${a.angle ? this.hote.valeurs.nombre(a.angle) : '0'})`);
+          return;
+        }
+        const fichier = a.fichier ?? '';
+        const local = !/^([a-z][a-z0-9+.-]*:|\/)/i.test(fichier.trim());
+        const source = local && this.hote.ressource ? `.locale(${chaineSwift(this.hote.ressource(fichier))})` : `.adresse(${chaineSwift(fichier)})`;
+        const volume = a.volume ? `, volume: ${this.hote.valeurs.nombre(a.volume)}` : '';
+        const depuis = a.depuis ? `, depuis: ${this.hote.valeurs.boiteJeu(this.hote.valeurs.expr(a.depuis))}` : '';
+        e.ligne(a.operation === 'son' ? `JeuHumalis.jouerSon(${source}${volume}${depuis})` : `JeuHumalis.jouerMusique(${source}, boucle: ${a.boucle ? 'true' : 'false'}${volume})`);
         return;
       }
       default: {

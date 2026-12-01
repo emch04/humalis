@@ -33,6 +33,7 @@ import type { Diagnostic } from '../../analyse/erreurs.js';
 import { nomsDesStyles } from '../web/projet.js';
 import { simplifier } from '../../analyse/elements.js';
 import { cheminsDesPages, styles, verifierPourLeWeb } from '../web/projet.js';
+import { emploieLesJeux } from '../../ri/jeux.js';
 import { chaine } from '../web/noms.js';
 import { echapperAttribut, echapperTexte } from './html.js';
 import { genererPageStatique, genererComposantStatique, genererFonctionsStatique, type ContexteSite } from './page.js';
@@ -333,6 +334,15 @@ ${contenu.map((l) => `      ${l}\n`).join('')}    </main>
  */
 export function verifierPourLeStatique(application: Application): Diagnostic[] {
   const diagnostics: Diagnostic[] = [...verifierPourLeWeb(application)];
+  // Les jeux (scène, « a chaque image », sons) : produits par le moteur Humalis et les applications.
+  for (const ecran of application.ecrans) {
+    if (emploieLesJeux(ecran)) {
+      diagnostics.push({ gravite: 'erreur', message: `la page « ${ecran.nom} » est un jeu (scène, « a chaque image » ou sons), qui n'est pas produit pour le site statique : compile-la pour le web, le bureau, Apple, Android ou Windows.`, ligne: ecran.ligne });
+    }
+    if (/"type":"(parallele|gpu)"/.test(JSON.stringify([ecran.vue, ecran.gestionnaires]))) {
+      diagnostics.push({ gravite: 'erreur', message: `la page « ${ecran.nom} » calcule sur la carte graphique, ce que le site statique ne produit pas : compile-la pour le web, le bureau, Apple, Android ou Windows.`, ligne: ecran.ligne });
+    }
+  }
   // « se connecter avec google » : pas encore écrit en JavaScript clair.
   for (const ecran of application.ecrans) {
     if (JSON.stringify(ecran.gestionnaires).includes('"type":"connexionGoogle"')) {

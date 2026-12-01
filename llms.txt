@@ -7,12 +7,12 @@ Humalis est un langage en français. Un fichier .humalis décrit des pages, des 
 Les listes de mots ci-dessous disent ce que le langage reconnaît, pas comment l’écrire : un mot seul (« minutes », « jour », « h ») n’est pas une phrase. Pour écrire une phrase, pars toujours d’un exemple de ce guide, et vérifie avec `humalis verifier`.
 
 - Une page commence par `page "nom" :`. Son contenu est indenté de 4 espaces ; chaque bloc ajoute 4 espaces.
-- Les éléments d’écran pris en charge : titre, texte, image, bouton, lien, champ, formulaire, section, bloc, ligne, colonne, grille, liste numérotée, sous-titre, liste, tableau, fenêtre, vidéo, menu, icône, badge, avatar, progression, chargement, étoiles, compteur, code QR, vue web, onglets, onglet, déroulant, accordéon, carrousel, fil d’Ariane, audio, fichier, carte, marqueur, graphique, série, sélecteur. Leur texte s’écrit entre guillemets.
+- Les éléments d’écran pris en charge : titre, texte, image, bouton, lien, champ, formulaire, section, bloc, ligne, colonne, grille, liste numérotée, sous-titre, liste, tableau, fenêtre, vidéo, menu, icône, badge, avatar, progression, chargement, étoiles, compteur, code QR, vue web, onglets, onglet, déroulant, accordéon, carrousel, fil d’Ariane, audio, fichier, carte, marqueur, graphique, série, scène, rectangle, cercle, caméra, tuiles, animation, particules, matériau, 3d, modèle, cube, sphère, lumière, soleil, ambiante, dessin, sélecteur. Leur texte s’écrit entre guillemets.
 - Déclare une valeur avec `variable nom = valeur` ; une condition commence par `si ... :`.
-- Les événements pris en charge : quand client part, quand, utilisateur, clique, sur, survole, charge, soumis, ecrit, arrête d’écrire, glisse, appuie, arrive en bas de, change d’adresse, l’ordre de … change, appel. Écris l’événement sous l’élément visé, puis l’action dans son bloc.
-- Les actions prises en charge : retirer la cle, lancer tache, recevoir depuis, produire, lire le fichier, ecrire, quitter avec le code, attendre, creer le dossier, supprimer le fichier, lancer la commande, ecouter en tcp, ecouter en udp, se connecter en tcp, se connecter en websocket, envoyer a connexion, recevoir de, fermer, envoyer en udp, repondre, arreter d'ecouter, envoyer au client, refuser, afficher, erreur, montrer, cacher, changer, rediriger, ajouter, retirer, envoyer, requête, signaler, vider cache, connecter, déconnecter, supprimer mon compte avec …, créer mon compte avec … et …, confirmer mon adresse, connecter avec apple, connecter avec google, inviter … comme admin, demander un lien de mot de passe pour …, choisir le mot de passe avec …, csv, télécharger bon, recharger, charger la suite de, vider champ, basculer thème, continuer vers, revenir, requête, enregistrer, recadrer, réussite, avertissement, pendant, disparaître, action, après, toutes, noter, copier, partager, confirmer, faire, refuser, notification, document, verifier, hors, position, mises à jour depuis, liens, profonds, apple, ios, macos, android, windows, montre, tele, application, site, reglages, recherche, glissant, actualiser, tirant, options, etat, outils, groupe, table, domaine, arriere, plan, scanner, vibrer, identité, signature, paquet, swift, produit, activer, ia, payer, rôle, cle, acces, double, authentification, locale, chiffree, synchronisee, on, widget, activite, raccourcis, commande, vocale, dire, lancer, demarrage, discret, systeme, tuile, mini, voiture, clic, droit, fichiers, clavier, touche, partage, ouvre, boutons, commencer, terminer, barre, minutes, mettre, jour, discussion, ouvrir, salle, réunion, rejoindre, quitter, exclure, appeler, décrocher, raccrocher.
+- Les événements pris en charge : quand client part, quand, utilisateur, clique, sur, survole, charge, soumis, ecrit, arrête d’écrire, glisse, appuie, arrive en bas de, change d’adresse, l’ordre de … change, appel, chaque image, touche. Écris l’événement sous l’élément visé, puis l’action dans son bloc.
+- Les actions prises en charge : retirer la cle, lancer tache, recevoir depuis, produire, lire le fichier, ecrire, quitter avec le code, attendre, creer le dossier, supprimer le fichier, lancer la commande, ecouter en tcp, ecouter en udp, se connecter en tcp, se connecter en websocket, envoyer a connexion, recevoir de, fermer, envoyer en udp, repondre, arreter d'ecouter, envoyer au client, refuser, afficher, erreur, montrer, cacher, changer, rediriger, ajouter, retirer, envoyer, requête, signaler, vider cache, connecter, déconnecter, supprimer mon compte avec …, créer mon compte avec … et …, confirmer mon adresse, connecter avec apple, connecter avec google, inviter … comme admin, demander un lien de mot de passe pour …, choisir le mot de passe avec …, csv, télécharger bon, recharger, charger la suite de, vider champ, basculer thème, continuer vers, revenir, requête, enregistrer, recadrer, réussite, avertissement, pendant, disparaître, action, après, toutes, noter, copier, partager, confirmer, faire, refuser, notification, document, verifier, hors, position, mises à jour depuis, liens, profonds, apple, ios, macos, android, windows, montre, tele, application, site, reglages, recherche, glissant, actualiser, tirant, options, etat, outils, groupe, table, domaine, arriere, plan, scanner, vibrer, identité, signature, paquet, swift, produit, activer, ia, payer, rôle, cle, acces, double, authentification, locale, chiffree, synchronisee, on, widget, activite, raccourcis, commande, vocale, dire, lancer, demarrage, discret, systeme, tuile, mini, voiture, clic, droit, fichiers, clavier, touche, partage, ouvre, boutons, commencer, terminer, barre, minutes, mettre, jour, discussion, ouvrir, salle, réunion, rejoindre, quitter, exclure, appeler, décrocher, raccrocher, jouer, musique, déplacer, traverser, rebondir, faire vibrer, tourner.
 - Les mots de liaison (ignorés dans une phrase mais interdits comme nom de variable) : le, la, les, un, une, des, de, du, à, au, aux, se, l', d', s', n', c', j', m', t'.
-- Les options d’un élément (après « avec », séparées par « et ») : et, minimum, maximum, avec, nom, partagée, mémorisée, secret, sans traduction, repliable, vertical, en cascade, indice, obligatoire, ancre, nouvel onglet, désactivé, accepte, latitude, longitude, zoom, tuiles, attribution, adresse, étiquette, étiquettes, valeur, public, message, annonce, raccourci, oui, h, jours, heures, regroupe, compte, rôles, seuls, peuvent, direct, déplacement, pièces, jointes, animée, en.
+- Les options d’un élément (après « avec », séparées par « et ») : et, minimum, maximum, avec, nom, partagée, mémorisée, secret, sans traduction, repliable, vertical, en cascade, indice, obligatoire, ancre, nouvel onglet, désactivé, accepte, latitude, longitude, zoom, tuiles, attribution, adresse, étiquette, étiquettes, valeur, public, message, annonce, raccourci, oui, h, jours, heures, regroupe, compte, rôles, seuls, peuvent, direct, déplacement, pièces, jointes, animée, rayon, opacité, rotation, case, volume, suit, monde, zoom, cases, images par seconde, couche, métal, rugosité, regardant, vision, derrière, venant, en.
 - Les droits d’une route du serveur : peut, lire, créer, modifier, supprimer, connecté, admin, seul, tout, monde, remplacement, auteur.
 
 ## Pièges fréquents
@@ -1520,6 +1520,81 @@ serveur "boutique" :
 - HUM-1002 « tous » ou « connecte » avec des rôles : s'écrivent seuls
 - HUM-1003 Un websocket sans événement : n'a aucun événement
 - HUM-1004 Profiler un fichier sans programme : « humalis profiler » mesure un programme
+- HUM-1062 Une scène sans description : une scène a sa description
+- HUM-1063 Un élément dans une scène : dans une scène, on dessine
+- HUM-1064 « a chaque image » sans scène : la page a besoin d’une scène
+- HUM-1065 Deux « a chaque image » dans une page : la page a déjà son « a chaque image »
+- HUM-1066 « a chaque image » qui attend : ne peut pas attendre
+- HUM-1067 Une touche qu’on ne peut pas tenir : n’est pas une touche qu’on tient
+- HUM-1068 Une touche lue dans l’affichage : se lit dans un événement
+- HUM-1069 Une scène qui n’existe pas : aucune scène ne s’appelle
+- HUM-1070 Une couleur qui n’en est pas une : n’est pas une couleur
+- HUM-1071 Une collision entre autre chose que des formes : compare deux formes
+- HUM-1072 Un fichier qui n’est pas un son : n’est pas un son
+- HUM-1073 Un son qui démarrerait tout seul : un son ne démarre jamais tout seul
+- HUM-1074 Une case qui n’est pas dans la planche : n’existe pas
+- HUM-1075 Une scène mal écrite : une scène a sa taille, en nombres
+- HUM-1076 « en boucle » sur un son court : « en boucle » va avec une musique
+- HUM-1077 Une couleur oubliée : il manque la couleur
+- HUM-1078 Une forme mal écrite : un cercle a son rayon
+- HUM-1079 Un réglage de forme inconnu ou mal écrit : ne se règle pas sur un cercle
+- HUM-1080 Un bouton ou une manette qui n’existe pas : la manette n'a pas de bouton
+- HUM-1081 Une touche, une collision ou « qui touchent » mal écrits : on écrit : si la touche "gauche" est enfoncee
+- HUM-1082 Une scène mal placée ou mal mesurée : une scène ne se répète pas dans une boucle
+- HUM-1083 Une valeur de forme hors de ses bornes : l’opacité va de 0
+- HUM-1084 « a chaque image » mal placé ou vide : s’écrit au premier niveau de la page
+- HUM-1085 Une caméra mal écrite : la caméra dit la taille du monde
+- HUM-1086 Des tuiles mal écrites : la carte de Tiled s'écrit entre guillemets
+- HUM-1087 Une animation sans ses cases : une animation dit ses cases et sa vitesse
+- HUM-1088 « deplacer » mal écrit : il manque la carte de Tiled
+- HUM-1089 « rebondir » mal écrit : il manque ce sur quoi elle rebondit
+- HUM-1090 Une durée sans unité : il manque l’unité après la durée
+- HUM-1091 « faire vibrer » autre chose qu’une manette : on fait vibrer une manette
+- HUM-1092 Deux caméras dans une scène : une scène a une seule caméra
+- HUM-1093 Une caméra qui suit une liste : une seule fiche, pas une liste
+- HUM-1094 Un monde, un zoom de taille nulle : est plus grand que 0
+- HUM-1095 Une carte qui n’est pas au format JSON de Tiled : n’est pas une carte de Tiled
+- HUM-1096 Des cases d’animation dans le désordre : la première case vient avant la dernière
+- HUM-1097 Trop de particules : de 1 à 1000 particules
+- HUM-1098 Une durée nulle : est plus grande que 0
+- HUM-1099 « deplacer » ou « rebondir » hors d’un événement : s’écrit dans un événement ou dans « a chaque image »
+- HUM-1100 « deplacer » ou « rebondir » sur autre chose qu’une variable : gardée dans une variable
+- HUM-1101 Une fiche qui bouge sans vitesse : x, y, vx et vy
+- HUM-1102 Les doigts lus dans une fonction : pas dans une fonction
+- HUM-1103 Une place en 3d sans ses trois nombres : une place a trois nombres
+- HUM-1104 Une unité qui ne va pas : ne va pas ici
+- HUM-1105 Une caméra qui suit, mal écrite : la caméra se place derrière
+- HUM-1106 Une caméra sans ce qu’elle regarde : la caméra dit ce qu'elle regarde
+- HUM-1107 Une lumière mal écrite : le soleil dit d'où il vient
+- HUM-1108 Un modèle sans son fichier écrit : le fichier du modèle s'écrit entre guillemets
+- HUM-1109 Une forme 3d sans sa place : une forme 3d a sa place
+- HUM-1110 Une sphère sans rayon : une sphère a son rayon
+- HUM-1111 Un cube ou un plan sans ses tailles : un cube a trois tailles
+- HUM-1112 Un réglage d’un dessin écrit à la main sans nom : a son nom, puis sa valeur
+- HUM-1113 Un réglage qui ne va pas sur cette forme 3d : ne se règle pas ici
+- HUM-1114 Un matériau sans réglages : un matériau dit au moins une chose
+- HUM-1115 « tourner la camera » sans angle : il manque l’angle
+- HUM-1116 Un son placé sans sa fiche : il manque la fiche d’où vient le son
+- HUM-1117 Deux matériaux du même nom : la page a déjà un matériau
+- HUM-1118 Un matériau dans un événement : un matériau se déclare dans la page
+- HUM-1119 « tourner la camera » hors d’un événement, ou sans scène 3d : « tourner la camera » s’écrit dans un événement
+- HUM-1120 Deux caméras, deux soleils dans une scène 3d : une scène 3d a une seule caméra
+- HUM-1121 Un son placé sans scène 3d : place le son dans une scène 3d
+- HUM-1122 Toucher une fiche sans scène 3d : vise une fiche d’une scène 3d
+- HUM-1123 Une collision entre une fiche 2d et une fiche 3d : compare deux fiches de même sorte
+- HUM-1124 Une fiche 2d là où il faut une fiche 3d : une fiche 3d, qui a x, y et z
+- HUM-1125 Une taille, un champ ou une lumière hors de ses bornes : est plus grand que 0
+- HUM-1126 Un modèle qui n’est pas en glTF : n’est pas un modèle glTF
+- HUM-1127 Un dessin écrit à la main qui n’est pas déclaré : n’est pas déclaré
+- HUM-1128 Un dessin 3d écrit à la main mal déclaré : commence par une majuscule
+- HUM-1129 Un matériau hors de ses bornes : va de 0 à 1
+- HUM-1130 Une boucle sur la carte qui écrit ailleurs que dans sa case : n'écrit que dans la case de son tour
+- HUM-1131 Une boucle sur la carte qui change une variable d’avant elle : ne change pas une variable d'avant la boucle
+- HUM-1132 Ce que la carte graphique ne sait pas faire : sur la carte graphique, on calcule avec des nombres
+- HUM-1133 Une liste écrite lue à une autre case : elle ne la lit qu'à la case de son tour
+- HUM-1134 « sur la carte graphique » mal placé : « sur la carte graphique » suit m fois n
+- HUM-1135 Une liste qui n’est pas faite de nombres : demande une liste de nombres
+- HUM-1136 Une boucle sur la carte avec des réglages de page, ou sans écriture : n'écrit dans aucune liste
 - HUM-1017 Une méthode écrite avant un champ : les champs viennent d'abord, puis les fonctions
 - HUM-1018 Deux méthodes du même nom : a deux méthodes « lire »
 - HUM-1019 Une méthode qui porte le nom d'un champ : porte le nom d'un champ
@@ -1551,22 +1626,22 @@ serveur "boutique" :
 - HUM-1045 Un champ lu sur une valeur de rôle : seules les fonctions du rôle « bavard » s'appellent
 - HUM-1046 Une valeur d'un type qui ne respecte pas le rôle : ne respecte pas le rôle « bavard »
 - HUM-1047 Une variable qui ne reçoit pas le type écrit : la valeur donnée est un texte
-- HUM-1062 Une sorte qui reçoit deux genres de valeurs : « quelque chose » reçoit
-- HUM-1063 Un champ emploie une sorte que le type ne déclare pas : écrivez « type boite de quelque chose : »
-- HUM-1064 Le nombre de sortes ne correspond pas : le type « boite » a 1 sorte
-- HUM-1065 Des sortes données à un type qui n'en a pas : n'a pas de sorte à choisir
-- HUM-1066 Une valeur par défaut qui n'est pas écrite telle quelle : s’écrit telle quelle
-- HUM-1067 Une option sans son aide : deux-points puis l’aide de l’option
-- HUM-1068 Un type d'option qui ne se lit pas sur la ligne de commande : une option est un texte, un nombre, un nombre entier ou un booléen
-- HUM-1069 Une valeur par défaut du mauvais type : la valeur par défaut de « fois »
-- HUM-1070 Une option écrite après d'autres lignes : une option s’écrit au début du programme
-- HUM-1071 Une option écrite deux fois : est déjà écrite plus haut
-- HUM-1072 Une option nommée « aide » : est déjà l’option qui affiche l’aide
-- HUM-1073 « produire » hors d'une fonction qui rend une suite : « produire » s’écrit dans une fonction qui « rend suite de … »
-- HUM-1074 Une valeur produite du mauvais type : produit un texte
-- HUM-1075 « rendre » dans une fonction qui rend une suite : une fonction qui rend une suite
-- HUM-1088 Une fonction non indépendante dans « en parallele » : chaque morceau doit rester indépendant
-- HUM-1089 Une fonction venue d'une variable dans « en parallele » : demande une fonction nommée ou écrite sur place
+- HUM-1137 Une sorte qui reçoit deux genres de valeurs : « quelque chose » reçoit
+- HUM-1138 Un champ emploie une sorte que le type ne déclare pas : écrivez « type boite de quelque chose : »
+- HUM-1139 Le nombre de sortes ne correspond pas : le type « boite » a 1 sorte
+- HUM-1140 Des sortes données à un type qui n'en a pas : n'a pas de sorte à choisir
+- HUM-1141 Une valeur par défaut qui n'est pas écrite telle quelle : s’écrit telle quelle
+- HUM-1142 Une option sans son aide : deux-points puis l’aide de l’option
+- HUM-1143 Un type d'option qui ne se lit pas sur la ligne de commande : une option est un texte, un nombre, un nombre entier ou un booléen
+- HUM-1144 Une valeur par défaut du mauvais type : la valeur par défaut de « fois »
+- HUM-1145 Une option écrite après d'autres lignes : une option s’écrit au début du programme
+- HUM-1146 Une option écrite deux fois : est déjà écrite plus haut
+- HUM-1147 Une option nommée « aide » : est déjà l’option qui affiche l’aide
+- HUM-1148 « produire » hors d'une fonction qui rend une suite : « produire » s’écrit dans une fonction qui « rend suite de … »
+- HUM-1149 Une valeur produite du mauvais type : produit un texte
+- HUM-1150 « rendre » dans une fonction qui rend une suite : une fonction qui rend une suite
+- HUM-1151 Une fonction non indépendante dans « en parallele » : chaque morceau doit rester indépendant
+- HUM-1152 Une fonction venue d'une variable dans « en parallele » : demande une fonction nommée ou écrite sur place
 - HUM-1048 Un fuseau inconnu : » est inconnu. Peut-être
 - HUM-1049 Un fuseau manquant : avec le fuseau après « a »
 - HUM-1050 Une date et une heure mal formées : attend une date au format AAAA-MM-JJ HH:MM
@@ -1582,18 +1657,18 @@ serveur "boutique" :
 - HUM-1054 Une heure locale inexistante : n’existe pas dans le fuseau
 - HUM-1055 Des fuseaux horaires sans POSIX : les fuseaux horaires demandent un système POSIX
 - HUM-1056 Un fuseau local impossible à rétablir : impossible de rétablir le fuseau horaire de l’appareil
-- HUM-1076 Un mélange de types numériques : un calcul ou une case ne mélange pas decimal et nombre
-- HUM-1077 Une valeur incompatible dans une liste de décimaux : une liste de decimaux attend un décimal exact
-- HUM-1078 Une lecture binaire dans une case incompatible : la lecture donne des octets
-- HUM-1079 Une conversion décimale invalide : « en decimal de » attend un nombre ou un texte décimal valide
-- HUM-1080 Un décimal hors des limites : un décimal exact est limité à 28 chiffres et à 28 décimales
-- HUM-1081 Une division décimale par zéro : division par zéro : le diviseur décimal est nul
-- HUM-1082 Des octets UTF-8 invalides : les octets ne forment pas un texte UTF-8 valide
-- HUM-1083 Une position hors des octets : la position dans les octets est hors des bornes
-- HUM-1084 Une valeur incompatible pour l’encodage : « octets de » attend un texte
-- HUM-1085 Une valeur incompatible pour le décodage : « texte de » attend des octets
-- HUM-1086 Une valeur incompatible dans un champ d’octets : un champ « octets » attend des octets
-- HUM-1087 Une valeur incompatible avec le type partagé : dans cette déclaration partagée
+- HUM-1153 Un mélange de types numériques : un calcul ou une case ne mélange pas decimal et nombre
+- HUM-1154 Une valeur incompatible dans une liste de décimaux : une liste de decimaux attend un décimal exact
+- HUM-1155 Une lecture binaire dans une case incompatible : la lecture donne des octets
+- HUM-1156 Une conversion décimale invalide : « en decimal de » attend un nombre ou un texte décimal valide
+- HUM-1157 Un décimal hors des limites : un décimal exact est limité à 28 chiffres et à 28 décimales
+- HUM-1158 Une division décimale par zéro : division par zéro : le diviseur décimal est nul
+- HUM-1159 Des octets UTF-8 invalides : les octets ne forment pas un texte UTF-8 valide
+- HUM-1160 Une position hors des octets : la position dans les octets est hors des bornes
+- HUM-1161 Une valeur incompatible pour l’encodage : « octets de » attend un texte
+- HUM-1162 Une valeur incompatible pour le décodage : « texte de » attend des octets
+- HUM-1163 Une valeur incompatible dans un champ d’octets : un champ « octets » attend des octets
+- HUM-1164 Une valeur incompatible avec le type partagé : dans cette déclaration partagée
 - HUM-0735 Écrire le bloc optimiste : en supposant que ça marche
 - HUM-0736 Fermer la phrase du bloc optimiste : deux-points après
 - HUM-0737 Placer le bloc dans un événement : ne sert que dans un événement

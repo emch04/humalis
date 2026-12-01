@@ -1,0 +1,761 @@
+/**
+ * La 3D sur iPhone, iPad et Mac (niveau 3 des jeux, plan 2026-12-01-jeux-niveaux-2-3) : `Humalis/Jeux3D.swift`,
+ * le même moteur de rendu que le web (src/cibles/commun/jeux3d-web.ts), sur Metal. Le calcul de la lumière est
+ * celui de src/cibles/commun/nuanceurs.ts, traduit en MSL ; les modèles sont les .hmod convertis à la compilation.
+ * Metal range la profondeur de 0 à 1 (OpenGL de -1 à 1) : seule la projection change.
+ */
+import { traduireNuanceur, ECLAIRAGE, LUMIERES_MAX, CIEL } from '../commun/nuanceurs.js';
+
+/** Un nombre en précision simple pour MSL : « 1.0f » (« 1f » n'est pas un nombre en MSL). */
+const flottant = (v: number) => `${Number.isInteger(v) ? `${v}.0` : v}f`;
+
+/** Les programmes de dessin en MSL : les portes, et la lumière traduite. */
+const MSL = `#include <metal_stdlib>
+using namespace metal;
+struct SommetHumalis { float3 position [[attribute(0)]]; float3 normale [[attribute(1)]]; float2 uv [[attribute(2)]]; };
+struct SortieHumalis { float4 position [[position]]; float3 monde; float3 normale; float2 uv; };
+struct ObjetHumalis { float4x4 modele; float4x4 vueProjection; float4 n0; float4 n1; float4 n2; };
+struct LumieresHumalis { float4 camera; float4 couleur; float4 reglages; float4 soleilDirection; float4 soleil; float4 ambiante; float4 positions[${LUMIERES_MAX}]; float4 couleurs[${LUMIERES_MAX}]; };
+vertex SortieHumalis sommetsHumalis(SommetHumalis s [[stage_in]], constant ObjetHumalis& o [[buffer(3)]]) {
+  SortieHumalis r;
+  float4 p = o.modele * float4(s.position, 1.0f);
+  r.monde = p.xyz;
+  r.normale = float3x3(o.n0.xyz, o.n1.xyz, o.n2.xyz) * s.normale;
+  r.uv = s.uv;
+  r.position = o.vueProjection * p;
+  return r;
+}
+${traduireNuanceur(ECLAIRAGE, 'msl')}
+fragment float4 pixelsHumalis(SortieHumalis e [[stage_in]], bool devant [[front_facing]], constant LumieresHumalis& l [[buffer(0)]], texture2d<float> tex [[texture(0)]], sampler s [[sampler(0)]]) {
+  float4 t = tex.sample(s, e.uv);
+  float3 base = l.couleur.rgb * pow(t.rgb, float3(2.2f));
+  float3 n = normalize(e.normale);
+  if (!devant) n = -n;
+  float3 v = normalize(l.camera.xyz - e.monde);
+  float3 c = l.ambiante.rgb * base;
+  c += lumiereHumalis(n, v, -l.soleilDirection.xyz, l.soleil.rgb, base, l.reglages.x, l.reglages.y);
+  int nombre = int(l.reglages.z);
+  for (int i = 0; i < ${LUMIERES_MAX}; i++) {
+    if (i >= nombre) break;
+    float3 d = l.positions[i].xyz - e.monde;
+    float distance = max(length(d), 0.0001f);
+    c += lumiereHumalis(n, v, d / distance, l.couleurs[i].rgb * attenuationHumalis(distance, l.positions[i].w), base, l.reglages.x, l.reglages.y);
+  }
+  return float4(finirHumalis(c), 1.0f);
+}
+struct CielHumalis { float4 position [[position]]; float2 ecran; };
+vertex CielHumalis cielSommets(uint id [[vertex_id]]) {
+  float2 p = float2(float((id << 1) & 2), float(id & 2));
+  CielHumalis r;
+  r.ecran = p;
+  r.position = float4(p * 2.0f - 1.0f, 0.0f, 1.0f);
+  return r;
+}
+fragment float4 cielPixels(CielHumalis e [[stage_in]]) {
+  float3 haut = float3(${CIEL.haut.map(flottant).join(', ')});
+  float3 bas = float3(${CIEL.bas.map(flottant).join(', ')});
+  return float4(mix(bas, haut, clamp(e.ecran.y * 1.2f - 0.1f, 0.0f, 1.0f)), 1.0f);
+}
+`;
+
+export const JEUX3D_SWIFT = String.raw`// Produit par Humalis : la 3D (modèles glTF convertis, formes, lumières, caméra), dessinée avec Metal.
+import SwiftUI
+import MetalKit
+import simd
+
+/// Une forme d'une scène 3d, dans les coordonnées du monde (en mètres ; les angles en degrés).
+struct Forme3dJeu {
+    var genre: String
+    var x = 0.0
+    var y = 0.0
+    var z = 0.0
+    var l = 1.0
+    var h = 1.0
+    var p = 1.0
+    var r = 1.0
+    var e = 1.0
+    var rx = 0.0
+    var ry = 0.0
+    var rz = 0.0
+    var couleur: String? = nil
+    var materiau: String? = nil
+    var modele: String? = nil
+    var animation: String? = nil
+    var suivi: BoiteJeu? = nil
+    var d = 6.0
+    var champ = 60.0
+    var cx = 0.0
+    var cy = 0.0
+    var cz = 0.0
+    var dx = 1.0
+    var dy = -1.0
+    var dz = -0.5
+    var i: Double? = nil
+    var portee = 10.0
+    /// Un dessin écrit à la main (« utiliser dessin 3d "Ocean" sur apple "Ocean.swift" ») et ses réglages.
+    var natif: String? = nil
+    var reglages: [String: Double] = [:]
+}
+
+/// Ce que reçoit un dessin écrit à la main, à chaque image : de quoi dessiner dans la passe de la scène.
+struct Contexte3dHumalis {
+    let appareil: MTLDevice
+    let vueProjection: simd_float4x4
+    let modele: simd_float4x4
+    let camera: SIMD3<Float>
+    let temps: Double
+    let reglages: [String: Double]
+    let formatCouleur: MTLPixelFormat
+    let formatProfondeur: MTLPixelFormat
+}
+
+/// Un dessin 3d écrit à la main : une classe du nom du dessin, créée une fois par place dans la scène.
+@MainActor protocol Dessin3dHumalis: AnyObject {
+    init()
+    func dessiner(_ encodeur: MTLRenderCommandEncoder, _ contexte: Contexte3dHumalis)
+}
+
+/// Un matériau d'une page : couleur, métal, rugosité, image de la couleur (recopiée dans l'application).
+struct Materiau3dJeu {
+    var couleur: String? = nil
+    var metal = 0.0
+    var rugosite = 0.5
+    var texture: String? = nil
+}
+
+// ─── Les matrices (par colonnes, comme le web) ───
+private func multiplier(_ a: [Float], _ b: [Float]) -> [Float] {
+    var r = [Float](repeating: 0, count: 16)
+    for c in 0..<4 { for l in 0..<4 { for k in 0..<4 { r[c * 4 + l] += a[k * 4 + l] * b[c * 4 + k] } } }
+    return r
+}
+private let identite: [Float] = [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1]
+private func depuisTRS(_ t: [Float], _ q: [Float], _ s: [Float]) -> [Float] {
+    let (x, y, z, w) = (q[0], q[1], q[2], q[3])
+    return [
+        (1 - 2 * (y * y + z * z)) * s[0], 2 * (x * y + z * w) * s[0], 2 * (x * z - y * w) * s[0], 0,
+        2 * (x * y - z * w) * s[1], (1 - 2 * (x * x + z * z)) * s[1], 2 * (y * z + x * w) * s[1], 0,
+        2 * (x * z + y * w) * s[2], 2 * (y * z - x * w) * s[2], (1 - 2 * (x * x + y * y)) * s[2], 0,
+        t[0], t[1], t[2], 1,
+    ]
+}
+private func quaternion(_ rx: Double, _ ry: Double, _ rz: Double) -> [Float] {
+    func q(_ a: [Double], _ d: Double) -> [Double] { let s = sin(d * .pi / 360); return [a[0] * s, a[1] * s, a[2] * s, cos(d * .pi / 360)] }
+    func m(_ a: [Double], _ b: [Double]) -> [Double] {
+        [a[3] * b[0] + a[0] * b[3] + a[1] * b[2] - a[2] * b[1], a[3] * b[1] - a[0] * b[2] + a[1] * b[3] + a[2] * b[0], a[3] * b[2] + a[0] * b[1] - a[1] * b[0] + a[2] * b[3], a[3] * b[3] - a[0] * b[0] - a[1] * b[1] - a[2] * b[2]]
+    }
+    return m(m(q([0, 1, 0], ry), q([1, 0, 0], rx)), q([0, 0, 1], rz)).map { Float($0) }
+}
+private func versSimd(_ m: [Float]) -> simd_float4x4 {
+    simd_float4x4(SIMD4(m[0], m[1], m[2], m[3]), SIMD4(m[4], m[5], m[6], m[7]), SIMD4(m[8], m[9], m[10], m[11]), SIMD4(m[12], m[13], m[14], m[15]))
+}
+private func unite(_ v: SIMD3<Double>) -> SIMD3<Double> { let l = simd_length(v); return l > 1e-12 ? v / l : SIMD3(0, 0, 0) }
+private func regarder(_ oeil: SIMD3<Double>, _ cible: SIMD3<Double>) -> simd_double4x4 {
+    let z = unite(oeil - cible)
+    var x = simd_cross(SIMD3(0, 1, 0), z)
+    if simd_length(x) < 1e-6 { x = SIMD3(1, 0, 0) }
+    x = unite(x)
+    let y = simd_cross(z, x)
+    return simd_double4x4(SIMD4(x.x, y.x, z.x, 0), SIMD4(x.y, y.y, z.y, 0), SIMD4(x.z, y.z, z.z, 0), SIMD4(-simd_dot(x, oeil), -simd_dot(y, oeil), -simd_dot(z, oeil), 1))
+}
+/// La projection de Metal : la profondeur va de 0 à 1.
+private func perspective(_ champ: Double, _ rapport: Double, _ pres: Double, _ loin: Double) -> simd_double4x4 {
+    let f = 1 / tan(champ * .pi / 360)
+    return simd_double4x4(SIMD4(f / rapport, 0, 0, 0), SIMD4(0, f, 0, 0), SIMD4(0, 0, loin / (pres - loin), -1), SIMD4(0, 0, loin * pres / (pres - loin), 0))
+}
+private func enFloat(_ m: simd_double4x4) -> [Float] { (0..<4).flatMap { c in (0..<4).map { Float(m[c][$0]) } } }
+
+/// "#rrggbb" en couleur linéaire.
+@MainActor private func lineaire(_ c: String?, _ defaut: SIMD3<Float>) -> SIMD3<Float> {
+    guard let c, let couleur = JeuHumalis.couleurRVB(c) else { return defaut }
+    return SIMD3(pow(couleur.0, 2.2), pow(couleur.1, 2.2), pow(couleur.2, 2.2))
+}
+
+// ─── Les modèles (.hmod) ───
+final class Modele3dHumalis {
+    struct Primitive { var P: [Float]; var N: [Float]; var U: [Float]; var I: [UInt32]; var J: [Float]?; var W: [Float]?; var materiau: Int }
+    struct Noeud { var enfants: [Int]; var m: [Float]?; var t: [Float]; var r: [Float]; var s: [Float]; var maillage: Int?; var peau: Int? }
+    struct Canal { var noeud: Int; var chemin: String; var T: [Float]; var V: [Float]; var marche: Bool }
+    struct Piste { var nom: String; var duree: Float; var canaux: [Canal] }
+    var primitives: [[Primitive]] = []
+    var materiaux: [(couleur: [Float], metal: Float, rugosite: Float, texture: Int?)] = []
+    var images: [Data] = []
+    var noeuds: [Noeud] = []
+    var racines: [Int] = []
+    var peaux: [(articulations: [Int], inverses: [Float])] = []
+    var pistes: [Piste] = []
+
+    init?(_ octets: Data) {
+        guard octets.count > 12, octets.prefix(4) == Data("HMOD".utf8) else { return nil }
+        let u32 = { (o: Int) -> Int in Int(octets.withUnsafeBytes { $0.loadUnaligned(fromByteOffset: o, as: UInt32.self).littleEndian }) }
+        let longueur = u32(8)
+        guard let json = try? JSONSerialization.jsonObject(with: octets.subdata(in: 12..<(12 + longueur))) as? [String: Any] else { return nil }
+        let debut = 12 + longueur
+        func f(_ a: Any?) -> [Float] {
+            guard let a = a as? [Int], a.count == 2 else { return [] }
+            return octets.withUnsafeBytes { b in (0..<a[1]).map { b.loadUnaligned(fromByteOffset: debut + a[0] + $0 * 4, as: Float.self) } }
+        }
+        func e(_ a: Any?) -> [UInt32] {
+            guard let a = a as? [Int], a.count == 2 else { return [] }
+            return octets.withUnsafeBytes { b in (0..<a[1]).map { b.loadUnaligned(fromByteOffset: debut + a[0] + $0 * 4, as: UInt32.self).littleEndian } }
+        }
+        primitives = (json["maillages"] as? [[[String: Any]]] ?? []).map { liste in
+            liste.map { p in Primitive(P: f(p["positions"]), N: f(p["normales"]), U: f(p["uvs"]), I: e(p["indices"]), J: p["articulations"] == nil ? nil : f(p["articulations"]), W: p["poids"] == nil ? nil : f(p["poids"]), materiau: p["materiau"] as? Int ?? -1) }
+        }
+        materiaux = (json["materiaux"] as? [[String: Any]] ?? []).map { m in
+            ((m["couleur"] as? [Double] ?? [1, 1, 1, 1]).map { Float($0) }, Float(m["metal"] as? Double ?? 1), Float(m["rugosite"] as? Double ?? 1), m["texture"] as? Int)
+        }
+        images = (json["images"] as? [[String: Any]] ?? []).map { im in
+            let o = debut + (im["debut"] as? Int ?? 0)
+            return octets.subdata(in: o..<(o + (im["longueur"] as? Int ?? 0)))
+        }
+        noeuds = (json["noeuds"] as? [[String: Any]] ?? []).map { n in
+            Noeud(enfants: n["enfants"] as? [Int] ?? [], m: (n["m"] as? [Double])?.map { Float($0) }, t: (n["t"] as? [Double] ?? [0, 0, 0]).map { Float($0) }, r: (n["r"] as? [Double] ?? [0, 0, 0, 1]).map { Float($0) }, s: (n["s"] as? [Double] ?? [1, 1, 1]).map { Float($0) }, maillage: n["maillage"] as? Int, peau: n["peau"] as? Int)
+        }
+        racines = json["racines"] as? [Int] ?? []
+        peaux = (json["peaux"] as? [[String: Any]] ?? []).map { ($0["articulations"] as? [Int] ?? [], f($0["inverses"])) }
+        pistes = (json["animations"] as? [[String: Any]] ?? []).map { a in
+            Piste(nom: a["nom"] as? String ?? "", duree: Float(a["duree"] as? Double ?? 0), canaux: (a["canaux"] as? [[String: Any]] ?? []).map { c in
+                Canal(noeud: c["noeud"] as? Int ?? 0, chemin: c["chemin"] as? String ?? "t", T: f(c["temps"]), V: f(c["valeurs"]), marche: c["marche"] as? Bool ?? false)
+            })
+        }
+    }
+
+    /// Les matrices des nœuds à ce moment de cette animation (en boucle).
+    func poses(_ animation: String?, _ temps: Float) -> [[Float]] {
+        var locaux = noeuds.map { (m: $0.m, t: $0.t, r: $0.r, s: $0.s) }
+        if let nom = animation, let piste = pistes.first(where: { $0.nom == nom }), piste.duree > 0 {
+            let t = temps.truncatingRemainder(dividingBy: piste.duree)
+            for c in piste.canaux where c.noeud < locaux.count && locaux[c.noeud].m == nil {
+                let k = c.chemin == "r" ? 4 : 3
+                var i = 0
+                while i < c.T.count - 1 && c.T[i + 1] <= t { i += 1 }
+                let j = min(i + 1, c.T.count - 1)
+                let a: Float = c.T[j] > c.T[i] && !c.marche ? min(1, max(0, (t - c.T[i]) / (c.T[j] - c.T[i]))) : 0
+                let A = Array(c.V[(i * k)..<(i * k + k)])
+                var B = Array(c.V[(j * k)..<(j * k + k)])
+                if k == 4 {
+                    var d = zip(A, B).map { $0 * $1 }.reduce(0, +)
+                    if d < 0 { B = B.map { -$0 }; d = -d }
+                    var wa = 1 - a, wb = a
+                    if d < 0.9995 { let o = acos(d), so = sin(o); wa = sin((1 - a) * o) / so; wb = sin(a * o) / so }
+                    let q = zip(A, B).map { $0 * wa + $1 * wb }
+                    let l = sqrt(q.map { $0 * $0 }.reduce(0, +))
+                    locaux[c.noeud].r = q.map { $0 / (l > 0 ? l : 1) }
+                } else {
+                    let v = zip(A, B).map { $0 + ($1 - $0) * a }
+                    if c.chemin == "t" { locaux[c.noeud].t = v } else { locaux[c.noeud].s = v }
+                }
+            }
+        }
+        var mondes = [[Float]](repeating: identite, count: noeuds.count)
+        func visiter(_ i: Int, _ parent: [Float]) {
+            let l = locaux[i]
+            mondes[i] = multiplier(parent, l.m ?? depuisTRS(l.t, l.r, l.s))
+            for e in noeuds[i].enfants { visiter(e, mondes[i]) }
+        }
+        for r in racines { visiter(r, identite) }
+        return mondes
+    }
+
+    /// Les sommets d'une primitive à peau, placés par les os (sur le processeur).
+    func peau(_ p: Primitive, _ indice: Int, _ mondes: [[Float]]) -> (P: [Float], N: [Float]) {
+        let s = peaux[indice]
+        let os = s.articulations.enumerated().map { k, n in multiplier(mondes[n], Array(s.inverses[(k * 16)..<(k * 16 + 16)])) }
+        var P = [Float](repeating: 0, count: p.P.count), N = [Float](repeating: 0, count: p.N.count)
+        guard let J = p.J, let W = p.W else { return (p.P, p.N) }
+        for v in 0..<(p.P.count / 3) {
+            var m = [Float](repeating: 0, count: 16)
+            for k in 0..<4 {
+                let w = W[v * 4 + k]
+                if w == 0 { continue }
+                let o = Int(J[v * 4 + k]) < os.count ? os[Int(J[v * 4 + k])] : identite
+                for c in 0..<16 { m[c] += o[c] * w }
+            }
+            let (x, y, z) = (p.P[v * 3], p.P[v * 3 + 1], p.P[v * 3 + 2])
+            let (a, b, c) = (p.N[v * 3], p.N[v * 3 + 1], p.N[v * 3 + 2])
+            for l in 0..<3 {
+                P[v * 3 + l] = m[l] * x + m[4 + l] * y + m[8 + l] * z + m[12 + l]
+                N[v * 3 + l] = m[l] * a + m[4 + l] * b + m[8 + l] * c
+            }
+        }
+        return (P, N)
+    }
+}
+
+// ─── Les géométries : cube, sphère et plan, de taille 1, centrés ───
+private func geometrieCube() -> (P: [Float], N: [Float], U: [Float], I: [UInt32]) {
+    let faces: [([Float], [Float], [Float])] = [([1, 0, 0], [0, 0, -1], [0, 1, 0]), ([-1, 0, 0], [0, 0, 1], [0, 1, 0]), ([0, 1, 0], [1, 0, 0], [0, 0, -1]), ([0, -1, 0], [1, 0, 0], [0, 0, 1]), ([0, 0, 1], [1, 0, 0], [0, 1, 0]), ([0, 0, -1], [-1, 0, 0], [0, 1, 0])]
+    var P: [Float] = [], N: [Float] = [], U: [Float] = [], I: [UInt32] = []
+    for (f, (n, x, y)) in faces.enumerated() {
+        for (a, b) in [(Float(-1), Float(-1)), (1, -1), (1, 1), (-1, 1)] {
+            P += (0..<3).map { (n[$0] + a * x[$0] + b * y[$0]) / 2 }
+            N += n
+            U += [(a + 1) / 2, (1 - b) / 2]
+        }
+        let o = UInt32(f * 4)
+        I += [o, o + 1, o + 2, o, o + 2, o + 3]
+    }
+    return (P, N, U, I)
+}
+private func geometrieSphere() -> (P: [Float], N: [Float], U: [Float], I: [UInt32]) {
+    var P: [Float] = [], N: [Float] = [], U: [Float] = [], I: [UInt32] = []
+    let (L, H) = (32, 16)
+    for y in 0...H { for x in 0...L {
+        let t = Float(y) / Float(H) * .pi, f = Float(x) / Float(L) * .pi * 2
+        let v: [Float] = [sin(t) * cos(f), cos(t), -sin(t) * sin(f)]
+        P += v; N += v; U += [Float(x) / Float(L), Float(y) / Float(H)]
+    } }
+    for y in 0..<H { for x in 0..<L { let a = UInt32(y * (L + 1) + x), b = a + UInt32(L + 1); I += [a, b, a + 1, a + 1, b, b + 1] } }
+    return (P, N, U, I)
+}
+private let geometriePlan: (P: [Float], N: [Float], U: [Float], I: [UInt32]) = ([-0.5, 0, 0.5, 0.5, 0, 0.5, 0.5, 0, -0.5, -0.5, 0, -0.5], [0, 1, 0, 0, 1, 0, 0, 1, 0, 0, 1, 0], [0, 1, 1, 1, 1, 0, 0, 0], [0, 1, 2, 0, 2, 3])
+
+/// Ce que la carte reçoit pour un objet et pour la lumière (les mêmes champs que les structures MSL).
+private struct ObjetMetal { var modele: simd_float4x4; var vueProjection: simd_float4x4; var n0: SIMD4<Float>; var n1: SIMD4<Float>; var n2: SIMD4<Float> }
+private struct LumieresMetal {
+    var camera = SIMD4<Float>(0, 0, 0, 0)
+    var couleur = SIMD4<Float>(1, 1, 1, 1)
+    var reglages = SIMD4<Float>(0, 0.5, 0, 0)
+    var soleilDirection = SIMD4<Float>(0, -1, 0, 0)
+    var soleil = SIMD4<Float>(0, 0, 0, 0)
+    var ambiante = SIMD4<Float>(0, 0, 0, 0)
+    var positions: (SIMD4<Float>, SIMD4<Float>, SIMD4<Float>, SIMD4<Float>, SIMD4<Float>, SIMD4<Float>, SIMD4<Float>, SIMD4<Float>) = (.zero, .zero, .zero, .zero, .zero, .zero, .zero, .zero)
+    var couleurs: (SIMD4<Float>, SIMD4<Float>, SIMD4<Float>, SIMD4<Float>, SIMD4<Float>, SIMD4<Float>, SIMD4<Float>, SIMD4<Float>) = (.zero, .zero, .zero, .zero, .zero, .zero, .zero, .zero)
+}
+
+/// L'angle horizontal ajouté par « tourner la camera de … », en degrés, pour chaque scène 3d.
+@MainActor enum Camera3dHumalis {
+    static var angle = 0.0
+    static func tourner(_ degres: Double) { angle += degres.isFinite ? degres : 0 }
+    static var moteurs: [ObjectIdentifier: Moteur3dHumalis] = [:]
+    /// « si l'utilisateur touche voiture » : un doigt posé sur une scène 3d, dont le rayon rencontre la fiche.
+    static func objetTouche(_ b: BoiteJeu) -> Bool { moteurs.values.contains { $0.touche(b) } }
+}
+
+/// Le moteur d'une scène : Metal, ses programmes, ses tampons, ses textures, et l'état d'une image à l'autre.
+@MainActor final class Moteur3dHumalis: NSObject, MTKViewDelegate {
+    let appareil: MTLDevice
+    let file: MTLCommandQueue
+    var formes: () -> [Forme3dJeu] = { [] }
+    var materiaux: () -> [String: Materiau3dJeu] = { [:] }
+    var largeur = 800.0, hauteur = 600.0
+    var ciel = false
+    var fond: String? = nil
+    private var dessin: MTLRenderPipelineState?
+    private var dessinCiel: MTLRenderPipelineState?
+    private var profondeur: MTLDepthStencilState?
+    private var echantillon: MTLSamplerState?
+    private var blanc: MTLTexture?
+    private var geometries: [String: (MTLBuffer, MTLBuffer, MTLBuffer, MTLBuffer, Int)] = [:]
+    private var tampons: [String: (MTLBuffer, MTLBuffer, MTLBuffer, MTLBuffer, Int)] = [:]
+    private var modeles: [String: Modele3dHumalis?] = [:]
+    private var textures: [String: MTLTexture?] = [:]
+    // L'horloge (60 pas par seconde) et la caméra.
+    private var pas = 0
+    private var dernier: CFTimeInterval?
+    private var reste = 0.0
+    private var oeil: SIMD3<Double>?
+    private var voulu: SIMD3<Double>?
+    private(set) var camera: (oeil: SIMD3<Double>, cible: SIMD3<Double>)?
+    private var vueProjection = simd_double4x4(1)
+    var poses: [Int: CGPoint] = [:]
+    private var dessins: [String: Dessin3dHumalis] = [:]
+    private var signales = Set<String>()
+
+    init?(_ appareil: MTLDevice?) {
+        guard let appareil, let file = appareil.makeCommandQueue() else { return nil }
+        self.appareil = appareil
+        self.file = file
+        super.init()
+        do {
+            let bibliotheque = try appareil.makeLibrary(source: ${JSON.stringify(MSL)}, options: nil)
+            let sommets = MTLVertexDescriptor()
+            for (i, taille) in [(0, 3), (1, 3), (2, 2)] {
+                sommets.attributes[i].format = taille == 3 ? .float3 : .float2
+                sommets.attributes[i].bufferIndex = i
+                sommets.layouts[i].stride = taille * 4
+            }
+            let d = MTLRenderPipelineDescriptor()
+            d.vertexFunction = bibliotheque.makeFunction(name: "sommetsHumalis")
+            d.fragmentFunction = bibliotheque.makeFunction(name: "pixelsHumalis")
+            d.vertexDescriptor = sommets
+            d.colorAttachments[0].pixelFormat = .bgra8Unorm
+            d.depthAttachmentPixelFormat = .depth32Float
+            dessin = try appareil.makeRenderPipelineState(descriptor: d)
+            let c = MTLRenderPipelineDescriptor()
+            c.vertexFunction = bibliotheque.makeFunction(name: "cielSommets")
+            c.fragmentFunction = bibliotheque.makeFunction(name: "cielPixels")
+            c.colorAttachments[0].pixelFormat = .bgra8Unorm
+            c.depthAttachmentPixelFormat = .depth32Float
+            dessinCiel = try appareil.makeRenderPipelineState(descriptor: c)
+        } catch {
+            print("Humalis : le programme de dessin 3d ne se compile pas : \(error)")
+            return nil
+        }
+        let p = MTLDepthStencilDescriptor()
+        p.depthCompareFunction = .less
+        p.isDepthWriteEnabled = true
+        profondeur = appareil.makeDepthStencilState(descriptor: p)
+        let s = MTLSamplerDescriptor()
+        s.minFilter = .linear; s.magFilter = .linear; s.mipFilter = .linear
+        s.sAddressMode = .repeat; s.tAddressMode = .repeat
+        echantillon = appareil.makeSamplerState(descriptor: s)
+        let t = MTLTextureDescriptor.texture2DDescriptor(pixelFormat: .rgba8Unorm, width: 1, height: 1, mipmapped: false)
+        blanc = appareil.makeTexture(descriptor: t)
+        var b: [UInt8] = [255, 255, 255, 255]
+        blanc?.replace(region: MTLRegionMake2D(0, 0, 1, 1), mipmapLevel: 0, withBytes: &b, bytesPerRow: 4)
+        geometries["cube"] = tampon(geometrieCube())
+        geometries["sphere"] = tampon(geometrieSphere())
+        geometries["plan"] = tampon(geometriePlan)
+        Camera3dHumalis.moteurs[ObjectIdentifier(self)] = self
+        JeuHumalis.ecouteur = { [weak self] b in self?.ecouter(b) ?? (0, 1) }
+    }
+
+    private func tampon(_ g: (P: [Float], N: [Float], U: [Float], I: [UInt32])) -> (MTLBuffer, MTLBuffer, MTLBuffer, MTLBuffer, Int)? {
+        guard !g.I.isEmpty, let p = appareil.makeBuffer(bytes: g.P, length: max(4, g.P.count * 4)), let n = appareil.makeBuffer(bytes: g.N, length: max(4, g.N.count * 4)),
+              let u = appareil.makeBuffer(bytes: g.U.isEmpty ? [0] : g.U, length: max(4, g.U.count * 4)), let i = appareil.makeBuffer(bytes: g.I, length: g.I.count * 4) else { return nil }
+        return (p, n, u, i, g.I.count)
+    }
+
+    private func modele(_ nom: String) -> Modele3dHumalis? {
+        if let m = modeles[nom] { return m }
+        let m = Bundle.main.url(forResource: nom, withExtension: nil).flatMap { try? Data(contentsOf: $0) }.flatMap { Modele3dHumalis($0) }
+        if m == nil { print("Humalis : le modèle « \(nom) » est introuvable dans l'application.") }
+        modeles[nom] = m
+        return m
+    }
+
+    private func texture(_ cle: String, _ donnees: () -> Data?) -> MTLTexture? {
+        if let t = textures[cle] { return t ?? blanc }
+        let t = donnees().flatMap { try? MTKTextureLoader(device: appareil).newTexture(data: $0, options: [.SRGB: false, .generateMipmaps: true]) }
+        textures[cle] = t
+        return t ?? blanc
+    }
+
+    /// La caméra à ce pas : l'œil, ce qu'il regarde, le champ de vision.
+    private func cameraDe(_ liste: [Forme3dJeu]) -> (oeil: SIMD3<Double>, cible: SIMD3<Double>, champ: Double) {
+        let cam = liste.last { $0.genre == "vue" || $0.genre == "suit" }
+        let champ = max(10, min(170, cam?.champ ?? 60))
+        if let cam, cam.genre == "suit" {
+            let b = cam.suivi
+            let cible = SIMD3(b?.x ?? 0, b?.y ?? 0, b?.z ?? 0)
+            let d = max(0.1, cam.d)
+            let a = ((b?.rotation ?? 0) + Camera3dHumalis.angle) * .pi / 180
+            let v = SIMD3(cible.x - sin(a) * d, cible.y + d / 3, cible.z - cos(a) * d)
+            voulu = v
+            if oeil == nil { oeil = v }
+            return (oeil!, cible, champ)
+        }
+        voulu = nil
+        let o = cam.map { SIMD3($0.x, $0.y, $0.z) } ?? SIMD3(0, 2, 8)
+        var cible = cam.map { SIMD3($0.cx, $0.cy, $0.cz) } ?? SIMD3(0, 0, 0)
+        if Camera3dHumalis.angle != 0 {
+            let v = cible - o, a = -Camera3dHumalis.angle * .pi / 180
+            cible = SIMD3(o.x + v.x * cos(a) - v.z * sin(a), cible.y, o.z + v.x * sin(a) + v.z * cos(a))
+        }
+        return (o, cible, champ)
+    }
+
+    func mtkView(_ view: MTKView, drawableSizeWillChange size: CGSize) {}
+
+    func draw(in view: MTKView) { dessiner(view) }
+
+    private func dessiner(_ vue: MTKView) {
+        // L'horloge : 60 pas par seconde (les animations, le lissage de la caméra), 5 au plus par image.
+        let maintenant = CACurrentMediaTime()
+        if let dernier { reste += min((maintenant - dernier) * 1000, 1000.0 / 60.0 * 5) }
+        dernier = maintenant
+        var n = 0
+        while reste >= 1000.0 / 60.0 - 0.001 && n < 5 {
+            reste -= 1000.0 / 60.0
+            n += 1
+            pas += 1
+            if let v = voulu, let o = oeil { oeil = o + (v - o) * 0.15 }
+        }
+        if n == 5 { reste = 0 }
+        let liste = formes()
+        let mats = materiaux()
+        guard let dessin, let dessinCiel, let passe = vue.currentRenderPassDescriptor, let drawable = vue.currentDrawable, let commandes = file.makeCommandBuffer() else { return }
+        let fondRVB = fond.flatMap { JeuHumalis.couleurRVB($0) }
+        passe.colorAttachments[0].clearColor = MTLClearColor(red: Double(fondRVB?.0 ?? 0), green: Double(fondRVB?.1 ?? 0), blue: Double(fondRVB?.2 ?? 0), alpha: fondRVB != nil || ciel ? 1 : 0)
+        guard let enc = commandes.makeRenderCommandEncoder(descriptor: passe) else { return }
+        if ciel {
+            enc.setRenderPipelineState(dessinCiel)
+            enc.drawPrimitives(type: .triangle, vertexStart: 0, vertexCount: 3)
+        }
+        enc.setRenderPipelineState(dessin)
+        enc.setDepthStencilState(profondeur)
+        enc.setFrontFacing(.counterClockwise)
+        enc.setCullMode(.none)
+        let cam = cameraDe(liste)
+        camera = (cam.oeil, cam.cible)
+        vueProjection = perspective(cam.champ, largeur / hauteur, 0.1, 1000) * regarder(cam.oeil, cam.cible)
+        let vp = versSimd(enFloat(vueProjection))
+        // Les lumières : sans soleil ni lumière écrits, un soleil par défaut, pour que la scène ne soit pas noire.
+        var l = LumieresMetal()
+        l.camera = SIMD4(Float(cam.oeil.x), Float(cam.oeil.y), Float(cam.oeil.z), 0)
+        let soleil = liste.first { $0.genre == "soleil" }
+        let lumieres = Array(liste.filter { $0.genre == "lum" }.prefix(${LUMIERES_MAX}))
+        let ambiante = liste.first { $0.genre == "amb" }
+        let dir = unite(soleil.map { SIMD3($0.dx, $0.dy, $0.dz) } ?? SIMD3(1, -1, -0.5))
+        let force = Float(soleil.map { max(0, $0.i ?? 3) } ?? (lumieres.isEmpty ? 3 : 0))
+        l.soleilDirection = SIMD4(Float(dir.x), Float(dir.y), Float(dir.z), 0)
+        let cs = lineaire(soleil?.couleur, SIMD3(1, 1, 1)) * force
+        l.soleil = SIMD4(cs.x, cs.y, cs.z, 0)
+        let fa = Float(ambiante.map { max(0, min(1, $0.i ?? 0.2)) } ?? 0.15)
+        let ca = lineaire(ambiante?.couleur, SIMD3(1, 1, 1)) * fa
+        l.ambiante = SIMD4(ca.x, ca.y, ca.z, 0)
+        withUnsafeMutableBytes(of: &l.positions) { p in
+            for (k, lum) in lumieres.enumerated() { p.storeBytes(of: SIMD4<Float>(Float(lum.x), Float(lum.y), Float(lum.z), Float(max(0.01, lum.portee))), toByteOffset: k * 16, as: SIMD4<Float>.self) }
+        }
+        withUnsafeMutableBytes(of: &l.couleurs) { p in
+            for (k, lum) in lumieres.enumerated() { let c = lineaire(lum.couleur, SIMD3(1, 1, 1)) * Float(max(0, lum.i ?? 10)); p.storeBytes(of: SIMD4<Float>(c.x, c.y, c.z, 0), toByteOffset: k * 16, as: SIMD4<Float>.self) }
+        }
+        let temps = Float(pas) / 60
+        enc.setFragmentSamplerState(echantillon, index: 0)
+        func tracer(_ g: (MTLBuffer, MTLBuffer, MTLBuffer, MTLBuffer, Int), _ modele: [Float], _ couleur: SIMD3<Float>, _ metal: Double, _ rugosite: Double, _ tex: MTLTexture?) {
+            let m = versSimd(modele)
+            let nm = simd_transpose(simd_inverse(simd_float3x3(SIMD3(m.columns.0.x, m.columns.0.y, m.columns.0.z), SIMD3(m.columns.1.x, m.columns.1.y, m.columns.1.z), SIMD3(m.columns.2.x, m.columns.2.y, m.columns.2.z))))
+            var o = ObjetMetal(modele: m, vueProjection: vp, n0: SIMD4(nm.columns.0, 0), n1: SIMD4(nm.columns.1, 0), n2: SIMD4(nm.columns.2, 0))
+            l.couleur = SIMD4(couleur, 1)
+            l.reglages = SIMD4(Float(max(0, min(1, metal))), Float(max(0, min(1, rugosite))), Float(lumieres.count), 0)
+            enc.setVertexBuffer(g.0, offset: 0, index: 0)
+            enc.setVertexBuffer(g.1, offset: 0, index: 1)
+            enc.setVertexBuffer(g.2, offset: 0, index: 2)
+            enc.setVertexBytes(&o, length: MemoryLayout<ObjetMetal>.stride, index: 3)
+            enc.setFragmentBytes(&l, length: MemoryLayout<LumieresMetal>.stride, index: 0)
+            enc.setFragmentTexture(tex ?? blanc, index: 0)
+            enc.drawIndexedPrimitives(type: .triangle, indexCount: g.4, indexType: .uint32, indexBuffer: g.3, indexBufferOffset: 0)
+        }
+        for f in liste {
+            let position: [Float] = [Float(f.x), Float(f.y), Float(f.z)]
+            let rotation = quaternion(f.rx, f.ry, f.rz)
+            let e = Float(f.e)
+            if f.genre == "cube" || f.genre == "sphere" || f.genre == "plan", let g = geometries[f.genre] {
+                let taille: [Float] = f.genre == "sphere" ? [Float(2 * f.r), Float(2 * f.r), Float(2 * f.r)] : [Float(f.l), f.genre == "plan" ? 1 : Float(f.h), Float(f.p)]
+                let mat = f.materiau.flatMap { mats[$0] }
+                let tex = mat?.texture.map { nom in texture(nom) { Bundle.main.url(forResource: nom, withExtension: nil).flatMap { try? Data(contentsOf: $0) } } } ?? nil
+                tracer(g, depuisTRS(position, rotation, taille.map { $0 * e }), lineaire(mat?.couleur ?? f.couleur, SIMD3(0.8, 0.8, 0.8)), mat?.metal ?? 0, mat?.rugosite ?? 0.5, tex)
+            } else if f.genre == "mod", let nom = f.modele, let modele = modele(nom) {
+                let racine = depuisTRS(position, rotation, [e, e, e])
+                let mondes = modele.poses(f.animation, temps)
+                for (i, noeud) in modele.noeuds.enumerated() {
+                    guard let maillage = noeud.maillage, maillage < modele.primitives.count else { continue }
+                    for (k, p) in modele.primitives[maillage].enumerated() {
+                        let cle = "\(nom)#\(maillage)#\(k)"
+                        var g: (MTLBuffer, MTLBuffer, MTLBuffer, MTLBuffer, Int)?
+                        var place = multiplier(racine, mondes[i])
+                        if let peau = noeud.peau, p.J != nil {
+                            // Une peau : les sommets sont recalculés à chaque image ; seule la racine les place.
+                            let s = modele.peau(p, peau, mondes)
+                            g = tampon((s.P, s.N, p.U, p.I))
+                            place = racine
+                        } else {
+                            if tampons[cle] == nil { tampons[cle] = tampon((p.P, p.N, p.U, p.I)) }
+                            g = tampons[cle]
+                        }
+                        guard let g else { continue }
+                        let mat = p.materiau >= 0 && p.materiau < modele.materiaux.count ? modele.materiaux[p.materiau] : nil
+                        let c = mat?.couleur ?? [0.8, 0.8, 0.8, 1]
+                        let tex = mat?.texture.map { idx in texture("\(nom)#image\(idx)") { idx < modele.images.count ? modele.images[idx] : nil } } ?? nil
+                        tracer(g, place, SIMD3(c[0], c[1], c[2]), Double(mat?.metal ?? 0), Double(mat?.rugosite ?? 0.5), tex)
+                    }
+                }
+            }
+        }
+        // Les dessins écrits à la main : après les formes, dans la même passe.
+        var rangs: [String: Int] = [:]
+        for f in liste where f.genre == "natif" {
+            guard let nom = f.natif else { continue }
+            let rang = rangs[nom, default: 0]
+            rangs[nom] = rang + 1
+            let cle = "\(nom)#\(rang)"
+            if dessins[cle] == nil, let d = DessinsHumalis.creer(nom) { dessins[cle] = d }
+            guard let d = dessins[cle] else {
+                if signales.insert(nom).inserted { print("Humalis : le dessin « \(nom) » n’a pas de fichier pour Apple : ajoutez « sur apple \"./natif/\(nom).swift\" » à sa déclaration.") }
+                continue
+            }
+            let e = Float(f.e)
+            let contexte = Contexte3dHumalis(appareil: appareil, vueProjection: vp, modele: versSimd(depuisTRS([Float(f.x), Float(f.y), Float(f.z)], quaternion(f.rx, f.ry, f.rz), [e, e, e])), camera: SIMD3(Float(cam.oeil.x), Float(cam.oeil.y), Float(cam.oeil.z)), temps: Double(temps), reglages: f.reglages, formatCouleur: vue.colorPixelFormat, formatProfondeur: vue.depthStencilPixelFormat)
+            d.dessiner(enc, contexte)
+        }
+        enc.endEncoding()
+        commandes.present(drawable)
+        commandes.commit()
+    }
+
+    /// Le rayon de l'œil vers un point touché (coordonnées de la scène à l'écran) : son départ et sa direction.
+    private func rayon(_ p: CGPoint) -> (o: SIMD3<Double>, d: SIMD3<Double>) {
+        let inv = vueProjection.inverse
+        let ndc = SIMD2(p.x / largeur * 2 - 1, 1 - p.y / hauteur * 2)
+        func ouvrir(_ z: Double) -> SIMD3<Double> { let v = inv * SIMD4(ndc.x, ndc.y, z, 1); return SIMD3(v.x, v.y, v.z) / v.w }
+        let a = ouvrir(0), b = ouvrir(1)
+        return (a, unite(b - a))
+    }
+
+    func touche(_ b: BoiteJeu) -> Bool {
+        poses.values.contains { p in
+            let r = rayon(p)
+            let c = SIMD3(b.x, b.y, b.z ?? 0)
+            if let rs = b.rayon {
+                let oc = r.o - c, q = simd_dot(oc, r.d), k = simd_dot(oc, oc) - rs * rs
+                return q * q - k >= 0 && -q + sqrt(max(0, q * q - k)) >= 0
+            }
+            let e = SIMD3(b.largeur / 2, b.hauteur / 2, b.profondeur / 2)
+            var tmin = -Double.infinity, tmax = Double.infinity
+            for k in 0..<3 {
+                if abs(r.d[k]) < 1e-9 { if r.o[k] < c[k] - e[k] || r.o[k] > c[k] + e[k] { return false }; continue }
+                var t1 = (c[k] - e[k] - r.o[k]) / r.d[k], t2 = (c[k] + e[k] - r.o[k]) / r.d[k]
+                if t1 > t2 { swap(&t1, &t2) }
+                tmin = max(tmin, t1); tmax = min(tmax, t2)
+            }
+            return tmax >= max(tmin, 0)
+        }
+    }
+
+    /// La balance et le volume d'un son venu de cette fiche, entendu depuis la caméra.
+    func ecouter(_ b: BoiteJeu) -> (balance: Double, volume: Double) {
+        guard let camera else { return (0, 1) }
+        let avant = unite(camera.cible - camera.oeil), droite = unite(simd_cross(avant, SIMD3(0, 1, 0)))
+        let v = SIMD3(b.x, b.y, b.z ?? 0) - camera.oeil, distance = simd_length(v)
+        return (distance > 1e-6 ? simd_dot(unite(v), droite) : 0, 1 / max(1, distance / 2))
+    }
+}
+
+/// La vue Metal : elle dessine 60 fois par seconde, et suit les doigts et la souris.
+final class VueMetalHumalis: MTKView {
+    var poser: (Int, CGPoint) -> Void = { _, _ in }
+    var lever: (Int) -> Void = { _ in }
+    var capturer = false
+    #if os(iOS)
+    private func numero(_ t: UITouch) -> Int { ObjectIdentifier(t).hashValue }
+    override func touchesBegan(_ touches: Set<UITouch>, with event: UIEvent?) { for t in touches { poser(numero(t), t.location(in: self)) } }
+    override func touchesMoved(_ touches: Set<UITouch>, with event: UIEvent?) {
+        for t in touches {
+            let a = t.previousLocation(in: self), b = t.location(in: self)
+            MainActor.assumeIsolated { JeuHumalis.sourisCumul.x += b.x - a.x; JeuHumalis.sourisCumul.y += b.y - a.y }
+            poser(numero(t), b)
+        }
+    }
+    override func touchesEnded(_ touches: Set<UITouch>, with event: UIEvent?) { for t in touches { lever(numero(t)) } }
+    override func touchesCancelled(_ touches: Set<UITouch>, with event: UIEvent?) { for t in touches { lever(numero(t)) } }
+    #else
+    private var capturee = false
+    override var acceptsFirstResponder: Bool { true }
+    override func updateTrackingAreas() {
+        super.updateTrackingAreas()
+        for z in trackingAreas { removeTrackingArea(z) }
+        addTrackingArea(NSTrackingArea(rect: bounds, options: [.mouseMoved, .activeInKeyWindow, .inVisibleRect], owner: self))
+    }
+    private func ici(_ e: NSEvent) -> CGPoint { let p = convert(e.locationInWindow, from: nil); return CGPoint(x: p.x, y: bounds.height - p.y) }
+    override func mouseDown(with e: NSEvent) {
+        poser(0, ici(e))
+        // Un clic capture la souris (Échap la libère) : elle tourne alors la caméra sans sortir de la fenêtre.
+        if capturer && !capturee { capturee = true; CGAssociateMouseAndMouseCursorPosition(0); NSCursor.hide() }
+    }
+    override func mouseDragged(with e: NSEvent) { poser(0, ici(e)); bouger(e) }
+    override func mouseMoved(with e: NSEvent) { if capturee { bouger(e) } }
+    override func mouseUp(with e: NSEvent) { lever(0) }
+    override func keyDown(with e: NSEvent) {
+        if e.keyCode == 53, capturee { capturee = false; CGAssociateMouseAndMouseCursorPosition(1); NSCursor.unhide() } else { super.keyDown(with: e) }
+    }
+    private func bouger(_ e: NSEvent) { MainActor.assumeIsolated { JeuHumalis.sourisCumul.x += e.deltaX; JeuHumalis.sourisCumul.y += e.deltaY } }
+    #endif
+}
+
+#if os(iOS)
+private typealias VueRepresentee = UIViewRepresentable
+#else
+private typealias VueRepresentee = NSViewRepresentable
+#endif
+
+private struct VueMetal3d: VueRepresentee {
+    let moteur: Moteur3dHumalis?
+    let largeur: Double
+    let hauteur: Double
+    let capturer: Bool
+    func fabriquer() -> MTKView {
+        let v = VueMetalHumalis(frame: .zero, device: moteur?.appareil)
+        v.colorPixelFormat = .bgra8Unorm
+        v.depthStencilPixelFormat = .depth32Float
+        v.preferredFramesPerSecond = 60
+        v.delegate = moteur
+        v.capturer = capturer
+        #if os(iOS)
+        v.isMultipleTouchEnabled = true
+        v.isOpaque = false
+        v.backgroundColor = .clear
+        #else
+        v.layer?.isOpaque = false
+        #endif
+        v.poser = { [weak v] numero, p in
+            guard let v, let moteur else { return }
+            MainActor.assumeIsolated { moteur.poses[numero] = CGPoint(x: p.x * largeur / max(1, v.bounds.width), y: p.y * hauteur / max(1, v.bounds.height)) }
+        }
+        v.lever = { numero in MainActor.assumeIsolated { moteur?.poses[numero] = nil } }
+        return v
+    }
+    #if os(iOS)
+    func makeUIView(context: Context) -> MTKView { fabriquer() }
+    func updateUIView(_ v: MTKView, context: Context) { v.delegate = moteur }
+    #else
+    func makeNSView(context: Context) -> MTKView { fabriquer() }
+    func updateNSView(_ v: MTKView, context: Context) { v.delegate = moteur }
+    #endif
+}
+
+/// Une scène 3d : garde les proportions écrites et suit la largeur de la page ; dessinée par Metal 60 fois par seconde.
+struct Scene3dHumalis: View {
+    let id: String
+    let largeur: Double
+    let hauteur: Double
+    let description: String
+    var fond: String? = nil
+    var ciel = false
+    var capturer = false
+    var materiaux: () -> [String: Materiau3dJeu] = { [:] }
+    let formes: () -> [Forme3dJeu]
+    @State private var moteur = Moteur3dHumalis(MTLCreateSystemDefaultDevice())
+
+    var body: some View {
+        // Un fond aux proportions écrites donne sa taille à la scène ; la vue Metal (sans taille propre) le couvre.
+        Color.clear
+            .aspectRatio(largeur / hauteur, contentMode: .fit)
+            .overlay {
+                if let moteur {
+                    VueMetal3d(moteur: moteur, largeur: largeur, hauteur: hauteur, capturer: capturer)
+                        .onAppear { regler(moteur) }
+                        .onChange(of: description) { regler(moteur) }
+                } else {
+                    Text(verbatim: description)
+                }
+            }
+        .frame(maxWidth: .infinity)
+        .clipped()
+        .accessibilityElement()
+        .accessibilityLabel(description)
+        .accessibilityAddTraits(.isImage)
+        .accessibilityIdentifier(id)
+        .onDisappear { if let moteur { Camera3dHumalis.moteurs[ObjectIdentifier(moteur)] = nil } }
+        .task { if let moteur { regler(moteur) } }
+    }
+
+    private func regler(_ m: Moteur3dHumalis) {
+        m.formes = formes
+        m.materiaux = materiaux
+        m.largeur = largeur
+        m.hauteur = hauteur
+        m.ciel = ciel
+        m.fond = fond
+        Camera3dHumalis.moteurs[ObjectIdentifier(m)] = m
+    }
+}
+`;
+
+/** `Humalis/Dessins3D.swift` : crée chaque dessin 3d écrit à la main par son nom (les classes sont dans Natif/). */
+export function dessins3dSwift(dessins: { nom: string; apple?: string; contenus?: { apple?: string } }[] | undefined): string {
+  const avec = (dessins ?? []).filter((d) => d.contenus?.apple !== undefined);
+  const cas = avec.map((d) => `        case ${JSON.stringify(d.nom)}: return ${d.nom}()`).join('\n');
+  return `// Produit par Humalis : les dessins 3d écrits à la main pour Apple.\nimport Foundation\n\n@MainActor enum DessinsHumalis {\n    static func creer(_ nom: String) -> Dessin3dHumalis? {\n        switch nom {\n${cas}${cas ? '\n' : ''}        default: return nil\n        }\n    }\n}\n`;
+}

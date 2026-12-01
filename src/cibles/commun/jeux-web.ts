@@ -1,0 +1,976 @@
+/**
+ * Les jeux sur le web et le bureau (plan 2026-12-01-jeux-et-gpu) : le module `humalis/jeux.js` du
+ * moteur (scène sur un canvas, boucle de 60 pas par seconde, clavier, manettes, doigt, sons) et
+ * l'écriture des formes, des valeurs et des sons en JavaScript.
+ *
+ * La même règle de collision est écrite deux fois : en JavaScript pour la page (`JEUX_JS`), et en
+ * TypeScript pour le HTML de départ (`collision`). tests/jeux.test.ts vérifie qu'elles s'accordent.
+ */
+import type { NoeudVue, Test, Valeur } from '../../ri/types.js';
+import type { FormeRI, SceneRI, ValeurJeuRI, ActionSonRI } from '../../ri/jeux.js';
+import { EPAISSEUR_LIGNE, emploieLesJeux } from '../../ri/jeux.js';
+import { nomDeLaCopie } from '../../ri/medias.js';
+import type { CarteTuilesRI } from '../../ri/tuiles.js';
+
+/** Les noms que le module exporte : une variable du programme ne peut pas les cacher. */
+export const NOMS_JEUX = ['sceneHumalis', 'boucleDeJeu', 'jeuTouche', 'jeuBouton', 'jeuAxe', 'jeuSceneTouchee', 'jeuPoint', 'jeuCollision', 'jeuCollisions', 'jouerSon', 'jouerMusique', 'arreterMusique', 'jeuDoigts', 'jeuDeplacer', 'jeuRebondir', 'jeuVibrer', 'jeuSouris'];
+
+/** L'indice de chaque bouton dans la disposition standard des manettes (W3C Gamepad, « standard »). */
+export const BOUTONS_STANDARD: Record<string, number> = { a: 0, b: 1, x: 2, y: 3, 'epaule gauche': 4, 'epaule droite': 5, 'gachette gauche': 6, 'gachette droite': 7, menu: 9, haut: 12, bas: 13, gauche: 14, droite: 15 };
+
+const chaine = (texte: string) => JSON.stringify(texte);
+
+// ─── La collision, à la compilation ───────────────────────────────────────
+
+type Forme = { x?: unknown; y?: unknown; largeur?: unknown; hauteur?: unknown; rayon?: unknown };
+
+/** Vrai si deux formes (rectangle : x, y, largeur, hauteur ; cercle : x, y, rayon) se touchent, bords compris. */
+export function collision(a: Forme, b: Forme): boolean {
+  const n = (v: unknown) => (typeof v === 'number' ? v : Number.NaN);
+  const cercle = (f: Forme) => typeof f.rayon === 'number';
+  if (cercle(a) && cercle(b)) {
+    const dx = n(a.x) - n(b.x);
+    const dy = n(a.y) - n(b.y);
+    const r = n(a.rayon) + n(b.rayon);
+    return dx * dx + dy * dy <= r * r;
+  }
+  if (cercle(a) || cercle(b)) {
+    const [c, r] = cercle(a) ? [a, b] : [b, a];
+    const px = Math.max(n(r.x), Math.min(n(c.x), n(r.x) + n(r.largeur)));
+    const py = Math.max(n(r.y), Math.min(n(c.y), n(r.y) + n(r.hauteur)));
+    const dx = n(c.x) - px;
+    const dy = n(c.y) - py;
+    return dx * dx + dy * dy <= n(c.rayon) * n(c.rayon);
+  }
+  return n(a.x) <= n(b.x) + n(b.largeur) && n(b.x) <= n(a.x) + n(a.largeur) && n(a.y) <= n(b.y) + n(b.hauteur) && n(b.y) <= n(a.y) + n(a.hauteur);
+}
+
+// ─── Le module de la page ─────────────────────────────────────────────────
+
+/** `humalis/jeux.js` : importe le moteur (signal, effet, nettoyer…) et imageDuSite. */
+export const JEUX_JS = String.raw`// Produit par Humalis : les scènes, « a chaque image », le clavier, les manettes, le doigt et les sons.
+import { signal, effet, nettoyer, sansSuivi, signalerErreur } from './moteur.js';
+import { imageDuSite } from './outils.js';
+import { CARTES } from './cartes.js';
+
+const PAS = 1000 / 60;
+/** Augmente à chaque image d'une partie : les scènes (2d et 3d) se redessinent. */
+export const tic = signal(0);
+
+// ─── Le clavier ───
+const tenues = new Set();
+const NOMMEES = { ArrowLeft: 'gauche', ArrowRight: 'droite', ArrowUp: 'haut', ArrowDown: 'bas', ' ': 'espace', Spacebar: 'espace', Enter: 'entree', Escape: 'echap', Tab: 'tab', Delete: 'suppr', Backspace: 'retour', Home: 'debut', End: 'fin', '+': 'plus', '-': 'moins', Shift: 'maj', Control: 'controle', Alt: 'alt', Meta: 'controle' };
+function nomDeTouche(e) {
+  if (NOMMEES[e.key]) return NOMMEES[e.key];
+  const k = e.key.length === 1 ? e.key.normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase() : '';
+  return /^[a-z0-9]$/.test(k) ? k : undefined;
+}
+let boucles = 0;
+const dansUnChamp = (e) => e.target instanceof Element && e.target.closest('input, textarea, select, [contenteditable="true"]');
+if (typeof window !== 'undefined') {
+  window.addEventListener('keydown', (e) => {
+    const nom = nomDeTouche(e);
+    if (nom === undefined || dansUnChamp(e)) return;
+    tenues.add(nom);
+    // Pendant une partie, les flèches et l'espace font jouer, pas défiler la page.
+    if (boucles > 0 && ['gauche', 'droite', 'haut', 'bas', 'espace'].includes(nom)) e.preventDefault();
+  });
+  window.addEventListener('keyup', (e) => {
+    const nom = nomDeTouche(e);
+    if (nom !== undefined) tenues.delete(nom);
+    if (e.key === 'Meta') tenues.clear();
+  });
+  window.addEventListener('blur', () => tenues.clear());
+}
+export function jeuTouche(nom) {
+  return tenues.has(nom);
+}
+
+// ─── Les manettes ───
+const BOUTONS = ${JSON.stringify(BOUTONS_STANDARD)};
+let manettes = [];
+function lireManettes() {
+  const lues = typeof navigator !== 'undefined' && navigator.getGamepads ? [...navigator.getGamepads()] : [];
+  manettes = lues.filter((m) => m && m.connected);
+}
+const zoneMorte = (v) => (Math.abs(v) < 0.15 ? 0 : Math.max(-1, Math.min(1, v)));
+export function jeuBouton(nom, numero = 1) {
+  const m = manettes[numero - 1];
+  const b = m?.buttons[BOUTONS[nom]];
+  return Boolean(b && (b.pressed || b.value > 0.5));
+}
+export function jeuAxe(axe, numero = 1) {
+  const m = manettes[numero - 1];
+  if (!m) return 0;
+  const v = zoneMorte(m.axes[axe === 'horizontal' ? 0 : 1] ?? 0);
+  if (v !== 0) return v;
+  const [moins, plus] = axe === 'horizontal' ? ['gauche', 'droite'] : ['haut', 'bas'];
+  return (jeuBouton(plus, numero) ? 1 : 0) - (jeuBouton(moins, numero) ? 1 : 0);
+}
+
+// ─── La souris (niveau 3) ───
+// Le mouvement s'accumule entre deux pas ; le premier pas d'une image le prend, les pas de rattrapage n'ont rien.
+// Il compte quand la souris est capturée (un clic dans une scène 3d), ou quand on glisse, bouton ou doigt enfoncé.
+let sourisCumul = { x: 0, y: 0 };
+let sourisPas = { x: 0, y: 0 };
+if (typeof window !== 'undefined') {
+  window.addEventListener('pointermove', (e) => {
+    if (typeof document !== 'undefined' && document.pointerLockElement) {
+      sourisCumul.x += e.movementX || 0;
+      sourisCumul.y += e.movementY || 0;
+    } else if (e.buttons) {
+      sourisCumul.x += e.movementX || 0;
+      sourisCumul.y += e.movementY || 0;
+    }
+  });
+}
+function prendreLaSouris() {
+  sourisPas = sourisCumul;
+  sourisCumul = { x: 0, y: 0 };
+}
+/** « axe horizontal de la souris » : le mouvement depuis le pas d'avant, à peu près en degrés (0,2 par pixel). */
+export function jeuSouris(axe) {
+  return (axe === 'horizontal' ? sourisPas.x : sourisPas.y) * 0.2;
+}
+
+// ─── Le doigt ───
+// Les places sont gardées dans les coordonnées de la scène à l'écran ; la caméra les rend dans celles du monde.
+const doigts = new Map();
+const etatDuDoigt = (id) => {
+  let d = doigts.get(id);
+  if (!d) doigts.set(id, (d = { pose: false, x: 0, y: 0, poses: new Map(), camera: { x: 0, y: 0, z: 1 } }));
+  return d;
+};
+const dansLeMonde = (d, x, y) => ({ x: d.camera.x + x / d.camera.z, y: d.camera.y + y / d.camera.z });
+export function jeuSceneTouchee(id) {
+  return etatDuDoigt(id).pose;
+}
+export function jeuPoint(id) {
+  const d = etatDuDoigt(id);
+  return dansLeMonde(d, d.x, d.y);
+}
+/** « pour chaque doigt sur "niveau" » : les doigts posés (la souris enfoncée compte pour un), dans l'ordre de la pose. */
+export function jeuDoigts(id) {
+  const d = etatDuDoigt(id);
+  return [...d.poses.values()].map((p) => dansLeMonde(d, p.x, p.y));
+}
+
+// ─── Les collisions ───
+const nombre = (v) => (typeof v === 'number' ? v : NaN);
+/** En 3d (les deux fiches ont z) : des boîtes centrées (largeur, hauteur, profondeur) ou des sphères (rayon). */
+function collision3d(a, b) {
+  const sphere = (f) => typeof f.rayon === 'number';
+  const c = (f) => [nombre(f.x), nombre(f.y), nombre(f.z)];
+  const d = (f) => [nombre(f.largeur) / 2, nombre(f.hauteur) / 2, nombre(f.profondeur) / 2];
+  if (sphere(a) && sphere(b)) {
+    const [p, q] = [c(a), c(b)];
+    const r = nombre(a.rayon) + nombre(b.rayon);
+    return (p[0] - q[0]) ** 2 + (p[1] - q[1]) ** 2 + (p[2] - q[2]) ** 2 <= r * r;
+  }
+  if (sphere(a) || sphere(b)) {
+    const [s, k] = sphere(a) ? [a, b] : [b, a];
+    const [p, q, e] = [c(s), c(k), d(k)];
+    let somme = 0;
+    for (let i = 0; i < 3; i++) somme += (p[i] - Math.max(q[i] - e[i], Math.min(p[i], q[i] + e[i]))) ** 2;
+    return somme <= nombre(s.rayon) ** 2;
+  }
+  const [p, q, ea, eb] = [c(a), c(b), d(a), d(b)];
+  return [0, 1, 2].every((i) => Math.abs(p[i] - q[i]) <= ea[i] + eb[i]);
+}
+export function jeuCollision(a, b) {
+  if (a == null || b == null) return false;
+  if (typeof a.z === 'number' && typeof b.z === 'number') return collision3d(a, b);
+  const cercle = (f) => typeof f.rayon === 'number';
+  if (cercle(a) && cercle(b)) {
+    const dx = nombre(a.x) - nombre(b.x), dy = nombre(a.y) - nombre(b.y), r = nombre(a.rayon) + nombre(b.rayon);
+    return dx * dx + dy * dy <= r * r;
+  }
+  if (cercle(a) || cercle(b)) {
+    const [c, r] = cercle(a) ? [a, b] : [b, a];
+    const px = Math.max(nombre(r.x), Math.min(nombre(c.x), nombre(r.x) + nombre(r.largeur)));
+    const py = Math.max(nombre(r.y), Math.min(nombre(c.y), nombre(r.y) + nombre(r.hauteur)));
+    const dx = nombre(c.x) - px, dy = nombre(c.y) - py;
+    return dx * dx + dy * dy <= nombre(c.rayon) * nombre(c.rayon);
+  }
+  return nombre(a.x) <= nombre(b.x) + nombre(b.largeur) && nombre(b.x) <= nombre(a.x) + nombre(a.largeur) && nombre(a.y) <= nombre(b.y) + nombre(b.hauteur) && nombre(b.y) <= nombre(a.y) + nombre(a.hauteur);
+}
+export function jeuCollisions(liste, autre, contraire) {
+  return (liste ?? []).filter((f) => jeuCollision(f, autre) !== Boolean(contraire));
+}
+
+// ─── Déplacer, rebondir (niveau 2) ───
+/** La boîte d'une fiche : un rectangle (x, y, largeur, hauteur), ou le carré autour d'un cercle (x, y au centre). */
+function boiteDe(f, phrase) {
+  if (f == null || typeof f !== 'object') throw new Error('« ' + phrase + ' » attend une fiche avec x et y, et largeur et hauteur ou rayon.');
+  if (typeof f.rayon === 'number') return { x: nombre(f.x) - f.rayon, y: nombre(f.y) - f.rayon, l: 2 * f.rayon, h: 2 * f.rayon, r: f.rayon };
+  return { x: nombre(f.x), y: nombre(f.y), l: nombre(f.largeur), h: nombre(f.hauteur), r: undefined };
+}
+export { boiteDe };
+const resultat = (b, vx, vy) => ({ x: b.r === undefined ? b.x : b.x + b.r, y: b.r === undefined ? b.y : b.y + b.r, vx, vy });
+const grilles = new Map();
+function grilleDe(fichier, couche) {
+  const cle = fichier + '\u0000' + couche;
+  let g = grilles.get(cle);
+  if (!g) {
+    const carte = CARTES[fichier];
+    const c = carte?.couches.find((k) => k.nom === couche);
+    if (!c) throw new Error('la carte « ' + fichier + ' » n’a pas de couche « ' + couche + ' ».');
+    g = { carte, cases: Int32Array.from(c.donnees.split(','), Number) };
+    grilles.set(cle, g);
+  }
+  return g;
+}
+const placesDesCartes = new Map();
+/** « deplacer heros sans traverser la couche "murs" de "niveau1.tmj" » : avance en x, puis en y, sans entrer dans une case pleine. */
+export function jeuDeplacer(f, fichier, couche) {
+  const b = boiteDe(f, 'deplacer');
+  let vx = nombre(f.vx), vy = nombre(f.vy);
+  const { carte, cases } = grilleDe(fichier, couche);
+  const place = placesDesCartes.get(fichier) ?? { x: 0, y: 0 };
+  const tl = carte.largeurTuile, th = carte.hauteurTuile;
+  const pleine = (c, r) => c >= 0 && r >= 0 && c < carte.colonnes && r < carte.lignes && cases[r * carte.colonnes + c] !== 0;
+  const colonne = (x) => Math.floor((x - place.x) / tl);
+  const rangee = (y) => Math.floor((y - place.y) / th);
+  // Les cases couvertes par [a, b) : de la case de a à celle juste avant b.
+  const derniereColonne = (x) => Math.ceil((x - place.x) / tl) - 1;
+  const derniereRangee = (y) => Math.ceil((y - place.y) / th) - 1;
+  const ecart = 1 / 60;
+  if (vx !== 0) {
+    const nx = b.x + vx * ecart;
+    const r0 = rangee(b.y), r1 = derniereRangee(b.y + b.h);
+    const pleineDans = (c) => { for (let r = r0; r <= r1; r++) if (pleine(c, r)) return true; return false; };
+    let arret;
+    if (vx > 0) {
+      for (let c = derniereColonne(b.x + b.l) + 1; c <= derniereColonne(nx + b.l); c++) if (pleineDans(c)) { arret = c * tl + place.x - b.l; break; }
+    } else {
+      for (let c = colonne(b.x) - 1; c >= colonne(nx); c--) if (pleineDans(c)) { arret = (c + 1) * tl + place.x; break; }
+    }
+    if (arret === undefined) b.x = nx;
+    else { b.x = arret; vx = 0; }
+  }
+  let sol = false;
+  if (vy !== 0) {
+    const ny = b.y + vy * ecart;
+    const c0 = colonne(b.x), c1 = derniereColonne(b.x + b.l);
+    const pleineDans = (r) => { for (let c = c0; c <= c1; c++) if (pleine(c, r)) return true; return false; };
+    let arret;
+    if (vy > 0) {
+      for (let r = derniereRangee(b.y + b.h) + 1; r <= derniereRangee(ny + b.h); r++) if (pleineDans(r)) { arret = r * th + place.y - b.h; break; }
+    } else {
+      for (let r = rangee(b.y) - 1; r >= rangee(ny); r--) if (pleineDans(r)) { arret = (r + 1) * th + place.y; break; }
+    }
+    if (arret === undefined) b.y = ny;
+    else { b.y = arret; sol = vy > 0; vy = 0; }
+  }
+  // « au_sol » s’écrit « auSol » en JavaScript, comme tout champ du programme.
+  return { ...resultat(b, vx, vy), auSol: sol };
+}
+/** « rebondir balle sur raquette » : sortie par le côté le moins enfoncé, la vitesse change de signe sur cet axe. */
+export function jeuRebondir(f, obstacle) {
+  const a = boiteDe(f, 'rebondir'), o = boiteDe(obstacle, 'rebondir');
+  let vx = nombre(f.vx), vy = nombre(f.vy);
+  const ex = Math.min(a.x + a.l - o.x, o.x + o.l - a.x);
+  const ey = Math.min(a.y + a.h - o.y, o.y + o.h - a.y);
+  if (!(ex >= 0 && ey >= 0)) return resultat(a, vx, vy);
+  if (ex < ey) {
+    if (a.x + a.l / 2 < o.x + o.l / 2) { a.x = o.x - a.l; vx = -Math.abs(vx); }
+    else { a.x = o.x + o.l; vx = Math.abs(vx); }
+  } else if (a.y + a.h / 2 < o.y + o.h / 2) { a.y = o.y - a.h; vy = -Math.abs(vy); }
+  else { a.y = o.y + o.h; vy = Math.abs(vy); }
+  return resultat(a, vx, vy);
+}
+
+// ─── La vibration (niveau 2) ───
+export function jeuVibrer(duree, numero = 1) {
+  const m = typeof navigator !== 'undefined' && navigator.getGamepads ? navigator.getGamepads()[numero - 1] : undefined;
+  const ms = Math.max(0, Math.min(5000, (Number(duree) || 0) * 1000));
+  m?.vibrationActuator?.playEffect?.('dual-rumble', { duration: ms, strongMagnitude: 0.8, weakMagnitude: 0.6 }).catch(() => {});
+}
+
+// ─── Les sons ───
+let contexte;
+let geste = false;
+const tampons = new Map();
+let musique;
+function sonDe(adresse) {
+  contexte ??= new (window.AudioContext || window.webkitAudioContext)();
+  let t = tampons.get(adresse);
+  if (!t) {
+    t = fetch(adresse).then((r) => {
+      if (!r.ok) throw new Error('le son « ' + adresse + ' » est introuvable.');
+      return r.arrayBuffer();
+    }).then((o) => contexte.decodeAudioData(o));
+    t.catch(signalerErreur);
+    tampons.set(adresse, t);
+  }
+  return t;
+}
+if (typeof window !== 'undefined') {
+  // Rien ne sonne avant le premier geste de la personne (les navigateurs l'imposent ; Humalis le fait partout).
+  const premier = () => {
+    geste = true;
+    contexte?.resume();
+    if (musique && musique.paused && musique.voulue) musique.play().catch(() => {});
+  };
+  for (const type of ['pointerdown', 'keydown', 'touchstart']) window.addEventListener(type, premier, { capture: true, passive: true });
+}
+const volumeDe = (v) => (v === undefined ? 1 : Math.max(0, Math.min(1, Number(v) || 0)));
+/** L'écouteur d'une scène 3d (niveau 3) : rend la balance et le volume d'un son venu d'une fiche (x, y, z). */
+let ecouteur;
+export function definirEcouteur(f) {
+  ecouteur = f;
+}
+export function jouerSon(adresse, volume, depuis) {
+  if (!geste || typeof window === 'undefined') return;
+  // « depuis voiture » : la balance et la baisse avec la distance, calculées par Humalis (les mêmes partout).
+  const place = depuis !== undefined && ecouteur ? ecouteur(depuis) : { balance: 0, volume: 1 };
+  sonDe(adresse).then((tampon) => {
+    const source = contexte.createBufferSource();
+    const gain = contexte.createGain();
+    gain.gain.value = volumeDe(volume) * place.volume;
+    source.buffer = tampon;
+    let suite = source.connect(gain);
+    if (place.balance && contexte.createStereoPanner) {
+      const panneau = contexte.createStereoPanner();
+      panneau.pan.value = Math.max(-1, Math.min(1, place.balance));
+      suite = suite.connect(panneau);
+    }
+    suite.connect(contexte.destination);
+    source.start();
+  }, () => {});
+}
+export function jouerMusique(adresse, boucle, volume) {
+  if (typeof window === 'undefined') return;
+  if (!musique || musique.adresseHumalis !== adresse) {
+    musique?.pause();
+    musique = new Audio(adresse);
+    musique.adresseHumalis = adresse;
+  }
+  musique.loop = Boolean(boucle);
+  musique.volume = volumeDe(volume);
+  musique.voulue = true;
+  if (geste) musique.play().catch(() => {});
+}
+export function arreterMusique() {
+  if (!musique) return;
+  musique.voulue = false;
+  musique.pause();
+  musique.currentTime = 0;
+}
+
+// ─── « a chaque image » ───
+/** 60 pas par seconde : rattrape 5 pas au plus par image affichée, puis ralentit. En pause quand l'onglet est caché. */
+export function boucleDeJeu(options) {
+  let id;
+  let dernier;
+  let reste = 0;
+  const arreter = () => {
+    if (id === undefined) return;
+    cancelAnimationFrame(id);
+    id = undefined;
+    boucles--;
+  };
+  const tour = (t) => {
+    id = requestAnimationFrame(tour);
+    if (dernier === undefined) {
+      dernier = t;
+      return;
+    }
+    reste += Math.min(t - dernier, PAS * 5);
+    dernier = t;
+    lireManettes();
+    let pas = 0;
+    while (reste >= PAS - 0.001 && pas < 5) {
+      reste -= PAS;
+      pas++;
+      if (options.actif && !sansSuivi(options.actif)) break;
+      if (pas === 1) prendreLaSouris();
+      else sourisPas = { x: 0, y: 0 };
+      try {
+        options.pas();
+      } catch (erreur) {
+        // Une erreur à chaque image en ferait 60 par seconde : la partie s'arrête, l'erreur est dite une fois.
+        arreter();
+        signalerErreur(erreur);
+        return;
+      }
+    }
+    if (pas === 5) reste = 0;
+    tic.v = tic.v + 1;
+  };
+  const cache = () => {
+    dernier = undefined;
+    reste = 0;
+  };
+  document.addEventListener('visibilitychange', cache);
+  effet(() => {
+    const voulue = options.actif ? options.actif() : true;
+    if (voulue && id === undefined) {
+      dernier = undefined;
+      boucles++;
+      id = requestAnimationFrame(tour);
+    } else if (!voulue) arreter();
+  });
+  nettoyer(() => {
+    arreter();
+    document.removeEventListener('visibilitychange', cache);
+  });
+}
+
+// ─── La scène ───
+const COULEUR = /^#([0-9a-f]{3}|[0-9a-f]{6})$/i;
+const couleursSignalees = new Set();
+function couleur(c, defaut) {
+  if (c === undefined || c === null) return defaut;
+  if (!COULEUR.test(String(c))) throw new Error('« ' + c + ' » n’est pas une couleur : écrivez "#e63946" (ou "#e34").');
+  return String(c);
+}
+const images = new Map();
+function imageDe(adresse, redessiner) {
+  let i = images.get(adresse);
+  if (!i) {
+    i = new Image();
+    i.decoding = 'async';
+    i.src = adresse;
+    images.set(adresse, i);
+  }
+  if (!i.complete) i.addEventListener('load', redessiner, { once: true });
+  return i;
+}
+// ─── Le niveau 2 : la caméra, les tuiles, les particules ───
+/** La caméra d'une scène : le coin du monde montré en haut à gauche, et le zoom. Sans caméra, le monde est la scène. */
+function cameraDe(options, formes) {
+  let cam;
+  for (const f of formes) if (f.g === 'cam') cam = f;
+  if (!cam) return { x: 0, y: 0, z: 1 };
+  const z = cam.z === undefined ? 1 : Math.max(0.01, Number(cam.z) || 1);
+  const vl = options.largeur / z, vh = options.hauteur / z;
+  const b = boiteDe(cam.s, 'camera qui suit');
+  const borne = (centre, vue, monde) => (monde <= vue ? (monde - vue) / 2 : Math.max(0, Math.min(monde - vue, centre - vue / 2)));
+  return { x: borne(b.x + b.l / 2, vl, nombre(cam.ml)), y: borne(b.y + b.h / 2, vh, nombre(cam.mh)), z };
+}
+const casesDesCouches = new Map();
+function casesDe(fichier, i, couche) {
+  const cle = fichier + '\u0000' + i;
+  let c = casesDesCouches.get(cle);
+  if (!c) casesDesCouches.set(cle, (c = Int32Array.from(couche.donnees.split(','), Number)));
+  return c;
+}
+/** Les tuiles visibles d'une carte de Tiled, couche après couche. */
+function peindreTuiles(ctx, f, camera, options, pixel) {
+  const carte = CARTES[f.m];
+  if (!carte) return;
+  const tl = carte.largeurTuile, th = carte.hauteurTuile;
+  const px = nombre(f.x), py = nombre(f.y);
+  const vl = options.largeur / camera.z, vh = options.hauteur / camera.z;
+  // Une tuile plus haute que sa case dépasse vers le haut : quelques rangées de plus en bas.
+  const plusHaute = Math.max(0, ...carte.jeux.map((j) => Math.ceil(j.hauteurTuile / th) - 1));
+  const c0 = Math.max(0, Math.floor((camera.x - px) / tl)), c1 = Math.min(carte.colonnes - 1, Math.floor((camera.x + vl - px) / tl));
+  const r0 = Math.max(0, Math.floor((camera.y - py) / th)), r1 = Math.min(carte.lignes - 1, Math.floor((camera.y + vh - py) / th) + plusHaute);
+  ctx.save();
+  ctx.imageSmoothingEnabled = false;
+  carte.couches.forEach((couche, i) => {
+    if (!couche.visible || couche.opacite <= 0) return;
+    const cases = casesDe(f.m, i, couche);
+    ctx.globalAlpha = couche.opacite;
+    for (let r = r0; r <= r1; r++) {
+      for (let c = c0; c <= c1; c++) {
+        const n = cases[r * carte.colonnes + c];
+        if (!n) continue;
+        let jeu;
+        for (const j of carte.jeux) if (j.premier <= n) jeu = j;
+        if (!jeu) continue;
+        const image = imageDe(jeu.adresse, options.redessiner);
+        if (!image.complete || image.naturalWidth === 0) continue;
+        const k = n - jeu.premier;
+        const sx = jeu.marge + (k % jeu.colonnes) * (jeu.largeurTuile + jeu.espacement);
+        const sy = jeu.marge + Math.floor(k / jeu.colonnes) * (jeu.hauteurTuile + jeu.espacement);
+        // Un pixel d'écran de plus : pas de fine ligne entre deux tuiles voisines.
+        ctx.drawImage(image, sx, sy, jeu.largeurTuile, jeu.hauteurTuile, px + c * tl, py + (r + 1) * th - jeu.hauteurTuile, jeu.largeurTuile + pixel, jeu.hauteurTuile + pixel);
+      }
+    }
+  });
+  ctx.restore();
+}
+/** Le hasard des particules : le même sur chaque appareil (mulberry32), à part de celui du jeu. */
+function hasardScene(etat) {
+  etat.graine = (etat.graine + 0x6d2b79f5) | 0;
+  let t = etat.graine;
+  t = Math.imul(t ^ (t >>> 15), t | 1);
+  t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
+  return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+}
+const TAILLE_PARTICULE = 4;
+/** Un pas de la scène (60 par seconde) : les animations avancent, les sources lancent leurs gerbes, les particules vivent. */
+function avancerScene(etat, formes) {
+  etat.pas++;
+  const vues = new Set();
+  const compte = new Map();
+  for (const f of formes) {
+    if (f.g !== 'pa') continue;
+    const rang = compte.get(f.q) ?? 0;
+    compte.set(f.q, rang + 1);
+    const cle = f.q + ':' + rang;
+    vues.add(cle);
+    let source = etat.sources.get(cle);
+    if (!source) etat.sources.set(cle, (source = { derniere: -Infinity, particules: [] }));
+    const duree = f.d === undefined ? 0.5 : Math.max(1 / 60, nombre(f.d) || 0.5);
+    if (etat.pas - source.derniere < duree * 60) continue;
+    source.derniere = etat.pas;
+    let c;
+    try {
+      c = couleur(f.c, '#ffffff');
+    } catch (erreur) {
+      if (!couleursSignalees.has(f.c)) {
+        couleursSignalees.add(f.c);
+        signalerErreur(erreur);
+      }
+      continue;
+    }
+    const n = f.n === undefined ? 20 : Math.max(0, Math.min(1000, Math.floor(nombre(f.n) || 0)));
+    for (let i = 0; i < n; i++) {
+      const angle = hasardScene(etat) * Math.PI * 2;
+      const vitesse = 60 + hasardScene(etat) * 120;
+      source.particules.push({ x: nombre(f.x), y: nombre(f.y), vx: Math.cos(angle) * vitesse, vy: Math.sin(angle) * vitesse, age: 0, duree, c });
+    }
+  }
+  // Une source disparue : ses particules finissent leur vie.
+  for (const [cle, source] of etat.sources) {
+    if (vues.has(cle)) continue;
+    etat.orphelines.push(...source.particules);
+    etat.sources.delete(cle);
+  }
+  const vivre = (liste) => {
+    let j = 0;
+    for (const p of liste) {
+      p.x += p.vx / 60;
+      p.y += p.vy / 60;
+      p.age += 1 / 60;
+      if (p.age < p.duree) liste[j++] = p;
+    }
+    liste.length = j;
+  };
+  for (const source of etat.sources.values()) vivre(source.particules);
+  vivre(etat.orphelines);
+}
+function peindreParticules(ctx, liste) {
+  for (const p of liste) {
+    ctx.globalAlpha = Math.max(0, 1 - p.age / p.duree);
+    ctx.fillStyle = p.c;
+    ctx.fillRect(p.x - TAILLE_PARTICULE / 2, p.y - TAILLE_PARTICULE / 2, TAILLE_PARTICULE, TAILLE_PARTICULE);
+  }
+}
+
+function peindre(toile, options, formes, fond, etat) {
+  const ctx = toile.getContext('2d');
+  if (!ctx) return;
+  const echelle = toile.width / options.largeur;
+  ctx.setTransform(1, 0, 0, 1, 0, 0);
+  ctx.clearRect(0, 0, toile.width, toile.height);
+  ctx.setTransform(echelle, 0, 0, echelle, 0, 0);
+  if (fond) {
+    ctx.fillStyle = fond;
+    ctx.fillRect(0, 0, options.largeur, options.hauteur);
+  }
+  const camera = etat.camera;
+  const k = echelle * camera.z;
+  ctx.setTransform(k, 0, 0, k, -camera.x * k, -camera.y * k);
+  const rangs = new Map();
+  for (const f of formes) {
+    if (f.g === 'cam') continue;
+    if (f.g === 'tu') {
+      peindreTuiles(ctx, f, camera, options, 1 / Math.max(0.01, k));
+      continue;
+    }
+    if (f.g === 'pa') {
+      const rang = rangs.get(f.q) ?? 0;
+      rangs.set(f.q, rang + 1);
+      const source = etat.sources.get(f.q + ':' + rang);
+      if (source) {
+        ctx.save();
+        peindreParticules(ctx, source.particules);
+        ctx.restore();
+      }
+      continue;
+    }
+    let c;
+    try {
+      c = couleur(f.c, '#1d1d1f');
+    } catch (erreur) {
+      // Une couleur fausse : la forme est sautée, l'erreur dite une fois.
+      if (!couleursSignalees.has(f.c)) {
+        couleursSignalees.add(f.c);
+        signalerErreur(erreur);
+      }
+      continue;
+    }
+    ctx.save();
+    ctx.globalAlpha = f.o === undefined ? 1 : Math.max(0, Math.min(1, Number(f.o) || 0));
+    // Le centre de la rotation : le milieu de la forme (le point écrit pour un texte et un cercle).
+    if (f.a) {
+      const [cx, cy] = f.g === 'r' || f.g === 'i' || f.g === 'an' ? [f.x + f.l / 2, f.y + f.h / 2] : f.g === 'l' ? [(f.x + f.x2) / 2, (f.y + f.y2) / 2] : [f.x, f.y];
+      ctx.translate(cx, cy);
+      ctx.rotate(f.a);
+      ctx.translate(-cx, -cy);
+    }
+    if (f.g === 'r') {
+      ctx.fillStyle = c;
+      ctx.fillRect(f.x, f.y, Math.max(0, f.l), Math.max(0, f.h));
+    } else if (f.g === 'c') {
+      ctx.fillStyle = c;
+      ctx.beginPath();
+      ctx.arc(f.x, f.y, Math.max(0, f.r), 0, Math.PI * 2);
+      ctx.fill();
+    } else if (f.g === 'l') {
+      ctx.strokeStyle = c;
+      ctx.lineWidth = ${EPAISSEUR_LIGNE};
+      ctx.lineCap = 'round';
+      ctx.beginPath();
+      ctx.moveTo(f.x, f.y);
+      ctx.lineTo(f.x2, f.y2);
+      ctx.stroke();
+    } else if (f.g === 't') {
+      ctx.fillStyle = c;
+      ctx.font = f.p + 'px system-ui, -apple-system, "Segoe UI", sans-serif';
+      ctx.textBaseline = 'top';
+      ctx.fillText(String(f.t ?? ''), f.x, f.y);
+    } else if (f.g === 'i' && f.s) {
+      const image = imageDe(f.s, options.redessiner);
+      if (image.complete && image.naturalWidth > 0) {
+        if (f.n) {
+          const cote = image.naturalWidth / f.n;
+          const k = (((Math.floor(Number(f.k) || 1) - 1) % f.n) + f.n) % f.n;
+          ctx.drawImage(image, k * cote, 0, cote, image.naturalHeight, f.x, f.y, f.l, f.h);
+        } else {
+          ctx.drawImage(image, f.x, f.y, f.l, f.h);
+        }
+      }
+    } else if (f.g === 'an' && f.s) {
+      // Une bande d'images : chaque case a les proportions de la taille écrite.
+      const image = imageDe(f.s, options.redessiner);
+      if (image.complete && image.naturalWidth > 0 && f.h > 0 && f.l > 0) {
+        const cote = (image.naturalHeight * f.l) / f.h;
+        const total = Math.max(1, Math.floor(image.naturalWidth / cote + 1e-6));
+        const a = Math.max(1, Math.floor(Number(f.ka) || 1));
+        const b = Math.max(a, Math.floor(Number(f.kb) || a));
+        const kk = Math.min(total, a + (Math.floor((etat.pas * Math.max(0, Number(f.v) || 0)) / 60) % (b - a + 1)));
+        ctx.drawImage(image, (kk - 1) * cote, 0, cote, image.naturalHeight, f.x, f.y, f.l, f.h);
+      }
+    }
+    ctx.restore();
+  }
+  if (etat.orphelines.length) {
+    ctx.save();
+    peindreParticules(ctx, etat.orphelines);
+    ctx.restore();
+  }
+}
+/**
+ * Une scène : le canvas garde les proportions écrites et suit la largeur de son bloc ; ses formes sont
+ * relues quand ce qu'elles lisent change, et à chaque image d'une partie.
+ */
+export function sceneHumalis(toile, options) {
+  toile.style.aspectRatio = options.largeur + ' / ' + options.hauteur;
+  let dessin = 0;
+  let formes = [];
+  let fond;
+  const doigt = etatDuDoigt(options.id);
+  const etat = { camera: doigt.camera, pas: 0, graine: 1, sources: new Map(), orphelines: [] };
+  const redessiner = () => {
+    if (dessin) return;
+    dessin = requestAnimationFrame(() => {
+      dessin = 0;
+      try {
+        peindre(toile, options, formes, fond, etat);
+      } catch (erreur) {
+        signalerErreur(erreur);
+      }
+    });
+  };
+  options.redessiner = redessiner;
+  const taille = () => {
+    const largeur = Math.max(1, Math.round(toile.clientWidth * (window.devicePixelRatio || 1)));
+    const hauteur = Math.max(1, Math.round((largeur * options.hauteur) / options.largeur));
+    if (toile.width !== largeur || toile.height !== hauteur) {
+      toile.width = largeur;
+      toile.height = hauteur;
+      redessiner();
+    }
+  };
+  const suivi = typeof ResizeObserver !== 'undefined' ? new ResizeObserver(taille) : undefined;
+  suivi?.observe(toile);
+  taille();
+  effet(() => {
+    if (options.boucle) void tic.v;
+    try {
+      formes = options.dessiner();
+      etat.camera = doigt.camera = cameraDe(options, formes);
+      for (const f of formes) if (f.g === 'tu') placesDesCartes.set(f.m, { x: nombre(f.x), y: nombre(f.y) });
+    } catch (erreur) {
+      signalerErreur(erreur);
+      formes = [];
+    }
+    try {
+      fond = options.fond ? couleur(options.fond(), undefined) : undefined;
+    } catch (erreur) {
+      fond = undefined;
+      signalerErreur(erreur);
+    }
+    redessiner();
+  });
+  effet(() => {
+    const description = options.description();
+    toile.setAttribute('aria-label', description);
+    toile.textContent = description;
+  });
+  // Les animations et les particules : la scène compte ses pas elle-même, 60 par seconde.
+  let horloge;
+  if (options.anime) {
+    let dernier;
+    let reste = 0;
+    const tour = (t) => {
+      horloge = requestAnimationFrame(tour);
+      if (dernier === undefined) {
+        dernier = t;
+        return;
+      }
+      reste += Math.min(t - dernier, PAS * 5);
+      dernier = t;
+      let pas = 0;
+      while (reste >= PAS - 0.001 && pas < 5) {
+        reste -= PAS;
+        pas++;
+        avancerScene(etat, formes);
+      }
+      if (pas === 5) reste = 0;
+      if (pas > 0) redessiner();
+    };
+    horloge = requestAnimationFrame(tour);
+  }
+  // Le doigt (ou la souris) : sa place dans les coordonnées de la scène à l'écran.
+  const ecran = (e) => {
+    const r = toile.getBoundingClientRect();
+    return { x: ((e.clientX - r.left) * options.largeur) / (r.width || 1), y: ((e.clientY - r.top) * options.hauteur) / (r.height || 1) };
+  };
+  const placer = (e) => {
+    const p = ecran(e);
+    doigt.x = p.x;
+    doigt.y = p.y;
+    if (doigt.poses.has(e.pointerId)) doigt.poses.set(e.pointerId, p);
+  };
+  const pose = (e) => {
+    doigt.poses.set(e.pointerId, ecran(e));
+    placer(e);
+    doigt.pose = true;
+    toile.setPointerCapture?.(e.pointerId);
+    if (options.touche) {
+      try {
+        options.touche();
+      } catch (erreur) {
+        signalerErreur(erreur);
+      }
+    }
+  };
+  const bouge = (e) => {
+    if (doigt.pose || e.pointerType === 'mouse') placer(e);
+  };
+  const leve = (e) => {
+    doigt.poses.delete(e.pointerId);
+    doigt.pose = doigt.poses.size > 0;
+  };
+  toile.addEventListener('pointerdown', pose);
+  toile.addEventListener('pointermove', bouge);
+  toile.addEventListener('pointerup', leve);
+  toile.addEventListener('pointercancel', leve);
+  nettoyer(() => {
+    suivi?.disconnect();
+    if (dessin) cancelAnimationFrame(dessin);
+    if (horloge) cancelAnimationFrame(horloge);
+    doigt.pose = false;
+    doigt.poses.clear();
+  });
+}
+`;
+
+/** Le style d'une scène : la largeur de son bloc, jamais plus que celle-ci, sans le geste de défilement du doigt. */
+export const JEUX_CSS = '.humalis-scene { display: block; width: 100%; height: auto; touch-action: none; user-select: none; -webkit-user-select: none; }\n';
+
+// ─── Les formes, les valeurs et les sons en JavaScript ────────────────────
+
+export interface TraduireJs {
+  x(v: Valeur): string;
+  condition(t: Test): string;
+  nom(n: string): string;
+}
+
+/** Le chemin d'une image de scène : « /images/… » pour un fichier recopié, sinon lu depuis la racine du site. */
+function imageJs(forme: FormeRI, t: TraduireJs, racine: '/' | ''): string {
+  if (forme.locale !== undefined) return chaine(`${racine}images/${nomDeLaCopie(forme.locale)}`);
+  return `imageDuSite(${forme.contenu ? t.x(forme.contenu) : "''"})`;
+}
+
+/** Le nom court de chaque forme dans le dessin (voir `peindre` dans JEUX_JS). */
+const GENRES_JS: Partial<Record<FormeRI['genre'], string>> = { rectangle: 'r', cercle: 'c', ligne: 'l', image: 'i', texte: 't', camera: 'cam', tuiles: 'tu', animation: 'an', particules: 'pa' };
+
+/** Une forme en objet court : { g, x, y, … } (voir `peindre` dans JEUX_JS). */
+export function formeJs(forme: FormeRI, t: TraduireJs, racine: '/' | '' = '/'): string {
+  if (forme.genre === 'camera') {
+    return `{ g: 'cam', s: ${t.x(forme.suivi!)}, ml: ${t.x(forme.mondeLargeur!)}, mh: ${t.x(forme.mondeHauteur!)}${forme.zoom ? `, z: ${t.x(forme.zoom)}` : ''} }`;
+  }
+  if (forme.genre === 'tuiles') return `{ g: 'tu', m: ${chaine(forme.fichier ?? '')}, x: ${t.x(forme.x)}, y: ${t.x(forme.y)} }`;
+  const champs: string[] = [`g: ${chaine(GENRES_JS[forme.genre] ?? forme.genre)}`, `x: ${t.x(forme.x)}`, `y: ${t.x(forme.y)}`];
+  if (forme.largeur) champs.push(`l: ${t.x(forme.largeur)}`);
+  if (forme.hauteur) champs.push(`h: ${t.x(forme.hauteur)}`);
+  if (forme.rayon) champs.push(`r: ${t.x(forme.rayon)}`);
+  if (forme.x2) champs.push(`x2: ${t.x(forme.x2)}`);
+  if (forme.y2) champs.push(`y2: ${t.x(forme.y2)}`);
+  if (forme.genre === 'texte' && forme.contenu) champs.push(`t: ${t.x(forme.contenu)}`, `p: ${forme.taille ?? 20}`);
+  if (forme.genre === 'image' || forme.genre === 'animation') champs.push(`s: ${imageJs(forme, t, racine)}`);
+  if (forme.cases) champs.push(`ka: ${t.x(forme.cases.debut)}`, `kb: ${t.x(forme.cases.fin)}`, `v: ${t.x(forme.cases.vitesse)}`);
+  if (forme.nombre) champs.push(`n: ${t.x(forme.nombre)}`);
+  if (forme.duree) champs.push(`d: ${t.x(forme.duree)}`);
+  if (forme.source !== undefined) champs.push(`q: ${forme.source}`);
+  if (forme.couleur) champs.push(`c: ${t.x(forme.couleur)}`);
+  if (forme.rotation) champs.push(`a: ${t.x(forme.rotation)}`);
+  if (forme.opacite) champs.push(`o: ${t.x(forme.opacite)}`);
+  if (forme.case) champs.push(`k: ${t.x(forme.case.numero)}`, `n: ${forme.case.total}`);
+  return `{ ${champs.join(', ')} }`;
+}
+
+/** Les formes d'une scène, en tableau JavaScript : les boucles et les conditions s'y déplient. */
+export function formesJs(corps: NoeudVue[], t: TraduireJs, racine: '/' | '' = '/'): string {
+  const morceaux: string[] = [];
+  for (let i = 0; i < corps.length; i++) {
+    const n = corps[i]!;
+    if (n.type === 'forme') morceaux.push(formeJs(n, t, racine));
+    else if (n.type === 'condition') morceaux.push(`...(${t.condition(n.test)} ? ${formesJs(n.alors, t, racine)} : ${formesJs(n.sinon, t, racine)})`);
+    else if (n.type === 'repetition') morceaux.push(`...(${t.x(n.liste)} ?? []).flatMap((${t.nom(n.variable)}) => ${formesJs(n.corps, t, racine)})`);
+    else if (n.type === 'locale') {
+      // Une variable de la scène : le reste des formes la voit.
+      morceaux.push(`...(() => { const ${t.nom(n.nom)} = ${t.x(n.valeur)}; return ${formesJs(corps.slice(i + 1), t, racine)}; })()`);
+      break;
+    }
+  }
+  return `[${morceaux.join(', ')}]`;
+}
+
+/** Les noms que les formes d'une scène déclarent (boucles, variables) : de vraies variables JavaScript, pas des boîtes. */
+export function variablesDesFormes(corps: NoeudVue[]): string[] {
+  return corps.flatMap((n) => (n.type === 'repetition' ? [n.variable, ...variablesDesFormes(n.corps)] : n.type === 'condition' ? [...variablesDesFormes(n.alors), ...variablesDesFormes(n.sinon)] : n.type === 'locale' ? [n.nom] : []));
+}
+
+/** Une valeur lue pendant une partie, en JavaScript. */
+export function valeurJeuJs(v: ValeurJeuRI, x: (v: Valeur) => string): string {
+  switch (v.operation) {
+    case 'touche':
+      return `jeuTouche(${chaine(v.touche ?? '')})`;
+    case 'bouton':
+      return `jeuBouton(${chaine(v.bouton ?? 'a')}, ${v.manette ?? 1})`;
+    case 'axe':
+      return `jeuAxe(${chaine(v.axe ?? 'horizontal')}, ${v.manette ?? 1})`;
+    case 'sceneTouchee':
+      return `jeuSceneTouchee(${chaine(v.scene ?? '')})`;
+    case 'point':
+      return `jeuPoint(${chaine(v.scene ?? '')})`;
+    case 'collision':
+      return `jeuCollision(${x(v.gauche!)}, ${x(v.droite!)})`;
+    case 'collisions':
+      return `jeuCollisions(${x(v.gauche!)}, ${x(v.droite!)}${v.negation ? ', true' : ''})`;
+    case 'doigts':
+      return `jeuDoigts(${chaine(v.scene ?? '')})`;
+    case 'deplacer':
+      return `jeuDeplacer(${x(v.gauche!)}, ${chaine(v.fichier ?? '')}, ${chaine(v.couche ?? '')})`;
+    case 'rebondir':
+      return `jeuRebondir(${x(v.gauche!)}, ${x(v.droite!)})`;
+    case 'souris':
+      return `jeuSouris(${chaine(v.axe ?? 'horizontal')})`;
+    case 'objetTouche':
+      return `jeuObjetTouche(${x(v.gauche!)})`;
+  }
+}
+
+/** La valeur au HTML de départ : rien n'est tenu, rien ne touche ; les collisions se calculent déjà. */
+export function valeurJeuInitiale(v: ValeurJeuRI, evaluer: (v: Valeur) => unknown): unknown {
+  switch (v.operation) {
+    case 'touche':
+    case 'bouton':
+    case 'sceneTouchee':
+      return false;
+    case 'axe':
+      return 0;
+    case 'point':
+      return { x: 0, y: 0 };
+    case 'doigts':
+      return [];
+    case 'souris':
+      return 0;
+    case 'objetTouche':
+      return false;
+    case 'deplacer':
+    case 'rebondir': {
+      // Écrits seulement dans un événement : jamais lus pour le HTML de départ.
+      const f = evaluer(v.gauche!) as Record<string, unknown> | undefined;
+      return { x: f?.x ?? 0, y: f?.y ?? 0, vx: f?.vx ?? 0, vy: f?.vy ?? 0, ...(v.operation === 'deplacer' ? { auSol: false } : {}) };
+    }
+    case 'collision': {
+      const [a, b] = [evaluer(v.gauche!), evaluer(v.droite!)];
+      return a != null && b != null && typeof a === 'object' && typeof b === 'object' ? collision(a as Forme, b as Forme) : false;
+    }
+    case 'collisions': {
+      const liste = evaluer(v.gauche!);
+      const autre = evaluer(v.droite!);
+      if (!Array.isArray(liste) || autre == null || typeof autre !== 'object') return [];
+      return liste.filter((f) => f != null && typeof f === 'object' && collision(f as Forme, autre as Forme) !== Boolean(v.negation));
+    }
+  }
+}
+
+/** « jouer le son "…" » : le chemin d'un son recopié (« /audio/… ») ou lu depuis la racine du site. */
+export function sonJs(action: ActionSonRI, x: (v: Valeur) => string, racine: '/' | '' = '/'): string {
+  if (action.operation === 'arreterMusique') return 'arreterMusique();';
+  if (action.operation === 'vibrer') return `jeuVibrer(${action.duree ? x(action.duree) : '0.2'}, ${action.manette ?? 1});`;
+  if (action.operation === 'tourner') return `jeuTournerCamera(${action.angle ? x(action.angle) : '0'});`;
+  const fichier = action.fichier ?? '';
+  const adresse = /^([a-z][a-z0-9+.-]*:|\/)/i.test(fichier) ? chaine(fichier) : chaine(`${racine}audio/${nomDeLaCopie(fichier)}`);
+  const volume = action.volume ? x(action.volume) : 'undefined';
+  if (action.operation === 'son' && action.depuis) return `jouerSon(${adresse}, ${volume}, ${x(action.depuis)});`;
+  return action.operation === 'son' ? `jouerSon(${adresse}, ${volume});` : `jouerMusique(${adresse}, ${action.boucle ? 'true' : 'false'}, ${volume});`;
+}
+
+/** La scène en appel de `sceneHumalis` : les réglages, puis les formes relues à chaque changement. */
+export function reglagesSceneJs(scene: SceneRI, t: TraduireJs, extra: { touche?: string; boucle: boolean; description: string }, racine: '/' | '' = '/'): string {
+  return [
+    `id: ${chaine(scene.id)}`,
+    `largeur: ${scene.largeur}`,
+    `hauteur: ${scene.hauteur}`,
+    `description: () => ${extra.description}`,
+    ...(scene.fond ? [`fond: () => ${t.x(scene.fond)}`] : []),
+    ...(extra.touche ? [`touche: ${extra.touche}`] : []),
+    ...(extra.boucle ? ['boucle: true'] : []),
+    ...(sceneAnimee(scene) ? ['anime: true'] : []),
+    `dessiner: () => ${formesJs(scene.corps, t, racine)}`,
+  ].join(', ');
+}
+
+/** Vrai si la scène a des animations ou des particules : elle compte ses pas elle-même, 60 par seconde. */
+export function sceneAnimee(scene: SceneRI): boolean {
+  return /"genre":"(animation|particules)"/.test(JSON.stringify(scene.corps));
+}
+
+/**
+ * `humalis/cartes.js` : les cartes de Tiled du programme (src/ri/tuiles.ts), avec l'adresse des images de
+ * leurs jeux de tuiles (recopiées dans « images/ »).
+ */
+export function cartesJs(cartes: Record<string, CarteTuilesRI> | undefined, racine: '/' | '' = '/'): string {
+  const avecAdresses = Object.fromEntries(Object.entries(cartes ?? {}).map(([fichier, carte]) => [fichier, { ...carte, jeux: carte.jeux.map((j) => ({ ...j, adresse: `${racine}images/${nomDeLaCopie(j.image)}` })) }]));
+  return `// Produit par Humalis : les cartes de Tiled des jeux, lues à la compilation.\nexport const CARTES = ${JSON.stringify(avecAdresses)};\n`;
+}
+
+/** Vrai si une page ou un composant emploie une phrase des jeux. */
+export function utiliseLesJeux(application: { ecrans: { vue: NoeudVue[]; gestionnaires: import('../../ri/types.js').Gestionnaire[] }[]; composants: { vue: NoeudVue[]; gestionnaires: import('../../ri/types.js').Gestionnaire[] }[]; fonctions?: unknown[] }): boolean {
+  // Les jeux et la carte graphique (src/ri/gpu.ts) : tous deux produits par le moteur Humalis.
+  return [...application.ecrans, ...application.composants].some((e) => emploieLesJeux(e)) || /"type":"(parallele|gpu)"/.test(JSON.stringify([application.ecrans, application.composants, application.fonctions ?? []]));
+}
+
+/** Les jeux demandent le moteur Humalis (ou une application native) : ni React, ni le site statique. */
+export const REFUS_JEUX_REACT = 'les jeux (scène, « a chaque image », sons) et la carte graphique sont produits par le moteur Humalis : retirez « --moteur react » (ou « "moteur": "react" » de humalis.projet.json), ou compilez pour Apple, Android ou Windows.';

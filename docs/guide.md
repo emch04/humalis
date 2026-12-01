@@ -1406,6 +1406,232 @@ plus) : des images découpées dans un même cadre se recomposent exactement. Le
 - Jouée sur iPhone, iPad, Mac et le web (une fois par session) ; pas encore sur
   Android ni Windows, et le compilateur le dit.
 
+### Les jeux : la scène
+
+Une scène est une zone où l'on dessine, avec ses propres coordonnées. Elle garde
+ses proportions et suit la largeur de la page ; ses formes se redessinent quand ce
+qu'elles lisent change. Elle sert aussi au dessin libre, sans partie.
+
+```humalis
+page "dessin" :
+    variable x = 120
+    titre "Un soleil"
+    scene "ciel" de 400 par 300 avec description "Un soleil au-dessus d'une colline" et fond "#bfe3ff" :
+        cercle a x, 90 de rayon 50 avec couleur jaune
+        rectangle a 0, 220 de 400 par 80 avec couleur vert
+        ligne de 0, 220 a 400, 220 avec couleur "#1d6b2f"
+        texte "Bonjour" a 20, 20 avec couleur noir et taille grande
+```
+
+- `scene "nom" de 800 par 600 avec description "…" :` : la description est
+  obligatoire, comme pour une vidéo ; `fond` est facultatif (transparent sans lui).
+- Les formes : `rectangle a x, y de L par H`, `cercle a x, y de rayon r`,
+  `ligne de x1, y1 a x2, y2`, `image "heros.png" a x, y de 32 par 32` et
+  `texte "…" a x, y`. Pour un rectangle, une image ou un texte, x et y sont le coin
+  en haut à gauche ; pour un cercle, le centre. y va vers le bas.
+- Les réglages : `avec couleur …` (un nom, ou `"#e63946"`), `avec rotation 30 degres`
+  (un nombre seul est lu en degrés), `avec opacite 0,5`, et pour une image
+  `avec case etape sur 4` : la case montrée d'une planche de 4 images côte à côte
+  (après la dernière, on reprend au début). Un texte prend `avec taille petite`,
+  `normale`, `grande` ou `tres_grande`.
+- `pour chaque`, `si` et `variable` s'écrivent dans une scène.
+
+### Les jeux : a chaque image
+
+```humalis
+type brique :
+    x : nombre
+    y : nombre
+    largeur : nombre
+    hauteur : nombre
+
+page "jeu" :
+    variable raquette = fiche avec x 350 et y 560 et largeur 100 et hauteur 12
+    variable balle = fiche avec x 400 et y 300 et rayon 8 et vx 240 et vy -240
+    variable briques = [brique avec x 40 et y 40 et largeur 70 et hauteur 20]
+    variable points = 0
+    variable en_jeu = vrai
+    titre "Casse-briques"
+    texte "Points : {points}"
+    scene "terrain" de 800 par 600 avec description "Le terrain du casse-briques" et fond "#101820" :
+        rectangle a raquette.x, raquette.y de raquette.largeur par raquette.hauteur avec couleur blanc
+        cercle a balle.x, balle.y de rayon balle.rayon avec couleur "#ffd23f"
+        pour chaque b dans briques :
+            rectangle a b.x, b.y de b.largeur par b.hauteur avec couleur rouge
+    a chaque image tant que en_jeu est vrai :
+        si la touche "gauche" est enfoncee :
+            changer raquette.x par raquette.x - 400 * ecart
+        changer raquette.x par raquette.x + 400 * axe horizontal de la manette * ecart
+        changer balle.x par balle.x + balle.vx * ecart
+        changer balle.y par balle.y + balle.vy * ecart
+        si balle touche raquette :
+            changer balle.vy par -(valeur absolue de balle.vy)
+            jouer le son "rebond.wav" avec volume 0,6
+        variable cassees = briques qui touchent balle
+        changer points par points + nombre de cassees
+        changer briques par briques qui ne touchent pas balle
+    quand l'utilisateur touche "terrain" :
+        changer raquette.x par point.x - 50
+```
+
+- `a chaque image :` passe **60 fois par seconde exactement**, sur chaque appareil :
+  un écran rapide ne va pas plus vite, un appareil en retard rattrape jusqu'à 5 pas
+  par image, puis ralentit. `ecart` vaut le temps d'une image, en secondes (1/60) :
+  `x + 300 * ecart` avance de 300 par seconde. Avec `hasard … avec la graine`, une
+  partie se rejoue à l'identique sur chaque cible.
+- `a chaque image tant que en_jeu est vrai :` s'arrête avec sa condition, et repart
+  quand elle redevient vraie. La partie se met en pause quand l'application est
+  cachée et s'arrête quand on quitte la page. Une seule par page, au premier niveau,
+  dans une page qui a une scène ; elle n'attend jamais (ni requête, ni durée).
+- Les touches tenues : `si la touche "gauche" est enfoncee :` (une lettre, un
+  chiffre, `espace`, `entree`, `echap`, `tab`, `haut`, `bas`, `gauche`, `droite`,
+  `maj`, `controle`, `alt`). Une pression seule reste `quand l'utilisateur appuie sur "espace" :`.
+- La manette : `si le bouton "a" de la manette est enfonce :` (boutons `a`, `b`, `x`,
+  `y`, `haut`, `bas`, `gauche`, `droite`, `epaule gauche`, `epaule droite`,
+  `gachette gauche`, `gachette droite`, `menu`), `axe horizontal de la manette` et
+  `axe vertical de la manette` (de -1 à 1, le levier gauche puis la croix ; vers le
+  bas, l'axe vertical est positif, comme y). `de la manette 2` pour un deuxième joueur.
+- Le doigt (ou la souris) : `quand l'utilisateur touche "terrain" :` quand il se
+  pose, et `si l'utilisateur touche "terrain" :` tant qu'il touche ; `point.x` et
+  `point.y` donnent sa place, dans les coordonnées de la scène.
+- Les collisions : `si balle touche raquette :` (bords compris), `briques qui touchent balle`,
+  `briques qui ne touchent pas balle`. Une forme est une fiche qui a `x` et `y`, et
+  `largeur` et `hauteur` (un rectangle) ou `rayon` (un cercle).
+- Les sons : `jouer le son "rebond.wav"` (plusieurs se superposent ; `avec volume 0,5`),
+  `jouer la musique "theme.mp3" en boucle`, `arreter la musique`. Rien ne sonne avant
+  le premier geste de la personne. Formats : .wav, .mp3, .m4a, .aac (le .ogg ne se lit
+  pas sur iPhone).
+- Les jeux sont produits pour le web et le bureau (moteur Humalis), iPhone, iPad et
+  Mac, Android et Windows. Le site statique et `--moteur react` les refusent avec une
+  phrase claire. L'[exemple du casse-briques](../exemples/jeux/casse-briques.humalis)
+  joue une partie entière ; `npm run essai:jeux` le joue dans Chromium.
+
+### Les jeux : la caméra, les tuiles et le mouvement
+
+Un monde plus grand que l'écran, une carte faite avec [Tiled](https://www.mapeditor.org),
+un héros animé qui court, saute et s'arrête contre les murs :
+
+```humalis
+page "plateforme" :
+    variable heros = fiche avec x 64 et y 200 et largeur 24 et hauteur 32 et vx 0 et vy 0 et au_sol faux
+    variable eclat = 0
+    titre "Plateforme"
+    scene "niveau" de 640 par 384 avec description "Le héros court sur des plateformes" et fond "#8fd3ff" :
+        camera qui suit heros dans un monde de 1920 par 384
+        tuiles "niveau1.tmj" a 0, 0
+        animation "heros.png" a heros.x, heros.y de 24 par 32 avec cases 1 a 4 a 10 images par seconde
+        si eclat est superieur a 0 :
+            particules a heros.x, heros.y avec couleur "#ffd23f" et nombre 30 et duree 0,4 seconde
+    a chaque image :
+        changer heros.vx par 220 * axe horizontal de la manette
+        pour chaque doigt sur "niveau" :
+            si doigt.x est inferieur a heros.x :
+                changer heros.vx par -220
+            sinon :
+                changer heros.vx par 220
+        si heros.au_sol est vrai et la touche "espace" est enfoncee :
+            changer heros.vy par -560
+            faire vibrer la manette pendant 0,1 seconde
+        changer heros.vy par heros.vy + 1400 * ecart
+        deplacer heros sans traverser la couche "murs" de "niveau1.tmj"
+```
+
+- `camera qui suit heros dans un monde de 4000 par 600` : la scène montre une partie
+  du monde, centrée sur la fiche suivie, sans en sortir ; `avec zoom 2` grossit deux
+  fois. Une caméra par scène. Toutes les formes, `point` et les doigts sont dans les
+  coordonnées du monde.
+- `tuiles "niveau1.tmj" a 0, 0` : une carte de Tiled enregistrée en JSON (`.tmj`),
+  orthogonale, de taille fixe, ses couches en CSV ou en base 64 sans compression. Elle
+  est lue à la compilation : un fichier absent, une couche inconnue ou un format
+  compressé sont dits avec la ligne. Ses jeux de tuiles (intégrés ou dans un `.tsj` à
+  côté) et leurs images sont recopiés avec les autres médias. Les couches visibles sont
+  dessinées dans l'ordre, seulement les tuiles à l'écran.
+- `animation "heros.png" a x, y de 24 par 32 avec cases 1 a 4 a 10 images par seconde` :
+  une bande d'images côte à côte. Chaque case a les proportions de la taille écrite
+  (ici 24 par 32). L'animation compte les pas de la scène, 60 par seconde.
+- `particules a x, y avec couleur "orange" et nombre 40 et duree 0,5 seconde` : une
+  gerbe quand la ligne apparaît, puis une toutes les « duree » tant qu'elle reste ;
+  quand elle disparaît, les particules finissent leur vie. Elles ne touchent rien, et
+  leur hasard est le même sur chaque appareil. Par défaut : 20 particules blanches,
+  0,5 seconde.
+- `deplacer heros sans traverser la couche "murs" de "niveau1.tmj"` : la fiche avance
+  de `vx * ecart`, puis de `vy * ecart`, et s'arrête contre les cases pleines de la
+  couche, sans jamais en sauter une, même très vite. Contre un mur, sa vitesse sur cet
+  axe devient 0 ; si la fiche a un champ `au_sol`, il dit si elle vient de se poser.
+  La fiche a `x`, `y`, `vx`, `vy`, et `largeur` et `hauteur` (ou `rayon`).
+- `rebondir balle sur raquette` : si elles se touchent, la balle sort par le côté le
+  moins enfoncé, et sa vitesse sur cet axe repart dans l'autre sens.
+- `pour chaque doigt sur "niveau" :` : chaque doigt posé sur la scène (la souris
+  enfoncée compte pour un), avec `doigt.x` et `doigt.y`.
+- `faire vibrer la manette pendant 0,2 seconde` (`de la manette 2`) : rien sans
+  manette, ni avec une manette qui ne vibre pas.
+- L'[exemple de la plateforme](../exemples/jeux/plateforme/plateforme.humalis) réunit
+  tout ; `npm run essai:plateforme` le joue dans Chromium.
+
+### Les jeux : la 3d
+
+Une scène en trois dimensions, dessinée par le moteur de rendu de Humalis (WebGL 2 sur le web et le bureau, Metal
+sur iPhone, iPad et Mac) : la même image partout. Les modèles viennent d'outils comme Blender, au format glTF.
+
+```humalis
+page "garage" :
+    materiau "beton" avec couleur "#9a9a96" et metal 0 et rugosite 0,9
+    materiau "chrome" avec couleur "#d8d8e0" et metal 1 et rugosite 0,15
+    variable voiture = fiche avec x 0 et y 0 et z 0 et largeur 2 et hauteur 1,4 et profondeur 4 et rotation 0
+    variable boule = fiche avec x 3 et y 1 et z -4 et rayon 1
+    titre "Garage"
+    scene 3d "garage" de 800 par 500 avec description "Une voiture rouge dans un garage" et fond "ciel" :
+        camera qui suit voiture a 7 metres derriere avec champ de vision 60 degres
+        plan a 0, 0, 0 de 40 par 40 avec materiau "beton"
+        sphere a boule.x, boule.y, boule.z de rayon boule.rayon avec materiau "chrome"
+        modele "voiture.glb" a voiture.x, voiture.y, voiture.z avec rotation 0, voiture.rotation, 0 degres et animation "rouler"
+        lumiere du soleil venant de 1, -2, -1 avec intensite 3
+        lumiere a 0, 3, -10 avec couleur "orange" et portee 12
+        lumiere ambiante 0,25
+    a chaque image :
+        si la touche "gauche" est enfoncee :
+            changer voiture.rotation par voiture.rotation + 120 * ecart
+        tourner la camera de axe horizontal de la souris
+        si l'utilisateur touche boule :
+            jouer le son "choc.wav" depuis boule
+```
+
+- `scene 3d "nom" de 800 par 500 avec description "…" :` : des mètres, y vers le haut, z vers soi. `fond "ciel"`
+  dessine un ciel dégradé ; une couleur fait un fond uni.
+- La caméra : `camera a 0, 2, 8 regardant 0, 0, 0`, ou `camera qui suit voiture a 6 metres derriere` (derrière
+  la fiche, selon son champ `rotation` en degrés, un tiers plus haut, avec un lissage) ; `avec champ de vision 60
+  degres`. Une par scène ; sans elle, `camera a 0, 2, 8 regardant 0, 0, 0`.
+- Les formes : `cube a x, y, z de 1 par 1 par 1`, `sphere a x, y, z de rayon 1`, `plan a x, y, z de 50 par 50`
+  (au sol), centrées sur leur place, avec `avec couleur …` ou `avec materiau "…"`, `avec rotation 0, 90, 0
+  degres` (en y, puis x, puis z) et `avec echelle 2`.
+- Les modèles : `modele "voiture.glb" a x, y, z` (glTF 2.0, un .glb, ou un .gltf avec ses fichiers), lus à la
+  compilation avec leurs matériaux, leurs textures, leurs squelettes et leurs animations ; `avec animation
+  "rouler"` joue une animation en boucle (un nom inconnu est dit à la compilation). Les modèles compressés
+  (Draco, meshopt) sont refusés avec la phrase à suivre dans Blender.
+- Les matériaux : `materiau "nom" avec couleur … et metal 0,9 et rugosite 0,2 et texture "peinture.png"`, dans
+  la page ; le métal et la rugosité vont de 0 à 1 (le modèle du glTF).
+- Les lumières : `lumiere du soleil venant de 1, -1, 0,5 avec intensite 3` (la direction où va la lumière),
+  `lumiere a x, y, z avec couleur … et portee 10` (8 au plus), `lumiere ambiante 0,2`. Sans lumière écrite, un
+  soleil par défaut éclaire la scène.
+- Les collisions : `si voiture touche mur :` compare deux fiches 3d (x, y, z, et largeur, hauteur et profondeur
+  centrées, ou rayon). `si l'utilisateur touche voiture :` : un doigt (ou la souris) posé sur la fiche.
+- La souris : `axe horizontal de la souris` et `axe vertical de la souris` donnent le mouvement depuis le pas
+  d'avant (à peu près en degrés) ; un clic dans la scène capture la souris, Échap la libère ; sur un écran
+  tactile, le doigt qui glisse joue la souris. `tourner la camera de …` tourne la caméra, en degrés.
+- `jouer le son "moteur.wav" depuis voiture` : la balance et le volume suivent la place de la fiche par rapport
+  à la caméra, calculés par Humalis (les mêmes partout).
+- Un dessin écrit à la main : `utiliser dessin 3d "Fanion" sur web "./natif/fanion.js" et sur apple
+  "./natif/Fanion.swift"` (en haut du fichier), puis `Fanion a 0, 4, -13 avec vent 1` dans la scène. Le fichier du
+  web exporte une fonction `Fanion({ gl, vueProjection, camera, modele, temps, reglages })` (WebGL 2) ; celui d'Apple,
+  une classe `Fanion: Dessin3dHumalis` qui dessine avec l'encodeur Metal de la scène ; celui d'Android, une classe
+  `Fanion : Dessin3dHumalis` qui dessine avec OpenGL ES 3.0, sur le fil du dessin ; celui de Windows, une classe
+  `Fanion : Dessin3dHumalis` qui dessine avec le contexte Direct3D 11 de la scène. Les réglages sont des nombres
+  (« vent des collines » devient `ventCollines`). Ils sont dessinés après les formes, dans la même passe.
+- Produit pour le web et le bureau (WebGL 2), pour iPhone, iPad et Mac (Metal), pour Android (OpenGL ES 3.0) et
+  pour Windows (Direct3D 11, par les paquets Vortice, ajoutés seulement quand une page a une scène 3d ; sans carte
+  graphique, Windows dessine avec WARP). L'[exemple du garage](../exemples/jeux/garage/garage.humalis) réunit tout ;
+  `npm run essai:garage` le joue dans Chromium.
+
 ---
 
 ## 9. Les variables et les calculs
@@ -2571,6 +2797,61 @@ sinon, l'erreur arrive à l'exécution et dit pourquoi.
 | `identite de 3` | des 1 sur la diagonale, des 0 ailleurs |
 | `element 1, 2 de m` | la ligne 1, colonne 2 |
 | `produit scalaire de u et v` | la somme des produits deux à deux de deux listes de nombres |
+
+### Le calcul sur la carte graphique
+
+La carte graphique fait des milliers de calculs en même temps. `sur la carte graphique`
+envoie une opération entière, ou une boucle dont les tours vont en même temps :
+
+```humalis
+fonction limite avec v (nombre) et haut (nombre) rend nombre :
+    si v est superieur a haut :
+        rendre haut
+    rendre v
+
+fonction avancer avec xs (liste de nombres) et vitesses (liste de nombres) et duree (nombre) rend liste de nombres :
+    variable suivantes = liste de nombre de xs fois 0
+    pour chaque i de 1 a nombre de xs sur la carte graphique :
+        changer element i de suivantes par limite(element i de xs + element i de vitesses * duree, 1000)
+    rendre suivantes
+
+programme :
+    variable xs = liste de 100000 fois 1
+    variable vitesses = liste de 100000 fois 2
+    variable apres = avancer(xs, vitesses, 0,5)
+    variable total = somme de apres sur la carte graphique
+    variable racines = transformer [1, 4, 9] avec (x donne racine de x) sur la carte graphique
+    variable m = matrice [[1, 2], [3, 4]]
+    variable carre = m fois m sur la carte graphique
+    afficher "{total}, {joindre racines avec ", "}, {element 1, 1 de carre}"
+```
+
+- `m fois n`, `transformer … avec f` et `somme de …` prennent `sur la carte graphique`
+  à la fin ; une boucle, à la fin de son intervalle :
+  `pour chaque i de 1 a n sur la carte graphique :`.
+- La carte calcule en **précision simple** (7 chiffres environ) : WebGPU et Metal n'ont
+  pas de double. Sans carte (serveur, programme Node, cible C, Windows, navigateur sans
+  WebGPU, téléphone sans OpenGL ES 3.1), le même calcul se fait sur le processeur, en
+  précision simple aussi : les résultats sont les mêmes, à 6 chiffres près (le sinus
+  ou la racine peuvent différer au dernier chiffre). Une somme s'additionne toujours
+  dans le même ordre.
+- Ce qui va sur la carte : des nombres, des booléens, des listes de nombres lues par
+  position (`element i de xs`, `nombre de xs`), des variables, `si`, des boucles
+  `pour chaque k de a a b` et `repeter`, les calculs (`racine`, `puissance`, `sinus`,
+  `reste`, `quotient`…) et les fonctions du fichier qui ne font que calculer (sans
+  s'appeler elles-mêmes). Le compilateur refuse le reste, avec la ligne : un texte,
+  une fiche, un affichage, une requête.
+- Chaque tour n'écrit que dans **la case de son tour** (`changer element i de sortie par …`)
+  d'une liste déclarée avant la boucle, avec sa longueur. Il ne change pas une variable
+  d'avant la boucle, et ne lit une liste qu'il écrit qu'à sa propre case : les tours
+  vont en même temps. `passer au suivant` finit le tour ; `arreter` ne sert que dans
+  une boucle du tour. Une lecture hors de la liste vaut 0.
+- Le calcul attend son résultat, comme une requête : il s'écrit dans un événement, une
+  tâche, le programme ou une fonction (qui attend alors à son tour), jamais dans ce
+  que la page affiche.
+- Où il tourne : WebGPU sur le web et le bureau, Metal sur iPhone, iPad et Mac,
+  OpenGL ES 3.1 sur Android ; le processeur ailleurs. L'[exemple de la carte
+  graphique](../exemples/carte-graphique.humalis) fait vivre le jeu de la vie.
 
 ### Les unités de mesure
 
@@ -6173,6 +6454,10 @@ chose de faux.
 | Photo, scanner, Face ID, vibration, signature, hors ligne | oui (vibration : Android) | non | non | oui | oui | non |
 | `en arriere plan` | non | non | non | oui | oui | oui (tâche planifiée) |
 | Plan du site, aperçu de partage | oui | oui | non | non | non | non |
+| Jeux : scène, `a chaque image`, touches, manette, sons | oui | non | oui | oui | oui | oui |
+| Jeux, niveau 2 : caméra, tuiles de Tiled, animation, particules, `deplacer`, `rebondir`, doigts, vibration | oui | non | oui | oui | oui | oui |
+| Jeux, niveau 3 : la 3d (modèles glTF, caméra, lumières, matériaux, souris, son placé) | oui | non | oui | oui | oui | oui |
+| Carte graphique | oui (WebGPU, sinon le processeur) | non | oui (WebGPU, sinon le processeur) | oui (Metal) | oui (OpenGL ES 3.1, sinon le processeur) | oui (sur le processeur) |
 
 Le serveur (`--cible serveur`) se produit à part, depuis le bloc `serveur`.
 

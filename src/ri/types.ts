@@ -11,6 +11,11 @@ import type { IconeDessinee } from '../icones-svg.js';
  */
 import type { TypeValeur } from '../analyse/types.js';
 import type { GenreBloc } from '../parser/ast.js';
+import type { ActionSonRI, FormeRI, SceneRI, ValeurJeuRI } from './jeux.js';
+
+export type { ActionSonRI, FormeRI, SceneRI, ValeurJeuRI } from './jeux.js';
+import type { ActionParalleleRI, ValeurGpuRI } from './gpu.js';
+export type { ActionParalleleRI, ValeurGpuRI } from './gpu.js';
 
 export type { TypeValeur };
 
@@ -24,6 +29,10 @@ export interface Application {
   iconesDessinees?: IconeDessinee[];
   /** « utiliser dossier "./images" » : les dossiers de médias recopiés tout entiers (lus par la commande). */
   dossiersMedias?: { chemin: string; ligne: number }[];
+  /** « utiliser dessin 3d "Ocean" sur web "…" et sur apple "…" » : les dessins 3d écrits à la main (lus par la commande). */
+  dessins3d?: { nom: string; web?: string; apple?: string; android?: string; windows?: string; ligne: number; contenus?: { web?: string; apple?: string; android?: string; windows?: string } }[];
+  /** Les cartes de Tiled des jeux (« tuiles "niveau1.tmj" », « deplacer … de "niveau1.tmj" »), lues par la commande (src/ri/tuiles.ts). */
+  cartesTuiles?: Record<string, import('./tuiles.js').CarteTuilesRI>;
   /** Les variables partagées entre les pages (« avec partagee »). */
   partages: Etat[];
   /** Les composants React utilisés (« utiliser composant … depuis … »). */
@@ -836,6 +845,9 @@ export type NoeudVue =
   | { type: 'marqueur'; nom: Valeur; adresse?: Valeur; latitude: Valeur; longitude: Valeur; ligne: number }
   /** Un graphique (plan des médias, 4.1) : la géométrie est calculée par chaque cible. */
   | GraphiqueRI
+  /** Une scène et ses formes (jeux.ts). */
+  | SceneRI
+  | FormeRI
   /** « sous page » : l'endroit où la page montre sa sous-page. */
   | { type: 'sousPage'; ligne: number }
   /**
@@ -927,7 +939,11 @@ export interface Gestionnaire {
      * « la vue web "service" change d'adresse » : après chaque page ouverte dans la vue web (`cibles`) ;
      * les actions lisent la nouvelle adresse dans la variable « adresse ».
      */
-    | 'adresseVueWeb';
+    | 'adresseVueWeb'
+    /** « a chaque image : » : 60 fois par seconde (jeux.ts) ; `tantQue` peut l'arrêter. Ses actions commencent par la locale « ecart ». */
+    | 'image'
+    /** « quand l'utilisateur touche "terrain" » : `cibles` est la scène ; ses actions commencent par la locale « point ». */
+    | 'toucheScene';
   /** Pour une commande de menu : le menu et son titre. */
   menu?: string;
   titreCommande?: string;
@@ -956,6 +972,10 @@ export interface Gestionnaire {
 export type Action = ActionSeule & { ligne?: number };
 
 type ActionSeule =
+  /** « jouer le son "…" », « jouer la musique "…" en boucle », « arreter la musique » (jeux.ts). */
+  | ActionSonRI
+  /** « pour chaque i de a a b sur la carte graphique : » (gpu.ts). */
+  | ActionParalleleRI
   | { type: 'optimiste'; corps: Action[]; variables: string[] }
   /** « recharger produits » : relance la requête de la variable, sans le cache. */
   | { type: 'recharger'; variable: string }
@@ -1279,7 +1299,11 @@ export type Valeur =
   /** « theme est automatique » : le thème suit celui du système. */
   | { type: 'themeAutomatique' }
   /** « rien » : pas encore de valeur. */
-  | { type: 'rien' };
+  | { type: 'rien' }
+  /** Une valeur lue pendant une partie : touches, manette, doigt, collisions (jeux.ts). */
+  | ValeurJeuRI
+  /** « m fois n », « transformer … avec f », « somme de … » sur la carte graphique (gpu.ts). */
+  | ValeurGpuRI;
 
 /** Une condition : une comparaison, ou deux conditions reliées par « et » ou « ou ». */
 export type Test = TestSimple | TestCombine;

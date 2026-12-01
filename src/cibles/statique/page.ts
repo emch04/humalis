@@ -8,6 +8,7 @@ import { verificationsDuChamp, messageEnCode, messageFixeEnCode, libellesEnLangu
  * attributs dans le même ordre : le HTML de départ et le premier dessin du
  * script doivent donner exactement la même page.
  */
+import { paralleleJs } from '../commun/gpu-web.js';
 import { sousActions, listesChangeesSurPlace, estListeNeuve } from '../../ri/actions.js';
 import { changementDeCle, NOMS_GENERALISTE } from '../web/generaliste.js';
 import { marquerPositionsSures, positionSure } from '../../ri/positions.js';
@@ -266,6 +267,7 @@ export class GenerateurPage {
           this.recenser(noeud.corps, boucles, noeud.id);
           break;
         case 'bloc':
+        case 'scene':
           this.recenser(noeud.corps, boucles, formulaire);
           break;
         case 'fenetre':
@@ -895,6 +897,12 @@ ${prise}${code}}
         case 'langue':
           e.ligne(`changerLangue(${chaine(action.code)});`);
           break;
+        case 'parallele': {
+          // « pour chaque i … sur la carte graphique » : WebGPU, sinon le processeur (commun/gpu-web.ts).
+          const lire = (nom: string) => expressionJs({ type: 'variable', nom }, this.contexte);
+          for (const l of paralleleJs(action, { x, lu: lire, numero: () => 1, carte: true })) e.ligne(l);
+          break;
+        }
         case 'affectation':
           if (action.position) {
             e.ligne(this.changementDePosition(action.nom, nomJs(action.nom), action.position, action.valeur, positionSure(action)));
@@ -2138,13 +2146,13 @@ function valeursQuiAttendent(action: Action): boolean {
     if (!noeud || typeof noeud !== 'object' || sous.has(noeud)) return false;
     if (Array.isArray(noeud)) return noeud.some(parcourir);
     const objet = noeud as { type?: string; attend?: unknown };
-    if (objet.type === 'reception' || (objet.type === 'appel' && objet.attend === true)) return true;
+    if (objet.type === 'reception' || objet.type === 'gpu' || (objet.type === 'appel' && objet.attend === true)) return true;
     return Object.values(objet).some(parcourir);
   };
   return Object.entries(action).some(([, v]) => parcourir(v));
 }
 
-const ATTENTES = new Set<Action['type']>(['gesteReunion', 'compteSecurise', 'prisePhoto', 'enregistrerAudio', 'enregistrerVideo', 'recadrerPhoto', 'scannerDocument', 'scanCode', 'localisation', 'verificationIdentite', 'changementCompte', 'paiement', 'demandeIa', 'changementRole', 'activationNotifications', 'requete', 'suppression', 'modification', 'connexion', 'deconnexion', 'suppressionCompte', 'creationCompte', 'confirmationAdresse', 'confirmation', 'copie', 'partage', 'telechargementCsv', 'recharger', 'envoiFichier', 'telechargementBon', 'connexionGoogle', 'changementMotDePasse', 'invitation', 'demandeLienMotDePasse', 'choixMotDePasse', 'essayer']);
+const ATTENTES = new Set<Action['type']>(['parallele', 'gesteReunion', 'compteSecurise', 'prisePhoto', 'enregistrerAudio', 'enregistrerVideo', 'recadrerPhoto', 'scannerDocument', 'scanCode', 'localisation', 'verificationIdentite', 'changementCompte', 'paiement', 'demandeIa', 'changementRole', 'activationNotifications', 'requete', 'suppression', 'modification', 'connexion', 'deconnexion', 'suppressionCompte', 'creationCompte', 'confirmationAdresse', 'confirmation', 'copie', 'partage', 'telechargementCsv', 'recharger', 'envoiFichier', 'telechargementBon', 'connexionGoogle', 'changementMotDePasse', 'invitation', 'demandeLienMotDePasse', 'choixMotDePasse', 'essayer']);
 
 /** Vrai si le bloc d'une minuterie contient « arreter » pour elle (hors d'une boucle). */
 export function arrete(actions: Action[]): boolean {
@@ -2158,6 +2166,8 @@ export function modifiees(actions: Action[], noms = new Set<string>()): Set<stri
     if (a.type === 'ajout' || a.type === 'retrait') noms.add(a.liste);
     if (a.type === 'requete' && a.resultat !== undefined) noms.add(a.resultat);
     if (a.type === 'fichier' && a.variable !== undefined) noms.add(a.variable);
+    // Les listes qu'une boucle sur la carte graphique écrit.
+    if (a.type === 'parallele') for (const l of a.noyau.listes) if (l.ecrite) noms.add(l.nom);
     for (const liste of sousActions(a)) modifiees(liste, noms);
   }
   return noms;

@@ -4,6 +4,7 @@
  * vrais types Swift ; seul ce que le compilateur ne peut pas connaître passe
  * par `ValeurHumalis`.
  */
+import { ecrireNoyau, noyauTransformer } from '../commun/gpu.js';
 import { typeTuple } from '../../analyse/types.js';
 import { TYPE_FICHIER_DU_SERVEUR } from '../../analyse/fichiers.js';
 import type { Application, PartieVariable, PartiesTexte, Test, TypeChamp, TypeValeur, Valeur } from '../../ri/types.js';
@@ -516,6 +517,10 @@ export class Valeurs {
       case 'mouvementReduit':
         this.portee.besoins.add('mouvementReduit');
         return { code: 'mouvementReduit', type: BOOLEEN, opt: false };
+      case 'jeu':
+        return this.valeurJeu(valeur);
+      case 'gpu':
+        return this.valeurGpu(valeur);
       case 'themeSombre':
         this.portee.besoins.add('themeSombre');
         return { code: '(apparence == .dark)', type: BOOLEEN, opt: false };
@@ -981,6 +986,90 @@ export class Valeurs {
 
   elementDe(type: TypeValeur): TypeValeur {
     return type.genre === 'liste' || type.genre === 'suite' ? type.de : INCONNU;
+  }
+
+  // ─── La carte graphique (src/cibles/apple/gpu.ts) ────────────────────────
+
+  /** « m fois n », « transformer … avec f », « somme de … » sur la carte graphique : Metal, attendu. */
+  private valeurGpu(v: Extract<Valeur, { type: 'gpu' }>): Expr {
+    switch (v.operation) {
+      case 'somme':
+        return { code: this.leve(`await CarteGraphiqueHumalis.somme(CarteGraphiqueHumalis.simple(${this.listePresente(v.liste!).code}))`), type: NOMBRE, opt: false };
+      case 'produitMatrices': {
+        const matrice: TypeValeur = { genre: 'liste', de: { genre: 'liste', de: NOMBRE } };
+        return { code: this.leve(`await CarteGraphiqueHumalis.produit(${this.vers(this.expr(v.gauche!, matrice), matrice)}, ${this.vers(this.expr(v.droite!, matrice), matrice)})`), type: matrice, opt: false };
+      }
+      case 'transformer': {
+        const k = noyauTransformer(v.fonction!, v.noyau.fonctions);
+        const source = ecrireNoyau('msl', k.noyau, k.corps, k.variable, v.noyau.definitions ?? []).code;
+        return { code: this.leve(`await CarteGraphiqueHumalis.transformer(CarteGraphiqueHumalis.simple(${this.listePresente(v.liste!).code}), ${chaineSwift(source)})`), type: { genre: 'liste', de: NOMBRE }, opt: false };
+      }
+    }
+  }
+
+  // ─── Les jeux (src/cibles/apple/jeux.ts) ─────────────────────────────────
+
+  /** Une valeur lue pendant une partie : touches, manette, doigt, collisions (JeuHumalis, Humalis/Jeux.swift). */
+  private valeurJeu(v: Extract<Valeur, { type: 'jeu' }>): Expr {
+    this.portee.besoins.add('jeux');
+    switch (v.operation) {
+      case 'touche':
+        return { code: `JeuHumalis.touche(${chaineSwift(v.touche ?? '')})`, type: BOOLEEN, opt: false };
+      case 'bouton':
+        return { code: `JeuHumalis.bouton(${chaineSwift(v.bouton ?? 'a')}, ${v.manette ?? 1})`, type: BOOLEEN, opt: false };
+      case 'axe':
+        return { code: `JeuHumalis.axe(${chaineSwift(v.axe ?? 'horizontal')}, ${v.manette ?? 1})`, type: NOMBRE, opt: false };
+      case 'sceneTouchee':
+        return { code: `JeuHumalis.sceneTouchee(${chaineSwift(v.scene ?? '')})`, type: BOOLEEN, opt: false };
+      case 'point': {
+        const type: TypeValeur = { genre: 'fiche', champs: [{ nom: 'x', type: NOMBRE }, { nom: 'y', type: NOMBRE }] };
+        const p = `JeuHumalis.point(${chaineSwift(v.scene ?? '')})`;
+        return { code: `${this.types.swift(type)}(x: ${p}.x, y: ${p}.y)`, type, opt: false };
+      }
+      case 'collision':
+        return { code: `JeuHumalis.collision(${this.boiteJeu(this.expr(v.gauche!))}, ${this.boiteJeu(this.expr(v.droite!))})`, type: BOOLEEN, opt: false };
+      case 'collisions': {
+        const liste = this.listePresente(v.gauche!);
+        const autre = this.boiteJeu(this.expr(v.droite!));
+        const element = this.boiteJeu({ code: '$0', type: this.elementDe(liste.type), opt: false });
+        return { code: `${liste.code}.filter { JeuHumalis.collision(${element}, ${autre}) ${v.negation ? '!=' : '=='} true }`, type: liste.type, opt: false };
+      }
+      case 'doigts': {
+        const point: TypeValeur = { genre: 'fiche', champs: [{ nom: 'x', type: NOMBRE }, { nom: 'y', type: NOMBRE }] };
+        return { code: `JeuHumalis.doigtsPoses(${chaineSwift(v.scene ?? '')}).map({ ${this.types.swift(point)}(x: $0.x, y: $0.y) })`, type: { genre: 'liste', de: point }, opt: false };
+      }
+      case 'deplacer':
+      case 'rebondir': {
+        // La nouvelle place et la nouvelle vitesse, rangées dans une fiche { x, y, vx, vy[, au_sol] }.
+        const fiche = this.expr(v.gauche!);
+        const vitesse = (nom: string) => this.vers(this.lireChamp(fiche, nom), NOMBRE);
+        const champs = v.operation === 'deplacer' ? ['x', 'y', 'vx', 'vy', 'au_sol'] : ['x', 'y', 'vx', 'vy'];
+        const type: TypeValeur = { genre: 'fiche', champs: champs.map((nom) => ({ nom, type: nom === 'au_sol' ? BOOLEEN : NOMBRE })) };
+        const champ = (nom: string) => this.types.champ(type, nom)?.swift ?? nom;
+        const vers = `.vers({ ${this.types.swift(type)}(${champs.map((c) => `${champ(c)}: $0.${c === 'au_sol' ? 'sol' : c}`).join(', ')}) })`;
+        const appel = v.operation === 'deplacer'
+          ? `JeuHumalis.deplacer(${this.boiteJeu(fiche)}, vx: ${vitesse('vx')}, vy: ${vitesse('vy')}, carte: ${chaineSwift(v.fichier ?? '')}, couche: ${chaineSwift(v.couche ?? '')})`
+          : `JeuHumalis.rebondir(${this.boiteJeu(fiche)}, vx: ${vitesse('vx')}, vy: ${vitesse('vy')}, sur: ${this.boiteJeu(this.expr(v.droite!))})`;
+        return { code: `${appel}${vers}`, type, opt: false };
+      }
+      case 'souris':
+        return { code: `JeuHumalis.souris(${chaineSwift(v.axe ?? 'horizontal')})`, type: NOMBRE, opt: false };
+      case 'objetTouche':
+        return { code: `Camera3dHumalis.objetTouche(${this.boiteJeu(this.expr(v.gauche!))})`, type: BOOLEEN, opt: false };
+    }
+  }
+
+  /** Ce qu'une collision regarde d'une valeur : un rectangle (largeur, hauteur) ou un cercle (rayon). */
+  boiteJeu(e: Expr): string {
+    if (e.type.genre !== 'fiche') return `BoiteJeu(${e.type.genre === 'inconnu' ? (e.opt ? `${e.code} ?? .rien` : e.code) : e.opt ? `(${e.code}).map { ValeurHumalis($0) } ?? .rien` : `ValeurHumalis(${e.code})`})`;
+    const champ = (nom: string) => this.vers(this.lireChamp(e, nom), NOMBRE);
+    const a = (nom: string) => e.type.genre === 'fiche' && e.type.champs.some((c) => c.nom === nom);
+    const cercle = a('rayon');
+    // En 3d (niveau 3) : z, la profondeur, et la rotation pour la caméra qui suit (dans l'ordre de BoiteJeu).
+    const z = a('z') ? `, z: ${champ('z')}` : '';
+    const profondeur = a('z') && !cercle && a('profondeur') ? `, profondeur: ${champ('profondeur')}` : '';
+    const rotation = a('z') && a('rotation') ? `, rotation: ${champ('rotation')}` : '';
+    return cercle ? `BoiteJeu(x: ${champ('x')}, y: ${champ('y')}, rayon: ${champ('rayon')}${z}${rotation})` : `BoiteJeu(x: ${champ('x')}, y: ${champ('y')}, largeur: ${champ('largeur')}, hauteur: ${champ('hauteur')}${z}${profondeur}${rotation})`;
   }
 
   /** « p.prix » : un champ d'une donnée, d'une fiche ou d'une valeur souple. */

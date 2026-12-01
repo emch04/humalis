@@ -9,6 +9,7 @@ import { normaliser } from '../lexer/motsCles.js';
 import { aUnApercu, extensionsAcceptees, famillesAcceptees, FAMILLES_FICHIER } from '../analyse/fichiers.js';
 import type { ChoixFichier } from '../parser/ast.js';
 import type { Application, ChoixFichierRI, ImageRI, NoeudVue, Valeur } from './types.js';
+import { mediasDesJeux } from './jeux.js';
 
 /** Les réglages d'une image qui ne sont pas des classes CSS. */
 export const REGLAGES_IMAGE = new Set(['description', 'decoratif', 'prioritaire', 'proportions', 'zoom']);
@@ -70,6 +71,10 @@ export function mediasLocaux(application: Application): MediaLocal[] {
   };
   for (const ecran of [...application.ecrans, ...application.composants]) parcourir(ecran.vue);
   for (const d of [application.disposition?.entete, application.disposition?.pied, application.disposition?.barre, application.ouverture]) if (d) parcourir(d.ecran.vue);
+  // Les images des scènes et les sons des jeux (src/ri/jeux.ts).
+  for (const m of mediasDesJeux([...application.ecrans, ...application.composants])) if (!vus.has(m.chemin)) vus.set(m.chemin, m);
+  // Les images des jeux de tuiles des cartes de Tiled (src/ri/tuiles.ts), lues par la commande avant les médias.
+  for (const carte of Object.values(application.cartesTuiles ?? {})) for (const j of carte.jeux) if (!vus.has(j.image)) vus.set(j.image, { chemin: j.image, genre: 'image', ligne: 0 });
   return [...vus.values()];
 }
 
@@ -92,7 +97,7 @@ export interface InfoMedia {
   /** Le fichier lui-même, en base 64, quand la commande l'a lu : il est recopié dans le projet produit. */
   contenu?: string;
   /** Une image (par défaut) ou un son : chacun a son dossier dans le projet produit. */
-  genre?: 'image' | 'audio' | 'video' | 'police';
+  genre?: 'image' | 'audio' | 'video' | 'police' | 'modele';
   /** Lu dans un « utiliser dossier "…" » : recopié au même chemin, qu'une page l'emploie ou non. */
   dossier?: true;
 }
@@ -167,9 +172,10 @@ export function copiesDesDossiers(medias: Map<string, InfoMedia> | undefined, pr
 }
 
 /** Les copies des images locales dans le projet produit, dans `dossier` (« public/images/ », « images/ », « assets/images/ »). */
-export function copiesDesMedias(medias: Map<string, InfoMedia> | undefined, dossier: string, genre: 'image' | 'audio' | 'video' = 'image'): Map<string, string> {
+export function copiesDesMedias(medias: Map<string, InfoMedia> | undefined, dossier: string, genre: 'image' | 'audio' | 'video' | 'modele' = 'image'): Map<string, string> {
   const copies = new Map<string, string>();
-  for (const [chemin, info] of medias ?? []) if (info.contenu !== undefined && !info.dossier && (info.genre ?? 'image') === genre) copies.set(`${dossier}${nomDeLaCopie(chemin)}`, contenuBinaire(info.contenu));
+  // Un modèle 3d est converti à la compilation (src/ri/modeles.ts) : sa copie porte l'extension .hmod.
+  for (const [chemin, info] of medias ?? []) if (info.contenu !== undefined && !info.dossier && (info.genre ?? 'image') === genre) copies.set(`${dossier}${nomDeLaCopie(chemin)}${genre === 'modele' ? '.hmod' : ''}`, contenuBinaire(info.contenu));
   return copies;
 }
 
