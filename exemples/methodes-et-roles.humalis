@@ -1,0 +1,78 @@
+# Les méthodes et les rôles : un type écrit ses fonctions dans son bloc, et un rôle dit ce qu'un type sait faire.
+
+role affichable :
+    fonction description rend texte
+
+role bancaire :
+    fonction deposer avec montant (nombre)
+    fonction retirer avec montant (nombre) rend booleen
+
+type compte qui respecte affichable et bancaire :
+    titulaire : texte
+    solde : nombre
+
+    fonction deposer avec montant (nombre) :
+        changer solde par solde + montant
+
+    fonction retirer avec montant (nombre) rend booleen :
+        si montant est superieur a solde :
+            rendre faux
+        changer solde par solde - montant
+        rendre vrai
+
+    fonction description rend texte :
+        rendre "{titulaire} : {solde} €"
+
+    fonction doubler :
+        deposer(solde)
+
+type livret qui respecte affichable et bancaire :
+    titulaire : texte
+    solde : nombre
+    taux : nombre
+
+    fonction deposer avec montant (nombre) :
+        changer solde par solde + montant
+
+    fonction retirer avec montant (nombre) rend booleen :
+        rendre faux
+
+    fonction description rend texte :
+        rendre "livret de {titulaire} : {solde} € à {taux} %"
+
+type figure :
+    cercle avec rayon : nombre
+    rectangle avec largeur : nombre et hauteur : nombre
+
+    fonction aire rend nombre :
+        selon cette figure :
+            cas cercle :
+                rendre 3 * rayon * rayon
+            cas rectangle :
+                rendre largeur * hauteur
+
+fonction verser avec c (bancaire) et montant (nombre) rend bancaire :
+    c.deposer(montant)
+    rendre c
+
+programme :
+    variable mien = compte avec titulaire "Camille" et solde 10
+    mien.deposer(5)
+    mien.doubler()
+    afficher mien.description()
+    variable ok = mien.retirer(100)
+    si ok :
+        afficher "retiré"
+    sinon :
+        afficher "solde insuffisant"
+    variable epargne = livret avec titulaire "Camille" et solde 200 et taux 3
+    variable choses (liste de affichables) = [mien, epargne]
+    pour chaque chose dans choses :
+        afficher chose.description()
+    variable texte = en json de choses
+    variable relue (liste de affichables) = lire json texte
+    afficher (element 2 de relue).description()
+    variable verse = verser(epargne, 50)
+    afficher verse.forme
+    variable f = cercle avec rayon 2
+    afficher f.aire()
