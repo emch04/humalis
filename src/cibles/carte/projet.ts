@@ -15,6 +15,7 @@ import { GenerateurC, avecCarte, messageVisible, chaineC, type RosEnCours } from
 import { HUMALIS_C, HUMALIS_H, HUMALIS_CARTE_H } from '../c/execution.js';
 import { CARTE_SIMULEE_C } from './simulee.js';
 import { CARTE_ESP32_C } from './esp32.js';
+import { CARTE_ROS2_C, fichiersPaquetRos, nomPaquetRos } from './ros2.js';
 import { carteNommee, MEMOIRE, PRIORITES, type Carte } from '../../embarque/cartes.js';
 import { simplifier } from '../../analyse/elements.js';
 
@@ -356,12 +357,43 @@ function description(m: MicrologicielRI, carte: Carte, ecrit: string, preparatio
   return l.join('\n');
 }
 
+/** Le LISEZMOI d'un paquet ROS 2 produit. */
+function lisezmoiRos(paquet: string, source: string, m: MicrologicielRI): string {
+  const ros = m.ros!;
+  return `# ${paquet}
+
+Les nœuds ROS 2 produits par Humalis depuis \`${source}\` : un paquet colcon en C (rclc), pour ROS 2 Jazzy.
+
+\`\`\`sh
+docker build -t ${paquet} .
+docker run --rm -it --network host ${paquet}
+\`\`\`
+
+Ou dans un espace de travail ROS 2 (avec \`ros-jazzy-rclc\` et \`ros-jazzy-rclc-parameter\`) : \`colcon build\`, puis
+\`ros2 run ${paquet} ${paquet}\`.
+
+- Nœuds : ${ros.noeuds.map((n) => n.nom).join(', ')}.
+- Reçoit : ${ros.recevoirs.map((r) => `${r.sujet} (${r.message})`).join(', ') || 'rien'}.
+- Publie : ${ros.publications.map((p) => `${p.sujet} (${p.message})`).join(', ') || 'rien'} ; l'état du robot sur /diagnostics.
+- Services (std_srvs/Trigger) : ${ros.services.map((s) => s.nom).join(', ') || 'aucun'}.
+- Paramètres (\`ros2 param set\`) : ${ros.parametres.map((p) => p.nom).join(', ') || 'aucun'}.
+
+Les tâches sont des fils POSIX ; elles passent en temps réel (SCHED_FIFO) quand le système le permet
+(\`docker run --cap-add sys_nice\`, ou \`ulimit -r\`). Les variables « avec memorisee » sont gardées dans
+\`HUMALIS_MEMOIRE\` (par défaut \`./memoire\`).
+`;
+}
+
 /** Ce que la cible carte ne sait pas faire de ce fichier : une erreur par endroit, avec sa ligne. */
-export function verifierPourCarte(application: Application, source = 'micrologiciel.humalis'): Diagnostic[] {
+export function verifierPourCarte(application: Application, source = 'micrologiciel.humalis', simulee = true): Diagnostic[] {
   const m = application.micrologiciel;
   if (!m) return [{ gravite: 'erreur', ligne: 1, message: 'ce fichier n\'a pas de bloc « micrologiciel pour "esp32-s3" : » : la cible carte produit le micrologiciel d\'une carte depuis ce bloc.' }];
   const carte = carteNommee(m.carte);
   if (!carte) return [{ gravite: 'erreur', ligne: m.ligne, message: `la carte « ${m.carte} » n'est pas encore connue.` }];
+  // Les nœuds ROS 2 sur une carte passeront par micro-ROS : ce composant d'ESP-IDF n'est pas encore installé.
+  if (!simulee && m.ros && carte.nom !== 'ros2') {
+    return [{ gravite: 'erreur', ligne: m.ros.noeuds[0]?.ligne ?? m.ligne, message: `les nœuds ROS 2 sur l'${carte.titre} passent par micro-ROS, qui n'est pas encore dans Humalis : essayez-les sur la carte simulée (--simulee, ou humalis lancer), ou sur un ordinateur sous Linux (un fichier de nœuds sans « micrologiciel pour », --cible ros2).` }];
+  }
   const vus = new Set<string>();
   return ecrireProgramme(application, source, carte)
     .refus.filter((r) => {
@@ -401,6 +433,19 @@ export function genererMicrologiciel(application: Application, options: { nom: s
       ['carte-simulee.c', CARTE_SIMULEE_C],
       ['Makefile', makefileSimule(options.source)],
       ['LISEZMOI.md', lisezmoiSimule(options.nom, options.source, carte, rapport)],
+    ]);
+  }
+  // Un ordinateur sous Linux (ROS 2 Jazzy) : un paquet colcon et son Dockerfile.
+  if (carte.nom === 'ros2') {
+    const paquet = nomPaquetRos(options.nom);
+    return new Map([
+      ...fichiersPaquetRos(paquet, options.source),
+      ['src/programme.c', code],
+      ['src/humalis.h', HUMALIS_H],
+      ['src/humalis-carte.h', HUMALIS_CARTE_H],
+      ['src/humalis.c', HUMALIS_C],
+      ['src/carte-ros2.c', CARTE_ROS2_C],
+      ['LISEZMOI.md', lisezmoiRos(paquet, options.source, m)],
     ]);
   }
   const nom = nomC(options.nom).replace(/_/g, '-') || 'micrologiciel';

@@ -319,6 +319,7 @@ H_SANS_RETOUR void hcs_arreter(const char *raison);
 void hc_ros_publier(int publication);
 void hc_ros_passer(int etat);
 HValeur hc_ros_etat_texte(void);
+int hc_ros_etat_numero(void);
 void hc_ros_arreter(void);
 void hc_ros_rendre(HValeur texte);
 void hc_ros_copier(HValeur *const *vers, HValeur *const *de, size_t n);
@@ -489,7 +490,8 @@ static void hc_ecrire_ko(char *dans, size_t n, size_t octets) {
 static H_PAR_FIL char hc_raison_echec[256];
 
 static bool hc_tour(HCorpsCarte corps, HZone *zone) {
-  bool reussi = false;
+  /* volatile : la valeur doit survivre au longjmp d'une erreur. */
+  volatile bool reussi = false;
   hc_raison_echec[0] = 0;
   HEssai base;
   h_essai_base = &base;
@@ -1160,6 +1162,13 @@ void hc_ros_passer(int etat) {
   if (change) hcs_ros_etat(etat);
 }
 
+int hc_ros_etat_numero(void) {
+  hcs_verrouiller();
+  int e = hc_ros_etat_courant;
+  hcs_deverrouiller();
+  return e;
+}
+
 HValeur hc_ros_etat_texte(void) {
   hcs_verrouiller();
   int e = hc_ros_etat_courant;
@@ -1277,6 +1286,9 @@ int hc_lancer(HMicrologiciel *m) {
   hc_qui = "le démarrage (micrologiciel)";
   hc_tache = NULL;
   hc_tour(m->demarrage, &demarrage);
+  /* Les nœuds ROS 2 : abonnés, publiés, servis, avant les tâches qui publient (leurs messages arrivent dans la file
+   * des événements). */
+  if (m->ros) hcs_ros_lancer(m);
   /* Puis les tâches, les interruptions et les minuteries. */
   if (m->nombre_evenements) hcs_creer_tache("evenements", hc_corps_evenements, NULL, m->pile_evenements, m->octets_pile_evenements, 20, -1);
   if (m->nombre_abonnements) hcs_creer_tache("messagerie", hc_corps_messagerie, NULL, m->pile_messagerie, m->octets_pile_messagerie, 12, -1);
@@ -1284,8 +1296,6 @@ int hc_lancer(HMicrologiciel *m) {
     HTacheCarte *t = &m->taches[i];
     hcs_creer_tache(t->nom, hc_corps_tache, t, t->pile, t->octets_pile, t->priorite, t->coeur);
   }
-  /* Les nœuds ROS 2 : abonnés, publiés, servis (leurs messages arrivent dans la file des événements). */
-  if (m->ros) hcs_ros_lancer(m);
   if (m->nombre_evenements) hcs_activer_evenements(m, hc_file_evenements);
   return hcs_tourner(m);
 }

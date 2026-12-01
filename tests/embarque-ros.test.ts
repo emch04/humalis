@@ -203,3 +203,115 @@ describe('les nœuds ROS 2 : les refus du compilateur', () => {
     expect(erreurs(avec('>service "arret" :', '>>rendre 3')).join('\n')).toContain('un service rend un texte');
   });
 });
+
+// La cible ros2 : un fichier de nœuds sans « micrologiciel pour » devient un paquet ROS 2 (C sur rclc) pour Linux.
+const NOEUD_SEUL = [
+  'noeud "base_mobile" :',
+  '>parametre vitesse_max = 0,5 metres par seconde',
+  '>variable odometrie (Odometry)',
+  '>variable batterie (BatteryState)',
+  '',
+  '>recevoir commande (Twist) sur "/cmd_vel" :',
+  '>>variable v = commande.lineaire.x',
+  '>>si v est superieur a vitesse_max :',
+  '>>>changer v par vitesse_max',
+  '>>changer odometrie.vitesse.lineaire.x par v',
+  '>>changer odometrie.vitesse.angulaire.z par commande.angulaire.z',
+  '',
+  '>recevoir mesure (BatteryState) sur "/batterie" :',
+  '>>changer batterie par mesure',
+  '',
+  '>publier odometrie sur "/odom" toutes les 100 millisecondes',
+  '',
+  '>service "arret_urgence" :',
+  '>>passer en etat "urgence"',
+  '>>rendre "arrêt demandé"',
+  '',
+  'superviser base_mobile :',
+  '>si aucune mesure depuis 2 secondes et etat est egal a "normal" :',
+  '>>passer en etat "batterie inconnue"',
+  '>si batterie.tension est inferieure a 10,5 volts et etat est egal a "normal" :',
+  '>>passer en etat "batterie faible"',
+];
+
+describe('la cible ros2', () => {
+  it('un fichier de nœuds sans « micrologiciel pour » vise un ordinateur sous Linux : un paquet ROS 2 et son Dockerfile', () => {
+    const r = compiler(programme(...NOEUD_SEUL));
+    expect(r.diagnostics.filter((d) => d.gravite === 'erreur').map((d) => d.message)).toEqual([]);
+    expect(r.application!.micrologiciel!.carte).toBe('ros2');
+    expect(verifierPourCarte(r.application!, 'base_mobile.humalis', false)).toEqual([]);
+    const f = genererMicrologiciel(r.application!, { nom: 'base_mobile', source: 'base_mobile.humalis', simulee: false });
+    expect([...f.keys()].sort()).toEqual(['.dockerignore', 'CMakeLists.txt', 'Dockerfile', 'LISEZMOI.md', 'package.xml', 'src/carte-ros2.c', 'src/humalis-carte.h', 'src/humalis.c', 'src/humalis.h', 'src/programme.c']);
+    expect(f.get('package.xml')).toContain('<name>base_mobile</name>');
+    for (const d of ['rclc', 'rclc_parameter', 'geometry_msgs', 'nav_msgs', 'sensor_msgs', 'std_srvs', 'diagnostic_msgs']) expect(f.get('package.xml')).toContain(`<depend>${d}</depend>`);
+    expect(f.get('Dockerfile')).toContain('FROM ros:jazzy-ros-base');
+    expect(f.get('src/programme.c')).toContain('"geometry_msgs/msg/Twist", "/cmd_vel"');
+  });
+
+  it('les nœuds d’une ESP32 attendent micro-ROS : refusés pour la carte, permis sur la carte simulée', () => {
+    const r = compiler(programme(...BASE));
+    expect(verifierPourCarte(r.application!, 'm.humalis', false)[0]?.message).toContain('passent par micro-ROS');
+    expect(verifierPourCarte(r.application!, 'm.humalis', true)).toEqual([]);
+  });
+
+  it.skipIf(!ccPresent)('un fichier de nœuds seul tourne aussi sur la carte simulée', () => {
+    const r = simuler(
+      programme(...NOEUD_SEUL),
+      ['0 ms : /batterie recoit tension 12,4', '150 ms : /cmd_vel recoit lineaire.x 0,8, angulaire.z 0,2', '1 seconde : appel arret_urgence', 'fin a 2500 ms', ''].join('\n'),
+    );
+    expect(r.erreur).toBe('');
+    expect(r.sortie).toContain('[200 ms] /odom : vitesse.lineaire.x 0,5, vitesse.angulaire.z 0,2');
+    expect(r.sortie).toContain('[1000 ms] état : urgence\n[1000 ms] service arret_urgence : arrêt demandé');
+    // Une seule mesure de la batterie (12,4 V, au-dessus du seuil) ; à 2 s, le robot est déjà en urgence : l'état reste.
+    expect(r.sortie).not.toContain('batterie');
+    // Sans appel au service, deux secondes sans mesure : la batterie est « inconnue ».
+    const sans = simuler(programme(...NOEUD_SEUL), ['0 ms : /batterie recoit tension 12,4', 'fin a 2500 ms', ''].join('\n'));
+    expect(sans.sortie).toContain('[2000 ms] état : batterie inconnue');
+  });
+
+  // Construit et lancé pour de vrai dans ROS 2 Jazzy (Docker, image ros:jazzy-ros-base) quand Docker répond.
+  const docker = spawnSync('docker', ['image', 'inspect', 'ros:jazzy-ros-base'], { encoding: 'utf8' }).status === 0;
+  it.skipIf(!docker || !process.env.HUMALIS_ESSAI_DOCKER)('dans Docker : le nœud reçoit, plafonne, publie, se règle, sert et dit son état', () => {
+    const r = compiler(programme(...NOEUD_SEUL));
+    const dossier = mkdtempSync(join(racine, 'ros2-'));
+    for (const [chemin, contenu] of genererMicrologiciel(r.application!, { nom: 'base_mobile', source: 'base_mobile.humalis', simulee: false })) {
+      mkdirSync(join(dossier, chemin, '..'), { recursive: true });
+      writeFileSync(join(dossier, chemin), contenu);
+    }
+    const image = 'humalis-essai-base-mobile';
+    const construit = spawnSync('docker', ['build', '-t', image, '.'], { cwd: dossier, encoding: 'utf8', timeout: 900_000 });
+    expect(construit.status, construit.stdout.slice(-3000) + construit.stderr.slice(-3000)).toBe(0);
+    expect(construit.stdout + construit.stderr).not.toMatch(/(programme|carte-ros2)\.c:\d+:\d+: warning/);
+    const nom = `${image}-${process.pid}`;
+    spawnSync('docker', ['run', '-d', '--name', nom, image], { encoding: 'utf8' });
+    try {
+      const essai = [
+        '. /ws/install/setup.sh',
+        'sleep 3',
+        'ros2 topic pub --once -w 1 /batterie sensor_msgs/msg/BatteryState "{voltage: 12.0}" >/dev/null',
+        'ros2 topic pub -r 20 -t 30 -w 1 /cmd_vel geometry_msgs/msg/Twist "{linear: {x: 0.8}, angular: {z: 0.2}}" >/dev/null &',
+        'sleep 1.5',
+        'echo "odom $(timeout 5 ros2 topic echo --once /odom nav_msgs/msg/Odometry --field twist.twist.linear.x | head -1)"',
+        'wait',
+        'ros2 param set /base_mobile vitesse_max 0.2 >/dev/null',
+        'ros2 topic pub -r 20 -t 30 -w 1 /cmd_vel geometry_msgs/msg/Twist "{linear: {x: 0.8}}" >/dev/null &',
+        'sleep 1.5',
+        'echo "odom $(timeout 5 ros2 topic echo --once /odom nav_msgs/msg/Odometry --field twist.twist.linear.x | head -1)"',
+        'wait',
+        'echo "service $(timeout 10 ros2 service call /arret_urgence std_srvs/srv/Trigger | grep Trigger_Response)"',
+        'echo "diagnostics $(timeout 5 ros2 topic echo --once /diagnostics diagnostic_msgs/msg/DiagnosticArray --field status | head -1)"',
+      ].join('\n');
+      const fini = spawnSync('docker', ['exec', nom, 'bash', '-c', essai], { encoding: 'utf8', timeout: 120_000 });
+      const sortie = fini.stdout;
+      expect(sortie).toContain('odom 0.5');
+      expect(sortie).toContain('odom 0.2');
+      expect(sortie).toContain("success=True, message='arrêt demandé'");
+      expect(sortie).toMatch(/diagnostics .*level=b'\\x02', name='base_mobile', message='urgence'/);
+      const journal = spawnSync('docker', ['logs', nom], { encoding: 'utf8' });
+      expect(journal.stdout).toContain('Nœuds ROS 2 prêts : base_mobile');
+      expect(journal.stdout).toContain('paramètre vitesse_max : 0,2');
+    } finally {
+      spawnSync('docker', ['rm', '-f', nom], { encoding: 'utf8' });
+    }
+  }, 900_000);
+});

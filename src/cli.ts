@@ -3,6 +3,7 @@ import { utiliseTaches, REFUS_TACHES_REACT } from './cibles/web/taches.js';
 import { genererProgramme, verifierPourLeProgramme } from './cibles/programme/projet.js';
 import { genererProgrammeC, verifierPourC, bibliothequesC, verifierBibliothequesHorsC, OPTIONS_WASM, LANCER_WASM } from './cibles/c/projet.js';
 import { genererMicrologiciel, verifierPourCarte, rapportMemoire } from './cibles/carte/projet.js';
+import { nomPaquetRos } from './cibles/carte/ros2.js';
 import { carteNommee } from './embarque/cartes.js';
 import { lireDossiersMedias, mediasLocaux, type InfoMedia } from './ri/medias.js';
 import { dimensionsImage } from './image/entete.js';
@@ -73,6 +74,7 @@ const AIDE = `Utilisation :
   humalis compile <fichier.humalis> --cible programme --sortie <dossier>
   humalis compile <fichier.humalis> --cible c --sortie <dossier> [--sans-construire] [--wasm]
   humalis compile <fichier.humalis> --cible carte --sortie <dossier> [--simulee] [--sans-construire]
+  humalis compile <fichier.humalis> --cible ros2 --sortie <dossier> [--sans-construire]
   humalis compile <fichier.humalis> --cible web [--moteur humalis|react] --sortie <dossier> [--adresse https://…] [--lire-serveur https://…]
   humalis compile <fichier.humalis> --cible statique --sortie <dossier> [--adresse https://…]
   humalis packs [--verifier <dossier>]
@@ -269,7 +271,7 @@ function compile(arguments_: string[]): number | Promise<number> {
     console.error('La cible « mobile » (Expo) a été retirée : compilez avec --cible apple pour iPhone, iPad et Mac, et --cible android pour Android.');
     return 2;
   }
-  if (cible !== 'web' && cible !== 'desktop' && cible !== 'apple' && cible !== 'android' && cible !== 'windows' && cible !== 'serveur' && cible !== 'statique' && cible !== 'programme' && cible !== 'c' && cible !== 'carte') {
+  if (cible !== 'web' && cible !== 'desktop' && cible !== 'apple' && cible !== 'android' && cible !== 'windows' && cible !== 'serveur' && cible !== 'statique' && cible !== 'programme' && cible !== 'c' && cible !== 'carte' && cible !== 'ros2') {
     console.error(
       cible === undefined
         ? 'Précisez la cible avec --cible web, --cible desktop, --cible apple, --cible android, --cible windows, --cible serveur, --cible statique, --cible programme, --cible c ou --cible carte.'
@@ -311,11 +313,12 @@ function compile(arguments_: string[]): number | Promise<number> {
   afficherDiagnostics(verifierVueWebPourLaCible(application, cible));
 
   // Un micrologiciel tourne sur une carte : la cible carte, seulement.
-  if (application.micrologiciel && cible !== 'carte') {
+  if (application.micrologiciel && cible !== 'carte' && !(cible === 'ros2' && application.micrologiciel.carte === 'ros2')) {
     console.error(`Ce fichier est un micrologiciel (ligne ${application.micrologiciel.ligne}) : compilez-le avec --cible carte (un projet ESP-IDF), ou --cible carte --simulee pour l'essayer sur cette machine.`);
     return 1;
   }
   if (cible === 'carte') return compileCarte(application, chemin, sortie, arguments_.includes('--simulee'), arguments_.includes('--sans-construire'));
+  if (cible === 'ros2') return compileRos2(application, chemin, sortie, arguments_.includes('--sans-construire'));
 
   // « utiliser bibliotheque » : des fonctions C, que seule la cible C sait appeler.
   if (cible !== 'c') {
@@ -982,7 +985,7 @@ function compileCarte(application: Application, chemin: string, sortie: string, 
     console.error(`Le fichier ${basename(chemin)} n'a pas de bloc « micrologiciel pour "esp32-s3" : » : la cible carte produit le micrologiciel d'une carte.`);
     return 1;
   }
-  const refus = verifierPourCarte(application, basename(chemin));
+  const refus = verifierPourCarte(application, basename(chemin), simulee);
   afficherDiagnostics(refus);
   if (refus.some((d) => d.gravite === 'erreur')) {
     console.error('\nLe micrologiciel ne peut pas être produit : rien n\'a été écrit.');
@@ -1022,6 +1025,39 @@ function compileCarte(application: Application, chemin: string, sortie: string, 
     }
   }
   console.error(`Pour l'envoyer sur la carte : cd ${sortie} && idf.py -p <port série> flash monitor`);
+  return 0;
+}
+
+/** « humalis compile robot.humalis --cible ros2 --sortie robot-ros2 » : le paquet ROS 2, construit dans Docker s'il est là. */
+function compileRos2(application: Application, chemin: string, sortie: string, sansConstruire: boolean): number {
+  const m = application.micrologiciel;
+  if (!m?.ros || m.carte !== 'ros2') {
+    console.error(`La cible ros2 produit un paquet ROS 2 depuis un fichier de nœuds (« noeud "base_mobile" : ») sans « micrologiciel pour » ; ${m?.ros ? 'les nœuds d\'une carte s\'essaient avec --cible carte --simulee' : `${basename(chemin)} n'a pas de nœud`}.`);
+    return 1;
+  }
+  const refus = verifierPourCarte(application, basename(chemin), false);
+  afficherDiagnostics(refus);
+  if (refus.some((d) => d.gravite === 'erreur')) {
+    console.error('\nLe paquet ne peut pas être produit : rien n\'a été écrit.');
+    return 1;
+  }
+  const nom = basename(chemin).replace(/\.humalis$/, '');
+  const fichiers = genererMicrologiciel(application, { nom, source: basename(chemin), simulee: false });
+  ecrire(sortie, fichiers);
+  if (aBlanc) return 0;
+  const paquet = nomPaquetRos(nom);
+  console.error(`Paquet ROS 2 « ${paquet} » écrit dans « ${sortie} » (${fichiers.size} fichiers).`);
+  const docker = spawnSync('docker', ['version', '--format', '{{.Server.Version}}'], { encoding: 'utf8' });
+  if (sansConstruire || docker.error || docker.status !== 0) {
+    console.error(`Pour le construire : cd ${sortie} && docker build -t ${paquet} .${!sansConstruire ? '   (Docker ne répond pas : le paquet est écrit, rien n\'est construit)' : ''}`);
+    return 0;
+  }
+  const fini = spawnSync('docker', ['build', '-t', paquet, '.'], { cwd: sortie, stdio: 'inherit' });
+  if (fini.status !== 0) {
+    console.error('\nLa construction a échoué : si l\'erreur vient du C produit, c\'est un défaut de Humalis.');
+    return 1;
+  }
+  console.error(`Pour le lancer : docker run --rm -it --network host ${paquet}`);
   return 0;
 }
 
