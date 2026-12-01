@@ -1,0 +1,254 @@
+paquet "@humalis/validation" version "1.0.0"
+
+# Validations et mise en forme de textes et de nombres, en Humalis pur.
+# Compatible avec toutes les cibles (web, statique, serveur, Apple, Android, Windows, programme, C).
+
+type bilan_validation :
+    valide : booleen
+    message : texte
+
+interne fonction est_chiffre avec c (texte) rend booleen :
+    si longueur de c est egal a 1 et "0123456789" contient c :
+        rendre vrai
+    rendre faux
+
+interne fonction est_minuscule avec c (texte) rend booleen :
+    si longueur de c est egal a 1 et "abcdefghijklmnopqrstuvwxyz" contient c :
+        rendre vrai
+    rendre faux
+
+interne fonction est_majuscule avec c (texte) rend booleen :
+    si longueur de c est egal a 1 et "ABCDEFGHIJKLMNOPQRSTUVWXYZ" contient c :
+        rendre vrai
+    rendre faux
+
+interne fonction est_lettre_ascii avec c (texte) rend booleen :
+    si est_minuscule(c) ou est_majuscule(c) :
+        rendre vrai
+    rendre faux
+
+interne fonction est_caractere_slug avec c (texte) rend booleen :
+    si est_minuscule(c) ou est_chiffre(c) :
+        rendre vrai
+    rendre faux
+
+interne fonction sans_accents_bas avec texte_source (texte) rend texte :
+    variable r = minuscules de texte_source
+    changer r par remplacer "à" par "a" dans r
+    changer r par remplacer "â" par "a" dans r
+    changer r par remplacer "ä" par "a" dans r
+    changer r par remplacer "á" par "a" dans r
+    changer r par remplacer "é" par "e" dans r
+    changer r par remplacer "è" par "e" dans r
+    changer r par remplacer "ê" par "e" dans r
+    changer r par remplacer "ë" par "e" dans r
+    changer r par remplacer "î" par "i" dans r
+    changer r par remplacer "ï" par "i" dans r
+    changer r par remplacer "í" par "i" dans r
+    changer r par remplacer "ô" par "o" dans r
+    changer r par remplacer "ö" par "o" dans r
+    changer r par remplacer "ó" par "o" dans r
+    changer r par remplacer "ù" par "u" dans r
+    changer r par remplacer "û" par "u" dans r
+    changer r par remplacer "ü" par "u" dans r
+    changer r par remplacer "ú" par "u" dans r
+    changer r par remplacer "ç" par "c" dans r
+    changer r par remplacer "ñ" par "n" dans r
+    changer r par remplacer "œ" par "oe" dans r
+    changer r par remplacer "æ" par "ae" dans r
+    rendre r
+
+fonction est_non_vide avec valeur (texte) rend booleen :
+    variable propre = sans espaces de valeur
+    si longueur de propre est superieur a 0 :
+        rendre vrai
+    rendre faux
+
+fonction a_longueur_entre avec valeur (texte) et min (nombre) et max (nombre) rend booleen :
+    variable propre = sans espaces de valeur
+    variable n = longueur de propre
+    si n est superieur ou egal a min et n est inferieur ou egal a max :
+        rendre vrai
+    rendre faux
+
+fonction est_dans_intervalle avec valeur (nombre) et min (nombre) et max (nombre) rend booleen :
+    si valeur est superieur ou egal a min et valeur est inferieur ou egal a max :
+        rendre vrai
+    rendre faux
+
+fonction nettoyer_espaces avec valeur (texte) rend texte :
+    variable propre = sans espaces de valeur
+    variable resultat = ""
+    variable precedent_espace = faux
+    pour chaque i de 1 a longueur de propre :
+        variable c = caractere i de propre
+        si c est egal a " " ou c est egal a "\t" ou c est egal a "\n" :
+            si non precedent_espace :
+                changer resultat par "{resultat} "
+                changer precedent_espace par vrai
+        sinon :
+            changer resultat par "{resultat}{c}"
+            changer precedent_espace par faux
+    rendre resultat
+
+fonction tronquer avec valeur (texte) et max (nombre) rend texte :
+    exige que max est superieur ou egal a 1
+    variable propre = sans espaces de valeur
+    si longueur de propre est inferieur ou egal a max :
+        rendre propre
+    si max est egal a 1 :
+        rendre "…"
+    variable coupe = sans espaces de (caracteres 1 a (max - 1) de propre)
+    rendre "{coupe}…"
+
+fonction en_slug avec valeur (texte) rend texte :
+    variable base = sans_accents_bas(sans espaces de valeur)
+    variable resultat = ""
+    variable precedent_tiret = vrai
+    pour chaque i de 1 a longueur de base :
+        variable c = caractere i de base
+        si est_caractere_slug(c) :
+            changer resultat par "{resultat}{c}"
+            changer precedent_tiret par faux
+        sinon :
+            si non precedent_tiret :
+                changer resultat par "{resultat}-"
+                changer precedent_tiret par vrai
+    si longueur de resultat est superieur a 0 et resultat finit par "-" :
+        si longueur de resultat est egal a 1 :
+            rendre ""
+        rendre caracteres 1 a (longueur de resultat - 1) de resultat
+    rendre resultat
+
+fonction est_email avec valeur (texte) rend booleen :
+    variable propre = sans espaces de valeur
+    si longueur de propre est inferieur a 5 :
+        rendre faux
+    si propre contient " " ou propre contient "\t" ou propre contient "\n" :
+        rendre faux
+    variable parties = decouper propre par "@"
+    si nombre de parties est different de 2 :
+        rendre faux
+    variable local = element 1 de parties
+    variable domaine = element 2 de parties
+    si longueur de local est egal a 0 ou longueur de domaine est inferieur a 3 :
+        rendre faux
+    si local commence par "." ou local finit par "." ou local contient ".." :
+        rendre faux
+    si domaine commence par "." ou domaine finit par "." ou domaine contient ".." :
+        rendre faux
+    si non (domaine contient ".") :
+        rendre faux
+    variable morceaux = decouper domaine par "."
+    pour chaque m dans morceaux :
+        si longueur de m est egal a 0 :
+            rendre faux
+        si m commence par "-" ou m finit par "-" :
+            rendre faux
+    variable extension = element (nombre de morceaux) de morceaux
+    si longueur de extension est inferieur a 2 :
+        rendre faux
+    pour chaque i de 1 a longueur de extension :
+        si non est_lettre_ascii(caractere i de extension) :
+            rendre faux
+    rendre vrai
+
+fonction est_adresse_web avec valeur (texte) rend booleen :
+    variable propre = sans espaces de valeur
+    si propre contient " " ou propre contient "\t" ou propre contient "\n" :
+        rendre faux
+    variable reste = ""
+    si propre commence par "https://" :
+        si longueur de propre est inferieur ou egal a 8 :
+            rendre faux
+        changer reste par caracteres 9 a (longueur de propre) de propre
+    sinon :
+        si propre commence par "http://" :
+            si longueur de propre est inferieur ou egal a 7 :
+                rendre faux
+            changer reste par caracteres 8 a (longueur de propre) de propre
+        sinon :
+            rendre faux
+    variable hote = element 1 de (decouper reste par "/")
+    changer hote par element 1 de (decouper hote par "?")
+    changer hote par element 1 de (decouper hote par ":")
+    si longueur de hote est egal a 0 :
+        rendre faux
+    si hote est egal a "localhost" :
+        rendre vrai
+    si non (hote contient ".") ou hote commence par "." ou hote finit par "." ou hote contient ".." :
+        rendre faux
+    rendre vrai
+
+fonction est_telephone avec valeur (texte) rend booleen :
+    variable propre = sans espaces de valeur
+    si longueur de propre est egal a 0 :
+        rendre faux
+    variable chiffres = 0
+    pour chaque i de 1 a longueur de propre :
+        variable c = caractere i de propre
+        si est_chiffre(c) :
+            changer chiffres par chiffres + 1
+        sinon :
+            si c est egal a "+" :
+                si i est different de 1 :
+                    rendre faux
+            sinon :
+                si non (" -.()" contient c) :
+                    rendre faux
+    si chiffres est superieur ou egal a 8 et chiffres est inferieur ou egal a 15 :
+        rendre vrai
+    rendre faux
+
+fonction verifier_mot_de_passe avec valeur (texte) rend bilan_validation :
+    si longueur de valeur est inferieur a 8 :
+        rendre bilan_validation avec valide faux et message "Au moins 8 caractères."
+    variable a_minuscule = faux
+    variable a_majuscule = faux
+    variable a_chiffre = faux
+    pour chaque i de 1 a longueur de valeur :
+        variable c = caractere i de valeur
+        si est_minuscule(c) :
+            changer a_minuscule par vrai
+        si est_majuscule(c) :
+            changer a_majuscule par vrai
+        si est_chiffre(c) :
+            changer a_chiffre par vrai
+    si non a_majuscule :
+        rendre bilan_validation avec valide faux et message "Ajoutez au moins une majuscule."
+    si non a_minuscule :
+        rendre bilan_validation avec valide faux et message "Ajoutez au moins une minuscule."
+    si non a_chiffre :
+        rendre bilan_validation avec valide faux et message "Ajoutez au moins un chiffre."
+    rendre bilan_validation avec valide vrai et message ""
+
+fonction est_mot_de_passe_fort avec valeur (texte) rend booleen :
+    variable bilan = verifier_mot_de_passe(valeur)
+    rendre bilan.valide
+
+test "validations de texte" :
+    verifier que est_non_vide("  Bonjour  ") vaut vrai
+    verifier que est_non_vide("   ") vaut faux
+    verifier que a_longueur_entre("  Scolaris ", 3, 20) vaut vrai
+    verifier que a_longueur_entre("ab", 3, 20) vaut faux
+    verifier que nettoyer_espaces("  Bonjour   le   monde  ") vaut "Bonjour le monde"
+    verifier que tronquer("Bonjour tout le monde", 10) vaut "Bonjour t…"
+    verifier que tronquer("Court", 10) vaut "Court"
+    verifier que en_slug("Café & Thé d'Été !") vaut "cafe-the-d-ete"
+
+test "email, adresse web, téléphone et mot de passe" :
+    verifier que est_email("camille@exemple.fr") vaut vrai
+    verifier que est_email("camille@sous.exemple.cd") vaut vrai
+    verifier que est_email("pas-un-email") vaut faux
+    verifier que est_email("a..b@exemple.fr") vaut faux
+    verifier que est_email("a@exemple.1") vaut faux
+    verifier que est_adresse_web("https://humalis.dev/guide") vaut vrai
+    verifier que est_adresse_web("http://localhost:3000") vaut vrai
+    verifier que est_adresse_web("javascript:alert(1)") vaut faux
+    verifier que est_telephone("+243 81 234 56 78") vaut vrai
+    verifier que est_telephone("06-12-34-56-78") vaut vrai
+    verifier que est_telephone("123") vaut faux
+    verifier que est_mot_de_passe_fort("Humalis2026") vaut vrai
+    verifier que est_mot_de_passe_fort("faible") vaut faux
+    verifier que est_dans_intervalle(15, 0, 20) vaut vrai
+    verifier que est_dans_intervalle(25, 0, 20) vaut faux

@@ -41,8 +41,18 @@ interface Contexte {
   compteur: { n: number };
 }
 
-/** Un nom sûr dans chaque langue : GLSL réserve les noms à deux soulignés de suite, « $i » devient « v_xi ». */
-const propre = (n: string) => n.replace(/[^A-Za-z0-9_]/g, 'x').replace(/__/g, '_u');
+/**
+ * Un nom sûr dans chaque langue : jamais de double souligné (interdit en GLSL), et deux noms distincts
+ * (par exemple « été » et « ôté », ou « _i » et « i ») ne se confondent jamais. Les noms simples en ASCII
+ * restent lisibles tels quels.
+ */
+const NOM_SIMPLE = /^[A-Za-z0-9]+(?:_[A-Za-z0-9]+)*$/;
+function propre(n: string): string {
+  if (NOM_SIMPLE.test(n) && !n.startsWith('u_')) return n;
+  let r = 'u_';
+  for (const c of n) r += /^[A-Za-wyz0-9]$/.test(c) ? c : `x${c.codePointAt(0)!.toString(16)}_`;
+  return r;
+}
 const nomLocal = (n: string) => `v_${propre(n)}`;
 const nomFonction = (n: string) => `f_${propre(n)}`;
 

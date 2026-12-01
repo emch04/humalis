@@ -1,0 +1,117 @@
+paquet "@humalis/calcul" version "1.0.0"
+
+# Statistiques, interpolation, bornes et distances, en Humalis pur.
+# Compatible avec toutes les cibles (web, statique, serveur, Apple, Android, Windows, programme, C).
+
+type statistique :
+    compte : nombre
+    somme : nombre
+    moyenne : nombre
+    mediane : nombre
+    minimum : nombre
+    maximum : nombre
+    ecart_type : nombre
+
+fonction borner avec valeur (nombre) et min (nombre) et max (nombre) rend nombre :
+    exige que min est inferieur ou egal a max
+    si valeur est inferieur a min :
+        rendre min
+    si valeur est superieur a max :
+        rendre max
+    rendre valeur
+
+fonction interpoler avec depart (nombre) et arrivee (nombre) et facteur (nombre) rend nombre :
+    rendre depart + (arrivee - depart) * facteur
+
+fonction proportion avec valeur (nombre) et depart (nombre) et arrivee (nombre) rend nombre :
+    si arrivee est egal a depart :
+        rendre 0
+    rendre (valeur - depart) / (arrivee - depart)
+
+fonction pourcentage avec partie (nombre) et total (nombre) rend nombre :
+    si total est egal a 0 :
+        rendre 0
+    rendre (partie / total) * 100
+
+fonction arrondir_au_pas avec valeur (nombre) et pas (nombre) rend nombre :
+    exige que pas est superieur a 0
+    rendre (arrondi de (valeur / pas)) * pas
+
+fonction mediane avec valeurs (liste de nombres) rend nombre :
+    variable n = nombre de valeurs
+    exige que n est superieur a 0
+    variable triees = trier valeurs
+    variable milieu = quotient de n par 2
+    si reste de n par 2 est egal a 1 :
+        rendre element (milieu + 1) de triees
+    rendre (element milieu de triees + element (milieu + 1) de triees) / 2
+
+fonction percentile avec valeurs (liste de nombres) et rang (nombre entre 0 et 100) rend nombre :
+    variable n = nombre de valeurs
+    exige que n est superieur a 0
+    variable triees = trier valeurs
+    si n est egal a 1 :
+        rendre element 1 de triees
+    variable position = (rang / 100) * (n - 1)
+    variable bas = arrondi inferieur de position
+    variable haut = arrondi superieur de position
+    variable poids = position - bas
+    variable v_bas = element (bas + 1) de triees
+    variable v_haut = element (haut + 1) de triees
+    rendre v_bas + (v_haut - v_bas) * poids
+
+fonction variance avec valeurs (liste de nombres) rend nombre :
+    variable n = nombre de valeurs
+    exige que n est superieur a 0
+    variable m = moyenne de valeurs
+    variable somme_carres = 0
+    pour chaque v dans valeurs :
+        variable d = v - m
+        changer somme_carres par somme_carres + d * d
+    rendre somme_carres / n
+
+fonction ecart_type avec valeurs (liste de nombres) rend nombre :
+    rendre racine de variance(valeurs)
+
+fonction etendue avec valeurs (liste de nombres) rend nombre :
+    exige que nombre de valeurs est superieur a 0
+    rendre (maximum de valeurs) - (minimum de valeurs)
+
+fonction resume_statistique avec valeurs (liste de nombres) rend statistique :
+    variable n = nombre de valeurs
+    exige que n est superieur a 0
+    rendre statistique avec compte n et somme (somme de valeurs) et moyenne (moyenne de valeurs) et mediane mediane(valeurs) et minimum (minimum de valeurs) et maximum (maximum de valeurs) et ecart_type ecart_type(valeurs)
+
+fonction distance_2d avec x1 (nombre) et y1 (nombre) et x2 (nombre) et y2 (nombre) rend nombre :
+    variable dx = x2 - x1
+    variable dy = y2 - y1
+    rendre racine de (dx * dx + dy * dy)
+
+fonction distance_3d avec x1 (nombre) et y1 (nombre) et z1 (nombre) et x2 (nombre) et y2 (nombre) et z2 (nombre) rend nombre :
+    variable dx = x2 - x1
+    variable dy = y2 - y1
+    variable dz = z2 - z1
+    rendre racine de (dx * dx + dy * dy + dz * dz)
+
+test "bornes, interpolation et distances" :
+    verifier que borner(15, 0, 10) vaut 10
+    verifier que borner(-3, 0, 10) vaut 0
+    verifier que borner(4, 0, 10) vaut 4
+    verifier que interpoler(10, 20, 0,25) vaut 12,5
+    verifier que proportion(15, 10, 20) vaut 0,5
+    verifier que proportion(5, 10, 10) vaut 0
+    verifier que pourcentage(3, 12) vaut 25
+    verifier que pourcentage(3, 0) vaut 0
+    verifier que arrondir_au_pas(13, 5) vaut 15
+    verifier que distance_2d(0, 0, 3, 4) vaut 5
+    verifier que distance_3d(1, 2, 2, 4, 6, 2) vaut 5
+
+test "statistiques" :
+    verifier que mediane([10, 2, 8]) vaut 8
+    verifier que mediane([10, 2, 8, 4]) vaut 6
+    verifier que percentile([10, 20, 30, 40, 50], 50) vaut 30
+    verifier que percentile([10, 20, 30, 40, 50], 25) vaut 20
+    verifier que variance([2, 4, 4, 4, 5, 5, 7, 9]) vaut 4
+    verifier que ecart_type([2, 4, 4, 4, 5, 5, 7, 9]) vaut 2
+    verifier que etendue([5, 12, 3, 19]) vaut 16
+    verifier que mediane([]) refuse "superieur"

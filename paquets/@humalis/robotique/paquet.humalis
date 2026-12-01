@@ -1,0 +1,158 @@
+paquet "@humalis/robotique" version "1.0.0"
+
+# Régulateur PID, filtres de capteurs, cinématique différentielle, odométrie 2D et freinage d'obstacle.
+# Écrit en Humalis pur, compatible avec toutes les cibles (Node, C, Web, Apple, Android, Windows, ESP32/ROS 2).
+
+type vitesses_roues :
+    gauche : nombre
+    droite : nombre
+
+type pose_2d :
+    x : nombre
+    y : nombre
+    angle : nombre
+
+type regulateur_pid :
+    kp : nombre
+    ki : nombre
+    kd : nombre
+    min_sortie : nombre
+    max_sortie : nombre
+    integrale : nombre
+    erreur_precedente : nombre
+    initialise : booleen
+
+    fonction reinitialiser :
+        changer integrale par 0
+        changer erreur_precedente par 0
+        changer initialise par faux
+
+    fonction calculer avec consigne (nombre) et mesure (nombre) et dt (nombre) rend nombre :
+        exige que dt est superieur a 0
+        variable erreur = consigne - mesure
+        variable derivee = 0
+        si initialise :
+            changer derivee par (erreur - erreur_precedente) / dt
+        changer erreur_precedente par erreur
+        changer initialise par vrai
+        variable nouvelle_integrale = integrale + erreur * dt
+        variable sortie_brute = kp * erreur + ki * nouvelle_integrale + kd * derivee
+        si sortie_brute est superieur a max_sortie :
+            # Anti-emballement : on ne cumule pas l'intégrale si elle pousse encore au-delà du plafond.
+            si erreur est inferieur a 0 :
+                changer integrale par nouvelle_integrale
+            rendre max_sortie
+        si sortie_brute est inferieur a min_sortie :
+            si erreur est superieur a 0 :
+                changer integrale par nouvelle_integrale
+            rendre min_sortie
+        changer integrale par nouvelle_integrale
+        rendre sortie_brute
+
+interne fonction borner_valeur avec v (nombre) et bas (nombre) et haut (nombre) rend nombre :
+    si v est inferieur a bas :
+        rendre bas
+    si v est superieur a haut :
+        rendre haut
+    rendre v
+
+fonction creer_pid avec kp (nombre) et ki (nombre) et kd (nombre) et min_sortie (nombre) et max_sortie (nombre) rend regulateur_pid :
+    exige que min_sortie est inferieur ou egal a max_sortie
+    rendre regulateur_pid avec kp kp et ki ki et kd kd et min_sortie min_sortie et max_sortie max_sortie et integrale 0 et erreur_precedente 0 et initialise faux
+
+fonction filtre_passe_bas avec precedent (nombre) et mesure (nombre) et alpha (nombre entre 0 et 1) rend nombre :
+    rendre precedent + alpha * (mesure - precedent)
+
+fonction moyenne_fenetre avec valeurs (liste de nombres) et taille (nombre) rend nombre :
+    variable n = nombre de valeurs
+    exige que n est superieur a 0
+    exige que taille est superieur ou egal a 1
+    variable debut = n - taille + 1
+    si debut est inferieur a 1 :
+        changer debut par 1
+    variable somme_locale = 0
+    variable compte_local = 0
+    pour chaque i de debut a n :
+        changer somme_locale par somme_locale + element i de valeurs
+        changer compte_local par compte_local + 1
+    rendre somme_locale / compte_local
+
+fonction zone_morte avec valeur (nombre) et seuil (nombre) rend nombre :
+    exige que seuil est superieur ou egal a 0
+    si valeur absolue de valeur est inferieur a seuil :
+        rendre 0
+    rendre valeur
+
+fonction rampe avec actuelle (nombre) et cible (nombre) et variation_max (nombre) rend nombre :
+    exige que variation_max est superieur ou egal a 0
+    variable ecart = cible - actuelle
+    si ecart est superieur a variation_max :
+        rendre actuelle + variation_max
+    si ecart est inferieur a -variation_max :
+        rendre actuelle - variation_max
+    rendre cible
+
+fonction degres_en_radians avec degres (nombre) rend nombre :
+    rendre degres * pi / 180
+
+fonction radians_en_degres avec radians (nombre) rend nombre :
+    rendre radians * 180 / pi
+
+fonction normaliser_angle avec angle (nombre) rend nombre :
+    variable resultat = angle
+    variable deux_pi = 2 * pi
+    tant que resultat est superieur a pi :
+        changer resultat par resultat - deux_pi
+    tant que resultat est inferieur ou egal a -pi :
+        changer resultat par resultat + deux_pi
+    rendre resultat
+
+fonction vitesses_differentielles avec vitesse_lineaire (nombre) et vitesse_angulaire (nombre) et entraxe (nombre) rend vitesses_roues :
+    exige que entraxe est superieur a 0
+    variable demi = entraxe / 2
+    rendre vitesses_roues avec gauche (vitesse_lineaire - vitesse_angulaire * demi) et droite (vitesse_lineaire + vitesse_angulaire * demi)
+
+fonction avancer_odometrie avec pose (pose_2d) et vitesse_gauche (nombre) et vitesse_droite (nombre) et entraxe (nombre) et dt (nombre) rend pose_2d :
+    exige que entraxe est superieur a 0
+    exige que dt est superieur a 0
+    variable v = (vitesse_gauche + vitesse_droite) / 2
+    variable w = (vitesse_droite - vitesse_gauche) / entraxe
+    variable angle_milieu = pose.angle + (w * dt) / 2
+    variable nx = pose.x + v * dt * cosinus de angle_milieu
+    variable ny = pose.y + v * dt * sinus de angle_milieu
+    variable na = normaliser_angle(pose.angle + w * dt)
+    rendre pose_2d avec x nx et y ny et angle na
+
+fonction vitesse_securisee avec vitesse_demandee (nombre) et distance_obstacle (nombre) et distance_arret (nombre) et distance_ralentissement (nombre) rend nombre :
+    exige que distance_arret est superieur ou egal a 0
+    exige que distance_ralentissement est superieur a distance_arret
+    # La marche arrière reste libre pour permettre au robot de se dégager.
+    si vitesse_demandee est inferieur ou egal a 0 :
+        rendre vitesse_demandee
+    si distance_obstacle est inferieur ou egal a distance_arret :
+        rendre 0
+    si distance_obstacle est superieur ou egal a distance_ralentissement :
+        rendre vitesse_demandee
+    variable facteur = borner_valeur((distance_obstacle - distance_arret) / (distance_ralentissement - distance_arret), 0, 1)
+    rendre vitesse_demandee * facteur
+
+test "filtres, rampe et sécurité obstacle" :
+    verifier que filtre_passe_bas(10, 20, 0,25) vaut 12,5
+    verifier que moyenne_fenetre([10, 20, 30, 40], 2) vaut 35
+    verifier que moyenne_fenetre([10, 20], 5) vaut 15
+    verifier que zone_morte(0,04, 0,1) vaut 0
+    verifier que zone_morte(-0,5, 0,1) vaut -0,5
+    verifier que rampe(0, 10, 3) vaut 3
+    verifier que rampe(8, 10, 3) vaut 10
+    verifier que rampe(10, 2, 3) vaut 7
+    verifier que vitesse_securisee(1, 0,2, 0,3, 1,3) vaut 0
+    verifier que vitesse_securisee(1, 0,8, 0,3, 1,3) vaut 0,5
+    verifier que vitesse_securisee(1, 2, 0,3, 1,3) vaut 1
+    verifier que vitesse_securisee(-0,5, 0,1, 0,3, 1,3) vaut -0,5
+
+test "cinématique et PID" :
+    verifier que arrondi de degres_en_radians(180) a 4 chiffres vaut 3,1416
+    verifier que arrondi de radians_en_degres(pi) a 4 chiffres vaut 180
+    verifier que (vitesses_differentielles(1, 2, 0,5)).gauche vaut 0,5
+    verifier que (vitesses_differentielles(1, 2, 0,5)).droite vaut 1,5
+    verifier que arrondi de (avancer_odometrie((pose_2d avec x 0 et y 0 et angle 0), 2, 2, 0,5, 0,5)).x a 4 chiffres vaut 1

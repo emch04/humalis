@@ -1,0 +1,50 @@
+paquet "@humalis/interface" version "1.0.0"
+
+# Composants d'interface réutilisables, écrits en Humalis pur.
+# Compatibles avec le web (moteur et React), le site statique, Apple, Android, Windows et Linux.
+
+composant "CarteInfo" :
+    parametre titre_carte
+    parametre description
+    parametre etiquette
+    bloc avec fond gris et bordure douce et remplissage moyenne :
+        ligne avec repartition entre et alignement centre :
+            soustitre titre_carte
+            si etiquette n'est pas vide :
+                badge etiquette
+        texte description
+
+composant "Indicateur" :
+    parametre libelle
+    parametre valeur
+    parametre detail
+    bloc avec ombre legere et bordure douce et remplissage moyenne :
+        colonne avec espacement petite :
+            texte libelle avec taille petite
+            texte valeur avec taille grande
+            si detail n'est pas vide :
+                texte detail avec taille petite
+
+composant "EtatVide" :
+    parametre titre_vide
+    parametre message
+    bloc avec fond gris et bordure douce et remplissage grande :
+        colonne avec alignement centre et espacement petite :
+            soustitre titre_vide
+            texte message
+
+composant "BandeauInfo" :
+    parametre titre_bandeau
+    parametre message
+    bloc avec fond gris et bordure douce et remplissage moyenne :
+        colonne avec espacement petite :
+            soustitre titre_bandeau
+            texte message
+
+composant "EnteteSection" :
+    parametre titre_section
+    parametre description
+    colonne avec espacement petite :
+        soustitre titre_section
+        si description n'est pas vide :
+            texte description

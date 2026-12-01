@@ -27,7 +27,11 @@ export interface OutilsForme3d {
 /** Un nombre écrit qui doit être plus grand que 0 (ou au moins 0). */
 function positif(hote: Hote, e: Expression | undefined, quoi: string, ligne: number, zeroPermis = false): void {
   if (e?.type !== 'Nombre') return;
-  if (zeroPermis ? e.valeur < 0 : e.valeur <= 0) hote.erreur(`${quoi} est ${zeroPermis ? 'positive ou nulle' : 'plus grand que 0'} : ${e.valeur} n’en est pas un.`, ligne);
+  if (zeroPermis ? e.valeur < 0 : e.valeur <= 0) {
+    const feminin = !quoi.startsWith('le ');
+    const regle = zeroPermis ? (feminin ? 'positive ou nulle' : 'positif ou nul') : feminin ? 'plus grande que 0' : 'plus grand que 0';
+    hote.erreur(`${quoi} est ${regle} : ${e.valeur} n’en est pas ${feminin ? 'une' : 'un'}.`, ligne);
+  }
 }
 
 /** Une forme d'une scène 3d : ses valeurs ont le bon type, ses réglages écrits sont dans leurs bornes. */
@@ -80,7 +84,7 @@ export function materiau(hote: Hote, m: Materiau, couleur: (e: Expression) => vo
     if (!e) continue;
     const type = hote.typeDe(e);
     if (type.genre !== 'nombre' && type.genre !== 'inconnu') hote.erreur(`${quoi} d’un matériau est un nombre, de 0 à 1.`, m.ligne);
-    if (e.type === 'Nombre' && (e.valeur < 0 || e.valeur > 1)) hote.erreur(`${quoi} va de 0 à 1 : ${e.valeur} n’en est pas un.`, m.ligne);
+    if (e.type === 'Nombre' && (e.valeur < 0 || e.valeur > 1)) hote.erreur(`${quoi} va de 0 à 1 : ${e.valeur} n’en est pas ${quoi.startsWith('le ') ? 'un' : 'une'}.`, m.ligne);
   }
   if (m.texture !== undefined && !/\.(png|jpe?g|webp)$/i.test(m.texture)) hote.erreur(`« ${m.texture} » n’est pas une image : la texture d’un matériau est un .png, un .jpg ou un .webp.`, m.ligne);
 }

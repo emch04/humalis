@@ -440,7 +440,7 @@ export const ENTREES_ERREURS_JEUX_3: readonly EntreeErreur[] = [
     'Donne une valeur dans les bornes.',
     garage(scene3d('        cube a 0, 0, 0 de 0 par 1 par 1\n')),
     garage(scene3d('        cube a 0, 0, 0 de 1 par 1 par 1\n')),
-    'est plus grand que 0', { sites: 4 }),
+    'est plus grande que 0', { sites: 4 }),
   e('jeu3d-modele-format', 'sens', 'Un modèle qui n’est pas en glTF',
     'Humalis lit les modèles glTF 2.0 (.glb, ou .gltf avec ses fichiers), le format que Blender et les autres outils exportent.',
     'Exporte le modèle en .glb (Blender : Fichier › Exporter › glTF 2.0).',

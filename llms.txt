@@ -1583,7 +1583,7 @@ serveur "boutique" :
 - HUM-1122 Toucher une fiche sans scène 3d : vise une fiche d’une scène 3d
 - HUM-1123 Une collision entre une fiche 2d et une fiche 3d : compare deux fiches de même sorte
 - HUM-1124 Une fiche 2d là où il faut une fiche 3d : une fiche 3d, qui a x, y et z
-- HUM-1125 Une taille, un champ ou une lumière hors de ses bornes : est plus grand que 0
+- HUM-1125 Une taille, un champ ou une lumière hors de ses bornes : est plus grande que 0
 - HUM-1126 Un modèle qui n’est pas en glTF : n’est pas un modèle glTF
 - HUM-1127 Un dessin écrit à la main qui n’est pas déclaré : n’est pas déclaré
 - HUM-1128 Un dessin 3d écrit à la main mal déclaré : commence par une majuscule
