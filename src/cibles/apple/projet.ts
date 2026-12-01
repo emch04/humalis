@@ -248,6 +248,7 @@ function fonctionsSwift(application: Application, app: ContexteApple, portee: Po
       nomEtatRequete: (n) => n,
       estHorsLigne: () => false,
       retourSouple: info.retour.genre === 'inconnu',
+      nomFonction: f.nom,
       ...(info.opt ? {} : { retour: info.retour }),
     };
     // Une fonction qui lève une erreur la transmet : ses appels qui échouent s'y écrivent « try ».
@@ -258,8 +259,8 @@ function fonctionsSwift(application: Application, app: ContexteApple, portee: Po
     const corps = new Ecrivain();
     // « (nombre entier) » : vérifié à l'entrée (une erreur levée dans une fonction qui lève, sinon l'arrêt).
     corps.indenter(() => {
-      for (const p of f.parametres) if (p.type.genre === 'nombre' && p.type.entier) corps.ligne(`${info.leve ? 'try entierHumalisEssai' : 'entierHumalis'}(${nomSwift(p.nom)}, ${chaineSwift(`la fonction « ${f.nom} » (${p.nom})`)})`);
-      for (const p of f.parametres) if (p.type.genre === 'nombre' && p.type.bornes) corps.ligne(`${info.leve ? 'try bornesHumalisEssai' : 'bornesHumalis'}(${nomSwift(p.nom)}, ${p.type.bornes.min}, ${p.type.bornes.max}, ${chaineSwift(`la fonction « ${f.nom} » attend pour « ${p.nom} »`)})`);
+      // Un paramètre « nombre entier » est un Int : celui qui appelle l'a déjà vérifié en le convertissant.
+      for (const p of f.parametres) if (p.type.genre === 'nombre' && p.type.bornes) corps.ligne(`${info.leve ? 'try bornesHumalisEssai' : 'bornesHumalis'}(${p.type.entier ? `Double(${nomSwift(p.nom)})` : nomSwift(p.nom)}, ${p.type.bornes.min}, ${p.type.bornes.max}, ${chaineSwift(`la fonction « ${f.nom} » attend pour « ${p.nom} »`)})`);
     });
     corps.indenter(() => new EcrivainActions(hote, new Map()).ecrire(corps, f.corps, { fonction: true }));
     const texte = corps.texte();

@@ -25,6 +25,7 @@ extension FicheHumalis {
 
 extension String: AffichableHumalis { var enTexteHumalis: String { self } }
 extension Double: AffichableHumalis { var enTexteHumalis: String { formaterNombre(self) } }
+extension Int: AffichableHumalis { var enTexteHumalis: String { formaterNombre(Double(self)) } }
 extension Bool: AffichableHumalis { var enTexteHumalis: String { self ? "vrai" : "faux" } }
 extension Array: AffichableHumalis where Element: AffichableHumalis {
     var enTexteHumalis: String { map(\.enTexteHumalis).joined(separator: ", ") }
@@ -485,6 +486,29 @@ func trouverMotifHumalis(_ motif: String, _ texte: String) -> [String] {
 /** « (nombre entre -90 et 90) » : vérifié à l'entrée d'une fonction. */
 func bornesHumalis(_ n: Double, _ min: Double, _ max: Double, _ ou: String) {
     guard n >= min, n <= max else { fatalError("\(ou) un nombre entre \(formaterNombre(min)) et \(formaterNombre(max)) ; \(formaterNombre(n)) n'y est pas.") }
+}
+
+/** Un nombre devenu « nombre entier » (Int) : une virgule est une erreur qui dit où. */
+func entierDeHumalis(_ n: Double, _ ou: String) -> Int {
+    guard n == n.rounded(), n.isFinite, abs(n) < 9.2e18 else { fatalError("\(ou) attend un nombre entier ; \(formaterNombre(n)) n'en est pas un.") }
+    return Int(n)
+}
+
+/** « + », « - », « * » entre nombres entiers (Int) : exacts, et une erreur qui le dit au-delà du plus grand Int. */
+func plusEntierHumalis(_ a: Int, _ b: Int) -> Int {
+    let (r, depasse) = a.addingReportingOverflow(b)
+    if depasse { fatalError("« + » : le résultat dépasse le plus grand nombre entier (9 223 372 036 854 775 807).") }
+    return r
+}
+func moinsEntierHumalis(_ a: Int, _ b: Int) -> Int {
+    let (r, depasse) = a.subtractingReportingOverflow(b)
+    if depasse { fatalError("« - » : le résultat dépasse le plus grand nombre entier (9 223 372 036 854 775 807).") }
+    return r
+}
+func foisEntierHumalis(_ a: Int, _ b: Int) -> Int {
+    let (r, depasse) = a.multipliedReportingOverflow(by: b)
+    if depasse { fatalError("« * » : le résultat dépasse le plus grand nombre entier (9 223 372 036 854 775 807).") }
+    return r
 }
 
 /** « (nombre entier) » : vérifié à l'entrée d'une fonction. */
@@ -990,7 +1014,7 @@ func retirerPremier<T: Equatable>(_ liste: inout [T], _ valeur: T) {
  * nombre…). Chacun arrête l'application en disant pourquoi ; sa variante « …Essai », produite ici depuis le même
  * texte, lève l'erreur à la place : là où « essayer » la rattrape, ou dans une fonction qui la transmet (« throws »).
  */
-export const OUTILS_QUI_ECHOUENT = ['dateLueHumalis', 'anneeHumalis', 'moisHumalis', 'jourDuMoisHumalis', 'jourDeLaSemaineHumalis', 'motifLuHumalis', 'correspondAuMotifHumalis', 'trouverMotifHumalis', 'remplacerMotifHumalis', 'caracteresHumalis', 'enNombreHumalis', 'lireJsonHumalis', 'dictionnaireLuHumalis', 'valeurDansHumalis', 'clesHumalis', 'aLaCleHumalis', 'changerValeurHumalis', 'elementHumalis', 'changerElementHumalis', 'listeHumalis', 'racineHumalis', 'resteHumalis', 'quotientHumalis', 'logarithmeHumalis', 'medianeHumalis', 'ecartTypeHumalis', 'trancheHumalis', 'depuisBase64Humalis', 'retirerCleHumalis', 'entierHumalis', 'bornesHumalis', 'matriceLueHumalis', 'matriceHumalis', 'produitMatricesHumalis', 'ajoutMatricesHumalis', 'additionMatricesHumalis', 'soustractionMatricesHumalis', 'echelleMatriceHumalis', 'transposeeHumalis', 'matriceCarreeHumalis', 'determinantHumalis', 'inverseMatriceHumalis', 'identiteHumalis', 'produitScalaireHumalis', 'elementMatriceHumalis'];
+export const OUTILS_QUI_ECHOUENT = ['dateLueHumalis', 'anneeHumalis', 'moisHumalis', 'jourDuMoisHumalis', 'jourDeLaSemaineHumalis', 'motifLuHumalis', 'correspondAuMotifHumalis', 'trouverMotifHumalis', 'remplacerMotifHumalis', 'caracteresHumalis', 'enNombreHumalis', 'lireJsonHumalis', 'dictionnaireLuHumalis', 'valeurDansHumalis', 'clesHumalis', 'aLaCleHumalis', 'changerValeurHumalis', 'elementHumalis', 'changerElementHumalis', 'listeHumalis', 'racineHumalis', 'resteHumalis', 'quotientHumalis', 'logarithmeHumalis', 'medianeHumalis', 'ecartTypeHumalis', 'trancheHumalis', 'depuisBase64Humalis', 'retirerCleHumalis', 'entierHumalis', 'entierDeHumalis', 'plusEntierHumalis', 'moinsEntierHumalis', 'foisEntierHumalis', 'bornesHumalis', 'matriceLueHumalis', 'matriceHumalis', 'produitMatricesHumalis', 'ajoutMatricesHumalis', 'additionMatricesHumalis', 'soustractionMatricesHumalis', 'echelleMatriceHumalis', 'transposeeHumalis', 'matriceCarreeHumalis', 'determinantHumalis', 'inverseMatriceHumalis', 'identiteHumalis', 'produitScalaireHumalis', 'elementMatriceHumalis'];
 
 function variantesQuiLevent(source: string): string {
   const noms = OUTILS_QUI_ECHOUENT.join('|');

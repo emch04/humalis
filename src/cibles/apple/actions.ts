@@ -20,6 +20,8 @@ const INCONNU_SWIFT: TypeValeur = { genre: 'inconnu' };
 export interface HotePage {
   /** Une fonction dont le type de retour n'est pas connu : ce qu'elle rend devient une valeur souple. */
   retourSouple?: boolean;
+  /** Le nom de la fonction écrite, pour le message d'un « rend nombre entier ». */
+  nomFonction?: string;
   /** Le type Swift que rend la fonction (toujours présent) : « rendre » y convertit sa valeur. */
   retour?: TypeValeur;
   valeurs: Valeurs;
@@ -254,7 +256,7 @@ export class EcrivainActions {
         if (!c.fonction) return this.hote.refuser(this.hote.ligne, '« rendre » hors d\'une fonction');
         // « rend nombre » : la valeur rendue est convertie vers le type de la fonction (« regle(montant) » est souple).
         if (this.hote.retour && !this.hote.retourSouple) {
-          e.ligne(`return ${this.v.vers(this.x(a.valeur), this.hote.retour)}`);
+          e.ligne(`return ${this.v.vers(this.x(a.valeur), this.hote.retour, `la fonction « ${this.hote.nomFonction ?? ''} » (rend nombre entier)`)}`);
           return;
         }
         e.ligne(`return ${this.hote.retourSouple && this.x(a.valeur).type.genre !== 'inconnu' ? `ValeurHumalis(${this.retour(a.valeur)})` : this.retour(a.valeur)}`);

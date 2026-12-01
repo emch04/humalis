@@ -248,6 +248,17 @@ describe('les tâches dans une application', () => {
   });
 });
 
+describe('le nombre entier natif', () => {
+  it('en Swift, « nombre entier » est un Int ; « + », « - », « * » entre entiers restent des Int', () => {
+    const { application } = compiler(readFileSync(new URL('../exemples/entiers.humalis', import.meta.url), 'utf8'));
+    const apple = [...genererProjetApple(application!, { nom: 'e', source: 'e.humalis' }).fichiers.values()].join('\n');
+    expect(apple).toContain('@MainActor func factorielle(n: Int) -> Int');
+    expect(apple).toContain('return foisEntierHumalis(n, factorielle(n: moinsEntierHumalis(n, 1)))');
+    expect(apple).toContain('entierDeHumalisEssai(saisie, "la fonction « factorielle » (n)")');
+    expect(apple).toContain('func foisEntierHumalis(_ a: Int, _ b: Int) -> Int');
+  });
+});
+
 describe('l’exemple du niveau 5', () => {
   it('compile sans erreur', () => {
     const r = compiler(readFileSync(new URL('../exemples/niveau-cinq.humalis', import.meta.url), 'utf8'));

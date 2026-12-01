@@ -1,0 +1,45 @@
+# Les nombres entiers : « (nombre entier) » et « rend nombre entier ». En Swift, un vrai Int ; ailleurs, un nombre
+# vérifié sans virgule (à la compilation quand il est écrit, sinon à l'exécution).
+#   humalis compile exemples/entiers.humalis
+
+fonction factorielle avec n (nombre entier) rend nombre entier :
+    si n est inferieur ou egal a 1 :
+        rendre 1
+    rendre n * factorielle(n - 1)
+
+fonction somme_jusqua avec n (nombre entier) rend nombre entier :
+    variable total = 0
+    pour chaque i de 1 a n :
+        changer total par total + i
+    rendre total
+
+fonction rang_de avec l (liste de textes) et position (nombre entier entre 1 et 100) rend texte :
+    rendre element position de l
+
+fonction somme_de avec l (liste de nombres entiers) rend nombre entier :
+    variable total = 0
+    pour chaque x dans l :
+        changer total par total + x
+    rendre total
+
+fonction moitie avec n (nombre entier) rend nombre :
+    rendre n / 2
+
+page "accueil" :
+    titre "Entiers"
+    variable message = "Rien encore."
+    variable saisie = 2,5
+    calcul jours = ["lundi", "mardi", "mercredi"]
+    texte "10! = {factorielle(10)} ; somme jusqu'à 100 : {somme_jusqua(100)}"
+    texte "Deuxième jour : {rang_de(jours, 2)} ; moitié de 7 : {moitie(7)} ; somme de 1, 2, 3 : {somme_de([1, 2, 3])}"
+    calcul vingt_quatre = factorielle(4)
+    texte "En lettres : {vingt_quatre en lettres} ; plus un : {vingt_quatre + 1}"
+    si vingt_quatre est plus grand que 20 :
+        texte "Plus grand que 20."
+    texte message
+    bouton "Virgule"
+    quand l'utilisateur clique sur "Virgule" :
+        essayer :
+            changer message par "{factorielle(saisie)}"
+        si erreur :
+            changer message par raison

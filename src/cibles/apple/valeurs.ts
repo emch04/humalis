@@ -164,8 +164,9 @@ export class Types {
     switch (type.genre) {
       case 'texte':
         return 'String';
+      // « nombre entier » : un vrai Int ; les autres nombres sont des Double.
       case 'nombre':
-        return 'Double';
+        return type.entier ? 'Int' : 'Double';
       case 'booleen':
         return 'Bool';
       case 'liste':
@@ -281,9 +282,20 @@ export class Valeurs {
   // ─── Conversions ─────────────────────────────────────────────────────────
 
   /** L'expression convertie vers ce type, toujours présente. */
-  vers(e: Expr, cible: TypeValeur): string {
+  vers(e: Expr, cible: TypeValeur, ouEntier = 'ce nombre entier'): string {
     const present = e.opt ? `(${e.code} ?? ${this.defautPour(e.type, cible)})` : e.code;
     if (this.types.egaux(e.type, cible)) return present;
+    // « nombre entier » (Int) et les autres nombres (Double) : Double(n) ; vers un entier, vérifié (une virgule est une erreur).
+    if (cible.genre === 'nombre' && cible.entier) {
+      // Un nombre entier écrit (« 1 », « -3 ») est déjà un Int.
+      if (!e.opt && /^-?\d+$/.test(e.code.trim())) return e.code.trim();
+      const nombre = e.type.genre === 'nombre' ? present : this.vers(e, NOMBRE);
+      return this.outil('entierDeHumalis', `${nombre}, ${chaineSwift(ouEntier)}`);
+    }
+    if (e.type.genre === 'nombre' && e.type.entier) {
+      if (cible.genre === 'nombre') return `Double(${present})`;
+      return this.vers({ code: `Double(${present})`, type: NOMBRE, opt: false }, cible);
+    }
     // Une fonction n'est pas une valeur souple en Swift : elle ne se range ni dans une liste mêlée, ni dans un dictionnaire.
     if (e.type.genre === 'fonction' || cible.genre === 'fonction') {
       this.refuser(cible.genre === 'fonction' ? 'une valeur de type inconnu employée comme une fonction (écrivez son type : avec f (fonction))' : 'une fonction rangée dans une valeur de type inconnu');
@@ -838,7 +850,7 @@ export class Valeurs {
     }
     const args = valeur.arguments.map((a, i) => {
       const parametre = fonction.parametres[i];
-      return parametre ? `${nomSwift(parametre.nom)}: ${this.vers(this.expr(a, parametre.type), parametre.type)}` : '';
+      return parametre ? `${nomSwift(parametre.nom)}: ${this.vers(this.expr(a, parametre.type), parametre.type, `la fonction « ${valeur.nom} » (${parametre.nom})`)}` : '';
     });
     // Une fonction qui attend (niveau 5) : son appel est attendu, avec la tâche en cours en dernier.
     if (valeur.attend) args.push(this.tache ?? 'nil');
@@ -863,7 +875,7 @@ export class Valeurs {
     }
     const calculees = valeur.arguments.map((a, i) => {
       const parametre = fonction.parametres[i];
-      return parametre ? `let v${i}: ${this.types.swift(parametre.type, parametre.ouRien === true)} = ${this.vers(this.expr(a, parametre.type), parametre.type)}` : '';
+      return parametre ? `let v${i}: ${this.types.swift(parametre.type, parametre.ouRien === true)} = ${this.vers(this.expr(a, parametre.type), parametre.type, `la fonction « ${valeur.fonction} » (${parametre.nom})`)}` : '';
     });
     const args = [...fonction.parametres.map((p, i) => `${nomSwift(p.nom)}: v${i}`), ...(fonction.attend ? ['tache'] : [])];
     return `{ () -> TacheHumalis in ${calculees.filter(Boolean).join('; ')}${calculees.length ? '; ' : ''}return lancerTacheHumalis(${chaineSwift(valeur.fonction)}, ${valeur.ligne}, ${valeur.relances}) { tache in _ = try await ${nomSwift(valeur.fonction)}(${args.join(', ')}) } }()`;
@@ -872,6 +884,14 @@ export class Valeurs {
   private calcul(valeur: Extract<Valeur, { type: 'calcul' }>): Expr {
     const gauche = this.expr(valeur.gauche);
     const droite = this.expr(valeur.droite);
+    // Deux nombres entiers (ou un entier et un entier écrit) : « + », « - », « * » restent des Int, exacts ;
+    // un dépassement du plus grand Int est une erreur qui le dit (« / » donne un nombre à virgule).
+    const entier = (e: Expr) => !e.opt && ((e.type.genre === 'nombre' && e.type.entier === true) || /^-?\d+$/.test(e.code.trim()));
+    const unVrai = (e: Expr) => e.type.genre === 'nombre' && e.type.entier === true;
+    if (valeur.operateur !== '/' && entier(gauche) && entier(droite) && (unVrai(gauche) || unVrai(droite))) {
+      const outil = { '+': 'plusEntierHumalis', '-': 'moinsEntierHumalis', '*': 'foisEntierHumalis' }[valeur.operateur];
+      return { code: this.outil(outil, `${gauche.code}, ${droite.code}`), type: { genre: 'nombre', entier: true }, opt: false };
+    }
     if (valeur.operateur === '+' && (gauche.type.genre === 'texte' || droite.type.genre === 'texte')) {
       return { code: `(${this.vers(gauche, TEXTE)} + ${this.vers(droite, TEXTE)})`, type: TEXTE, opt: false };
     }
