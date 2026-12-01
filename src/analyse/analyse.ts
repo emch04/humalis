@@ -121,6 +121,7 @@ import {
   estMatriceConnue,
 } from './types.js';
 import { restaurerBranchements } from '../parser/embarque.js';
+import { nomsLisibles, typeValeurRos, verifierActionRos } from './ros.js';
 import { analyserMicrologiciel, analyserPilotes, typeAppelPilote, typeValeurBroche, verifierActionBroche, verifierActionBus, verifierActionCarte, type InfoCarte, type PiloteConnu } from './embarque.js';
 import { type Dimension, DIMENSION_ANGLE, SANS_UNITE, mesureEcrite, uniteComposee, multiplierDimensions, diviserDimensions, memesDimensions, sansDimension, decrireDimension, symboleDe, motDeLUnite } from './unites.js';
 
@@ -604,6 +605,8 @@ export function analyserSens(programme: Programme, classesCss?: Set<string>): Re
       },
     });
     if (carte) resultat.carte = carte;
+    // Niveau 5 : un champ de message s'écrit « commande.lineaire.x » dans les messages, comme dans le fichier.
+    if (programme.micrologiciel.ros) for (const d of resultat.diagnostics) d.message = nomsLisibles(d.message);
   }
 
 
@@ -1522,6 +1525,11 @@ class AnalysePage {
       case 'ActionCarte':
         if (contexte === 'vue') return this.horsEvenement(instruction.operation, instruction.ligne);
         verifierActionCarte(instruction, { typeDe: (e) => this.typeDe(e), erreur: this.erreur.bind(this) });
+        return;
+      // Le niveau 5 : « publier odometrie sur "/odom" », « passer en etat "…" », « arreter les moteurs », « rendre "…" ».
+      case 'ActionRos':
+        if (contexte === 'vue') return this.horsEvenement(instruction.operation, instruction.ligne);
+        verifierActionRos(instruction, { typeDe: (e) => this.typeDe(e), erreur: this.erreur.bind(this) });
         return;
       // L'embarqué : « allumer led », « regler ventilateur a 60 % ».
       case 'ActionBroche':
@@ -2947,6 +2955,9 @@ class AnalysePage {
         return typeValeurBroche(expression, this.erreur.bind(this));
       case 'ListeBornee':
         return { genre: 'liste', de: expression.de === 'booleen' ? BOOLEEN : expression.de === 'entier' ? { genre: 'nombre', entier: true } : NOMBRE };
+      // « etat », « aucune commande depuis 500 millisecondes » (src/analyse/ros.ts).
+      case 'ValeurRos':
+        return typeValeurRos(expression, (e) => this.typeDe(e), this.erreur.bind(this));
       // « meteo.temperature() » : ce que rend la fonction du pilote.
       case 'AppelPilote':
         return typeAppelPilote(expression, expression.arguments.map((a) => this.typeDe(a)), this.erreur.bind(this));

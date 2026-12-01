@@ -137,6 +137,7 @@ export class ExpressionsCs {
         return '(object?)null';
       // Les tâches et les canaux (niveau 5, Taches.cs).
       case 'lectureBroche':
+      case 'valeurRos':
       case 'listeBornee':
       case 'lectureBus':
       case 'appelPilote':

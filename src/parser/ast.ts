@@ -972,6 +972,7 @@ export type Instruction =
   | ActionBus
   | AppelPilote
   | ActionCarte
+  | ActionRos
   | Requete
   | UsageComposant
   | Parametre
@@ -2053,6 +2054,7 @@ export type Expression =
   | Intervalle
   | TexteAvant
   | ValeurBroche
+  | ValeurRos
   | ListeBornee
   | AppelPilote;
 
@@ -2616,7 +2618,8 @@ export interface Branchement {
 export interface TacheCarte {
   nom: string;
   periode?: Expression;
-  priorite?: 'haute' | 'normale' | 'basse';
+  /** « supervision » : la tâche d'un bloc « superviser … : » (niveau 5), au-dessus de « haute ». */
+  priorite?: 'haute' | 'normale' | 'basse' | 'supervision';
   echeance?: Expression;
   memoire?: Expression;
   coeur?: number;
@@ -2631,7 +2634,42 @@ export type EvenementCarte =
   | { genre: 'interruption'; broche: string; front: 'monte' | 'descend' | 'change'; corps: Instruction[]; ligne: number }
   | { genre: 'minuterie'; periode: Expression; corps: Instruction[]; ligne: number }
   /** « quand le wifi se coupe : », « quand le wifi revient : » (niveau 3). */
-  | { genre: 'wifi'; etat: 'coupe' | 'revient'; corps: Instruction[]; ligne: number };
+  | { genre: 'wifi'; etat: 'coupe' | 'revient'; corps: Instruction[]; ligne: number }
+  /** « recevoir commande (Twist) sur "/cmd_vel" : » et « service "arret_urgence" : » dans un nœud ROS 2 (niveau 5). */
+  | { genre: 'message'; noeud: string; nom: string; message: string; sujet: Expression; corps: Instruction[]; ligne: number }
+  | { genre: 'service'; noeud: string; nom: string; corps: Instruction[]; ligne: number };
+
+/** Un nœud ROS 2 (« noeud "base_mobile" : ») : ce qu'il déclare ; ses blocs sont des événements de la carte. */
+export interface NoeudRos {
+  nom: string;
+  /** « parametre vitesse_max = 0,5 metres par seconde » : des variables de la carte, réglables de l'extérieur. */
+  parametres: { nom: string; ligne: number }[];
+  /** « variable odometrie (Odometry) » et les messages reçus : leur type. */
+  messages: { nom: string; message: string; recu: boolean; ligne: number }[];
+  /** « publier odometrie sur "/odom" toutes les 20 millisecondes » (la minuterie est dans les événements). */
+  publications: { variable: string; sujet: Expression; ligne: number }[];
+  ligne: number;
+}
+
+/** « publier odometrie sur "/odom" », « passer en etat "urgence" », « arreter les moteurs », « rendre "…" » dans un service, « changer batterie par mesure ». */
+export interface ActionRos {
+  type: 'ActionRos';
+  operation: 'publier' | 'etat' | 'arreter' | 'rendre' | 'copier';
+  /** publier : le message ; copier : la destination, puis la source. */
+  noms: string[];
+  /** publier : le sujet ; etat : le nom de l'état ; rendre : la réponse. */
+  valeur?: Expression;
+  ligne: number;
+}
+
+/** « etat » (l'état du robot) et « aucune commande depuis 500 millisecondes ». */
+export interface ValeurRos {
+  type: 'ValeurRos';
+  lecture: 'etat' | 'aucune';
+  message?: string;
+  duree?: Expression;
+  ligne: number;
+}
 
 export interface Micrologiciel {
   carte: string;
@@ -2652,6 +2690,8 @@ export interface Micrologiciel {
   bluetooth?: BluetoothCarte;
   /** « sommeil leger autorise » : la carte s'endort seule entre deux tâches. */
   sommeilLeger?: { ligne: number };
+  /** Les nœuds ROS 2 (niveau 5) et les états nommés par « passer en etat "…" ». */
+  ros?: { noeuds: NoeudRos[]; etats: string[]; superviseurs: { noeud: string; ligne: number }[] };
 }
 
 export interface BluetoothCarte {

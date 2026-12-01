@@ -395,6 +395,7 @@ export class Valeurs {
         return { code: 'ValeurHumalis.rien', type: INCONNU, opt: false };
       // Les tâches et les canaux (niveau 5, bibliotheque.swift).
       case 'lectureBroche':
+      case 'valeurRos':
       case 'listeBornee':
       case 'lectureBus':
       case 'appelPilote':

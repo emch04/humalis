@@ -145,7 +145,18 @@ let carteEnCours: {
   /** Les caractéristiques Bluetooth (variable → place) ; dans un abonnement, « message » est le texte reçu. */
   caracteristiques: Map<string, number>;
   message?: boolean;
+  /** Niveau 5 : chaque publication (« variable\0sujet » → place), chaque état, chaque message reçu (nom → place). */
+  ros?: RosEnCours;
 } | undefined;
+
+/** Ce que l'écriture d'un nœud ROS 2 connaît : les places des publications, des états, des messages reçus. */
+export interface RosEnCours {
+  publications: Map<string, number>;
+  etats: Map<string, number>;
+  recevoirs: Map<string, number>;
+  /** Chaque message (variable d'un nœud, message reçu) → le tableau C de ses champs. */
+  messages: Map<string, string>;
+}
 
 /** Pendant `f` : « message » est le texte reçu par la messagerie (le corps d'un abonnement). */
 export function messageVisible<T>(oui: boolean, f: () => T): T {
@@ -160,9 +171,9 @@ export function messageVisible<T>(oui: boolean, f: () => T): T {
 }
 
 /** Écrit un micrologiciel : les variables de la carte sont visibles dans chaque fonction C, et les broches connues. */
-export function avecCarte<T>(carte: { variables: Map<string, { c: string; liste?: boolean; texte?: boolean }>; broches: Map<string, number>; bus?: Map<string, number>; appareils?: Map<string, { place: number; pilote: string }>; champsDe?: Map<string, Map<string, number>>; caracteristiques?: Map<string, number> }, f: () => T): T {
+export function avecCarte<T>(carte: { variables: Map<string, { c: string; liste?: boolean; texte?: boolean }>; broches: Map<string, number>; bus?: Map<string, number>; appareils?: Map<string, { place: number; pilote: string }>; champsDe?: Map<string, Map<string, number>>; caracteristiques?: Map<string, number>; ros?: RosEnCours }, f: () => T): T {
   const avant = carteEnCours;
-  carteEnCours = { variables: new Map([...carte.variables].map(([n, v]) => [n, { c: v.c, genre: 'carte' as const, ...(v.liste ? { liste: true } : {}), ...(v.texte ? { texte: true } : {}) }])), broches: carte.broches, bus: carte.bus ?? new Map(), appareils: carte.appareils ?? new Map(), champsDe: carte.champsDe ?? new Map(), caracteristiques: carte.caracteristiques ?? new Map() };
+  carteEnCours = { variables: new Map([...carte.variables].map(([n, v]) => [n, { c: v.c, genre: 'carte' as const, ...(v.liste ? { liste: true } : {}), ...(v.texte ? { texte: true } : {}) }])), broches: carte.broches, bus: carte.bus ?? new Map(), appareils: carte.appareils ?? new Map(), champsDe: carte.champsDe ?? new Map(), caracteristiques: carte.caracteristiques ?? new Map(), ...(carte.ros ? { ros: carte.ros } : {}) };
   try {
     return f();
   } finally {
@@ -464,6 +475,17 @@ export class GenerateurC {
     return v.lecture === 'tension' ? `h_nombre(${code})` : `h_booleen(${code})`;
   }
 
+  /** « etat » (un texte) ou « aucune commande depuis 500 millisecondes » (un bool) ; `natif` faux : en valeur générique. */
+  private valeurRos(v: Extract<Valeur, { type: 'valeurRos' }>, natif: boolean): string {
+    const ros = carteEnCours?.ros;
+    if (!ros) return this.refuser('« etat » et « aucune … depuis » vont avec un nœud ROS 2 (--cible carte ou ros2).');
+    if (v.lecture === 'etat') return 'hc_ros_etat_texte()';
+    const r = ros.recevoirs.get(v.message!);
+    if (r === undefined) return this.refuser(`« ${v.message} » n'est pas un message reçu.`);
+    const code = `hc_ros_aucune(${r}, ${v.duree ?? 0})`;
+    return natif ? code : `h_booleen(${code})`;
+  }
+
   /** La valeur générique (HValeur) d'une variable, selon son lien. */
   private lire(l: Lien): string {
     if (l.genre === 'case') return `*${l.c}`;
@@ -497,6 +519,8 @@ export class GenerateurC {
         return 'b';
       case 'lectureBroche':
         return v.lecture === 'tension' ? 'n' : 'b';
+      case 'valeurRos':
+        return v.lecture === 'aucune' ? 'b' : undefined;
       case 'variable': {
         if (p.renommes.has(v.nom) || p.facultatives.has(v.nom)) return undefined;
         const l = p.lien(v.nom);
@@ -549,6 +573,8 @@ export class GenerateurC {
         return this.test(v.test, p);
       case 'lectureBroche':
         return this.lectureBroche(v, true);
+      case 'valeurRos':
+        return this.valeurRos(v, true);
       case 'variable': {
         const l = p.lien(v.nom)!;
         if (l.genre === 'n' || l.genre === 'b') return l.c;
@@ -718,6 +744,8 @@ static HValeur ${c}_valeur(const HValeur *captures, int nombre, const HValeur *v
       // L'embarqué : « tension de sonde », « bouton est appuye », « liste de nombres de 60 au plus ».
       case 'lectureBroche':
         return this.lectureBroche(v, false);
+      case 'valeurRos':
+        return this.valeurRos(v, false);
       case 'listeBornee':
         return `h_liste_bornee(${v.borne})`;
       // « meteo.temperature() » : l'appareil en cours, puis la fonction de son pilote.
@@ -1197,6 +1225,34 @@ ${tete.join('\n')}${tete.length ? '\n' : ''}  return ${condition};
               if (i === undefined) return void this.refuser(`la broche « ${a.nom} » n'existe que dans un micrologiciel.`);
               instruction(`hc_dormir_jusqua(${i}, ${a.front === 'monte' ? 1 : -1});`);
             } else instruction(`hc_dormir_profond(h_fois(${v[0]}, h_entier(1000)));`);
+            return;
+          }
+        }
+        return;
+      }
+      // Le niveau 5 : les nœuds ROS 2 et leur supervision.
+      case 'ros': {
+        const ros = carteEnCours?.ros;
+        if (!ros) return void this.refuser('les phrases des nœuds ROS 2 vont avec un nœud (--cible carte ou ros2).');
+        switch (a.operation) {
+          case 'publier': {
+            const sujet = a.valeur?.type === 'texte' ? a.valeur.parties.map((q) => ('texte' in q ? q.texte : '')).join('') : '';
+            const i = ros.publications.get(`${a.noms[0]}\0${sujet}`);
+            if (i === undefined) return void this.refuser(`« ${a.noms[0]} » sur « ${sujet} » : publication inconnue.`);
+            instruction(`hc_ros_publier(${i});`);
+            return;
+          }
+          case 'etat': {
+            const nom = a.valeur?.type === 'texte' ? a.valeur.parties.map((q) => ('texte' in q ? q.texte : '')).join('') : '';
+            instruction(`hc_ros_passer(${ros.etats.get(nom) ?? 0});`);
+            return;
+          }
+          case 'arreter': instruction('hc_ros_arreter();'); return;
+          case 'rendre': instruction(`hc_ros_rendre(${x(a.valeur!)});`); return;
+          case 'copier': {
+            const vers = ros.messages.get(a.noms[0]!), de = ros.messages.get(a.noms[1]!);
+            if (!vers || !de) return void this.refuser(`« ${a.noms[0]} » ou « ${a.noms[1]} » n'est pas un message.`);
+            instruction(`hc_ros_copier(${vers}, ${de}, sizeof ${vers} / sizeof ${vers}[0]);`);
             return;
           }
         }

@@ -108,6 +108,33 @@ typedef struct { const char *nom; HValeur *variable; HTexteCarte *texte; bool se
 /** Un abonnement de la messagerie : son sujet et ce que fait chaque message reçu. */
 typedef struct { const char *sujet; HCorpsCarte corps; int ligne; } HAbonnement;
 
+/* ─── Niveau 5 : les nœuds ROS 2 ──────────────────────────────────────── */
+
+/** Un champ d'un message : son chemin (« vitesse.lineaire.x ») et la variable de la carte qui le porte (un nombre, ou
+ * une liste bornée de nombres pour les distances d'un LaserScan). */
+typedef struct { const char *chemin; HValeur *variable; bool liste; } HChampRos;
+/** Un message reçu (« recevoir commande (Twist) sur "/cmd_vel" : ») : son sujet, son type, ses champs, son événement. */
+typedef struct { int noeud; const char *nom, *message, *type_ros, *sujet; const HChampRos *champs; int nombre_champs; int evenement; int ligne; } HRecevoirRos;
+/** Une publication : un message et son sujet. */
+typedef struct { int noeud; const char *variable, *message, *type_ros, *sujet; const HChampRos *champs; int nombre_champs; } HPublicationRos;
+typedef struct { int noeud; const char *nom; int evenement; int ligne; } HServiceRos;
+typedef struct { int noeud; const char *nom; HValeur *variable; int ligne; } HParametreRos;
+typedef struct {
+  const char *const *noeuds;
+  int nombre_noeuds;
+  const HRecevoirRos *recevoirs;
+  int nombre_recevoirs;
+  const HPublicationRos *publications;
+  int nombre_publications;
+  const HServiceRos *services;
+  int nombre_services;
+  const HParametreRos *parametres;
+  int nombre_parametres;
+  /** Les états du robot ; « normal » est le premier. */
+  const char *const *etats;
+  int nombre_etats;
+} HRos;
+
 /** Une caractéristique Bluetooth : son service, son identifiant, la variable de la carte qu'elle montre. */
 typedef struct {
   const char *service, *uuid, *nom;
@@ -160,6 +187,8 @@ typedef struct {
   /** Les variables gardées pendant le sommeil (la carte simulée les garde d'un réveil à l'autre). */
   HValeur *const *gardees;
   int nombre_gardees;
+  /** Les nœuds ROS 2 (niveau 5), ou NULL. */
+  const HRos *ros;
 } HMicrologiciel;
 
 /** Un canal de la carte : une file de 32 valeurs simples. */
@@ -285,6 +314,26 @@ void hcs_textes_prendre(void);
 void hcs_textes_rendre(void);
 /** Un défaut grave : la carte le dit, puis redémarre (la carte simulée s'arrête). */
 H_SANS_RETOUR void hcs_arreter(const char *raison);
+
+/* Niveau 5, la partie commune : ce que le code produit appelle. */
+void hc_ros_publier(int publication);
+void hc_ros_passer(int etat);
+HValeur hc_ros_etat_texte(void);
+void hc_ros_arreter(void);
+void hc_ros_rendre(HValeur texte);
+void hc_ros_copier(HValeur *const *vers, HValeur *const *de, size_t n);
+bool hc_ros_aucune(int recevoir, int64_t microsecondes);
+/* Ce que la carte (simulée, ESP32, Linux) appelle : un message reçu (ses champs dans l'ordre, puis la liste s'il y en
+ * a une), un paramètre réglé de l'extérieur, un service appelé. */
+void hc_ros_recevoir(int recevoir, const double *valeurs, const double *liste, size_t nombre_liste);
+void hc_ros_regler_parametre(int parametre, double valeur);
+void hc_ros_appeler(int service);
+/* Niveau 5, la carte : ses nœuds lancés, un message publié, l'état changé, la réponse d'un service, les moteurs arrêtés. */
+void hcs_ros_lancer(const HMicrologiciel *m);
+void hcs_ros_publier(int publication, const double *valeurs, const double *liste, size_t nombre_liste);
+void hcs_ros_etat(int etat);
+void hcs_ros_repondre(int service, bool reussi, const char *texte, size_t octets);
+void hcs_ros_arreter(void);
 
 #endif
 `;
@@ -436,7 +485,12 @@ static void hc_ecrire_ko(char *dans, size_t n, size_t octets) {
 }
 
 /** Un tour (d'une tâche, d'une interruption, du démarrage) : ses erreurs sont dites ici, la zone est vidée après. */
-static void hc_tour(HCorpsCarte corps, HZone *zone) {
+/* La raison du dernier tour qui a échoué (la réponse d'un service qui a échoué). */
+static H_PAR_FIL char hc_raison_echec[256];
+
+static bool hc_tour(HCorpsCarte corps, HZone *zone) {
+  bool reussi = false;
+  hc_raison_echec[0] = 0;
   HEssai base;
   h_essai_base = &base;
   h_essai_entrer(&base);
@@ -444,6 +498,7 @@ static void hc_tour(HCorpsCarte corps, HZone *zone) {
     corps();
     h_essai_sortir(&base);
     h_memoire_du_fil_liberer();
+    reussi = true;
   } else if (base.genre == 4) {
     hc_oublier_fil();
     char ko[32];
@@ -455,6 +510,7 @@ static void hc_tour(HCorpsCarte corps, HZone *zone) {
     hc_journal("%s : « quitter » n'arrête pas une carte ; le tour finit là.", hc_qui);
   } else {
     HTexte *raison = h_t(base.raison);
+    snprintf(hc_raison_echec, sizeof hc_raison_echec, "%s", raison->car);
     if (h_ligne > 0) hc_journal("Erreur dans %s, ligne %d : %s", hc_qui, h_ligne, raison->car);
     else hc_journal("Erreur dans %s : %s", hc_qui, raison->car);
     h_memoire_du_fil_liberer();
@@ -462,6 +518,7 @@ static void hc_tour(HCorpsCarte corps, HZone *zone) {
   h_essai_courant = NULL;
   h_essai_base = NULL;
   hz_vider(zone);
+  return reussi;
 }
 
 /* ─── Les variables de la carte ───────────────────────────────────────── */
@@ -648,8 +705,14 @@ void hc_basculer(int i) {
   hcs_ecrire(hc_broche(i), i, n);
 }
 
+static int hc_ros_etat_courant = 0;
+/* Le dernier rapport de chaque sortie en modulation (« arreter les moteurs » n'écrit que ce qui tourne). */
+static double hc_rapports[64];
+
 void hc_regler(int i, HValeur pourcents) {
   const HBroche *b = hc_broche(i);
+  /* Niveau 5 : les moteurs sont arrêtés tant que le robot n'est pas revenu à l'état « normal ». */
+  if (hc_ros_etat_courant != 0 && b->mode == HC_MODULATION) return;
   if (!h_est_nombre(pourcents)) h_erreur("« regler %s » attend un rapport en pourcents.", b->nom);
   double p = h_double(pourcents);
   if (p != p) h_erreur("« regler %s » : le rapport n'est pas un nombre.", b->nom);
@@ -661,6 +724,7 @@ void hc_regler(int i, HValeur pourcents) {
     hc_journal("« %s » : %s %% demandé, ramené à %s %% (ses bornes, ligne %d).", b->nom, demande, borne, b->ligne);
     p = ramene;
   }
+  if (i < 64) hc_rapports[i] = p / 100.0;
   hcs_regler(b, i, p / 100.0);
 }
 
@@ -1001,6 +1065,143 @@ static void hc_corps_messagerie(void *argument) {
   }
 }
 
+/* ─── Niveau 5 : les nœuds ROS 2 ──────────────────────────────────────── */
+
+/* Le temps du dernier message de chaque « recevoir » (-1 : jamais). */
+#define HC_RECEVOIRS 32
+static int64_t hc_ros_dernier[HC_RECEVOIRS];
+
+/* Une valeur numérique d'une variable de la carte (0 si ce n'est pas un nombre). */
+static double hc_ros_nombre(const HValeur *v) {
+  return v->genre == H_NOMBRE ? v->v.n : v->genre == H_ENTIER ? (double)v->v.e : 0.0;
+}
+
+void hc_ros_recevoir(int r, const double *valeurs, const double *liste, size_t nombre_liste) {
+  const HRecevoirRos *x = &hc_m->ros->recevoirs[r];
+  hcs_verrouiller();
+  for (int k = 0, j = 0; k < x->nombre_champs; k++) {
+    HValeur *v = x->champs[k].variable;
+    if (x->champs[k].liste) {
+      HListe *l = h_l(*v);
+      size_t n = nombre_liste < l->borne ? nombre_liste : l->borne;
+      for (size_t q = 0; q < n; q++) l->elements[q] = h_nombre(liste[q]);
+      l->nombre = n;
+    } else {
+      v->genre = H_NOMBRE;
+      v->v.n = valeurs[j++];
+    }
+  }
+  if (r < HC_RECEVOIRS) hc_ros_dernier[r] = hcs_maintenant();
+  hcs_deverrouiller();
+  int e = x->evenement;
+  if (hc_file_evenements) hcs_deposer(hc_file_evenements, &e);
+}
+
+void hc_ros_regler_parametre(int p, double valeur) {
+  HValeur *v = hc_m->ros->parametres[p].variable;
+  hcs_verrouiller();
+  if (v->genre == H_BOOLEEN) v->v.b = valeur != 0;
+  else {
+    v->genre = H_NOMBRE;
+    v->v.n = valeur;
+  }
+  hcs_deverrouiller();
+}
+
+void hc_ros_appeler(int s) {
+  int e = hc_m->ros->services[s].evenement;
+  if (hc_file_evenements) hcs_deposer(hc_file_evenements, &e);
+}
+
+bool hc_ros_aucune(int r, int64_t microsecondes) {
+  hcs_verrouiller();
+  int64_t dernier = r < HC_RECEVOIRS ? hc_ros_dernier[r] : -1;
+  hcs_deverrouiller();
+  return dernier < 0 || hcs_maintenant() - dernier >= microsecondes;
+}
+
+void hc_ros_publier(int p) {
+  const HPublicationRos *x = &hc_m->ros->publications[p];
+  double valeurs[64];
+  static H_PAR_FIL double liste[1024];
+  size_t nombre_liste = 0;
+  int n = 0;
+  hcs_verrouiller();
+  for (int k = 0; k < x->nombre_champs && n < 64; k++) {
+    const HValeur *v = x->champs[k].variable;
+    if (x->champs[k].liste) {
+      HListe *l = h_l(*v);
+      nombre_liste = l->nombre < 1024 ? l->nombre : 1024;
+      for (size_t q = 0; q < nombre_liste; q++) liste[q] = hc_ros_nombre(&l->elements[q]);
+    } else valeurs[n++] = hc_ros_nombre(v);
+  }
+  hcs_deverrouiller();
+  hcs_ros_publier(p, valeurs, liste, nombre_liste);
+}
+
+void hc_ros_copier(HValeur *const *vers, HValeur *const *de, size_t n) {
+  hcs_verrouiller();
+  for (size_t k = 0; k < n; k++) {
+    if (h_tas(*vers[k])) {
+      HListe *a = h_l(*vers[k]), *b = h_l(*de[k]);
+      size_t m = b->nombre < a->borne ? b->nombre : a->borne;
+      for (size_t q = 0; q < m; q++) a->elements[q] = b->elements[q];
+      a->nombre = m;
+    } else *vers[k] = *de[k];
+  }
+  hcs_deverrouiller();
+}
+
+void hc_ros_passer(int etat) {
+  hcs_verrouiller();
+  bool change = hc_ros_etat_courant != etat;
+  hc_ros_etat_courant = etat;
+  hcs_deverrouiller();
+  if (change) hcs_ros_etat(etat);
+}
+
+HValeur hc_ros_etat_texte(void) {
+  hcs_verrouiller();
+  int e = hc_ros_etat_courant;
+  hcs_deverrouiller();
+  return h_texte(hc_m->ros ? hc_m->ros->etats[e] : "normal");
+}
+
+/* « arreter les moteurs » : chaque sortie en modulation à 0 % ; la carte fait le reste (un Twist nul sur Linux). */
+void hc_ros_arreter(void) {
+  for (int i = 0; i < hc_m->nombre_broches; i++) {
+    const HBroche *b = &hc_m->broches[i];
+    if (b->mode == HC_MODULATION && i < 64 && hc_rapports[i] != 0.0) {
+      hc_rapports[i] = 0.0;
+      hcs_regler(b, i, 0.0);
+    }
+  }
+  hcs_ros_arreter();
+}
+
+/* La réponse d'un service : « rendre "…" » la donne ; un bloc qui échoue répond « échec » avec la raison. */
+static H_PAR_FIL char hc_ros_reponse[512];
+static H_PAR_FIL size_t hc_ros_reponse_octets;
+static H_PAR_FIL bool hc_ros_reponse_donnee;
+
+static void hc_ros_reponse_preparer(void) {
+  hc_ros_reponse_donnee = false;
+  hc_ros_reponse_octets = 0;
+}
+
+void hc_ros_rendre(HValeur texte) {
+  if (texte.genre != H_TEXTE) h_erreur("un service rend un texte.");
+  HTexte *t = h_t(texte);
+  hc_ros_reponse_octets = t->octets < sizeof hc_ros_reponse ? t->octets : sizeof hc_ros_reponse;
+  memcpy(hc_ros_reponse, t->car, hc_ros_reponse_octets);
+  hc_ros_reponse_donnee = true;
+}
+
+static void hc_ros_reponse_envoyer(int service, bool reussi) {
+  if (!reussi) hcs_ros_repondre(service, false, hc_raison_echec, strlen(hc_raison_echec));
+  else hcs_ros_repondre(service, true, hc_ros_reponse, hc_ros_reponse_donnee ? hc_ros_reponse_octets : 0);
+}
+
 /* ─── Les tâches et les événements ────────────────────────────────────── */
 
 
@@ -1045,7 +1246,9 @@ static void hc_corps_evenements(void *argument) {
     const HEvenementCarte *e = &hc_m->evenements[i];
     hc_qui = e->description;
     hc_tache = NULL;
-    hc_tour(e->corps, &zone);
+    if (e->genre == 4) hc_ros_reponse_preparer();
+    bool reussi = hc_tour(e->corps, &zone);
+    if (e->genre == 4) hc_ros_reponse_envoyer(e->broche, reussi);
   }
 }
 
@@ -1054,6 +1257,7 @@ int hc_lancer(HMicrologiciel *m) {
   hz_preparer(&hz_commune, m->zone_commune, m->octets_commune, "la zone commune");
   static HZone demarrage;
   hz_preparer(&demarrage, m->zone_demarrage, m->octets_demarrage, "le démarrage");
+  for (int i = 0; i < HC_RECEVOIRS; i++) hc_ros_dernier[i] = -1;
   hcs_preparer(m);
   for (int i = 0; i < m->nombre_broches && i < 64; i++) hc_sorties[i] = false;
   if (m->chien) hcs_chien(m->chien);
@@ -1080,6 +1284,8 @@ int hc_lancer(HMicrologiciel *m) {
     HTacheCarte *t = &m->taches[i];
     hcs_creer_tache(t->nom, hc_corps_tache, t, t->pile, t->octets_pile, t->priorite, t->coeur);
   }
+  /* Les nœuds ROS 2 : abonnés, publiés, servis (leurs messages arrivent dans la file des événements). */
+  if (m->ros) hcs_ros_lancer(m);
   if (m->nombre_evenements) hcs_activer_evenements(m, hc_file_evenements);
   return hcs_tourner(m);
 }

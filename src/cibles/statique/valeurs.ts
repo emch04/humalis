@@ -166,6 +166,7 @@ export function expressionJs(valeur: Valeur, contexte: ContexteJs): string {
       return nomJs(valeur.nom);
     // « canal » : une file de valeurs, que les tâches attendent (web/taches.ts).
     case 'lectureBroche':
+    case 'valeurRos':
     case 'listeBornee':
     case 'lectureBus':
     case 'appelPilote':
@@ -455,6 +456,7 @@ export function evaluer(valeur: Valeur, env: Environnement): unknown {
     case 'fonctionNommee':
       return (...valeurs: unknown[]) => appeler(valeur.nom, valeurs);
     case 'lectureBroche':
+    case 'valeurRos':
     case 'listeBornee':
     case 'lectureBus':
     case 'appelPilote':

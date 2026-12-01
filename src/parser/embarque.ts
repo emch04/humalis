@@ -33,6 +33,7 @@ import type { FluxTokens } from './fluxTokens.js';
 import type { Token } from '../lexer/types.js';
 import type { ActionCarte, BluetoothCarte, ActionBroche, ActionBus, AppareilCarte, AppelPilote, Branchement, BusCarte, EvenementCarte, Expression, GenreBus, Instruction, ListeBornee, Micrologiciel, Pilote, TacheCarte, ValeurBroche } from './ast.js';
 import { analyserBloc, analyserOperande, analyserExpression, analyserFonction, analyserTypeAnnote, chaqueLigne, estLeMot } from './parser.js';
+import { commencerLectureRos, lireActionRos, lireHautRos, lireValeurRos, restaurerMessages, rosLu } from './ros.js';
 
 const EXEMPLES = {
   branchement: 'led sur la broche 2 en sortie',
@@ -88,6 +89,7 @@ export function commencerLectureEmbarque(): void {
   pilotes = [];
   piloteEnCours = undefined;
   lu = nouveau();
+  commencerLectureRos();
 }
 
 /**
@@ -100,6 +102,7 @@ export function restaurerBranchements(m: Micrologiciel | undefined): void {
   broches = new Map(m.branchements.map((b) => [b.nom, b]));
   bus = new Map(m.bus.map((b) => [b.nom, b]));
   appareils = new Map(m.appareils.map((a) => [a.nom, a]));
+  restaurerMessages(m.ros?.noeuds);
 }
 
 /** Les pilotes lus dans ce fichier. */
@@ -112,10 +115,15 @@ const nomPris = (nom: string) => broches.has(nom) || bus.has(nom) || appareils.h
 
 /** À la fin : le micrologiciel lu, s'il y en a un (ou ses morceaux sans le bloc, que l'analyse signale). */
 export function micrologicielLu(): Micrologiciel | undefined {
-  const vu = lu.carte !== undefined || lu.branchements.length > 0 || lu.taches.length > 0 || lu.evenements.length > 0 || lu.chienDeGarde || lu.bus.length > 0;
+  const ros = rosLu();
+  const vu = lu.carte !== undefined || lu.branchements.length > 0 || lu.taches.length > 0 || lu.evenements.length > 0 || lu.chienDeGarde || lu.bus.length > 0 || ros.ros !== undefined;
   if (!vu) return undefined;
+  // Des nœuds ROS 2 sans « micrologiciel pour … » : un programme pour Linux (--cible ros2), sur la « carte » ros2.
+  const seulementRos = ros.ros !== undefined && lu.carte === undefined && lu.branchements.length === 0 && lu.taches.length === 0 && lu.evenements.length === 0 && lu.bus.length === 0;
+  const premier = ros.ros?.noeuds[0]?.ligne ?? ros.ros?.superviseurs[0]?.ligne ?? 0;
   return {
-    carte: lu.carte ?? '', corps: lu.corps ?? [], ligne: lu.ligne ?? 0, branchements: lu.branchements, taches: lu.taches, evenements: lu.evenements, bus: lu.bus, appareils: lu.appareils,
+    carte: lu.carte ?? (seulementRos ? 'ros2' : ''), corps: lu.corps ?? [], ligne: lu.ligne ?? (seulementRos ? premier : 0), branchements: lu.branchements, taches: [...lu.taches, ...ros.taches], evenements: [...lu.evenements, ...ros.evenements], bus: lu.bus, appareils: lu.appareils,
+    ...(ros.ros ? { ros: ros.ros } : {}),
     ...(lu.chienDeGarde ? { chienDeGarde: lu.chienDeGarde } : {}),
     ...(lu.messagerie ? { messagerie: lu.messagerie } : {}),
     ...(lu.bluetooth ? { bluetooth: lu.bluetooth } : {}),
@@ -125,7 +133,8 @@ export function micrologicielLu(): Micrologiciel | undefined {
 
 /** Chaque corps du micrologiciel lu (démarrage, tâches, dépassements, événements) : les constantes y sont ajoutées. */
 export function corpsEmbarques(): Instruction[][] {
-  return [...(lu.corps ? [lu.corps] : []), ...lu.taches.flatMap((t) => [t.corps, ...(t.depasse ? [t.depasse.corps] : [])]), ...lu.evenements.map((e) => e.corps), ...(lu.messagerie?.abonnements.map((a) => a.corps) ?? [])];
+  const ros = rosLu();
+  return [...ros.taches.map((t) => t.corps), ...ros.evenements.map((e) => e.corps), ...(lu.corps ? [lu.corps] : []), ...lu.taches.flatMap((t) => [t.corps, ...(t.depasse ? [t.depasse.corps] : [])]), ...lu.evenements.map((e) => e.corps), ...(lu.messagerie?.abonnements.map((a) => a.corps) ?? [])];
 }
 
 /* ─── Petits outils ───────────────────────────────────────────────────── */
@@ -163,6 +172,7 @@ const finDeLigne = (t: Token) => t.type === 'FIN_LIGNE' || t.type === 'FIN_FICHI
  * « tache … : », « quand bouton descend : », « toutes les … : », « micrologiciel pour "…" : ». Rend vrai si elle l'a lue.
  */
 export function lireHautEmbarque(flux: FluxTokens): boolean {
+  if (lireHautRos(flux)) return true;
   const t = flux.actuel();
   if (estLeMot(t, 'branchements') && estPonctuation(flux.regarder(1), ':')) {
     lireBranchements(flux);
@@ -712,7 +722,9 @@ function lireAppelPilote(flux: FluxTokens): AppelPilote | undefined {
 }
 
 /** « allumer led », « eteindre led », « basculer led », « regler ventilateur a 60 % », une action de bus, « meteo.preparer() » ; sinon undefined. */
-export function lireActionBroche(flux: FluxTokens): ActionBroche | ActionBus | AppelPilote | ActionCarte | undefined {
+export function lireActionBroche(flux: FluxTokens): Instruction | undefined {
+  const ros = lireActionRos(flux);
+  if (ros) return ros;
   const busOuAppel = lireActionBus(flux) ?? lireAppelPilote(flux) ?? lireActionConnectee(flux);
   if (busOuAppel) return busOuAppel;
   const t = flux.actuel();
@@ -733,7 +745,9 @@ export function lireActionBroche(flux: FluxTokens): ActionBroche | ActionBus | A
 }
 
 /** « bouton est appuye », « tension de sonde », « liste de nombres de 60 au plus » ; sinon undefined. */
-export function lireValeurEmbarque(flux: FluxTokens): ValeurBroche | ListeBornee | AppelPilote | undefined {
+export function lireValeurEmbarque(flux: FluxTokens): Expression | undefined {
+  const ros = lireValeurRos(flux);
+  if (ros) return ros;
   const appel = lireAppelPilote(flux);
   if (appel) return appel;
   const t = flux.actuel();

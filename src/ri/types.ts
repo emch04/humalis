@@ -1046,6 +1046,8 @@ type ActionSeule =
   | { type: 'appelPilote'; appareil: string; fonction: string; arguments: Valeur[] }
   /** Le niveau 3 : Wi-Fi, « publier », « notifier », « mettre a jour depuis … signee par … », « valider la mise a jour », « dormir ». */
   | { type: 'carte'; operation: 'wifi' | 'publier' | 'notifier' | 'mettreAJour' | 'valider' | 'dormir'; valeurs: Valeur[]; nom?: string; front?: 'monte' | 'descend' }
+  /** Niveau 5 : « publier odometrie sur "/odom" », « passer en etat "urgence" », « arreter les moteurs », « rendre "…" », « changer batterie par mesure ». */
+  | { type: 'ros'; operation: 'publier' | 'etat' | 'arreter' | 'rendre' | 'copier'; noms: string[]; valeur?: Valeur }
   | {
       type: 'requete';
       adresse: string;
@@ -1186,6 +1188,8 @@ type ActionSeule =
 export type Valeur =
   /** L'embarqué : « bouton est appuye », « est haut », « est bas » (un booléen) ; « tension de sonde » (en volts). */
   | { type: 'lectureBroche'; lecture: 'appuye' | 'haut' | 'bas' | 'tension'; broche: string }
+  /** « etat », « aucune commande depuis 500 millisecondes » (`duree` en microsecondes). */
+  | { type: 'valeurRos'; lecture: 'etat' | 'aucune'; message?: string; duree?: number }
   /** « liste de nombres de 60 au plus » : une liste vide qui ne dépassera jamais `borne` éléments. */
   | { type: 'listeBornee'; de: 'nombre' | 'entier' | 'booleen'; borne: number }
   /** Ce qu'un bus rend : « lire 6 octets de capteurs a 0x76 au registre 0xF7 », « lire une ligne de gps », « echanger … avec ecran ». */
@@ -1375,7 +1379,7 @@ export interface TacheRI {
   nom: string;
   /** En microsecondes ; sans période, la tâche tourne une fois (et peut boucler ou attendre un canal). */
   periode?: number;
-  priorite: 'haute' | 'normale' | 'basse';
+  priorite: 'haute' | 'normale' | 'basse' | 'supervision';
   /** L'échéance d'un tour, en microsecondes. */
   echeance?: number;
   /** La zone de la tâche, en octets. */
@@ -1390,7 +1394,30 @@ export type EvenementCarteRI =
   | { genre: 'interruption'; broche: string; front: 'monte' | 'descend' | 'change'; corps: Action[]; ligne: number }
   /** `periode` en microsecondes. */
   | { genre: 'minuterie'; periode: number; corps: Action[]; ligne: number }
-  | { genre: 'wifi'; etat: 'coupe' | 'revient'; corps: Action[]; ligne: number };
+  | { genre: 'wifi'; etat: 'coupe' | 'revient'; corps: Action[]; ligne: number }
+  /** Un message reçu par un nœud ROS 2 (`recevoir` : son rang dans `ros.recevoirs`), un service appelé (niveau 5). */
+  | { genre: 'message'; recevoir: number; corps: Action[]; ligne: number }
+  | { genre: 'service'; service: number; corps: Action[]; ligne: number };
+
+/** Un champ numérique d'un message ROS 2 : son chemin (« vitesse.lineaire.x »), la variable de la carte qui le porte. */
+export interface ChampRosRI {
+  chemin: string;
+  variable: string;
+  /** Une liste de nombres (les distances d'un LaserScan). */
+  liste?: true;
+}
+
+/** Les nœuds ROS 2 d'un micrologiciel (niveau 5). */
+export interface RosRI {
+  noeuds: { nom: string; ligne: number }[];
+  recevoirs: { noeud: number; nom: string; message: string; sujet: string; champs: ChampRosRI[]; ligne: number }[];
+  /** Chaque couple (message, sujet) publié, par une minuterie ou dans un bloc. */
+  publications: { noeud: number; variable: string; message: string; sujet: string; champs: ChampRosRI[] }[];
+  services: { noeud: number; nom: string; ligne: number }[];
+  parametres: { noeud: number; nom: string; ligne: number }[];
+  /** Les états du robot ; « normal » est le premier. */
+  etats: string[];
+}
 
 /** Une variable de la carte : statique, lue et changée sous une section critique (deux cœurs). */
 export interface VariableCarteRI {
@@ -1431,6 +1458,7 @@ export interface MicrologicielRI {
     ligne: number;
   };
   sommeilLeger?: true;
+  ros?: RosRI;
 }
 
 export interface PiloteRI {

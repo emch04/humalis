@@ -13,6 +13,7 @@ import type { ActionCarte, ActionBroche, ActionBus, AppareilCarte, AppelPilote, 
 import type { InfoFonction } from './analyse.js';
 import type { TypeValeur } from './types.js';
 import { carteNommee, CARTES, MEMOIRE, type Carte } from '../embarque/cartes.js';
+import { analyserRos } from './ros.js';
 import { mesureEcrite, decrireDimension } from './unites.js';
 
 export interface OutilsCarte {
@@ -417,8 +418,9 @@ export function analyserMicrologiciel(programme: Programme, outils: OutilsCarte)
     }
   }
   const sortes = new Map([...variables].map(([nom, v]) => [nom, v.type.genre === 'canal' ? 'canal' : v.type.genre === 'liste' ? 'liste' : 'simple'] as const));
+  analyserRos(m, outils.erreur);
   for (const e of m.evenements) {
-    if (e.genre !== 'wifi') {
+    if (e.genre === 'interruption' || e.genre === 'minuterie') {
       const ou = e.genre === 'interruption' ? `une interruption (quand ${e.broche} ${e.front})` : 'une minuterie (toutes les …)';
       verifierCourt(e.corps, ou, fonctions, sortes, outils.erreur, new Set());
     }
@@ -502,8 +504,8 @@ export function analyserMicrologiciel(programme: Programme, outils: OutilsCarte)
 
 /* ─── Les règles des interruptions et des tâches ──────────────────────── */
 
-const INSTRUCTIONS_COURTES = new Set(['Variable', 'Affectation', 'Condition', 'Boucle', 'TantQue', 'Repeter', 'Arreter', 'Passer', 'ActionBroche', 'OperationCanal', 'Rendre']);
-const EXPRESSIONS_COURTES = new Set(['Nombre', 'Mesure', 'Booleen', 'Reference', 'Calcul', 'Appel', 'OperationNombre', 'Arrondi', 'ValeurBroche', 'TestValeur', 'Intervalle', 'Comparaison', 'Combinaison']);
+const INSTRUCTIONS_COURTES = new Set(['Variable', 'Affectation', 'Condition', 'Boucle', 'TantQue', 'Repeter', 'Arreter', 'Passer', 'ActionBroche', 'OperationCanal', 'Rendre', 'ActionRos']);
+const EXPRESSIONS_COURTES = new Set(['Nombre', 'Mesure', 'Booleen', 'Reference', 'Calcul', 'Appel', 'OperationNombre', 'Arrondi', 'ValeurBroche', 'ValeurRos', 'TestValeur', 'Intervalle', 'Comparaison', 'Combinaison']);
 const NOMS: Record<string, string> = {
   Chaine: 'un texte',
   Liste: 'une liste',
@@ -561,6 +563,8 @@ function verifierCourt(corps: readonly object[], ou: string, fonctions: Map<stri
         verifierCourt(f.corps, ou, fonctions, sortes, (msg) => erreur(msg.replace(/ réserve de la mémoire/, ` (dans la fonction « ${f.nom} », ligne ${f.ligne}) réserve de la mémoire`), l), vues, l);
       }
     }
+    // Niveau 5 : publier un message, changer d'état, arrêter les moteurs : des nombres copiés, rien de réservé.
+    if (n.type === 'ActionRos') return;
     if (!INSTRUCTIONS_COURTES.has(n.type) && !EXPRESSIONS_COURTES.has(n.type)) return refuser(NOMS[n.type] ?? 'cette ligne', l);
     for (const e of enfants(n)) visiter(e as never, l);
   };

@@ -69,8 +69,28 @@ const ESP32: Carte = {
 
 export const CARTES: ReadonlyMap<string, Carte> = new Map([ESP32_S3, ESP32].map((c) => [c.nom, c]));
 
+/**
+ * Un ordinateur sous Linux avec ROS 2 (un Raspberry Pi, un PC) : un fichier de nœuds sans « micrologiciel pour … »
+ * (niveau 5). Pas de broches ni de bus : les moteurs et les capteurs sont des sujets ROS 2.
+ */
+export const ROS2: Carte = {
+  nom: 'ros2',
+  titre: 'ordinateur sous Linux (ROS 2)',
+  cibleIdf: '',
+  coeurs: 4,
+  broches: new Set(),
+  entreeSeulement: new Set(),
+  reservees: new Map(),
+  analogiques: new Map(),
+  memoire: 64 * 1024 * 1024,
+  frequenceMax: 0,
+  nombreBus: { i2c: 0, spi: 0, serie: 0 },
+  reveil: new Set(),
+};
+
 export function carteNommee(nom: string): Carte | undefined {
-  return CARTES.get(nom.trim().toLowerCase());
+  const n = nom.trim().toLowerCase();
+  return n === ROS2.nom ? ROS2 : CARTES.get(n);
 }
 
 /** Les réglages de mémoire, en octets : la zone d'une tâche et sa pile, celles du démarrage et des événements. */
@@ -88,4 +108,4 @@ export const MEMOIRE = {
 };
 
 /** Les priorités FreeRTOS : le Wi-Fi d'ESP-IDF tourne à 23, lwIP à 18, la tâche des minuteries à 22. */
-export const PRIORITES = { haute: 15, normale: 10, basse: 5, evenements: 20 } as const;
+export const PRIORITES = { haute: 15, normale: 10, basse: 5, evenements: 20, supervision: 19 } as const;

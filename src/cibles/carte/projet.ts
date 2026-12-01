@@ -8,9 +8,10 @@
  * Chaque tâche a sa zone et sa pile, réservées dans programme.c (des tableaux statiques) : rien n'est réservé après le
  * démarrage. Ce que la cible C ne sait pas encore traduire est refusé avant d'écrire, avec la ligne.
  */
-import type { Application, MicrologicielRI, PiloteRI } from '../../ri/types.js';
+import type { Application, ChampRosRI, MicrologicielRI, PiloteRI } from '../../ri/types.js';
+import { typeRos } from '../../ri/embarque.js';
 import type { Diagnostic } from '../../analyse/erreurs.js';
-import { GenerateurC, avecCarte, messageVisible, chaineC } from '../c/projet.js';
+import { GenerateurC, avecCarte, messageVisible, chaineC, type RosEnCours } from '../c/projet.js';
 import { HUMALIS_C, HUMALIS_H, HUMALIS_CARTE_H } from '../c/execution.js';
 import { CARTE_SIMULEE_C } from './simulee.js';
 import { CARTE_ESP32_C } from './esp32.js';
@@ -51,6 +52,7 @@ function ecrireProgramme(application: Application, source: string, carte: Carte)
   const variables = new Map(m.variables.map((v) => [v.nom, v.sorte === 'texte' ? { c: `hct_${nomC(v.nom)}`, texte: true } : { c: `hcv_${nomC(v.nom)}`, ...(v.sorte === 'liste' ? { liste: true } : {}) }]));
   const caracteristiques = new Map((m.bluetooth?.services ?? []).flatMap((sv) => sv.caracteristiques).map((c, i) => [c.variable, i]));
   const memoire: Ecrit['memoire'] = [];
+  const ros = m.ros ? rosEnCours(m) : undefined;
 
   // Les variables de la carte : statiques ; les canaux et les listes sont préparés au démarrage.
   const declarations: string[] = [];
@@ -79,7 +81,15 @@ function ecrireProgramme(application: Application, source: string, carte: Carte)
     preparations.push(`  hc_adresse_messagerie = h_texte(${chaineC(m.messagerie.adresse.type === 'texte' ? m.messagerie.adresse.parties.map((p) => ('texte' in p ? p.texte : '')).join('') : '')});`);
   }
 
-  const code = avecCarte({ variables, broches, bus, appareils, champsDe, caracteristiques }, () =>
+  // Niveau 5 : chaque message (ses champs, dans l'ordre) en tableau C, pour « changer batterie par mesure ».
+  const copies = new Set(JSON.stringify(m).match(/"type":"ros","operation":"copier","noms":\["[^"]+","[^"]+"\]/g)?.flatMap((x) => x.match(/"noms":\["([^"]+)","([^"]+)"\]/)!.slice(1)) ?? []);
+  for (const [nom, tableau] of ros?.messages ?? []) {
+    if (!copies.has(nom)) continue;
+    const champs = messagesRos(m).get(nom)!;
+    declarations.push(`static HValeur *const ${tableau}[] = { ${champs.map((c) => `&hcv_${nomC(c.variable)}`).join(', ')} };`);
+  }
+
+  const code = avecCarte({ variables, broches, bus, appareils, champsDe, caracteristiques, ...(ros ? { ros } : {}) }, () =>
     g.genererCarte(
       declarations.join('\n') + '\n',
       () => {
@@ -89,7 +99,7 @@ function ecrireProgramme(application: Application, source: string, carte: Carte)
           corps.push(g.corpsCarte(`hc_tour_${nomC(t.nom)}`, t.corps, t.ligne, `tache ${t.nom}`));
           if (t.depasse) corps.push(g.corpsCarte(`hc_depasse_${nomC(t.nom)}`, t.depasse, t.ligne, `tache ${t.nom} : si elle depasse`));
         }
-        m.evenements.forEach((e, i) => corps.push(g.corpsCarte(`hc_evenement_${i + 1}`, e.corps, e.ligne, e.genre === 'interruption' ? `quand ${e.broche} ${e.front}` : e.genre === 'wifi' ? `quand le wifi ${e.etat === 'coupe' ? 'se coupe' : 'revient'}` : `toutes les ${duree(e.periode)}`)));
+        m.evenements.forEach((e, i) => corps.push(g.corpsCarte(`hc_evenement_${i + 1}`, e.corps, e.ligne, decrireEvenement(m, e))));
         // Un abonnement : « message » y est le texte reçu.
         m.messagerie?.abonnements.forEach((a, i) => corps.push(avecMessage(() => g.corpsCarte(`hc_abonnement_${i + 1}`, a.corps, a.ligne, `quand un message arrive sur "${a.sujet}"`))));
         return corps;
@@ -98,6 +108,97 @@ function ecrireProgramme(application: Application, source: string, carte: Carte)
     ),
   );
   return { code, refus: g.refus, memoire };
+}
+
+/** Ce qui déclenche un événement, en Humalis (pour le journal et les erreurs). */
+function decrireEvenement(m: MicrologicielRI, e: MicrologicielRI['evenements'][number]): string {
+  switch (e.genre) {
+    case 'interruption': return `quand ${e.broche} ${e.front}`;
+    case 'wifi': return `quand le wifi ${e.etat === 'coupe' ? 'se coupe' : 'revient'}`;
+    case 'minuterie': return `toutes les ${duree(e.periode)}`;
+    case 'message': {
+      const r = m.ros!.recevoirs[e.recevoir]!;
+      return `recevoir ${r.nom} (${r.message}) sur "${r.sujet}"`;
+    }
+    case 'service': return `service "${m.ros!.services[e.service]!.nom}"`;
+  }
+}
+
+/** Chaque message d'un nœud (variable ou message reçu) : ses champs, dans l'ordre. */
+function messagesRos(m: MicrologicielRI): Map<string, ChampRosRI[]> {
+  const ros = m.ros!;
+  const messages = new Map<string, ChampRosRI[]>();
+  for (const r of ros.recevoirs) messages.set(r.nom, r.champs);
+  for (const p of ros.publications) messages.set(p.variable, p.champs);
+  // Les variables de message ni reçues ni publiées : retrouvées par leurs variables de la carte (« nom__… »).
+  for (const v of m.variables) {
+    const i = v.nom.indexOf('__');
+    if (i > 0 && !messages.has(v.nom.slice(0, i))) messages.set(v.nom.slice(0, i), []);
+  }
+  for (const [nom, champs] of messages) {
+    if (champs.length === 0) {
+      messages.set(nom, m.variables.filter((v) => v.nom.startsWith(`${nom}__`)).map((v) => ({ chemin: v.nom.slice(nom.length + 2).replace(/__/g, '.'), variable: v.nom, ...(v.sorte === 'liste' ? { liste: true as const } : {}) })));
+    }
+  }
+  return messages;
+}
+
+/** Ce que l'écriture des corps connaît d'un nœud : les places des publications, des états, des messages reçus. */
+function rosEnCours(m: MicrologicielRI): RosEnCours {
+  const ros = m.ros!;
+  return {
+    publications: new Map(ros.publications.map((p, i) => [`${p.variable}\0${p.sujet}`, i])),
+    etats: new Map(ros.etats.map((e, i) => [e, i])),
+    recevoirs: new Map(ros.recevoirs.map((r, i) => [r.nom, i])),
+    messages: new Map([...messagesRos(m).keys()].map((nom) => [nom, `hcr_${nomC(nom)}`])),
+  };
+}
+
+/** Les tables C des nœuds ROS 2 (niveau 5). */
+function tablesRos(m: MicrologicielRI, l: string[]): void {
+  const ros = m.ros!;
+  const champs = (prefixe: string, c: ChampRosRI[]) => {
+    l.push(`static const HChampRos ${prefixe}[] = {`, ...c.map((x) => `  { ${chaineC(x.chemin)}, &hcv_${nomC(x.variable)}, ${x.liste ? 'true' : 'false'} },`), '};');
+  };
+  ros.recevoirs.forEach((r, i) => champs(`hc_ros_champs_recu_${i}`, r.champs));
+  ros.publications.forEach((p, i) => champs(`hc_ros_champs_publie_${i}`, p.champs));
+  l.push(`static const char *const hc_ros_noeuds[] = { ${ros.noeuds.map((n) => chaineC(n.nom)).join(', ')} };`);
+  l.push(`static const char *const hc_ros_etats[] = { ${ros.etats.map(chaineC).join(', ')} };`);
+  if (ros.recevoirs.length) {
+    l.push('static const HRecevoirRos hc_ros_recevoirs[] = {');
+    ros.recevoirs.forEach((r, i) => {
+      const evenement = m.evenements.findIndex((e) => e.genre === 'message' && e.recevoir === i);
+      l.push(`  { ${r.noeud}, ${chaineC(r.nom)}, ${chaineC(r.message)}, ${chaineC(typeRos(r.message))}, ${chaineC(r.sujet)}, hc_ros_champs_recu_${i}, ${r.champs.length}, ${evenement}, ${r.ligne} },`);
+    });
+    l.push('};');
+  }
+  if (ros.publications.length) {
+    l.push('static const HPublicationRos hc_ros_publications[] = {');
+    ros.publications.forEach((p, i) => l.push(`  { ${p.noeud}, ${chaineC(p.variable)}, ${chaineC(p.message)}, ${chaineC(typeRos(p.message))}, ${chaineC(p.sujet)}, hc_ros_champs_publie_${i}, ${p.champs.length} },`));
+    l.push('};');
+  }
+  if (ros.services.length) {
+    l.push('static const HServiceRos hc_ros_services[] = {');
+    ros.services.forEach((s, i) => l.push(`  { ${s.noeud}, ${chaineC(s.nom)}, ${m.evenements.findIndex((e) => e.genre === 'service' && e.service === i)}, ${s.ligne} },`));
+    l.push('};');
+  }
+  if (ros.parametres.length) {
+    l.push('static const HParametreRos hc_ros_parametres[] = {');
+    for (const q of ros.parametres) l.push(`  { ${q.noeud}, ${chaineC(q.nom)}, &hcv_${nomC(q.nom)}, ${q.ligne} },`);
+    l.push('};');
+  }
+  const t = (nom: string, n: number) => `${n ? nom : 'NULL'}, ${n}`;
+  l.push(
+    'static const HRos hc_ros = {',
+    `  hc_ros_noeuds, ${ros.noeuds.length},`,
+    `  ${t('hc_ros_recevoirs', ros.recevoirs.length)},`,
+    `  ${t('hc_ros_publications', ros.publications.length)},`,
+    `  ${t('hc_ros_services', ros.services.length)},`,
+    `  ${t('hc_ros_parametres', ros.parametres.length)},`,
+    `  hc_ros_etats, ${ros.etats.length},`,
+    '};',
+    '',
+  );
 }
 
 /** Écrit un corps où « message » est le texte reçu par la messagerie. */
@@ -171,7 +272,7 @@ function description(m: MicrologicielRI, carte: Carte, ecrit: string, preparatio
     }
     l.push('};', '');
   }
-  const priorite = { haute: PRIORITES.haute, normale: PRIORITES.normale, basse: PRIORITES.basse };
+  const priorite = { haute: PRIORITES.haute, normale: PRIORITES.normale, basse: PRIORITES.basse, supervision: PRIORITES.supervision };
   if (m.taches.length) {
     l.push('static HTacheCarte hc_taches[] = {');
     for (const t of m.taches) {
@@ -185,6 +286,10 @@ function description(m: MicrologicielRI, carte: Carte, ecrit: string, preparatio
     m.evenements.forEach((e, i) => {
       if (e.genre === 'wifi') {
         l.push(`  { 2, -1, ${e.etat === 'revient' ? 1 : -1}, 0, hc_evenement_${i + 1}, ${chaineC(`« quand le wifi ${e.etat === 'coupe' ? 'se coupe' : 'revient'} »`)}, ${e.ligne} },`);
+      } else if (e.genre === 'message') {
+        l.push(`  { 3, ${e.recevoir}, 0, 0, hc_evenement_${i + 1}, ${chaineC(`« ${decrireEvenement(m, e)} »`)}, ${e.ligne} },`);
+      } else if (e.genre === 'service') {
+        l.push(`  { 4, ${e.service}, 0, 0, hc_evenement_${i + 1}, ${chaineC(`le service « ${m.ros!.services[e.service]!.nom} »`)}, ${e.ligne} },`);
       } else if (e.genre === 'interruption') {
         const front = { monte: 1, descend: -1, change: 0 }[e.front];
         l.push(`  { 0, ${m.broches.findIndex((b) => b.nom === e.broche)}, ${front}, 0, hc_evenement_${i + 1}, ${chaineC(`l'interruption « quand ${e.broche} ${e.front} »`)}, ${e.ligne} },`);
@@ -220,6 +325,7 @@ function description(m: MicrologicielRI, carte: Carte, ecrit: string, preparatio
     }
     l.push('};', '');
   }
+  if (m.ros) tablesRos(m, l);
   const adresse = m.messagerie ? (m.messagerie.adresse.type === 'variable' ? `NULL, &hct_${nomC(m.messagerie.adresse.nom)}` : '&hc_adresse_messagerie, NULL') : 'NULL, NULL';
   l.push(
     'HMicrologiciel hc_micrologiciel = {',
@@ -243,6 +349,7 @@ function description(m: MicrologicielRI, carte: Carte, ecrit: string, preparatio
     `  ${cars.length ? 'hc_caracteristiques' : 'NULL'}, ${cars.length},`,
     `  ${m.sommeilLeger ? 'true' : 'false'},`,
     `  ${gardees.length ? 'hc_gardees' : 'NULL'}, ${gardees.length},`,
+    `  ${m.ros ? '&hc_ros' : 'NULL'},`,
     '};',
     '',
   );

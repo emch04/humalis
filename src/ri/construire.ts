@@ -922,6 +922,9 @@ class Construction {
         case 'ActionCarte':
           actions.push({ type: 'carte', operation: instruction.operation, valeurs: instruction.valeurs.map((v) => this.valeur(v)), ...(instruction.nom ? { nom: instruction.nom } : {}), ...(instruction.front ? { front: instruction.front } : {}) });
           break;
+        case 'ActionRos':
+          actions.push({ type: 'ros', operation: instruction.operation, noms: instruction.noms, ...(instruction.valeur ? { valeur: this.valeur(instruction.valeur) } : {}) });
+          break;
         case 'ActionBus': {
           const { operation, genre, bus } = instruction;
           const commun = { genre, ...(bus ? { bus } : {}), ...(instruction.adresse ? { adresse: this.valeur(instruction.adresse) } : {}) };
@@ -1527,6 +1530,13 @@ function traduireValeur(expression: Expression, analyse: ResultatAnalyse): Valeu
       return { type: 'canalVide' };
     case 'ValeurBroche':
       return { type: 'lectureBroche', lecture: expression.lecture, broche: expression.broche };
+    case 'ValeurRos':
+      return {
+        type: 'valeurRos',
+        lecture: expression.lecture,
+        ...(expression.message ? { message: expression.message } : {}),
+        ...(expression.duree?.type === 'Mesure' ? { duree: Math.round(expression.duree.valeur * mesureEcrite(expression.duree.unite).facteur * 1_000_000) } : {}),
+      };
     case 'ListeBornee':
       return { type: 'listeBornee', de: expression.de, borne: expression.borne };
     case 'AppelPilote':

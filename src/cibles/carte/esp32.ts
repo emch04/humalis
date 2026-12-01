@@ -844,6 +844,14 @@ void hcs_valider_mise_a_jour(void) {
 #endif
 }
 
+/* Niveau 5 : les nœuds ROS 2 passeront par micro-ROS (composant d'ESP-IDF, pas encore installé) ; la compilation
+ * refuse un micrologiciel qui en a. Ces fonctions ne servent qu'à l'édition des liens. */
+void hcs_ros_lancer(const HMicrologiciel *m) { (void)m; }
+void hcs_ros_publier(int p, const double *valeurs, const double *liste, size_t n) { (void)p; (void)valeurs; (void)liste; (void)n; }
+void hcs_ros_etat(int etat) { (void)etat; }
+void hcs_ros_repondre(int service, bool reussi, const char *texte, size_t octets) { (void)service; (void)reussi; (void)texte; (void)octets; }
+void hcs_ros_arreter(void) {}
+
 H_SANS_RETOUR void hcs_dormir_profond(int64_t us, int broche, int niveau) {
   if (broche >= 0) esp_sleep_enable_ext0_wakeup((gpio_num_t)broche, niveau);
   else esp_sleep_enable_timer_wakeup((uint64_t)us);

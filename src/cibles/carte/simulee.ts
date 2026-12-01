@@ -168,7 +168,8 @@ static bool hs_deposer(HFile *f, const void *e) {
 }
 
 bool hcs_deposer(void *file, const void *element) {
-  if (!hs_demarre) return hs_deposer(file, element);
+  /* Avant le départ, ou depuis la boucle de la simulation (qui tient déjà le verrou : un message ROS 2 du scénario). */
+  if (!hs_demarre || !hs_moi) return hs_deposer(file, element);
   pthread_mutex_lock(&hs_verrou);
   bool r = hs_deposer(file, element);
   pthread_mutex_unlock(&hs_verrou);
@@ -252,6 +253,10 @@ static bool hs_sorties_vues[64];
 typedef struct { int64_t quand; int broche; int genre; double valeur; int adresse, registre; uint8_t *octets; size_t nombre; size_t ordre; } HEntree;
 static HEntree *hs_entrees = NULL;
 static void hs_servir(const HEntree *e);
+static void hs_appliquer_ros(const HEntree *e);
+/* Niveau 5 : les messages et les appels du temps 0, remis quand la file des événements existe (hcs_ros_lancer). */
+static const HEntree *hs_differes[64];
+static int hs_nombre_differes = 0;
 static size_t hs_nombre_entrees = 0, hs_prochaine_entree = 0;
 static void *hs_file_evenements = NULL;
 static int64_t *hs_minuteries = NULL;
@@ -620,6 +625,100 @@ static bool hs_lire_entree_connectee(HEntree *e, const char *nom, size_t n, cons
   return false;
 }
 
+/* ─── Niveau 5 : le scénario des nœuds ROS 2 ─────────────────────────────
+ * « 50 ms : /cmd_vel recoit lineaire.x 0,3, angulaire.z 0,1 » (les unités de base : m/s, rad/s, volts…),
+ * « 250 ms : appel arret_urgence », « 0 ms : parametre vitesse_max a 0,2 ». */
+
+/* Un nombre écrit à la française (« 0,3 », « -12,5 ») ; rend faux s'il n'y en a pas. */
+static bool hs_lire_nombre(const char **p, double *x) {
+  char nombre[64];
+  size_t n = 0;
+  const char *q = *p;
+  if (*q == '-') nombre[n++] = *q++;
+  while ((isdigit((unsigned char)*q) || (*q == ',' && isdigit((unsigned char)q[1]))) && n < sizeof nombre - 1) {
+    nombre[n++] = *q == ',' ? '.' : *q;
+    q++;
+  }
+  nombre[n] = 0;
+  if (!n || (n == 1 && nombre[0] == '-')) return false;
+  *x = strtod(nombre, NULL);
+  *p = q;
+  return true;
+}
+
+static bool hs_lire_entree_ros(HEntree *e, const char *nom, size_t n, const char *p, int numero, const char *ligne) {
+  const HRos *ros = hs_m->ros;
+  if (!ros) return false;
+  while (*p == ' ') p++;
+  char pourquoi[300];
+  if (nom[0] == '/') {
+    e->genre = 9;
+    e->registre = -1;
+    for (int i = 0; i < ros->nombre_recevoirs; i++) if (strlen(ros->recevoirs[i].sujet) == n && strncmp(ros->recevoirs[i].sujet, nom, n) == 0) e->registre = i;
+    if (e->registre < 0) {
+      snprintf(pourquoi, sizeof pourquoi, "aucun nœud ne reçoit le sujet « %.*s »", (int)n, nom);
+      hs_refuser_scenario(numero, ligne, pourquoi);
+    }
+    const HRecevoirRos *r = &ros->recevoirs[e->registre];
+    if (strncmp(p, "recoit", 6) != 0) hs_refuser_scenario(numero, ligne, "un message s'écrit : /cmd_vel recoit lineaire.x 0,3, angulaire.z 0,1");
+    p += 6;
+    /* Les valeurs des champs numériques, dans l'ordre du message ; les autres valent 0. */
+    int nombre = 0;
+    for (int k = 0; k < r->nombre_champs; k++) if (!r->champs[k].liste) nombre++;
+    double *valeurs = calloc((size_t)nombre + 1, sizeof *valeurs);
+    for (;;) {
+      while (*p == ' ' || *p == ',') p++;
+      if (!*p) break;
+      const char *c = p;
+      while (*p && *p != ' ') p++;
+      size_t nc = (size_t)(p - c);
+      int place = -1;
+      for (int k = 0, j = 0; k < r->nombre_champs; k++) {
+        if (r->champs[k].liste) continue;
+        if (strlen(r->champs[k].chemin) == nc && strncmp(r->champs[k].chemin, c, nc) == 0) place = j;
+        j++;
+      }
+      if (place < 0) {
+        snprintf(pourquoi, sizeof pourquoi, "« %.*s » n'est pas un champ numérique d'un %s", (int)nc, c, r->message);
+        hs_refuser_scenario(numero, ligne, pourquoi);
+      }
+      while (*p == ' ') p++;
+      if (!hs_lire_nombre(&p, &valeurs[place])) hs_refuser_scenario(numero, ligne, "chaque champ a sa valeur : lineaire.x 0,3");
+    }
+    e->octets = (uint8_t *)valeurs;
+    e->nombre = (size_t)nombre;
+    return true;
+  }
+  if (n == 5 && strncmp(nom, "appel", 5) == 0) {
+    e->genre = 10;
+    e->registre = -1;
+    for (int i = 0; i < ros->nombre_services; i++) if (strcmp(ros->services[i].nom, p) == 0) e->registre = i;
+    if (e->registre < 0) {
+      snprintf(pourquoi, sizeof pourquoi, "« %s » n'est pas un service d'un nœud", p);
+      hs_refuser_scenario(numero, ligne, pourquoi);
+    }
+    return true;
+  }
+  if (n == 9 && strncmp(nom, "parametre", 9) == 0) {
+    const char *c = p;
+    while (*p && *p != ' ') p++;
+    size_t nc = (size_t)(p - c);
+    e->genre = 11;
+    e->registre = -1;
+    for (int i = 0; i < ros->nombre_parametres; i++) if (strlen(ros->parametres[i].nom) == nc && strncmp(ros->parametres[i].nom, c, nc) == 0) e->registre = i;
+    if (e->registre < 0) {
+      snprintf(pourquoi, sizeof pourquoi, "« %.*s » n'est pas un paramètre d'un nœud", (int)nc, c);
+      hs_refuser_scenario(numero, ligne, pourquoi);
+    }
+    while (*p == ' ') p++;
+    if (strncmp(p, "a ", 2) != 0) hs_refuser_scenario(numero, ligne, "un paramètre se règle : parametre vitesse_max a 0,2");
+    p += 2;
+    if (!hs_lire_nombre(&p, &e->valeur)) hs_refuser_scenario(numero, ligne, "la valeur d'un paramètre est un nombre : parametre vitesse_max a 0,2");
+    return true;
+  }
+  return false;
+}
+
 static int hs_comparer_entrees(const void *a, const void *b) {
   const HEntree *x = a, *y = b;
   /* Au même instant, l'ordre du scénario. */
@@ -658,6 +757,10 @@ static void hs_lire_scenario(const char *chemin) {
     while (*p && *p != ' ') p++;
     HEntree e = { quand, 0, 0, 0, 0, 0, NULL, 0, 0 };
     size_t long_nom = (size_t)(p - nom);
+    if (hs_lire_entree_ros(&e, nom, long_nom, p, numero, ligne)) {
+      hs_ajouter_entree(e, &places);
+      continue;
+    }
     if (hs_lire_entree_connectee(&e, nom, long_nom, p, numero, ligne)) {
       hs_ajouter_entree(e, &places);
       continue;
@@ -715,6 +818,8 @@ void hcs_preparer(const HMicrologiciel *m) {
     else if (e->genre == 0) hs_niveaux[e->broche] = e->valeur != 0;
     else if (e->genre == 2) hs_appliquer_bus(e);
     else if (e->genre == 8) hs_servir(e);
+    else if (e->genre == 11) hs_appliquer_ros(e);
+    else if ((e->genre == 9 || e->genre == 10) && !reveil && hs_nombre_differes < 64) hs_differes[hs_nombre_differes++] = e;
     else if ((e->genre == 3 || e->genre == 4) && !reveil) hs_appliquer_bus(e);
     if (k + 1 > hs_prochaine_entree) hs_prochaine_entree = k + 1;
   }
@@ -748,6 +853,10 @@ static void hs_appliquer(const HEntree *e) {
   }
   if (e->genre == 8) {
     hs_servir(e);
+    return;
+  }
+  if (e->genre >= 9 && e->genre <= 11) {
+    hs_appliquer_ros(e);
     return;
   }
   if (e->genre == 7) {
@@ -1104,6 +1213,65 @@ static void hs_reprendre(void) {
     if (essai == 2) hs_dire("la nouvelle version n'a pas été validée : retour à l'ancienne");
   }
 }
+
+/* ─── Niveau 5 : les nœuds ROS 2 sur la carte simulée ──────────────────── */
+
+/* Un nombre pour le journal, à la française : « 0,3 », « 12 ». */
+static void hs_nombre_fr(char *t, size_t place, double x) {
+  snprintf(t, place, "%.10g", x);
+  char *v = strchr(t, '.');
+  if (v) *v = ',';
+}
+
+static void hs_appliquer_ros(const HEntree *e) {
+  const HRos *ros = hs_m->ros;
+  if (e->genre == 9) hc_ros_recevoir(e->registre, (const double *)e->octets, NULL, 0);
+  else if (e->genre == 10) hc_ros_appeler(e->registre);
+  else {
+    hc_ros_regler_parametre(e->registre, e->valeur);
+    char v[48];
+    hs_nombre_fr(v, sizeof v, e->valeur);
+    hs_dire("paramètre %s : %s", ros->parametres[e->registre].nom, v);
+  }
+}
+
+void hcs_ros_lancer(const HMicrologiciel *m) {
+  (void)m;
+  for (int i = 0; i < hs_nombre_differes; i++) hs_appliquer_ros(hs_differes[i]);
+  hs_nombre_differes = 0;
+}
+
+/* « [100 ms] /odom : vitesse.lineaire.x 0,3 » : les champs non nuls ; « tout à zéro » sinon. */
+void hcs_ros_publier(int p, const double *valeurs, const double *liste, size_t nombre_liste) {
+  (void)liste;
+  const HPublicationRos *x = &hs_m->ros->publications[p];
+  char ligne[1200];
+  size_t k = 0;
+  ligne[0] = 0;
+  for (int c = 0, j = 0; c < x->nombre_champs; c++) {
+    if (x->champs[c].liste) {
+      if (nombre_liste) k += (size_t)snprintf(ligne + k, sizeof ligne - k, "%s%s (%zu valeurs)", k ? ", " : "", x->champs[c].chemin, nombre_liste);
+      continue;
+    }
+    double v = valeurs[j++];
+    if (v == 0.0 || k >= sizeof ligne - 80) continue;
+    char t[48];
+    hs_nombre_fr(t, sizeof t, v);
+    k += (size_t)snprintf(ligne + k, sizeof ligne - k, "%s%s %s", k ? ", " : "", x->champs[c].chemin, t);
+  }
+  hs_dire("%s : %s", x->sujet, k ? ligne : "tout à zéro");
+}
+
+void hcs_ros_etat(int etat) { hs_dire("état : %s", hs_m->ros->etats[etat]); }
+
+void hcs_ros_repondre(int service, bool reussi, const char *texte, size_t octets) {
+  const char *nom = hs_m->ros->services[service].nom;
+  if (!reussi) hs_dire("service %s : échec (%.*s)", nom, (int)octets, texte);
+  else if (octets) hs_dire("service %s : %.*s", nom, (int)octets, texte);
+  else hs_dire("service %s : fait", nom);
+}
+
+void hcs_ros_arreter(void) {}
 
 /* ─── La boucle de la simulation ──────────────────────────────────────── */
 

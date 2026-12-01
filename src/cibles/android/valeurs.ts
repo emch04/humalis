@@ -94,6 +94,7 @@ export class Valeurs {
         return 'null';
       // Les tâches et les canaux (niveau 5, Taches.kt).
       case 'lectureBroche':
+      case 'valeurRos':
       case 'listeBornee':
       case 'lectureBus':
       case 'appelPilote':
