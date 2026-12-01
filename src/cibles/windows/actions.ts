@@ -422,8 +422,8 @@ export class EcrivainActions {
           e.ligne('JeuHumalis.ArreterMusique();');
           return;
         }
-        if (a.operation === 'tourner' || a.depuis) {
-          this.hote.refuser(`« ${a.operation === 'tourner' ? 'tourner la camera' : 'jouer le son … depuis …'} » (la 3d, niveau 3 des jeux)`);
+        if (a.operation === 'tourner') {
+          e.ligne(`Camera3dHumalis.Tourner(${a.angle ? this.x.enNombre(a.angle) : '0'});`);
           return;
         }
         if (a.operation === 'vibrer') {
@@ -433,7 +433,8 @@ export class EcrivainActions {
         const fichier = a.fichier ?? '';
         const source = chaineCs(estFichierLocal(fichier) ? nomDeLaCopie(fichier) : fichier);
         const volume = a.volume ? `, ${this.x.enNombre(a.volume)}` : '';
-        e.ligne(a.operation === 'son' ? `JeuHumalis.JouerSon(${source}${volume});` : `JeuHumalis.JouerMusique(${source}, ${a.boucle ? 'true' : 'false'}${volume});`);
+        const depuis = a.depuis ? `, depuis: ${this.x.expr(a.depuis)}` : '';
+        e.ligne(a.operation === 'son' ? `JeuHumalis.JouerSon(${source}${volume}${depuis});` : `JeuHumalis.JouerMusique(${source}, ${a.boucle ? 'true' : 'false'}${volume});`);
         return;
       }
       default:

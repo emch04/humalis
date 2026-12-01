@@ -1,0 +1,846 @@
+/**
+ * La 3D sur Windows (niveau 3 des jeux, plan 2026-12-01-jeux-niveaux-2-3) : `Humalis/Jeux3D.cs`, le même moteur de
+ * rendu que le web (src/cibles/commun/jeux3d-web.ts), sur Direct3D 11 par les paquets Vortice (accordés par le
+ * mainteneur le 1er décembre). Le calcul de la lumière est celui de src/cibles/commun/nuanceurs.ts, traduit en HLSL.
+ *
+ * La scène est dessinée hors écran, puis recopiée dans une image WPF à chaque image : elle se place dans la page
+ * comme les autres éléments (pas de fenêtre à part). Sans carte graphique (une machine virtuelle), Direct3D passe
+ * par WARP, son moteur sur le processeur. Direct3D range la profondeur de 0 à 1, comme Metal.
+ */
+import { traduireNuanceur, ECLAIRAGE, LUMIERES_MAX, CIEL } from '../commun/nuanceurs.js';
+
+/** Les paquets NuGet de la 3D (Direct3D 11, DXGI, le compilateur HLSL). */
+export const PAQUETS_3D_WINDOWS = [
+  { nom: 'Vortice.Direct3D11', version: '3.8.3' },
+  { nom: 'Vortice.DXGI', version: '3.8.3' },
+  { nom: 'Vortice.D3DCompiler', version: '3.8.3' },
+];
+
+const HLSL = `cbuffer ObjetHumalis : register(b0) { float4x4 uModele; float4x4 uVueProjection; float4x4 uNormales; };
+cbuffer LumieresHumalis : register(b1) { float4 uCamera; float4 uCouleur; float4 uReglages; float4 uSoleilDirection; float4 uSoleil; float4 uAmbiante; float4 uPositions[${LUMIERES_MAX}]; float4 uCouleurs[${LUMIERES_MAX}]; };
+Texture2D uTexture : register(t0);
+SamplerState uEchantillon : register(s0);
+struct EntreeHumalis { float3 position : POSITION; float3 normale : NORMAL; float2 uv : TEXCOORD0; };
+struct SortieHumalis { float4 position : SV_POSITION; float3 monde : TEXCOORD1; float3 normale : TEXCOORD2; float2 uv : TEXCOORD0; };
+SortieHumalis sommetsHumalis(EntreeHumalis e) {
+  SortieHumalis s;
+  float4 p = mul(uModele, float4(e.position, 1.0));
+  s.monde = p.xyz;
+  s.normale = mul((float3x3)uNormales, e.normale);
+  s.uv = e.uv;
+  s.position = mul(uVueProjection, p);
+  return s;
+}
+${traduireNuanceur(ECLAIRAGE, 'hlsl')}
+float4 pixelsHumalis(SortieHumalis e, bool devant : SV_IsFrontFace) : SV_TARGET {
+  float4 t = uTexture.Sample(uEchantillon, e.uv);
+  float3 base = uCouleur.rgb * pow(abs(t.rgb), float3(2.2, 2.2, 2.2));
+  float3 n = normalize(e.normale);
+  if (!devant) n = -n;
+  float3 v = normalize(uCamera.xyz - e.monde);
+  float3 c = uAmbiante.rgb * base;
+  c += lumiereHumalis(n, v, -uSoleilDirection.xyz, uSoleil.rgb, base, uReglages.x, uReglages.y);
+  int nombre = (int)uReglages.z;
+  for (int i = 0; i < ${LUMIERES_MAX}; i++) {
+    if (i >= nombre) break;
+    float3 d = uPositions[i].xyz - e.monde;
+    float distance = max(length(d), 0.0001);
+    c += lumiereHumalis(n, v, d / distance, uCouleurs[i].rgb * attenuationHumalis(distance, uPositions[i].w), base, uReglages.x, uReglages.y);
+  }
+  return float4(finirHumalis(c), 1.0);
+}
+struct CielHumalis { float4 position : SV_POSITION; float2 ecran : TEXCOORD0; };
+CielHumalis cielSommets(uint id : SV_VertexID) {
+  float2 p = float2((float)((id << 1) & 2), (float)(id & 2));
+  CielHumalis s;
+  s.ecran = p;
+  s.position = float4(p * 2.0 - 1.0, 0.0, 1.0);
+  return s;
+}
+float4 cielPixels(CielHumalis e) : SV_TARGET {
+  return float4(lerp(float3(${CIEL.bas.join(', ')}), float3(${CIEL.haut.join(', ')}), saturate(e.ecran.y * 1.2 - 0.1)), 1.0);
+}
+`;
+
+export const JEUX3D_CS = String.raw`// Produit par Humalis : la 3d (modèles glTF convertis, formes, lumières, caméra), dessinée avec Direct3D 11.
+using System;
+using System.Collections.Generic;
+using System.Diagnostics;
+using System.IO;
+using System.Linq;
+using System.Runtime.InteropServices;
+using System.Text.Json;
+using System.Windows;
+using System.Windows.Automation;
+using System.Windows.Controls;
+using System.Windows.Input;
+using System.Windows.Media;
+using System.Windows.Media.Imaging;
+using Vortice.D3DCompiler;
+using Vortice.Direct3D;
+using Vortice.Direct3D11;
+using Vortice.DXGI;
+
+namespace Humalis;
+
+/// <summary>Une forme d'une scène 3d, dans les coordonnées du monde (en mètres ; les angles en degrés).</summary>
+public sealed class Forme3dJeu
+{
+    public string Genre { get; init; } = "";
+    public double X { get; init; }
+    public double Y { get; init; }
+    public double Z { get; init; }
+    public double L { get; init; } = 1;
+    public double H { get; init; } = 1;
+    public double P { get; init; } = 1;
+    public double R { get; init; } = 1;
+    public double E { get; init; } = 1;
+    public double Rx { get; init; }
+    public double Ry { get; init; }
+    public double Rz { get; init; }
+    public string? Couleur { get; init; }
+    public string? Materiau { get; init; }
+    public string? Modele { get; init; }
+    public string? Animation { get; init; }
+    public object? Suivi { get; init; }
+    public double D { get; init; } = 6;
+    public double Champ { get; init; } = 60;
+    public double Cx { get; init; }
+    public double Cy { get; init; }
+    public double Cz { get; init; }
+    public double Dx { get; init; } = 1;
+    public double Dy { get; init; } = -1;
+    public double Dz { get; init; } = -0.5;
+    public double? I { get; init; }
+    public double Portee { get; init; } = 10;
+    public string? Natif { get; init; }
+    public Dictionary<string, double> Reglages { get; init; } = new();
+}
+
+/// <summary>Un matériau d'une page : couleur, métal, rugosité, image de la couleur (dans les ressources).</summary>
+public sealed record Materiau3dJeu(string? Couleur = null, double Metal = 0, double Rugosite = 0.5, string? Texture = null);
+
+/// <summary>Ce que reçoit un dessin écrit à la main, à chaque image : de quoi dessiner dans la passe de la scène.</summary>
+public sealed record Contexte3dHumalis(ID3D11Device Appareil, ID3D11DeviceContext Contexte, float[] VueProjection, float[] Modele, float[] Camera, double Temps, IReadOnlyDictionary<string, double> Reglages);
+
+/// <summary>Un dessin 3d écrit à la main : une classe du nom du dessin, créée une fois par place dans la scène.</summary>
+public interface Dessin3dHumalis
+{
+    void Dessiner(Contexte3dHumalis contexte);
+}
+
+/// <summary>Les matrices (4 × 4, par colonnes, comme le web) et les petits calculs de la 3d.</summary>
+internal static class M3
+{
+    public static readonly float[] Identite = { 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1 };
+    public static float[] Multiplier(float[] a, float[] b)
+    {
+        var r = new float[16];
+        for (var c = 0; c < 4; c++) for (var l = 0; l < 4; l++) { float s = 0; for (var k = 0; k < 4; k++) s += a[k * 4 + l] * b[c * 4 + k]; r[c * 4 + l] = s; }
+        return r;
+    }
+    public static float[] TRS(float[] t, float[] q, float[] s)
+    {
+        float x = q[0], y = q[1], z = q[2], w = q[3];
+        return new[]
+        {
+            (1 - 2 * (y * y + z * z)) * s[0], 2 * (x * y + z * w) * s[0], 2 * (x * z - y * w) * s[0], 0,
+            2 * (x * y - z * w) * s[1], (1 - 2 * (x * x + z * z)) * s[1], 2 * (y * z + x * w) * s[1], 0,
+            2 * (x * z + y * w) * s[2], 2 * (y * z - x * w) * s[2], (1 - 2 * (x * x + y * y)) * s[2], 0,
+            t[0], t[1], t[2], 1,
+        };
+    }
+    public static float[] Quaternion(double rx, double ry, double rz)
+    {
+        static double[] Q(double[] a, double d) { var s = Math.Sin(d * Math.PI / 360); return new[] { a[0] * s, a[1] * s, a[2] * s, Math.Cos(d * Math.PI / 360) }; }
+        static double[] Mul(double[] a, double[] b) => new[] { a[3] * b[0] + a[0] * b[3] + a[1] * b[2] - a[2] * b[1], a[3] * b[1] - a[0] * b[2] + a[1] * b[3] + a[2] * b[0], a[3] * b[2] + a[0] * b[1] - a[1] * b[0] + a[2] * b[3], a[3] * b[3] - a[0] * b[0] - a[1] * b[1] - a[2] * b[2] };
+        return Mul(Mul(Q(new[] { 0.0, 1, 0 }, ry), Q(new[] { 1.0, 0, 0 }, rx)), Q(new[] { 0.0, 0, 1 }, rz)).Select(v => (float)v).ToArray();
+    }
+    public static double[] Unite(double[] v) { var l = Math.Sqrt(v[0] * v[0] + v[1] * v[1] + v[2] * v[2]); return l > 1e-12 ? new[] { v[0] / l, v[1] / l, v[2] / l } : new double[3]; }
+    public static double[] Croix(double[] a, double[] b) => new[] { a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0] };
+    public static double Point(double[] a, double[] b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
+    public static float[] Regarder(double[] oeil, double[] cible)
+    {
+        var z = Unite(new[] { oeil[0] - cible[0], oeil[1] - cible[1], oeil[2] - cible[2] });
+        var x = Croix(new[] { 0.0, 1, 0 }, z);
+        if (Math.Sqrt(Point(x, x)) < 1e-6) x = new[] { 1.0, 0, 0 };
+        x = Unite(x);
+        var y = Croix(z, x);
+        return new[] { (float)x[0], (float)y[0], (float)z[0], 0, (float)x[1], (float)y[1], (float)z[1], 0, (float)x[2], (float)y[2], (float)z[2], 0, (float)-Point(x, oeil), (float)-Point(y, oeil), (float)-Point(z, oeil), 1 };
+    }
+    /// <summary>La projection de Direct3D : la profondeur va de 0 à 1.</summary>
+    public static float[] Perspective(double champ, double rapport, double pres, double loin)
+    {
+        var f = 1 / Math.Tan(champ * Math.PI / 360);
+        return new[] { (float)(f / rapport), 0, 0, 0, 0, (float)f, 0, 0, 0, 0, (float)(loin / (pres - loin)), -1, 0, 0, (float)(loin * pres / (pres - loin)), 0 };
+    }
+    /// <summary>La matrice des normales (l'inverse transposée de la partie 3 × 3), rangée dans une 4 × 4.</summary>
+    public static float[] Normales(float[] m)
+    {
+        float a = m[0], b = m[1], c = m[2], d = m[4], e = m[5], f = m[6], g = m[8], h = m[9], i = m[10];
+        float A = e * i - f * h, B = -(d * i - f * g), C = d * h - e * g;
+        var det = a * A + b * B + c * C;
+        if (det == 0) det = 1;
+        return new[] { A / det, B / det, C / det, 0, -(b * i - c * h) / det, (a * i - c * g) / det, -(a * h - b * g) / det, 0, (b * f - c * e) / det, -(a * f - c * d) / det, (a * e - b * d) / det, 0, 0, 0, 0, 1 };
+    }
+    public static float[] Inverser(float[] m)
+    {
+        var mat = new System.Numerics.Matrix4x4(m[0], m[1], m[2], m[3], m[4], m[5], m[6], m[7], m[8], m[9], m[10], m[11], m[12], m[13], m[14], m[15]);
+        System.Numerics.Matrix4x4.Invert(mat, out var r);
+        return new[] { r.M11, r.M12, r.M13, r.M14, r.M21, r.M22, r.M23, r.M24, r.M31, r.M32, r.M33, r.M34, r.M41, r.M42, r.M43, r.M44 };
+    }
+    /// <summary>"#rrggbb" en couleur linéaire.</summary>
+    public static float[] Lineaire(string? c, float[] defaut)
+    {
+        if (c is null || JeuHumalis.Pinceau(c) is not SolidColorBrush p) return defaut;
+        return new[] { (float)Math.Pow(p.Color.R / 255.0, 2.2), (float)Math.Pow(p.Color.G / 255.0, 2.2), (float)Math.Pow(p.Color.B / 255.0, 2.2) };
+    }
+}
+
+/// <summary>La boîte d'une fiche 3d : son centre, ses demi-tailles (ou son rayon) et sa rotation.</summary>
+public sealed record Boite3d(double[] C, double[] E, double? Rayon, double Rotation)
+{
+    public static Boite3d? De(object? f)
+    {
+        if (f is null) return null;
+        var r = V.Champ(f, "rayon");
+        return new Boite3d(new[] { V.N(V.Champ(f, "x")), V.N(V.Champ(f, "y")), V.N(V.Champ(f, "z")) }, new[] { V.N(V.Champ(f, "largeur")) / 2, V.N(V.Champ(f, "hauteur")) / 2, V.N(V.Champ(f, "profondeur")) / 2 }, r is double or int or long or float ? V.N(r) : null, V.Champ(f, "rotation") is double or int or long or float ? V.N(V.Champ(f, "rotation")) : 0);
+    }
+}
+
+/// <summary>Un modèle converti à la compilation (.hmod) : ses listes de nombres, ses nœuds, ses peaux, ses animations.</summary>
+public sealed class Modele3dHumalis
+{
+    public sealed record Primitive(float[] P, float[] N, float[] U, uint[] I, float[]? J, float[]? W, int Materiau);
+    public sealed record Noeud(int[] Enfants, float[]? M, float[] T, float[] R, float[] S, int? Maillage, int? Peau);
+    public sealed record Canal(int Noeud, string Chemin, float[] T, float[] V, bool Marche);
+    public sealed record Piste(string Nom, float Duree, List<Canal> Canaux);
+    public sealed record Materiau(float[] Couleur, float Metal, float Rugosite, int? Texture);
+    public readonly List<List<Primitive>> Primitives = new();
+    public readonly List<Materiau> Materiaux = new();
+    public readonly List<byte[]> Images = new();
+    public readonly List<Noeud> Noeuds = new();
+    public int[] Racines = Array.Empty<int>();
+    public readonly List<(int[] Articulations, float[] Inverses)> Peaux = new();
+    public readonly List<Piste> Pistes = new();
+
+    public Modele3dHumalis(byte[] octets)
+    {
+        if (octets.Length < 12 || octets[0] != 'H' || octets[1] != 'M' || octets[2] != 'O' || octets[3] != 'D') throw new ErreurHumalis("ce n’est pas un modèle converti par Humalis.");
+        var longueur = BitConverter.ToInt32(octets, 8);
+        using var doc = JsonDocument.Parse(new ReadOnlyMemory<byte>(octets, 12, longueur));
+        var json = doc.RootElement;
+        var debut = 12 + longueur;
+        float[] F(JsonElement a) { if (a.ValueKind != JsonValueKind.Array) return Array.Empty<float>(); var o = debut + a[0].GetInt32(); var n = a[1].GetInt32(); var r = new float[n]; Buffer.BlockCopy(octets, o, r, 0, n * 4); return r; }
+        uint[] Ent(JsonElement a) { var o = debut + a[0].GetInt32(); var n = a[1].GetInt32(); var r = new uint[n]; Buffer.BlockCopy(octets, o, r, 0, n * 4); return r; }
+        float[] D(JsonElement e, string nom, float[] defaut) => e.TryGetProperty(nom, out var a) ? a.EnumerateArray().Select(x => (float)x.GetDouble()).ToArray() : defaut;
+        foreach (var l in json.GetProperty("maillages").EnumerateArray())
+            Primitives.Add(l.EnumerateArray().Select(p => new Primitive(F(p.GetProperty("positions")), F(p.GetProperty("normales")), F(p.GetProperty("uvs")), Ent(p.GetProperty("indices")), p.TryGetProperty("articulations", out var j) ? F(j) : null, p.TryGetProperty("poids", out var w) ? F(w) : null, p.TryGetProperty("materiau", out var m) ? m.GetInt32() : -1)).ToList());
+        foreach (var m in json.GetProperty("materiaux").EnumerateArray())
+            Materiaux.Add(new Materiau(D(m, "couleur", new float[] { 1, 1, 1, 1 }), m.TryGetProperty("metal", out var me) ? (float)me.GetDouble() : 1, m.TryGetProperty("rugosite", out var ru) ? (float)ru.GetDouble() : 1, m.TryGetProperty("texture", out var t) ? t.GetInt32() : null));
+        foreach (var im in json.GetProperty("images").EnumerateArray())
+            Images.Add(octets.AsSpan(debut + im.GetProperty("debut").GetInt32(), im.GetProperty("longueur").GetInt32()).ToArray());
+        foreach (var n in json.GetProperty("noeuds").EnumerateArray())
+            Noeuds.Add(new Noeud(n.TryGetProperty("enfants", out var e) ? e.EnumerateArray().Select(x => x.GetInt32()).ToArray() : Array.Empty<int>(), n.TryGetProperty("m", out _) ? D(n, "m", M3.Identite) : null, D(n, "t", new float[3]), D(n, "r", new float[] { 0, 0, 0, 1 }), D(n, "s", new float[] { 1, 1, 1 }), n.TryGetProperty("maillage", out var ma) ? ma.GetInt32() : null, n.TryGetProperty("peau", out var pe) ? pe.GetInt32() : null));
+        Racines = json.GetProperty("racines").EnumerateArray().Select(x => x.GetInt32()).ToArray();
+        foreach (var p in json.GetProperty("peaux").EnumerateArray())
+            Peaux.Add((p.GetProperty("articulations").EnumerateArray().Select(x => x.GetInt32()).ToArray(), F(p.GetProperty("inverses"))));
+        foreach (var a in json.GetProperty("animations").EnumerateArray())
+            Pistes.Add(new Piste(a.GetProperty("nom").GetString() ?? "", (float)a.GetProperty("duree").GetDouble(), a.GetProperty("canaux").EnumerateArray().Select(c => new Canal(c.GetProperty("noeud").GetInt32(), c.GetProperty("chemin").GetString() ?? "t", F(c.GetProperty("temps")), F(c.GetProperty("valeurs")), c.TryGetProperty("marche", out var mc) && mc.GetBoolean())).ToList()));
+    }
+
+    /// <summary>Les matrices des nœuds à ce moment de cette animation (en boucle).</summary>
+    public float[][] Poses(string? animation, float temps)
+    {
+        var t0 = Noeuds.Select(n => (float[])n.T.Clone()).ToArray();
+        var r0 = Noeuds.Select(n => (float[])n.R.Clone()).ToArray();
+        var s0 = Noeuds.Select(n => (float[])n.S.Clone()).ToArray();
+        var piste = Pistes.FirstOrDefault(p => p.Nom == animation);
+        if (piste is not null && piste.Duree > 0)
+        {
+            var t = temps % piste.Duree;
+            foreach (var c in piste.Canaux)
+            {
+                if (c.Noeud >= Noeuds.Count || Noeuds[c.Noeud].M is not null) continue;
+                var k = c.Chemin == "r" ? 4 : 3;
+                var i = 0;
+                while (i < c.T.Length - 1 && c.T[i + 1] <= t) i++;
+                var j = Math.Min(i + 1, c.T.Length - 1);
+                var a = c.T[j] > c.T[i] && !c.Marche ? Math.Min(1f, Math.Max(0f, (t - c.T[i]) / (c.T[j] - c.T[i]))) : 0f;
+                var A = c.V.AsSpan(i * k, k).ToArray();
+                var B = c.V.AsSpan(j * k, k).ToArray();
+                if (k == 4)
+                {
+                    var d = A[0] * B[0] + A[1] * B[1] + A[2] * B[2] + A[3] * B[3];
+                    if (d < 0) { for (var n = 0; n < 4; n++) B[n] = -B[n]; d = -d; }
+                    float wa = 1 - a, wb = a;
+                    if (d < 0.9995f) { var o = MathF.Acos(d); var so = MathF.Sin(o); wa = MathF.Sin((1 - a) * o) / so; wb = MathF.Sin(a * o) / so; }
+                    var q = new float[4];
+                    for (var n = 0; n < 4; n++) q[n] = A[n] * wa + B[n] * wb;
+                    var l = MathF.Sqrt(q.Sum(x => x * x));
+                    r0[c.Noeud] = q.Select(x => x / (l > 0 ? l : 1)).ToArray();
+                }
+                else
+                {
+                    var v = new float[3];
+                    for (var n = 0; n < 3; n++) v[n] = A[n] + (B[n] - A[n]) * a;
+                    if (c.Chemin == "t") t0[c.Noeud] = v; else s0[c.Noeud] = v;
+                }
+            }
+        }
+        var mondes = new float[Noeuds.Count][];
+        for (var i = 0; i < mondes.Length; i++) mondes[i] = M3.Identite;
+        void Visiter(int i, float[] parent)
+        {
+            mondes[i] = M3.Multiplier(parent, Noeuds[i].M ?? M3.TRS(t0[i], r0[i], s0[i]));
+            foreach (var e in Noeuds[i].Enfants) Visiter(e, mondes[i]);
+        }
+        foreach (var r in Racines) Visiter(r, M3.Identite);
+        return mondes;
+    }
+
+    /// <summary>Les sommets d'une primitive à peau, placés par les os (sur le processeur).</summary>
+    public (float[] P, float[] N) Peau(Primitive p, int indice, float[][] mondes)
+    {
+        var (articulations, inverses) = Peaux[indice];
+        var os = articulations.Select((n, k) => M3.Multiplier(mondes[n], inverses.AsSpan(k * 16, 16).ToArray())).ToArray();
+        if (p.J is null || p.W is null) return (p.P, p.N);
+        var P = new float[p.P.Length];
+        var N = new float[p.N.Length];
+        for (var v = 0; v < p.P.Length / 3; v++)
+        {
+            var m = new float[16];
+            for (var k = 0; k < 4; k++)
+            {
+                var w = p.W[v * 4 + k];
+                if (w == 0) continue;
+                var o = (int)p.J[v * 4 + k] < os.Length ? os[(int)p.J[v * 4 + k]] : M3.Identite;
+                for (var c = 0; c < 16; c++) m[c] += o[c] * w;
+            }
+            float x = p.P[v * 3], y = p.P[v * 3 + 1], z = p.P[v * 3 + 2], a = p.N[v * 3], b = p.N[v * 3 + 1], cc = p.N[v * 3 + 2];
+            for (var l = 0; l < 3; l++)
+            {
+                P[v * 3 + l] = m[l] * x + m[4 + l] * y + m[8 + l] * z + m[12 + l];
+                N[v * 3 + l] = m[l] * a + m[4 + l] * b + m[8 + l] * cc;
+            }
+        }
+        return (P, N);
+    }
+}
+
+/// <summary>L'angle horizontal ajouté par « tourner la camera de … », et les scènes 3d ouvertes.</summary>
+public static class Camera3dHumalis
+{
+    public static double Angle;
+    public static void Tourner(double degres) { if (double.IsFinite(degres)) Angle += degres; }
+    internal static readonly HashSet<Scene3dHumalis> Scenes = new();
+    /// <summary>« si l'utilisateur touche voiture » : un doigt posé sur une scène 3d, dont le rayon rencontre la fiche.</summary>
+    public static bool ObjetTouche(object? f) => Boite3d.De(f) is Boite3d b && Scenes.Any(s => s.Touche(b));
+}
+
+/// <summary>Une scène 3d : dessinée par Direct3D 11 hors écran, recopiée dans une image à chaque image.</summary>
+public sealed class Scene3dHumalis : FrameworkElement
+{
+    private const double Duree = 1000.0 / 60.0;
+    private readonly double largeur, hauteur;
+    private readonly bool ciel, capturer;
+    private readonly Func<string>? fond;
+    private readonly Func<Dictionary<string, Materiau3dJeu>> materiaux;
+    private readonly Func<List<Forme3dJeu>> formes;
+    private readonly Image image = new() { Stretch = Stretch.Fill };
+    private readonly Stopwatch horloge = Stopwatch.StartNew();
+    private WriteableBitmap? bitmap;
+    private ID3D11Device? appareil;
+    private ID3D11DeviceContext? ctx;
+    private ID3D11Texture2D? cible, copie, profondeur;
+    private ID3D11RenderTargetView? vueCible;
+    private ID3D11DepthStencilView? vueProfondeur;
+    private ID3D11VertexShader? vs, vsCiel;
+    private ID3D11PixelShader? ps, psCiel;
+    private ID3D11InputLayout? disposition;
+    private ID3D11Buffer? cbObjet, cbLumieres;
+    private ID3D11SamplerState? echantillon;
+    private ID3D11RasterizerState? raster;
+    private ID3D11DepthStencilState? avecProfondeur, sansProfondeur;
+    private ID3D11ShaderResourceView? blanc;
+    private readonly Dictionary<string, (ID3D11Buffer P, ID3D11Buffer N, ID3D11Buffer U, ID3D11Buffer I, int Nombre)> tampons = new();
+    private readonly Dictionary<string, Modele3dHumalis?> modeles = new();
+    private readonly Dictionary<string, ID3D11ShaderResourceView?> textures = new();
+    private readonly Dictionary<string, Dessin3dHumalis?> dessins = new();
+    private int pas;
+    private double dernier = -1, reste;
+    private double[]? oeil, voulu;
+    internal (double[] Oeil, double[] Cible)? Camera;
+    private float[] vueProjection = M3.Identite;
+    private readonly Dictionary<int, Point> poses = new();
+    private Point? avant;
+    private bool capturee, enPanne;
+
+    public Scene3dHumalis(string id, double largeur, double hauteur, Func<string> description, Func<string>? fond, bool ciel, bool capturer, Func<Dictionary<string, Materiau3dJeu>> materiaux, Func<List<Forme3dJeu>> formes)
+    {
+        this.largeur = largeur;
+        this.hauteur = hauteur;
+        this.fond = fond;
+        this.ciel = ciel;
+        this.capturer = capturer;
+        this.materiaux = materiaux;
+        this.formes = formes;
+        AddVisualChild(image);
+        AutomationProperties.SetAutomationId(this, id);
+        _ = new Effet(() => AutomationProperties.SetName(this, description()));
+        ClipToBounds = true;
+        Focusable = true;
+        EventHandler tour = (_, _) => Dessiner();
+        Loaded += (_, _) =>
+        {
+            Camera3dHumalis.Scenes.Add(this);
+            JeuHumalis.Ecouteur = Ecouter;
+            CompositionTarget.Rendering += tour;
+            fenetre = Window.GetWindow(this);
+            fenetre?.AddHandler(UIElement.PreviewKeyDownEvent, new KeyEventHandler(Echap), true);
+        };
+        Unloaded += (_, _) =>
+        {
+            Camera3dHumalis.Scenes.Remove(this);
+            CompositionTarget.Rendering -= tour;
+            fenetre?.RemoveHandler(UIElement.PreviewKeyDownEvent, new KeyEventHandler(Echap));
+            fenetre = null;
+            Liberer();
+        };
+        // La souris et les doigts : le toucher d'une fiche ; un clic capture la souris (Échap la libère).
+        MouseLeftButtonDown += (_, e) =>
+        {
+            Focus();
+            poses[-1] = Ecran(e.GetPosition(this));
+            avant = e.GetPosition(this);
+            CaptureMouse();
+            if (this.capturer && !capturee) { capturee = true; Cursor = Cursors.None; }
+        };
+        MouseMove += (_, e) =>
+        {
+            var p = e.GetPosition(this);
+            if (avant is Point a && (capturee || e.LeftButton == MouseButtonState.Pressed)) { JeuHumalis.SourisCumul.X += p.X - a.X; JeuHumalis.SourisCumul.Y += p.Y - a.Y; }
+            avant = p;
+            if (poses.ContainsKey(-1)) poses[-1] = Ecran(p);
+        };
+        MouseLeftButtonUp += (_, _) => { poses.Remove(-1); if (!capturee) ReleaseMouseCapture(); };
+        // Échap s'écoute sur la fenêtre (la scène n'a pas le clavier) ; si Windows reprend la souris (Alt+Tab), elle est libérée aussi.
+        LostMouseCapture += (_, _) => { if (capturee) { capturee = false; Cursor = null; } };
+        TouchDown += (_, e) => { poses[e.TouchDevice.Id] = Ecran(e.GetTouchPoint(this).Position); e.Handled = true; };
+        TouchMove += (_, e) => { poses[e.TouchDevice.Id] = Ecran(e.GetTouchPoint(this).Position); e.Handled = true; };
+        TouchUp += (_, e) => { poses.Remove(e.TouchDevice.Id); e.Handled = true; };
+    }
+
+    private Window? fenetre;
+
+    private void Echap(object? expediteur, KeyEventArgs e)
+    {
+        if (e.Key != Key.Escape || !capturee) return;
+        capturee = false;
+        Cursor = null;
+        ReleaseMouseCapture();
+        e.Handled = true;
+    }
+
+    private Point Ecran(Point p) => new(p.X * largeur / Math.Max(1, ActualWidth), p.Y * hauteur / Math.Max(1, ActualHeight));
+
+    protected override int VisualChildrenCount => 1;
+    protected override Visual GetVisualChild(int index) => image;
+    protected override Size MeasureOverride(Size disponible)
+    {
+        var l = double.IsInfinity(disponible.Width) ? largeur : disponible.Width;
+        image.Measure(new Size(l, l * hauteur / largeur));
+        return new Size(l, l * hauteur / largeur);
+    }
+    protected override Size ArrangeOverride(Size finale)
+    {
+        var taille = new Size(finale.Width, finale.Width * hauteur / largeur);
+        image.Arrange(new Rect(taille));
+        return taille;
+    }
+
+    private void Preparer(int l, int h)
+    {
+        if (appareil is null)
+        {
+            // Une carte graphique, sinon WARP (le moteur de Direct3D sur le processeur, par exemple dans une machine virtuelle).
+            var niveaux = new[] { FeatureLevel.Level_11_0, FeatureLevel.Level_10_1, FeatureLevel.Level_10_0 };
+            if (D3D11.D3D11CreateDevice(null, DriverType.Hardware, DeviceCreationFlags.BgraSupport, niveaux, out appareil, out ctx).Failure)
+                D3D11.D3D11CreateDevice(null, DriverType.Warp, DeviceCreationFlags.BgraSupport, niveaux, out appareil, out ctx).CheckError();
+            var source = ${JSON.stringify(HLSL)};
+            var codeVs = Compiler.Compile(source, "sommetsHumalis", "humalis", "vs_4_0");
+            vs = appareil!.CreateVertexShader(codeVs.Span);
+            ps = appareil.CreatePixelShader(Compiler.Compile(source, "pixelsHumalis", "humalis", "ps_4_0").Span);
+            vsCiel = appareil.CreateVertexShader(Compiler.Compile(source, "cielSommets", "humalis", "vs_4_0").Span);
+            psCiel = appareil.CreatePixelShader(Compiler.Compile(source, "cielPixels", "humalis", "ps_4_0").Span);
+            disposition = appareil.CreateInputLayout(new[]
+            {
+                new InputElementDescription("POSITION", 0, Format.R32G32B32_Float, 0, 0),
+                new InputElementDescription("NORMAL", 0, Format.R32G32B32_Float, 0, 1),
+                new InputElementDescription("TEXCOORD", 0, Format.R32G32_Float, 0, 2),
+            }, codeVs.Span);
+            cbObjet = appareil.CreateBuffer(new BufferDescription(3 * 64, BindFlags.ConstantBuffer));
+            cbLumieres = appareil.CreateBuffer(new BufferDescription((6 + 2 * ${LUMIERES_MAX}) * 16, BindFlags.ConstantBuffer));
+            echantillon = appareil.CreateSamplerState(new SamplerDescription(Filter.MinMagMipLinear, TextureAddressMode.Wrap));
+            raster = appareil.CreateRasterizerState(new RasterizerDescription(CullMode.None, FillMode.Solid) { FrontCounterClockwise = true, DepthClipEnable = true });
+            avecProfondeur = appareil.CreateDepthStencilState(new DepthStencilDescription(true, DepthWriteMask.All, ComparisonFunction.Less));
+            sansProfondeur = appareil.CreateDepthStencilState(new DepthStencilDescription(false, DepthWriteMask.Zero, ComparisonFunction.Always));
+            blanc = Texture(new byte[] { 255, 255, 255, 255 }, 1, 1);
+            foreach (var (nom, g) in new[] { ("cube", Geometries.Cube()), ("sphere", Geometries.Sphere()), ("plan", Geometries.Plan()) }) tampons[nom] = Tampon(g.P, g.N, g.U, g.I, false);
+        }
+        if (cible is not null && cible.Description.Width == l && cible.Description.Height == h) return;
+        vueCible?.Dispose(); vueProfondeur?.Dispose(); cible?.Dispose(); copie?.Dispose(); profondeur?.Dispose();
+        cible = appareil!.CreateTexture2D(new Texture2DDescription(Format.B8G8R8A8_UNorm, (uint)l, (uint)h, 1, 1, BindFlags.RenderTarget));
+        copie = appareil.CreateTexture2D(new Texture2DDescription(Format.B8G8R8A8_UNorm, (uint)l, (uint)h, 1, 1, BindFlags.None, ResourceUsage.Staging, CpuAccessFlags.Read));
+        profondeur = appareil.CreateTexture2D(new Texture2DDescription(Format.D32_Float, (uint)l, (uint)h, 1, 1, BindFlags.DepthStencil));
+        vueCible = appareil.CreateRenderTargetView(cible);
+        vueProfondeur = appareil.CreateDepthStencilView(profondeur);
+        bitmap = new WriteableBitmap(l, h, 96, 96, PixelFormats.Pbgra32, null);
+        image.Source = bitmap;
+    }
+
+    private ID3D11ShaderResourceView Texture(byte[] bgra, int l, int h)
+    {
+        var poignee = GCHandle.Alloc(bgra, GCHandleType.Pinned);
+        try
+        {
+            using var t = appareil!.CreateTexture2D(new Texture2DDescription(Format.B8G8R8A8_UNorm, (uint)l, (uint)h, 1, 1, BindFlags.ShaderResource), new[] { new SubresourceData(poignee.AddrOfPinnedObject(), (uint)(l * 4)) });
+            return appareil.CreateShaderResourceView(t);
+        }
+        finally { poignee.Free(); }
+    }
+
+    /// <summary>Une image (PNG, JPEG, WebP) en texture : décodée par Windows, lue une fois.</summary>
+    private ID3D11ShaderResourceView? TextureDe(string cle, Func<byte[]?> octets)
+    {
+        if (textures.TryGetValue(cle, out var t)) return t ?? blanc;
+        ID3D11ShaderResourceView? r = null;
+        try
+        {
+            if (octets() is byte[] b)
+            {
+                var image = new FormatConvertedBitmap(BitmapFrame.Create(new MemoryStream(b), BitmapCreateOptions.None, BitmapCacheOption.OnLoad), PixelFormats.Bgra32, null, 0);
+                var pixels = new byte[image.PixelWidth * image.PixelHeight * 4];
+                image.CopyPixels(pixels, image.PixelWidth * 4, 0);
+                r = Texture(pixels, image.PixelWidth, image.PixelHeight);
+            }
+        }
+        catch (Exception erreur) { Debug.WriteLine($"Humalis : la texture « {cle} » ne se lit pas : {erreur.Message}"); }
+        textures[cle] = r;
+        return r ?? blanc;
+    }
+
+    private (ID3D11Buffer P, ID3D11Buffer N, ID3D11Buffer U, ID3D11Buffer I, int Nombre) Tampon(float[] P, float[] N, float[] U, uint[] I, bool dynamique)
+    {
+        ID3D11Buffer Sommets(float[] d) => appareil!.CreateBuffer(d.Length == 0 ? new float[] { 0 } : d, new BufferDescription((uint)(Math.Max(1, d.Length) * 4), BindFlags.VertexBuffer, dynamique ? ResourceUsage.Dynamic : ResourceUsage.Default, dynamique ? CpuAccessFlags.Write : CpuAccessFlags.None));
+        return (Sommets(P), Sommets(N), Sommets(U.Length == 0 ? new float[P.Length / 3 * 2] : U), appareil!.CreateBuffer(I, new BufferDescription((uint)(I.Length * 4), BindFlags.IndexBuffer)), I.Length);
+    }
+
+    private Modele3dHumalis? ModeleDe(string nom)
+    {
+        if (modeles.TryGetValue(nom, out var m)) return m;
+        try { m = Medias.Adresse(nom) is Uri u ? new Modele3dHumalis(File.ReadAllBytes(u.LocalPath)) : null; }
+        catch (Exception erreur) { Debug.WriteLine($"Humalis : le modèle « {nom} » ne se lit pas : {erreur.Message}"); m = null; }
+        return modeles[nom] = m;
+    }
+
+    /// <summary>La caméra à ce pas : l'œil, ce qu'il regarde, le champ de vision.</summary>
+    private (double[] Oeil, double[] Cible, double Champ) CameraDe(List<Forme3dJeu> liste)
+    {
+        var cam = liste.LastOrDefault(f => f.Genre is "vue" or "suit");
+        var champ = Math.Max(10, Math.Min(170, cam?.Champ ?? 60));
+        if (cam is { Genre: "suit" })
+        {
+            var b = Boite3d.De(cam.Suivi);
+            var c = b?.C ?? new double[3];
+            var d = Math.Max(0.1, cam.D);
+            var a = ((b?.Rotation ?? 0) + Camera3dHumalis.Angle) * Math.PI / 180;
+            voulu = new[] { c[0] - Math.Sin(a) * d, c[1] + d / 3, c[2] - Math.Cos(a) * d };
+            oeil ??= voulu;
+            return (oeil, c, champ);
+        }
+        voulu = null;
+        var o = cam is null ? new[] { 0.0, 2, 8 } : new[] { cam.X, cam.Y, cam.Z };
+        var cible = cam is null ? new double[3] : new[] { cam.Cx, cam.Cy, cam.Cz };
+        if (Camera3dHumalis.Angle != 0)
+        {
+            var v = new[] { cible[0] - o[0], cible[1] - o[1], cible[2] - o[2] };
+            var a = -Camera3dHumalis.Angle * Math.PI / 180;
+            cible = new[] { o[0] + v[0] * Math.Cos(a) - v[2] * Math.Sin(a), cible[1], o[2] + v[0] * Math.Sin(a) + v[2] * Math.Cos(a) };
+        }
+        return (o, cible, champ);
+    }
+
+    private void Dessiner()
+    {
+        if (enPanne || ActualWidth < 1) return;
+        // L'horloge : 60 pas par seconde (les animations, le lissage de la caméra), 5 au plus par image.
+        var maintenant = horloge.Elapsed.TotalMilliseconds;
+        if (dernier >= 0) reste += Math.Min(maintenant - dernier, Duree * 5);
+        dernier = maintenant;
+        var n = 0;
+        while (reste >= Duree - 0.001 && n < 5)
+        {
+            reste -= Duree; n++; pas++;
+            if (voulu is double[] v && oeil is double[] o) oeil = new[] { o[0] + (v[0] - o[0]) * 0.15, o[1] + (v[1] - o[1]) * 0.15, o[2] + (v[2] - o[2]) * 0.15 };
+        }
+        if (n == 5) reste = 0;
+        try
+        {
+            var echelle = VisualTreeHelper.GetDpi(this).DpiScaleX;
+            var l = Math.Max(1, (int)Math.Round(ActualWidth * echelle));
+            var h = Math.Max(1, (int)Math.Round(l * hauteur / largeur));
+            Preparer(l, h);
+            Rendre(l, h, Effet.SansSuivre(() => formes()), Effet.SansSuivre(() => materiaux()));
+        }
+        catch (Exception erreur)
+        {
+            // Une seule fois : la scène reste vide, la raison est dite.
+            enPanne = true;
+            Debug.WriteLine($"Humalis : la scène 3d ne se dessine pas : {erreur.Message}");
+            UI.Lancer(() => throw new ErreurHumalis($"la scène 3d ne se dessine pas : {erreur.Message}"));
+        }
+    }
+
+    private void Rendre(int l, int h, List<Forme3dJeu> liste, Dictionary<string, Materiau3dJeu> mats)
+    {
+        var c = ctx!;
+        var fondTexte = fond?.Invoke();
+        var fondRVB = fondTexte is null ? null : JeuHumalis.Pinceau(fondTexte) as SolidColorBrush;
+        c.ClearRenderTargetView(vueCible!, fondRVB is null ? new Vortice.Mathematics.Color4(0, 0, 0, ciel ? 1 : 0) : new Vortice.Mathematics.Color4(fondRVB.Color.R / 255f, fondRVB.Color.G / 255f, fondRVB.Color.B / 255f, 1));
+        c.ClearDepthStencilView(vueProfondeur!, DepthStencilClearFlags.Depth, 1, 0);
+        c.OMSetRenderTargets(vueCible!, vueProfondeur);
+        c.RSSetViewport(new Vortice.Mathematics.Viewport(l, h));
+        c.RSSetState(raster);
+        c.IASetPrimitiveTopology(PrimitiveTopology.TriangleList);
+        if (ciel)
+        {
+            c.OMSetDepthStencilState(sansProfondeur);
+            c.IASetInputLayout(null);
+            c.VSSetShader(vsCiel);
+            c.PSSetShader(psCiel);
+            c.Draw(3, 0);
+        }
+        c.OMSetDepthStencilState(avecProfondeur);
+        c.IASetInputLayout(disposition);
+        c.VSSetShader(vs);
+        c.PSSetShader(ps);
+        c.VSSetConstantBuffer(0, cbObjet);
+        c.PSSetConstantBuffer(1, cbLumieres);
+        c.PSSetSampler(0, echantillon);
+        var (o, cibleCam, champ) = CameraDe(liste);
+        Camera = (o, cibleCam);
+        var vp = M3.Multiplier(M3.Perspective(champ, largeur / hauteur, 0.1, 1000), M3.Regarder(o, cibleCam));
+        vueProjection = vp;
+        // Les lumières : sans soleil ni lumière écrits, un soleil par défaut, pour que la scène ne soit pas noire.
+        var soleil = liste.FirstOrDefault(f => f.Genre == "soleil");
+        var lumieres = liste.Where(f => f.Genre == "lum").Take(${LUMIERES_MAX}).ToList();
+        var ambiante = liste.FirstOrDefault(f => f.Genre == "amb");
+        var dir = M3.Unite(soleil is null ? new[] { 1.0, -1, -0.5 } : new[] { soleil.Dx, soleil.Dy, soleil.Dz });
+        var force = (float)(soleil is not null ? Math.Max(0, soleil.I ?? 3) : lumieres.Count == 0 ? 3 : 0);
+        var cs = M3.Lineaire(soleil?.Couleur, new float[] { 1, 1, 1 });
+        var fa = (float)(ambiante is not null ? Math.Max(0, Math.Min(1, ambiante.I ?? 0.2)) : 0.15);
+        var ca = M3.Lineaire(ambiante?.Couleur, new float[] { 1, 1, 1 });
+        var lum = new float[(6 + 2 * ${LUMIERES_MAX}) * 4];
+        lum[0] = (float)o[0]; lum[1] = (float)o[1]; lum[2] = (float)o[2];
+        lum[12] = (float)dir[0]; lum[13] = (float)dir[1]; lum[14] = (float)dir[2];
+        lum[16] = cs[0] * force; lum[17] = cs[1] * force; lum[18] = cs[2] * force;
+        lum[20] = ca[0] * fa; lum[21] = ca[1] * fa; lum[22] = ca[2] * fa;
+        for (var k = 0; k < lumieres.Count; k++)
+        {
+            var li = lumieres[k];
+            lum[24 + k * 4] = (float)li.X; lum[25 + k * 4] = (float)li.Y; lum[26 + k * 4] = (float)li.Z; lum[27 + k * 4] = (float)Math.Max(0.01, li.Portee);
+            var cl = M3.Lineaire(li.Couleur, new float[] { 1, 1, 1 });
+            var ki = (float)Math.Max(0, li.I ?? 10);
+            lum[24 + ${LUMIERES_MAX} * 4 + k * 4] = cl[0] * ki; lum[25 + ${LUMIERES_MAX} * 4 + k * 4] = cl[1] * ki; lum[26 + ${LUMIERES_MAX} * 4 + k * 4] = cl[2] * ki;
+        }
+        var temps = pas / 60f;
+        void Tracer((ID3D11Buffer P, ID3D11Buffer N, ID3D11Buffer U, ID3D11Buffer I, int Nombre) g, float[] modele, float[] couleur, double metal, double rugosite, ID3D11ShaderResourceView? tex)
+        {
+            c.UpdateSubresource<float>(modele.Concat(vp).Concat(M3.Normales(modele)).ToArray(), cbObjet!);
+            lum[4] = couleur[0]; lum[5] = couleur[1]; lum[6] = couleur[2]; lum[7] = 1;
+            lum[8] = (float)Math.Max(0, Math.Min(1, metal)); lum[9] = (float)Math.Max(0, Math.Min(1, rugosite)); lum[10] = lumieres.Count;
+            c.UpdateSubresource<float>(lum, cbLumieres!);
+            c.PSSetShaderResource(0, (tex ?? blanc)!);
+            c.IASetVertexBuffers(0, new[] { g.P, g.N, g.U }, new uint[] { 12, 12, 8 }, new uint[] { 0, 0, 0 });
+            c.IASetIndexBuffer(g.I, Format.R32_UInt, 0);
+            c.DrawIndexed((uint)g.Nombre, 0, 0);
+        }
+        foreach (var f in liste)
+        {
+            var position = new[] { (float)f.X, (float)f.Y, (float)f.Z };
+            var rotation = M3.Quaternion(f.Rx, f.Ry, f.Rz);
+            var e = (float)f.E;
+            if (f.Genre is "cube" or "sphere" or "plan")
+            {
+                var taille = f.Genre == "sphere" ? new[] { (float)(2 * f.R), (float)(2 * f.R), (float)(2 * f.R) } : new[] { (float)f.L, f.Genre == "plan" ? 1 : (float)f.H, (float)f.P };
+                var mat = f.Materiau is string nm && mats.TryGetValue(nm, out var mm) ? mm : null;
+                var tex = mat?.Texture is string nt ? TextureDe(nt, () => Medias.Adresse(nt) is Uri u ? File.ReadAllBytes(u.LocalPath) : null) : null;
+                Tracer(tampons[f.Genre], M3.TRS(position, rotation, taille.Select(t => t * e).ToArray()), M3.Lineaire(mat?.Couleur ?? f.Couleur, new[] { 0.8f, 0.8f, 0.8f }), mat?.Metal ?? 0, mat?.Rugosite ?? 0.5, tex);
+            }
+            else if (f.Genre == "mod" && f.Modele is string nom && ModeleDe(nom) is Modele3dHumalis modele)
+            {
+                var racine = M3.TRS(position, rotation, new[] { e, e, e });
+                var mondes = modele.Poses(f.Animation, temps);
+                for (var i = 0; i < modele.Noeuds.Count; i++)
+                {
+                    var noeud = modele.Noeuds[i];
+                    if (noeud.Maillage is not int maillage || maillage >= modele.Primitives.Count) continue;
+                    for (var k = 0; k < modele.Primitives[maillage].Count; k++)
+                    {
+                        var p = modele.Primitives[maillage][k];
+                        var cle = $"{nom}#{maillage}#{k}" + (noeud.Peau is int ip ? $"#{i}" : "");
+                        if (!tampons.TryGetValue(cle, out var t)) tampons[cle] = t = Tampon(p.P, p.N, p.U, p.I, noeud.Peau is not null);
+                        var place = M3.Multiplier(racine, mondes[i]);
+                        if (noeud.Peau is int peau && p.J is not null)
+                        {
+                            // Une peau : les sommets sont recalculés à chaque image ; seule la racine les place.
+                            var (P, N) = modele.Peau(p, peau, mondes);
+                            foreach (var (tampon, donnees) in new[] { (t.P, P), (t.N, N) })
+                            {
+                                var m = c.Map(tampon, 0, MapMode.WriteDiscard);
+                                Marshal.Copy(donnees, 0, m.DataPointer, donnees.Length);
+                                c.Unmap(tampon, 0);
+                            }
+                            place = racine;
+                        }
+                        var mat = p.Materiau >= 0 && p.Materiau < modele.Materiaux.Count ? modele.Materiaux[p.Materiau] : null;
+                        var couleur = mat?.Couleur ?? new[] { 0.8f, 0.8f, 0.8f, 1 };
+                        var tex = mat?.Texture is int idx ? TextureDe($"{nom}#image{idx}", () => idx < modele.Images.Count ? modele.Images[idx] : null) : null;
+                        Tracer(t, place, couleur, mat?.Metal ?? 0, mat?.Rugosite ?? 0.5, tex);
+                    }
+                }
+            }
+        }
+        // Les dessins écrits à la main : après les formes, dans la même passe.
+        var rangs = new Dictionary<string, int>();
+        foreach (var f in liste)
+        {
+            if (f.Genre != "natif" || f.Natif is not string nomNatif) continue;
+            var rang = rangs.TryGetValue(nomNatif, out var r) ? r : 0;
+            rangs[nomNatif] = rang + 1;
+            var cle = $"{nomNatif}#{rang}";
+            if (!dessins.TryGetValue(cle, out var d)) dessins[cle] = d = DessinsHumalis.Creer(nomNatif);
+            if (d is null) continue;
+            var e = (float)f.E;
+            d.Dessiner(new Contexte3dHumalis(appareil!, c, vp, M3.TRS(new[] { (float)f.X, (float)f.Y, (float)f.Z }, M3.Quaternion(f.Rx, f.Ry, f.Rz), new[] { e, e, e }), new[] { (float)o[0], (float)o[1], (float)o[2] }, temps, f.Reglages));
+        }
+        // La recopie dans l'image de la page.
+        c.CopyResource(copie!, cible!);
+        var vue = c.Map(copie!, 0, MapMode.Read);
+        try
+        {
+            bitmap!.Lock();
+            var ligne = new byte[l * 4];
+            for (var y = 0; y < h; y++)
+            {
+                Marshal.Copy((nint)vue.DataPointer + y * (nint)vue.RowPitch, ligne, 0, ligne.Length);
+                Marshal.Copy(ligne, 0, bitmap.BackBuffer + y * bitmap.BackBufferStride, ligne.Length);
+            }
+            bitmap.AddDirtyRect(new Int32Rect(0, 0, l, h));
+        }
+        finally
+        {
+            bitmap!.Unlock();
+            c.Unmap(copie!, 0);
+        }
+    }
+
+    /// <summary>Le toucher d'une fiche : le rayon de l'œil vers chaque doigt posé (coordonnées de la scène à l'écran).</summary>
+    internal bool Touche(Boite3d b)
+    {
+        var inv = M3.Inverser(vueProjection);
+        return poses.Values.Any(p =>
+        {
+            var ndc = new[] { p.X / largeur * 2 - 1, 1 - p.Y / hauteur * 2 };
+            double[] Ouvrir(double z) { var v = new double[4]; for (var k = 0; k < 4; k++) v[k] = inv[k] * ndc[0] + inv[4 + k] * ndc[1] + inv[8 + k] * z + inv[12 + k]; return new[] { v[0] / v[3], v[1] / v[3], v[2] / v[3] }; }
+            var a = Ouvrir(0);
+            var fin = Ouvrir(1);
+            var d = M3.Unite(new[] { fin[0] - a[0], fin[1] - a[1], fin[2] - a[2] });
+            if (b.Rayon is double r)
+            {
+                var oc = new[] { a[0] - b.C[0], a[1] - b.C[1], a[2] - b.C[2] };
+                var q = M3.Point(oc, d);
+                var kk = M3.Point(oc, oc) - r * r;
+                return q * q - kk >= 0 && -q + Math.Sqrt(Math.Max(0, q * q - kk)) >= 0;
+            }
+            double tmin = double.NegativeInfinity, tmax = double.PositiveInfinity;
+            for (var k = 0; k < 3; k++)
+            {
+                if (Math.Abs(d[k]) < 1e-9) { if (a[k] < b.C[k] - b.E[k] || a[k] > b.C[k] + b.E[k]) return false; continue; }
+                var t1 = (b.C[k] - b.E[k] - a[k]) / d[k];
+                var t2 = (b.C[k] + b.E[k] - a[k]) / d[k];
+                if (t1 > t2) (t1, t2) = (t2, t1);
+                tmin = Math.Max(tmin, t1);
+                tmax = Math.Min(tmax, t2);
+            }
+            return tmax >= Math.Max(tmin, 0);
+        });
+    }
+
+    /// <summary>La balance et le volume d'un son venu de cette fiche, entendu depuis la caméra.</summary>
+    private (double Balance, double Volume) Ecouter(object? f)
+    {
+        if (Camera is not (double[] o, double[] cib) || Boite3d.De(f) is not Boite3d b) return (0, 1);
+        var avantCam = M3.Unite(new[] { cib[0] - o[0], cib[1] - o[1], cib[2] - o[2] });
+        var droite = M3.Unite(M3.Croix(avantCam, new[] { 0.0, 1, 0 }));
+        var v = new[] { b.C[0] - o[0], b.C[1] - o[1], b.C[2] - o[2] };
+        var distance = Math.Sqrt(M3.Point(v, v));
+        return (distance > 1e-6 ? M3.Point(M3.Unite(v), droite) : 0, 1 / Math.Max(1, distance / 2));
+    }
+
+    private void Liberer()
+    {
+        foreach (var t in tampons.Values) { t.P.Dispose(); t.N.Dispose(); t.U.Dispose(); t.I.Dispose(); }
+        tampons.Clear();
+        foreach (var t in textures.Values) t?.Dispose();
+        textures.Clear();
+        foreach (var d in new IDisposable?[] { vueCible, vueProfondeur, cible, copie, profondeur, vs, ps, vsCiel, psCiel, disposition, cbObjet, cbLumieres, echantillon, raster, avecProfondeur, sansProfondeur, blanc, ctx, appareil }) d?.Dispose();
+        appareil = null;
+        cible = null;
+    }
+}
+
+/// <summary>Les géométries : cube, sphère et plan, de taille 1, centrés.</summary>
+internal static class Geometries
+{
+    public static (float[] P, float[] N, float[] U, uint[] I) Cube()
+    {
+        var faces = new (float[] n, float[] x, float[] y)[] { (new float[] { 1, 0, 0 }, new float[] { 0, 0, -1 }, new float[] { 0, 1, 0 }), (new float[] { -1, 0, 0 }, new float[] { 0, 0, 1 }, new float[] { 0, 1, 0 }), (new float[] { 0, 1, 0 }, new float[] { 1, 0, 0 }, new float[] { 0, 0, -1 }), (new float[] { 0, -1, 0 }, new float[] { 1, 0, 0 }, new float[] { 0, 0, 1 }), (new float[] { 0, 0, 1 }, new float[] { 1, 0, 0 }, new float[] { 0, 1, 0 }), (new float[] { 0, 0, -1 }, new float[] { -1, 0, 0 }, new float[] { 0, 1, 0 }) };
+        var P = new List<float>(); var N = new List<float>(); var U = new List<float>(); var I = new List<uint>();
+        for (var f = 0; f < faces.Length; f++)
+        {
+            var (n, x, y) = faces[f];
+            foreach (var (a, b) in new[] { (-1f, -1f), (1f, -1f), (1f, 1f), (-1f, 1f) })
+            {
+                for (var k = 0; k < 3; k++) P.Add((n[k] + a * x[k] + b * y[k]) / 2);
+                N.AddRange(n);
+                U.Add((a + 1) / 2); U.Add((1 - b) / 2);
+            }
+            var o = (uint)(f * 4);
+            I.AddRange(new[] { o, o + 1, o + 2, o, o + 2, o + 3 });
+        }
+        return (P.ToArray(), N.ToArray(), U.ToArray(), I.ToArray());
+    }
+    public static (float[] P, float[] N, float[] U, uint[] I) Sphere()
+    {
+        var P = new List<float>(); var U = new List<float>(); var I = new List<uint>();
+        const int L = 32, H = 16;
+        for (var y = 0; y <= H; y++) for (var x = 0; x <= L; x++)
+        {
+            double t = (double)y / H * Math.PI, f = (double)x / L * Math.PI * 2;
+            P.Add((float)(Math.Sin(t) * Math.Cos(f))); P.Add((float)Math.Cos(t)); P.Add((float)(-Math.Sin(t) * Math.Sin(f)));
+            U.Add((float)x / L); U.Add((float)y / H);
+        }
+        for (var y = 0; y < H; y++) for (var x = 0; x < L; x++) { var a = (uint)(y * (L + 1) + x); var b = a + L + 1; I.AddRange(new[] { a, b, a + 1, a + 1, b, b + 1 }); }
+        return (P.ToArray(), P.ToArray(), U.ToArray(), I.ToArray());
+    }
+    public static (float[] P, float[] N, float[] U, uint[] I) Plan() => (new[] { -0.5f, 0, 0.5f, 0.5f, 0, 0.5f, 0.5f, 0, -0.5f, -0.5f, 0, -0.5f }, new float[] { 0, 1, 0, 0, 1, 0, 0, 1, 0, 0, 1, 0 }, new float[] { 0, 1, 1, 1, 1, 0, 0, 0 }, new uint[] { 0, 1, 2, 0, 2, 3 });
+}
+`;
+
+/** `Humalis/DessinsHumalis.cs` : crée chaque dessin 3d écrit à la main par son nom (les classes sont dans Natif/). */
+export function dessins3dCs(dessins: { nom: string; windows?: string; contenus?: { windows?: string } }[] | undefined): string {
+  const cas = (dessins ?? []).filter((d) => d.contenus?.windows !== undefined).map((d) => `        ${JSON.stringify(d.nom)} => new ${d.nom}(),`);
+  return `// Produit par Humalis : les dessins 3d écrits à la main pour Windows.\nnamespace Humalis;\n\npublic static class DessinsHumalis\n{\n    public static Dessin3dHumalis? Creer(string nom) => nom switch\n    {\n${cas.join('\n')}${cas.length ? '\n' : ''}        _ => null,\n    };\n}\n`;
+}

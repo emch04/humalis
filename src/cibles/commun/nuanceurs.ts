@@ -1,7 +1,8 @@
 /**
  * Les programmes de dessin de la 3D (niveau 3 des jeux, plan 2026-12-01-jeux-niveaux-2-3, approche A) : le calcul
  * de la lumière est écrit une seule fois, ici, et traduit dans la langue de chaque carte graphique : GLSL ES 3.00
- * (WebGL 2 sur le web, OpenGL ES 3.0 sur Android), MSL (Metal sur Apple) et WGSL (WebGPU). Le même calcul donne la
+ * (WebGL 2 sur le web, OpenGL ES 3.0 sur Android), MSL (Metal sur Apple), HLSL (Direct3D 11 sur Windows) et WGSL
+ * (WebGPU). Le même calcul donne la
  * même image partout ; seule l'entrée et la sortie de chaque programme (les « portes ») s'écrivent par langue.
  *
  * La source s'écrit dans un sous-ensemble de WGSL, toujours typé : `fn nom(a: f32, b: vec3f) -> vec3f { … }`,
@@ -9,12 +10,13 @@
  * pow, length, sqrt). La traduction est textuelle : elle change les types, les déclarations et les signatures.
  */
 
-export type LangueNuanceur = 'wgsl' | 'glsl' | 'msl';
+export type LangueNuanceur = 'wgsl' | 'glsl' | 'msl' | 'hlsl';
 
 const TYPES: Record<LangueNuanceur, Record<string, string>> = {
   wgsl: {},
   glsl: { f32: 'float', i32: 'int', vec2f: 'vec2', vec3f: 'vec3', vec4f: 'vec4', mat3x3f: 'mat3', mat4x4f: 'mat4' },
   msl: { f32: 'float', i32: 'int', vec2f: 'float2', vec3f: 'float3', vec4f: 'float4', mat3x3f: 'float3x3', mat4x4f: 'float4x4' },
+  hlsl: { f32: 'float', i32: 'int', vec2f: 'float2', vec3f: 'float3', vec4f: 'float4', mat3x3f: 'float3x3', mat4x4f: 'float4x4' },
 };
 
 /** Traduit une source écrite dans le sous-ensemble de WGSL dans la langue demandée. */
@@ -36,7 +38,9 @@ export function traduireNuanceur(source: string, langue: LangueNuanceur): string
     // Les constructeurs et les types restants.
     .replace(/\b(vec[234]f|mat[34]x[34]f|f32|i32)\b/g, (t) => type(t))
     // Metal : les nombres à virgule en précision simple (« 0.5f »), sans quoi ils seraient des doubles.
-    .replace(/(?<![\w.])(\d+\.\d+)(?![\w.])/g, (n) => (langue === 'msl' ? `${n}f` : n));
+    .replace(/(?<![\w.])(\d+\.\d+)(?![\w.])/g, (n) => (langue === 'msl' ? `${n}f` : n))
+    // HLSL (Direct3D) : « mix » s'appelle « lerp ».
+    .replace(/\bmix\(/g, (m) => (langue === 'hlsl' ? 'lerp(' : m));
 }
 
 /**

@@ -130,9 +130,9 @@ export class ExpressionsCs {
       case 'rebondir':
         return `JeuHumalis.Rebondir(${this.expr(v.gauche!)}, ${this.expr(v.droite!)})`;
       case 'souris':
+        return `JeuHumalis.Souris(${chaineCs(v.axe ?? 'horizontal')})`;
       case 'objetTouche':
-        this.refuser(`« ${v.operation === 'souris' ? 'axe … de la souris' : 'l’utilisateur touche …'} » (la 3d, niveau 3 des jeux)`);
-        return v.operation === 'souris' ? '0d' : 'false';
+        return `Camera3dHumalis.ObjetTouche(${this.expr(v.gauche!)})`;
     }
   }
 

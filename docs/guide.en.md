@@ -1654,10 +1654,12 @@ page "garage" :
   "./natif/Fanion.swift"` (at the top of the file), then `Fanion a 0, 4, -13 avec vent 1` in the scene. The web file
   exports a function `Fanion({ gl, vueProjection, camera, modele, temps, reglages })` (WebGL 2); the Apple one, a class
   `Fanion: Dessin3dHumalis` drawing with the scene's Metal encoder; the Android one, a class `Fanion :
-  Dessin3dHumalis` drawing with OpenGL ES 3.0, on the drawing thread. Settings are numbers (« vent des collines »
+  Dessin3dHumalis` drawing with OpenGL ES 3.0, on the drawing thread; the Windows one, a class `Fanion :
+  Dessin3dHumalis` drawing with the scene's Direct3D 11 context. Settings are numbers (« vent des collines »
   becomes `ventCollines`). They are drawn after the shapes, in the same pass.
-- Produced for the web and the desktop (WebGL 2), for iPhone, iPad and Mac (Metal) and for Android (OpenGL ES
-  3.0). Windows (Direct3D) comes next: the compiler says so. The [garage example](../exemples/jeux/garage/garage.humalis) brings it all
+- Produced for the web and the desktop (WebGL 2), for iPhone, iPad and Mac (Metal), for Android (OpenGL ES
+  3.0) and for Windows (Direct3D 11, through the Vortice packages, added only when a page has a 3d scene; without a
+  graphics card, Windows draws with WARP). The [garage example](../exemples/jeux/garage/garage.humalis) brings it all
   together; `npm run essai:garage` plays it in Chromium.
 
 ---
@@ -6185,7 +6187,7 @@ target, the compiler says so clearly instead of producing something wrong.
 | Sitemap, share preview | yes | yes | no | no | no | no |
 | Games: scene, `a chaque image`, keys, gamepad, sounds | yes | no | yes | yes | yes | yes |
 | Games, level 2: camera, Tiled tiles, animation, particles, `deplacer`, `rebondir`, fingers, vibration | yes | no | yes | yes | yes | yes |
-| Games, level 3: 3d (glTF models, camera, lights, materials, mouse, placed sound) | yes | no | yes | yes | yes | no |
+| Games, level 3: 3d (glTF models, camera, lights, materials, mouse, placed sound) | yes | no | yes | yes | yes | yes |
 | Graphics card | yes (WebGPU, else the processor) | no | yes (WebGPU, else the processor) | yes (Metal) | yes (OpenGL ES 3.1, else the processor) | yes (on the processor) |
 
 The server (`--cible serveur`) is generated separately, from the `serveur`

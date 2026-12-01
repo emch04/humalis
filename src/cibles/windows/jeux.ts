@@ -26,6 +26,7 @@ using System;
 using System.Collections.Generic;
 using System.Diagnostics;
 using System.Globalization;
+using System.Linq;
 using System.Runtime.InteropServices;
 using System.Threading.Tasks;
 using System.Windows;
@@ -325,9 +326,40 @@ public static class JeuHumalis
     }
 
     // ─── Les collisions ───
+    // ─── La souris (niveau 3) : le mouvement s'accumule entre deux pas ; le premier pas d'une image le prend ───
+    public static (double X, double Y) SourisCumul;
+    private static (double X, double Y) sourisPas;
+    internal static void PrendreLaSouris(bool premier)
+    {
+        sourisPas = premier ? SourisCumul : (0, 0);
+        if (premier) SourisCumul = (0, 0);
+    }
+    public static double Souris(string axe) => (axe == "horizontal" ? sourisPas.X : sourisPas.Y) * 0.2;
+
+    /// <summary>L'écouteur d'une scène 3d : la balance et le volume d'un son venu d'une fiche (niveau 3).</summary>
+    public static Func<object?, (double Balance, double Volume)>? Ecouteur;
+
     public static bool Collision(object? a, object? b)
     {
         if (a is null || b is null) return false;
+        if (V.Champ(a, "z") is double or int or long or float && V.Champ(b, "z") is double or int or long or float)
+        {
+            // En 3d : des boîtes centrées (largeur, hauteur, profondeur) ou des sphères (rayon).
+            double[] Centre(object f) => new[] { V.N(V.Champ(f, "x")), V.N(V.Champ(f, "y")), V.N(V.Champ(f, "z")) };
+            double[] Demi(object f) => new[] { V.N(V.Champ(f, "largeur")) / 2, V.N(V.Champ(f, "hauteur")) / 2, V.N(V.Champ(f, "profondeur")) / 2 };
+            bool Sphere(object f) => V.Champ(f, "rayon") is double or int or long or float;
+            var (pa, pb) = (Centre(a), Centre(b));
+            if (Sphere(a) && Sphere(b)) { var r = V.N(V.Champ(a, "rayon")) + V.N(V.Champ(b, "rayon")); return Enumerable.Range(0, 3).Sum(i => (pa[i] - pb[i]) * (pa[i] - pb[i])) <= r * r; }
+            if (Sphere(a) || Sphere(b))
+            {
+                var (s, k) = Sphere(a) ? (a, b) : (b, a);
+                var (ps, pk, ek) = (Centre(s), Centre(k), Demi(k));
+                var rs = V.N(V.Champ(s, "rayon"));
+                return Enumerable.Range(0, 3).Sum(i => { var c = Math.Max(pk[i] - ek[i], Math.Min(ps[i], pk[i] + ek[i])); return (ps[i] - c) * (ps[i] - c); }) <= rs * rs;
+            }
+            var (ea, eb) = (Demi(a), Demi(b));
+            return Enumerable.Range(0, 3).All(i => Math.Abs(pa[i] - pb[i]) <= ea[i] + eb[i]);
+        }
         double N(object? f, string c) => V.N(V.Champ(f, c));
         bool Cercle(object? f) => V.Champ(f, "rayon") is double or int or long or float;
         if (Cercle(a) && Cercle(b))
@@ -359,12 +391,14 @@ public static class JeuHumalis
     private static string? sourceMusique;
 
     /// <summary>Un son court : plusieurs se superposent.</summary>
-    public static void JouerSon(string source, double volume = 1)
+    public static void JouerSon(string source, double volume = 1, object? depuis = null)
     {
         var adresse = Medias.Adresse(source);
         if (adresse is null) { Debug.WriteLine($"Humalis : le son « {source} » est introuvable."); return; }
         joueurs.RemoveAll(j => j.Position >= (j.NaturalDuration.HasTimeSpan ? j.NaturalDuration.TimeSpan : TimeSpan.MaxValue));
-        var joueur = new MediaPlayer { Volume = Math.Max(0, Math.Min(1, volume)) };
+        // « depuis voiture » : la balance et la baisse avec la distance, calculées par Humalis (les mêmes partout).
+        var place = depuis is not null && Ecouteur is not null ? Ecouteur(depuis) : (Balance: 0.0, Volume: 1.0);
+        var joueur = new MediaPlayer { Volume = Math.Max(0, Math.Min(1, volume)) * place.Volume, Balance = Math.Max(-1, Math.Min(1, place.Balance)) };
         joueur.MediaEnded += (_, _) => { joueur.Close(); joueurs.Remove(joueur); };
         joueur.Open(adresse);
         joueur.Play();
@@ -497,6 +531,7 @@ public sealed class BoucleDeJeu : IDisposable
             reste -= Duree;
             n++;
             if (actif is not null && !Effet.SansSuivre(actif)) break;
+            JeuHumalis.PrendreLaSouris(n == 1);
             var tache = pas();
             if (tache.IsFaulted)
             {

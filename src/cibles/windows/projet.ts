@@ -5,6 +5,7 @@
  * macOS et Linux (`dotnet build`), et se publie en un seul fichier .exe.
  */
 import { JEUX_CS, cartesCs } from './jeux.js';
+import { JEUX3D_CS, PAQUETS_3D_WINDOWS, dessins3dCs } from './jeux3d.js';
 import { CARTE_CS } from './gpu.js';
 import { avertissementsLiensVersUnFichier } from '../commun/liens-fichiers.js';
 import { TACHES_CS } from './bibliotheque/taches.js';
@@ -320,6 +321,10 @@ ${application.paquetsWindows.map((p) => `    <PackageReference Include="${echapp
   <ItemGroup>
 ${PAQUETS_REUNION_WINDOWS.map((p) => `    <PackageReference Include="${p.nom}" Version="${p.version}" />`).join('\n')}
   </ItemGroup>
+` : ''}${JSON.stringify(application.ecrans).includes('"troisD":true') ? `  <!-- La 3d : Direct3D 11 par Vortice (licence MIT), seulement quand une page a une scène 3d. -->
+  <ItemGroup>
+${PAQUETS_3D_WINDOWS.map((p) => `    <PackageReference Include="${p.nom}" Version="${p.version}" />`).join('\n')}
+  </ItemGroup>
 ` : ''}${donnees?.sqlite ? `  <!-- « donnee locale » : une base SQLite sur l'appareil. -->
   <ItemGroup>
     <PackageReference Include="Microsoft.Data.Sqlite" Version="${VERSION_SQLITE}" />
@@ -634,6 +639,12 @@ ${application.theme?.page || application.theme?.encre ? '        Apparence.Peind
     fichiers.set('Humalis/Jeux.cs', JEUX_CS);
     // Les cartes de Tiled des jeux (src/ri/tuiles.ts) : leurs données ; leurs images sont recopiées avec les autres médias.
     fichiers.set('Humalis/CartesTuiles.cs', cartesCs(application.cartesTuiles));
+  }
+  // La 3d : Direct3D 11 par Vortice (jeux3d.ts), les dessins écrits à la main et leur registre.
+  if ([...fichiers.values()].some((c) => /\bScene3dHumalis\(/.test(c))) {
+    fichiers.set('Humalis/Jeux3D.cs', JEUX3D_CS);
+    fichiers.set('Humalis/DessinsHumalis.cs', dessins3dCs(application.dessins3d));
+    for (const d of application.dessins3d ?? []) if (d.windows !== undefined && d.contenus?.windows !== undefined) fichiers.set(`Natif/${d.windows.split(/[\\/]/).pop()!}`, d.contenus.windows);
   }
   // La carte graphique : sur le processeur, en précision simple (gpu.ts).
   if ([...fichiers.values()].some((c) => /\bCarteGraphiqueHumalis\./.test(c))) fichiers.set('Humalis/CarteGraphique.cs', CARTE_CS);

@@ -10,6 +10,7 @@ import { simplifier } from '../../analyse/elements.js';
 import { sousActions } from '../../ri/actions.js';
 import { estFichierLocal, nomDeLaCopie } from '../../ri/medias.js';
 import { sceneAnimee } from '../commun/jeux-web.js';
+import { GENRES_3D } from '../../analyse/jeux3d.js';
 import { libellesEnLangues, verificationsDuChamp } from '../../i18n/messages.js';
 import { Ecrivain } from '../web/ecrivain.js';
 import { EcrivainActions, type HoteActions } from './actions.js';
@@ -499,9 +500,16 @@ export class GenerateurBloc implements HoteActions {
   /** Une scène : JeuHumalis.Scene, et ses formes relues dans une fermeture à chaque dessin. */
   private scene(n: SceneRI): string {
     if (n.troisD) {
-      // La 3d (niveau 3 des jeux) : Direct3D attend l'accord pour son paquet.
-      this.refuser('« une scène 3d » (niveau 3 des jeux)');
-      return 'new System.Windows.Controls.Border()';
+      // Une scène 3d : Direct3D 11 par Vortice (Humalis/Jeux3D.cs) ; ses matériaux sont relus avec ses formes.
+      const materiaux = (n.materiaux ?? []).map((m) => `[${chaineCs(m.nom)}] = new Materiau3dJeu(${[
+        m.couleur ? `Couleur: ${this.x.enTexte(m.couleur)}` : '',
+        m.metal ? `Metal: ${this.x.enNombre(m.metal)}` : '',
+        m.rugosite ? `Rugosite: ${this.x.enNombre(m.rugosite)}` : '',
+        m.texture !== undefined ? `Texture: ${chaineCs(nomDeLaCopie(m.texture))}` : '',
+      ].filter(Boolean).join(', ')})`);
+      const formes3d = `() =>\n{\n    var formes = new System.Collections.Generic.List<Forme3dJeu>();\n${this.formesCs(n.corps).map((l) => `    ${l}`).join('\n')}\n    return formes;\n}`;
+      const souris = /"operation":"souris"/.test(JSON.stringify(this.ecran.gestionnaires));
+      return `new Scene3dHumalis(${chaineCs(n.id)}, ${n.largeur}, ${n.hauteur}, () => ${this.x.enTexte(n.description)}, ${n.fond ? `() => ${this.x.enTexte(n.fond)}` : 'null'}, ${n.ciel ? 'true' : 'false'}, ${souris ? 'true' : 'false'}, () => new System.Collections.Generic.Dictionary<string, Materiau3dJeu> { ${materiaux.join(', ')} }, ${formes3d})`;
     }
     const touche = this.touchesScene.get(n.id);
     const formes = `() =>\n{\n    var formes = new System.Collections.Generic.List<FormeJeu>();\n${this.formesCs(n.corps).map((l) => `    ${l}`).join('\n')}\n    return formes;\n}`;
@@ -531,7 +539,33 @@ export class GenerateurBloc implements HoteActions {
     return lignes;
   }
 
+  /** Une forme d'une scène 3d : Forme3dJeu (Humalis/Jeux3D.cs). */
+  private forme3dCs(f: FormeRI): string {
+    const n = (v: Valeur | undefined) => (v ? this.x.enNombre(v) : undefined);
+    const genre = { vue: 'vue', poursuite: 'suit', modele: 'mod', cube: 'cube', sphere: 'sphere', plan: 'plan', soleil: 'soleil', lumiere: 'lum', ambiante: 'amb', natif: 'natif' }[f.genre as string] ?? f.genre;
+    const sansPlace = f.genre === 'soleil' || f.genre === 'ambiante' || f.genre === 'poursuite';
+    const champs: [string, string | undefined][] = [
+      ['Genre', chaineCs(genre)],
+      ['X', sansPlace ? undefined : n(f.x)], ['Y', sansPlace ? undefined : n(f.y)], ['Z', n(f.z)],
+      ['L', n(f.largeur)], ['H', n(f.hauteur)], ['P', f.genre === 'lumiere' ? undefined : n(f.profondeur)], ['R', n(f.rayon)], ['E', n(f.echelle)],
+      ['Rx', n(f.rotation3?.[0])], ['Ry', n(f.rotation3?.[1])], ['Rz', n(f.rotation3?.[2])],
+      ['Couleur', f.couleur ? this.x.enTexte(f.couleur) : undefined],
+      ['Materiau', f.materiau !== undefined ? chaineCs(f.materiau) : undefined],
+      ['Modele', f.genre === 'modele' && f.fichier !== undefined ? chaineCs(`${nomDeLaCopie(f.fichier)}.hmod`) : undefined],
+      ['Animation', f.animationModele ? this.x.enTexte(f.animationModele) : undefined],
+      ['Suivi', f.suivi ? this.x.expr(f.suivi) : undefined],
+      ['D', n(f.distance)], ['Champ', n(f.champ)],
+      ['Cx', n(f.cible?.[0])], ['Cy', n(f.cible?.[1])], ['Cz', n(f.cible?.[2])],
+      ['Dx', n(f.direction?.[0])], ['Dy', n(f.direction?.[1])], ['Dz', n(f.direction?.[2])],
+      ['I', n(f.intensite)], ['Portee', f.genre === 'lumiere' ? n(f.portee) : undefined],
+      ['Natif', f.natif ? chaineCs(f.natif.nom) : undefined],
+      ['Reglages', f.natif?.reglages.length ? `new() { ${f.natif.reglages.map((r) => `[${chaineCs(r.nom)}] = ${this.x.enNombre(r.valeur)}`).join(', ')} }` : undefined],
+    ];
+    return `new Forme3dJeu { ${champs.filter(([, v]) => v !== undefined).map(([k, v]) => `${k} = ${v}`).join(', ')} }`;
+  }
+
   private formeCs(f: FormeRI): string {
+    if (GENRES_3D.has(f.genre)) return this.forme3dCs(f);
     const n = (v: Valeur) => this.x.enNombre(v);
     if (f.genre === 'camera') return `new FormeJeu { Genre = 'k', L = ${n(f.mondeLargeur!)}, H = ${n(f.mondeHauteur!)}, Suivi = ${this.x.expr(f.suivi!)}${f.zoom ? `, Z = ${n(f.zoom)}` : ''} }`;
     if (f.genre === 'tuiles') return `new FormeJeu { Genre = 'u', X = ${n(f.x)}, Y = ${n(f.y)}, Carte = ${chaineCs(f.fichier ?? '')} }`;

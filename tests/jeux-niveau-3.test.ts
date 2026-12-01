@@ -1,6 +1,6 @@
 // Le niveau 3 des jeux, la 3d (plan 2026-12-01-jeux-niveaux-2-3, phrases 19 à 30) : la lecture, l'analyse, la
-// représentation, les modèles glTF convertis, le moteur web (WebGL 2), Metal pour Apple, et les refus d'Android et
-// de Windows en attendant leur tour.
+// représentation, les modèles glTF convertis, le moteur web (WebGL 2), Metal pour Apple, OpenGL ES pour Android et
+// Direct3D 11 (par Vortice) pour Windows.
 import { describe, it, expect } from 'vitest';
 import { readFileSync } from 'node:fs';
 import { programme, erreurs } from './analyse/aide.js';
@@ -50,7 +50,7 @@ describe('jeux, niveau 3 — la représentation', () => {
     expect(scene.materiaux!.map((m) => m.nom)).toEqual(['beton', 'chrome', 'brique']);
     expect(scene.corps.map((n) => (n.type === 'forme' ? n.genre : n.type))).toEqual(['poursuite', 'plan', 'cube', 'sphere', 'modele', 'modele', 'cube', 'natif', 'soleil', 'lumiere', 'ambiante']);
     expect(JSON.stringify(scene.corps)).toContain('"natif":{"nom":"Fanion","reglages":[{"nom":"vent","valeur":{"type":"nombre","valeur":1}}]}');
-    expect(app.dessins3d).toEqual([{ nom: 'Fanion', web: './natif/fanion.js', apple: './natif/Fanion.swift', android: './natif/Fanion.kt', ligne: 8 }]);
+    expect(app.dessins3d).toEqual([{ nom: 'Fanion', web: './natif/fanion.js', apple: './natif/Fanion.swift', android: './natif/Fanion.kt', windows: './natif/Fanion.cs', ligne: 8 }]);
   });
 
   it('a chaque image : la souris, tourner la camera, le son placé, le toucher d’une fiche', () => {
@@ -235,9 +235,30 @@ describe('jeux, niveau 3 — les applications natives', () => {
     expect(code).toContain('Forme3dJeu(genre = "natif"');
   });
 
-  it('Windows : la 3d est refusée clairement, en attendant Direct3D', async () => {
+  it('Windows : Direct3D 11 par Vortice, les formes, les matériaux, la souris, le son placé, le toucher, les dessins', async () => {
     const { genererProjetWindows } = await import('../src/cibles/windows/projet.js');
-    const windows = genererProjetWindows(app, { nom: 'garage', source: 'garage.humalis' }).diagnostics.map((d) => d.message).join('\n');
-    expect(windows).toContain('« une scène 3d » (niveau 3 des jeux) n\'existe pas encore sur la cible Windows');
+    const { fichiers, diagnostics } = genererProjetWindows(app, { nom: 'garage', source: 'garage.humalis' });
+    expect(diagnostics.filter((d) => d.gravite === 'erreur')).toEqual([]);
+    const code = tout(fichiers);
+    expect([...fichiers.keys()].some((n) => n.endsWith('Humalis/Jeux3D.cs'))).toBe(true);
+    expect([...fichiers.keys()].some((n) => n.endsWith('Humalis/DessinsHumalis.cs'))).toBe(true);
+    const csproj = [...fichiers.entries()].find(([n]) => n.endsWith('.csproj'))![1];
+    for (const paquet of ['Vortice.Direct3D11', 'Vortice.DXGI', 'Vortice.D3DCompiler']) expect(csproj).toContain(`<PackageReference Include="${paquet}" Version="3.8.3" />`);
+    expect(code).toContain('new Scene3dHumalis("scene-garage", 800, 500,');
+    expect(code).toContain('["chrome"] = new Materiau3dJeu(Couleur: "#d8d8e0", Metal: 1d, Rugosite: 0.15d)');
+    expect(code).toContain('new Forme3dJeu { Genre = "natif", X = 0d, Y = 4.6d, Z = -13.4d, Natif = "Fanion", Reglages = new() { ["vent"] = 1d } }');
+    expect(code).toContain('Camera3dHumalis.Tourner(V.N(JeuHumalis.Souris("horizontal")))');
+    expect(code).toContain('JeuHumalis.JouerSon("choc.wav", depuis: mur.Lire())');
+    expect(code).toContain('Camera3dHumalis.ObjetTouche(boule.Lire())');
+    // Échap libère la souris capturée même quand la scène n'a pas le clavier (vu dans la machine virtuelle Windows).
+    expect(code).toContain('fenetre?.AddHandler(UIElement.PreviewKeyDownEvent, new KeyEventHandler(Echap), true);');
+  });
+
+  it('Windows : un projet sans 3d n\'emporte pas Vortice', async () => {
+    const { genererProjetWindows } = await import('../src/cibles/windows/projet.js');
+    const plat = compiler('page "p" :\n    titre "Sans 3d"\n').application!;
+    const { fichiers } = genererProjetWindows(plat, { nom: 'plat', source: 'plat.humalis' });
+    const csproj = [...fichiers.entries()].find(([n]) => n.endsWith('.csproj'))![1];
+    expect(csproj).not.toContain('Vortice');
   });
 });
