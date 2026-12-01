@@ -339,3 +339,10 @@ describe.skipIf(!ccPresent)('la cible C : une fonction jamais appelée (défaut 
     expect(comparer(source, 'jamais-appelee').sortie).toBe('1\n');
   }, 60_000);
 });
+
+describe.skipIf(!ccPresent)('la cible C et la cible programme : vrai et faux (défaut trouvé le 1er décembre)', () => {
+  it('un booléen s’affiche « vrai » ou « faux », seul, dans un texte, dans une liste et dans une fiche', () => {
+    const source = programme('programme :', '>variable ok = 2 est superieur a 1', '>afficher ok', '>afficher faux', '>afficher "{ok}"', '>afficher [vrai, faux]', '>afficher fiche avec ok vrai et n 3', '>variable non_plus = 1 est superieur a 2', '>afficher "fini : {non_plus}"');
+    expect(comparer(source, 'vrai-faux').sortie).toBe('vrai\nfaux\nvrai\n[ vrai, faux ]\n{ ok: vrai, n: 3 }\nfini : faux\n');
+  }, 60_000);
+});

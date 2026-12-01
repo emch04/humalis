@@ -4,6 +4,8 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { programme, lancer, erreursDe } from './aide.js';
 import { compilerProjet } from '../../src/fichiers.js';
+import { compiler } from '../../src/compilateur.js';
+import { genererProjetServeur } from '../../src/cibles/serveur/projet.js';
 
 // Les rôles (plan du 1er décembre 2026, tâches 4 et 5) : « role affichable : », « type compte qui respecte affichable ».
 
@@ -123,5 +125,25 @@ describe('rôles — dans un projet de plusieurs fichiers', () => {
 describe('rôles — les noms produits', () => {
   it('une fonction écrite trop proche d’une fonction d’aiguillage', () => {
     expect(erreursDe(programme('role bavard :', '>fonction parler rend texte', '', 'fonction bavard_parler :', '>rendre "x"', '', 'programme :', '>afficher 1'))[0]).toContain('« bavard_parler » est trop proche');
+  });
+});
+
+describe('rôles — dans un paquet, et à côté d’un serveur', () => {
+  const fichiers: Record<string, string> = {
+    'projet.humalis': programme('utiliser paquet "animaux" version "1.0"', '', 'programme :', '>afficher voix_du_chat("Tom")'),
+    'paquets/animaux/paquet.humalis': programme('paquet "animaux" version "1.0.0"', '', 'interne role bavard :', '>fonction parler rend texte', '', 'type chat qui respecte bavard :', '>nom : texte', '', '>fonction parler rend texte :', '>>rendre "miaou"', '', 'interne fonction faire_parler avec b (bavard) rend texte :', '>rendre b.parler()', '', 'fonction voix_du_chat avec nom (texte) rend texte :', '>rendre faire_parler(chat avec nom nom)'),
+  };
+
+  it('un rôle interne s’emploie dans son paquet, pas ailleurs', () => {
+    expect(compilerProjet('projet.humalis', (c) => fichiers[c]).diagnostics.filter((d) => d.gravite === 'erreur').map((d) => d.message)).toEqual([]);
+    const dehors = { ...fichiers, 'projet.humalis': programme('utiliser paquet "animaux" version "1.0"', '', 'fonction dire avec b (bavard) rend texte :', '>rendre b.parler()', '', 'programme :', '>afficher 1') };
+    expect(compilerProjet('projet.humalis', (c) => dehors[c]).diagnostics.map((d) => d.message).join('\n')).toContain('« bavard » est interne au paquet « animaux »');
+  });
+
+  it('un projet avec des rôles et un serveur se produit pour le serveur', () => {
+    const source = programme(...ROLES, 'serveur "notes" :', '>donnee note :', '>>texte : texte', '>route "notes" :', '>>tout le monde peut lire note', '>>seul admin peut modifier note', '', 'page "accueil" :', '>titre "{montrer(compte avec titulaire "Camille" et solde 1)}"');
+    const r = compiler(source);
+    expect(r.diagnostics.filter((d) => d.gravite === 'erreur').map((d) => d.message)).toEqual([]);
+    expect(genererProjetServeur(r.application!.serveurs[0]!, { nom: 'notes', source: 'notes.humalis' }).size).toBeGreaterThan(0);
   });
 });

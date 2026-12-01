@@ -4845,12 +4845,15 @@ const OUTILS: OutilsParser = {
 };
 
 /** Le contenu d'un « {…} » qui n'est pas un simple nom : « {nombre de panier} », « {l.prix * l.quantite} ». */
-export function lireExpressionDuTexte(source: string, ligne: number): Expression {
-  const flux = new FluxTokens(analyserLexique(source).map((t) => ({ ...t, ligne })));
-  const expression = analyserExpression(flux);
-  flux.sauterFinsDeLigne();
-  if (!flux.estFini()) throw new ErreurSyntaxique(`« ${flux.actuel().valeur} » ne va pas dans ce calcul`, ligne);
-  return expression;
+/** `types` : les types et les formes du programme, pour lire « {abscisse(point avec x 3)} ». */
+export function lireExpressionDuTexte(source: string, ligne: number, types: string[] = []): Expression {
+  return avecTypesDuProjet(types, () => {
+    const flux = new FluxTokens(analyserLexique(source).map((t) => ({ ...t, ligne })));
+    const expression = analyserExpression(flux);
+    flux.sauterFinsDeLigne();
+    if (!flux.estFini()) throw new ErreurSyntaxique(`« ${flux.actuel().valeur} » ne va pas dans ce calcul`, ligne);
+    return expression;
+  });
 }
 
 /** Le message d'un mot du vocabulaire prévu mais pas encore pris en charge. */

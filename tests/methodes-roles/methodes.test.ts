@@ -46,6 +46,11 @@ describe('méthodes — le comportement', () => {
     expect(lancer(source).sortie).toBe('10\n5\n');
   });
 
+  it('un mot entre guillemets, dans les accolades d’un texte, n’est pas pris pour un champ', () => {
+    const source = programme('type compte :', '>titulaire : texte', '>solde : nombre', '', '>fonction etiquette rend texte :', '>>rendre "{remplacer "solde" par "reste" dans titulaire} ({solde})"', '', 'programme :', '>variable mien = compte avec titulaire "solde de Camille" et solde 4', '>afficher mien.etiquette()');
+    expect(lancer(source).sortie).toBe('reste de Camille (4)\n');
+  });
+
   it('une méthode d’un type à plusieurs formes lit les champs de chaque forme', () => {
     const source = programme(
       'type figure :',

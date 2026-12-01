@@ -4072,10 +4072,15 @@ class AnalysePage {
     }
   }
 
+  /** Les noms qui créent une valeur (« point avec x 3 », « cercle avec rayon 2 ») : les types déclarés et leurs formes. */
+  private typesConstructibles(): string[] {
+    return [...[...this.resultat.typesDeclares].filter(([, t]) => !(t.genre === 'fiche' && t.role)).map(([nom]) => nom), ...this.resultat.formes.keys()];
+  }
+
   private calculDuTexte(partie: PartieChaine, habillage: { chemin: string; devise?: FormatDevise; forme?: 'dateLongue' | 'lettres' }, ligne: number): void {
     let expression: Expression;
     try {
-      expression = lireExpressionDuTexte(habillage.chemin, ligne);
+      expression = lireExpressionDuTexte(habillage.chemin, ligne, this.typesConstructibles());
     } catch (erreur) {
       if (!(erreur instanceof ErreurSyntaxique)) throw erreur;
       this.erreur(`le texte utilise {${partie.valeur}}, que Humalis ne sait pas lire : ${erreur.message}.`, ligne);
@@ -4101,7 +4106,7 @@ class AnalysePage {
     if (!lu || !unite) return false;
     let expression: Expression;
     try {
-      expression = lireExpressionDuTexte(lu[1]!, ligne);
+      expression = lireExpressionDuTexte(lu[1]!, ligne, this.typesConstructibles());
     } catch (erreur) {
       if (!(erreur instanceof ErreurSyntaxique)) throw erreur;
       this.erreur(`le texte utilise {${partie.valeur}}, que Humalis ne sait pas lire : ${erreur.message}.`, ligne);

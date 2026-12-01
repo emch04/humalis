@@ -14,7 +14,7 @@ import { avecReunion, PAQUET_LIVEKIT, REUNION_SWIFT } from './temps-reel.js';
 import type { TypeValeur } from '../../ri/types.js';
 import type { Diagnostic } from '../../analyse/erreurs.js';
 import { simplifier } from '../../analyse/elements.js';
-import { actionsQuiLevent, sousActions } from '../../ri/actions.js';
+import { actionsQuiLevent, finitToujours, sousActions } from '../../ri/actions.js';
 import { cheminPropre, nomDeLaCopie, type InfoMedia } from '../../ri/medias.js';
 import type { Action, Application, Ecran, Etat, NoeudVue, SourceRI, ThemeRI } from '../../ri/types.js';
 import { contenuBinaire } from '../binaire.js';
@@ -277,7 +277,7 @@ function fonctionsSwift(application: Application, app: ContexteApple, portee: Po
     for (const l of texte.trimEnd().split('\n')) e.ligne(l);
     // La dernière instruction, sans son repère de ligne Humalis (« /*…55*/return x ») : déjà un « return », rien à ajouter.
     const derniere = (texte.trimEnd().split('\n').at(-1) ?? '').replace(/\/\*.*?\*\//g, '');
-    if (retour && !/^\s*return\b.*$/m.test(derniere)) e.ligne(`  return ${info.opt ? 'nil' : app.types.defaut(info.retour)}`);
+    if (retour && !/^\s*return\b.*$/m.test(derniere) && !finitToujours(f.corps)) e.ligne(`  return ${info.opt ? 'nil' : app.types.defaut(info.retour)}`);
     e.ligne('}');
   }
   return e.texte();

@@ -168,6 +168,20 @@ process.on('exit', () => {
   }
 });
 
+/** « afficher » : un vrai ou faux s'écrit en français, seul ou dans une liste ou une fiche (la cible C écrit de même). */
+function afficherHumalis(valeur) {
+  const francais = (v) =>
+    typeof v === 'boolean'
+      ? { [Symbol.for('nodejs.util.inspect.custom')]: () => (v ? 'vrai' : 'faux') }
+      : Array.isArray(v)
+        ? v.map(francais)
+        : v !== null && typeof v === 'object' && Object.getPrototypeOf(v) === Object.prototype
+          ? Object.fromEntries(Object.entries(v).map(([cle, x]) => [cle, francais(x)]))
+          : v;
+  if (typeof valeur === 'boolean') return valeur ? 'vrai' : 'faux';
+  return valeur !== null && typeof valeur === 'object' ? francais(valeur) : valeur;
+}
+
 /** « quitter avec le code n » : levée, puis rattrapée en bas du programme, qui s'arrête après avoir tout écrit. */
 class QuitterHumalis {
   constructor(code) {
@@ -256,7 +270,7 @@ class GenerateurProgramme extends GenerateurPage {
         case 'message':
           // « afficher "…" » : une ligne dans le terminal ; « afficher erreur "…" » : sur la sortie d'erreur.
           e.repere(action.ligne);
-          e.ligne(`${action.genre === 'erreur' ? 'console.error' : 'console.log'}(${x(action.texte)});`);
+          e.ligne(`${action.genre === 'erreur' ? 'console.error' : 'console.log'}(afficherHumalis(${x(action.texte)}));`);
           break;
         case 'fichier':
           e.repere(action.ligne);

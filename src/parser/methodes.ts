@@ -85,7 +85,11 @@ function reecrire<T>(valeur: T, type: string, champs: Set<string>, methodes: Set
     }
     // « {titulaire} », « {solde en euros} » dans un texte.
     if (v.type === 'variable' && typeof v.valeur === 'string') {
-      resultat.valeur = motifs.reduce((texte, [champ, motif]) => texte.replace(motif, `${fiche}.${champ}`), v.valeur);
+      // Hors des textes entre guillemets écrits dans les accolades (« {remplacer "solde" par …} »).
+      resultat.valeur = v.valeur
+        .split(/("[^"]*")/u)
+        .map((morceau, i) => (i % 2 === 1 ? morceau : motifs.reduce((texte, [champ, motif]) => texte.replace(motif, `${fiche}.${champ}`), morceau)))
+        .join('');
     }
     return resultat;
   };

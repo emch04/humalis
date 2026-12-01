@@ -904,6 +904,8 @@ ${prise}${code}}
           break;
         case 'locale':
           locales.add(action.nom);
+          // Son type, pour l'écrire dans un texte (« {ok} » donne « vrai »).
+          this.contexte.types.set(action.nom, action.typeValeur);
           e.ligne(`${modifiees.has(action.nom) ? 'let' : 'const'} ${nomJs(action.nom)} = ${this.valeurDeListeEnPlace(action.nom, action.valeur)};`);
           break;
         case 'ajout':
