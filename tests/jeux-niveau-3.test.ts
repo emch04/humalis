@@ -48,7 +48,9 @@ describe('jeux, niveau 3 — la représentation', () => {
     expect(scene).toMatchObject({ troisD: true, ciel: true, id: 'scene-garage' });
     expect(scene.fond).toBeUndefined();
     expect(scene.materiaux!.map((m) => m.nom)).toEqual(['beton', 'chrome', 'brique']);
-    expect(scene.corps.map((n) => (n.type === 'forme' ? n.genre : n.type))).toEqual(['poursuite', 'plan', 'cube', 'sphere', 'modele', 'modele', 'soleil', 'lumiere', 'ambiante']);
+    expect(scene.corps.map((n) => (n.type === 'forme' ? n.genre : n.type))).toEqual(['poursuite', 'plan', 'cube', 'sphere', 'modele', 'modele', 'cube', 'natif', 'soleil', 'lumiere', 'ambiante']);
+    expect(JSON.stringify(scene.corps)).toContain('"natif":{"nom":"Fanion","reglages":[{"nom":"vent","valeur":{"type":"nombre","valeur":1}}]}');
+    expect(app.dessins3d).toEqual([{ nom: 'Fanion', web: './natif/fanion.js', apple: './natif/Fanion.swift', ligne: 8 }]);
   });
 
   it('a chaque image : la souris, tourner la camera, le son placé, le toucher d’une fiche', () => {
@@ -162,6 +164,28 @@ describe('jeux, niveau 3 — le moteur web', () => {
     expect(couche).toContain('jeuObjetTouche(boule.v)');
     expect(fichiers.has('public/modeles/voiture.glb.hmod')).toBe(true);
     expect(fichiers.get('src/humalis/jeux3d.js')).toBe(JEUX3D_JS);
+  });
+});
+
+describe('jeux, niveau 3 — les dessins écrits à la main (phrase 31)', () => {
+  it('« utiliser dessin 3d » se lit, et un dessin placé doit être déclaré, avec des réglages en nombres', () => {
+    const p = (...l: string[]) => programme(...l, 'page "p" :', '>titre "P"', '>scene 3d "s" de 10 par 10 avec description "s" :', '>>Ocean a 0, 0, 0 avec hauteur des vagues "haute"');
+    expect(erreurs(p('utiliser dessin 3d "Ocean" sur web "./o.js"'))[0]).toContain('« hauteurVagues »');
+    expect(erreurs(p())[0]).toContain('le dessin « Ocean » n’est pas déclaré');
+  });
+
+  it('le web recopie le fichier et l’enregistre ; Apple écrit le registre et la classe', async () => {
+    const app = compiler(GARAGE).application!;
+    app.dessins3d![0]!.contenus = { web: 'export function Fanion() {}', apple: 'final class Fanion: Dessin3dHumalis { required init() {} ; func dessiner(_ e: MTLRenderCommandEncoder, _ c: Contexte3dHumalis) {} }' };
+    const web = genererProjetMoteur(app, { nom: 'garage', source: 'garage.humalis' });
+    expect(web.get('src/natif/fanion.js')).toBe('export function Fanion() {}');
+    expect(web.get('src/humalis/dessins3d.js')).toContain(`export const DESSINS = { "Fanion": d0["Fanion"] ?? d0.default };`);
+    const { genererProjetApple } = await import('../src/cibles/apple/projet.js');
+    const { fichiers } = genererProjetApple(app, { nom: 'garage', source: 'garage.humalis' });
+    const chemins = [...fichiers.keys()];
+    expect(chemins.some((c) => c.endsWith('Natif/Fanion.swift'))).toBe(true);
+    expect([...fichiers].find(([c]) => c.endsWith('Humalis/Dessins3D.swift'))![1]).toContain('case "Fanion": return Fanion()');
+    expect([...fichiers.values()].join('\n')).toContain('Forme3dJeu(genre: "natif", x: 0, y: 4.6, z: -13.4, natif: "Fanion", reglages: ["vent": 1])');
   });
 });
 

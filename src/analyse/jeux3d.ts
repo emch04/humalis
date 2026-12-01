@@ -19,6 +19,8 @@ export interface OutilsForme3d {
   nombre(e: Expression, message: string): void;
   texte(e: Expression, message: string): void;
   materiaux: ReadonlyMap<string, Materiau>;
+  /** Les dessins 3d écrits à la main, déclarés en haut du fichier. */
+  dessins: ReadonlySet<string>;
   boite3d(e: Expression, exemple: string, quoi: string): void;
 }
 
@@ -62,8 +64,12 @@ export function forme3d(hote: Hote, forme: FormeScene, o: OutilsForme3d): void {
   if (forme.materiau !== undefined && !o.materiaux.has(forme.materiau)) {
     hote.erreur(o.materiaux.size ? `la page n’a pas de matériau « ${forme.materiau} ». Matériaux : ${[...o.materiaux.keys()].join(', ')}.` : `la page n’a pas de matériau « ${forme.materiau} » : materiau "${forme.materiau}" avec couleur rouge et metal 0 et rugosite 0,5`, forme.ligne);
   }
-  if (forme.genre === 'natif') {
-    hote.erreur(`le dessin « ${forme.natif?.nom} » n’est pas déclaré : utiliser dessin 3d "${forme.natif?.nom}" sur web "./natif/${(forme.natif?.nom ?? '').toLowerCase()}.js" et sur apple "./natif/${forme.natif?.nom}.swift"`, forme.ligne);
+  if (forme.genre === 'natif' && forme.natif) {
+    if (!o.dessins.has(forme.natif.nom)) {
+      hote.erreur(`le dessin « ${forme.natif.nom} » n’est pas déclaré : utiliser dessin 3d "${forme.natif.nom}" sur web "./natif/${forme.natif.nom.toLowerCase()}.js" et sur apple "./natif/${forme.natif.nom}.swift"`, forme.ligne);
+    }
+    // Les réglages sont des nombres : le même contrat dans chaque langue.
+    for (const r of forme.natif.reglages) o.nombre(r.valeur, `le réglage « ${r.nom} » d’un dessin écrit à la main est un nombre`);
   }
 }
 

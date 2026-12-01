@@ -25,6 +25,7 @@ import { COULEURS_CSS } from '../web/styles.js';
 import { EcrivainActions, modifies, type HotePage } from './actions.js';
 import { FORMATS_SWIFT, INTERFACE_SWIFT, VALEURS_SWIFT } from './bibliotheque.js';
 import { cartesSwift } from './jeux.js';
+import { dessins3dSwift } from './jeux3d.js';
 import { fichiersElements } from './elements.js';
 import { besoinsCaptures } from './captures.js';
 import { nomIcone } from './icones.js';
@@ -1243,6 +1244,11 @@ export function genererProjetApple(application: Application, options: OptionsApp
   for (const [chemin, contenu] of fichiersElements(tout)) ecrire(chemin, contenu);
   // Les cartes de Tiled des jeux (src/ri/tuiles.ts) : leurs données, et leurs images recopiées comme les autres.
   if (/\b(SceneHumalis|Scene3dHumalis|JeuHumalis)\b/.test(tout)) ecrire('Humalis/CartesTuiles.swift', cartesSwift(application.cartesTuiles, (c) => app.ressource(nomDeLaCopie(c))));
+  // Les dessins 3d écrits à la main (« utiliser dessin 3d … sur apple "…" ») : leurs fichiers, et le registre qui les crée.
+  if (/\bScene3dHumalis\b/.test(tout)) {
+    ecrire('Humalis/Dessins3D.swift', dessins3dSwift(application.dessins3d));
+    for (const d of application.dessins3d ?? []) if (d.apple !== undefined && d.contenus?.apple !== undefined) ecrire(`Natif/${d.apple.split(/[\\/]/).pop()!}`, d.contenus.apple);
+  }
   ecrire('Humalis/Donnees.swift', donneesSwift(types));
 
   // Les fichiers écrits à la main (« sur apple "…" »).

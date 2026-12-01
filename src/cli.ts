@@ -549,6 +549,21 @@ function lireMedias(application: Application, chemin: string): Map<string, InfoM
     return undefined;
   }
   for (const [c, info] of modeles.medias) medias.set(c, info);
+  // Les dessins 3d écrits à la main : le fichier de chaque plateforme, lu ici pour toutes les cibles.
+  for (const d of application.dessins3d ?? []) {
+    d.contenus = {};
+    for (const plateforme of ['web', 'apple', 'android', 'windows'] as const) {
+      const fichier = d[plateforme];
+      if (fichier === undefined) continue;
+      try {
+        d.contenus[plateforme] = readFileSync(join(dirname(chemin), fichier), 'utf8');
+      } catch {
+        const message = `le fichier du dessin « ${d.nom} » pour ${plateforme} est introuvable (${fichier}, cherché à côté de ${basename(chemin)}).`;
+        direCommande(`Erreur, ${position(d.ligne)} : ${message}`, 'erreur', message, d.ligne);
+        return undefined;
+      }
+    }
+  }
   for (const media of mediasLocaux(application)) {
     let octets: Buffer;
     try {

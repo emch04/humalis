@@ -1129,6 +1129,7 @@ export const CODES: Record<string, string> = {
   "jeu3d-bornes": "HUM-1087",
   "jeu3d-modele-format": "HUM-1088",
   "jeu3d-natif-inconnu": "HUM-1089",
+  "jeu3d-dessin-declaration": "HUM-1091",
   "jeu3d-materiau-bornes": "HUM-1090",
   "carte-case-du-tour": "HUM-1030",
   "carte-variable-d-avant": "HUM-1031",

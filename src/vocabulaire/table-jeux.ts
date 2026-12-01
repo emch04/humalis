@@ -350,4 +350,10 @@ export const ENTREES_JEUX: EntreeVocabulaire[] = [
     description: '« axe horizontal de la souris », « axe vertical de la souris » : le mouvement depuis le pas d’avant, à peu près en degrés. Un clic dans une scène 3d capture la souris (Échap la libère).',
     exemple: GARAGE(CUBE3D, '    a chaque image :\n        tourner la camera de axe vertical de la souris\n'),
   }),
+  mot({
+    mot: 'dessin', categorie: 'element', concept: 'jeuTroisD.dessin', contextes: ['tournure'],
+    cibles: jeu('une fonction JavaScript appelée à chaque image (humalis/dessins3d.js)'),
+    description: '« utiliser dessin 3d "Ocean" sur web "./natif/ocean.js" et sur apple "./natif/Ocean.swift" » : un dessin écrit à la main dans la langue de chaque plateforme (WebGL 2, Metal), placé dans une scène 3d par « Ocean a x, y, z avec hauteur des vagues 0,5 » ; ses réglages sont des nombres.',
+    exemple: `utiliser dessin 3d "Ocean" sur web "./natif/ocean.js"\n\n${GARAGE('        Ocean a 0, 0, 0 avec hauteur des vagues 0,5\n')}`,
+  }),
 ];

@@ -207,3 +207,18 @@ export interface ValeurJeu {
   couche?: string;
   ligne: number;
 }
+
+/**
+ * « utiliser dessin 3d "Ocean" sur web "./natif/ocean.js" et sur apple "./natif/Ocean.swift" et sur android "…kt" et sur
+ * windows "…cs" » (phrase 31, niveau 3) : un dessin écrit à la main dans la langue de chaque plateforme, placé dans
+ * une scène 3d par « Ocean a x, y, z avec hauteur des vagues 0,5 ».
+ */
+export interface Dessin3d {
+  type: 'Dessin3d';
+  nom: string;
+  web?: string;
+  apple?: string;
+  android?: string;
+  windows?: string;
+  ligne: number;
+}

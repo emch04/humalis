@@ -1073,6 +1073,7 @@ export const CODES_DES_GABARITS: readonly (readonly [string, string])[] = [
   ["«…» n’est pas un modèle glTF : enregistrez-le en .glb (par exemple depuis Blender : Fichier › Exporter › glTF 0).", "HUM-1088"],
   ["le dessin «…» n’est pas déclaré : utiliser dessin 0d \"…\" sur web \"…\" et sur apple \"…\"", "HUM-1089"],
   ["le métal va de 0 à 0 : 0 n’en est pas un.", "HUM-1090"],
+  ["le nom d'un dessin écrit à la main commence par une majuscule, sans espace ni accent («…», «…») : c'est aussi son nom dans chaque langue.", "HUM-1091"],
 ];
 
 export const CODES_DES_MOTIFS: readonly (readonly [string, string])[] = [
@@ -1870,6 +1871,7 @@ export const CODES_DES_MOTIFS: readonly (readonly [string, string])[] = [
   ["dans une scène, on dessine", "HUM-1018"],
   ["on fait vibrer une manette", "HUM-1053"],
   ["la page a déjà un matériau", "HUM-1079"],
+  ["commence par une majuscule", "HUM-1091"],
   ["ne contient aucune lettre", "HUM-0011"],
   ["n'a pas de champ « oups »", "HUM-0037"],
   ["n'a pas de champ « oups »", "HUM-0037"],

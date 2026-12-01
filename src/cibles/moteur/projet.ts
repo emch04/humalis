@@ -32,7 +32,7 @@ import { camel, chaine, pascal } from '../web/noms.js';
 import type { Diagnostic } from '../../analyse/erreurs.js';
 import { MOTEUR_JS } from './execution.js';
 import { JEUX_CSS, JEUX_JS, cartesJs } from '../commun/jeux-web.js';
-import { JEUX3D_JS } from '../commun/jeux3d-web.js';
+import { JEUX3D_JS, dessins3dJs } from '../commun/jeux3d-web.js';
 import { CARTE_JS, NOMS_CARTE } from '../commun/gpu-web.js';
 import { LIGNES_NAVIGATEUR_JS, lignesViteJs } from '../commun/lignes-web.js';
 import { GenerateurMoteur, NOMS_RESERVES, type ContexteMoteur } from './page.js';
@@ -386,6 +386,9 @@ document.title = ${traduit('Page introuvable')};
   // La 3D : notre moteur de rendu sur WebGL 2 (commun/jeux3d-web.ts) ; il importe jeux.js.
   if (textes.some((c) => /from '\.\.\/humalis\/jeux3d\.js'|from '\.\/jeux3d\.js'/.test(c))) {
     fichiers.set('src/humalis/jeux3d.js', JEUX3D_JS);
+    const dessins = dessins3dJs(application.dessins3d);
+    fichiers.set('src/humalis/dessins3d.js', dessins.registre);
+    for (const [c, contenu] of dessins.fichiers) fichiers.set(c, contenu);
     if (!fichiers.has('src/humalis/jeux.js')) {
       fichiers.set('src/humalis/jeux.js', JEUX_JS);
       fichiers.set('src/humalis/cartes.js', cartesJs(application.cartesTuiles));

@@ -29,6 +29,8 @@ export interface Application {
   iconesDessinees?: IconeDessinee[];
   /** « utiliser dossier "./images" » : les dossiers de médias recopiés tout entiers (lus par la commande). */
   dossiersMedias?: { chemin: string; ligne: number }[];
+  /** « utiliser dessin 3d "Ocean" sur web "…" et sur apple "…" » : les dessins 3d écrits à la main (lus par la commande). */
+  dessins3d?: { nom: string; web?: string; apple?: string; android?: string; windows?: string; ligne: number; contenus?: { web?: string; apple?: string; android?: string; windows?: string } }[];
   /** Les cartes de Tiled des jeux (« tuiles "niveau1.tmj" », « deplacer … de "niveau1.tmj" »), lues par la commande (src/ri/tuiles.ts). */
   cartesTuiles?: Record<string, import('./tuiles.js').CarteTuilesRI>;
   /** Les variables partagées entre les pages (« avec partagee »). */

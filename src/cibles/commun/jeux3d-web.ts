@@ -21,6 +21,7 @@ const chaine = (t: string) => JSON.stringify(t);
 export const JEUX3D_JS = String.raw`// Produit par Humalis : la 3D (modèles glTF convertis, formes, lumières, caméra), dessinée avec WebGL 2.
 import { effet, nettoyer, signalerErreur } from './moteur.js';
 import { tic, definirEcouteur } from './jeux.js';
+import { DESSINS } from './dessins3d.js';
 
 const PAS = 1000 / 60;
 const RAD = Math.PI / 180;
@@ -450,6 +451,21 @@ function dessiner(m, etat, options, liste, toile) {
     }
   }
   gl.bindVertexArray(null);
+  // Les dessins écrits à la main (« utiliser dessin 3d … ») : après les formes, dans la même passe.
+  for (const f of liste) {
+    if (f.g !== 'natif') continue;
+    const dessin = DESSINS[f.n];
+    if (typeof dessin !== 'function') {
+      if (!signalees.has('natif:' + f.n)) { signalees.add('natif:' + f.n); signalerErreur(new Error('le dessin « ' + f.n + ' » n’a pas de fichier pour le web : ajoutez « sur web "./natif/….js" » à sa déclaration.')); }
+      continue;
+    }
+    const e = nombre(f.e, 1);
+    try {
+      dessin({ gl, vueProjection: etat.vueProjection, camera: camera.oeil, modele: depuisTRS([nombre(f.x), nombre(f.y), nombre(f.z)], quaternionDe(nombre(f.rx), nombre(f.ry), nombre(f.rz)), [e, e, e]), temps, reglages: f.r ?? {} });
+    } catch (erreur) {
+      if (!signalees.has('natif!' + f.n)) { signalees.add('natif!' + f.n); signalerErreur(erreur); }
+    }
+  }
 }
 
 /** Le rayon de l'œil vers le point touché (coordonnées de la scène à l'écran) : son départ et sa direction. */
@@ -582,7 +598,7 @@ export function scene3dHumalis(toile, options) {
 
 // ─── Les formes 3d en JavaScript ───
 
-const GENRES_3D_JS: Partial<Record<FormeRI['genre'], string>> = { vue: 'vue', poursuite: 'suit', modele: 'mod', cube: 'cube', sphere: 'sphere', plan: 'plan', soleil: 'soleil', lumiere: 'lum', ambiante: 'amb' };
+const GENRES_3D_JS: Partial<Record<FormeRI['genre'], string>> = { vue: 'vue', poursuite: 'suit', modele: 'mod', cube: 'cube', sphere: 'sphere', plan: 'plan', soleil: 'soleil', lumiere: 'lum', ambiante: 'amb', natif: 'natif' };
 
 /** Une forme 3d en objet court : { g, x, y, z, … } (voir `dessiner` dans JEUX3D_JS). */
 export function forme3dJs(f: FormeRI, t: TraduireJs, racine: '/' | '' = '/'): string {
@@ -595,7 +611,6 @@ export function forme3dJs(f: FormeRI, t: TraduireJs, racine: '/' | '' = '/'): st
     ['l', x(f.largeur)],
     ['h', x(f.hauteur)],
     ['p', f.genre === 'lumiere' ? x(f.portee) : x(f.profondeur)],
-    ['r', x(f.rayon)],
     ['e', x(f.echelle)],
     ['rx', x(f.rotation3?.[0])],
     ['ry', x(f.rotation3?.[1])],
@@ -614,6 +629,8 @@ export function forme3dJs(f: FormeRI, t: TraduireJs, racine: '/' | '' = '/'): st
     ['dy', x(f.direction?.[1])],
     ['dz', x(f.direction?.[2])],
     ['i', x(f.intensite)],
+    ['n', f.natif ? chaine(f.natif.nom) : undefined],
+    ['r', f.natif ? `{ ${f.natif.reglages.map((r) => `${chaine(r.nom)}: ${t.x(r.valeur)}`).join(', ')} }` : x(f.rayon)],
   ];
   return `{ ${champs.filter(([, v]) => v !== undefined).map(([k, v]) => `${k}: ${v}`).join(', ')} }`;
 }
@@ -658,4 +675,23 @@ export function reglagesScene3dJs(scene: SceneRI, t: TraduireJs, extra: { boucle
     `get materiaux() { return ${materiauxJs(scene.materiaux, t, racine)}; }`,
     `dessiner: () => ${formes3dJs(scene.corps, t, racine)}`,
   ].join(', ');
+}
+
+/**
+ * `humalis/dessins3d.js` : les dessins 3d écrits à la main pour le web (« utiliser dessin 3d "Ocean" sur web "…" »),
+ * recopiés dans `src/natif/`. Chaque fichier exporte une fonction du nom du dessin (ou par défaut), appelée à chaque
+ * image avec { gl, vueProjection, camera, modele, temps, reglages }.
+ */
+export function dessins3dJs(dessins: { nom: string; web?: string; contenus?: { web?: string } }[] | undefined): { registre: string; fichiers: Map<string, string> } {
+  const fichiers = new Map<string, string>();
+  const lignes: string[] = [];
+  const entrees: string[] = [];
+  (dessins ?? []).forEach((d, i) => {
+    if (d.web === undefined || d.contenus?.web === undefined) return;
+    const nom = d.web.split(/[\\/]/).pop()!;
+    fichiers.set(`src/natif/${nom}`, d.contenus.web);
+    lignes.push(`import * as d${i} from '../natif/${nom}';`);
+    entrees.push(`${chaine(d.nom)}: d${i}[${chaine(d.nom)}] ?? d${i}.default`);
+  });
+  return { registre: `// Produit par Humalis : les dessins 3d écrits à la main pour le web.\n${lignes.join('\n')}${lignes.length ? '\n' : ''}export const DESSINS = { ${entrees.join(', ')} };\n`, fichiers };
 }

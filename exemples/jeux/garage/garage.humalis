@@ -3,6 +3,9 @@
 #   humalis compile exemples/jeux/garage/garage.humalis --cible web --sortie garage
 #
 # Les modèles voiture.glb et bras.glb s'ouvrent et se modifient dans Blender ; ils sont lus à la compilation.
+# Le fanion est dessiné à la main, en JavaScript (WebGL 2) pour le web et en Swift (Metal) pour Apple.
+
+utiliser dessin 3d "Fanion" sur web "./natif/fanion.js" et sur apple "./natif/Fanion.swift"
 
 page "garage" :
     materiau "beton" avec couleur "#9a9a96" et metal 0 et rugosite 0,9
@@ -24,6 +27,8 @@ page "garage" :
         sphere a boule.x, boule.y, boule.z de rayon boule.rayon avec materiau "chrome"
         modele "voiture.glb" a voiture.x, voiture.y, voiture.z avec rotation 0, voiture.rotation, 0 degres et animation "rouler"
         modele "bras.glb" a -4, 0, -6 avec echelle 1,5 et animation "plier"
+        cube a 0, 4, -13,4 de 0,08 par 2 par 0,08 avec materiau "chrome"
+        Fanion a 0, 4,6, -13,4 avec vent 1
         lumiere du soleil venant de 1, -2, -1 avec intensite 3
         lumiere a 0, 3, -10 avec couleur "orange" et portee 12
         lumiere ambiante 0,25

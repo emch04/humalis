@@ -88,6 +88,8 @@ export interface FormeRI {
   direction?: [Valeur, Valeur, Valeur];
   intensite?: Valeur;
   portee?: Valeur;
+  /** Un dessin écrit à la main : son nom et ses réglages (des nombres). */
+  natif?: { nom: string; reglages: { nom: string; valeur: Valeur }[] };
   ligne: number;
 }
 
@@ -227,6 +229,7 @@ export function formeDe(forme: FormeScene, t: Traduire): FormeRI {
     ...(forme.direction ? { direction: forme.direction.map((e) => t.valeur(e)) as [Valeur, Valeur, Valeur] } : {}),
     ...(forme.intensite ? { intensite: t.valeur(forme.intensite) } : {}),
     ...(forme.portee ? { portee: t.valeur(forme.portee) } : {}),
+    ...(forme.natif ? { natif: { nom: forme.natif.nom, reglages: forme.natif.reglages.map((r) => ({ nom: r.nom, valeur: t.valeur(r.valeur) })) } } : {}),
     ...(forme.case ? { case: { numero: t.valeur(forme.case.numero), total: forme.case.total } } : {}),
     ...(forme.genre === 'texte' ? { taille: TAILLES_TEXTE[forme.taille ?? 'normale'] } : {}),
     ligne: forme.ligne,

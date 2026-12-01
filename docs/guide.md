@@ -1620,6 +1620,11 @@ page "garage" :
   tactile, le doigt qui glisse joue la souris. `tourner la camera de …` tourne la caméra, en degrés.
 - `jouer le son "moteur.wav" depuis voiture` : la balance et le volume suivent la place de la fiche par rapport
   à la caméra, calculés par Humalis (les mêmes partout).
+- Un dessin écrit à la main : `utiliser dessin 3d "Fanion" sur web "./natif/fanion.js" et sur apple
+  "./natif/Fanion.swift"` (en haut du fichier), puis `Fanion a 0, 4, -13 avec vent 1` dans la scène. Le fichier du
+  web exporte une fonction `Fanion({ gl, vueProjection, camera, modele, temps, reglages })` (WebGL 2) ; celui d'Apple,
+  une classe `Fanion: Dessin3dHumalis` qui dessine avec l'encodeur Metal de la scène. Les réglages sont des nombres
+  (« vent des collines » devient `ventCollines`). Ils sont dessinés après les formes, dans la même passe.
 - Produit pour le web et le bureau (WebGL 2) et pour iPhone, iPad et Mac (Metal). Android et Windows viendront
   ensuite : le compilateur le dit. L'[exemple du garage](../exemples/jeux/garage/garage.humalis) réunit tout ;
   `npm run essai:garage` le joue dans Chromium.

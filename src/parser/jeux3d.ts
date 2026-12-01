@@ -25,7 +25,7 @@ import { normaliser } from '../lexer/motsCles.js';
 import type { FluxTokens } from './fluxTokens.js';
 import { ErreurSyntaxique } from './erreurs.js';
 import type { Expression } from './ast.js';
-import type { FormeScene, Materiau, TournerCamera } from './ast-jeux.js';
+import type { Dessin3d, FormeScene, Materiau, TournerCamera } from './ast-jeux.js';
 import { estLeMot } from './miseEnPage.js';
 import { commenceUneValeur } from './elements.js';
 
@@ -277,4 +277,38 @@ export function analyserTourner(flux: FluxTokens, outils: Outils3d): TournerCame
   flux.avancer();
   if (!valeurSuit(flux.actuel())) throw new ErreurSyntaxique('il manque l’angle, en degrés : tourner la camera de 15', debut.ligne);
   return { type: 'TournerCamera', angle: sansUnite(flux, outils, DEGRES, 'tourner la camera de 15', debut.ligne), ligne: debut.ligne };
+}
+
+const LANGUES_DESSIN = { web: ['JavaScript', '.js'], apple: ['Swift', '.swift'], android: ['Kotlin', '.kt'], windows: ['C#', '.cs'] } as const;
+
+/** « utiliser dessin 3d "Ocean" sur web "./natif/ocean.js" et sur apple "./natif/Ocean.swift" … » (phrase 31). */
+export function analyserDessin3d(flux: FluxTokens): Dessin3d {
+  const debut = flux.avancer();
+  flux.avancer();
+  const exemple = 'utiliser dessin 3d "Ocean" sur web "./natif/ocean.js" et sur apple "./natif/Ocean.swift"';
+  const trois = flux.actuel();
+  if (trois.type !== 'NOMBRE' || trois.valeur !== '3' || !estLeMot(flux.regarder(1), 'd')) throw new ErreurSyntaxique(`on écrit : ${exemple}`, debut.ligne);
+  flux.avancer();
+  flux.avancer();
+  if (flux.actuel().type !== 'CHAINE') throw new ErreurSyntaxique(`le nom du dessin s'écrit entre guillemets : ${exemple}`, debut.ligne);
+  const nom = flux.avancer().valeur;
+  if (!/^[A-Z][A-Za-z0-9]*$/.test(nom)) throw new ErreurSyntaxique(`le nom d'un dessin écrit à la main commence par une majuscule, sans espace ni accent (« Ocean », « Fanion ») : c'est aussi son nom dans chaque langue.`, debut.ligne);
+  const dessin: Dessin3d = { type: 'Dessin3d', nom, ligne: debut.ligne };
+  let premier = true;
+  while (estLeMot(flux.actuel(), 'sur') || (!premier && estLeMot(flux.actuel(), 'et') && estLeMot(flux.regarder(1), 'sur')) || (!premier && estEt(flux.actuel()) && estLeMot(flux.regarder(1), 'sur'))) {
+    if (!estLeMot(flux.actuel(), 'sur')) flux.avancer();
+    flux.avancer();
+    const jeton = flux.avancer();
+    const plateforme = mot(jeton) as keyof typeof LANGUES_DESSIN;
+    if (!(plateforme in LANGUES_DESSIN)) throw new ErreurSyntaxique(`« ${jeton.original ?? jeton.valeur} » : un dessin écrit à la main se donne pour web (JavaScript), apple (Swift), android (Kotlin) ou windows (C#).`, jeton.ligne);
+    const [langue, extension] = LANGUES_DESSIN[plateforme];
+    if (dessin[plateforme] !== undefined) throw new ErreurSyntaxique(`« sur ${plateforme} » est donné deux fois pour « ${nom} ».`, jeton.ligne);
+    if (flux.actuel().type !== 'CHAINE') throw new ErreurSyntaxique(`il manque le chemin du fichier ${langue}, entre guillemets : ${exemple}`, jeton.ligne);
+    const fichier = flux.avancer().valeur;
+    if (!fichier.toLowerCase().endsWith(extension)) throw new ErreurSyntaxique(`« ${fichier} » : sur ${plateforme}, le dessin s'écrit en ${langue}, dans un fichier ${extension}.`, jeton.ligne);
+    dessin[plateforme] = fichier;
+    premier = false;
+  }
+  if (premier) throw new ErreurSyntaxique(`un dessin écrit à la main donne son fichier pour au moins une plateforme : ${exemple}`, debut.ligne);
+  return dessin;
 }

@@ -92,6 +92,27 @@ struct Forme3dJeu {
     var dz = -0.5
     var i: Double? = nil
     var portee = 10.0
+    /// Un dessin écrit à la main (« utiliser dessin 3d "Ocean" sur apple "Ocean.swift" ») et ses réglages.
+    var natif: String? = nil
+    var reglages: [String: Double] = [:]
+}
+
+/// Ce que reçoit un dessin écrit à la main, à chaque image : de quoi dessiner dans la passe de la scène.
+struct Contexte3dHumalis {
+    let appareil: MTLDevice
+    let vueProjection: simd_float4x4
+    let modele: simd_float4x4
+    let camera: SIMD3<Float>
+    let temps: Double
+    let reglages: [String: Double]
+    let formatCouleur: MTLPixelFormat
+    let formatProfondeur: MTLPixelFormat
+}
+
+/// Un dessin 3d écrit à la main : une classe du nom du dessin, créée une fois par place dans la scène.
+@MainActor protocol Dessin3dHumalis: AnyObject {
+    init()
+    func dessiner(_ encodeur: MTLRenderCommandEncoder, _ contexte: Contexte3dHumalis)
 }
 
 /// Un matériau d'une page : couleur, métal, rugosité, image de la couleur (recopiée dans l'application).
@@ -339,6 +360,8 @@ private struct LumieresMetal {
     private(set) var camera: (oeil: SIMD3<Double>, cible: SIMD3<Double>)?
     private var vueProjection = simd_double4x4(1)
     var poses: [Int: CGPoint] = [:]
+    private var dessins: [String: Dessin3dHumalis] = [:]
+    private var signales = Set<String>()
 
     init?(_ appareil: MTLDevice?) {
         guard let appareil, let file = appareil.makeCommandQueue() else { return nil }
@@ -541,6 +564,22 @@ private struct LumieresMetal {
                 }
             }
         }
+        // Les dessins écrits à la main : après les formes, dans la même passe.
+        var rangs: [String: Int] = [:]
+        for f in liste where f.genre == "natif" {
+            guard let nom = f.natif else { continue }
+            let rang = rangs[nom, default: 0]
+            rangs[nom] = rang + 1
+            let cle = "\(nom)#\(rang)"
+            if dessins[cle] == nil, let d = DessinsHumalis.creer(nom) { dessins[cle] = d }
+            guard let d = dessins[cle] else {
+                if signales.insert(nom).inserted { print("Humalis : le dessin « \(nom) » n’a pas de fichier pour Apple : ajoutez « sur apple \"./natif/\(nom).swift\" » à sa déclaration.") }
+                continue
+            }
+            let e = Float(f.e)
+            let contexte = Contexte3dHumalis(appareil: appareil, vueProjection: vp, modele: versSimd(depuisTRS([Float(f.x), Float(f.y), Float(f.z)], quaternion(f.rx, f.ry, f.rz), [e, e, e])), camera: SIMD3(Float(cam.oeil.x), Float(cam.oeil.y), Float(cam.oeil.z)), temps: Double(temps), reglages: f.reglages, formatCouleur: vue.colorPixelFormat, formatProfondeur: vue.depthStencilPixelFormat)
+            d.dessiner(enc, contexte)
+        }
         enc.endEncoding()
         commandes.present(drawable)
         commandes.commit()
@@ -713,3 +752,10 @@ struct Scene3dHumalis: View {
     }
 }
 `;
+
+/** `Humalis/Dessins3D.swift` : crée chaque dessin 3d écrit à la main par son nom (les classes sont dans Natif/). */
+export function dessins3dSwift(dessins: { nom: string; apple?: string; contenus?: { apple?: string } }[] | undefined): string {
+  const avec = (dessins ?? []).filter((d) => d.contenus?.apple !== undefined);
+  const cas = avec.map((d) => `        case ${JSON.stringify(d.nom)}: return ${d.nom}()`).join('\n');
+  return `// Produit par Humalis : les dessins 3d écrits à la main pour Apple.\nimport Foundation\n\n@MainActor enum DessinsHumalis {\n    static func creer(_ nom: String) -> Dessin3dHumalis? {\n        switch nom {\n${cas}${cas ? '\n' : ''}        default: return nil\n        }\n    }\n}\n`;
+}

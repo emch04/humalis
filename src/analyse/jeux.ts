@@ -129,7 +129,7 @@ export class JeuxDeLaPage {
   /** Plus que 0 pendant l'analyse des formes d'une scène. */
   private profondeur = 0;
 
-  constructor(private readonly hote: Hote, corps: Instruction[]) {
+  constructor(private readonly hote: Hote, corps: Instruction[], private readonly dessins3d: ReadonlySet<string> = new Set()) {
     parcourir(corps, (i) => {
       if (i.type === 'Materiau') {
         const deja = this.materiaux.get(i.nom);
@@ -233,6 +233,7 @@ export class JeuxDeLaPage {
         nombre: (e, message) => this.attendre(e, 'nombre', message),
         texte: (e, message) => this.attendre(e, 'texte', message),
         materiaux: this.materiaux,
+        dessins: this.dessins3d,
         boite3d: (e, exemple, quoi) => this.boite3d(e, exemple, quoi),
       });
       return;

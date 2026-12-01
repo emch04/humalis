@@ -1,9 +1,9 @@
 import type { IconeDessinee } from '../icones-svg.js';
 import type { PartieChaine } from '../lexer/types.js';
-import type { FormeScene, Materiau, MouvementJeu, Scene, SonJeu, TournerCamera, ValeurJeu } from './ast-jeux.js';
+import type { Dessin3d, FormeScene, Materiau, MouvementJeu, Scene, SonJeu, TournerCamera, ValeurJeu } from './ast-jeux.js';
 import type { SurCarteGraphique } from './ast-gpu.js';
 
-export type { FormeScene, Materiau, MouvementJeu, Scene, SonJeu, TournerCamera, ValeurJeu } from './ast-jeux.js';
+export type { Dessin3d, FormeScene, Materiau, MouvementJeu, Scene, SonJeu, TournerCamera, ValeurJeu } from './ast-jeux.js';
 export type { SurCarteGraphique } from './ast-gpu.js';
 
 export interface Programme {
@@ -21,6 +21,8 @@ export interface Programme {
   fichiersIcones?: { chemin: string; ligne: number }[];
   /** « utiliser dossier "./images" » : un dossier de médias recopié tout entier dans le site et les applications. */
   dossiersMedias?: { chemin: string; ligne: number }[];
+  /** « utiliser dessin 3d "Ocean" sur web "…" et sur apple "…" » : les dessins 3d écrits à la main (ast-jeux.ts). */
+  dessins3d?: Dessin3d[];
   /** Les icônes lues dans ces fichiers (rempli à la lecture des fichiers). */
   iconesDessinees?: IconeDessinee[];
   /** « barre laterale avec style "x" : » : la barre latérale écrite comme une page. */

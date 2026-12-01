@@ -101,6 +101,9 @@ verifier(rougeAuMilieu(p) > 100, 'après le demi-tour, la caméra a suivi : la v
 let briques = 0;
 for (let y = 15; y < 45; y++) for (let x = 20; x < 140; x++) { const [r, g, b] = pixel(p, x, y); if (r > 100 && g < r * 0.75 && b < r * 0.6) briques++; }
 verifier(briques > 200, `le mur de briques est devant (${briques} pixels)`);
+let jaunes = 0;
+for (let y = 0; y < 40; y++) for (let x = 40; x < 120; x++) { const [r, g, b] = pixel(p, x, y); if (r > 150 && g > 100 && b < 80) jaunes++; }
+verifier(jaunes > 3, `le fanion dessiné à la main (WebGL 2) flotte au-dessus du mur (${jaunes} pixels jaunes)`);
 
 // Elle avance vers le mur et le heurte : le choc compte (et le son part, placé au mur).
 await page.keyboard.down('ArrowUp');

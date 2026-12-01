@@ -347,6 +347,8 @@ interface Composants {
   react: Set<string>;
   /** Nom du composant Humalis → ses paramètres. */
   humalis: Map<string, string[]>;
+  /** Les dessins 3d écrits à la main (« utiliser dessin 3d "Ocean" … »). */
+  dessins3d?: Set<string>;
 }
 
 /** Ce que la page sait déjà de la personne : connectée, ou admin (« si utilisateur est … »). */
@@ -527,6 +529,7 @@ export function analyserSens(programme: Programme, classesCss?: Set<string>): Re
   const composants: Composants = {
     react: new Set(programme.composantsReact.map((c) => c.nom)),
     humalis: new Map(programme.composants.map((c) => [c.nom, c.parametres.map((p) => p.nom)])),
+    dessins3d: new Set((programme.dessins3d ?? []).map((d) => d.nom)),
   };
 
   resultat.avecPages = programme.pages.length > 0;
@@ -748,7 +751,7 @@ class AnalysePage {
   ) {
     this.elements = new ElementsPage(page, resultat.diagnostics);
     resultat.elements.set(page, this.elements);
-    this.jeux = new JeuxDeLaPage(this.hote(), page.corps);
+    this.jeux = new JeuxDeLaPage(this.hote(), page.corps, composants.dessins3d ?? new Set());
     this.recenserInteractions(page.corps);
 
     for (const instruction of page.corps) {
