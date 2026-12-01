@@ -15,7 +15,7 @@ import { pascal, camel, setter, setterDe, chaine } from './noms.js';
 import { WIDGETS_WEB, type RenduWidgets, type WidgetProduit, type CompositeProduit } from './widgets.js';
 import type { CarteProduite } from './carte.js';
 import { baliseGraphique } from './graphique.js';
-import { type Contexte, typeTS, typeDe, expression, contenuJSX, condition, ficheAvec, adresseEncodee } from './valeurs.js';
+import { type Contexte, typeTS, typeDe, expression, contenuJSX, condition, estPrimitifEgal, ficheAvec, adresseEncodee } from './valeurs.js';
 import { importsDesInteractions, decrireTouches } from './interactions.js';
 import { lecturesDuChargement, adresseFiltree, adresseAvecParametres, type LectureDuChargement } from './lectures.js';
 import { colorerCodeHumalis } from '../commun/colorerCode.js';
@@ -1804,8 +1804,11 @@ class GenerateurEcran {
         case 'selon': {
           // Une suite de « if » : le premier cas égal à la valeur.
           const valeur = x(action.valeur);
+          const primitif = estPrimitifEgal(action.valeur, this.contexte);
           action.cas.forEach((c, i) => {
-            const test = c.valeurs.map((v) => `${valeur} === ${x(v)}`).join(' || ');
+            const test = c.valeurs
+              .map((v) => (primitif || estPrimitifEgal(v, this.contexte) ? `${valeur} === ${x(v)}` : `egauxHumalis(${valeur}, ${x(v)})`))
+              .join(' || ');
             e.ligne(`${i === 0 ? '' : '} else '}if (${test}) {`);
             e.indenter(() => this.ecrireActions(e, c.corps, locales, modifiees));
           });

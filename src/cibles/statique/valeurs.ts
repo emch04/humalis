@@ -12,7 +12,7 @@
 import { estCombine, type Valeur, type Test, type TypeValeur, type Action, type FonctionRI, type PartiesTexte } from '../../ri/types.js';
 import { camel, chaine } from '../web/noms.js';
 import { typeDe, dateEnCode, combiner, aParentheser, calculDeListe, operationDeListe, operationDeNombres, operationDeTexte, habillage, trierNombres } from '../web/valeurs.js';
-import { evaluerGeneraliste, operationGeneraliste, NOMS_GENERALISTE, appelDeValeurJs, fonctionAnonymeJs, listeAvecFonctionJs, evaluerListeAvecFonction } from '../web/generaliste.js';
+import { egauxHumalis, evaluerGeneraliste, operationGeneraliste, NOMS_GENERALISTE, appelDeValeurJs, fonctionAnonymeJs, listeAvecFonctionJs, evaluerListeAvecFonction } from '../web/generaliste.js';
 import { formaterDate, formaterNombre, formaterArgent, formaterTaille, accorder, formaterDateLongue, formaterEnLettres, avecMajuscule, initialesDe } from '../format.js';
 
 /**
@@ -72,6 +72,36 @@ export interface ContexteJs {
   enPlace?: Set<string>;
   /** Dans une fonction qui attend : la tâche en cours (« tacheHumalis »), passée à chaque attente et à chaque appel qui attend. */
   tacheCourante?: string;
+  /** Dans un programme Node : enregistre les fonctions utilisées avec « en parallele » pour les fils de travail. */
+  paralleles?: { cle: string; fabrique: string }[];
+}
+
+/** Collecte les noms de variables libres lues dans une valeur RI (pour les captures d'une fonction parallèle). */
+function variablesLibresValeur(valeur: Valeur, exclus: ReadonlySet<string>): string[] {
+  const trouves = new Set<string>();
+  const visiter = (noeud: unknown, locaux: ReadonlySet<string>): void => {
+    if (!noeud || typeof noeud !== 'object') return;
+    if (Array.isArray(noeud)) {
+      for (const item of noeud) visiter(item, locaux);
+      return;
+    }
+    const obj = noeud as Record<string, unknown>;
+    if (obj.type === 'variable' && typeof obj.nom === 'string') {
+      if (!locaux.has(obj.nom)) trouves.add(obj.nom);
+      return;
+    }
+    if (obj.type === 'fonctionAnonyme' && Array.isArray(obj.parametres)) {
+      const sous = new Set(locaux);
+      for (const p of obj.parametres as { nom: string }[]) sous.add(p.nom);
+      visiter(obj.corps, sous);
+      return;
+    }
+    for (const v of Object.values(obj)) {
+      if (v && typeof v === 'object') visiter(v, locaux);
+    }
+  };
+  visiter(valeur, exclus);
+  return [...trouves];
 }
 
 /** Un texte et ses « {…} » en JavaScript ; `langue` est celle d'une version (« en »). */
@@ -181,8 +211,39 @@ export function expressionJs(valeur: Valeur, contexte: ContexteJs): string {
       const interieur: ContexteJs = { ...contexte, renommes: new Map([...(contexte.renommes ?? []), ...valeur.parametres.map((p): [string, string] => [p.nom, nomJs(p.nom)])]) };
       return fonctionAnonymeJs(valeur.parametres.map((p) => nomJs(p.nom)), expressionJs(valeur.corps, interieur));
     }
-    case 'listeAvecFonction':
+    case 'listeAvecFonction': {
+      if (valeur.parallele && contexte.paralleles && (valeur.operation === 'transformer' || valeur.operation === 'filtrer')) {
+        const outil = valeur.operation === 'transformer' ? 'transformerParalleleHumalis' : 'filtrerParalleleHumalis';
+        const l = listeLue(valeur.liste, contexte);
+        if (valeur.fonction.type === 'fonctionNommee') {
+          const nom = nomJs(valeur.fonction.nom);
+          const cle = `fn_${nom}`;
+          if (!contexte.paralleles.some((p) => p.cle === cle)) {
+            contexte.paralleles.push({ cle, fabrique: `() => ${nom}` });
+          }
+          return `${outil}(${l}, ${nom}, ${JSON.stringify(cle)}, [])`;
+        }
+        if (valeur.fonction.type === 'fonctionAnonyme') {
+          const captures = variablesLibresValeur(valeur.fonction.corps, new Set(valeur.fonction.parametres.map((p) => p.nom)));
+          const cle = `p${contexte.paralleles.length}`;
+          const renommesFab = new Map<string, string>();
+          const nomsCap = captures.map((nom, i) => {
+            const c = `_cap${i}`;
+            renommesFab.set(nom, c);
+            return c;
+          });
+          for (const p of valeur.fonction.parametres) renommesFab.set(p.nom, nomJs(p.nom));
+          const ctxFab: ContexteJs = { ...contexte, paralleles: undefined, renommes: renommesFab };
+          const corpsFab = expressionJs(valeur.fonction.corps, ctxFab);
+          const fnFab = fonctionAnonymeJs(valeur.fonction.parametres.map((p) => nomJs(p.nom)), corpsFab);
+          contexte.paralleles.push({ cle, fabrique: `([${nomsCap.join(', ')}]) => ${fnFab}` });
+          const fnDirecte = expressionJs(valeur.fonction, contexte);
+          const valsCap = captures.map((nom) => chemin(nom, contexte)).join(', ');
+          return `${outil}(${l}, ${fnDirecte}, ${JSON.stringify(cle)}, [${valsCap}])`;
+        }
+      }
       return listeAvecFonctionJs(valeur, (v) => expressionJs(v, contexte), (v) => listeLue(v, contexte));
+    }
     case 'agregat':
     case 'arrondi':
     case 'hasard':
@@ -272,6 +333,13 @@ const OPERATEURS: Record<string, string> = {
   superieurOuEgal: '>=',
 };
 
+/** Vrai si une valeur est sûrement un primitif (nombre, texte, booléen ou rien) : « === » suffit. */
+export function estPrimitifEgalJs(v: Valeur, contexte: ContexteJs): boolean {
+  if (v.type === 'nombre' || v.type === 'texte' || v.type === 'booleen' || v.type === 'rien') return true;
+  const g = typeDe(v, contexteTypes(contexte)).genre;
+  return g === 'nombre' || g === 'texte' || g === 'booleen';
+}
+
 /** Une condition JavaScript. */
 export function conditionJs(test: Test, contexte: ContexteJs, renommesDroite?: Map<string, string>): string {
   if (estCombine(test)) return combiner(test, (t) => conditionJs(t, contexte, renommesDroite));
@@ -306,6 +374,14 @@ export function conditionJs(test: Test, contexte: ContexteJs, renommesDroite?: M
       return methodeSure(gauche, `startsWith(${x(test.droite!)})`);
     case 'finitPar':
       return methodeSure(gauche, `endsWith(${x(test.droite!)})`);
+    case 'egal':
+    case 'different': {
+      const droite = x(test.droite!);
+      if (estPrimitifEgalJs(test.gauche, contexte) || estPrimitifEgalJs(test.droite!, contexte)) {
+        return `${gauche} ${OPERATEURS[test.operateur]} ${droite}`;
+      }
+      return test.operateur === 'egal' ? `egauxHumalis(${gauche}, ${droite})` : `!egauxHumalis(${gauche}, ${droite})`;
+    }
     default:
       return `${gauche} ${OPERATEURS[test.operateur]} ${x(test.droite!)}`;
   }
@@ -623,9 +699,9 @@ export function verifier(test: Test, env: Environnement, champs: Map<string, str
       const g = gauche as number;
       switch (test.operateur) {
         case 'egal':
-          return g === droite;
+          return egauxHumalis(g, droite);
         case 'different':
-          return g !== droite;
+          return !egauxHumalis(g, droite);
         case 'inferieur':
           return g < droite;
         case 'superieur':

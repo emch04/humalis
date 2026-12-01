@@ -4508,7 +4508,11 @@ function analyserFacteurSeul(flux: FluxTokens): Expression {
       const exemple = { transformer: 'transformer notes avec (n donne n * 2)', filtrer: 'filtrer notes avec (n donne n est superieur a 10)', cumuler: 'cumuler notes avec (somme et n donne somme + n) depuis 0' }[operation];
       flux.attendre('MOT_CLE', 'avec', `« avec » suivi de la fonction (${exemple})`);
       const fonction = analyserFacteurSeul(flux);
-      if (operation !== 'cumuler') return { type: 'ListeAvecFonction', operation, liste, fonction, ligne: token.ligne };
+      if (operation !== 'cumuler') {
+        const parallele = estLeMot(flux.actuel(), 'en') && estLeMot(flux.regarder(1), 'parallele');
+        if (parallele) { flux.avancer(); flux.avancer(); }
+        return { type: 'ListeAvecFonction', operation, liste, fonction, ...(parallele ? { parallele: true as const } : {}), ligne: token.ligne };
+      }
       if (!estLeMot(flux.actuel(), 'depuis')) throw new ErreurSyntaxique(`« depuis » suivi de la valeur de départ du cumul (${exemple})`, token.ligne);
       flux.avancer();
       return { type: 'ListeAvecFonction', operation, liste, fonction, depart: analyserFacteurSeul(flux), ligne: token.ligne };

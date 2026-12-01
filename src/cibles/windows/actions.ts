@@ -135,8 +135,13 @@ export class EcrivainActions {
           e.ligne('}');
           return;
         }
+        // « pour chaque n dans pairs(1000000) » : une suite paresseuse (IEnumerable), jamais matérialisée.
         // « pour chaque n de 1 a fin » dans une fonction : tous les entiers, sans le plafond de 10 000 des pages.
-        const parcours = !this.hote.dansUnePage && a.liste.type === 'intervalle' ? `V.TousLesEntiers(${this.x.expr(a.liste.debut)}, ${this.x.expr(a.liste.fin)})` : `V.L(${this.x.expr(a.liste)})`;
+        const parcours = a.suite
+          ? `V.Suite(${this.x.expr(a.liste)})`
+          : !this.hote.dansUnePage && a.liste.type === 'intervalle'
+            ? `V.TousLesEntiers(${this.x.expr(a.liste.debut)}, ${this.x.expr(a.liste.fin)})`
+            : `V.L(${this.x.expr(a.liste)})`;
         e.ligne(`foreach (var ${element} in ${parcours})`);
         e.ligne('{');
         e.indenter(() => e.ligne(`object? ${nom} = ${element};`));
@@ -204,7 +209,7 @@ export class EcrivainActions {
         e.ligne(`return ${this.x.lue(a.valeur)};`);
         return;
       case 'produire':
-        this.hote.refuser('« produire » (une suite) n\'existe pas encore sur Windows : les suites marchent dans un programme et sur le web');
+        e.ligne(`yield return ${this.x.lue(a.valeur)};`);
         return;
       case 'attente':
         // Dans une tâche : « arreter t » interrompt l'attente.

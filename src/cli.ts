@@ -343,10 +343,10 @@ function compile(arguments_: string[]): number | Promise<number> {
   if (cible === 'android') return compileAndroid(application, chemin, sortie, arguments_);
   if (cible === 'windows') return compileWindows(application, chemin, sortie, arguments_);
 
-  // Ce que la cible web ne sait pas faire (« memorisee en secret »).
+  // Ce que la cible web ne sait pas faire (« memorisee en secret ») ou fait en séquentiel (« en parallele »).
   const pourLeWeb = verifierPourLeWeb(application);
-  if (pourLeWeb.length > 0) {
-    afficherDiagnostics(pourLeWeb);
+  afficherDiagnostics(pourLeWeb);
+  if (pourLeWeb.some((d) => d.gravite === 'erreur')) {
     console.error('\nLe programme ne peut pas être produit pour le web : rien n\'a été écrit.');
     return 1;
   }

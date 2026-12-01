@@ -309,6 +309,7 @@ export class GenerateurBloc implements HoteActions {
 
     e.ligne('// Produit par Humalis : ne pas modifier à la main, recompiler le fichier .humalis.');
     e.ligne('using System;');
+    e.ligne('using System.Collections.Generic;');
     e.ligne('using System.Linq;');
     e.ligne('using System.Threading.Tasks;');
     e.ligne('using System.Windows;');

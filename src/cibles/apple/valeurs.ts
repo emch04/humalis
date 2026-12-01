@@ -167,9 +167,9 @@ export class Types {
 
   private swiftSeul(type: TypeValeur): string {
     switch (type.genre) {
-      // Une suite : une séquence Swift, parcourue à la demande.
+      // Une suite : une séquence Swift paresseuse, parcourue à la demande.
       case 'suite':
-        return `AnySequence<${this.swiftSeul(type.de)}>`;
+        return `SuiteHumalis<${this.swiftSeul(type.de)}>`;
       case 'texte':
         return 'String';
       // « nombre entier » : un vrai Int ; les autres nombres sont des Double.
@@ -213,6 +213,8 @@ export class Types {
         return '.rien';
       case 'tache':
         return 'TacheHumalis.finie';
+      case 'suite':
+        return 'SuiteHumalis { _ in }';
       default:
         return `${this.swiftSeul(type)}()`;
     }
@@ -832,12 +834,16 @@ export class Valeurs {
       case 'transformer': {
         const type = rendu.type;
         const { texte, leve } = fermeture(type, this.vers(rendu, type));
-        resultat = { code: `${liste.code}.map(${texte})`, type: { genre: 'liste', de: type }, leve };
+        resultat = valeur.parallele
+          ? { code: `transformerEnParalleleHumalis(${liste.code}, ${texte})`, type: { genre: 'liste', de: type }, leve: true }
+          : { code: `${liste.code}.map(${texte})`, type: { genre: 'liste', de: type }, leve };
         break;
       }
       case 'filtrer': {
         const { texte, leve } = fermeture(BOOLEEN, this.vers(rendu, BOOLEEN));
-        resultat = { code: `${liste.code}.filter(${texte})`, type: liste.type, leve };
+        resultat = valeur.parallele
+          ? { code: `filtrerEnParalleleHumalis(${liste.code}, ${texte})`, type: liste.type, leve: true }
+          : { code: `${liste.code}.filter(${texte})`, type: liste.type, leve };
         break;
       }
       case 'trier': {
@@ -928,7 +934,7 @@ export class Valeurs {
   }
 
   elementDe(type: TypeValeur): TypeValeur {
-    return type.genre === 'liste' ? type.de : INCONNU;
+    return type.genre === 'liste' || type.genre === 'suite' ? type.de : INCONNU;
   }
 
   /** « p.prix » : un champ d'une donnée, d'une fiche ou d'une valeur souple. */
@@ -1057,7 +1063,12 @@ export class Valeurs {
       return gauche.opt ? `(${gauche.code} ${op} nil)` : operateur === 'egal' ? 'false' : 'true';
     }
     const type = gauche.type.genre === 'inconnu' ? droite.type : gauche.type;
-    if (op === '==' || op === '!=') return `(${this.versOpt(gauche, type)} ${op} ${this.versOpt(droite, type)})`;
+    if (op === '==' || op === '!=') {
+      if ((gauche.type.genre === 'inconnu' || droite.type.genre === 'inconnu') && !['inconnu', 'nombre', 'texte', 'booleen'].includes(type.genre)) {
+        return `(${this.versOpt(gauche, INCONNU)} ${op} ${this.versOpt(droite, INCONNU)})`;
+      }
+      return `(${this.versOpt(gauche, type)} ${op} ${this.versOpt(droite, type)})`;
+    }
     return `(${this.vers(gauche, type)} ${op} ${this.vers(droite, type)})`;
   }
 }

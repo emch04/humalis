@@ -405,6 +405,13 @@ export function combiner(test: TestCombine, ecrire: (t: Test) => string): string
   return test.operateur === 'et' ? `${partie(test.gauche)} && ${partie(test.droite)}` : `(${partie(test.gauche)} || ${partie(test.droite)})`;
 }
 
+/** Vrai si une valeur est sûrement un primitif (nombre, texte, booléen ou rien) : « === » suffit. */
+export function estPrimitifEgal(v: Valeur, contexte: Contexte): boolean {
+  if (v.type === 'nombre' || v.type === 'texte' || v.type === 'booleen' || v.type === 'rien') return true;
+  const g = typeDe(v, contexte).genre;
+  return g === 'nombre' || g === 'texte' || g === 'booleen';
+}
+
 /** Une condition TypeScript. */
 export function condition(test: Test, contexte: Contexte, renommesDroite?: Map<string, string>): string {
   if (estCombine(test)) return combiner(test, (t) => condition(t, contexte, renommesDroite));
@@ -440,6 +447,14 @@ export function condition(test: Test, contexte: Contexte, renommesDroite?: Map<s
       return methodeSure(gauche, `startsWith(${x(test.droite!)})`);
     case 'finitPar':
       return methodeSure(gauche, `endsWith(${x(test.droite!)})`);
+    case 'egal':
+    case 'different': {
+      const droite = x(test.droite!);
+      if (estPrimitifEgal(test.gauche, contexte) || estPrimitifEgal(test.droite!, contexte)) {
+        return `${gauche} ${OPERATEURS[test.operateur]} ${droite}`;
+      }
+      return test.operateur === 'egal' ? `egauxHumalis(${gauche}, ${droite})` : `!egauxHumalis(${gauche}, ${droite})`;
+    }
     default:
       return `${gauche} ${OPERATEURS[test.operateur]} ${x(test.droite!)}`;
   }

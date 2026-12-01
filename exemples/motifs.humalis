@@ -1,0 +1,47 @@
+# Les motifs : vérifier qu'un texte correspond, trouver toutes les occurrences,
+# et remplacer avec reprise des groupes ($1, $2).
+
+programme :
+    variable code = "42850"
+    variable ok_chiffres = code correspond au motif "^[0-9]+$"
+    variable ok_lettres = code correspond au motif "^[a-z]+$"
+    afficher ok_chiffres
+    afficher ok_lettres
+
+    variable phrase = "Commande 104 puis 27 et 9001"
+    variable nombres = trouver le motif "\d+" dans phrase
+    afficher nombres
+
+    variable mots = trouver le motif "[A-Za-z]+" dans "un, deux; trois!"
+    afficher mots
+
+    variable sans_chiffres = remplacer le motif "\d+" par "#" dans phrase
+    afficher sans_chiffres
+
+    variable date_iso = "2026-12-01"
+    variable date_fr = remplacer le motif "^(\d+)-(\d+)-(\d+)$" par "$3/$2/$1" dans date_iso
+    afficher date_fr
+
+    variable nettoye = remplacer le motif "\s+" par " " dans "  trop   d'espaces   ici  "
+    afficher sans espaces de nettoye
+
+    variable rien_trouve = trouver le motif "[0-9]+" dans "aucun chiffre"
+    afficher rien_trouve
+
+    variable ok_ete = "été" correspond au motif "^...$"
+    afficher ok_ete
+
+    variable sans_accents = remplacer le motif "[éè]" par "e" dans "fièvre élevée"
+    afficher sans_accents
+
+    variable suites_e = trouver le motif "é+" dans "éé café é"
+    afficher suites_e
+
+    variable mots_fr = trouver le motif "[A-Za-zà-ÿ]+" dans "été, fièvre, Noël!"
+    afficher mots_fr
+
+    variable hors_e = remplacer le motif "[^é]" par "." dans "été"
+    afficher hors_e
+
+    variable groupe_fr = remplacer le motif "(é+)-(\d+)" par "$2/$1" dans "éé-42"
+    afficher groupe_fr

@@ -159,6 +159,7 @@ export class ExpressionsCs {
         const f = this.expr(v.fonction);
         if (v.operation === 'cumuler') return `V.Cumuler(${this.lue(v.liste)}, ${f}, ${this.expr(v.depart!)})`;
         if (v.operation === 'trier') return `V.TrierAvec(${this.lue(v.liste)}, ${f}${v.decroissant ? ', true' : ''})`;
+        if (v.parallele) return `V.${v.operation === 'transformer' ? 'TransformerEnParallele' : 'FiltrerEnParallele'}(${this.lue(v.liste)}, ${f})`;
         return `V.${v.operation === 'transformer' ? 'Transformer' : 'Filtrer'}(${this.lue(v.liste)}, ${f})`;
       }
       case 'agregat':

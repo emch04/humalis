@@ -1,4 +1,5 @@
 import { verifierFuseaux } from './fuseaux.js';
+import { verifierFonctionParallele } from './parallele.js';
 import { analyserPublication } from './site.js';
 import { nomsLances } from '../parser/fonctionsActions.js';
 import { analyserFormes } from './formes.js';
@@ -1159,8 +1160,8 @@ class AnalysePage {
   private instruction(instruction: Instruction, contexte: Contexte, place: Place): void {
     // Une fonction calcule : elle n'affiche rien, n'envoie rien, ne change pas de page.
     const interdite = this.fonctionOuverte ? actionInterditeDansUneFonction(instruction) : undefined;
-    // Une tâche d'un programme (« lancer tache f(x) ») écrit dans le terminal, comme le programme.
-    const tacheQuiAffiche = interdite?.startsWith('afficher') && !this.resultat.avecPages && this.resultat.fonctionsLancees.has(this.fonctionOuverte!.info.definition.nom);
+    // Une tâche ou une suite d'un programme (« lancer tache f(x) », « rend suite de … ») écrit dans le terminal, comme le programme.
+    const tacheQuiAffiche = interdite?.startsWith('afficher') && !this.resultat.avecPages && (this.resultat.fonctionsLancees.has(this.fonctionOuverte!.info.definition.nom) || this.fonctionOuverte!.info.retourDeclare?.genre === 'suite');
     if (interdite && !tacheQuiAffiche) {
       this.erreur(`une fonction calcule une valeur : « ${interdite} » s'écrit dans un événement, pas dans une fonction.`, instruction.ligne);
       return;
@@ -3313,6 +3314,9 @@ class AnalysePage {
       this.erreur(`${mot} donne à la fonction ${quoi} ${exemple} ; celle-ci en reçoit ${fonction.parametres.length}.`, expression.ligne);
     }
     const rendu = fonction?.retour ?? INCONNU;
+    if (expression.parallele) {
+      verifierFonctionParallele(expression, this.fonctions, new Set(this.partages.map((p) => p.nom)), this.erreur.bind(this));
+    }
     switch (expression.operation) {
       case 'transformer':
         return listeDe(rendu);

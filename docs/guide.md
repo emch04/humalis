@@ -2441,8 +2441,39 @@ programme :
 ```
 
 Une fonction qui rend une suite ne `rend` pas de valeur : elle produit chacune, et s'arrête à sa dernière
-ligne. Les suites marchent dans un programme et sur le web ; la cible C et les applications natives
-suivent.
+ligne. Les suites marchent partout : dans un programme (Node et C), sur le web, sur iPhone/Mac (Swift),
+sur Android (Kotlin) et sur Windows (C#). `lignes du fichier` s'utilise dans un programme (Node ou C).
+
+### Le calcul sur plusieurs cœurs : « en parallele »
+
+En ajoutant `en parallele` à la fin de `transformer … avec f` ou de `filtrer … avec f`, le travail est
+réparti sur tous les cœurs disponibles. Le résultat est exactement le même, et dans le même ordre, qu'en
+séquentiel.
+
+```humalis
+fonction est_premier avec n (nombre) rend booleen :
+    si n est inferieur a 2 :
+        rendre faux
+    variable d = 2
+    tant que d * d est inferieur ou egal a n :
+        si reste de n par d est egal a 0 :
+            rendre faux
+        changer d par d + 1
+    rendre vrai
+
+programme :
+    variable nombres = [2, 3, 4, 5, 6, 7, 8, 9, 10, 11]
+    variable carres = transformer nombres avec (n donne n * n) en parallele
+    variable grands = filtrer nombres avec est_premier en parallele
+    afficher carres
+    afficher grands
+```
+
+Chaque morceau devant rester indépendant, le compilateur refuse toute fonction qui change une variable
+partagée, qui affiche, qui envoie ou qui attend. Sur le web (dans le navigateur), le calcul s'exécute en
+séquentiel avec un avertissement du compilateur ; dans un programme Node (`worker_threads`), en C (`pthread`),
+sur iPhone/Mac (`DispatchQueue.concurrentPerform`), sur Android (`parallelStream`) et sur Windows
+(`Parallel.For`), il se répartit sur les cœurs.
 
 ### Les ensembles
 
@@ -6049,11 +6080,12 @@ sans `rend`, la fonction ne rend rien. La bibliothèque est liée avec `-l` suiv
 ici). Ces fonctions n'existent que dans la cible C : les autres cibles refusent le programme, avec
 la ligne.
 
-La cible C traduit le calcul, les textes, les listes, les fiches et les types à plusieurs formes,
-les dictionnaires et les ensembles, les matrices, les fonctions passées comme valeurs, `essayer` et
-`refuser`, les dates, les fichiers, `noter`, `attendre`, `quitter`, les tâches et les canaux. Les
-requêtes, `en meme temps :`, `lancer la commande`, les motifs et le CSV ne s'y écrivent pas encore :
-le compilateur le dit, avec la ligne, et n'écrit rien.
+La cible C traduit le calcul, les textes, les motifs (expressions régulières POSIX), les listes, les fiches
+et les types à plusieurs formes, les dictionnaires et les ensembles, les matrices, les suites paresseuses
+(`produire`, `lignes du fichier`), le calcul `en parallele` (`pthread`), les fonctions passées comme valeurs,
+`essayer` et `refuser`, les dates, les fichiers, `noter`, `attendre`, `quitter`, les tâches et les canaux.
+Les requêtes, `en meme temps :`, `lancer la commande` et le CSV ne s'y écrivent pas encore : le compilateur
+le dit, avec la ligne, et n'écrit rien.
 
 Dans le programme C, chaque tâche a son fil d'exécution, mais une seule tourne à la fois : elle
 passe la main quand elle attend (un canal, une autre tâche, une durée), dans le même ordre que

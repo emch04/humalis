@@ -982,6 +982,215 @@ enum LuCanalHumalis {
     for attente in attentes { attente.suite.resume(returning: .fini) }
 }
 
+// ─── Les suites paresseuses (« rend suite de … », « produire n ») ───
+
+/// Erreur interne qui arrête le fil producteur d'une suite quand la boucle fait « arreter » ou finit tôt.
+private struct ArretSuiteHumalis: Error {}
+
+private struct BoiteCorpsSuiteHumalis<Element>: @unchecked Sendable {
+    let executer: ((Element) throws -> Void) throws -> Void
+}
+
+/// Une suite produite à la demande (« rend suite de … », « produire n »).
+/// Swift n'ayant pas de « yield », un fil producteur dédié attend chaque demande grâce à deux sémaphores.
+/// Quand la suite a des effets visibles, lotMax vaut 1 (pas-à-pas strict : rien n'est exécuté en avance).
+/// Quand la suite est sans effet visible, le producteur remplit des lots progressifs (1 -> 8 -> 64 -> lotMax)
+/// avant de rendre la main, divisant les changements de fil par plusieurs centaines tout en gardant
+/// l'arrêt immédiat sur « arreter » (fin de l'itérateur, deinit).
+struct SuiteHumalis<Element>: Sequence, @unchecked Sendable {
+    private let corps: BoiteCorpsSuiteHumalis<Element>
+    private let lotMax: Int
+
+    init(lotMax: Int = 1, _ corps: @escaping ((Element) throws -> Void) throws -> Void) {
+        self.lotMax = Swift.max(1, lotMax)
+        self.corps = BoiteCorpsSuiteHumalis(executer: corps)
+    }
+
+    func makeIterator() -> IterateurSuiteHumalis<Element> {
+        IterateurSuiteHumalis(corps, lotMax: lotMax)
+    }
+}
+
+final class IterateurSuiteHumalis<Element>: IteratorProtocol, @unchecked Sendable {
+    private final class Boite: @unchecked Sendable {
+        let demande = DispatchSemaphore(value: 0)
+        let pret = DispatchSemaphore(value: 0)
+        let fini = DispatchSemaphore(value: 0)
+        var lot: [Element] = []
+        var lotCible = 1
+        var termine = false
+        var arrete = false
+    }
+
+    private let boite = Boite()
+    private var demarre = false
+    private let corps: BoiteCorpsSuiteHumalis<Element>
+    private let lotMax: Int
+    private var tampon: [Element] = []
+    private var index = 0
+
+    fileprivate init(_ corps: BoiteCorpsSuiteHumalis<Element>, lotMax: Int) {
+        self.corps = corps
+        self.lotMax = lotMax
+    }
+
+    func next() -> Element? {
+        if index < tampon.count {
+            let v = tampon[index]
+            index += 1
+            return v
+        }
+        if boite.termine || boite.arrete { return nil }
+        if !demarre {
+            demarre = true
+            boite.lotCible = 1
+            boite.lot.reserveCapacity(lotMax)
+            tampon.reserveCapacity(lotMax)
+            let boite = self.boite
+            let corps = self.corps
+            let fil = Thread {
+                boite.demande.wait()
+                if !boite.arrete {
+                    do {
+                        try corps.executer { valeur in
+                            boite.lot.append(valeur)
+                            if boite.lot.count >= boite.lotCible {
+                                boite.pret.signal()
+                                boite.demande.wait()
+                                if boite.arrete { throw ArretSuiteHumalis() }
+                            }
+                        }
+                    } catch is ArretSuiteHumalis {
+                        // Arrêt demandé par le consommateur (« arreter » ou sortie de boucle).
+                    } catch {
+                        // Toute autre erreur interrompt la suite proprement après les valeurs déjà produites.
+                    }
+                }
+                boite.termine = true
+                boite.pret.signal()
+                boite.fini.signal()
+            }
+            fil.stackSize = 8 * 1024 * 1024
+            fil.start()
+        } else if boite.lotCible < lotMax {
+            boite.lotCible = Swift.min(boite.lotCible * 8, lotMax)
+        }
+        boite.lot.removeAll(keepingCapacity: true)
+        boite.demande.signal()
+        boite.pret.wait()
+        swap(&tampon, &boite.lot)
+        index = 0
+        if index < tampon.count {
+            let v = tampon[index]
+            index += 1
+            return v
+        }
+        return nil
+    }
+
+    deinit {
+        guard demarre else { return }
+        if !boite.termine {
+            boite.arrete = true
+            boite.demande.signal()
+        }
+        boite.fini.wait()
+    }
+}
+
+// ─── Fin des suites paresseuses ───
+
+// ─── Le calcul en parallèle (« transformer … en parallele », « filtrer … en parallele ») ───
+
+private final class BoiteTravailParalleleHumalis<T, R>: @unchecked Sendable {
+    let elements: [T]
+    let corps: (T) throws -> R
+    var tranches: [[R]]
+    let verrou = NSLock()
+    var premiereErreur: (rang: Int, erreur: Error)?
+
+    init(elements: [T], tranches: Int, corps: @escaping (T) throws -> R) {
+        self.elements = elements
+        self.corps = corps
+        self.tranches = Array(repeating: [], count: tranches)
+    }
+
+    func noterErreur(rang: Int, erreur: Error) {
+        verrou.lock()
+        defer { verrou.unlock() }
+        if let existante = premiereErreur, existante.rang <= rang { return }
+        premiereErreur = (rang, erreur)
+    }
+}
+
+/// « transformer liste avec f en parallele » : répartit la liste sur les cœurs disponibles via DispatchQueue.concurrentPerform
+/// tout en garantissant exactement le même ordre qu'en séquentiel.
+func transformerEnParalleleHumalis<T, R>(_ liste: [T], _ corps: @escaping (T) throws -> R) throws -> [R] {
+    let n = liste.count
+    let coeurs = max(1, ProcessInfo.processInfo.activeProcessorCount)
+    if n < 64 || coeurs <= 1 {
+        return try liste.map(corps)
+    }
+    let morceaux = min(coeurs, max(2, n / 32))
+    let taille = (n + morceaux - 1) / morceaux
+    let boite = BoiteTravailParalleleHumalis(elements: liste, tranches: morceaux, corps: corps)
+    DispatchQueue.concurrentPerform(iterations: morceaux) { k in
+        let debut = k * taille
+        let fin = min(n, debut + taille)
+        if debut >= fin { return }
+        var local: [R] = []
+        local.reserveCapacity(fin - debut)
+        do {
+            for i in debut..<fin {
+                local.append(try boite.corps(boite.elements[i]))
+            }
+            boite.tranches[k] = local
+        } catch {
+            boite.noterErreur(rang: k, erreur: error)
+        }
+    }
+    if let echec = boite.premiereErreur { throw echec.erreur }
+    var sortie: [R] = []
+    sortie.reserveCapacity(n)
+    for tranche in boite.tranches { sortie.append(contentsOf: tranche) }
+    return sortie
+}
+
+/// « filtrer liste avec f en parallele » : évalue la condition en parallèle sur les cœurs disponibles,
+/// puis rassemble les éléments retenus dans leur ordre d'origine.
+func filtrerEnParalleleHumalis<T>(_ liste: [T], _ corps: @escaping (T) throws -> Bool) throws -> [T] {
+    let n = liste.count
+    let coeurs = max(1, ProcessInfo.processInfo.activeProcessorCount)
+    if n < 64 || coeurs <= 1 {
+        return try liste.filter(corps)
+    }
+    let morceaux = min(coeurs, max(2, n / 32))
+    let taille = (n + morceaux - 1) / morceaux
+    let boite = BoiteTravailParalleleHumalis<T, T>(elements: liste, tranches: morceaux, corps: { $0 })
+    let verif = BoiteTravailParalleleHumalis<T, Bool>(elements: liste, tranches: morceaux, corps: corps)
+    DispatchQueue.concurrentPerform(iterations: morceaux) { k in
+        let debut = k * taille
+        let fin = min(n, debut + taille)
+        if debut >= fin { return }
+        var local: [T] = []
+        do {
+            for i in debut..<fin {
+                let item = boite.elements[i]
+                if try verif.corps(item) { local.append(item) }
+            }
+            boite.tranches[k] = local
+        } catch {
+            boite.noterErreur(rang: k, erreur: error)
+        }
+    }
+    if let echec = boite.premiereErreur { throw echec.erreur }
+    var sortie: [T] = []
+    for tranche in boite.tranches { sortie.append(contentsOf: tranche) }
+    return sortie
+}
+
+// ─── Fin du calcul en parallèle ───
+
 /** Un échec : un refus (« refuser », le serveur), le réseau, ou une fenêtre fermée par la personne. */
 enum ErreurHumalis: LocalizedError {
     case refus(String)

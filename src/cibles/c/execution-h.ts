@@ -45,7 +45,7 @@ export const HUMALIS_H = String.raw`/*
 #define H_PEUT_SERVIR
 #endif
 
-typedef enum { H_RIEN, H_BOOLEEN, H_NOMBRE, H_ENTIER, H_TEXTE, H_LISTE, H_DICO, H_FONCTION, H_CANAL, H_TACHE } HGenre;
+typedef enum { H_RIEN, H_BOOLEEN, H_NOMBRE, H_ENTIER, H_TEXTE, H_LISTE, H_DICO, H_FONCTION, H_CANAL, H_TACHE, H_SUITE } HGenre;
 
 /** L'en-tête commun des objets du tas : le nombre de références (UINT32_MAX : un texte écrit dans le programme). */
 typedef struct { uint32_t references; uint32_t genre; } HObjet;
@@ -196,6 +196,9 @@ HValeur h_longueur(HValeur v);
 HValeur h_initiales(HValeur v);
 HValeur h_avec_majuscule(HValeur v);
 HValeur h_remplacer(HValeur cherche, HValeur par, HValeur dans);
+bool h_correspond_motif(HValeur texte, HValeur motif);
+HValeur h_trouver_motif(HValeur motif, HValeur texte);
+HValeur h_remplacer_motif(HValeur motif, HValeur par, HValeur texte);
 HValeur h_decouper(HValeur texte, HValeur separateur);
 HValeur h_joindre(HValeur liste, HValeur separateur);
 HValeur h_caracteres(HValeur texte, HValeur debut, HValeur fin, bool seul);
@@ -261,6 +264,8 @@ HValeur h_ecart_type(HValeur liste);
 HValeur h_appeler(const char *nom, HValeur fonction, int nombre, const HValeur *valeurs);
 HValeur h_transformer(HValeur liste, HValeur fonction);
 HValeur h_filtrer(HValeur liste, HValeur fonction);
+HValeur h_transformer_parallele(HValeur liste, HValeur fonction);
+HValeur h_filtrer_parallele(HValeur liste, HValeur fonction);
 HValeur h_trier_avec(HValeur liste, HValeur fonction, bool decroissant);
 HValeur h_cumuler(HValeur liste, HValeur fonction, HValeur depart);
 
@@ -342,6 +347,14 @@ HValeur h_recevoir(HValeur canal);
 void h_fermer_canal(HValeur canal);
 /** « pour chaque v dans m » : la valeur suivante (vrai), ou faux quand le canal est fermé et vide. */
 bool h_canal_suivant(HValeur source, size_t *position, HValeur *variable);
+
+/* ─── Les suites paresseuses (« rend suite de … », « produire », « lignes du fichier ») ── */
+
+HValeur h_suite_creer(HCorpsTache corps, size_t nombre, const HValeur *valeurs, size_t lot_max);
+void h_produire(HValeur valeur);
+HValeur h_lignes_du_fichier(HValeur chemin);
+bool h_suite_suivant(HValeur source, HValeur *variable);
+void h_suite_fermer(HValeur source);
 
 /* ─── Les matrices (une liste de lignes de nombres) ───────────────────── */
 

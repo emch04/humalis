@@ -1223,7 +1223,7 @@ export type Valeur =
    * « transformer l avec f », « filtrer l avec f », « trier l avec f [decroissant] », « cumuler l avec f depuis v ».
    * `element` : le type des éléments de la liste ; `rendu` : ce que rend la fonction.
    */
-  | { type: 'listeAvecFonction'; operation: 'transformer' | 'filtrer' | 'trier' | 'cumuler'; liste: Valeur; fonction: Valeur; depart?: Valeur; decroissant?: boolean; element: TypeValeur; rendu: TypeValeur }
+  | { type: 'listeAvecFonction'; operation: 'transformer' | 'filtrer' | 'trier' | 'cumuler'; liste: Valeur; fonction: Valeur; depart?: Valeur; decroissant?: boolean; parallele?: true; ligne?: number; element: TypeValeur; rendu: TypeValeur }
   /** « moyenne de notes », « somme de … », « minimum de … », « maximum de … ». */
   | { type: 'agregat'; operation: 'moyenne' | 'somme' | 'minimum' | 'maximum'; liste: Valeur }
   /** « arrondi de x [a n chiffres] ». */

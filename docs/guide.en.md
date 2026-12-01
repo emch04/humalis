@@ -2469,7 +2469,37 @@ programme :
 ```
 
 A function that returns a sequence does not `rendre` a value: it produces each one, and stops at its last
-line. Sequences work in a program and on the web; the C target and native apps follow.
+line. Sequences work everywhere: in a program (Node and C), on the web, on iPhone/Mac (Swift), on Android
+(Kotlin) and on Windows (C#). `lignes du fichier` is available in a program (Node or C).
+
+### Parallel computation across cores: « en parallele »
+
+Adding `en parallele` at the end of `transformer … avec f` or `filtrer … avec f` spreads the work across
+all available CPU cores. The result is the exact same list, in the exact same order, as sequential execution.
+
+```humalis
+fonction est_premier avec n (nombre) rend booleen :
+    si n est inferieur a 2 :
+        rendre faux
+    variable d = 2
+    tant que d * d est inferieur ou egal a n :
+        si reste de n par d est egal a 0 :
+            rendre faux
+        changer d par d + 1
+    rendre vrai
+
+programme :
+    variable nombres = [2, 3, 4, 5, 6, 7, 8, 9, 10, 11]
+    variable carres = transformer nombres avec (n donne n * n) en parallele
+    variable grands = filtrer nombres avec est_premier en parallele
+    afficher carres
+    afficher grands
+```
+
+Because each chunk must stay independent, the compiler rejects any function that mutates a shared variable,
+prints, sends, or waits. On the web (browser), the computation runs sequentially with a compiler warning; in
+a Node program (`worker_threads`), C (`pthread`), iPhone/Mac (`DispatchQueue.concurrentPerform`), Android
+(`parallelStream`), and Windows (`Parallel.For`), it runs across cores.
 
 ### Sets
 
@@ -6064,11 +6094,12 @@ without `rend`, the function returns nothing. The library is linked with `-l` fo
 (`-lm` here). These functions only exist in the C target: the other targets refuse the program,
 with the line.
 
-The C target translates calculations, texts, lists, records and types with several forms,
-dictionaries and sets, matrices, functions passed as values, `essayer` and `refuser`, dates, files,
-`noter`, `attendre`, `quitter`, tasks and channels. Requests, `en meme temps :`,
-`lancer la commande`, patterns and CSV are not written there yet: the compiler says so, with the
-line, and writes nothing.
+The C target translates calculations, texts, patterns (POSIX regular expressions), lists, records and types
+with several forms, dictionaries and sets, matrices, lazy sequences (`produire`, `lignes du fichier`),
+parallel computation (`en parallele` via `pthread`), functions passed as values, `essayer` and `refuser`,
+dates, files, `noter`, `attendre`, `quitter`, tasks and channels. Requests, `en meme temps :`,
+`lancer la commande` and CSV are not written there yet: the compiler says so, with the line, and writes
+nothing.
 
 In the C program, each task has its own thread, but only one runs at a time: it hands over when it
 waits (a channel, another task, a duration), in the same order as `--cible programme`. WebAssembly

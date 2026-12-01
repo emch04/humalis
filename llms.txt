@@ -1565,6 +1565,8 @@ serveur "boutique" :
 - HUM-1073 « produire » hors d'une fonction qui rend une suite : « produire » s’écrit dans une fonction qui « rend suite de … »
 - HUM-1074 Une valeur produite du mauvais type : produit un texte
 - HUM-1075 « rendre » dans une fonction qui rend une suite : une fonction qui rend une suite
+- HUM-1076 Une fonction non indépendante dans « en parallele » : chaque morceau doit rester indépendant
+- HUM-1077 Une fonction venue d'une variable dans « en parallele » : demande une fonction nommée ou écrite sur place
 - HUM-1048 Un fuseau inconnu : » est inconnu. Peut-être
 - HUM-1049 Un fuseau manquant : avec le fuseau après « a »
 - HUM-1050 Une date et une heure mal formées : attend une date au format AAAA-MM-JJ HH:MM

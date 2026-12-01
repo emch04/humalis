@@ -15,6 +15,7 @@ import type { TypeValeur } from '../../ri/types.js';
 import type { Diagnostic } from '../../analyse/erreurs.js';
 import { simplifier } from '../../analyse/elements.js';
 import { actionsQuiLevent, finitToujours, sousActions } from '../../ri/actions.js';
+import { suiteSansEffetVisible } from '../../ri/suites.js';
 import { cheminPropre, nomDeLaCopie, type InfoMedia } from '../../ri/medias.js';
 import type { Action, Application, Ecran, Etat, NoeudVue, SourceRI, ThemeRI } from '../../ri/types.js';
 import { contenuBinaire } from '../binaire.js';
@@ -232,8 +233,52 @@ function partageSwift(partages: Etat[], types: Types, cle: string, v: Valeurs, g
   return e.texte();
 }
 
+/** Les fonctions appelées dans une suite ou un calcul « en parallele » (et leurs dépendances) : elles tournent hors @MainActor. */
+function fonctionsHorsMainActor(application: Application): Set<string> {
+  const hors = new Set<string>();
+  const visiter = (noeud: unknown, dansParallele: boolean): void => {
+    if (!noeud || typeof noeud !== 'object') return;
+    if (Array.isArray(noeud)) {
+      for (const item of noeud) visiter(item, dansParallele);
+      return;
+    }
+    const obj = noeud as Record<string, unknown>;
+    if (obj.type === 'listeAvecFonction' && obj.parallele === true) {
+      visiter(obj.fonction, true);
+      visiter(obj.liste, dansParallele);
+      return;
+    }
+    if (dansParallele && (obj.type === 'fonctionNommee' || obj.type === 'appel') && typeof obj.nom === 'string') {
+      hors.add(obj.nom);
+    }
+    for (const v of Object.values(obj)) {
+      if (v && typeof v === 'object') visiter(v, dansParallele);
+    }
+  };
+  for (const f of application.fonctions) {
+    if (f.suite) {
+      hors.add(f.nom);
+      visiter(f.corps, true);
+    }
+  }
+  visiter([application.ecrans, application.partages, application.fonctions, application.programme], false);
+  // Fermeture transitive : toute fonction appelée par une fonction hors @MainActor doit aussi l'être.
+  let change = true;
+  while (change) {
+    change = false;
+    for (const f of application.fonctions) {
+      if (!hors.has(f.nom)) continue;
+      const avant = hors.size;
+      visiter(f.corps, true);
+      if (hors.size > avant) change = true;
+    }
+  }
+  return hors;
+}
+
 function fonctionsSwift(application: Application, app: ContexteApple, portee: Portee): string {
   const e = new Ecrivain();
+  const horsMainActor = fonctionsHorsMainActor(application);
   e.ligne('// Produit par Humalis : les fonctions écrites en haut du fichier.');
   e.ligne('import SwiftUI');
   for (const f of application.fonctions) {
@@ -253,9 +298,10 @@ function fonctionsSwift(application: Application, app: ContexteApple, portee: Po
       retourSouple: info.retour.genre === 'inconnu',
       nomFonction: f.nom,
       ...(info.opt ? {} : { retour: info.retour }),
+      ...(f.suite && info.retour.genre === 'suite' ? { retourSuite: info.retour.de } : {}),
     };
     // Une fonction qui lève une erreur la transmet : ses appels qui échouent s'y écrivent « try ».
-    hote.valeurs.peutLever = info.leve === true;
+    hote.valeurs.peutLever = info.leve === true || f.suite === true;
     // Une fonction qui attend (niveau 5) : la tâche en cours est son dernier paramètre.
     hote.valeurs.tache = f.attend ? 'tacheHumalis' : undefined;
     ligne = f.ligne;
@@ -263,16 +309,31 @@ function fonctionsSwift(application: Application, app: ContexteApple, portee: Po
     // « (nombre entier) » : vérifié à l'entrée (une erreur levée dans une fonction qui lève, sinon l'arrêt).
     corps.indenter(() => {
       // Un paramètre « nombre entier » est un Int : celui qui appelle l'a déjà vérifié en le convertissant.
-      for (const p of f.parametres) if (p.type.genre === 'nombre' && p.type.bornes) corps.ligne(`${info.leve ? 'try bornesHumalisEssai' : 'bornesHumalis'}(${p.type.entier ? `Double(${nomSwift(p.nom)})` : nomSwift(p.nom)}, ${p.type.bornes.min}, ${p.type.bornes.max}, ${chaineSwift(`la fonction « ${f.nom} » attend pour « ${p.nom} »`)})`);
+      for (const p of f.parametres) if (p.type.genre === 'nombre' && p.type.bornes) corps.ligne(`${info.leve || f.suite ? 'try bornesHumalisEssai' : 'bornesHumalis'}(${p.type.entier ? `Double(${nomSwift(p.nom)})` : nomSwift(p.nom)}, ${p.type.bornes.min}, ${p.type.bornes.max}, ${chaineSwift(`la fonction « ${f.nom} » attend pour « ${p.nom} »`)})`);
     });
     corps.indenter(() => new EcrivainActions(hote, new Map()).ecrire(corps, f.corps, { fonction: true }));
     const texte = corps.texte();
-    const retour = /\breturn\b/.test(texte) ? ` -> ${app.types.swift(info.retour, info.opt)}` : '';
     const parametres = [...f.parametres.map((p) => `${nomSwift(p.nom)}: ${app.types.swift(p.type, p.ouRien === true)}`), ...(f.attend ? ['_ tacheHumalis: TacheHumalis? = nil'] : [])].join(', ');
-    e.ligne();
-    e.ligne(`@MainActor func ${nomSwift(f.nom)}(${parametres})${f.attend || /\bawait\b/.test(texte) ? ' async' : ''}${info.leve ? ' throws' : ''}${retour} {`);
-    // Un paramètre que la fonction change devient une copie locale (une liste Swift se recopie seulement si elle change).
     const changes = modifies(f.corps);
+    if (f.suite) {
+      // Une suite paresseuse tourne sur son fil producteur (hors @MainActor pour ne pas bloquer l'interface).
+      // Sans effet visible : lots progressifs jusqu'à 512 valeurs ; avec effet visible : pas-à-pas strict (1).
+      const typeRetour = app.types.swift(info.retour, false);
+      const lotMax = suiteSansEffetVisible(f, application) ? 512 : 1;
+      e.ligne();
+      e.ligne(`func ${nomSwift(f.nom)}(${parametres}) -> ${typeRetour} {`);
+      e.ligne(`  SuiteHumalis(lotMax: ${lotMax}) { produireHumalis in`);
+      for (const p of f.parametres) if (changes.has(p.nom)) e.ligne(`    var ${nomSwift(p.nom)} = ${nomSwift(p.nom)}`);
+      for (const l of texte.trimEnd().split('\n')) if (l.length > 0) e.ligne(`  ${l}`);
+      e.ligne('  }');
+      e.ligne('}');
+      continue;
+    }
+    const retour = /\breturn\b/.test(texte) ? ` -> ${app.types.swift(info.retour, info.opt)}` : '';
+    const acteur = horsMainActor.has(f.nom) && !f.attend && !/\bawait\b/.test(texte) ? '' : '@MainActor ';
+    e.ligne();
+    e.ligne(`${acteur}func ${nomSwift(f.nom)}(${parametres})${f.attend || /\bawait\b/.test(texte) ? ' async' : ''}${info.leve ? ' throws' : ''}${retour} {`);
+    // Un paramètre que la fonction change devient une copie locale (une liste Swift se recopie seulement si elle change).
     for (const p of f.parametres) if (changes.has(p.nom)) e.ligne(`  var ${nomSwift(p.nom)} = ${nomSwift(p.nom)}`);
     for (const l of texte.trimEnd().split('\n')) e.ligne(l);
     // La dernière instruction, sans son repère de ligne Humalis (« /*…55*/return x ») : déjà un « return », rien à ajouter.
@@ -1086,7 +1147,8 @@ export function genererProjetApple(application: Application, options: OptionsApp
     change = false;
     for (const f of application.fonctions) {
       // Une fonction qui attend (un canal, une tâche) peut lever : un canal fermé, une tâche arrêtée.
-      if (!levent.has(f.nom) && (f.attend || actionsQuiLevent(f.corps, (nom) => levent.has(nom)))) {
+      // Une fonction suite ne lève pas à l'appel : son corps tourne dans la fermeture SuiteHumalis.
+      if (!f.suite && !levent.has(f.nom) && (f.attend || actionsQuiLevent(f.corps, (nom) => levent.has(nom)))) {
         levent.add(f.nom);
         change = true;
       }

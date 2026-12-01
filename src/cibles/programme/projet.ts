@@ -18,6 +18,7 @@ import type { Ecrivain } from '../web/ecrivain.js';
 import { APERCU_NOTE_JS, lieuNote } from '../commun/noter.js';
 import { chaine } from '../web/noms.js';
 import { avecReseau, ecrireActionReseau, IMPORTS_RESEAU, RESEAU_JS } from './reseau.js';
+import { IMPORTS_PARALLELE, PARALLELE_JS, blocParalleleProgramme } from './parallele.js';
 
 /** Les actions qu'un programme sait faire aujourd'hui ; les autres (pages, serveur, appareil) sont refusées avec leur ligne. */
 const PERMISES = new Set<Action['type']>(['produire', 'lancementTache', 'finDeTache', 'canal', 'locale', 'affectation', 'ajout', 'retrait', 'si', 'selon', 'repetition', 'tantQue', 'repeter', 'arreter', 'passer', 'message', 'fichier', 'quitter', 'essayer', 'rendre', 'refus', 'attente', 'enMemeTemps', 'systeme', 'requete', 'note', 'reseau']);
@@ -357,6 +358,8 @@ export function genererProgramme(application: Application, options: { nom: strin
   const vide: ComposantHumalis = { nom: 'programme', etat: [], calculs: [], vue: [], gestionnaires: [], parametres: [], ligne: 0 };
   const site: ContexteSite = { partages: [], cle: `humalis:${options.nom}`, fichiers: new Map(), composants: new Map() };
   const generateur = new GenerateurProgramme(vide, site, '', []);
+  const paralleles: { cle: string; fabrique: string }[] = [];
+  generateur.contexteDesEssais().paralleles = paralleles;
   const fonctions = fonctionsDuProgramme(application, generateur);
   const principal: FonctionRI = { nom: PRINCIPAL, parametres: [], retour: { genre: 'inconnu' }, corps: programme.corps, ligne: programme.ligne };
   const { declarees, lues } = lectures(programme.corps);
@@ -369,23 +372,8 @@ export function genererProgramme(application: Application, options: { nom: strin
   // Les déclarations du programme vont juste après son en-tête (« function programmeHumalis() { »).
   // Le programme attend ses requêtes et ses « attendre » : une fonction « async », attendue en bas du fichier.
   const corps = generateur.fonctionGlobale(principal).replace(new RegExp(`function (${nomJs(PRINCIPAL)}\\(\\) \\{\\n)`), `async function $1${enTete}\n`);
-  const code = `#!/usr/bin/env node
-// Produit par Humalis depuis ${options.source} : un programme en ligne de commande.
-// Lancez-le avec : node programme.mjs (puis ses arguments). Il ne dépend que de Node.
-import { readFileSync, writeFileSync, appendFileSync, readdirSync, existsSync, mkdirSync, unlinkSync, openSync, readSync, closeSync } from 'node:fs';
-import { spawnSync } from 'node:child_process';
-${reseau ? IMPORTS_RESEAU : ''}
-${sansRetrait(FORMAT_JS)}${sansRetrait(TAILLE_JS)}${sansRetrait(DATES_JS)}${sansRetrait(FORMES_TEXTE_JS)}
-${sansRetrait(LISTES_JS)}${sansRetrait(GENERALISTE_JS)}${PROGRAMME_JS}${reseau ? RESEAU_JS : ''}
-// ─── Les fonctions du fichier ────────────────────────────────────────────
-
-${fonctions}
-
-// ─── Le programme ────────────────────────────────────────────────────────
-
-${corps}
-
-// Le programme attend encore quand plus rien ne peut arriver (un canal vide que personne ne remplit) : il le dit.
+  const avecParallele = paralleles.length > 0;
+  const lancementPrincipal = `// Le programme attend encore quand plus rien ne peut arriver (un canal vide que personne ne remplit) : il le dit.
 let programmeFiniHumalis = false;
 process.on('exit', () => {
   if (programmeFiniHumalis) return;
@@ -403,7 +391,24 @@ ${nomJs(PRINCIPAL)}().then(() => {
     console.error(\`Erreur\${ligne ? \`, ligne \${ligne}\` : ''} : \${raisonHumalis(erreur)}\`);
     process.exitCode = 1;
   }
-});
+});`;
+  const code = `#!/usr/bin/env node
+// Produit par Humalis depuis ${options.source} : un programme en ligne de commande.
+// Lancez-le avec : node programme.mjs (puis ses arguments). Il ne dépend que de Node.
+import { readFileSync, writeFileSync, appendFileSync, readdirSync, existsSync, mkdirSync, unlinkSync, openSync, readSync, closeSync } from 'node:fs';
+import { spawnSync } from 'node:child_process';
+${avecParallele ? IMPORTS_PARALLELE : ''}${reseau ? IMPORTS_RESEAU : ''}
+${sansRetrait(FORMAT_JS)}${sansRetrait(TAILLE_JS)}${sansRetrait(DATES_JS)}${sansRetrait(FORMES_TEXTE_JS)}
+${sansRetrait(LISTES_JS)}${sansRetrait(GENERALISTE_JS)}${PROGRAMME_JS}${avecParallele ? PARALLELE_JS : ''}${reseau ? RESEAU_JS : ''}
+// ─── Les fonctions du fichier ────────────────────────────────────────────
+
+${fonctions}
+${avecParallele ? blocParalleleProgramme(paralleles) : ''}
+// ─── Le programme ────────────────────────────────────────────────────────
+
+${corps}
+
+${avecParallele ? `if (!isMainThread && workerData?.humalisParallele) {\n  executerTravailleurParalleleHumalis();\n} else {\n${lancementPrincipal}\n}` : lancementPrincipal}
 `;
   const lisezmoi = `# ${options.nom}
 

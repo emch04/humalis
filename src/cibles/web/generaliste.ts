@@ -76,7 +76,27 @@ const OUTILS = {
 } as const satisfies Record<Generaliste['operation'], string>;
 
 /** Les outils des dictionnaires changés : une copie (dans une page) ou sur place (dans une fonction, une liste à elle). */
-export const NOMS_GENERALISTE = [...NOMS_TACHES, ...Object.values(OUTILS), 'ajouterUniqueHumalis', 'sansCleHumalis', 'avecValeurHumalis', 'changerValeurHumalis', 'attendreHumalis', 'appelerHumalis', 'transformerHumalis', 'filtrerHumalis', 'trierAvecHumalis', 'cumulerHumalis'];
+export const NOMS_GENERALISTE = [...NOMS_TACHES, ...Object.values(OUTILS), 'egauxHumalis', 'ajouterUniqueHumalis', 'sansCleHumalis', 'avecValeurHumalis', 'changerValeurHumalis', 'attendreHumalis', 'appelerHumalis', 'transformerHumalis', 'filtrerHumalis', 'trierAvecHumalis', 'cumulerHumalis'];
+
+/** Égalité par contenu (listes, listes imbriquées, dictionnaires et fiches), sans toucher aux octets (Uint8Array / Buffer). */
+export function egauxHumalis(a: unknown, b: unknown): boolean {
+  if (a === b) return true;
+  if (a == null || b == null || typeof a !== 'object' || typeof b !== 'object') return false;
+  if (Array.isArray(a) || Array.isArray(b)) {
+    if (!Array.isArray(a) || !Array.isArray(b) || a.length !== b.length) return false;
+    for (let i = 0; i < a.length; i++) if (!egauxHumalis(a[i], b[i])) return false;
+    return true;
+  }
+  if (ArrayBuffer.isView(a) || ArrayBuffer.isView(b)) return false;
+  const pa = Object.getPrototypeOf(a);
+  const pb = Object.getPrototypeOf(b);
+  if ((pa !== Object.prototype && pa !== null) || (pb !== Object.prototype && pb !== null)) return false;
+  const ca = Object.keys(a);
+  const cb = Object.keys(b);
+  if (ca.length !== cb.length) return false;
+  for (const k of ca) if (!Object.prototype.hasOwnProperty.call(b, k) || !egauxHumalis(Reflect.get(a, k), Reflect.get(b, k))) return false;
+  return true;
+}
 
 type ListeAvecFonction = Extract<Valeur, { type: 'listeAvecFonction' }>;
 
@@ -879,6 +899,24 @@ const GENERALISTE_BASE_JS = FUSEAUX_JS + `  // ─── Le texte, le JSON et le
       sortie.push(cellules.join(';'));
     }
     return sortie.join('\\r\\n');
+  }
+
+  /** Égalité par contenu : listes, listes imbriquées, dictionnaires et fiches (sans toucher aux octets). */
+  function egauxHumalis(a, b) {
+    if (a === b) return true;
+    if (a == null || b == null || typeof a !== 'object' || typeof b !== 'object') return false;
+    if (Array.isArray(a) || Array.isArray(b)) {
+      if (!Array.isArray(a) || !Array.isArray(b) || a.length !== b.length) return false;
+      for (let i = 0; i < a.length; i++) if (!egauxHumalis(a[i], b[i])) return false;
+      return true;
+    }
+    if (ArrayBuffer.isView(a) || ArrayBuffer.isView(b)) return false;
+    const pa = Object.getPrototypeOf(a), pb = Object.getPrototypeOf(b);
+    if ((pa !== Object.prototype && pa !== null) || (pb !== Object.prototype && pb !== null)) return false;
+    const ca = Object.keys(a), cb = Object.keys(b);
+    if (ca.length !== cb.length) return false;
+    for (const k of ca) if (!Object.prototype.hasOwnProperty.call(b, k) || !egauxHumalis(a[k], b[k])) return false;
+    return true;
   }
 
 `;

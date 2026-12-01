@@ -139,6 +139,14 @@ export class EcrivainActions {
           });
           return;
         }
+        // « pour chaque n dans pairs(1000000) » : une suite paresseuse (Sequence), jamais matérialisée.
+        if (a.suite) {
+          e.bloc(`for (${nom} in suite(${this.v.x(a.liste)})) {`, () => {
+            this.v.portee.variables.set(a.variable, nom);
+            this.branche(e, a.corps, c);
+          });
+          return;
+        }
         // « pour chaque n de 1 a fin » dans une fonction : tous les entiers, sans le plafond de 10 000 des pages.
         const parcours = c.fonction && a.liste.type === 'intervalle' ? `tousLesEntiers(${this.v.x(a.liste.debut)}, ${this.v.x(a.liste.fin)})` : `liste(${this.v.x(a.liste)})`;
         e.bloc(`for (${nom} in ${parcours}) {`, () => {
@@ -433,7 +441,8 @@ export class EcrivainActions {
       case 'quitter':
         return this.hote.refuser('« lire le fichier », « ecrire … dans le fichier » et « quitter » s\'écrivent dans un programme (--cible programme)');
       case 'produire':
-        return this.hote.refuser('« produire » (une suite) n\'existe pas encore sur Android : les suites marchent dans un programme et sur le web');
+        e.ligne(`yield(${this.v.x(a.valeur)})`);
+        return;
       default: {
         // Une action ajoutée au langage doit être traitée ici : sinon le compilateur TypeScript s'arrête.
         const oubliee: never = a;

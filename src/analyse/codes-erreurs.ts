@@ -1056,6 +1056,8 @@ export const CODES_DES_GABARITS: readonly (readonly [string, string])[] = [
   ["«…» s’écrit dans une fonction qui «…» : elle donne la valeur suivante de la suite.", "HUM-1073"],
   ["la fonction «…» rend une suite de nombres ; «…» produit un texte.", "HUM-1074"],
   ["une fonction qui rend une suite ne «…» pas de valeur : elle donne chacune avec «…», et s'arrête à sa dernière ligne.", "HUM-1075"],
+  ["«…» refuse la fonction «…» : elle attend une durée ; chaque morceau doit rester indépendant.", "HUM-1076"],
+  ["«…» demande une fonction nommée ou écrite sur place (par exemple «…»), pour vérifier que chaque morceau reste indépendant.", "HUM-1077"],
 ];
 
 export const CODES_DES_MOTIFS: readonly (readonly [string, string])[] = [
@@ -1198,6 +1200,7 @@ export const CODES_DES_MOTIFS: readonly (readonly [string, string])[] = [
   ["les champs viennent d'abord, puis les fonctions", "HUM-1017"],
   ["mais le rôle « bavard » la veut avec rend texte", "HUM-1043"],
   ["les fuseaux horaires demandent un système POSIX", "HUM-1055"],
+  ["demande une fonction nommée ou écrite sur place", "HUM-1077"],
   ["un tableau contient « colonnes » et « rangee »", "HUM-0002"],
   ["demande la ligne « connexion par cle d'acces »", "HUM-0148"],
   ["le nom « utilisateur » est pris par la session", "HUM-0189"],
@@ -1384,6 +1387,7 @@ export const CODES_DES_MOTIFS: readonly (readonly [string, string])[] = [
   ["est introuvable (cherché dans paquets/", "HUM-0940"],
   ["après « pour », qui peut s'y connecter", "HUM-0994"],
   ["un rôle ne contient que des signatures", "HUM-1035"],
+  ["chaque morceau doit rester indépendant", "HUM-1076"],
   ["code attend un texte entre guillemets", "HUM-0001"],
   ["une valeur est attendue pour le style", "HUM-0049"],
   ["ne s’applique pas à une case à cocher", "HUM-0128"],

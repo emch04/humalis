@@ -13,6 +13,7 @@ using System.Linq;
 using System.Text;
 using System.Text.Json;
 using System.Text.RegularExpressions;
+using System.Threading.Tasks;
 
 namespace Humalis;
 
@@ -97,6 +98,9 @@ public static class V
     /// <summary>La liste d'une valeur ; une liste vide pour ce qui n'en est pas une.</summary>
     public static Liste L(object? v) => v as Liste ?? (v is IEnumerable<object?> e && v is not string ? new Liste(e) : new Liste());
 
+    /// Une suite paresseuse (« rend suite de … », « produire n ») : parcourue à la demande sans la matérialiser.
+    public static IEnumerable<object?> Suite(object? v) => v as IEnumerable<object?> ?? Array.Empty<object?>();
+
     // ─── Calculer ────────────────────────────────────────────────────────
 
     public static object? Plus(object? a, object? b) => a is string || b is string ? T(a) + T(b) : N(a) + N(b);
@@ -129,9 +133,25 @@ public static class V
 
     public static bool Egal(object? a, object? b)
     {
-        if (a is null || b is null) return Vide(a) && Vide(b);
+        if (ReferenceEquals(a, b)) return true;
+        if (a is null || b is null) return a is not Liste && b is not Liste && a is not Fiche && b is not Fiche && Vide(a) && Vide(b);
+        if (a is Liste la && b is Liste lb)
+        {
+            if (la.Count != lb.Count) return false;
+            for (var i = 0; i < la.Count; i++) if (!Egal(la[i], lb[i])) return false;
+            return true;
+        }
+        if (a is Liste || b is Liste) return false;
+        if (a is Fiche fa && b is Fiche fb)
+        {
+            if (fa.Count != fb.Count) return false;
+            foreach (var (cle, valeur) in fa)
+                if (!fb.TryGetValue(cle, out var autre) || !Egal(valeur, autre)) return false;
+            return true;
+        }
+        if (a is Fiche || b is Fiche) return false;
         if (a is bool || b is bool) return B(a) == B(b);
-        if (a is double || b is double) return EstNombre(a) && EstNombre(b) && N(a) == N(b);
+        if (a is double || a is int || a is long || b is double || b is int || b is long) return EstNombre(a) && EstNombre(b) && N(a) == N(b);
         if (a is string || b is string) return T(a) == T(b);
         return Equals(a, b);
     }
@@ -930,6 +950,36 @@ public static class V
         var (l, fonction) = Parcours("transformer", liste, f, 1);
         var resultat = new List<object?>(l.Count);
         foreach (var element in l) resultat.Add(fonction.Corps(new[] { element }));
+        return new Liste(resultat);
+    }
+
+    /// « transformer l avec f en parallele » : réparti sur les cœurs via Parallel.For, ordre gardé.
+    public static Liste TransformerEnParallele(object? liste, object? f)
+    {
+        var (l, fonction) = Parcours("transformer", liste, f, 1);
+        if (l.Count < 64) return Transformer(liste, f);
+        var resultat = new object?[l.Count];
+        System.Threading.Tasks.Parallel.For(0, l.Count, i =>
+        {
+            resultat[i] = fonction.Corps(new[] { l[i] });
+        });
+        return new Liste(resultat);
+    }
+
+    /// « filtrer l avec f en parallele » : réparti sur les cœurs via Parallel.For, ordre gardé.
+    public static Liste FiltrerEnParallele(object? liste, object? f)
+    {
+        var (l, fonction) = Parcours("filtrer", liste, f, 1);
+        if (l.Count < 64) return Filtrer(liste, f);
+        var gardes = new bool[l.Count];
+        System.Threading.Tasks.Parallel.For(0, l.Count, i =>
+        {
+            var garde = fonction.Corps(new[] { l[i] });
+            if (garde is not bool b) throw new ArgumentException($"« filtrer … avec » garde les éléments pour lesquels la fonction rend vrai ou faux ; elle a rendu {Extrait(garde)}.");
+            gardes[i] = b;
+        });
+        var resultat = new List<object?>();
+        for (var i = 0; i < l.Count; i++) if (gardes[i]) resultat.Add(l[i]);
         return new Liste(resultat);
     }
 

@@ -24,6 +24,8 @@ export interface HotePage {
   nomFonction?: string;
   /** Le type Swift que rend la fonction (toujours présent) : « rendre » y convertit sa valeur. */
   retour?: TypeValeur;
+  /** Dans une fonction qui « rend suite de … » : le type des éléments produits par « produire ». */
+  retourSuite?: TypeValeur;
   valeurs: Valeurs;
   refuser(ligne: number, quoi: string): void;
   ligne: number;
@@ -169,6 +171,17 @@ export class EcrivainActions {
             this.v.portee.variables.set(a.variable, { code: nom, type, opt: false });
             this.dansBranche(e, a.corps, { ...c, minuterie: false }, vars);
           });
+          e.ligne('}');
+          return;
+        }
+        // « pour chaque n dans pairs(1000000) » : une suite paresseuse (Sequence Swift).
+        if (a.suite) {
+          const suiteExpr = this.v.expr(a.liste);
+          const nom = nomSwift(a.variable);
+          const type = plusPrecis(a.typeVariable, this.v.elementDe(suiteExpr.type));
+          this.v.portee.variables.set(a.variable, { code: nom, type, opt: false });
+          e.ligne(`for ${nom} in ${suiteExpr.code} {`);
+          e.indenter(() => this.dansBranche(e, a.corps, { ...c, minuterie: false }, vars));
           e.ligne('}');
           return;
         }
@@ -460,8 +473,12 @@ export class EcrivainActions {
       case 'quitter':
         // L'analyse les refuse hors du bloc « programme : », qui n'a pas d'application.
         return this.hote.refuser(this.hote.ligne, '« lire le fichier », « ecrire … dans le fichier » et « quitter » s\'écrivent dans un programme (--cible programme)');
-      case 'produire':
-        return this.hote.refuser(this.hote.ligne, '« produire » (une suite) n\'existe pas encore sur iPhone, iPad et Mac : les suites marchent dans un programme et sur le web');
+      case 'produire': {
+        const valeur = this.v.expr(a.valeur, this.hote.retourSuite);
+        const convertie = this.hote.retourSuite ? this.v.vers(valeur, this.hote.retourSuite) : valeur.code;
+        e.ligne(`try produireHumalis(${convertie})`);
+        return;
+      }
       default: {
         // Une action ajoutée au langage doit être traitée ici : sinon le compilateur TypeScript s'arrête.
         const oubliee: never = a;
