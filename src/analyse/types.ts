@@ -17,6 +17,8 @@ export type TypeValeur =
   | { genre: 'tache' }
   /** `ensemble` : « ensemble vide », « ensemble de [1, 2] » ; une liste où chaque valeur n'est qu'une fois. */
   | { genre: 'liste'; de: TypeValeur; ensemble?: true }
+  /** « suite de nombres » : des valeurs produites une à une, à la demande (« produire n », « lignes du fichier »). */
+  | { genre: 'suite'; de: TypeValeur }
   /** Une sorte libre d'une fonction : « (liste de quelque chose) rend la meme chose ». Va avec tout. */
   | { genre: 'sorte'; nom: string }
   /** Un enregistrement d'une donnée du serveur (« produit »). */
@@ -90,6 +92,8 @@ export const estMatriceConnue = (type: TypeValeur): boolean => estMatrice(type) 
 /** « un texte », « un nombre »… pour les messages d'erreur. */
 export function decrireType(type: TypeValeur): string {
   switch (type.genre) {
+    case 'suite':
+      return `une suite de ${decrireType(type.de).replace(/^une? /, '')}s`;
     case 'texte':
       return 'un texte';
     case 'nombre':
@@ -139,6 +143,7 @@ export function compatibles(a: TypeValeur, b: TypeValeur): boolean {
   if (!estConnu(a) || !estConnu(b)) return true;
   if (a.genre === 'sorte' || b.genre === 'sorte') return true;
   if (a.genre === 'liste' && b.genre === 'liste') return compatibles(a.de, b.de);
+  if (a.genre === 'suite' && b.genre === 'suite') return compatibles(a.de, b.de);
   // Deux mesures d'unités différentes : des mètres ne remplacent pas des secondes.
   if (a.genre === 'nombre' && b.genre === 'nombre' && a.unite && b.unite) return memesDimensions(a.unite, b.unite);
   if (a.genre === 'donnee' && b.genre === 'donnee') return a.nom === b.nom;
@@ -171,7 +176,7 @@ export function lierSortes(attendu: TypeValeur, recu: TypeValeur, liens: Map<str
     if (!liens.has(attendu.nom)) liens.set(attendu.nom, recu);
     return;
   }
-  if (attendu.genre === 'liste' && recu.genre === 'liste') lierSortes(attendu.de, recu.de, liens);
+  if ((attendu.genre === 'liste' && recu.genre === 'liste') || (attendu.genre === 'suite' && recu.genre === 'suite')) lierSortes(attendu.de, recu.de, liens);
   // « boite de quelque chose » et une boite de nombres.
   if (attendu.genre === 'fiche' && recu.genre === 'fiche' && attendu.modele !== undefined && attendu.modele === recu.modele && attendu.arguments && recu.arguments) {
     attendu.arguments.forEach((argument, i) => recu.arguments![i] && lierSortes(argument, recu.arguments![i]!, liens));
@@ -184,7 +189,7 @@ export function lierSortes(attendu: TypeValeur, recu: TypeValeur, liens: Map<str
 /** Un type où chaque sorte libre est remplacée par ce qu'elle a reçu (sinon : inconnu). */
 export function avecSortes(type: TypeValeur, liens: Map<string, TypeValeur>): TypeValeur {
   if (type.genre === 'sorte') return liens.get(type.nom) ?? { genre: 'inconnu' };
-  if (type.genre === 'liste') return { ...type, de: avecSortes(type.de, liens) };
+  if (type.genre === 'liste' || type.genre === 'suite') return { ...type, de: avecSortes(type.de, liens) };
   if (estTuple(type)) return typeTuple(type.champs.map((champ) => avecSortes(champ.type, liens)));
   // Un type générique : ses champs, ses formes et ses sortes, avec ce qu'elles ont reçu.
   if (type.genre === 'fiche' && type.arguments) {

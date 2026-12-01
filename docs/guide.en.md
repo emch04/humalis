@@ -2448,6 +2448,29 @@ programme :
             afficher r.raison
 ```
 
+### Lazy sequences: « produire »
+
+A function that `rend suite de nombres` (returns a sequence of numbers) gives its values one by one with
+`produire` (produce): each value is computed only when it is asked for. `pour chaque n dans pairs(1000000)`
+therefore computes only what the loop reads, and `arreter` stops the sequence. In a program,
+`lignes du fichier "gros.csv"` reads a file one line at a time, even one larger than memory.
+
+```humalis
+fonction pairs avec maximum (nombre) rend suite de nombres :
+    pour chaque n de 0 a maximum :
+        si reste de n par 2 est egal a 0 :
+            produire n
+
+programme :
+    pour chaque n dans pairs(1000000) :
+        si n est superieur a 10 :
+            arreter
+        afficher n
+```
+
+A function that returns a sequence does not `rendre` a value: it produces each one, and stops at its last
+line. Sequences work in a program and on the web; the C target and native apps follow.
+
 ### Sets
 
 A set keeps each value once: `ensemble vide`, `ensemble de [1, 2, 2]`. `ajouter x a e` does not add a

@@ -460,6 +460,8 @@ export class EcrivainActions {
       case 'quitter':
         // L'analyse les refuse hors du bloc « programme : », qui n'a pas d'application.
         return this.hote.refuser(this.hote.ligne, '« lire le fichier », « ecrire … dans le fichier » et « quitter » s\'écrivent dans un programme (--cible programme)');
+      case 'produire':
+        return this.hote.refuser(this.hote.ligne, '« produire » (une suite) n\'existe pas encore sur iPhone, iPad et Mac : les suites marchent dans un programme et sur le web');
       default: {
         // Une action ajoutée au langage doit être traitée ici : sinon le compilateur TypeScript s'arrête.
         const oubliee: never = a;

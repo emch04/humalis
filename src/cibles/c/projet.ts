@@ -678,6 +678,8 @@ static HValeur ${c}_valeur(const HValeur *captures, int nombre, const HValeur *v
       case 'fonctionAnonyme':
         return this.fonctionSansNom(v, p);
       case 'systeme': {
+        // Les suites (« lignes du fichier ») viendront avec les suites produites (« produire ») dans la cible C.
+        if (v.operation === 'lignes') return this.refuser('« lignes du fichier » n\'existe pas encore dans la cible C : les suites y viennent ensuite.');
         const f = { fichiers: 'h_fichiers_du_dossier', existe: 'h_fichier_existe', environnement: 'h_environnement' }[v.operation];
         return `${f}(${x(v.argument)})`;
       }

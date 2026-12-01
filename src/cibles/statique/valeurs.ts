@@ -175,7 +175,7 @@ export function expressionJs(valeur: Valeur, contexte: ContexteJs): string {
       return `lancerTacheHumalis(${JSON.stringify(valeur.fonction)}, ${valeur.ligne}, ${valeur.relances}, ${nomJs(valeur.fonction)}, [${valeur.arguments.map((a) => expressionJs(a, contexte)).join(', ')}])`;
     // Dans un programme (programme.mjs) : ses outils lisent le disque et l'environnement.
     case 'systeme':
-      return `${{ fichiers: 'fichiersDuDossierHumalis', existe: 'fichierExisteHumalis', environnement: 'environnementHumalis' }[valeur.operation]}(${expressionJs(valeur.argument, contexte)})`;
+      return `${{ fichiers: 'fichiersDuDossierHumalis', existe: 'fichierExisteHumalis', environnement: 'environnementHumalis', lignes: 'lignesDuFichierHumalis' }[valeur.operation]}(${expressionJs(valeur.argument, contexte)})`;
     case 'fonctionAnonyme': {
       // Les valeurs reçues sont de simples noms JavaScript, jamais des variables de la page (ni boîtes, ni calculs).
       const interieur: ContexteJs = { ...contexte, renommes: new Map([...(contexte.renommes ?? []), ...valeur.parametres.map((p): [string, string] => [p.nom, nomJs(p.nom)])]) };

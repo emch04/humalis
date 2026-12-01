@@ -167,6 +167,9 @@ export class Types {
 
   private swiftSeul(type: TypeValeur): string {
     switch (type.genre) {
+      // Une suite : une séquence Swift, parcourue à la demande.
+      case 'suite':
+        return `AnySequence<${this.swiftSeul(type.de)}>`;
       case 'texte':
         return 'String';
       // « nombre entier » : un vrai Int ; les autres nombres sont des Double.

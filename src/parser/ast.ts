@@ -139,6 +139,8 @@ export type TypeAnnote = (
   | { genre: 'texte' | 'nombre' | 'booleen' | 'date' | 'dictionnaire' | 'fonction'; ligne: number; entier?: true; bornes?: { min: number; max: number } }
   | { genre: 'liste' | 'ensemble'; de: TypeAnnote; ligne: number }
   | { genre: 'tuple'; elements: TypeAnnote[]; ligne: number }
+  /** « suite de nombres » : des valeurs produites une à une, à la demande (« produire »). */
+  | { genre: 'suite'; de: TypeAnnote; ligne: number }
   /** `arguments` : « boite de nombres », « paire de nombres et textes » : les sortes d'un type générique. */
   | { genre: 'nomme'; nom: string; arguments?: TypeAnnote[]; ligne: number }
   /** Une sorte libre : « (liste de quelque chose) rend la meme chose », « autre chose » pour une deuxième. */
@@ -200,6 +202,13 @@ export interface AppelMethode {
   objet: Expression;
   methode: string;
   arguments: Expression[];
+  ligne: number;
+}
+
+/** « produire n » : dans une fonction qui « rend suite de … », la valeur suivante de la suite ; la fonction attend la demande d'après. */
+export interface Production {
+  type: 'Produire';
+  valeur: Expression;
   ligne: number;
 }
 
@@ -354,7 +363,8 @@ export interface ActionReseau {
 /** Dans un programme : « fichiers du dossier "x" », « le fichier "x" existe », « environnement "PORT" ». */
 export interface OperationSysteme {
   type: 'OperationSysteme';
-  operation: 'fichiers' | 'existe' | 'environnement';
+  /** `lignes` : « lignes du fichier "x" », une suite de textes lue à la demande. */
+  operation: 'fichiers' | 'existe' | 'environnement' | 'lignes';
   argument: Expression;
   ligne: number;
 }
@@ -962,6 +972,7 @@ export interface SousPage {
 }
 
 export type Instruction =
+  | Production
   | OptionProgramme
   | ExecutionMethode
   | CodeDocumentation

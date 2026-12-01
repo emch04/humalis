@@ -27,6 +27,8 @@ const nomLu = (nom: string, contexte: Contexte) => contexte.renommes?.get(nom) ?
 /** Le type TypeScript d'un type Humalis. Un type inconnu vient du serveur : `any`. */
 export function typeTS(type: TypeValeur): string {
   switch (type.genre) {
+    case 'suite':
+      return `Iterable<${typeTS(type.de)}>`;
     case 'texte':
       return 'string';
     case 'nombre':

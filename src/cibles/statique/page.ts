@@ -725,7 +725,8 @@ ${prise}${code}}
     // Une fonction qui attend (un canal, une tâche, une durée) : « async », et la tâche en cours en dernier paramètre.
     const tacheAvant = this.contexte.tacheCourante;
     this.contexte.tacheCourante = f.attend ? 'tacheHumalis' : undefined;
-    e.bloc(`${f.attend ? 'async ' : ''}function ${nomJs(f.nom)}(${[...f.parametres.map((p) => nomJs(p.nom)), ...(f.attend ? ['tacheHumalis'] : [])].join(', ')}) {`, () => {
+    // « rend suite de … » : un générateur, qui produit ses valeurs à la demande (« produire » devient « yield »).
+    e.bloc(`${f.attend ? 'async ' : ''}function${f.suite ? '*' : ''} ${nomJs(f.nom)}(${[...f.parametres.map((p) => nomJs(p.nom)), ...(f.attend ? ['tacheHumalis'] : [])].join(', ')}) {`, () => {
       // « (nombre entier) » : vérifié à l'entrée.
       for (const p of f.parametres) if (p.type.genre === 'nombre' && p.type.entier) e.ligne(`entierHumalis(${nomJs(p.nom)}, ${JSON.stringify(`la fonction « ${f.nom} » (${p.nom})`)});`);
       // « (nombre entre -90 et 90) » : le contrat, vérifié à l'entrée.
@@ -771,6 +772,10 @@ ${prise}${code}}
     for (const action of actions) {
       e.repere(action.ligne);
       switch (action.type) {
+        case 'produire':
+          // « produire n » : la valeur suivante de la suite ; la fonction reprend à la demande d'après.
+          e.ligne(`yield ${x(action.valeur)};`);
+          break;
         case 'rendre':
           // La fonction s'arrête : sa liste rendue n'a pas besoin d'être recopiée.
           {

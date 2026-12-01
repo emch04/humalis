@@ -203,6 +203,9 @@ export class EcrivainActions {
       case 'rendre':
         e.ligne(`return ${this.x.lue(a.valeur)};`);
         return;
+      case 'produire':
+        this.hote.refuser('« produire » (une suite) n\'existe pas encore sur Windows : les suites marchent dans un programme et sur le web');
+        return;
       case 'attente':
         // Dans une tâche : « arreter t » interrompt l'attente.
         if (this.x.tache) e.ligne(`await Taches.Pause(${this.x.enNombre(a.duree)} * ${a.millisecondes}, ${this.x.tache});`);

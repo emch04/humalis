@@ -1053,6 +1053,9 @@ export const CODES_DES_GABARITS: readonly (readonly [string, string])[] = [
   ["une option s’écrit au début du programme, avant ses autres lignes : remontez «…».", "HUM-1070"],
   ["l’option «…» est déjà écrite plus haut.", "HUM-1071"],
   ["«…» est déjà l’option qui affiche l’aide : donnez un autre nom.", "HUM-1072"],
+  ["«…» s’écrit dans une fonction qui «…» : elle donne la valeur suivante de la suite.", "HUM-1073"],
+  ["la fonction «…» rend une suite de nombres ; «…» produit un texte.", "HUM-1074"],
+  ["une fonction qui rend une suite ne «…» pas de valeur : elle donne chacune avec «…», et s'arrête à sa dernière ligne.", "HUM-1075"],
 ];
 
 export const CODES_DES_MOTIFS: readonly (readonly [string, string])[] = [
@@ -1082,6 +1085,7 @@ export const CODES_DES_MOTIFS: readonly (readonly [string, string])[] = [
   ["une virgule collée entre deux chiffres fait un nombre à virgule", "HUM-0944"],
   ["« changer le mot de passe » ne s'utilise que dans un événement", "HUM-0077"],
   ["Une fiche ou une liste s'envoie en texte avec « en json de … »", "HUM-0989"],
+  ["« produire » s’écrit dans une fonction qui « rend suite de … »", "HUM-1073"],
   ["le bloc « traductions » demande d'abord un bloc « langues : »", "HUM-0615"],
   ["est déjà celle du serveur « comptes » : une donnée appartient", "HUM-0723"],
   ["s'écrit seulement dans « quand une erreur arrive » : ailleurs", "HUM-0788"],
@@ -1643,6 +1647,7 @@ export const CODES_DES_MOTIFS: readonly (readonly [string, string])[] = [
   ["on écrit le contenu de la liste", "HUM-0894"],
   ["« hors » est suivi de « ligne »", "HUM-0945"],
   ["attend une liste ou un ensemble", "HUM-0952"],
+  ["une fonction qui rend une suite", "HUM-1075"],
   ["deux champs du même formulaire", "HUM-0012"],
   ["donnees de depart pour produit", "HUM-0034"],
   ["le CSS écrase « humalis-page »", "HUM-0136"],
@@ -2134,6 +2139,7 @@ export const CODES_DES_MOTIFS: readonly (readonly [string, string])[] = [
   ["est déjà déclaré", "HUM-0897"],
   ["s'écrivent seuls", "HUM-1002"],
   ["écrivez son type", "HUM-1026"],
+  ["produit un texte", "HUM-1074"],
   ["attend un texte", "HUM-0114"],
   ["pas à un bouton", "HUM-0125"],
   ["n'est pas donné", "HUM-0145"],

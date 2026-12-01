@@ -2420,6 +2420,30 @@ programme :
             afficher r.raison
 ```
 
+### Les suites paresseuses : « produire »
+
+Une fonction qui `rend suite de nombres` donne ses valeurs une à une avec `produire` : chaque valeur n'est
+calculée qu'au moment où on la demande. `pour chaque n dans pairs(1000000)` ne calcule donc que ce que la
+boucle lit, et `arreter` arrête la suite. Dans un programme, `lignes du fichier "gros.csv"` lit un fichier
+une ligne à la fois, même s'il est plus grand que la mémoire.
+
+```humalis
+fonction pairs avec maximum (nombre) rend suite de nombres :
+    pour chaque n de 0 a maximum :
+        si reste de n par 2 est egal a 0 :
+            produire n
+
+programme :
+    pour chaque n dans pairs(1000000) :
+        si n est superieur a 10 :
+            arreter
+        afficher n
+```
+
+Une fonction qui rend une suite ne `rend` pas de valeur : elle produit chacune, et s'arrête à sa dernière
+ligne. Les suites marchent dans un programme et sur le web ; la cible C et les applications natives
+suivent.
+
 ### Les ensembles
 
 Un ensemble garde chaque valeur une seule fois : `ensemble vide`, `ensemble de [1, 2, 2]`.

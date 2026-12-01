@@ -123,6 +123,8 @@ export interface FonctionRI {
   retourOuRien?: true;
   /** Elle attend (un canal, une tâche, une durée) : dans le programme, « async », et ses appels attendus (niveau 5). */
   attend?: true;
+  /** « rend suite de … » : elle produit ses valeurs une à une (« produire ») ; JavaScript : « function* ». */
+  suite?: true;
   corps: Action[];
   /** « utiliser bibliotheque "m" : fonction … depuis "cbrt" » : une fonction C (la cible C seulement) ; `rendVide` : sans « rend ». */
   externe?: { bibliotheque: string; symbole: string; rendVide?: true };
@@ -999,6 +1001,8 @@ type ActionSeule =
   | { type: 'langue'; code: string }
   /** « rendre … » : la valeur d'une fonction. */
   | { type: 'rendre'; valeur: Valeur }
+  /** « produire n » : la valeur suivante d'une suite ; la fonction attend la demande d'après (JavaScript : « yield »). */
+  | { type: 'produire'; valeur: Valeur }
   /** `champs` : « changer client.adresse.rue par … », le chemin dans la fiche ; `position` : « changer element i de nombres par … ». */
   /** `retraitCle` : « retirer la cle k de d » (la valeur ne sert pas). */
   | { type: 'affectation'; nom: string; champs?: string[]; position?: Valeur; cle?: Valeur; retraitCle?: true; valeur: Valeur }
@@ -1171,6 +1175,8 @@ type ActionSeule =
       corps: Action[];
       /** « pour chaque v dans m », m étant un canal : chaque valeur est attendue (niveau 5). */
       canal?: true;
+      /** « pour chaque n dans pairs(10) » : une suite, parcourue à la demande ; « arreter » la ferme. */
+      suite?: true;
     };
 
 export type Valeur =
@@ -1202,7 +1208,7 @@ export type Valeur =
   /** `attend` : la fonction attend (un canal, une tâche, une durée) ; son appel est attendu (niveau 5). */
   | { type: 'appel'; nom: string; arguments: Valeur[]; valeur?: true; attend?: true }
   /** Dans un programme : « fichiers du dossier "x" », « le fichier "x" existe », « environnement "PORT" ». */
-  | { type: 'systeme'; operation: 'fichiers' | 'existe' | 'environnement'; argument: Valeur }
+  | { type: 'systeme'; operation: 'fichiers' | 'existe' | 'environnement' | 'lignes'; argument: Valeur }
   /** « double » sans parenthèses : la fonction écrite en haut du fichier, passée comme valeur. */
   | { type: 'fonctionNommee'; nom: string }
   /** « canal » : un canal vide (niveau 5). */

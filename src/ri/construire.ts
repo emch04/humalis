@@ -213,6 +213,7 @@ export function construireRepresentation(
       retour,
       ...(definition.retour?.ouRien ? { retourOuRien: true as const } : {}),
       ...(analyse.fonctionsQuiAttendent.has(definition.nom) ? { attend: true as const } : {}),
+      ...(retour.genre === 'suite' ? { suite: true as const } : {}),
       ...(definition.externe ? { externe: { ...definition.externe, ...(definition.retour ? {} : { rendVide: true as const }) } } : {}),
       corps: new Construction(
         { type: 'Page', nom: `fonction ${definition.nom}`, parametres: [], corps: [], ligne: definition.ligne },
@@ -839,6 +840,9 @@ class Construction {
         case 'Rendre':
           actions.push({ type: 'rendre', valeur: this.valeur(instruction.valeur) });
           break;
+        case 'Produire':
+          actions.push({ type: 'produire', valeur: this.valeur(instruction.valeur) });
+          break;
         case 'Variable':
           actions.push({
             type: 'locale',
@@ -1146,6 +1150,7 @@ class Construction {
             liste: this.valeur(instruction.liste),
             corps: this.actions(instruction.corps),
             ...(this.analyse.bouclesDeCanal.has(instruction) ? { canal: true as const } : {}),
+            ...(this.analyse.bouclesDeSuite.has(instruction) ? { suite: true as const } : {}),
           });
           break;
 

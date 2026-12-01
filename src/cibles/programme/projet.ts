@@ -20,7 +20,7 @@ import { chaine } from '../web/noms.js';
 import { avecReseau, ecrireActionReseau, IMPORTS_RESEAU, RESEAU_JS } from './reseau.js';
 
 /** Les actions qu'un programme sait faire aujourd'hui ; les autres (pages, serveur, appareil) sont refusées avec leur ligne. */
-const PERMISES = new Set<Action['type']>(['lancementTache', 'finDeTache', 'canal', 'locale', 'affectation', 'ajout', 'retrait', 'si', 'selon', 'repetition', 'tantQue', 'repeter', 'arreter', 'passer', 'message', 'fichier', 'quitter', 'essayer', 'rendre', 'refus', 'attente', 'enMemeTemps', 'systeme', 'requete', 'note', 'reseau']);
+const PERMISES = new Set<Action['type']>(['produire', 'lancementTache', 'finDeTache', 'canal', 'locale', 'affectation', 'ajout', 'retrait', 'si', 'selon', 'repetition', 'tantQue', 'repeter', 'arreter', 'passer', 'message', 'fichier', 'quitter', 'essayer', 'rendre', 'refus', 'attente', 'enMemeTemps', 'systeme', 'requete', 'note', 'reseau']);
 
 /** Le nom du programme lui-même, en Humalis (« programme_humalis ») ; dans le code produit, nomJs l'écrit programmeHumalis. */
 const PRINCIPAL = 'programme_humalis';
@@ -116,6 +116,38 @@ function fichiersDuDossierHumalis(chemin) {
     return readdirSync(String(chemin)).sort();
   } catch (erreur) {
     throw new Error(\`« fichiers du dossier » : impossible de lire « \${chemin} » (\${raisonFichierHumalis(erreur)}).\`);
+  }
+}
+
+/**
+ * « lignes du fichier "x" » : une suite, lue par morceaux de 64 Ko ; une ligne n'est lue qu'au moment où on la demande, et
+ * « arreter » ferme le fichier. Les fins de ligne « \\r\\n » comptent comme « \\n ».
+ */
+function* lignesDuFichierHumalis(chemin) {
+  let fd;
+  try {
+    fd = openSync(String(chemin), 'r');
+  } catch (erreur) {
+    throw new Error(\`« lignes du fichier » : impossible de lire « \${chemin} » (\${raisonFichierHumalis(erreur)}).\`);
+  }
+  const decodeur = new TextDecoder('utf-8');
+  const tampon = Buffer.alloc(65536);
+  let reste = '';
+  try {
+    for (;;) {
+      const lus = readSync(fd, tampon, 0, tampon.length, null);
+      if (lus === 0) break;
+      reste += decodeur.decode(tampon.subarray(0, lus), { stream: true });
+      let fin;
+      while ((fin = reste.indexOf('\\n')) >= 0) {
+        yield reste.slice(0, fin).replace(/\\r$/, '');
+        reste = reste.slice(fin + 1);
+      }
+    }
+    reste += decodeur.decode();
+    if (reste.length > 0) yield reste.replace(/\\r$/, '');
+  } finally {
+    closeSync(fd);
   }
 }
 
@@ -340,7 +372,7 @@ export function genererProgramme(application: Application, options: { nom: strin
   const code = `#!/usr/bin/env node
 // Produit par Humalis depuis ${options.source} : un programme en ligne de commande.
 // Lancez-le avec : node programme.mjs (puis ses arguments). Il ne dépend que de Node.
-import { readFileSync, writeFileSync, appendFileSync, readdirSync, existsSync, mkdirSync, unlinkSync } from 'node:fs';
+import { readFileSync, writeFileSync, appendFileSync, readdirSync, existsSync, mkdirSync, unlinkSync, openSync, readSync, closeSync } from 'node:fs';
 import { spawnSync } from 'node:child_process';
 ${reseau ? IMPORTS_RESEAU : ''}
 ${sansRetrait(FORMAT_JS)}${sansRetrait(TAILLE_JS)}${sansRetrait(DATES_JS)}${sansRetrait(FORMES_TEXTE_JS)}
@@ -407,7 +439,7 @@ export function genererEssais(application: Application, options: { nom: string; 
     essai.verifications.map((v) => `verifierHumalis(${JSON.stringify(essai.nom)}, ${v.ligne}, () => ${x(v.valeur)}, ${v.attendu ? `() => ${x(v.attendu)}` : 'undefined'}, ${v.refus !== undefined ? JSON.stringify(v.refus) : 'undefined'});`),
   );
   return `// Produit par Humalis depuis ${options.source} : les essais de fonctions (humalis tester).
-import { readFileSync, writeFileSync, appendFileSync, readdirSync, existsSync, mkdirSync, unlinkSync } from 'node:fs';
+import { readFileSync, writeFileSync, appendFileSync, readdirSync, existsSync, mkdirSync, unlinkSync, openSync, readSync, closeSync } from 'node:fs';
 import { spawnSync } from 'node:child_process';
 
 ${sansRetrait(FORMAT_JS)}${sansRetrait(TAILLE_JS)}${sansRetrait(DATES_JS)}${sansRetrait(FORMES_TEXTE_JS)}

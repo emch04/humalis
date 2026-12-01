@@ -228,6 +228,8 @@ export interface ResultatAnalyse {
   fonctions: Map<string, InfoFonction>;
   /** « type point : » : chaque type déclaré, en fiche, par nom. */
   typesDeclares: Map<string, TypeValeur>;
+  /** « pour chaque n dans pairs(10) » : les boucles sur une suite (parcourue à la demande). */
+  bouclesDeSuite: Set<Instruction>;
   /** Les méthodes des types, dépliées en fonctions (src/parser/methodes.ts) : type, puis méthode. */
   methodes: Map<string, Map<string, InfoMethode>>;
   /** Chaque forme d'un type à plusieurs formes (« cercle ») : le nom de son type (« forme »). */
@@ -455,6 +457,7 @@ export function analyserSens(programme: Programme, classesCss?: Set<string>): Re
     fonctions: new Map(),
     typesDeclares: new Map(),
     methodes: programme.methodes ?? new Map(),
+    bouclesDeSuite: new Set(),
     formes: new Map(),
     valeursDeFormes: new Map(),
     selonsDeFormes: new Set(),
@@ -1244,6 +1247,10 @@ class AnalysePage {
       }
 
       case 'Rendre': {
+        if (this.fonctionOuverte?.info.retourDeclare?.genre === 'suite') {
+          this.erreur(`une fonction qui rend une suite ne « rend » pas de valeur : elle donne chacune avec « produire », et s'arrête à sa dernière ligne.`, instruction.ligne);
+          return;
+        }
         const type = this.versLaCase(instruction.valeur, this.fonctionOuverte?.info.retourDeclare, (e) => {
           instruction.valeur = e;
         });
@@ -1812,6 +1819,18 @@ class AnalysePage {
         return;
 
       // Un appel resté tel quel : une fonction de calcul, ou une fonction inconnue (les fonctions d'actions sont déjà dépliées).
+      case 'Produire': {
+        const fonction = this.fonctionOuverte;
+        const suite = fonction?.info.retourDeclare?.genre === 'suite' ? fonction.info.retourDeclare : undefined;
+        const type = this.typeDe(instruction.valeur);
+        if (!suite) {
+          this.erreur('« produire » s’écrit dans une fonction qui « rend suite de … » : elle donne la valeur suivante de la suite.', instruction.ligne);
+          return;
+        }
+        if (!compatibles(suite.de, type)) this.erreur(`la fonction « ${fonction!.info.definition.nom} » rend ${decrireType(suite)} ; « produire » produit ${decrireType(type)}.`, instruction.ligne);
+        return;
+      }
+
       case 'ExecutionMethode':
         this.erreur(`« ${instruction.appel.methode}(…) » s'appelle dans un événement, une fonction ou le programme.`, instruction.ligne);
         return;
@@ -2565,14 +2584,16 @@ class AnalysePage {
       this.resultat.bouclesDeCanal.add(boucle);
       this.attenteDeCanal('pour chaque … dans', boucle.ligne);
     }
-    if (estConnu(typeListe) && typeListe.genre !== 'liste' && typeListe.genre !== 'canal') {
+    if (estConnu(typeListe) && typeListe.genre !== 'liste' && typeListe.genre !== 'canal' && typeListe.genre !== 'suite') {
       this.erreur(
         `${decrire(boucle.liste)} est ${decrireType(typeListe)} ; pour chaque … dans attend une liste.`,
         boucle.ligne,
       );
     }
 
-    const typeVariable = typeListe.genre === 'liste' || typeListe.genre === 'canal' ? typeListe.de : INCONNU;
+    const typeVariable = typeListe.genre === 'liste' || typeListe.genre === 'canal' || typeListe.genre === 'suite' ? typeListe.de : INCONNU;
+    // Une suite : parcourue à la demande ; les cibles le savent (src/ri/construire.ts).
+    if (typeListe.genre === 'suite') this.resultat.bouclesDeSuite.add(boucle);
     this.resultat.types.set(boucle, typeVariable);
     if (boucle.deplacement) this.deplacement(boucle, contexte);
 
@@ -2923,10 +2944,11 @@ class AnalysePage {
       case 'FonctionAnonyme':
         return this.fonctionAnonyme(expression);
       case 'OperationSysteme': {
-        const mot = { fichiers: 'fichiers du dossier', existe: 'le fichier … existe', environnement: 'environnement' }[expression.operation];
+        const mot = { fichiers: 'fichiers du dossier', existe: 'le fichier … existe', environnement: 'environnement', lignes: 'lignes du fichier' }[expression.operation];
         if (!this.dansProgramme) this.erreur(`« ${mot} » s'écrit dans le bloc « programme : » (humalis compile … --cible programme) : une page n'a ni fichiers ni environnement.`, expression.ligne);
         const type = this.typeDe(expression.argument);
         if (estConnu(type) && type.genre !== 'texte') this.erreur(`« ${mot} » attend ${expression.operation === 'environnement' ? 'le nom de la variable' : 'un chemin'} en texte ; ${decrire(expression.argument)} est ${decrireType(type)}.`, expression.ligne);
+        if (expression.operation === 'lignes') return { genre: 'suite', de: TEXTE };
         return expression.operation === 'fichiers' ? listeDe(TEXTE) : expression.operation === 'existe' ? BOOLEEN : TEXTE;
       }
       case 'ListeAvecFonction':
@@ -5113,6 +5135,8 @@ export function typeDeAnnote(annote: TypeAnnote, declares: Map<string, TypeValeu
       return listeDe(typeDeAnnote(annote.de, declares, diagnostics));
     case 'tuple':
       return typeTuple(annote.elements.map((element) => typeDeAnnote(element, declares, diagnostics)));
+    case 'suite':
+      return { genre: 'suite', de: typeDeAnnote(annote.de, declares, diagnostics) };
     case 'ensemble':
       return ensembleDe(typeDeAnnote(annote.de, declares, diagnostics));
     case 'sorte':

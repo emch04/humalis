@@ -821,7 +821,7 @@ function analyserSignature(flux: FluxTokens): { nom: string; parametres: Definit
 }
 
 /** Les mots d'un type simple, au singulier et au pluriel (« liste de nombres »). */
-const TYPES_SIMPLES: Record<string, Exclude<TypeAnnote['genre'], 'liste' | 'nomme' | 'ensemble' | 'sorte' | 'tuple'>> = {
+const TYPES_SIMPLES: Record<string, Exclude<TypeAnnote['genre'], 'liste' | 'nomme' | 'ensemble' | 'sorte' | 'tuple' | 'suite'>> = {
   texte: 'texte', textes: 'texte', nombre: 'nombre', nombres: 'nombre', booleen: 'booleen', booleens: 'booleen',
   date: 'date', dates: 'date', dictionnaire: 'dictionnaire', dictionnaires: 'dictionnaire', fonction: 'fonction', fonctions: 'fonction',
 };
@@ -881,6 +881,10 @@ function analyserTypeAnnoteSeul(flux: FluxTokens, description: string): TypeAnno
     const genre = mot.startsWith('liste') ? 'liste' : 'ensemble';
     if (!flux.verifier('PONCTUATION', '(') && !estUnNom(flux.actuel()) && flux.actuel().type !== 'MOT_CLE') throw new ErreurSyntaxique(`on écrit le contenu ${genre === 'liste' ? 'de la liste : liste de nombres, liste de textes, liste de points' : "de l'ensemble : ensemble de textes, ensemble de nombres"}`, token.ligne);
     return { genre, de: analyserTypeAnnoteSeul(flux, description), ligne: token.ligne };
+  }
+  // « suite de nombres » : des valeurs produites à la demande.
+  if ((mot === 'suite' || mot === 'suites') && (estUnNom(flux.actuel()) || flux.actuel().type === 'MOT_CLE' || flux.verifier('PONCTUATION', '('))) {
+    return { genre: 'suite', de: analyserTypeAnnoteSeul(flux, description), ligne: token.ligne };
   }
   const simple = TYPES_SIMPLES[mot];
   if (simple === 'nombre') {
@@ -2343,6 +2347,12 @@ export function analyserInstruction(flux: FluxTokens): Instruction {
 
   // « fonction vider_panier : » dans une page : une fonction d'actions de cette page.
   if (estLeMot(flux.actuel(), 'fonction') && estUnNom(flux.regarder(1))) return analyserFonction(flux);
+
+  // « produire n » : la valeur suivante d'une suite.
+  if (estLeMot(flux.actuel(), 'produire') && commenceUneValeurOuParenthese(flux.regarder(1))) {
+    const debut = flux.avancer();
+    return { type: 'Produire', valeur: analyserExpression(flux), ligne: debut.ligne };
+  }
 
   // « option sortie (texte) = … : "…" », au début d'un programme.
   if (dansLeProgramme && estLeMot(flux.actuel(), 'option') && estUnNom(flux.regarder(1)) && flux.regarder(2).type === 'PONCTUATION' && flux.regarder(2).valeur === '(') return analyserOption(flux);
@@ -4436,6 +4446,12 @@ function analyserFacteurSeul(flux: FluxTokens): Expression {
       return { type: 'OperationGeneraliste', operation: 'heureDansFuseau', arguments: [instant, analyserFacteurSeul(flux)], ligne: token.ligne };
     }
     return { type: 'OperationGeneraliste', operation: 'heureLocale', arguments: [instant], ligne: token.ligne };
+  }
+  // « lignes du fichier "gros.csv" » : une suite de textes, lue une ligne à la fois.
+  if (estLeMot(token, 'lignes') && estLeMot(flux.regarder(1), 'fichier') && commenceUneValeurOuParenthese(flux.regarder(2))) {
+    flux.avancer();
+    flux.avancer();
+    return { type: 'OperationSysteme', operation: 'lignes', argument: analyserFacteurSeul(flux), ligne: token.ligne };
   }
   // Dans un programme : « fichiers du dossier "x" », « le fichier "x" existe », « environnement "PORT" ».
   if (estLeMot(token, 'fichiers') && estLeMot(flux.regarder(1), 'dossier') && commenceUneValeurOuParenthese(flux.regarder(2))) {

@@ -432,6 +432,8 @@ export class EcrivainActions {
       case 'fichier':
       case 'quitter':
         return this.hote.refuser('« lire le fichier », « ecrire … dans le fichier » et « quitter » s\'écrivent dans un programme (--cible programme)');
+      case 'produire':
+        return this.hote.refuser('« produire » (une suite) n\'existe pas encore sur Android : les suites marchent dans un programme et sur le web');
       default: {
         // Une action ajoutée au langage doit être traitée ici : sinon le compilateur TypeScript s'arrête.
         const oubliee: never = a;
