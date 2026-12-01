@@ -1,10 +1,10 @@
 # Résultats des bancs
 
-Mesurés le 2026-11-29 16:09 : Apple M4, 10 cœurs, 16.0 Go, macOS 27.3 (26C5047e).
+Mesurés le 2026-12-01 08:53 : Apple M4, 10 cœurs, 16.0 Go, macOS 27.3 (26C5047e).
 
 | Outil | Version |
 |---|---|
-| Humalis | 3.1.0 (commit c9de93d) |
+| Humalis | 3.1.0 (commit ed22aa5) |
 | Node | v24.16.0 |
 | Python | Python 3.14.4 |
 | Rust | rustc 1.99.0 (b940084d7 2026-09-28) |
@@ -19,36 +19,36 @@ Mesurés le 2026-11-29 16:09 : Apple M4, 10 cœurs, 16.0 Go, macOS 27.3 (26C5047
 
 | Banc | Langage | Lignes | Compilation (ms) | Produit | Taille (Ko) |
 |---|---|---:|---:|---|---:|
-| tri | Humalis | 55 | 220,9 (159,6 + 61,3 assemblage) | `.construit/humalis-tri.mjs` | 2,9 |
+| tri | Humalis | 55 | 213,2 (154,3 + 59,0 assemblage) | `.construit/humalis-tri.mjs` | 3,0 |
 | tri | JavaScript | 46 | 0,0 | `tri/js/tri.mjs` | 2,0 |
 | tri | Python | 60 | 0,0 | `tri/python/tri.py` | 2,0 |
-| tri | Rust | 69 | 220,7 | `rust-tri` | 500,4 |
-| tri | Go | 79 | 1 758,2 ; cache rempli : 44,1 | `go-tri` | 2 423,9 |
-| tri | C++ | 56 | 489,0 | `cpp-tri` | 35,9 |
-| fib | Humalis | 6 | 213,8 (153,7 + 60,0 assemblage) | `.construit/humalis-fib.mjs` | 0,1 |
+| tri | Rust | 69 | 193,7 | `rust-tri` | 500,4 |
+| tri | Go | 79 | 3 459,0 ; cache rempli : 45,9 | `go-tri` | 2 423,9 |
+| tri | C++ | 56 | 547,6 | `cpp-tri` | 35,9 |
+| fib | Humalis | 6 | 216,3 (158,3 + 58,1 assemblage) | `.construit/humalis-fib.mjs` | 0,1 |
 | fib | JavaScript | 9 | 0,0 | `fib/js/fib.mjs` | 0,3 |
 | fib | Python | 11 | 0,0 | `fib/python/fib.py` | 0,3 |
-| fib | Rust | 14 | 111,0 | `rust-fib` | 498,5 |
-| fib | Go | 20 | 1 676,7 ; cache rempli : 44,4 | `go-fib` | 2 389,7 |
-| fib | C++ | 12 | 389,6 | `cpp-fib` | 32,8 |
-| arbres | Humalis | 22 | 219,0 (156,9 + 62,1 assemblage) | `.construit/humalis-arbres.mjs` | 0,3 |
+| fib | Rust | 14 | 104,7 | `rust-fib` | 498,5 |
+| fib | Go | 20 | 3 133,1 ; cache rempli : 43,5 | `go-fib` | 2 389,7 |
+| fib | C++ | 12 | 436,1 | `cpp-fib` | 32,8 |
+| arbres | Humalis | 22 | 236,7 (178,0 + 58,7 assemblage) | `.construit/humalis-arbres.mjs` | 0,3 |
 | arbres | JavaScript | 23 | 0,0 | `arbres/js/arbres.mjs` | 0,8 |
 | arbres | Python | 27 | 0,0 | `arbres/python/arbres.py` | 0,8 |
-| arbres | Rust | 40 | 121,4 | `rust-arbres` | 498,9 |
-| arbres | Go | 43 | 1 656,1 ; cache rempli : 44,7 | `go-arbres` | 2 389,8 |
-| arbres | C++ | 33 | 362,8 | `cpp-arbres` | 33,2 |
-| spectral | Humalis | 34 | 209,1 (146,5 + 62,6 assemblage) | `.construit/humalis-spectral.mjs` | 2,7 |
+| arbres | Rust | 40 | 132,9 | `rust-arbres` | 498,9 |
+| arbres | Go | 43 | 3 178,9 ; cache rempli : 42,4 | `go-arbres` | 2 389,8 |
+| arbres | C++ | 33 | 365,8 | `cpp-arbres` | 33,2 |
+| spectral | Humalis | 34 | 216,0 (157,5 + 58,5 assemblage) | `.construit/humalis-spectral.mjs` | 2,7 |
 | spectral | JavaScript | 43 | 0,0 | `spectral/js/spectral.mjs` | 1,2 |
 | spectral | Python | 40 | 0,0 | `spectral/python/spectral.py` | 1,0 |
-| spectral | Rust | 49 | 151,3 | `rust-spectral` | 498,5 |
-| spectral | Go | 59 | 1 629,9 ; cache rempli : 41,8 | `go-spectral` | 2 389,7 |
-| spectral | C++ | 44 | 372,3 | `cpp-spectral` | 33,9 |
-| bonjour | Humalis | 4 | 191,0 (137,1 + 53,9 assemblage) | `.construit/humalis-bonjour.mjs` | 0,0 |
+| spectral | Rust | 49 | 162,6 | `rust-spectral` | 498,5 |
+| spectral | Go | 59 | 3 076,0 ; cache rempli : 42,8 | `go-spectral` | 2 389,7 |
+| spectral | C++ | 44 | 369,6 | `cpp-spectral` | 33,9 |
+| bonjour | Humalis | 4 | 210,9 (153,5 + 57,4 assemblage) | `.construit/humalis-bonjour.mjs` | 0,0 |
 | bonjour | JavaScript | 1 | 0,0 | `bonjour/js/bonjour.mjs` | 0,0 |
 | bonjour | Python | 1 | 0,0 | `bonjour/python/bonjour.py` | 0,0 |
-| bonjour | Rust | 3 | 80,6 | `rust-bonjour` | 459,5 |
-| bonjour | Go | 5 | 1 523,4 ; cache rempli : 39,2 | `go-bonjour` | 2 372,8 |
-| bonjour | C++ | 4 | 42,3 | `cpp-bonjour` | 32,6 |
+| bonjour | Rust | 3 | 82,8 | `rust-bonjour` | 459,5 |
+| bonjour | Go | 5 | 3 128,0 ; cache rempli : 41,0 | `go-bonjour` | 2 372,8 |
+| bonjour | C++ | 4 | 45,1 | `cpp-bonjour` | 32,6 |
 
 ## Tri tout fait du langage
 
@@ -56,27 +56,27 @@ Temps du tri seul (mesuré par le programme), temps total du processus (lecture 
 
 | Éléments | Langage | Tri (ms, médiane ± écart) | Total (ms, médiane) | Mémoire max (Mo) | Passages |
 |---:|---|---:|---:|---:|---:|
-| 100 000 | Rust | 1,0 ± 0,4 | 5,6 | 2,5 | 11 |
-| 100 000 | JavaScript (Int32Array) | 1,4 ± 0,0 | 30,3 | 52,2 | 11 |
-| 100 000 | C++ | 1,5 ± 0,3 | 6,2 | 2,4 | 11 |
-| 100 000 | Humalis | 2,6 ± 0,0 | 33,4 | 57,8 | 11 |
-| 100 000 | Go | 4,8 ± 0,1 | 9,4 | 5,0 | 11 |
-| 100 000 | Python | 8,2 ± 0,1 | 32,7 | 19,0 | 11 |
-| 100 000 | JavaScript | 13,9 ± 0,1 | 44,9 | 56,8 | 11 |
-| 1 000 000 | Rust | 9,5 ± 0,0 | 17,3 | 9,3 | 7 |
-| 1 000 000 | C++ | 15,5 ± 0,7 | 32,0 | 13,2 | 7 |
-| 1 000 000 | JavaScript (Int32Array) | 15,5 ± 0,1 | 64,8 | 59,4 | 7 |
-| 1 000 000 | Humalis | 22,1 ± 2,2 | 88,4 | 121,7 | 7 |
-| 1 000 000 | Go | 58,2 ± 2,1 | 68,0 | 12,5 | 7 |
-| 1 000 000 | Python | 109,8 ± 1,8 | 258,6 | 62,2 | 7 |
-| 1 000 000 | JavaScript | 166,7 ± 0,6 | 231,8 | 114,8 | 7 |
-| 10 000 000 | Rust | 107,7 ± 0,1 | 149,3 | 78,0 | 5 |
-| 10 000 000 | C++ | 167,0 ± 0,1 | 292,3 | 141,9 | 5 |
-| 10 000 000 | JavaScript (Int32Array) | 167,2 ± 0,6 | 405,3 | 128,3 | 5 |
-| 10 000 000 | Humalis | 215,6 ± 1,8 | 594,7 | 551,3 | 5 |
-| 10 000 000 | Go | 652,9 ± 0,3 | 702,0 | 81,4 | 5 |
-| 10 000 000 | Python | 1 501,9 ± 3,1 | 3 200,5 | 510,3 | 5 |
-| 10 000 000 | JavaScript | 1 881,5 ± 14,0 | 2 245,5 | 522,7 | 5 |
+| 100 000 | Rust | 1,0 ± 0,3 | 8,3 | 2,5 | 11 |
+| 100 000 | JavaScript (Int32Array) | 1,4 ± 0,0 | 33,8 | 52,3 | 11 |
+| 100 000 | C++ | 1,6 ± 0,3 | 8,8 | 2,8 | 11 |
+| 100 000 | Humalis | 2,7 ± 0,1 | 37,0 | 57,9 | 11 |
+| 100 000 | Go | 5,0 ± 0,2 | 12,9 | 5,0 | 11 |
+| 100 000 | Python | 8,9 ± 0,3 | 36,8 | 19,0 | 11 |
+| 100 000 | JavaScript | 14,3 ± 0,1 | 48,5 | 57,1 | 11 |
+| 1 000 000 | Rust | 10,5 ± 0,5 | 21,2 | 9,4 | 7 |
+| 1 000 000 | C++ | 15,4 ± 0,4 | 31,9 | 13,2 | 7 |
+| 1 000 000 | JavaScript (Int32Array) | 15,4 ± 0,1 | 64,9 | 59,4 | 7 |
+| 1 000 000 | Humalis | 23,0 ± 2,3 | 92,6 | 121,9 | 7 |
+| 1 000 000 | Go | 57,6 ± 0,8 | 67,6 | 12,4 | 7 |
+| 1 000 000 | Python | 119,2 ± 4,0 | 299,3 | 62,2 | 7 |
+| 1 000 000 | JavaScript | 169,9 ± 1,4 | 240,4 | 114,9 | 7 |
+| 10 000 000 | Rust | 108,5 ± 0,6 | 152,3 | 78,0 | 5 |
+| 10 000 000 | JavaScript (Int32Array) | 167,3 ± 0,3 | 408,0 | 128,4 | 5 |
+| 10 000 000 | C++ | 167,8 ± 0,4 | 295,6 | 141,9 | 5 |
+| 10 000 000 | Humalis | 216,0 ± 1,8 | 601,1 | 588,3 | 5 |
+| 10 000 000 | Go | 653,7 ± 1,0 | 706,5 | 81,4 | 5 |
+| 10 000 000 | Python | 1 599,5 ± 9,5 | 3 513,3 | 510,3 | 5 |
+| 10 000 000 | JavaScript | 1 863,8 ± 10,0 | 2 242,0 | 522,7 | 5 |
 
 ## Même tri fusion écrit à la main
 
@@ -84,78 +84,78 @@ Temps du tri seul (mesuré par le programme), temps total du processus (lecture 
 
 | Éléments | Langage | Tri (ms, médiane ± écart) | Total (ms, médiane) | Mémoire max (Mo) | Passages |
 |---:|---|---:|---:|---:|---:|
-| 100 000 | C++ | 4,5 ± 0,0 | 9,1 | 3,2 | 11 |
-| 100 000 | Rust | 4,5 ± 0,0 | 8,6 | 3,2 | 11 |
-| 100 000 | Go | 4,9 ± 0,1 | 9,4 | 5,7 | 11 |
-| 100 000 | JavaScript | 13,2 ± 0,1 | 43,6 | 58,4 | 11 |
-| 100 000 | Humalis | 28,5 ± 0,5 | 59,5 | 61,5 | 11 |
-| 100 000 | Python | 68,1 ± 0,3 | 92,4 | 20,4 | 11 |
-| 1 000 000 | C++ | 54,5 ± 0,2 | 70,6 | 20,9 | 7 |
-| 1 000 000 | Rust | 55,5 ± 0,5 | 63,8 | 17,0 | 7 |
-| 1 000 000 | Go | 61,0 ± 5,5 | 71,0 | 16,7 | 7 |
-| 1 000 000 | JavaScript | 147,3 ± 0,4 | 211,7 | 115,6 | 7 |
-| 1 000 000 | Humalis | 238,5 ± 3,5 | 304,0 | 130,5 | 7 |
-| 1 000 000 | Python | 900,9 ± 5,2 | 1 025,2 | 75,5 | 7 |
-| 10 000 000 | C++ | 631,7 ± 0,3 | 756,5 | 218,2 | 5 |
-| 10 000 000 | Rust | 637,8 ± 0,8 | 679,7 | 154,4 | 5 |
-| 10 000 000 | Go | 700,2 ± 1,8 | 749,4 | 157,8 | 5 |
-| 10 000 000 | JavaScript | 1 722,3 ± 1,7 | 2 107,3 | 551,0 | 5 |
-| 10 000 000 | Humalis | 3 064,3 ± 28,9 | 3 443,4 | 701,9 | 5 |
-| 10 000 000 | Python | 13 832,2 ± 91,3 | 15 373,5 | 625,9 | 3 |
+| 100 000 | C++ | 4,5 ± 0,0 | 9,6 | 3,2 | 11 |
+| 100 000 | Rust | 4,5 ± 0,0 | 9,2 | 3,3 | 11 |
+| 100 000 | Go | 5,0 ± 0,0 | 9,9 | 5,7 | 11 |
+| 100 000 | JavaScript | 13,4 ± 0,1 | 45,2 | 58,4 | 11 |
+| 100 000 | Humalis | 22,8 ± 0,7 | 54,8 | 61,5 | 11 |
+| 100 000 | Python | 68,0 ± 0,4 | 93,4 | 20,3 | 11 |
+| 1 000 000 | C++ | 54,5 ± 0,1 | 70,9 | 20,9 | 7 |
+| 1 000 000 | Rust | 55,3 ± 0,1 | 63,9 | 17,1 | 7 |
+| 1 000 000 | Go | 59,6 ± 0,2 | 69,4 | 16,8 | 7 |
+| 1 000 000 | JavaScript | 147,4 ± 0,3 | 212,7 | 115,8 | 7 |
+| 1 000 000 | Humalis | 194,7 ± 3,0 | 260,5 | 130,0 | 7 |
+| 1 000 000 | Python | 922,7 ± 4,6 | 1 066,0 | 75,5 | 7 |
+| 10 000 000 | C++ | 663,9 ± 7,7 | 800,2 | 218,2 | 5 |
+| 10 000 000 | Rust | 670,5 ± 16,1 | 718,1 | 154,4 | 5 |
+| 10 000 000 | Go | 733,4 ± 7,3 | 788,8 | 157,8 | 5 |
+| 10 000 000 | JavaScript | 1 723,9 ± 4,6 | 2 112,5 | 551,1 | 5 |
+| 10 000 000 | Humalis | 2 539,0 ± 41,5 | 2 924,1 | 701,4 | 5 |
+| 10 000 000 | Python | 14 555,6 ± 1 889,1 | 16 266,5 | 625,9 | 3 |
 
 ## Fibonacci récursif (35)
 
 | Langage | Calcul (ms, médiane ± écart) | Total (ms) | Mémoire max (Mo) |
 |---|---:|---:|---:|
-| C++ | 15,0 ± 2,4 | 18,4 | 1,4 |
-| Rust | 16,3 ± 1,5 | 20,0 | 1,6 |
-| Go | 21,1 ± 0,9 | 25,2 | 4,1 |
-| JavaScript | 56,5 ± 4,3 | 81,7 | 49,5 |
-| Humalis | 59,6 ± 4,2 | 87,5 | 50,3 |
-| Python | 554,3 ± 3,7 | 571,3 | 13,4 |
+| C++ | 15,3 ± 1,0 | 20,6 | 1,4 |
+| Rust | 16,0 ± 1,2 | 20,9 | 1,7 |
+| Go | 20,1 ± 1,2 | 25,3 | 4,2 |
+| JavaScript | 52,9 ± 1,1 | 84,1 | 49,5 |
+| Humalis | 57,4 ± 4,1 | 88,4 | 50,3 |
+| Python | 591,3 ± 54,8 | 611,8 | 13,5 |
 
 ## binary-trees (16)
 
 | Langage | Calcul (ms, médiane ± écart) | Total (ms) | Mémoire max (Mo) | Résultat |
 |---|---:|---:|---:|---|
-| Humalis | 77,2 ± 0,3 | 105,4 | 90,2 | 14723759 |
-| JavaScript | 77,3 ± 0,2 | 105,1 | 89,2 | 14723759 |
-| Go | 121,1 ± 0,3 | 126,3 | 16,2 | 14723759 |
-| Rust | 234,0 ± 3,7 | 238,6 | 5,7 | 14723759 |
-| C++ | 250,9 ± 16,0 | 255,4 | 5,5 | 14723759 |
-| Python | 1 542,3 ± 12,7 | 1 559,7 | 61,7 | 14723759 |
+| Humalis | 80,6 ± 2,1 | 112,8 | 90,3 | 14723759 |
+| JavaScript | 81,8 ± 2,5 | 112,2 | 89,2 | 14723759 |
+| Go | 128,5 ± 3,3 | 135,4 | 15,7 | 14723759 |
+| Rust | 181,2 ± 6,3 | 187,4 | 5,8 | 14723759 |
+| C++ | 203,4 ± 22,0 | 208,9 | 5,5 | 14723759 |
+| Python | 1 719,0 ± 106,2 | 1 737,2 | 61,7 | 14723759 |
 
 ## spectral-norm (1000)
 
 | Langage | Calcul (ms, médiane ± écart) | Total (ms) | Mémoire max (Mo) | Résultat |
 |---|---:|---:|---:|---|
-| Rust | 26,2 ± 1,2 | 30,0 | 1,7 | 1.274224148 |
-| Go | 34,2 ± 0,1 | 38,2 | 4,5 | 1.274224148 |
-| C++ | 34,3 ± 0,7 | 37,7 | 1,5 | 1.274224148 |
-| JavaScript | 49,0 ± 0,3 | 74,7 | 52,6 | 1.274224148 |
-| Humalis | 59,5 ± 3,0 | 85,5 | 53,5 | 1.274224148 |
-| Python | 3 180,2 ± 21,0 | 3 197,9 | 13,9 | 1.274224148 |
+| Rust | 26,4 ± 0,4 | 32,1 | 1,7 | 1.274224148 |
+| Go | 35,0 ± 0,4 | 41,4 | 4,5 | 1.274224148 |
+| C++ | 36,6 ± 6,6 | 42,7 | 1,5 | 1.274224148 |
+| JavaScript | 49,7 ± 3,9 | 77,6 | 52,7 | 1.274224148 |
+| Humalis | 59,6 ± 3,8 | 88,0 | 53,6 | 1.274224148 |
+| Python | 3 286,4 ± 28,2 | 3 308,5 | 13,9 | 1.274224148 |
 
 ## Démarrage (« Bonjour »)
 
 | Langage | Total (ms, médiane ± écart) | Min | Max | hyperfine (ms, médiane ± écart) | Mémoire max (Mo) |
 |---|---:|---:|---:|---:|---:|
-| C++ | 1,9 ± 0,4 | 1,6 | 3,0 | 1,0 ± 0,0 | 1,4 |
-| Rust | 2,2 ± 0,9 | 1,8 | 5,6 | 1,2 ± 0,0 | 1,6 |
-| Go | 2,4 ± 0,2 | 2,1 | 2,9 | 1,6 ± 0,0 | 4,0 |
-| Python | 13,3 ± 0,1 | 12,9 | 13,5 | 12,5 ± 0,1 | 13,1 |
-| JavaScript | 22,5 ± 0,5 | 21,9 | 24,1 | 21,0 ± 0,7 | 45,6 |
-| Humalis | 23,8 ± 0,8 | 22,7 | 25,9 | 22,5 ± 0,9 | 46,7 |
+| C++ | 2,5 ± 0,8 | 1,8 | 5,4 | 1,2 ± 0,1 | 1,4 |
+| Rust | 2,6 ± 1,4 | 2,0 | 8,3 | 1,3 ± 0,1 | 1,6 |
+| Go | 2,8 ± 0,3 | 2,4 | 3,7 | 1,9 ± 0,3 | 4,0 |
+| Python | 14,8 ± 0,3 | 14,3 | 15,7 | 13,6 ± 0,2 | 13,1 |
+| JavaScript | 24,9 ± 0,8 | 23,8 | 26,7 | 22,5 ± 0,8 | 45,7 |
+| Humalis | 28,4 ± 10,7 | 25,4 | 86,0 | 24,5 ± 2,0 | 46,7 |
 
 ## Serveur HTTP (GET /api/messages, 50 connexions, oha)
 
 | Serveur | Requêtes/s | Latence moyenne (ms) | p99 (ms) | Réponses non 2xx | Démarrage (ms) | Mémoire au repos (Mo) | Après la charge (Mo) |
 |---|---:|---:|---:|---:|---:|---:|---:|
-| Go (net/http) | 196 122 | 0,25 | 1,74 | 0 | 338,1 | 9,5 | 21,5 |
-| JavaScript (node:http) | 139 854 | 0,36 | 0,70 | 0 | 47,0 | 62,5 | 106,7 |
-| JavaScript (Express 5 seul) | 82 049 | 0,61 | 1,18 | 0 | 56,4 | 64,5 | 107,7 |
-| Python (http.server) | 32 228 | 1,54 | 5,38 | 0 | 57,0 | 22,4 | 29,1 |
-| Humalis (mémoire, limite de débit levée) | 30 875 | 1,62 | 3,12 | 0 | 135,3 | 94,8 | 281,3 |
-| Humalis (mémoire, limites par défaut) | 29 867 | 1,67 | 3,24 | 298 716 | 347,0 | 94,2 | 785,3 |
-| Humalis (SQLite, limite de débit levée) | 21 588 | 2,32 | 4,49 | 0 | 130,2 | 96,3 | 284,7 |
+| Go (net/http) | 178 795 | 0,28 | 2,13 | 0 | 1 416,7 | 9,5 | 21,6 |
+| JavaScript (node:http) | 122 334 | 0,41 | 0,82 | 0 | 53,2 | 58,7 | 102,9 |
+| JavaScript (Express 5 seul) | 78 086 | 0,64 | 1,26 | 0 | 66,6 | 64,5 | 107,4 |
+| Python (http.server) | 33 373 | 1,48 | 5,12 | 0 | 131,7 | 22,6 | 29,0 |
+| Humalis (mémoire, limite de débit levée) | 30 410 | 1,64 | 3,15 | 0 | 436,8 | 90,6 | 279,9 |
+| Humalis (mémoire, limites par défaut) | 29 807 | 1,68 | 3,22 | 298 110 | 674,1 | 90,7 | 776,6 |
+| Humalis (SQLite, limite de débit levée) | 21 613 | 2,31 | 4,48 | 0 | 298,3 | 92,8 | 281,2 |
 

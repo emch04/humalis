@@ -1,0 +1,3 @@
+# Le démarrage : un programme qui ne fait qu'écrire « Bonjour ».
+programme :
+    afficher "Bonjour"

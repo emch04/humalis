@@ -1,0 +1,27 @@
+# binary-trees : beaucoup de petites fiches créées puis oubliées (le ramasse-miettes travaille).
+fonction arbre avec profondeur :
+    si profondeur est egal a 0 :
+        rendre fiche avec gauche rien et droite rien
+    rendre fiche avec gauche arbre(profondeur - 1) et droite arbre(profondeur - 1)
+
+fonction compter avec noeud :
+    si noeud.gauche est rien :
+        rendre 1
+    rendre 1 + compter(noeud.gauche) + compter(noeud.droite)
+
+fonction arbres avec n :
+    variable longue = arbre(n)
+    variable total = 0
+    variable d = 4
+    tant que d est inferieur ou egal a n :
+        variable iterations = 1
+        repeter n - d + 4 fois :
+            changer iterations par iterations * 2
+        repeter iterations fois :
+            changer total par total + compter(arbre(d))
+        changer d par d + 2
+    rendre total + compter(longue)
+
+programme :
+    variable n = en nombre de element 1 de arguments
+    afficher arbres(n)
