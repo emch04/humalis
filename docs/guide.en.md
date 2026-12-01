@@ -55,6 +55,10 @@ its own.
 35. [Recording and cropping media](#35-recording-and-cropping-media)
 36. [Debugging](#36-debugging)
 37. [Going to production](#37-going-to-production)
+38. [A board's firmware](#38-a-boards-firmware)
+39. [Buses and drivers](#39-buses-and-drivers)
+40. [A connected board](#40-a-connected-board)
+41. [Robots: ROS 2](#41-robots-ros-2)
 
 [French keywords at a glance](#french-keywords-at-a-glance)
 
@@ -2941,8 +2945,12 @@ compiler follows units: `distance / duree` is a speed in m/s, adding or comparin
 seconds is an error, and next to a measure a literal number states its unit (`d + 5 metres`).
 `{d}` shows its unit; `{d en kilometres}` and `{v en kilometres par heure}` convert. Units:
 metres, kilometres, centimetres, millimetres, grammes, kilogrammes, secondes, minutes, heures,
-degres, radians, volts, amperes, watts, newtons. At run time a measure is a plain number, stored in
-the base unit.
+millisecondes, microsecondes, degres, radians, tours (turns), degres celsius, volts, millivolts,
+amperes, milliamperes, ohms, watts, joules, wattheures, newtons, pascals, hectopascals, hertz,
+kilohertz, megahertz, lux, octets, kilooctets (bytes, 1024 bytes) and pourcents (`65 %` works too). A
+compound unit is written with `par` (per): `3000 tours par minute`, `2 metres par seconde`.
+Temperature is based on the degree Celsius, and a percentage is its own kind: `{humidite}` shows
+"65 %". At run time a measure is a plain number, stored in the base unit.
 
 ```humalis
 programme :
@@ -7042,6 +7050,392 @@ instance: rate limits, and the attachment volume per hour.
 
 Renting the machine, opening the domain, watching disk space, keeping backups elsewhere, and
 checking from time to time that they can be read back.
+
+---
+
+## 38. A board's firmware
+
+Humalis also writes the firmware of an electronic board: the ESP32-S3 and the ESP32 to begin with. The
+file names its pins, declares its real-time tasks, its interrupts and its timers, then says what the board
+does at start-up. `--cible carte` turns it into an ESP-IDF project; `humalis lancer` runs it on a simulated
+board, with no hardware.
+
+```humalis
+branchements :
+    voyant sur la broche 2 en sortie
+    bouton sur la broche 0 en entree, tiree vers le haut
+    ventilateur sur la broche 6 en modulation a 25 kilohertz, entre 0 et 90 %
+    sonde sur la broche 1 en analogique
+
+chien de garde 2 secondes
+
+variable seuil_atteint = faux
+variable appuis = canal
+variable mesures = liste de nombres de 60 au plus
+
+tache mesure toutes les 100 millisecondes, priorite haute, au plus 5 millisecondes :
+    variable v = tension de sonde
+    si v est plus grand que 1,5 volts :
+        changer seuil_atteint par vrai
+        regler ventilateur a 80 %
+    sinon :
+        changer seuil_atteint par faux
+        regler ventilateur a 20 %
+    si elle depasse :
+        noter "mesure en retard"
+
+tache boutons :
+    pour chaque n dans appuis :
+        afficher "appui sur le bouton"
+
+tache journal toutes les 1 minute, priorite basse, memoire 16 kilooctets :
+    si nombre de mesures est egal a 60 :
+        retirer element 1 de mesures de mesures
+    variable volts = arrondi de (tension de sonde / 1 volt) a 2 chiffres
+    ajouter volts a mesures
+    afficher "{nombre de mesures} mesures"
+
+quand bouton descend :
+    envoyer 1 dans appuis
+
+toutes les 500 millisecondes :
+    basculer voyant
+
+micrologiciel pour "esp32-s3" :
+    allumer voyant
+    afficher "démarrage"
+```
+
+### Pins
+
+`branchements :` names each pin once: its name, `sur la broche` (on pin) and its number (GPIO), then its mode.
+
+| Mode | Used with |
+|---|---|
+| `en sortie` (output) | `allumer voyant`, `eteindre voyant`, `basculer voyant` (on, off, toggle); `voyant est haut` |
+| `en entree` (input; `, tiree vers le haut` or `vers le bas`: pull-up, pull-down) | `bouton est appuye` (pressed), `est haut`, `est bas`; `quand bouton descend :` |
+| `en modulation a 25 kilohertz` (PWM; `, entre 0 et 90 %`) | `regler ventilateur a 60 %` (set the duty cycle) |
+| `en analogique` (analog) | `tension de sonde`: a measure in volts |
+
+The compiler checks that the pin exists on the board (and is not used by the flash memory), that it is
+wired only once, that an analog pin is on ADC1 (ADC2 is kept by Wi-Fi), and that each sentence fits the
+mode. With a pull-up, an input is "pressed" when it is low. A duty cycle written outside a PWM pin's bounds
+is refused; a computed one is brought back within the bounds and the log says so. Pins are named at the
+top of the file, before the tasks and functions that use them.
+
+### Tasks
+
+`tache nom :` is a FreeRTOS task, with its settings separated by commas:
+
+- `toutes les 10 millisecondes` (every 10 ms): the period; the task wakes at the planned time, with no
+  drift. Without a period it runs once (and may wait on a channel, like `boutons`);
+- `priorite haute`, `normale` (the default) or `basse`: high, normal or low priority;
+- `au plus 2 millisecondes` (at most): the deadline of one round; `si elle depasse :` (if it overruns),
+  inside the task, runs when a round took longer, otherwise the log notes it;
+- `memoire 16 kilooctets`: its memory zone (8 KB by default);
+- `sur le coeur 1`: the core it runs on.
+
+An error that nothing catches is written to the log with its line, and the task starts again at its next
+round. `attendre`, channels, `essayer` and `refuser` work in a task. `lancer tache` is not allowed: a task's
+memory is reserved at start-up, so a task is declared at the top of the file.
+
+`chien de garde 2 secondes` (watchdog) restarts the board when a task round lasts longer.
+
+### Interrupts and timers
+
+`quand bouton monte :`, `descend :` or `change :` (rises, falls, changes) listens to an input;
+`toutes les 500 millisecondes :`, at the top of the file, is a timer. Their block must finish quickly and
+never wait: the compiler only allows numbers, booleans, pins and `envoyer … dans` a board channel there; a
+text, a list, `attendre` or a function that uses them is refused, with the line. The rest goes through a
+channel to a task. On the board, the interrupt only drops its number into a queue: a priority-20 task runs
+the block.
+
+### Memory, without a garbage collector
+
+The variables at the top of the file are the board's, shared by the tasks: a number (with or without a
+unit), a boolean, a channel of numbers or booleans, or a bounded list (`liste de nombres de 60 au plus`,
+a list of at most 60 numbers). They are read and changed without races between the two cores. A bounded
+list refuses one element more than its bound; in a task, `ajouter` only goes to a bounded list, so memory
+never grows without end.
+
+Each task has its own memory zone, reserved at start-up, and nothing goes through `malloc` afterwards. The
+zone is emptied at the end of each round; when full, it stops the round (the log says so) and the task
+starts again at its next round. The compiler counts each task's memory (zone and stack) and refuses what
+exceeds the board; `--cible carte` prints this count.
+
+### Trying it on the simulated board
+
+```sh
+humalis lancer serre.humalis --scenario serre-scenario.txt
+```
+
+The simulated board runs the same C on this machine, with a virtual clock: only waits move time forward.
+The scenario gives the inputs, at their time:
+
+```
+0 ms : sonde a 1,65 volts
+120 ms : bouton descend
+130 ms : bouton monte
+fin a 3 secondes
+```
+
+Each log line carries its time: `[120 ms] appui sur le bouton`, `[250 ms] voyant : bas`.
+
+### The ESP-IDF project
+
+```sh
+humalis compile serre.humalis --cible carte --sortie serre-esp32
+cd serre-esp32 && idf.py set-target esp32s3 && idf.py build && idf.py flash monitor
+```
+
+The folder holds `main/programme.c` (one C function per task, interrupt and start-up), the runtime
+(`humalis.c`, `humalis.h`, `humalis-carte.h`), `main/carte-esp32.c` (FreeRTOS, GPIO, LEDC, ADC, timers,
+watchdog) and `sdkconfig.defaults`. When `idf.py` is on the PATH, the command also builds the firmware;
+otherwise it says how. `--simulee` writes the simulated board instead (`make`, then
+`./micrologiciel scenario.txt`). The complete example is `exemples/regulateur-de-serre.humalis`.
+
+## 39. Buses and drivers
+
+A sensor, a display or a GPS talks over an i2c bus, an spi bus or a serial link. The wiring declares the bus,
+then each device on it and the driver that knows how to talk to it. A driver has its fields and functions;
+inside them, `lire` (read) and `ecrire` (write) address its device.
+
+```humalis
+branchements :
+    voyant sur la broche 2 en sortie
+    bus i2c capteurs : donnees 8, horloge 9, a 400 kilohertz
+    thermo sur le bus capteurs en tmp102
+
+pilote tmp102 sur i2c a l'adresse 0x48 :
+    lectures : nombre
+
+    # Deux octets, poids fort d'abord : la température en 256es de degré.
+    fonction temperature rend degres celsius :
+        lire 2 octets au registre 0x00 dans brut
+        changer lectures par lectures + 1
+        rendre entier de brut 1 a 2, poids fort d'abord, signe / 256 * 1 degres celsius
+
+tache mesure toutes les 1 seconde :
+    variable t = arrondi de (thermo.temperature() / 1 degres celsius) a 2 chiffres
+    afficher "{t} °C"
+
+micrologiciel pour "esp32-s3" :
+    allumer voyant
+```
+
+- **Buses**: `bus i2c capteurs : donnees 8, horloge 9, a 400 kilohertz`;
+  `bus spi ecran : horloge 12, donnees 11, retour 13, choix 10, a 20 megahertz`;
+  `liaison serie gps : emission 17, reception 18, a 9600 bauds`. The compiler checks the pins, the
+  frequencies and how many buses the board has.
+- **Devices**: `thermo sur le bus capteurs en tmp102` takes the driver's address;
+  `en tmp102 a l'adresse 0x49` changes it. Two devices on one i2c bus never share an address; a serial link
+  or an spi bus carries a single device.
+- **Reading and writing**: `lire 6 octets au registre 0xF7 dans brut`, `ecrire [0xF4, 0x27]` (i2c);
+  `echanger [0x9F, 0, 0] avec ecran dans retour` (spi); `lire 32 octets dans trame` and
+  `lire une ligne dans phrase` (serial). Outside a driver, name the bus:
+  `lire 2 octets de capteurs a 0x50 dans brut`.
+- **Bytes**: `0x76` and `0b1010` are written as is; `et binaire`, `ou binaire`, `ou exclusif`, `non binaire`,
+  `decale de 4 a droite` (or `a gauche`) and `bit 3 de x` work on unsigned 32 bits, on every target.
+  `entier de brut 1 a 2, poids fort d'abord, signe` assembles bytes; `(octets)` is their type, the same as for
+  a binary file (`octets de`, `lire les octets du fichier`): a frame read on a bus or a written list `[0x42, 0x4D]`
+  goes in as is.
+- **Units in types**: `rend degres celsius`, `(metres par seconde)`.
+- **One device, one task**: two tasks run at the same time; a device used by both would mix their exchanges.
+  One task owns it and passes its readings to the others.
+
+Drivers live in packages: `utiliser paquet "bme280"` (temperature, humidity, pressure, with the datasheet's
+compensation) and `utiliser paquet "pms5003"` (fine particles) are in `exemples/paquets/`. On the simulated
+board, the scenario fills the registers and the serial link:
+
+```
+0 ms : capteurs a 0x48, registre 0x00 = [0x19, 0x40]
+500 ms : gps recoit "$GPGGA,123519,4807.038,N,01131.000,E,1,08,0.9,545.4,M,46.9,M,,*47"
+1000 ms : air recoit [0x42, 0x4D, 0x00, 0x1C]
+fin a 3 secondes
+```
+
+The log shows every write: `[3 ms] capteurs → 0x76 : F4 27`. The ESP-IDF project uses `i2c_master`,
+`spi_master` and `uart`.
+
+## 40. A connected board
+
+A board joins Wi-Fi, talks to an MQTT broker, shows itself to a phone over Bluetooth, keeps its settings in
+flash, sleeps, and updates itself remotely with a signed firmware.
+
+```humalis
+branchements :
+    voyant sur la broche 2 en sortie
+    bouton sur la broche 0 en entree, tiree vers le haut
+
+variable reseau = "" avec memorisee en secret
+variable cle_reseau = "" avec memorisee en secret
+variable intervalle = 60 avec memorisee
+variable temperature = 21,5
+variable reveils = 0 gardee pendant le sommeil
+
+messagerie "mqtts://messages.exemple:8883" :
+    quand un message arrive sur "station/commandes" :
+        si message est egal a "dors" :
+            dormir 10 minutes
+
+bluetooth "Station" :
+    service "181A" :
+        caracteristique temperature "2A6E" en lecture et en notification
+        caracteristique intervalle "2A21" en lecture et en ecriture
+        caracteristique reseau "FF01" en ecriture
+        caracteristique cle_reseau "FF02" en ecriture
+
+quand le wifi se coupe :
+    eteindre voyant
+
+quand le wifi revient :
+    allumer voyant
+
+sommeil leger autorise
+
+tache mesure toutes les 1 minute :
+    publier temperature sur "station/temperature"
+    notifier temperature
+
+tache mise_a_jour toutes les 6 heures, priorite basse, memoire 16 kilooctets :
+    essayer :
+        mettre a jour depuis "https://maj.exemple/station.signe.bin" signee par "-----BEGIN PUBLIC KEY----- MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAEYgpAskDCCfeFmwtarscArniUSlau NRx1atBehcDn12ba4e7NeqVxP14hIfDf7KA7t6xscrql11Dh9wLIgtwZaw== -----END PUBLIC KEY-----"
+    si erreur :
+        afficher "Mise à jour refusée : {raison}"
+
+micrologiciel pour "esp32-s3" :
+    changer reveils par reveils + 1
+    essayer :
+        se connecter au wifi reseau avec cle_reseau
+        valider la mise a jour
+    si erreur :
+        afficher "Wi-Fi : {raison} ; réglez le réseau par Bluetooth."
+```
+
+- **Wi-Fi**: `se connecter au wifi reseau avec cle_reseau` waits at most ten seconds, then raises an error
+  that `essayer` catches. The board reconnects by itself afterwards; `quand le wifi se coupe :` and
+  `quand le wifi revient :` run on every change.
+- **Flash memory**: `avec memorisee` keeps a board variable when power goes off (a number, a boolean or a
+  text); `en secret` for a password. Every change is written.
+- **Messaging**: `messagerie "mqtts://…" :`, then one `quand un message arrive sur "sujet" :` per subscribed
+  topic; `message` is the text received. `publier temperature sur "station/temperature"` sends a text, a
+  number (with a dot: `21.5`) or a boolean.
+- **Bluetooth**: `bluetooth "Station" :`, its services and their characteristics. Each one shows a board
+  variable, `en lecture` (read), `en ecriture` (write) or `en notification`; `notifier temperature` tells the
+  listening phone. Known identifiers (2A6E temperature, 2A6F humidity, 2A6D pressure, 2A19 battery) are
+  encoded as the standard says; a phone sets the network by writing `reseau` and `cle_reseau`.
+- **Sleep**: `dormir 10 minutes` or `dormir jusqu'a ce que bouton descende` puts the board in deep sleep; it
+  restarts on wake-up, with its stored variables and those `gardee pendant le sommeil` (a number or a
+  boolean). `sommeil leger autorise` lets it doze between two rounds of its tasks.
+- **Updates**: `mettre a jour depuis "https://…" signee par "…"` downloads the next firmware, checks its
+  signature before writing anything, installs it and restarts. The new version calls
+  `valider la mise a jour` once it has proved itself; otherwise the board goes back to the previous one.
+
+```sh
+humalis signer cles cles-station
+humalis signer station-esp32/build/station.bin --cle cles-station/cle-privee.pem
+```
+
+The first command creates the key pair (the public key goes into `signee par`, the private key stays out of
+the repository); the second writes `station.signe.bin`, to put on the server. On the simulated board, the
+scenario drives the server (a signed file on this machine, checked with `openssl`), the network and the phone:
+
+```
+0 ms : serveur "https://maj.exemple/station.signe.bin" sert "station.signe.bin"
+3 secondes : bluetooth ecrit reseau = "Atelier"
+12 secondes : messagerie station/commandes recoit "dors"
+24 secondes : wifi se coupe
+27 secondes : wifi revient
+fin a 36 secondes
+```
+
+The ESP-IDF project uses NimBLE, Espressif's MQTT client (downloaded from its registry on the first build),
+PSA for the signature and a 4 MB partition table (two slots when the board updates itself). An `en secret`
+variable is encrypted in flash when flash encryption is enabled. The complete example is
+`exemples/station-de-mesure.humalis`: a BME280, a PMS5003, set-up over Bluetooth, publishing at the
+interval received, updating on request.
+
+## 41. Robots: ROS 2
+
+Humalis writes ROS 2 nodes: what a node receives, what it publishes, its services and parameters, with units in the
+messages; and a supervision that has the last word.
+
+```humalis
+noeud "base_mobile" :
+    parametre vitesse_max = 0,5 metres par seconde
+    variable odometrie (Odometry)
+    variable batterie (BatteryState)
+
+    recevoir commande (Twist) sur "/cmd_vel" :
+        variable v = commande.lineaire.x
+        si v est superieur a vitesse_max :
+            changer v par vitesse_max
+        changer odometrie.vitesse.lineaire.x par v
+        changer odometrie.vitesse.angulaire.z par commande.angulaire.z
+
+    recevoir mesure (BatteryState) sur "/batterie" :
+        changer batterie par mesure
+
+    publier odometrie sur "/odom" toutes les 100 millisecondes
+
+    service "arret_urgence" :
+        passer en etat "urgence"
+        rendre "arrêt demandé"
+
+superviser base_mobile :
+    si aucune commande depuis 500 millisecondes :
+        changer odometrie.vitesse.lineaire.x par 0 metres par seconde
+        arreter les moteurs
+    si batterie.tension est inferieure a 10,5 volts et etat est egal a "normal" :
+        passer en etat "batterie faible"
+```
+
+- **Messages**: `Twist` (`lineaire`, `angulaire`), `Odometry` (`position`, `cap`, `vitesse`), `Imu`
+  (`acceleration`, `rotation`, `roulis`, `tangage`, `cap`), `BatteryState` (`tension`, `courant`, `charge`),
+  `LaserScan` (`angle_min`, `angle_max`, `pas`, `distances`). Every field has its unit: degrees in a radian field
+  are converted, metres per second in a radians-per-second field are refused.
+- **Receiving**: `recevoir commande (Twist) sur "/cmd_vel" :`; `commande.lineaire.x` is read in the block.
+  `changer batterie par mesure` copies a whole message.
+- **Publishing**: `publier odometrie sur "/odom" toutes les 100 millisecondes`, or `publier odometrie sur "/odom"`
+  once, inside a block.
+- **Parameters**: `parametre vitesse_max = 0,5 metres par seconde` is read like a variable and set from outside
+  (`ros2 param set /base_mobile vitesse_max 0.2`).
+- **Services**: `service "arret_urgence" :` (the standard Trigger service); `rendre "…"` gives the answer; a block
+  that fails answers "failure" with the reason.
+- **Supervision**: `superviser base_mobile :` is checked every 10 milliseconds, before any task.
+  `aucune commande depuis 500 millisecondes` is true when the last message received is older (or none ever came).
+  `passer en etat "…"` changes the robot's state, published on `/diagnostics`; `etat` reads it.
+  `arreter les moteurs` sets every PWM output to 0 %; until the robot is back to the "normal" state, `regler` on
+  them is ignored.
+
+**Where it runs.** A file of nodes without `micrologiciel pour` targets a Linux computer (a Raspberry Pi, a PC)
+with ROS 2 Jazzy:
+
+```sh
+humalis compile robot.humalis --cible ros2 --sortie robot-ros2
+docker run --rm -it --network host robot
+```
+
+The command writes a colcon package (C on rclc, `package.xml`, Dockerfile) and builds it in Docker when Docker
+answers. With pins (`branchements :` and `micrologiciel pour "esp32-s3"`), the nodes run on the simulated board; on
+the ESP32 itself through micro-ROS: the board talks to a micro-ROS agent over its UART0 serial link (`--cible carte`;
+the generated `LISEZMOI.md` says how to start the agent). The simulated board plays messages, services and
+parameters:
+
+```
+0 ms : /batterie recoit tension 12
+50 ms : /cmd_vel recoit lineaire.x 0,3, angulaire.z 0,1
+120 ms : /scan recoit angle_min -1,5708, angle_max 1,5708, pas 0,3927, distances [3; 2; 0,4]
+250 ms : appel arret_urgence
+300 ms : parametre vitesse_max a 0,2
+fin a 1 seconde
+```
+
+The log shows every publication (`[100 ms] /odom : vitesse.lineaire.x 0,3`), every state and every answer. The
+complete example is `exemples/robotique/`: the mobile base (ESP32-S3: motors, encoders, wheel control at 100 Hz, odometry,
+bumper, battery) and the brain (Raspberry Pi: it reads the laser and decides the command). The brain's whole
+decision lives in two functions with written units, `avancer` and `tourner`: a model can one day replace the rules
+there, without changing the node or the supervision.
 
 ---
 

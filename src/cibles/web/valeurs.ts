@@ -118,6 +118,18 @@ export function typeDe(valeur: Valeur, contexte: Contexte): TypeValeur {
       return { genre: 'nombre' };
     case 'fonctionNommee':
       return { genre: 'fonction', retour: { genre: 'inconnu' } };
+    // L'embarqué (la cible carte se sert de ces types) : « tension de sonde » est un nombre, « bouton est appuye » un booléen.
+    case 'lectureBroche':
+      return valeur.lecture === 'tension' ? { genre: 'nombre' } : { genre: 'booleen' };
+    // Le niveau 5 : « etat » est un texte, « aucune commande depuis … » un booléen.
+    case 'valeurRos':
+      return valeur.lecture === 'etat' ? { genre: 'texte' } : { genre: 'booleen' };
+    case 'listeBornee':
+      return { genre: 'liste', de: valeur.de === 'booleen' ? { genre: 'booleen' } : { genre: 'nombre' } };
+    case 'lectureBus':
+      return valeur.operation === 'lireLigne' ? { genre: 'texte' } : { genre: 'liste', de: { genre: 'nombre' } };
+    case 'appelPilote':
+      return { genre: 'inconnu' };
     case 'canalVide':
       return { genre: 'canal', de: { genre: 'inconnu' } };
     case 'reception':
@@ -243,6 +255,12 @@ export function expression(valeur: Valeur, contexte: Contexte): string {
       return camel(valeur.nom);
     // L'analyse les garde au programme en ligne de commande : une page React ne les écrit jamais.
     case 'systeme':
+    case 'lectureBroche':
+    case 'valeurRos':
+    case 'listeBornee':
+    case 'lectureBus':
+    case 'appelPilote':
+      throw new Error('les broches et les listes bornées s\'écrivent dans un micrologiciel (--cible carte)');
     case 'canalVide':
     case 'reception':
     case 'tacheLancee':

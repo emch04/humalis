@@ -71,3 +71,6 @@ programme :
     variable paquet_b = [octets de "été", octets de "ab"]
     si paquet_a est egal a paquet_b :
         afficher "listes d’octets égales"
+    variable entete = octets de "AB"
+    afficher entier de entete 1 a 2, poids fort d'abord
+    afficher entier de entete 1 a 2, poids faible d'abord

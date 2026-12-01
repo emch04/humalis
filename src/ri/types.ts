@@ -66,6 +66,10 @@ export interface Application {
   fonctions: FonctionRI[];
   /** « programme : » : ce que fait le programme en ligne de commande (cible « programme »). « arguments » y est une variable. */
   programme?: { corps: Action[]; ligne: number };
+  /** « micrologiciel pour "esp32-s3" : » : le micrologiciel d'une carte (cible « carte »). */
+  micrologiciel?: MicrologicielRI;
+  /** « pilote bme280 sur i2c … » : les pilotes de composants, avec leurs champs et leurs fonctions. */
+  pilotes?: PiloteRI[];
   /**
    * « test "double" : » : les essais de fonctions, lancés par « humalis tester » avec Node. `attendu` : la valeur
    * attendue (« vaut ») ; `refus` : le message d'erreur attendu (« refuse »).
@@ -1064,6 +1068,16 @@ type ActionSeule =
       corps?: Action[];
     }
   | { type: 'locale'; nom: string; typeValeur: TypeValeur; valeur: Valeur }
+  /** L'embarqué : « allumer led », « eteindre led », « basculer led », « regler ventilateur a 60 % » (`valeur` en pourcents). */
+  | { type: 'broche'; operation: 'allumer' | 'eteindre' | 'basculer' | 'regler'; broche: string; valeur?: Valeur }
+  /** « ecrire [0xF4, 0x27] sur capteurs a 0x76 » ; sans `bus` : dans un pilote, vers son appareil. */
+  | { type: 'bus'; operation: 'ecrire'; genre: 'i2c' | 'spi' | 'serie'; bus?: string; adresse?: Valeur; valeur: Valeur }
+  /** « meteo.preparer() » seul sur une ligne. */
+  | { type: 'appelPilote'; appareil: string; fonction: string; arguments: Valeur[] }
+  /** Le niveau 3 : Wi-Fi, « publier », « notifier », « mettre a jour depuis … signee par … », « valider la mise a jour », « dormir ». */
+  | { type: 'carte'; operation: 'wifi' | 'publier' | 'notifier' | 'mettreAJour' | 'valider' | 'dormir'; valeurs: Valeur[]; nom?: string; front?: 'monte' | 'descend' }
+  /** Niveau 5 : « publier odometrie sur "/odom" », « passer en etat "urgence" », « arreter les moteurs », « rendre "…" », « changer batterie par mesure ». */
+  | { type: 'ros'; operation: 'publier' | 'etat' | 'arreter' | 'rendre' | 'copier'; noms: string[]; valeur?: Valeur }
   | {
       type: 'requete';
       adresse: string;
@@ -1204,6 +1218,16 @@ type ActionSeule =
     };
 
 export type Valeur =
+  /** L'embarqué : « bouton est appuye », « est haut », « est bas » (un booléen) ; « tension de sonde » (en volts). */
+  | { type: 'lectureBroche'; lecture: 'appuye' | 'haut' | 'bas' | 'tension'; broche: string }
+  /** « etat », « aucune commande depuis 500 millisecondes » (`duree` en microsecondes). */
+  | { type: 'valeurRos'; lecture: 'etat' | 'aucune'; message?: string; duree?: number }
+  /** « liste de nombres de 60 au plus » : une liste vide qui ne dépassera jamais `borne` éléments. */
+  | { type: 'listeBornee'; de: 'nombre' | 'entier' | 'booleen'; borne: number }
+  /** Ce qu'un bus rend : « lire 6 octets de capteurs a 0x76 au registre 0xF7 », « lire une ligne de gps », « echanger … avec ecran ». */
+  | { type: 'lectureBus'; operation: 'lire' | 'lireLigne' | 'echanger'; genre: 'i2c' | 'spi' | 'serie'; bus?: string; adresse?: Valeur; registre?: Valeur; nombre?: Valeur; valeur?: Valeur }
+  /** « meteo.temperature() » : la valeur que rend une fonction du pilote d'un appareil. */
+  | { type: 'appelPilote'; appareil: string; fonction: string; arguments: Valeur[] }
   /**
    * Un texte ; un « {…} » au format français porte `format` (nombre et date :
    * décision F1 ; devise : L6), et un mot à accorder porte `pluriel` (L6).
@@ -1371,4 +1395,113 @@ export interface FormesRI {
   boutonsNotification: { bouton: string; ecran: Ecran; ligne: number }[];
   /** « donnee locale notes avec chiffree : » : une vraie base sur l'appareil (SQLite, IndexedDB). */
   donneesLocales: (DonneeLocaleOptions & { nom: string; ligne: number })[];
+}
+
+/* ─── L'embarqué ──────────────────────────────────────────────────────── */
+
+export interface BrocheRI {
+  nom: string;
+  numero: number;
+  mode: 'sortie' | 'entree' | 'modulation' | 'analogique';
+  tirage?: 'haut' | 'bas';
+  /** En hertz. */
+  frequence?: number;
+  /** Les bornes du rapport, en pourcents. */
+  bornes?: { min: number; max: number };
+  ligne: number;
+}
+
+export interface TacheRI {
+  nom: string;
+  /** En microsecondes ; sans période, la tâche tourne une fois (et peut boucler ou attendre un canal). */
+  periode?: number;
+  priorite: 'haute' | 'normale' | 'basse' | 'supervision';
+  /** L'échéance d'un tour, en microsecondes. */
+  echeance?: number;
+  /** La zone de la tâche, en octets. */
+  memoire: number;
+  coeur?: number;
+  corps: Action[];
+  depasse?: Action[];
+  ligne: number;
+}
+
+export type EvenementCarteRI =
+  | { genre: 'interruption'; broche: string; front: 'monte' | 'descend' | 'change'; corps: Action[]; ligne: number }
+  /** `periode` en microsecondes. */
+  | { genre: 'minuterie'; periode: number; corps: Action[]; ligne: number }
+  | { genre: 'wifi'; etat: 'coupe' | 'revient'; corps: Action[]; ligne: number }
+  /** Un message reçu par un nœud ROS 2 (`recevoir` : son rang dans `ros.recevoirs`), un service appelé (niveau 5). */
+  | { genre: 'message'; recevoir: number; corps: Action[]; ligne: number }
+  | { genre: 'service'; service: number; corps: Action[]; ligne: number };
+
+/** Un champ numérique d'un message ROS 2 : son chemin (« vitesse.lineaire.x »), la variable de la carte qui le porte. */
+export interface ChampRosRI {
+  chemin: string;
+  variable: string;
+  /** Une liste de nombres (les distances d'un LaserScan). */
+  liste?: true;
+}
+
+/** Les nœuds ROS 2 d'un micrologiciel (niveau 5). */
+export interface RosRI {
+  noeuds: { nom: string; ligne: number }[];
+  recevoirs: { noeud: number; nom: string; message: string; sujet: string; champs: ChampRosRI[]; ligne: number }[];
+  /** Chaque couple (message, sujet) publié, par une minuterie ou dans un bloc. */
+  publications: { noeud: number; variable: string; message: string; sujet: string; champs: ChampRosRI[] }[];
+  services: { noeud: number; nom: string; ligne: number }[];
+  parametres: { noeud: number; nom: string; ligne: number }[];
+  /** Les états du robot ; « normal » est le premier. */
+  etats: string[];
+}
+
+/** Une variable de la carte : statique, lue et changée sous une section critique (deux cœurs). */
+export interface VariableCarteRI {
+  nom: string;
+  sorte: 'nombre' | 'entier' | 'booleen' | 'canal' | 'liste' | 'texte';
+  /** La valeur de départ (nombre, booléen, ou texte d'une variable mémorisée). */
+  depart?: number | boolean | string;
+  /** « avec memorisee [en secret] » : gardée dans la mémoire flash (NVS) ; « gardee pendant le sommeil » : en mémoire RTC. */
+  memorisee?: true;
+  secret?: true;
+  gardee?: true;
+  /** Une liste bornée : la sorte de ses éléments et sa borne. */
+  de?: 'nombre' | 'entier' | 'booleen';
+  borne?: number;
+  typeValeur: TypeValeur;
+  ligne: number;
+}
+
+export interface MicrologicielRI {
+  carte: string;
+  ligne: number;
+  corps: Action[];
+  broches: BrocheRI[];
+  taches: TacheRI[];
+  evenements: EvenementCarteRI[];
+  /** En microsecondes. */
+  chienDeGarde?: number;
+  variables: VariableCarteRI[];
+  /** Les bus : leurs broches et leur fréquence (en hertz, ou en bauds pour une liaison série). */
+  bus: { nom: string; genre: 'i2c' | 'spi' | 'serie'; broches: { role: string; numero: number }[]; frequence: number; ligne: number }[];
+  /** Les appareils : leur bus, leur pilote, leur adresse (i2c). */
+  appareils: { nom: string; bus: string; pilote: string; adresse?: number; ligne: number }[];
+  /** La messagerie (MQTT) : son adresse et ses abonnements (« message » y est le texte reçu). */
+  messagerie?: { adresse: Valeur; abonnements: { sujet: string; corps: Action[]; ligne: number }[]; ligne: number };
+  bluetooth?: {
+    nom: string;
+    services: { uuid: string; caracteristiques: { variable: string; uuid: string; lecture: boolean; ecriture: boolean; notification: boolean; ligne: number }[]; ligne: number }[];
+    ligne: number;
+  };
+  sommeilLeger?: true;
+  ros?: RosRI;
+}
+
+export interface PiloteRI {
+  nom: string;
+  genre: 'i2c' | 'spi' | 'serie';
+  adresse?: number;
+  champs: { nom: string; typeValeur: TypeValeur }[];
+  fonctions: FonctionRI[];
+  ligne: number;
 }

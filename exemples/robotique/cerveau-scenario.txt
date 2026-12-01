@@ -1,0 +1,14 @@
+# Le scénario du cerveau (exemples/robotique/cerveau.humalis) sur la carte simulée : neuf rayons laser, de -90° à
+# +90° par pas de 22,5° (en radians). La voie est libre, puis un obstacle approche devant (le côté gauche est dégagé),
+# puis le laser se tait : la supervision arrête le robot ; il ne repart qu'après le service « reprendre ».
+
+0 ms : /scan recoit angle_min -1,5708, angle_max 1,5708, pas 0,3927, distances [3; 3; 3; 3; 3; 3; 3; 3; 3]
+100 ms : /scan recoit angle_min -1,5708, angle_max 1,5708, pas 0,3927, distances [3; 3; 3; 3; 3; 3; 3; 3; 3]
+200 ms : /scan recoit angle_min -1,5708, angle_max 1,5708, pas 0,3927, distances [3; 3; 0,5; 0,5; 0,4; 2; 2; 3; 3]
+300 ms : /scan recoit angle_min -1,5708, angle_max 1,5708, pas 0,3927, distances [3; 3; 0,5; 0,5; 0,2; 2; 2; 3; 3]
+# Le laser se tait.
+1200 ms : appel reprendre
+1400 ms : /scan recoit angle_min -1,5708, angle_max 1,5708, pas 0,3927, distances [3; 3; 3; 3; 3; 3; 3; 3; 3]
+1450 ms : appel reprendre
+1500 ms : /scan recoit angle_min -1,5708, angle_max 1,5708, pas 0,3927, distances [3; 3; 3; 3; 3; 3; 3; 3; 3]
+fin a 1650 ms

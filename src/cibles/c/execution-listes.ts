@@ -12,7 +12,14 @@ static HValeur h_liste_vide(size_t capacite) {
   l->nombre = 0;
   l->capacite = capacite;
   l->elements = capacite ? h_allouer(capacite * sizeof(HValeur)) : NULL;
+  l->borne = 0;
   return h_temporaire(h_objet(&l->tete));
+}
+
+HValeur h_liste_bornee(size_t borne) {
+  HValeur l = h_liste_vide(borne < 8 ? borne : 8);
+  h_l(l)->borne = borne;
+  return l;
 }
 
 static void h_liste_pousser(HListe *l, HValeur v) {
@@ -33,6 +40,7 @@ HValeur h_liste(size_t nombre, const HValeur *elements) {
 static HValeur h_liste_copie(HListe *source) {
   HValeur l = h_liste_vide(source->nombre);
   for (size_t i = 0; i < source->nombre; i++) h_liste_pousser(h_l(l), source->elements[i]);
+  h_l(l)->borne = source->borne;
   return l;
 }
 
@@ -224,7 +232,9 @@ static HDico *h_dico_a_soi(HValeur *variable) {
 
 void h_ajouter(HValeur *liste, HValeur valeur) {
   valeur = h_prise(valeur);  /* « ajouter l à l » : c'est l'ancienne l qui est ajoutée */
-  h_liste_pousser(h_liste_a_soi(liste, "ajouter … à …"), valeur);
+  HListe *l = h_liste_a_soi(liste, "ajouter … à …");
+  if (l->borne && l->nombre >= l->borne) h_erreur("la liste est pleine : %zu élément%s au plus.", l->borne, l->borne > 1 ? "s" : "");
+  h_liste_pousser(l, valeur);
 }
 
 void h_retirer(HValeur *liste, HValeur valeur) {

@@ -1,0 +1,128 @@
+paquet "bme280" version "1.0.0"
+
+# Le pilote du BME280 (Bosch) : température, pression et humidité, sur un bus i2c (adresse 0x76, ou 0x77 quand la
+# broche SDO est reliée au 3,3 V). La compensation est celle de la fiche technique (section 8.1, en nombres à virgule).
+#
+#     branchements :
+#         bus i2c capteurs : donnees 8, horloge 9, a 400 kilohertz
+#         meteo sur le bus capteurs en bme280
+#
+#     micrologiciel pour "esp32-s3" :
+#         meteo.preparer()
+#
+#     tache mesure toutes les 1 seconde :
+#         meteo.mesurer()
+#         afficher "{meteo.temperature()} ; {meteo.pression()} ; {meteo.humidite()}"
+
+# Un octet signé (de -128 à 127).
+interne fonction signe8 avec o (nombre) rend nombre :
+    si o est superieur ou egal a 128 :
+        rendre o - 256
+    rendre o
+
+pilote bme280 sur i2c a l'adresse 0x76 :
+    # L'étalonnage, propre à chaque capteur, lu une fois dans sa mémoire.
+    t1 : nombre
+    t2 : nombre
+    t3 : nombre
+    p1 : nombre
+    p2 : nombre
+    p3 : nombre
+    p4 : nombre
+    p5 : nombre
+    p6 : nombre
+    p7 : nombre
+    p8 : nombre
+    p9 : nombre
+    h1 : nombre
+    h2 : nombre
+    h3 : nombre
+    h4 : nombre
+    h5 : nombre
+    h6 : nombre
+    # La dernière mesure, compensée.
+    degres : nombre
+    pascals : nombre
+    humidite_relative : nombre
+    pret : booleen
+
+    # Vérifie que c'est bien un BME280, le remet à zéro, lit son étalonnage, puis le fait mesurer en continu
+    # (une mesure toutes les 62,5 ms, chaque grandeur une fois, sans filtre).
+    fonction preparer :
+        lire 1 octets au registre 0xD0 dans identite
+        si element 1 de identite est different de 0x60 :
+            refuser "le composant à cette adresse n'est pas un BME280 (identité {element 1 de identite}, attendu 96)"
+        ecrire [0xE0, 0xB6]
+        attendre 3 millisecondes
+        lire 26 octets au registre 0x88 dans c
+        changer t1 par entier de c 1 a 2, poids faible d'abord
+        changer t2 par entier de c 3 a 4, poids faible d'abord, signe
+        changer t3 par entier de c 5 a 6, poids faible d'abord, signe
+        changer p1 par entier de c 7 a 8, poids faible d'abord
+        changer p2 par entier de c 9 a 10, poids faible d'abord, signe
+        changer p3 par entier de c 11 a 12, poids faible d'abord, signe
+        changer p4 par entier de c 13 a 14, poids faible d'abord, signe
+        changer p5 par entier de c 15 a 16, poids faible d'abord, signe
+        changer p6 par entier de c 17 a 18, poids faible d'abord, signe
+        changer p7 par entier de c 19 a 20, poids faible d'abord, signe
+        changer p8 par entier de c 21 a 22, poids faible d'abord, signe
+        changer p9 par entier de c 23 a 24, poids faible d'abord, signe
+        changer h1 par element 26 de c
+        lire 7 octets au registre 0xE1 dans e
+        changer h2 par entier de e 1 a 2, poids faible d'abord, signe
+        changer h3 par element 3 de e
+        changer h4 par signe8(element 4 de e) * 16 + (element 5 de e et binaire 0x0F)
+        changer h5 par signe8(element 6 de e) * 16 + (element 5 de e decale de 4 a droite)
+        changer h6 par signe8(element 7 de e)
+        # Humidité une fois (ctrl_hum), puis température et pression une fois, mode normal (ctrl_meas) ; 62,5 ms.
+        ecrire [0xF2, 0x01]
+        ecrire [0xF5, 0x20]
+        ecrire [0xF4, 0x27]
+        changer pret par vrai
+
+    # Lit la dernière mesure du capteur et la compense.
+    fonction mesurer :
+        si pret est faux :
+            refuser "le BME280 n'est pas prêt : appelez preparer() au démarrage"
+        lire 8 octets au registre 0xF7 dans d
+        variable brut_p = (element 1 de d) * 4096 + (element 2 de d) * 16 + (element 3 de d decale de 4 a droite)
+        variable brut_t = (element 4 de d) * 4096 + (element 5 de d) * 16 + (element 6 de d decale de 4 a droite)
+        variable brut_h = (element 7 de d) * 256 + element 8 de d
+        # La température (et « t_fine », dont dépendent les deux autres).
+        variable a1 = (brut_t / 16384 - t1 / 1024) * t2
+        variable a2 = (brut_t / 131072 - t1 / 8192) * (brut_t / 131072 - t1 / 8192) * t3
+        variable fin = a1 + a2
+        changer degres par fin / 5120
+        # La pression.
+        variable v1 = fin / 2 - 64000
+        variable v2 = v1 * v1 * p6 / 32768
+        changer v2 par v2 + v1 * p5 * 2
+        changer v2 par v2 / 4 + p4 * 65536
+        changer v1 par (p3 * v1 * v1 / 524288 + p2 * v1) / 524288
+        changer v1 par (1 + v1 / 32768) * p1
+        si v1 est egal a 0 :
+            changer pascals par 0
+        sinon :
+            variable p = 1048576 - brut_p
+            changer p par (p - v2 / 4096) * 6250 / v1
+            changer v1 par p9 * p * p / 2147483648
+            changer v2 par p * p8 / 32768
+            changer pascals par p + (v1 + v2 + p7) / 16
+        # L'humidité.
+        variable h = fin - 76800
+        changer h par (brut_h - (h4 * 64 + h5 / 16384 * h)) * (h2 / 65536 * (1 + h6 / 67108864 * h * (1 + h3 / 67108864 * h)))
+        changer h par h * (1 - h1 * h / 524288)
+        si h est superieur a 100 :
+            changer h par 100
+        si h est inferieur a 0 :
+            changer h par 0
+        changer humidite_relative par h
+
+    fonction temperature rend degres celsius :
+        rendre degres * 1 degres celsius
+
+    fonction pression rend hectopascals :
+        rendre pascals * 1 pascal
+
+    fonction humidite rend pourcents :
+        rendre humidite_relative * 1 pourcent

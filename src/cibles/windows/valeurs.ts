@@ -190,6 +190,12 @@ export class ExpressionsCs {
         this.refuser('« fichiers du dossier », « le fichier … existe » et « environnement », qui s\'écrivent dans un programme (--cible programme),');
         return '(object?)null';
       // Les tâches et les canaux (niveau 5, Taches.cs).
+      case 'lectureBroche':
+      case 'valeurRos':
+      case 'listeBornee':
+      case 'lectureBus':
+      case 'appelPilote':
+        throw new Error('les broches et les listes bornées s\'écrivent dans un micrologiciel (--cible carte)');
       case 'canalVide':
         return 'new CanalHumalis()';
       case 'reception':
@@ -271,6 +277,7 @@ export class ExpressionsCs {
           tranche: 'Tranche', empreinte: 'Empreinte', identifiantUnique: 'IdentifiantUnique', enBase64: 'EnBase64', depuisBase64: 'DepuisBase64', lireCsv: 'LireCsv', enCsv: 'EnCsv',
           matrice: 'Matrice', produitMatrices: 'ProduitMatrices', additionMatrices: 'AdditionMatrices', soustractionMatrices: 'SoustractionMatrices', echelleMatrice: 'EchelleMatrice',
           transposee: 'Transposee', determinant: 'Determinant', inverseMatrice: 'InverseMatrice', identite: 'Identite', produitScalaire: 'ProduitScalaire', elementMatrice: 'ElementMatrice',
+          etBinaire: 'EtBinaire', ouBinaire: 'OuBinaire', ouExclusif: 'OuExclusif', nonBinaire: 'NonBinaire', decalageGauche: 'DecalageGauche', decalageDroite: 'DecalageDroite', bit: 'Bit', entierDeOctets: 'EntierDeOctets',
         }[v.operation];
         return `V.${nom}(${v.arguments.map((a) => this.lue(a)).join(', ')})`;
       }

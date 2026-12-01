@@ -1,0 +1,68 @@
+# Le cerveau du robot à deux roues, sur le Raspberry Pi 5 (ROS 2 Jazzy). Il lit le balayage laser (/scan) et décide
+# de la consigne (/cmd_vel) que la base mobile applique.
+#
+# Toute la décision tient dans les fonctions « avancer » et « tourner » : des perceptions avec leurs unités en
+# entrée, une vitesse avec son unité en sortie. Aujourd'hui, des règles ; plus tard, un modèle (vision, choix de
+# trajectoire, consigne parlée) prendra leur place sans rien changer au nœud ni à la supervision. La supervision ne
+# fait confiance à aucun ordre : un laser muet arrête le robot.
+#
+#   humalis lancer exemples/robotique/cerveau.humalis --scenario exemples/robotique/cerveau-scenario.txt
+#   humalis compile exemples/robotique/cerveau.humalis --cible ros2 --sortie cerveau-ros2
+
+constante distance_sure = 0,6 metres
+constante distance_arret = 0,25 metres
+constante rotation = 0,8 radians par seconde
+# Le cône regardé devant, et les côtés.
+constante cone = 0,35 radians
+
+# La distance la plus courte entre deux angles. Une distance de moins de 2 cm est une mesure manquée.
+fonction plus_proche avec distances (liste de nombres) et debut (radians) et pas (radians) et angle_bas (radians) et angle_haut (radians) rend metres :
+    variable proche = 100
+    pour chaque i de 1 a nombre de distances :
+        variable angle = debut + pas * (i - 1)
+        variable d = element i de distances
+        si angle est superieur ou egal a angle_bas et angle est inferieur ou egal a angle_haut et d est superieur a 0,02 et d est inferieur a proche :
+            changer proche par d
+    rendre proche * 1 metre
+
+# La vitesse d'avance : le plafond quand la voie est libre, ralentie près d'un obstacle, nulle tout contre.
+fonction avancer avec devant (metres) et plafond (metres par seconde) rend metres par seconde :
+    si devant est inferieur a distance_arret :
+        rendre 0 metres par seconde
+    si devant est inferieur a distance_sure :
+        rendre plafond * ((devant - distance_arret) / (distance_sure - distance_arret))
+    rendre plafond
+
+# La rotation : aucune quand la voie est libre ; vers le côté le plus dégagé sinon.
+fonction tourner avec devant (metres) et gauche (metres) et droite (metres) rend radians par seconde :
+    si devant est superieur ou egal a distance_sure :
+        rendre 0 radians par seconde
+    si gauche est superieur a droite :
+        rendre rotation
+    rendre 0 radians par seconde - rotation
+
+noeud "cerveau" :
+    parametre vitesse_max = 0,4 metres par seconde
+    variable ordre (Twist)
+
+    recevoir lecture (LaserScan) sur "/scan" :
+        variable devant = plus_proche(lecture.distances, lecture.angle_min, lecture.pas, 0 radians - cone, cone)
+        variable gauche = plus_proche(lecture.distances, lecture.angle_min, lecture.pas, cone, 3 * cone)
+        variable droite = plus_proche(lecture.distances, lecture.angle_min, lecture.pas, 0 radians - 3 * cone, 0 radians - cone)
+        # Après un arrêt, aucun ordre tant que le service « reprendre » n'a pas été appelé.
+        si etat est egal a "normal" :
+            changer ordre.lineaire.x par avancer(devant, vitesse_max)
+            changer ordre.angulaire.z par tourner(devant, gauche, droite)
+
+    publier ordre sur "/cmd_vel" toutes les 100 millisecondes
+
+    service "reprendre" :
+        passer en etat "normal"
+        rendre "reprise"
+
+superviser cerveau :
+    si aucune lecture depuis 500 millisecondes :
+        changer ordre.lineaire.x par 0 metres par seconde
+        changer ordre.angulaire.z par 0 radians par seconde
+        arreter les moteurs
+        passer en etat "laser muet"

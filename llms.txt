@@ -9,10 +9,10 @@ Les listes de mots ci-dessous disent ce que le langage reconnaît, pas comment l
 - Une page commence par `page "nom" :`. Son contenu est indenté de 4 espaces ; chaque bloc ajoute 4 espaces.
 - Les éléments d’écran pris en charge : titre, texte, image, bouton, lien, champ, formulaire, section, bloc, ligne, colonne, grille, liste numérotée, sous-titre, liste, tableau, fenêtre, vidéo, menu, icône, badge, avatar, progression, chargement, étoiles, compteur, code QR, vue web, onglets, onglet, déroulant, accordéon, carrousel, fil d’Ariane, audio, fichier, carte, marqueur, graphique, série, scène, rectangle, cercle, caméra, tuiles, animation, particules, matériau, 3d, modèle, cube, sphère, lumière, soleil, ambiante, dessin, véhicule, personnage, sélecteur. Leur texte s’écrit entre guillemets.
 - Déclare une valeur avec `variable nom = valeur` ; une condition commence par `si ... :`.
-- Les événements pris en charge : quand client part, quand, utilisateur, clique, sur, survole, charge, soumis, ecrit, arrête d’écrire, glisse, appuie, arrive en bas de, change d’adresse, l’ordre de … change, appel, chaque image, touche. Écris l’événement sous l’élément visé, puis l’action dans son bloc.
-- Les actions prises en charge : retirer la cle, lancer tache, recevoir depuis, produire, lire le fichier, ecrire, quitter avec le code, attendre, creer le dossier, supprimer le fichier, lancer la commande, ecouter en tcp, ecouter en udp, se connecter en tcp, se connecter en websocket, envoyer a connexion, recevoir de, fermer, envoyer en udp, repondre, arreter d'ecouter, envoyer au client, refuser, afficher, erreur, montrer, cacher, changer, rediriger, ajouter, retirer, envoyer, requête, signaler, vider cache, connecter, déconnecter, supprimer mon compte avec …, créer mon compte avec … et …, confirmer mon adresse, connecter avec apple, connecter avec google, inviter … comme admin, demander un lien de mot de passe pour …, choisir le mot de passe avec …, csv, télécharger bon, recharger, charger la suite de, vider champ, basculer thème, continuer vers, revenir, requête, enregistrer, recadrer, réussite, avertissement, pendant, disparaître, action, après, toutes, noter, copier, partager, confirmer, faire, refuser, notification, document, verifier, hors, position, mises à jour depuis, liens, profonds, apple, ios, macos, android, windows, montre, tele, application, site, reglages, recherche, glissant, actualiser, tirant, options, etat, outils, groupe, table, domaine, arriere, plan, scanner, vibrer, identité, signature, paquet, swift, produit, activer, ia, payer, rôle, cle, acces, double, authentification, locale, chiffree, synchronisee, on, widget, activite, raccourcis, commande, vocale, dire, lancer, demarrage, discret, systeme, tuile, mini, voiture, clic, droit, fichiers, clavier, touche, partage, ouvre, boutons, commencer, terminer, barre, minutes, mettre, jour, discussion, ouvrir, salle, réunion, rejoindre, quitter, exclure, appeler, décrocher, raccrocher, jouer, musique, déplacer, traverser, rebondir, faire vibrer, tourner, pousser, appliquer, conduire.
+- Les événements pris en charge : quand client part, quand, utilisateur, clique, sur, survole, charge, soumis, ecrit, arrête d’écrire, glisse, appuie, arrive en bas de, change d’adresse, l’ordre de … change, appel, chaque image, touche, dépasse, elle, wifi, revient. Écris l’événement sous l’élément visé, puis l’action dans son bloc.
+- Les actions prises en charge : retirer la cle, lancer tache, recevoir depuis, produire, lire le fichier, ecrire, quitter avec le code, attendre, creer le dossier, supprimer le fichier, lancer la commande, ecouter en tcp, ecouter en udp, se connecter en tcp, se connecter en websocket, envoyer a connexion, recevoir de, fermer, envoyer en udp, repondre, arreter d'ecouter, envoyer au client, refuser, afficher, erreur, montrer, cacher, changer, rediriger, ajouter, retirer, envoyer, requête, signaler, vider cache, connecter, déconnecter, supprimer mon compte avec …, créer mon compte avec … et …, confirmer mon adresse, connecter avec apple, connecter avec google, inviter … comme admin, demander un lien de mot de passe pour …, choisir le mot de passe avec …, csv, télécharger bon, recharger, charger la suite de, vider champ, basculer thème, continuer vers, revenir, requête, enregistrer, recadrer, réussite, avertissement, pendant, disparaître, action, après, toutes, noter, copier, partager, confirmer, faire, refuser, notification, document, verifier, hors, position, mises à jour depuis, liens, profonds, apple, ios, macos, android, windows, montre, tele, application, site, reglages, recherche, glissant, actualiser, tirant, options, etat, outils, groupe, table, domaine, arriere, plan, scanner, vibrer, identité, signature, paquet, swift, produit, activer, ia, payer, rôle, cle, acces, double, authentification, locale, chiffree, synchronisee, on, widget, activite, raccourcis, commande, vocale, dire, lancer, demarrage, discret, systeme, tuile, mini, voiture, clic, droit, fichiers, clavier, touche, partage, ouvre, boutons, commencer, terminer, barre, minutes, mettre, jour, discussion, ouvrir, salle, réunion, rejoindre, quitter, exclure, appeler, décrocher, raccrocher, jouer, musique, déplacer, traverser, rebondir, faire vibrer, tourner, pousser, appliquer, conduire, échanger, allumer, éteindre, basculer, régler, publier, notifier, dormir, mise, valider, moteurs.
 - Les mots de liaison (ignorés dans une phrase mais interdits comme nom de variable) : le, la, les, un, une, des, de, du, à, au, aux, se, l', d', s', n', c', j', m', t'.
-- Les options d’un élément (après « avec », séparées par « et ») : et, minimum, maximum, avec, nom, partagée, mémorisée, secret, sans traduction, repliable, vertical, en cascade, indice, obligatoire, ancre, nouvel onglet, désactivé, accepte, latitude, longitude, zoom, tuiles, attribution, adresse, étiquette, étiquettes, valeur, public, message, annonce, raccourci, oui, h, jours, heures, regroupe, compte, rôles, seuls, peuvent, direct, déplacement, pièces, jointes, animée, rayon, opacité, rotation, case, volume, suit, monde, zoom, cases, images par seconde, couche, métal, rugosité, regardant, vision, derrière, venant, masse, rebond, frottement, gravité, murs, en.
+- Les options d’un élément (après « avec », séparées par « et ») : et, minimum, maximum, avec, nom, partagée, mémorisée, secret, sans traduction, repliable, vertical, en cascade, indice, obligatoire, ancre, nouvel onglet, désactivé, accepte, latitude, longitude, zoom, tuiles, attribution, adresse, étiquette, étiquettes, valeur, public, message, annonce, raccourci, oui, h, jours, heures, regroupe, compte, rôles, seuls, peuvent, direct, déplacement, pièces, jointes, animée, rayon, opacité, rotation, case, volume, suit, monde, zoom, cases, images par seconde, couche, métal, rugosité, regardant, vision, derrière, venant, masse, rebond, frottement, gravité, murs, i2c, spi, registre, broche, sortie, entrée, tirée, modulation, analogique, priorité, mémoire, lecture, écriture, gardée, sommeil, autorisé, jusqu, descende, monte, en.
 - Les droits d’une route du serveur : peut, lire, créer, modifier, supprimer, connecté, admin, seul, tout, monde, remplacement, auteur.
 
 ## Pièges fréquents
@@ -1633,6 +1633,179 @@ serveur "boutique" :
 - HUM-1134 « sur la carte graphique » mal placé : « sur la carte graphique » suit m fois n
 - HUM-1135 Une liste qui n’est pas faite de nombres : demande une liste de nombres
 - HUM-1136 Une boucle sur la carte avec des réglages de page, ou sans écriture : n'écrit dans aucune liste
+- HUM-1203 Un mot oublié dans une phrase de la carte : il manque « sur »
+- HUM-1204 Les deux-points d'un bloc de la carte : il manque les deux-points à la fin de la ligne
+- HUM-1205 Un nombre attendu : le numéro de la broche est un nombre
+- HUM-1206 Deux chiens de garde : un seul chien de garde par micrologiciel
+- HUM-1207 Un chien de garde sans durée : le chien de garde attend sa durée
+- HUM-0883 Deux blocs « micrologiciel » : un fichier n'a qu'un bloc « micrologiciel »
+- HUM-1208 Deux blocs « branchements » : un seul bloc « branchements » par fichier
+- HUM-1209 Les branchements après une tâche : s'écrit en haut du fichier, avant les tâches
+- HUM-1210 Deux broches du même nom : est déjà branché plus haut
+- HUM-1211 Des branchements vides : « branchements » attend au moins une broche
+- HUM-1212 Une broche sans nom : commence par le nom de la broche
+- HUM-1213 Un numéro de broche à virgule : le numéro d'une broche est un nombre entier
+- HUM-1214 Un mode de broche inconnu : une broche est « en sortie », « en entree », « en modulation » ou « en analogique »
+- HUM-1215 Une modulation sans fréquence : une modulation a sa fréquence
+- HUM-1216 Une fréquence qui n'est pas un nombre : la fréquence s'écrit avec son unité
+- HUM-1217 Une sortie tirée : « tiree vers … » s'écrit pour une entrée
+- HUM-1218 Un tirage dans un sens inconnu : une entrée est tirée « vers le haut » ou « vers le bas »
+- HUM-1219 Des bornes sur une broche qui n'est pas en modulation : borne le rapport d'une modulation
+- HUM-1220 Des bornes sans pourcent : les bornes d'une modulation sont en pourcents
+- HUM-1221 Des bornes à l'envers : les bornes d'une modulation vont de 0 à 100 %
+- HUM-1222 Un réglage de broche inconnu : après la virgule : « tiree vers le haut »
+- HUM-1223 Un mot de trop après une broche : est de trop sur cette ligne : led sur la broche 2 en sortie
+- HUM-1224 Des réglages de tâche sans virgule : les réglages d'une tâche sont séparés par des virgules
+- HUM-1225 Une priorité inconnue : la priorité est « haute », « normale » ou « basse »
+- HUM-1226 Un réglage de tâche inconnu : une tâche se règle par « toutes les … »
+- HUM-1227 Deux « si elle depasse » : une tâche n'a qu'un « si elle depasse »
+- HUM-1228 Une broche qui n'est pas branchée : n'est pas une broche nommée dans « branchements : »
+- HUM-1229 « regler » sans rapport : « regler » attend le rapport, en pourcents
+- HUM-1230 Une liste bornée à zéro : la borne d'une liste est un nombre entier, au moins 1
+- HUM-1231 Une durée sans unité de temps : est une durée écrite avec son unité
+- HUM-1232 La tension d'une broche qui n'est pas analogique : lit une broche en analogique
+- HUM-1233 « est appuye » sur une sortie : est appuye » lit une entrée
+- HUM-1234 Le niveau d'une broche analogique ou en modulation : lit une broche tout-ou-rien
+- HUM-1235 Allumer une broche qui n'est pas une sortie : est une entrée ; on lit son état
+- HUM-1236 Régler une broche qui n'est pas en modulation : est pour une broche en modulation
+- HUM-1237 Un rapport qui n'est pas en pourcents : attend un rapport en pourcents
+- HUM-1238 Un rapport hors des bornes : se règle entre 0 et 80 %
+- HUM-1239 Une variable de la carte qui n'est pas simple : une variable de la carte est un nombre, un booléen, un canal ou une liste bornée
+- HUM-1240 Des branchements sans micrologiciel : vont avec un bloc « micrologiciel pour "esp32-s3" : »
+- HUM-1241 Un programme et un micrologiciel : un fichier est un programme ou un micrologiciel, pas les deux
+- HUM-1242 Une page dans un micrologiciel : un micrologiciel n'a pas de page
+- HUM-1243 Un serveur dans un micrologiciel : un micrologiciel n'a pas de bloc « serveur »
+- HUM-1244 Une carte inconnue : n'est pas encore connue ; cartes connues
+- HUM-1245 Une broche branchée deux fois : est déjà prise par « led »
+- HUM-1246 Une broche réservée : ne se branche pas : elle sert à la mémoire flash
+- HUM-1247 Une broche qui n'existe pas : n'existe pas sur l'ESP32-S3
+- HUM-1248 Une broche en entrée seulement : est en entrée seulement
+- HUM-1249 Une broche qui ne lit pas de tension : n'est pas analogique ; broches analogiques
+- HUM-1250 Une fréquence qui n'est pas en hertz : la fréquence d'une modulation s'écrit en hertz
+- HUM-1251 Une fréquence hors de portée : la fréquence d'une modulation va de 1 hertz à 40 megahertz
+- HUM-1252 Un chien de garde trop court : le chien de garde attend au moins 100 millisecondes
+- HUM-1253 Deux tâches du même nom : la tâche « t » existe déjà
+- HUM-1254 Une tâche qui porte le nom d'une fonction : est déjà le nom d'une fonction
+- HUM-1255 Une tâche trop fréquente : une tâche se réveille au plus souvent toutes les 1 milliseconde
+- HUM-1256 Une échéance plus longue que la période : dépasse sa période
+- HUM-1257 Une échéance nulle : l'échéance d'une tâche est une durée plus grande que 0
+- HUM-1258 « si elle depasse » sans échéance : « si elle depasse » va avec une échéance
+- HUM-1259 Un cœur qui n'existe pas : a 2 cœurs : 0 et 1
+- HUM-1260 Une mémoire qui n'est pas en octets : la mémoire d'une tâche s'écrit en kilooctets
+- HUM-1261 Une mémoire de tâche hors limites : la mémoire d'une tâche va de 2 ko à 256 ko
+- HUM-1262 Une interruption sur une broche qui n'est pas une entrée : attend une entrée ; « led » est une sortie
+- HUM-1263 Une minuterie trop fréquente : une minuterie revient au plus souvent toutes les 1 milliseconde
+- HUM-1264 Une variable de la carte partagée ou mémorisée : une variable de la carte n'est pas partagée entre des pages
+- HUM-1265 Un texte dans un canal de la carte : passe d'une tâche à l'autre des nombres ou des booléens
+- HUM-1266 Trop de mémoire réservée : dépasse ce que l'ESP32-S3 offre aux tâches
+- HUM-1267 Une interruption qui fait trop : seulement ce qui est court et sûr
+- HUM-1268 Ajouter à une liste sans borne dans une tâche : « ajouter » va à une liste bornée
+- HUM-1269 « lancer tache » dans un micrologiciel : « lancer tache » n'y est pas permis
+- HUM-1270 Un nombre hexadécimal ou binaire mal écrit : n'est pas un nombre hexadécimal
+- HUM-1271 Un nombre hexadécimal trop grand : est trop grand pour être gardé au chiffre près
+- HUM-1272 Un décalage sans sens : un décalage va « a gauche » ou « a droite »
+- HUM-1273 « entier de » sans l'ordre des octets : « entier de » dit l'ordre des octets
+- HUM-1274 Un ordre des octets inconnu : l'ordre des octets est « poids fort d'abord »
+- HUM-1275 Un bus ou un appareil au nom déjà pris : chaque broche, bus ou appareil a son propre nom
+- HUM-1276 Un bus sans nom : le bus a un nom
+- HUM-1277 Des réglages de bus sans virgule : sont séparées par des virgules
+- HUM-1278 Une broche de bus donnée deux fois : est donnée deux fois
+- HUM-1279 Une fréquence de bus qui n'est pas un nombre : s'écrit avec son unité : bus i2c
+- HUM-1280 Un réglage de bus inconnu : se règle par « donnees », « horloge »
+- HUM-1281 Une broche de bus oubliée : il manque la broche « horloge »
+- HUM-1282 Un bus sans fréquence : il manque la fréquence du bus
+- HUM-1283 Un appareil sans bus : un appareil se branche sur un bus nommé plus haut
+- HUM-1284 Un appareil sur un bus inconnu : n'est pas un bus des branchements
+- HUM-1285 Un appareil sans pilote : après « en » vient le pilote de l'appareil
+- HUM-1286 Un mot de trop après un appareil : est de trop sur cette ligne : meteo sur le bus capteurs en bme280
+- HUM-1287 Un pilote sans nom : un pilote a un nom
+- HUM-1288 Un pilote sans genre de bus : un pilote parle « sur i2c », « sur spi » ou « sur liaison serie »
+- HUM-1289 Une adresse pour un pilote qui n'est pas i2c : une adresse est celle d'un composant i2c : pilote
+- HUM-1290 Une ligne de pilote inconnue : un pilote a des champs
+- HUM-1291 Un pilote sans fonction : un pilote a au moins une fonction
+- HUM-1292 « lire » sans le mot « octets » : il manque « octets » après le nombre
+- HUM-1293 Une lecture de bus sans variable : il manque « dans » et la variable qui reçoit
+- HUM-1294 Un nom manquant après « dans » : après « dans » vient le nom de la variable qui reçoit
+- HUM-1295 Une écriture i2c sans adresse : sur un bus i2c, on écrit à une adresse
+- HUM-1296 Une lecture i2c sans adresse : sur un bus i2c, on lit à une adresse
+- HUM-1297 Un appel de pilote sans parenthèse fermante : il manque la parenthèse fermante : thermo.temperature()
+- HUM-1298 Deux pilotes du même nom : le pilote « tmp102 » existe déjà
+- HUM-1299 Un champ de pilote qui n'est pas simple : un champ de pilote garde un nombre ou un booléen
+- HUM-1300 Deux champs du même nom dans un pilote : le champ « n » existe déjà dans le pilote
+- HUM-1301 Deux fonctions du même nom dans un pilote : la fonction « lire_tout » existe déjà dans le pilote
+- HUM-1302 Une fonction que le pilote n'a pas : n'a pas de fonction « humidite »
+- HUM-1303 Un appel de pilote avec trop de valeurs : reçoit 0 valeur ; 1 est donnée
+- HUM-1304 Une adresse ou un registre qui n'est pas un nombre : est un nombre (0x76)
+- HUM-1305 Un texte écrit sur un bus i2c : envoie une liste d'octets ([0xF4, 0x27])
+- HUM-1306 Une ligne lue ailleurs que sur une liaison série : « lire une ligne » se fait sur une liaison série
+- HUM-1307 Un échange ailleurs que sur un bus spi : « echanger » se fait sur un bus spi
+- HUM-1308 Un échange qui n'envoie pas d'octets : « echanger » envoie une liste d'octets
+- HUM-1309 Une lecture sur un bus spi : sur un bus spi, on lit en échangeant
+- HUM-1310 Un registre sur une liaison série : un registre est celui d'un composant i2c
+- HUM-1311 Une fréquence de bus sans unité de fréquence : du bus « capteurs » s'écrit en hertz
+- HUM-1312 Une fréquence de bus hors de portée : d'un bus i2c va de 1 kilohertz à 1 megahertz
+- HUM-1313 Trop de bus pour la carte : a 2 bus i2c pour le micrologiciel ; ce fichier en déclare 3
+- HUM-1314 Un appareil dont le pilote n'existe pas : le pilote « bme280 » n'existe pas
+- HUM-1315 Un appareil sur un bus d'un autre genre : est un pilote i2c : « gps » est une liaison série
+- HUM-1316 Un appareil i2c sans adresse : a besoin de son adresse sur le bus
+- HUM-1317 Une adresse i2c hors de portée : une adresse i2c va de 0x08 à 0x77 ; celle de
+- HUM-1318 Deux appareils à la même adresse : ont la même adresse sur le bus
+- HUM-1319 Une adresse sur un bus qui n'est pas i2c : une adresse est celle d'un composant i2c ; « gps »
+- HUM-1320 Deux appareils sur une liaison série : porte un seul appareil
+- HUM-1321 Un appareil employé par deux tâches : appartient à une seule tâche
+- HUM-1322 Un état du Wi-Fi inconnu : le Wi-Fi « se coupe » ou « revient »
+- HUM-1323 Deux blocs « messagerie » : un seul bloc « messagerie » par micrologiciel
+- HUM-1324 Un bloc « messagerie » sans abonnement : le bloc « messagerie » dit ce que fait chaque message reçu
+- HUM-1323 Deux blocs « bluetooth » : un seul bloc « bluetooth » par micrologiciel
+- HUM-1325 Un bloc « bluetooth » sans service : un bloc « bluetooth » a des services
+- HUM-1326 Un service sans caractéristique : un service a des caractéristiques
+- HUM-1327 Un usage de caractéristique inconnu : une caractéristique est « en lecture », « en ecriture » ou « en notification »
+- HUM-1328 Une caractéristique sans usage : une caractéristique dit ce qu'on en fait
+- HUM-1329 Dormir jusqu'à un signal sur une broche inconnue : n'est pas une broche des branchements
+- HUM-1330 Dormir jusqu'à un changement sans sens : la carte se réveille quand une broche « monte » ou « descende »
+- HUM-1331 Un nombre là où la carte attend un texte : le nom du réseau Wi-Fi est un texte
+- HUM-1332 Publier une liste ou une fiche : « publier » envoie un texte, un nombre ou un booléen
+- HUM-1333 Dormir sans durée : « dormir » attend une durée écrite avec son unité
+- HUM-1334 Une liste gardée pendant le sommeil : une variable gardée pendant le sommeil est un nombre ou un booléen
+- HUM-1335 Une adresse de messagerie calculée : l'adresse de la messagerie est un texte écrit
+- HUM-1336 Une messagerie qui n'est pas MQTT : l'adresse de la messagerie commence par mqtt:// ou mqtts://
+- HUM-1337 Un sujet d'abonnement calculé : le sujet d'un abonnement est un texte écrit
+- HUM-1338 Un identifiant de service mal formé : l'identifiant d'un service Bluetooth a 4 chiffres hexadécimaux
+- HUM-1339 Un identifiant de caractéristique mal formé : l'identifiant d'une caractéristique a 4 chiffres hexadécimaux
+- HUM-1340 Une caractéristique sans variable : montre une variable de la carte : déclarez-la
+- HUM-1341 Une caractéristique qui montre une liste : montre un nombre, un booléen ou un texte mémorisé
+- HUM-1342 Publier sans messagerie : « publier » envoie à la messagerie : déclarez-la
+- HUM-1343 Notifier ce qui n'est pas une caractéristique : prévient le téléphone qui écoute une caractéristique Bluetooth
+- HUM-1344 Notifier une caractéristique qui ne prévient pas : n'est pas « en notification »
+- HUM-1345 Se réveiller par une sortie : la carte se réveille par une entrée
+- HUM-1346 Une broche qui ne réveille pas la carte : ne réveille pas l'
+- HUM-1347 Un bloc du nœud sans deux-points : il manque les deux-points à la fin de la ligne : noeud
+- HUM-1348 Un message reçu sans son sujet : il manque « sur » : recevoir commande
+- HUM-1349 Le type d'un message sans parenthèses : le type du message s'écrit entre parenthèses
+- HUM-1350 Un type de message inconnu : n'est pas un type de message connu ; types connus
+- HUM-1351 Une parenthèse non fermée : il manque la parenthèse fermante : recevoir
+- HUM-1352 Un champ qui n'existe pas dans le message : n'est pas un champ de « commande »
+- HUM-1353 Un champ lu à moitié : un champ de message se lit jusqu'au nombre
+- HUM-1354 Un paramètre sans nom : un paramètre a un nom
+- HUM-1355 Un paramètre sans valeur de départ : un paramètre a sa valeur de départ
+- HUM-1356 Un message reçu sans nom : un message reçu a un nom
+- HUM-1357 Publier ce qui n'est pas un message : n’est pas un message : déclarez-le dans le nœud
+- HUM-1358 Une ligne qu'un nœud ne connaît pas : un nœud déclare ses paramètres, ses messages
+- HUM-1359 Un état du robot calculé : l'état du robot est un texte écrit
+- HUM-1360 Un message changé par un nombre : est un message : changez-le par un message du même type
+- HUM-1361 Deux messages de types différents : un message se copie dans un message du même type
+- HUM-1362 « aucune … depuis » sans durée : attend une durée écrite avec son unité : aucune commande
+- HUM-1363 Un service qui rend un nombre : un service rend un texte
+- HUM-1364 Un nom de nœud mal écrit : le nom d'un nœud ROS 2 s'écrit en minuscules
+- HUM-1365 Deux nœuds du même nom : existe déjà
+- HUM-1366 Superviser un nœud qui n'existe pas : n'est pas un nœud de ce fichier
+- HUM-1367 Un sujet calculé : un sujet ROS 2 est un texte écrit
+- HUM-1368 Un sujet mal écrit : un sujet ROS 2 commence par « / »
+- HUM-1369 Un sujet qui porte deux types de messages : un sujet a un seul type de message
+- HUM-1370 Un nom de service mal écrit : le nom d'un service s'écrit en minuscules
+- HUM-1371 Deux services du même nom : existe déjà dans le nœud
+- HUM-1372 « aucune … depuis » sur un message que le nœud ne reçoit pas : n’est pas un message reçu par un nœud
+- HUM-1373 Une broche écrite dans ce qu'une page affiche : s'écrit dans un événement
 - HUM-1017 Une méthode écrite avant un champ : les champs viennent d'abord, puis les fonctions
 - HUM-1018 Deux méthodes du même nom : a deux méthodes « lire »
 - HUM-1019 Une méthode qui porte le nom d'un champ : porte le nom d'un champ
@@ -1695,6 +1868,8 @@ serveur "boutique" :
 - HUM-1054 Une heure locale inexistante : n’existe pas dans le fuseau
 - HUM-1055 Des fuseaux horaires sans POSIX : les fuseaux horaires demandent un système POSIX
 - HUM-1056 Un fuseau local impossible à rétablir : impossible de rétablir le fuseau horaire de l’appareil
+- HUM-1374 Une liste écrite qui ne fait pas des octets : des octets s'écrivent [0x42, 0x4D]
+- HUM-1375 Un octet hors de 0 à 255 : un octet va de 0 à 255
 - HUM-1191 Un mélange de types numériques : un calcul ou une case ne mélange pas decimal et nombre
 - HUM-1192 Une valeur incompatible dans une liste de décimaux : une liste de decimaux attend un décimal exact
 - HUM-1193 Une lecture binaire dans une case incompatible : la lecture donne des octets

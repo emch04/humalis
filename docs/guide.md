@@ -48,6 +48,10 @@ qui t'intéresse.
 35. [Enregistrer et recadrer des médias](#35-enregistrer-et-recadrer-des-médias)
 36. [Déboguer](#36-déboguer)
 37. [Mettre en production](#37-mettre-en-production)
+38. [Le micrologiciel d'une carte](#38-le-micrologiciel-dune-carte)
+39. [Les bus et les pilotes](#39-les-bus-et-les-pilotes)
+40. [Une carte connectée](#40-une-carte-connectée)
+41. [Les robots : ROS 2](#41-les-robots--ros-2)
 
 ---
 
@@ -2921,8 +2925,13 @@ compilateur suit les unités : `distance / duree` est une vitesse en m/s, additi
 mètres et des secondes est une erreur, et à côté d'une mesure un nombre écrit dit son unité
 (`d + 5 metres`). `{d}` s'affiche avec son unité ; `{d en kilometres}` et
 `{v en kilometres par heure}` convertissent. Les unités : metres, kilometres, centimetres,
-millimetres, grammes, kilogrammes, secondes, minutes, heures, degres, radians, volts, amperes,
-watts, newtons. À l'exécution, une mesure est un simple nombre, rangé dans l'unité de base.
+millimetres, grammes, kilogrammes, secondes, minutes, heures, millisecondes, microsecondes, degres,
+radians, tours, degres celsius, volts, millivolts, amperes, milliamperes, ohms, watts, joules,
+wattheures, newtons, pascals, hectopascals, hertz, kilohertz, megahertz, lux, octets, kilooctets
+(1024 octets) et pourcents (`65 %` s'écrit aussi). Une unité composée s'écrit avec `par` :
+`3000 tours par minute`, `2 metres par seconde`. La température a pour base le degré Celsius, et le
+pourcentage est sa propre sorte : `{humidite}` affiche « 65 % ». À l'exécution, une mesure est un
+simple nombre, rangé dans l'unité de base.
 
 ```humalis
 programme :
@@ -7066,3 +7075,390 @@ heure.
 
 Louer la machine, ouvrir le domaine, surveiller l'espace disque, garder les sauvegardes ailleurs et
 vérifier de temps en temps qu'elles se relisent.
+
+---
+
+## 38. Le micrologiciel d'une carte
+
+Humalis écrit aussi le micrologiciel d'une carte électronique : l'ESP32-S3 et l'ESP32 pour commencer.
+Le fichier nomme ses broches, déclare ses tâches en temps réel, ses interruptions et ses minuteries,
+puis dit ce que fait la carte au démarrage. `--cible carte` en fait un projet ESP-IDF ; `humalis lancer`
+le fait tourner sur une carte simulée, sans matériel.
+
+```humalis
+branchements :
+    voyant sur la broche 2 en sortie
+    bouton sur la broche 0 en entree, tiree vers le haut
+    ventilateur sur la broche 6 en modulation a 25 kilohertz, entre 0 et 90 %
+    sonde sur la broche 1 en analogique
+
+chien de garde 2 secondes
+
+variable seuil_atteint = faux
+variable appuis = canal
+variable mesures = liste de nombres de 60 au plus
+
+tache mesure toutes les 100 millisecondes, priorite haute, au plus 5 millisecondes :
+    variable v = tension de sonde
+    si v est plus grand que 1,5 volts :
+        changer seuil_atteint par vrai
+        regler ventilateur a 80 %
+    sinon :
+        changer seuil_atteint par faux
+        regler ventilateur a 20 %
+    si elle depasse :
+        noter "mesure en retard"
+
+tache boutons :
+    pour chaque n dans appuis :
+        afficher "appui sur le bouton"
+
+tache journal toutes les 1 minute, priorite basse, memoire 16 kilooctets :
+    si nombre de mesures est egal a 60 :
+        retirer element 1 de mesures de mesures
+    variable volts = arrondi de (tension de sonde / 1 volt) a 2 chiffres
+    ajouter volts a mesures
+    afficher "{nombre de mesures} mesures"
+
+quand bouton descend :
+    envoyer 1 dans appuis
+
+toutes les 500 millisecondes :
+    basculer voyant
+
+micrologiciel pour "esp32-s3" :
+    allumer voyant
+    afficher "démarrage"
+```
+
+### Les broches
+
+`branchements :` nomme chaque broche une fois : son nom, `sur la broche` et son numéro (GPIO), puis son mode.
+
+| Mode | S'emploie avec |
+|---|---|
+| `en sortie` | `allumer voyant`, `eteindre voyant`, `basculer voyant` ; `voyant est haut` |
+| `en entree` (`, tiree vers le haut` ou `vers le bas`) | `bouton est appuye`, `est haut`, `est bas` ; `quand bouton descend :` |
+| `en modulation a 25 kilohertz` (`, entre 0 et 90 %`) | `regler ventilateur a 60 %` |
+| `en analogique` | `tension de sonde` : une mesure en volts |
+
+Le compilateur vérifie que la broche existe sur la carte (et ne sert pas à la mémoire flash), qu'elle
+n'est branchée qu'une fois, qu'une broche analogique est sur l'ADC1 (l'ADC2 est gardé par le Wi-Fi),
+et que chaque phrase va avec le mode. Tirée vers le haut, une entrée est « appuyée » quand elle est basse.
+Un rapport écrit hors des bornes d'une modulation est refusé ; calculé, il est ramené dans les bornes et
+le journal le note. Les broches se nomment en haut du fichier, avant les tâches et les fonctions qui s'en
+servent.
+
+### Les tâches
+
+`tache nom :` est une tâche FreeRTOS, avec ses réglages séparés par des virgules :
+
+- `toutes les 10 millisecondes` : la période ; la tâche se réveille à l'heure visée, sans dérive. Sans
+  période, elle tourne une fois (et peut attendre un canal, comme `boutons`) ;
+- `priorite haute`, `normale` (sans réglage) ou `basse` ;
+- `au plus 2 millisecondes` : l'échéance d'un tour ; `si elle depasse :` (dans la tâche) est joué quand un
+  tour a duré plus, sinon le journal le note ;
+- `memoire 16 kilooctets` : sa zone (8 ko sans réglage) ;
+- `sur le coeur 1` : le cœur où elle tourne.
+
+Une erreur que rien ne rattrape est dite dans le journal, avec sa ligne, et la tâche repart au tour
+suivant. `attendre`, les canaux, `essayer` et `refuser` marchent dans une tâche. `lancer tache` n'y est pas
+permis : la mémoire d'une tâche est réservée au démarrage, une tâche se déclare donc en haut du fichier.
+
+`chien de garde 2 secondes` fait redémarrer la carte quand un tour de tâche dure plus longtemps.
+
+### Les interruptions et les minuteries
+
+`quand bouton monte :`, `descend :` ou `change :` écoute une entrée ; `toutes les 500 millisecondes :`, en
+haut du fichier, est une minuterie. Leur bloc doit finir vite et ne jamais attendre : le compilateur n'y
+permet que des nombres, des booléens, les broches et `envoyer … dans` un canal de la carte ; un texte, une
+liste, `attendre` ou une fonction qui en fait sont refusés, avec la ligne. Le reste passe par un canal vers
+une tâche. Sur la carte, l'interruption ne fait que déposer son numéro dans une file : une tâche de
+priorité 20 joue le bloc.
+
+### La mémoire, sans ramasse-miettes
+
+Les variables du haut du fichier sont celles de la carte, partagées par les tâches : un nombre (avec son
+unité ou non), un booléen, un canal de nombres ou de booléens, ou une liste bornée
+(`liste de nombres de 60 au plus`). Elles se lisent et se changent sans course entre les deux cœurs. Une
+liste bornée refuse un élément de plus que sa borne ; dans une tâche, `ajouter` ne va qu'à une liste
+bornée, pour que la mémoire ne grandisse jamais sans fin.
+
+Chaque tâche a sa zone de mémoire, réservée au démarrage, et rien ne passe par `malloc` ensuite. La zone
+est vidée à la fin de chaque tour ; pleine, elle arrête le tour (le journal le dit) et la tâche repart au
+tour suivant. Le compilateur compte la mémoire de chaque tâche (zone et pile) et refuse ce qui dépasse la
+carte ; `--cible carte` écrit ce compte.
+
+### Essayer sur la carte simulée
+
+```sh
+humalis lancer serre.humalis --scenario serre-scenario.txt
+```
+
+La carte simulée fait tourner le même C sur cette machine, avec un temps virtuel : seules les attentes
+font avancer le temps. Le scénario donne les entrées, à leur heure :
+
+```
+0 ms : sonde a 1,65 volts
+120 ms : bouton descend
+130 ms : bouton monte
+fin a 3 secondes
+```
+
+Chaque ligne du journal porte son temps : `[120 ms] appui sur le bouton`, `[250 ms] voyant : bas`.
+
+### Le projet ESP-IDF
+
+```sh
+humalis compile serre.humalis --cible carte --sortie serre-esp32
+cd serre-esp32 && idf.py set-target esp32s3 && idf.py build && idf.py flash monitor
+```
+
+Le dossier contient `main/programme.c` (une fonction C par tâche, interruption et démarrage), l'exécution
+(`humalis.c`, `humalis.h`, `humalis-carte.h`), `main/carte-esp32.c` (FreeRTOS, GPIO, LEDC, ADC, minuteries,
+chien de garde) et `sdkconfig.defaults`. Quand `idf.py` est dans le PATH, la commande construit aussi le
+micrologiciel ; sinon, elle dit comment. `--simulee` écrit la carte simulée à la place (`make`, puis
+`./micrologiciel scenario.txt`). L'exemple complet est `exemples/regulateur-de-serre.humalis`.
+
+
+## 39. Les bus et les pilotes
+
+Un capteur, un écran ou un GPS se parle par un bus i2c, un bus spi ou une liaison série. Les branchements
+déclarent le bus, puis chaque appareil qui s'y trouve et le pilote qui sait lui parler. Un pilote a ses champs
+et ses fonctions ; dans ses fonctions, `lire` et `ecrire` visent son appareil.
+
+```humalis
+branchements :
+    voyant sur la broche 2 en sortie
+    bus i2c capteurs : donnees 8, horloge 9, a 400 kilohertz
+    thermo sur le bus capteurs en tmp102
+
+pilote tmp102 sur i2c a l'adresse 0x48 :
+    lectures : nombre
+
+    # Deux octets, poids fort d'abord : la température en 256es de degré.
+    fonction temperature rend degres celsius :
+        lire 2 octets au registre 0x00 dans brut
+        changer lectures par lectures + 1
+        rendre entier de brut 1 a 2, poids fort d'abord, signe / 256 * 1 degres celsius
+
+tache mesure toutes les 1 seconde :
+    variable t = arrondi de (thermo.temperature() / 1 degres celsius) a 2 chiffres
+    afficher "{t} °C"
+
+micrologiciel pour "esp32-s3" :
+    allumer voyant
+```
+
+- **Les bus** : `bus i2c capteurs : donnees 8, horloge 9, a 400 kilohertz` ;
+  `bus spi ecran : horloge 12, donnees 11, retour 13, choix 10, a 20 megahertz` ;
+  `liaison serie gps : emission 17, reception 18, a 9600 bauds`. Le compilateur vérifie les broches, les
+  fréquences et le nombre de bus de la carte.
+- **Les appareils** : `thermo sur le bus capteurs en tmp102` prend l'adresse du pilote ;
+  `en tmp102 a l'adresse 0x49` la change. Deux appareils d'un même bus i2c n'ont jamais la même adresse ; une
+  liaison série ou un bus spi porte un seul appareil.
+- **Lire et écrire** : `lire 6 octets au registre 0xF7 dans brut`, `ecrire [0xF4, 0x27]` (i2c) ;
+  `echanger [0x9F, 0, 0] avec ecran dans retour` (spi) ; `lire 32 octets dans trame` et `lire une ligne dans
+  phrase` (liaison série). Hors d'un pilote, on nomme le bus : `lire 2 octets de capteurs a 0x50 dans brut`.
+- **Les octets** : `0x76` et `0b1010` s'écrivent tels quels ; `et binaire`, `ou binaire`, `ou exclusif`,
+  `non binaire`, `decale de 4 a droite` (ou `a gauche`) et `bit 3 de x` travaillent sur 32 bits sans signe,
+  sur toutes les cibles. `entier de brut 1 a 2, poids fort d'abord, signe` assemble des octets ; `(octets)`
+  est leur type, le même que pour un fichier binaire (`octets de`, `lire les octets du fichier`) : une trame
+  lue sur un bus ou une liste écrite `[0x42, 0x4D]` y entre telle quelle.
+- **Les unités dans les types** : `rend degres celsius`, `(metres par seconde)`.
+- **Un appareil, une tâche** : deux tâches tournent en même temps ; un appareil employé par les deux
+  mélangerait leurs échanges. Une tâche s'en occupe et passe ses mesures aux autres.
+
+Les pilotes se rangent dans des paquets : `utiliser paquet "bme280"` (température, humidité, pression, avec la
+compensation de la fiche technique) et `utiliser paquet "pms5003"` (particules fines) sont dans
+`exemples/paquets/`. Sur la carte simulée, le scénario remplit les registres et la liaison série :
+
+```
+0 ms : capteurs a 0x48, registre 0x00 = [0x19, 0x40]
+500 ms : gps recoit "$GPGGA,123519,4807.038,N,01131.000,E,1,08,0.9,545.4,M,46.9,M,,*47"
+1000 ms : air recoit [0x42, 0x4D, 0x00, 0x1C]
+fin a 3 secondes
+```
+
+Le journal montre chaque écriture : `[3 ms] capteurs → 0x76 : F4 27`. Le projet ESP-IDF emploie `i2c_master`,
+`spi_master` et `uart`.
+
+## 40. Une carte connectée
+
+Une carte se relie au Wi-Fi, parle à une messagerie MQTT, se montre à un téléphone par Bluetooth, garde ses
+réglages dans sa mémoire flash, dort, et se met à jour à distance avec un micrologiciel signé.
+
+```humalis
+branchements :
+    voyant sur la broche 2 en sortie
+    bouton sur la broche 0 en entree, tiree vers le haut
+
+variable reseau = "" avec memorisee en secret
+variable cle_reseau = "" avec memorisee en secret
+variable intervalle = 60 avec memorisee
+variable temperature = 21,5
+variable reveils = 0 gardee pendant le sommeil
+
+messagerie "mqtts://messages.exemple:8883" :
+    quand un message arrive sur "station/commandes" :
+        si message est egal a "dors" :
+            dormir 10 minutes
+
+bluetooth "Station" :
+    service "181A" :
+        caracteristique temperature "2A6E" en lecture et en notification
+        caracteristique intervalle "2A21" en lecture et en ecriture
+        caracteristique reseau "FF01" en ecriture
+        caracteristique cle_reseau "FF02" en ecriture
+
+quand le wifi se coupe :
+    eteindre voyant
+
+quand le wifi revient :
+    allumer voyant
+
+sommeil leger autorise
+
+tache mesure toutes les 1 minute :
+    publier temperature sur "station/temperature"
+    notifier temperature
+
+tache mise_a_jour toutes les 6 heures, priorite basse, memoire 16 kilooctets :
+    essayer :
+        mettre a jour depuis "https://maj.exemple/station.signe.bin" signee par "-----BEGIN PUBLIC KEY----- MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAEYgpAskDCCfeFmwtarscArniUSlau NRx1atBehcDn12ba4e7NeqVxP14hIfDf7KA7t6xscrql11Dh9wLIgtwZaw== -----END PUBLIC KEY-----"
+    si erreur :
+        afficher "Mise à jour refusée : {raison}"
+
+micrologiciel pour "esp32-s3" :
+    changer reveils par reveils + 1
+    essayer :
+        se connecter au wifi reseau avec cle_reseau
+        valider la mise a jour
+    si erreur :
+        afficher "Wi-Fi : {raison} ; réglez le réseau par Bluetooth."
+```
+
+- **Le Wi-Fi** : `se connecter au wifi reseau avec cle_reseau` attend dix secondes au plus, puis lève une
+  erreur que `essayer` rattrape. La carte se relie seule ensuite ; `quand le wifi se coupe :` et
+  `quand le wifi revient :` sont joués à chaque changement.
+- **La mémoire flash** : `avec memorisee` garde une variable de la carte quand elle s'éteint (un nombre, un
+  booléen ou un texte) ; `en secret` pour un mot de passe. Chaque changement est écrit.
+- **La messagerie** : `messagerie "mqtts://…" :`, puis un `quand un message arrive sur "sujet" :` par sujet
+  suivi ; `message` est le texte reçu. `publier temperature sur "station/temperature"` envoie un texte, un
+  nombre (avec un point : `21.5`) ou un booléen.
+- **Le Bluetooth** : `bluetooth "Station" :`, ses services et leurs caractéristiques. Chacune montre une
+  variable de la carte, `en lecture`, `en ecriture` ou `en notification` ; `notifier temperature` prévient le
+  téléphone qui écoute. Les identifiants connus (2A6E température, 2A6F humidité, 2A6D pression, 2A19 batterie)
+  sont codés comme le veut la norme ; un téléphone règle le réseau en écrivant `reseau` et `cle_reseau`.
+- **Le sommeil** : `dormir 10 minutes` ou `dormir jusqu'a ce que bouton descende` endort la carte
+  profondément ; elle redémarre au réveil, avec ses variables mémorisées et `gardee pendant le sommeil`
+  (un nombre ou un booléen). `sommeil leger autorise` l'endort seule entre deux tours de ses tâches.
+- **La mise à jour** : `mettre a jour depuis "https://…" signee par "…"` télécharge le micrologiciel suivant,
+  vérifie sa signature avant d'écrire quoi que ce soit, l'installe et redémarre. La nouvelle version appelle
+  `valider la mise a jour` une fois qu'elle a fait ses preuves ; sinon, la carte revient à l'ancienne.
+
+```sh
+humalis signer cles cles-station
+humalis signer station-esp32/build/station.bin --cle cles-station/cle-privee.pem
+```
+
+La première commande crée la paire de clés (la clé publique va dans `signee par`, la clé privée reste hors du
+dépôt) ; la seconde écrit `station.signe.bin`, à déposer sur le serveur. Sur la carte simulée, le scénario fait
+vivre le serveur (un fichier signé de cette machine, vérifié avec `openssl`), le réseau et le téléphone :
+
+```
+0 ms : serveur "https://maj.exemple/station.signe.bin" sert "station.signe.bin"
+3 secondes : bluetooth ecrit reseau = "Atelier"
+12 secondes : messagerie station/commandes recoit "dors"
+24 secondes : wifi se coupe
+27 secondes : wifi revient
+fin a 36 secondes
+```
+
+Le projet ESP-IDF emploie NimBLE, le client MQTT d'Espressif (téléchargé de son registre à la première
+construction), PSA pour la signature et une table de partitions sur 4 Mo (deux emplacements quand la carte se
+met à jour). Une variable `en secret` est chiffrée dans la flash quand le chiffrement de la flash est activé.
+L'exemple complet est `exemples/station-de-mesure.humalis` : un BME280, un PMS5003, le réglage par Bluetooth,
+la publication à l'intervalle reçu, la mise à jour sur demande.
+
+## 41. Les robots : ROS 2
+
+Humalis écrit des nœuds ROS 2 : ce qu'un nœud reçoit, ce qu'il publie, ses services et ses paramètres, avec les
+unités dans les messages ; et une supervision qui a le dernier mot.
+
+```humalis
+noeud "base_mobile" :
+    parametre vitesse_max = 0,5 metres par seconde
+    variable odometrie (Odometry)
+    variable batterie (BatteryState)
+
+    recevoir commande (Twist) sur "/cmd_vel" :
+        variable v = commande.lineaire.x
+        si v est superieur a vitesse_max :
+            changer v par vitesse_max
+        changer odometrie.vitesse.lineaire.x par v
+        changer odometrie.vitesse.angulaire.z par commande.angulaire.z
+
+    recevoir mesure (BatteryState) sur "/batterie" :
+        changer batterie par mesure
+
+    publier odometrie sur "/odom" toutes les 100 millisecondes
+
+    service "arret_urgence" :
+        passer en etat "urgence"
+        rendre "arrêt demandé"
+
+superviser base_mobile :
+    si aucune commande depuis 500 millisecondes :
+        changer odometrie.vitesse.lineaire.x par 0 metres par seconde
+        arreter les moteurs
+    si batterie.tension est inferieure a 10,5 volts et etat est egal a "normal" :
+        passer en etat "batterie faible"
+```
+
+- **Les messages** : `Twist` (`lineaire`, `angulaire`), `Odometry` (`position`, `cap`, `vitesse`), `Imu`
+  (`acceleration`, `rotation`, `roulis`, `tangage`, `cap`), `BatteryState` (`tension`, `courant`, `charge`),
+  `LaserScan` (`angle_min`, `angle_max`, `pas`, `distances`). Chaque champ a son unité : des degrés dans un champ
+  en radians sont convertis, des mètres par seconde dans un champ en radians par seconde sont refusés.
+- **Recevoir** : `recevoir commande (Twist) sur "/cmd_vel" :` ; `commande.lineaire.x` se lit dans le bloc.
+  `changer batterie par mesure` copie tout un message.
+- **Publier** : `publier odometrie sur "/odom" toutes les 100 millisecondes`, ou `publier odometrie sur "/odom"`
+  une fois, dans un bloc.
+- **Les paramètres** : `parametre vitesse_max = 0,5 metres par seconde` se lit comme une variable et se règle de
+  l'extérieur (`ros2 param set /base_mobile vitesse_max 0.2`).
+- **Les services** : `service "arret_urgence" :` (le service standard Trigger) ; `rendre "…"` donne la réponse ;
+  un bloc qui échoue répond « échec » avec la raison.
+- **La supervision** : `superviser base_mobile :` est vérifié toutes les 10 millisecondes, avant toute tâche.
+  `aucune commande depuis 500 millisecondes` est vrai si le dernier message reçu est plus vieux (ou s'il n'y en a
+  jamais eu). `passer en etat "…"` change l'état du robot, publié sur `/diagnostics` ; `etat` le lit.
+  `arreter les moteurs` met chaque sortie en modulation à 0 % ; tant que le robot n'est pas revenu à l'état
+  « normal », `regler` y est ignoré.
+
+**Où ça tourne.** Un fichier de nœuds sans `micrologiciel pour` vise un ordinateur sous Linux (un Raspberry Pi, un
+PC) avec ROS 2 Jazzy :
+
+```sh
+humalis compile robot.humalis --cible ros2 --sortie robot-ros2
+docker run --rm -it --network host robot
+```
+
+La commande écrit un paquet colcon (C sur rclc, `package.xml`, Dockerfile) et le construit dans Docker quand il
+répond. Avec des broches (`branchements :` et `micrologiciel pour "esp32-s3"`), les nœuds tournent sur la carte
+simulée, et sur l'ESP32 elle-même par micro-ROS : la carte parle à un agent micro-ROS par sa liaison série UART0
+(`--cible carte` ; le `LISEZMOI.md` produit dit comment lancer l'agent). La carte simulée joue les messages, les
+services et les paramètres :
+
+```
+0 ms : /batterie recoit tension 12
+50 ms : /cmd_vel recoit lineaire.x 0,3, angulaire.z 0,1
+120 ms : /scan recoit angle_min -1,5708, angle_max 1,5708, pas 0,3927, distances [3; 2; 0,4]
+250 ms : appel arret_urgence
+300 ms : parametre vitesse_max a 0,2
+fin a 1 seconde
+```
+
+Le journal montre chaque publication (`[100 ms] /odom : vitesse.lineaire.x 0,3`), chaque état et chaque réponse.
+L'exemple complet est `exemples/robotique/` : la base mobile (ESP32-S3 : moteurs, codeurs, commande des roues à 100 Hz,
+odométrie, pare-chocs, batterie) et le cerveau (Raspberry Pi : il lit le laser et décide de la consigne). Toute la
+décision du cerveau tient dans deux fonctions aux unités écrites, `avancer` et `tourner` : un modèle pourra un
+jour y prendre la place des règles, sans rien changer au nœud ni à la supervision.

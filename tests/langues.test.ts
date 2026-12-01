@@ -398,8 +398,8 @@ describe('langues — les messages intégrés (T10)', () => {
             return undefined;
           }
         });
-        // Un composant React demande son fichier, que ce test ne lit pas.
-        if (!r.application || r.application.composantsReact.length > 0) return [];
+        // Un composant React demande son fichier, que ce test ne lit pas ; un micrologiciel n'a pas de site (--cible carte).
+        if (!r.application || r.application.composantsReact.length > 0 || r.application.micrologiciel) return [];
         const a = r.application;
         return [
           genererProjetWeb(a, { nom: 'e', adresse: 'https://x.cd', source: f }),
@@ -460,7 +460,8 @@ describe('langues — les messages intégrés (T10)', () => {
           return undefined;
         }
       });
-      if (!r.application || r.application.composantsReact.length > 0) continue;
+      // Un micrologiciel n'a pas de site : il se compile avec --cible carte.
+      if (!r.application || r.application.composantsReact.length > 0 || r.application.micrologiciel) continue;
       for (const fichiers of [genererProjetWeb(r.application, { nom: 'e', adresse: 'https://x.cd', source: f }), ...(webSeulement(r.application) ? [] : [genererProjetStatique(r.application, { nom: 'e', source: f })])]) {
         expect([...fichiers.entries()].filter(([, c]) => /\bt\(\{|humalis\/langue|humalis-langue/.test(c)).map(([n]) => `${f} ${n}`)).toEqual([]);
       }

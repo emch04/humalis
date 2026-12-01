@@ -11,6 +11,16 @@ const ordinaire = 'variable ordinaire = 2';
 const lecture = 'lire les octets du fichier "photo.png" dans image';
 
 export const ENTREES_ERREURS_DECIMAUX_OCTETS: EntreeErreur[] = [
+  entree('octets-liste-ecrite', 'Une liste écrite qui ne fait pas des octets',
+    'Là où des octets sont attendus, une liste écrite contient des nombres de 0 à 255.',
+    'Écrivez des nombres, par exemple en hexadécimal : [0x42, 0x4D].', 'des octets s\'écrivent [0x42, 0x4D]',
+    'fonction premier avec trame (octets) rend nombre :\n    rendre element 1 de trame\n\n' + programme('afficher premier(["A"])'),
+    'fonction premier avec trame (octets) rend nombre :\n    rendre element 1 de trame\n\n' + programme('afficher premier([0x41])')),
+  entree('octets-hors-bornes', 'Un octet hors de 0 à 255',
+    'Un octet est un nombre entier de 0 à 255 (0xFF).',
+    'Donnez un nombre entier de 0 à 255.', 'un octet va de 0 à 255',
+    'fonction premier avec trame (octets) rend nombre :\n    rendre element 1 de trame\n\n' + programme('afficher premier([300])'),
+    'fonction premier avec trame (octets) rend nombre :\n    rendre element 1 de trame\n\n' + programme('afficher premier([255])')),
   entree('decimal-melange', 'Un mélange de types numériques',
     'Un calcul ou une case garde son type numérique.',
     'Convertissez une valeur avec « en decimal de » ou « en nombre de ».', 'un calcul ou une case ne mélange pas decimal et nombre',

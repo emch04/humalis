@@ -415,6 +415,12 @@ export class Valeurs {
         this.refuser('« fichiers du dossier », « le fichier … existe » et « environnement », qui s\'écrivent dans un programme (--cible programme),');
         return { code: 'ValeurHumalis.rien', type: INCONNU, opt: false };
       // Les tâches et les canaux (niveau 5, bibliotheque.swift).
+      case 'lectureBroche':
+      case 'valeurRos':
+      case 'listeBornee':
+      case 'lectureBus':
+      case 'appelPilote':
+        throw new Error('les broches et les listes bornées s\'écrivent dans un micrologiciel (--cible carte)');
       case 'canalVide':
         return { code: 'CanalHumalis()', type: { genre: 'canal', de: INCONNU }, opt: false };
       case 'reception':
@@ -609,6 +615,23 @@ export class Valeurs {
         return { code: `${valeur.operation}Humalis(${this.nombre(a[0])})`, type: NOMBRE, opt: false };
       case 'pi':
         return { code: 'Double.pi', type: NOMBRE, opt: false };
+      // Les nombres du matériel (niveau 2 de l'embarqué), sur 32 bits sans signe.
+      case 'etBinaire':
+      case 'ouBinaire':
+      case 'ouExclusif':
+      case 'decalageGauche':
+      case 'decalageDroite':
+        return { code: `${valeur.operation}Humalis(${this.nombre(a[0])}, ${this.nombre(a[1])})`, type: NOMBRE, opt: false };
+      case 'nonBinaire':
+        return { code: `nonBinaireHumalis(${this.nombre(a[0])})`, type: NOMBRE, opt: false };
+      case 'bit':
+        return { code: `bitHumalis(${this.nombre(a[0])}, ${this.nombre(a[1])})`, type: BOOLEEN, opt: false };
+      case 'entierDeOctets': {
+        // De vrais octets (OctetsHumalis) : leurs nombres de 0 à 255 ; sinon une liste de nombres (une trame d'un bus).
+        const lu = this.expr(a[0]);
+        const liste = lu.type.genre === 'octets' ? `${lu.code}.donnees.map { Double($0) }` : this.vers(this.listePresente(a[0]), { genre: 'liste', de: NOMBRE });
+        return { code: `entierDeOctetsHumalis(${liste}, ${this.nombre(a[1])}, ${this.nombre(a[2])}, ${this.expr(a[3]).code}, ${this.expr(a[4]).code})`, type: NOMBRE, opt: false };
+      }
       case 'hasardGraine':
         return { code: `hasardGraineHumalis(${this.nombre(a[0])}, ${this.nombre(a[1])}, ${this.nombre(a[2])})`, type: NOMBRE, opt: false };
       case 'annee':

@@ -676,6 +676,67 @@ HValeur h_logarithme(HValeur v) {
 
 HValeur h_pi(void) { return h_nombre(3.141592653589793); }
 
+/* ─── Les nombres du matériel (niveau 2 de l'embarqué) : des entiers de 32 bits sans signe ── */
+
+static uint32_t h_mot_binaire(const char *mot, HValeur v) {
+  double x = h_est_nombre(v) ? h_double(v) : NAN;
+  if (!(x >= 0 && x <= 4294967295.0 && x == floor(x))) h_erreur("« %s » calcule sur des nombres entiers de 0 à 4294967295 ; %s n'en est pas un.", mot, h_extrait(v));
+  return (uint32_t)x;
+}
+
+static unsigned h_rang_binaire(HValeur v) {
+  double x = h_est_nombre(v) ? h_double(v) : NAN;
+  if (!(x >= 0 && x <= 31 && x == floor(x))) h_erreur("un décalage va de 0 à 31 bits ; %s n'y est pas.", h_extrait(v));
+  return (unsigned)x;
+}
+
+HValeur h_et_binaire(HValeur a, HValeur b) { return h_entier((int64_t)(h_mot_binaire("et binaire", a) & h_mot_binaire("et binaire", b))); }
+HValeur h_ou_binaire(HValeur a, HValeur b) { return h_entier((int64_t)(h_mot_binaire("ou binaire", a) | h_mot_binaire("ou binaire", b))); }
+HValeur h_ou_exclusif(HValeur a, HValeur b) { return h_entier((int64_t)(h_mot_binaire("ou exclusif", a) ^ h_mot_binaire("ou exclusif", b))); }
+HValeur h_non_binaire(HValeur a) { return h_entier((int64_t)(uint32_t)~h_mot_binaire("non binaire", a)); }
+HValeur h_decalage_gauche(HValeur a, HValeur n) {
+  uint32_t x = h_mot_binaire("decale de", a);
+  return h_entier((int64_t)(uint32_t)(x << h_rang_binaire(n)));
+}
+HValeur h_decalage_droite(HValeur a, HValeur n) {
+  uint32_t x = h_mot_binaire("decale de", a);
+  return h_entier((int64_t)(x >> h_rang_binaire(n)));
+}
+HValeur h_bit(HValeur a, HValeur n) {
+  uint32_t x = h_mot_binaire("bit … de", a);
+  return h_booleen(((x >> h_rang_binaire(n)) & 1u) != 0);
+}
+
+/** « entier de brut 1 a 2, poids fort d'abord[, signe] » : de 1 à 6 octets assemblés en un entier. */
+HValeur h_entier_de_octets(HValeur liste, HValeur debut, HValeur fin, HValeur fort, HValeur signe) {
+  /* De vrais octets (octets de …, lire les octets du fichier) : lus tels quels, en liste de nombres. */
+  if (liste.genre == H_OCTETS) {
+    HValeur nombres = h_liste(0, NULL);
+    for (size_t i = 0; i < h_o(liste)->nombre; i++) h_ajouter(&nombres, h_entier(h_o(liste)->donnees[i]));
+    liste = nombres;
+  }
+  if (liste.genre != H_LISTE) h_erreur("« entier de » lit une liste d'octets ; %s n'en est pas une.", h_extrait(liste));
+  HListe *l = h_l(liste);
+  double d = h_est_nombre(debut) ? h_double(debut) : NAN, f = h_est_nombre(fin) ? h_double(fin) : NAN;
+  if (!(d == floor(d) && f == floor(f) && d >= 1 && f >= d && f <= (double)l->nombre && f - d <= 5)) {
+    char de[48], a[48];
+    snprintf(de, sizeof de, "%s", h_extrait(debut));
+    snprintf(a, sizeof a, "%s", h_extrait(fin));
+    h_erreur("« entier de » prend de 1 à 6 octets de la liste (positions 1 à %zu) ; %s a %s n'y est pas.", l->nombre, de, a);
+  }
+  size_t premier = (size_t)d - 1, nombre = (size_t)(f - d) + 1;
+  bool poids_fort = h_verite(fort);
+  double n = 0;
+  for (size_t k = 0; k < nombre; k++) {
+    HValeur o = l->elements[poids_fort ? premier + k : premier + nombre - 1 - k];
+    double x = h_est_nombre(o) ? h_double(o) : NAN;
+    if (!(x >= 0 && x <= 255 && x == floor(x))) h_erreur("« entier de » assemble des octets (de 0 à 255) ; %s n'en est pas un.", h_extrait(o));
+    n = n * 256 + x;
+  }
+  if (h_verite(signe) && n >= ldexp(1.0, (int)(8 * nombre - 1))) n -= ldexp(1.0, (int)(8 * nombre));
+  return h_entier((int64_t)n);
+}
+
 /* ─── Les listes calculées ────────────────────────────────────────────── */
 
 static HListe *h_liste_lue(HValeur v, const char *mot) {

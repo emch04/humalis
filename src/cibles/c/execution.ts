@@ -14,7 +14,15 @@ import { C_TACHES } from './execution-taches.js';
 import { C_SUITES } from './execution-suites.js';
 import { C_PARALLELE } from './execution-parallele.js';
 import { C_MOTIFS } from './execution-motifs.js';
+import { C_MICROLOGICIEL } from './execution-micrologiciel.js';
 
 export { HUMALIS_H } from './execution-h.js';
 
-export const HUMALIS_C = C_BASE + C_TEXTES + C_DECIMAUX_OCTETS + C_LISTES + C_CALCULS + C_JSON + C_MATRICES + C_SYSTEME + C_TACHES + C_SUITES + C_PARALLELE + C_MOTIFS + C_CARTE;
+export { HUMALIS_CARTE_H } from './execution-micrologiciel.js';
+
+/**
+ * Sur une carte électronique (H_CARTE), les tâches et les canaux sont ceux de la carte (execution-micrologiciel.ts) :
+ * les tâches de l'ordinateur, et les suites et le calcul en parallèle qui reposent sur elles, n'y sont pas.
+ * C_CARTE est la carte graphique des jeux (execution-carte.ts), calculée sur le processeur.
+ */
+export const HUMALIS_C = C_BASE + C_TEXTES + C_DECIMAUX_OCTETS + C_LISTES + C_CALCULS + C_JSON + C_MATRICES + C_SYSTEME + '\n#ifndef H_CARTE\n' + C_TACHES + C_SUITES + C_PARALLELE + '\n#endif\n' + C_MOTIFS + C_CARTE + C_MICROLOGICIEL;

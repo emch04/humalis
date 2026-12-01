@@ -1,0 +1,121 @@
+# Le micrologiciel d'un régulateur de serre, pour une carte ESP32-S3.
+#
+# Une sonde de température (une thermistance de 10 kΩ en pont avec une résistance de 10 kΩ, sous 3,3 V), un
+# ventilateur commandé en modulation, un chauffage tout-ou-rien (par un relais), une alarme de surchauffe, un voyant
+# d'état et un bouton qui passe du mode automatique au mode manuel.
+#
+#   humalis lancer exemples/regulateur-de-serre.humalis --scenario exemples/regulateur-de-serre-scenario.txt
+#   humalis compile exemples/regulateur-de-serre.humalis --cible carte --sortie serre-esp32
+
+branchements :
+    voyant sur la broche 2 en sortie
+    chauffage sur la broche 4 en sortie
+    alarme sur la broche 5 en sortie
+    bouton sur la broche 0 en entree, tiree vers le haut
+    ventilateur sur la broche 6 en modulation a 25 kilohertz, entre 0 et 90 %
+    sonde sur la broche 1 en analogique
+
+chien de garde 2 secondes
+
+constante consigne = 24 degres celsius
+constante hysteresis = 0,5 degres celsius
+constante surchauffe = 35 degres celsius
+constante alimentation = 3,3 volts
+constante resistance_fixe = 10000 ohms
+constante resistance_a_25 = 10000 ohms
+constante coefficient_b = 3950
+
+# Les variables de la carte : partagées par les tâches, lues et changées sans course entre les deux cœurs.
+variable temperature = 20 degres celsius
+variable automatique = vrai
+variable appui_vu = faux
+variable en_alarme = faux
+variable historique = liste de nombres de 60 au plus
+variable alertes = canal
+
+# La température d'une thermistance (formule à coefficient B) : la tension lue donne sa résistance.
+fonction temperature_de avec tension (nombre) rend nombre :
+    variable resistance = resistance_fixe * tension / (alimentation - tension)
+    variable kelvins = 1 / (1 / 298,15 + logarithme de (resistance / resistance_a_25) / coefficient_b)
+    rendre (kelvins - 273,15) * 1 degres celsius
+
+# La mesure, dix fois par seconde, lissée pour ne pas suivre le bruit de l'entrée analogique.
+tache mesure toutes les 100 millisecondes, priorite haute, au plus 5 millisecondes :
+    variable lue = temperature_de(tension de sonde)
+    changer temperature par temperature * 0,8 + lue * 0,2
+    si elle depasse :
+        noter "mesure en retard"
+
+# La régulation, une fois par seconde : le chauffage avec une hystérésis, le ventilateur proportionnel à l'écart.
+tache regulation toutes les 1 seconde, priorite haute, au plus 20 millisecondes :
+    si automatique est vrai :
+        si temperature est inferieur a consigne - hysteresis :
+            allumer chauffage
+        si temperature est superieur a consigne + hysteresis :
+            eteindre chauffage
+        variable ecart = temperature - consigne
+        si ecart est plus grand que 0 degres celsius :
+            variable rapport = ecart / 1 degres celsius * 20 %
+            si rapport est plus grand que 90 % :
+                changer rapport par 90 %
+            regler ventilateur a rapport
+        sinon :
+            regler ventilateur a 0 %
+    si temperature est plus grand que surchauffe :
+        si en_alarme est faux :
+            changer en_alarme par vrai
+            allumer alarme
+            eteindre chauffage
+            envoyer 1 dans alertes
+    sinon :
+        si en_alarme est vrai et temperature est inferieur a surchauffe - 2 degres celsius :
+            changer en_alarme par faux
+            eteindre alarme
+            envoyer 0 dans alertes
+
+# Le bouton : l'interruption ne fait que noter l'appui ; cette tâche le confirme 50 ms plus tard (anti-rebond).
+quand bouton descend :
+    changer appui_vu par vrai
+
+tache boutons toutes les 50 millisecondes :
+    si appui_vu est vrai :
+        changer appui_vu par faux
+        si bouton est appuye :
+            changer automatique par non automatique
+            si automatique est vrai :
+                afficher "Mode automatique."
+            sinon :
+                eteindre chauffage
+                regler ventilateur a 0 %
+                afficher "Mode manuel : chauffage et ventilateur arrêtés."
+
+# Les alertes arrivent par un canal : la tâche qui les écrit ne retarde jamais la régulation.
+tache alertes_serre, priorite basse :
+    pour chaque etat dans alertes :
+        si etat est egal a 1 :
+            afficher "Alerte : surchauffe à {temperature}."
+        sinon :
+            afficher "Fin de l'alerte : {temperature}."
+
+# Le journal de la dernière heure : une mesure par minute, dans une liste bornée.
+tache journal toutes les 1 minute, priorite basse, memoire 16 kilooctets :
+    si nombre de historique est egal a 60 :
+        retirer element 1 de historique de historique
+    variable degres = arrondi de (temperature / 1 degres celsius) a 1 chiffres
+    ajouter degres a historique
+    variable moyenne = arrondi de (moyenne de historique) a 1 chiffres
+    afficher "Serre : {degres} °C ; moyenne de l'heure : {moyenne} °C"
+
+# Le voyant : allumé fixe en marche normale, clignotant pendant une alerte.
+toutes les 250 millisecondes :
+    si en_alarme est vrai :
+        basculer voyant
+    sinon :
+        allumer voyant
+
+micrologiciel pour "esp32-s3" :
+    eteindre chauffage
+    eteindre alarme
+    regler ventilateur a 0 %
+    allumer voyant
+    afficher "Régulateur de serre : consigne {consigne}."

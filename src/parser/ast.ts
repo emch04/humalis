@@ -62,6 +62,10 @@ export interface Programme {
   fonctions: DefinitionFonction[];
   /** « programme : » : ce que fait le programme en ligne de commande (cible « programme »), une fois, du début à la fin. */
   programme?: { corps: Instruction[]; ligne: number };
+  /** « micrologiciel pour "esp32-s3" : » avec ses branchements, ses tâches et ses interruptions (src/parser/embarque.ts). */
+  micrologiciel?: Micrologiciel;
+  /** « pilote bme280 sur i2c a l'adresse 0x76 : » : les pilotes de composants (dans un paquet, ou dans le fichier). */
+  pilotes?: Pilote[];
   /** « type point : » : les types déclarés en haut du fichier. */
   typesDeclares?: DeclarationType[];
   /** « role affichable : » puis des signatures : ce qu'un type promet de savoir faire (« type compte qui respecte affichable »). */
@@ -143,7 +147,8 @@ export interface DefinitionFonction {
 export type TypeAnnote = (
   /** `entier` : « nombre entier » (une position, un compteur). */
   /** `bornes` : « nombre entre -90 et 90 », un contrat sur la valeur (bornes comprises). */
-  | { genre: 'texte' | 'nombre' | 'decimal' | 'octets' | 'booleen' | 'date' | 'dictionnaire' | 'fonction'; ligne: number; entier?: true; bornes?: { min: number; max: number } }
+  /** `unite` : « (degres celsius) », « rend metres par seconde » : un nombre de cette unité (l'embarqué, niveau 2). */
+  | { genre: 'texte' | 'nombre' | 'decimal' | 'octets' | 'booleen' | 'date' | 'dictionnaire' | 'fonction'; ligne: number; entier?: true; bornes?: { min: number; max: number }; unite?: string }
   | { genre: 'liste' | 'ensemble'; de: TypeAnnote; ligne: number }
   | { genre: 'tuple'; elements: TypeAnnote[]; ligne: number }
   /** « suite de nombres » : des valeurs produites une à une, à la demande (« produire »). */
@@ -1001,6 +1006,11 @@ export type Instruction =
   | EnMemeTemps
   | ActionSysteme
   | ActionReseau
+  | ActionBroche
+  | ActionBus
+  | AppelPilote
+  | ActionCarte
+  | ActionRos
   | Requete
   | UsageComposant
   | Parametre
@@ -1526,6 +1536,8 @@ export interface OptionsVariable {
   horsLigne?: boolean;
   /** Avec « memorisee » : un secret, à garder dans le coffre de l'appareil. */
   secret?: boolean;
+  /** « variable compteur = 0 gardee pendant le sommeil » : une variable de la carte qui survit au sommeil profond. */
+  gardee?: boolean;
   /** « donnee locale notes : » : la liste vit dans la base de l'appareil. */
   locale?: DonneeLocaleOptions;
 }
@@ -2096,7 +2108,11 @@ export type Expression =
   | Intervalle
   | TexteAvant
   | ValeurJeu
-  | SurCarteGraphique;
+  | SurCarteGraphique
+  | ValeurBroche
+  | ValeurRos
+  | ListeBornee
+  | AppelPilote;
 
 /** « de 1 a 3 » dans « pour chaque n de 1 a 3 : » : les entiers de 1 à 3. */
 export interface Intervalle {
@@ -2298,7 +2314,11 @@ export type OperationGeneralisteNom =
   | 'matrice' | 'produitMatrices' | 'additionMatrices' | 'soustractionMatrices' | 'echelleMatrice' | 'transposee' | 'determinant'
   | 'inverseMatrice' | 'identite' | 'produitScalaire' | 'elementMatrice'
   // Les motifs : « t correspond au motif "…" », « trouver le motif "…" dans t », « remplacer le motif "…" par "…" dans t ».
-  | 'correspond' | 'trouverMotif' | 'remplacerMotif';
+  | 'correspond' | 'trouverMotif' | 'remplacerMotif'
+  // Les nombres du matériel (niveau 2 de l'embarqué), sur 32 bits sans signe : « a et binaire b », « a ou binaire b »,
+  // « a ou exclusif b », « non binaire a », « a decale de n a gauche », « … a droite », « bit n de a » (un booléen),
+  // « entier de l 1 a 2, poids fort d'abord[, signe] » (arguments : liste, début, fin, poids fort, signe).
+  | 'etBinaire' | 'ouBinaire' | 'ouExclusif' | 'nonBinaire' | 'decalageGauche' | 'decalageDroite' | 'bit' | 'entierDeOctets';
 
 /** « moyenne de notes », « somme de panier.prix », « minimum de … », « maximum de … ». */
 export interface Agregat {
@@ -2635,5 +2655,210 @@ export interface AjoutCleAcces {
 /** « activer double authentification » : le code QR à scanner dans une application d'authentification. */
 export interface ActivationDoubleAuthentification {
   type: 'ActivationDoubleAuthentification';
+  ligne: number;
+}
+
+/* ─── L'embarqué (src/parser/embarque.ts) ───────────────────────────────── */
+
+export type ModeBroche = 'sortie' | 'entree' | 'modulation' | 'analogique';
+
+/** Une ligne de « branchements : » : « led sur la broche 2 en sortie ». */
+export interface Branchement {
+  nom: string;
+  numero: number;
+  mode: ModeBroche;
+  /** « tiree vers le haut » (entrée). */
+  tirage?: 'haut' | 'bas';
+  /** « a 25 kilohertz » (modulation) : la fréquence écrite. */
+  frequence?: LitteralMesure | LitteralNombre;
+  /** « entre 0 et 80 % » (modulation) : les bornes du rapport, en pourcents. */
+  bornes?: { min: number; max: number };
+  ligne: number;
+}
+
+/** « tache regulation toutes les 10 millisecondes, priorite haute, au plus 2 millisecondes : ». */
+export interface TacheCarte {
+  nom: string;
+  periode?: Expression;
+  /** « supervision » : la tâche d'un bloc « superviser … : » (niveau 5), au-dessus de « haute ». */
+  priorite?: 'haute' | 'normale' | 'basse' | 'supervision';
+  echeance?: Expression;
+  memoire?: Expression;
+  coeur?: number;
+  corps: Instruction[];
+  /** « si elle depasse : » : joué quand un tour dure plus que l'échéance. */
+  depasse?: { corps: Instruction[]; ligne: number };
+  ligne: number;
+}
+
+/** « quand bouton descend : » (une interruption) ou « toutes les 500 millisecondes : » (une minuterie). */
+export type EvenementCarte =
+  | { genre: 'interruption'; broche: string; front: 'monte' | 'descend' | 'change'; corps: Instruction[]; ligne: number }
+  | { genre: 'minuterie'; periode: Expression; corps: Instruction[]; ligne: number }
+  /** « quand le wifi se coupe : », « quand le wifi revient : » (niveau 3). */
+  | { genre: 'wifi'; etat: 'coupe' | 'revient'; corps: Instruction[]; ligne: number }
+  /** « recevoir commande (Twist) sur "/cmd_vel" : » et « service "arret_urgence" : » dans un nœud ROS 2 (niveau 5). */
+  | { genre: 'message'; noeud: string; nom: string; message: string; sujet: Expression; corps: Instruction[]; ligne: number }
+  | { genre: 'service'; noeud: string; nom: string; corps: Instruction[]; ligne: number };
+
+/** Un nœud ROS 2 (« noeud "base_mobile" : ») : ce qu'il déclare ; ses blocs sont des événements de la carte. */
+export interface NoeudRos {
+  nom: string;
+  /** « parametre vitesse_max = 0,5 metres par seconde » : des variables de la carte, réglables de l'extérieur. */
+  parametres: { nom: string; ligne: number }[];
+  /** « variable odometrie (Odometry) » et les messages reçus : leur type. */
+  messages: { nom: string; message: string; recu: boolean; ligne: number }[];
+  /** « publier odometrie sur "/odom" toutes les 20 millisecondes » (la minuterie est dans les événements). */
+  publications: { variable: string; sujet: Expression; ligne: number }[];
+  ligne: number;
+}
+
+/** « publier odometrie sur "/odom" », « passer en etat "urgence" », « arreter les moteurs », « rendre "…" » dans un service, « changer batterie par mesure ». */
+export interface ActionRos {
+  type: 'ActionRos';
+  operation: 'publier' | 'etat' | 'arreter' | 'rendre' | 'copier';
+  /** publier : le message ; copier : la destination, puis la source. */
+  noms: string[];
+  /** publier : le sujet ; etat : le nom de l'état ; rendre : la réponse. */
+  valeur?: Expression;
+  ligne: number;
+}
+
+/** « etat » (l'état du robot) et « aucune commande depuis 500 millisecondes ». */
+export interface ValeurRos {
+  type: 'ValeurRos';
+  lecture: 'etat' | 'aucune';
+  message?: string;
+  duree?: Expression;
+  ligne: number;
+}
+
+export interface Micrologiciel {
+  carte: string;
+  corps: Instruction[];
+  ligne: number;
+  branchements: Branchement[];
+  taches: TacheCarte[];
+  evenements: EvenementCarte[];
+  /** « chien de garde 2 secondes ». */
+  chienDeGarde?: { duree: Expression; ligne: number };
+  /** « bus i2c capteurs : … », « bus spi ecran : … », « liaison serie gps : … » (niveau 2). */
+  bus: BusCarte[];
+  /** « meteo sur le bus capteurs en bme280 » : un composant, son bus et son pilote. */
+  appareils: AppareilCarte[];
+  /** « messagerie "mqtts://…" : » et ses abonnements (« quand un message arrive sur "station/commandes" : »). */
+  messagerie?: { adresse: Expression; abonnements: { sujet: Expression; corps: Instruction[]; ligne: number }[]; ligne: number };
+  /** « bluetooth "Station" : », ses services et leurs caractéristiques. */
+  bluetooth?: BluetoothCarte;
+  /** « sommeil leger autorise » : la carte s'endort seule entre deux tâches. */
+  sommeilLeger?: { ligne: number };
+  /** Les nœuds ROS 2 (niveau 5) et les états nommés par « passer en etat "…" ». */
+  ros?: { noeuds: NoeudRos[]; etats: string[]; superviseurs: { noeud: string; ligne: number }[] };
+}
+
+export interface BluetoothCarte {
+  nom: string;
+  services: { uuid: string; caracteristiques: { variable: string; uuid: string; lecture: boolean; ecriture: boolean; notification: boolean; ligne: number }[]; ligne: number }[];
+  ligne: number;
+}
+
+/**
+ * Le niveau 3 de l'embarqué : « se connecter au wifi reseau avec cle_reseau », « publier mesure sur "station/mesures" »,
+ * « notifier temperature », « mettre a jour depuis "https://…" signee par cle_publique », « valider la mise a jour »,
+ * « dormir 10 minutes », « dormir jusqu'a ce que bouton descende ».
+ */
+export interface ActionCarte {
+  type: 'ActionCarte';
+  operation: 'wifi' | 'publier' | 'notifier' | 'mettreAJour' | 'valider' | 'dormir';
+  valeurs: Expression[];
+  /** « notifier temperature » : la variable ; « dormir jusqu'a ce que bouton descende » : la broche. */
+  nom?: string;
+  front?: 'monte' | 'descend';
+  ligne: number;
+}
+
+export type GenreBus = 'i2c' | 'spi' | 'serie';
+
+/** « bus i2c capteurs : donnees 8, horloge 9, a 400 kilohertz » ; « liaison serie gps : emission 17, reception 18, a 9600 bauds ». */
+export interface BusCarte {
+  nom: string;
+  genre: GenreBus;
+  broches: { role: 'donnees' | 'horloge' | 'retour' | 'choix' | 'emission' | 'reception'; numero: number; ligne: number }[];
+  /** La fréquence (I2C, SPI) ou le débit (liaison série), écrits. */
+  frequence?: LitteralMesure | LitteralNombre;
+  ligne: number;
+}
+
+/** « meteo sur le bus capteurs en bme280 [a l'adresse 0x77] ». */
+export interface AppareilCarte {
+  nom: string;
+  bus: string;
+  pilote: string;
+  adresse?: number;
+  ligne: number;
+}
+
+/** « pilote bme280 sur i2c a l'adresse 0x76 : » puis ses champs (« t1 : nombre ») et ses fonctions. */
+export interface Pilote {
+  nom: string;
+  genre: GenreBus;
+  adresse?: number;
+  champs: { nom: string; type: TypeAnnote; ligne: number }[];
+  fonctions: DefinitionFonction[];
+  ligne: number;
+}
+
+/**
+ * Une action sur un bus : « ecrire [0xF4, 0x27] sur capteurs a 0x76 », « lire 6 octets de capteurs a 0x76 au registre
+ * 0xF7 dans brut », « lire une ligne de gps dans phrase », « echanger donnees avec ecran dans retour ». Sans `bus` : dans
+ * un pilote, le bus et l'adresse de l'appareil (« lire 3 octets au registre 0xFA dans brut », « ecrire [0xF4, 0x27] »).
+ */
+export interface ActionBus {
+  type: 'ActionBus';
+  operation: 'ecrire' | 'lire' | 'lireLigne' | 'echanger';
+  genre: GenreBus;
+  bus?: string;
+  adresse?: Expression;
+  registre?: Expression;
+  nombre?: Expression;
+  valeur?: Expression;
+  variable?: string;
+  ligne: number;
+}
+
+/** « meteo.temperature() » : une fonction du pilote d'un appareil (une valeur, ou seule sur une ligne). */
+export interface AppelPilote {
+  type: 'AppelPilote';
+  appareil: string;
+  fonction: string;
+  arguments: Expression[];
+  ligne: number;
+}
+
+/** « allumer led », « eteindre led », « basculer led », « regler ventilateur a 60 % ». */
+export interface ActionBroche {
+  type: 'ActionBroche';
+  operation: 'allumer' | 'eteindre' | 'basculer' | 'regler';
+  broche: string;
+  valeur?: Expression;
+  /** La ligne de « branchements » de cette broche (son mode, ses bornes). */
+  branchement?: Branchement;
+  ligne: number;
+}
+
+/** « bouton est appuye », « bouton est haut », « bouton est bas », « tension de sonde ». */
+export interface ValeurBroche {
+  type: 'ValeurBroche';
+  lecture: 'appuye' | 'haut' | 'bas' | 'tension';
+  broche: string;
+  branchement?: Branchement;
+  ligne: number;
+}
+
+/** « liste de nombres de 60 au plus » : une liste vide qui ne dépassera jamais 60 éléments. */
+export interface ListeBornee {
+  type: 'ListeBornee';
+  de: 'nombre' | 'entier' | 'booleen';
+  borne: number;
   ligne: number;
 }

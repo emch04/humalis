@@ -36,6 +36,8 @@ describe('réduire les animations : tout le CSS produit', () => {
     it(`${exemple} : aucun mouvement hors du bloc « no-preference » (web, desktop, statique)`, () => {
       const { application } = compilerProjet(exemple, lire);
       expect(application, exemple).toBeDefined();
+      // Un micrologiciel n'a pas de site ni d'application : il se compile avec --cible carte.
+      if (application!.micrologiciel) return;
       const composantsReact = composants(application!.composantsReact.map((c) => c.chemin));
       const projets: [string, Map<string, string>][] = [
         ['web', genererProjetWeb(application!, { nom: 'e', adresse: 'https://x.cd', source: exemple, composantsReact })],

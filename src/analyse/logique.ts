@@ -6,7 +6,7 @@ import { MELANGE_DECIMAL, OPERATIONS_DECIMALES, comparaisonsDecimales, nombreEcr
 import { verifierFuseaux } from './fuseaux.js';
 import { positionTuple } from './types.js';
 import { camel } from '../cibles/web/noms.js';
-import { uniteDeMesure } from './unites.js';
+import { uniteDeMesure, mesureEcrite } from './unites.js';
 import type { ApresPaiement, ActionServeur, DocumentServeur, EnvoiNotification, Donnee, Expression, FiltreServeur, InstructionServeur, ResumeServeur, Serveur, Source, TachePlanifiee, Test, TypeChamp } from '../parser/ast.js';
 import type { FiltreServeurRI, InstructionServeurRI, LigneDocumentRI, ResumeRI, TestServeurRI, ValeurServeurRI } from '../ri/types.js';
 import { simplifier } from './elements.js';
@@ -196,7 +196,7 @@ class Traduction {
         return { genre: 'valeur', valeur: e.valeur as number | boolean };
       // « 3 kilometres » : rangé dans l'unité de base (3000 mètres).
       case 'Mesure':
-        return { genre: 'valeur', valeur: Number((e.valeur * uniteDeMesure(e.unite)!.facteur).toPrecision(15)) };
+        return { genre: 'valeur', valeur: Number((e.valeur * mesureEcrite(e.unite).facteur).toPrecision(15)) };
       case 'Chaine':
         return {
           genre: 'texte',

@@ -130,7 +130,10 @@ import {
   estMatrice,
   estMatriceConnue,
 } from './types.js';
-import { type Dimension, uniteDeMesure, uniteComposee, multiplierDimensions, diviserDimensions, memesDimensions, sansDimension, decrireDimension, symboleDe, motDeLUnite } from './unites.js';
+import { restaurerBranchements } from '../parser/embarque.js';
+import { nomsLisibles, typeValeurRos, verifierActionRos } from './ros.js';
+import { analyserMicrologiciel, analyserPilotes, typeAppelPilote, typeValeurBroche, verifierActionBroche, verifierActionBus, verifierActionCarte, type InfoCarte, type PiloteConnu } from './embarque.js';
+import { type Dimension, DIMENSION_ANGLE, SANS_UNITE, mesureEcrite, uniteComposee, multiplierDimensions, diviserDimensions, memesDimensions, sansDimension, decrireDimension, symboleDe, motDeLUnite } from './unites.js';
 
 /** Un nombre de cette dimension ; un nombre sans unité quand la dimension s'annule (« distance / distance »). */
 function nombreEn(dimension: Dimension | undefined): TypeValeur {
@@ -183,6 +186,10 @@ const languesActives = new Map<string, string>();
 export interface ResultatAnalyse {
   /** Erreurs et avertissements, triés par ligne. */
   diagnostics: Diagnostic[];
+  /** Un micrologiciel : la carte, et la mémoire réservée par chaque partie (src/analyse/embarque.ts). */
+  carte?: InfoCarte;
+  /** Les pilotes analysés (« pilote bme280 sur i2c … ») : leurs fonctions et leurs champs. */
+  pilotes?: Map<string, PiloteConnu>;
   /** Les éléments de chaque page, avec leurs identifiants. */
   elements: Map<Page, ElementsPage>;
   /** Pour un événement, montrer, cacher ou changer texte : les éléments visés. */
@@ -541,7 +548,7 @@ export function analyserSens(programme: Programme, classesCss?: Set<string>): Re
     resultat,
     classes,
   );
-  const partages = globale.declarerPartages(programme.partages);
+  const partages = globale.declarerPartages(programme.partages, Boolean(programme.micrologiciel));
 
   // Les comptes : ceux du service qui les garde (le seul serveur, ou celui sans « comptes du serveur »).
   const comptesDuProjet = serviceDesComptes(programme.serveurs) ?? programme.serveurs[0];
@@ -588,6 +595,18 @@ export function analyserSens(programme: Programme, classesCss?: Set<string>): Re
     if (info.definition.parametres.some((p) => p.type)) info.types = info.definition.parametres.map((p) => (p.type ? resoudre(p.type) : undefined));
     if (info.definition.retour) info.retourDeclare = resoudre(info.definition.retour);
   }
+  // Les pilotes (« pilote bme280 sur i2c … », src/analyse/embarque.ts) : avant les fonctions et le micrologiciel qui s'en servent.
+  restaurerBranchements(programme.micrologiciel);
+  if (programme.pilotes?.length || programme.micrologiciel?.appareils.length) {
+    resultat.pilotes = analyserPilotes(programme, {
+      erreur: (message, ligne) => resultat.diagnostics.push({ gravite: 'erreur', message, ligne }),
+      resoudre: (annote) => typeDeAnnote(annote, resultat.typesDeclares, resultat.diagnostics),
+      fonction: (info, champs) => {
+        const page: Page = { type: 'Page', nom: `fonction ${info.definition.nom}`, parametres: [], corps: [], ligne: info.definition.ligne };
+        new AnalysePage(page, nomsPages, resultat, classes, [], composants, [], liens, fonctions).analyserFonctionPilote(info, champs);
+      },
+    });
+  }
   for (const info of fonctions.values()) {
     const page: Page = { type: 'Page', nom: `fonction ${info.definition.nom}`, parametres: [], corps: [], ligne: info.definition.ligne };
     new AnalysePage(page, nomsPages, resultat, classes, [], composants, [], liens, fonctions).analyserFonction(info);
@@ -607,6 +626,19 @@ export function analyserSens(programme: Programme, classesCss?: Set<string>): Re
   if (programme.programme) {
     const page: Page = { type: 'Page', nom: 'programme', parametres: [], corps: [], ligne: programme.programme.ligne };
     new AnalysePage(page, nomsPages, resultat, classes, [], composants, [], liens, fonctions).analyserProgramme(programme.programme.corps, programme.programme.ligne);
+  }
+  // « micrologiciel pour "…" : », ses tâches et ses interruptions : chaque corps comme un programme (src/analyse/embarque.ts).
+  if (programme.micrologiciel) {
+    const carte = analyserMicrologiciel(programme, {
+      erreur: (message, ligne) => resultat.diagnostics.push({ gravite: 'erreur', message, ligne }),
+      corps: (corps, ligne, variables) => {
+        const page: Page = { type: 'Page', nom: 'micrologiciel', parametres: [], corps: [], ligne };
+        new AnalysePage(page, nomsPages, resultat, classes, [], composants, [], liens, fonctions).analyserCorpsCarte(corps, ligne, variables);
+      },
+    });
+    if (carte) resultat.carte = carte;
+    // Niveau 5 : un champ de message s'écrit « commande.lineaire.x » dans les messages, comme dans le fichier.
+    if (programme.micrologiciel.ros) for (const d of resultat.diagnostics) d.message = nomsLisibles(d.message);
   }
 
 
@@ -657,7 +689,7 @@ export function analyserSens(programme: Programme, classesCss?: Set<string>): Re
   }
 
   // Un fichier vide, ou qui ne déclare ni page, ni serveur, ni composant, ni programme : rien ne serait produit.
-  if (programme.pages.length === 0 && programme.serveurs.length === 0 && programme.composants.length === 0 && (programme.sources ?? []).length === 0 && !programme.programme) {
+  if (programme.pages.length === 0 && programme.serveurs.length === 0 && programme.composants.length === 0 && (programme.sources ?? []).length === 0 && !programme.programme && !programme.micrologiciel) {
     resultat.diagnostics.push({ gravite: 'avertissement', ligne: 1, message: 'ce programme n’a aucune page : rien ne s’afficherait. Commencez par : page "accueil" :, puis, en dessous et décalé, titre "Bonjour".' });
   }
   // Plusieurs blocs « serveur » : autant de services, qui se connaissent les uns les autres.
@@ -895,6 +927,27 @@ class AnalysePage {
   }
 
   /** « programme : » : « arguments » (les textes écrits après le nom du programme) est déclaré, ses actions se suivent. */
+  /** Un corps d'un micrologiciel (démarrage, tâche, interruption) : les variables de la carte sont visibles, et leurs types appris reviennent. */
+  analyserCorpsCarte(corps: Instruction[], ligne: number, variables: Map<string, { type: TypeValeur; ligne: number }>): void {
+    this.portees.ouvrir();
+    for (const [nom, v] of variables) this.declarer(nom, v.ligne, v.type);
+    this.portees.ouvrir();
+    this.dansProgramme = true;
+    this.bloc(corps, 'evenement', { genre: 'page' });
+    this.dansProgramme = false;
+    this.portees.fermer();
+    for (const [nom, v] of variables) v.type = this.portees.chercher(nom)?.type ?? v.type;
+    this.portees.fermer();
+  }
+
+  /** Une fonction d'un pilote : ses champs sont des variables, que ses actions changent (src/analyse/embarque.ts). */
+  analyserFonctionPilote(info: InfoFonction, champs: Map<string, TypeValeur>): void {
+    this.portees.ouvrir();
+    for (const [nom, type] of champs) this.declarer(nom, info.definition.ligne, type);
+    this.analyserFonction(info);
+    this.portees.fermer();
+  }
+
   analyserProgramme(corps: Instruction[], ligne: number): void {
     this.portees.ouvrir();
     this.declarer('arguments', ligne, { genre: 'liste', de: TEXTE });
@@ -1061,11 +1114,12 @@ class AnalysePage {
   }
 
   /** Analyse les variables du haut du fichier et renvoie leurs symboles. */
-  declarerPartages(declarations: DeclarationVariable[]): Symbole[] {
+  declarerPartages(declarations: DeclarationVariable[], micrologiciel = false): Symbole[] {
     this.portees.ouvrir();
     const symboles: Symbole[] = [];
     for (const declaration of declarations) {
-      if (!declaration.options?.partagee) {
+      // Dans un micrologiciel, une variable du haut du fichier est une variable de la carte (src/analyse/embarque.ts).
+      if (!declaration.options?.partagee && !micrologiciel) {
         this.erreur(
           `en haut du fichier, une variable est partagée entre les pages : ajoutez « avec partagee » (variable ${declaration.nom} = … avec partagee).`,
           declaration.ligne,
@@ -1511,6 +1565,35 @@ class AnalysePage {
       // Le réseau d'un programme : « ecouter en tcp … », « se connecter en tcp … », « envoyer … a connexion »… (parser/reseau.ts).
       case 'ActionReseau':
         this.reseau(instruction, contexte, place);
+        return;
+      // L'embarqué : « ecrire [0xF4] sur capteurs a 0x76 », « lire 6 octets de … dans brut », « meteo.preparer() ».
+      case 'ActionBus':
+        if (contexte === 'vue') return this.horsEvenement(instruction.operation === 'lireLigne' ? 'lire une ligne' : instruction.operation, instruction.ligne);
+        verifierActionBus(instruction, {
+          typeDe: (e) => this.typeDe(e),
+          recevoir: (nom, type) => {
+            if (this.declarerOuChanger(nom, type, instruction.ligne)) this.resultat.declarationsDeTaches.add(instruction);
+          },
+          erreur: this.erreur.bind(this),
+        });
+        return;
+      case 'AppelPilote':
+        this.typeDe(instruction);
+        return;
+      // Le niveau 3 : « se connecter au wifi … », « publier … sur … », « mettre a jour depuis … », « dormir … ».
+      case 'ActionCarte':
+        if (contexte === 'vue') return this.horsEvenement(instruction.operation, instruction.ligne);
+        verifierActionCarte(instruction, { typeDe: (e) => this.typeDe(e), erreur: this.erreur.bind(this) });
+        return;
+      // Le niveau 5 : « publier odometrie sur "/odom" », « passer en etat "…" », « arreter les moteurs », « rendre "…" ».
+      case 'ActionRos':
+        if (contexte === 'vue') return this.horsEvenement(instruction.operation, instruction.ligne);
+        verifierActionRos(instruction, { typeDe: (e) => this.typeDe(e), erreur: this.erreur.bind(this) });
+        return;
+      // L'embarqué : « allumer led », « regler ventilateur a 60 % ».
+      case 'ActionBroche':
+        if (contexte === 'vue') return this.horsEvenement(instruction.operation, instruction.ligne);
+        verifierActionBroche(instruction, instruction.valeur ? this.typeDe(instruction.valeur) : undefined, this.erreur.bind(this));
         return;
 
       // « refuser "…" » : une erreur, que « essayer … si erreur » rattrape ; sans « essayer », elle arrête l'action en cours.
@@ -3010,9 +3093,21 @@ class AnalysePage {
         }
         return NOMBRE;
       case 'Mesure':
-        return nombreEn(uniteDeMesure(expression.unite)!.dimension);
+        return nombreEn(mesureEcrite(expression.unite).dimension);
       case 'CanalVide':
         return { genre: 'canal', de: INCONNU };
+      // L'embarqué : « bouton est appuye » (un booléen), « tension de sonde » (des volts), « liste de nombres de 60 au plus ».
+      case 'ValeurBroche':
+        // Les messages sont ceux de src/analyse/embarque.ts (comptés là par le catalogue).
+        return typeValeurBroche(expression, this.erreur.bind(this));
+      case 'ListeBornee':
+        return { genre: 'liste', de: expression.de === 'booleen' ? BOOLEEN : expression.de === 'entier' ? { genre: 'nombre', entier: true } : NOMBRE };
+      // « etat », « aucune commande depuis 500 millisecondes » (src/analyse/ros.ts).
+      case 'ValeurRos':
+        return typeValeurRos(expression, (e) => this.typeDe(e), this.erreur.bind(this));
+      // « meteo.temperature() » : ce que rend la fonction du pilote.
+      case 'AppelPilote':
+        return typeAppelPilote(expression, expression.arguments.map((a) => this.typeDe(a)), this.erreur.bind(this));
       case 'Booleen':
         return BOOLEEN;
       case 'Liste': {
@@ -3529,7 +3624,25 @@ class AnalysePage {
       }
       return this.convertirCaseSansType(expression, type, attendu, remplacer);
     }
-    if (attendu?.genre === 'octets') return this.convertirCaseSansType(expression, this.typeDe(expression), attendu, remplacer);
+    if (attendu?.genre === 'octets' && expression.type === 'Liste') {
+      // « [0xF4, 0x27] » là où des octets sont attendus (une trame, un registre) : des nombres de 0 à 255, devenus des octets.
+      for (const element of expression.elements) {
+        const t = this.typeDe(element);
+        if (estConnu(t) && t.genre !== 'nombre') this.erreur(`des octets s'écrivent [0x42, 0x4D] : des nombres de 0 à 255 ; ici, ${decrireType(t)}.`, element.ligne);
+        else if (element.type === 'Nombre' && (!Number.isInteger(element.valeur) || element.valeur < 0 || element.valeur > 255)) this.erreur(`un octet va de 0 à 255 (0xFF) : ${element.valeur} n'en est pas un.`, element.ligne);
+      }
+      remplacer({ type: 'OperationGeneraliste', operation: 'octetsDuServeur', arguments: [expression, { type: 'Booleen', valeur: true, ligne: expression.ligne }], ligne: expression.ligne });
+      return attendu;
+    }
+    if (attendu?.genre === 'octets') {
+      // Une liste de nombres rangée (une trame lue sur un bus) : vérifiée de 0 à 255 à l'exécution, devenue des octets.
+      const t = this.typeDe(expression);
+      if (t.genre === 'liste' && (t.de.genre === 'nombre' || !estConnu(t.de))) {
+        remplacer({ type: 'OperationGeneraliste', operation: 'octetsDuServeur', arguments: [expression, { type: 'Booleen', valeur: true, ligne: expression.ligne }], ligne: expression.ligne });
+        return attendu;
+      }
+      return this.convertirCaseSansType(expression, t, attendu, remplacer);
+    }
     if (attendu?.genre === 'liste' && (attendu.de.genre === 'decimal' || attendu.de.genre === 'octets') && expression.type === 'Liste') {
       const de = attendu.de;
       expression.elements.forEach((element, i) => {
@@ -3757,6 +3870,7 @@ class AnalysePage {
       identifiantUnique: 'identifiant unique', enBase64: 'en base64 de', depuisBase64: 'depuis base64 de', lireCsv: 'lire csv', enCsv: 'en csv de',
       matrice: 'matrice', produitMatrices: 'fois', additionMatrices: '+', soustractionMatrices: '-', echelleMatrice: '*', transposee: 'transposee de',
       determinant: 'determinant de', inverseMatrice: 'matrice inverse de', identite: 'identite de', produitScalaire: 'produit scalaire de … et', elementMatrice: 'element … , … de',
+      etBinaire: 'et binaire', ouBinaire: 'ou binaire', ouExclusif: 'ou exclusif', nonBinaire: 'non binaire', decalageGauche: 'decale de … a gauche', decalageDroite: 'decale de … a droite', bit: 'bit … de', entierDeOctets: 'entier de',
     };
     const mot = `« ${MOTS[expression.operation]} »`;
     if (expression.operation === 'enDecimal') {
@@ -3967,6 +4081,28 @@ class AnalysePage {
         if (estConnu(a) && estConnu(b) && !compatibles(a, b)) this.erreur(`${mot} réunit des valeurs d'une même sorte ; ici ${decrireType(a)} et ${decrireType(b)}.`, expression.ligne);
         return ensembleDe(estConnu(a) ? a : b);
       }
+      // Les nombres du matériel, sur 32 bits sans signe (src/parser/binaire.ts).
+      case 'etBinaire':
+      case 'ouBinaire':
+      case 'ouExclusif':
+      case 'decalageGauche':
+      case 'decalageDroite':
+        attendre(0, 'nombre', 'un nombre entier (de 0 à 4294967295)');
+        attendre(1, 'nombre', expression.operation.startsWith('decalage') ? 'un nombre de bits (de 0 à 31)' : 'un nombre entier (de 0 à 4294967295)');
+        return { genre: 'nombre', entier: true };
+      case 'nonBinaire':
+        attendre(0, 'nombre', 'un nombre entier (de 0 à 4294967295)');
+        return { genre: 'nombre', entier: true };
+      case 'bit':
+        attendre(0, 'nombre', 'un nombre entier (de 0 à 4294967295)');
+        attendre(1, 'nombre', 'le rang du bit (de 0 à 31)');
+        return BOOLEEN;
+      case 'entierDeOctets':
+        // Une trame lue sur un bus (une liste de nombres) ou de vrais octets (octets de …, lire les octets du fichier).
+        if (types[0]?.genre !== 'octets') attendre(0, 'liste', 'une liste d\'octets');
+        attendre(1, 'nombre', 'la position du premier octet');
+        attendre(2, 'nombre', 'la position du dernier octet');
+        return { genre: 'nombre', entier: true };
       case 'logarithme':
       case 'exponentielle':
       case 'tangente':
@@ -4081,7 +4217,7 @@ class AnalysePage {
   /** « sinus de 30 degres » : un angle (en degrés ou en radians), ou un nombre sans unité, lu en radians. */
   private angleAttendu(mot: string, argument: Expression | undefined, type: TypeValeur | undefined, ligne: number): void {
     const dimension = type ? dimensionDe(type) : undefined;
-    if (argument && dimension && !memesDimensions(dimension, [0, 0, 0, 0, 1])) this.erreur(`${mot} attend un angle (30 degres, 0,5 radian) ; ${decrire(argument)} est ${decrireDimension(dimension)}.`, ligne);
+    if (argument && dimension && !memesDimensions(dimension, DIMENSION_ANGLE)) this.erreur(`${mot} attend un angle (30 degres, 0,5 radian) ; ${decrire(argument)} est ${decrireDimension(dimension)}.`, ligne);
   }
 
   /** « … dont … », « trier … par … », « premier de … », « les n premiers de … » (tâche 2). */
@@ -4229,7 +4365,7 @@ class AnalysePage {
     const ud = dimensionDe(droite);
     if (!ug && !ud) return NOMBRE;
     if (calcul.operateur === '*') return nombreEn(ug && ud ? multiplierDimensions(ug, ud) : (ug ?? ud));
-    if (calcul.operateur === '/') return nombreEn(ug && ud ? diviserDimensions(ug, ud) : ug ?? diviserDimensions([0, 0, 0, 0, 0], ud!));
+    if (calcul.operateur === '/') return nombreEn(ug && ud ? diviserDimensions(ug, ud) : ug ?? diviserDimensions(SANS_UNITE, ud!));
     if (ug && ud && !memesDimensions(ug, ud)) {
       this.erreur(`« ${calcul.operateur} » ${calcul.operateur === '+' ? 'additionne' : 'soustrait'} des mesures de même sorte ; ${decrire(calcul.gauche)} est ${decrireDimension(ug)}, ${decrire(calcul.droite)} est ${decrireDimension(ud)}.`, calcul.ligne);
       return NOMBRE;
@@ -4327,6 +4463,11 @@ class AnalysePage {
       if ('majuscule' in habillage && habillage.majuscule) this.resultat.majuscules.add(partie);
       // « {taille(arbre)} » : l'appel d'une fonction est un calcul aussi, même sans espace.
       // « {pi} » : la constante du langage, quand aucune variable ne porte ce nom.
+      // « {350 lux} », « {3 metres} » : un nombre écrit suivi d'une unité est une mesure (pas un pluriel : « {n article} »).
+      if ('pluriel' in habillage && habillage.pluriel && /^[0-9]/.test(habillage.chemin)) {
+        this.calculDuTexte(partie, { chemin: partie.valeur }, chaine.ligne);
+        continue;
+      }
       if (/[\s*+/()-]/.test(habillage.chemin) || (habillage.chemin === 'pi' && !this.portees.chercher('pi'))) {
         this.calculDuTexte(partie, habillage, chaine.ligne);
         continue;
@@ -5367,7 +5508,7 @@ export function typeDeAnnote(annote: TypeAnnote, declares: Map<string, TypeValeu
     case 'date':
       return TEXTE;
     case 'nombre':
-      return { genre: 'nombre', ...(annote.entier ? { entier: true as const } : {}), ...(annote.bornes ? { bornes: annote.bornes } : {}) };
+      return { genre: 'nombre', ...(annote.entier ? { entier: true as const } : {}), ...(annote.bornes ? { bornes: annote.bornes } : {}), ...(annote.unite ? { unite: mesureEcrite(annote.unite).dimension } : {}) };
     case 'booleen':
       return BOOLEEN;
     case 'decimal':

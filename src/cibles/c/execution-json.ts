@@ -238,10 +238,14 @@ static HValeur h_inspecter(HValeur v, int profondeur, HInspection *ctx, bool hau
 void h_afficher(HValeur v, bool erreur) {
   HInspection ctx = { 0, 0 };
   HValeur t = h_inspecter(v, 0, &ctx, true);
+#ifdef H_CARTE
+  hcs_ligne(h_t(t)->car, h_t(t)->octets, erreur);
+#else
   FILE *f = erreur ? stderr : stdout;
   if (erreur) fflush(stdout);
   fwrite(h_t(t)->car, 1, h_t(t)->octets, f);
   fputc('\n', f);
+#endif
 }
 
 /* ─── Le JSON ─────────────────────────────────────────────────────────── */
@@ -612,9 +616,13 @@ void h_noter(const char *lieu, size_t nombre, const char *const *libelles, const
     h_ecrit_c(&e, " = ");
     h_apercu(&e, valeurs[i], 0);
   }
+#ifdef H_CARTE
+  hcs_ligne(e.bloc->memoire, e.n, true);
+#else
   fflush(stdout);
   fwrite(e.bloc->memoire, 1, e.n, stderr);
   fputc('\n', stderr);
+#endif
 }
 
 /* ─── L'empreinte, base64, l'identifiant unique ───────────────────────── */
@@ -654,7 +662,7 @@ HValeur h_empreinte(HValeur texte) {
     h[0] += a; h[1] += b; h[2] += c; h[3] += d; h[4] += e; h[5] += f; h[6] += g; h[7] += k;
   }
   char hex[65];
-  for (int i = 0; i < 8; i++) snprintf(hex + 8 * i, 9, "%08x", h[i]);
+  for (int i = 0; i < 8; i++) snprintf(hex + 8 * i, 9, "%08x", (unsigned)h[i]);
   return h_texte_n(hex, 64);
 }
 

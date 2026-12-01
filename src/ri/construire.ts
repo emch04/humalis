@@ -2,7 +2,8 @@ import { ligneLocale } from '../fichiers.js';
 import { sceneDe, formeDe, sonDe, tournerDe, physiqueDe, valeurJeuDe, localePoint, localePointVue, localesEvenement } from './jeux.js';
 import { MOUVEMENTS } from '../analyse/jeux.js';
 import { valeurGpuDe, paralleleDe, attacherFonctionsGpu } from './gpu.js';
-import { uniteDeMesure } from '../analyse/unites.js';
+import { uniteDeMesure, mesureEcrite } from '../analyse/unites.js';
+import { construireMicrologiciel, construirePilotes } from './embarque.js';
 import { simplifier } from '../analyse/elements.js';
 import { camel } from '../cibles/web/noms.js';
 import type { Test as TestAst,
@@ -259,6 +260,13 @@ export function construireRepresentation(
       corps: new Construction({ type: 'Page', nom: 'programme', parametres: [], corps: [], ligne: programme.programme.ligne }, analyse).actionsDe(programme.programme.corps),
       ligne: programme.programme.ligne,
     };
+  }
+  // « micrologiciel pour "…" : » : construit comme le programme (ses textes vont au port série, sans espace insécable).
+  if (programme.micrologiciel && analyse.carte) {
+    application.micrologiciel = construireMicrologiciel(programme, analyse, (corps, ligne) => new Construction({ type: 'Page', nom: 'micrologiciel', parametres: [], corps: [], ligne }, analyse).actionsDe(corps), (e) => traduireValeur(e, analyse));
+  }
+  if (analyse.pilotes?.size) {
+    application.pilotes = construirePilotes(analyse, (corps, ligne, nom) => new Construction({ type: 'Page', nom: `fonction ${nom}`, parametres: [], corps: [], ligne }, analyse).actionsDe(corps));
   }
   // Les requêtes de capture des pages qui portent un secret ou une adresse du .env : le service des comptes les refait.
   const relais = requetesCapture(application.formes).requetes.filter(estRelayee);
@@ -931,6 +939,30 @@ class Construction {
         case 'EnMemeTemps':
           actions.push({ type: 'enMemeTemps', corps: this.actionsDe(instruction.corps) });
           break;
+        case 'ActionBroche':
+          actions.push({ type: 'broche', operation: instruction.operation, broche: instruction.broche, ...(instruction.valeur ? { valeur: this.valeur(instruction.valeur) } : {}) });
+          break;
+        case 'AppelPilote':
+          actions.push({ type: 'appelPilote', appareil: instruction.appareil, fonction: instruction.fonction, arguments: instruction.arguments.map((a) => this.valeur(a)) });
+          break;
+        case 'ActionCarte':
+          actions.push({ type: 'carte', operation: instruction.operation, valeurs: instruction.valeurs.map((v) => this.valeur(v)), ...(instruction.nom ? { nom: instruction.nom } : {}), ...(instruction.front ? { front: instruction.front } : {}) });
+          break;
+        case 'ActionRos':
+          actions.push({ type: 'ros', operation: instruction.operation, noms: instruction.noms, ...(instruction.valeur ? { valeur: this.valeur(instruction.valeur) } : {}) });
+          break;
+        case 'ActionBus': {
+          const { operation, genre, bus } = instruction;
+          const commun = { genre, ...(bus ? { bus } : {}), ...(instruction.adresse ? { adresse: this.valeur(instruction.adresse) } : {}) };
+          if (operation === 'ecrire') {
+            actions.push({ type: 'bus', operation, ...commun, valeur: this.valeur(instruction.valeur!) });
+            break;
+          }
+          const lu: Valeur = { type: 'lectureBus', operation, ...commun, ...(instruction.registre ? { registre: this.valeur(instruction.registre) } : {}), ...(instruction.nombre ? { nombre: this.valeur(instruction.nombre) } : {}), ...(instruction.valeur ? { valeur: this.valeur(instruction.valeur) } : {}) };
+          const type: TypeValeur = operation === 'lireLigne' ? { genre: 'texte' } : { genre: 'liste', de: { genre: 'nombre', entier: true } };
+          actions.push(this.donnerA(instruction, instruction.variable!, type, lu));
+          break;
+        }
         case 'ActionReseau': {
           if (this.analyse.fermeturesDeCanal.has(instruction)) {
             actions.push({ type: 'canal', operation: 'fermer', canal: { type: 'variable', nom: instruction.nom! } });
@@ -1547,8 +1579,21 @@ function traduireValeur(expression: Expression, analyse: ResultatAnalyse): Valeu
     // « 3 kilometres » : rangé dans l'unité de base (3000 mètres) ; 15 chiffres sûrs (« 3 centimetres » vaut 0,03).
     case 'CanalVide':
       return { type: 'canalVide' };
+    case 'ValeurBroche':
+      return { type: 'lectureBroche', lecture: expression.lecture, broche: expression.broche };
+    case 'ValeurRos':
+      return {
+        type: 'valeurRos',
+        lecture: expression.lecture,
+        ...(expression.message ? { message: expression.message } : {}),
+        ...(expression.duree?.type === 'Mesure' ? { duree: Math.round(expression.duree.valeur * mesureEcrite(expression.duree.unite).facteur * 1_000_000) } : {}),
+      };
+    case 'ListeBornee':
+      return { type: 'listeBornee', de: expression.de, borne: expression.borne };
+    case 'AppelPilote':
+      return { type: 'appelPilote', appareil: expression.appareil, fonction: expression.fonction, arguments: expression.arguments.map(valeur) };
     case 'Mesure': {
-      const valeurEnBase = expression.valeur * uniteDeMesure(expression.unite)!.facteur;
+      const valeurEnBase = expression.valeur * mesureEcrite(expression.unite).facteur;
       return { type: 'nombre', valeur: Number(valeurEnBase.toPrecision(15)) };
     }
     case 'Booleen':

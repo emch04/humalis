@@ -5,12 +5,18 @@
  * l'unité de base (mètre, kilogramme, seconde, ampère, radian) : rien ne coûte de plus.
  */
 
-/** Les exposants des cinq unités de base : mètre, kilogramme, seconde, ampère, radian. */
-export type Dimension = readonly [number, number, number, number, number];
+/**
+ * Les exposants des unités de base : mètre, kilogramme, seconde, ampère, radian, degré Celsius, lux, octet, pourcent.
+ * La température a pour base le degré Celsius (sans kelvin : pas de décalage à suivre) ; le pourcent est sa propre
+ * dimension, pour qu'une humidité s'affiche « 65 % » et ne se mélange pas à un nombre sans unité.
+ */
+export type Dimension = readonly [number, number, number, number, number, number, number, number, number];
 
 export interface UniteDeMesure {
-  /** Le mot écrit au singulier, sans accent : « kilometre ». */
+  /** Le mot écrit au singulier, sans accent : « kilometre », « degre celsius ». */
   mot: string;
+  /** Le pluriel : « kilometres », « degres celsius ». */
+  pluriel: string;
   /** Combien d'unités de base dans une unité : un kilomètre vaut 1000 mètres. */
   facteur: number;
   dimension: Dimension;
@@ -18,42 +24,92 @@ export interface UniteDeMesure {
   symbole: string;
 }
 
-const LONGUEUR: Dimension = [1, 0, 0, 0, 0];
-const MASSE: Dimension = [0, 1, 0, 0, 0];
-const TEMPS: Dimension = [0, 0, 1, 0, 0];
-const COURANT: Dimension = [0, 0, 0, 1, 0];
-const ANGLE: Dimension = [0, 0, 0, 0, 1];
-const FORCE: Dimension = [1, 1, -2, 0, 0];
-const PUISSANCE: Dimension = [2, 1, -3, 0, 0];
-const TENSION: Dimension = [2, 1, -3, -1, 0];
+const BASES = ['m', 'kg', 's', 'A', 'rad', '°C', 'lx', 'o', '%'] as const;
+type Base = (typeof BASES)[number];
+/** Une dimension écrite par ses exposants : dim({ m: 1, s: -1 }) est une vitesse. */
+const dim = (exposants: Partial<Record<Base, number>>): Dimension => BASES.map((b) => exposants[b] ?? 0) as unknown as Dimension;
+
+const LONGUEUR = dim({ m: 1 });
+const MASSE = dim({ kg: 1 });
+const TEMPS = dim({ s: 1 });
+const COURANT = dim({ A: 1 });
+const ANGLE = dim({ rad: 1 });
+const TEMPERATURE = dim({ '°C': 1 });
+const ECLAIREMENT = dim({ lx: 1 });
+const MEMOIRE = dim({ o: 1 });
+const POURCENTAGE = dim({ '%': 1 });
+const FREQUENCE = dim({ s: -1 });
+/** Un angle, et un nombre sans unité : pour les vérifications de l'analyse. */
+export const DIMENSION_ANGLE = ANGLE;
+export const SANS_UNITE = dim({});
+const FORCE = dim({ m: 1, kg: 1, s: -2 });
+const PUISSANCE = dim({ m: 2, kg: 1, s: -3 });
+const TENSION = dim({ m: 2, kg: 1, s: -3, A: -1 });
+const RESISTANCE = dim({ m: 2, kg: 1, s: -3, A: -2 });
+const ENERGIE = dim({ m: 2, kg: 1, s: -2 });
+const PRESSION = dim({ m: -1, kg: 1, s: -2 });
+
+const u = (mot: string, facteur: number, dimension: Dimension, symbole: string, pluriel = `${mot}s`): UniteDeMesure => ({ mot, pluriel, facteur, dimension, symbole });
 
 const UNITES: UniteDeMesure[] = [
-  { mot: 'metre', facteur: 1, dimension: LONGUEUR, symbole: 'm' },
-  { mot: 'kilometre', facteur: 1000, dimension: LONGUEUR, symbole: 'km' },
-  { mot: 'centimetre', facteur: 0.01, dimension: LONGUEUR, symbole: 'cm' },
-  { mot: 'millimetre', facteur: 0.001, dimension: LONGUEUR, symbole: 'mm' },
-  { mot: 'gramme', facteur: 0.001, dimension: MASSE, symbole: 'g' },
-  { mot: 'kilogramme', facteur: 1, dimension: MASSE, symbole: 'kg' },
-  { mot: 'seconde', facteur: 1, dimension: TEMPS, symbole: 's' },
-  { mot: 'minute', facteur: 60, dimension: TEMPS, symbole: 'min' },
-  { mot: 'heure', facteur: 3600, dimension: TEMPS, symbole: 'h' },
-  { mot: 'degre', facteur: Math.PI / 180, dimension: ANGLE, symbole: '°' },
-  { mot: 'radian', facteur: 1, dimension: ANGLE, symbole: 'rad' },
-  { mot: 'volt', facteur: 1, dimension: TENSION, symbole: 'V' },
-  { mot: 'ampere', facteur: 1, dimension: COURANT, symbole: 'A' },
-  { mot: 'watt', facteur: 1, dimension: PUISSANCE, symbole: 'W' },
-  { mot: 'newton', facteur: 1, dimension: FORCE, symbole: 'N' },
+  u('metre', 1, LONGUEUR, 'm'),
+  u('kilometre', 1000, LONGUEUR, 'km'),
+  u('centimetre', 0.01, LONGUEUR, 'cm'),
+  u('millimetre', 0.001, LONGUEUR, 'mm'),
+  u('gramme', 0.001, MASSE, 'g'),
+  u('kilogramme', 1, MASSE, 'kg'),
+  u('seconde', 1, TEMPS, 's'),
+  u('minute', 60, TEMPS, 'min'),
+  u('heure', 3600, TEMPS, 'h'),
+  u('milliseconde', 0.001, TEMPS, 'ms'),
+  u('microseconde', 0.000001, TEMPS, 'µs'),
+  u('degre', Math.PI / 180, ANGLE, '°'),
+  u('radian', 1, ANGLE, 'rad'),
+  u('tour', 2 * Math.PI, ANGLE, 'tr'),
+  u('degre celsius', 1, TEMPERATURE, '°C', 'degres celsius'),
+  u('volt', 1, TENSION, 'V'),
+  u('millivolt', 0.001, TENSION, 'mV'),
+  u('ampere', 1, COURANT, 'A'),
+  u('milliampere', 0.001, COURANT, 'mA'),
+  u('ohm', 1, RESISTANCE, 'Ω'),
+  u('watt', 1, PUISSANCE, 'W'),
+  u('joule', 1, ENERGIE, 'J'),
+  u('wattheure', 3600, ENERGIE, 'Wh'),
+  u('newton', 1, FORCE, 'N'),
+  u('pascal', 1, PRESSION, 'Pa'),
+  u('hectopascal', 100, PRESSION, 'hPa'),
+  u('hertz', 1, FREQUENCE, 'Hz', 'hertz'),
+  u('kilohertz', 1000, FREQUENCE, 'kHz', 'kilohertz'),
+  u('megahertz', 1_000_000, FREQUENCE, 'MHz', 'megahertz'),
+  // Le débit d'une liaison série : des symboles par seconde.
+  u('baud', 1, FREQUENCE, 'Bd'),
+  u('lux', 1, ECLAIREMENT, 'lx', 'lux'),
+  // Un kilooctet vaut 1024 octets, comme la mémoire d'une carte se compte.
+  u('octet', 1, MEMOIRE, 'o'),
+  u('kilooctet', 1024, MEMOIRE, 'ko'),
+  u('pourcent', 1, POURCENTAGE, '%'),
 ];
 
 /** Les mots des unités, au singulier et au pluriel. */
-export const MOTS_DES_UNITES: string[] = UNITES.flatMap((u) => [u.mot, `${u.mot}s`]);
+export const MOTS_DES_UNITES: string[] = UNITES.flatMap((u) => [u.mot, u.pluriel]);
 
 const sansAccent = (mot: string) => mot.normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase();
 
-/** L'unité qu'écrit ce mot (« kilometres », « degrés »), s'il en écrit une. */
+/** L'unité qu'écrit ce mot (« kilometres », « degrés », « degres celsius »), s'il en écrit une. */
 export function uniteDeMesure(mot: string): UniteDeMesure | undefined {
-  const lu = sansAccent(mot);
-  return UNITES.find((u) => u.mot === lu || `${u.mot}s` === lu);
+  const lu = sansAccent(mot).trim().replace(/\s+/gu, ' ');
+  return UNITES.find((u) => u.mot === lu || u.pluriel === lu);
+}
+
+/** Les unités écrites en deux mots, dont le premier est aussi une unité seule : « degres celsius ». */
+export function uniteEnDeuxMots(premier: string, second: string): UniteDeMesure | undefined {
+  const deux = uniteDeMesure(`${premier} ${second}`);
+  return deux && deux.mot.includes(' ') ? deux : undefined;
+}
+
+/** L'unité d'une mesure écrite : un mot (« metres »), deux (« degres celsius ») ou composée (« tours par minute »). */
+export function mesureEcrite(unite: string): { facteur: number; dimension: Dimension; symbole: string } {
+  return uniteComposee(unite) ?? (() => { throw new Error(`unité inconnue : ${unite}`); })();
 }
 
 /**
@@ -62,7 +118,7 @@ export function uniteDeMesure(mot: string): UniteDeMesure | undefined {
  */
 export function uniteComposee(texte: string): { facteur: number; dimension: Dimension; symbole: string } | undefined {
   const morceaux = texte.trim().split(/\s+par\s+/u);
-  const unites = morceaux.map((m) => (/^\S+$/u.test(m) ? uniteDeMesure(m) : undefined));
+  const unites = morceaux.map((m) => uniteDeMesure(m));
   if (!unites.length || unites.some((u) => !u)) return undefined;
   const [premiere, ...diviseurs] = unites as UniteDeMesure[];
   let facteur = premiere.facteur;
@@ -84,8 +140,11 @@ const NOMMEES: [Dimension, string][] = [
   [FORCE, 'N'],
   [PUISSANCE, 'W'],
   [TENSION, 'V'],
+  [RESISTANCE, 'Ω'],
+  [ENERGIE, 'J'],
+  [PRESSION, 'Pa'],
+  [FREQUENCE, 'Hz'],
 ];
-const BASES = ['m', 'kg', 's', 'A', 'rad'];
 const EXPOSANTS: Record<string, string> = { '2': '²', '3': '³', '4': '⁴' };
 
 /** Le symbole de l'unité de base d'une dimension : « m/s », « kg·m/s² », « N ». */
@@ -109,14 +168,23 @@ const NOMS_DIMENSIONS: [Dimension, string][] = [
   [TEMPS, 'une durée'],
   [COURANT, 'un courant'],
   [ANGLE, 'un angle'],
+  [TEMPERATURE, 'une température'],
+  [ECLAIREMENT, 'un éclairement'],
+  [MEMOIRE, 'une taille en mémoire'],
+  [POURCENTAGE, 'un pourcentage'],
+  [FREQUENCE, 'une fréquence'],
   [FORCE, 'une force'],
   [PUISSANCE, 'une puissance'],
   [TENSION, 'une tension'],
-  [[1, 0, -1, 0, 0], 'une vitesse'],
-  [[1, 0, -2, 0, 0], 'une accélération'],
-  [[2, 0, 0, 0, 0], 'une surface'],
-  [[3, 0, 0, 0, 0], 'un volume'],
-];
+  [RESISTANCE, 'une résistance'],
+  [ENERGIE, 'une énergie'],
+  [PRESSION, 'une pression'],
+  [dim({ m: 1, s: -1 }), 'une vitesse'],
+  [dim({ m: 1, s: -2 }), 'une accélération'],
+  [dim({ rad: 1, s: -1 }), 'une vitesse de rotation'],
+  [dim({ m: 2 }), 'une surface'],
+  [dim({ m: 3 }), 'un volume'],
+]
 
 /** « une longueur », « une vitesse », ou « un nombre en m·s » : pour les messages d'erreur. */
 export function decrireDimension(dimension: Dimension | undefined): string {

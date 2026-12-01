@@ -1,0 +1,148 @@
+# Le micrologiciel d'une station de mesure de l'air, connectée, pour une carte ESP32-S3.
+#
+# Un BME280 (température, humidité, pression) sur un bus i2c, un PMS5003 (particules fines) sur une liaison série.
+# La station publie ses mesures sur une messagerie MQTT chiffrée, les montre à un téléphone par Bluetooth (qui règle
+# aussi son réseau Wi-Fi), se met à jour à distance avec un micrologiciel signé et s'endort entre deux tours.
+# Un appui long sur le bouton oublie le réseau.
+#
+#   humalis lancer exemples/station-de-mesure.humalis --scenario exemples/station-de-mesure-scenario.txt
+#   humalis compile exemples/station-de-mesure.humalis --cible carte --sortie station-esp32
+#
+# La mise à jour : une paire de clés, créée une fois (la clé publique remplace celle écrite plus bas), puis chaque
+# version signée avant d'être déposée sur le serveur.
+#
+#   humalis signer cles cles-station
+#   humalis signer station-esp32/build/station.bin --cle cles-station/cle-privee.pem
+
+utiliser paquet "bme280"
+utiliser paquet "pms5003"
+
+branchements :
+    voyant sur la broche 2 en sortie
+    bouton sur la broche 0 en entree, tiree vers le haut
+    bus i2c capteurs : donnees 8, horloge 9, a 400 kilohertz
+    liaison serie air : emission 17, reception 18, a 9600 bauds
+    meteo sur le bus capteurs en bme280
+    particules sur la liaison air en pms5003
+
+chien de garde 5 secondes
+sommeil leger autorise
+
+# Réglés par Bluetooth (ou par la messagerie pour l'intervalle), gardés dans la flash.
+variable reseau = "" avec memorisee en secret
+variable cle_reseau = "" avec memorisee en secret
+variable intervalle = 60 avec memorisee
+
+# Les dernières mesures, partagées par les tâches et montrées au téléphone.
+variable temperature = 0
+variable humidite = 0
+variable pression = 0
+variable pm25 = 0
+variable relie = faux
+variable maj_demandee = faux
+variable appui_vu = faux
+
+messagerie "mqtts://messages.exemple:8883" :
+    quand un message arrive sur "station/reglages/intervalle" :
+        variable secondes = en nombre de message
+        si secondes est superieur ou egal a 10 et secondes est inferieur ou egal a 3600 :
+            changer intervalle par secondes
+            afficher "Intervalle : {intervalle} s."
+        sinon :
+            afficher "Intervalle refusé : {message} (de 10 à 3600 secondes)."
+    quand un message arrive sur "station/commandes" :
+        si message est egal a "mettre a jour" :
+            changer maj_demandee par vrai
+
+# L'environnement (service 181A, identifiants connus de tous les téléphones), puis le réglage de la station.
+bluetooth "Station" :
+    service "181A" :
+        caracteristique temperature "2A6E" en lecture et en notification
+        caracteristique humidite "2A6F" en lecture et en notification
+        caracteristique pression "2A6D" en lecture
+    service "5a1e0001-6d8b-4c1e-9a3f-2f6b1c0d4e01" :
+        caracteristique reseau "5a1e0002-6d8b-4c1e-9a3f-2f6b1c0d4e01" en ecriture
+        caracteristique cle_reseau "5a1e0003-6d8b-4c1e-9a3f-2f6b1c0d4e01" en ecriture
+        caracteristique intervalle "5a1e0004-6d8b-4c1e-9a3f-2f6b1c0d4e01" en lecture et en ecriture
+
+quand le wifi se coupe :
+    changer relie par faux
+    eteindre voyant
+
+quand le wifi revient :
+    changer relie par vrai
+    allumer voyant
+
+# Le réseau : relié dès qu'il est réglé ; la nouvelle version n'est validée qu'une fois reliée (sinon, au prochain
+# redémarrage, la carte revient à l'ancienne).
+tache reseau_wifi toutes les 10 secondes, priorite basse :
+    si relie est faux et reseau est different de "" :
+        essayer :
+            se connecter au wifi reseau avec cle_reseau
+            changer relie par vrai
+            allumer voyant
+            valider la mise a jour
+        si erreur :
+            afficher "Wi-Fi : {raison}"
+
+# Le BME280 : une mesure toutes les deux secondes.
+tache mesure toutes les 2 secondes :
+    meteo.mesurer()
+    changer temperature par arrondi de (meteo.temperature() / 1 degres celsius) a 2 chiffres
+    changer humidite par arrondi de (meteo.humidite() / 1 pourcent) a 2 chiffres
+    changer pression par arrondi de (meteo.pression() / 1 pascal) a 1 chiffres
+    notifier temperature
+    notifier humidite
+
+# Le PMS5003 envoie une trame par seconde ; une trame abîmée est notée et la suivante attendue.
+tache air toutes les 1 seconde :
+    essayer :
+        particules.mesurer()
+        changer pm25 par particules.pm25()
+    si erreur :
+        noter raison
+
+# La publication, à l'intervalle réglé.
+variable ecoule = 0
+
+tache publication toutes les 10 secondes :
+    changer ecoule par ecoule + 10
+    si relie est vrai et ecoule est superieur ou egal a intervalle :
+        changer ecoule par 0
+        publier temperature sur "station/temperature"
+        publier humidite sur "station/humidite"
+        publier pression sur "station/pression"
+        publier pm25 sur "station/pm25"
+
+# La mise à jour, quand la messagerie la demande : refusée si la signature ne correspond pas.
+tache mise_a_jour toutes les 5 secondes, priorite basse, memoire 16 kilooctets :
+    si maj_demandee est vrai :
+        changer maj_demandee par faux
+        essayer :
+            mettre a jour depuis "https://maj.exemple/station.signe.bin" signee par "-----BEGIN PUBLIC KEY----- MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAEYgpAskDCCfeFmwtarscArniUSlau NRx1atBehcDn12ba4e7NeqVxP14hIfDf7KA7t6xscrql11Dh9wLIgtwZaw== -----END PUBLIC KEY-----"
+        si erreur :
+            afficher "Mise à jour refusée : {raison}"
+
+# Le bouton : un appui de trois secondes oublie le réseau (la station se règle de nouveau par Bluetooth).
+quand bouton descend :
+    changer appui_vu par vrai
+
+variable tenu = 0
+
+tache bouton_long toutes les 100 millisecondes :
+    si bouton est appuye :
+        changer tenu par tenu + 1
+        si tenu est egal a 30 :
+            changer reseau par ""
+            changer cle_reseau par ""
+            afficher "Réseau oublié : réglez-le par Bluetooth."
+    sinon :
+        changer tenu par 0
+        changer appui_vu par faux
+
+micrologiciel pour "esp32-s3" :
+    meteo.preparer()
+    si reseau est egal a "" :
+        afficher "Station : aucun réseau. Réglez-le par Bluetooth (« Station »)."
+    sinon :
+        afficher "Station : réseau « {reseau} », publication toutes les {intervalle} s."

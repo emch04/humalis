@@ -49,6 +49,21 @@ static H_PAR_FIL HEssai *h_essai_base = NULL;
 
 /* ─── La mémoire ──────────────────────────────────────────────────────── */
 
+#ifdef H_CARTE
+/*
+ * Sur une carte, chaque tâche réserve sa mémoire au démarrage : une zone de taille fixe (voir « Les zones », à la fin
+ * de ce fichier). Rien ne passe par malloc après le démarrage, et deux cœurs ne se disputent jamais un même tas.
+ */
+static void *hz_allouer(size_t octets);
+static void *hz_agrandir(void *p, size_t octets);
+static void hz_rendre(void *p);
+static void *hz_calloc(size_t nombre, size_t taille);
+static void *h_allouer(size_t octets) { return hz_allouer(octets); }
+static void *h_agrandir(void *p, size_t octets) { return hz_agrandir(p, octets); }
+#define free(p) hz_rendre(p)
+#define calloc(n, t) hz_calloc(n, t)
+#define H_SANS_RECYCLAGE 1
+#else
 static void *h_allouer(size_t octets) {
   void *p = malloc(octets ? octets : 1);
   if (!p) {
@@ -66,12 +81,14 @@ static void *h_agrandir(void *p, size_t octets) {
   }
   return q;
 }
+#endif
 
 /*
  * Les petits blocs (les fiches) : un bloc rendu est gardé pour le prochain de même taille, sans repasser par malloc.
  * Sous AddressSanitizer, chaque bloc va à malloc et free, pour que les accès hors des bornes restent vus.
  */
-#if defined(__SANITIZE_ADDRESS__)
+#if defined(H_SANS_RECYCLAGE)
+#elif defined(__SANITIZE_ADDRESS__)
 #define H_SANS_RECYCLAGE 1
 #elif defined(__has_feature)
 #if __has_feature(address_sanitizer)
@@ -109,7 +126,7 @@ static void h_petit_rendre(void *p, size_t octets) {
   free(p);
 }
 
-static void h_petits_liberer(void) {
+H_PEUT_SERVIR static void h_petits_liberer(void) {
   for (size_t k = 0; k < H_CLASSES; k++) {
     while (h_libres[k]) {
       void *p = h_libres[k];
@@ -141,7 +158,10 @@ static long h_vivants = 0;
 
 static void h_liberer_objet(HObjet *o);
 static void h_liberer_tache_ou_canal(HObjet *o);
+#ifndef H_CARTE
+/* Les suites reposent sur les tâches de l'ordinateur : une carte électronique n'en a pas. */
 static void h_liberer_suite(HObjet *o);
+#endif
 
 static void h_garder_objet(HObjet *o) {
 #ifdef H_FILS
@@ -204,9 +224,11 @@ static void h_liberer_objet(HObjet *o) {
     case H_TACHE:
       h_liberer_tache_ou_canal(o);
       break;
+#ifndef H_CARTE
     case H_SUITE:
       h_liberer_suite(o);
       break;
+#endif
     default:
       break;
   }
@@ -216,12 +238,18 @@ static void h_liberer_objet(HObjet *o) {
 
 /* ─── La zone des valeurs intermédiaires ──────────────────────────────── */
 
+/* Sur une carte, les tableaux de travail partent petits : ils vivent dans la zone de la tâche. */
+#ifdef H_CARTE
+#define H_ZONE_DEPART 32
+#else
+#define H_ZONE_DEPART 256
+#endif
 static H_PAR_FIL HObjet **h_zone_objets = NULL;
 static H_PAR_FIL size_t h_zone_nombre = 0, h_zone_capacite = 0;
 
 static void h_zone_ajouter(HObjet *o) {
   if (h_zone_nombre == h_zone_capacite) {
-    h_zone_capacite = h_zone_capacite ? h_zone_capacite * 2 : 256;
+    h_zone_capacite = h_zone_capacite ? h_zone_capacite * 2 : H_ZONE_DEPART;
     h_zone_objets = h_agrandir(h_zone_objets, h_zone_capacite * sizeof *h_zone_objets);
   }
   h_zone_objets[h_zone_nombre++] = o;
@@ -257,7 +285,11 @@ static void *h_bloc(size_t octets) {
 
 /* ─── Les variables des fonctions ─────────────────────────────────────── */
 
+#ifdef H_CARTE
+#define H_CASES_PAR_BLOC 64
+#else
 #define H_CASES_PAR_BLOC 4096
+#endif
 static H_PAR_FIL HValeur **h_cases = NULL;
 static H_PAR_FIL size_t h_cases_nombre = 0, h_cases_blocs = 0;
 
@@ -474,7 +506,7 @@ static H_PAR_FIL struct { const char *cle; HTexte *texte; } h_derniers_litteraux
 static pthread_mutex_t h_verrou_litteraux = PTHREAD_MUTEX_INITIALIZER;
 #endif
 
-HValeur h_texte(const char *litteral) {
+static HValeur h_texte_table(const char *litteral) {
   size_t k = (size_t)(((uint64_t)(uintptr_t)litteral * 0x9E3779B97F4A7C15ULL) >> 58);
   if (h_derniers_litteraux[k].cle == litteral) return h_objet(&h_derniers_litteraux[k].texte->tete);
 #ifdef H_FILS
@@ -513,7 +545,22 @@ HValeur h_texte(const char *litteral) {
   return h_objet(&trouve->tete);
 }
 
-static void h_litteraux_liberer(void) {
+#ifdef H_CARTE
+static void hc_textes_entrer(void);
+static void hc_textes_sortir(void);
+/* Sur une carte, les tâches tournent ensemble : la table des textes écrits se lit et s'écrit sous un verrou, et ses
+ * textes vivent dans la zone commune (ils ne sont jamais libérés). */
+HValeur h_texte(const char *litteral) {
+  hc_textes_entrer();
+  HValeur v = h_texte_table(litteral);
+  hc_textes_sortir();
+  return v;
+}
+#else
+HValeur h_texte(const char *litteral) { return h_texte_table(litteral); }
+#endif
+
+H_PEUT_SERVIR static void h_litteraux_liberer(void) {
   memset(h_derniers_litteraux, 0, sizeof h_derniers_litteraux);
   for (size_t i = 0; i < h_litteraux_places; i++) {
     if (!h_litteraux[i].cle) continue;
@@ -554,6 +601,7 @@ static void h_memoire_du_fil_liberer(void) {
   h_petits_liberer();
 }
 
+#ifndef H_CARTE
 static void h_ordonnanceur_debut(void);
 static int h_ordonnanceur_fin(int code);
 
@@ -598,4 +646,5 @@ int h_lancer(int argc, char **argv, void (*programme)(HValeur arguments)) {
 #endif
   return code;
 }
+#endif
 `;

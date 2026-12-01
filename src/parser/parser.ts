@@ -14,6 +14,9 @@ import type { Token, PartieChaine } from '../lexer/types.js';
 import { analyser as analyserLexique } from '../lexer/lexer.js';
 import { FluxTokens } from './fluxTokens.js';
 import { analyserActionReseau, analyserWebsocket } from './reseau.js';
+import { operationBinaire, lireValeurBinaire } from './binaire.js';
+import { declarationsRos } from './ros.js';
+import { commencerLectureEmbarque, lireHautEmbarque, micrologicielLu, pilotesLus, lireActionBroche, lireValeurEmbarque, corpsEmbarques, gardeePendantLeSommeil } from './embarque.js';
 import { analyserResume, analyserActionServeur, analyserCorpsServeur, analyserDocument, analyserTable, analyserTache, estCreationAvecExpressions, estJetonCapture, estTache } from './logique.js';
 import { analyserSource, analyserClausesRequete, analyserJeton, analyserSourceSeule, lireEnCache } from './source.js';
 import { analyserEntetePage, analyserAvecPage } from './navigation.js';
@@ -33,7 +36,7 @@ import { estChoixFichier, analyserChoixFichier, estEnvoiFichier, analyserEnvoiFi
 import { estGraphique, analyserGraphique, estSerieSeule, refuserSerieSeule } from './medias.js';
 import { estTheme, analyserTheme, estChangerTheme, analyserChangerTheme } from './theme.js';
 import { analyserAUneSuite, analyserPhraseMorceaux, apresInstruction, lireMorceau, requeteParMorceaux } from './morceaux.js';
-import { uniteDeMesure } from '../analyse/unites.js';
+import { uniteDeMesure, uniteEnDeuxMots } from '../analyse/unites.js';
 import { analyserInstructionJeu, analyserValeurJeu, analyserSuiteJeu, analyserComparaisonJeu, analyserCollision, analyserSurCarteGraphique, remonterCarteGraphique } from './jeux.js';
 import { analyserDessin3d } from './jeux3d.js';
 import { estInteraction, analyserInteraction, lireSuiteMessage, lireEvenementUtilisateur, estEvenementOrdre, lireEvenementOrdre, estEvenementVueWeb, lireEvenementVueWeb, uniteDe, MILLISECONDES, estUneDuree, type OutilsParser } from './interactions.js';
@@ -185,6 +188,7 @@ function lireLesInstructions(tokens: Token[]): Programme {
   let paquetDeclare: Programme['paquet'];
   const paquetsHumalis: NonNullable<Programme['paquetsHumalis']> = [];
   let programmePrincipal: Programme['programme'];
+  commencerLectureEmbarque();
   const tests: CasTest[] = [];
   let theme: Programme['theme'];
   let site: Programme['site'];
@@ -302,6 +306,12 @@ function lireLesInstructions(tokens: Token[]): Programme {
     // « test "…" de page "…" : » (fichiers *.test.humalis, décision O3).
     if (estUnTest(flux)) {
       tests.push(analyserTest(flux, analyserValeurOuTest));
+      flux.sauterFinsDeLigne();
+      continue;
+    }
+
+    // L'embarqué : « branchements : », « tache … : », « quand bouton descend : », « micrologiciel pour "…" : » (embarque.ts).
+    if (lireHautEmbarque(flux)) {
       flux.sauterFinsDeLigne();
       continue;
     }
@@ -687,6 +697,7 @@ function lireLesInstructions(tokens: Token[]): Programme {
   if (constantes.length > 0) {
     for (const f of fonctions) f.corps.unshift(...constantesLues(constantes, f.corps, f.parametres.map((p) => p.nom)));
     if (programmePrincipal) programmePrincipal.corps.unshift(...constantesLues(constantes, programmePrincipal.corps, []));
+    for (const corps of corpsEmbarques()) corps.unshift(...constantesLues(constantes, corps, []));
   }
   for (const lieu of [...pages, ...composants, ...(entete ? [entete] : []), ...(pied ? [pied] : []), ...(ouverture ? [ouverture] : [])]) lieu.corps = selonEnConditions(lieu.corps);
   // Les onglets donnent un menu aux cibles sans barre d'onglets : c'est aussi la barre latérale du Mac.
@@ -711,7 +722,7 @@ function lireLesInstructions(tokens: Token[]): Programme {
   for (const s of stylesHumalis) styles.push({ type: 'BlocStyle', css: cssDuStyle(s, theme), ligne: s.ligne });
   const stylesDeclares = stylesHumalis.map((s) => ({ nom: s.nom, declarations: declarationsDuStyle(s, theme) }));
   for (const d of formes?.donneesLocales ?? []) partages.push(variableDeDonneeLocale(d));
-  const programme: Programme = { type: 'Programme', ...(stylesDeclares.length ? { stylesHumalis: stylesDeclares } : {}), pages, ...(fichiersIcones.length ? { fichiersIcones } : {}), ...(dossiersMedias.length ? { dossiersMedias } : {}), ...(dessins3d.length ? { dessins3d } : {}), ...(barreDessinee ? { barreDessinee } : {}), ...(ongletsApplication ? { ongletsApplication } : {}), ...(barreLaterale ? { barreLaterale } : {}), ...(barreSurOngletsSeulement ? { barreSurOngletsSeulement } : {}), ...(paquetsSwift ? { paquetsSwift } : {}), ...(formes ? { formes } : {}), ...(paquetsAndroid ? { paquetsAndroid } : {}), ...(paquetsWindows ? { paquetsWindows } : {}), ...(liensProfonds ? { liensProfonds } : {}), ...(misesAJour ? { misesAJour } : {}), ...(enTete.length > 0 ? { calculsPartages: enTete } : {}), styles, fichiersStyle, donneesFichiers, partages, composantsReact, composants, serveurs, sources, fichiersHumalis, fonctions, ...(typesDeclares.length ? { typesDeclares } : {}), ...(roles.length ? { roles } : {}), ...(paquetDeclare ? { paquet: paquetDeclare } : {}), ...(paquetsHumalis.length ? { paquetsHumalis } : {}), ...(programmePrincipal ? { programme: programmePrincipal } : {}), tests, ...(theme ? { theme } : {}), ...(site ? { site } : {}), ...(langues ? { langues } : {}), ...(traductions.length ? { traductions } : {}), ...(entete ? { entete } : {}), ...(pied ? { pied } : {}), ...(ouverture ? { ouverture } : {}) };
+  const programme: Programme = { type: 'Programme', ...(stylesDeclares.length ? { stylesHumalis: stylesDeclares } : {}), pages, ...(fichiersIcones.length ? { fichiersIcones } : {}), ...(dossiersMedias.length ? { dossiersMedias } : {}), ...(barreDessinee ? { barreDessinee } : {}), ...(ongletsApplication ? { ongletsApplication } : {}), ...(barreLaterale ? { barreLaterale } : {}), ...(barreSurOngletsSeulement ? { barreSurOngletsSeulement } : {}), ...(paquetsSwift ? { paquetsSwift } : {}), ...(formes ? { formes } : {}), ...(paquetsAndroid ? { paquetsAndroid } : {}), ...(paquetsWindows ? { paquetsWindows } : {}), ...(liensProfonds ? { liensProfonds } : {}), ...(misesAJour ? { misesAJour } : {}), ...(enTete.length > 0 ? { calculsPartages: enTete } : {}), styles, fichiersStyle, donneesFichiers, partages: [...partages, ...declarationsRos()], composantsReact, composants, serveurs, sources, fichiersHumalis, fonctions, ...(typesDeclares.length ? { typesDeclares } : {}), ...(roles.length ? { roles } : {}), ...(paquetDeclare ? { paquet: paquetDeclare } : {}), ...(paquetsHumalis.length ? { paquetsHumalis } : {}), ...(programmePrincipal ? { programme: programmePrincipal } : {}), ...(micrologicielLu() ? { micrologiciel: micrologicielLu()! } : {}), ...(pilotesLus().length ? { pilotes: pilotesLus() } : {}), ...(dessins3d.length ? { dessins3d } : {}), tests, ...(theme ? { theme } : {}), ...(site ? { site } : {}), ...(langues ? { langues } : {}), ...(traductions.length ? { traductions } : {}), ...(entete ? { entete } : {}), ...(pied ? { pied } : {}), ...(ouverture ? { ouverture } : {}) };
   // Les méthodes des types deviennent des fonctions du haut du fichier (src/parser/methodes.ts), avant le dépliage des actions.
   if (!garderLesMethodes) deplierMethodes(programme);
   // Les appels de fonctions d'actions sont remplacés par leur corps (src/parser/fonctionsActions.ts).
@@ -799,7 +810,7 @@ function selonEnConditions(corps: Instruction[]): Instruction[] {
 }
 
 /** « fonction remise avec prix et taux : », puis le corps décalé. */
-function analyserFonction(flux: FluxTokens): DefinitionFonction {
+export function analyserFonction(flux: FluxTokens): DefinitionFonction {
   const debut = flux.avancer();
   const { nom, parametres, retour } = analyserSignature(flux);
   flux.attendre('PONCTUATION', ':', 'deux-points à la fin de la ligne « fonction », puis son corps en dessous, décalé');
@@ -842,7 +853,7 @@ const TYPES_SIMPLES: Record<string, Exclude<TypeAnnote['genre'], 'liste' | 'nomm
  * Un type écrit dans le programme : « nombre », « liste de nombres » (« de » est écarté par le lexer), « liste de
  * listes de textes », ou le nom d'un type déclaré (« point », « liste de points »).
  */
-function analyserTypeAnnote(flux: FluxTokens, description: string): TypeAnnote {
+export function analyserTypeAnnote(flux: FluxTokens, description: string): TypeAnnote {
   const type = analyserTypeAnnoteSeul(flux, description);
   // « client ou rien » : la valeur peut manquer.
   if (estLeMot(flux.actuel(), 'ou') && estLeMot(flux.regarder(1), 'rien')) {
@@ -887,6 +898,10 @@ function analyserTypeAnnoteSeul(flux: FluxTokens, description: string): TypeAnno
     }
   }
   if (!estUnNom(token) && token.type !== 'MOT_CLE') throw new ErreurSyntaxique(`il manque ${description}`, token.ligne);
+  // « rend degres celsius », « (metres par seconde) » : un nombre de cette unité (l'embarqué, niveau 2). « (octets) » est
+  // le type des données binaires (TYPES_SIMPLES), le même pour un fichier et pour un bus de la carte.
+  const unite = uniteEcriteDansUnType(flux);
+  if (unite) return { genre: 'nombre', unite, ligne: token.ligne };
   flux.avancer();
   const mot = normaliser(token.original ?? token.valeur);
   if (mot === 'liste' || mot === 'listes' || mot === 'ensemble' || mot === 'ensembles') {
@@ -2232,6 +2247,9 @@ export function analyserInstruction(flux: FluxTokens): Instruction {
   // Le réseau d'un programme : « ecouter en tcp … », « se connecter en tcp … », « envoyer … a connexion »… (reseau.ts).
   const reseau = analyserActionReseau(flux);
   if (reseau) return reseau;
+  // L'embarqué : « allumer led », « regler ventilateur a 60 % » (embarque.ts).
+  const broche = lireActionBroche(flux);
+  if (broche) return broche;
 
   // Dans un programme : « creer le dossier "x" », « supprimer le fichier "x" » (« le » est écarté par le lexer).
   if (estLeMot(flux.actuel(), 'creer') && estLeMot(flux.regarder(1), 'dossier') && commenceUneValeurOuParenthese(flux.regarder(2))) {
@@ -2910,7 +2928,9 @@ function analyserUsageComposant(flux: FluxTokens): UsageComposant {
  * d'écriture. Une valeur reçue du même nom cache la constante.
  */
 function constantesLues(constantes: DeclarationVariable[], corps: Instruction[], caches: string[]): DeclarationVariable[] {
-  const lit = (valeur: unknown, nom: string) => new RegExp(`(?<![\\p{L}\\p{N}_])${nom.replace(/[.*+?^${}()|[\]\\]/gu, '\\$&')}(?![\\p{L}\\p{N}_])`, 'u').test(JSON.stringify(valeur));
+  // Le texte écrit entre guillemets ne nomme rien (« Alerte : surchauffe ») : seules ses accolades lisent une valeur.
+  const sansTexteEcrit = (_cle: string, v: unknown) => (v && typeof v === 'object' && ['texte', 'accent', 'code'].includes((v as { type?: string }).type ?? '') && typeof (v as { valeur?: unknown }).valeur === 'string' ? undefined : v);
+  const lit = (valeur: unknown, nom: string) => new RegExp(`(?<![\\p{L}\\p{N}_])${nom.replace(/[.*+?^${}()|[\]\\]/gu, '\\$&')}(?![\\p{L}\\p{N}_])`, 'u').test(JSON.stringify(valeur, sansTexteEcrit));
   const voulues = new Set(constantes.filter((c) => !caches.includes(c.nom) && lit(corps, c.nom)).map((c) => c.nom));
   for (let i = constantes.length - 1; i >= 0; i--) {
     if (!voulues.has(constantes[i].nom)) continue;
@@ -2975,7 +2995,7 @@ export function analyserDecomposition(flux: FluxTokens): DeclarationVariable[] {
   ];
 }
 
-function analyserVariable(flux: FluxTokens): DeclarationVariable {
+export function analyserVariable(flux: FluxTokens): DeclarationVariable {
   const debut = flux.avancer();
   const { nom } = flux.attendreNom('le nom de la variable');
   // « variable choses (liste de affichables) = […] » : le type écrit, comme celui d'un paramètre.
@@ -2986,6 +3006,8 @@ function analyserVariable(flux: FluxTokens): DeclarationVariable {
   }
   flux.attendre('PONCTUATION', '=', 'le signe = après le nom de la variable');
   const valeur = analyserValeurOuTest(flux);
+  // « variable compteur = 0 gardee pendant le sommeil » (embarque.ts) : une variable de la carte qui survit au sommeil.
+  if (gardeePendantLeSommeil(flux)) return { type: 'Variable', nom, valeur, options: { gardee: true }, ligne: debut.ligne };
 
   if (!flux.accepter('MOT_CLE', 'avec')) {
     return { type: 'Variable', nom, valeur, ...(typeAnnote ? { typeAnnote } : {}), ligne: debut.ligne };
@@ -3981,9 +4003,9 @@ function analyserComparaison(flux: FluxTokens): Comparaison {
   // « produits a une suite » : il reste des fiches à lire sur le serveur.
   const aUneSuite = analyserAUneSuite(flux, gauche);
   if (aUneSuite) return aUneSuite;
-  // « si actif : », « si p.actif et pret : » : une valeur seule vaut « est vrai » ; « si est_ferie(jour) : » et
-  // « si le fichier "x" existe : » aussi.
-  if ((gauche.type === 'Reference' || gauche.type === 'AccesChamp' || gauche.type === 'Appel' || (gauche.type === 'OperationSysteme' && gauche.operation === 'existe')) && finDeCondition(flux.actuel())) {
+  // « si actif : », « si p.actif et pret : » : une valeur seule vaut « est vrai » ; « si est_ferie(jour) : »,
+  // « si le fichier "x" existe : », « si bouton est appuye : » (embarque.ts) et « si bit 3 de statut : » (binaire.ts) aussi.
+  if ((gauche.type === 'Reference' || gauche.type === 'AccesChamp' || gauche.type === 'Appel' || gauche.type === 'ValeurBroche' || (gauche.type === 'ValeurRos' && gauche.lecture === 'aucune') || (gauche.type === 'OperationGeneraliste' && gauche.operation === 'bit') || (gauche.type === 'OperationSysteme' && gauche.operation === 'existe')) && finDeCondition(flux.actuel())) {
     return { type: 'Comparaison', gauche, operateur: 'vrai', seule: true, ligne: gauche.ligne };
   }
   // « compte a la cle mot » : le dictionnaire a cette clé (« a » et « la » sont des petits mots, sautés).
@@ -4264,6 +4286,14 @@ export function analyserIntervalle(flux: FluxTokens): Expression {
 
 /** Un calcul : des termes séparés par + ou -, de gauche à droite. */
 export function analyserExpression(flux: FluxTokens): Expression {
+  // « statut et binaire 0x08 », « 1 decale de 4 a gauche » (binaire.ts) : après le calcul.
+  let gauche = analyserSomme(flux);
+  for (let suite = operationBinaire(flux, gauche, analyserSomme); suite; suite = operationBinaire(flux, gauche, analyserSomme)) gauche = suite;
+  return gauche;
+}
+
+/** Des termes séparés par + et -. */
+function analyserSomme(flux: FluxTokens): Expression {
   let gauche = analyserTerme(flux);
   while (flux.verifier('PONCTUATION', '+') || flux.verifier('PONCTUATION', '-')) {
     const operateur = flux.avancer().valeur as OperateurCalcul;
@@ -4298,20 +4328,69 @@ function analyserFacteur(flux: FluxTokens): Expression {
   return { type: 'DateDecalee', date: valeur, nombre, unite: lue, signe: signe as 1 | -1, ligne: valeur.ligne };
 }
 
-/** « 100 metres », « 30 degres » : un nombre suivi d'une unité de mesure (niveau 5) ; sinon le nombre seul. */
+/** Une unité écrite à la place d'un type : « degres celsius », « metres par seconde » ; sinon undefined (rien n'est lu). */
+function uniteEcriteDansUnType(flux: FluxTokens): string | undefined {
+  const t = flux.actuel();
+  const ligne = t.ligne;
+  const motUnite = (x: Token) => (estMot(x) && x.ligne === ligne ? uniteDeMesure(x.original ?? x.valeur) : undefined);
+  if (!motUnite(t)) return undefined;
+  // « (octets) » seul est le type des données binaires ; « (kilooctets) » ou « (octets par seconde) » restent des unités.
+  if (estLeMot(t, 'octets') && !estLeMot(flux.regarder(1), 'par')) return undefined;
+  const lue = (): string => {
+    const x = flux.actuel();
+    const second = flux.regarder(1);
+    const deux = estMot(second) && second.ligne === ligne ? uniteEnDeuxMots(x.original ?? x.valeur, second.original ?? second.valeur) : undefined;
+    const seule = motUnite(x)!;
+    flux.avancer();
+    if (deux) flux.avancer();
+    return (deux ?? seule).mot;
+  };
+  let unite = lue();
+  while (estLeMot(flux.actuel(), 'par') && motUnite(flux.regarder(1))) {
+    flux.avancer();
+    unite += ` par ${lue()}`;
+  }
+  return unite;
+}
+
+/**
+ * « 100 metres », « 30 degres » : un nombre suivi d'une unité de mesure (niveau 5) ; sinon le nombre seul. Aussi
+ * « 21 degres celsius » (deux mots), « 65 % » et « 3000 tours par minute » (une unité composée).
+ */
 function mesureOuNombre(flux: FluxTokens, ecriture: string, ligne: number): Expression {
   const valeur = Number(ecriture);
+  const motUnite = (t: Token) => ((t.type === 'IDENTIFIANT' || t.type === 'MOT_CLE') && t.ligne === ligne ? uniteDeMesure(t.original ?? t.valeur) : undefined);
   const suivant = flux.actuel();
-  const unite = (suivant.type === 'IDENTIFIANT' || suivant.type === 'MOT_CLE') && suivant.ligne === ligne ? uniteDeMesure(suivant.original ?? suivant.valeur) : undefined;
-  if (!unite) return { type: 'Nombre', valeur, ecriture, ligne };
-  flux.avancer();
-  return { type: 'Mesure', valeur, unite: unite.mot, ligne };
+  if (suivant.type === 'PONCTUATION' && suivant.valeur === '%' && suivant.ligne === ligne) {
+    flux.avancer();
+    return { type: 'Mesure', valeur, unite: 'pourcent', ligne };
+  }
+  const lue = (): string | undefined => {
+    const t = flux.actuel();
+    const seule = motUnite(t);
+    if (!seule) return undefined;
+    const second = flux.regarder(1);
+    const deux = second.ligne === ligne && estMot(second) ? uniteEnDeuxMots(t.original ?? t.valeur, second.original ?? second.valeur) : undefined;
+    flux.avancer();
+    if (deux) flux.avancer();
+    return (deux ?? seule).mot;
+  };
+  const premiere = lue();
+  // Sans unité : le nombre garde son écriture (« 0,10 »), qu'un décimal exact relit sans passer par un flottant.
+  if (!premiere) return { type: 'Nombre', valeur, ecriture, ligne };
+  let unite = premiere;
+  // « metres par seconde », « tours par minute » : « par » suivi d'une unité.
+  while (estLeMot(flux.actuel(), 'par') && flux.actuel().ligne === ligne && motUnite(flux.regarder(1))) {
+    flux.avancer();
+    unite += ` par ${lue()!}`;
+  }
+  return { type: 'Mesure', valeur, unite, ligne };
 }
 
 /** « attendre 2 secondes » : une durée lue comme une mesure redevient un nombre et son unité de durée. */
-export function dureeDeMesure(valeur: Expression): { valeur: Expression; unite: 'seconde' | 'minute' | 'heure' } | undefined {
-  if (valeur.type !== 'Mesure' || !['seconde', 'minute', 'heure'].includes(valeur.unite)) return undefined;
-  return { valeur: { type: 'Nombre', valeur: valeur.valeur, ligne: valeur.ligne }, unite: valeur.unite as 'seconde' | 'minute' | 'heure' };
+export function dureeDeMesure(valeur: Expression): { valeur: Expression; unite: 'milliseconde' | 'seconde' | 'minute' | 'heure' } | undefined {
+  if (valeur.type !== 'Mesure' || !['milliseconde', 'seconde', 'minute', 'heure'].includes(valeur.unite)) return undefined;
+  return { valeur: { type: 'Nombre', valeur: valeur.valeur, ligne: valeur.ligne }, unite: valeur.unite as 'milliseconde' | 'seconde' | 'minute' | 'heure' };
 }
 
 /** Plus que 0 pendant la lecture du nombre de « liste de n fois v » : son « fois » n'est pas un produit de matrices. */
@@ -4319,6 +4398,11 @@ let lectureDuNombreDeFois = 0;
 
 function analyserFacteurSeul(flux: FluxTokens): Expression {
   const token = flux.actuel();
+
+  // L'embarqué : « bouton est appuye », « tension de sonde », « liste de nombres de 60 au plus » (embarque.ts) ;
+  // « non binaire x », « bit 3 de x », « entier de brut 1 a 2, poids fort d'abord » (binaire.ts).
+  const carte = lireValeurEmbarque(flux) ?? lireValeurBinaire(flux);
+  if (carte) return carte;
 
   const tempsReel = analyserValeurTempsReel(flux);
   if (tempsReel) return tempsReel;

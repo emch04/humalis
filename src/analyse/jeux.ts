@@ -14,7 +14,7 @@ import type { Hote } from './interactions.js';
 import { lireTouches } from './interactions.js';
 import { lireCouleur } from './couleurs.js';
 import { type TypeValeur, BOOLEEN, NOMBRE, INCONNU, estConnu, decrireType, listeDe } from './types.js';
-import { memesDimensions } from './unites.js';
+import { memesDimensions, DIMENSION_ANGLE } from './unites.js';
 
 /** Les rotations écrites en angle (« 30 degres », une variable d'angle) : déjà en radians. Les autres nombres sont des degrés. */
 export const ROTATIONS_EN_RADIANS = new WeakSet<Expression>();
@@ -287,7 +287,7 @@ export class JeuxDeLaPage {
     if (forme.couleur) this.couleur(forme.couleur);
     if (forme.rotation) {
       const type = this.hote.typeDe(forme.rotation);
-      if (estConnu(type) && (type.genre !== 'nombre' || (type.unite && !memesDimensions(type.unite, [0, 0, 0, 0, 1])))) {
+      if (estConnu(type) && (type.genre !== 'nombre' || (type.unite && !memesDimensions(type.unite, DIMENSION_ANGLE)))) {
         this.hote.erreur(`la rotation est un angle (30 degres, 0,5 radian) ou un nombre lu en degrés ; ici, ${decrireType(type)}.`, forme.ligne);
       } else if (type.genre === 'nombre' && type.unite) {
         ROTATIONS_EN_RADIANS.add(forme.rotation);

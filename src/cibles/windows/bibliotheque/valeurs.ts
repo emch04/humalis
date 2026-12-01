@@ -577,6 +577,50 @@ ${DECIMAUX_OCTETS_CS}
     public static Liste Intersection(object? a, object? b) { var dans = CollectionLue("intersection de … et", b); return EnsembleDe(new Liste(CollectionLue("intersection de", a).Where(v => Contient(dans, v)))); }
     public static Liste Difference(object? a, object? b) { var hors = CollectionLue("difference de … et", b); return EnsembleDe(new Liste(CollectionLue("difference de", a).Where(v => !Contient(hors, v)))); }
 
+
+    // Les nombres du matériel (niveau 2 de l'embarqué) : des entiers de 32 bits sans signe.
+    static uint MotBinaire(string mot, object? v)
+    {
+        var n = N(v);
+        if (n < 0 || n > 4294967295.0 || n != Math.Floor(n)) throw new ArgumentException($"« {mot} » calcule sur des nombres entiers de 0 à 4294967295 ; {Extrait(v)} n'en est pas un.");
+        return (uint)n;
+    }
+    static int RangBinaire(object? v)
+    {
+        var n = N(v);
+        if (n < 0 || n > 31 || n != Math.Floor(n)) throw new ArgumentException($"un décalage va de 0 à 31 bits ; {Extrait(v)} n'y est pas.");
+        return (int)n;
+    }
+    public static double EtBinaire(object? a, object? b) => MotBinaire("et binaire", a) & MotBinaire("et binaire", b);
+    public static double OuBinaire(object? a, object? b) => MotBinaire("ou binaire", a) | MotBinaire("ou binaire", b);
+    public static double OuExclusif(object? a, object? b) => MotBinaire("ou exclusif", a) ^ MotBinaire("ou exclusif", b);
+    public static double NonBinaire(object? a) => ~MotBinaire("non binaire", a);
+    public static double DecalageGauche(object? a, object? n) => MotBinaire("decale de", a) << RangBinaire(n);
+    public static double DecalageDroite(object? a, object? n) => MotBinaire("decale de", a) >> RangBinaire(n);
+    public static bool Bit(object? a, object? n) => ((MotBinaire("bit … de", a) >> RangBinaire(n)) & 1u) == 1u;
+    public static double EntierDeOctets(object? l, object? debut, object? fin, object? fort, object? signe)
+    {
+        // De vrais octets (byte[]) : leurs nombres de 0 à 255 ; sinon une liste de nombres (une trame d'un bus).
+        if (l is byte[] brut) { var nombres = new List<object?>(); foreach (var o in brut) nombres.Add((double)o); l = nombres; }
+        if (l is not System.Collections.IList liste) throw new ArgumentException($"« entier de » lit une liste d'octets ; {Extrait(l)} n'en est pas une.");
+        var d = N(debut);
+        var f = N(fin);
+        if (d != Math.Floor(d) || f != Math.Floor(f) || d < 1 || f < d || f > liste.Count || f - d > 5)
+            throw new ArgumentException($"« entier de » prend de 1 à 6 octets de la liste (positions 1 à {liste.Count}) ; {Extrait(debut)} a {Extrait(fin)} n'y est pas.");
+        var octets = new List<object?>();
+        for (var i = (int)d - 1; i < (int)f; i++) octets.Add(liste[i]);
+        if (!(fort is true)) octets.Reverse();
+        double n = 0;
+        foreach (var o in octets)
+        {
+            var x = N(o);
+            if (x < 0 || x > 255 || x != Math.Floor(x)) throw new ArgumentException($"« entier de » assemble des octets (de 0 à 255) ; {Extrait(o)} n'en est pas un.");
+            n = n * 256 + x;
+        }
+        if (signe is true && n >= Math.Pow(2, 8 * octets.Count - 1)) n -= Math.Pow(2, 8 * octets.Count);
+        return n;
+    }
+
     public static double Logarithme(object? n)
     {
         var x = N(n);

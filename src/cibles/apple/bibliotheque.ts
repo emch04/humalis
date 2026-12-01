@@ -433,6 +433,37 @@ func trier<T>(_ liste: [T], decroissant: Bool, par cle: (T) -> Double) -> [T] {
 
 func puissanceHumalis(_ base: Double, _ exposant: Double) -> Double { pow(base, exposant) }
 func valeurAbsolueHumalis(_ n: Double) -> Double { Swift.abs(n) }
+
+// Les nombres du matériel (niveau 2 de l'embarqué) : des entiers de 32 bits sans signe.
+func motBinaireHumalis(_ mot: String, _ n: Double) -> UInt32 {
+    guard n >= 0, n <= 4294967295, n == n.rounded() else { fatalError("« \(mot) » calcule sur des nombres entiers de 0 à 4294967295 ; \(formaterNombre(n)) n'en est pas un.") }
+    return UInt32(n)
+}
+func rangBinaireHumalis(_ n: Double) -> UInt32 {
+    guard n >= 0, n <= 31, n == n.rounded() else { fatalError("un décalage va de 0 à 31 bits ; \(formaterNombre(n)) n'y est pas.") }
+    return UInt32(n)
+}
+func etBinaireHumalis(_ a: Double, _ b: Double) -> Double { Double(motBinaireHumalis("et binaire", a) & motBinaireHumalis("et binaire", b)) }
+func ouBinaireHumalis(_ a: Double, _ b: Double) -> Double { Double(motBinaireHumalis("ou binaire", a) | motBinaireHumalis("ou binaire", b)) }
+func ouExclusifHumalis(_ a: Double, _ b: Double) -> Double { Double(motBinaireHumalis("ou exclusif", a) ^ motBinaireHumalis("ou exclusif", b)) }
+func nonBinaireHumalis(_ a: Double) -> Double { Double(~motBinaireHumalis("non binaire", a)) }
+func decalageGaucheHumalis(_ a: Double, _ n: Double) -> Double { Double(motBinaireHumalis("decale de", a) << rangBinaireHumalis(n)) }
+func decalageDroiteHumalis(_ a: Double, _ n: Double) -> Double { Double(motBinaireHumalis("decale de", a) >> rangBinaireHumalis(n)) }
+func bitHumalis(_ a: Double, _ n: Double) -> Bool { (motBinaireHumalis("bit … de", a) >> rangBinaireHumalis(n)) & 1 == 1 }
+func entierDeOctetsHumalis(_ liste: [Double], _ debut: Double, _ fin: Double, _ fort: Bool, _ signe: Bool) -> Double {
+    guard debut == debut.rounded(), fin == fin.rounded(), debut >= 1, fin >= debut, Int(fin) <= liste.count, fin - debut <= 5 else {
+        fatalError("« entier de » prend de 1 à 6 octets de la liste (positions 1 à \(liste.count)) ; \(formaterNombre(debut)) a \(formaterNombre(fin)) n'y est pas.")
+    }
+    var octets = Array(liste[(Int(debut) - 1)..<Int(fin)])
+    if !fort { octets.reverse() }
+    var n = 0.0
+    for o in octets {
+        guard o >= 0, o <= 255, o == o.rounded() else { fatalError("« entier de » assemble des octets (de 0 à 255) ; \(formaterNombre(o)) n'en est pas un.") }
+        n = n * 256 + o
+    }
+    if signe && n >= pow(2, Double(8 * octets.count - 1)) { n -= pow(2, Double(8 * octets.count)) }
+    return n
+}
 func arrondiInferieurHumalis(_ n: Double) -> Double { n.rounded(.down) }
 func arrondiSuperieurHumalis(_ n: Double) -> Double { n.rounded(.up) }
 func sinusHumalis(_ n: Double) -> Double { sin(n) }

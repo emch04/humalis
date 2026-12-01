@@ -425,6 +425,42 @@ fun trier(l: Any?, champ: String?, decroissant: Boolean, parNombre: Boolean): Li
 
 fun puissanceHumalis(base: Any?, exposant: Any?): Double = Math.pow(nombre(base), nombre(exposant))
 fun valeurAbsolueHumalis(n: Any?): Double = Math.abs(nombre(n))
+
+// Les nombres du matériel (niveau 2 de l'embarqué) : des entiers de 32 bits sans signe.
+fun motBinaireHumalis(mot: String, v: Any?): Long {
+    val n = nombre(v)
+    if (n < 0 || n > 4294967295.0 || n != Math.floor(n)) throw IllegalArgumentException("« #{mot} » calcule sur des nombres entiers de 0 à 4294967295 ; #{extraitHumalis(v)} n'en est pas un.")
+    return n.toLong()
+}
+fun rangBinaireHumalis(v: Any?): Int {
+    val n = nombre(v)
+    if (n < 0 || n > 31 || n != Math.floor(n)) throw IllegalArgumentException("un décalage va de 0 à 31 bits ; #{extraitHumalis(v)} n'y est pas.")
+    return n.toInt()
+}
+fun etBinaireHumalis(a: Any?, b: Any?): Double = (motBinaireHumalis("et binaire", a) and motBinaireHumalis("et binaire", b)).toDouble()
+fun ouBinaireHumalis(a: Any?, b: Any?): Double = (motBinaireHumalis("ou binaire", a) or motBinaireHumalis("ou binaire", b)).toDouble()
+fun ouExclusifHumalis(a: Any?, b: Any?): Double = (motBinaireHumalis("ou exclusif", a) xor motBinaireHumalis("ou exclusif", b)).toDouble()
+fun nonBinaireHumalis(a: Any?): Double = (motBinaireHumalis("non binaire", a).inv() and 0xFFFFFFFFL).toDouble()
+fun decalageGaucheHumalis(a: Any?, n: Any?): Double = ((motBinaireHumalis("decale de", a) shl rangBinaireHumalis(n)) and 0xFFFFFFFFL).toDouble()
+fun decalageDroiteHumalis(a: Any?, n: Any?): Double = (motBinaireHumalis("decale de", a) ushr rangBinaireHumalis(n)).toDouble()
+fun bitHumalis(a: Any?, n: Any?): Boolean = ((motBinaireHumalis("bit … de", a) ushr rangBinaireHumalis(n)) and 1L) == 1L
+fun entierDeOctetsHumalis(l: Any?, debut: Any?, fin: Any?, fort: Any?, signe: Any?): Double {
+    val liste = (l as? ByteArray)?.map { (it.toInt() and 0xFF).toDouble() } ?: l as? List<*> ?: throw IllegalArgumentException("« entier de » lit une liste d'octets ; #{extraitHumalis(l)} n'en est pas une.")
+    val d = nombre(debut)
+    val f = nombre(fin)
+    if (d != Math.floor(d) || f != Math.floor(f) || d < 1 || f < d || f > liste.size || f - d > 5) {
+        throw IllegalArgumentException("« entier de » prend de 1 à 6 octets de la liste (positions 1 à #{liste.size}) ; #{extraitHumalis(debut)} a #{extraitHumalis(fin)} n'y est pas.")
+    }
+    val octets = liste.subList(d.toInt() - 1, f.toInt()).let { if (fort == true) it else it.reversed() }
+    var n = 0.0
+    for (o in octets) {
+        val x = nombre(o)
+        if (x < 0 || x > 255 || x != Math.floor(x)) throw IllegalArgumentException("« entier de » assemble des octets (de 0 à 255) ; #{extraitHumalis(o)} n'en est pas un.")
+        n = n * 256 + x
+    }
+    if (signe == true && n >= Math.pow(2.0, (8 * octets.size - 1).toDouble())) n -= Math.pow(2.0, (8 * octets.size).toDouble())
+    return n
+}
 fun arrondiInferieurHumalis(n: Any?): Double = Math.floor(nombre(n))
 fun arrondiSuperieurHumalis(n: Any?): Double = Math.ceil(nombre(n))
 fun sinusHumalis(n: Any?): Double = Math.sin(nombre(n))

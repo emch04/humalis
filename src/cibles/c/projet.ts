@@ -94,11 +94,13 @@ function contratNatifC(bornes: { min: number; max: number }, ou: string): (valeu
 }
 
 /** Les outils qui ne lèvent jamais d'erreur (ou qui reçoivent la ligne) : une instruction qui n'appelle qu'eux ne pose pas h_ligne. */
-const SANS_ERREUR = new Set(['h_nombre', 'h_booleen', 'h_entier', 'h_texte', 'h_verite', 'h_est_rien', 'h_est_vrai', 'h_est_faux', 'h_est_vide', 'h_egal', 'h_inferieur', 'h_superieur', 'h_inferieur_ou_egal', 'h_superieur_ou_egal', 'h_en_double', 'h_changer', 'h_vider', 'h_fermer', 'h_fermer_rien', 'h_compteur', 'h_dictionnaire_vide', 'h_canal', 'h_liste', 'h_fiche', 'h_fiche_cles', 'h_essai_sortir', 'h_non_nombre', 'h_infini', 'h_pi', 'h_en_texte', 'h_texte_calcul', 'h_assembler']);
+const SANS_ERREUR = new Set(['h_nombre', 'h_booleen', 'h_entier', 'h_texte', 'h_verite', 'h_est_rien', 'h_est_vrai', 'h_est_faux', 'h_est_vide', 'h_egal', 'h_inferieur', 'h_superieur', 'h_inferieur_ou_egal', 'h_superieur_ou_egal', 'h_en_double', 'h_changer', 'h_vider', 'h_fermer', 'h_fermer_rien', 'h_compteur', 'h_dictionnaire_vide', 'h_canal', 'h_liste', 'h_fiche', 'h_fiche_cles', 'h_essai_sortir', 'h_non_nombre', 'h_infini', 'h_pi', 'h_en_texte', 'h_texte_calcul', 'h_assembler',
+  // L'embarqué (hc_…) : les broches et la lecture d'une variable de la carte ne lèvent rien.
+  'hc_allumer', 'hc_eteindre', 'hc_basculer', 'hc_lire', 'hc_niveau', 'hc_tension']);
 
 /** Vrai si ce code C appelle un outil qui peut lever une erreur sans recevoir la ligne : h_ligne doit être posée avant. */
 function peutLever(code: string): boolean {
-  for (const m of code.matchAll(/\b(h_[a-z0-9_]+)\(/g)) {
+  for (const m of code.matchAll(/\b(hc?_[a-z0-9_]+)\(/g)) {
     const nom = m[1]!;
     if (SANS_ERREUR.has(nom) || nom.endsWith('_n')) continue;
     return true;
@@ -124,7 +126,62 @@ type Sorte = 'n' | 'b';
  */
 interface Lien {
   c: string;
-  genre: 'case' | Sorte | 'recu';
+  /** « carte » : une variable de la carte (micrologiciel), statique, lue et changée sous une section critique ;
+   * « champ » : un champ du pilote de l'appareil en cours (`c` : sa place). */
+  genre: 'case' | Sorte | 'recu' | 'carte' | 'champ';
+  /** Une variable de la carte qui est une liste bornée. */
+  liste?: boolean;
+  /** Une variable de la carte qui est un texte (« avec memorisee ») : un HTexteCarte. */
+  texte?: boolean;
+}
+
+/** Pendant l'écriture d'un micrologiciel (cible « carte ») : ses variables (nom Humalis → lien) et ses broches (nom → place). */
+let carteEnCours: {
+  variables: Map<string, Lien>;
+  broches: Map<string, number>;
+  bus: Map<string, number>;
+  /** L'appareil → sa place et son pilote ; le pilote d'une fonction (« bme280.temperature ») → la place de chaque champ. */
+  appareils: Map<string, { place: number; pilote: string }>;
+  champsDe: Map<string, Map<string, number>>;
+  /** Les champs du pilote dont la fonction s'écrit en ce moment. */
+  champs?: Map<string, number>;
+  /** Les caractéristiques Bluetooth (variable → place) ; dans un abonnement, « message » est le texte reçu. */
+  caracteristiques: Map<string, number>;
+  message?: boolean;
+  /** Niveau 5 : chaque publication (« variable\0sujet » → place), chaque état, chaque message reçu (nom → place). */
+  ros?: RosEnCours;
+} | undefined;
+
+/** Ce que l'écriture d'un nœud ROS 2 connaît : les places des publications, des états, des messages reçus. */
+export interface RosEnCours {
+  publications: Map<string, number>;
+  etats: Map<string, number>;
+  recevoirs: Map<string, number>;
+  /** Chaque message (variable d'un nœud, message reçu) → le tableau C de ses champs. */
+  messages: Map<string, string>;
+}
+
+/** Pendant `f` : « message » est le texte reçu par la messagerie (le corps d'un abonnement). */
+export function messageVisible<T>(oui: boolean, f: () => T): T {
+  if (!carteEnCours) return f();
+  const avant = carteEnCours.message;
+  carteEnCours.message = oui;
+  try {
+    return f();
+  } finally {
+    carteEnCours.message = avant;
+  }
+}
+
+/** Écrit un micrologiciel : les variables de la carte sont visibles dans chaque fonction C, et les broches connues. */
+export function avecCarte<T>(carte: { variables: Map<string, { c: string; liste?: boolean; texte?: boolean }>; broches: Map<string, number>; bus?: Map<string, number>; appareils?: Map<string, { place: number; pilote: string }>; champsDe?: Map<string, Map<string, number>>; caracteristiques?: Map<string, number>; ros?: RosEnCours }, f: () => T): T {
+  const avant = carteEnCours;
+  carteEnCours = { variables: new Map([...carte.variables].map(([n, v]) => [n, { c: v.c, genre: 'carte' as const, ...(v.liste ? { liste: true } : {}), ...(v.texte ? { texte: true } : {}) }])), broches: carte.broches, bus: carte.bus ?? new Map(), appareils: carte.appareils ?? new Map(), champsDe: carte.champsDe ?? new Map(), caracteristiques: carte.caracteristiques ?? new Map(), ...(carte.ros ? { ros: carte.ros } : {}) };
+  try {
+    return f();
+  } finally {
+    carteEnCours = avant;
+  }
 }
 
 /** Les noms d'une fonction C en cours d'écriture : ses variables, ses essais, ses boucles. */
@@ -156,7 +213,10 @@ class Portee {
       const l = this.niveaux[i]!.get(nom);
       if (l !== undefined) return l;
     }
-    return undefined;
+    const champ = carteEnCours?.champs?.get(nom);
+    if (champ !== undefined) return { c: String(champ), genre: 'champ' };
+    if (nom === 'message' && carteEnCours?.message) return { c: 'hc_message_recu()', genre: 'recu' };
+    return carteEnCours?.variables.get(nom);
   }
 
   /** La case d'une variable (pour la changer) ; undefined pour une variable typée ou reçue. */
@@ -317,7 +377,7 @@ function nomme(code: string, nom: string): boolean {
 }
 
 /** Le générateur : une fonction C par fonction Humalis, plus celles qu'il tire des fonctions sans nom et des « dont ». */
-class GenerateurC {
+export class GenerateurC {
   readonly refus: Refus[] = [];
   /** Les fonctions tirées des expressions (fonctions sans nom, « dont ») et les enveloppes des fonctions passées en valeur. */
   private readonly tirees: string[] = [];
@@ -400,9 +460,42 @@ class GenerateurC {
     return typeDe(v, { types: p.types, champs: new Map() } as Parameters<typeof typeDe>[1]);
   }
 
+  /** « meteo.temperature() » : `(hc_appareil(k), appel)`, l'appel de la fonction du pilote (« bme280.temperature »). */
+  private appelPilote(v: Extract<Valeur, { type: 'appelPilote' }>, p: Portee): string {
+    const a = carteEnCours?.appareils.get(v.appareil);
+    if (!a) return this.refuser(`l'appareil « ${v.appareil} » n'existe que dans un micrologiciel (--cible carte).`);
+    const nom = `${a.pilote}.${v.fonction}`;
+    if (!this.fonctions.has(nom)) return this.refuser(`le pilote « ${a.pilote} » n'a pas de fonction « ${v.fonction} ».`);
+    const r = this.appel({ type: 'appel', nom, arguments: v.arguments }, p);
+    const code = r.sorte === 'n' ? `h_nombre(${r.code})` : r.sorte === 'b' ? `h_booleen(${r.code})` : r.code;
+    return `(hc_appareil(${a.place}), ${code})`;
+  }
+
+  /** « tension de sonde » (un double) ou « bouton est appuye » (un bool) ; `natif` faux : en valeur générique. */
+  private lectureBroche(v: Extract<Valeur, { type: 'lectureBroche' }>, natif: boolean): string {
+    const i = carteEnCours?.broches.get(v.broche);
+    if (i === undefined) return this.refuser(`la broche « ${v.broche} » n'existe que dans un micrologiciel (--cible carte).`);
+    const code = v.lecture === 'tension' ? `hc_tension(${i})` : `hc_niveau(${i}, ${{ appuye: 0, haut: 1, bas: 2 }[v.lecture]})`;
+    if (natif) return code;
+    return v.lecture === 'tension' ? `h_nombre(${code})` : `h_booleen(${code})`;
+  }
+
+  /** « etat » (un texte) ou « aucune commande depuis 500 millisecondes » (un bool) ; `natif` faux : en valeur générique. */
+  private valeurRos(v: Extract<Valeur, { type: 'valeurRos' }>, natif: boolean): string {
+    const ros = carteEnCours?.ros;
+    if (!ros) return this.refuser('« etat » et « aucune … depuis » vont avec un nœud ROS 2 (--cible carte ou ros2).');
+    if (v.lecture === 'etat') return 'hc_ros_etat_texte()';
+    const r = ros.recevoirs.get(v.message!);
+    if (r === undefined) return this.refuser(`« ${v.message} » n'est pas un message reçu.`);
+    const code = `hc_ros_aucune(${r}, ${v.duree ?? 0})`;
+    return natif ? code : `h_booleen(${code})`;
+  }
+
   /** La valeur générique (HValeur) d'une variable, selon son lien. */
   private lire(l: Lien): string {
     if (l.genre === 'case') return `*${l.c}`;
+    if (l.genre === 'carte') return l.liste ? `hc_lire_liste(&${l.c})` : l.texte ? `hc_lire_texte(&${l.c})` : `hc_lire(&${l.c})`;
+    if (l.genre === 'champ') return `hc_champ(${l.c})`;
     if (l.genre === 'recu') return l.c;
     return l.genre === 'n' ? `h_nombre(${l.c})` : `h_booleen(${l.c})`;
   }
@@ -429,6 +522,10 @@ class GenerateurC {
       case 'booleen':
       case 'test':
         return 'b';
+      case 'lectureBroche':
+        return v.lecture === 'tension' ? 'n' : 'b';
+      case 'valeurRos':
+        return v.lecture === 'aucune' ? 'b' : undefined;
       case 'variable': {
         if (p.renommes.has(v.nom) || p.facultatives.has(v.nom)) return undefined;
         const l = p.lien(v.nom);
@@ -479,6 +576,10 @@ class GenerateurC {
         return String(v.valeur);
       case 'test':
         return this.test(v.test, p);
+      case 'lectureBroche':
+        return this.lectureBroche(v, true);
+      case 'valeurRos':
+        return this.valeurRos(v, true);
       case 'variable': {
         const l = p.lien(v.nom)!;
         if (l.genre === 'n' || l.genre === 'b') return l.c;
@@ -652,6 +753,24 @@ static HValeur ${c}_valeur(const HValeur *captures, int nombre, const HValeur *v
         return 'H_RIEN_V';
       case 'canalVide':
         return 'h_canal()';
+      // L'embarqué : « tension de sonde », « bouton est appuye », « liste de nombres de 60 au plus ».
+      case 'lectureBroche':
+        return this.lectureBroche(v, false);
+      case 'valeurRos':
+        return this.valeurRos(v, false);
+      case 'listeBornee':
+        return `h_liste_bornee(${v.borne})`;
+      // « meteo.temperature() » : l'appareil en cours, puis la fonction de son pilote.
+      case 'appelPilote':
+        return this.appelPilote(v, p);
+      // « lire 6 octets de capteurs a 0x76 au registre 0xF7 », « lire une ligne de gps », « echanger … avec ecran ».
+      case 'lectureBus': {
+        const b = v.bus === undefined ? -1 : carteEnCours?.bus.get(v.bus);
+        if (b === undefined) return this.refuser(`le bus « ${v.bus} » n'existe que dans un micrologiciel (--cible carte).`);
+        if (v.operation === 'lireLigne') return `hc_bus_ligne(${b})`;
+        if (v.operation === 'echanger') return `hc_bus_echanger(${b}, ${x(v.valeur!)})`;
+        return `hc_bus_lire(${b}, ${v.adresse ? x(v.adresse) : 'H_RIEN_V'}, ${v.registre ? x(v.registre) : 'H_RIEN_V'}, ${x(v.nombre!)})`;
+      }
       // « lancer tache f(x) dans t » : la tâche lancée est la valeur de t ; « recevoir v depuis m » : la valeur reçue.
       case 'tacheLancee':
         return this.lancement(v.fonction, v.arguments, v.relances, v.ligne, p);
@@ -830,6 +949,14 @@ static HValeur ${c}_valeur(const HValeur *captures, int nombre, const HValeur *v
       case 'ecartType': return `h_ecart_type(${a[0]})`;
       case 'inverse': return `h_inverse(${a[0]})`;
       case 'tranche': return `h_tranche(${a[0]}, ${a[1]}, ${a[2]})`;
+      case 'etBinaire': return `h_et_binaire(${a[0]}, ${a[1]})`;
+      case 'ouBinaire': return `h_ou_binaire(${a[0]}, ${a[1]})`;
+      case 'ouExclusif': return `h_ou_exclusif(${a[0]}, ${a[1]})`;
+      case 'nonBinaire': return `h_non_binaire(${a[0]})`;
+      case 'decalageGauche': return `h_decalage_gauche(${a[0]}, ${a[1]})`;
+      case 'decalageDroite': return `h_decalage_droite(${a[0]}, ${a[1]})`;
+      case 'bit': return `h_bit(${a[0]}, ${a[1]})`;
+      case 'entierDeOctets': return `h_entier_de_octets(${a[0]}, ${a[1]}, ${a[2]}, ${a[3]}, ${a[4]})`;
       case 'empreinte': return `h_empreinte(${a[0]})`;
       case 'identifiantUnique': return 'h_identifiant_unique()';
       case 'enBase64': return `h_en_base64(${a[0]})`;
@@ -1060,6 +1187,22 @@ ${tete.join('\n')}${tete.length ? '\n' : ''}  return ${condition};
       }
       case 'affectation': {
         const lien = p.lien(a.nom);
+        if (lien?.genre === 'champ') {
+          if (a.position || a.cle || a.champs?.length) return void this.refuser(`« ${a.nom} » est un champ du pilote : il garde un nombre ou un booléen.`);
+          instruction(`hc_changer_champ(${lien.c}, ${x(a.valeur)}, ${chaineC(a.nom)});`);
+          return;
+        }
+        if (lien?.genre === 'carte') {
+          if (a.cle || a.champs?.length) return void this.refuser(`« ${a.nom} » est une variable de la carte : elle garde un nombre, un booléen ou une liste bornée.`);
+          if (a.position) {
+            if (!lien.liste) return void this.refuser(`« ${a.nom} » n'est pas une liste.`);
+            instruction(`hc_changer_element_liste(&${lien.c}, ${x(a.position)}, ${x(a.valeur)}, ${chaineC(a.nom)});`);
+          } else if (lien.liste) {
+            return void this.refuser(`« ${a.nom} » est une liste de la carte : elle se change élément par élément (ajouter, retirer, changer element …).`);
+          } else if (lien.texte) instruction(`hc_ecrire_texte(&${lien.c}, ${x(a.valeur)}, ${chaineC(a.nom)});`);
+          else instruction(`hc_ecrire(&${lien.c}, ${x(a.valeur)}, ${chaineC(a.nom)});`);
+          return;
+        }
         if (lien && (lien.genre === 'n' || lien.genre === 'b') && !a.position && !a.cle && !a.champs?.length) {
           instruction(`${lien.c} = ${this.natif(a.valeur, p, lien.genre)};`);
           return;
@@ -1077,15 +1220,96 @@ ${tete.join('\n')}${tete.length ? '\n' : ''}  return ${condition};
         return;
       }
       case 'ajout': {
+        const carte = p.lien(a.liste);
+        if (carte?.genre === 'carte' && carte.liste) {
+          instruction(`hc_ajouter_liste(&${carte.c}, ${x(a.valeur)}, ${chaineC(a.liste)});`);
+          return;
+        }
         const c = p.trouver(a.liste);
         if (c === undefined) return void this.refuser(`« ${a.liste} » n'est pas une variable que la cible C connaît ici.`);
         instruction(`${a.unique ? 'h_ajouter_unique' : 'h_ajouter'}(${c}, ${x(a.valeur)});`);
         return;
       }
       case 'retrait': {
+        const carte = p.lien(a.liste);
+        if (carte?.genre === 'carte' && carte.liste) {
+          instruction(`hc_retirer_liste(&${carte.c}, ${x(a.valeur)});`);
+          return;
+        }
         const c = p.trouver(a.liste);
         if (c === undefined) return void this.refuser(`« ${a.liste} » n'est pas une variable que la cible C connaît ici.`);
         instruction(`h_retirer(${c}, ${x(a.valeur)});`);
+        return;
+      }
+      // « ecrire [0xF4, 0x27] sur capteurs a 0x76 » ; dans un pilote, vers son appareil.
+      case 'bus': {
+        const b = a.bus === undefined ? -1 : carteEnCours?.bus.get(a.bus);
+        if (b === undefined) return void this.refuser(`le bus « ${a.bus} » n'existe que dans un micrologiciel (--cible carte).`);
+        instruction(`hc_bus_ecrire(${b}, ${a.adresse ? x(a.adresse) : 'H_RIEN_V'}, ${x(a.valeur)});`);
+        return;
+      }
+      // Le niveau 3 : Wi-Fi, messagerie, Bluetooth, mise à jour, sommeil.
+      case 'carte': {
+        const v = a.valeurs.map(x);
+        switch (a.operation) {
+          case 'wifi': instruction(`hc_wifi(${v[0]}, ${v[1]});`); return;
+          case 'publier': instruction(`hc_publier(${v[0]}, ${v[1]});`); return;
+          case 'notifier': {
+            const i = carteEnCours?.caracteristiques.get(a.nom!);
+            if (i === undefined) return void this.refuser(`« ${a.nom} » n'est pas une caractéristique Bluetooth.`);
+            instruction(`hc_notifier(${i});`);
+            return;
+          }
+          case 'mettreAJour': instruction(`hc_mettre_a_jour(${v[0]}, ${v[1]});`); return;
+          case 'valider': instruction('hc_valider_mise_a_jour();'); return;
+          case 'dormir': {
+            if (a.nom) {
+              const i = carteEnCours?.broches.get(a.nom);
+              if (i === undefined) return void this.refuser(`la broche « ${a.nom} » n'existe que dans un micrologiciel.`);
+              instruction(`hc_dormir_jusqua(${i}, ${a.front === 'monte' ? 1 : -1});`);
+            } else instruction(`hc_dormir_profond(h_fois(${v[0]}, h_entier(1000)));`);
+            return;
+          }
+        }
+        return;
+      }
+      // Le niveau 5 : les nœuds ROS 2 et leur supervision.
+      case 'ros': {
+        const ros = carteEnCours?.ros;
+        if (!ros) return void this.refuser('les phrases des nœuds ROS 2 vont avec un nœud (--cible carte ou ros2).');
+        switch (a.operation) {
+          case 'publier': {
+            const sujet = a.valeur?.type === 'texte' ? a.valeur.parties.map((q) => ('texte' in q ? q.texte : '')).join('') : '';
+            const i = ros.publications.get(`${a.noms[0]}\0${sujet}`);
+            if (i === undefined) return void this.refuser(`« ${a.noms[0]} » sur « ${sujet} » : publication inconnue.`);
+            instruction(`hc_ros_publier(${i});`);
+            return;
+          }
+          case 'etat': {
+            const nom = a.valeur?.type === 'texte' ? a.valeur.parties.map((q) => ('texte' in q ? q.texte : '')).join('') : '';
+            instruction(`hc_ros_passer(${ros.etats.get(nom) ?? 0});`);
+            return;
+          }
+          case 'arreter': instruction('hc_ros_arreter();'); return;
+          case 'rendre': instruction(`hc_ros_rendre(${x(a.valeur!)});`); return;
+          case 'copier': {
+            const vers = ros.messages.get(a.noms[0]!), de = ros.messages.get(a.noms[1]!);
+            if (!vers || !de) return void this.refuser(`« ${a.noms[0]} » ou « ${a.noms[1]} » n'est pas un message.`);
+            instruction(`hc_ros_copier(${vers}, ${de}, sizeof ${vers} / sizeof ${vers}[0]);`);
+            return;
+          }
+        }
+        return;
+      }
+      // « meteo.preparer() » seul sur une ligne.
+      case 'appelPilote':
+        instruction(`(void)${this.appelPilote(a, p)};`);
+        return;
+      // L'embarqué : « allumer led », « regler ventilateur a 60 % ».
+      case 'broche': {
+        const i = carteEnCours?.broches.get(a.broche);
+        if (i === undefined) return void this.refuser(`la broche « ${a.broche} » n'existe que dans un micrologiciel (--cible carte).`);
+        instruction(a.operation === 'regler' ? `hc_regler(${i}, ${x(a.valeur!)});` : `hc_${a.operation}(${i});`);
         return;
       }
       case 'message':
@@ -1575,6 +1799,8 @@ ${lignes.join('\n')}
   private retourNatif: Sorte | undefined;
 
   fonction(f: FonctionRI): string {
+    // Une fonction d'un pilote (« bme280.temperature ») : ses champs sont ceux de l'appareil en cours.
+    if (carteEnCours) carteEnCours.champs = carteEnCours.champsDe.get(f.nom);
     this.retourBornes = undefined;
     this.retourBornesNatif = undefined;
     if (f.externe) return this.fonctionExterne(f);
@@ -1667,6 +1893,49 @@ int main(int argc, char **argv) {
   return h_lancer(argc, argv, programme_humalis);
 }
 `;
+  }
+
+  /** Un corps d'un micrologiciel (le tour d'une tâche, une interruption, le démarrage) : une fonction C sans paramètre. */
+  corpsCarte(nom: string, corps: Action[], ligne: number, commentaire: string): string {
+    if (carteEnCours) carteEnCours.champs = undefined;
+    this.retourBornes = undefined;
+    this.retourBornesNatif = undefined;
+    const r = this.corpsDeFonction({ nom, parametres: [], corps, ligneDebut: ligne, retour: undefined, vide: true, commentaire: `/* ${commentaire} (${this.source}, ligne ${ligneLocale(ligne)}) */` });
+    this.prototypes.push(`${r.entete};`);
+    return r.texte;
+  }
+
+  /**
+   * Tout programme.c d'un micrologiciel : les variables de la carte, les fonctions du fichier, les corps de la carte
+   * (écrits par `corps`, après les fonctions), puis la description de la carte (`description`, qui voit leur texte).
+   */
+  genererCarte(variables: string, corps: () => string[], description: (code: string) => string): string {
+    const fonctions = this.application.fonctions.map((f) => this.fonction(f));
+    const corpsCarte = corps();
+    const code = `/*
+ * Produit par Humalis depuis ${this.source} : le micrologiciel, en C.
+ * Chaque tâche, chaque interruption et le démarrage sont une fonction C ; la description de la carte est à la fin.
+ * Les valeurs sont des HValeur (voir humalis.h) ; sur la carte, chaque tâche a sa zone de mémoire (humalis-carte.h).
+ */
+#include "humalis.h"
+#include <stddef.h>
+${this.externes.size ? `\n/* ─── Les fonctions C appelées (« utiliser bibliotheque ») ──────────── */\n\n${[...this.externes].join('\n')}\n` : ''}
+/* ─── Les variables de la carte ────────────────────────────────────── */
+
+${variables}
+/* ─── Les déclarations ─────────────────────────────────────────────── */
+
+${this.prototypes.join('\n')}
+${this.statiques.length ? `\n${this.statiques.join('\n')}\n` : ''}
+${this.tirees.length ? `\n/* ─── Les fonctions sans nom et les conditions des « dont » ─────────── */\n\n${this.tirees.join('\n')}` : ''}
+/* ─── Les fonctions du fichier ─────────────────────────────────────── */
+
+${fonctions.join('\n')}
+/* ─── Le démarrage, les tâches, les interruptions et les minuteries ─── */
+
+${corpsCarte.join('\n')}
+`;
+    return code + description(code);
   }
 }
 

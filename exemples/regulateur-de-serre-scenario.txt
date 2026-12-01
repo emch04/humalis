@@ -1,0 +1,13 @@
+# Le scénario du régulateur de serre, pour la carte simulée :
+#   humalis lancer exemples/regulateur-de-serre.humalis --scenario exemples/regulateur-de-serre-scenario.txt
+# La sonde : 1,84 V vers 20 °C, 1,47 V vers 30 °C, 1,14 V vers 40 °C (thermistance de 10 kΩ, coefficient B 3950).
+0 ms : sonde a 1,84 volts
+3 s : sonde a 1,47 volts
+6 s : sonde a 1,14 volts
+9 s : sonde a 1,84 volts
+# Un appui sur le bouton (mode manuel), puis un autre (retour au mode automatique).
+12 s : bouton descend
+12200 ms : bouton monte
+14 s : bouton descend
+14200 ms : bouton monte
+fin a 61 secondes

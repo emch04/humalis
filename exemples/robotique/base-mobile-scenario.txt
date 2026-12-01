@@ -1,0 +1,153 @@
+# Le scénario de la base mobile (exemples/robotique/base-mobile.humalis) sur la carte simulée.
+# La batterie donne 12 V (2,79 V après le pont diviseur). Le cerveau demande 0,3 m/s pendant 1,2 s ; les roues
+# tournent (une impulsion de codeur toutes les 37 ms : 0,3 m/s avec 20 fentes et 22 cm par tour). Puis le cerveau
+# se tait : la supervision arrête les moteurs. Enfin, le pare-chocs touche.
+
+0 ms : batterie_pont a 2,79 volts
+50 ms : /cmd_vel recoit lineaire.x 0,3
+150 ms : /cmd_vel recoit lineaire.x 0,3
+250 ms : /cmd_vel recoit lineaire.x 0,3
+350 ms : /cmd_vel recoit lineaire.x 0,3
+450 ms : /cmd_vel recoit lineaire.x 0,3
+550 ms : /cmd_vel recoit lineaire.x 0,3
+650 ms : /cmd_vel recoit lineaire.x 0,3
+750 ms : /cmd_vel recoit lineaire.x 0,3
+850 ms : /cmd_vel recoit lineaire.x 0,3
+950 ms : /cmd_vel recoit lineaire.x 0,3
+1050 ms : /cmd_vel recoit lineaire.x 0,3
+1150 ms : /cmd_vel recoit lineaire.x 0,3
+120 ms : codeur_gauche monte
+125 ms : codeur_gauche descend
+120 ms : codeur_droit monte
+125 ms : codeur_droit descend
+157 ms : codeur_gauche monte
+162 ms : codeur_gauche descend
+157 ms : codeur_droit monte
+162 ms : codeur_droit descend
+193 ms : codeur_gauche monte
+198 ms : codeur_gauche descend
+193 ms : codeur_droit monte
+198 ms : codeur_droit descend
+230 ms : codeur_gauche monte
+235 ms : codeur_gauche descend
+230 ms : codeur_droit monte
+235 ms : codeur_droit descend
+267 ms : codeur_gauche monte
+272 ms : codeur_gauche descend
+267 ms : codeur_droit monte
+272 ms : codeur_droit descend
+303 ms : codeur_gauche monte
+308 ms : codeur_gauche descend
+303 ms : codeur_droit monte
+308 ms : codeur_droit descend
+340 ms : codeur_gauche monte
+345 ms : codeur_gauche descend
+340 ms : codeur_droit monte
+345 ms : codeur_droit descend
+377 ms : codeur_gauche monte
+382 ms : codeur_gauche descend
+377 ms : codeur_droit monte
+382 ms : codeur_droit descend
+414 ms : codeur_gauche monte
+419 ms : codeur_gauche descend
+414 ms : codeur_droit monte
+419 ms : codeur_droit descend
+450 ms : codeur_gauche monte
+455 ms : codeur_gauche descend
+450 ms : codeur_droit monte
+455 ms : codeur_droit descend
+487 ms : codeur_gauche monte
+492 ms : codeur_gauche descend
+487 ms : codeur_droit monte
+492 ms : codeur_droit descend
+524 ms : codeur_gauche monte
+529 ms : codeur_gauche descend
+524 ms : codeur_droit monte
+529 ms : codeur_droit descend
+560 ms : codeur_gauche monte
+565 ms : codeur_gauche descend
+560 ms : codeur_droit monte
+565 ms : codeur_droit descend
+597 ms : codeur_gauche monte
+602 ms : codeur_gauche descend
+597 ms : codeur_droit monte
+602 ms : codeur_droit descend
+634 ms : codeur_gauche monte
+639 ms : codeur_gauche descend
+634 ms : codeur_droit monte
+639 ms : codeur_droit descend
+671 ms : codeur_gauche monte
+676 ms : codeur_gauche descend
+671 ms : codeur_droit monte
+676 ms : codeur_droit descend
+707 ms : codeur_gauche monte
+712 ms : codeur_gauche descend
+707 ms : codeur_droit monte
+712 ms : codeur_droit descend
+744 ms : codeur_gauche monte
+749 ms : codeur_gauche descend
+744 ms : codeur_droit monte
+749 ms : codeur_droit descend
+781 ms : codeur_gauche monte
+786 ms : codeur_gauche descend
+781 ms : codeur_droit monte
+786 ms : codeur_droit descend
+817 ms : codeur_gauche monte
+822 ms : codeur_gauche descend
+817 ms : codeur_droit monte
+822 ms : codeur_droit descend
+854 ms : codeur_gauche monte
+859 ms : codeur_gauche descend
+854 ms : codeur_droit monte
+859 ms : codeur_droit descend
+891 ms : codeur_gauche monte
+896 ms : codeur_gauche descend
+891 ms : codeur_droit monte
+896 ms : codeur_droit descend
+927 ms : codeur_gauche monte
+932 ms : codeur_gauche descend
+927 ms : codeur_droit monte
+932 ms : codeur_droit descend
+964 ms : codeur_gauche monte
+969 ms : codeur_gauche descend
+964 ms : codeur_droit monte
+969 ms : codeur_droit descend
+1001 ms : codeur_gauche monte
+1006 ms : codeur_gauche descend
+1001 ms : codeur_droit monte
+1006 ms : codeur_droit descend
+1038 ms : codeur_gauche monte
+1043 ms : codeur_gauche descend
+1038 ms : codeur_droit monte
+1043 ms : codeur_droit descend
+1074 ms : codeur_gauche monte
+1079 ms : codeur_gauche descend
+1074 ms : codeur_droit monte
+1079 ms : codeur_droit descend
+1111 ms : codeur_gauche monte
+1116 ms : codeur_gauche descend
+1111 ms : codeur_droit monte
+1116 ms : codeur_droit descend
+1148 ms : codeur_gauche monte
+1153 ms : codeur_gauche descend
+1148 ms : codeur_droit monte
+1153 ms : codeur_droit descend
+1184 ms : codeur_gauche monte
+1189 ms : codeur_gauche descend
+1184 ms : codeur_droit monte
+1189 ms : codeur_droit descend
+1221 ms : codeur_gauche monte
+1226 ms : codeur_gauche descend
+1221 ms : codeur_droit monte
+1226 ms : codeur_droit descend
+1258 ms : codeur_gauche monte
+1263 ms : codeur_gauche descend
+1258 ms : codeur_droit monte
+1263 ms : codeur_droit descend
+1294 ms : codeur_gauche monte
+1299 ms : codeur_gauche descend
+1294 ms : codeur_droit monte
+1299 ms : codeur_droit descend
+2000 ms : pare_chocs descend
+2010 ms : pare_chocs monte
+fin a 2200 ms
