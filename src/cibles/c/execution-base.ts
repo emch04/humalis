@@ -79,7 +79,7 @@ static void *h_agrandir(void *p, size_t octets) {
 #endif
 #endif
 #define H_CLASSES 32
-static void *h_libres[H_CLASSES];
+static H_PAR_FIL void *h_libres[H_CLASSES];
 
 static void *h_petit_allouer(size_t octets) {
 #ifndef H_SANS_RECYCLAGE
@@ -127,8 +127,13 @@ static bool h_tas(HValeur v) { return v.genre >= H_TEXTE; }
 /* Compilé avec -DH_COMPTER, le programme compte ses objets vivants et dit à la fin s'il en reste (une fuite). */
 #ifdef H_COMPTER
 static long h_vivants = 0;
+#ifdef H_FILS
+#define H_NAISSANCE() ((void)__atomic_add_fetch(&h_vivants, 1, __ATOMIC_RELAXED))
+#define H_MORT() ((void)__atomic_sub_fetch(&h_vivants, 1, __ATOMIC_RELAXED))
+#else
 #define H_NAISSANCE() (h_vivants++)
 #define H_MORT() (h_vivants--)
+#endif
 #else
 #define H_NAISSANCE() ((void)0)
 #define H_MORT() ((void)0)
@@ -136,14 +141,24 @@ static long h_vivants = 0;
 
 static void h_liberer_objet(HObjet *o);
 static void h_liberer_tache_ou_canal(HObjet *o);
+static void h_liberer_suite(HObjet *o);
 
 static void h_garder_objet(HObjet *o) {
+#ifdef H_FILS
+  if (__atomic_load_n(&o->references, __ATOMIC_RELAXED) != H_IMMORTEL) __atomic_add_fetch(&o->references, 1, __ATOMIC_RELAXED);
+#else
   if (o->references != H_IMMORTEL) o->references++;
+#endif
 }
 
 static void h_lacher_objet(HObjet *o) {
+#ifdef H_FILS
+  if (__atomic_load_n(&o->references, __ATOMIC_RELAXED) == H_IMMORTEL) return;
+  if (__atomic_sub_fetch(&o->references, 1, __ATOMIC_ACQ_REL) == 0) h_liberer_objet(o);
+#else
   if (o->references == H_IMMORTEL) return;
   if (--o->references == 0) h_liberer_objet(o);
+#endif
 }
 
 void h_garder(HValeur v) {
@@ -188,6 +203,9 @@ static void h_liberer_objet(HObjet *o) {
     case H_CANAL:
     case H_TACHE:
       h_liberer_tache_ou_canal(o);
+      break;
+    case H_SUITE:
+      h_liberer_suite(o);
       break;
     default:
       break;
@@ -451,11 +469,17 @@ static size_t h_hacher_pointeur(const void *p) {
 }
 
 /** Les derniers textes écrits demandés : retrouvés sans chercher dans la table. */
-static struct { const char *cle; HTexte *texte; } h_derniers_litteraux[64];
+static H_PAR_FIL struct { const char *cle; HTexte *texte; } h_derniers_litteraux[64];
+#ifdef H_FILS
+static pthread_mutex_t h_verrou_litteraux = PTHREAD_MUTEX_INITIALIZER;
+#endif
 
 HValeur h_texte(const char *litteral) {
   size_t k = (size_t)(((uint64_t)(uintptr_t)litteral * 0x9E3779B97F4A7C15ULL) >> 58);
   if (h_derniers_litteraux[k].cle == litteral) return h_objet(&h_derniers_litteraux[k].texte->tete);
+#ifdef H_FILS
+  pthread_mutex_lock(&h_verrou_litteraux);
+#endif
   if (h_litteraux_nombre * 2 >= h_litteraux_places) {
     size_t places = h_litteraux_places ? h_litteraux_places * 2 : 256;
     HLitteral *nouveaux = calloc(places, sizeof *nouveaux);
@@ -480,9 +504,13 @@ HValeur h_texte(const char *litteral) {
     h_litteraux[j].texte = t;
     h_litteraux_nombre++;
   }
+  HTexte *trouve = h_litteraux[j].texte;
+#ifdef H_FILS
+  pthread_mutex_unlock(&h_verrou_litteraux);
+#endif
   h_derniers_litteraux[k].cle = litteral;
-  h_derniers_litteraux[k].texte = h_litteraux[j].texte;
-  return h_objet(&h_litteraux[j].texte->tete);
+  h_derniers_litteraux[k].texte = trouve;
+  return h_objet(&trouve->tete);
 }
 
 static void h_litteraux_liberer(void) {
@@ -523,6 +551,7 @@ static void h_memoire_du_fil_liberer(void) {
   free(h_zone_objets);
   h_zone_objets = NULL;
   h_zone_capacite = 0;
+  h_petits_liberer();
 }
 
 static void h_ordonnanceur_debut(void);

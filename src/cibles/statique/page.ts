@@ -36,6 +36,7 @@ import {
   expressionJs,
   contenuJs,
   conditionJs,
+  estPrimitifEgalJs,
   evaluer,
   listeLue,
   texteDe,
@@ -1088,8 +1089,11 @@ ${prise}${code}}
         case 'selon': {
           // Une suite de « if » : le premier cas égal à la valeur.
           const valeur = x(action.valeur);
+          const primitif = estPrimitifEgalJs(action.valeur, this.contexte);
           action.cas.forEach((c, i) => {
-            const test = c.valeurs.map((v) => `${valeur} === ${x(v)}`).join(' || ');
+            const test = c.valeurs
+              .map((v) => (primitif || estPrimitifEgalJs(v, this.contexte) ? `${valeur} === ${x(v)}` : `egauxHumalis(${valeur}, ${x(v)})`))
+              .join(' || ');
             e.ligne(`${i === 0 ? '' : '} else '}if (${test}) {`);
             e.indenter(() => this.ecrireActions(e, c.corps, locales, modifiees));
           });

@@ -214,6 +214,25 @@ bool h_egal(HValeur a, HValeur b) {
     case H_TEXTE: return h_textes_egaux(h_t(a), h_t(b));
     case H_DECIMAL: return h_comparer_decimaux(a, b).v.e == 0;
     case H_OCTETS: return h_comparer_octets(a, b).v.e == 0;
+    case H_LISTE: {
+      if (a.v.o == b.v.o) return true;
+      HListe *la = (HListe *)a.v.o, *lb = (HListe *)b.v.o;
+      if (la->nombre != lb->nombre) return false;
+      for (size_t i = 0; i < la->nombre; i++) {
+        if (!h_egal(la->elements[i], lb->elements[i])) return false;
+      }
+      return true;
+    }
+    case H_DICO: {
+      if (a.v.o == b.v.o) return true;
+      HDico *da = (HDico *)a.v.o, *db = (HDico *)b.v.o;
+      if (da->nombre != db->nombre) return false;
+      for (size_t i = 0; i < da->nombre; i++) {
+        long pos = h_dico_chercher(db, da->cles[i]->car, da->cles[i]->octets);
+        if (pos < 0 || !h_egal(da->valeurs[i], db->valeurs[pos])) return false;
+      }
+      return true;
+    }
     default: return a.v.o == b.v.o;
   }
 }

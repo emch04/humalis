@@ -1513,7 +1513,7 @@ export function avecEchecs(modele: string, codes: string[]): string {
  */
 export function verifierPourLeWeb(application: Application): Diagnostic[] {
   const etats: Etat[] = [...application.partages, ...application.ecrans.flatMap((e) => e.etat)];
-  return etats
+  const diagnostics: Diagnostic[] = etats
     .filter((e) => e.secret)
     .map((e) => ({
       gravite: 'erreur' as const,
@@ -1521,6 +1521,31 @@ export function verifierPourLeWeb(application: Application): Diagnostic[] {
         "« memorisee en secret » n'existe pas sur le web : le navigateur n'a pas de coffre sûr pour garder un secret. Laissez-le au serveur (la connexion des comptes garde déjà sa session), ou compilez pour une application (Apple, Android, Windows, bureau), qui a un coffre.",
       ligne: e.ligne,
     }));
+  // « en parallele » dans le navigateur : le code s'exécute en séquentiel, avec un avertissement.
+  const lignesParallele = new Set<number>();
+  const chercherParallele = (noeud: unknown): void => {
+    if (!noeud || typeof noeud !== 'object') return;
+    if (Array.isArray(noeud)) {
+      for (const item of noeud) chercherParallele(item);
+      return;
+    }
+    const obj = noeud as Record<string, unknown>;
+    if (obj.type === 'listeAvecFonction' && obj.parallele === true) {
+      lignesParallele.add(typeof obj.ligne === 'number' ? obj.ligne : 1);
+    }
+    for (const v of Object.values(obj)) {
+      if (v && typeof v === 'object') chercherParallele(v);
+    }
+  };
+  chercherParallele([application.partages, application.fonctions, application.ecrans, application.programme]);
+  for (const ligne of [...lignesParallele].sort((x, y) => x - y)) {
+    diagnostics.push({
+      gravite: 'avertissement',
+      ligne,
+      message: "« en parallele » : dans le navigateur, le calcul s'exécute en séquentiel (le calcul sur plusieurs cœurs est utilisé dans un programme, en C, sur iPhone/Mac, Android et Windows).",
+    });
+  }
+  return diagnostics;
 }
 
 export function partageTsx(partages: Etat[], cle: string, application?: Application, renouveler = false): string {

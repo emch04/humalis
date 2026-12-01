@@ -182,6 +182,8 @@ function fonctionsCs(application: Application, partages: Map<string, Lieu>, diag
   const e = new Ecrivain();
   e.ligne('// Produit par Humalis : les fonctions écrites en haut du fichier.');
   e.ligne('using System;');
+  e.ligne('using System.Collections.Generic;');
+  e.ligne('using System.Linq;');
   e.ligne('using System.Threading.Tasks;');
   e.ligne('using Humalis;');
   e.ligne();
@@ -207,7 +209,8 @@ function fonctionsCs(application: Application, partages: Map<string, Lieu>, diag
       x.tache = f.attend ? 'tacheHumalis' : undefined;
       const actions = new EcrivainActions({ x, refuser, etatsRequetes: new Set(), fenetres: new Set(), dansUnePage: false });
       e.ligne(`/// <summary>« fonction ${commentaireCs(f.nom)} » (ligne ${f.ligne}).</summary>`);
-      e.ligne(`public static ${f.attend ? 'async Task<object?>' : 'object?'} ${nomMethode(f.nom)}(${[...f.parametres.map((p) => `object? ${nomCs(p.nom)}`), ...(avecTaches ? ['TacheHumalis? tacheHumalis = null'] : [])].join(', ')})`);
+      const retourCs = f.suite ? 'IEnumerable<object?>' : f.attend ? 'async Task<object?>' : 'object?';
+      e.ligne(`public static ${retourCs} ${nomMethode(f.nom)}(${[...f.parametres.map((p) => `object? ${nomCs(p.nom)}`), ...(!f.suite && avecTaches ? ['TacheHumalis? tacheHumalis = null'] : [])].join(', ')})`);
       e.ligne('{');
       e.indenter(() => {
         ligne = f.ligne;
@@ -217,7 +220,8 @@ function fonctionsCs(application: Application, partages: Map<string, Lieu>, diag
         for (const p of f.parametres) if (p.type.genre === 'nombre' && p.type.entier) e.ligne(`V.Entier(${nomCs(p.nom)}, ${chaineCs(`la fonction « ${f.nom} » (${p.nom})`)});`);
         for (const p of f.parametres) if (p.type.genre === 'nombre' && p.type.bornes) e.ligne(`V.Bornes(${nomCs(p.nom)}, ${p.type.bornes.min}d, ${p.type.bornes.max}d, ${chaineCs(`la fonction « ${f.nom} » attend pour « ${p.nom} »`)});`);
         actions.ecrire(e, f.corps);
-        if (!finitToujours(f.corps)) e.ligne('return null;');
+        if (f.suite) e.ligne('yield break;');
+        else if (!finitToujours(f.corps)) e.ligne('return null;');
       });
       e.ligne('}');
       e.ligne();
@@ -258,6 +262,8 @@ function sourcesCs(application: Application): string {
 function partagesCs(application: Application, partages: Map<string, Lieu>): string {
   const e = new Ecrivain();
   e.ligne('// Produit par Humalis : les variables partagées entre les pages (« avec partagee »).');
+  e.ligne('using System;');
+  e.ligne('using System.Collections.Generic;');
   e.ligne('using Humalis;');
   e.ligne();
   e.ligne('namespace Humalis;');

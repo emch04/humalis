@@ -267,6 +267,8 @@ export interface ListeAvecFonction {
   depart?: Expression;
   /** « trier … avec f decroissant ». */
   decroissant?: boolean;
+  /** « transformer … avec f en parallele » ou « filtrer … avec f en parallele » : réparti sur plusieurs cœurs. */
+  parallele?: true;
   ligne: number;
 }
 

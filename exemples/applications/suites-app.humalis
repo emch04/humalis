@@ -1,0 +1,27 @@
+# Une application qui parcourt une suite paresseuse lors d'un clic.
+
+fonction pairs avec maximum (nombre) rend suite de nombres :
+    pour chaque n de 0 a maximum :
+        si reste de n par 2 est egal a 0 :
+            produire n
+
+page "suites" :
+    variable resultat = ""
+    titre "Suites paresseuses"
+    texte "{resultat}"
+    bouton "Calculer les premiers pairs"
+    quand l'utilisateur clique sur "Calculer les premiers pairs" :
+        variable morceaux = []
+        pour chaque n dans pairs(1000000) :
+            si n est superieur a 10 :
+                arreter
+            ajouter "{n}" a morceaux
+        changer resultat par joindre morceaux avec ", "
+    bouton "Calculer les carrés"
+    quand l'utilisateur clique sur "Calculer les carrés" :
+        variable nombres = []
+        pour chaque i de 1 a 1000 :
+            ajouter i a nombres
+        variable carres = transformer nombres avec (n donne n * n) en parallele
+        variable grands = filtrer carres avec (c donne c est superieur a 999000) en parallele
+        changer resultat par "{nombre de grands} carrés, le dernier : {element 1000 de carres}"

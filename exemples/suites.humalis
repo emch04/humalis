@@ -1,0 +1,34 @@
+# Les suites paresseuses : produire des valeurs à la demande, enchaîner deux suites,
+# et parcourir les lignes d'un fichier une à une sans le charger en entier.
+
+fonction pairs avec maximum (nombre) rend suite de nombres :
+    pour chaque n de 0 a maximum :
+        si reste de n par 2 est egal a 0 :
+            produire n
+
+fonction carres_pairs avec maximum (nombre) rend suite de nombres :
+    pour chaque n dans pairs(maximum) :
+        produire n * n
+
+programme :
+    # Une suite d'un million, arrêtée dès que la valeur dépasse 10 : seule la tête est calculée.
+    pour chaque n dans pairs(1000000) :
+        si n est superieur a 10 :
+            arreter
+        afficher n
+
+    # Une suite qui en parcourt une autre.
+    pour chaque c dans carres_pairs(6) :
+        afficher c
+
+    # Parcourir un fichier ligne par ligne, avec arrêt anticipé.
+    ecrire "" dans le fichier "mesures.csv"
+    ajouter "capteur;valeur" au fichier "mesures.csv"
+    ajouter "nord;18" au fichier "mesures.csv"
+    ajouter "sud;22" au fichier "mesures.csv"
+    ajouter "est;15" au fichier "mesures.csv"
+    pour chaque ligne dans lignes du fichier "mesures.csv" :
+        si ligne est egal a "est;15" :
+            arreter
+        afficher ligne
+    supprimer le fichier "mesures.csv"

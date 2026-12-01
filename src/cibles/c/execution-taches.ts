@@ -69,6 +69,7 @@ static unsigned long h_tour = 0;
 static bool h_bloque = false, h_extinction = false;
 #ifdef H_FILS
 static pthread_mutex_t h_verrou = PTHREAD_MUTEX_INITIALIZER;
+static bool h_verrou_tenu = false;
 #endif
 
 static double h_horloge_ms(void) {
@@ -227,6 +228,7 @@ static void h_ordonnanceur_debut(void) {
 #ifdef H_FILS
   pthread_cond_init(&h_principale.tour, NULL);
   pthread_mutex_lock(&h_verrou);
+  h_verrou_tenu = true;
 #endif
 }
 
@@ -522,6 +524,7 @@ static int h_ordonnanceur_fin(int code) {
   h_principale.etat = T_CALME;
   h_passer(&h_principale);
 #ifdef H_FILS
+  h_verrou_tenu = false;
   pthread_mutex_unlock(&h_verrou);
   for (size_t i = 0; i < h_taches_nombre; i++) if (h_taches[i]->demarree) pthread_join(h_taches[i]->fil, NULL);
   pthread_cond_destroy(&h_principale.tour);

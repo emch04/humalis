@@ -63,3 +63,11 @@ programme :
     variable montant_lu (decimal) = lire json (en json de (en decimal de "9007199254740993,01"))
     afficher texte de binaire_lu
     afficher en json de (montant_lu + 0,02)
+    variable montants_a (liste de decimaux) = [0,10, 0,20]
+    variable montants_b (liste de decimaux) = [0,1, 0,2]
+    si montants_a est egal a montants_b :
+        afficher "listes de décimaux égales"
+    variable paquet_a = [octets de "été", octets de "ab"]
+    variable paquet_b = [octets de "été", octets de "ab"]
+    si paquet_a est egal a paquet_b :
+        afficher "listes d’octets égales"

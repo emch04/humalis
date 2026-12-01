@@ -1068,6 +1068,8 @@ export const CODES_DES_GABARITS: readonly (readonly [string, string])[] = [
   ["«…» attend des octets ; cette valeur est un nombre.", "HUM-1085"],
   ["un champ «…» attend des octets. Pour encoder un texte, écrivez «…».", "HUM-1086"],
   ["dans cette déclaration partagée, «…» attend un décimal exact, mais reçoit un texte.", "HUM-1087"],
+  ["«…» refuse la fonction «…» : elle attend une durée ; chaque morceau doit rester indépendant.", "HUM-1088"],
+  ["«…» demande une fonction nommée ou écrite sur place (par exemple «…»), pour vérifier que chaque morceau reste indépendant.", "HUM-1089"],
 ];
 
 export const CODES_DES_MOTIFS: readonly (readonly [string, string])[] = [
@@ -1216,6 +1218,7 @@ export const CODES_DES_MOTIFS: readonly (readonly [string, string])[] = [
   ["division par zéro : le diviseur décimal est nul", "HUM-1081"],
   ["les octets ne forment pas un texte UTF-8 valide", "HUM-1082"],
   ["la position dans les octets est hors des bornes", "HUM-1083"],
+  ["demande une fonction nommée ou écrite sur place", "HUM-1089"],
   ["un tableau contient « colonnes » et « rangee »", "HUM-0002"],
   ["demande la ligne « connexion par cle d'acces »", "HUM-0148"],
   ["le nom « utilisateur » est pris par la session", "HUM-0189"],
@@ -1403,6 +1406,7 @@ export const CODES_DES_MOTIFS: readonly (readonly [string, string])[] = [
   ["est introuvable (cherché dans paquets/", "HUM-0940"],
   ["après « pour », qui peut s'y connecter", "HUM-0994"],
   ["un rôle ne contient que des signatures", "HUM-1035"],
+  ["chaque morceau doit rester indépendant", "HUM-1088"],
   ["code attend un texte entre guillemets", "HUM-0001"],
   ["une valeur est attendue pour le style", "HUM-0049"],
   ["ne s’applique pas à une case à cocher", "HUM-0128"],

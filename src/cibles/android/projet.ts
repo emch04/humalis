@@ -874,6 +874,18 @@ export function genererProjetAndroid(complete: Application, options: OptionsAndr
       corps.indenter(() => actions.ecrire(corps, f.corps, { fonction: true }));
       const texte = corps.texte();
       if (/\b(Serveur|Session|portee|nav|confirmer)\b/.test(texte)) refuser(f.ligne, `la fonction « ${f.nom} » appelle le serveur ou change de page ; une fonction calcule seulement une valeur`);
+      if (f.suite) {
+        // Une suite paresseuse : « sequence { yield(…) } », calculée à la demande.
+        e.ligne(`fun ${nomKotlin(f.nom)}(${f.parametres.map((p) => `${nomKotlin(p.nom)}: Any?`).join(', ')}): Sequence<Any?> = sequence {`);
+        for (const p of f.parametres) if (p.type.genre === 'nombre' && p.type.entier) e.ligne(`    entierHumalis(${nomKotlin(p.nom)}, ${chaineKotlin(`la fonction « ${f.nom} » (${p.nom})`)})`);
+        for (const p of f.parametres) if (p.type.genre === 'nombre' && p.type.bornes) e.ligne(`    bornesHumalis(${nomKotlin(p.nom)}, ${p.type.bornes.min}.0, ${p.type.bornes.max}.0, ${chaineKotlin(`la fonction « ${f.nom} » attend pour « ${p.nom} »`)})`);
+        const changes = nomsChanges(f.corps);
+        for (const p of f.parametres) if (changes.has(p.nom)) e.ligne(`    var ${nomKotlin(p.nom)} = ${enPlace.has(p.nom) ? `copieListe(${nomKotlin(p.nom)})` : nomKotlin(p.nom)}`);
+        e.ligne(texte.trimEnd());
+        e.ligne('}');
+        e.ligne();
+        continue;
+      }
       e.ligne(`${f.attend ? 'suspend ' : ''}fun ${nomKotlin(f.nom)}(${[...f.parametres.map((p) => `${nomKotlin(p.nom)}: Any?`), ...(avecTaches ? ['tacheHumalis: TacheHumalis? = null'] : [])].join(', ')}): Any? {`);
       // « (nombre entier) » : vérifié à l'entrée.
       for (const p of f.parametres) if (p.type.genre === 'nombre' && p.type.entier) e.ligne(`    entierHumalis(${nomKotlin(p.nom)}, ${chaineKotlin(`la fonction « ${f.nom} » (${p.nom})`)})`);

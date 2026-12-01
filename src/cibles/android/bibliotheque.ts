@@ -82,6 +82,13 @@ fun vrai(v: Any?): Boolean = when (v) {
 @Suppress("UNCHECKED_CAST")
 fun liste(v: Any?): List<Any?> = (v as? List<Any?>) ?: emptyList()
 
+/** Une suite paresseuse (« rend suite de … », « produire n ») : parcourue à la demande sans la matérialiser. */
+fun suite(v: Any?): Sequence<Any?> = when (v) {
+    is Sequence<*> -> v
+    is Iterable<*> -> v.asSequence()
+    else -> emptySequence()
+}
+
 /** « p.prix » : le champ d'une fiche ou d'une donnée ; rien si la valeur n'en a pas. */
 fun champ(v: Any?, nom: String): Any? = (v as? Map<*, *>)?.get(nom)
 
@@ -107,8 +114,11 @@ fun identifiant(v: Any?): String = when (v) {
 fun plus(a: Any?, b: Any?): Any? = if (a is String || b is String) texte(a) + texte(b) else nombre(a) + nombre(b)
 
 fun egal(a: Any?, b: Any?): Boolean = when {
+    a === b -> true
     a is Number && b is Number -> a.toDouble() == b.toDouble()
     (a is Number && b is String) || (a is String && b is Number) -> identifiant(a) == identifiant(b)
+    a is List<*> && b is List<*> -> a.size == b.size && a.indices.all { i -> egal(a[i], b[i]) }
+    a is Map<*, *> && b is Map<*, *> -> a.size == b.size && a.entries.all { (k, v) -> b.containsKey(k) && egal(v, b[k]) }
     else -> a == b
 }
 
@@ -784,6 +794,23 @@ fun filtrerHumalis(l: Any?, f: Any?): List<Any?> {
         val garde = fonction.corps(listOf(it))
         garde as? Boolean ?: throw IllegalArgumentException("« filtrer … avec » garde les éléments pour lesquels la fonction rend vrai ou faux ; elle a rendu #{extraitHumalis(garde)}.")
     }
+}
+
+/** « transformer l avec f en parallele » : réparti sur les cœurs via parallelStream(), ordre gardé. */
+fun transformerEnParalleleHumalis(l: Any?, f: Any?): List<Any?> {
+    val (elements, fonction) = parcoursHumalis("transformer", l, f, 1)
+    if (elements.size < 64) return elements.map { fonction.corps(listOf(it)) }
+    return elements.parallelStream().map { fonction.corps(listOf(it)) }.collect(java.util.stream.Collectors.toList())
+}
+
+/** « filtrer l avec f en parallele » : réparti sur les cœurs via parallelStream(), ordre gardé. */
+fun filtrerEnParalleleHumalis(l: Any?, f: Any?): List<Any?> {
+    val (elements, fonction) = parcoursHumalis("filtrer", l, f, 1)
+    if (elements.size < 64) return filtrerHumalis(l, f)
+    return elements.parallelStream().filter {
+        val garde = fonction.corps(listOf(it))
+        garde as? Boolean ?: throw IllegalArgumentException("« filtrer … avec » garde les éléments pour lesquels la fonction rend vrai ou faux ; elle a rendu #{extraitHumalis(garde)}.")
+    }.collect(java.util.stream.Collectors.toList())
 }
 
 /** « trier l avec f » : selon la valeur que f rend (calculée une fois), des nombres ou des textes ; deux éléments égaux gardent leur ordre. */

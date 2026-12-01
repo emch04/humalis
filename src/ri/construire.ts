@@ -1596,6 +1596,7 @@ function traduireValeur(expression: Expression, analyse: ResultatAnalyse): Valeu
         fonction: valeur(expression.fonction),
         ...(expression.depart ? { depart: valeur(expression.depart) } : {}),
         ...(expression.decroissant ? { decroissant: true } : {}),
+        ...(expression.parallele ? { parallele: true as const, ligne: expression.ligne } : {}),
         element: recus[expression.operation === 'cumuler' ? 1 : 0] ?? INCONNU,
         rendu: fonction?.retour ?? INCONNU,
       };

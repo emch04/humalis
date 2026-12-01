@@ -1,0 +1,34 @@
+# Le calcul sur plusieurs cœurs : « transformer … en parallele » et « filtrer … en parallele »
+# répartissent le travail sur tous les cœurs en gardant le même ordre qu'en séquentiel.
+
+fonction est_premier avec n (nombre) rend booleen :
+    si n est inferieur a 2 :
+        rendre faux
+    variable d = 2
+    tant que d * d est inferieur ou egal a n :
+        si reste de n par d est egal a 0 :
+            rendre faux
+        changer d par d + 1
+    rendre vrai
+
+programme :
+    variable nombres = []
+    pour chaque n de 1 a 400 :
+        ajouter n a nombres
+    variable carres_seq = transformer nombres avec (n donne n * n)
+    variable carres_par = transformer nombres avec (n donne n * n) en parallele
+    variable carres_egaux = en json de carres_par est egal a en json de carres_seq
+    afficher carres_egaux
+
+    variable facteur = 3
+    variable triples = transformer nombres avec (n donne n * facteur) en parallele
+    afficher element 1 de triples
+    afficher element 400 de triples
+
+    variable premiers_seq = filtrer nombres avec est_premier
+    variable premiers_par = filtrer nombres avec est_premier en parallele
+    variable premiers_egaux = en json de premiers_par est egal a en json de premiers_seq
+    afficher premiers_egaux
+    afficher nombre de premiers_par
+    afficher element 1 de premiers_par
+    afficher element 10 de premiers_par

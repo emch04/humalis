@@ -12,6 +12,7 @@
 import type { Action, Application, FonctionRI, PartieVariable, Test, TypeValeur, Valeur } from '../../ri/types.js';
 import { estCombine } from '../../ri/types.js';
 import { sousActions } from '../../ri/actions.js';
+import { suiteSansEffetVisible } from '../../ri/suites.js';
 import type { Diagnostic } from '../../analyse/erreurs.js';
 import { typeDe } from '../web/valeurs.js';
 import { camel } from '../web/noms.js';
@@ -141,6 +142,8 @@ class Portee {
   readonly essais: string[] = [];
   /** Pour chaque boucle ouverte : le nombre d'essais ouverts à son entrée. */
   readonly boucles: number[] = [];
+  /** Les suites parcourues par les boucles englobantes (fermées si « rendre » sort tôt). */
+  readonly suites: string[] = [];
   /** Les champs d'un élément, dans la condition d'un « dont » : nom Humalis → expression C. */
   renommes = new Map<string, string>();
 
@@ -356,7 +359,7 @@ class GenerateurC {
       this.nomsFonctions.set(f.nom, c);
       this.fonctions.set(f.nom, f);
       const sorteDe = (t: TypeValeur, ouRien?: true): Sorte | undefined => (ouRien ? undefined : t.genre === 'nombre' ? 'n' : t.genre === 'booleen' ? 'b' : undefined);
-      this.signatures.set(f.nom, f.externe
+      this.signatures.set(f.nom, f.externe || f.suite
         ? { params: f.parametres.map(() => undefined), retour: undefined }
         : { params: f.parametres.map((q) => sorteDe(q.type, q.ouRien)), retour: finitToujours(f.corps) ? sorteDe(f.retour, f.retourOuRien) : undefined });
     }
@@ -452,7 +455,7 @@ class GenerateurC {
         return n(v.valeur) ? 'n' : undefined;
       case 'generaliste':
         if (v.operation === 'pi') return 'n';
-        if (v.operation === 'aLaCle') return 'b';
+        if (v.operation === 'aLaCle' || v.operation === 'correspond') return 'b';
         if (['puissance', 'valeurAbsolue', 'arrondiInferieur', 'arrondiSuperieur', 'sinus', 'cosinus', 'tangente', 'exponentielle', 'logarithme'].includes(v.operation)) return v.arguments.every(n) ? 'n' : undefined;
         return undefined;
       default: {
@@ -500,6 +503,7 @@ class GenerateurC {
         const math: Record<string, [string, string]> = { valeurAbsolue: ['valeur absolue de', 'H_ABS'], arrondiInferieur: ['arrondi inferieur de', 'H_PLANCHER'], arrondiSuperieur: ['arrondi superieur de', 'H_PLAFOND'], sinus: ['sinus de', 'H_SINUS'], cosinus: ['cosinus de', 'H_COSINUS'], tangente: ['tangente de', 'H_TANGENTE'], exponentielle: ['exponentielle de', 'H_EXP'] };
         if (v.operation === 'pi') return '3.141592653589793';
         if (v.operation === 'aLaCle' && sorte === 'b') return `h_a_la_cle(${this.valeur(v.arguments[0]!, p)}, ${this.valeur(v.arguments[1]!, p)})`;
+        if (v.operation === 'correspond' && sorte === 'b') return `h_correspond_motif(${this.valeur(v.arguments[0]!, p)}, ${this.valeur(v.arguments[1]!, p)})`;
         if (v.operation === 'puissance') return `h_puissance_n(${a[0]}, ${a[1]}, ${ligne})`;
         if (v.operation === 'logarithme') return `h_logarithme_n(${a[0]}, ${ligne})`;
         const m = math[v.operation];
@@ -684,16 +688,14 @@ static HValeur ${c}_valeur(const HValeur *captures, int nombre, const HValeur *v
       case 'fonctionAnonyme':
         return this.fonctionSansNom(v, p);
       case 'systeme': {
-        // Les suites (« lignes du fichier ») viendront avec les suites produites (« produire ») dans la cible C.
-        if (v.operation === 'lignes') return this.refuser('« lignes du fichier » n\'existe pas encore dans la cible C : les suites y viennent ensuite.');
-        const f = { fichiers: 'h_fichiers_du_dossier', existe: 'h_fichier_existe', environnement: 'h_environnement' }[v.operation];
+        const f = { fichiers: 'h_fichiers_du_dossier', existe: 'h_fichier_existe', environnement: 'h_environnement', lignes: 'h_lignes_du_fichier' }[v.operation];
         return `${f}(${x(v.argument)})`;
       }
       case 'listeAvecFonction': {
         const l = x(v.liste);
         const f = x(v.fonction);
-        if (v.operation === 'transformer') return `h_transformer(${l}, ${f})`;
-        if (v.operation === 'filtrer') return `h_filtrer(${l}, ${f})`;
+        if (v.operation === 'transformer') return v.parallele ? `h_transformer_parallele(${l}, ${f})` : `h_transformer(${l}, ${f})`;
+        if (v.operation === 'filtrer') return v.parallele ? `h_filtrer_parallele(${l}, ${f})` : `h_filtrer(${l}, ${f})`;
         if (v.operation === 'trier') return `h_trier_avec(${l}, ${f}, ${Boolean(v.decroissant)})`;
         return `h_cumuler(${l}, ${f}, ${v.depart ? x(v.depart) : 'H_RIEN_V'})`;
       }
@@ -789,6 +791,9 @@ static HValeur ${c}_valeur(const HValeur *captures, int nombre, const HValeur *v
       case 'valeurDans': return `h_valeur_dans(${a[0]}, ${a[1]})`;
       case 'cles': return `h_cles(${a[0]})`;
       case 'aLaCle': return `h_booleen(h_a_la_cle(${a[0]}, ${a[1]}))`;
+      case 'correspond': return `h_booleen(h_correspond_motif(${a[0]}, ${a[1]}))`;
+      case 'trouverMotif': return `h_trouver_motif(${a[0]}, ${a[1]})`;
+      case 'remplacerMotif': return `h_remplacer_motif(${a[0]}, ${a[1]}, ${a[2]})`;
       case 'puissance': return `h_puissance(${a[0]}, ${a[1]})`;
       case 'valeurAbsolue': return math('valeur absolue de', 'H_ABS');
       case 'arrondiInferieur': return math('arrondi inferieur de', 'H_PLANCHER');
@@ -1118,8 +1123,16 @@ ${tete.join('\n')}${tete.length ? '\n' : ''}  return ${condition};
       case 'attente':
         instruction(`h_attendre(${a.millisecondes === 1 ? x(a.duree) : `h_fois(${x(a.duree)}, h_entier(${a.millisecondes}))`});`);
         return;
+      case 'produire': {
+        if (this.wasm) {
+          this.refuser('« produire » (une suite) n\'existe pas en WebAssembly, qui n\'a pas de fils d\'exécution : compilez sans --wasm.');
+          return;
+        }
+        instruction(`h_produire(${x(a.valeur)});`);
+        return;
+      }
       case 'rendre': {
-        const sorties = this.sortirDesEssais(p, 0);
+        const sorties = this.sortirDesEssais(p, 0) + [...p.suites].reverse().map((s) => `h_suite_fermer(*${s}); `).join('');
         if (this.retourNatif) {
           let valeur = this.natif(a.valeur, p, this.retourNatif);
           if (retourEntier) valeur = `h_entier_n(${valeur}, ${chaineC(retourEntier)}, ${ligne})`;
@@ -1180,6 +1193,22 @@ ${tete.join('\n')}${tete.length ? '\n' : ''}  return ${condition};
             this.actions(a.corps, p, l, `${r}  `, retourEntier);
           });
           l.push(`${r}}`);
+          l.push(`${r}h_changer(${source}, H_RIEN_V);`);
+        } else if (a.suite) {
+          // « pour chaque n dans pairs(1000000) » : une suite paresseuse ; « arreter » la ferme aussitôt.
+          const source = p.cache(`${a.variable}_suite`);
+          enTete('h_suite_suivant(');
+          l.push(`${r}h_changer(${source}, ${x(a.liste)});${fin}`);
+          p.suites.push(source);
+          p.dans(() => {
+            const c = p.declarer(a.variable);
+            p.types.set(a.variable, a.typeVariable);
+            l.push(`${r}while (${this.sansCadre ? '' : 'H_TEST(cadre, '}h_suite_suivant(*${source}, ${c})${this.sansCadre ? '' : ')'}) {`);
+            this.actions(a.corps, p, l, `${r}  `, retourEntier);
+          });
+          p.suites.pop();
+          l.push(`${r}}`);
+          l.push(`${r}h_suite_fermer(*${source});`);
           l.push(`${r}h_changer(${source}, H_RIEN_V);`);
         } else if (a.liste.type === 'intervalle' && p.natives.get(a.variable) === 'n') {
           // « pour chaque i de 1 a n » : i est un double, compteur de la boucle (comme le « let » de JavaScript).
@@ -1355,6 +1384,7 @@ ${tete.join('\n')}${tete.length ? '\n' : ''}  return ${condition};
     retour: Sorte | undefined;
     retourEntier?: string;
     vide?: boolean;
+    avecCadre?: boolean;
     commentaire: string;
   }): { entete: string; texte: string } {
     const changes = nomsChanges(o.corps);
@@ -1406,7 +1436,7 @@ ${tete.join('\n')}${tete.length ? '\n' : ''}  return ${condition};
     };
     const etat = { statiques: this.statiques.length, prototypes: this.prototypes.length, tirees: this.tirees.length, refus: this.refus.length, compteur: this.compteur, enveloppes: new Set(this.enveloppes), taches: new Set(this.enveloppesTaches) };
     let r = tenter(false);
-    if (r.p.cases.length === 0 && r.casesParametres.length === 0 && !essayer && (!this.alloueFonction || !boucle)) {
+    if (!o.avecCadre && r.p.cases.length === 0 && r.casesParametres.length === 0 && !essayer && (!this.alloueFonction || !boucle)) {
       this.prototypes.length = etat.prototypes;
       this.statiques.length = etat.statiques;
       this.tirees.length = etat.tirees;
@@ -1502,6 +1532,33 @@ ${lignes.join('\n')}
       this.retourBornesNatif = contratNatifC(f.retour.bornes, `la fonction « ${f.nom} » rend`);
     }
     const signature = `fonction ${f.nom}${f.parametres.length ? ` avec ${f.parametres.map((q) => q.nom).join(' et ')}` : ''}`;
+    if (f.suite) {
+      const c = this.nomsFonctions.get(f.nom)!;
+      const nomCorps = `${c}_suite_corps`;
+      const nomFil = `${c}_suite_fil`;
+      const r = this.corpsDeFonction({
+        nom: nomCorps,
+        parametres,
+        corps: f.corps,
+        ligneDebut: f.ligne,
+        retour: undefined,
+        vide: true,
+        avecCadre: true,
+        commentaire: `/* corps de la suite ${signature} (${this.source}, ligne ${ligneLocale(f.ligne)}) */`,
+      });
+      this.prototypes.push(`${r.entete};`);
+      const appelsFil = f.parametres.map((_, i) => `h_v[${i}]`).join(', ');
+      const filCode = `static HValeur ${nomFil}(const HValeur *h_v) {\n${f.parametres.length ? '' : '  (void)h_v;\n'}  ${nomCorps}(${appelsFil});\n  return H_RIEN_V;\n}\n`;
+      const paramsPub = f.parametres.map((_, i) => `HValeur h_p${i}`).join(', ') || 'void';
+      const entetePub = `H_PEUT_SERVIR static HValeur ${c}(${paramsPub})`;
+      this.prototypes.push(`${entetePub};`);
+      const lotMax = suiteSansEffetVisible(f, this.application) ? 512 : 1;
+      const argsTableau = f.parametres.length
+        ? `  HValeur h_args[] = { ${f.parametres.map((_, i) => `h_p${i}`).join(', ')} };\n  return h_suite_creer(${nomFil}, ${f.parametres.length}, h_args, ${lotMax});`
+        : `  return h_suite_creer(${nomFil}, 0, NULL, ${lotMax});`;
+      const pubCode = `/* ${signature} (${this.source}, ligne ${ligneLocale(f.ligne)}) */\n${entetePub} {\n${argsTableau}\n}\n`;
+      return `${r.texte}\n${filCode}\n${pubCode}`;
+    }
     const r = this.corpsDeFonction({ nom: f.nom, parametres, corps: f.corps, ligneDebut: f.ligne, retour: sig.retour, ...(retourEntier ? { retourEntier } : {}), commentaire: `/* ${signature} (${this.source}, ligne ${ligneLocale(f.ligne)}) */` });
     this.prototypes.push(`${r.entete};`);
     return r.texte;
@@ -1652,8 +1709,9 @@ d'un coup à sa fin. \`make verifier\` construit le programme avec AddressSaniti
 Le code de sortie est celui de \`quitter avec le code …\`, 0 quand le programme va jusqu'au bout, et 1 quand une
 erreur l'arrête (le message, avec sa ligne dans \`${options.source}\`, est écrit sur la sortie d'erreur).
 `;
-  // Sans « lancer tache », le programme n'a qu'un fil : ses variables d'exécution sont de simples globales (plus rapides).
-  const fils = /"type":"(lancementTache|tacheLancee)"/.test(JSON.stringify([application.programme, application.fonctions]));
+  // Sans « lancer tache », suite productrice ni calcul « en parallele », le programme n'a qu'un fil : ses variables d'exécution sont de simples globales (plus rapides).
+  const jsonProgramme = JSON.stringify([application.programme, application.fonctions]);
+  const fils = application.fonctions.some((f) => f.suite) || /"type":"(lancementTache|tacheLancee)"/.test(jsonProgramme) || /"parallele":true/.test(jsonProgramme);
   const entete = fils ? HUMALIS_H : `/* Ce programme ne lance pas de tâche : un seul fil d'exécution. */\n#ifndef H_SANS_FILS\n#define H_SANS_FILS 1\n#endif\n${HUMALIS_H}`;
   return new Map([
     ['programme.c', code],

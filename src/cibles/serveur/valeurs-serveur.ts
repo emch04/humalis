@@ -111,9 +111,26 @@ export const avantHumalis = (valeur: unknown, repere: unknown): string => {
   return place < 0 ? texte : texte.slice(0, place).trimEnd();
 };
 
-/** L'égalité du serveur : 42 et "42" sont égaux (une API rend souvent ses identifiants en texte). */
-export const egalHumalis = (a: unknown, b: unknown): boolean =>
-  a === b || (((typeof a === 'number' && typeof b === 'string') || (typeof a === 'string' && typeof b === 'number')) && String(a).trim() !== '' && String(a).trim() === String(b).trim());
+/** L'égalité du serveur : 42 et "42" sont égaux (une API rend souvent ses identifiants en texte), et listes/dictionnaires/fiches sont comparés par contenu (sans toucher aux octets). */
+export const egalHumalis = (a: unknown, b: unknown): boolean => {
+  if (a === b) return true;
+  if (((typeof a === 'number' && typeof b === 'string') || (typeof a === 'string' && typeof b === 'number')) && String(a).trim() !== '' && String(a).trim() === String(b).trim()) return true;
+  if (a == null || b == null || typeof a !== 'object' || typeof b !== 'object') return false;
+  if (Array.isArray(a) || Array.isArray(b)) {
+    if (!Array.isArray(a) || !Array.isArray(b) || a.length !== b.length) return false;
+    for (let i = 0; i < a.length; i++) if (!egalHumalis(a[i], b[i])) return false;
+    return true;
+  }
+  if (ArrayBuffer.isView(a) || ArrayBuffer.isView(b)) return false;
+  const pa = Object.getPrototypeOf(a);
+  const pb = Object.getPrototypeOf(b);
+  if ((pa !== Object.prototype && pa !== null) || (pb !== Object.prototype && pb !== null)) return false;
+  const ca = Object.keys(a);
+  const cb = Object.keys(b);
+  if (ca.length !== cb.length) return false;
+  for (const k of ca) if (!Object.prototype.hasOwnProperty.call(b, k) || !egalHumalis(Reflect.get(a, k), Reflect.get(b, k))) return false;
+  return true;
+};
 
 /** « vers "https://api.x.org/manga?title={titre}" » : chaque valeur encodée, l'hôte reste celui écrit. */
 export const adresseHumalis = (morceaux: ({ texte: string } | { valeur: unknown })[]): string =>

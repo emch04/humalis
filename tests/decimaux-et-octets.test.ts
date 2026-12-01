@@ -419,3 +419,26 @@ it('génère le même texte pour un message d’octets et un message de liste su
     expect(texteDe([97, 98])).toBe('97, 98');
   }
 });
+
+describe('l’égalité par le contenu, avec des décimaux et des octets dedans (défaut trouvé à la fusion)', () => {
+  it('deux listes, deux fiches et deux dictionnaires qui contiennent des décimaux ou des octets égaux sont égaux', () => {
+    const source = programme(
+      'type ligne :',
+      '>prix : decimal',
+      '>preuve : octets',
+      'programme :',
+      '>variable l1 (liste de decimaux) = [0,10, 0,20]',
+      '>variable l2 (liste de decimaux) = [0,1, 0,2]',
+      '>si l1 est egal a l2 :',
+      '>>afficher "listes égales"',
+      '>variable f1 = ligne avec prix 0,10 et preuve (octets de "été")',
+      '>variable f2 = ligne avec prix 0,1 et preuve (octets de "été")',
+      '>si f1 est egal a f2 :',
+      '>>afficher "fiches égales"',
+      '>variable f3 = ligne avec prix 0,11 et preuve (octets de "été")',
+      '>si f1 est different de f3 :',
+      '>>afficher "fiches différentes"',
+    );
+    expect(lancer(source).sortie).toBe('listes égales\nfiches égales\nfiches différentes\n');
+  });
+});

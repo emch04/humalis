@@ -360,11 +360,10 @@ describe('la cible C : ce qui n’est pas encore traduit est refusé, avec sa li
     expect(refus[1]!.message).toBe('cible C : « lancer la commande » n\'existe pas encore dans la cible C.');
   });
 
-  it('les motifs et le CSV, pas encore écrits en C', () => {
-    const r = compiler(programme('programme :', '>calcul t = "a1"', '>si t correspond au motif "[0-9]" :', '>>afficher en csv de [1]'));
+  it('le CSV, pas encore écrit en C', () => {
+    const r = compiler(programme('programme :', '>afficher en csv de [1]'));
     expect(verifierPourC(r.application!).map((d) => `${d.ligne} ${d.message}`)).toEqual([
-      '3 cible C : « correspond au motif » n\'existe pas encore dans la cible C.',
-      '4 cible C : « en csv de » n\'existe pas encore dans la cible C.',
+      '2 cible C : « en csv de » n\'existe pas encore dans la cible C.',
     ]);
   });
 
@@ -403,5 +402,50 @@ describe.skipIf(!ccPresent)('la cible C et la cible programme : vrai et faux (d�
   it('un booléen s’affiche « vrai » ou « faux », seul, dans un texte, dans une liste et dans une fiche', () => {
     const source = programme('programme :', '>variable ok = 2 est superieur a 1', '>afficher ok', '>afficher faux', '>afficher "{ok}"', '>afficher [vrai, faux]', '>afficher fiche avec ok vrai et n 3', '>variable non_plus = 1 est superieur a 2', '>afficher "fini : {non_plus}"');
     expect(comparer(source, 'vrai-faux').sortie).toBe('vrai\nfaux\nvrai\n[ vrai, faux ]\n{ ok: vrai, n: 3 }\nfini : faux\n');
+  }, 60_000);
+});
+
+describe.skipIf(!ccPresent)('la cible C : les motifs (expressions régulières)', () => {
+  it('correspond au motif, trouver le motif et remplacer le motif donnent la même sortie que Node', () => {
+    const source = readFileSync(new URL('../exemples/motifs.humalis', import.meta.url), 'utf8');
+    const resultat = comparer(source, 'motifs');
+    expect(resultat.code).toBe(0);
+    expect(resultat.sortie).toBe(
+      "vrai\nfaux\n[ '104', '27', '9001' ]\n[ 'un', 'deux', 'trois' ]\nCommande # puis # et #\n01/12/2026\ntrop d'espaces ici\n[]\n"
+      + "vrai\nfievre elevee\n[ 'éé', 'é', 'é' ]\n[ 'été', 'fièvre', 'Noël' ]\né.é\n42/éé\n",
+    );
+  }, 60_000);
+
+  it('refuse clairement les syntaxes JavaScript hors sous-ensemble POSIX (regards, paresseux, références arrière)', () => {
+    const source = programme(
+      'programme :',
+      '>essayer :',
+      '>>variable ok1 = "abc" correspond au motif "a(?=b)"',
+      '>>afficher ok1',
+      '>si erreur :',
+      '>>afficher raison',
+      '>essayer :',
+      '>>variable m1 = trouver le motif "a+?" dans "aaa"',
+      '>>afficher m1',
+      '>si erreur :',
+      '>>afficher raison',
+      '>essayer :',
+      '>>variable ok2 = "aa" correspond au motif "(a)\\1"',
+      '>>afficher ok2',
+      '>si erreur :',
+      '>>afficher raison',
+    );
+    const { dossier, c } = produireC(source);
+    try {
+      const fini = spawnSync(c, [], { encoding: 'utf8', env: { ...process.env, ASAN_OPTIONS: 'detect_leaks=0' } });
+      expect(fini.status).toBe(0);
+      const lignes = fini.stdout.trim().split('\n');
+      expect(lignes).toHaveLength(3);
+      expect(lignes[0]).toContain('(?');
+      expect(lignes[1]).toContain('paresseux');
+      expect(lignes[2]).toContain('référence');
+    } finally {
+      rmSync(dossier, { recursive: true, force: true });
+    }
   }, 60_000);
 });

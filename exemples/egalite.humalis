@@ -1,0 +1,92 @@
+# Égalité par contenu des listes, listes imbriquées, dictionnaires et fiches.
+
+type point :
+    x : nombre
+    y : nombre
+
+type equipe :
+    nom : texte
+    scores : liste de nombres
+
+programme :
+    variable l1 = [1, 2]
+    variable l2 = [1, 2]
+    variable l3 = [2, 1]
+    variable l4 = [1, 2, 3]
+    variable eq_l1_l2 = l1 est egal a l2
+    variable df_l1_l2 = l1 est different de l2
+    variable eq_l1_l3 = l1 est egal a l3
+    variable df_l1_l3 = l1 est different de l3
+    variable eq_l1_l4 = l1 est egal a l4
+    afficher eq_l1_l2
+    afficher df_l1_l2
+    afficher eq_l1_l3
+    afficher df_l1_l3
+    afficher eq_l1_l4
+
+    variable v1 = []
+    variable v2 = []
+    variable eq_v = v1 est egal a v2
+    afficher eq_v
+
+    variable m1 = [[1, 2], [3, 4]]
+    variable m2 = [[1, 2], [3, 4]]
+    variable m3 = [[1, 2], [3, 5]]
+    variable eq_m1_m2 = m1 est egal a m2
+    variable eq_m1_m3 = m1 est egal a m3
+    variable df_m1_m3 = m1 est different de m3
+    afficher eq_m1_m2
+    afficher eq_m1_m3
+    afficher df_m1_m3
+
+    variable d1 = dictionnaire vide
+    changer valeur de "a" dans d1 par 1
+    changer valeur de "b" dans d1 par [10, 20]
+    variable d2 = dictionnaire vide
+    changer valeur de "b" dans d2 par [10, 20]
+    changer valeur de "a" dans d2 par 1
+    variable d3 = dictionnaire vide
+    changer valeur de "a" dans d3 par 1
+    changer valeur de "b" dans d3 par [10, 21]
+    variable d4 = dictionnaire vide
+    changer valeur de "a" dans d4 par 1
+    variable eq_d1_d2 = d1 est egal a d2
+    variable df_d1_d2 = d1 est different de d2
+    variable eq_d1_d3 = d1 est egal a d3
+    variable eq_d1_d4 = d1 est egal a d4
+    afficher eq_d1_d2
+    afficher df_d1_d2
+    afficher eq_d1_d3
+    afficher eq_d1_d4
+
+    variable p1 = point avec x 3 et y 4
+    variable p2 = point avec x 3 et y 4
+    variable p3 = point avec x 3 et y 5
+    variable eq_p1_p2 = p1 est egal a p2
+    variable df_p1_p2 = p1 est different de p2
+    variable eq_p1_p3 = p1 est egal a p3
+    afficher eq_p1_p2
+    afficher df_p1_p2
+    afficher eq_p1_p3
+
+    variable e1 = equipe avec nom "Bleus" et scores [10, 20]
+    variable e2 = equipe avec nom "Bleus" et scores [10, 20]
+    variable e3 = equipe avec nom "Bleus" et scores [10, 25]
+    variable eq_e1_e2 = e1 est egal a e2
+    variable eq_e1_e3 = e1 est egal a e3
+    afficher eq_e1_e2
+    afficher eq_e1_e3
+
+    variable f1 = fiche avec nom "Awa" et notes [15, 18]
+    variable f2 = fiche avec nom "Awa" et notes [15, 18]
+    variable f3 = fiche avec nom "Awa" et notes [15, 19]
+    variable eq_f1_f2 = f1 est egal a f2
+    variable df_f1_f3 = f1 est different de f3
+    afficher eq_f1_f2
+    afficher df_f1_f3
+
+    selon l1 :
+        cas [1, 2] :
+            afficher "selon ok"
+        sinon :
+            afficher "selon non"

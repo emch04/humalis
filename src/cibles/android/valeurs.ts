@@ -122,6 +122,7 @@ export class Valeurs {
         const f = this.x(v.fonction);
         if (v.operation === 'cumuler') return `cumulerHumalis(${this.lue(v.liste)}, ${f}, ${this.x(v.depart!)})`;
         if (v.operation === 'trier') return `trierAvecHumalis(${this.lue(v.liste)}, ${f}${v.decroissant ? ', true' : ''})`;
+        if (v.parallele) return `${v.operation}EnParalleleHumalis(${this.lue(v.liste)}, ${f})`;
         return `${v.operation}Humalis(${this.lue(v.liste)}, ${f})`;
       }
       case 'agregat':

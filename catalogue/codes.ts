@@ -1108,6 +1108,8 @@ export const CODES: Record<string, string> = {
   "produire-hors-suite": "HUM-1073",
   "produire-mauvais-type": "HUM-1074",
   "suite-rendre": "HUM-1075",
+  "parallele-fonction-impure": "HUM-1088",
+  "parallele-fonction-inconnue": "HUM-1089",
   "fuseau-inconnu": "HUM-1048",
   "fuseau-manquant": "HUM-1049",
   "fuseau-date-mal-formee": "HUM-1050",
