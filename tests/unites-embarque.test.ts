@@ -96,4 +96,18 @@ describe('les unités de l’embarqué', () => {
   it('« attendre » et « 30 degres » gardent leur sens', () => {
     expect(lancer(programme('programme :', '>attendre 5 millisecondes', '>afficher "{sinus de 30 degres}"', '>afficher "{2 metres par seconde en kilometres par heure}"'))).toBe(`0,5\n7,2${e}km/h\n`);
   });
+
+  it('un type écrit avec son unité (« rend degres celsius », « (volts) ») ; « (octets) » est une liste d’octets', () => {
+    const fonctions = [
+      'fonction chauffer avec t (degres celsius) rend degres celsius :',
+      '>rendre t + 2 degres celsius',
+      '',
+      'fonction premier avec trame (octets) rend nombre :',
+      '>rendre element 1 de trame',
+      '',
+    ];
+    expect(lancer(programme(...fonctions, 'programme :', '>afficher "{chauffer(20 degres celsius)}"', '>afficher premier([0x42, 0x4D])'))).toBe(`22${e}°C\n66\n`);
+    expect(erreurs(programme(...fonctions, 'programme :', '>afficher chauffer(3 metres)'))[0]).toContain('une longueur (m)');
+    expect(erreurs(programme('fonction f avec v (volts) rend nombre :', '>rendre v / 1 volt', '', 'programme :', '>afficher f(2 secondes)'))[0]).toContain('une durée (s)');
+  });
 });

@@ -138,7 +138,8 @@ export interface DefinitionFonction {
 export type TypeAnnote = (
   /** `entier` : « nombre entier » (une position, un compteur). */
   /** `bornes` : « nombre entre -90 et 90 », un contrat sur la valeur (bornes comprises). */
-  | { genre: 'texte' | 'nombre' | 'booleen' | 'date' | 'dictionnaire' | 'fonction'; ligne: number; entier?: true; bornes?: { min: number; max: number } }
+  /** `unite` : « (degres celsius) », « rend metres par seconde » : un nombre de cette unité (l'embarqué, niveau 2). */
+  | { genre: 'texte' | 'nombre' | 'booleen' | 'date' | 'dictionnaire' | 'fonction'; ligne: number; entier?: true; bornes?: { min: number; max: number }; unite?: string }
   | { genre: 'liste' | 'ensemble'; de: TypeAnnote; ligne: number }
   | { genre: 'nomme'; nom: string; ligne: number }
   /** Une sorte libre : « (liste de quelque chose) rend la meme chose », « autre chose » pour une deuxième. */

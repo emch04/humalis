@@ -871,6 +871,14 @@ function analyserTypeAnnoteSeul(flux: FluxTokens, description: string): TypeAnno
     }
   }
   if (!estUnNom(token) && token.type !== 'MOT_CLE') throw new ErreurSyntaxique(`il manque ${description}`, token.ligne);
+  // « (octets) » : une suite d'octets (une liste de nombres entiers de 0 à 255) ; « rend degres celsius », « (metres par
+  // seconde) » : un nombre de cette unité (l'embarqué, niveau 2).
+  if (estLeMot(token, 'octets')) {
+    flux.avancer();
+    return { genre: 'liste', de: { genre: 'nombre', entier: true, ligne: token.ligne }, ligne: token.ligne };
+  }
+  const unite = uniteEcriteDansUnType(flux);
+  if (unite) return { genre: 'nombre', unite, ligne: token.ligne };
   flux.avancer();
   const mot = normaliser(token.original ?? token.valeur);
   if (mot === 'liste' || mot === 'listes' || mot === 'ensemble' || mot === 'ensembles') {
@@ -4178,6 +4186,29 @@ function analyserFacteur(flux: FluxTokens): Expression {
   const nombre = analyserFacteurSeul(flux);
   flux.avancer();
   return { type: 'DateDecalee', date: valeur, nombre, unite: lue, signe: signe as 1 | -1, ligne: valeur.ligne };
+}
+
+/** Une unité écrite à la place d'un type : « degres celsius », « metres par seconde » ; sinon undefined (rien n'est lu). */
+function uniteEcriteDansUnType(flux: FluxTokens): string | undefined {
+  const t = flux.actuel();
+  const ligne = t.ligne;
+  const motUnite = (x: Token) => (estMot(x) && x.ligne === ligne ? uniteDeMesure(x.original ?? x.valeur) : undefined);
+  if (!motUnite(t)) return undefined;
+  const lue = (): string => {
+    const x = flux.actuel();
+    const second = flux.regarder(1);
+    const deux = estMot(second) && second.ligne === ligne ? uniteEnDeuxMots(x.original ?? x.valeur, second.original ?? second.valeur) : undefined;
+    const seule = motUnite(x)!;
+    flux.avancer();
+    if (deux) flux.avancer();
+    return (deux ?? seule).mot;
+  };
+  let unite = lue();
+  while (estLeMot(flux.actuel(), 'par') && motUnite(flux.regarder(1))) {
+    flux.avancer();
+    unite += ` par ${lue()}`;
+  }
+  return unite;
 }
 
 /**

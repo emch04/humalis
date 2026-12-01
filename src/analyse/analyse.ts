@@ -5092,7 +5092,7 @@ export function typeDeAnnote(annote: TypeAnnote, declares: Map<string, TypeValeu
     case 'date':
       return TEXTE;
     case 'nombre':
-      return { genre: 'nombre', ...(annote.entier ? { entier: true as const } : {}), ...(annote.bornes ? { bornes: annote.bornes } : {}) };
+      return { genre: 'nombre', ...(annote.entier ? { entier: true as const } : {}), ...(annote.bornes ? { bornes: annote.bornes } : {}), ...(annote.unite ? { unite: mesureEcrite(annote.unite).dimension } : {}) };
     case 'booleen':
       return BOOLEEN;
     case 'dictionnaire':
