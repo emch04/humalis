@@ -4,6 +4,7 @@
  * vrais types Swift ; seul ce que le compilateur ne peut pas connaître passe
  * par `ValeurHumalis`.
  */
+import { ecrireNoyau, noyauTransformer } from '../commun/gpu.js';
 import { TYPE_FICHIER_DU_SERVEUR } from '../../analyse/fichiers.js';
 import type { Application, PartieVariable, PartiesTexte, Test, TypeChamp, TypeValeur, Valeur } from '../../ri/types.js';
 import { estCombine } from '../../ri/types.js';
@@ -499,7 +500,7 @@ export class Valeurs {
       case 'jeu':
         return this.valeurJeu(valeur);
       case 'gpu':
-        return { code: 'ValeurHumalis.rien /* carte graphique : à venir */', type: INCONNU, opt: false };
+        return this.valeurGpu(valeur);
       case 'themeSombre':
         this.portee.besoins.add('themeSombre');
         return { code: '(apparence == .dark)', type: BOOLEEN, opt: false };
@@ -919,6 +920,25 @@ export class Valeurs {
 
   elementDe(type: TypeValeur): TypeValeur {
     return type.genre === 'liste' ? type.de : INCONNU;
+  }
+
+  // ─── La carte graphique (src/cibles/apple/gpu.ts) ────────────────────────
+
+  /** « m fois n », « transformer … avec f », « somme de … » sur la carte graphique : Metal, attendu. */
+  private valeurGpu(v: Extract<Valeur, { type: 'gpu' }>): Expr {
+    switch (v.operation) {
+      case 'somme':
+        return { code: this.leve(`await CarteGraphiqueHumalis.somme(CarteGraphiqueHumalis.simple(${this.listePresente(v.liste!).code}))`), type: NOMBRE, opt: false };
+      case 'produitMatrices': {
+        const matrice: TypeValeur = { genre: 'liste', de: { genre: 'liste', de: NOMBRE } };
+        return { code: this.leve(`await CarteGraphiqueHumalis.produit(${this.vers(this.expr(v.gauche!, matrice), matrice)}, ${this.vers(this.expr(v.droite!, matrice), matrice)})`), type: matrice, opt: false };
+      }
+      case 'transformer': {
+        const k = noyauTransformer(v.fonction!, v.noyau.fonctions);
+        const source = ecrireNoyau('msl', k.noyau, k.corps, k.variable, v.noyau.definitions ?? []).code;
+        return { code: this.leve(`await CarteGraphiqueHumalis.transformer(CarteGraphiqueHumalis.simple(${this.listePresente(v.liste!).code}), ${chaineSwift(source)})`), type: { genre: 'liste', de: NOMBRE }, opt: false };
+      }
+    }
   }
 
   // ─── Les jeux (src/cibles/apple/jeux.ts) ─────────────────────────────────

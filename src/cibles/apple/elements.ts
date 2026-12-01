@@ -4,6 +4,7 @@
  */
 
 import { JEUX_SWIFT } from './jeux.js';
+import { CARTE_SWIFT } from './gpu.js';
 import { CAPTURES, emploieCaptures } from './captures.js';
 
 const CHAMPS = String.raw`// Produit par Humalis : les champs d'un formulaire.
@@ -1620,6 +1621,8 @@ export function fichiersElements(code: string): Map<string, string> {
   if (emploie(/\b(ImageHumalis|BadgeHumalis|AvatarHumalis|ProgressionHumalis|ChargementHumalis|EtoilesHumalis|CompteurHumalis|LecteurHumalis|VideoHumalis|SceneHumalis|JeuHumalis)\b/)) fichiers.set('Humalis/Images.swift', IMAGES);
   // Les jeux : scènes, « a chaque image », clavier, manettes, doigt et sons (jeux.ts).
   if (emploie(/\b(SceneHumalis|JeuHumalis|boucleDeJeu)\b/)) fichiers.set('Humalis/Jeux.swift', JEUX_SWIFT);
+  // La carte graphique : Metal, en précision simple (gpu.ts).
+  if (emploie(/\bCarteGraphiqueHumalis\./)) fichiers.set('Humalis/CarteGraphique.swift', CARTE_SWIFT);
   if (emploie(/\b(ChoixFichierHumalis|FichierChoisi|televerser)\b/)) fichiers.set('Humalis/Fichiers.swift', FICHIERS);
   if (emploie(/\b(prendrePhoto|scannerCode|verifierIdentite|vibrer|SignatureHumalis)\(/)) {
     fichiers.set('Humalis/Appareil.swift', APPAREIL);

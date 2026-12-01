@@ -1,0 +1,57 @@
+# Le calcul sur la carte graphique : une boucle dont les tours vont en même temps, transformer, somme,
+# produit de matrices. WebGPU sur le web et le bureau, Metal sur Apple, OpenGL ES sur Android ; sans carte,
+# le même calcul se fait sur le processeur, en précision simple (7 chiffres environ).
+#   humalis compile exemples/carte-graphique.humalis --cible web --sortie carte
+
+# Une fonction de calcul : elle peut servir sur la carte.
+fonction limite avec v (nombre) et haut (nombre) rend nombre :
+    si v est superieur a haut :
+        rendre haut
+    rendre v
+
+# Le jeu de la vie : chaque case regarde ses huit voisines, toutes en même temps.
+fonction generation avec grille (liste de nombres) et cote (nombre) rend liste de nombres :
+    variable suivante = liste de nombre de grille fois 0
+    pour chaque i de 1 a nombre de grille sur la carte graphique :
+        variable ligne = quotient de (i - 1) par cote
+        variable colonne = reste de (i - 1) par cote
+        variable voisines = 0
+        pour chaque dl de -1 a 1 :
+            pour chaque dc de -1 a 1 :
+                variable l = ligne + dl
+                variable c = colonne + dc
+                si (dl est different de 0 ou dc est different de 0) et l est superieur ou egal a 0 et l est inferieur a cote et c est superieur ou egal a 0 et c est inferieur a cote :
+                    changer voisines par voisines + element (l * cote + c + 1) de grille
+        si voisines est egal a 3 ou (voisines est egal a 2 et element i de grille est egal a 1) :
+            changer element i de suivante par 1
+    rendre suivante
+
+# Des particules : chacune avance de sa vitesse, sans dépasser le bord.
+fonction avancer avec xs (liste de nombres) et vitesses (liste de nombres) et duree (nombre) rend liste de nombres :
+    variable suivantes = liste de nombre de xs fois 0
+    pour chaque i de 1 a nombre de xs sur la carte graphique :
+        changer element i de suivantes par limite(element i de xs + element i de vitesses * duree, 1000)
+    rendre suivantes
+
+page "carte" :
+    variable grille = [0, 0, 0, 0, 0,  0, 0, 1, 0, 0,  0, 0, 1, 0, 0,  0, 0, 1, 0, 0,  0, 0, 0, 0, 0]
+    variable positions = liste de 100000 fois 0
+    variable total = 0
+    variable produit = [[0]]
+    variable racines = []
+    titre "Sur la carte graphique"
+    texte "Grille : {joindre grille avec ""}"
+    texte "Première particule : {element 1 de positions} ; somme : {total}"
+    texte "Produit : {element 1, 1 de produit}"
+    texte "Racines : {joindre racines avec ", "}"
+    bouton "Une génération"
+    quand l'utilisateur clique sur "Une génération" :
+        changer grille par generation(grille, 5)
+    bouton "Calculer"
+    quand l'utilisateur clique sur "Calculer" :
+        variable vitesses = liste de 100000 fois 2
+        changer positions par avancer(positions, vitesses, 0,5)
+        changer total par somme de positions sur la carte graphique
+        variable m = matrice [[1, 2], [3, 4]]
+        changer produit par m fois m sur la carte graphique
+        changer racines par transformer [1, 4, 9, 16] avec (x donne racine de x) sur la carte graphique
