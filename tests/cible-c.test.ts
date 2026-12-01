@@ -135,6 +135,58 @@ describe.skipIf(!ccPresent)('la cible C : la même sortie que la cible programme
     }, 60_000);
   }
 
+  it('un fichier de sauvegarde passe de Node à C et de C à Node', () => {
+    const source = programme('programme :',
+      '>variable etat = fiche avec score 12,5 et libelle "Étage 🧭" et niveaux [fiche avec ouvert vrai et objets ["carte", "clé"]]',
+      '>si element 1 de arguments est egal a "ecrire" :',
+      '>>sauvegarder etat dans la partie "départ" avec version 2',
+      '>sinon :',
+      '>>changer etat.score par -1',
+      '>>essayer :',
+      '>>>charger la partie "départ" dans etat',
+      '>>si erreur :',
+      '>>>afficher raison',
+      '>>afficher (en json de etat)',
+      '>>pour chaque emplacement dans parties sauvegardees :',
+      '>>>afficher emplacement.date',
+      '>>>afficher emplacement.version',
+    );
+    const { dossier, c, js } = produire(source, 'portabilite');
+    try {
+      const lancerDepuis = (commande: string[], mode: string) => {
+        const resultat = lancer(commande, [mode], {}, join(dossier, 'execution'));
+        expect(resultat.erreur).toBe('');
+        expect(resultat.code).toBe(0);
+        return resultat.sortie.trim().split('\n');
+      };
+      const dossierC = join(dossier, 'c', 'sauvegardes');
+      const dossierJs = join(dossier, 'js', 'sauvegardes');
+      const echanger = (depart: string, arrivee: string) => {
+        mkdirSync(arrivee, { recursive: true });
+        const [nom] = readdirSync(depart);
+        writeFileSync(join(arrivee, nom!), readFileSync(join(depart, nom!)));
+      };
+      const verifier = (lignes: string[]) => {
+        expect(JSON.parse(lignes[0]!)).toEqual({ score: 12.5, libelle: 'Étage 🧭', niveaux: [{ ouvert: true, objets: ['carte', 'clé'] }] });
+        expect(lignes.slice(1)).toEqual([expect.stringMatching(/^\d{4}-\d\d-\d\dT/), '2']);
+      };
+      lancerDepuis([process.execPath, js], 'ecrire');
+      echanger(dossierJs, dossierC);
+      verifier(lancerDepuis([c], 'lire'));
+      lancerDepuis([c], 'ecrire');
+      echanger(dossierC, dossierJs);
+      verifier(lancerDepuis([process.execPath, js], 'lire'));
+      const fichierC = join(dossierC, readdirSync(dossierC)[0]!);
+      writeFileSync(fichierC, readFileSync(fichierC, 'utf8').replace('Étage', 'étage'));
+      const corrompue = lancerDepuis([c], 'lire');
+      expect(corrompue[0]).toBe('La partie est illisible.');
+      expect(JSON.parse(corrompue[1]!).score).toBe(-1);
+      expect(corrompue).toHaveLength(2);
+    } finally {
+      rmSync(dossier, { recursive: true, force: true });
+    }
+  }, 60_000);
+
   const corpus = new URL('./cible-c/', import.meta.url).pathname;
   for (const fichier of readdirSync(corpus).filter((f) => f.endsWith('.humalis')).sort()) {
     it(`${fichier}`, () => {

@@ -1,3 +1,4 @@
+import { C_PERSISTANCE } from './execution-persistance.js';
 /**
  * L'exécution C : humalis.h et humalis.c, recopiés à côté de chaque programme produit par la cible C.
  */
@@ -13,4 +14,4 @@ import { C_TACHES } from './execution-taches.js';
 
 export { HUMALIS_H } from './execution-h.js';
 
-export const HUMALIS_C = C_BASE + C_TEXTES + C_LISTES + C_CALCULS + C_JSON + C_MATRICES + C_SYSTEME + C_TACHES + C_CARTE;
+export const HUMALIS_C = C_BASE + C_TEXTES + C_LISTES + C_CALCULS + C_JSON + C_MATRICES + C_SYSTEME + C_TACHES + C_CARTE + C_PERSISTANCE;

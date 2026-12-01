@@ -1442,6 +1442,9 @@ class GenerateurEcran {
           e.ligne(`return ${x(action.valeur)};`);
           break;
         // « refuser "…" » : une erreur ; « essayer … si erreur » lit son message dans « raison ».
+        case 'persistance':
+          e.ligne(`${x(action.valeur)};`);
+          break;
         case 'refus':
           e.ligne(`throw new Error(String(${x(action.message)}));`);
           break;
@@ -1751,10 +1754,11 @@ class GenerateurEcran {
             // Le message automatique se tait : c'est « si erreur » qui parle.
             e.ligne('serveur.taire(true);');
           }
+          const attente = contientRequete(action.corps);
           e.ligne(`let ${raison}: string | undefined;`);
           e.ligne('try {');
           e.indenter(() =>
-            e.bloc(`${raison} = await (async (): Promise<string | undefined> => {`, () => {
+            e.bloc(`${raison} = ${attente ? 'await (async ' : '('}(): ${attente ? 'Promise<string | undefined>' : 'string | undefined'} => {`, () => {
               const avant = this.essai;
               const dansEssaiAvant = this.dansEssai;
               if (requetes) this.essai = echecs;

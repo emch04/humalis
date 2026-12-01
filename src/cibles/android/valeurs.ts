@@ -1,3 +1,4 @@
+import { estOperationPersistance } from '../../analyse/persistance.js';
 /**
  * Les valeurs et les conditions Humalis, en Kotlin. Une valeur est souple
  * (`Any?`) : un texte, un nombre, vrai ou faux, une liste ou une fiche. Les
@@ -104,6 +105,8 @@ export class Valeurs {
         return nombreKotlin(v.valeur);
       case 'booleen':
         return String(v.valeur);
+      case 'localeChargee':
+        return `(${this.x(v.cache)} ?: ${this.x(v.depart)})`;
       case 'rien':
         return 'null';
       case 'liste':
@@ -212,7 +215,7 @@ export class Valeurs {
         return v.operation === 'racine' ? `racineHumalis(${this.x(v.valeur)})` : `${v.operation}Humalis(${this.x(v.valeur)}, ${this.x(v.diviseur!)})`;
       // Le texte, le JSON et les dictionnaires (Bibliotheque.kt) : les mêmes noms que sur le web.
       case 'generaliste':
-        return `${outilGeneraliste(v.operation)}(${v.arguments.map((a) => this.lue(a)).join(', ')})`;
+        return `${estOperationPersistance(v.operation) ? 'PartiesHumalis.' + v.operation : outilGeneraliste(v.operation)}(${v.arguments.map((a) => this.lue(a)).join(', ')})`;
       case 'champDonnee':
         return `champ(${this.x(v.objet)}, ${chaineKotlin(cleJson(v.champ))})`;
       case 'utilisateur':

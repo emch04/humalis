@@ -1,3 +1,5 @@
+import { actionsPersistanceVue, localesChargeesDansVue } from './persistance.js';
+import { DESTINATIONS_PARTIES } from '../analyse/persistance.js';
 import { ligneLocale } from '../fichiers.js';
 import { sceneDe, formeDe, sonDe, tournerDe, physiqueDe, valeurJeuDe, localePoint, localePointVue, localesEvenement } from './jeux.js';
 import { MOUVEMENTS } from '../analyse/jeux.js';
@@ -508,6 +510,13 @@ const REGLAGES = new Set(['icone', 'seule', 'commandes', 'description', 'decorat
 class Construction {
   /** Les états cachés des onglets et des blocs dépliables, ajoutés à l'état de l'écran. */
   private readonly caches: Etat[] = [];
+  private readonly localesChargees = new Map<DeclarationVariable, string>();
+
+  private initialeLocale(instruction: DeclarationVariable): Valeur {
+    const depart = this.valeur(instruction.valeur);
+    const nom = this.localesChargees.get(instruction);
+    return nom === undefined ? depart : { type: 'localeChargee', cache: { type: 'variable', nom }, depart };
+  }
 
   constructor(
     private readonly page: Page,
@@ -519,6 +528,13 @@ class Construction {
     const calculs: Ecran['calculs'] = [];
     const vue: NoeudVue[] = [];
     const gestionnaires: Gestionnaire[] = [];
+    for (const declaration of localesChargeesDansVue(this.page.corps)) {
+      const nom = `humalis_partie_locale_${declaration.ligne}`;
+      this.localesChargees.set(declaration, nom);
+      this.caches.push({ nom, type: this.analyse.types.get(declaration) ?? INCONNU, facultatif: true, initiale: { type: 'rien' }, ligne: declaration.ligne });
+    }
+    const persistance = actionsPersistanceVue(this.page.corps, (instruction) => this.actions([instruction]), false);
+    if (persistance.length) gestionnaires.push({ declencheur: 'chargement', cibles: [], actions: persistance, ligne: persistance[0]?.ligne ?? this.page.ligne });
 
     for (const instruction of this.page.corps) {
       if (instruction.type === 'Variable' && instruction.calcul) {
@@ -746,7 +762,7 @@ class Construction {
             type: 'locale',
             nom: instruction.nom,
             typeValeur: this.analyse.types.get(instruction) ?? INCONNU,
-            valeur: this.valeur(instruction.valeur),
+            valeur: this.initialeLocale(instruction),
             ligne: instruction.ligne,
           });
           break;
@@ -866,10 +882,13 @@ class Construction {
             type: 'locale',
             nom: instruction.nom,
             typeValeur: this.analyse.types.get(instruction) ?? INCONNU,
-            valeur: this.valeur(instruction.valeur),
+            valeur: this.initialeLocale(instruction),
           });
           break;
 
+        case 'ActionPersistance':
+          actions.push({ type: 'persistance', valeur: { type: 'generaliste', operation: instruction.valeur.operation, arguments: instruction.valeur.arguments.map((argument) => this.valeur(argument)) } });
+          break;
         case 'Affectation': {
           // « changer langue par anglais » : la langue choisie par la personne.
           const langue = this.analyse.changementsLangue.get(instruction);
@@ -890,6 +909,9 @@ class Construction {
             ...(instruction.retraitCle ? { retraitCle: true as const } : {}),
             valeur: this.valeur(instruction.valeur),
           });
+          const declaration = DESTINATIONS_PARTIES.get(instruction);
+          const cache = declaration && this.localesChargees.get(declaration);
+          if (cache !== undefined) actions.push({ type: 'affectation', nom: cache, valeur: { type: 'variable', nom: instruction.nom } });
           break;
         }
 

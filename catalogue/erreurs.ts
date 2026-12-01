@@ -1,3 +1,4 @@
+import { ENTREES_ERREURS_PERSISTANCE } from './erreurs-persistance';
 /**
  * Le catalogue des messages d'erreur de Humalis.
  *
@@ -5661,6 +5662,7 @@ page "compte" reservee a connecte sinon vers "accueil" :
   ...ENTREES_ERREURS_JEUX,
   ...ENTREES_ERREURS_JEUX_2,
   ...ENTREES_ERREURS_JEUX_3,
+  ...ENTREES_ERREURS_PERSISTANCE,
   ...ENTREES_ERREURS_CARTE,
   ...ENTREES_ERREURS_METHODES_ROLES,
   ...ENTREES_ERREURS_FUSEAUX_TUPLES,

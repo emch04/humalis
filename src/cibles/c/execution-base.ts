@@ -527,8 +527,15 @@ static void h_memoire_du_fil_liberer(void) {
 
 static void h_ordonnanceur_debut(void);
 static int h_ordonnanceur_fin(int code);
+#if !defined(H_SANS_SYSTEME) && !defined(__wasi__)
+static void h_parties_debut(const char *programme);
+static void h_parties_fin(void);
+#endif
 
 int h_lancer(int argc, char **argv, void (*programme)(HValeur arguments)) {
+#if !defined(H_SANS_SYSTEME) && !defined(__wasi__)
+  if (argc > 0) h_parties_debut(argv[0]);
+#endif
   HEssai principal;
   h_essai_base = &principal;
   h_ordonnanceur_debut();
@@ -560,6 +567,9 @@ int h_lancer(int argc, char **argv, void (*programme)(HValeur arguments)) {
   h_zone_liberer(0);
   /* Les tâches qui travaillent encore finissent ; l'erreur d'une tâche que personne n'a attendue est dite. */
   code = h_ordonnanceur_fin(code);
+#if !defined(H_SANS_SYSTEME) && !defined(__wasi__)
+  h_parties_fin();
+#endif
   h_memoire_du_fil_liberer();
   h_litteraux_liberer();
   h_petits_liberer();

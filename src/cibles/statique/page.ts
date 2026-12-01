@@ -783,6 +783,9 @@ ${prise}${code}}
           }
           break;
         // « refuser "…" » : une erreur ; « essayer … si erreur » lit son message dans « raison ».
+        case 'persistance':
+          e.ligne(`${x(action.valeur)};`);
+          break;
         case 'refus':
           e.ligne(`throw new Error(String(${x(action.message)}));`);
           break;
@@ -1012,7 +1015,7 @@ ${prise}${code}}
           e.ligne(`let ${raison};`);
           e.ligne('try {');
           e.indenter(() =>
-            e.bloc(`${raison} = await (async () => {`, () => {
+            e.bloc(`${raison} = ${contientRequete(action.corps) ? 'await (async ' : '('}() => {`, () => {
               const avant = this.essaiEnCours;
               const dansEssaiAvant = this.dansUnEssai;
               if (requetes) this.essaiEnCours = echecs;

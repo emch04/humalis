@@ -135,6 +135,8 @@ export function typeDe(valeur: Valeur, contexte: Contexte): TypeValeur {
       if (valeur.operation === 'transformer') return { genre: 'liste', de: valeur.rendu };
       if (valeur.operation === 'cumuler') return valeur.depart ? typeDe(valeur.depart, contexte) : valeur.rendu;
       return typeDe(valeur.liste, contexte);
+    case 'localeChargee':
+      return typeDe(valeur.depart, contexte);
     case 'generaliste':
       switch (valeur.operation) {
         case 'decouper':
@@ -265,6 +267,8 @@ export function expression(valeur: Valeur, contexte: Contexte): string {
     case 'listeRepetee':
     case 'operationNombre':
       return operationDeNombres(valeur, (v) => expression(v, contexte));
+    case 'localeChargee':
+      return `(${expression(valeur.cache, contexte)} ?? ${expression(valeur.depart, contexte)})`;
     case 'generaliste':
       return operationGeneraliste(valeur, (v) => expression(v, contexte));
     case 'champDonnee': {

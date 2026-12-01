@@ -1,3 +1,5 @@
+import { analyserPersistance, DESTINATIONS_PARTIES, estOperationPersistance } from './persistance.js';
+import { estChargement, estEssaiPersistance } from '../parser/persistance.js';
 import { verifierFuseaux } from './fuseaux.js';
 import { analyserPublication } from './site.js';
 import { nomsLances } from '../parser/fonctionsActions.js';
@@ -1174,18 +1176,20 @@ class AnalysePage {
       return;
     }
     switch (instruction.type) {
-      case 'Essayer':
-        if (contexte !== 'evenement') {
+      case 'Essayer': {
+        const execution = estEssaiPersistance(instruction) ? 'evenement' : contexte;
+        if (execution !== 'evenement') {
           this.erreur('« essayer » s\'écrit dans un événement : il attrape l\'erreur d\'une requête ou d\'une action.', instruction.ligne);
           return;
         }
-        this.sousBloc(instruction.corps, contexte, place);
+        this.sousBloc(instruction.corps, execution, place);
         // « raison » : le message de l'erreur, lisible seulement dans « si erreur ».
         this.portees.ouvrir();
         this.declarer('raison', instruction.ligne, TEXTE);
-        this.sousBloc(instruction.siErreur, contexte, place);
+        this.sousBloc(instruction.siErreur, execution, place);
         this.portees.fermer();
         return;
+      }
 
       case 'Supposant':
         if (contexte !== 'evenement') this.erreur('« en supposant que ça marche » ne sert que dans un événement.', instruction.ligne);
@@ -1310,8 +1314,13 @@ class AnalysePage {
         return;
       }
 
+      case 'ActionPersistance':
+        this.typeDe(instruction.valeur);
+        return;
+
       case 'Affectation': {
-        if (contexte === 'vue') this.horsEvenement('changer … par', instruction.ligne);
+        const chargement = estChargement(instruction);
+        if (!chargement && contexte === 'vue') this.horsEvenement('changer … par', instruction.ligne);
         // Sans bloc « langues », « changer langue par … » le demande, une seule fois.
         if (languesActives.size === 0 && simplifier(instruction.nom) === 'langue' && !this.portees.chercher(instruction.nom)) {
           this.variable(instruction.nom, instruction.ligne);
@@ -1334,6 +1343,11 @@ class AnalysePage {
           return;
         }
         const type = this.typeDe(instruction.valeur);
+        if (chargement && symbole && estConnu(symbole.type) && symbole.type.genre !== 'fiche') {
+          this.erreur('« charger la partie … dans » demande une variable qui contient une fiche.', instruction.ligne);
+          return;
+        }
+        if (chargement && symbole?.origine?.type === 'Variable') DESTINATIONS_PARTIES.set(instruction, symbole.origine);
         if (symbole && this.page.parametres.includes(instruction.nom)) {
           this.erreur(`« changer » sur « ${instruction.nom} » : un paramètre vient du chemin de l'adresse, on ne le change pas. Changez de page avec rediriger vers "${this.page.nom}" avec ${instruction.nom} …`, instruction.ligne);
           return;
@@ -3602,6 +3616,9 @@ class AnalysePage {
    * souples : leur forme n'est connue qu'à l'exécution, et une erreur dit alors ce qui ne va pas.
    */
   private operationGeneraliste(expression: Extract<Expression, { type: 'OperationGeneraliste' }>): TypeValeur {
+    if (estOperationPersistance(expression.operation)) {
+      return analyserPersistance(expression, expression.operation, expression.arguments.map((argument) => this.typeDe(argument)), this.erreur.bind(this));
+    }
     const MOTS: Record<string, string> = {
       decouper: 'decouper … par', joindre: 'joindre … avec', caracteres: 'caractere … de', place: 'place de … dans', sansEspaces: 'sans espaces de',
       enNombre: 'en nombre de', lireJson: 'lire json', enJson: 'en json de', dictionnaireVide: 'dictionnaire vide', valeurDans: 'valeur de … dans', cles: 'cles de', aLaCle: 'a la cle',

@@ -1,0 +1,20 @@
+programme :
+    variable etat = fiche avec score 12,5 et inventaire [fiche avec nom "boussole" et active vrai]
+    succes "premiere-carte" titre "Première carte" avec description "Explorer la vallée"
+    sauvegarder etat dans la partie "départ" avec version 2
+    changer etat.score par 0
+    si la partie "départ" existe :
+        charger la partie "départ" dans etat
+    afficher "{etat.score}"
+    afficher version de la partie "départ"
+    pour chaque emplacement dans parties sauvegardees :
+        afficher emplacement.nom
+    supprimer la partie "départ"
+    essayer :
+        charger la partie "départ" dans etat
+    si erreur :
+        afficher raison
+    debloquer le succes "premiere-carte"
+    si le succes "premiere-carte" est debloque :
+        pour chaque obtenu dans succes debloques :
+            afficher obtenu.titre

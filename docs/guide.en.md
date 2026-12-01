@@ -1664,6 +1664,37 @@ page "garage" :
 
 ---
 
+### Games: local saves and achievements
+
+Save a whole record to a named slot. Its fields can contain numbers, text, booleans, lists, and nested records. The game stores the UTC time of the save and its format version. The version defaults to 1. Choose a new number when you change the format, and read it before resuming an old save.
+
+```humalis
+programme :
+    variable etat = fiche avec score 12 et objets ["carte", "boussole"]
+    sauvegarder etat dans la partie "départ" avec version 2
+
+    si la partie "départ" existe :
+        afficher version de la partie "départ"
+    essayer :
+        charger la partie "départ" dans etat
+    si erreur :
+        afficher raison
+
+    pour chaque emplacement dans parties sauvegardees :
+        afficher "{emplacement.nom} : {emplacement.date}, version {emplacement.version}"
+    supprimer la partie "départ"
+
+    succes "balise" titre "Balise" avec description "Trouver le passage"
+    debloquer le succes "balise"
+    si le succes "balise" est debloque :
+        pour chaque obtenu dans succes debloques :
+            afficher obtenu.titre
+```
+
+If a save is missing or its checksum is wrong, `charger` leaves the variable intact. Use `essayer` to show the error or continue. The existence test and the list include only readable saves. Each unlocked achievement has a `nom` (name), `titre` (title), and `description`. Achievements remain unlocked when the game closes.
+
+Use these phrases in a program, page, or scene. On a page or in a scene, put a save action in the event that should trigger it, such as a click on a Save button. A save action written directly in the view runs when the page opens. Data stays on the device and requires no account. Web and desktop use `localStorage`. On Apple, Android, and Windows, the `sauvegardes` directory is in Application Support, the app’s files directory, and LocalApplicationData, respectively. Node and native C programs use a `sauvegardes` directory beside the program.
+
 ## 9. Variables and calculations
 
 ### Variables

@@ -1,3 +1,4 @@
+import { estOperationPersistance } from '../../analyse/persistance.js';
 /**
  * La cible C : un programme en C lisible (programme.c), produit depuis le bloc « programme : » et les fonctions du
  * fichier, compilé ensuite par le compilateur C de la machine (cc, clang ou gcc). À côté : l'exécution (humalis.h,
@@ -757,7 +758,18 @@ static HValeur ${c}_valeur(const HValeur *captures, int nombre, const HValeur *v
     if (this.wasm && ['heureLocale', 'heureDansFuseau', 'dateEtHeure', 'fuseauHoraire'].includes(v.operation)) {
       return this.refuser('les fuseaux horaires demandent un système POSIX : compilez sans --wasm sur un système compatible.');
     }
+    if (this.wasm && estOperationPersistance(v.operation)) {
+      return this.refuser('les parties et succès locaux en C demandent un programme natif : compilez sans --wasm.');
+    }
     const a = v.arguments.map((w) => this.valeur(w, p));
+    if (estOperationPersistance(v.operation)) {
+      const noms = {
+        enregistrerPartie: 'enregistrer_partie', lirePartie: 'lire_partie', supprimerPartie: 'supprimer_partie',
+        versionPartie: 'version_partie', partieExiste: 'partie_existe', partiesSauvegardees: 'parties_sauvegardees',
+        declarerSucces: 'declarer_succes', debloquerSucces: 'debloquer_succes', succesEstDebloque: 'succes_est_debloque', succesDebloques: 'succes_debloques',
+      };
+      return `h_${noms[v.operation]}(${a.join(', ')})`;
+    }
     const math = (mot: string, f: string) => `h_math(${chaineC(mot)}, ${f}, ${a[0]})`;
     switch (v.operation) {
       case 'decouper': return `h_decouper(${a[0]}, ${a[1]})`;
@@ -1011,6 +1023,9 @@ ${tete.join('\n')}${tete.length ? '\n' : ''}  return ${condition};
     };
     const bloc = (actions: Action[]) => p.dans(() => this.actions(actions, p, l, `${r}  `, retourEntier));
     switch (a.type) {
+      case 'persistance':
+        instruction(`${x(a.valeur)};`);
+        return;
       case 'locale': {
         const sorte = p.natives.get(a.nom);
         if (sorte) {

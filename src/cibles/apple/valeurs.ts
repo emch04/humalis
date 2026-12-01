@@ -1,3 +1,4 @@
+import { estOperationPersistance, TYPE_EMPLACEMENTS, TYPE_SUCCES } from '../../analyse/persistance.js';
 /**
  * Les valeurs et les conditions Humalis, en Swift typé. Chaque expression
  * produite connaît son type : les données du serveur et les fiches sont de
@@ -472,7 +473,7 @@ export class Valeurs {
         return { code: this.outil('listeHumalis', `${this.nombre(valeur.nombre)}, ${this.vers(this.expr(valeur.valeur, de), de)}`), type: { genre: 'liste', de }, opt: false };
       }
       case 'generaliste':
-        return this.generaliste(valeur);
+        return this.generaliste(valeur, attendu);
       case 'operationNombre':
         return {
           code: valeur.operation === 'racine' ? this.outil('racineHumalis', this.nombre(valeur.valeur)) : this.outil(`${valeur.operation}Humalis`, `${this.nombre(valeur.valeur)}, ${this.nombre(valeur.diviseur!)}`),
@@ -510,13 +511,45 @@ export class Valeurs {
       case 'themeAutomatique':
         // Le choix gardé par l'appareil (Apparence est observée : la vue suit).
         return { code: '(Apparence.commun.mode == .automatique)', type: BOOLEEN, opt: false };
+      case 'localeChargee': {
+        const cache = this.expr(valeur.cache);
+        const depart = this.expr(valeur.depart, attendu ?? cache.type);
+        const type = attendu ?? cache.type;
+        return { code: `(${cache.code} ?? ${this.vers(depart, type)})`, type, opt: false };
+      }
       case 'rien':
         return { code: 'nil', type: attendu ?? INCONNU, opt: true };
     }
   }
 
   /** Le texte, le JSON et les dictionnaires (bibliotheque.swift) ; un dictionnaire ou du JSON lu est une valeur souple. */
-  private generaliste(valeur: Extract<Valeur, { type: 'generaliste' }>): Expr {
+  private generaliste(valeur: Extract<Valeur, { type: 'generaliste' }>, attendu?: TypeValeur): Expr {
+    if (estOperationPersistance(valeur.operation)) {
+      const [premier, second, troisieme] = valeur.arguments;
+      const nom = valeur.operation;
+      const code = (args = '') => `PartiesHumalis.${nom}(${args})`;
+      const resultat = (code: string, type: TypeValeur = INCONNU): Expr => ({ code, type, opt: false });
+      switch (nom) {
+        case 'enregistrerPartie':
+          return resultat(this.leve(code(`${this.vers(this.expr(premier), INCONNU)}, ${this.texte(second)}, ${this.nombre(troisieme)}`)));
+        case 'declarerSucces':
+          return resultat(code(valeur.arguments.map((argument) => this.texte(argument)).join(', ')));
+        case 'debloquerSucces': case 'supprimerPartie':
+          return resultat(this.leve(code(this.texte(premier))));
+        case 'lirePartie': {
+          const type = attendu ?? INCONNU;
+          return resultat(this.leve(code(`${this.texte(premier)}, ${this.types.swift(type)}.self`)), type);
+        }
+        case 'versionPartie':
+          return resultat(this.leve(code(this.texte(premier))), NOMBRE);
+        case 'partieExiste': case 'succesEstDebloque':
+          return resultat(code(this.texte(premier)), BOOLEEN);
+        case 'partiesSauvegardees': case 'succesDebloques': {
+          const type = nom === 'partiesSauvegardees' ? TYPE_EMPLACEMENTS : TYPE_SUCCES;
+          return resultat(code(`${this.types.swift(type.de)}.self`), type);
+        }
+      }
+    }
     const a = valeur.arguments;
     const souple = (v: Valeur) => this.vers(this.expr(v), INCONNU);
     const liste: TypeValeur = { genre: 'liste', de: TEXTE };

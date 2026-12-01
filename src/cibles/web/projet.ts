@@ -271,7 +271,7 @@ export function genererProjetWeb(application: Application, options: OptionsWeb):
   fichiers.set('src/humalis/lectures.ts', LECTURES_TS);
   if (application.sources.length > 0) fichiers.set('src/humalis/sources.ts', sourcesTs(application));
   if (application.fonctions.length > 0) fichiers.set('src/humalis/fonctions.ts', genererFonctions(application.fonctions, contexte));
-  fichiers.set('src/humalis/outils.ts', outils([...codes, ...(application.fonctions.length > 0 ? [fichiers.get('src/humalis/fonctions.ts')!] : [])], application.langues !== undefined));
+  fichiers.set('src/humalis/outils.ts', outils([...codes, ...(application.fonctions.length > 0 ? [fichiers.get('src/humalis/fonctions.ts')!] : [])], application.langues !== undefined, contexte.cle));
   // Les composants écrits en Humalis aussi : leurs variables « memorisee » utilisent le même fichier.
   const memorisees =
     application.partages.some((p) => p.memorisee) ||
@@ -2360,7 +2360,7 @@ export function useUtilisateur(): Utilisateur {
 `;
 
 /** humalis/outils.ts : le format français (décision F1) n'est écrit que si une page s'en sert. */
-export function outils(codes: string[], langues = false): string {
+export function outils(codes: string[], langues = false, cle?: string): string {
   // Plusieurs langues : les mêmes fonctions, avec la langue en dernier paramètre.
   const format = codes.some((c) => /\b(formater(Nombre|Date|Argent)|accorder)\(/.test(c)) ? `\n${langues ? FORMAT_TS_LANGUES : FORMAT_TS}` : '';
   const groupes = codes.some((c) => /\bgrouper\(/.test(c)) ? `\n${GROUPER_TS}` : '';
@@ -2374,7 +2374,7 @@ export function outils(codes: string[], langues = false): string {
   // « element 2 de notes », « liste de 3 fois 0 », « racine de x », « reste de a par b »…, écrits seulement s'ils servent.
   const nombres = codes.some((c) => /\b(elementHumalis|avecElementHumalis|listeHumalis|trierNombresHumalis|racineHumalis|resteHumalis|quotientHumalis)\(/.test(c)) ? `\n${NOMBRES_TS}` : '';
   // Le texte, le JSON et les dictionnaires (src/cibles/web/generaliste.ts).
-  const generaliste = codes.some((c) => new RegExp(`\\b(${NOMS_GENERALISTE.join('|')})\\(`).test(c)) ? `\n${generalisteTs()}` : '';
+  const generaliste = codes.some((c) => new RegExp(`\\b(${NOMS_GENERALISTE.join('|')})\\(`).test(c)) ? `\n${generalisteTs(cle)}` : '';
   return `${OUTILS}${format}${groupes}${taille}${dates}${formes}${adresse}${image}${nombres}${generaliste}`;
 }
 
