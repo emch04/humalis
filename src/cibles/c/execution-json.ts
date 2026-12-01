@@ -212,10 +212,14 @@ static HValeur h_inspecter(HValeur v, int profondeur, HInspection *ctx, bool hau
 void h_afficher(HValeur v, bool erreur) {
   HInspection ctx = { 0, 0 };
   HValeur t = h_inspecter(v, 0, &ctx, true);
+#ifdef H_CARTE
+  hcs_ligne(h_t(t)->car, h_t(t)->octets, erreur);
+#else
   FILE *f = erreur ? stderr : stdout;
   if (erreur) fflush(stdout);
   fwrite(h_t(t)->car, 1, h_t(t)->octets, f);
   fputc('\n', f);
+#endif
 }
 
 /* ─── Le JSON ─────────────────────────────────────────────────────────── */
@@ -564,9 +568,13 @@ void h_noter(const char *lieu, size_t nombre, const char *const *libelles, const
     h_ecrit_c(&e, " = ");
     h_apercu(&e, valeurs[i], 0);
   }
+#ifdef H_CARTE
+  hcs_ligne(e.bloc->memoire, e.n, true);
+#else
   fflush(stdout);
   fwrite(e.bloc->memoire, 1, e.n, stderr);
   fputc('\n', stderr);
+#endif
 }
 
 /* ─── L'empreinte, base64, l'identifiant unique ───────────────────────── */

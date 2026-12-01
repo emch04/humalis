@@ -57,6 +57,8 @@ export interface Application {
   fonctions: FonctionRI[];
   /** « programme : » : ce que fait le programme en ligne de commande (cible « programme »). « arguments » y est une variable. */
   programme?: { corps: Action[]; ligne: number };
+  /** « micrologiciel pour "esp32-s3" : » : le micrologiciel d'une carte (cible « carte »). */
+  micrologiciel?: MicrologicielRI;
   /**
    * « test "double" : » : les essais de fonctions, lancés par « humalis tester » avec Node. `attendu` : la valeur
    * attendue (« vaut ») ; `refus` : le message d'erreur attendu (« refuse »).
@@ -1034,6 +1036,8 @@ type ActionSeule =
       corps?: Action[];
     }
   | { type: 'locale'; nom: string; typeValeur: TypeValeur; valeur: Valeur }
+  /** L'embarqué : « allumer led », « eteindre led », « basculer led », « regler ventilateur a 60 % » (`valeur` en pourcents). */
+  | { type: 'broche'; operation: 'allumer' | 'eteindre' | 'basculer' | 'regler'; broche: string; valeur?: Valeur }
   | {
       type: 'requete';
       adresse: string;
@@ -1172,6 +1176,10 @@ type ActionSeule =
     };
 
 export type Valeur =
+  /** L'embarqué : « bouton est appuye », « est haut », « est bas » (un booléen) ; « tension de sonde » (en volts). */
+  | { type: 'lectureBroche'; lecture: 'appuye' | 'haut' | 'bas' | 'tension'; broche: string }
+  /** « liste de nombres de 60 au plus » : une liste vide qui ne dépassera jamais `borne` éléments. */
+  | { type: 'listeBornee'; de: 'nombre' | 'entier' | 'booleen'; borne: number }
   /**
    * Un texte ; un « {…} » au format français porte `format` (nombre et date :
    * décision F1 ; devise : L6), et un mot à accorder porte `pluriel` (L6).
@@ -1335,4 +1343,63 @@ export interface FormesRI {
   boutonsNotification: { bouton: string; ecran: Ecran; ligne: number }[];
   /** « donnee locale notes avec chiffree : » : une vraie base sur l'appareil (SQLite, IndexedDB). */
   donneesLocales: (DonneeLocaleOptions & { nom: string; ligne: number })[];
+}
+
+/* ─── L'embarqué ──────────────────────────────────────────────────────── */
+
+export interface BrocheRI {
+  nom: string;
+  numero: number;
+  mode: 'sortie' | 'entree' | 'modulation' | 'analogique';
+  tirage?: 'haut' | 'bas';
+  /** En hertz. */
+  frequence?: number;
+  /** Les bornes du rapport, en pourcents. */
+  bornes?: { min: number; max: number };
+  ligne: number;
+}
+
+export interface TacheRI {
+  nom: string;
+  /** En microsecondes ; sans période, la tâche tourne une fois (et peut boucler ou attendre un canal). */
+  periode?: number;
+  priorite: 'haute' | 'normale' | 'basse';
+  /** L'échéance d'un tour, en microsecondes. */
+  echeance?: number;
+  /** La zone de la tâche, en octets. */
+  memoire: number;
+  coeur?: number;
+  corps: Action[];
+  depasse?: Action[];
+  ligne: number;
+}
+
+export type EvenementCarteRI =
+  | { genre: 'interruption'; broche: string; front: 'monte' | 'descend' | 'change'; corps: Action[]; ligne: number }
+  /** `periode` en microsecondes. */
+  | { genre: 'minuterie'; periode: number; corps: Action[]; ligne: number };
+
+/** Une variable de la carte : statique, lue et changée sous une section critique (deux cœurs). */
+export interface VariableCarteRI {
+  nom: string;
+  sorte: 'nombre' | 'entier' | 'booleen' | 'canal' | 'liste';
+  /** La valeur de départ (nombre ou booléen). */
+  depart?: number | boolean;
+  /** Une liste bornée : la sorte de ses éléments et sa borne. */
+  de?: 'nombre' | 'entier' | 'booleen';
+  borne?: number;
+  typeValeur: TypeValeur;
+  ligne: number;
+}
+
+export interface MicrologicielRI {
+  carte: string;
+  ligne: number;
+  corps: Action[];
+  broches: BrocheRI[];
+  taches: TacheRI[];
+  evenements: EvenementCarteRI[];
+  /** En microsecondes. */
+  chienDeGarde?: number;
+  variables: VariableCarteRI[];
 }

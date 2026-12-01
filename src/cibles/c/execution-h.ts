@@ -32,7 +32,10 @@ export const HUMALIS_H = String.raw`/*
  * opération atomique. Sans fils (WebAssembly, -DH_SANS_SYSTEME, -DH_SANS_FILS), les canaux marchent dans le
  * programme seul, et « lancer tache » est refusé.
  */
-#if !defined(__wasi__) && !defined(H_SANS_SYSTEME) && !defined(H_SANS_FILS) && !defined(_WIN32)
+#if defined(H_CARTE)
+/* Sur une carte (micrologiciel), chaque tâche FreeRTOS (ou chaque fil de la carte simulée) a ses variables. */
+#define H_PAR_FIL _Thread_local
+#elif !defined(__wasi__) && !defined(H_SANS_SYSTEME) && !defined(H_SANS_FILS) && !defined(_WIN32)
 #define H_FILS 1
 #define H_PAR_FIL _Thread_local
 #else
@@ -57,7 +60,8 @@ typedef struct {
 
 /** Un texte UTF-8 ; « source » : le texte écrit dans le programme d'où il vient (pour lire un champ sans comparer). */
 typedef struct { HObjet tete; size_t octets; size_t unites; const char *source; char car[]; } HTexte;
-typedef struct { HObjet tete; size_t nombre, capacite; HValeur *elements; } HListe;
+/** « borne » : une liste bornée (« liste de nombres de 60 au plus ») ne dépasse jamais ce nombre d'éléments ; 0 sinon. */
+typedef struct { HObjet tete; size_t nombre, capacite; HValeur *elements; size_t borne; } HListe;
 /** Un dictionnaire, ou une fiche  ; « interne » : la place réservée dans le même bloc (une fiche tient en une allocation). */
 typedef struct { HObjet tete; size_t nombre, capacite; HTexte **cles; HValeur *valeurs; uint32_t *index; size_t places, interne; } HDico;
 typedef HValeur (*HCode)(const HValeur *captures, int nombre, const HValeur *valeurs);
@@ -378,6 +382,12 @@ HValeur h_environnement(HValeur nom);
 void h_creer_dossier(HValeur chemin);
 void h_supprimer_fichier(HValeur chemin);
 void h_attendre(HValeur millisecondes);
+/** « liste de nombres de 60 au plus » : une liste vide, qui refuse un élément de plus que sa borne. */
+HValeur h_liste_bornee(size_t borne);
+
+#ifdef H_CARTE
+#include "humalis-carte.h"
+#endif
 
 #endif
 `;

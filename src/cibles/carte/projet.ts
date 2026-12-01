@@ -1,0 +1,306 @@
+/**
+ * La cible « carte » : le micrologiciel d'une carte (niveaux 1 et 4 de l'embarqué), écrit en C par la cible C.
+ *
+ * - `simulee` : programme.c, humalis.c, humalis.h, humalis-carte.h et carte-simulee.c, compilés pour cette machine ;
+ *   le micrologiciel tourne avec un temps virtuel et un scénario (essais sans matériel).
+ * - sinon : un projet ESP-IDF complet (CMakeLists.txt, sdkconfig.defaults, main/), que `idf.py build` compile.
+ *
+ * Chaque tâche a sa zone et sa pile, réservées dans programme.c (des tableaux statiques) : rien n'est réservé après le
+ * démarrage. Ce que la cible C ne sait pas encore traduire est refusé avant d'écrire, avec la ligne.
+ */
+import type { Application, MicrologicielRI } from '../../ri/types.js';
+import type { Diagnostic } from '../../analyse/erreurs.js';
+import { GenerateurC, avecCarte, chaineC } from '../c/projet.js';
+import { HUMALIS_C, HUMALIS_H, HUMALIS_CARTE_H } from '../c/execution.js';
+import { CARTE_SIMULEE_C } from './simulee.js';
+import { CARTE_ESP32_C } from './esp32.js';
+import { carteNommee, MEMOIRE, PRIORITES, type Carte } from '../../embarque/cartes.js';
+import { simplifier } from '../../analyse/elements.js';
+
+const ko = (octets: number) => `${String(Math.round((octets / 1024) * 10) / 10).replace('.', ',')} ko`;
+const duree = (us: number) => (us % 1_000_000 === 0 ? `${us / 1_000_000} s` : us % 1000 === 0 ? `${us / 1000} ms` : `${us} µs`);
+
+/** Un nom C sûr, tiré d'un nom Humalis (une tâche, une variable de la carte). */
+const nomC = (nom: string) => simplifier(nom).replace(/[^a-z0-9_]/g, '_') || 'x';
+
+interface Ecrit {
+  code: string;
+  refus: { ligne: number; message: string }[];
+  /** La mémoire réservée : chaque partie, zone et pile. */
+  memoire: { nom: string; zone: number; pile: number }[];
+}
+
+/** La place de la zone commune : les textes écrits, leur table, les files des canaux et des événements. */
+function zoneCommune(code: string, canaux: number, evenements: boolean): number {
+  const textes = [...code.matchAll(/h_texte\("((?:[^"\\]|\\.)*)"\)/g)].map((m) => Buffer.byteLength(m[1]!.replace(/\\[0-7]{3}/g, 'x').replace(/\\./g, 'x'), 'utf8'));
+  let places = 256;
+  while (places < textes.length * 2) places *= 2;
+  const puissance = (n: number) => 2 ** Math.ceil(Math.log2(Math.max(n, 16)));
+  return 4096 + 2 * places * 16 + textes.reduce((s, n) => s + puissance(n + 64), 0) + canaux * 2048 + (evenements ? 1024 : 0);
+}
+
+function ecrireProgramme(application: Application, source: string, carte: Carte): Ecrit {
+  const m = application.micrologiciel!;
+  const g = new GenerateurC(application, source);
+  const broches = new Map(m.broches.map((b, i) => [b.nom, i]));
+  const variables = new Map(m.variables.map((v) => [v.nom, { c: `hcv_${nomC(v.nom)}`, ...(v.sorte === 'liste' ? { liste: true } : {}) }]));
+  const memoire: Ecrit['memoire'] = [];
+
+  // Les variables de la carte : statiques ; les canaux et les listes sont préparés au démarrage.
+  const declarations: string[] = [];
+  const preparations: string[] = [];
+  for (const v of m.variables) {
+    const c = `hcv_${nomC(v.nom)}`;
+    if (v.sorte === 'canal') {
+      declarations.push(`static HCanalCarte hcc_${nomC(v.nom)};`, `static HValeur ${c};`);
+      preparations.push(`  ${c} = hc_canal_carte(&hcc_${nomC(v.nom)}, ${chaineC(v.nom)});`);
+    } else if (v.sorte === 'liste') {
+      declarations.push(`static HValeur hcl_${nomC(v.nom)}_elements[${v.borne}];`, `static HListe hcl_${nomC(v.nom)};`, `static HValeur ${c};`);
+      preparations.push(`  ${c} = hc_liste_carte(&hcl_${nomC(v.nom)}, hcl_${nomC(v.nom)}_elements, ${v.borne});`);
+    } else if (v.sorte === 'booleen') {
+      declarations.push(`static HValeur ${c} = { H_BOOLEEN, { .b = ${v.depart ? 'true' : 'false'} } };`);
+    } else {
+      const n = Number(v.depart ?? 0);
+      declarations.push(`static HValeur ${c} = { H_NOMBRE, { .n = ${Number.isInteger(n) ? `${n}.0` : String(n)} } };`);
+    }
+  }
+
+  const code = avecCarte({ variables, broches }, () =>
+    g.genererCarte(
+      declarations.join('\n') + '\n',
+      () => {
+        const corps: string[] = [];
+        corps.push(g.corpsCarte('hc_corps_demarrage', m.corps, m.ligne, `micrologiciel pour "${m.carte}"`));
+        for (const t of m.taches) {
+          corps.push(g.corpsCarte(`hc_tour_${nomC(t.nom)}`, t.corps, t.ligne, `tache ${t.nom}`));
+          if (t.depasse) corps.push(g.corpsCarte(`hc_depasse_${nomC(t.nom)}`, t.depasse, t.ligne, `tache ${t.nom} : si elle depasse`));
+        }
+        m.evenements.forEach((e, i) => corps.push(g.corpsCarte(`hc_evenement_${i + 1}`, e.corps, e.ligne, e.genre === 'interruption' ? `quand ${e.broche} ${e.front}` : `toutes les ${duree(e.periode)}`)));
+        return corps;
+      },
+      (ecrit) => description(m, carte, ecrit, preparations, memoire),
+    ),
+  );
+  return { code, refus: g.refus, memoire };
+}
+
+/** La fin de programme.c : les zones et les piles, les broches, les tâches, les événements, le micrologiciel. */
+function description(m: MicrologicielRI, carte: Carte, ecrit: string, preparations: string[], memoire: Ecrit['memoire']): string {
+  const l: string[] = ['/* ─── La carte ─────────────────────────────────────────────────────── */', ''];
+  const reserver = (nom: string, octets: number) => l.push(`static _Alignas(16) unsigned char ${nom}[${octets}];`);
+  // Le démarrage : les variables de la carte d'abord, puis le bloc « micrologiciel ».
+  l.push('static void hc_demarrage(void) {', ...preparations, '  hc_corps_demarrage();', '}', '');
+  reserver('hc_zone_demarrage', MEMOIRE.zoneDemarrage);
+  memoire.push({ nom: 'le démarrage', zone: MEMOIRE.zoneDemarrage, pile: MEMOIRE.pileDemarrage });
+  for (const t of m.taches) {
+    reserver(`hc_zone_${nomC(t.nom)}`, t.memoire);
+    reserver(`hc_pile_${nomC(t.nom)}`, MEMOIRE.pileTache);
+    memoire.push({ nom: `la tâche « ${t.nom} »`, zone: t.memoire, pile: MEMOIRE.pileTache });
+  }
+  if (m.evenements.length) {
+    reserver('hc_zone_evenements', MEMOIRE.zoneEvenements);
+    reserver('hc_pile_evenements', MEMOIRE.pileEvenements);
+    memoire.push({ nom: 'les interruptions et les minuteries', zone: MEMOIRE.zoneEvenements, pile: MEMOIRE.pileEvenements });
+  }
+  const commune = zoneCommune(ecrit, m.variables.filter((v) => v.sorte === 'canal').length, m.evenements.length > 0);
+  reserver('hc_zone_commune', commune);
+  memoire.push({ nom: 'la zone commune (textes écrits, canaux)', zone: commune, pile: 0 });
+  l.push('');
+
+  const mode = { sortie: 'HC_SORTIE', entree: 'HC_ENTREE', modulation: 'HC_MODULATION', analogique: 'HC_ANALOGIQUE' } as const;
+  if (m.broches.length) {
+    l.push('static const HBroche hc_broches[] = {');
+    for (const b of m.broches) {
+      const tirage = b.tirage === 'haut' ? 1 : b.tirage === 'bas' ? -1 : 0;
+      const adc = b.mode === 'analogique' ? carte.analogiques.get(b.numero) ?? -1 : -1;
+      l.push(`  { ${chaineC(b.nom)}, ${b.numero}, ${mode[b.mode]}, ${tirage}, ${b.frequence ?? 0}, ${b.bornes?.min ?? 0}, ${b.bornes?.max ?? 100}, ${adc}, ${b.ligne} },`);
+    }
+    l.push('};', '');
+  }
+  const priorite = { haute: PRIORITES.haute, normale: PRIORITES.normale, basse: PRIORITES.basse };
+  if (m.taches.length) {
+    l.push('static HTacheCarte hc_taches[] = {');
+    for (const t of m.taches) {
+      const n = nomC(t.nom);
+      l.push(`  { ${chaineC(t.nom)}, ${t.periode ?? 0}, ${t.echeance ?? 0}, ${priorite[t.priorite]}, ${t.coeur ?? -1}, hc_tour_${n}, ${t.depasse ? `hc_depasse_${n}` : 'NULL'}, hc_zone_${n}, sizeof hc_zone_${n}, hc_pile_${n}, sizeof hc_pile_${n}, ${t.ligne} },`);
+    }
+    l.push('};', '');
+  }
+  if (m.evenements.length) {
+    l.push('static const HEvenementCarte hc_evenements[] = {');
+    m.evenements.forEach((e, i) => {
+      if (e.genre === 'interruption') {
+        const front = { monte: 1, descend: -1, change: 0 }[e.front];
+        l.push(`  { 0, ${m.broches.findIndex((b) => b.nom === e.broche)}, ${front}, 0, hc_evenement_${i + 1}, ${chaineC(`l'interruption « quand ${e.broche} ${e.front} »`)}, ${e.ligne} },`);
+      } else {
+        l.push(`  { 1, -1, 0, ${e.periode}, hc_evenement_${i + 1}, ${chaineC(`la minuterie « toutes les ${duree(e.periode)} »`)}, ${e.ligne} },`);
+      }
+    });
+    l.push('};', '');
+  }
+  l.push(
+    'HMicrologiciel hc_micrologiciel = {',
+    `  ${chaineC(m.carte)},`,
+    `  ${m.broches.length ? 'hc_broches' : 'NULL'}, ${m.broches.length},`,
+    `  ${m.taches.length ? 'hc_taches' : 'NULL'}, ${m.taches.length},`,
+    `  ${m.evenements.length ? 'hc_evenements' : 'NULL'}, ${m.evenements.length},`,
+    `  ${m.chienDeGarde ?? 0},`,
+    '  hc_demarrage,',
+    '  hc_zone_demarrage, sizeof hc_zone_demarrage,',
+    `  ${m.evenements.length ? 'hc_zone_evenements, sizeof hc_zone_evenements, hc_pile_evenements, sizeof hc_pile_evenements' : 'NULL, 0, NULL, 0'},`,
+    '  hc_zone_commune, sizeof hc_zone_commune,',
+    `  ${m.ligne},`,
+    '};',
+    '',
+  );
+  return l.join('\n');
+}
+
+/** Ce que la cible carte ne sait pas faire de ce fichier : une erreur par endroit, avec sa ligne. */
+export function verifierPourCarte(application: Application, source = 'micrologiciel.humalis'): Diagnostic[] {
+  const m = application.micrologiciel;
+  if (!m) return [{ gravite: 'erreur', ligne: 1, message: 'ce fichier n\'a pas de bloc « micrologiciel pour "esp32-s3" : » : la cible carte produit le micrologiciel d\'une carte depuis ce bloc.' }];
+  const carte = carteNommee(m.carte);
+  if (!carte) return [{ gravite: 'erreur', ligne: m.ligne, message: `la carte « ${m.carte} » n'est pas encore connue.` }];
+  const vus = new Set<string>();
+  return ecrireProgramme(application, source, carte)
+    .refus.filter((r) => {
+      const cle = `${r.ligne}:${r.message}`;
+      if (vus.has(cle)) return false;
+      vus.add(cle);
+      return true;
+    })
+    .map((r) => ({ gravite: 'erreur' as const, ligne: r.ligne || m.ligne, message: `cible carte : ${r.message}` }));
+}
+
+/** Le rapport de mémoire : chaque partie, et le total, comparé à ce que la carte offre. */
+export function rapportMemoire(application: Application, source = 'micrologiciel.humalis'): string {
+  const m = application.micrologiciel!;
+  const carte = carteNommee(m.carte)!;
+  const { memoire } = ecrireProgramme(application, source, carte);
+  const total = memoire.reduce((s, x) => s + x.zone + x.pile, 0);
+  return [
+    `Mémoire réservée au démarrage (${carte.titre}) :`,
+    ...memoire.map((x) => `- ${x.nom} : ${ko(x.zone)} de zone${x.pile ? ` + ${ko(x.pile)} de pile` : ''}`),
+    `Total : ${ko(total)} sur ${ko(carte.memoire)}.`,
+  ].join('\n');
+}
+
+/** Les fichiers du micrologiciel : la carte simulée, ou un projet ESP-IDF. */
+export function genererMicrologiciel(application: Application, options: { nom: string; source: string; simulee: boolean }): Map<string, string> {
+  const m = application.micrologiciel!;
+  const carte = carteNommee(m.carte)!;
+  const { code } = ecrireProgramme(application, options.source, carte);
+  const rapport = rapportMemoire(application, options.source);
+  if (options.simulee) {
+    return new Map([
+      ['programme.c', code],
+      ['humalis.h', HUMALIS_H],
+      ['humalis-carte.h', HUMALIS_CARTE_H],
+      ['humalis.c', HUMALIS_C],
+      ['carte-simulee.c', CARTE_SIMULEE_C],
+      ['Makefile', makefileSimule(options.source)],
+      ['LISEZMOI.md', lisezmoiSimule(options.nom, options.source, carte, rapport)],
+    ]);
+  }
+  const nom = nomC(options.nom).replace(/_/g, '-') || 'micrologiciel';
+  return new Map([
+    ['CMakeLists.txt', `# Produit par Humalis depuis ${options.source} : le projet ESP-IDF du micrologiciel.\ncmake_minimum_required(VERSION 3.16)\ninclude($ENV{IDF_PATH}/tools/cmake/project.cmake)\nproject(${nom})\n`],
+    ['sdkconfig.defaults', sdkconfig(m, carte)],
+    ['main/CMakeLists.txt', `# Le micrologiciel : programme.c (produit), humalis.c (l'exécution), carte-esp32.c (la carte).\nidf_component_register(\n  SRCS "programme.c" "humalis.c" "carte-esp32.c"\n  INCLUDE_DIRS "."\n  PRIV_REQUIRES esp_driver_gpio esp_driver_ledc esp_adc esp_timer\n)\ntarget_compile_definitions(\${COMPONENT_LIB} PRIVATE H_CARTE=1 H_SANS_SYSTEME=1)\ntarget_compile_options(\${COMPONENT_LIB} PRIVATE -std=gnu11 -Wno-unused-function -Wno-format-truncation)\n`],
+    ['main/programme.c', code],
+    ['main/humalis.h', HUMALIS_H],
+    ['main/humalis-carte.h', HUMALIS_CARTE_H],
+    ['main/humalis.c', HUMALIS_C],
+    ['main/carte-esp32.c', CARTE_ESP32_C],
+    ['LISEZMOI.md', lisezmoiEsp(options.nom, options.source, carte, rapport)],
+  ]);
+}
+
+function sdkconfig(m: MicrologicielRI, carte: Carte): string {
+  return [
+    `# Produit par Humalis : les réglages du micrologiciel pour l'${carte.titre}.`,
+    `CONFIG_IDF_TARGET="${carte.cibleIdf}"`,
+    '# Les tâches se réveillent à la milliseconde près.',
+    'CONFIG_FREERTOS_HZ=1000',
+    '# Le démarrage tourne dans la tâche principale : sa pile.',
+    `CONFIG_ESP_MAIN_TASK_STACK_SIZE=${MEMOIRE.pileDemarrage}`,
+    '# Le chien de garde des tâches : réglé par le micrologiciel (chien de garde …).',
+    'CONFIG_ESP_TASK_WDT_EN=y',
+    `CONFIG_ESP_TASK_WDT_PANIC=${m.chienDeGarde ? 'y' : 'n'}`,
+    '# Les variables propres à chaque tâche (_Thread_local).',
+    'CONFIG_FREERTOS_THREAD_LOCAL_STORAGE_POINTERS=1',
+    '',
+  ].join('\n');
+}
+
+function makefileSimule(source: string): string {
+  return `# Produit par Humalis depuis ${source} : le micrologiciel sur la carte simulée.
+#   make                         compile
+#   ./micrologiciel scenario.txt lance, avec un scénario (les entrées et la fin)
+CC ?= cc
+CFLAGS ?= -O2 -std=c11 -Wall -pthread
+
+micrologiciel: programme.c humalis.c humalis.h humalis-carte.h carte-simulee.c
+\t$(CC) $(CFLAGS) -DH_CARTE -DH_CARTE_SIMULEE -o micrologiciel programme.c humalis.c carte-simulee.c -lm
+
+clean:
+\trm -f micrologiciel
+
+.PHONY: clean
+`;
+}
+
+const SCENARIO = `\`\`\`
+# Les entrées, à leur heure (les lignes peuvent être dans le désordre).
+0 ms : sonde a 1,65 volts
+120 ms : bouton descend
+130 ms : bouton monte
+fin a 3 secondes
+\`\`\``;
+
+function lisezmoiSimule(nom: string, source: string, carte: Carte, rapport: string): string {
+  return `# ${nom} — carte simulée
+
+Le micrologiciel produit par Humalis depuis \`${source}\`, compilé pour cette machine : il tourne avec un temps
+virtuel, comme sur l'${carte.titre}, sans matériel.
+
+\`\`\`sh
+make
+./micrologiciel scenario.txt
+\`\`\`
+
+Le scénario donne les entrées (une entrée monte ou descend ; une entrée analogique prend une tension) et la fin
+(10 secondes sans « fin a … ») :
+
+${SCENARIO}
+
+Chaque ligne du journal porte son temps : \`[120 ms] led : allumée\`. Seules les attentes font avancer le temps : le
+temps de calcul n'est pas mesuré (une échéance se dépasse par une attente).
+
+${rapport}
+`;
+}
+
+function lisezmoiEsp(nom: string, source: string, carte: Carte, rapport: string): string {
+  return `# ${nom}
+
+Le micrologiciel produit par Humalis depuis \`${source}\`, pour l'${carte.titre} : un projet ESP-IDF.
+
+\`\`\`sh
+. $IDF_PATH/export.sh
+idf.py set-target ${carte.cibleIdf}
+idf.py build
+idf.py -p /dev/cu.usbserial-0001 flash monitor
+\`\`\`
+
+- \`main/programme.c\` : le micrologiciel ; chaque tâche, chaque interruption et le démarrage sont une fonction C ;
+- \`main/humalis.c\`, \`main/humalis.h\` : l'exécution (les valeurs, les zones, les tâches) ;
+- \`main/carte-esp32.c\` : la carte (FreeRTOS, GPIO, LEDC, ADC, minuteries, chien de garde).
+
+Chaque tâche a sa zone et sa pile, réservées au démarrage : rien n'est réservé ensuite. Une interruption ne fait que
+déposer son numéro dans une file : la tâche des événements (priorité 20) joue son bloc.
+
+${rapport}
+`;
+}

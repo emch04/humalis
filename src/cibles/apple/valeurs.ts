@@ -394,6 +394,9 @@ export class Valeurs {
         this.refuser('« fichiers du dossier », « le fichier … existe » et « environnement », qui s\'écrivent dans un programme (--cible programme),');
         return { code: 'ValeurHumalis.rien', type: INCONNU, opt: false };
       // Les tâches et les canaux (niveau 5, bibliotheque.swift).
+      case 'lectureBroche':
+      case 'listeBornee':
+        throw new Error('les broches et les listes bornées s\'écrivent dans un micrologiciel (--cible carte)');
       case 'canalVide':
         return { code: 'CanalHumalis()', type: { genre: 'canal', de: INCONNU }, opt: false };
       case 'reception':

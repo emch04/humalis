@@ -9,7 +9,11 @@ import { C_JSON } from './execution-json.js';
 import { C_SYSTEME } from './execution-systeme.js';
 import { C_MATRICES } from './execution-matrices.js';
 import { C_TACHES } from './execution-taches.js';
+import { C_CARTE } from './execution-carte.js';
 
 export { HUMALIS_H } from './execution-h.js';
 
-export const HUMALIS_C = C_BASE + C_TEXTES + C_LISTES + C_CALCULS + C_JSON + C_MATRICES + C_SYSTEME + C_TACHES;
+export { HUMALIS_CARTE_H } from './execution-carte.js';
+
+/** Sur une carte (H_CARTE), les tâches et les canaux sont ceux de la carte (execution-carte.ts). */
+export const HUMALIS_C = C_BASE + C_TEXTES + C_LISTES + C_CALCULS + C_JSON + C_MATRICES + C_SYSTEME + '\n#ifndef H_CARTE\n' + C_TACHES + '\n#endif\n' + C_CARTE;

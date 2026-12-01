@@ -120,7 +120,8 @@ import {
   estMatrice,
   estMatriceConnue,
 } from './types.js';
-import { type Dimension, uniteDeMesure, uniteComposee, multiplierDimensions, diviserDimensions, memesDimensions, sansDimension, decrireDimension, symboleDe, motDeLUnite } from './unites.js';
+import { analyserMicrologiciel, typeValeurBroche, verifierActionBroche, type InfoCarte } from './embarque.js';
+import { type Dimension, DIMENSION_ANGLE, SANS_UNITE, mesureEcrite, uniteComposee, multiplierDimensions, diviserDimensions, memesDimensions, sansDimension, decrireDimension, symboleDe, motDeLUnite } from './unites.js';
 
 /** Un nombre de cette dimension ; un nombre sans unité quand la dimension s'annule (« distance / distance »). */
 function nombreEn(dimension: Dimension | undefined): TypeValeur {
@@ -173,6 +174,8 @@ const languesActives = new Map<string, string>();
 export interface ResultatAnalyse {
   /** Erreurs et avertissements, triés par ligne. */
   diagnostics: Diagnostic[];
+  /** Un micrologiciel : la carte, et la mémoire réservée par chaque partie (src/analyse/embarque.ts). */
+  carte?: InfoCarte;
   /** Les éléments de chaque page, avec leurs identifiants. */
   elements: Map<Page, ElementsPage>;
   /** Pour un événement, montrer, cacher ou changer texte : les éléments visés. */
@@ -510,7 +513,7 @@ export function analyserSens(programme: Programme, classesCss?: Set<string>): Re
     resultat,
     classes,
   );
-  const partages = globale.declarerPartages(programme.partages);
+  const partages = globale.declarerPartages(programme.partages, Boolean(programme.micrologiciel));
 
   // Les comptes : ceux du service qui les garde (le seul serveur, ou celui sans « comptes du serveur »).
   const comptesDuProjet = serviceDesComptes(programme.serveurs) ?? programme.serveurs[0];
@@ -576,6 +579,17 @@ export function analyserSens(programme: Programme, classesCss?: Set<string>): Re
     const page: Page = { type: 'Page', nom: 'programme', parametres: [], corps: [], ligne: programme.programme.ligne };
     new AnalysePage(page, nomsPages, resultat, classes, [], composants, [], liens, fonctions).analyserProgramme(programme.programme.corps, programme.programme.ligne);
   }
+  // « micrologiciel pour "…" : », ses tâches et ses interruptions : chaque corps comme un programme (src/analyse/embarque.ts).
+  if (programme.micrologiciel) {
+    const carte = analyserMicrologiciel(programme, {
+      erreur: (message, ligne) => resultat.diagnostics.push({ gravite: 'erreur', message, ligne }),
+      corps: (corps, ligne, variables) => {
+        const page: Page = { type: 'Page', nom: 'micrologiciel', parametres: [], corps: [], ligne };
+        new AnalysePage(page, nomsPages, resultat, classes, [], composants, [], liens, fonctions).analyserCorpsCarte(corps, ligne, variables);
+      },
+    });
+    if (carte) resultat.carte = carte;
+  }
 
 
   // Un composant écrit en Humalis s'analyse comme une page dont les
@@ -625,7 +639,7 @@ export function analyserSens(programme: Programme, classesCss?: Set<string>): Re
   }
 
   // Un fichier vide, ou qui ne déclare ni page, ni serveur, ni composant, ni programme : rien ne serait produit.
-  if (programme.pages.length === 0 && programme.serveurs.length === 0 && programme.composants.length === 0 && (programme.sources ?? []).length === 0 && !programme.programme) {
+  if (programme.pages.length === 0 && programme.serveurs.length === 0 && programme.composants.length === 0 && (programme.sources ?? []).length === 0 && !programme.programme && !programme.micrologiciel) {
     resultat.diagnostics.push({ gravite: 'avertissement', ligne: 1, message: 'ce programme n’a aucune page : rien ne s’afficherait. Commencez par : page "accueil" :, puis, en dessous et décalé, titre "Bonjour".' });
   }
   // Plusieurs blocs « serveur » : autant de services, qui se connaissent les uns les autres.
@@ -859,6 +873,19 @@ class AnalysePage {
   }
 
   /** « programme : » : « arguments » (les textes écrits après le nom du programme) est déclaré, ses actions se suivent. */
+  /** Un corps d'un micrologiciel (démarrage, tâche, interruption) : les variables de la carte sont visibles, et leurs types appris reviennent. */
+  analyserCorpsCarte(corps: Instruction[], ligne: number, variables: Map<string, { type: TypeValeur; ligne: number }>): void {
+    this.portees.ouvrir();
+    for (const [nom, v] of variables) this.declarer(nom, v.ligne, v.type);
+    this.portees.ouvrir();
+    this.dansProgramme = true;
+    this.bloc(corps, 'evenement', { genre: 'page' });
+    this.dansProgramme = false;
+    this.portees.fermer();
+    for (const [nom, v] of variables) v.type = this.portees.chercher(nom)?.type ?? v.type;
+    this.portees.fermer();
+  }
+
   analyserProgramme(corps: Instruction[], ligne: number): void {
     this.portees.ouvrir();
     this.declarer('arguments', ligne, { genre: 'liste', de: TEXTE });
@@ -1025,11 +1052,12 @@ class AnalysePage {
   }
 
   /** Analyse les variables du haut du fichier et renvoie leurs symboles. */
-  declarerPartages(declarations: DeclarationVariable[]): Symbole[] {
+  declarerPartages(declarations: DeclarationVariable[], micrologiciel = false): Symbole[] {
     this.portees.ouvrir();
     const symboles: Symbole[] = [];
     for (const declaration of declarations) {
-      if (!declaration.options?.partagee) {
+      // Dans un micrologiciel, une variable du haut du fichier est une variable de la carte (src/analyse/embarque.ts).
+      if (!declaration.options?.partagee && !micrologiciel) {
         this.erreur(
           `en haut du fichier, une variable est partagée entre les pages : ajoutez « avec partagee » (variable ${declaration.nom} = … avec partagee).`,
           declaration.ligne,
@@ -1452,6 +1480,11 @@ class AnalysePage {
       // Le réseau d'un programme : « ecouter en tcp … », « se connecter en tcp … », « envoyer … a connexion »… (parser/reseau.ts).
       case 'ActionReseau':
         this.reseau(instruction, contexte, place);
+        return;
+      // L'embarqué : « allumer led », « regler ventilateur a 60 % ».
+      case 'ActionBroche':
+        if (contexte === 'vue') return this.horsEvenement(instruction.operation, instruction.ligne);
+        verifierActionBroche(instruction, instruction.valeur ? this.typeDe(instruction.valeur) : undefined, (m, l) => this.erreur(m, l));
         return;
 
       // « refuser "…" » : une erreur, que « essayer … si erreur » rattrape ; sans « essayer », elle arrête l'action en cours.
@@ -2863,9 +2896,14 @@ class AnalysePage {
         }
         return NOMBRE;
       case 'Mesure':
-        return nombreEn(uniteDeMesure(expression.unite)!.dimension);
+        return nombreEn(mesureEcrite(expression.unite).dimension);
       case 'CanalVide':
         return { genre: 'canal', de: INCONNU };
+      // L'embarqué : « bouton est appuye » (un booléen), « tension de sonde » (des volts), « liste de nombres de 60 au plus ».
+      case 'ValeurBroche':
+        return typeValeurBroche(expression, (m, l) => this.erreur(m, l));
+      case 'ListeBornee':
+        return { genre: 'liste', de: expression.de === 'booleen' ? BOOLEEN : expression.de === 'entier' ? { genre: 'nombre', entier: true } : NOMBRE };
       case 'Booleen':
         return BOOLEEN;
       case 'Liste': {
@@ -3790,7 +3828,7 @@ class AnalysePage {
   /** « sinus de 30 degres » : un angle (en degrés ou en radians), ou un nombre sans unité, lu en radians. */
   private angleAttendu(mot: string, argument: Expression | undefined, type: TypeValeur | undefined, ligne: number): void {
     const dimension = type ? dimensionDe(type) : undefined;
-    if (argument && dimension && !memesDimensions(dimension, [0, 0, 0, 0, 1])) this.erreur(`${mot} attend un angle (30 degres, 0,5 radian) ; ${decrire(argument)} est ${decrireDimension(dimension)}.`, ligne);
+    if (argument && dimension && !memesDimensions(dimension, DIMENSION_ANGLE)) this.erreur(`${mot} attend un angle (30 degres, 0,5 radian) ; ${decrire(argument)} est ${decrireDimension(dimension)}.`, ligne);
   }
 
   /** « … dont … », « trier … par … », « premier de … », « les n premiers de … » (tâche 2). */
@@ -3921,7 +3959,7 @@ class AnalysePage {
     const ud = dimensionDe(droite);
     if (!ug && !ud) return NOMBRE;
     if (calcul.operateur === '*') return nombreEn(ug && ud ? multiplierDimensions(ug, ud) : (ug ?? ud));
-    if (calcul.operateur === '/') return nombreEn(ug && ud ? diviserDimensions(ug, ud) : ug ?? diviserDimensions([0, 0, 0, 0, 0], ud!));
+    if (calcul.operateur === '/') return nombreEn(ug && ud ? diviserDimensions(ug, ud) : ug ?? diviserDimensions(SANS_UNITE, ud!));
     if (ug && ud && !memesDimensions(ug, ud)) {
       this.erreur(`« ${calcul.operateur} » ${calcul.operateur === '+' ? 'additionne' : 'soustrait'} des mesures de même sorte ; ${decrire(calcul.gauche)} est ${decrireDimension(ug)}, ${decrire(calcul.droite)} est ${decrireDimension(ud)}.`, calcul.ligne);
       return NOMBRE;
@@ -4017,6 +4055,11 @@ class AnalysePage {
       if ('majuscule' in habillage && habillage.majuscule) this.resultat.majuscules.add(partie);
       // « {taille(arbre)} » : l'appel d'une fonction est un calcul aussi, même sans espace.
       // « {pi} » : la constante du langage, quand aucune variable ne porte ce nom.
+      // « {350 lux} », « {3 metres} » : un nombre écrit suivi d'une unité est une mesure (pas un pluriel : « {n article} »).
+      if ('pluriel' in habillage && habillage.pluriel && /^[0-9]/.test(habillage.chemin)) {
+        this.calculDuTexte(partie, { chemin: partie.valeur }, chaine.ligne);
+        continue;
+      }
       if (/[\s*+/()-]/.test(habillage.chemin) || (habillage.chemin === 'pi' && !this.portees.chercher('pi'))) {
         this.calculDuTexte(partie, habillage, chaine.ligne);
         continue;

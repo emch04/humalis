@@ -1,5 +1,6 @@
 import { ligneLocale } from '../fichiers.js';
-import { uniteDeMesure } from '../analyse/unites.js';
+import { mesureEcrite } from '../analyse/unites.js';
+import { construireMicrologiciel } from './embarque.js';
 import { simplifier } from '../analyse/elements.js';
 import { camel } from '../cibles/web/noms.js';
 import type { Test as TestAst,
@@ -252,6 +253,10 @@ export function construireRepresentation(
       corps: new Construction({ type: 'Page', nom: 'programme', parametres: [], corps: [], ligne: programme.programme.ligne }, analyse).actionsDe(programme.programme.corps),
       ligne: programme.programme.ligne,
     };
+  }
+  // « micrologiciel pour "…" : » : construit comme le programme (ses textes vont au port série, sans espace insécable).
+  if (programme.micrologiciel && analyse.carte) {
+    application.micrologiciel = construireMicrologiciel(programme, analyse, (corps, ligne) => new Construction({ type: 'Page', nom: 'micrologiciel', parametres: [], corps: [], ligne }, analyse).actionsDe(corps));
   }
   // Les requêtes de capture des pages qui portent un secret ou une adresse du .env : le service des comptes les refait.
   const relais = requetesCapture(application.formes).requetes.filter(estRelayee);
@@ -905,6 +910,9 @@ class Construction {
         case 'EnMemeTemps':
           actions.push({ type: 'enMemeTemps', corps: this.actionsDe(instruction.corps) });
           break;
+        case 'ActionBroche':
+          actions.push({ type: 'broche', operation: instruction.operation, broche: instruction.broche, ...(instruction.valeur ? { valeur: this.valeur(instruction.valeur) } : {}) });
+          break;
         case 'ActionReseau': {
           if (this.analyse.fermeturesDeCanal.has(instruction)) {
             actions.push({ type: 'canal', operation: 'fermer', canal: { type: 'variable', nom: instruction.nom! } });
@@ -1496,8 +1504,12 @@ function traduireValeur(expression: Expression, analyse: ResultatAnalyse): Valeu
     // « 3 kilometres » : rangé dans l'unité de base (3000 mètres) ; 15 chiffres sûrs (« 3 centimetres » vaut 0,03).
     case 'CanalVide':
       return { type: 'canalVide' };
+    case 'ValeurBroche':
+      return { type: 'lectureBroche', lecture: expression.lecture, broche: expression.broche };
+    case 'ListeBornee':
+      return { type: 'listeBornee', de: expression.de, borne: expression.borne };
     case 'Mesure': {
-      const valeurEnBase = expression.valeur * uniteDeMesure(expression.unite)!.facteur;
+      const valeurEnBase = expression.valeur * mesureEcrite(expression.unite).facteur;
       return { type: 'nombre', valeur: Number(valeurEnBase.toPrecision(15)) };
     }
     case 'Booleen':

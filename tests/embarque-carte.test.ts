@@ -1,0 +1,212 @@
+import { describe, it, expect } from 'vitest';
+import { spawnSync } from 'node:child_process';
+import { mkdirSync, mkdtempSync, writeFileSync, existsSync, readFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { compiler } from '../src/compilateur.js';
+import { genererMicrologiciel, verifierPourCarte } from '../src/cibles/carte/projet.js';
+import { programme } from './analyse/aide.js';
+import { dossierDEssai } from './aide-installation.js';
+import { avecReperes, appliquerLignesHumalis } from '../src/cibles/lignes-humalis.js';
+
+// Le micrologiciel exécuté : la carte simulée (le même C, compilé pour cette machine, avec un temps virtuel et un
+// scénario), puis le projet ESP-IDF (compilé seulement si ESP-IDF est là : HUMALIS_ESP_IDF ou IDF_PATH).
+
+const compilateurC = process.env.CC || 'cc';
+const ccPresent = spawnSync(compilateurC, ['--version'], { encoding: 'utf8' }).status === 0;
+const racine = dossierDEssai('embarque-carte');
+mkdirSync(racine, { recursive: true });
+const asan = ccPresent && (() => {
+  writeFileSync(join(racine, 'asan.c'), 'int main(void) { return 0; }\n');
+  return spawnSync(compilateurC, ['-fsanitize=address,undefined', '-o', join(racine, 'asan'), join(racine, 'asan.c')], { encoding: 'utf8' }).status === 0;
+})();
+
+/** Compile le micrologiciel pour la carte simulée, le lance avec ce scénario, et rend sa sortie et son code. */
+function simuler(source: string, scenario: string): { sortie: string; erreur: string; code: number | null } {
+  const r = compiler(source);
+  expect(r.diagnostics.filter((d) => d.gravite === 'erreur').map((d) => `${d.ligne} : ${d.message}`)).toEqual([]);
+  expect(verifierPourCarte(r.application!, 'm.humalis')).toEqual([]);
+  const dossier = mkdtempSync(join(racine, 'sim-'));
+  // Comme la commande : les repères de lignes, puis les lignes Humalis dans le C (les erreurs disent leur ligne).
+  const produits = avecReperes(() => genererMicrologiciel(r.application!, { nom: 'm', source: 'm.humalis', simulee: true }));
+  const fichiers = appliquerLignesHumalis(produits, { fichiers: ['m.humalis'], versLesSources: '..', dossierAbsolu: dossier, lire: () => source });
+  for (const [chemin, contenu] of fichiers) {
+    mkdirSync(join(dossier, chemin, '..'), { recursive: true });
+    writeFileSync(join(dossier, chemin), contenu);
+  }
+  const options = asan ? ['-O1', '-g', '-fsanitize=address,undefined', '-fno-omit-frame-pointer'] : ['-O1'];
+  const cc = spawnSync(compilateurC, [...options, '-std=c11', '-pthread', '-Wall', '-Wextra', '-DH_CARTE', '-DH_CARTE_SIMULEE', '-o', 'micrologiciel', 'programme.c', 'humalis.c', 'carte-simulee.c', '-lm'], { cwd: dossier, encoding: 'utf8' });
+  expect(cc.stderr).not.toMatch(/warning|error/);
+  expect(cc.status).toBe(0);
+  writeFileSync(join(dossier, 'scenario.txt'), scenario);
+  const fini = spawnSync(join(dossier, 'micrologiciel'), ['scenario.txt'], { cwd: dossier, encoding: 'utf8', timeout: 30_000, env: { ...process.env, ASAN_OPTIONS: 'detect_leaks=0' } });
+  return { sortie: fini.stdout, erreur: fini.stderr, code: fini.status };
+}
+
+const BRANCHEMENTS = [
+  'branchements :',
+  '>led sur la broche 2 en sortie',
+  '>bouton sur la broche 0 en entree, tiree vers le haut',
+  '>ventilateur sur la broche 5 en modulation a 25 kilohertz, entre 0 et 80 %',
+  '>sonde sur la broche 4 en analogique',
+  '',
+];
+
+describe.skipIf(!ccPresent)('la carte simulée', () => {
+  it('tâches périodiques, interruption, canal, minuterie, modulation, entrée analogique', () => {
+    const r = simuler(
+      programme(
+        ...BRANCHEMENTS,
+        'variable appuis = canal',
+        'variable compte = 0',
+        '',
+        'tache mesure toutes les 100 millisecondes, priorite haute :',
+        '>variable v = tension de sonde',
+        '>si v est plus grand que 2 volts :',
+        '>>regler ventilateur a 80 %',
+        '>sinon :',
+        '>>regler ventilateur a 20 %',
+        '',
+        'tache boutons :',
+        '>pour chaque n dans appuis :',
+        '>>changer compte par compte + n',
+        '>>afficher "appuis : {compte}"',
+        '',
+        'quand bouton descend :',
+        '>envoyer 1 dans appuis',
+        '',
+        'toutes les 250 millisecondes :',
+        '>basculer led',
+        '',
+        'micrologiciel pour "esp32-s3" :',
+        '>allumer led',
+        '>afficher "démarrage"',
+      ),
+      ['# le scénario de l’essai', '0 ms : sonde a 1 volt', '150 ms : sonde a 2,5 volts', '120 ms : bouton descend', '130 ms : bouton monte', 'fin a 500 ms', ''].join('\n'),
+    );
+    expect(r.erreur).toBe('');
+    expect(r.sortie).toBe(
+      ['[0 ms] led : allumée', '[0 ms] démarrage', '[0 ms] ventilateur : 20 %', '[120 ms] appuis : 1', '[200 ms] ventilateur : 80 %', '[250 ms] led : éteinte', '[500 ms] fin de la simulation', ''].join('\n'),
+    );
+    expect(r.code).toBe(0);
+  });
+
+  it('échéance dépassée, liste bornée pleine (l’erreur d’un tour est dite, la tâche continue), « essayer » dans un tour', () => {
+    const r = simuler(
+      programme(
+        'branchements :',
+        '>led sur la broche 2 en sortie',
+        '',
+        'variable historique = liste de nombres de 3 au plus',
+        '',
+        'tache lente toutes les 100 millisecondes, au plus 20 millisecondes :',
+        '>attendre 30 millisecondes',
+        '>si elle depasse :',
+        '>>afficher "en retard"',
+        '',
+        'tache remplir toutes les 100 millisecondes :',
+        '>ajouter 1 a historique',
+        '>afficher "{nombre de historique} : {somme de historique}"',
+        '',
+        'tache prudente toutes les 250 millisecondes :',
+        '>variable locale = liste de nombres de 1 au plus',
+        '>essayer :',
+        '>>ajouter 1 a locale',
+        '>>ajouter 2 a locale',
+        '>si erreur :',
+        '>>afficher raison',
+        '',
+        'micrologiciel pour "esp32-s3" :',
+        '>afficher "go"',
+      ),
+      'fin a 320 ms\n',
+    );
+    expect(r.erreur).toBe('');
+    expect(r.sortie).toBe(
+      [
+        '[0 ms] go',
+        '[0 ms] 1 : 1',
+        '[0 ms] la liste est pleine : 1 élément au plus.',
+        '[30 ms] en retard',
+        '[100 ms] 2 : 2',
+        '[130 ms] en retard',
+        '[200 ms] 3 : 3',
+        '[230 ms] en retard',
+        '[250 ms] la liste est pleine : 1 élément au plus.',
+        '[300 ms] Erreur dans la tâche « remplir », ligne 12 : la liste est pleine : 3 éléments au plus.',
+        '[320 ms] fin de la simulation',
+        '',
+      ].join('\n'),
+    );
+  });
+
+  it('le chien de garde fait redémarrer la carte quand un tour ne finit pas', () => {
+    const r = simuler(
+      programme('branchements :', '>led sur la broche 2 en sortie', '', 'chien de garde 1 seconde', '', 'tache bloquee toutes les 5 secondes :', '>attendre 3 secondes', '', 'micrologiciel pour "esp32-s3" :', '>allumer led'),
+      'fin a 10 secondes\n',
+    );
+    expect(r.sortie).toBe(['[0 ms] led : allumée', '[1000 ms] chien de garde : la tâche « bloquee » n\'a pas fini son tour depuis 1 s ; la carte redémarre.', ''].join('\n'));
+    expect(r.code).toBe(3);
+  });
+
+  it('une zone pleine est une erreur qui dit la tâche et sa mémoire ; la zone est vidée à chaque tour', () => {
+    const r = simuler(
+      programme(
+        'branchements :',
+        '>led sur la broche 2 en sortie',
+        '',
+        'tache gourmande toutes les 100 millisecondes, memoire 2 kilooctets :',
+        '>variable t = ""',
+        '>essayer :',
+        '>>repeter 200 fois :',
+        '>>>changer t par "{t}0123456789"',
+        '>si erreur :',
+        '>>afficher raison',
+        '',
+        'micrologiciel pour "esp32-s3" :',
+        '>allumer led',
+      ),
+      'fin a 250 ms\n',
+    );
+    expect(r.erreur).toBe('');
+    expect(r.sortie).toBe(
+      [
+        '[0 ms] led : allumée',
+        '[0 ms] la tâche « gourmande » n\'a plus de mémoire (2 ko) : donnez-lui plus de mémoire (memoire 16 kilooctets).',
+        '[100 ms] la tâche « gourmande » n\'a plus de mémoire (2 ko) : donnez-lui plus de mémoire (memoire 16 kilooctets).',
+        '[200 ms] la tâche « gourmande » n\'a plus de mémoire (2 ko) : donnez-lui plus de mémoire (memoire 16 kilooctets).',
+        '[250 ms] fin de la simulation',
+        '',
+      ].join('\n'),
+    );
+  });
+});
+
+describe('le projet ESP-IDF', () => {
+  const SOURCE = programme(...BRANCHEMENTS, 'chien de garde 2 secondes', '', 'variable appuis = canal', '', 'tache mesure toutes les 100 millisecondes, priorite haute, au plus 5 millisecondes, sur le coeur 1 :', '>regler ventilateur a 50 %', '', 'quand bouton descend :', '>envoyer 1 dans appuis', '', 'toutes les 500 millisecondes :', '>basculer led', '', 'micrologiciel pour "esp32-s3" :', '>afficher "démarrage"');
+
+  it('écrit un projet ESP-IDF complet', () => {
+    const r = compiler(SOURCE);
+    expect(verifierPourCarte(r.application!, 'm.humalis')).toEqual([]);
+    const fichiers = genererMicrologiciel(r.application!, { nom: 'station', source: 'm.humalis', simulee: false });
+    expect([...fichiers.keys()].sort()).toEqual(['CMakeLists.txt', 'LISEZMOI.md', 'main/CMakeLists.txt', 'main/carte-esp32.c', 'main/humalis-carte.h', 'main/humalis.c', 'main/humalis.h', 'main/programme.c', 'sdkconfig.defaults']);
+    expect(fichiers.get('CMakeLists.txt')).toContain('project(station)');
+    expect(fichiers.get('sdkconfig.defaults')).toContain('CONFIG_FREERTOS_HZ=1000');
+    expect(fichiers.get('main/programme.c')).toContain('"mesure"');
+    expect(fichiers.get('LISEZMOI.md')).toContain('idf.py set-target esp32s3');
+  });
+
+  const idf = process.env.HUMALIS_ESP_IDF || process.env.IDF_PATH;
+  it.skipIf(!idf || !existsSync(join(idf, 'tools', 'idf.py')))('se compile avec ESP-IDF pour l’ESP32-S3', () => {
+    const r = compiler(SOURCE);
+    const dossier = mkdtempSync(join(racine, 'idf-'));
+    for (const [chemin, contenu] of genererMicrologiciel(r.application!, { nom: 'station', source: 'm.humalis', simulee: false })) {
+      mkdirSync(join(dossier, chemin, '..'), { recursive: true });
+      writeFileSync(join(dossier, chemin), contenu);
+    }
+    const script = `. "${idf}/export.sh" >/dev/null 2>&1 && idf.py set-target esp32s3 >/dev/null && idf.py build`;
+    const fini = spawnSync('bash', ['-c', script], { cwd: dossier, encoding: 'utf8', timeout: 900_000, env: { ...process.env, IDF_TOOLS_PATH: process.env.IDF_TOOLS_PATH || '/Volumes/MacSSD/outils/espressif' } });
+    expect(fini.status, fini.stdout.slice(-4000) + fini.stderr.slice(-4000)).toBe(0);
+    expect(existsSync(join(dossier, 'build', 'station.bin'))).toBe(true);
+    expect(readFileSync(join(dossier, 'build', 'station.map'), 'utf8')).toContain('hc_lancer');
+  }, 900_000);
+});

@@ -165,6 +165,9 @@ export function expressionJs(valeur: Valeur, contexte: ContexteJs): string {
     case 'fonctionNommee':
       return nomJs(valeur.nom);
     // « canal » : une file de valeurs, que les tâches attendent (web/taches.ts).
+    case 'lectureBroche':
+    case 'listeBornee':
+      throw new Error('les broches et les listes bornées s\'écrivent dans un micrologiciel (--cible carte)');
     case 'canalVide':
       return 'new CanalHumalis()';
     // « recevoir v depuis m » : la prochaine valeur, attendue.
@@ -449,6 +452,9 @@ export function evaluer(valeur: Valeur, env: Environnement): unknown {
     // Une fonction passée comme valeur : calculée comme le ferait le navigateur, avec les valeurs qu'elle reçoit.
     case 'fonctionNommee':
       return (...valeurs: unknown[]) => appeler(valeur.nom, valeurs);
+    case 'lectureBroche':
+    case 'listeBornee':
+      throw new Error('les broches et les listes bornées s\'écrivent dans un micrologiciel (--cible carte)');
     case 'canalVide':
     case 'reception':
     case 'tacheLancee':

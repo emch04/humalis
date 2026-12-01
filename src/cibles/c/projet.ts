@@ -91,11 +91,13 @@ function contratNatifC(bornes: { min: number; max: number }, ou: string): (valeu
 }
 
 /** Les outils qui ne lèvent jamais d'erreur (ou qui reçoivent la ligne) : une instruction qui n'appelle qu'eux ne pose pas h_ligne. */
-const SANS_ERREUR = new Set(['h_nombre', 'h_booleen', 'h_entier', 'h_texte', 'h_verite', 'h_est_rien', 'h_est_vrai', 'h_est_faux', 'h_est_vide', 'h_egal', 'h_inferieur', 'h_superieur', 'h_inferieur_ou_egal', 'h_superieur_ou_egal', 'h_en_double', 'h_changer', 'h_vider', 'h_fermer', 'h_fermer_rien', 'h_compteur', 'h_dictionnaire_vide', 'h_canal', 'h_liste', 'h_fiche', 'h_fiche_cles', 'h_essai_sortir', 'h_non_nombre', 'h_infini', 'h_pi', 'h_en_texte', 'h_texte_calcul', 'h_assembler']);
+const SANS_ERREUR = new Set(['h_nombre', 'h_booleen', 'h_entier', 'h_texte', 'h_verite', 'h_est_rien', 'h_est_vrai', 'h_est_faux', 'h_est_vide', 'h_egal', 'h_inferieur', 'h_superieur', 'h_inferieur_ou_egal', 'h_superieur_ou_egal', 'h_en_double', 'h_changer', 'h_vider', 'h_fermer', 'h_fermer_rien', 'h_compteur', 'h_dictionnaire_vide', 'h_canal', 'h_liste', 'h_fiche', 'h_fiche_cles', 'h_essai_sortir', 'h_non_nombre', 'h_infini', 'h_pi', 'h_en_texte', 'h_texte_calcul', 'h_assembler',
+  // L'embarqué (hc_…) : les broches et la lecture d'une variable de la carte ne lèvent rien.
+  'hc_allumer', 'hc_eteindre', 'hc_basculer', 'hc_lire', 'hc_niveau', 'hc_tension']);
 
 /** Vrai si ce code C appelle un outil qui peut lever une erreur sans recevoir la ligne : h_ligne doit être posée avant. */
 function peutLever(code: string): boolean {
-  for (const m of code.matchAll(/\b(h_[a-z0-9_]+)\(/g)) {
+  for (const m of code.matchAll(/\b(hc?_[a-z0-9_]+)\(/g)) {
     const nom = m[1]!;
     if (SANS_ERREUR.has(nom) || nom.endsWith('_n')) continue;
     return true;
@@ -121,7 +123,24 @@ type Sorte = 'n' | 'b';
  */
 interface Lien {
   c: string;
-  genre: 'case' | Sorte | 'recu';
+  /** « carte » : une variable de la carte (micrologiciel), statique, lue et changée sous une section critique. */
+  genre: 'case' | Sorte | 'recu' | 'carte';
+  /** Une variable de la carte qui est une liste bornée. */
+  liste?: boolean;
+}
+
+/** Pendant l'écriture d'un micrologiciel (cible « carte ») : ses variables (nom Humalis → lien) et ses broches (nom → place). */
+let carteEnCours: { variables: Map<string, Lien>; broches: Map<string, number> } | undefined;
+
+/** Écrit un micrologiciel : les variables de la carte sont visibles dans chaque fonction C, et les broches connues. */
+export function avecCarte<T>(carte: { variables: Map<string, { c: string; liste?: boolean }>; broches: Map<string, number> }, f: () => T): T {
+  const avant = carteEnCours;
+  carteEnCours = { variables: new Map([...carte.variables].map(([n, v]) => [n, { c: v.c, genre: 'carte' as const, ...(v.liste ? { liste: true } : {}) }])), broches: carte.broches };
+  try {
+    return f();
+  } finally {
+    carteEnCours = avant;
+  }
 }
 
 /** Les noms d'une fonction C en cours d'écriture : ses variables, ses essais, ses boucles. */
@@ -151,7 +170,7 @@ class Portee {
       const l = this.niveaux[i]!.get(nom);
       if (l !== undefined) return l;
     }
-    return undefined;
+    return carteEnCours?.variables.get(nom);
   }
 
   /** La case d'une variable (pour la changer) ; undefined pour une variable typée ou reçue. */
@@ -312,7 +331,7 @@ function nomme(code: string, nom: string): boolean {
 }
 
 /** Le générateur : une fonction C par fonction Humalis, plus celles qu'il tire des fonctions sans nom et des « dont ». */
-class GenerateurC {
+export class GenerateurC {
   readonly refus: Refus[] = [];
   /** Les fonctions tirées des expressions (fonctions sans nom, « dont ») et les enveloppes des fonctions passées en valeur. */
   private readonly tirees: string[] = [];
@@ -395,9 +414,19 @@ class GenerateurC {
     return typeDe(v, { types: p.types, champs: new Map() } as Parameters<typeof typeDe>[1]);
   }
 
+  /** « tension de sonde » (un double) ou « bouton est appuye » (un bool) ; `natif` faux : en valeur générique. */
+  private lectureBroche(v: Extract<Valeur, { type: 'lectureBroche' }>, natif: boolean): string {
+    const i = carteEnCours?.broches.get(v.broche);
+    if (i === undefined) return this.refuser(`la broche « ${v.broche} » n'existe que dans un micrologiciel (--cible carte).`);
+    const code = v.lecture === 'tension' ? `hc_tension(${i})` : `hc_niveau(${i}, ${{ appuye: 0, haut: 1, bas: 2 }[v.lecture]})`;
+    if (natif) return code;
+    return v.lecture === 'tension' ? `h_nombre(${code})` : `h_booleen(${code})`;
+  }
+
   /** La valeur générique (HValeur) d'une variable, selon son lien. */
   private lire(l: Lien): string {
     if (l.genre === 'case') return `*${l.c}`;
+    if (l.genre === 'carte') return l.liste ? `hc_lire_liste(&${l.c})` : `hc_lire(&${l.c})`;
     if (l.genre === 'recu') return l.c;
     return l.genre === 'n' ? `h_nombre(${l.c})` : `h_booleen(${l.c})`;
   }
@@ -424,6 +453,8 @@ class GenerateurC {
       case 'booleen':
       case 'test':
         return 'b';
+      case 'lectureBroche':
+        return v.lecture === 'tension' ? 'n' : 'b';
       case 'variable': {
         if (p.renommes.has(v.nom) || p.facultatives.has(v.nom)) return undefined;
         const l = p.lien(v.nom);
@@ -474,6 +505,8 @@ class GenerateurC {
         return String(v.valeur);
       case 'test':
         return this.test(v.test, p);
+      case 'lectureBroche':
+        return this.lectureBroche(v, true);
       case 'variable': {
         const l = p.lien(v.nom)!;
         if (l.genre === 'n' || l.genre === 'b') return l.c;
@@ -640,6 +673,11 @@ static HValeur ${c}_valeur(const HValeur *captures, int nombre, const HValeur *v
         return 'H_RIEN_V';
       case 'canalVide':
         return 'h_canal()';
+      // L'embarqué : « tension de sonde », « bouton est appuye », « liste de nombres de 60 au plus ».
+      case 'lectureBroche':
+        return this.lectureBroche(v, false);
+      case 'listeBornee':
+        return `h_liste_bornee(${v.borne})`;
       // « lancer tache f(x) dans t » : la tâche lancée est la valeur de t ; « recevoir v depuis m » : la valeur reçue.
       case 'tacheLancee':
         return this.lancement(v.fonction, v.arguments, v.relances, v.ligne, p);
@@ -1017,6 +1055,16 @@ ${tete.join('\n')}${tete.length ? '\n' : ''}  return ${condition};
       }
       case 'affectation': {
         const lien = p.lien(a.nom);
+        if (lien?.genre === 'carte') {
+          if (a.cle || a.champs?.length) return void this.refuser(`« ${a.nom} » est une variable de la carte : elle garde un nombre, un booléen ou une liste bornée.`);
+          if (a.position) {
+            if (!lien.liste) return void this.refuser(`« ${a.nom} » n'est pas une liste.`);
+            instruction(`hc_changer_element_liste(&${lien.c}, ${x(a.position)}, ${x(a.valeur)}, ${chaineC(a.nom)});`);
+          } else if (lien.liste) {
+            return void this.refuser(`« ${a.nom} » est une liste de la carte : elle se change élément par élément (ajouter, retirer, changer element …).`);
+          } else instruction(`hc_ecrire(&${lien.c}, ${x(a.valeur)}, ${chaineC(a.nom)});`);
+          return;
+        }
         if (lien && (lien.genre === 'n' || lien.genre === 'b') && !a.position && !a.cle && !a.champs?.length) {
           instruction(`${lien.c} = ${this.natif(a.valeur, p, lien.genre)};`);
           return;
@@ -1034,15 +1082,32 @@ ${tete.join('\n')}${tete.length ? '\n' : ''}  return ${condition};
         return;
       }
       case 'ajout': {
+        const carte = p.lien(a.liste);
+        if (carte?.genre === 'carte' && carte.liste) {
+          instruction(`hc_ajouter_liste(&${carte.c}, ${x(a.valeur)}, ${chaineC(a.liste)});`);
+          return;
+        }
         const c = p.trouver(a.liste);
         if (c === undefined) return void this.refuser(`« ${a.liste} » n'est pas une variable que la cible C connaît ici.`);
         instruction(`${a.unique ? 'h_ajouter_unique' : 'h_ajouter'}(${c}, ${x(a.valeur)});`);
         return;
       }
       case 'retrait': {
+        const carte = p.lien(a.liste);
+        if (carte?.genre === 'carte' && carte.liste) {
+          instruction(`hc_retirer_liste(&${carte.c}, ${x(a.valeur)});`);
+          return;
+        }
         const c = p.trouver(a.liste);
         if (c === undefined) return void this.refuser(`« ${a.liste} » n'est pas une variable que la cible C connaît ici.`);
         instruction(`h_retirer(${c}, ${x(a.valeur)});`);
+        return;
+      }
+      // L'embarqué : « allumer led », « regler ventilateur a 60 % ».
+      case 'broche': {
+        const i = carteEnCours?.broches.get(a.broche);
+        if (i === undefined) return void this.refuser(`la broche « ${a.broche} » n'existe que dans un micrologiciel (--cible carte).`);
+        instruction(a.operation === 'regler' ? `hc_regler(${i}, ${x(a.valeur!)});` : `hc_${a.operation}(${i});`);
         return;
       }
       case 'message':
@@ -1517,6 +1582,48 @@ int main(int argc, char **argv) {
   return h_lancer(argc, argv, programme_humalis);
 }
 `;
+  }
+
+  /** Un corps d'un micrologiciel (le tour d'une tâche, une interruption, le démarrage) : une fonction C sans paramètre. */
+  corpsCarte(nom: string, corps: Action[], ligne: number, commentaire: string): string {
+    this.retourBornes = undefined;
+    this.retourBornesNatif = undefined;
+    const r = this.corpsDeFonction({ nom, parametres: [], corps, ligneDebut: ligne, retour: undefined, vide: true, commentaire: `/* ${commentaire} (${this.source}, ligne ${ligneLocale(ligne)}) */` });
+    this.prototypes.push(`${r.entete};`);
+    return r.texte;
+  }
+
+  /**
+   * Tout programme.c d'un micrologiciel : les variables de la carte, les fonctions du fichier, les corps de la carte
+   * (écrits par `corps`, après les fonctions), puis la description de la carte (`description`, qui voit leur texte).
+   */
+  genererCarte(variables: string, corps: () => string[], description: (code: string) => string): string {
+    const fonctions = this.application.fonctions.map((f) => this.fonction(f));
+    const corpsCarte = corps();
+    const code = `/*
+ * Produit par Humalis depuis ${this.source} : le micrologiciel, en C.
+ * Chaque tâche, chaque interruption et le démarrage sont une fonction C ; la description de la carte est à la fin.
+ * Les valeurs sont des HValeur (voir humalis.h) ; sur la carte, chaque tâche a sa zone de mémoire (humalis-carte.h).
+ */
+#include "humalis.h"
+#include <stddef.h>
+${this.externes.size ? `\n/* ─── Les fonctions C appelées (« utiliser bibliotheque ») ──────────── */\n\n${[...this.externes].join('\n')}\n` : ''}
+/* ─── Les variables de la carte ────────────────────────────────────── */
+
+${variables}
+/* ─── Les déclarations ─────────────────────────────────────────────── */
+
+${this.prototypes.join('\n')}
+${this.statiques.length ? `\n${this.statiques.join('\n')}\n` : ''}
+${this.tirees.length ? `\n/* ─── Les fonctions sans nom et les conditions des « dont » ─────────── */\n\n${this.tirees.join('\n')}` : ''}
+/* ─── Les fonctions du fichier ─────────────────────────────────────── */
+
+${fonctions.join('\n')}
+/* ─── Le démarrage, les tâches, les interruptions et les minuteries ─── */
+
+${corpsCarte.join('\n')}
+`;
+    return code + description(code);
   }
 }
 

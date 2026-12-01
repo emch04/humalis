@@ -13,6 +13,7 @@ import type { Token, PartieChaine } from '../lexer/types.js';
 import { analyser as analyserLexique } from '../lexer/lexer.js';
 import { FluxTokens } from './fluxTokens.js';
 import { analyserActionReseau, analyserWebsocket } from './reseau.js';
+import { commencerLectureEmbarque, lireHautEmbarque, micrologicielLu, lireActionBroche, lireValeurEmbarque } from './embarque.js';
 import { analyserResume, analyserActionServeur, analyserCorpsServeur, analyserDocument, analyserTable, analyserTache, estCreationAvecExpressions, estJetonCapture, estTache } from './logique.js';
 import { analyserSource, analyserClausesRequete, analyserJeton, analyserSourceSeule, lireEnCache } from './source.js';
 import { analyserEntetePage, analyserAvecPage } from './navigation.js';
@@ -32,7 +33,7 @@ import { estChoixFichier, analyserChoixFichier, estEnvoiFichier, analyserEnvoiFi
 import { estGraphique, analyserGraphique, estSerieSeule, refuserSerieSeule } from './medias.js';
 import { estTheme, analyserTheme, estChangerTheme, analyserChangerTheme } from './theme.js';
 import { analyserAUneSuite, analyserPhraseMorceaux, apresInstruction, lireMorceau, requeteParMorceaux } from './morceaux.js';
-import { uniteDeMesure } from '../analyse/unites.js';
+import { uniteDeMesure, uniteEnDeuxMots } from '../analyse/unites.js';
 import { estInteraction, analyserInteraction, lireSuiteMessage, lireEvenementUtilisateur, estEvenementOrdre, lireEvenementOrdre, estEvenementVueWeb, lireEvenementVueWeb, uniteDe, MILLISECONDES, estUneDuree, type OutilsParser } from './interactions.js';
 import type {
   Programme,
@@ -179,6 +180,7 @@ function lireLesInstructions(tokens: Token[]): Programme {
   let paquetDeclare: Programme['paquet'];
   const paquetsHumalis: NonNullable<Programme['paquetsHumalis']> = [];
   let programmePrincipal: Programme['programme'];
+  commencerLectureEmbarque();
   const tests: CasTest[] = [];
   let theme: Programme['theme'];
   let site: Programme['site'];
@@ -296,6 +298,12 @@ function lireLesInstructions(tokens: Token[]): Programme {
     // « test "…" de page "…" : » (fichiers *.test.humalis, décision O3).
     if (estUnTest(flux)) {
       tests.push(analyserTest(flux, analyserValeurOuTest));
+      flux.sauterFinsDeLigne();
+      continue;
+    }
+
+    // L'embarqué : « branchements : », « tache … : », « quand bouton descend : », « micrologiciel pour "…" : » (embarque.ts).
+    if (lireHautEmbarque(flux)) {
       flux.sauterFinsDeLigne();
       continue;
     }
@@ -690,7 +698,7 @@ function lireLesInstructions(tokens: Token[]): Programme {
   for (const s of stylesHumalis) styles.push({ type: 'BlocStyle', css: cssDuStyle(s, theme), ligne: s.ligne });
   const stylesDeclares = stylesHumalis.map((s) => ({ nom: s.nom, declarations: declarationsDuStyle(s, theme) }));
   for (const d of formes?.donneesLocales ?? []) partages.push(variableDeDonneeLocale(d));
-  const programme: Programme = { type: 'Programme', ...(stylesDeclares.length ? { stylesHumalis: stylesDeclares } : {}), pages, ...(fichiersIcones.length ? { fichiersIcones } : {}), ...(dossiersMedias.length ? { dossiersMedias } : {}), ...(barreDessinee ? { barreDessinee } : {}), ...(ongletsApplication ? { ongletsApplication } : {}), ...(barreLaterale ? { barreLaterale } : {}), ...(barreSurOngletsSeulement ? { barreSurOngletsSeulement } : {}), ...(paquetsSwift ? { paquetsSwift } : {}), ...(formes ? { formes } : {}), ...(paquetsAndroid ? { paquetsAndroid } : {}), ...(paquetsWindows ? { paquetsWindows } : {}), ...(liensProfonds ? { liensProfonds } : {}), ...(misesAJour ? { misesAJour } : {}), ...(enTete.length > 0 ? { calculsPartages: enTete } : {}), styles, fichiersStyle, donneesFichiers, partages, composantsReact, composants, serveurs, sources, fichiersHumalis, fonctions, ...(typesDeclares.length ? { typesDeclares } : {}), ...(roles.length ? { roles } : {}), ...(paquetDeclare ? { paquet: paquetDeclare } : {}), ...(paquetsHumalis.length ? { paquetsHumalis } : {}), ...(programmePrincipal ? { programme: programmePrincipal } : {}), tests, ...(theme ? { theme } : {}), ...(site ? { site } : {}), ...(langues ? { langues } : {}), ...(traductions.length ? { traductions } : {}), ...(entete ? { entete } : {}), ...(pied ? { pied } : {}), ...(ouverture ? { ouverture } : {}) };
+  const programme: Programme = { type: 'Programme', ...(stylesDeclares.length ? { stylesHumalis: stylesDeclares } : {}), pages, ...(fichiersIcones.length ? { fichiersIcones } : {}), ...(dossiersMedias.length ? { dossiersMedias } : {}), ...(barreDessinee ? { barreDessinee } : {}), ...(ongletsApplication ? { ongletsApplication } : {}), ...(barreLaterale ? { barreLaterale } : {}), ...(barreSurOngletsSeulement ? { barreSurOngletsSeulement } : {}), ...(paquetsSwift ? { paquetsSwift } : {}), ...(formes ? { formes } : {}), ...(paquetsAndroid ? { paquetsAndroid } : {}), ...(paquetsWindows ? { paquetsWindows } : {}), ...(liensProfonds ? { liensProfonds } : {}), ...(misesAJour ? { misesAJour } : {}), ...(enTete.length > 0 ? { calculsPartages: enTete } : {}), styles, fichiersStyle, donneesFichiers, partages, composantsReact, composants, serveurs, sources, fichiersHumalis, fonctions, ...(typesDeclares.length ? { typesDeclares } : {}), ...(roles.length ? { roles } : {}), ...(paquetDeclare ? { paquet: paquetDeclare } : {}), ...(paquetsHumalis.length ? { paquetsHumalis } : {}), ...(programmePrincipal ? { programme: programmePrincipal } : {}), ...(micrologicielLu() ? { micrologiciel: micrologicielLu()! } : {}), tests, ...(theme ? { theme } : {}), ...(site ? { site } : {}), ...(langues ? { langues } : {}), ...(traductions.length ? { traductions } : {}), ...(entete ? { entete } : {}), ...(pied ? { pied } : {}), ...(ouverture ? { ouverture } : {}) };
   // Les méthodes des types deviennent des fonctions du haut du fichier (src/parser/methodes.ts), avant le dépliage des actions.
   if (!garderLesMethodes) deplierMethodes(programme);
   // Les appels de fonctions d'actions sont remplacés par leur corps (src/parser/fonctionsActions.ts).
@@ -2139,6 +2147,9 @@ export function analyserInstruction(flux: FluxTokens): Instruction {
   // Le réseau d'un programme : « ecouter en tcp … », « se connecter en tcp … », « envoyer … a connexion »… (reseau.ts).
   const reseau = analyserActionReseau(flux);
   if (reseau) return reseau;
+  // L'embarqué : « allumer led », « regler ventilateur a 60 % » (embarque.ts).
+  const broche = lireActionBroche(flux);
+  if (broche) return broche;
 
   // Dans un programme : « creer le dossier "x" », « supprimer le fichier "x" » (« le » est écarté par le lexer).
   if (estLeMot(flux.actuel(), 'creer') && estLeMot(flux.regarder(1), 'dossier') && commenceUneValeurOuParenthese(flux.regarder(2))) {
@@ -3840,9 +3851,9 @@ function analyserComparaison(flux: FluxTokens): Comparaison {
   // « produits a une suite » : il reste des fiches à lire sur le serveur.
   const aUneSuite = analyserAUneSuite(flux, gauche);
   if (aUneSuite) return aUneSuite;
-  // « si actif : », « si p.actif et pret : » : une valeur seule vaut « est vrai » ; « si est_ferie(jour) : » et
-  // « si le fichier "x" existe : » aussi.
-  if ((gauche.type === 'Reference' || gauche.type === 'AccesChamp' || gauche.type === 'Appel' || (gauche.type === 'OperationSysteme' && gauche.operation === 'existe')) && finDeCondition(flux.actuel())) {
+  // « si actif : », « si p.actif et pret : » : une valeur seule vaut « est vrai » ; « si est_ferie(jour) : »,
+  // « si le fichier "x" existe : » et « si bouton est appuye : » (embarque.ts) aussi.
+  if ((gauche.type === 'Reference' || gauche.type === 'AccesChamp' || gauche.type === 'Appel' || gauche.type === 'ValeurBroche' || (gauche.type === 'OperationSysteme' && gauche.operation === 'existe')) && finDeCondition(flux.actuel())) {
     return { type: 'Comparaison', gauche, operateur: 'vrai', seule: true, ligne: gauche.ligne };
   }
   // « compte a la cle mot » : le dictionnaire a cette clé (« a » et « la » sont des petits mots, sautés).
@@ -4157,19 +4168,42 @@ function analyserFacteur(flux: FluxTokens): Expression {
   return { type: 'DateDecalee', date: valeur, nombre, unite: lue, signe: signe as 1 | -1, ligne: valeur.ligne };
 }
 
-/** « 100 metres », « 30 degres » : un nombre suivi d'une unité de mesure (niveau 5) ; sinon le nombre seul. */
+/**
+ * « 100 metres », « 30 degres » : un nombre suivi d'une unité de mesure (niveau 5) ; sinon le nombre seul. Aussi
+ * « 21 degres celsius » (deux mots), « 65 % » et « 3000 tours par minute » (une unité composée).
+ */
 function mesureOuNombre(flux: FluxTokens, valeur: number, ligne: number): Expression {
+  const motUnite = (t: Token) => ((t.type === 'IDENTIFIANT' || t.type === 'MOT_CLE') && t.ligne === ligne ? uniteDeMesure(t.original ?? t.valeur) : undefined);
   const suivant = flux.actuel();
-  const unite = (suivant.type === 'IDENTIFIANT' || suivant.type === 'MOT_CLE') && suivant.ligne === ligne ? uniteDeMesure(suivant.original ?? suivant.valeur) : undefined;
-  if (!unite) return { type: 'Nombre', valeur, ligne };
-  flux.avancer();
-  return { type: 'Mesure', valeur, unite: unite.mot, ligne };
+  if (suivant.type === 'PONCTUATION' && suivant.valeur === '%' && suivant.ligne === ligne) {
+    flux.avancer();
+    return { type: 'Mesure', valeur, unite: 'pourcent', ligne };
+  }
+  const lue = (): string | undefined => {
+    const t = flux.actuel();
+    const seule = motUnite(t);
+    if (!seule) return undefined;
+    const second = flux.regarder(1);
+    const deux = second.ligne === ligne && estMot(second) ? uniteEnDeuxMots(t.original ?? t.valeur, second.original ?? second.valeur) : undefined;
+    flux.avancer();
+    if (deux) flux.avancer();
+    return (deux ?? seule).mot;
+  };
+  const premiere = lue();
+  if (!premiere) return { type: 'Nombre', valeur, ligne };
+  let unite = premiere;
+  // « metres par seconde », « tours par minute » : « par » suivi d'une unité.
+  while (estLeMot(flux.actuel(), 'par') && flux.actuel().ligne === ligne && motUnite(flux.regarder(1))) {
+    flux.avancer();
+    unite += ` par ${lue()!}`;
+  }
+  return { type: 'Mesure', valeur, unite, ligne };
 }
 
 /** « attendre 2 secondes » : une durée lue comme une mesure redevient un nombre et son unité de durée. */
-export function dureeDeMesure(valeur: Expression): { valeur: Expression; unite: 'seconde' | 'minute' | 'heure' } | undefined {
-  if (valeur.type !== 'Mesure' || !['seconde', 'minute', 'heure'].includes(valeur.unite)) return undefined;
-  return { valeur: { type: 'Nombre', valeur: valeur.valeur, ligne: valeur.ligne }, unite: valeur.unite as 'seconde' | 'minute' | 'heure' };
+export function dureeDeMesure(valeur: Expression): { valeur: Expression; unite: 'milliseconde' | 'seconde' | 'minute' | 'heure' } | undefined {
+  if (valeur.type !== 'Mesure' || !['milliseconde', 'seconde', 'minute', 'heure'].includes(valeur.unite)) return undefined;
+  return { valeur: { type: 'Nombre', valeur: valeur.valeur, ligne: valeur.ligne }, unite: valeur.unite as 'milliseconde' | 'seconde' | 'minute' | 'heure' };
 }
 
 /** Plus que 0 pendant la lecture du nombre de « liste de n fois v » : son « fois » n'est pas un produit de matrices. */
@@ -4177,6 +4211,10 @@ let lectureDuNombreDeFois = 0;
 
 function analyserFacteurSeul(flux: FluxTokens): Expression {
   const token = flux.actuel();
+
+  // L'embarqué : « bouton est appuye », « tension de sonde », « liste de nombres de 60 au plus » (embarque.ts).
+  const carte = lireValeurEmbarque(flux);
+  if (carte) return carte;
 
   const tempsReel = analyserValeurTempsReel(flux);
   if (tempsReel) return tempsReel;

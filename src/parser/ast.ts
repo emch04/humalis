@@ -55,6 +55,8 @@ export interface Programme {
   fonctions: DefinitionFonction[];
   /** « programme : » : ce que fait le programme en ligne de commande (cible « programme »), une fois, du début à la fin. */
   programme?: { corps: Instruction[]; ligne: number };
+  /** « micrologiciel pour "esp32-s3" : » avec ses branchements, ses tâches et ses interruptions (src/parser/embarque.ts). */
+  micrologiciel?: Micrologiciel;
   /** « type point : » : les types déclarés en haut du fichier. */
   typesDeclares?: DeclarationType[];
   /** « role affichable : » puis des signatures : ce qu'un type promet de savoir faire (« type compte qui respecte affichable »). */
@@ -963,6 +965,7 @@ export type Instruction =
   | EnMemeTemps
   | ActionSysteme
   | ActionReseau
+  | ActionBroche
   | Requete
   | UsageComposant
   | Parametre
@@ -2040,7 +2043,9 @@ export type Expression =
   | TexteCoupe
   | FichierTexte
   | Intervalle
-  | TexteAvant;
+  | TexteAvant
+  | ValeurBroche
+  | ListeBornee;
 
 /** « de 1 a 3 » dans « pour chaque n de 1 a 3 : » : les entiers de 1 à 3. */
 export interface Intervalle {
@@ -2573,5 +2578,81 @@ export interface AjoutCleAcces {
 /** « activer double authentification » : le code QR à scanner dans une application d'authentification. */
 export interface ActivationDoubleAuthentification {
   type: 'ActivationDoubleAuthentification';
+  ligne: number;
+}
+
+/* ─── L'embarqué (src/parser/embarque.ts) ───────────────────────────────── */
+
+export type ModeBroche = 'sortie' | 'entree' | 'modulation' | 'analogique';
+
+/** Une ligne de « branchements : » : « led sur la broche 2 en sortie ». */
+export interface Branchement {
+  nom: string;
+  numero: number;
+  mode: ModeBroche;
+  /** « tiree vers le haut » (entrée). */
+  tirage?: 'haut' | 'bas';
+  /** « a 25 kilohertz » (modulation) : la fréquence écrite. */
+  frequence?: LitteralMesure | LitteralNombre;
+  /** « entre 0 et 80 % » (modulation) : les bornes du rapport, en pourcents. */
+  bornes?: { min: number; max: number };
+  ligne: number;
+}
+
+/** « tache regulation toutes les 10 millisecondes, priorite haute, au plus 2 millisecondes : ». */
+export interface TacheCarte {
+  nom: string;
+  periode?: Expression;
+  priorite?: 'haute' | 'normale' | 'basse';
+  echeance?: Expression;
+  memoire?: Expression;
+  coeur?: number;
+  corps: Instruction[];
+  /** « si elle depasse : » : joué quand un tour dure plus que l'échéance. */
+  depasse?: { corps: Instruction[]; ligne: number };
+  ligne: number;
+}
+
+/** « quand bouton descend : » (une interruption) ou « toutes les 500 millisecondes : » (une minuterie). */
+export type EvenementCarte =
+  | { genre: 'interruption'; broche: string; front: 'monte' | 'descend' | 'change'; corps: Instruction[]; ligne: number }
+  | { genre: 'minuterie'; periode: Expression; corps: Instruction[]; ligne: number };
+
+export interface Micrologiciel {
+  carte: string;
+  corps: Instruction[];
+  ligne: number;
+  branchements: Branchement[];
+  taches: TacheCarte[];
+  evenements: EvenementCarte[];
+  /** « chien de garde 2 secondes ». */
+  chienDeGarde?: { duree: Expression; ligne: number };
+}
+
+/** « allumer led », « eteindre led », « basculer led », « regler ventilateur a 60 % ». */
+export interface ActionBroche {
+  type: 'ActionBroche';
+  operation: 'allumer' | 'eteindre' | 'basculer' | 'regler';
+  broche: string;
+  valeur?: Expression;
+  /** La ligne de « branchements » de cette broche (son mode, ses bornes). */
+  branchement?: Branchement;
+  ligne: number;
+}
+
+/** « bouton est appuye », « bouton est haut », « bouton est bas », « tension de sonde ». */
+export interface ValeurBroche {
+  type: 'ValeurBroche';
+  lecture: 'appuye' | 'haut' | 'bas' | 'tension';
+  broche: string;
+  branchement?: Branchement;
+  ligne: number;
+}
+
+/** « liste de nombres de 60 au plus » : une liste vide qui ne dépassera jamais 60 éléments. */
+export interface ListeBornee {
+  type: 'ListeBornee';
+  de: 'nombre' | 'entier' | 'booleen';
+  borne: number;
   ligne: number;
 }
