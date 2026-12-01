@@ -1,37 +1,38 @@
-paquet "@humalis/robotique" version "1.0.0"
+paquet "@humalis/robotique" version "2.0.0"
 
 # Régulateur PID, filtres de capteurs, cinématique différentielle, odométrie 2D et freinage d'obstacle.
-# Écrit en Humalis ; vérifié en programme (Node) et en C, avec les mêmes résultats.
-# Sur une carte (ESP32) : pas encore, la carte refuse les fiches dans ses tâches ; les unités viendront avec l'embarqué.
+# Les dimensions physiques figurent dans les signatures. Les algorithmes de capteur génériques
+# et le PID calculent sur des rapports sans unité.
 
 type vitesses_roues :
-    gauche : nombre
-    droite : nombre
+    gauche : metres par seconde
+    droite : metres par seconde
 
 type pose_2d :
-    x : nombre
-    y : nombre
-    angle : nombre
+    x : metres
+    y : metres
+    angle : radians
 
 type regulateur_pid :
     kp : nombre
-    ki : nombre
-    kd : nombre
+    ki : hertz
+    kd : secondes
     min_sortie : nombre
     max_sortie : nombre
-    integrale : nombre
+    integrale : secondes
     erreur_precedente : nombre
     initialise : booleen
 
     fonction reinitialiser :
-        changer integrale par 0
+        changer integrale par 0 secondes
         changer erreur_precedente par 0
         changer initialise par faux
 
-    fonction calculer avec consigne (nombre) et mesure (nombre) et dt (nombre) rend nombre :
-        exige que dt est superieur a 0
+    # Consigne et mesure sont des rapports à une même référence physique.
+    fonction calculer avec consigne (nombre) et mesure (nombre) et dt (secondes) rend nombre :
+        exige que dt est superieur a 0 secondes
         variable erreur = consigne - mesure
-        variable derivee = 0
+        variable derivee = 0 hertz
         si initialise :
             changer derivee par (erreur - erreur_precedente) / dt
         changer erreur_precedente par erreur
@@ -57,9 +58,9 @@ interne fonction borner_valeur avec v (nombre) et bas (nombre) et haut (nombre) 
         rendre haut
     rendre v
 
-fonction creer_pid avec kp (nombre) et ki (nombre) et kd (nombre) et min_sortie (nombre) et max_sortie (nombre) rend regulateur_pid :
+fonction creer_pid avec kp (nombre) et ki (hertz) et kd (secondes) et min_sortie (nombre) et max_sortie (nombre) rend regulateur_pid :
     exige que min_sortie est inferieur ou egal a max_sortie
-    rendre regulateur_pid avec kp kp et ki ki et kd kd et min_sortie min_sortie et max_sortie max_sortie et integrale 0 et erreur_precedente 0 et initialise faux
+    rendre regulateur_pid avec kp kp et ki ki et kd kd et min_sortie min_sortie et max_sortie max_sortie et integrale 0 secondes et erreur_precedente 0 et initialise faux
 
 fonction filtre_passe_bas avec precedent (nombre) et mesure (nombre) et alpha (nombre entre 0 et 1) rend nombre :
     rendre precedent + alpha * (mesure - precedent)
@@ -84,54 +85,49 @@ fonction zone_morte avec valeur (nombre) et seuil (nombre) rend nombre :
         rendre 0
     rendre valeur
 
-fonction rampe avec actuelle (nombre) et cible (nombre) et variation_max (nombre) rend nombre :
-    exige que variation_max est superieur ou egal a 0
+fonction rampe avec actuelle (pourcents) et cible (pourcents) et variation_max (pourcents) rend pourcents :
+    exige que variation_max est superieur ou egal a 0 %
     variable ecart = cible - actuelle
     si ecart est superieur a variation_max :
         rendre actuelle + variation_max
-    si ecart est inferieur a -variation_max :
+    si ecart est inferieur a 0 % - variation_max :
         rendre actuelle - variation_max
     rendre cible
 
-fonction degres_en_radians avec degres (nombre) rend nombre :
-    rendre degres * pi / 180
-
-fonction radians_en_degres avec radians (nombre) rend nombre :
-    rendre radians * 180 / pi
-
-fonction normaliser_angle avec angle (nombre) rend nombre :
+fonction normaliser_angle avec angle (radians) rend radians :
     variable resultat = angle
-    variable deux_pi = 2 * pi
-    tant que resultat est superieur a pi :
+    variable borne = pi * 1 radian
+    variable deux_pi = 2 * borne
+    tant que resultat est superieur a borne :
         changer resultat par resultat - deux_pi
-    tant que resultat est inferieur ou egal a -pi :
+    tant que resultat est inferieur ou egal a 0 radians - borne :
         changer resultat par resultat + deux_pi
     rendre resultat
 
-fonction vitesses_differentielles avec vitesse_lineaire (nombre) et vitesse_angulaire (nombre) et entraxe (nombre) rend vitesses_roues :
-    exige que entraxe est superieur a 0
-    variable demi = entraxe / 2
-    rendre vitesses_roues avec gauche (vitesse_lineaire - vitesse_angulaire * demi) et droite (vitesse_lineaire + vitesse_angulaire * demi)
+fonction vitesses_differentielles avec vitesse_lineaire (metres par seconde) et vitesse_angulaire (radians par seconde) et entraxe (metres) rend vitesses_roues :
+    exige que entraxe est superieur a 0 metres
+    variable ecart = vitesse_angulaire / 1 radian * (entraxe / 2)
+    rendre vitesses_roues avec gauche (vitesse_lineaire - ecart) et droite (vitesse_lineaire + ecart)
 
-fonction avancer_odometrie avec pose (pose_2d) et vitesse_gauche (nombre) et vitesse_droite (nombre) et entraxe (nombre) et dt (nombre) rend pose_2d :
-    exige que entraxe est superieur a 0
-    exige que dt est superieur a 0
+fonction avancer_odometrie avec pose (pose_2d) et vitesse_gauche (metres par seconde) et vitesse_droite (metres par seconde) et entraxe (metres) et dt (secondes) rend pose_2d :
+    exige que entraxe est superieur a 0 metres
+    exige que dt est superieur a 0 secondes
     variable v = (vitesse_gauche + vitesse_droite) / 2
-    variable w = (vitesse_droite - vitesse_gauche) / entraxe
+    variable w = (vitesse_droite - vitesse_gauche) / entraxe * 1 radian
     variable angle_milieu = pose.angle + (w * dt) / 2
     variable nx = pose.x + v * dt * cosinus de angle_milieu
     variable ny = pose.y + v * dt * sinus de angle_milieu
     variable na = normaliser_angle(pose.angle + w * dt)
     rendre pose_2d avec x nx et y ny et angle na
 
-fonction vitesse_securisee avec vitesse_demandee (nombre) et distance_obstacle (nombre) et distance_arret (nombre) et distance_ralentissement (nombre) rend nombre :
-    exige que distance_arret est superieur ou egal a 0
+fonction vitesse_securisee avec vitesse_demandee (metres par seconde) et distance_obstacle (metres) et distance_arret (metres) et distance_ralentissement (metres) rend metres par seconde :
+    exige que distance_arret est superieur ou egal a 0 metres
     exige que distance_ralentissement est superieur a distance_arret
     # La marche arrière reste libre pour permettre au robot de se dégager.
-    si vitesse_demandee est inferieur ou egal a 0 :
+    si vitesse_demandee est inferieur ou egal a 0 metres par seconde :
         rendre vitesse_demandee
     si distance_obstacle est inferieur ou egal a distance_arret :
-        rendre 0
+        rendre 0 metres par seconde
     si distance_obstacle est superieur ou egal a distance_ralentissement :
         rendre vitesse_demandee
     variable facteur = borner_valeur((distance_obstacle - distance_arret) / (distance_ralentissement - distance_arret), 0, 1)
@@ -143,17 +139,30 @@ test "filtres, rampe et sécurité obstacle" :
     verifier que moyenne_fenetre([10, 20], 5) vaut 15
     verifier que zone_morte(0,04, 0,1) vaut 0
     verifier que zone_morte(-0,5, 0,1) vaut -0,5
-    verifier que rampe(0, 10, 3) vaut 3
-    verifier que rampe(8, 10, 3) vaut 10
-    verifier que rampe(10, 2, 3) vaut 7
-    verifier que vitesse_securisee(1, 0,2, 0,3, 1,3) vaut 0
-    verifier que vitesse_securisee(1, 0,8, 0,3, 1,3) vaut 0,5
-    verifier que vitesse_securisee(1, 2, 0,3, 1,3) vaut 1
-    verifier que vitesse_securisee(-0,5, 0,1, 0,3, 1,3) vaut -0,5
+    verifier que rampe(0 %, 10 %, 3 %) vaut 3 %
+    verifier que rampe(8 %, 10 %, 3 %) vaut 10 %
+    verifier que rampe(10 %, 2 %, 3 %) vaut 7 %
+    verifier que rampe(5 %, 10 %, 0 %) vaut 5 %
+    verifier que vitesse_securisee(1 metre par seconde, 0,2 metres, 0,3 metres, 1,3 metres) vaut 0 metres par seconde
+    verifier que vitesse_securisee(1 metre par seconde, 0,8 metres, 0,3 metres, 1,3 metres) vaut 0,5 metres par seconde
+    verifier que vitesse_securisee(1 metre par seconde, 2 metres, 0,3 metres, 1,3 metres) vaut 1 metre par seconde
+    verifier que vitesse_securisee(-0,5 metres par seconde, 0,1 metres, 0,3 metres, 1,3 metres) vaut -0,5 metres par seconde
+    verifier que vitesse_securisee(1 metre par seconde, 0,3 metres, 0,3 metres, 1,3 metres) vaut 0 metres par seconde
+    verifier que vitesse_securisee(1 metre par seconde, 1,3 metres, 0,3 metres, 1,3 metres) vaut 1 metre par seconde
 
-test "cinématique et PID" :
-    verifier que arrondi de degres_en_radians(180) a 4 chiffres vaut 3,1416
-    verifier que arrondi de radians_en_degres(pi) a 4 chiffres vaut 180
-    verifier que (vitesses_differentielles(1, 2, 0,5)).gauche vaut 0,5
-    verifier que (vitesses_differentielles(1, 2, 0,5)).droite vaut 1,5
-    verifier que arrondi de (avancer_odometrie((pose_2d avec x 0 et y 0 et angle 0), 2, 2, 0,5, 0,5)).x a 4 chiffres vaut 1
+test "cinématique, ligne droite et virage" :
+    verifier que (vitesses_differentielles(1 metre par seconde, 2 radians par seconde, 0,5 metres)).gauche vaut 0,5 metres par seconde
+    verifier que (vitesses_differentielles(1 metre par seconde, 2 radians par seconde, 0,5 metres)).droite vaut 1,5 metres par seconde
+    verifier que (avancer_odometrie((pose_2d avec x 0 metres et y 0 metres et angle 0 radians), 2 metres par seconde, 2 metres par seconde, 0,5 metres, 500 millisecondes)).x vaut 1 metre
+    verifier que (avancer_odometrie((pose_2d avec x 0 metres et y 0 metres et angle 0 radians), 2 metres par seconde, 2 metres par seconde, 0,5 metres, 500 millisecondes)).y vaut 0 metres
+    verifier que arrondi de ((avancer_odometrie((pose_2d avec x 0 metres et y 0 metres et angle 0 radians), 0,5 metres par seconde, 1,5 metres par seconde, 0,5 metres, 0,5 secondes)).x / 1 metre) a 4 chiffres vaut 0,4388
+    verifier que arrondi de ((avancer_odometrie((pose_2d avec x 0 metres et y 0 metres et angle 0 radians), 0,5 metres par seconde, 1,5 metres par seconde, 0,5 metres, 0,5 secondes)).y / 1 metre) a 4 chiffres vaut 0,2397
+    verifier que (avancer_odometrie((pose_2d avec x 0 metres et y 0 metres et angle 0 radians), 0,5 metres par seconde, 1,5 metres par seconde, 0,5 metres, 0,5 secondes)).angle vaut 1 radian
+    verifier que normaliser_angle(0 radians - pi * 1 radian) vaut pi * 1 radian
+    verifier que normaliser_angle(0 radians) vaut 0 radians
+    verifier que normaliser_angle(4 * pi * 1 radian) vaut 0 radians
+
+test "unités et état initial du PID" :
+    verifier que (creer_pid(2, 1 hertz, 500 millisecondes, -1, 1)).integrale vaut 0 secondes
+    verifier que (creer_pid(2, 1 hertz, 500 millisecondes, -1, 1)).kd vaut 0,5 secondes
+    verifier que (creer_pid(2, 1 hertz, 500 millisecondes, -1, 1)).initialise vaut faux

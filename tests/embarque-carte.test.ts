@@ -53,6 +53,37 @@ const BRANCHEMENTS = [
 
 // Chaque essai compile du C : 60 s sous la charge de la suite complète.
 describe.skipIf(!ccPresent)('la carte simulée', { timeout: 60_000 }, () => {
+  it('une fiche locale et sa méthode dans deux tâches sans cache de clés partagé', () => {
+    const source = programme(
+      'type compteur_local :',
+      '>total : nombre',
+      '>fonction compter avec ajout (nombre) rend nombre :',
+      '>>changer total par total + ajout',
+      '>>rendre total',
+      '',
+      'fonction mesure_locale avec depart (nombre) rend nombre :',
+      '>variable compteur = compteur_local avec total depart',
+      '>variable resultat = compteur.compter(2)',
+      '>rendre resultat',
+      '',
+      'tache mesure toutes les 100 millisecondes :',
+      '>afficher mesure_locale(10)',
+      '',
+      'tache controle toutes les 100 millisecondes :',
+      '>afficher mesure_locale(20)',
+      '',
+      'micrologiciel pour "esp32-s3" :',
+      '>afficher "prêt"',
+    );
+    const r = simuler(source, 'fin a 300 ms');
+    expect(r.code, r.erreur).toBe(0);
+    expect(r.sortie.match(/\] 12\b/g)).toHaveLength(3);
+    expect(r.sortie.match(/\] 22\b/g)).toHaveLength(3);
+    const carte = compiler(source).application!;
+    const produit = genererMicrologiciel(carte, { nom: 'mesure', source: 'm.humalis', simulee: false });
+    expect(produit.get('main/programme.c')).not.toContain('static HCle');
+  });
+
   it('tâches périodiques, interruption, canal, minuterie, modulation, entrée analogique', () => {
     const r = simuler(
       programme(

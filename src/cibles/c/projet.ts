@@ -794,6 +794,12 @@ static HValeur ${c}_valeur(const HValeur *captures, int nombre, const HValeur *v
         return `h_nombre_de(${x(v.liste)})`;
       case 'fiche': {
         if (v.champs.length === 0) return 'h_fiche(0, NULL)';
+        // Sur la carte, plusieurs tâches peuvent construire la même fiche en parallèle.
+        // h_fiche résout les clés dans la table des textes, déjà protégée par un verrou.
+        if (carteEnCours) {
+          const champs = v.champs.map((c) => `{ .nom = ${chaineC(camel(c.nom))}, .valeur = ${x(c.valeur)} }`);
+          return `h_fiche(${champs.length}, ${this.tableau('const HChamp', champs)})`;
+        }
         // Les clés de la fiche, gardées dans une table à côté : trouvées une fois, au premier passage.
         const cles = `cles_${++this.compteur}`;
         this.statiques.push(`static HCle ${cles}[] = {${v.champs.map((c) => `{${chaineC(camel(c.nom))}, NULL}`).join(', ')}};`);

@@ -324,26 +324,38 @@ describe('@humalis/interface — compilation multi-cibles avec les trois paquets
 
 describe('@humalis/robotique — compilation, exécution, PID, odométrie et cible C', () => {
   const SOURCE = programme(
-    'utiliser paquet "@humalis/robotique" version "1.0"',
+    'utiliser paquet "@humalis/robotique" version "2.0"',
     '',
     'programme :',
-    '>variable pid = creer_pid(2, 1, 0,5, -10, 10)',
-    '>variable u1 = pid.calculer(10, 8, 0,5)',
-    '>variable u2 = pid.calculer(10, 9, 0,5)',
+    '>variable pid = creer_pid(2, 1 hertz, 0,5 secondes, -10, 10)',
+    '>variable u1 = pid.calculer(10, 8, 500 millisecondes)',
+    '>variable u2 = pid.calculer(10, 9, 0,5 secondes)',
     '>pid.reinitialiser()',
-    '>variable u3 = pid.calculer(10, 0, 0,5)',
+    '>variable u3 = pid.calculer(10, 0, 0,5 secondes)',
     '>afficher "pid={u1}|{u2}|{u3}"',
+    '>variable controle = creer_pid(0, 1 hertz, 0 secondes, -1, 1)',
+    '>variable plafond = controle.calculer(10, 0, 1 seconde)',
+    '>variable plancher = controle.calculer(0, 10, 1 seconde)',
+    '>variable retour = controle.calculer(0,5, 0, 1 seconde)',
+    '>variable suite = controle.calculer(0,5, 0, 1 seconde)',
+    '>controle.reinitialiser()',
+    '>variable reprise = controle.calculer(0,5, 0, 1 seconde)',
+    '>afficher "saturation={plafond}|{plancher}|{retour}|{suite}|{reprise}"',
+    '>variable controle_tension = creer_pid(1, 0 hertz, 0 secondes, -1, 1)',
+    '>variable correction = controle_tension.calculer(6 volts / 10 volts, 4000 millivolts / 10 volts, 20 millisecondes)',
+    '>afficher "tension={correction}"',
+    '>afficher "conversion={180 degres en radians}|{pi * 1 radian en degres}"',
     '>afficher "filtre={filtre_passe_bas(10, 20, 0,25)}"',
     '>afficher "fenetre={moyenne_fenetre([10, 20, 30, 40], 2)}"',
     '>afficher "morte={zone_morte(0,05, 0,1)}|{zone_morte(-0,4, 0,1)}"',
-    '>afficher "rampe={rampe(0, 10, 3)}|{rampe(8, 10, 3)}|{rampe(10, 2, 3)}"',
-    '>variable roues = vitesses_differentielles(1, 2, 0,5)',
-    '>afficher "roues={roues.gauche}|{roues.droite}"',
-    '>variable depart = pose_2d avec x 0 et y 0 et angle 0',
-    '>variable apres = avancer_odometrie(depart, 2, 2, 0,5, 0,5)',
-    '>afficher "odo={arrondi de apres.x a 3 chiffres}|{arrondi de apres.y a 3 chiffres}|{arrondi de apres.angle a 3 chiffres}"',
-    '>afficher "angle={arrondi de normaliser_angle(3 * pi) a 4 chiffres}"',
-    '>afficher "secu={vitesse_securisee(1, 0,2, 0,3, 1,3)}|{vitesse_securisee(1, 0,8, 0,3, 1,3)}|{vitesse_securisee(-0,5, 0,1, 0,3, 1,3)}"',
+    '>afficher "rampe={rampe(0 %, 10 %, 3 %) / 1 pourcent}|{rampe(8 %, 10 %, 3 %) / 1 pourcent}|{rampe(10 %, 2 %, 3 %) / 1 pourcent}"',
+    '>variable roues = vitesses_differentielles(1 metre par seconde, 2 radians par seconde, 50 centimetres)',
+    '>afficher "roues={roues.gauche / 1 metre par seconde}|{roues.droite / 1 metre par seconde}"',
+    '>variable depart = pose_2d avec x 0 metres et y 0 metres et angle 0 radians',
+    '>variable apres = avancer_odometrie(depart, 2 metres par seconde, 2 metres par seconde, 0,5 metres, 500 millisecondes)',
+    '>afficher "odo={arrondi de (apres.x / 1 metre) a 3 chiffres}|{arrondi de (apres.y / 1 metre) a 3 chiffres}|{arrondi de (apres.angle / 1 radian) a 3 chiffres}"',
+    '>afficher "angle={arrondi de (normaliser_angle(3 * pi * 1 radian) / 1 radian) a 4 chiffres}"',
+    '>afficher "secu={vitesse_securisee(1 metre par seconde, 0,2 metres, 0,3 metres, 1,3 metres) / 1 metre par seconde}|{vitesse_securisee(1 metre par seconde, 0,8 metres, 0,3 metres, 1,3 metres) / 1 metre par seconde}|{vitesse_securisee(-0,5 metres par seconde, 0,1 metres, 0,3 metres, 1,3 metres) / 1 metre par seconde}"',
   );
 
   it('exécute PID (avec état, bornage et réinitialisation), filtres, cinématique, odométrie et sécurité', () => {
@@ -353,6 +365,9 @@ describe('@humalis/robotique — compilation, exécution, PID, odométrie et cib
     // reset => u3: e=10, int=5, d=0 => 20 + 5 = 25 => borné à 10
     expect(sortie.trim().split('\n')).toEqual([
       'pid=5|2,5|10',
+      'saturation=1|-1|0,5|1|0,5',
+      'tension=0,2',
+      'conversion=3,142 rad|180°',
       'filtre=12,5',
       'fenetre=35',
       'morte=0|-0,4',
@@ -366,16 +381,55 @@ describe('@humalis/robotique — compilation, exécution, PID, odométrie et cib
 
   it('ses propres essais écrits en Humalis passent tous', () => {
     const res = executerEssaisHumalis('paquets/@humalis/robotique/paquet.humalis');
-    expect(res.total).toBeGreaterThanOrEqual(10);
+    expect(res.total).toBe(28);
     expect(res.echoues).toBe(0);
   });
 
-  it('passe sans refus sur la cible C', () => {
+  it('compile et donne les mêmes résultats en C et en Node', () => {
     const r = compilerDepuisRacine(SOURCE);
     expect(r.diagnostics.filter((d) => d.gravite === 'erreur')).toEqual([]);
     expect(verifierPourC(r.application!, 'essai.humalis')).toEqual([]);
     const fichiersC = genererProgrammeC(r.application!, { nom: 'robotique', source: 'essai.humalis' });
-    expect(fichiersC.has('programme.c')).toBe(true);
+    const dossier = mkdtempSync(join(tmpdir(), 'humalis-robotique-c-'));
+    try {
+      for (const fichier of ['programme.c', 'humalis.c', 'humalis.h']) {
+        writeFileSync(join(dossier, fichier), fichiersC.get(fichier)!);
+      }
+      execFileSync(process.env.CC || 'cc', ['-std=c11', '-pthread', 'programme.c', 'humalis.c', '-lm', '-o', 'robotique'], { cwd: dossier, stdio: 'pipe' });
+      expect(execFileSync(join(dossier, 'robotique'), { encoding: 'utf8' })).toBe(executerProgramme(SOURCE));
+    } finally {
+      rmSync(dossier, { recursive: true, force: true });
+    }
+  });
+
+  it.each([
+    ['vitesses_differentielles(1 metre, 2 radians par seconde, 0,5 metres)', 'une longueur'],
+    ['vitesse_securisee(1 metre par seconde, 2 secondes, 0,3 metres, 1,3 metres)', 'une durée'],
+    ['rampe(0 %, 10 %, 3 volts)', 'une tension'],
+    ['normaliser_angle(1 metre)', 'une longueur'],
+  ])('refuse une unité incompatible dans %s', (expression, dimension) => {
+    const resultat = compilerDepuisRacine(programme(
+      'utiliser paquet "@humalis/robotique"',
+      'programme :',
+      `>afficher ${expression}`,
+    ));
+    const erreurs = resultat.diagnostics.filter((diagnostic) => diagnostic.gravite === 'erreur');
+    expect(erreurs).toHaveLength(1);
+    expect(erreurs[0].message).toContain(dimension);
+  });
+
+  it('refuse une longueur à la place du pas de temps du PID', () => {
+    const resultat = compilerDepuisRacine(programme(
+      'utiliser paquet "@humalis/robotique"',
+      'programme :',
+      '>variable controle = creer_pid(1, 0 hertz, 0 secondes, -1, 1)',
+      '>variable sortie = controle.calculer(0,5, 0,1, 1 metre)',
+      '>afficher sortie',
+    ));
+    const erreurs = resultat.diagnostics.filter((diagnostic) => diagnostic.gravite === 'erreur');
+    expect(erreurs).toHaveLength(1);
+    expect(erreurs[0].message).toContain('une longueur');
+    expect(erreurs[0].message).toContain('une durée');
   });
 
   it('refuse l’appel d’une fonction interne depuis un projet extérieur', () => {
