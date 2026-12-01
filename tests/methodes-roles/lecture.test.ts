@@ -104,3 +104,11 @@ describe('« afficher (…) » (défaut trouvé le 1er décembre)', () => {
     expect(p.programme!.corps[1]).toMatchObject({ type: 'Action', action: 'afficher', arguments: [{ type: 'AccesChamp', champ: 'solde' }] });
   });
 });
+
+describe('une fonction d’actions nommée comme une action', () => {
+  it('« ajouter(3) », collé à la parenthèse, appelle encore la fonction « ajouter »', () => {
+    const p = analyserSyntaxe(analyser(programme('variable total = 0 avec partagee', '', 'fonction ajouter avec x :', '>changer total par total + x', '', 'page "a" :', '>titre "A"', '>bouton "Plus"', '>quand l\'utilisateur clique sur "Plus" :', '>>ajouter(3)')));
+    const evenement = p.pages[0]!.corps.find((i) => i.type === 'Evenement') as { action: { corps: { type: string }[] } } | undefined;
+    expect(JSON.stringify(evenement)).not.toContain('"action":"ajouter"');
+  });
+});
