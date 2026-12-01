@@ -27,10 +27,15 @@ export const CARTE_ESP32_C = String.raw`/*
 #include "freertos/queue.h"
 #include "freertos/semphr.h"
 #include "driver/gpio.h"
+/* Le LEDC et l'ADC ne sont liés que si le micrologiciel a une modulation ou une entrée analogique (main/CMakeLists.txt). */
+#ifdef HC_AVEC_LEDC
 #include "driver/ledc.h"
+#endif
+#ifdef HC_AVEC_ADC
 #include "esp_adc/adc_oneshot.h"
 #include "esp_adc/adc_cali.h"
 #include "esp_adc/adc_cali_scheme.h"
+#endif
 #include "esp_timer.h"
 #include "esp_task_wdt.h"
 #include "esp_system.h"
@@ -143,11 +148,15 @@ void hcs_chien_lacher(void) { esp_task_wdt_delete(NULL); }
 
 static const HMicrologiciel *hcs_m = NULL;
 /** Modulation : le canal LEDC et sa résolution. Analogique : le canal de l'ADC et son étalonnage. */
+#ifdef HC_AVEC_LEDC
 static int hcs_canal_ledc[HCS_BROCHES];
 static int hcs_bits[HCS_BROCHES];
+#endif
+#ifdef HC_AVEC_ADC
 static adc_channel_t hcs_canal_adc[HCS_BROCHES];
 static adc_cali_handle_t hcs_etalonnage[HCS_BROCHES];
 static adc_oneshot_unit_handle_t hcs_adc1 = NULL;
+#endif
 
 static void hcs_verifier(esp_err_t e, const char *quoi, const HBroche *b) {
   if (e == ESP_OK) return;
@@ -156,6 +165,7 @@ static void hcs_verifier(esp_err_t e, const char *quoi, const HBroche *b) {
   hcs_arreter(raison);
 }
 
+#ifdef HC_AVEC_LEDC
 static void hcs_preparer_modulation(const HBroche *b, int i, int *timers, double *frequences, int *nombre_timers, int *canaux) {
   int timer = -1;
   for (int t = 0; t < *nombre_timers; t++) if (frequences[t] == b->frequence) timer = t;
@@ -179,6 +189,9 @@ static void hcs_preparer_modulation(const HBroche *b, int i, int *timers, double
   hcs_verifier(ledc_channel_config(&c), "le canal LEDC", b);
 }
 
+#endif
+
+#ifdef HC_AVEC_ADC
 static void hcs_preparer_analogique(const HBroche *b, int i) {
   adc_unit_t unite;
   hcs_verifier(adc_oneshot_io_to_channel(b->numero, &unite, &hcs_canal_adc[i]), "la lecture analogique", b);
@@ -198,14 +211,17 @@ static void hcs_preparer_analogique(const HBroche *b, int i) {
   if (adc_cali_create_scheme_line_fitting(&e, &hcs_etalonnage[i]) != ESP_OK) hcs_etalonnage[i] = NULL;
 #endif
 }
+#endif
 
 void hcs_preparer(const HMicrologiciel *m) {
   hcs_m = m;
   hcs_textes = xSemaphoreCreateMutexStatic(&hcs_textes_place);
   hcs_adc = xSemaphoreCreateMutexStatic(&hcs_adc_place);
+#ifdef HC_AVEC_LEDC
   int timers[LEDC_TIMER_MAX];
   double frequences[LEDC_TIMER_MAX];
   int nombre_timers = 0, canaux = 0;
+#endif
   for (int i = 0; i < m->nombre_broches && i < HCS_BROCHES; i++) {
     const HBroche *b = &m->broches[i];
     if (b->mode == HC_SORTIE || b->mode == HC_ENTREE) {
@@ -218,11 +234,13 @@ void hcs_preparer(const HMicrologiciel *m) {
       };
       hcs_verifier(gpio_config(&c), "la configuration de la broche", b);
       if (b->mode == HC_SORTIE) gpio_set_level(b->numero, 0);
-    } else if (b->mode == HC_MODULATION) {
-      hcs_preparer_modulation(b, i, timers, frequences, &nombre_timers, &canaux);
-    } else {
-      hcs_preparer_analogique(b, i);
     }
+#ifdef HC_AVEC_LEDC
+    else if (b->mode == HC_MODULATION) hcs_preparer_modulation(b, i, timers, frequences, &nombre_timers, &canaux);
+#endif
+#ifdef HC_AVEC_ADC
+    else if (b->mode == HC_ANALOGIQUE) hcs_preparer_analogique(b, i);
+#endif
   }
 }
 
@@ -238,13 +256,21 @@ bool hcs_lire(const HBroche *b, int i) {
 
 void hcs_regler(const HBroche *b, int i, double rapport) {
   (void)b;
+#ifndef HC_AVEC_LEDC
+  (void)i; (void)rapport;
+#else
   uint32_t plein = 1u << hcs_bits[i];
   uint32_t cycle = (uint32_t)lround(rapport * (double)plein);
   ledc_set_duty(LEDC_LOW_SPEED_MODE, (ledc_channel_t)hcs_canal_ledc[i], cycle);
   ledc_update_duty(LEDC_LOW_SPEED_MODE, (ledc_channel_t)hcs_canal_ledc[i]);
+#endif
 }
 
 double hcs_tension(const HBroche *b, int i) {
+#ifndef HC_AVEC_ADC
+  (void)b; (void)i;
+  return 0;
+#else
   int mv = 0, brut = 0;
   xSemaphoreTake(hcs_adc, portMAX_DELAY);
   esp_err_t e = hcs_etalonnage[i] ? adc_oneshot_get_calibrated_result(hcs_adc1, hcs_etalonnage[i], hcs_canal_adc[i], &mv) : adc_oneshot_read(hcs_adc1, hcs_canal_adc[i], &brut);
@@ -252,6 +278,7 @@ double hcs_tension(const HBroche *b, int i) {
   if (e != ESP_OK) h_erreur("la lecture de « %s » (broche %d) a échoué : %s.", b->nom, b->numero, esp_err_to_name(e));
   /* Sans étalonnage : 12 bits, environ 3,1 V à pleine échelle avec 12 dB d'atténuation. */
   return hcs_etalonnage[i] ? mv / 1000.0 : brut * 3.1 / 4095.0;
+#endif
 }
 
 /* ─── Les interruptions et les minuteries ─────────────────────────────── */

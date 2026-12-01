@@ -205,9 +205,9 @@ export function genererMicrologiciel(application: Application, options: { nom: s
   }
   const nom = nomC(options.nom).replace(/_/g, '-') || 'micrologiciel';
   return new Map([
-    ['CMakeLists.txt', `# Produit par Humalis depuis ${options.source} : le projet ESP-IDF du micrologiciel.\ncmake_minimum_required(VERSION 3.16)\ninclude($ENV{IDF_PATH}/tools/cmake/project.cmake)\nproject(${nom})\n`],
+    ['CMakeLists.txt', `# Produit par Humalis depuis ${options.source} : le projet ESP-IDF du micrologiciel.\n# MINIMAL_BUILD : seuls les composants dont le micrologiciel se sert sont construits.\ncmake_minimum_required(VERSION 3.22)\ninclude($ENV{IDF_PATH}/tools/cmake/project.cmake)\nidf_build_set_property(MINIMAL_BUILD ON)\nproject(${nom})\n`],
     ['sdkconfig.defaults', sdkconfig(m, carte)],
-    ['main/CMakeLists.txt', `# Le micrologiciel : programme.c (produit), humalis.c (l'exécution), carte-esp32.c (la carte).\nidf_component_register(\n  SRCS "programme.c" "humalis.c" "carte-esp32.c"\n  INCLUDE_DIRS "."\n  PRIV_REQUIRES esp_driver_gpio esp_driver_ledc esp_adc esp_timer\n)\ntarget_compile_definitions(\${COMPONENT_LIB} PRIVATE H_CARTE=1 H_SANS_SYSTEME=1)\ntarget_compile_options(\${COMPONENT_LIB} PRIVATE -std=gnu11 -Wno-unused-function -Wno-format-truncation)\n`],
+    ['main/CMakeLists.txt', cmakeMain(m)],
     ['main/programme.c', code],
     ['main/humalis.h', HUMALIS_H],
     ['main/humalis-carte.h', HUMALIS_CARTE_H],
@@ -215,6 +215,26 @@ export function genererMicrologiciel(application: Application, options: { nom: s
     ['main/carte-esp32.c', CARTE_ESP32_C],
     ['LISEZMOI.md', lisezmoiEsp(options.nom, options.source, carte, rapport)],
   ]);
+}
+
+/**
+ * main/CMakeLists.txt : seuls les pilotes dont le micrologiciel se sert (l'ADC n'est lié, et étalonné au démarrage, que
+ * s'il y a une entrée analogique ; le LEDC que s'il y a une modulation).
+ */
+function cmakeMain(m: MicrologicielRI): string {
+  const adc = m.broches.some((b) => b.mode === 'analogique');
+  const ledc = m.broches.some((b) => b.mode === 'modulation');
+  const composants = ['esp_driver_gpio', ...(ledc ? ['esp_driver_ledc'] : []), ...(adc ? ['esp_adc'] : []), 'esp_timer'];
+  const definitions = ['H_CARTE=1', 'H_SANS_SYSTEME=1', ...(adc ? ['HC_AVEC_ADC=1'] : []), ...(ledc ? ['HC_AVEC_LEDC=1'] : [])];
+  return `# Le micrologiciel : programme.c (produit), humalis.c (l'exécution), carte-esp32.c (la carte).
+idf_component_register(
+  SRCS "programme.c" "humalis.c" "carte-esp32.c"
+  INCLUDE_DIRS "."
+  PRIV_REQUIRES ${composants.join(' ')}
+)
+target_compile_definitions(\${COMPONENT_LIB} PRIVATE ${definitions.join(' ')})
+target_compile_options(\${COMPONENT_LIB} PRIVATE -std=gnu11 -Wno-unused-function -Wno-format-truncation)
+`;
 }
 
 function sdkconfig(m: MicrologicielRI, carte: Carte): string {
@@ -300,6 +320,9 @@ idf.py -p /dev/cu.usbserial-0001 flash monitor
 
 Chaque tâche a sa zone et sa pile, réservées au démarrage : rien n'est réservé ensuite. Une interruption ne fait que
 déposer son numéro dans une file : la tâche des événements (priorité 20) joue son bloc.
+
+Sans carte, le QEMU d'Espressif (\`idf_tools.py install qemu-xtensa\`, puis \`idf.py qemu monitor\`) fait tourner le
+démarrage, les tâches, les minuteries et le journal ; il n'émule pas l'entrée analogique (l'ADC).
 
 ${rapport}
 `;

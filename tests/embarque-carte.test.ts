@@ -255,4 +255,60 @@ describe('le projet ESP-IDF', () => {
     expect(existsSync(join(dossier, 'build', 'station.bin'))).toBe(true);
     expect(readFileSync(join(dossier, 'build', 'station.map'), 'utf8')).toContain('hc_lancer');
   }, 900_000);
+
+  // QEMU d'Espressif (idf_tools.py install qemu-xtensa) : le micrologiciel démarre et ses tâches tournent sur un ESP32-S3
+  // émulé. QEMU n'émule pas l'ADC (son étalonnage bloque au démarrage) : cet essai n'a pas d'entrée analogique.
+  const qemu = idf && existsSync(join(process.env.IDF_TOOLS_PATH || '/Volumes/MacSSD/outils/espressif', 'tools', 'qemu-xtensa'));
+  it.skipIf(!qemu || !existsSync(join(idf ?? '', 'tools', 'idf.py')))('tourne dans QEMU : démarrage, tâches sur les deux cœurs, minuterie, liste bornée de la carte', () => {
+    const source = programme(
+      'branchements :',
+      '>led sur la broche 2 en sortie',
+      '',
+      'chien de garde 2 secondes',
+      '',
+      'variable compte = 0',
+      'variable historique = liste de nombres de 3 au plus',
+      '',
+      'tache rapide toutes les 200 millisecondes, priorite haute, au plus 50 millisecondes :',
+      '>changer compte par compte + 1',
+      '>basculer led',
+      '',
+      'tache rapport toutes les 1 seconde, sur le coeur 1 :',
+      '>si nombre de historique est egal a 3 :',
+      '>>retirer element 1 de historique de historique',
+      '>ajouter compte a historique',
+      '>afficher "rapport : {nombre de historique} valeurs"',
+      '',
+      'toutes les 500 millisecondes :',
+      '>changer compte par compte + 100',
+      '',
+      'micrologiciel pour "esp32-s3" :',
+      '>afficher "démarrage dans QEMU"',
+    );
+    const r = compiler(source);
+    expect(r.diagnostics.filter((d) => d.gravite === 'erreur')).toEqual([]);
+    const dossier = mkdtempSync(join(racine, 'qemu-'));
+    for (const [chemin, contenu] of genererMicrologiciel(r.application!, { nom: 'essai', source: 'm.humalis', simulee: false })) {
+      mkdirSync(join(dossier, chemin, '..'), { recursive: true });
+      writeFileSync(join(dossier, chemin), contenu);
+    }
+    const outils = process.env.IDF_TOOLS_PATH || '/Volumes/MacSSD/outils/espressif';
+    const script = [
+      `. "${idf}/export.sh" >/dev/null 2>&1`,
+      'idf.py set-target esp32s3 >/dev/null 2>&1',
+      'idf.py build >/dev/null',
+      'cd build && python -m esptool --chip esp32s3 merge-bin --fill-flash-size 4MB -o flash.bin @flash_args >/dev/null',
+      `Q=$(ls -d "${outils}"/tools/qemu-xtensa/*/qemu/bin | head -1)`,
+      'timeout 15 "$Q/qemu-system-xtensa" -nographic -machine esp32s3 -drive file=flash.bin,if=mtd,format=raw -nic none > qemu.log 2>&1; cat qemu.log',
+    ].join(' && ');
+    const fini = spawnSync('bash', ['-c', script], { cwd: dossier, encoding: 'utf8', timeout: 900_000, env: { ...process.env, IDF_TOOLS_PATH: outils } });
+    const lignes = fini.stdout.split('\n').map((l) => l.trim());
+    expect(lignes, fini.stdout.slice(-3000) + fini.stderr.slice(-2000)).toContain('démarrage dans QEMU');
+    const rapports = lignes.filter((l) => l.startsWith('rapport :'));
+    // Une ligne par seconde (le démarrage de QEMU en prend quelques-unes) ; la liste de la carte ne dépasse pas sa borne.
+    expect(rapports.length).toBeGreaterThanOrEqual(4);
+    expect(rapports.slice(0, 4)).toEqual(['rapport : 1 valeurs', 'rapport : 2 valeurs', 'rapport : 3 valeurs', 'rapport : 3 valeurs']);
+    // Le chien de garde (2 s) ne fait jamais redémarrer la carte : aucune tâche ne bloque son tour.
+    expect(fini.stdout).not.toMatch(/Task watchdog|abort\(\)|Guru Meditation/);
+  }, 900_000);
 });
