@@ -7,7 +7,7 @@ import { simplifier } from './elements.js';
 import { proposerNom } from './suggestions.js';
 import { pascal } from '../cibles/web/noms.js';
 
-/** Ce que dit la chaîne d'un « vers » : une page (et peut-être une ancre), l'ancre de cette page, ou une adresse externe. */
+/** Ce que dit la chaîne d'un « vers » : une page (et peut-être une ancre), l'ancre de cette page, ou une adresse externe (ou un fichier du site). */
 export interface CibleLue {
   page?: string;
   ancre?: string;
@@ -18,13 +18,20 @@ export interface CibleLue {
 
 const SCHEMAS_PERMIS = ['http', 'https', 'mailto', 'tel'];
 
+/**
+ * « /images/logo.svg », « /documents/presse.pdf#page=2 » : un fichier du site,
+ * pas une page. Il commence par / et son dernier nom finit par une extension
+ * (un point suivi de lettres et de chiffres, dont au moins une lettre).
+ */
+const FICHIER_DU_SITE = /^\/(?:[^\s?#]*\/)?[^\s/?#]*\.(?=[a-z0-9]*[a-z])[a-z0-9]{1,10}(?:[?#].*)?$/i;
+
 /** Vrai si l'adresse est un schéma permis pour un lien externe (http, https, mailto, tel). */
 export function estAdresseExterne(valeur: string): boolean {
   const schema = /^([a-z][a-z0-9+.-]*):/i.exec(valeur.trim())?.[1]?.toLowerCase();
   return schema !== undefined && SCHEMAS_PERMIS.includes(schema);
 }
 
-/** « carte#desserts », « #desserts », « https://… », « mailto:… » : ce qu'un lien ou une redirection vise. */
+/** « carte#desserts », « #desserts », « https://… », « mailto:… », « /images/logo.svg » : ce qu'un lien ou une redirection vise. */
 export function lireCible(cible: string): CibleLue {
   // « lien "Site" vers "{adresse}" » : toute l'adresse vient d'une variable ; le schéma est vérifié à l'affichage.
   if (cible.trim().startsWith('{')) return { externe: true };
@@ -35,6 +42,8 @@ export function lireCible(cible: string): CibleLue {
       refus: `l'adresse « ${cible} » est refusée : un lien mène à une page, ou à une adresse en https://, http://, mailto: ou tel:. Les autres schémas (comme ${schema}:) peuvent exécuter du code ou lire des fichiers.`,
     };
   }
+  // Un fichier du site (« /images/logo.svg ») : son adresse est gardée telle quelle, comme une adresse externe.
+  if (FICHIER_DU_SITE.test(cible.trim())) return { externe: true };
   const diese = cible.indexOf('#');
   if (diese < 0) return { page: cible };
   return { ...(diese > 0 ? { page: cible.slice(0, diese) } : {}), ancre: cible.slice(diese + 1) };

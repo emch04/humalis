@@ -355,8 +355,10 @@ page "a_propos" :
 ```
 
 Un lien mène à une page (`vers "a_propos"`) ou à une adresse web
-(`vers "https://exemple.fr"`). Un bouton déclenche une action (voir les
-[événements](#14-les-événements)).
+(`vers "https://exemple.fr"`). Une adresse qui commence par `/` et finit par
+une extension de fichier (`vers "/images/logo.svg"`, `vers "/presse.pdf"`) mène
+à ce fichier du site : elle est gardée telle quelle. Un bouton déclenche une
+action (voir les [événements](#14-les-événements)).
 
 Un bouton peut aussi mener à une page, comme un lien, avec les mêmes
 paramètres : c'est un vrai bouton, qui fait `rediriger vers` quand on clique.

@@ -28,6 +28,7 @@ import { fichiersDesInteractions, cssInteractions } from './interactions.js';
 import { LECTURES_TS, lecturesDuChargement, routesPubliques, PRECHARGEMENT } from './lectures.js';
 import type { Diagnostic } from '../../analyse/erreurs.js';
 import { COULEURS_CSS } from './styles.js';
+import { prefixesEnPremier } from './prefixes-css.js';
 import { avecDoubleWeb, avecLocalesSynchro, avecSecuriteWeb, COMPTE_SECURISE_JS, DONNEES_LOCALES_JS, reglagesLocale } from '../commun/donnees-comptes-web.js';
 import { QRCODE_GENERATOR } from '../statique/qrcode-donnees.js';
 
@@ -315,10 +316,12 @@ export function genererProjetWeb(application: Application, options: OptionsWeb):
   if (enteteSuivie) fichiers.set('src/humalis/entete.ts', ENTETE_WEB);
 
   // Le CSS de l'utilisateur, recopié tel quel (décision W8), chargé après
-  // celui de Humalis pour pouvoir le redéfinir.
+  // celui de Humalis pour pouvoir le redéfinir. Seule exception : une propriété
+  // -webkit- écrite après la standard passe avant elle, sinon la compression
+  // du CSS ne garde qu'elle (prefixes-css.ts).
   const feuilles: string[] = [];
   if (application.css.length > 0) {
-    fichiers.set('src/styles/style.css', application.css.join('\n\n') + '\n');
+    fichiers.set('src/styles/style.css', prefixesEnPremier(application.css.join('\n\n') + '\n'));
     feuilles.push('style.css');
   }
   const nomsStyles = nomsDesStyles(application.fichiersStyle.map((f) => f.chemin), application.css.length > 0 ? ['style.css'] : []);
@@ -326,7 +329,7 @@ export function genererProjetWeb(application: Application, options: OptionsWeb):
     const contenu = options.fichiersStyle?.get(chemin);
     if (contenu === undefined) throw new Error(`le fichier de style « ${chemin} » n'a pas été lu`);
     const nom = nomsStyles.get(chemin)!;
-    fichiers.set(`src/styles/${nom}`, contenu);
+    fichiers.set(`src/styles/${nom}`, prefixesEnPremier(contenu));
     feuilles.push(nom);
   }
   const publiques = routesPubliques(application);
@@ -2506,7 +2509,7 @@ export function styles(formulaires = false, blocs = false): string {
         `.humalis-fond-${nom} { background: var(--humalis-${nom}); color: var(--humalis-${nom}-encre); border-color: transparent; }`,
     )
     .join('\n');
-  const translucide = '\n.humalis-fond-translucide { background: rgba(255, 255, 255, 0.6); backdrop-filter: blur(16px); -webkit-backdrop-filter: blur(16px); }';
+  const translucide = '\n.humalis-fond-translucide { background: rgba(255, 255, 255, 0.6); -webkit-backdrop-filter: blur(16px); backdrop-filter: blur(16px); }';
   return `/* Produit par Humalis : le jeu de styles nommés (couleur, fond, texte, taille, position, bordure). */${translucide}
 :root {
   color-scheme: light dark;
