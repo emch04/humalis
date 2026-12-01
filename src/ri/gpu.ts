@@ -77,7 +77,7 @@ export function attacherFonctionsGpu(application: Application): void {
       const aVoir = [...noms];
       while (aVoir.length) {
         for (const m of JSON.stringify(parNom.get(aVoir.pop()!)?.corps ?? []).match(/"type":"appel","nom":"[^"]+"/g) ?? []) {
-          const appele = m.slice(23, -1);
+          const appele = m.slice(22, -1);
           if (!noms.has(appele)) {
             noms.add(appele);
             aVoir.push(appele);

@@ -317,7 +317,7 @@ function fonctions(c: Contexte): string[] {
     vues.add(nom);
     const f = c.fonctions.get(nom);
     if (!f) return;
-    for (const appele of JSON.stringify(f.corps).match(/"type":"appel","nom":"[^"]+"/g) ?? []) visiter(appele.slice(23, -1));
+    for (const appele of JSON.stringify(f.corps).match(/"type":"appel","nom":"[^"]+"/g) ?? []) visiter(appele.slice(22, -1));
     ordre.push(f);
   };
   for (const nom of c.noyau.fonctions) visiter(nom);

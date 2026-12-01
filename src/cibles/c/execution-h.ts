@@ -3,6 +3,8 @@
  *
  * Écrit avec String.raw : le C s'écrit tel quel (aucun accent grave ni « dollar-accolade » dedans).
  */
+import { C_CARTE_H } from './execution-carte.js';
+
 export const HUMALIS_H = String.raw`/*
  * humalis.h : l'exécution des programmes Humalis traduits en C.
  *
@@ -372,6 +374,6 @@ HValeur h_environnement(HValeur nom);
 void h_creer_dossier(HValeur chemin);
 void h_supprimer_fichier(HValeur chemin);
 void h_attendre(HValeur millisecondes);
-
+${C_CARTE_H}
 #endif
 `;

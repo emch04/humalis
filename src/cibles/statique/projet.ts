@@ -339,6 +339,9 @@ export function verifierPourLeStatique(application: Application): Diagnostic[] {
     if (emploieLesJeux(ecran)) {
       diagnostics.push({ gravite: 'erreur', message: `la page « ${ecran.nom} » est un jeu (scène, « a chaque image » ou sons), qui n'est pas produit pour le site statique : compile-la pour le web, le bureau, Apple, Android ou Windows.`, ligne: ecran.ligne });
     }
+    if (/"type":"(parallele|gpu)"/.test(JSON.stringify([ecran.vue, ecran.gestionnaires]))) {
+      diagnostics.push({ gravite: 'erreur', message: `la page « ${ecran.nom} » calcule sur la carte graphique, ce que le site statique ne produit pas : compile-la pour le web, le bureau, Apple, Android ou Windows.`, ligne: ecran.ligne });
+    }
   }
   // « se connecter avec google » : pas encore écrit en JavaScript clair.
   for (const ecran of application.ecrans) {

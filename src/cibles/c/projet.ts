@@ -9,6 +9,7 @@
  *
  * Ce qui n'est pas encore traduit est refusé avant d'écrire quoi que ce soit, avec sa ligne (verifierPourC).
  */
+import { ecrireNoyau, noyauTransformer } from '../commun/gpu.js';
 import type { Action, Application, FonctionRI, PartieVariable, Test, TypeValeur, Valeur } from '../../ri/types.js';
 import { estCombine } from '../../ri/types.js';
 import { sousActions } from '../../ri/actions.js';
@@ -643,6 +644,11 @@ static HValeur ${c}_valeur(const HValeur *captures, int nombre, const HValeur *v
       // « lancer tache f(x) dans t » : la tâche lancée est la valeur de t ; « recevoir v depuis m » : la valeur reçue.
       case 'tacheLancee':
         return this.lancement(v.fonction, v.arguments, v.relances, v.ligne, p);
+      // « … sur la carte graphique » : sur le processeur, en précision simple (execution-carte.ts).
+      case 'gpu':
+        if (v.operation === 'somme') return `h_carte_somme(${x(v.liste!)})`;
+        if (v.operation === 'produitMatrices') return `h_carte_produit(${x(v.gauche!)}, ${x(v.droite!)})`;
+        return `h_carte_transformer(${x(v.liste!)}, ${this.noyauC(v)})`;
       case 'reception':
         return `h_recevoir(${x(v.canal)})`;
       case 'liste':
@@ -1247,9 +1253,56 @@ ${tete.join('\n')}${tete.length ? '\n' : ''}  return ${condition};
         l.push(`${r}}`);
         return;
       }
+      case 'parallele': {
+        // « pour chaque i … sur la carte graphique » : le noyau sur le processeur, en précision simple (execution-carte.ts).
+        const n = `h_noyau_${++this.compteur}`;
+        this.tirees.push(ecrireNoyau('c', a.noyau, a.corps, a.variable, a.noyau.definitions ?? [], n).code);
+        l.push(`${r}{`);
+        const listes = a.noyau.listes.map((liste, k) => `${n}_l${k}`);
+        a.noyau.listes.forEach((liste, k) => l.push(`${r}  size_t ${n}_n${k}; float *${listes[k]} = h_carte_simple(${this.valeur({ type: 'variable', nom: liste.nom }, p)}, &${n}_n${k});`));
+        l.push(`${r}  double ${n}_debut = trunc(${this.natif(a.debut, p, 'n')});`);
+        l.push(`${r}  double ${n}_tours = fmax(0, trunc(${this.natif(a.fin, p, 'n')}) - ${n}_debut + 1);`);
+        const scalaires = a.noyau.scalaires.map((s) => (s.genre === 'booleen' ? `(${this.natif({ type: 'variable', nom: s.nom }, p, 'b')} ? 1.0f : 0.0f)` : `(float)${this.natif({ type: 'variable', nom: s.nom }, p, 'n')}`));
+        l.push(`${r}  float ${n}_p[] = { (float)${n}_debut, (float)${n}_tours${a.noyau.listes.map((_, k) => `, (float)${n}_n${k}`).join('')}${scalaires.map((s) => `, ${s}`).join('')} };`);
+        l.push(`${r}  float *${n}_b[] = { ${listes.length ? listes.join(', ') : 'NULL'} };`);
+        l.push(`${r}  ${n}(${n}_p, ${n}_b);`);
+        a.noyau.listes.forEach((liste, k) => {
+          if (!liste.ecrite) return;
+          const c = p.trouver(liste.nom);
+          if (c === undefined) this.refuser(`« ${liste.nom} » n'est pas une variable que la cible C connaît ici.`);
+          else l.push(`${r}  h_changer(${c}, h_carte_liste(${listes[k]}, ${n}_n${k}));`);
+        });
+        for (const liste of listes) l.push(`${r}  free(${liste});`);
+        l.push(`${r}}`);
+        return;
+      }
       default:
         this.refuser(`${NOMS_ACTIONS[a.type] ?? 'cette action'} n'existe pas encore dans la cible C (un programme C sait calculer, afficher, lire et écrire des fichiers, attendre et quitter).`);
     }
+  }
+
+  /** Les fonctions du fichier qu'un noyau de la carte graphique appelle. */
+  private fonctionsDesNoyaux(): Set<string> {
+    if (this.noyauxLus) return this.noyauxLus;
+    const noms = new Set<string>();
+    const voir = (x: unknown): void => {
+      if (Array.isArray(x)) return x.forEach(voir);
+      if (!x || typeof x !== 'object') return;
+      const o = x as { type?: string; noyau?: { fonctions?: string[] } };
+      if ((o.type === 'parallele' || o.type === 'gpu') && o.noyau?.fonctions) for (const n of o.noyau.fonctions) noms.add(n);
+      for (const v of Object.values(o)) if (v && typeof v === 'object') voir(v);
+    };
+    voir([this.application.fonctions, this.application.programme]);
+    return (this.noyauxLus = noms);
+  }
+  private noyauxLus?: Set<string>;
+
+  /** Le noyau de « transformer … sur la carte graphique » : une fonction C tirée, rendue par son nom. */
+  private noyauC(v: Extract<Valeur, { type: 'gpu' }>): string {
+    const k = noyauTransformer(v.fonction!, v.noyau.fonctions);
+    const n = `h_noyau_${++this.compteur}`;
+    this.tirees.push(ecrireNoyau('c', k.noyau, k.corps, k.variable, v.noyau.definitions ?? [], n).code);
+    return n;
   }
 
   // ─── Les fonctions ────────────────────────────────────────────────────
@@ -1389,7 +1442,8 @@ ${tete.join('\n')}${tete.length ? '\n' : ''}  return ${condition};
     }
     const sansCadre = this.sansCadre;
     const retourC = o.vide ? 'void' : GenerateurC.typeC(o.retour);
-    const entete = `static ${retourC} ${this.nomsFonctions.get(o.nom) ?? o.nom}(${r.signature.join(', ') || 'void'})`;
+    // Une fonction qu'un noyau de la carte graphique appelle peut ne servir qu'à lui (il a sa copie en nombres simples).
+    const entete = `static ${this.fonctionsDesNoyaux().has(o.nom) ? 'H_PEUT_SERVIR ' : ''}${retourC} ${this.nomsFonctions.get(o.nom) ?? o.nom}(${r.signature.join(', ') || 'void'})`;
     const corps = r.l.join('\n');
     const tete: string[] = [];
     if (!sansCadre) tete.push('  HCadre cadre = h_ouvrir();');

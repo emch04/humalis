@@ -560,9 +560,10 @@ export function reglagesSceneJs(scene: SceneRI, t: TraduireJs, extra: { touche?:
 }
 
 /** Vrai si une page ou un composant emploie une phrase des jeux. */
-export function utiliseLesJeux(application: { ecrans: { vue: NoeudVue[]; gestionnaires: import('../../ri/types.js').Gestionnaire[] }[]; composants: { vue: NoeudVue[]; gestionnaires: import('../../ri/types.js').Gestionnaire[] }[] }): boolean {
-  return [...application.ecrans, ...application.composants].some((e) => emploieLesJeux(e));
+export function utiliseLesJeux(application: { ecrans: { vue: NoeudVue[]; gestionnaires: import('../../ri/types.js').Gestionnaire[] }[]; composants: { vue: NoeudVue[]; gestionnaires: import('../../ri/types.js').Gestionnaire[] }[]; fonctions?: unknown[] }): boolean {
+  // Les jeux et la carte graphique (src/ri/gpu.ts) : tous deux produits par le moteur Humalis.
+  return [...application.ecrans, ...application.composants].some((e) => emploieLesJeux(e)) || /"type":"(parallele|gpu)"/.test(JSON.stringify([application.ecrans, application.composants, application.fonctions ?? []]));
 }
 
 /** Les jeux demandent le moteur Humalis (ou une application native) : ni React, ni le site statique. */
-export const REFUS_JEUX_REACT = 'les jeux (scène, « a chaque image », sons) sont produits par le moteur Humalis : retirez « --moteur react » (ou « "moteur": "react" » de humalis.projet.json), ou compilez pour Apple, Android ou Windows.';
+export const REFUS_JEUX_REACT = 'les jeux (scène, « a chaque image », sons) et la carte graphique sont produits par le moteur Humalis : retirez « --moteur react » (ou « "moteur": "react" » de humalis.projet.json), ou compilez pour Apple, Android ou Windows.';
