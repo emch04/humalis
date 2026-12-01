@@ -5,6 +5,7 @@
  * Un dictionnaire est un objet JavaScript ordinaire (il s'écrit tel quel en JSON). Ses clés sont des textes ; une
  * clé est écrite avec `Object.defineProperty`, pour qu'une clé « __proto__ » reste une clé comme une autre.
  */
+import { DECIMAUX_OCTETS_JS } from './decimaux-octets.js';
 import { NOMS_TACHES, TACHES_JS } from './taches.js';
 import type { Valeur } from '../../ri/types.js';
 
@@ -12,6 +13,22 @@ type Generaliste = Extract<Valeur, { type: 'generaliste' }>;
 
 /** Le nom de l'outil de chaque opération (humalis.js, humalis/outils, programme.mjs). */
 const OUTILS = {
+  trierDecimaux: 'trierDecimauxHumalis',
+  agregatDecimal: 'agregatDecimalHumalis',
+  comparerOctets: 'comparerOctetsHumalis',
+  enDecimal: 'enDecimalHumalis',
+  decimalDuServeur: 'decimalDuServeurHumalis',
+  octetsDuServeur: 'octetsDuServeurHumalis',
+  additionDecimale: 'additionDecimaleHumalis',
+  soustractionDecimale: 'soustractionDecimaleHumalis',
+  produitDecimal: 'produitDecimalHumalis',
+  divisionDecimale: 'divisionDecimaleHumalis',
+  comparerDecimaux: 'comparerDecimauxHumalis',
+  formaterDecimal: 'formaterDecimalHumalis',
+  octetsDe: 'octetsDeHumalis',
+  texteDesOctets: 'texteDesOctetsHumalis',
+  compterOctets: 'compterOctetsHumalis',
+  elementOctets: 'elementOctetsHumalis',
   decouper: 'decouperHumalis',
   joindre: 'joindreHumalis',
   caracteres: 'caracteresHumalis',
@@ -259,6 +276,7 @@ const GENERALISTE_BASE_JS = FUSEAUX_JS + `  // ─── Le texte, le JSON et le
 
   /** « en nombre de "4,5" » : le nombre écrit ; la virgule ou le point, et les espaces des milliers, sont acceptés. */
   function enNombreHumalis(texte) {
+    if (estDecimalHumalis(texte)) return Number(texte.toJSON());
     if (typeof texte === 'number') return texte;
     const ecrit = String(texte ?? '').trim().replace(/[\\s\\u00a0\\u202f]/g, '').replace(',', '.');
     const nombre = ecrit === '' ? NaN : Number(ecrit);
@@ -277,6 +295,8 @@ const GENERALISTE_BASE_JS = FUSEAUX_JS + `  // ─── Le texte, le JSON et le
 
   /** Une copie de la valeur dont chaque fiche a ses clés dans l'ordre alphabétique. */
   function trierClesHumalis(valeur) {
+    if (estDecimalHumalis(valeur)) return valeur.toJSON();
+    if (valeur instanceof Uint8Array) return Array.from(valeur);
     if (Array.isArray(valeur)) return valeur.map(trierClesHumalis);
     if (valeur === null || typeof valeur !== 'object') return valeur;
     const copie = {};
@@ -585,7 +605,7 @@ const GENERALISTE_BASE_JS = FUSEAUX_JS + `  // ─── Le texte, le JSON et le
   /** « empreinte de t » : SHA-256 du texte (UTF-8), en hexadécimal ; calculée ici, sans attente. */
   function empreinteHumalis(texte) {
     const K = constantesSha256Humalis;
-    const octets = new TextEncoder().encode(String(texte ?? ''));
+    const octets = texte instanceof Uint8Array ? texte : new TextEncoder().encode(String(texte ?? ''));
     const h = [0x6a09e667, 0xbb67ae85, 0x3c6ef372, 0xa54ff53a, 0x510e527f, 0x9b05688c, 0x1f83d9ab, 0x5be0cd19];
     const longueur = octets.length;
     const total = Math.ceil((longueur + 9) / 64) * 64;
@@ -631,7 +651,7 @@ const GENERALISTE_BASE_JS = FUSEAUX_JS + `  // ─── Le texte, le JSON et le
   /** « en base64 de t », « depuis base64 de t » : le texte en UTF-8. */
   function enBase64Humalis(texte) {
     let binaire = '';
-    for (const octet of new TextEncoder().encode(String(texte ?? ''))) binaire += String.fromCharCode(octet);
+    for (const octet of (texte instanceof Uint8Array ? texte : new TextEncoder().encode(String(texte ?? '')))) binaire += String.fromCharCode(octet);
     return btoa(binaire);
   }
   function depuisBase64Humalis(texte) {
@@ -884,7 +904,7 @@ const GENERALISTE_BASE_JS = FUSEAUX_JS + `  // ─── Le texte, le JSON et le
 `;
 
 /** Les outils, puis les tâches et les canaux (niveau 5 ; ni le serveur ni le HTML de départ ne les lancent). */
-export const GENERALISTE_JS = GENERALISTE_BASE_JS + TACHES_JS;
+export const GENERALISTE_JS = DECIMAUX_OCTETS_JS + GENERALISTE_BASE_JS + TACHES_JS;
 
 /** La même opération, calculée tout de suite (le serveur en mémoire de « humalis lancer ») : une erreur est levée. */
 export function appliquerGeneraliste(operation: Generaliste['operation'], args: unknown[]): unknown {
@@ -916,9 +936,9 @@ function OUTILS_EVALUES(): Record<string, unknown> {
 
 /** Les mêmes outils, en TypeScript, pour la cible React (src/humalis/outils.ts) : écrits seulement s'ils servent. */
 export function generalisteTs(): string {
-  return `${GENERALISTE_BASE_JS.replace(/^ {2}/gm, '')
+  return `${(DECIMAUX_OCTETS_JS + GENERALISTE_BASE_JS).replace(/^ {2}/gm, '')
     .replace(/^function /gm, 'export function ')
     .replace(/^export function (extraitHumalis|dictionnaireLuHumalis|trierClesHumalis|nombreLuHumalis|dateLueHumalis|motifLuHumalis|formatFuseauHumalis)\(/gm, 'function $1(')
-    .replace(/^export function (parcoursHumalis)\(/m, 'function $1(')
+    .replace(/^export function (estDecimalHumalis|ecritDecimalHumalis|decimalHumalis|alignerDecimauxHumalis|arrondirQuotientDecimalHumalis|afficherDecimalHumalis|octetsHumalis|parcoursHumalis)\(/m, 'function $1(')
     .replace(/function (\w+)\(([^)]*)\)/g, (_, nom: string, params: string) => `function ${nom}(${params.split(',').map((p) => p.trim()).filter(Boolean).map((p) => (p.startsWith('...') ? `${p}: any[]` : `${p}?: any`)).join(', ')}): any`)}`;
 }

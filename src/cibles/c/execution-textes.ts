@@ -9,7 +9,7 @@ export const C_TEXTES = String.raw`
 static uint32_t h_utf8_lire(const unsigned char *s, size_t n, size_t *i) {
   unsigned char c = s[*i];
   if (c < 0x80) { (*i)++; return c; }
-  int suite = c >= 0xF0 && c <= 0xF4 ? 3 : c >= 0xE0 ? 2 : c >= 0xC2 && c < 0xE0 ? 1 : -1;
+  int suite = c >= 0xF0 && c <= 0xF4 ? 3 : c >= 0xE0 && c <= 0xEF ? 2 : c >= 0xC2 && c < 0xE0 ? 1 : -1;
   if (suite < 0) { (*i)++; return 0xFFFD; }
   uint32_t cp = c & (0x3F >> suite);
   size_t j = *i + 1;
@@ -69,20 +69,22 @@ static void h_ecrit_car(HEcrit *e, uint32_t cp) {
 static void h_ecrit_texte(HEcrit *e, HValeur t) { h_ecrit(e, h_t(t)->car, h_t(t)->octets); }
 static HValeur h_ecrit_fin(HEcrit *e) { return h_texte_n((char *)e->bloc->memoire, e->n); }
 
+static bool h_utf8_valide(const unsigned char *s, size_t n) {
+  for (size_t i = 0; i < n;) {
+    size_t avant = i;
+    uint32_t cp = h_utf8_lire(s, n, &i);
+    if (cp == 0xFFFD && !(i - avant == 3 && s[avant] == 0xEF && s[avant + 1] == 0xBF && s[avant + 2] == 0xBD)) return false;
+  }
+  return true;
+}
+
 /** Un texte venu de l'extérieur (arguments, fichiers) : une suite d'octets invalide devient U+FFFD. */
 static HValeur h_texte_utf8(const char *octets, size_t n) {
   const unsigned char *s = (const unsigned char *)octets;
-  size_t i = 0;
-  bool valide = true;
-  while (i < n) {
-    size_t avant = i;
-    uint32_t cp = h_utf8_lire(s, n, &i);
-    if (cp == 0xFFFD && !(i - avant == 3 && s[avant] == 0xEF && s[avant + 1] == 0xBF && s[avant + 2] == 0xBD)) { valide = false; break; }
-  }
-  if (valide) return h_texte_n(octets, n);
+  if (h_utf8_valide(s, n)) return h_texte_n(octets, n);
   HEcrit e;
   h_ecrit_debut(&e, n + 16);
-  for (i = 0; i < n;) h_ecrit_car(&e, h_utf8_lire(s, n, &i));
+  for (size_t i = 0; i < n;) h_ecrit_car(&e, h_utf8_lire(s, n, &i));
   return h_ecrit_fin(&e);
 }
 
@@ -198,7 +200,7 @@ static void h_nombre_fr(double x, int min_decimales, int max_decimales, const ch
 
 /* ─── String() de JavaScript ──────────────────────────────────────────── */
 
-static void h_ecrit_js(HEcrit *e, HValeur v, bool dans_liste);
+static void h_ecrit_octets_texte(HEcrit *e, HValeur v, const char *separateur);
 
 static void h_ecrit_js(HEcrit *e, HValeur v, bool dans_liste) {
   char nombre[40];
@@ -207,6 +209,8 @@ static void h_ecrit_js(HEcrit *e, HValeur v, bool dans_liste) {
     case H_BOOLEEN: h_ecrit_c(e, v.v.b ? "true" : "false"); break;
     case H_NOMBRE: case H_ENTIER: h_nombre_ecrit(v, nombre); h_ecrit_c(e, nombre); break;
     case H_TEXTE: h_ecrit_texte(e, v); break;
+    case H_DECIMAL: h_ecrit_texte(e, h_formater_decimal(v, H_RIEN_V)); break;
+    case H_OCTETS: h_ecrit_octets_texte(e, v, ","); break;
     case H_LISTE: {
       HListe *l = h_l(v);
       for (size_t i = 0; i < l->nombre; i++) {
@@ -224,7 +228,8 @@ HValeur h_en_texte(HValeur v) {
   if (v.genre == H_TEXTE) return v;
   HEcrit e;
   h_ecrit_debut(&e, 32);
-  h_ecrit_js(&e, v, false);
+  if (v.genre == H_OCTETS) h_ecrit_octets_texte(&e, v, ", ");
+  else h_ecrit_js(&e, v, false);
   return h_ecrit_fin(&e);
 }
 

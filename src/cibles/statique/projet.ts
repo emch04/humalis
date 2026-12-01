@@ -454,7 +454,8 @@ export const MESSAGES_JS = `  // ─── Les messages (« afficher ») ──�
     const lu = document.createElement('span');
     lu.className = 'humalis-message-texte';
     lu.setAttribute('role', genre === 'erreur' ? 'alert' : 'status');
-    lu.textContent = texte;
+    const contenu = Array.isArray(texte) || texte instanceof Uint8Array ? texte.join(', ') : texte;
+    lu.textContent = contenu;
     message.append(lu);
     let minuterie;
     const fermer = () => {

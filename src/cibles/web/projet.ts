@@ -589,7 +589,7 @@ export function donneesDesPages(serveur: ServeurRI): ServeurRI['donnees'] {
 /** Les interfaces des données du serveur, lues par les pages. */
 export function donneesTs(application: Application): string {
   const typeChamp = (t: import('../../ri/types.js').TypeChamp): string =>
-    t.genre === 'fiche' ? `{ ${t.champs.map((champ) => `${camel(champ.nom)}: ${typeChamp(champ.type)}`).join('; ')} }` : t.genre === 'liste' ? `${typeChamp(t.de)}[]` : t.genre === 'donnee' ? pascal(t.nom) : t.genre === 'nombre' ? 'number' : t.genre === 'booleen' ? 'boolean' : t.genre === 'fichier' ? '{ nom: string; type: string; taille: number; pages: number; adresse: string }' : 'string';
+    t.genre === 'fiche' ? `{ ${t.champs.map((champ) => `${camel(champ.nom)}: ${typeChamp(champ.type)}`).join('; ')} }` : t.genre === 'liste' ? `${typeChamp(t.de)}[]` : t.genre === 'donnee' ? pascal(t.nom) : t.genre === 'nombre' ? 'number' : t.genre === 'octets' ? 'number[]' : t.genre === 'booleen' ? 'boolean' : t.genre === 'fichier' ? '{ nom: string; type: string; taille: number; pages: number; adresse: string }' : 'string';
   const interfaces = [...application.serveurs.map((s) => ({ nom: s.nom, donnees: donneesDesPages(s) })), ...application.sources].flatMap((s) =>
     s.donnees.map(
       (d) => `/** La donnée « ${d.nom} » du serveur « ${s.nom} ». */
@@ -1024,7 +1024,7 @@ const DUREES: Record<Genre, number> = { info: 4000, reussite: 4000, avertissemen
 const PILE = 3;
 
 /** Afficher un message ; une fonction seule en troisième place est le bouton « Réessayer » d'une requête. */
-type Afficher = (texte: string, genre?: Genre, options?: OptionsMessage | (() => void)) => void;
+type Afficher = (texte: string | readonly unknown[] | Uint8Array, genre?: Genre, options?: OptionsMessage | (() => void)) => void;
 
 const Contexte = createContext<Afficher>(() => {});
 
@@ -1041,7 +1041,8 @@ export function Messages({ children }: { children: ReactNode }) {
     const reglages: OptionsMessage = typeof options === 'function' ? { action: { libelle: 'Réessayer', faire: options }, duree: 12000 } : options;
     // Un message qui propose un bouton reste le temps de le lire et de cliquer (6 s) ; « pendant … » choisit la durée.
     const duree = reglages.persistant ? null : reglages.duree ?? (reglages.action ? 6000 : DUREES[genre]);
-    const message: Message = { id: ++suivant.current, texte, genre, duree, ...(reglages.action ? { action: reglages.action } : {}) };
+    const contenu = Array.isArray(texte) || texte instanceof Uint8Array ? texte.join(', ') : String(texte ?? '');
+    const message: Message = { id: ++suivant.current, texte: contenu, genre, duree, ...(reglages.action ? { action: reglages.action } : {}) };
     setMessages((liste) => [...liste, message].slice(-PILE));
   }, []);
 

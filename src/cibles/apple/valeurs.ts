@@ -12,6 +12,8 @@ import { chaineSwift, cleJson, echapper, nomSwift, nomType } from './noms.js';
 
 const TEXTE: TypeValeur = { genre: 'texte' };
 const NOMBRE: TypeValeur = { genre: 'nombre' };
+const DECIMAL: TypeValeur = { genre: 'decimal' };
+const OCTETS: TypeValeur = { genre: 'octets' };
 /** Une matrice : une liste de lignes de nombres (niveau 5). */
 const MATRICE: TypeValeur = { genre: 'liste', de: { genre: 'liste', de: NOMBRE } };
 const BOOLEEN: TypeValeur = { genre: 'booleen' };
@@ -84,6 +86,10 @@ export class Types {
         return { genre: 'donnee', nom: t.nom };
       case 'nombre':
         return NOMBRE;
+      case 'decimal':
+        return DECIMAL;
+      case 'octets':
+        return OCTETS;
       case 'booleen':
         return BOOLEEN;
       case 'fichier':
@@ -170,6 +176,10 @@ export class Types {
       // « nombre entier » : un vrai Int ; les autres nombres sont des Double.
       case 'nombre':
         return type.entier ? 'Int' : 'Double';
+      case 'decimal':
+        return 'DecimalHumalis';
+      case 'octets':
+        return 'OctetsHumalis';
       case 'booleen':
         return 'Bool';
       case 'liste':
@@ -516,6 +526,8 @@ export class Valeurs {
     const souple = (v: Valeur) => this.vers(this.expr(v), INCONNU);
     const liste: TypeValeur = { genre: 'liste', de: TEXTE };
     const matrice = (v: Valeur) => this.vers(this.listePresente(v), MATRICE);
+    const decimal = (v: Valeur) => this.vers(this.expr(v, DECIMAL), DECIMAL);
+    const octets = (v: Valeur) => this.vers(this.expr(v, OCTETS), OCTETS);
     switch (valeur.operation) {
       case 'decouper':
         return { code: `decouperHumalis(${this.texte(a[0])}, ${this.texte(a[1])})`, type: liste, opt: false };
@@ -528,7 +540,41 @@ export class Valeurs {
       case 'sansEspaces':
         return { code: `sansEspacesHumalis(${this.texte(a[0])})`, type: TEXTE, opt: false };
       case 'enNombre':
-        return { code: this.outil('enNombreHumalis', this.texte(a[0])), type: NOMBRE, opt: false };
+        return { code: this.outil('enNombreHumalis', souple(a[0])), type: NOMBRE, opt: false };
+      case 'decimalDuServeur':
+        return a[1] ? { code: this.outil('enDecimalHumalis', souple(a[0])), type: DECIMAL, opt: false } : this.expr(a[0]);
+      case 'octetsDuServeur':
+        return a[1] ? { code: this.outil('octetsDeJsonHumalis', souple(a[0])), type: OCTETS, opt: false } : this.expr(a[0]);
+      case 'enDecimal':
+        return { code: this.outil('enDecimalHumalis', souple(a[0])), type: DECIMAL, opt: false };
+      case 'additionDecimale':
+      case 'soustractionDecimale':
+      case 'produitDecimal':
+      case 'divisionDecimale':
+        return { code: this.outil(`${valeur.operation}Humalis`, `${decimal(a[0])}, ${decimal(a[1])}`), type: DECIMAL, opt: false };
+      case 'comparerDecimaux':
+        return { code: `comparerDecimauxHumalis(${decimal(a[0])}, ${decimal(a[1])})`, type: NOMBRE, opt: false };
+      case 'trierDecimaux':
+      case 'agregatDecimal': {
+        const listeDecimaux: TypeValeur = { genre: 'liste', de: DECIMAL };
+        const valeurs = this.vers(this.expr(a[0], listeDecimaux), listeDecimaux);
+        if (valeur.operation === 'trierDecimaux') {
+          return { code: `trierDecimauxHumalis(${valeurs}, ${this.vers(this.expr(a[1]), BOOLEEN)})`, type: listeDecimaux, opt: false };
+        }
+        return { code: this.outil('agregatDecimalHumalis', `${valeurs}, ${this.texte(a[1])}`), type: DECIMAL, opt: false };
+      }
+      case 'comparerOctets':
+        return { code: `comparerOctetsHumalis(${octets(a[0])}, ${octets(a[1])})`, type: NOMBRE, opt: false };
+      case 'formaterDecimal':
+        return { code: `formaterDecimalHumalis(${decimal(a[0])}${a[1] ? `, ${this.texte(a[1])}` : ''})`, type: TEXTE, opt: false };
+      case 'octetsDe':
+        return { code: `octetsDeHumalis(${this.texte(a[0])})`, type: OCTETS, opt: false };
+      case 'texteDesOctets':
+        return { code: this.outil('texteDesOctetsHumalis', octets(a[0])), type: TEXTE, opt: false };
+      case 'compterOctets':
+        return { code: `compterOctetsHumalis(${octets(a[0])})`, type: NOMBRE, opt: false };
+      case 'elementOctets':
+        return { code: this.outil('elementOctetsHumalis', `${this.nombre(a[0])}, ${octets(a[1])}`), type: NOMBRE, opt: false };
       case 'lireJson':
         return { code: this.outil('lireJsonHumalis', this.texte(a[0])), type: INCONNU, opt: false };
       case 'enJson':
@@ -606,7 +652,7 @@ export class Valeurs {
       }
       case 'empreinte':
       case 'enBase64':
-        return { code: `${valeur.operation}Humalis(${this.texte(a[0])})`, type: TEXTE, opt: false };
+        return { code: `${valeur.operation}Humalis(${souple(a[0])})`, type: TEXTE, opt: false };
       case 'depuisBase64':
         return { code: this.outil('depuisBase64Humalis', this.texte(a[0])), type: TEXTE, opt: false };
       case 'identifiantUnique':

@@ -69,7 +69,7 @@ static size_t h_grouper_colonnes(HValeur *sortie, size_t total, bool plus, HList
   size_t *max_colonne = h_bloc(colonnes * sizeof *max_colonne);
   for (size_t i = 0; i < colonnes; i++) {
     size_t ligne = 0;
-    for (size_t j = i; j < total; j += colonnes) if (largeurs[j] > ligne && j < n) ligne = largeurs[j];
+    for (size_t j = i; j < total; j += colonnes) if (j < n && largeurs[j] > ligne) ligne = largeurs[j];
     max_colonne[i] = ligne + 2;
   }
   bool a_droite = true;
@@ -136,6 +136,29 @@ static HValeur h_reduire(HValeur *sortie, size_t n, const char *ouvre, const cha
   return h_ecrit_fin(&e);
 }
 
+static HValeur h_inspecter_octets(HValeur v, int profondeur, HInspection *ctx) {
+  HOctets *o = h_o(v);
+  if (o->nombre == 0) return h_texte("[]");
+  if (profondeur > 2) return h_texte("[Array]");
+  size_t n = o->nombre < 100 ? o->nombre : 100;
+  HValeur morceaux[101], elements[100];
+  HListe source = { .nombre = n, .elements = elements };
+  ctx->profondeur_courante = profondeur + 1;
+  for (size_t i = 0; i < n; i++) {
+    char chiffre[4];
+    int longueur = snprintf(chiffre, sizeof chiffre, "%u", (unsigned)o->donnees[i]);
+    morceaux[i] = h_texte_n(chiffre, (size_t)longueur);
+    elements[i] = h_entier(o->donnees[i]);
+  }
+  if (o->nombre > 100) {
+    char suite[48];
+    size_t reste = o->nombre - 100;
+    int longueur = snprintf(suite, sizeof suite, "... %zu more item%s", reste, reste > 1 ? "s" : "");
+    morceaux[n++] = h_texte_n(suite, (size_t)longueur);
+  }
+  return h_reduire(morceaux, n, "[", "]", profondeur + 1, ctx, &source, o->nombre > 100);
+}
+
 static HValeur h_inspecter(HValeur v, int profondeur, HInspection *ctx, bool haut) {
   char nombre[40];
   switch (v.genre) {
@@ -152,6 +175,8 @@ static HValeur h_inspecter(HValeur v, int profondeur, HInspection *ctx, bool hau
       h_ecrit_cite(&e, v);
       return h_ecrit_fin(&e);
     }
+    case H_DECIMAL: return h_formater_decimal(v, H_RIEN_V);
+    case H_OCTETS: return h_inspecter_octets(v, profondeur, ctx);
     case H_FONCTION: {
       HFonction *f = (HFonction *)v.v.o;
       HEcrit e;
@@ -262,6 +287,22 @@ static void h_ecrit_json(HEcrit *e, HValeur v, bool trier) {
       h_ecrit_c(e, nombre);
       break;
     case H_TEXTE: h_ecrit_json_texte(e, h_t(v)); break;
+    case H_DECIMAL:
+      h_ecrit_c(e, "\"");
+      h_ecrit_decimal(e, h_decimal_lu(v), false);
+      h_ecrit_c(e, "\"");
+      break;
+    case H_OCTETS: {
+      HOctets *o = h_o(v);
+      h_ecrit_c(e, "[");
+      for (size_t i = 0; i < o->nombre; i++) {
+        snprintf(nombre, sizeof nombre, "%u", (unsigned)o->donnees[i]);
+        if (i > 0) h_ecrit_c(e, ",");
+        h_ecrit_c(e, nombre);
+      }
+      h_ecrit_c(e, "]");
+      break;
+    }
     case H_LISTE: {
       HListe *l = h_l(v);
       h_ecrit_c(e, "[");
@@ -520,6 +561,8 @@ static void h_apercu(HEcrit *e, HValeur v, int profondeur) {
       return;
     }
     case H_TEXTE: h_ecrit_json_texte(e, h_t(v)); return;
+    case H_DECIMAL: h_ecrit_decimal(e, h_decimal_lu(v), true); return;
+    case H_OCTETS: h_ecrit_json(e, v, true); return;
     case H_LISTE: {
       HListe *l = h_l(v);
       char n[64];
@@ -582,11 +625,12 @@ HValeur h_empreinte(HValeur texte) {
     0xe49b69c1, 0xefbe4786, 0x0fc19dc6, 0x240ca1cc, 0x2de92c6f, 0x4a7484aa, 0x5cb0a9dc, 0x76f988da, 0x983e5152, 0xa831c66d, 0xb00327c8, 0xbf597fc7, 0xc6e00bf3, 0xd5a79147, 0x06ca6351, 0x14292967,
     0x27b70a85, 0x2e1b2138, 0x4d2c6dfc, 0x53380d13, 0x650a7354, 0x766a0abb, 0x81c2c92e, 0x92722c85, 0xa2bfe8a1, 0xa81a664b, 0xc24b8b70, 0xc76c51a3, 0xd192e819, 0xd6990624, 0xf40e3585, 0x106aa070,
     0x19a4c116, 0x1e376c08, 0x2748774c, 0x34b0bcb5, 0x391c0cb3, 0x4ed8aa4a, 0x5b9cca4f, 0x682e6ff3, 0x748f82ee, 0x78a5636f, 0x84c87814, 0x8cc70208, 0x90befffa, 0xa4506ceb, 0xbef9a3f7, 0xc67178f2 };
-  HValeur t = h_ou_vide(texte);
-  size_t longueur = h_t(t)->octets, total = ((longueur + 9 + 63) / 64) * 64;
+  size_t longueur;
+  const unsigned char *s = h_donnees_ou_texte(texte, &longueur);
+  size_t total = ((longueur + 9 + 63) / 64) * 64;
   unsigned char *bloc = h_bloc(total);
   memset(bloc, 0, total);
-  memcpy(bloc, h_t(t)->car, longueur);
+  memcpy(bloc, s, longueur);
   bloc[longueur] = 0x80;
   uint64_t bits = (uint64_t)longueur * 8;
   for (int i = 0; i < 8; i++) bloc[total - 1 - i] = (unsigned char)(bits >> (8 * i));
@@ -615,9 +659,8 @@ HValeur h_empreinte(HValeur texte) {
 static const char h_alphabet64[] = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
 
 HValeur h_en_base64(HValeur texte) {
-  HValeur t = h_ou_vide(texte);
-  const unsigned char *s = (const unsigned char *)h_t(t)->car;
-  size_t n = h_t(t)->octets;
+  size_t n;
+  const unsigned char *s = h_donnees_ou_texte(texte, &n);
   HEcrit e;
   h_ecrit_debut(&e, n * 4 / 3 + 8);
   for (size_t i = 0; i < n; i += 3) {

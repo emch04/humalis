@@ -1,0 +1,65 @@
+type article :
+    prix : decimal
+    etiquette : octets
+
+fonction additionner avec montant (decimal) et taxe (decimal) rend decimal :
+    rendre montant + taxe
+
+programme :
+    variable prix (decimal) = 0,10
+    variable total (decimal) = additionner(prix, 0,20)
+    afficher "{total en euros}"
+    variable tiers (decimal) = 2 / 3
+    afficher "{tiers}"
+    variable prix_lu = en decimal de (lire json (en json de total))
+    si prix_lu est egal a 0,3 :
+        afficher vrai
+    afficher en nombre de prix_lu
+    variable etiquette = octets de "été"
+    variable objet = article avec prix 9999999999999999,25 et etiquette etiquette
+    afficher "{objet.prix}"
+    ecrire objet.etiquette dans le fichier "etiquette.bin"
+    lire les octets du fichier "etiquette.bin" dans copie
+    afficher nombre de copie
+    afficher element 1 de copie
+    afficher texte de copie
+    afficher en base64 de copie
+    afficher empreinte de copie
+    variable milliard (decimal) = 1000000000
+    variable dividende (decimal) = 10000000005
+    afficher en json de (milliard / 3)
+    afficher en json de (tiers * tiers)
+    afficher en json de (dividende / 11)
+    variable valeurs (liste de decimaux) = [10, 9, 0,5, 9007199254740993,02, 9007199254740993,01]
+    afficher en json de (trier valeurs)
+    afficher en json de (trier valeurs decroissant)
+    variable mesures (liste de decimaux) = [0,1, 0,2, 0,3]
+    afficher en json de (somme de mesures)
+    afficher en json de (moyenne de mesures)
+    afficher en json de (minimum de mesures)
+    afficher en json de (maximum de mesures)
+    variable vides (liste de decimaux) = []
+    afficher en json de (somme de vides)
+    afficher en json de (moyenne de vides)
+    afficher en json de (minimum de vides)
+    afficher en json de (maximum de vides)
+    variable grandes (liste de decimaux) = [9999999999999999999999999999, 9999999999999999999999999999]
+    afficher en json de (moyenne de grandes)
+    variable gauche = octets de "ab"
+    variable droite = octets de "ab"
+    variable autre = octets de "abc"
+    si gauche est egal a droite :
+        afficher "égaux"
+    si gauche est different de autre :
+        afficher "différents"
+    si gauche est different de droite :
+        afficher "inattendu"
+    variable codes = [97, 98]
+    afficher gauche
+    afficher codes
+    afficher "{gauche}"
+    afficher "{codes}"
+    variable binaire_lu (octets) = lire json (en json de etiquette)
+    variable montant_lu (decimal) = lire json (en json de (en decimal de "9007199254740993,01"))
+    afficher texte de binaire_lu
+    afficher en json de (montant_lu + 0,02)

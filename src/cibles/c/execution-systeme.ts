@@ -355,12 +355,13 @@ static const char *h_chemin(HValeur chemin) { return h_t(h_en_texte(chemin))->ca
 
 #ifndef H_SANS_SYSTEME
 
-HValeur h_lire_fichier(HValeur chemin) {
+HValeur h_lire_fichier(HValeur chemin, bool binaire) {
+  const char *mot = binaire ? "lire les octets du fichier" : "lire le fichier";
   const char *c = h_chemin(chemin);
   struct stat etat;
-  if (stat(c, &etat) == 0 && S_ISDIR(etat.st_mode)) h_erreur("« lire le fichier » : impossible de lire « %s » (%s).", c, h_raison_fichier(EISDIR));
+  if (stat(c, &etat) == 0 && S_ISDIR(etat.st_mode)) h_erreur("« %s » : impossible de lire « %s » (%s).", mot, c, h_raison_fichier(EISDIR));
   FILE *f = fopen(c, "rb");
-  if (!f) h_erreur("« lire le fichier » : impossible de lire « %s » (%s).", c, h_raison_fichier(errno));
+  if (!f) h_erreur("« %s » : impossible de lire « %s » (%s).", mot, c, h_raison_fichier(errno));
   HEcrit e;
   h_ecrit_debut(&e, 4096);
   char tampon[8192];
@@ -368,17 +369,18 @@ HValeur h_lire_fichier(HValeur chemin) {
   while ((n = fread(tampon, 1, sizeof tampon, f)) > 0) h_ecrit(&e, tampon, n);
   int erreur = ferror(f) ? errno : 0;
   fclose(f);
-  if (erreur) h_erreur("« lire le fichier » : impossible de lire « %s » (%s).", c, h_raison_fichier(erreur));
-  return h_texte_utf8((char *)e.bloc->memoire, e.n);
+  if (erreur) h_erreur("« %s » : impossible de lire « %s » (%s).", mot, c, h_raison_fichier(erreur));
+  return binaire ? h_octets_n(e.bloc->memoire, e.n) : h_texte_utf8(e.bloc->memoire, e.n);
 }
 
 void h_ecrire_fichier(HValeur chemin, HValeur texte, bool ajouter) {
   const char *c = h_chemin(chemin);
   const char *mot = ajouter ? "ajouter … au fichier" : "ecrire … dans le fichier";
-  HValeur t = h_ou_vide(texte);
+  size_t n;
+  const unsigned char *s = h_donnees_ou_texte(ajouter ? h_ou_vide(texte) : texte, &n);
   FILE *f = fopen(c, ajouter ? "ab" : "wb");
   if (!f) h_erreur("« %s » : impossible d'écrire « %s » (%s).", mot, c, h_raison_fichier(errno));
-  bool ok = fwrite(h_t(t)->car, 1, h_t(t)->octets, f) == h_t(t)->octets;
+  bool ok = fwrite(s, 1, n, f) == n;
   if (ajouter) ok = ok && fputc('\n', f) != EOF;
   int erreur = errno;
   if (fclose(f) != 0) { ok = false; erreur = errno; }
@@ -436,7 +438,7 @@ void h_supprimer_fichier(HValeur chemin) {
 H_SANS_RETOUR static void h_sans_systeme(const char *mot) {
   h_erreur("« %s » : ce programme a été compilé sans système de fichiers.", mot);
 }
-HValeur h_lire_fichier(HValeur chemin) { (void)chemin; h_sans_systeme("lire le fichier"); }
+HValeur h_lire_fichier(HValeur chemin, bool binaire) { (void)chemin; h_sans_systeme(binaire ? "lire les octets du fichier" : "lire le fichier"); }
 void h_ecrire_fichier(HValeur chemin, HValeur texte, bool ajouter) { (void)chemin; (void)texte; h_sans_systeme(ajouter ? "ajouter … au fichier" : "ecrire … dans le fichier"); }
 HValeur h_fichiers_du_dossier(HValeur chemin) { (void)chemin; h_sans_systeme("fichiers du dossier"); }
 HValeur h_fichier_existe(HValeur chemin) { (void)chemin; return h_booleen(false); }

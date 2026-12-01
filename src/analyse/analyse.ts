@@ -1,3 +1,4 @@
+import { MELANGE_DECIMAL, OPERATIONS_DECIMALES, comparaisonsDecimales, estCalculEcrit, nombreEcritEnDecimal } from './decimaux-octets.js';
 import { verifierFuseaux } from './fuseaux.js';
 import { analyserPublication } from './site.js';
 import { nomsLances } from '../parser/fonctionsActions.js';
@@ -111,6 +112,8 @@ import {
   NOMBRE,
   BOOLEEN,
   INCONNU,
+  DECIMAL,
+  OCTETS,
   listeDe,
   decrireType,
   decrireListe,
@@ -239,6 +242,12 @@ export interface ResultatAnalyse {
   /** « ajouter x a vus » quand vus est un ensemble : x seulement s'il n'y est pas déjà. */
   ajoutsUniques: Set<Instruction>;
   /** « a + b », « a - b », « 2 * a » sur des matrices : l'opération de matrices qui remplace le calcul de nombres. */
+  calculsDecimaux: Map<Expression, (typeof OPERATIONS_DECIMALES)[keyof typeof OPERATIONS_DECIMALES]>;
+  comparaisonsExactes: Map<Test, 'comparerDecimaux' | 'comparerOctets'>;
+  listesDecimales: Set<Expression>;
+  lecturesOctets: Set<Expression>;
+  champsDecimauxOctets: Map<Expression, 'decimalDuServeur' | 'octetsDuServeur'>;
+  formatsDecimaux: Map<PartieChaine, { expression: Expression; devise?: FormatDevise }>;
   calculsMatrices: Map<Expression, { operation: 'additionMatrices' | 'soustractionMatrices' | 'echelleMatrice'; nombreADroite?: true }>;
   /** « {d} », « {d en kilometres} » : l'unité écrite après le nombre (« 100 m », « 1,5 km »). */
   unitesAffichees: Map<PartieChaine, string>;
@@ -459,6 +468,12 @@ export function analyserSens(programme: Programme, classesCss?: Set<string>): Re
     valeursDeFormes: new Map(),
     selonsDeFormes: new Set(),
     ajoutsUniques: new Set(),
+    calculsDecimaux: new Map(),
+    comparaisonsExactes: new Map(),
+    listesDecimales: new Set(),
+    lecturesOctets: new Set(),
+    champsDecimauxOctets: new Map(),
+    formatsDecimaux: new Map(),
     calculsMatrices: new Map(),
     unitesAffichees: new Map(),
     mesuresAffichees: new Map(),
@@ -1041,7 +1056,10 @@ class AnalysePage {
           declaration.ligne,
         );
       }
-      const type = this.typeDe(declaration.valeur);
+      const attendu = declaration.typeAnnote ? typeDeAnnote(declaration.typeAnnote, this.resultat.typesDeclares, this.resultat.diagnostics) : undefined;
+      const ecrit = this.versLaCase(declaration.valeur, attendu, (e) => { declaration.valeur = e; });
+      if (attendu && !compatibles(attendu, ecrit)) this.erreur(`dans cette déclaration partagée, « ${declaration.nom} » attend ${decrireType(attendu)}, mais reçoit ${decrireType(ecrit)}.`, declaration.ligne);
+      const type = attendu ?? ecrit;
       if (declaration.fichierDonnees) {
         let fiche = type;
         while (fiche.genre === 'liste') fiche = fiche.de;
@@ -1322,19 +1340,25 @@ class AnalysePage {
           this.erreur(`« ${instruction.nom} » vient d'un fichier : on peut la lire, pas la changer. Pour la modifier, copiez-la : variable mes_${instruction.nom} = ${instruction.nom}.`, instruction.ligne);
           return;
         }
-        const type = this.typeDe(instruction.valeur);
+        const valeurDans = (attendu?: TypeValeur) => this.versLaCase(instruction.valeur, attendu, (e) => { instruction.valeur = e; });
         if (symbole && this.page.parametres.includes(instruction.nom)) {
+          valeurDans();
           this.erreur(`« changer » sur « ${instruction.nom} » : un paramètre vient du chemin de l'adresse, on ne le change pas. Changez de page avec rediriger vers "${this.page.nom}" avec ${instruction.nom} …`, instruction.ligne);
           return;
         }
         if (symbole && (this.page.filtres ?? []).some((f) => f.nom === instruction.nom)) {
+          const type = valeurDans();
           if (instruction.champs) this.erreur(`« ${instruction.nom} » est un filtre d'adresse : il n'a pas de champs.`, instruction.ligne);
           else if (!compatibles(symbole.type, type)) this.erreur(`le filtre « ${instruction.nom} » est ${decrireType(symbole.type)} ; on ne peut pas lui donner ${decrireType(type)}.`, instruction.ligne);
           return;
         }
-        if (symbole && this.estCalcul(symbole, instruction.ligne)) return;
+        if (symbole && this.estCalcul(symbole, instruction.ligne)) {
+          valeurDans();
+          return;
+        }
         // « changer valeur de mot dans compte par … » : un dictionnaire (une valeur souple, créée par « dictionnaire vide »).
         if (instruction.cle) {
+          valeurDans();
           this.typeDe(instruction.cle);
           const dictionnaire = symbole?.type;
           if (dictionnaire && estConnu(dictionnaire)) {
@@ -1347,6 +1371,7 @@ class AnalysePage {
           const position = this.typeDe(instruction.position);
           if (estConnu(position) && position.genre !== 'nombre') this.erreur(`« changer element … de ${instruction.nom} » attend une position en nombre (changer element 1 de ${instruction.nom} par …) ; ${decrire(instruction.position)} est ${decrireType(position)}.`, instruction.ligne);
           const liste = symbole?.type;
+          const type = valeurDans(liste?.genre === 'liste' ? liste.de : undefined);
           if (liste && estConnu(liste) && liste.genre !== 'liste') {
             this.erreur(`« changer element … de ${instruction.nom} » change une position d'une liste ; « ${instruction.nom} » est ${decrireType(liste)}.`, instruction.ligne);
           } else if (liste?.genre === 'liste' && !compatibles(liste.de, type)) {
@@ -1354,13 +1379,13 @@ class AnalysePage {
           }
           return;
         }
-        // « changer client.ville par … » : le type du champ visé dans la fiche.
-        let cible: TypeValeur | undefined = symbole?.type;
+        let cible = symbole?.type;
         if (symbole && instruction.champs) {
           let objet: Expression = { type: 'Reference', nom: instruction.nom, ligne: instruction.ligne };
           for (const champ of instruction.champs) objet = { type: 'AccesChamp', objet, champ, ligne: instruction.ligne };
           cible = this.typeDe(objet);
         }
+        const type = valeurDans(cible);
         const nom = [instruction.nom, ...(instruction.champs ?? [])].join('.');
         if (cible && !compatibles(cible, type)) {
           this.erreur(`« ${nom} » est ${decrireType(cible)} ; on ne peut pas lui donner ${decrireType(type)}.`, instruction.ligne);
@@ -1382,7 +1407,7 @@ class AnalysePage {
       // un programme en ligne de commande seulement (une page n'a pas de fichiers ni de terminal).
       case 'OperationFichier':
       case 'Quitter': {
-        const mot = instruction.type === 'Quitter' ? 'quitter avec le code' : { lire: 'lire le fichier', ecrire: 'ecrire … dans le fichier', ajouter: 'ajouter … au fichier' }[instruction.operation];
+        const mot = instruction.type === 'Quitter' ? 'quitter avec le code' : { lire: 'lire le fichier', lireOctets: 'lire les octets du fichier', ecrire: 'ecrire … dans le fichier', ajouter: 'ajouter … au fichier' }[instruction.operation];
         if (!this.dansProgramme) {
           this.erreur(`« ${mot} » s'écrit dans le bloc « programme : » (humalis compile … --cible programme) : une page ou une fonction n'a ni fichiers ni terminal.`, instruction.ligne);
           return;
@@ -1399,8 +1424,13 @@ class AnalysePage {
         if (instruction.valeur) this.typeDe(instruction.valeur);
         if (instruction.variable !== undefined) {
           const deja = this.portees.chercher(instruction.variable);
-          if (!deja) this.declarer(instruction.variable, instruction.ligne, TEXTE);
-          else if (estConnu(deja.type) && deja.type.genre !== 'texte') this.erreur(`« ${instruction.variable} » est ${decrireType(deja.type)} : le contenu d'un fichier est un texte.`, instruction.ligne);
+          const contenu = instruction.operation === 'lireOctets' ? OCTETS : TEXTE;
+          if (!deja) this.declarer(instruction.variable, instruction.ligne, contenu);
+          else if (!estConnu(deja.type)) deja.type = contenu;
+          else if (!compatibles(deja.type, contenu)) {
+            if (instruction.operation === 'lireOctets') this.erreur(`« ${instruction.variable} » est ${decrireType(deja.type)} : la lecture donne des octets.`, instruction.ligne);
+            else this.erreur(`« ${instruction.variable} » est ${decrireType(deja.type)} : le contenu d'un fichier est un texte.`, instruction.ligne);
+          }
         }
         return;
       }
@@ -2749,8 +2779,22 @@ class AnalysePage {
     }
     // « contact est en ligne » : une fiche se reconnaît à son identifiant.
     if (test.enLigne && this.typeDe(test.gauche).genre === 'donnee') test.gauche = { type: 'AccesChamp', objet: test.gauche, champ: 'id', ligne: test.ligne };
-    const gauche = this.typeDe(test.gauche);
-    const droite = test.droite ? this.typeDe(test.droite) : INCONNU;
+    const gaucheEcrit = estCalculEcrit(test.gauche);
+    const droiteEcrite = test.droite !== undefined && estCalculEcrit(test.droite);
+    let gauche = gaucheEcrit ? NOMBRE : this.typeDe(test.gauche);
+    let droite = test.droite ? (droiteEcrite ? NOMBRE : this.typeDe(test.droite)) : INCONNU;
+    if (test.droite && comparaisonsDecimales.has(test.operateur) && (gauche.genre === 'decimal' || droite.genre === 'decimal')) {
+      if (gaucheEcrit) gauche = this.versLaCase(test.gauche, DECIMAL, (e) => { test.gauche = e; });
+      if (droiteEcrite) droite = this.versLaCase(test.droite, DECIMAL, (e) => { test.droite = e; });
+      if (!compatibles(gauche, droite)) this.erreur(gauche.genre === 'nombre' || droite.genre === 'nombre' ? MELANGE_DECIMAL : `on ne peut pas comparer ${decrireType(gauche)} et ${decrireType(droite)}.`, test.ligne);
+      else if (test.droite.type !== 'Rien' && test.gauche.type !== 'Rien') this.resultat.comparaisonsExactes.set(test, 'comparerDecimaux');
+      return;
+    }
+    if (gauche.genre === 'octets' && droite.genre === 'octets' && (test.operateur === 'egal' || test.operateur === 'different')) {
+      this.resultat.comparaisonsExactes.set(test, 'comparerOctets');
+    }
+    if (gaucheEcrit) gauche = this.typeDe(test.gauche);
+    if (test.droite && droiteEcrite) droite = this.typeDe(test.droite);
 
     switch (test.operateur) {
       case 'dans':
@@ -2953,6 +2997,10 @@ class AnalysePage {
         return this.appel(expression);
       case 'Agregat': {
         const type = this.typeDe(expression.liste);
+        if (type.genre === 'liste' && type.de.genre === 'decimal') {
+          this.resultat.listesDecimales.add(expression);
+          return DECIMAL;
+        }
         const mot = `« ${expression.operation} de »`;
         if (estConnu(type) && (type.genre !== 'liste' || (estConnu(type.de) && type.de.genre !== 'nombre'))) {
           this.erreur(
@@ -3021,6 +3069,10 @@ class AnalysePage {
         }
         const position = this.typeDe(expression.position);
         if (estConnu(position) && position.genre !== 'nombre') this.erreur(`« element … de » attend une position en nombre (element 1 de nombres) ; ${decrire(expression.position)} est ${decrireType(position)}.`, expression.ligne);
+        if (liste.genre === 'octets') {
+          this.resultat.lecturesOctets.add(expression);
+          return NOMBRE;
+        }
         if (expression.position.type === 'Nombre' && (!Number.isInteger(expression.position.valeur) || expression.position.valeur < 1)) this.erreur(`« element ${expression.position.valeur} de » : la position est un nombre entier, à partir de 1 (element 1 de nombres est le premier).`, expression.ligne);
         if (estConnu(liste) && liste.genre !== 'liste') {
           this.erreur(`« element … de » lit une liste ; ${decrire(expression.liste)} est ${decrireType(liste)}.`, expression.ligne);
@@ -3093,6 +3145,10 @@ class AnalysePage {
         return BOOLEEN;
       case 'Compte': {
         const type = this.typeDe(expression.liste);
+        if (type.genre === 'octets') {
+          this.resultat.lecturesOctets.add(expression);
+          return NOMBRE;
+        }
         if (estConnu(type) && type.genre !== 'liste') {
           this.erreur(
             `${decrire(expression.liste)} est ${decrireType(type)} ; « nombre de » compte les éléments d’une liste.`,
@@ -3335,6 +3391,17 @@ class AnalysePage {
     return { info, type };
   }
 
+  private convertirCaseSansType(expression: Expression, type: TypeValeur, attendu: TypeValeur, remplacer: (e: Expression) => void): TypeValeur {
+    if (estConnu(type) || expression.type === 'Rien') return type;
+    remplacer({
+      type: 'OperationGeneraliste',
+      operation: attendu.genre === 'decimal' ? 'decimalDuServeur' : 'octetsDuServeur',
+      arguments: [expression, { type: 'Booleen', valeur: true, ligne: expression.ligne }],
+      ligne: expression.ligne,
+    });
+    return attendu;
+  }
+
   /**
    * Une valeur donnée à une case dont on connaît le type. Si c'est un rôle et la valeur une fiche d'un type qui le
    * respecte, la valeur est emballée (la forme du type dans le type caché du rôle) et `remplacer` range l'emballage à sa
@@ -3342,6 +3409,28 @@ class AnalysePage {
    * de ce qui est rangé.
    */
   private versLaCase(expression: Expression, attendu: TypeValeur | undefined, remplacer: (e: Expression) => void): TypeValeur {
+    if (attendu?.genre === 'decimal') {
+      const decimal = nombreEcritEnDecimal(expression);
+      if (decimal) {
+        remplacer(decimal);
+        return DECIMAL;
+      }
+      const type = expression.type === 'Calcul' ? this.calcul(expression, true) : this.typeDe(expression);
+      if (type.genre === 'nombre') {
+        this.erreur(MELANGE_DECIMAL, expression.ligne);
+        return DECIMAL;
+      }
+      return this.convertirCaseSansType(expression, type, attendu, remplacer);
+    }
+    if (attendu?.genre === 'octets') return this.convertirCaseSansType(expression, this.typeDe(expression), attendu, remplacer);
+    if (attendu?.genre === 'liste' && (attendu.de.genre === 'decimal' || attendu.de.genre === 'octets') && expression.type === 'Liste') {
+      const de = attendu.de;
+      expression.elements.forEach((element, i) => {
+        const type = this.versLaCase(element, de, (valeur) => { expression.elements[i] = valeur; });
+        if (!compatibles(de, type)) this.erreur(de.genre === 'decimal' ? `une liste de decimaux attend un décimal exact, mais reçoit ${decrireType(type)}.` : `une liste de octets attend des octets, mais reçoit ${decrireType(type)}.`, element.ligne);
+      });
+      return attendu;
+    }
     if (attendu && estTuple(attendu) && expression.type === 'Fiche' && expression.tuple) {
       return typeTuple(expression.champs.map((champ, i) => this.versLaCase(champ.valeur, attendu.champs[i]?.type, (valeur) => {
         champ.valeur = valeur;
@@ -3359,6 +3448,10 @@ class AnalysePage {
       return types.every((t) => compatibles(roleDesElements, t)) ? listeDe(roleDesElements) : listeDe(INCONNU);
     }
     const type = this.typeDe(expression);
+    if (attendu?.genre === 'nombre' && type.genre === 'decimal') {
+      this.erreur(MELANGE_DECIMAL, expression.ligne);
+      return attendu;
+    }
     const nomDuRole = role?.modele ?? roleDesElements?.modele;
     const respecte = (t: TypeValeur): t is Extract<TypeValeur, { genre: 'fiche' }> & { modele: string } =>
       t.genre === 'fiche' && !t.role && t.modele !== undefined && (role ?? roleDesElements)!.formes!.some((f) => f.nom === t.modele);
@@ -3524,6 +3617,7 @@ class AnalysePage {
   private operationGeneraliste(expression: Extract<Expression, { type: 'OperationGeneraliste' }>): TypeValeur {
     const MOTS: Record<string, string> = {
       decouper: 'decouper … par', joindre: 'joindre … avec', caracteres: 'caractere … de', place: 'place de … dans', sansEspaces: 'sans espaces de',
+      enDecimal: 'en decimal de', octetsDe: 'octets de', texteDesOctets: 'texte de',
       enNombre: 'en nombre de', lireJson: 'lire json', enJson: 'en json de', dictionnaireVide: 'dictionnaire vide', valeurDans: 'valeur de … dans', cles: 'cles de', aLaCle: 'a la cle',
       puissance: 'puissance de … par', valeurAbsolue: 'valeur absolue de', arrondiInferieur: 'arrondi inferieur de', arrondiSuperieur: 'arrondi superieur de', sinus: 'sinus de', cosinus: 'cosinus de', pi: 'pi', hasardGraine: 'hasard entre … avec la graine',
       heureLocale: 'heure de', heureDansFuseau: 'heure de … a', dateEtHeure: 'date et heure', fuseauHoraire: 'fuseau horaire',
@@ -3537,8 +3631,12 @@ class AnalysePage {
       determinant: 'determinant de', inverseMatrice: 'matrice inverse de', identite: 'identite de', produitScalaire: 'produit scalaire de … et', elementMatrice: 'element … , … de',
     };
     const mot = `« ${MOTS[expression.operation]} »`;
+    if (expression.operation === 'enDecimal') {
+      const decimal = nombreEcritEnDecimal(expression.arguments[0]!);
+      if (decimal) expression.arguments[0] = decimal.arguments[0]!;
+    }
     const types = expression.arguments.map((a) => this.typeDe(a));
-    const attendre = (i: number, genre: 'texte' | 'nombre' | 'liste', quoi: string) => {
+    const attendre = (i: number, genre: 'texte' | 'nombre' | 'liste' | 'octets', quoi: string) => {
       const type = types[i];
       if (type && estConnu(type) && type.genre !== genre) this.erreur(`${mot} attend ${quoi} ; ${decrire(expression.arguments[i])} est ${decrireType(type)}.`, expression.ligne);
     };
@@ -3630,7 +3728,36 @@ class AnalysePage {
       case 'sansEspaces':
         attendre(0, 'texte', 'un texte');
         return TEXTE;
+      case 'decimalDuServeur':
+        return DECIMAL;
+      case 'octetsDuServeur':
+        return OCTETS;
+      case 'enDecimal':
+        if (types[0]?.genre !== 'nombre' && types[0]?.genre !== 'decimal') attendre(0, 'texte', 'un nombre ou un texte décimal');
+        return DECIMAL;
+      case 'trierDecimaux':
+        return listeDe(DECIMAL);
+      case 'agregatDecimal':
+      case 'additionDecimale':
+      case 'soustractionDecimale':
+      case 'produitDecimal':
+      case 'divisionDecimale':
+        return DECIMAL;
+      case 'comparerDecimaux':
+      case 'comparerOctets':
+      case 'compterOctets':
+      case 'elementOctets':
+        return NOMBRE;
+      case 'octetsDe':
+        attendre(0, 'texte', 'un texte');
+        return OCTETS;
+      case 'texteDesOctets':
+        attendre(0, 'octets', 'des octets');
+        return TEXTE;
+      case 'formaterDecimal':
+        return TEXTE;
       case 'enNombre':
+        if (types[0]?.genre === 'decimal') return NOMBRE;
         attendre(0, 'texte', 'un texte qui contient un nombre (en nombre de "42")');
         return NOMBRE;
       case 'lireJson':
@@ -3737,6 +3864,8 @@ class AnalysePage {
         return listeDe(collection(0));
       case 'empreinte':
       case 'enBase64':
+        if (types[0]?.genre !== 'octets') attendre(0, 'texte', 'un texte ou des octets');
+        return TEXTE;
       case 'depuisBase64':
         attendre(0, 'texte', 'un texte');
         return TEXTE;
@@ -3874,6 +4003,7 @@ class AnalysePage {
       }
       case 'Tri': {
         if (expression.champ === undefined) {
+          if (element.genre === 'decimal') this.resultat.listesDecimales.add(expression);
           this.resultat.tris.set(expression, element.genre === 'texte' ? 'texte' : 'nombre');
           return type;
         }
@@ -3911,9 +4041,25 @@ class AnalysePage {
     return 'ids' in resolution ? this.elements.parId(resolution.ids[0])?.noeud.sorte : undefined;
   }
 
-  private calcul(calcul: Extract<Expression, { type: 'Calcul' }>): TypeValeur {
-    const typeGauche = this.typeDe(calcul.gauche);
-    const typeDroite = this.typeDe(calcul.droite);
+  private calcul(calcul: Extract<Expression, { type: 'Calcul' }>, decimalAttendu = false): TypeValeur {
+    const gaucheEcrit = estCalculEcrit(calcul.gauche);
+    const droiteEcrite = estCalculEcrit(calcul.droite);
+    const gaucheDecimale = () => this.versLaCase(calcul.gauche, DECIMAL, (e) => { calcul.gauche = e; });
+    const droiteDecimale = () => this.versLaCase(calcul.droite, DECIMAL, (e) => { calcul.droite = e; });
+    let typeGauche = decimalAttendu ? gaucheDecimale() : gaucheEcrit ? NOMBRE : this.typeDe(calcul.gauche);
+    let typeDroite = decimalAttendu ? droiteDecimale() : droiteEcrite ? NOMBRE : this.typeDe(calcul.droite);
+    if (decimalAttendu || typeGauche.genre === 'decimal' || typeDroite.genre === 'decimal') {
+      if (!decimalAttendu && gaucheEcrit) typeGauche = gaucheDecimale();
+      if (!decimalAttendu && droiteEcrite) typeDroite = droiteDecimale();
+      if ([typeGauche, typeDroite].some((type) => estConnu(type) && type.genre !== 'decimal')) {
+        this.erreur(MELANGE_DECIMAL, calcul.ligne);
+      } else {
+        this.resultat.calculsDecimaux.set(calcul, OPERATIONS_DECIMALES[calcul.operateur]);
+      }
+      return DECIMAL;
+    }
+    if (gaucheEcrit) typeGauche = this.typeDe(calcul.gauche);
+    if (droiteEcrite) typeDroite = this.typeDe(calcul.droite);
     // « a + b », « a - b » : deux matrices ; « 2 * a » : un nombre et une matrice.
     if ((calcul.operateur === '+' || calcul.operateur === '-') && estMatrice(typeGauche) && estMatrice(typeDroite) && (estMatriceConnue(typeGauche) || estMatriceConnue(typeDroite))) {
       this.resultat.calculsMatrices.set(calcul, { operation: calcul.operateur === '+' ? 'additionMatrices' : 'soustractionMatrices' });
@@ -3982,7 +4128,9 @@ class AnalysePage {
   private modificationListe(modification: ModificationListe, contexte: Contexte): void {
     if (contexte === 'vue') this.horsEvenement(modification.operation, modification.ligne);
 
-    const typeValeur = this.typeDe(modification.valeur);
+    const typeListe = this.portees.chercher(modification.liste)?.type;
+    const attendu = modification.operation === 'ajouter' && typeListe?.genre === 'liste' && typeListe.de.genre === 'decimal' ? typeListe.de : undefined;
+    const typeValeur = this.versLaCase(modification.valeur, attendu, (e) => { modification.valeur = e; });
     this.avertirSiRien(modification);
     const symbole = this.variable(modification.liste, modification.ligne);
     if (symbole?.origine?.type === 'Variable' && symbole.origine.fichierDonnees) {
@@ -4068,6 +4216,10 @@ class AnalysePage {
       let expression: Expression = { type: 'Reference', nom: racine, ligne: chaine.ligne };
       for (const champ of champs) expression = { type: 'AccesChamp', objet: expression, champ, ligne: chaine.ligne };
       const type = champs.length > 0 ? this.typeDe(expression) : this.portees.chercher(racine)!.type;
+      if (type.genre === 'decimal' && !habillage.pluriel && !('forme' in habillage && habillage.forme) && !('depuis' in habillage && habillage.depuis)) {
+        this.resultat.formatsDecimaux.set(partie, { expression, devise: habillage.devise });
+        continue;
+      }
       if ('forme' in habillage && habillage.forme) {
         const attendu = habillage.forme === 'lettres' ? 'nombre' : 'texte';
         if (estConnu(type) && type.genre !== attendu) {
@@ -4124,7 +4276,8 @@ class AnalysePage {
     this.resultat.expressions.set(partie, expression);
     // « {annee de d} » : une année s'écrit sans l'espace des milliers (« 2026 », pas « 2 026 »).
     const annee = expression.type === 'OperationGeneraliste' && expression.operation === 'annee';
-    if (habillage.forme) this.resultat.formats.set(partie, habillage.forme);
+    if (type.genre === 'decimal' && !habillage.forme) this.resultat.formatsDecimaux.set(partie, { expression, devise: habillage.devise });
+    else if (habillage.forme) this.resultat.formats.set(partie, habillage.forme);
     else if (habillage.devise) this.resultat.formats.set(partie, habillage.devise);
     else if (type.genre === 'nombre' && !annee) this.resultat.formats.set(partie, 'nombre');
     if (type.genre === 'nombre' && type.unite && !habillage.devise && !habillage.forme) this.resultat.unitesAffichees.set(partie, symboleDe(type.unite));
@@ -4190,6 +4343,8 @@ class AnalysePage {
     if (type.genre === 'fichier') return TYPE_FICHIER_DU_SERVEUR;
     if (type.genre === 'donnee') return { genre: 'donnee', nom: type.nom };
     if (type.genre === 'nombre') return NOMBRE;
+    if (type.genre === 'decimal') return DECIMAL;
+    if (type.genre === 'octets') return OCTETS;
     if (type.genre === 'booleen') return BOOLEEN;
     return TEXTE;
   }
@@ -4275,6 +4430,9 @@ class AnalysePage {
           acces.ligne,
         );
         return INCONNU;
+      }
+      if (champ?.type.genre === 'decimal' || champ?.type.genre === 'octets') {
+        this.resultat.champsDecimauxOctets.set(acces, champ.type.genre === 'decimal' ? 'decimalDuServeur' : 'octetsDuServeur');
       }
       return champ ? this.typeDeChamp(champ.type) : INCONNU;
     }
@@ -5066,6 +5224,10 @@ export function typeDeAnnote(annote: TypeAnnote, declares: Map<string, TypeValeu
       return { genre: 'nombre', ...(annote.entier ? { entier: true as const } : {}), ...(annote.bornes ? { bornes: annote.bornes } : {}) };
     case 'booleen':
       return BOOLEEN;
+    case 'decimal':
+      return DECIMAL;
+    case 'octets':
+      return OCTETS;
     case 'dictionnaire':
       return INCONNU;
     case 'fonction':

@@ -136,7 +136,7 @@ export interface DefinitionFonction {
 export type TypeAnnote = (
   /** `entier` : « nombre entier » (une position, un compteur). */
   /** `bornes` : « nombre entre -90 et 90 », un contrat sur la valeur (bornes comprises). */
-  | { genre: 'texte' | 'nombre' | 'booleen' | 'date' | 'dictionnaire' | 'fonction'; ligne: number; entier?: true; bornes?: { min: number; max: number } }
+  | { genre: 'texte' | 'nombre' | 'decimal' | 'octets' | 'booleen' | 'date' | 'dictionnaire' | 'fonction'; ligne: number; entier?: true; bornes?: { min: number; max: number } }
   | { genre: 'liste' | 'ensemble'; de: TypeAnnote; ligne: number }
   | { genre: 'tuple'; elements: TypeAnnote[]; ligne: number }
   | { genre: 'nomme'; nom: string; ligne: number }
@@ -541,6 +541,8 @@ export interface Source {
 export type TypeChamp =
   /** « photo : image » : un texte pour la page (l'image reçue, réduite), vérifié comme une image par le serveur. */
   | { genre: 'texte'; image?: true }
+  | { genre: 'decimal' }
+  | { genre: 'octets' }
   | { genre: 'nombre' }
   | { genre: 'booleen' }
   | { genre: 'date' }
@@ -1535,7 +1537,7 @@ export interface Affectation {
  */
 export interface OperationFichier {
   type: 'OperationFichier';
-  operation: 'lire' | 'ecrire' | 'ajouter';
+  operation: 'lire' | 'lireOctets' | 'ecrire' | 'ajouter';
   chemin: Expression;
   /** Le texte écrit ou ajouté. */
   valeur?: Expression;
@@ -2222,6 +2224,9 @@ export interface OperationGeneraliste {
 }
 
 export type OperationGeneralisteNom =
+  | 'enDecimal' | 'additionDecimale' | 'soustractionDecimale' | 'produitDecimal' | 'divisionDecimale' | 'comparerDecimaux'
+  | 'trierDecimaux' | 'agregatDecimal' | 'comparerOctets'
+  | 'formaterDecimal' | 'decimalDuServeur' | 'octetsDuServeur' | 'octetsDe' | 'texteDesOctets' | 'compterOctets' | 'elementOctets'
   | 'decouper' | 'joindre' | 'caracteres' | 'place' | 'sansEspaces' | 'enNombre'
   | 'lireJson' | 'enJson'
   | 'dictionnaireVide' | 'valeurDans' | 'cles' | 'aLaCle'
@@ -2422,6 +2427,7 @@ export interface Traductions {
 export interface LitteralNombre {
   type: 'Nombre';
   valeur: number;
+  ecriture?: string;
   ligne: number;
 }
 

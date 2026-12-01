@@ -882,8 +882,9 @@ func texteDeChamp(_ valeur: ValeurHumalis) -> String? {
     case .rien: return nil
     case .texte(let v): return v
     case .nombre(let v): return parametreDe(v as Double?)
+    case .decimal(let v): return v.canonique
     case .booleen(let v): return v ? "true" : "false"
-    case .liste, .fiche: return (try? JSONEncoder().encode(valeur)).flatMap { String(data: $0, encoding: .utf8) }
+    case .octets, .liste, .fiche: return (try? JSONEncoder().encode(valeur)).flatMap { String(data: $0, encoding: .utf8) }
     }
 }
 

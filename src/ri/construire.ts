@@ -1434,12 +1434,7 @@ class Construction {
     if (comparaison.type === 'Combinaison') {
       return { operateur: comparaison.operateur, gauche: this.test(comparaison.gauche), droite: this.test(comparaison.droite) };
     }
-    return {
-      gauche: this.valeur(comparaison.gauche),
-      operateur: comparaison.operateur,
-      droite: comparaison.droite && this.valeur(comparaison.droite),
-      ...(comparaison.negation ? { negation: true } : {}),
-    };
+    return testDe(comparaison, this.analyse);
   }
 
   /** Une valeur d'un essai de fonctions, traduite comme celles du programme. */
@@ -1455,10 +1450,13 @@ class Construction {
 /** La condition d'un filtre : une comparaison, ou plusieurs reliées par « et » et « ou ». */
 function testDe(test: TestAst, analyse: ResultatAnalyse): Test {
   if (test.type === 'Combinaison') return { operateur: test.operateur, gauche: testDe(test.gauche, analyse), droite: testDe(test.droite, analyse) };
+  const comparaison = analyse.comparaisonsExactes.get(test);
   return {
-    gauche: traduireValeur(test.gauche, analyse),
+    gauche: comparaison
+      ? { type: 'generaliste', operation: comparaison, arguments: [traduireValeur(test.gauche, analyse), traduireValeur(test.droite!, analyse)] }
+      : traduireValeur(test.gauche, analyse),
     operateur: test.operateur,
-    ...(test.droite ? { droite: traduireValeur(test.droite, analyse) } : {}),
+    ...(test.droite ? { droite: comparaison ? { type: 'nombre', valeur: 0 } : traduireValeur(test.droite, analyse) } : {}),
     ...(test.negation ? { negation: true } : {}),
   };
 }
@@ -1478,6 +1476,14 @@ function traduireValeur(expression: Expression, analyse: ResultatAnalyse): Valeu
           if (p.type === 'texte') return { texte: p.valeur };
           if (p.type === 'accent') return { texte: p.valeur, accent: true };
           if (p.type === 'code') return { texte: p.valeur, code: true };
+          const decimal = analyse.formatsDecimaux.get(p);
+          if (decimal) return {
+            variable: analyse.chemins.get(p) ?? p.valeur,
+            expression: { type: 'generaliste', operation: 'formaterDecimal', arguments: [
+              valeur(decimal.expression),
+              ...(decimal.devise ? [{ type: 'texte' as const, parties: [{ texte: decimal.devise }] }] : []),
+            ] },
+          };
           const format = analyse.formats.get(p);
           const pluriel = analyse.pluriels.get(p);
           return {
@@ -1532,6 +1538,8 @@ function traduireValeur(expression: Expression, analyse: ResultatAnalyse): Valeu
     case 'Champ':
       return { type: 'champ', id: analyse.champs.get(expression) ?? expression.nom };
     case 'Calcul': {
+      const decimal = analyse.calculsDecimaux.get(expression);
+      if (decimal) return { type: 'generaliste', operation: decimal, arguments: [valeur(expression.gauche), valeur(expression.droite)] };
       // « a + b », « a - b », « 2 * a » sur des matrices : l'opération de matrices (le nombre vient d'abord).
       const matrices = analyse.calculsMatrices.get(expression);
       if (matrices) {
@@ -1546,6 +1554,7 @@ function traduireValeur(expression: Expression, analyse: ResultatAnalyse): Valeu
       };
     }
     case 'Compte':
+      if (analyse.lecturesOctets.has(expression)) return { type: 'generaliste', operation: 'compterOctets', arguments: [valeur(expression.liste)] };
       return { type: 'compte', liste: valeur(expression.liste) };
     case 'AppelMethode':
     case 'CetteFiche':
@@ -1586,11 +1595,16 @@ function traduireValeur(expression: Expression, analyse: ResultatAnalyse): Valeu
         rendu: fonction?.retour ?? INCONNU,
       };
     }
-    case 'AccesChamp':
-      return analyse.projections.has(expression)
-        ? { type: 'champs', liste: valeur(expression.objet), champ: expression.champ }
-        : { type: 'champDonnee', objet: valeur(expression.objet), champ: expression.champ };
+    case 'AccesChamp': {
+      if (analyse.projections.has(expression)) return { type: 'champs', liste: valeur(expression.objet), champ: expression.champ };
+      const lu: Valeur = { type: 'champDonnee', objet: valeur(expression.objet), champ: expression.champ };
+      const operation = analyse.champsDecimauxOctets.get(expression);
+      return operation ? { type: 'generaliste', operation, arguments: [lu] } : lu;
+    }
     case 'Agregat':
+      if (analyse.listesDecimales.has(expression)) {
+        return { type: 'generaliste', operation: 'agregatDecimal', arguments: [valeur(expression.liste), { type: 'texte', parties: [{ texte: expression.operation }] }] };
+      }
       return { type: 'agregat', operation: expression.operation, liste: valeur(expression.liste) };
     case 'Arrondi':
       return { type: 'arrondi', valeur: valeur(expression.valeur), ...(expression.chiffres !== undefined ? { chiffres: expression.chiffres } : {}) };
@@ -1612,6 +1626,9 @@ function traduireValeur(expression: Expression, analyse: ResultatAnalyse): Valeu
         test: testDe(expression.test, analyse),
       };
     case 'Tri':
+      if (analyse.listesDecimales.has(expression)) {
+        return { type: 'generaliste', operation: 'trierDecimaux', arguments: [valeur(expression.liste), { type: 'booleen', valeur: expression.decroissant }] };
+      }
       return {
         type: 'tri',
         liste: valeur(expression.liste),
@@ -1630,6 +1647,7 @@ function traduireValeur(expression: Expression, analyse: ResultatAnalyse): Valeu
     case 'Premiers':
       return { type: 'premiers', nombre: valeur(expression.nombre), liste: valeur(expression.liste) };
     case 'ElementDe': {
+      if (analyse.lecturesOctets.has(expression)) return { type: 'generaliste', operation: 'elementOctets', arguments: [valeur(expression.position), valeur(expression.liste)] };
       const champ = analyse.champsDeTuple.get(expression);
       if (champ !== undefined) return { type: 'champDonnee', objet: valeur(expression.liste), champ };
       return { type: 'element', position: valeur(expression.position), liste: valeur(expression.liste) };

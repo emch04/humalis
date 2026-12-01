@@ -102,6 +102,10 @@ function lecture(source: string, donnee: string, filtres: FiltreServeurRI[], ega
   const conditions = apres.map((f) => {
     const a = `ligne[${chaine(f.champ === 'id' ? 'id' : camel(f.champ))}]`;
     const b = valeur(f.valeur);
+    if (f.decimal && (f.operateur === 'different' || f.operateur === 'inferieur' || f.operateur === 'superieur')) {
+      const signe = f.operateur === 'different' ? '!==' : COMPARAISONS[f.operateur];
+      return `comparerDecimauxHumalis(decimalDuServeurHumalis(${a}), ${b}) ${signe} 0`;
+    }
     switch (f.operateur) {
       case 'egal': return `egalHumalis(${a}, ${b})`;
       case 'different': return `!egalHumalis(${a}, ${b})`;

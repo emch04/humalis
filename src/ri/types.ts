@@ -157,6 +157,8 @@ export type QuiPeut = 'tout_le_monde' | 'connecte' | 'admin' | `role:${string}`;
 export type TypeChamp =
   /** « photo : image » : un texte (l'image réduite par la page), vérifié comme une image par le serveur. */
   | { genre: 'texte'; image?: true }
+  | { genre: 'decimal' }
+  | { genre: 'octets' }
   | { genre: 'nombre' }
   | { genre: 'booleen' }
   | { genre: 'date' }
@@ -255,6 +257,7 @@ export type ValeurServeurRI =
 export interface FiltreServeurRI {
   champ: string;
   operateur: 'egal' | 'superieur' | 'inferieur' | 'different' | 'contient' | 'commencePar' | 'finitPar';
+  decimal?: true;
   valeur: ValeurServeurRI;
 }
 export interface ResumeRI {
@@ -1003,7 +1006,7 @@ type ActionSeule =
   /** `retraitCle` : « retirer la cle k de d » (la valeur ne sert pas). */
   | { type: 'affectation'; nom: string; champs?: string[]; position?: Valeur; cle?: Valeur; retraitCle?: true; valeur: Valeur }
   /** Dans un programme : lire un fichier dans une variable, écrire ou ajouter un texte dans un fichier. */
-  | { type: 'fichier'; operation: 'lire' | 'ecrire' | 'ajouter'; chemin: Valeur; valeur?: Valeur; variable?: string }
+  | { type: 'fichier'; operation: 'lire' | 'lireOctets' | 'ecrire' | 'ajouter'; chemin: Valeur; valeur?: Valeur; variable?: string }
   /** Dans un programme : « quitter avec le code 1 ». */
   | { type: 'quitter'; code: Valeur }
   /** « refuser "…" » : une erreur avec ce message, que « essayer … si erreur » rattrape (« raison »). */

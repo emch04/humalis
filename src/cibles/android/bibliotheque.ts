@@ -8,12 +8,22 @@
  * TypeScript) : `kotlin()` les remet en `${…}`.
  */
 
+import { DECIMAUX_OCTETS_KT } from './decimaux-octets.js';
+
 /** Le paquet en tête du fichier, et les gabarits remis en Kotlin. */
 export const kotlin = (paquet: string, code: string): string => code.replace(/#\{/g, '${').replace('package PAQUET', `package ${paquet}`);
 
 export const VALEURS_KT = String.raw`// Produit par Humalis : les valeurs dont le type n'est connu qu'à l'exécution.
 package PAQUET
 
+import java.math.BigDecimal
+import java.math.BigInteger
+import java.math.MathContext
+import java.math.RoundingMode
+import java.nio.ByteBuffer
+import java.nio.CharBuffer
+import java.nio.charset.CharacterCodingException
+import java.nio.charset.CodingErrorAction
 import java.text.Collator
 import java.time.DateTimeException
 import java.time.LocalDateTime
@@ -27,7 +37,8 @@ import org.json.JSONObject
 import org.json.JSONTokener
 
 /**
- * Une valeur Humalis est un texte (String), un nombre (Double), vrai ou faux
+ * Une valeur Humalis est un texte (String), un nombre (Double), un décimal exact
+ * (BigDecimal), des octets (ByteArray), vrai ou faux
  * (Boolean), une liste (List), une fiche ou une donnée du serveur (Map), ou
  * rien (null). Les listes et les fiches ne changent jamais sur place : on en
  * fait une nouvelle, et Compose voit le changement.
@@ -52,6 +63,8 @@ fun nombre(v: Any?): Double = when (v) {
 fun texte(v: Any?): String = when (v) {
     null -> ""
     is String -> v
+    is BigDecimal -> formaterDecimalHumalis(v)
+    is ByteArray -> v.joinToString(", ") { octetNonSigne(it).toString() }
     is Number -> formaterNombre(v.toDouble())
     is Boolean -> if (v) "vrai" else "faux"
     is List<*> -> v.joinToString(", ") { texte(it) }
@@ -149,11 +162,12 @@ fun intervalle(debut: Any?, fin: Any?): List<Any?> {
 /** Comme JavaScript l'écrit : 3 (pas 3.0), un texte tel quel, une liste ou une fiche en JSON. */
 fun brutHumalis(v: Any?): String = when (v) {
     null -> ""
+    is BigDecimal -> formaterDecimalHumalis(v)
     is Double -> if (v.isFinite() && v == Math.floor(v) && Math.abs(v) < 1e15) v.toLong().toString() else v.toString()
     is Number -> brutHumalis(v.toDouble())
     is Boolean -> v.toString()
     is String -> v
-    is List<*>, is Map<*, *> -> enJsonHumalis(v)
+    is List<*>, is Map<*, *>, is ByteArray -> enJsonHumalis(v)
     else -> v.toString()
 }
 
@@ -249,6 +263,8 @@ private fun texteJsonHumalis(t: String): String {
 fun enJsonHumalis(v: Any?): String = when (v) {
     null -> "null"
     is Boolean -> v.toString()
+    is BigDecimal -> texteJsonHumalis(v.toPlainString())
+    is ByteArray -> v.joinToString(",", "[", "]") { octetNonSigne(it).toString() }
     is Number -> if (v.toDouble().isFinite()) brutHumalis(v) else "null"
     is String -> texteJsonHumalis(v)
     is List<*> -> v.joinToString(",", "[", "]") { enJsonHumalis(it) }
@@ -499,13 +515,13 @@ fun trancheHumalis(l: Any?, debut: Any?, fin: Any?): List<Any?> {
 }
 
 /** « empreinte de t » : SHA-256 du texte (UTF-8), en hexadécimal. */
-fun empreinteHumalis(t: Any?): String = java.security.MessageDigest.getInstance("SHA-256").digest(texte(t).toByteArray(Charsets.UTF_8)).joinToString("") { "%02x".format(it) }
+fun empreinteHumalis(t: Any?): String = java.security.MessageDigest.getInstance("SHA-256").digest(donneesOctetsHumalis(t)).joinToString("") { "%02x".format(it) }
 
 /** « identifiant unique » : un UUID v4. */
 fun identifiantUniqueHumalis(): String = java.util.UUID.randomUUID().toString()
 
 /** « en base64 de t », « depuis base64 de t » : le texte en UTF-8. */
-fun enBase64Humalis(t: Any?): String = java.util.Base64.getEncoder().encodeToString(texte(t).toByteArray(Charsets.UTF_8))
+fun enBase64Humalis(t: Any?): String = java.util.Base64.getEncoder().encodeToString(donneesOctetsHumalis(t))
 fun depuisBase64Humalis(t: Any?): String = try {
     String(java.util.Base64.getDecoder().decode(texte(t).trim()), Charsets.UTF_8)
 } catch (_: IllegalArgumentException) {
@@ -836,11 +852,14 @@ fun versJson(v: Any?): String = enJson(v).let { if (it is String) JSONObject.quo
 
 private fun enJson(v: Any?): Any = when (v) {
     null -> JSONObject.NULL
+    is BigDecimal -> v.toPlainString()
+    is ByteArray -> JSONArray().also { a -> v.forEach { a.put(octetNonSigne(it)) } }
     is Map<*, *> -> JSONObject().also { o -> v.forEach { (cle, x) -> o.put(cle.toString(), enJson(x)) } }
     is List<*> -> JSONArray().also { a -> v.forEach { a.put(enJson(it)) } }
     is Double -> if (v == Math.floor(v) && !v.isInfinite() && Math.abs(v) < 1e15) v.toLong() else v
     else -> v
 }
+${DECIMAUX_OCTETS_KT}
 `;
 
 export const INTERFACE_KT = String.raw`// Produit par Humalis : les messages, la confirmation, la ligne, la grille et les images.

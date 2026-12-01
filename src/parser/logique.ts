@@ -90,7 +90,7 @@ const finDeLigne = (flux: FluxTokens) => flux.actuel().type === 'FIN_LIGNE' || f
 const estNomJeton = (t: { type: string; reserve?: boolean }) => t.type === 'IDENTIFIANT' || (t.type === 'MOT_CLE' && !t.reserve);
 
 /** Les mots qui commencent une valeur des pages : jamais le nom d'une table. */
-const MOTS_DE_VALEUR = new Set(['simplifie', 'premier', 'premiers', 'dernier', 'nombre', 'somme', 'moyenne', 'minimum', 'maximum', 'majuscules', 'minuscules', 'longueur', 'initiales', 'arrondi', 'remplacer', 'trier', 'grouper', 'jour', 'jours', 'heure', 'sans', 'hasard', 'fichier', 'element', 'liste', 'racine', 'reste', 'quotient']);
+const MOTS_DE_VALEUR = new Set(['octets', 'texte', 'empreinte', 'simplifie', 'premier', 'premiers', 'dernier', 'nombre', 'somme', 'moyenne', 'minimum', 'maximum', 'majuscules', 'minuscules', 'longueur', 'initiales', 'arrondi', 'remplacer', 'trier', 'grouper', 'jour', 'jours', 'heure', 'sans', 'hasard', 'fichier', 'element', 'liste', 'racine', 'reste', 'quotient']);
 
 /**
  * « calcul … = » sur le serveur : un agrégat d'une donnée (« somme de commande.total ou statut est "payee" »),

@@ -1566,6 +1566,18 @@ serveur "boutique" :
 - HUM-1054 Une heure locale inexistante : n’existe pas dans le fuseau
 - HUM-1055 Des fuseaux horaires sans POSIX : les fuseaux horaires demandent un système POSIX
 - HUM-1056 Un fuseau local impossible à rétablir : impossible de rétablir le fuseau horaire de l’appareil
+- HUM-1062 Un mélange de types numériques : un calcul ou une case ne mélange pas decimal et nombre
+- HUM-1063 Une valeur incompatible dans une liste de décimaux : une liste de decimaux attend un décimal exact
+- HUM-1064 Une lecture binaire dans une case incompatible : la lecture donne des octets
+- HUM-1065 Une conversion décimale invalide : « en decimal de » attend un nombre ou un texte décimal valide
+- HUM-1066 Un décimal hors des limites : un décimal exact est limité à 28 chiffres et à 28 décimales
+- HUM-1067 Une division décimale par zéro : division par zéro : le diviseur décimal est nul
+- HUM-1068 Des octets UTF-8 invalides : les octets ne forment pas un texte UTF-8 valide
+- HUM-1069 Une position hors des octets : la position dans les octets est hors des bornes
+- HUM-1070 Une valeur incompatible pour l’encodage : « octets de » attend un texte
+- HUM-1071 Une valeur incompatible pour le décodage : « texte de » attend des octets
+- HUM-1072 Une valeur incompatible dans un champ d’octets : un champ « octets » attend des octets
+- HUM-1073 Une valeur incompatible avec le type partagé : dans cette déclaration partagée
 - HUM-0735 Écrire le bloc optimiste : en supposant que ça marche
 - HUM-0736 Fermer la phrase du bloc optimiste : deux-points après
 - HUM-0737 Placer le bloc dans un événement : ne sert que dans un événement

@@ -170,15 +170,19 @@ process.on('exit', () => {
 
 /** « afficher » : un vrai ou faux s'écrit en français, seul ou dans une liste ou une fiche (la cible C écrit de même). */
 function afficherHumalis(valeur) {
-  const francais = (v) =>
-    typeof v === 'boolean'
-      ? { [Symbol.for('nodejs.util.inspect.custom')]: () => (v ? 'vrai' : 'faux') }
-      : Array.isArray(v)
-        ? v.map(francais)
-        : v !== null && typeof v === 'object' && Object.getPrototypeOf(v) === Object.prototype
-          ? Object.fromEntries(Object.entries(v).map(([cle, x]) => [cle, francais(x)]))
-          : v;
+  const francais = (v) => {
+    if (estDecimalHumalis(v) || typeof v === 'boolean') {
+      return { [Symbol.for('nodejs.util.inspect.custom')]: () => typeof v === 'boolean' ? (v ? 'vrai' : 'faux') : String(v) };
+    }
+    if (v instanceof Uint8Array) return Array.from(v);
+    if (Array.isArray(v)) return v.map(francais);
+    if (v !== null && typeof v === 'object' && Object.getPrototypeOf(v) === Object.prototype) {
+      return Object.fromEntries(Object.entries(v).map(([cle, x]) => [cle, francais(x)]));
+    }
+    return v;
+  };
   if (typeof valeur === 'boolean') return valeur ? 'vrai' : 'faux';
+  if (estDecimalHumalis(valeur)) return String(valeur);
   return valeur !== null && typeof valeur === 'object' ? francais(valeur) : valeur;
 }
 
@@ -196,18 +200,19 @@ function raisonFichierHumalis(erreur) {
 }
 
 /** « lire le fichier chemin dans contenu » : tout le fichier, en texte (UTF-8). */
-function lireFichierHumalis(chemin) {
+function lireFichierHumalis(chemin, binaire = false) {
+  const mot = binaire ? 'lire les octets du fichier' : 'lire le fichier';
   try {
-    return readFileSync(String(chemin), 'utf8');
+    return binaire ? octetsHumalis(readFileSync(String(chemin))) : readFileSync(String(chemin), 'utf8');
   } catch (erreur) {
-    throw new Error(\`« lire le fichier » : impossible de lire « \${chemin} » (\${raisonFichierHumalis(erreur)}).\`);
+    throw new Error(\`« \${mot} » : impossible de lire « \${chemin} » (\${raisonFichierHumalis(erreur)}).\`);
   }
 }
 
 /** « ecrire texte dans le fichier chemin » : le fichier est créé, ou remplacé. */
 function ecrireFichierHumalis(chemin, texte) {
   try {
-    writeFileSync(String(chemin), texte === null || texte === undefined ? '' : String(texte));
+    writeFileSync(String(chemin), texte instanceof Uint8Array ? texte : texte === null || texte === undefined ? '' : String(texte));
   } catch (erreur) {
     throw new Error(\`« ecrire … dans le fichier » : impossible d'écrire « \${chemin} » (\${raisonFichierHumalis(erreur)}).\`);
   }
@@ -274,7 +279,7 @@ class GenerateurProgramme extends GenerateurPage {
           break;
         case 'fichier':
           e.repere(action.ligne);
-          if (action.operation === 'lire') e.ligne(`${nomJs(action.variable!)} = lireFichierHumalis(${x(action.chemin)});`);
+          if (action.operation === 'lire' || action.operation === 'lireOctets') e.ligne(`${nomJs(action.variable!)} = lireFichierHumalis(${x(action.chemin)}${action.operation === 'lireOctets' ? ', true' : ''});`);
           else e.ligne(`${action.operation === 'ecrire' ? 'ecrireFichierHumalis' : 'ajouterFichierHumalis'}(${x(action.chemin)}, ${x(action.valeur!)});`);
           break;
         case 'quitter':
