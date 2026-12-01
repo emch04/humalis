@@ -184,6 +184,14 @@ describe('jeux, niveau 4 — les applications natives', () => {
     expect(code).toMatch(/Forme3dJeu\(genre: "veh", x: voiture\.x, y: voiture\.y, z: voiture\.z, l: voiture\.largeur, h: voiture\.hauteur, p: voiture\.profondeur, modele: "voiture\.glb\.hmod", animation: "rouler", ph: 1, k: 35, masse: 1200, roues: 4, rayonRoues: 0\.35\)/);
   });
 
+  it('Apple : la caméra suit une fiche 3d sans largeur ni hauteur (le personnage de l’escalier n’a que x, y, z)', async () => {
+    const { genererProjetApple } = await import('../src/cibles/apple/projet.js');
+    const escalier = compiler(ESCALIER).application!;
+    const { fichiers, diagnostics } = genererProjetApple(escalier, { nom: 'escalier', source: 'escalier.humalis', jolt: sources });
+    expect(diagnostics.filter((d) => d.gravite === 'erreur').map((d) => d.message)).toEqual([]);
+    expect(tout(fichiers)).toMatch(/suivi: BoiteJeu\(x: heros\.x, y: heros\.y, largeur: 0, hauteur: 0, z: heros\.z\)/);
+  });
+
   it('Android : Physique.kt, la couche C et Jolt compilés par CMake, le lien JNI vers la classe du paquet', async () => {
     const { genererProjetAndroid } = await import('../src/cibles/android/projet.js');
     const { fichiers, diagnostics } = genererProjetAndroid(app, { nom: 'garage', source: 'garage.humalis', jolt: sources });

@@ -1151,7 +1151,9 @@ export class Valeurs {
     const z = a('z') ? `, z: ${champ('z')}` : '';
     const profondeur = a('z') && !cercle && a('profondeur') ? `, profondeur: ${champ('profondeur')}` : '';
     const rotation = a('z') && a('rotation') ? `, rotation: ${champ('rotation')}` : '';
-    return cercle ? `BoiteJeu(x: ${champ('x')}, y: ${champ('y')}, rayon: ${champ('rayon')}${z}${rotation})` : `BoiteJeu(x: ${champ('x')}, y: ${champ('y')}, largeur: ${champ('largeur')}, hauteur: ${champ('hauteur')}${z}${profondeur}${rotation})`;
+    // Une fiche 3d sans largeur ni hauteur (le personnage suivi par la caméra) : 0, comme le lisent les autres cibles.
+    const taille = (nom: string) => (a('z') && !a(nom) ? '0' : champ(nom));
+    return cercle ? `BoiteJeu(x: ${champ('x')}, y: ${champ('y')}, rayon: ${champ('rayon')}${z}${rotation})` : `BoiteJeu(x: ${champ('x')}, y: ${champ('y')}, largeur: ${taille('largeur')}, hauteur: ${taille('hauteur')}${z}${profondeur}${rotation})`;
   }
 
   /** « p.prix » : un champ d'une donnée, d'une fiche ou d'une valeur souple. */
