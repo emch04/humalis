@@ -89,6 +89,26 @@ export class ExpressionsCs {
     return v.type === 'variable' && this.portee.enPlace.has(v.nom) ? this.expr(v) : `V.Copie(${this.expr(v)})`;
   }
 
+  /** Une valeur lue pendant une partie : touches, manette, souris, collisions (JeuHumalis, Humalis/Jeux.cs). */
+  private valeurJeu(v: Extract<Valeur, { type: 'jeu' }>): string {
+    switch (v.operation) {
+      case 'touche':
+        return `JeuHumalis.Touche(${chaineCs(v.touche ?? '')})`;
+      case 'bouton':
+        return `JeuHumalis.Bouton(${chaineCs(v.bouton ?? 'a')}, ${v.manette ?? 1})`;
+      case 'axe':
+        return `JeuHumalis.Axe(${chaineCs(v.axe ?? 'horizontal')}, ${v.manette ?? 1})`;
+      case 'sceneTouchee':
+        return `JeuHumalis.SceneTouchee(${chaineCs(v.scene ?? '')})`;
+      case 'point':
+        return `JeuHumalis.Point(${chaineCs(v.scene ?? '')})`;
+      case 'collision':
+        return `JeuHumalis.Collision(${this.expr(v.gauche!)}, ${this.expr(v.droite!)})`;
+      case 'collisions':
+        return `JeuHumalis.Collisions(${this.expr(v.gauche!)}, ${this.expr(v.droite!)}, ${v.negation ? 'true' : 'false'})`;
+    }
+  }
+
   /** La valeur en C#, de type object?. */
   expr(v: Valeur): string {
     switch (v.type) {
@@ -230,7 +250,7 @@ export class ExpressionsCs {
       case 'mouvementReduit':
         return '!SystemParameters.ClientAreaAnimation';
       case 'jeu':
-        return 'false /* jeux : à venir */';
+        return this.valeurJeu(v);
       case 'themeSombre':
         return 'Apparence.Sombre';
       case 'themeAutomatique':

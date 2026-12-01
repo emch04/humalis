@@ -4,6 +4,7 @@
  * Apple écrit du Swift lisible, celle-ci écrit du C# lisible, qui se compile aussi sur
  * macOS et Linux (`dotnet build`), et se publie en un seul fichier .exe.
  */
+import { JEUX_CS } from './jeux.js';
 import { avertissementsLiensVersUnFichier } from '../commun/liens-fichiers.js';
 import { TACHES_CS } from './bibliotheque/taches.js';
 import { utiliseTaches } from '../web/taches.js';
@@ -627,6 +628,8 @@ ${application.theme?.page || application.theme?.encre ? '        Apparence.Peind
   fichiers.set('Humalis/Fichiers.cs', FICHIERS_CS);
   fichiers.set('Humalis/Qr.cs', QR_CS);
   fichiers.set('Humalis/Medias.cs', MEDIAS_CS);
+  // Les jeux : scènes, « a chaque image », clavier, manettes, souris et sons (jeux.ts).
+  if ([...fichiers.values()].some((c) => /\bJeuHumalis\./.test(c))) fichiers.set('Humalis/Jeux.cs', JEUX_CS);
   if (formes.actives) fichiers.set('Humalis/Formes.cs', FORMES_CS);
   if (formes.zone) fichiers.set('Humalis/Zone.cs', ZONE_CS);
   if (formes.toasts) fichiers.set('Humalis/Toasts.cs', TOASTS_CS);

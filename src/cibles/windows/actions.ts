@@ -3,6 +3,7 @@
  * devient une méthode `async Task` ; une variable de la page s'écrit par son Signal,
  * et ce qui la lit se redessine seul.
  */
+import { estFichierLocal, nomDeLaCopie } from '../../ri/medias.js';
 import { lieuNote } from '../commun/noter.js';
 import { lireCible } from '../../analyse/navigation.js';
 import type { Action, ArgumentsPage, Valeur } from '../../ri/types.js';
@@ -390,6 +391,18 @@ export class EcrivainActions {
       case 'note':
         e.ligne(`HumalisNotes.Noter(${chaineCs(lieuNote(a.ligne))}${a.valeurs.map((v) => `, (${chaineCs(v.libelle)}, (object?)(${this.x.expr(v.valeur)}), ${v.titre ? 'true' : 'false'})`).join('')});`);
         return;
+      case 'son': {
+        // Les sons d'un jeu (Humalis/Jeux.cs) : un fichier recopié dans l'application, ou une adresse.
+        if (a.operation === 'arreterMusique') {
+          e.ligne('JeuHumalis.ArreterMusique();');
+          return;
+        }
+        const fichier = a.fichier ?? '';
+        const source = chaineCs(estFichierLocal(fichier) ? nomDeLaCopie(fichier) : fichier);
+        const volume = a.volume ? `, ${this.x.enNombre(a.volume)}` : '';
+        e.ligne(a.operation === 'son' ? `JeuHumalis.JouerSon(${source}${volume});` : `JeuHumalis.JouerMusique(${source}, ${a.boucle ? 'true' : 'false'}${volume});`);
+        return;
+      }
       default:
         return this.hote.refuser(`« ${NOMS_ACTIONS[a.type] ?? a.type} »`);
     }

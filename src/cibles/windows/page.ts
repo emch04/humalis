@@ -3,6 +3,7 @@
  * des Signal, les calculs des propriétés, les événements des méthodes `async Task`, et
  * l'affichage une seule expression qui assemble les éléments de la bibliothèque (UI.*).
  */
+import type { FormeRI, SceneRI } from '../../ri/jeux.js';
 import type { ComposantHumalis, Ecran, Etat, Gestionnaire, NoeudVue, Option, Saisie, Valeur } from '../../ri/types.js';
 import type { Diagnostic } from '../../analyse/erreurs.js';
 import { simplifier } from '../../analyse/elements.js';
@@ -77,6 +78,9 @@ export class GenerateurBloc implements HoteActions {
   private readonly chargements: string[] = [];
   private readonly constructeur: string[] = [];
   private readonly touches: { touches: string; appel: string }[] = [];
+  /** Les jeux : la méthode de chaque scène qu'on touche, et « a chaque image » dans la page. */
+  private readonly touchesScene = new Map<string, string>();
+  private jeuEnBoucle = false;
   private readonly nomsPris = new Set<string>();
   private titreVu = false;
   /** « arrive en bas de "catalogue" » : la méthode, et le bouton « Voir plus » sous le bloc. */
@@ -168,7 +172,7 @@ export class GenerateurBloc implements HoteActions {
       clic: `QuandClique${cible}`, survol: `QuandSurvole${cible}`, soumission: `QuandEnvoie${cible}`, chargement: 'QuandLaPageSeCharge',
       minuterie: 'QuandLaMinuterieSonne', touche: 'QuandOnAppuie', saisie: `QuandOnEcritDans${cible}`, pauseSaisie: `QuandOnArreteDEcrireDans${cible}`,
       bas: 'QuandOnArriveEnBas', ordre: 'QuandLOrdreChange', glisse: `QuandOnGlisse${pascalSens(g.sens)}`, commandeMenu: 'QuandLaCommandeEstChoisie', arrierePlan: 'EnArrierePlan',
-      adresseVueWeb: 'QuandLAdresseChange', image: 'AChaqueImage', toucheScene: `QuandOnToucheLaScene${cible}`,
+      adresseVueWeb: 'QuandLAdresseChange', image: 'AChaqueImage', toucheScene: `QuandOnToucheLaScene${nomMethode(simplifier((g.cibles[0] ?? '').replace(/^scene-/, '')) || 'jeu')}`,
     }[g.declencheur];
     // « en arriere plan » d'une page : une tâche planifiée à part (voir formes.ts), pas une méthode de la page.
     if (g.declencheur === 'arrierePlan') {
@@ -198,6 +202,16 @@ export class GenerateurBloc implements HoteActions {
         break;
       case 'touche':
         if (g.touches) this.touches.push({ touches: g.touches, appel: lancer });
+        break;
+      // Les jeux (Humalis/Jeux.cs) : « a chaque image » démarre avec la page et s'arrête en la quittant.
+      case 'image': {
+        const boucle = this.nomUnique('hBoucle');
+        this.chargements.push(`var ${boucle} = JeuHumalis.Boucle(${methode.nom}${g.tantQue ? `, () => ${this.x.condition(g.tantQue)}` : ''});`, `Arreter(${boucle});`);
+        this.jeuEnBoucle = true;
+        break;
+      }
+      case 'toucheScene':
+        for (const id of g.cibles) this.touchesScene.set(id, methode.nom);
         break;
       case 'saisie':
       case 'pauseSaisie':
@@ -468,12 +482,64 @@ export class GenerateurBloc implements HoteActions {
         return 'SousPage()';
       case 'graphique':
         return this.graphique(n);
+      case 'scene':
+        return this.scene(n);
       case 'carte':
         return this.carte(n);
       case 'marqueur':
       case 'locale':
+      case 'forme':
         return undefined;
     }
+  }
+
+  // ─── Les jeux (src/cibles/windows/jeux.ts) ───────────────────────────────
+
+  /** Une scène : JeuHumalis.Scene, et ses formes relues dans une fermeture à chaque dessin. */
+  private scene(n: SceneRI): string {
+    const touche = this.touchesScene.get(n.id);
+    const formes = `() =>\n{\n    var formes = new System.Collections.Generic.List<FormeJeu>();\n${this.formesCs(n.corps).map((l) => `    ${l}`).join('\n')}\n    return formes;\n}`;
+    return `JeuHumalis.Scene(${chaineCs(n.id)}, ${n.largeur}, ${n.hauteur}, () => ${this.x.enTexte(n.description)}, ${n.fond ? `() => ${this.x.enTexte(n.fond)}` : 'null'}, ${this.jeuEnBoucle ? 'true' : 'false'}, ${touche ?? 'null'}, ${formes})`;
+  }
+
+  private formesCs(noeuds: NoeudVue[]): string[] {
+    const lignes: string[] = [];
+    for (let i = 0; i < noeuds.length; i++) {
+      const m = noeuds[i]!;
+      if (m.type === 'forme') lignes.push(`formes.Add(${this.formeCs(m)});`);
+      else if (m.type === 'condition') {
+        lignes.push(`if (${this.x.condition(m.test)})`, '{', ...this.formesCs(m.alors).map((l) => `    ${l}`), '}');
+        if (m.sinon.length) lignes.push('else', '{', ...this.formesCs(m.sinon).map((l) => `    ${l}`), '}');
+      } else if (m.type === 'repetition') {
+        const nom = nomCs(m.variable);
+        const corps = this.x.avec([[m.variable, { lire: nom, locale: nom }]], () => this.formesCs(m.corps));
+        lignes.push(`foreach (var ${nom} in V.L(${this.x.expr(m.liste)}))`, '{', ...corps.map((l) => `    ${l}`), '}');
+      } else if (m.type === 'locale') {
+        const nom = nomCs(m.nom);
+        lignes.push(`var ${nom} = ${this.x.expr(m.valeur)};`);
+        // Une variable de la scène : le reste des formes la voit.
+        lignes.push(...this.x.avec([[m.nom, { lire: nom, locale: nom }]], () => this.formesCs(noeuds.slice(i + 1))));
+        break;
+      }
+    }
+    return lignes;
+  }
+
+  private formeCs(f: FormeRI): string {
+    const n = (v: Valeur) => this.x.enNombre(v);
+    const champs: string[] = [`Genre = '${{ rectangle: 'r', cercle: 'c', ligne: 'l', image: 'i', texte: 't' }[f.genre]}'`, `X = ${n(f.x)}`, `Y = ${n(f.y)}`];
+    if (f.largeur) champs.push(`L = ${n(f.largeur)}`);
+    if (f.hauteur) champs.push(`H = ${n(f.hauteur)}`);
+    if (f.rayon) champs.push(`R = ${n(f.rayon)}`);
+    if (f.x2) champs.push(`X2 = ${n(f.x2)}`);
+    if (f.y2) champs.push(`Y2 = ${n(f.y2)}`);
+    if (f.genre === 'texte' && f.contenu) champs.push(`Texte = ${this.x.enTexte(f.contenu)}`, `Taille = ${f.taille ?? 20}`);
+    if (f.genre === 'image') champs.push(`Source = ${f.locale !== undefined ? chaineCs(nomDeLaCopie(f.locale)) : f.contenu ? this.x.enTexte(f.contenu) : '""'}`);
+    if (f.couleur) champs.push(`Couleur = ${this.x.enTexte(f.couleur)}`);
+    if (f.rotation) champs.push(`Angle = ${n(f.rotation)}`);
+    if (f.opacite) champs.push(`Opacite = ${n(f.opacite)}`);
+    if (f.case) champs.push(`Case = ${n(f.case.numero)}`, `Total = ${f.case.total}`);
+    return `new FormeJeu { ${champs.join(', ')} }`;
   }
 
   /** Un fichier du projet (« extrait.wav ») : le nom de sa copie dans l'application ; une adresse reste telle quelle. */
