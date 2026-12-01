@@ -80,7 +80,7 @@ describe('boucles et choix — ce que produit chaque cible', () => {
     const fonctions = fichiers.get('src/humalis/fonctions.ts')!;
     expect(fonctions).toContain('  while (n < fin) {\n    n = n + 1;');
     const page = fichiers.get('src/pages/Jeu.tsx')!;
-    expect(page).toContain('for (let fois = 0; fois < 3; fois++) {');
+    expect(page).toContain('for (let humalisFois = 0; humalisFois < 3; humalisFois++) {');
     expect(page).toContain('      continue;');
     expect(page).toContain('      break;');
     expect(page).toContain("if (jour === 'samedi' || jour === 'dimanche') {");

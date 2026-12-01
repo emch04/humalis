@@ -45,3 +45,11 @@ describe('une fonction nommée comme une opération', () => {
     expect(lancer(source).sortie).toBe('2.5\n2\n');
   });
 });
+
+// Défaut trouvé le 1er décembre : le compteur de « repeter … fois » s'appelait « fois » dans le JavaScript produit, et
+// cachait une variable « fois » de l'auteur (la boucle ne tournait jamais).
+describe('« repeter fois fois » avec une variable nommée « fois »', () => {
+  it('la boucle tourne autant de fois que la variable le dit', () => {
+    expect(lancer(programme('programme :', '>variable fois = 3', '>repeter fois fois :', '>>afficher "tour"')).sortie).toBe('tour\ntour\ntour\n');
+  });
+});

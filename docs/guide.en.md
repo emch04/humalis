@@ -5854,6 +5854,24 @@ humalis lancer words.humalis -- text.txt     # right away, writing nothing
 - `programme.mjs` only needs Node: no `npm install`. An error shows its Humalis line
   (« Erreur, ligne 12 : … ») as long as `programme.mjs.map` stays next to the program.
 
+Command-line options are written at the start of the program: `option nom (type) = valeur : "aide"`.
+
+```humalis
+programme :
+    option sortie (texte) = "resultat.txt" : "le fichier écrit"
+    option fois (nombre entier) = 1 : "le nombre de passages"
+    option detail (booleen) : "affiche chaque étape"
+    afficher "{fois} passage(s) vers {sortie}"
+```
+
+- `humalis lancer outil.humalis -- --sortie rapport.txt --detail` (or `--sortie=rapport.txt`) gives them.
+  An option `nom_long` is written `--nom-long`.
+- A `texte`, `nombre` or `nombre entier` option expects a value; a `booleen` option is written alone.
+  Without a default value, an option is required.
+- `--aide` shows the help written from the options. An unknown option, or a value that is missing or not a
+  number, stops the program with a French message and code 2.
+- What is not an option stays in `arguments`; `--` ends the options.
+
 A program can calculate (variables, conditions, loops, functions, lists, text, JSON, dictionaries), show, and
 read and write files. Pages, requests and the server can't be written in it yet: the compiler says so, with the
 line.

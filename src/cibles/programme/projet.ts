@@ -330,7 +330,8 @@ export function genererProgramme(application: Application, options: { nom: strin
   const { declarees, lues } = lectures(programme.corps);
   const reseau = avecReseau([programme.corps, ...application.fonctions.map((f) => f.corps)]);
   const enTete = [
-    `  const ${nomJs('arguments')} = process.argv.slice(2);`,
+    // « changer arguments par … » (les options de la ligne de commande la réduisent à ce qui reste) : une variable.
+    `  let ${nomJs('arguments')} = process.argv.slice(2);`,
     ...[...lues].filter((nom) => !declarees.has(nom)).map((nom) => `  let ${nomJs(nom)} = '';`),
   ].join('\n');
   // Les déclarations du programme vont juste après son en-tête (« function programmeHumalis() { »).

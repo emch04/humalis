@@ -1555,6 +1555,13 @@ serveur "boutique" :
 - HUM-1063 Un champ emploie une sorte que le type ne déclare pas : écrivez « type boite de quelque chose : »
 - HUM-1064 Le nombre de sortes ne correspond pas : le type « boite » a 1 sorte
 - HUM-1065 Des sortes données à un type qui n'en a pas : n'a pas de sorte à choisir
+- HUM-1066 Une valeur par défaut qui n'est pas écrite telle quelle : s’écrit telle quelle
+- HUM-1067 Une option sans son aide : deux-points puis l’aide de l’option
+- HUM-1068 Un type d'option qui ne se lit pas sur la ligne de commande : une option est un texte, un nombre, un nombre entier ou un booléen
+- HUM-1069 Une valeur par défaut du mauvais type : la valeur par défaut de « fois »
+- HUM-1070 Une option écrite après d'autres lignes : une option s’écrit au début du programme
+- HUM-1071 Une option écrite deux fois : est déjà écrite plus haut
+- HUM-1072 Une option nommée « aide » : est déjà l’option qui affiche l’aide
 - HUM-1048 Un fuseau inconnu : » est inconnu. Peut-être
 - HUM-1049 Un fuseau manquant : avec le fuseau après « a »
 - HUM-1050 Une date et une heure mal formées : attend une date au format AAAA-MM-JJ HH:MM

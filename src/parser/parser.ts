@@ -5,6 +5,7 @@ import { formesConnues } from '../vocabulaire/recherche.js';
 import { analyserStyleHumalis, cssDuStyle, declarationsDuStyle, estStyleHumalis, type StyleHumalis } from './styleHumalis.js';
 import { deplierFonctionsActions } from './fonctionsActions.js';
 import { deplierMethodes } from './methodes.js';
+import { deplierOptions } from './options.js';
 import { analyserBibliotheque } from './bibliotheque.js';
 import { estSite, analyserSite, estApercu, analyserApercu } from './site.js';
 import { estLangues, analyserLangues, estTraductions, analyserTraductions, lireVersions, estSelecteurLangue } from './langues.js';
@@ -69,6 +70,7 @@ import type {
   DefinitionFonction,
   DeclarationType,
   DeclarationRole,
+  OptionProgramme,
   FonctionAnonyme,
   LitteralFiche,
   TypeAnnote,
@@ -305,7 +307,15 @@ function lireLesInstructions(tokens: Token[]): Programme {
       const debut = flux.avancer();
       flux.avancer();
       if (programmePrincipal) throw new ErreurSyntaxique(`un fichier n'a qu'un bloc « programme : » (le premier est ligne ${programmePrincipal.ligne}).`, debut.ligne);
-      programmePrincipal = { corps: analyserBloc(flux), ligne: debut.ligne };
+      dansLeProgramme = true;
+      let corpsDuProgramme: Instruction[];
+      try {
+        corpsDuProgramme = analyserBloc(flux);
+      } finally {
+        dansLeProgramme = false;
+      }
+      // « option sortie (texte) = … » : dépliées en code qui lit la ligne de commande (src/parser/options.ts).
+      programmePrincipal = { corps: deplierOptions(corpsDuProgramme, (source) => analyserSyntaxe(analyserLexique(source)).programme!.corps), ligne: debut.ligne };
       flux.sauterFinsDeLigne();
       continue;
     }
@@ -984,6 +994,30 @@ function analyserDeclarationType(flux: FluxTokens): DeclarationType {
   if (formes.length > 0 && champs.length > 0) throw new ErreurSyntaxique(`le type « ${nom} » mêle des champs et des formes : écrivez une forme par ligne (cercle avec rayon : nombre), ou seulement des champs.`, debut.ligne);
   if (champs.length === 0 && formes.length === 0) throw new ErreurSyntaxique(`le type « ${nom} » n'a aucun champ : écrivez-les en dessous, décalés (x : nombre).`, debut.ligne);
   return { type: 'DeclarationType', nom, ...(sortes.length ? { sortes } : {}), champs, ...(formes.length ? { formes } : {}), ...(methodes.length ? { methodes } : {}), ...(respecte.length ? { respecte } : {}), ligne: debut.ligne };
+}
+
+/** Vrai pendant la lecture du bloc « programme : » : « option … » y est une option de la ligne de commande. */
+let dansLeProgramme = false;
+
+/** « option sortie (texte) = "resultat.txt" : "le fichier écrit" ». */
+function analyserOption(flux: FluxTokens): OptionProgramme {
+  const debut = flux.avancer();
+  const { nom } = flux.attendreNom('le nom de l’option (option sortie (texte) : "le fichier écrit")');
+  flux.attendre('PONCTUATION', '(', `le type de l’option entre parenthèses : option ${nom} (texte) : "…"`);
+  const typeAnnote = analyserTypeAnnote(flux, `le type de « ${nom} » (texte, nombre, nombre entier ou booleen)`);
+  flux.attendre('PONCTUATION', ')', `une parenthèse fermante ) après le type de « ${nom} »`);
+  let defaut: OptionProgramme['defaut'];
+  if (flux.accepter('PONCTUATION', '=')) {
+    const negatif = flux.accepter('PONCTUATION', '-');
+    const valeur = flux.avancer();
+    if (valeur.type === 'CHAINE' && !negatif) defaut = valeur.valeur;
+    else if (valeur.type === 'NOMBRE') defaut = (negatif ? -1 : 1) * Number(valeur.valeur);
+    else if (estLeMot(valeur, 'vrai') || estLeMot(valeur, 'faux')) defaut = estLeMot(valeur, 'vrai');
+    else throw new ErreurSyntaxique(`la valeur par défaut de « ${nom} » s’écrit telle quelle : un texte entre guillemets, un nombre, vrai ou faux.`, debut.ligne);
+  }
+  flux.attendre('PONCTUATION', ':', `deux-points puis l’aide de l’option : option ${nom} (…) : "ce qu’elle fait"`);
+  const aide = flux.attendre('CHAINE', undefined, `l’aide de l’option entre guillemets : option ${nom} (…) : "ce qu’elle fait"`);
+  return { type: 'OptionProgramme', nom, typeAnnote, ...(defaut !== undefined ? { defaut } : {}), aide: aide.valeur, ligne: debut.ligne };
 }
 
 /** Le type dont on lit une méthode : « ce compte » y désigne la fiche entière. */
@@ -2309,6 +2343,9 @@ export function analyserInstruction(flux: FluxTokens): Instruction {
 
   // « fonction vider_panier : » dans une page : une fonction d'actions de cette page.
   if (estLeMot(flux.actuel(), 'fonction') && estUnNom(flux.regarder(1))) return analyserFonction(flux);
+
+  // « option sortie (texte) = … : "…" », au début d'un programme.
+  if (dansLeProgramme && estLeMot(flux.actuel(), 'option') && estUnNom(flux.regarder(1)) && flux.regarder(2).type === 'PONCTUATION' && flux.regarder(2).valeur === '(') return analyserOption(flux);
 
   // « mien.deposer(5) », « (element 1 de comptes).deposer(5) » seul sur une ligne : l'appel d'une méthode.
   if ((estUnNom(flux.actuel()) && flux.regarder(1).type === 'PONCTUATION' && flux.regarder(1).valeur === '.') || flux.verifier('PONCTUATION', '(')) {

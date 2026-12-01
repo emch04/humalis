@@ -5836,6 +5836,24 @@ humalis lancer mots.humalis -- texte.txt     # tout de suite, sans rien écrire
 - `programme.mjs` ne dépend que de Node : pas de `npm install`. Une erreur montre sa ligne Humalis
   (« Erreur, ligne 12 : … ») tant que `programme.mjs.map` reste à côté du programme.
 
+Les options de la ligne de commande s'écrivent au début du programme : `option nom (type) = valeur : "aide"`.
+
+```humalis
+programme :
+    option sortie (texte) = "resultat.txt" : "le fichier écrit"
+    option fois (nombre entier) = 1 : "le nombre de passages"
+    option detail (booleen) : "affiche chaque étape"
+    afficher "{fois} passage(s) vers {sortie}"
+```
+
+- `humalis lancer outil.humalis -- --sortie rapport.txt --detail` (ou `--sortie=rapport.txt`) les donne.
+  Une option `nom_long` s'écrit `--nom-long`.
+- Une option `texte`, `nombre` ou `nombre entier` attend une valeur ; une option `booleen` s'écrit seule.
+  Sans valeur par défaut, une option est obligatoire.
+- `--aide` affiche l'aide écrite à partir des options. Une option inconnue, une valeur manquante ou qui
+  n'est pas un nombre arrêtent le programme avec un message en français et le code 2.
+- Ce qui n'est pas une option reste dans `arguments` ; `--` arrête les options.
+
 Un programme sait calculer (variables, conditions, boucles, fonctions, listes, texte, JSON,
 dictionnaires), afficher, lire et écrire des fichiers. Les pages, les requêtes et le serveur ne s'y
 écrivent pas encore : le compilateur le dit, avec la ligne.

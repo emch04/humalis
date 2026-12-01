@@ -58,6 +58,7 @@ describe('catalogue des erreurs', () => {
       compter(lire('src/parser/site.ts'), /new ErreurSyntaxique\(/g) +
       compter(lire('src/parser/fonctionsActions.ts'), /new ErreurSyntaxique\(/g) +
       compter(lire('src/parser/methodes.ts'), /new ErreurSyntaxique\(/g) +
+      compter(lire('src/parser/options.ts'), /new ErreurSyntaxique\(/g) +
       compter(lire('src/analyse/roles-langage.ts'), /\berreur\(\s*[`'"]/g) +
       compter(lire('src/parser/bibliotheque.ts'), /new ErreurSyntaxique\(/g) +
       compter(lire('src/analyse/site.ts'), /\bavertir\(\s*[`'"]|gravite: 'erreur'/g) +

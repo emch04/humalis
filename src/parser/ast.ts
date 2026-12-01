@@ -203,6 +203,16 @@ export interface AppelMethode {
   ligne: number;
 }
 
+/** « option sortie (texte) = "resultat.txt" : "le fichier écrit" » : au début d'un programme, une option de la ligne de commande. */
+export interface OptionProgramme {
+  type: 'OptionProgramme';
+  nom: string;
+  typeAnnote: TypeAnnote;
+  defaut?: string | number | boolean;
+  aide: string;
+  ligne: number;
+}
+
 /** « mien.deposer(5) » seul sur une ligne. */
 export interface ExecutionMethode {
   type: 'ExecutionMethode';
@@ -952,6 +962,7 @@ export interface SousPage {
 }
 
 export type Instruction =
+  | OptionProgramme
   | ExecutionMethode
   | CodeDocumentation
   | TableauDocumentation

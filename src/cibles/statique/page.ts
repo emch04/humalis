@@ -1065,7 +1065,8 @@ ${prise}${code}}
           e.bloc(`while (${conditionJs(action.test, this.contexte)}) {`, () => this.dansUneBoucle(() => this.ecrireActions(e, action.corps, locales, modifiees)));
           break;
         case 'repeter':
-          e.bloc(`for (let fois = 0; fois < ${x(action.fois)}; fois++) {`, () => this.dansUneBoucle(() => this.ecrireActions(e, action.corps, locales, modifiees)));
+          // Le compteur porte un nom caché : une variable « fois » de l'auteur reste lisible dans la boucle.
+          e.bloc(`for (let humalisFois = 0; humalisFois < ${x(action.fois)}; humalisFois++) {`, () => this.dansUneBoucle(() => this.ecrireActions(e, action.corps, locales, modifiees)));
           break;
         case 'arreter':
           // Dans une minuterie, « arreter » l'arrête pour de bon ; dans une boucle, il en sort.

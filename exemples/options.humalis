@@ -1,0 +1,11 @@
+# Un outil en ligne de commande avec ses options : « --fois 3 », « --separateur=" / " », « --majuscules », et « --aide ».
+
+programme :
+    option fois (nombre entier) = 2 : "le nombre de répétitions"
+    option separateur (texte) = ", " : "ce qui sépare les mots"
+    option majuscules (booleen) : "écrit les mots en majuscules"
+    variable ligne = joindre arguments avec separateur
+    si majuscules :
+        changer ligne par majuscules de ligne
+    repeter fois fois :
+        afficher "[{ligne}]"
