@@ -1,0 +1,81 @@
+# Le code typé de la cible C : des double et des bool là où le type est connu, la même sortie que Node.
+fonction suivant avec rang (nombre entier) rend nombre entier :
+    rendre rang + 1
+
+fonction note avec x (nombre entre 0 et 20) rend nombre entre 0 et 10 :
+    rendre x / 2
+
+fonction pair avec n :
+    rendre reste de n par 2 est egal a 0
+
+fonction carre avec n :
+    rendre n * n
+
+fonction decompte avec n :
+    variable total = 0
+    pour chaque i de 1 a n :
+        changer total par total + i
+        si i est egal a 3 :
+            changer i par i + 10
+    rendre total
+
+fonction prudent avec n :
+    essayer :
+        changer n par n * 2
+        si n est superieur a 10 :
+            refuser "trop grand : {n}"
+    si erreur :
+        rendre raison
+    rendre "ok {n}"
+
+fonction travaille avec n et sortie :
+    envoyer carre(n) dans sortie
+
+fonction moitie_negative avec n :
+    rendre 0 * -n
+
+programme :
+    afficher suivant(41)
+    variable x = 5 / 2
+    essayer :
+        afficher suivant(x)
+    si erreur :
+        afficher raison
+    afficher note(18)
+    variable trop = 25
+    essayer :
+        afficher note(trop)
+    si erreur :
+        afficher raison
+    afficher filtrer [1, 2, 3, 4] avec pair
+    afficher transformer [1, 2, 3] avec carre
+    afficher decompte(20)
+    afficher prudent(3)
+    afficher prudent(8)
+    variable sortie = canal
+    lancer tache travaille(7, sortie) dans t
+    recevoir r depuis sortie
+    afficher r
+    attendre t
+    afficher moitie_negative(5)
+    variable zero = 0
+    variable infini = 1 / zero
+    variable pas_un_nombre = zero / zero
+    afficher [infini, pas_un_nombre, racine de 2, puissance de 2 par 0,5]
+    si pas_un_nombre est egal a pas_un_nombre :
+        afficher "jamais"
+    sinon :
+        afficher "NaN n'est égal à rien"
+    essayer :
+        afficher racine de (0 - 4)
+    si erreur :
+        afficher raison
+    essayer :
+        afficher reste de 7 par zero
+    si erreur :
+        afficher raison
+    variable vide = []
+    essayer :
+        afficher element 1 de vide
+    si erreur :
+        afficher raison

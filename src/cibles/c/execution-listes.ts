@@ -78,14 +78,23 @@ static long h_dico_chercher(HDico *d, const char *cle, size_t n) {
 }
 
 static HValeur h_dico_vide(size_t capacite) {
-  HDico *d = h_allouer(sizeof *d);
+  /* Jusqu'à 16 clés (une fiche), les clés et les valeurs sont dans le même bloc que le dictionnaire. */
+  size_t interne = capacite <= 16 ? capacite : 0;
+  HDico *d = h_petit_allouer(sizeof *d + interne * (sizeof(HValeur) + sizeof(HTexte *)));
   H_NAISSANCE();
   d->tete.references = 1;
   d->tete.genre = H_DICO;
   d->nombre = 0;
   d->capacite = capacite;
-  d->cles = capacite ? h_allouer(capacite * sizeof *d->cles) : NULL;
-  d->valeurs = capacite ? h_allouer(capacite * sizeof *d->valeurs) : NULL;
+  d->interne = interne;
+  if (interne) {
+    d->valeurs = (HValeur *)(d + 1);
+    d->cles = (HTexte **)(d->valeurs + interne);
+  } else {
+    d->cles = capacite ? h_allouer(capacite * sizeof *d->cles) : NULL;
+    d->valeurs = capacite ? h_allouer(capacite * sizeof *d->valeurs) : (HValeur *)NULL;
+    if (!capacite) d->valeurs = NULL;
+  }
   d->index = NULL;
   d->places = 0;
   return h_temporaire(h_objet(&d->tete));
@@ -103,8 +112,18 @@ static void h_dico_poser(HDico *d, HTexte *cle, HValeur valeur) {
   }
   if (d->nombre == d->capacite) {
     d->capacite = d->capacite ? d->capacite * 2 : 4;
-    d->cles = h_agrandir(d->cles, d->capacite * sizeof *d->cles);
-    d->valeurs = h_agrandir(d->valeurs, d->capacite * sizeof *d->valeurs);
+    if (d->valeurs == (HValeur *)(d + 1)) {
+      /* Les clés quittent le bloc du dictionnaire. */
+      HTexte **cles = h_allouer(d->capacite * sizeof *cles);
+      HValeur *valeurs = h_allouer(d->capacite * sizeof *valeurs);
+      memcpy(cles, d->cles, d->nombre * sizeof *cles);
+      memcpy(valeurs, d->valeurs, d->nombre * sizeof *valeurs);
+      d->cles = cles;
+      d->valeurs = valeurs;
+    } else {
+      d->cles = h_agrandir(d->cles, d->capacite * sizeof *d->cles);
+      d->valeurs = h_agrandir(d->valeurs, d->capacite * sizeof *d->valeurs);
+    }
   }
   h_garder_objet(&cle->tete);
   d->cles[d->nombre] = cle;
@@ -130,7 +149,29 @@ HValeur h_dictionnaire_vide(void) { return h_dico_vide(0); }
 
 HValeur h_fiche(size_t nombre, const HChamp *champs) {
   HValeur d = h_dico_vide(nombre);
-  for (size_t i = 0; i < nombre; i++) h_dico_poser(h_d(d), h_t(h_texte(champs[i].nom)), champs[i].valeur);
+  HDico *x = h_d(d);
+  /* Les champs d'une fiche écrite sont tous différents (l'analyse l'a vérifié) : posés à la suite. */
+  for (size_t i = 0; i < nombre; i++) {
+    HTexte *cle = h_t(h_texte(champs[i].nom));
+    h_garder_objet(&cle->tete);
+    h_garder(champs[i].valeur);
+    x->cles[x->nombre] = cle;
+    x->valeurs[x->nombre] = champs[i].valeur;
+    x->nombre++;
+  }
+  return d;
+}
+
+HValeur h_fiche_cles(size_t nombre, HCle *cles, const HValeur *valeurs) {
+  HValeur d = h_dico_vide(nombre);
+  HDico *x = h_d(d);
+  for (size_t i = 0; i < nombre; i++) {
+    if (!cles[i].cle) cles[i].cle = h_t(h_texte(cles[i].nom));
+    h_garder(valeurs[i]);
+    x->cles[i] = cles[i].cle;
+    x->valeurs[i] = valeurs[i];
+  }
+  x->nombre = nombre;
   return d;
 }
 
@@ -225,10 +266,11 @@ static bool h_position(HValeur position, HValeur liste, size_t *i) {
 HValeur h_element(HValeur position, HValeur liste) {
   size_t i;
   if (!h_position(position, liste, &i)) h_position_refusee(position, liste);
-  return h_prise(h_l(liste)->elements[i]);
+  /* Lue sans être gardée : la liste la tient ; qui la range (variable, liste, fiche) la garde lui-même. */
+  return h_l(liste)->elements[i];
 }
 
-HValeur h_element_i(HValeur liste, size_t i) { return h_prise(h_l(liste)->elements[i]); }
+HValeur h_element_i(HValeur liste, size_t i) { return h_l(liste)->elements[i]; }
 size_t h_taille(HValeur liste) { return liste.genre == H_LISTE ? h_l(liste)->nombre : 0; }
 
 void h_changer_element(HValeur *liste, HValeur position, HValeur valeur) {
@@ -248,11 +290,28 @@ static HValeur h_lire_champ(HValeur objet, const char *nom, bool facultatif) {
     h_erreur("« %s » ne se lit pas sur rien : la valeur est vide. Vérifiez-la avant avec « si … est different de rien : ».", nom);
   }
   if (objet.genre != H_DICO) return H_RIEN_V;
+  /* Une fiche écrite dans le programme : ses clés viennent des mêmes textes écrits que « nom ». */
+  HDico *d = h_d(objet);
+  for (size_t k = 0; k < d->nombre && k < 8; k++) if (d->cles[k]->source == nom) return d->valeurs[k];
   long i = h_dico_chercher(h_d(objet), nom, strlen(nom));
-  return i < 0 ? H_RIEN_V : h_prise(h_d(objet)->valeurs[i]);
+  return i < 0 ? H_RIEN_V : h_d(objet)->valeurs[i];
 }
 
 HValeur h_champ(HValeur objet, const char *nom) { return h_lire_champ(objet, nom, false); }
+
+/* ─── Les nombres lus sans valeur générique (le code typé de programme.c) ─── */
+
+double h_element_n_refuse(HValeur liste, double position, int ligne) {
+  h_ligne = ligne;
+  return h_en_double(h_element(h_nombre(position), liste));
+}
+
+double h_nombre_de_n(HValeur v, int ligne) {
+  if (v.genre == H_LISTE) return (double)h_l(v)->nombre;
+  if (v.genre == H_TEXTE) return (double)h_t(v)->unites;
+  h_ligne = ligne;
+  return h_en_double(h_nombre_de(v));
+}
 HValeur h_champ_facultatif(HValeur objet, const char *nom) { return h_lire_champ(objet, nom, true); }
 
 HValeur h_champs(HValeur liste, const char *nom) {

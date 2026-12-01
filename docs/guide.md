@@ -5822,8 +5822,10 @@ La sortie, les messages d'erreur (avec leur ligne Humalis) et le code de sortie 
 Il n'y a pas de ramasse-miettes : chaque valeur compte ceux qui la tiennent et part dès que plus
 personne ne la tient ; une liste ou un dictionnaire passé à une fonction n'est recopié que si la
 fonction le change ; les valeurs intermédiaires d'une ligne sont libérées d'un coup à sa fin.
-`make verifier` construit le programme avec AddressSanitizer et UBSan. Un `nombre entier` y est un
-vrai entier sur 64 bits.
+`make verifier` construit le programme avec AddressSanitizer et UBSan. Quand le type d'une valeur est
+connu (`nombre`, `booleen`, écrit ou déduit des appels), le C l'écrit en `double` ou en `bool`, sans valeur
+générique : une fonction comme `fib` calcule aussi vite qu'en C écrit à la main (voir `bancs/c`). Un
+`nombre entier` est vérifié sans virgule, et calcule comme en JavaScript (les mêmes résultats au-delà de 2^53).
 
 `--wasm` produit `programme.wasm` avec [wasi-sdk](https://github.com/WebAssembly/wasi-sdk) (son
 dossier dans la variable `WASI_SDK_PATH`, sinon `/opt/wasi-sdk`), et `lancer.mjs`, qui le lance
