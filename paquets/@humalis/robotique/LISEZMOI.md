@@ -1,5 +1,7 @@
 # @humalis/robotique
 
+**En essai :** toute cette bibliothèque ne vient encore que d'un seul projet (le robot de l'embarqué). Elle peut changer avant de devenir établie, notamment pour employer les unités du langage.
+
 Bibliothèque officielle de robotique et de contrôle, écrite en Humalis pur.
 Vérifiée en programme (Node) et en C, avec les mêmes résultats. Pas encore sur une carte embarquée : la carte refuse aujourd'hui les fiches dans ses tâches.
 
