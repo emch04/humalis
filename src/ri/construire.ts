@@ -1,5 +1,6 @@
 import { ligneLocale } from '../fichiers.js';
 import { sceneDe, formeDe, sonDe, valeurJeuDe, localePoint, localePointVue, localesEvenement } from './jeux.js';
+import { MOUVEMENTS } from '../analyse/jeux.js';
 import { valeurGpuDe, paralleleDe, attacherFonctionsGpu } from './gpu.js';
 import { uniteDeMesure } from '../analyse/unites.js';
 import { simplifier } from '../analyse/elements.js';
@@ -1104,6 +1105,10 @@ class Construction {
           break;
         case 'SonJeu':
           actions.push(sonDe(instruction, { valeur: (e) => this.valeur(e) }));
+          break;
+        case 'MouvementJeu':
+          // « deplacer heros … », « rebondir balle sur … » : les lignes écrites par l'analyse (src/analyse/jeux.ts).
+          actions.push(...this.actionsSansLigne(MOUVEMENTS.get(instruction) ?? []));
           break;
         case 'GesteReunion':
           actions.push({ type: 'gesteReunion', geste: instruction.geste, ...(instruction.valeur ? { valeur: this.valeur(instruction.valeur) } : {}) });

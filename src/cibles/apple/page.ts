@@ -6,6 +6,7 @@
 import { simplifier } from '../../analyse/elements.js';
 import { verificationsDuChamp, libellesEnLangues } from '../../i18n/messages.js';
 import type { Ecran, Etat, Gestionnaire, LangueRI, NoeudVue, Saisie, Test, TypeValeur, Valeur } from '../../ri/types.js';
+import { sceneAnimee } from '../commun/jeux-web.js';
 import { nomDeLaCopie } from '../../ri/medias.js';
 import type { FormeRI, SceneRI } from '../../ri/jeux.js';
 import { Ecrivain } from '../web/ecrivain.js';
@@ -1796,6 +1797,7 @@ export class GenerateurPage implements HotePage {
       `description: ${this.valeurs.enTexte(noeud.description)}`,
       ...(noeud.fond ? [`fond: ${this.valeurs.texte(noeud.fond)}`] : []),
       ...(this.jeu.boucle ? ['boucle: true'] : []),
+      ...(sceneAnimee(noeud) ? ['anime: true'] : []),
       ...(touche ? [`touche: { ${this.appel(touche)} }`] : []),
     ];
     e.bloc(`SceneHumalis(${reglages.join(', ')}) {`, () => {
@@ -1838,18 +1840,28 @@ export class GenerateurPage implements HotePage {
 
   private formeSwift(f: FormeRI): string {
     const n = (v: Valeur) => this.valeurs.nombre(v);
-    const champs: string[] = [`genre: ${chaineSwift({ rectangle: 'r', cercle: 'c', ligne: 'l', image: 'i', texte: 't' }[f.genre])}`, `x: ${n(f.x)}`, `y: ${n(f.y)}`];
+    if (f.genre === 'camera') {
+      return `FormeJeu(genre: "k", l: ${n(f.mondeLargeur!)}, h: ${n(f.mondeHauteur!)}, suivi: ${this.valeurs.boiteJeu(this.valeurs.expr(f.suivi!))}${f.zoom ? `, z: ${n(f.zoom)}` : ''})`;
+    }
+    if (f.genre === 'tuiles') return `FormeJeu(genre: "u", x: ${n(f.x)}, y: ${n(f.y)}, carte: ${chaineSwift(f.fichier ?? '')})`;
+    const genres: Record<FormeRI['genre'], string> = { rectangle: 'r', cercle: 'c', ligne: 'l', image: 'i', texte: 't', camera: 'k', tuiles: 'u', animation: 'a', particules: 'p' };
+    const champs: string[] = [`genre: ${chaineSwift(genres[f.genre])}`, `x: ${n(f.x)}`, `y: ${n(f.y)}`];
     if (f.largeur) champs.push(`l: ${n(f.largeur)}`);
     if (f.hauteur) champs.push(`h: ${n(f.hauteur)}`);
     if (f.rayon) champs.push(`r: ${n(f.rayon)}`);
     if (f.x2) champs.push(`x2: ${n(f.x2)}`);
     if (f.y2) champs.push(`y2: ${n(f.y2)}`);
     if (f.genre === 'texte' && f.contenu) champs.push(`texte: ${this.valeurs.enTexte(f.contenu)}`, `taille: ${f.taille ?? 20}`);
-    if (f.genre === 'image') champs.push(`source: ${f.locale !== undefined ? `.locale(${chaineSwift(this.app.ressource(nomDeLaCopie(f.locale)))})` : `.adresse(${f.contenu ? this.valeurs.enTexte(f.contenu) : '""'})`}`);
+    if (f.genre === 'image' || f.genre === 'animation') champs.push(`source: ${f.locale !== undefined ? `.locale(${chaineSwift(this.app.ressource(nomDeLaCopie(f.locale)))})` : `.adresse(${f.contenu ? this.valeurs.enTexte(f.contenu) : '""'})`}`);
     if (f.couleur) champs.push(`couleur: ${this.valeurs.texte(f.couleur)}`);
     if (f.rotation) champs.push(`angle: ${n(f.rotation)}`);
     if (f.opacite) champs.push(`opacite: ${n(f.opacite)}`);
     if (f.case) champs.push(`kase: ${n(f.case.numero)}`, `total: ${f.case.total}`);
+    // L'ordre des champs suit celui de FormeJeu (Humalis/Jeux.swift).
+    if (f.cases) champs.push(`ka: ${n(f.cases.debut)}`, `kb: ${n(f.cases.fin)}`, `vitesse: ${n(f.cases.vitesse)}`);
+    if (f.nombre) champs.push(`nombre: ${n(f.nombre)}`);
+    if (f.duree) champs.push(`duree: ${n(f.duree)}`);
+    if (f.source !== undefined) champs.push(`q: ${f.source}`);
     return `FormeJeu(${champs.join(', ')})`;
   }
 

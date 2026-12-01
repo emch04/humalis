@@ -4,7 +4,7 @@
  * Apple écrit du Swift lisible, celle-ci écrit du C# lisible, qui se compile aussi sur
  * macOS et Linux (`dotnet build`), et se publie en un seul fichier .exe.
  */
-import { JEUX_CS } from './jeux.js';
+import { JEUX_CS, cartesCs } from './jeux.js';
 import { CARTE_CS } from './gpu.js';
 import { avertissementsLiensVersUnFichier } from '../commun/liens-fichiers.js';
 import { TACHES_CS } from './bibliotheque/taches.js';
@@ -630,7 +630,11 @@ ${application.theme?.page || application.theme?.encre ? '        Apparence.Peind
   fichiers.set('Humalis/Qr.cs', QR_CS);
   fichiers.set('Humalis/Medias.cs', MEDIAS_CS);
   // Les jeux : scènes, « a chaque image », clavier, manettes, souris et sons (jeux.ts).
-  if ([...fichiers.values()].some((c) => /\bJeuHumalis\./.test(c))) fichiers.set('Humalis/Jeux.cs', JEUX_CS);
+  if ([...fichiers.values()].some((c) => /\bJeuHumalis\./.test(c))) {
+    fichiers.set('Humalis/Jeux.cs', JEUX_CS);
+    // Les cartes de Tiled des jeux (src/ri/tuiles.ts) : leurs données ; leurs images sont recopiées avec les autres médias.
+    fichiers.set('Humalis/CartesTuiles.cs', cartesCs(application.cartesTuiles));
+  }
   // La carte graphique : sur le processeur, en précision simple (gpu.ts).
   if ([...fichiers.values()].some((c) => /\bCarteGraphiqueHumalis\./.test(c))) fichiers.set('Humalis/CarteGraphique.cs', CARTE_CS);
   if (formes.actives) fichiers.set('Humalis/Formes.cs', FORMES_CS);

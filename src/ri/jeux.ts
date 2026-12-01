@@ -50,16 +50,30 @@ export interface FormeRI {
   case?: { numero: Valeur; total: number };
   /** La taille d'un texte, en unités de la scène. */
   taille?: number;
+  /** Niveau 2 : la caméra (fiche suivie, monde, zoom), les tuiles (fichier de Tiled), l'animation, les particules. */
+  suivi?: Valeur;
+  mondeLargeur?: Valeur;
+  mondeHauteur?: Valeur;
+  zoom?: Valeur;
+  fichier?: string;
+  cases?: { debut: Valeur; fin: Valeur; vitesse: Valeur };
+  nombre?: Valeur;
+  duree?: Valeur;
+  /** Les particules : leur place dans le programme, pour reconnaître une source d'une image à l'autre. */
+  source?: number;
   ligne: number;
 }
 
-/** « jouer le son "…" », « jouer la musique "…" en boucle », « arreter la musique ». */
+/** Les retours d'une partie : « jouer le son "…" », « jouer la musique "…" en boucle », « arreter la musique », « faire vibrer la manette ». */
 export interface ActionSonRI {
   type: 'son';
   operation: SonJeu['operation'];
   fichier?: string;
   volume?: Valeur;
   boucle?: boolean;
+  /** Vibrer : en secondes ; la manette 1 à 4. */
+  duree?: Valeur;
+  manette?: number;
 }
 
 /** Une valeur lue pendant une partie (voir ValeurJeu dans src/parser/ast-jeux.ts) ; `scene` est l'identifiant de la scène. */
@@ -74,6 +88,9 @@ export interface ValeurJeuRI {
   gauche?: Valeur;
   droite?: Valeur;
   negation?: boolean;
+  /** Déplacer : la carte de Tiled et la couche des murs. */
+  fichier?: string;
+  couche?: string;
 }
 
 /** La taille d'un texte de scène, en unités de la scène. */
@@ -139,12 +156,20 @@ export function formeDe(forme: FormeScene, t: Traduire): FormeRI {
       : ({ type: 'calcul', operateur: '*', gauche: t.valeur(forme.rotation), droite: { type: 'nombre', valeur: Math.PI / 180 } } satisfies Valeur)
     : undefined;
   const ecrite = forme.genre === 'image' ? texteEcrit(forme.contenu) : undefined;
-  const champs = { x: v(forme.x)!, y: v(forme.y)!, largeur: v(forme.largeur), hauteur: v(forme.hauteur), rayon: v(forme.rayon), x2: v(forme.x2), y2: v(forme.y2), contenu: v(forme.contenu), couleur: v(forme.couleur), rotation, opacite: v(forme.opacite) };
+  const ecriteAnimation = forme.genre === 'animation' ? texteEcrit(forme.contenu) : undefined;
+  const champs = {
+    x: v(forme.x)!, y: v(forme.y)!, largeur: v(forme.largeur), hauteur: v(forme.hauteur), rayon: v(forme.rayon), x2: v(forme.x2), y2: v(forme.y2), contenu: v(forme.contenu), couleur: v(forme.couleur), rotation, opacite: v(forme.opacite),
+    suivi: v(forme.suivi), mondeLargeur: v(forme.mondeLargeur), mondeHauteur: v(forme.mondeHauteur), zoom: v(forme.zoom), nombre: v(forme.nombre), duree: v(forme.duree),
+  };
   return {
     type: 'forme',
     genre: forme.genre,
     ...Object.fromEntries(Object.entries(champs).filter(([, valeur]) => valeur !== undefined)),
     ...(ecrite !== undefined && estFichierLocal(ecrite) ? { locale: ecrite } : {}),
+    ...(ecriteAnimation !== undefined && estFichierLocal(ecriteAnimation) ? { locale: ecriteAnimation } : {}),
+    ...(forme.fichier !== undefined ? { fichier: forme.fichier } : {}),
+    ...(forme.cases ? { cases: { debut: t.valeur(forme.cases.debut), fin: t.valeur(forme.cases.fin), vitesse: t.valeur(forme.cases.vitesse) } } : {}),
+    ...(forme.genre === 'particules' ? { source: forme.ligne } : {}),
     ...(forme.case ? { case: { numero: t.valeur(forme.case.numero), total: forme.case.total } } : {}),
     ...(forme.genre === 'texte' ? { taille: TAILLES_TEXTE[forme.taille ?? 'normale'] } : {}),
     ligne: forme.ligne,
@@ -158,6 +183,8 @@ export function sonDe(son: SonJeu, t: Pick<Traduire, 'valeur'>): ActionSonRI {
     ...(son.fichier !== undefined ? { fichier: son.fichier } : {}),
     ...(son.volume ? { volume: t.valeur(son.volume) } : {}),
     ...(son.boucle ? { boucle: true } : {}),
+    ...(son.duree ? { duree: t.valeur(son.duree) } : {}),
+    ...(son.manette !== undefined ? { manette: son.manette } : {}),
   };
 }
 
@@ -173,6 +200,8 @@ export function valeurJeuDe(valeur: ValeurJeu, t: Pick<Traduire, 'valeur'>): Val
     ...(valeur.gauche ? { gauche: t.valeur(valeur.gauche) } : {}),
     ...(valeur.droite ? { droite: t.valeur(valeur.droite) } : {}),
     ...(valeur.negation ? { negation: true } : {}),
+    ...(valeur.fichier !== undefined ? { fichier: valeur.fichier } : {}),
+    ...(valeur.couche !== undefined ? { couche: valeur.couche } : {}),
   };
 }
 

@@ -422,6 +422,10 @@ export class EcrivainActions {
           e.ligne('JeuHumalis.ArreterMusique();');
           return;
         }
+        if (a.operation === 'vibrer') {
+          e.ligne(`JeuHumalis.Vibrer(${a.duree ? this.x.enNombre(a.duree) : '0.2'}, ${a.manette ?? 1});`);
+          return;
+        }
         const fichier = a.fichier ?? '';
         const source = chaineCs(estFichierLocal(fichier) ? nomDeLaCopie(fichier) : fichier);
         const volume = a.volume ? `, ${this.x.enNombre(a.volume)}` : '';

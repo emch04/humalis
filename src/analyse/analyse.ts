@@ -86,7 +86,7 @@ import { verifierElementEcran, verifierBlocEcran, type Signaler } from './ecran.
 import { connaitreIconesDessinees } from '../vocabulaire/icones.js';
 import { verifierChoixFichier, verifierEnvoiFichier, typeFichierChoisi, aUnApercu, recenserFichiers, recenserCaptures, TYPE_FICHIER_DU_SERVEUR, type FichiersDeLaPage } from './fichiers.js';
 import { verifierCarte, verifierMarqueur } from './carte.js';
-import { JeuxDeLaPage, sceneDuTest, TYPE_POINT } from './jeux.js';
+import { JeuxDeLaPage, MOUVEMENTS, sceneDuTest, TYPE_POINT } from './jeux.js';
 import { normaliserCarteGraphique, verifierBoucleCarteGraphique, verifierCarteGraphique, type HoteNoyau } from './gpu.js';
 import { verifierMouvement, verifierDefilementsDeLaPage, verifierImage, verifierAudio, verifierVideo, verifierVueWeb, verifierPrioritairesDeLaPage, verifierGraphique, verifierDossiersMedias } from './medias.js';
 import { DEVISES } from '../cibles/format.js';
@@ -1506,6 +1506,15 @@ class AnalysePage {
       case 'SonJeu':
         this.jeux.son(instruction, { contexte, dansFonction: this.fonctionOuverte !== undefined });
         return;
+      case 'MouvementJeu': {
+        // « deplacer heros … », « rebondir balle sur … » : des lignes ordinaires (une variable, des « changer »).
+        const lignes = this.jeux.mouvement(instruction, { contexte, dansFonction: this.fonctionOuverte !== undefined });
+        if (lignes) {
+          MOUVEMENTS.set(instruction, lignes);
+          this.sousBloc(lignes, contexte, place);
+        }
+        return;
+      }
 
       case 'Formulaire':
         this.formulaire(instruction, contexte, place);

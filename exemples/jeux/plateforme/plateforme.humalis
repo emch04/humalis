@@ -1,0 +1,78 @@
+# Un jeu de plateforme (niveau 2 des jeux) : la caméra qui suit, une carte faite avec Tiled, l'animation
+# du héros, les particules, « deplacer … sans traverser », « rebondir », les doigts et la vibration.
+#   humalis compile exemples/jeux/plateforme/plateforme.humalis --cible web --sortie plateforme
+#
+# La carte niveau1.tmj s'ouvre et se modifie dans Tiled ; la couche « murs » arrête le héros.
+
+type piece :
+    x : nombre
+    y : nombre
+    rayon : nombre
+
+fonction pieces_de_depart rend liste de pieces :
+    variable pieces = []
+    pour chaque i de 0 a 9 :
+        ajouter piece avec x 300 + i * 150 et y 200 et rayon 8 à pieces
+    rendre pieces
+
+page "plateforme" :
+    variable heros = fiche avec x 64 et y 200 et largeur 24 et hauteur 32 et vx 0 et vy 0 et au_sol faux
+    variable boule = fiche avec x 600 et y 100 et rayon 10 et vx 0 et vy 0
+    variable pieces = pieces_de_depart()
+    variable ramassees = 0
+    variable eclat = fiche avec x 0 et y 0
+    variable eclat_restant = 0
+
+    titre "Plateforme"
+    texte "Pièces : {ramassees} sur 10"
+
+    scene "niveau" de 640 par 384 avec description "Le héros court sur des plateformes ; il reste {nombre de pieces} pièces" et fond "#8fd3ff" :
+        camera qui suit heros dans un monde de 1920 par 384
+        tuiles "niveau1.tmj" a 0, 0
+        pour chaque p dans pieces :
+            cercle a p.x, p.y de rayon p.rayon avec couleur "#ffd23f"
+        cercle a boule.x, boule.y de rayon boule.rayon avec couleur "#7b2cbf"
+        si eclat_restant est superieur a 0 :
+            particules a eclat.x, eclat.y avec couleur "#ffd23f" et nombre 30 et duree 0,4 seconde
+        si heros.vx est egal a 0 :
+            image "heros.png" a heros.x, heros.y de 24 par 32 avec case 1 sur 4
+        sinon :
+            animation "heros.png" a heros.x, heros.y de 24 par 32 avec cases 1 a 4 a 10 images par seconde
+
+    a chaque image :
+        changer heros.vx par 0
+        si la touche "gauche" est enfoncee ou le bouton "gauche" de la manette est enfonce :
+            changer heros.vx par -220
+        si la touche "droite" est enfoncee ou le bouton "droite" de la manette est enfonce :
+            changer heros.vx par 220
+        changer heros.vx par heros.vx + 220 * axe horizontal de la manette
+        pour chaque doigt sur "niveau" :
+            si doigt.x est inferieur a heros.x :
+                changer heros.vx par -220
+            sinon :
+                changer heros.vx par 220
+            si doigt.y est inferieur a heros.y - 40 et heros.au_sol est vrai :
+                changer heros.vy par -560
+        si heros.au_sol est vrai :
+            si la touche "espace" est enfoncee ou le bouton "a" de la manette est enfonce :
+                changer heros.vy par -560
+        changer heros.vy par heros.vy + 1400 * ecart
+        deplacer heros sans traverser la couche "murs" de "niveau1.tmj"
+
+        changer boule.vy par boule.vy + 1400 * ecart
+        si boule touche heros :
+            rebondir boule sur heros
+        deplacer boule sans traverser la couche "murs" de "niveau1.tmj"
+
+        variable prises = pieces qui touchent heros
+        si prises n'est pas vide :
+            changer eclat par fiche avec x heros.x + 12 et y heros.y + 16
+            changer eclat_restant par 20
+            changer pieces par pieces qui ne touchent pas heros
+            changer ramassees par ramassees + nombre de prises
+            jouer le son "piece.wav" avec volume 0,5
+            faire vibrer la manette pendant 0,15 seconde
+        si eclat_restant est superieur a 0 :
+            changer eclat_restant par eclat_restant - 1
+        si heros.y est superieur a 420 :
+            changer heros par fiche avec x 64 et y 200 et largeur 24 et hauteur 32 et vx 0 et vy 0 et au_sol faux

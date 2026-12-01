@@ -24,6 +24,7 @@ import { cssTheme } from '../web/theme.js';
 import { COULEURS_CSS } from '../web/styles.js';
 import { EcrivainActions, modifies, type HotePage } from './actions.js';
 import { FORMATS_SWIFT, INTERFACE_SWIFT, VALEURS_SWIFT } from './bibliotheque.js';
+import { cartesSwift } from './jeux.js';
 import { fichiersElements } from './elements.js';
 import { besoinsCaptures } from './captures.js';
 import { nomIcone } from './icones.js';
@@ -1240,6 +1241,8 @@ export function genererProjetApple(application: Application, options: OptionsApp
   if (application.langues) ecrire('Humalis/Langues.swift', LANGUES_SWIFT);
   const tout = [...fichiers.values()].join('\n');
   for (const [chemin, contenu] of fichiersElements(tout)) ecrire(chemin, contenu);
+  // Les cartes de Tiled des jeux (src/ri/tuiles.ts) : leurs données, et leurs images recopiées comme les autres.
+  if (/\b(SceneHumalis|JeuHumalis)\b/.test(tout)) ecrire('Humalis/CartesTuiles.swift', cartesSwift(application.cartesTuiles, (c) => app.ressource(nomDeLaCopie(c))));
   ecrire('Humalis/Donnees.swift', donneesSwift(types));
 
   // Les fichiers écrits à la main (« sur apple "…" »).

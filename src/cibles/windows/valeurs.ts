@@ -123,6 +123,12 @@ export class ExpressionsCs {
         return `JeuHumalis.Collision(${this.expr(v.gauche!)}, ${this.expr(v.droite!)})`;
       case 'collisions':
         return `JeuHumalis.Collisions(${this.expr(v.gauche!)}, ${this.expr(v.droite!)}, ${v.negation ? 'true' : 'false'})`;
+      case 'doigts':
+        return `JeuHumalis.DoigtsPoses(${chaineCs(v.scene ?? '')})`;
+      case 'deplacer':
+        return `JeuHumalis.Deplacer(${this.expr(v.gauche!)}, ${chaineCs(v.fichier ?? '')}, ${chaineCs(v.couche ?? '')})`;
+      case 'rebondir':
+        return `JeuHumalis.Rebondir(${this.expr(v.gauche!)}, ${this.expr(v.droite!)})`;
     }
   }
 

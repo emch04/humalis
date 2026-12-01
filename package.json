@@ -42,6 +42,7 @@
     "essai:catalogue": "node scripts/essai-catalogue.mjs",
     "essai:statique": "node scripts/essai-statique.mjs",
     "essai:jeux": "node scripts/essai-jeux.mjs",
+    "essai:plateforme": "node scripts/essai-plateforme.mjs",
     "essai:moteur": "node scripts/essai-moteur.mjs",
     "essai:moteur-comptes": "node scripts/essai-moteur-comptes.mjs",
     "essai:donnees": "node scripts/essai-donnees-comptes.mjs",

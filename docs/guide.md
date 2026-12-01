@@ -1506,6 +1506,68 @@ page "jeu" :
   phrase claire. L'[exemple du casse-briques](../exemples/jeux/casse-briques.humalis)
   joue une partie entière ; `npm run essai:jeux` le joue dans Chromium.
 
+### Les jeux : la caméra, les tuiles et le mouvement
+
+Un monde plus grand que l'écran, une carte faite avec [Tiled](https://www.mapeditor.org),
+un héros animé qui court, saute et s'arrête contre les murs :
+
+```humalis
+page "plateforme" :
+    variable heros = fiche avec x 64 et y 200 et largeur 24 et hauteur 32 et vx 0 et vy 0 et au_sol faux
+    variable eclat = 0
+    titre "Plateforme"
+    scene "niveau" de 640 par 384 avec description "Le héros court sur des plateformes" et fond "#8fd3ff" :
+        camera qui suit heros dans un monde de 1920 par 384
+        tuiles "niveau1.tmj" a 0, 0
+        animation "heros.png" a heros.x, heros.y de 24 par 32 avec cases 1 a 4 a 10 images par seconde
+        si eclat est superieur a 0 :
+            particules a heros.x, heros.y avec couleur "#ffd23f" et nombre 30 et duree 0,4 seconde
+    a chaque image :
+        changer heros.vx par 220 * axe horizontal de la manette
+        pour chaque doigt sur "niveau" :
+            si doigt.x est inferieur a heros.x :
+                changer heros.vx par -220
+            sinon :
+                changer heros.vx par 220
+        si heros.au_sol est vrai et la touche "espace" est enfoncee :
+            changer heros.vy par -560
+            faire vibrer la manette pendant 0,1 seconde
+        changer heros.vy par heros.vy + 1400 * ecart
+        deplacer heros sans traverser la couche "murs" de "niveau1.tmj"
+```
+
+- `camera qui suit heros dans un monde de 4000 par 600` : la scène montre une partie
+  du monde, centrée sur la fiche suivie, sans en sortir ; `avec zoom 2` grossit deux
+  fois. Une caméra par scène. Toutes les formes, `point` et les doigts sont dans les
+  coordonnées du monde.
+- `tuiles "niveau1.tmj" a 0, 0` : une carte de Tiled enregistrée en JSON (`.tmj`),
+  orthogonale, de taille fixe, ses couches en CSV ou en base 64 sans compression. Elle
+  est lue à la compilation : un fichier absent, une couche inconnue ou un format
+  compressé sont dits avec la ligne. Ses jeux de tuiles (intégrés ou dans un `.tsj` à
+  côté) et leurs images sont recopiés avec les autres médias. Les couches visibles sont
+  dessinées dans l'ordre, seulement les tuiles à l'écran.
+- `animation "heros.png" a x, y de 24 par 32 avec cases 1 a 4 a 10 images par seconde` :
+  une bande d'images côte à côte. Chaque case a les proportions de la taille écrite
+  (ici 24 par 32). L'animation compte les pas de la scène, 60 par seconde.
+- `particules a x, y avec couleur "orange" et nombre 40 et duree 0,5 seconde` : une
+  gerbe quand la ligne apparaît, puis une toutes les « duree » tant qu'elle reste ;
+  quand elle disparaît, les particules finissent leur vie. Elles ne touchent rien, et
+  leur hasard est le même sur chaque appareil. Par défaut : 20 particules blanches,
+  0,5 seconde.
+- `deplacer heros sans traverser la couche "murs" de "niveau1.tmj"` : la fiche avance
+  de `vx * ecart`, puis de `vy * ecart`, et s'arrête contre les cases pleines de la
+  couche, sans jamais en sauter une, même très vite. Contre un mur, sa vitesse sur cet
+  axe devient 0 ; si la fiche a un champ `au_sol`, il dit si elle vient de se poser.
+  La fiche a `x`, `y`, `vx`, `vy`, et `largeur` et `hauteur` (ou `rayon`).
+- `rebondir balle sur raquette` : si elles se touchent, la balle sort par le côté le
+  moins enfoncé, et sa vitesse sur cet axe repart dans l'autre sens.
+- `pour chaque doigt sur "niveau" :` : chaque doigt posé sur la scène (la souris
+  enfoncée compte pour un), avec `doigt.x` et `doigt.y`.
+- `faire vibrer la manette pendant 0,2 seconde` (`de la manette 2`) : rien sans
+  manette, ni avec une manette qui ne vibre pas.
+- L'[exemple de la plateforme](../exemples/jeux/plateforme/plateforme.humalis) réunit
+  tout ; `npm run essai:plateforme` le joue dans Chromium.
+
 ---
 
 ## 9. Les variables et les calculs
@@ -6047,6 +6109,7 @@ chose de faux.
 | `en arriere plan` | non | non | non | oui | oui | oui (tâche planifiée) |
 | Plan du site, aperçu de partage | oui | oui | non | non | non | non |
 | Jeux : scène, `a chaque image`, touches, manette, sons | oui | non | oui | oui | oui | oui |
+| Jeux, niveau 2 : caméra, tuiles de Tiled, animation, particules, `deplacer`, `rebondir`, doigts, vibration | oui | non | oui | oui | oui | oui |
 | Carte graphique | oui (WebGPU, sinon le processeur) | non | oui (WebGPU, sinon le processeur) | oui (Metal) | oui (OpenGL ES 3.1, sinon le processeur) | oui (sur le processeur) |
 
 Le serveur (`--cible serveur`) se produit à part, depuis le bloc `serveur`.

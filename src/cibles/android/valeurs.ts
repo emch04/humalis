@@ -82,6 +82,12 @@ export class Valeurs {
         return `JeuHumalis.collision(${this.x(v.gauche!)}, ${this.x(v.droite!)})`;
       case 'collisions':
         return `JeuHumalis.collisions(${this.x(v.gauche!)}, ${this.x(v.droite!)}, ${v.negation ? 'true' : 'false'})`;
+      case 'doigts':
+        return `JeuHumalis.doigtsPoses(${chaineKotlin(v.scene ?? '')})`;
+      case 'deplacer':
+        return `JeuHumalis.deplacer(${this.x(v.gauche!)}, ${chaineKotlin(v.fichier ?? '')}, ${chaineKotlin(v.couche ?? '')})`;
+      case 'rebondir':
+        return `JeuHumalis.rebondir(${this.x(v.gauche!)}, ${this.x(v.droite!)})`;
     }
   }
 

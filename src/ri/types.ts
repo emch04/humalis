@@ -29,6 +29,8 @@ export interface Application {
   iconesDessinees?: IconeDessinee[];
   /** « utiliser dossier "./images" » : les dossiers de médias recopiés tout entiers (lus par la commande). */
   dossiersMedias?: { chemin: string; ligne: number }[];
+  /** Les cartes de Tiled des jeux (« tuiles "niveau1.tmj" », « deplacer … de "niveau1.tmj" »), lues par la commande (src/ri/tuiles.ts). */
+  cartesTuiles?: Record<string, import('./tuiles.js').CarteTuilesRI>;
   /** Les variables partagées entre les pages (« avec partagee »). */
   partages: Etat[];
   /** Les composants React utilisés (« utiliser composant … depuis … »). */

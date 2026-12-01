@@ -25,7 +25,8 @@ import type { FluxTokens } from './fluxTokens.js';
 import { ErreurSyntaxique } from './erreurs.js';
 import type { Comparaison, Evenement, Expression, Instruction } from './ast.js';
 import type { SurCarteGraphique } from './ast-gpu.js';
-import { BOUTONS_MANETTE, type BoutonManette, type FormeScene, type GenreForme, type Scene, type SonJeu, type ValeurJeu } from './ast-jeux.js';
+import { BOUTONS_MANETTE, type BoutonManette, type FormeScene, type GenreForme, type MouvementJeu, type Scene, type SonJeu, type ValeurJeu } from './ast-jeux.js';
+import type { Boucle } from './ast.js';
 import { estLeMot } from './miseEnPage.js';
 import { commenceUneValeur } from './elements.js';
 import { COULEURS_NOMMEES } from './styleHumalis.js';
@@ -58,8 +59,97 @@ export function analyserInstructionJeu(flux: FluxTokens, outils: OutilsJeux): In
     flux.avancer();
     return { type: 'SonJeu', operation: 'arreterMusique', ligne: token.ligne } satisfies SonJeu;
   }
+  // Le niveau 2 (plan 2026-12-01-jeux-niveaux-2-3).
+  if (estLeMot(token, 'deplacer') && ligneContient(flux, 'traverser')) return analyserDeplacer(flux, outils);
+  if (estLeMot(token, 'rebondir') && ligneContient(flux, 'sur')) return analyserRebondir(flux, outils);
+  if (estLeMot(token, 'faire') && estLeMot(flux.regarder(1), 'vibrer')) return analyserVibrer(flux, outils);
+  if (estLeMot(token, 'pour') && estLeMot(flux.regarder(1), 'chaque') && flux.regarder(2).type === 'IDENTIFIANT' && estLeMot(flux.regarder(3), 'sur') && flux.regarder(4).type === 'CHAINE') {
+    return analyserDoigts(flux, outils);
+  }
   if (profondeurScene > 0) return analyserForme(flux, outils);
   return undefined;
+}
+
+/** Vrai si ce mot vient plus loin sur la ligne en cours. */
+function ligneContient(flux: FluxTokens, cherche: string): boolean {
+  for (let i = 1; ; i++) {
+    const t = flux.regarder(i);
+    if (finDeLigne(t) || (t.type === 'PONCTUATION' && t.valeur === ':')) return false;
+    if (estLeMot(t, cherche)) return true;
+  }
+}
+
+/** « deplacer heros sans traverser la couche "murs" de "niveau1.tmj" ». */
+function analyserDeplacer(flux: FluxTokens, outils: OutilsJeux): MouvementJeu {
+  const debut = flux.avancer();
+  const exemple = 'deplacer heros sans traverser la couche "murs" de "niveau1.tmj"';
+  if (!valeurSuit(flux.actuel())) throw new ErreurSyntaxique(`il manque la fiche à déplacer : ${exemple}`, debut.ligne);
+  const objet = outils.expression(flux);
+  if (!estLeMot(flux.actuel(), 'sans') || !estLeMot(flux.regarder(1), 'traverser')) throw new ErreurSyntaxique(`on écrit : ${exemple}`, debut.ligne);
+  flux.avancer();
+  flux.avancer();
+  if (!estLeMot(flux.actuel(), 'couche') || flux.regarder(1).type !== 'CHAINE') throw new ErreurSyntaxique(`il manque la couche des murs, entre guillemets : ${exemple}`, debut.ligne);
+  flux.avancer();
+  const couche = flux.avancer().valeur;
+  flux.accepterLiaison('de');
+  if (flux.actuel().type !== 'CHAINE') throw new ErreurSyntaxique(`il manque la carte de Tiled, entre guillemets : ${exemple}`, debut.ligne);
+  const fichier = flux.avancer().valeur;
+  return { type: 'MouvementJeu', operation: 'deplacer', objet, couche, fichier, ligne: debut.ligne };
+}
+
+/** « rebondir balle sur raquette ». */
+function analyserRebondir(flux: FluxTokens, outils: OutilsJeux): MouvementJeu {
+  const debut = flux.avancer();
+  const exemple = 'rebondir balle sur raquette';
+  if (!valeurSuit(flux.actuel())) throw new ErreurSyntaxique(`il manque la fiche qui rebondit : ${exemple}`, debut.ligne);
+  const objet = outils.expression(flux);
+  if (!(flux.accepter('MOT_CLE', 'sur') || (estLeMot(flux.actuel(), 'sur') && flux.avancer()))) throw new ErreurSyntaxique(`on écrit : ${exemple}`, debut.ligne);
+  if (!valeurSuit(flux.actuel())) throw new ErreurSyntaxique(`il manque ce sur quoi elle rebondit : ${exemple}`, debut.ligne);
+  return { type: 'MouvementJeu', operation: 'rebondir', objet, obstacle: outils.expression(flux), ligne: debut.ligne };
+}
+
+/** « faire vibrer la manette 2 pendant 0,2 seconde ». */
+function analyserVibrer(flux: FluxTokens, outils: OutilsJeux): SonJeu {
+  const debut = flux.avancer();
+  flux.avancer();
+  const exemple = 'faire vibrer la manette pendant 0,2 seconde';
+  if (!estLeMot(flux.actuel(), 'manette')) throw new ErreurSyntaxique(`on fait vibrer une manette : ${exemple}. Pour le téléphone, « vibrer » seul.`, debut.ligne);
+  const manette = lireManette(flux);
+  if (!estLeMot(flux.actuel(), 'pendant')) throw new ErreurSyntaxique(`il manque la durée : ${exemple}`, debut.ligne);
+  flux.avancer();
+  return { type: 'SonJeu', operation: 'vibrer', manette, duree: lireSecondes(flux, outils, exemple, debut.ligne), ligne: debut.ligne };
+}
+
+/** Ce par quoi diviser une durée pour l'avoir en secondes (une division garde 150 ms = 0,15 exactement). */
+const DIVISEURS: Record<string, number> = { milliseconde: 1000, millisecondes: 1000, seconde: 1, secondes: 1 };
+
+/** « 0,2 seconde », « 300 millisecondes », « d secondes » : une durée en secondes. */
+function lireSecondes(flux: FluxTokens, outils: OutilsJeux, exemple: string, ligne: number): Expression {
+  if (!valeurSuit(flux.actuel())) throw new ErreurSyntaxique(`il manque la durée, un nombre suivi de « seconde » : ${exemple}`, ligne);
+  const lue = outils.expression(flux);
+  if (lue.type === 'Mesure') {
+    const diviseur = DIVISEURS[normaliser(lue.unite)];
+    if (diviseur === undefined) throw new ErreurSyntaxique(`une durée se compte en secondes ou en millisecondes : ${exemple}`, ligne);
+    return { type: 'Nombre', valeur: lue.valeur / diviseur, ligne: lue.ligne };
+  }
+  const diviseur = DIVISEURS[mot(flux.actuel())];
+  if (diviseur === undefined) throw new ErreurSyntaxique(`il manque l’unité après la durée, seconde ou milliseconde : ${exemple}`, ligne);
+  flux.avancer();
+  if (diviseur === 1) return lue;
+  if (lue.type === 'Nombre') return { type: 'Nombre', valeur: lue.valeur / diviseur, ligne: lue.ligne };
+  return { type: 'Calcul', operateur: '/', gauche: lue, droite: { type: 'Nombre', valeur: diviseur, ligne }, ligne };
+}
+
+/** « pour chaque doigt sur "niveau" : » : les doigts posés sur la scène, chacun une fiche { x, y }. */
+function analyserDoigts(flux: FluxTokens, outils: OutilsJeux): Boucle {
+  const debut = flux.avancer();
+  flux.avancer();
+  const variable = flux.avancer().valeur;
+  flux.avancer();
+  const scene = flux.avancer().valeur;
+  flux.attendre('PONCTUATION', ':', `deux-points à la fin, puis ce qui se passe pour chaque doigt : pour chaque doigt sur "${scene}" :`);
+  const liste: ValeurJeu = { type: 'ValeurJeu', operation: 'doigts', scene, ligne: debut.ligne };
+  return { type: 'Boucle', variable, liste, corps: outils.bloc(flux), ligne: debut.ligne };
 }
 
 function analyserScene(flux: FluxTokens, outils: OutilsJeux): Scene {
@@ -146,13 +236,17 @@ function lireCouleur(flux: FluxTokens, outils: OutilsJeux): Expression {
   return outils.expression(flux);
 }
 
-const FORMES: GenreForme[] = ['rectangle', 'cercle', 'ligne', 'image', 'texte'];
+const FORMES: GenreForme[] = ['rectangle', 'cercle', 'ligne', 'image', 'texte', 'camera', 'tuiles', 'animation', 'particules'];
 const EXEMPLES: Record<GenreForme, string> = {
   rectangle: 'rectangle a x, y de 40 par 10',
   cercle: 'cercle a x, y de rayon 8',
   ligne: 'ligne de 0, 0 a 100, 50',
   image: 'image "heros.png" a x, y de 32 par 32',
   texte: 'texte "Points" a 20, 30',
+  camera: 'camera qui suit heros dans un monde de 4000 par 600',
+  tuiles: 'tuiles "niveau1.tmj" a 0, 0',
+  animation: 'animation "heros.png" a x, y de 32 par 32 avec cases 1 a 6 a 12 images par seconde',
+  particules: 'particules a x, y avec couleur "orange" et nombre 40 et duree 0,5 seconde',
 };
 
 /** Dans une scène : une forme, ou undefined pour les autres lignes (pour chaque, si, variable…). */
@@ -160,16 +254,25 @@ function analyserForme(flux: FluxTokens, outils: OutilsJeux): FormeScene | undef
   const token = flux.actuel();
   const genre = FORMES.find((g) => estLeMot(token, g));
   if (!genre) return undefined;
+  if (genre === 'camera') return analyserCamera(flux, outils);
+  if (genre === 'tuiles') {
+    flux.avancer();
+    if (flux.actuel().type !== 'CHAINE') throw new ErreurSyntaxique(`la carte de Tiled s'écrit entre guillemets, en toutes lettres : ${EXEMPLES.tuiles}`, token.ligne);
+    const fichier = flux.avancer().valeur;
+    if (flux.liaisonAvant()?.valeur !== 'a') throw new ErreurSyntaxique(`les tuiles ont leur place, après « a » : ${EXEMPLES.tuiles}`, token.ligne);
+    const [x, y] = lirePoint(flux, outils, EXEMPLES.tuiles, token.ligne);
+    return { type: 'FormeScene', genre, fichier, x, y, ligne: token.ligne };
+  }
   // « ligne de … » : une forme ; « ligne : » reste un bloc de mise en page (refusé ensuite dans une scène).
   if (genre === 'ligne' && flux.liaisonA(1)?.valeur !== 'de') return undefined;
-  if (genre !== 'ligne' && genre !== 'image' && genre !== 'texte' && flux.liaisonA(1)?.valeur !== 'a') {
+  if (genre !== 'ligne' && genre !== 'image' && genre !== 'texte' && genre !== 'animation' && flux.liaisonA(1)?.valeur !== 'a') {
     throw new ErreurSyntaxique(`une forme a sa place, après « a » : ${EXEMPLES[genre]}`, token.ligne);
   }
   flux.avancer();
   const exemple = EXEMPLES[genre];
   const forme: Partial<FormeScene> & { type: 'FormeScene'; genre: GenreForme; ligne: number } = { type: 'FormeScene', genre, ligne: token.ligne };
-  if (genre === 'image' || genre === 'texte') {
-    if (!valeurSuit(flux.actuel())) throw new ErreurSyntaxique(`il manque ${genre === 'image' ? 'le fichier de l’image' : 'le texte'} : ${exemple}`, token.ligne);
+  if (genre === 'image' || genre === 'texte' || genre === 'animation') {
+    if (!valeurSuit(flux.actuel())) throw new ErreurSyntaxique(`il manque ${genre === 'texte' ? 'le texte' : 'le fichier de l’image'} : ${exemple}`, token.ligne);
     forme.contenu = outils.expression(flux);
     if (flux.liaisonAvant()?.valeur !== 'a') throw new ErreurSyntaxique(`une forme a sa place, après « a » : ${exemple}`, token.ligne);
   }
@@ -183,8 +286,8 @@ function analyserForme(flux: FluxTokens, outils: OutilsJeux): FormeScene | undef
     if (!flux.accepterLiaison('de') || !estLeMot(flux.actuel(), 'rayon')) throw new ErreurSyntaxique(`un cercle a son rayon : ${exemple}`, token.ligne);
     flux.avancer();
     forme.rayon = outils.expression(flux);
-  } else if (genre === 'rectangle' || genre === 'image') {
-    if (!flux.accepterLiaison('de') || !valeurSuit(flux.actuel())) throw new ErreurSyntaxique(`${genre === 'image' ? 'une image' : 'un rectangle'} a sa taille : ${exemple}`, token.ligne);
+  } else if (genre === 'rectangle' || genre === 'image' || genre === 'animation') {
+    if (!flux.accepterLiaison('de') || !valeurSuit(flux.actuel())) throw new ErreurSyntaxique(`${genre === 'rectangle' ? 'un rectangle' : 'une image'} a sa taille : ${exemple}`, token.ligne);
     forme.largeur = outils.expression(flux);
     if (!flux.accepter('MOT_CLE', 'par')) {
       if (!estLeMot(flux.actuel(), 'par')) throw new ErreurSyntaxique(`la largeur et la hauteur sont séparées par « par » : ${exemple}`, token.ligne);
@@ -196,7 +299,37 @@ function analyserForme(flux: FluxTokens, outils: OutilsJeux): FormeScene | undef
     do lireOptionForme(flux, outils, forme, exemple);
     while (flux.accepter('MOT_CLE', 'et'));
   }
+  if (genre === 'animation' && !forme.cases) throw new ErreurSyntaxique(`une animation dit ses cases et sa vitesse : ${exemple}`, token.ligne);
   return forme as FormeScene;
+}
+
+/** « camera qui suit heros dans un monde de 4000 par 600 avec zoom 2 ». */
+function analyserCamera(flux: FluxTokens, outils: OutilsJeux): FormeScene {
+  const debut = flux.avancer();
+  const exemple = EXEMPLES.camera;
+  if (!estLeMot(flux.actuel(), 'qui') || !estLeMot(flux.regarder(1), 'suit')) throw new ErreurSyntaxique(`on écrit : ${exemple}`, debut.ligne);
+  flux.avancer();
+  flux.avancer();
+  if (!valeurSuit(flux.actuel())) throw new ErreurSyntaxique(`il manque la fiche suivie : ${exemple}`, debut.ligne);
+  const suivi = outils.expression(flux);
+  if (!(flux.accepter('MOT_CLE', 'dans') || (estLeMot(flux.actuel(), 'dans') && flux.avancer()))) throw new ErreurSyntaxique(`la caméra dit la taille du monde : ${exemple}`, debut.ligne);
+  if (estLeMot(flux.actuel(), 'un')) flux.avancer();
+  if (!estLeMot(flux.actuel(), 'monde')) throw new ErreurSyntaxique(`la caméra dit la taille du monde : ${exemple}`, debut.ligne);
+  flux.avancer();
+  if (!flux.accepterLiaison('de') || !valeurSuit(flux.actuel())) throw new ErreurSyntaxique(`le monde a sa taille : ${exemple}`, debut.ligne);
+  const mondeLargeur = outils.expression(flux);
+  if (!flux.accepter('MOT_CLE', 'par')) {
+    if (!estLeMot(flux.actuel(), 'par')) throw new ErreurSyntaxique(`la largeur et la hauteur du monde sont séparées par « par » : ${exemple}`, debut.ligne);
+    flux.avancer();
+  }
+  const mondeHauteur = outils.expression(flux);
+  const camera: FormeScene = { type: 'FormeScene', genre: 'camera', x: { type: 'Nombre', valeur: 0, ligne: debut.ligne }, y: { type: 'Nombre', valeur: 0, ligne: debut.ligne }, suivi, mondeLargeur, mondeHauteur, ligne: debut.ligne };
+  if (flux.accepter('MOT_CLE', 'avec')) {
+    if (!estLeMot(flux.actuel(), 'zoom')) throw new ErreurSyntaxique(`une caméra se règle avec son zoom : ${exemple} avec zoom 2`, debut.ligne);
+    flux.avancer();
+    camera.zoom = outils.expression(flux);
+  }
+  return camera;
 }
 
 /** « x, y » : deux valeurs séparées par une virgule (le petit mot « a » ou « de » qui les précède est déjà lu). */
@@ -214,15 +347,40 @@ const TAILLES = ['petite', 'normale', 'grande', 'tres_grande'] as const;
 function lireOptionForme(flux: FluxTokens, outils: OutilsJeux, forme: Partial<FormeScene> & { genre: GenreForme }, exemple: string): void {
   const option = flux.actuel();
   const nom = mot(option);
-  const possibles = `couleur, rotation, opacite${forme.genre === 'image' ? ', case' : ''}${forme.genre === 'texte' ? ', taille' : ''}`;
-  if (nom === 'couleur') {
-    if (forme.genre === 'image') throw new ErreurSyntaxique('une image garde ses couleurs : retirez « couleur ».', option.ligne);
+  const possibles =
+    forme.genre === 'particules'
+      ? 'couleur, nombre, duree'
+      : forme.genre === 'animation'
+        ? 'cases, rotation, opacite'
+        : `couleur, rotation, opacite${forme.genre === 'image' ? ', case' : ''}${forme.genre === 'texte' ? ', taille' : ''}`;
+  if (forme.genre === 'particules' && (nom === 'nombre' || nom === 'duree')) {
+    flux.avancer();
+    if (nom === 'nombre') forme.nombre = outils.expression(flux);
+    else forme.duree = lireSecondes(flux, outils, exemple, option.ligne);
+  } else if (forme.genre === 'animation' && nom === 'cases') {
+    // « cases 1 a 6 a 12 images par seconde » (les « a » sont écartés).
+    flux.avancer();
+    const exempleCases = 'avec cases 1 a 6 a 12 images par seconde';
+    const debut = outils.expression(flux);
+    if (flux.liaisonAvant()?.valeur !== 'a' || !valeurSuit(flux.actuel())) throw new ErreurSyntaxique(`on écrit : ${exempleCases} (la première case, la dernière, puis la vitesse)`, option.ligne);
+    const fin = outils.expression(flux);
+    if (flux.liaisonAvant()?.valeur !== 'a' || !valeurSuit(flux.actuel())) throw new ErreurSyntaxique(`il manque la vitesse : ${exempleCases}`, option.ligne);
+    const vitesse = outils.expression(flux);
+    if (!estLeMot(flux.actuel(), 'images') || !(estLeMot(flux.regarder(1), 'par') || (flux.regarder(1).type === 'MOT_CLE' && flux.regarder(1).valeur === 'par')) || !estLeMot(flux.regarder(2), 'seconde')) {
+      throw new ErreurSyntaxique(`la vitesse se compte en images par seconde : ${exempleCases}`, option.ligne);
+    }
+    flux.avancer();
+    flux.avancer();
+    flux.avancer();
+    forme.cases = { debut, fin, vitesse };
+  } else if (nom === 'couleur') {
+    if (forme.genre === 'image' || forme.genre === 'animation') throw new ErreurSyntaxique('une image garde ses couleurs : retirez « couleur ».', option.ligne);
     flux.avancer();
     forme.couleur = lireCouleur(flux, outils);
-  } else if (nom === 'rotation') {
+  } else if (nom === 'rotation' && forme.genre !== 'particules') {
     flux.avancer();
     forme.rotation = outils.expression(flux);
-  } else if (nom === 'opacite') {
+  } else if (nom === 'opacite' && forme.genre !== 'particules') {
     flux.avancer();
     forme.opacite = outils.expression(flux);
   } else if (nom === 'case' && forme.genre === 'image') {
@@ -240,7 +398,8 @@ function lireOptionForme(flux: FluxTokens, outils: OutilsJeux, forme: Partial<Fo
     flux.avancer();
     forme.taille = valeur;
   } else {
-    throw new ErreurSyntaxique(`« ${option.original ?? option.valeur} » ne se règle pas sur ${forme.genre === 'image' || forme.genre === 'ligne' ? 'une' : 'un'} ${forme.genre}. Réglages possibles : ${possibles}. Par exemple : ${exemple} avec couleur rouge`, option.ligne);
+    const article = forme.genre === 'particules' ? 'des' : forme.genre === 'image' || forme.genre === 'ligne' || forme.genre === 'animation' ? 'une' : 'un';
+    throw new ErreurSyntaxique(`« ${option.original ?? option.valeur} » ne se règle pas sur ${article} ${forme.genre}. Réglages possibles : ${possibles}. Par exemple : ${exemple}`, option.ligne);
   }
 }
 

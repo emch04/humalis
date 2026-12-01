@@ -968,11 +968,29 @@ export class Valeurs {
         const element = this.boiteJeu({ code: '$0', type: this.elementDe(liste.type), opt: false });
         return { code: `${liste.code}.filter { JeuHumalis.collision(${element}, ${autre}) ${v.negation ? '!=' : '=='} true }`, type: liste.type, opt: false };
       }
+      case 'doigts': {
+        const point: TypeValeur = { genre: 'fiche', champs: [{ nom: 'x', type: NOMBRE }, { nom: 'y', type: NOMBRE }] };
+        return { code: `JeuHumalis.doigtsPoses(${chaineSwift(v.scene ?? '')}).map({ ${this.types.swift(point)}(x: $0.x, y: $0.y) })`, type: { genre: 'liste', de: point }, opt: false };
+      }
+      case 'deplacer':
+      case 'rebondir': {
+        // La nouvelle place et la nouvelle vitesse, rangées dans une fiche { x, y, vx, vy[, au_sol] }.
+        const fiche = this.expr(v.gauche!);
+        const vitesse = (nom: string) => this.vers(this.lireChamp(fiche, nom), NOMBRE);
+        const champs = v.operation === 'deplacer' ? ['x', 'y', 'vx', 'vy', 'au_sol'] : ['x', 'y', 'vx', 'vy'];
+        const type: TypeValeur = { genre: 'fiche', champs: champs.map((nom) => ({ nom, type: nom === 'au_sol' ? BOOLEEN : NOMBRE })) };
+        const champ = (nom: string) => this.types.champ(type, nom)?.swift ?? nom;
+        const vers = `.vers({ ${this.types.swift(type)}(${champs.map((c) => `${champ(c)}: $0.${c === 'au_sol' ? 'sol' : c}`).join(', ')}) })`;
+        const appel = v.operation === 'deplacer'
+          ? `JeuHumalis.deplacer(${this.boiteJeu(fiche)}, vx: ${vitesse('vx')}, vy: ${vitesse('vy')}, carte: ${chaineSwift(v.fichier ?? '')}, couche: ${chaineSwift(v.couche ?? '')})`
+          : `JeuHumalis.rebondir(${this.boiteJeu(fiche)}, vx: ${vitesse('vx')}, vy: ${vitesse('vy')}, sur: ${this.boiteJeu(this.expr(v.droite!))})`;
+        return { code: `${appel}${vers}`, type, opt: false };
+      }
     }
   }
 
   /** Ce qu'une collision regarde d'une valeur : un rectangle (largeur, hauteur) ou un cercle (rayon). */
-  private boiteJeu(e: Expr): string {
+  boiteJeu(e: Expr): string {
     if (e.type.genre !== 'fiche') return `BoiteJeu(${e.type.genre === 'inconnu' ? (e.opt ? `${e.code} ?? .rien` : e.code) : e.opt ? `(${e.code}).map { ValeurHumalis($0) } ?? .rien` : `ValeurHumalis(${e.code})`})`;
     const champ = (nom: string) => this.vers(this.lireChamp(e, nom), NOMBRE);
     const cercle = e.type.champs.some((c) => c.nom === 'rayon');

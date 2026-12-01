@@ -1538,6 +1538,66 @@ page "jeu" :
   clear sentence. The [breakout example](../exemples/jeux/casse-briques.humalis) plays a
   whole game; `npm run essai:jeux` plays it in Chromium.
 
+### Games: the camera, tiles and movement
+
+A world larger than the screen, a map made with [Tiled](https://www.mapeditor.org), an
+animated hero who runs, jumps and stops against walls:
+
+```humalis
+page "plateforme" :
+    variable heros = fiche avec x 64 et y 200 et largeur 24 et hauteur 32 et vx 0 et vy 0 et au_sol faux
+    variable eclat = 0
+    titre "Platformer"
+    scene "niveau" de 640 par 384 avec description "The hero runs on platforms" et fond "#8fd3ff" :
+        camera qui suit heros dans un monde de 1920 par 384
+        tuiles "niveau1.tmj" a 0, 0
+        animation "heros.png" a heros.x, heros.y de 24 par 32 avec cases 1 a 4 a 10 images par seconde
+        si eclat est superieur a 0 :
+            particules a heros.x, heros.y avec couleur "#ffd23f" et nombre 30 et duree 0,4 seconde
+    a chaque image :
+        changer heros.vx par 220 * axe horizontal de la manette
+        pour chaque doigt sur "niveau" :
+            si doigt.x est inferieur a heros.x :
+                changer heros.vx par -220
+            sinon :
+                changer heros.vx par 220
+        si heros.au_sol est vrai et la touche "espace" est enfoncee :
+            changer heros.vy par -560
+            faire vibrer la manette pendant 0,1 seconde
+        changer heros.vy par heros.vy + 1400 * ecart
+        deplacer heros sans traverser la couche "murs" de "niveau1.tmj"
+```
+
+- `camera qui suit heros dans un monde de 4000 par 600`: the scene shows part of the
+  world, centred on the followed record, without leaving it; `avec zoom 2` magnifies
+  twice. One camera per scene. Every shape, `point` and the fingers are in world
+  coordinates.
+- `tuiles "niveau1.tmj" a 0, 0`: a Tiled map saved as JSON (`.tmj`), orthogonal, of
+  fixed size, its layers in CSV or uncompressed base 64. It is read at compile time: a
+  missing file, an unknown layer or a compressed format is reported with its line. Its
+  tilesets (embedded or in a `.tsj` next to it) and their images are copied with the
+  other media. Visible layers are drawn in order, only the tiles on screen.
+- `animation "heros.png" a x, y de 24 par 32 avec cases 1 a 4 a 10 images par seconde`:
+  a strip of images side by side. Each cell has the proportions of the written size
+  (here 24 by 32). The animation counts the scene's steps, 60 per second.
+- `particules a x, y avec couleur "orange" et nombre 40 et duree 0,5 seconde`: a burst
+  when the line appears, then one every « duree » while it stays; when it disappears,
+  the particles live out their life. They touch nothing, and their randomness is the
+  same on every device. Defaults: 20 white particles, 0.5 second.
+- `deplacer heros sans traverser la couche "murs" de "niveau1.tmj"`: the record moves by
+  `vx * ecart`, then by `vy * ecart`, and stops against the layer's full cells, never
+  skipping one, even very fast. Against a wall, its speed on that axis becomes 0; if
+  the record has an `au_sol` field, it says whether it has just landed. The record has
+  `x`, `y`, `vx`, `vy`, and `largeur` and `hauteur` (or `rayon`).
+- `rebondir balle sur raquette`: if they touch, the ball leaves by the least deep side,
+  and its speed on that axis turns around.
+- `pour chaque doigt sur "niveau" :`: each finger on the scene (a pressed mouse counts
+  as one), with `doigt.x` and `doigt.y`.
+- `faire vibrer la manette pendant 0,2 seconde` (`de la manette 2`): nothing without a
+  gamepad, or with one that does not vibrate.
+- The [platformer example](../exemples/jeux/plateforme/plateforme.humalis) brings it all
+  together; `npm run essai:plateforme` plays it in Chromium.
+
 ---
 
 ## 9. Variables and calculations
@@ -6062,6 +6122,7 @@ target, the compiler says so clearly instead of producing something wrong.
 | `en arriere plan` | no | no | no | yes | yes | yes (scheduled task) |
 | Sitemap, share preview | yes | yes | no | no | no | no |
 | Games: scene, `a chaque image`, keys, gamepad, sounds | yes | no | yes | yes | yes | yes |
+| Games, level 2: camera, Tiled tiles, animation, particles, `deplacer`, `rebondir`, fingers, vibration | yes | no | yes | yes | yes | yes |
 | Graphics card | yes (WebGPU, else the processor) | no | yes (WebGPU, else the processor) | yes (Metal) | yes (OpenGL ES 3.1, else the processor) | yes (on the processor) |
 
 The server (`--cible serveur`) is generated separately, from the `serveur`

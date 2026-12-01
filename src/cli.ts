@@ -25,6 +25,7 @@ import { genererProjetMoteur, verifierPourLeMoteur, MARQUE_MOTEUR } from './cibl
 import { lecturesPermises, lireLesDonnees, type ReglageLecture } from './cibles/moteur/lecture-construction.js';
 import { genererProjetStatique, verifierPourLeStatique, MARQUE_STATIQUE } from './cibles/statique/projet.js';
 import { utiliseLesJeux, REFUS_JEUX_REACT } from './cibles/commun/jeux-web.js';
+import { chargerCartesTuiles } from './ri/tuiles.js';
 import { genererProjetDesktop, adresseDesMisesAJour, bureauSurLeMoteur, MARQUE_DESKTOP, SERVEUR_PAR_DEFAUT } from './cibles/desktop/projet.js';
 import { genererProjetApple, MARQUE_APPLE } from './cibles/apple/projet.js';
 import { genererProjetAndroid, identifiantDe, MARQUE_ANDROID } from './cibles/android/projet.js';
@@ -530,6 +531,14 @@ function lireFichiersStyle(application: Application, chemin: string): Map<string
  */
 function lireMedias(application: Application, chemin: string): Map<string, InfoMedia> | undefined {
   const medias = new Map<string, InfoMedia>();
+  // Les cartes de Tiled des jeux : lues d'abord, leurs images de tuiles sont recopiées avec les autres.
+  const tuiles = chargerCartesTuiles(application, (c) => {
+    try { return readFileSync(join(dirname(chemin), c), 'utf8'); } catch { return undefined; }
+  });
+  if (tuiles.erreurs.length > 0) {
+    for (const e of tuiles.erreurs) direCommande(`Erreur, ${position(e.ligne)} : ${e.message}`, 'erreur', e.message, e.ligne);
+    return undefined;
+  }
   for (const media of mediasLocaux(application)) {
     let octets: Buffer;
     try {

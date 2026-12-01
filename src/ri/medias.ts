@@ -73,6 +73,8 @@ export function mediasLocaux(application: Application): MediaLocal[] {
   for (const d of [application.disposition?.entete, application.disposition?.pied, application.disposition?.barre, application.ouverture]) if (d) parcourir(d.ecran.vue);
   // Les images des scènes et les sons des jeux (src/ri/jeux.ts).
   for (const m of mediasDesJeux([...application.ecrans, ...application.composants])) if (!vus.has(m.chemin)) vus.set(m.chemin, m);
+  // Les images des jeux de tuiles des cartes de Tiled (src/ri/tuiles.ts), lues par la commande avant les médias.
+  for (const carte of Object.values(application.cartesTuiles ?? {})) for (const j of carte.jeux) if (!vus.has(j.image)) vus.set(j.image, { chemin: j.image, genre: 'image', ligne: 0 });
   return [...vus.values()];
 }
 

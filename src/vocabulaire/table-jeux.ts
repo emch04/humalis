@@ -21,6 +21,11 @@ const SCENE = (formes: string, apres = '', avant = '') =>
 const CERCLE = '        cercle a balle.x, balle.y de rayon balle.rayon\n';
 const IMAGE = (lignes: string) => SCENE(CERCLE, `    a chaque image :\n${lignes}`);
 
+/** Une page du niveau 2 (plan 2026-12-01-jeux-niveaux-2-3) ; `formes` et `apres` sont déjà indentés. */
+const NIVEAU = (formes: string, apres = '') =>
+  `page "jeu" :\n    variable heros = fiche avec x 64 et y 200 et largeur 24 et hauteur 32 et vx 0 et vy 0 et au_sol faux\n    variable mur = fiche avec x 0 et y 300 et largeur 800 et hauteur 10\n    titre "Jeu"\n    scene "niveau" de 640 par 384 avec description "Le niveau" :\n${formes}${apres}`;
+const HEROS = '        rectangle a heros.x, heros.y de 24 par 32\n';
+
 function mot(entree: Omit<EntreeVocabulaire, 'variantes' | 'statut' | 'etape' | 'couvre'> & { variantes?: readonly string[] }): EntreeVocabulaire {
   return { variantes: [], statut: 'supporte', etape: 9, couvre: [], ...entree };
 }
@@ -151,5 +156,96 @@ export const ENTREES_JEUX: EntreeVocabulaire[] = [
     cibles: jeu('GainNode, volume'),
     description: '« jouer le son "rebond.wav" avec volume 0,5 » : de 0 (muet) à 1 (plein).',
     exemple: SCENE(CERCLE, '    bouton "Son"\n    quand l\'utilisateur clique sur "Son" :\n        jouer le son "https://exemple.fr/rebond.wav" avec volume 0,5\n'),
+  }),
+  // ─── Le niveau 2 (plan 2026-12-01-jeux-niveaux-2-3, phrases validées le 1er décembre) ───
+  mot({
+    mot: 'camera', accentue: 'caméra', categorie: 'element', concept: 'jeu.camera', contextes: ['miseEnPage'],
+    cibles: jeu('setTransform : le coin du monde montré, et le zoom'),
+    description: '« camera qui suit heros dans un monde de 4000 par 600 avec zoom 2 » : la scène montre une partie d’un monde plus grand, centrée sur la fiche suivie, sans sortir du monde. Une par scène.',
+    exemple: NIVEAU('        camera qui suit heros dans un monde de 1920 par 384\n' + HEROS),
+  }),
+  mot({
+    mot: 'suit', categorie: 'option', concept: 'jeu.suit', contextes: ['tournure'],
+    cibles: jeu('le centre de la fiche suivie'),
+    description: '« camera qui suit heros … » : la fiche que la caméra garde au milieu de l’écran (x, y, et largeur et hauteur ou rayon).',
+    exemple: NIVEAU('        camera qui suit heros dans un monde de 1920 par 384\n' + HEROS),
+  }),
+  mot({
+    mot: 'monde', categorie: 'option', concept: 'jeu.monde', contextes: ['tournure'],
+    cibles: jeu('les bornes de la caméra'),
+    description: '« camera qui suit heros dans un monde de 4000 par 600 » : la taille du monde, dans les coordonnées des formes.',
+    exemple: NIVEAU('        camera qui suit heros dans un monde de 4000 par 384\n' + HEROS),
+  }),
+  mot({
+    mot: 'zoom', categorie: 'option', concept: 'jeu.zoom', contextes: ['tournure'],
+    cibles: jeu('scale autour du coin montré'),
+    description: '« camera qui suit heros dans un monde de 4000 par 600 avec zoom 2 » : 2 montre le monde deux fois plus gros.',
+    exemple: NIVEAU('        camera qui suit heros dans un monde de 1920 par 384 avec zoom 2\n' + HEROS),
+  }),
+  mot({
+    mot: 'tuiles', categorie: 'element', concept: 'jeu.tuiles', contextes: ['tournure'],
+    cibles: jeu('drawImage de chaque tuile visible, couche après couche (humalis/cartes.js)'),
+    description: '« tuiles "niveau1.tmj" a 0, 0 » : une carte faite avec Tiled (format JSON, orthogonale), lue à la compilation ; ses images de tuiles sont recopiées avec les autres.',
+    exemple: NIVEAU('        tuiles "niveau1.tmj" a 0, 0\n' + HEROS),
+  }),
+  mot({
+    mot: 'animation', categorie: 'element', concept: 'jeu.animation', contextes: ['miseEnPage'],
+    cibles: jeu('drawImage de la case du moment'),
+    description: '« animation "heros.png" a x, y de 32 par 32 avec cases 1 a 6 a 12 images par seconde » : une bande d’images côte à côte, dont les cases ont les proportions de la taille écrite.',
+    exemple: NIVEAU('        animation "https://exemple.fr/heros.png" a heros.x, heros.y de 24 par 32 avec cases 1 a 4 a 10 images par seconde\n'),
+  }),
+  mot({
+    mot: 'cases', categorie: 'option', concept: 'jeu.cases', contextes: ['tournure'],
+    cibles: jeu('la case : a + (pas × vitesse / 60) modulo le nombre de cases'),
+    description: '« avec cases 1 a 6 a 12 images par seconde » : la première case, la dernière, et la vitesse (de plus de 0 à 60).',
+    exemple: NIVEAU('        animation "https://exemple.fr/heros.png" a heros.x, heros.y de 24 par 32 avec cases 2 a 5 a 8 images par seconde\n'),
+  }),
+  mot({
+    mot: 'images par seconde', categorie: 'option', concept: 'jeu.imagesParSeconde', contextes: ['tournure'],
+    cibles: jeu('la vitesse de l’animation'),
+    description: '« avec cases 1 a 6 a 12 images par seconde » : la vitesse d’une animation, de plus de 0 à 60.',
+    exemple: NIVEAU('        animation "https://exemple.fr/heros.png" a heros.x, heros.y de 24 par 32 avec cases 1 a 4 a 12 images par seconde\n'),
+  }),
+  mot({
+    mot: 'particules', categorie: 'element', concept: 'jeu.particules', contextes: ['miseEnPage'],
+    cibles: jeu('petits carrés qui s’éloignent et s’effacent'),
+    description: '« particules a x, y avec couleur "orange" et nombre 40 et duree 0,5 seconde » : une gerbe quand la ligne apparaît, puis une toutes les « duree » tant qu’elle reste. Le même hasard sur chaque appareil.',
+    exemple: NIVEAU(HEROS + '        particules a heros.x, heros.y avec couleur "#ffd23f" et nombre 30 et duree 0,4 seconde\n'),
+  }),
+  mot({
+    mot: 'deplacer', accentue: 'déplacer', categorie: 'action', concept: 'jeu.deplacer', contextes: ['interaction'],
+    cibles: jeu('jeuDeplacer : en x, puis en y, arrêté par les cases pleines'),
+    description: '« deplacer heros sans traverser la couche "murs" de "niveau1.tmj" » : la fiche avance de vx et vy fois ecart et s’arrête contre les cases pleines ; sa vitesse devient 0 contre un mur, et « au_sol » (s’il existe) dit si elle s’est posée.',
+    exemple: NIVEAU(HEROS, '    a chaque image :\n        changer heros.vy par heros.vy + 1400 * ecart\n        deplacer heros sans traverser la couche "murs" de "niveau1.tmj"\n'),
+  }),
+  mot({
+    mot: 'traverser', categorie: 'action', concept: 'jeu.traverser', contextes: ['tournure'],
+    cibles: jeu('jeuDeplacer'),
+    description: '« deplacer heros sans traverser la couche "murs" de "niveau1.tmj" ».',
+    exemple: NIVEAU(HEROS, '    a chaque image :\n        deplacer heros sans traverser la couche "murs" de "niveau1.tmj"\n'),
+  }),
+  mot({
+    mot: 'couche', categorie: 'option', concept: 'jeu.couche', contextes: ['tournure'],
+    cibles: jeu('la couche de tuiles de la carte'),
+    description: '« la couche "murs" de "niveau1.tmj" » : une couche de tuiles de la carte de Tiled ; chaque case non vide arrête.',
+    exemple: NIVEAU(HEROS, '    a chaque image :\n        deplacer heros sans traverser la couche "murs" de "niveau1.tmj"\n'),
+  }),
+  mot({
+    mot: 'rebondir', categorie: 'action', concept: 'jeu.rebondir', contextes: ['interaction'],
+    cibles: jeu('jeuRebondir : sortie par le côté le moins enfoncé'),
+    description: '« rebondir balle sur raquette » : si elles se touchent, la fiche sort par le côté le moins enfoncé et sa vitesse change de signe sur cet axe.',
+    exemple: NIVEAU(HEROS, '    a chaque image :\n        rebondir heros sur mur\n'),
+  }),
+  mot({
+    mot: 'doigt', variantes: ['doigts'], categorie: 'valeur', concept: 'jeu.doigts', contextes: ['tournure'],
+    cibles: jeu('les pointeurs posés sur le canvas'),
+    description: '« pour chaque doigt sur "niveau" : » : les doigts posés sur la scène (la souris enfoncée compte pour un), chacun une fiche { x, y } dans les coordonnées du monde.',
+    exemple: NIVEAU(HEROS, '    a chaque image :\n        pour chaque doigt sur "niveau" :\n            changer heros.x par doigt.x\n'),
+  }),
+  mot({
+    mot: 'faire vibrer', categorie: 'action', concept: 'jeu.vibrer', contextes: ['interaction'],
+    cibles: jeu('vibrationActuator de la manette'),
+    description: '« faire vibrer la manette pendant 0,2 seconde » (« de la manette 2 ») : rien sans manette, ou si elle ne vibre pas. Pour le téléphone, « vibrer » seul.',
+    exemple: NIVEAU(HEROS, '    a chaque image :\n        si heros touche mur :\n            faire vibrer la manette pendant 0,2 seconde\n'),
   }),
 ];

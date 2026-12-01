@@ -6,7 +6,7 @@
  * des jeux ; les messages et les règles vivent ici, pour que le reste du langage n'y rencontre pas ces lignes.
  */
 import type { Evenement, Expression, Instruction, Test } from '../parser/ast.js';
-import type { FormeScene, Scene, SonJeu, ValeurJeu } from '../parser/ast-jeux.js';
+import type { FormeScene, MouvementJeu, Scene, SonJeu, ValeurJeu } from '../parser/ast-jeux.js';
 import { normaliser } from '../lexer/motsCles.js';
 import type { Hote } from './interactions.js';
 import { lireTouches } from './interactions.js';
@@ -22,6 +22,18 @@ export const ECART_IMAGE = 1 / 60;
 
 /** « point » : là où le doigt (ou la souris) touche la scène, dans ses coordonnées. */
 export const TYPE_POINT: TypeValeur = { genre: 'fiche', champs: [{ nom: 'x', type: NOMBRE }, { nom: 'y', type: NOMBRE }] };
+
+/** « deplacer heros … » : la nouvelle place et la nouvelle vitesse, et « au_sol » (posée en descendant). */
+export const TYPE_DEPLACEMENT: TypeValeur = {
+  genre: 'fiche',
+  champs: [{ nom: 'x', type: NOMBRE }, { nom: 'y', type: NOMBRE }, { nom: 'vx', type: NOMBRE }, { nom: 'vy', type: NOMBRE }, { nom: 'au_sol', type: BOOLEEN }],
+};
+
+/** « rebondir balle sur raquette » : la nouvelle place et la nouvelle vitesse. */
+export const TYPE_REBOND: TypeValeur = { genre: 'fiche', champs: [{ nom: 'x', type: NOMBRE }, { nom: 'y', type: NOMBRE }, { nom: 'vx', type: NOMBRE }, { nom: 'vy', type: NOMBRE }] };
+
+/** Les cartes de Tiled acceptées (format JSON). */
+export const EXTENSIONS_TUILES = /\.(tmj|json)$/i;
 
 /** L'identifiant d'une scène, le même pour l'analyse, la représentation intermédiaire et les cibles. */
 export function idScene(nom: string): string {
@@ -60,7 +72,20 @@ function boiteDe(type: TypeValeur): Boite {
   return { manque: 'une fiche sans largeur et hauteur, ni rayon' };
 }
 
-const PHRASES_SCENE = 'rectangle, cercle, ligne, image, texte, avec pour chaque, si et variable';
+const PHRASES_SCENE = 'rectangle, cercle, ligne, image, texte, camera, tuiles, animation, particules, avec pour chaque, si et variable';
+
+/** « heros », « partie.heros » : la variable et le chemin des champs ; undefined pour une autre valeur. */
+function cheminDe(e: Expression): { nom: string; champs: string[] } | undefined {
+  if (e.type === 'Reference') return { nom: e.nom, champs: [] };
+  if (e.type === 'AccesChamp') {
+    const objet = cheminDe(e.objet);
+    return objet && { nom: objet.nom, champs: [...objet.champs, e.champ] };
+  }
+  return undefined;
+}
+
+/** Les lignes écrites pour chaque « deplacer » et « rebondir » accepté : la représentation intermédiaire les traduit. */
+export const MOUVEMENTS = new WeakMap<MouvementJeu, Instruction[]>();
 
 /** Les instructions qui attendent : interdites à chaque image (la partie ne s'arrête pas pour elles). */
 const ATTENTES = new Set(['Attente', 'Requete', 'Confirmer', 'EnMemeTemps', 'FinDeTache']);
@@ -127,10 +152,13 @@ export class JeuxDeLaPage {
       }
     });
     this.profondeur++;
+    const avant = this.sceneEnCours;
+    this.sceneEnCours = scene;
     try {
       place.corps();
     } finally {
       this.profondeur--;
+      this.sceneEnCours = avant;
     }
   }
 
@@ -163,6 +191,26 @@ export class JeuxDeLaPage {
         ROTATIONS_EN_RADIANS.add(forme.rotation);
       }
     }
+    if (forme.genre === 'camera') this.camera(forme);
+    if (forme.genre === 'tuiles' && forme.fichier !== undefined && !EXTENSIONS_TUILES.test(forme.fichier)) {
+      this.hote.erreur(`« ${forme.fichier} » n’est pas une carte de Tiled : enregistrez-la au format JSON (.tmj).`, forme.ligne);
+    }
+    if (forme.cases) {
+      const { debut, fin, vitesse } = forme.cases;
+      for (const [quoi, v] of [['la première case', debut], ['la dernière case', fin], ['la vitesse', vitesse]] as const) this.attendre(v, 'nombre', `${quoi} d’une animation est un nombre`);
+      for (const v of [debut, fin]) if (v.type === 'Nombre' && (!Number.isInteger(v.valeur) || v.valeur < 1)) this.hote.erreur(`les cases d’une bande se comptent à partir de 1, en entiers : ${v.valeur} n’en est pas une.`, forme.ligne);
+      if (debut.type === 'Nombre' && fin.type === 'Nombre' && debut.valeur > fin.valeur) this.hote.erreur(`la première case vient avant la dernière : avec cases ${fin.valeur} a ${debut.valeur}.`, forme.ligne);
+      if (vitesse.type === 'Nombre' && (vitesse.valeur <= 0 || vitesse.valeur > 60)) this.hote.erreur(`une animation va de plus de 0 à 60 images par seconde : ${vitesse.valeur} n’en est pas une.`, forme.ligne);
+    }
+    if (forme.genre === 'particules') {
+      if (forme.nombre) {
+        this.attendre(forme.nombre, 'nombre', 'le nombre de particules est un nombre');
+        if (forme.nombre.type === 'Nombre' && (!Number.isInteger(forme.nombre.valeur) || forme.nombre.valeur < 1 || forme.nombre.valeur > 1000)) {
+          this.hote.erreur(`une gerbe a de 1 à 1000 particules, en entier : ${forme.nombre.valeur} n’en est pas un.`, forme.ligne);
+        }
+      }
+      if (forme.duree) this.duree(forme.duree, 'la durée des particules', forme.ligne);
+    }
     if (forme.case) {
       this.attendre(forme.case.numero, 'nombre', 'la case d’une planche est un nombre');
       const n = forme.case.numero;
@@ -172,15 +220,81 @@ export class JeuxDeLaPage {
     }
   }
 
-  /** « jouer le son "…" », « jouer la musique "…" en boucle », « arreter la musique ». */
+  /** Les caméras de la scène en cours : une seule par scène. */
+  private cameras = new WeakSet<Scene>();
+  private sceneEnCours?: Scene;
+
+  /** « camera qui suit heros dans un monde de 4000 par 600 avec zoom 2 ». */
+  private camera(forme: FormeScene): void {
+    if (this.sceneEnCours) {
+      if (this.cameras.has(this.sceneEnCours)) this.hote.erreur('une scène a une seule caméra.', forme.ligne);
+      this.cameras.add(this.sceneEnCours);
+    }
+    this.boite(forme.suivi!, 'camera qui suit heros', 'la caméra suit');
+    for (const [quoi, v] of [['la largeur du monde', forme.mondeLargeur], ['la hauteur du monde', forme.mondeHauteur], ['le zoom', forme.zoom]] as const) {
+      if (!v) continue;
+      this.attendre(v, 'nombre', `${quoi} est un nombre`);
+      if (v.type === 'Nombre' && v.valeur <= 0) this.hote.erreur(`${quoi} est plus grand que 0 : ${v.valeur} n’en est pas un.`, forme.ligne);
+    }
+  }
+
+  /** Une durée en secondes, plus grande que 0. */
+  private duree(e: Expression, quoi: string, ligne: number): void {
+    this.attendre(e, 'nombre', `${quoi} est un nombre de secondes`);
+    if (e.type === 'Nombre' && e.valeur <= 0) this.hote.erreur(`${quoi} est plus grande que 0 : ${e.valeur} seconde n’en est pas une.`, ligne);
+  }
+
+  /**
+   * « deplacer heros sans traverser la couche "murs" de "niveau1.tmj" », « rebondir balle sur raquette » :
+   * rend les lignes qui le font (une variable qui reçoit la nouvelle place, puis « changer heros.x par … »
+   * pour chaque champ), à analyser et à traduire comme les autres ; undefined si la phrase est refusée.
+   */
+  mouvement(m: MouvementJeu, place: PlaceJeu): Instruction[] | undefined {
+    const { erreur } = this.hote;
+    const phrase = m.operation === 'deplacer' ? 'deplacer heros sans traverser la couche "murs" de "niveau1.tmj"' : 'rebondir balle sur raquette';
+    if (place.dansFonction || place.contexte === 'vue') {
+      erreur(`« ${m.operation} » s’écrit dans un événement ou dans « a chaque image » : ${phrase}.`, m.ligne);
+      return undefined;
+    }
+    const chemin = cheminDe(m.objet);
+    if (!chemin) {
+      erreur(`« ${m.operation} » change une fiche gardée dans une variable (heros, ou partie.heros) : ${phrase}. Pour un élément d’une liste, changez la liste.`, m.ligne);
+      return undefined;
+    }
+    const type = this.hote.typeDe(m.objet);
+    const boite = boiteDe(type);
+    const champ = (nom: string, genre: 'nombre' | 'booleen') => type.genre === 'fiche' && type.champs.some((c) => c.nom === nom && (!estConnu(c.type) || c.type.genre === genre));
+    if (!estConnu(type) || type.genre !== 'fiche' || typeof boite === 'object' || boite === 'inconnue' || !champ('vx', 'nombre') || !champ('vy', 'nombre')) {
+      erreur(`« ${m.operation} » fait bouger une fiche qui a x, y, vx et vy (sa vitesse), et largeur et hauteur ou rayon ; ici, ${typeof boite === 'object' ? boite.manque : estConnu(type) ? `${decrireType(type)}` : 'une valeur dont le genre n’est pas connu'}.`, m.ligne);
+      return undefined;
+    }
+    if (m.operation === 'deplacer' && m.fichier !== undefined && !EXTENSIONS_TUILES.test(m.fichier)) {
+      erreur(`« ${m.fichier} » n’est pas une carte de Tiled : enregistrez-la au format JSON (.tmj).`, m.ligne);
+      return undefined;
+    }
+    if (m.operation === 'rebondir') this.boite(m.obstacle!, phrase);
+    const temporaire = `mouvement_humalis_${m.ligne}`;
+    const ligne = m.ligne;
+    const valeur: ValeurJeu = m.operation === 'deplacer'
+      ? { type: 'ValeurJeu', operation: 'deplacer', gauche: m.objet, fichier: m.fichier!, couche: m.couche!, ligne }
+      : { type: 'ValeurJeu', operation: 'rebondir', gauche: m.objet, droite: m.obstacle!, ligne };
+    const champs = ['x', 'y', 'vx', 'vy', ...(m.operation === 'deplacer' && champ('au_sol', 'booleen') ? ['au_sol'] : [])];
+    return [
+      { type: 'Variable', nom: temporaire, valeur, ligne },
+      ...champs.map((c): Instruction => ({ type: 'Affectation', nom: chemin.nom, champs: [...chemin.champs, c], valeur: { type: 'AccesChamp', objet: { type: 'Reference', nom: temporaire, ligne }, champ: c, ligne }, ligne })),
+    ];
+  }
+
+  /** « jouer le son "…" », « jouer la musique "…" en boucle », « arreter la musique », « faire vibrer la manette ». */
   son(son: SonJeu, place: PlaceJeu): void {
-    const phrase = son.operation === 'arreterMusique' ? 'arreter la musique' : `jouer ${son.operation === 'son' ? 'le son' : 'la musique'}`;
+    const phrase = son.operation === 'arreterMusique' ? 'arreter la musique' : son.operation === 'vibrer' ? 'faire vibrer la manette' : `jouer ${son.operation === 'son' ? 'le son' : 'la musique'}`;
+    if (son.duree) this.duree(son.duree, 'la durée de la vibration', son.ligne);
     if (place.dansFonction) {
       this.hote.erreur(`une fonction calcule une valeur : « ${phrase} » s’écrit dans un événement ou dans « a chaque image ».`, son.ligne);
       return;
     }
     if (place.contexte === 'vue') {
-      this.hote.erreur(`« ${phrase} » s’écrit dans un événement ou dans « a chaque image » : un son ne démarre jamais tout seul.`, son.ligne);
+      this.hote.erreur(`« ${phrase} » s’écrit dans un événement ou dans « a chaque image » : ${son.operation === 'vibrer' ? 'une vibration' : 'un son'} ne démarre jamais tout seul.`, son.ligne);
       return;
     }
     if (son.fichier !== undefined && !/\.(wav|mp3|m4a|aac|ogg)$/i.test(son.fichier)) {
@@ -251,6 +365,15 @@ export class JeuxDeLaPage {
         return BOOLEEN;
       case 'point':
         return TYPE_POINT;
+      case 'doigts':
+        if (place.dansFonction) erreur(`« pour chaque doigt sur "${valeur.scene}" » vise une scène de la page : écrivez-le dans la page, pas dans une fonction.`, valeur.ligne);
+        else if (!this.scenes.has(valeur.scene ?? '')) erreur(this.scenes.size ? `aucune scène ne s’appelle « ${valeur.scene} » dans cette page. Scènes : ${[...this.scenes.keys()].join(', ')}.` : `« pour chaque doigt sur "${valeur.scene}" » vise une scène, et la page n’en a pas.`, valeur.ligne);
+        horsDeLaVue(`pour chaque doigt sur "${valeur.scene}"`);
+        return listeDe(TYPE_POINT);
+      case 'deplacer':
+        return TYPE_DEPLACEMENT;
+      case 'rebondir':
+        return TYPE_REBOND;
       case 'collision': {
         this.boite(valeur.gauche!, 'balle touche raquette');
         this.boite(valeur.droite!, 'balle touche raquette');
@@ -273,16 +396,17 @@ export class JeuxDeLaPage {
     }
   }
 
-  /** Une valeur qu'on peut heurter : un rectangle ou un cercle. */
-  private boite(expression: Expression, exemple: string): void {
+  /** Une valeur qu'on peut heurter (ou suivre) : un rectangle ou un cercle. */
+  private boite(expression: Expression, exemple: string, quoi = 'compare deux formes'): void {
     const type = this.hote.typeDe(expression);
     if (type.genre === 'liste') {
-      this.hote.erreur(`« touche » compare deux formes ; pour une liste, écrivez : briques qui touchent balle.`, expression.ligne);
+      if (quoi === 'compare deux formes') this.hote.erreur(`« touche » compare deux formes ; pour une liste, écrivez : briques qui touchent balle.`, expression.ligne);
+      else this.hote.erreur(`« ${exemple} » : ${quoi} une seule fiche, pas une liste.`, expression.ligne);
       return;
     }
     const boite = boiteDe(type);
     if (typeof boite === 'object') {
-      this.hote.erreur(`« ${exemple} » compare deux formes : chacune a x et y, et largeur et hauteur (un rectangle) ou rayon (un cercle). Ici, ${boite.manque}.`, expression.ligne);
+      this.hote.erreur(`« ${exemple} » ${quoi} : ${quoi === 'compare deux formes' ? 'chacune a' : 'elle a'} x et y, et largeur et hauteur (un rectangle) ou rayon (un cercle). Ici, ${boite.manque}.`, expression.ligne);
     }
   }
 

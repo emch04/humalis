@@ -4,7 +4,7 @@
  * écrit du SwiftUI, celle-ci écrit du Kotlin lisible, sans navigateur embarqué
  * ni JavaScript.
  */
-import { JEUX_KT } from './jeux.js';
+import { JEUX_KT, cartesKotlin } from './jeux.js';
 import { CARTE_KT } from './gpu.js';
 import { avertissementsLiensVersUnFichier } from '../commun/liens-fichiers.js';
 import { TACHES_KT } from './taches.js';
@@ -1053,7 +1053,11 @@ export function genererProjetAndroid(complete: Application, options: OptionsAndr
   if (medias.vueWeb) ecrireCode('VueWeb.kt', kotlin(paquet, VUE_WEB_KT));
   ecrireCode('Graphiques.kt', kotlin(paquet, GRAPHIQUES_KT));
   // Les jeux : scènes, « a chaque image », clavier, manettes, doigt et sons (jeux.ts).
-  if (/\b(SceneHumalis|JeuHumalis|boucleDeJeu)\b/.test(codePages)) ecrireCode('Jeux.kt', kotlin(paquet, JEUX_KT));
+  if (/\b(SceneHumalis|JeuHumalis|boucleDeJeu)\b/.test(codePages)) {
+    ecrireCode('Jeux.kt', kotlin(paquet, JEUX_KT));
+    // Les cartes de Tiled des jeux (src/ri/tuiles.ts) : leurs données, et leurs images recopiées dans assets/.
+    ecrireCode('CartesTuiles.kt', kotlin(paquet, cartesKotlin(application.cartesTuiles, (c) => app.ressource(nomDeLaCopie(c)))));
+  }
   // La carte graphique : OpenGL ES 3.1, sinon le processeur (gpu.ts).
   if (/\bCarteGraphiqueHumalis\./.test(codePages)) ecrireCode('CarteGraphique.kt', kotlin(paquet, CARTE_KT));
   ecrireCode('Mouvement.kt', kotlin(paquet, MOUVEMENT_KT));

@@ -9,6 +9,7 @@ import type { Diagnostic } from '../../analyse/erreurs.js';
 import { simplifier } from '../../analyse/elements.js';
 import { sousActions } from '../../ri/actions.js';
 import { estFichierLocal, nomDeLaCopie } from '../../ri/medias.js';
+import { sceneAnimee } from '../commun/jeux-web.js';
 import { libellesEnLangues, verificationsDuChamp } from '../../i18n/messages.js';
 import { Ecrivain } from '../web/ecrivain.js';
 import { EcrivainActions, type HoteActions } from './actions.js';
@@ -499,7 +500,7 @@ export class GenerateurBloc implements HoteActions {
   private scene(n: SceneRI): string {
     const touche = this.touchesScene.get(n.id);
     const formes = `() =>\n{\n    var formes = new System.Collections.Generic.List<FormeJeu>();\n${this.formesCs(n.corps).map((l) => `    ${l}`).join('\n')}\n    return formes;\n}`;
-    return `JeuHumalis.Scene(${chaineCs(n.id)}, ${n.largeur}, ${n.hauteur}, () => ${this.x.enTexte(n.description)}, ${n.fond ? `() => ${this.x.enTexte(n.fond)}` : 'null'}, ${this.jeuEnBoucle ? 'true' : 'false'}, ${touche ?? 'null'}, ${formes})`;
+    return `JeuHumalis.Scene(${chaineCs(n.id)}, ${n.largeur}, ${n.hauteur}, () => ${this.x.enTexte(n.description)}, ${n.fond ? `() => ${this.x.enTexte(n.fond)}` : 'null'}, ${this.jeuEnBoucle ? 'true' : 'false'}, ${touche ?? 'null'}, ${formes}${sceneAnimee(n) ? ', anime: true' : ''})`;
   }
 
   private formesCs(noeuds: NoeudVue[]): string[] {
@@ -527,18 +528,25 @@ export class GenerateurBloc implements HoteActions {
 
   private formeCs(f: FormeRI): string {
     const n = (v: Valeur) => this.x.enNombre(v);
-    const champs: string[] = [`Genre = '${{ rectangle: 'r', cercle: 'c', ligne: 'l', image: 'i', texte: 't' }[f.genre]}'`, `X = ${n(f.x)}`, `Y = ${n(f.y)}`];
+    if (f.genre === 'camera') return `new FormeJeu { Genre = 'k', L = ${n(f.mondeLargeur!)}, H = ${n(f.mondeHauteur!)}, Suivi = ${this.x.expr(f.suivi!)}${f.zoom ? `, Z = ${n(f.zoom)}` : ''} }`;
+    if (f.genre === 'tuiles') return `new FormeJeu { Genre = 'u', X = ${n(f.x)}, Y = ${n(f.y)}, Carte = ${chaineCs(f.fichier ?? '')} }`;
+    const genres: Record<FormeRI['genre'], string> = { rectangle: 'r', cercle: 'c', ligne: 'l', image: 'i', texte: 't', camera: 'k', tuiles: 'u', animation: 'a', particules: 'p' };
+    const champs: string[] = [`Genre = '${genres[f.genre]}'`, `X = ${n(f.x)}`, `Y = ${n(f.y)}`];
     if (f.largeur) champs.push(`L = ${n(f.largeur)}`);
     if (f.hauteur) champs.push(`H = ${n(f.hauteur)}`);
     if (f.rayon) champs.push(`R = ${n(f.rayon)}`);
     if (f.x2) champs.push(`X2 = ${n(f.x2)}`);
     if (f.y2) champs.push(`Y2 = ${n(f.y2)}`);
     if (f.genre === 'texte' && f.contenu) champs.push(`Texte = ${this.x.enTexte(f.contenu)}`, `Taille = ${f.taille ?? 20}`);
-    if (f.genre === 'image') champs.push(`Source = ${f.locale !== undefined ? chaineCs(nomDeLaCopie(f.locale)) : f.contenu ? this.x.enTexte(f.contenu) : '""'}`);
+    if (f.genre === 'image' || f.genre === 'animation') champs.push(`Source = ${f.locale !== undefined ? chaineCs(nomDeLaCopie(f.locale)) : f.contenu ? this.x.enTexte(f.contenu) : '""'}`);
     if (f.couleur) champs.push(`Couleur = ${this.x.enTexte(f.couleur)}`);
     if (f.rotation) champs.push(`Angle = ${n(f.rotation)}`);
     if (f.opacite) champs.push(`Opacite = ${n(f.opacite)}`);
     if (f.case) champs.push(`Case = ${n(f.case.numero)}`, `Total = ${f.case.total}`);
+    if (f.cases) champs.push(`Ka = ${n(f.cases.debut)}`, `Kb = ${n(f.cases.fin)}`, `Vitesse = ${n(f.cases.vitesse)}`);
+    if (f.nombre) champs.push(`Nombre = ${n(f.nombre)}`);
+    if (f.duree) champs.push(`Duree = ${n(f.duree)}`);
+    if (f.source !== undefined) champs.push(`Q = ${f.source}`);
     return `new FormeJeu { ${champs.join(', ')} }`;
   }
 

@@ -463,6 +463,10 @@ export class EcrivainActions {
           e.ligne('JeuHumalis.arreterMusique()');
           return;
         }
+        if (a.operation === 'vibrer') {
+          e.ligne(`JeuHumalis.vibrer(${a.duree ? `nombre(${this.hote.valeurs.x(a.duree)})` : '0.2'}, ${a.manette ?? 1})`);
+          return;
+        }
         const fichier = a.fichier ?? '';
         const local = !/^([a-z][a-z0-9+.-]*:|\/)/i.test(fichier.trim());
         const source = chaineKotlin(local && this.hote.ressource ? this.hote.ressource(fichier) : fichier);

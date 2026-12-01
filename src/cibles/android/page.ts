@@ -7,6 +7,7 @@ import { simplifier } from '../../analyse/elements.js';
 import { lireCible } from '../../analyse/navigation.js';
 import { libellesEnLangues, messageEnLangues, verificationsDuChamp } from '../../i18n/messages.js';
 import { nomDeLaCopie } from '../../ri/medias.js';
+import { sceneAnimee } from '../commun/jeux-web.js';
 import type { FormeRI, SceneRI } from '../../ri/jeux.js';
 import type { Action, ArgumentsPage, Ecran, Gestionnaire, NoeudVue, Option, Saisie, Valeur } from '../../ri/types.js';
 import { EcrivainActions, type HoteActions } from './actions.js';
@@ -715,6 +716,7 @@ export class GenerateurPage implements HoteActions {
       `description = ${this.valeurs.t(noeud.description)}`,
       ...(noeud.fond ? [`fond = ${this.valeurs.t(noeud.fond)}`] : []),
       ...(this.jeu.boucle ? ['boucle = true'] : []),
+      ...(sceneAnimee(noeud) ? ['anime = true'] : []),
       ...(touche ? [`touche = { portee.launch { ${this.appelFonction(touche)} } }`] : []),
     ];
     e.bloc(`SceneHumalis(${reglages.join(', ')}) {`, () => {
@@ -756,18 +758,25 @@ export class GenerateurPage implements HoteActions {
 
   private formeKotlin(f: FormeRI): string {
     const n = (v: Valeur) => `nombre(${this.valeurs.x(v)})`;
-    const champs: string[] = [`genre = '${{ rectangle: 'r', cercle: 'c', ligne: 'l', image: 'i', texte: 't' }[f.genre]}'`, `x = ${n(f.x)}`, `y = ${n(f.y)}`];
+    if (f.genre === 'camera') return `FormeJeu(genre = 'k', l = ${n(f.mondeLargeur!)}, h = ${n(f.mondeHauteur!)}, suivi = ${this.valeurs.x(f.suivi!)}${f.zoom ? `, z = ${n(f.zoom)}` : ''})`;
+    if (f.genre === 'tuiles') return `FormeJeu(genre = 'u', x = ${n(f.x)}, y = ${n(f.y)}, carte = ${chaineKotlin(f.fichier ?? '')})`;
+    const genres: Record<FormeRI['genre'], string> = { rectangle: 'r', cercle: 'c', ligne: 'l', image: 'i', texte: 't', camera: 'k', tuiles: 'u', animation: 'a', particules: 'p' };
+    const champs: string[] = [`genre = '${genres[f.genre]}'`, `x = ${n(f.x)}`, `y = ${n(f.y)}`];
     if (f.largeur) champs.push(`l = ${n(f.largeur)}`);
     if (f.hauteur) champs.push(`h = ${n(f.hauteur)}`);
     if (f.rayon) champs.push(`r = ${n(f.rayon)}`);
     if (f.x2) champs.push(`x2 = ${n(f.x2)}`);
     if (f.y2) champs.push(`y2 = ${n(f.y2)}`);
     if (f.genre === 'texte' && f.contenu) champs.push(`texte = ${this.valeurs.t(f.contenu)}`, `taille = ${f.taille ?? 20}.0`);
-    if (f.genre === 'image') champs.push(`source = ${f.locale !== undefined ? chaineKotlin(this.app.ressource(nomDeLaCopie(f.locale))) : f.contenu ? this.valeurs.t(f.contenu) : '""'}`);
+    if (f.genre === 'image' || f.genre === 'animation') champs.push(`source = ${f.locale !== undefined ? chaineKotlin(this.app.ressource(nomDeLaCopie(f.locale))) : f.contenu ? this.valeurs.t(f.contenu) : '""'}`);
     if (f.couleur) champs.push(`couleur = ${this.valeurs.t(f.couleur)}`);
     if (f.rotation) champs.push(`angle = ${n(f.rotation)}`);
     if (f.opacite) champs.push(`opacite = ${n(f.opacite)}`);
     if (f.case) champs.push(`kase = ${n(f.case.numero)}`, `total = ${f.case.total}`);
+    if (f.cases) champs.push(`ka = ${n(f.cases.debut)}`, `kb = ${n(f.cases.fin)}`, `vitesse = ${n(f.cases.vitesse)}`);
+    if (f.nombre) champs.push(`nombre = ${n(f.nombre)}`);
+    if (f.duree) champs.push(`duree = ${n(f.duree)}`);
+    if (f.source !== undefined) champs.push(`q = ${f.source}`);
     return `FormeJeu(${champs.join(', ')})`;
   }
 
