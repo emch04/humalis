@@ -825,6 +825,14 @@ static HValeur ${c}_valeur(const HValeur *captures, int nombre, const HValeur *v
       case 'ecartType': return `h_ecart_type(${a[0]})`;
       case 'inverse': return `h_inverse(${a[0]})`;
       case 'tranche': return `h_tranche(${a[0]}, ${a[1]}, ${a[2]})`;
+      case 'etBinaire': return `h_et_binaire(${a[0]}, ${a[1]})`;
+      case 'ouBinaire': return `h_ou_binaire(${a[0]}, ${a[1]})`;
+      case 'ouExclusif': return `h_ou_exclusif(${a[0]}, ${a[1]})`;
+      case 'nonBinaire': return `h_non_binaire(${a[0]})`;
+      case 'decalageGauche': return `h_decalage_gauche(${a[0]}, ${a[1]})`;
+      case 'decalageDroite': return `h_decalage_droite(${a[0]}, ${a[1]})`;
+      case 'bit': return `h_bit(${a[0]}, ${a[1]})`;
+      case 'entierDeOctets': return `h_entier_de_octets(${a[0]}, ${a[1]}, ${a[2]}, ${a[3]}, ${a[4]})`;
       case 'empreinte': return `h_empreinte(${a[0]})`;
       case 'identifiantUnique': return 'h_identifiant_unique()';
       case 'enBase64': return `h_en_base64(${a[0]})`;

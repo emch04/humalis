@@ -283,6 +283,15 @@ double h_math_n(const char *mot, HFonctionMath f, double x, int ligne);
 /** Un compteur de « pour chaque n de 1 a 10 » : un nombre entier quand il l'est. */
 HValeur h_compteur(double n);
 HValeur h_logarithme(HValeur v);
+/* Les nombres du matériel (niveau 2 de l'embarqué), sur 32 bits sans signe. */
+HValeur h_et_binaire(HValeur a, HValeur b);
+HValeur h_ou_binaire(HValeur a, HValeur b);
+HValeur h_ou_exclusif(HValeur a, HValeur b);
+HValeur h_non_binaire(HValeur a);
+HValeur h_decalage_gauche(HValeur a, HValeur n);
+HValeur h_decalage_droite(HValeur a, HValeur n);
+HValeur h_bit(HValeur a, HValeur n);
+HValeur h_entier_de_octets(HValeur liste, HValeur debut, HValeur fin, HValeur fort, HValeur signe);
 HValeur h_pi(void);
 
 /* ─── Les fonctions C appelées depuis Humalis (« utiliser bibliotheque ») ── */

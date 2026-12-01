@@ -2243,7 +2243,11 @@ export type OperationGeneralisteNom =
   | 'matrice' | 'produitMatrices' | 'additionMatrices' | 'soustractionMatrices' | 'echelleMatrice' | 'transposee' | 'determinant'
   | 'inverseMatrice' | 'identite' | 'produitScalaire' | 'elementMatrice'
   // Les motifs : « t correspond au motif "…" », « trouver le motif "…" dans t », « remplacer le motif "…" par "…" dans t ».
-  | 'correspond' | 'trouverMotif' | 'remplacerMotif';
+  | 'correspond' | 'trouverMotif' | 'remplacerMotif'
+  // Les nombres du matériel (niveau 2 de l'embarqué), sur 32 bits sans signe : « a et binaire b », « a ou binaire b »,
+  // « a ou exclusif b », « non binaire a », « a decale de n a gauche », « … a droite », « bit n de a » (un booléen),
+  // « entier de l 1 a 2, poids fort d'abord[, signe] » (arguments : liste, début, fin, poids fort, signe).
+  | 'etBinaire' | 'ouBinaire' | 'ouExclusif' | 'nonBinaire' | 'decalageGauche' | 'decalageDroite' | 'bit' | 'entierDeOctets';
 
 /** « moyenne de notes », « somme de panier.prix », « minimum de … », « maximum de … ». */
 export interface Agregat {

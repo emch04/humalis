@@ -13,6 +13,7 @@ import type { Token, PartieChaine } from '../lexer/types.js';
 import { analyser as analyserLexique } from '../lexer/lexer.js';
 import { FluxTokens } from './fluxTokens.js';
 import { analyserActionReseau, analyserWebsocket } from './reseau.js';
+import { operationBinaire, lireValeurBinaire } from './binaire.js';
 import { commencerLectureEmbarque, lireHautEmbarque, micrologicielLu, lireActionBroche, lireValeurEmbarque, corpsEmbarques } from './embarque.js';
 import { analyserResume, analyserActionServeur, analyserCorpsServeur, analyserDocument, analyserTable, analyserTache, estCreationAvecExpressions, estJetonCapture, estTache } from './logique.js';
 import { analyserSource, analyserClausesRequete, analyserJeton, analyserSourceSeule, lireEnCache } from './source.js';
@@ -3855,8 +3856,8 @@ function analyserComparaison(flux: FluxTokens): Comparaison {
   const aUneSuite = analyserAUneSuite(flux, gauche);
   if (aUneSuite) return aUneSuite;
   // « si actif : », « si p.actif et pret : » : une valeur seule vaut « est vrai » ; « si est_ferie(jour) : »,
-  // « si le fichier "x" existe : » et « si bouton est appuye : » (embarque.ts) aussi.
-  if ((gauche.type === 'Reference' || gauche.type === 'AccesChamp' || gauche.type === 'Appel' || gauche.type === 'ValeurBroche' || (gauche.type === 'OperationSysteme' && gauche.operation === 'existe')) && finDeCondition(flux.actuel())) {
+  // « si le fichier "x" existe : », « si bouton est appuye : » (embarque.ts) et « si bit 3 de statut : » (binaire.ts) aussi.
+  if ((gauche.type === 'Reference' || gauche.type === 'AccesChamp' || gauche.type === 'Appel' || gauche.type === 'ValeurBroche' || (gauche.type === 'OperationGeneraliste' && gauche.operation === 'bit') || (gauche.type === 'OperationSysteme' && gauche.operation === 'existe')) && finDeCondition(flux.actuel())) {
     return { type: 'Comparaison', gauche, operateur: 'vrai', seule: true, ligne: gauche.ligne };
   }
   // « compte a la cle mot » : le dictionnaire a cette clé (« a » et « la » sont des petits mots, sautés).
@@ -4137,6 +4138,14 @@ export function analyserIntervalle(flux: FluxTokens): Expression {
 
 /** Un calcul : des termes séparés par + ou -, de gauche à droite. */
 export function analyserExpression(flux: FluxTokens): Expression {
+  // « statut et binaire 0x08 », « 1 decale de 4 a gauche » (binaire.ts) : après le calcul.
+  let gauche = analyserSomme(flux);
+  for (let suite = operationBinaire(flux, gauche, analyserSomme); suite; suite = operationBinaire(flux, gauche, analyserSomme)) gauche = suite;
+  return gauche;
+}
+
+/** Des termes séparés par + et -. */
+function analyserSomme(flux: FluxTokens): Expression {
   let gauche = analyserTerme(flux);
   while (flux.verifier('PONCTUATION', '+') || flux.verifier('PONCTUATION', '-')) {
     const operateur = flux.avancer().valeur as OperateurCalcul;
@@ -4215,8 +4224,9 @@ let lectureDuNombreDeFois = 0;
 function analyserFacteurSeul(flux: FluxTokens): Expression {
   const token = flux.actuel();
 
-  // L'embarqué : « bouton est appuye », « tension de sonde », « liste de nombres de 60 au plus » (embarque.ts).
-  const carte = lireValeurEmbarque(flux);
+  // L'embarqué : « bouton est appuye », « tension de sonde », « liste de nombres de 60 au plus » (embarque.ts) ;
+  // « non binaire x », « bit 3 de x », « entier de brut 1 a 2, poids fort d'abord » (binaire.ts).
+  const carte = lireValeurEmbarque(flux) ?? lireValeurBinaire(flux);
   if (carte) return carte;
 
   const tempsReel = analyserValeurTempsReel(flux);

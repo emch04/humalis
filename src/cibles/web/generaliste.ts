@@ -69,6 +69,14 @@ const OUTILS = {
   identite: 'identiteHumalis',
   produitScalaire: 'produitScalaireHumalis',
   elementMatrice: 'elementMatriceHumalis',
+  etBinaire: 'etBinaireHumalis',
+  ouBinaire: 'ouBinaireHumalis',
+  ouExclusif: 'ouExclusifHumalis',
+  nonBinaire: 'nonBinaireHumalis',
+  decalageGauche: 'decalageGaucheHumalis',
+  decalageDroite: 'decalageDroiteHumalis',
+  bit: 'bitHumalis',
+  entierDeOctets: 'entierDeOctetsHumalis',
 } as const satisfies Record<Generaliste['operation'], string>;
 
 /** Les outils des dictionnaires changés : une copie (dans une page) ou sur place (dans une fonction, une liste à elle). */
@@ -293,6 +301,43 @@ const GENERALISTE_BASE_JS = `  // ─── Le texte, le JSON et les dictionnair
   function sinusHumalis(n) { return Math.sin(nombreLuHumalis('sinus de', n)); }
   function cosinusHumalis(n) { return Math.cos(nombreLuHumalis('cosinus de', n)); }
   function piHumalis() { return Math.PI; }
+
+  // ─── Les nombres du matériel (niveau 2 de l'embarqué) : des entiers de 32 bits sans signe ───
+
+  function motBinaireHumalis(mot, valeur) {
+    const n = typeof valeur === 'number' ? valeur : Number(valeur);
+    if (!Number.isInteger(n) || n < 0 || n > 4294967295) throw new RangeError(\`« \${mot} » calcule sur des nombres entiers de 0 à 4294967295 ; \${extraitHumalis(valeur)} n'en est pas un.\`);
+    return n;
+  }
+  function rangBinaireHumalis(valeur) {
+    const n = typeof valeur === 'number' ? valeur : Number(valeur);
+    if (!Number.isInteger(n) || n < 0 || n > 31) throw new RangeError(\`un décalage va de 0 à 31 bits ; \${extraitHumalis(valeur)} n'y est pas.\`);
+    return n;
+  }
+  function etBinaireHumalis(a, b) { return (motBinaireHumalis('et binaire', a) & motBinaireHumalis('et binaire', b)) >>> 0; }
+  function ouBinaireHumalis(a, b) { return (motBinaireHumalis('ou binaire', a) | motBinaireHumalis('ou binaire', b)) >>> 0; }
+  function ouExclusifHumalis(a, b) { return (motBinaireHumalis('ou exclusif', a) ^ motBinaireHumalis('ou exclusif', b)) >>> 0; }
+  function nonBinaireHumalis(a) { return (~motBinaireHumalis('non binaire', a)) >>> 0; }
+  function decalageGaucheHumalis(a, n) { return (motBinaireHumalis('decale de', a) << rangBinaireHumalis(n)) >>> 0; }
+  function decalageDroiteHumalis(a, n) { return motBinaireHumalis('decale de', a) >>> rangBinaireHumalis(n); }
+  function bitHumalis(a, n) { return ((motBinaireHumalis('bit … de', a) >>> rangBinaireHumalis(n)) & 1) === 1; }
+  /** « entier de brut 1 a 2, poids fort d'abord[, signe] » : de 1 à 6 octets assemblés en un entier. */
+  function entierDeOctetsHumalis(liste, debut, fin, fort, signe) {
+    if (!Array.isArray(liste)) throw new TypeError(\`« entier de » lit une liste d'octets ; \${extraitHumalis(liste)} n'en est pas une.\`);
+    const d = Number(debut), f = Number(fin);
+    if (!Number.isInteger(d) || !Number.isInteger(f) || d < 1 || f < d || f > liste.length || f - d > 5) {
+      throw new RangeError(\`« entier de » prend de 1 à 6 octets de la liste (positions 1 à \${liste.length}) ; \${extraitHumalis(debut)} a \${extraitHumalis(fin)} n'y est pas.\`);
+    }
+    const octets = liste.slice(d - 1, f);
+    if (!fort) octets.reverse();
+    let n = 0;
+    for (const o of octets) {
+      if (!Number.isInteger(o) || o < 0 || o > 255) throw new RangeError(\`« entier de » assemble des octets (de 0 à 255) ; \${extraitHumalis(o)} n'en est pas un.\`);
+      n = n * 256 + o;
+    }
+    if (signe && n >= 2 ** (8 * octets.length - 1)) n -= 2 ** (8 * octets.length);
+    return n;
+  }
 
   /** L'état de chaque graine : « hasard entre 1 et 6 avec la graine 42 » donne la même suite à chaque lancement. */
   const grainesHumalis = new Map();

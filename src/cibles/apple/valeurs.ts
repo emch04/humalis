@@ -551,6 +551,19 @@ export class Valeurs {
         return { code: `${valeur.operation}Humalis(${this.nombre(a[0])})`, type: NOMBRE, opt: false };
       case 'pi':
         return { code: 'Double.pi', type: NOMBRE, opt: false };
+      // Les nombres du matériel (niveau 2 de l'embarqué), sur 32 bits sans signe.
+      case 'etBinaire':
+      case 'ouBinaire':
+      case 'ouExclusif':
+      case 'decalageGauche':
+      case 'decalageDroite':
+        return { code: `${valeur.operation}Humalis(${this.nombre(a[0])}, ${this.nombre(a[1])})`, type: NOMBRE, opt: false };
+      case 'nonBinaire':
+        return { code: `nonBinaireHumalis(${this.nombre(a[0])})`, type: NOMBRE, opt: false };
+      case 'bit':
+        return { code: `bitHumalis(${this.nombre(a[0])}, ${this.nombre(a[1])})`, type: BOOLEEN, opt: false };
+      case 'entierDeOctets':
+        return { code: `entierDeOctetsHumalis(${this.vers(this.listePresente(a[0]), { genre: 'liste', de: NOMBRE })}, ${this.nombre(a[1])}, ${this.nombre(a[2])}, ${this.expr(a[3]).code}, ${this.expr(a[4]).code})`, type: NOMBRE, opt: false };
       case 'hasardGraine':
         return { code: `hasardGraineHumalis(${this.nombre(a[0])}, ${this.nombre(a[1])}, ${this.nombre(a[2])})`, type: NOMBRE, opt: false };
       case 'annee':

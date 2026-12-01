@@ -348,6 +348,27 @@ export function analyser(brute: string): Token[] {
         continue;
       }
 
+      // « 0x76 » (hexadécimal) et « 0b1010 » (binaire) : la notation des fiches techniques ; la valeur est écrite en
+      // décimal, l'écriture d'origine est gardée pour les messages.
+      if (c === '0' && /[xXbB]/.test(ligne[i + 1] ?? '') && /[0-9A-Za-z]/.test(ligne[i + 2] ?? '')) {
+        const debut = i;
+        const hexa = /[xX]/.test(ligne[i + 1]!);
+        let chiffres = '';
+        i += 2;
+        while (i < ligne.length && /[0-9A-Za-z_]/.test(ligne[i])) {
+          chiffres += ligne[i];
+          i++;
+        }
+        const ecrit = ligne.slice(debut, i);
+        if (!(hexa ? /^[0-9A-Fa-f]+$/ : /^[01]+$/).test(chiffres)) {
+          throw new ErreurLexicale(`« ${ecrit} » n'est pas un nombre ${hexa ? 'hexadécimal (0x puis des chiffres de 0 à 9 et des lettres de A à F)' : 'binaire (0b puis des 0 et des 1)'}`, numLigne + 1, debut + 1);
+        }
+        const valeur = BigInt(`${hexa ? '0x' : '0b'}${chiffres}`);
+        if (valeur > BigInt(Number.MAX_SAFE_INTEGER)) throw new ErreurLexicale(`« ${ecrit} » est trop grand pour être gardé au chiffre près`, numLigne + 1, debut + 1);
+        tokens.push({ type: 'NOMBRE', valeur: valeur.toString(), original: ecrit, ligne: numLigne + 1, colonne: debut + 1 });
+        continue;
+      }
+
       if (/[0-9]/.test(c)) {
         const debut = i;
         let valeur = '';

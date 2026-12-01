@@ -27,7 +27,23 @@ function mot(entree: { mot: string; accentue?: string; variantes?: string[]; cat
   return { variantes: variantes ?? [], contextes: contextes ?? ['declaration'], statut: 'supporte', etape: 9, couvre: [], cibles, note: `cible carte : ${note}`, ...reste };
 }
 
+/** Les nombres du matériel valent sur toutes les cibles (un entier de 32 bits sans signe). */
+const PROGRAMME = (ligne: string) => `programme :\n    variable statut = 0x0C\n    variable brut = [0x01, 0x02]\n    afficher ${ligne}`;
+function nombreDuMateriel(entree: { mot: string; accentue?: string; produit: string; description: string; exemple: string }): EntreeVocabulaire {
+  const { produit, ...reste } = entree;
+  const traduction: Traduction = { produit };
+  return { variantes: [], categorie: 'valeur', concept: `embarque.binaire.${entree.mot}`, contextes: ['declaration'], statut: 'supporte', etape: 9, couvre: [], cibles: { web: traduction, desktop: traduction, serveur: null, statique: traduction }, ...reste };
+}
+
 export const ENTREES_EMBARQUE: EntreeVocabulaire[] = [
+  nombreDuMateriel({ mot: 'binaire', produit: '(a & b) >>> 0, (a | b) >>> 0, ~a >>> 0', description: '« statut et binaire 0x08 », « statut ou binaire 0x01 », « non binaire masque » : les opérations bit à bit, sur des entiers de 32 bits sans signe (de 0 à 4294967295). Elles passent après le calcul ; 0x76 (hexadécimal) et 0b1010 (binaire) s\'écrivent tels quels.', exemple: PROGRAMME('statut et binaire 0x08') }),
+  nombreDuMateriel({ mot: 'exclusif', produit: '(a ^ b) >>> 0', description: '« statut ou exclusif 0xFF » : le ou exclusif bit à bit.', exemple: PROGRAMME('statut ou exclusif 0xFF') }),
+  nombreDuMateriel({ mot: 'decale', accentue: 'décale', produit: '(a << n) >>> 0, a >>> n', description: '« 1 decale de 4 a gauche », « brut decale de 4 a droite » : un décalage de 0 à 31 bits ; les bits qui sortent sont perdus.', exemple: PROGRAMME('1 decale de 4 a gauche') }),
+  nombreDuMateriel({ mot: 'bit', produit: '((a >>> n) & 1) === 1', description: '« bit 3 de statut » : vrai quand le bit 3 (le premier est le bit 0) vaut 1 ; « si bit 3 de statut : ».', exemple: PROGRAMME('bit 3 de statut') }),
+  nombreDuMateriel({ mot: 'poids', produit: 'les octets assemblés en un entier', description: '« entier de brut 1 a 2, poids fort d\'abord » (ou « poids faible d\'abord ») : de 1 à 6 octets d\'une liste en un entier ; « , signe » le lit en complément à deux.', exemple: PROGRAMME('entier de brut 1 a 2, poids fort d\'abord') }),
+  nombreDuMateriel({ mot: 'faible', produit: 'le premier octet est le plus faible', description: '« entier de brut 1 a 2, poids faible d\'abord ».', exemple: PROGRAMME('entier de brut 1 a 2, poids faible d\'abord') }),
+  nombreDuMateriel({ mot: 'abord', accentue: 'abord', produit: 'l\'ordre des octets', description: '« poids fort d\'abord », « poids faible d\'abord ».', exemple: PROGRAMME('entier de brut 1 a 2, poids fort d\'abord') }),
+  nombreDuMateriel({ mot: 'signe', produit: 'le complément à deux', description: '« entier de brut 1 a 2, poids fort d\'abord, signe » : un entier signé (0xFFFE vaut -2).', exemple: PROGRAMME('entier de brut 1 a 2, poids fort d\'abord, signe') }),
   mot({ mot: 'micrologiciel', categorie: 'structure', concept: 'embarque.micrologiciel', produit: 'app_main (ESP-IDF) : le démarrage, puis les tâches FreeRTOS', description: '« micrologiciel pour "esp32-s3" : » : ce que fait la carte au démarrage, une fois ; puis les tâches, les interruptions et les minuteries prennent le relais. Cartes : "esp32-s3", "esp32". « humalis compile … --cible carte » écrit le projet ESP-IDF ; « humalis lancer » le fait tourner sur la carte simulée.', exemple: CARTE() }),
   mot({ mot: 'branchements', categorie: 'structure', concept: 'embarque.branchements', produit: 'gpio_config, LEDC, ADC1', description: '« branchements : » puis une broche par ligne : son nom, « sur la broche » et son numéro, puis « en sortie », « en entree », « en modulation » (avec sa fréquence) ou « en analogique ». Le compilateur vérifie que la broche existe sur la carte et n\'est branchée qu\'une fois.', exemple: CARTE() }),
   mot({ mot: 'broche', categorie: 'option', concept: 'embarque.broche', produit: 'un numéro de GPIO', description: '« led sur la broche 2 en sortie » : le numéro de la broche (GPIO) de la carte.', exemple: CARTE() }),

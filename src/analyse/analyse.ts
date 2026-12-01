@@ -3549,6 +3549,7 @@ class AnalysePage {
       identifiantUnique: 'identifiant unique', enBase64: 'en base64 de', depuisBase64: 'depuis base64 de', lireCsv: 'lire csv', enCsv: 'en csv de',
       matrice: 'matrice', produitMatrices: 'fois', additionMatrices: '+', soustractionMatrices: '-', echelleMatrice: '*', transposee: 'transposee de',
       determinant: 'determinant de', inverseMatrice: 'matrice inverse de', identite: 'identite de', produitScalaire: 'produit scalaire de … et', elementMatrice: 'element … , … de',
+      etBinaire: 'et binaire', ouBinaire: 'ou binaire', ouExclusif: 'ou exclusif', nonBinaire: 'non binaire', decalageGauche: 'decale de … a gauche', decalageDroite: 'decale de … a droite', bit: 'bit … de', entierDeOctets: 'entier de',
     };
     const mot = `« ${MOTS[expression.operation]} »`;
     const types = expression.arguments.map((a) => this.typeDe(a));
@@ -3717,6 +3718,27 @@ class AnalysePage {
         if (estConnu(a) && estConnu(b) && !compatibles(a, b)) this.erreur(`${mot} réunit des valeurs d'une même sorte ; ici ${decrireType(a)} et ${decrireType(b)}.`, expression.ligne);
         return ensembleDe(estConnu(a) ? a : b);
       }
+      // Les nombres du matériel, sur 32 bits sans signe (src/parser/binaire.ts).
+      case 'etBinaire':
+      case 'ouBinaire':
+      case 'ouExclusif':
+      case 'decalageGauche':
+      case 'decalageDroite':
+        attendre(0, 'nombre', 'un nombre entier (de 0 à 4294967295)');
+        attendre(1, 'nombre', expression.operation.startsWith('decalage') ? 'un nombre de bits (de 0 à 31)' : 'un nombre entier (de 0 à 4294967295)');
+        return { genre: 'nombre', entier: true };
+      case 'nonBinaire':
+        attendre(0, 'nombre', 'un nombre entier (de 0 à 4294967295)');
+        return { genre: 'nombre', entier: true };
+      case 'bit':
+        attendre(0, 'nombre', 'un nombre entier (de 0 à 4294967295)');
+        attendre(1, 'nombre', 'le rang du bit (de 0 à 31)');
+        return BOOLEEN;
+      case 'entierDeOctets':
+        attendre(0, 'liste', 'une liste d\'octets');
+        attendre(1, 'nombre', 'la position du premier octet');
+        attendre(2, 'nombre', 'la position du dernier octet');
+        return { genre: 'nombre', entier: true };
       case 'logarithme':
       case 'exponentielle':
       case 'tangente':
