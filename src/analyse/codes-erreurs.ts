@@ -1042,6 +1042,10 @@ export const CODES_DES_GABARITS: readonly (readonly [string, string])[] = [
   ["il manque le signe = après les noms des variables : à la place, on trouve «…»", "HUM-1059"],
   ["«…» : une fiche contenant des fichiers n’existe pas encore. Une donnée a un seul champ fichier : fichier : fichier accepte pdf avec maximum 0 Mo.", "HUM-1060"],
   ["le champ «…» doit être une fiche avec les champs attendus", "HUM-1061"],
+  ["dans «…», «…» reçoit un nombre puis un texte (champ «…») : une sorte garde un seul genre de valeur.", "HUM-1062"],
+  ["le champ «…» emploie «…» : écrivez «…» pour que le type reçoive cette sorte à l'emploi.", "HUM-1063"],
+  ["le type «…» a 0 sorte (quelque chose) ; ici, 0 sont données : boite de nombre et texte.", "HUM-1064"],
+  ["le type «…» n'a pas de sorte à choisir : écrivez «…» seul. Un type générique se déclare «…».", "HUM-1065"],
 ];
 
 export const CODES_DES_MOTIFS: readonly (readonly [string, string])[] = [
@@ -1283,6 +1287,7 @@ export const CODES_DES_MOTIFS: readonly (readonly [string, string])[] = [
   ["une page n'a ni fichiers ni environnement", "HUM-0928"],
   ["lance une fonction écrite dans le fichier", "HUM-0975"],
   ["elle s'appelle sur une variable, un champ", "HUM-1030"],
+  ["écrivez « type boite de quelque chose : »", "HUM-1063"],
   ["un tableau attend une ligne « colonnes »", "HUM-0006"],
   ["un nom de propriété de style est attendu", "HUM-0033"],
   ["un serveur n'a qu'une seule « fidelite »", "HUM-0150"],
@@ -1800,6 +1805,7 @@ export const CODES_DES_MOTIFS: readonly (readonly [string, string])[] = [
   ["existe déjà dans ce serveur", "HUM-0999"],
   ["un calcul se recalcule seul", "HUM-1031"],
   ["n’existe pas dans le fuseau", "HUM-1054"],
+  ["le type « boite » a 1 sorte", "HUM-1064"],
   ["accent s’emploie seulement", "HUM-0009"],
   ["n'a pas de titre principal", "HUM-0019"],
   ["filtre une liste de fiches", "HUM-0111"],
@@ -1830,6 +1836,7 @@ export const CODES_DES_MOTIFS: readonly (readonly [string, string])[] = [
   ["et ce qu'il reçoit ici est", "HUM-0978"],
   ["le texte reçu est un texte", "HUM-0992"],
   ["avec le fuseau après « a »", "HUM-1049"],
+  ["n'a pas de sorte à choisir", "HUM-1065"],
   ["ne contient aucune lettre", "HUM-0011"],
   ["n'a pas de champ « oups »", "HUM-0037"],
   ["n'a pas de champ « oups »", "HUM-0037"],
@@ -1901,6 +1908,7 @@ export const CODES_DES_MOTIFS: readonly (readonly [string, string])[] = [
   ["s'écrit après une mesure", "HUM-0971"],
   ["a deux méthodes « lire »", "HUM-1018"],
   ["» est inconnu. Peut-être", "HUM-1048"],
+  ["« quelque chose » reçoit", "HUM-1062"],
   ["apparaît avant le titre", "HUM-0022"],
   ["dit déjà quelles fiches", "HUM-0040"],
   ["après « plus grand ou »", "HUM-0052"],

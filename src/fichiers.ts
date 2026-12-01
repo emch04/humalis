@@ -75,9 +75,9 @@ function typesDesFichiers(chemin: string, source: string, lire: Lecteur, vus = n
   if (vus.has(chemin)) return [];
   vus.add(chemin);
   // « type compte : », « type compte qui respecte affichable : ».
-  const noms = [...source.matchAll(/^type\s+([\p{L}_][\p{L}\p{N}_]*)(?:\s+qui\s+respecte\s[^:\n]*)?\s*:/gmu)].map((m) => m[1]!);
+  const noms = [...source.matchAll(/^type\s+([\p{L}_][\p{L}\p{N}_]*)(?:\s+de\s+quelque\s+chose(?:\s+et\s+autre\s+chose)?)?(?:\s+qui\s+respecte\s[^:\n]*)?\s*:/gmu)].map((m) => m[1]!);
   // Les formes d'un type (« cercle avec rayon : nombre », décalées sous « type forme : »).
-  for (const bloc of source.matchAll(/^type\s+[\p{L}_][\p{L}\p{N}_]*(?:\s+qui\s+respecte\s[^:\n]*)?\s*:[^\n]*\n((?:[ \t]+[^\n]*\n?)*)/gmu)) {
+  for (const bloc of source.matchAll(/^type\s+[\p{L}_][\p{L}\p{N}_]*(?:\s+de\s+quelque\s+chose(?:\s+et\s+autre\s+chose)?)?(?:\s+qui\s+respecte\s[^:\n]*)?\s*:[^\n]*\n((?:[ \t]+[^\n]*\n?)*)/gmu)) {
     for (const ligne of bloc[1]!.matchAll(/^[ \t]+([\p{L}_][\p{L}\p{N}_]*)\s+avec\s/gmu)) noms.push(ligne[1]!);
   }
   for (const m of source.matchAll(/^utiliser\s+fichier\s+"([^"]+)"/gm)) {

@@ -1,0 +1,38 @@
+# Une application qui emploie un type générique à plusieurs formes : un résultat réussi ou échoué, de nombres ou de textes.
+
+type resultat de quelque chose :
+    reussi avec valeur : quelque chose
+    echoue avec raison : texte
+
+fonction moitie avec n (nombre) rend resultat de nombres :
+    si reste de n par 2 est egal a 0 :
+        rendre reussi avec valeur n / 2
+    rendre echoue avec raison "{n} est impair"
+
+fonction nommer avec n (nombre) rend resultat de textes :
+    si n est egal a 1 :
+        rendre reussi avec valeur "un"
+    rendre echoue avec raison "inconnu"
+
+fonction dire_nombre avec r (resultat de nombres) rend texte :
+    selon r :
+        cas reussi :
+            rendre "moitié : {r.valeur}"
+        cas echoue :
+            rendre r.raison
+
+fonction dire_texte avec r (resultat de textes) rend texte :
+    selon r :
+        cas reussi :
+            rendre "nom : {r.valeur}"
+        cas echoue :
+            rendre r.raison
+
+page "resultats" :
+    variable nombre_choisi = 8
+    titre "Résultats"
+    texte "{dire_nombre(moitie(nombre_choisi))}"
+    texte "{dire_texte(nommer(1))}"
+    bouton "Essayer 7"
+    quand l'utilisateur clique sur "Essayer 7" :
+        changer nombre_choisi par 7

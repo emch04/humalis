@@ -1551,6 +1551,10 @@ serveur "boutique" :
 - HUM-1045 Un champ lu sur une valeur de rôle : seules les fonctions du rôle « bavard » s'appellent
 - HUM-1046 Une valeur d'un type qui ne respecte pas le rôle : ne respecte pas le rôle « bavard »
 - HUM-1047 Une variable qui ne reçoit pas le type écrit : la valeur donnée est un texte
+- HUM-1062 Une sorte qui reçoit deux genres de valeurs : « quelque chose » reçoit
+- HUM-1063 Un champ emploie une sorte que le type ne déclare pas : écrivez « type boite de quelque chose : »
+- HUM-1064 Le nombre de sortes ne correspond pas : le type « boite » a 1 sorte
+- HUM-1065 Des sortes données à un type qui n'en a pas : n'a pas de sorte à choisir
 - HUM-1048 Un fuseau inconnu : » est inconnu. Peut-être
 - HUM-1049 Un fuseau manquant : avec le fuseau après « a »
 - HUM-1050 Une date et une heure mal formées : attend une date au format AAAA-MM-JJ HH:MM

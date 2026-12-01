@@ -30,3 +30,11 @@ describe('un type déclaré dans les accolades d’un texte', () => {
     expect(lancer(source).sortie).toBe('3 et 2\n');
   });
 });
+
+// Défaut trouvé le 1er décembre : « somme de (…) » n'était pas lu (la parenthèse n'ouvrait pas la valeur).
+describe('« somme de (…) », « moyenne de (…) », « minimum de (…) », « maximum de (…) »', () => {
+  it('une valeur entre parenthèses après l’opération', () => {
+    const source = programme('programme :', '>variable l = [1, 2, 3]', '>afficher somme de (transformer l avec (n donne n * 2))', '>afficher maximum de (filtrer l avec (n donne n est inferieur a 3))', '>afficher moyenne de (l)', '>afficher minimum de (transformer l avec (n donne n + 1))');
+    expect(lancer(source).sortie).toBe('12\n2\n2\n2\n');
+  });
+});

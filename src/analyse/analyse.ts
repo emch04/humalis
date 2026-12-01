@@ -3488,7 +3488,7 @@ class AnalysePage {
       const general = this.resultat.typesDeclares.get(typeDeLaForme) as Extract<TypeValeur, { genre: 'fiche' }>;
       const forme = general.formes!.find((f) => f.nom === nom)!;
       this.verifierChamps(`la forme « ${nom} »`, nom, forme.champs, champs, ligne);
-      return { ...general, forme: nom };
+      return { ...(this.sortesRecues(general, forme.champs, champs, ligne) as Extract<TypeValeur, { genre: 'fiche' }>), forme: nom };
     }
     const declare = this.resultat.typesDeclares.get(nom);
     if (!declare || declare.genre !== 'fiche') {
@@ -3500,7 +3500,28 @@ class AnalysePage {
       return declare;
     }
     this.verifierChamps(`le type « ${nom} »`, nom, declare.champs, champs, ligne);
-    return declare;
+    return this.sortesRecues(declare, declare.champs, champs, ligne);
+  }
+
+  /**
+   * « boite avec contenu 3 » : ce que reçoit chaque sorte d'un type générique, d'après les champs donnés (ici, une boite
+   * de nombres). Une même sorte qui reçoit deux sortes de valeurs est une erreur.
+   */
+  private sortesRecues(declare: Extract<TypeValeur, { genre: 'fiche' }>, attendus: { nom: string; type: TypeValeur }[], champs: { nom: string; type: TypeValeur }[], ligne: number): Extract<TypeValeur, { genre: 'fiche' }> {
+    if (!declare.sortes?.length) return declare;
+    const liens = new Map<string, TypeValeur>();
+    for (const champ of champs) {
+      const attendu = attendus.find((c) => c.nom === champ.nom);
+      if (!attendu) continue;
+      const ici = new Map<string, TypeValeur>();
+      lierSortes(attendu.type, champ.type, ici);
+      for (const [sorte, recu] of ici) {
+        const deja = liens.get(sorte);
+        if (deja && !compatibles(deja, recu)) this.erreur(`dans « ${declare.modele} », « ${sorte} » reçoit ${decrireType(deja)} puis ${decrireType(recu)} (champ « ${champ.nom} ») : une sorte garde un seul genre de valeur.`, ligne);
+        else if (!deja) liens.set(sorte, recu);
+      }
+    }
+    return avecSortes(declare, liens) as Extract<TypeValeur, { genre: 'fiche' }>;
   }
 
   /** Chaque champ du type (ou de la forme), et rien d'autre, du bon type. */
@@ -5044,10 +5065,28 @@ const DECRIRE_VALEUR_SERVEUR: Record<'ValeurAuChoix' | 'ValeurDeSecours' | 'Tabl
 };
 
 /** « liste de nombres », « point » : un type écrit, comme on l'a écrit. */
+/** « boite de nombres » : le type générique, avec ce que reçoit chacune de ses sortes. */
+function specialiser(declare: TypeValeur, annote: Extract<TypeAnnote, { genre: 'nomme' }>, declares: Map<string, TypeValeur>, diagnostics: Diagnostic[]): TypeValeur {
+  if (declare.genre !== 'fiche') return declare;
+  const sortes = declare.sortes ?? [];
+  const recus = annote.arguments ?? [];
+  if (sortes.length === 0) {
+    diagnostics.push({ gravite: 'erreur', ligne: annote.ligne, message: `le type « ${declare.modele} » n'a pas de sorte à choisir : écrivez « ${declare.modele} » seul. Un type générique se déclare « type ${declare.modele} de quelque chose : ».` });
+    return declare;
+  }
+  if (recus.length !== sortes.length) {
+    diagnostics.push({ gravite: 'erreur', ligne: annote.ligne, message: `le type « ${declare.modele} » a ${sortes.length} sorte${sortes.length > 1 ? 's' : ''} (${sortes.join(' et ')}) ; ici, ${recus.length} sont données : ${decrireAnnote(annote)}.` });
+    return declare;
+  }
+  const liens = new Map(sortes.map((nom, i): [string, TypeValeur] => [nom, typeDeAnnote(recus[i]!, declares, diagnostics)]));
+  return avecSortes(declare, liens);
+}
+
 export function decrireAnnote(annote: TypeAnnote): string {
   const rien = annote.ouRien ? ' ou rien' : '';
   if (annote.genre === 'liste' || annote.genre === 'ensemble') return `${annote.genre} de ${decrireAnnote(annote.de)}${rien}`;
   if (annote.genre === 'tuple') return `(${annote.elements.map(decrireAnnote).join(', ')})${rien}`;
+  if (annote.genre === 'nomme' && annote.arguments) return `${annote.nom} de ${annote.arguments.map(decrireAnnote).join(' et ')}${rien}`;
   if (annote.genre === 'nomme' || annote.genre === 'sorte') return annote.nom + rien;
   const bornes = 'bornes' in annote && annote.bornes ? ` entre ${annote.bornes.min} et ${annote.bornes.max}` : '';
   return `${annote.genre}${'entier' in annote && annote.entier ? ' entier' : ''}${bornes}${rien}`;
@@ -5081,7 +5120,7 @@ export function typeDeAnnote(annote: TypeAnnote, declares: Map<string, TypeValeu
     case 'nomme': {
       // « liste de points » : le nom au pluriel.
       const nom = [annote.nom, annote.nom.replace(/[sx]$/, '')].find((n) => declares.has(n));
-      if (nom) return declares.get(nom)!;
+      if (nom) return annote.arguments ? specialiser(declares.get(nom)!, annote, declares, diagnostics) : declares.get(nom)!;
       const connus = [...declares.keys()];
       diagnostics.push({
         gravite: 'erreur',
@@ -5133,9 +5172,26 @@ function enregistrerTypes(declarations: DeclarationType[], resultat: ResultatAna
       champs.push({ nom: champ.nom, type: typeDuChamp(champ.type, false), ...(champ.type.genre === 'date' ? { date: true as const } : {}) });
     }
     enCours.pop();
-    const type: TypeValeur = { genre: 'fiche', champs, modele: nom };
+    verifierSortesEmployees(declaration);
+    const type: TypeValeur = { genre: 'fiche', champs, modele: nom, ...sortesDe(declaration) };
     resultat.typesDeclares.set(nom, type);
     return type;
+  };
+  /** « type boite de quelque chose : » : ses sortes, et elles-mêmes comme ce qu'elles reçoivent tant qu'on ne les choisit pas. */
+  const sortesDe = (declaration: DeclarationType) =>
+    declaration.sortes?.length ? { sortes: [...declaration.sortes], arguments: declaration.sortes.map((nom): TypeValeur => ({ genre: 'sorte', nom })) } : {};
+  /** Un champ qui emploie « quelque chose » demande que le type le déclare (« type boite de quelque chose : »). */
+  const verifierSortesEmployees = (declaration: DeclarationType) => {
+    const employees = (annote: TypeAnnote): string[] =>
+      annote.genre === 'sorte' ? [annote.nom] : annote.genre === 'liste' || annote.genre === 'ensemble' ? employees(annote.de) : annote.genre === 'tuple' ? annote.elements.flatMap(employees) : annote.genre === 'nomme' ? (annote.arguments ?? []).flatMap(employees) : [];
+    const champs = [...declaration.champs, ...(declaration.formes ?? []).flatMap((f) => f.champs)];
+    for (const champ of champs) {
+      const absente = employees(champ.type).find((sorte) => !declaration.sortes?.includes(sorte as 'quelque chose'));
+      if (absente) {
+        const ecrites = [...new Set([...(declaration.sortes ?? []), absente])].sort((x, y) => (x === 'quelque chose' ? -1 : y === 'quelque chose' ? 1 : 0));
+        resultat.diagnostics.push({ gravite: 'erreur', ligne: champ.ligne, message: `le champ « ${champ.nom} » emploie « ${absente} » : écrivez « type ${declaration.nom} de ${ecrites.join(' et ')} : » pour que le type reçoive cette sorte à l'emploi.` });
+      }
+    }
   };
   // `dansListe` : un type peut se contenir par une liste (un arbre : « enfants : liste de noeuds »), qui peut être vide.
   const typeDuChamp = (annote: TypeAnnote, dansListe: boolean): TypeValeur => {
@@ -5144,7 +5200,7 @@ function enregistrerTypes(declarations: DeclarationType[], resultat: ResultatAna
     if (annote.genre === 'nomme') {
       const nom = [annote.nom, annote.nom.replace(/[sx]$/, '')].find((n) => parNom.has(n));
       if (nom && dansListe && enCours.includes(nom)) return { genre: 'fiche', champs: [], modele: nom, recursif: true };
-      if (nom) return resoudre(nom);
+      if (nom) return annote.arguments ? specialiser(resoudre(nom), annote, resultat.typesDeclares, resultat.diagnostics) : resoudre(nom);
     }
     return typeDeAnnote(annote, resultat.typesDeclares, resultat.diagnostics);
   };
@@ -5179,7 +5235,8 @@ function enregistrerTypes(declarations: DeclarationType[], resultat: ResultatAna
       }
       formes.push({ nom: forme.nom, champs });
     }
-    return { genre: 'fiche', champs: reunis, modele: declaration.nom, formes, ...(declaration.role ? { role: true as const } : {}) };
+    verifierSortesEmployees(declaration);
+    return { genre: 'fiche', champs: reunis, modele: declaration.nom, formes, ...(declaration.role ? { role: true as const } : {}), ...sortesDe(declaration) };
   };
   for (const nom of parNom.keys()) resoudre(nom);
 }

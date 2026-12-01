@@ -2392,6 +2392,34 @@ fonction dernier avec l (liste de quelque chose) rend la meme chose :
     rendre element (nombre de l) de l
 ```
 
+### Un type pour toutes les sortes : « type boite de quelque chose »
+
+Un type peut aussi laisser une sorte à choisir : `type boite de quelque chose :`, puis des champs de
+type `quelque chose`. À l'emploi, on choisit la sorte : `boite de nombres`, `liste de boites de textes`.
+Créée avec `boite avec contenu 3 et …`, la valeur est une boite de nombres, et le compilateur refuse de
+la donner là où l'on attend une boite de textes. `type paire de quelque chose et autre chose :` déclare
+deux sortes, choisies dans l'ordre : `paire de nombres et textes`. Un type générique peut avoir plusieurs
+formes et des méthodes : une méthode qui `rend quelque chose` rend la sorte choisie.
+
+```humalis
+type resultat de quelque chose :
+    reussi avec valeur : quelque chose
+    echoue avec raison : texte
+
+fonction moitie avec n (nombre) rend resultat de nombres :
+    si reste de n par 2 est egal a 0 :
+        rendre reussi avec valeur n / 2
+    rendre echoue avec raison "{n} est impair"
+
+programme :
+    variable r = moitie(8)
+    selon r :
+        cas reussi :
+            afficher r.valeur + 1
+        cas echoue :
+            afficher r.raison
+```
+
 ### Les ensembles
 
 Un ensemble garde chaque valeur une seule fois : `ensemble vide`, `ensemble de [1, 2, 2]`.

@@ -38,6 +38,7 @@ page "nouveautes" a l'adresse "/nouveautes" :
                             texte "`(client ou rien)` et `rend texte ou rien` : une valeur qui peut manquer se vérifie avant d’être lue." en anglais "`(client ou rien)` and `rend texte ou rien`: a value that may be missing is checked before it is read."
                             texte "`(nombre entier)`, `rend nombre entier` ; sur iPhone, iPad et Mac, un vrai entier, exact au-delà de 2⁵³." en anglais "`(nombre entier)`, `rend nombre entier`; on iPhone, iPad and Mac, a real integer, exact beyond 2⁵³."
                             texte "`(liste de quelque chose) rend la meme chose` : une fonction pour toutes les sortes." en anglais "`(liste de quelque chose) rend la meme chose`: one function for every kind."
+                            texte "Les types génériques : `type boite de quelque chose :`, choisi à l’emploi (`boite de nombres`, `resultat de textes`), avec ses formes et ses méthodes." en anglais "Generic types: `type boite de quelque chose :`, chosen where it is used (`boite de nombres`, `resultat de textes`), with its forms and methods."
                             texte "Les contrats : `(nombre entre -90 et 90)`, `rend nombre entre 0 et 100`, `exige que …`." en anglais "Contracts: `(nombre entre -90 et 90)`, `rend nombre entre 0 et 100`, `exige que …`."
                         soustitre "Les fonctions" en anglais "Functions"
                         liste :

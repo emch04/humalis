@@ -40,6 +40,10 @@ export type TypeValeur =
       forme?: string;
       /** Le type caché d'un rôle (« affichable ») : une forme par type qui le respecte (src/analyse/roles-langage.ts). */
       role?: true;
+      /** Un type générique (« type boite de quelque chose : ») : le nom de ses sortes, dans l'ordre. */
+      sortes?: string[];
+      /** Ce que reçoit chaque sorte (« boite de nombres » : [nombre]) ; pour le type générique lui-même, ses sortes. */
+      arguments?: TypeValeur[];
       /** Une fiche cachée dont les champs se lisent par position. */
       tuple?: true;
     }
@@ -104,7 +108,7 @@ export function decrireType(type: TypeValeur): string {
     case 'donnee':
       return `une donnée « ${type.nom} »`;
     case 'fiche':
-      return type.tuple ? `un tuple de ${type.champs.length} éléments` : type.modele ? `un « ${type.modele} »` : 'une fiche';
+      return type.tuple ? `un tuple de ${type.champs.length} éléments` : type.modele ? `un « ${nomDuModele(type)} »` : 'une fiche';
     case 'fonction':
       return 'une fonction';
     case 'inconnu':
@@ -143,7 +147,8 @@ export function compatibles(a: TypeValeur, b: TypeValeur): boolean {
   // déclaré vont ensemble (un renvoi à soi-même n'a pas ses champs).
   if (a.genre === 'fiche' && b.genre === 'fiche') {
     if (a.tuple !== b.tuple) return false;
-    if (a.modele !== undefined && a.modele === b.modele) return true;
+    // Deux valeurs d'un même type déclaré ; pour un type générique, chaque sorte reçue doit aller avec l'autre.
+    if (a.modele !== undefined && a.modele === b.modele) return !a.arguments || !b.arguments || a.arguments.every((x, i) => !b.arguments![i] || compatibles(x, b.arguments![i]!));
     if (a.recursif || b.recursif) return true;
     return (
       a.champs.length === b.champs.length &&
@@ -167,6 +172,10 @@ export function lierSortes(attendu: TypeValeur, recu: TypeValeur, liens: Map<str
     return;
   }
   if (attendu.genre === 'liste' && recu.genre === 'liste') lierSortes(attendu.de, recu.de, liens);
+  // « boite de quelque chose » et une boite de nombres.
+  if (attendu.genre === 'fiche' && recu.genre === 'fiche' && attendu.modele !== undefined && attendu.modele === recu.modele && attendu.arguments && recu.arguments) {
+    attendu.arguments.forEach((argument, i) => recu.arguments![i] && lierSortes(argument, recu.arguments![i]!, liens));
+  }
   if (estTuple(attendu) && estTuple(recu) && attendu.champs.length === recu.champs.length) {
     attendu.champs.forEach((champ, i) => lierSortes(champ.type, recu.champs[i].type, liens));
   }
@@ -177,5 +186,29 @@ export function avecSortes(type: TypeValeur, liens: Map<string, TypeValeur>): Ty
   if (type.genre === 'sorte') return liens.get(type.nom) ?? { genre: 'inconnu' };
   if (type.genre === 'liste') return { ...type, de: avecSortes(type.de, liens) };
   if (estTuple(type)) return typeTuple(type.champs.map((champ) => avecSortes(champ.type, liens)));
+  // Un type générique : ses champs, ses formes et ses sortes, avec ce qu'elles ont reçu.
+  if (type.genre === 'fiche' && type.arguments) {
+    return {
+      ...type,
+      champs: type.champs.map((champ) => ({ ...champ, type: avecSortes(champ.type, liens) })),
+      ...(type.formes ? { formes: type.formes.map((forme) => ({ ...forme, champs: forme.champs.map((champ) => ({ ...champ, type: avecSortes(champ.type, liens) })) })) } : {}),
+      arguments: type.arguments.map((argument) => avecSortes(argument, liens)),
+    };
+  }
   return type;
+}
+
+/** « boite de nombres » : le nom d'un type générique avec ce que ses sortes ont reçu, pour les messages. */
+export function nomDuModele(type: Extract<TypeValeur, { genre: 'fiche' }>): string {
+  if (!type.arguments?.length || type.arguments.every((x) => x.genre === 'sorte' || x.genre === 'inconnu')) return type.modele ?? 'fiche';
+  const nomDe = (t: TypeValeur): string => {
+    if (t.genre === 'nombre') return 'nombres';
+    if (t.genre === 'texte') return 'textes';
+    if (t.genre === 'booleen') return 'booleens';
+    if (t.genre === 'liste') return `listes de ${nomDe(t.de)}`;
+    if (t.genre === 'fiche' && t.modele) return `${nomDuModele(t)}s`;
+    if (t.genre === 'sorte') return t.nom;
+    return 'valeurs';
+  };
+  return `${type.modele} de ${type.arguments.map(nomDe).join(' et ')}`;
 }

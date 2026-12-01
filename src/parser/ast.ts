@@ -139,7 +139,8 @@ export type TypeAnnote = (
   | { genre: 'texte' | 'nombre' | 'booleen' | 'date' | 'dictionnaire' | 'fonction'; ligne: number; entier?: true; bornes?: { min: number; max: number } }
   | { genre: 'liste' | 'ensemble'; de: TypeAnnote; ligne: number }
   | { genre: 'tuple'; elements: TypeAnnote[]; ligne: number }
-  | { genre: 'nomme'; nom: string; ligne: number }
+  /** `arguments` : « boite de nombres », « paire de nombres et textes » : les sortes d'un type générique. */
+  | { genre: 'nomme'; nom: string; arguments?: TypeAnnote[]; ligne: number }
   /** Une sorte libre : « (liste de quelque chose) rend la meme chose », « autre chose » pour une deuxième. */
   | { genre: 'sorte'; nom: 'quelque chose' | 'autre chose'; ligne: number }
 ) & {
@@ -159,6 +160,8 @@ export interface DeclarationType {
    * valeur est d'une seule forme ; « selon f : cas cercle : … » la traite cas par cas.
    */
   formes?: { nom: string; champs: { nom: string; type: TypeAnnote; ligne: number }[]; ligne: number }[];
+  /** « type boite de quelque chose : », « type paire de quelque chose et autre chose : » : un type générique. */
+  sortes?: ('quelque chose' | 'autre chose')[];
   /** Les « fonction … » écrites dans le bloc, après les champs (ou les formes) : les méthodes du type. */
   methodes?: DefinitionFonction[];
   /** « type compte qui respecte affichable et comparable : » : les rôles que le type promet. */

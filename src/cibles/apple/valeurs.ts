@@ -99,7 +99,9 @@ export class Types {
    * (« enfants : liste de noeuds ») a pour clé son nom : le renvoi à lui-même et le type complet sont la même structure.
    */
   private cleFiche(type: Extract<TypeValeur, { genre: 'fiche' }>): string {
-    if (type.modele !== undefined && (type.recursif || type.formes !== undefined || this.seContient(type))) return `m:${type.modele}`;
+    // Un type générique à plusieurs formes : une structure par choix de ses sortes (« resultat de nombres », « resultat de textes »).
+    const sortes = type.arguments?.length ? `<${type.arguments.map((a) => this.signature(a)).join(',')}>` : '';
+    if (type.modele !== undefined && (type.recursif || type.formes !== undefined || this.seContient(type))) return `m:${type.modele}${sortes}`;
     return JSON.stringify(type.champs.map((c) => [c.nom, this.signature(c.type)]).sort());
   }
 

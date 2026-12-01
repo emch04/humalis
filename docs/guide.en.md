@@ -2420,6 +2420,34 @@ number checked to have no decimals, exact up to 2⁵³.
 function that works for a list of anything and returns the same kind: called with a list of texts, it
 returns a text. `autre chose` (something else) names a second kind.
 
+### A type for every kind: « type boite de quelque chose »
+
+A type can also leave a kind to choose: `type boite de quelque chose :`, then fields of type
+`quelque chose`. Where it is used, the kind is chosen: `boite de nombres` (a box of numbers),
+`liste de boites de textes`. Created with `boite avec contenu 3 et …`, the value is a box of numbers, and
+the compiler refuses to give it where a box of texts is expected. `type paire de quelque chose et autre
+chose :` declares two kinds, chosen in order: `paire de nombres et textes`. A generic type can have several
+forms and methods: a method that `rend quelque chose` returns the chosen kind.
+
+```humalis
+type resultat de quelque chose :
+    reussi avec valeur : quelque chose
+    echoue avec raison : texte
+
+fonction moitie avec n (nombre) rend resultat de nombres :
+    si reste de n par 2 est egal a 0 :
+        rendre reussi avec valeur n / 2
+    rendre echoue avec raison "{n} est impair"
+
+programme :
+    variable r = moitie(8)
+    selon r :
+        cas reussi :
+            afficher r.valeur + 1
+        cas echoue :
+            afficher r.raison
+```
+
 ### Sets
 
 A set keeps each value once: `ensemble vide`, `ensemble de [1, 2, 2]`. `ajouter x a e` does not add a

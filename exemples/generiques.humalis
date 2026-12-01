@@ -1,0 +1,38 @@
+# Les types génériques : un type dont une partie se choisit à l'emploi (« boite de nombres », « resultat de textes »).
+
+type boite de quelque chose :
+    contenu : quelque chose
+    etiquette : texte
+
+    fonction ouvrir rend quelque chose :
+        rendre contenu
+
+type paire de quelque chose et autre chose :
+    premier : quelque chose
+    second : autre chose
+
+type resultat de quelque chose :
+    reussi avec valeur : quelque chose
+    echoue avec raison : texte
+
+fonction moitie avec n (nombre) rend resultat de nombres :
+    si reste de n par 2 est egal a 0 :
+        rendre reussi avec valeur n / 2
+    rendre echoue avec raison "{n} est impair"
+
+fonction dire avec r (resultat de nombres) rend texte :
+    selon r :
+        cas reussi :
+            rendre "moitié : {r.valeur}"
+        cas echoue :
+            rendre r.raison
+
+programme :
+    variable b = boite avec contenu 3 et etiquette "trois"
+    afficher b.ouvrir() + 1
+    variable mots = boite avec contenu ["un", "deux"] et etiquette "mots"
+    afficher joindre mots.ouvrir() avec " et "
+    variable p = paire avec premier 2 et second "chats"
+    afficher "{p.premier} {p.second}"
+    afficher dire(moitie(8))
+    afficher dire(moitie(7))

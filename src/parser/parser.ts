@@ -328,7 +328,7 @@ function lireLesInstructions(tokens: Token[]): Programme {
     }
 
     // « type point : » puis ses champs : une forme de fiche, vérifiée par l'analyse. « type compte qui respecte affichable : ».
-    if (estLeMot(flux.actuel(), 'type') && estUnNom(flux.regarder(1)) && ((flux.regarder(2).type === 'PONCTUATION' && flux.regarder(2).valeur === ':') || (estLeMot(flux.regarder(2), 'qui') && estLeMot(flux.regarder(3), 'respecte')))) {
+    if (estLeMot(flux.actuel(), 'type') && estUnNom(flux.regarder(1)) && ((flux.regarder(2).type === 'PONCTUATION' && flux.regarder(2).valeur === ':') || (estLeMot(flux.regarder(2), 'qui') && estLeMot(flux.regarder(3), 'respecte')) || (estLeMot(flux.regarder(2), 'quelque') && estLeMot(flux.regarder(3), 'chose')))) {
       typesDeclares.push(analyserDeclarationType(flux));
       flux.sauterFinsDeLigne();
       continue;
@@ -881,6 +881,16 @@ function analyserTypeAnnoteSeul(flux: FluxTokens, description: string): TypeAnno
     return { genre: 'nombre', ...(entier ? { entier: true as const } : {}), ...(bornes ? { bornes } : {}), ligne: token.ligne };
   }
   if (simple) return { genre: simple, ligne: token.ligne };
+  // « boite de nombres », « paire de nombres et textes » : les sortes d'un type générique.
+  const debutType = (t: Token) => estUnNom(t) || t.type === 'MOT_CLE' || (t.type === 'PONCTUATION' && t.valeur === '(');
+  if (flux.liaisonAvant()?.valeur === 'de' && debutType(flux.actuel()) && !flux.verifier('MOT_CLE', 'rien')) {
+    const arguments_: TypeAnnote[] = [analyserTypeAnnoteSeul(flux, description)];
+    while (flux.verifier('MOT_CLE', 'et') && debutType(flux.regarder(1)) && !(flux.regarder(1).type === 'IDENTIFIANT' && flux.regarder(2).type === 'PONCTUATION' && flux.regarder(2).valeur === '(')) {
+      flux.avancer();
+      arguments_.push(analyserTypeAnnoteSeul(flux, description));
+    }
+    return { genre: 'nomme', nom: token.original ?? token.valeur, arguments: arguments_, ligne: token.ligne };
+  }
   return { genre: 'nomme', nom: token.original ?? token.valeur, ligne: token.ligne };
 }
 
@@ -912,6 +922,19 @@ function suiteDePoints(flux: FluxTokens, depart: Expression, ligne: number): Exp
 function analyserDeclarationType(flux: FluxTokens): DeclarationType {
   const debut = flux.avancer();
   const { nom } = flux.attendreNom('le nom du type (type point :)');
+  // « de quelque chose et autre chose » : un type générique, dont les sortes se choisissent à l'emploi.
+  const sortes: NonNullable<DeclarationType['sortes']> = [];
+  if (flux.liaisonAvant()?.valeur === 'de' && estLeMot(flux.actuel(), 'quelque') && estLeMot(flux.regarder(1), 'chose')) {
+    flux.avancer();
+    flux.avancer();
+    sortes.push('quelque chose');
+    if (flux.verifier('MOT_CLE', 'et') && estLeMot(flux.regarder(1), 'autre') && estLeMot(flux.regarder(2), 'chose')) {
+      flux.avancer();
+      flux.avancer();
+      flux.avancer();
+      sortes.push('autre chose');
+    }
+  }
   // « qui respecte affichable et comparable » : les rôles que le type promet.
   const respecte: NonNullable<DeclarationType['respecte']> = [];
   if (estLeMot(flux.actuel(), 'qui') && estLeMot(flux.regarder(1), 'respecte')) {
@@ -960,7 +983,7 @@ function analyserDeclarationType(flux: FluxTokens): DeclarationType {
   });
   if (formes.length > 0 && champs.length > 0) throw new ErreurSyntaxique(`le type « ${nom} » mêle des champs et des formes : écrivez une forme par ligne (cercle avec rayon : nombre), ou seulement des champs.`, debut.ligne);
   if (champs.length === 0 && formes.length === 0) throw new ErreurSyntaxique(`le type « ${nom} » n'a aucun champ : écrivez-les en dessous, décalés (x : nombre).`, debut.ligne);
-  return { type: 'DeclarationType', nom, champs, ...(formes.length ? { formes } : {}), ...(methodes.length ? { methodes } : {}), ...(respecte.length ? { respecte } : {}), ligne: debut.ligne };
+  return { type: 'DeclarationType', nom, ...(sortes.length ? { sortes } : {}), champs, ...(formes.length ? { formes } : {}), ...(methodes.length ? { methodes } : {}), ...(respecte.length ? { respecte } : {}), ligne: debut.ligne };
 }
 
 /** Le type dont on lit une méthode : « ce compte » y désigne la fiche entière. */
@@ -998,13 +1021,19 @@ function typesDeclaresDans(tokens: Token[]): string[] {
     const avant = tokens[i - 1];
     const enDebut = i === 0 || avant?.type === 'FIN_LIGNE' || avant?.type === 'DEDENT';
     const deuxPoints = (k: number) => tokens[k]?.type === 'PONCTUATION' && tokens[k]!.valeur === ':';
-    const respecte = estLeMot(tokens[i + 2]!, 'qui') && tokens[i + 3] !== undefined && estLeMot(tokens[i + 3]!, 'respecte');
-    if (enDebut && estLeMot(tokens[i]!, 'type') && estUnNom(tokens[i + 1]!) && (deuxPoints(i + 2) || respecte)) {
+    // « type boite de quelque chose et autre chose : » : les sortes sont sautées.
+    let apres = i + 2;
+    if (tokens[apres] && estLeMot(tokens[apres]!, 'quelque') && tokens[apres + 1] && estLeMot(tokens[apres + 1]!, 'chose')) {
+      apres += 2;
+      if (tokens[apres] && estLeMot(tokens[apres]!, 'et') && tokens[apres + 1] && estLeMot(tokens[apres + 1]!, 'autre')) apres += 3;
+    }
+    const respecte = tokens[apres] !== undefined && estLeMot(tokens[apres]!, 'qui') && tokens[apres + 1] !== undefined && estLeMot(tokens[apres + 1]!, 'respecte');
+    if (enDebut && estLeMot(tokens[i]!, 'type') && estUnNom(tokens[i + 1]!) && (deuxPoints(apres) || respecte)) {
       noms.push(normaliser(tokens[i + 1]!.original ?? tokens[i + 1]!.valeur));
       // Les formes du type (« cercle avec rayon : nombre ») : « cercle avec rayon 3 » en crée une valeur.
-      let j = i + 3;
-      while (respecte && j < tokens.length && !deuxPoints(j) && tokens[j]!.type !== 'FIN_LIGNE') j++;
-      if (respecte) j++;
+      let j = apres;
+      while (j < tokens.length && !deuxPoints(j) && tokens[j]!.type !== 'FIN_LIGNE') j++;
+      j++;
       while (tokens[j]?.type === 'FIN_LIGNE') j++;
       if (tokens[j]?.type !== 'INDENT') continue;
       let profondeur = 0;
@@ -4289,7 +4318,8 @@ function analyserFacteurSeul(flux: FluxTokens): Expression {
 
   // « moyenne de notes », « somme de panier.prix » : « de » est déjà écarté.
   for (const operation of ['moyenne', 'somme', 'minimum', 'maximum'] as const) {
-    if (estLeMot(token, operation) && commenceUneValeur(flux.regarder(1))) {
+    // « somme de (transformer l avec f) » : une valeur entre parenthèses aussi.
+    if (estLeMot(token, operation) && commenceUneValeurOuParenthese(flux.regarder(1))) {
       flux.avancer();
       return { type: 'Agregat', operation, liste: analyserFacteur(flux), ligne: token.ligne };
     }
