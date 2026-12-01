@@ -5,6 +5,8 @@
  * Swift lisible, que l'on peut lire et changer.
  */
 
+import { DECIMAUX_OCTETS_SWIFT } from './decimaux-octets.js';
+
 const VALEURS_SWIFT_BASE = String.raw`// Produit par Humalis : les valeurs dont le type n'est connu qu'à l'exécution.
 import Foundation
 import CryptoKit
@@ -52,6 +54,8 @@ enum ValeurHumalis: Codable, Hashable, Sendable, AffichableHumalis {
     case booleen(Bool)
     case nombre(Double)
     case texte(String)
+    case decimal(DecimalHumalis)
+    case octets(OctetsHumalis)
     case liste([ValeurHumalis])
     case fiche([String: ValeurHumalis])
 
@@ -73,6 +77,8 @@ enum ValeurHumalis: Codable, Hashable, Sendable, AffichableHumalis {
         case .booleen(let v): try boite.encode(v)
         case .nombre(let v): try boite.encode(v)
         case .texte(let v): try boite.encode(v)
+        case .decimal(let v): try boite.encode(v)
+        case .octets(let v): try boite.encode(v)
         case .liste(let v): try boite.encode(v)
         case .fiche(let v): try boite.encode(v)
         }
@@ -81,6 +87,8 @@ enum ValeurHumalis: Codable, Hashable, Sendable, AffichableHumalis {
     /** Toute valeur du programme, passée par sa forme JSON. */
     init<T: Encodable>(_ valeur: T) {
         if let deja = valeur as? ValeurHumalis { self = deja; return }
+        if let decimal = valeur as? DecimalHumalis { self = .decimal(decimal); return }
+        if let octets = valeur as? OctetsHumalis { self = .octets(octets); return }
         guard let donnees = try? JSONEncoder().encode(valeur), let lue = try? JSONDecoder().decode(ValeurHumalis.self, from: donnees) else {
             self = .rien
             return
@@ -105,6 +113,8 @@ enum ValeurHumalis: Codable, Hashable, Sendable, AffichableHumalis {
         switch self {
         case .texte(let v): return v
         case .nombre(let v): return formaterNombre(v)
+        case .decimal(let v): return v.enTexteHumalis
+        case .octets(let v): return v.enTexteHumalis
         case .booleen(let v): return v ? "vrai" : "faux"
         case .liste(let v): return v.map(\.enTexte).joined(separator: ", ")
         default: return ""
@@ -115,6 +125,7 @@ enum ValeurHumalis: Codable, Hashable, Sendable, AffichableHumalis {
     var enNombre: Double {
         switch self {
         case .nombre(let v): return v
+        case .decimal(let v): return v.enNombre
         case .texte(let v): return nombreDe(v)
         case .booleen(let v): return v ? 1 : 0
         default: return 0
@@ -214,6 +225,8 @@ extension ValeurHumalis {
         case .booleen(let v): return v ? "true" : "false"
         case .nombre(let v): return v.rounded() == v && abs(v) < 1e15 ? String(Int64(v)) : String(v)
         case .texte(let v): return v
+        case .decimal(let v): return v.enTexteHumalis
+        case .octets(let v): return v.enTexteHumalis
         case .liste, .fiche: return enJsonHumalis(self)
         }
     }
@@ -267,6 +280,14 @@ func enNombreHumalis(_ texte: String) -> Double {
     if let virgule = ecrit.range(of: ",") { ecrit.replaceSubrange(virgule, with: ".") }
     guard let nombre = Double(ecrit), nombre.isFinite else { fatalError("« en nombre de » : « \(extraitHumalis(texte)) » n'est pas un nombre.") }
     return nombre
+}
+
+func enNombreHumalis(_ valeur: ValeurHumalis) -> Double {
+    switch valeur {
+    case .decimal(let nombre): return nombre.enNombre
+    case .nombre(let nombre): return nombre
+    default: return enNombreHumalis(valeur.enTexte)
+    }
 }
 
 /** « lire json t » : la valeur écrite en JSON. */
@@ -632,7 +653,16 @@ func trancheHumalis<T>(_ liste: [T], _ debut: Double, _ fin: Double) -> [T] {
 
 /** « empreinte de t » : SHA-256 du texte (UTF-8), en hexadécimal. */
 func empreinteHumalis(_ texte: String) -> String {
-    SHA256.hash(data: Data(texte.utf8)).map { String(format: "%02x", $0) }.joined()
+    empreinteHumalis(OctetsHumalis(Data(texte.utf8)))
+}
+
+func empreinteHumalis(_ octets: OctetsHumalis) -> String {
+    SHA256.hash(data: octets.donnees).map { String(format: "%02x", $0) }.joined()
+}
+
+func empreinteHumalis(_ valeur: ValeurHumalis) -> String {
+    if case .octets(let octets) = valeur { return empreinteHumalis(octets) }
+    return empreinteHumalis(valeur.enTexte)
 }
 
 /** « identifiant unique » : un UUID v4. */
@@ -640,6 +670,11 @@ func identifiantUniqueHumalis() -> String { UUID().uuidString.lowercased() }
 
 /** « en base64 de t », « depuis base64 de t » : le texte en UTF-8. */
 func enBase64Humalis(_ texte: String) -> String { Data(texte.utf8).base64EncodedString() }
+func enBase64Humalis(_ octets: OctetsHumalis) -> String { octets.donnees.base64EncodedString() }
+func enBase64Humalis(_ valeur: ValeurHumalis) -> String {
+    if case .octets(let octets) = valeur { return enBase64Humalis(octets) }
+    return enBase64Humalis(valeur.enTexte)
+}
 func depuisBase64Humalis(_ texte: String) -> String {
     guard let octets = Data(base64Encoded: texte.trimmingCharacters(in: .whitespacesAndNewlines)), let lu = String(data: octets, encoding: .utf8) else {
         fatalError("« depuis base64 de » lit un texte en base64 ; « \(extraitHumalis(texte)) » n'en est pas un.")
@@ -1090,7 +1125,7 @@ func retirerPremier<T: Equatable>(_ liste: inout [T], _ valeur: T) {
  * nombre…). Chacun arrête l'application en disant pourquoi ; sa variante « …Essai », produite ici depuis le même
  * texte, lève l'erreur à la place : là où « essayer » la rattrape, ou dans une fonction qui la transmet (« throws »).
  */
-export const OUTILS_QUI_ECHOUENT = ['dateLueHumalis', 'anneeHumalis', 'moisHumalis', 'jourDuMoisHumalis', 'jourDeLaSemaineHumalis', 'motifLuHumalis', 'correspondAuMotifHumalis', 'trouverMotifHumalis', 'remplacerMotifHumalis', 'caracteresHumalis', 'enNombreHumalis', 'lireJsonHumalis', 'dictionnaireLuHumalis', 'valeurDansHumalis', 'clesHumalis', 'aLaCleHumalis', 'changerValeurHumalis', 'elementHumalis', 'changerElementHumalis', 'listeHumalis', 'racineHumalis', 'resteHumalis', 'quotientHumalis', 'logarithmeHumalis', 'medianeHumalis', 'ecartTypeHumalis', 'trancheHumalis', 'depuisBase64Humalis', 'retirerCleHumalis', 'entierHumalis', 'entierDeHumalis', 'plusEntierHumalis', 'moinsEntierHumalis', 'foisEntierHumalis', 'bornesHumalis', 'matriceLueHumalis', 'matriceHumalis', 'produitMatricesHumalis', 'ajoutMatricesHumalis', 'additionMatricesHumalis', 'soustractionMatricesHumalis', 'echelleMatriceHumalis', 'transposeeHumalis', 'matriceCarreeHumalis', 'determinantHumalis', 'inverseMatriceHumalis', 'identiteHumalis', 'produitScalaireHumalis', 'elementMatriceHumalis'];
+export const OUTILS_QUI_ECHOUENT = ['dateLueHumalis', 'anneeHumalis', 'moisHumalis', 'jourDuMoisHumalis', 'jourDeLaSemaineHumalis', 'motifLuHumalis', 'correspondAuMotifHumalis', 'trouverMotifHumalis', 'remplacerMotifHumalis', 'caracteresHumalis', 'enNombreHumalis', 'lireJsonHumalis', 'dictionnaireLuHumalis', 'valeurDansHumalis', 'clesHumalis', 'aLaCleHumalis', 'changerValeurHumalis', 'elementHumalis', 'changerElementHumalis', 'listeHumalis', 'racineHumalis', 'resteHumalis', 'quotientHumalis', 'logarithmeHumalis', 'medianeHumalis', 'ecartTypeHumalis', 'trancheHumalis', 'depuisBase64Humalis', 'retirerCleHumalis', 'entierHumalis', 'entierDeHumalis', 'plusEntierHumalis', 'moinsEntierHumalis', 'foisEntierHumalis', 'bornesHumalis', 'matriceLueHumalis', 'matriceHumalis', 'produitMatricesHumalis', 'ajoutMatricesHumalis', 'additionMatricesHumalis', 'soustractionMatricesHumalis', 'echelleMatriceHumalis', 'transposeeHumalis', 'matriceCarreeHumalis', 'determinantHumalis', 'inverseMatriceHumalis', 'identiteHumalis', 'produitScalaireHumalis', 'elementMatriceHumalis', 'texteDesOctetsHumalis', 'elementOctetsHumalis'];
 
 function variantesQuiLevent(source: string): string {
   const noms = OUTILS_QUI_ECHOUENT.join('|');
@@ -1105,7 +1140,7 @@ function variantesQuiLevent(source: string): string {
   return `\n// ─── Les mêmes outils, qui lèvent l'erreur au lieu d'arrêter l'application (« essayer », « throws ») ───\n\n${variantes.join('\n\n')}\n`;
 }
 
-export const VALEURS_SWIFT = VALEURS_SWIFT_BASE + variantesQuiLevent(VALEURS_SWIFT_BASE);
+export const VALEURS_SWIFT = VALEURS_SWIFT_BASE + DECIMAUX_OCTETS_SWIFT + variantesQuiLevent(VALEURS_SWIFT_BASE + DECIMAUX_OCTETS_SWIFT);
 
 export const FORMATS_SWIFT = String.raw`// Produit par Humalis : les nombres, les dates et les montants, comme sur les autres cibles.
 import Foundation

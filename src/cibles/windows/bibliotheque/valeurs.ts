@@ -1,8 +1,11 @@
 /**
- * Les valeurs Humalis en C# : rien (null), un nombre (double), un texte, vrai ou faux,
+ * Les valeurs Humalis en C# : rien (null), un nombre (double), un décimal exact (decimal),
+ * des octets (byte[]), un texte, vrai ou faux,
  * une liste et une fiche. Les opérations du langage (additionner, comparer, filtrer,
  * écrire un nombre ou une date à la française) sont des fonctions de la classe V.
  */
+import { DECIMAUX_OCTETS_CS } from './decimaux-octets.js';
+
 export const VALEURS_CS = String.raw`// Produit par Humalis : les valeurs du langage et leurs opérations.
 using System;
 using System.Collections;
@@ -10,6 +13,7 @@ using System.Collections.Generic;
 using System.Globalization;
 using System.IO;
 using System.Linq;
+using System.Numerics;
 using System.Text;
 using System.Text.Json;
 using System.Text.RegularExpressions;
@@ -50,6 +54,7 @@ public static class V
 {
     public static readonly CultureInfo Fr = CultureInfo.GetCultureInfo("fr-FR");
     private static readonly Random hasard = new();
+${DECIMAUX_OCTETS_CS}
 
     // ─── Lire une valeur ─────────────────────────────────────────────────
 
@@ -86,6 +91,8 @@ public static class V
         null => "",
         string s => s,
         bool b => b ? "vrai" : "faux",
+        decimal d => FormaterDecimal(d),
+        byte[] o => string.Join(", ", o),
         double d => Nombre(d),
         int i => Nombre(i),
         long l => Nombre(l),
@@ -273,13 +280,14 @@ public static class V
     public static string Brut(object? v) => v switch
     {
         null => "",
+        decimal d => FormaterDecimal(d),
         double d when !double.IsNaN(d) && !double.IsInfinity(d) && d == Math.Floor(d) && Math.Abs(d) < 1e15 => ((long)d).ToString(CultureInfo.InvariantCulture),
         double d => d.ToString("R", CultureInfo.InvariantCulture),
         int i => i.ToString(CultureInfo.InvariantCulture),
         long l => l.ToString(CultureInfo.InvariantCulture),
         bool b => b ? "true" : "false",
         string s => s,
-        Liste or Fiche => EcrireJson(v),
+        Liste or Fiche or byte[] => EcrireJson(v),
         _ => v.ToString() ?? "",
     };
 
@@ -341,6 +349,7 @@ public static class V
     public static double EnNombre(object? texte)
     {
         if (texte is double d) return d;
+        if (texte is decimal exact) return double.Parse(EcritDecimal(exact), CultureInfo.InvariantCulture);
         var ecrit = string.Concat(Brut(texte).Trim().Where(c => !char.IsWhiteSpace(c)));
         var virgule = ecrit.IndexOf(',');
         if (virgule >= 0) ecrit = ecrit[..virgule] + "." + ecrit[(virgule + 1)..];
@@ -402,6 +411,8 @@ public static class V
     {
         null => "null",
         bool b => b ? "true" : "false",
+        decimal d => TexteJson(EcritDecimal(d)),
+        byte[] o => JsonOctets(o),
         double d => double.IsNaN(d) || double.IsInfinity(d) ? "null" : Brut(d),
         int or long => Brut(v),
         string s => TexteJson(s),
@@ -755,13 +766,13 @@ public static class V
     }
 
     /// <summary>« empreinte de t » : SHA-256 du texte (UTF-8), en hexadécimal.</summary>
-    public static string Empreinte(object? t) => Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(Encoding.UTF8.GetBytes(T(t)))).ToLowerInvariant();
+    public static string Empreinte(object? t) => Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(DonneesOctets(t))).ToLowerInvariant();
 
     /// <summary>« identifiant unique » : un UUID v4.</summary>
     public static string IdentifiantUnique() => Guid.NewGuid().ToString();
 
     /// <summary>« en base64 de t », « depuis base64 de t » : le texte en UTF-8.</summary>
-    public static string EnBase64(object? t) => Convert.ToBase64String(Encoding.UTF8.GetBytes(T(t)));
+    public static string EnBase64(object? t) => Convert.ToBase64String(DonneesOctets(t));
     public static string DepuisBase64(object? t)
     {
         try { return Encoding.UTF8.GetString(Convert.FromBase64String(T(t).Trim())); }
@@ -1221,6 +1232,12 @@ public static class V
             case null: w.WriteNullValue(); break;
             case string s: w.WriteStringValue(s); break;
             case bool b: w.WriteBooleanValue(b); break;
+            case decimal d: w.WriteStringValue(EcritDecimal(d)); break;
+            case byte[] octets:
+                w.WriteStartArray();
+                foreach (var octet in octets) w.WriteNumberValue(octet);
+                w.WriteEndArray();
+                break;
             case double d: if (double.IsFinite(d)) w.WriteNumberValue(d); else w.WriteNullValue(); break;
             case int i: w.WriteNumberValue(i); break;
             case long l: w.WriteNumberValue(l); break;

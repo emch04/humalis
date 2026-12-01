@@ -494,6 +494,12 @@ export class ServeurMemoire {
     return lignes.filter((ligne) => apres.every((f) => {
       const a = ligne[f.champ === 'id' ? 'id' : camel(f.champ)];
       const b = this.valeur(f.valeur, e);
+      if (f.decimal) {
+        const signe = appliquerGeneraliste('comparerDecimaux', [appliquerGeneraliste('decimalDuServeur', [a]), b]) as number;
+        if (f.operateur === 'different') return signe !== 0;
+        if (f.operateur === 'superieur') return signe > 0;
+        if (f.operateur === 'inferieur') return signe < 0;
+      }
       switch (f.operateur) {
         case 'egal': return egalHumalis(a, b);
         case 'different': return !egalHumalis(a, b);

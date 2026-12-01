@@ -823,6 +823,7 @@ function analyserSignature(flux: FluxTokens): { nom: string; parametres: Definit
 /** Les mots d'un type simple, au singulier et au pluriel (« liste de nombres »). */
 const TYPES_SIMPLES: Record<string, Exclude<TypeAnnote['genre'], 'liste' | 'nomme' | 'ensemble' | 'sorte' | 'tuple' | 'suite'>> = {
   texte: 'texte', textes: 'texte', nombre: 'nombre', nombres: 'nombre', booleen: 'booleen', booleens: 'booleen',
+  decimal: 'decimal', decimaux: 'decimal', octets: 'octets',
   date: 'date', dates: 'date', dictionnaire: 'dictionnaire', dictionnaires: 'dictionnaire', fonction: 'fonction', fonctions: 'fonction',
 };
 
@@ -1600,7 +1601,8 @@ export function analyserTypeChamp(flux: FluxTokens, ouverte = false): TypeChamp 
   }
   const token = flux.avancer();
   const mot = motDe(token);
-  if (mot === 'texte' || mot === 'nombre' || mot === 'booleen' || mot === 'date') return { genre: mot };
+  if (mot === 'texte' || mot === 'nombre' || mot === 'booleen' || mot === 'date' || mot === 'decimal' || mot === 'octets') return { genre: mot };
+  if (mot === 'decimaux') return { genre: 'decimal' };
   if (mot === 'liste') return { genre: 'liste', de: analyserTypeChamp(flux, ouverte) };
   // « photo : image » : une image envoyée depuis la page (un fichier choisi), gardée par le serveur.
   if (mot === 'image' && !ouverte) return { genre: 'texte', image: true };
@@ -2717,13 +2719,16 @@ export function analyserInstruction(flux: FluxTokens): Instruction {
 
   // Dans un programme : « lire le fichier chemin dans contenu », « ecrire texte dans le fichier chemin »,
   // « quitter avec le code 1 » (« le » est un petit mot, sauté).
-  if (estLeMot(flux.actuel(), 'lire') && estLeMot(flux.regarder(1), 'fichier') && commenceUneValeurOuParenthese(flux.regarder(2))) {
+  const lectureOctets = estLeMot(flux.regarder(1), 'octets') && estLeMot(flux.regarder(2), 'fichier') && flux.liaisonA(2)?.valeur === 'du';
+  const positionChemin = lectureOctets ? 3 : 2;
+  if (estLeMot(flux.actuel(), 'lire') && estLeMot(flux.regarder(positionChemin - 1), 'fichier') && commenceUneValeurOuParenthese(flux.regarder(positionChemin))) {
     const debut = flux.avancer();
+    if (lectureOctets) flux.avancer();
     flux.avancer();
     const chemin = analyserExpression(flux);
     flux.attendre('MOT_CLE', 'dans', '« dans » suivi de la variable qui reçoit le contenu (lire le fichier "notes.txt" dans contenu)');
     const { nom } = flux.attendreNom('la variable qui reçoit le contenu du fichier');
-    return { type: 'OperationFichier', operation: 'lire', chemin, variable: nom, ligne: debut.ligne };
+    return { type: 'OperationFichier', operation: lectureOctets ? 'lireOctets' : 'lire', chemin, variable: nom, ligne: debut.ligne };
   }
   if (estLeMot(flux.actuel(), 'ecrire') && commenceUneValeurOuParenthese(flux.regarder(1))) {
     const debut = flux.avancer();
@@ -4275,10 +4280,11 @@ function analyserFacteur(flux: FluxTokens): Expression {
 }
 
 /** « 100 metres », « 30 degres » : un nombre suivi d'une unité de mesure (niveau 5) ; sinon le nombre seul. */
-function mesureOuNombre(flux: FluxTokens, valeur: number, ligne: number): Expression {
+function mesureOuNombre(flux: FluxTokens, ecriture: string, ligne: number): Expression {
+  const valeur = Number(ecriture);
   const suivant = flux.actuel();
   const unite = (suivant.type === 'IDENTIFIANT' || suivant.type === 'MOT_CLE') && suivant.ligne === ligne ? uniteDeMesure(suivant.original ?? suivant.valeur) : undefined;
-  if (!unite) return { type: 'Nombre', valeur, ligne };
+  if (!unite) return { type: 'Nombre', valeur, ecriture, ligne };
   flux.avancer();
   return { type: 'Mesure', valeur, unite: unite.mot, ligne };
 }
@@ -4347,7 +4353,7 @@ function analyserFacteurSeul(flux: FluxTokens): Expression {
     const suite = flux.actuel();
     if (suite.type === 'NOMBRE') {
       flux.avancer();
-      return mesureOuNombre(flux, -Number(suite.valeur), suite.ligne);
+      return mesureOuNombre(flux, '-' + suite.valeur, suite.ligne);
     }
     return {
       type: 'Calcul',
@@ -4369,7 +4375,8 @@ function analyserFacteurSeul(flux: FluxTokens): Expression {
     // l'appel d'une fonction écrite par l'auteur.
     const suivant = flux.regarder(1);
     const colle = suivant.type === 'PONCTUATION' && suivant.valeur === '(' && suivant.colonne === token.colonne + (token.original ?? token.valeur).length;
-    if (estLeMot(token, operation) && commenceUneValeurOuParenthese(suivant) && !colle) {
+    // « somme - 2 », sans « de », lit une variable nommée « somme ».
+    if (estLeMot(token, operation) && flux.liaisonA(1)?.valeur === 'de' && commenceUneValeurOuParenthese(suivant) && !colle) {
       flux.avancer();
       return { type: 'Agregat', operation, liste: analyserFacteur(flux), ligne: token.ligne };
     }
@@ -4643,6 +4650,12 @@ function analyserOperationGeneraliste(flux: FluxTokens): Expression | undefined 
   if ((estLeMot(token, 'ecart') && estLeMot(flux.regarder(1), 'type')) || (estLeMot(token, 'sans') && estLeMot(flux.regarder(1), 'doublons'))) {
     if (flux.liaisonA(2)?.valeur === 'de') return essayer(2, () => { const v = valeur(); return v && [v]; }, estLeMot(token, 'ecart') ? 'ecartType' : 'sansDoublons');
   }
+  if (estLeMot(token, 'en') && estLeMot(flux.regarder(1), 'decimal') && flux.liaisonA(2)?.valeur === 'de') {
+    return essayer(2, () => { const v = valeur(); return v && [v]; }, 'enDecimal');
+  }
+  if (flux.liaisonA(1)?.valeur === 'de' && (estLeMot(token, 'octets') || estLeMot(token, 'texte'))) {
+    return essayer(1, () => { const v = valeur(); return v && [v]; }, estLeMot(token, 'octets') ? 'octetsDe' : 'texteDesOctets');
+  }
   // « en json de v », « en nombre de t ».
   if (estLeMot(token, 'en') && (estLeMot(flux.regarder(1), 'json') || estLeMot(flux.regarder(1), 'nombre')) && flux.liaisonA(2)?.valeur === 'de') {
     return essayer(2, () => { const v = valeur(); return v && [v]; }, estLeMot(flux.regarder(1), 'json') ? 'enJson' : 'enNombre');
@@ -4871,7 +4884,7 @@ function analyserValeur(flux: FluxTokens): Expression {
 
   if (token.type === 'NOMBRE') {
     flux.avancer();
-    return mesureOuNombre(flux, Number(token.valeur), token.ligne);
+    return mesureOuNombre(flux, token.valeur, token.ligne);
   }
   // « variable m = canal » : un canal vide (niveau 5), seul en fin de ligne.
   if (estLeMot(token, 'canal') && ['FIN_LIGNE', 'FIN_FICHIER', 'DEDENT'].includes(flux.regarder(1).type)) {

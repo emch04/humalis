@@ -9,6 +9,10 @@ import { simplifier } from '../../analyse/elements.js';
 /** Les mots que Kotlin réserve, et les noms que la bibliothèque d'aide emploie déjà. */
 const RESERVES = new Set([
   'heureLocaleHumalis', 'heureDansFuseauHumalis', 'dateEtHeureHumalis', 'fuseauHoraireHumalis',
+  'enDecimalHumalis', 'additionDecimaleHumalis', 'soustractionDecimaleHumalis', 'produitDecimalHumalis', 'divisionDecimaleHumalis',
+  'comparerDecimauxHumalis', 'formaterDecimalHumalis', 'octetsDeHumalis', 'texteDesOctetsHumalis', 'compterOctetsHumalis', 'elementOctetsHumalis',
+  'decimalDuServeurHumalis', 'octetsDuServeurHumalis',
+  'agregatDecimalHumalis', 'trierDecimauxHumalis', 'comparerOctetsHumalis',
   'as', 'break', 'class', 'continue', 'do', 'else', 'false', 'for', 'fun', 'if', 'in', 'interface', 'is', 'null', 'object',
   'package', 'return', 'super', 'this', 'throw', 'true', 'try', 'typealias', 'typeof', 'val', 'var', 'when', 'while',
   'by', 'catch', 'constructor', 'delegate', 'dynamic', 'field', 'file', 'finally', 'get', 'import', 'init', 'param',

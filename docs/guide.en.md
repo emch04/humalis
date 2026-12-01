@@ -2414,6 +2414,39 @@ integer (`Int`): `+`, `-` and `*` between whole numbers stay exact well beyond 2
 largest integer is an error that says so. The C target stores it as an integer too; elsewhere it is a
 number checked to have no decimals, exact up to 2⁵³.
 
+### Exact decimals
+
+Use `decimal` for amounts whose digits must be preserved exactly. This type can be used for a
+variable, a parameter, a return value, or a field. In a list, write `liste de decimaux`. A number
+literal placed directly in a decimal slot keeps its original digits.
+
+```humalis
+programme :
+    variable prix (decimal) = 0,10
+    variable total (decimal) = prix + 0,20
+    afficher "{total en euros}"
+    variable approche = en nombre de total
+    variable exact = en decimal de 2,5
+    variable copie = en decimal de (lire json (en json de exact))
+```
+
+`+`, `-`, and `*` first compute the exact result. If it exceeds **28 coefficient digits** or
+**28 decimal places**, Humalis rounds to the greatest number of decimal places that fits both
+limits. `/` follows the same rule with a cap of 20 decimal places. Humalis rounds the exact result
+once, to the nearest value, with ties rounded away from zero. An integer part longer than 28 digits
+is an error. Conversion requires a value that fits the limits after removing leading zeros and
+trailing fractional zeros.
+
+`trier` sorts decimals numerically. `somme de`, `moyenne de`, `minimum de`, and `maximum de`
+return decimals, including zero for an empty list. The mean follows the division rule.
+
+Comparisons use the exact values. To use a `nombre` and a `decimal` in the same calculation,
+convert one of them with `en decimal de` or `en nombre de`. `en decimal de` also accepts text
+such as `"12,50"`. Display formatting groups thousands and uses a comma as the decimal separator.
+`en euros` displays two decimal places. In JSON, a decimal is a canonical string with a decimal
+point, such as `"0.3"`. A slot declared as `decimal` checks and converts the result of `lire json`.
+You can also use `en decimal de` to recover the exact value.
+
 ### A function for every kind: « quelque chose »
 
 `(liste de quelque chose) rend la meme chose` (a list of something, returns the same thing) writes a
@@ -5914,6 +5947,27 @@ programme :
     lancer la commande "git" avec ["status", "--short"] dans resultat
     afficher resultat.sortie
 ```
+
+### File bytes
+
+```humalis
+programme :
+    lire les octets du fichier "photo.png" dans image
+    afficher nombre de image
+    afficher element 1 de image
+    variable o = octets de "été"
+    afficher texte de o
+    ecrire image dans le fichier "copie.png"
+```
+
+Read and write binary files in a `programme :` block on the programme and C targets. `octets`
+is a type for variables, parameters, return values, and fields. On all targets, `octets de` encodes
+text as UTF-8 and `texte de` requires valid UTF-8 bytes. `nombre de` counts the bytes.
+`element … de` reads an integer from 0 to 255 at a position from 1 to the length.
+`empreinte de` and `en base64 de` work directly on bytes. `est egal a` and `est different de`
+compare their contents. Bytes display like a list of numbers. JSON stores bytes as a list of
+integers from 0 to 255. A slot declared as `octets` checks and converts that list when it
+receives the result of `lire json`.
 
 ### Networking in a program: TCP, UDP and WebSocket
 

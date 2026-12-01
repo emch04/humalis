@@ -2381,6 +2381,41 @@ Sur iPhone, iPad et Mac, un nombre entier est un vrai entier (`Int`) : `+`, `-` 
 restent exacts bien au-delà de 2⁵³, et un dépassement du plus grand entier est une erreur qui le dit.
 La cible C le range aussi en entier ; ailleurs, c'est un nombre vérifié sans virgule, exact jusqu'à 2⁵³.
 
+### Les décimaux exacts
+
+Utilisez `decimal` pour les montants que chaque chiffre doit représenter exactement. Le type s’écrit
+dans une variable, un paramètre, un retour ou un champ, et au pluriel dans `liste de decimaux`.
+Un nombre écrit directement dans une case de ce type garde ses chiffres d’origine.
+
+```humalis
+programme :
+    variable prix (decimal) = 0,10
+    variable total (decimal) = prix + 0,20
+    afficher "{total en euros}"
+    variable approche = en nombre de total
+    variable exact = en decimal de 2,5
+    variable copie = en decimal de (lire json (en json de exact))
+```
+
+`+`, `-` et `*` calculent d’abord le résultat exact. S’il dépasse **28 chiffres dans son
+coefficient** ou **28 chiffres après la virgule**, Humalis l’arrondit au plus grand nombre de
+décimales qui tient dans ces limites. `/` applique la même règle avec un plafond de 20 décimales.
+L’arrondi se fait une seule fois à partir du résultat exact, au plus proche, avec les égalités
+arrondies en s’éloignant de zéro. Une partie entière qui dépasse 28 chiffres provoque une erreur.
+Une conversion exige une valeur qui tient dans les limites après suppression des zéros initiaux et
+des zéros finaux de la fraction.
+
+`trier` ordonne les décimaux numériquement. `somme de`, `moyenne de`, `minimum de` et
+`maximum de` rendent des décimaux, y compris zéro pour une liste vide. La moyenne applique la
+règle de la division.
+
+Les comparaisons portent sur la valeur exacte. Pour calculer avec une valeur de type `nombre` et une
+valeur de type `decimal`, convertissez l’une des deux avec `en decimal de` ou `en nombre de`.
+`en decimal de` accepte aussi un texte comme `"12,50"`. L’affichage groupe les milliers et utilise
+la virgule. `en euros` affiche deux décimales. En JSON, un décimal est une chaîne canonique à point,
+par exemple `"0.3"`. Une case déclarée `decimal` vérifie et convertit ce que rend `lire json`.
+On peut aussi écrire `en decimal de` pour retrouver la valeur exacte.
+
 ### Une fonction pour toutes les sortes : « quelque chose »
 
 `(liste de quelque chose) rend la meme chose` écrit une fonction qui marche pour une liste de
@@ -5897,6 +5932,27 @@ programme :
     lancer la commande "git" avec ["status", "--short"] dans resultat
     afficher resultat.sortie
 ```
+
+### Les octets d’un fichier
+
+```humalis
+programme :
+    lire les octets du fichier "photo.png" dans image
+    afficher nombre de image
+    afficher element 1 de image
+    variable o = octets de "été"
+    afficher texte de o
+    ecrire image dans le fichier "copie.png"
+```
+
+La lecture binaire et l’écriture dans un fichier s’utilisent dans un bloc `programme :`, sur les cibles
+programme et C. `octets` est un type de variable, de paramètre, de retour ou de champ. Sur toutes
+les cibles, `octets de` encode en UTF-8 et `texte de` exige des octets UTF-8 valides. `nombre de`
+compte les octets. `element … de` lit un entier de 0 à 255, avec une position de 1 à la taille.
+`empreinte de` et `en base64 de` calculent directement sur les octets.
+`est egal a` et `est different de` comparent le contenu. L’affichage suit celui d’une liste de nombres.
+En JSON, les octets s’écrivent comme une liste d’entiers de 0 à 255. Une case déclarée `octets` vérifie
+et convertit cette liste quand elle reçoit le résultat de `lire json`.
 
 ### Le réseau d'un programme : TCP, UDP et WebSocket
 

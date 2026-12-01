@@ -7,7 +7,7 @@ export const HUMALIS_H = String.raw`/*
  * humalis.h : l'exécution des programmes Humalis traduits en C.
  *
  * Une valeur Humalis (HValeur) est petite et se passe par valeur : rien, un booléen, un nombre (double), un nombre
- * entier (int64_t), ou un objet du tas (texte, liste, dictionnaire, fonction) compté par références.
+ * entier (int64_t), ou un objet du tas (texte, décimal, octets, liste, dictionnaire, fonction) compté par références.
  *
  * Pas de ramasse-miettes :
  *   - chaque objet compte ses références et part dès que la dernière est lâchée ; la sémantique de Humalis est par
@@ -45,7 +45,7 @@ export const HUMALIS_H = String.raw`/*
 #define H_PEUT_SERVIR
 #endif
 
-typedef enum { H_RIEN, H_BOOLEEN, H_NOMBRE, H_ENTIER, H_TEXTE, H_LISTE, H_DICO, H_FONCTION, H_CANAL, H_TACHE } HGenre;
+typedef enum { H_RIEN, H_BOOLEEN, H_NOMBRE, H_ENTIER, H_TEXTE, H_LISTE, H_DICO, H_FONCTION, H_CANAL, H_TACHE, H_DECIMAL, H_OCTETS } HGenre;
 
 /** L'en-tête commun des objets du tas : le nombre de références (UINT32_MAX : un texte écrit dans le programme). */
 typedef struct { uint32_t references; uint32_t genre; } HObjet;
@@ -202,6 +202,22 @@ HValeur h_caracteres(HValeur texte, HValeur debut, HValeur fin, bool seul);
 HValeur h_place(HValeur cherche, HValeur texte);
 HValeur h_sans_espaces(HValeur texte);
 HValeur h_en_nombre(HValeur texte);
+HValeur h_en_decimal(HValeur valeur);
+HValeur h_decimal_du_serveur(HValeur valeur, bool strict);
+HValeur h_octets_du_serveur(HValeur valeur, bool strict);
+HValeur h_comparer_octets(HValeur gauche, HValeur droite);
+HValeur h_trier_decimaux(HValeur liste, bool decroissant);
+HValeur h_agregat_decimal(HValeur liste, HValeur operation);
+HValeur h_addition_decimale(HValeur gauche, HValeur droite);
+HValeur h_soustraction_decimale(HValeur gauche, HValeur droite);
+HValeur h_produit_decimal(HValeur gauche, HValeur droite);
+HValeur h_division_decimale(HValeur gauche, HValeur droite);
+HValeur h_comparer_decimaux(HValeur gauche, HValeur droite);
+HValeur h_formater_decimal(HValeur decimal, HValeur devise);
+HValeur h_octets_de(HValeur texte);
+HValeur h_texte_des_octets(HValeur octets);
+HValeur h_compter_octets(HValeur octets);
+HValeur h_element_octets(HValeur rang, HValeur octets);
 HValeur h_lire_json(HValeur texte);
 HValeur h_en_json(HValeur valeur);
 HValeur h_empreinte(HValeur texte);
@@ -373,7 +389,7 @@ HValeur h_jour_de_la_semaine(HValeur date);
 
 void h_afficher(HValeur v, bool erreur);
 void h_noter(const char *lieu, size_t nombre, const char *const *libelles, const HValeur *valeurs, const bool *titres);
-HValeur h_lire_fichier(HValeur chemin);
+HValeur h_lire_fichier(HValeur chemin, bool binaire);
 void h_ecrire_fichier(HValeur chemin, HValeur texte, bool ajouter);
 HValeur h_fichiers_du_dossier(HValeur chemin);
 HValeur h_fichier_existe(HValeur chemin);

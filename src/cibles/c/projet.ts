@@ -627,9 +627,15 @@ static HValeur ${c}_valeur(const HValeur *captures, int nombre, const HValeur *v
     switch (v.type) {
       case 'texte': {
         const parties = v.parties;
-        if (parties.every((q) => 'texte' in q)) return `h_texte(${chaineC(parties.map((q) => ('texte' in q ? q.texte : '')).join(''))})`;
+        const litteral = (texte: string) => {
+          const chaine = chaineC(texte);
+          if (!texte.includes('\0')) return `h_texte(${chaine})`;
+          this.alloue = true;
+          return `h_texte_n(${chaine}, sizeof ${chaine} - 1)`;
+        };
+        if (parties.every((q) => 'texte' in q)) return litteral(parties.map((q) => q.texte).join(''));
         this.alloue = true;
-        const morceaux = parties.map((q) => ('texte' in q ? `h_texte(${chaineC(q.texte)})` : this.partie(q, p)));
+        const morceaux = parties.map((q) => ('texte' in q ? litteral(q.texte) : this.partie(q, p)));
         return `h_assembler(${morceaux.length}, ${this.tableau('HValeur', morceaux)})`;
       }
       case 'nombre':
@@ -760,6 +766,22 @@ static HValeur ${c}_valeur(const HValeur *captures, int nombre, const HValeur *v
       case 'caracteres': return `h_caracteres(${a[0]}, ${a[1]}, ${a[2] ?? 'H_RIEN_V'}, ${a.length < 3})`;
       case 'place': return `h_place(${a[0]}, ${a[1]})`;
       case 'sansEspaces': return `h_sans_espaces(${a[0]})`;
+      case 'enDecimal': return `h_en_decimal(${a[0]})`;
+      case 'decimalDuServeur': return `h_decimal_du_serveur(${a[0]}, h_verite(${a[1] ?? 'H_RIEN_V'}))`;
+      case 'octetsDuServeur': return `h_octets_du_serveur(${a[0]}, h_verite(${a[1] ?? 'H_RIEN_V'}))`;
+      case 'trierDecimaux': return `h_trier_decimaux(${a[0]}, h_verite(${a[1]}))`;
+      case 'agregatDecimal': return `h_agregat_decimal(${a[0]}, ${a[1]})`;
+      case 'comparerOctets': return `h_comparer_octets(${a[0]}, ${a[1]})`;
+      case 'additionDecimale': return `h_addition_decimale(${a[0]}, ${a[1]})`;
+      case 'soustractionDecimale': return `h_soustraction_decimale(${a[0]}, ${a[1]})`;
+      case 'produitDecimal': return `h_produit_decimal(${a[0]}, ${a[1]})`;
+      case 'divisionDecimale': return `h_division_decimale(${a[0]}, ${a[1]})`;
+      case 'comparerDecimaux': return `h_comparer_decimaux(${a[0]}, ${a[1]})`;
+      case 'formaterDecimal': return `h_formater_decimal(${a[0]}, ${a[1] ?? 'H_RIEN_V'})`;
+      case 'octetsDe': return `h_octets_de(${a[0]})`;
+      case 'texteDesOctets': return `h_texte_des_octets(${a[0]})`;
+      case 'compterOctets': return `h_compter_octets(${a[0]})`;
+      case 'elementOctets': return `h_element_octets(${a[0]}, ${a[1]})`;
       case 'enNombre': return `h_en_nombre(${a[0]})`;
       case 'lireJson': return `h_lire_json(${a[0]})`;
       case 'enJson': return `h_en_json(${a[0]})`;
@@ -1066,9 +1088,9 @@ ${tete.join('\n')}${tete.length ? '\n' : ''}  return ${condition};
         return;
       }
       case 'fichier':
-        if (a.operation === 'lire') {
+        if (a.operation === 'lire' || a.operation === 'lireOctets') {
           const chemin = x(a.chemin);
-          instruction(`h_changer(${this.cible(a.variable!, p)}, h_lire_fichier(${chemin}));`);
+          instruction(`h_changer(${this.cible(a.variable!, p)}, h_lire_fichier(${chemin}, ${a.operation === 'lireOctets'}));`);
         } else instruction(`h_ecrire_fichier(${x(a.chemin)}, ${x(a.valeur!)}, ${a.operation === 'ajouter'});`);
         return;
       case 'systeme':

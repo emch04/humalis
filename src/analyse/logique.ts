@@ -2,6 +2,7 @@
  * Vérifie ce qui s'exécute sur le serveur et le traduit pour le générateur. Une seule passe :
  * l'analyse s'en sert pour les erreurs, la construction de la RI pour le résultat.
  */
+import { MELANGE_DECIMAL, OPERATIONS_DECIMALES, comparaisonsDecimales, nombreEcritEnDecimal } from './decimaux-octets.js';
 import { verifierFuseaux } from './fuseaux.js';
 import { positionTuple } from './types.js';
 import { camel } from '../cibles/web/noms.js';
@@ -103,6 +104,11 @@ const champDe = (d: Donnee, c: string) => d.champs.find((x) => simplifier(x.nom)
 /** Seuls les tuples et leurs tuples imbriqués ont une forme à suivre dans les calculs souples du serveur. */
 type FormeTuple = (FormeTuple | undefined)[];
 
+type SorteSimple = 'decimal' | 'listeDecimale' | 'octets' | 'nombre' | 'texte' | 'booleen';
+
+const generaliste = (operation: Extract<ValeurServeurRI, { genre: 'generaliste' }>['operation'], ...arguments_: ValeurServeurRI[]): ValeurServeurRI =>
+  ({ genre: 'generaliste', operation, arguments: arguments_ });
+
 const vide: ValeurServeurRI = { genre: 'valeur', valeur: '' };
 
 class Traduction {
@@ -119,6 +125,7 @@ class Traduction {
   private readonly sansDonnee = new Set<string>();
   private libres = new Map<string, number>();
   private tuples = new Map<string, FormeTuple>();
+  private sortes = new Map<string, SorteSimple>();
   private prochainIdentifiant = 0;
   /** L'élément lu par un « dont » en cours : ses champs se nomment seuls (« prix est inferieur a 10 »). */
   private elementDont: number | undefined;
@@ -142,6 +149,10 @@ class Traduction {
     return liste.map(({ champ, operateur, valeur }) => {
       const trouve = simplifier(champ) === 'id' ? { nom: 'id' } : champDe(donnee, champ);
       if (!trouve) this.erreur(`la donnée « ${donnee.nom} » n'a pas de champ « ${champ} ». Champs : ${donnee.champs.map((c) => c.nom).join(', ')}.${proposerNom(champ, donnee.champs.map((c) => c.nom))}`, ligne);
+      if (trouve && 'type' in trouve && trouve.type.genre === 'decimal' && comparaisonsDecimales.has(operateur)) {
+        const comparee = operateur === 'egal' ? this.valeurDeChamp(trouve.type, valeur, portee) : this.versDecimal(valeur, portee);
+        return { champ: trouve.nom, operateur, valeur: comparee, decimal: true };
+      }
       return { champ: trouve?.nom ?? champ, operateur, valeur: this.valeur(valeur, portee) };
     });
   }
@@ -175,7 +186,7 @@ class Traduction {
       this.erreur(`la donnée « ${donnee.nom} » n'a pas de champ « ${champ} ». Champs : ${donnee.champs.map((c) => c.nom).join(', ')}.${proposerNom(champ, donnee.champs.map((c) => c.nom))}`, ligne);
       return vide;
     }
-    return { genre: 'champ', fiche: nom, champ: trouve.nom };
+    return this.champLu(trouve.type, { genre: 'champ', fiche: nom, champ: trouve.nom });
   }
 
   valeur(e: Expression, portee: Portee): ValeurServeurRI {
@@ -208,12 +219,23 @@ class Traduction {
       case 'AccesChamp': {
         if (e.objet.type === 'Reference') return this.acces(e.objet.nom, e.champ, portee, e.ligne);
         const objet = this.valeur(e.objet, portee);
-        if (objet.genre !== 'erreur' && objet.genre !== 'valeur' && objet.genre !== 'aujourdhui' && objet.genre !== 'calcul' && objet.genre !== 'texte') return { genre: 'acces', objet, champ: e.champ };
+        if (objet.genre !== 'erreur' && objet.genre !== 'valeur' && objet.genre !== 'aujourdhui' && objet.genre !== 'calcul' && objet.genre !== 'texte') {
+          return this.champLu(this.typeChampServeur(e, portee), { genre: 'acces', objet, champ: e.champ });
+        }
         break;
       }
       case 'Liste':
         return { genre: 'liste', elements: e.elements.map((element) => this.valeur(element, portee)) };
+      case 'Agregat':
+        if (this.sorte(e.liste, portee) === 'listeDecimale') return generaliste('agregatDecimal', this.valeur(e.liste, portee), { genre: 'valeur', valeur: e.operation });
+        break;
+      case 'Tri':
+        if (!e.champ && this.sorte(e.liste, portee) === 'listeDecimale') return generaliste('trierDecimaux', this.valeur(e.liste, portee), { genre: 'valeur', valeur: e.decroissant });
+        break;
       case 'Calcul':
+        if (this.sorte(e, portee) === 'decimal') {
+          return generaliste(OPERATIONS_DECIMALES[e.operateur], this.versDecimal(e.gauche, portee), this.versDecimal(e.droite, portee));
+        }
         return { genre: 'calcul', operateur: e.operateur, gauche: this.valeur(e.gauche, portee), droite: this.valeur(e.droite, portee) };
       case 'Reference': {
         // Dans « serie dont cle est "x" », un nom seul qui est un champ de la donnée désigne ce champ.
@@ -221,7 +243,10 @@ class Traduction {
         const identifiant = this.libres.get(e.nom);
         if (identifiant !== undefined) return { genre: 'libre', identifiant };
         if (simplifier(e.nom) === 'aujourdhui') return { genre: 'aujourdhui' };
-        if (this.locaux.has(e.nom)) return { genre: 'local', nom: e.nom };
+        if (this.locaux.has(e.nom)) {
+          const lu: ValeurServeurRI = { genre: 'local', nom: e.nom };
+          return this.champLu(this.parametres.get(e.nom), lu);
+        }
         if (portee.has(e.nom)) return { genre: 'fiche', fiche: e.nom };
         if (this.elementDont !== undefined) return { genre: 'acces', objet: { genre: 'libre', identifiant: this.elementDont }, champ: e.nom };
         if (this.elementFiche) {
@@ -271,8 +296,10 @@ class Traduction {
         if (e.nombre.type !== 'Nombre') break;
         return { genre: 'premiers', nombre: e.nombre.valeur, liste: this.valeur(e.liste, portee) };
       case 'Compte':
+        if (this.sorte(e.liste, portee) === 'octets') return generaliste('compterOctets', this.valeur(e.liste, portee));
         return { genre: 'compte', liste: this.valeur(e.liste, portee) };
       case 'ElementDe': {
+        if (this.sorte(e.liste, portee) === 'octets') return generaliste('elementOctets', this.valeur(e.position, portee), this.valeur(e.liste, portee));
         const forme = this.formeTuple(e.liste, portee);
         if (!forme) return { genre: 'element', position: this.valeur(e.position, portee), liste: this.valeur(e.liste, portee) };
         const position = positionTuple(e.position, forme.length);
@@ -282,9 +309,13 @@ class Traduction {
         }
         return { genre: 'acces', objet: this.valeur(e.liste, portee), champ: camel(`element_${position}`) };
       }
-      case 'OperationGeneraliste':
+      case 'OperationGeneraliste': {
         verifierFuseaux(e, this.erreur.bind(this));
-        return { genre: 'generaliste', operation: e.operation, arguments: e.arguments.map((a) => this.valeur(a, portee)) };
+        const premier = e.arguments[0];
+        const ecrit = e.operation === 'enDecimal' && premier ? nombreEcritEnDecimal(premier) : undefined;
+        if (premier) this.verifierConversion(e.operation, premier, portee);
+        return generaliste(e.operation, ...(ecrit?.arguments ?? e.arguments).map((a) => this.valeur(a, portee)));
+      }
       // « (n donne n * 2) » : chaque valeur reçue devient une valeur libre, le temps du calcul.
       case 'FonctionAnonyme': {
         const libresAvant = this.libres;
@@ -353,6 +384,24 @@ class Traduction {
 
   test(t: Test, portee: Portee): TestServeurRI {
     if (t.type === 'Combinaison') return { genre: 'combinaison', operateur: t.operateur, gauche: this.test(t.gauche, portee), droite: this.test(t.droite, portee) };
+    if (t.droite && comparaisonsDecimales.has(t.operateur) && t.gauche.type !== 'Rien' && t.droite.type !== 'Rien' &&
+        (this.sorte(t.gauche, portee) === 'decimal' || this.sorte(t.droite, portee) === 'decimal')) {
+      return {
+        genre: 'comparaison', operateur: t.operateur,
+        gauche: generaliste('comparerDecimaux', this.versDecimal(t.gauche, portee), this.versDecimal(t.droite, portee)),
+        droite: { genre: 'valeur', valeur: 0 },
+        ...(t.negation ? { negation: true } : {}),
+      };
+    }
+    if (t.droite && (t.operateur === 'egal' || t.operateur === 'different') &&
+        this.sorte(t.gauche, portee) === 'octets' && this.sorte(t.droite, portee) === 'octets') {
+      return {
+        genre: 'comparaison', operateur: t.operateur,
+        gauche: generaliste('comparerOctets', this.valeur(t.gauche, portee), this.valeur(t.droite, portee)),
+        droite: { genre: 'valeur', valeur: 0 },
+        ...(t.negation ? { negation: true } : {}),
+      };
+    }
     return {
       genre: 'comparaison',
       operateur: t.operateur,
@@ -362,8 +411,89 @@ class Traduction {
     };
   }
 
+  private versDecimal(expression: Expression, portee: Portee): ValeurServeurRI {
+    const ecrit = nombreEcritEnDecimal(expression);
+    if (ecrit) return this.valeur(ecrit, portee);
+    if (expression.type === 'Calcul') {
+      return generaliste(OPERATIONS_DECIMALES[expression.operateur], this.versDecimal(expression.gauche, portee), this.versDecimal(expression.droite, portee));
+    }
+    const sorte = this.sorte(expression, portee);
+    if (sorte && sorte !== 'decimal') this.erreur(MELANGE_DECIMAL, expression.ligne);
+    const lu = this.valeur(expression, portee);
+    return sorte || expression.type === 'Rien' ? lu : generaliste('decimalDuServeur', lu, { genre: 'valeur', valeur: true });
+  }
+
+  private verifierConversion(operation: Extract<ValeurServeurRI, { genre: 'generaliste' }>['operation'], expression: Expression, portee: Portee): void {
+    const sorte = this.sorte(expression, portee);
+    if (!sorte) return;
+    if (operation === 'enDecimal' && sorte !== 'decimal' && sorte !== 'nombre' && sorte !== 'texte') this.erreur('« en decimal de » attend un nombre ou un texte décimal valide.', expression.ligne);
+    if (operation === 'octetsDe' && sorte !== 'texte') this.erreur('« octets de » attend un texte.', expression.ligne);
+    if (operation === 'texteDesOctets' && sorte !== 'octets') this.erreur('« texte de » attend des octets.', expression.ligne);
+  }
+
+  private sorte(expression: Expression, portee: Portee): SorteSimple | undefined {
+    if (expression.type === 'Nombre' || expression.type === 'Mesure' || expression.type === 'Compte' || expression.type === 'OperationNombre') return 'nombre';
+    if (expression.type === 'Booleen' || expression.type === 'TestValeur') return 'booleen';
+    if (expression.type === 'Chaine' || expression.type === 'OperationTexte' && expression.operation !== 'longueur') return 'texte';
+    if (expression.type === 'Liste' && expression.elements.length && expression.elements.every((element) => this.sorte(element, portee) === 'decimal')) return 'listeDecimale';
+    if (expression.type === 'Tri' && !expression.champ && this.sorte(expression.liste, portee) === 'listeDecimale') return 'listeDecimale';
+    if (expression.type === 'Agregat' && this.sorte(expression.liste, portee) === 'listeDecimale') return 'decimal';
+    if (expression.type === 'Calcul') {
+      return this.sorte(expression.gauche, portee) === 'decimal' || this.sorte(expression.droite, portee) === 'decimal' ? 'decimal' : 'nombre';
+    }
+    if (expression.type === 'ElementDe' && this.sorte(expression.liste, portee) === 'octets') return 'nombre';
+    if (expression.type === 'OperationGeneraliste') {
+      switch (expression.operation) {
+        case 'enDecimal': return 'decimal';
+        case 'octetsDe': return 'octets';
+        case 'texteDesOctets':
+        case 'enJson':
+        case 'enBase64':
+        case 'empreinte': return 'texte';
+        case 'enNombre': return 'nombre';
+      }
+    }
+    if (expression.type === 'Reference' && !this.libres.has(expression.nom)) {
+      const locale = this.sortes.get(expression.nom);
+      if (locale) return locale;
+    }
+    const type = this.typeChampServeur(expression, portee);
+    if (type?.genre === 'liste' && type.de.genre === 'decimal') return 'listeDecimale';
+    const genre = type?.genre;
+    if (genre === 'nombre' || genre === 'texte' || genre === 'booleen' || genre === 'decimal' || genre === 'octets') return genre;
+    return undefined;
+  }
+
+  private champLu(type: TypeChamp | undefined, valeur: ValeurServeurRI): ValeurServeurRI {
+    if (type?.genre === 'decimal') return generaliste('decimalDuServeur', valeur);
+    if (type?.genre === 'octets') return generaliste('octetsDuServeur', valeur);
+    return valeur;
+  }
+
+  private valeurDeChamp(type: TypeChamp | undefined, expression: Expression, portee: Portee): ValeurServeurRI {
+    if (type?.genre === 'decimal') return generaliste('lireJson', generaliste('enJson', this.versDecimal(expression, portee)));
+    if (type?.genre === 'octets') {
+      const sorte = this.sorte(expression, portee);
+      if (sorte && sorte !== 'octets') this.erreur('un champ « octets » attend des octets. Pour encoder un texte, écrivez « octets de ».', expression.ligne);
+      const lu = this.valeur(expression, portee);
+      const verifie = sorte ? lu : generaliste('octetsDuServeur', lu, { genre: 'valeur', valeur: true });
+      return generaliste('lireJson', generaliste('enJson', verifie));
+    }
+    if (type?.genre === 'liste' && expression.type === 'Liste') {
+      return { genre: 'liste', elements: expression.elements.map((valeur) => this.valeurDeChamp(type.de, valeur, portee)) };
+    }
+    if (type?.genre === 'fiche' && expression.type === 'Fiche' && expression.tuple) {
+      return { genre: 'objet', champs: expression.champs.map((champ, i) => ({ nom: camel(champ.nom), valeur: this.valeurDeChamp(type.champs[i]?.type, champ.valeur, portee) })) };
+    }
+    return this.valeur(expression, portee);
+  }
+
   private typeChampServeur(expression: Expression, portee: Portee): TypeChamp | undefined {
-    if (expression.type === 'Reference' && !this.libres.has(expression.nom)) return this.parametres.get(expression.nom);
+    if (expression.type === 'Reference') {
+      const champ = this.elementFiche && champDe(this.elementFiche.donnee, expression.nom);
+      if (champ) return champ.type;
+      if (!this.libres.has(expression.nom)) return this.parametres.get(expression.nom);
+    }
     if (expression.type !== 'AccesChamp') return undefined;
     if (expression.objet.type === 'Reference') {
       const donnee = portee.get(expression.objet.nom);
@@ -411,12 +541,15 @@ class Traduction {
     const locauxAvant = this.locaux;
     const libresAvant = this.libres;
     const tuplesAvant = this.tuples;
+    const sortesAvant = this.sortes;
     const ici = new Map(portee);
     this.locaux = new Set(locauxAvant);
     this.libres = new Map(libresAvant);
     this.tuples = new Map(tuplesAvant);
+    this.sortes = new Map(sortesAvant);
     if (liaison) {
       this.tuples.delete(liaison.variable);
+      this.sortes.delete(liaison.variable);
       if ('donnee' in liaison) {
         ici.set(liaison.variable, liaison.donnee);
         this.libres.delete(liaison.variable);
@@ -429,6 +562,7 @@ class Traduction {
     this.locaux = locauxAvant;
     this.libres = libresAvant;
     this.tuples = tuplesAvant;
+    this.sortes = sortesAvant;
     return traduites;
   }
 
@@ -522,6 +656,7 @@ class Traduction {
     portee.delete(nom);
     this.locaux.add(nom);
     this.tuples.delete(nom);
+    this.sortes.delete(nom);
   }
 
   /** La donnée nommée, sinon un message. */
@@ -639,7 +774,9 @@ class Traduction {
         }
         const valeur = this.valeur(i.valeur, portee);
         const forme = this.formeTuple(i.valeur, portee);
+        const sorte = this.sorte(i.valeur, portee);
         this.declarerLocal(i.nom, portee, i.ligne);
+        if (sorte) this.sortes.set(i.nom, sorte);
         if (i.tailleTuple !== undefined && forme?.length !== i.tailleTuple) {
           this.erreur(`la décomposition attend un tuple : ${forme ? `le tuple a ${forme.length} éléments` : 'la taille de la valeur donnée est inconnue'}, et ${i.tailleTuple} variables sont écrites.`, i.ligne);
         } else if (forme) this.tuples.set(i.nom, forme);
@@ -650,7 +787,9 @@ class Traduction {
         const estDonnee = this.serveur.donnees.some((d) => d.nom === i.donnee && !d.comptes);
         if (!estDonnee && i.valeur && (this.libres.has(i.donnee) || this.locaux.has(i.donnee) || portee.has(i.donnee))) {
           const valeur = this.valeur(i.valeur, portee);
+          const sorte = this.sorte(i.valeur, portee);
           this.declarerLocal(i.nom, portee, i.ligne);
+          if (sorte) this.sortes.set(i.nom, sorte);
           return { type: 'valeurLocale', nom: i.nom, valeur };
         }
         if (i.operation === 'premier') {
@@ -679,7 +818,7 @@ class Traduction {
         else if (!champ) this.erreur(`la donnée « ${donnee.nom} » n'a pas de champ « ${i.champ} ». Champs : ${donnee.champs.map((c) => c.nom).join(', ')}.`, i.ligne);
         else if (champ.regle?.genre === 'groupe') this.erreur(`« ${champ.nom} » désigne le groupe de la fiche : on ne le change pas.`, i.ligne);
         else this.pasUnFichier(champ, donnee, i.ligne);
-        return { type: 'changer', fiche: i.cible, donnee: donnee?.nom ?? '', champ: champ?.nom ?? i.champ, valeur: this.valeur(i.valeur, portee) };
+        return { type: 'changer', fiche: i.cible, donnee: donnee?.nom ?? '', champ: champ?.nom ?? i.champ, valeur: this.valeurDeChamp(champ?.type, i.valeur, portee) };
       }
       case 'SupprimerFiche': {
         const donnee = portee.get(i.cible);
@@ -756,7 +895,7 @@ class Traduction {
         }
         const avecExpressions = 'expressions' in creation;
         const lues = avecExpressions
-          ? creation.expressions.map(({ nom, valeur }) => ({ champ: nom, valeur: this.valeur(valeur, portee) }))
+          ? creation.expressions.map(({ nom, valeur }) => ({ champ: nom, valeur: this.valeurDeChamp(champDe(liee, nom)?.type, valeur, portee) }))
           : creation.valeurs.map(({ champ, valeur }): { champ: string; valeur: ValeurServeurRI } => ({
             champ, valeur: valeur.genre === 'champ' ? this.acces(valeur.donnee, valeur.champ, portee, i.ligne) : valeur,
           }));

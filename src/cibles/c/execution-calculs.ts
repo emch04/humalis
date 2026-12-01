@@ -212,6 +212,8 @@ bool h_egal(HValeur a, HValeur b) {
     case H_RIEN: return true;
     case H_BOOLEEN: return a.v.b == b.v.b;
     case H_TEXTE: return h_textes_egaux(h_t(a), h_t(b));
+    case H_DECIMAL: return h_comparer_decimaux(a, b).v.e == 0;
+    case H_OCTETS: return h_comparer_octets(a, b).v.e == 0;
     default: return a.v.o == b.v.o;
   }
 }
@@ -225,6 +227,7 @@ static bool h_meme_valeur(HValeur a, HValeur b) {
 static int h_ordre(HValeur a, HValeur b, bool *defini) {
   *defini = true;
   if (a.genre == H_TEXTE && b.genre == H_TEXTE) return h_comparer_utf16(a, b);
+  if (a.genre == H_DECIMAL && b.genre == H_DECIMAL) return (int)h_comparer_decimaux(a, b).v.e;
   double x = h_en_double(a), y = h_en_double(b);
   if (isnan(x) || isnan(y)) { *defini = false; return 0; }
   return x < y ? -1 : x > y ? 1 : 0;
@@ -505,6 +508,7 @@ HValeur h_sans_espaces(HValeur texte) {
 
 HValeur h_en_nombre(HValeur texte) {
   if (h_est_nombre(texte)) return texte;
+  if (texte.genre == H_DECIMAL) return h_nombre(h_decimal_en_double(texte));
   HValeur t = h_ou_vide(texte);
   HTexte *x = h_t(t);
   size_t a, b;
@@ -736,6 +740,27 @@ static HValeur h_extreme(HValeur liste, const char *mot, int sens) {
 HValeur h_minimum(HValeur liste) { return h_extreme(liste, "minimum de", -1); }
 HValeur h_maximum(HValeur liste) { return h_extreme(liste, "maximum de", 1); }
 
+HValeur h_agregat_decimal(HValeur liste, HValeur operation) {
+  const char *nom = h_t(h_en_texte(operation))->car;
+  HListe *l = h_liste_lue(liste, nom);
+  if (l->nombre == 0) return h_decimal((HDecimal){0});
+  bool min = strcmp(nom, "minimum") == 0;
+  if (min || strcmp(nom, "maximum") == 0) {
+    HValeur resultat = l->elements[0];
+    for (size_t i = 1; i < l->nombre; i++) {
+      int ordre = (int)h_comparer_decimaux(l->elements[i], resultat).v.e;
+      if (min ? ordre < 0 : ordre > 0) resultat = l->elements[i];
+    }
+    return h_prise(resultat);
+  }
+  HDecimal somme = {0};
+  for (size_t i = 0; i < l->nombre; i++) somme = h_decimal_somme(somme, h_decimal_lu(l->elements[i]));
+  if (strcmp(nom, "moyenne") != 0) return h_decimal_arrondir(somme);
+  HDecimal effectif = {0};
+  for (size_t n = l->nombre; n > 0; n /= 10) effectif.chiffres[effectif.longueur++] = (unsigned char)(n % 10);
+  return h_decimal_diviser(somme, effectif, H_ECHELLE_DIVISION);
+}
+
 /* ─── Trier (un tri stable, comme celui de JavaScript) ────────────────── */
 
 typedef int (*HComparer)(HValeur a, HValeur b, const void *contexte);
@@ -763,6 +788,11 @@ static int h_comparer_nombres(HValeur a, HValeur b, const void *c) {
   return decroissant ? -o : o;
 }
 
+static int h_tri_decimaux(HValeur a, HValeur b, const void *c) {
+  int ordre = (int)h_comparer_decimaux(a, b).v.e;
+  return *(const bool *)c ? -ordre : ordre;
+}
+
 static int h_comparer_textes(HValeur a, HValeur b, const void *c) {
   bool decroissant = *(const bool *)c;
   int o = h_comparer_fr(h_en_texte(a), h_en_texte(b));
@@ -777,6 +807,7 @@ static HValeur h_liste_triee(HValeur liste, const char *mot, HComparer comparer,
 }
 
 HValeur h_trier_nombres(HValeur liste, bool decroissant) { return h_liste_triee(liste, "trier", h_comparer_nombres, &decroissant); }
+HValeur h_trier_decimaux(HValeur liste, bool decroissant) { return h_liste_triee(liste, "trier", h_tri_decimaux, &decroissant); }
 HValeur h_trier_textes(HValeur liste, bool decroissant) { return h_liste_triee(liste, "trier", h_comparer_textes, &decroissant); }
 
 typedef struct { const char *champ; bool textes, decroissant; } HTriChamp;

@@ -347,7 +347,7 @@ function valeurVaDans(valeur: ValeurFixe, type: TypeChamp): boolean {
   return typeof valeur.valeur === attendu;
 }
 
-const TYPES_EN_CLAIR = { texte: 'un texte', nombre: 'un nombre', booleen: 'un booléen', date: 'une date', liste: 'une liste', fiche: 'une fiche', donnee: 'une fiche', fichier: 'un fichier' } as const;
+const TYPES_EN_CLAIR = { decimal: 'un décimal exact', octets: 'des octets', texte: 'un texte', nombre: 'un nombre', booleen: 'un booléen', date: 'une date', liste: 'une liste', fiche: 'une fiche', donnee: 'une fiche', fichier: 'un fichier' } as const;
 
 /** « liste de fichier », ou un fichier tout court. */
 const contientUnFichier = (type: TypeChamp): boolean => type.genre === 'fichier' || (type.genre === 'liste' && contientUnFichier(type.de)) || (type.genre === 'fiche' && type.champs.some((champ) => contientUnFichier(champ.type)));

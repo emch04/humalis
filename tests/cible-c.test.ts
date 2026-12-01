@@ -66,7 +66,7 @@ function produireC(source: string): { dossier: string; c: string } {
 }
 
 /** Lance un programme dans un dossier vide (avec les fichiers donnés) : sa sortie et les fichiers qu'il laisse. */
-function lancer(commande: string[], args: string[], fichiers: Record<string, string>, ici: string) {
+function lancer(commande: string[], args: string[], fichiers: Record<string, string | Buffer>, ici: string) {
   mkdirSync(ici, { recursive: true });
   for (const [nom, contenu] of Object.entries(fichiers)) writeFileSync(join(ici, nom), contenu);
   const fini = spawnSync(commande[0]!, [...commande.slice(1), ...args], { cwd: ici, encoding: 'utf8', env: { ...process.env, ASAN_OPTIONS: 'detect_leaks=0' } });
@@ -135,6 +135,33 @@ describe.skipIf(!ccPresent)('la cible C : la même sortie que la cible programme
       // Trois compilations C par exemple : sous une forte charge (d'autres constructions en même temps), une minute ne suffit pas.
     }, 240_000);
   }
+
+  it('recopie les octets d’un PNG à l’identique et vérifie leur empreinte', () => {
+    const png = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+ip1sAAAAASUVORK5CYII=', 'base64');
+    const source = programme(
+      'programme :',
+      '>lire les octets du fichier "photo.png" dans image',
+      '>afficher nombre de image',
+      '>afficher element 1 de image',
+      '>afficher empreinte de image',
+      '>ecrire image dans le fichier "copie.png"',
+    );
+    const { dossier, c, js } = produire(source, 'copie-binaire');
+    try {
+      const fichiers = { 'photo.png': png };
+      const dossierNode = join(dossier, 'bin-js');
+      const dossierC = join(dossier, 'bin-c');
+      const parNode = lancer([process.execPath, js], [], fichiers, dossierNode);
+      const parC = lancer([c], [], fichiers, dossierC);
+      expect(parC).toEqual(parNode);
+      expect(parC.code).toBe(0);
+      expect(parC.sortie).toMatch(/^68\n137\n[0-9a-f]{64}\n$/);
+      expect(readFileSync(join(dossierNode, 'copie.png'))).toEqual(png);
+      expect(readFileSync(join(dossierC, 'copie.png'))).toEqual(png);
+    } finally {
+      rmSync(dossier, { recursive: true, force: true });
+    }
+  }, 60_000);
 
   const corpus = new URL('./cible-c/', import.meta.url).pathname;
   for (const fichier of readdirSync(corpus).filter((f) => f.endsWith('.humalis')).sort()) {

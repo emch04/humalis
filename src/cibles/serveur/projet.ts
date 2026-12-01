@@ -1,3 +1,4 @@
+import { estDecimalJson, estOctetsJson } from '../../analyse/formats-decimaux-octets.js';
 import { schemaChamp } from './schema-champ.js';
 import { readFileSync } from 'node:fs';
 import { SQLITE, SYNCHRO_SQLITE } from './sqlite.js';
@@ -248,8 +249,11 @@ const adresseApi = (adresse: string) => `/api/${adresse.replace(/^\/+/, '')}`;
 function typeTS(type: TypeChamp): string {
   switch (type.genre) {
     case 'texte':
+    case 'decimal':
     case 'date':
       return 'string';
+    case 'octets':
+      return 'number[]';
     case 'nombre':
       return 'number';
     case 'booleen':
@@ -272,6 +276,10 @@ function exempleChamp(type: TypeChamp): string {
   switch (type.genre) {
     case 'texte':
       return type.image ? "''" : "'exemple'";
+    case 'decimal':
+      return "'1'";
+    case 'octets':
+      return '[0, 255]';
     case 'nombre':
       return '1';
     case 'booleen':
@@ -990,11 +998,13 @@ const VERIFIER = `/**
  */
 import type { Filtres } from './stockage.js';
 
-export type TypeChamp = 'texte' | 'nombre' | 'booleen' | 'date' | 'image' | 'fichier' | { liste: TypeChamp } | { fiche: Schema };
+export type TypeChamp = 'texte' | 'decimal' | 'octets' | 'nombre' | 'booleen' | 'date' | 'image' | 'fichier' | { liste: TypeChamp } | { fiche: Schema };
 export type Schema = Record<string, TypeChamp>;
 
 const NOMS: Record<string, string> = {
   texte: 'un texte',
+  decimal: 'une chaîne JSON décimale canonique, limitée à 28 chiffres et à 28 décimales',
+  octets: 'une liste d’entiers de 0 à 255',
   nombre: 'un nombre',
   booleen: 'vrai ou faux (true ou false)',
   date: 'une date (par exemple 2026-01-31)',
@@ -1006,6 +1016,9 @@ const NOMS: Record<string, string> = {
 const IMAGE = /^data:image\\/(png|jpeg|webp);base64,[A-Za-z0-9+\\/]+=*$/;
 const TAILLE_IMAGE = 95_000;
 
+const estDecimalJson: (valeur: unknown) => boolean = (${String(estDecimalJson)});
+const estOctetsJson: (valeur: unknown) => boolean = (${String(estOctetsJson)});
+
 function conforme(type: TypeChamp, valeur: unknown): boolean {
   if (typeof type === 'object') {
     if ('liste' in type) return Array.isArray(valeur) && valeur.every((v) => conforme(type.liste, v));
@@ -1014,6 +1027,8 @@ function conforme(type: TypeChamp, valeur: unknown): boolean {
     return Object.keys(fiche).length === Object.keys(type.fiche).length &&
       Object.entries(type.fiche).every(([nom, champ]) => Object.hasOwn(fiche, nom) && conforme(champ, fiche[nom]));
   }
+  if (type === 'decimal') return estDecimalJson(valeur);
+  if (type === 'octets') return estOctetsJson(valeur);
   if (type === 'texte') return typeof valeur === 'string';
   // Un fichier rangé : ce que le serveur a écrit lui-même (nom, type, taille, clé), ou rien.
   if (type === 'fichier') return valeur === null || valeur === undefined || (typeof valeur === 'object' && typeof (valeur as { cle?: unknown }).cle === 'string');
@@ -1156,7 +1171,7 @@ export function lireFiltres(schema: Schema, requete: Record<string, unknown>): F
       continue;
     }
     // Une image, un fichier ou une liste ne se compare pas dans une adresse.
-    if (typeof type === 'object' || type === 'image' || type === 'fichier') continue;
+    if (typeof type === 'object' || type === 'image' || type === 'fichier' || type === 'octets') continue;
     const texte = seul(brut);
     if (texte === undefined) return null;
     if (type === 'nombre') {

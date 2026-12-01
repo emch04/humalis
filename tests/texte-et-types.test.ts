@@ -53,3 +53,10 @@ describe('« repeter fois fois » avec une variable nommée « fois »', () => {
     expect(lancer(programme('programme :', '>variable fois = 3', '>repeter fois fois :', '>>afficher "tour"')).sortie).toBe('tour\ntour\ntour\n');
   });
 });
+
+describe('une variable nommée comme une opération (défaut trouvé à la fusion des décimaux)', () => {
+  it('« somme - 2 » et « (somme - 2) * 3 » lisent la variable « somme » ; « somme de [1, 2] » reste l’opération', () => {
+    const source = programme('programme :', '>variable somme = 10', '>afficher somme - 2', '>afficher (somme - 2) * 3', '>variable moyenne = 4', '>afficher moyenne + 1', '>afficher somme de [1, 2]');
+    expect(lancer(source).sortie).toBe('8\n24\n5\n3\n');
+  });
+});

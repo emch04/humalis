@@ -202,6 +202,11 @@ export class ExpressionsCs {
       // Le texte, le JSON et les dictionnaires (Valeurs.cs).
       case 'generaliste': {
         const nom = {
+          enDecimal: 'EnDecimal', additionDecimale: 'AdditionDecimale', soustractionDecimale: 'SoustractionDecimale', produitDecimal: 'ProduitDecimal', divisionDecimale: 'DivisionDecimale',
+          comparerDecimaux: 'ComparerDecimaux', formaterDecimal: 'FormaterDecimal', octetsDe: 'OctetsDe', texteDesOctets: 'TexteDesOctets',
+          compterOctets: 'CompterOctets', elementOctets: 'ElementOctets',
+          decimalDuServeur: 'DecimalDuServeur', octetsDuServeur: 'OctetsDuServeur',
+          trierDecimaux: 'TrierDecimaux', agregatDecimal: 'AgregatDecimal', comparerOctets: 'ComparerOctets',
           decouper: 'Decouper', joindre: 'Joindre', caracteres: 'Caracteres', place: 'Place', sansEspaces: 'SansEspaces', enNombre: 'EnNombre', lireJson: 'LireJson', enJson: 'EcrireJson', dictionnaireVide: 'Dictionnaire', valeurDans: 'ValeurDans', cles: 'Cles', aLaCle: 'ALaCle',
           puissance: 'Puissance', valeurAbsolue: 'ValeurAbsolue', arrondiInferieur: 'ArrondiInferieur', arrondiSuperieur: 'ArrondiSuperieur', sinus: 'Sinus', cosinus: 'Cosinus', pi: 'Pi', hasardGraine: 'HasardGraine',
           heureLocale: 'HeureLocale', heureDansFuseau: 'HeureDansFuseau', dateEtHeure: 'DateEtHeure', fuseauHoraire: 'FuseauHoraire',

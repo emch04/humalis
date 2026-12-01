@@ -8,6 +8,8 @@ import { type Dimension, decrireDimension, memesDimensions } from './unites.js';
 
 export type TypeValeur =
   | { genre: 'texte' }
+  | { genre: 'decimal' }
+  | { genre: 'octets' }
   /** `entier` : « nombre entier » (un nombre sans virgule, connu à la compilation ou vérifié à l'exécution). */
   | { genre: 'nombre'; entier?: true; bornes?: { min: number; max: number }; unite?: Dimension }
   | { genre: 'booleen' }
@@ -56,6 +58,8 @@ export type TypeValeur =
   | { genre: 'fonction'; parametres?: TypeValeur[]; retour: TypeValeur }
   | { genre: 'inconnu' };
 
+export const DECIMAL: TypeValeur = { genre: 'decimal' };
+export const OCTETS: TypeValeur = { genre: 'octets' };
 export const TEXTE: TypeValeur = { genre: 'texte' };
 export const NOMBRE: TypeValeur = { genre: 'nombre' };
 export const BOOLEEN: TypeValeur = { genre: 'booleen' };
@@ -93,7 +97,13 @@ export const estMatriceConnue = (type: TypeValeur): boolean => estMatrice(type) 
 export function decrireType(type: TypeValeur): string {
   switch (type.genre) {
     case 'suite':
+      if (type.de.genre === 'decimal') return 'une suite de décimaux exacts';
+      if (type.de.genre === 'octets') return 'une suite d’octets';
       return `une suite de ${decrireType(type.de).replace(/^une? /, '')}s`;
+    case 'decimal':
+      return 'un décimal exact';
+    case 'octets':
+      return 'des octets';
     case 'texte':
       return 'un texte';
     case 'nombre':

@@ -31,6 +31,10 @@ export function typeTS(type: TypeValeur): string {
       return `Iterable<${typeTS(type.de)}>`;
     case 'texte':
       return 'string';
+    case 'decimal':
+      return 'any';
+    case 'octets':
+      return 'Uint8Array';
     case 'nombre':
       return 'number';
     case 'booleen':
@@ -128,6 +132,27 @@ export function typeDe(valeur: Valeur, contexte: Contexte): TypeValeur {
       return typeDe(valeur.liste, contexte);
     case 'generaliste':
       switch (valeur.operation) {
+        case 'trierDecimaux':
+          return { genre: 'liste', de: { genre: 'decimal' } };
+        case 'agregatDecimal':
+        case 'decimalDuServeur':
+        case 'enDecimal':
+        case 'additionDecimale':
+        case 'soustractionDecimale':
+        case 'produitDecimal':
+        case 'divisionDecimale':
+          return { genre: 'decimal' };
+        case 'octetsDuServeur':
+        case 'octetsDe':
+          return { genre: 'octets' };
+        case 'comparerDecimaux':
+        case 'comparerOctets':
+        case 'compterOctets':
+        case 'elementOctets':
+          return { genre: 'nombre' };
+        case 'texteDesOctets':
+        case 'formaterDecimal':
+          return { genre: 'texte' };
         case 'decouper':
         case 'cles':
           return { genre: 'liste', de: { genre: 'texte' } };
@@ -367,7 +392,7 @@ export function contenuJSX(valeur: Valeur, contexte: Contexte): string {
     return /[{}<>\n]/.test(texte) || texte !== texte.trim() ? `{${chaine(texte)}}` : texte;
   }
   const type = typeDe(valeur, contexte);
-  if (type.genre === 'liste') return `{${expression(valeur, contexte)}.join(', ')}`;
+  if (type.genre === 'liste' || type.genre === 'octets') return `{${expression(valeur, contexte)}.join(', ')}`;
   if (type.genre === 'booleen') return `{${expression(valeur, contexte)} ? 'vrai' : 'faux'}`;
   return `{${expression(valeur, contexte)}}`;
 }

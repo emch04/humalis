@@ -4,6 +4,7 @@
  * Rien ici ne touche au disque ni à Node : le même code tourne dans le navigateur.
  * Les règles sont celles du serveur produit par `humalis compile --cible serveur`.
  */
+import { estDecimalJson, estOctetsJson } from '../../analyse/formats-decimaux-octets.js';
 import { horsBornes, type Bornes } from '../../cibles/serveur/bornes.js';
 import { camel } from '../../cibles/web/noms.js';
 import type { TypeChamp } from '../../ri/types.js';
@@ -90,7 +91,7 @@ export class Transactions {
 // ─── La forme des données ───────────────────────────────────────────────────
 
 export type Schema = Record<string, SchemaChamp>;
-export type SchemaChamp = 'texte' | 'nombre' | 'booleen' | 'date' | 'image' | 'fichier' | { liste: SchemaChamp } | { fiche: Schema };
+export type SchemaChamp = 'texte' | 'decimal' | 'octets' | 'nombre' | 'booleen' | 'date' | 'image' | 'fichier' | { liste: SchemaChamp } | { fiche: Schema };
 
 export const schemaDe = (type: TypeChamp): SchemaChamp => {
   if (type.genre === 'texte' && type.image) return 'image';
@@ -101,6 +102,8 @@ export const schemaDe = (type: TypeChamp): SchemaChamp => {
 
 const NOMS: Record<string, string> = {
   texte: 'un texte',
+  decimal: 'une chaîne JSON décimale canonique, limitée à 28 chiffres et à 28 décimales',
+  octets: 'une liste d’entiers de 0 à 255',
   nombre: 'un nombre',
   booleen: 'vrai ou faux (true ou false)',
   date: 'une date (par exemple 2026-01-31)',
@@ -118,6 +121,8 @@ function conforme(type: SchemaChamp, valeur: unknown): boolean {
     return Object.keys(fiche).length === Object.keys(type.fiche).length &&
       Object.entries(type.fiche).every(([nom, champ]) => Object.hasOwn(fiche, nom) && conforme(champ, fiche[nom]));
   }
+  if (type === 'decimal') return estDecimalJson(valeur);
+  if (type === 'octets') return estOctetsJson(valeur);
   if (type === 'texte') return typeof valeur === 'string';
   if (type === 'image') {
     if (valeur === null) return true;
@@ -198,7 +203,7 @@ export function lireFiltres(schema: Schema, requete: URLSearchParams): Filtres |
       if (cle === 'depuis') filtres.depuis = entier(brut);
       continue;
     }
-    if (typeof type === 'object' || type === 'image' || type === 'fichier') continue;
+    if (typeof type === 'object' || type === 'image' || type === 'fichier' || type === 'octets') continue;
     if (brut === undefined) return null;
     if (type === 'nombre') {
       const nombre = brut.trim() === '' ? Number.NaN : Number(brut);
