@@ -15,7 +15,7 @@ import type { Boucle, Expression, Instruction, Programme, Test } from '../parser
 import type { SurCarteGraphique } from '../parser/ast-gpu.js';
 import { remonterCarteGraphique } from '../parser/jeux.js';
 import type { Hote } from './interactions.js';
-import { type TypeValeur, estConnu, decrireType } from './types.js';
+import { type TypeValeur, estConnu, decrireType, decrireListe } from './types.js';
 
 /** Ce qu'une boucle sur la carte graphique lit et écrit. */
 export interface InfoNoyau {
@@ -28,6 +28,9 @@ export interface InfoNoyau {
 }
 
 export const NOYAUX = new WeakMap<Boucle | SurCarteGraphique, InfoNoyau>();
+
+/** Le début des refus d'un noyau : chaque `refuser` y ajoute sa raison. */
+const PREFIXE_NOYAU = 'sur la carte graphique, on calcule avec des nombres, des listes de nombres lues par position, des « si » et des boucles bornées : ';
 
 /** Les fonctions de calcul que la carte connaît. */
 const OPERATIONS = new Set(['puissance', 'valeurAbsolue', 'arrondiInferieur', 'arrondiSuperieur', 'sinus', 'cosinus', 'tangente', 'pi', 'exponentielle', 'logarithme']);
@@ -65,6 +68,11 @@ class Verification {
   private profondeur = 0;
   private signale = false;
 
+  /** Vrai si une erreur a déjà été dite pour ce noyau. */
+  get aSignale(): boolean {
+    return this.signale;
+  }
+
   constructor(
     private readonly hote: HoteNoyau,
     private variable: string | undefined,
@@ -78,7 +86,7 @@ class Verification {
   private refuser(quoi: string, ligne: number): void {
     if (this.signale) return;
     this.signale = true;
-    this.hote.erreur(`sur la carte graphique, on calcule avec des nombres, des listes de nombres lues par position, des « si » et des boucles bornées : ${quoi}`, ligne);
+    this.hote.erreur(PREFIXE_NOYAU + quoi, ligne);
   }
 
   private estLocale(nom: string): boolean {
@@ -295,7 +303,7 @@ export function verifierBoucleCarteGraphique(hote: HoteNoyau, boucle: Boucle): v
   v.bloc(boucle.corps);
   v.finir();
   const info = v.info();
-  if (!info.listes.some((l) => l.ecrite)) {
+  if (!v.aSignale && !info.listes.some((l) => l.ecrite)) {
     hote.avertissement(`cette boucle sur la carte graphique n'écrit dans aucune liste : son calcul est perdu. Écrivez changer element ${boucle.variable} de sortie par …`, boucle.ligne);
   }
   NOYAUX.set(boucle, info);
@@ -311,19 +319,19 @@ export function verifierCarteGraphique(hote: HoteNoyau, sur: SurCarteGraphique, 
   const v = new Verification(hote, undefined);
   const nombres = (e: Expression, quoi: string) => {
     const t = typeDe(e);
-    if (estConnu(t) && !(t.genre === 'liste' && (!estConnu(t.de) || t.de.genre === 'nombre'))) hote.erreur(`${quoi} sur la carte graphique demande une liste de nombres ; ici, ${decrireType(t)}.`, sur.ligne);
+    if (estConnu(t) && !(t.genre === 'liste' && (!estConnu(t.de) || t.de.genre === 'nombre'))) hote.erreur(`${quoi} sur la carte graphique demande une liste de nombres ; ici, ${decrireListe(t)}.`, sur.ligne);
   };
   const valeur = sur.valeur;
-  if (valeur.type === 'Agregat') nombres(valeur.liste, '« somme de … »');
+  // « somme de … » et « m fois n » : leurs vérifications ordinaires disent déjà ce qui ne va pas.
   if (valeur.type === 'ListeAvecFonction') {
     nombres(valeur.liste, '« transformer … »');
     const f = valeur.fonction;
     if (f.type === 'Reference') v.appel(f.nom, [], sur.ligne);
+    // Une fonction écrite sur place ; son nombre de valeurs reçues est déjà vérifié par « transformer ».
     else if (f.type === 'FonctionAnonyme') {
-      if (f.parametres.length !== 1) hote.erreur('la fonction de « transformer … sur la carte graphique » reçoit un nombre : (x donne x * 2).', sur.ligne);
       v.ouvrir(f.parametres.map((p) => p.nom));
       v.expression(f.corps);
-    } else hote.erreur('« transformer … sur la carte graphique » prend une fonction du fichier, ou une fonction écrite sur place : (x donne x * 2).', sur.ligne);
+    }
   }
   NOYAUX.set(sur, v.info());
 }

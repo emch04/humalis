@@ -10,6 +10,7 @@
  * Ce qui n'est pas encore traduit est refusé avant d'écrire quoi que ce soit, avec sa ligne (verifierPourC).
  */
 import { ecrireNoyau, noyauTransformer } from '../commun/gpu.js';
+import { C_CARTE_INCLURE } from './execution-carte.js';
 import type { Action, Application, FonctionRI, PartieVariable, Test, TypeValeur, Valeur } from '../../ri/types.js';
 import { estCombine } from '../../ri/types.js';
 import { sousActions } from '../../ri/actions.js';
@@ -1256,6 +1257,7 @@ ${tete.join('\n')}${tete.length ? '\n' : ''}  return ${condition};
       case 'parallele': {
         // « pour chaque i … sur la carte graphique » : le noyau sur le processeur, en précision simple (execution-carte.ts).
         const n = `h_noyau_${++this.compteur}`;
+        this.inclureCarte();
         this.tirees.push(ecrireNoyau('c', a.noyau, a.corps, a.variable, a.noyau.definitions ?? [], n).code);
         l.push(`${r}{`);
         const listes = a.noyau.listes.map((liste, k) => `${n}_l${k}`);
@@ -1301,9 +1303,16 @@ ${tete.join('\n')}${tete.length ? '\n' : ''}  return ${condition};
   private noyauC(v: Extract<Valeur, { type: 'gpu' }>): string {
     const k = noyauTransformer(v.fonction!, v.noyau.fonctions);
     const n = `h_noyau_${++this.compteur}`;
+    this.inclureCarte();
     this.tirees.push(ecrireNoyau('c', k.noyau, k.corps, k.variable, v.noyau.definitions ?? [], n).code);
     return n;
   }
+
+  /** Avant le premier noyau : math.h et stdlib.h (seul un programme qui calcule sur la carte en a besoin ici). */
+  private inclureCarte(): void {
+    this.avecCarte = true;
+  }
+  private avecCarte = false;
 
   // ─── Les fonctions ────────────────────────────────────────────────────
 
@@ -1560,7 +1569,7 @@ ${this.externes.size ? `\n/* ─── Les fonctions C appelées (« utiliser bi
 ${this.prototypes.join('\n')}
 ${this.prototypePrincipal}
 ${this.statiques.length ? `\n${this.statiques.join('\n')}\n` : ''}
-${this.tirees.length ? `\n/* ─── Les fonctions sans nom et les conditions des « dont » ─────────── */\n\n${this.tirees.join('\n')}` : ''}
+${this.tirees.length ? `\n/* ─── Les fonctions sans nom et les conditions des « dont » ─────────── */\n\n${this.avecCarte ? `${C_CARTE_INCLURE}\n` : ''}${this.tirees.join('\n')}` : ''}
 /* ─── Les fonctions du fichier ─────────────────────────────────────── */
 
 ${fonctions.join('\n')}

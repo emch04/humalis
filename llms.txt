@@ -7,12 +7,12 @@ Humalis est un langage en français. Un fichier .humalis décrit des pages, des 
 Les listes de mots ci-dessous disent ce que le langage reconnaît, pas comment l’écrire : un mot seul (« minutes », « jour », « h ») n’est pas une phrase. Pour écrire une phrase, pars toujours d’un exemple de ce guide, et vérifie avec `humalis verifier`.
 
 - Une page commence par `page "nom" :`. Son contenu est indenté de 4 espaces ; chaque bloc ajoute 4 espaces.
-- Les éléments d’écran pris en charge : titre, texte, image, bouton, lien, champ, formulaire, section, bloc, ligne, colonne, grille, liste numérotée, sous-titre, liste, tableau, fenêtre, vidéo, menu, icône, badge, avatar, progression, chargement, étoiles, compteur, code QR, vue web, onglets, onglet, déroulant, accordéon, carrousel, fil d’Ariane, audio, fichier, carte, marqueur, graphique, série, sélecteur. Leur texte s’écrit entre guillemets.
+- Les éléments d’écran pris en charge : titre, texte, image, bouton, lien, champ, formulaire, section, bloc, ligne, colonne, grille, liste numérotée, sous-titre, liste, tableau, fenêtre, vidéo, menu, icône, badge, avatar, progression, chargement, étoiles, compteur, code QR, vue web, onglets, onglet, déroulant, accordéon, carrousel, fil d’Ariane, audio, fichier, carte, marqueur, graphique, série, scène, rectangle, cercle, sélecteur. Leur texte s’écrit entre guillemets.
 - Déclare une valeur avec `variable nom = valeur` ; une condition commence par `si ... :`.
-- Les événements pris en charge : quand client part, quand, utilisateur, clique, sur, survole, charge, soumis, ecrit, arrête d’écrire, glisse, appuie, arrive en bas de, change d’adresse, l’ordre de … change, appel. Écris l’événement sous l’élément visé, puis l’action dans son bloc.
-- Les actions prises en charge : retirer la cle, lancer tache, recevoir depuis, lire le fichier, ecrire, quitter avec le code, attendre, creer le dossier, supprimer le fichier, lancer la commande, ecouter en tcp, ecouter en udp, se connecter en tcp, se connecter en websocket, envoyer a connexion, recevoir de, fermer, envoyer en udp, repondre, arreter d'ecouter, envoyer au client, refuser, afficher, erreur, montrer, cacher, changer, rediriger, ajouter, retirer, envoyer, requête, signaler, vider cache, connecter, déconnecter, supprimer mon compte avec …, créer mon compte avec … et …, confirmer mon adresse, connecter avec apple, connecter avec google, inviter … comme admin, demander un lien de mot de passe pour …, choisir le mot de passe avec …, csv, télécharger bon, recharger, charger la suite de, vider champ, basculer thème, continuer vers, revenir, requête, enregistrer, recadrer, réussite, avertissement, pendant, disparaître, action, après, toutes, noter, copier, partager, confirmer, faire, refuser, notification, document, verifier, hors, position, mises à jour depuis, liens, profonds, apple, ios, macos, android, windows, montre, tele, application, site, reglages, recherche, glissant, actualiser, tirant, options, etat, outils, groupe, table, domaine, arriere, plan, scanner, vibrer, identité, signature, paquet, swift, produit, activer, ia, payer, rôle, cle, acces, double, authentification, locale, chiffree, synchronisee, on, widget, activite, raccourcis, commande, vocale, dire, lancer, demarrage, discret, systeme, tuile, mini, voiture, clic, droit, fichiers, clavier, touche, partage, ouvre, boutons, commencer, terminer, barre, minutes, mettre, jour, discussion, ouvrir, salle, réunion, rejoindre, quitter, exclure, appeler, décrocher, raccrocher.
+- Les événements pris en charge : quand client part, quand, utilisateur, clique, sur, survole, charge, soumis, ecrit, arrête d’écrire, glisse, appuie, arrive en bas de, change d’adresse, l’ordre de … change, appel, chaque image, touche. Écris l’événement sous l’élément visé, puis l’action dans son bloc.
+- Les actions prises en charge : retirer la cle, lancer tache, recevoir depuis, lire le fichier, ecrire, quitter avec le code, attendre, creer le dossier, supprimer le fichier, lancer la commande, ecouter en tcp, ecouter en udp, se connecter en tcp, se connecter en websocket, envoyer a connexion, recevoir de, fermer, envoyer en udp, repondre, arreter d'ecouter, envoyer au client, refuser, afficher, erreur, montrer, cacher, changer, rediriger, ajouter, retirer, envoyer, requête, signaler, vider cache, connecter, déconnecter, supprimer mon compte avec …, créer mon compte avec … et …, confirmer mon adresse, connecter avec apple, connecter avec google, inviter … comme admin, demander un lien de mot de passe pour …, choisir le mot de passe avec …, csv, télécharger bon, recharger, charger la suite de, vider champ, basculer thème, continuer vers, revenir, requête, enregistrer, recadrer, réussite, avertissement, pendant, disparaître, action, après, toutes, noter, copier, partager, confirmer, faire, refuser, notification, document, verifier, hors, position, mises à jour depuis, liens, profonds, apple, ios, macos, android, windows, montre, tele, application, site, reglages, recherche, glissant, actualiser, tirant, options, etat, outils, groupe, table, domaine, arriere, plan, scanner, vibrer, identité, signature, paquet, swift, produit, activer, ia, payer, rôle, cle, acces, double, authentification, locale, chiffree, synchronisee, on, widget, activite, raccourcis, commande, vocale, dire, lancer, demarrage, discret, systeme, tuile, mini, voiture, clic, droit, fichiers, clavier, touche, partage, ouvre, boutons, commencer, terminer, barre, minutes, mettre, jour, discussion, ouvrir, salle, réunion, rejoindre, quitter, exclure, appeler, décrocher, raccrocher, jouer, musique.
 - Les mots de liaison (ignorés dans une phrase mais interdits comme nom de variable) : le, la, les, un, une, des, de, du, à, au, aux, se, l', d', s', n', c', j', m', t'.
-- Les options d’un élément (après « avec », séparées par « et ») : et, minimum, maximum, avec, nom, partagée, mémorisée, secret, sans traduction, repliable, vertical, en cascade, indice, obligatoire, ancre, nouvel onglet, désactivé, accepte, latitude, longitude, zoom, tuiles, attribution, adresse, étiquette, étiquettes, valeur, public, message, annonce, raccourci, oui, h, jours, heures, regroupe, compte, rôles, seuls, peuvent, direct, déplacement, pièces, jointes, animée, en.
+- Les options d’un élément (après « avec », séparées par « et ») : et, minimum, maximum, avec, nom, partagée, mémorisée, secret, sans traduction, repliable, vertical, en cascade, indice, obligatoire, ancre, nouvel onglet, désactivé, accepte, latitude, longitude, zoom, tuiles, attribution, adresse, étiquette, étiquettes, valeur, public, message, annonce, raccourci, oui, h, jours, heures, regroupe, compte, rôles, seuls, peuvent, direct, déplacement, pièces, jointes, animée, rayon, opacité, rotation, case, volume, en.
 - Les droits d’une route du serveur : peut, lire, créer, modifier, supprimer, connecté, admin, seul, tout, monde, remplacement, auteur.
 
 ## Pièges fréquents
@@ -1520,6 +1520,36 @@ serveur "boutique" :
 - HUM-1002 « tous » ou « connecte » avec des rôles : s'écrivent seuls
 - HUM-1003 Un websocket sans événement : n'a aucun événement
 - HUM-1004 Profiler un fichier sans programme : « humalis profiler » mesure un programme
+- HUM-1017 Une scène sans description : une scène a sa description
+- HUM-1018 Un élément dans une scène : dans une scène, on dessine
+- HUM-1019 « a chaque image » sans scène : la page a besoin d’une scène
+- HUM-1020 Deux « a chaque image » dans une page : la page a déjà son « a chaque image »
+- HUM-1021 « a chaque image » qui attend : ne peut pas attendre
+- HUM-1022 Une touche qu’on ne peut pas tenir : n’est pas une touche qu’on tient
+- HUM-1023 Une touche lue dans l’affichage : se lit dans un événement
+- HUM-1024 Une scène qui n’existe pas : aucune scène ne s’appelle
+- HUM-1025 Une couleur qui n’en est pas une : n’est pas une couleur
+- HUM-1026 Une collision entre autre chose que des formes : compare deux formes
+- HUM-1027 Un fichier qui n’est pas un son : n’est pas un son
+- HUM-1028 Un son qui démarrerait tout seul : un son ne démarre jamais tout seul
+- HUM-1029 Une case qui n’est pas dans la planche : n’existe pas
+- HUM-1036 Une scène mal écrite : une scène a sa taille, en nombres
+- HUM-1037 « en boucle » sur un son court : « en boucle » va avec une musique
+- HUM-1038 Une couleur oubliée : il manque la couleur
+- HUM-1039 Une forme mal écrite : un cercle a son rayon
+- HUM-1040 Un réglage de forme inconnu ou mal écrit : ne se règle pas sur un cercle
+- HUM-1041 Un bouton ou une manette qui n’existe pas : la manette n'a pas de bouton
+- HUM-1042 Une touche, une collision ou « qui touchent » mal écrits : on écrit : si la touche "gauche" est enfoncee
+- HUM-1043 Une scène mal placée ou mal mesurée : une scène ne se répète pas dans une boucle
+- HUM-1044 Une valeur de forme hors de ses bornes : l’opacité va de 0
+- HUM-1045 « a chaque image » mal placé ou vide : s’écrit au premier niveau de la page
+- HUM-1030 Une boucle sur la carte qui écrit ailleurs que dans sa case : n'écrit que dans la case de son tour
+- HUM-1031 Une boucle sur la carte qui change une variable d’avant elle : ne change pas une variable d'avant la boucle
+- HUM-1032 Ce que la carte graphique ne sait pas faire : sur la carte graphique, on calcule avec des nombres
+- HUM-1033 Une liste écrite lue à une autre case : elle ne la lit qu'à la case de son tour
+- HUM-1034 « sur la carte graphique » mal placé : « sur la carte graphique » suit m fois n
+- HUM-1035 Une liste qui n’est pas faite de nombres : demande une liste de nombres
+- HUM-1046 Une boucle sur la carte avec des réglages de page, ou sans écriture : n'écrit dans aucune liste
 - HUM-0735 Écrire le bloc optimiste : en supposant que ça marche
 - HUM-0736 Fermer la phrase du bloc optimiste : deux-points après
 - HUM-0737 Placer le bloc dans un événement : ne sert que dans un événement

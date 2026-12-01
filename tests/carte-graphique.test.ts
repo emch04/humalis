@@ -87,7 +87,8 @@ describe('carte graphique — l’analyse : les erreurs', () => {
   });
 
   it('une liste de textes ne va pas sur la carte', () => {
-    expect(erreurs(dans('>variable noms = ["a", "b"]', '>variable n = somme de noms sur la carte graphique'))[0]).toContain('demande une liste de nombres');
+    const source = programme('fonction moitie avec x (nombre) rend nombre :', '>rendre x / 2', 'programme :', '>variable noms = ["a", "b"]', '>variable n = transformer noms avec moitie sur la carte graphique');
+    expect(erreurs(source)).toEqual(['5 : « transformer … » sur la carte graphique demande une liste de nombres ; ici, une liste de textes.']);
   });
 });
 

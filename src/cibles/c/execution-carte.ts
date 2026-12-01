@@ -5,11 +5,12 @@
  */
 import { PARTIELLES, noyauProduitMatrices, noyauSomme } from '../commun/gpu.js';
 
+/** Ce qu'un programme qui a des noyaux ajoute en tête de leur code : ils calculent avec math.h et libèrent leurs listes. */
+export const C_CARTE_INCLURE = '#include <math.h>\n#include <stdlib.h>';
+
 /** Les déclarations, ajoutées à humalis.h. */
 export const C_CARTE_H = String.raw`
-/* La carte graphique (sur le processeur, en précision simple) : ses noyaux, dans programme.c, calculent avec math.h. */
-#include <math.h>
-#include <stdlib.h>
+/* La carte graphique (sur le processeur, en précision simple). */
 #if defined(__GNUC__) || defined(__clang__)
 #define H_PEUT_SERVIR __attribute__((unused))
 #else
