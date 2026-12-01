@@ -229,6 +229,8 @@ export class ExpressionsCs {
         return `V.T(Etat(${chaineCs(v.variable)}).Message.Lire())`;
       case 'mouvementReduit':
         return '!SystemParameters.ClientAreaAnimation';
+      case 'jeu':
+        return 'false /* jeux : à venir */';
       case 'themeSombre':
         return 'Apparence.Sombre';
       case 'themeAutomatique':

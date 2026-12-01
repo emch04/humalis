@@ -178,6 +178,8 @@ export class Valeurs {
         return `${nomEtatRequete(v.variable)}.message`;
       case 'mouvementReduit':
         return 'mouvementReduit()';
+      case 'jeu':
+        return 'false /* jeux : à venir */';
       case 'themeSombre':
         return 'Apparence.sombre()';
       case 'themeAutomatique':

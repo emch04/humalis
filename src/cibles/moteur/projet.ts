@@ -31,6 +31,7 @@ import { robotsTxt, manifeste, fichiersDuSite, avecManifeste, fichiersHorsLigne 
 import { camel, chaine, pascal } from '../web/noms.js';
 import type { Diagnostic } from '../../analyse/erreurs.js';
 import { MOTEUR_JS } from './execution.js';
+import { JEUX_CSS, JEUX_JS } from '../commun/jeux-web.js';
 import { LIGNES_NAVIGATEUR_JS, lignesViteJs } from '../commun/lignes-web.js';
 import { GenerateurMoteur, NOMS_RESERVES, type ContexteMoteur } from './page.js';
 import { outilsJs, navigationJs } from './outils.js';
@@ -375,6 +376,8 @@ document.title = ${traduit('Page introuvable')};
     fichiers.set('public/humalis/leaflet.js', LEAFLET_JS);
     fichiers.set('public/humalis/leaflet.css', LEAFLET_CSS);
   }
+  // Les jeux : scènes, « a chaque image », clavier, manettes, doigt et sons (commun/jeux-web.ts).
+  if (textes.some((c) => /from '\.\.\/humalis\/jeux\.js'|from '\.\/jeux\.js'/.test(c))) fichiers.set('src/humalis/jeux.js', JEUX_JS);
   if (textes.some((c) => /\bhumalisGraphique\./.test(c))) {
     fichiers.set('src/humalis/graphique.js', `import * as humalis from './outils.js';\n${GRAPHIQUE_JS.replace("'use strict';", '')}\nexport { humalisGraphique };\n`);
   }
@@ -389,7 +392,7 @@ document.title = ${traduit('Page introuvable')};
   const tout = [...fichiers.values()];
   const formulaires = JSON.stringify([...application.ecrans, ...application.composants].map((e) => e.vue)).match(/"type":"formulaire"|"saisie":/) !== null;
   const blocs = JSON.stringify([...application.ecrans, ...application.composants].map((e: { vue: NoeudVue[] }) => e.vue)).includes('"type":"bloc"');
-  fichiers.set('src/humalis/styles.css', styles(formulaires, blocs) + cssEcran(tout) + cssElements(tout) + cssSautsDeLigne(application) + cssMouvement(tout) + cssInteractions(tout) + cssGraphique(tout, application.theme?.couleurs.map((c) => c.nom)) + cssTheme(application.theme, bascule, options.polices) + '\n::view-transition-old(root), ::view-transition-new(root) { animation-duration: 0.15s; }\n');
+  fichiers.set('src/humalis/styles.css', styles(formulaires, blocs) + cssEcran(tout) + cssElements(tout) + cssSautsDeLigne(application) + cssMouvement(tout) + cssInteractions(tout) + cssGraphique(tout, application.theme?.couleurs.map((c) => c.nom)) + (tout.some((c) => c.includes('humalis-scene')) ? JEUX_CSS : '') + cssTheme(application.theme, bascule, options.polices) + '\n::view-transition-old(root), ::view-transition-new(root) { animation-duration: 0.15s; }\n');
 
   if (application.site) {
     fichiers.set('public/robots.txt', robotsTxt(application.site, application.site.indexation ? adresse : undefined));

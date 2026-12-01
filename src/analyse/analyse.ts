@@ -86,6 +86,7 @@ import { verifierElementEcran, verifierBlocEcran, type Signaler } from './ecran.
 import { connaitreIconesDessinees } from '../vocabulaire/icones.js';
 import { verifierChoixFichier, verifierEnvoiFichier, typeFichierChoisi, aUnApercu, recenserFichiers, recenserCaptures, TYPE_FICHIER_DU_SERVEUR, type FichiersDeLaPage } from './fichiers.js';
 import { verifierCarte, verifierMarqueur } from './carte.js';
+import { JeuxDeLaPage, sceneDuTest, TYPE_POINT } from './jeux.js';
 import { verifierMouvement, verifierDefilementsDeLaPage, verifierImage, verifierAudio, verifierVideo, verifierVueWeb, verifierPrioritairesDeLaPage, verifierGraphique, verifierDossiersMedias } from './medias.js';
 import { DEVISES } from '../cibles/format.js';
 import { COULEURS_CSS } from '../cibles/web/styles.js';
@@ -744,6 +745,7 @@ class AnalysePage {
   ) {
     this.elements = new ElementsPage(page, resultat.diagnostics);
     resultat.elements.set(page, this.elements);
+    this.jeux = new JeuxDeLaPage(this.hote(), page.corps);
     this.recenserInteractions(page.corps);
 
     for (const instruction of page.corps) {
@@ -752,6 +754,9 @@ class AnalysePage {
       }
     }
   }
+
+  /** Les scènes, « a chaque image » et les valeurs des jeux de la page (jeux.ts). */
+  private readonly jeux: JeuxDeLaPage;
 
   /** Le nombre de boucles ouvertes dans un événement ou une fonction (pour « arreter »). */
   private boucles = 0;
@@ -1488,6 +1493,17 @@ class AnalysePage {
         this.graphique(instruction, contexte);
         return;
 
+      // Les jeux (jeux.ts).
+      case 'Scene':
+        this.jeux.scene(instruction, { contexte, dansFonction: this.fonctionOuverte !== undefined, dansUneBoucle: this.bouclesDeVue > 0, corps: () => this.sousBloc(instruction.corps, 'vue', place) });
+        return;
+      case 'FormeScene':
+        this.jeux.forme(instruction);
+        return;
+      case 'SonJeu':
+        this.jeux.son(instruction, { contexte, dansFonction: this.fonctionOuverte !== undefined });
+        return;
+
       case 'Formulaire':
         this.formulaire(instruction, contexte, place);
         return;
@@ -1535,7 +1551,14 @@ class AnalysePage {
         const surete = sureteDuTest(instruction.test);
         this.branches.push(this.elements.elementsDe(instruction.alors));
         this.surs.push(new Map(surete.vrai.map((n) => [n, true])));
+        // « si l'utilisateur touche "terrain" : » : sa branche lit « point » (jeux.ts).
+        const touchee = sceneDuTest(instruction.test) !== undefined;
+        if (touchee) {
+          this.portees.ouvrir();
+          this.portees.declarerSymbole({ nom: 'point', ligne: instruction.ligne, type: TYPE_POINT });
+        }
         this.sousBloc(instruction.alors, contexte, place);
+        if (touchee) this.portees.fermer();
         this.surs.pop();
         this.branches.pop();
         this.garde = avant;
@@ -2563,6 +2586,7 @@ class AnalysePage {
       );
     }
 
+    let implicite: { nom: string; type: TypeValeur } | undefined;
     if (evenement.genre === 'arrierePlan' && (place.genre !== 'page' || this.pileBlocs.length > 0)) {
       this.erreur('« en arriere plan : » s’écrit directement dans la page, hors de tout bloc et de toute boucle.', evenement.ligne);
     }
@@ -2570,6 +2594,11 @@ class AnalysePage {
       this.soumission(evenement, place);
     } else if (evenement.genre === 'adresseVueWeb') {
       this.vueWebVisee(evenement, place);
+    } else if (evenement.genre === 'image' || evenement.genre === 'toucheScene') {
+      // Les jeux (jeux.ts) : « a chaque image », « quand l'utilisateur touche "terrain" ».
+      const jeu = this.jeux.evenement(evenement, { auPremierNiveau: place.genre === 'page' && this.pileBlocs.length === 0, dansUneBoucle: place.genre === 'boucle' });
+      this.resultat.cibles.set(evenement, jeu.cibles);
+      implicite = jeu.implicite;
     } else if (['touche', 'saisie', 'pauseSaisie', 'bas', 'ordre', 'glisse'].includes(evenement.genre)) {
       this.evenementInteraction(evenement, place);
     } else if (evenement.cible !== undefined) {
@@ -2614,6 +2643,8 @@ class AnalysePage {
     // « change d'adresse » : « adresse » est la nouvelle adresse de la vue web, lisible dans l'événement seulement.
     this.portees.ouvrir();
     if (evenement.genre === 'adresseVueWeb') this.portees.declarerSymbole({ nom: 'adresse', ligne: evenement.ligne, type: TEXTE });
+    // « ecart » dans « a chaque image », « point » dans « quand l'utilisateur touche "…" ».
+    if (implicite) this.portees.declarerSymbole({ ...implicite, ligne: evenement.ligne });
     this.sousBloc(evenement.corps, 'evenement', place);
     this.portees.fermer();
     Object.assign(this.cadre, cadre);
@@ -3036,6 +3067,8 @@ class AnalysePage {
       case 'ThemeSombre':
       case 'ThemeAutomatique':
         return BOOLEEN;
+      case 'ValeurJeu':
+        return this.jeux.valeur(expression, { contexte: this.contexteActuel, dansFonction: this.fonctionOuverte !== undefined });
       case 'EtatUtilisateur':
         this.litLaSession = true;
         this.demandeUnServeur(`utilisateur est ${expression.etat.replace(/^role:/, '')}`, expression.ligne);

@@ -168,7 +168,7 @@ export class GenerateurBloc implements HoteActions {
       clic: `QuandClique${cible}`, survol: `QuandSurvole${cible}`, soumission: `QuandEnvoie${cible}`, chargement: 'QuandLaPageSeCharge',
       minuterie: 'QuandLaMinuterieSonne', touche: 'QuandOnAppuie', saisie: `QuandOnEcritDans${cible}`, pauseSaisie: `QuandOnArreteDEcrireDans${cible}`,
       bas: 'QuandOnArriveEnBas', ordre: 'QuandLOrdreChange', glisse: `QuandOnGlisse${pascalSens(g.sens)}`, commandeMenu: 'QuandLaCommandeEstChoisie', arrierePlan: 'EnArrierePlan',
-      adresseVueWeb: 'QuandLAdresseChange',
+      adresseVueWeb: 'QuandLAdresseChange', image: 'AChaqueImage', toucheScene: `QuandOnToucheLaScene${cible}`,
     }[g.declencheur];
     // « en arriere plan » d'une page : une tâche planifiée à part (voir formes.ts), pas une méthode de la page.
     if (g.declencheur === 'arrierePlan') {

@@ -32,6 +32,7 @@ import { estGraphique, analyserGraphique, estSerieSeule, refuserSerieSeule } fro
 import { estTheme, analyserTheme, estChangerTheme, analyserChangerTheme } from './theme.js';
 import { analyserAUneSuite, analyserPhraseMorceaux, apresInstruction, lireMorceau, requeteParMorceaux } from './morceaux.js';
 import { uniteDeMesure } from '../analyse/unites.js';
+import { analyserInstructionJeu, analyserValeurJeu, analyserSuiteJeu, analyserComparaisonJeu, analyserCollision } from './jeux.js';
 import { estInteraction, analyserInteraction, lireSuiteMessage, lireEvenementUtilisateur, estEvenementOrdre, lireEvenementOrdre, estEvenementVueWeb, lireEvenementVueWeb, uniteDe, MILLISECONDES, estUneDuree, type OutilsParser } from './interactions.js';
 import type {
   Programme,
@@ -2037,6 +2038,9 @@ export function analyserBloc(flux: FluxTokens, intercepter?: (flux: FluxTokens) 
 export function analyserInstruction(flux: FluxTokens): Instruction {
   const natif = analyserComposantNatif(flux);
   if (natif) return natif;
+  // Les jeux : « scene … : », « a chaque image : », les formes d'une scène, les sons (jeux.ts).
+  const jeu = analyserInstructionJeu(flux, OUTILS);
+  if (jeu) return jeu;
   // Le réseau d'un programme : « ecouter en tcp … », « se connecter en tcp … », « envoyer … a connexion »… (reseau.ts).
   const reseau = analyserActionReseau(flux);
   if (reseau) return reseau;
@@ -3578,7 +3582,7 @@ function comparaisonSuit(flux: FluxTokens, decalage: number): boolean {
 /** « d a la cle "x" », « t correspond au motif "…" » : des comparaisons sans « est » (les petits mots sont sautés). */
 function comparaisonDeMots(flux: FluxTokens, i: number): boolean {
   const token = flux.regarder(i);
-  return (estLeMot(token, 'cle') && ['la', 'a'].includes(flux.liaisonA(i)?.valeur ?? '')) || (estLeMot(token, 'correspond') && estLeMot(flux.regarder(i + 1), 'motif'));
+  return (estLeMot(token, 'cle') && ['la', 'a'].includes(flux.liaisonA(i)?.valeur ?? '')) || (estLeMot(token, 'correspond') && estLeMot(flux.regarder(i + 1), 'motif')) || estLeMot(token, 'touche');
 }
 
 /**
@@ -3643,6 +3647,8 @@ function analyserEt(flux: FluxTokens, continuer: () => boolean = () => true): Te
 function analyserComparaison(flux: FluxTokens): Comparaison {
   const etatReunion = analyserEtatReunion(flux);
   if (etatReunion) return etatReunion;
+  const etatJeu = analyserComparaisonJeu(flux);
+  if (etatJeu) return etatJeu;
   // « si non actif : » : le contraire d'une valeur ; « si non prix est egal a 1 », « non minuscules de titre
   // contient q » : d'une comparaison, dont la valeur peut être calculée.
   if (estLeMot(flux.actuel(), 'non')) {
@@ -3703,6 +3709,9 @@ function analyserComparaison(flux: FluxTokens): Comparaison {
   }
 
   const gauche = analyserOperande(flux);
+  // « balle touche raquette » (jeux.ts).
+  const collision = analyserCollision(flux, gauche, analyserFacteurSeul);
+  if (collision) return collision;
   // « tant que vrai : », « si faux : » : une valeur écrite ne change jamais, ce n'est pas une condition.
   if (gauche.type === 'Booleen' && finDeCondition(flux.actuel())) {
     throw new ErreurSyntaxique(
@@ -4060,6 +4069,8 @@ function analyserFacteurSeul(flux: FluxTokens): Expression {
 
   const tempsReel = analyserValeurTempsReel(flux);
   if (tempsReel) return tempsReel;
+  const valeurJeu = analyserValeurJeu(flux);
+  if (valeurJeu) return valeurJeu;
 
   // « champ "Confirme" » partout où une valeur est attendue : à droite d'une comparaison,
   // dans « avec telephone = champ "Téléphone" », dans un calcul.
@@ -4292,6 +4303,8 @@ function analyserFacteurSeul(flux: FluxTokens): Expression {
     flux.avancer();
     valeur = { type: 'OperationGeneraliste', operation: 'produitMatrices', arguments: [valeur, analyserFacteurSeul(flux)], ligne: token.ligne };
   }
+  // « briques qui touchent balle » (jeux.ts).
+  valeur = analyserSuiteJeu(flux, valeur, analyserFacteurSeul);
   while (estLeMot(flux.actuel(), 'dont')) {
     flux.avancer();
     // Le « et » ou le « ou » restent au filtre seulement si une comparaison les suit : « fiche avec l liste dont a est vrai et prix 3 ».

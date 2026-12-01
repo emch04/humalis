@@ -16,6 +16,7 @@ import type { Cible, EntreeVocabulaire, Traduction } from './types.js';
 import { ENTREES_ECRAN } from './table-ecran.js';
 import { ENTREES_MEDIAS } from './table-medias.js';
 import { ENTREES_INTERACTIONS } from './table-interactions.js';
+import { ENTREES_JEUX } from './table-jeux.js';
 import { ENTREES_TEMPS_REEL } from './table-temps-reel.js';
 import { ENTREES_LANGUES } from './table-langues.js';
 
@@ -4972,6 +4973,8 @@ export const VOCABULAIRE: readonly EntreeVocabulaire[] = [
   // ─── Les interactions (plan 2026-10-30-interactions) ─────────────────
   ...ENTREES_INTERACTIONS,
   ...ENTREES_TEMPS_REEL,
+  // ─── Les jeux (plan 2026-12-01-jeux-et-gpu) ───
+  ...ENTREES_JEUX,
 
   // ─── Les langues (plan 2026-10-30-qualite-publication, partie 1) ───
   ...ENTREES_LANGUES,

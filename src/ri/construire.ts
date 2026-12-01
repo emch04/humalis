@@ -1,4 +1,5 @@
 import { ligneLocale } from '../fichiers.js';
+import { sceneDe, formeDe, sonDe, valeurJeuDe, localePoint, localePointVue, localesEvenement } from './jeux.js';
 import { uniteDeMesure } from '../analyse/unites.js';
 import { simplifier } from '../analyse/elements.js';
 import { camel } from '../cibles/web/noms.js';
@@ -132,6 +133,8 @@ const DECLENCHEURS: Record<GenreEvenement, Gestionnaire['declencheur']> = {
   arrierePlan: 'arrierePlan',
   commandeMenu: 'commandeMenu',
   adresseVueWeb: 'adresseVueWeb',
+  image: 'image',
+  toucheScene: 'toucheScene',
 };
 
 /** Les touches sous leur forme canonique (l'analyse a déjà refusé celles qui n'existent pas). */
@@ -567,10 +570,13 @@ class Construction {
   }
 
   private gestionnaire(evenement: Extract<Instruction, { type: 'Evenement' }>): Gestionnaire {
+    const declencheur = DECLENCHEURS[evenement.genre];
+    const cibles = this.analyse.cibles.get(evenement) ?? [];
     return {
-      declencheur: DECLENCHEURS[evenement.genre],
-      cibles: this.analyse.cibles.get(evenement) ?? [],
-      actions: this.actions(evenement.corps),
+      declencheur,
+      cibles,
+      // « ecart » (a chaque image) et « point » (touche une scène) : des locales en tête (jeux.ts).
+      actions: [...localesEvenement({ declencheur, cibles, actions: [], ligne: evenement.ligne }), ...this.actions(evenement.corps)],
       ...(evenement.touches !== undefined ? { touches: touchesDe(evenement.touches) } : {}),
       ...(evenement.sens !== undefined ? { sens: evenement.sens } : {}),
       // « arrete d'ecrire » attend 300 millisecondes, sauf si une autre durée est écrite.
@@ -615,6 +621,14 @@ class Construction {
           break;
         }
 
+        // Les jeux (jeux.ts) : la scène et ses formes.
+        case 'Scene':
+          noeuds.push(sceneDe(instruction, { valeur: (e) => this.valeur(e), vue: (i) => this.vue(i, gestionnaires) }));
+          break;
+        case 'FormeScene':
+          noeuds.push(formeDe(instruction, { valeur: (e) => this.valeur(e), vue: (i) => this.vue(i, gestionnaires) }));
+          break;
+
         case 'Graphique':
           noeuds.push(graphiqueDe(instruction, `graphique-${ligneLocale(instruction.ligne)}`, (e) => this.valeur(e), this.analyse.couleursTheme, {
             serie: (texte) => this.enLangues(texte),
@@ -641,7 +655,7 @@ class Construction {
           noeuds.push({
             type: 'condition',
             test: this.test(instruction.test),
-            alors: this.vue(instruction.alors, gestionnaires),
+            alors: [...localePointVue(instruction.test, instruction.ligne), ...this.vue(instruction.alors, gestionnaires)],
             sinon: this.vue(instruction.sinon, gestionnaires),
             ligne: instruction.ligne,
           });
@@ -1085,6 +1099,9 @@ class Construction {
         case 'Vibration':
           actions.push({ type: 'vibration' });
           break;
+        case 'SonJeu':
+          actions.push(sonDe(instruction, { valeur: (e) => this.valeur(e) }));
+          break;
         case 'GesteReunion':
           actions.push({ type: 'gesteReunion', geste: instruction.geste, ...(instruction.valeur ? { valeur: this.valeur(instruction.valeur) } : {}) });
           if (instruction.puis) actions.push(...this.actions(instruction.puis));
@@ -1133,7 +1150,7 @@ class Construction {
           actions.push({
             type: 'si',
             test: this.test(instruction.test),
-            alors: this.actions(instruction.alors),
+            alors: [...localePoint(instruction.test), ...this.actions(instruction.alors)],
             sinon: this.actions(instruction.sinon),
           });
           break;
@@ -1643,6 +1660,8 @@ function traduireValeur(expression: Expression, analyse: ResultatAnalyse): Valeu
       return { type: 'themeSombre' };
     case 'ThemeAutomatique':
       return { type: 'themeAutomatique' };
+    case 'ValeurJeu':
+      return valeurJeuDe(expression, { valeur });
   }
 }
 

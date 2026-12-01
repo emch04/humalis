@@ -496,6 +496,8 @@ export class Valeurs {
       case 'mouvementReduit':
         this.portee.besoins.add('mouvementReduit');
         return { code: 'mouvementReduit', type: BOOLEEN, opt: false };
+      case 'jeu':
+        return { code: 'false /* jeux : à venir */', type: BOOLEEN, opt: false };
       case 'themeSombre':
         this.portee.besoins.add('themeSombre');
         return { code: '(apparence == .dark)', type: BOOLEEN, opt: false };

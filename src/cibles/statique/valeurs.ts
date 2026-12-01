@@ -11,6 +11,7 @@
  */
 import { estCombine, type Valeur, type Test, type TypeValeur, type Action, type FonctionRI, type PartiesTexte } from '../../ri/types.js';
 import { camel, chaine } from '../web/noms.js';
+import { valeurJeuJs, valeurJeuInitiale } from '../commun/jeux-web.js';
 import { typeDe, dateEnCode, combiner, aParentheser, calculDeListe, operationDeListe, operationDeNombres, operationDeTexte, habillage, trierNombres } from '../web/valeurs.js';
 import { evaluerGeneraliste, operationGeneraliste, NOMS_GENERALISTE, appelDeValeurJs, fonctionAnonymeJs, listeAvecFonctionJs, evaluerListeAvecFonction } from '../web/generaliste.js';
 import { formaterDate, formaterNombre, formaterArgent, formaterTaille, accorder, formaterDateLongue, formaterEnLettres, avecMajuscule, initialesDe } from '../format.js';
@@ -229,6 +230,9 @@ export function expressionJs(valeur: Valeur, contexte: ContexteJs): string {
     case 'mouvementReduit':
       // « réduire les animations » du système (humalis.js), relu à chaque dessin.
       return 'mouvementReduit()';
+    case 'jeu':
+      // Les touches, la manette, le doigt et les collisions (humalis/jeux.js du moteur).
+      return valeurJeuJs(valeur, (v) => expressionJs(v, contexte));
     case 'themeSombre':
       // Le thème affiché (humalis.js), relu à chaque dessin.
       return 'themeSombre()';
@@ -578,6 +582,8 @@ export function evaluer(valeur: Valeur, env: Environnement): unknown {
       return '';
     case 'rien':
       return null;
+    case 'jeu':
+      return valeurJeuInitiale(valeur, (v) => evaluer(v, env));
   }
 }
 

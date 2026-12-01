@@ -9,6 +9,7 @@ import { normaliser } from '../lexer/motsCles.js';
 import { aUnApercu, extensionsAcceptees, famillesAcceptees, FAMILLES_FICHIER } from '../analyse/fichiers.js';
 import type { ChoixFichier } from '../parser/ast.js';
 import type { Application, ChoixFichierRI, ImageRI, NoeudVue, Valeur } from './types.js';
+import { mediasDesJeux } from './jeux.js';
 
 /** Les réglages d'une image qui ne sont pas des classes CSS. */
 export const REGLAGES_IMAGE = new Set(['description', 'decoratif', 'prioritaire', 'proportions', 'zoom']);
@@ -70,6 +71,8 @@ export function mediasLocaux(application: Application): MediaLocal[] {
   };
   for (const ecran of [...application.ecrans, ...application.composants]) parcourir(ecran.vue);
   for (const d of [application.disposition?.entete, application.disposition?.pied, application.disposition?.barre, application.ouverture]) if (d) parcourir(d.ecran.vue);
+  // Les images des scènes et les sons des jeux (src/ri/jeux.ts).
+  for (const m of mediasDesJeux([...application.ecrans, ...application.composants])) if (!vus.has(m.chemin)) vus.set(m.chemin, m);
   return [...vus.values()];
 }
 

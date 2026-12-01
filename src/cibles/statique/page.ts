@@ -265,6 +265,7 @@ export class GenerateurPage {
           this.recenser(noeud.corps, boucles, noeud.id);
           break;
         case 'bloc':
+        case 'scene':
           this.recenser(noeud.corps, boucles, formulaire);
           break;
         case 'fenetre':

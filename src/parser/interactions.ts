@@ -15,6 +15,7 @@ import { normaliser } from '../lexer/motsCles.js';
 import type { FluxTokens } from './fluxTokens.js';
 import { ErreurSyntaxique } from './erreurs.js';
 import { lireVersions } from './langues.js';
+import { lireEvenementToucheScene } from './jeux.js';
 import type {
   ArgumentPage,
   Comparaison,
@@ -305,6 +306,9 @@ type SuiteEvenement = Omit<Evenement, 'type' | 'corps' | 'ligne'>;
  */
 export function lireEvenementUtilisateur(flux: FluxTokens, outils: OutilsParser): SuiteEvenement | undefined {
   const mot = flux.actuel();
+  // « touche "terrain" » : un doigt (ou la souris) se pose sur la scène (jeux.ts).
+  const scene = lireEvenementToucheScene(flux);
+  if (scene) return scene;
   if (estLeMot(mot, 'appuie') || estLeMot(mot, 'appuies')) {
     flux.avancer();
     flux.attendre('MOT_CLE', 'sur', '« sur » suivi des touches entre guillemets (appuie sur "controle+k")');
