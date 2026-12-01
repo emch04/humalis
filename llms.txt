@@ -10,7 +10,7 @@ Les listes de mots ci-dessous disent ce que le langage reconnaît, pas comment l
 - Les éléments d’écran pris en charge : titre, texte, image, bouton, lien, champ, formulaire, section, bloc, ligne, colonne, grille, liste numérotée, sous-titre, liste, tableau, fenêtre, vidéo, menu, icône, badge, avatar, progression, chargement, étoiles, compteur, code QR, vue web, onglets, onglet, déroulant, accordéon, carrousel, fil d’Ariane, audio, fichier, carte, marqueur, graphique, série, sélecteur. Leur texte s’écrit entre guillemets.
 - Déclare une valeur avec `variable nom = valeur` ; une condition commence par `si ... :`.
 - Les événements pris en charge : quand client part, quand, utilisateur, clique, sur, survole, charge, soumis, ecrit, arrête d’écrire, glisse, appuie, arrive en bas de, change d’adresse, l’ordre de … change, appel, dépasse, elle, wifi, revient. Écris l’événement sous l’élément visé, puis l’action dans son bloc.
-- Les actions prises en charge : retirer la cle, lancer tache, recevoir depuis, lire le fichier, ecrire, quitter avec le code, attendre, creer le dossier, supprimer le fichier, lancer la commande, ecouter en tcp, ecouter en udp, se connecter en tcp, se connecter en websocket, envoyer a connexion, recevoir de, fermer, envoyer en udp, repondre, arreter d'ecouter, envoyer au client, refuser, afficher, erreur, montrer, cacher, changer, rediriger, ajouter, retirer, envoyer, requête, signaler, vider cache, connecter, déconnecter, supprimer mon compte avec …, créer mon compte avec … et …, confirmer mon adresse, connecter avec apple, connecter avec google, inviter … comme admin, demander un lien de mot de passe pour …, choisir le mot de passe avec …, csv, télécharger bon, recharger, charger la suite de, vider champ, basculer thème, continuer vers, revenir, requête, enregistrer, recadrer, réussite, avertissement, pendant, disparaître, action, après, toutes, noter, copier, partager, confirmer, faire, refuser, notification, document, verifier, hors, position, mises à jour depuis, liens, profonds, apple, ios, macos, android, windows, montre, tele, application, site, reglages, recherche, glissant, actualiser, tirant, options, etat, outils, groupe, table, domaine, arriere, plan, scanner, vibrer, identité, signature, paquet, swift, produit, activer, ia, payer, rôle, cle, acces, double, authentification, locale, chiffree, synchronisee, on, widget, activite, raccourcis, commande, vocale, dire, lancer, demarrage, discret, systeme, tuile, mini, voiture, clic, droit, fichiers, clavier, touche, partage, ouvre, boutons, commencer, terminer, barre, minutes, mettre, jour, discussion, ouvrir, salle, réunion, rejoindre, quitter, exclure, appeler, décrocher, raccrocher, échanger, allumer, éteindre, basculer, régler, publier, notifier, dormir, mise, valider.
+- Les actions prises en charge : retirer la cle, lancer tache, recevoir depuis, lire le fichier, ecrire, quitter avec le code, attendre, creer le dossier, supprimer le fichier, lancer la commande, ecouter en tcp, ecouter en udp, se connecter en tcp, se connecter en websocket, envoyer a connexion, recevoir de, fermer, envoyer en udp, repondre, arreter d'ecouter, envoyer au client, refuser, afficher, erreur, montrer, cacher, changer, rediriger, ajouter, retirer, envoyer, requête, signaler, vider cache, connecter, déconnecter, supprimer mon compte avec …, créer mon compte avec … et …, confirmer mon adresse, connecter avec apple, connecter avec google, inviter … comme admin, demander un lien de mot de passe pour …, choisir le mot de passe avec …, csv, télécharger bon, recharger, charger la suite de, vider champ, basculer thème, continuer vers, revenir, requête, enregistrer, recadrer, réussite, avertissement, pendant, disparaître, action, après, toutes, noter, copier, partager, confirmer, faire, refuser, notification, document, verifier, hors, position, mises à jour depuis, liens, profonds, apple, ios, macos, android, windows, montre, tele, application, site, reglages, recherche, glissant, actualiser, tirant, options, etat, outils, groupe, table, domaine, arriere, plan, scanner, vibrer, identité, signature, paquet, swift, produit, activer, ia, payer, rôle, cle, acces, double, authentification, locale, chiffree, synchronisee, on, widget, activite, raccourcis, commande, vocale, dire, lancer, demarrage, discret, systeme, tuile, mini, voiture, clic, droit, fichiers, clavier, touche, partage, ouvre, boutons, commencer, terminer, barre, minutes, mettre, jour, discussion, ouvrir, salle, réunion, rejoindre, quitter, exclure, appeler, décrocher, raccrocher, échanger, allumer, éteindre, basculer, régler, publier, notifier, dormir, mise, valider, moteurs.
 - Les mots de liaison (ignorés dans une phrase mais interdits comme nom de variable) : le, la, les, un, une, des, de, du, à, au, aux, se, l', d', s', n', c', j', m', t'.
 - Les options d’un élément (après « avec », séparées par « et ») : et, minimum, maximum, avec, nom, partagée, mémorisée, secret, sans traduction, repliable, vertical, en cascade, indice, obligatoire, ancre, nouvel onglet, désactivé, accepte, latitude, longitude, zoom, tuiles, attribution, adresse, étiquette, étiquettes, valeur, public, message, annonce, raccourci, oui, h, jours, heures, regroupe, compte, rôles, seuls, peuvent, direct, déplacement, pièces, jointes, animée, i2c, spi, registre, broche, sortie, entrée, tirée, modulation, analogique, priorité, mémoire, lecture, écriture, gardée, sommeil, autorisé, jusqu, descende, monte, en.
 - Les droits d’une route du serveur : peut, lire, créer, modifier, supprimer, connecté, admin, seul, tout, monde, remplacement, auteur.
@@ -1666,6 +1666,32 @@ serveur "boutique" :
 - HUM-1190 Notifier une caractéristique qui ne prévient pas : n'est pas « en notification »
 - HUM-1191 Se réveiller par une sortie : la carte se réveille par une entrée
 - HUM-1192 Une broche qui ne réveille pas la carte : ne réveille pas l'
+- HUM-1193 Un bloc du nœud sans deux-points : il manque les deux-points à la fin de la ligne : noeud
+- HUM-1194 Un message reçu sans son sujet : il manque « sur » : recevoir commande
+- HUM-1195 Le type d'un message sans parenthèses : le type du message s'écrit entre parenthèses
+- HUM-1196 Un type de message inconnu : n'est pas un type de message connu ; types connus
+- HUM-1197 Une parenthèse non fermée : il manque la parenthèse fermante : recevoir
+- HUM-1198 Un champ qui n'existe pas dans le message : n'est pas un champ de « commande »
+- HUM-1199 Un champ lu à moitié : un champ de message se lit jusqu'au nombre
+- HUM-1200 Un paramètre sans nom : un paramètre a un nom
+- HUM-1201 Un paramètre sans valeur de départ : un paramètre a sa valeur de départ
+- HUM-1202 Un message reçu sans nom : un message reçu a un nom
+- HUM-1203 Publier ce qui n'est pas un message : n’est pas un message : déclarez-le dans le nœud
+- HUM-1204 Une ligne qu'un nœud ne connaît pas : un nœud déclare ses paramètres, ses messages
+- HUM-1205 Un état du robot calculé : l'état du robot est un texte écrit
+- HUM-1206 Un message changé par un nombre : est un message : changez-le par un message du même type
+- HUM-1207 Deux messages de types différents : un message se copie dans un message du même type
+- HUM-1208 « aucune … depuis » sans durée : attend une durée écrite avec son unité : aucune commande
+- HUM-1209 Un service qui rend un nombre : un service rend un texte
+- HUM-1210 Un nom de nœud mal écrit : le nom d'un nœud ROS 2 s'écrit en minuscules
+- HUM-1211 Deux nœuds du même nom : existe déjà
+- HUM-1212 Superviser un nœud qui n'existe pas : n'est pas un nœud de ce fichier
+- HUM-1213 Un sujet calculé : un sujet ROS 2 est un texte écrit
+- HUM-1214 Un sujet mal écrit : un sujet ROS 2 commence par « / »
+- HUM-1215 Un sujet qui porte deux types de messages : un sujet a un seul type de message
+- HUM-1216 Un nom de service mal écrit : le nom d'un service s'écrit en minuscules
+- HUM-1217 Deux services du même nom : existe déjà dans le nœud
+- HUM-1218 « aucune … depuis » sur un message que le nœud ne reçoit pas : n’est pas un message reçu par un nœud
 - HUM-1115 Une broche écrite dans ce qu'une page affiche : s'écrit dans un événement
 - HUM-1017 Une méthode écrite avant un champ : les champs viennent d'abord, puis les fonctions
 - HUM-1018 Deux méthodes du même nom : a deux méthodes « lire »
