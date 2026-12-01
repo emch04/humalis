@@ -20,6 +20,7 @@ import { choixFichierEnLangues, messageEnCode, messageEnLangues, messagesDuSiteS
 import { echapperAttribut, echapperTexte } from '../statique/html.js';
 import { cheminsDesPages, styles, nomsDesStyles, VERSIONS, verifierPourLeWeb, PAGE_RETOUR_GOOGLE } from '../web/projet.js';
 import { cssEcran } from '../web/css-ecran.js';
+import { prefixesEnPremier } from '../web/prefixes-css.js';
 import { cssElements, cssSautsDeLigne } from '../web/css-elements.js';
 import { cssInteractions } from '../web/interactions.js';
 import { cssGraphique } from '../web/graphique.js';
@@ -181,14 +182,14 @@ function produire(application: Application, options: OptionsMoteur): Map<string,
   const langue = application.langues?.[0].code;
   const feuilles = ['/src/humalis/styles.css'];
   if (application.css.length > 0) {
-    fichiers.set('src/styles/style.css', application.css.join('\n\n') + '\n');
+    fichiers.set('src/styles/style.css', prefixesEnPremier(application.css.join('\n\n') + '\n'));
     feuilles.push('/src/styles/style.css');
   }
   const nomsStyles = nomsDesStyles(application.fichiersStyle.map((f) => f.chemin), application.css.length > 0 ? ['style.css'] : []);
   for (const { chemin } of application.fichiersStyle) {
     const contenu = options.fichiersStyle?.get(chemin);
     if (contenu === undefined) throw new Error(`le fichier de style « ${chemin} » n'a pas été lu`);
-    fichiers.set(`src/styles/${nomsStyles.get(chemin)}`, contenu);
+    fichiers.set(`src/styles/${nomsStyles.get(chemin)}`, prefixesEnPremier(contenu));
     feuilles.push(`/src/styles/${nomsStyles.get(chemin)}`);
   }
 
