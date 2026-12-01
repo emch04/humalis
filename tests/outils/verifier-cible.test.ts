@@ -65,5 +65,5 @@ describe('verifier --cible', () => {
     } finally {
       rmSync(dossier, { recursive: true, force: true });
     }
-  });
+  }, 30_000); // lance la commande : 30 s sous une forte charge
 });

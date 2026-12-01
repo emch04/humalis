@@ -3012,8 +3012,12 @@ export interface CanalSonde {
 let sonde: CanalSonde | null = null;
 
 /** Plusieurs envois rapprochés ne font qu'une annonce. */
-function annoncer(cle: string): void {
-  for (const suiveur of suiveurs) suiveur.local(cle);
+/**
+ * « parUneRoute » : l'écriture d'une route a déjà vidé le cache avant de répondre (cacheHumalis.ecriture). Le revider ici,
+ * à « finish », arrivait parfois après la lecture suivante, qui ne gardait alors pas sa copie (essai instable, 1er déc.).
+ */
+function annoncer(cle: string, parUneRoute = false): void {
+  if (!parUneRoute) for (const suiveur of suiveurs) suiveur.local(cle);
   enAttente.add(cle);
   minuteur ??= setTimeout(publier, 100);
 }
@@ -3025,7 +3029,7 @@ setInterval(() => {
 
 export const direct = {
   /** Une écriture faite ailleurs qu'une route (action, tâche). */
-  annonce: annoncer,
+  annonce: (cle: string): void => annoncer(cle),
 
   /** Le cache suit les annonces : « local » pour celles faites ici, « distant » pour toutes celles reçues. */
   suivre(local: (cle: string) => void, distant: (cle: string) => void): void {
@@ -3064,8 +3068,8 @@ export const direct = {
           if (res.statusCode >= 400) return;
           // Une donnée séparée : l'annonce va à son groupe et aux admins, jamais aux autres groupes.
           const groupe = res.locals.groupeDirect;
-          for (const cle of cles) annoncer(typeof groupe === 'string' ? cle + '|' + groupe : cle);
-          if (typeof groupe === 'string') for (const cle of cles) annoncer(cle);
+          for (const cle of cles) annoncer(typeof groupe === 'string' ? cle + '|' + groupe : cle, true);
+          if (typeof groupe === 'string') for (const cle of cles) annoncer(cle, true);
         });
       }
       next();

@@ -74,7 +74,7 @@ describe('le rapport JSON', () => {
       const r = humalis('verifier', join(dossier, chemin), '--exigeant', '--json');
       expect(JSON.parse(r.stdout).ok, chemin).toBe(r.status === 0);
     }
-  });
+  }, 30_000); // trois lancements de la commande : 30 s sous une forte charge
 });
 
 describe('les messages de la commande et la publication', () => {

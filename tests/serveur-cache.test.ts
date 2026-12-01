@@ -470,3 +470,13 @@ describe.runIf(POSTGRES && REDIS && CONTENEUR)('avec Redis : deux pannes, sur un
     });
   }, 300_000);
 });
+
+describe('l’annonce « en direct » d’une écriture de route ne revide pas le cache (essai instable trouvé le 1er déc.)', () => {
+  it('direct.apres annonce avec « parUneRoute » : le vidage a déjà eu lieu avant la réponse ; les actions et les tâches vident toujours', () => {
+    const fichiers = genererProjetServeur(compiler(SOURCE).application!.serveurs[0]!, { nom: 'librairie', source: 'serveur-cache.humalis' });
+    const direct = [...fichiers.entries()].find(([chemin]) => chemin.endsWith('humalis/direct.ts'))![1];
+    expect(direct).toContain("if (!parUneRoute) for (const suiveur of suiveurs) suiveur.local(cle);");
+    expect(direct).toMatch(/annoncer\(typeof groupe === 'string' \? cle \+ '\|' \+ groupe : cle, true\)/);
+    expect(direct).toContain('annonce: (cle: string): void => annoncer(cle),');
+  });
+});
