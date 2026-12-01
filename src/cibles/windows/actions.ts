@@ -85,6 +85,9 @@ export class EcrivainActions {
     // La ligne Humalis de l'action : #line dans le projet écrit (voir lignes-humalis.ts).
     e.repere(a.ligne);
     switch (a.type) {
+      case 'persistance':
+        e.ligne(`${this.x.expr(a.valeur)};`);
+        return;
       case 'affectation': {
         // « changer valeur de cle dans d par v » : sur place pour un dictionnaire de la fonction, sinon un nouveau dictionnaire.
         const cle = a.cle;

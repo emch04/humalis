@@ -654,7 +654,7 @@ export class GenerateurMoteur extends GenerateurPage {
         }
         e.ligne(`let ${raison};`);
         e.ligne('try {');
-        e.indenter(() => e.bloc(`${raison} = await (async () => {`, () => {
+        e.indenter(() => e.bloc(`${raison} = ${contientRequete(action.corps) ? 'await (async ' : '('}() => {`, () => {
           const avant = this.essai;
           const dansAvant = this.dansEssai;
           if (requetes) this.essai = echecs;

@@ -71,6 +71,9 @@ export class EcrivainActions {
     // La ligne Humalis de l'action : la table HumalisLignes.kt rend les piles d'erreurs à leurs lignes.
     e.repere(a.ligne);
     switch (a.type) {
+      case 'persistance':
+        e.ligne(this.v.x(a.valeur));
+        return;
       case 'affectation': {
         const cible = this.variable(a.nom);
         if (!cible) return this.hote.refuser(`« changer ${a.nom} » : cette variable est inconnue ici`);

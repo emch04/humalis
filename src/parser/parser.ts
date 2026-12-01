@@ -1,3 +1,4 @@
+import { analyserActionPersistance, analyserTestPersistance, analyserValeurPersistance, commenceTestPersistance } from './persistance.js';
 import { lireBornes } from './bornes.js';
 import type { BornesChamp, JetonSource, TableServeur } from './ast.js';
 import { proposerNom } from '../analyse/suggestions.js';
@@ -2239,6 +2240,8 @@ export function analyserBloc(flux: FluxTokens, intercepter?: (flux: FluxTokens) 
 }
 
 export function analyserInstruction(flux: FluxTokens): Instruction {
+  const persistance = analyserActionPersistance(flux, analyserExpression);
+  if (persistance) return persistance;
   const natif = analyserComposantNatif(flux);
   if (natif) return natif;
   // Les jeux : « scene … : », « a chaque image : », les formes d'une scène, les sons (jeux.ts).
@@ -3856,7 +3859,7 @@ function comparaisonSuit(flux: FluxTokens, decalage: number): boolean {
 /** « d a la cle "x" », « t correspond au motif "…" » : des comparaisons sans « est » (les petits mots sont sautés). */
 function comparaisonDeMots(flux: FluxTokens, i: number): boolean {
   const token = flux.regarder(i);
-  return (estLeMot(token, 'cle') && ['la', 'a'].includes(flux.liaisonA(i)?.valeur ?? '')) || (estLeMot(token, 'correspond') && estLeMot(flux.regarder(i + 1), 'motif')) || estLeMot(token, 'touche');
+  return commenceTestPersistance(flux, i) || (estLeMot(token, 'cle') && ['la', 'a'].includes(flux.liaisonA(i)?.valeur ?? '')) || (estLeMot(token, 'correspond') && estLeMot(flux.regarder(i + 1), 'motif')) || estLeMot(token, 'touche');
 }
 
 /**
@@ -3919,6 +3922,8 @@ function analyserEt(flux: FluxTokens, continuer: () => boolean = () => true): Te
 }
 
 function analyserComparaison(flux: FluxTokens): Comparaison {
+  const persistance = analyserTestPersistance(flux);
+  if (persistance) return persistance;
   const etatReunion = analyserEtatReunion(flux);
   if (etatReunion) return etatReunion;
   const etatJeu = analyserComparaisonJeu(flux, analyserOperande);
@@ -4406,6 +4411,8 @@ function analyserFacteurSeul(flux: FluxTokens): Expression {
 
   const tempsReel = analyserValeurTempsReel(flux);
   if (tempsReel) return tempsReel;
+  const persistance = analyserValeurPersistance(flux);
+  if (persistance) return persistance;
   const valeurJeu = analyserValeurJeu(flux, analyserExpression);
   if (valeurJeu) return valeurJeu;
 

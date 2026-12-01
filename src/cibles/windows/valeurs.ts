@@ -1,3 +1,4 @@
+import { estOperationPersistance } from '../../analyse/persistance.js';
 /**
  * Les valeurs et les conditions Humalis en expressions C#. Toute valeur est un `object?`
  * (rien, nombre, texte, vrai ou faux, liste, fiche) : les opérations du langage passent
@@ -152,6 +153,8 @@ export class ExpressionsCs {
         return nombreCs(v.valeur);
       case 'booleen':
         return v.valeur ? 'true' : 'false';
+      case 'localeChargee':
+        return `(${this.expr(v.cache)} ?? ${this.expr(v.depart)})`;
       case 'rien':
         return '(object?)null';
       case 'liste':
@@ -262,6 +265,7 @@ export class ExpressionsCs {
         return v.operation === 'racine' ? `V.Racine(${this.expr(v.valeur)})` : `V.${v.operation === 'reste' ? 'Reste' : 'Quotient'}(${this.expr(v.valeur)}, ${this.expr(v.diviseur!)})`;
       // Le texte, le JSON et les dictionnaires (Valeurs.cs).
       case 'generaliste': {
+        if (estOperationPersistance(v.operation)) return `PartiesHumalis.${v.operation}(${v.arguments.map((argument) => this.lue(argument)).join(', ')})`;
         const nom = {
           enDecimal: 'EnDecimal', additionDecimale: 'AdditionDecimale', soustractionDecimale: 'SoustractionDecimale', produitDecimal: 'ProduitDecimal', divisionDecimale: 'DivisionDecimale',
           comparerDecimaux: 'ComparerDecimaux', formaterDecimal: 'FormaterDecimal', octetsDe: 'OctetsDe', texteDesOctets: 'TexteDesOctets',

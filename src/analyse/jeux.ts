@@ -1,3 +1,4 @@
+import { estChargement, estEssaiPersistance } from '../parser/persistance.js';
 /**
  * L'analyse des jeux (plan 2026-12-01-jeux-et-gpu) : la scène et ses formes, « a chaque image »,
  * « quand l'utilisateur touche "…" », les sons, et les valeurs lues pendant une partie.
@@ -102,12 +103,13 @@ export const MOUVEMENTS = new WeakMap<MouvementJeu, Instruction[]>();
 /** Les instructions qui attendent : interdites à chaque image (la partie ne s'arrête pas pour elles). */
 const ATTENTES = new Set(['Attente', 'Requete', 'Confirmer', 'EnMemeTemps', 'FinDeTache']);
 
-function parcourir(instructions: Instruction[], f: (i: Instruction) => void): void {
+function parcourir(instructions: Instruction[], f: (i: Instruction) => void, ignorer?: (i: Instruction) => boolean): void {
   for (const i of instructions) {
+    if (ignorer?.(i)) continue;
     f(i);
     const r = i as unknown as Record<string, unknown>;
-    for (const champ of ['corps', 'alors', 'sinon', 'siErreur']) if (Array.isArray(r[champ])) parcourir(r[champ] as Instruction[], f);
-    if (i.type === 'Selon') for (const c of i.cas) parcourir(c.corps, f);
+    for (const champ of ['corps', 'alors', 'sinon', 'siErreur']) if (Array.isArray(r[champ])) parcourir(r[champ] as Instruction[], f, ignorer);
+    if (i.type === 'Selon') for (const c of i.cas) parcourir(c.corps, f, ignorer);
   }
 }
 
@@ -222,13 +224,13 @@ export class JeuxDeLaPage {
     if (scene.fond && !ciel) this.couleur(scene.fond);
     if (scene.corps.length === 0) this.hote.avertissement(`la scène « ${scene.nom} » ne dessine rien : écrivez ses formes en dessous, décalées (rectangle a 0, 0 de 10 par 10).`, scene.ligne);
     parcourir(scene.corps, (i) => {
-      if (!['FormeScene', 'Boucle', 'Condition', 'Variable', 'Selon'].includes(i.type)) {
+      if (!estChargement(i) && !['FormeScene', 'Boucle', 'Condition', 'Variable', 'Selon', 'ActionPersistance'].includes(i.type)) {
         const quoi = i.type === 'Element' ? `un élément « ${i.element} »` : i.type === 'Evenement' ? 'un événement' : i.type === 'Bloc' ? `un bloc « ${i.genre} »` : i.type === 'Materiau' ? 'un matériau' : 'cette ligne';
         erreur(`dans une scène${scene.troisD ? ' 3d' : ''}, on dessine : ${scene.troisD ? PHRASES_SCENE_3D : PHRASES_SCENE}. ${quoi[0]!.toUpperCase()}${quoi.slice(1)} se place hors de la scène, dans la page.`, i.ligne);
       } else if (i.type === 'FormeScene' && GENRES_3D.has(i.genre) !== (scene.troisD === true)) {
         erreur(scene.troisD ? `« ${i.genre} » se dessine dans une scène 2d ; dans une scène 3d, on dessine : ${PHRASES_SCENE_3D}.` : `« ${i.genre} » se dessine dans une scène 3d : scene 3d "${scene.nom}" de ${scene.largeur} par ${scene.hauteur} avec description "…" :`, i.ligne);
       }
-    });
+    }, estEssaiPersistance);
     if (scene.troisD) {
       const formes: FormeScene[] = [];
       parcourir(scene.corps, (i) => {

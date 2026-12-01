@@ -284,6 +284,8 @@ export function expressionJs(valeur: Valeur, contexte: ContexteJs): string {
     case 'listeRepetee':
     case 'operationNombre':
       return operationDeNombres(valeur, (v) => listeLue(v, contexte));
+    case 'localeChargee':
+      return `(${expressionJs(valeur.cache, contexte)} ?? ${expressionJs(valeur.depart, contexte)})`;
     case 'generaliste':
       return operationGeneraliste(valeur, (v) => listeLue(v, contexte));
     case 'champDonnee': {
@@ -600,6 +602,8 @@ export function evaluer(valeur: Valeur, env: Environnement): unknown {
       const liste = evaluer(valeur.liste, env);
       return Array.isArray(liste) ? liste.slice(0, Number(evaluer(valeur.nombre, env))) : [];
     }
+    case 'localeChargee':
+      return evaluer(valeur.cache, env) ?? evaluer(valeur.depart, env);
     case 'generaliste':
       return evaluerGeneraliste(valeur.operation, valeur.arguments.map((a) => evaluer(a, env)));
     // Hors de la liste, par zéro, ou une racine négative : le HTML de départ n'en montre rien ; le script dira l'erreur.

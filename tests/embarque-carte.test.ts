@@ -312,3 +312,21 @@ describe('le projet ESP-IDF', () => {
     expect(fini.stdout).not.toMatch(/Task watchdog|abort\(\)|Guru Meditation/);
   }, 900_000);
 });
+
+describe('les sauvegardes de partie sur une carte', () => {
+  it('sont refusées avec leur raison : une carte n’a pas de dossier de sauvegardes', () => {
+    const r = compiler(
+      programme(
+        'branchements :',
+        '>led sur la broche 2 en sortie',
+        '',
+        'micrologiciel pour "esp32-s3" :',
+        '>variable etat = fiche avec score 1',
+        '>sauvegarder etat dans la partie "depart"',
+        '>allumer led',
+      ),
+    );
+    const refus = r.application ? verifierPourCarte(r.application, 'm.humalis') : r.diagnostics;
+    expect(refus.map((d) => d.message).join('\n')).toContain('sauvegardes');
+  });
+});

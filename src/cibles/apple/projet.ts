@@ -1,3 +1,5 @@
+import { utilisePersistance } from '../../ri/actions.js';
+import { PERSISTANCE_SWIFT } from './persistance.js';
 /**
  * La cible Apple : un programme Humalis devient un projet Xcode en SwiftUI,
  * une seule application native pour iPhone, iPad et Mac, sans navigateur
@@ -1295,6 +1297,7 @@ export function genererProjetApple(application: Application, options: OptionsApp
 
   const pagesCode = [...fichiers.values()].join('\n');
   ecrire('Humalis/Valeurs.swift', VALEURS_SWIFT + NOTES_SWIFT);
+  if (utilisePersistance(application)) ecrire('Humalis/Parties.swift', PERSISTANCE_SWIFT);
   ecrire('Humalis/Formats.swift', FORMATS_SWIFT);
   ecrire('Humalis/Interface.swift', INTERFACE_SWIFT);
   ecrire('Humalis/Couleurs.swift', couleursSwift(application.theme));

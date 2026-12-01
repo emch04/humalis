@@ -976,6 +976,7 @@ export interface Gestionnaire {
 export type Action = ActionSeule & { ligne?: number };
 
 type ActionSeule =
+  | { type: 'persistance'; valeur: Extract<Valeur, { type: 'generaliste' }> }
   /** « jouer le son "…" », « jouer la musique "…" en boucle », « arreter la musique » (jeux.ts). */
   | ActionSonRI
   | ActionPhysiqueRI
@@ -1246,6 +1247,7 @@ export type Valeur =
   | { type: 'booleen'; valeur: boolean }
   | { type: 'liste'; elements: Valeur[] }
   | { type: 'variable'; nom: string }
+  | { type: 'localeChargee'; cache: Valeur; depart: Valeur }
   | { type: 'champ'; id: string }
   | { type: 'calcul'; operateur: '+' | '-' | '*' | '/'; gauche: Valeur; droite: Valeur }
   /** Le nombre d'éléments d'une liste. */

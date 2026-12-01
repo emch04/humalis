@@ -1,3 +1,4 @@
+import { estOperationPersistance } from '../analyse/persistance.js';
 import type { Action, Valeur } from './types.js';
 
 /**
@@ -56,6 +57,14 @@ export function listesChangeesSurPlace(parametres: string[], corps: Action[]): S
   return new Set([...changees].filter((nom) => proprietaires.has(nom)));
 }
 
+/** Cherche les opérations locales dans le code effectivement produit, y compris les fonctions et la vue. */
+export function utilisePersistance(objet: unknown): boolean {
+  if (!objet || typeof objet !== 'object') return false;
+  const noeud = objet as Record<string, unknown>;
+  return (noeud.type === 'generaliste' && estOperationPersistance(String(noeud.operation))) ||
+    Object.values(noeud).some(utilisePersistance);
+}
+
 /** Une valeur toute neuve, que personne d'autre ne tient : une liste écrite, « liste de n fois … », « trier … », « … dont … ». */
 export function estListeNeuve(valeur: Valeur): boolean {
   if (valeur.type === 'generaliste') return ['decouper', 'cles', 'lireJson', 'dictionnaireVide'].includes(valeur.operation);
@@ -93,6 +102,7 @@ export function actionsQuiLevent(actions: Action[], leve: (nom: string) => boole
       case 'operationNombre':
         return true;
       case 'generaliste':
+        if (['enregistrerPartie', 'lirePartie', 'versionPartie', 'supprimerPartie', 'debloquerSucces'].includes(String(o.operation))) return true;
         if (['caracteres', 'enNombre', 'lireJson', 'valeurDans', 'cles', 'aLaCle'].includes(String(o.operation))) return true;
         break;
       case 'affectation':
