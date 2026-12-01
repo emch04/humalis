@@ -1044,6 +1044,8 @@ type ActionSeule =
   | { type: 'bus'; operation: 'ecrire'; genre: 'i2c' | 'spi' | 'serie'; bus?: string; adresse?: Valeur; valeur: Valeur }
   /** « meteo.preparer() » seul sur une ligne. */
   | { type: 'appelPilote'; appareil: string; fonction: string; arguments: Valeur[] }
+  /** Le niveau 3 : Wi-Fi, « publier », « notifier », « mettre a jour depuis … signee par … », « valider la mise a jour », « dormir ». */
+  | { type: 'carte'; operation: 'wifi' | 'publier' | 'notifier' | 'mettreAJour' | 'valider' | 'dormir'; valeurs: Valeur[]; nom?: string; front?: 'monte' | 'descend' }
   | {
       type: 'requete';
       adresse: string;
@@ -1387,14 +1389,19 @@ export interface TacheRI {
 export type EvenementCarteRI =
   | { genre: 'interruption'; broche: string; front: 'monte' | 'descend' | 'change'; corps: Action[]; ligne: number }
   /** `periode` en microsecondes. */
-  | { genre: 'minuterie'; periode: number; corps: Action[]; ligne: number };
+  | { genre: 'minuterie'; periode: number; corps: Action[]; ligne: number }
+  | { genre: 'wifi'; etat: 'coupe' | 'revient'; corps: Action[]; ligne: number };
 
 /** Une variable de la carte : statique, lue et changée sous une section critique (deux cœurs). */
 export interface VariableCarteRI {
   nom: string;
-  sorte: 'nombre' | 'entier' | 'booleen' | 'canal' | 'liste';
-  /** La valeur de départ (nombre ou booléen). */
-  depart?: number | boolean;
+  sorte: 'nombre' | 'entier' | 'booleen' | 'canal' | 'liste' | 'texte';
+  /** La valeur de départ (nombre, booléen, ou texte d'une variable mémorisée). */
+  depart?: number | boolean | string;
+  /** « avec memorisee [en secret] » : gardée dans la mémoire flash (NVS) ; « gardee pendant le sommeil » : en mémoire RTC. */
+  memorisee?: true;
+  secret?: true;
+  gardee?: true;
   /** Une liste bornée : la sorte de ses éléments et sa borne. */
   de?: 'nombre' | 'entier' | 'booleen';
   borne?: number;
@@ -1416,6 +1423,14 @@ export interface MicrologicielRI {
   bus: { nom: string; genre: 'i2c' | 'spi' | 'serie'; broches: { role: string; numero: number }[]; frequence: number; ligne: number }[];
   /** Les appareils : leur bus, leur pilote, leur adresse (i2c). */
   appareils: { nom: string; bus: string; pilote: string; adresse?: number; ligne: number }[];
+  /** La messagerie (MQTT) : son adresse et ses abonnements (« message » y est le texte reçu). */
+  messagerie?: { adresse: Valeur; abonnements: { sujet: string; corps: Action[]; ligne: number }[]; ligne: number };
+  bluetooth?: {
+    nom: string;
+    services: { uuid: string; caracteristiques: { variable: string; uuid: string; lecture: boolean; ecriture: boolean; notification: boolean; ligne: number }[]; ligne: number }[];
+    ligne: number;
+  };
+  sommeilLeger?: true;
 }
 
 export interface PiloteRI {

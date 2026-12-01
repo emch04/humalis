@@ -14,7 +14,7 @@ import { analyser as analyserLexique } from '../lexer/lexer.js';
 import { FluxTokens } from './fluxTokens.js';
 import { analyserActionReseau, analyserWebsocket } from './reseau.js';
 import { operationBinaire, lireValeurBinaire } from './binaire.js';
-import { commencerLectureEmbarque, lireHautEmbarque, micrologicielLu, pilotesLus, lireActionBroche, lireValeurEmbarque, corpsEmbarques } from './embarque.js';
+import { commencerLectureEmbarque, lireHautEmbarque, micrologicielLu, pilotesLus, lireActionBroche, lireValeurEmbarque, corpsEmbarques, gardeePendantLeSommeil } from './embarque.js';
 import { analyserResume, analyserActionServeur, analyserCorpsServeur, analyserDocument, analyserTable, analyserTache, estCreationAvecExpressions, estJetonCapture, estTache } from './logique.js';
 import { analyserSource, analyserClausesRequete, analyserJeton, analyserSourceSeule, lireEnCache } from './source.js';
 import { analyserEntetePage, analyserAvecPage } from './navigation.js';
@@ -2873,6 +2873,8 @@ function analyserVariable(flux: FluxTokens): DeclarationVariable {
   }
   flux.attendre('PONCTUATION', '=', 'le signe = après le nom de la variable');
   const valeur = analyserValeurOuTest(flux);
+  // « variable compteur = 0 gardee pendant le sommeil » (embarque.ts) : une variable de la carte qui survit au sommeil.
+  if (gardeePendantLeSommeil(flux)) return { type: 'Variable', nom, valeur, options: { gardee: true }, ligne: debut.ligne };
 
   if (!flux.accepter('MOT_CLE', 'avec')) {
     return { type: 'Variable', nom, valeur, ...(typeAnnote ? { typeAnnote } : {}), ligne: debut.ligne };

@@ -58,6 +58,8 @@ const AIDE = `Utilisation :
   humalis lancer [<fichier.humalis>] [--port <nombre>] [--ouvrir]
   humalis lancer <programme.humalis> [-- <arguments du programme>…]
   humalis lancer <micrologiciel.humalis> [--scenario <fichier>]
+  humalis signer cles <dossier>
+  humalis signer <micrologiciel.bin> --cle <cle-privee.pem> [--sortie <fichier>]
   humalis profiler <programme.humalis> [-- <arguments du programme>…]
   humalis tester [<dossier-ou-fichier.test.humalis>] [--detail]
   humalis verifier <fichier.humalis> [--exigeant] [--ri] [--cible <cible>] [--json]
@@ -1023,6 +1025,35 @@ function compileCarte(application: Application, chemin: string, sortie: string, 
   return 0;
 }
 
+/**
+ * « humalis signer cles dossier » crée la paire de clés ; « humalis signer station.bin --cle cle-privee.pem » écrit
+ * station.signe.bin, le fichier que la carte télécharge et vérifie avant de l'installer.
+ */
+async function signer(args: string[]): Promise<number> {
+  const { creerClesDeSignature, signerMicrologiciel } = await import('./embarque/signature.js');
+  try {
+    if (args[0] === 'cles') {
+      if (args.length !== 2) { console.error(AIDE); return 2; }
+      const { privee, publique } = creerClesDeSignature(resolve(args[1]!));
+      console.log(`Clé privée : ${privee} (gardez-la hors du dépôt : elle signe les mises à jour)`);
+      console.log(`Clé publique : ${publique} (à écrire dans « mettre a jour depuis … signee par … »)`);
+      return 0;
+    }
+    const fichier = args[0];
+    const cle = args.indexOf('--cle');
+    const sortie = args.indexOf('--sortie');
+    const permis = new Set([0, cle, cle + 1, ...(sortie > 0 ? [sortie, sortie + 1] : [])]);
+    if (!fichier || cle < 1 || !args[cle + 1] || (sortie > 0 && !args[sortie + 1]) || args.some((_, i) => !permis.has(i))) { console.error(AIDE); return 2; }
+    const destination = sortie > 0 ? args[sortie + 1]! : fichier.replace(/(\.bin)?$/, '.signe.bin');
+    writeFileSync(destination, signerMicrologiciel(readFileSync(fichier), readFileSync(args[cle + 1]!, 'utf8')));
+    console.log(`Micrologiciel signé : ${destination}`);
+    return 0;
+  } catch (erreur) {
+    console.error(`Erreur : ${(erreur as Error).message}`);
+    return 1;
+  }
+}
+
 /** Un fichier qui a un bloc « micrologiciel pour … » : « humalis lancer » le fait tourner sur la carte simulée. */
 function estUnMicrologiciel(chemin: string | undefined): boolean {
   if (!chemin || !chemin.endsWith('.humalis') || !existsSync(chemin)) return false;
@@ -1416,6 +1447,8 @@ function principal(tous: string[]): number | Promise<number> {
     } catch (erreur) { console.error(`Erreur, ${chemin} : ${(erreur as Error).message}`); return 1; }
   }
 
+  // « humalis signer » : la signature d'un micrologiciel pour « mettre a jour depuis … signee par … ».
+  if (commande === 'signer') return signer(arguments_.slice(1));
   if (commande === 'compile') return compile(arguments_.slice(1));
   if (commande === 'packs') return packs(arguments_.slice(1));
 

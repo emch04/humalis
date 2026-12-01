@@ -9,7 +9,7 @@
  * - une variable de la carte est un nombre, un booléen, un canal (de nombres ou de booléens) ou une liste bornée ;
  * - la mémoire réservée (zones et piles) tient dans la carte.
  */
-import type { ActionBroche, ActionBus, AppareilCarte, AppelPilote, Branchement, BusCarte, DefinitionFonction, Expression, GenreBus, Instruction, Micrologiciel, Pilote, Programme, TypeAnnote, ValeurBroche } from '../parser/ast.js';
+import type { ActionCarte, ActionBroche, ActionBus, AppareilCarte, AppelPilote, Branchement, BusCarte, DefinitionFonction, Expression, GenreBus, Instruction, Micrologiciel, Pilote, Programme, TypeAnnote, ValeurBroche } from '../parser/ast.js';
 import type { InfoFonction } from './analyse.js';
 import type { TypeValeur } from './types.js';
 import { carteNommee, CARTES, MEMOIRE, type Carte } from '../embarque/cartes.js';
@@ -202,6 +202,29 @@ export function verifierActionBus(a: ActionBus, outils: { typeDe(e: Expression):
   outils.recevoir(a.variable!, octets);
 }
 
+/** Les actions du niveau 3 : la sorte de chaque valeur. */
+export function verifierActionCarte(a: ActionCarte, outils: { typeDe(e: Expression): TypeValeur; erreur(m: string, l: number): void }): void {
+  const types = a.valeurs.map((v) => outils.typeDe(v));
+  const texte = (i: number, quoi: string) => {
+    const t = types[i];
+    if (t && t.genre !== 'texte' && (t.genre as string) !== 'inconnu') outils.erreur(`${quoi} est un texte.`, a.ligne);
+  };
+  if (a.operation === 'wifi') {
+    texte(0, 'le nom du réseau Wi-Fi');
+    texte(1, 'la clé du réseau Wi-Fi');
+  } else if (a.operation === 'publier') {
+    texte(1, 'le sujet d\'un message');
+    const t = types[0];
+    if (t && !['texte', 'nombre', 'booleen'].includes(t.genre) && (t.genre as string) !== 'inconnu') outils.erreur('« publier » envoie un texte, un nombre ou un booléen ; pour une fiche, « en json de … ».', a.ligne);
+  } else if (a.operation === 'mettreAJour') {
+    texte(0, 'l\'adresse du micrologiciel');
+    texte(1, 'la clé publique qui vérifie sa signature');
+  } else if (a.operation === 'dormir' && !a.nom) {
+    const t = types[0];
+    if (t && !(t.genre === 'nombre' && t.unite && memes(t.unite, TEMPS))) outils.erreur(`« dormir » attend une durée écrite avec son unité : ${'dormir 10 minutes'}.`, a.ligne);
+  }
+}
+
 /* ─── Le micrologiciel ────────────────────────────────────────────────── */
 
 /** Les variables de la carte : celles écrites en haut du fichier. */
@@ -213,6 +236,8 @@ function variablesDeLaCarte(programme: Programme, outils: OutilsCarte): Map<stri
     if (e.type === 'Nombre') type = { genre: 'nombre', ...(Number.isInteger(e.valeur) ? {} : {}) };
     else if (e.type === 'Mesure') type = { genre: 'nombre', unite: mesureEcrite(e.unite).dimension };
     else if (e.type === 'Booleen') type = { genre: 'booleen' };
+    // « variable reseau = "" avec memorisee en secret » : un texte gardé dans la mémoire de la carte (NVS).
+    else if (e.type === 'Chaine' && v.options?.memorisee && e.parties.every((p) => p.type === 'texte')) type = { genre: 'texte' };
     else if (e.type === 'CanalVide') type = { genre: 'canal', de: { genre: 'inconnu' } as unknown as TypeValeur };
     else if (e.type === 'ListeBornee') type = { genre: 'liste', de: e.de === 'booleen' ? { genre: 'booleen' } : { genre: 'nombre', ...(e.de === 'entier' ? { entier: true as const } : {}) } };
     else if (e.type === 'Calcul' && e.operateur === '-' && e.gauche.type === 'Nombre' && e.gauche.valeur === 0 && (e.droite.type === 'Nombre' || e.droite.type === 'Mesure')) type = e.droite.type === 'Mesure' ? { genre: 'nombre', unite: mesureEcrite(e.droite.unite).dimension } : { genre: 'nombre' };
@@ -357,7 +382,7 @@ export function analyserMicrologiciel(programme: Programme, outils: OutilsCarte)
     if (e.genre === 'interruption') {
       const b = m.branchements.find((x) => x.nom === e.broche)!;
       if (b.mode !== 'entree') outils.erreur(`« quand ${e.broche} ${e.front} » attend une entrée ; « ${e.broche} » est ${decrireMode(b)}.`, e.ligne);
-    } else {
+    } else if (e.genre === 'minuterie') {
       const p = duree(e.periode, 'la période d\'une minuterie', 'toutes les 500 millisecondes :', e.ligne, outils);
       if (p !== undefined && p < 1000) outils.erreur(`une minuterie revient au plus souvent toutes les 1 milliseconde ; celle-ci demande ${ecrire(p)}.`, e.ligne);
     }
@@ -366,13 +391,46 @@ export function analyserMicrologiciel(programme: Programme, outils: OutilsCarte)
   // Les variables de la carte, puis chaque corps (les envois d'abord : un canal apprend ce qu'on y envoie).
   const variables = variablesDeLaCarte(programme, outils);
   for (const v of programme.partages) {
-    if (v.options && Object.keys(v.options).length) outils.erreur(`« ${v.nom} » : une variable de la carte n'est ni partagée entre des pages ni mémorisée ; elle vit dans la mémoire de la carte.`, v.ligne);
+    if (v.options?.partagee || v.options?.horsLigne || v.options?.locale) outils.erreur(`« ${v.nom} » : une variable de la carte n'est pas partagée entre des pages ; elle vit dans la mémoire de la carte (« avec memorisee » la garde dans sa mémoire flash).`, v.ligne);
+    if (v.options?.gardee && !['Nombre', 'Mesure', 'Booleen'].includes(v.valeur.type)) outils.erreur(`« ${v.nom} » : une variable gardée pendant le sommeil est un nombre ou un booléen (elle vit dans la petite mémoire qui reste allumée).`, v.ligne);
+  }
+  // La messagerie : son adresse, et un abonnement par sujet écrit.
+  if (m.messagerie) {
+    const a = m.messagerie.adresse;
+    const permise = (a.type === 'Chaine' && a.parties.every((p) => p.type === 'texte')) || (a.type === 'Reference' && variables.get(a.nom)?.type.genre === 'texte');
+    if (!permise) outils.erreur('l\'adresse de la messagerie est un texte écrit ("mqtts://…"), ou une variable de la carte « avec memorisee en secret ».', m.messagerie.ligne);
+    else if (a.type === 'Chaine' && !/^mqtts?:\/\/./.test((a.parties[0] as { valeur: string } | undefined)?.valeur ?? '')) outils.erreur('l\'adresse de la messagerie commence par mqtt:// ou mqtts:// (chiffrée).', m.messagerie.ligne);
+    for (const ab of m.messagerie.abonnements) {
+      if (ab.sujet.type !== 'Chaine' || !ab.sujet.parties.every((p) => p.type === 'texte')) outils.erreur('le sujet d\'un abonnement est un texte écrit : quand un message arrive sur "station/commandes" :', ab.ligne);
+    }
+  }
+  // Le Bluetooth : chaque caractéristique est une variable de la carte, son identifiant est un UUID.
+  if (m.bluetooth) {
+    for (const sv of m.bluetooth.services) {
+      if (!/^[0-9A-Fa-f]{4}$|^[0-9A-Fa-f]{8}(-[0-9A-Fa-f]{4}){3}-[0-9A-Fa-f]{12}$/.test(sv.uuid)) outils.erreur(`l'identifiant d'un service Bluetooth a 4 chiffres hexadécimaux ("181A") ou la forme d'un UUID ; « ${sv.uuid} » ne l'a pas.`, sv.ligne);
+      for (const c of sv.caracteristiques) {
+        if (!/^[0-9A-Fa-f]{4}$|^[0-9A-Fa-f]{8}(-[0-9A-Fa-f]{4}){3}-[0-9A-Fa-f]{12}$/.test(c.uuid)) outils.erreur(`l'identifiant d'une caractéristique a 4 chiffres hexadécimaux ("2A6E") ou la forme d'un UUID ; « ${c.uuid} » ne l'a pas.`, c.ligne);
+        const v = variables.get(c.variable);
+        if (!v) outils.erreur(`la caractéristique « ${c.variable} » montre une variable de la carte : déclarez-la en haut du fichier (variable ${c.variable} = 0).`, c.ligne);
+        else if (!['nombre', 'booleen', 'texte'].includes(v.type.genre)) outils.erreur(`la caractéristique « ${c.variable} » montre un nombre, un booléen ou un texte mémorisé.`, c.ligne);
+      }
+    }
   }
   const sortes = new Map([...variables].map(([nom, v]) => [nom, v.type.genre === 'canal' ? 'canal' : v.type.genre === 'liste' ? 'liste' : 'simple'] as const));
   for (const e of m.evenements) {
-    const ou = e.genre === 'interruption' ? `une interruption (quand ${e.broche} ${e.front})` : 'une minuterie (toutes les …)';
-    verifierCourt(e.corps, ou, fonctions, sortes, outils.erreur, new Set());
+    if (e.genre !== 'wifi') {
+      const ou = e.genre === 'interruption' ? `une interruption (quand ${e.broche} ${e.front})` : 'une minuterie (toutes les …)';
+      verifierCourt(e.corps, ou, fonctions, sortes, outils.erreur, new Set());
+    }
     outils.corps(e.corps, e.ligne, variables);
+  }
+  // Un abonnement de la messagerie : « message » est le texte reçu.
+  for (const ab of m.messagerie?.abonnements ?? []) {
+    const avant = variables.get('message');
+    variables.set('message', { type: { genre: 'texte' }, ligne: ab.ligne });
+    outils.corps(ab.corps, ab.ligne, variables);
+    if (avant) variables.set('message', avant);
+    else variables.delete('message');
   }
   for (const t of m.taches) {
     verifierBornees(t.corps, `la tâche « ${t.nom} »`, fonctions, sortes, outils.erreur, new Set(), new Set());
@@ -385,6 +443,27 @@ export function analyserMicrologiciel(programme: Programme, outils: OutilsCarte)
   }
   verifierSansLancement(m.corps, outils.erreur);
   outils.corps(m.corps, m.ligne, variables);
+
+  // Les actions du niveau 3 : la messagerie, le Bluetooth et la broche du réveil existent.
+  const caracteristiques = new Map((m.bluetooth?.services ?? []).flatMap((sv) => sv.caracteristiques.map((c) => [c.variable, c] as const)));
+  const corpsDuMicrologiciel = [m.corps, ...m.taches.flatMap((t) => [t.corps, t.depasse?.corps ?? []]), ...m.evenements.map((e) => e.corps), ...(m.messagerie?.abonnements.map((a) => a.corps) ?? [])];
+  for (const corps of corpsDuMicrologiciel) {
+    parcourirAppels(corps, fonctions, new Set(), (n) => {
+      if (n.type !== 'ActionCarte') return;
+      const ligne = (n.ligne as number) ?? m.ligne;
+      if (n.operation === 'publier' && !m.messagerie) outils.erreur('« publier » envoie à la messagerie : déclarez-la en haut du fichier (messagerie "mqtts://…" :).', ligne);
+      if (n.operation === 'notifier') {
+        const c = caracteristiques.get(n.nom as string);
+        if (!c) outils.erreur(`« notifier ${n.nom} » prévient le téléphone qui écoute une caractéristique Bluetooth : « ${n.nom} » n'en est pas une.`, ligne);
+        else if (!c.notification) outils.erreur(`la caractéristique « ${n.nom} » (ligne ${c.ligne}) n'est pas « en notification ».`, ligne);
+      }
+      if (n.operation === 'dormir' && n.nom) {
+        const b = m.branchements.find((x) => x.nom === n.nom)!;
+        if (b.mode !== 'entree') outils.erreur(`la carte se réveille par une entrée ; « ${b.nom} » est ${decrireMode(b)}.`, ligne);
+        else if (!carte.reveil.has(b.numero)) outils.erreur(`la broche ${b.numero} ne réveille pas l'${carte.titre} (broches qui le peuvent : ${[...carte.reveil].sort((x, y) => x - y).join(', ')}).`, ligne);
+      }
+    });
+  }
 
   // Un appareil, ou une liaison série, appartient à une seule tâche (le démarrage peut le préparer).
   const usages = new Map<string, Set<string>>();

@@ -26,6 +26,14 @@ export const HUMALIS_CARTE_H = String.raw`/*
 #ifndef HUMALIS_CARTE_H
 #define HUMALIS_CARTE_H
 
+/* « gardee pendant le sommeil » : dans la mémoire RTC de l'ESP32, qui reste allumée pendant le sommeil profond. */
+#if defined(ESP_PLATFORM)
+#include "esp_attr.h"
+#define HC_GARDEE RTC_DATA_ATTR
+#else
+#define HC_GARDEE
+#endif
+
 typedef enum { HC_SORTIE, HC_ENTREE, HC_MODULATION, HC_ANALOGIQUE } HModeBroche;
 
 /** Une broche de « branchements » ; tirage : 1 vers le haut, -1 vers le bas, 0 aucun ; min et max en pourcents. */
@@ -57,7 +65,8 @@ typedef struct {
   int ligne;
 } HTacheCarte;
 
-/** Une interruption (genre 0 : front 1 monte, -1 descend, 0 change) ou une minuterie (genre 1, période en µs). */
+/** Une interruption (genre 0 : front 1 monte, -1 descend, 0 change), une minuterie (genre 1, période en µs), ou un
+ * changement du Wi-Fi (genre 2 : front 1 revient, -1 se coupe). */
 typedef struct {
   int genre;
   int broche;
@@ -89,6 +98,25 @@ typedef struct {
   int ligne;
 } HAppareil;
 
+/** Un texte de la carte (une variable « avec memorisee », le nom d'un réseau, sa clé) : copié, jamais partagé. */
+#define HC_TEXTE_CARTE 128
+typedef struct { char octets[HC_TEXTE_CARTE + 1]; size_t n; } HTexteCarte;
+
+/** Une variable de la carte « avec memorisee » : gardée dans la mémoire flash (sa clé est son nom). */
+typedef struct { const char *nom; HValeur *variable; HTexteCarte *texte; bool secret; } HMemorisee;
+
+/** Un abonnement de la messagerie : son sujet et ce que fait chaque message reçu. */
+typedef struct { const char *sujet; HCorpsCarte corps; int ligne; } HAbonnement;
+
+/** Une caractéristique Bluetooth : son service, son identifiant, la variable de la carte qu'elle montre. */
+typedef struct {
+  const char *service, *uuid, *nom;
+  HValeur *variable;
+  HTexteCarte *texte;
+  bool lecture, ecriture, notification;
+  int ligne;
+} HCaracteristique;
+
 typedef struct {
   const char *carte;
   const HBroche *broches;
@@ -114,6 +142,24 @@ typedef struct {
   unsigned char *zone_commune;
   size_t octets_commune;
   int ligne;
+  /** Le niveau 3 : les variables mémorisées, la messagerie, le Bluetooth, le sommeil léger. */
+  const HMemorisee *memorisees;
+  int nombre_memorisees;
+  HValeur *adresse_messagerie;
+  HTexteCarte *adresse_messagerie_texte;
+  const HAbonnement *abonnements;
+  int nombre_abonnements;
+  unsigned char *zone_messagerie;
+  size_t octets_messagerie;
+  void *pile_messagerie;
+  size_t octets_pile_messagerie;
+  const char *nom_bluetooth;
+  const HCaracteristique *caracteristiques;
+  int nombre_caracteristiques;
+  bool sommeil_leger;
+  /** Les variables gardées pendant le sommeil (la carte simulée les garde d'un réveil à l'autre). */
+  HValeur *const *gardees;
+  int nombre_gardees;
 } HMicrologiciel;
 
 /** Un canal de la carte : une file de 32 valeurs simples. */
@@ -154,6 +200,19 @@ void hc_bus_ecrire(int bus, HValeur adresse, HValeur valeur);
 HValeur hc_bus_lire(int bus, HValeur adresse, HValeur registre, HValeur nombre);
 HValeur hc_bus_ligne(int bus);
 HValeur hc_bus_echanger(int bus, HValeur valeur);
+/** Les textes de la carte (variables mémorisées). */
+HValeur hc_lire_texte(HTexteCarte *t);
+void hc_ecrire_texte(HTexteCarte *t, HValeur valeur, const char *nom);
+/** Le niveau 3. */
+void hc_wifi(HValeur reseau, HValeur cle);
+void hc_publier(HValeur valeur, HValeur sujet);
+void hc_notifier(int caracteristique);
+void hc_mettre_a_jour(HValeur adresse, HValeur cle);
+void hc_valider_mise_a_jour(void);
+H_SANS_RETOUR void hc_dormir_profond(HValeur duree_ms);
+H_SANS_RETOUR void hc_dormir_jusqua(int broche, int front);
+/** Dans un abonnement de la messagerie : le texte reçu. */
+HValeur hc_message_recu(void);
 /** « meteo.temperature() » : l'appareil en cours, pour les actions de bus et les champs de son pilote. */
 void hc_appareil(int appareil);
 HValeur hc_champ(int champ);
@@ -202,6 +261,25 @@ int hcs_serie_ecrire(HBus *b, const uint8_t *octets, size_t n);
 int hcs_serie_lire(HBus *b, uint8_t *octets, size_t n);
 int hcs_serie_ligne(HBus *b, char *ligne, size_t place, size_t *n);
 const char *hcs_erreur_bus(int code);
+/** La mémoire flash (NVS) : lire et garder une valeur (un texte, ou les 8 octets d'un nombre). */
+bool hcs_relire(const char *cle, void *valeur, size_t *n);
+void hcs_garder(const char *cle, const void *valeur, size_t n, bool secret);
+/** Le Wi-Fi : se connecter (attend au plus 10 s), puis se reconnecter seul ; ses changements arrivent dans la file. */
+int hcs_wifi(const char *reseau, const char *cle, void *file);
+/** La messagerie (MQTT) : se connecter, s'abonner ; chaque message reçu arrive dans « file » (un HMessage). */
+typedef struct { int abonnement; size_t n; char texte[256]; } HMessage;
+void hcs_messagerie(const HMicrologiciel *m, const char *adresse, void *file);
+int hcs_publier(const char *sujet, const char *texte, size_t n);
+/** Le Bluetooth : le serveur GATT ; une lecture ou une écriture du téléphone passe par hc_coder et hc_decoder. */
+void hcs_bluetooth(const HMicrologiciel *m);
+void hcs_notifier(int caracteristique, const uint8_t *octets, size_t n);
+size_t hc_coder(int caracteristique, uint8_t *octets, size_t place);
+void hc_decoder(int caracteristique, const uint8_t *octets, size_t n);
+/** La mise à jour : télécharge, vérifie la signature (ECDSA P-256 sur SHA-256), redémarre ; sinon rend la raison. */
+int hcs_mettre_a_jour(const char *adresse, const char *cle, char *raison, size_t place);
+void hcs_valider_mise_a_jour(void);
+/** Le sommeil profond : la carte repart au début du micrologiciel (durée en µs, ou broche et niveau de réveil). */
+H_SANS_RETOUR void hcs_dormir_profond(int64_t microsecondes, int broche, int niveau);
 /** Le verrou de la table des textes écrits (on y réserve de la mémoire : ce n'est pas une section critique). */
 void hcs_textes_prendre(void);
 void hcs_textes_rendre(void);
@@ -395,11 +473,14 @@ HValeur hc_lire(const HValeur *variable) {
   return v;
 }
 
+static void hc_memoriser_si_besoin(HValeur *variable, HValeur valeur);
+
 void hc_ecrire(HValeur *variable, HValeur valeur, const char *nom) {
   if (h_tas(valeur)) h_erreur("« %s » est une variable de la carte : elle garde un nombre ou un booléen.", nom);
   hcs_verrouiller();
   *variable = valeur;
   hcs_deverrouiller();
+  hc_memoriser_si_besoin(variable, valeur);
 }
 
 HValeur hc_liste_carte(HListe *l, HValeur *elements, size_t borne) {
@@ -708,9 +789,220 @@ HValeur hc_bus_echanger(int i, HValeur valeur) {
   return hc_liste_octets(recu, n);
 }
 
+/* ─── Le niveau 3 : textes mémorisés, Wi-Fi, messagerie, Bluetooth, mise à jour, sommeil ── */
+
+static void hc_copier_texte(HTexteCarte *t, const char *octets, size_t n) {
+  if (n > HC_TEXTE_CARTE) n = HC_TEXTE_CARTE;
+  memcpy(t->octets, octets, n);
+  t->octets[n] = 0;
+  t->n = n;
+}
+
+HValeur hc_lire_texte(HTexteCarte *t) {
+  char copie[HC_TEXTE_CARTE + 1];
+  hcs_verrouiller();
+  size_t n = t->n;
+  memcpy(copie, t->octets, n);
+  hcs_deverrouiller();
+  return h_texte_n(copie, n);
+}
+
+static const HMemorisee *hc_memorisee(const void *variable) {
+  for (int i = 0; i < hc_m->nombre_memorisees; i++) if (hc_m->memorisees[i].variable == variable || (const void *)hc_m->memorisees[i].texte == variable) return &hc_m->memorisees[i];
+  return NULL;
+}
+
+void hc_ecrire_texte(HTexteCarte *t, HValeur valeur, const char *nom) {
+  if (valeur.genre != H_TEXTE) h_erreur("« %s » garde un texte.", nom);
+  HTexte *x = h_t(valeur);
+  if (x->octets > HC_TEXTE_CARTE) h_erreur("« %s » garde au plus %d octets de texte ; celui-ci en a %zu.", nom, HC_TEXTE_CARTE, x->octets);
+  hcs_verrouiller();
+  hc_copier_texte(t, x->car, x->octets);
+  hcs_deverrouiller();
+  const HMemorisee *m = hc_memorisee(t);
+  if (m) hcs_garder(m->nom, x->car, x->octets, m->secret);
+}
+
+/* Au démarrage : chaque variable mémorisée reprend la valeur gardée dans la flash (sinon, sa valeur de départ). */
+static void hc_relire_memorisees(void) {
+  for (int i = 0; i < hc_m->nombre_memorisees; i++) {
+    const HMemorisee *m = &hc_m->memorisees[i];
+    if (m->texte) {
+      char t[HC_TEXTE_CARTE + 1];
+      size_t n = HC_TEXTE_CARTE;
+      if (hcs_relire(m->nom, t, &n)) hc_copier_texte(m->texte, t, n);
+    } else {
+      HValeur v;
+      size_t n = sizeof v;
+      if (hcs_relire(m->nom, &v, &n) && n == sizeof v && !h_tas(v)) *m->variable = v;
+    }
+  }
+}
+
+/* Une variable numérique mémorisée : chaque changement s'écrit dans la flash. */
+static void hc_memoriser_si_besoin(HValeur *variable, HValeur valeur) {
+  const HMemorisee *m = hc_m ? hc_memorisee(variable) : NULL;
+  if (m) hcs_garder(m->nom, &valeur, sizeof valeur, m->secret);
+}
+
+static const char *hc_texte_c(HValeur v, char *dans, size_t place, const char *quoi) {
+  if (v.genre != H_TEXTE) h_erreur("%s est un texte.", quoi);
+  HTexte *t = h_t(v);
+  if (t->octets >= place) h_erreur("%s fait au plus %zu octets.", quoi, place - 1);
+  memcpy(dans, t->car, t->octets);
+  dans[t->octets] = 0;
+  return dans;
+}
+
+static void *hc_file_evenements;
+
+void hc_wifi(HValeur reseau, HValeur cle) {
+  char r[HC_TEXTE_CARTE + 1], c[HC_TEXTE_CARTE + 1];
+  hc_texte_c(reseau, r, sizeof r, "le nom du réseau Wi-Fi");
+  hc_texte_c(cle, c, sizeof c, "la clé du réseau Wi-Fi");
+  if (!r[0]) h_erreur("le nom du réseau Wi-Fi est vide : donnez-le (par le Bluetooth, par exemple) avant de se connecter.");
+  int code = hcs_wifi(r, c, hc_file_evenements);
+  if (code) h_erreur("le Wi-Fi « %s » ne répond pas (%s) ; la carte réessaiera seule.", r, hcs_erreur_bus(code));
+}
+
+void hc_publier(HValeur valeur, HValeur sujet) {
+  char s[256];
+  hc_texte_c(sujet, s, sizeof s, "le sujet d'un message");
+  HValeur t = valeur.genre == H_TEXTE ? valeur : h_en_texte(valeur);
+  HTexte *x = h_t(t);
+  int code = hcs_publier(s, x->car, x->octets);
+  if (code) h_erreur("le message sur « %s » n'est pas parti (%s).", s, hcs_erreur_bus(code));
+}
+
+static H_PAR_FIL const HMessage *hc_message = NULL;
+
+HValeur hc_message_recu(void) { return hc_message ? h_texte_n(hc_message->texte, hc_message->n) : h_texte(""); }
+
+/* Le Bluetooth : les caractéristiques connues (Bluetooth SIG) ont leur format ; les autres sont du texte. */
+static long hc_uuid(int i) { return strtol(hc_m->caracteristiques[i].uuid, NULL, 16); }
+
+size_t hc_coder(int i, uint8_t *o, size_t place) {
+  const HCaracteristique *c = &hc_m->caracteristiques[i];
+  if (c->texte) {
+    hcs_verrouiller();
+    size_t n = c->texte->n < place ? c->texte->n : place;
+    memcpy(o, c->texte->octets, n);
+    hcs_deverrouiller();
+    return n;
+  }
+  HValeur v = hc_lire(c->variable);
+  double x = v.genre == H_BOOLEEN ? (v.v.b ? 1 : 0) : h_double(v);
+  long u = strlen(c->uuid) == 4 ? hc_uuid(i) : -1;
+  long k;
+  switch (u) {
+    case 0x2A6E: k = lround(x * 100); o[0] = (uint8_t)k; o[1] = (uint8_t)(k >> 8); return 2;               /* température, 0,01 °C */
+    case 0x2A6F: k = lround(x * 100); o[0] = (uint8_t)k; o[1] = (uint8_t)(k >> 8); return 2;               /* humidité, 0,01 % */
+    case 0x2A6D: k = lround(x * 10); for (int b = 0; b < 4; b++) o[b] = (uint8_t)(k >> (8 * b)); return 4; /* pression, 0,1 Pa */
+    case 0x2A19: o[0] = (uint8_t)lround(x); return 1;                                                       /* batterie, % */
+    case 0x2A21: k = lround(x); o[0] = (uint8_t)k; o[1] = (uint8_t)(k >> 8); return 2;                    /* intervalle, s */
+    default: {
+      char t[64];
+      h_nombre_ecrit(v.genre == H_BOOLEEN ? h_nombre(x) : v, t);
+      size_t n = strlen(t) < place ? strlen(t) : place;
+      memcpy(o, t, n);
+      return n;
+    }
+  }
+}
+
+void hc_decoder(int i, const uint8_t *o, size_t n) {
+  const HCaracteristique *c = &hc_m->caracteristiques[i];
+  if (c->texte) {
+    hcs_verrouiller();
+    hc_copier_texte(c->texte, (const char *)o, n);
+    hcs_deverrouiller();
+    const HMemorisee *m = hc_memorisee(c->texte);
+    if (m) hcs_garder(m->nom, o, n < HC_TEXTE_CARTE ? n : HC_TEXTE_CARTE, m->secret);
+    return;
+  }
+  long u = strlen(c->uuid) == 4 ? hc_uuid(i) : -1;
+  double x;
+  if ((u == 0x2A21 || u == 0x2A6E || u == 0x2A6F) && n >= 2) x = (double)(int16_t)(o[0] | (o[1] << 8)) / (u == 0x2A21 ? 1.0 : 100.0);
+  else if (u == 0x2A19 && n >= 1) x = o[0];
+  else {
+    char t[64];
+    size_t k = n < sizeof t - 1 ? n : sizeof t - 1;
+    memcpy(t, o, k);
+    t[k] = 0;
+    for (size_t j = 0; j < k; j++) if (t[j] == ',') t[j] = '.';
+    x = strtod(t, NULL);
+  }
+  HValeur v = c->variable->genre == H_BOOLEEN ? h_booleen(x != 0) : h_nombre(x);
+  hcs_verrouiller();
+  *c->variable = v;
+  hcs_deverrouiller();
+  hc_memoriser_si_besoin(c->variable, v);
+}
+
+void hc_notifier(int i) {
+  uint8_t o[HC_TEXTE_CARTE];
+  size_t n = hc_coder(i, o, sizeof o);
+  hcs_notifier(i, o, n);
+}
+
+void hc_mettre_a_jour(HValeur adresse, HValeur cle) {
+  char a[512], c[1024], raison[200];
+  hc_texte_c(adresse, a, sizeof a, "l'adresse du micrologiciel");
+  hc_texte_c(cle, c, sizeof c, "la clé publique");
+  if (hcs_mettre_a_jour(a, c, raison, sizeof raison)) h_erreur("la mise à jour depuis « %s » n'a pas eu lieu : %s", a, raison);
+}
+
+void hc_valider_mise_a_jour(void) { hcs_valider_mise_a_jour(); }
+
+H_SANS_RETOUR void hc_dormir_profond(HValeur duree_ms) {
+  double ms = h_est_nombre(duree_ms) ? h_double(duree_ms) : -1;
+  if (!(ms >= 1)) h_erreur("« dormir » attend une durée d'au moins 1 milliseconde.");
+  hcs_dormir_profond((int64_t)(ms * 1000.0), -1, 0);
+}
+
+H_SANS_RETOUR void hc_dormir_jusqua(int broche, int front) {
+  hcs_dormir_profond(0, hc_m->broches[broche].numero, front > 0 ? 1 : 0);
+}
+
+/* La tâche de la messagerie : chaque message reçu joue le bloc de son abonnement. */
+static void hc_corps_messagerie(void *argument) {
+  (void)argument;
+  static H_PAR_FIL HZone zone;
+  hz_preparer(&zone, hc_m->zone_messagerie, hc_m->octets_messagerie, "la messagerie");
+  hz_courante = &zone;
+  size_t place = hcs_place_file(8, sizeof(HMessage));
+  HZone *avant = hz_courante;
+  hz_courante = &hz_commune;
+  void *file = hcs_file(hz_allouer(place), 8, sizeof(HMessage));
+  hz_courante = avant;
+  char adresse[512];
+  if (hc_m->adresse_messagerie_texte) {
+    hcs_verrouiller();
+    size_t n = hc_m->adresse_messagerie_texte->n < sizeof adresse - 1 ? hc_m->adresse_messagerie_texte->n : sizeof adresse - 1;
+    memcpy(adresse, hc_m->adresse_messagerie_texte->octets, n);
+    adresse[n] = 0;
+    hcs_deverrouiller();
+  } else {
+    HTexte *t = h_t(*hc_m->adresse_messagerie);
+    snprintf(adresse, sizeof adresse, "%s", t->car);
+  }
+  hcs_messagerie(hc_m, adresse, file);
+  static H_PAR_FIL HMessage recu;
+  for (;;) {
+    hcs_prendre(file, &recu);
+    const HAbonnement *a = &hc_m->abonnements[recu.abonnement];
+    char qui[300];
+    snprintf(qui, sizeof qui, "l'abonnement « %s »", a->sujet);
+    hc_qui = qui;
+    hc_tache = NULL;
+    hc_message = &recu;
+    hc_tour(a->corps, &zone);
+    hc_message = NULL;
+  }
+}
+
 /* ─── Les tâches et les événements ────────────────────────────────────── */
 
-static void *hc_file_evenements = NULL;
 
 static void hc_corps_tache(void *argument) {
   HTacheCarte *t = (HTacheCarte *)argument;
@@ -765,19 +1057,25 @@ int hc_lancer(HMicrologiciel *m) {
   hcs_preparer(m);
   for (int i = 0; i < m->nombre_broches && i < 64; i++) hc_sorties[i] = false;
   if (m->chien) hcs_chien(m->chien);
+  hc_relire_memorisees();
+  /* La file des événements existe dès le démarrage : le Wi-Fi s'y annonce. */
+  if (m->nombre_evenements) {
+    size_t place = hcs_place_file(16, sizeof(int));
+    HZone *avant = hz_courante;
+    hz_courante = &hz_commune;
+    void *memoire = hz_allouer(place);
+    hz_courante = avant;
+    hc_file_evenements = hcs_file(memoire, 16, sizeof(int));
+  }
+  if (m->nom_bluetooth) hcs_bluetooth(m);
   /* Le démarrage : le bloc « micrologiciel », une fois. */
   hz_courante = &demarrage;
   hc_qui = "le démarrage (micrologiciel)";
   hc_tache = NULL;
   hc_tour(m->demarrage, &demarrage);
   /* Puis les tâches, les interruptions et les minuteries. */
-  if (m->nombre_evenements) {
-    size_t place = hcs_place_file(16, sizeof(int));
-    hz_courante = &hz_commune;
-    void *memoire = hz_allouer(place);
-    hc_file_evenements = hcs_file(memoire, 16, sizeof(int));
-    hcs_creer_tache("evenements", hc_corps_evenements, NULL, m->pile_evenements, m->octets_pile_evenements, 20, -1);
-  }
+  if (m->nombre_evenements) hcs_creer_tache("evenements", hc_corps_evenements, NULL, m->pile_evenements, m->octets_pile_evenements, 20, -1);
+  if (m->nombre_abonnements) hcs_creer_tache("messagerie", hc_corps_messagerie, NULL, m->pile_messagerie, m->octets_pile_messagerie, 12, -1);
   for (int i = 0; i < m->nombre_taches; i++) {
     HTacheCarte *t = &m->taches[i];
     hcs_creer_tache(t->nom, hc_corps_tache, t, t->pile, t->octets_pile, t->priorite, t->coeur);

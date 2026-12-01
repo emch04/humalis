@@ -971,6 +971,7 @@ export type Instruction =
   | ActionBroche
   | ActionBus
   | AppelPilote
+  | ActionCarte
   | Requete
   | UsageComposant
   | Parametre
@@ -1488,6 +1489,8 @@ export interface OptionsVariable {
   horsLigne?: boolean;
   /** Avec « memorisee » : un secret, à garder dans le coffre de l'appareil. */
   secret?: boolean;
+  /** « variable compteur = 0 gardee pendant le sommeil » : une variable de la carte qui survit au sommeil profond. */
+  gardee?: boolean;
   /** « donnee locale notes : » : la liste vit dans la base de l'appareil. */
   locale?: DonneeLocaleOptions;
 }
@@ -2626,7 +2629,9 @@ export interface TacheCarte {
 /** « quand bouton descend : » (une interruption) ou « toutes les 500 millisecondes : » (une minuterie). */
 export type EvenementCarte =
   | { genre: 'interruption'; broche: string; front: 'monte' | 'descend' | 'change'; corps: Instruction[]; ligne: number }
-  | { genre: 'minuterie'; periode: Expression; corps: Instruction[]; ligne: number };
+  | { genre: 'minuterie'; periode: Expression; corps: Instruction[]; ligne: number }
+  /** « quand le wifi se coupe : », « quand le wifi revient : » (niveau 3). */
+  | { genre: 'wifi'; etat: 'coupe' | 'revient'; corps: Instruction[]; ligne: number };
 
 export interface Micrologiciel {
   carte: string;
@@ -2641,6 +2646,33 @@ export interface Micrologiciel {
   bus: BusCarte[];
   /** « meteo sur le bus capteurs en bme280 » : un composant, son bus et son pilote. */
   appareils: AppareilCarte[];
+  /** « messagerie "mqtts://…" : » et ses abonnements (« quand un message arrive sur "station/commandes" : »). */
+  messagerie?: { adresse: Expression; abonnements: { sujet: Expression; corps: Instruction[]; ligne: number }[]; ligne: number };
+  /** « bluetooth "Station" : », ses services et leurs caractéristiques. */
+  bluetooth?: BluetoothCarte;
+  /** « sommeil leger autorise » : la carte s'endort seule entre deux tâches. */
+  sommeilLeger?: { ligne: number };
+}
+
+export interface BluetoothCarte {
+  nom: string;
+  services: { uuid: string; caracteristiques: { variable: string; uuid: string; lecture: boolean; ecriture: boolean; notification: boolean; ligne: number }[]; ligne: number }[];
+  ligne: number;
+}
+
+/**
+ * Le niveau 3 de l'embarqué : « se connecter au wifi reseau avec cle_reseau », « publier mesure sur "station/mesures" »,
+ * « notifier temperature », « mettre a jour depuis "https://…" signee par cle_publique », « valider la mise a jour »,
+ * « dormir 10 minutes », « dormir jusqu'a ce que bouton descende ».
+ */
+export interface ActionCarte {
+  type: 'ActionCarte';
+  operation: 'wifi' | 'publier' | 'notifier' | 'mettreAJour' | 'valider' | 'dormir';
+  valeurs: Expression[];
+  /** « notifier temperature » : la variable ; « dormir jusqu'a ce que bouton descende » : la broche. */
+  nom?: string;
+  front?: 'monte' | 'descend';
+  ligne: number;
 }
 
 export type GenreBus = 'i2c' | 'spi' | 'serie';

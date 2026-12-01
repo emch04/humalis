@@ -9,10 +9,10 @@ Les listes de mots ci-dessous disent ce que le langage reconnaît, pas comment l
 - Une page commence par `page "nom" :`. Son contenu est indenté de 4 espaces ; chaque bloc ajoute 4 espaces.
 - Les éléments d’écran pris en charge : titre, texte, image, bouton, lien, champ, formulaire, section, bloc, ligne, colonne, grille, liste numérotée, sous-titre, liste, tableau, fenêtre, vidéo, menu, icône, badge, avatar, progression, chargement, étoiles, compteur, code QR, vue web, onglets, onglet, déroulant, accordéon, carrousel, fil d’Ariane, audio, fichier, carte, marqueur, graphique, série, sélecteur. Leur texte s’écrit entre guillemets.
 - Déclare une valeur avec `variable nom = valeur` ; une condition commence par `si ... :`.
-- Les événements pris en charge : quand client part, quand, utilisateur, clique, sur, survole, charge, soumis, ecrit, arrête d’écrire, glisse, appuie, arrive en bas de, change d’adresse, l’ordre de … change, appel, dépasse, elle. Écris l’événement sous l’élément visé, puis l’action dans son bloc.
-- Les actions prises en charge : retirer la cle, lancer tache, recevoir depuis, lire le fichier, ecrire, quitter avec le code, attendre, creer le dossier, supprimer le fichier, lancer la commande, ecouter en tcp, ecouter en udp, se connecter en tcp, se connecter en websocket, envoyer a connexion, recevoir de, fermer, envoyer en udp, repondre, arreter d'ecouter, envoyer au client, refuser, afficher, erreur, montrer, cacher, changer, rediriger, ajouter, retirer, envoyer, requête, signaler, vider cache, connecter, déconnecter, supprimer mon compte avec …, créer mon compte avec … et …, confirmer mon adresse, connecter avec apple, connecter avec google, inviter … comme admin, demander un lien de mot de passe pour …, choisir le mot de passe avec …, csv, télécharger bon, recharger, charger la suite de, vider champ, basculer thème, continuer vers, revenir, requête, enregistrer, recadrer, réussite, avertissement, pendant, disparaître, action, après, toutes, noter, copier, partager, confirmer, faire, refuser, notification, document, verifier, hors, position, mises à jour depuis, liens, profonds, apple, ios, macos, android, windows, montre, tele, application, site, reglages, recherche, glissant, actualiser, tirant, options, etat, outils, groupe, table, domaine, arriere, plan, scanner, vibrer, identité, signature, paquet, swift, produit, activer, ia, payer, rôle, cle, acces, double, authentification, locale, chiffree, synchronisee, on, widget, activite, raccourcis, commande, vocale, dire, lancer, demarrage, discret, systeme, tuile, mini, voiture, clic, droit, fichiers, clavier, touche, partage, ouvre, boutons, commencer, terminer, barre, minutes, mettre, jour, discussion, ouvrir, salle, réunion, rejoindre, quitter, exclure, appeler, décrocher, raccrocher, échanger, allumer, éteindre, basculer, régler.
+- Les événements pris en charge : quand client part, quand, utilisateur, clique, sur, survole, charge, soumis, ecrit, arrête d’écrire, glisse, appuie, arrive en bas de, change d’adresse, l’ordre de … change, appel, dépasse, elle, wifi, revient. Écris l’événement sous l’élément visé, puis l’action dans son bloc.
+- Les actions prises en charge : retirer la cle, lancer tache, recevoir depuis, lire le fichier, ecrire, quitter avec le code, attendre, creer le dossier, supprimer le fichier, lancer la commande, ecouter en tcp, ecouter en udp, se connecter en tcp, se connecter en websocket, envoyer a connexion, recevoir de, fermer, envoyer en udp, repondre, arreter d'ecouter, envoyer au client, refuser, afficher, erreur, montrer, cacher, changer, rediriger, ajouter, retirer, envoyer, requête, signaler, vider cache, connecter, déconnecter, supprimer mon compte avec …, créer mon compte avec … et …, confirmer mon adresse, connecter avec apple, connecter avec google, inviter … comme admin, demander un lien de mot de passe pour …, choisir le mot de passe avec …, csv, télécharger bon, recharger, charger la suite de, vider champ, basculer thème, continuer vers, revenir, requête, enregistrer, recadrer, réussite, avertissement, pendant, disparaître, action, après, toutes, noter, copier, partager, confirmer, faire, refuser, notification, document, verifier, hors, position, mises à jour depuis, liens, profonds, apple, ios, macos, android, windows, montre, tele, application, site, reglages, recherche, glissant, actualiser, tirant, options, etat, outils, groupe, table, domaine, arriere, plan, scanner, vibrer, identité, signature, paquet, swift, produit, activer, ia, payer, rôle, cle, acces, double, authentification, locale, chiffree, synchronisee, on, widget, activite, raccourcis, commande, vocale, dire, lancer, demarrage, discret, systeme, tuile, mini, voiture, clic, droit, fichiers, clavier, touche, partage, ouvre, boutons, commencer, terminer, barre, minutes, mettre, jour, discussion, ouvrir, salle, réunion, rejoindre, quitter, exclure, appeler, décrocher, raccrocher, échanger, allumer, éteindre, basculer, régler, publier, notifier, dormir, mise, valider.
 - Les mots de liaison (ignorés dans une phrase mais interdits comme nom de variable) : le, la, les, un, une, des, de, du, à, au, aux, se, l', d', s', n', c', j', m', t'.
-- Les options d’un élément (après « avec », séparées par « et ») : et, minimum, maximum, avec, nom, partagée, mémorisée, secret, sans traduction, repliable, vertical, en cascade, indice, obligatoire, ancre, nouvel onglet, désactivé, accepte, latitude, longitude, zoom, tuiles, attribution, adresse, étiquette, étiquettes, valeur, public, message, annonce, raccourci, oui, h, jours, heures, regroupe, compte, rôles, seuls, peuvent, direct, déplacement, pièces, jointes, animée, i2c, spi, registre, broche, sortie, entrée, tirée, modulation, analogique, priorité, mémoire, en.
+- Les options d’un élément (après « avec », séparées par « et ») : et, minimum, maximum, avec, nom, partagée, mémorisée, secret, sans traduction, repliable, vertical, en cascade, indice, obligatoire, ancre, nouvel onglet, désactivé, accepte, latitude, longitude, zoom, tuiles, attribution, adresse, étiquette, étiquettes, valeur, public, message, annonce, raccourci, oui, h, jours, heures, regroupe, compte, rôles, seuls, peuvent, direct, déplacement, pièces, jointes, animée, i2c, spi, registre, broche, sortie, entrée, tirée, modulation, analogique, priorité, mémoire, lecture, écriture, gardée, sommeil, autorisé, jusqu, descende, monte, en.
 - Les droits d’une route du serveur : peut, lire, créer, modifier, supprimer, connecté, admin, seul, tout, monde, remplacement, auteur.
 
 ## Pièges fréquents
@@ -1582,7 +1582,7 @@ serveur "boutique" :
 - HUM-1106 Une mémoire de tâche hors limites : la mémoire d'une tâche va de 2 ko à 256 ko
 - HUM-1107 Une interruption sur une broche qui n'est pas une entrée : attend une entrée ; « led » est une sortie
 - HUM-1108 Une minuterie trop fréquente : une minuterie revient au plus souvent toutes les 1 milliseconde
-- HUM-1109 Une variable de la carte partagée ou mémorisée : une variable de la carte n'est ni partagée entre des pages ni mémorisée
+- HUM-1109 Une variable de la carte partagée ou mémorisée : une variable de la carte n'est pas partagée entre des pages
 - HUM-1110 Un texte dans un canal de la carte : passe d'une tâche à l'autre des nombres ou des booléens
 - HUM-1111 Trop de mémoire réservée : dépasse ce que l'ESP32-S3 offre aux tâches
 - HUM-1112 Une interruption qui fait trop : seulement ce qui est court et sûr
@@ -1640,6 +1640,32 @@ serveur "boutique" :
 - HUM-1165 Une adresse sur un bus qui n'est pas i2c : une adresse est celle d'un composant i2c ; « gps »
 - HUM-1166 Deux appareils sur une liaison série : porte un seul appareil
 - HUM-1167 Un appareil employé par deux tâches : appartient à une seule tâche
+- HUM-1168 Un état du Wi-Fi inconnu : le Wi-Fi « se coupe » ou « revient »
+- HUM-1169 Deux blocs « messagerie » : un seul bloc « messagerie » par micrologiciel
+- HUM-1170 Un bloc « messagerie » sans abonnement : le bloc « messagerie » dit ce que fait chaque message reçu
+- HUM-1169 Deux blocs « bluetooth » : un seul bloc « bluetooth » par micrologiciel
+- HUM-1171 Un bloc « bluetooth » sans service : un bloc « bluetooth » a des services
+- HUM-1172 Un service sans caractéristique : un service a des caractéristiques
+- HUM-1173 Un usage de caractéristique inconnu : une caractéristique est « en lecture », « en ecriture » ou « en notification »
+- HUM-1174 Une caractéristique sans usage : une caractéristique dit ce qu'on en fait
+- HUM-1175 Dormir jusqu'à un signal sur une broche inconnue : n'est pas une broche des branchements
+- HUM-1176 Dormir jusqu'à un changement sans sens : la carte se réveille quand une broche « monte » ou « descende »
+- HUM-1177 Un nombre là où la carte attend un texte : le nom du réseau Wi-Fi est un texte
+- HUM-1178 Publier une liste ou une fiche : « publier » envoie un texte, un nombre ou un booléen
+- HUM-1179 Dormir sans durée : « dormir » attend une durée écrite avec son unité
+- HUM-1180 Une liste gardée pendant le sommeil : une variable gardée pendant le sommeil est un nombre ou un booléen
+- HUM-1181 Une adresse de messagerie calculée : l'adresse de la messagerie est un texte écrit
+- HUM-1182 Une messagerie qui n'est pas MQTT : l'adresse de la messagerie commence par mqtt:// ou mqtts://
+- HUM-1183 Un sujet d'abonnement calculé : le sujet d'un abonnement est un texte écrit
+- HUM-1184 Un identifiant de service mal formé : l'identifiant d'un service Bluetooth a 4 chiffres hexadécimaux
+- HUM-1185 Un identifiant de caractéristique mal formé : l'identifiant d'une caractéristique a 4 chiffres hexadécimaux
+- HUM-1186 Une caractéristique sans variable : montre une variable de la carte : déclarez-la
+- HUM-1187 Une caractéristique qui montre une liste : montre un nombre, un booléen ou un texte mémorisé
+- HUM-1188 Publier sans messagerie : « publier » envoie à la messagerie : déclarez-la
+- HUM-1189 Notifier ce qui n'est pas une caractéristique : prévient le téléphone qui écoute une caractéristique Bluetooth
+- HUM-1190 Notifier une caractéristique qui ne prévient pas : n'est pas « en notification »
+- HUM-1191 Se réveiller par une sortie : la carte se réveille par une entrée
+- HUM-1192 Une broche qui ne réveille pas la carte : ne réveille pas l'
 - HUM-1115 Une broche écrite dans ce qu'une page affiche : s'écrit dans un événement
 - HUM-1017 Une méthode écrite avant un champ : les champs viennent d'abord, puis les fonctions
 - HUM-1018 Deux méthodes du même nom : a deux méthodes « lire »

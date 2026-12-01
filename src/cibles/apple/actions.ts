@@ -245,6 +245,7 @@ export class EcrivainActions {
       }
       case 'broche':
       case 'bus':
+      case 'carte':
       case 'appelPilote':
         return this.hote.refuser(this.hote.ligne, 'les broches (allumer, regler…) s\'écrivent dans un micrologiciel (--cible carte)');
       case 'reseau':

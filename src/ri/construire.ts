@@ -256,7 +256,7 @@ export function construireRepresentation(
   }
   // « micrologiciel pour "…" : » : construit comme le programme (ses textes vont au port série, sans espace insécable).
   if (programme.micrologiciel && analyse.carte) {
-    application.micrologiciel = construireMicrologiciel(programme, analyse, (corps, ligne) => new Construction({ type: 'Page', nom: 'micrologiciel', parametres: [], corps: [], ligne }, analyse).actionsDe(corps));
+    application.micrologiciel = construireMicrologiciel(programme, analyse, (corps, ligne) => new Construction({ type: 'Page', nom: 'micrologiciel', parametres: [], corps: [], ligne }, analyse).actionsDe(corps), (e) => traduireValeur(e, analyse));
   }
   if (analyse.pilotes?.size) {
     application.pilotes = construirePilotes(analyse, (corps, ligne, nom) => new Construction({ type: 'Page', nom: `fonction ${nom}`, parametres: [], corps: [], ligne }, analyse).actionsDe(corps));
@@ -918,6 +918,9 @@ class Construction {
           break;
         case 'AppelPilote':
           actions.push({ type: 'appelPilote', appareil: instruction.appareil, fonction: instruction.fonction, arguments: instruction.arguments.map((a) => this.valeur(a)) });
+          break;
+        case 'ActionCarte':
+          actions.push({ type: 'carte', operation: instruction.operation, valeurs: instruction.valeurs.map((v) => this.valeur(v)), ...(instruction.nom ? { nom: instruction.nom } : {}), ...(instruction.front ? { front: instruction.front } : {}) });
           break;
         case 'ActionBus': {
           const { operation, genre, bus } = instruction;

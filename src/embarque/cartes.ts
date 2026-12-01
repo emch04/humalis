@@ -27,6 +27,8 @@ export interface Carte {
   frequenceMax: number;
   /** Les bus que la carte offre : I2C, SPI (hors celui de la flash), liaisons série (hors la console). */
   nombreBus: { i2c: number; spi: number; serie: number };
+  /** Les broches qui peuvent réveiller la carte d'un sommeil profond (les broches RTC). */
+  reveil: ReadonlySet<number>;
 }
 
 const intervalle = (debut: number, fin: number): number[] => Array.from({ length: fin - debut + 1 }, (_, i) => debut + i);
@@ -45,6 +47,7 @@ const ESP32_S3: Carte = {
   memoire: 320 * 1024,
   frequenceMax: 40_000_000,
   nombreBus: { i2c: 2, spi: 2, serie: 2 },
+  reveil: new Set(intervalle(0, 21)),
 };
 
 /** L'ESP32 : deux cœurs Xtensa LX6. Les broches 6 à 11 servent à la flash ; 34 à 39 sont en entrée seulement. */
@@ -61,6 +64,7 @@ const ESP32: Carte = {
   memoire: 160 * 1024,
   frequenceMax: 40_000_000,
   nombreBus: { i2c: 2, spi: 2, serie: 2 },
+  reveil: new Set([0, 2, 4, 12, 13, 14, 15, 25, 26, 27, 32, 33, 34, 35, 36, 37, 38, 39]),
 };
 
 export const CARTES: ReadonlyMap<string, Carte> = new Map([ESP32_S3, ESP32].map((c) => [c.nom, c]));

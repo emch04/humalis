@@ -28,6 +28,7 @@ export const CARTE_SIMULEE_C = String.raw`/*
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <unistd.h>
 
 /* ─── Le temps, les fils, l'ordonnanceur ──────────────────────────────── */
 
@@ -527,6 +528,77 @@ static void hs_lire_entree_bus(HEntree *e, int bus, const char *p, int numero, c
   }
 }
 
+/** « wifi se coupe », « wifi revient », « messagerie station/commandes recoit "…" », « bluetooth ecrit intervalle = 30 ». */
+static bool hs_lire_entree_connectee(HEntree *e, const char *nom, size_t n, const char *p, int numero, const char *ligne) {
+  while (*p == ' ') p++;
+  if (n == 4 && strncmp(nom, "wifi", 4) == 0) {
+    e->genre = 5;
+    if (strncmp(p, "se coupe", 8) == 0) e->valeur = 0;
+    else if (strncmp(p, "revient", 7) == 0) e->valeur = 1;
+    else hs_refuser_scenario(numero, ligne, "le Wi-Fi « se coupe » ou « revient »");
+    return true;
+  }
+  if (n == 10 && strncmp(nom, "messagerie", 10) == 0) {
+    const char *sujet = p;
+    while (*p && *p != ' ') p++;
+    size_t ns = (size_t)(p - sujet);
+    e->genre = 6;
+    e->registre = -1;
+    for (int i = 0; i < hs_m->nombre_abonnements; i++) if (strlen(hs_m->abonnements[i].sujet) == ns && strncmp(hs_m->abonnements[i].sujet, sujet, ns) == 0) e->registre = i;
+    if (e->registre < 0) hs_refuser_scenario(numero, ligne, "ce sujet n'a pas d'abonnement dans la messagerie");
+    while (*p == ' ') p++;
+    const char *debut = strchr(p, '"'), *fin = debut ? strrchr(debut + 1, '"') : NULL;
+    if (strncmp(p, "recoit", 6) != 0 || !debut || !fin || fin == debut) hs_refuser_scenario(numero, ligne, "un message s'écrit : messagerie station/commandes recoit \"texte\"");
+    e->nombre = (size_t)(fin - debut - 1);
+    e->octets = malloc(e->nombre + 1);
+    memcpy(e->octets, debut + 1, e->nombre);
+    return true;
+  }
+  if (n == 9 && strncmp(nom, "bluetooth", 9) == 0) {
+    if (strncmp(p, "ecrit ", 6) != 0) hs_refuser_scenario(numero, ligne, "le téléphone écrit : bluetooth ecrit intervalle = 30");
+    p += 6;
+    while (*p == ' ') p++;
+    const char *c = p;
+    while (*p && *p != ' ' && *p != '=') p++;
+    size_t nc = (size_t)(p - c);
+    e->genre = 7;
+    e->broche = -1;
+    for (int i = 0; i < hs_m->nombre_caracteristiques; i++) if (strlen(hs_m->caracteristiques[i].nom) == nc && strncmp(hs_m->caracteristiques[i].nom, c, nc) == 0) e->broche = i;
+    if (e->broche < 0) hs_refuser_scenario(numero, ligne, "ce nom n'est pas une caractéristique Bluetooth");
+    while (*p == ' ' || *p == '=') p++;
+    /* La valeur, comme le téléphone l'écrit : un texte, ou un nombre dans le format de la caractéristique. */
+    const HCaracteristique *car = &hs_m->caracteristiques[e->broche];
+    e->octets = malloc(HC_TEXTE_CARTE);
+    if (*p == '"') {
+      const char *fin = strrchr(p + 1, '"');
+      if (!fin || fin == p) hs_refuser_scenario(numero, ligne, "un texte s'écrit entre guillemets");
+      e->nombre = (size_t)(fin - p - 1) < HC_TEXTE_CARTE ? (size_t)(fin - p - 1) : HC_TEXTE_CARTE;
+      memcpy(e->octets, p + 1, e->nombre);
+      return true;
+    }
+    char chiffres[64];
+    size_t k = 0;
+    while (*p && *p != ' ' && k < sizeof chiffres - 1) { chiffres[k++] = *p == ',' ? '.' : *p; p++; }
+    chiffres[k] = 0;
+    double x = strtod(chiffres, NULL);
+    long u = strlen(car->uuid) == 4 ? strtol(car->uuid, NULL, 16) : -1;
+    if (u == 0x2A21 || u == 0x2A6E || u == 0x2A6F) {
+      long v = lround(u == 0x2A21 ? x : x * 100);
+      e->octets[0] = (uint8_t)v;
+      e->octets[1] = (uint8_t)(v >> 8);
+      e->nombre = 2;
+    } else if (u == 0x2A19) {
+      e->octets[0] = (uint8_t)lround(x);
+      e->nombre = 1;
+    } else {
+      e->nombre = strlen(chiffres);
+      memcpy(e->octets, chiffres, e->nombre);
+    }
+    return true;
+  }
+  return false;
+}
+
 static int hs_comparer_entrees(const void *a, const void *b) {
   const HEntree *x = a, *y = b;
   /* Au même instant, l'ordre du scénario. */
@@ -564,7 +636,12 @@ static void hs_lire_scenario(const char *chemin) {
     const char *nom = p;
     while (*p && *p != ' ') p++;
     HEntree e = { quand, 0, 0, 0, 0, 0, NULL, 0, 0 };
-    int bus = hs_bus_nomme(nom, (size_t)(p - nom));
+    size_t long_nom = (size_t)(p - nom);
+    if (hs_lire_entree_connectee(&e, nom, long_nom, p, numero, ligne)) {
+      hs_ajouter_entree(e, &places);
+      continue;
+    }
+    int bus = hs_bus_nomme(nom, long_nom);
     if (bus >= 0) {
       hs_lire_entree_bus(&e, bus, p, numero, ligne);
       hs_ajouter_entree(e, &places);
@@ -608,12 +685,16 @@ void hcs_preparer(const HMicrologiciel *m) {
   }
   /* Les appareils des branchements répondent (leurs registres valent 0 tant que le scénario ne dit rien). */
   for (int i = 0; i < m->nombre_appareils; i++) if (m->bus[m->appareils[i].bus].genre == 0) hs_composant(m->appareils[i].bus, m->appareils[i].adresse, true);
-  /* Les entrées du temps 0 (une tension de départ, une entrée déjà basse, des registres) sont là avant le démarrage. */
-  while (hs_prochaine_entree < hs_nombre_entrees && hs_entrees[hs_prochaine_entree].quand <= 0) {
-    const HEntree *e = &hs_entrees[hs_prochaine_entree++];
-    if (e->genre >= 2) hs_appliquer_bus(e);
-    else if (e->genre == 1) hs_tensions[e->broche] = e->valeur;
-    else hs_niveaux[e->broche] = e->valeur != 0;
+  /* Les entrées déjà passées (au temps 0, ou avant un réveil) sont là avant le démarrage : seul leur dernier état compte
+   * pour les broches ; les registres restent ; les messages et les lignes d'avant un sommeil sont perdus. */
+  bool reveil = hs_maintenant > 0;
+  for (size_t k = 0; k < hs_nombre_entrees && hs_entrees[k].quand <= hs_maintenant; k++) {
+    const HEntree *e = &hs_entrees[k];
+    if (e->genre == 1) hs_tensions[e->broche] = e->valeur;
+    else if (e->genre == 0) hs_niveaux[e->broche] = e->valeur != 0;
+    else if (e->genre == 2) hs_appliquer_bus(e);
+    else if ((e->genre == 3 || e->genre == 4) && !reveil) hs_appliquer_bus(e);
+    if (k + 1 > hs_prochaine_entree) hs_prochaine_entree = k + 1;
   }
 }
 
@@ -624,7 +705,30 @@ void hcs_activer_evenements(const HMicrologiciel *m, void *file) {
 }
 
 /* Une entrée du scénario : son niveau ou sa tension change ; une interruption sur ce front dépose son numéro. */
+static void hs_wifi_change(bool revient);
+static void *hs_file_messages;
+static bool hs_wifi_connecte;
+
 static void hs_appliquer(const HEntree *e) {
+  if (e->genre == 5) {
+    hs_wifi_change(e->valeur != 0);
+    return;
+  }
+  if (e->genre == 6) {
+    if (!hs_file_messages || !hs_wifi_connecte) return;
+    HMessage m;
+    m.abonnement = e->registre;
+    m.n = e->nombre < sizeof m.texte ? e->nombre : sizeof m.texte;
+    memcpy(m.texte, e->octets, m.n);
+    hs_dire("messagerie ← %s : %.*s", hs_m->abonnements[e->registre].sujet, (int)m.n, m.texte);
+    hs_deposer(hs_file_messages, &m);
+    return;
+  }
+  if (e->genre == 7) {
+    hs_dire("bluetooth ← %s", hs_m->caracteristiques[e->broche].nom);
+    hc_decoder(e->broche, e->octets, e->nombre);
+    return;
+  }
   if (e->genre >= 2) {
     hs_appliquer_bus(e);
     return;
@@ -641,6 +745,169 @@ static void hs_appliquer(const HEntree *e) {
     if (x->genre != 0 || x->broche != e->broche) continue;
     if (x->front == 0 || (x->front > 0) == apres) hs_deposer(hs_file_evenements, &i);
   }
+}
+
+
+/* ─── Le niveau 3 : flash, Wi-Fi, messagerie, Bluetooth, mise à jour, sommeil ─── */
+
+/** La flash de la carte simulée : en mémoire, gardée d'un réveil à l'autre avec les variables gardées. */
+typedef struct { char cle[32]; uint8_t valeur[HC_TEXTE_CARTE + 16]; size_t n; } HCleFlash;
+static HCleFlash hs_flash[64];
+static int hs_nombre_flash = 0;
+
+bool hcs_relire(const char *cle, void *valeur, size_t *n) {
+  for (int i = 0; i < hs_nombre_flash; i++) {
+    if (strcmp(hs_flash[i].cle, cle) == 0) {
+      size_t k = hs_flash[i].n < *n ? hs_flash[i].n : *n;
+      memcpy(valeur, hs_flash[i].valeur, k);
+      *n = k;
+      return true;
+    }
+  }
+  return false;
+}
+
+void hcs_garder(const char *cle, const void *valeur, size_t n, bool secret) {
+  (void)secret;
+  int i = 0;
+  while (i < hs_nombre_flash && strcmp(hs_flash[i].cle, cle) != 0) i++;
+  if (i == hs_nombre_flash) {
+    if (hs_nombre_flash == 64) return;
+    hs_nombre_flash++;
+    snprintf(hs_flash[i].cle, sizeof hs_flash[i].cle, "%s", cle);
+  }
+  if (n > sizeof hs_flash[i].valeur) n = sizeof hs_flash[i].valeur;
+  memcpy(hs_flash[i].valeur, valeur, n);
+  hs_flash[i].n = n;
+}
+
+static bool hs_wifi_connecte = false;
+static char hs_reseau[HC_TEXTE_CARTE + 1];
+
+int hcs_wifi(const char *reseau, const char *cle, void *file) {
+  (void)cle;
+  hs_file_evenements = file;
+  snprintf(hs_reseau, sizeof hs_reseau, "%s", reseau);
+  hs_wifi_connecte = true;
+  hs_dire("wifi : connecté à « %s »", reseau);
+  return 0;
+}
+
+/* Le Wi-Fi se coupe ou revient (le scénario) : les blocs « quand le wifi … » sont joués. */
+static void hs_wifi_change(bool revient) {
+  if (revient == hs_wifi_connecte) return;
+  hs_wifi_connecte = revient;
+  hs_dire(revient ? "wifi : revenu (« %s »)" : "wifi : coupé (« %s »)", hs_reseau);
+  if (!hs_file_evenements) return;
+  for (int i = 0; i < hs_m->nombre_evenements; i++) {
+    const HEvenementCarte *x = &hs_m->evenements[i];
+    if (x->genre == 2 && (x->front > 0) == revient) hs_deposer(hs_file_evenements, &i);
+  }
+}
+
+static void *hs_file_messages = NULL;
+
+void hcs_messagerie(const HMicrologiciel *m, const char *adresse, void *file) {
+  (void)m;
+  hs_file_messages = file;
+  hs_dire("messagerie : connectée à %s", adresse);
+}
+
+int hcs_publier(const char *sujet, const char *texte, size_t n) {
+  if (!hs_wifi_connecte) return 2;
+  hs_dire("messagerie → %s : %.*s", sujet, (int)n, texte);
+  return 0;
+}
+
+void hcs_bluetooth(const HMicrologiciel *m) { hs_dire("bluetooth : « %s » visible", m->nom_bluetooth); }
+
+void hcs_notifier(int i, const uint8_t *octets, size_t n) {
+  char h[400];
+  hs_hexa(h, sizeof h, octets, n);
+  hs_dire("bluetooth → %s : %s", hs_m->caracteristiques[i].nom, h);
+}
+
+int hcs_mettre_a_jour(const char *adresse, const char *cle, char *raison, size_t place) {
+  (void)adresse; (void)cle;
+  snprintf(raison, place, "la carte simulée ne télécharge pas de micrologiciel.");
+  return 1;
+}
+
+void hcs_valider_mise_a_jour(void) { hs_dire("mise à jour validée"); }
+
+/* Le sommeil profond : la carte simulée se relance elle-même, au temps du réveil, avec ses variables gardées et sa
+ * flash (dans la variable d'environnement HUMALIS_REPRISE). */
+static char **hs_arguments = NULL;
+
+static int64_t hs_reveil_par_broche(int numero, int niveau) {
+  for (size_t k = hs_prochaine_entree; k < hs_nombre_entrees; k++) {
+    const HEntree *e = &hs_entrees[k];
+    if (e->genre == 0 && hs_m->broches[e->broche].numero == numero && (e->valeur != 0) == (niveau != 0)) return e->quand;
+  }
+  return -1;
+}
+
+H_SANS_RETOUR void hcs_dormir_profond(int64_t us, int broche, int niveau) {
+  int64_t reveil = broche >= 0 ? hs_reveil_par_broche(broche, niveau) : hs_maintenant + us;
+  char t[48];
+  if (broche >= 0) hs_dire("la carte dort jusqu'à ce que la broche %d %s", broche, niveau ? "monte" : "descende");
+  else {
+    hs_temps(t, sizeof t, us);
+    hs_dire("la carte dort %s", t);
+  }
+  if (reveil < 0 || reveil >= hs_fin) {
+    hs_maintenant = hs_fin;
+    hs_dire("fin de la simulation");
+    exit(0);
+  }
+  /* L'état qui survit : le temps, les variables gardées, la flash. */
+  size_t place = 64 + (size_t)hs_m->nombre_gardees * 40 + (size_t)hs_nombre_flash * (32 + 3 * (HC_TEXTE_CARTE + 16));
+  char *etat = malloc(place);
+  size_t k = (size_t)snprintf(etat, place, "%lld", (long long)reveil);
+  for (int i = 0; i < hs_m->nombre_gardees; i++) {
+    HValeur *v = hs_m->gardees[i];
+    k += (size_t)snprintf(etat + k, place - k, ";%d:%.17g", (int)v->genre, v->genre == H_BOOLEEN ? (double)v->v.b : v->genre == H_ENTIER ? (double)v->v.e : v->v.n);
+  }
+  for (int i = 0; i < hs_nombre_flash; i++) {
+    k += (size_t)snprintf(etat + k, place - k, "|%s=", hs_flash[i].cle);
+    for (size_t j = 0; j < hs_flash[i].n; j++) k += (size_t)snprintf(etat + k, place - k, "%02X", hs_flash[i].valeur[j]);
+  }
+  setenv("HUMALIS_REPRISE", etat, 1);
+  fflush(stdout);
+  execv(hs_arguments[0], hs_arguments);
+  hcs_arreter("la carte simulée ne peut pas se relancer après son sommeil.");
+}
+
+/* Au réveil : le temps, les variables gardées et la flash reprennent leur valeur. */
+static void hs_reprendre(void) {
+  const char *etat = getenv("HUMALIS_REPRISE");
+  if (!etat) return;
+  char *fin;
+  hs_maintenant = strtoll(etat, &fin, 10);
+  for (int i = 0; i < hs_m->nombre_gardees && *fin == ';'; i++) {
+    int genre = (int)strtol(fin + 1, &fin, 10);
+    double x = strtod(fin + 1, &fin);
+    HValeur *v = hs_m->gardees[i];
+    v->genre = (HGenre)genre;
+    if (genre == H_BOOLEEN) v->v.b = x != 0;
+    else if (genre == H_ENTIER) v->v.e = (int64_t)x;
+    else v->v.n = x;
+  }
+  while (*fin == '|' && hs_nombre_flash < 64) {
+    HCleFlash *f = &hs_flash[hs_nombre_flash++];
+    const char *egal = strchr(fin + 1, '=');
+    if (!egal) break;
+    snprintf(f->cle, sizeof f->cle, "%.*s", (int)(egal - fin - 1), fin + 1);
+    fin = (char *)egal + 1;
+    f->n = 0;
+    while (isxdigit((unsigned char)fin[0]) && isxdigit((unsigned char)fin[1]) && f->n < sizeof f->valeur) {
+      char h[3] = { fin[0], fin[1], 0 };
+      f->valeur[f->n++] = (uint8_t)strtol(h, NULL, 16);
+      fin += 2;
+    }
+  }
+  unsetenv("HUMALIS_REPRISE");
+  hs_dire("réveil");
 }
 
 /* ─── La boucle de la simulation ──────────────────────────────────────── */
@@ -714,7 +981,9 @@ extern HMicrologiciel hc_micrologiciel;
 
 int main(int argc, char **argv) {
   hs_m = &hc_micrologiciel;
+  hs_arguments = argv;
   if (argc > 1) hs_lire_scenario(argv[1]);
+  hs_reprendre();
   return hc_lancer(&hc_micrologiciel);
 }
 `;

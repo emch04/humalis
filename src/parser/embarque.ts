@@ -31,7 +31,7 @@
 import { ErreurSyntaxique } from './erreurs.js';
 import type { FluxTokens } from './fluxTokens.js';
 import type { Token } from '../lexer/types.js';
-import type { ActionBroche, ActionBus, AppareilCarte, AppelPilote, Branchement, BusCarte, EvenementCarte, Expression, GenreBus, Instruction, ListeBornee, Micrologiciel, Pilote, TacheCarte, ValeurBroche } from './ast.js';
+import type { ActionCarte, BluetoothCarte, ActionBroche, ActionBus, AppareilCarte, AppelPilote, Branchement, BusCarte, EvenementCarte, Expression, GenreBus, Instruction, ListeBornee, Micrologiciel, Pilote, TacheCarte, ValeurBroche } from './ast.js';
 import { analyserBloc, analyserOperande, analyserExpression, analyserFonction, analyserTypeAnnote, chaqueLigne, estLeMot } from './parser.js';
 
 const EXEMPLES = {
@@ -53,6 +53,15 @@ const EXEMPLES = {
   lire: 'lire 6 octets de capteurs a 0x76 au registre 0xF7 dans brut',
   ligne: 'lire une ligne de gps dans phrase',
   echanger: 'echanger donnees avec ecran dans retour',
+  wifi: 'se connecter au wifi reseau avec cle_reseau',
+  messagerie: 'messagerie "mqtts://…" :',
+  abonnement: 'quand un message arrive sur "station/commandes" :',
+  publier: 'publier mesure sur "station/mesures"',
+  bluetooth: 'bluetooth "Station" :',
+  service: 'service "181A" :',
+  caracteristique: 'caracteristique temperature "2A6E" en lecture et en notification',
+  miseAJour: 'mettre a jour depuis "https://…/station.bin" signee par cle_publique',
+  dormir: 'dormir 10 minutes',
 };
 
 /* ─── Ce que la lecture du fichier a déjà vu ─────────────────────────────── */
@@ -105,12 +114,18 @@ const nomPris = (nom: string) => broches.has(nom) || bus.has(nom) || appareils.h
 export function micrologicielLu(): Micrologiciel | undefined {
   const vu = lu.carte !== undefined || lu.branchements.length > 0 || lu.taches.length > 0 || lu.evenements.length > 0 || lu.chienDeGarde || lu.bus.length > 0;
   if (!vu) return undefined;
-  return { carte: lu.carte ?? '', corps: lu.corps ?? [], ligne: lu.ligne ?? 0, branchements: lu.branchements, taches: lu.taches, evenements: lu.evenements, bus: lu.bus, appareils: lu.appareils, ...(lu.chienDeGarde ? { chienDeGarde: lu.chienDeGarde } : {}) };
+  return {
+    carte: lu.carte ?? '', corps: lu.corps ?? [], ligne: lu.ligne ?? 0, branchements: lu.branchements, taches: lu.taches, evenements: lu.evenements, bus: lu.bus, appareils: lu.appareils,
+    ...(lu.chienDeGarde ? { chienDeGarde: lu.chienDeGarde } : {}),
+    ...(lu.messagerie ? { messagerie: lu.messagerie } : {}),
+    ...(lu.bluetooth ? { bluetooth: lu.bluetooth } : {}),
+    ...(lu.sommeilLeger ? { sommeilLeger: lu.sommeilLeger } : {}),
+  };
 }
 
 /** Chaque corps du micrologiciel lu (démarrage, tâches, dépassements, événements) : les constantes y sont ajoutées. */
 export function corpsEmbarques(): Instruction[][] {
-  return [...(lu.corps ? [lu.corps] : []), ...lu.taches.flatMap((t) => [t.corps, ...(t.depasse ? [t.depasse.corps] : [])]), ...lu.evenements.map((e) => e.corps)];
+  return [...(lu.corps ? [lu.corps] : []), ...lu.taches.flatMap((t) => [t.corps, ...(t.depasse ? [t.depasse.corps] : [])]), ...lu.evenements.map((e) => e.corps), ...(lu.messagerie?.abonnements.map((a) => a.corps) ?? [])];
 }
 
 /* ─── Petits outils ───────────────────────────────────────────────────── */
@@ -179,6 +194,47 @@ export function lireHautEmbarque(flux: FluxTokens): boolean {
     deuxPoints(flux, 'toutes les 500 millisecondes :');
     const evenement: EvenementCarte = { genre: 'minuterie', periode, corps: analyserBloc(flux), ligne: debut.ligne };
     lu.evenements.push(evenement);
+    return true;
+  }
+  // Le niveau 3 : « quand le wifi se coupe : », « messagerie "…" : », « bluetooth "…" : », « sommeil leger autorise ».
+  if (t.type === 'MOT_CLE' && t.valeur === 'quand' && estLeMot(flux.regarder(1), 'wifi')) {
+    const debut = flux.avancer();
+    flux.avancer();
+    const etat = estLeMot(flux.actuel(), 'coupe') ? 'coupe' : estLeMot(flux.actuel(), 'revient') ? 'revient' : undefined;
+    if (!etat) throw new ErreurSyntaxique('le Wi-Fi « se coupe » ou « revient » : quand le wifi se coupe :', debut.ligne);
+    flux.avancer();
+    deuxPoints(flux, `quand le wifi ${etat === 'coupe' ? 'se coupe' : 'revient'} :`);
+    lu.evenements.push({ genre: 'wifi', etat, corps: analyserBloc(flux), ligne: debut.ligne });
+    return true;
+  }
+  if (estLeMot(t, 'messagerie') && !estPonctuation(flux.regarder(1), ':')) {
+    const debut = flux.avancer();
+    if (lu.messagerie) throw new ErreurSyntaxique(`un seul bloc « messagerie » par micrologiciel (le premier est ligne ${lu.messagerie.ligne}).`, debut.ligne);
+    const adresse = analyserExpression(flux);
+    deuxPoints(flux, EXEMPLES.messagerie);
+    const m: NonNullable<Micrologiciel['messagerie']> = { adresse, abonnements: [], ligne: debut.ligne };
+    chaqueLigne(flux, () => {
+      const q = flux.actuel();
+      if (!(q.type === 'MOT_CLE' && q.valeur === 'quand' && estLeMot(flux.regarder(1), 'message') && estLeMot(flux.regarder(2), 'arrive') && estLeMot(flux.regarder(3), 'sur'))) {
+        throw new ErreurSyntaxique(`le bloc « messagerie » dit ce que fait chaque message reçu : ${EXEMPLES.abonnement}`, q.ligne);
+      }
+      for (let k = 0; k < 4; k++) flux.avancer();
+      const sujet = analyserExpression(flux);
+      deuxPoints(flux, EXEMPLES.abonnement);
+      m.abonnements.push({ sujet, corps: analyserBloc(flux), ligne: q.ligne });
+    });
+    lu.messagerie = m;
+    return true;
+  }
+  if (estLeMot(t, 'bluetooth') && flux.regarder(1).type === 'CHAINE') {
+    lu.bluetooth = lireBluetooth(flux);
+    return true;
+  }
+  if (estLeMot(t, 'sommeil') && estLeMot(flux.regarder(1), 'leger') && estLeMot(flux.regarder(2), 'autorise')) {
+    const debut = flux.avancer();
+    flux.avancer();
+    flux.avancer();
+    lu.sommeilLeger = { ligne: debut.ligne };
     return true;
   }
   if (estLeMot(t, 'pilote') && estLeMot(flux.regarder(2), 'sur')) {
@@ -342,6 +398,111 @@ function lireAppareil(flux: FluxTokens): AppareilCarte {
   }
   if (!finDeLigne(flux.actuel())) throw new ErreurSyntaxique(`« ${flux.actuel().original ?? flux.actuel().valeur} » est de trop sur cette ligne : ${EXEMPLES.appareil}`, t.ligne);
   return a;
+}
+
+/** « bluetooth "Station" : », puis « service "181A" : » et ses caractéristiques. */
+function lireBluetooth(flux: FluxTokens): BluetoothCarte {
+  const debut = flux.avancer();
+  if (lu.bluetooth) throw new ErreurSyntaxique(`un seul bloc « bluetooth » par micrologiciel (le premier est ligne ${lu.bluetooth.ligne}).`, debut.ligne);
+  const b: BluetoothCarte = { nom: flux.avancer().valeur, services: [], ligne: debut.ligne };
+  deuxPoints(flux, EXEMPLES.bluetooth);
+  chaqueLigne(flux, () => {
+    const s = flux.actuel();
+    if (!estLeMot(s, 'service') || flux.regarder(1).type !== 'CHAINE') throw new ErreurSyntaxique(`un bloc « bluetooth » a des services : ${EXEMPLES.service}`, s.ligne);
+    flux.avancer();
+    const service: BluetoothCarte['services'][number] = { uuid: flux.avancer().valeur, caracteristiques: [], ligne: s.ligne };
+    deuxPoints(flux, EXEMPLES.service);
+    chaqueLigne(flux, () => {
+      const c = flux.actuel();
+      if (!estLeMot(c, 'caracteristique') || !estNomDeBroche(flux.regarder(1)) || flux.regarder(2).type !== 'CHAINE') {
+        throw new ErreurSyntaxique(`un service a des caractéristiques : ${EXEMPLES.caracteristique}`, c.ligne);
+      }
+      flux.avancer();
+      const variable = flux.avancer().valeur;
+      const uuid = flux.avancer().valeur;
+      const car = { variable, uuid, lecture: false, ecriture: false, notification: false, ligne: c.ligne };
+      for (let premier = true; !finDeLigne(flux.actuel()); premier = false) {
+        if (!premier) mot(flux, 'et', EXEMPLES.caracteristique);
+        mot(flux, 'en', EXEMPLES.caracteristique);
+        const m = flux.actuel();
+        if (estLeMot(m, 'lecture')) car.lecture = true;
+        else if (estLeMot(m, 'ecriture')) car.ecriture = true;
+        else if (estLeMot(m, 'notification')) car.notification = true;
+        else throw new ErreurSyntaxique(`une caractéristique est « en lecture », « en ecriture » ou « en notification » : ${EXEMPLES.caracteristique}`, c.ligne);
+        flux.avancer();
+      }
+      if (!car.lecture && !car.ecriture && !car.notification) throw new ErreurSyntaxique(`une caractéristique dit ce qu'on en fait : ${EXEMPLES.caracteristique}`, c.ligne);
+      service.caracteristiques.push(car);
+    });
+    b.services.push(service);
+  });
+  return b;
+}
+
+/** « variable compteur = 0 gardee pendant le sommeil » : lit la fin de la ligne si c'est elle. */
+export function gardeePendantLeSommeil(flux: FluxTokens): boolean {
+  if (!estLeMot(flux.actuel(), 'gardee') || !estLeMot(flux.regarder(1), 'pendant') || !estLeMot(flux.regarder(2), 'sommeil')) return false;
+  flux.avancer();
+  flux.avancer();
+  flux.avancer();
+  return true;
+}
+
+/** Les actions du niveau 3 : Wi-Fi, messagerie, Bluetooth, mise à jour, sommeil ; sinon undefined. */
+function lireActionConnectee(flux: FluxTokens): ActionCarte | undefined {
+  const t = flux.actuel();
+  if (estLeMot(t, 'connecter') && flux.liaisonAvant()?.valeur === 'se' && estLeMot(flux.regarder(1), 'wifi')) {
+    flux.avancer();
+    flux.avancer();
+    const reseau = analyserOperande(flux);
+    mot(flux, 'avec', EXEMPLES.wifi);
+    return { type: 'ActionCarte', operation: 'wifi', valeurs: [reseau, analyserExpression(flux)], ligne: t.ligne };
+  }
+  if (estLeMot(t, 'publier') && flux.regarder(1).ligne === t.ligne) {
+    flux.avancer();
+    const valeur = analyserExpression(flux);
+    mot(flux, 'sur', EXEMPLES.publier);
+    return { type: 'ActionCarte', operation: 'publier', valeurs: [valeur, analyserExpression(flux)], ligne: t.ligne };
+  }
+  if (estLeMot(t, 'notifier') && estNomDeBroche(flux.regarder(1)) && flux.regarder(1).ligne === t.ligne) {
+    flux.avancer();
+    return { type: 'ActionCarte', operation: 'notifier', valeurs: [], nom: flux.avancer().valeur, ligne: t.ligne };
+  }
+  if (estLeMot(t, 'mettre') && estLeMot(flux.regarder(1), 'jour') && estLeMot(flux.regarder(2), 'depuis')) {
+    flux.avancer();
+    flux.avancer();
+    flux.avancer();
+    const adresse = analyserOperande(flux);
+    mot(flux, 'signee', EXEMPLES.miseAJour);
+    mot(flux, 'par', EXEMPLES.miseAJour);
+    return { type: 'ActionCarte', operation: 'mettreAJour', valeurs: [adresse, analyserExpression(flux)], ligne: t.ligne };
+  }
+  if (estLeMot(t, 'valider') && estLeMot(flux.regarder(1), 'mise') && estLeMot(flux.regarder(2), 'jour')) {
+    flux.avancer();
+    flux.avancer();
+    flux.avancer();
+    return { type: 'ActionCarte', operation: 'valider', valeurs: [], ligne: t.ligne };
+  }
+  if (estLeMot(t, 'dormir') && flux.regarder(1).ligne === t.ligne) {
+    flux.avancer();
+    // « dormir jusqu'a ce que bouton descende » : « jusqu » « ' », puis « ce que ».
+    if (estLeMot(flux.actuel(), 'jusqu')) {
+      flux.avancer();
+      if (estPonctuation(flux.actuel(), '\'')) flux.avancer();
+      mot(flux, 'ce', 'dormir jusqu\'a ce que bouton descende');
+      mot(flux, 'que', 'dormir jusqu\'a ce que bouton descende');
+      const b = flux.actuel();
+      if (!broches.has(b.valeur)) throw new ErreurSyntaxique(`« ${b.original ?? b.valeur} » n'est pas une broche des branchements : dormir jusqu'a ce que bouton descende`, t.ligne);
+      flux.avancer();
+      const f = flux.actuel();
+      const front = estLeMot(f, 'descende') ? 'descend' : estLeMot(f, 'monte') ? 'monte' : undefined;
+      if (!front) throw new ErreurSyntaxique('la carte se réveille quand une broche « monte » ou « descende » : dormir jusqu\'a ce que bouton descende', t.ligne);
+      flux.avancer();
+      return { type: 'ActionCarte', operation: 'dormir', valeurs: [], nom: b.valeur, front, ligne: t.ligne };
+    }
+    return { type: 'ActionCarte', operation: 'dormir', valeurs: [analyserOperande(flux)], ligne: t.ligne };
+  }
+  return undefined;
 }
 
 /** « pilote bme280 sur i2c a l'adresse 0x76 : », puis ses champs (« t1 : nombre ») et ses fonctions. */
@@ -551,8 +712,8 @@ function lireAppelPilote(flux: FluxTokens): AppelPilote | undefined {
 }
 
 /** « allumer led », « eteindre led », « basculer led », « regler ventilateur a 60 % », une action de bus, « meteo.preparer() » ; sinon undefined. */
-export function lireActionBroche(flux: FluxTokens): ActionBroche | ActionBus | AppelPilote | undefined {
-  const busOuAppel = lireActionBus(flux) ?? lireAppelPilote(flux);
+export function lireActionBroche(flux: FluxTokens): ActionBroche | ActionBus | AppelPilote | ActionCarte | undefined {
+  const busOuAppel = lireActionBus(flux) ?? lireAppelPilote(flux) ?? lireActionConnectee(flux);
   if (busOuAppel) return busOuAppel;
   const t = flux.actuel();
   const operation = (['allumer', 'eteindre', 'basculer', 'regler'] as const).find((o) => estLeMot(t, o));

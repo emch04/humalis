@@ -48,7 +48,36 @@ export const CARTE_ESP32_C = String.raw`/*
 #include "esp_timer.h"
 #include "esp_task_wdt.h"
 #include "esp_system.h"
+#include "esp_sleep.h"
+#include "nvs_flash.h"
+#include "nvs.h"
 #include "soc/soc_caps.h"
+#ifdef HC_AVEC_WIFI
+#include "esp_wifi.h"
+#include "esp_netif.h"
+#include "esp_event.h"
+#include "freertos/event_groups.h"
+#endif
+#ifdef HC_AVEC_MQTT
+#include "mqtt_client.h"
+#include "esp_crt_bundle.h"
+#endif
+#ifdef HC_AVEC_OTA
+#include "esp_http_client.h"
+#include "esp_ota_ops.h"
+#include "esp_crt_bundle.h"
+#include "psa/crypto.h"
+#endif
+#ifdef HC_AVEC_BLE
+#include "nimble/nimble_port.h"
+#include "nimble/nimble_port_freertos.h"
+#include "host/ble_hs.h"
+#include "services/gap/ble_svc_gap.h"
+#include "services/gatt/ble_svc_gatt.h"
+#endif
+#ifdef HC_AVEC_PM
+#include "esp_pm.h"
+#endif
 
 #define HCS_BROCHES 64
 #define HCS_TACHES 32
@@ -157,6 +186,7 @@ void hcs_chien_lacher(void) { esp_task_wdt_delete(NULL); }
 /* ─── Les broches ─────────────────────────────────────────────────────── */
 
 static const HMicrologiciel *hcs_m = NULL;
+static void hcs_ouvrir_nvs(void);
 static void hcs_preparer_bus(HBus *b, int i);
 /** Modulation : le canal LEDC et sa résolution. Analogique : le canal de l'ADC et son étalonnage. */
 #ifdef HC_AVEC_LEDC
@@ -226,6 +256,12 @@ static void hcs_preparer_analogique(const HBroche *b, int i) {
 
 void hcs_preparer(const HMicrologiciel *m) {
   hcs_m = m;
+  if (m->nombre_memorisees) hcs_ouvrir_nvs();
+#ifdef HC_AVEC_PM
+  /* « sommeil leger autorise » : la carte s'endort seule quand aucune tâche n'a à faire. */
+  esp_pm_config_t pm = { .max_freq_mhz = CONFIG_ESP_DEFAULT_CPU_FREQ_MHZ, .min_freq_mhz = 40, .light_sleep_enable = m->sommeil_leger };
+  esp_pm_configure(&pm);
+#endif
   for (int i = 0; i < m->nombre_bus && i < HCS_BUS; i++) hcs_preparer_bus(&m->bus[i], i);
   hcs_textes = xSemaphoreCreateMutexStatic(&hcs_textes_place);
   hcs_adc = xSemaphoreCreateMutexStatic(&hcs_adc_place);
@@ -314,7 +350,8 @@ typedef struct {
 } HBusEsp;
 
 static HBusEsp hcs_bus[HCS_BUS];
-static int hcs_spi_hotes = 0, hcs_uarts = 0;
+/* Le bus spi et les liaisons série prennent chacun un périphérique libre (inutilisés quand il n'y en a pas). */
+static int hcs_spi_hotes __attribute__((unused)) = 0, hcs_uarts __attribute__((unused)) = 0;
 
 static HBusEsp *hcs_bus_de(HBus *b) { return (HBusEsp *)b->systeme; }
 
@@ -445,6 +482,375 @@ int hcs_serie_ligne(HBus *b, char *ligne, size_t place, size_t *n) {
 #endif
 }
 
+
+/* ─── Le niveau 3 : la flash, le Wi-Fi, la messagerie, le Bluetooth, la mise à jour, le sommeil ─── */
+
+static nvs_handle_t hcs_nvs = 0;
+
+static void hcs_ouvrir_nvs(void) {
+  if (hcs_nvs) return;
+  esp_err_t r = nvs_flash_init();
+  if (r == ESP_ERR_NVS_NO_FREE_PAGES || r == ESP_ERR_NVS_NEW_VERSION_FOUND) {
+    nvs_flash_erase();
+    r = nvs_flash_init();
+  }
+  if (r == ESP_OK) nvs_open("humalis", NVS_READWRITE, &hcs_nvs);
+}
+
+bool hcs_relire(const char *cle, void *valeur, size_t *n) {
+  hcs_ouvrir_nvs();
+  return hcs_nvs && nvs_get_blob(hcs_nvs, cle, valeur, n) == ESP_OK;
+}
+
+/* « en secret » : la partition NVS est chiffrée quand le chiffrement de la flash est activé (voir LISEZMOI.md). */
+void hcs_garder(const char *cle, const void *valeur, size_t n, bool secret) {
+  (void)secret;
+  hcs_ouvrir_nvs();
+  if (hcs_nvs && nvs_set_blob(hcs_nvs, cle, valeur, n) == ESP_OK) nvs_commit(hcs_nvs);
+}
+
+static void *hcs_file_evenements = NULL;
+
+/* Les blocs « quand le wifi se coupe / revient » : leur numéro va dans la file des événements. */
+static void hcs_wifi_annoncer(bool revient) {
+  if (!hcs_file_evenements || !hcs_m) return;
+  for (int i = 0; i < hcs_m->nombre_evenements; i++) {
+    const HEvenementCarte *x = &hcs_m->evenements[i];
+    if (x->genre == 2 && (x->front > 0) == revient) xQueueSend((QueueHandle_t)hcs_file_evenements, &i, 0);
+  }
+}
+
+#ifdef HC_AVEC_WIFI
+static EventGroupHandle_t hcs_wifi_etat = NULL;
+static bool hcs_wifi_relie = false;
+#define HCS_WIFI_RELIE BIT0
+
+static void hcs_wifi_evenement(void *arg, esp_event_base_t base, int32_t id, void *donnees) {
+  (void)arg; (void)donnees;
+  if (base == WIFI_EVENT && id == WIFI_EVENT_STA_START) esp_wifi_connect();
+  else if (base == WIFI_EVENT && id == WIFI_EVENT_STA_DISCONNECTED) {
+    xEventGroupClearBits(hcs_wifi_etat, HCS_WIFI_RELIE);
+    if (hcs_wifi_relie) {
+      hcs_wifi_relie = false;
+      hcs_wifi_annoncer(false);
+    }
+    /* La carte réessaie seule, une seconde plus tard (sans bloquer la boucle des événements d'ESP-IDF). */
+    vTaskDelay(pdMS_TO_TICKS(1000));
+    esp_wifi_connect();
+  } else if (base == IP_EVENT && id == IP_EVENT_STA_GOT_IP) {
+    xEventGroupSetBits(hcs_wifi_etat, HCS_WIFI_RELIE);
+    if (!hcs_wifi_relie) {
+      bool premier = !(xEventGroupGetBits(hcs_wifi_etat) & BIT1);
+      xEventGroupSetBits(hcs_wifi_etat, BIT1);
+      hcs_wifi_relie = true;
+      if (!premier) hcs_wifi_annoncer(true);
+    }
+  }
+}
+#endif
+
+int hcs_wifi(const char *reseau, const char *cle, void *file) {
+  hcs_file_evenements = file;
+#ifdef HC_AVEC_WIFI
+  if (!hcs_wifi_etat) {
+    hcs_ouvrir_nvs();
+    hcs_wifi_etat = xEventGroupCreate();
+    esp_netif_init();
+    esp_event_loop_create_default();
+    esp_netif_create_default_wifi_sta();
+    wifi_init_config_t c = WIFI_INIT_CONFIG_DEFAULT();
+    esp_err_t r = esp_wifi_init(&c);
+    if (r != ESP_OK) return (int)r;
+    esp_event_handler_instance_register(WIFI_EVENT, ESP_EVENT_ANY_ID, hcs_wifi_evenement, NULL, NULL);
+    esp_event_handler_instance_register(IP_EVENT, IP_EVENT_STA_GOT_IP, hcs_wifi_evenement, NULL, NULL);
+    esp_wifi_set_mode(WIFI_MODE_STA);
+  } else {
+    esp_wifi_stop();
+  }
+  wifi_config_t w = { 0 };
+  strncpy((char *)w.sta.ssid, reseau, sizeof w.sta.ssid);
+  strncpy((char *)w.sta.password, cle, sizeof w.sta.password);
+  esp_wifi_set_config(WIFI_IF_STA, &w);
+  esp_err_t r = esp_wifi_start();
+  if (r != ESP_OK) return (int)r;
+  EventBits_t b = xEventGroupWaitBits(hcs_wifi_etat, HCS_WIFI_RELIE, pdFALSE, pdTRUE, pdMS_TO_TICKS(10000));
+  return (b & HCS_WIFI_RELIE) ? 0 : (int)ESP_ERR_TIMEOUT;
+#else
+  (void)reseau; (void)cle;
+  return (int)ESP_ERR_NOT_SUPPORTED;
+#endif
+}
+
+#ifdef HC_AVEC_MQTT
+static esp_mqtt_client_handle_t hcs_mqtt = NULL;
+static void *hcs_file_messages = NULL;
+
+static void hcs_mqtt_evenement(void *arg, esp_event_base_t base, int32_t id, void *donnees) {
+  (void)arg; (void)base;
+  esp_mqtt_event_handle_t e = donnees;
+  if (id == MQTT_EVENT_CONNECTED) {
+    for (int i = 0; i < hcs_m->nombre_abonnements; i++) esp_mqtt_client_subscribe(hcs_mqtt, hcs_m->abonnements[i].sujet, 1);
+  } else if (id == MQTT_EVENT_DATA && e->topic_len > 0) {
+    for (int i = 0; i < hcs_m->nombre_abonnements; i++) {
+      const char *s = hcs_m->abonnements[i].sujet;
+      if ((int)strlen(s) != e->topic_len || strncmp(s, e->topic, (size_t)e->topic_len) != 0) continue;
+      static HMessage m;
+      m.abonnement = i;
+      m.n = (size_t)e->data_len < sizeof m.texte ? (size_t)e->data_len : sizeof m.texte;
+      memcpy(m.texte, e->data, m.n);
+      xQueueSend((QueueHandle_t)hcs_file_messages, &m, 0);
+    }
+  }
+}
+#endif
+
+void hcs_messagerie(const HMicrologiciel *m, const char *adresse, void *file) {
+  (void)m;
+#ifdef HC_AVEC_MQTT
+  hcs_file_messages = file;
+  esp_mqtt_client_config_t c = { .broker.address.uri = adresse, .broker.verification.crt_bundle_attach = esp_crt_bundle_attach };
+  hcs_mqtt = esp_mqtt_client_init(&c);
+  esp_mqtt_client_register_event(hcs_mqtt, ESP_EVENT_ANY_ID, hcs_mqtt_evenement, NULL);
+  esp_mqtt_client_start(hcs_mqtt);
+#else
+  (void)adresse; (void)file;
+#endif
+}
+
+int hcs_publier(const char *sujet, const char *texte, size_t n) {
+#ifdef HC_AVEC_MQTT
+  if (!hcs_mqtt) return (int)ESP_ERR_INVALID_STATE;
+  /* Mis en file (QoS 1) : envoyé dès que la messagerie est reliée. */
+  return esp_mqtt_client_enqueue(hcs_mqtt, sujet, texte, (int)n, 1, 0, true) < 0 ? (int)ESP_FAIL : 0;
+#else
+  (void)sujet; (void)texte; (void)n;
+  return (int)ESP_ERR_NOT_SUPPORTED;
+#endif
+}
+
+#ifdef HC_AVEC_BLE
+#define HCS_CARACTERISTIQUES 16
+#define HCS_SERVICES 8
+static struct ble_gatt_svc_def hcs_services[HCS_SERVICES + 1];
+static struct ble_gatt_chr_def hcs_chr[HCS_SERVICES][HCS_CARACTERISTIQUES + 1];
+static ble_uuid_any_t hcs_uuid_services[HCS_SERVICES], hcs_uuid_chr[HCS_CARACTERISTIQUES];
+static uint16_t hcs_poignees[HCS_CARACTERISTIQUES];
+static uint8_t hcs_adresse_propre;
+
+static void hcs_lire_uuid(const char *texte, ble_uuid_any_t *u) {
+  if (strlen(texte) == 4) {
+    u->u16.u.type = BLE_UUID_TYPE_16;
+    u->u16.value = (uint16_t)strtol(texte, NULL, 16);
+    return;
+  }
+  /* « 12345678-1234-1234-1234-123456789abc » : octets dans l'ordre inverse (petit-boutiste). */
+  u->u128.u.type = BLE_UUID_TYPE_128;
+  int k = 15;
+  for (const char *p = texte; *p && k >= 0; p++) {
+    if (*p == '-') continue;
+    char h[3] = { p[0], p[1], 0 };
+    u->u128.value[k--] = (uint8_t)strtol(h, NULL, 16);
+    p++;
+  }
+}
+
+static int hcs_acces(uint16_t connexion, uint16_t attribut, struct ble_gatt_access_ctxt *ctxt, void *arg) {
+  (void)connexion; (void)attribut;
+  int i = (int)(intptr_t)arg;
+  uint8_t o[HC_TEXTE_CARTE];
+  if (ctxt->op == BLE_GATT_ACCESS_OP_READ_CHR) {
+    size_t n = hc_coder(i, o, sizeof o);
+    return os_mbuf_append(ctxt->om, o, n) == 0 ? 0 : BLE_ATT_ERR_INSUFFICIENT_RES;
+  }
+  if (ctxt->op == BLE_GATT_ACCESS_OP_WRITE_CHR) {
+    uint16_t n = 0;
+    if (ble_hs_mbuf_to_flat(ctxt->om, o, sizeof o, &n) != 0) return BLE_ATT_ERR_INVALID_ATTR_VALUE_LEN;
+    hc_decoder(i, o, n);
+    return 0;
+  }
+  return BLE_ATT_ERR_UNLIKELY;
+}
+
+static int hcs_gap(struct ble_gap_event *e, void *arg);
+
+static void hcs_annoncer(void) {
+  struct ble_hs_adv_fields f = { 0 };
+  f.flags = BLE_HS_ADV_F_DISC_GEN | BLE_HS_ADV_F_BREDR_UNSUP;
+  f.name = (const uint8_t *)hcs_m->nom_bluetooth;
+  f.name_len = (uint8_t)strlen(hcs_m->nom_bluetooth);
+  f.name_is_complete = 1;
+  ble_gap_adv_set_fields(&f);
+  struct ble_gap_adv_params p = { 0 };
+  p.conn_mode = BLE_GAP_CONN_MODE_UND;
+  p.disc_mode = BLE_GAP_DISC_MODE_GEN;
+  ble_gap_adv_start(hcs_adresse_propre, NULL, BLE_HS_FOREVER, &p, hcs_gap, NULL);
+}
+
+static int hcs_gap(struct ble_gap_event *e, void *arg) {
+  (void)arg;
+  if (e->type == BLE_GAP_EVENT_DISCONNECT || (e->type == BLE_GAP_EVENT_CONNECT && e->connect.status != 0) || e->type == BLE_GAP_EVENT_ADV_COMPLETE) hcs_annoncer();
+  return 0;
+}
+
+static void hcs_ble_pret(void) {
+  ble_hs_id_infer_auto(0, &hcs_adresse_propre);
+  hcs_annoncer();
+}
+
+static void hcs_ble_tache(void *p) {
+  (void)p;
+  nimble_port_run();
+  nimble_port_freertos_deinit();
+}
+#endif
+
+void hcs_bluetooth(const HMicrologiciel *m) {
+#ifdef HC_AVEC_BLE
+  hcs_ouvrir_nvs();
+  if (nimble_port_init() != ESP_OK) hcs_arreter("le Bluetooth ne démarre pas.");
+  /* Les services : chaque caractéristique, dans l'ordre du fichier, sous le service qui la précède. */
+  int services = 0, k = 0;
+  for (int i = 0; i < m->nombre_caracteristiques && i < HCS_CARACTERISTIQUES; i++) {
+    const HCaracteristique *c = &m->caracteristiques[i];
+    if (services == 0 || strcmp(m->caracteristiques[i - 1].service, c->service) != 0) {
+      if (services == HCS_SERVICES) break;
+      hcs_lire_uuid(c->service, &hcs_uuid_services[services]);
+      hcs_services[services] = (struct ble_gatt_svc_def){ .type = BLE_GATT_SVC_TYPE_PRIMARY, .uuid = &hcs_uuid_services[services].u, .characteristics = hcs_chr[services] };
+      services++;
+      k = 0;
+    }
+    hcs_lire_uuid(c->uuid, &hcs_uuid_chr[i]);
+    hcs_chr[services - 1][k++] = (struct ble_gatt_chr_def){
+      .uuid = &hcs_uuid_chr[i].u,
+      .access_cb = hcs_acces,
+      .arg = (void *)(intptr_t)i,
+      .flags = (c->lecture ? BLE_GATT_CHR_F_READ : 0) | (c->ecriture ? BLE_GATT_CHR_F_WRITE : 0) | (c->notification ? BLE_GATT_CHR_F_NOTIFY : 0),
+      .val_handle = &hcs_poignees[i],
+    };
+  }
+  ble_svc_gap_init();
+  ble_svc_gatt_init();
+  ble_svc_gap_device_name_set(m->nom_bluetooth);
+  if (ble_gatts_count_cfg(hcs_services) != 0 || ble_gatts_add_svcs(hcs_services) != 0) hcs_arreter("les services Bluetooth n'ont pas pu être déclarés.");
+  ble_hs_cfg.sync_cb = hcs_ble_pret;
+  nimble_port_freertos_init(hcs_ble_tache);
+#else
+  (void)m;
+#endif
+}
+
+void hcs_notifier(int i, const uint8_t *octets, size_t n) {
+  (void)octets; (void)n;
+#ifdef HC_AVEC_BLE
+  /* NimBLE relit la valeur (hcs_acces) et la notifie à chaque téléphone abonné. */
+  ble_gatts_chr_updated(hcs_poignees[i]);
+#else
+  (void)i;
+#endif
+}
+
+#ifdef HC_AVEC_OTA
+/* La clé publique en PEM (« -----BEGIN PUBLIC KEY----- ») : son point P-256 non compressé (65 octets, 0x04 X Y). */
+static bool hcs_point_public(const char *pem, uint8_t point[65]) {
+  static const char *alphabet = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
+  uint8_t der[160];
+  size_t n = 0;
+  uint32_t acc = 0;
+  int bits = 0;
+  const char *debut = strstr(pem, "-----BEGIN PUBLIC KEY-----");
+  if (!debut) return false;
+  for (const char *p = debut + 26; *p && *p != '-'; p++) {
+    const char *k = strchr(alphabet, *p);
+    if (!k || !*p) continue;
+    acc = (acc << 6) | (uint32_t)(k - alphabet);
+    bits += 6;
+    if (bits >= 8) {
+      bits -= 8;
+      if (n < sizeof der) der[n++] = (uint8_t)(acc >> bits);
+    }
+  }
+  /* Un SubjectPublicKeyInfo P-256 fait 91 octets ; le point en est la fin. */
+  if (n != 91 || der[26] != 0x04) return false;
+  memcpy(point, der + 26, 65);
+  return true;
+}
+#endif
+
+int hcs_mettre_a_jour(const char *adresse, const char *cle, char *raison, size_t place) {
+#ifdef HC_AVEC_OTA
+  uint8_t point[65];
+  if (!hcs_point_public(cle, point)) { snprintf(raison, place, "la clé publique n'est pas une clé P-256 en PEM."); return 1; }
+  if (psa_crypto_init() != PSA_SUCCESS) { snprintf(raison, place, "la cryptographie ne démarre pas."); return 1; }
+  psa_key_attributes_t a = PSA_KEY_ATTRIBUTES_INIT;
+  psa_set_key_type(&a, PSA_KEY_TYPE_ECC_PUBLIC_KEY(PSA_ECC_FAMILY_SECP_R1));
+  psa_set_key_bits(&a, 256);
+  psa_set_key_usage_flags(&a, PSA_KEY_USAGE_VERIFY_HASH);
+  psa_set_key_algorithm(&a, PSA_ALG_ECDSA(PSA_ALG_SHA_256));
+  mbedtls_svc_key_id_t id;
+  if (psa_import_key(&a, point, sizeof point, &id) != PSA_SUCCESS) { snprintf(raison, place, "la clé publique est refusée."); return 1; }
+  esp_http_client_config_t hc = { .url = adresse, .crt_bundle_attach = esp_crt_bundle_attach, .timeout_ms = 15000 };
+  esp_http_client_handle_t client = esp_http_client_init(&hc);
+  int resultat = 1;
+  if (esp_http_client_open(client, 0) != ESP_OK) { snprintf(raison, place, "le serveur ne répond pas."); goto fin; }
+  int64_t longueur = esp_http_client_fetch_headers(client);
+  if (esp_http_client_get_status_code(client) != 200 || longueur <= 64) { snprintf(raison, place, "le serveur répond %d (longueur %lld).", esp_http_client_get_status_code(client), (long long)longueur); goto fin; }
+  const esp_partition_t *partition = esp_ota_get_next_update_partition(NULL);
+  esp_ota_handle_t ota;
+  if (!partition || esp_ota_begin(partition, OTA_SIZE_UNKNOWN, &ota) != ESP_OK) { snprintf(raison, place, "pas de place pour une nouvelle version (table des partitions)."); goto fin; }
+  /* Le fichier : le micrologiciel, puis sa signature (64 octets : r et s, ECDSA P-256 sur SHA-256). */
+  psa_hash_operation_t h = PSA_HASH_OPERATION_INIT;
+  psa_hash_setup(&h, PSA_ALG_SHA_256);
+  uint8_t signature[64], tampon[1024];
+  int64_t corps = longueur - 64, lu = 0;
+  bool ok = true;
+  while (lu < longueur && ok) {
+    int k = esp_http_client_read(client, (char *)tampon, sizeof tampon);
+    if (k <= 0) { ok = false; break; }
+    for (int j = 0; j < k; j++, lu++) if (lu >= corps) signature[lu - corps] = tampon[j];
+    int64_t utile = corps - (lu - k);
+    if (utile > k) utile = k;
+    if (utile > 0) {
+      psa_hash_update(&h, tampon, (size_t)utile);
+      if (esp_ota_write(ota, tampon, (size_t)utile) != ESP_OK) ok = false;
+    }
+  }
+  uint8_t empreinte[32];
+  size_t n = 0;
+  psa_hash_finish(&h, empreinte, sizeof empreinte, &n);
+  if (!ok || lu != longueur) { esp_ota_abort(ota); snprintf(raison, place, "le téléchargement s'est arrêté."); goto fin; }
+  if (psa_verify_hash(id, PSA_ALG_ECDSA(PSA_ALG_SHA_256), empreinte, sizeof empreinte, signature, sizeof signature) != PSA_SUCCESS) {
+    esp_ota_abort(ota);
+    snprintf(raison, place, "la signature ne correspond pas : le micrologiciel est refusé.");
+    goto fin;
+  }
+  if (esp_ota_end(ota) != ESP_OK || esp_ota_set_boot_partition(partition) != ESP_OK) { snprintf(raison, place, "la nouvelle version n'a pas pu être installée."); goto fin; }
+  printf("Mise à jour installée et signature vérifiée : la carte redémarre.\n");
+  fflush(stdout);
+  esp_restart();
+fin:
+  esp_http_client_cleanup(client);
+  psa_destroy_key(id);
+  return resultat;
+#else
+  (void)adresse; (void)cle;
+  snprintf(raison, place, "la mise à jour n'est pas compilée dans ce micrologiciel.");
+  return 1;
+#endif
+}
+
+void hcs_valider_mise_a_jour(void) {
+#ifdef HC_AVEC_OTA
+  esp_ota_mark_app_valid_cancel_rollback();
+#endif
+}
+
+H_SANS_RETOUR void hcs_dormir_profond(int64_t us, int broche, int niveau) {
+  if (broche >= 0) esp_sleep_enable_ext0_wakeup((gpio_num_t)broche, niveau);
+  else esp_sleep_enable_timer_wakeup((uint64_t)us);
+  fflush(stdout);
+  esp_deep_sleep_start();
+}
+
 /* ─── Les interruptions et les minuteries ─────────────────────────────── */
 
 static QueueHandle_t hcs_evenements = NULL;
@@ -473,6 +879,7 @@ static void hcs_minuterie(void *p) {
 
 void hcs_activer_evenements(const HMicrologiciel *m, void *file) {
   hcs_evenements = (QueueHandle_t)file;
+  hcs_file_evenements = file;
   bool service = false;
   int minuteries = 0;
   for (int e = 0; e < m->nombre_evenements; e++) {

@@ -121,7 +121,7 @@ import {
   estMatriceConnue,
 } from './types.js';
 import { restaurerBranchements } from '../parser/embarque.js';
-import { analyserMicrologiciel, analyserPilotes, typeAppelPilote, typeValeurBroche, verifierActionBroche, verifierActionBus, type InfoCarte, type PiloteConnu } from './embarque.js';
+import { analyserMicrologiciel, analyserPilotes, typeAppelPilote, typeValeurBroche, verifierActionBroche, verifierActionBus, verifierActionCarte, type InfoCarte, type PiloteConnu } from './embarque.js';
 import { type Dimension, DIMENSION_ANGLE, SANS_UNITE, mesureEcrite, uniteComposee, multiplierDimensions, diviserDimensions, memesDimensions, sansDimension, decrireDimension, symboleDe, motDeLUnite } from './unites.js';
 
 /** Un nombre de cette dimension ; un nombre sans unité quand la dimension s'annule (« distance / distance »). */
@@ -1517,6 +1517,11 @@ class AnalysePage {
         return;
       case 'AppelPilote':
         this.typeDe(instruction);
+        return;
+      // Le niveau 3 : « se connecter au wifi … », « publier … sur … », « mettre a jour depuis … », « dormir … ».
+      case 'ActionCarte':
+        if (contexte === 'vue') return this.horsEvenement(instruction.operation, instruction.ligne);
+        verifierActionCarte(instruction, { typeDe: (e) => this.typeDe(e), erreur: this.erreur.bind(this) });
         return;
       // L'embarqué : « allumer led », « regler ventilateur a 60 % ».
       case 'ActionBroche':

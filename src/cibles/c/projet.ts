@@ -128,6 +128,8 @@ interface Lien {
   genre: 'case' | Sorte | 'recu' | 'carte' | 'champ';
   /** Une variable de la carte qui est une liste bornée. */
   liste?: boolean;
+  /** Une variable de la carte qui est un texte (« avec memorisee ») : un HTexteCarte. */
+  texte?: boolean;
 }
 
 /** Pendant l'écriture d'un micrologiciel (cible « carte ») : ses variables (nom Humalis → lien) et ses broches (nom → place). */
@@ -140,12 +142,27 @@ let carteEnCours: {
   champsDe: Map<string, Map<string, number>>;
   /** Les champs du pilote dont la fonction s'écrit en ce moment. */
   champs?: Map<string, number>;
+  /** Les caractéristiques Bluetooth (variable → place) ; dans un abonnement, « message » est le texte reçu. */
+  caracteristiques: Map<string, number>;
+  message?: boolean;
 } | undefined;
 
+/** Pendant `f` : « message » est le texte reçu par la messagerie (le corps d'un abonnement). */
+export function messageVisible<T>(oui: boolean, f: () => T): T {
+  if (!carteEnCours) return f();
+  const avant = carteEnCours.message;
+  carteEnCours.message = oui;
+  try {
+    return f();
+  } finally {
+    carteEnCours.message = avant;
+  }
+}
+
 /** Écrit un micrologiciel : les variables de la carte sont visibles dans chaque fonction C, et les broches connues. */
-export function avecCarte<T>(carte: { variables: Map<string, { c: string; liste?: boolean }>; broches: Map<string, number>; bus?: Map<string, number>; appareils?: Map<string, { place: number; pilote: string }>; champsDe?: Map<string, Map<string, number>> }, f: () => T): T {
+export function avecCarte<T>(carte: { variables: Map<string, { c: string; liste?: boolean; texte?: boolean }>; broches: Map<string, number>; bus?: Map<string, number>; appareils?: Map<string, { place: number; pilote: string }>; champsDe?: Map<string, Map<string, number>>; caracteristiques?: Map<string, number> }, f: () => T): T {
   const avant = carteEnCours;
-  carteEnCours = { variables: new Map([...carte.variables].map(([n, v]) => [n, { c: v.c, genre: 'carte' as const, ...(v.liste ? { liste: true } : {}) }])), broches: carte.broches, bus: carte.bus ?? new Map(), appareils: carte.appareils ?? new Map(), champsDe: carte.champsDe ?? new Map() };
+  carteEnCours = { variables: new Map([...carte.variables].map(([n, v]) => [n, { c: v.c, genre: 'carte' as const, ...(v.liste ? { liste: true } : {}), ...(v.texte ? { texte: true } : {}) }])), broches: carte.broches, bus: carte.bus ?? new Map(), appareils: carte.appareils ?? new Map(), champsDe: carte.champsDe ?? new Map(), caracteristiques: carte.caracteristiques ?? new Map() };
   try {
     return f();
   } finally {
@@ -182,6 +199,7 @@ class Portee {
     }
     const champ = carteEnCours?.champs?.get(nom);
     if (champ !== undefined) return { c: String(champ), genre: 'champ' };
+    if (nom === 'message' && carteEnCours?.message) return { c: 'hc_message_recu()', genre: 'recu' };
     return carteEnCours?.variables.get(nom);
   }
 
@@ -449,7 +467,7 @@ export class GenerateurC {
   /** La valeur générique (HValeur) d'une variable, selon son lien. */
   private lire(l: Lien): string {
     if (l.genre === 'case') return `*${l.c}`;
-    if (l.genre === 'carte') return l.liste ? `hc_lire_liste(&${l.c})` : `hc_lire(&${l.c})`;
+    if (l.genre === 'carte') return l.liste ? `hc_lire_liste(&${l.c})` : l.texte ? `hc_lire_texte(&${l.c})` : `hc_lire(&${l.c})`;
     if (l.genre === 'champ') return `hc_champ(${l.c})`;
     if (l.genre === 'recu') return l.c;
     return l.genre === 'n' ? `h_nombre(${l.c})` : `h_booleen(${l.c})`;
@@ -1110,7 +1128,8 @@ ${tete.join('\n')}${tete.length ? '\n' : ''}  return ${condition};
             instruction(`hc_changer_element_liste(&${lien.c}, ${x(a.position)}, ${x(a.valeur)}, ${chaineC(a.nom)});`);
           } else if (lien.liste) {
             return void this.refuser(`« ${a.nom} » est une liste de la carte : elle se change élément par élément (ajouter, retirer, changer element …).`);
-          } else instruction(`hc_ecrire(&${lien.c}, ${x(a.valeur)}, ${chaineC(a.nom)});`);
+          } else if (lien.texte) instruction(`hc_ecrire_texte(&${lien.c}, ${x(a.valeur)}, ${chaineC(a.nom)});`);
+          else instruction(`hc_ecrire(&${lien.c}, ${x(a.valeur)}, ${chaineC(a.nom)});`);
           return;
         }
         if (lien && (lien.genre === 'n' || lien.genre === 'b') && !a.position && !a.cle && !a.champs?.length) {
@@ -1156,6 +1175,31 @@ ${tete.join('\n')}${tete.length ? '\n' : ''}  return ${condition};
         const b = a.bus === undefined ? -1 : carteEnCours?.bus.get(a.bus);
         if (b === undefined) return void this.refuser(`le bus « ${a.bus} » n'existe que dans un micrologiciel (--cible carte).`);
         instruction(`hc_bus_ecrire(${b}, ${a.adresse ? x(a.adresse) : 'H_RIEN_V'}, ${x(a.valeur)});`);
+        return;
+      }
+      // Le niveau 3 : Wi-Fi, messagerie, Bluetooth, mise à jour, sommeil.
+      case 'carte': {
+        const v = a.valeurs.map(x);
+        switch (a.operation) {
+          case 'wifi': instruction(`hc_wifi(${v[0]}, ${v[1]});`); return;
+          case 'publier': instruction(`hc_publier(${v[0]}, ${v[1]});`); return;
+          case 'notifier': {
+            const i = carteEnCours?.caracteristiques.get(a.nom!);
+            if (i === undefined) return void this.refuser(`« ${a.nom} » n'est pas une caractéristique Bluetooth.`);
+            instruction(`hc_notifier(${i});`);
+            return;
+          }
+          case 'mettreAJour': instruction(`hc_mettre_a_jour(${v[0]}, ${v[1]});`); return;
+          case 'valider': instruction('hc_valider_mise_a_jour();'); return;
+          case 'dormir': {
+            if (a.nom) {
+              const i = carteEnCours?.broches.get(a.nom);
+              if (i === undefined) return void this.refuser(`la broche « ${a.nom} » n'existe que dans un micrologiciel.`);
+              instruction(`hc_dormir_jusqua(${i}, ${a.front === 'monte' ? 1 : -1});`);
+            } else instruction(`hc_dormir_profond(h_fois(${v[0]}, h_entier(1000)));`);
+            return;
+          }
+        }
         return;
       }
       // « meteo.preparer() » seul sur une ligne.

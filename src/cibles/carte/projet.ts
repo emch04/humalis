@@ -10,7 +10,7 @@
  */
 import type { Application, MicrologicielRI, PiloteRI } from '../../ri/types.js';
 import type { Diagnostic } from '../../analyse/erreurs.js';
-import { GenerateurC, avecCarte, chaineC } from '../c/projet.js';
+import { GenerateurC, avecCarte, messageVisible, chaineC } from '../c/projet.js';
 import { HUMALIS_C, HUMALIS_H, HUMALIS_CARTE_H } from '../c/execution.js';
 import { CARTE_SIMULEE_C } from './simulee.js';
 import { CARTE_ESP32_C } from './esp32.js';
@@ -48,7 +48,8 @@ function ecrireProgramme(application: Application, source: string, carte: Carte)
   const bus = new Map(m.bus.map((b, i) => [b.nom, i]));
   const appareils = new Map(m.appareils.map((a, i) => [a.nom, { place: i, pilote: a.pilote }]));
   const champsDe = new Map(pilotes.flatMap((p) => p.fonctions.map((f) => [`${p.nom}.${f.nom}`, new Map(p.champs.map((c, i) => [c.nom, i]))] as const)));
-  const variables = new Map(m.variables.map((v) => [v.nom, { c: `hcv_${nomC(v.nom)}`, ...(v.sorte === 'liste' ? { liste: true } : {}) }]));
+  const variables = new Map(m.variables.map((v) => [v.nom, v.sorte === 'texte' ? { c: `hct_${nomC(v.nom)}`, texte: true } : { c: `hcv_${nomC(v.nom)}`, ...(v.sorte === 'liste' ? { liste: true } : {}) }]));
+  const caracteristiques = new Map((m.bluetooth?.services ?? []).flatMap((sv) => sv.caracteristiques).map((c, i) => [c.variable, i]));
   const memoire: Ecrit['memoire'] = [];
 
   // Les variables de la carte : statiques ; les canaux et les listes sont préparés au démarrage.
@@ -62,15 +63,23 @@ function ecrireProgramme(application: Application, source: string, carte: Carte)
     } else if (v.sorte === 'liste') {
       declarations.push(`static HValeur hcl_${nomC(v.nom)}_elements[${v.borne}];`, `static HListe hcl_${nomC(v.nom)};`, `static HValeur ${c};`);
       preparations.push(`  ${c} = hc_liste_carte(&hcl_${nomC(v.nom)}, hcl_${nomC(v.nom)}_elements, ${v.borne});`);
+    } else if (v.sorte === 'texte') {
+      const t = String(v.depart ?? '');
+      declarations.push(`static HTexteCarte hct_${nomC(v.nom)} = { ${chaineC(t)}, ${Buffer.byteLength(t, 'utf8')} };`);
     } else if (v.sorte === 'booleen') {
-      declarations.push(`static HValeur ${c} = { H_BOOLEEN, { .b = ${v.depart ? 'true' : 'false'} } };`);
+      declarations.push(`${v.gardee ? 'HC_GARDEE ' : ''}static HValeur ${c} = { H_BOOLEEN, { .b = ${v.depart ? 'true' : 'false'} } };`);
     } else {
       const n = Number(v.depart ?? 0);
-      declarations.push(`static HValeur ${c} = { H_NOMBRE, { .n = ${Number.isInteger(n) ? `${n}.0` : String(n)} } };`);
+      declarations.push(`${v.gardee ? 'HC_GARDEE ' : ''}static HValeur ${c} = { H_NOMBRE, { .n = ${Number.isInteger(n) ? `${n}.0` : String(n)} } };`);
     }
   }
+  // L'adresse de la messagerie écrite dans le fichier : un texte préparé au démarrage.
+  if (m.messagerie && m.messagerie.adresse.type !== 'variable') {
+    declarations.push('static HValeur hc_adresse_messagerie;');
+    preparations.push(`  hc_adresse_messagerie = h_texte(${chaineC(m.messagerie.adresse.type === 'texte' ? m.messagerie.adresse.parties.map((p) => ('texte' in p ? p.texte : '')).join('') : '')});`);
+  }
 
-  const code = avecCarte({ variables, broches, bus, appareils, champsDe }, () =>
+  const code = avecCarte({ variables, broches, bus, appareils, champsDe, caracteristiques }, () =>
     g.genererCarte(
       declarations.join('\n') + '\n',
       () => {
@@ -80,13 +89,28 @@ function ecrireProgramme(application: Application, source: string, carte: Carte)
           corps.push(g.corpsCarte(`hc_tour_${nomC(t.nom)}`, t.corps, t.ligne, `tache ${t.nom}`));
           if (t.depasse) corps.push(g.corpsCarte(`hc_depasse_${nomC(t.nom)}`, t.depasse, t.ligne, `tache ${t.nom} : si elle depasse`));
         }
-        m.evenements.forEach((e, i) => corps.push(g.corpsCarte(`hc_evenement_${i + 1}`, e.corps, e.ligne, e.genre === 'interruption' ? `quand ${e.broche} ${e.front}` : `toutes les ${duree(e.periode)}`)));
+        m.evenements.forEach((e, i) => corps.push(g.corpsCarte(`hc_evenement_${i + 1}`, e.corps, e.ligne, e.genre === 'interruption' ? `quand ${e.broche} ${e.front}` : e.genre === 'wifi' ? `quand le wifi ${e.etat === 'coupe' ? 'se coupe' : 'revient'}` : `toutes les ${duree(e.periode)}`)));
+        // Un abonnement : « message » y est le texte reçu.
+        m.messagerie?.abonnements.forEach((a, i) => corps.push(avecMessage(() => g.corpsCarte(`hc_abonnement_${i + 1}`, a.corps, a.ligne, `quand un message arrive sur "${a.sujet}"`))));
         return corps;
       },
       (ecrit) => description(m, carte, ecrit, preparations, memoire, pilotes),
     ),
   );
   return { code, refus: g.refus, memoire };
+}
+
+/** Écrit un corps où « message » est le texte reçu par la messagerie. */
+function avecMessage<T>(f: () => T): T {
+  return messageVisible(true, f);
+}
+
+/** La clé d'une variable mémorisée dans la flash (NVS : 15 caractères au plus) : son nom, raccourci au besoin. */
+function cleFlash(nom: string): string {
+  if (nom.length <= 15) return nom;
+  let h = 0;
+  for (const c of nom) h = (h * 31 + c.codePointAt(0)!) >>> 0;
+  return `${nom.slice(0, 10)}_${(h & 0xffff).toString(16).padStart(4, '0')}`;
 }
 
 /** La fin de programme.c : les zones et les piles, les broches, les tâches, les événements, le micrologiciel. */
@@ -159,7 +183,9 @@ function description(m: MicrologicielRI, carte: Carte, ecrit: string, preparatio
   if (m.evenements.length) {
     l.push('static const HEvenementCarte hc_evenements[] = {');
     m.evenements.forEach((e, i) => {
-      if (e.genre === 'interruption') {
+      if (e.genre === 'wifi') {
+        l.push(`  { 2, -1, ${e.etat === 'revient' ? 1 : -1}, 0, hc_evenement_${i + 1}, ${chaineC(`« quand le wifi ${e.etat === 'coupe' ? 'se coupe' : 'revient'} »`)}, ${e.ligne} },`);
+      } else if (e.genre === 'interruption') {
         const front = { monte: 1, descend: -1, change: 0 }[e.front];
         l.push(`  { 0, ${m.broches.findIndex((b) => b.nom === e.broche)}, ${front}, 0, hc_evenement_${i + 1}, ${chaineC(`l'interruption « quand ${e.broche} ${e.front} »`)}, ${e.ligne} },`);
       } else {
@@ -168,6 +194,33 @@ function description(m: MicrologicielRI, carte: Carte, ecrit: string, preparatio
     });
     l.push('};', '');
   }
+  // Le niveau 3 : les variables mémorisées et gardées, la messagerie, le Bluetooth.
+  const memorisees = m.variables.filter((v) => v.memorisee);
+  if (memorisees.length) {
+    l.push('static const HMemorisee hc_memorisees[] = {');
+    for (const v of memorisees) l.push(`  { ${chaineC(cleFlash(v.nom))}, ${v.sorte === 'texte' ? 'NULL' : `&hcv_${nomC(v.nom)}`}, ${v.sorte === 'texte' ? `&hct_${nomC(v.nom)}` : 'NULL'}, ${v.secret ? 'true' : 'false'} },`);
+    l.push('};', '');
+  }
+  const gardees = m.variables.filter((v) => v.gardee);
+  if (gardees.length) l.push(`static HValeur *const hc_gardees[] = { ${gardees.map((v) => `&hcv_${nomC(v.nom)}`).join(', ')} };`, '');
+  if (m.messagerie) {
+    l.push('static const HAbonnement hc_abonnements[] = {');
+    m.messagerie.abonnements.forEach((a, i) => l.push(`  { ${chaineC(a.sujet)}, hc_abonnement_${i + 1}, ${a.ligne} },`));
+    l.push('};', '');
+    reserver('hc_zone_messagerie', MEMOIRE.zoneTache);
+    reserver('hc_pile_messagerie', MEMOIRE.pileTache);
+    memoire.push({ nom: 'la messagerie', zone: MEMOIRE.zoneTache, pile: MEMOIRE.pileTache });
+  }
+  const cars = (m.bluetooth?.services ?? []).flatMap((sv) => sv.caracteristiques.map((c) => ({ ...c, service: sv.uuid })));
+  if (cars.length) {
+    l.push('static const HCaracteristique hc_caracteristiques[] = {');
+    for (const c of cars) {
+      const v = m.variables.find((x) => x.nom === c.variable)!;
+      l.push(`  { ${chaineC(c.service)}, ${chaineC(c.uuid)}, ${chaineC(c.variable)}, ${v.sorte === 'texte' ? 'NULL' : `&hcv_${nomC(v.nom)}`}, ${v.sorte === 'texte' ? `&hct_${nomC(v.nom)}` : 'NULL'}, ${c.lecture}, ${c.ecriture}, ${c.notification}, ${c.ligne} },`);
+    }
+    l.push('};', '');
+  }
+  const adresse = m.messagerie ? (m.messagerie.adresse.type === 'variable' ? `NULL, &hct_${nomC(m.messagerie.adresse.nom)}` : '&hc_adresse_messagerie, NULL') : 'NULL, NULL';
   l.push(
     'HMicrologiciel hc_micrologiciel = {',
     `  ${chaineC(m.carte)},`,
@@ -182,6 +235,14 @@ function description(m: MicrologicielRI, carte: Carte, ecrit: string, preparatio
     `  ${m.evenements.length ? 'hc_zone_evenements, sizeof hc_zone_evenements, hc_pile_evenements, sizeof hc_pile_evenements' : 'NULL, 0, NULL, 0'},`,
     '  hc_zone_commune, sizeof hc_zone_commune,',
     `  ${m.ligne},`,
+    `  ${memorisees.length ? 'hc_memorisees' : 'NULL'}, ${memorisees.length},`,
+    `  ${adresse},`,
+    `  ${m.messagerie ? 'hc_abonnements' : 'NULL'}, ${m.messagerie?.abonnements.length ?? 0},`,
+    `  ${m.messagerie ? 'hc_zone_messagerie, sizeof hc_zone_messagerie, hc_pile_messagerie, sizeof hc_pile_messagerie' : 'NULL, 0, NULL, 0'},`,
+    `  ${m.bluetooth ? chaineC(m.bluetooth.nom) : 'NULL'},`,
+    `  ${cars.length ? 'hc_caracteristiques' : 'NULL'}, ${cars.length},`,
+    `  ${m.sommeilLeger ? 'true' : 'false'},`,
+    `  ${gardees.length ? 'hc_gardees' : 'NULL'}, ${gardees.length},`,
     '};',
     '',
   );
@@ -240,6 +301,9 @@ export function genererMicrologiciel(application: Application, options: { nom: s
     ['CMakeLists.txt', `# Produit par Humalis depuis ${options.source} : le projet ESP-IDF du micrologiciel.\n# MINIMAL_BUILD : seuls les composants dont le micrologiciel se sert sont construits.\ncmake_minimum_required(VERSION 3.22)\ninclude($ENV{IDF_PATH}/tools/cmake/project.cmake)\nidf_build_set_property(MINIMAL_BUILD ON)\nproject(${nom})\n`],
     ['sdkconfig.defaults', sdkconfig(m, carte)],
     ['main/CMakeLists.txt', cmakeMain(m)],
+    ...(partitions(m) ? [['partitions.csv', partitions(m)!] as [string, string]] : []),
+    // La messagerie : le client MQTT d'Espressif, un composant de son registre (téléchargé par idf.py à la construction).
+    ...(m.messagerie ? [['main/idf_component.yml', '# Produit par Humalis : les composants du registre d\'Espressif.\ndependencies:\n  espressif/mqtt: "*"\n'] as [string, string]] : []),
     ['main/programme.c', code],
     ['main/humalis.h', HUMALIS_H],
     ['main/humalis-carte.h', HUMALIS_CARTE_H],
@@ -259,17 +323,42 @@ function cmakeMain(m: MicrologicielRI): string {
   const i2c = m.bus.some((b) => b.genre === 'i2c');
   const spi = m.bus.some((b) => b.genre === 'spi');
   const uart = m.bus.some((b) => b.genre === 'serie');
-  const composants = ['esp_driver_gpio', ...(ledc ? ['esp_driver_ledc'] : []), ...(adc ? ['esp_adc'] : []), ...(i2c ? ['esp_driver_i2c'] : []), ...(spi ? ['esp_driver_spi'] : []), ...(uart ? ['esp_driver_uart'] : []), 'esp_timer'];
-  const definitions = ['H_CARTE=1', 'H_SANS_SYSTEME=1', ...(adc ? ['HC_AVEC_ADC=1'] : []), ...(ledc ? ['HC_AVEC_LEDC=1'] : []), ...(i2c ? ['HC_AVEC_I2C=1'] : []), ...(spi ? ['HC_AVEC_SPI=1'] : []), ...(uart ? ['HC_AVEC_UART=1'] : [])];
+  const ri = JSON.stringify(m);
+  const wifi = /"operation":"wifi"/.test(ri) || Boolean(m.messagerie);
+  const ota = /"operation":"(mettreAJour|valider)"/.test(ri);
+  const mqtt = Boolean(m.messagerie);
+  const ble = Boolean(m.bluetooth);
+  const pm = Boolean(m.sommeilLeger);
+  const composants = ['esp_driver_gpio', 'nvs_flash', ...(ledc ? ['esp_driver_ledc'] : []), ...(adc ? ['esp_adc'] : []), ...(i2c ? ['esp_driver_i2c'] : []), ...(spi ? ['esp_driver_spi'] : []), ...(uart ? ['esp_driver_uart'] : []), ...(wifi ? ['esp_wifi', 'esp_netif', 'esp_event'] : []), ...(mqtt ? ['espressif__mqtt', 'mbedtls'] : []), ...(ota ? ['app_update', 'esp_http_client', 'mbedtls'] : []), ...(ble ? ['bt'] : []), ...(pm ? ['esp_pm'] : []), 'esp_timer'];
+  const definitions = ['H_CARTE=1', 'H_SANS_SYSTEME=1', ...(adc ? ['HC_AVEC_ADC=1'] : []), ...(ledc ? ['HC_AVEC_LEDC=1'] : []), ...(i2c ? ['HC_AVEC_I2C=1'] : []), ...(spi ? ['HC_AVEC_SPI=1'] : []), ...(uart ? ['HC_AVEC_UART=1'] : []), ...(wifi ? ['HC_AVEC_WIFI=1'] : []), ...(mqtt ? ['HC_AVEC_MQTT=1'] : []), ...(ota ? ['HC_AVEC_OTA=1'] : []), ...(ble ? ['HC_AVEC_BLE=1'] : []), ...(pm ? ['HC_AVEC_PM=1'] : [])];
   return `# Le micrologiciel : programme.c (produit), humalis.c (l'exécution), carte-esp32.c (la carte).
 idf_component_register(
   SRCS "programme.c" "humalis.c" "carte-esp32.c"
   INCLUDE_DIRS "."
-  PRIV_REQUIRES ${composants.join(' ')}
+  PRIV_REQUIRES ${composants.join(' ').replace('espressif__mqtt ', '')}
 )
 target_compile_definitions(\${COMPONENT_LIB} PRIVATE ${definitions.join(' ')})
 target_compile_options(\${COMPONENT_LIB} PRIVATE -std=gnu11 -Wno-unused-function -Wno-format-truncation)
 `;
+}
+
+/** Le micrologiciel se met-il à jour à distance ? */
+function avecMiseAJour(m: MicrologicielRI): boolean {
+  return /"operation":"(mettreAJour|valider)"/.test(JSON.stringify(m));
+}
+
+/**
+ * La table des partitions d'un micrologiciel connecté (4 Mo de flash) : deux emplacements de 1,875 Mo quand il se met à
+ * jour à distance (l'un tourne, l'autre reçoit la version suivante), un seul de 3 Mo sinon.
+ */
+function partitions(m: MicrologicielRI): string | undefined {
+  const connecte = Boolean(m.messagerie || m.bluetooth) || /"operation":"wifi"/.test(JSON.stringify(m)) || avecMiseAJour(m);
+  if (!connecte) return undefined;
+  const tete = ['# Produit par Humalis : la table des partitions (4 Mo de flash).', '# Nom,     Type, SousType, Début,    Taille'];
+  if (avecMiseAJour(m)) {
+    return [...tete, 'nvs,      data, nvs,      0x9000,   0x6000', 'otadata,  data, ota,      0xf000,   0x2000', 'phy_init, data, phy,      0x11000,  0x1000', 'ota_0,    app,  ota_0,    0x20000,  0x1e0000', 'ota_1,    app,  ota_1,    0x200000, 0x1e0000', ''].join('\n');
+  }
+  return [...tete, 'nvs,      data, nvs,      0x9000,   0x6000', 'phy_init, data, phy,      0xf000,   0x1000', 'factory,  app,  factory,  0x10000,  0x300000', ''].join('\n');
 }
 
 function sdkconfig(m: MicrologicielRI, carte: Carte): string {
@@ -285,6 +374,12 @@ function sdkconfig(m: MicrologicielRI, carte: Carte): string {
     `CONFIG_ESP_TASK_WDT_PANIC=${m.chienDeGarde ? 'y' : 'n'}`,
     '# Les variables propres à chaque tâche (_Thread_local).',
     'CONFIG_FREERTOS_THREAD_LOCAL_STORAGE_POINTERS=1',
+    ...(partitions(m)
+      ? ['# Le Wi-Fi, le Bluetooth et TLS dépassent la partition par défaut (1 Mo) : la table de partitions.csv, sur 4 Mo de flash.', 'CONFIG_ESPTOOLPY_FLASHSIZE_4MB=y', 'CONFIG_PARTITION_TABLE_CUSTOM=y', 'CONFIG_PARTITION_TABLE_CUSTOM_FILENAME="partitions.csv"', 'CONFIG_COMPILER_OPTIMIZATION_SIZE=y']
+      : []),
+    ...(avecMiseAJour(m) ? ['# La mise à jour à distance : le retour à l\'ancienne version si la nouvelle n\'est pas validée.', 'CONFIG_BOOTLOADER_APP_ROLLBACK_ENABLE=y'] : []),
+    ...(m.bluetooth ? ['# Le Bluetooth LE, par NimBLE.', 'CONFIG_BT_ENABLED=y', 'CONFIG_BT_NIMBLE_ENABLED=y', 'CONFIG_BT_BLUEDROID_ENABLED=n'] : []),
+    ...(m.sommeilLeger ? ['# Le sommeil léger automatique.', 'CONFIG_PM_ENABLE=y', 'CONFIG_FREERTOS_USE_TICKLESS_IDLE=y'] : []),
     '',
   ].join('\n');
 }
