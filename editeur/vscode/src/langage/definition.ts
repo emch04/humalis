@@ -123,10 +123,12 @@ export function symboleA(index: Index, ligne: number, colonne: number, existe: E
   }
 
   const nom = texteJeton(jeton);
-  // « p.nom » : le champ d'une donnée du serveur.
+  // « p.nom » : le champ d'une donnée du serveur ; « mien.deposer() », « mien.solde » : une méthode ou un champ d'un type.
   const ligneTexte = lignes[ligne - 1] ?? '';
   if (ligneTexte[jeton.colonne - 2] === '.') {
-    return symbolesDe(index, 'champDonnee').find((s) => s.nom === nom || s.nom === jeton.valeur);
+    const memeNom = (s: Symbole) => s.nom === nom || s.nom === jeton.valeur;
+    const appelee = ligneTexte[jeton.colonne - 1 + longueurJeton(jeton)] === '(';
+    return (appelee ? symbolesDe(index, 'methode').find(memeNom) : undefined) ?? symbolesDe(index, 'champDonnee').find(memeNom) ?? symbolesDe(index, 'champType').find(memeNom) ?? symbolesDe(index, 'methode').find(memeNom);
   }
   const ici = declareIci(index, ligne, nom) ?? declareIci(index, ligne, jeton.valeur);
   if (ici && ici.genre !== 'element') return ici;

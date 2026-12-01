@@ -67,6 +67,10 @@ const GENRES_SYMBOLE: Record<GenreSymboleDocument, number> = {
   route: 11,
   variable: 13,
   parametre: 26,
+  fonction: 12,
+  type: 23,
+  methode: 6,
+  role: 11,
 };
 
 const cheminDe = (uri: string): string | undefined => {

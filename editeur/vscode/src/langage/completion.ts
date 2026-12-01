@@ -270,7 +270,9 @@ export function completer(index: Index, ligne: number, colonne: number): Complet
   // « p.nom » : les champs des données du serveur, et l'identifiant.
   if (/[\p{L}0-9_]\.$/u.test(avantMot)) {
     const champs = symbolesDe(index, 'champDonnee').map((s) => nom(s, 'champ', s.nom, `champ de ${s.donnee}`));
-    return resultat(uniques([...champs, { libelle: 'id', genre: 'champ', detail: "l'identifiant de la donnée" }]));
+    // « mien.deposer() » : les méthodes et les champs des types déclarés.
+    const desTypes = [...symbolesDe(index, 'methode').map((s) => nom(s, 'fonction', s.nom, `méthode de ${s.type}`)), ...symbolesDe(index, 'champType').map((s) => nom(s, 'champ', s.nom, `champ de ${s.type}`))];
+    return resultat(uniques([...desTypes, ...champs, { libelle: 'id', genre: 'champ', detail: "l'identifiant de la donnée" }]));
   }
 
   const jetons = jetonsDeLigne(avantMot, ligne).filter((j) => j.type !== 'LIAISON');
