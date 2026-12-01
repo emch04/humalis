@@ -25,6 +25,8 @@ export interface HoteActions {
   clesChamps: Map<string, string>;
   /** Les variables de la page « avec memorisee » ou suivies : rien de particulier à faire ici. */
   refuser(message: string): void;
+  /** Un son d'un jeu, recopié dans assets/ : son nom. */
+  ressource?(chemin: string): string;
 }
 
 /** Où s'écrit l'action : un « essayer » laisse passer l'erreur ; une fonction écrite en haut peut « rendre ». */
@@ -432,8 +434,19 @@ export class EcrivainActions {
       case 'fichier':
       case 'quitter':
         return this.hote.refuser('« lire le fichier », « ecrire … dans le fichier » et « quitter » s\'écrivent dans un programme (--cible programme)');
-      case 'son':
-        return this.hote.refuser('« jouer le son » (jeux, à venir sur Android)');
+      case 'son': {
+        // Les sons d'un jeu (Jeux.kt) : un fichier recopié dans assets/, ou une adresse.
+        if (a.operation === 'arreterMusique') {
+          e.ligne('JeuHumalis.arreterMusique()');
+          return;
+        }
+        const fichier = a.fichier ?? '';
+        const local = !/^([a-z][a-z0-9+.-]*:|\/)/i.test(fichier.trim());
+        const source = chaineKotlin(local && this.hote.ressource ? this.hote.ressource(fichier) : fichier);
+        const volume = a.volume ? `, nombre(${this.hote.valeurs.x(a.volume)})` : '';
+        e.ligne(a.operation === 'son' ? `JeuHumalis.jouerSon(${source}${volume})` : `JeuHumalis.jouerMusique(${source}, ${a.boucle ? 'true' : 'false'}${volume})`);
+        return;
+      }
       default: {
         // Une action ajoutée au langage doit être traitée ici : sinon le compilateur TypeScript s'arrête.
         const oubliee: never = a;

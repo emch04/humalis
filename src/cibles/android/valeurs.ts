@@ -48,6 +48,26 @@ export class Valeurs {
     return `run { ${calculees}lancerTacheHumalis(${chaineKotlin(v.fonction)}, ${v.ligne}, ${v.relances}) { tache -> ${nomKotlin(v.fonction)}(${args.join(', ')}) } }`;
   }
 
+  /** Une valeur lue pendant une partie : touches, manette, doigt, collisions (JeuHumalis, Jeux.kt). */
+  private valeurJeu(v: Extract<Valeur, { type: 'jeu' }>): string {
+    switch (v.operation) {
+      case 'touche':
+        return `JeuHumalis.touche(${chaineKotlin(v.touche ?? '')})`;
+      case 'bouton':
+        return `JeuHumalis.bouton(${chaineKotlin(v.bouton ?? 'a')}, ${v.manette ?? 1})`;
+      case 'axe':
+        return `JeuHumalis.axe(${chaineKotlin(v.axe ?? 'horizontal')}, ${v.manette ?? 1})`;
+      case 'sceneTouchee':
+        return `JeuHumalis.sceneTouchee(${chaineKotlin(v.scene ?? '')})`;
+      case 'point':
+        return `JeuHumalis.point(${chaineKotlin(v.scene ?? '')})`;
+      case 'collision':
+        return `JeuHumalis.collision(${this.x(v.gauche!)}, ${this.x(v.droite!)})`;
+      case 'collisions':
+        return `JeuHumalis.collisions(${this.x(v.gauche!)}, ${this.x(v.droite!)}, ${v.negation ? 'true' : 'false'})`;
+    }
+  }
+
   /** Une valeur souple. */
   x(v: Valeur): string {
     switch (v.type) {
@@ -179,7 +199,7 @@ export class Valeurs {
       case 'mouvementReduit':
         return 'mouvementReduit()';
       case 'jeu':
-        return 'false /* jeux : à venir */';
+        return this.valeurJeu(v);
       case 'themeSombre':
         return 'Apparence.sombre()';
       case 'themeAutomatique':
