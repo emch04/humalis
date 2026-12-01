@@ -4,7 +4,7 @@
  * du site, les adresses complètes, robots.txt, le manifeste et les fichiers
  * recopiés (logo, image de partage).
  */
-import type { SiteRI } from '../ri/types.js';
+import type { SiteRI, ThemeRI } from '../ri/types.js';
 import { contenuBinaire } from './binaire.js';
 import { dimensionsImage } from '../image/entete.js';
 
@@ -50,13 +50,27 @@ export function robotsTxt(site: SiteRI, adresse: string | undefined): string {
  * Le manifeste : le nom et l'icône. Avec « hors ligne », le site s'installe comme une application (une fenêtre à
  * lui, depuis la racine) ; sans, il reste une page du navigateur.
  */
-export function manifeste(site: SiteRI, images: Map<string, string> | undefined, racine: string): string {
+export function manifeste(site: SiteRI, images: Map<string, string> | undefined, racine: string, theme?: ThemeRI): string {
   const logo = site.logo && !estExterne(site.logo) ? site.logo : undefined;
-  const octets = logo && images?.get(logo) ? Uint8Array.from(atob(images.get(logo)!), (c) => c.charCodeAt(0)) : undefined;
+  // Un SVG se dessine à toutes les tailles : « any » (sa viewBox n'est pas une taille en pixels, et une petite viewBox
+  // ferait refuser l'installation). Une image en pixels donne sa vraie taille.
+  const vectoriel = logo !== undefined && typeImage(logo) === 'image/svg+xml';
+  const octets = logo && !vectoriel && images?.get(logo) ? Uint8Array.from(atob(images.get(logo)!), (c) => c.charCodeAt(0)) : undefined;
   const dimensions = octets && dimensionsImage(octets);
   const icones = logo ? [{ src: `${racine}${cheminPublie(logo)}`, type: typeImage(logo), sizes: dimensions ? `${dimensions.largeur}x${dimensions.hauteur}` : 'any' }] : [];
   const application = site.horsLigne ? { start_url: racine || './', scope: racine || './', display: 'standalone' } : { display: 'browser' };
-  return JSON.stringify({ ...(site.nom ? { name: site.nom } : {}), icons: icones, ...application }, null, 2) + '\n';
+  // Le nom sous l'icône (12 caractères au plus, sinon le système le coupe) ; la couleur de la barre et de l'écran d'ouverture.
+  const nomCourt = site.nom && [...site.nom].length <= 12 ? site.nom : undefined;
+  const marque = theme?.couleurs.find((c) => c.nom === 'marque') ?? theme?.couleurs[0];
+  return JSON.stringify({
+    ...(site.nom ? { name: site.nom } : {}),
+    ...(nomCourt ? { short_name: nomCourt } : {}),
+    ...(site.description ? { description: site.description } : {}),
+    icons: icones,
+    ...application,
+    ...(marque ? { theme_color: marque.clair } : {}),
+    ...(theme?.page ? { background_color: theme.page.clair } : {}),
+  }, null, 2) + '\n';
 }
 
 /** Un site a un manifeste quand il a un logo à lui, ou quand il marche hors ligne. */

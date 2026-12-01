@@ -174,7 +174,7 @@ ${fonctions.join('\n')}`,
     fichiers.set('robots.txt', robotsTxt(application.site, application.site.indexation ? adresse : undefined));
     // Sans adresse complète, pas de plan du site : un plan avec des adresses relatives serait faux.
     if (adresse && application.site.indexation) fichiers.set('sitemap.xml', planDuSite(application, pagesFichiers, adresse));
-    if (avecManifeste(application.site)) fichiers.set('manifest.webmanifest', manifeste(application.site, options.images, ''));
+    if (avecManifeste(application.site)) fichiers.set('manifest.webmanifest', manifeste(application.site, options.images, '', application.theme));
     for (const [chemin, contenu] of fichiersDuSite(application.site, options.images, '')) fichiers.set(chemin, contenu);
   }
   // Les outils communs, écrits en dernier : ils dépendent de ce que les pages et les composants emploient.

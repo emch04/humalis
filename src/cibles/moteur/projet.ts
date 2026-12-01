@@ -399,7 +399,7 @@ document.title = ${traduit('Page introuvable')};
       const parLangue = languesAdresse.length && application.langues ? { premiere: application.langues[0]!.code, autres: languesAdresse } : undefined;
       fichiers.set('public/sitemap.xml', planDuSite(application, new Map([...chemins].map(([n, c]) => [n, c.replace(/^\//, '')])), adresse, parLangue));
     }
-    if (avecManifeste(application.site)) fichiers.set('public/manifest.webmanifest', manifeste(application.site, options.images, '/'));
+    if (avecManifeste(application.site)) fichiers.set('public/manifest.webmanifest', manifeste(application.site, options.images, '/', application.theme));
     for (const [c, contenu] of fichiersDuSite(application.site, options.images, 'public/')) fichiers.set(c, contenu);
   }
   for (const [c, contenu] of copiesDesMedias(options.medias, 'public/images/')) fichiers.set(c, contenu);

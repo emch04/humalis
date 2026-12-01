@@ -5200,7 +5200,8 @@ without a network, and the browser offers to install it as an application. With 
 network, the page always comes from the site, so it stays up to date. A page never
 opened says there is no network. Server data (`/api`, `/auth`) is never kept. Each
 compilation that changes the site replaces what was kept. For the installed
-application's icon, also give a `logo` (a 512-pixel square PNG, or an SVG).
+application's icon, also give a `logo` (a 512-pixel square PNG, or an SVG). The `marque`
+colour of the `theme` block colours its bar, and `couleur fond` its launch screen.
 
 On the desktop, the same `adresse` is used for automatic updates: the installed
 application looks for a new version in the `mises-a-jour/` folder of that

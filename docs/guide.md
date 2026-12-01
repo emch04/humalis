@@ -5178,7 +5178,8 @@ Avec du réseau, la page vient toujours du site : elle reste à jour. Une page j
 ouverte dit qu'il n'y a pas de réseau. Les données du serveur (`/api`, `/auth`) ne
 sont jamais gardées. Chaque compilation qui change le site remplace ce qui était
 gardé. Pour l'icône de l'application installée, donne aussi un `logo` (un PNG carré
-de 512 pixels, ou un SVG).
+de 512 pixels, ou un SVG). La couleur `marque` du bloc `theme` colore sa barre, et
+`couleur fond` son écran d'ouverture.
 
 Sur le desktop, la même `adresse` sert aux mises à jour automatiques :
 l'application installée cherche une nouvelle version dans le dossier
