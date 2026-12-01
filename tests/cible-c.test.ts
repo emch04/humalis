@@ -332,3 +332,10 @@ describe.skipIf(!ccPresent)('la commande « humalis compile --cible c »', () =>
     }
   }, 60_000);
 });
+
+describe.skipIf(!ccPresent)('la cible C : une fonction jamais appelée (défaut trouvé le 1er décembre)', () => {
+  it('se compile sans avertissement, avec -Wall -Wextra', () => {
+    const source = programme('fonction inutile avec x (nombre) rend nombre :', '>rendre x * 2', '', 'type compte :', '>solde : nombre', '', '>fonction double rend nombre :', '>>rendre solde * 2', '', 'programme :', '>afficher 1');
+    expect(comparer(source, 'jamais-appelee').sortie).toBe('1\n');
+  }, 60_000);
+});

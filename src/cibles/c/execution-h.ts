@@ -38,6 +38,12 @@ export const HUMALIS_H = String.raw`/*
 #else
 #define H_PAR_FIL
 #endif
+/* Une fonction du programme que rien n'appelle (une méthode, une fonction d'un rôle) ne fait pas avertir le compilateur. */
+#if defined(__GNUC__) || defined(__clang__)
+#define H_PEUT_SERVIR __attribute__((unused))
+#else
+#define H_PEUT_SERVIR
+#endif
 
 typedef enum { H_RIEN, H_BOOLEEN, H_NOMBRE, H_ENTIER, H_TEXTE, H_LISTE, H_DICO, H_FONCTION, H_CANAL, H_TACHE } HGenre;
 

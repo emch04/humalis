@@ -1389,7 +1389,7 @@ ${tete.join('\n')}${tete.length ? '\n' : ''}  return ${condition};
     }
     const sansCadre = this.sansCadre;
     const retourC = o.vide ? 'void' : GenerateurC.typeC(o.retour);
-    const entete = `static ${retourC} ${this.nomsFonctions.get(o.nom) ?? o.nom}(${r.signature.join(', ') || 'void'})`;
+    const entete = `H_PEUT_SERVIR static ${retourC} ${this.nomsFonctions.get(o.nom) ?? o.nom}(${r.signature.join(', ') || 'void'})`;
     const corps = r.l.join('\n');
     const tete: string[] = [];
     if (!sansCadre) tete.push('  HCadre cadre = h_ouvrir();');
