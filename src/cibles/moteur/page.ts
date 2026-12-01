@@ -22,7 +22,8 @@ import { premiereValeur, titreEtDescription } from '../web/ecran.js';
 import { ficheAvec } from '../web/valeurs.js';
 import { changementDeCle, NOMS_GENERALISTE } from '../web/generaliste.js';
 import { positionSure } from '../../ri/positions.js';
-import { NOMS_JEUX, reglagesSceneJs, sonJs, variablesDesFormes } from '../commun/jeux-web.js';
+import { NOMS_JEUX, physiqueJs, reglagesSceneJs, sonJs, variablesDesFormes } from '../commun/jeux-web.js';
+import { NOMS_PHYSIQUE } from '../commun/physique-web.js';
 import { NOMS_JEUX3D, litLaSouris, reglagesScene3dJs } from '../commun/jeux3d-web.js';
 import { NOMS_CARTE } from '../commun/gpu-web.js';
 import { lieuNote } from '../commun/noter.js';
@@ -580,6 +581,9 @@ export class GenerateurMoteur extends GenerateurPage {
         return true;
       case 'son':
         e.ligne(sonJs(action, x));
+        return true;
+      case 'physique':
+        e.ligne(physiqueJs(action, x));
         return true;
       case 'verificationIdentite':
         e.bloc('if (await appareil.verifierIdentite()) {', () => this.ecrireActions(e, action.alors, locales, modif), action.sinon.length > 0 ? '} else {' : '}');
@@ -1532,7 +1536,7 @@ const TYPES_SAISIE: Partial<Record<string, { type: string; autocomplete?: string
 };
 
 /** Les noms que les pages produites emploient : une variable du programme ne peut pas les cacher. */
-export const NOMS_RESERVES = (): Set<string> => new Set(['appareil', 'reunion', 'r', 'adresse', 'couche', 'relances', 'minuteries', 'raccourcis', 'session', 'valeur', 'evenement', 'etat', ...NOMS_MOTEUR, ...NOMS_OUTILS, ...NOMS_NAV, ...NOMS_ADAPT, ...NOMS_SERVEUR, 'listeDeplacable', 'choixFichier', 'humalisGraphique', ...NOMS_JEUX, ...NOMS_JEUX3D, ...NOMS_CARTE]);
+export const NOMS_RESERVES = (): Set<string> => new Set(['appareil', 'reunion', 'r', 'adresse', 'couche', 'relances', 'minuteries', 'raccourcis', 'session', 'valeur', 'evenement', 'etat', ...NOMS_MOTEUR, ...NOMS_OUTILS, ...NOMS_NAV, ...NOMS_ADAPT, ...NOMS_SERVEUR, 'listeDeplacable', 'choixFichier', 'humalisGraphique', ...NOMS_JEUX, ...NOMS_JEUX3D, ...NOMS_PHYSIQUE, ...NOMS_CARTE]);
 
 export const ADAPTATEURS = { module: 'monterModule', react: 'monterReact', vue: 'monterVue', svelte: 'monterSvelte', web: 'monterWeb' } as const;
 
@@ -1560,6 +1564,7 @@ function importsDe(code: string, dossier: string, moteur: ContexteMoteur, partag
     ligne(/\bhumalisGraphique\./.test(code) ? ['humalisGraphique'] : [], `${dossier}/graphique.js`) +
     ligne(prendre(NOMS_JEUX), `${dossier}/jeux.js`) +
     ligne(prendre(NOMS_JEUX3D), `${dossier}/jeux3d.js`) +
+    ligne(prendre(NOMS_PHYSIQUE), `${dossier}/physique.js`) +
     ligne(prendre(NOMS_CARTE), `${dossier}/carte.js`) +
     ligne(prendre(['listeDeplacable']), `${dossier}/deplacement.js`) +
     ligne(prendre(['choixFichier']), `${dossier}/fichier.js`) +

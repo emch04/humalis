@@ -6,9 +6,10 @@
 import type { Expression } from '../parser/ast.js';
 import type { FormeScene, GenreForme, Materiau } from '../parser/ast-jeux.js';
 import type { Hote } from './interactions.js';
+import { formePhysique } from './physique.js';
 
 /** Les formes qui ne vivent que dans une scène 3d. */
-export const GENRES_3D: ReadonlySet<GenreForme> = new Set<GenreForme>(['vue', 'poursuite', 'modele', 'cube', 'sphere', 'plan', 'soleil', 'lumiere', 'ambiante', 'natif']);
+export const GENRES_3D: ReadonlySet<GenreForme> = new Set<GenreForme>(['vue', 'poursuite', 'modele', 'cube', 'sphere', 'plan', 'soleil', 'lumiere', 'ambiante', 'natif', 'vehicule', 'personnage']);
 
 /** Les modèles acceptés : glTF 2.0, en un fichier (.glb) ou en JSON avec ses fichiers (.gltf). */
 export const EXTENSIONS_MODELES = /\.(glb|gltf)$/i;
@@ -22,6 +23,8 @@ export interface OutilsForme3d {
   /** Les dessins 3d écrits à la main, déclarés en haut du fichier. */
   dessins: ReadonlySet<string>;
   boite3d(e: Expression, exemple: string, quoi: string): void;
+  /** Une fiche qui a x, y et z (la caméra suit un personnage, qui n'a pas de taille). */
+  point3d(e: Expression, exemple: string, quoi: string): void;
 }
 
 /** Un nombre écrit qui doit être plus grand que 0 (ou au moins 0). */
@@ -41,7 +44,6 @@ export function forme3d(hote: Hote, forme: FormeScene, o: OutilsForme3d): void {
     ['y', forme.y],
     ['z', forme.z],
     ['la largeur', forme.largeur],
-    ['la hauteur', forme.hauteur],
     ['la profondeur', forme.profondeur],
     ['le rayon', forme.rayon],
     ['l’échelle', forme.echelle],
@@ -49,6 +51,7 @@ export function forme3d(hote: Hote, forme: FormeScene, o: OutilsForme3d): void {
     ['la distance de la caméra', forme.distance],
     ['l’intensité', forme.intensite],
     ['la portée', forme.portee],
+    ...(forme.genre === 'personnage' ? [] : [['la hauteur', forme.hauteur] as [string, Expression | undefined]]),
     ...(forme.rotation3 ?? []).map((e): [string, Expression] => ['la rotation', e]),
     ...(forme.cible ?? []).map((e): [string, Expression] => ['ce que regarde la caméra', e]),
     ...(forme.direction ?? []).map((e): [string, Expression] => ['la direction du soleil', e]),
@@ -60,7 +63,8 @@ export function forme3d(hote: Hote, forme: FormeScene, o: OutilsForme3d): void {
   if (forme.genre === 'soleil' && forme.direction?.every((e) => e.type === 'Nombre' && e.valeur === 0)) hote.erreur('le soleil vient d’une direction : 0, 0, 0 n’en est pas une. Par exemple : lumiere du soleil venant de 1, -1, 0,5', forme.ligne);
   if (forme.genre === 'ambiante' && forme.intensite?.type === 'Nombre' && forme.intensite.valeur > 1) hote.erreur(`la lumière ambiante va de 0 à 1 : ${forme.intensite.valeur} n’en est pas une.`, forme.ligne);
   if (forme.couleur) o.couleur(forme.couleur);
-  if (forme.genre === 'poursuite' && forme.suivi) o.boite3d(forme.suivi, 'camera qui suit voiture a 6 metres derriere', 'la caméra suit');
+  if (forme.genre === 'poursuite' && forme.suivi) o.point3d(forme.suivi, 'camera qui suit voiture a 6 metres derriere', 'la caméra suit');
+  formePhysique(hote, forme, o.nombre);
   if (forme.genre === 'modele' && forme.fichier !== undefined && !EXTENSIONS_MODELES.test(forme.fichier)) {
     hote.erreur(`« ${forme.fichier} » n’est pas un modèle glTF : enregistrez-le en .glb (par exemple depuis Blender : Fichier › Exporter › glTF 2.0).`, forme.ligne);
   }

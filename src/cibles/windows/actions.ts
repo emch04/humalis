@@ -424,6 +424,18 @@ export class EcrivainActions {
         e.ligne('}');
         return;
       }
+      case 'physique': {
+        // La physique (niveau 4, Humalis/Physique.cs) : le pas, pousser, une force, conduire, deplacer un personnage.
+        if (a.operation === 'avancer') {
+          e.ligne('PhysiqueHumalis.Avancer();');
+          return;
+        }
+        const n = (v: Valeur | undefined) => (v ? this.x.enNombre(v) : '0');
+        const objet = this.x.expr(a.objet!);
+        if (a.operation === 'conduire') e.ligne(`PhysiqueHumalis.Conduire(${objet}, ${n(a.acceleration)}, ${n(a.direction)}, ${n(a.frein)});`);
+        else e.ligne(`PhysiqueHumalis.${a.operation === 'pousser' ? 'Pousser' : a.operation === 'force' ? 'Force' : 'Deplacer'}(${objet}, ${(a.vecteur ?? []).map((v) => n(v)).join(', ')});`);
+        return;
+      }
       case 'son': {
         // Les sons d'un jeu (Humalis/Jeux.cs) : un fichier recopié dans l'application, ou une adresse.
         if (a.operation === 'arreterMusique') {

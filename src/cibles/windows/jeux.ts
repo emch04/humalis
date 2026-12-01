@@ -339,11 +339,15 @@ public static class JeuHumalis
     /// <summary>L'écouteur d'une scène 3d : la balance et le volume d'un son venu d'une fiche (niveau 3).</summary>
     public static Func<object?, (double Balance, double Volume)>? Ecouteur;
 
+    /// <summary>La physique (niveau 4, Humalis/Physique.cs) : « touche » devient un vrai contact quand les deux fiches sont des corps.</summary>
+    public static Func<object?, object?, bool?>? Contacts;
+
     public static bool Collision(object? a, object? b)
     {
         if (a is null || b is null) return false;
         if (V.Champ(a, "z") is double or int or long or float && V.Champ(b, "z") is double or int or long or float)
         {
+            if (Contacts?.Invoke(a, b) is bool contact) return contact;
             // En 3d : des boîtes centrées (largeur, hauteur, profondeur) ou des sphères (rayon).
             double[] Centre(object f) => new[] { V.N(V.Champ(f, "x")), V.N(V.Champ(f, "y")), V.N(V.Champ(f, "z")) };
             double[] Demi(object f) => new[] { V.N(V.Champ(f, "largeur")) / 2, V.N(V.Champ(f, "hauteur")) / 2, V.N(V.Champ(f, "profondeur")) / 2 };

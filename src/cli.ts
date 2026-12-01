@@ -27,6 +27,7 @@ import { genererProjetStatique, verifierPourLeStatique, MARQUE_STATIQUE } from '
 import { utiliseLesJeux, REFUS_JEUX_REACT } from './cibles/commun/jeux-web.js';
 import { chargerCartesTuiles } from './ri/tuiles.js';
 import { chargerModeles3d } from './ri/modeles.js';
+import { emploieLaPhysique, sourcesDeJoltTexte } from './cibles/commun/physique-natif.js';
 import { genererProjetDesktop, adresseDesMisesAJour, bureauSurLeMoteur, MARQUE_DESKTOP, SERVEUR_PAR_DEFAUT } from './cibles/desktop/projet.js';
 import { genererProjetApple, MARQUE_APPLE } from './cibles/apple/projet.js';
 import { genererProjetAndroid, identifiantDe, MARQUE_ANDROID } from './cibles/android/projet.js';
@@ -893,7 +894,9 @@ function compileApple(application: Application, chemin: string, sortie: string, 
   const equipe = option(arguments_, 'equipe');
   // « --essais-ui » : un test XCUITest ajouté au projet, pour l'essai de bout en bout (scripts/essai-apple-parcours.mjs).
   const essaisUi = option(arguments_, 'essais-ui');
-  const { fichiers, diagnostics } = genererProjetApple(application, { nom, source: basename(chemin), fichiersStyle: styles, images, medias, natifs, polices, ...(essaisUi ? { essaisUi: readFileSync(essaisUi, 'utf8') } : {}), ...(serveur ? { serveur } : {}), ...(identifiant ? { identifiant } : {}), ...(equipe ? { equipe } : {}) });
+  const jolt = sourcesJoltSiBesoin(application);
+  if (jolt === null) return 1;
+  const { fichiers, diagnostics } = genererProjetApple(application, { nom, source: basename(chemin), fichiersStyle: styles, images, medias, natifs, polices, ...(essaisUi ? { essaisUi: readFileSync(essaisUi, 'utf8') } : {}), ...(serveur ? { serveur } : {}), ...(identifiant ? { identifiant } : {}), ...(equipe ? { equipe } : {}), ...(jolt ? { jolt } : {}) });
   afficherDiagnostics(diagnostics);
   if (diagnostics.some((d) => d.gravite === 'erreur')) {
     console.error('\nLe programme ne peut pas être produit pour Apple : rien n\'a été écrit.');
@@ -903,6 +906,17 @@ function compileApple(application: Application, chemin: string, sortie: string, 
   console.error(`Projet Apple (SwiftUI) écrit dans « ${sortie} » (${fichiers.size} fichiers).`);
   console.error(`Pour le lancer : ouvrez le fichier .xcodeproj dans Xcode (voir LISEZMOI.md).`);
   return 0;
+}
+
+/** Les sources de Jolt (la physique, niveau 4 des jeux), quand le programme en a ; null si elles manquent (le message est dit). */
+function sourcesJoltSiBesoin(application: Application): Map<string, string> | undefined | null {
+  if (!emploieLaPhysique(application)) return undefined;
+  try {
+    return sourcesDeJoltTexte((m) => console.error(m));
+  } catch (erreur) {
+    console.error(`Erreur : ${(erreur as Error).message}`);
+    return null;
+  }
 }
 
 /** Les vues écrites à la main pour une plateforme (« sur windows "Carte.cs" »), cherchées à côté du fichier Humalis. */
@@ -991,7 +1005,9 @@ function compileAndroid(application: Application, chemin: string, sortie: string
   }
   const natifs = lireNatifs(application, chemin, 'android', 'Kotlin');
   if (!natifs) return 1;
-  const { fichiers, diagnostics } = genererProjetAndroid(application, { natifs, nom, source: basename(chemin), images, medias, fichiersStyle, polices, ...(empreinte ? { empreinte } : {}), ...(firebase ? { firebase } : {}), ...(serveur ? { serveur } : {}), ...(identifiant ? { identifiant } : {}) });
+  const jolt = sourcesJoltSiBesoin(application);
+  if (jolt === null) return 1;
+  const { fichiers, diagnostics } = genererProjetAndroid(application, { natifs, nom, source: basename(chemin), images, medias, fichiersStyle, polices, ...(empreinte ? { empreinte } : {}), ...(firebase ? { firebase } : {}), ...(serveur ? { serveur } : {}), ...(identifiant ? { identifiant } : {}), ...(jolt ? { jolt } : {}) });
   afficherDiagnostics(diagnostics);
   if (diagnostics.some((d) => d.gravite === 'erreur')) {
     console.error('\nLe programme ne peut pas être produit pour Android : rien n\'a été écrit.');

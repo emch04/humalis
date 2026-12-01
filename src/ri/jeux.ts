@@ -8,7 +8,8 @@
  * seconde exactement (rattrapage de 5 pas au plus par image affichée), et `ecart` vaut 1/60.
  */
 import type { Expression, Instruction, Test as TestAst } from '../parser/ast.js';
-import type { FormeScene, Scene, SonJeu, TournerCamera, ValeurJeu } from '../parser/ast-jeux.js';
+import type { FormeScene, PhysiqueJeu, Scene, SonJeu, TournerCamera, ValeurJeu } from '../parser/ast-jeux.js';
+import { ROLES_PHYSIQUES, SCENES_PHYSIQUES, type RolePhysique } from '../analyse/physique.js';
 import { ECART_IMAGE, idScene, sceneDuTest, toucheTenue, TYPE_POINT, ROTATIONS_EN_RADIANS, MATERIAUX_DES_SCENES } from '../analyse/jeux.js';
 import type { Action, Gestionnaire, NoeudVue, Valeur } from './types.js';
 import { estFichierLocal } from './medias.js';
@@ -28,6 +29,9 @@ export interface SceneRI {
   troisD?: true;
   ciel?: true;
   materiaux?: MateriauRI[];
+  /** Niveau 4 : la scène a de la physique (Jolt) ; sa gravité, en m/s² (9,81 sans elle). */
+  physique?: true;
+  gravite?: Valeur;
   classes: string[];
   corps: NoeudVue[];
   ligne: number;
@@ -90,6 +94,18 @@ export interface FormeRI {
   portee?: Valeur;
   /** Un dessin écrit à la main : son nom et ses réglages (des nombres). */
   natif?: { nom: string; reglages: { nom: string; valeur: Valeur }[] };
+  /**
+   * Niveau 4, dans une scène qui a de la physique : `mobile` (un corps qui bouge, sa place relue dans sa fiche),
+   * `fixe` (immobile et solide) ; sans rôle, la forme n'est pas solide (une lumière, ou ce qui suit un corps).
+   * `cle` reconnaît le corps d'une image à l'autre (la ligne de la forme).
+   */
+  physique?: RolePhysique;
+  cle?: number;
+  masse?: Valeur;
+  rebond?: Valeur;
+  frottement?: Valeur;
+  roues?: { nombre: number; rayon: Valeur };
+  sansTraverser?: true;
   ligne: number;
 }
 
@@ -108,6 +124,20 @@ export interface ActionSonRI {
   angle?: Valeur;
 }
 
+/**
+ * La physique (niveau 4) : « pousser caisse de 0, 6, 0 », « appliquer une force de … a caisse », « conduire voiture
+ * avec … », « deplacer heros de … » et le pas de la physique (« avancer », en tête de « a chaque image »).
+ */
+export interface ActionPhysiqueRI {
+  type: 'physique';
+  operation: PhysiqueJeu['operation'];
+  objet?: Valeur;
+  vecteur?: [Valeur, Valeur, Valeur];
+  acceleration?: Valeur;
+  direction?: Valeur;
+  frein?: Valeur;
+}
+
 /** Une valeur lue pendant une partie (voir ValeurJeu dans src/parser/ast-jeux.ts) ; `scene` est l'identifiant de la scène. */
 export interface ValeurJeuRI {
   type: 'jeu';
@@ -123,6 +153,11 @@ export interface ValeurJeuRI {
   /** Déplacer : la carte de Tiled et la couche des murs. */
   fichier?: string;
   couche?: string;
+  /** Niveau 4 : le rayon (direction, longueur) ; le corps relu (ses champs, et `liste` pour une liste de fiches). */
+  vecteur?: [Valeur, Valeur, Valeur];
+  distance?: Valeur;
+  champs?: string[];
+  liste?: true;
 }
 
 /** La taille d'un texte de scène, en unités de la scène. */
@@ -175,6 +210,8 @@ export function sceneDe(scene: Scene, t: Traduire): SceneRI {
     ...(scene.fond && !ciel ? { fond: t.valeur(scene.fond) } : {}),
     ...(scene.troisD ? { troisD: true as const } : {}),
     ...(ciel ? { ciel: true as const } : {}),
+    ...(SCENES_PHYSIQUES.has(scene) ? { physique: true as const } : {}),
+    ...(scene.gravite ? { gravite: t.valeur(scene.gravite) } : {}),
     ...(scene.troisD
       ? {
           materiaux: materiaux.map((m) => ({
@@ -231,6 +268,12 @@ export function formeDe(forme: FormeScene, t: Traduire): FormeRI {
     ...(forme.portee ? { portee: t.valeur(forme.portee) } : {}),
     ...(forme.natif ? { natif: { nom: forme.natif.nom, reglages: forme.natif.reglages.map((r) => ({ nom: r.nom, valeur: t.valeur(r.valeur) })) } } : {}),
     ...(forme.case ? { case: { numero: t.valeur(forme.case.numero), total: forme.case.total } } : {}),
+    ...(ROLES_PHYSIQUES.has(forme) ? { physique: ROLES_PHYSIQUES.get(forme)!, cle: forme.ligne } : {}),
+    ...(forme.masse ? { masse: t.valeur(forme.masse) } : {}),
+    ...(forme.rebond ? { rebond: t.valeur(forme.rebond) } : {}),
+    ...(forme.frottement ? { frottement: t.valeur(forme.frottement) } : {}),
+    ...(forme.roues ? { roues: { nombre: forme.roues.nombre, rayon: t.valeur(forme.roues.rayon) } } : {}),
+    ...(forme.sansTraverser ? { sansTraverser: true as const } : {}),
     ...(forme.genre === 'texte' ? { taille: TAILLES_TEXTE[forme.taille ?? 'normale'] } : {}),
     ligne: forme.ligne,
   } as FormeRI;
@@ -246,6 +289,19 @@ export function sonDe(son: SonJeu, t: Pick<Traduire, 'valeur'>): ActionSonRI {
     ...(son.duree ? { duree: t.valeur(son.duree) } : {}),
     ...(son.manette !== undefined ? { manette: son.manette } : {}),
     ...(son.depuis ? { depuis: t.valeur(son.depuis) } : {}),
+  };
+}
+
+/** « pousser … », « appliquer une force … », « conduire … », « deplacer … de … », « avancer » (niveau 4). */
+export function physiqueDe(p: PhysiqueJeu, t: Pick<Traduire, 'valeur'>): ActionPhysiqueRI {
+  return {
+    type: 'physique',
+    operation: p.operation,
+    ...(p.objet ? { objet: t.valeur(p.objet) } : {}),
+    ...(p.vecteur ? { vecteur: p.vecteur.map((e) => t.valeur(e)) as [Valeur, Valeur, Valeur] } : {}),
+    ...(p.acceleration ? { acceleration: t.valeur(p.acceleration) } : {}),
+    ...(p.direction ? { direction: t.valeur(p.direction) } : {}),
+    ...(p.frein ? { frein: t.valeur(p.frein) } : {}),
   };
 }
 
@@ -268,6 +324,10 @@ export function valeurJeuDe(valeur: ValeurJeu, t: Pick<Traduire, 'valeur'>): Val
     ...(valeur.negation ? { negation: true } : {}),
     ...(valeur.fichier !== undefined ? { fichier: valeur.fichier } : {}),
     ...(valeur.couche !== undefined ? { couche: valeur.couche } : {}),
+    ...(valeur.vecteur ? { vecteur: valeur.vecteur.map((e) => t.valeur(e)) as [Valeur, Valeur, Valeur] } : {}),
+    ...(valeur.distance ? { distance: t.valeur(valeur.distance) } : {}),
+    ...(valeur.champs ? { champs: valeur.champs } : {}),
+    ...(valeur.liste ? { liste: true as const } : {}),
   };
 }
 
@@ -292,7 +352,7 @@ export function scenesDe(vue: NoeudVue[]): SceneRI[] {
 /** Vrai si l'écran emploie une phrase des jeux (une scène, un son, une valeur de partie). */
 export function emploieLesJeux(ecran: { vue: NoeudVue[]; gestionnaires: Gestionnaire[] }): boolean {
   const texte = JSON.stringify([ecran.vue, ecran.gestionnaires]);
-  return /"type":"(scene|son|jeu)"/.test(texte) || /"declencheur":"(image|toucheScene)"/.test(texte);
+  return /"type":"(scene|son|jeu|physique)"/.test(texte) || /"declencheur":"(image|toucheScene)"/.test(texte);
 }
 
 /** Les images des scènes et les sons écrits en toutes lettres : la commande les recopie avec les autres médias. */

@@ -1,14 +1,15 @@
-// Vérifie en vrai la 3D du moteur web (niveau 3 des jeux) : compile exemples/jeux/garage/garage.humalis, l'assemble
-// avec Vite, le sert, puis le joue dans Chromium (WebGL 2, par SwiftShader sans carte) : le ciel, le sol et la
-// voiture sont dessinés, les modèles s'animent, la voiture tourne et la caméra la suit, le choc contre le mur
-// compte, le toucher d'une fiche marche, et rien ne casse.
+// Vérifie en vrai la 3D et la physique du moteur web (niveaux 3 et 4 des jeux) : compile
+// exemples/jeux/garage/garage.humalis, installe ses paquets (dont jolt-physics), l'assemble avec Vite, le sert, puis le
+// joue dans Chromium (WebGL 2, par SwiftShader sans carte) : le ciel, le sol, la voiture et les caisses tombées sont
+// dessinés, les modèles s'animent, la voiture avance, freine, recule jusqu'au mur (un vrai contact), la caméra ne
+// traverse pas le mur, et rien ne casse.
 //
 // Lancer : npm run build && node scripts/essai-garage.mjs [dossier-de-travail]
 // Il faut Playwright : npm i --no-save playwright (ou NODE_PATH vers un dossier qui l'a déjà).
 import { execFileSync } from 'node:child_process';
 import { createRequire } from 'node:module';
 import { createServer } from 'node:http';
-import { existsSync, mkdirSync, readFileSync, statSync, symlinkSync } from 'node:fs';
+import { existsSync, mkdirSync, readFileSync, statSync } from 'node:fs';
 import { extname, join, resolve } from 'node:path';
 import { tmpdir } from 'node:os';
 
@@ -26,7 +27,7 @@ const verifier = (condition, message) => {
 
 const dossier = join(travail, 'garage');
 execFileSync('node', [join(racine, 'dist/cli.js'), 'compile', join(racine, 'exemples/jeux/garage/garage.humalis'), '--cible', 'web', '--sortie', dossier], { stdio: ['ignore', 'ignore', 'inherit'] });
-if (!existsSync(join(dossier, 'node_modules'))) symlinkSync(join(racine, 'node_modules'), join(dossier, 'node_modules'));
+if (!existsSync(join(dossier, 'node_modules', 'jolt-physics'))) execFileSync('npm', ['install', '--no-audit', '--no-fund'], { cwd: dossier, stdio: 'inherit' });
 execFileSync('npx', ['vite', 'build', '--logLevel', 'warn'], { cwd: dossier, stdio: 'inherit' });
 const site = join(dossier, 'dist');
 
@@ -91,25 +92,31 @@ const avant = await pixels();
 await page.waitForTimeout(400);
 verifier(ecart(avant, await pixels()) > 0.05, 'les modèles s’animent : l’image change sans que rien ne bouge');
 
-// La voiture tourne d'un demi-tour : la caméra la suit, elle reste au milieu, et l'on voit le mur de briques.
-await page.keyboard.down('ArrowLeft');
-await page.waitForTimeout(1500);
-await page.keyboard.up('ArrowLeft');
-await page.waitForTimeout(1200);
-p = await pixels();
-verifier(rougeAuMilieu(p) > 100, 'après le demi-tour, la caméra a suivi : la voiture reste au milieu');
-let briques = 0;
-for (let y = 15; y < 45; y++) for (let x = 20; x < 140; x++) { const [r, g, b] = pixel(p, x, y); if (r > 100 && g < r * 0.75 && b < r * 0.6) briques++; }
-verifier(briques > 200, `le mur de briques est devant (${briques} pixels)`);
-let jaunes = 0;
-for (let y = 0; y < 40; y++) for (let x = 40; x < 120; x++) { const [r, g, b] = pixel(p, x, y); if (r > 150 && g > 100 && b < 80) jaunes++; }
-verifier(jaunes > 3, `le fanion dessiné à la main (WebGL 2) flotte au-dessus du mur (${jaunes} pixels jaunes)`);
+// Les caisses sont tombées devant la voiture (le bois, au milieu de l'image).
+let bois = 0;
+for (let y = 10; y < 60; y++) for (let x = 60; x < 100; x++) { const [r, g, b] = pixel(p, x, y); if (r > 70 && r < 200 && g > 40 && g < r * 0.85 && b < g * 0.7) bois++; }
+verifier(bois > 20, `les caisses de bois sont tombées devant la voiture (${bois} pixels)`);
 
-// Elle avance vers le mur et le heurte : le choc compte (et le son part, placé au mur).
+const kmh = async () => Number((await page.textContent('main')).match(/(\d+)\s*km\/h/)?.[1] ?? -1);
+// La voiture avance sur ses roues, puis freine.
 await page.keyboard.down('ArrowUp');
-await page.waitForTimeout(3000);
+await page.waitForTimeout(1500);
+const lancee = await kmh();
 await page.keyboard.up('ArrowUp');
-verifier((await heurts()) > 0, `la voiture heurte le mur (${await heurts()})`);
+verifier(lancee > 5, `la voiture avance (${lancee} km/h)`);
+await page.keyboard.down('Space');
+await page.waitForTimeout(2500);
+await page.keyboard.up('Space');
+verifier((await kmh()) < 3, `elle freine jusqu’à l’arrêt (${await kmh()} km/h)`);
+
+// Elle recule jusqu'au mur : le choc compte (un vrai contact), et la caméra reste devant le mur.
+await page.keyboard.down('ArrowDown');
+for (let i = 0; i < 20 && (await heurts()) === 0; i++) await page.waitForTimeout(500);
+await page.keyboard.up('ArrowDown');
+verifier((await heurts()) > 0, `la voiture recule jusqu’au mur et le heurte (${await heurts()})`);
+await page.waitForTimeout(800);
+p = await pixels();
+verifier(rougeAuMilieu(p) > 100, 'la caméra ne traverse pas le mur : elle monte au-dessus de la voiture, qu’on voit toujours');
 
 verifier(erreurs.length === 0, `aucune erreur dans la page${erreurs.length ? ` : ${erreurs.join(' | ')}` : ''}`);
 await page.screenshot({ path: join(travail, 'garage.png') });
@@ -119,4 +126,4 @@ if (problemes.length) {
   console.log(`\n${problemes.length} problème(s). Capture : ${join(travail, 'garage.png')}`);
   process.exit(1);
 }
-console.log(`\nLa 3D du moteur web marche dans Chromium. Capture : ${join(travail, 'garage.png')}`);
+console.log(`\nLa 3D et la physique du moteur web marchent dans Chromium. Capture : ${join(travail, 'garage.png')}`);

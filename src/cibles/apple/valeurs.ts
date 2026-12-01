@@ -1056,7 +1056,33 @@ export class Valeurs {
         return { code: `JeuHumalis.souris(${chaineSwift(v.axe ?? 'horizontal')})`, type: NOMBRE, opt: false };
       case 'objetTouche':
         return { code: `Camera3dHumalis.objetTouche(${this.boiteJeu(this.expr(v.gauche!))})`, type: BOOLEEN, opt: false };
+      // Le niveau 4 : la physique (Humalis/Physique.swift, Jolt).
+      case 'vitesse':
+        return { code: `PhysiqueHumalis.vitesse(${this.place3d(this.expr(v.gauche!))})`, type: NOMBRE, opt: false };
+      case 'rayon': {
+        const type: TypeValeur = { genre: 'fiche', champs: ['touche', 'distance', 'x', 'y', 'z'].map((nom) => ({ nom, type: nom === 'touche' ? BOOLEEN : NOMBRE })) };
+        const champ = (nom: string) => this.types.champ(type, nom)?.swift ?? nom;
+        const appel = `PhysiqueHumalis.rayon(${this.place3d(this.expr(v.gauche!))}, ${(v.vecteur ?? []).map((c) => this.nombre(c)).join(', ')}, ${v.distance ? this.nombre(v.distance) : '1'})`;
+        return { code: `{ let r = ${appel}; return ${this.types.swift(type)}(${['touche', 'distance', 'x', 'y', 'z'].map((c) => `${champ(c)}: r.${c}`).join(', ')}) }()`, type, opt: false };
+      }
+      case 'corps': {
+        // La fiche (ou chaque fiche de la liste), relue dans son corps : seuls ses champs connus changent.
+        const fiche = this.expr(v.gauche!);
+        const type = v.liste && fiche.type.genre === 'liste' ? fiche.type.de : fiche.type;
+        const rang: Record<string, number> = { x: 0, y: 1, z: 2, vitesse_x: 3, vitesse_y: 4, vitesse_z: 5, rotation: 6, au_sol: 7 };
+        const ecrire = (v.champs ?? ['x', 'y', 'z']).filter((c) => rang[c] !== undefined).map((c) => {
+          const nom = this.types.champ(type, c)?.swift ?? nomSwift(c);
+          return c === 'au_sol' ? `f.${nom} = e[7] != 0` : `f.${nom} = e[${rang[c]}]`;
+        }).join('; ');
+        const relire = (code: string) => `PhysiqueHumalis.relire(${code}, ${this.place3d({ code, type, opt: false })}) { f, e in ${ecrire} }`;
+        return { code: v.liste ? `${fiche.code}.map { ficheHumalis in ${relire('ficheHumalis')} }` : relire(fiche.code), type: fiche.type, opt: fiche.opt };
+      }
     }
+  }
+
+  /** La place (x, y, z) d'une fiche 3d, en trois nombres : un corps se retrouve par elle (niveau 4). */
+  place3d(e: Expr): string {
+    return ['x', 'y', 'z'].map((c) => this.vers(this.lireChamp(e, c), NOMBRE)).join(', ');
   }
 
   /** Ce qu'une collision regarde d'une valeur : un rectangle (largeur, hauteur) ou un cercle (rayon). */

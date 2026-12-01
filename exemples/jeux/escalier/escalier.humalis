@@ -1,0 +1,48 @@
+# Un personnage au pied d'un escalier (niveau 4 des jeux) : il marche, glisse le long des murs, monte les marches et
+# la pente, saute quand il est au sol ; un rayon mesure la hauteur sous ses pieds ; le vent pousse la balle.
+#   humalis compile exemples/jeux/escalier/escalier.humalis --cible web --sortie escalier
+
+page "escalier" :
+    materiau "pierre" avec couleur "#8d8a84" et metal 0 et rugosite 0,9
+    materiau "tissu" avec couleur "#3a6ea5" et metal 0 et rugosite 0,8
+
+    variable heros = fiche avec x 0 et y 0 et z -2 et au_sol faux
+    variable balle = fiche avec x 3 et y 2 et z 0 et vitesse_x 0 et vitesse_y 0 et vitesse_z 0
+    variable marches = [fiche avec y 0,15 et z 3, fiche avec y 0,45 et z 3,4, fiche avec y 0,75 et z 3,8, fiche avec y 1,05 et z 4,2, fiche avec y 1,35 et z 4,6]
+    variable sol = fiche avec touche faux et distance 0 et x 0 et y 0 et z 0
+    variable hauteur = 0
+    variable altitude = 0
+
+    titre "Escalier"
+    texte "Flèches pour marcher, espace pour sauter. Altitude : {altitude} cm. Sous les pieds : {hauteur} cm."
+
+    scene 3d "escalier" de 800 par 500 avec description "Un personnage bleu au pied d'un escalier de pierre, une balle à sa droite" et fond "ciel" :
+        camera qui suit heros a 6 metres derriere sans traverser les murs
+        plan a 0, 0, 0 de 30 par 30 avec materiau "pierre"
+        pour chaque marche dans marches :
+            cube a 0, marche.y, marche.z de 3 par 0,3 par 0,4 avec materiau "pierre"
+        cube a 0, 0,75, 6 de 3 par 1,5 par 2,4 avec materiau "pierre"
+        cube a -1,8, 1, 2 de 0,4 par 2 par 6 avec materiau "pierre"
+        personnage a heros.x, heros.y, heros.z de 1,8 metres
+        cube a heros.x, heros.y + 0,9, heros.z de 0,6 par 1,8 par 0,6 avec materiau "tissu"
+        sphere a balle.x, balle.y, balle.z de rayon 0,4 avec couleur "#e8a33c" et masse 1 et rebond 0,6
+        lumiere du soleil venant de 1, -2, -1 avec intensite 3
+
+    a chaque image :
+        variable dx = 0
+        variable dz = 0
+        si la touche "gauche" est enfoncee :
+            changer dx par 3 * ecart
+        si la touche "droite" est enfoncee :
+            changer dx par -3 * ecart
+        si la touche "haut" est enfoncee :
+            changer dz par 3 * ecart
+        si la touche "bas" est enfoncee :
+            changer dz par -3 * ecart
+        deplacer heros de dx, 0, dz
+        si la touche "espace" est enfoncee et heros.au_sol est vrai :
+            pousser heros de 0, 5, 0
+        appliquer une force de -4, 0, 0 a balle
+        changer sol par ce que touche le rayon depuis heros vers 0, -1, 0 sur 5 metres
+        changer hauteur par arrondi de (sol.distance * 100)
+        changer altitude par arrondi de (heros.y * 100)

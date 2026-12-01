@@ -28,7 +28,7 @@ import type { SurCarteGraphique } from './ast-gpu.js';
 import { BOUTONS_MANETTE, type BoutonManette, type FormeScene, type GenreForme, type MouvementJeu, type Scene, type SonJeu, type ValeurJeu } from './ast-jeux.js';
 import type { Boucle } from './ast.js';
 import type { GenreForme3d } from './ast-jeux.js';
-import { analyserForme3d, analyserMateriau, analyserTourner, estScene3d } from './jeux3d.js';
+import { analyserForme3d, analyserMateriau, analyserPhysique, analyserTourner, analyserValeurPhysique, estPhysique, estScene3d } from './jeux3d.js';
 import { estLeMot } from './miseEnPage.js';
 import { commenceUneValeur } from './elements.js';
 import { COULEURS_NOMMEES } from './styleHumalis.js';
@@ -69,6 +69,8 @@ export function analyserInstructionJeu(flux: FluxTokens, outils: OutilsJeux): In
     flux.avancer();
     return { type: 'SonJeu', operation: 'arreterMusique', ligne: token.ligne } satisfies SonJeu;
   }
+  // Le niveau 4 : la physique (pousser, appliquer une force, conduire, deplacer … de x, y, z).
+  if (estPhysique(flux)) return analyserPhysique(flux, outils3d(outils));
   // Le niveau 2 (plan 2026-12-01-jeux-niveaux-2-3).
   if (estLeMot(token, 'deplacer') && ligneContient(flux, 'traverser')) return analyserDeplacer(flux, outils);
   if (estLeMot(token, 'rebondir') && ligneContient(flux, 'sur')) return analyserRebondir(flux, outils);
@@ -190,11 +192,15 @@ function analyserScene(flux: FluxTokens, outils: OutilsJeux): Scene {
       } else if (nomOption === 'fond') {
         flux.avancer();
         scene.fond = lireCouleur(flux, outils);
+      } else if (nomOption === 'gravite' && troisD) {
+        // « avec gravite 9,8 » (niveau 4) : en m/s².
+        flux.avancer();
+        scene.gravite = outils.expression(flux);
       } else if (option.type === 'MOT_CLE' && option.valeur === 'style') {
         flux.avancer();
         scene.classes.push(...flux.attendre('CHAINE', undefined, 'le nom de la classe CSS entre guillemets').valeur.split(/\s+/).filter(Boolean));
       } else {
-        throw new ErreurSyntaxique(`« ${option.original ?? option.valeur} » ne se règle pas sur une scène. Réglages possibles : description, fond, style.`, option.ligne);
+        throw new ErreurSyntaxique(`« ${option.original ?? option.valeur} » ne se règle pas sur une scène. Réglages possibles : description, fond, ${troisD ? 'gravite, ' : ''}style.`, option.ligne);
       }
     } while (flux.accepter('MOT_CLE', 'et'));
   }
@@ -446,8 +452,13 @@ function lireManette(flux: FluxTokens): number {
 }
 
 /** « axe horizontal de la manette [2] » : une valeur, ou undefined. */
-export function analyserValeurJeu(flux: FluxTokens): Expression | undefined {
+export function analyserValeurJeu(flux: FluxTokens, expression?: (flux: FluxTokens) => Expression): Expression | undefined {
   const token = flux.actuel();
+  // Le niveau 4 : « vitesse de caisse », « ce que touche le rayon depuis … ».
+  if (expression) {
+    const physique = analyserValeurPhysique(flux, { expression, couleur: () => { throw new Error('pas de couleur ici'); } });
+    if (physique) return physique;
+  }
   if (estLeMot(token, 'axe') && (estLeMot(flux.regarder(1), 'horizontal') || estLeMot(flux.regarder(1), 'vertical')) && estLeMot(flux.regarder(2), 'manette')) {
     flux.avancer();
     const axe = mot(flux.avancer()) as 'horizontal' | 'vertical';

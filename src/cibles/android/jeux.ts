@@ -383,9 +383,13 @@ object JeuHumalis {
     }
 
     // ─── Les collisions ───
+    /** La physique (niveau 4, Physique.kt) : « touche » devient un vrai contact quand les deux fiches sont des corps. */
+    @Volatile var contacts: ((Any?, Any?) -> Boolean?)? = null
+
     fun collision(a: Any?, b: Any?): Boolean {
         if (a !is Map<*, *> || b !is Map<*, *>) return false
         if (a["z"] is Number && b["z"] is Number) {
+            contacts?.invoke(a, b)?.let { return it }
             // En 3d : des boîtes centrées (largeur, hauteur, profondeur) ou des sphères (rayon).
             val pa = doubleArrayOf(nombre(a["x"]), nombre(a["y"]), nombre(a["z"]))
             val pb = doubleArrayOf(nombre(b["x"]), nombre(b["y"]), nombre(b["z"]))

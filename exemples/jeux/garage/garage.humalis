@@ -1,9 +1,11 @@
-# Une voiture dans un garage (niveau 3 des jeux) : une scène 3d, la caméra qui suit, un modèle glTF animé,
-# un bras articulé (une peau), des formes, des matériaux, des lumières, la souris, le son placé et le toucher.
+# Une voiture dans un garage (niveaux 3 et 4 des jeux) : une scène 3d, une vraie voiture à quatre roues, des caisses
+# qui tombent et se renversent, la caméra qui suit sans traverser les murs, un modèle glTF animé, un bras articulé
+# (une peau), des matériaux, des lumières, la souris, le son placé et le toucher.
 #   humalis compile exemples/jeux/garage/garage.humalis --cible web --sortie garage
 #
 # Les modèles voiture.glb et bras.glb s'ouvrent et se modifient dans Blender ; ils sont lus à la compilation.
 # Le fanion est dessiné à la main : JavaScript (WebGL 2) pour le web, Swift (Metal) pour Apple, Kotlin (OpenGL ES) pour Android, C# (Direct3D 11) pour Windows.
+# La physique est celle de Jolt, la même sur chaque appareil.
 
 utiliser dessin 3d "Fanion" sur web "./natif/fanion.js" et sur apple "./natif/Fanion.swift" et sur android "./natif/Fanion.kt" et sur windows "./natif/Fanion.cs"
 
@@ -11,22 +13,29 @@ page "garage" :
     materiau "beton" avec couleur "#9a9a96" et metal 0 et rugosite 0,9
     materiau "chrome" avec couleur "#d8d8e0" et metal 1 et rugosite 0,15
     materiau "brique" avec couleur "#b5533c" et metal 0 et rugosite 0,8
+    materiau "bois" avec couleur "#b8864b" et metal 0 et rugosite 0,7
 
-    variable voiture = fiche avec x 0 et y 0 et z 0 et largeur 2 et hauteur 1,4 et profondeur 4 et rotation 0 et vitesse 0
+    variable voiture = fiche avec x 0 et y 0 et z 0 et largeur 2 et hauteur 1,4 et profondeur 4 et rotation 0
     variable mur = fiche avec x 0 et y 1,5 et z -14 et largeur 20 et hauteur 3 et profondeur 1
     variable boule = fiche avec x 3 et y 1 et z -4 et rayon 1
+    variable caisses = [fiche avec x 0 et y 2 et z 9, fiche avec x 0,1 et y 4 et z 9, fiche avec x -0,1 et y 6 et z 9,1, fiche avec x 1,2 et y 3 et z 9]
     variable heurts = 0
+    variable contre_le_mur = faux
+    variable boule_touchee = faux
+    variable kmh = 0
 
     titre "Garage"
-    texte "Flèches ou manette pour conduire ; la souris tourne la caméra. Heurts : {heurts}"
+    texte "Flèches ou manette pour conduire, espace pour freiner ; la souris tourne la caméra. {kmh} km/h. Heurts : {heurts}"
 
-    scene 3d "garage" de 800 par 500 avec description "Une voiture rouge dans un garage, un mur de briques au fond" et fond "ciel" :
-        camera qui suit voiture a 7 metres derriere avec champ de vision 60 degres
-        plan a 0, 0, 0 de 40 par 40 avec materiau "beton"
+    scene 3d "garage" de 800 par 500 avec description "Une voiture rouge dans un garage, des caisses de bois, un mur de briques au fond" et fond "ciel" et gravite 9,81 :
+        camera qui suit voiture a 7 metres derriere sans traverser les murs avec champ de vision 60 degres
+        plan a 0, 0, 0 de 60 par 60 avec materiau "beton"
         cube a mur.x, mur.y, mur.z de mur.largeur par mur.hauteur par mur.profondeur avec materiau "brique"
         sphere a boule.x, boule.y, boule.z de rayon boule.rayon avec materiau "chrome"
-        modele "voiture.glb" a voiture.x, voiture.y, voiture.z avec rotation 0, voiture.rotation, 0 degres et animation "rouler"
-        modele "bras.glb" a -4, 0, -6 avec echelle 1,5 et animation "plier"
+        vehicule a voiture.x, voiture.y, voiture.z avec modele "voiture.glb" et masse 1200 et 4 roues de rayon 0,35 et animation "rouler"
+        pour chaque caisse dans caisses :
+            cube a caisse.x, caisse.y, caisse.z de 1 par 1 par 1 avec materiau "bois" et masse 15 et rebond 0,2 et frottement 0,8
+        modele "bras.glb" a -6, 0, -6 avec echelle 1,5 et animation "plier"
         cube a 0, 4, -13,4 de 0,08 par 2 par 0,08 avec materiau "chrome"
         Fanion a 0, 4,6, -13,4 avec vent 1
         lumiere du soleil venant de 1, -2, -1 avec intensite 3
@@ -34,22 +43,33 @@ page "garage" :
         lumiere ambiante 0,25
 
     a chaque image :
-        variable avance = 0
+        variable gaz = 0
         si la touche "haut" est enfoncee ou le bouton "a" de la manette est enfonce :
-            changer avance par 1
+            changer gaz par 1
         si la touche "bas" est enfoncee :
-            changer avance par -1
-        changer voiture.rotation par voiture.rotation - 120 * axe horizontal de la manette * ecart
+            changer gaz par -1
+        variable volant = axe horizontal de la manette
         si la touche "gauche" est enfoncee :
-            changer voiture.rotation par voiture.rotation + 120 * ecart
+            changer volant par -1
         si la touche "droite" est enfoncee :
-            changer voiture.rotation par voiture.rotation - 120 * ecart
-        changer voiture.x par voiture.x + sinus de (voiture.rotation * pi / 180) * 6 * avance * ecart
-        changer voiture.z par voiture.z + cosinus de (voiture.rotation * pi / 180) * 6 * avance * ecart
+            changer volant par 1
+        variable freinage = 0
+        si la touche "espace" est enfoncee :
+            changer freinage par 1
+        conduire voiture avec acceleration gaz et direction volant et frein freinage
+        changer kmh par arrondi de (vitesse de voiture * 3,6)
         tourner la camera de axe horizontal de la souris
         si voiture touche mur :
-            changer voiture.z par voiture.z + 0,5
-            changer heurts par heurts + 1
-            jouer le son "choc.wav" depuis mur
+            si contre_le_mur est faux :
+                changer heurts par heurts + 1
+                jouer le son "choc.wav" depuis mur
+            changer contre_le_mur par vrai
+        sinon :
+            changer contre_le_mur par faux
         si l'utilisateur touche boule :
-            changer boule.y par 1 + 0,5
+            si boule_touchee est faux :
+                pour chaque caisse dans caisses :
+                    pousser caisse de 0, 6, 0
+            changer boule_touchee par vrai
+        sinon :
+            changer boule_touchee par faux

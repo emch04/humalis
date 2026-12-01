@@ -7,7 +7,8 @@
  * TypeScript pour le HTML de départ (`collision`). tests/jeux.test.ts vérifie qu'elles s'accordent.
  */
 import type { NoeudVue, Test, Valeur } from '../../ri/types.js';
-import type { FormeRI, SceneRI, ValeurJeuRI, ActionSonRI } from '../../ri/jeux.js';
+import type { FormeRI, SceneRI, ValeurJeuRI, ActionSonRI, ActionPhysiqueRI } from '../../ri/jeux.js';
+import { camel } from '../web/noms.js';
 import { EPAISSEUR_LIGNE, emploieLesJeux } from '../../ri/jeux.js';
 import { nomDeLaCopie } from '../../ri/medias.js';
 import type { CarteTuilesRI } from '../../ri/tuiles.js';
@@ -177,9 +178,17 @@ function collision3d(a, b) {
   const [p, q, ea, eb] = [c(a), c(b), d(a), d(b)];
   return [0, 1, 2].every((i) => Math.abs(p[i] - q[i]) <= ea[i] + eb[i]);
 }
+// La physique (niveau 4, physique.js) : « touche » devient un vrai contact quand les deux fiches sont des corps.
+let contacts;
+export function definirContacts(f) {
+  contacts = f;
+}
 export function jeuCollision(a, b) {
   if (a == null || b == null) return false;
-  if (typeof a.z === 'number' && typeof b.z === 'number') return collision3d(a, b);
+  if (typeof a.z === 'number' && typeof b.z === 'number') {
+    const contact = contacts?.(a, b);
+    return contact === undefined ? collision3d(a, b) : contact;
+  }
   const cercle = (f) => typeof f.rayon === 'number';
   if (cercle(a) && cercle(b)) {
     const dx = nombre(a.x) - nombre(b.x), dy = nombre(a.y) - nombre(b.y), r = nombre(a.rayon) + nombre(b.rayon);
@@ -886,6 +895,30 @@ export function valeurJeuJs(v: ValeurJeuRI, x: (v: Valeur) => string): string {
       return `jeuSouris(${chaine(v.axe ?? 'horizontal')})`;
     case 'objetTouche':
       return `jeuObjetTouche(${x(v.gauche!)})`;
+    // Le niveau 4 (physique.js).
+    case 'vitesse':
+      return `jeuVitesse(${x(v.gauche!)})`;
+    case 'rayon':
+      return `jeuRayon(${x(v.gauche!)}, ${(v.vecteur ?? []).map(x).join(', ')}, ${v.distance ? x(v.distance) : '1'})`;
+    case 'corps':
+      return `${v.liste ? 'jeuCorpsListe' : 'jeuCorps'}(${x(v.gauche!)}, ${JSON.stringify((v.champs ?? ['x', 'y', 'z']).map(camel))})`;
+  }
+}
+
+/** La physique (niveau 4) : pousser, appliquer une force, conduire, deplacer un personnage, et le pas (« avancer »). */
+export function physiqueJs(a: ActionPhysiqueRI, x: (v: Valeur) => string): string {
+  const v = (a.vecteur ?? []).map(x).join(', ');
+  switch (a.operation) {
+    case 'avancer':
+      return 'jeuAvancer();';
+    case 'pousser':
+      return `jeuPousser(${x(a.objet!)}, ${v});`;
+    case 'force':
+      return `jeuForce(${x(a.objet!)}, ${v});`;
+    case 'conduire':
+      return `jeuConduire(${x(a.objet!)}, ${a.acceleration ? x(a.acceleration) : '0'}, ${a.direction ? x(a.direction) : '0'}, ${a.frein ? x(a.frein) : '0'});`;
+    case 'deplacer':
+      return `jeuDeplacerPersonnage(${x(a.objet!)}, ${v});`;
   }
 }
 
@@ -906,6 +939,12 @@ export function valeurJeuInitiale(v: ValeurJeuRI, evaluer: (v: Valeur) => unknow
       return 0;
     case 'objetTouche':
       return false;
+    case 'vitesse':
+      return 0;
+    case 'rayon':
+      return { touche: false, distance: 0, x: 0, y: 0, z: 0 };
+    case 'corps':
+      return evaluer(v.gauche!);
     case 'deplacer':
     case 'rebondir': {
       // Écrits seulement dans un événement : jamais lus pour le HTML de départ.

@@ -92,6 +92,13 @@ export class Valeurs {
         return `JeuHumalis.souris(${chaineKotlin(v.axe ?? 'horizontal')})`;
       case 'objetTouche':
         return `Camera3dHumalis.objetTouche(${this.x(v.gauche!)})`;
+      // Le niveau 4 : la physique (Physique.kt, Jolt).
+      case 'vitesse':
+        return `PhysiqueHumalis.vitesse(${this.x(v.gauche!)})`;
+      case 'rayon':
+        return `PhysiqueHumalis.rayon(${this.x(v.gauche!)}, ${(v.vecteur ?? []).map((c) => `nombre(${this.x(c)})`).join(', ')}, ${v.distance ? `nombre(${this.x(v.distance)})` : '1.0'})`;
+      case 'corps':
+        return `PhysiqueHumalis.${v.liste ? 'relireListe' : 'relire'}(${this.x(v.gauche!)}, listOf(${(v.champs ?? ['x', 'y', 'z']).map(chaineKotlin).join(', ')}))`;
     }
   }
 

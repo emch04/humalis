@@ -510,7 +510,9 @@ export class GenerateurBloc implements HoteActions {
       ].filter(Boolean).join(', ')})`);
       const formes3d = `() =>\n{\n    var formes = new System.Collections.Generic.List<Forme3dJeu>();\n${this.formesCs(n.corps).map((l) => `    ${l}`).join('\n')}\n    return formes;\n}`;
       const souris = /"operation":"souris"/.test(JSON.stringify(this.ecran.gestionnaires));
-      return `new Scene3dHumalis(${chaineCs(n.id)}, ${n.largeur}, ${n.hauteur}, () => ${this.x.enTexte(n.description)}, ${n.fond ? `() => ${this.x.enTexte(n.fond)}` : 'null'}, ${n.ciel ? 'true' : 'false'}, ${souris ? 'true' : 'false'}, () => new System.Collections.Generic.Dictionary<string, Materiau3dJeu> { ${materiaux.join(', ')} }, ${formes3d})`;
+      // Niveau 4 : le monde de la physique (Jolt), et sa gravité relue à chaque image.
+      const physique = n.physique ? `, physique: () => new MondePhysiqueHumalis(), gravite: () => ${n.gravite ? this.x.enNombre(n.gravite) : '9.81'}` : '';
+      return `new Scene3dHumalis(${chaineCs(n.id)}, ${n.largeur}, ${n.hauteur}, () => ${this.x.enTexte(n.description)}, ${n.fond ? `() => ${this.x.enTexte(n.fond)}` : 'null'}, ${n.ciel ? 'true' : 'false'}, ${souris ? 'true' : 'false'}, () => new System.Collections.Generic.Dictionary<string, Materiau3dJeu> { ${materiaux.join(', ')} }, ${formes3d}${physique})`;
     }
     const touche = this.touchesScene.get(n.id);
     const formes = `() =>\n{\n    var formes = new System.Collections.Generic.List<FormeJeu>();\n${this.formesCs(n.corps).map((l) => `    ${l}`).join('\n')}\n    return formes;\n}`;
@@ -543,7 +545,7 @@ export class GenerateurBloc implements HoteActions {
   /** Une forme d'une scène 3d : Forme3dJeu (Humalis/Jeux3D.cs). */
   private forme3dCs(f: FormeRI): string {
     const n = (v: Valeur | undefined) => (v ? this.x.enNombre(v) : undefined);
-    const genre = { vue: 'vue', poursuite: 'suit', modele: 'mod', cube: 'cube', sphere: 'sphere', plan: 'plan', soleil: 'soleil', lumiere: 'lum', ambiante: 'amb', natif: 'natif' }[f.genre as string] ?? f.genre;
+    const genre = { vue: 'vue', poursuite: 'suit', modele: 'mod', cube: 'cube', sphere: 'sphere', plan: 'plan', soleil: 'soleil', lumiere: 'lum', ambiante: 'amb', natif: 'natif', vehicule: 'veh', personnage: 'perso' }[f.genre as string] ?? f.genre;
     const sansPlace = f.genre === 'soleil' || f.genre === 'ambiante' || f.genre === 'poursuite';
     const champs: [string, string | undefined][] = [
       ['Genre', chaineCs(genre)],
@@ -552,7 +554,7 @@ export class GenerateurBloc implements HoteActions {
       ['Rx', n(f.rotation3?.[0])], ['Ry', n(f.rotation3?.[1])], ['Rz', n(f.rotation3?.[2])],
       ['Couleur', f.couleur ? this.x.enTexte(f.couleur) : undefined],
       ['Materiau', f.materiau !== undefined ? chaineCs(f.materiau) : undefined],
-      ['Modele', f.genre === 'modele' && f.fichier !== undefined ? chaineCs(`${nomDeLaCopie(f.fichier)}.hmod`) : undefined],
+      ['Modele', (f.genre === 'modele' || f.genre === 'vehicule') && f.fichier !== undefined ? chaineCs(`${nomDeLaCopie(f.fichier)}.hmod`) : undefined],
       ['Animation', f.animationModele ? this.x.enTexte(f.animationModele) : undefined],
       ['Suivi', f.suivi ? this.x.expr(f.suivi) : undefined],
       ['D', n(f.distance)], ['Champ', n(f.champ)],
@@ -561,6 +563,12 @@ export class GenerateurBloc implements HoteActions {
       ['I', n(f.intensite)], ['Portee', f.genre === 'lumiere' ? n(f.portee) : undefined],
       ['Natif', f.natif ? chaineCs(f.natif.nom) : undefined],
       ['Reglages', f.natif?.reglages.length ? `new() { ${f.natif.reglages.map((r) => `[${chaineCs(r.nom)}] = ${this.x.enNombre(r.valeur)}`).join(', ')} }` : undefined],
+      // Niveau 4 : le rôle dans la physique, la ligne qui reconnaît le corps, sa masse, sa matière, ses roues.
+      ['Ph', f.physique ? (f.physique === 'mobile' ? '1' : '0') : undefined],
+      ['K', f.physique ? String(f.cle ?? f.ligne) : undefined],
+      ['Masse', n(f.masse)], ['Rebond', n(f.rebond)], ['Frottement', n(f.frottement)],
+      ['Roues', f.roues ? String(f.roues.nombre) : undefined], ['RayonRoues', f.roues ? n(f.roues.rayon) : undefined],
+      ['St', f.sansTraverser ? 'true' : undefined],
     ];
     return `new Forme3dJeu { ${champs.filter(([, v]) => v !== undefined).map(([k, v]) => `${k} = ${v}`).join(', ')} }`;
   }

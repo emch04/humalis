@@ -3,6 +3,7 @@
  * une seule application native pour iPhone, iPad et Mac, sans navigateur
  * embarqué. Comme la cible web écrit du React, celle-ci écrit du Swift lisible.
  */
+import { PAQUET_JOLT, PHYSIQUE_SWIFT, paquetJolt } from './physique.js';
 import { avertissementsLiensVersUnFichier } from '../commun/liens-fichiers.js';
 import { scriptPublier, reglagesExport } from './publier.js';
 import { cssElements } from '../web/css-elements.js';
@@ -68,6 +69,8 @@ export interface OptionsApple {
   polices?: Map<string, string>;
   /** Un test XCUITest, ajouté au projet pour l'essai de bout en bout. */
   essaisUi?: string;
+  /** Les sources de Jolt (la physique, niveau 4 des jeux), recopiées dans le paquet JoltHumalis ; lues par la commande. */
+  jolt?: ReadonlyMap<string, string>;
   /**
    * Pour l'essai au point près (scripts/essai-apple-dessin.mjs) : chaque élément d'une page dessinée
    * écrit sa place quand l'application est lancée avec HUMALIS_ESSAI_CADRES=1.
@@ -1314,6 +1317,12 @@ export function genererProjetApple(application: Application, options: OptionsApp
   if (application.langues) ecrire('Humalis/Langues.swift', LANGUES_SWIFT);
   const tout = [...fichiers.values()].join('\n');
   for (const [chemin, contenu] of fichiersElements(tout)) ecrire(chemin, contenu);
+  // La physique (niveau 4 des jeux) : Humalis/Physique.swift, et Jolt compilé dans le paquet local JoltHumalis.
+  const physique = /\b(PhysiqueHumalis|MondePhysiqueHumalis)\b/.test(tout);
+  if (physique) {
+    ecrire('Humalis/Physique.swift', PHYSIQUE_SWIFT);
+    for (const [chemin, contenu] of paquetJolt(options.jolt)) fichiers.set(chemin, contenu);
+  }
   // Les cartes de Tiled des jeux (src/ri/tuiles.ts) : leurs données, et leurs images recopiées comme les autres.
   if (/\b(SceneHumalis|Scene3dHumalis|JeuHumalis)\b/.test(tout)) ecrire('Humalis/CartesTuiles.swift', cartesSwift(application.cartesTuiles, (c) => app.ressource(nomDeLaCopie(c))));
   // Les dessins 3d écrits à la main (« utiliser dessin 3d … sur apple "…" ») : leurs fichiers, et le registre qui les crée.
@@ -1394,7 +1403,7 @@ export function genererProjetApple(application: Application, options: OptionsApp
       ...(options.equipe ? { equipe: options.equipe } : {}),
       icone: octetsLogo !== undefined,
       serveurLocal,
-      paquets: [...paquetsDe(application, refuser), ...(reunion ? [PAQUET_LIVEKIT] : [])],
+      paquets: [...paquetsDe(application, refuser), ...(reunion ? [PAQUET_LIVEKIT] : []), ...(physique ? [{ adresse: '', version: '', produit: PAQUET_JOLT, local: PAQUET_JOLT }] : [])],
       droitsMac: (notifications || jetonActivite) && options.equipe !== undefined,
       essaisUi: options.essaisUi !== undefined,
       fichiers: avecFichiers,

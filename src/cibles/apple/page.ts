@@ -1851,6 +1851,8 @@ export class GenerateurPage implements HotePage {
         ...(noeud.ciel ? ['ciel: true'] : []),
         ...(/"operation":"souris"/.test(JSON.stringify(this.ecran.gestionnaires)) ? ['capturer: true'] : []),
         `materiaux: { [${materiaux.length ? materiaux.join(', ') : ':'}] }`,
+        // Niveau 4 : le monde de la physique (Jolt), et sa gravité relue à chaque image.
+        ...(noeud.physique ? ['physique: { MondePhysiqueHumalis() }', `gravite: { ${noeud.gravite ? this.valeurs.nombre(noeud.gravite) : '9.81'} }`] : []),
       ];
       e.bloc(`Scene3dHumalis(${reglages3d.join(', ')}) {`, () => {
         e.ligne('var formes: [Forme3dJeu] = []');
@@ -1911,7 +1913,7 @@ export class GenerateurPage implements HotePage {
   /** Une forme d'une scène 3d : Forme3dJeu, ses champs dans l'ordre de Humalis/Jeux3D.swift. */
   private forme3dSwift(f: FormeRI): string {
     const n = (v: Valeur | undefined) => (v ? this.valeurs.nombre(v) : undefined);
-    const genre = { vue: 'vue', poursuite: 'suit', modele: 'mod', cube: 'cube', sphere: 'sphere', plan: 'plan', soleil: 'soleil', lumiere: 'lum', ambiante: 'amb', natif: 'natif' }[f.genre as string] ?? f.genre;
+    const genre = { vue: 'vue', poursuite: 'suit', modele: 'mod', cube: 'cube', sphere: 'sphere', plan: 'plan', soleil: 'soleil', lumiere: 'lum', ambiante: 'amb', natif: 'natif', vehicule: 'veh', personnage: 'perso' }[f.genre as string] ?? f.genre;
     const sansPlace = f.genre === 'soleil' || f.genre === 'ambiante' || f.genre === 'poursuite';
     const champs: [string, string | undefined][] = [
       ['genre', chaineSwift(genre)],
@@ -1928,7 +1930,7 @@ export class GenerateurPage implements HotePage {
       ['rz', n(f.rotation3?.[2])],
       ['couleur', f.couleur ? this.valeurs.texte(f.couleur) : undefined],
       ['materiau', f.materiau !== undefined ? chaineSwift(f.materiau) : undefined],
-      ['modele', f.genre === 'modele' && f.fichier !== undefined ? chaineSwift(this.app.ressource(`${nomDeLaCopie(f.fichier)}.hmod`)) : undefined],
+      ['modele', (f.genre === 'modele' || f.genre === 'vehicule') && f.fichier !== undefined ? chaineSwift(this.app.ressource(`${nomDeLaCopie(f.fichier)}.hmod`)) : undefined],
       ['animation', f.animationModele ? this.valeurs.enTexte(f.animationModele) : undefined],
       ['suivi', f.suivi ? this.valeurs.boiteJeu(this.valeurs.expr(f.suivi)) : undefined],
       ['d', n(f.distance)],
@@ -1943,6 +1945,15 @@ export class GenerateurPage implements HotePage {
       ['portee', f.genre === 'lumiere' ? n(f.portee) : undefined],
       ['natif', f.natif ? chaineSwift(f.natif.nom) : undefined],
       ['reglages', f.natif?.reglages.length ? `[${f.natif.reglages.map((r) => `${chaineSwift(r.nom)}: ${this.valeurs.nombre(r.valeur)}`).join(', ')}]` : undefined],
+      // Niveau 4 : le rôle dans la physique, la ligne qui reconnaît le corps, sa masse, sa matière, ses roues.
+      ['ph', f.physique ? (f.physique === 'mobile' ? '1' : '0') : undefined],
+      ['k', f.physique ? String(f.cle ?? f.ligne) : undefined],
+      ['masse', n(f.masse)],
+      ['rebond', n(f.rebond)],
+      ['frottement', n(f.frottement)],
+      ['roues', f.roues ? String(f.roues.nombre) : undefined],
+      ['rayonRoues', f.roues ? n(f.roues.rayon) : undefined],
+      ['st', f.sansTraverser ? 'true' : undefined],
     ];
     return `Forme3dJeu(${champs.filter(([, v]) => v !== undefined).map(([k, v]) => `${k}: ${v}`).join(', ')})`;
   }

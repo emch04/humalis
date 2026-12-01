@@ -1662,6 +1662,66 @@ page "garage" :
   graphics card, Windows draws with WARP). The [garage example](../exemples/jeux/garage/garage.humalis) brings it all
   together; `npm run essai:garage` plays it in Chromium.
 
+### Games: physics
+
+In a 3d scene, bodies that fall, collide, roll and bounce, a car on its wheels, a character who walks and climbs
+stairs. The physics is Jolt's, the same on every device.
+
+```humalis
+page "garage" :
+    variable voiture = fiche avec x 0 et y 0 et z 0 et largeur 2 et hauteur 1,4 et profondeur 4 et rotation 0
+    variable mur = fiche avec x 0 et y 1,5 et z -14 et largeur 20 et hauteur 3 et profondeur 1
+    variable caisses = [fiche avec x 0 et y 2 et z 9, fiche avec x 0,1 et y 4 et z 9]
+    variable heurts = 0
+    titre "Garage"
+    scene 3d "garage" de 800 par 500 avec description "A car and crates" et fond "ciel" et gravite 9,81 :
+        camera qui suit voiture a 7 metres derriere sans traverser les murs
+        plan a 0, 0, 0 de 60 par 60 avec couleur gris
+        cube a mur.x, mur.y, mur.z de mur.largeur par mur.hauteur par mur.profondeur avec couleur "#b5533c"
+        vehicule a voiture.x, voiture.y, voiture.z avec modele "voiture.glb" et masse 1200 et 4 roues de rayon 0,35
+        pour chaque caisse dans caisses :
+            cube a caisse.x, caisse.y, caisse.z de 1 par 1 par 1 avec masse 15 et rebond 0,2 et frottement 0,8
+    a chaque image :
+        variable gaz = 0
+        si la touche "haut" est enfoncee :
+            changer gaz par 1
+        conduire voiture avec acceleration gaz et direction axe horizontal de la manette
+        si voiture touche mur :
+            changer heurts par heurts + 1
+```
+
+- `avec masse 10` (in kilograms) makes a cube, a sphere or a model a moving body: its place is written
+  `caisse.x, caisse.y, caisse.z`, and Humalis writes it back into the record on every frame (with `vitesse_x`,
+  `vitesse_y`, `vitesse_z` and `rotation`, the heading in degrees, when the record has them). For repeated bodies,
+  `pour chaque caisse dans caisses :` rewrites the list. A body is drawn turned the way it rolls.
+- Without a mass, the scene's cubes, spheres, planes and models are still and solid; a model with a mass takes its
+  hull, without one its triangles. A shape drawn at a body's place (`heros.y + 0,9`) follows it without hitting it.
+- `et rebond 0,3` (0 by default, 1 without loss) and `et frottement 0,8` (0.5 by default). The scene: `et gravite
+  1,62`, in m/s² (9.81 by default; 0 for space).
+- `pousser caisse de 0, 6, 0` adds this velocity at once, in m/s; `appliquer une force de 0, 0, -20 a caisse` pushes
+  during the frame, in newtons.
+- `vitesse de caisse`: its speed, in m/s. `si caisse touche mur :` becomes a real contact when both records are
+  bodies.
+- `ce que touche le rayon depuis voiture vers 0, -1, 0 sur 2 metres`: a record `touche`, `distance`, `x`, `y`, `z`;
+  the body the ray starts from is ignored.
+- `vehicule a … avec modele "voiture.glb" et masse 1200 et 4 roues de rayon 0,35`: the chassis is the record's box
+  (largeur, hauteur, profondeur, wheels included), the model is drawn in its place. `conduire voiture avec
+  acceleration A et direction D et frein F` holds for the frame (each from -1 to 1; direction -1 turns left); going
+  back first brakes.
+- `personnage a heros.x, heros.y, heros.z de 1,8 metres`: its place is its feet. `deplacer heros de dx, 0, dz` is
+  its step for this frame: it slides along walls, climbs steps and gentle slopes; `heros.au_sol` tells whether it
+  stands, and `pousser heros de 0, 5, 0` makes it jump. It is not drawn: a model or a cube placed at `heros.x,
+  heros.y, heros.z` shows it.
+- `camera qui suit voiture a 7 metres derriere sans traverser les murs`: the eye stops in front of what is still and
+  solid; too close, it rises above the followed record and looks down.
+- Humalis writes at the top of `a chaque image` the physics step (1/60 of a second), then the reading back of the
+  bodies; it adds `a chaque image` when it is missing.
+- Produced for the web and the desktop (Jolt through the jolt-physics package, in WebAssembly, loaded only when a
+  page has physics), for iPhone, iPad and Mac and for Android (the Jolt 5.7.0 sources, downloaded once at compile
+  time, checked and kept in Humalis's cache, then compiled into the project) and for Windows (the JoltPhysicsSharp
+  package). The [garage example](../exemples/jeux/garage/garage.humalis) and the
+  [staircase](../exemples/jeux/escalier/escalier.humalis) bring it all together.
+
 ---
 
 ## 9. Variables and calculations
@@ -6465,6 +6525,7 @@ target, the compiler says so clearly instead of producing something wrong.
 | Games: scene, `a chaque image`, keys, gamepad, sounds | yes | no | yes | yes | yes | yes |
 | Games, level 2: camera, Tiled tiles, animation, particles, `deplacer`, `rebondir`, fingers, vibration | yes | no | yes | yes | yes | yes |
 | Games, level 3: 3d (glTF models, camera, lights, materials, mouse, placed sound) | yes | no | yes | yes | yes | yes |
+| Games, level 4: physics (Jolt: mass, bounce, gravity, vehicle, character, ray, camera that does not go through walls) | yes | no | yes | yes | yes | yes |
 | Graphics card | yes (WebGPU, else the processor) | no | yes (WebGPU, else the processor) | yes (Metal) | yes (OpenGL ES 3.1, else the processor) | yes (on the processor) |
 
 The server (`--cible serveur`) is generated separately, from the `serveur`

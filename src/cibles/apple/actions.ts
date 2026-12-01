@@ -532,6 +532,20 @@ export class EcrivainActions {
         e.ligne(a.operation === 'son' ? `JeuHumalis.jouerSon(${source}${volume}${depuis})` : `JeuHumalis.jouerMusique(${source}, boucle: ${a.boucle ? 'true' : 'false'}${volume})`);
         return;
       }
+      case 'physique': {
+        // La physique (niveau 4, Humalis/Physique.swift) : le pas, pousser, une force, conduire, deplacer un personnage.
+        this.hote.valeurs.portee.besoins.add('jeux');
+        if (a.operation === 'avancer') {
+          e.ligne('PhysiqueHumalis.avancer()');
+          return;
+        }
+        const place = this.hote.valeurs.place3d(this.hote.valeurs.expr(a.objet!));
+        const n = (v: Valeur | undefined) => (v ? this.hote.valeurs.nombre(v) : '0');
+        const vecteur = (a.vecteur ?? []).map((v) => n(v)).join(', ');
+        if (a.operation === 'conduire') e.ligne(`PhysiqueHumalis.conduire(${place}, ${n(a.acceleration)}, ${n(a.direction)}, ${n(a.frein)})`);
+        else e.ligne(`PhysiqueHumalis.${a.operation === 'pousser' ? 'pousser' : a.operation === 'force' ? 'force' : 'deplacer'}(${place}, ${vecteur})`);
+        return;
+      }
       default: {
         // Une action ajoutée au langage doit être traitée ici : sinon le compilateur TypeScript s'arrête.
         const oubliee: never = a;

@@ -31,7 +31,7 @@ import { ENTREES_ERREURS_OPTIONS } from './erreurs-options';
 import { ENTREES_ERREURS_SUITES } from './erreurs-suites';
 import { ENTREES_ERREURS_PARALLELE } from './erreurs-parallele';
 import { ENTREES_ERREURS_RESEAU } from './erreurs-reseau';
-import { ENTREES_ERREURS_JEUX, ENTREES_ERREURS_JEUX_2, ENTREES_ERREURS_JEUX_3, ENTREES_ERREURS_CARTE } from './erreurs-jeux';
+import { ENTREES_ERREURS_JEUX, ENTREES_ERREURS_JEUX_2, ENTREES_ERREURS_JEUX_3, ENTREES_ERREURS_PHYSIQUE, ENTREES_ERREURS_CARTE } from './erreurs-jeux';
 import { ENTREES_ERREURS_FONCTIONS_TYPES } from './erreurs-fonctions-types';
 
 export type GroupeErreur = 'ecriture' | 'grammaire' | 'sens' | 'avertissement';
@@ -5666,6 +5666,7 @@ page "compte" reservee a connecte sinon vers "accueil" :
   ...ENTREES_ERREURS_JEUX,
   ...ENTREES_ERREURS_JEUX_2,
   ...ENTREES_ERREURS_JEUX_3,
+  ...ENTREES_ERREURS_PHYSIQUE,
   ...ENTREES_ERREURS_CARTE,
   ...ENTREES_ERREURS_METHODES_ROLES,
   ...ENTREES_ERREURS_GENERIQUES,

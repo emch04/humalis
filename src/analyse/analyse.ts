@@ -1586,6 +1586,9 @@ class AnalysePage {
       case 'TournerCamera':
         this.jeux.tourner(instruction, { contexte, dansFonction: this.fonctionOuverte !== undefined });
         return;
+      case 'PhysiqueJeu':
+        this.jeux.physique(instruction, { contexte, dansFonction: this.fonctionOuverte !== undefined });
+        return;
       case 'MouvementJeu': {
         // « deplacer heros … », « rebondir balle sur … » : des lignes ordinaires (une variable, des « changer »).
         const lignes = this.jeux.mouvement(instruction, { contexte, dansFonction: this.fonctionOuverte !== undefined });

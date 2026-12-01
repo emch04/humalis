@@ -31,6 +31,15 @@ const GARAGE = (formes: string, apres = '', avant = '') =>
   `page "jeu" :\n    variable voiture = fiche avec x 0 et y 0 et z 0 et largeur 2 et hauteur 1 et profondeur 4 et rotation 0\n${avant}    titre "Jeu"\n    scene 3d "garage" de 800 par 500 avec description "Le garage" :\n${formes}${apres}`;
 const CUBE3D = '        cube a voiture.x, voiture.y, voiture.z de 2 par 1 par 4\n';
 
+/** Une page du niveau 4 (la physique) ; `formes` et `apres` sont déjà indentés. */
+const PHYSIQUE = (formes: string, apres = '', avant = '') =>
+  `page "jeu" :\n    variable caisse = fiche avec x 0 et y 3 et z 0\n    variable voiture = fiche avec x 0 et y 0 et z 6 et largeur 2 et hauteur 1,4 et profondeur 4 et rotation 0\n    variable heros = fiche avec x 4 et y 0 et z 0 et au_sol faux\n${avant}    titre "Jeu"\n    scene 3d "garage" de 800 par 500 avec description "Le garage" :\n        plan a 0, 0, 0 de 40 par 40\n${formes}${apres}`;
+const CAISSE = '        cube a caisse.x, caisse.y, caisse.z de 1 par 1 par 1 avec masse 10\n';
+const VEHICULE = '        vehicule a voiture.x, voiture.y, voiture.z avec masse 1200 et 4 roues de rayon 0,35\n';
+const PERSONNAGE = '        personnage a heros.x, heros.y, heros.z de 1,8 metres\n';
+/** La physique : Jolt sur chaque cible (JoltPhysics.js sur le web). */
+const physique = (web: string) => jeu(`${web} (Jolt, par JoltPhysics.js)`);
+
 function mot(entree: Omit<EntreeVocabulaire, 'variantes' | 'statut' | 'etape' | 'couvre'> & { variantes?: readonly string[] }): EntreeVocabulaire {
   return { variantes: [], statut: 'supporte', etape: 9, couvre: [], ...entree };
 }
@@ -355,5 +364,80 @@ export const ENTREES_JEUX: EntreeVocabulaire[] = [
     cibles: jeu('une fonction JavaScript appelée à chaque image (humalis/dessins3d.js)'),
     description: '« utiliser dessin 3d "Ocean" sur web "./natif/ocean.js" et sur apple "./natif/Ocean.swift" » : un dessin écrit à la main dans la langue de chaque plateforme (WebGL 2, Metal), placé dans une scène 3d par « Ocean a x, y, z avec hauteur des vagues 0,5 » ; ses réglages sont des nombres.',
     exemple: `utiliser dessin 3d "Ocean" sur web "./natif/ocean.js"\n\n${GARAGE('        Ocean a 0, 0, 0 avec hauteur des vagues 0,5\n')}`,
+  }),
+  // ─── Le niveau 4 : la physique (phrases 32 à 41, Jolt) ───
+  mot({
+    mot: 'masse', categorie: 'option', concept: 'jeuPhysique.masse', contextes: ['tournure'],
+    cibles: physique('un corps qui bouge'),
+    description: '« cube a caisse.x, caisse.y, caisse.z de 1 par 1 par 1 avec masse 10 » : en kilogrammes ; la forme tombe, heurte, roule et tourne, et Humalis réécrit sa place dans sa fiche à chaque image. Sans masse, cubes, sphères, plans et modèles sont immobiles et solides. Un modèle avec masse prend son enveloppe ; sans masse, ses triangles.',
+    exemple: PHYSIQUE(CAISSE),
+  }),
+  mot({
+    mot: 'rebond', categorie: 'option', concept: 'jeuPhysique.rebond', contextes: ['tournure'],
+    cibles: physique('restitution'),
+    description: '« et rebond 0,3 » : de 0 (aucun, sans lui) à 1 (sans perte).',
+    exemple: PHYSIQUE('        cube a caisse.x, caisse.y, caisse.z de 1 par 1 par 1 avec masse 10 et rebond 0,3\n'),
+  }),
+  mot({
+    mot: 'frottement', categorie: 'option', concept: 'jeuPhysique.frottement', contextes: ['tournure'],
+    cibles: physique('friction'),
+    description: '« et frottement 0,8 » : 0 glisse comme sur la glace ; 0,5 sans lui.',
+    exemple: PHYSIQUE('        cube a caisse.x, caisse.y, caisse.z de 1 par 1 par 1 avec masse 10 et frottement 0,8\n'),
+  }),
+  mot({
+    mot: 'gravite', accentue: 'gravité', categorie: 'option', concept: 'jeuPhysique.gravite', contextes: ['tournure'],
+    cibles: physique('la pesanteur du monde'),
+    description: '« scene 3d "lune" de 800 par 500 avec description "…" et gravite 1,62 : » : en m/s² (9,81 sans elle ; 0 pour l’espace).',
+    exemple: PHYSIQUE(CAISSE).replace('avec description "Le garage" :', 'avec description "Le garage" et gravite 1,62 :'),
+  }),
+  mot({
+    mot: 'pousser', categorie: 'action', concept: 'jeuPhysique.pousser', contextes: ['interaction'],
+    cibles: physique('la vitesse ajoutée d’un coup'),
+    description: '« pousser caisse de 0, 6, 0 » : un élan d’un coup, la vitesse ajoutée en m/s (un personnage saute ainsi).',
+    exemple: PHYSIQUE(CAISSE, '    a chaque image :\n        si la touche "espace" est enfoncee :\n            pousser caisse de 0, 6, 0\n'),
+  }),
+  mot({
+    mot: 'appliquer', categorie: 'action', concept: 'jeuPhysique.force', contextes: ['interaction'],
+    cibles: physique('une force pendant l’image'),
+    description: '« appliquer une force de 0, 0, -20 a caisse » : en newtons, pendant l’image (le vent, un moteur, un aimant).',
+    exemple: PHYSIQUE(CAISSE, '    a chaque image :\n        appliquer une force de 0, 0, -20 a caisse\n'),
+    variantes: ['force'],
+  }),
+  mot({
+    mot: 'vitesse', categorie: 'valeur', concept: 'jeuPhysique.vitesse', contextes: ['tournure'],
+    cibles: physique('la longueur de la vitesse du corps'),
+    description: '« vitesse de caisse » : en m/s. Une fiche qui a vitesse_x, vitesse_y et vitesse_z les voit réécrits à chaque image ; « si caisse touche mur » devient un vrai contact.',
+    exemple: PHYSIQUE(CAISSE, '    a chaque image :\n        si vitesse de caisse est plus grand que 5 :\n            pousser caisse de 0, 1, 0\n'),
+  }),
+  mot({
+    mot: 'rayon', categorie: 'valeur', concept: 'jeuPhysique.rayon', contextes: ['interaction'],
+    cibles: physique('un rayon jeté dans le monde'),
+    description: '« ce que touche le rayon depuis voiture vers 0, -1, 0 sur 2 metres » : une fiche { touche, distance, x, y, z } ; le corps d’où part le rayon est ignoré.',
+    exemple: PHYSIQUE(VEHICULE, '    a chaque image :\n        variable sol = ce que touche le rayon depuis voiture vers 0, -1, 0 sur 2 metres\n        si sol.touche est vrai :\n            pousser voiture de 0, 0, 0\n'),
+  }),
+  mot({
+    mot: 'vehicule', accentue: 'véhicule', categorie: 'element', concept: 'jeuPhysique.vehicule', contextes: ['tournure'],
+    cibles: physique('une caisse sur roues avec moteur, boîte et suspensions'),
+    description: '« vehicule a voiture.x, voiture.y, voiture.z avec modele "voiture.glb" et masse 1200 et 4 roues de rayon 0,35 » : la caisse est la boîte de la fiche (largeur, hauteur, profondeur, roues comprises), le modèle se dessine à sa place ; le cap est réécrit dans « rotation ».',
+    exemple: PHYSIQUE(VEHICULE),
+    variantes: ['roues'],
+  }),
+  mot({
+    mot: 'conduire', categorie: 'action', concept: 'jeuPhysique.conduire', contextes: ['interaction'],
+    cibles: physique('l’accélérateur, le volant et le frein pour cette image'),
+    description: '« conduire voiture avec acceleration A et direction D et frein F » : chacun de -1 à 1 (0 s’il manque), pour cette image ; la direction -1 tourne à gauche.',
+    exemple: PHYSIQUE(VEHICULE, '    a chaque image :\n        conduire voiture avec acceleration 1 et direction axe horizontal de la manette\n'),
+  }),
+  mot({
+    mot: 'personnage', categorie: 'element', concept: 'jeuPhysique.personnage', contextes: ['tournure'],
+    cibles: physique('une capsule debout qui marche, glisse le long des murs, monte marches et pentes'),
+    description: '« personnage a heros.x, heros.y, heros.z de 1,8 metres » : sa place est celle de ses pieds ; « deplacer heros de dx, 0, dz » est son pas voulu pour cette image ; « heros.au_sol » est réécrit à chaque image. Il ne se dessine pas : dessinez-le à sa place (un modèle, un cube), il le suit sans le heurter.',
+    exemple: PHYSIQUE(PERSONNAGE, '    a chaque image :\n        deplacer heros de 0,05, 0, 0\n'),
+  }),
+  mot({
+    mot: 'murs', categorie: 'option', concept: 'jeuPhysique.murs', contextes: ['tournure'],
+    cibles: physique('la caméra arrêtée devant le premier mur'),
+    description: '« camera qui suit voiture a 7 metres derriere sans traverser les murs » : l’œil s’arrête devant ce qui est immobile et solide ; trop près, il monte au-dessus de la fiche suivie et regarde vers le bas.',
+    exemple: PHYSIQUE('        camera qui suit voiture a 7 metres derriere sans traverser les murs\n' + VEHICULE),
   }),
 ];
