@@ -34,7 +34,8 @@ interface Ecrit {
 
 /** La place de la zone commune : les textes écrits, leur table, les files des canaux et des événements. */
 function zoneCommune(code: string, canaux: number, evenements: boolean): number {
-  const textes = [...code.matchAll(/h_texte\("((?:[^"\\]|\\.)*)"\)/g)].map((m) => Buffer.byteLength(m[1]!.replace(/\\[0-7]{3}/g, 'x').replace(/\\./g, 'x'), 'utf8'));
+  // Les noms des champs de fiches passent aussi par h_texte dans l’exécution C.
+  const textes = [...code.matchAll(/(?:h_texte\(|\{ \.nom = )"((?:[^"\\]|\\.)*)"/g)].map((m) => Buffer.byteLength(m[1]!.replace(/\\[0-7]{3}/g, 'x').replace(/\\./g, 'x'), 'utf8'));
   let places = 256;
   while (places < textes.length * 2) places *= 2;
   const puissance = (n: number) => 2 ** Math.ceil(Math.log2(Math.max(n, 16)));

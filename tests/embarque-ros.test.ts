@@ -3,6 +3,7 @@ import { spawnSync } from 'node:child_process';
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { compiler } from '../src/compilateur.js';
+import { compilerProjet } from '../src/fichiers.js';
 import { genererMicrologiciel, verifierPourCarte } from '../src/cibles/carte/projet.js';
 import { programme } from './analyse/aide.js';
 import { dossierDEssai } from './aide-installation.js';
@@ -21,8 +22,13 @@ mkdirSync(racine, { recursive: true });
 const erreurs = (source: string) => compiler(source).diagnostics.filter((d) => d.gravite === 'erreur').map((d) => d.message);
 
 /** Compile le micrologiciel pour la carte simulée, le lance avec ce scénario, et rend sa sortie et son code. */
-function simuler(source: string, scenario: string): { sortie: string; erreur: string; code: number | null } {
-  const r = compiler(source);
+function simuler(source: string, scenario: string, projet?: string) {
+  return preparerSimulation(source, projet)(scenario);
+}
+
+function preparerSimulation(source: string, projet?: string) {
+  const lire = (chemin: string) => existsSync(chemin) ? readFileSync(chemin, 'utf8') : undefined;
+  const r = projet ? compilerProjet(projet, lire, source) : compiler(source);
   expect(r.diagnostics.filter((d) => d.gravite === 'erreur').map((d) => `${d.ligne} : ${d.message}`)).toEqual([]);
   expect(verifierPourCarte(r.application!, 'm.humalis')).toEqual([]);
   const dossier = mkdtempSync(join(racine, 'sim-'));
@@ -35,9 +41,11 @@ function simuler(source: string, scenario: string): { sortie: string; erreur: st
   const cc = spawnSync(compilateurC, ['-O1', '-g', '-fsanitize=address,undefined', '-fno-omit-frame-pointer', '-std=c11', '-pthread', '-Wall', '-Wextra', '-DH_CARTE', '-DH_CARTE_SIMULEE', '-o', 'micrologiciel', 'programme.c', 'humalis.c', 'carte-simulee.c', '-lm'], { cwd: dossier, encoding: 'utf8' });
   expect(cc.stderr).not.toMatch(/warning|error/);
   expect(cc.status).toBe(0);
-  writeFileSync(join(dossier, 'scenario.txt'), scenario);
-  const fini = spawnSync(join(dossier, 'micrologiciel'), ['scenario.txt'], { cwd: dossier, encoding: 'utf8', timeout: 30_000, env: { ...process.env, ASAN_OPTIONS: 'detect_leaks=0' } });
-  return { sortie: fini.stdout, erreur: fini.stderr, code: fini.status };
+  return (scenario: string) => {
+    writeFileSync(join(dossier, 'scenario.txt'), scenario);
+    const fini = spawnSync(join(dossier, 'micrologiciel'), ['scenario.txt'], { cwd: dossier, encoding: 'utf8', timeout: 30_000, env: { ...process.env, ASAN_OPTIONS: 'detect_leaks=0' } });
+    return { sortie: fini.stdout, erreur: fini.stderr, code: fini.status };
+  };
 }
 
 const BASE = [
@@ -330,19 +338,80 @@ describe('la cible ros2', { timeout: 60_000 }, () => {
 });
 
 // Le robot à deux roues (exemples/robotique) : la base mobile (ESP32-S3) et le cerveau (Raspberry Pi, ROS 2).
+const baseMobile = 'exemples/robotique/base-mobile.humalis';
 const exemple = (nom: string) => readFileSync(new URL(`../exemples/robotique/${nom}`, import.meta.url), 'utf8');
 
 describe.skipIf(!ccPresent)('le robot à deux roues, sur la carte simulée', { timeout: 60_000 }, () => {
   it('la base mobile : commande des roues, odométrie, batterie, arrêt sans consigne, choc', () => {
-    const r = simuler(exemple('base-mobile.humalis'), exemple('base-mobile-scenario.txt'));
+    const r = simuler(exemple('base-mobile.humalis'), exemple('base-mobile-scenario.txt'), baseMobile);
     expect(r.erreur).toBe('');
-    expect(r.sortie).toContain('[50 ms] moteur_gauche : 37 %');
+    expect(r.code).toBe(0);
+    expect(r.sortie).toContain('[50 ms] moteur_gauche : 5 %');
+    const rapports = [...r.sortie.matchAll(/\[(\d+) ms\] moteur_gauche : (\d+(?:,\d+)?) %/g)]
+      .map(([, instant, rapport]) => ({ instant: Number(instant), rapport: Number(rapport.replace(',', '.')) }));
+    const avantMesure = rapports.filter(({ instant }) => instant >= 50 && instant < 200).at(-1)!;
+    const apresMesure = rapports.find(({ instant }) => instant >= 200)!;
+    expect(apresMesure.rapport).toBeLessThan(avantMesure.rapport);
+    expect(rapports.filter(({ instant }) => instant > 1650).every(({ rapport }) => rapport === 0)).toBe(true);
     expect(r.sortie).toContain('[1000 ms] /odom : position.x 0,231, vitesse.lineaire.x 0,33');
     expect(r.sortie).toContain('[1000 ms] /batterie : tension 11,997');
     // Le dernier ordre à 1150 ms : 500 ms plus tard, la supervision arrête les moteurs.
     expect(r.sortie).toContain('[1650 ms] moteur_gauche : 0 %\n[1650 ms] moteur_droit : 0 %');
     expect(r.sortie).toContain('[2000 ms] état : choc');
     expect(r.sortie).not.toMatch(/Erreur|dépassé son échéance|chien de garde/);
+  });
+
+  it('rapproche les mesures de la consigne sur des roues chargées', () => {
+    const jouer = preparerSimulation(exemple('base-mobile.humalis'), baseMobile);
+    const scenario = ['0 ms : batterie_pont a 2,79 volts'];
+    const consigne = 0.3;
+    const periode = 100;
+    const fin = 5000;
+    for (let instant = 0; instant < fin; instant += periode) {
+      scenario.push(`${instant} ms : /cmd_vel recoit lineaire.x 0,3`);
+    }
+
+    // Chaque segment est rejoué avec les impulsions déjà calculées. On injecte ensuite celles que le PWM
+    // du segment produit dans un modèle de roue chargé (0,5 m/s à plein rapport, inertie de 80 ms).
+    let vitesse = 0;
+    let distance = 0;
+    for (let debut = 0; debut < fin; debut += periode) {
+      const suite = jouer([...scenario, `fin a ${debut + periode} ms`].join('\n'));
+      expect(suite.code, suite.erreur).toBe(0);
+      const rapports = new Map([...suite.sortie.matchAll(/\[(\d+) ms\] moteur_gauche : (\d+(?:,\d+)?) %/g)]
+        .map(([, instant, rapport]) => [Number(instant), Number(rapport.replace(',', '.'))]));
+      let rapport = 0;
+      for (const [instant, valeur] of rapports) if (instant < debut) rapport = valeur;
+      for (let instant = debut; instant < debut + periode; instant++) {
+        rapport = rapports.get(instant) ?? rapport;
+        vitesse += (0.5 * rapport / 100 - vitesse) / 80;
+        distance += vitesse / 1000;
+        if (distance < 0.011) continue;
+        distance -= 0.011;
+        for (const codeur of ['codeur_gauche', 'codeur_droit']) {
+          scenario.push(`${instant + 1} ms : ${codeur} monte`, `${instant + 2} ms : ${codeur} descend`);
+        }
+      }
+    }
+    const bilan = jouer([...scenario, `fin a ${fin} ms`].join('\n'));
+    expect(bilan.code, bilan.erreur).toBe(0);
+    expect(bilan.sortie).not.toContain('sens_gauche : haut');
+    const mesures = [...bilan.sortie.matchAll(/\[(\d+) ms\] \/odom : [^\n]*vitesse\.lineaire\.x ([0-9,]+)/g)]
+      .filter(([, instant]) => Number(instant) >= fin - 1000)
+      .map(([, , valeur]) => Number(valeur.replace(',', '.')));
+    expect(mesures).toHaveLength(10);
+    const moyenne = mesures.reduce((somme, valeur) => somme + valeur, 0) / mesures.length;
+    expect(Math.abs(consigne - moyenne), `vitesse moyenne mesurée : ${moyenne} m/s`).toBeLessThan(0.035);
+  });
+
+  it('produit le projet ESP-IDF avec le PID et l’odométrie du paquet', () => {
+    const r = compilerProjet(baseMobile, (chemin) => existsSync(chemin) ? readFileSync(chemin, 'utf8') : undefined);
+    expect(r.diagnostics.filter((diagnostic) => diagnostic.gravite === 'erreur')).toEqual([]);
+    expect(verifierPourCarte(r.application!, baseMobile, false)).toEqual([]);
+    const produit = genererMicrologiciel(r.application!, { nom: 'base_mobile', source: baseMobile, simulee: false });
+    expect(produit.get('main/programme.c')).toContain('fonction avancer_odometrie');
+    expect(produit.get('main/programme.c')).toContain('fonction rapport_moteur');
+    expect(produit.get('main/idf_component.yml')).toContain('micro-ros/micro_ros_espidf_component');
   });
 
   it('le cerveau : voie libre, obstacle, laser muet, reprise seulement quand le laser répond', () => {
@@ -385,7 +454,7 @@ describe('les nœuds ROS 2 sur l’ESP32-S3 (micro-ROS)', () => {
   const idf = process.env.HUMALIS_ESP_IDF || process.env.IDF_PATH;
   const microRos = process.env.HUMALIS_MICRO_ROS;
   it.skipIf(!idf || !microRos || !existsSync(join(idf ?? '', 'tools', 'idf.py')))('la base mobile du robot se compile pour l’ESP32-S3', () => {
-    const r = compiler(exemple('base-mobile.humalis'));
+    const r = compilerProjet(baseMobile, (chemin) => existsSync(chemin) ? readFileSync(chemin, 'utf8') : undefined);
     expect(verifierPourCarte(r.application!, 'base-mobile.humalis', false)).toEqual([]);
     const dossier = mkdtempSync(join(racine, 'idf-ros-'));
     for (const [chemin, contenu] of genererMicrologiciel(r.application!, { nom: 'base_mobile', source: 'base-mobile.humalis', simulee: false, microRos })) {
