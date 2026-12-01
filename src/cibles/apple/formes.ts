@@ -172,7 +172,12 @@ export function genererFormesApple(c: ContexteFormes): FormesProduites {
     }
     const texte = corps.texte();
     if (/\b(planificateur\.|directs\.|relances\[)/.test(texte)) app.refuser(ligne, `${quoi} : une minuterie ou une lecture « en direct » demande une page ouverte`);
-    fonctions.push(`/** ${quoi[0]!.toUpperCase()}${quoi.slice(1)}. */\n@MainActor func ${nom}(${parametres}) async {\n${/\bjetons\./.test(texte) ? '  let jetons = JetonsRequetes()\n' : ''}${debut.map((l) => `  ${l}\n`).join('')}${texte}}\n`);
+    // « var produit = produit » : la copie d'un paramètre que le corps n'emploie pas ferait avertir Xcode.
+    const employes = debut.filter((l) => {
+      const copie = /^var (\w+) = \1$/.exec(l);
+      return !copie || new RegExp(`\\b${copie[1]}\\b`).test(texte);
+    });
+    fonctions.push(`/** ${quoi[0]!.toUpperCase()}${quoi.slice(1)}. */\n@MainActor func ${nom}(${parametres}) async {\n${/\bjetons\./.test(texte) ? '  let jetons = JetonsRequetes()\n' : ''}${employes.map((l) => `  ${l}\n`).join('')}${texte}}\n`);
   };
   // Une fiche reçue du système (partage, fichier) : déclarée par l'analyse, remplie champ par champ.
   const ficheRecue = (nomEtat: string, champs: string[]) => (etat: Etat) => {

@@ -344,7 +344,11 @@ enum ArrierePlanHumalis {
         activite.repeats = true
         activite.interval = 15 * 60
         activite.schedule { termine in
+            #if compiler(>=6.4)
+            let fin = termine
+            #else
             nonisolated(unsafe) let fin = termine
+            #endif
             Task { @MainActor in
                 await tacheArrierePlanHumalis()
                 fin(.finished)
@@ -469,7 +473,8 @@ function routesSwift(application: Application, app: ContexteApple, entree: Ecran
     // Revenir en arrière depuis une page de connexion ne ferait que renvoyer vers elle.
     // Une page sans entete et en pleine fenetre occupe aussi toute la fenêtre, sans barre latérale.
     const pagesConnexion = application.ecrans.filter((ecran) => /"type":"connexion(Google|Apple)?"/.test(JSON.stringify(ecran)) || (ecran.sansEntete && ecran.pleineFenetre)).map((ecran) => `.${nomRoute(ecran.nom)}`);
-    e.ligne(pagesConnexion.length ? `var sansRetour: Bool { switch self { case ${pagesConnexion.join(', ')}: return true; default: return false } }` : 'var sansRetour: Bool { false }');
+    // Toutes les pages sans retour : « true », sans « default » qu'Xcode dirait jamais atteint.
+    e.ligne(pagesConnexion.length === 0 ? 'var sansRetour: Bool { false }' : pagesConnexion.length === application.ecrans.length ? 'var sansRetour: Bool { true }' : `var sansRetour: Bool { switch self { case ${pagesConnexion.join(', ')}: return true; default: return false } }`);
     // Le nom de la page, sans ses paramètres : l'en-tête et le pied se cachent selon lui.
     e.ligne(`var pageHumalis: String { switch self { ${application.ecrans.map((ecran) => `case .${nomRoute(ecran.nom)}: return ${chaineSwift(nomRoute(ecran.nom))}`).join('; ')} } }`);
     e.ligne();
@@ -544,10 +549,15 @@ function routesSwift(application: Application, app: ContexteApple, entree: Ecran
     e.bloc('/** Une adresse reçue : une page du programme, ou une adresse externe permise. */\n  func allerVers(_ adresse: String) {', () => {
       e.ligne('if adresse.contains(":") && !adresse.hasPrefix("/") { ouvrirExterne(adresse); return }');
       e.bloc('switch adresse.hasPrefix("/") ? adresse : "/" + adresse {', () => {
+        // Une adresse ne mène qu'à une page : la première (une sous-page par défaut partage l'adresse de sa page).
+        const vues = new Set<string>();
         for (const ecran of application.ecrans) {
           const info = app.pages.get(ecran.nom)!;
           if (info.parametres.length > 0) continue;
-          e.ligne(`case ${chaineSwift(chemins.get(ecran.nom) ?? `/${ecran.nom}`)}: aller(.${nomRoute(ecran.nom)}${info.filtres.length ? '()' : ''})`);
+          const chemin = chemins.get(ecran.nom) ?? `/${ecran.nom}`;
+          if (vues.has(chemin)) continue;
+          vues.add(chemin);
+          e.ligne(`case ${chaineSwift(chemin)}: aller(.${nomRoute(ecran.nom)}${info.filtres.length ? '()' : ''})`);
         }
         e.ligne('default: Messages.commun.afficher("Cette page n\'existe pas.", .erreur)');
       });
