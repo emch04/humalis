@@ -40,6 +40,12 @@ export const HUMALIS_H = String.raw`/*
 #else
 #define H_PAR_FIL
 #endif
+/* Une fonction du programme que rien n'appelle (une méthode, une fonction d'un rôle) ne fait pas avertir le compilateur. */
+#if defined(__GNUC__) || defined(__clang__)
+#define H_PEUT_SERVIR __attribute__((unused))
+#else
+#define H_PEUT_SERVIR
+#endif
 
 typedef enum { H_RIEN, H_BOOLEEN, H_NOMBRE, H_ENTIER, H_TEXTE, H_LISTE, H_DICO, H_FONCTION, H_CANAL, H_TACHE } HGenre;
 
@@ -357,6 +363,9 @@ HValeur h_element_matrice(HValeur a, HValeur ligne, HValeur colonne);
 
 HValeur h_date_du_jour(void);
 HValeur h_maintenant(void);
+HValeur h_fuseau_horaire(void);
+HValeur h_heure_fuseau(HValeur instant, HValeur zone, bool nommee);
+HValeur h_date_et_heure(HValeur date, HValeur zone);
 HValeur h_decaler_date(HValeur date, HValeur nombre, int signe, const char *unite);
 HValeur h_jours_entre(HValeur debut, HValeur fin);
 HValeur h_partie_date(HValeur date, int partie);

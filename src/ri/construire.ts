@@ -1584,6 +1584,12 @@ function traduireValeur(expression: Expression, analyse: ResultatAnalyse): Valeu
     }
     case 'Compte':
       return { type: 'compte', liste: valeur(expression.liste) };
+    case 'AppelMethode':
+    case 'CetteFiche':
+      throw new Error(`« ${expression.type} » aurait dû être déplié avant la RI (ligne ${expression.ligne}).`);
+    case 'EmballageRole':
+      // Une valeur rangée dans une case de rôle : la forme de son type, qui contient la fiche entière.
+      return { type: 'fiche', champs: [{ nom: 'forme', valeur: { type: 'texte', parties: [{ texte: expression.nomType }] } }, { nom: expression.nomType, valeur: valeur(expression.valeur) }] };
     case 'Fiche': {
       // « cercle avec rayon 3 » : la valeur porte le nom de sa forme (« selon » le compare).
       const forme = analyse.valeursDeFormes.get(expression);
@@ -1660,8 +1666,11 @@ function traduireValeur(expression: Expression, analyse: ResultatAnalyse): Valeu
       return { type: 'remplacement', cherche: valeur(expression.cherche), remplace: valeur(expression.remplace), dans: valeur(expression.dans) };
     case 'Premiers':
       return { type: 'premiers', nombre: valeur(expression.nombre), liste: valeur(expression.liste) };
-    case 'ElementDe':
+    case 'ElementDe': {
+      const champ = analyse.champsDeTuple.get(expression);
+      if (champ !== undefined) return { type: 'champDonnee', objet: valeur(expression.liste), champ };
       return { type: 'element', position: valeur(expression.position), liste: valeur(expression.liste) };
+    }
     case 'ListeRepetee':
       return { type: 'listeRepetee', nombre: valeur(expression.nombre), valeur: valeur(expression.valeur) };
     case 'OperationGeneraliste':

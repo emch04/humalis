@@ -1129,7 +1129,7 @@ private typealias ControleurHumalis = UIViewController
 #endif
 
 /** La fenêtre du système de la clé d'accès, attendue jusqu'à sa réponse. */
-@MainActor private final class CeremonieCleHumalis: NSObject, @preconcurrency ASAuthorizationControllerDelegate, @preconcurrency ASAuthorizationControllerPresentationContextProviding {
+@MainActor private final class CeremonieCleHumalis: NSObject {
     private var suite: CheckedContinuation<ASAuthorization, Error>?
     private var moi: CeremonieCleHumalis?
 
@@ -1165,6 +1165,13 @@ private typealias ControleurHumalis = UIViewController
         #endif
     }
 }
+
+// Swift 6.4 (Xcode 27) sait déjà ces protocoles isolés au fil principal ; avant, « @preconcurrency » évite une erreur.
+#if compiler(>=6.4)
+extension CeremonieCleHumalis: ASAuthorizationControllerDelegate, ASAuthorizationControllerPresentationContextProviding {}
+#else
+extension CeremonieCleHumalis: @preconcurrency ASAuthorizationControllerDelegate, @preconcurrency ASAuthorizationControllerPresentationContextProviding {}
+#endif
 
 #if os(iOS)
 /** Le haut de la pile : une fenêtre de la page peut déjà être ouverte. */

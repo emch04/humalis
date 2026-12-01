@@ -47,6 +47,7 @@ describe('catalogue des erreurs', () => {
       compter(lire('src/parser/parser.ts'), /new ErreurSyntaxique\(/g) +
       compter(lire('src/parser/fluxTokens.ts'), /new ErreurSyntaxique\(/g) +
       compter(lire('src/parser/bornes.ts'), /new ErreurSyntaxique\(/g) +
+      compter(lire('src/analyse/fuseaux.ts'), /\berreur\(\s*[`'"]/g) +
       compter(lire('src/analyse/analyse.ts'), /this\.(erreur|avertissement|horsEvenement)\(/g) +
       compter(lire('src/analyse/noms.ts'), /gravite: 'avertissement'/g) +
       compter(lire('src/analyse/serveur.ts'), /\b(erreur|avertissement)\(\s*`/g) +
@@ -56,6 +57,8 @@ describe('catalogue des erreurs', () => {
       compter(lire('src/analyse/navigation.ts'), /\b(erreur|avertissement)\(\s*[`'"]/g) +
       compter(lire('src/parser/site.ts'), /new ErreurSyntaxique\(/g) +
       compter(lire('src/parser/fonctionsActions.ts'), /new ErreurSyntaxique\(/g) +
+      compter(lire('src/parser/methodes.ts'), /new ErreurSyntaxique\(/g) +
+      compter(lire('src/analyse/roles-langage.ts'), /\berreur\(\s*[`'"]/g) +
       compter(lire('src/parser/bibliotheque.ts'), /new ErreurSyntaxique\(/g) +
       compter(lire('src/analyse/site.ts'), /\bavertir\(\s*[`'"]|gravite: 'erreur'/g) +
       compter(lire('src/parser/medias.ts'), /new ErreurSyntaxique\(/g) +

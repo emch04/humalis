@@ -13,7 +13,7 @@ import { genererProjetServeur } from '../src/cibles/serveur/projet.js';
 import { verifierEnvoi } from '../src/machine/serveur/base.js';
 import { Machine } from '../src/machine/machine.js';
 import { erreurs, programme } from './analyse/aide.js';
-import { installerSiBesoin } from './aide-installation.js';
+import { installerSiBesoin, dossierDEssai } from './aide-installation.js';
 
 /**
  * Le serveur reprend les valeurs des pages (plan 2026-11-28-serveur-au-complet) : une tâche qui remplit un catalogue
@@ -251,7 +251,7 @@ describe('les valeurs des pages sur le serveur — le code produit', () => {
   });
 
   it('le projet produit se construit (TypeScript strict)', () => {
-    const dossier = join(tmpdir(), 'humalis-serveur-valeurs');
+    const dossier = dossierDEssai('humalis-serveur-valeurs');
     rmSync(join(dossier, 'src'), { recursive: true, force: true });
     for (const [chemin, contenu] of genererProjetServeur(application().serveurs[0], { nom: 'catalogue', source: 'catalogue.humalis' })) {
       mkdirSync(dirname(join(dossier, chemin)), { recursive: true });
@@ -550,7 +550,7 @@ describe('un message reçu qui crée une fiche avec un champ « au depart »', (
     );
     const { application, diagnostics } = compiler(projet);
     expect(diagnostics.filter((d) => d.gravite === 'erreur')).toEqual([]);
-    const dossier = join(tmpdir(), 'humalis-serveur-recu-depart');
+    const dossier = dossierDEssai('humalis-serveur-recu-depart');
     rmSync(join(dossier, 'src'), { recursive: true, force: true });
     for (const [chemin, contenu] of genererProjetServeur(application!.serveurs[2], { nom: 'bibliotheque', source: 'b.humalis' })) {
       mkdirSync(dirname(join(dossier, chemin)), { recursive: true });

@@ -9,6 +9,7 @@ export class FluxTokens {
   private position = 0;
   /** Les tokens que lit le parser : tout sauf les mots de liaison. */
   private readonly tokens: Token[] = [];
+  private nomsOccupes?: Set<string>;
   /** Pour chaque token, le nombre de blocs ouverts avant lui (reprise après une faute). */
   private readonly niveaux: number[] = [];
   /** Pour chaque token lu, le mot de liaison écrit juste avant (« de » dans « de 1 »). */
@@ -111,6 +112,15 @@ export class FluxTokens {
     if (!liaison) return undefined;
     const mot = liaison.original ?? liaison.valeur;
     return `« ${mot} » est un petit mot ignoré par Humalis : il ne peut pas servir de nom. Choisissez un autre nom pour ${description.replace(/^le nom de /, '')}, par exemple « ${mot.replace(/'$/, '')}_1 » ou un mot plus parlant.`;
+  }
+
+  /** Un nom caché qui reste distinct des noms écrits après leur conversion par les cibles. */
+  nomCache(racine: string): string {
+    const cle = (mot: string) => mot.normalize('NFD').toLowerCase().replace(/[^a-z0-9]/g, '');
+    this.nomsOccupes ??= new Set(this.tokens.filter((t) => t.type === 'IDENTIFIANT' || t.type === 'MOT_CLE').map((t) => cle(t.original ?? t.valeur)));
+    let nom = racine;
+    while (this.nomsOccupes.has(cle(nom))) nom += '_cache';
+    return nom;
   }
 
   actuel(): Token {

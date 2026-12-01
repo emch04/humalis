@@ -3,7 +3,7 @@ import { NOMS_GENERALISTE, generalisteTs } from './generaliste.js';
 import { TRAVAILLEUR_NOTIFICATIONS } from '../serveur/logique.js';
 import { copiesDesDossiers, copiesDesMedias } from '../../ri/medias.js';
 import { dependancesDesComposantsReact, enveloppeDifferee, enveloppeModule, utiliseLa3D, versionsDesModules } from './composants-react.js';
-import { robotsTxt, manifeste, fichiersDuSite, balisesIcone, estExterne } from '../publication.js';
+import { robotsTxt, manifeste, avecManifeste, fichiersDuSite, balisesIcone, estExterne } from '../publication.js';
 import { sousActions } from '../../ri/actions.js';
 import { cssEcran } from './css-ecran.js';
 import { cssElements, cssSautsDeLigne } from './css-elements.js';
@@ -181,7 +181,7 @@ export function genererProjetWeb(application: Application, options: OptionsWeb):
   if (application.langues) fichiers.set('src/humalis/langue.tsx', langueWebTsx(application.langues, application.adresseParLangue));
   if (application.site) {
     fichiers.set('public/robots.txt', robotsTxt(application.site, options.adresse));
-    if (application.site.logo && !estExterne(application.site.logo)) fichiers.set('public/manifest.webmanifest', manifeste(application.site, options.images, '/'));
+    if (avecManifeste(application.site)) fichiers.set('public/manifest.webmanifest', manifeste(application.site, options.images, '/', application.theme));
     for (const [chemin, contenu] of fichiersDuSite(application.site, options.images, 'public/')) fichiers.set(chemin, contenu);
   }
   if (bascule) fichiers.set('src/humalis/theme.ts', themeTs(modeParDefaut(application.theme)));
@@ -589,7 +589,7 @@ export function donneesDesPages(serveur: ServeurRI): ServeurRI['donnees'] {
 /** Les interfaces des données du serveur, lues par les pages. */
 export function donneesTs(application: Application): string {
   const typeChamp = (t: import('../../ri/types.js').TypeChamp): string =>
-    t.genre === 'liste' ? `${typeChamp(t.de)}[]` : t.genre === 'donnee' ? pascal(t.nom) : t.genre === 'nombre' ? 'number' : t.genre === 'booleen' ? 'boolean' : t.genre === 'fichier' ? '{ nom: string; type: string; taille: number; pages: number; adresse: string }' : 'string';
+    t.genre === 'fiche' ? `{ ${t.champs.map((champ) => `${camel(champ.nom)}: ${typeChamp(champ.type)}`).join('; ')} }` : t.genre === 'liste' ? `${typeChamp(t.de)}[]` : t.genre === 'donnee' ? pascal(t.nom) : t.genre === 'nombre' ? 'number' : t.genre === 'booleen' ? 'boolean' : t.genre === 'fichier' ? '{ nom: string; type: string; taille: number; pages: number; adresse: string }' : 'string';
   const interfaces = [...application.serveurs.map((s) => ({ nom: s.nom, donnees: donneesDesPages(s) })), ...application.sources].flatMap((s) =>
     s.donnees.map(
       (d) => `/** La donnée « ${d.nom} » du serveur « ${s.nom} ». */

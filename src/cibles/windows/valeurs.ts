@@ -251,6 +251,7 @@ export class ExpressionsCs {
         const nom = {
           decouper: 'Decouper', joindre: 'Joindre', caracteres: 'Caracteres', place: 'Place', sansEspaces: 'SansEspaces', enNombre: 'EnNombre', lireJson: 'LireJson', enJson: 'EcrireJson', dictionnaireVide: 'Dictionnaire', valeurDans: 'ValeurDans', cles: 'Cles', aLaCle: 'ALaCle',
           puissance: 'Puissance', valeurAbsolue: 'ValeurAbsolue', arrondiInferieur: 'ArrondiInferieur', arrondiSuperieur: 'ArrondiSuperieur', sinus: 'Sinus', cosinus: 'Cosinus', pi: 'Pi', hasardGraine: 'HasardGraine',
+          heureLocale: 'HeureLocale', heureDansFuseau: 'HeureDansFuseau', dateEtHeure: 'DateEtHeure', fuseauHoraire: 'FuseauHoraire',
           annee: 'AnneeDe', mois: 'MoisDe', jourDuMois: 'JourDuMoisDe', jourDeLaSemaine: 'JourDeLaSemaine', correspond: 'Correspond', trouverMotif: 'TrouverMotif', remplacerMotif: 'RemplacerMotif',
           ensembleVide: 'EnsembleVide', ensembleDe: 'EnsembleDe', union: 'Union', intersection: 'Intersection', difference: 'Difference',
           logarithme: 'Logarithme', exponentielle: 'Exponentielle', tangente: 'Tangente', mediane: 'Mediane', ecartType: 'EcartType', inverse: 'Inverse', sansDoublons: 'SansDoublons',

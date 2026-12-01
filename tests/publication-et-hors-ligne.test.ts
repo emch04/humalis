@@ -2,6 +2,7 @@ import { describe, it, expect } from 'vitest';
 import { compiler } from '../src/compilateur.js';
 import { genererProjetStatique } from '../src/cibles/statique/projet.js';
 import { genererProjetMoteur } from '../src/cibles/moteur/projet.js';
+import { genererProjetWeb } from '../src/cibles/web/projet.js';
 import { genererProjetApple } from '../src/cibles/apple/projet.js';
 import { genererProjetAndroid } from '../src/cibles/android/projet.js';
 import { genererProjetWindows } from '../src/cibles/windows/projet.js';
@@ -94,5 +95,22 @@ describe('publier les applications', () => {
     expect(code).toMatch(/Box\(Modifier\.survolHumalis \{ portee\.launch \{ quandSurvole\w*\(\) \} \}\) \{/);
     expect(code).toContain('fun Modifier.survolHumalis(action: () -> Unit): Modifier');
     expect(projet.diagnostics.map((d) => d.message).join('\n')).not.toContain('n\'a pas lieu sur Android');
+  });
+});
+
+describe('le manifeste d’un site qui s’installe (défauts trouvés le 1er décembre)', () => {
+  const svg = btoa('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 10 10"><rect width="10" height="10"/></svg>');
+  const source = programme('theme :', '>couleur marque "#4b42d6"', '>couleur fond clair "#F4F6F8" sombre "#0A0C0F"', '', 'site :', '>nom "Le Comptoir"', '>description "Une cuisine de saison."', '>logo "logo.svg"', '>hors ligne', '', 'page "accueil" :', '>titre "Bienvenue"');
+
+  it('une icône SVG vaut pour toutes les tailles, et les couleurs viennent du thème', () => {
+    const fichiers = genererProjetStatique(application(source), { nom: 'comptoir', source: 'comptoir.humalis', images: new Map([['logo.svg', svg]]) });
+    const manifeste = JSON.parse(fichiers.get('manifest.webmanifest')!);
+    expect(manifeste.icons[0]).toMatchObject({ src: 'logo.svg', type: 'image/svg+xml', sizes: 'any' });
+    expect(manifeste).toMatchObject({ name: 'Le Comptoir', short_name: 'Le Comptoir', description: 'Une cuisine de saison.', theme_color: '#4b42d6', background_color: '#f4f6f8' });
+  });
+
+  it('la cible web écrit aussi le manifeste d’un site hors ligne sans logo', () => {
+    const fichiers = genererProjetWeb(application(SITE), { nom: 'comptoir', source: 'comptoir.humalis', adresse: 'https://exemple.fr' });
+    expect(fichiers.has('public/manifest.webmanifest')).toBe(true);
   });
 });

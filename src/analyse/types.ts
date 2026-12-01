@@ -3,6 +3,7 @@
  * « inconnu » veut dire que l'analyse ne sait pas : elle ne refuse rien
  * dans ce cas, elle ne signale que ce qu'elle sait.
  */
+import type { Expression } from '../parser/ast.js';
 import { type Dimension, decrireDimension, memesDimensions } from './unites.js';
 
 export type TypeValeur =
@@ -37,6 +38,10 @@ export type TypeValeur =
        */
       formes?: { nom: string; champs: { nom: string; type: TypeValeur; date?: true }[] }[];
       forme?: string;
+      /** Le type caché d'un rôle (« affichable ») : une forme par type qui le respecte (src/analyse/roles-langage.ts). */
+      role?: true;
+      /** Une fiche cachée dont les champs se lisent par position. */
+      tuple?: true;
     }
   /**
    * Une fonction passée comme valeur : « double », « (n donne n * 2) ». `parametres` absent : on ne sait pas
@@ -49,6 +54,19 @@ export const TEXTE: TypeValeur = { genre: 'texte' };
 export const NOMBRE: TypeValeur = { genre: 'nombre' };
 export const BOOLEEN: TypeValeur = { genre: 'booleen' };
 export const INCONNU: TypeValeur = { genre: 'inconnu' };
+
+export const estTuple = (type: TypeValeur): type is Extract<TypeValeur, { genre: 'fiche' }> & { tuple: true } =>
+  type.genre === 'fiche' && type.tuple === true;
+
+/** La position écrite d'un champ, ou zéro si elle n'est pas utilisable. */
+export function positionTuple(expression: Expression, taille: number): number {
+  const position = expression.type === 'Nombre' ? expression.valeur : 0;
+  return Number.isInteger(position) && position >= 1 && position <= taille ? position : 0;
+}
+
+export const typeTuple = (elements: TypeValeur[]): TypeValeur => ({
+  genre: 'fiche', tuple: true, champs: elements.map((type, i) => ({ nom: `element_${i + 1}`, type })),
+});
 
 export const listeDe = (de: TypeValeur): TypeValeur => ({ genre: 'liste', de });
 
@@ -86,7 +104,7 @@ export function decrireType(type: TypeValeur): string {
     case 'donnee':
       return `une donnée « ${type.nom} »`;
     case 'fiche':
-      return type.modele ? `un « ${type.modele} »` : 'une fiche';
+      return type.tuple ? `un tuple de ${type.champs.length} éléments` : type.modele ? `un « ${type.modele} »` : 'une fiche';
     case 'fonction':
       return 'une fonction';
     case 'inconnu':
@@ -124,6 +142,7 @@ export function compatibles(a: TypeValeur, b: TypeValeur): boolean {
   // Deux fiches vont ensemble si elles ont les mêmes champs, de types qui vont ensemble ; deux valeurs du même type
   // déclaré vont ensemble (un renvoi à soi-même n'a pas ses champs).
   if (a.genre === 'fiche' && b.genre === 'fiche') {
+    if (a.tuple !== b.tuple) return false;
     if (a.modele !== undefined && a.modele === b.modele) return true;
     if (a.recursif || b.recursif) return true;
     return (
@@ -148,11 +167,15 @@ export function lierSortes(attendu: TypeValeur, recu: TypeValeur, liens: Map<str
     return;
   }
   if (attendu.genre === 'liste' && recu.genre === 'liste') lierSortes(attendu.de, recu.de, liens);
+  if (estTuple(attendu) && estTuple(recu) && attendu.champs.length === recu.champs.length) {
+    attendu.champs.forEach((champ, i) => lierSortes(champ.type, recu.champs[i].type, liens));
+  }
 }
 
 /** Un type où chaque sorte libre est remplacée par ce qu'elle a reçu (sinon : inconnu). */
 export function avecSortes(type: TypeValeur, liens: Map<string, TypeValeur>): TypeValeur {
   if (type.genre === 'sorte') return liens.get(type.nom) ?? { genre: 'inconnu' };
   if (type.genre === 'liste') return { ...type, de: avecSortes(type.de, liens) };
+  if (estTuple(type)) return typeTuple(type.champs.map((champ) => avecSortes(champ.type, liens)));
   return type;
 }

@@ -754,6 +754,9 @@ static HValeur ${c}_valeur(const HValeur *captures, int nombre, const HValeur *v
   }
 
   private generaliste(v: Extract<Valeur, { type: 'generaliste' }>, p: Portee): string {
+    if (this.wasm && ['heureLocale', 'heureDansFuseau', 'dateEtHeure', 'fuseauHoraire'].includes(v.operation)) {
+      return this.refuser('les fuseaux horaires demandent un système POSIX : compilez sans --wasm sur un système compatible.');
+    }
     const a = v.arguments.map((w) => this.valeur(w, p));
     const math = (mot: string, f: string) => `h_math(${chaineC(mot)}, ${f}, ${a[0]})`;
     switch (v.operation) {
@@ -780,6 +783,10 @@ static HValeur ${c}_valeur(const HValeur *captures, int nombre, const HValeur *v
       case 'logarithme': return `h_logarithme(${a[0]})`;
       case 'pi': return 'h_pi()';
       case 'hasardGraine': return `h_hasard_graine(${a[0]}, ${a[1]}, ${a[2]})`;
+      case 'fuseauHoraire': return 'h_fuseau_horaire()';
+      case 'heureLocale': return `h_heure_fuseau(${a[0]}, H_RIEN_V, false)`;
+      case 'heureDansFuseau': return `h_heure_fuseau(${a[0]}, ${a[1]}, true)`;
+      case 'dateEtHeure': return `h_date_et_heure(${a[0]}, ${a[1]})`;
       case 'annee': return `h_partie_date(${a[0]}, 0)`;
       case 'mois': return `h_partie_date(${a[0]}, 1)`;
       case 'jourDuMois': return `h_partie_date(${a[0]}, 2)`;
@@ -1451,8 +1458,7 @@ ${tete.join('\n')}${tete.length ? '\n' : ''}  return ${condition};
     }
     const sansCadre = this.sansCadre;
     const retourC = o.vide ? 'void' : GenerateurC.typeC(o.retour);
-    // Une fonction qu'un noyau de la carte graphique appelle peut ne servir qu'à lui (il a sa copie en nombres simples).
-    const entete = `static ${this.fonctionsDesNoyaux().has(o.nom) ? 'H_PEUT_SERVIR ' : ''}${retourC} ${this.nomsFonctions.get(o.nom) ?? o.nom}(${r.signature.join(', ') || 'void'})`;
+    const entete = `H_PEUT_SERVIR static ${retourC} ${this.nomsFonctions.get(o.nom) ?? o.nom}(${r.signature.join(', ') || 'void'})`;
     const corps = r.l.join('\n');
     const tete: string[] = [];
     if (!sansCadre) tete.push('  HCadre cadre = h_ouvrir();');

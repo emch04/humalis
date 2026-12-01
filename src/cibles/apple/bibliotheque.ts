@@ -454,6 +454,82 @@ func jourDuMoisHumalis(_ date: String) -> Double {
     Double(dateLueHumalis("jour du mois de", date).2)
 }
 
+func fuseauHoraireHumalis() -> String { TimeZone.current.identifier }
+
+private func fuseauLuHumalis(_ nom: String) throws -> TimeZone {
+    guard nom.range(of: "^[A-Za-z][A-Za-z0-9_+/-]*$", options: .regularExpression) != nil,
+          let fuseau = TimeZone(identifier: nom) else {
+        throw ErreurHumalis.refus("le fuseau « \(nom) » est inconnu.")
+    }
+    return fuseau
+}
+
+private func formatFuseauHumalis(_ format: String, _ fuseau: TimeZone) -> DateFormatter {
+    let resultat = DateFormatter()
+    resultat.locale = Locale(identifier: "en_US_POSIX")
+    resultat.calendar = Calendar(identifier: .gregorian)
+    resultat.timeZone = fuseau
+    resultat.dateFormat = format
+    return resultat
+}
+
+private func heureLueHumalis(_ instant: String, _ fuseau: TimeZone) throws -> String {
+    let iso = ISO8601DateFormatter()
+    iso.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
+    let avecFractions = iso.date(from: instant)
+    iso.formatOptions = [.withInternetDateTime]
+    guard let date = avecFractions ?? iso.date(from: instant) else {
+        throw ErreurHumalis.refus("« heure de » attend un instant ; « \(instant) » n’en est pas un.")
+    }
+    return formatFuseauHumalis("HH:mm", fuseau).string(from: date)
+}
+
+func heureLocaleHumalisEssai(_ instant: String) throws -> String {
+    try heureLueHumalis(instant, TimeZone.current)
+}
+
+func heureDansFuseauHumalisEssai(_ instant: String, _ nom: String) throws -> String {
+    try heureLueHumalis(instant, fuseauLuHumalis(nom))
+}
+
+func dateEtHeureHumalisEssai(_ texte: String, _ nom: String) throws -> String {
+    let fuseau = try fuseauLuHumalis(nom)
+    let utc = TimeZone(secondsFromGMT: 0)!
+    let format = formatFuseauHumalis("yyyy-MM-dd HH:mm", utc)
+    guard let murale = format.date(from: texte), format.string(from: murale) == texte, !texte.hasPrefix("0000") else {
+        throw ErreurHumalis.refus("« date et heure » attend une date au format AAAA-MM-JJ HH:MM ; « \(texte) » n’en est pas une.")
+    }
+    let candidats = [-86400.0, 0, 86400].map { delta in
+        let decalage = fuseau.secondsFromGMT(for: murale.addingTimeInterval(delta))
+        return murale.addingTimeInterval(-Double(decalage))
+    }.filter { candidat in
+        candidat.addingTimeInterval(Double(fuseau.secondsFromGMT(for: candidat))) == murale
+    }
+    guard let instant = candidats.min() else {
+        throw ErreurHumalis.refus("la date et heure « \(texte) » n’existe pas dans le fuseau « \(nom) ».")
+    }
+    let iso = ISO8601DateFormatter()
+    iso.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
+    return iso.string(from: instant)
+}
+
+func heureLocaleHumalis(_ instant: String) -> String {
+    fuseauSansErreurHumalis { try heureLocaleHumalisEssai(instant) }
+}
+
+func heureDansFuseauHumalis(_ instant: String, _ nom: String) -> String {
+    fuseauSansErreurHumalis { try heureDansFuseauHumalisEssai(instant, nom) }
+}
+
+func dateEtHeureHumalis(_ texte: String, _ nom: String) -> String {
+    fuseauSansErreurHumalis { try dateEtHeureHumalisEssai(texte, nom) }
+}
+
+private func fuseauSansErreurHumalis(_ lire: () throws -> String) -> String {
+    do { return try lire() }
+    catch { fatalError(raisonDe(error)) }
+}
+
 /** « jour de la semaine de d » : « lundi »… « dimanche ». */
 func jourDeLaSemaineHumalis(_ date: String) -> String {
     let (a, m, j) = dateLueHumalis("jour de la semaine de", date)

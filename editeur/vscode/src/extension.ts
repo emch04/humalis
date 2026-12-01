@@ -59,6 +59,10 @@ const GENRES_SYMBOLE: Record<GenreSymboleDocument, vscode.SymbolKind> = {
   route: vscode.SymbolKind.Interface,
   variable: vscode.SymbolKind.Variable,
   parametre: vscode.SymbolKind.TypeParameter,
+  fonction: vscode.SymbolKind.Function,
+  type: vscode.SymbolKind.Struct,
+  methode: vscode.SymbolKind.Method,
+  role: vscode.SymbolKind.Interface,
 };
 
 const LEGENDE = new vscode.SemanticTokensLegend([...TYPES_JETONS], [...MODIFICATEURS_JETONS]);

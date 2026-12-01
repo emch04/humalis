@@ -25,7 +25,15 @@ export type GenreSymbole =
   | 'donnee'
   | 'champDonnee'
   | 'route'
-  | 'element';
+  | 'element'
+  /** Un champ d'un type déclaré (« solde : nombre » sous « type compte : »). */
+  | 'champType'
+  /** Une méthode d'un type (« fonction deposer … » dans le bloc du type). */
+  | 'methode'
+  /** « type compte : » */
+  | 'type'
+  /** « role affichable : » */
+  | 'role';
 
 /** Les genres qui se lisent comme une valeur : `texte nom`, `{prix}`. */
 export const GENRES_VARIABLE: readonly GenreSymbole[] = [
@@ -51,6 +59,8 @@ export interface Symbole {
   entete?: number;
   /** Un champ de donnée : sa donnée. */
   donnee?: string;
+  /** Un champ ou une méthode d'un type déclaré : ce type. */
+  type?: string;
   /** Un élément de page : son genre, son nom (« avec nom "…" ») et son texte écrit. */
   element?: NomElement;
   nomElement?: string;
@@ -181,7 +191,21 @@ function recenserFichier(index: Index, { chemin, doc }: FichierProjet, ouvert: b
     ajouter('partagee', d.nom, d.ligne, false, 1);
     visiter(d.valeur, d.ligne);
   }
+  // Les champs et les méthodes des types ; les fonctions que Humalis en produit (« compte__deposer ») ne se montrent pas.
+  const produites = new Set([...(programme.methodes?.values() ?? [])].flatMap((m) => [...m.values()].map((i) => i.fonction)));
+  for (const r of programme.roles ?? []) ajouter('role', r.nom, r.ligne, false, 1);
+  for (const t of programme.typesDeclares ?? []) {
+    if (t.role) continue;
+    ajouter('type', t.nom, t.ligne, false, 1);
+    for (const c of t.champs) ajouter('champType', c.nom, c.ligne, false, 0, { type: t.nom });
+    for (const m of t.methodes ?? []) {
+      ajouter('methode', m.nom, m.ligne, false, 1, { type: t.nom });
+      if (ouvert) for (const p of m.parametres) ajouter('parametreFonction', p.nom, p.ligne ?? m.ligne, false, 1, { entete: m.ligne });
+      visiter(m.corps, m.ligne);
+    }
+  }
   for (const f of [...programme.fonctions, ...(programme.definitionsActions ?? [])]) {
+    if (produites.has(f.nom)) continue;
     ajouter('fonction', f.nom, f.ligne, false, 1);
     if (ouvert) for (const p of f.parametres) ajouter('parametreFonction', p.nom, p.ligne ?? f.ligne, false, 1, { entete: f.ligne });
     visiter(f.corps, f.ligne);

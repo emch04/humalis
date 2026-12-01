@@ -1932,6 +1932,24 @@ page "agenda" :
 `en date longue`, `en lettres`, `avec majuscule` et `initiales de` suivent la
 langue de la page (voir [plusieurs langues](#28-plusieurs-langues)).
 
+`heure de reunion` donne un texte sur 24 heures (« HH:MM »), dans le fuseau
+de l’appareil ou du serveur. Ajoutez `a "Europe/Paris"` pour lire le même
+instant dans un autre fuseau. `fuseau horaire` donne le nom IANA du fuseau local.
+
+`date et heure` prend un texte `AAAA-MM-JJ HH:MM` et un fuseau IANA. Une
+date mal formée ou un fuseau inconnu écrit entre guillemets est signalé à la
+compilation. Si le texte est calculé, l’erreur est signalée à l’exécution.
+Lors d’un changement d’heure, une minute sautée est refusée et une minute
+répétée désigne le premier des deux instants. En C, ces opérations demandent
+un système POSIX et sont indisponibles en WebAssembly.
+
+```humalis
+programme :
+    variable reunion = date et heure "2026-12-15 09:30" a "America/New_York"
+    afficher heure de reunion a "Europe/Paris"
+    afficher fuseau horaire
+```
+
 ---
 
 ## 11. Les conditions
@@ -2378,6 +2396,111 @@ page "formes" :
 ```
 
 `f.forme` donne le nom de la forme d'une valeur.
+
+### Les tuples
+
+Un tuple regroupe au moins deux valeurs, éventuellement de types différents.
+La virgule le distingue d’un calcul entre parenthèses. Entre deux nombres,
+un espace après la virgule distingue `(3, 4)` du nombre décimal `(3,4)`. `variable (q, r) = …`
+range les éléments dans les variables, une par position. `element 2 de point`
+lit le deuxième élément. La position s’écrit en nombre entier, à partir de 1.
+Le compilateur vérifie la position et le nombre de variables.
+
+Un tuple se note `(nombre, texte)` dans une annotation de type, par exemple
+`rend (nombre, texte)` ou `avec point ((nombre, texte))`. Un champ de donnée
+peut aussi porter ce type, par exemple `position : (nombre, texte)`.
+
+```humalis
+fonction division avec dividende (nombre) et diviseur (nombre) rend (nombre, nombre) :
+    rendre (quotient de dividende par diviseur, reste de dividende par diviseur)
+
+programme :
+    variable (q, r) = division(17, 5)
+    afficher "{q} reste {r}"
+    variable point = (3, "nord")
+    afficher element 2 de point
+```
+
+### Les méthodes d'un type
+
+Une fonction écrite dans le bloc d'un type, après ses champs, est une méthode : elle s'appelle avec un
+point, `mien.deposer(5)`. Dans son corps, chaque champ se lit par son nom (`solde`), une autre méthode
+du type s'appelle sans point (`deposer(solde)`), et `ce compte` désigne la fiche entière (`cette forme`,
+`cet objet` selon le nom du type).
+
+```humalis
+type compte :
+    titulaire : texte
+    solde : nombre
+
+    fonction deposer avec montant (nombre) :
+        changer solde par solde + montant
+
+    fonction retirer avec montant (nombre) rend booleen :
+        si montant est superieur a solde :
+            rendre faux
+        changer solde par solde - montant
+        rendre vrai
+
+    fonction description rend texte :
+        rendre "{titulaire} : {solde} €"
+
+programme :
+    variable mien = compte avec titulaire "Camille" et solde 10
+    mien.deposer(5)
+    variable ok = mien.retirer(3)
+    afficher mien.description()
+```
+
+- Une fiche est une valeur copiée : une méthode qui change un champ range la fiche changée dans sa
+  case. Elle s'appelle donc sur une variable, un champ (`banque.principal.deposer(5)`) ou un élément
+  de liste (`(element 2 de comptes).deposer(5)`), seule sur une ligne ; si elle rend aussi une valeur,
+  dans `variable ok = mien.retirer(3)`.
+- Une méthode suit les règles d'une fonction de calcul : elle n'affiche rien et n'envoie rien. Elle
+  rend une valeur, change un champ, ou les deux.
+- Dans un type à plusieurs formes, une méthode fait `selon cette forme :`, et chaque `cas` lit les
+  champs de sa forme par leur nom.
+
+### Les rôles
+
+Un rôle dit ce qu'un type sait faire : `role affichable :`, puis des signatures, sans corps. Un type
+le promet avec `qui respecte`, et écrit chacune de ses fonctions ; le compilateur dit celle qui manque
+ou qui diffère. Une fonction qui reçoit un `affichable` accepte alors toute valeur d'un type qui le
+respecte, et `chose.description()` appelle la méthode du bon type.
+
+```humalis
+role affichable :
+    fonction description rend texte
+
+type compte qui respecte affichable :
+    titulaire : texte
+    solde : nombre
+
+    fonction description rend texte :
+        rendre "{titulaire} : {solde} €"
+
+type livret qui respecte affichable :
+    titulaire : texte
+    taux : nombre
+
+    fonction description rend texte :
+        rendre "livret de {titulaire} à {taux} %"
+
+fonction montrer avec chose (affichable) rend texte :
+    rendre "→ {chose.description()}"
+
+programme :
+    variable mien = compte avec titulaire "Camille" et solde 10
+    variable choses (liste de affichables) = [mien, livret avec titulaire "Lou" et taux 3]
+    pour chaque chose dans choses :
+        afficher montrer(chose)
+```
+
+- Un rôle s'écrit partout où un type s'écrit : une valeur reçue, `rend`, un champ, `liste de
+  affichables`, et une variable : `variable choses (liste de affichables) = […]`.
+- Sur une valeur d'un rôle, seules ses fonctions s'appellent ; `chose.forme` donne le nom de son type
+  (« compte »). En JSON, elle s'écrit `{"forme": "compte", "compte": {…}}`, et se relit telle quelle.
+- Deux types qui respectent un même rôle peuvent avoir des champs de même nom et de types différents.
 
 ### Les nombres, les dates et les motifs
 
@@ -5378,7 +5501,8 @@ Avec du réseau, la page vient toujours du site : elle reste à jour. Une page j
 ouverte dit qu'il n'y a pas de réseau. Les données du serveur (`/api`, `/auth`) ne
 sont jamais gardées. Chaque compilation qui change le site remplace ce qui était
 gardé. Pour l'icône de l'application installée, donne aussi un `logo` (un PNG carré
-de 512 pixels, ou un SVG).
+de 512 pixels, ou un SVG). La couleur `marque` du bloc `theme` colore sa barre, et
+`couleur fond` son écran d'ouverture.
 
 Sur le desktop, la même `adresse` sert aux mises à jour automatiques :
 l'application installée cherche une nouvelle version dans le dossier

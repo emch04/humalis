@@ -5,7 +5,7 @@ import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { compiler } from '../src/compilateur.js';
 import { genererProjetServeur } from '../src/cibles/serveur/projet.js';
-import { installerSiBesoin } from './aide-installation.js';
+import { installerSiBesoin, dossierDEssai } from './aide-installation.js';
 
 /**
  * « en cache pendant … », « vider le cache de "…" » et Redis (17 novembre 2026), sur un vrai serveur produit :
@@ -139,7 +139,7 @@ function produire(dossier: string): void {
   execFileSync('npx', ['tsc'], { cwd: dossier, stdio: 'pipe' });
 }
 
-const dossier = join(tmpdir(), 'humalis-cache');
+const dossier = dossierDEssai('humalis-cache');
 type Reponse = { statut: number; garde: boolean; corps: unknown };
 let journal = '';
 let r: Record<string, Reponse> & { appelsApresDeux: number; appelsApresTrois: number; appelsApresEcho: number; cleRecue: string; idAuteur: string; interne: string };
@@ -248,7 +248,7 @@ describe('« en cache pendant » sur un vrai serveur produit, en mémoire', () =
     expect(seule).toContain('    en cache pendant 30 minutes');
     const { application, diagnostics } = compiler(seule);
     expect(diagnostics.filter((d) => d.gravite === 'erreur').map((d) => d.message)).toEqual([]);
-    const autre = join(tmpdir(), 'humalis-cache-source-seule');
+    const autre = dossierDEssai('humalis-cache-source-seule');
     rmSync(autre, { recursive: true, force: true });
     for (const [chemin, contenu] of genererProjetServeur(application!.serveurs[0]!, { nom: 'librairie', source: 'librairie.humalis' })) {
       mkdirSync(dirname(join(autre, chemin)), { recursive: true });

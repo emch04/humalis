@@ -17,7 +17,11 @@ export type GenreSymboleDocument =
   | 'champ'
   | 'route'
   | 'variable'
-  | 'parametre';
+  | 'parametre'
+  | 'fonction'
+  | 'type'
+  | 'methode'
+  | 'role';
 
 export interface SymboleDocument {
   nom: string;
@@ -78,6 +82,15 @@ export function symbolesDuDocument(index: Index): SymboleDocument[] {
         ...ici
           .filter((s) => (s.genre === 'variable' || s.genre === 'calcul') && s.entete === p.ligne)
           .map((s) => vers(s, 'variable', [], false)),
+      ]),
+    ),
+    // Les fonctions, les types (leurs champs et leurs méthodes) et les rôles : le plan d'un programme sans page.
+    ...de('fonction').map((f) => vers(f, 'fonction', ici.filter((s) => s.genre === 'parametreFonction' && s.entete === f.ligne).map((s) => vers(s, 'parametre', [], false)))),
+    ...de('role').map((r) => vers(r, 'role')),
+    ...de('type').map((t) =>
+      vers(t, 'type', [
+        ...de('champType').filter((c) => c.type === t.nom).map((c) => vers(c, 'champ', [], false)),
+        ...de('methode').filter((m) => m.type === t.nom).map((m) => vers(m, 'methode', ici.filter((s) => s.genre === 'parametreFonction' && s.entete === m.ligne).map((s) => vers(s, 'parametre', [], false)))),
       ]),
     ),
     ...de('serveur').map((serveur) => {

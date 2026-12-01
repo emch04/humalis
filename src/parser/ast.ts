@@ -64,6 +64,10 @@ export interface Programme {
   programme?: { corps: Instruction[]; ligne: number };
   /** « type point : » : les types déclarés en haut du fichier. */
   typesDeclares?: DeclarationType[];
+  /** « role affichable : » puis des signatures : ce qu'un type promet de savoir faire (« type compte qui respecte affichable »). */
+  roles?: DeclarationRole[];
+  /** Les méthodes des types, une fois dépliées en fonctions (src/parser/methodes.ts) : type, puis méthode. */
+  methodes?: Map<string, Map<string, InfoMethode>>;
   /** « paquet "dates-fr" version "1.0.0" » : ce fichier est le point d'entrée d'un paquet Humalis. */
   paquet?: { nom: string; version: string; ligne: number };
   /** « utiliser paquet "dates-fr" » : les paquets Humalis dont ce fichier se sert. */
@@ -141,6 +145,7 @@ export type TypeAnnote = (
   /** `bornes` : « nombre entre -90 et 90 », un contrat sur la valeur (bornes comprises). */
   | { genre: 'texte' | 'nombre' | 'booleen' | 'date' | 'dictionnaire' | 'fonction'; ligne: number; entier?: true; bornes?: { min: number; max: number } }
   | { genre: 'liste' | 'ensemble'; de: TypeAnnote; ligne: number }
+  | { genre: 'tuple'; elements: TypeAnnote[]; ligne: number }
   | { genre: 'nomme'; nom: string; ligne: number }
   /** Une sorte libre : « (liste de quelque chose) rend la meme chose », « autre chose » pour une deuxième. */
   | { genre: 'sorte'; nom: 'quelque chose' | 'autre chose'; ligne: number }
@@ -161,6 +166,67 @@ export interface DeclarationType {
    * valeur est d'une seule forme ; « selon f : cas cercle : … » la traite cas par cas.
    */
   formes?: { nom: string; champs: { nom: string; type: TypeAnnote; ligne: number }[]; ligne: number }[];
+  /** Les « fonction … » écrites dans le bloc, après les champs (ou les formes) : les méthodes du type. */
+  methodes?: DefinitionFonction[];
+  /** « type compte qui respecte affichable et comparable : » : les rôles que le type promet. */
+  respecte?: { nom: string; ligne: number }[];
+  /** Le type caché d'un rôle : une forme par type qui le respecte, qui contient la fiche entière (src/parser/methodes.ts). */
+  role?: true;
+  ligne: number;
+}
+
+/** « role affichable : » puis, décalées, des signatures sans corps (« fonction description rend texte »). */
+export interface DeclarationRole {
+  type: 'DeclarationRole';
+  nom: string;
+  /** « interne role … » : dans un paquet, visible seulement dans ce paquet. */
+  interne?: true;
+  fonctions: { nom: string; parametres: DefinitionFonction['parametres']; retour?: TypeAnnote; ligne: number }[];
+  ligne: number;
+}
+
+/** Une méthode dépliée : la fonction qui la porte, et ce que son appel doit faire de la valeur rendue. */
+export interface InfoMethode {
+  type: string;
+  nom: string;
+  /** Le nom de la fonction produite : « compte__deposer ». */
+  fonction: string;
+  /** Elle change un champ : elle rend la fiche changée, et l'appel la range dans sa case. */
+  change: boolean;
+  /** Elle rend une valeur (avec « change » : la fonction rend « fiche avec fiche … et valeur … »). */
+  rendValeur: boolean;
+  definition: DefinitionFonction;
+}
+
+/** « mien.deposer(5) » : l'appel d'une méthode sur une valeur. */
+export interface AppelMethode {
+  type: 'AppelMethode';
+  objet: Expression;
+  methode: string;
+  arguments: Expression[];
+  ligne: number;
+}
+
+/** « mien.deposer(5) » seul sur une ligne. */
+export interface ExecutionMethode {
+  type: 'ExecutionMethode';
+  appel: AppelMethode;
+  ligne: number;
+}
+
+/** « ce compte », « cette forme » : dans une méthode, la fiche entière. */
+export interface CetteFiche {
+  type: 'CetteFiche';
+  nomType: string;
+  ligne: number;
+}
+
+/** Une valeur d'un type rangée dans une case de rôle : la forme « compte » du rôle, qui contient la fiche (posé par l'analyse). */
+export interface EmballageRole {
+  type: 'EmballageRole';
+  role: string;
+  nomType: string;
+  valeur: Expression;
   ligne: number;
 }
 
@@ -486,6 +552,7 @@ export type TypeChamp =
   | { genre: 'booleen' }
   | { genre: 'date' }
   | { genre: 'liste'; de: TypeChamp }
+  | { genre: 'fiche'; champs: { nom: string; type: TypeChamp }[]; tuple: true }
   /** Une autre donnée de la même source (« variants : liste de variante ») : un objet imbriqué. */
   | { genre: 'donnee'; nom: string }
   /**
@@ -775,7 +842,7 @@ export type InstructionServeur =
    */
   | { type: 'CalculServeur'; nom: string; operation: OperationCalcul | 'premier'; donnee: string; champ?: string; filtres: FiltreServeur[]; valeur?: Expression; ligne: number }
   /** « calcul statut = "termine" si m.status est "FINISHED" sinon "en_cours" » : une valeur locale, de toute forme. */
-  | { type: 'ValeurServeur'; nom: string; valeur: Expression; ligne: number }
+  | { type: 'ValeurServeur'; nom: string; valeur: Expression; ligne: number; tailleTuple?: number }
   | { type: 'ChangerChamp'; cible: string; champ: string; valeur: Expression; ligne: number }
   | { type: 'SupprimerFiche'; cible: string; ligne: number }
   | { type: 'Refuser'; message: Expression; ligne: number }
@@ -889,6 +956,7 @@ export interface SousPage {
 }
 
 export type Instruction =
+  | ExecutionMethode
   | CodeDocumentation
   | TableauDocumentation
   | DeclarationVariable
@@ -1452,6 +1520,10 @@ export interface DeclarationVariable {
   options?: OptionsVariable;
   /** Valeur chargée à la compilation depuis un fichier, jamais modifiable. */
   fichierDonnees?: string;
+  /** « variable choses (liste de affichables) = […] » : le type écrit, vérifié comme celui d'un paramètre. */
+  typeAnnote?: TypeAnnote;
+  /** Taille attendue pour la variable cachée d'une décomposition. */
+  tailleTuple?: number;
   ligne: number;
 }
 
@@ -1940,6 +2012,9 @@ export interface TestValeur {
 }
 
 export type Expression =
+  | AppelMethode
+  | CetteFiche
+  | EmballageRole
   | TestValeur
   | LitteralChaine
   | LitteralNombre
@@ -2176,6 +2251,7 @@ export type OperationGeneralisteNom =
   | 'puissance' | 'valeurAbsolue' | 'arrondiInferieur' | 'arrondiSuperieur' | 'sinus' | 'cosinus' | 'pi' | 'hasardGraine'
   // Les dates : « annee de d », « mois de d », « jour du mois de d », « jour de la semaine de d ».
   | 'annee' | 'mois' | 'jourDuMois' | 'jourDeLaSemaine'
+  | 'heureLocale' | 'heureDansFuseau' | 'fuseauHoraire' | 'dateEtHeure'
   // Les ensembles : « ensemble vide », « ensemble de l », « union de a et b », « intersection de a et b », « difference de a et b ».
   | 'ensembleVide' | 'ensembleDe' | 'union' | 'intersection' | 'difference'
   // Le niveau 4 : « logarithme de x », « exponentielle de x », « tangente de x », « mediane de l », « ecart type de l »,
@@ -2244,6 +2320,7 @@ export interface Hasard {
 /** « fiche avec nom "Livre" et prix 12 » : une fiche (décision L3), lue par « livre.prix ». */
 export interface LitteralFiche {
   type: 'Fiche';
+  tuple?: true;
   champs: { nom: string; valeur: Expression; ligne: number }[];
   /** « point avec x 3 et y 4 » : une fiche du type déclaré « point », dont l'analyse vérifie chaque champ. */
   modele?: string;

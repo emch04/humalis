@@ -5,7 +5,7 @@ import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { compiler } from '../src/compilateur.js';
 import { genererProjetServeur } from '../src/cibles/serveur/projet.js';
-import { installerSiBesoin } from './aide-installation.js';
+import { installerSiBesoin, dossierDEssai } from './aide-installation.js';
 
 /**
  * Les défauts moyens de la troisième revue Codex (12 novembre 2026), rejoués sur un VRAI serveur produit :
@@ -111,7 +111,7 @@ describe('les défauts moyens de la revue Codex, sur un vrai serveur produit', (
   beforeAll(() => {
     const { application, diagnostics } = compiler(SOURCE);
     expect(diagnostics.filter((d) => d.gravite === 'erreur')).toEqual([]);
-    const dossier = join(tmpdir(), 'humalis-attaques-codex-moyens');
+    const dossier = dossierDEssai('humalis-attaques-codex-moyens');
     rmSync(join(dossier, 'src'), { recursive: true, force: true });
     rmSync(join(dossier, 'dist'), { recursive: true, force: true });
     for (const [chemin, contenu] of genererProjetServeur(application!.serveurs[0]!, { nom: 'ecole', source: 'ecole.humalis' })) {

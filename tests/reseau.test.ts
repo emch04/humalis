@@ -10,7 +10,7 @@ import { genererProgramme } from '../src/cibles/programme/projet.js';
 import { genererProjetServeur } from '../src/cibles/serveur/projet.js';
 import { demarrer, type MachineLancee } from '../src/machine/lancer.js';
 import { erreurs, programme } from './analyse/aide.js';
-import { installerSiBesoin } from './aide-installation.js';
+import { installerSiBesoin, dossierDEssai } from './aide-installation.js';
 
 // Le réseau : les sockets TCP et UDP et le client WebSocket d'un programme, le bloc « websocket » d'un serveur (la
 // machine de « humalis lancer » et le serveur produit). Chaque échange passe par de vrais ports, en local.
@@ -323,7 +323,7 @@ describe('les websockets d’un vrai serveur produit (--cible serveur)', () => {
   beforeAll(() => {
     const { application, diagnostics } = compiler(readFileSync(new URL('./reseau-serveur.humalis', import.meta.url), 'utf8'));
     expect(diagnostics.filter((d) => d.gravite === 'erreur')).toEqual([]);
-    const dossier = join(tmpdir(), 'humalis-websocket-serveur');
+    const dossier = dossierDEssai('humalis-websocket-serveur');
     rmSync(join(dossier, 'src'), { recursive: true, force: true });
     rmSync(join(dossier, 'dist'), { recursive: true, force: true });
     for (const [chemin, contenu] of genererProjetServeur(application!.serveurs[0]!, { nom: 'jeu', source: 'jeu.humalis' })) {

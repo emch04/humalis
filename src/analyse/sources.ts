@@ -200,6 +200,7 @@ export function indexerSources(sources: Source[], donneesConnues: Map<string, Do
     // Un champ qui est une autre donnée de la source la désigne par sa clé.
     const versLaCle = (type: import('../parser/ast.js').TypeChamp): void => {
       if (type.genre === 'liste') versLaCle(type.de);
+      else if (type.genre === 'fiche') type.champs.forEach((champ) => versLaCle(champ.type));
       else if (type.genre === 'donnee') type.nom = cles.get(type.nom) ?? type.nom;
     };
     for (const donnee of source.donnees) for (const champ of donnee.champs) versLaCle(champ.type);

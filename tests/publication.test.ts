@@ -169,6 +169,7 @@ describe('publication — le site web', () => {
     expect(fichiers.get('public/robots.txt')).toBe('User-agent: *\nContent-Signal: search=yes, ai-input=yes\nAllow: /\nSitemap: https://boutique.exemple.fr/sitemap.xml\n');
     expect(JSON.parse(fichiers.get('public/manifest.webmanifest')!)).toEqual({
       name: 'Boutique Démo',
+      description: 'Maillots et mode, livrés à Kinshasa, en trois jours seulement.',
       icons: [{ src: '/logo.svg', type: 'image/svg+xml', sizes: 'any' }],
       display: 'browser',
     });

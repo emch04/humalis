@@ -1,0 +1,13 @@
+fonction division avec dividende (nombre) et diviseur (nombre) rend (nombre, nombre) :
+    rendre (quotient de dividende par diviseur, reste de dividende par diviseur)
+
+programme :
+    variable reunion = date et heure "2026-12-15 09:30" a "America/New_York"
+    afficher heure de reunion a "Europe/Paris"
+    afficher heure de reunion a "Asia/Tokyo"
+    afficher fuseau horaire
+    afficher heure de reunion
+    variable (q, r) = division(17, 5)
+    afficher "{q} reste {r}"
+    variable point = (3, "nord")
+    afficher element 2 de point

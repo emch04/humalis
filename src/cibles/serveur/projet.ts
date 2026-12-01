@@ -1,3 +1,4 @@
+import { schemaChamp } from './schema-champ.js';
 import { readFileSync } from 'node:fs';
 import { SQLITE, SYNCHRO_SQLITE } from './sqlite.js';
 import { NOMS_GENERALISTE } from '../web/generaliste.js';
@@ -255,6 +256,8 @@ function typeTS(type: TypeChamp): string {
       return 'boolean';
     case 'liste':
       return `${typeTS(type.de)}[]`;
+    case 'fiche':
+      return `{ ${type.champs.map((champ) => `${camel(champ.nom)}: ${typeTS(champ.type)}`).join('; ')} }`;
     case 'donnee':
       // Une donnée imbriquée n'existe que dans une source, jamais dans un serveur.
       return 'unknown';
@@ -262,12 +265,6 @@ function typeTS(type: TypeChamp): string {
       // La clé de rangement (disque ou seau) ne sort jamais : les réponses donnent l'adresse à la place.
       return 'FichierRange | undefined';
   }
-}
-
-/** Le type d'un champ, tel que le lit src/humalis/verifier.ts. */
-function schemaChamp(type: TypeChamp): string {
-  if (type.genre === 'texte' && type.image) return "'image'";
-  return type.genre === 'liste' ? `{ liste: ${schemaChamp(type.de)} }` : `'${type.genre}'`;
 }
 
 /** Une valeur valide pour un champ, utilisée par les tests produits. */
@@ -283,6 +280,8 @@ function exempleChamp(type: TypeChamp): string {
       return "'2026-01-01'";
     case 'liste':
       return '[]';
+    case 'fiche':
+      return `{ ${type.champs.map((champ) => `${camel(champ.nom)}: ${exempleChamp(champ.type)}`).join(', ')} }`;
     case 'donnee':
     case 'fichier':
       return 'null';
@@ -991,7 +990,7 @@ const VERIFIER = `/**
  */
 import type { Filtres } from './stockage.js';
 
-export type TypeChamp = 'texte' | 'nombre' | 'booleen' | 'date' | 'image' | 'fichier' | { liste: TypeChamp };
+export type TypeChamp = 'texte' | 'nombre' | 'booleen' | 'date' | 'image' | 'fichier' | { liste: TypeChamp } | { fiche: Schema };
 export type Schema = Record<string, TypeChamp>;
 
 const NOMS: Record<string, string> = {
@@ -1008,7 +1007,13 @@ const IMAGE = /^data:image\\/(png|jpeg|webp);base64,[A-Za-z0-9+\\/]+=*$/;
 const TAILLE_IMAGE = 95_000;
 
 function conforme(type: TypeChamp, valeur: unknown): boolean {
-  if (typeof type === 'object') return Array.isArray(valeur) && valeur.every((v) => conforme(type.liste, v));
+  if (typeof type === 'object') {
+    if ('liste' in type) return Array.isArray(valeur) && valeur.every((v) => conforme(type.liste, v));
+    if (valeur === null || typeof valeur !== 'object' || Array.isArray(valeur)) return false;
+    const fiche = valeur as Record<string, unknown>;
+    return Object.keys(fiche).length === Object.keys(type.fiche).length &&
+      Object.entries(type.fiche).every(([nom, champ]) => Object.hasOwn(fiche, nom) && conforme(champ, fiche[nom]));
+  }
   if (type === 'texte') return typeof valeur === 'string';
   // Un fichier rangé : ce que le serveur a écrit lui-même (nom, type, taille, clé), ou rien.
   if (type === 'fichier') return valeur === null || valeur === undefined || (typeof valeur === 'object' && typeof (valeur as { cle?: unknown }).cle === 'string');
@@ -1024,7 +1029,7 @@ function conforme(type: TypeChamp, valeur: unknown): boolean {
 }
 
 const decrire = (type: TypeChamp): string =>
-  typeof type === 'object' ? \`une liste dont chaque élément est \${decrire(type.liste)}\` : NOMS[type];
+  typeof type === 'object' ? ('liste' in type ? \`une liste dont chaque élément est \${decrire(type.liste)}\` : 'une fiche avec les champs attendus') : NOMS[type];
 
 /** « du site » : un chemin de ce site, son adresse (HUMALIS_ADRESSE_SITE), une image choisie dans la page, ou rien. */
 export function estDuSite(valeur: unknown, adresseDuSite = process.env.HUMALIS_ADRESSE_SITE): boolean {
@@ -3196,7 +3201,12 @@ function dateEnClair(valeur: string): string {
 /** Une valeur lisible sur le papier ; une liste, une ligne par élément. */
 export function enClair(type: TypeChamp, valeur: unknown): string {
   if (valeur === null || valeur === undefined || valeur === '') return '-';
-  if (typeof type === 'object') return Array.isArray(valeur) && valeur.length > 0 ? valeur.map((v) => enClair(type.liste, v)).join('\\n') : '-';
+  if (typeof type === 'object') {
+    if ('liste' in type) return Array.isArray(valeur) && valeur.length > 0 ? valeur.map((v) => enClair(type.liste, v)).join('\\n') : '-';
+    if (typeof valeur !== 'object') return '-';
+    const fiche = valeur as Record<string, unknown>;
+    return Object.entries(type.fiche).map(([nom, champ]) => enClair(champ, fiche[nom])).join(' · ');
+  }
   if (type === 'booleen') return valeur === true ? 'Oui' : 'Non';
   if (type === 'nombre' && typeof valeur === 'number') return espaces(valeur.toLocaleString('fr-FR'));
   if (type === 'date' && typeof valeur === 'string') return dateEnClair(valeur);
@@ -3205,7 +3215,7 @@ export function enClair(type: TypeChamp, valeur: unknown): string {
   return String(valeur);
 }
 
-const estImage = (type: TypeChamp): boolean => (typeof type === 'object' ? estImage(type.liste) : type === 'image');
+const estImage = (type: TypeChamp): boolean => (typeof type === 'object' ? 'liste' in type && estImage(type.liste) : type === 'image');
 
 /** Le document complet, en mémoire : une fiche tient en quelques pages. */
 export function creerBon({ boutique, donnee, schema, fiche }: { boutique: string; donnee: string; schema: Schema; fiche: Enregistrement }): Promise<Buffer> {

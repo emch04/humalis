@@ -5,8 +5,9 @@ import { lieuNote } from '../commun/noter.js';
  * Une action tourne dans une transaction : un « refuser » ou une panne annule tout ce
  * qu'elle a écrit. Les e-mails et notifications partent seulement après la validation.
  */
-import type { FiltreServeurRI, InstructionServeurRI, ServeurRI, TestServeurRI, TypeChamp, ValeurServeurRI } from '../../ri/types.js';
+import type { FiltreServeurRI, InstructionServeurRI, ServeurRI, TestServeurRI, ValeurServeurRI } from '../../ri/types.js';
 import { simplifier } from '../../analyse/elements.js';
+import { schemaChamp as schemaDe } from './schema-champ.js';
 import { camel, pascal } from '../web/noms.js';
 import { aCompleter, codeCercles, codeCerclesDuGroupe, codeParDefaut } from './regles.js';
 import { gardeAction } from './separation.js';
@@ -39,6 +40,7 @@ function valeur(v: ValeurServeurRI): string {
   switch (v.genre) {
     case 'erreur': return `erreur.${v.champ}`;
     case 'valeur': return JSON.stringify(v.valeur);
+    case 'maintenant': return 'new Date().toISOString()';
     case 'aujourdhui': return 'new Date().toISOString().slice(0, 10)';
     case 'champ': return `${fiche(v.fiche)}?.[${chaine(v.champ === 'id' ? 'id' : camel(v.champ))}]`;
     case 'libre': return `json_${v.identifiant}`;
@@ -112,7 +114,6 @@ function lecture(source: string, donnee: string, filtres: FiltreServeurRI[], ega
   return `${base}.filter((ligne) => ${conditions.join(' && ')})`;
 }
 
-const schemaDe = (type: TypeChamp): string => (type.genre === 'texte' && type.image ? "'image'" : type.genre === 'liste' ? `{ liste: ${schemaDe(type.de)} }` : `'${type.genre}'`);
 
 function test(t: TestServeurRI): string {
   if (t.genre === 'combinaison') return `(${test(t.gauche)} ${t.operateur === 'et' ? '&&' : '||'} ${test(t.droite)})`;

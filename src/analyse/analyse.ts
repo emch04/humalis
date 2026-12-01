@@ -1,3 +1,4 @@
+import { verifierFuseaux } from './fuseaux.js';
 import { analyserPublication } from './site.js';
 import { nomsLances } from '../parser/fonctionsActions.js';
 import { analyserFormes } from './formes.js';
@@ -9,6 +10,7 @@ import { texteSource } from '../parser/langues.js';
 import { lireExpressionDuTexte } from '../parser/parser.js';
 import { ErreurSyntaxique } from '../parser/erreurs.js';
 import type { FaireAction, Localisation, Paiement, PrisePhoto, EnregistrementMedia, ScanDocument, RecadragePhoto, ScanCode, TelechargementDocument, VerificationIdentite, Vibration } from '../parser/ast.js';
+import type { InfoMethode, AppelMethode, Affectation as AffectationAst } from '../parser/ast.js';
 import type {
   Programme,
   RegleSource,
@@ -94,6 +96,7 @@ import { COULEURS_CSS } from '../cibles/web/styles.js';
 import { analyserServeur, droitsDeRoute, adresseNormalisee, type Droits } from './serveur.js';
 import { analyserServices, serviceDesComptes } from './services.js';
 import { avecServices, verifierNomEnvironnement } from './logique.js';
+import { deplierRoles } from './roles-langage.js';
 import { simplifier } from './elements.js';
 import { analyserNavigation, lireCible } from './navigation.js';
 import { verifierRoles } from './roles.js';
@@ -103,6 +106,9 @@ import { Portees, type Symbole } from './portees.js';
 import { proposerNom } from './suggestions.js';
 import {
   type TypeValeur,
+  typeTuple,
+  estTuple,
+  positionTuple,
   TEXTE,
   NOMBRE,
   BOOLEEN,
@@ -224,6 +230,8 @@ export interface ResultatAnalyse {
   fonctions: Map<string, InfoFonction>;
   /** « type point : » : chaque type déclaré, en fiche, par nom. */
   typesDeclares: Map<string, TypeValeur>;
+  /** Les méthodes des types, dépliées en fonctions (src/parser/methodes.ts) : type, puis méthode. */
+  methodes: Map<string, Map<string, InfoMethode>>;
   /** Chaque forme d'un type à plusieurs formes (« cercle ») : le nom de son type (« forme »). */
   formes: Map<string, string>;
   /** « cercle avec rayon 3 », « vide » : la valeur d'une forme, qui porte son nom dans le champ « forme ». */
@@ -265,6 +273,7 @@ export interface ResultatAnalyse {
   fonctionsActions: Set<string>;
   /** « panier.prix » lu sur une liste : la liste des valeurs de ce champ. */
   projections: Set<AccesChamp>;
+  champsDeTuple: Map<Extract<Expression, { type: 'ElementDe' }>, string>;
   /** « … dont … » : les champs de chaque élément, lus par leur nom dans la condition. */
   filtres: Map<Expression, string[]>;
   /** « trier … » : trier des nombres ou des textes. */
@@ -421,6 +430,8 @@ const NOMS_DES_BLOCS: Record<string, string> = { onglets: 'des onglets', onglet:
 
 export function analyserSens(programme: Programme, classesCss?: Set<string>): ResultatAnalyse {
   connaitreIconesDessinees(programme.iconesDessinees ?? []);
+  // Les rôles : vérifiés, puis dépliés en un type caché et des fonctions d'aiguillage (src/analyse/roles-langage.ts).
+  const diagnosticsDesRoles = deplierRoles(programme);
   // « … sur la carte graphique » enveloppe son opération entière (gpu.ts).
   normaliserCarteGraphique(programme);
   const resultat: ResultatAnalyse = {
@@ -449,6 +460,7 @@ export function analyserSens(programme: Programme, classesCss?: Set<string>): Re
     expressions: new Map(),
     fonctions: new Map(),
     typesDeclares: new Map(),
+    methodes: programme.methodes ?? new Map(),
     formes: new Map(),
     valeursDeFormes: new Map(),
     selonsDeFormes: new Set(),
@@ -467,6 +479,7 @@ export function analyserSens(programme: Programme, classesCss?: Set<string>): Re
     fonctionsAnonymes: new Map(),
     fonctionsActions: new Set(programme.fonctionsActions ?? []),
     projections: new Set(),
+    champsDeTuple: new Map(),
     filtres: new Map(),
     tris: new Map(),
     couleursTheme: new Set((programme.theme?.couleurs ?? []).map((c) => c.nom)),
@@ -532,6 +545,7 @@ export function analyserSens(programme: Programme, classesCss?: Set<string>): Re
     dessins3d: new Set((programme.dessins3d ?? []).map((d) => d.nom)),
   };
 
+  resultat.diagnostics.push(...diagnosticsDesRoles);
   resultat.avecPages = programme.pages.length > 0;
   resultat.fonctionsLancees = nomsLances(programme);
   // Les fonctions d'abord : les pages connaissent ce qu'elles rendent.
@@ -1064,7 +1078,15 @@ class AnalysePage {
   /** `place` dit où se trouve le bloc : dans la page, ou dans une boucle de la vue. */
   private bloc(instructions: Instruction[], contexte: Contexte, place: Place): void {
     this.surs.push(new Map());
-    for (const instruction of instructions) {
+    for (let i = 0; i < instructions.length; i++) {
+      // « mien.deposer(5) » : l'appel d'une méthode qui change devient « changer mien par compte__deposer(mien, 5) ».
+      const deplie = this.deplierAppelQuiChange(instructions[i]!);
+      if (deplie) {
+        instructions.splice(i, 1, ...deplie);
+        i--;
+        continue;
+      }
+      const instruction = instructions[i]!;
       const avant = this.contexteActuel;
       this.contexteActuel = contexte;
       this.instruction(instruction, contexte, place);
@@ -1233,7 +1255,9 @@ class AnalysePage {
       }
 
       case 'Rendre': {
-        const type = this.typeDe(instruction.valeur);
+        const type = this.versLaCase(instruction.valeur, this.fonctionOuverte?.info.retourDeclare, (e) => {
+          instruction.valeur = e;
+        });
         if (!this.fonctionOuverte) {
           this.erreur('« rendre » ne s\'écrit que dans une fonction (fonction … avec … :).', instruction.ligne);
         } else {
@@ -1261,11 +1285,20 @@ class AnalysePage {
         if (instruction.options?.partagee) {
           this.erreur('une variable partagée se déclare en haut du fichier, hors des pages.', instruction.ligne);
         }
-        const ecrit = this.typeDe(instruction.valeur);
+        // « variable choses (liste de affichables) = […] » : le type écrit, vérifié comme celui d'un paramètre.
+        const declare = instruction.typeAnnote ? typeDeAnnote(instruction.typeAnnote, this.resultat.typesDeclares, this.resultat.diagnostics) : undefined;
+        const ecrit = this.versLaCase(instruction.valeur, declare, (e) => {
+          instruction.valeur = e;
+        });
+        if (declare && !compatibles(declare, ecrit)) this.erreur(`« ${instruction.nom} » est ${decrireType(declare)} (${decrireAnnote(instruction.typeAnnote!)}) ; la valeur donnée est ${decrireType(ecrit)}.${manquesDeFiche(declare, ecrit)}`, instruction.ligne);
         // « variable produits = [] » remplie plus bas par une requête : son type est connu dès ici,
         // pour qu'un calcul écrit avant « quand la page se charge » lise ses champs.
-        const attendu = estConnu(ecrit) && !(ecrit.genre === 'liste' && !estConnu(ecrit.de)) ? undefined : this.typeRecuDuServeur(instruction.nom);
-        const type = attendu ?? ecrit;
+        const attendu = declare ?? (estConnu(ecrit) && !(ecrit.genre === 'liste' && !estConnu(ecrit.de)) ? undefined : this.typeRecuDuServeur(instruction.nom));
+        let type = attendu ?? ecrit;
+        if (instruction.tailleTuple !== undefined && (!estTuple(type) || type.champs.length !== instruction.tailleTuple)) {
+          this.erreur(`la décomposition attend un tuple : ${estTuple(type) ? `le tuple a ${type.champs.length} éléments` : `la valeur donnée est ${decrireType(type)}`}, et ${instruction.tailleTuple} variables sont écrites.`, instruction.ligne);
+          type = INCONNU;
+        }
         this.resultat.types.set(instruction, type);
         // « = rien » et « premier de … » : il peut ne pas y avoir de valeur.
         if (instruction.valeur.type === 'Rien' || instruction.valeur.type === 'Premier') this.resultat.facultatives.add(instruction);
@@ -1823,6 +1856,10 @@ class AnalysePage {
         return;
 
       // Un appel resté tel quel : une fonction de calcul, ou une fonction inconnue (les fonctions d'actions sont déjà dépliées).
+      case 'ExecutionMethode':
+        this.erreur(`« ${instruction.appel.methode}(…) » s'appelle dans un événement, une fonction ou le programme.`, instruction.ligne);
+        return;
+
       case 'Execution':
         if (this.fonctions.has(instruction.nom)) {
           this.erreur(`« ${instruction.nom} » rend une valeur : emploie-la dans un calcul, par exemple « calcul x = ${instruction.nom}(…) ».`, instruction.ligne);
@@ -3040,10 +3077,19 @@ class AnalysePage {
         return this.operationGeneraliste(expression);
       // « element 3 de nombres » : un élément de la liste, lu à sa position (la première est 1).
       case 'ElementDe': {
+        const liste = this.typeDe(expression.liste);
+        if (estTuple(liste)) {
+          const champ = liste.champs[positionTuple(expression.position, liste.champs.length) - 1];
+          if (!champ) {
+            this.erreur(`la position dans un tuple doit être un nombre entier écrit entre 1 et ${liste.champs.length}.`, expression.ligne);
+            return INCONNU;
+          }
+          this.resultat.champsDeTuple.set(expression, champ.nom);
+          return champ.type;
+        }
         const position = this.typeDe(expression.position);
         if (estConnu(position) && position.genre !== 'nombre') this.erreur(`« element … de » attend une position en nombre (element 1 de nombres) ; ${decrire(expression.position)} est ${decrireType(position)}.`, expression.ligne);
         if (expression.position.type === 'Nombre' && (!Number.isInteger(expression.position.valeur) || expression.position.valeur < 1)) this.erreur(`« element ${expression.position.valeur} de » : la position est un nombre entier, à partir de 1 (element 1 de nombres est le premier).`, expression.ligne);
-        const liste = this.typeDe(expression.liste);
         if (estConnu(liste) && liste.genre !== 'liste') {
           this.erreur(`« element … de » lit une liste ; ${decrire(expression.liste)} est ${decrireType(liste)}.`, expression.ligne);
           return INCONNU;
@@ -3085,14 +3131,19 @@ class AnalysePage {
             this.erreur(`le champ « ${champ.nom} » est donné deux fois dans cette fiche.`, champ.ligne);
             continue;
           }
-          // Une date recopiée dans une fiche garde son format français à l'affichage.
-          champs.push({ nom: champ.nom, type: this.typeDe(champ.valeur), ...(this.estExpressionDate(champ.valeur) ? { date: true as const } : {}) });
+          // Une date recopiée dans une fiche garde son format français à l'affichage. Un champ d'un rôle emballe sa valeur.
+          const declare = expression.modele !== undefined ? this.resultat.typesDeclares.get(expression.modele) : undefined;
+          const attendu = declare?.genre === 'fiche' && !declare.formes ? declare.champs.find((c) => c.nom === champ.nom)?.type : undefined;
+          const typeDuChamp = this.versLaCase(champ.valeur, attendu, (e) => {
+            champ.valeur = e;
+          });
+          champs.push({ nom: champ.nom, type: typeDuChamp, ...(this.estExpressionDate(champ.valeur) ? { date: true as const } : {}) });
         }
         if (expression.modele !== undefined) {
           if (this.resultat.formes.has(expression.modele)) this.resultat.valeursDeFormes.set(expression, expression.modele);
           return this.ficheDuType(expression.modele, champs, expression.ligne);
         }
-        return { genre: 'fiche', champs };
+        return { genre: 'fiche', champs, ...(expression.tuple ? { tuple: true as const } : {}) };
       }
       case 'EtatRequete':
         this.usagesEtat.push({ nom: expression.variable, ligne: expression.ligne, mot: `est ${expression.etat === 'introuvable' ? '' : 'en '}${expression.etat}` });
@@ -3141,6 +3192,28 @@ class AnalysePage {
         const sorte = this.sorteDuChamp(expression);
         return sorte === 'nombre' ? NOMBRE : sorte === 'case' ? BOOLEEN : TEXTE;
       }
+      case 'AppelMethode': {
+        const resolue = this.resoudreMethode(expression);
+        if (!resolue) return INCONNU;
+        if (resolue.info.change) {
+          this.erreur(
+            resolue.info.rendValeur
+              ? `« ${expression.methode} » change ${decrireType(resolue.type)} et rend une valeur : rangez d'abord le résultat dans une variable (variable resultat = x.${expression.methode}(…)).`
+              : `« ${expression.methode} » change ${decrireType(resolue.type)} sans rendre de valeur : elle s'appelle seule sur une ligne (x.${expression.methode}(…)).`,
+            expression.ligne,
+          );
+          return INCONNU;
+        }
+        return this.typeDe(this.versAppel(expression, resolue.info));
+      }
+      case 'EmballageRole': {
+        this.typeDe(expression.valeur);
+        const role = this.resultat.typesDeclares.get(expression.role);
+        return role ? { ...(role as Extract<TypeValeur, { genre: 'fiche' }>), forme: expression.nomType } : INCONNU;
+      }
+      case 'CetteFiche':
+        this.erreur(`« ce ${expression.nomType} » s'écrit dans une méthode du type « ${expression.nomType} ».`, expression.ligne);
+        return INCONNU;
     }
   }
 
@@ -3157,7 +3230,10 @@ class AnalysePage {
     // Une fonction sans nom donnée à une fonction qui l'attend reçoit les types que celle-ci déclare.
     const types = appel.arguments.map((a, i) => {
       const attendu = info?.types?.[i];
-      return a.type === 'FonctionAnonyme' && attendu?.genre === 'fonction' ? this.fonctionAnonyme(a, attendu.parametres) : this.typeDe(a);
+      if (a.type === 'FonctionAnonyme' && attendu?.genre === 'fonction') return this.fonctionAnonyme(a, attendu.parametres);
+      return this.versLaCase(a, attendu, (e) => {
+        appel.arguments[i] = e;
+      });
     });
     if (!info && this.resultat.fonctionsActions.has(appel.nom)) {
       this.erreur(`« ${appel.nom} » fait des actions sans rendre de valeur : appelle-la seule sur une ligne, dans un événement (« ${appel.nom}() »).`, appel.ligne);
@@ -3308,6 +3384,180 @@ class AnalysePage {
   }
 
   /** « point avec x 3 et y 4 » : chaque champ du type, et rien d'autre, du bon type. */
+  /**
+   * « mien.deposer(5) » : la méthode, d'après le type de la valeur. Le type est lu sans laisser de diagnostic quand la
+   * méthode est trouvée : l'appel réécrit relira la valeur et dira ses erreurs une seule fois.
+   */
+  private resoudreMethode(appel: AppelMethode): { info: InfoMethode; type: TypeValeur } | undefined {
+    const avant = this.resultat.diagnostics.length;
+    const type = this.typeDe(appel.objet);
+    if (!estConnu(type)) {
+      this.erreur(`on ne sait pas de quel type est la valeur dont on appelle « ${appel.methode} » : écrivez son type (avec x (compte), ou variable x (compte) = …).`, appel.ligne);
+      return undefined;
+    }
+    const modele = type.genre === 'fiche' ? type.modele : undefined;
+    const methodes = modele !== undefined ? this.resultat.methodes.get(modele) : undefined;
+    const info = methodes?.get(appel.methode);
+    if (!info) {
+      const connues = [...(methodes?.keys() ?? [])];
+      this.erreur(
+        modele !== undefined
+          ? `le type « ${modele} » n'a pas de méthode « ${appel.methode} ».${connues.length ? proposerNom(appel.methode, connues) : ` Écrivez-la dans son bloc (fonction ${appel.methode} … :).`}`
+          : `${decrireType(type)} n'a pas de méthode : « ${appel.methode} » s'appelle sur une valeur d'un type déclaré qui l'écrit dans son bloc.`,
+        appel.ligne,
+      );
+      return undefined;
+    }
+    this.resultat.diagnostics.length = avant;
+    return { info, type };
+  }
+
+  /**
+   * Une valeur donnée à une case dont on connaît le type. Si c'est un rôle et la valeur une fiche d'un type qui le
+   * respecte, la valeur est emballée (la forme du type dans le type caché du rôle) et `remplacer` range l'emballage à sa
+   * place ; une liste écrite est emballée élément par élément, une liste rangée l'est par « transformer ». Rend le type
+   * de ce qui est rangé.
+   */
+  private versLaCase(expression: Expression, attendu: TypeValeur | undefined, remplacer: (e: Expression) => void): TypeValeur {
+    if (attendu && estTuple(attendu) && expression.type === 'Fiche' && expression.tuple) {
+      return typeTuple(expression.champs.map((champ, i) => this.versLaCase(champ.valeur, attendu.champs[i]?.type, (valeur) => {
+        champ.valeur = valeur;
+      })));
+    }
+    const role = attendu?.genre === 'fiche' && attendu.role ? attendu : undefined;
+    const roleDesElements = attendu?.genre === 'liste' && attendu.de.genre === 'fiche' && attendu.de.role ? attendu.de : undefined;
+    if (roleDesElements && expression.type === 'Liste') {
+      const elements = expression.elements;
+      const types = elements.map((element, i) =>
+        this.versLaCase(element, roleDesElements, (e) => {
+          elements[i] = e;
+        }),
+      );
+      return types.every((t) => compatibles(roleDesElements, t)) ? listeDe(roleDesElements) : listeDe(INCONNU);
+    }
+    const type = this.typeDe(expression);
+    const nomDuRole = role?.modele ?? roleDesElements?.modele;
+    const respecte = (t: TypeValeur): t is Extract<TypeValeur, { genre: 'fiche' }> & { modele: string } =>
+      t.genre === 'fiche' && !t.role && t.modele !== undefined && (role ?? roleDesElements)!.formes!.some((f) => f.nom === t.modele);
+    const nonRespecte = (t: TypeValeur) => t.genre === 'fiche' && !t.role && t.modele !== undefined && !respecte(t);
+    if (role) {
+      if (respecte(type)) {
+        remplacer({ type: 'EmballageRole', role: nomDuRole!, nomType: type.modele, valeur: expression, ligne: expression.ligne });
+        return { ...role, forme: type.modele };
+      }
+      if (nonRespecte(type)) {
+        this.erreur(`« ${(type as { modele: string }).modele} » ne respecte pas le rôle « ${nomDuRole} » : ajoutez « qui respecte ${nomDuRole} » à sa déclaration (type ${(type as { modele: string }).modele} qui respecte ${nomDuRole} :), avec ses fonctions.`, expression.ligne);
+        return INCONNU;
+      }
+    }
+    if (roleDesElements && type.genre === 'liste') {
+      if (respecte(type.de)) {
+        const element = `${nomDuRole}_element`;
+        const ligne = expression.ligne;
+        const transformee: Expression = {
+          type: 'ListeAvecFonction',
+          operation: 'transformer',
+          liste: expression,
+          fonction: { type: 'FonctionAnonyme', parametres: [{ nom: element, ligne }], corps: { type: 'EmballageRole', role: nomDuRole!, nomType: type.de.modele, valeur: { type: 'Reference', nom: element, ligne }, ligne }, ligne },
+          ligne,
+        };
+        remplacer(transformee);
+        this.typeDe(transformee);
+        return listeDe(roleDesElements);
+      }
+      if (nonRespecte(type.de)) {
+        this.erreur(`« ${(type.de as { modele: string }).modele} » ne respecte pas le rôle « ${nomDuRole} » : ajoutez « qui respecte ${nomDuRole} » à sa déclaration, avec ses fonctions.`, expression.ligne);
+        return INCONNU;
+      }
+    }
+    return type;
+  }
+
+  /** L'appel réécrit en place : « mien.deposer(5) » devient « compte__deposer(mien, 5) ». */
+  private versAppel(appel: AppelMethode, info: InfoMethode): Expression {
+    const noeud = appel as unknown as Record<string, unknown>;
+    const objet = appel.objet;
+    const arguments_ = appel.arguments;
+    delete noeud.objet;
+    delete noeud.methode;
+    Object.assign(noeud, { type: 'Appel', nom: info.fonction, arguments: [objet, ...arguments_] });
+    return noeud as unknown as Expression;
+  }
+
+  /** La case où ranger la fiche changée : « mien », « b.principal », « element 2 de comptes ». */
+  private caseDe(objet: Expression): Pick<AffectationAst, 'nom' | 'champs' | 'position'> | undefined {
+    if (objet.type === 'Reference') return { nom: objet.nom };
+    if (objet.type === 'AccesChamp') {
+      const champs: string[] = [];
+      let racine: Expression = objet;
+      while (racine.type === 'AccesChamp') {
+        champs.unshift(racine.champ);
+        racine = racine.objet;
+      }
+      return racine.type === 'Reference' ? { nom: racine.nom, champs } : undefined;
+    }
+    if (objet.type === 'ElementDe' && objet.liste.type === 'Reference') return { nom: objet.liste.nom, position: objet.position };
+    return undefined;
+  }
+
+  /**
+   * Les appels de méthodes qui changent, dépliés avant d'être analysés :
+   * - « mien.deposer(5) » devient « changer mien par compte__deposer(mien, 5) » ;
+   * - « variable ok = mien.retirer(4) » devient « variable r = compte__retirer(mien, 4) », « changer mien par r.fiche »,
+   *   « variable ok = r.valeur » (de même pour « changer x par … » et « rendre … »).
+   * Rend undefined quand l'instruction reste telle quelle.
+   */
+  private deplierAppelQuiChange(instruction: Instruction): Instruction[] | undefined {
+    const ligne = instruction.ligne;
+    if (instruction.type === 'ExecutionMethode') {
+      const appel = instruction.appel;
+      const resolue = this.resoudreMethode(appel);
+      if (!resolue) return [];
+      if (!resolue.info.change) {
+        this.erreur(`« ${appel.methode} » rend une valeur sans rien changer : emploie-la, par exemple « variable x = …${appel.methode}(…) ».`, ligne);
+        return [];
+      }
+      const place = this.caseDe(appel.objet);
+      if (!place) {
+        this.erreur(`« ${appel.methode} » change la valeur : elle s'appelle sur une variable, un champ (b.principal) ou un élément de liste (element 2 de comptes), où la valeur changée est rangée.`, ligne);
+        return [];
+      }
+      const objet = appel.objet;
+      const nouvelle: Expression = this.versAppel(appel, resolue.info);
+      const valeur: Expression = resolue.info.rendValeur ? { type: 'AccesChamp', objet: nouvelle, champ: 'fiche', ligne } : nouvelle;
+      void objet;
+      return [{ type: 'Affectation', ...place, valeur, ligne }];
+    }
+    const porteuse = instruction.type === 'Variable' || instruction.type === 'Affectation' || instruction.type === 'Rendre' ? instruction : undefined;
+    if (!porteuse || porteuse.valeur.type !== 'AppelMethode') return undefined;
+    const appel = porteuse.valeur;
+    const avant = this.resultat.diagnostics.length;
+    const resolue = this.resoudreMethode(appel);
+    this.resultat.diagnostics.length = avant;
+    if (!resolue?.info.change) return undefined;
+    if (!resolue.info.rendValeur) {
+      this.erreur(`« ${appel.methode} » change la valeur sans en rendre une : elle s'appelle seule sur une ligne (x.${appel.methode}(…)).`, ligne);
+      return [];
+    }
+    if (porteuse.type === 'Variable' && porteuse.calcul) {
+      this.erreur(`« ${appel.methode} » change la valeur : un calcul se recalcule seul et ne peut pas l'appeler ; écrivez « variable … = ».`, ligne);
+      return [];
+    }
+    const place = this.caseDe(appel.objet);
+    if (!place) {
+      this.erreur(`« ${appel.methode} » change la valeur : elle s'appelle sur une variable, un champ (b.principal) ou un élément de liste (element 2 de comptes), où la valeur changée est rangée.`, ligne);
+      return [];
+    }
+    this.compteurMethodes = (this.compteurMethodes ?? 0) + 1;
+    const temporaire = `${resolue.info.fonction}_resultat_${this.compteurMethodes}`;
+    const lu = (champ: string): Expression => ({ type: 'AccesChamp', objet: { type: 'Reference', nom: temporaire, ligne }, champ, ligne });
+    const resultat: Instruction = { type: 'Variable', nom: temporaire, valeur: this.versAppel(appel, resolue.info), ligne };
+    porteuse.valeur = lu('valeur');
+    return [resultat, { type: 'Affectation', ...place, valeur: lu('fiche'), ligne }, porteuse];
+  }
+
+  private compteurMethodes: number | undefined;
+
   private ficheDuType(nom: string, champs: { nom: string; type: TypeValeur; date?: true }[], ligne: number): TypeValeur {
     // « cercle avec rayon 3 » : une forme d'un type à plusieurs formes ; ses champs sont ceux de la forme.
     const typeDeLaForme = this.resultat.formes.get(nom);
@@ -3353,6 +3603,7 @@ class AnalysePage {
       decouper: 'decouper … par', joindre: 'joindre … avec', caracteres: 'caractere … de', place: 'place de … dans', sansEspaces: 'sans espaces de',
       enNombre: 'en nombre de', lireJson: 'lire json', enJson: 'en json de', dictionnaireVide: 'dictionnaire vide', valeurDans: 'valeur de … dans', cles: 'cles de', aLaCle: 'a la cle',
       puissance: 'puissance de … par', valeurAbsolue: 'valeur absolue de', arrondiInferieur: 'arrondi inferieur de', arrondiSuperieur: 'arrondi superieur de', sinus: 'sinus de', cosinus: 'cosinus de', pi: 'pi', hasardGraine: 'hasard entre … avec la graine',
+      heureLocale: 'heure de', heureDansFuseau: 'heure de … a', dateEtHeure: 'date et heure', fuseauHoraire: 'fuseau horaire',
       annee: 'annee de', mois: 'mois de', jourDuMois: 'jour du mois de', jourDeLaSemaine: 'jour de la semaine de',
       correspond: 'correspond au motif', trouverMotif: 'trouver le motif … dans', remplacerMotif: 'remplacer le motif … par … dans',
       ensembleVide: 'ensemble vide', ensembleDe: 'ensemble de', union: 'union de … et', intersection: 'intersection de … et', difference: 'difference de … et',
@@ -3486,6 +3737,15 @@ class AnalysePage {
         attendre(1, 'nombre', 'la plus grande valeur en nombre');
         attendre(2, 'nombre', 'une graine en nombre (avec la graine 42)');
         return NOMBRE;
+      case 'heureLocale':
+      case 'heureDansFuseau':
+      case 'dateEtHeure':
+        attendre(0, 'texte', expression.operation === 'dateEtHeure' ? 'une date écrite en texte' : 'un instant');
+        attendre(1, 'texte', 'un nom de fuseau');
+        verifierFuseaux(expression, this.erreur.bind(this));
+        return TEXTE;
+      case 'fuseauHoraire':
+        return TEXTE;
       case 'annee':
       case 'mois':
       case 'jourDuMois':
@@ -3923,10 +4183,15 @@ class AnalysePage {
     }
   }
 
+  /** Les noms qui créent une valeur (« point avec x 3 », « cercle avec rayon 2 ») : les types déclarés et leurs formes. */
+  private typesConstructibles(): string[] {
+    return [...[...this.resultat.typesDeclares].filter(([, t]) => !(t.genre === 'fiche' && t.role)).map(([nom]) => nom), ...this.resultat.formes.keys()];
+  }
+
   private calculDuTexte(partie: PartieChaine, habillage: { chemin: string; devise?: FormatDevise; forme?: 'dateLongue' | 'lettres' }, ligne: number): void {
     let expression: Expression;
     try {
-      expression = lireExpressionDuTexte(habillage.chemin, ligne);
+      expression = lireExpressionDuTexte(habillage.chemin, ligne, this.typesConstructibles());
     } catch (erreur) {
       if (!(erreur instanceof ErreurSyntaxique)) throw erreur;
       this.erreur(`le texte utilise {${partie.valeur}}, que Humalis ne sait pas lire : ${erreur.message}.`, ligne);
@@ -3952,7 +4217,7 @@ class AnalysePage {
     if (!lu || !unite) return false;
     let expression: Expression;
     try {
-      expression = lireExpressionDuTexte(lu[1]!, ligne);
+      expression = lireExpressionDuTexte(lu[1]!, ligne, this.typesConstructibles());
     } catch (erreur) {
       if (!(erreur instanceof ErreurSyntaxique)) throw erreur;
       this.erreur(`le texte utilise {${partie.valeur}}, que Humalis ne sait pas lire : ${erreur.message}.`, ligne);
@@ -3997,6 +4262,7 @@ class AnalysePage {
   /** Le type d'un champ de donnée, vu depuis une page. */
   private typeDeChamp(type: TypeChamp): TypeValeur {
     if (type.genre === 'liste') return listeDe(this.typeDeChamp(type.de));
+    if (type.genre === 'fiche') return typeTuple(type.champs.map((champ) => this.typeDeChamp(champ.type)));
     // « fichier : fichier … » : la page lit son nom, son type, sa taille et son adresse, jamais sa clé de rangement.
     if (type.genre === 'fichier') return TYPE_FICHIER_DU_SERVEUR;
     if (type.genre === 'donnee') return { genre: 'donnee', nom: type.nom };
@@ -4059,6 +4325,11 @@ class AnalysePage {
 
   private champDe(typeLu: TypeValeur, acces: AccesChamp): TypeValeur {
     const type = this.deplier(typeLu);
+    // Une valeur d'un rôle : seules ses fonctions s'appellent (et « .forme » donne le nom de son type).
+    if (type.genre === 'fiche' && type.role && acces.champ !== 'forme' && !(type.forme !== undefined && acces.champ === type.forme)) {
+      this.erreur(`seules les fonctions du rôle « ${type.modele} » s'appellent sur cette valeur (${[...(this.resultat.methodes.get(type.modele!)?.keys() ?? [])].map((f) => `.${f}()`).join(', ')}) : « ${acces.champ} » est un champ de l'un des types qui le respectent.`, acces.ligne);
+      return INCONNU;
+    }
     // Un type à plusieurs formes : « f.forme », un champ de toutes les formes, ou celui de la forme connue (« cas cercle »).
     if (type.genre === 'fiche' && type.formes) {
       if (acces.champ === 'forme') return TEXTE;
@@ -4831,6 +5102,7 @@ function habillageDe(texteLu: string): { chemin: string; devise?: FormatDevise; 
     if (!devise) return { erreur: `« ${argent[2]} » n'est pas une devise connue. Devises : FC, euros, dollars (et Ko, Mo pour une taille).${proposerNom(argent[2], [...Object.keys(DEVISES), 'Ko', 'Mo'])}` };
     return { chemin: argent[1], devise, mot: argent[2] };
   }
+  if (/^fuseau\s+horaire$/iu.test(texte)) return { chemin: texte };
   const pluriel = /^(\S+)\s+(\p{L}[\p{L}'-]*)$/u.exec(texte);
   if (pluriel) return { chemin: pluriel[1], pluriel: pluriel[2] };
   return { chemin: texte };
@@ -4852,6 +5124,7 @@ const DECRIRE_VALEUR_SERVEUR: Record<'ValeurAuChoix' | 'ValeurDeSecours' | 'Tabl
 export function decrireAnnote(annote: TypeAnnote): string {
   const rien = annote.ouRien ? ' ou rien' : '';
   if (annote.genre === 'liste' || annote.genre === 'ensemble') return `${annote.genre} de ${decrireAnnote(annote.de)}${rien}`;
+  if (annote.genre === 'tuple') return `(${annote.elements.map(decrireAnnote).join(', ')})${rien}`;
   if (annote.genre === 'nomme' || annote.genre === 'sorte') return annote.nom + rien;
   const bornes = 'bornes' in annote && annote.bornes ? ` entre ${annote.bornes.min} et ${annote.bornes.max}` : '';
   return `${annote.genre}${'entier' in annote && annote.entier ? ' entier' : ''}${bornes}${rien}`;
@@ -4876,6 +5149,8 @@ export function typeDeAnnote(annote: TypeAnnote, declares: Map<string, TypeValeu
       return { genre: 'fonction', retour: INCONNU };
     case 'liste':
       return listeDe(typeDeAnnote(annote.de, declares, diagnostics));
+    case 'tuple':
+      return typeTuple(annote.elements.map((element) => typeDeAnnote(element, declares, diagnostics)));
     case 'ensemble':
       return ensembleDe(typeDeAnnote(annote.de, declares, diagnostics));
     case 'sorte':
@@ -4942,6 +5217,7 @@ function enregistrerTypes(declarations: DeclarationType[], resultat: ResultatAna
   // `dansListe` : un type peut se contenir par une liste (un arbre : « enfants : liste de noeuds »), qui peut être vide.
   const typeDuChamp = (annote: TypeAnnote, dansListe: boolean): TypeValeur => {
     if (annote.genre === 'liste') return listeDe(typeDuChamp(annote.de, true));
+    if (annote.genre === 'tuple') return typeTuple(annote.elements.map((element) => typeDuChamp(element, dansListe)));
     if (annote.genre === 'nomme') {
       const nom = [annote.nom, annote.nom.replace(/[sx]$/, '')].find((n) => parNom.has(n));
       if (nom && dansListe && enCours.includes(nom)) return { genre: 'fiche', champs: [], modele: nom, recursif: true };
@@ -4954,6 +5230,13 @@ function enregistrerTypes(declarations: DeclarationType[], resultat: ResultatAna
     const formes: NonNullable<Extract<TypeValeur, { genre: 'fiche' }>['formes']> = [];
     const reunis: { nom: string; type: TypeValeur; date?: true }[] = [{ nom: 'forme', type: TEXTE }];
     for (const forme of declaration.formes!) {
+      // Le type caché d'un rôle : ses formes portent le nom des types, et ne se créent pas par leur nom.
+      if (declaration.role) {
+        const type = typeDuChamp(forme.champs[0]!.type, false);
+        reunis.push({ nom: forme.nom, type });
+        formes.push({ nom: forme.nom, champs: [{ nom: forme.nom, type }] });
+        continue;
+      }
       if (resultat.formes.has(forme.nom) || parNom.has(forme.nom)) {
         resultat.diagnostics.push({ gravite: 'erreur', ligne: forme.ligne, message: `« ${forme.nom} » nomme déjà ${parNom.has(forme.nom) ? 'un type' : 'une forme'} : chaque forme a son nom.` });
         continue;
@@ -4973,7 +5256,7 @@ function enregistrerTypes(declarations: DeclarationType[], resultat: ResultatAna
       }
       formes.push({ nom: forme.nom, champs });
     }
-    return { genre: 'fiche', champs: reunis, modele: declaration.nom, formes };
+    return { genre: 'fiche', champs: reunis, modele: declaration.nom, formes, ...(declaration.role ? { role: true as const } : {}) };
   };
   for (const nom of parNom.keys()) resoudre(nom);
 }

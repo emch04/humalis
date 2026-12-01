@@ -1,0 +1,35 @@
+# Une application qui emploie les méthodes et les rôles : un compte qui se dépose, et une liste de choses affichables.
+
+role affichable :
+    fonction description rend texte
+
+type compte qui respecte affichable :
+    titulaire : texte
+    solde : nombre
+
+    fonction deposer avec montant (nombre) :
+        changer solde par solde + montant
+
+    fonction description rend texte :
+        rendre "{titulaire} : {solde} €"
+
+type livret qui respecte affichable :
+    titulaire : texte
+    solde : nombre
+    taux : nombre
+
+    fonction description rend texte :
+        rendre "Livret de {titulaire} : {solde} € à {taux} %"
+
+fonction resume avec choses (liste de affichables) rend texte :
+    rendre joindre (transformer choses avec (c donne c.description())) avec " · "
+
+page "comptes" :
+    variable mien = compte avec titulaire "Camille" et solde 10
+    variable epargne = livret avec titulaire "Camille" et solde 200 et taux 3
+    titre "Mes comptes"
+    texte "{mien.description()}"
+    texte "{resume([mien, epargne])}"
+    bouton "Déposer 5 €"
+    quand l'utilisateur clique sur "Déposer 5 €" :
+        mien.deposer(5)

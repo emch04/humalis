@@ -12,6 +12,7 @@ using System.IO;
 using System.Linq;
 using System.Text;
 using System.Text.Json;
+using System.Text.RegularExpressions;
 
 namespace Humalis;
 
@@ -846,6 +847,48 @@ public static class V
     public static double MoisDe(object? date) => DateLue("mois de", date).Item2;
     public static double JourDuMoisDe(object? date) => DateLue("jour du mois de", date).Item3;
 
+    public static string FuseauHoraire()
+    {
+        var nom = TimeZoneInfo.Local.Id;
+        return TimeZoneInfo.TryConvertWindowsIdToIanaId(nom, out var iana) ? iana : nom;
+    }
+
+    private static TimeZoneInfo FuseauLu(object? nom)
+    {
+        if (nom is string zone && Regex.IsMatch(zone, "^[A-Za-z][A-Za-z0-9_+/-]*\\z"))
+        {
+            try { return TimeZoneInfo.FindSystemTimeZoneById(zone); }
+            catch (TimeZoneNotFoundException) { }
+            catch (InvalidTimeZoneException) { }
+        }
+        throw new ErreurHumalis($"le fuseau « {nom} » est inconnu.");
+    }
+
+    private static string HeureLue(object? instant, TimeZoneInfo fuseau)
+    {
+        if (instant is not string texte || !texte.Contains('T') ||
+            !DateTimeOffset.TryParse(texte, CultureInfo.InvariantCulture, DateTimeStyles.None, out var date))
+            throw new ErreurHumalis($"« heure de » attend un instant ; « {instant} » n’en est pas un.");
+        return TimeZoneInfo.ConvertTime(date, fuseau).ToString("HH:mm", CultureInfo.InvariantCulture);
+    }
+
+    public static string HeureLocale(object? instant) => HeureLue(instant, TimeZoneInfo.Local);
+
+    public static string HeureDansFuseau(object? instant, object? nom) => HeureLue(instant, FuseauLu(nom));
+
+    public static string DateEtHeure(object? texte, object? nom)
+    {
+        var fuseau = FuseauLu(nom);
+        const string format = "yyyy-MM-dd HH:mm";
+        if (texte is not string ecrit || !DateTime.TryParseExact(ecrit, format, CultureInfo.InvariantCulture, DateTimeStyles.None, out var murale) ||
+            murale.ToString(format, CultureInfo.InvariantCulture) != ecrit)
+            throw new ErreurHumalis($"« date et heure » attend une date au format AAAA-MM-JJ HH:MM ; « {texte} » n’en est pas une.");
+        if (fuseau.IsInvalidTime(murale))
+            throw new ErreurHumalis($"la date et heure « {texte} » n’existe pas dans le fuseau « {nom} ».");
+        var decalage = fuseau.IsAmbiguousTime(murale) ? fuseau.GetAmbiguousTimeOffsets(murale).Max() : fuseau.GetUtcOffset(murale);
+        return new DateTimeOffset(murale, decalage).UtcDateTime.ToString("yyyy-MM-dd'T'HH:mm:ss.fff'Z'", CultureInfo.InvariantCulture);
+    }
+
     /// « jour de la semaine de d » : « lundi »… « dimanche ».
     public static string JourDeLaSemaine(object? date)
     {
@@ -1120,7 +1163,7 @@ public static class V
     // ─── Dates ───────────────────────────────────────────────────────────
 
     public static string Aujourdhui() => DateTime.Now.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
-    public static string Maintenant() => DateTime.Now.ToString("yyyy-MM-ddTHH:mm:ss", CultureInfo.InvariantCulture);
+    public static string Maintenant() => DateTimeOffset.UtcNow.ToString("yyyy-MM-dd'T'HH:mm:ss.fff'Z'", CultureInfo.InvariantCulture);
 
     public static string Decaler(object? date, object? nombre, string unite, int signe)
     {

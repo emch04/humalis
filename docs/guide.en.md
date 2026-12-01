@@ -1977,6 +1977,23 @@ page "calendar" :
 `en date longue`, `en lettres`, `avec majuscule` and `initiales de` follow the
 page's language (see [several languages](#28-several-languages)).
 
+`heure de reunion` returns 24-hour text (“HH:MM”) in the device’s or
+server’s time zone. Add `a "Europe/Paris"` to read the same instant in
+another zone. `fuseau horaire` returns the local IANA time zone name.
+
+`date et heure` takes `YYYY-MM-DD HH:MM` text and an IANA time zone. A
+malformed date or a quoted unknown zone is reported at compile time. Computed
+texts are checked at run time. When clocks change, a skipped minute is rejected
+and a repeated minute selects the earlier instant. The C target requires POSIX
+for these operations, which are unavailable in WebAssembly.
+
+```humalis
+programme :
+    variable reunion = date et heure "2026-12-15 09:30" a "America/New_York"
+    afficher heure de reunion a "Europe/Paris"
+    afficher fuseau horaire
+```
+
 ---
 
 ## 11. Conditions
@@ -2441,6 +2458,111 @@ page "shapes" :
 ```
 
 `f.forme` gives the name of a value's form.
+
+### Tuples
+
+A tuple groups at least two values, which may have different types. The comma
+distinguishes it from a parenthesized calculation. Between two numbers, a
+space after the comma distinguishes `(3, 4)` from the decimal `(3,4)`. `variable (q, r) = …`
+binds the elements to variables in order. `element 2 de point` reads the
+second element. Write the position as an integer, starting at 1. The compiler
+checks the position and the number of variables.
+
+Write a tuple type as `(nombre, texte)`, for example
+`rend (nombre, texte)` or `avec point ((nombre, texte))`. A data field can
+also use that type, for example `position : (nombre, texte)`.
+
+```humalis
+fonction division avec dividende (nombre) et diviseur (nombre) rend (nombre, nombre) :
+    rendre (quotient de dividende par diviseur, reste de dividende par diviseur)
+
+programme :
+    variable (q, r) = division(17, 5)
+    afficher "{q} reste {r}"
+    variable point = (3, "nord")
+    afficher element 2 de point
+```
+
+### The methods of a type
+
+A function written in the block of a type, after its fields, is a method: it is called with a dot,
+`mien.deposer(5)`. In its body, each field is read by its name (`solde`), another method of the type
+is called without a dot (`deposer(solde)`), and `ce compte` is the whole record (`cette forme`,
+`cet objet`, depending on the type's name).
+
+```humalis
+type compte :
+    titulaire : texte
+    solde : nombre
+
+    fonction deposer avec montant (nombre) :
+        changer solde par solde + montant
+
+    fonction retirer avec montant (nombre) rend booleen :
+        si montant est superieur a solde :
+            rendre faux
+        changer solde par solde - montant
+        rendre vrai
+
+    fonction description rend texte :
+        rendre "{titulaire} : {solde} €"
+
+programme :
+    variable mien = compte avec titulaire "Camille" et solde 10
+    mien.deposer(5)
+    variable ok = mien.retirer(3)
+    afficher mien.description()
+```
+
+- A record is a copied value: a method that changes a field puts the changed record back in its
+  place. So it is called on a variable, a field (`banque.principal.deposer(5)`) or a list element
+  (`(element 2 de comptes).deposer(5)`), alone on a line; if it also returns a value, in
+  `variable ok = mien.retirer(3)`.
+- A method follows the rules of a calculation function: it shows nothing and sends nothing. It
+  returns a value, changes a field, or both.
+- In a type with several forms, a method uses `selon cette forme :`, and each `cas` reads the fields
+  of its form by their names.
+
+### Roles
+
+A role says what a type can do: `role affichable :`, then signatures, without a body. A type promises
+it with `qui respecte`, and writes each of its functions; the compiler names the one that is missing
+or different. A function that receives an `affichable` then accepts any value of a type that respects
+it, and `chose.description()` calls the method of the right type.
+
+```humalis
+role affichable :
+    fonction description rend texte
+
+type compte qui respecte affichable :
+    titulaire : texte
+    solde : nombre
+
+    fonction description rend texte :
+        rendre "{titulaire} : {solde} €"
+
+type livret qui respecte affichable :
+    titulaire : texte
+    taux : nombre
+
+    fonction description rend texte :
+        rendre "livret de {titulaire} à {taux} %"
+
+fonction montrer avec chose (affichable) rend texte :
+    rendre "→ {chose.description()}"
+
+programme :
+    variable mien = compte avec titulaire "Camille" et solde 10
+    variable choses (liste de affichables) = [mien, livret avec titulaire "Lou" et taux 3]
+    pour chaque chose dans choses :
+        afficher montrer(chose)
+```
+
+- A role is written wherever a type is written: a received value, `rend`, a field, `liste de
+  affichables`, and a variable: `variable choses (liste de affichables) = […]`.
+- On a value of a role, only its functions are called; `chose.forme` gives the name of its type
+  ("compte"). In JSON it is written `{"forme": "compte", "compte": {…}}`, and reads back as is.
+- Two types that respect the same role may have fields with the same name and different types.
 
 ### Numbers, dates and patterns
 
@@ -5397,7 +5519,8 @@ without a network, and the browser offers to install it as an application. With 
 network, the page always comes from the site, so it stays up to date. A page never
 opened says there is no network. Server data (`/api`, `/auth`) is never kept. Each
 compilation that changes the site replaces what was kept. For the installed
-application's icon, also give a `logo` (a 512-pixel square PNG, or an SVG).
+application's icon, also give a `logo` (a 512-pixel square PNG, or an SVG). The `marque`
+colour of the `theme` block colours its bar, and `couleur fond` its launch screen.
 
 On the desktop, the same `adresse` is used for automatic updates: the installed
 application looks for a new version in the `mises-a-jour/` folder of that

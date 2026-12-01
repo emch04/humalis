@@ -73,7 +73,9 @@ HValeur h_date_du_jour(void) {
 #ifdef _WIN32
   localtime_s(&local, &maintenant);
 #else
+  h_verrouiller_fuseau();
   localtime_r(&maintenant, &local);
+  h_deverrouiller_fuseau();
 #endif
   char t[16];
   strftime(t, sizeof t, "%Y-%m-%d", &local);
@@ -92,6 +94,196 @@ HValeur h_maintenant(void) {
   snprintf(t, sizeof t, "%04lld-%02lld-%02lldT%02lld:%02lld:%02lld.%03ldZ", (long long)a, (long long)m, (long long)j, (long long)(reste / 3600), (long long)(reste / 60 % 60), (long long)(reste % 60), (long)(ts.tv_nsec / 1000000));
   return h_texte_n(t, strlen(t));
 }
+
+#if !defined(__wasi__) && !defined(__wasm__) && !defined(H_SANS_SYSTEME) && !defined(_WIN32)
+/* TZ est partagé par les tâches. Les lectures voisines attendent sa restauration. */
+static bool h_zone_iana(const char *nom) {
+  if (!nom || !strchr("ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz", nom[0]) || !nom[0]) return false;
+  if (nom[strspn(nom, "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789_+/-")] || strstr(nom, "//") ||
+      strncmp(nom, "posix/", 6) == 0 || strncmp(nom, "right/", 6) == 0 || strcmp(nom, "localtime") == 0) return false;
+  const char *dossier = getenv("TZDIR");
+  char chemin[1024], signature[4];
+  int taille = snprintf(chemin, sizeof chemin, "%s/%s", dossier ? dossier : "/usr/share/zoneinfo", nom);
+  if (taille < 0 || (size_t)taille >= sizeof chemin) return false;
+  struct stat infos;
+  if (stat(chemin, &infos) != 0 || !S_ISREG(infos.st_mode)) return false;
+  FILE *fichier = fopen(chemin, "rb");
+  if (!fichier) return false;
+  bool connu = fread(signature, 1, sizeof signature, fichier) == sizeof signature && memcmp(signature, "TZif", 4) == 0;
+  fclose(fichier);
+  return connu;
+}
+
+static const char *h_zone_ecrite(HValeur zone) {
+  if (zone.genre == H_TEXTE && strlen(h_t(zone)->car) == h_t(zone)->octets) return h_t(zone)->car;
+  return "";
+}
+
+typedef struct {
+  char *avant;
+  bool change;
+} HFuseau;
+
+/** Même en cas de refus, le fuseau est restauré avant que l'erreur ne remonte. */
+static bool h_ouvrir_fuseau(HFuseau *etat, const char *zone) {
+  h_verrouiller_fuseau();
+  *etat = (HFuseau){ NULL, false };
+  if (!zone) return true;
+  if (!h_zone_iana(zone)) { h_deverrouiller_fuseau(); return false; }
+  const char *avant = getenv("TZ");
+  if (avant && !(etat->avant = strdup(avant))) { h_deverrouiller_fuseau(); return false; }
+  if (setenv("TZ", zone, 1) != 0) {
+    free(etat->avant);
+    h_deverrouiller_fuseau();
+    return false;
+  }
+  etat->change = true;
+  tzset();
+  return true;
+}
+
+static void h_fermer_fuseau(HFuseau etat) {
+  int erreur = 0;
+  if (etat.change) {
+    erreur = etat.avant ? setenv("TZ", etat.avant, 1) : unsetenv("TZ");
+    free(etat.avant);
+    tzset();
+  }
+  h_deverrouiller_fuseau();
+  if (erreur) h_erreur("impossible de rétablir le fuseau horaire de l’appareil.");
+}
+
+HValeur h_fuseau_horaire(void) {
+  // TZ peut contenir un nom explicite. À défaut, l'appareil indique souvent le fichier IANA par un lien.
+  char nom[1024] = "";
+  h_verrouiller_fuseau();
+  const char *zone = getenv("TZ");
+  if (zone && zone[0] == ':') zone++;
+  if (h_zone_iana(zone)) snprintf(nom, sizeof nom, "%s", zone);
+  if (!nom[0]) {
+    char chemin[1024];
+    ssize_t n = readlink("/etc/localtime", chemin, sizeof chemin - 1);
+    if (n > 0) {
+      chemin[n] = '\0';
+      const char *segment = strstr(chemin, "zoneinfo/");
+      if (segment && h_zone_iana(segment + 9)) snprintf(nom, sizeof nom, "%s", segment + 9);
+    }
+  }
+  if (!nom[0]) {
+    FILE *fichier = fopen("/etc/timezone", "r");
+    if (fichier) {
+      if (fgets(nom, sizeof nom, fichier)) nom[strcspn(nom, "\r\n")] = '\0';
+      fclose(fichier);
+    }
+    if (!h_zone_iana(nom)) snprintf(nom, sizeof nom, "UTC");
+  }
+  h_deverrouiller_fuseau();
+  if (!strcmp(nom, "Etc/UTC") || !strcmp(nom, "Etc/GMT") || !strcmp(nom, "GMT")) return h_texte("UTC");
+  return h_texte_n(nom, strlen(nom));
+}
+
+/** Lit les composantes d'une minute grégorienne sans interpréter de fuseau. */
+static bool h_lire_minute(const char *s, char separateur, int64_t *secondes) {
+  if (strlen(s) < 16) return false;
+  for (int i = 0; i < 16; i++) {
+    char fixe = i == 4 || i == 7 ? '-' : i == 10 ? separateur : i == 13 ? ':' : 0;
+    if (fixe ? s[i] != fixe : s[i] < '0' || s[i] > '9') return false;
+  }
+  int a = atoi(s), m = atoi(s + 5), j = atoi(s + 8), h = atoi(s + 11), mn = atoi(s + 14);
+  if (!a || m < 1 || m > 12 || j < 1 || j > h_jours_du_mois(a, m) || h > 23 || mn > 59) return false;
+  *secondes = h_jours_depuis_1970(a, m, j) * 86400 + h * 3600 + mn * 60;
+  return true;
+}
+
+static int h_deux_chiffres(const char *s) {
+  return strspn(s, "0123456789") >= 2 ? (s[0] - '0') * 10 + s[1] - '0' : -1;
+}
+
+static bool h_lire_instant(const char *s, int64_t *secondes) {
+  if (!h_lire_minute(s, 'T', secondes)) return false;
+  s += 16;
+  if (*s == ':') {
+    int sec = h_deux_chiffres(++s);
+    if (sec < 0 || sec > 59) return false;
+    *secondes += sec;
+    s += 2;
+    if (*s == '.') {
+      size_t chiffres = strspn(++s, "0123456789");
+      if (!chiffres) return false;
+      s += chiffres;
+    }
+  }
+  if (!strcmp(s, "Z")) return true;
+  int signe = *s == '+' ? 1 : *s == '-' ? -1 : 0;
+  if (!signe) return false;
+  int h = h_deux_chiffres(++s);
+  if (h < 0 || h > 23) return false;
+  s += 2;
+  if (*s == ':') s++;
+  int min = h_deux_chiffres(s);
+  if (min < 0 || min > 59 || s[2]) return false;
+  *secondes -= signe * (h * 3600 + min * 60);
+  return true;
+}
+
+HValeur h_heure_fuseau(HValeur instant, HValeur zone, bool nommee) {
+  const char *nom = nommee ? h_zone_ecrite(zone) : NULL;
+  int64_t secondes;
+  if (!h_lire_instant(h_zone_ecrite(instant), &secondes))
+    h_erreur("« heure de » attend un instant ; %s n’en est pas un.", h_extrait(instant));
+  HFuseau etat;
+  if (!h_ouvrir_fuseau(&etat, nom)) h_erreur("le fuseau « %s » est inconnu.", nom);
+  struct tm locale;
+  time_t horloge = (time_t)secondes;
+  bool ok = localtime_r(&horloge, &locale) != NULL;
+  h_fermer_fuseau(etat);
+  if (!ok) h_erreur("« heure de » attend un instant ; %s n’en est pas un.", h_extrait(instant));
+  char heure[6];
+  strftime(heure, sizeof heure, "%H:%M", &locale);
+  return h_texte_n(heure, strlen(heure));
+}
+
+static bool h_projection_locale(int64_t secondes, int64_t *murale) {
+  struct tm locale;
+  time_t horloge = (time_t)secondes;
+  if (!localtime_r(&horloge, &locale)) return false;
+  *murale = h_jours_depuis_1970(locale.tm_year + 1900, locale.tm_mon + 1, locale.tm_mday) * 86400
+    + locale.tm_hour * 3600 + locale.tm_min * 60 + locale.tm_sec;
+  return true;
+}
+
+HValeur h_date_et_heure(HValeur date, HValeur zone) {
+  const char *nom = h_zone_ecrite(zone), *texte = h_zone_ecrite(date);
+  int64_t murale;
+  if (strlen(texte) != 16 || !h_lire_minute(texte, ' ', &murale))
+    h_erreur("« date et heure » attend une date au format AAAA-MM-JJ HH:MM ; « %s » n’en est pas une.", texte);
+  HFuseau etat;
+  if (!h_ouvrir_fuseau(&etat, nom)) h_erreur("le fuseau « %s » est inconnu.", nom);
+  int64_t retenu = INT64_MAX;
+  for (int delta = -86400; delta <= 86400; delta += 86400) {
+    int64_t voisin = murale + delta, locale;
+    if (!h_projection_locale(voisin, &locale)) continue;
+    int64_t candidat = murale - (locale - voisin);
+    if (candidat < retenu && h_projection_locale(candidat, &locale) && locale == murale) retenu = candidat;
+  }
+  h_fermer_fuseau(etat);
+  if (retenu == INT64_MAX) h_erreur("la date et heure « %s » n’existe pas dans le fuseau « %s ».", texte, nom);
+  int64_t jours = retenu >= 0 ? retenu / 86400 : (retenu - 86399) / 86400;
+  int64_t reste = retenu - jours * 86400, a, m, j;
+  h_date_de_jours(jours, &a, &m, &j);
+  char iso[40];
+  snprintf(iso, sizeof iso, "%04lld-%02lld-%02lldT%02lld:%02lld:%02lld.000Z",
+    (long long)a, (long long)m, (long long)j, (long long)(reste / 3600), (long long)(reste / 60 % 60), (long long)(reste % 60));
+  return h_texte_n(iso, strlen(iso));
+}
+#else
+static H_SANS_RETOUR void h_sans_fuseau(void) {
+  h_erreur("les fuseaux horaires demandent un système POSIX : compilez sans --wasm sur un système compatible.");
+}
+HValeur h_fuseau_horaire(void) { h_sans_fuseau(); }
+HValeur h_heure_fuseau(HValeur instant, HValeur zone, bool nommee) { (void)instant; (void)zone; (void)nommee; h_sans_fuseau(); }
+HValeur h_date_et_heure(HValeur date, HValeur zone) { (void)date; (void)zone; h_sans_fuseau(); }
+#endif
 
 HValeur h_decaler_date(HValeur date, HValeur nombre, int signe, const char *unite) {
   if (date.genre == H_RIEN || (date.genre == H_TEXTE && h_t(date)->octets == 0)) return h_texte("");
@@ -254,8 +446,12 @@ void h_supprimer_fichier(HValeur chemin) { (void)chemin; h_sans_systeme("supprim
 #endif
 
 HValeur h_environnement(HValeur nom) {
-  const char *v = getenv(h_chemin(nom));
-  return v ? h_texte_utf8(v, strlen(v)) : H_RIEN_V;
+  const char *cle = h_chemin(nom);
+  h_verrouiller_fuseau();
+  const char *v = getenv(cle);
+  HValeur valeur = v ? h_texte_utf8(v, strlen(v)) : H_RIEN_V;
+  h_deverrouiller_fuseau();
+  return valeur;
 }
 
 `;

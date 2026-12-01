@@ -1,0 +1,15 @@
+# Une application qui emploie les fuseaux horaires et les tuples : l'heure ici et ailleurs, et une division en deux résultats.
+
+fonction division avec dividende (nombre) et diviseur (nombre) rend (nombre, nombre) :
+    rendre (quotient de dividende par diviseur, reste de dividende par diviseur)
+
+page "horloges" :
+    variable reunion = date et heure "2026-12-15 09:30" a "America/New_York"
+    variable (parts, restes) = division(17, 5)
+    titre "Horloges"
+    texte "Ici, fuseau {fuseau horaire}"
+    texte "Réunion de New York : {heure de reunion a "Europe/Paris"} à Paris, {heure de reunion a "Asia/Tokyo"} à Tokyo"
+    texte "17 parts de 5 : {parts} et il reste {restes}"
+    bouton "Quelle heure à Tokyo ?"
+    quand l'utilisateur clique sur "Quelle heure à Tokyo ?" :
+        afficher "À Tokyo, il est {heure de maintenant a "Asia/Tokyo"}"

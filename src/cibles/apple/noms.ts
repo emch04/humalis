@@ -7,6 +7,7 @@ import { camel as camelJs, pascal as pascalJs } from '../web/noms.js';
 
 /** Les mots que Swift réserve, et les noms qu'une vue SwiftUI utilise déjà. */
 const RESERVES = new Set([
+  'heureLocaleHumalis', 'heureDansFuseauHumalis', 'dateEtHeureHumalis', 'fuseauHoraireHumalis',
   'associatedtype', 'as', 'async', 'await', 'break', 'case', 'catch', 'class', 'continue', 'default', 'defer', 'deinit',
   'do', 'else', 'enum', 'extension', 'fallthrough', 'false', 'fileprivate', 'for', 'func', 'guard', 'if', 'import', 'in',
   'init', 'inout', 'internal', 'is', 'let', 'nil', 'operator', 'precedencegroup', 'private', 'protocol', 'public',

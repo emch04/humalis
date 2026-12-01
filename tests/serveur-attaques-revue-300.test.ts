@@ -6,7 +6,7 @@ import { dirname, join } from 'node:path';
 import { compiler } from '../src/compilateur.js';
 import { genererProjetServeur } from '../src/cibles/serveur/projet.js';
 import { fichiersEntree } from '../src/cibles/serveur/entree.js';
-import { installerSiBesoin } from './aide-installation.js';
+import { installerSiBesoin, dossierDEssai } from './aide-installation.js';
 
 /**
  * La revue de sécurité de ce qui est entré dans la 3.0.0 (17 novembre 2026), rejouée sur de VRAIS serveurs produits :
@@ -56,7 +56,7 @@ await c.close();`;
 }
 
 describe('la revue de sécurité de la 3.0.0, sur trois services produits', () => {
-  const dossier = join(tmpdir(), 'humalis-revue-300');
+  const dossier = dossierDEssai('humalis-revue-300');
   let r: Releve;
   let documents: Releve | undefined;
 
@@ -146,7 +146,7 @@ describe('la revue de sécurité de la 3.0.0, sur trois services produits', () =
 });
 
 describe('la revue de sécurité de la 3.0.0, sur un serveur seul', () => {
-  const dossier = join(tmpdir(), 'humalis-revue-300-seul');
+  const dossier = dossierDEssai('humalis-revue-300-seul');
   let r: Releve;
   let documents: Releve | undefined;
 

@@ -11,7 +11,7 @@ import { avertissementsLiensVersUnFichier } from '../commun/liens-fichiers.js';
 import { TACHES_CS } from './bibliotheque/taches.js';
 import { utiliseTaches } from '../web/taches.js';
 import { paquetWix, OUTILS_DOTNET, scriptPublierWindows, VERSION_WIX } from './installateur.js';
-import { listesChangeesSurPlace } from '../../ri/actions.js';
+import { finitToujours, listesChangeesSurPlace } from '../../ri/actions.js';
 import { refusDesEnvoisAuServeur } from '../commun/envois-serveur.js';
 import { camel as camelJson } from '../web/noms.js';
 import { refusStyleConditionnel, stylesConditionnels } from '../commun/styles-conditionnels.js';
@@ -220,7 +220,7 @@ function fonctionsCs(application: Application, partages: Map<string, Lieu>, diag
         for (const p of f.parametres) if (p.type.genre === 'nombre' && p.type.entier) e.ligne(`V.Entier(${nomCs(p.nom)}, ${chaineCs(`la fonction « ${f.nom} » (${p.nom})`)});`);
         for (const p of f.parametres) if (p.type.genre === 'nombre' && p.type.bornes) e.ligne(`V.Bornes(${nomCs(p.nom)}, ${p.type.bornes.min}d, ${p.type.bornes.max}d, ${chaineCs(`la fonction « ${f.nom} » attend pour « ${p.nom} »`)});`);
         actions.ecrire(e, f.corps);
-        if (f.corps.at(-1)?.type !== 'rendre') e.ligne('return null;');
+        if (!finitToujours(f.corps)) e.ligne('return null;');
       });
       e.ligne('}');
       e.ligne();

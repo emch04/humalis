@@ -44,8 +44,8 @@ function produire(source: string, nom: string): { dossier: string; c: string; js
   const cc = spawnSync(compilateurC, [...options, '-std=c11', '-pthread', '-Wall', '-Wextra', '-DH_COMPTER', '-o', 'programme', 'programme.c', 'humalis.c', ...liens], { cwd: join(dossier, 'c'), encoding: 'utf8' });
   expect(cc.stderr).not.toMatch(/warning|error/);
   expect(cc.status).toBe(0);
-  // Les tâches demandent des fils d'exécution : pas de WebAssembly pour elles (refusées à la compilation).
-  if (wasm && !/^\s*lancer tache /m.test(source)) {
+  // Les capacités absentes en WebAssembly restent comparées entre Node et le C natif.
+  if (wasm && verifierPourC(r.application!, `${nom}.humalis`, { wasm: true }).length === 0) {
     writeFileSync(join(dossier, 'c', 'lancer.mjs'), LANCER_WASM);
     const w = spawnSync(clangWasm, ['--target=wasm32-wasip1', ...OPTIONS_WASM, '-Wall', '-Wextra', '-DH_COMPTER', '-o', 'programme.wasm', 'programme.c', 'humalis.c', ...liens, '-lsetjmp'], { cwd: join(dossier, 'c'), encoding: 'utf8' });
     expect(w.stderr).not.toMatch(/warning|error/);
@@ -174,6 +174,37 @@ describe.skipIf(!ccPresent)('la cible C : le code produit', () => {
     const c = genererProgrammeC(compiler(source).application!, { nom: 'l', source: 'l.humalis' }).get('programme.c')!;
     expect(c).toContain('static HValeur lente(double n) {');
     expect(comparer(source, 'lente').sortie).toBe('rattrapé : « element 5 de … » : la liste a 2 éléments, de la position 1 à 2.\n');
+  }, 60_000);
+
+  it('les fuseaux horaires en WebAssembly sont refusés à la ligne de chaque opération', () => {
+    const source = programme('programme :', '>afficher fuseau horaire', '>afficher heure de maintenant');
+    const application = compiler(source).application!;
+    const diagnostics = verifierPourC(application, 'fuseaux.humalis', { wasm: true });
+    expect(diagnostics.map((d) => d.ligne)).toEqual([2, 3]);
+    expect(diagnostics.every((d) => d.message.includes('les fuseaux horaires demandent un système POSIX'))).toBe(true);
+  });
+
+  it('le C conserve le fuseau initial et traite les changements d’heure comme Node', () => {
+    const source = programme('programme :',
+      '>variable repetition = date et heure "2026-11-01 01:30" a "America/New_York"',
+      '>afficher heure de repetition a "UTC"',
+      '>afficher heure de repetition',
+      '>essayer :',
+      '>>afficher date et heure "2026-03-08 02:30" a "America/New_York"',
+      '>si erreur :',
+      '>>afficher raison',
+      '>variable zone = "Asia/Inconnue"',
+      '>essayer :',
+      '>>afficher heure de repetition a zone',
+      '>si erreur :',
+      '>>afficher raison',
+      '>afficher heure de repetition',
+    );
+    const resultat = comparer(source, 'fuseaux-changements').sortie.split('\n');
+    expect(resultat[0]).toBe('05:30');
+    expect(resultat[1]).toBe(resultat[4]);
+    expect(resultat[2]).toContain('n’existe pas dans le fuseau « America/New_York »');
+    expect(resultat[3]).toBe('le fuseau « Asia/Inconnue » est inconnu.');
   }, 60_000);
 
   it('les tâches ne vont pas en WebAssembly (sans fils d’exécution) : refusées avec leur ligne', () => {
@@ -330,5 +361,19 @@ describe.skipIf(!ccPresent)('la commande « humalis compile --cible c »', () =>
     } finally {
       rmSync(dossier, { recursive: true, force: true });
     }
+  }, 60_000);
+});
+
+describe.skipIf(!ccPresent)('la cible C : une fonction jamais appelée (défaut trouvé le 1er décembre)', () => {
+  it('se compile sans avertissement, avec -Wall -Wextra', () => {
+    const source = programme('fonction inutile avec x (nombre) rend nombre :', '>rendre x * 2', '', 'type compte :', '>solde : nombre', '', '>fonction double rend nombre :', '>>rendre solde * 2', '', 'programme :', '>afficher 1');
+    expect(comparer(source, 'jamais-appelee').sortie).toBe('1\n');
+  }, 60_000);
+});
+
+describe.skipIf(!ccPresent)('la cible C et la cible programme : vrai et faux (défaut trouvé le 1er décembre)', () => {
+  it('un booléen s’affiche « vrai » ou « faux », seul, dans un texte, dans une liste et dans une fiche', () => {
+    const source = programme('programme :', '>variable ok = 2 est superieur a 1', '>afficher ok', '>afficher faux', '>afficher "{ok}"', '>afficher [vrai, faux]', '>afficher fiche avec ok vrai et n 3', '>variable non_plus = 1 est superieur a 2', '>afficher "fini : {non_plus}"');
+    expect(comparer(source, 'vrai-faux').sortie).toBe('vrai\nfaux\nvrai\n[ vrai, faux ]\n{ ok: vrai, n: 3 }\nfini : faux\n');
   }, 60_000);
 });

@@ -416,6 +416,7 @@ export class ServeurMemoire {
   private valeur(v: ValeurServeurRI, e: Contexte): unknown {
     switch (v.genre) {
       case 'valeur': return v.valeur;
+      case 'maintenant': return new Date().toISOString();
       case 'aujourdhui': return aujourdhui();
       case 'champ': return e.fiches.get(v.fiche)?.[v.champ === 'id' ? 'id' : camel(v.champ)];
       case 'libre': return e.locaux.get(v.identifiant);

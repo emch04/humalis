@@ -103,3 +103,24 @@ export function actionsQuiLevent(actions: Action[], leve: (nom: string) => boole
   };
   return dans(actions);
 }
+
+/**
+ * Vrai si ces actions finissent toujours, par « rendre » ou « refuser », dans chaque branche (un « si » avec son
+ * « sinon », un « selon » avec son « sinon »). Une fonction ainsi écrite n'a pas besoin d'un retour final : Swift et C#
+ * le signaleraient comme jamais exécuté.
+ */
+export function finitToujours(actions: Action[]): boolean {
+  const derniere = actions.at(-1);
+  if (!derniere) return false;
+  switch (derniere.type) {
+    case 'rendre':
+    case 'refus':
+      return true;
+    case 'si':
+      return derniere.sinon.length > 0 && finitToujours(derniere.alors) && finitToujours(derniere.sinon);
+    case 'selon':
+      return derniere.sinon.length > 0 && derniere.cas.every((c) => finitToujours(c.corps)) && finitToujours(derniere.sinon);
+    default:
+      return false;
+  }
+}

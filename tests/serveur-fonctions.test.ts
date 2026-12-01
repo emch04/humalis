@@ -8,7 +8,7 @@ import { lireApiExterne } from '../src/cibles/serveur/api-externe.js';
 import { genererProjetServeur } from '../src/cibles/serveur/projet.js';
 import { Machine } from '../src/machine/machine.js';
 import { erreurs, programme } from './analyse/aide.js';
-import { installerSiBesoin } from './aide-installation.js';
+import { installerSiBesoin, dossierDEssai } from './aide-installation.js';
 
 // Sur le serveur : les fonctions sans nom, « transformer », « filtrer », « trier … avec », « cumuler », et une
 // condition rendue comme une valeur.
@@ -53,7 +53,7 @@ describe('les fonctions sans nom sur le serveur', () => {
   it('le serveur produit se construit (TypeScript)', () => {
     const { application, diagnostics } = compiler(TACHE);
     expect(diagnostics.filter((d) => d.gravite === 'erreur').map((d) => d.message)).toEqual([]);
-    const dossier = join(tmpdir(), 'humalis-serveur-fonctions');
+    const dossier = dossierDEssai('humalis-serveur-fonctions');
     rmSync(join(dossier, 'src'), { recursive: true, force: true });
     const fichiers = genererProjetServeur(application!.serveurs[0], { nom: 'mots', source: 'mots.humalis' });
     for (const [chemin, contenu] of fichiers) {

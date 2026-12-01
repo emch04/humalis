@@ -416,7 +416,9 @@ export class GenerateurPage implements HotePage {
     if (/\bMarker\(/.test(tout)) e.ligne('import MapKit');
     e.ligne();
     e.bloc(`struct ${this.nomStruct}: View {`, () => {
-      this.ecrireProprietes(e, tout);
+      const initialisation = this.etatsInitialisesEnsemble();
+      this.ecrireProprietes(e, tout, initialisation);
+      if (initialisation.size > 0) this.ecrireInitialisation(e, tout, initialisation);
       e.ligne();
       this.ecrireBody(e, corps, chargements, minuteries, corpsExact);
       for (const f of this.fonctions) e.ligne(`\n${f.code}`.trimEnd());
@@ -505,14 +507,17 @@ export class GenerateurPage implements HotePage {
     );
   }
 
-  private ecrireProprietes(e: Ecrivain, tout: string): void {
+  private ecrireProprietes(e: Ecrivain, tout: string, initialisation: ReadonlySet<string>): void {
     const types = this.app.types;
     e.indenter(() => {});
     for (const p of this.parametres ?? []) e.ligne(`let ${nomSwift(p.nom)}: ${types.swift(p.type)}`);
     for (const p of this.ecran.parametresAdresse ?? []) e.ligne(`let ${nomSwift(p)}: String`);
     if (/\bsousPage\b/.test(tout)) e.ligne('var sousPage: AnyView? = nil');
     for (const f of this.ecran.filtres ?? []) e.ligne(`@State var ${nomSwift(f.nom)}: ${f.nombre ? 'Double?' : 'String?'}`);
-    for (const etat of this.ecran.etat) this.ecrireEtat(e, etat);
+    for (const etat of this.ecran.etat) {
+      if (initialisation.has(etat.nom)) e.ligne(`@State private var ${nomSwift(etat.nom)}: ${types.swift(etat.type, etat.facultatif ?? false)}`);
+      else this.ecrireEtat(e, etat);
+    }
     for (const champ of this.champsEtat) e.ligne(`@State private var ${champ.variable} = ${champ.sorte === 'case' ? 'false' : '""'}`);
     for (const champ of this.champsEtat) if (champ.depart) e.ligne(`@State private var ${champ.depart}: ${champ.sorte === 'case' ? 'Bool' : 'String'}? = nil`);
     const visibles = [...new Set([...this.montres, ...this.caches, ...this.fenetres])];
@@ -542,6 +547,41 @@ export class GenerateurPage implements HotePage {
     }
   }
 
+  /** Une projection de fiche et son état source partagent la valeur calculée au démarrage. */
+  private etatsInitialisesEnsemble(): Set<string> {
+    const etats = this.ecran.etat.filter((etat) => !etat.memorisee && !etat.horsLigne);
+    const noms = new Set(etats.map((etat) => etat.nom));
+    const aUneProjection = etats.some(({ initiale }) => initiale.type === 'champDonnee' &&
+      initiale.objet.type === 'variable' && noms.has(initiale.objet.nom));
+    return aUneProjection ? noms : new Set();
+  }
+
+  private ecrireInitialisation(e: Ecrivain, tout: string, ensemble: ReadonlySet<string>): void {
+    const types = this.app.types;
+    const parametres = [
+      ...(this.parametres ?? []).map(({ nom, type }) => [nomSwift(nom), types.swift(type)] as const),
+      ...(this.ecran.parametresAdresse ?? []).map((nom) => [nomSwift(nom), 'String'] as const),
+      ...(this.ecran.filtres ?? []).map(({ nom, nombre }) => [nomSwift(nom), nombre ? 'Double? = nil' : 'String? = nil'] as const),
+      ...(/\bsousPage\b/.test(tout) ? [['sousPage', 'AnyView? = nil']] as const : []),
+    ];
+    e.ligne();
+    e.bloc(`init(${parametres.map(([nom, type]) => `${nom}: ${type}`).join(', ')}) {`, () => {
+      const filtres = new Set((this.ecran.filtres ?? []).map((f) => nomSwift(f.nom)));
+      for (const [nom] of parametres) {
+        e.ligne(filtres.has(nom) ? `_${nom} = State(initialValue: ${nom})` : `self.${nom} = ${nom}`);
+      }
+      const precedents = new Set<string>();
+      for (const etat of this.ecran.etat) {
+        if (!ensemble.has(etat.nom)) continue;
+        const nom = nomSwift(etat.nom);
+        const type = types.swift(etat.type, etat.facultatif ?? false);
+        precedents.add(etat.nom);
+        e.ligne(`let ${nom}: ${type} = ${this.valeurInitiale(etat, precedents)}`);
+        e.ligne(`_${nom} = State(initialValue: ${nom})`);
+      }
+    });
+  }
+
   private calculs(nom: string): Lecture | undefined {
     return this.portee.variables.get(nom);
   }
@@ -565,12 +605,16 @@ export class GenerateurPage implements HotePage {
     return remplacer(valeur, vues) as Valeur;
   }
 
+  private valeurInitiale(etat: Etat, precedents: ReadonlySet<string>): string {
+    const v = this.valeurs.expr(this.initialeAutonome(etat.initiale, precedents), etat.type);
+    return etat.facultatif ? this.valeurs.versOpt(v, etat.type) : this.valeurs.vers(v, etat.type);
+  }
+
   private ecrireEtat(e: Ecrivain, etat: Etat): void {
     const types = this.app.types;
     const opt = etat.facultatif ?? false;
     const type = types.swift(etat.type, opt);
-    const v = this.valeurs.expr(this.initialeAutonome(etat.initiale, new Set([etat.nom])), etat.type);
-    const initiale = opt ? this.valeurs.versOpt(v, etat.type) : this.valeurs.vers(v, etat.type);
+    const initiale = this.valeurInitiale(etat, new Set([etat.nom]));
     const nom = nomSwift(etat.nom);
     if (etat.memorisee || etat.horsLigne) {
       const cle = `${this.app.cle}:${simplifier(this.ecran.nom)}:${simplifier(etat.nom)}`;

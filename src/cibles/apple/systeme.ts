@@ -1403,7 +1403,7 @@ import SwiftUI
     #endif
 }
 
-@MainActor final class ConnexionGoogle: NSObject, @preconcurrency ASWebAuthenticationPresentationContextProviding {
+@MainActor final class ConnexionGoogle: NSObject {
     private static var service: String { ProcessInfo.processInfo.environment["HUMALIS_ESSAI_GOOGLE"] ?? "" }
 
     func presentationAnchor(for session: ASWebAuthenticationSession) -> ASPresentationAnchor { fenetreDeConnexion() }
@@ -1446,7 +1446,14 @@ import SwiftUI
     }
 }
 
-@MainActor final class ConnexionApple: NSObject, @preconcurrency ASAuthorizationControllerDelegate, @preconcurrency ASAuthorizationControllerPresentationContextProviding {
+// Swift 6.4 (Xcode 27) sait déjà ces protocoles isolés au fil principal ; avant, « @preconcurrency » évite une erreur.
+#if compiler(>=6.4)
+extension ConnexionGoogle: ASWebAuthenticationPresentationContextProviding {}
+#else
+extension ConnexionGoogle: @preconcurrency ASWebAuthenticationPresentationContextProviding {}
+#endif
+
+@MainActor final class ConnexionApple: NSObject {
     private var suite: CheckedContinuation<String, Error>?
 
     func jeton(nonce: String) async throws -> String {
@@ -1476,6 +1483,13 @@ import SwiftUI
 
     func presentationAnchor(for controller: ASAuthorizationController) -> ASPresentationAnchor { fenetreDeConnexion() }
 }
+
+// Swift 6.4 (Xcode 27) sait déjà ces protocoles isolés au fil principal ; avant, « @preconcurrency » évite une erreur.
+#if compiler(>=6.4)
+extension ConnexionApple: ASAuthorizationControllerDelegate, ASAuthorizationControllerPresentationContextProviding {}
+#else
+extension ConnexionApple: @preconcurrency ASAuthorizationControllerDelegate, @preconcurrency ASAuthorizationControllerPresentationContextProviding {}
+#endif
 
 extension Session {
     /** « se connecter avec apple » : la fenêtre du système, puis la session d'un compte déjà connu du serveur. */

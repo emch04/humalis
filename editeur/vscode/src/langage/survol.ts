@@ -147,6 +147,10 @@ const GENRES: Record<GenreSymbole, string> = {
   champDonnee: 'champ',
   route: 'route du serveur',
   element: 'élément',
+  champType: 'champ',
+  methode: 'méthode',
+  type: 'type déclaré',
+  role: 'rôle',
 };
 
 function decrire(index: Index, s: Symbole): string {
@@ -158,6 +162,8 @@ function decrire(index: Index, s: Symbole): string {
         ? `route « ${s.nom} » du serveur`
         : s.genre === 'champDonnee'
           ? `champ \`${s.nom}\` de la donnée \`${s.donnee}\``
+          : s.genre === 'methode' || s.genre === 'champType'
+            ? `${s.genre === 'methode' ? 'méthode' : 'champ'} du type « ${s.type} » \`${s.nom}\``
           : s.genre === 'element'
             ? `${s.element} « ${s.nom} » de la page`
             : `${GENRES[s.genre]} \`${s.nom}\``;

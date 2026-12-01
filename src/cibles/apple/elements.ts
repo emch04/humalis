@@ -715,6 +715,12 @@ import SwiftUI
 import UniformTypeIdentifiers
 #if os(iOS)
 import PhotosUI
+
+/** Une étiquette de la page donnée au PhotosPicker, qui la veut Sendable ; SwiftUI la lit sur le fil principal. */
+private struct EtiquetteEnvoyableHumalis: View, @unchecked Sendable {
+    let vue: AnyView
+    var body: some View { vue }
+}
 #endif
 
 struct FamilleFichier {
@@ -853,7 +859,11 @@ struct ChoixFichierHumalis: View {
     @ViewBuilder private var bouton: some View {
         #if os(iOS)
         if photos {
-            if let etiquette { PhotosPicker(selection: $photo, matching: .images) { etiquette }.buttonStyle(.plain) }
+            if let etiquette {
+                // L'étiquette passe par une vue « envoyable » : le PhotosPicker veut une étiquette Sendable.
+                let envoyable = EtiquetteEnvoyableHumalis(vue: etiquette)
+                PhotosPicker(selection: $photo, matching: .images) { envoyable }.buttonStyle(.plain)
+            }
             else { PhotosPicker(libelle, selection: $photo, matching: .images).buttonStyle(.bordered) }
         } else { boutonFichiers }
         #else

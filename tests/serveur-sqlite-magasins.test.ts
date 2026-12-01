@@ -5,6 +5,7 @@ import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { compiler } from '../src/compilateur.js';
 import { genererProjetServeur } from '../src/cibles/serveur/projet.js';
+import { dossierDEssai } from './aide-installation.js';
 
 /**
  * Chaque magasin du serveur produit (sessions, jetons fermés, envois, liens de mot de passe, tâches, coffre,
@@ -20,7 +21,7 @@ describe('les magasins du serveur sur une vraie base SQLite', () => {
   beforeAll(() => {
     const { application, diagnostics } = compiler(SOURCE);
     expect(diagnostics.filter((d) => d.gravite === 'erreur').map((d) => d.message)).toEqual([]);
-    const dossier = join(tmpdir(), 'humalis-sqlite-magasins');
+    const dossier = dossierDEssai('humalis-sqlite-magasins');
     rmSync(join(dossier, 'src'), { recursive: true, force: true });
     rmSync(join(dossier, 'dist'), { recursive: true, force: true });
     for (const [chemin, contenu] of genererProjetServeur(application!.serveurs[0]!, { nom: 'tout', source: 'tout.humalis' })) {

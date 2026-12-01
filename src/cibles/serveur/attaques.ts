@@ -32,6 +32,8 @@ function exemple(type: TypeChamp): string {
       return "'2026-01-01'";
     case 'liste':
       return '[]';
+    case 'fiche':
+      return `{ ${type.champs.map((champ) => `${camel(champ.nom)}: ${exemple(champ.type)}`).join(', ')} }`;
     default:
       return 'null';
   }

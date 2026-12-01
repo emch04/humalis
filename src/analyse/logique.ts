@@ -2,8 +2,11 @@
  * Vérifie ce qui s'exécute sur le serveur et le traduit pour le générateur. Une seule passe :
  * l'analyse s'en sert pour les erreurs, la construction de la RI pour le résultat.
  */
+import { verifierFuseaux } from './fuseaux.js';
+import { positionTuple } from './types.js';
+import { camel } from '../cibles/web/noms.js';
 import { uniteDeMesure } from './unites.js';
-import type { ApresPaiement, ActionServeur, DocumentServeur, EnvoiNotification, Donnee, Expression, FiltreServeur, InstructionServeur, ResumeServeur, Serveur, Source, TachePlanifiee, Test } from '../parser/ast.js';
+import type { ApresPaiement, ActionServeur, DocumentServeur, EnvoiNotification, Donnee, Expression, FiltreServeur, InstructionServeur, ResumeServeur, Serveur, Source, TachePlanifiee, Test, TypeChamp } from '../parser/ast.js';
 import type { FiltreServeurRI, InstructionServeurRI, LigneDocumentRI, ResumeRI, TestServeurRI, ValeurServeurRI } from '../ri/types.js';
 import { simplifier } from './elements.js';
 import { proposerNom } from './suggestions.js';
@@ -97,6 +100,9 @@ export function donneeDuMessage(serveur: Serveur, message: string): Donnee | und
 }
 
 const champDe = (d: Donnee, c: string) => d.champs.find((x) => simplifier(x.nom) === simplifier(c));
+/** Seuls les tuples et leurs tuples imbriqués ont une forme à suivre dans les calculs souples du serveur. */
+type FormeTuple = (FormeTuple | undefined)[];
+
 const vide: ValeurServeurRI = { genre: 'valeur', valeur: '' };
 
 class Traduction {
@@ -106,11 +112,13 @@ class Traduction {
     private readonly avecUtilisateur: boolean,
     private locaux = new Set<string>(),
     private readonly avecErreur = false,
+    private readonly parametres = new Map<string, TypeChamp>(),
   ) {}
 
   /** Une fiche qu'une lecture fautive n'a pas pu nommer : déjà signalée, elle ne l'est pas une seconde fois plus bas. */
   private readonly sansDonnee = new Set<string>();
   private libres = new Map<string, number>();
+  private tuples = new Map<string, FormeTuple>();
   private prochainIdentifiant = 0;
   /** L'élément lu par un « dont » en cours : ses champs se nomment seuls (« prix est inferieur a 10 »). */
   private elementDont: number | undefined;
@@ -224,12 +232,11 @@ class Traduction {
         break;
       }
       case 'DateDuJour':
-        if (!e.maintenant) return { genre: 'aujourdhui' };
-        break;
+        return e.maintenant ? { genre: 'maintenant' } : { genre: 'aujourdhui' };
       case 'Rien':
         return { genre: 'valeur', valeur: null };
       case 'Fiche':
-        return { genre: 'objet', champs: e.champs.map((c) => ({ nom: c.nom, valeur: this.valeur(c.valeur, portee) })) };
+        return { genre: 'objet', champs: e.champs.map((c) => ({ nom: e.tuple ? camel(c.nom) : c.nom, valeur: this.valeur(c.valeur, portee) })) };
       case 'OperationTexte':
         return { genre: 'texteOp', operation: e.operation, valeur: this.valeur(e.valeur, portee) };
       case 'TexteServeur':
@@ -265,9 +272,18 @@ class Traduction {
         return { genre: 'premiers', nombre: e.nombre.valeur, liste: this.valeur(e.liste, portee) };
       case 'Compte':
         return { genre: 'compte', liste: this.valeur(e.liste, portee) };
-      case 'ElementDe':
-        return { genre: 'element', position: this.valeur(e.position, portee), liste: this.valeur(e.liste, portee) };
+      case 'ElementDe': {
+        const forme = this.formeTuple(e.liste, portee);
+        if (!forme) return { genre: 'element', position: this.valeur(e.position, portee), liste: this.valeur(e.liste, portee) };
+        const position = positionTuple(e.position, forme.length);
+        if (!position) {
+          this.erreur(`la position dans un tuple doit être un nombre entier écrit entre 1 et ${forme.length}.`, e.ligne);
+          return vide;
+        }
+        return { genre: 'acces', objet: this.valeur(e.liste, portee), champ: camel(`element_${position}`) };
+      }
       case 'OperationGeneraliste':
+        verifierFuseaux(e, this.erreur.bind(this));
         return { genre: 'generaliste', operation: e.operation, arguments: e.arguments.map((a) => this.valeur(a, portee)) };
       // « (n donne n * 2) » : chaque valeur reçue devient une valeur libre, le temps du calcul.
       case 'FonctionAnonyme': {
@@ -346,6 +362,32 @@ class Traduction {
     };
   }
 
+  private typeChampServeur(expression: Expression, portee: Portee): TypeChamp | undefined {
+    if (expression.type === 'Reference' && !this.libres.has(expression.nom)) return this.parametres.get(expression.nom);
+    if (expression.type !== 'AccesChamp') return undefined;
+    if (expression.objet.type === 'Reference') {
+      const donnee = portee.get(expression.objet.nom);
+      if (donnee) return champDe(donnee, expression.champ)?.type;
+    }
+    const objet = this.typeChampServeur(expression.objet, portee);
+    return objet?.genre === 'fiche' ? objet.champs.find((champ) => champ.nom === expression.champ)?.type : undefined;
+  }
+
+  private formeTuple(expression: Expression, portee: Portee): FormeTuple | undefined {
+    if (expression.type === 'Fiche' && expression.tuple) return expression.champs.map((champ) => this.formeTuple(champ.valeur, portee));
+    if (expression.type === 'Reference' && !this.libres.has(expression.nom)) {
+      const forme = this.tuples.get(expression.nom);
+      if (forme) return forme;
+    }
+    if (expression.type === 'ElementDe') {
+      const forme = this.formeTuple(expression.liste, portee);
+      if (forme) return forme[positionTuple(expression.position, forme.length) - 1];
+    }
+    const depuisType = (type: TypeChamp | undefined): FormeTuple | undefined =>
+      type?.genre === 'fiche' ? type.champs.map((champ) => depuisType(champ.type)) : undefined;
+    return depuisType(this.typeChampServeur(expression, portee));
+  }
+
   /** Une notification : si une fiche séparée est là, seuls les comptes de son groupe la reçoivent. */
   notification(envoi: EnvoiNotification, portee: Portee): Extract<InstructionServeurRI, { type: 'notification' }> {
     const { destinataire: d, ligne } = envoi;
@@ -368,10 +410,13 @@ class Traduction {
   corps(liste: InstructionServeur[], portee: Portee, liaison?: { variable: string; donnee: Donnee } | { variable: string; identifiant: number }): InstructionServeurRI[] {
     const locauxAvant = this.locaux;
     const libresAvant = this.libres;
+    const tuplesAvant = this.tuples;
     const ici = new Map(portee);
     this.locaux = new Set(locauxAvant);
     this.libres = new Map(libresAvant);
+    this.tuples = new Map(tuplesAvant);
     if (liaison) {
+      this.tuples.delete(liaison.variable);
       if ('donnee' in liaison) {
         ici.set(liaison.variable, liaison.donnee);
         this.libres.delete(liaison.variable);
@@ -383,6 +428,7 @@ class Traduction {
     const traduites = liste.map((i) => this.instruction(i, ici));
     this.locaux = locauxAvant;
     this.libres = libresAvant;
+    this.tuples = tuplesAvant;
     return traduites;
   }
 
@@ -475,6 +521,7 @@ class Traduction {
     this.libres.delete(nom);
     portee.delete(nom);
     this.locaux.add(nom);
+    this.tuples.delete(nom);
   }
 
   /** La donnée nommée, sinon un message. */
@@ -591,7 +638,11 @@ class Traduction {
           }
         }
         const valeur = this.valeur(i.valeur, portee);
+        const forme = this.formeTuple(i.valeur, portee);
         this.declarerLocal(i.nom, portee, i.ligne);
+        if (i.tailleTuple !== undefined && forme?.length !== i.tailleTuple) {
+          this.erreur(`la décomposition attend un tuple : ${forme ? `le tuple a ${forme.length} éléments` : 'la taille de la valeur donnée est inconnue'}, et ${i.tailleTuple} variables sont écrites.`, i.ligne);
+        } else if (forme) this.tuples.set(i.nom, forme);
         return { type: 'valeurLocale', nom: i.nom, valeur };
       }
       case 'CalculServeur': {
@@ -777,7 +828,8 @@ export function traduireAction(action: ActionServeur, serveur: Serveur, erreur: 
     erreur(`la donnée « ${action.donnee} » n'existe pas dans le serveur « ${serveur.nom} ». Données : ${serveur.donnees.filter((d) => !d.comptes).map((d) => d.nom).join(', ') || 'aucune'}.${proposerNom(action.donnee, serveur.donnees.map((d) => d.nom))}`, action.ligne);
     return [];
   }
-  return new Traduction(serveur, erreur, true, new Set((action.parametres ?? []).map((p) => p.nom))).corps(action.corps, new Map([[donnee.nom, donnee]]));
+  const parametres = new Map((action.parametres ?? []).map((p) => [p.nom, p.type]));
+  return new Traduction(serveur, erreur, true, new Set(parametres.keys()), false, parametres).corps(action.corps, new Map([[donnee.nom, donnee]]));
 }
 
 export function traduireApresCreation(corps: InstructionServeur[], donnee: Donnee, serveur: Serveur, erreur: Erreur): InstructionServeurRI[] {
