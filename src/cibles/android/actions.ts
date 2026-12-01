@@ -3,6 +3,7 @@
  * page, qui lit et change ses variables. Une requête attend sa réponse sans
  * bloquer l'écran.
  */
+import { ecrireNoyau } from '../commun/gpu.js';
 import { lireCible } from '../../analyse/navigation.js';
 import type { Action, ArgumentsPage, Valeur } from '../../ri/types.js';
 import type { EcrivainKotlin } from './ecrivain.js';
@@ -434,8 +435,28 @@ export class EcrivainActions {
       case 'fichier':
       case 'quitter':
         return this.hote.refuser('« lire le fichier », « ecrire … dans le fichier » et « quitter » s\'écrivent dans un programme (--cible programme)');
-      case 'parallele':
-        return this.hote.refuser('« pour chaque … sur la carte graphique » (à venir sur Android)');
+      case 'parallele': {
+        // « pour chaque i … sur la carte graphique » : OpenGL ES 3.1, sinon le processeur (CarteGraphique.kt).
+        const n = ++this.numero;
+        const glsl = ecrireNoyau('glsl', a.noyau, a.corps, a.variable, a.noyau.definitions ?? []).code;
+        const cpu = ecrireNoyau('kotlin', a.noyau, a.corps, a.variable, a.noyau.definitions ?? [], `noyau${n}`).code;
+        e.ligne('run {');
+        e.indenter(() => {
+          for (const l of cpu.split('\n')) e.ligne(l);
+          a.noyau.listes.forEach((l, k) => e.ligne(`val l${n}_${k} = CarteGraphiqueHumalis.simple(${this.v.x({ type: 'variable', nom: l.nom })})`));
+          e.ligne(`val debut${n} = kotlin.math.truncate(nombre(${this.v.x(a.debut)}))`);
+          e.ligne(`val tours${n} = maxOf(0, (kotlin.math.truncate(nombre(${this.v.x(a.fin)})) - debut${n}).toInt() + 1)`);
+          const scalaires = a.noyau.scalaires.map((s) => (s.genre === 'booleen' ? `if (vrai(${this.v.x({ type: 'variable', nom: s.nom })})) 1f else 0f` : `nombre(${this.v.x({ type: 'variable', nom: s.nom })}).toFloat()`));
+          const p = [`debut${n}.toFloat()`, `tours${n}.toFloat()`, ...a.noyau.listes.map((_, k) => `l${n}_${k}.size.toFloat()`), ...scalaires];
+          e.ligne(`val b${n} = arrayOf(${a.noyau.listes.map((_, k) => `l${n}_${k}`).join(', ')})`);
+          e.ligne(`CarteGraphiqueHumalis.noyau(${chaineKotlin(glsl)}, ::noyau${n}, floatArrayOf(${p.join(', ')}), b${n}, tours${n})`);
+          a.noyau.listes.forEach((l, k) => {
+            if (l.ecrite) e.ligne(`${this.variable(l.nom)} = CarteGraphiqueHumalis.doubles(b${n}[${k}])`);
+          });
+        });
+        e.ligne('}');
+        return;
+      }
       case 'son': {
         // Les sons d'un jeu (Jeux.kt) : un fichier recopié dans assets/, ou une adresse.
         if (a.operation === 'arreterMusique') {

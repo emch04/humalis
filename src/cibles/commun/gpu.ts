@@ -75,7 +75,7 @@ function math(d: Dialecte, nom: 'sqrt' | 'abs' | 'floor' | 'ceil' | 'sin' | 'cos
     case 'csharp':
       return `MathF.${{ sqrt: 'Sqrt', abs: 'Abs', floor: 'Floor', ceil: 'Ceiling', sin: 'Sin', cos: 'Cos', tan: 'Tan', exp: 'Exp', log: 'Log', trunc: 'Truncate' }[nom]}(${x})`;
     case 'kotlin':
-      return `kotlin.math.${{ sqrt: 'sqrt', abs: 'abs', floor: 'floor', ceil: 'ceil', sin: 'sin', cos: 'cos', tan: 'tan', exp: 'exp', ln: 'ln', log: 'ln', trunc: 'truncate' }[nom]}(${x})`;
+      return `kotlin.math.${{ sqrt: 'sqrt', abs: 'abs', floor: 'floor', ceil: 'ceil', sin: 'sin', cos: 'cos', tan: 'tan', exp: 'exp', log: 'ln', trunc: 'truncate' }[nom]}(${x})`;
     case 'c':
       return `${{ sqrt: 'sqrtf', abs: 'fabsf', floor: 'floorf', ceil: 'ceilf', sin: 'sinf', cos: 'cosf', tan: 'tanf', exp: 'expf', log: 'logf', trunc: 'truncf' }[nom]}(${x})`;
     default:
@@ -90,7 +90,7 @@ function puissance(d: Dialecte, a: string, b: string): string {
     case 'csharp':
       return `MathF.Pow(${a}, ${b})`;
     case 'kotlin':
-      return `(${a}).pow(${b})`;
+      return `Math.pow((${a}).toDouble(), (${b}).toDouble()).toFloat()`;
     case 'c':
       return `powf(${a}, ${b})`;
     default:

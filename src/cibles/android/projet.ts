@@ -5,6 +5,7 @@
  * ni JavaScript.
  */
 import { JEUX_KT } from './jeux.js';
+import { CARTE_KT } from './gpu.js';
 import { avertissementsLiensVersUnFichier } from '../commun/liens-fichiers.js';
 import { TACHES_KT } from './taches.js';
 import { utiliseTaches } from '../web/taches.js';
@@ -875,7 +876,7 @@ export function genererProjetAndroid(complete: Application, options: OptionsAndr
       corps.indenter(() => actions.ecrire(corps, f.corps, { fonction: true }));
       const texte = corps.texte();
       if (/\b(Serveur|Session|portee|nav|confirmer)\b/.test(texte)) refuser(f.ligne, `la fonction « ${f.nom} » appelle le serveur ou change de page ; une fonction calcule seulement une valeur`);
-      e.ligne(`${f.attend ? 'suspend ' : ''}fun ${nomKotlin(f.nom)}(${[...f.parametres.map((p) => `${nomKotlin(p.nom)}: Any?`), ...(avecTaches ? ['tacheHumalis: TacheHumalis? = null'] : [])].join(', ')}): Any? {`);
+      e.ligne(`${f.attend ? 'suspend ' : ''}fun ${nomKotlin(f.nom)}(${[...f.parametres.map((p) => `${nomKotlin(p.nom)}: Any?`), ...(avecTaches ? ['tacheHumalis: TacheHumalis? = null'] : f.attend ? ['tacheHumalis: Any? = null'] : [])].join(', ')}): Any? {`);
       // « (nombre entier) » : vérifié à l'entrée.
       for (const p of f.parametres) if (p.type.genre === 'nombre' && p.type.entier) e.ligne(`    entierHumalis(${nomKotlin(p.nom)}, ${chaineKotlin(`la fonction « ${f.nom} » (${p.nom})`)})`);
       for (const p of f.parametres) if (p.type.genre === 'nombre' && p.type.bornes) e.ligne(`    bornesHumalis(${nomKotlin(p.nom)}, ${p.type.bornes.min}.0, ${p.type.bornes.max}.0, ${chaineKotlin(`la fonction « ${f.nom} » attend pour « ${p.nom} »`)})`);
@@ -1053,6 +1054,8 @@ export function genererProjetAndroid(complete: Application, options: OptionsAndr
   ecrireCode('Graphiques.kt', kotlin(paquet, GRAPHIQUES_KT));
   // Les jeux : scènes, « a chaque image », clavier, manettes, doigt et sons (jeux.ts).
   if (/\b(SceneHumalis|JeuHumalis|boucleDeJeu)\b/.test(codePages)) ecrireCode('Jeux.kt', kotlin(paquet, JEUX_KT));
+  // La carte graphique : OpenGL ES 3.1, sinon le processeur (gpu.ts).
+  if (/\bCarteGraphiqueHumalis\./.test(codePages)) ecrireCode('CarteGraphique.kt', kotlin(paquet, CARTE_KT));
   ecrireCode('Mouvement.kt', kotlin(paquet, MOUVEMENT_KT));
   if (/\b(ActualiserHumalis|GlisserHumalis|OptionsHumalis|EtatVideHumalis)\(/.test(codePages)) ecrireCode('Natifs.kt', kotlin(paquet, NATIFS_KT));
   // « en arriere plan : » : une tâche que WorkManager lance, avec les seules variables partagées.

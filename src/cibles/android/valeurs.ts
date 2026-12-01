@@ -3,6 +3,7 @@
  * (`Any?`) : un texte, un nombre, vrai ou faux, une liste ou une fiche. Les
  * fonctions de Valeurs.kt (`texte`, `nombre`, `champ`…) la lisent comme il faut.
  */
+import { ecrireNoyau, noyauTransformer } from '../commun/gpu.js';
 import { outilGeneraliste } from '../web/generaliste.js';
 import type { PartieVariable, PartiesTexte, Test, Valeur } from '../../ri/types.js';
 import { estCombine } from '../../ri/types.js';
@@ -46,6 +47,22 @@ export class Valeurs {
     // Dans un projet qui lance des tâches, chaque fonction reçoit la tâche en cours en dernier (Fonctions.kt).
     const args = [...v.arguments.map((_, i) => `v${i}`), 'tache'];
     return `run { ${calculees}lancerTacheHumalis(${chaineKotlin(v.fonction)}, ${v.ligne}, ${v.relances}) { tache -> ${nomKotlin(v.fonction)}(${args.join(', ')}) } }`;
+  }
+
+  /** « m fois n », « transformer … avec f », « somme de … » sur la carte graphique (CarteGraphique.kt). */
+  private valeurGpu(v: Extract<Valeur, { type: 'gpu' }>): string {
+    switch (v.operation) {
+      case 'somme':
+        return `CarteGraphiqueHumalis.somme(${this.x(v.liste!)})`;
+      case 'produitMatrices':
+        return `CarteGraphiqueHumalis.produit(${this.x(v.gauche!)}, ${this.x(v.droite!)})`;
+      case 'transformer': {
+        const k = noyauTransformer(v.fonction!, v.noyau.fonctions);
+        const glsl = ecrireNoyau('glsl', k.noyau, k.corps, k.variable, v.noyau.definitions ?? []).code;
+        const cpu = ecrireNoyau('kotlin', k.noyau, k.corps, k.variable, v.noyau.definitions ?? [], 'noyau').code;
+        return `run { ${cpu.replace(/\n/g, '\n')}\n CarteGraphiqueHumalis.transformer(${this.x(v.liste!)}, ${chaineKotlin(glsl)}, ::noyau) }`;
+      }
+    }
   }
 
   /** Une valeur lue pendant une partie : touches, manette, doigt, collisions (JeuHumalis, Jeux.kt). */
@@ -201,7 +218,7 @@ export class Valeurs {
       case 'jeu':
         return this.valeurJeu(v);
       case 'gpu':
-        return 'null /* carte graphique : à venir */';
+        return this.valeurGpu(v);
       case 'themeSombre':
         return 'Apparence.sombre()';
       case 'themeAutomatique':
