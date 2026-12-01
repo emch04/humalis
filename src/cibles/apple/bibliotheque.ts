@@ -1410,7 +1410,7 @@ func parametreDe(_ valeur: Bool) -> String { valeur ? "true" : "false" }
 /** 28000 → « 28 000 », 3.5 → « 3,5 » ; rien pour une valeur absente. */
 func formaterNombre(_ valeur: Double?, langue: String = "fr") -> String {
     guard let valeur, valeur.isFinite else { return "" }
-    return valeur.formatted(.number.locale(region(langue)).precision(.fractionLength(0...3)))
+    return (abs(valeur) < 0.0005 ? 0 : valeur).formatted(.number.locale(region(langue)).precision(.fractionLength(0...3)))
 }
 
 enum DeviseHumalis { case FC, EUR, USD }

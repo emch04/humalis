@@ -165,7 +165,6 @@ static HValeur h_inspecter(HValeur v, int profondeur, HInspection *ctx, bool hau
     case H_RIEN: return h_texte("null");
     case H_BOOLEEN: return h_texte(v.v.b ? "vrai" : "faux");
     case H_NOMBRE: case H_ENTIER:
-      if (v.genre == H_NOMBRE && v.v.n == 0 && signbit(v.v.n)) return h_texte("-0");
       h_nombre_ecrit(v, nombre);
       return h_texte_n(nombre, strlen(nombre));
     case H_TEXTE: {

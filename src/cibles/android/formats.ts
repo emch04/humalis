@@ -56,7 +56,7 @@ fun parametre(valeur: Any?): String {
 /** 28000 → « 28 000 », 3.5 → « 3,5 » ; rien pour une valeur absente. */
 fun formaterNombre(valeur: Double?, langue: String = "fr"): String {
     if (valeur == null || valeur.isNaN() || valeur.isInfinite()) return ""
-    return nombres(langue, 0, 3).format(valeur)
+    return nombres(langue, 0, 3).format(if (Math.abs(valeur) < 0.0005) 0.0 else valeur)
 }
 
 /** 15000, « FC » → « 15 000 FC » ; 12.5, « EUR » → « 12,50 € » ; 12.5, « USD » → « 12,50 $ ». */

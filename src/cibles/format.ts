@@ -19,7 +19,7 @@ export const DEVISES: Record<string, 'FC' | 'EUR' | 'USD'> = {
 
 /** 28000 → « 28 000 », 3.5 → « 3,5 » ; rien pour une valeur absente. */
 export function formaterNombre(valeur: number | null | undefined): string {
-  return typeof valeur === 'number' ? valeur.toLocaleString('fr-FR') : '';
+  return typeof valeur === 'number' ? (Math.abs(valeur) < 0.0005 ? 0 : valeur).toLocaleString('fr-FR') : '';
 }
 
 /** « 2026-11-07 » → « 7 novembre 2026 » ; un texte qui n'est pas une date reste tel quel. */
@@ -107,7 +107,7 @@ export function formaterDepuis(valeur: string | null | undefined): string {
 /** Les fonctions de format, en TypeScript, pour humalis/outils.ts (web, desktop). */
 export const FORMAT_TS = `/** 28000 → « 28 000 », 3.5 → « 3,5 » ; rien pour une valeur absente. */
 export function formaterNombre(valeur: number | null | undefined): string {
-  return typeof valeur === 'number' ? valeur.toLocaleString('fr-FR') : '';
+  return typeof valeur === 'number' ? (Math.abs(valeur) < 0.0005 ? 0 : valeur).toLocaleString('fr-FR') : '';
 }
 
 /** « 2026-11-07 » → « 7 novembre 2026 » ; un texte qui n'est pas une date reste tel quel. */
@@ -139,7 +139,7 @@ export function accorder(nombre: number | null | undefined, mot: string): string
 /** Les fonctions de format, en JavaScript, pour humalis/humalis.js (site statique). */
 export const FORMAT_JS = `  /** 28000 → « 28 000 », 3.5 → « 3,5 » ; rien pour une valeur absente. */
   function formaterNombre(valeur) {
-    return typeof valeur === 'number' ? valeur.toLocaleString('fr-FR') : '';
+    return typeof valeur === 'number' ? (Math.abs(valeur) < 0.0005 ? 0 : valeur).toLocaleString('fr-FR') : '';
   }
 
   /** « 2026-11-07 » → « 7 novembre 2026 » ; un texte qui n'est pas une date reste tel quel. */
@@ -190,7 +190,7 @@ const MOIS: Record<string, string[]> = {
 
 /** 28000 → « 28 000 » (en anglais : « 28,000 ») ; rien pour une valeur absente. */
 export function formaterNombre(valeur: number | null | undefined, langue = 'fr'): string {
-  return typeof valeur === 'number' ? valeur.toLocaleString(region(langue)) : '';
+  return typeof valeur === 'number' ? (Math.abs(valeur) < 0.0005 ? 0 : valeur).toLocaleString(region(langue)) : '';
 }
 
 /** « 2026-11-07 » → « 7 novembre 2026 » (en anglais : « 7 November 2026 ») ; un texte qui n'est pas une date reste tel quel. */

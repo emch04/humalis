@@ -136,6 +136,24 @@ describe.skipIf(!ccPresent)('la cible C : la même sortie que la cible programme
     }, 240_000);
   }
 
+  it('un nombre qui s’affiche zéro s’écrit « 0 », jamais « -0 » (Node et C)', () => {
+    const source = programme(
+      'programme :',
+      '>variable petit = -0,2',
+      '>afficher "{arrondi de petit} ; {petit * 0} ; {-0,0004} ; {-0,0006}"',
+      '>afficher arrondi de petit',
+    );
+    const { dossier, c, js } = produire(source, 'zero-negatif');
+    try {
+      const parNode = lancer([process.execPath, js], [], {}, join(dossier, 'z-js'));
+      const parC = lancer([c], [], {}, join(dossier, 'z-c'));
+      expect(parNode.sortie).toBe('0 ; 0 ; 0 ; -0,001\n0\n');
+      expect(parC.sortie).toBe(parNode.sortie);
+    } finally {
+      rmSync(dossier, { recursive: true, force: true });
+    }
+  }, 60_000);
+
   it('recopie les octets d’un PNG à l’identique et vérifie leur empreinte', () => {
     const png = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+ip1sAAAAASUVORK5CYII=', 'base64');
     const source = programme(

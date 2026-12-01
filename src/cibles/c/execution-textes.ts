@@ -149,6 +149,8 @@ static void h_nombre_ecrit(HValeur v, char *sortie) {
 /** toLocaleString('fr-FR') : groupes de trois chiffres (espace fine insécable), virgule, arrondi au plus proche. */
 static void h_nombre_fr(double x, int min_decimales, int max_decimales, const char *groupe, HEcrit *e) {
   if (isnan(x)) { h_ecrit_c(e, "NaN"); return; }
+  /* Un nombre qui s'affiche zéro à cette précision s'écrit « 0 », jamais « -0 ». */
+  if (isfinite(x) && fabs(x) < 0.5 * pow(10, -max_decimales)) x = 0;
   if (signbit(x)) h_ecrit_c(e, "-");
   if (isinf(x)) { h_ecrit_c(e, "∞"); return; }
   x = fabs(x);

@@ -206,6 +206,7 @@ process.on('exit', () => {
 /** « afficher » : un vrai ou faux s'écrit en français, seul ou dans une liste ou une fiche (la cible C écrit de même). */
 function afficherHumalis(valeur) {
   const francais = (v) => {
+    if (Object.is(v, -0)) return 0;
     if (estDecimalHumalis(v) || typeof v === 'boolean') {
       return { [Symbol.for('nodejs.util.inspect.custom')]: () => typeof v === 'boolean' ? (v ? 'vrai' : 'faux') : String(v) };
     }
@@ -216,6 +217,7 @@ function afficherHumalis(valeur) {
     }
     return v;
   };
+  if (Object.is(valeur, -0)) return 0;
   if (typeof valeur === 'boolean') return valeur ? 'vrai' : 'faux';
   if (estDecimalHumalis(valeur)) return String(valeur);
   return valeur !== null && typeof valeur === 'object' ? francais(valeur) : valeur;

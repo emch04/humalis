@@ -1124,7 +1124,7 @@ ${DECIMAUX_OCTETS_CS}
     public static string Nombre(object? v)
     {
         var d = N(v);
-        return double.IsFinite(d) ? d.ToString("#,##0.###", Langues.Culture) : "";
+        return double.IsFinite(d) ? (Math.Abs(d) < 0.0005 ? 0.0 : d).ToString("#,##0.###", Langues.Culture) : "";
     }
 
     /// <summary>15000, FC → « 15 000 FC » ; 12.5, EUR → « 12,50 € » ; 12.5, USD → « 12,50 $ ».</summary>
