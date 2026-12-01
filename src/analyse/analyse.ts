@@ -3064,6 +3064,11 @@ class AnalysePage {
         const sorte = this.sorteDuChamp(expression);
         return sorte === 'nombre' ? NOMBRE : sorte === 'case' ? BOOLEEN : TEXTE;
       }
+      case 'AppelMethode':
+      case 'CetteFiche':
+      case 'EmballageRole':
+        this.erreur('les méthodes et les rôles ne sont pas encore compris ici.', expression.ligne);
+        return INCONNU;
     }
   }
 

@@ -1547,6 +1547,10 @@ function traduireValeur(expression: Expression, analyse: ResultatAnalyse): Valeu
     }
     case 'Compte':
       return { type: 'compte', liste: valeur(expression.liste) };
+    case 'AppelMethode':
+    case 'CetteFiche':
+    case 'EmballageRole':
+      throw new Error(`« ${expression.type} » aurait dû être déplié avant la RI (ligne ${expression.ligne}).`);
     case 'Fiche': {
       // « cercle avec rayon 3 » : la valeur porte le nom de sa forme (« selon » le compare).
       const forme = analyse.valeursDeFormes.get(expression);

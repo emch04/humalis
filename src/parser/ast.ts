@@ -57,6 +57,10 @@ export interface Programme {
   programme?: { corps: Instruction[]; ligne: number };
   /** « type point : » : les types déclarés en haut du fichier. */
   typesDeclares?: DeclarationType[];
+  /** « role affichable : » puis des signatures : ce qu'un type promet de savoir faire (« type compte qui respecte affichable »). */
+  roles?: DeclarationRole[];
+  /** Les méthodes des types, une fois dépliées en fonctions (src/parser/methodes.ts) : type, puis méthode. */
+  methodes?: Map<string, Map<string, InfoMethode>>;
   /** « paquet "dates-fr" version "1.0.0" » : ce fichier est le point d'entrée d'un paquet Humalis. */
   paquet?: { nom: string; version: string; ligne: number };
   /** « utiliser paquet "dates-fr" » : les paquets Humalis dont ce fichier se sert. */
@@ -154,6 +158,67 @@ export interface DeclarationType {
    * valeur est d'une seule forme ; « selon f : cas cercle : … » la traite cas par cas.
    */
   formes?: { nom: string; champs: { nom: string; type: TypeAnnote; ligne: number }[]; ligne: number }[];
+  /** Les « fonction … » écrites dans le bloc, après les champs (ou les formes) : les méthodes du type. */
+  methodes?: DefinitionFonction[];
+  /** « type compte qui respecte affichable et comparable : » : les rôles que le type promet. */
+  respecte?: { nom: string; ligne: number }[];
+  /** Le type caché d'un rôle : une forme par type qui le respecte, qui contient la fiche entière (src/parser/methodes.ts). */
+  role?: true;
+  ligne: number;
+}
+
+/** « role affichable : » puis, décalées, des signatures sans corps (« fonction description rend texte »). */
+export interface DeclarationRole {
+  type: 'DeclarationRole';
+  nom: string;
+  /** « interne role … » : dans un paquet, visible seulement dans ce paquet. */
+  interne?: true;
+  fonctions: { nom: string; parametres: DefinitionFonction['parametres']; retour?: TypeAnnote; ligne: number }[];
+  ligne: number;
+}
+
+/** Une méthode dépliée : la fonction qui la porte, et ce que son appel doit faire de la valeur rendue. */
+export interface InfoMethode {
+  type: string;
+  nom: string;
+  /** Le nom de la fonction produite : « compte__deposer ». */
+  fonction: string;
+  /** Elle change un champ : elle rend la fiche changée, et l'appel la range dans sa case. */
+  change: boolean;
+  /** Elle rend une valeur (avec « change » : la fonction rend « fiche avec fiche … et valeur … »). */
+  rendValeur: boolean;
+  definition: DefinitionFonction;
+}
+
+/** « mien.deposer(5) » : l'appel d'une méthode sur une valeur. */
+export interface AppelMethode {
+  type: 'AppelMethode';
+  objet: Expression;
+  methode: string;
+  arguments: Expression[];
+  ligne: number;
+}
+
+/** « mien.deposer(5) » seul sur une ligne. */
+export interface ExecutionMethode {
+  type: 'ExecutionMethode';
+  appel: AppelMethode;
+  ligne: number;
+}
+
+/** « ce compte », « cette forme » : dans une méthode, la fiche entière. */
+export interface CetteFiche {
+  type: 'CetteFiche';
+  nomType: string;
+  ligne: number;
+}
+
+/** Une valeur d'un type rangée dans une case de rôle : la forme « compte » du rôle, qui contient la fiche (posé par l'analyse). */
+export interface EmballageRole {
+  type: 'EmballageRole';
+  role: string;
+  nomType: string;
+  valeur: Expression;
   ligne: number;
 }
 
@@ -882,6 +947,7 @@ export interface SousPage {
 }
 
 export type Instruction =
+  | ExecutionMethode
   | CodeDocumentation
   | TableauDocumentation
   | DeclarationVariable
@@ -1438,6 +1504,8 @@ export interface DeclarationVariable {
   options?: OptionsVariable;
   /** Valeur chargée à la compilation depuis un fichier, jamais modifiable. */
   fichierDonnees?: string;
+  /** « variable choses (liste de affichables) = […] » : le type écrit, vérifié comme celui d'un paramètre. */
+  typeAnnote?: TypeAnnote;
   ligne: number;
 }
 
@@ -1920,6 +1988,9 @@ export interface TestValeur {
 }
 
 export type Expression =
+  | AppelMethode
+  | CetteFiche
+  | EmballageRole
   | TestValeur
   | LitteralChaine
   | LitteralNombre
