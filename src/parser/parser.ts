@@ -41,6 +41,7 @@ import { uniteDeMesure, uniteEnDeuxMots } from '../analyse/unites.js';
 import { analyserInstructionJeu, analyserValeurJeu, analyserSuiteJeu, analyserComparaisonJeu, analyserCollision, analyserSurCarteGraphique, remonterCarteGraphique } from './jeux.js';
 import { analyserDessin3d } from './jeux3d.js';
 import { estInteraction, analyserInteraction, lireSuiteMessage, lireEvenementUtilisateur, estEvenementOrdre, lireEvenementOrdre, estEvenementVueWeb, lireEvenementVueWeb, uniteDe, MILLISECONDES, estUneDuree, type OutilsParser } from './interactions.js';
+import { analyserJournal, estJournal } from './journal.js';
 import type {
   Programme,
   OperationGeneralisteNom,
@@ -1180,6 +1181,7 @@ function analyserServeur(flux: FluxTokens): Serveur {
   let droitIa: DroitIa | undefined;
   const departs: NonNullable<Serveur['departs']> = [];
   let captureErreurs: Serveur['captureErreurs'];
+  let journal: Serveur['journal'];
 
   const discussions: NonNullable<Serveur['discussions']> = [];
   const salles: NonNullable<Serveur['salles']> = [];
@@ -1276,6 +1278,11 @@ function analyserServeur(flux: FluxTokens): Serveur {
       tables.push(analyserTable(flux));
     } else if (estLeMot(token, 'document') && flux.regarder(1).type === 'CHAINE') {
       documents.push(analyserDocument(flux));
+    } else if (estJournal(flux)) {
+      // « journal a partir de avertissement », « journal en json » : une fois, sous « serveur … : ».
+      const lu = analyserJournal(flux, analyserExpression);
+      if (lu.type === 'ecrire') throw new ErreurSyntaxique('« journal "…" » écrit un événement : il va dans une action, une tâche ou « quand … » du serveur. Ici, sous « serveur … : », seuls « journal a partir de avertissement » et « journal en json » se règlent.', lu.ligne);
+      journal = { ...journal, ...(lu.seuil ? { seuil: lu.seuil } : {}), ...(lu.json ? { json: true as const } : {}), ligne: journal?.ligne ?? lu.ligne };
     } else if (estLeMot(token, 'donnee')) {
       donnees.push(analyserDonnee(flux));
     } else if (estLeMot(token, 'route')) {
@@ -1358,6 +1365,7 @@ function analyserServeur(flux: FluxTokens): Serveur {
     donnees,
     routes,
     ...(captureErreurs ? { captureErreurs } : {}),
+    ...(journal ? { journal } : {}),
     ...(comptesDu ? { comptesDu } : {}),
     ...(receveurs.length ? { receveurs } : {}),
     ...(departs.length ? { departs } : {}),

@@ -427,6 +427,10 @@ HValeur h_jour_de_la_semaine(HValeur date);
 
 void h_afficher(HValeur v, bool erreur);
 void h_noter(const char *lieu, size_t nombre, const char *const *libelles, const HValeur *valeurs, const bool *titres);
+/** « journal … » : niveau 0 détail, 1 information, 2 avertissement, 3 erreur ; aussi en production. */
+void h_journal(int niveau, const char *lieu, size_t nombre, const char *const *libelles, const HValeur *valeurs, const bool *titres);
+/** « journal a partir de … » (seuil, -1 : inchangé), « journal en json ». */
+void h_regler_journal(int seuil, bool json);
 HValeur h_lire_fichier(HValeur chemin, bool binaire);
 void h_ecrire_fichier(HValeur chemin, HValeur texte, bool ajouter);
 HValeur h_fichiers_du_dossier(HValeur chemin);

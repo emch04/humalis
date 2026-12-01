@@ -281,6 +281,8 @@ void hcs_chien_suivre(const char *tache);
 void hcs_chien_lacher(void);
 /** Une ligne du journal (le port série de la carte). */
 void hcs_ligne(const char *texte, size_t octets, bool erreur);
+/** Une ligne de « journal … » : niveau 0 détail, 1 information, 2 avertissement, 3 erreur (ESP_LOGx sur la carte). */
+void hcs_journal(int niveau, const char *texte, size_t octets);
 /** Les bus : 0 si tout va bien ; HCS_SANS_REPONSE si rien ne répond à l'adresse ; un autre code sinon (hcs_erreur_bus). */
 #define HCS_SANS_REPONSE 1
 int hcs_i2c(HBus *b, int adresse, const uint8_t *ecrit, size_t n_ecrit, uint8_t *lu, size_t n_lu);

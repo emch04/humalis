@@ -480,10 +480,15 @@ export class EcrivainActions {
       }
       case 'note': {
         // « noter … » : HumalisNotes ne fait rien en Release, et ne calcule même pas les valeurs (@autoclosure).
+        // « journal … » : HumalisJournal écrit dans Console.app, aussi en Release (Journal.swift).
         const valeurs = a.valeurs.map((v) => `(${chaineSwift(v.libelle)}, ${this.x(v.valeur).code} as Any?, ${v.titre ? 'true' : 'false'})`);
-        e.ligne(`HumalisNotes.noter(${chaineSwift(lieuNote(a.ligne))}, [${valeurs.join(', ')}])`);
+        if (a.niveau) e.ligne(`HumalisJournal.ecrire(.${a.niveau}, ${chaineSwift(lieuNote(a.ligne))}, [${valeurs.join(', ')}])`);
+        else e.ligne(`HumalisNotes.noter(${chaineSwift(lieuNote(a.ligne))}, [${valeurs.join(', ')}])`);
         return;
       }
+      // « journal a partir de … » : le bloc programme seulement (refusé ailleurs par l'analyse).
+      case 'reglageJournal':
+        return;
       case 'fichier':
       case 'quitter':
         // L'analyse les refuse hors du bloc « programme : », qui n'a pas d'application.

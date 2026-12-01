@@ -407,7 +407,15 @@ export class EcrivainActions {
         return;
       }
       // « noter … » : Logcat, seulement si l'application est débogable ; sinon les valeurs ne sont même pas calculées.
+      // « journal a partir de … » : le bloc programme seulement (refusé ailleurs par l'analyse).
+      case 'reglageJournal':
+        return;
       case 'note':
+        // « journal … » : Logcat, aussi dans une application publiée.
+        if (a.niveau) {
+          e.ligne(`HumalisJournal.ecrire(${chaineKotlin(a.niveau)}, ${chaineKotlin(lieuNote(a.ligne))}, listOf(${a.valeurs.map((v) => `Triple(${chaineKotlin(v.libelle)}, ${this.v.x(v.valeur)}, ${v.titre ? 'true' : 'false'})`).join(', ')}))`);
+          return;
+        }
         e.ligne(`HumalisNotes.noter(${chaineKotlin(lieuNote(a.ligne))}) { listOf(${a.valeurs.map((v) => `Triple(${chaineKotlin(v.libelle)}, ${this.v.x(v.valeur)}, ${v.titre ? 'true' : 'false'})`).join(', ')}) }`);
         return;
       case 'attente':

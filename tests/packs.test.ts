@@ -10,6 +10,7 @@ describe('les packs Astratra du compilateur', () => {
       '@astratra/security',
       '@astratra/store-postgres',
       '@astratra/credentials',
+      '@astratra/core',
       '@astratra/tooling',
       '@astratra/notify',
       '@astratra/pdf',

@@ -532,6 +532,8 @@ class Ecriture {
         return `${r}throw new Refus(enTexte(${valeur(i.message)}));`;
       // « noter … » : le terminal du serveur, sauf en production (lignes.ts).
       case 'noter':
+        // « journal … » : écrit aussi en production, au-dessus du seuil (journal.ts).
+        if (i.niveau) return `${r}journalHumalis(${chaine(i.niveau)}, ${chaine(lieuNote(i.ligne))}, [${i.valeurs.map((v) => `[${chaine(v.libelle)}, ${valeur(v.valeur)}${v.titre ? ', true' : ''}]`).join(', ')}]);`;
         return `${r}noterHumalis(${chaine(lieuNote(i.ligne))}, [${i.valeurs.map((v) => `[${chaine(v.libelle)}, ${valeur(v.valeur)}${v.titre ? ', true' : ''}]`).join(', ')}]);`;
       case 'creer': {
         const liee = this.serveur.donnees.find((d) => d.nom === i.donnee)!;

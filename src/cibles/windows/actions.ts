@@ -401,6 +401,11 @@ export class EcrivainActions {
         return;
       // « noter … » : [Conditional("DEBUG")] retire l'appel (et le calcul des valeurs) d'une construction Release.
       case 'note':
+        // « journal … » : Trace et le fichier du jour, aussi en Release (HumalisJournal.cs).
+        if (a.niveau) {
+          e.ligne(`HumalisJournal.Ecrire(${chaineCs(a.niveau)}, ${chaineCs(lieuNote(a.ligne))}${a.valeurs.map((v) => `, (${chaineCs(v.libelle)}, (object?)(${this.x.expr(v.valeur)}), ${v.titre ? 'true' : 'false'})`).join('')});`);
+          return;
+        }
         e.ligne(`HumalisNotes.Noter(${chaineCs(lieuNote(a.ligne))}${a.valeurs.map((v) => `, (${chaineCs(v.libelle)}, (object?)(${this.x.expr(v.valeur)}), ${v.titre ? 'true' : 'false'})`).join('')});`);
         return;
       case 'parallele': {

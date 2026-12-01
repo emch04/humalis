@@ -4,6 +4,7 @@
  * (messages, formats, presse-papier…) sont ceux de la cible statique.
  */
 import { NOTER_NAVIGATEUR_JS } from '../commun/noter.js';
+import { JOURNAL_NAVIGATEUR_JS } from '../commun/journal.js';
 import { gestesJs } from '../commun/gestes-web.js';
 import { MESSAGES_JS, LISTES_JS, STOCKAGE_JS, PRESSE_PAPIER_JS, QUESTIONS_JS } from '../statique/projet.js';
 import { GENERALISTE_JS, NOMS_GENERALISTE } from '../web/generaliste.js';
@@ -41,7 +42,7 @@ export function outilsJs(b: BesoinsOutils): string {
   const exportes = [
     'creer', 'afficherMessage', 'planifier', 'planificateur', 'arreterMinuteries', 'minuteriesDeCouche', 'ecouterRaccourcis', 'mouvementReduit', 'themeSombre', 'themeAutomatique', 'cliquer', 'focaliser', 'fenetre', 'observerLeBas', 'glisserHumalis', 'zoomHumalis', 'titreDeLaPage', 'descriptionDeLaPage',
     'retirerPremier', ...NOMS_GENERALISTE, 'elementHumalis', 'raisonHumalis', 'entierHumalis', 'bornesHumalis', 'avecElementHumalis', 'changerElementHumalis', 'copieHumalis', 'listeHumalis', 'trierNombresHumalis', 'racineHumalis', 'resteHumalis', 'quotientHumalis', 'grouper', 'formaterNombre', 'formaterDate', 'formaterArgent', 'accorder', 'formaterTaille', 'dateDuJour', 'maintenant', 'decalerDate', 'joursEntre', 'formaterDepuis', ...NOMS_FORMES_TEXTE,
-    'lireMemoire', 'garderMemoire', 'memoriserSecret', 'lirePartage', 'garderPartage', 'copier', 'partager', 'telechargerCsv', 'confirmer', 'noter', 'imageDuSite',
+    'lireMemoire', 'garderMemoire', 'memoriserSecret', 'lirePartage', 'garderPartage', 'copier', 'partager', 'telechargerCsv', 'confirmer', 'noter', 'journalHumalis', 'imageDuSite',
     ...exportsElements(usage),
     ...(usage.carrousel ? ['activerCarrousel'] : []),
     ...(usage.motDePasse ? ['activerMotDePasse'] : []),
@@ -318,7 +319,7 @@ function memoriserSecret(cle, variable) {
       if (changee) ecrire(connue);
     });
 }
-${elementsMoteur(usage)}${PRESSE_PAPIER_JS}${NOTER_NAVIGATEUR_JS}${QUESTIONS_JS}${langues ? langueMoteur(langues, parAdresse) : ''}${theme !== undefined ? themeMoteur(theme) : ''}
+${elementsMoteur(usage)}${PRESSE_PAPIER_JS}${NOTER_NAVIGATEUR_JS}${JOURNAL_NAVIGATEUR_JS}${QUESTIONS_JS}${langues ? langueMoteur(langues, parAdresse) : ''}${theme !== undefined ? themeMoteur(theme) : ''}
 export { ${[...new Set(exportes)].join(', ')} };
 `;
 }

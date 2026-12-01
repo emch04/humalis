@@ -17,6 +17,7 @@ import { GENERALISTE_JS } from '../web/generaliste.js';
 import { FORMAT_JS, TAILLE_JS, DATES_JS, FORMES_TEXTE_JS } from '../format.js';
 import type { Ecrivain } from '../web/ecrivain.js';
 import { APERCU_NOTE_JS, lieuNote } from '../commun/noter.js';
+import { JOURNAL_PROGRAMME_JS } from '../commun/journal.js';
 import { chaine } from '../web/noms.js';
 import { avecReseau, ecrireActionReseau, IMPORTS_RESEAU, RESEAU_JS } from './reseau.js';
 import { IMPORTS_PARALLELE, PARALLELE_JS, blocParalleleProgramme } from './parallele.js';
@@ -61,6 +62,7 @@ export function verifierPourLeProgramme(application: Application): Diagnostic[] 
 const PROGRAMME_JS = `// ─── Le terminal, les fichiers, quitter ──────────────────────────────────
 
 ${APERCU_NOTE_JS}
+${JOURNAL_PROGRAMME_JS}
 /** « noter … » : la sortie d'erreur, avec la ligne Humalis ; rien quand NODE_ENV vaut production. */
 function noterHumalis(lieu, valeurs) {
   if (process.env.NODE_ENV === 'production') return;
@@ -304,11 +306,16 @@ class GenerateurProgramme extends GenerateurPage {
       switch (action.type) {
         case 'note': {
           // « noter … » : la sortie d'erreur, avec la ligne Humalis ; rien quand NODE_ENV vaut production.
+          // « journal … » : la sortie standard ou d'erreur selon le niveau, aussi en production.
           e.repere(action.ligne);
           const valeurs = action.valeurs.map((v) => `[${chaine(v.libelle)}, ${x(v.valeur)}${v.titre ? ', true' : ''}]`);
-          e.ligne(`noterHumalis(${chaine(lieuNote(action.ligne))}, [${valeurs.join(', ')}]);`);
+          if (action.niveau) e.ligne(`journalHumalis(${chaine(action.niveau)}, ${chaine(lieuNote(action.ligne))}, [${valeurs.join(', ')}]);`);
+          else e.ligne(`noterHumalis(${chaine(lieuNote(action.ligne))}, [${valeurs.join(', ')}]);`);
           break;
         }
+        case 'reglageJournal':
+          e.ligne(`reglerJournalHumalis({ ${[action.seuil ? `seuil: ${chaine(action.seuil)}` : '', action.json ? 'json: true' : ''].filter(Boolean).join(', ')} });`);
+          break;
         case 'message':
           // « afficher "…" » : une ligne dans le terminal ; « afficher erreur "…" » : sur la sortie d'erreur.
           e.repere(action.ligne);

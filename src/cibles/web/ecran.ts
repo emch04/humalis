@@ -1,4 +1,5 @@
 import { lieuNote } from '../commun/noter.js';
+import { MOTIF_SECRET } from '../commun/journal.js';
 import { NOMS_GENERALISTE } from './generaliste.js';
 import { verificationsDuChamp, messageEnCode, messageFixeEnCode, libellesEnLangues, type MessageEnLangues } from '../../i18n/messages.js';
 import { titreComplet, adresseImage, sansBarreFinale } from '../publication.js';
@@ -1370,6 +1371,17 @@ class GenerateurEcran {
           }
           break;
         case 'note': {
+          if (action.niveau) {
+            // « journal … » : la console, aussi dans le site construit ; le détail en développement seulement.
+            // Un libellé qui nomme un secret (mot de passe, jeton, clé…) ne montre jamais sa valeur.
+            const secret = new RegExp(MOTIF_SECRET);
+            const masque = (libelle: string) => secret.test(libelle.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase());
+            const morceaux = action.valeurs.flatMap((v, i) => [...(i > 0 ? [chaine(';')] : []), ...(v.titre ? [x(v.valeur)] : [chaine(`${v.libelle} =`), masque(v.libelle) ? chaine('«masqué»') : x(v.valeur)])]);
+            const methode = { detail: 'debug', information: 'info', avertissement: 'warn', erreur: 'error' }[action.niveau];
+            const appel = `console.${methode}(${chaine(`${action.niveau.toUpperCase()} [${lieuNote(action.ligne)}]`)}, ${morceaux.join(', ')});`;
+            e.ligne(action.niveau === 'detail' ? `if (${this.rendu.enDeveloppement ?? 'import.meta.env.DEV'}) ${appel}` : appel);
+            break;
+          }
           // « noter … » : la console, pendant le développement seulement (l'assembleur retire l'appel du site construit).
           const morceaux = action.valeurs.flatMap((v, i) => [...(i > 0 ? [chaine(';')] : []), ...(v.titre ? [x(v.valeur)] : [chaine(`${v.libelle} =`), x(v.valeur)])]);
           e.ligne(`if (${this.rendu.enDeveloppement ?? 'import.meta.env.DEV'}) console.log(${chaine(`[${lieuNote(action.ligne)}]`)}, ${morceaux.join(', ')});`);

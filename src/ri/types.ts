@@ -1,4 +1,4 @@
-import type { BornesChamp, DonneeLocaleOptions, OperationGeneralisteNom } from '../parser/ast.js';
+import type { BornesChamp, DonneeLocaleOptions, NiveauJournal, OperationGeneralisteNom } from '../parser/ast.js';
 import type { IconeDessinee } from '../icones-svg.js';
 /**
  * La représentation intermédiaire (RI) : un arbre neutre, sans aucun mot
@@ -336,7 +336,7 @@ type InstructionServeurSeule =
   | { type: 'supprimer'; fiche: string; donnee: string }
   | { type: 'refuser'; message: ValeurServeurRI }
   /** « noter commande.total et montant » : le terminal du serveur, jamais en production. */
-  | { type: 'noter'; valeurs: { libelle: string; valeur: ValeurServeurRI; titre?: boolean }[] }
+  | { type: 'noter'; valeurs: { libelle: string; valeur: ValeurServeurRI; titre?: boolean }[]; /** « journal … » : écrit aussi en production ; la première valeur est le message. */ niveau?: NiveauJournal }
   | { type: 'creer'; donnee: string; valeurs: { champ: string; valeur: ValeurServeurRI }[]; groupeDe?: string; verifier?: true }
   | { type: 'email'; a: { genre: 'admins' } | { genre: 'valeur'; valeur: ValeurServeurRI }; sujet: ValeurServeurRI; texte: ValeurServeurRI }
   | { type: 'notification'; a: { genre: 'roles'; roles: string[]; groupe?: { champ: string; fiche: string } } | { genre: 'compte'; valeur: ValeurServeurRI }; titre: ValeurServeurRI; texte: ValeurServeurRI; /** « et boutons "Accepter" et "Refuser" ». */ boutons?: string[]; /** Un service sans les comptes : la notification part par le service des comptes, nommé ici. */ relais?: string }
@@ -400,6 +400,8 @@ export interface ServeurRI {
   /** « salle "conseil" pour membre animee par direction ». */
   salles?: { nom: string; pour: string[]; par?: string; animateurs?: string[]; ligne: number }[];
   captureErreurs?: InstructionServeurRI[];
+  /** « journal a partir de … », « journal en json » sous « serveur … : ». */
+  journal?: { seuil?: NiveauJournal; json?: true };
   /** « jeton … » dans « quand une erreur arrive » du serveur : ajouté à chaque requête de la capture. */
   jetonErreurs?: JetonRI;
   /**
@@ -1007,7 +1009,9 @@ type ActionSeule =
    * texte écrit tel quel (« noter "Après paiement" et total »). Rien en
    * production.
    */
-  | { type: 'note'; valeurs: { libelle: string; valeur: Valeur; titre?: boolean }[] }
+  | { type: 'note'; valeurs: { libelle: string; valeur: Valeur; titre?: boolean }[]; /** « journal … » : écrit aussi en production ; la première valeur est le message. */ niveau?: NiveauJournal }
+  /** « journal a partir de avertissement », « journal en json » (bloc programme). */
+  | { type: 'reglageJournal'; seuil?: NiveauJournal; json?: true }
   /** « copier code » ; `message` null : sans message. */
   | { type: 'copie'; valeur: Valeur; message: string | null; texte?: Valeur }
   /** « partager … » : la feuille de partage du système, sinon le lien copié. */

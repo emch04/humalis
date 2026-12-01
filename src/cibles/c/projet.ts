@@ -23,6 +23,7 @@ import { simplifier } from '../../analyse/elements.js';
 import { ligneLocale } from '../../fichiers.js';
 import { HUMALIS_C, HUMALIS_H } from './execution.js';
 import { lieuNote } from '../commun/noter.js';
+import { MOTIF_SECRET } from '../commun/journal.js';
 
 /** Les noms que le C produit ne peut pas donner à une variable ou à une fonction. */
 const RESERVES_C = new Set([
@@ -1340,7 +1341,21 @@ ${tete.join('\n')}${tete.length ? '\n' : ''}  return ${condition};
         if (a.action || a.duree) this.refuser('un message avec un bouton ou une durée n\'existe pas dans un programme en ligne de commande.');
         instruction(`h_afficher(${x(a.texte)}, ${a.genre === 'erreur'});`);
         return;
+      case 'reglageJournal':
+        instruction(`h_regler_journal(${a.seuil ? ['detail', 'information', 'avertissement', 'erreur'].indexOf(a.seuil) : -1}, ${Boolean(a.json)});`);
+        return;
       case 'note': {
+        if (a.niveau) {
+          // « journal … » : aussi en production ; un libellé qui nomme un secret ne montre jamais sa valeur.
+          const secret = new RegExp(MOTIF_SECRET);
+          const masque = (libelle: string) => secret.test(libelle.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase());
+          const libelles = a.valeurs.map((v) => chaineC(v.libelle));
+          const valeurs = a.valeurs.map((v, i) => (i > 0 && !v.titre && masque(v.libelle) ? `h_texte(${chaineC('«masqué»')})` : x(v.valeur)));
+          const titres = a.valeurs.map((v) => String(Boolean(v.titre)));
+          const niveau = ['detail', 'information', 'avertissement', 'erreur'].indexOf(a.niveau);
+          instruction(`h_journal(${niveau}, ${chaineC(lieuNote(this.ligne))}, ${a.valeurs.length}, (const char *const[]){${libelles.join(', ')}}, (HValeur[]){${valeurs.join(', ')}}, (const bool[]){${titres.join(', ')}});`);
+          return;
+        }
         const libelles = a.valeurs.map((v) => chaineC(v.libelle));
         const valeurs = a.valeurs.map((v) => x(v.valeur));
         const titres = a.valeurs.map((v) => String(Boolean(v.titre)));

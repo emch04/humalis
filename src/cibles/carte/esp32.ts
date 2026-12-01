@@ -24,6 +24,7 @@ export const CARTE_ESP32_C = String.raw`/*
 #include <stdio.h>
 #include <string.h>
 
+#include "esp_log.h"
 #include "freertos/FreeRTOS.h"
 #include "freertos/task.h"
 #include "freertos/queue.h"
@@ -92,6 +93,16 @@ void hcs_ligne(const char *texte, size_t octets, bool erreur) {
   fwrite(texte, 1, octets, stdout);
   fputc('\n', stdout);
   fflush(stdout);
+}
+
+/* « journal … » : le journal d'ESP-IDF, au niveau de l'événement (étiquette Humalis). */
+void hcs_journal(int niveau, const char *texte, size_t octets) {
+  switch (niveau) {
+    case 0: ESP_LOGD("Humalis", "%.*s", (int)octets, texte); break;
+    case 2: ESP_LOGW("Humalis", "%.*s", (int)octets, texte); break;
+    case 3: ESP_LOGE("Humalis", "%.*s", (int)octets, texte); break;
+    default: ESP_LOGI("Humalis", "%.*s", (int)octets, texte); break;
+  }
 }
 
 H_SANS_RETOUR void hcs_arreter(const char *raison) {

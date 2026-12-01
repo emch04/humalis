@@ -880,11 +880,12 @@ class Traduction {
       case 'NoterServeur':
         return {
           type: 'noter',
-          valeurs: i.valeurs.map(({ expression, libelle }) => ({
+          valeurs: i.valeurs.map(({ expression, libelle }, n) => ({
             libelle,
             valeur: this.valeur(expression, portee),
-            ...(expression.type === 'Chaine' && libelle.startsWith('"') ? { titre: true } : {}),
+            ...((expression.type === 'Chaine' && libelle.startsWith('"')) || (i.niveau && n === 0) ? { titre: true } : {}),
           })),
+          ...(i.niveau ? { niveau: i.niveau } : {}),
         };
       case 'CreerFiche': {
         const { creation } = i;

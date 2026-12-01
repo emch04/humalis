@@ -1,0 +1,21 @@
+# Le journal : des événements écrits aussi en production, du plus fin au plus grave.
+#   humalis compile exemples/journal.humalis --cible apple|android|windows|web
+# Console.app (Apple), Logcat (Android), le fichier du jour dans %LOCALAPPDATA% (Windows), la console du navigateur.
+
+page "caisse" :
+    titre "Caisse"
+    variable panier = ["Cahier", "Crayon"]
+    variable total = 12.5
+    variable jeton_paiement = "tok-1234"
+    texte "{nombre de panier} articles, {total} €"
+    bouton "Payer"
+    bouton "Vider"
+    quand l'utilisateur clique sur "Payer" :
+        journal detail "Paiement préparé" avec panier
+        journal "Paiement demandé" avec total et jeton_paiement
+        si total est plus grand que 100 :
+            journal avertissement "Gros panier" avec total
+    quand l'utilisateur clique sur "Vider" :
+        si nombre de panier est egal a 0 :
+            journal erreur "Panier déjà vide"
+        changer panier par []

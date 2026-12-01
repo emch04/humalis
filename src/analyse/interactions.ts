@@ -201,8 +201,14 @@ export function verifierCopier(hote: Hote, copier: Copier, place: PlaceGeste): v
 
 /** « noter panier et total » : des valeurs connues, dans un événement ou une fonction. */
 export function verifierNoter(hote: Hote, noter: Noter, place: PlaceGeste): void {
-  for (const { expression } of noter.valeurs) hote.typeDe(expression);
-  if (place.dansLaPage) hote.erreur('« noter » s’écrit dans un événement, une fonction ou une action (quand l’utilisateur clique sur … :), pas directement dans la page.', noter.ligne);
+  const types = noter.valeurs.map(({ expression }) => hote.typeDe(expression));
+  const mot = noter.niveau ? 'journal' : 'noter';
+  if (place.dansLaPage) hote.erreur(`« ${mot} » s’écrit dans un événement, une fonction ou une action (quand l’utilisateur clique sur … :), pas directement dans la page.`, noter.ligne);
+  // « journal 42 » : le message d'un événement du journal est un texte.
+  const message = types[0];
+  if (noter.niveau && message && estConnu(message) && message.genre !== 'texte') {
+    hote.erreur(`le message du journal est un texte entre guillemets (journal "Commande validée" avec commande.id) ; ici, c’est ${decrireType(message)}.`, noter.ligne);
+  }
 }
 
 /** « partager … » : le texte, le titre et le lien (vérifié par l'appelant, comme un lien). */

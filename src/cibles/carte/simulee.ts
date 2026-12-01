@@ -84,6 +84,16 @@ void hcs_ligne(const char *texte, size_t octets, bool erreur) {
   fflush(stdout);
 }
 
+/* « journal … » : comme une ligne du port série ; avertissement et erreur sur la sortie d'erreur. */
+void hcs_journal(int niveau, const char *texte, size_t octets) {
+  char t[48];
+  hs_temps(t, sizeof t, hs_maintenant);
+  FILE *f = niveau >= 2 ? stderr : stdout;
+  fflush(stdout);
+  fprintf(f, "[%s] %.*s\n", t, (int)octets, texte);
+  fflush(f);
+}
+
 static void hs_dire(const char *format, ...) {
   char tampon[400];
   va_list a;

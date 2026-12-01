@@ -413,6 +413,7 @@ function serveurRI(serveur: Serveur, analyse: ResultatAnalyse): ServeurRI {
   };
   return {
     ...(captureErreurs ? { captureErreurs } : {}),
+    ...(serveur.journal ? { journal: { ...(serveur.journal.seuil ? { seuil: serveur.journal.seuil } : {}), ...(serveur.journal.json ? { json: true as const } : {}) } } : {}),
     ...(serveur.captureErreurs?.jeton ? { jetonErreurs: jetonRI(serveur.captureErreurs.jeton) } : {}),
     nom: serveur.nom,
     ...(serveur.discussions?.length ? { discussions: serveur.discussions } : {}),
@@ -1291,13 +1292,19 @@ class Construction {
         case 'Noter':
           actions.push({
             type: 'note',
-            valeurs: instruction.valeurs.map(({ expression, libelle }) => ({
+            valeurs: instruction.valeurs.map(({ expression, libelle }, i) => ({
               libelle,
               valeur: this.valeur(expression),
               // Un texte écrit seul (« noter "Après paiement" ») sert de titre : il s'écrit tel quel.
-              ...(expression.type === 'Chaine' && libelle.startsWith('"') ? { titre: true } : {}),
+              // Le message d'un journal aussi, même calculé (« journal message »).
+              ...((expression.type === 'Chaine' && libelle.startsWith('"')) || (instruction.niveau && i === 0) ? { titre: true } : {}),
             })),
+            ...(instruction.niveau ? { niveau: instruction.niveau } : {}),
           });
+          break;
+
+        case 'ReglerJournal':
+          actions.push({ type: 'reglageJournal', ...(instruction.seuil ? { seuil: instruction.seuil } : {}), ...(instruction.json ? { json: true } : {}) });
           break;
 
         case 'Copier':

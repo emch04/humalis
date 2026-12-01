@@ -6892,6 +6892,47 @@ The console shows `[boutique.humalis:6] panier = ["Livre", "Stylo"] ; total = 42
 
 In production, `noter` writes nothing: the built site no longer contains the call, neither does a Release app, and the server and the program stay silent when `NODE_ENV` is `production`. During development, notes go to the browser console, the server terminal, the program's error output, the Xcode console, Logcat (tag `Humalis`), or the Visual Studio Output window.
 
+### The log
+
+`journal` writes an operations event, **in production too**: what you read later to understand what happened. Four levels, from finest to most serious:
+
+```humalis
+programme :
+    journal a partir de information
+    variable stock = 3
+    variable jeton_api = "tok-123"
+    journal detail "Réglages lus"
+    journal "Commande validée" avec stock
+    journal avertissement "Stock bas" avec stock et jeton_api
+    journal erreur "Paiement refusé"
+```
+
+- `journal "…"` writes an information event; `avertissement` (warning), `erreur` (error) and `detail` come right after the word. Values come after `avec`, each with its name, as with `noter`.
+- Each line carries the time, the level, the message, the values and the Humalis line: `2026-12-01T22:14:03.120Z AVERTISSEMENT Stock bas ; stock = 3 ; jeton_api = «masqué» [caisse.humalis:7]`.
+- A name that means a password, a token, a key or a secret (`mot_de_passe`, `jeton_api`, `cle`…) never shows its value: it is written `«masqué»`, even inside a record field.
+- Program and server: information and detail go to standard output, warning and error to the error output.
+
+The threshold and the format are set in the `programme :` block, or right under `serveur … :`:
+
+```humalis
+serveur "boutique" :
+    journal a partir de avertissement
+    journal en json
+    donnee commande :
+        total : nombre
+    route "commandes" :
+        seul admin peut lire commande
+        seul admin peut modifier commande
+        seul admin peut faire "valider" sur commande :
+            journal "Commande validée" avec commande.total
+```
+
+- Without a setting, the log writes from `information` up in production (`NODE_ENV=production`), and everything during development.
+- The `HUMALIS_JOURNAL` variable (`detail`, `information`, `avertissement`, `erreur`) wins over the threshold written in the file: you can see a server's details without redeploying it.
+- `journal en json` writes one JSON line per event (`moment`, `niveau`, `message`, `ligne`, then the values), for a log collector. The server adds `requete`, the current request number; its readable line goes through `createLogger` from `@astratra/core`.
+
+In apps, `journal` goes inside an event or a function, like `noter`: the browser console (information and up in the built site), Console.app on Apple (subsystem: the app identifier), Logcat on Android (tag `Humalis`), and on Windows the Output window plus one file per day in `%LOCALAPPDATA%\<app>\journal` (the last seven days kept). On a board, it goes through the ESP-IDF log.
+
 ### The inspector
 
 With `humalis developper`, a round button at the bottom right of the page opens the inspector (or Alt + Shift + I). It shows live:

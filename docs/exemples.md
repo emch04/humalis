@@ -1497,6 +1497,35 @@ page "accueil" :
 - Pas encore : une adresse par langue (`/en/…`), l'espagnol, le portugais,
   le swahili et le lingala (prévus).
 
+## Le journal
+
+`journal` écrit un événement aussi en production, du plus fin au plus grave
+(`detail`, information sans mot, `avertissement`, `erreur`) ; le seuil et le
+format se règlent sous `serveur … :`. Un jeton ou un mot de passe s'écrit
+`«masqué»`.
+
+```humalis
+serveur "boutique" :
+    journal a partir de information
+    journal en json
+    donnee commande :
+        total : nombre
+    route "commandes" :
+        seul admin peut lire commande
+        seul admin peut modifier commande
+        seul admin peut faire "valider" sur commande :
+            journal "Commande validée" avec commande.total
+            si commande.total est plus grand que 500 :
+                journal avertissement "Grosse commande" avec commande.total
+
+page "caisse" :
+    titre "Caisse"
+    variable total = 12
+    bouton "Payer"
+    quand l'utilisateur clique sur "Payer" :
+        journal "Paiement demandé" avec total
+```
+
 ## Combinaisons complètes
 
 ```humalis

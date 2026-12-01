@@ -2041,6 +2041,11 @@ class AnalysePage {
         verifierNoter(this.hote(), instruction, this.placeGeste(contexte));
         return;
 
+      case 'ReglerJournal':
+        // « journal a partir de … », « journal en json » : le programme seulement (le serveur les lit dans son bloc).
+        if (!this.dansProgramme) this.erreur('« journal a partir de … » et « journal en json » se règlent dans le bloc « programme : » ou sous « serveur … : ».', instruction.ligne);
+        return;
+
       case 'Partager':
         verifierPartager(this.hote(), instruction, this.placeGeste(contexte));
         if (instruction.lien) {

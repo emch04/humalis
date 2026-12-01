@@ -41,6 +41,7 @@ const VALEURS_SERVEUR = ['operationTexteHumalis', 'remplacerHumalis', 'secoursHu
 const avecApiExterne = (serveur: ServeurRI) =>
   employe(serveur, (i) => i.type === 'requeteExterne' || (i.type === 'pourChaque' && 'liste' in i) || /"genre":"(acces|filtre)"/.test(JSON.stringify(i)));
 import { codeArchives, EXTENSIONS_ARCHIVES } from './archives.js';
+import { JOURNAL_SERVEUR_TS } from '../commun/journal.js';
 import { avecFichiers, champFichier, essaisEnFormulaire, FICHIERS_TS, regleFichier, routesAFichier, VERSION_AWS4FETCH, VERSION_BUSBOY, VERSION_TYPES_BUSBOY } from './fichiers.js';
 
 export interface OptionsServeur {
@@ -53,7 +54,21 @@ export interface OptionsServeur {
 }
 
 /** Versions épinglées des dépendances du serveur produit. */
+/** Vrai si le serveur écrit « journal … » quelque part, ou règle son journal. */
+export function avecJournal(serveur: ServeurRI): boolean {
+  if (serveur.journal) return true;
+  const chercher = (v: unknown): boolean => {
+    if (Array.isArray(v)) return v.some(chercher);
+    if (!v || typeof v !== 'object') return false;
+    const o = v as Record<string, unknown>;
+    if (o.type === 'noter' && typeof o.niveau === 'string') return true;
+    return Object.values(o).some(chercher);
+  };
+  return chercher(serveur);
+}
+
 export const VERSIONS_SERVEUR = {
+  core: '1.3.0',
   notify: '1.3.0',
   saasKit: '2.1.1',
   security: '1.15.1',
@@ -139,6 +154,7 @@ export function genererProjetServeur(complet: ServeurRI, options: OptionsServeur
   if (serveur.relaisErreurs?.length) fichiers.set('src/humalis/relais-erreurs.ts', codeRelaisErreurs(serveur.relaisErreurs));
   // Les lignes Humalis : les erreurs du journal et de la capture nomment le fichier .humalis et sa ligne.
   fichiers.set('src/humalis/lignes.ts', LIGNES_SERVEUR_TS);
+  if (avecJournal(serveur)) fichiers.set('src/humalis/journal.ts', JOURNAL_SERVEUR_TS);
   fichiers.set('humalis-cartes.mjs', COMPOSER_CARTES_JS);
   fichiers.set('src/humalis/coffre.ts', coffreTs(serveur));
   fichiers.set('src/donnees.ts', donneesTs(serveur));
@@ -322,6 +338,8 @@ function packageJson(nom: string, serveur: ServeurRI, livekit = false): string {
         'audit:secrets': 'astratra audit:secrets',
       },
       dependencies: {
+        // @astratra/core : createLogger écrit les lignes de « journal … ».
+        ...(avecJournal(serveur) ? { '@astratra/core': v.core } : {}),
         '@astratra/credentials': v.credentials,
         ...(serveur.fidelite ? { '@astratra/loyalty': v.loyalty } : {}),
         // @astratra/notify : les e-mails, et les notifications web (Web Push écrit dans le paquet, sans web-push).
@@ -1819,7 +1837,7 @@ import { ${[...(serveur.connexionGoogle ? ['createGoogleIdTokenVerifier'] : []),
 import express, { type RequestHandler, type Response } from 'express';
 import { cacheHumalis } from './humalis/cache.js';
 ${avecFichiers(serveur) ? "import { effacerFichier, presenterFichiers, rangementDeLEnvironnement, recevoirFichier, servirFichier, servirPage, type Rangement } from './humalis/fichiers.js';\n" : ''}${montageTempsReel ? IMPORT_TEMPS_REEL : ''}${serveur.websockets?.length ? IMPORT_WEBSOCKETS : ''}import { erreurDuJournal, journaliserErreur, noterHumalis } from './humalis/lignes.js';
-${serveur.captureErreurs ? "import { brancherErreursProcessus, rapporterErreur } from './humalis/capture-erreurs.js';\n" : ''}${serveur.relaisErreurs?.length ? "import { relaisErreurs } from './humalis/relais-erreurs.js';\n" : ''}
+${serveur.captureErreurs ? "import { brancherErreursProcessus, rapporterErreur } from './humalis/capture-erreurs.js';\n" : ''}${avecJournal(serveur) ? `import { journalHumalis, nommerJournalHumalis, reglerJournalHumalis, requeteJournal } from './humalis/journal.js';\n\n// « journal … » : le nom du service dans chaque ligne${serveur.journal ? ', et le seuil ou le format écrits sous « serveur … : »' : ''}.\nnommerJournalHumalis(${JSON.stringify(serveur.nom)});\n${serveur.journal ? `reglerJournalHumalis({ ${[serveur.journal.seuil ? `seuil: ${JSON.stringify(serveur.journal.seuil)}` : '', serveur.journal.json ? 'json: true' : ''].filter(Boolean).join(', ')} });\n` : ''}` : ''}${serveur.relaisErreurs?.length ? "import { relaisErreurs } from './humalis/relais-erreurs.js';\n" : ''}
 ${avecAnnonces(serveur) ? "import { direct } from './humalis/direct.js';\n" : ''}import { ${schemas} } from './donnees.js';${avecCache(serveur) ? `
 
 // Le cache suit les annonces : une écriture faite ici (action, tâche) le vide partout, une annonce reçue le vide ici.
@@ -2129,7 +2147,7 @@ ${serveur.projet ? `      const authDuPack = contexte.authMiddleware as unknown 
         }
         next();
       });
-${compteRelu(serveur) ? (serveur.projet && serveur.projet.comptes !== serveur.nom ? COMPTE_RELU_DISTANT : serveur.projet ? COMPTE_RELU.replace('        try {\n', "        try {\n          // Un autre service du projet, sans personne : il n'a pas de compte à relire.\n          if (String((req as unknown as { user?: Record<string, unknown> }).user?.id ?? '').startsWith('service:')) {\n            next();\n            return;\n          }\n") : COMPTE_RELU) : ''}      const unSeulEnvoi = creerUnSeulEnvoi(envois);
+${avecJournal(serveur) ? "      // « journal … » : chaque ligne écrite pendant une requête porte son numéro.\n      app.use((req: express.Request, _res: express.Response, next: express.NextFunction) => requeteJournal.run(String((req as { requestId?: string }).requestId ?? ''), next));\n" : ''}${compteRelu(serveur) ? (serveur.projet && serveur.projet.comptes !== serveur.nom ? COMPTE_RELU_DISTANT : serveur.projet ? COMPTE_RELU.replace('        try {\n', "        try {\n          // Un autre service du projet, sans personne : il n'a pas de compte à relire.\n          if (String((req as unknown as { user?: Record<string, unknown> }).user?.id ?? '').startsWith('service:')) {\n            next();\n            return;\n          }\n") : COMPTE_RELU) : ''}      const unSeulEnvoi = creerUnSeulEnvoi(envois);
       const acces = {
         toutLeMonde: [unSeulEnvoi] as RequestHandler[],
         connecte: [authMiddleware${compteRelu(serveur) ? ', compteRelu' : ''}, unSeulEnvoi],

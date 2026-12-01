@@ -624,6 +624,98 @@ void h_noter(const char *lieu, size_t nombre, const char *const *libelles, const
 #endif
 }
 
+/* ─── Le journal par niveau ────────────────────────────────────────────── */
+
+static const char *const H_NIVEAUX_JOURNAL[] = {"detail", "information", "avertissement", "erreur"};
+static int h_seuil_journal = -1;
+static bool h_journal_json = false;
+
+void h_regler_journal(int seuil, bool json) {
+  if (seuil >= 0) h_seuil_journal = seuil;
+  if (json) h_journal_json = true;
+}
+
+/* Le seuil : HUMALIS_JOURNAL, puis « journal a partir de … », puis information en production et détail ailleurs. */
+static int h_seuil_du_journal(void) {
+#ifdef H_CARTE
+  return h_seuil_journal >= 0 ? h_seuil_journal : 1;
+#else
+  h_verrouiller_fuseau();
+  const char *variable = getenv("HUMALIS_JOURNAL");
+  const char *mode = getenv("NODE_ENV");
+  int seuil = -1;
+  for (int i = 0; variable && i < 4; i++) if (strcmp(variable, H_NIVEAUX_JOURNAL[i]) == 0) seuil = i;
+  const bool production = mode && strcmp(mode, "production") == 0;
+  h_deverrouiller_fuseau();
+  if (seuil >= 0) return seuil;
+  return h_seuil_journal >= 0 ? h_seuil_journal : production ? 1 : 0;
+#endif
+}
+
+static void h_ecrit_json_c(HEcrit *e, const char *c) {
+  HValeur t = h_texte(c);
+  h_ecrit_json_texte(e, h_t(t));
+}
+
+void h_journal(int niveau, const char *lieu, size_t nombre, const char *const *libelles, const HValeur *valeurs, const bool *titres) {
+  if (niveau < 0 || niveau > 3 || niveau < h_seuil_du_journal() || nombre == 0) return;
+  HEcrit e;
+  h_ecrit_debut(&e, 96);
+#ifndef H_CARTE
+  struct timespec instant;
+  struct tm utc;
+  char secondes[64] = "", moment[80] = "";
+  if (timespec_get(&instant, TIME_UTC) == TIME_UTC && gmtime_r(&instant.tv_sec, &utc) && strftime(secondes, sizeof secondes, "%Y-%m-%dT%H:%M:%S", &utc))
+    snprintf(moment, sizeof moment, "%s.%03uZ", secondes, (unsigned)(instant.tv_nsec / 1000000));
+#endif
+  if (h_journal_json) {
+    h_ecrit_c(&e, "{");
+#ifndef H_CARTE
+    h_ecrit_c(&e, "\"moment\":");
+    h_ecrit_json_c(&e, moment);
+    h_ecrit_c(&e, ",");
+#endif
+    h_ecrit_c(&e, "\"niveau\":\"");
+    h_ecrit_c(&e, H_NIVEAUX_JOURNAL[niveau]);
+    h_ecrit_c(&e, "\",\"message\":");
+    h_ecrit_json_texte(&e, h_t(h_en_texte(valeurs[0])));
+    if (lieu && lieu[0]) { h_ecrit_c(&e, ",\"ligne\":"); h_ecrit_json_c(&e, lieu); }
+    for (size_t i = 1; i < nombre; i++) {
+      if (titres[i]) continue;
+      h_ecrit_c(&e, ",");
+      h_ecrit_json_c(&e, libelles[i]);
+      h_ecrit_c(&e, ":");
+      h_ecrit_json(&e, valeurs[i], true);
+    }
+    h_ecrit_c(&e, "}");
+  } else {
+#ifndef H_CARTE
+    h_ecrit_c(&e, moment);
+    h_ecrit_c(&e, " ");
+#endif
+    for (const char *n = H_NIVEAUX_JOURNAL[niveau]; *n; n++) { char m[2] = {(char)(*n - 'a' + 'A'), 0}; h_ecrit_c(&e, m); }
+    h_ecrit_c(&e, " ");
+    h_ecrit_texte(&e, h_en_texte(valeurs[0]));
+    for (size_t i = 1; i < nombre; i++) {
+      h_ecrit_c(&e, " ; ");
+      if (titres[i]) { h_ecrit_texte(&e, h_en_texte(valeurs[i])); continue; }
+      h_ecrit_c(&e, libelles[i]);
+      h_ecrit_c(&e, " = ");
+      h_apercu(&e, valeurs[i], 0);
+    }
+    if (lieu && lieu[0]) { h_ecrit_c(&e, " ["); h_ecrit_c(&e, lieu); h_ecrit_c(&e, "]"); }
+  }
+#ifdef H_CARTE
+  hcs_journal(niveau, e.bloc->memoire, e.n);
+#else
+  fflush(stdout);
+  FILE *f = niveau >= 2 ? stderr : stdout;
+  fwrite(e.bloc->memoire, 1, e.n, f);
+  fputc('\n', f);
+  fflush(f);
+#endif
+}
+
 /* ─── L'empreinte, base64, l'identifiant unique ───────────────────────── */
 
 static uint32_t h_rotation(uint32_t x, int n) { return (x >> n) | (x << (32 - n)); }

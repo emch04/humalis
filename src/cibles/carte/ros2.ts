@@ -564,6 +564,13 @@ void hcs_ligne(const char *texte, size_t octets, bool erreur) {
   fflush(f);
 }
 
+/* « journal … » : la sortie standard, ou la sortie d'erreur pour avertissement et erreur (lue par ros2 launch). */
+void hcs_journal(int niveau, const char *texte, size_t octets) {
+  FILE *f = niveau >= 2 ? stderr : stdout;
+  fprintf(f, "%.*s\n", (int)octets, texte);
+  fflush(f);
+}
+
 /* ─── Les files ───────────────────────────────────────────────────────── */
 
 typedef struct {

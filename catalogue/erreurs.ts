@@ -30,6 +30,7 @@ import { ENTREES_ERREURS_METHODES_ROLES } from './erreurs-methodes-roles';
 import { ENTREES_ERREURS_GENERIQUES } from './erreurs-generiques';
 import { ENTREES_ERREURS_OPTIONS } from './erreurs-options';
 import { ENTREES_ERREURS_SUITES } from './erreurs-suites';
+import { ENTREES_ERREURS_JOURNAL } from './erreurs-journal';
 import { ENTREES_ERREURS_PARALLELE } from './erreurs-parallele';
 import { ENTREES_ERREURS_RESEAU } from './erreurs-reseau';
 import { ENTREES_ERREURS_JEUX, ENTREES_ERREURS_JEUX_2, ENTREES_ERREURS_JEUX_3, ENTREES_ERREURS_PHYSIQUE, ENTREES_ERREURS_CARTE } from './erreurs-jeux';
@@ -5676,6 +5677,7 @@ page "compte" reservee a connecte sinon vers "accueil" :
   ...ENTREES_ERREURS_GENERIQUES,
   ...ENTREES_ERREURS_OPTIONS,
   ...ENTREES_ERREURS_SUITES,
+  ...ENTREES_ERREURS_JOURNAL,
   ...ENTREES_ERREURS_PARALLELE,
   ...ENTREES_ERREURS_FUSEAUX_TUPLES,
   ...ENTREES_ERREURS_DECIMAUX_OCTETS,

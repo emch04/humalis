@@ -455,6 +455,8 @@ export interface Serveur {
   discussions?: { nom: string; entre: string[]; par?: string; ligne: number }[];
   /** « salle "conseil" pour membre animee par direction ». */
   salles?: { nom: string; pour: string[]; par?: string; animateurs?: string[]; ligne: number }[];
+  /** « journal a partir de avertissement », « journal en json » : le seuil et le format du journal du serveur. */
+  journal?: { seuil?: NiveauJournal; json?: true; ligne: number };
   /** Capture des erreurs du processus et d'Express. */
   captureErreurs?: { corps: InstructionServeur[]; /** « jeton secret depuis l'environnement "ERREURS_CLE" » : la clé ajoutée à chaque requête. */ jeton?: JetonSource; ligne: number };
   /** « comptes du serveur "comptes" » : ce service reconnaît les comptes d'un autre service du projet, sans en garder. */
@@ -865,7 +867,7 @@ export type InstructionServeur =
   /** « signaler "commande-validee" avec commande » : un message aux services qui l'écoutent, parti seulement si tout a réussi. */
   | { type: 'Signaler'; message: string; fiche: string; ligne: number }
   /** « noter commande.total et montant » : le terminal du serveur, jamais en production. */
-  | { type: 'NoterServeur'; valeurs: { expression: Expression; libelle: string }[]; ligne: number }
+  | { type: 'NoterServeur'; valeurs: { expression: Expression; libelle: string }[]; /** « journal … » : écrit aussi en production. */ niveau?: NiveauJournal; ligne: number }
   | { type: 'SiServeur'; test: Test; alors: InstructionServeur[]; sinon: InstructionServeur[]; ligne: number }
   | { type: 'PourChaqueServeur'; variable: string; parcours: Expression; filtres: FiltreServeur[]; corps: InstructionServeur[]; /** « , une par une » : chaque tour dans sa transaction. */ uneParUne?: true; ligne: number }
   /**
@@ -1077,6 +1079,7 @@ export type Instruction =
   | Minuterie
   | Copier
   | Noter
+  | ReglerJournal
   | Partager
   | Confirmer
   | Fenetre
@@ -1131,6 +1134,22 @@ export interface Noter {
   type: 'Noter';
   /** Chaque valeur et son libellé tel qu'il est écrit (« panier », « p.prix »). */
   valeurs: { expression: Expression; libelle: string }[];
+  /**
+   * « journal "…" avec … » : le niveau d'un événement du journal, écrit aussi en
+   * production. La première valeur est alors le message. Absent : « noter ».
+   */
+  niveau?: NiveauJournal;
+  ligne: number;
+}
+
+/** Les niveaux du journal, du plus fin au plus grave. */
+export type NiveauJournal = 'detail' | 'information' | 'avertissement' | 'erreur';
+
+/** « journal a partir de avertissement », « journal en json » : le seuil et le format du journal. */
+export interface ReglerJournal {
+  type: 'ReglerJournal';
+  seuil?: NiveauJournal;
+  json?: true;
   ligne: number;
 }
 

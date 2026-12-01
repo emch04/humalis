@@ -13,6 +13,7 @@ import { camel as camelJson } from '../web/noms.js';
 import { limitesSwift } from '../commun/limites-natives.js';
 import { limitesDesRoutes } from '../serveur/bornes.js';
 import { NOTES_SWIFT } from '../commun/noter.js';
+import { JOURNAL_SWIFT } from '../commun/journal.js';
 import { avecReunion, PAQUET_LIVEKIT, REUNION_SWIFT } from './temps-reel.js';
 import type { TypeValeur } from '../../ri/types.js';
 import type { Diagnostic } from '../../analyse/erreurs.js';
@@ -1297,6 +1298,7 @@ export function genererProjetApple(application: Application, options: OptionsApp
 
   const pagesCode = [...fichiers.values()].join('\n');
   ecrire('Humalis/Valeurs.swift', VALEURS_SWIFT + NOTES_SWIFT);
+  if (pagesCode.includes('HumalisJournal.')) ecrire('Humalis/Journal.swift', JOURNAL_SWIFT);
   if (utilisePersistance(application)) ecrire('Humalis/Parties.swift', PERSISTANCE_SWIFT);
   ecrire('Humalis/Formats.swift', FORMATS_SWIFT);
   ecrire('Humalis/Interface.swift', INTERFACE_SWIFT);

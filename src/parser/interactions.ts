@@ -16,6 +16,7 @@ import type { FluxTokens } from './fluxTokens.js';
 import { ErreurSyntaxique } from './erreurs.js';
 import { lireVersions } from './langues.js';
 import { lireEvenementToucheScene } from './jeux.js';
+import { analyserJournal, estJournal } from './journal.js';
 import type {
   ArgumentPage,
   Comparaison,
@@ -28,6 +29,7 @@ import type {
   Instruction,
   Minuterie,
   Noter,
+  ReglerJournal,
   Partager,
   SuiteMessage,
   UniteDuree,
@@ -139,13 +141,19 @@ export function estInteraction(flux: FluxTokens): boolean {
     // « apres 3 secondes : » ; « apres 3 : » aussi, pour dire qu'il manque l'unité.
     ((estLeMot(mot, 'apres') || estLeMot(mot, 'toutes') || estLeMot(mot, 'tous')) && (estUneDuree(flux, 1) || suivant.type === 'NOMBRE')) ||
     ((estLeMot(mot, 'copier') || estLeMot(mot, 'partager') || estLeMot(mot, 'confirmer') || estLeMot(mot, 'noter')) && valeurSuit) ||
-    (estLeMot(mot, 'fenetre') && suivant.type === 'CHAINE')
+    (estLeMot(mot, 'fenetre') && suivant.type === 'CHAINE') ||
+    estJournal(flux)
   );
 }
 
 /** Lit l'instruction des interactions qui commence la ligne (estInteraction est vrai). */
-export function analyserInteraction(flux: FluxTokens, outils: OutilsParser): Minuterie | Copier | Noter | Partager | Confirmer | Fenetre {
+export function analyserInteraction(flux: FluxTokens, outils: OutilsParser): Minuterie | Copier | Noter | ReglerJournal | Partager | Confirmer | Fenetre {
   const mot = flux.actuel();
+  if (estJournal(flux)) {
+    const lu = analyserJournal(flux, outils.expression);
+    if (lu.type === 'regler') return { type: 'ReglerJournal', ...(lu.seuil ? { seuil: lu.seuil } : {}), ...(lu.json ? { json: true } : {}), ligne: lu.ligne };
+    return { type: 'Noter', valeurs: lu.valeurs, niveau: lu.niveau, ligne: lu.ligne };
+  }
   if (estLeMot(mot, 'copier')) return analyserCopier(flux, outils);
   if (estLeMot(mot, 'noter')) return analyserNoter(flux, outils);
   if (estLeMot(mot, 'partager')) return analyserPartager(flux, outils);

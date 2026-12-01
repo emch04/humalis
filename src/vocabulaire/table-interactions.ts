@@ -183,6 +183,32 @@ export const ENTREES_INTERACTIONS: EntreeVocabulaire[] = [
       'Dans un événement, une fonction ou une action du serveur : « noter panier et total » écrit les valeurs avec la ligne Humalis (« [boutique.humalis:12] panier = [2 éléments] ; total = 42,5 ») dans la console du développement — navigateur et inspecteur, terminal du serveur, Xcode, Logcat, fenêtre Sortie de Visual Studio. Un texte entre guillemets s’écrit tel quel : « noter "Après paiement" et total ». Rien en production.',
     exemple: AU_CLIC('        noter panier et total', '    variable panier = ["Livre"]\n    variable total = 12\n'),
   }),
+  // ─── Le journal par niveau ───────────────────────────────────────────
+  mot({
+    mot: 'journal',
+    categorie: 'action',
+    concept: 'action.journal',
+    cibles: {
+      web: t('journalHumalis(niveau, lieu, valeurs) : console.info, warn, error ou debug, gardé dans le site construit (information et plus ; tout en développement)'),
+      desktop: { produit: 'comme la cible web', note: 'Electron affiche la page web' },
+      serveur: t('journalHumalis(niveau, lieu, valeurs) : createLogger de @astratra/core, ou une ligne JSON avec « journal en json » ; le numéro de la requête en plus'),
+      statique: null,
+    },
+    couvre: [],
+    description:
+      'Écrit un événement d’exploitation, aussi en production (contrairement à « noter ») : « journal "Commande validée" avec commande.id » (information), « journal avertissement "Stock bas" avec stock », « journal erreur "Paiement refusé" », « journal detail "Panier recalculé" ». Chaque ligne porte l’heure, le niveau, le message, les valeurs et la ligne Humalis ; un mot de passe, un jeton, une clé ou un secret s’écrivent «masqué». Sous « serveur … : » ou dans « programme : », « journal a partir de avertissement » règle le seuil et « journal en json » écrit une ligne JSON par événement ; la variable HUMALIS_JOURNAL l’emporte. Programme et serveur : sortie standard, ou sortie d’erreur pour avertissement et erreur ; Apple : Console.app ; Android : Logcat ; Windows : un fichier par jour dans %LOCALAPPDATA% ; carte : le journal d’ESP-IDF.',
+    exemple: AU_CLIC('        journal "Paiement demandé" avec total', '    variable total = 12\n'),
+  }),
+  mot({
+    mot: 'partir',
+    categorie: 'option',
+    concept: 'option.seuilJournal',
+    contextes: ['option'],
+    cibles: { web: t('refusé dans une page : le seuil se règle dans « programme : » (reglerJournalHumalis) ou sous « serveur … : »'), desktop: { produit: 'comme la cible web', note: 'Electron affiche la page web' }, serveur: t('reglerJournalHumalis({ seuil })'), statique: null },
+    couvre: [],
+    description: '« journal a partir de avertissement » : le seuil du journal, dans « programme : » ou sous « serveur … : » ; les niveaux plus fins ne s’écrivent pas. La variable HUMALIS_JOURNAL l’emporte.',
+    exemple: 'programme :\n    journal a partir de avertissement\n    journal avertissement "Stock bas"\n',
+  }),
   // ─── Copier et partager ──────────────────────────────────────────────
   mot({
     mot: 'copier',

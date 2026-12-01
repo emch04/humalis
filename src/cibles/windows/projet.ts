@@ -1,4 +1,5 @@
 import { utilisePersistance } from '../../ri/actions.js';
+import { JOURNAL_CS } from '../commun/journal.js';
 import { PERSISTANCE_CS } from './persistance.js';
 /**
  * La cible Windows : un programme Humalis devient un projet .NET (C# et WPF), une
@@ -618,6 +619,7 @@ ${application.theme?.page || application.theme?.encre ? '        Apparence.Peind
   fichiers.set(`${app}.csproj`, csproj(options.nom, application, aDesRessources, formes, avecEnregistrement || avecReunion, donnees, avecReunion));
   if (application.formes?.erreurArrive) fichiers.set('Humalis/CaptureErreurs.cs', captureErreursCs(captureClient(application.formes)));
   fichiers.set('Humalis/HumalisLignes.cs', HUMALIS_LIGNES_CS);
+  if ([...fichiers.values()].some((code) => code.includes('HumalisJournal.Ecrire('))) fichiers.set('Humalis/HumalisJournal.cs', JOURNAL_CS);
   // Les dictionnaires de styles XAML : compilés avec le projet (une erreur XAML arrête dotnet build).
   for (const d of dictionnaires) fichiers.set(`Styles/${d.nom}`, d.contenu);
   // Les vues C# écrites à la main, recopiées telles quelles.

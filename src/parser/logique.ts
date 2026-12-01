@@ -7,6 +7,7 @@ import { FluxTokens } from './fluxTokens.js';
 import { ErreurSyntaxique } from './erreurs.js';
 import { chaqueLigne, commenceUneValeur, estLeMot, analyserIntervalle, analyserOperande, analyserExpression, analyserTestCombine, analyserCreationLiee, analyserEnvoiEmail, analyserEnvoiNotification, analyserTypeChamp, estDecomposition, analyserDecomposition } from './parser.js';
 import { analyserEnvoiWebsocket } from './reseau.js';
+import { analyserJournal, estJournal } from './journal.js';
 import type { ActionServeur, DocumentServeur, Expression, FiltreServeur, FrequenceTache, InstructionServeur, OperationCalcul, Qui, ResumeServeur, TableServeur, TachePlanifiee, TypeChamp } from './ast.js';
 
 /** « faire "rembourser" sur commande : » (le « qui » et « peut » sont déjà lus). */
@@ -502,6 +503,11 @@ function analyserInstructionServeur(flux: FluxTokens): InstructionServeur {
   if (estLeMot(debut, 'refuser')) {
     flux.avancer();
     return { type: 'Refuser', message: analyserExpression(flux), ligne };
+  }
+  if (estJournal(flux)) {
+    const lu = analyserJournal(flux, analyserExpression);
+    if (lu.type === 'regler') throw new ErreurSyntaxique('le seuil et le format du journal se règlent une fois, dans le bloc du serveur (juste sous « serveur … : »), pas dans une action.', ligne);
+    return { type: 'NoterServeur', valeurs: lu.valeurs, niveau: lu.niveau, ligne };
   }
   if (estLeMot(debut, 'noter')) {
     flux.avancer();

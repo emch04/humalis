@@ -26,6 +26,7 @@
 import { DECALAGE, ligneLocale } from '../fichiers.js';
 import { REPERE_SOURCES } from './commun/lignes-web.js';
 import { TABLE_DEBOGUEUR } from './android/gradle.js';
+import { JOURNAL_KOTLIN } from './commun/journal.js';
 
 const DEBUT = '/*@humalis-ligne ';
 const DEBUT_NOM = '/*@humalis-nom ';
@@ -645,7 +646,7 @@ object HumalisNotes {
         else -> valeur.toString()
     }
 }
-
+${JOURNAL_KOTLIN}
 object HumalisLignes {
     private val fichiers = arrayOf<String>(${fichiersHumalis.map(guillemets).join(', ')})
     private val donnees = arrayOf<String>(${morceaux.map(guillemets).join(', ')})
