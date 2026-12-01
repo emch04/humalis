@@ -1,5 +1,3 @@
-paquet "pms5003" version "1.0.0"
-
 # Le pilote du PMS5003 (Plantower) : les particules fines PM1, PM2,5 et PM10, en microgrammes par mètre cube, sur une
 # liaison série à 9600 bauds. Le capteur envoie une trame de 32 octets par seconde environ : 0x42 0x4D, la longueur,
 # treize mesures de deux octets (poids fort d'abord), puis la somme des 30 premiers octets.

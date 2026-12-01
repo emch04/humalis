@@ -1,0 +1,8 @@
+paquet "@humalis/pilotes" version "1.0.0"
+
+# Les pilotes de composants pour une carte (« micrologiciel pour "esp32-s3" ») : un fichier par composant.
+# Un appareil se branche dans « branchements » avec le nom de son pilote (« meteo sur le bus capteurs en bme280 ») ;
+# seuls les pilotes branchés entrent dans le micrologiciel.
+
+utiliser fichier "bme280.humalis"
+utiliser fichier "pms5003.humalis"

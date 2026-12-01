@@ -7305,9 +7305,10 @@ micrologiciel pour "esp32-s3" :
 - **One device, one task**: two tasks run at the same time; a device used by both would mix their exchanges.
   One task owns it and passes its readings to the others.
 
-Drivers live in packages: `utiliser paquet "bme280"` (temperature, humidity, pressure, with the datasheet's
-compensation) and `utiliser paquet "pms5003"` (fine particles) are in `exemples/paquets/`. On the simulated
-board, the scenario fills the registers and the serial link:
+Drivers live in packages. The official package `utiliser paquet "@humalis/pilotes" version "1.0"` brings
+`bme280` (temperature, humidity, pressure, with the datasheet's compensation) and `pms5003` (fine particles);
+only the drivers that are wired go into the firmware. On the simulated board, the scenario fills the registers
+and the serial link:
 
 ```
 0 ms : capteurs a 0x48, registre 0x00 = [0x19, 0x40]

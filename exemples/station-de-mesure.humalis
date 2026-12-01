@@ -14,8 +14,7 @@
 #   humalis signer cles cles-station
 #   humalis signer station-esp32/build/station.bin --cle cles-station/cle-privee.pem
 
-utiliser paquet "bme280"
-utiliser paquet "pms5003"
+utiliser paquet "@humalis/pilotes" version "1.0"
 
 branchements :
     voyant sur la broche 2 en sortie

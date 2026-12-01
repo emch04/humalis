@@ -43,8 +43,9 @@ function zoneCommune(code: string, canaux: number, evenements: boolean): number 
 
 function ecrireProgramme(application: Application, source: string, carte: Carte): Ecrit {
   const m = application.micrologiciel!;
-  // Les fonctions des pilotes (« bme280.temperature ») s'écrivent comme celles du fichier.
-  const pilotes = application.pilotes ?? [];
+  // Les fonctions des pilotes (« bme280.temperature ») s'écrivent comme celles du fichier. Seuls les pilotes branchés
+  // (un appareil des branchements s'en sert) entrent dans le micrologiciel : un paquet de pilotes ne coûte que ce qui sert.
+  const pilotes = (application.pilotes ?? []).filter((p) => m.appareils.some((a) => a.pilote === p.nom));
   const g = new GenerateurC({ ...application, fonctions: [...application.fonctions, ...pilotes.flatMap((p) => p.fonctions.map((f) => ({ ...f, nom: `${p.nom}.${f.nom}` })))] }, source);
   const broches = new Map(m.broches.map((b, i) => [b.nom, i]));
   const bus = new Map(m.bus.map((b, i) => [b.nom, i]));

@@ -1,5 +1,3 @@
-paquet "bme280" version "1.0.0"
-
 # Le pilote du BME280 (Bosch) : température, pression et humidité, sur un bus i2c (adresse 0x76, ou 0x77 quand la
 # broche SDO est reliée au 3,3 V). La compensation est celle de la fiche technique (section 8.1, en nombres à virgule).
 #

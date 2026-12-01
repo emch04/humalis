@@ -7331,9 +7331,10 @@ micrologiciel pour "esp32-s3" :
 - **Un appareil, une tâche** : deux tâches tournent en même temps ; un appareil employé par les deux
   mélangerait leurs échanges. Une tâche s'en occupe et passe ses mesures aux autres.
 
-Les pilotes se rangent dans des paquets : `utiliser paquet "bme280"` (température, humidité, pression, avec la
-compensation de la fiche technique) et `utiliser paquet "pms5003"` (particules fines) sont dans
-`exemples/paquets/`. Sur la carte simulée, le scénario remplit les registres et la liaison série :
+Les pilotes se rangent dans des paquets. Le paquet officiel `utiliser paquet "@humalis/pilotes" version "1.0"`
+réunit `bme280` (température, humidité, pression, avec la compensation de la fiche technique) et `pms5003`
+(particules fines) ; seuls les pilotes branchés entrent dans le micrologiciel. Sur la carte simulée, le scénario
+remplit les registres et la liaison série :
 
 ```
 0 ms : capteurs a 0x48, registre 0x00 = [0x19, 0x40]

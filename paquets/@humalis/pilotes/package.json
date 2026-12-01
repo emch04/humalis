@@ -1,0 +1,16 @@
+{
+  "name": "@humalis/pilotes",
+  "version": "1.0.0",
+  "description": "Pilotes de composants pour les cartes Humalis : BME280 (température, pression, humidité) et PMS5003 (particules fines).",
+  "keywords": [
+    "humalis",
+    "humalis-paquet",
+    "embarque",
+    "pilotes",
+    "esp32"
+  ],
+  "files": [
+    "*.humalis",
+    "LISEZMOI.md"
+  ]
+}

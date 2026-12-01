@@ -58,7 +58,7 @@ function executerEssaisHumalis(cheminPaquet: string): { total: number; echoues: 
 }
 
 describe('bibliothèques officielles — cohérence des paquets', () => {
-  for (const nom of ['@humalis/validation', '@humalis/calcul', '@humalis/interface', '@humalis/robotique']) {
+  for (const nom of ['@humalis/validation', '@humalis/calcul', '@humalis/interface', '@humalis/robotique', '@humalis/pilotes']) {
     it(`${nom} a un paquet.humalis, un package.json aligné et un LISEZMOI.md`, () => {
       const dossier = join(RACINE, 'paquets', nom);
       const humalis = readFileSync(join(dossier, 'paquet.humalis'), 'utf8');

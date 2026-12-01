@@ -6,24 +6,24 @@ import { compilerProjet } from '../src/fichiers.js';
 import { genererMicrologiciel, verifierPourCarte } from '../src/cibles/carte/projet.js';
 import { dossierDEssai } from './aide-installation.js';
 
-// Les pilotes rangés en paquets (exemples/paquets/) : de vrais composants, essayés sur la carte simulée avec des
+// Les pilotes du paquet officiel @humalis/pilotes (paquets/@humalis/pilotes/) : de vrais composants, essayés sur la carte simulée avec des
 // registres tirés de leur fiche technique. La compensation du BME280 est refaite ici, en JavaScript, pour comparer.
 
 const ccPresent = spawnSync(process.env.CC || 'cc', ['--version'], { encoding: 'utf8' }).status === 0;
 const racine = dossierDEssai('embarque-pilotes');
 mkdirSync(racine, { recursive: true });
 
-/** Un projet : le fichier principal (dans exemples/, pour trouver exemples/paquets/), compilé et lancé sur la carte simulée. */
+/** Un projet : le fichier principal (dans exemples/, qui trouve paquets/ au-dessus), compilé et lancé sur la carte simulée. */
 function compilerAvecPaquets(source: string) {
   const lire = (chemin: string) => {
-    if (chemin === 'essai.humalis') return source;
+    if (chemin === 'exemples/essai.humalis') return source;
     try {
-      return readFileSync(new URL(`../exemples/${chemin}`, import.meta.url), 'utf8');
+      return readFileSync(new URL(`../${chemin}`, import.meta.url), 'utf8');
     } catch {
       return undefined;
     }
   };
-  const r = compilerProjet('essai.humalis', lire);
+  const r = compilerProjet('exemples/essai.humalis', lire);
   expect(r.diagnostics.filter((d) => d.gravite === 'erreur').map((d) => `${d.ligne} : ${d.message}`)).toEqual([]);
   expect(verifierPourCarte(r.application!, 'essai.humalis')).toEqual([]);
   return r;
@@ -80,7 +80,7 @@ describe.skipIf(!ccPresent)('les pilotes des paquets, sur la carte simulée', { 
     const e = [...le16(H.h2), H.h3, (H.h4 >> 4) & 0xff, (H.h4 & 0x0f) | ((H.h5 & 0x0f) << 4), (H.h5 >> 4) & 0xff, H.h6 & 0xff];
     const donnees = [brut.p >> 12, (brut.p >> 4) & 0xff, (brut.p & 0x0f) << 4, brut.t >> 12, (brut.t >> 4) & 0xff, (brut.t & 0x0f) << 4, brut.h >> 8, brut.h & 0xff];
     const source = [
-      'utiliser paquet "bme280"',
+      'utiliser paquet "@humalis/pilotes" version "1.0"',
       '',
       'branchements :',
       '    bus i2c capteurs : donnees 8, horloge 9, a 400 kilohertz',
@@ -124,7 +124,7 @@ describe.skipIf(!ccPresent)('les pilotes des paquets, sur la carte simulée', { 
   });
 
   it('le BME280 refuse un autre composant à son adresse', () => {
-    const source = ['utiliser paquet "bme280"', '', 'branchements :', '    bus i2c capteurs : donnees 8, horloge 9, a 400 kilohertz', '    meteo sur le bus capteurs en bme280', '', 'micrologiciel pour "esp32-s3" :', '    meteo.preparer()'].join('\n');
+    const source = ['utiliser paquet "@humalis/pilotes" version "1.0"', '', 'branchements :', '    bus i2c capteurs : donnees 8, horloge 9, a 400 kilohertz', '    meteo sur le bus capteurs en bme280', '', 'micrologiciel pour "esp32-s3" :', '    meteo.preparer()'].join('\n');
     const r = simulerProjet(source, '0 ms : capteurs a 0x76, registre 0xD0 = [0x58]\nfin a 10 ms\n');
     expect(r.stdout).toContain('Erreur dans le démarrage (micrologiciel)');
     expect(r.stdout).toContain('le composant à cette adresse n\'est pas un BME280 (identité 88, attendu 96)');
@@ -139,7 +139,7 @@ describe.skipIf(!ccPresent)('les pilotes des paquets, sur la carte simulée', { 
       return [...debut, somme >> 8, somme & 0xff];
     };
     const source = [
-      'utiliser paquet "pms5003"',
+      'utiliser paquet "@humalis/pilotes" version "1.0"',
       '',
       'branchements :',
       '    liaison serie air : emission 17, reception 18, a 9600 bauds',
@@ -231,4 +231,28 @@ describe('l’exemple de la station de mesure dans ESP-IDF', () => {
     expect(fini.status, fini.stdout.slice(-5000) + fini.stderr.slice(-2000)).toBe(0);
     expect(existsSync(join(dossier, 'build', 'station.bin'))).toBe(true);
   }, 900_000);
+});
+
+describe('le paquet @humalis/pilotes sur une carte', () => {
+  it('seuls les pilotes branchés entrent dans le micrologiciel', () => {
+    const r = compilerAvecPaquets(
+      [
+        'utiliser paquet "@humalis/pilotes" version "1.0"',
+        '',
+        'branchements :',
+        '    bus i2c capteurs : donnees 8, horloge 9, a 400 kilohertz',
+        '    meteo sur le bus capteurs en bme280',
+        '',
+        'tache mesure toutes les 1 seconde :',
+        '    meteo.mesurer()',
+        '',
+        'micrologiciel pour "esp32-s3" :',
+        '    meteo.preparer()',
+        '',
+      ].join('\n'),
+    );
+    const code = [...genererMicrologiciel(r.application!, { nom: 'essai', source: 'essai.humalis', simulee: true }).values()].join('\n');
+    expect(code).toMatch(/bme280/);
+    expect(code).not.toMatch(/pms5003/);
+  });
 });
