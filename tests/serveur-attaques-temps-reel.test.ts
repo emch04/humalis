@@ -6,7 +6,7 @@ import { dirname, join } from 'node:path';
 import { compiler } from '../src/compilateur.js';
 import { genererProjetServeur } from '../src/cibles/serveur/projet.js';
 import { BASES, surBase } from './aide-bases.js';
-import { installerSiBesoin } from './aide-installation.js';
+import { installerSiBesoin, dossierDEssai } from './aide-installation.js';
 
 /**
  * Le temps réel sur un VRAI serveur produit (revue du 12 novembre 2026, S4 et S5) : chaque écriture passe la garde
@@ -93,7 +93,7 @@ describe.each(BASES)('le temps réel sur un vrai serveur produit, %s', (_nom, ba
   beforeAll(() => {
     const { application, diagnostics } = compiler(SOURCE);
     expect(diagnostics.filter((d) => d.gravite === 'erreur')).toEqual([]);
-    const dossier = join(tmpdir(), 'humalis-attaques-temps-reel');
+    const dossier = dossierDEssai('humalis-attaques-temps-reel');
     rmSync(join(dossier, 'src'), { recursive: true, force: true });
     rmSync(join(dossier, 'dist'), { recursive: true, force: true });
     for (const [chemin, contenu] of genererProjetServeur(application!.serveurs[0]!, { nom: 'ecole', source: 'ecole.humalis' })) {

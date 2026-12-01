@@ -6,7 +6,7 @@ import { dirname, join } from 'node:path';
 import { compiler } from '../src/compilateur.js';
 import { genererProjetServeur } from '../src/cibles/serveur/projet.js';
 import { Machine } from '../src/machine/machine.js';
-import { installerSiBesoin } from './aide-installation.js';
+import { installerSiBesoin, dossierDEssai } from './aide-installation.js';
 
 /**
  * Les défauts de la quatrième revue Codex (14 novembre 2026), rejoués sur un VRAI serveur produit :
@@ -86,7 +86,7 @@ describe('les défauts de la quatrième revue Codex, sur un vrai serveur produit
   beforeAll(() => {
     const { application, diagnostics } = compiler(SOURCE);
     expect(diagnostics.filter((d) => d.gravite === 'erreur')).toEqual([]);
-    const dossier = join(tmpdir(), 'humalis-attaques-codex-4');
+    const dossier = dossierDEssai('humalis-attaques-codex-4');
     rmSync(join(dossier, 'src'), { recursive: true, force: true });
     rmSync(join(dossier, 'dist'), { recursive: true, force: true });
     for (const [chemin, contenu] of genererProjetServeur(application!.serveurs[0]!, { nom: 'boutiques', source: 'boutiques.humalis' })) {

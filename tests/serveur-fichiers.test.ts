@@ -6,7 +6,7 @@ import { dirname, join } from 'node:path';
 import { compiler } from '../src/compilateur.js';
 import { genererProjetServeur } from '../src/cibles/serveur/projet.js';
 import { BASES, surBase } from './aide-bases.js';
-import { installerSiBesoin } from './aide-installation.js';
+import { installerSiBesoin, dossierDEssai } from './aide-installation.js';
 import { entreesEpub, fabriquerZip, imageDEssai } from './aide-archives.js';
 
 /**
@@ -188,7 +188,7 @@ describe.each(ESSAIS)('les fichiers des données sur un vrai serveur produit, %s
   beforeAll(() => {
     const { application, diagnostics } = compiler(SOURCE);
     expect(diagnostics.filter((d) => d.gravite === 'erreur')).toEqual([]);
-    const dossier = join(tmpdir(), 'humalis-serveur-fichiers');
+    const dossier = dossierDEssai('humalis-serveur-fichiers');
     rmSync(join(dossier, 'src'), { recursive: true, force: true });
     rmSync(join(dossier, 'dist'), { recursive: true, force: true });
     for (const [chemin, contenu] of genererProjetServeur(application!.serveurs[0]!, { nom: 'medias', source: 'medias.humalis' })) {

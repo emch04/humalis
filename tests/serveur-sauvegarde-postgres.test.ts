@@ -6,7 +6,7 @@ import { dirname, join } from 'node:path';
 import { gunzipSync, gzipSync } from 'node:zlib';
 import { compiler } from '../src/compilateur.js';
 import { genererProjetServeur } from '../src/cibles/serveur/projet.js';
-import { installerSiBesoin } from './aide-installation.js';
+import { installerSiBesoin, dossierDEssai } from './aide-installation.js';
 
 /**
  * La sauvegarde et la restauration sur un vrai PostgreSQL (16 novembre 2026). Défaut trouvé en essayant un serveur
@@ -17,7 +17,7 @@ import { installerSiBesoin } from './aide-installation.js';
  */
 const ADMIN = process.env.HUMALIS_ESSAI_POSTGRES;
 const SOURCE = readFileSync(new URL('./serveur-attaques-calculs.humalis', import.meta.url), 'utf8');
-const dossier = join(tmpdir(), 'humalis-sauvegarde-postgres');
+const dossier = dossierDEssai('humalis-sauvegarde-postgres');
 const suffixe = `${process.pid}_${Date.now()}`;
 const bases = { source: `humalis_essai_source_${suffixe}`, neuve: `humalis_essai_neuve_${suffixe}`, piegee: `humalis_essai_piegee_${suffixe}` };
 const adresse = (base: string) => {

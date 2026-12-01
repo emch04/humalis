@@ -5,7 +5,7 @@ import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { compiler } from '../src/compilateur.js';
 import { genererProjetWeb } from '../src/cibles/web/projet.js';
-import { installerSiBesoin } from './aide-installation.js';
+import { installerSiBesoin, dossierDEssai } from './aide-installation.js';
 
 /** Le premier exemple de cette section du guide : celui qu'une personne recopie. */
 function exempleDuGuide(guide: string, titre: string): string {
@@ -27,7 +27,7 @@ describe('les comptes dans les pages : le code produit passe tsc', () => {
     { guide: 'guide.md', titre: '### Inviter des personnes et retrouver un mot de passe', page: 'src/pages/Equipe.tsx' },
     { guide: 'guide.en.md', titre: '### Inviting people and recovering a password', page: 'src/pages/Team.tsx' },
   ];
-  const dossier = join(tmpdir(), 'humalis-comptes-tsc');
+  const dossier = dossierDEssai('humalis-comptes-tsc');
   const sorties: Record<string, string> = {};
 
   beforeAll(() => {

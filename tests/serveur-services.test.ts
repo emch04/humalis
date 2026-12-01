@@ -7,7 +7,7 @@ import { stripVTControlCharacters } from 'node:util';
 import { compiler } from '../src/compilateur.js';
 import { genererProjetServeur } from '../src/cibles/serveur/projet.js';
 import { fichiersEntree } from '../src/cibles/serveur/entree.js';
-import { installerSiBesoin } from './aide-installation.js';
+import { installerSiBesoin, dossierDEssai } from './aide-installation.js';
 
 /**
  * Un projet en services, pour de vrai (17 novembre 2026) : trois services produits (comptes, catalogue, commandes),
@@ -19,7 +19,7 @@ import { installerSiBesoin } from './aide-installation.js';
  */
 const SOURCE = readFileSync(new URL('./serveur-services.humalis', import.meta.url), 'utf8');
 const SCENARIO = new URL('./serveur-services.mjs', import.meta.url).pathname;
-const dossier = join(tmpdir(), 'humalis-services');
+const dossier = dossierDEssai('humalis-services');
 let direct = '';
 let parEntree = '';
 

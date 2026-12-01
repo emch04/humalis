@@ -38,7 +38,8 @@ const application = (source: string) => {
   return r.application!;
 };
 
-describe('le langage', () => {
+// Ces essais lancent le compilateur puis le programme produit : sous la charge de la suite complète, 5 s ne suffisent pas.
+describe('le langage', { timeout: 60_000 }, () => {
   it('une constante du haut du fichier vaut aussi dans les fonctions et dans « programme : »', () => {
     const r = lancer(programme('constante tva = 20', 'constante taux = tva / 100', '', 'fonction ttc avec p (nombre) rend nombre :', '>rendre p + p * taux', '', 'programme :', '>afficher ttc(100)', '>afficher "{tva} %"'));
     expect(r.erreur).toBe('');
@@ -80,7 +81,7 @@ describe('le langage', () => {
   });
 });
 
-describe('le programme en ligne de commande', () => {
+describe('le programme en ligne de commande', { timeout: 60_000 }, () => {
   it('une erreur montre sa ligne Humalis, et un champ lu sur rien est dit en français', () => {
     expect(lancer(programme('programme :', '>variable l = [1, 2]', '>afficher element 5 de l')).erreur).toBe('Erreur, ligne 3 : « element 5 de … » : la liste a 2 éléments, de la position 1 à 2.\n');
     const rien = lancer(programme('fonction nom_de avec f :', '>rendre f.nom', '', 'programme :', '>variable x = rien', '>afficher nom_de(x)'));
