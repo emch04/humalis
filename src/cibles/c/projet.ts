@@ -890,6 +890,9 @@ static HValeur ${c}_valeur(const HValeur *captures, int nombre, const HValeur *v
     if (this.wasm && estOperationPersistance(v.operation)) {
       return this.refuser('les parties et succès locaux en C demandent un programme natif : compilez sans --wasm.');
     }
+    if (carteEnCours && estOperationPersistance(v.operation)) {
+      return this.refuser('les sauvegardes de partie et les succès vont dans un dossier de sauvegardes, qu\'une carte n\'a pas : gardez l\'état dans une variable « avec memorisee ».');
+    }
     const a = v.arguments.map((w) => this.valeur(w, p));
     if (estOperationPersistance(v.operation)) {
       const noms = {

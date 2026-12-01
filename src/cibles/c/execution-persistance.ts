@@ -1,6 +1,6 @@
 /** Les parties et les succès locaux, à côté du programme C natif. */
 export const C_PERSISTANCE = String.raw`
-#if !defined(H_SANS_SYSTEME) && !defined(__wasi__)
+#if !defined(H_SANS_SYSTEME) && !defined(__wasi__) && !defined(H_CARTE)
 #include <fcntl.h>
 #ifdef __APPLE__
 #include <mach-o/dyld.h>
