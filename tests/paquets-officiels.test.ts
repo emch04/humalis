@@ -180,6 +180,36 @@ describe('@humalis/validation — les défauts trouvés à la relecture', () => 
   });
 });
 
+describe('@humalis/validation — le nom d’une personne (tiré de deux vrais projets)', () => {
+  it('« erreur_de_nom » rend le message à afficher, ou un texte vide ; « est_nom_de_personne » dit oui ou non', () => {
+    const sortie = executerProgramme(programme(
+      'utiliser paquet "@humalis/validation" version "1.0"',
+      '',
+      'programme :',
+      '>afficher "[{erreur_de_nom("  Anne-Sophie   d’Arc ", "Le prénom")}]"',
+      '>afficher "[{erreur_de_nom("Œdipe Lefèvre", "Le nom")}]"',
+      '>afficher "[{erreur_de_nom("J. Martin", "Le nom")}]"',
+      '>afficher "[{erreur_de_nom("   ", "Le prénom")}]"',
+      '>afficher "[{erreur_de_nom("R2D2", "Le nom")}]"',
+      '>afficher "[{erreur_de_nom("-Martin", "Le nom")}]"',
+      '>afficher "[{erreur_de_nom("Aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", "Le nom")}]"',
+      '>afficher est_nom_de_personne("Camille Martin")',
+      '>afficher est_nom_de_personne("<script>")',
+    ));
+    expect(sortie.trim().split('\n')).toEqual([
+      '[]',
+      '[]',
+      '[]',
+      '[Le prénom est obligatoire.]',
+      '[Le nom ne peut contenir que des lettres, des espaces, des apostrophes et des traits d’union.]',
+      '[Le nom ne peut contenir que des lettres, des espaces, des apostrophes et des traits d’union.]',
+      '[Le nom ne peut pas dépasser 60 caractères.]',
+      'vrai',
+      'faux',
+    ]);
+  });
+});
+
 describe('@humalis/calcul — compilation, exécution et cible C', () => {
   const SOURCE = programme(
     'utiliser paquet "@humalis/calcul" version "1.0"',

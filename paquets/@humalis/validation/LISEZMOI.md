@@ -18,6 +18,8 @@ utiliser paquet "@humalis/validation"
 | `nettoyer_espaces(valeur)` | Supprime les espaces en trop aux bords et entre les mots |
 | `tronquer(valeur, max)` | Coupe le texte avec `…` s'il dépasse `max` caractères |
 | `en_nom_d_adresse(valeur)` | Transforme un titre en identifiant d'adresse (`cafe-the-d-ete`) |
+| `erreur_de_nom(valeur, champ)` | Le message à afficher pour un nom de personne mal écrit (« Le nom ne peut contenir que des lettres… »), ou un texte vide |
+| `est_nom_de_personne(valeur)` | Vrai pour un nom de personne bien écrit (lettres et accents, espaces, apostrophes, traits d'union, points ; 60 caractères au plus) |
 | `est_email(valeur)` | Vérifie le format d'une adresse e-mail |
 | `est_adresse_web(valeur)` | Vérifie une adresse `http://` ou `https://` |
 | `est_telephone(valeur)` | Vérifie un numéro de téléphone (8 à 15 chiffres, `+` en tête admis) |

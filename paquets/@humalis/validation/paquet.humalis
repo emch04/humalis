@@ -109,6 +109,22 @@ fonction en_nom_d_adresse avec valeur (texte) rend texte :
         rendre caracteres 1 a (longueur de resultat - 1) de resultat
     rendre resultat
 
+fonction erreur_de_nom avec valeur (texte) et champ (texte) rend texte :
+    # Le nom d'une personne : des lettres (accents compris), des espaces, des apostrophes, des traits d'union et des
+    # points (« J. Martin »), 60 caractères au plus. Rend le message à afficher, ou un texte vide s'il est bon.
+    variable propre = nettoyer_espaces(valeur)
+    si longueur de propre est egal a 0 :
+        rendre "{champ} est obligatoire."
+    si longueur de propre est superieur a 60 :
+        rendre "{champ} ne peut pas dépasser 60 caractères."
+    si non (propre correspond au motif "^[A-Za-zÀ-ÖØ-öø-ÿœŒ][A-Za-zÀ-ÖØ-öø-ÿœŒ'’. -]*$") :
+        rendre "{champ} ne peut contenir que des lettres, des espaces, des apostrophes et des traits d’union."
+    rendre ""
+
+fonction est_nom_de_personne avec valeur (texte) rend booleen :
+    variable erreur = erreur_de_nom(valeur, "Le nom")
+    rendre longueur de erreur est egal a 0
+
 fonction est_email avec valeur (texte) rend booleen :
     variable propre = sans espaces de valeur
     si longueur de propre est inferieur a 5 :
@@ -224,6 +240,11 @@ test "validations de texte" :
     verifier que tronquer("Bonjour tout le monde", 10) vaut "Bonjour t…"
     verifier que tronquer("Court", 10) vaut "Court"
     verifier que en_nom_d_adresse("Café & Thé d'Été !") vaut "cafe-the-d-ete"
+
+test "nom d’une personne" :
+    verifier que est_nom_de_personne("Anne-Sophie d’Arc") vaut vrai
+    verifier que est_nom_de_personne("R2D2") vaut faux
+    verifier que erreur_de_nom("", "Le prénom") vaut "Le prénom est obligatoire."
 
 test "email, adresse web, téléphone et mot de passe" :
     verifier que est_email("camille@exemple.fr") vaut vrai
