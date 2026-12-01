@@ -385,6 +385,21 @@ object JeuHumalis {
     // ─── Les collisions ───
     fun collision(a: Any?, b: Any?): Boolean {
         if (a !is Map<*, *> || b !is Map<*, *>) return false
+        if (a["z"] is Number && b["z"] is Number) {
+            // En 3d : des boîtes centrées (largeur, hauteur, profondeur) ou des sphères (rayon).
+            val pa = doubleArrayOf(nombre(a["x"]), nombre(a["y"]), nombre(a["z"]))
+            val pb = doubleArrayOf(nombre(b["x"]), nombre(b["y"]), nombre(b["z"]))
+            val ea = doubleArrayOf(nombre(a["largeur"]) / 2, nombre(a["hauteur"]) / 2, nombre(a["profondeur"]) / 2)
+            val eb = doubleArrayOf(nombre(b["largeur"]) / 2, nombre(b["hauteur"]) / 2, nombre(b["profondeur"]) / 2)
+            val ra = a["rayon"] as? Number
+            val rb = b["rayon"] as? Number
+            if (ra != null && rb != null) return (0..2).sumOf { (pa[it] - pb[it]) * (pa[it] - pb[it]) } <= (ra.toDouble() + rb.toDouble()) * (ra.toDouble() + rb.toDouble())
+            if (ra != null || rb != null) {
+                val (ps, pk, ek, r) = if (ra != null) listOf(pa, pb, eb, doubleArrayOf(ra.toDouble())) else listOf(pb, pa, ea, doubleArrayOf(rb!!.toDouble()))
+                return (0..2).sumOf { val c = max(pk[it] - ek[it], min(ps[it], pk[it] + ek[it])); (ps[it] - c) * (ps[it] - c) } <= r[0] * r[0]
+            }
+            return (0..2).all { kotlin.math.abs(pa[it] - pb[it]) <= ea[it] + eb[it] }
+        }
         val n = { f: Map<*, *>, c: String -> nombre(f[c]) }
         val cercleA = a["rayon"] is Number
         val cercleB = b["rayon"] is Number
@@ -431,12 +446,28 @@ object JeuHumalis {
     private fun estAdresse(source: String) = source.startsWith("https://") || source.startsWith("http://")
 
     /** Un son court : plusieurs se superposent. Un fichier de l'application, ou une adresse téléchargée une fois. */
-    fun jouerSon(source: String, volume: Double = 1.0) {
-        val v = max(0.0, min(1.0, volume)).toFloat()
+    // ─── La souris (niveau 3) : le doigt qui glisse sur une scène 3d ; le premier pas d'une image le prend ───
+    var sourisCumul = doubleArrayOf(0.0, 0.0)
+    private var sourisPas = doubleArrayOf(0.0, 0.0)
+    fun prendreLaSouris(premier: Boolean) {
+        sourisPas = if (premier) sourisCumul else doubleArrayOf(0.0, 0.0)
+        if (premier) sourisCumul = doubleArrayOf(0.0, 0.0)
+    }
+    fun souris(axe: String): Double = (if (axe == "horizontal") sourisPas[0] else sourisPas[1]) * 0.2
+
+    /** L'écouteur d'une scène 3d : la balance et le volume d'un son venu d'une fiche (niveau 3). */
+    var ecouteur: ((Any?) -> Pair<Double, Double>)? = null
+
+    fun jouerSon(source: String, volume: Double = 1.0, depuis: Any? = null) {
+        // « depuis voiture » : la balance et la baisse avec la distance, calculées par Humalis (les mêmes partout).
+        val (balance, force) = if (depuis != null) ecouteur?.invoke(depuis) ?: (0.0 to 1.0) else (0.0 to 1.0)
+        val v = (max(0.0, min(1.0, volume)) * force).toFloat()
+        val gauche = v * (1 - max(0.0, balance)).toFloat()
+        val droite = v * (1 + min(0.0, balance)).toFloat()
         val p = pouleDeSons()
         val id = charges[source]
         if (id != null) {
-            if (id in prets) p.play(id, v, v, 1, 0, 1f) else enAttente[id] = v
+            if (id in prets) p.play(id, gauche, droite, 1, 0, 1f) else enAttente[id] = v
             return
         }
         if (estAdresse(source)) {
@@ -550,6 +581,7 @@ suspend fun boucleDeJeu(actif: () -> Boolean, pas: suspend () -> Unit) {
             reste -= duree
             n++
             if (!actif()) break
+            JeuHumalis.prendreLaSouris(n == 1)
             pas()
         }
         if (n == 5) reste = 0.0

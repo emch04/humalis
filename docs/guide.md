@@ -1623,10 +1623,11 @@ page "garage" :
 - Un dessin écrit à la main : `utiliser dessin 3d "Fanion" sur web "./natif/fanion.js" et sur apple
   "./natif/Fanion.swift"` (en haut du fichier), puis `Fanion a 0, 4, -13 avec vent 1` dans la scène. Le fichier du
   web exporte une fonction `Fanion({ gl, vueProjection, camera, modele, temps, reglages })` (WebGL 2) ; celui d'Apple,
-  une classe `Fanion: Dessin3dHumalis` qui dessine avec l'encodeur Metal de la scène. Les réglages sont des nombres
+  une classe `Fanion: Dessin3dHumalis` qui dessine avec l'encodeur Metal de la scène ; celui d'Android, une classe
+  `Fanion : Dessin3dHumalis` qui dessine avec OpenGL ES 3.0, sur le fil du dessin. Les réglages sont des nombres
   (« vent des collines » devient `ventCollines`). Ils sont dessinés après les formes, dans la même passe.
-- Produit pour le web et le bureau (WebGL 2) et pour iPhone, iPad et Mac (Metal). Android et Windows viendront
-  ensuite : le compilateur le dit. L'[exemple du garage](../exemples/jeux/garage/garage.humalis) réunit tout ;
+- Produit pour le web et le bureau (WebGL 2), pour iPhone, iPad et Mac (Metal) et pour Android (OpenGL ES 3.0).
+  Windows (Direct3D) viendra ensuite : le compilateur le dit. L'[exemple du garage](../exemples/jeux/garage/garage.humalis) réunit tout ;
   `npm run essai:garage` le joue dans Chromium.
 
 ---
@@ -6171,7 +6172,7 @@ chose de faux.
 | Plan du site, aperçu de partage | oui | oui | non | non | non | non |
 | Jeux : scène, `a chaque image`, touches, manette, sons | oui | non | oui | oui | oui | oui |
 | Jeux, niveau 2 : caméra, tuiles de Tiled, animation, particules, `deplacer`, `rebondir`, doigts, vibration | oui | non | oui | oui | oui | oui |
-| Jeux, niveau 3 : la 3d (modèles glTF, caméra, lumières, matériaux, souris, son placé) | oui | non | oui | oui | non | non |
+| Jeux, niveau 3 : la 3d (modèles glTF, caméra, lumières, matériaux, souris, son placé) | oui | non | oui | oui | oui | non |
 | Carte graphique | oui (WebGPU, sinon le processeur) | non | oui (WebGPU, sinon le processeur) | oui (Metal) | oui (OpenGL ES 3.1, sinon le processeur) | oui (sur le processeur) |
 
 Le serveur (`--cible serveur`) se produit à part, depuis le bloc `serveur`.

@@ -1,0 +1,610 @@
+/**
+ * La 3D sur Android (niveau 3 des jeux, plan 2026-12-01-jeux-niveaux-2-3) : `Jeux3D.kt`, le même moteur de rendu que
+ * le web (src/cibles/commun/jeux3d-web.ts), sur OpenGL ES 3.0, avec les mêmes programmes GLSL (WebGL 2 et OpenGL
+ * ES 3.0 parlent la même langue). La scène vit dans une GLSurfaceView ; ce qu'elle dessine est relu à chaque image
+ * sur le fil de l'interface, puis passé au fil du dessin.
+ */
+import { CIEL, GLSL_CIEL_PIXELS, GLSL_CIEL_SOMMETS, GLSL_PIXELS, GLSL_SOMMETS, LUMIERES_MAX } from '../commun/nuanceurs.js';
+
+const texteKt = (t: string) => JSON.stringify(t).replace(/\$/g, '${"$"}');
+
+export const JEUX3D_KT = String.raw`// Produit par Humalis : la 3d (modèles glTF convertis, formes, lumières, caméra), dessinée avec OpenGL ES 3.0.
+package PAQUET
+
+import android.graphics.BitmapFactory
+import android.opengl.GLES30
+import android.opengl.GLSurfaceView
+import android.opengl.GLUtils
+import android.view.MotionEvent
+import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.withFrameNanos
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.testTag
+import androidx.compose.ui.viewinterop.AndroidView
+import java.nio.ByteBuffer
+import java.nio.ByteOrder
+import java.nio.FloatBuffer
+import java.nio.IntBuffer
+import javax.microedition.khronos.egl.EGLConfig
+import javax.microedition.khronos.opengles.GL10
+import kotlin.math.acos
+import kotlin.math.cos
+import kotlin.math.max
+import kotlin.math.min
+import kotlin.math.sin
+import kotlin.math.sqrt
+import kotlin.math.tan
+
+/** Une forme d'une scène 3d, dans les coordonnées du monde (en mètres ; les angles en degrés). */
+data class Forme3dJeu(
+    val genre: String,
+    val x: Double = 0.0, val y: Double = 0.0, val z: Double = 0.0,
+    val l: Double = 1.0, val h: Double = 1.0, val p: Double = 1.0, val r: Double = 1.0, val e: Double = 1.0,
+    val rx: Double = 0.0, val ry: Double = 0.0, val rz: Double = 0.0,
+    val couleur: String? = null, val materiau: String? = null, val modele: String? = null, val animation: String? = null,
+    val suivi: Any? = null, val d: Double = 6.0, val champ: Double = 60.0,
+    val cx: Double = 0.0, val cy: Double = 0.0, val cz: Double = 0.0,
+    val dx: Double = 1.0, val dy: Double = -1.0, val dz: Double = -0.5,
+    val i: Double? = null, val portee: Double = 10.0,
+    val natif: String? = null, val reglages: Map<String, Double> = emptyMap(),
+)
+
+/** Un matériau d'une page : couleur, métal, rugosité, image de la couleur (dans assets/). */
+data class Materiau3dJeu(val couleur: String? = null, val metal: Double = 0.0, val rugosite: Double = 0.5, val texture: String? = null)
+
+/** Ce que reçoit un dessin écrit à la main, à chaque image, sur le fil du dessin (le contexte OpenGL ES est le sien). */
+class Contexte3dHumalis(val vueProjection: FloatArray, val modele: FloatArray, val camera: FloatArray, val temps: Double, val reglages: Map<String, Double>)
+
+/** Un dessin 3d écrit à la main : une classe du nom du dessin, créée une fois par place dans la scène. */
+interface Dessin3dHumalis {
+    fun dessiner(contexte: Contexte3dHumalis)
+}
+
+// ─── Les matrices (par colonnes) ───
+private fun multiplier(a: FloatArray, b: FloatArray): FloatArray {
+    val r = FloatArray(16)
+    for (c in 0 until 4) for (l in 0 until 4) { var s = 0f; for (k in 0 until 4) s += a[k * 4 + l] * b[c * 4 + k]; r[c * 4 + l] = s }
+    return r
+}
+private val IDENTITE = floatArrayOf(1f, 0f, 0f, 0f, 0f, 1f, 0f, 0f, 0f, 0f, 1f, 0f, 0f, 0f, 0f, 1f)
+private fun depuisTRS(t: FloatArray, q: FloatArray, s: FloatArray): FloatArray {
+    val (x, y, z, w) = q
+    return floatArrayOf(
+        (1 - 2 * (y * y + z * z)) * s[0], 2 * (x * y + z * w) * s[0], 2 * (x * z - y * w) * s[0], 0f,
+        2 * (x * y - z * w) * s[1], (1 - 2 * (x * x + z * z)) * s[1], 2 * (y * z + x * w) * s[1], 0f,
+        2 * (x * z + y * w) * s[2], 2 * (y * z - x * w) * s[2], (1 - 2 * (x * x + y * y)) * s[2], 0f,
+        t[0], t[1], t[2], 1f,
+    )
+}
+private fun quaternion(rx: Double, ry: Double, rz: Double): FloatArray {
+    fun q(a: DoubleArray, d: Double): DoubleArray { val s = sin(d * Math.PI / 360); return doubleArrayOf(a[0] * s, a[1] * s, a[2] * s, cos(d * Math.PI / 360)) }
+    fun m(a: DoubleArray, b: DoubleArray) = doubleArrayOf(
+        a[3] * b[0] + a[0] * b[3] + a[1] * b[2] - a[2] * b[1], a[3] * b[1] - a[0] * b[2] + a[1] * b[3] + a[2] * b[0],
+        a[3] * b[2] + a[0] * b[1] - a[1] * b[0] + a[2] * b[3], a[3] * b[3] - a[0] * b[0] - a[1] * b[1] - a[2] * b[2])
+    return m(m(q(doubleArrayOf(0.0, 1.0, 0.0), ry), q(doubleArrayOf(1.0, 0.0, 0.0), rx)), q(doubleArrayOf(0.0, 0.0, 1.0), rz)).map { it.toFloat() }.toFloatArray()
+}
+private fun unite(v: DoubleArray): DoubleArray { val l = sqrt(v[0] * v[0] + v[1] * v[1] + v[2] * v[2]); return if (l > 1e-12) doubleArrayOf(v[0] / l, v[1] / l, v[2] / l) else doubleArrayOf(0.0, 0.0, 0.0) }
+private fun croix(a: DoubleArray, b: DoubleArray) = doubleArrayOf(a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0])
+private fun point(a: DoubleArray, b: DoubleArray) = a[0] * b[0] + a[1] * b[1] + a[2] * b[2]
+private fun regarder(oeil: DoubleArray, cible: DoubleArray): FloatArray {
+    val z = unite(doubleArrayOf(oeil[0] - cible[0], oeil[1] - cible[1], oeil[2] - cible[2]))
+    var x = croix(doubleArrayOf(0.0, 1.0, 0.0), z)
+    if (sqrt(point(x, x)) < 1e-6) x = doubleArrayOf(1.0, 0.0, 0.0)
+    x = unite(x)
+    val y = croix(z, x)
+    return floatArrayOf(x[0].toFloat(), y[0].toFloat(), z[0].toFloat(), 0f, x[1].toFloat(), y[1].toFloat(), z[1].toFloat(), 0f, x[2].toFloat(), y[2].toFloat(), z[2].toFloat(), 0f,
+        (-point(x, oeil)).toFloat(), (-point(y, oeil)).toFloat(), (-point(z, oeil)).toFloat(), 1f)
+}
+private fun perspective(champ: Double, rapport: Double, pres: Double, loin: Double): FloatArray {
+    val f = 1 / tan(champ * Math.PI / 360)
+    return floatArrayOf((f / rapport).toFloat(), 0f, 0f, 0f, 0f, f.toFloat(), 0f, 0f, 0f, 0f, ((loin + pres) / (pres - loin)).toFloat(), -1f, 0f, 0f, (2 * loin * pres / (pres - loin)).toFloat(), 0f)
+}
+private fun normalesDe(m: FloatArray): FloatArray {
+    val (a, b, c) = Triple(m[0], m[1], m[2]); val (d, e, f) = Triple(m[4], m[5], m[6]); val (g, h, i) = Triple(m[8], m[9], m[10])
+    val A = e * i - f * h; val B = -(d * i - f * g); val C = d * h - e * g
+    val det = (a * A + b * B + c * C).let { if (it == 0f) 1f else it }
+    return floatArrayOf(A / det, B / det, C / det, -(b * i - c * h) / det, (a * i - c * g) / det, -(a * h - b * g) / det, (b * f - c * e) / det, -(a * f - c * d) / det, (a * e - b * d) / det)
+}
+private fun inverser(m: FloatArray): FloatArray { val r = FloatArray(16); android.opengl.Matrix.invertM(r, 0, m, 0); return r }
+
+/** "#rrggbb" en couleur linéaire. */
+private fun lineaire(c: String?, defaut: FloatArray): FloatArray {
+    val couleur = JeuHumalis.couleur(c ?: return defaut) ?: return defaut
+    return floatArrayOf(Math.pow(couleur.red.toDouble(), 2.2).toFloat(), Math.pow(couleur.green.toDouble(), 2.2).toFloat(), Math.pow(couleur.blue.toDouble(), 2.2).toFloat())
+}
+
+/** La boîte d'une fiche 3d : son centre, ses demi-tailles (ou son rayon) et sa rotation. */
+class Boite3d(val c: DoubleArray, val e: DoubleArray, val rayon: Double?, val rotation: Double)
+fun boite3d(f: Any?): Boite3d? {
+    if (f !is Map<*, *>) return null
+    val c = doubleArrayOf(nombre(f["x"]), nombre(f["y"]), nombre(f["z"]))
+    val r = f["rayon"] as? Number
+    return Boite3d(c, doubleArrayOf(nombre(f["largeur"]) / 2, nombre(f["hauteur"]) / 2, nombre(f["profondeur"]) / 2), r?.toDouble(), (f["rotation"] as? Number)?.toDouble() ?: 0.0)
+}
+
+// ─── Les modèles (.hmod) ───
+class Modele3dHumalis(octets: ByteArray) {
+    class Primitive(val P: FloatArray, val N: FloatArray, val U: FloatArray, val I: IntArray, val J: FloatArray?, val W: FloatArray?, val materiau: Int)
+    class Noeud(val enfants: IntArray, val m: FloatArray?, val t: FloatArray, val r: FloatArray, val s: FloatArray, val maillage: Int?, val peau: Int?)
+    class Canal(val noeud: Int, val chemin: String, val T: FloatArray, val V: FloatArray, val marche: Boolean)
+    class Piste(val nom: String, val duree: Float, val canaux: List<Canal>)
+    class Materiau(val couleur: FloatArray, val metal: Float, val rugosite: Float, val texture: Int?)
+    val primitives: List<List<Primitive>>
+    val materiaux: List<Materiau>
+    val images: List<ByteArray>
+    val noeuds: List<Noeud>
+    val racines: IntArray
+    val peaux: List<Pair<IntArray, FloatArray>>
+    val pistes: List<Piste>
+
+    init {
+        val b = ByteBuffer.wrap(octets).order(ByteOrder.LITTLE_ENDIAN)
+        if (octets.size < 12 || String(octets, 0, 4) != "HMOD") throw IllegalArgumentException("ce n’est pas un modèle converti par Humalis")
+        val longueur = b.getInt(8)
+        val json = org.json.JSONObject(String(octets, 12, longueur, Charsets.UTF_8))
+        val debut = 12 + longueur
+        fun f(a: org.json.JSONArray?): FloatArray { if (a == null) return FloatArray(0); val o = debut + a.getInt(0); return FloatArray(a.getInt(1)) { b.getFloat(o + it * 4) } }
+        fun e(a: org.json.JSONArray?): IntArray { if (a == null) return IntArray(0); val o = debut + a.getInt(0); return IntArray(a.getInt(1)) { b.getInt(o + it * 4) } }
+        fun d(a: org.json.JSONArray?, defaut: FloatArray) = if (a == null) defaut else FloatArray(a.length()) { a.getDouble(it).toFloat() }
+        val ms = json.getJSONArray("maillages")
+        primitives = (0 until ms.length()).map { i -> val l = ms.getJSONArray(i); (0 until l.length()).map { k -> val p = l.getJSONObject(k)
+            Primitive(f(p.optJSONArray("positions")), f(p.optJSONArray("normales")), f(p.optJSONArray("uvs")), e(p.optJSONArray("indices")), p.optJSONArray("articulations")?.let { f(it) }, p.optJSONArray("poids")?.let { f(it) }, p.optInt("materiau", -1)) } }
+        val mats = json.getJSONArray("materiaux")
+        materiaux = (0 until mats.length()).map { val m = mats.getJSONObject(it); Materiau(d(m.optJSONArray("couleur"), floatArrayOf(1f, 1f, 1f, 1f)), m.optDouble("metal", 1.0).toFloat(), m.optDouble("rugosite", 1.0).toFloat(), if (m.has("texture")) m.getInt("texture") else null) }
+        val ims = json.getJSONArray("images")
+        images = (0 until ims.length()).map { val im = ims.getJSONObject(it); octets.copyOfRange(debut + im.getInt("debut"), debut + im.getInt("debut") + im.getInt("longueur")) }
+        val ns = json.getJSONArray("noeuds")
+        noeuds = (0 until ns.length()).map { val n = ns.getJSONObject(it)
+            val enf = n.optJSONArray("enfants")
+            Noeud(IntArray(enf?.length() ?: 0) { k -> enf!!.getInt(k) }, n.optJSONArray("m")?.let { a -> d(a, IDENTITE) }, d(n.optJSONArray("t"), floatArrayOf(0f, 0f, 0f)), d(n.optJSONArray("r"), floatArrayOf(0f, 0f, 0f, 1f)), d(n.optJSONArray("s"), floatArrayOf(1f, 1f, 1f)), if (n.has("maillage")) n.getInt("maillage") else null, if (n.has("peau")) n.getInt("peau") else null) }
+        val rs = json.getJSONArray("racines")
+        racines = IntArray(rs.length()) { rs.getInt(it) }
+        val ps = json.getJSONArray("peaux")
+        peaux = (0 until ps.length()).map { val p = ps.getJSONObject(it); val a = p.getJSONArray("articulations"); IntArray(a.length()) { k -> a.getInt(k) } to f(p.getJSONArray("inverses")) }
+        val an = json.getJSONArray("animations")
+        pistes = (0 until an.length()).map { val a = an.getJSONObject(it); val cs = a.getJSONArray("canaux")
+            Piste(a.getString("nom"), a.optDouble("duree", 0.0).toFloat(), (0 until cs.length()).map { k -> val c = cs.getJSONObject(k)
+                Canal(c.getInt("noeud"), c.getString("chemin"), f(c.getJSONArray("temps")), f(c.getJSONArray("valeurs")), c.optBoolean("marche", false)) }) }
+    }
+
+    /** Les matrices des nœuds à ce moment de cette animation (en boucle). */
+    fun poses(animation: String?, temps: Float): Array<FloatArray> {
+        val t0 = noeuds.map { it.t.copyOf() }; val r0 = noeuds.map { it.r.copyOf() }.toMutableList(); val s0 = noeuds.map { it.s.copyOf() }
+        val tt = t0.toMutableList(); val ss = s0.toMutableList()
+        val piste = pistes.firstOrNull { it.nom == animation }
+        if (piste != null && piste.duree > 0) {
+            val t = temps % piste.duree
+            for (c in piste.canaux) {
+                if (c.noeud >= noeuds.size || noeuds[c.noeud].m != null) continue
+                val k = if (c.chemin == "r") 4 else 3
+                var i = 0
+                while (i < c.T.size - 1 && c.T[i + 1] <= t) i++
+                val j = min(i + 1, c.T.size - 1)
+                val a = if (c.T[j] > c.T[i] && !c.marche) min(1f, max(0f, (t - c.T[i]) / (c.T[j] - c.T[i]))) else 0f
+                val A = c.V.copyOfRange(i * k, i * k + k); val B = c.V.copyOfRange(j * k, j * k + k)
+                if (k == 4) {
+                    var d = (0 until 4).sumOf { (A[it] * B[it]).toDouble() }.toFloat()
+                    if (d < 0) { for (n in 0 until 4) B[n] = -B[n]; d = -d }
+                    var wa = 1 - a; var wb = a
+                    if (d < 0.9995f) { val o = acos(d); val so = sin(o); wa = sin((1 - a) * o) / so; wb = sin(a * o) / so }
+                    val q = FloatArray(4) { A[it] * wa + B[it] * wb }
+                    val l = sqrt(q.sumOf { (it * it).toDouble() }).toFloat().let { if (it > 0) it else 1f }
+                    r0[c.noeud] = FloatArray(4) { q[it] / l }
+                } else {
+                    val v = FloatArray(3) { A[it] + (B[it] - A[it]) * a }
+                    if (c.chemin == "t") tt[c.noeud] = v else ss[c.noeud] = v
+                }
+            }
+        }
+        val mondes = Array(noeuds.size) { IDENTITE }
+        fun visiter(i: Int, parent: FloatArray) {
+            mondes[i] = multiplier(parent, noeuds[i].m ?: depuisTRS(tt[i], r0[i], ss[i]))
+            for (e in noeuds[i].enfants) visiter(e, mondes[i])
+        }
+        for (r in racines) visiter(r, IDENTITE)
+        return mondes
+    }
+
+    /** Les sommets d'une primitive à peau, placés par les os (sur le processeur). */
+    fun peau(p: Primitive, indice: Int, mondes: Array<FloatArray>): Pair<FloatArray, FloatArray> {
+        val (articulations, inverses) = peaux[indice]
+        val os = articulations.mapIndexed { k, n -> multiplier(mondes[n], inverses.copyOfRange(k * 16, k * 16 + 16)) }
+        val J = p.J ?: return p.P to p.N
+        val W = p.W ?: return p.P to p.N
+        val P = FloatArray(p.P.size); val N = FloatArray(p.N.size)
+        for (v in 0 until p.P.size / 3) {
+            val m = FloatArray(16)
+            for (k in 0 until 4) {
+                val w = W[v * 4 + k]
+                if (w == 0f) continue
+                val o = os.getOrNull(J[v * 4 + k].toInt()) ?: IDENTITE
+                for (c in 0 until 16) m[c] += o[c] * w
+            }
+            val (x, y, z) = Triple(p.P[v * 3], p.P[v * 3 + 1], p.P[v * 3 + 2])
+            val (a, b, c) = Triple(p.N[v * 3], p.N[v * 3 + 1], p.N[v * 3 + 2])
+            for (l in 0 until 3) {
+                P[v * 3 + l] = m[l] * x + m[4 + l] * y + m[8 + l] * z + m[12 + l]
+                N[v * 3 + l] = m[l] * a + m[4 + l] * b + m[8 + l] * c
+            }
+        }
+        return P to N
+    }
+}
+
+// ─── Les géométries : cube, sphère et plan, de taille 1, centrés ───
+private class Geometrie(val P: FloatArray, val N: FloatArray, val U: FloatArray, val I: IntArray)
+private fun geometrieCube(): Geometrie {
+    val faces = listOf(
+        listOf(floatArrayOf(1f, 0f, 0f), floatArrayOf(0f, 0f, -1f), floatArrayOf(0f, 1f, 0f)), listOf(floatArrayOf(-1f, 0f, 0f), floatArrayOf(0f, 0f, 1f), floatArrayOf(0f, 1f, 0f)),
+        listOf(floatArrayOf(0f, 1f, 0f), floatArrayOf(1f, 0f, 0f), floatArrayOf(0f, 0f, -1f)), listOf(floatArrayOf(0f, -1f, 0f), floatArrayOf(1f, 0f, 0f), floatArrayOf(0f, 0f, 1f)),
+        listOf(floatArrayOf(0f, 0f, 1f), floatArrayOf(1f, 0f, 0f), floatArrayOf(0f, 1f, 0f)), listOf(floatArrayOf(0f, 0f, -1f), floatArrayOf(-1f, 0f, 0f), floatArrayOf(0f, 1f, 0f)))
+    val P = ArrayList<Float>(); val N = ArrayList<Float>(); val U = ArrayList<Float>(); val I = ArrayList<Int>()
+    faces.forEachIndexed { f, (n, x, y) ->
+        for ((a, b) in listOf(-1f to -1f, 1f to -1f, 1f to 1f, -1f to 1f)) {
+            for (k in 0 until 3) P.add((n[k] + a * x[k] + b * y[k]) / 2)
+            for (k in 0 until 3) N.add(n[k])
+            U.add((a + 1) / 2); U.add((1 - b) / 2)
+        }
+        val o = f * 4
+        I.addAll(listOf(o, o + 1, o + 2, o, o + 2, o + 3))
+    }
+    return Geometrie(P.toFloatArray(), N.toFloatArray(), U.toFloatArray(), I.toIntArray())
+}
+private fun geometrieSphere(): Geometrie {
+    val P = ArrayList<Float>(); val U = ArrayList<Float>(); val I = ArrayList<Int>()
+    val L = 32; val H = 16
+    for (y in 0..H) for (x in 0..L) {
+        val t = y.toDouble() / H * Math.PI; val f = x.toDouble() / L * Math.PI * 2
+        P.add((sin(t) * cos(f)).toFloat()); P.add(cos(t).toFloat()); P.add((-sin(t) * sin(f)).toFloat())
+        U.add(x.toFloat() / L); U.add(y.toFloat() / H)
+    }
+    for (y in 0 until H) for (x in 0 until L) { val a = y * (L + 1) + x; val b = a + L + 1; I.addAll(listOf(a, b, a + 1, a + 1, b, b + 1)) }
+    return Geometrie(P.toFloatArray(), P.toFloatArray(), U.toFloatArray(), I.toIntArray())
+}
+private fun geometriePlan() = Geometrie(floatArrayOf(-0.5f, 0f, 0.5f, 0.5f, 0f, 0.5f, 0.5f, 0f, -0.5f, -0.5f, 0f, -0.5f), floatArrayOf(0f, 1f, 0f, 0f, 1f, 0f, 0f, 1f, 0f, 0f, 1f, 0f), floatArrayOf(0f, 1f, 1f, 1f, 1f, 0f, 0f, 0f), intArrayOf(0, 1, 2, 0, 2, 3))
+
+private fun tamponF(a: FloatArray): FloatBuffer = ByteBuffer.allocateDirect(max(4, a.size * 4)).order(ByteOrder.nativeOrder()).asFloatBuffer().apply { put(a); position(0) }
+private fun tamponI(a: IntArray): IntBuffer = ByteBuffer.allocateDirect(max(4, a.size * 4)).order(ByteOrder.nativeOrder()).asIntBuffer().apply { put(a); position(0) }
+
+/** L'angle horizontal ajouté par « tourner la camera de … », et les moteurs ouverts (pour le toucher d'une fiche). */
+object Camera3dHumalis {
+    @Volatile var angle = 0.0
+    fun tourner(degres: Double) { if (degres.isFinite()) angle += degres }
+    val moteurs = java.util.concurrent.CopyOnWriteArraySet<Moteur3dHumalis>()
+    /** « si l'utilisateur touche voiture » : un doigt posé sur une scène 3d, dont le rayon rencontre la fiche. */
+    fun objetTouche(f: Any?): Boolean { val b = boite3d(f) ?: return false; return moteurs.any { it.touche(b) } }
+}
+
+/** Le moteur d'une scène : ses programmes, ses tampons, ses textures, et l'état d'une image à l'autre (fil du dessin). */
+class Moteur3dHumalis(val largeur: Double, val hauteur: Double, val ciel: Boolean, val fond: String?) : GLSurfaceView.Renderer {
+    @Volatile var liste: List<Forme3dJeu> = emptyList()
+    @Volatile var materiaux: Map<String, Materiau3dJeu> = emptyMap()
+    val poses = java.util.concurrent.ConcurrentHashMap<Int, Pair<Float, Float>>()
+    private var formes = 0
+    private var cielProg = 0
+    private val lieux = HashMap<String, Int>()
+    private val geometries = HashMap<String, IntArray>()
+    private val tampons = HashMap<String, IntArray>()
+    private val modeles = HashMap<String, Modele3dHumalis?>()
+    private val textures = HashMap<String, Int>()
+    private val dessins = HashMap<String, Dessin3dHumalis?>()
+    private var blanc = 0
+    private var pas = 0
+    private var dernier = -1L
+    private var reste = 0.0
+    private var oeil: DoubleArray? = null
+    private var voulu: DoubleArray? = null
+    @Volatile var camera: Pair<DoubleArray, DoubleArray>? = null
+    @Volatile private var vueProjection = IDENTITE
+
+    private fun programme(sommets: String, pixels: String): Int {
+        fun etape(genre: Int, source: String): Int {
+            val s = GLES30.glCreateShader(genre)
+            GLES30.glShaderSource(s, source)
+            GLES30.glCompileShader(s)
+            val ok = IntArray(1)
+            GLES30.glGetShaderiv(s, GLES30.GL_COMPILE_STATUS, ok, 0)
+            if (ok[0] == 0) android.util.Log.e("Humalis", "le programme de dessin 3d ne se compile pas : " + GLES30.glGetShaderInfoLog(s))
+            return s
+        }
+        val p = GLES30.glCreateProgram()
+        GLES30.glAttachShader(p, etape(GLES30.GL_VERTEX_SHADER, sommets))
+        GLES30.glAttachShader(p, etape(GLES30.GL_FRAGMENT_SHADER, pixels))
+        GLES30.glLinkProgram(p)
+        return p
+    }
+    private fun lieu(nom: String) = lieux.getOrPut(nom) { GLES30.glGetUniformLocation(formes, nom) }
+
+    /** Un tableau de sommets : [vao, tampon des positions, tampon des normales, nombre d'indices]. */
+    private fun tampon(P: FloatArray, N: FloatArray, U: FloatArray, I: IntArray, dynamique: Boolean): IntArray {
+        val vao = IntArray(1); GLES30.glGenVertexArrays(1, vao, 0); GLES30.glBindVertexArray(vao[0])
+        val b = IntArray(4); GLES30.glGenBuffers(4, b, 0)
+        for ((k, donnees) in listOf(P, N, U).withIndex()) {
+            GLES30.glBindBuffer(GLES30.GL_ARRAY_BUFFER, b[k])
+            GLES30.glBufferData(GLES30.GL_ARRAY_BUFFER, max(4, donnees.size * 4), tamponF(donnees), if (dynamique) GLES30.GL_DYNAMIC_DRAW else GLES30.GL_STATIC_DRAW)
+            GLES30.glEnableVertexAttribArray(k)
+            GLES30.glVertexAttribPointer(k, if (k == 2) 2 else 3, GLES30.GL_FLOAT, false, 0, 0)
+        }
+        GLES30.glBindBuffer(GLES30.GL_ELEMENT_ARRAY_BUFFER, b[3])
+        GLES30.glBufferData(GLES30.GL_ELEMENT_ARRAY_BUFFER, max(4, I.size * 4), tamponI(I), GLES30.GL_STATIC_DRAW)
+        GLES30.glBindVertexArray(0)
+        return intArrayOf(vao[0], b[0], b[1], I.size)
+    }
+
+    private fun texture(cle: String, donnees: () -> ByteArray?): Int = textures.getOrPut(cle) {
+        val octets = try { donnees() } catch (e: Exception) { null }
+        val image = octets?.let { BitmapFactory.decodeByteArray(it, 0, it.size) } ?: return@getOrPut blanc
+        val t = IntArray(1); GLES30.glGenTextures(1, t, 0); GLES30.glBindTexture(GLES30.GL_TEXTURE_2D, t[0])
+        GLUtils.texImage2D(GLES30.GL_TEXTURE_2D, 0, image, 0)
+        GLES30.glGenerateMipmap(GLES30.GL_TEXTURE_2D)
+        GLES30.glTexParameteri(GLES30.GL_TEXTURE_2D, GLES30.GL_TEXTURE_MIN_FILTER, GLES30.GL_LINEAR_MIPMAP_LINEAR)
+        GLES30.glTexParameteri(GLES30.GL_TEXTURE_2D, GLES30.GL_TEXTURE_WRAP_S, GLES30.GL_REPEAT)
+        GLES30.glTexParameteri(GLES30.GL_TEXTURE_2D, GLES30.GL_TEXTURE_WRAP_T, GLES30.GL_REPEAT)
+        image.recycle()
+        t[0]
+    }
+    private fun modele(nom: String): Modele3dHumalis? {
+        if (modeles.containsKey(nom)) return modeles[nom]
+        val m = try { Appli.contexte.assets.open(nom).use { Modele3dHumalis(it.readBytes()) } } catch (e: Exception) { android.util.Log.w("Humalis", "le modèle « $nom » ne se lit pas : ${"$"}{e.message}"); null }
+        modeles[nom] = m
+        return m
+    }
+
+    override fun onSurfaceCreated(gl: GL10?, config: EGLConfig?) {
+        formes = programme(${texteKt(GLSL_SOMMETS)}, ${texteKt(GLSL_PIXELS)})
+        cielProg = programme(${texteKt(GLSL_CIEL_SOMMETS)}, ${texteKt(GLSL_CIEL_PIXELS)})
+        lieux.clear(); geometries.clear(); tampons.clear(); textures.clear(); dessins.clear()
+        geometrieCube().let { geometries["cube"] = tampon(it.P, it.N, it.U, it.I, false) }
+        geometrieSphere().let { geometries["sphere"] = tampon(it.P, it.N, it.U, it.I, false) }
+        geometriePlan().let { geometries["plan"] = tampon(it.P, it.N, it.U, it.I, false) }
+        val t = IntArray(1); GLES30.glGenTextures(1, t, 0); blanc = t[0]
+        GLES30.glBindTexture(GLES30.GL_TEXTURE_2D, blanc)
+        GLES30.glTexImage2D(GLES30.GL_TEXTURE_2D, 0, GLES30.GL_RGBA, 1, 1, 0, GLES30.GL_RGBA, GLES30.GL_UNSIGNED_BYTE, ByteBuffer.wrap(byteArrayOf(-1, -1, -1, -1)))
+    }
+
+    override fun onSurfaceChanged(gl: GL10?, l: Int, h: Int) { GLES30.glViewport(0, 0, l, h) }
+
+    /** La caméra à ce pas : l'œil, ce qu'il regarde, le champ de vision. */
+    private fun cameraDe(liste: List<Forme3dJeu>): Triple<DoubleArray, DoubleArray, Double> {
+        val cam = liste.lastOrNull { it.genre == "vue" || it.genre == "suit" }
+        val champ = max(10.0, min(170.0, cam?.champ ?: 60.0))
+        if (cam != null && cam.genre == "suit") {
+            val b = boite3d(cam.suivi)
+            val cible = b?.c ?: doubleArrayOf(0.0, 0.0, 0.0)
+            val d = max(0.1, cam.d)
+            val a = ((b?.rotation ?: 0.0) + Camera3dHumalis.angle) * Math.PI / 180
+            val v = doubleArrayOf(cible[0] - sin(a) * d, cible[1] + d / 3, cible[2] - cos(a) * d)
+            voulu = v
+            if (oeil == null) oeil = v
+            return Triple(oeil!!, cible, champ)
+        }
+        voulu = null
+        val o = if (cam != null) doubleArrayOf(cam.x, cam.y, cam.z) else doubleArrayOf(0.0, 2.0, 8.0)
+        var cible = if (cam != null) doubleArrayOf(cam.cx, cam.cy, cam.cz) else doubleArrayOf(0.0, 0.0, 0.0)
+        if (Camera3dHumalis.angle != 0.0) {
+            val v = doubleArrayOf(cible[0] - o[0], cible[1] - o[1], cible[2] - o[2]); val a = -Camera3dHumalis.angle * Math.PI / 180
+            cible = doubleArrayOf(o[0] + v[0] * cos(a) - v[2] * sin(a), cible[1], o[2] + v[0] * sin(a) + v[2] * cos(a))
+        }
+        return Triple(o, cible, champ)
+    }
+
+    override fun onDrawFrame(gl: GL10?) {
+        // L'horloge : 60 pas par seconde (les animations, le lissage de la caméra), 5 au plus par image.
+        val maintenant = System.nanoTime()
+        if (dernier >= 0) reste += min((maintenant - dernier) / 1_000_000.0, 1000.0 / 60.0 * 5)
+        dernier = maintenant
+        var n = 0
+        while (reste >= 1000.0 / 60.0 - 0.001 && n < 5) {
+            reste -= 1000.0 / 60.0; n++; pas++
+            val v = voulu; val o = oeil
+            if (v != null && o != null) oeil = DoubleArray(3) { o[it] + (v[it] - o[it]) * 0.15 }
+        }
+        if (n == 5) reste = 0.0
+        val liste = this.liste
+        val mats = this.materiaux
+        val fondRVB = fond?.let { JeuHumalis.couleur(it) }
+        GLES30.glClearColor(fondRVB?.red ?: 0f, fondRVB?.green ?: 0f, fondRVB?.blue ?: 0f, if (fondRVB != null || ciel) 1f else 0f)
+        GLES30.glClear(GLES30.GL_COLOR_BUFFER_BIT or GLES30.GL_DEPTH_BUFFER_BIT)
+        if (ciel) {
+            GLES30.glDisable(GLES30.GL_DEPTH_TEST)
+            GLES30.glUseProgram(cielProg)
+            GLES30.glUniform3f(GLES30.glGetUniformLocation(cielProg, "uHaut"), ${CIEL.haut.map((v) => `${v}f`).join(', ')})
+            GLES30.glUniform3f(GLES30.glGetUniformLocation(cielProg, "uBas"), ${CIEL.bas.map((v) => `${v}f`).join(', ')})
+            GLES30.glBindVertexArray(0)
+            GLES30.glDrawArrays(GLES30.GL_TRIANGLES, 0, 3)
+        }
+        GLES30.glEnable(GLES30.GL_DEPTH_TEST)
+        GLES30.glDisable(GLES30.GL_CULL_FACE)
+        val (o, cible, champ) = cameraDe(liste)
+        camera = o to cible
+        val vp = multiplier(perspective(champ, largeur / hauteur, 0.1, 1000.0), regarder(o, cible))
+        vueProjection = vp
+        GLES30.glUseProgram(formes)
+        GLES30.glUniformMatrix4fv(lieu("uVueProjection"), 1, false, vp, 0)
+        GLES30.glUniform3f(lieu("uCamera"), o[0].toFloat(), o[1].toFloat(), o[2].toFloat())
+        // Les lumières : sans soleil ni lumière écrits, un soleil par défaut, pour que la scène ne soit pas noire.
+        val soleil = liste.firstOrNull { it.genre == "soleil" }
+        val lumieres = liste.filter { it.genre == "lum" }.take(${LUMIERES_MAX})
+        val ambiante = liste.firstOrNull { it.genre == "amb" }
+        val dir = unite(if (soleil != null) doubleArrayOf(soleil.dx, soleil.dy, soleil.dz) else doubleArrayOf(1.0, -1.0, -0.5))
+        val force = (if (soleil != null) max(0.0, soleil.i ?: 3.0) else if (lumieres.isEmpty()) 3.0 else 0.0).toFloat()
+        GLES30.glUniform3f(lieu("uSoleilDirection"), dir[0].toFloat(), dir[1].toFloat(), dir[2].toFloat())
+        val cs = lineaire(soleil?.couleur, floatArrayOf(1f, 1f, 1f))
+        GLES30.glUniform3f(lieu("uSoleil"), cs[0] * force, cs[1] * force, cs[2] * force)
+        val fa = (if (ambiante != null) max(0.0, min(1.0, ambiante.i ?: 0.2)) else 0.15).toFloat()
+        val ca = lineaire(ambiante?.couleur, floatArrayOf(1f, 1f, 1f))
+        GLES30.glUniform3f(lieu("uAmbiante"), ca[0] * fa, ca[1] * fa, ca[2] * fa)
+        GLES30.glUniform1i(lieu("uNombreLumieres"), lumieres.size)
+        if (lumieres.isNotEmpty()) {
+            GLES30.glUniform4fv(lieu("uLumieres"), lumieres.size, lumieres.flatMap { listOf(it.x.toFloat(), it.y.toFloat(), it.z.toFloat(), max(0.01, it.portee).toFloat()) }.toFloatArray(), 0)
+            GLES30.glUniform3fv(lieu("uCouleursLumieres"), lumieres.size, lumieres.flatMap { l -> val c = lineaire(l.couleur, floatArrayOf(1f, 1f, 1f)); val k = max(0.0, l.i ?: 10.0).toFloat(); listOf(c[0] * k, c[1] * k, c[2] * k) }.toFloatArray(), 0)
+        }
+        GLES30.glActiveTexture(GLES30.GL_TEXTURE0)
+        GLES30.glUniform1i(lieu("uTexture"), 0)
+        val temps = pas / 60f
+        fun tracer(g: IntArray, modele: FloatArray, couleur: FloatArray, metal: Double, rugosite: Double, tex: Int?) {
+            GLES30.glUniformMatrix4fv(lieu("uModele"), 1, false, modele, 0)
+            GLES30.glUniformMatrix3fv(lieu("uNormales"), 1, false, normalesDe(modele), 0)
+            GLES30.glUniform4f(lieu("uCouleur"), couleur[0], couleur[1], couleur[2], 1f)
+            GLES30.glUniform1f(lieu("uMetal"), max(0.0, min(1.0, metal)).toFloat())
+            GLES30.glUniform1f(lieu("uRugosite"), max(0.0, min(1.0, rugosite)).toFloat())
+            GLES30.glBindTexture(GLES30.GL_TEXTURE_2D, tex ?: blanc)
+            GLES30.glBindVertexArray(g[0])
+            GLES30.glDrawElements(GLES30.GL_TRIANGLES, g[3], GLES30.GL_UNSIGNED_INT, 0)
+        }
+        for (f in liste) {
+            val position = floatArrayOf(f.x.toFloat(), f.y.toFloat(), f.z.toFloat())
+            val rotation = quaternion(f.rx, f.ry, f.rz)
+            val e = f.e.toFloat()
+            val g = geometries[f.genre]
+            if (g != null) {
+                val taille = if (f.genre == "sphere") floatArrayOf((2 * f.r).toFloat(), (2 * f.r).toFloat(), (2 * f.r).toFloat()) else floatArrayOf(f.l.toFloat(), if (f.genre == "plan") 1f else f.h.toFloat(), f.p.toFloat())
+                val mat = f.materiau?.let { mats[it] }
+                val tex = mat?.texture?.let { nom -> texture(nom) { Appli.contexte.assets.open(nom).use { it.readBytes() } } }
+                tracer(g, depuisTRS(position, rotation, FloatArray(3) { taille[it] * e }), lineaire(mat?.couleur ?: f.couleur, floatArrayOf(0.8f, 0.8f, 0.8f)), mat?.metal ?: 0.0, mat?.rugosite ?: 0.5, tex)
+            } else if (f.genre == "mod" && f.modele != null) {
+                val nom = f.modele
+                val modele = modele(nom) ?: continue
+                val racine = depuisTRS(position, rotation, floatArrayOf(e, e, e))
+                val mondes = modele.poses(f.animation, temps)
+                modele.noeuds.forEachIndexed { i, noeud ->
+                    val maillage = noeud.maillage ?: return@forEachIndexed
+                    modele.primitives.getOrNull(maillage)?.forEachIndexed { k, p ->
+                        val peau = noeud.peau
+                        val cle = "$nom#$maillage#$k" + (if (peau != null) "#$i" else "")
+                        val t = tampons.getOrPut(cle) { tampon(p.P, p.N, p.U, p.I, peau != null) }
+                        var place = multiplier(racine, mondes[i])
+                        if (peau != null && p.J != null) {
+                            // Une peau : les sommets sont recalculés à chaque image ; seule la racine les place.
+                            val (P, N) = modele.peau(p, peau, mondes)
+                            GLES30.glBindBuffer(GLES30.GL_ARRAY_BUFFER, t[1]); GLES30.glBufferSubData(GLES30.GL_ARRAY_BUFFER, 0, P.size * 4, tamponF(P))
+                            GLES30.glBindBuffer(GLES30.GL_ARRAY_BUFFER, t[2]); GLES30.glBufferSubData(GLES30.GL_ARRAY_BUFFER, 0, N.size * 4, tamponF(N))
+                            place = racine
+                        }
+                        val mat = modele.materiaux.getOrNull(p.materiau)
+                        val c = mat?.couleur ?: floatArrayOf(0.8f, 0.8f, 0.8f, 1f)
+                        val tex = mat?.texture?.let { idx -> texture("$nom#image$idx") { modele.images.getOrNull(idx) } }
+                        tracer(t, place, c, (mat?.metal ?: 0f).toDouble(), (mat?.rugosite ?: 0.5f).toDouble(), tex)
+                    }
+                }
+            }
+        }
+        GLES30.glBindVertexArray(0)
+        // Les dessins écrits à la main : après les formes, dans la même passe.
+        val rangs = HashMap<String, Int>()
+        for (f in liste) {
+            if (f.genre != "natif" || f.natif == null) continue
+            val rang = rangs[f.natif] ?: 0
+            rangs[f.natif] = rang + 1
+            val cle = "${"$"}{f.natif}#$rang"
+            if (!dessins.containsKey(cle)) dessins[cle] = DessinsHumalis.creer(f.natif)
+            val d = dessins[cle] ?: continue
+            val e = f.e.toFloat()
+            d.dessiner(Contexte3dHumalis(vp, depuisTRS(floatArrayOf(f.x.toFloat(), f.y.toFloat(), f.z.toFloat()), quaternion(f.rx, f.ry, f.rz), floatArrayOf(e, e, e)), floatArrayOf(o[0].toFloat(), o[1].toFloat(), o[2].toFloat()), temps.toDouble(), f.reglages))
+        }
+    }
+
+    /** Le toucher d'une fiche : le rayon de l'œil vers chaque doigt posé (coordonnées de la scène à l'écran). */
+    fun touche(b: Boite3d): Boolean {
+        val inv = inverser(vueProjection)
+        return poses.values.any { (x, y) ->
+            val ndc = floatArrayOf(x / largeur.toFloat() * 2 - 1, 1 - y / hauteur.toFloat() * 2)
+            fun ouvrir(z: Float): DoubleArray { val v = FloatArray(4) { l -> inv[l] * ndc[0] + inv[4 + l] * ndc[1] + inv[8 + l] * z + inv[12 + l] }; return doubleArrayOf((v[0] / v[3]).toDouble(), (v[1] / v[3]).toDouble(), (v[2] / v[3]).toDouble()) }
+            val a = ouvrir(-1f); val c = ouvrir(1f)
+            val d = unite(doubleArrayOf(c[0] - a[0], c[1] - a[1], c[2] - a[2]))
+            if (b.rayon != null) {
+                val oc = doubleArrayOf(a[0] - b.c[0], a[1] - b.c[1], a[2] - b.c[2]); val q = point(oc, d); val k = point(oc, oc) - b.rayon * b.rayon
+                q * q - k >= 0 && -q + sqrt(max(0.0, q * q - k)) >= 0
+            } else {
+                var tmin = Double.NEGATIVE_INFINITY; var tmax = Double.POSITIVE_INFINITY; var dedans = true
+                for (k in 0 until 3) {
+                    if (kotlin.math.abs(d[k]) < 1e-9) { if (a[k] < b.c[k] - b.e[k] || a[k] > b.c[k] + b.e[k]) dedans = false; continue }
+                    var t1 = (b.c[k] - b.e[k] - a[k]) / d[k]; var t2 = (b.c[k] + b.e[k] - a[k]) / d[k]
+                    if (t1 > t2) { val s = t1; t1 = t2; t2 = s }
+                    tmin = max(tmin, t1); tmax = min(tmax, t2)
+                }
+                dedans && tmax >= max(tmin, 0.0)
+            }
+        }
+    }
+
+    /** La balance et le volume d'un son venu de cette fiche, entendu depuis la caméra. */
+    fun ecouter(f: Any?): Pair<Double, Double> {
+        val (o, cible) = camera ?: return 0.0 to 1.0
+        val b = boite3d(f) ?: return 0.0 to 1.0
+        val avant = unite(doubleArrayOf(cible[0] - o[0], cible[1] - o[1], cible[2] - o[2])); val droite = unite(croix(avant, doubleArrayOf(0.0, 1.0, 0.0)))
+        val v = doubleArrayOf(b.c[0] - o[0], b.c[1] - o[1], b.c[2] - o[2]); val distance = sqrt(point(v, v))
+        return (if (distance > 1e-6) point(unite(v), droite) else 0.0) to 1 / max(1.0, distance / 2)
+    }
+}
+
+/** Une scène 3d : garde les proportions écrites et suit la largeur de la page ; dessinée par OpenGL ES 3.0. */
+@Composable
+fun Scene3dHumalis(
+    id: String,
+    largeur: Double,
+    hauteur: Double,
+    description: String,
+    fond: String? = null,
+    ciel: Boolean = false,
+    materiaux: () -> Map<String, Materiau3dJeu> = { emptyMap() },
+    formes: () -> List<Forme3dJeu>,
+) {
+    val moteur = remember(id) { Moteur3dHumalis(largeur, hauteur, ciel, fond) }
+    DisposableEffect(moteur) {
+        Camera3dHumalis.moteurs.add(moteur)
+        JeuHumalis.ecouteur = { f -> moteur.ecouter(f) }
+        onDispose { Camera3dHumalis.moteurs.remove(moteur) }
+    }
+    // Ce que la scène dessine est relu à chaque image, sur le fil de l'interface, puis passé au fil du dessin.
+    LaunchedEffect(moteur) {
+        while (true) {
+            withFrameNanos { }
+            moteur.liste = formes()
+            moteur.materiaux = materiaux()
+        }
+    }
+    AndroidView(
+        factory = { contexte ->
+            GLSurfaceView(contexte).apply {
+                setEGLContextClientVersion(3)
+                setEGLConfigChooser(8, 8, 8, 8, 24, 0)
+                setRenderer(moteur)
+                renderMode = GLSurfaceView.RENDERMODE_CONTINUOUSLY
+                // Les doigts : le toucher d'une fiche, et le doigt qui glisse joue la souris.
+                var avant = HashMap<Int, Pair<Float, Float>>()
+                setOnTouchListener { v, e ->
+                    val maintenant = HashMap<Int, Pair<Float, Float>>()
+                    for (k in 0 until e.pointerCount) maintenant[e.getPointerId(k)] = e.getX(k) to e.getY(k)
+                    when (e.actionMasked) {
+                        MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> { moteur.poses.clear(); maintenant.clear() }
+                        MotionEvent.ACTION_POINTER_UP -> maintenant.remove(e.getPointerId(e.actionIndex))
+                    }
+                    moteur.poses.clear()
+                    for ((n, p) in maintenant) moteur.poses[n] = (p.first * largeur.toFloat() / max(1, v.width)) to (p.second * hauteur.toFloat() / max(1, v.height))
+                    if (e.actionMasked == MotionEvent.ACTION_MOVE) {
+                        val d = resources.displayMetrics.density
+                        for ((n, p) in maintenant) avant[n]?.let { q -> JeuHumalis.sourisCumul[0] += ((p.first - q.first) / d).toDouble(); JeuHumalis.sourisCumul[1] += ((p.second - q.second) / d).toDouble() }
+                    }
+                    avant = maintenant
+                    true
+                }
+            }
+        },
+        modifier = Modifier.fillMaxWidth().aspectRatio((largeur / hauteur).toFloat()).semantics { contentDescription = description; testTag = id },
+    )
+}
+`;
+
+/** `DessinsHumalis.kt` : crée chaque dessin 3d écrit à la main par son nom (les classes sont dans les fichiers natifs). */
+export function dessins3dKotlin(dessins: { nom: string; android?: string; contenus?: { android?: string } }[] | undefined): string {
+  const cas = (dessins ?? []).filter((d) => d.contenus?.android !== undefined).map((d) => `        ${JSON.stringify(d.nom)} -> ${d.nom}()`);
+  return `// Produit par Humalis : les dessins 3d écrits à la main pour Android.\npackage PAQUET\n\nobject DessinsHumalis {\n    fun creer(nom: String): Dessin3dHumalis? = when (nom) {\n${cas.join('\n')}${cas.length ? '\n' : ''}        else -> null\n    }\n}\n`;
+}

@@ -8,6 +8,7 @@ import { lireCible } from '../../analyse/navigation.js';
 import { libellesEnLangues, messageEnLangues, verificationsDuChamp } from '../../i18n/messages.js';
 import { nomDeLaCopie } from '../../ri/medias.js';
 import { sceneAnimee } from '../commun/jeux-web.js';
+import { GENRES_3D } from '../../analyse/jeux3d.js';
 import type { FormeRI, SceneRI } from '../../ri/jeux.js';
 import type { Action, ArgumentsPage, Ecran, Gestionnaire, NoeudVue, Option, Saisie, Valeur } from '../../ri/types.js';
 import { EcrivainActions, type HoteActions } from './actions.js';
@@ -709,8 +710,27 @@ export class GenerateurPage implements HoteActions {
   /** Une scène : SceneHumalis, et ses formes relues dans une fonction à chaque dessin. */
   private ecrireScene(e: EcrivainKotlin, noeud: SceneRI): void {
     if (noeud.troisD) {
-      // La 3d (niveau 3 des jeux) : OpenGL ES 3.0 viendra après le web et Apple.
-      this.refuser('une scène 3d (niveau 3 des jeux) n’existe pas encore sur Android : compilez pour le web, le bureau ou Apple, ou retirez-la.');
+      // Une scène 3d : OpenGL ES 3.0 (Jeux3D.kt) ; ses matériaux sont relus avec ses formes.
+      const materiaux = (noeud.materiaux ?? []).map((m) => `${chaineKotlin(m.nom)} to Materiau3dJeu(${[
+        m.couleur ? `couleur = ${this.valeurs.t(m.couleur)}` : '',
+        m.metal ? `metal = nombre(${this.valeurs.x(m.metal)})` : '',
+        m.rugosite ? `rugosite = nombre(${this.valeurs.x(m.rugosite)})` : '',
+        m.texture !== undefined ? `texture = ${chaineKotlin(this.app.ressource(nomDeLaCopie(m.texture)))}` : '',
+      ].filter(Boolean).join(', ')})`);
+      const reglages3d = [
+        `id = ${chaineKotlin(noeud.id)}`,
+        `largeur = ${noeud.largeur}.0`,
+        `hauteur = ${noeud.hauteur}.0`,
+        `description = ${this.valeurs.t(noeud.description)}`,
+        ...(noeud.fond ? [`fond = ${this.valeurs.t(noeud.fond)}`] : []),
+        ...(noeud.ciel ? ['ciel = true'] : []),
+        `materiaux = { mapOf(${materiaux.join(', ')}) }`,
+      ];
+      e.bloc(`Scene3dHumalis(${reglages3d.join(', ')}) {`, () => {
+        e.ligne('val formes = mutableListOf<Forme3dJeu>()');
+        this.ecrireFormes(e, noeud.corps);
+        e.ligne('formes');
+      });
       return;
     }
     const touche = this.jeu.touches.get(noeud.id);
@@ -761,7 +781,33 @@ export class GenerateurPage implements HoteActions {
     for (const [k, v] of avant) this.portee.variables.set(k, v);
   }
 
+  /** Une forme d'une scène 3d : Forme3dJeu (Jeux3D.kt). */
+  private forme3dKotlin(f: FormeRI): string {
+    const n = (v: Valeur | undefined) => (v ? `nombre(${this.valeurs.x(v)})` : undefined);
+    const genre = { vue: 'vue', poursuite: 'suit', modele: 'mod', cube: 'cube', sphere: 'sphere', plan: 'plan', soleil: 'soleil', lumiere: 'lum', ambiante: 'amb', natif: 'natif' }[f.genre as string] ?? f.genre;
+    const sansPlace = f.genre === 'soleil' || f.genre === 'ambiante' || f.genre === 'poursuite';
+    const champs: [string, string | undefined][] = [
+      ['genre', chaineKotlin(genre)],
+      ['x', sansPlace ? undefined : n(f.x)], ['y', sansPlace ? undefined : n(f.y)], ['z', n(f.z)],
+      ['l', n(f.largeur)], ['h', n(f.hauteur)], ['p', f.genre === 'lumiere' ? undefined : n(f.profondeur)], ['r', n(f.rayon)], ['e', n(f.echelle)],
+      ['rx', n(f.rotation3?.[0])], ['ry', n(f.rotation3?.[1])], ['rz', n(f.rotation3?.[2])],
+      ['couleur', f.couleur ? this.valeurs.t(f.couleur) : undefined],
+      ['materiau', f.materiau !== undefined ? chaineKotlin(f.materiau) : undefined],
+      ['modele', f.genre === 'modele' && f.fichier !== undefined ? chaineKotlin(this.app.ressource(`${nomDeLaCopie(f.fichier)}.hmod`)) : undefined],
+      ['animation', f.animationModele ? this.valeurs.t(f.animationModele) : undefined],
+      ['suivi', f.suivi ? this.valeurs.x(f.suivi) : undefined],
+      ['d', n(f.distance)], ['champ', n(f.champ)],
+      ['cx', n(f.cible?.[0])], ['cy', n(f.cible?.[1])], ['cz', n(f.cible?.[2])],
+      ['dx', n(f.direction?.[0])], ['dy', n(f.direction?.[1])], ['dz', n(f.direction?.[2])],
+      ['i', n(f.intensite)], ['portee', f.genre === 'lumiere' ? n(f.portee) : undefined],
+      ['natif', f.natif ? chaineKotlin(f.natif.nom) : undefined],
+      ['reglages', f.natif?.reglages.length ? `mapOf(${f.natif.reglages.map((r) => `${chaineKotlin(r.nom)} to nombre(${this.valeurs.x(r.valeur)})`).join(', ')})` : undefined],
+    ];
+    return `Forme3dJeu(${champs.filter(([, v]) => v !== undefined).map(([k, v]) => `${k} = ${v}`).join(', ')})`;
+  }
+
   private formeKotlin(f: FormeRI): string {
+    if (GENRES_3D.has(f.genre)) return this.forme3dKotlin(f);
     const n = (v: Valeur) => `nombre(${this.valeurs.x(v)})`;
     if (f.genre === 'camera') return `FormeJeu(genre = 'k', l = ${n(f.mondeLargeur!)}, h = ${n(f.mondeHauteur!)}, suivi = ${this.valeurs.x(f.suivi!)}${f.zoom ? `, z = ${n(f.zoom)}` : ''})`;
     if (f.genre === 'tuiles') return `FormeJeu(genre = 'u', x = ${n(f.x)}, y = ${n(f.y)}, carte = ${chaineKotlin(f.fichier ?? '')})`;

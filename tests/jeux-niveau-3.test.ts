@@ -50,7 +50,7 @@ describe('jeux, niveau 3 — la représentation', () => {
     expect(scene.materiaux!.map((m) => m.nom)).toEqual(['beton', 'chrome', 'brique']);
     expect(scene.corps.map((n) => (n.type === 'forme' ? n.genre : n.type))).toEqual(['poursuite', 'plan', 'cube', 'sphere', 'modele', 'modele', 'cube', 'natif', 'soleil', 'lumiere', 'ambiante']);
     expect(JSON.stringify(scene.corps)).toContain('"natif":{"nom":"Fanion","reglages":[{"nom":"vent","valeur":{"type":"nombre","valeur":1}}]}');
-    expect(app.dessins3d).toEqual([{ nom: 'Fanion', web: './natif/fanion.js', apple: './natif/Fanion.swift', ligne: 8 }]);
+    expect(app.dessins3d).toEqual([{ nom: 'Fanion', web: './natif/fanion.js', apple: './natif/Fanion.swift', android: './natif/Fanion.kt', ligne: 8 }]);
   });
 
   it('a chaque image : la souris, tourner la camera, le son placé, le toucher d’une fiche', () => {
@@ -221,10 +221,21 @@ describe('jeux, niveau 3 — les applications natives', () => {
     expect(code).toContain('Camera3dHumalis.objetTouche(BoiteJeu(x: boule.x, y: boule.y, rayon: boule.rayon, z: boule.z))');
   });
 
-  it('Android et Windows : la 3d est refusée clairement, en attendant son tour', async () => {
+  it('Android : OpenGL ES 3.0, les formes, les matériaux, la souris, le son placé, le toucher, les dessins', async () => {
     const { genererProjetAndroid } = await import('../src/cibles/android/projet.js');
-    const android = genererProjetAndroid(app, { nom: 'garage', source: 'garage.humalis' }).diagnostics.map((d) => d.message).join('\n');
-    expect(android).toContain('une scène 3d (niveau 3 des jeux) n’existe pas encore sur Android');
+    const { fichiers, diagnostics } = genererProjetAndroid(app, { nom: 'garage', source: 'garage.humalis' });
+    expect(diagnostics.filter((d) => d.gravite === 'erreur')).toEqual([]);
+    const code = tout(fichiers);
+    expect([...fichiers.keys()].some((n) => n.endsWith('/Jeux3D.kt'))).toBe(true);
+    expect([...fichiers.keys()].some((n) => n.endsWith('/DessinsHumalis.kt'))).toBe(true);
+    expect(code).toContain('Scene3dHumalis(id = "scene-garage", largeur = 800.0, hauteur = 500.0');
+    expect(code).toContain('Camera3dHumalis.tourner(nombre(JeuHumalis.souris("horizontal")))');
+    expect(code).toContain('Camera3dHumalis.objetTouche(boule)');
+    expect(code).toContain('JeuHumalis.jouerSon("choc.wav", depuis = mur)');
+    expect(code).toContain('Forme3dJeu(genre = "natif"');
+  });
+
+  it('Windows : la 3d est refusée clairement, en attendant Direct3D', async () => {
     const { genererProjetWindows } = await import('../src/cibles/windows/projet.js');
     const windows = genererProjetWindows(app, { nom: 'garage', source: 'garage.humalis' }).diagnostics.map((d) => d.message).join('\n');
     expect(windows).toContain('« une scène 3d » (niveau 3 des jeux) n\'existe pas encore sur la cible Windows');

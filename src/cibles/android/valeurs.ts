@@ -89,9 +89,9 @@ export class Valeurs {
       case 'rebondir':
         return `JeuHumalis.rebondir(${this.x(v.gauche!)}, ${this.x(v.droite!)})`;
       case 'souris':
+        return `JeuHumalis.souris(${chaineKotlin(v.axe ?? 'horizontal')})`;
       case 'objetTouche':
-        this.refuser(`« ${v.operation === 'souris' ? 'axe … de la souris' : 'l’utilisateur touche …'} » (la 3d, pas encore sur Android)`);
-        return v.operation === 'souris' ? '0.0' : 'false';
+        return `Camera3dHumalis.objetTouche(${this.x(v.gauche!)})`;
     }
   }
 

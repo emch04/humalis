@@ -5,6 +5,7 @@
  * ni JavaScript.
  */
 import { JEUX_KT, cartesKotlin } from './jeux.js';
+import { JEUX3D_KT, dessins3dKotlin } from './jeux3d.js';
 import { CARTE_KT } from './gpu.js';
 import { avertissementsLiensVersUnFichier } from '../commun/liens-fichiers.js';
 import { TACHES_KT } from './taches.js';
@@ -1057,6 +1058,16 @@ export function genererProjetAndroid(complete: Application, options: OptionsAndr
     ecrireCode('Jeux.kt', kotlin(paquet, JEUX_KT));
     // Les cartes de Tiled des jeux (src/ri/tuiles.ts) : leurs données, et leurs images recopiées dans assets/.
     ecrireCode('CartesTuiles.kt', kotlin(paquet, cartesKotlin(application.cartesTuiles, (c) => app.ressource(nomDeLaCopie(c)))));
+  }
+  // La 3d : OpenGL ES 3.0 (jeux3d.ts), les dessins écrits à la main et leur registre.
+  if (/\bScene3dHumalis\b/.test(codePages)) {
+    ecrireCode('Jeux3D.kt', kotlin(paquet, JEUX3D_KT));
+    ecrireCode('DessinsHumalis.kt', kotlin(paquet, dessins3dKotlin(application.dessins3d)));
+    for (const d of application.dessins3d ?? []) {
+      if (d.android === undefined || d.contenus?.android === undefined) continue;
+      const contenu = d.contenus.android;
+      ecrireCode(d.android.split(/[\\/]/).pop()!, /^\s*package\s/m.test(contenu) ? contenu : `package ${paquet}\n\n${contenu}`);
+    }
   }
   // La carte graphique : OpenGL ES 3.1, sinon le processeur (gpu.ts).
   if (/\bCarteGraphiqueHumalis\./.test(codePages)) ecrireCode('CarteGraphique.kt', kotlin(paquet, CARTE_KT));

@@ -463,8 +463,8 @@ export class EcrivainActions {
           e.ligne('JeuHumalis.arreterMusique()');
           return;
         }
-        if (a.operation === 'tourner' || a.depuis) {
-          this.hote.refuser(`« ${a.operation === 'tourner' ? 'tourner la camera' : 'jouer le son … depuis …'} » (la 3d, niveau 3 des jeux) n’existe pas encore sur Android : compilez pour le web, le bureau ou Apple.`);
+        if (a.operation === 'tourner') {
+          e.ligne(`Camera3dHumalis.tourner(${a.angle ? `nombre(${this.hote.valeurs.x(a.angle)})` : '0.0'})`);
           return;
         }
         if (a.operation === 'vibrer') {
@@ -475,7 +475,8 @@ export class EcrivainActions {
         const local = !/^([a-z][a-z0-9+.-]*:|\/)/i.test(fichier.trim());
         const source = chaineKotlin(local && this.hote.ressource ? this.hote.ressource(fichier) : fichier);
         const volume = a.volume ? `, nombre(${this.hote.valeurs.x(a.volume)})` : '';
-        e.ligne(a.operation === 'son' ? `JeuHumalis.jouerSon(${source}${volume})` : `JeuHumalis.jouerMusique(${source}, ${a.boucle ? 'true' : 'false'}${volume})`);
+        const depuis = a.depuis ? `, depuis = ${this.hote.valeurs.x(a.depuis)}` : '';
+        e.ligne(a.operation === 'son' ? `JeuHumalis.jouerSon(${source}${volume}${depuis})` : `JeuHumalis.jouerMusique(${source}, ${a.boucle ? 'true' : 'false'}${volume})`);
         return;
       }
       default: {
