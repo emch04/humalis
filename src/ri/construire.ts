@@ -186,6 +186,8 @@ export function construireRepresentation(
             ...(programme.site.image !== undefined ? { image: programme.site.image } : {}),
             ...(programme.site.logo !== undefined ? { logo: programme.site.logo } : {}),
             ...(programme.site.adresse !== undefined ? { adresse: programme.site.adresse } : {}),
+            ...(programme.site.version !== undefined ? { version: programme.site.version } : {}),
+            ...(programme.site.numero !== undefined ? { numero: programme.site.numero } : {}),
             indexation: programme.site.indexation,
             ...(programme.site.erreurs ? { dureeErreurs: millisecondesDe(programme.site.erreurs) } : {}),
             ...(programme.site.horsLigne !== undefined ? { horsLigne: true } : {}),

@@ -491,7 +491,7 @@ document.title = ${traduit('Page introuvable')};
   fichiers.set('package.json', JSON.stringify({
     name: simplifier(options.nom) || 'site',
     private: true,
-    version: '0.1.0',
+    version: application.site?.version ?? '0.1.0',
     type: 'module',
     scripts: { dev: 'vite', build: 'vite build', 'build:sans-prerendu': 'vite build', preview: 'vite preview' },
     ...(Object.keys(dependances).length ? { dependencies: dependances } : {}),

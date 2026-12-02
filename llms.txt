@@ -752,6 +752,8 @@ serveur "boutique" :
 - HUM-0264 « indexation » sans « non » ni « oui » : est suivi de « non »
 - HUM-0265 Une ligne inconnue dans le bloc site : n'est pas une ligne du bloc « site »
 - HUM-0266 Une ligne donnée deux fois dans le bloc site : est déjà donné dans le bloc « site »
+- HUM-1511 Une version de publication mal écrite : « version » attend trois nombres
+- HUM-1512 Un numéro de construction mal écrit : « numero » attend un entier positif
 - HUM-0267 Une ligne inconnue dans le bloc apercu : n'est pas une ligne du bloc « apercu »
 - HUM-0268 Une ligne donnée deux fois dans le bloc apercu : est déjà donné dans le bloc « apercu »
 - HUM-0269 Une adresse de site sans https:// : doit commencer par https://

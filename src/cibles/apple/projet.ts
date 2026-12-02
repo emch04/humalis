@@ -1520,6 +1520,8 @@ import TexturesHumalis
     projetXcode({
       nom,
       nomAffiche,
+      version: application.site?.version,
+      numero: application.site?.numero,
       identifiant: identifiantApp,
       ...(options.equipe ? { equipe: options.equipe } : {}),
       icone: octetsLogo !== undefined,

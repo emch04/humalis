@@ -13,6 +13,7 @@ import { uniteDe } from './interactions.js';
 import { lireVersions } from './langues.js';
 
 const LIGNES_SITE = ['nom', 'description', 'image', 'logo', 'adresse'] as const;
+const REGLAGES_SITE = [...LIGNES_SITE, 'version', 'numero', 'indexation', 'erreurs'].join(', ') + ' ou hors ligne';
 const LIGNES_APERCU = ['titre', 'description', 'image'] as const;
 
 const suiviDeDeuxPoints = (flux: FluxTokens) => flux.regarder(1).type === 'PONCTUATION' && flux.regarder(1).valeur === ':';
@@ -78,7 +79,7 @@ export function analyserSite(flux: FluxTokens): Site {
   const site: Site = { type: 'Site', indexation: true, lignes: {}, ligne: debut.ligne };
   lignesDuBloc(flux, () => {
     const ligne = flux.actuel().ligne;
-    const genre = motDeLigne(flux, 'nom, description, image, logo, adresse, indexation, erreurs ou hors ligne');
+    const genre = motDeLigne(flux, REGLAGES_SITE);
     if (genre === 'indexation') {
       site.indexation = indexation(flux);
       return;
@@ -96,8 +97,27 @@ export function analyserSite(flux: FluxTokens): Site {
       site.erreurs = dureeDesErreurs(flux);
       return;
     }
+    if (genre === 'version' || genre === 'numero') {
+      if (site[genre] !== undefined) throw new ErreurSyntaxique(`« ${genre} » est déjà donné dans le bloc « site » (ligne ${site.lignes[genre]}).`, ligne);
+      const jeton = flux.actuel();
+      if (genre === 'version') {
+        if (jeton.type !== 'CHAINE' || !/^\d+\.\d+\.\d+$/.test(jeton.valeur)) {
+          throw new ErreurSyntaxique('« version » attend trois nombres séparés par des points, entre guillemets : version "1.2.0".', ligne);
+        }
+        site.version = jeton.valeur;
+      } else {
+        const numero = Number(jeton.valeur);
+        if (jeton.type !== 'NOMBRE' || !/^\d+$/.test(jeton.original ?? jeton.valeur) || !Number.isSafeInteger(numero) || numero < 1) {
+          throw new ErreurSyntaxique('« numero » attend un entier positif écrit en chiffres, gardé au chiffre près : numero 7.', ligne);
+        }
+        site.numero = numero;
+      }
+      flux.avancer();
+      site.lignes[genre] = ligne;
+      return;
+    }
     if (!(LIGNES_SITE as readonly string[]).includes(genre)) {
-      throw new ErreurSyntaxique(`« ${genre} » n'est pas une ligne du bloc « site ». Lignes possibles : nom, description, image, logo, adresse, indexation, erreurs ou hors ligne.`, ligne);
+      throw new ErreurSyntaxique(`« ${genre} » n'est pas une ligne du bloc « site ». Lignes possibles : ${REGLAGES_SITE}.`, ligne);
     }
     const cle = genre as (typeof LIGNES_SITE)[number];
     if (site[cle] !== undefined) throw new ErreurSyntaxique(`« ${cle} » est déjà donné dans le bloc « site » (ligne ${site.lignes[cle]}).`, ligne);

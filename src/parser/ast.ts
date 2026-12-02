@@ -2586,6 +2586,8 @@ export interface ReferenceChamp {
 export interface Site {
   type: 'Site';
   nom?: string;
+  version?: string;
+  numero?: number;
   description?: string;
   /** L'image de partage, chemin du projet (« ./partage/boutique.jpg ») ou adresse https. */
   image?: string;
@@ -2601,7 +2603,7 @@ export interface Site {
   /** « nom "Le Fleuve" en anglais "The River" » : le texte avec ses versions, seulement quand il en a. */
   textes?: Partial<Record<'nom' | 'description', LitteralChaine>>;
   /** La ligne de chaque réglage, pour les messages. */
-  lignes: Partial<Record<'nom' | 'description' | 'image' | 'logo' | 'adresse', number>>;
+  lignes: Partial<Record<'nom' | 'description' | 'image' | 'logo' | 'adresse' | 'version' | 'numero', number>>;
   ligne: number;
 }
 
