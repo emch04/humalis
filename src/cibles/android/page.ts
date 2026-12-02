@@ -756,24 +756,24 @@ export class GenerateurPage implements HoteActions {
     });
   }
 
-  private ecrireFormes(e: EcrivainKotlin, noeuds: NoeudVue[]): void {
+  private ecrireFormes(e: EcrivainKotlin, noeuds: NoeudVue[], cible = 'formes'): void {
     const avant = new Map(this.portee.variables);
     for (const n of noeuds) {
       this.ligneCourante = n.ligne;
-      if (n.type === 'forme') e.ligne(`formes.add(${this.formeKotlin(n)})`);
+      if (n.type === 'forme') e.ligne(`${cible}.add(${this.formeKotlin(n)})`);
       else if (n.type === 'condition') {
         e.ligne(`if (${this.valeurs.b(n.test)}) {`);
-        e.indenter(() => this.ecrireFormes(e, n.alors));
+        e.indenter(() => this.ecrireFormes(e, n.alors, cible));
         if (n.sinon.length > 0) {
           e.ligne('} else {');
-          e.indenter(() => this.ecrireFormes(e, n.sinon));
+          e.indenter(() => this.ecrireFormes(e, n.sinon, cible));
         }
         e.ligne('}');
       } else if (n.type === 'repetition') {
         const nom = nomKotlin(n.variable);
         const dehors = new Map(this.portee.variables);
         this.portee.variables.set(n.variable, nom);
-        e.bloc(`for (${nom} in liste(${this.valeurs.x(n.liste)})) {`, () => this.ecrireFormes(e, n.corps));
+        e.bloc(`for (${nom} in liste(${this.valeurs.x(n.liste)})) {`, () => this.ecrireFormes(e, n.corps, cible));
         this.portee.variables.clear();
         for (const [k, v] of dehors) this.portee.variables.set(k, v);
       } else if (n.type === 'locale') {
@@ -789,7 +789,7 @@ export class GenerateurPage implements HoteActions {
   /** Une forme d'une scène 3d : Forme3dJeu (Jeux3D.kt). */
   private forme3dKotlin(f: FormeRI): string {
     const n = (v: Valeur | undefined) => (v ? `nombre(${this.valeurs.x(v)})` : undefined);
-    const genre = { vue: 'vue', poursuite: 'suit', modele: 'mod', modeles: 'mods', cube: 'cube', sphere: 'sphere', plan: 'plan', terrain: 'terrain', soleil: 'soleil', lumiere: 'lum', ambiante: 'amb', natif: 'natif', ciel: 'ciel', brouillard: 'brouillard', vehicule: 'veh', personnage: 'perso' }[f.genre as string] ?? f.genre;
+    const genre = { vue: 'vue', poursuite: 'suit', modele: 'mod', modeles: 'mods', cube: 'cube', sphere: 'sphere', plan: 'plan', terrain: 'terrain', zone: 'zone', morceau: 'morceau', soleil: 'soleil', lumiere: 'lum', ambiante: 'amb', natif: 'natif', ciel: 'ciel', brouillard: 'brouillard', vehicule: 'veh', personnage: 'perso' }[f.genre as string] ?? f.genre;
     const sansPlace = f.genre === 'soleil' || f.genre === 'ambiante' || f.genre === 'poursuite' || f.genre === 'ciel' || f.genre === 'brouillard' || f.genre === 'modeles';
     const champs: [string, string | undefined][] = [
       ['genre', chaineKotlin(genre)],
@@ -834,7 +834,15 @@ export class GenerateurPage implements HoteActions {
       ['distanceLointain', n(f.distanceLointain)],
       ['porteeInstances', f.genre === 'modeles' ? n(f.portee) : undefined],
       ['sourceInstances', f.genre === 'modeles' && f.sourceInstances ? this.valeurs.x(f.sourceInstances) : undefined],
+      ['nomZone', (f.genre === 'zone' || f.genre === 'morceau') && f.nomZone !== undefined ? chaineKotlin(f.nomZone) : undefined],
+      ['morceau', f.genre === 'morceau' && f.fichier !== undefined ? chaineKotlin(this.app.ressource(nomDeLaCopie(f.fichier))) : undefined],
     ];
+    if (f.genre === 'zone' && f.corps) {
+      const eZone = new EcrivainKotlin();
+      this.ecrireFormes(eZone, f.corps, 'formesZone');
+      const bloc = `{ val formesZone = mutableListOf<Forme3dJeu>(); ${eZone.texte().trim().replace(/\n+/g, '; ')}; formesZone }`;
+      champs.push(['corpsZone', bloc]);
+    }
     return `Forme3dJeu(${champs.filter(([, v]) => v !== undefined).map(([k, v]) => `${k} = ${v}`).join(', ')})`;
   }
 
