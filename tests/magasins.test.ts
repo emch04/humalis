@@ -20,6 +20,7 @@ import { genererProjetWeb } from '../src/cibles/web/projet.js';
 const page = 'page "accueil" :\n    titre "Bienvenue"\n';
 const base = 'site :\n    nom "Course en vallée"\n';
 const versions = '    version "2.3.4"\n    numero 27\n';
+const avecLogoWindows = base + versions + '    logo "./logo.png"\n' + page;
 const options = { nom: 'course', source: 'course.humalis', adresse: 'https://exemple.invalid' };
 const racine = new URL('../', import.meta.url);
 const temporaires: string[] = [];
@@ -276,9 +277,35 @@ describe('verifier-magasin', () => {
 });
 
 describe('icône Windows', () => {
-  it('refuse un PNG en niveaux de gris qui ne peut pas être encapsulé tel quel', () => {
-    const png = Buffer.from(encoderPngGris(256, 256, new Uint8Array(256 * 256), 8));
-    expect(iconeWindows('logo.png', png)).toBeUndefined();
+  /** Largeur, hauteur et type de couleur du PNG rangé dans un ICO d'une seule image. */
+  const pngDeLIco = (ico: Buffer) => {
+    const png = ico.subarray(ico.readUInt32LE(18));
+    return { largeur: png.readUInt32BE(16), hauteur: png.readUInt32BE(20), couleur: png[25] };
+  };
+
+  it('convertit un PNG en niveaux de gris de 256×256 en RGBA', () => {
+    const png = Buffer.from(encoderPngGris(256, 256, new Uint8Array(256 * 256).fill(200), 8));
+    const ico = iconeWindows('logo.png', png)!;
+    expect(ico).toBeDefined();
+    expect(pngDeLIco(ico)).toEqual({ largeur: 256, hauteur: 256, couleur: 6 });
+  });
+
+  it('réduit un logo PNG carré plus grand (le 1024×1024 d’Apple) à 256×256', () => {
+    const ico = iconeWindows('logo.png', pngRgba(1024, 1024))!;
+    expect(ico).toBeDefined();
+    expect(pngDeLIco(ico)).toEqual({ largeur: 256, hauteur: 256, couleur: 6 });
+    expect(contientIconeWindows(ico)).toBe(true);
+  });
+
+  it('refuse un logo PNG qui n’est pas carré ou plus petit que 256', () => {
+    expect(iconeWindows('logo.png', pngRgba(1024, 512))).toBeUndefined();
+    expect(iconeWindows('logo.png', pngRgba(128, 128))).toBeUndefined();
+  });
+
+  it('verifier-magasin accepte pour Windows le même logo 1024×1024 qu’Apple', () => {
+    const resultat = verifier(avecLogoWindows, 'windows', { taille: [1024, 1024] });
+    expect(resultat.status).toBe(0);
+    expect(resultat.stdout).toContain('réduite à 256×256');
   });
 
   it('conserve le PNG dans le conteneur ICO et refuse un répertoire tronqué', () => {

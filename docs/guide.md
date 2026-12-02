@@ -5950,8 +5950,9 @@ et 1 si un point doit être corrigé. Les avertissements de taille sont indicati
 Compare le numéro au dernier envoi avant de publier.
 
 Prépare un logo PNG carré d’au moins 1024×1024 pour Apple ou 512×512 pour
-Android. Sur Windows, indique un ICO qui contient une image de 256×256 ou un
-PNG RGBA exactement de cette taille. Sur le web, indique un PNG carré d’au moins
+Android. Sur Windows, le même PNG carré est réduit à 256×256 à la compilation (un
+ICO qui contient une image de 256×256 est aussi accepté). Un seul logo de 1024×1024
+sert donc toutes les cibles. Sur le web, indique un PNG carré d’au moins
 512×512 ou un SVG carré.
 
 `hors ligne`, une ligne du bloc `site :`, garde les pages du site sur l'appareil :
