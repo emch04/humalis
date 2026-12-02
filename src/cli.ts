@@ -1040,7 +1040,8 @@ function compileWindows(application: Application, chemin: string, sortie: string
   }
   ecrire(sortie, fichiers);
   console.error(`Projet Windows (C# et WPF) écrit dans « ${sortie} » (${fichiers.size} fichiers).`);
-  console.error('Pour le construire : dotnet build, puis dotnet publish -c Release -r win-x64 pour un seul fichier .exe (voir LISEZMOI.md).');
+  const produit = fichiers.has('Natif/textures/CMakeLists.txt') ? 'le .exe et sa DLL de textures' : 'un seul fichier .exe';
+  console.error(`Pour le construire : dotnet build, puis dotnet publish -c Release -r win-x64 pour ${produit} (voir LISEZMOI.md).`);
   return 0;
 }
 
