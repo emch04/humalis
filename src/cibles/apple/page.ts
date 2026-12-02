@@ -1929,8 +1929,8 @@ export class GenerateurPage implements HotePage {
   /** Une forme d'une scène 3d : Forme3dJeu, ses champs dans l'ordre de Humalis/Jeux3D.swift. */
   private forme3dSwift(f: FormeRI): string {
     const n = (v: Valeur | undefined) => (v ? this.valeurs.nombre(v) : undefined);
-    const genre = { vue: 'vue', poursuite: 'suit', modele: 'mod', modeles: 'mods', cube: 'cube', sphere: 'sphere', plan: 'plan', terrain: 'terrain', zone: 'zone', morceau: 'morceau', soleil: 'soleil', lumiere: 'lum', ambiante: 'amb', natif: 'natif', ciel: 'ciel', brouillard: 'brouillard', vehicule: 'veh', personnage: 'perso' }[f.genre as string] ?? f.genre;
-    const sansPlace = f.genre === 'soleil' || f.genre === 'ambiante' || f.genre === 'poursuite' || f.genre === 'ciel' || f.genre === 'brouillard' || f.genre === 'modeles';
+    const genre = { vue: 'vue', poursuite: 'suit', modele: 'mod', modeles: 'mods', cube: 'cube', sphere: 'sphere', plan: 'plan', terrain: 'terrain', zone: 'zone', morceau: 'morceau', soleil: 'soleil', lumiere: 'lum', ambiante: 'amb', natif: 'natif', ciel: 'ciel', brouillard: 'brouillard', vehicule: 'veh', personnage: 'perso', navigation: 'nav' }[f.genre as string] ?? f.genre;
+    const sansPlace = f.genre === 'soleil' || f.genre === 'navigation' || f.genre === 'ambiante' || f.genre === 'poursuite' || f.genre === 'ciel' || f.genre === 'brouillard' || f.genre === 'modeles';
     const champs: [string, string | undefined][] = [
       ['genre', chaineSwift(genre)],
       ['x', sansPlace ? undefined : n(f.x)],
@@ -1992,6 +1992,8 @@ export class GenerateurPage implements HotePage {
       ['porteeInstances', f.genre === 'modeles' ? n(f.portee) : undefined],
       ['nomZone', (f.genre === 'zone' || f.genre === 'morceau') && f.nomZone !== undefined ? chaineSwift(f.nomZone) : undefined],
       ['morceau', f.genre === 'morceau' && f.fichier !== undefined ? chaineSwift(this.app.ressource(nomDeLaCopie(f.fichier))) : undefined],
+      // Niveau 5F : la carte navigable de la scène (sur la ligne « navigation ») ou d'un morceau.
+      ['navigation', f.carteNavigation !== undefined ? chaineSwift(this.app.ressource(f.carteNavigation)) : undefined],
     ];
     if (f.genre === 'zone' && f.corps) {
       const eZone = new Ecrivain();

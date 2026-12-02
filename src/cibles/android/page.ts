@@ -789,8 +789,8 @@ export class GenerateurPage implements HoteActions {
   /** Une forme d'une scène 3d : Forme3dJeu (Jeux3D.kt). */
   private forme3dKotlin(f: FormeRI): string {
     const n = (v: Valeur | undefined) => (v ? `nombre(${this.valeurs.x(v)})` : undefined);
-    const genre = { vue: 'vue', poursuite: 'suit', modele: 'mod', modeles: 'mods', cube: 'cube', sphere: 'sphere', plan: 'plan', terrain: 'terrain', zone: 'zone', morceau: 'morceau', soleil: 'soleil', lumiere: 'lum', ambiante: 'amb', natif: 'natif', ciel: 'ciel', brouillard: 'brouillard', vehicule: 'veh', personnage: 'perso' }[f.genre as string] ?? f.genre;
-    const sansPlace = f.genre === 'soleil' || f.genre === 'ambiante' || f.genre === 'poursuite' || f.genre === 'ciel' || f.genre === 'brouillard' || f.genre === 'modeles';
+    const genre = { vue: 'vue', poursuite: 'suit', modele: 'mod', modeles: 'mods', cube: 'cube', sphere: 'sphere', plan: 'plan', terrain: 'terrain', zone: 'zone', morceau: 'morceau', soleil: 'soleil', lumiere: 'lum', ambiante: 'amb', natif: 'natif', ciel: 'ciel', brouillard: 'brouillard', vehicule: 'veh', personnage: 'perso', navigation: 'nav' }[f.genre as string] ?? f.genre;
+    const sansPlace = f.genre === 'navigation' || f.genre === 'soleil' || f.genre === 'ambiante' || f.genre === 'poursuite' || f.genre === 'ciel' || f.genre === 'brouillard' || f.genre === 'modeles';
     const champs: [string, string | undefined][] = [
       ['genre', chaineKotlin(genre)],
       ['x', sansPlace ? undefined : n(f.x)], ['y', sansPlace ? undefined : n(f.y)], ['z', n(f.z)],
@@ -836,6 +836,8 @@ export class GenerateurPage implements HoteActions {
       ['sourceInstances', f.genre === 'modeles' && f.sourceInstances ? this.valeurs.x(f.sourceInstances) : undefined],
       ['nomZone', (f.genre === 'zone' || f.genre === 'morceau') && f.nomZone !== undefined ? chaineKotlin(f.nomZone) : undefined],
       ['morceau', f.genre === 'morceau' && f.fichier !== undefined ? chaineKotlin(this.app.ressource(nomDeLaCopie(f.fichier))) : undefined],
+      // Niveau 5F : la carte navigable de la scène (sur la ligne « navigation ») ou d'un morceau.
+      ['navigation', f.carteNavigation !== undefined ? chaineKotlin(this.app.ressource(f.carteNavigation)) : undefined],
     ];
     if (f.genre === 'zone' && f.corps) {
       const eZone = new EcrivainKotlin();

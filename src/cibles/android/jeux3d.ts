@@ -81,6 +81,8 @@ data class Forme3dJeu(
     val nomZone: String? = null, val morceau: String? = null,
     val corpsZone: (() -> List<Forme3dJeu>)? = null,
     val proprietaireZone: String = "__global__",
+    // Niveau 5F : la carte navigable (.hnav) de la scène, sur sa ligne « navigation », ou d'un morceau.
+    val navigation: String? = null,
 )
 
 /** La physique d'une scène 3d (niveau 4) : fournie par Physique.kt (Jolt) quand la page en a. */
@@ -1094,6 +1096,8 @@ class Moteur3dHumalis(val largeur: Double, val hauteur: Double, val ciel: Boolea
 
     /** Évalue les zones autour de l'ancre (fil UI), lance les chargements sur chargeurFond et met les libérations en file GL. */
     fun evaluerZones(listeBrute: List<Forme3dJeu>): List<Forme3dJeu> {
+        // La carte navigable de la scène (niveau 5F) : chargée une fois (Navigation3D.kt).
+        for (f in listeBrute) if (f.genre == "nav" && f.navigation != null) NavigationHumalis.charger("", f.navigation)
         val aZones = listeBrute.any { it.genre == "zone" || it.genre == "morceau" }
         if (!aZones) {
             monde?.zonesNonChargees(DoubleArray(0))
@@ -1124,6 +1128,7 @@ class Moteur3dHumalis(val largeur: Double, val hauteur: Double, val ciel: Boolea
                 etat = 0
                 Camera3dHumalis.zonesChargees[nom] = false
                 zonesALibererGl.add(nom)
+                if (f.navigation != null) NavigationHumalis.retirer(nom)
             }
             zonesEtat[nom] = etat
             if (etat == 0) {
@@ -1193,6 +1198,8 @@ class Moteur3dHumalis(val largeur: Double, val hauteur: Double, val ciel: Boolea
                 spheresAttente.add(f.x); spheresAttente.add(f.y); spheresAttente.add(f.z); spheresAttente.add(rayon)
                 continue
             }
+            // Les tuiles de la carte navigable du morceau remplacent celles de la scène (niveau 5F).
+            if (zonesEtat[nom] != 2 && f.navigation != null) NavigationHumalis.charger(nom, f.navigation)
             zonesEtat[nom] = 2
             Camera3dHumalis.zonesChargees[nom] = true
             for (sub in sousFormes) actives.add(sub.copy(proprietaireZone = nom))

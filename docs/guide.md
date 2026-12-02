@@ -1639,6 +1639,17 @@ page "garage" :
   compilation, et porte comme nom de zone son nom de fichier sans `.hscene`. Dans la page ou `a chaque image`, testez
   l'état d'une zone avec `si la zone "village" est chargee :` (ou `n'est pas chargee`). L'[exemple du
   monde](../exemples/jeux/monde/monde.humalis) parcourt plusieurs quartiers reliés dont un morceau `.hscene`.
+- Les chemins et la navigation : `navigation pour marcheur de hauteur 1,8 metres et rayon 0,4 metre` dans une
+  `scene 3d` (réglages : `avec pente maximale 45 degres et hauteur de marche 0,4 metre`, ce sont les valeurs par
+  défaut) construit à la compilation la carte des endroits où ce marcheur peut aller, depuis le terrain et les formes
+  immobiles (celles que la physique voit comme solides) : elle garde une marge de son rayon le long des murs, écarte les
+  pentes trop raides et les plafonds trop bas, et franchit les marches assez basses. `chemin depuis sentinelle vers
+  voyageur` (deux fiches avec `x`, `y` et `z`) rend la liste des étapes `{ x, y, z }` du plus court chemin : le départ,
+  chaque coin à contourner, l'arrivée ; la liste est vide s'il n'y a pas de passage. Seules les formes dont la place se
+  connaît à la compilation entrent dans la carte (nombres écrits, calculs, boucles `pour chaque` sur une liste jamais
+  changée) ; les autres sont signalées par un avertissement. Chaque morceau `.hscene` a sa propre carte, qui remplace
+  celle de la scène autour de lui quand il se charge. Une seule navigation par page. L'[exemple des
+  chemins](../exemples/jeux/chemins/chemins.humalis) fait contourner des murs et une colline escarpée à un marcheur.
 - Les matériaux : `materiau "nom" avec couleur … et metal 0,9 et rugosite 0,2 et texture "peinture.png"`, dans
   la page ; le métal et la rugosité vont de 0 à 1 (le modèle du glTF). Un matériau peut aussi recevoir une carte de
   relief (`et relief "roche-relief.ktx2"`), une carte de rugosité (`et rugosite "roche-rugosite.ktx2"`), une

@@ -33,6 +33,7 @@ import { chargerModeles3d } from './ri/modeles.js';
 import { emploieLaPhysique, sourcesDeJoltTexte } from './cibles/commun/physique-natif.js';
 import { chargerCiels3d } from './ri/ciels.js';
 import { chargerTerrains3d } from './ri/terrain.js';
+import { chargerNavigation3d } from './ri/navigation/index.js';
 import { chargerMorceaux3d } from './ri/hscene.js';
 import { compresserTexturesApplication } from './ri/compression-textures.js';
 import { lireEnteteKtx2 } from './medias/ktx2.js';
@@ -604,6 +605,14 @@ function lireMedias(application: Application, chemin: string): Map<string, InfoM
     return undefined;
   }
   for (const [c, info] of terrains.medias) medias.set(c, info);
+  // Les cartes navigables (niveau 5F) : construites depuis les formes immobiles, les modèles, les terrains et les morceaux.
+  const navigation = chargerNavigation3d(application, medias);
+  for (const a of navigation.avertissements) direCommande(`Avertissement, ${position(a.ligne)} : ${a.message}`, 'avertissement', a.message, a.ligne);
+  if (navigation.erreurs.length > 0) {
+    for (const e of navigation.erreurs) direCommande(`Erreur, ${position(e.ligne)} : ${e.message}`, 'erreur', e.message, e.ligne);
+    return undefined;
+  }
+  for (const [c, info] of navigation.medias) medias.set(c, info);
   // Les dessins 3d écrits à la main : le fichier de chaque plateforme, lu ici pour toutes les cibles.
   for (const d of application.dessins3d ?? []) {
     d.contenus = {};

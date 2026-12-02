@@ -10,6 +10,7 @@ import { XML_CS } from './xml.js';
  */
 import { JEUX_CS, cartesCs } from './jeux.js';
 import { JEUX3D_CS, PAQUETS_3D_WINDOWS, dessins3dCs } from './jeux3d.js';
+import { NAVIGATION_CS } from '../commun/navigation3d.js';
 import { PAQUET_PHYSIQUE_WINDOWS, PHYSIQUE_CS } from './physique.js';
 import { emploieLaPhysique } from '../commun/physique-natif.js';
 import { CMAKE_TEXTURES_WINDOWS, TEXTURES_CPP, TEXTURES_H, emploieDesTexturesKtx2 } from '../commun/textures-natif.js';
@@ -722,6 +723,8 @@ ${application.theme?.page || application.theme?.encre ? '        Apparence.Peind
   const avecKtx2 = avec3d && emploieDesTexturesKtx2(application, options.medias);
   if (avec3d) {
     fichiers.set('Humalis/Jeux3D.cs', JEUX3D_CS);
+    // Les chemins (niveau 5F) : la scène charge les cartes navigables, les pages y cherchent leurs chemins.
+    fichiers.set('Humalis/Navigation3D.cs', NAVIGATION_CS);
     fichiers.set('Humalis/DessinsHumalis.cs', dessins3dCs(application.dessins3d));
     for (const d of application.dessins3d ?? []) if (d.windows !== undefined && d.contenus?.windows !== undefined) fichiers.set(`Natif/${d.windows.split(/[\\/]/).pop()!}`, d.contenus.windows);
     if (avecKtx2) {

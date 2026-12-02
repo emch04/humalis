@@ -9,7 +9,7 @@ import type { Hote } from './interactions.js';
 
 const EXTENSION_HSCENE = /\.hscene$/i;
 
-const INTERDITS_DANS_ZONE = new Set(['zone', 'morceau', 'vue', 'poursuite', 'soleil', 'ciel', 'brouillard', 'ambiante']);
+const INTERDITS_DANS_ZONE = new Set(['zone', 'morceau', 'vue', 'poursuite', 'soleil', 'ciel', 'brouillard', 'ambiante', 'navigation']);
 
 function parcourirCorps(instructions: Instruction[], f: (i: Instruction) => void): void {
   for (const i of instructions) {
