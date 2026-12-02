@@ -350,8 +350,11 @@ set(CMAKE_CXX_STANDARD 17)
 set(SOURCES textures_humalis.cpp)
 if(EXISTS "\${CMAKE_CURRENT_SOURCE_DIR}/BasisUniversal/transcoder/basisu_transcoder.cpp")
   list(APPEND SOURCES BasisUniversal/transcoder/basisu_transcoder.cpp BasisUniversal/zstd/zstddeclib.c)
-  add_compile_definitions(HUMALIS_AVEC_BASIS=1 BASISD_SUPPORT_KTX2=1 BASISD_SUPPORT_KTX2_ZSTD=1)
+  add_compile_definitions(HUMALIS_AVEC_BASIS=1 BASISD_SUPPORT_KTX2=1 BASISD_SUPPORT_KTX2_ZSTD=1 BASISU_SUPPORT_SSE=0)
 endif()
 add_library(textures_humalis SHARED \${SOURCES})
+set_target_properties(textures_humalis PROPERTIES
+  WINDOWS_EXPORT_ALL_SYMBOLS ON
+  MSVC_RUNTIME_LIBRARY "MultiThreaded$<$<CONFIG:Debug>:Debug>")
 target_include_directories(textures_humalis PRIVATE \${CMAKE_CURRENT_SOURCE_DIR})
 `;

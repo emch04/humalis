@@ -1327,6 +1327,10 @@ export function genererProjetApple(application: Application, options: OptionsApp
   if (/\bseConnecterAvec(Apple|Google)\(/.test(codeAvecNatifs)) ecrire('Humalis/Connexions.swift', CONNEXIONS_SWIFT);
   if (application.langues) ecrire('Humalis/Langues.swift', LANGUES_SWIFT);
   const tout = [...fichiers.values()].join('\n');
+  const fichiersJeux = new Set([
+    'Humalis/Jeux.swift', 'Humalis/Jeux3D.swift', 'Humalis/Physique.swift',
+    'Humalis/CartesTuiles.swift', 'Humalis/Dessins3D.swift', 'Humalis/TexturesKtx2.swift',
+  ]);
   for (const [chemin, contenu] of fichiersElements(tout)) ecrire(chemin, contenu);
   // La physique (niveau 4 des jeux) : Humalis/Physique.swift, et Jolt compilé dans le paquet local JoltHumalis.
   const physique = /\b(PhysiqueHumalis|MondePhysiqueHumalis)\b/.test(tout);
@@ -1417,7 +1421,12 @@ import TexturesHumalis
   // Les dessins 3d écrits à la main (« utiliser dessin 3d … sur apple "…" ») : leurs fichiers, et le registre qui les crée.
   if (/\bScene3dHumalis\b/.test(tout)) {
     ecrire('Humalis/Dessins3D.swift', dessins3dSwift(application.dessins3d));
-    for (const d of application.dessins3d ?? []) if (d.apple !== undefined && d.contenus?.apple !== undefined) ecrire(`Natif/${d.apple.split(/[\\/]/).pop()!}`, d.contenus.apple);
+    for (const d of application.dessins3d ?? []) {
+      if (d.apple === undefined || d.contenus?.apple === undefined) continue;
+      const chemin = `Natif/${d.apple.split(/[\\/]/).pop()!}`;
+      ecrire(chemin, d.contenus.apple);
+      fichiersJeux.add(chemin);
+    }
   }
   ecrire('Humalis/Donnees.swift', donneesSwift(types));
 
@@ -1483,6 +1492,14 @@ import TexturesHumalis
     if (/^http:\/\//i.test(adresse) && !/^http:\/\/(localhost|127\.0\.0\.1)([:/]|$)/i.test(adresse)) avertir(1, `l'application Apple ne peut pas appeler « ${adresse} » : le système bloque http://. Utilisez https://.`);
   }
   fichiers.set('Info.plist', infoSupplementaire(serveurLocal, { reunion, camera: /\b(prendrePhoto|scannerCode)\(/.test(tout) || appareilsCaptures.camera, micro: appareilsCaptures.micro, identite: /\bverifierIdentite\(/.test(tout), position: avecPosition, ...(application.liensProfonds ? { liens: { schema: application.liensProfonds.schema, identifiant: identifiantApp } } : {}), ...(avecArrierePlan ? { arrierePlan: identifiantFond } : {}), ...(formes?.schemaInterne ? { schemaInterne: formes.schemaInterne } : {}), ...(formes?.infos ? { formes: formes.infos } : {}), ...(application.theme?.page ? { fondLancement: true } : {}) }));
+  const jeuxExclus = [...fichiersJeux].filter((chemin) => fichiers.has(`${dossier}/${chemin}`));
+  if (jeuxExclus.length) {
+    for (const chemin of fichiers.keys()) {
+      if (chemin.startsWith(`${dossier}/Ressources/`) && /\.(ktx2|hmod|hciel|hterr|hscene)$/i.test(chemin)) {
+        jeuxExclus.push(chemin.slice(dossier.length + 1));
+      }
+    }
+  }
   fichiers.set(
     `${nom}.xcodeproj/project.pbxproj`,
     projetXcode({
@@ -1497,6 +1514,7 @@ import TexturesHumalis
       essaisUi: options.essaisUi !== undefined,
       fichiers: avecFichiers,
       ...(formes?.cibles.length ? { cibles: formes.cibles } : {}),
+      jeuxExclus,
       ...(formes?.droitsSimulateur ? { droitsSimulateur: true } : {}),
     }),
   );

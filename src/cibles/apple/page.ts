@@ -427,7 +427,16 @@ export class GenerateurPage implements HotePage {
         for (const l of c.trimEnd().split('\n')) e.ligne(l);
       });
     });
-    return e.texte();
+    const code = e.texte();
+    if (!/\b(SceneHumalis|Scene3dHumalis|JeuHumalis|PhysiqueHumalis|Camera3dHumalis|boucleDeJeu)\b/.test(code)) return code;
+    // Les routes et les composants gardent le même constructeur dans les cibles sans moteur de jeu.
+    const remplacement = new Ecrivain();
+    remplacement.bloc(`struct ${this.nomStruct}: View {`, () => {
+      this.ecrireParametresVue(remplacement, tout);
+      remplacement.ligne('var body: some View { EmptyView() }');
+    });
+    const debutVue = code.indexOf(`struct ${this.nomStruct}: View {`);
+    return `${code.slice(0, debutVue)}#if !HUMALIS_AUTRE_CIBLE\n${code.slice(debutVue)}#else\n${remplacement.texte()}#endif\n`;
   }
 
   private restaurer(variables: Map<string, Lecture>): void {
@@ -507,13 +516,17 @@ export class GenerateurPage implements HotePage {
     );
   }
 
-  private ecrireProprietes(e: Ecrivain, tout: string, initialisation: ReadonlySet<string>): void {
+  private ecrireParametresVue(e: Ecrivain, tout: string): void {
     const types = this.app.types;
-    e.indenter(() => {});
     for (const p of this.parametres ?? []) e.ligne(`let ${nomSwift(p.nom)}: ${types.swift(p.type)}`);
     for (const p of this.ecran.parametresAdresse ?? []) e.ligne(`let ${nomSwift(p)}: String`);
     if (/\bsousPage\b/.test(tout)) e.ligne('var sousPage: AnyView? = nil');
     for (const f of this.ecran.filtres ?? []) e.ligne(`@State var ${nomSwift(f.nom)}: ${f.nombre ? 'Double?' : 'String?'}`);
+  }
+
+  private ecrireProprietes(e: Ecrivain, tout: string, initialisation: ReadonlySet<string>): void {
+    const types = this.app.types;
+    this.ecrireParametresVue(e, tout);
     for (const etat of this.ecran.etat) {
       if (initialisation.has(etat.nom)) e.ligne(`@State private var ${nomSwift(etat.nom)}: ${types.swift(etat.type, etat.facultatif ?? false)}`);
       else this.ecrireEtat(e, etat);
