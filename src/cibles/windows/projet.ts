@@ -1,4 +1,6 @@
 import { utilisePersistance, utiliseXml } from '../../ri/actions.js';
+import { PAQUET_SON_WINDOWS, son3dCs } from './son3d.js';
+import { emploieLeSon3d, VERSION_MINIAUDIO } from '../commun/son-natif.js';
 import { JOURNAL_CS } from '../commun/journal.js';
 import { PERSISTANCE_CS } from './persistance.js';
 import { XML_CS } from './xml.js';
@@ -296,6 +298,8 @@ function partagesCs(application: Application, partages: Map<string, Lieu>): stri
 
 function csproj(nom: string, application: Application, aDesRessources: boolean, formes?: FormesWindows, winrt = false, donnees?: DonneesComptesWindows, reunion = false): string {
   const physique = emploieLaPhysique(application);
+  const troisD = JSON.stringify(application.ecrans).includes('"troisD":true');
+  const son3d = troisD && emploieLeSon3d(application);
   return `<Project Sdk="Microsoft.NET.Sdk">
   <!-- Produit par Humalis depuis ${nom} : une application WPF pour Windows 10 et 11. -->
   <PropertyGroup>
@@ -317,7 +321,9 @@ function csproj(nom: string, application: Application, aDesRessources: boolean, 
     <!-- Le thème Fluent de Windows 11 est encore marqué « à l'essai » par .NET. -->
     <NoWarn>$(NoWarn);WPF0001;CS1998;WFO0003</NoWarn>
     <!-- Le PDB dans l'application, même publiée : les piles d'exceptions nomment les lignes Humalis (#line). -->
-    <DebugType>embedded</DebugType>
+    <DebugType>embedded</DebugType>${son3d ? `
+    <!-- Le son 3d (miniaudio) : ses voix et sa réverbération sont en mémoire native. -->
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>` : ''}
   </PropertyGroup>
   <!-- Publication (dotnet publish -r win-x64) : un seul fichier .exe, avec .NET dedans (rien à installer). -->
   <PropertyGroup Condition="'$(RuntimeIdentifier)' != ''">
@@ -337,9 +343,9 @@ ${application.paquetsWindows.map((p) => `    <PackageReference Include="${echapp
   <ItemGroup>
 ${PAQUETS_REUNION_WINDOWS.map((p) => `    <PackageReference Include="${p.nom}" Version="${p.version}" />`).join('\n')}
   </ItemGroup>
-` : ''}${JSON.stringify(application.ecrans).includes('"troisD":true') ? `  <!-- La 3d : Direct3D 11 par Vortice (licence MIT), seulement quand une page a une scène 3d. -->
+` : ''}${troisD ? `  <!-- La 3d : Direct3D 11 par Vortice (licence MIT), seulement quand une page a une scène 3d. -->
   <ItemGroup>
-${PAQUETS_3D_WINDOWS.map((p) => `    <PackageReference Include="${p.nom}" Version="${p.version}" />`).join('\n')}${physique ? `\n    <!-- La physique des jeux : Jolt par JoltPhysicsSharp (licence MIT). -->\n    <PackageReference Include="${PAQUET_PHYSIQUE_WINDOWS.nom}" Version="${PAQUET_PHYSIQUE_WINDOWS.version}" />` : ''}
+${PAQUETS_3D_WINDOWS.map((p) => `    <PackageReference Include="${p.nom}" Version="${p.version}" />`).join('\n')}${physique ? `\n    <!-- La physique des jeux : Jolt par JoltPhysicsSharp (licence MIT). -->\n    <PackageReference Include="${PAQUET_PHYSIQUE_WINDOWS.nom}" Version="${PAQUET_PHYSIQUE_WINDOWS.version}" />` : ''}${son3d ? `\n    <!-- Le son 3d : miniaudio ${VERSION_MINIAUDIO} déjà compilé, par Hexa.NET.MiniAudio (licence MIT). -->\n    <PackageReference Include="${PAQUET_SON_WINDOWS.nom}" Version="${PAQUET_SON_WINDOWS.version}" />` : ''}
   </ItemGroup>
 ` : ''}${donnees?.sqlite ? `  <!-- « donnee locale » : une base SQLite sur l'appareil. -->
   <ItemGroup>
@@ -661,6 +667,12 @@ ${application.theme?.page || application.theme?.encre ? '        Apparence.Peind
   }
   // La physique (niveau 4 des jeux) : Jolt par JoltPhysicsSharp (physique.ts).
   if (emploieLaPhysique(application)) fichiers.set('Humalis/Physique.cs', PHYSIQUE_CS);
+  // Le son 3d (niveau 5G) : miniaudio par Hexa.NET.MiniAudio, branché au démarrage (son3d.ts).
+  if ([...fichiers.values()].some((c) => /\bScene3dHumalis\(/.test(c)) && emploieLeSon3d(application)) {
+    fichiers.set('Humalis/Son3D.cs', son3dCs(emploieLaPhysique(application)));
+    const demarrage = fichiers.get('App.cs');
+    if (demarrage) fichiers.set('App.cs', demarrage.replace('        Routeur.Aller(Pages.Entree);', '        Son3dHumalis.Installer();\n        Routeur.Aller(Pages.Entree);'));
+  }
   // La 3d : Direct3D 11 par Vortice (jeux3d.ts), les dessins écrits à la main et leur registre.
   const avec3d = [...fichiers.values()].some((c) => /\bScene3dHumalis\(/.test(c));
   if (avec3d) {

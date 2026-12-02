@@ -790,7 +790,7 @@ export class GenerateurPage implements HoteActions {
   private forme3dKotlin(f: FormeRI): string {
     const n = (v: Valeur | undefined) => (v ? `nombre(${this.valeurs.x(v)})` : undefined);
     const genre = { vue: 'vue', poursuite: 'suit', modele: 'mod', modeles: 'mods', cube: 'cube', sphere: 'sphere', plan: 'plan', terrain: 'terrain', soleil: 'soleil', lumiere: 'lum', ambiante: 'amb', natif: 'natif', ciel: 'ciel', brouillard: 'brouillard', vehicule: 'veh', personnage: 'perso' }[f.genre as string] ?? f.genre;
-    const sansPlace = f.genre === 'soleil' || f.genre === 'ambiante' || f.genre === 'poursuite' || f.genre === 'ciel' || f.genre === 'brouillard' || f.genre === 'modeles';
+    const sansPlace = f.genre === 'soleil' || f.genre === 'ambiante' || f.genre === 'poursuite' || f.genre === 'ciel' || f.genre === 'brouillard' || f.genre === 'modeles' || f.genre === 'acoustique' || (f.genre === 'son' && f.suivi !== undefined);
     const champs: [string, string | undefined][] = [
       ['genre', chaineKotlin(genre)],
       ['x', sansPlace ? undefined : n(f.x)], ['y', sansPlace ? undefined : n(f.y)], ['z', n(f.z)],
@@ -804,12 +804,12 @@ export class GenerateurPage implements HoteActions {
       ['d', n(f.distance)], ['champ', n(f.champ)],
       ['cx', n(f.cible?.[0])], ['cy', n(f.cible?.[1])], ['cz', n(f.cible?.[2])],
       ['dx', n(f.direction?.[0])], ['dy', n(f.direction?.[1])], ['dz', n(f.direction?.[2])],
-      ['i', n(f.intensite)], ['portee', f.genre === 'lumiere' ? n(f.portee) : undefined],
+      ['i', n(f.intensite)], ['portee', f.genre === 'lumiere' ? n(f.portee) : f.genre === 'son' ? (n(f.portee) ?? 'FormulesSonHumalis.PORTEE_DEFAUT') : undefined],
       ['natif', f.natif ? chaineKotlin(f.natif.nom) : undefined],
       ['reglages', f.natif?.reglages.length ? `mapOf(${f.natif.reglages.map((r) => `${chaineKotlin(r.nom)} to nombre(${this.valeurs.x(r.valeur)})`).join(', ')})` : undefined],
       // Niveau 4 : le rôle dans la physique, la ligne qui reconnaît le corps, sa masse, sa matière, ses roues.
       ['ph', f.physique ? (f.physique === 'mobile' ? '1' : '0') : undefined],
-      ['k', f.physique ? String(f.cle ?? f.ligne) : undefined],
+      ['k', f.physique || f.genre === 'son' ? String(f.cle ?? f.ligne) : undefined],
       ['masse', n(f.masse)], ['rebond', n(f.rebond)], ['frottement', n(f.frottement)],
       ['roues', f.roues ? String(f.roues.nombre) : undefined], ['rayonRoues', f.roues ? n(f.roues.rayon) : undefined],
       ['st', f.sansTraverser ? 'true' : undefined],
@@ -834,6 +834,12 @@ export class GenerateurPage implements HoteActions {
       ['distanceLointain', n(f.distanceLointain)],
       ['porteeInstances', f.genre === 'modeles' ? n(f.portee) : undefined],
       ['sourceInstances', f.genre === 'modeles' && f.sourceInstances ? this.valeurs.x(f.sourceInstances) : undefined],
+      // Niveau 5G : le son 3d (Son3D.kt).
+      ['son', f.genre === 'son' && f.fichier !== undefined ? chaineKotlin(this.app.ressource(f.fichier)) : undefined],
+      ['volume', f.genre === 'son' ? n(f.volume) : undefined],
+      ['ambiance', f.genre === 'acoustique' && f.ambiance !== undefined ? chaineKotlin(f.ambiance) : undefined],
+      ['reverberation', f.genre === 'acoustique' ? n(f.reverberation) : undefined],
+      ['murs', f.genre === 'acoustique' && f.mursEtouffent ? 'true' : undefined],
     ];
     return `Forme3dJeu(${champs.filter(([, v]) => v !== undefined).map(([k, v]) => `${k} = ${v}`).join(', ')})`;
   }

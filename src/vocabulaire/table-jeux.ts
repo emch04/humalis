@@ -512,4 +512,35 @@ export const ENTREES_JEUX: EntreeVocabulaire[] = [
     description: '« modele lointain "sapin-loin.glb" apres 80 metres » (sur « modeles » ou « modele ») : remplace automatiquement le maillage détaillé par un modèle plus léger au-delà de la distance indiquée, avec une marge de ±5 % qui évite tout scintillement autour du seuil.',
     exemple: GARAGE('        modele "tour.glb" a 120, 0, -90 avec modele lointain "tour-loin.glb" apres 100 metres\n'),
   }),
+  // ─── Le son 3d (niveau 5G, phrases 51 et 52) ───
+  mot({
+    mot: 'son', categorie: 'element', concept: 'jeuTroisD.son', contextes: ['tournure'],
+    cibles: jeu('Web Audio : PannerNode HRTF, distance et Doppler calculés par Humalis ; miniaudio sur iPhone, Android et Windows'),
+    description: '« son "riviere.wav" a 12, 0, -20 en boucle avec portee 40 metres et volume 0,7 », « son "moteur.wav" sur voiture en boucle » : une source sonore placée dans la scène 3d, ou qui suit une fiche. On l’entend depuis la caméra : plus fort de près, à gauche ou à droite, plus aigu quand elle approche ; muette au-delà de la portée (50 mètres par défaut).',
+    exemple: GARAGE('        son "moteur.wav" sur voiture en boucle avec portee 60 metres\n'),
+  }),
+  mot({
+    mot: 'acoustique', categorie: 'element', concept: 'jeuTroisD.acoustique', contextes: ['tournure'],
+    cibles: jeu('réverbération à convolution (ConvolverNode) ; Freeverb sur iPhone, Android et Windows'),
+    description: '« acoustique "grotte" » : l’écho du lieu où l’on se trouve (exterieur, foret, salle, couloir, grotte, cathedrale). Une scène 3d en a une seule ; la changer glisse en une seconde.',
+    exemple: GARAGE('        acoustique "grotte"\n'),
+  }),
+  mot({
+    mot: 'reverberation', accentue: 'réverbération', categorie: 'option', concept: 'jeuTroisD.reverberation', contextes: ['tournure'],
+    cibles: jeu('part humide de la réverbération'),
+    description: '« acoustique "grotte" avec reverberation 0,7 » : la force de l’écho, de 0 (aucun) à 1 (le plus fort), à la place de celle de l’ambiance.',
+    exemple: GARAGE('        acoustique "grotte" avec reverberation 0,7\n'),
+  }),
+  mot({
+    mot: 'etouffent', accentue: 'étouffent', categorie: 'option', concept: 'jeuTroisD.etouffent', contextes: ['tournure'],
+    cibles: jeu('rayon de la physique entre la caméra et chaque source, dix fois par seconde ; filtre passe-bas et gain réduit derrière un mur'),
+    description: '« acoustique "foret" avec murs qui etouffent le son » : un mur solide entre la caméra et une source rend le son plus sourd et plus faible. La scène doit avoir de la physique (la gravité).',
+    exemple: PHYSIQUE('        acoustique "foret" avec murs qui etouffent le son\n        son "riviere.wav" a 12, 0, -20 en boucle\n', '', '').replace('scene 3d "garage" de 800 par 500 avec description "Le garage"', 'scene 3d "garage" de 800 par 500 avec description "Le garage" et gravite 9,81'),
+  }),
+  mot({
+    mot: 'depuis', categorie: 'option', concept: 'jeuTroisD.depuis', contextes: ['interaction'],
+    cibles: jeu('un son ponctuel placé dans l’espace (PannerNode, ou miniaudio), atténué par la distance'),
+    description: '« jouer le son "cloche.wav" depuis cloche » dans une page qui a une scène 3d : le son part de la fiche (qui a x, y, z et rayon), une fois.',
+    exemple: GARAGE('        cube a voiture.x, voiture.y, voiture.z de 2 par 1 par 4\n', '    bouton "Klaxon"\n    quand l\'utilisateur clique sur "Klaxon" :\n        jouer le son "klaxon.wav" depuis voiture\n').replace('et rotation 0\n', 'et rotation 0 et rayon 1\n'),
+  }),
 ];

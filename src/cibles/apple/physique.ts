@@ -103,6 +103,9 @@ import JoltHumalis
         hp_rayon(x, y, z, dx, dy, dz, longueur, &s)
         return (s[0] == 1, s[1], s[2], s[3], s[4])
     }
+
+    /// Le son 3d (niveau 5G) : vrai si un mur ou le terrain coupe le segment de l'auditeur a vers la source b.
+    static func occulte(_ a: SIMD3<Double>, _ b: SIMD3<Double>) -> Bool { hp_occlusion(a.x, a.y, a.z, b.x, b.y, b.z) == 1 }
 }
 `;
 

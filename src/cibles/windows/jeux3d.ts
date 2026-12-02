@@ -303,6 +303,12 @@ public sealed class Forme3dJeu
     public double DistanceLointain { get; init; }
     public double PorteeInstances { get; init; } = ${doubleCs(PORTEE_INSTANCES_DEFAUT)};
     public object? SourceInstances { get; init; }
+    // Niveau 5G : le son 3d (une source en boucle, l'acoustique de la scène), joué par Humalis/Son3D.cs.
+    public string? Son { get; init; }
+    public double Volume { get; init; } = 1;
+    public string? Ambiance { get; init; }
+    public double? Reverberation { get; init; }
+    public bool Murs { get; init; }
 }
 
 /// <summary>La physique d'une scène 3d (niveau 4) : fournie par Humalis/Physique.cs (Jolt) quand la page en a.</summary>
@@ -937,6 +943,9 @@ public static class Camera3dHumalis
     public static double Angle;
     public static void Tourner(double degres) { if (double.IsFinite(degres)) Angle += degres; }
     internal static readonly HashSet<Scene3dHumalis> Scenes = new();
+    /// <summary>Le son 3d (niveau 5G, Humalis/Son3D.cs) : chaque image, les formes et la caméra ; à la fin, la scène qui part.</summary>
+    public static Action<object, List<Forme3dJeu>, double[], double[]>? SonPas;
+    public static Action<object>? SonFin;
     /// <summary>« si l'utilisateur touche voiture » : un doigt posé sur une scène 3d, dont le rayon rencontre la fiche.</summary>
     public static bool ObjetTouche(object? f) => Boite3d.De(f) is Boite3d b && Scenes.Any(s => s.Touche(b));
     /// <summary>« hauteur du terrain "…" a x, z » : altitude bilinéaire exacte, 0.0 hors du terrain.</summary>
@@ -1069,6 +1078,7 @@ public sealed class Scene3dHumalis : FrameworkElement
         };
         Unloaded += (_, _) =>
         {
+            Camera3dHumalis.SonFin?.Invoke(this);
             Camera3dHumalis.Scenes.Remove(this);
             CompositionTarget.Rendering -= tour;
             fenetre?.RemoveHandler(UIElement.PreviewKeyDownEvent, new KeyEventHandler(Echap));
@@ -1700,6 +1710,7 @@ public sealed class Scene3dHumalis : FrameworkElement
         var c = ctx!;
         var (o, cibleCam, champ) = CameraDe(liste);
         Camera = (o, cibleCam);
+        Camera3dHumalis.SonPas?.Invoke(this, liste, o, cibleCam);
         var vp = M3.Multiplier(M3.Perspective(champ, largeur / hauteur, 0.1, 1000), M3.Regarder(o, cibleCam));
         vueProjection = vp;
         var invVp = M3.Inverser(vp);

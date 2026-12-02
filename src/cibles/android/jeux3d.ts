@@ -73,6 +73,8 @@ data class Forme3dJeu(
     val terrain: String? = null, val terrainFichier: String? = null, val materiauPente: String? = null,
     val modeleLointain: String? = null, val distanceLointain: Double = 0.0,
     val porteeInstances: Double = ${doubleKt(PORTEE_INSTANCES_DEFAUT)}, val sourceInstances: Any? = null,
+    // Niveau 5G : le son 3d (une source en boucle, l'acoustique de la scène), joué par Son3D.kt.
+    val son: String? = null, val volume: Double = 1.0, val ambiance: String? = null, val reverberation: Double? = null, val murs: Boolean = false,
 )
 
 /** La physique d'une scène 3d (niveau 4) : fournie par Physique.kt (Jolt) quand la page en a. */
@@ -750,6 +752,9 @@ object Camera3dHumalis {
     @Volatile var angle = 0.0
     fun tourner(degres: Double) { if (degres.isFinite()) angle += degres }
     val moteurs = java.util.concurrent.CopyOnWriteArraySet<Moteur3dHumalis>()
+    /** Le son 3d (niveau 5G, Son3D.kt) : chaque image, les formes et la caméra (fil du dessin) ; à la fin, la scène qui part. */
+    @Volatile var sonPas: ((Any, List<Forme3dJeu>, DoubleArray, DoubleArray) -> Unit)? = null
+    @Volatile var sonFin: ((Any) -> Unit)? = null
     /** « si l'utilisateur touche voiture » : un doigt posé sur une scène 3d, dont le rayon rencontre la fiche. */
     fun objetTouche(f: Any?): Boolean { val b = boite3d(f) ?: return false; return moteurs.any { it.touche(b) } }
     /** « hauteur du terrain "…" a x, z » : altitude bilinéaire exacte, 0.0 hors du terrain. */
@@ -1331,6 +1336,7 @@ class Moteur3dHumalis(val largeur: Double, val hauteur: Double, val ciel: Boolea
         val mats = this.materiaux
         val (o, cible, champ) = cameraDe(liste)
         camera = o to cible
+        Camera3dHumalis.sonPas?.invoke(this, liste, o, cible)
         val vp = multiplier(perspective(champ, largeur / hauteur, 0.1, 1000.0), regarder(o, cible))
         vueProjection = vp
         val invVp = inverser(vp).let { d -> FloatArray(16) { d[it].toFloat() } }
@@ -1800,6 +1806,7 @@ fun Scene3dHumalis(
         JeuHumalis.ecouteur = { f -> moteur.ecouter(f) }
         moteur.monde = monde
         onDispose {
+            Camera3dHumalis.sonFin?.invoke(moteur)
             Camera3dHumalis.moteurs.remove(moteur)
             moteur.monde = null
             monde?.fermer()

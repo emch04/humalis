@@ -1,0 +1,64 @@
+# Une clairière qui s'écoute (niveau 5G des jeux, le son 3d) : une rivière, une abeille qui tourne autour de vous,
+# une voiture qui passe (son moteur monte quand elle approche, puis descend quand elle s'éloigne), un mur de pierre
+# qui étouffe la rivière quand il est entre elle et vous, et une cloche que l'on fait sonner.
+#   humalis compile exemples/jeux/son/son.humalis --cible web --sortie son
+#
+# L'auditeur est la caméra. Avec des écouteurs, la direction s'entend aussi devant, derrière, en haut et en bas.
+# Les sons sont des fichiers .wav à côté du programme.
+
+page "son" :
+    materiau "herbe" avec couleur "#5d8a3a" et metal 0 et rugosite 0,95
+    materiau "pierre" avec couleur "#8d8a84" et metal 0 et rugosite 0,9
+    materiau "eau" avec couleur "#3d7fb8" et metal 0 et rugosite 0,1
+    materiau "laiton" avec couleur "#c9a227" et metal 1 et rugosite 0,3
+
+    variable promeneur = fiche avec x 0 et z 6
+    variable abeille = fiche avec x 3 et y 1,7 et z 6
+    variable voiture = fiche avec x -60 et y 0,6 et z -8
+    variable cloche = fiche avec x -6 et y 2,5 et z -2 et rayon 0,5
+    variable temps = 0
+    variable appui = faux
+    variable coups = 0
+
+    titre "Clairière"
+    texte "Flèches pour marcher, la souris pour tourner la tête, espace pour sonner la cloche. Passez derrière le mur : la rivière s'étouffe. Coups de cloche : {coups}"
+
+    scene 3d "clairiere" de 800 par 500 avec description "Une clairière : une rivière à droite derrière un mur de pierre, une abeille jaune, une voiture rouge qui passe au loin, une cloche dorée à gauche" et fond "ciel" et gravite 9,81 :
+        camera a promeneur.x, 1,7, promeneur.z regardant promeneur.x, 1,5, promeneur.z - 6
+        acoustique "foret" avec murs qui etouffent le son
+        plan a 0, 0, 0 de 140 par 140 avec materiau "herbe"
+        cube a 12, 0,05, -20 de 6 par 0,1 par 40 avec materiau "eau"
+        son "riviere.wav" a 12, 0, -20 en boucle avec portee 40 metres et volume 0,7
+        cube a 6, 1,5, -7 de 1 par 3 par 8 avec materiau "pierre"
+        sphere a abeille.x, abeille.y, abeille.z de rayon 0,12 avec couleur "#f2c230"
+        son "bourdon.wav" sur abeille en boucle avec portee 12 metres et volume 0,6
+        cube a voiture.x, voiture.y, voiture.z de 2 par 1,2 par 4 avec couleur "#c0392b"
+        son "moteur.wav" sur voiture en boucle avec portee 60 metres
+        sphere a cloche.x, cloche.y, cloche.z de rayon cloche.rayon avec materiau "laiton"
+        lumiere du soleil venant de 1, -2, -1 avec intensite 3
+        lumiere ambiante 0,3
+
+    a chaque image :
+        changer temps par temps + ecart
+        si la touche "gauche" est enfoncee :
+            changer promeneur.x par promeneur.x - 3 * ecart
+        si la touche "droite" est enfoncee :
+            changer promeneur.x par promeneur.x + 3 * ecart
+        si la touche "haut" est enfoncee :
+            changer promeneur.z par promeneur.z - 3 * ecart
+        si la touche "bas" est enfoncee :
+            changer promeneur.z par promeneur.z + 3 * ecart
+        tourner la camera de axe horizontal de la souris
+        changer abeille.x par promeneur.x + 3 * cosinus de (temps * 0,9)
+        changer abeille.z par promeneur.z + 3 * sinus de (temps * 0,9)
+        changer abeille.y par 1,7 + 0,8 * sinus de (temps * 2,3)
+        changer voiture.x par voiture.x + 18 * ecart
+        si voiture.x est superieur a 60 :
+            changer voiture.x par -60
+        si la touche "espace" est enfoncee :
+            si appui est faux :
+                jouer le son "cloche.wav" depuis cloche
+                changer coups par coups + 1
+            changer appui par vrai
+        sinon :
+            changer appui par faux

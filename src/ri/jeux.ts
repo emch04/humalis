@@ -131,6 +131,11 @@ export interface FormeRI {
   sourceInstances?: Valeur;
   modeleLointain?: string;
   distanceLointain?: Valeur;
+  /** Niveau 5G : le son 3D (phrases 51 et 52) ; le fichier est dans `fichier`, la fiche suivie dans `suivi`. */
+  volume?: Valeur;
+  ambiance?: string;
+  reverberation?: Valeur;
+  mursEtouffent?: true;
   ligne: number;
 }
 
@@ -317,6 +322,10 @@ export function formeDe(forme: FormeScene, t: Traduire): FormeRI {
     ...(forme.sourceInstances ? { sourceInstances: t.valeur(forme.sourceInstances) } : {}),
     ...(forme.modeleLointain !== undefined ? { modeleLointain: forme.modeleLointain } : {}),
     ...(forme.distanceLointain ? { distanceLointain: t.valeur(forme.distanceLointain) } : {}),
+    ...(forme.volume ? { volume: t.valeur(forme.volume) } : {}),
+    ...(forme.ambiance !== undefined ? { ambiance: forme.ambiance } : {}),
+    ...(forme.reverberation ? { reverberation: t.valeur(forme.reverberation) } : {}),
+    ...(forme.mursEtouffent ? { mursEtouffent: true as const } : {}),
     ...(forme.genre === 'texte' ? { taille: TAILLES_TEXTE[forme.taille ?? 'normale'] } : {}),
     ligne: forme.ligne,
   } as FormeRI;
@@ -419,6 +428,8 @@ export function mediasDesJeux(ecrans: { vue: NoeudVue[]; gestionnaires: Gestionn
       }
     }
     if (o.type === 'son' && typeof o.fichier === 'string' && estFichierLocal(o.fichier)) trouves.push({ chemin: o.fichier, genre: 'audio', ligne: ici });
+    // Les sources sonores des scènes 3d (niveau 5G) : « son "riviere.wav" a … en boucle ».
+    if (o.type === 'forme' && o.genre === 'son' && typeof o.fichier === 'string' && estFichierLocal(o.fichier)) trouves.push({ chemin: o.fichier, genre: 'audio', ligne: ici });
     for (const valeur of Object.values(o)) if (valeur && typeof valeur === 'object') voir(valeur, ici);
   };
   for (const e of ecrans) {

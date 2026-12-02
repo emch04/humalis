@@ -551,6 +551,20 @@ Monde.prototype.lancer = function (o, d, l, ignore, mursSeuls) {
 };
 
 /**
+ * « murs qui etouffent le son » (niveau 5G) : vrai si un corps immobile (un mur, le terrain) coupe le segment de a
+ * vers b. Le rayon ignore le corps de la source et s'arrête 30 cm avant b.
+ */
+Monde.prototype.occulte = function (a, b) {
+  if (!this.pret) return false;
+  const v = [b[0] - a[0], b[1] - a[1], b[2] - a[2]];
+  const l = Math.hypot(v[0], v[1], v[2]);
+  if (l < 0.5) return false;
+  // Une source posée sur un corps (une voiture, une cloche) ne se cache pas derrière lui : son corps est ignoré.
+  const source = this.corps.find((c) => memePlace(c, { x: b[0], y: b[1], z: b[2] }));
+  return this.lancer(a, [v[0] / l, v[1] / l, v[2] / l], l - 0.3, source?.id, true) !== undefined;
+};
+
+/**
  * « camera qui suit … sans traverser les murs » : l'œil ramené devant le premier mur entre la cible et lui ; s'il
  * s'en trouve trop près, il monte au-dessus de la cible (autant qu'il a perdu de recul) et regarde vers le bas.
  */

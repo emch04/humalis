@@ -1755,6 +1755,52 @@ page "garage" :
   paquet JoltPhysicsSharp). L'[exemple du garage](../exemples/jeux/garage/garage.humalis) et celui de
   l'[escalier](../exemples/jeux/escalier/escalier.humalis) réunissent tout.
 
+### Les jeux : le son 3d
+
+Dans une scène 3d, les sons ont une place. On les entend depuis la caméra : plus fort de près, à gauche ou à
+droite, plus aigu quand ils approchent, plus sourds derrière un mur.
+
+```humalis
+page "clairiere" :
+    variable promeneur = fiche avec x 0 et y 0 et z 6
+    variable voiture = fiche avec x 60 et y 0,7 et z -30 et largeur 2 et hauteur 1,4 et profondeur 4
+    variable cloche = fiche avec x -6 et y 2,5 et z -2 et rayon 0,5
+    titre "Clairière"
+    scene 3d "clairiere" de 800 par 500 avec description "Une rivière derrière un mur, une voiture qui passe, une cloche" et fond "ciel" et gravite 9,81 :
+        camera a promeneur.x, 1,7, promeneur.z regardant promeneur.x, 1,7, promeneur.z - 1
+        acoustique "foret" avec murs qui etouffent le son
+        plan a 0, 0, 0 de 200 par 200 avec couleur "#5d8a45"
+        cube a 6, 1,5, -7 de 6 par 3 par 0,6 avec couleur "#8c8d91"
+        son "riviere.wav" a 12, 0, -20 en boucle avec portee 40 metres et volume 0,7
+        cube a voiture.x, voiture.y, voiture.z de 2 par 1,4 par 4 avec couleur "#c0392b"
+        son "moteur.wav" sur voiture en boucle avec portee 60 metres
+        sphere a cloche.x, cloche.y, cloche.z de rayon cloche.rayon avec couleur "#c9a227"
+    a chaque image :
+        changer voiture.x par voiture.x - 18 * ecart
+        si la touche "espace" est enfoncee :
+            jouer le son "cloche.wav" depuis cloche
+```
+
+- `son "riviere.wav" a 12, 0, -20 en boucle` : une source placée, qui joue tant que la ligne est là ; dans un `si`,
+  elle s'éteint en un fondu de 50 millisecondes quand la condition devient fausse. `son "moteur.wav" sur voiture en
+  boucle` suit la fiche (son `x`, son `y`, son `z`).
+- `avec portee 40 metres` : au-delà, on ne l'entend plus (50 mètres par défaut) ; le son baisse avec la distance,
+  sans saut. `et volume 0,7` : de 0 (muet) à 1 (plein). Le fichier est un `.wav` ou un `.mp3`.
+- Une source qui bouge vite change de hauteur (l'effet Doppler), calculé par Humalis à partir des vitesses de la
+  source et de la caméra, borné pour rester naturel.
+- `acoustique "grotte"` : l'écho du lieu, un par scène (`exterieur`, `foret`, `salle`, `couloir`, `grotte`,
+  `cathedrale`) ; `avec reverberation 0,7` règle sa force, de 0 à 1. Changer d'acoustique glisse en une seconde.
+- `avec murs qui etouffent le son` : un mur solide entre la caméra et une source rend le son plus sourd et plus
+  faible. Les murs viennent de la physique : la scène a besoin de la gravité.
+- `jouer le son "cloche.wav" depuis cloche` : un son court, placé à la fiche (qui a `x`, `y`, `z` et `rayon`),
+  joué une fois.
+- Rien ne sonne avant le premier geste de la personne sur le web. Quand l'application passe en arrière-plan, le son
+  s'arrête et reprend à son retour.
+- Produit pour le web et le bureau (Web Audio : `PannerNode` en HRTF, réverbération par convolution), et pour
+  iPhone, iPad, Mac, Android et Windows (miniaudio 0.11.25, licence MIT-0 : ses sources sont téléchargées une fois à
+  la compilation, vérifiées par leur empreinte et gardées dans le cache de Humalis ; sur Windows, le paquet
+  Hexa.NET.MiniAudio). L'[exemple de la clairière](../exemples/jeux/son/son.humalis) réunit tout.
+
 ---
 
 ### Les jeux : les parties et les succès locaux

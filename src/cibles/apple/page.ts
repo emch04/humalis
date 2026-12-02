@@ -1917,7 +1917,7 @@ export class GenerateurPage implements HotePage {
   private forme3dSwift(f: FormeRI): string {
     const n = (v: Valeur | undefined) => (v ? this.valeurs.nombre(v) : undefined);
     const genre = { vue: 'vue', poursuite: 'suit', modele: 'mod', modeles: 'mods', cube: 'cube', sphere: 'sphere', plan: 'plan', terrain: 'terrain', soleil: 'soleil', lumiere: 'lum', ambiante: 'amb', natif: 'natif', ciel: 'ciel', brouillard: 'brouillard', vehicule: 'veh', personnage: 'perso' }[f.genre as string] ?? f.genre;
-    const sansPlace = f.genre === 'soleil' || f.genre === 'ambiante' || f.genre === 'poursuite' || f.genre === 'ciel' || f.genre === 'brouillard' || f.genre === 'modeles';
+    const sansPlace = f.genre === 'soleil' || f.genre === 'ambiante' || f.genre === 'poursuite' || f.genre === 'ciel' || f.genre === 'brouillard' || f.genre === 'modeles' || f.genre === 'acoustique' || (f.genre === 'son' && f.suivi !== undefined);
     const champs: [string, string | undefined][] = [
       ['genre', chaineSwift(genre)],
       ['x', sansPlace ? undefined : n(f.x)],
@@ -1945,12 +1945,12 @@ export class GenerateurPage implements HotePage {
       ['dy', n(f.direction?.[1])],
       ['dz', n(f.direction?.[2])],
       ['i', n(f.intensite)],
-      ['portee', f.genre === 'lumiere' ? n(f.portee) : undefined],
+      ['portee', f.genre === 'lumiere' ? n(f.portee) : f.genre === 'son' ? (n(f.portee) ?? 'FormulesSonHumalis.porteeDefaut') : undefined],
       ['natif', f.natif ? chaineSwift(f.natif.nom) : undefined],
       ['reglages', f.natif?.reglages.length ? `[${f.natif.reglages.map((r) => `${chaineSwift(r.nom)}: ${this.valeurs.nombre(r.valeur)}`).join(', ')}]` : undefined],
       // Niveau 4 : le rôle dans la physique, la ligne qui reconnaît le corps, sa masse, sa matière, ses roues.
       ['ph', f.physique ? (f.physique === 'mobile' ? '1' : '0') : undefined],
-      ['k', f.physique ? String(f.cle ?? f.ligne) : undefined],
+      ['k', f.physique || f.genre === 'son' ? String(f.cle ?? f.ligne) : undefined],
       ['masse', n(f.masse)],
       ['rebond', n(f.rebond)],
       ['frottement', n(f.frottement)],
@@ -1977,6 +1977,12 @@ export class GenerateurPage implements HotePage {
       ['modeleLointain', (f.genre === 'modele' || f.genre === 'modeles') && f.modeleLointain !== undefined ? chaineSwift(this.app.ressource(`${nomDeLaCopie(f.modeleLointain)}.hmod`)) : undefined],
       ['distanceLointain', n(f.distanceLointain)],
       ['porteeInstances', f.genre === 'modeles' ? n(f.portee) : undefined],
+      // Niveau 5G : le son 3d (Humalis/Son3D.swift).
+      ['son', f.genre === 'son' && f.fichier !== undefined ? chaineSwift(this.app.ressource(f.fichier)) : undefined],
+      ['volume', f.genre === 'son' ? n(f.volume) : undefined],
+      ['ambiance', f.genre === 'acoustique' && f.ambiance !== undefined ? chaineSwift(f.ambiance) : undefined],
+      ['reverberation', f.genre === 'acoustique' ? n(f.reverberation) : undefined],
+      ['murs', f.genre === 'acoustique' && f.mursEtouffent ? 'true' : undefined],
     ];
     if (f.genre === 'modeles' && f.sourceInstances) {
       const liste = this.valeurs.listePresente(f.sourceInstances);

@@ -32,6 +32,7 @@ import { analyserForme3d, analyserMateriau, analyserPhysique, analyserTourner, a
 import { analyserFormeAtmosphere } from './atmosphere.js';
 import { analyserFormeTerrain, analyserValeurTerrain } from './terrain.js';
 import { analyserFormeInstances } from './instances.js';
+import { analyserFormeSon } from './son3d.js';
 import { estLeMot } from './miseEnPage.js';
 import { commenceUneValeur } from './elements.js';
 import { COULEURS_NOMMEES } from './styleHumalis.js';
@@ -83,7 +84,7 @@ export function analyserInstructionJeu(flux: FluxTokens, outils: OutilsJeux): In
   }
   // Dans une scène 3d, une forme 2d est lue aussi : l'analyse dit alors qu'elle se dessine dans une scène 2d.
   if (profondeur3d > 0) return analyserForme3d(flux, outils3d(outils)) ?? analyserForme(flux, outils);
-  if (profondeurScene > 0) return analyserForme(flux, outils) ?? analyserFormeAtmosphere(flux, outils3d(outils)) ?? analyserFormeTerrain(flux, outils3d(outils)) ?? analyserFormeInstances(flux, outils3d(outils));
+  if (profondeurScene > 0) return analyserForme(flux, outils) ?? analyserFormeAtmosphere(flux, outils3d(outils)) ?? analyserFormeTerrain(flux, outils3d(outils)) ?? analyserFormeInstances(flux, outils3d(outils)) ?? analyserFormeSon(flux, outils3d(outils));
   return undefined;
 }
 

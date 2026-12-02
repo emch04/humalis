@@ -284,6 +284,12 @@ struct Forme3dJeu {
     var porteeInstances = ${reelSwift(PORTEE_INSTANCES_DEFAUT)}
     var nbInstances = 0
     var lireInstance: ((Int) -> Instance3dDonnee)? = nil
+    /// Niveau 5G : le son 3d (une source en boucle, l'acoustique de la scène), joué par Humalis/Son3D.swift.
+    var son: String? = nil
+    var volume = 1.0
+    var ambiance: String? = nil
+    var reverberation: Double? = nil
+    var murs = false
 }
 
 /// Données de placement compactes (type valeur sur pile) d'une instance 3D.
@@ -1098,6 +1104,9 @@ struct TextureKtx2Humalis {
 
 /// Le moteur d'une scène : Metal, ses programmes, ses tampons, ses textures, et l'état d'une image à l'autre.
 @MainActor final class Moteur3dHumalis: NSObject, MTKViewDelegate {
+    /// Le son 3d (niveau 5G, Humalis/Son3D.swift) : chaque image, les formes et la caméra ; à la fin, la scène qui part.
+    static var sonPas: ((ObjectIdentifier, [Forme3dJeu], SIMD3<Double>, SIMD3<Double>) -> Void)?
+    static var sonFin: ((ObjectIdentifier) -> Void)?
     let appareil: MTLDevice
     let file: MTLCommandQueue
     var formes: () -> [Forme3dJeu] = { [] }
@@ -1434,6 +1443,7 @@ struct TextureKtx2Humalis {
         guard let dessin, let dessinCiel, let passe = vue.currentRenderPassDescriptor, let drawable = vue.currentDrawable, let commandes = file.makeCommandBuffer() else { return }
         let cam = cameraDe(liste)
         camera = (cam.oeil, cam.cible)
+        Self.sonPas?(ObjectIdentifier(self), liste, cam.oeil, cam.cible)
         vueProjection = perspective(cam.champ, largeur / hauteur, 0.1, 1000) * regarder(cam.oeil, cam.cible)
         let vp = versSimd(enFloat(vueProjection))
         let invVp = versSimd(enFloat(vueProjection.inverse))
@@ -2065,6 +2075,7 @@ struct Scene3dHumalis: View {
         .accessibilityIdentifier(id)
         .onDisappear {
             if let moteur {
+                Moteur3dHumalis.sonFin?(ObjectIdentifier(moteur))
                 Camera3dHumalis.moteurs[ObjectIdentifier(moteur)] = nil
                 moteur.monde?.fermer()
                 moteur.monde = nil

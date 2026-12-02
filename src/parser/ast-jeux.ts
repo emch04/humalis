@@ -52,7 +52,7 @@ export type GenreForme = 'rectangle' | 'cercle' | 'ligne' | 'image' | 'texte' | 
  * physique) ajoute `vehicule` (« vehicule a … avec modele "voiture.glb" et masse 1200 et 4 roues de rayon 0,35 ») et
  * `personnage` (« personnage a heros.x, heros.y, heros.z de 1,8 metres »).
  */
-export type GenreForme3d = 'vue' | 'poursuite' | 'modele' | 'modeles' | 'cube' | 'sphere' | 'plan' | 'soleil' | 'lumiere' | 'ambiante' | 'natif' | 'vehicule' | 'personnage' | 'ciel' | 'brouillard' | 'terrain';
+export type GenreForme3d = 'vue' | 'poursuite' | 'modele' | 'modeles' | 'cube' | 'sphere' | 'plan' | 'soleil' | 'lumiere' | 'ambiante' | 'natif' | 'vehicule' | 'personnage' | 'ciel' | 'brouillard' | 'terrain' | 'son' | 'acoustique';
 
 /** Une forme d'une scène : « rectangle a x, y de 40 par 10 », « cercle a x, y de rayon 8 »… */
 export interface FormeScene {
@@ -159,6 +159,16 @@ export interface FormeScene {
   modeleLointain?: string;
   /** Distance de bascule en mètres vers le modèle lointain. */
   distanceLointain?: Expression;
+  // ─── Niveau 5G : le son 3D (phrases 51 et 52) ───
+  /** « son "riviere.wav" a … en boucle avec portee 40 metres et volume 0,7 » : le volume (0 à 1). La place est x, y, z,
+   *  ou la fiche suivie (« sur vehicule », dans `suivi`) ; le fichier est dans `fichier`, la portée dans `portee`. */
+  volume?: Expression;
+  /** « acoustique "grotte" » : l'ambiance (exterieur, foret, salle, couloir, grotte, cathedrale). */
+  ambiance?: string;
+  /** « avec reverberation 0,7 » : la force de l'écho (0 à 1). */
+  reverberation?: Expression;
+  /** « et murs qui etouffent le son » : un mur entre la caméra et une source en coupe les aigus. */
+  mursEtouffent?: true;
   ligne: number;
 }
 

@@ -462,7 +462,11 @@ object JeuHumalis {
     /** L'écouteur d'une scène 3d : la balance et le volume d'un son venu d'une fiche (niveau 3). */
     var ecouteur: ((Any?) -> Pair<Double, Double>)? = null
 
+    /** Le son 3d (niveau 5G) : un son « depuis » une fiche, placé dans l'espace ; faux s'il n'a pas pu l'être. */
+    @Volatile var sonSpatial: ((String, Double, Any) -> Boolean)? = null
+
     fun jouerSon(source: String, volume: Double = 1.0, depuis: Any? = null) {
+        if (depuis != null && sonSpatial?.invoke(source, volume, depuis) == true) return
         // « depuis voiture » : la balance et la baisse avec la distance, calculées par Humalis (les mêmes partout).
         val (balance, force) = if (depuis != null) ecouteur?.invoke(depuis) ?: (0.0 to 1.0) else (0.0 to 1.0)
         val v = (max(0.0, min(1.0, volume)) * force).toFloat()

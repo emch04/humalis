@@ -8,6 +8,8 @@ import { XML_KT } from './xml.js';
  * ni JavaScript.
  */
 import { PHYSIQUE_KT, fichiersCppAndroid } from './physique.js';
+import { fichiersSonAndroid, son3dKotlin } from './son3d.js';
+import { emploieLeSon3d } from '../commun/son-natif.js';
 import { JEUX_KT, cartesKotlin } from './jeux.js';
 import { JEUX3D_KT, dessins3dKotlin } from './jeux3d.js';
 import { CMAKE_TEXTURES_ANDROID, TEXTURES_CPP, TEXTURES_H, TEXTURES_JNI_CPP, emploieDesTexturesKtx2 } from '../commun/textures-natif.js';
@@ -81,6 +83,8 @@ export interface OptionsAndroid {
   jolt?: ReadonlyMap<string, string>;
   /** Les sources du transcodeur Basis Universal (textures .ktx2), recopiées dans app/src/main/cpp ; lues par la commande. */
   basis?: ReadonlyMap<string, string>;
+  /** Les sources de miniaudio (niveau 5G, le son 3d), recopiées dans app/src/main/cpp ; lues par la commande. */
+  miniaudio?: ReadonlyMap<string, string>;
 }
 
 const PAS_ENCORE = "cela n'est pas encore disponible sur la cible Android";
@@ -1116,6 +1120,17 @@ export function genererProjetAndroid(complete: Application, options: OptionsAndr
       fichiers.set('app/src/main/cpp/CMakeLists.txt', `${cmake}\nadd_subdirectory(textures)\n`);
     }
   }
+  // Le son 3d (niveau 5G) : Son3D.kt, et miniaudio avec sa couche C compilés par CMake (son3d.ts).
+  const avecSon3d = /\bScene3dHumalis\b/.test(codePages) && emploieLeSon3d(application);
+  if (avecSon3d) {
+    ecrireCode('Son3D.kt', kotlin(paquet, son3dKotlin(physique)));
+    const autreNatif = physique || avecKtx2;
+    for (const [chemin, contenu] of fichiersSonAndroid(paquet, options.miniaudio, autreNatif ? 'app/src/main/cpp/son' : 'app/src/main/cpp')) fichiers.set(chemin, contenu);
+    if (autreNatif) {
+      const cmake = fichiers.get('app/src/main/cpp/CMakeLists.txt') ?? '';
+      fichiers.set('app/src/main/cpp/CMakeLists.txt', `${cmake}\nadd_subdirectory(son)\n`);
+    }
+  }
   // La carte graphique : OpenGL ES 3.1, sinon le processeur (gpu.ts).
   if (/\bCarteGraphiqueHumalis\./.test(codePages)) ecrireCode('CarteGraphique.kt', kotlin(paquet, CARTE_KT));
   ecrireCode('Mouvement.kt', kotlin(paquet, MOUVEMENT_KT));
@@ -1143,7 +1158,7 @@ export function genererProjetAndroid(complete: Application, options: OptionsAndr
   if (/\becouterDirect\(/.test(codePages)) ecrireCode('Direct.kt', kotlin(paquet, DIRECT_KT));
   // L'activité démarre les envois gardés et planifie la tâche d'arrière-plan.
   const activite = `${dossierCode}/MainActivity.kt`;
-  fichiers.set(activite, fichiers.get(activite)!.replace('        setContent { ApplicationHumalis() }', `${donneesComptes.demarrage.map((l) => `        ${l}\n`).join('')}${avecKtx2 ? '        InitTexturesKtx2Humalis.installer()\n' : ''}${avecGardes ? '        EnvoisGardes.demarrer()\n' : ''}${fonds.length ? '        ArrierePlan.planifier(applicationContext)\n' : ''}        setContent { ApplicationHumalis() }`));
+  fichiers.set(activite, fichiers.get(activite)!.replace('        setContent { ApplicationHumalis() }', `${donneesComptes.demarrage.map((l) => `        ${l}\n`).join('')}${avecKtx2 ? '        InitTexturesKtx2Humalis.installer()\n' : ''}${avecSon3d ? '        Son3dHumalis.installer()\n' : ''}${avecGardes ? '        EnvoisGardes.demarrer()\n' : ''}${fonds.length ? '        ArrierePlan.planifier(applicationContext)\n' : ''}        setContent { ApplicationHumalis() }`));
   if (donneesComptes.fenetres) fichiers.set(activite, fichiers.get(activite)!.replace(/^( *)ConfirmationHumalis\(\)\n/m, '$1ConfirmationHumalis()\n$1FenetreSecuriteHumalis()\n'));
   // Les formes d'application spéciales : widgets, tuiles, partage, clavier, activités, voiture…
   const formes = ecrireFormes({
@@ -1237,7 +1252,7 @@ export function genererProjetAndroid(complete: Application, options: OptionsAndr
   fichiers.set('build.gradle.kts', CONSTRUCTION_RACINE);
   fichiers.set('gradle.properties', PROPRIETES_GRADLE);
   fichiers.set('gradle/wrapper/gradle-wrapper.properties', ENVELOPPE_GRADLE);
-  fichiers.set('app/build.gradle.kts', constructionApp(identifiant, nomAffiche, { physique, ktx2: avecKtx2, appareil: avecAppareil, scanner: besoins.scanner, ...medias, ...connexions, travail: fonds.length > 0, notifications: avecNotifications, ...(application.paquetsAndroid?.length ? { paquets: application.paquetsAndroid } : {}), formes: [...new Set([...formes.dependances, ...dependancesCaptures(captures), ...donneesComptes.dependances, ...(avecReunion ? [`implementation("io.livekit:livekit-android:${VERSION_LIVEKIT_ANDROID}")`] : [])])] }));
+  fichiers.set('app/build.gradle.kts', constructionApp(identifiant, nomAffiche, { physique, ktx2: avecKtx2, son: avecSon3d, appareil: avecAppareil, scanner: besoins.scanner, ...medias, ...connexions, travail: fonds.length > 0, notifications: avecNotifications, ...(application.paquetsAndroid?.length ? { paquets: application.paquetsAndroid } : {}), formes: [...new Set([...formes.dependances, ...dependancesCaptures(captures), ...donneesComptes.dependances, ...(avecReunion ? [`implementation("io.livekit:livekit-android:${VERSION_LIVEKIT_ANDROID}")`] : [])])] }));
   fichiers.set('app/src/main/AndroidManifest.xml', manifeste(true, application.liensProfonds, { ...besoins, notifications: avecNotifications, micro: captures.son || captures.video || avecReunion, camera: captures.video || avecReunion, audio: avecReunion, ecranCapture: captures.son || captures.video || captures.recadrage }, { ...formes, permissions: [...formes.permissions, ...donneesComptes.permissions] }));
   if (besoins.fichiers) fichiers.set('app/src/main/res/xml/chemins_fichiers.xml', CHEMINS_FICHIERS);
   const domaine = application.liensProfonds?.domaine;
