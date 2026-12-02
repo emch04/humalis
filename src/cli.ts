@@ -366,7 +366,7 @@ function compile(arguments_: string[]): number | Promise<number> {
 
   if (cible === 'programme') return compileProgramme(application, chemin, sortie);
   if (cible === 'c') return compileC(application, chemin, sortie, arguments_.includes('--sans-construire'), arguments_.includes('--wasm'));
-  if (cible === 'serveur') return compileServeur(application, chemin, sortie, option(arguments_, 'service'));
+  if (cible === 'serveur') return compileServeur(application, chemin, sortie, resultat.textesSources, option(arguments_, 'service'));
   if (cible === 'statique') return compileStatique(application, chemin, sortie, option(arguments_, 'adresse'));
   if (cible === 'desktop') return compileDesktop(application, chemin, sortie, option(arguments_, 'serveur'), option(arguments_, 'moteur') ?? moteurDuProjet(chemin));
   if (cible === 'apple') return compileApple(application, chemin, sortie, arguments_);
@@ -1399,12 +1399,12 @@ function compileStatique(application: Application, chemin: string, sortie: strin
   return 0;
 }
 
-function compileServeur(application: Application, chemin: string, sortie: string, service?: string): number {
+function compileServeur(application: Application, chemin: string, sortie: string, textesSources: readonly string[] | undefined, service?: string): number {
   if (application.serveurs.length === 0) {
     console.error(`Le fichier ${basename(chemin)} ne contient aucun bloc « serveur "…" : ».`);
     return 1;
   }
-  if (application.serveurs.length > 1) return compileServices(application, chemin, sortie, service);
+  if (application.serveurs.length > 1) return compileServices(application, chemin, sortie, textesSources, service);
   if (service !== undefined && service !== application.serveurs[0].nom) {
     console.error(`Le projet n'a pas de serveur « ${service} » : son seul serveur est « ${application.serveurs[0].nom} ».`);
     return 1;
@@ -1415,7 +1415,7 @@ function compileServeur(application: Application, chemin: string, sortie: string
     source: basename(chemin),
     chemins: cheminsDesPages(application),
     // Les commentaires « # » au-dessus des routes, données et actions décrivent openapi.json.
-    texteSource: readFileSync(chemin, 'utf8'),
+    textesSources,
   });
   ecrire(sortie, fichiers);
   console.error(`Serveur écrit dans « ${sortie} » (${fichiers.size} fichiers).`);
@@ -1427,7 +1427,7 @@ function compileServeur(application: Application, chemin: string, sortie: string
  * Un projet en services : un dossier par service (chacun un projet Node complet et autonome), le relais « entree »
  * et un LISEZMOI qui dit quoi régler. « --service catalogue » ne produit que ce service, pour le déployer à part.
  */
-function compileServices(application: Application, chemin: string, sortie: string, service?: string): number {
+function compileServices(application: Application, chemin: string, sortie: string, textesSources: readonly string[] | undefined, service?: string): number {
   const serveurs = application.serveurs;
   if (!serveurs.every((s) => s.projet)) {
     console.error(`Le fichier ${basename(chemin)} a ${serveurs.length} blocs « serveur », qui gardent chacun leurs comptes : pour en faire des services, écrivez dans chacun sauf un « comptes du serveur "${serveurs[0].nom}" ». Rien n'a été écrit.`);
@@ -1442,7 +1442,7 @@ function compileServices(application: Application, chemin: string, sortie: strin
   for (const s of choisis) if (!dossierLibre(dossierDe(s.nom), MARQUE_SERVEUR)) return 1;
   if (service === undefined && !dossierLibre(join(sortie, 'entree'), MARQUE_SERVEUR)) return 1;
   for (const s of choisis) {
-    const fichiers = genererProjetServeur(s, { nom: s.nom, source: basename(chemin), chemins: cheminsDesPages(application), texteSource: readFileSync(chemin, 'utf8') });
+    const fichiers = genererProjetServeur(s, { nom: s.nom, source: basename(chemin), chemins: cheminsDesPages(application), textesSources });
     ecrire(dossierDe(s.nom), fichiers);
     console.error(`Service « ${s.nom} » écrit dans « ${dossierDe(s.nom)} » (${fichiers.size} fichiers).`);
   }

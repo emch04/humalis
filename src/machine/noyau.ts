@@ -44,6 +44,8 @@ export interface Programme {
   chemins: Map<string, string>;
   /** Les fichiers Humalis du projet, le principal d'abord. */
   fichiersProjet: string[];
+  /** Les textes Humalis pour les descriptions des éléments de l’API. */
+  textesSources?: readonly string[];
   /** Les fichiers lus à côté du programme (styles, images…), pour le rechargement. */
   ressourcesLues: string[];
   avertissements: Diagnostic[];
@@ -134,5 +136,5 @@ export function compilerPourLaMachine(entree: EntreeMachine): ResultatMachine {
   const fichiers = application.ecrans.length === 0
     ? new Map<string, string>()
     : genererProjetMoteur(application, { nom, source: `${nom}.humalis`, fichiersStyle, polices, images, medias, externes: new Map(), adresse: entree.adresse, sources: fichiersProjet });
-  return { ok: true, programme: { application, fichiers, chemins, fichiersProjet, ressourcesLues: lues, avertissements: tous.filter((d) => d.gravite === 'avertissement') } };
+  return { ok: true, programme: { application, fichiers, chemins, fichiersProjet, textesSources: resultat.textesSources, ressourcesLues: lues, avertissements: tous.filter((d) => d.gravite === 'avertissement') } };
 }

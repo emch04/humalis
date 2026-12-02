@@ -1,6 +1,8 @@
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { Machine, type ReponseHttp } from '../src/machine/machine.js';
+import { genererProjetServeur } from '../src/cibles/serveur/projet.js';
+import { compiler } from '../src/compilateur.js';
 import { programme } from './analyse/aide.js';
 
 /** Un client de la machine : garde les cookies et le jeton CSRF comme un navigateur. */
@@ -560,5 +562,96 @@ describe('la machine : projet en services', () => {
     expect(resultat.diagnostics).toContainEqual(expect.objectContaining({
       ligne: expect.any(Number), gravite: 'erreur', message: expect.stringContaining('gardent chacun leurs comptes'),
     }));
+  });
+});
+
+
+describe('documentation de l’API dans la machine', () => {
+  const declaration = "    documentation de l'api";
+  const avecDocumentation = (suffixe = '') => COMMERCE.replace('    roles', declaration + suffixe + '\n    roles');
+
+  it('sert la même page et le même document que la cible serveur, avec la même CSP', async () => {
+    const source = avecDocumentation().replace('    route "produits"', '    # Produits disponibles.\n    route "produits"');
+    const machine = new Machine({ adresse: () => 'http://localhost:5173', principal: 'principal.humalis',
+      lire: (chemin) => chemin === 'commerce.humalis' ? source : undefined });
+    expect((await machine.charger('utiliser fichier "./commerce.humalis"')).ok).toBe(true);
+    try {
+      const fichiers = genererProjetServeur(compiler(source).application!.serveurs[0]!,
+        { nom: 'commerce', source: 'principal.humalis', texteSource: source });
+      const client = navigateur(machine);
+      const doc = await client.get('/openapi.json');
+      const page = await client.get('/documentation');
+      expect(doc.statut).toBe(200);
+      expect(doc.json).toEqual(JSON.parse(fichiers.get('openapi.json')!));
+      expect(doc.entetes['content-type']).toMatch(/^application\/json/);
+      expect(page.statut).toBe(200);
+      expect(page.entetes['content-type']).toMatch(/^text\/html/);
+      expect(page.entetes['content-security-policy']).toBe("default-src 'none'; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'");
+      const exportPage = fichiers.get('src/humalis/documentation.ts')!.split('export const PAGE_DOCUMENTATION = ')[1]!;
+      expect(page.corps).toBe(JSON.parse(exportPage.trimEnd().slice(0, -1)));
+      expect((await client.appeler('HEAD', '/documentation')).statut).toBe(200);
+      expect((await client.post('/documentation')).statut).toBe(405);
+    } finally {
+      machine.arreter();
+    }
+  });
+
+  it('réserve la page et le JSON aux admins quand demandé', async () => {
+    const { machine } = await lancerMachine(avecDocumentation(' pour admin'));
+    try {
+      const invite = navigateur(machine);
+      const vendeur = navigateur(machine);
+      const admin = navigateur(machine);
+      expect((await vendeur.seConnecter('vendeur@machine.humalis', motDePasseAdmin(machine))).statut).toBe(200);
+      expect((await admin.seConnecter('admin@machine.humalis', motDePasseAdmin(machine))).statut).toBe(200);
+      for (const chemin of ['/documentation', '/openapi.json']) {
+        expect((await invite.get(chemin)).statut).toBe(401);
+        expect((await vendeur.get(chemin)).statut).toBe(403);
+        expect((await vendeur.appeler('HEAD', chemin)).statut).toBe(403);
+        expect((await admin.get(chemin)).statut).toBe(200);
+      }
+    } finally {
+      machine.arreter();
+    }
+  });
+
+  it('sert la documentation d’un service qui délègue ses comptes, avec les droits partagés', async () => {
+    const source = `serveur "stock" :
+    comptes du serveur "identites"
+    documentation de l'api pour admin
+    donnee article :
+        nom : texte
+    route "articles" :
+        tout le monde peut lire article
+
+serveur "identites" :
+    roles lecteur
+`;
+    const { machine } = await lancerMachine(source);
+    try {
+      const client = navigateur(machine);
+      const admin = navigateur(machine);
+      expect((await client.seConnecter('lecteur@machine.humalis', motDePasseAdmin(machine))).statut).toBe(200);
+      expect((await admin.seConnecter('admin@machine.humalis', motDePasseAdmin(machine))).statut).toBe(200);
+      expect((await client.get('/Documentation/')).statut).toBe(403);
+      const doc = await admin.get('/openapi.json');
+      expect(doc.statut).toBe(200);
+      expect(doc.json).toMatchObject({ paths: { '/api/articles': { get: expect.any(Object) } } });
+    } finally {
+      machine.arreter();
+    }
+  });
+
+  it('retire les deux adresses au rechargement quand la déclaration disparaît', async () => {
+    const { machine } = await lancerMachine(avecDocumentation());
+    try {
+      const client = navigateur(machine);
+      expect((await client.get('/documentation')).statut).toBe(200);
+      expect((await machine.charger(COMMERCE)).ok).toBe(true);
+      expect((await client.get('/documentation')).statut).toBe(404);
+      expect((await client.get('/openapi.json')).statut).toBe(404);
+    } finally {
+      machine.arreter();
+    }
   });
 });

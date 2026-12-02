@@ -4,6 +4,10 @@
  * route, d'une donnée ou d'une action deviennent leur description.
  */
 import { describe, it, expect } from 'vitest';
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { spawnSync } from 'node:child_process';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { compiler } from '../src/compilateur.js';
 import { genererProjetServeur } from '../src/cibles/serveur/projet.js';
 import { commentaireAuDessus } from '../src/cibles/serveur/openapi.js';
@@ -67,6 +71,38 @@ describe('openapi.json', () => {
     expect(doc.paths['/api/articles'].get.description).toContain('Le catalogue : tout le monde le lit,\nseul un admin le change.');
     expect(doc.paths['/api/articles/faire/solder/{id}'].patch.description).toContain('Remet le stock à zéro.');
   });
+
+  it('compile les descriptions d’une route, d’une donnée et d’une action d’un fichier utilisé', () => {
+    const dossier = mkdtempSync(join(tmpdir(), 'humalis-documentation-'));
+    try {
+      const principal = join(dossier, 'principal.humalis');
+      const sortie = join(dossier, 'produit');
+      writeFileSync(principal, 'utiliser fichier "./boutique.humalis"\n');
+      writeFileSync(join(dossier, 'boutique.humalis'), SOURCE.replaceAll('\n', '\r\n'));
+      const dist = join(dossier, 'dist');
+      const construction = spawnSync(process.execPath, ['node_modules/typescript/bin/tsc', '--outDir', dist], { encoding: 'utf8' });
+      expect(construction.status, construction.stdout + construction.stderr).toBe(0);
+      const commande = join(dist, 'cli.js');
+      const r = spawnSync(process.execPath, [commande, 'compile', principal, '--cible', 'serveur', '--sortie', sortie], { encoding: 'utf8' });
+      expect(r.status, r.stderr).toBe(0);
+      const doc = JSON.parse(readFileSync(join(sortie, 'openapi.json'), 'utf8'));
+      expect(doc.components.schemas.Article.description).toBe('Un article du catalogue.');
+      expect(doc.paths['/api/articles'].get.description).toContain('Le catalogue : tout le monde le lit,\nseul un admin le change.');
+      expect(doc.paths['/api/articles/faire/solder/{id}'].patch.description).toContain('Remet le stock à zéro.');
+
+      const sortieServices = join(dossier, 'services');
+      writeFileSync(principal, 'utiliser fichier "./boutique.humalis"\n\nserveur "identites" :\n    roles lecteur');
+      writeFileSync(join(dossier, 'boutique.humalis'), SOURCE.replace('serveur "boutique" :\n',
+        'serveur "boutique" :\n    comptes du serveur "identites"\n'));
+      const service = spawnSync(process.execPath, [commande, 'compile', principal, '--cible', 'serveur',
+        '--service', 'boutique', '--sortie', sortieServices], { encoding: 'utf8' });
+      expect(service.status, service.stderr).toBe(0);
+      const autre = JSON.parse(readFileSync(join(sortieServices, 'boutique', 'openapi.json'), 'utf8'));
+      expect(autre.paths['/api/articles'].get.description).toBe(doc.paths['/api/articles'].get.description);
+    } finally {
+      rmSync(dossier, { recursive: true, force: true });
+    }
+  }, 15_000);
 
   it('sans le texte du fichier : pas de description inventée', () => {
     const doc = JSON.parse(generer(SOURCE, false).get('openapi.json')!);

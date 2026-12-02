@@ -6990,7 +6990,7 @@ programme :
 
 - `journal "…"` writes an information event; `avertissement` (warning), `erreur` (error) and `detail` come right after the word. Values come after `avec`, each with its name, as with `noter`.
 - Each line carries the time, the level, the message, the values and the Humalis line: `2026-12-01T22:14:03.120Z AVERTISSEMENT Stock bas ; stock = 3 ; jeton_api = «masqué» [caisse.humalis:7]`.
-- A name that means a password, a token, a key or a secret (`mot_de_passe`, `jeton_api`, `cle`…) never shows its value: it is written `«masqué»`; in a program, a server or a site, even inside a record field (native apps and the C target check the name of the value written after `avec`).
+- The log shows `«masqué»` for names that mean a password, token, key or secret (`mot_de_passe`, `jeton_api`, `cle`…), including fields inside records and lists of records on every target.
 - Program and server: information and detail go to standard output, warning and error to the error output.
 
 The threshold and the format are set in the `programme :` block, or right under `serveur … :`:
@@ -7016,7 +7016,7 @@ In apps, `journal` goes inside an event or a function, like `noter`: the browser
 
 ### The API documentation
 
-`humalis compile … --cible serveur` always writes `openapi.json` (OpenAPI 3.1) next to the server: each route, what it reads and writes, each action (`peut faire "…"`), each payment and summary, `/sante` and the login. Fields come from the data (types, bounds, fields the server decides), and each operation says who may call it, from the written rules. `#` comments placed right above a `route`, a `donnee` or an action become their description:
+`humalis compile … --cible serveur` always writes `openapi.json` (OpenAPI 3.1) next to the server: each route, what it reads and writes, each action (`peut faire "…"`), each payment and summary, `/sante` and the login. Fields come from the data (types, bounds, fields the server decides), and each operation says who may call it, from the written rules. `#` comments placed right above a `route`, a `donnee` or an action become their description, including in files loaded with `utiliser fichier`:
 
 ```humalis
 serveur "boutique" :
@@ -7031,7 +7031,7 @@ serveur "boutique" :
         seul admin peut modifier article
 ```
 
-- `documentation de l'api` serves this file (`GET /openapi.json`) and a page to read it (`/documentation`), written at compile time, with no script and no outside service.
+- The generated server and `humalis lancer` serve the document (`GET /openapi.json`) and its page (`/documentation`) when you use `documentation de l'api`. The page uses no scripts or outside services.
 - `documentation de l'api pour admin` keeps them for admins.
 - Without the sentence, nothing is served: the file stays in the output folder, for whoever writes another app.
 

@@ -43,7 +43,7 @@ const avecApiExterne = (serveur: ServeurRI) =>
   employe(serveur, (i) => i.type === 'requeteExterne' || (i.type === 'pourChaque' && 'liste' in i) || /"genre":"(acces|filtre)"/.test(JSON.stringify(i)));
 import { codeArchives, EXTENSIONS_ARCHIVES } from './archives.js';
 import { JOURNAL_SERVEUR_TS } from '../commun/journal.js';
-import { genererOpenApi, pageDocumentation } from './openapi.js';
+import { CSP_DOCUMENTATION, genererOpenApi, pageDocumentation } from './openapi.js';
 import { avecFichiers, champFichier, essaisEnFormulaire, FICHIERS_TS, regleFichier, routesAFichier, VERSION_AWS4FETCH, VERSION_BUSBOY, VERSION_TYPES_BUSBOY } from './fichiers.js';
 
 export interface OptionsServeur {
@@ -55,6 +55,8 @@ export interface OptionsServeur {
   chemins?: Map<string, string>;
   /** Le texte du fichier Humalis : ses commentaires « # » décrivent les routes, données et actions d'openapi.json. */
   texteSource?: string;
+  /** Les textes de tous les fichiers Humalis, dans l’ordre des décalages de ligne. */
+  textesSources?: readonly string[];
 }
 
 /** Versions épinglées des dépendances du serveur produit. */
@@ -164,7 +166,7 @@ export function genererProjetServeur(complet: ServeurRI, options: OptionsServeur
   fichiers.set('src/humalis/lignes.ts', LIGNES_SERVEUR_TS);
   if (avecJournal(serveur)) fichiers.set('src/humalis/journal.ts', JOURNAL_SERVEUR_TS);
   // La description de l'API, toujours écrite ; servie seulement avec « documentation de l'api ».
-  const descriptionApi = genererOpenApi(serveur, { nom: options.source, ...(options.texteSource !== undefined ? { texteSource: options.texteSource } : {}) });
+  const descriptionApi = genererOpenApi(serveur, { nom: options.source, texteSource: options.texteSource, textesSources: options.textesSources });
   fichiers.set('openapi.json', JSON.stringify(descriptionApi, null, 2) + '\n');
   if (serveur.documentationApi) fichiers.set('src/humalis/documentation.ts', `// Produit par Humalis : la description de l'API (OpenAPI 3.1) et sa page de lecture, écrites à la compilation.\nexport const DESCRIPTION_API = ${JSON.stringify(descriptionApi)} as const;\n\nexport const PAGE_DOCUMENTATION = ${JSON.stringify(pageDocumentation(descriptionApi))};\n`);
   fichiers.set('humalis-cartes.mjs', COMPOSER_CARTES_JS);
@@ -2175,7 +2177,7 @@ ${serveur.documentationApi ? `      // « documentation de l'api${serveur.docume
       const routeDocumentation = express.Router();
       routeDocumentation.get('/openapi.json', ...acces.${serveur.documentationApi.pour === 'admin' ? 'seulAdmin' : 'toutLeMonde'}, (_req, res) => { res.json(DESCRIPTION_API); });
       routeDocumentation.get('/documentation', ...acces.${serveur.documentationApi.pour === 'admin' ? 'seulAdmin' : 'toutLeMonde'}, (_req, res) => {
-        res.set('Content-Security-Policy', "default-src 'none'; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'").type('html').send(PAGE_DOCUMENTATION);
+        res.set('Content-Security-Policy', ${JSON.stringify(CSP_DOCUMENTATION)}).type('html').send(PAGE_DOCUMENTATION);
       });
       app.use(routeDocumentation);
 ` : ''}${google}${avecSecurite(serveur) ? codeRoutesSecurite(serveur) : ''}

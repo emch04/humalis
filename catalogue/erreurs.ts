@@ -79,6 +79,8 @@ export interface EntreeErreur {
   atteignable: boolean;
   /** Un message de la commande (fichier cherché à côté du programme…) : le message tel qu'elle l'écrit, qui lui vaut son code. */
   exemple?: string;
+  /** Les fichiers fictifs lus par les programmes du catalogue. */
+  fichiers?: Readonly<Record<string, string>>;
 }
 
 const e = (
@@ -90,12 +92,13 @@ const e = (
   fautif: string,
   corrige: string,
   motif: string,
-  options: { gravite?: 'erreur' | 'avertissement'; sites?: number; atteignable?: boolean } = {},
+  options: { gravite?: 'erreur' | 'avertissement'; sites?: number; atteignable?: boolean; fichiers?: Readonly<Record<string, string>> } = {},
 ): EntreeErreur => ({
   id, groupe, titre, explication, correction, fautif, corrige, motif,
   gravite: options.gravite ?? 'erreur',
   sites: options.sites ?? 1,
   atteignable: options.atteignable ?? true,
+  ...(options.fichiers ? { fichiers: options.fichiers } : {}),
 });
 
 /** Retire le premier saut de ligne : on écrit les programmes à partir de la ligne suivante. */
@@ -5719,15 +5722,33 @@ page "compte" reservee a connecte sinon vers "accueil" :
   e('donnees-changer', 'sens', 'Changer une donnée issue d’un fichier',
     'Les données locales sont intégrées à la compilation et se lisent seulement.',
     'Copie la donnée dans une variable de page avant de la changer.',
-    p('utiliser donnees "produits" depuis "./produits.csv"\npage "a" :\n    texte produits'),
-    p('page "a" :\n    texte "Bonjour"'),
-    "vient d'un fichier", { atteignable: false }),
+    p(`utiliser donnees "produits" depuis "./produits.csv"
+page "catalogue" :
+    bouton "Changer"
+    quand l'utilisateur clique sur "Changer" :
+        changer produits par []`),
+    p(`utiliser donnees "produits" depuis "./produits.csv"
+page "catalogue" :
+    variable mes_produits = produits
+    bouton "Modifier"
+    quand l'utilisateur clique sur "Modifier" :
+        changer mes_produits par []`),
+    "vient d'un fichier", { fichiers: { 'produits.csv': 'produit\nThé\n' } }),
   e('donnees-liste', 'sens', 'Ajouter ou retirer dans un fichier lu',
     'Une liste issue d’un fichier est en lecture seule.',
     'Copie la liste dans une variable de page avant de la modifier.',
-    p('utiliser donnees "produits" depuis "./produits.csv"\npage "a" :\n    texte produits'),
-    p('page "a" :\n    texte "Bonjour"'),
-    "vient d'un fichier", { atteignable: false }),
+    p(`utiliser donnees "produits" depuis "./produits.csv"
+page "catalogue" :
+    bouton "Retirer"
+    quand l'utilisateur clique sur "Retirer" :
+        retirer "Thé" de produits`),
+    p(`utiliser donnees "produits" depuis "./produits.csv"
+page "catalogue" :
+    variable mes_produits = produits
+    bouton "Modifier"
+    quand l'utilisateur clique sur "Modifier" :
+        retirer (element 1 de mes_produits) de mes_produits`),
+    "vient d'un fichier", { fichiers: { 'produits.csv': 'produit\nThé\n' } }),
   // --- Les conditions combinées (et, ou, est dans) ---
   e('est-dans-sans-liste', 'sens', '« est dans » sans liste',
     '« est dans » cherche une valeur parmi celles d’une liste : « categorie est dans ["robes", "pagnes"] ». Après « dans », il faut donc une liste.',

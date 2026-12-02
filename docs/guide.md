@@ -7013,7 +7013,7 @@ programme :
 
 - `journal "…"` écrit une information ; `avertissement`, `erreur` et `detail` se disent juste après le mot. Les valeurs viennent après `avec`, chacune avec son nom, comme pour `noter`.
 - Chaque ligne porte l’heure, le niveau, le message, les valeurs et la ligne Humalis : `2026-12-01T22:14:03.120Z AVERTISSEMENT Stock bas ; stock = 3 ; jeton_api = «masqué» [caisse.humalis:7]`.
-- Un nom qui désigne un mot de passe, un jeton, une clé ou un secret (`mot_de_passe`, `jeton_api`, `cle`…) ne montre jamais sa valeur : elle s’écrit `«masqué»` ; dans un programme, un serveur ou un site, même dans le champ d’une fiche (les applications natives et la cible C vérifient le nom de la valeur écrite après `avec`).
+- Le journal écrit `«masqué»` pour les valeurs dont le nom désigne un mot de passe, un jeton, une clé ou un secret (`mot_de_passe`, `jeton_api`, `cle`…), y compris dans les fiches et les listes de fiches sur toutes les cibles.
 - Programme et serveur : information et détail sur la sortie standard, avertissement et erreur sur la sortie d’erreur.
 
 Le seuil et le format se règlent dans le bloc `programme :`, ou juste sous `serveur … :` :
@@ -7039,7 +7039,7 @@ Dans les applications, `journal` s’écrit dans un événement ou une fonction,
 
 ### La documentation de l’API
 
-`humalis compile … --cible serveur` écrit toujours `openapi.json` (OpenAPI 3.1) à côté du serveur : chaque route, ce qu’elle lit et écrit, chaque action (`peut faire "…"`), chaque paiement et résumé, `/sante` et la connexion. Les champs viennent des données (types, bornes, champs décidés par le serveur), et chaque opération dit qui peut l’appeler, d’après les règles écrites. Les commentaires `#` collés au-dessus d’une `route`, d’une `donnee` ou d’une action deviennent leur description :
+`humalis compile … --cible serveur` écrit toujours `openapi.json` (OpenAPI 3.1) à côté du serveur : chaque route, ce qu’elle lit et écrit, chaque action (`peut faire "…"`), chaque paiement et résumé, `/sante` et la connexion. Les champs viennent des données (types, bornes, champs décidés par le serveur), et chaque opération dit qui peut l’appeler, d’après les règles écrites. Les commentaires `#` collés au-dessus d’une `route`, d’une `donnee` ou d’une action deviennent leur description, y compris dans les fichiers du projet chargés par `utiliser fichier` :
 
 ```humalis
 serveur "boutique" :
@@ -7054,7 +7054,7 @@ serveur "boutique" :
         seul admin peut modifier article
 ```
 
-- `documentation de l'api` sert ce fichier (`GET /openapi.json`) et une page pour le lire (`/documentation`), écrite à la compilation, sans script ni service extérieur.
+- Le serveur produit et `humalis lancer` servent le document (`GET /openapi.json`) et sa page de lecture (`/documentation`) avec `documentation de l'api`. La page est produite sans script ni service extérieur.
 - `documentation de l'api pour admin` les réserve aux admins.
 - Sans la phrase, rien n’est servi : le fichier reste dans le dossier produit, pour qui écrit une autre application.
 

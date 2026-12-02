@@ -1,3 +1,4 @@
+import { JOURNAL_REACT_TS } from '../commun/journal.js';
 import { APPAREIL_JS, APPAREIL_TYPES, utiliseAppareil, utiliseFileEnvois } from '../commun/appareil-web.js';
 import { NOMS_GENERALISTE, generalisteTs } from './generaliste.js';
 import { TRAVAILLEUR_NOTIFICATIONS } from '../serveur/logique.js';
@@ -2401,7 +2402,8 @@ export function outils(codes: string[], langues = false, cle?: string): string {
   const nombres = codes.some((c) => /\b(elementHumalis|avecElementHumalis|listeHumalis|trierNombresHumalis|racineHumalis|resteHumalis|quotientHumalis)\(/.test(c)) ? `\n${NOMBRES_TS}` : '';
   // Le texte, le JSON et les dictionnaires (src/cibles/web/generaliste.ts).
   const generaliste = codes.some((c) => new RegExp(`\\b(${NOMS_GENERALISTE.join('|')})\\(`).test(c)) ? `\n${generalisteTs(cle)}` : '';
-  return `${OUTILS}${format}${groupes}${taille}${dates}${formes}${adresse}${image}${nombres}${generaliste}`;
+  const journal = codes.some((c) => /\bvaleurJournalHumalis\(/.test(c)) ? `\n${JOURNAL_REACT_TS}` : '';
+  return `${OUTILS}${format}${groupes}${taille}${dates}${formes}${adresse}${image}${nombres}${generaliste}${journal}`;
 }
 
 /** Les listes lues par position et les calculs sur les nombres : ils disent l'erreur au lieu de rendre « undefined » ou « NaN ». */

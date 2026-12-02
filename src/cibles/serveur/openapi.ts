@@ -10,9 +10,19 @@
  * Servie seulement avec « documentation de l'api » (GET /openapi.json et la page /documentation) ; sans la phrase, le
  * fichier reste dans le dossier produit, rien n'est servi.
  */
+import { DECALAGE, ligneLocale } from '../../fichiers.js';
 import { simplifier } from '../../analyse/elements.js';
 import type { QuiPeut, ServeurRI, TypeChamp } from '../../ri/types.js';
 import { camel } from '../web/noms.js';
+
+export const CSP_DOCUMENTATION = "default-src 'none'; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'";
+
+/** Les routes Express acceptent aussi une barre finale et ignorent la casse. */
+export function cheminDocumentationApi(chemin: string): '/openapi.json' | '/documentation' | undefined {
+  const adresse = chemin.replace(/\/$/, '').toLowerCase();
+  if (adresse === '/openapi.json' || adresse === '/documentation') return adresse;
+  return undefined;
+}
 
 type Schema = Record<string, unknown>;
 type Champ = ServeurRI['donnees'][number]['champs'][number];
@@ -23,8 +33,9 @@ const nomSchema = (donnee: string) => camel(donnee).replace(/^./, (c) => c.toUpp
 
 /** Les commentaires `#` collés au-dessus d'une ligne du fichier (1 = la première), sans le `#`. */
 export function commentaireAuDessus(texte: string | undefined, ligne: number | undefined): string | undefined {
-  if (!texte || !ligne || ligne < 2 || ligne >= 1_000_000) return undefined;
+  if (!texte || !ligne || ligne < 2 || ligne >= DECALAGE) return undefined;
   const lignes = texte.split(/\r?\n/);
+  if (ligne > lignes.length) return undefined;
   const lus: string[] = [];
   for (let i = ligne - 2; i >= 0; i--) {
     const l = lignes[i]!.trim();
@@ -102,8 +113,13 @@ const ERREURS: Schema = {
 };
 
 /** Le document OpenAPI 3.1 du serveur. */
-export function genererOpenApi(serveur: ServeurRI, options: { nom: string; texteSource?: string }): Schema {
-  const description = (ligne: number | undefined) => commentaireAuDessus(options.texteSource, ligne);
+export function genererOpenApi(serveur: ServeurRI, options: { nom: string; texteSource?: string; textesSources?: readonly string[] }): Schema {
+  const description = (ligne: number | undefined) => {
+    if (ligne === undefined) return undefined;
+    const indice = Math.floor(ligne / DECALAGE);
+    const texte = options.textesSources?.[indice] ?? (indice === 0 ? options.texteSource : undefined);
+    return commentaireAuDessus(texte, ligneLocale(ligne));
+  };
   const schemas: Record<string, Schema> = {
     Erreur: { type: 'object', properties: { erreur: { type: 'string' } }, required: ['erreur'] },
   };

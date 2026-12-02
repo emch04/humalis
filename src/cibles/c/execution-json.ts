@@ -2,6 +2,22 @@
  * humalis.c, cinquième partie : « afficher » (le même texte que console.log de Node), le JSON, les dictionnaires,
  * « noter », l'empreinte SHA-256, base64 et l'identifiant unique.
  */
+import { chaineC } from './noms.js';
+import { MOTS_SECRETS, SECRET_MASQUE } from '../commun/journal.js';
+
+/** La décomposition Unicode du compilateur fournit les lettres ASCII accentuées au C et à la carte. */
+function lettresDuJournalC(): string {
+  const groupes = new Map<string, number[]>();
+  for (let code = 128; code <= 0xffff; code++) {
+    const lettre = String.fromCharCode(code).normalize('NFD').replace(/[\u0300-\u036f]/g, '');
+    if (!/^[a-z]$/i.test(lettre)) continue;
+    const groupe = groupes.get(lettre) ?? [];
+    groupe.push(code);
+    groupes.set(lettre, groupe);
+  }
+  return [...groupes].map(([lettre, codes]) => '    ' + codes.map((code) => 'case 0x' + code.toString(16) + ':').join(' ') + " return '" + lettre + "';").join('\n');
+}
+
 export const C_JSON = String.raw`
 /* ─── « afficher » : le texte de console.log ──────────────────────────── */
 
@@ -280,7 +296,68 @@ static int h_comparer_cles(const void *a, const void *b, const HDico *d) {
   return h_comparer_utf16(h_objet(&d->cles[i]->tete), h_objet(&d->cles[j]->tete));
 }
 
-static void h_ecrit_json(HEcrit *e, HValeur v, bool trier) {
+static char h_caractere_journal(uint32_t c) {
+  if (c < 128) return c == 0 ? '~' : (char)c;
+  switch (c) {
+${lettresDuJournalC()}
+    default: return '~';
+  }
+}
+
+static bool h_alphanumerique_journal(char c) {
+  return (c >= 'a' && c <= 'z') || (c >= '0' && c <= '9');
+}
+
+/* Le motif du journal : un mot secret entier, y compris dans un nom à plusieurs mots. */
+static bool h_mot_secret_journal(const char *nom) {
+  static const char *const mots[] = { ${MOTS_SECRETS.map(chaineC).join(', ')} };
+  for (const char *p = nom; *p; p++) {
+    if (p != nom && h_alphanumerique_journal(p[-1])) continue;
+    for (size_t i = 0; i < sizeof mots / sizeof mots[0]; i++) {
+      size_t longueur = strlen(mots[i]);
+      if (strncmp(p, mots[i], longueur) == 0 && !h_alphanumerique_journal(p[longueur])) return true;
+    }
+  }
+  return false;
+}
+
+static bool h_secret_journal(const char *nom, size_t longueur) {
+  if (longueur == 0) return false;
+  HEcrit simple, separe;
+  h_ecrit_debut(&simple, longueur);
+  h_ecrit_debut(&separe, longueur);
+  char precedent = 0;
+  bool compose = false;
+  for (size_t i = 0; i < longueur;) {
+    uint32_t cp = h_utf8_lire((const unsigned char *)nom, longueur, &i);
+    if (cp >= 0x0300 && cp <= 0x036f) continue;
+    char c = h_caractere_journal(cp);
+    char minuscule = c;
+    if (c >= 'A' && c <= 'Z') {
+      minuscule = (char)(c - 'A' + 'a');
+      if (h_alphanumerique_journal(precedent)) {
+        h_ecrit_c(&separe, "_");
+        compose = true;
+      }
+    }
+    h_ecrit(&simple, &minuscule, 1);
+    h_ecrit(&separe, &minuscule, 1);
+    precedent = c;
+  }
+  h_ecrit(&simple, "", 1);
+  h_ecrit(&separe, "", 1);
+  return h_mot_secret_journal(simple.bloc->memoire) || (compose && h_mot_secret_journal(separe.bloc->memoire));
+}
+
+static const char H_SECRET_MASQUE[] = ${chaineC(SECRET_MASQUE)};
+
+/* Une profondeur négative garde la sérialisation ordinaire. Le journal masque pendant l'écriture. */
+static void h_ecrit_json_mode(HEcrit *e, HValeur v, bool trier, int profondeur) {
+  const int suite = profondeur < 0 ? profondeur : profondeur + 1;
+  if (profondeur > 4 && (v.genre == H_LISTE || v.genre == H_DICO)) {
+    h_ecrit_c(e, v.genre == H_LISTE ? "\"[…]\"" : "\"{…}\"");
+    return;
+  }
   char nombre[40];
   switch (v.genre) {
     case H_RIEN: case H_FONCTION: h_ecrit_c(e, "null"); break;
@@ -314,7 +391,7 @@ static void h_ecrit_json(HEcrit *e, HValeur v, bool trier) {
       h_ecrit_c(e, "[");
       for (size_t i = 0; i < l->nombre; i++) {
         if (i) h_ecrit_c(e, ",");
-        h_ecrit_json(e, l->elements[i], trier);
+        h_ecrit_json_mode(e, l->elements[i], trier, suite);
       }
       h_ecrit_c(e, "]");
       break;
@@ -342,12 +419,18 @@ static void h_ecrit_json(HEcrit *e, HValeur v, bool trier) {
         premier = false;
         h_ecrit_json_texte(e, d->cles[i]);
         h_ecrit_c(e, ":");
-        h_ecrit_json(e, d->valeurs[i], trier);
+        if (profondeur >= 0 && h_secret_journal(d->cles[i]->car, d->cles[i]->octets))
+          h_ecrit_json_texte(e, h_t(h_texte(H_SECRET_MASQUE)));
+        else h_ecrit_json_mode(e, d->valeurs[i], trier, suite);
       }
       h_ecrit_c(e, "}");
       break;
     }
   }
+}
+
+static void h_ecrit_json(HEcrit *e, HValeur v, bool trier) {
+  h_ecrit_json_mode(e, v, trier, -1);
 }
 
 static HValeur h_json(HValeur v, bool trier) {
@@ -556,7 +639,7 @@ bool h_a_la_cle(HValeur cle, HValeur dico) {
 
 /* ─── « noter » ───────────────────────────────────────────────────────── */
 
-static void h_apercu(HEcrit *e, HValeur v, int profondeur) {
+static void h_apercu(HEcrit *e, HValeur v, int profondeur, bool journal) {
   switch (v.genre) {
     case H_RIEN: h_ecrit_c(e, "rien"); return;
     case H_BOOLEEN: h_ecrit_c(e, v.v.b ? "vrai" : "faux"); return;
@@ -574,7 +657,7 @@ static void h_apercu(HEcrit *e, HValeur v, int profondeur) {
       char n[64];
       if (profondeur > 0) { snprintf(n, sizeof n, "[%zu élément%s]", l->nombre, l->nombre > 1 ? "s" : ""); h_ecrit_c(e, n); return; }
       h_ecrit_c(e, "[");
-      for (size_t i = 0; i < l->nombre && i < 5; i++) { if (i) h_ecrit_c(e, ", "); h_apercu(e, l->elements[i], profondeur + 1); }
+      for (size_t i = 0; i < l->nombre && i < 5; i++) { if (i) h_ecrit_c(e, ", "); h_apercu(e, l->elements[i], profondeur + 1, journal); }
       if (l->nombre > 5) { snprintf(n, sizeof n, ", … (%zu éléments)", l->nombre); h_ecrit_c(e, n); }
       h_ecrit_c(e, "]");
       return;
@@ -588,7 +671,9 @@ static void h_apercu(HEcrit *e, HValeur v, int profondeur) {
         if (a) h_ecrit_c(e, ", ");
         h_ecrit_texte(e, h_objet(&d->cles[ordre[a]]->tete));
         h_ecrit_c(e, ": ");
-        h_apercu(e, d->valeurs[ordre[a]], profondeur + 1);
+        HTexte *cle = d->cles[ordre[a]];
+        if (journal && h_secret_journal(cle->car, cle->octets)) h_ecrit_c(e, H_SECRET_MASQUE);
+        else h_apercu(e, d->valeurs[ordre[a]], profondeur + 1, journal);
       }
       if (d->nombre > 8) h_ecrit_c(e, ", …");
       h_ecrit_c(e, " }");
@@ -616,7 +701,7 @@ void h_noter(const char *lieu, size_t nombre, const char *const *libelles, const
     if (titres[i]) { h_ecrit_texte(&e, h_en_texte(valeurs[i])); continue; }
     h_ecrit_c(&e, libelles[i]);
     h_ecrit_c(&e, " = ");
-    h_apercu(&e, valeurs[i], 0);
+    h_apercu(&e, valeurs[i], 0, false);
   }
 #ifdef H_CARTE
   hcs_ligne(e.bloc->memoire, e.n, true);
@@ -688,7 +773,8 @@ void h_journal(int niveau, const char *lieu, size_t nombre, const char *const *l
       h_ecrit_c(&e, ",");
       h_ecrit_json_c(&e, libelles[i]);
       h_ecrit_c(&e, ":");
-      h_ecrit_json(&e, valeurs[i], true);
+      if (h_secret_journal(libelles[i], strlen(libelles[i]))) h_ecrit_json_c(&e, H_SECRET_MASQUE);
+      else h_ecrit_json_mode(&e, valeurs[i], true, 0);
     }
     h_ecrit_c(&e, "}");
   } else {
@@ -704,7 +790,8 @@ void h_journal(int niveau, const char *lieu, size_t nombre, const char *const *l
       if (titres[i]) { h_ecrit_texte(&e, h_en_texte(valeurs[i])); continue; }
       h_ecrit_c(&e, libelles[i]);
       h_ecrit_c(&e, " = ");
-      h_apercu(&e, valeurs[i], 0);
+      if (h_secret_journal(libelles[i], strlen(libelles[i]))) h_ecrit_c(&e, H_SECRET_MASQUE);
+      else h_apercu(&e, valeurs[i], 0, true);
     }
     if (lieu && lieu[0]) { h_ecrit_c(&e, " ["); h_ecrit_c(&e, lieu); h_ecrit_c(&e, "]"); }
   }

@@ -1,3 +1,4 @@
+import { chaineC } from './noms.js';
 import { C_ARCHIVES, C_ARCHIVES_EN_TETE } from './execution-archives.js';
 import { estGzip } from '../../analyse/xml-archives.js';
 import { estOperationPersistance } from '../../analyse/persistance.js';
@@ -24,8 +25,10 @@ import { camel } from '../web/noms.js';
 import { simplifier } from '../../analyse/elements.js';
 import { ligneLocale } from '../../fichiers.js';
 import { HUMALIS_C, HUMALIS_H } from './execution.js';
+import { libelleSecretJournal, SECRET_MASQUE } from '../commun/journal.js';
 import { lieuNote } from '../commun/noter.js';
-import { MOTIF_SECRET } from '../commun/journal.js';
+
+export { chaineC } from './noms.js';
 
 /** Les noms que le C produit ne peut pas donner à une variable ou à une fonction. */
 const RESERVES_C = new Set([
@@ -68,22 +71,6 @@ const NOMS_GENERALISTE_REFUSES: Record<string, string> = {
   trouverMotif: '« trouver le motif »',
   remplacerMotif: '« remplacer le motif »',
 };
-
-/** Un texte C entre guillemets : les octets UTF-8 tels quels, les caractères de contrôle échappés. */
-export function chaineC(texte: string): string {
-  let r = '"';
-  for (const c of texte) {
-    if (c === '\\') r += '\\\\';
-    else if (c === '"') r += '\\"';
-    else if (c === '\n') r += '\\n';
-    else if (c === '\t') r += '\\t';
-    else if (c === '\r') r += '\\r';
-    else if (c === '?' && r.endsWith('?')) r += '\\?';
-    else if (c.codePointAt(0)! < 0x20 || c === '\x7f') r += `\\${c.codePointAt(0)!.toString(8).padStart(3, '0')}`;
-    else r += c;
-  }
-  return `${r}"`;
-}
 
 /** « entre -90 et 90 » : la vérification C d'une valeur, avec les bornes écrites à la française. */
 function contratC(bornes: { min: number; max: number }, ou: string): (valeur: string) => string {
@@ -1365,11 +1352,11 @@ ${tete.join('\n')}${tete.length ? '\n' : ''}  return ${condition};
         return;
       case 'note': {
         if (a.niveau) {
-          // « journal … » : aussi en production ; un libellé qui nomme un secret ne montre jamais sa valeur.
-          const secret = new RegExp(MOTIF_SECRET);
-          const masque = (libelle: string) => secret.test(libelle.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase());
+          // Un libellé secret connu à la compilation écarte aussi l'évaluation de son expression.
           const libelles = a.valeurs.map((v) => chaineC(v.libelle));
-          const valeurs = a.valeurs.map((v, i) => (i > 0 && !v.titre && masque(v.libelle) ? `h_texte(${chaineC('«masqué»')})` : x(v.valeur)));
+          const valeurs = a.valeurs.map((v, i) => i > 0 && !v.titre && libelleSecretJournal(v.libelle)
+            ? `h_texte(${chaineC(SECRET_MASQUE)})`
+            : x(v.valeur));
           const titres = a.valeurs.map((v) => String(Boolean(v.titre)));
           const niveau = ['detail', 'information', 'avertissement', 'erreur'].indexOf(a.niveau);
           instruction(`h_journal(${niveau}, ${chaineC(lieuNote(this.ligne))}, ${a.valeurs.length}, (const char *const[]){${libelles.join(', ')}}, (HValeur[]){${valeurs.join(', ')}}, (const bool[]){${titres.join(', ')}});`);
