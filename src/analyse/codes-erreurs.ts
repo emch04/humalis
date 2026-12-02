@@ -263,9 +263,9 @@ export const CODES_DES_GABARITS: readonly (readonly [string, string])[] = [
   ["le bloc «…» s'écrit en haut du fichier, avant les pages. [site]", "HUM-0260"],
   ["un seul bloc «…» par page : il est déjà écrit ligne 0.", "HUM-0261"],
   ["«…» décrit toute la page : écrivez-le directement sous «…», hors des blocs et des événements.", "HUM-0262"],
-  ["une ligne de ce bloc commence par nom, description, image, logo, adresse, indexation, erreurs ou hors ligne : à la place, on trouve «…»", "HUM-0263"],
+  ["une ligne de ce bloc commence par nom, description, image, logo, adresse, version, numero, indexation, erreurs ou hors ligne : à la place, on trouve «…»", "HUM-0263"],
   ["«…» est suivi de «…» (caché aux moteurs de recherche) ou de «…».", "HUM-0264"],
-  ["«…» n'est pas une ligne du bloc «…». Lignes possibles : nom, description, image, logo, adresse, indexation, erreurs ou hors ligne.", "HUM-0265"],
+  ["«…» n'est pas une ligne du bloc «…». Lignes possibles : nom, description, image, logo, adresse, version, numero, indexation, erreurs ou hors ligne.", "HUM-0265"],
   ["«…» est déjà donné dans le bloc «…» (ligne 0).", "HUM-0266"],
   ["«…» n'est pas une ligne du bloc «…». Lignes possibles : titre, description, image ou indexation.", "HUM-0267"],
   ["«…» est déjà donné dans le bloc «…».", "HUM-0268"],
@@ -1490,6 +1490,8 @@ export const CODES_DES_GABARITS: readonly (readonly [string, string])[] = [
   ["la réverbération va de 0 (aucun écho) à 0 (le plus fort) : 0 n’en est pas une.", "HUM-1508"],
   ["«…» cherche les murs dans la physique de la scène, et celle-ci n’en a pas : ajoutez la gravité à la scène (scene 0d \"…\" de 0 par 0 avec description \"…\" et gravite 0 :) ou des formes solides qui bougent.", "HUM-1509"],
   ["une scène 0d a une seule acoustique (une zone pourra avoir la sienne).", "HUM-1510"],
+  ["«…» attend trois nombres séparés par des points, entre guillemets : version \"…\".", "HUM-1511"],
+  ["«…» attend un entier positif écrit en chiffres, gardé au chiffre près : numero 0.", "HUM-1512"],
 ];
 
 export const CODES_DES_MOTIFS: readonly (readonly [string, string])[] = [
@@ -2155,6 +2157,7 @@ export const CODES_DES_MOTIFS: readonly (readonly [string, string])[] = [
   ["demande la ligne « invitations vers", "HUM-1435"],
   ["l’ambiance s’écrit entre guillemets", "HUM-1505"],
   ["une scène 3d a une seule acoustique", "HUM-1510"],
+  ["« numero » attend un entier positif", "HUM-1512"],
   ["ne s'utilise que dans un événement", "HUM-0077"],
   ["ne s'utilise que dans un événement", "HUM-0077"],
   ["ne s'utilise que dans un événement", "HUM-0077"],
@@ -2307,6 +2310,7 @@ export const CODES_DES_MOTIFS: readonly (readonly [string, string])[] = [
   ["doit être inférieure à la portée", "HUM-1459"],
   ["s’écrit une seule fois par scène", "HUM-1485"],
   ["ne se règle pas sur l’acoustique", "HUM-1506"],
+  ["« version » attend trois nombres", "HUM-1511"],
   ["chaque ligne commence par « cas", "HUM-0106"],
   ["n'est pas un champ des éléments", "HUM-0110"],
   ["une route ne sert qu'une donnée", "HUM-0176"],

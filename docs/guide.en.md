@@ -5924,6 +5924,44 @@ With an `adresse`, the web target writes the sitemap (`sitemap.xml`) and
 source for their answers (`Content-Signal: search=yes, ai-input=yes`). Humalis warns when a title or description is too long or too short for search
 engines.
 
+### Version and pre-release check
+
+```humalis
+site :
+    nom "Valley Run"
+    version "1.2.0"
+    numero 7
+    logo "./logo.png"
+
+page "accueil" :
+    titre "Welcome"
+    texte "Follow the trails through the valley and find your way back to the start."
+```
+
+`version` sets the displayed version. Write three numbers separated by dots,
+inside quotes. `numero` is a positive integer written in digits. Increase it
+with each submission, even when the displayed version stays the same.
+
+Apple and Android use both values. The Android Gradle properties `humalis.version`
+and `humalis.numero` still take precedence. Windows uses the version in the
+project and as the installer default. Web and desktop use it in their metadata.
+
+Run this command before publishing.
+
+```sh
+humalis verifier-magasin course.humalis --cible apple
+```
+
+Choose `apple`, `android`, `windows` or `web`. The command compiles in memory and
+checks the name, both settings, the icon, media size, permissions and debug
+options. It returns 0 if all required checks pass and 1 if you need to fix an
+issue. Media-size warnings are advisory. Compare the build number with the
+last submission before publishing.
+
+Use a square PNG of at least 1024×1024 for Apple or 512×512 for Android. For
+Windows, use an ICO containing a 256×256 image or a PNG of exactly that size in RGBA format.
+For the web, use a square PNG of at least 512×512 or a square SVG.
+
 `hors ligne` (offline), a line of the `site :` block, keeps the site's pages on the device:
 
 ```humalis

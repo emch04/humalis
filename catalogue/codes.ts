@@ -295,6 +295,8 @@ export const CODES: Record<string, string> = {
   "indexation-valeur": "HUM-0264",
   "site-ligne-inconnue": "HUM-0265",
   "site-ligne-double": "HUM-0266",
+  "site-version-format": "HUM-1511",
+  "site-numero-format": "HUM-1512",
   "apercu-ligne-inconnue": "HUM-0267",
   "apercu-ligne-double": "HUM-0268",
   "site-adresse": "HUM-0269",

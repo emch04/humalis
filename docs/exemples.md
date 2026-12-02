@@ -1526,6 +1526,22 @@ page "caisse" :
         journal "Paiement demandé" avec total
 ```
 
+## Versionner une application
+
+```humalis
+site :
+    nom "Course en vallée"
+    version "1.2.0"
+    numero 7
+    logo "./logo.png"
+
+page "accueil" :
+    titre "Bienvenue"
+    texte "Parcours les sentiers de la vallée et retrouve le point de départ."
+```
+
+Augmente `numero` à chaque envoi. `version` est la valeur affichée.
+
 ## Combinaisons complètes
 
 ```humalis

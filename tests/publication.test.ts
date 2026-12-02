@@ -71,7 +71,7 @@ describe('publication — le parseur', () => {
   });
 
   it('refuse une ligne inconnue dans « site : », en donnant celles qui existent', () => {
-    expect(() => lire('site :', '>couleur "bleu"', '', 'page "a" :', '>titre "A"')).toThrow(/nom, description, image, logo, adresse, indexation, erreurs ou hors ligne/);
+    expect(() => lire('site :', '>couleur "bleu"', '', 'page "a" :', '>titre "A"')).toThrow(/nom, description, image, logo, adresse, version, numero, indexation, erreurs ou hors ligne/);
   });
 
   it('refuse deux blocs « site »', () => {
