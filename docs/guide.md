@@ -1617,6 +1617,15 @@ page "garage" :
   choisie (`avec animation "saluer" sans boucle et vitesse 1,2`). Les modèles compressés (Draco, meshopt) sont
   refusés avec la phrase à suivre dans Blender. L'[exemple des squelettes](../exemples/jeux/squelette/squelette.humalis)
   montre les trois tournures.
+- Les milliers d'objets et les niveaux de détail : `modeles "sapin.glb" selon foret avec portee 250 metres` (ou
+  `et modele lointain "sapin-loin.glb" apres 80 metres`) dessine toute une liste de fiches (`x`, `y`, `z`, et
+  facultativement `rotation` ou `rx`, `ry`, `rz` et `echelle`) par instanciation sur la carte graphique (un appel
+  par modèle et par niveau de détail), avec élagage automatique hors du champ de la caméra et au-delà de `portee`
+  (300 mètres par défaut). Les tampons statiques et dynamiques sont séparés pour éviter de renvoyer une liste qui
+  ne change pas. Les modèles à squelette ne sont pas instanciés (refusés à la compilation dans `modeles … selon`).
+  L'option `modele lointain "tour-loin.glb" apres 100 metres` fonctionne aussi sur un `modele` isolé, avec une marge
+  de ±5 % autour du seuil pour éviter tout scintillement. L'[exemple de la forêt](../exemples/jeux/foret/foret.humalis)
+  pose plus d'un millier de sapins sur un terrain montagneux avec modèle lointain et ombres du soleil.
 - Les matériaux : `materiau "nom" avec couleur … et metal 0,9 et rugosite 0,2 et texture "peinture.png"`, dans
   la page ; le métal et la rugosité vont de 0 à 1 (le modèle du glTF). Un matériau peut aussi recevoir une carte de
   relief (`et relief "roche-relief.ktx2"`), une carte de rugosité (`et rugosite "roche-rugosite.ktx2"`), une

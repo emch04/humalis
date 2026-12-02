@@ -10,9 +10,10 @@ import { formePhysique } from './physique.js';
 import { formeAtmosphere } from './atmosphere.js';
 import { formeSquelette } from './squelettes.js';
 import { EXTENSIONS_TEXTURES_3D, formeTerrain, materiauRiche } from './terrain.js';
+import { formeInstances } from './instances.js';
 
 /** Les formes qui ne vivent que dans une scène 3d. */
-export const GENRES_3D: ReadonlySet<GenreForme> = new Set<GenreForme>(['vue', 'poursuite', 'modele', 'cube', 'sphere', 'plan', 'soleil', 'lumiere', 'ambiante', 'natif', 'vehicule', 'personnage', 'ciel', 'brouillard', 'terrain']);
+export const GENRES_3D: ReadonlySet<GenreForme> = new Set<GenreForme>(['vue', 'poursuite', 'modele', 'modeles', 'cube', 'sphere', 'plan', 'soleil', 'lumiere', 'ambiante', 'natif', 'vehicule', 'personnage', 'ciel', 'brouillard', 'terrain']);
 
 /** Les modèles acceptés : glTF 2.0, en un fichier (.glb) ou en JSON avec ses fichiers (.gltf). */
 export const EXTENSIONS_MODELES = /\.(glb|gltf)$/i;
@@ -71,6 +72,7 @@ export function forme3d(hote: Hote, forme: FormeScene, o: OutilsForme3d): void {
   formeAtmosphere(hote, forme, o);
   formeSquelette(hote, forme, o);
   formeTerrain(hote, forme, o);
+  formeInstances(hote, forme, o);
   if (forme.genre === 'modele' && forme.fichier !== undefined && !EXTENSIONS_MODELES.test(forme.fichier)) {
     hote.erreur(`« ${forme.fichier} » n’est pas un modèle glTF : enregistrez-le en .glb (par exemple depuis Blender : Fichier › Exporter › glTF 2.0).`, forme.ligne);
   }

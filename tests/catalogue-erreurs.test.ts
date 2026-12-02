@@ -104,7 +104,9 @@ describe('catalogue des erreurs', () => {
       compter(lire('src/analyse/squelettes.ts'), /\bhote\.erreur\(\s*[`'"]/g) +
       compter(lire('src/parser/journal.ts'), /new ErreurSyntaxique\(/g) +
       compter(lire('src/parser/terrain.ts'), /new ErreurSyntaxique\(/g) +
-      compter(lire('src/analyse/terrain.ts'), /\bhote\.erreur\(/g);
+      compter(lire('src/analyse/terrain.ts'), /\bhote\.erreur\(/g) +
+      compter(lire('src/parser/instances.ts'), /new ErreurSyntaxique\(/g) +
+      compter(lire('src/analyse/instances.ts'), /\bhote\.erreur\(/g);
     const sitesQualite = compter(lire('src/analyse/accessibilite.ts'), /\bsignaler\('(?:erreur|avertissement)'/g);
     const expliques = ENTREES_ERREURS.reduce((n, x) => n + x.sites, 0);
     // Si le compilateur gagne ou perd un message, ce test échoue : ajoute ou retire une entrée.

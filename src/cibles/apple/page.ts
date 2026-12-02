@@ -1916,8 +1916,8 @@ export class GenerateurPage implements HotePage {
   /** Une forme d'une scène 3d : Forme3dJeu, ses champs dans l'ordre de Humalis/Jeux3D.swift. */
   private forme3dSwift(f: FormeRI): string {
     const n = (v: Valeur | undefined) => (v ? this.valeurs.nombre(v) : undefined);
-    const genre = { vue: 'vue', poursuite: 'suit', modele: 'mod', cube: 'cube', sphere: 'sphere', plan: 'plan', terrain: 'terrain', soleil: 'soleil', lumiere: 'lum', ambiante: 'amb', natif: 'natif', ciel: 'ciel', brouillard: 'brouillard', vehicule: 'veh', personnage: 'perso' }[f.genre as string] ?? f.genre;
-    const sansPlace = f.genre === 'soleil' || f.genre === 'ambiante' || f.genre === 'poursuite' || f.genre === 'ciel' || f.genre === 'brouillard';
+    const genre = { vue: 'vue', poursuite: 'suit', modele: 'mod', modeles: 'mods', cube: 'cube', sphere: 'sphere', plan: 'plan', terrain: 'terrain', soleil: 'soleil', lumiere: 'lum', ambiante: 'amb', natif: 'natif', ciel: 'ciel', brouillard: 'brouillard', vehicule: 'veh', personnage: 'perso' }[f.genre as string] ?? f.genre;
+    const sansPlace = f.genre === 'soleil' || f.genre === 'ambiante' || f.genre === 'poursuite' || f.genre === 'ciel' || f.genre === 'brouillard' || f.genre === 'modeles';
     const champs: [string, string | undefined][] = [
       ['genre', chaineSwift(genre)],
       ['x', sansPlace ? undefined : n(f.x)],
@@ -1933,7 +1933,7 @@ export class GenerateurPage implements HotePage {
       ['rz', n(f.rotation3?.[2])],
       ['couleur', f.couleur ? this.valeurs.texte(f.couleur) : undefined],
       ['materiau', f.materiau !== undefined ? chaineSwift(f.materiau) : undefined],
-      ['modele', (f.genre === 'modele' || f.genre === 'vehicule') && f.fichier !== undefined ? chaineSwift(this.app.ressource(`${nomDeLaCopie(f.fichier)}.hmod`)) : undefined],
+      ['modele', (f.genre === 'modele' || f.genre === 'vehicule' || f.genre === 'modeles') && f.fichier !== undefined ? chaineSwift(this.app.ressource(`${nomDeLaCopie(f.fichier)}.hmod`)) : undefined],
       ['animation', f.animationModele ? this.valeurs.enTexte(f.animationModele) : undefined],
       ['suivi', f.suivi ? this.valeurs.boiteJeu(this.valeurs.expr(f.suivi)) : undefined],
       ['d', n(f.distance)],
@@ -1974,7 +1974,26 @@ export class GenerateurPage implements HotePage {
       ['terrain', f.genre === 'terrain' && f.fichier !== undefined ? chaineSwift(this.app.ressource(`${nomDeLaCopie(f.fichier)}.hterr`)) : undefined],
       ['terrainFichier', f.genre === 'terrain' && f.fichier !== undefined ? chaineSwift(f.fichier) : undefined],
       ['materiauPente', f.materiauPente !== undefined ? chaineSwift(f.materiauPente) : undefined],
+      ['modeleLointain', (f.genre === 'modele' || f.genre === 'modeles') && f.modeleLointain !== undefined ? chaineSwift(this.app.ressource(`${nomDeLaCopie(f.modeleLointain)}.hmod`)) : undefined],
+      ['distanceLointain', n(f.distanceLointain)],
+      ['porteeInstances', f.genre === 'modeles' ? n(f.portee) : undefined],
     ];
+    if (f.genre === 'modeles' && f.sourceInstances) {
+      const liste = this.valeurs.listePresente(f.sourceInstances);
+      const de = this.valeurs.elementDe(liste.type);
+      let lecteur: string;
+      if (de.genre === 'fiche') {
+        const a = (nom: string) => de.champs.some((c) => c.nom === nom);
+        const lire = (nom: string, defaut: string) =>
+          a(nom) ? `Float(${this.valeurs.vers(this.valeurs.lireChamp({ code: '_f', type: de, opt: false }, nom), NOMBRE)})` : defaut;
+        const ry = a('ry') ? lire('ry', '0.0') : lire('rotation', '0.0');
+        lecteur = `{ _i in let _f = _inst[_i]; return Instance3dDonnee(x: ${lire('x', '0.0')}, y: ${lire('y', '0.0')}, z: ${lire('z', '0.0')}, rx: ${lire('rx', '0.0')}, ry: ${ry}, rz: ${lire('rz', '0.0')}, e: ${lire('echelle', '1.0')}) }`;
+      } else {
+        lecteur = `{ _i in instance3dDepuisValeur(_inst[_i]) }`;
+      }
+      champs.push(['nbInstances', '_inst.count'], ['lireInstance', lecteur]);
+      return `{ let _inst = ${liste.code}; return Forme3dJeu(${champs.filter(([, v]) => v !== undefined).map(([k, v]) => `${k}: ${v}`).join(', ')}) }()`;
+    }
     return `Forme3dJeu(${champs.filter(([, v]) => v !== undefined).map(([k, v]) => `${k}: ${v}`).join(', ')})`;
   }
 

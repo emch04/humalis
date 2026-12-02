@@ -127,6 +127,10 @@ export interface FormeRI {
   vitesseAnimation?: Valeur;
   /** Niveau 5C : terrain et matériau de pente > 35° (phrase 45). */
   materiauPente?: string;
+  /** Niveau 5D : milliers d'objets instanciés et niveaux de détail (phrase 46). */
+  sourceInstances?: Valeur;
+  modeleLointain?: string;
+  distanceLointain?: Valeur;
   ligne: number;
 }
 
@@ -310,6 +314,9 @@ export function formeDe(forme: FormeScene, t: Traduire): FormeRI {
     ...(forme.sansBoucle ? { sansBoucle: true as const } : {}),
     ...(forme.vitesseAnimation ? { vitesseAnimation: t.valeur(forme.vitesseAnimation) } : {}),
     ...(forme.materiauPente !== undefined ? { materiauPente: forme.materiauPente } : {}),
+    ...(forme.sourceInstances ? { sourceInstances: t.valeur(forme.sourceInstances) } : {}),
+    ...(forme.modeleLointain !== undefined ? { modeleLointain: forme.modeleLointain } : {}),
+    ...(forme.distanceLointain ? { distanceLointain: t.valeur(forme.distanceLointain) } : {}),
     ...(forme.genre === 'texte' ? { taille: TAILLES_TEXTE[forme.taille ?? 'normale'] } : {}),
     ligne: forme.ligne,
   } as FormeRI;

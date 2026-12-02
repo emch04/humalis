@@ -7,7 +7,8 @@
  * comme les autres éléments (pas de fenêtre à part). Sans carte graphique (une machine virtuelle), Direct3D passe
  * par WARP, son moteur sur le processeur. Direct3D range la profondeur de 0 à 1, comme Metal.
  */
-import { traduireNuanceur, ECLAIRAGE, ATMOSPHERE, PEAU, MATERIAU_RICHE, LUMIERES_MAX, OS_MAX, CIEL, CASCADES_OMBRES, TAILLE_OMBRE } from '../commun/nuanceurs.js';
+import { traduireNuanceur, ECLAIRAGE, ATMOSPHERE, PEAU, INSTANCIATION, MATERIAU_RICHE, LUMIERES_MAX, OS_MAX, CIEL, CASCADES_OMBRES, TAILLE_OMBRE } from '../commun/nuanceurs.js';
+import { MARGE_LOD, PORTEE_INSTANCES_DEFAUT } from '../commun/instances3d.js';
 
 /** Formatage des nombres propre à HLSL et C#. */
 const reelHlsl = (v: number) => (Number.isInteger(v) ? `${v}.0` : String(v));
@@ -62,10 +63,17 @@ SamplerState uEchantillon : register(s0);
 SamplerComparisonState uEchantillonOmbre : register(s1);
 struct EntreeHumalis { float3 position : POSITION; float3 normale : NORMAL; float2 uv : TEXCOORD0; };
 struct EntreePeauHumalis { float3 position : POSITION; float3 normale : NORMAL; float2 uv : TEXCOORD0; float4 articulations : BLENDINDICES0; float4 poids : BLENDWEIGHT0; };
+struct EntreeInstanceHumalis { float3 position : POSITION; float3 normale : NORMAL; float2 uv : TEXCOORD0; float4 inst0 : TEXCOORD1; float4 inst1 : TEXCOORD2; float4 inst2 : TEXCOORD3; float4 inst3 : TEXCOORD4; };
 struct SortieHumalis { float4 position : SV_POSITION; float3 monde : TEXCOORD1; float3 normale : TEXCOORD2; float2 uv : TEXCOORD0; };
 ${traduireNuanceur(PEAU, 'hlsl')}
+${traduireNuanceur(INSTANCIATION, 'hlsl')}
 float4 ombreSommets(EntreeHumalis e) : SV_POSITION {
   return mul(uVueProjection, mul(uModele, float4(e.position, 1.0)));
+}
+float4 ombreSommetsInstances(EntreeInstanceHumalis e) : SV_POSITION {
+  float4 pNoeud = mul(uModele, float4(e.position, 1.0));
+  float4 p = appliquerColonnesHumalis(e.inst0, e.inst1, e.inst2, e.inst3, pNoeud);
+  return mul(uVueProjection, p);
 }
 float4 ombreSommetsPeau(EntreePeauHumalis e) : SV_POSITION {
   int i0 = (int)clamp(floor(e.articulations.x + 0.5), 0.0, ${reelHlsl(OS_MAX - 1)});
@@ -97,6 +105,17 @@ SortieHumalis sommetsPeauHumalis(EntreePeauHumalis e) {
   float4 p = mul(uModele, float4(posPeau, 1.0));
   s.monde = p.xyz;
   s.normale = mul((float3x3)uNormales, normPeau);
+  s.uv = e.uv;
+  s.position = mul(uVueProjection, p);
+  return s;
+}
+SortieHumalis sommetsInstancesHumalis(EntreeInstanceHumalis e) {
+  float4 pNoeud = mul(uModele, float4(e.position, 1.0));
+  float4 p = appliquerColonnesHumalis(e.inst0, e.inst1, e.inst2, e.inst3, pNoeud);
+  float3 nNoeud = mul((float3x3)uNormales, e.normale);
+  SortieHumalis s;
+  s.monde = p.xyz;
+  s.normale = normaleColonnesHumalis(e.inst0.xyz, e.inst1.xyz, e.inst2.xyz, nNoeud);
   s.uv = e.uv;
   s.position = mul(uVueProjection, p);
   return s;
@@ -280,6 +299,10 @@ public sealed class Forme3dJeu
     public string? Terrain { get; init; }
     public string? TerrainFichier { get; init; }
     public string? MateriauPente { get; init; }
+    public string? ModeleLointain { get; init; }
+    public double DistanceLointain { get; init; }
+    public double PorteeInstances { get; init; } = ${doubleCs(PORTEE_INSTANCES_DEFAUT)};
+    public object? SourceInstances { get; init; }
 }
 
 /// <summary>La physique d'une scène 3d (niveau 4) : fournie par Humalis/Physique.cs (Jolt) quand la page en a.</summary>
@@ -656,6 +679,8 @@ public sealed class Modele3dHumalis
     public int[] Racines = Array.Empty<int>();
     public readonly List<(int[] Articulations, float[] Inverses)> Peaux = new();
     public readonly List<Piste> Pistes = new();
+    public float[] CentreBoite = new float[] { 0f, 0f, 0f };
+    public float RayonBoite = 1f;
 
     public Modele3dHumalis(byte[] octets)
     {
@@ -680,6 +705,14 @@ public sealed class Modele3dHumalis
             Peaux.Add((p.GetProperty("articulations").EnumerateArray().Select(x => x.GetInt32()).ToArray(), F(p.GetProperty("inverses"))));
         foreach (var a in json.GetProperty("animations").EnumerateArray())
             Pistes.Add(new Piste(a.GetProperty("nom").GetString() ?? "", (float)a.GetProperty("duree").GetDouble(), a.GetProperty("canaux").EnumerateArray().Select(c => new Canal(c.GetProperty("noeud").GetInt32(), c.GetProperty("chemin").GetString() ?? "t", F(c.GetProperty("temps")), F(c.GetProperty("valeurs")), c.TryGetProperty("marche", out var mc) && mc.GetBoolean())).ToList()));
+        if (json.TryGetProperty("boite", out var bJson) && bJson.TryGetProperty("min", out var bMin) && bJson.TryGetProperty("max", out var bMax) && bMin.GetArrayLength() >= 3 && bMax.GetArrayLength() >= 3)
+        {
+            double mn0 = bMin[0].GetDouble(), mn1 = bMin[1].GetDouble(), mn2 = bMin[2].GetDouble();
+            double mx0 = bMax[0].GetDouble(), mx1 = bMax[1].GetDouble(), mx2 = bMax[2].GetDouble();
+            CentreBoite = new[] { (float)((mn0 + mx0) * 0.5), (float)((mn1 + mx1) * 0.5), (float)((mn2 + mx2) * 0.5) };
+            double dx = mx0 - mn0, dy = mx1 - mn1, dz = mx2 - mn2;
+            RayonBoite = (float)Math.Max(0.25, Math.Sqrt(dx * dx + dy * dy + dz * dz) * 0.5);
+        }
     }
 
     /// <summary>Les matrices des nœuds à ce moment de cette animation (en boucle).</summary>
@@ -938,9 +971,9 @@ public sealed class Scene3dHumalis : FrameworkElement
     private ID3D11DepthStencilView? vueProfondeur;
     private ID3D11DepthStencilView[]? vuesOmbre;
     private ID3D11ShaderResourceView? ombreSrv, ombreVideSrv, cubeVideSrv;
-    private ID3D11VertexShader? vs, vsPeau, vsCiel, vsOmbre, vsOmbrePeau;
+    private ID3D11VertexShader? vs, vsPeau, vsInstances, vsCiel, vsOmbre, vsOmbrePeau, vsOmbreInstances;
     private ID3D11PixelShader? ps, psCiel;
-    private ID3D11InputLayout? disposition, dispositionPeau;
+    private ID3D11InputLayout? disposition, dispositionPeau, dispositionInstances;
     private ID3D11Buffer? cbObjet, cbLumieres, cbCiel, cbOs;
     private ID3D11SamplerState? echantillon, echantillonOmbre;
     private ID3D11RasterizerState? raster, rasterOmbre, rasterTerrain, rasterOmbreTerrain;
@@ -949,6 +982,41 @@ public sealed class Scene3dHumalis : FrameworkElement
     private readonly Dictionary<string, (ID3D11Buffer P, ID3D11Buffer N, ID3D11Buffer U, ID3D11Buffer I, int Nombre)> tampons = new();
     private readonly Dictionary<string, (ID3D11Buffer P, ID3D11Buffer N, ID3D11Buffer U, ID3D11Buffer J, ID3D11Buffer W, ID3D11Buffer I, int Nombre)> tamponsPeau = new();
     private readonly Dictionary<string, Modele3dHumalis.EtatAnimModele> anims = new();
+    private readonly Dictionary<string, bool> lods = new();
+    private sealed class TamponGpuInstancesD3d
+    {
+        public ID3D11Buffer? Buffer;
+        public int Cap;
+        public int Nb;
+        public bool Statique = true;
+        public float[] Copie = Array.Empty<float>();
+        public void Liberer() { Buffer?.Dispose(); Buffer = null; Cap = 0; Nb = 0; }
+    }
+    private sealed class LotInstancesD3d
+    {
+        public int Cap;
+        public int NbSource;
+        public bool InitFait;
+        public bool Statique = true;
+        public float[] Champs = Array.Empty<float>();
+        public float[] Matrices = Array.Empty<float>();
+        public byte[] EtatLod = Array.Empty<byte>();
+        public float[] BufP = Array.Empty<float>();
+        public float[] BufL = Array.Empty<float>();
+        public float[] BufOP = Array.Empty<float>();
+        public float[] BufOL = Array.Empty<float>();
+        public readonly double[] Oeil = new double[3];
+        public readonly float[] Vp = new float[16];
+        public double Portee = -1;
+        public double Seuil = -1;
+        public double POmb = -1;
+        public readonly TamponGpuInstancesD3d GpuP = new();
+        public readonly TamponGpuInstancesD3d GpuL = new();
+        public readonly TamponGpuInstancesD3d GpuOP = new();
+        public readonly TamponGpuInstancesD3d GpuOL = new();
+        public void Liberer() { GpuP.Liberer(); GpuL.Liberer(); GpuOP.Liberer(); GpuOL.Liberer(); }
+    }
+    private readonly Dictionary<string, LotInstancesD3d> lotsInstances = new();
     private readonly float[] tamponOs = new float[${entierCs(OS_MAX)} * 16];
     private int dernierPasAnim = -1;
     private readonly Dictionary<string, Modele3dHumalis?> modeles = new();
@@ -1072,13 +1140,16 @@ public sealed class Scene3dHumalis : FrameworkElement
             var source = ${JSON.stringify(HLSL)};
             var codeVs = Compiler.Compile(source, "sommetsHumalis", "humalis", "vs_4_0");
             var codeVsPeau = Compiler.Compile(source, "sommetsPeauHumalis", "humalis", "vs_4_0");
+            var codeVsInstances = Compiler.Compile(source, "sommetsInstancesHumalis", "humalis", "vs_4_0");
             vs = appareil!.CreateVertexShader(codeVs.Span);
             vsPeau = appareil.CreateVertexShader(codeVsPeau.Span);
+            vsInstances = appareil.CreateVertexShader(codeVsInstances.Span);
             ps = appareil.CreatePixelShader(Compiler.Compile(source, "pixelsHumalis", "humalis", "ps_4_0").Span);
             vsCiel = appareil.CreateVertexShader(Compiler.Compile(source, "cielSommets", "humalis", "vs_4_0").Span);
             psCiel = appareil.CreatePixelShader(Compiler.Compile(source, "cielPixels", "humalis", "ps_4_0").Span);
             vsOmbre = appareil.CreateVertexShader(Compiler.Compile(source, "ombreSommets", "humalis", "vs_4_0").Span);
             vsOmbrePeau = appareil.CreateVertexShader(Compiler.Compile(source, "ombreSommetsPeau", "humalis", "vs_4_0").Span);
+            vsOmbreInstances = appareil.CreateVertexShader(Compiler.Compile(source, "ombreSommetsInstances", "humalis", "vs_4_0").Span);
             disposition = appareil.CreateInputLayout(new[]
             {
                 new InputElementDescription("POSITION", 0, Format.R32G32B32_Float, 0, 0),
@@ -1093,6 +1164,16 @@ public sealed class Scene3dHumalis : FrameworkElement
                 new InputElementDescription("BLENDINDICES", 0, Format.R32G32B32A32_Float, 0, 3),
                 new InputElementDescription("BLENDWEIGHT", 0, Format.R32G32B32A32_Float, 0, 4),
             }, codeVsPeau.Span);
+            dispositionInstances = appareil.CreateInputLayout(new[]
+            {
+                new InputElementDescription("POSITION", 0, Format.R32G32B32_Float, 0, 0),
+                new InputElementDescription("NORMAL", 0, Format.R32G32B32_Float, 0, 1),
+                new InputElementDescription("TEXCOORD", 0, Format.R32G32_Float, 0, 2),
+                new InputElementDescription("TEXCOORD", 1, Format.R32G32B32A32_Float, 0, 3, InputClassification.PerInstanceData, 1),
+                new InputElementDescription("TEXCOORD", 2, Format.R32G32B32A32_Float, 16, 3, InputClassification.PerInstanceData, 1),
+                new InputElementDescription("TEXCOORD", 3, Format.R32G32B32A32_Float, 32, 3, InputClassification.PerInstanceData, 1),
+                new InputElementDescription("TEXCOORD", 4, Format.R32G32B32A32_Float, 48, 3, InputClassification.PerInstanceData, 1),
+            }, codeVsInstances.Span);
             cbObjet = appareil.CreateBuffer(new BufferDescription(3 * 64, BindFlags.ConstantBuffer));
             cbLumieres = appareil.CreateBuffer(new BufferDescription((13 + 2 * ${entierCs(LUMIERES_MAX)} + 4 * ${entierCs(CASCADES_OMBRES)}) * 16, BindFlags.ConstantBuffer));
             cbCiel = appareil.CreateBuffer(new BufferDescription(7 * 16, BindFlags.ConstantBuffer));
@@ -1415,6 +1496,205 @@ public sealed class Scene3dHumalis : FrameworkElement
         }
     }
 
+    private static bool ChoisirLodCs(double dist, double seuil, bool? etaitLointain)
+    {
+        if (!(seuil > 0d)) return false;
+        if (etaitLointain is null) return dist > seuil;
+        var marge = seuil * ${doubleCs(MARGE_LOD)};
+        return etaitLointain.Value ? dist >= seuil - marge : dist > seuil + marge;
+    }
+
+    private static float[][] PlansFrustumD3d(float[] m)
+    {
+        float[] r0 = { m[0], m[4], m[8], m[12] };
+        float[] r1 = { m[1], m[5], m[9], m[13] };
+        float[] r2 = { m[2], m[6], m[10], m[14] };
+        float[] r3 = { m[3], m[7], m[11], m[15] };
+        static float[] Norm(float a, float b, float c, float d)
+        {
+            var l = (float)Math.Sqrt(a * a + b * b + c * c);
+            return l > 0f ? new[] { a / l, b / l, c / l, d / l } : new[] { a, b, c, d };
+        }
+        return new[]
+        {
+            Norm(r3[0] + r0[0], r3[1] + r0[1], r3[2] + r0[2], r3[3] + r0[3]),
+            Norm(r3[0] - r0[0], r3[1] - r0[1], r3[2] - r0[2], r3[3] - r0[3]),
+            Norm(r3[0] + r1[0], r3[1] + r1[1], r3[2] + r1[2], r3[3] + r1[3]),
+            Norm(r3[0] - r1[0], r3[1] - r1[1], r3[2] - r1[2], r3[3] - r1[3]),
+            Norm(r2[0], r2[1], r2[2], r2[3]),
+            Norm(r3[0] - r2[0], r3[1] - r2[1], r3[2] - r2[2], r3[3] - r2[3]),
+        };
+    }
+
+    private static void EcrireMatriceInstanceCs(float[] cible, int off, float x, float y, float z, float rx, float ry, float rz, float e)
+    {
+        const double rad = Math.PI / 180d;
+        var sx = (float)Math.Sin(rx * rad * 0.5d); var cx = (float)Math.Cos(rx * rad * 0.5d);
+        var sy = (float)Math.Sin(ry * rad * 0.5d); var cy = (float)Math.Cos(ry * rad * 0.5d);
+        var sz = (float)Math.Sin(rz * rad * 0.5d); var cz = (float)Math.Cos(rz * rad * 0.5d);
+        var yx = cy * sx; var yy = sy * cx; var yz = -sy * sx; var yw = cy * cx;
+        var qx = yx * cz + yy * sz; var qy = -yx * sz + yy * cz; var qz = yw * sz + yz * cz; var qw = yw * cz - yz * sz;
+        cible[off] = (1f - 2f * (qy * qy + qz * qz)) * e;
+        cible[off + 1] = 2f * (qx * qy + qz * qw) * e;
+        cible[off + 2] = 2f * (qx * qz - qy * qw) * e;
+        cible[off + 3] = 0f;
+        cible[off + 4] = 2f * (qx * qy - qz * qw) * e;
+        cible[off + 5] = (1f - 2f * (qx * qx + qz * qz)) * e;
+        cible[off + 6] = 2f * (qy * qz + qx * qw) * e;
+        cible[off + 7] = 0f;
+        cible[off + 8] = 2f * (qx * qz + qy * qw) * e;
+        cible[off + 9] = 2f * (qy * qz - qx * qw) * e;
+        cible[off + 10] = (1f - 2f * (qx * qx + qy * qy)) * e;
+        cible[off + 11] = 0f;
+        cible[off + 12] = x; cible[off + 13] = y; cible[off + 14] = z; cible[off + 15] = 1f;
+    }
+
+    private void MajGpuInstances(TamponGpuInstancesD3d gpu, float[] nouveau, int nbNouveau, bool estStatique)
+    {
+        if (nbNouveau <= 0) { gpu.Nb = 0; return; }
+        var aRedim = gpu.Buffer is null || nbNouveau > gpu.Cap || (!estStatique && gpu.Statique);
+        if (aRedim)
+        {
+            var nCap = Math.Max(16, gpu.Cap);
+            while (nCap < nbNouveau) nCap *= 2;
+            gpu.Buffer?.Dispose();
+            gpu.Copie = new float[nCap * 16];
+            Array.Copy(nouveau, 0, gpu.Copie, 0, nbNouveau * 16);
+            gpu.Cap = nCap;
+            gpu.Statique = estStatique;
+            gpu.Nb = nbNouveau;
+            if (estStatique)
+            {
+                gpu.Buffer = appareil!.CreateBuffer(gpu.Copie, new BufferDescription((uint)(nCap * 64), BindFlags.VertexBuffer, ResourceUsage.Default, CpuAccessFlags.None));
+            }
+            else
+            {
+                gpu.Buffer = appareil!.CreateBuffer(new BufferDescription((uint)(nCap * 64), BindFlags.VertexBuffer, ResourceUsage.Dynamic, CpuAccessFlags.Write));
+                var m = ctx!.Map(gpu.Buffer, 0, MapMode.WriteDiscard);
+                try { Marshal.Copy(nouveau, 0, m.DataPointer, nbNouveau * 16); }
+                finally { ctx.Unmap(gpu.Buffer, 0); }
+            }
+            return;
+        }
+        var identique = nbNouveau == gpu.Nb;
+        if (identique)
+        {
+            for (var i = 0; i < nbNouveau * 16; i++)
+            {
+                if (nouveau[i] != gpu.Copie[i]) { identique = false; break; }
+            }
+        }
+        if (identique) return;
+        if (gpu.Statique)
+        {
+            gpu.Buffer?.Dispose();
+            gpu.Statique = false;
+            gpu.Buffer = appareil!.CreateBuffer(new BufferDescription((uint)(gpu.Cap * 64), BindFlags.VertexBuffer, ResourceUsage.Dynamic, CpuAccessFlags.Write));
+        }
+        var map = ctx!.Map(gpu.Buffer!, 0, MapMode.WriteDiscard);
+        try { Marshal.Copy(nouveau, 0, map.DataPointer, nbNouveau * 16); }
+        finally { ctx.Unmap(gpu.Buffer!, 0); }
+        Array.Copy(nouveau, 0, gpu.Copie, 0, nbNouveau * 16);
+        gpu.Nb = nbNouveau;
+    }
+
+    private void PreparerLotInstances(LotInstancesD3d lot, object? source, Modele3dHumalis modP, Modele3dHumalis? modL, Forme3dJeu f, double[] o, float[] vp, double porteeOmbres)
+    {
+        var fiches = source as System.Collections.IList;
+        var n = fiches?.Count ?? 0;
+        if (n > lot.Cap)
+        {
+            var nCap = Math.Max(16, lot.Cap);
+            while (nCap < n) nCap *= 2;
+            var nc = new float[nCap * 7]; var nm = new float[nCap * 16]; var nl = new byte[nCap];
+            Array.Copy(lot.Champs, 0, nc, 0, lot.NbSource * 7);
+            Array.Copy(lot.Matrices, 0, nm, 0, lot.NbSource * 16);
+            Array.Copy(lot.EtatLod, 0, nl, 0, lot.NbSource);
+            lot.Champs = nc; lot.Matrices = nm; lot.EtatLod = nl;
+            lot.BufP = new float[nCap * 16]; lot.BufL = new float[nCap * 16];
+            lot.BufOP = new float[nCap * 16]; lot.BufOL = new float[nCap * 16];
+            lot.Cap = nCap;
+        }
+        var recalc = 0;
+        var tailleChangee = n != lot.NbSource;
+        for (var i = 0; i < n; i++)
+        {
+            var it = fiches![i];
+            var x = (float)V.N(V.Champ(it, "x"));
+            var y = (float)V.N(V.Champ(it, "y"));
+            var z = (float)V.N(V.Champ(it, "z"));
+            var rx = (float)V.N(V.Champ(it, "rx"));
+            var ryBrut = V.Champ(it, "ry");
+            var ry = (float)V.N(ryBrut ?? V.Champ(it, "rotation"));
+            var rz = (float)V.N(V.Champ(it, "rz"));
+            var eBrut = V.Champ(it, "echelle");
+            var e = eBrut is null ? 1f : (float)V.N(eBrut);
+            var b = i * 7;
+            if (i >= lot.NbSource || lot.Champs[b] != x || lot.Champs[b + 1] != y || lot.Champs[b + 2] != z || lot.Champs[b + 3] != rx || lot.Champs[b + 4] != ry || lot.Champs[b + 5] != rz || lot.Champs[b + 6] != e)
+            {
+                lot.Champs[b] = x; lot.Champs[b + 1] = y; lot.Champs[b + 2] = z;
+                lot.Champs[b + 3] = rx; lot.Champs[b + 4] = ry; lot.Champs[b + 5] = rz; lot.Champs[b + 6] = e;
+                EcrireMatriceInstanceCs(lot.Matrices, i * 16, x, y, z, rx, ry, rz, e);
+                if (i >= lot.NbSource) lot.EtatLod[i] = 0;
+                recalc++;
+            }
+        }
+        lot.NbSource = n;
+        if (lot.InitFait && (tailleChangee || recalc > 0)) lot.Statique = false;
+        var portee = Math.Max(0.1d, f.PorteeInstances);
+        var seuil = modL is not null && f.DistanceLointain > 0d ? f.DistanceLointain : 0d;
+        var pOmb = f.SansOmbre ? 0d : Math.Min(portee, porteeOmbres);
+        var camChangee = !lot.InitFait || portee != lot.Portee || seuil != lot.Seuil || pOmb != lot.POmb;
+        if (!camChangee) for (var k = 0; k < 3; k++) if (Math.Abs(lot.Oeil[k] - o[k]) > 0.000001d) { camChangee = true; break; }
+        if (!camChangee) for (var k = 0; k < 16; k++) if (Math.Abs(lot.Vp[k] - vp[k]) > 0.000001f) { camChangee = true; break; }
+        if (lot.InitFait && !tailleChangee && recalc == 0 && !camChangee) return;
+        if (lot.InitFait && camChangee) lot.Statique = false;
+        lot.InitFait = true;
+        Array.Copy(o, 0, lot.Oeil, 0, 3);
+        Array.Copy(vp, 0, lot.Vp, 0, 16);
+        lot.Portee = portee; lot.Seuil = seuil; lot.POmb = pOmb;
+        var plans = PlansFrustumD3d(vp);
+        var cb = modP.CentreBoite; var rb = modP.RayonBoite;
+        int nbP = 0, nbL = 0, nbOP = 0, nbOL = 0;
+        for (var i = 0; i < n; i++)
+        {
+            var baseIdx = i * 16;
+            var eVal = Math.Abs(lot.Champs[i * 7 + 6]);
+            var cx = lot.Matrices[baseIdx] * cb[0] + lot.Matrices[baseIdx + 4] * cb[1] + lot.Matrices[baseIdx + 8] * cb[2] + lot.Matrices[baseIdx + 12];
+            var cy = lot.Matrices[baseIdx + 1] * cb[0] + lot.Matrices[baseIdx + 5] * cb[1] + lot.Matrices[baseIdx + 9] * cb[2] + lot.Matrices[baseIdx + 13];
+            var cz = lot.Matrices[baseIdx + 2] * cb[0] + lot.Matrices[baseIdx + 6] * cb[1] + lot.Matrices[baseIdx + 10] * cb[2] + lot.Matrices[baseIdx + 14];
+            var rMonde = (double)(rb * eVal);
+            double dx = cx - o[0], dy = cy - o[1], dz = cz - o[2];
+            var dist = Math.Sqrt(dx * dx + dy * dy + dz * dz);
+            if (dist - rMonde > portee) continue;
+            var loin = false;
+            if (seuil > 0d)
+            {
+                bool? prev = lot.EtatLod[i] == 0 ? (bool?)null : (lot.EtatLod[i] == 2);
+                loin = ChoisirLodCs(dist, seuil, prev);
+                lot.EtatLod[i] = loin ? (byte)2 : (byte)1;
+            }
+            if (pOmb > 0d && dist - rMonde <= pOmb)
+            {
+                if (loin) { Array.Copy(lot.Matrices, baseIdx, lot.BufOL, nbOL * 16, 16); nbOL++; }
+                else { Array.Copy(lot.Matrices, baseIdx, lot.BufOP, nbOP * 16, 16); nbOP++; }
+            }
+            var dedans = true;
+            var rF = (float)rMonde;
+            foreach (var pl in plans)
+            {
+                if (pl[0] * cx + pl[1] * cy + pl[2] * cz + pl[3] < -rF) { dedans = false; break; }
+            }
+            if (!dedans) continue;
+            if (loin) { Array.Copy(lot.Matrices, baseIdx, lot.BufL, nbL * 16, 16); nbL++; }
+            else { Array.Copy(lot.Matrices, baseIdx, lot.BufP, nbP * 16, 16); nbP++; }
+        }
+        MajGpuInstances(lot.GpuP, lot.BufP, nbP, lot.Statique);
+        MajGpuInstances(lot.GpuL, lot.BufL, nbL, lot.Statique);
+        MajGpuInstances(lot.GpuOP, lot.BufOP, nbOP, lot.Statique);
+        MajGpuInstances(lot.GpuOL, lot.BufOL, nbOL, lot.Statique);
+    }
+
     private void Rendre(int l, int h, List<Forme3dJeu> liste, Dictionary<string, Materiau3dJeu> mats)
     {
         var c = ctx!;
@@ -1449,17 +1729,43 @@ public sealed class Scene3dHumalis : FrameworkElement
         // Évaluation des poses d'animation une seule fois par image (partagée entre ombres et couleur).
         var dtAnim = dernierPasAnim < 0 ? 0f : Math.Max(0f, (pas - dernierPasAnim) / 60f);
         dernierPasAnim = pas;
-        var posesParForme = new Dictionary<int, (Modele3dHumalis Modele, float[][] Mondes)>();
+        var posesParForme = new Dictionary<int, (string Nom, Modele3dHumalis Modele, float[][] Mondes)>();
+        var lotsParForme = new Dictionary<int, (LotInstancesD3d Lot, Modele3dHumalis ModP, string NomP, float[][] MondesP, Modele3dHumalis? ModL, string? NomL, float[][]? MondesL)>();
         var rangsModeles = new Dictionary<string, int>();
+        var rangsLots = new Dictionary<string, int>();
+        var porteeOmbres = soleil is { Ombres: true } ? Math.Max(5d, soleil.PorteeOmbres ?? 60d) : 0d;
         for (var idx = 0; idx < liste.Count; idx++)
         {
             var fm = liste[idx];
-            if (fm.Genre is not ("mod" or "veh") || fm.Modele is not string nomMod || ModeleDe(nomMod) is not Modele3dHumalis mod) continue;
-            var rang = rangsModeles.TryGetValue(nomMod, out var rg) ? rg : 0;
-            rangsModeles[nomMod] = rang + 1;
-            var cleAnim = $"{nomMod}#{rang}";
-            if (!anims.TryGetValue(cleAnim, out var etatAnim)) anims[cleAnim] = etatAnim = new Modele3dHumalis.EtatAnimModele();
-            posesParForme[idx] = (mod, mod.Evaluer(fm, dtAnim, etatAnim));
+            if (fm.Genre is ("mod" or "veh") && fm.Modele is string nomMod)
+            {
+                var rang = rangsModeles.TryGetValue(nomMod, out var rg) ? rg : 0;
+                rangsModeles[nomMod] = rang + 1;
+                var nomChoisi = nomMod;
+                if (fm.Genre == "mod" && fm.ModeleLointain is string nomLoin && fm.DistanceLointain > 0d)
+                {
+                    var cleLod = $"{nomMod}|{nomLoin}#{rang}";
+                    double dx = fm.X - o[0], dy = fm.Y - o[1], dz = fm.Z - o[2];
+                    var dist = Math.Sqrt(dx * dx + dy * dy + dz * dz);
+                    var loin = ChoisirLodCs(dist, fm.DistanceLointain, lods.TryGetValue(cleLod, out var pv) ? (bool?)pv : null);
+                    lods[cleLod] = loin;
+                    if (loin && ModeleDe(nomLoin) is not null) nomChoisi = nomLoin;
+                }
+                if (ModeleDe(nomChoisi) is not Modele3dHumalis mod) continue;
+                var cleAnim = $"{nomChoisi}#{rang}";
+                if (!anims.TryGetValue(cleAnim, out var etatAnim)) anims[cleAnim] = etatAnim = new Modele3dHumalis.EtatAnimModele();
+                posesParForme[idx] = (nomChoisi, mod, mod.Evaluer(fm, dtAnim, etatAnim));
+            }
+            else if (fm.Genre == "mods" && fm.Modele is string nomInst && ModeleDe(nomInst) is Modele3dHumalis modP)
+            {
+                var modL = fm.ModeleLointain is string nl ? ModeleDe(nl) : null;
+                var rang = rangsLots.TryGetValue(nomInst, out var rg) ? rg : 0;
+                rangsLots[nomInst] = rang + 1;
+                var cleLot = $"{nomInst}|{fm.ModeleLointain ?? ""}#{rang}";
+                if (!lotsInstances.TryGetValue(cleLot, out var lot)) lotsInstances[cleLot] = lot = new LotInstancesD3d();
+                PreparerLotInstances(lot, fm.SourceInstances, modP, modL, fm, o, vp, porteeOmbres);
+                lotsParForme[idx] = (lot, modP, nomInst, modP.Poses(null, 0), modL, fm.ModeleLointain, modL?.Poses(null, 0));
+            }
         }
 
         // Passe profondeur des ombres (3 cascades) : exécutée uniquement si le soleil demande « ombres ».
@@ -1481,7 +1787,7 @@ public sealed class Scene3dHumalis : FrameworkElement
                 c.ClearDepthStencilView(vuesOmbre![k], DepthStencilClearFlags.Depth, 1, 0);
                 c.OMSetRenderTargets(Array.Empty<ID3D11RenderTargetView>(), vuesOmbre[k]);
                 var matL = cascades.Value.Matrices[k];
-                var ombrePeauActif = false;
+                var ombrePipe = 0;
                 c.IASetInputLayout(disposition);
                 c.VSSetShader(vsOmbre);
                 for (var numero = 0; numero < liste.Count; numero++)
@@ -1493,7 +1799,7 @@ public sealed class Scene3dHumalis : FrameworkElement
                     var e = (float)f.E;
                     if (f.Genre is "cube" or "sphere" or "plan")
                     {
-                        if (ombrePeauActif) { c.IASetInputLayout(disposition); c.VSSetShader(vsOmbre); ombrePeauActif = false; }
+                        if (ombrePipe != 0) { c.IASetInputLayout(disposition); c.VSSetShader(vsOmbre); ombrePipe = 0; }
                         var taille = f.Genre == "sphere" ? new[] { (float)(2 * f.R), (float)(2 * f.R), (float)(2 * f.R) } : new[] { (float)f.L, f.Genre == "plan" ? 1 : (float)f.H, (float)f.P };
                         var modeleMat = M3.TRS(position, rotation, taille.Select(t => t * e).ToArray());
                         c.UpdateSubresource<float>(modeleMat.Concat(matL).Concat(M3.Identite).ToArray(), cbObjet!);
@@ -1502,9 +1808,9 @@ public sealed class Scene3dHumalis : FrameworkElement
                         c.IASetIndexBuffer(g.I, Format.R32_UInt, 0);
                         c.DrawIndexed((uint)g.Nombre, 0, 0);
                     }
-                    else if (f.Genre is "mod" or "veh" && f.Modele is string nom && posesParForme.TryGetValue(numero, out var info))
+                    else if (f.Genre is "mod" or "veh" && posesParForme.TryGetValue(numero, out var info))
                     {
-                        var (modele, mondes) = info;
+                        var (nom, modele, mondes) = info;
                         var racine = M3.TRS(position, rotation, new[] { e, e, e });
                         for (var i = 0; i < modele.Noeuds.Count; i++)
                         {
@@ -1517,7 +1823,7 @@ public sealed class Scene3dHumalis : FrameworkElement
                                 {
                                     var cleP = $"{nom}#{maillage}#{kk}#peau";
                                     if (!tamponsPeau.TryGetValue(cleP, out var tp)) tamponsPeau[cleP] = tp = TamponPeau(p.P, p.N, p.U, p.J, p.W, p.I);
-                                    if (!ombrePeauActif) { c.IASetInputLayout(dispositionPeau); c.VSSetShader(vsOmbrePeau); ombrePeauActif = true; }
+                                    if (ombrePipe != 1) { c.IASetInputLayout(dispositionPeau); c.VSSetShader(vsOmbrePeau); ombrePipe = 1; }
                                     modele.MatricesOs(peau, mondes, tamponOs);
                                     c.UpdateSubresource<float>(tamponOs, cbOs!);
                                     c.UpdateSubresource<float>(racine.Concat(matL).Concat(M3.Identite).ToArray(), cbObjet!);
@@ -1529,7 +1835,7 @@ public sealed class Scene3dHumalis : FrameworkElement
                                 {
                                     var cle = $"{nom}#{maillage}#{kk}";
                                     if (!tampons.TryGetValue(cle, out var t)) tampons[cle] = t = Tampon(p.P, p.N, p.U, p.I, false);
-                                    if (ombrePeauActif) { c.IASetInputLayout(disposition); c.VSSetShader(vsOmbre); ombrePeauActif = false; }
+                                    if (ombrePipe != 0) { c.IASetInputLayout(disposition); c.VSSetShader(vsOmbre); ombrePipe = 0; }
                                     c.UpdateSubresource<float>(M3.Multiplier(racine, mondes[i]).Concat(matL).Concat(M3.Identite).ToArray(), cbObjet!);
                                     c.IASetVertexBuffers(0, new[] { t.P, t.N, t.U }, new uint[] { 12, 12, 8 }, new uint[] { 0, 0, 0 });
                                     c.IASetIndexBuffer(t.I, Format.R32_UInt, 0);
@@ -1538,9 +1844,34 @@ public sealed class Scene3dHumalis : FrameworkElement
                             }
                         }
                     }
+                    else if (f.Genre == "mods" && lotsParForme.TryGetValue(numero, out var infoLotO))
+                    {
+                        void TracerOmbreLot(Modele3dHumalis? mod, string? nomMod, float[][]? mondes, TamponGpuInstancesD3d gpu)
+                        {
+                            if (mod is null || nomMod is null || mondes is null || gpu.Buffer is null || gpu.Nb <= 0) return;
+                            if (ombrePipe != 2) { c.IASetInputLayout(dispositionInstances); c.VSSetShader(vsOmbreInstances); ombrePipe = 2; }
+                            for (var i = 0; i < mod.Noeuds.Count; i++)
+                            {
+                                var noeud = mod.Noeuds[i];
+                                if (noeud.Maillage is not int maillage || maillage >= mod.Primitives.Count) continue;
+                                c.UpdateSubresource<float>(mondes[i].Concat(matL).Concat(M3.Identite).ToArray(), cbObjet!);
+                                for (var kk = 0; kk < mod.Primitives[maillage].Count; kk++)
+                                {
+                                    var p = mod.Primitives[maillage][kk];
+                                    var cle = $"{nomMod}#{maillage}#{kk}";
+                                    if (!tampons.TryGetValue(cle, out var t)) tampons[cle] = t = Tampon(p.P, p.N, p.U, p.I, false);
+                                    c.IASetVertexBuffers(0, new[] { t.P, t.N, t.U, gpu.Buffer }, new uint[] { 12, 12, 8, 64 }, new uint[] { 0, 0, 0, 0 });
+                                    c.IASetIndexBuffer(t.I, Format.R32_UInt, 0);
+                                    c.DrawIndexedInstanced((uint)t.Nombre, (uint)gpu.Nb, 0, 0, 0);
+                                }
+                            }
+                        }
+                        TracerOmbreLot(infoLotO.ModP, infoLotO.NomP, infoLotO.MondesP, infoLotO.Lot.GpuOP);
+                        TracerOmbreLot(infoLotO.ModL, infoLotO.NomL, infoLotO.MondesL, infoLotO.Lot.GpuOL);
+                    }
                     else if (f.Genre == "terrain" && f.Terrain is string nomTerr && TuilesTerrain(nomTerr, f.L, f.P, f.H) is List<TuileGpu> tuilesO)
                     {
-                        if (ombrePeauActif) { c.IASetInputLayout(disposition); c.VSSetShader(vsOmbre); ombrePeauActif = false; }
+                        if (ombrePipe != 0) { c.IASetInputLayout(disposition); c.VSSetShader(vsOmbre); ombrePipe = 0; }
                         var matT = M3.TRS(position, new[] { 0f, 0f, 0f, 1f }, new[] { 1f, 1f, 1f });
                         c.UpdateSubresource<float>(matT.Concat(matL).Concat(M3.Identite).ToArray(), cbObjet!);
                         var distMax = Math.Max(f.L, f.P);
@@ -1635,7 +1966,7 @@ public sealed class Scene3dHumalis : FrameworkElement
         lum[basePostOmbres + 7] = nuagesVal;
         lum[basePostOmbres + 12] = (float)soleilVers[0]; lum[basePostOmbres + 13] = (float)soleilVers[1]; lum[basePostOmbres + 14] = (float)soleilVers[2];
 
-        var peauActif = false;
+        var pipeActif = 0;
         void RemplirMateriauRiche(
             float[] couleur, double metal, double rugosite, bool recoitOmbre,
             ID3D11ShaderResourceView? tex, ID3D11ShaderResourceView? relief, ID3D11ShaderResourceView? carteRug, double repetition,
@@ -1673,7 +2004,7 @@ public sealed class Scene3dHumalis : FrameworkElement
         }
         void Tracer((ID3D11Buffer P, ID3D11Buffer N, ID3D11Buffer U, ID3D11Buffer I, int Nombre) g, float[] modele, float[] couleur, double metal, double rugosite, ID3D11ShaderResourceView? tex, bool recoitOmbre, ID3D11ShaderResourceView? relief = null, ID3D11ShaderResourceView? carteRug = null, double repetition = 1.0, (float[] Couleur, double Metal, double Rugosite, ID3D11ShaderResourceView? Tex, ID3D11ShaderResourceView? Relief, ID3D11ShaderResourceView? CarteRug, double Repetition)? pente = null)
         {
-            if (peauActif) { c.IASetInputLayout(disposition); c.VSSetShader(vs); peauActif = false; }
+            if (pipeActif != 0) { c.IASetInputLayout(disposition); c.VSSetShader(vs); pipeActif = 0; }
             c.UpdateSubresource<float>(modele.Concat(vp).Concat(M3.Normales(modele)).ToArray(), cbObjet!);
             RemplirMateriauRiche(couleur, metal, rugosite, recoitOmbre, tex, relief, carteRug, repetition, pente);
             c.IASetVertexBuffers(0, new[] { g.P, g.N, g.U }, new uint[] { 12, 12, 8 }, new uint[] { 0, 0, 0 });
@@ -1682,13 +2013,23 @@ public sealed class Scene3dHumalis : FrameworkElement
         }
         void TracerPeau((ID3D11Buffer P, ID3D11Buffer N, ID3D11Buffer U, ID3D11Buffer J, ID3D11Buffer W, ID3D11Buffer I, int Nombre) g, float[] modele, float[] couleur, double metal, double rugosite, ID3D11ShaderResourceView? tex, bool recoitOmbre, ID3D11ShaderResourceView? relief = null, ID3D11ShaderResourceView? carteRug = null)
         {
-            if (!peauActif) { c.IASetInputLayout(dispositionPeau); c.VSSetShader(vsPeau); peauActif = true; }
+            if (pipeActif != 1) { c.IASetInputLayout(dispositionPeau); c.VSSetShader(vsPeau); pipeActif = 1; }
             c.UpdateSubresource<float>(tamponOs, cbOs!);
             c.UpdateSubresource<float>(modele.Concat(vp).Concat(M3.Normales(modele)).ToArray(), cbObjet!);
             RemplirMateriauRiche(couleur, metal, rugosite, recoitOmbre, tex, relief, carteRug, 1.0, null);
             c.IASetVertexBuffers(0, new[] { g.P, g.N, g.U, g.J, g.W }, new uint[] { 12, 12, 8, 16, 16 }, new uint[] { 0, 0, 0, 0, 0 });
             c.IASetIndexBuffer(g.I, Format.R32_UInt, 0);
             c.DrawIndexed((uint)g.Nombre, 0, 0);
+        }
+        void TracerInstances((ID3D11Buffer P, ID3D11Buffer N, ID3D11Buffer U, ID3D11Buffer I, int Nombre) g, float[] modele, ID3D11Buffer bufInst, int nbInst, float[] couleur, double metal, double rugosite, ID3D11ShaderResourceView? tex, bool recoitOmbre, ID3D11ShaderResourceView? relief = null, ID3D11ShaderResourceView? carteRug = null)
+        {
+            if (nbInst <= 0) return;
+            if (pipeActif != 2) { c.IASetInputLayout(dispositionInstances); c.VSSetShader(vsInstances); pipeActif = 2; }
+            c.UpdateSubresource<float>(modele.Concat(vp).Concat(M3.Normales(modele)).ToArray(), cbObjet!);
+            RemplirMateriauRiche(couleur, metal, rugosite, recoitOmbre, tex, relief, carteRug, 1.0, null);
+            c.IASetVertexBuffers(0, new[] { g.P, g.N, g.U, bufInst }, new uint[] { 12, 12, 8, 64 }, new uint[] { 0, 0, 0, 0 });
+            c.IASetIndexBuffer(g.I, Format.R32_UInt, 0);
+            c.DrawIndexedInstanced((uint)g.Nombre, (uint)nbInst, 0, 0, 0);
         }
         ID3D11ShaderResourceView? TexRessource(string? nom, ID3D11ShaderResourceView? defaut = null) =>
             nom is string nt ? TextureDe(nt, () => Medias.Adresse(nt) is Uri u ? File.ReadAllBytes(u.LocalPath) : null, defaut) : null;
@@ -1709,9 +2050,9 @@ public sealed class Scene3dHumalis : FrameworkElement
                 var rugVal = mat?.Rugosite ?? (mat?.CarteRugosite is not null ? 1.0 : 0.5);
                 Tracer(tampons[f.Genre], M3.TRS(position, rotation, taille.Select(t => t * e).ToArray()), M3.Lineaire(mat?.Couleur ?? f.Couleur, new[] { 0.8f, 0.8f, 0.8f }), mat?.Metal ?? 0, rugVal, tex, !f.SansOmbre, relief, carteRug, mat?.Repetition ?? 1.0);
             }
-            else if (f.Genre is "mod" or "veh" && f.Modele is string nom && posesParForme.TryGetValue(numero, out var info))
+            else if (f.Genre is "mod" or "veh" && posesParForme.TryGetValue(numero, out var info))
             {
-                var (modele, mondes) = info;
+                var (nom, modele, mondes) = info;
                 var racine = M3.TRS(position, rotation, new[] { e, e, e });
                 for (var i = 0; i < modele.Noeuds.Count; i++)
                 {
@@ -1740,6 +2081,32 @@ public sealed class Scene3dHumalis : FrameworkElement
                         }
                     }
                 }
+            }
+            else if (f.Genre == "mods" && lotsParForme.TryGetValue(numero, out var infoLot))
+            {
+                void TracerLot(Modele3dHumalis? mod, string? nomMod, float[][]? mondes, TamponGpuInstancesD3d gpu)
+                {
+                    if (mod is null || nomMod is null || mondes is null || gpu.Buffer is null || gpu.Nb <= 0) return;
+                    for (var i = 0; i < mod.Noeuds.Count; i++)
+                    {
+                        var noeud = mod.Noeuds[i];
+                        if (noeud.Maillage is not int maillage || maillage >= mod.Primitives.Count) continue;
+                        for (var k = 0; k < mod.Primitives[maillage].Count; k++)
+                        {
+                            var p = mod.Primitives[maillage][k];
+                            var mat = p.Materiau >= 0 && p.Materiau < mod.Materiaux.Count ? mod.Materiaux[p.Materiau] : null;
+                            var couleur = mat?.Couleur ?? new[] { 0.8f, 0.8f, 0.8f, 1 };
+                            var tex = mat?.Texture is int idx ? TextureDe($"{nomMod}#image{idx}", () => idx < mod.Images.Count ? mod.Images[idx] : null) : null;
+                            var relief = mat?.Relief is int idxR ? TextureDe($"{nomMod}#relief{idxR}", () => idxR < mod.Images.Count ? mod.Images[idxR] : null, normaleNeutre) : null;
+                            var carteRug = mat?.CarteRugosite is int idxG ? TextureDe($"{nomMod}#rug{idxG}", () => idxG < mod.Images.Count ? mod.Images[idxG] : null) : null;
+                            var cle = $"{nomMod}#{maillage}#{k}";
+                            if (!tampons.TryGetValue(cle, out var t)) tampons[cle] = t = Tampon(p.P, p.N, p.U, p.I, false);
+                            TracerInstances(t, mondes[i], gpu.Buffer, gpu.Nb, couleur, mat?.Metal ?? 0, mat?.Rugosite ?? 0.5, tex, !f.SansOmbre, relief, carteRug);
+                        }
+                    }
+                }
+                TracerLot(infoLot.ModP, infoLot.NomP, infoLot.MondesP, infoLot.Lot.GpuP);
+                TracerLot(infoLot.ModL, infoLot.NomL, infoLot.MondesL, infoLot.Lot.GpuL);
             }
             else if (f.Genre == "terrain" && f.Terrain is string nomTerr && TuilesTerrain(nomTerr, f.L, f.P, f.H) is List<TuileGpu> tuiles)
             {
@@ -1852,6 +2219,8 @@ public sealed class Scene3dHumalis : FrameworkElement
         tampons.Clear();
         foreach (var tp in tamponsPeau.Values) { tp.P.Dispose(); tp.N.Dispose(); tp.U.Dispose(); tp.J.Dispose(); tp.W.Dispose(); tp.I.Dispose(); }
         tamponsPeau.Clear();
+        foreach (var lot in lotsInstances.Values) lot.Liberer();
+        lotsInstances.Clear();
         foreach (var lt in tuilesTerrains.Values) foreach (var tuile in lt) foreach (var nv in tuile.Niveaux) { nv.P.Dispose(); nv.N.Dispose(); nv.U.Dispose(); nv.I.Dispose(); }
         tuilesTerrains.Clear();
         foreach (var t in textures.Values) t?.Dispose();
@@ -1860,7 +2229,7 @@ public sealed class Scene3dHumalis : FrameworkElement
         ciels.Clear();
         if (vuesOmbre is not null) foreach (var vo in vuesOmbre) vo?.Dispose();
         vuesOmbre = null;
-        foreach (var d in new IDisposable?[] { vueCible, vueProfondeur, cible, copie, profondeur, ombreSrv, ombreTex, ombreVideSrv, ombreVideTex, cubeVideSrv, vs, vsPeau, ps, vsCiel, psCiel, vsOmbre, vsOmbrePeau, disposition, dispositionPeau, cbObjet, cbLumieres, cbCiel, cbOs, echantillon, echantillonOmbre, raster, rasterOmbre, rasterTerrain, rasterOmbreTerrain, avecProfondeur, sansProfondeur, blanc, normaleNeutre, ctx, appareil }) d?.Dispose();
+        foreach (var d in new IDisposable?[] { vueCible, vueProfondeur, cible, copie, profondeur, ombreSrv, ombreTex, ombreVideSrv, ombreVideTex, cubeVideSrv, vs, vsPeau, vsInstances, ps, vsCiel, psCiel, vsOmbre, vsOmbrePeau, vsOmbreInstances, disposition, dispositionPeau, dispositionInstances, cbObjet, cbLumieres, cbCiel, cbOs, echantillon, echantillonOmbre, raster, rasterOmbre, rasterTerrain, rasterOmbreTerrain, avecProfondeur, sansProfondeur, blanc, normaleNeutre, ctx, appareil }) d?.Dispose();
         appareil = null;
         cible = null;
     }

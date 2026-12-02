@@ -254,6 +254,32 @@ fn deformerNormaleHumalis(mPeau: mat4x4f, normale: vec3f) -> vec3f {
 `;
 
 /**
+ * Transformation des sommets et normales par matrice d'instance (niveau 5D, phrase 46) : écrit UNE fois ici,
+ * traduit en GLSL ES 3.00 (WebGL 2 / OpenGL ES 3.0), MSL (Metal), HLSL (Direct3D 11) et WGSL.
+ * Les quatre colonnes de la matrice d'instance sont passées explicitement pour éviter toute divergence
+ * ligne/colonne entre GLSL/MSL et HLSL.
+ */
+export const INSTANCIATION = `
+fn appliquerColonnesHumalis(c0: vec4f, c1: vec4f, c2: vec4f, c3: vec4f, v: vec4f) -> vec4f {
+  return c0 * v.x + c1 * v.y + c2 * v.z + c3 * v.w;
+}
+
+fn normaleColonnesHumalis(c0: vec3f, c1: vec3f, c2: vec3f, normale: vec3f) -> vec3f {
+  let cof0: vec3f = cross(c1, c2);
+  let cof1: vec3f = cross(c2, c0);
+  let cof2: vec3f = cross(c0, c1);
+  let det: f32 = dot(c0, cof0);
+  var signe: f32 = 1.0;
+  if (det < 0.0) {
+    signe = -1.0;
+  }
+  let n: vec3f = (cof0 * normale.x + cof1 * normale.y + cof2 * normale.z) * signe;
+  let l: f32 = length(n);
+  return n / max(l, 0.0001);
+}
+`;
+
+/**
  * Matériaux riches et terrain (niveau 5C, phrases 45 et 47) :
  * - relief (normales en espace tangent par repère cotangent issu des dérivées d'écran, sans changer les sommets) ;
  * - mélange de pente au-delà de 35° (cos(35°) = 0.819152, transition douce jusqu'à 45° où cos(45°) = 0.707107).
@@ -335,6 +361,22 @@ void main() {
 }
 `;
 
+export const GLSL_OMBRE_SOMMETS_INSTANCES = `#version 300 es
+layout(location = 0) in vec3 aPosition;
+layout(location = 5) in vec4 aInst0;
+layout(location = 6) in vec4 aInst1;
+layout(location = 7) in vec4 aInst2;
+layout(location = 8) in vec4 aInst3;
+uniform mat4 uModele;
+uniform mat4 uLumiereVP;
+${traduireNuanceur(INSTANCIATION, 'glsl')}
+void main() {
+  vec4 pNoeud = uModele * vec4(aPosition, 1.0);
+  vec4 p = appliquerColonnesHumalis(aInst0, aInst1, aInst2, aInst3, pNoeud);
+  gl_Position = uLumiereVP * p;
+}
+`;
+
 export const GLSL_OMBRE_PIXELS = `#version 300 es
 precision highp float;
 void main() {}
@@ -387,6 +429,32 @@ void main() {
   vec4 p = uModele * vec4(posPeau, 1.0);
   vPosition = p.xyz;
   vNormale = uNormales * normPeau;
+  vUv = aUv;
+  gl_Position = uVueProjection * p;
+}
+`;
+
+export const GLSL_SOMMETS_INSTANCES = `#version 300 es
+layout(location = 0) in vec3 aPosition;
+layout(location = 1) in vec3 aNormale;
+layout(location = 2) in vec2 aUv;
+layout(location = 5) in vec4 aInst0;
+layout(location = 6) in vec4 aInst1;
+layout(location = 7) in vec4 aInst2;
+layout(location = 8) in vec4 aInst3;
+uniform mat4 uModele;
+uniform mat4 uVueProjection;
+uniform mat3 uNormales;
+out vec3 vPosition;
+out vec3 vNormale;
+out vec2 vUv;
+${traduireNuanceur(INSTANCIATION, 'glsl')}
+void main() {
+  vec4 pNoeud = uModele * vec4(aPosition, 1.0);
+  vec4 p = appliquerColonnesHumalis(aInst0, aInst1, aInst2, aInst3, pNoeud);
+  vec3 nNoeud = uNormales * aNormale;
+  vPosition = p.xyz;
+  vNormale = normaleColonnesHumalis(aInst0.xyz, aInst1.xyz, aInst2.xyz, nNoeud);
   vUv = aUv;
   gl_Position = uVueProjection * p;
 }

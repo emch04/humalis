@@ -548,8 +548,8 @@ export class GenerateurBloc implements HoteActions {
   /** Une forme d'une scène 3d : Forme3dJeu (Humalis/Jeux3D.cs). */
   private forme3dCs(f: FormeRI): string {
     const n = (v: Valeur | undefined) => (v ? this.x.enNombre(v) : undefined);
-    const genre = { vue: 'vue', poursuite: 'suit', modele: 'mod', cube: 'cube', sphere: 'sphere', plan: 'plan', terrain: 'terrain', soleil: 'soleil', lumiere: 'lum', ambiante: 'amb', natif: 'natif', ciel: 'ciel', brouillard: 'brouillard', vehicule: 'veh', personnage: 'perso' }[f.genre as string] ?? f.genre;
-    const sansPlace = f.genre === 'soleil' || f.genre === 'ambiante' || f.genre === 'poursuite' || f.genre === 'ciel' || f.genre === 'brouillard';
+    const genre = { vue: 'vue', poursuite: 'suit', modele: 'mod', modeles: 'mods', cube: 'cube', sphere: 'sphere', plan: 'plan', terrain: 'terrain', soleil: 'soleil', lumiere: 'lum', ambiante: 'amb', natif: 'natif', ciel: 'ciel', brouillard: 'brouillard', vehicule: 'veh', personnage: 'perso' }[f.genre as string] ?? f.genre;
+    const sansPlace = f.genre === 'soleil' || f.genre === 'ambiante' || f.genre === 'poursuite' || f.genre === 'ciel' || f.genre === 'brouillard' || f.genre === 'modeles';
     const champs: [string, string | undefined][] = [
       ['Genre', chaineCs(genre)],
       ['X', sansPlace ? undefined : n(f.x)], ['Y', sansPlace ? undefined : n(f.y)], ['Z', n(f.z)],
@@ -557,7 +557,7 @@ export class GenerateurBloc implements HoteActions {
       ['Rx', n(f.rotation3?.[0])], ['Ry', n(f.rotation3?.[1])], ['Rz', n(f.rotation3?.[2])],
       ['Couleur', f.couleur ? this.x.enTexte(f.couleur) : undefined],
       ['Materiau', f.materiau !== undefined ? chaineCs(f.materiau) : undefined],
-      ['Modele', (f.genre === 'modele' || f.genre === 'vehicule') && f.fichier !== undefined ? chaineCs(`${nomDeLaCopie(f.fichier)}.hmod`) : undefined],
+      ['Modele', (f.genre === 'modele' || f.genre === 'vehicule' || f.genre === 'modeles') && f.fichier !== undefined ? chaineCs(`${nomDeLaCopie(f.fichier)}.hmod`) : undefined],
       ['Animation', f.animationModele ? this.x.enTexte(f.animationModele) : undefined],
       ['Suivi', f.suivi ? this.x.expr(f.suivi) : undefined],
       ['D', n(f.distance)], ['Champ', n(f.champ)],
@@ -589,6 +589,10 @@ export class GenerateurBloc implements HoteActions {
       ['Terrain', f.genre === 'terrain' && f.fichier !== undefined ? chaineCs(`${nomDeLaCopie(f.fichier)}.hterr`) : undefined],
       ['TerrainFichier', f.genre === 'terrain' && f.fichier !== undefined ? chaineCs(f.fichier) : undefined],
       ['MateriauPente', f.materiauPente !== undefined ? chaineCs(f.materiauPente) : undefined],
+      ['ModeleLointain', (f.genre === 'modele' || f.genre === 'modeles') && f.modeleLointain !== undefined ? chaineCs(`${nomDeLaCopie(f.modeleLointain)}.hmod`) : undefined],
+      ['DistanceLointain', n(f.distanceLointain)],
+      ['PorteeInstances', f.genre === 'modeles' ? n(f.portee) : undefined],
+      ['SourceInstances', f.genre === 'modeles' && f.sourceInstances ? this.x.expr(f.sourceInstances) : undefined],
     ];
     return `new Forme3dJeu { ${champs.filter(([, v]) => v !== undefined).map(([k, v]) => `${k} = ${v}`).join(', ')} }`;
   }

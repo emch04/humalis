@@ -31,6 +31,7 @@ import { commenceUneValeur } from './elements.js';
 import { analyserFormeAtmosphere, lireOptionOmbres, lireSansOmbre } from './atmosphere.js';
 import { lireOptionAnimation, lireOptionMelange, lireOptionVitesseAnimation } from './squelettes.js';
 import { analyserFormeTerrain } from './terrain.js';
+import { analyserFormeInstances, lireOptionModeleLointain } from './instances.js';
 
 /** Ce que le parser prête à la 3D. */
 export interface Outils3d {
@@ -128,6 +129,8 @@ export function analyserForme3d(flux: FluxTokens, outils: Outils3d): FormeScene 
   if (atmosphere) return atmosphere;
   const terrain = analyserFormeTerrain(flux, outils);
   if (terrain) return terrain;
+  const instances = analyserFormeInstances(flux, outils);
+  if (instances) return instances;
   const token = flux.actuel();
   const zero: Expression = { type: 'Nombre', valeur: 0, ligne: token.ligne };
   const base = { type: 'FormeScene' as const, x: zero, y: zero, ligne: token.ligne };
@@ -277,7 +280,7 @@ function lireOptions3d(flux: FluxTokens, outils: Outils3d, forme: FormeScene, ex
   const permis: Record<string, string[]> = {
     vue: ['champ'],
     poursuite: ['champ'],
-    modele: ['rotation', 'echelle', 'animation', 'melange', 'vitesse', 'masse', 'rebond', 'frottement'],
+    modele: ['rotation', 'echelle', 'animation', 'melange', 'vitesse', 'masse', 'rebond', 'frottement', 'modele'],
     cube: ['couleur', 'materiau', 'rotation', 'echelle', 'masse', 'rebond', 'frottement'],
     sphere: ['couleur', 'materiau', 'rotation', 'echelle', 'masse', 'rebond', 'frottement'],
     plan: ['couleur', 'materiau', 'rotation', 'echelle', 'rebond', 'frottement'],
@@ -321,8 +324,12 @@ function lireOptions3d(flux: FluxTokens, outils: Outils3d, forme: FormeScene, ex
       flux.avancer();
       forme.champ = sansUnite(flux, outils, DEGRES, 'avec champ de vision 60 degres', option.ligne);
     } else if (nom === 'modele') {
-      if (flux.actuel().type !== 'CHAINE') throw new ErreurSyntaxique(`le fichier du modèle s'écrit entre guillemets, en toutes lettres : il est lu à la compilation. ${exemple}`, option.ligne);
-      forme.fichier = flux.avancer().valeur;
+      if (forme.genre === 'modele') {
+        lireOptionModeleLointain(flux, outils, forme, option.ligne);
+      } else {
+        if (flux.actuel().type !== 'CHAINE') throw new ErreurSyntaxique(`le fichier du modèle s'écrit entre guillemets, en toutes lettres : il est lu à la compilation. ${exemple}`, option.ligne);
+        forme.fichier = flux.avancer().valeur;
+      }
     } else if (nom === 'masse') forme.masse = sansUnite(flux, outils, ['kilogramme', 'kilogrammes', 'kg'], `${exemple} avec masse 10`, option.ligne);
     else if (nom === 'rebond') forme.rebond = outils.expression(flux);
     else if (nom === 'frottement') forme.frottement = outils.expression(flux);

@@ -10,7 +10,8 @@
 import type { NoeudVue, Valeur } from '../../ri/types.js';
 import type { FormeRI, MateriauRI, SceneRI } from '../../ri/jeux.js';
 import { nomDeLaCopie } from '../../ri/medias.js';
-import { CASCADES_OMBRES, CIEL, GLSL_CIEL_PIXELS, GLSL_CIEL_SOMMETS, GLSL_OMBRE_PIXELS, GLSL_OMBRE_SOMMETS, GLSL_OMBRE_SOMMETS_PEAU, GLSL_PIXELS, GLSL_SOMMETS, GLSL_SOMMETS_PEAU, LUMIERES_MAX, OS_MAX, TAILLE_OMBRE } from './nuanceurs.js';
+import { CASCADES_OMBRES, CIEL, GLSL_CIEL_PIXELS, GLSL_CIEL_SOMMETS, GLSL_OMBRE_PIXELS, GLSL_OMBRE_SOMMETS, GLSL_OMBRE_SOMMETS_INSTANCES, GLSL_OMBRE_SOMMETS_PEAU, GLSL_PIXELS, GLSL_SOMMETS, GLSL_SOMMETS_INSTANCES, GLSL_SOMMETS_PEAU, LUMIERES_MAX, OS_MAX, TAILLE_OMBRE } from './nuanceurs.js';
+import { MARGE_LOD, PORTEE_INSTANCES_DEFAUT } from './instances3d.js';
 import type { TraduireJs } from './jeux-web.js';
 
 /** Les noms que le module exporte : une variable du programme ne peut pas les cacher. */
@@ -655,9 +656,11 @@ function moteur3d(toile, redessiner) {
   if (!gl) throw new Error('ce navigateur ne sait pas dessiner en 3d (WebGL 2) : la scène reste vide.');
   const formes = programme(gl, ${chaine('§SOMMETS§')}, ${chaine('§PIXELS§')});
   const formesPeau = programme(gl, ${chaine('§SOMMETS_PEAU§')}, ${chaine('§PIXELS§')});
+  const formesInst = programme(gl, ${chaine('§SOMMETS_INSTANCES§')}, ${chaine('§PIXELS§')});
   const ciel = programme(gl, ${chaine('§CIEL_SOMMETS§')}, ${chaine('§CIEL_PIXELS§')});
   const ombre = programme(gl, ${chaine('§OMBRE_SOMMETS§')}, ${chaine('§OMBRE_PIXELS§')});
   const ombrePeau = programme(gl, ${chaine('§OMBRE_SOMMETS_PEAU§')}, ${chaine('§OMBRE_PIXELS§')});
+  const ombreInst = programme(gl, ${chaine('§OMBRE_SOMMETS_INSTANCES§')}, ${chaine('§OMBRE_PIXELS§')});
   // UBO d'os : 128 × mat4 (8 192 octets = 8 Ko ≤ 16 Ko garantis en OpenGL ES 3.0 / WebGL 2).
   const uboOs = gl.createBuffer();
   gl.bindBuffer(gl.UNIFORM_BUFFER, uboOs);
@@ -772,7 +775,197 @@ function moteur3d(toile, redessiner) {
   };
   const tampons = new Map();
   const tuilesTerrains = new Map();
-  return { gl, formes, formesPeau, ciel, ombre, ombrePeau, uboOs, tamponOs, geometries, blanc, normaleNeutre, ombreVide, cubeVide, preparerOmbres, chargerCubeCiel, texture, tampons, tuilesTerrains };
+  const lotsInstances = new Map();
+  return { gl, formes, formesPeau, formesInst, ciel, ombre, ombrePeau, ombreInst, uboOs, tamponOs, geometries, blanc, normaleNeutre, ombreVide, cubeVide, preparerOmbres, chargerCubeCiel, texture, tampons, tuilesTerrains, lotsInstances };
+}
+
+// ─── Instanciation 3D, élagage frustum/portée et niveaux de détail (niveau 5D, phrase 46) ───
+function choisirLod(distance, seuil, etaitLointain) {
+  if (!(seuil > 0)) return false;
+  if (etaitLointain === undefined) return distance > seuil;
+  const marge = seuil * ${MARGE_LOD};
+  return etaitLointain ? distance >= seuil - marge : distance > seuil + marge;
+}
+function extrairePlansFrustum(vp) {
+  const r0 = [vp[0], vp[4], vp[8], vp[12]], r1 = [vp[1], vp[5], vp[9], vp[13]], r2 = [vp[2], vp[6], vp[10], vp[14]], r3 = [vp[3], vp[7], vp[11], vp[15]];
+  const norm = (a, b, c, d) => { const l = Math.hypot(a, b, c) || 1; return [a / l, b / l, c / l, d / l]; };
+  return [
+    norm(r3[0] + r0[0], r3[1] + r0[1], r3[2] + r0[2], r3[3] + r0[3]),
+    norm(r3[0] - r0[0], r3[1] - r0[1], r3[2] - r0[2], r3[3] - r0[3]),
+    norm(r3[0] + r1[0], r3[1] + r1[1], r3[2] + r1[2], r3[3] + r1[3]),
+    norm(r3[0] - r1[0], r3[1] - r1[1], r3[2] - r1[2], r3[3] - r1[3]),
+    norm(r3[0] + r2[0], r3[1] + r2[1], r3[2] + r2[2], r3[3] + r2[3]),
+    norm(r3[0] - r2[0], r3[1] - r2[1], r3[2] - r2[2], r3[3] - r2[3]),
+  ];
+}
+function sphereDansFrustum(plans, cx, cy, cz, r) {
+  for (let i = 0; i < 6; i++) {
+    const p = plans[i];
+    if (p[0] * cx + p[1] * cy + p[2] * cz + p[3] < -r) return false;
+  }
+  return true;
+}
+function ecrireMatriceInstance(cible, off, x, y, z, rx, ry, rz, e) {
+  const sx = Math.sin((rx * RAD) * 0.5), cx = Math.cos((rx * RAD) * 0.5);
+  const sy = Math.sin((ry * RAD) * 0.5), cy = Math.cos((ry * RAD) * 0.5);
+  const sz = Math.sin((rz * RAD) * 0.5), cz = Math.cos((rz * RAD) * 0.5);
+  const yx = cy * sx, yy = sy * cx, yz = -sy * sx, yw = cy * cx;
+  const qx = yx * cz + yy * sz, qy = -yx * sz + yy * cz, qz = yw * sz + yz * cz, qw = yw * cz - yz * sz;
+  cible[off] = (1 - 2 * (qy * qy + qz * qz)) * e;
+  cible[off + 1] = 2 * (qx * qy + qz * qw) * e;
+  cible[off + 2] = 2 * (qx * qz - qy * qw) * e;
+  cible[off + 3] = 0;
+  cible[off + 4] = 2 * (qx * qy - qz * qw) * e;
+  cible[off + 5] = (1 - 2 * (qx * qx + qz * qz)) * e;
+  cible[off + 6] = 2 * (qy * qz + qx * qw) * e;
+  cible[off + 7] = 0;
+  cible[off + 8] = 2 * (qx * qz + qy * qw) * e;
+  cible[off + 9] = 2 * (qy * qz - qx * qw) * e;
+  cible[off + 10] = (1 - 2 * (qx * qx + qy * qy)) * e;
+  cible[off + 11] = 0;
+  cible[off + 12] = x; cible[off + 13] = y; cible[off + 14] = z; cible[off + 15] = 1;
+}
+function sphereBoiteModele(modele) {
+  if (modele.sphereEnglobante) return modele.sphereEnglobante;
+  const mn = modele.boite?.min ?? [-0.5, 0, -0.5], mx = modele.boite?.max ?? [0.5, 1, 0.5];
+  const c = [(mn[0] + mx[0]) * 0.5, (mn[1] + mx[1]) * 0.5, (mn[2] + mx[2]) * 0.5];
+  const r = Math.max(0.25, Math.hypot(mx[0] - mn[0], mx[1] - mn[1], mx[2] - mn[2]) * 0.5);
+  return (modele.sphereEnglobante = { c, r });
+}
+function lierVboInstances(gl, t, vbo) {
+  gl.bindVertexArray(t.vao);
+  if (t.vboInst === vbo) return;
+  t.vboInst = vbo;
+  gl.bindBuffer(gl.ARRAY_BUFFER, vbo);
+  for (let c = 0; c < 4; c++) {
+    const loc = 5 + c;
+    gl.enableVertexAttribArray(loc);
+    gl.vertexAttribPointer(loc, 4, gl.FLOAT, false, 64, c * 16);
+    gl.vertexAttribDivisor(loc, 1);
+  }
+}
+function majGpuInstances(gl, gpu, nouveau, nb, estStatique) {
+  if (nb === 0) { gpu.nb = 0; return; }
+  const usage = estStatique ? gl.STATIC_DRAW : gl.DYNAMIC_DRAW;
+  const aRedim = !gpu.vbo || nb > gpu.cap || (!estStatique && gpu.usage === gl.STATIC_DRAW);
+  if (aRedim) {
+    let cap = Math.max(16, gpu.cap || 0);
+    while (cap < nb) cap *= 2;
+    if (!gpu.vbo) gpu.vbo = gl.createBuffer();
+    gl.bindBuffer(gl.ARRAY_BUFFER, gpu.vbo);
+    gl.bufferData(gl.ARRAY_BUFFER, cap * 64, usage);
+    gpu.cap = cap;
+    gpu.usage = usage;
+    gpu.copie = new Float32Array(cap * 16);
+    gl.bufferSubData(gl.ARRAY_BUFFER, 0, nouveau.subarray(0, nb * 16));
+    gpu.copie.set(nouveau.subarray(0, nb * 16));
+    gpu.nb = nb;
+    return;
+  }
+  if (nb !== gpu.nb) {
+    gl.bindBuffer(gl.ARRAY_BUFFER, gpu.vbo);
+    gl.bufferSubData(gl.ARRAY_BUFFER, 0, nouveau.subarray(0, nb * 16));
+    gpu.copie.set(nouveau.subarray(0, nb * 16));
+    gpu.nb = nb;
+    return;
+  }
+  let debut = -1, fin = -1;
+  for (let i = 0; i < nb; i++) {
+    const base = i * 16;
+    for (let k = 0; k < 16; k++) {
+      if (nouveau[base + k] !== gpu.copie[base + k]) {
+        if (debut === -1) debut = i;
+        fin = i;
+        break;
+      }
+    }
+  }
+  if (debut === -1) return;
+  gl.bindBuffer(gl.ARRAY_BUFFER, gpu.vbo);
+  const tranche = nouveau.subarray(debut * 16, (fin + 1) * 16);
+  gl.bufferSubData(gl.ARRAY_BUFFER, debut * 64, tranche);
+  gpu.copie.set(tranche, debut * 16);
+}
+function preparerLotInstances(gl, lot, fiches, modeleProche, modeleLointain, f, camera, vp, porteeOmbres) {
+  const n = Array.isArray(fiches) ? fiches.length : 0;
+  if (n > lot.cap) {
+    let cap = Math.max(16, lot.cap);
+    while (cap < n) cap *= 2;
+    const nc = new Float32Array(cap * 7), nm = new Float32Array(cap * 16), nl = new Uint8Array(cap);
+    nc.set(lot.champs.subarray(0, lot.nbSource * 7));
+    nm.set(lot.matrices.subarray(0, lot.nbSource * 16));
+    nl.set(lot.etatLod.subarray(0, lot.nbSource));
+    lot.champs = nc; lot.matrices = nm; lot.etatLod = nl;
+    lot.bufP = new Float32Array(cap * 16); lot.bufL = new Float32Array(cap * 16);
+    lot.bufOP = new Float32Array(cap * 16); lot.bufOL = new Float32Array(cap * 16);
+    lot.cap = cap;
+  }
+  let recalc = 0;
+  const tailleChangee = n !== lot.nbSource;
+  for (let i = 0; i < n; i++) {
+    const it = fiches[i];
+    const x = it ? nombre(it.x, 0) : 0, y = it ? nombre(it.y, 0) : 0, z = it ? nombre(it.z, 0) : 0;
+    const rx = it ? nombre(it.rx, 0) : 0;
+    const ry = it ? (it.ry !== undefined ? nombre(it.ry, 0) : nombre(it.rotation, 0)) : 0;
+    const rz = it ? nombre(it.rz, 0) : 0;
+    const e = it ? nombre(it.echelle, 1) : 1;
+    const b = i * 7;
+    if (i >= lot.nbSource || lot.champs[b] !== x || lot.champs[b + 1] !== y || lot.champs[b + 2] !== z || lot.champs[b + 3] !== rx || lot.champs[b + 4] !== ry || lot.champs[b + 5] !== rz || lot.champs[b + 6] !== e) {
+      lot.champs[b] = x; lot.champs[b + 1] = y; lot.champs[b + 2] = z;
+      lot.champs[b + 3] = rx; lot.champs[b + 4] = ry; lot.champs[b + 5] = rz; lot.champs[b + 6] = e;
+      ecrireMatriceInstance(lot.matrices, i * 16, x, y, z, rx, ry, rz, e);
+      if (i >= lot.nbSource) lot.etatLod[i] = 0;
+      recalc++;
+    }
+  }
+  lot.nbSource = n;
+  if (lot.init && (tailleChangee || recalc > 0)) lot.statique = false;
+  const portee = Math.max(0.1, nombre(f.pt, ${PORTEE_INSTANCES_DEFAUT}));
+  const seuil = modeleLointain && f.dl !== undefined ? Math.max(0, nombre(f.dl, 0)) : 0;
+  const pOmb = f.so ? 0 : Math.min(portee, porteeOmbres);
+  let camChangee = !lot.init || portee !== lot.portee || seuil !== lot.seuil || pOmb !== lot.pOmb;
+  if (!camChangee) {
+    for (let k = 0; k < 3; k++) if (Math.abs(lot.oeil[k] - camera.oeil[k]) > 1e-6) { camChangee = true; break; }
+  }
+  if (!camChangee) {
+    for (let k = 0; k < 16; k++) if (Math.abs(lot.vp[k] - vp[k]) > 1e-6) { camChangee = true; break; }
+  }
+  if (lot.init && !tailleChangee && recalc === 0 && !camChangee) return;
+  if (lot.init && camChangee) lot.statique = false;
+  lot.init = true;
+  lot.oeil.set(camera.oeil);
+  lot.vp.set(vp);
+  lot.portee = portee; lot.seuil = seuil; lot.pOmb = pOmb;
+  const sp = sphereBoiteModele(modeleProche);
+  const plans = extrairePlansFrustum(vp);
+  let nbP = 0, nbL = 0, nbOP = 0, nbOL = 0;
+  for (let i = 0; i < n; i++) {
+    const base = i * 16;
+    const e = lot.champs[i * 7 + 6];
+    const cx = lot.matrices[base] * sp.c[0] + lot.matrices[base + 4] * sp.c[1] + lot.matrices[base + 8] * sp.c[2] + lot.matrices[base + 12];
+    const cy = lot.matrices[base + 1] * sp.c[0] + lot.matrices[base + 5] * sp.c[1] + lot.matrices[base + 9] * sp.c[2] + lot.matrices[base + 13];
+    const cz = lot.matrices[base + 2] * sp.c[0] + lot.matrices[base + 6] * sp.c[1] + lot.matrices[base + 10] * sp.c[2] + lot.matrices[base + 14];
+    const r = sp.r * Math.abs(e);
+    const dist = Math.hypot(cx - camera.oeil[0], cy - camera.oeil[1], cz - camera.oeil[2]);
+    if (dist - r > portee) continue;
+    let loin = false;
+    if (seuil > 0) {
+      const prev = lot.etatLod[i] === 0 ? undefined : lot.etatLod[i] === 2;
+      loin = choisirLod(dist, seuil, prev);
+      lot.etatLod[i] = loin ? 2 : 1;
+    }
+    if (pOmb > 0 && dist - r <= pOmb) {
+      if (loin) { lot.bufOL.set(lot.matrices.subarray(base, base + 16), nbOL * 16); nbOL++; }
+      else { lot.bufOP.set(lot.matrices.subarray(base, base + 16), nbOP * 16); nbOP++; }
+    }
+    if (!sphereDansFrustum(plans, cx, cy, cz, r)) continue;
+    if (loin) { lot.bufL.set(lot.matrices.subarray(base, base + 16), nbL * 16); nbL++; }
+    else { lot.bufP.set(lot.matrices.subarray(base, base + 16), nbP * 16); nbP++; }
+  }
+  majGpuInstances(gl, lot.gpuP, lot.bufP, nbP, lot.statique);
+  majGpuInstances(gl, lot.gpuL, lot.bufL, nbL, lot.statique);
+  majGpuInstances(gl, lot.gpuOP, lot.bufOP, nbOP, lot.statique);
+  majGpuInstances(gl, lot.gpuOL, lot.bufOL, nbOL, lot.statique);
 }
 
 // ─── La caméra, les lumières, et ce que la scène dessine ───
@@ -874,18 +1067,60 @@ function dessiner(m, etat, options, liste, toile) {
   const dtAnim = etat.dernierPasAnim === undefined ? 0 : Math.max(0, (etat.pas - etat.dernierPasAnim) / 60);
   etat.dernierPasAnim = etat.pas;
   etat.anims ??= new Map();
+  etat.lods ??= new Map();
   const posesParForme = new Map();
+  const lotsParForme = new Map();
   const rangsModeles = new Map();
+  const rangsLots = new Map();
+  const porteeOmbres = soleil?.om ? Math.max(5, nombre(soleil.po, 60)) : 0;
   for (const f of liste) {
     if ((f.g === 'mod' || f.g === 'veh') && f.m) {
-      const modele = modeleDe(f.m, options.redessiner);
-      if (!modele) continue;
       const rang = rangsModeles.get(f.m) ?? 0;
       rangsModeles.set(f.m, rang + 1);
-      const cleAnim = f.m + '#' + rang;
+      let adresseChoisie = f.m;
+      if (f.g === 'mod' && f.ml && f.dl !== undefined && nombre(f.dl, 0) > 0) {
+        const cleLod = f.m + '|' + f.ml + '#' + rang;
+        const dist = Math.hypot(nombre(f.x) - camera.oeil[0], nombre(f.y) - camera.oeil[1], nombre(f.z) - camera.oeil[2]);
+        const loin = choisirLod(dist, nombre(f.dl, 0), etat.lods.get(cleLod));
+        etat.lods.set(cleLod, loin);
+        if (loin) {
+          const modLoin = modeleDe(f.ml, options.redessiner);
+          if (modLoin) adresseChoisie = f.ml;
+        }
+      }
+      const modele = modeleDe(adresseChoisie, options.redessiner);
+      if (!modele) continue;
+      const cleAnim = adresseChoisie + '#' + rang;
       let etatAnim = etat.anims.get(cleAnim);
       if (!etatAnim) { etatAnim = {}; etat.anims.set(cleAnim, etatAnim); }
-      posesParForme.set(f, { modele, mondes: evaluerModele(modele, f, dtAnim, etatAnim) });
+      posesParForme.set(f, { modele, adresse: adresseChoisie, mondes: evaluerModele(modele, f, dtAnim, etatAnim) });
+    } else if (f.g === 'mods' && f.m) {
+      const modP = modeleDe(f.m, options.redessiner);
+      if (!modP) continue;
+      const modL = f.ml ? modeleDe(f.ml, options.redessiner) : undefined;
+      const rang = rangsLots.get(f.m) ?? 0;
+      rangsLots.set(f.m, rang + 1);
+      const cleLot = f.m + '|' + (f.ml ?? '') + '#' + rang;
+      let lot = m.lotsInstances.get(cleLot);
+      if (!lot) {
+        lot = {
+          cap: 0, nbSource: 0, init: false, statique: true,
+          champs: new Float32Array(0), matrices: new Float32Array(0), etatLod: new Uint8Array(0),
+          bufP: new Float32Array(0), bufL: new Float32Array(0), bufOP: new Float32Array(0), bufOL: new Float32Array(0),
+          oeil: new Float32Array(3), vp: new Float32Array(16), portee: -1, seuil: -1, pOmb: -1,
+          gpuP: { vbo: null, cap: 0, nb: 0, usage: 0, copie: new Float32Array(0) },
+          gpuL: { vbo: null, cap: 0, nb: 0, usage: 0, copie: new Float32Array(0) },
+          gpuOP: { vbo: null, cap: 0, nb: 0, usage: 0, copie: new Float32Array(0) },
+          gpuOL: { vbo: null, cap: 0, nb: 0, usage: 0, copie: new Float32Array(0) },
+        };
+        m.lotsInstances.set(cleLot, lot);
+      }
+      preparerLotInstances(gl, lot, f.src, modP, modL, f, camera, etat.vueProjection, porteeOmbres);
+      lotsParForme.set(f, {
+        lot,
+        modP, adrP: f.m, mondesP: posesDe(modP, undefined, 0),
+        modL, adrL: f.ml, mondesL: modL ? posesDe(modL, undefined, 0) : null,
+      });
     }
   }
   const envoyerOs = (modele, indicePeau, mondes) => {
@@ -975,13 +1210,13 @@ function dessiner(m, etat, options, liste, toile) {
         } else if ((f.g === 'mod' || f.g === 'veh') && f.m) {
           const info = posesParForme.get(f);
           if (!info) continue;
-          const { modele, mondes } = info;
+          const { modele, adresse, mondes } = info;
           const racine = depuisTRS(position, rotation, [e, e, e]);
           modele.noeuds.forEach((noeud, i) => {
             if (noeud.maillage === undefined) return;
             modele.primitives[noeud.maillage].forEach((p, kk) => {
               const estPeau = noeud.peau !== undefined && p.J && p.W;
-              const cle = f.m + '#' + noeud.maillage + '#' + kk + (estPeau ? '#peau' : '');
+              const cle = adresse + '#' + noeud.maillage + '#' + kk + (estPeau ? '#peau' : '');
               let t = m.tampons.get(cle);
               if (!t) { t = tamponDe(gl, estPeau ? { p: p.P, n: p.N, u: p.U, i: p.I, j: p.J, w: p.W } : { p: p.P, n: p.N, u: p.U, i: p.I }); m.tampons.set(cle, t); }
               if (estPeau) {
@@ -996,6 +1231,26 @@ function dessiner(m, etat, options, liste, toile) {
               gl.drawElements(gl.TRIANGLES, t.n, gl.UNSIGNED_INT, 0);
             });
           });
+        } else if (f.g === 'mods') {
+          const info = lotsParForme.get(f);
+          if (!info) continue;
+          const tracerOmbreLot = (mod, adr, mondes, gpu) => {
+            if (!mod || !gpu.vbo || gpu.nb <= 0) return;
+            const uo = utiliserOmbre(m.ombreInst);
+            mod.noeuds.forEach((noeud, i) => {
+              if (noeud.maillage === undefined) return;
+              gl.uniformMatrix4fv(uo.uModele, false, mondes[i]);
+              mod.primitives[noeud.maillage].forEach((p, kk) => {
+                const cle = adr + '#' + noeud.maillage + '#' + kk + '#inst';
+                let t = m.tampons.get(cle);
+                if (!t) { t = tamponDe(gl, { p: p.P, n: p.N, u: p.U, i: p.I }); m.tampons.set(cle, t); }
+                lierVboInstances(gl, t, gpu.vbo);
+                gl.drawElementsInstanced(gl.TRIANGLES, t.n, gl.UNSIGNED_INT, 0, gpu.nb);
+              });
+            });
+          };
+          tracerOmbreLot(info.modP, info.adrP, info.mondesP, info.lot.gpuOP);
+          tracerOmbreLot(info.modL, info.adrL, info.mondesL, info.lot.gpuOL);
         }
       }
     }
@@ -1173,13 +1428,13 @@ function dessiner(m, etat, options, liste, toile) {
     } else if ((f.g === 'mod' || f.g === 'veh') && f.m) {
       const info = posesParForme.get(f);
       if (!info) continue;
-      const { modele, mondes } = info;
+      const { modele, adresse, mondes } = info;
       const racine = depuisTRS(position, rotation, [e, e, e]);
       modele.noeuds.forEach((noeud, i) => {
         if (noeud.maillage === undefined) return;
         modele.primitives[noeud.maillage].forEach((p, k) => {
           const estPeau = noeud.peau !== undefined && p.J && p.W;
-          const cle = f.m + '#' + noeud.maillage + '#' + k + (estPeau ? '#peau' : '');
+          const cle = adresse + '#' + noeud.maillage + '#' + k + (estPeau ? '#peau' : '');
           let t = m.tampons.get(cle);
           if (!t) { t = tamponDe(gl, estPeau ? { p: p.P, n: p.N, u: p.U, i: p.I, j: p.J, w: p.W } : { p: p.P, n: p.N, u: p.U, i: p.I }); m.tampons.set(cle, t); }
           const u = utiliserFormes(estPeau ? m.formesPeau : m.formes);
@@ -1193,14 +1448,41 @@ function dessiner(m, etat, options, liste, toile) {
           }
           const mat = modele.materiaux[p.materiau];
           const c = mat ? mat.couleur : [0.8, 0.8, 0.8, 1];
-          const texMod = mat && mat.texture !== undefined ? m.texture(f.m + '#image' + mat.texture, modele.blobs[mat.texture]) : undefined;
-          const relMod = mat && mat.relief !== undefined ? m.texture(f.m + '#image' + mat.relief, modele.blobs[mat.relief], m.normaleNeutre) : undefined;
-          const rugMod = mat && mat.carteRugosite !== undefined ? m.texture(f.m + '#image' + mat.carteRugosite, modele.blobs[mat.carteRugosite]) : undefined;
+          const texMod = mat && mat.texture !== undefined ? m.texture(adresse + '#image' + mat.texture, modele.blobs[mat.texture]) : undefined;
+          const relMod = mat && mat.relief !== undefined ? m.texture(adresse + '#image' + mat.relief, modele.blobs[mat.relief], m.normaleNeutre) : undefined;
+          const rugMod = mat && mat.carteRugosite !== undefined ? m.texture(adresse + '#image' + mat.carteRugosite, modele.blobs[mat.carteRugosite]) : undefined;
           materiau(u, [c[0], c[1], c[2]], mat ? mat.metal : 0, mat ? mat.rugosite : 0.5, texMod, { relief: relMod, carteRug: rugMod, rep: 1 });
           gl.bindVertexArray(t.vao);
           gl.drawElements(gl.TRIANGLES, t.n, gl.UNSIGNED_INT, 0);
         });
       });
+    } else if (f.g === 'mods') {
+      const info = lotsParForme.get(f);
+      if (!info) continue;
+      const tracerLot = (mod, adr, mondes, gpu) => {
+        if (!mod || !gpu.vbo || gpu.nb <= 0) return;
+        const u = utiliserFormes(m.formesInst);
+        gl.uniform1f(u.uRecoitOmbre, recoitOmbre);
+        mod.noeuds.forEach((noeud, i) => {
+          if (noeud.maillage === undefined) return;
+          placer(u, mondes[i]);
+          mod.primitives[noeud.maillage].forEach((p, k) => {
+            const cle = adr + '#' + noeud.maillage + '#' + k + '#inst';
+            let t = m.tampons.get(cle);
+            if (!t) { t = tamponDe(gl, { p: p.P, n: p.N, u: p.U, i: p.I }); m.tampons.set(cle, t); }
+            const mat = mod.materiaux[p.materiau];
+            const c = mat ? mat.couleur : [0.8, 0.8, 0.8, 1];
+            const texMod = mat && mat.texture !== undefined ? m.texture(adr + '#image' + mat.texture, mod.blobs[mat.texture]) : undefined;
+            const relMod = mat && mat.relief !== undefined ? m.texture(adr + '#image' + mat.relief, mod.blobs[mat.relief], m.normaleNeutre) : undefined;
+            const rugMod = mat && mat.carteRugosite !== undefined ? m.texture(adr + '#image' + mat.carteRugosite, mod.blobs[mat.carteRugosite]) : undefined;
+            materiau(u, [c[0], c[1], c[2]], mat ? mat.metal : 0, mat ? mat.rugosite : 0.5, texMod, { relief: relMod, carteRug: rugMod, rep: 1 });
+            lierVboInstances(gl, t, gpu.vbo);
+            gl.drawElementsInstanced(gl.TRIANGLES, t.n, gl.UNSIGNED_INT, 0, gpu.nb);
+          });
+        });
+      };
+      tracerLot(info.modP, info.adrP, info.mondesP, info.lot.gpuP);
+      tracerLot(info.modL, info.adrL, info.mondesL, info.lot.gpuL);
     }
   }
   gl.bindVertexArray(null);
@@ -1356,21 +1638,23 @@ export function scene3dHumalis(toile, options) {
 `
   .replaceAll(JSON.stringify('§SOMMETS§'), JSON.stringify(GLSL_SOMMETS))
   .replaceAll(JSON.stringify('§SOMMETS_PEAU§'), JSON.stringify(GLSL_SOMMETS_PEAU))
+  .replaceAll(JSON.stringify('§SOMMETS_INSTANCES§'), JSON.stringify(GLSL_SOMMETS_INSTANCES))
   .replaceAll(JSON.stringify('§PIXELS§'), JSON.stringify(GLSL_PIXELS))
   .replaceAll(JSON.stringify('§CIEL_SOMMETS§'), JSON.stringify(GLSL_CIEL_SOMMETS))
   .replaceAll(JSON.stringify('§CIEL_PIXELS§'), JSON.stringify(GLSL_CIEL_PIXELS))
   .replaceAll(JSON.stringify('§OMBRE_SOMMETS§'), JSON.stringify(GLSL_OMBRE_SOMMETS))
   .replaceAll(JSON.stringify('§OMBRE_SOMMETS_PEAU§'), JSON.stringify(GLSL_OMBRE_SOMMETS_PEAU))
+  .replaceAll(JSON.stringify('§OMBRE_SOMMETS_INSTANCES§'), JSON.stringify(GLSL_OMBRE_SOMMETS_INSTANCES))
   .replaceAll(JSON.stringify('§OMBRE_PIXELS§'), JSON.stringify(GLSL_OMBRE_PIXELS));
 
 // ─── Les formes 3d en JavaScript ───
 
-const GENRES_3D_JS: Partial<Record<FormeRI['genre'], string>> = { vue: 'vue', poursuite: 'suit', modele: 'mod', cube: 'cube', sphere: 'sphere', plan: 'plan', terrain: 'terrain', soleil: 'soleil', lumiere: 'lum', ambiante: 'amb', natif: 'natif', vehicule: 'veh', personnage: 'perso', ciel: 'ciel', brouillard: 'brouillard' };
+const GENRES_3D_JS: Partial<Record<FormeRI['genre'], string>> = { vue: 'vue', poursuite: 'suit', modele: 'mod', modeles: 'mods', cube: 'cube', sphere: 'sphere', plan: 'plan', terrain: 'terrain', soleil: 'soleil', lumiere: 'lum', ambiante: 'amb', natif: 'natif', vehicule: 'veh', personnage: 'perso', ciel: 'ciel', brouillard: 'brouillard' };
 
 /** Une forme 3d en objet court : { g, x, y, z, … } (voir `dessiner` dans JEUX3D_JS). */
 export function forme3dJs(f: FormeRI, t: TraduireJs, racine: '/' | '' = '/'): string {
   const x = (v: Valeur | undefined) => (v ? t.x(v) : undefined);
-  const sansPlace = f.genre === 'soleil' || f.genre === 'ambiante' || f.genre === 'poursuite' || f.genre === 'ciel' || f.genre === 'brouillard';
+  const sansPlace = f.genre === 'soleil' || f.genre === 'ambiante' || f.genre === 'poursuite' || f.genre === 'ciel' || f.genre === 'brouillard' || f.genre === 'modeles';
   const champs: [string, string | undefined][] = [
     ['g', chaine(GENRES_3D_JS[f.genre] ?? f.genre)],
     ['x', sansPlace ? undefined : x(f.x)],
@@ -1385,7 +1669,7 @@ export function forme3dJs(f: FormeRI, t: TraduireJs, racine: '/' | '' = '/'): st
     ['rz', x(f.rotation3?.[2])],
     ['c', x(f.couleur)],
     ['mat', f.materiau !== undefined ? chaine(f.materiau) : undefined],
-    ['m', (f.genre === 'modele' || f.genre === 'vehicule') && f.fichier !== undefined ? chaine(`${racine}modeles/${nomDeLaCopie(f.fichier)}.hmod`) : undefined],
+    ['m', (f.genre === 'modele' || f.genre === 'vehicule' || f.genre === 'modeles') && f.fichier !== undefined ? chaine(`${racine}modeles/${nomDeLaCopie(f.fichier)}.hmod`) : undefined],
     ['a', x(f.animationModele)],
     ['s', x(f.suivi)],
     ['d', x(f.distance)],
@@ -1428,6 +1712,11 @@ export function forme3dJs(f: FormeRI, t: TraduireJs, racine: '/' | '' = '/'): st
     ['ht', f.genre === 'terrain' && f.fichier !== undefined ? chaine(`${racine}terrains/${nomDeLaCopie(f.fichier)}.hterr`) : undefined],
     ['hf', f.genre === 'terrain' && f.fichier !== undefined ? chaine(f.fichier) : undefined],
     ['mp', f.materiauPente !== undefined ? chaine(f.materiauPente) : undefined],
+    // Niveau 5D : milliers d'objets instanciés et niveaux de détail (phrase 46).
+    ['src', f.genre === 'modeles' ? x(f.sourceInstances) : undefined],
+    ['pt', f.genre === 'modeles' ? x(f.portee) : undefined],
+    ['ml', (f.genre === 'modele' || f.genre === 'modeles') && f.modeleLointain !== undefined ? chaine(`${racine}modeles/${nomDeLaCopie(f.modeleLointain)}.hmod`) : undefined],
+    ['dl', x(f.distanceLointain)],
   ];
   return `{ ${champs.filter(([, v]) => v !== undefined).map(([k, v]) => `${k}: ${v}`).join(', ')} }`;
 }
