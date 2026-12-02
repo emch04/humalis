@@ -5,7 +5,8 @@ import { simplifier } from './elements.js';
 import { proposerNom } from './suggestions.js';
 import { champsDeLaPersonne } from './suppression-compte.js';
 import { ecrireTaille, verifierAccepte } from './fichiers.js';
-import { traduireAction, traduireApresCreation, traduireApresPaiement, traduireCaptureErreurs, traduireDocument, traduireNotification, traduireReceveur, traduireResume, traduireTache, traduireWebsocket } from './logique.js';
+import { traduireAction, traduireApresCreation, traduireApresPaiement, traduireCaptureErreurs, traduireDocument, traduireNotification, traduireReceveur, traduireResume, traduireTache, traduireWebsocket, traduireBlocSalon } from './logique.js';
+import { analyserSalonsDuServeur } from './salons.js';
 
 const ACTIONS: ActionDonnee[] = ['lire', 'creer', 'modifier', 'supprimer'];
 
@@ -120,6 +121,8 @@ export function analyserServeur(serveur: Serveur, diagnostics: Diagnostic[], pag
     websockets.add(ws.nom);
     traduireWebsocket(ws, serveur, erreur);
   }
+  // Le multijoueur (salons.ts) : les salons, leurs bornes et leurs blocs.
+  analyserSalonsDuServeur(serveur, erreur, (bloc) => traduireBlocSalon(bloc, serveur, erreur));
   // « quand le serveur "x" signale "m" avec c : » : la fiche reçue a la donnée que l'autre service signale.
   for (const receveur of serveur.receveurs ?? []) traduireReceveur(receveur, serveur, erreur);
   if (serveur.captureErreurs) traduireCaptureErreurs(serveur.captureErreurs, serveur, erreur);

@@ -80,6 +80,10 @@ export class Machine {
   }
 
   /** Le service qui a ce websocket (« websocket "partie" pour … »), s'il existe. */
+  serveurDuSalon(nom: string): ServeurMemoire | undefined {
+    return [...this.services.values()].find((serveur) => serveur.salon(nom) !== undefined);
+  }
+
   serveurDuWebsocket(nom: string): ServeurMemoire | undefined {
     return [...this.services.values()].find((serveur) => serveur.websocket(nom) !== undefined);
   }

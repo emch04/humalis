@@ -38,6 +38,7 @@ import { cartesSwift } from './jeux.js';
 import { dessins3dSwift } from './jeux3d.js';
 import { fichiersElements } from './elements.js';
 import { besoinsCaptures } from './captures.js';
+import { SALONS_SWIFT } from './salons.js';
 import { nomIcone } from './icones.js';
 import { chaineSwift, nomApplication, nomComposant, nomPage, nomRoute, nomSwift } from './noms.js';
 import { GenerateurPage, type ContexteApple } from './page.js';
@@ -1319,7 +1320,9 @@ export function genererProjetApple(application: Application, options: OptionsApp
   ecrire('Humalis/Minuteries.swift', MINUTERIES_SWIFT);
   ecrire('Humalis/Memoire.swift', MEMOIRE_SWIFT);
   // « quand une erreur arrive » avec un secret : les rapports partent vers le serveur (Serveur.base), qui ajoute la clé.
-  const reseau = /\b(Serveur\.commun|Session\.commun|GardeHumalis)\b/.test(pagesCode) || captureClient(application.formes).relais;
+  const reseau = /\b(Serveur\.commun|Session\.commun|GardeHumalis|SalonHumalis)\b/.test(pagesCode) || captureClient(application.formes).relais;
+  // Le multijoueur : les salons du serveur Humalis (salons.ts).
+  if (/\bSalonHumalis\b/.test(pagesCode)) ecrire('Humalis/Salons.swift', SALONS_SWIFT);
   // La session est lue par le serveur : les deux vont ensemble.
   if (reseau || application.sources.length > 0) {
     ecrire('Humalis/Serveur.swift', SERVEUR_SWIFT);

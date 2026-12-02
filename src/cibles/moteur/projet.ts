@@ -32,6 +32,7 @@ import { camel, chaine, pascal } from '../web/noms.js';
 import type { Diagnostic } from '../../analyse/erreurs.js';
 import { MOTEUR_JS } from './execution.js';
 import { JEUX_CSS, JEUX_JS, cartesJs } from '../commun/jeux-web.js';
+import { SALONS_JS } from '../commun/salons-js.js';
 import { JEUX3D_JS, dessins3dJs } from '../commun/jeux3d-web.js';
 import { PHYSIQUE_JS, VERSION_JOLT_JS } from '../commun/physique-web.js';
 import { CHEMINS_JS } from '../commun/navigation3d.js';
@@ -389,6 +390,8 @@ document.title = ${traduit('Page introuvable')};
     fichiers.set('src/humalis/jeux.js', JEUX_JS);
     fichiers.set('src/humalis/cartes.js', cartesJs(application.cartesTuiles));
   }
+  // Le multijoueur : les salons du serveur Humalis (commun/salons-js.ts).
+  if (textes.some((c) => /from '\.\.\/humalis\/salons\.js'|from '\.\/salons\.js'/.test(c))) fichiers.set('src/humalis/salons.js', SALONS_JS);
   // La 3D : notre moteur de rendu sur WebGL 2 (commun/jeux3d-web.ts) ; il importe jeux.js.
   // Les chemins (niveau 5F) : la recherche sur les cartes navigables, que la scène 3d charge (commun/navigation3d.ts).
   const avecChemins = textes.some((c) => /from '\.\.\/humalis\/chemins\.js'|from '\.\/chemins\.js'/.test(c));
@@ -497,7 +500,7 @@ document.title = ${traduit('Page introuvable')};
     ...(Object.keys(dependances).length ? { dependencies: dependances } : {}),
     devDependencies: { vite: VERSIONS.vite, ...paquets.dependancesDev },
   }, null, 2) + '\n');
-  fichiers.set('vite.config.js', viteConfig(entrees, routes.filter((r) => r.chemin !== '/'), application.serveurs.length > 0, sortes, application.serveurs.some((x) => x.projet)));
+  fichiers.set('vite.config.js', viteConfig(entrees, routes.filter((r) => r.chemin !== '/'), application.serveurs.length > 0, sortes, application.serveurs.some((x) => x.projet), application.salons !== undefined));
   // Les lignes Humalis : les cartes de sources pour Vite, la table du site construit, et le script qui rend les piles d'erreurs.
   fichiers.set('humalis-vite.js', lignesViteJs());
   fichiers.set('public/humalis/lignes.js', LIGNES_NAVIGATEUR_JS);
@@ -580,7 +583,7 @@ ${balises.map((b) => `    ${b}\n`).join('')}${feuilles.map((f) => `    <link rel
 `;
 }
 
-function viteConfig(entrees: [string, string][], adresses: { chemin: string; fichier: string }[], serveur: boolean, sortes: Set<string>, enServices = false): string {
+function viteConfig(entrees: [string, string][], adresses: { chemin: string; fichier: string }[], serveur: boolean, sortes: Set<string>, enServices = false, salons = false): string {
   const react = sortes.has('react');
   const reecritures = adresses.map((r) => `  [/^${r.chemin.replace(/\//g, '\\/').replace(/:[A-Za-z0-9_]+/g, '[^/]+')}\\/?$/, ${chaine(`${r.fichier}index.html`)}],`);
   return `import { defineConfig } from 'vite';
@@ -607,7 +610,7 @@ const reecrire = (requete, _reponse, suite) => {
   if (!/\\.[a-z0-9]+$/i.test(chemin) && !/^\\/(@|src\\/|assets\\/|node_modules\\/|api(\\/|$)|auth(\\/|$))/.test(chemin) && chemin !== '/') requete.url = '/404.html';
   suite();
 };
-${serveur ? `\n// L'adresse du serveur Humalis : HUMALIS_SERVEUR, sinon ${enServices ? 'le relais « entree » des services (port 8080)' : 'le port 3000'}.\nconst cible = process.env.HUMALIS_SERVEUR ?? '${enServices ? 'http://localhost:8080' : 'http://localhost:3000'}';\nconst proxy = { '/api': cible, '/auth': cible };\n` : ''}
+${serveur ? `\n// L'adresse du serveur Humalis : HUMALIS_SERVEUR, sinon ${enServices ? 'le relais « entree » des services (port 8080)' : 'le port 3000'}.\nconst cible = process.env.HUMALIS_SERVEUR ?? '${enServices ? 'http://localhost:8080' : 'http://localhost:3000'}';\nconst proxy = { '/api': cible, '/auth': cible${salons ? ", '/humalis/salons': { target: cible, ws: true }" : ''} };\n` : ''}
 export default defineConfig({
   appType: 'mpa',
   plugins: [${['humalisLignes()', react ? 'react()' : '', sortes.has('vue') ? 'vue()' : '', sortes.has('svelte') ? 'svelte()' : ''].filter(Boolean).concat("{ name: 'humalis-adresses', configureServer: (s) => void s.middlewares.use(reecrire), configurePreviewServer: (s) => void s.middlewares.use(reecrire) }").join(', ')}],

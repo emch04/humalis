@@ -116,6 +116,8 @@ export class GenerateurPage implements HotePage {
   private readonly chargements: Gestionnaire[] = [];
   private readonly minuteries: Gestionnaire[] = [];
   /** « a chaque image » (sa fonction, sa condition), et une fonction par scène qu'on touche. */
+  /** « quand un evenement "…" arrive » : l'événement et sa fonction (Humalis/Salons.swift). */
+  private readonly ecoutesSalon: { evenement: string; fonction: Fonction }[] = [];
   private readonly jeu: { boucle?: { fonction: Fonction; tantQue?: import('../../ri/types.js').Test }; garde?: string; touches: Map<string, Fonction> } = { touches: new Map() };
   private readonly saisiesSuivies: { gestionnaire: Gestionnaire; fonction: Fonction }[] = [];
   private readonly raccourcis: { touches: string; fonction: Fonction }[] = [];
@@ -326,6 +328,10 @@ export class GenerateurPage implements HotePage {
         return;
       case 'toucheScene':
         this.jeu.touches.set(cible, this.fonction(`quandToucheScene${majuscule(nomSwift(cible.replace(/^scene-/, '')))}`, parametres, g));
+        return;
+      // « quand un evenement "tour" arrive » : appelée dans l'ordre d'arrivée, tant que la page est ouverte (Humalis/Salons.swift).
+      case 'evenementSalon':
+        this.ecoutesSalon.push({ evenement: cible, fonction: this.fonction(`quandEvenement${majuscule(nomSwift(cible.replace(/-/g, '_')))}`, parametres, g) });
         return;
       case 'adresseVueWeb': {
         // La fonction reçoit la nouvelle adresse (« adresse »), en plus des variables de sa boucle.
@@ -706,6 +712,17 @@ export class GenerateurPage implements HotePage {
           e.bloc(`.task${this.jeu.garde ? `(id: ${this.jeu.garde})` : ''} {`, () => {
             if (this.jeu.garde) e.ligne(`guard ${this.jeu.garde} else { return }`);
             e.ligne(`await boucleDeJeu(actif: { ${this.jeu.garde ?? 'true'} }) { ${this.appel(boucle.fonction)} }`);
+          });
+        }
+        if (this.ecoutesSalon.length > 0) {
+          e.bloc('.task {', () => {
+            e.bloc('for await evenement in SalonHumalis.partage.evenements() {', () => {
+              e.ligne('SalonHumalis.partage.recevant(evenement)');
+              e.bloc('switch evenement.nom {', () => {
+                for (const { evenement, fonction } of this.ecoutesSalon) e.ligne(`case ${JSON.stringify(evenement)}: ${fonction.asynchrone ? 'await ' : ''}${fonction.nom}()`);
+                e.ligne('default: break');
+              });
+            });
           });
         }
         for (const m of minuteries) {

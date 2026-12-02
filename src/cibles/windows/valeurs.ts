@@ -1,3 +1,4 @@
+import { defautsCs } from './salons.js';
 import { estOperationPersistance } from '../../analyse/persistance.js';
 import { nomDeLaCopie } from '../../ri/medias.js';
 /**
@@ -327,6 +328,16 @@ export class ExpressionsCs {
         return '!SystemParameters.ClientAreaAnimation';
       case 'jeu':
         return this.valeurJeu(v);
+      // Le multijoueur (Humalis/Salons.cs).
+      case 'salon':
+        switch (v.operation) {
+          case 'joueurs': return `SalonHumalis.Joueurs(${defautsCs(v.typeValeur?.genre === 'liste' ? v.typeValeur.de : undefined)})`;
+          case 'connecte': return 'SalonHumalis.Connecte';
+          case 'code': return 'SalonHumalis.Code';
+          case 'evenement': return 'SalonHumalis.Evenement';
+          case 'expediteur': return 'SalonHumalis.Expediteur';
+        }
+        break;
       case 'gpu':
         return this.valeurGpu(v);
       case 'themeSombre':

@@ -2,6 +2,7 @@ import { SIGNATURES_XML_ARCHIVES } from '../analyse/xml-archives.js';
 import { actionsPersistanceVue, localesChargeesDansVue } from './persistance.js';
 import { DESTINATIONS_PARTIES } from '../analyse/persistance.js';
 import { ligneLocale } from '../fichiers.js';
+import { actionsDuSalon, blocsDesSalons, salonsDeLApplication, salonsDuServeur, valeurDuSalon } from './salons.js';
 import { sceneDe, formeDe, sonDe, tournerDe, physiqueDe, valeurJeuDe, localePoint, localePointVue, localesEvenement } from './jeux.js';
 import { MOUVEMENTS } from '../analyse/jeux.js';
 import { valeurGpuDe, paralleleDe, attacherFonctionsGpu } from './gpu.js';
@@ -50,6 +51,7 @@ function blocsDuService(serveur: Serveur): InstructionServeurRI[][] {
   }
   for (const tache of serveur.taches ?? []) blocs.push(traduireTache(tache, serveur, () => undefined));
   for (const ws of serveur.websockets ?? []) blocs.push(...Object.values(traduireWebsocket(ws, serveur, () => undefined)));
+  blocs.push(...blocsDesSalons(serveur));
   for (const r of serveur.receveurs ?? []) blocs.push(traduireReceveur(r, serveur, () => undefined).corps);
   return blocs;
 }
@@ -141,6 +143,7 @@ const DECLENCHEURS: Record<GenreEvenement, Gestionnaire['declencheur']> = {
   adresseVueWeb: 'adresseVueWeb',
   image: 'image',
   toucheScene: 'toucheScene',
+  evenementSalon: 'evenementSalon',
 };
 
 /** Les touches sous leur forme canonique (l'analyse a déjà refusé celles qui n'existent pas). */
@@ -157,7 +160,9 @@ export function construireRepresentation(
   programme: Programme,
   analyse: ResultatAnalyse,
 ): Application {
+  const salonsApplication = salonsDeLApplication(programme.serveurs);
   const application: Application = {
+    ...(salonsApplication ? { salons: salonsApplication } : {}),
     ecrans: programme.pages.map((page) => new Construction(page, analyse).ecran()),
     css: programme.styles.map((b) => b.css),
     ...(programme.stylesHumalis ? { stylesHumalis: programme.stylesHumalis } : {}),
@@ -165,7 +170,8 @@ export function construireRepresentation(
     partages: programme.partages.map((d) => etatDe(d, analyse)),
     // Une source à jeton secret passe par le premier serveur du programme : lui seul lit le secret.
     serveurs: avecServices(programme.serveurs, () => programme.serveurs.map((serveur, i) => {
-      const ri = { ...serveurRI(serveur, analyse), ...(enServices(programme.serveurs) ? { projet: projetServices(serveur, programme.serveurs) } : {}) };
+      const salons = salonsDuServeur(serveur, programme.pages);
+      const ri = { ...serveurRI(serveur, analyse), ...(salons ? { salons } : {}), ...(enServices(programme.serveurs) ? { projet: projetServices(serveur, programme.serveurs) } : {}) };
       // « synchronisee avec "notes" » : cette route sert aussi les changements et les envois par lot.
       const synchronisees = new Set((programme.formes?.donneesLocales ?? []).flatMap((d) => (d.synchronisee !== undefined ? [d.synchronisee.replace(/^\//, '')] : [])));
       for (const route of ri.routes) if (synchronisees.has(route.adresse.replace(/^\//, ''))) route.synchronisee = true;
@@ -901,6 +907,9 @@ class Construction {
           });
           break;
 
+        case 'ActionSalon':
+          actions.push(...actionsDuSalon(instruction, (e) => this.valeur(e)));
+          break;
         case 'ActionPersistance':
           actions.push({ type: 'persistance', valeur: { type: 'generaliste', operation: instruction.valeur.operation, arguments: instruction.valeur.arguments.map((argument) => this.valeur(argument)) } });
           break;
@@ -1814,6 +1823,8 @@ function traduireValeur(expression: Expression, analyse: ResultatAnalyse): Valeu
       return { type: 'themeSombre' };
     case 'ThemeAutomatique':
       return { type: 'themeAutomatique' };
+    case 'ValeurSalon':
+      return valeurDuSalon(expression);
     case 'ValeurJeu':
       return valeurJeuDe(expression, { valeur });
     case 'SurCarteGraphique':

@@ -91,6 +91,16 @@ export class EcrivainActions {
       case 'persistance':
         e.ligne(`${this.x.expr(a.valeur)};`);
         return;
+      // Le multijoueur (Humalis/Salons.cs) : hors d'un « essayer », une erreur devient un message (UI.Lancer).
+      case 'salon': {
+        const nom = chaineCs(a.salon ?? '');
+        if (a.operation === 'creer') e.ligne(`await SalonHumalis.Creer(${nom});`);
+        else if (a.operation === 'rejoindre') e.ligne(`await SalonHumalis.Rejoindre(${nom}${a.code ? `, ${this.x.expr(a.code)}` : ''});`);
+        else if (a.operation === 'quitter') e.ligne('SalonHumalis.Quitter();');
+        else if (a.operation === 'partager') e.ligne(`SalonHumalis.Partager(${this.x.expr(a.valeur!)});`);
+        else e.ligne(`SalonHumalis.Envoyer(${chaineCs(a.evenement ?? '')}${a.valeur ? `, ${this.x.expr(a.valeur)}` : ''});`);
+        return;
+      }
       case 'affectation': {
         // « changer valeur de cle dans d par v » : sur place pour un dictionnaire de la fonction, sinon un nouveau dictionnaire.
         const cle = a.cle;
