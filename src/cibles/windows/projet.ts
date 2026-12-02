@@ -728,11 +728,12 @@ ${application.theme?.page || application.theme?.encre ? '        Apparence.Peind
   fichiers.set('Humalis/Medias.cs', MEDIAS_CS);
   // Le multijoueur : les salons du serveur Humalis (salons.ts).
   if ([...fichiers.values()].some((c) => /\bSalonHumalis\./.test(c))) fichiers.set('Humalis/Salons.cs', SALONS_CS);
-  // Les jeux : scènes, « a chaque image », clavier, manettes, souris et sons (jeux.ts).
+  // Les jeux : scènes, « a chaque image », clavier, manettes, souris et sons (jeux.ts). Une scène 3d s'en sert aussi
+  // (couleurs, vue de dessus), même sans logique de jeu.
   const avecMesures = Boolean(options.mesurer) || emploieLesMesures(application);
   const aDesJeux = [...fichiers.values()].some((c) => /\b(JeuHumalis\.|Scene3dHumalis\(|MesuresHumalis\.)/.test(c));
   if (avecMesures && aDesJeux) fichiers.set('Humalis/Mesures.cs', MESURES_CS);
-  if ([...fichiers.values()].some((c) => /\bJeuHumalis\./.test(c))) {
+  if ([...fichiers.values()].some((c) => /\bJeuHumalis\.|\bScene3dHumalis\(/.test(c))) {
     fichiers.set('Humalis/Jeux.cs', filtrerMesures(JEUX_CS, avecMesures));
     // Les cartes de Tiled des jeux (src/ri/tuiles.ts) : leurs données ; leurs images sont recopiées avec les autres médias.
     fichiers.set('Humalis/CartesTuiles.cs', cartesCs(application.cartesTuiles));

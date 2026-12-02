@@ -88,6 +88,12 @@ export function forme3d(hote: Hote, forme: FormeScene, o: OutilsForme3d): void {
   if (forme.materiau !== undefined && !o.materiaux.has(forme.materiau)) {
     hote.erreur(o.materiaux.size ? `la page n’a pas de matériau « ${forme.materiau} ». Matériaux : ${[...o.materiaux.keys()].join(', ')}.` : `la page n’a pas de matériau « ${forme.materiau} » : materiau "${forme.materiau}" avec couleur rouge et metal 0 et rugosite 0,5`, forme.ligne);
   }
+  // Un terrain est un grand sol opaque : il ne prend ni lueur, ni transparence, ni découpe (palier R1).
+  if (forme.genre === 'terrain') {
+    for (const nom of [forme.materiau, forme.materiauPente]) {
+      if (nom !== undefined && estMateriauR1(o.materiaux.get(nom))) hote.erreur(`un terrain ne prend pas le matériau « ${nom} » : sa lueur, sa transparence ou sa découpe ne s’appliquent qu’aux formes et aux modèles. Donnez au terrain un matériau sans elles.`, forme.ligne);
+    }
+  }
   if (forme.genre === 'natif' && forme.natif) {
     if (!o.dessins.has(forme.natif.nom)) {
       hote.erreur(`le dessin « ${forme.natif.nom} » n’est pas déclaré : utiliser dessin 3d "${forme.natif.nom}" sur web "./natif/${forme.natif.nom.toLowerCase()}.js" et sur apple "./natif/${forme.natif.nom}.swift"`, forme.ligne);
@@ -108,4 +114,24 @@ export function materiau(hote: Hote, m: Materiau, couleur: (e: Expression) => vo
   }
   if (m.texture !== undefined && !EXTENSIONS_TEXTURES_3D.test(m.texture)) hote.erreur(`« ${m.texture} » n’est pas une image : la texture d’un matériau est un .png, un .jpg, un .webp ou un .ktx2.`, m.ligne);
   materiauRiche(hote, m);
+  materiauR1(hote, m, couleur);
 }
+
+/** Phrases 61 et 62 (palier R1 du rendu réaliste) : « et lueur N [de couleur "…"] », « et transparence N », « et decoupe ». */
+function materiauR1(hote: Hote, m: Materiau, couleur: (e: Expression) => void): void {
+  if (m.lueur) {
+    const type = hote.typeDe(m.lueur);
+    if (type.genre !== 'nombre' && type.genre !== 'inconnu') hote.erreur('la lueur d’un matériau est un nombre, sa force : et lueur 6', m.ligne);
+    if (m.lueur.type === 'Nombre' && m.lueur.valeur < 0) hote.erreur(`la lueur d’un matériau est positive (0 : pas de lueur) : ${m.lueur.valeur} n’en est pas une.`, m.ligne);
+  }
+  if (m.couleurLueur) couleur(m.couleurLueur);
+  if (m.transparence) {
+    const type = hote.typeDe(m.transparence);
+    if (type.genre !== 'nombre' && type.genre !== 'inconnu') hote.erreur('la transparence d’un matériau est un nombre, de 0 (opaque) à 1 (invisible) : et transparence 0,85', m.ligne);
+    if (m.transparence.type === 'Nombre' && (m.transparence.valeur < 0 || m.transparence.valeur > 1)) hote.erreur(`la transparence d’un matériau va de 0 à 1 : ${m.transparence.valeur} n’en est pas une.`, m.ligne);
+  }
+  if (m.decoupe && m.texture === undefined) hote.erreur(`la découpe suit la transparence de son image : ajoutez-en une au matériau « ${m.nom} », par exemple et texture "feuille.png"`, m.ligne);
+}
+
+/** Vrai si le matériau brille, se voit au travers ou se découpe (phrases 61 et 62). */
+export const estMateriauR1 = (m: Materiau | undefined): boolean => !!m && (m.lueur !== undefined || m.transparence !== undefined || m.decoupe === true);

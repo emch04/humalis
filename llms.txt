@@ -1669,6 +1669,12 @@ serveur "boutique" :
 - HUM-1428 Une carte de relief sans guillemets : la carte de relief d’un matériau s’écrit entre guillemets
 - HUM-1429 Une carte de relief ou de rugosité d’un format refusé : n’est pas une image de relief
 - HUM-1430 Une répétition de matériau invalide : la répétition d’un matériau est plus grande que 0
+- HUM-1548 Une lueur qui n’est pas un nombre : la lueur d’un matériau est un nombre
+- HUM-1549 Une lueur négative : la lueur d’un matériau est positive
+- HUM-1550 Une transparence qui n’est pas un nombre : la transparence d’un matériau est un nombre
+- HUM-1551 Une transparence hors de 0 à 1 : la transparence d’un matériau va de 0 à 1
+- HUM-1552 Une découpe sans image : la découpe suit la transparence de son image
+- HUM-1553 Un terrain avec un matériau qui brille, transparent ou découpé : un terrain ne prend pas le matériau
 - HUM-1455 « modeles … selon » mal écrit : demande la liste des placements après « selon »
 - HUM-1456 Un réglage inconnu sur « modeles » : ne se règle pas sur « modeles »
 - HUM-1457 « modele lointain » mal écrit : indique sa distance de bascule après « apres »

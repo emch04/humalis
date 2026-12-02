@@ -1685,6 +1685,17 @@ page "garage" :
   `KHR_texture_basisu`). The `--compresser-textures` flag on `humalis compile` converts material textures to `.ktx2`
   at compile time; generated games only embed the GPU transcoder (ASTC, BC7, ETC2 or RGBA8 fallback) when the scene
   actually uses `.ktx2`.
+- What glows, shows through or is cut out: `et lueur 6` makes a material glow with its own colour (a sign, a screen,
+  lava; from 0, no glow, to about twenty for a very bright neon), `et lueur 4 de couleur "#3cc8ff"` with another colour
+  than its surface; the glow is added to the light and shadows do not darken it. `et transparence 0,85` (from 0,
+  opaque, to 1, invisible) makes a window pane: transparent objects are drawn after the others, from the farthest to
+  the nearest, and cast no shadow. `et decoupe` cuts out the transparent pixels of the material's image (foliage,
+  fences), without sorting, shadows included; it needs a `texture`. A terrain does not take these three settings.
+- Models made in Blender arrive with everything their `.glb` carries: glow (emission colour, image and strength),
+  baked corner shadows (occlusion, often on a second UV set), cut-out (alpha "Clip") and transparency (alpha "Blend"),
+  faces seen from both sides, and textures moved, rotated or tiled by a Mapping node. A model without any of these is
+  drawn exactly as before, at the same cost. The [workshop example](../exemples/jeux/atelier/atelier.humalis) brings
+  both together, with the Blender script that builds its model.
 - Terrains: `terrain "vallee.png" a 0, 0, 0 de 500 par 500 metres et hauteur 80 metres avec materiau "herbe"` (or
   `et materiau de pente "roche"` to blend rocky slopes above 35°). The heightmap is an 8-bit or 16-bit grayscale PNG
   converted at compile time into `.hterr` (heights and precomputed normals), rendered as multi-LOD tiles with
@@ -1725,6 +1736,24 @@ page "vallee" :
         cube a 0, 3, -2 de 0,6 par 0,6 par 0,6 avec couleur "#ffd23f" sans ombre
     a chaque image :
         changer heure_du_jour par heure_du_jour + 0,05 * ecart
+```
+
+```humalis
+page "atelier" :
+    materiau "enseigne" avec couleur "#ff3cac" et lueur 6
+    materiau "neon" avec couleur "#0c0c0c" et lueur 5 de couleur "#3cc8ff"
+    materiau "vitre" avec couleur "#d8ecff" et rugosite 0,05 et transparence 0,85
+    materiau "feuille" avec texture "feuille.png" et decoupe
+    titre "Atelier"
+    scene 3d "atelier" de 800 par 500 avec description "A workshop at night, a lit sign behind a shop window" :
+        camera a 0, 2, 7 regardant 0, 1, 0
+        lumiere du soleil venant de -0,4, -1, -0,5 avec intensite 2 et ombres
+        lumiere ambiante 0,25
+        plan a 0, 0, 0 de 12 par 12 avec couleur "#8a7058"
+        cube a 0, 2,5, -3 de 2 par 0,6 par 0,1 avec materiau "enseigne"
+        cube a -2,6, 2, -3 de 0,08 par 1,4 par 0,08 avec materiau "neon" sans ombre
+        plan a 0, 1, 1,5 de 3 par 2 avec materiau "vitre" et rotation 90, 0, 0 degres
+        plan a 2,4, 1,6, -2,9 de 1,4 par 1,4 avec materiau "feuille" et rotation 90, 0, 0 degres
 ```
 - Collisions: `si voiture touche mur :` compares two 3d records (x, y, z, and centred largeur, hauteur and
   profondeur, or rayon). `si l'utilisateur touche voiture :`: a finger (or the mouse) on the record.

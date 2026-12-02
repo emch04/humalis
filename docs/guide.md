@@ -1658,6 +1658,19 @@ page "garage" :
   commande `humalis compile` convertit les textures des matériaux en `.ktx2` à la compilation ; le jeu embarque
   uniquement le transcodeur adapté à la carte graphique de chaque appareil (ASTC, BC7, ETC2 ou repli RGBA8), et
   uniquement si la scène utilise `.ktx2`.
+- Ce qui brille, se voit au travers ou se découpe : `et lueur 6` fait briller un matériau de sa propre couleur (une
+  enseigne, un écran, de la lave ; de 0, sans lueur, à une vingtaine pour un néon très vif), `et lueur 4 de couleur
+  "#3cc8ff"` d'une autre couleur que sa surface ; la lueur s'ajoute à la lumière et les ombres ne la touchent pas.
+  `et transparence 0,85` (de 0, opaque, à 1, invisible) fait une vitre : les objets transparents sont dessinés après
+  les autres, du plus loin au plus proche, et ne projettent pas d'ombre. `et decoupe` retire les pixels transparents
+  de l'image du matériau (feuillage, grillage), sans tri, jusque dans les ombres ; il faut une `texture`. Un terrain
+  ne prend pas ces trois réglages.
+- Les modèles faits dans Blender arrivent avec tout ce que leur `.glb` porte : la lueur (couleur, image et force
+  d'émission), l'ombre des recoins cuite dans une image (occlusion, souvent sur un second jeu d'UV), la découpe
+  (alpha « Clip ») et la transparence (alpha « Blend »), les faces vues des deux côtés, et les textures déplacées,
+  tournées ou répétées par un nœud Mapping. Un modèle qui n'en a aucun se dessine exactement comme avant, au même
+  coût. L'[exemple de l'atelier](../exemples/jeux/atelier/atelier.humalis) réunit les deux, avec le script Blender qui
+  fabrique son modèle.
 - Les terrains : `terrain "vallee.png" a 0, 0, 0 de 500 par 500 metres et hauteur 80 metres avec materiau "herbe"`
   (ou `et materiau de pente "roche"` pour faire apparaître la roche au-delà de 35° d'inclinaison). L'image est un
   PNG en niveaux de gris (8 ou 16 bits), converti à la compilation en `.hterr` (altitudes et normales précalculées),
@@ -1698,6 +1711,24 @@ page "vallee" :
         cube a 0, 3, -2 de 0,6 par 0,6 par 0,6 avec couleur "#ffd23f" sans ombre
     a chaque image :
         changer heure_du_jour par heure_du_jour + 0,05 * ecart
+```
+
+```humalis
+page "atelier" :
+    materiau "enseigne" avec couleur "#ff3cac" et lueur 6
+    materiau "neon" avec couleur "#0c0c0c" et lueur 5 de couleur "#3cc8ff"
+    materiau "vitre" avec couleur "#d8ecff" et rugosite 0,05 et transparence 0,85
+    materiau "feuille" avec texture "feuille.png" et decoupe
+    titre "Atelier"
+    scene 3d "atelier" de 800 par 500 avec description "Un atelier le soir, une enseigne allumée derrière une vitrine" :
+        camera a 0, 2, 7 regardant 0, 1, 0
+        lumiere du soleil venant de -0,4, -1, -0,5 avec intensite 2 et ombres
+        lumiere ambiante 0,25
+        plan a 0, 0, 0 de 12 par 12 avec couleur "#8a7058"
+        cube a 0, 2,5, -3 de 2 par 0,6 par 0,1 avec materiau "enseigne"
+        cube a -2,6, 2, -3 de 0,08 par 1,4 par 0,08 avec materiau "neon" sans ombre
+        plan a 0, 1, 1,5 de 3 par 2 avec materiau "vitre" et rotation 90, 0, 0 degres
+        plan a 2,4, 1,6, -2,9 de 1,4 par 1,4 avec materiau "feuille" et rotation 90, 0, 0 degres
 ```
 - Les collisions : `si voiture touche mur :` compare deux fiches 3d (x, y, z, et largeur, hauteur et profondeur
   centrées, ou rayon). `si l'utilisateur touche voiture :` : un doigt (ou la souris) posé sur la fiche.

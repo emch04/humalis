@@ -87,6 +87,13 @@ export interface MateriauRI {
   carteRugosite?: string;
   /** Nombre de répétitions des UV (niveau 5C, phrase 47). */
   repetition?: Valeur;
+  /** La force de la lueur (phrase 61), et sa couleur quand ce n'est pas celle de la surface. */
+  lueur?: Valeur;
+  couleurLueur?: Valeur;
+  /** La transparence (phrase 62), de 0 (opaque) à 1 (invisible). */
+  transparence?: Valeur;
+  /** La découpe selon l'alpha de l'image (phrase 62). */
+  decoupe?: true;
 }
 
 /** Une forme d'une scène. Les angles sont en radians ; les couleurs, des textes "#rrggbb" (ou "#rgb"). */
@@ -322,6 +329,10 @@ export function sceneDe(scene: Scene, t: Traduire): SceneRI {
             ...(m.relief !== undefined ? { relief: m.relief } : {}),
             ...(m.carteRugosite !== undefined ? { carteRugosite: m.carteRugosite } : {}),
             ...(m.repetition ? { repetition: t.valeur(m.repetition) } : {}),
+            ...(m.lueur ? { lueur: t.valeur(m.lueur) } : {}),
+            ...(m.couleurLueur ? { couleurLueur: t.valeur(m.couleurLueur) } : {}),
+            ...(m.transparence ? { transparence: t.valeur(m.transparence) } : {}),
+            ...(m.decoupe ? { decoupe: true as const } : {}),
           })),
         }
       : {}),
