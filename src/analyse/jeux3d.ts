@@ -11,11 +11,12 @@ import { formeAtmosphere } from './atmosphere.js';
 import { formeSquelette } from './squelettes.js';
 import { EXTENSIONS_TEXTURES_3D, formeTerrain, materiauRiche } from './terrain.js';
 import { formeInstances } from './instances.js';
+import { formeSon3d } from './son3d.js';
 import { formeZone } from './zones.js';
 import { formeNavigation } from './navigation3d.js';
 
 /** Les formes qui ne vivent que dans une scène 3d. */
-export const GENRES_3D: ReadonlySet<GenreForme> = new Set<GenreForme>(['vue', 'poursuite', 'modele', 'modeles', 'cube', 'sphere', 'plan', 'soleil', 'lumiere', 'ambiante', 'natif', 'vehicule', 'personnage', 'ciel', 'brouillard', 'terrain', 'zone', 'morceau', 'navigation']);
+export const GENRES_3D: ReadonlySet<GenreForme> = new Set<GenreForme>(['vue', 'poursuite', 'modele', 'modeles', 'cube', 'sphere', 'plan', 'soleil', 'lumiere', 'ambiante', 'natif', 'vehicule', 'personnage', 'ciel', 'brouillard', 'terrain', 'zone', 'morceau', 'navigation', 'son', 'acoustique']);
 
 /** Les modèles acceptés : glTF 2.0, en un fichier (.glb) ou en JSON avec ses fichiers (.gltf). */
 export const EXTENSIONS_MODELES = /\.(glb|gltf)$/i;
@@ -31,6 +32,8 @@ export interface OutilsForme3d {
   boite3d(e: Expression, exemple: string, quoi: string): void;
   /** Une fiche qui a x, y et z (la caméra suit un personnage, qui n'a pas de taille). */
   point3d(e: Expression, exemple: string, quoi: string): void;
+  /** Vrai si la scène en cours a de la physique (« murs qui etouffent le son » en a besoin). */
+  scenePhysique?: boolean;
 }
 
 /** Un nombre écrit qui doit être plus grand que 0 (ou au moins 0). */
@@ -76,6 +79,7 @@ export function forme3d(hote: Hote, forme: FormeScene, o: OutilsForme3d): void {
   formeSquelette(hote, forme, o);
   formeTerrain(hote, forme, o);
   formeInstances(hote, forme, o);
+  formeSon3d(hote, forme, o);
   formeZone(hote, forme);
   if (forme.genre === 'modele' && forme.fichier !== undefined && !EXTENSIONS_MODELES.test(forme.fichier)) {
     hote.erreur(`« ${forme.fichier} » n’est pas un modèle glTF : enregistrez-le en .glb (par exemple depuis Blender : Fichier › Exporter › glTF 2.0).`, forme.ligne);

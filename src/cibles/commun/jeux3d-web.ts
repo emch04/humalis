@@ -23,7 +23,7 @@ const chaine = (t: string) => JSON.stringify(t);
 
 export const JEUX3D_JS = String.raw`// Produit par Humalis : la 3D (modèles glTF convertis, formes, terrains, lumières, caméra), dessinée avec WebGL 2.
 import { effet, nettoyer, signal, signalerErreur } from './moteur.js';
-import { tic, definirEcouteur, caseVueDessus } from './jeux.js';
+import { tic, definirEcouteur, sonsScene3d, caseVueDessus } from './jeux.js';
 import { DESSINS } from './dessins3d.js';
 ${vueDessusJs()}
 let chargeurKtx2 = null;
@@ -2072,12 +2072,23 @@ export function jeuObjetTouche(fiche) {
 definirEcouteur((depuis) => {
   const s = scenes.values().next().value;
   const b = boite3d(depuis);
-  if (!s?.etat.camera || !b) return { balance: 0, volume: 1 };
-  const { oeil, cible } = s.etat.camera;
-  const avant = unite(sous(cible, oeil)), droite = unite(croix(avant, [0, 1, 0]));
-  const v = sous(b.c, oeil), distance = Math.hypot(...v);
-  return { balance: distance > 1e-6 ? point(unite(v), droite) : 0, volume: 1 / Math.max(1, distance / 2) };
+  if (!s?.etat.camera || !b) return undefined;
+  return b.c;
 });
+let numeroScene3d = 0;
+/** Les sources sonores d'une lecture (niveau 5G) : leur clé (ligne et rang), leur fichier, leur place, portée, volume. */
+function sourcesDe(liste) {
+  const rangs = new Map();
+  const sources = [];
+  for (const f of liste) {
+    if (f.g !== 'son' || !f.au) continue;
+    const rang = (rangs.get(f.k) ?? 0) + 1;
+    rangs.set(f.k, rang);
+    const place = f.s && typeof f.s === 'object' ? [nombre(f.s.x), nombre(f.s.y), nombre(f.s.z)] : [nombre(f.x), nombre(f.y), nombre(f.z)];
+    sources.push({ cle: f.k + '#' + rang, adresse: f.au, x: place[0], y: place[1], z: place[2], portee: f.pt, volume: f.vo });
+  }
+  return sources;
+}
 
 /**
  * Une scène 3d : le canvas garde les proportions écrites et suit la largeur de son bloc ; ce qu'elle dessine est
@@ -2086,10 +2097,13 @@ definirEcouteur((depuis) => {
 export function scene3dHumalis(toile, options) {
   toile.style.aspectRatio = options.largeur + ' / ' + options.hauteur;
   const etat = { pas: 0, sauter: true, monde: options.monde };
+  const idSon = 'scene' + ++numeroScene3d;
   const poses = new Map();
   const entree = { etat, options, poses };
   scenes.add(entree);
   let liste = [];
+  let sonsLus = [];
+  let aDuSon = false;
   let dessin = 0;
   let m;
   const redessiner = () => {
@@ -2119,6 +2133,11 @@ export function scene3dHumalis(toile, options) {
         }
       }
       etat.materiaux = options.materiaux;
+      // Le son 3d (niveau 5G) : les sources des formes actives (une zone déchargée se tait) et l'acoustique de la scène.
+      sonsLus = sourcesDe(actives);
+      aDuSon = aDuSon || sonsLus.length > 0;
+      const acoustique = liste.find((f) => f.g === 'acoustique');
+      etat.acoustique = acoustique ? { ambiance: acoustique.am, reverberation: acoustique.rv === undefined ? undefined : nombre(acoustique.rv), murs: Boolean(acoustique.me) } : undefined;
       // La physique (niveau 4/5E) : seules les formes actives (globales + zones chargées) ont un corps Jolt.
       etat.monde?.synchroniser(actives, (f) => geometrieDe(f, redessiner));
     } catch (erreur) {
@@ -2140,7 +2159,13 @@ export function scene3dHumalis(toile, options) {
     reste += Math.min(t - dernier, PAS * 5);
     dernier = t;
     let n = 0;
-    while (reste >= PAS - 0.001 && n < 5) { reste -= PAS; n++; avancer(etat); }
+    while (reste >= PAS - 0.001 && n < 5) {
+      reste -= PAS;
+      n++;
+      avancer(etat);
+      // Le son 3d (niveau 5G) : l'auditeur suit la caméra, chaque source suit sa place, à chaque pas.
+      if (etat.camera && (aDuSon || etat.acoustique)) sonsScene3d(idSon, { oeil: etat.camera.oeil, cible: etat.camera.cible, sources: sonsLus, acoustique: etat.acoustique, occulte: etat.monde ? (a, b) => etat.monde.occulte(a, b) : undefined });
+    }
     if (n === 5) reste = 0;
     if (n > 0) redessiner();
   };
@@ -2164,6 +2189,7 @@ export function scene3dHumalis(toile, options) {
   toile.addEventListener('webglcontextrestored', () => redessiner());
   nettoyer(() => {
     scenes.delete(entree);
+    sonsScene3d(idSon, undefined);
     m?.detruireTout();
     etat.monde?.fermer();
     suivi?.disconnect();
@@ -2185,13 +2211,13 @@ export function scene3dHumalis(toile, options) {
 
 // ─── Les formes 3d en JavaScript ───
 
-const GENRES_3D_JS: Partial<Record<FormeRI['genre'], string>> = { vue: 'vue', poursuite: 'suit', modele: 'mod', modeles: 'mods', cube: 'cube', sphere: 'sphere', plan: 'plan', terrain: 'terrain', zone: 'zone', morceau: 'morceau', soleil: 'soleil', lumiere: 'lum', ambiante: 'amb', natif: 'natif', vehicule: 'veh', personnage: 'perso', ciel: 'ciel', brouillard: 'brouillard', navigation: 'nav' };
+const GENRES_3D_JS: Partial<Record<FormeRI['genre'], string>> = { vue: 'vue', poursuite: 'suit', modele: 'mod', modeles: 'mods', cube: 'cube', sphere: 'sphere', plan: 'plan', terrain: 'terrain', zone: 'zone', morceau: 'morceau', soleil: 'soleil', lumiere: 'lum', ambiante: 'amb', natif: 'natif', vehicule: 'veh', personnage: 'perso', ciel: 'ciel', brouillard: 'brouillard', navigation: 'nav', son: 'son', acoustique: 'acoustique' };
 
 /** Une forme 3d en objet court : { g, x, y, z, … } (voir `dessiner` dans JEUX3D_JS). */
 export function forme3dJs(f: FormeRI, t: TraduireJs, racine: '/' | '' = '/'): string {
   const x = (v: Valeur | undefined) => (v ? t.x(v) : undefined);
   if (f.genre === 'navigation') return `{ g: 'nav'${f.carteNavigation !== undefined ? `, nv: ${chaine(`${racine}navigation/${f.carteNavigation}`)}` : ''} }`;
-  const sansPlace = f.genre === 'soleil' || f.genre === 'ambiante' || f.genre === 'poursuite' || f.genre === 'ciel' || f.genre === 'brouillard' || f.genre === 'modeles';
+  const sansPlace = f.genre === 'soleil' || f.genre === 'ambiante' || f.genre === 'poursuite' || f.genre === 'ciel' || f.genre === 'brouillard' || f.genre === 'modeles' || f.genre === 'acoustique' || (f.genre === 'son' && f.suivi !== undefined);
   const champs: [string, string | undefined][] = [
     ['g', chaine(GENRES_3D_JS[f.genre] ?? f.genre)],
     ['x', sansPlace ? undefined : x(f.x)],
@@ -2254,6 +2280,14 @@ export function forme3dJs(f: FormeRI, t: TraduireJs, racine: '/' | '' = '/'): st
     ['pt', f.genre === 'modeles' ? x(f.portee) : undefined],
     ['ml', (f.genre === 'modele' || f.genre === 'modeles') && f.modeleLointain !== undefined ? chaine(`${racine}modeles/${nomDeLaCopie(f.modeleLointain)}.hmod`) : undefined],
     ['dl', x(f.distanceLointain)],
+    // Niveau 5G : le son 3D (phrases 51 et 52).
+    ['au', f.genre === 'son' && f.fichier !== undefined ? chaine(/^([a-z][a-z0-9+.-]*:|\/)/i.test(f.fichier) ? f.fichier : `${racine}audio/${nomDeLaCopie(f.fichier)}`) : undefined],
+    ['k', f.genre === 'son' ? String(f.ligne) : undefined],
+    ['pt', f.genre === 'son' ? x(f.portee) : undefined],
+    ['vo', x(f.volume)],
+    ['am', f.ambiance !== undefined ? chaine(f.ambiance) : undefined],
+    ['rv', x(f.reverberation)],
+    ['me', f.mursEtouffent ? 'true' : undefined],
     // Niveau 5E : monde par morceaux (zone et morceau .hscene, phrase 48).
     ['zn', (f.genre === 'zone' || f.genre === 'morceau') && f.nomZone !== undefined ? chaine(f.nomZone) : undefined],
     ['hs', f.genre === 'morceau' && f.fichier !== undefined ? chaine(`${racine}morceaux/${nomDeLaCopie(f.fichier)}`) : undefined],

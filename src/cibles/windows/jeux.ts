@@ -398,8 +398,12 @@ public static class JeuHumalis
     private static string? sourceMusique;
 
     /// <summary>Un son court : plusieurs se superposent.</summary>
+    /// <summary>Le son 3d (niveau 5G) : un son « depuis » une fiche, placé dans l'espace ; faux s'il n'a pas pu l'être.</summary>
+    public static Func<string, double, object, bool>? SonSpatial;
+
     public static void JouerSon(string source, double volume = 1, object? depuis = null)
     {
+        if (depuis is not null && SonSpatial?.Invoke(source, volume, depuis) == true) return;
         var adresse = Medias.Adresse(source);
         if (adresse is null) { Debug.WriteLine($"Humalis : le son « {source} » est introuvable."); return; }
         joueurs.RemoveAll(j => j.Position >= (j.NaturalDuration.HasTimeSpan ? j.NaturalDuration.TimeSpan : TimeSpan.MaxValue));

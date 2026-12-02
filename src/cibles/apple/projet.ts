@@ -7,6 +7,8 @@ import { XML_SWIFT } from './xml.js';
  * embarqué. Comme la cible web écrit du React, celle-ci écrit du Swift lisible.
  */
 import { PAQUET_JOLT, PHYSIQUE_SWIFT, paquetJolt } from './physique.js';
+import { PAQUET_SON, paquetSon, son3dSwift } from './son3d.js';
+import { emploieLeSon3d, lisezmoiSon3d } from '../commun/son-natif.js';
 import { emploieDesTexturesKtx2, TEXTURES_CPP, TEXTURES_H, VERSION_BASIS } from '../commun/textures-natif.js';
 import { VERSION_IOS, VERSION_MACOS } from './xcode.js';
 import { avertissementsLiensVersUnFichier } from '../commun/liens-fichiers.js';
@@ -79,6 +81,8 @@ export interface OptionsApple {
   jolt?: ReadonlyMap<string, string>;
   /** Les sources du transcodeur Basis Universal (niveau 5C, textures .ktx2), recopiées dans TexturesHumalis. */
   basis?: ReadonlyMap<string, string>;
+  /** Les sources de miniaudio (niveau 5G, le son 3d), recopiées dans SonHumalis ; lues par la commande. */
+  miniaudio?: ReadonlyMap<string, string>;
   /**
    * Pour l'essai au point près (scripts/essai-apple-dessin.mjs) : chaque élément d'une page dessinée
    * écrit sa place quand l'application est lancée avec HUMALIS_ESSAI_CADRES=1.
@@ -1416,6 +1420,17 @@ import TexturesHumalis
       }
     }
   }
+  // Le son 3d (niveau 5G) : Humalis/Son3D.swift, et miniaudio compilé dans le paquet local SonHumalis.
+  const avecSon3d = /\bScene3dHumalis\b/.test(tout) && emploieLeSon3d(application);
+  if (avecSon3d) {
+    ecrire('Humalis/Son3D.swift', son3dSwift(physique));
+    for (const [chemin, contenu] of paquetSon(options.miniaudio)) fichiers.set(chemin, contenu);
+    const appPath = `${dossier}/${nom}App.swift`;
+    const appCode = fichiers.get(appPath);
+    if (appCode) {
+      fichiers.set(appPath, appCode.includes('init() {') ? appCode.replace('init() {', 'init() { _ = Son3dHumalis.pret;') : appCode.replace(`struct ${nom}App: App {`, `struct ${nom}App: App {\n    init() { _ = Son3dHumalis.pret }`));
+    }
+  }
   // Les cartes de Tiled des jeux (src/ri/tuiles.ts) : leurs données, et leurs images recopiées comme les autres.
   if (/\b(SceneHumalis|Scene3dHumalis|JeuHumalis)\b/.test(tout)) ecrire('Humalis/CartesTuiles.swift', cartesSwift(application.cartesTuiles, (c) => app.ressource(nomDeLaCopie(c))));
   // Les dessins 3d écrits à la main (« utiliser dessin 3d … sur apple "…" ») : leurs fichiers, et le registre qui les crée.
@@ -1509,7 +1524,7 @@ import TexturesHumalis
       ...(options.equipe ? { equipe: options.equipe } : {}),
       icone: octetsLogo !== undefined,
       serveurLocal,
-      paquets: [...paquetsDe(application, refuser), ...(reunion ? [PAQUET_LIVEKIT] : []), ...(physique ? [{ adresse: '', version: '', produit: PAQUET_JOLT, local: PAQUET_JOLT }] : []), ...(avecKtx2 ? [{ adresse: '', version: '', produit: 'TexturesHumalis', local: 'TexturesHumalis' }] : [])],
+      paquets: [...paquetsDe(application, refuser), ...(reunion ? [PAQUET_LIVEKIT] : []), ...(physique ? [{ adresse: '', version: '', produit: PAQUET_JOLT, local: PAQUET_JOLT }] : []), ...(avecKtx2 ? [{ adresse: '', version: '', produit: 'TexturesHumalis', local: 'TexturesHumalis' }] : []), ...(avecSon3d ? [{ adresse: '', version: '', produit: PAQUET_SON, local: PAQUET_SON }] : [])],
       droitsMac: (notifications || jetonActivite) && options.equipe !== undefined,
       essaisUi: options.essaisUi !== undefined,
       fichiers: avecFichiers,
@@ -1530,7 +1545,7 @@ import TexturesHumalis
   fichiers.set('publier/envoyer.plist', reglagesExport('app-store-connect', options.equipe, 'upload'));
   fichiers.set('publier/mac.plist', reglagesExport('developer-id', options.equipe));
   fichiers.set(MARQUE_APPLE, `Projet produit par Humalis depuis ${options.source}.\nLe compilateur réécrit ce dossier à chaque compilation.\n`);
-  fichiers.set('LISEZMOI.md', lisezmoi(nom, options) + (formes ? lisezmoiFormes(nom, application, formes) : '') + lisezmoiDonneesComptes(application, identifiantApp, options.equipe, domaineCles));
+  fichiers.set('LISEZMOI.md', lisezmoi(nom, options) + (formes ? lisezmoiFormes(nom, application, formes) : '') + lisezmoiDonneesComptes(application, identifiantApp, options.equipe, domaineCles) + (avecSon3d ? lisezmoiSon3d('ses sources sont téléchargées une fois à la compilation, vérifiées par leur empreinte SHA-256 et compilées dans le paquet local `SonHumalis`, avec leur licence.') : ''));
   return { fichiers, diagnostics };
 }
 

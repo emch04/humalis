@@ -576,7 +576,7 @@ export class GenerateurBloc implements HoteActions {
   private forme3dCs(f: FormeRI): string {
     const n = (v: Valeur | undefined) => (v ? this.x.enNombre(v) : undefined);
     const genre = { vue: 'vue', poursuite: 'suit', modele: 'mod', modeles: 'mods', cube: 'cube', sphere: 'sphere', plan: 'plan', terrain: 'terrain', zone: 'zone', morceau: 'morceau', soleil: 'soleil', lumiere: 'lum', ambiante: 'amb', natif: 'natif', ciel: 'ciel', brouillard: 'brouillard', vehicule: 'veh', personnage: 'perso', navigation: 'nav' }[f.genre as string] ?? f.genre;
-    const sansPlace = f.genre === 'navigation' || f.genre === 'soleil' || f.genre === 'ambiante' || f.genre === 'poursuite' || f.genre === 'ciel' || f.genre === 'brouillard' || f.genre === 'modeles';
+    const sansPlace = f.genre === 'navigation' || f.genre === 'soleil' || f.genre === 'ambiante' || f.genre === 'poursuite' || f.genre === 'ciel' || f.genre === 'brouillard' || f.genre === 'modeles' || f.genre === 'acoustique' || (f.genre === 'son' && f.suivi !== undefined);
     const champs: [string, string | undefined][] = [
       ['Genre', chaineCs(genre)],
       ['X', sansPlace ? undefined : n(f.x)], ['Y', sansPlace ? undefined : n(f.y)], ['Z', n(f.z)],
@@ -590,12 +590,12 @@ export class GenerateurBloc implements HoteActions {
       ['D', n(f.distance)], ['Champ', n(f.champ)],
       ['Cx', n(f.cible?.[0])], ['Cy', n(f.cible?.[1])], ['Cz', n(f.cible?.[2])],
       ['Dx', n(f.direction?.[0])], ['Dy', n(f.direction?.[1])], ['Dz', n(f.direction?.[2])],
-      ['I', n(f.intensite)], ['Portee', f.genre === 'lumiere' ? n(f.portee) : undefined],
+      ['I', n(f.intensite)], ['Portee', f.genre === 'lumiere' ? n(f.portee) : f.genre === 'son' ? (n(f.portee) ?? 'FormulesSonHumalis.PorteeDefaut') : undefined],
       ['Natif', f.natif ? chaineCs(f.natif.nom) : undefined],
       ['Reglages', f.natif?.reglages.length ? `new() { ${f.natif.reglages.map((r) => `[${chaineCs(r.nom)}] = ${this.x.enNombre(r.valeur)}`).join(', ')} }` : undefined],
       // Niveau 4 : le rôle dans la physique, la ligne qui reconnaît le corps, sa masse, sa matière, ses roues.
       ['Ph', f.physique ? (f.physique === 'mobile' ? '1' : '0') : undefined],
-      ['K', f.physique ? String(f.cle ?? f.ligne) : f.genre === 'dessus' ? String(f.cle ?? 0) : undefined],
+      ['K', f.physique || f.genre === 'son' ? String(f.cle ?? f.ligne) : f.genre === 'dessus' ? String(f.cle ?? 0) : undefined],
       ['HauteurVue', f.genre === 'dessus' ? n(f.distance) : undefined],
       ['Masse', n(f.masse)], ['Rebond', n(f.rebond)], ['Frottement', n(f.frottement)],
       ['Roues', f.roues ? String(f.roues.nombre) : undefined], ['RayonRoues', f.roues ? n(f.roues.rayon) : undefined],
@@ -621,6 +621,12 @@ export class GenerateurBloc implements HoteActions {
       ['DistanceLointain', n(f.distanceLointain)],
       ['PorteeInstances', f.genre === 'modeles' ? n(f.portee) : undefined],
       ['SourceInstances', f.genre === 'modeles' && f.sourceInstances ? this.x.expr(f.sourceInstances) : undefined],
+      // Niveau 5G : le son 3d (Humalis/Son3D.cs).
+      ['Son', f.genre === 'son' && f.fichier !== undefined ? chaineCs(estFichierLocal(f.fichier) ? nomDeLaCopie(f.fichier) : f.fichier) : undefined],
+      ['Volume', f.genre === 'son' ? n(f.volume) : undefined],
+      ['Ambiance', f.genre === 'acoustique' && f.ambiance !== undefined ? chaineCs(f.ambiance) : undefined],
+      ['Reverberation', f.genre === 'acoustique' ? n(f.reverberation) : undefined],
+      ['Murs', f.genre === 'acoustique' && f.mursEtouffent ? 'true' : undefined],
       ['NomZone', (f.genre === 'zone' || f.genre === 'morceau') && f.nomZone !== undefined ? chaineCs(f.nomZone) : undefined],
       ['Morceau', f.genre === 'morceau' && f.fichier !== undefined ? chaineCs(nomDeLaCopie(f.fichier)) : undefined],
       // Niveau 5F : la carte navigable de la scène (sur la ligne « navigation ») ou d'un morceau.

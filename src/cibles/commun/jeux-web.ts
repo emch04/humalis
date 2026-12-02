@@ -11,6 +11,7 @@ import type { FormeRI, SceneRI, ValeurJeuRI, ActionSonRI, ActionPhysiqueRI } fro
 import { camel } from '../web/noms.js';
 import { EPAISSEUR_LIGNE, emploieLesJeux } from '../../ri/jeux.js';
 import { nomDeLaCopie } from '../../ri/medias.js';
+import { FORMULES_SON_JS } from './son3d.js';
 import type { CarteTuilesRI } from '../../ri/tuiles.js';
 import { ESPACE_PAR_DESSUS, MARGE_PAR_DESSUS } from './vue-dessus.js';
 
@@ -323,17 +324,27 @@ if (typeof window !== 'undefined') {
     if (musique && musique.paused && musique.voulue) musique.play().catch(() => {});
   };
   for (const type of ['pointerdown', 'keydown', 'touchstart']) window.addEventListener(type, premier, { capture: true, passive: true });
+  // L'onglet caché : la partie s'arrête, les sons en boucle aussi (niveau 5G).
+  document.addEventListener('visibilitychange', () => {
+    if (document.hidden) contexte?.suspend?.();
+    else if (geste) contexte?.resume?.();
+  });
 }
 const volumeDe = (v) => (v === undefined ? 1 : Math.max(0, Math.min(1, Number(v) || 0)));
-/** L'écouteur d'une scène 3d (niveau 3) : rend la balance et le volume d'un son venu d'une fiche (x, y, z). */
+/** L'écouteur d'une scène 3d (niveau 3) : rend la place (x, y, z) d'une fiche d'où vient un son, ou undefined. */
 let ecouteur;
 export function definirEcouteur(f) {
   ecouteur = f;
 }
 export function jouerSon(adresse, volume, depuis) {
   if (!geste || typeof window === 'undefined') return;
-  // « depuis voiture » : la balance et la baisse avec la distance, calculées par Humalis (les mêmes partout).
-  const place = depuis !== undefined && ecouteur ? ecouteur(depuis) : { balance: 0, volume: 1 };
+  // « depuis voiture » : le son est placé dans la scène 3d (niveau 5G), entendu depuis la caméra.
+  const centre = depuis !== undefined && ecouteur ? ecouteur(depuis) : undefined;
+  if (centre && auditeur3d) {
+    jouerSon3d(adresse, volume, centre);
+    return;
+  }
+  const place = { balance: 0, volume: 1 };
   sonDe(adresse).then((tampon) => {
     const source = contexte.createBufferSource();
     const gain = contexte.createGain();
@@ -366,6 +377,175 @@ export function arreterMusique() {
   musique.voulue = false;
   musique.pause();
   musique.currentTime = 0;
+}
+
+// ─── Le son 3d (niveau 5G) : l'auditeur est la caméra ; chaque source a sa direction (HRTF), sa baisse avec la
+// distance, son Doppler et son passe-bas (murs), calculés par les formules communes, les mêmes sur chaque plateforme.
+${FORMULES_SON_JS}
+const PAS_SON = 1 / 60;
+/** Les sources des scènes 3d, par clé (scène, ligne, rang) ; la réverbération partagée ; le dernier auditeur. */
+const sources3d = new Map();
+let reverbe;
+let humideScene = 0, dureeReverbe = 0;
+let auditeur3d;
+function reponseReverbe(duree) {
+  // Un bruit qui décroît de 60 dB en « duree » secondes : la même suite de nombres à chaque fois.
+  const n = Math.max(1, Math.round(contexte.sampleRate * Math.min(6, duree)));
+  const tampon = contexte.createBuffer(2, n, contexte.sampleRate);
+  let graine = 22222;
+  for (let k = 0; k < 2; k++) {
+    const d = tampon.getChannelData(k);
+    for (let i = 0; i < n; i++) {
+      graine = (Math.imul(graine, 1103515245) + 12345) >>> 0;
+      d[i] = ((graine / 4294967296) * 2 - 1) * Math.pow(10, (-3 * i) / n);
+    }
+  }
+  return tampon;
+}
+function busReverbe() {
+  if (!reverbe) {
+    reverbe = { entree: contexte.createGain(), convolution: contexte.createConvolver() };
+    reverbe.entree.connect(reverbe.convolution);
+    reverbe.convolution.connect(contexte.destination);
+  }
+  return reverbe;
+}
+const viser = (param, valeur, t, temps = 0.02) => {
+  if (param.setTargetAtTime) param.setTargetAtTime(valeur, t, temps);
+  else param.value = valeur;
+};
+function placerPanneau(panneau, p, t) {
+  if (panneau.positionX) { viser(panneau.positionX, p[0], t); viser(panneau.positionY, p[1], t); viser(panneau.positionZ, p[2], t); }
+  else panneau.setPosition(p[0], p[1], p[2]);
+}
+/** Une voix : la source → sa direction (HRTF) → son passe-bas → son gain → les haut-parleurs, et une part vers la réverbération. */
+function voix3d(tampon, boucle) {
+  const source = contexte.createBufferSource();
+  source.buffer = tampon;
+  source.loop = boucle;
+  const panneau = contexte.createPanner();
+  panneau.panningModel = 'HRTF';
+  // La baisse du navigateur est coupée : Humalis applique la sienne (gainDistanceHumalis).
+  panneau.distanceModel = 'linear';
+  panneau.rolloffFactor = 0;
+  panneau.refDistance = 1;
+  panneau.maxDistance = 100000;
+  const passeBas = contexte.createBiquadFilter();
+  passeBas.type = 'lowpass';
+  passeBas.frequency.value = COUPURE_LIBRE;
+  passeBas.Q.value = Math.SQRT1_2;
+  const gain = contexte.createGain();
+  gain.gain.value = 0;
+  const envoi = contexte.createGain();
+  envoi.gain.value = humideScene;
+  source.connect(panneau).connect(passeBas).connect(gain);
+  gain.connect(contexte.destination);
+  gain.connect(envoi);
+  envoi.connect(busReverbe().entree);
+  return { source, panneau, passeBas, gain, envoi };
+}
+function eteindre(v, t) {
+  if (!v.voix) return;
+  v.voix.gain.gain.cancelScheduledValues?.(t);
+  viser(v.voix.gain.gain, 0, t, FONDU_ARRET_SON / 4);
+  try { v.voix.source.stop(t + FONDU_ARRET_SON * 2); } catch {}
+}
+/**
+ * Les sons d'une scène 3d, à chaque pas (60 par seconde) : la caméra (oeil, cible), les sources lues dans la scène
+ * ({ cle, adresse, x, y, z, portee, volume }), son acoustique ({ ambiance, reverberation, murs }) et le rayon des murs.
+ */
+export function sonsScene3d(scene, etat) {
+  if (typeof window === 'undefined') return;
+  const vus = new Set();
+  const prefixe = scene + ':';
+  if (!etat && auditeur3d?.scene === scene) auditeur3d = undefined;
+  // Après le premier geste, la scène ouvre elle-même le contexte : ses sons en boucle n'attendent pas un « jouer le son ».
+  if (geste && etat) contexte ??= new (window.AudioContext || window.webkitAudioContext)();
+  if (geste && contexte && etat) {
+    const t = contexte.currentTime;
+    const oeil = etat.oeil, cible = etat.cible;
+    const ax = cible[0] - oeil[0], ay = cible[1] - oeil[1], az = cible[2] - oeil[2];
+    const la = Math.hypot(ax, ay, az) || 1;
+    const avant = auditeur3d?.scene === scene ? auditeur3d : undefined;
+    const vitesseAuditeur = avant ? avant.vitesse.map((v, i) => v + ((oeil[i] - avant.oeil[i]) / PAS_SON - v) * LISSAGE_VITESSE) : [0, 0, 0];
+    auditeur3d = { scene, oeil, vitesse: vitesseAuditeur, murs: Boolean(etat.acoustique?.murs), occulte: etat.occulte };
+    const l = contexte.listener;
+    if (l.positionX) {
+      viser(l.positionX, oeil[0], t); viser(l.positionY, oeil[1], t); viser(l.positionZ, oeil[2], t);
+      viser(l.forwardX, ax / la, t); viser(l.forwardY, ay / la, t); viser(l.forwardZ, az / la, t);
+      viser(l.upX, 0, t); viser(l.upY, 1, t); viser(l.upZ, 0, t);
+    } else {
+      l.setPosition(oeil[0], oeil[1], oeil[2]);
+      l.setOrientation(ax / la, ay / la, az / la, 0, 1, 0);
+    }
+    // L'acoustique du lieu : la traîne change aussitôt, sa force glisse en une seconde.
+    const reglages = etat.acoustique ? reglagesAcoustiqueHumalis(etat.acoustique.ambiance, etat.acoustique.reverberation) : { duree: 0, humide: 0 };
+    if (reglages.duree > 0 && reglages.duree !== dureeReverbe) {
+      busReverbe().convolution.buffer = reponseReverbe(reglages.duree);
+      dureeReverbe = reglages.duree;
+    }
+    const humideChange = reglages.humide !== humideScene;
+    humideScene = reglages.humide;
+    for (const s of etat.sources) {
+      const cle = prefixe + s.cle;
+      vus.add(cle);
+      const p = [Number(s.x) || 0, Number(s.y) || 0, Number(s.z) || 0];
+      let v = sources3d.get(cle);
+      if (!v || v.adresse !== s.adresse) {
+        if (v) eteindre(v, t);
+        v = { adresse: s.adresse, place: p, vitesse: [0, 0, 0], occlusion: 0, rayon: 0, voix: undefined };
+        sources3d.set(cle, v);
+        const neuve = v;
+        sonDe(s.adresse).then((tampon) => {
+          if (sources3d.get(cle) !== neuve) return;
+          neuve.voix = voix3d(tampon, true);
+          placerPanneau(neuve.voix.panneau, neuve.place, contexte.currentTime);
+          neuve.voix.source.start();
+        }, () => {});
+      }
+      v.vitesse = v.vitesse.map((w, i) => w + ((p[i] - v.place[i]) / PAS_SON - w) * LISSAGE_VITESSE);
+      v.place = p;
+      const portee = Number(s.portee) > 0 ? Number(s.portee) : PORTEE_SON_DEFAUT;
+      const volume = s.volume === undefined ? 1 : Math.max(0, Math.min(1, Number(s.volume) || 0));
+      const distance = Math.hypot(p[0] - oeil[0], p[1] - oeil[1], p[2] - oeil[2]);
+      // Les murs : un rayon caméra → source dix fois par seconde, et un glissement de 0,15 s.
+      if (auditeur3d.murs && etat.occulte && distance < portee) {
+        if (v.rayon-- <= 0) { v.rayon = 5; v.derriere = etat.occulte(oeil, p) ? 1 : 0; }
+      } else v.derriere = 0;
+      v.occlusion += ((v.derriere ?? 0) - v.occlusion) * Math.min(1, PAS_SON / LISSAGE_OCCLUSION);
+      const gain = gainDistanceHumalis(distance, portee) * volume * (1 - (1 - GAIN_OCCLUSION) * v.occlusion);
+      const coupure = COUPURE_LIBRE * Math.pow(COUPURE_OCCLUSION / COUPURE_LIBRE, v.occlusion);
+      const hauteur = hauteurDopplerHumalis(p, v.vitesse, oeil, vitesseAuditeur);
+      if (v.voix) {
+        placerPanneau(v.voix.panneau, p, t);
+        viser(v.voix.gain.gain, gain, t, 0.03);
+        viser(v.voix.passeBas.frequency, coupure, t, 0.03);
+        viser(v.voix.source.playbackRate, hauteur, t, 0.05);
+        if (humideChange) viser(v.voix.envoi.gain, humideScene, t, TRANSITION_ACOUSTIQUE / 3);
+      }
+    }
+  }
+  // Une ligne disparue (un « si », une scène fermée) : un fondu de 50 ms, sans claquement.
+  for (const [cle, v] of sources3d) {
+    if (!cle.startsWith(prefixe) || vus.has(cle)) continue;
+    if (contexte) eteindre(v, contexte.currentTime);
+    sources3d.delete(cle);
+  }
+}
+/** Un son ponctuel venu d'une fiche (« jouer le son "…" depuis caisse ») : placé, entendu depuis la caméra. */
+function jouerSon3d(adresse, volume, place) {
+  const a = auditeur3d;
+  const distance = Math.hypot(place[0] - a.oeil[0], place[1] - a.oeil[1], place[2] - a.oeil[2]);
+  const derriere = a.murs && a.occulte ? (a.occulte(a.oeil, place) ? 1 : 0) : 0;
+  const gain = volumeDe(volume) * gainPonctuelHumalis(distance) * (derriere ? GAIN_OCCLUSION : 1);
+  sonDe(adresse).then((tampon) => {
+    const v = voix3d(tampon, false);
+    const t = contexte.currentTime;
+    placerPanneau(v.panneau, place, t);
+    v.gain.gain.value = gain;
+    v.passeBas.frequency.value = derriere ? COUPURE_OCCLUSION : COUPURE_LIBRE;
+    v.source.start();
+  }, () => {});
 }
 
 // ─── « a chaque image » ───
