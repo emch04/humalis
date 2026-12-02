@@ -1495,7 +1495,7 @@ import TexturesHumalis
   const jeuxExclus = [...fichiersJeux].filter((chemin) => fichiers.has(`${dossier}/${chemin}`));
   if (jeuxExclus.length) {
     for (const chemin of fichiers.keys()) {
-      if (chemin.startsWith(`${dossier}/Ressources/`) && /\.(ktx2|hmod|hciel|hterr)$/i.test(chemin)) {
+      if (chemin.startsWith(`${dossier}/Ressources/`) && /\.(ktx2|hmod|hciel|hterr|hscene)$/i.test(chemin)) {
         jeuxExclus.push(chemin.slice(dossier.length + 1));
       }
     }
