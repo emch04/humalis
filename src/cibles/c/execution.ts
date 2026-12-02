@@ -1,3 +1,4 @@
+import { C_XML } from './execution-xml.js';
 import { C_PERSISTANCE } from './execution-persistance.js';
 /**
  * L'exécution C : humalis.h et humalis.c, recopiés à côté de chaque programme produit par la cible C.
@@ -26,4 +27,4 @@ export { HUMALIS_CARTE_H } from './execution-micrologiciel.js';
  * les tâches de l'ordinateur, et les suites et le calcul en parallèle qui reposent sur elles, n'y sont pas.
  * C_CARTE est la carte graphique des jeux (execution-carte.ts), calculée sur le processeur.
  */
-export const HUMALIS_C = C_BASE + C_TEXTES + C_DECIMAUX_OCTETS + C_LISTES + C_CALCULS + C_JSON + C_MATRICES + C_SYSTEME + '\n#ifndef H_CARTE\n' + C_TACHES + C_SUITES + C_PARALLELE + '\n#endif\n' + C_MOTIFS + C_CARTE + C_MICROLOGICIEL + C_PERSISTANCE;
+export const HUMALIS_C = C_BASE + C_TEXTES + C_DECIMAUX_OCTETS + C_LISTES + C_CALCULS + C_JSON + C_MATRICES + C_SYSTEME + '\n#ifndef H_CARTE\n' + C_TACHES + C_SUITES + C_PARALLELE + '\n#endif\n' + C_MOTIFS + C_CARTE + C_MICROLOGICIEL + C_PERSISTANCE + C_XML;

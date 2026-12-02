@@ -295,6 +295,7 @@ void h_changer_element(HValeur *liste, HValeur position, HValeur valeur) {
 }
 
 static HValeur h_lire_champ(HValeur objet, const char *nom, bool facultatif) {
+  if (objet.genre == H_XML && strcmp(nom, "nom") == 0) return ((HXml *)objet.v.o)->nom;
   if (objet.genre == H_RIEN) {
     if (facultatif) return H_RIEN_V;
     h_erreur("« %s » ne se lit pas sur rien : la valeur est vide. Vérifiez-la avant avec « si … est different de rien : ».", nom);

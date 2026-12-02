@@ -783,6 +783,9 @@ function executer(actions: Action[], env: Environnement): Interruption | undefin
       case 'locale':
         env.definir(action.nom, evaluer(action.valeur, env));
         break;
+      case 'xml':
+        if (evaluer(action.valeur, env) === undefined) return 'impossible';
+        break;
       case 'affectation': {
         const valeur = evaluer(action.valeur, env);
         // « changer element i de l par v » : hors de la liste, le HTML de départ ne calcule pas l'appel (le script dira l'erreur).

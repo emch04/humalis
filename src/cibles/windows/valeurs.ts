@@ -265,6 +265,22 @@ export class ExpressionsCs {
         return v.operation === 'racine' ? `V.Racine(${this.expr(v.valeur)})` : `V.${v.operation === 'reste' ? 'Reste' : 'Quotient'}(${this.expr(v.valeur)}, ${this.expr(v.diviseur!)})`;
       // Le texte, le JSON et les dictionnaires (Valeurs.cs).
       case 'generaliste': {
+        switch (v.operation) {
+          case 'compresserOctets': case 'decompresserOctets':
+            this.refuser('la compression gzip s’utilise dans un programme en ligne de commande');
+            return '(object?)null';
+          case 'lireXml': case 'creerXml': case 'nomXml': case 'texteXml': case 'enXml':
+          case 'enfantsXml': case 'enfantsXmlNom': case 'premierEnfantXml':
+          case 'attributXml': case 'aAttributXml': case 'ajouterXml': {
+            const nom = {
+              lireXml: 'Lire', creerXml: 'Creer', nomXml: 'Nom', texteXml: 'Texte', enXml: 'Ecrire',
+              enfantsXml: 'Enfants', enfantsXmlNom: 'EnfantsNom', premierEnfantXml: 'PremierEnfant',
+              attributXml: 'Attribut', aAttributXml: 'AAttribut', ajouterXml: 'Ajouter',
+            }[v.operation];
+            return `XmlHumalis.${nom}(${v.arguments.map((argument) => this.lue(argument)).join(', ')})`;
+          }
+        }
+
         if (estOperationPersistance(v.operation)) return `PartiesHumalis.${v.operation}(${v.arguments.map((argument) => this.lue(argument)).join(', ')})`;
         const nom = {
           enDecimal: 'EnDecimal', additionDecimale: 'AdditionDecimale', soustractionDecimale: 'SoustractionDecimale', produitDecimal: 'ProduitDecimal', divisionDecimale: 'DivisionDecimale',

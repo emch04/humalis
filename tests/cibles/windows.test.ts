@@ -758,8 +758,10 @@ describe('cible Windows — les exemples', () => {
       for (const [chemin, contenu] of resultat.fichiers) {
         if (!chemin.endsWith('.cs')) continue;
         // Des accolades équilibrées : le code produit est au moins bien formé.
-        const ouvertes = (contenu.replace(/"(?:[^"\\]|\\.)*"/g, '""').match(/\{/g) ?? []).length;
-        const fermees = (contenu.replace(/"(?:[^"\\]|\\.)*"/g, '""').match(/\}/g) ?? []).length;
+        // Les caractères (« '"' », « '{' ») d'abord, puis les textes.
+        const sansTextes = contenu.replace(/'(?:[^'\\\n]|\\.)'/g, "''").replace(/"(?:[^"\\]|\\.)*"/g, '""');
+        const ouvertes = (sansTextes.match(/\{/g) ?? []).length;
+        const fermees = (sansTextes.match(/\}/g) ?? []).length;
         expect(ouvertes, chemin).toBe(fermees);
       }
     });

@@ -1,3 +1,4 @@
+import { analyserArchive } from './xml-archives.js';
 /**
  * Ce qui s'exécute sur le serveur : « seul gerant peut faire "rembourser" sur commande : »,
  * « tous les jours a 7 h : », et les instructions écrites dedans.
@@ -90,7 +91,7 @@ const finDeLigne = (flux: FluxTokens) => flux.actuel().type === 'FIN_LIGNE' || f
 const estNomJeton = (t: { type: string; reserve?: boolean }) => t.type === 'IDENTIFIANT' || (t.type === 'MOT_CLE' && !t.reserve);
 
 /** Les mots qui commencent une valeur des pages : jamais le nom d'une table. */
-const MOTS_DE_VALEUR = new Set(['octets', 'texte', 'empreinte', 'simplifie', 'premier', 'premiers', 'dernier', 'nombre', 'somme', 'moyenne', 'minimum', 'maximum', 'majuscules', 'minuscules', 'longueur', 'initiales', 'arrondi', 'remplacer', 'trier', 'grouper', 'jour', 'jours', 'heure', 'sans', 'hasard', 'fichier', 'element', 'liste', 'racine', 'reste', 'quotient']);
+const MOTS_DE_VALEUR = new Set(['enfants', 'octets', 'texte', 'empreinte', 'simplifie', 'premier', 'premiers', 'dernier', 'nombre', 'somme', 'moyenne', 'minimum', 'maximum', 'majuscules', 'minuscules', 'longueur', 'initiales', 'arrondi', 'remplacer', 'trier', 'grouper', 'jour', 'jours', 'heure', 'sans', 'hasard', 'fichier', 'element', 'liste', 'racine', 'reste', 'quotient']);
 
 /**
  * « calcul … = » sur le serveur : un agrégat d'une donnée (« somme de commande.total ou statut est "payee" »),
@@ -340,6 +341,15 @@ export function estCreationAvecExpressions(flux: FluxTokens): boolean {
 function analyserInstructionServeur(flux: FluxTokens): InstructionServeur {
   const debut = flux.actuel();
   const { ligne } = debut;
+  const archive = analyserArchive(flux, analyserExpression);
+  if (archive) return archive;
+  if (estLeMot(debut, 'ajouter')) {
+    flux.avancer();
+    const enfant = analyserOperande(flux);
+    if (!flux.accepterLiaison('a')) throw new ErreurSyntaxique('écrivez « ajouter enfant a parent » pour ajouter un élément XML.', ligne);
+    const { nom } = flux.attendreNom('le nom de l’élément XML parent');
+    return { type: 'AjoutXmlServeur', enfant, parent: { type: 'Reference', nom, ligne }, ligne };
+  }
   // « vider le cache de "livres" » : une route ou une source en cache, quand ses données ont changé ailleurs.
   if (estLeMot(debut, 'vider')) {
     const exemple = 'vider le cache de "livres"';

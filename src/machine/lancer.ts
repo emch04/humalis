@@ -1,3 +1,4 @@
+import { lireArchiveNode } from '../cibles/commun/archives-node.js';
 /**
  * `humalis lancer fichier.humalis` : fait tourner un programme directement, sans projet produit, sans
  * `npm install` et sans construction. Le programme est compilé en mémoire, servi par un petit serveur
@@ -177,6 +178,7 @@ export async function demarrer(fichier: string, options: OptionsLancer): Promise
   const machine = new Machine({
     adresse: () => adresse,
     lireApiExterne,
+    lireArchive: lireArchiveNode,
     principal: chemin,
     lire: (autre) => lireFichier(autre)?.toString('utf8'),
     ressources,

@@ -1,3 +1,4 @@
+import { XML_JS, XML_TS } from '../commun/xml-js.js';
 import { PERSISTANCE_JS } from '../commun/persistance-js.js';
 import { estOperationPersistance } from '../../analyse/persistance.js';
 /**
@@ -12,6 +13,7 @@ import { NOMS_TACHES, TACHES_JS } from './taches.js';
 import type { Valeur } from '../../ri/types.js';
 
 type Generaliste = Extract<Valeur, { type: 'generaliste' }>;
+type OperationOutilCommun = Exclude<Generaliste['operation'], 'compresserOctets' | 'decompresserOctets'>;
 
 /** Le nom de l'outil de chaque opération (humalis.js, humalis/outils, programme.mjs). */
 const OUTILS = {
@@ -49,6 +51,17 @@ const OUTILS = {
   enNombre: 'enNombreHumalis',
   lireJson: 'lireJsonHumalis',
   enJson: 'enJsonHumalis',
+  lireXml: 'lireXmlHumalis',
+  creerXml: 'creerXmlHumalis',
+  nomXml: 'nomXmlHumalis',
+  enfantsXml: 'enfantsXmlHumalis',
+  enfantsXmlNom: 'enfantsXmlNomHumalis',
+  premierEnfantXml: 'premierEnfantXmlHumalis',
+  attributXml: 'attributXmlHumalis',
+  aAttributXml: 'aAttributXmlHumalis',
+  texteXml: 'texteXmlHumalis',
+  ajouterXml: 'ajouterXmlHumalis',
+  enXml: 'enXmlHumalis',
   dictionnaireVide: 'dictionnaireHumalis',
   valeurDans: 'valeurDansHumalis',
   cles: 'clesHumalis',
@@ -110,7 +123,7 @@ const OUTILS = {
   decalageDroite: 'decalageDroiteHumalis',
   bit: 'bitHumalis',
   entierDeOctets: 'entierDeOctetsHumalis',
-} as const satisfies Record<Generaliste['operation'], string>;
+} as const satisfies Record<OperationOutilCommun, string>;
 
 /** Les outils des dictionnaires changés : une copie (dans une page) ou sur place (dans une fonction, une liste à elle). */
 export const NOMS_GENERALISTE = [...NOMS_TACHES, ...Object.values(OUTILS), 'egauxHumalis', 'ajouterUniqueHumalis', 'sansCleHumalis', 'avecValeurHumalis', 'changerValeurHumalis', 'attendreHumalis', 'appelerHumalis', 'transformerHumalis', 'filtrerHumalis', 'trierAvecHumalis', 'cumulerHumalis'];
@@ -205,11 +218,15 @@ export function evaluerListeAvecFonction(operation: ListeAvecFonction['operation
 }
 
 /** Le nom de l'outil d'une opération. */
-export const outilGeneraliste = (operation: Generaliste['operation']): string => OUTILS[operation];
+export function outilGeneraliste(operation: Generaliste['operation']): string {
+  if (operation === 'compresserOctets') return 'compresserHumalis';
+  if (operation === 'decompresserOctets') return 'decompresserHumalis';
+  return OUTILS[operation];
+}
 
 /** L'expression JavaScript d'une opération : un appel de son outil. */
 export function operationGeneraliste(valeur: Generaliste, x: (v: Valeur) => string): string {
-  return `${OUTILS[valeur.operation]}(${valeur.arguments.map(x).join(', ')})`;
+  return `${outilGeneraliste(valeur.operation)}(${valeur.arguments.map(x).join(', ')})`;
 }
 
 /** « changer valeur de cle dans d par v » : sur place pour un dictionnaire de la fonction, sinon un nouveau dictionnaire. */
@@ -1027,11 +1044,11 @@ const GENERALISTE_BASE_JS = FUSEAUX_JS + `  // ─── Le texte, le JSON et le
 `;
 
 /** Les outils, puis les tâches et les canaux (niveau 5 ; ni le serveur ni le HTML de départ ne les lancent). */
-export const GENERALISTE_JS = DECIMAUX_OCTETS_JS + GENERALISTE_BASE_JS + PERSISTANCE_JS + TACHES_JS;
+export const GENERALISTE_JS = DECIMAUX_OCTETS_JS + GENERALISTE_BASE_JS + PERSISTANCE_JS + TACHES_JS + XML_JS;
 
 /** La même opération, calculée tout de suite (le serveur en mémoire de « humalis lancer ») : une erreur est levée. */
 export function appliquerGeneraliste(operation: Generaliste['operation'], args: unknown[]): unknown {
-  return (OUTILS_EVALUES()[OUTILS[operation]] as (...a: unknown[]) => unknown)(...args);
+  return (OUTILS_EVALUES()[outilGeneraliste(operation)] as (...a: unknown[]) => unknown)(...args);
 }
 
 /**
@@ -1048,7 +1065,7 @@ export function evaluerGeneraliste(operation: Generaliste['operation'], args: un
   }
   const outils = OUTILS_EVALUES();
   try {
-    return (outils[OUTILS[operation]] as (...a: unknown[]) => unknown)(...args);
+    return (outils[outilGeneraliste(operation)] as (...a: unknown[]) => unknown)(...args);
   } catch {
     return undefined;
   }
@@ -1072,5 +1089,5 @@ export function generalisteTs(cle = "humalis:application"): string {
     .replace(/^function /gm, 'export function ')
     .replace(/^export function (extraitHumalis|dictionnaireLuHumalis|trierClesHumalis|nombreLuHumalis|dateLueHumalis|motifLuHumalis|formatFuseauHumalis)\(/gm, 'function $1(')
     .replace(/^export function (estDecimalHumalis|ecritDecimalHumalis|decimalHumalis|alignerDecimauxHumalis|arrondirQuotientDecimalHumalis|afficherDecimalHumalis|octetsHumalis|parcoursHumalis)\(/m, 'function $1(')
-    .replace(/function (\w+)\(([^)]*)\)/g, (_, nom: string, params: string) => `function ${nom}(${params.split(',').map((p) => p.trim()).filter(Boolean).map((p) => (p.startsWith('...') ? `${p}: any[]` : `${p}?: any`)).join(', ')}): any`)}`;
+    .replace(/function (\w+)\(([^)]*)\)/g, (_, nom: string, params: string) => `function ${nom}(${params.split(',').map((p) => p.trim()).filter(Boolean).map((p) => (p.startsWith('...') ? `${p}: any[]` : `${p}?: any`)).join(', ')}): any`)}${XML_TS}`;
 }

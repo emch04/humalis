@@ -37,6 +37,8 @@ export function typeTS(type: TypeValeur): string {
       return 'any';
     case 'octets':
       return 'Uint8Array';
+    case 'elementXml':
+      return 'any';
     case 'nombre':
       return 'number';
     case 'booleen':
@@ -159,6 +161,20 @@ export function typeDe(valeur: Valeur, contexte: Contexte): TypeValeur {
       switch (valeur.operation) {
         case 'trierDecimaux':
           return { genre: 'liste', de: { genre: 'decimal' } };
+        case 'lireXml':
+        case 'creerXml':
+        case 'premierEnfantXml':
+          return { genre: 'elementXml' };
+        case 'enfantsXml':
+        case 'enfantsXmlNom':
+          return { genre: 'liste', de: { genre: 'elementXml' } };
+        case 'nomXml':
+        case 'attributXml':
+        case 'texteXml':
+        case 'enXml':
+          return { genre: 'texte' };
+        case 'aAttributXml':
+          return { genre: 'booleen' };
         case 'agregatDecimal':
         case 'decimalDuServeur':
         case 'enDecimal':

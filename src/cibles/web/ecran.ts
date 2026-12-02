@@ -1442,6 +1442,14 @@ class GenerateurEcran {
           e.ligne(`return ${x(action.valeur)};`);
           break;
         // « refuser "…" » : une erreur ; « essayer … si erreur » lit son message dans « raison ».
+        case 'xml':
+          if (this.etat.has(action.nom) && !locales.has(action.nom)) {
+            // Le parent est muté ; une nouvelle référence d’état déclenche le nouvel affichage.
+            changer(action.nom, `{ ...${x(action.valeur)} }`);
+          } else {
+            e.ligne(`${x(action.valeur)};`);
+          }
+          break;
         case 'persistance':
           e.ligne(`${x(action.valeur)};`);
           break;
@@ -2774,7 +2782,7 @@ function variablesASuivre(actions: Action[], lueEnsuite = false): Set<string> {
     for (const a of liste) {
       for (const lue of lecturesDirectes(a)) if (changements.has(lue)) suivies.add(lue);
       const nom =
-        a.type === 'affectation' ? a.nom : a.type === 'ajout' || a.type === 'retrait' ? a.liste : a.type === 'requete' ? a.resultat : undefined;
+        a.type === 'affectation' || a.type === 'xml' ? a.nom : a.type === 'ajout' || a.type === 'retrait' ? a.liste : a.type === 'requete' ? a.resultat : undefined;
       if (nom !== undefined) {
         changements.set(nom, (changements.get(nom) ?? 0) + 1);
         // La réponse d'une requête est souvent lue juste après (« pour chaque n dans nouveaux ») : elle a sa copie à jour.

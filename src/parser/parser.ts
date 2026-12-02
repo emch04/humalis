@@ -1,3 +1,4 @@
+import { analyserArchive, analyserExpressionXml, operationXml } from './xml-archives.js';
 import { analyserActionPersistance, analyserTestPersistance, analyserValeurPersistance, commenceTestPersistance } from './persistance.js';
 import { lireBornes } from './bornes.js';
 import type { BornesChamp, JetonSource, TableServeur } from './ast.js';
@@ -914,6 +915,10 @@ function analyserTypeAnnoteSeul(flux: FluxTokens, description: string): TypeAnno
   if ((mot === 'suite' || mot === 'suites') && (estUnNom(flux.actuel()) || flux.actuel().type === 'MOT_CLE' || flux.verifier('PONCTUATION', '('))) {
     return { genre: 'suite', de: analyserTypeAnnoteSeul(flux, description), ligne: token.ligne };
   }
+  if (mot === 'element' && estLeMot(flux.actuel(), 'xml')) {
+    flux.avancer();
+    return { genre: 'elementXml', ligne: token.ligne };
+  }
   const simple = TYPES_SIMPLES[mot];
   if (simple === 'nombre') {
     // « nombre entier » : un nombre sans virgule ; « nombre entre -90 et 90 » : un contrat sur la valeur.
@@ -945,7 +950,13 @@ function suiteDePoints(flux: FluxTokens, depart: Expression, ligne: number): Exp
   while (flux.verifier('PONCTUATION', '.') && estMot(flux.regarder(1))) {
     flux.avancer();
     const champ = flux.avancer();
-    const nom = champ.original ?? champ.valeur;
+    let nom = champ.original ?? champ.valeur;
+    if (estLeMot(champ, 'taille') && estLeMot(flux.actuel(), 'compressee')) {
+      flux.avancer();
+      nom = 'taille_compressee';
+    } else if (estLeMot(champ, 'modifie') && flux.accepterLiaison('le')) {
+      nom = 'modifie_le';
+    }
     if (flux.verifier('PONCTUATION', '(')) {
       flux.avancer();
       const arguments_: Expression[] = [];
@@ -2754,6 +2765,8 @@ export function analyserInstruction(flux: FluxTokens): Instruction {
 
   // Dans un programme : « lire le fichier chemin dans contenu », « ecrire texte dans le fichier chemin »,
   // « quitter avec le code 1 » (« le » est un petit mot, sauté).
+  const archive = analyserArchive(flux, analyserExpression);
+  if (archive) return archive;
   const lectureOctets = estLeMot(flux.regarder(1), 'octets') && estLeMot(flux.regarder(2), 'fichier') && flux.liaisonA(2)?.valeur === 'du';
   const positionChemin = lectureOctets ? 3 : 2;
   if (estLeMot(flux.actuel(), 'lire') && estLeMot(flux.regarder(positionChemin - 1), 'fichier') && commenceUneValeurOuParenthese(flux.regarder(positionChemin))) {
@@ -3438,6 +3451,7 @@ function analyserAction(
       flux.avancer();
       return { type: 'OperationFichier', operation: 'ajouter', chemin: analyserExpression(flux), valeur, ligne: debut.ligne };
     }
+    const liaisonAjout = flux.liaisonAvant()?.valeur === 'a';
     flux.accepter('MOT_CLE', 'dans');
     const { nom } = flux.attendreNom('le nom de la liste');
     return {
@@ -3445,6 +3459,7 @@ function analyserAction(
       operation: debut.valeur,
       valeur,
       liste: nom,
+      ...(liaisonAjout ? { liaisonAjout: true as const } : {}),
       ligne: debut.ligne,
     };
   }
@@ -4013,6 +4028,11 @@ function analyserComparaison(flux: FluxTokens): Comparaison {
   if ((gauche.type === 'Reference' || gauche.type === 'AccesChamp' || gauche.type === 'Appel' || gauche.type === 'ValeurBroche' || (gauche.type === 'ValeurRos' && gauche.lecture === 'aucune') || (gauche.type === 'OperationGeneraliste' && gauche.operation === 'bit') || (gauche.type === 'OperationSysteme' && gauche.operation === 'existe')) && finDeCondition(flux.actuel())) {
     return { type: 'Comparaison', gauche, operateur: 'vrai', seule: true, ligne: gauche.ligne };
   }
+  if (estLeMot(flux.actuel(), 'attribut') && flux.regarder(1).type === 'CHAINE' && ["l'", 'a'].includes(flux.liaisonAvant()?.valeur ?? '')) {
+    flux.avancer();
+    const nom = analyserFacteurSeul(flux);
+    return { type: 'Comparaison', gauche: operationXml('aAttributXml', [gauche, nom], gauche.ligne), operateur: 'vrai', ligne: gauche.ligne };
+  }
   // « compte a la cle mot » : le dictionnaire a cette clé (« a » et « la » sont des petits mots, sautés).
   if (estLeMot(flux.actuel(), 'cle') && ['la', 'a'].includes(flux.liaisonAvant()?.valeur ?? '') && commenceUneValeurOuParenthese(flux.regarder(1))) {
     flux.avancer();
@@ -4478,7 +4498,7 @@ function analyserFacteurSeul(flux: FluxTokens): Expression {
 
   // « element 3 de nombres », « element (i + 1) de nombres », « liste de 10 fois 0 », « racine de x »,
   // « reste de a par b », « quotient de a par b ». Lus seulement s'ils sont écrits en entier : sinon, le mot reste un nom.
-  const operationDeNombres = analyserOperationDeNombres(flux) ?? analyserOperationGeneraliste(flux);
+  const operationDeNombres = analyserExpressionXml(flux, analyserFacteurSeul) ?? analyserOperationDeNombres(flux) ?? analyserOperationGeneraliste(flux);
   if (operationDeNombres) return operationDeNombres;
 
   // « moyenne de notes », « somme de panier.prix » : « de » est déjà écarté.

@@ -1,3 +1,5 @@
+import { SIGNATURES_XML_ARCHIVES, estGzip } from '../analyse/xml-archives.js';
+import type { OperationGeneralisteNom } from '../parser/ast.js';
 import { estOperationPersistance } from '../analyse/persistance.js';
 import type { Action, Valeur } from './types.js';
 
@@ -102,6 +104,7 @@ export function actionsQuiLevent(actions: Action[], leve: (nom: string) => boole
       case 'operationNombre':
         return true;
       case 'generaliste':
+        if (SIGNATURES_XML_ARCHIVES[o.operation as OperationGeneralisteNom]) return true;
         if (['enregistrerPartie', 'lirePartie', 'versionPartie', 'supprimerPartie', 'debloquerSucces'].includes(String(o.operation))) return true;
         if (['caracteres', 'enNombre', 'lireJson', 'valeurDans', 'cles', 'aLaCle'].includes(String(o.operation))) return true;
         break;
@@ -133,4 +136,22 @@ export function finitToujours(actions: Action[]): boolean {
     default:
       return false;
   }
+}
+
+/** Les opérations qui appellent zlib ou manipulent des archives sur disque. */
+export function utiliseArchives(objet: unknown): boolean {
+  if (!objet || typeof objet !== 'object') return false;
+  const noeud = objet as Record<string, unknown>;
+  return noeud.type === 'archive' || noeud.type === 'generaliste' && ['compresserOctets', 'decompresserOctets'].includes(String(noeud.operation)) ||
+    Object.values(noeud).some(utiliseArchives);
+}
+
+/** Les types et opérations qui demandent la bibliothèque XML de la cible. */
+export function utiliseXml(objet: unknown): boolean {
+  if (!objet || typeof objet !== 'object') return false;
+  const noeud = objet as Record<string, unknown>;
+  const operation = noeud.operation as OperationGeneralisteNom;
+  return noeud.genre === 'elementXml' ||
+    noeud.type === 'generaliste' && !!SIGNATURES_XML_ARCHIVES[operation] && !estGzip(operation) ||
+    Object.values(noeud).some(utiliseXml);
 }

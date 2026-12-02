@@ -1977,6 +1977,39 @@ page "json" :
 dans l'ordre alphabétique (le même texte sur toutes les cibles). Une accolade dans un texte
 Humalis est un emplacement (`{nom}`) : un JSON avec des accolades se lit plutôt dans un fichier.
 
+### Le XML
+
+```humalis
+programme :
+    variable flux (element xml) = lire xml "<rss version='2'><canal><article>Été &amp; thé</article></canal></rss>"
+    afficher flux.nom
+    si flux a l'attribut "version" :
+        afficher attribut "version" de flux
+    variable canal (element xml ou rien) = premier enfant "canal" de flux
+    si canal est different de rien :
+        pour chaque article dans enfants "article" de canal :
+            afficher texte de article
+    afficher nombre de enfants de flux
+    variable sortie = xml "commande" avec attribut "id" vaut "42" et attribut "etat" vaut "en cours"
+    ajouter xml "ligne" avec texte "1 < 2" a sortie
+    afficher en xml de sortie
+```
+
+`lire xml` rend l’élément racine. Son champ `.nom` garde le préfixe, comme `atom:link`.
+`texte de` rassemble le texte de l’élément et de ses descendants dans l’ordre du document.
+`enfants de` donne les éléments immédiatement à l’intérieur. Avec un nom entre guillemets, seuls
+les enfants de ce nom sont rendus. `premier enfant` rend le premier de ce nom ou `rien`.
+`attribut` rend sa valeur ou `rien`. Un attribut présent dont la valeur est vide reste présent.
+
+`xml "nom"` crée un élément. Après le nom, écrivez les attributs avant `avec texte`. `ajouter … a …`
+insère une copie de l’enfant. `en xml de` produit la déclaration XML 1.0 UTF-8 et échappe le texte
+et les attributs.
+
+Le lecteur refuse les DTD et limite la profondeur à 256 éléments. Les noms qualifiés se comparent
+avec leur préfixe, sans résolution des espaces de noms. Les phrases XML s’utilisent dans un
+programme, sur le serveur et dans les pages web ou natives. Pour garder un document dans un
+fichier ou dans une donnée texte, utilisez `en xml de`.
+
 ### Les dictionnaires
 
 Une fiche a des champs écrits d'avance ; un dictionnaire se remplit pendant l'exécution : une clé
@@ -6402,6 +6435,44 @@ compte les octets. `element … de` lit un entier de 0 à 255, avec une position
 `est egal a` et `est different de` comparent le contenu. L’affichage suit celui d’une liste de nombres.
 En JSON, les octets s’écrivent comme une liste d’entiers de 0 à 255. Une case déclarée `octets` vérifie
 et convertit cette liste quand elle reçoit le résultat de `lire json`.
+
+### Les archives ZIP et gzip
+
+```humalis
+programme :
+    ecrire "été" dans le fichier "note.txt"
+    creer l'archive "envoi.zip" avec les fichiers ["note.txt"]
+    lire l'archive "envoi.zip" dans archive
+    pour chaque entree dans archive :
+        afficher entree.nom
+        afficher entree.taille
+        afficher entree.taille compressee
+        afficher entree.dossier
+        afficher entree.modifie le
+    lire le fichier "note.txt" de l'archive "envoi.zip" dans note
+    lire les octets du fichier "note.txt" de l'archive "envoi.zip" dans brut
+    variable petit = compresser brut
+    variable grand = decompresser petit
+    afficher note
+    afficher texte de grand
+    extraire l'archive "envoi.zip" dans le dossier "sortie"
+    creer l'archive "copie.zip" avec le dossier "sortie"
+```
+
+`lire l'archive` lit le répertoire ZIP sans décompresser les fichiers. `taille` et
+`taille compressee` sont en octets, `dossier` est un booléen et `modifie le` donne la date UTC
+issue de l’archive. Les deux lectures d’un fichier rendent respectivement son texte UTF-8 ou
+ses octets. `compresser` et `decompresser` transforment des octets au format gzip.
+
+La création et l’extraction se font dans `programme :`, sur les cibles programme et C natif
+avec zlib. Le serveur lit aussi les archives locales. La lecture prend en charge les entrées
+stockées et deflate, ainsi que ZIP64. La création choisit stocké ou deflate et écrit les champs
+ZIP64 quand les limites du format ZIP l’exigent.
+
+Les chemins absolus, les remontées par `..`, les archives chiffrées et les tailles incohérentes
+sont refusés. Les liens symboliques sont ignorés. La lecture borne le volume décompressé, le
+rapport de compression et le nombre d’entrées. L’extraction conserve les fichiers déjà présents
+et signale un conflit de nom. L’indexation des pages CBZ et EPUB utilise le même lecteur ZIP.
 
 ### Le réseau d'un programme : TCP, UDP et WebSocket
 

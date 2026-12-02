@@ -332,6 +332,9 @@ type InstructionServeurSeule =
   | { type: 'premiere'; fiche: string; donnee: string; filtres: FiltreServeurRI[]; /** « premier de serie dont … » : le test, lu sur chaque fiche sous le nom `element`. */ test?: TestServeurRI; element?: string }
   /** « calcul statut = … » : une valeur locale. */
   | { type: 'valeurLocale'; nom: string; valeur: ValeurServeurRI }
+  | { type: 'xml'; valeur: ValeurServeurRI }
+  | { type: 'archive'; variable: string; archive: ValeurServeurRI; membre?: ValeurServeurRI; binaire?: true }
+
   | { type: 'changer'; fiche: string; donnee: string; champ: string; valeur: ValeurServeurRI }
   | { type: 'supprimer'; fiche: string; donnee: string }
   | { type: 'refuser'; message: ValeurServeurRI }
@@ -1036,6 +1039,8 @@ type ActionSeule =
   /** `retraitCle` : « retirer la cle k de d » (la valeur ne sert pas). */
   | { type: 'affectation'; nom: string; champs?: string[]; position?: Valeur; cle?: Valeur; retraitCle?: true; valeur: Valeur }
   /** Dans un programme : lire un fichier dans une variable, écrire ou ajouter un texte dans un fichier. */
+  | { type: 'xml'; nom: string; valeur: Valeur }
+  | { type: 'archive'; operation: 'lister' | 'lire' | 'lireOctets' | 'extraire' | 'creerDossier' | 'creerFichiers'; archive: Valeur; autre?: Valeur; variable?: string }
   | { type: 'fichier'; operation: 'lire' | 'lireOctets' | 'ecrire' | 'ajouter'; chemin: Valeur; valeur?: Valeur; variable?: string }
   /** Dans un programme : « quitter avec le code 1 ». */
   | { type: 'quitter'; code: Valeur }

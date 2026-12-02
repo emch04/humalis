@@ -519,6 +519,14 @@ class Ecriture {
         const choisies = i.test && i.element ? `.filter((${fiche(i.element)}) => ${test(i.test)})` : '';
         return `${r}const ${repereNom(i.fiche)}${fiche(i.fiche)} = (${lecture('s', i.donnee, i.filtres, this.egalDuGroupe(i.donnee), true)})${choisies}[0]!;`;
       }
+      case 'xml':
+        return `${r}${valeur(i.valeur)};`;
+      case 'archive': {
+        const archive = valeur(i.archive);
+        const ligne = valeur({ genre: 'valeur', valeur: i.ligne ?? 1 });
+        const appel = i.membre ? `lireFichierArchiveHumalis(${valeur(i.membre)}, ${archive}, ${Boolean(i.binaire)}, ${ligne})` : `lireArchiveHumalis(${archive}, ${ligne})`;
+        return `${r}const ${repereNom(i.variable)}l_${camel(i.variable)}: unknown = ${appel};`;
+      }
       case 'valeurLocale':
         return `${r}const ${repereNom(i.nom)}l_${camel(i.nom)}: unknown = ${valeur(i.valeur)};`;
       // Une valeur déjà là ne s'écrit pas : une tâche qui repasse chaque heure n'écrit que ce qui change.

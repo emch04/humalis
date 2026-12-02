@@ -50,7 +50,7 @@ export const HUMALIS_H = String.raw`/*
 #define H_PEUT_SERVIR
 #endif
 
-typedef enum { H_RIEN, H_BOOLEEN, H_NOMBRE, H_ENTIER, H_TEXTE, H_LISTE, H_DICO, H_FONCTION, H_CANAL, H_TACHE, H_DECIMAL, H_OCTETS, H_SUITE } HGenre;
+typedef enum { H_RIEN, H_BOOLEEN, H_NOMBRE, H_ENTIER, H_TEXTE, H_LISTE, H_DICO, H_FONCTION, H_CANAL, H_TACHE, H_DECIMAL, H_OCTETS, H_SUITE, H_XML } HGenre;
 
 /** L'en-tête commun des objets du tas : le nombre de références (UINT32_MAX : un texte écrit dans le programme). */
 typedef struct { uint32_t references; uint32_t genre; } HObjet;
@@ -223,6 +223,27 @@ HValeur h_produit_decimal(HValeur gauche, HValeur droite);
 HValeur h_division_decimale(HValeur gauche, HValeur droite);
 HValeur h_comparer_decimaux(HValeur gauche, HValeur droite);
 HValeur h_formater_decimal(HValeur decimal, HValeur devise);
+/* Les éléments XML. */
+HValeur h_lire_xml(HValeur texte, HValeur ligne);
+HValeur h_creer_xml(HValeur nom, HValeur texte, HValeur attributs, HValeur ligne);
+HValeur h_nom_xml(HValeur element, HValeur ligne);
+HValeur h_texte_xml(HValeur element, HValeur ligne);
+HValeur h_enfants_xml(HValeur element, HValeur ligne);
+HValeur h_enfants_xml_nom(HValeur nom, HValeur element, HValeur ligne);
+HValeur h_premier_enfant_xml(HValeur nom, HValeur element, HValeur ligne);
+HValeur h_attribut_xml(HValeur nom, HValeur element, HValeur ligne);
+HValeur h_a_attribut_xml(HValeur element, HValeur nom, HValeur ligne);
+HValeur h_ajouter_xml(HValeur enfant, HValeur parent, HValeur ligne);
+HValeur h_en_xml(HValeur element, HValeur ligne);
+
+/* Les archives des programmes natifs qui utilisent zlib. */
+HValeur h_lire_archive(HValeur archive);
+HValeur h_lire_fichier_archive(HValeur membre, HValeur archive, bool binaire);
+void h_extraire_archive(HValeur archive, HValeur dossier);
+void h_creer_archive(HValeur archive, HValeur sources, bool dossier);
+HValeur h_compresser_octets(HValeur octets, HValeur ligne);
+HValeur h_decompresser_octets(HValeur octets, HValeur ligne);
+
 HValeur h_octets_de(HValeur texte);
 HValeur h_texte_des_octets(HValeur octets);
 HValeur h_compter_octets(HValeur octets);

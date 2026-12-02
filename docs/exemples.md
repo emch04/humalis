@@ -1532,3 +1532,18 @@ page "liste_produits" :
         texte nom
         bouton "Ajouter" avec fond vert
 ```
+
+## Lire un flux XML et ranger le résultat dans une archive
+
+```humalis
+programme :
+    variable flux = lire xml "<flux><titre>Promenade</titre></flux>"
+    variable titre (element xml ou rien) = premier enfant "titre" de flux
+    si titre est different de rien :
+        afficher texte de titre
+    ecrire en xml de flux dans le fichier "flux.xml"
+    creer l'archive "flux.zip" avec les fichiers ["flux.xml"]
+    lire le fichier "flux.xml" de l'archive "flux.zip" dans xml_lu
+    variable copie = lire xml xml_lu
+    afficher copie.nom
+```

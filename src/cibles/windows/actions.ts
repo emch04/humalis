@@ -85,6 +85,9 @@ export class EcrivainActions {
     // La ligne Humalis de l'action : #line dans le projet écrit (voir lignes-humalis.ts).
     e.repere(a.ligne);
     switch (a.type) {
+      case 'archive':
+        return this.hote.refuser('les archives ZIP s’utilisent dans un programme en ligne de commande ou pour une lecture sur le serveur');
+      case 'xml':
       case 'persistance':
         e.ligne(`${this.x.expr(a.valeur)};`);
         return;

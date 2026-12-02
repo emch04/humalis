@@ -1,3 +1,4 @@
+import { ELEMENT_XML } from '../../analyse/xml-archives.js';
 import { estOperationPersistance, TYPE_EMPLACEMENTS, TYPE_SUCCES } from '../../analyse/persistance.js';
 /**
  * Les valeurs et les conditions Humalis, en Swift typé. Chaque expression
@@ -189,6 +190,8 @@ export class Types {
         return 'OctetsHumalis';
       case 'booleen':
         return 'Bool';
+      case 'elementXml':
+        return 'ElementXmlHumalis';
       case 'liste':
         return `[${this.swiftSeul(type.de)}]`;
       case 'sorte':
@@ -579,7 +582,46 @@ export class Valeurs {
     const matrice = (v: Valeur) => this.vers(this.listePresente(v), MATRICE);
     const decimal = (v: Valeur) => this.vers(this.expr(v, DECIMAL), DECIMAL);
     const octets = (v: Valeur) => this.vers(this.expr(v, OCTETS), OCTETS);
+    const ligneXml = () => this.vers(this.expr(a[a.length - 1]), { genre: 'nombre', entier: true });
+    const element = (v: Valeur) => {
+      const lu = this.expr(v, ELEMENT_XML);
+      return lu.opt ? this.leve(`XmlHumalis.exiger(${this.versOpt(lu, ELEMENT_XML)}, ${ligneXml()})`) : this.vers(lu, ELEMENT_XML);
+    };
+    const appelXml = (nom: string, argumentsXml: string[], type: TypeValeur, opt = false, leve = false): Expr => {
+      const code = `XmlHumalis.${nom}(${[...argumentsXml, ligneXml()].join(', ')})`;
+      return { code: leve ? this.leve(code) : code, type, opt };
+    };
+    const typesEnfants: TypeValeur = { genre: 'liste', de: ELEMENT_XML };
     switch (valeur.operation) {
+      case 'compresserOctets': case 'decompresserOctets':
+        this.refuser('la compression gzip s’utilise dans un programme en ligne de commande');
+        return { code: 'OctetsHumalis()', type: OCTETS, opt: false };
+      case 'lireXml':
+        return appelXml('lire', [this.texte(a[0])], ELEMENT_XML, false, true);
+      case 'creerXml': {
+        const paires: TypeValeur = { genre: 'liste', de: liste };
+        return appelXml('creer', [
+          this.texte(a[0]), this.versOpt(this.expr(a[1], TEXTE), TEXTE), this.vers(this.expr(a[2], paires), paires),
+        ], ELEMENT_XML, false, true);
+      }
+      case 'nomXml':
+        return appelXml('nom', [element(a[0])], TEXTE);
+      case 'texteXml':
+        return appelXml('texte', [element(a[0])], TEXTE);
+      case 'enXml':
+        return appelXml('ecrire', [element(a[0])], TEXTE, false, true);
+      case 'enfantsXml':
+        return appelXml('enfants', [element(a[0])], typesEnfants);
+      case 'enfantsXmlNom':
+        return appelXml('enfantsNom', [this.texte(a[0]), element(a[1])], typesEnfants);
+      case 'premierEnfantXml':
+        return appelXml('premierEnfant', [this.texte(a[0]), element(a[1])], ELEMENT_XML, true);
+      case 'attributXml':
+        return appelXml('attribut', [this.texte(a[0]), element(a[1])], TEXTE, true);
+      case 'aAttributXml':
+        return appelXml('aAttribut', [element(a[0]), this.texte(a[1])], BOOLEEN);
+      case 'ajouterXml':
+        return appelXml('ajouter', [element(a[0]), element(a[1])], ELEMENT_XML, false, true);
       case 'decouper':
         return { code: `decouperHumalis(${this.texte(a[0])}, ${this.texte(a[1])})`, type: liste, opt: false };
       case 'joindre':
