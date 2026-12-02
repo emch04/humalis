@@ -1936,6 +1936,100 @@ If a save is missing or its checksum is wrong, `charger` leaves the variable int
 
 Use these phrases in a program, page, or scene. On a page or in a scene, put a save action in the event that should trigger it, such as a click on a Save button. A save action written directly in the view runs when the page opens. Data stays on the device and requires no account. Web and desktop use `localStorage`. On Apple, Android, and Windows, the `sauvegardes` directory is in Application Support, the app’s files directory, and LocalApplicationData, respectively. Node and native C programs use a `sauvegardes` directory beside the program.
 
+### Games: multiplayer
+
+Two to sixteen players meet in a **salon** (a room), served by your own Humalis server. Each one shares their state
+(position, anything else) and sees the others move smoothly; events (a finished lap, a wave) reach everyone, in order.
+
+```humalis
+serveur "course" :
+    salon "circuit" jusqu'a 4 joueurs a 20 envois par seconde
+    quand un joueur rejoint "circuit" :
+        envoyer evenement "arrivee" avec fiche avec nom joueur.nom au salon
+    quand un evenement "tour" arrive dans "circuit" :
+        si evenement.temps est inferieur a 20 :
+            refuser "temps impossible"
+        envoyer evenement "tour-valide" avec fiche avec nom joueur.nom et temps evenement.temps au salon
+
+page "course" :
+    variable moi = fiche avec x 400 et y 300 et rotation 0
+    variable code_salon = ""
+    variable nouvelles = ""
+    titre "Course"
+    scene "piste" de 800 par 600 avec description "La piste et les autres pilotes" :
+        pour chaque j dans joueurs du salon :
+            cercle a j.x, j.y de rayon 20 avec couleur bleu
+            texte "{j.nom}" a j.x - 30, j.y - 44
+        cercle a moi.x, moi.y de rayon 20 avec couleur rouge
+    a chaque image :
+        changer moi.x par moi.x + 200 * axe horizontal de la manette * ecart
+        si le salon est connecte :
+            partager moi avec le salon
+    texte "{nouvelles}"
+    texte "Code : {code_salon}"
+    bouton "Créer"
+    bouton "Rejoindre"
+    bouton "Tour"
+    quand l'utilisateur clique sur "Créer" :
+        creer un salon "circuit" dans code_salon
+    quand l'utilisateur clique sur "Rejoindre" :
+        essayer :
+            rejoindre le salon "circuit" avec code code_salon
+        si erreur :
+            changer nouvelles par raison
+    quand l'utilisateur clique sur "Tour" :
+        envoyer evenement "tour" avec fiche avec temps 42 au salon
+    quand un evenement "arrivee" arrive :
+        changer nouvelles par "{evenement.nom} arrive"
+    quand un evenement "tour-valide" arrive :
+        changer nouvelles par "{evenement.nom} : {evenement.temps} s"
+```
+
+On the server:
+
+- `salon "circuit" jusqu'a 4 joueurs a 20 envois par seconde`: 2 to 16 players; 10 to 30 sends per second (20 by
+  default). `pour connecte` or `pour joueur et arbitre` at the end of the line restrict the room (the same guards as a
+  route: session, role, rate limits); without `pour`, anyone can join, no account needed.
+- `quand un joueur rejoint "circuit" :` and `quand un joueur quitte "circuit" :` see `joueur` (`id`, `nom`, `compte`).
+  `refuser "…"` in `rejoint` refuses the entry: the page receives the reason.
+- `quand un evenement "tour" arrive dans "circuit" :`: this event goes to the server only, which validates it. It sees
+  `joueur` and `evenement`; `refuser` drops it and nothing is relayed.
+- `a chaque pas de "circuit" :` runs at the room's rate, with `ecart` (1/rate): the server can decide there (leaving
+  the track, a finish line).
+- In these blocks, `joueurs du salon` is the list of all players (with their latest state), and
+  `envoyer evenement "…" [avec …] au salon` sends to everyone, sender included (`expediteur` is then `"serveur"`).
+  Each block runs in a transaction, like a websocket.
+
+In a page:
+
+- `creer un salon "circuit" dans code_salon` opens a private room, joins it and stores its code (6 characters);
+  `rejoindre le salon "circuit" avec code c` joins with that code; `rejoindre le salon "circuit"` joins the first open
+  room with space left (or opens one). A full room, an unknown code, a refused entry: an error that `essayer` catches
+  (`raison`). `quitter le salon` leaves.
+- `partager moi avec le salon`: the record is sent at the room's rate (only when it changed, and at least once per
+  second); 4 KiB at most.
+- `joueurs du salon`: the **other** players, each with `id`, `nom` ("Joueur 1", "Joueur 2"… unless the player shares a
+  `nom` field), `latence` (milliseconds, measured by the server), `connecte` (false while reconnecting) and the fields
+  they share. `x`, `y`, `z` and `rotation` are smoothed (others are shown 100 ms behind, between two received states;
+  rotation turns the shortest way).
+- `si le salon est connecte :`: false before joining, while reconnecting, after `quitter le salon`.
+- `envoyer evenement "tour" avec fiche avec … au salon` (or without `avec`): reliable and in order; the sender does not
+  receive it. `quand un evenement "tour" arrive :` sees `evenement` (the record) and `expediteur` (the sender's `id`).
+- A dropped connection: the app comes back by itself (0.5 s, 1 s, 2 s, then every 5 s) and the server keeps its place
+  for 15 seconds; missed events are sent again, and the ones it had sent are not duplicated.
+
+The server target (`--cible serveur`) serves rooms at `/humalis/salons/<nom>` (`wss://` behind HTTPS). It checks every
+message: a JSON record (state up to 4 KiB, event up to 16 KiB), an event name that the file sends, at most two states
+per tick of the rate and thirty events per second; beyond that, the connection is closed. Resume tokens are signed by
+`@astratra/security`. `HUMALIS_SALONS_MAX` caps the number of open rooms (1,000). A room lives in the memory of one
+server instance: with several instances, keep each player on the same one. `humalis lancer` serves rooms in memory.
+
+Who it is for: cooperative games, races or arenas between friends, slow games. Not a millisecond-precise competitive
+shooter, nor a world of hundreds of players. Produced for web and desktop (Humalis engine), Apple
+(URLSessionWebSocketTask), Android (OkHttp) and Windows (ClientWebSocket); the static site and `--moteur react` refuse
+it. The [arena example](../exemples/jeux/salon/salon.humalis) brings up to four players together;
+`npm run essai:salons` plays it in three Chromium windows connected to the real server target.
+
 ## 9. Variables and calculations
 
 ### Variables

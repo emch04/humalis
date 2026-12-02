@@ -92,6 +92,14 @@ const finDeLigne = (flux: FluxTokens, decalage: number) => {
   return t.type === 'FIN_LIGNE' || t.type === 'FIN_FICHIER' || t.type === 'DEDENT' || t.type === 'INDENT' || t.ligne !== flux.regarder(decalage - 1).ligne;
 };
 
+/** La ligne en cours finit par « avec le salon » (« le » est écarté). */
+function finitParAvecLeSalon(flux: FluxTokens): boolean {
+  const ligne = flux.actuel().ligne;
+  let i = 1;
+  while (flux.regarder(i).ligne === ligne && !['FIN_LIGNE', 'FIN_FICHIER', 'INDENT', 'DEDENT'].includes(flux.regarder(i).type)) i++;
+  return i >= 3 && estLeMot(flux.regarder(i - 1), 'salon') && (flux.regarder(i - 2).valeur === 'avec' || estLeMot(flux.regarder(i - 2), 'avec'));
+}
+
 function nomDuSalon(flux: FluxTokens, exemple: string): string {
   return flux.attendre('CHAINE', undefined, `le nom du salon entre guillemets : ${exemple}`).valeur;
 }
@@ -156,8 +164,8 @@ export function analyserActionSalon(flux: FluxTokens, lire: (flux: FluxTokens) =
     flux.avancer();
     return { type: 'ActionSalon', operation: 'quitter', ligne };
   }
-  // « partager pilote avec le salon »
-  if (estLeMot(t, 'partager') && flux.regarder(1).ligne === ligne) {
+  // « partager pilote avec le salon » (« partager nom avec message … » est le partage du système : interactions.ts).
+  if (estLeMot(t, 'partager') && flux.regarder(1).ligne === ligne && finitParAvecLeSalon(flux)) {
     flux.avancer();
     const valeur = lire(flux);
     if (!(flux.verifier('MOT_CLE', 'avec') || estLeMot(flux.actuel(), 'avec')) || !estLeMot(flux.regarder(1), 'salon')) {

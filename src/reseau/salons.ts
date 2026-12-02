@@ -19,7 +19,11 @@
  * connexion est fermée ; plus de 30 événements par seconde aussi. L'identité est celle de la connexion : un « id »
  * ou un « de » envoyé par un client n'est jamais lu.
  */
-import { randomInt, randomUUID } from 'node:crypto';
+// Le hasard et les tailles par les outils communs à Node et aux navigateurs (Web Crypto, TextEncoder) : l'aperçu du
+// compilateur dans le navigateur charge aussi ce fichier.
+const randomUUID = (): string => globalThis.crypto.randomUUID();
+const octets = new TextEncoder();
+const tailleDe = (texte: string): number => (texte.length * 3 <= 2048 ? texte.length * 3 : octets.encode(texte).length);
 
 /** Un salon tel que le fichier le déclare. */
 export interface ReglesSalon {
@@ -176,8 +180,10 @@ export function creerSalons(regles: readonly ReglesSalon[], crochets: CrochetsSa
 
   const nouveauCode = (): string => {
     for (;;) {
+      // 32 lettres : un octet tiré au hasard, pris modulo 32, est uniforme (256 = 8 × 32).
+      const tirage = globalThis.crypto.getRandomValues(new Uint8Array(6));
       let code = '';
-      for (let i = 0; i < 6; i++) code += LETTRES[randomInt(LETTRES.length)];
+      for (const o of tirage) code += LETTRES[o % LETTRES.length];
       if (!parCode.has(code)) return code;
     }
   };
@@ -335,7 +341,7 @@ export function creerSalons(regles: readonly ReglesSalon[], crochets: CrochetsSa
 
     private async traiter(texte: string) {
       if (this.finie) return;
-      const taille = Buffer.byteLength(texte);
+      const taille = tailleDe(texte);
       let m: unknown;
       try {
         m = JSON.parse(texte);

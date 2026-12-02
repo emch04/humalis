@@ -64,3 +64,36 @@ describe('horlogeSalon', () => {
     expect(horloge.affichage(1_210)).toBeGreaterThanOrEqual(a);
   });
 });
+
+describe('la formule recopiée dans les bibliothèques des cibles', () => {
+  it('le module du moteur interpole comme la référence (mille cas tirés au hasard)', async () => {
+    const { SALONS_JS } = await import('../src/cibles/commun/salons-js.js');
+    const source = /export function interpolerSalon[\s\S]*?\n}\n/.exec(SALONS_JS)![0].replace('export ', '');
+    const moteur = new Function(`${source}; return interpolerSalon;`)() as typeof interpolerSalon;
+    let graine = 7;
+    const hasard = () => (graine = (graine * 16807) % 2147483647) / 2147483647;
+    for (let i = 0; i < 1000; i++) {
+      const n = 1 + Math.floor(hasard() * 4);
+      const liste: EchantillonSalon[] = [];
+      let h = 1000;
+      for (let k = 0; k < n; k++) {
+        h += 10 + Math.floor(hasard() * 80);
+        liste.push(e(h, { x: hasard() * 800, y: hasard() * 600, z: hasard() * 10 - 5, rotation: hasard() * 720 - 360, vie: Math.floor(hasard() * 3) }));
+      }
+      const t = 950 + hasard() * (h - 900);
+      expect(moteur(liste, t)).toEqual(interpolerSalon(liste, t));
+    }
+  });
+
+  it('Swift, Kotlin et C# portent le même retard, la même remontée et le même plus court chemin', async () => {
+    const { SALONS_SWIFT } = await import('../src/cibles/apple/salons.js');
+    const { SALONS_KT } = await import('../src/cibles/android/salons.js');
+    const { SALONS_CS } = await import('../src/cibles/windows/salons.js');
+    for (const [cible, code] of [['Swift', SALONS_SWIFT], ['Kotlin', SALONS_KT], ['C#', SALONS_CS]] as const) {
+      expect(code, cible).toMatch(/(retard|RETARD|Retard)\s*=\s*100(\.0)?\b/);
+      expect(code, cible).toMatch(/(remontee|REMONTEE|Remontee)\s*=\s*0\.5\b/);
+      expect(code, cible).toMatch(/360(\.0)?\)?\s*\+\s*540(\.0)?\)?\s*(%|\.truncatingRemainder\(dividingBy:)\s*360(\.0)?\)?\s*-\s*180/);
+      for (const champ of ['"x"', '"y"', '"z"', '"rotation"']) expect(code, cible).toContain(champ);
+    }
+  });
+});
