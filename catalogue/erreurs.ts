@@ -1,5 +1,6 @@
 import { ENTREES_ERREURS_XML_ARCHIVES } from './erreurs-xml-archives';
 import { ENTREES_ERREURS_PERSISTANCE } from './erreurs-persistance';
+import { ENTREES_ERREURS_SALONS } from './erreurs-salons';
 /**
  * Le catalogue des messages d'erreur de Humalis.
  *
@@ -5731,6 +5732,7 @@ page "compte" reservee a connecte sinon vers "accueil" :
   ...ENTREES_ERREURS_NAVIGATION,
   ...ENTREES_ERREURS_MESURES,
   ...ENTREES_ERREURS_PERSISTANCE,
+  ...ENTREES_ERREURS_SALONS,
   ...ENTREES_ERREURS_XML_ARCHIVES,
   ...ENTREES_ERREURS_CARTE,
   ...ENTREES_ERREURS_EMBARQUE,

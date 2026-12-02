@@ -251,6 +251,11 @@ function lit(corps: Instruction[], nom: string): boolean {
   return JSON.stringify(corps).includes(`"nom":${JSON.stringify(nom)}`);
 }
 
+/** Comme `lit`, et aussi dans un texte : « "{evenement.nom} arrive" ». */
+function litAussiDansUnTexte(corps: Instruction[], nom: string): boolean {
+  return lit(corps, nom) || new RegExp(`"valeur":"${nom}(\\.|")`).test(JSON.stringify(corps));
+}
+
 /** « point » dans la branche d'un « si l'utilisateur touche "terrain" : » : une locale ajoutée en tête. */
 export function localePoint(test: TestAst, corps: Instruction[]): Action[] {
   const scene = sceneDuTest(test);
@@ -265,6 +270,13 @@ export function localePointVue(test: TestAst, corps: Instruction[], ligne: numbe
 
 /** Ce que l'événement offre en tête de ses actions : « ecart » (a chaque image) ou « point » (touche une scène). */
 export function localesEvenement(gestionnaire: Gestionnaire, corps: Instruction[]): Action[] {
+  // « quand un evenement "tour" arrive » : la fiche reçue et son expéditeur, lus avant toute attente.
+  if (gestionnaire.declencheur === 'evenementSalon') {
+    return [
+      ...(litAussiDansUnTexte(corps, 'evenement') ? [{ type: 'locale' as const, nom: 'evenement', typeValeur: { genre: 'inconnu' as const }, valeur: { type: 'salon' as const, operation: 'evenement' as const } }] : []),
+      ...(litAussiDansUnTexte(corps, 'expediteur') ? [{ type: 'locale' as const, nom: 'expediteur', typeValeur: { genre: 'texte' as const }, valeur: { type: 'salon' as const, operation: 'expediteur' as const } }] : []),
+    ];
+  }
   if (gestionnaire.declencheur === 'image' && lit(corps, 'ecart')) return [{ type: 'locale', nom: 'ecart', typeValeur: { genre: 'nombre' }, valeur: { type: 'nombre', valeur: ECART_IMAGE } }];
   if (gestionnaire.declencheur === 'toucheScene' && gestionnaire.cibles[0] && lit(corps, 'point')) {
     return [{ type: 'locale', nom: 'point', typeValeur: TYPE_POINT, valeur: { type: 'jeu', operation: 'point', scene: gestionnaire.cibles[0] } }];
@@ -527,7 +539,7 @@ export function scenesDe(vue: NoeudVue[]): SceneRI[] {
 /** Vrai si l'écran emploie une phrase des jeux (une scène, un son, une valeur de partie). */
 export function emploieLesJeux(ecran: { vue: NoeudVue[]; gestionnaires: Gestionnaire[] }): boolean {
   const texte = JSON.stringify([ecran.vue, ecran.gestionnaires]);
-  return /"type":"(scene|son|jeu|physique)"/.test(texte) || /"declencheur":"(image|toucheScene)"/.test(texte);
+  return /"type":"(scene|son|jeu|physique|salon)"/.test(texte) || /"declencheur":"(image|toucheScene|evenementSalon)"/.test(texte);
 }
 
 /** Les images des scènes et les sons écrits en toutes lettres : la commande les recopie avec les autres médias. */

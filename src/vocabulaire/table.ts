@@ -1,5 +1,6 @@
 import { ENTREES_XML_ARCHIVES } from './table-xml-archives.js';
 import { ENTREES_PERSISTANCE } from './table-persistance.js';
+import { ENTREES_SALONS } from './table-salons.js';
 /**
  * LA table de vocabulaire de Humalis : tous les mots du langage, rangés en
  * un seul endroit. Le lexer (`src/lexer/motsCles.ts`), l'analyse des styles
@@ -5194,6 +5195,7 @@ export const VOCABULAIRE: readonly EntreeVocabulaire[] = [
   ...ENTREES_JEUX,
   ...ENTREES_EMBARQUE,
   ...ENTREES_PERSISTANCE,
+  ...ENTREES_SALONS,
   ...ENTREES_XML_ARCHIVES,
 
   // ─── Les langues (plan 2026-10-30-qualite-publication, partie 1) ───

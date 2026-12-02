@@ -1953,6 +1953,102 @@ Si la partie manque ou que sa somme de contrôle est fausse, `charger` laisse la
 
 Ces phrases s’emploient dans un programme, une page ou une scène. Dans une page ou une scène, place une sauvegarde dans l’événement qui doit la déclencher, par exemple un clic sur « Sauvegarder ». Une action de sauvegarde écrite directement dans la vue s’exécute à l’ouverture. Les données restent sur l’appareil, sans compte. Le web et le bureau utilisent `localStorage`. Sur Apple, Android et Windows, un dossier `sauvegardes` se trouve respectivement dans Application Support, les fichiers de l’application et LocalApplicationData. Les programmes Node et C natif utilisent un dossier `sauvegardes` à côté du programme.
 
+### Les jeux : le multijoueur
+
+Deux à seize joueurs se retrouvent dans un **salon**, servi par votre propre serveur Humalis. Chacun partage son état
+(sa position, ce qu'il veut) et voit les autres bouger sans saccade ; les événements (un tour fini, un signe) arrivent à
+tous, dans l'ordre.
+
+```humalis
+serveur "course" :
+    salon "circuit" jusqu'a 4 joueurs a 20 envois par seconde
+    quand un joueur rejoint "circuit" :
+        envoyer evenement "arrivee" avec fiche avec nom joueur.nom au salon
+    quand un evenement "tour" arrive dans "circuit" :
+        si evenement.temps est inferieur a 20 :
+            refuser "temps impossible"
+        envoyer evenement "tour-valide" avec fiche avec nom joueur.nom et temps evenement.temps au salon
+
+page "course" :
+    variable moi = fiche avec x 400 et y 300 et rotation 0
+    variable code_salon = ""
+    variable nouvelles = ""
+    titre "Course"
+    scene "piste" de 800 par 600 avec description "La piste et les autres pilotes" :
+        pour chaque j dans joueurs du salon :
+            cercle a j.x, j.y de rayon 20 avec couleur bleu
+            texte "{j.nom}" a j.x - 30, j.y - 44
+        cercle a moi.x, moi.y de rayon 20 avec couleur rouge
+    a chaque image :
+        changer moi.x par moi.x + 200 * axe horizontal de la manette * ecart
+        si le salon est connecte :
+            partager moi avec le salon
+    texte "{nouvelles}"
+    texte "Code : {code_salon}"
+    bouton "Créer"
+    bouton "Rejoindre"
+    bouton "Tour"
+    quand l'utilisateur clique sur "Créer" :
+        creer un salon "circuit" dans code_salon
+    quand l'utilisateur clique sur "Rejoindre" :
+        essayer :
+            rejoindre le salon "circuit" avec code code_salon
+        si erreur :
+            changer nouvelles par raison
+    quand l'utilisateur clique sur "Tour" :
+        envoyer evenement "tour" avec fiche avec temps 42 au salon
+    quand un evenement "arrivee" arrive :
+        changer nouvelles par "{evenement.nom} arrive"
+    quand un evenement "tour-valide" arrive :
+        changer nouvelles par "{evenement.nom} : {evenement.temps} s"
+```
+
+Sur le serveur :
+
+- `salon "circuit" jusqu'a 4 joueurs a 20 envois par seconde` : de 2 à 16 joueurs ; de 10 à 30 envois par seconde (20
+  sans le dire). `pour connecte` ou `pour joueur et arbitre` à la fin de la ligne réservent le salon (mêmes gardes
+  qu'une route : session, rôle, limites) ; sans `pour`, tout le monde entre, sans compte.
+- `quand un joueur rejoint "circuit" :` et `quand un joueur quitte "circuit" :` voient `joueur` (`id`, `nom`, `compte`).
+  `refuser "…"` dans `rejoint` refuse l'entrée : la page reçoit la raison.
+- `quand un evenement "tour" arrive dans "circuit" :` : cet événement ne va qu'au serveur, qui le valide. Il voit
+  `joueur` et `evenement` ; `refuser` l'écarte, et rien n'est relayé.
+- `a chaque pas de "circuit" :` se joue à la cadence du salon, avec `ecart` (1/cadence) : le serveur peut y trancher
+  (une sortie de piste, une ligne d'arrivée).
+- Dans ces blocs, `joueurs du salon` est la liste de tous les joueurs (avec leur dernier état), et
+  `envoyer evenement "…" [avec …] au salon` envoie à tous, expéditeur compris (`expediteur` vaut alors `"serveur"`).
+  Chaque bloc se joue dans une transaction, comme un websocket.
+
+Dans une page :
+
+- `creer un salon "circuit" dans code_salon` ouvre un salon privé, y entre et range son code (6 caractères) ;
+  `rejoindre le salon "circuit" avec code c` y entre par ce code ; `rejoindre le salon "circuit"` entre dans le premier
+  salon ouvert qui a de la place (ou en ouvre un). Un salon plein, un code inconnu, une entrée refusée : une erreur
+  qu'`essayer` rattrape (`raison`). `quitter le salon` en sort.
+- `partager moi avec le salon` : la fiche part à la cadence du salon (seulement si elle a changé, et au moins une fois
+  par seconde) ; 4 Kio au plus.
+- `joueurs du salon` : les **autres** joueurs, chacun avec `id`, `nom` (« Joueur 1 », « Joueur 2 »… sauf si le joueur
+  partage un champ `nom`), `latence` (en millisecondes, mesurée par le serveur), `connecte` (faux pendant qu'il se
+  reconnecte) et les champs qu'il partage. `x`, `y`, `z` et `rotation` sont lissés (on montre les autres 100 ms en
+  arrière, entre deux états reçus ; la rotation tourne par le plus court chemin).
+- `si le salon est connecte :` : faux avant l'entrée, pendant une reconnexion, après `quitter le salon`.
+- `envoyer evenement "tour" avec fiche avec … au salon` (ou sans `avec`) : fiable et dans l'ordre ; l'expéditeur ne le
+  reçoit pas. `quand un evenement "tour" arrive :` voit `evenement` (la fiche) et `expediteur` (l'`id` de l'envoyeur).
+- Une coupure : l'application revient seule (0,5 s, 1 s, 2 s, puis toutes les 5 s) et le serveur lui garde sa place
+  15 secondes ; les événements manqués sont renvoyés, ceux qu'elle avait envoyés ne sont pas doublés.
+
+Le serveur produit (`--cible serveur`) sert les salons à `/humalis/salons/<nom>` (`wss://` derrière HTTPS). Il contrôle
+chaque message : une fiche JSON (état de 4 Kio, événement de 16 Kio au plus), un nom d'événement que le fichier
+envoie, au plus deux états par envoi de la cadence et trente événements par seconde ; au-delà, la connexion est
+fermée. Les jetons de reprise sont signés par `@astratra/security`. `HUMALIS_SALONS_MAX` borne le nombre de salons
+ouverts (1 000). Un salon vit dans la mémoire d'un exemplaire du serveur : avec plusieurs exemplaires, gardez chaque
+joueur sur le même. `humalis lancer` sert les salons en mémoire.
+
+Pour qui : les jeux coopératifs, les courses ou arènes entre amis, les jeux lents. Pas un jeu de tir compétitif à la
+milliseconde ni un monde de centaines de joueurs. Produit pour le web et le bureau (moteur Humalis), Apple
+(URLSessionWebSocketTask), Android (OkHttp) et Windows (ClientWebSocket) ; le site statique et `--moteur react` le
+refusent. L'[exemple de l'arène](../exemples/jeux/salon/salon.humalis) réunit jusqu'à quatre joueurs ;
+`npm run essai:salons` le joue dans trois fenêtres Chromium reliées au vrai serveur produit.
+
 ## 9. Les variables et les calculs
 
 ### Les variables

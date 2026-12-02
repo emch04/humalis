@@ -179,6 +179,7 @@ export class GenerateurBloc implements HoteActions {
       minuterie: 'QuandLaMinuterieSonne', touche: 'QuandOnAppuie', saisie: `QuandOnEcritDans${cible}`, pauseSaisie: `QuandOnArreteDEcrireDans${cible}`,
       bas: 'QuandOnArriveEnBas', ordre: 'QuandLOrdreChange', glisse: `QuandOnGlisse${pascalSens(g.sens)}`, commandeMenu: 'QuandLaCommandeEstChoisie', arrierePlan: 'EnArrierePlan',
       adresseVueWeb: 'QuandLAdresseChange', image: 'AChaqueImage', toucheScene: `QuandOnToucheLaScene${nomMethode(simplifier((g.cibles[0] ?? '').replace(/^scene-/, '')) || 'jeu')}`,
+      evenementSalon: `QuandLEvenement${nomMethode(simplifier(g.cibles[0] ?? '') || 'evenement')}Arrive`,
     }[g.declencheur];
     // « en arriere plan » d'une page : une tâche planifiée à part (voir formes.ts), pas une méthode de la page.
     if (g.declencheur === 'arrierePlan') {
@@ -219,6 +220,12 @@ export class GenerateurBloc implements HoteActions {
       case 'toucheScene':
         for (const id of g.cibles) this.touchesScene.set(id, methode.nom);
         break;
+      // « quand un evenement "tour" arrive » : la page écoute le salon tant qu'elle est ouverte (Humalis/Salons.cs).
+      case 'evenementSalon': {
+        const ecoute = this.nomUnique('hSalon');
+        this.chargements.push(`var ${ecoute} = SalonHumalis.Ecouter(ev => { if (ev.Nom == ${chaineCs(g.cibles[0] ?? '')}) { SalonHumalis.Recevant(ev); ${lancer}; } });`, `Arreter(${ecoute});`);
+        break;
+      }
       case 'saisie':
       case 'pauseSaisie':
         for (const id of g.cibles) {

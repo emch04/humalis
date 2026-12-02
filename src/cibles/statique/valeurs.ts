@@ -12,6 +12,7 @@
 import { estCombine, type Valeur, type Test, type TypeValeur, type Action, type FonctionRI, type PartiesTexte } from '../../ri/types.js';
 import { camel, chaine } from '../web/noms.js';
 import { valeurJeuJs, valeurJeuInitiale } from '../commun/jeux-web.js';
+import { valeurSalonJs, valeurSalonInitiale } from '../commun/salons-js.js';
 import { valeurGpuJs } from '../commun/gpu-web.js';
 import { typeDe, dateEnCode, combiner, aParentheser, calculDeListe, operationDeListe, operationDeNombres, operationDeTexte, habillage, trierNombres } from '../web/valeurs.js';
 import { egauxHumalis, evaluerGeneraliste, operationGeneraliste, NOMS_GENERALISTE, appelDeValeurJs, fonctionAnonymeJs, listeAvecFonctionJs, evaluerListeAvecFonction } from '../web/generaliste.js';
@@ -286,6 +287,9 @@ export function expressionJs(valeur: Valeur, contexte: ContexteJs): string {
       return operationDeNombres(valeur, (v) => listeLue(v, contexte));
     case 'localeChargee':
       return `(${expressionJs(valeur.cache, contexte)} ?? ${expressionJs(valeur.depart, contexte)})`;
+    // Le multijoueur (humalis/salons.js du moteur).
+    case 'salon':
+      return valeurSalonJs(valeur);
     case 'generaliste':
       return operationGeneraliste(valeur, (v) => listeLue(v, contexte));
     case 'champDonnee': {
@@ -604,6 +608,8 @@ export function evaluer(valeur: Valeur, env: Environnement): unknown {
     }
     case 'localeChargee':
       return evaluer(valeur.cache, env) ?? evaluer(valeur.depart, env);
+    case 'salon':
+      return valeurSalonInitiale(valeur);
     case 'generaliste':
       return evaluerGeneraliste(valeur.operation, valeur.arguments.map((a) => evaluer(a, env)));
     // Hors de la liste, par zéro, ou une racine négative : le HTML de départ n'en montre rien ; le script dira l'erreur.

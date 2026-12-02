@@ -12,6 +12,8 @@ import { uniteDeMesure, mesureEcrite } from './unites.js';
 import type { ApresPaiement, ActionServeur, DocumentServeur, EnvoiNotification, Donnee, Expression, FiltreServeur, InstructionServeur, ResumeServeur, Serveur, Source, TachePlanifiee, Test, TypeChamp } from '../parser/ast.js';
 import type { FiltreServeurRI, InstructionServeurRI, LigneDocumentRI, ResumeRI, TestServeurRI, ValeurServeurRI } from '../ri/types.js';
 import { simplifier } from './elements.js';
+import { LOCALE_JOUEURS_SALON, verifierNomEvenement } from './salons.js';
+import type { BlocSalon } from '../parser/salons.js';
 import { proposerNom } from './suggestions.js';
 import { serviceDesComptes } from './services.js';
 
@@ -138,6 +140,8 @@ class Traduction {
   permetUneParUne = false;
   /** Dans un bloc « websocket » : « envoyer … au client » et « envoyer … a tous » y sont permis. */
   dansWebsocket = false;
+  /** Dans un bloc d'un salon (salons.ts) : « envoyer evenement … au salon » et « joueurs du salon » y sont permis. */
+  dansSalon = false;
 
   private lierValeur(nom: string, portee: Portee): number {
     const identifiant = ++this.prochainIdentifiant;
@@ -193,6 +197,11 @@ class Traduction {
 
   valeur(e: Expression, portee: Portee): ValeurServeurRI {
     switch (e.type) {
+      // « joueurs du salon » : la liste que le salon donne à chacun de ses blocs (salons.ts).
+      case 'ValeurSalon':
+        if (e.operation !== 'joueurs') this.erreur('« le salon est connecte » se lit dans une page : le serveur, lui, est toujours là.', e.ligne);
+        else if (!this.dansSalon) this.erreur(`« joueurs du salon » s'écrit dans un bloc d'un salon du serveur (quand un joueur rejoint, quand un joueur quitte, quand un evenement … arrive dans, a chaque pas de).`, e.ligne);
+        return { genre: 'local', nom: LOCALE_JOUEURS_SALON };
       case 'Nombre':
       case 'Booleen':
         return { genre: 'valeur', valeur: e.valeur as number | boolean };
@@ -968,6 +977,11 @@ class Traduction {
         const { a } = this.notification({ destinataire: i.pour, titre: [], texte: [], ligne: i.ligne }, portee);
         return { type: 'activite', nom: i.nom, a };
       }
+      // « envoyer evenement "…" avec … au salon » : seulement dans un bloc d'un salon (salons.ts).
+      case 'EnvoiEvenementSalon':
+        if (!this.dansSalon) this.erreur(`« envoyer evenement … au salon » s'écrit dans un bloc d'un salon du serveur (quand un joueur rejoint, quand un joueur quitte, quand un evenement … arrive dans, a chaque pas de).`, i.ligne);
+        verifierNomEvenement(i.evenement, i.ligne, this.erreur);
+        return { type: 'evenementSalon', nom: i.evenement, ...(i.valeur ? { valeur: this.valeur(i.valeur, portee) } : {}) };
       // « envoyer "bienvenue" au client », « envoyer message.texte a tous » : seulement dans un bloc « websocket ».
       case 'EnvoiWebsocket':
         if (!this.dansWebsocket) this.erreur(`« envoyer … ${i.a === 'client' ? 'au client' : 'a tous'} » s'écrit dans un bloc « websocket "…" pour … : » du serveur (quand un client arrive, quand un message arrive, quand un client part).`, i.ligne);
@@ -994,6 +1008,17 @@ export function traduireWebsocket(websocket: NonNullable<Serveur['websockets']>[
     corps[e.quand] = traduction.corps(e.corps, new Map());
   }
   return corps;
+}
+
+/**
+ * Un bloc d'un salon : « joueur » (id, nom, compte) dans chacun sauf le pas ; « evenement » quand un événement arrive ;
+ * « ecart » dans le pas ; « joueurs du salon » partout. Ce qu'il écrit passe par une transaction, comme un websocket.
+ */
+export function traduireBlocSalon(bloc: BlocSalon, serveur: Serveur, erreur: Erreur): InstructionServeurRI[] {
+  const locaux = new Set([LOCALE_JOUEURS_SALON, ...(bloc.quand === 'pas' ? ['ecart'] : ['joueur']), ...(bloc.quand === 'evenement' ? ['evenement'] : [])]);
+  const traduction = new Traduction(serveur, erreur, false, locaux);
+  traduction.dansSalon = true;
+  return traduction.corps(bloc.corps, new Map());
 }
 
 export function traduireAction(action: ActionServeur, serveur: Serveur, erreur: Erreur): InstructionServeurRI[] {

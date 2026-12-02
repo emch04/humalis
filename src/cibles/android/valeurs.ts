@@ -1,3 +1,4 @@
+import { defautsKotlin } from './salons.js';
 import { estOperationPersistance } from '../../analyse/persistance.js';
 import { nomDeLaCopie } from '../../ri/medias.js';
 /**
@@ -272,6 +273,16 @@ export class Valeurs {
         return 'mouvementReduit()';
       case 'jeu':
         return this.valeurJeu(v);
+      // Le multijoueur (Salons.kt).
+      case 'salon':
+        switch (v.operation) {
+          case 'joueurs': return `SalonHumalis.joueurs(${defautsKotlin(v.typeValeur?.genre === 'liste' ? v.typeValeur.de : undefined)})`;
+          case 'connecte': return 'SalonHumalis.connecte';
+          case 'code': return 'SalonHumalis.code';
+          case 'evenement': return 'SalonHumalis.evenement';
+          case 'expediteur': return 'SalonHumalis.expediteur';
+        }
+        break;
       case 'gpu':
         return this.valeurGpu(v);
       case 'themeSombre':

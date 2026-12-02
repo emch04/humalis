@@ -77,6 +77,18 @@ export class EcrivainActions {
       case 'persistance':
         e.ligne(this.v.x(a.valeur));
         return;
+      // Le multijoueur (Salons.kt) : hors d'un « essayer », un échec se dit en message.
+      case 'salon': {
+        const nom = chaineKotlin(a.salon ?? '');
+        if (a.operation === 'creer') e.ligne(c.essai ? `SalonHumalis.creer(${nom})` : `SalonHumalis.creerOuDire(${nom})`);
+        else if (a.operation === 'rejoindre') e.ligne(`SalonHumalis.${c.essai ? 'rejoindre' : 'rejoindreOuDire'}(${nom}${a.code ? `, ${this.v.x(a.code)}` : ''})`);
+        else if (a.operation === 'quitter') e.ligne('SalonHumalis.quitter()');
+        else {
+          const appel = a.operation === 'partager' ? `SalonHumalis.partager(${this.v.x(a.valeur!)})` : `SalonHumalis.envoyer(${chaineKotlin(a.evenement ?? '')}${a.valeur ? `, ${this.v.x(a.valeur)}` : ''})`;
+          e.ligne(c.essai ? appel : `try { ${appel} } catch (e: IllegalStateException) { }`);
+        }
+        return;
+      }
       case 'affectation': {
         const cible = this.variable(a.nom);
         if (!cible) return this.hote.refuser(`« changer ${a.nom} » : cette variable est inconnue ici`);

@@ -1,0 +1,41 @@
+serveur "jeu" :
+    roles joueur et arbitre
+    donnee temps :
+        valeur : nombre
+        pilote : texte
+    route "temps" :
+        connecte peut lire temps
+    salon "arene" jusqu'a 2 joueurs a 20 envois par seconde
+    salon "ligue" jusqu'a 4 joueurs pour joueur
+    quand un joueur rejoint "arene" :
+        envoyer evenement "bienvenue" avec fiche avec nom joueur.nom au salon
+    quand un evenement "tour" arrive dans "arene" :
+        si evenement.temps est inferieur a 10 :
+            refuser "temps impossible"
+        creer temps avec valeur = evenement.temps et pilote = joueur.nom
+        calcul combien = nombre de temps
+        envoyer evenement "tour-valide" avec fiche avec temps evenement.temps et rang combien au salon
+    quand un joueur quitte "arene" :
+        envoyer evenement "depart" avec fiche avec nom joueur.nom au salon
+
+page "jeu" :
+    variable moi = fiche avec x 0 et y 0
+    variable message = ""
+    titre "Arène"
+    texte "{message}"
+    bouton "Entrer"
+    bouton "Coucou"
+    quand l'utilisateur clique sur "Entrer" :
+        rejoindre le salon "arene"
+        partager moi avec le salon
+    quand l'utilisateur clique sur "Coucou" :
+        envoyer evenement "coucou" au salon
+        envoyer evenement "tour" avec fiche avec temps 12 au salon
+    quand un evenement "coucou" arrive :
+        changer message par "{expediteur} fait signe"
+    quand un evenement "bienvenue" arrive :
+        changer message par "Bienvenue à {evenement.nom}"
+    quand un evenement "tour-valide" arrive :
+        changer message par "Tour en {evenement.temps}"
+    quand un evenement "depart" arrive :
+        changer message par "{evenement.nom} est parti"

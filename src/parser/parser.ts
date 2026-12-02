@@ -1,4 +1,5 @@
 import { analyserArchive, analyserExpressionXml, operationXml } from './xml-archives.js';
+import { analyserActionSalon, analyserBlocSalon, analyserLigneSalon, analyserTestSalon, analyserValeurSalon, commenceTestSalon, estLigneSalon, lireEvenementSalon } from './salons.js';
 import { analyserActionPersistance, analyserTestPersistance, analyserValeurPersistance, commenceTestPersistance } from './persistance.js';
 import { lireBornes } from './bornes.js';
 import type { BornesChamp, JetonSource, TableServeur } from './ast.js';
@@ -1185,6 +1186,8 @@ function analyserServeur(flux: FluxTokens): Serveur {
   let fidelite: Fidelite | undefined;
   const taches: TachePlanifiee[] = [];
   const websockets: NonNullable<Serveur['websockets']> = [];
+  const salons: NonNullable<Serveur['salons']> = [];
+  const blocsSalons: NonNullable<Serveur['blocsSalons']> = [];
   const tables: TableServeur[] = [];
   const documents: DocumentServeur[] = [];
   let ia: Serveur['ia'];
@@ -1225,6 +1228,12 @@ function analyserServeur(flux: FluxTokens): Serveur {
       const variable = flux.attendreNom(`le nom de la fiche reçue : ${exemple}`).nom;
       flux.attendre('PONCTUATION', ':', 'deux-points à la fin de la ligne');
       receveurs.push({ serveur: serveurSource, message, variable, corps: analyserCorpsServeur(flux), ligne: token.ligne });
+      return;
+    }
+    // Le multijoueur (salons.ts) : « salon "…" jusqu'a 8 joueurs », ses blocs, rattachés par le nom du salon.
+    if (estLigneSalon(flux)) {
+      if (estLeMot(token, 'salon')) salons.push(analyserLigneSalon(flux));
+      else blocsSalons.push(analyserBlocSalon(flux, (f) => analyserCorpsServeur(f)));
       return;
     }
     if (estPhraseServeurTempsReel(flux)) {
@@ -1408,6 +1417,8 @@ function analyserServeur(flux: FluxTokens): Serveur {
     ...(roles?.length ? { roles } : {}),
     ...(taches.length ? { taches } : {}),
     ...(websockets.length ? { websockets } : {}),
+    ...(salons.length ? { salons } : {}),
+    ...(blocsSalons.length ? { blocsSalons } : {}),
     ...(tables.length ? { tables } : {}),
     ...(documents.length ? { documents } : {}),
     ...(ia ? { ia } : {}),
@@ -2280,6 +2291,9 @@ export function analyserBloc(flux: FluxTokens, intercepter?: (flux: FluxTokens) 
 export function analyserInstruction(flux: FluxTokens): Instruction {
   const persistance = analyserActionPersistance(flux, analyserExpression);
   if (persistance) return persistance;
+  // Le multijoueur (salons.ts) : creer, rejoindre, quitter, partager, envoyer evenement.
+  const salon = analyserActionSalon(flux, analyserExpression);
+  if (salon) return salon;
   const natif = analyserComposantNatif(flux);
   if (natif) return natif;
   // Les jeux : « scene … : », « a chaque image : », les formes d'une scène, les sons (jeux.ts).
@@ -3908,7 +3922,7 @@ function comparaisonSuit(flux: FluxTokens, decalage: number): boolean {
 /** « d a la cle "x" », « t correspond au motif "…" » : des comparaisons sans « est » (les petits mots sont sautés). */
 function comparaisonDeMots(flux: FluxTokens, i: number): boolean {
   const token = flux.regarder(i);
-  return commenceTestPersistance(flux, i) || (estLeMot(token, 'cle') && ['la', 'a'].includes(flux.liaisonA(i)?.valeur ?? '')) || (estLeMot(token, 'correspond') && estLeMot(flux.regarder(i + 1), 'motif')) || estLeMot(token, 'touche');
+  return commenceTestPersistance(flux, i) || commenceTestSalon(flux, i) || (estLeMot(token, 'cle') && ['la', 'a'].includes(flux.liaisonA(i)?.valeur ?? '')) || (estLeMot(token, 'correspond') && estLeMot(flux.regarder(i + 1), 'motif')) || estLeMot(token, 'touche');
 }
 
 /**
@@ -3973,6 +3987,8 @@ function analyserEt(flux: FluxTokens, continuer: () => boolean = () => true): Te
 function analyserComparaison(flux: FluxTokens): Comparaison {
   const persistance = analyserTestPersistance(flux);
   if (persistance) return persistance;
+  const salon = analyserTestSalon(flux);
+  if (salon) return salon;
   const etatReunion = analyserEtatReunion(flux);
   if (etatReunion) return etatReunion;
   const etatJeu = analyserComparaisonJeu(flux, analyserOperande);
@@ -4256,6 +4272,12 @@ function analyserEvenement(flux: FluxTokens): Evenement {
     return { type: 'Evenement', ...suite, corps: analyserBloc(flux), ligne: debut.ligne };
   }
 
+  // « quand un evenement "tour" arrive : » : un événement du salon (salons.ts).
+  const evenementSalon = lireEvenementSalon(flux);
+  if (evenementSalon !== undefined) {
+    flux.attendre('PONCTUATION', ':', "deux-points à la fin de l'événement : quand un evenement \"tour\" arrive :");
+    return { type: 'Evenement', genre: 'evenementSalon', cible: evenementSalon, corps: analyserBloc(flux), ligne: debut.ligne };
+  }
   if (flux.accepter('MOT_CLE', 'utilisateur')) {
     // « appuie sur "controle+k" », « ecrit dans "…" », « arrete d'ecrire dans "…" », « arrive en bas de "…" ».
     const suite = lireEvenementUtilisateur(flux, OUTILS);
@@ -4467,6 +4489,8 @@ function analyserFacteurSeul(flux: FluxTokens): Expression {
   if (tempsReel) return tempsReel;
   const persistance = analyserValeurPersistance(flux);
   if (persistance) return persistance;
+  const salon = analyserValeurSalon(flux);
+  if (salon) return salon;
   const valeurJeu = analyserValeurJeu(flux, analyserExpression);
   if (valeurJeu) return valeurJeu;
 

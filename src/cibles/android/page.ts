@@ -102,6 +102,8 @@ export class GenerateurPage implements HoteActions {
   private readonly adressesVueWeb = new Map<string, Fonction[]>();
   private readonly chargements: Gestionnaire[] = [];
   /** « a chaque image » (sa fonction, sa condition), et une fonction par scène qu'on touche. */
+  /** « quand un evenement "…" arrive » : l'événement et sa fonction (Salons.kt). */
+  private readonly ecoutesSalon: { evenement: string; fonction: Fonction }[] = [];
   private readonly jeu: { boucle?: { fonction: Fonction; tantQue?: import('../../ri/types.js').Test }; touches: Map<string, Fonction> } = { touches: new Map() };
   private readonly champs: Champ[] = [];
   private readonly formulaireDe = new Map<string, string>();
@@ -310,6 +312,10 @@ export class GenerateurPage implements HoteActions {
       case 'toucheScene':
         this.jeu.touches.set(cible, this.fonction(`quandToucheScene${majuscule(nomKotlin(cible.replace(/^scene-/, '')))}`, boucles, g));
         return;
+      // « quand un evenement "tour" arrive » : appelée dans l'ordre d'arrivée, tant que la page est ouverte (Salons.kt).
+      case 'evenementSalon':
+        this.ecoutesSalon.push({ evenement: cible, fonction: this.fonction(`quandEvenement${majuscule(nomKotlin(cible.replace(/-/g, '_')))}`, boucles, g) });
+        return;
       case 'touche':
         // Un clavier branché (tablette, Chromebook) : la page écoute ses touches.
         if (g.touches !== undefined) {
@@ -424,6 +430,9 @@ export class GenerateurPage implements HoteActions {
         for (const l of texte.trimEnd().split('\n')) e.ligne(l);
         e.ligne('}');
         e.ligne(`LaunchedEffect(Unit) { ${f}() }`);
+      }
+      if (this.ecoutesSalon.length > 0) {
+        e.ligne(`LaunchedEffect(Unit) { SalonHumalis.evenements.collect { evenement -> SalonHumalis.recevant(evenement); when (evenement.nom) { ${this.ecoutesSalon.map(({ evenement, fonction }) => `${chaineKotlin(evenement)} -> ${this.appelFonction(fonction)}`).join('; ')} } } }`);
       }
       // « a chaque image » : 60 pas par seconde, relancé quand sa condition redevient vraie (Jeux.kt).
       const boucle = this.jeu.boucle;

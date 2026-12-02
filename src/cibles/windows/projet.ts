@@ -12,6 +12,7 @@ import { XML_CS } from './xml.js';
  * macOS et Linux (`dotnet build`), et se publie en un seul fichier .exe.
  */
 import { JEUX_CS, cartesCs } from './jeux.js';
+import { SALONS_CS } from './salons.js';
 import { JEUX3D_CS, PAQUETS_3D_WINDOWS, dessins3dCs } from './jeux3d.js';
 import { MESURES_CS, emploieLesMesures, filtrerMesures } from '../commun/mesures-scene.js';
 import { NAVIGATION_CS } from '../commun/navigation3d.js';
@@ -725,6 +726,8 @@ ${application.theme?.page || application.theme?.encre ? '        Apparence.Peind
   fichiers.set('Humalis/Fichiers.cs', FICHIERS_CS);
   fichiers.set('Humalis/Qr.cs', QR_CS);
   fichiers.set('Humalis/Medias.cs', MEDIAS_CS);
+  // Le multijoueur : les salons du serveur Humalis (salons.ts).
+  if ([...fichiers.values()].some((c) => /\bSalonHumalis\./.test(c))) fichiers.set('Humalis/Salons.cs', SALONS_CS);
   // Les jeux : scènes, « a chaque image », clavier, manettes, souris et sons (jeux.ts).
   const avecMesures = Boolean(options.mesurer) || emploieLesMesures(application);
   const aDesJeux = [...fichiers.values()].some((c) => /\b(JeuHumalis\.|Scene3dHumalis\(|MesuresHumalis\.)/.test(c));
