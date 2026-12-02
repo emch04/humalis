@@ -1862,6 +1862,10 @@ export class GenerateurPage implements HotePage {
         m.relief !== undefined ? `relief: ${chaineSwift(this.app.ressource(nomDeLaCopie(m.relief)))}` : '',
         m.carteRugosite !== undefined ? `carteRugosite: ${chaineSwift(this.app.ressource(nomDeLaCopie(m.carteRugosite)))}` : '',
         m.repetition ? `repetition: ${this.valeurs.nombre(m.repetition)}` : '',
+        m.lueur ? `lueur: ${this.valeurs.nombre(m.lueur)}` : '',
+        m.couleurLueur ? `couleurLueur: ${this.valeurs.texte(m.couleurLueur)}` : '',
+        m.transparence ? `transparence: ${this.valeurs.nombre(m.transparence)}` : '',
+        m.decoupe ? 'decoupe: true' : '',
       ].filter(Boolean).join(', ')})`);
       const reglages3d = [
         `id: ${chaineSwift(noeud.id)}`,

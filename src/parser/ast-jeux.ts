@@ -248,6 +248,13 @@ export interface Materiau {
   carteRugosite?: string;
   /** Nombre de répétitions de la texture (phrase 47, > 0, défaut : 1). */
   repetition?: Expression;
+  /** La lueur (phrase 61) : le matériau émet sa couleur, ou `couleurLueur`, avec cette force (0 par défaut). */
+  lueur?: Expression;
+  couleurLueur?: Expression;
+  /** La transparence (phrase 62) : 0 opaque, 1 invisible ; le matériau est dessiné après les opaques, trié. */
+  transparence?: Expression;
+  /** La découpe (phrase 62) : les pixels transparents de l'image sont découpés (feuillage, grillages). */
+  decoupe?: true;
   ligne: number;
 }
 

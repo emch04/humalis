@@ -8,7 +8,8 @@
  * simple, au lieu d'un lecteur glTF complet ; les accesseurs entrelacés, normalisés ou clairsemés, les normales
  * absentes et les courbes cubiques sont réglés ici, une fois.
  *
- * Le format : « HMOD », la version (1), la longueur du JSON, le JSON (complété d'espaces jusqu'à un multiple de
+ * Le format : « HMOD », la version (1, ou 2 quand un matériau porte un réglage du palier R1 : lueur, occlusion, alpha,
+ * double face, textures déplacées ou second jeu d'UV ; les lecteurs lisent les deux), la longueur du JSON, le JSON (complété d'espaces jusqu'à un multiple de
  * 4 octets), puis les données. Chaque liste est donnée par [début en octets dans les données, nombre d'éléments] ;
  * les nombres sont des flottants de 32 bits, les indices des entiers de 32 bits, tous en petit-boutiste.
  */
@@ -19,7 +20,7 @@ import { lireEnteteKtx2 } from '../medias/ktx2.js';
 
 const TAILLES: Record<string, number> = { SCALAR: 1, VEC2: 2, VEC3: 3, VEC4: 4, MAT2: 4, MAT3: 9, MAT4: 16 };
 const OCTETS: Record<number, number> = { 5120: 1, 5121: 1, 5122: 2, 5123: 2, 5125: 4, 5126: 4 };
-const EXTENSIONS_PRISES = new Set(['KHR_texture_basisu']);
+const EXTENSIONS_PRISES = new Set(['KHR_texture_basisu', 'KHR_texture_transform', 'KHR_materials_emissive_strength']);
 const NON_PRIS = ['KHR_draco_mesh_compression', 'EXT_meshopt_compression', 'KHR_mesh_quantization', 'EXT_texture_webp_LOSSY'];
 /** Nombre maximal d'os par peau pris en charge sur la carte graphique (UBO de 8 Ko ≤ 16 Ko en OpenGL ES 3.0). */
 export const OS_MAX_PEAU = 128;
@@ -55,6 +56,23 @@ function depuisTRS(t: Vec, q: Vec, s: Vec): Vec {
   ];
 }
 const appliquer = (m: Vec, p: Vec): Vec => [0, 1, 2].map((l) => m[l]! * p[0]! + m[4 + l]! * p[1]! + m[8 + l]! * p[2]! + m[12 + l]!);
+
+/** Les champs d'un matériau qui demandent le .hmod version 2 (palier R1 du rendu réaliste). */
+const CHAMPS_R1 = new Set(['lueur', 'forceLueur', 'textureLueur', 'occlusion', 'forceOcclusion', 'alpha', 'seuil', 'doubleFace', 'transformations', 'uv2']);
+
+/**
+ * KHR_texture_transform en matrice 3 × 2 (par lignes) : u' = a·u + b·v + c, v' = d·u + e·v + f. La spécification
+ * compose translation × rotation × échelle ; la rotation tourne les UV dans le sens inverse des aiguilles d'une montre.
+ */
+function matriceUv(tt: Json): number[] {
+  const [ox, oy] = ((tt.offset as number[] | undefined) ?? [0, 0]).map(Number) as [number, number];
+  const [sx, sy] = ((tt.scale as number[] | undefined) ?? [1, 1]).map(Number) as [number, number];
+  const r = Number(tt.rotation ?? 0);
+  const c = Math.cos(r);
+  const s = Math.sin(r);
+  const net = (v: number) => (Math.abs(v) < 1e-12 ? 0 : v);
+  return [net(c * sx), net(s * sy), ox, net(-s * sx), net(c * sy), oy];
+}
 
 // ─── La lecture du fichier ───
 
@@ -234,11 +252,60 @@ export function convertirModele(fichier: string, lire: (chemin: string) => Uint8
     if (basisu && basisu.source !== undefined) return Number(basisu.source);
     return tex.source !== undefined ? Number(tex.source) : undefined;
   };
+  // Le palier R1 du rendu réaliste : ce que Blender exporte en plus (lueur, occlusion cuite, alpha, double face,
+  // textures déplacées). Chaque champ n'est écrit que s'il change quelque chose : un modèle qui n'en a aucun garde
+  // exactement le .hmod d'avant (version 1).
   const materiaux = ((json.materials as Json[] | undefined) ?? []).map((m) => {
     const pbr = (m.pbrMetallicRoughness as Json | undefined) ?? {};
-    const source = sourceDeTexture(pbr.baseColorTexture as Json | undefined);
-    const relief = sourceDeTexture(m.normalTexture as Json | undefined);
-    const carteRugosite = sourceDeTexture(pbr.metallicRoughnessTexture as Json | undefined);
+    const refs: [string, Json | undefined][] = [
+      ['texture', pbr.baseColorTexture as Json | undefined],
+      ['relief', m.normalTexture as Json | undefined],
+      ['carteRugosite', pbr.metallicRoughnessTexture as Json | undefined],
+    ];
+    const source = sourceDeTexture(refs[0]![1]);
+    const relief = sourceDeTexture(refs[1]![1]);
+    const carteRugosite = sourceDeTexture(refs[2]![1]);
+    const r1: Json = {};
+    const ext = (m.extensions as Json | undefined) ?? {};
+    const emission = ((m.emissiveFactor as number[] | undefined) ?? [0, 0, 0]).map(Number);
+    if (emission.some((v) => v > 0)) {
+      r1.lueur = emission;
+      const force = (ext.KHR_materials_emissive_strength as Json | undefined)?.emissiveStrength;
+      if (force !== undefined && Number(force) !== 1) r1.forceLueur = Number(force);
+      const textureLueur = sourceDeTexture(m.emissiveTexture as Json | undefined);
+      if (textureLueur !== undefined) {
+        r1.textureLueur = textureLueur;
+        refs.push(['textureLueur', m.emissiveTexture as Json]);
+      }
+    }
+    const occ = m.occlusionTexture as Json | undefined;
+    const occlusion = sourceDeTexture(occ);
+    if (occlusion !== undefined && Number(occ!.strength ?? 1) > 0) {
+      r1.occlusion = occlusion;
+      if (occ!.strength !== undefined && Number(occ!.strength) !== 1) r1.forceOcclusion = Math.min(1, Number(occ!.strength));
+      refs.push(['occlusion', occ]);
+    }
+    if (m.alphaMode === 'MASK') {
+      r1.alpha = 'decoupe';
+      r1.seuil = m.alphaCutoff === undefined ? 0.5 : Number(m.alphaCutoff);
+    } else if (m.alphaMode === 'BLEND') r1.alpha = 'melange';
+    if (m.doubleSided === true) r1.doubleFace = true;
+    // Les textures placées comme dans Blender (KHR_texture_transform), en matrice 3 × 2, et celles qui lisent le
+    // second jeu d'UV (TEXCOORD_1).
+    const transformations: Json = {};
+    const uv2: string[] = [];
+    for (const [nom, ref] of refs) {
+      if (!ref || sourceDeTexture(ref) === undefined) continue;
+      const tt = (ref.extensions as Json | undefined)?.KHR_texture_transform as Json | undefined;
+      const jeu = Number(tt?.texCoord ?? ref.texCoord ?? 0);
+      if (jeu === 1) uv2.push(nom);
+      if (tt) {
+        const matrice = matriceUv(tt);
+        if (matrice.some((v, i) => Math.abs(v - [1, 0, 0, 0, 1, 0][i]!) > 1e-9)) transformations[nom] = matrice;
+      }
+    }
+    if (Object.keys(transformations).length) r1.transformations = transformations;
+    if (uv2.length) r1.uv2 = uv2;
     return {
       couleur: (pbr.baseColorFactor as number[] | undefined) ?? [1, 1, 1, 1],
       metal: pbr.metallicFactor === undefined ? 1 : Number(pbr.metallicFactor),
@@ -246,8 +313,11 @@ export function convertirModele(fichier: string, lire: (chemin: string) => Uint8
       ...(source !== undefined ? { texture: source } : {}),
       ...(relief !== undefined ? { relief } : {}),
       ...(carteRugosite !== undefined ? { carteRugosite } : {}),
+      ...r1,
     };
   });
+  const materiauxR1 = materiaux.map((m) => Object.keys(m).some((k) => CHAMPS_R1.has(k)));
+  const veulentUv2 = materiaux.map((m) => (m as Json).uv2 !== undefined);
 
   let sommets = 0;
   const maillages = ((json.meshes as Json[] | undefined) ?? []).map((mesh) =>
@@ -261,7 +331,10 @@ export function convertirModele(fichier: string, lire: (chemin: string) => Uint8
       const indices = p.indices !== undefined ? acc(Number(p.indices)).valeurs : Array.from({ length: n }, (_, i) => i);
       const normales = attributs.NORMAL !== undefined ? acc(attributs.NORMAL).valeurs : normalesDe(positions, indices);
       const uvs = attributs.TEXCOORD_0 !== undefined ? acc(attributs.TEXCOORD_0).valeurs : new Array<number>(n * 2).fill(0);
-      const primitive: Json = { positions: flottants(positions), normales: flottants(normales), uvs: flottants(uvs), indices: entiers(indices), materiau: p.material === undefined ? -1 : Number(p.material) };
+      const indiceMateriau = p.material === undefined ? -1 : Number(p.material);
+      const primitive: Json = { positions: flottants(positions), normales: flottants(normales), uvs: flottants(uvs), indices: entiers(indices), materiau: indiceMateriau };
+      // Le second jeu d'UV, seulement si une texture de son matériau le lit.
+      if (attributs.TEXCOORD_1 !== undefined && veulentUv2[indiceMateriau]) primitive.uvs2 = flottants(acc(attributs.TEXCOORD_1).valeurs);
       if (attributs.JOINTS_0 !== undefined && attributs.WEIGHTS_0 !== undefined) {
         primitive.articulations = flottants(acc(attributs.JOINTS_0).valeurs);
         primitive.poids = flottants(acc(attributs.WEIGHTS_0).valeurs);
@@ -337,14 +410,15 @@ export function convertirModele(fichier: string, lire: (chemin: string) => Uint8
   for (const r of racines) visiter(r, IDENTITE);
   const boite = Number.isFinite(min[0]) ? { min, max } : { min: [0, 0, 0], max: [0, 0, 0] };
 
-  const description = { version: 1, maillages, materiaux, images, noeuds, racines, peaux, animations, boite };
+  const version = materiauxR1.some(Boolean) ? 2 : 1;
+  const description = { version, maillages, materiaux, images, noeuds, racines, peaux, animations, boite };
   let texte = JSON.stringify(description);
   while (Buffer.byteLength(texte) % 4) texte += ' ';
   const json8 = new TextEncoder().encode(texte);
   const sortie = new Uint8Array(12 + json8.byteLength + taille);
   const vue = new DataView(sortie.buffer);
   sortie.set([0x48, 0x4d, 0x4f, 0x44], 0); // « HMOD »
-  vue.setUint32(4, 1, true);
+  vue.setUint32(4, version, true);
   vue.setUint32(8, json8.byteLength, true);
   sortie.set(json8, 12);
   let position = 12 + json8.byteLength;

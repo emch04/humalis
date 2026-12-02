@@ -724,6 +724,10 @@ export class GenerateurPage implements HoteActions {
         m.relief !== undefined ? `relief = ${chaineKotlin(this.app.ressource(nomDeLaCopie(m.relief)))}` : '',
         m.carteRugosite !== undefined ? `carteRugosite = ${chaineKotlin(this.app.ressource(nomDeLaCopie(m.carteRugosite)))}` : '',
         m.repetition ? `repetition = nombre(${this.valeurs.x(m.repetition)})` : '',
+        m.lueur ? `lueur = nombre(${this.valeurs.x(m.lueur)})` : '',
+        m.couleurLueur ? `couleurLueur = ${this.valeurs.t(m.couleurLueur)}` : '',
+        m.transparence ? `transparence = nombre(${this.valeurs.x(m.transparence)})` : '',
+        m.decoupe ? 'decoupe = true' : '',
       ].filter(Boolean).join(', ')})`);
       const reglages3d = [
         `id = ${chaineKotlin(noeud.id)}`,

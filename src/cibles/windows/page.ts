@@ -530,6 +530,10 @@ export class GenerateurBloc implements HoteActions {
         m.relief !== undefined ? `Relief: ${chaineCs(nomDeLaCopie(m.relief))}` : '',
         m.carteRugosite !== undefined ? `CarteRugosite: ${chaineCs(nomDeLaCopie(m.carteRugosite))}` : '',
         m.repetition ? `Repetition: ${this.x.enNombre(m.repetition)}` : '',
+        m.lueur ? `Lueur: ${this.x.enNombre(m.lueur)}` : '',
+        m.couleurLueur ? `CouleurLueur: ${this.x.enTexte(m.couleurLueur)}` : '',
+        m.transparence ? `Transparence: ${this.x.enNombre(m.transparence)}` : '',
+        m.decoupe ? 'Decoupe: true' : '',
       ].filter(Boolean).join(', ')})`);
       this.dansScene3d = true;
       let lignes3d: string[];
