@@ -512,4 +512,29 @@ export const ENTREES_JEUX: EntreeVocabulaire[] = [
     description: '« modele lointain "sapin-loin.glb" apres 80 metres » (sur « modeles » ou « modele ») : remplace automatiquement le maillage détaillé par un modèle plus léger au-delà de la distance indiquée, avec une marge de ±5 % qui évite tout scintillement autour du seuil.',
     exemple: GARAGE('        modele "tour.glb" a 120, 0, -90 avec modele lointain "tour-loin.glb" apres 100 metres\n'),
   }),
+  // ─── Le niveau 5E : monde par morceaux (phrase 48) ───
+  mot({
+    mot: 'zone', categorie: 'element', concept: 'jeuTroisD.zone', contextes: ['tournure'],
+    cibles: jeu('chargement et déchargement automatiques autour de la caméra (marge 15 %, décodage hors fil principal, libération GPU/physique sans fuite)'),
+    description: '« zone "village" autour de 200, 0, -150 de rayon 180 metres : » : regroupe des formes 3d qui se chargent quand la caméra (ou la fiche suivie) entre dans le rayon et se déchargent automatiquement au-delà de 115 % du rayon. L’état se teste avec « si la zone "village" est chargee : ».',
+    exemple: GARAGE('        zone "village" autour de 200, 0, -150 de rayon 180 metres :\n            cube a 200, 1, -150 de 4 par 2 par 4\n'),
+  }),
+  mot({
+    mot: 'morceau', categorie: 'element', concept: 'jeuTroisD.morceau', contextes: ['tournure'],
+    cibles: jeu('fichier .hscene validé et converti en binaire HSCN à la compilation, chargé en arrière-plan'),
+    description: '« morceau "foret-nord.hscene" autour de 0, 0, -400 de rayon 240 metres » : charge un quartier 3d décrit dans un fichier .hscene séparé, converti à la compilation et lu en arrière-plan sans bloquer les 60 images par seconde. Son nom de zone est celui du fichier sans .hscene (« si la zone "foret-nord" est chargee : »).',
+    exemple: GARAGE('        morceau "foret-nord.hscene" autour de 0, 0, -400 de rayon 240 metres\n'),
+  }),
+  mot({
+    mot: 'autour', categorie: 'option', concept: 'jeuTroisD.autour', contextes: ['tournure'],
+    cibles: jeu('centre (x, y, z) d’une zone ou d’un morceau'),
+    description: '« zone "village" autour de 200, 0, -150 de rayon 180 metres : » : indique le centre 3d de la sphère de chargement.',
+    exemple: GARAGE('        zone "village" autour de 200, 0, -150 de rayon 180 metres :\n            cube a 200, 1, -150 de 4 par 2 par 4\n'),
+  }),
+  mot({
+    mot: 'chargee', accentue: 'chargée', variantes: ['charge', 'charges', 'chargees'], categorie: 'comparaison', concept: 'jeuTroisD.zoneChargee', contextes: ['tournure'],
+    cibles: jeu('jeuZoneChargee / Camera3dHumalis.zoneChargee'),
+    description: '« si la zone "village" est chargee : » (ou « n\'est pas chargee ») : vrai quand la zone ou le morceau a fini de charger ses modèles et terrains et est actif dans la scène 3d.',
+    exemple: GARAGE('        zone "village" autour de 200, 0, -150 de rayon 180 metres :\n            cube a 200, 1, -150 de 4 par 2 par 4\n', '    a chaque image :\n        si la zone "village" est chargee :\n            changer voiture.x par voiture.x\n'),
+  }),
 ];

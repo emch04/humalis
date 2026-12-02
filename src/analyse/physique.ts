@@ -103,8 +103,10 @@ function parcourir(instructions: Instruction[], f: (i: Instruction) => void): vo
 /** Les formes d'une scène, avec la boucle qui les répète (« pour chaque caisse dans caisses »), la plus proche d'abord. */
 function formesAvecBoucles(corps: Instruction[], boucles: { variable: string; liste: Expression }[] = [], sortie: { forme: FormeScene; boucles: { variable: string; liste: Expression }[] }[] = []) {
   for (const i of corps) {
-    if (i.type === 'FormeScene') sortie.push({ forme: i, boucles });
-    else if (i.type === 'Boucle') formesAvecBoucles(i.corps, [{ variable: i.variable, liste: i.liste }, ...boucles], sortie);
+    if (i.type === 'FormeScene') {
+      sortie.push({ forme: i, boucles });
+      if (i.corps) formesAvecBoucles(i.corps, boucles, sortie);
+    } else if (i.type === 'Boucle') formesAvecBoucles(i.corps, [{ variable: i.variable, liste: i.liste }, ...boucles], sortie);
     else if (i.type === 'Condition') {
       formesAvecBoucles(i.alors, boucles, sortie);
       formesAvecBoucles(i.sinon ?? [], boucles, sortie);

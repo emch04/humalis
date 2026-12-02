@@ -362,7 +362,11 @@ export const extensionModele = '.hmod';
  * Lit les modèles nommés par le programme, les convertit et vérifie les animations écrites en toutes lettres.
  * Rend les erreurs (vide si tout va bien) et les modèles convertis, à recopier avec les autres médias.
  */
-export function chargerModeles3d(application: Application, lire: (chemin: string) => Uint8Array | undefined): { erreurs: { message: string; ligne: number }[]; medias: Map<string, InfoMedia> } {
+export function chargerModeles3d(
+  application: Application,
+  lire: (chemin: string) => Uint8Array | undefined,
+  supplementaires: { fichier: string; ligne: number; instancie?: boolean; animations?: string[] }[] = [],
+): { erreurs: { message: string; ligne: number }[]; medias: Map<string, InfoMedia> } {
   const erreurs: { message: string; ligne: number }[] = [];
   const medias = new Map<string, InfoMedia>();
   const modeles = new Map<string, { ligne: number; animations: Map<string, number>; ligneInstancie?: number }>();
@@ -400,6 +404,10 @@ export function chargerModeles3d(application: Application, lire: (chemin: string
     for (const valeur of Object.values(o)) if (valeur && typeof valeur === 'object') voir(valeur, ici);
   };
   for (const e of [...application.ecrans, ...application.composants]) voir(e.vue, 0);
+  for (const s of supplementaires) {
+    const m = enregistrer(s.fichier, s.ligne, s.instancie === true);
+    for (const anim of s.animations ?? []) m.animations.set(anim, s.ligne);
+  }
   for (const [fichier, { ligne, animations, ligneInstancie }] of modeles) {
     try {
       const m = convertirModele(fichier, lire);

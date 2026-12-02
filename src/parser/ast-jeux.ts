@@ -52,7 +52,7 @@ export type GenreForme = 'rectangle' | 'cercle' | 'ligne' | 'image' | 'texte' | 
  * physique) ajoute `vehicule` (« vehicule a … avec modele "voiture.glb" et masse 1200 et 4 roues de rayon 0,35 ») et
  * `personnage` (« personnage a heros.x, heros.y, heros.z de 1,8 metres »).
  */
-export type GenreForme3d = 'vue' | 'poursuite' | 'modele' | 'modeles' | 'cube' | 'sphere' | 'plan' | 'soleil' | 'lumiere' | 'ambiante' | 'natif' | 'vehicule' | 'personnage' | 'ciel' | 'brouillard' | 'terrain';
+export type GenreForme3d = 'vue' | 'poursuite' | 'modele' | 'modeles' | 'cube' | 'sphere' | 'plan' | 'soleil' | 'lumiere' | 'ambiante' | 'natif' | 'vehicule' | 'personnage' | 'ciel' | 'brouillard' | 'terrain' | 'zone' | 'morceau';
 
 /** Une forme d'une scène : « rectangle a x, y de 40 par 10 », « cercle a x, y de rayon 8 »… */
 export interface FormeScene {
@@ -159,6 +159,11 @@ export interface FormeScene {
   modeleLointain?: string;
   /** Distance de bascule en mètres vers le modèle lointain. */
   distanceLointain?: Expression;
+  // ─── Niveau 5E : monde par morceaux (phrase 48) ───
+  /** « zone "village" autour de 200, 0, -150 de rayon 180 metres : » ou nom dérivé d'un « morceau "foret-nord.hscene" ». */
+  nomZone?: string;
+  /** Les formes et boucles à l'intérieur d'un bloc « zone "…" … : ». */
+  corps?: Instruction[];
   ligne: number;
 }
 
@@ -269,7 +274,7 @@ export type BoutonManette = (typeof BOUTONS_MANETTE)[number];
  */
 export interface ValeurJeu {
   type: 'ValeurJeu';
-  operation: 'touche' | 'bouton' | 'axe' | 'sceneTouchee' | 'point' | 'collision' | 'collisions' | 'doigts' | 'deplacer' | 'rebondir' | 'souris' | 'objetTouche' | 'vitesse' | 'rayon' | 'corps' | 'hauteurTerrain';
+  operation: 'touche' | 'bouton' | 'axe' | 'sceneTouchee' | 'point' | 'collision' | 'collisions' | 'doigts' | 'deplacer' | 'rebondir' | 'souris' | 'objetTouche' | 'vitesse' | 'rayon' | 'corps' | 'hauteurTerrain' | 'zoneChargee';
   touche?: string;
   bouton?: BoutonManette;
   axe?: 'horizontal' | 'vertical';
@@ -277,6 +282,8 @@ export interface ValeurJeu {
   manette?: number;
   /** Le nom de la scène touchée. */
   scene?: string;
+  /** Le nom de la zone vérifiée (« si la zone "village" est chargee »). */
+  zone?: string;
   gauche?: Expression;
   droite?: Expression;
   negation?: boolean;

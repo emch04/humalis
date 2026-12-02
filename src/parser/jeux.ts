@@ -32,6 +32,7 @@ import { analyserForme3d, analyserMateriau, analyserPhysique, analyserTourner, a
 import { analyserFormeAtmosphere } from './atmosphere.js';
 import { analyserFormeTerrain, analyserValeurTerrain } from './terrain.js';
 import { analyserFormeInstances } from './instances.js';
+import { analyserComparaisonZone, analyserFormeZone } from './zones.js';
 import { estLeMot } from './miseEnPage.js';
 import { commenceUneValeur } from './elements.js';
 import { COULEURS_NOMMEES } from './styleHumalis.js';
@@ -48,8 +49,15 @@ let profondeurScene = 0;
 /** Plus que 0 dans une scène 3d (niveau 3) : « cube », « camera a … regardant », « lumiere » y sont des formes. */
 let profondeur3d = 0;
 
-/** La 3D emprunte au parser ses valeurs et la lecture d'une couleur. */
-const outils3d = (outils: OutilsJeux) => ({ expression: outils.expression, couleur: (flux: FluxTokens) => lireCouleur(flux, outils) });
+/** La 3D emprunte au parser ses valeurs, ses blocs et la lecture d'une couleur. */
+const outils3d = (outils: OutilsJeux) => ({
+  expression: outils.expression,
+  couleur: (flux: FluxTokens) => lireCouleur(flux, outils),
+  bloc: (flux: FluxTokens) => {
+    profondeur3d++;
+    try { return outils.bloc(flux); } finally { profondeur3d--; }
+  },
+});
 
 const valeurSuit = (token: Token): boolean => commenceUneValeur(token) || (token.type === 'PONCTUATION' && (token.valeur === '(' || token.valeur === '-'));
 const mot = (token: Token): string => normaliser(token.original ?? token.valeur);
@@ -83,7 +91,7 @@ export function analyserInstructionJeu(flux: FluxTokens, outils: OutilsJeux): In
   }
   // Dans une scène 3d, une forme 2d est lue aussi : l'analyse dit alors qu'elle se dessine dans une scène 2d.
   if (profondeur3d > 0) return analyserForme3d(flux, outils3d(outils)) ?? analyserForme(flux, outils);
-  if (profondeurScene > 0) return analyserForme(flux, outils) ?? analyserFormeAtmosphere(flux, outils3d(outils)) ?? analyserFormeTerrain(flux, outils3d(outils)) ?? analyserFormeInstances(flux, outils3d(outils));
+  if (profondeurScene > 0) return analyserForme(flux, outils) ?? analyserFormeAtmosphere(flux, outils3d(outils)) ?? analyserFormeTerrain(flux, outils3d(outils)) ?? analyserFormeInstances(flux, outils3d(outils)) ?? analyserFormeZone(flux, outils3d(outils));
   return undefined;
 }
 
@@ -506,6 +514,8 @@ function lireEnfonce(flux: FluxTokens, exemple: string, ligne: number): boolean 
  * « le bouton "a" de la manette est enfonce », « l'utilisateur touche "terrain" ». Undefined sinon.
  */
 export function analyserComparaisonJeu(flux: FluxTokens, facteur?: (flux: FluxTokens) => Expression): Comparaison | undefined {
+  const zone = analyserComparaisonZone(flux);
+  if (zone) return zone;
   const token = flux.actuel();
   if (estLeMot(token, 'touche') && flux.regarder(1).type === 'CHAINE' && flux.regarder(2).type === 'MOT_CLE' && flux.regarder(2).valeur === 'est') {
     flux.avancer();

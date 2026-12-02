@@ -904,6 +904,8 @@ export function valeurJeuJs(v: ValeurJeuRI, x: (v: Valeur) => string): string {
       return `${v.liste ? 'jeuCorpsListe' : 'jeuCorps'}(${x(v.gauche!)}, ${JSON.stringify((v.champs ?? ['x', 'y', 'z']).map(camel))})`;
     case 'hauteurTerrain':
       return `jeuHauteurTerrain(${chaine(v.fichier ?? '')}, ${x(v.gauche!)}, ${x(v.droite!)})`;
+    case 'zoneChargee':
+      return `jeuZoneChargee(${chaine(v.zone ?? '')})`;
   }
 }
 
@@ -949,6 +951,8 @@ export function valeurJeuInitiale(v: ValeurJeuRI, evaluer: (v: Valeur) => unknow
       return evaluer(v.gauche!);
     case 'hauteurTerrain':
       return 0;
+    case 'zoneChargee':
+      return false;
     case 'deplacer':
     case 'rebondir': {
       // Écrits seulement dans un événement : jamais lus pour le HTML de départ.

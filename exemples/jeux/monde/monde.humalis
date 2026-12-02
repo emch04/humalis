@@ -1,0 +1,79 @@
+page "monde" :
+    materiau "prairie" avec texture "herbe.png" et repetition 48
+    materiau "pierre" avec texture "roche.png" et rugosite 0,9 et repetition 4
+    materiau "sable" avec couleur "#c9b58c" et rugosite 0,92
+
+    variable maisons_du_village = [fiche avec x 182 et y 0 et z -138 et rotation 22 et echelle 1, fiche avec x 218 et y 0 et z -140 et rotation -28 et echelle 1,05, fiche avec x 184 et y 0 et z -166 et rotation 155 et echelle 0,95, fiche avec x 216 et y 0 et z -168 et rotation -145 et echelle 1, fiche avec x 170 et y 0 et z -152 et rotation 85 et echelle 0,92, fiche avec x 232 et y 0 et z -154 et rotation -82 et echelle 1,08, fiche avec x 198 et y 0 et z -126 et rotation 10 et echelle 0,96, fiche avec x 204 et y 0 et z -178 et rotation 175 et echelle 1,02]
+
+    variable angle = 0
+    variable cam_x = 200
+    variable cam_y = 18
+    variable cam_z = -115
+    variable cible_x = 200
+    variable cible_y = 5
+    variable cible_z = -150
+    variable zones_actives = "chargement..."
+
+    titre "Le grand monde par morceaux"
+    scene 3d "monde" de 960 par 540 avec description "Un monde de trois quartiers chargés et déchargés autour de la caméra" :
+        ciel avec heure 16,5 et nuages 0,28
+        brouillard entre 110 et 340 metres
+        camera a cam_x, cam_y, cam_z regardant cible_x, cible_y, cible_z avec champ de vision 58 degres
+        lumiere du soleil venant de 1, -1,3, -0,7 avec intensite 3 et ombres sur 95 metres
+
+        plan a 0, 0, -220 de 1100 par 1100 avec materiau "prairie"
+        cube a 0, 0,05, -220 de 14 par 0,1 par 14 avec materiau "sable"
+
+        zone "village" autour de 200, 0, -150 de rayon 180 metres :
+            modele "moulin.glb" a 200, 0, -150
+            modeles "maison.glb" selon maisons_du_village
+            cube a 200, 0,06, -150 de 42 par 0,12 par 42 avec materiau "sable"
+            lumiere a 200, 6, -138 avec couleur "#ffd27a" et portee 28
+
+        morceau "foret-nord.hscene" autour de 0, 0, -400 de rayon 240 metres
+
+        zone "ruines" autour de -220, 0, -120 de rayon 170 metres :
+            cube a -220, 0,08, -120 de 36 par 0,16 par 36 avec materiau "pierre"
+            cube a -220, 5, -120 de 3,2 par 10 par 3,2 avec materiau "pierre"
+            cube a -232, 3,5, -120 de 2 par 7 par 2 avec materiau "pierre"
+            cube a -208, 3,5, -120 de 2 par 7 par 2 avec materiau "pierre"
+            cube a -220, 7,6, -120 de 28 par 1,6 par 2,4 avec materiau "pierre"
+            cube a -220, 3, -106 de 2 par 6 par 2 avec materiau "pierre"
+            cube a -220, 3, -134 de 2 par 6 par 2 avec materiau "pierre"
+            cube a -232, 2,5, -108 de 1,8 par 5 par 1,8 avec materiau "pierre"
+            cube a -208, 2,5, -132 de 1,8 par 5 par 1,8 avec materiau "pierre"
+            lumiere a -220, 6, -114 avec couleur "#ffb347" et portee 30
+
+    texte "Zones chargées : {zones_actives} — caméra ({arrondi de cam_x a 0 chiffres} m, {arrondi de cam_z a 0 chiffres} m)"
+
+    a chaque image :
+        changer angle par angle + ecart * 0,16
+        si angle est superieur a 6,283 :
+            changer angle par angle - 6,283
+
+        changer cam_x par cosinus de angle * 235
+        changer cam_z par -225 + sinus de angle * 205
+        changer cam_y par 16 + sinus de (angle * 3) * 3
+
+        variable angle_devant = angle + 0,25
+        changer cible_x par cosinus de angle_devant * 220
+        changer cible_z par -225 + sinus de angle_devant * 195
+        changer cible_y par 5
+
+        variable liste = ""
+        si la zone "village" est chargee :
+            changer liste par "village"
+        si la zone "foret-nord" est chargee :
+            si liste est egal a "" :
+                changer liste par "foret-nord"
+            sinon :
+                changer liste par "{liste}, foret-nord"
+        si la zone "ruines" est chargee :
+            si liste est egal a "" :
+                changer liste par "ruines"
+            sinon :
+                changer liste par "{liste}, ruines"
+        si liste est egal a "" :
+            changer zones_actives par "aucune (entre deux quartiers)"
+        sinon :
+            changer zones_actives par liste

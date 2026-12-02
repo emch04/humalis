@@ -1180,6 +1180,8 @@ export class Valeurs {
         const res = v.fichier !== undefined ? `${nomDeLaCopie(v.fichier)}.hterr`.replace(/[^A-Za-z0-9._-]/g, '_') : '';
         return { code: `Camera3dHumalis.hauteurTerrain(${chaineSwift(v.fichier ?? '')}, ${chaineSwift(res)}, ${this.nombre(v.gauche!)}, ${this.nombre(v.droite!)})`, type: NOMBRE, opt: false };
       }
+      case 'zoneChargee':
+        return { code: `Camera3dHumalis.zoneChargee(${chaineSwift(v.zone ?? '')})`, type: BOOLEEN, opt: false };
     }
   }
 

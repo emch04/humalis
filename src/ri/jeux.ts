@@ -131,6 +131,9 @@ export interface FormeRI {
   sourceInstances?: Valeur;
   modeleLointain?: string;
   distanceLointain?: Valeur;
+  /** Niveau 5E : monde par morceaux — zones et morceaux .hscene (phrase 48). */
+  nomZone?: string;
+  corps?: NoeudVue[];
   ligne: number;
 }
 
@@ -172,6 +175,7 @@ export interface ValeurJeuRI {
   axe?: 'horizontal' | 'vertical';
   manette?: number;
   scene?: string;
+  zone?: string;
   gauche?: Valeur;
   droite?: Valeur;
   negation?: boolean;
@@ -317,6 +321,8 @@ export function formeDe(forme: FormeScene, t: Traduire): FormeRI {
     ...(forme.sourceInstances ? { sourceInstances: t.valeur(forme.sourceInstances) } : {}),
     ...(forme.modeleLointain !== undefined ? { modeleLointain: forme.modeleLointain } : {}),
     ...(forme.distanceLointain ? { distanceLointain: t.valeur(forme.distanceLointain) } : {}),
+    ...(forme.nomZone !== undefined ? { nomZone: forme.nomZone } : {}),
+    ...(forme.corps ? { corps: t.vue(forme.corps) } : {}),
     ...(forme.genre === 'texte' ? { taille: TAILLES_TEXTE[forme.taille ?? 'normale'] } : {}),
     ligne: forme.ligne,
   } as FormeRI;
@@ -362,6 +368,7 @@ export function valeurJeuDe(valeur: ValeurJeu, t: Pick<Traduire, 'valeur'>): Val
     ...(valeur.axe !== undefined ? { axe: valeur.axe } : {}),
     ...(valeur.manette !== undefined ? { manette: valeur.manette } : {}),
     ...(valeur.scene !== undefined ? { scene: idScene(valeur.scene) } : {}),
+    ...(valeur.zone !== undefined ? { zone: valeur.zone } : {}),
     ...(valeur.gauche ? { gauche: t.valeur(valeur.gauche) } : {}),
     ...(valeur.droite ? { droite: t.valeur(valeur.droite) } : {}),
     ...(valeur.negation ? { negation: true } : {}),

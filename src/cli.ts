@@ -33,6 +33,7 @@ import { chargerModeles3d } from './ri/modeles.js';
 import { emploieLaPhysique, sourcesDeJoltTexte } from './cibles/commun/physique-natif.js';
 import { chargerCiels3d } from './ri/ciels.js';
 import { chargerTerrains3d } from './ri/terrain.js';
+import { chargerMorceaux3d } from './ri/hscene.js';
 import { compresserTexturesApplication } from './ri/compression-textures.js';
 import { lireEnteteKtx2 } from './medias/ktx2.js';
 import { emploieDesTexturesKtx2, sourcesDeBasisTexte } from './cibles/commun/textures-natif.js';
@@ -567,10 +568,19 @@ function lireMedias(application: Application, chemin: string): Map<string, InfoM
     for (const e of tuiles.erreurs) direCommande(`Erreur, ${position(e.ligne)} : ${e.message}`, 'erreur', e.message, e.ligne);
     return undefined;
   }
+  // Les morceaux 3d (.hscene, niveau 5E) : lus et convertis avant les modèles/terrains pour embarquer leurs médias.
+  const morceaux = chargerMorceaux3d(application, (c) => {
+    try { return readFileSync(join(dirname(chemin), c), 'utf8'); } catch { return undefined; }
+  });
+  if (morceaux.erreurs.length > 0) {
+    for (const e of morceaux.erreurs) direCommande(`Erreur, ${position(e.ligne)} : ${e.message}`, 'erreur', e.message, e.ligne);
+    return undefined;
+  }
+  for (const [c, info] of morceaux.medias) medias.set(c, info);
   // Les modèles 3d : convertis à la compilation (src/ri/modeles.ts), recopiés avec les autres médias.
   const modeles = chargerModeles3d(application, (c) => {
     try { return readFileSync(join(dirname(chemin), c)); } catch { return undefined; }
-  });
+  }, morceaux.modelesSupplementaires);
   if (modeles.erreurs.length > 0) {
     for (const e of modeles.erreurs) direCommande(`Erreur, ${position(e.ligne)} : ${e.message}`, 'erreur', e.message, e.ligne);
     return undefined;
@@ -588,7 +598,7 @@ function lireMedias(application: Application, chemin: string): Map<string, InfoM
   // Les terrains 3d (niveau 5C) : images d'altitudes PNG converties en .hterr (src/ri/terrain.ts).
   const terrains = chargerTerrains3d(application, (c) => {
     try { return readFileSync(join(dirname(chemin), c)); } catch { return undefined; }
-  });
+  }, morceaux.terrainsSupplementaires);
   if (terrains.erreurs.length > 0) {
     for (const e of terrains.erreurs) direCommande(`Erreur, ${position(e.ligne)} : ${e.message}`, 'erreur', e.message, e.ligne);
     return undefined;

@@ -1626,6 +1626,19 @@ page "garage" :
   L'option `modele lointain "tour-loin.glb" apres 100 metres` fonctionne aussi sur un `modele` isolé, avec une marge
   de ±5 % autour du seuil pour éviter tout scintillement. L'[exemple de la forêt](../exemples/jeux/foret/foret.humalis)
   pose plus d'un millier de sapins sur un terrain montagneux avec modèle lointain et ombres du soleil.
+- Le monde par morceaux : pour construire un grand monde sans tout garder en mémoire, découpez une `scene 3d` en zones
+  (`zone "village" autour de 200, 0, -150 de rayon 180 metres :` suivie de ses formes indentées) ou en fichiers séparés
+  (`morceau "foret-nord.hscene" autour de 0, 0, -400 de rayon 240 metres`). Une zone se charge automatiquement dès que la
+  caméra (ou la fiche suivie) entre dans son rayon et se décharge au-delà de 115 % de ce rayon (marge d'hystérésis de
+  15 % pour éviter les allers-retours), en décodant modèles, terrains et morceaux hors du fil principal et en étalant les
+  envois vers la carte graphique pour rester fluide à 60 images par seconde. Au déchargement, les tampons, textures, lots
+  d'instances et corps physiques exclusifs à la zone sont libérés sans fuite ; si un corps mobile approche d'une zone qui
+  n'a pas encore fini de charger, sa physique est brièvement suspendue pour éviter toute chute à travers un sol manquant.
+  Un fichier `.hscene` s'écrit avec la même syntaxe qu'un intérieur de `scene 3d` (formes, modèles, terrains, lumières
+  locales et `variable` constantes pour `modeles … selon`), est vérifié et converti en binaire compact `HSCN` à la
+  compilation, et porte comme nom de zone son nom de fichier sans `.hscene`. Dans la page ou `a chaque image`, testez
+  l'état d'une zone avec `si la zone "village" est chargee :` (ou `n'est pas chargee`). L'[exemple du
+  monde](../exemples/jeux/monde/monde.humalis) parcourt plusieurs quartiers reliés dont un morceau `.hscene`.
 - Les matériaux : `materiau "nom" avec couleur … et metal 0,9 et rugosite 0,2 et texture "peinture.png"`, dans
   la page ; le métal et la rugosité vont de 0 à 1 (le modèle du glTF). Un matériau peut aussi recevoir une carte de
   relief (`et relief "roche-relief.ktx2"`), une carte de rugosité (`et rugosite "roche-rugosite.ktx2"`), une

@@ -9,6 +9,7 @@
  */
 import { traduireNuanceur, ECLAIRAGE, ATMOSPHERE, PEAU, INSTANCIATION, MATERIAU_RICHE, LUMIERES_MAX, OS_MAX, CIEL, CASCADES_OMBRES, TAILLE_OMBRE } from '../commun/nuanceurs.js';
 import { MARGE_LOD, PORTEE_INSTANCES_DEFAUT } from '../commun/instances3d.js';
+import { BUDGET_ENVOI_GPU_MS, BUDGET_ENVOI_GPU_OCTETS, MARGE_DECHARGEMENT_ZONE, SEUIL_TRANCHE_TEXTURE } from '../commun/zones3d.js';
 
 /** Formatage des nombres propre à HLSL et C#. */
 const reelHlsl = (v: number) => (Number.isInteger(v) ? `${v}.0` : String(v));
@@ -222,12 +223,14 @@ float4 cielPixels(CielHumalis e) : SV_TARGET {
 
 export const JEUX3D_CS = String.raw`// Produit par Humalis : la 3d (modèles glTF convertis, formes, lumières, caméra), dessinée avec Direct3D 11.
 using System;
+using System.Collections.Concurrent;
 using System.Collections.Generic;
 using System.Diagnostics;
 using System.IO;
 using System.Linq;
 using System.Runtime.InteropServices;
 using System.Text.Json;
+using System.Threading.Tasks;
 using System.Windows;
 using System.Windows.Automation;
 using System.Windows.Controls;
@@ -303,6 +306,11 @@ public sealed class Forme3dJeu
     public double DistanceLointain { get; init; }
     public double PorteeInstances { get; init; } = ${doubleCs(PORTEE_INSTANCES_DEFAUT)};
     public object? SourceInstances { get; init; }
+    // Niveau 5E : monde par morceaux (zone et morceau .hscene, phrase 48).
+    public string? NomZone { get; init; }
+    public string? Morceau { get; init; }
+    public Func<List<Forme3dJeu>>? CorpsZone { get; init; }
+    public string ProprietaireZone { get; set; } = "__global__";
 }
 
 /// <summary>La physique d'une scène 3d (niveau 4) : fournie par Humalis/Physique.cs (Jolt) quand la page en a.</summary>
@@ -314,7 +322,72 @@ public interface MondePhysique3d
     float[]? Orientation(int i);
     /// <summary>« sans traverser les murs » : l'œil ramené devant le premier mur entre la cible et lui.</summary>
     double[] Camera(double[] cible, double[] oeil);
+    /// <summary>Sphères (x, y, z, rayon) des zones non encore chargées (niveau 5E) : suspend les corps mobiles qui y entrent.</summary>
+    void ZonesNonChargees(double[] spheres);
     void Fermer();
+}
+
+/// <summary>Un morceau de scène converti à la compilation (.hscene, HSCN v1, src/ri/hscene.ts).</summary>
+public sealed class Hscene3dHumalis
+{
+    public readonly List<Forme3dJeu> Formes;
+    private Hscene3dHumalis(List<Forme3dJeu> formes) => Formes = formes;
+
+    public static Hscene3dHumalis? Lire(byte[] octets)
+    {
+        if (octets.Length < 12 || octets[0] != 0x48 || octets[1] != 0x53 || octets[2] != 0x43 || octets[3] != 0x4E) return null; // "HSCN"
+        var longueur = BitConverter.ToInt32(octets, 8);
+        if (longueur <= 0 || 12 + longueur > octets.Length) return null;
+        using var doc = JsonDocument.Parse(octets.AsMemory(12, longueur));
+        if (!doc.RootElement.TryGetProperty("formes", out var tab) || tab.ValueKind != JsonValueKind.Array) return null;
+        var outFormes = new List<Forme3dJeu>();
+        foreach (var o in tab.EnumerateArray())
+        {
+            if (!o.TryGetProperty("g", out var gp) || gp.GetString() is not string g) continue;
+            double Dbl(string k, double def = 0d) => o.TryGetProperty(k, out var p) && p.ValueKind == JsonValueKind.Number ? p.GetDouble() : def;
+            double? DblOpt(string k) => o.TryGetProperty(k, out var p) && p.ValueKind == JsonValueKind.Number ? p.GetDouble() : null;
+            string? Str(string k) => o.TryGetProperty(k, out var p) && p.ValueKind == JsonValueKind.String ? p.GetString() : null;
+            bool Bool(string k) => o.TryGetProperty(k, out var p) && p.ValueKind == JsonValueKind.True;
+            object? instances = null;
+            if (g == "mods" && o.TryGetProperty("src", out var srcEl) && srcEl.ValueKind == JsonValueKind.Array)
+            {
+                var listeInst = new List<object?>();
+                foreach (var it in srcEl.EnumerateArray())
+                {
+                    if (it.ValueKind != JsonValueKind.Array || it.GetArrayLength() < 7) continue;
+                    listeInst.Add(new Dictionary<string, object?>
+                    {
+                        ["x"] = it[0].GetDouble(), ["y"] = it[1].GetDouble(), ["z"] = it[2].GetDouble(),
+                        ["rx"] = it[3].GetDouble(), ["ry"] = it[4].GetDouble(), ["rz"] = it[5].GetDouble(),
+                        ["echelle"] = it[6].GetDouble(),
+                    });
+                }
+                instances = listeInst;
+            }
+            outFormes.Add(new Forme3dJeu
+            {
+                Genre = g,
+                X = Dbl("x"), Y = Dbl("y"), Z = Dbl("z"),
+                L = Dbl("l", 1d), H = Dbl("h", 1d), P = g == "lum" ? 1d : Dbl("p", 1d),
+                R = Dbl("r", 1d), E = Dbl("e", 1d),
+                Rx = Dbl("rx"), Ry = Dbl("ry"), Rz = Dbl("rz"),
+                Couleur = Str("c"), Materiau = Str("mat"), MateriauPente = Str("mp"),
+                Modele = Str("m"), ModeleLointain = Str("ml"),
+                DistanceLointain = Dbl("dl"), PorteeInstances = Dbl("pt", ${doubleCs(PORTEE_INSTANCES_DEFAUT)}),
+                SourceInstances = instances,
+                Animation = Str("a"), Fondu = DblOpt("fd"), Melange1 = Str("m1"), Melange2 = Str("m2"),
+                MelangeFacteur = Dbl("mf"), SansBoucle = Bool("sb"), VitesseAnim = DblOpt("va"),
+                Terrain = Str("ht"), TerrainFichier = Str("hf"),
+                I = DblOpt("i"), Portee = g == "lum" ? Dbl("p", 10d) : 10d,
+                SansOmbre = Bool("so"),
+                Ph = Str("ph") == "fixe" ? 0 : -1,
+                K = (int)Dbl("k"),
+                Rebond = Dbl("rb"), Frottement = Dbl("fr", 0.5d),
+                Natif = Str("n"),
+            });
+        }
+        return new Hscene3dHumalis(outFormes);
+    }
 }
 
 /// <summary>Un matériau d'une page : couleur, métal, rugosité, texture, relief, carte de rugosité, répétition.</summary>
@@ -937,6 +1010,9 @@ public static class Camera3dHumalis
     public static double Angle;
     public static void Tourner(double degres) { if (double.IsFinite(degres)) Angle += degres; }
     internal static readonly HashSet<Scene3dHumalis> Scenes = new();
+    /// <summary>« si la zone "village" est chargee : » (niveau 5E, phrase 48).</summary>
+    internal static readonly ConcurrentDictionary<string, bool> ZonesChargees = new();
+    public static bool ZoneChargee(string nom) => ZonesChargees.TryGetValue(nom, out var v) && v;
     /// <summary>« si l'utilisateur touche voiture » : un doigt posé sur une scène 3d, dont le rayon rencontre la fiche.</summary>
     public static bool ObjetTouche(object? f) => Boite3d.De(f) is Boite3d b && Scenes.Any(s => s.Touche(b));
     /// <summary>« hauteur du terrain "…" a x, z » : altitude bilinéaire exacte, 0.0 hors du terrain.</summary>
@@ -1021,6 +1097,23 @@ public sealed class Scene3dHumalis : FrameworkElement
     private int dernierPasAnim = -1;
     private readonly Dictionary<string, Modele3dHumalis?> modeles = new();
     private readonly Dictionary<string, Terrain3dHumalis?> terrains = new();
+    // Niveau 5E : chargement asynchrone (Task.Run), file de transferts D3D11 et libération sans fuite.
+    private readonly ConcurrentDictionary<string, Hscene3dHumalis> morceauxPrets = new();
+    private readonly ConcurrentDictionary<string, Modele3dHumalis> modelesPrets = new();
+    private readonly ConcurrentDictionary<string, Terrain3dHumalis> terrainsPrets = new();
+    private readonly ConcurrentDictionary<string, byte> chargementsEnCours = new();
+    private readonly Dictionary<string, int> zonesEtat = new();
+    private sealed record TacheEnvoiD3d(string Zone, int Octets, Action Executer);
+    private readonly ConcurrentQueue<TacheEnvoiD3d> fileEnvoisGpu = new();
+    private readonly Dictionary<string, HashSet<string>> ressourcesParZone = new();
+    private readonly Dictionary<string, int> refsTampons = new();
+    private readonly Dictionary<string, int> refsTamponsPeau = new();
+    private readonly Dictionary<string, int> refsTextures = new();
+    private readonly Dictionary<string, int> refsLots = new();
+    private readonly Dictionary<string, int> refsTuiles = new();
+    private readonly Dictionary<string, int> refsModeles = new();
+    private readonly Dictionary<string, int> refsTerrains = new();
+    private readonly Dictionary<string, int> refsMorceaux = new();
     private sealed record TuileGpu(double Cx, double Cy, double Cz, double Rayon, List<(ID3D11Buffer P, ID3D11Buffer N, ID3D11Buffer U, ID3D11Buffer I, int Nombre, int NbSurface)> Niveaux);
     private readonly Dictionary<string, List<TuileGpu>> tuilesTerrains = new();
     private List<Forme3dJeu> dernieresFormes = new();
@@ -1295,23 +1388,315 @@ public sealed class Scene3dHumalis : FrameworkElement
         return null;
     }
 
-    /// <summary>Une image (PNG, JPEG, WebP, KTX2) en texture : décodée une fois.</summary>
-    private ID3D11ShaderResourceView? TextureDe(string cle, Func<byte[]?> octets, ID3D11ShaderResourceView? defaut = null)
+    private void AcquerirRessource(string zone, string genre, string cle)
+    {
+        var id = $"{genre}::{cle}";
+        if (!ressourcesParZone.TryGetValue(zone, out var ens)) ressourcesParZone[zone] = ens = new HashSet<string>();
+        if (!ens.Add(id)) return;
+        var carte = genre switch
+        {
+            "tampon" => refsTampons,
+            "tamponPeau" => refsTamponsPeau,
+            "texture" => refsTextures,
+            "lot" => refsLots,
+            "tuile" => refsTuiles,
+            "modele" => refsModeles,
+            "terrain" => refsTerrains,
+            _ => refsMorceaux,
+        };
+        carte[cle] = carte.TryGetValue(cle, out var n) ? n + 1 : 1;
+    }
+
+    /// <summary>Libère les tampons, textures, lots d'instances et caches exclusifs d'une zone déchargée (zéro fuite).</summary>
+    public void LibererZone(string nomZone)
+    {
+        if (!ressourcesParZone.Remove(nomZone, out var ens)) return;
+        foreach (var id in ens)
+        {
+            var sep = id.IndexOf("::", StringComparison.Ordinal);
+            if (sep <= 0) continue;
+            var genre = id[..sep];
+            var cle = id[(sep + 2)..];
+            var carte = genre switch
+            {
+                "tampon" => refsTampons,
+                "tamponPeau" => refsTamponsPeau,
+                "texture" => refsTextures,
+                "lot" => refsLots,
+                "tuile" => refsTuiles,
+                "modele" => refsModeles,
+                "terrain" => refsTerrains,
+                _ => refsMorceaux,
+            };
+            var reste = (carte.TryGetValue(cle, out var n) ? n : 1) - 1;
+            if (reste <= 0)
+            {
+                carte.Remove(cle);
+                switch (genre)
+                {
+                    case "tampon":
+                        if (tampons.Remove(cle, out var t)) { t.P.Dispose(); t.N.Dispose(); t.U.Dispose(); t.I.Dispose(); }
+                        break;
+                    case "tamponPeau":
+                        if (tamponsPeau.Remove(cle, out var tp)) { tp.P.Dispose(); tp.N.Dispose(); tp.U.Dispose(); tp.J.Dispose(); tp.W.Dispose(); tp.I.Dispose(); }
+                        break;
+                    case "texture":
+                        if (textures.Remove(cle, out var srv)) srv?.Dispose();
+                        break;
+                    case "lot":
+                        if (lotsInstances.Remove(cle, out var lot)) lot.Liberer();
+                        break;
+                    case "tuile":
+                        if (tuilesTerrains.Remove(cle, out var lt))
+                            foreach (var tuile in lt) foreach (var nv in tuile.Niveaux) { nv.P.Dispose(); nv.N.Dispose(); nv.U.Dispose(); nv.I.Dispose(); }
+                        break;
+                    case "modele":
+                        modeles.Remove(cle); modelesPrets.TryRemove(cle, out _);
+                        break;
+                    case "terrain":
+                        terrains.Remove(cle); terrainsPrets.TryRemove(cle, out _);
+                        break;
+                    case "morceau":
+                        morceauxPrets.TryRemove(cle, out _);
+                        break;
+                }
+            }
+            else
+            {
+                carte[cle] = reste;
+            }
+        }
+    }
+
+    private void DrainerEnvoisGpu()
+    {
+        var debut = horloge.Elapsed.TotalMilliseconds;
+        var traites = 0;
+        var octets = 0;
+        while (fileEnvoisGpu.TryPeek(out var tache))
+        {
+            if (traites > 0)
+            {
+                if (octets + tache.Octets > ${entierCs(BUDGET_ENVOI_GPU_OCTETS)}) break;
+                if (horloge.Elapsed.TotalMilliseconds - debut >= ${doubleCs(BUDGET_ENVOI_GPU_MS)}) break;
+            }
+            if (!fileEnvoisGpu.TryDequeue(out var exec)) break;
+            exec.Executer();
+            traites++;
+            octets += exec.Octets;
+        }
+    }
+
+    private List<Forme3dJeu> EvaluerZones(List<Forme3dJeu> listeBrute)
+    {
+        var aZones = listeBrute.Any(f => f.Genre is "zone" or "morceau");
+        if (!aZones)
+        {
+            monde?.ZonesNonChargees(Array.Empty<double>());
+            return listeBrute;
+        }
+        var cam = listeBrute.LastOrDefault(f => f.Genre is "vue" or "suit");
+        double[] ancre;
+        if (cam is { Genre: "suit" } && Boite3d.De(cam.Suivi) is Boite3d bSuivi) ancre = bSuivi.C;
+        else if (Camera is (double[] oCam, _)) ancre = oCam;
+        else if (cam is { Genre: "vue" }) ancre = new[] { cam.X, cam.Y, cam.Z };
+        else ancre = new[] { 0d, 2d, 8d };
+
+        var actives = new List<Forme3dJeu>(listeBrute.Count);
+        var spheresAttente = new List<double>();
+        foreach (var f in listeBrute)
+        {
+            if (f.Genre is not ("zone" or "morceau"))
+            {
+                f.ProprietaireZone = "__global__";
+                actives.Add(f);
+                continue;
+            }
+            var nom = f.NomZone ?? "";
+            var rayon = Math.Max(0.001d, f.R);
+            double dx = ancre[0] - f.X, dy = ancre[1] - f.Y, dz = ancre[2] - f.Z;
+            var dist = Math.Sqrt(dx * dx + dy * dy + dz * dz);
+            var seuilDech = rayon + rayon * ${doubleCs(MARGE_DECHARGEMENT_ZONE)};
+            var etat = zonesEtat.TryGetValue(nom, out var eCour) ? eCour : 0;
+            if (etat == 0)
+            {
+                if (dist <= rayon) etat = 1;
+            }
+            else if (dist > seuilDech)
+            {
+                etat = 0;
+                LibererZone(nom);
+                Camera3dHumalis.ZonesChargees[nom] = false;
+            }
+            zonesEtat[nom] = etat;
+            if (etat == 0)
+            {
+                spheresAttente.Add(f.X); spheresAttente.Add(f.Y); spheresAttente.Add(f.Z); spheresAttente.Add(rayon);
+                continue;
+            }
+            List<Forme3dJeu> sousFormes;
+            if (f.Genre == "morceau" && f.Morceau is string resMorceau)
+            {
+                AcquerirRessource(nom, "morceau", resMorceau);
+                if (morceauxPrets.TryGetValue(resMorceau, out var morceauPret))
+                {
+                    sousFormes = morceauPret.Formes;
+                }
+                else
+                {
+                    if (chargementsEnCours.TryAdd($"morceau:{resMorceau}", 1))
+                    {
+                        var copieRes = resMorceau;
+                        Task.Run(() =>
+                        {
+                            try
+                            {
+                                if (Medias.Adresse(copieRes) is Uri u)
+                                {
+                                    var lu = Hscene3dHumalis.Lire(File.ReadAllBytes(u.LocalPath));
+                                    if (lu is not null) morceauxPrets[copieRes] = lu;
+                                }
+                            }
+                            catch (Exception err) { Debug.WriteLine($"Humalis : le morceau « {copieRes} » ne se lit pas : {err.Message}"); }
+                            finally { chargementsEnCours.TryRemove($"morceau:{copieRes}", out _); }
+                        });
+                    }
+                    spheresAttente.Add(f.X); spheresAttente.Add(f.Y); spheresAttente.Add(f.Z); spheresAttente.Add(rayon);
+                    continue;
+                }
+            }
+            else
+            {
+                sousFormes = f.CorpsZone?.Invoke() ?? new List<Forme3dJeu>();
+            }
+
+            var toutPret = true;
+            foreach (var sub in sousFormes)
+            {
+                if (sub.Genre is ("mod" or "veh" or "mods") && sub.Modele is string mNom)
+                {
+                    AcquerirRessource(nom, "modele", mNom);
+                    if (!modeles.ContainsKey(mNom) && !modelesPrets.ContainsKey(mNom))
+                    {
+                        toutPret = false;
+                        if (chargementsEnCours.TryAdd($"modele:{mNom}", 1))
+                        {
+                            var copieM = mNom;
+                            Task.Run(() =>
+                            {
+                                try
+                                {
+                                    if (Medias.Adresse(copieM) is Uri u) modelesPrets[copieM] = new Modele3dHumalis(File.ReadAllBytes(u.LocalPath));
+                                }
+                                catch (Exception err) { Debug.WriteLine($"Humalis : le modèle « {copieM} » ne se lit pas : {err.Message}"); }
+                                finally { chargementsEnCours.TryRemove($"modele:{copieM}", out _); }
+                            });
+                        }
+                    }
+                    if (sub.ModeleLointain is string mlNom)
+                    {
+                        AcquerirRessource(nom, "modele", mlNom);
+                        if (!modeles.ContainsKey(mlNom) && !modelesPrets.ContainsKey(mlNom))
+                        {
+                            toutPret = false;
+                            if (chargementsEnCours.TryAdd($"modele:{mlNom}", 1))
+                            {
+                                var copieMl = mlNom;
+                                Task.Run(() =>
+                                {
+                                    try
+                                    {
+                                        if (Medias.Adresse(copieMl) is Uri u) modelesPrets[copieMl] = new Modele3dHumalis(File.ReadAllBytes(u.LocalPath));
+                                    }
+                                    catch (Exception err) { Debug.WriteLine($"Humalis : le modèle « {copieMl} » ne se lit pas : {err.Message}"); }
+                                    finally { chargementsEnCours.TryRemove($"modele:{copieMl}", out _); }
+                                });
+                            }
+                        }
+                    }
+                }
+                else if (sub.Genre == "terrain" && sub.Terrain is string tNom)
+                {
+                    AcquerirRessource(nom, "terrain", tNom);
+                    if (!terrains.ContainsKey(tNom) && !terrainsPrets.ContainsKey(tNom))
+                    {
+                        toutPret = false;
+                        if (chargementsEnCours.TryAdd($"terrain:{tNom}", 1))
+                        {
+                            var copieT = tNom;
+                            Task.Run(() =>
+                            {
+                                try
+                                {
+                                    if (Medias.Adresse(copieT) is Uri u && Terrain3dHumalis.Lire(File.ReadAllBytes(u.LocalPath)) is Terrain3dHumalis lu) terrainsPrets[copieT] = lu;
+                                }
+                                catch (Exception err) { Debug.WriteLine($"Humalis : le terrain « {copieT} » ne se lit pas : {err.Message}"); }
+                                finally { chargementsEnCours.TryRemove($"terrain:{copieT}", out _); }
+                            });
+                        }
+                    }
+                }
+            }
+            if (!toutPret)
+            {
+                zonesEtat[nom] = 1;
+                Camera3dHumalis.ZonesChargees[nom] = false;
+                spheresAttente.Add(f.X); spheresAttente.Add(f.Y); spheresAttente.Add(f.Z); spheresAttente.Add(rayon);
+                continue;
+            }
+            zonesEtat[nom] = 2;
+            Camera3dHumalis.ZonesChargees[nom] = true;
+            foreach (var sub in sousFormes)
+            {
+                sub.ProprietaireZone = nom;
+                actives.Add(sub);
+            }
+        }
+        monde?.ZonesNonChargees(spheresAttente.ToArray());
+        return actives;
+    }
+
+    /// <summary>Une image (PNG, JPEG, WebP, KTX2) en texture : décodée hors fil rendu si lourde (> 256 Ko) puis envoyée via file GPU.</summary>
+    private ID3D11ShaderResourceView? TextureDe(string cle, Func<byte[]?> octets, ID3D11ShaderResourceView? defaut = null, string zone = "__global__")
     {
         var repli = defaut ?? blanc;
+        AcquerirRessource(zone, "texture", cle);
         if (textures.TryGetValue(cle, out var t)) return t ?? repli;
         ID3D11ShaderResourceView? r = null;
         try
         {
             if (octets() is byte[] b)
             {
-                if (EstKtx2(b)) r = ChargerKtx2(b);
+                if (EstKtx2(b))
+                {
+                    if (b.Length > ${entierCs(SEUIL_TRANCHE_TEXTURE)})
+                    {
+                        textures[cle] = null;
+                        fileEnvoisGpu.Enqueue(new TacheEnvoiD3d(zone, b.Length, () =>
+                        {
+                            var k = ChargerKtx2(b);
+                            if (k is not null) textures[cle] = k;
+                        }));
+                        return repli;
+                    }
+                    r = ChargerKtx2(b);
+                }
                 else
                 {
                     var image = new FormatConvertedBitmap(BitmapFrame.Create(new MemoryStream(b), BitmapCreateOptions.None, BitmapCacheOption.OnLoad), PixelFormats.Bgra32, null, 0);
-                    var pixels = new byte[image.PixelWidth * image.PixelHeight * 4];
-                    image.CopyPixels(pixels, image.PixelWidth * 4, 0);
-                    r = Texture(pixels, image.PixelWidth, image.PixelHeight);
+                    var w = image.PixelWidth; var h = image.PixelHeight;
+                    var pixels = new byte[w * h * 4];
+                    image.CopyPixels(pixels, w * 4, 0);
+                    if (pixels.Length > ${entierCs(SEUIL_TRANCHE_TEXTURE)})
+                    {
+                        textures[cle] = null;
+                        fileEnvoisGpu.Enqueue(new TacheEnvoiD3d(zone, pixels.Length, () =>
+                        {
+                            textures[cle] = Texture(pixels, w, h);
+                        }));
+                        return repli;
+                    }
+                    r = Texture(pixels, w, h);
                 }
             }
         }
@@ -1323,14 +1708,17 @@ public sealed class Scene3dHumalis : FrameworkElement
     private Terrain3dHumalis? TerrainDe(string nom)
     {
         if (terrains.TryGetValue(nom, out var t)) return t;
+        if (terrainsPrets.TryGetValue(nom, out var tp)) return terrains[nom] = tp;
         try { t = Medias.Adresse(nom) is Uri u ? Terrain3dHumalis.Lire(File.ReadAllBytes(u.LocalPath)) : null; }
         catch (Exception erreur) { Debug.WriteLine($"Humalis : le terrain « {nom} » ne se lit pas : {erreur.Message}"); t = null; }
         return terrains[nom] = t;
     }
 
-    private List<TuileGpu>? TuilesTerrain(string nom, double l, double p, double h)
+    private List<TuileGpu>? TuilesTerrain(string nom, double l, double p, double h, string zone = "__global__")
     {
         var cle = $"{nom}#{l}#{p}#{h}";
+        AcquerirRessource(zone, "tuile", cle);
+        AcquerirRessource(zone, "terrain", nom);
         if (tuilesTerrains.TryGetValue(cle, out var exist)) return exist;
         if (TerrainDe(nom) is not Terrain3dHumalis t) return null;
         var liste = t.ConstruireTuiles((float)l, (float)p, (float)h).Select(tuile =>
@@ -1367,6 +1755,7 @@ public sealed class Scene3dHumalis : FrameworkElement
     private Modele3dHumalis? ModeleDe(string nom)
     {
         if (modeles.TryGetValue(nom, out var m)) return m;
+        if (modelesPrets.TryGetValue(nom, out var mp)) return modeles[nom] = mp;
         try { m = Medias.Adresse(nom) is Uri u ? new Modele3dHumalis(File.ReadAllBytes(u.LocalPath)) : null; }
         catch (Exception erreur) { Debug.WriteLine($"Humalis : le modèle « {nom} » ne se lit pas : {erreur.Message}"); m = null; }
         return modeles[nom] = m;
@@ -1481,9 +1870,11 @@ public sealed class Scene3dHumalis : FrameworkElement
             var l = Math.Max(1, (int)Math.Round(ActualWidth * echelle));
             var h = Math.Max(1, (int)Math.Round(l * hauteur / largeur));
             Preparer(l, h);
-            var liste = Effet.SansSuivre(() => formes());
+            DrainerEnvoisGpu();
+            var listeBrute = Effet.SansSuivre(() => formes());
+            var liste = EvaluerZones(listeBrute);
             dernieresFormes = liste;
-            // La physique (niveau 4) : chaque forme solide retrouve son corps, ou en crée un.
+            // La physique (niveau 4/5E) : seules les formes actives (globales + zones chargées) ont un corps Jolt.
             monde?.Lire(liste, gravite?.Invoke() ?? 9.81, ModeleDe, TerrainDe);
             Rendre(l, h, liste, Effet.SansSuivre(() => materiaux()));
         }
@@ -1761,8 +2152,9 @@ public sealed class Scene3dHumalis : FrameworkElement
                 var modL = fm.ModeleLointain is string nl ? ModeleDe(nl) : null;
                 var rang = rangsLots.TryGetValue(nomInst, out var rg) ? rg : 0;
                 rangsLots[nomInst] = rang + 1;
-                var cleLot = $"{nomInst}|{fm.ModeleLointain ?? ""}#{rang}";
+                var cleLot = $"{fm.ProprietaireZone}|{nomInst}|{fm.ModeleLointain ?? ""}#{rang}";
                 if (!lotsInstances.TryGetValue(cleLot, out var lot)) lotsInstances[cleLot] = lot = new LotInstancesD3d();
+                AcquerirRessource(fm.ProprietaireZone, "lot", cleLot);
                 PreparerLotInstances(lot, fm.SourceInstances, modP, modL, fm, o, vp, porteeOmbres);
                 lotsParForme[idx] = (lot, modP, nomInst, modP.Poses(null, 0), modL, fm.ModeleLointain, modL?.Poses(null, 0));
             }
@@ -2031,11 +2423,12 @@ public sealed class Scene3dHumalis : FrameworkElement
             c.IASetIndexBuffer(g.I, Format.R32_UInt, 0);
             c.DrawIndexedInstanced((uint)g.Nombre, (uint)nbInst, 0, 0, 0);
         }
-        ID3D11ShaderResourceView? TexRessource(string? nom, ID3D11ShaderResourceView? defaut = null) =>
-            nom is string nt ? TextureDe(nt, () => Medias.Adresse(nt) is Uri u ? File.ReadAllBytes(u.LocalPath) : null, defaut) : null;
+        ID3D11ShaderResourceView? TexRessource(string? nom, ID3D11ShaderResourceView? defaut = null, string zone = "__global__") =>
+            nom is string nt ? TextureDe(nt, () => Medias.Adresse(nt) is Uri u ? File.ReadAllBytes(u.LocalPath) : null, defaut, zone) : null;
         for (var numero = 0; numero < liste.Count; numero++)
         {
             var f = liste[numero];
+            var zProp = f.ProprietaireZone;
             var position = new[] { (float)f.X, (float)f.Y, (float)f.Z };
             // Un corps qui bouge (niveau 4) se dessine tourné comme lui.
             var rotation = (f.Ph == 1 ? monde?.Orientation(numero) : null) ?? M3.Quaternion(f.Rx, f.Ry, f.Rz);
@@ -2044,15 +2437,16 @@ public sealed class Scene3dHumalis : FrameworkElement
             {
                 var taille = f.Genre == "sphere" ? new[] { (float)(2 * f.R), (float)(2 * f.R), (float)(2 * f.R) } : new[] { (float)f.L, f.Genre == "plan" ? 1 : (float)f.H, (float)f.P };
                 var mat = f.Materiau is string nm && mats.TryGetValue(nm, out var mm) ? mm : null;
-                var tex = TexRessource(mat?.Texture);
-                var relief = TexRessource(mat?.Relief, normaleNeutre);
-                var carteRug = TexRessource(mat?.CarteRugosite);
+                var tex = TexRessource(mat?.Texture, null, zProp);
+                var relief = TexRessource(mat?.Relief, normaleNeutre, zProp);
+                var carteRug = TexRessource(mat?.CarteRugosite, null, zProp);
                 var rugVal = mat?.Rugosite ?? (mat?.CarteRugosite is not null ? 1.0 : 0.5);
                 Tracer(tampons[f.Genre], M3.TRS(position, rotation, taille.Select(t => t * e).ToArray()), M3.Lineaire(mat?.Couleur ?? f.Couleur, new[] { 0.8f, 0.8f, 0.8f }), mat?.Metal ?? 0, rugVal, tex, !f.SansOmbre, relief, carteRug, mat?.Repetition ?? 1.0);
             }
             else if (f.Genre is "mod" or "veh" && posesParForme.TryGetValue(numero, out var info))
             {
                 var (nom, modele, mondes) = info;
+                AcquerirRessource(zProp, "modele", nom);
                 var racine = M3.TRS(position, rotation, new[] { e, e, e });
                 for (var i = 0; i < modele.Noeuds.Count; i++)
                 {
@@ -2063,13 +2457,14 @@ public sealed class Scene3dHumalis : FrameworkElement
                         var p = modele.Primitives[maillage][k];
                         var mat = p.Materiau >= 0 && p.Materiau < modele.Materiaux.Count ? modele.Materiaux[p.Materiau] : null;
                         var couleur = mat?.Couleur ?? new[] { 0.8f, 0.8f, 0.8f, 1 };
-                        var tex = mat?.Texture is int idx ? TextureDe($"{nom}#image{idx}", () => idx < modele.Images.Count ? modele.Images[idx] : null) : null;
-                        var relief = mat?.Relief is int idxR ? TextureDe($"{nom}#relief{idxR}", () => idxR < modele.Images.Count ? modele.Images[idxR] : null, normaleNeutre) : null;
-                        var carteRug = mat?.CarteRugosite is int idxG ? TextureDe($"{nom}#rug{idxG}", () => idxG < modele.Images.Count ? modele.Images[idxG] : null) : null;
+                        var tex = mat?.Texture is int idx ? TextureDe($"{nom}#image{idx}", () => idx < modele.Images.Count ? modele.Images[idx] : null, null, zProp) : null;
+                        var relief = mat?.Relief is int idxR ? TextureDe($"{nom}#relief{idxR}", () => idxR < modele.Images.Count ? modele.Images[idxR] : null, normaleNeutre, zProp) : null;
+                        var carteRug = mat?.CarteRugosite is int idxG ? TextureDe($"{nom}#rug{idxG}", () => idxG < modele.Images.Count ? modele.Images[idxG] : null, null, zProp) : null;
                         if (noeud.Peau is int peau && p.J is not null && p.W is not null)
                         {
                             var cleP = $"{nom}#{maillage}#{k}#peau";
                             if (!tamponsPeau.TryGetValue(cleP, out var tp)) tamponsPeau[cleP] = tp = TamponPeau(p.P, p.N, p.U, p.J, p.W, p.I);
+                            AcquerirRessource(zProp, "tamponPeau", cleP);
                             modele.MatricesOs(peau, mondes, tamponOs);
                             TracerPeau(tp, racine, couleur, mat?.Metal ?? 0, mat?.Rugosite ?? 0.5, tex, !f.SansOmbre, relief, carteRug);
                         }
@@ -2077,6 +2472,7 @@ public sealed class Scene3dHumalis : FrameworkElement
                         {
                             var cle = $"{nom}#{maillage}#{k}";
                             if (!tampons.TryGetValue(cle, out var t)) tampons[cle] = t = Tampon(p.P, p.N, p.U, p.I, false);
+                            AcquerirRessource(zProp, "tampon", cle);
                             Tracer(t, M3.Multiplier(racine, mondes[i]), couleur, mat?.Metal ?? 0, mat?.Rugosite ?? 0.5, tex, !f.SansOmbre, relief, carteRug);
                         }
                     }
@@ -2087,6 +2483,7 @@ public sealed class Scene3dHumalis : FrameworkElement
                 void TracerLot(Modele3dHumalis? mod, string? nomMod, float[][]? mondes, TamponGpuInstancesD3d gpu)
                 {
                     if (mod is null || nomMod is null || mondes is null || gpu.Buffer is null || gpu.Nb <= 0) return;
+                    AcquerirRessource(zProp, "modele", nomMod);
                     for (var i = 0; i < mod.Noeuds.Count; i++)
                     {
                         var noeud = mod.Noeuds[i];
@@ -2096,11 +2493,12 @@ public sealed class Scene3dHumalis : FrameworkElement
                             var p = mod.Primitives[maillage][k];
                             var mat = p.Materiau >= 0 && p.Materiau < mod.Materiaux.Count ? mod.Materiaux[p.Materiau] : null;
                             var couleur = mat?.Couleur ?? new[] { 0.8f, 0.8f, 0.8f, 1 };
-                            var tex = mat?.Texture is int idx ? TextureDe($"{nomMod}#image{idx}", () => idx < mod.Images.Count ? mod.Images[idx] : null) : null;
-                            var relief = mat?.Relief is int idxR ? TextureDe($"{nomMod}#relief{idxR}", () => idxR < mod.Images.Count ? mod.Images[idxR] : null, normaleNeutre) : null;
-                            var carteRug = mat?.CarteRugosite is int idxG ? TextureDe($"{nomMod}#rug{idxG}", () => idxG < mod.Images.Count ? mod.Images[idxG] : null) : null;
+                            var tex = mat?.Texture is int idx ? TextureDe($"{nomMod}#image{idx}", () => idx < mod.Images.Count ? mod.Images[idx] : null, null, zProp) : null;
+                            var relief = mat?.Relief is int idxR ? TextureDe($"{nomMod}#relief{idxR}", () => idxR < mod.Images.Count ? mod.Images[idxR] : null, normaleNeutre, zProp) : null;
+                            var carteRug = mat?.CarteRugosite is int idxG ? TextureDe($"{nomMod}#rug{idxG}", () => idxG < mod.Images.Count ? mod.Images[idxG] : null, null, zProp) : null;
                             var cle = $"{nomMod}#{maillage}#{k}";
                             if (!tampons.TryGetValue(cle, out var t)) tampons[cle] = t = Tampon(p.P, p.N, p.U, p.I, false);
+                            AcquerirRessource(zProp, "tampon", cle);
                             TracerInstances(t, mondes[i], gpu.Buffer, gpu.Nb, couleur, mat?.Metal ?? 0, mat?.Rugosite ?? 0.5, tex, !f.SansOmbre, relief, carteRug);
                         }
                     }
@@ -2108,19 +2506,19 @@ public sealed class Scene3dHumalis : FrameworkElement
                 TracerLot(infoLot.ModP, infoLot.NomP, infoLot.MondesP, infoLot.Lot.GpuP);
                 TracerLot(infoLot.ModL, infoLot.NomL, infoLot.MondesL, infoLot.Lot.GpuL);
             }
-            else if (f.Genre == "terrain" && f.Terrain is string nomTerr && TuilesTerrain(nomTerr, f.L, f.P, f.H) is List<TuileGpu> tuiles)
+            else if (f.Genre == "terrain" && f.Terrain is string nomTerr && TuilesTerrain(nomTerr, f.L, f.P, f.H, zProp) is List<TuileGpu> tuiles)
             {
                 var mat = f.Materiau is string nm && mats.TryGetValue(nm, out var mm) ? mm : null;
-                var tex = TexRessource(mat?.Texture);
-                var relief = TexRessource(mat?.Relief, normaleNeutre);
-                var carteRug = TexRessource(mat?.CarteRugosite);
+                var tex = TexRessource(mat?.Texture, null, zProp);
+                var relief = TexRessource(mat?.Relief, normaleNeutre, zProp);
+                var carteRug = TexRessource(mat?.CarteRugosite, null, zProp);
                 var rugVal = mat?.Rugosite ?? (mat?.CarteRugosite is not null ? 1.0 : 0.5);
                 var matP = f.MateriauPente is string nmp && mats.TryGetValue(nmp, out var mmp) ? mmp : null;
                 (float[] Couleur, double Metal, double Rugosite, ID3D11ShaderResourceView? Tex, ID3D11ShaderResourceView? Relief, ID3D11ShaderResourceView? CarteRug, double Repetition)? pente = null;
                 if (matP is not null)
                 {
                     var rugP = matP.Rugosite ?? (matP.CarteRugosite is not null ? 1.0 : 0.5);
-                    pente = (M3.Lineaire(matP.Couleur, new[] { 0.8f, 0.8f, 0.8f }), matP.Metal, rugP, TexRessource(matP.Texture), TexRessource(matP.Relief, normaleNeutre), TexRessource(matP.CarteRugosite), matP.Repetition);
+                    pente = (M3.Lineaire(matP.Couleur, new[] { 0.8f, 0.8f, 0.8f }), matP.Metal, rugP, TexRessource(matP.Texture, null, zProp), TexRessource(matP.Relief, normaleNeutre, zProp), TexRessource(matP.CarteRugosite, null, zProp), matP.Repetition);
                 }
                 var matT = M3.TRS(position, new[] { 0f, 0f, 0f, 1f }, new[] { 1f, 1f, 1f });
                 var colBase = M3.Lineaire(mat?.Couleur ?? f.Couleur, new[] { 0.8f, 0.8f, 0.8f });

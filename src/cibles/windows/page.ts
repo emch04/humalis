@@ -522,23 +522,23 @@ export class GenerateurBloc implements HoteActions {
     return `JeuHumalis.Scene(${chaineCs(n.id)}, ${n.largeur}, ${n.hauteur}, () => ${this.x.enTexte(n.description)}, ${n.fond ? `() => ${this.x.enTexte(n.fond)}` : 'null'}, ${this.jeuEnBoucle ? 'true' : 'false'}, ${touche ?? 'null'}, ${formes}${sceneAnimee(n) ? ', anime: true' : ''})`;
   }
 
-  private formesCs(noeuds: NoeudVue[]): string[] {
+  private formesCs(noeuds: NoeudVue[], cible = 'formes'): string[] {
     const lignes: string[] = [];
     for (let i = 0; i < noeuds.length; i++) {
       const m = noeuds[i]!;
-      if (m.type === 'forme') lignes.push(`formes.Add(${this.formeCs(m)});`);
+      if (m.type === 'forme') lignes.push(`${cible}.Add(${this.formeCs(m)});`);
       else if (m.type === 'condition') {
-        lignes.push(`if (${this.x.condition(m.test)})`, '{', ...this.formesCs(m.alors).map((l) => `    ${l}`), '}');
-        if (m.sinon.length) lignes.push('else', '{', ...this.formesCs(m.sinon).map((l) => `    ${l}`), '}');
+        lignes.push(`if (${this.x.condition(m.test)})`, '{', ...this.formesCs(m.alors, cible).map((l) => `    ${l}`), '}');
+        if (m.sinon.length) lignes.push('else', '{', ...this.formesCs(m.sinon, cible).map((l) => `    ${l}`), '}');
       } else if (m.type === 'repetition') {
         const nom = nomCs(m.variable);
-        const corps = this.x.avec([[m.variable, { lire: nom, locale: nom }]], () => this.formesCs(m.corps));
+        const corps = this.x.avec([[m.variable, { lire: nom, locale: nom }]], () => this.formesCs(m.corps, cible));
         lignes.push(`foreach (var ${nom} in V.L(${this.x.expr(m.liste)}))`, '{', ...corps.map((l) => `    ${l}`), '}');
       } else if (m.type === 'locale') {
         const nom = nomCs(m.nom);
         lignes.push(`var ${nom} = ${this.x.expr(m.valeur)};`);
         // Une variable de la scène : le reste des formes la voit.
-        lignes.push(...this.x.avec([[m.nom, { lire: nom, locale: nom }]], () => this.formesCs(noeuds.slice(i + 1))));
+        lignes.push(...this.x.avec([[m.nom, { lire: nom, locale: nom }]], () => this.formesCs(noeuds.slice(i + 1), cible)));
         break;
       }
     }
@@ -548,7 +548,7 @@ export class GenerateurBloc implements HoteActions {
   /** Une forme d'une scène 3d : Forme3dJeu (Humalis/Jeux3D.cs). */
   private forme3dCs(f: FormeRI): string {
     const n = (v: Valeur | undefined) => (v ? this.x.enNombre(v) : undefined);
-    const genre = { vue: 'vue', poursuite: 'suit', modele: 'mod', modeles: 'mods', cube: 'cube', sphere: 'sphere', plan: 'plan', terrain: 'terrain', soleil: 'soleil', lumiere: 'lum', ambiante: 'amb', natif: 'natif', ciel: 'ciel', brouillard: 'brouillard', vehicule: 'veh', personnage: 'perso' }[f.genre as string] ?? f.genre;
+    const genre = { vue: 'vue', poursuite: 'suit', modele: 'mod', modeles: 'mods', cube: 'cube', sphere: 'sphere', plan: 'plan', terrain: 'terrain', zone: 'zone', morceau: 'morceau', soleil: 'soleil', lumiere: 'lum', ambiante: 'amb', natif: 'natif', ciel: 'ciel', brouillard: 'brouillard', vehicule: 'veh', personnage: 'perso' }[f.genre as string] ?? f.genre;
     const sansPlace = f.genre === 'soleil' || f.genre === 'ambiante' || f.genre === 'poursuite' || f.genre === 'ciel' || f.genre === 'brouillard' || f.genre === 'modeles';
     const champs: [string, string | undefined][] = [
       ['Genre', chaineCs(genre)],
@@ -593,6 +593,9 @@ export class GenerateurBloc implements HoteActions {
       ['DistanceLointain', n(f.distanceLointain)],
       ['PorteeInstances', f.genre === 'modeles' ? n(f.portee) : undefined],
       ['SourceInstances', f.genre === 'modeles' && f.sourceInstances ? this.x.expr(f.sourceInstances) : undefined],
+      ['NomZone', (f.genre === 'zone' || f.genre === 'morceau') && f.nomZone !== undefined ? chaineCs(f.nomZone) : undefined],
+      ['Morceau', f.genre === 'morceau' && f.fichier !== undefined ? chaineCs(nomDeLaCopie(f.fichier)) : undefined],
+      ['CorpsZone', f.genre === 'zone' && f.corps ? `() => { var formesZone = new System.Collections.Generic.List<Forme3dJeu>(); ${this.formesCs(f.corps, 'formesZone').join(' ')} return formesZone; }` : undefined],
     ];
     return `new Forme3dJeu { ${champs.filter(([, v]) => v !== undefined).map(([k, v]) => `${k} = ${v}`).join(', ')} }`;
   }

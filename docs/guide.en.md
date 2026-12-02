@@ -1655,6 +1655,19 @@ page "garage" :
   `modele lointain "tour-loin.glb" apres 100 metres` also works on a single `modele`, with a ±5% hysteresis margin
   around the distance threshold to prevent flickering. The [forest example](../exemples/jeux/foret/foret.humalis)
   places over a thousand pine trees across a mountainous terrain with distant LOD models and sun shadows.
+- World streaming (zones and chunks): to build a large world without keeping everything resident in memory, split a
+  `scene 3d` into inline zones (`zone "village" autour de 200, 0, -150 de rayon 180 metres :` followed by its indented
+  shapes) or external chunk files (`morceau "foret-nord.hscene" autour de 0, 0, -400 de rayon 240 metres`). A zone loads
+  automatically when the camera (or followed record) enters its radius and unloads past 115% of that radius (a 15%
+  hysteresis margin preventing rapid toggling), decoding models, terrains and chunks off the main thread and spreading
+  GPU uploads across frames to preserve smooth 60 fps playback. On unload, GPU buffers, textures, instance batches and
+  physics bodies exclusive to the zone are released cleanly with zero leaks; if a dynamic body enters a zone that is
+  still loading, its physics step is paused until the zone's colliders are ready so it never falls through missing
+  ground. A `.hscene` file uses the exact same grammar as the inside of a `scene 3d` (shapes, models, terrains, local
+  lights and constant `variable` declarations for `modeles … selon`), is validated and compiled to a compact binary
+  `HSCN` container at build time, and takes its file stem (without `.hscene`) as its zone name. In the page or in
+  `a chaque image`, test whether a zone is ready with `si la zone "village" est chargee :` (or `n'est pas chargee`).
+  The [world example](../exemples/jeux/monde/monde.humalis) travels across multiple zones including a `.hscene` chunk.
 - Materials: `materiau "name" avec couleur … et metal 0,9 et rugosite 0,2 et texture "paint.png"`, in the page;
   metal and roughness go from 0 to 1 (the glTF model). A material can also take a tangent-space normal map
   (`et relief "roche-relief.ktx2"`), a roughness map (`et rugosite "roche-rugosite.ktx2"`), texture tiling

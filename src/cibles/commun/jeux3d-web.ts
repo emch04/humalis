@@ -12,10 +12,11 @@ import type { FormeRI, MateriauRI, SceneRI } from '../../ri/jeux.js';
 import { nomDeLaCopie } from '../../ri/medias.js';
 import { CASCADES_OMBRES, CIEL, GLSL_CIEL_PIXELS, GLSL_CIEL_SOMMETS, GLSL_OMBRE_PIXELS, GLSL_OMBRE_SOMMETS, GLSL_OMBRE_SOMMETS_INSTANCES, GLSL_OMBRE_SOMMETS_PEAU, GLSL_PIXELS, GLSL_SOMMETS, GLSL_SOMMETS_INSTANCES, GLSL_SOMMETS_PEAU, LUMIERES_MAX, OS_MAX, TAILLE_OMBRE } from './nuanceurs.js';
 import { MARGE_LOD, PORTEE_INSTANCES_DEFAUT } from './instances3d.js';
+import { BUDGET_ENVOI_GPU_MS, BUDGET_ENVOI_GPU_OCTETS, MARGE_DECHARGEMENT_ZONE, SEUIL_TRANCHE_TEXTURE } from './zones3d.js';
 import type { TraduireJs } from './jeux-web.js';
 
 /** Les noms que le module exporte : une variable du programme ne peut pas les cacher. */
-export const NOMS_JEUX3D = ['scene3dHumalis', 'jeuTournerCamera', 'jeuObjetTouche', 'jeuHauteurTerrain'];
+export const NOMS_JEUX3D = ['scene3dHumalis', 'jeuTournerCamera', 'jeuObjetTouche', 'jeuHauteurTerrain', 'jeuZoneChargee'];
 
 const chaine = (t: string) => JSON.stringify(t);
 
@@ -27,6 +28,159 @@ import { DESSINS } from './dessins3d.js';
 let chargeurKtx2 = null;
 export function definirChargeurKtx2(fn) { chargeurKtx2 = fn; }
 const terrainsRevision = typeof signal === 'function' ? signal(0) : { v: 0 };
+const zonesRevision = typeof signal === 'function' ? signal(0) : { v: 0 };
+const zonesChargees = new Map();
+
+/** « si la zone "village" est chargee : » (niveau 5E, phrase 48). */
+export function jeuZoneChargee(nom) {
+  void zonesRevision.v;
+  return zonesChargees.get(nom) === true;
+}
+
+// ─── Décodage hors fil principal via Web Worker (.hmod, .hterr, .hscene) ───
+let workerDecodage = null;
+let workerId = 0;
+const workerPromesses = new Map();
+const SOURCE_WORKER_DECODAGE =
+  'self.onmessage = function(e) {' +
+  '  var d = e.data;' +
+  '  try {' +
+  '    var buf = d.octets;' +
+  '    var vue = new DataView(buf);' +
+  '    var magic = vue.getUint32(0, false);' +
+  '    if (d.genre === "hscene") {' +
+  '      if (magic !== 0x4853434e) throw new Error("en-tête HSCN invalide");' +
+  '      var len = vue.getUint32(8, true);' +
+  '      var json = JSON.parse(new TextDecoder().decode(new Uint8Array(buf, 12, len)));' +
+  '      self.postMessage({ id: d.id, json: json });' +
+  '    } else if (d.genre === "hmod") {' +
+  '      if (magic !== 0x484d4f44) throw new Error("en-tête HMOD invalide");' +
+  '      var lenM = vue.getUint32(8, true);' +
+  '      var jsonM = JSON.parse(new TextDecoder().decode(new Uint8Array(buf, 12, lenM)));' +
+  '      self.postMessage({ id: d.id, json: jsonM, octets: buf }, [buf]);' +
+  '    } else if (d.genre === "hterr") {' +
+  '      if (magic !== 0x48544552) throw new Error("en-tête HTER invalide");' +
+  '      var lenT = vue.getUint32(8, true);' +
+  '      var jsonT = JSON.parse(new TextDecoder().decode(new Uint8Array(buf, 12, lenT)));' +
+  '      self.postMessage({ id: d.id, json: jsonT, octets: buf }, [buf]);' +
+  '    }' +
+  '  } catch (err) {' +
+  '    self.postMessage({ id: d.id, erreur: err && err.message ? err.message : String(err) });' +
+  '  }' +
+  '};';
+
+function obtenirWorkerDecodage() {
+  if (workerDecodage !== null) return workerDecodage || undefined;
+  if (typeof Worker === 'undefined' || typeof Blob === 'undefined' || typeof URL === 'undefined' || typeof URL.createObjectURL !== 'function') {
+    workerDecodage = false;
+    return undefined;
+  }
+  try {
+    const url = URL.createObjectURL(new Blob([SOURCE_WORKER_DECODAGE], { type: 'application/javascript' }));
+    const w = new Worker(url);
+    w.onmessage = (e) => {
+      const p = workerPromesses.get(e.data.id);
+      if (!p) return;
+      workerPromesses.delete(e.data.id);
+      if (e.data.erreur) p.rejeter(new Error(e.data.erreur));
+      else p.resoudre(e.data);
+    };
+    w.onerror = () => {
+      workerDecodage = false;
+    };
+    workerDecodage = w;
+    return w;
+  } catch {
+    workerDecodage = false;
+    return undefined;
+  }
+}
+
+function decoderEnArrierePlan(genre, octets, adresse) {
+  const w = obtenirWorkerDecodage();
+  if (!w) {
+    return Promise.resolve().then(() => {
+      if (genre === 'hscene') return { json: lireHscene(octets, adresse) };
+      const vue = new DataView(octets);
+      const len = vue.getUint32(8, true);
+      return { json: JSON.parse(new TextDecoder().decode(new Uint8Array(octets, 12, len))), octets };
+    });
+  }
+  return new Promise((resoudre, rejeter) => {
+    const id = ++workerId;
+    workerPromesses.set(id, { resoudre, rejeter });
+    w.postMessage({ id, genre, octets }, [octets]);
+  });
+}
+
+/** Un morceau de scène converti (.hscene, HSCN v1, src/ri/hscene.ts). */
+function lireHscene(octets, adresse) {
+  const vue = new DataView(octets);
+  if (vue.getUint32(0, false) !== 0x4853434e) throw new Error('« ' + adresse + ' » n’est pas un morceau HSCN converti par Humalis.');
+  const longueur = vue.getUint32(8, true);
+  return JSON.parse(new TextDecoder().decode(new Uint8Array(octets, 12, longueur)));
+}
+
+function construireHmodDepuisJson(json, octets) {
+  const vue = new DataView(octets);
+  const debut = 12 + vue.getUint32(8, true);
+  const f = ([o, n]) => new Float32Array(octets, debut + o, n);
+  const e = ([o, n]) => new Uint32Array(octets, debut + o, n);
+  return {
+    ...json,
+    primitives: json.maillages.map((liste) => liste.map((p) => ({ ...p, P: f(p.positions), N: f(p.normales), U: f(p.uvs), I: e(p.indices), J: p.articulations ? f(p.articulations) : null, W: p.poids ? f(p.poids) : null }))),
+    inverses: json.peaux.map((s) => f(s.inverses)),
+    pistes: json.animations.map((a) => ({ ...a, canaux: a.canaux.map((c) => ({ ...c, T: f(c.temps), V: f(c.valeurs) })) })),
+    blobs: typeof Blob === 'undefined' ? [] : json.images.map((im) => new Blob([new Uint8Array(octets, debut + im.debut, im.longueur)], { type: im.type })),
+  };
+}
+
+function construireHterrDepuisJson(json, octets) {
+  const vue = new DataView(octets);
+  const debut = 12 + vue.getUint32(8, true);
+  const f32 = ([o, n]) => new Float32Array(octets, debut + o, n);
+  return {
+    colonnes: json.colonnes,
+    lignes: json.lignes,
+    largeurDefaut: json.largeurDefaut,
+    profondeurDefaut: json.profondeurDefaut,
+    hauteurDefaut: json.hauteurDefaut,
+    origineDefaut: json.origineDefaut ?? [0, 0, 0],
+    tailleTuile: json.tailleTuile ?? 16,
+    hauteurs: f32(json.hauteurs),
+    normales: f32(json.normales),
+  };
+}
+
+const morceauxCaches = new Map();
+function morceauDe(adresse, redessiner, racine = '/') {
+  let entry = morceauxCaches.get(adresse);
+  if (!entry) {
+    entry = { pret: false, attente: [], formes: [] };
+    morceauxCaches.set(adresse, entry);
+    fetch(adresse).then((r) => {
+      if (!r.ok) throw new Error('le morceau « ' + adresse + ' » est introuvable.');
+      return r.arrayBuffer();
+    }).then((octets) => decoderEnArrierePlan('hscene', octets, adresse)).then(({ json }) => {
+      if (morceauxCaches.get(adresse) !== entry) return;
+      entry.formes = (json.formes ?? []).map((f) => {
+        const res = { ...f };
+        if (res.m) res.m = racine + 'modeles/' + res.m;
+        if (res.ml) res.ml = racine + 'modeles/' + res.ml;
+        if (res.ht) res.ht = racine + 'terrains/' + res.ht;
+        if (res.g === 'mods' && Array.isArray(res.src)) {
+          res.src = res.src.map((t) => ({ x: t[0], y: t[1], z: t[2], rx: t[3], ry: t[4], rz: t[5], echelle: t[6] }));
+        }
+        if (res.g === 'natif' && res.reg) res.r = res.reg;
+        return res;
+      });
+      entry.pret = true;
+      for (const r of entry.attente.splice(0)) r();
+    }).catch((erreur) => signalerErreur(erreur));
+  }
+  if (!entry.pret && redessiner && !entry.attente.includes(redessiner)) entry.attente.push(redessiner);
+  return entry.pret ? entry : undefined;
+}
 
 const PAS = 1000 / 60;
 const RAD = Math.PI / 180;
@@ -284,8 +438,9 @@ function terrainDe(adresse, redessiner) {
     fetch(adresse).then((r) => {
       if (!r.ok) throw new Error('le terrain « ' + adresse + ' » est introuvable.');
       return r.arrayBuffer();
-    }).then((octets) => {
-      Object.assign(t, lireHterr(octets, adresse), { pret: true });
+    }).then((octets) => decoderEnArrierePlan('hterr', octets, adresse)).then(({ json, octets }) => {
+      if (terrainsCaches.get(adresse) !== t) return;
+      Object.assign(t, construireHterrDepuisJson(json, octets), { pret: true });
       terrainsRevision.v++;
       for (const r of t.attente.splice(0)) r();
     }).catch((erreur) => signalerErreur(erreur));
@@ -398,8 +553,9 @@ function modeleDe(adresse, redessiner) {
     fetch(adresse).then((r) => {
       if (!r.ok) throw new Error('le modèle « ' + adresse + ' » est introuvable.');
       return r.arrayBuffer();
-    }).then((octets) => {
-      Object.assign(m, lireHmod(octets, adresse), { pret: true });
+    }).then((octets) => decoderEnArrierePlan('hmod', octets, adresse)).then(({ json, octets }) => {
+      if (modeles.get(adresse) !== m) return;
+      Object.assign(m, construireHmodDepuisJson(json, octets), { pret: true });
       for (const r of m.attente.splice(0)) r();
     }).catch((erreur) => signalerErreur(erreur));
   }
@@ -627,9 +783,11 @@ function programme(gl, sommets, pixels) {
 }
 function tamponDe(gl, g) {
   const vao = gl.createVertexArray();
+  const buffers = [];
   gl.bindVertexArray(vao);
   const attribut = (lieu, donnees, taille) => {
     const b = gl.createBuffer();
+    buffers.push(b);
     gl.bindBuffer(gl.ARRAY_BUFFER, b);
     gl.bufferData(gl.ARRAY_BUFFER, donnees instanceof Float32Array ? donnees : new Float32Array(donnees), gl.STATIC_DRAW);
     gl.enableVertexAttribArray(lieu);
@@ -644,10 +802,26 @@ function tamponDe(gl, g) {
     attribut(4, g.w, 4);
   }
   const bi = gl.createBuffer();
+  buffers.push(bi);
   gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, bi);
   gl.bufferData(gl.ELEMENT_ARRAY_BUFFER, g.i instanceof Uint32Array ? g.i : new Uint32Array(g.i), gl.STATIC_DRAW);
   gl.bindVertexArray(null);
-  return { vao, n: g.i.length };
+  return { vao, buffers, n: g.i.length };
+}
+function detruireTampon(gl, t) {
+  if (!t) return;
+  if (Array.isArray(t.buffers)) for (const b of t.buffers) gl.deleteBuffer(b);
+  if (t.vao) gl.deleteVertexArray(t.vao);
+}
+function detruireLotInstances(gl, lot) {
+  if (!lot) return;
+  for (const gpu of [lot.gpuP, lot.gpuL, lot.gpuOP, lot.gpuOL]) {
+    if (gpu?.vbo) { gl.deleteBuffer(gpu.vbo); gpu.vbo = null; gpu.cap = 0; gpu.nb = 0; }
+  }
+}
+function detruireTuilesTerrain(gl, tuiles) {
+  if (!Array.isArray(tuiles)) return;
+  for (const tuile of tuiles) for (const lod of tuile.lods) detruireTampon(gl, lod);
 }
 
 /** Le moteur d'une scène : son contexte WebGL 2, ses programmes, ses tampons et ses textures. */
@@ -732,11 +906,48 @@ function moteur3d(toile, redessiner) {
     return entry;
   };
   const textures = new Map();
-  /** Une texture lue d'une adresse ou d'un Blob (PNG, JPEG, WebP ou KTX2) : le blanc tant qu'elle arrive. */
-  const texture = (cle, source, defaut = blanc) => {
+  // File d'envois GPU étalée sur plusieurs images (budget ${BUDGET_ENVOI_GPU_OCTETS} o / ${BUDGET_ENVOI_GPU_MS} ms par image).
+  const fileEnvoisGpu = [];
+  const drainerEnvoisGpu = () => {
+    const debut = typeof performance !== 'undefined' ? performance.now() : Date.now();
+    let traites = 0, octets = 0;
+    while (fileEnvoisGpu.length > 0) {
+      const tache = fileEnvoisGpu[0];
+      if (traites > 0) {
+        if (octets + tache.octets > ${BUDGET_ENVOI_GPU_OCTETS}) break;
+        const maintenant = typeof performance !== 'undefined' ? performance.now() : Date.now();
+        if (maintenant - debut >= ${BUDGET_ENVOI_GPU_MS}) break;
+      }
+      fileEnvoisGpu.shift();
+      tache.executer();
+      traites++;
+      octets += tache.octets;
+    }
+    if (fileEnvoisGpu.length > 0) redessiner();
+  };
+  const annulerEnvoisZone = (nomZone) => {
+    for (let i = fileEnvoisGpu.length - 1; i >= 0; i--) {
+      if (fileEnvoisGpu[i].zone === nomZone) fileEnvoisGpu.splice(i, 1);
+    }
+  };
+  const parametrerTexture = (tex) => {
+    gl.bindTexture(gl.TEXTURE_2D, tex);
+    gl.generateMipmap(gl.TEXTURE_2D);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_LINEAR);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.REPEAT);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.REPEAT);
+    const extAniso = gl.getExtension('EXT_texture_filter_anisotropic') || gl.getExtension('WEBKIT_EXT_texture_filter_anisotropic') || gl.getExtension('MOZ_EXT_texture_filter_anisotropic');
+    if (extAniso) {
+      const maxAniso = gl.getParameter(extAniso.MAX_TEXTURE_MAX_ANISOTROPY_EXT) || 1;
+      gl.texParameterf(gl.TEXTURE_2D, extAniso.TEXTURE_MAX_ANISOTROPY_EXT, Math.min(8, maxAniso));
+    }
+  };
+  /** Une texture lue d'une adresse ou d'un Blob (PNG, JPEG, WebP ou KTX2) : étale l'envoi si > ${SEUIL_TRANCHE_TEXTURE} octets. */
+  const texture = (cle, source, defaut = blanc, zoneProprietaire = undefined) => {
     let t = textures.get(cle);
     if (!t) {
-      t = { tex: null };
+      t = { tex: null, enCours: true, annulee: false };
       textures.set(cle, t);
       const estKtx2 = (typeof source === 'string' && /\.ktx2(\?|$)/i.test(source)) || (typeof Blob !== 'undefined' && source instanceof Blob && source.type === 'image/ktx2');
       if (estKtx2) {
@@ -744,30 +955,84 @@ function moteur3d(toile, redessiner) {
           ? fetch(source).then((r) => { if (!r.ok) throw new Error('introuvable'); return r.arrayBuffer(); })
           : source.arrayBuffer();
         lireOctets.then((buf) => {
+          if (t.annulee || textures.get(cle) !== t) return;
           if (!chargeurKtx2) throw new Error('le décodeur KTX2 n’est pas chargé.');
-          return chargeurKtx2(gl, buf, cle);
-        }).then((tex) => {
-          t.tex = tex;
+          fileEnvoisGpu.push({
+            zone: zoneProprietaire,
+            octets: buf.byteLength,
+            executer: () => {
+              if (t.annulee || textures.get(cle) !== t) return;
+              Promise.resolve(chargeurKtx2(gl, buf, cle)).then((tex) => {
+                if (t.annulee || textures.get(cle) !== t) { if (tex) gl.deleteTexture(tex); return; }
+                t.tex = tex;
+                t.enCours = false;
+                redessiner();
+              }).catch((erreur) => signalerErreur(new Error('la texture KTX2 « ' + cle + ' » ne se lit pas : ' + erreur.message)));
+            },
+          });
           redessiner();
         }).catch((erreur) => signalerErreur(new Error('la texture KTX2 « ' + cle + ' » ne se lit pas : ' + erreur.message)));
       } else {
         const charger = typeof source === 'string' ? fetch(source).then((r) => r.blob()) : Promise.resolve(source);
         charger.then((b) => createImageBitmap(b, { imageOrientation: 'none' })).then((image) => {
-          const tex = gl.createTexture();
-          gl.bindTexture(gl.TEXTURE_2D, tex);
-          gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, image);
-          gl.generateMipmap(gl.TEXTURE_2D);
-          gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_LINEAR);
-          gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
-          gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.REPEAT);
-          gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.REPEAT);
-          const extAniso = gl.getExtension('EXT_texture_filter_anisotropic') || gl.getExtension('WEBKIT_EXT_texture_filter_anisotropic') || gl.getExtension('MOZ_EXT_texture_filter_anisotropic');
-          if (extAniso) {
-            const maxAniso = gl.getParameter(extAniso.MAX_TEXTURE_MAX_ANISOTROPY_EXT) || 1;
-            gl.texParameterf(gl.TEXTURE_2D, extAniso.TEXTURE_MAX_ANISOTROPY_EXT, Math.min(8, maxAniso));
+          if (t.annulee || textures.get(cle) !== t) { image.close?.(); return; }
+          const w = image.width, h = image.height;
+          const totalOctets = w * h * 4;
+          if (totalOctets > ${SEUIL_TRANCHE_TEXTURE} && typeof OffscreenCanvas !== 'undefined') {
+            // Grosse texture (> 256 Ko) : envoi étalé en tranches horizontales via gl.texSubImage2D.
+            const cnv = new OffscreenCanvas(w, h);
+            const ctx2d = cnv.getContext('2d');
+            ctx2d.drawImage(image, 0, 0);
+            const pixels = ctx2d.getImageData(0, 0, w, h).data;
+            image.close?.();
+            const tex = gl.createTexture();
+            t.texEnConstruction = tex;
+            gl.bindTexture(gl.TEXTURE_2D, tex);
+            gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, w, h, 0, gl.RGBA, gl.UNSIGNED_BYTE, null);
+            const lignesParTranche = Math.max(1, Math.floor(${SEUIL_TRANCHE_TEXTURE} / (w * 4)));
+            for (let y = 0; y < h; y += lignesParTranche) {
+              const ht = Math.min(lignesParTranche, h - y);
+              const tranche = pixels.subarray(y * w * 4, (y + ht) * w * 4);
+              const estDerniere = y + ht >= h;
+              fileEnvoisGpu.push({
+                zone: zoneProprietaire,
+                octets: tranche.byteLength,
+                executer: () => {
+                  if (t.annulee || textures.get(cle) !== t) {
+                    if (t.texEnConstruction) { gl.deleteTexture(t.texEnConstruction); t.texEnConstruction = null; }
+                    return;
+                  }
+                  gl.bindTexture(gl.TEXTURE_2D, tex);
+                  gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, y, w, ht, gl.RGBA, gl.UNSIGNED_BYTE, tranche);
+                  if (estDerniere) {
+                    parametrerTexture(tex);
+                    t.tex = tex;
+                    t.texEnConstruction = null;
+                    t.enCours = false;
+                    redessiner();
+                  }
+                },
+              });
+            }
+            redessiner();
+          } else {
+            fileEnvoisGpu.push({
+              zone: zoneProprietaire,
+              octets: totalOctets,
+              executer: () => {
+                if (t.annulee || textures.get(cle) !== t) { image.close?.(); return; }
+                const tex = gl.createTexture();
+                gl.bindTexture(gl.TEXTURE_2D, tex);
+                gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, image);
+                image.close?.();
+                parametrerTexture(tex);
+                t.tex = tex;
+                t.enCours = false;
+                redessiner();
+              },
+            });
+            redessiner();
           }
-          t.tex = tex;
-          redessiner();
         }).catch((erreur) => signalerErreur(new Error('la texture « ' + cle + ' » ne se lit pas : ' + erreur.message)));
       }
     }
@@ -776,7 +1041,68 @@ function moteur3d(toile, redessiner) {
   const tampons = new Map();
   const tuilesTerrains = new Map();
   const lotsInstances = new Map();
-  return { gl, formes, formesPeau, formesInst, ciel, ombre, ombrePeau, ombreInst, uboOs, tamponOs, geometries, blanc, normaleNeutre, ombreVide, cubeVide, preparerOmbres, chargerCubeCiel, texture, tampons, tuilesTerrains, lotsInstances };
+  // Suivi par comptage de références pour libérer sans fuite au déchargement des zones (niveau 5E).
+  const ressourcesParZone = new Map();
+  const refs = { tampons: new Map(), textures: new Map(), lots: new Map(), modeles: new Map(), terrains: new Map(), tuiles: new Map(), morceaux: new Map() };
+  const acquerirRessource = (nomZone, genre, cle) => {
+    if (!nomZone || !cle) return;
+    let ens = ressourcesParZone.get(nomZone);
+    if (!ens) { ens = new Set(); ressourcesParZone.set(nomZone, ens); }
+    const id = genre + '::' + cle;
+    if (ens.has(id)) return;
+    ens.add(id);
+    const carte = refs[genre];
+    carte.set(cle, (carte.get(cle) ?? 0) + 1);
+  };
+  const libererZone = (nomZone) => {
+    annulerEnvoisZone(nomZone);
+    const ens = ressourcesParZone.get(nomZone);
+    if (!ens) return;
+    for (const id of ens) {
+      const sep = id.indexOf('::');
+      const genre = id.slice(0, sep);
+      const cle = id.slice(sep + 2);
+      const carte = refs[genre];
+      const reste = (carte.get(cle) ?? 1) - 1;
+      if (reste <= 0) {
+        carte.delete(cle);
+        if (genre === 'tampons') { detruireTampon(gl, tampons.get(cle)); tampons.delete(cle); }
+        else if (genre === 'textures') {
+          const entry = textures.get(cle);
+          if (entry) {
+            entry.annulee = true;
+            if (entry.tex) gl.deleteTexture(entry.tex);
+            if (entry.texEnConstruction) gl.deleteTexture(entry.texEnConstruction);
+            textures.delete(cle);
+          }
+        } else if (genre === 'lots') { detruireLotInstances(gl, lotsInstances.get(cle)); lotsInstances.delete(cle); }
+        else if (genre === 'tuiles') { detruireTuilesTerrain(gl, tuilesTerrains.get(cle)); tuilesTerrains.delete(cle); }
+        else if (genre === 'modeles') { modeles.delete(cle); }
+        else if (genre === 'terrains') { terrainsCaches.delete(cle); }
+        else if (genre === 'morceaux') { morceauxCaches.delete(cle); }
+      } else {
+        carte.set(cle, reste);
+      }
+    }
+    ressourcesParZone.delete(nomZone);
+  };
+  const detruireTout = () => {
+    fileEnvoisGpu.length = 0;
+    for (const nomZone of [...ressourcesParZone.keys()]) libererZone(nomZone);
+    for (const t of tampons.values()) detruireTampon(gl, t);
+    tampons.clear();
+    for (const lot of lotsInstances.values()) detruireLotInstances(gl, lot);
+    lotsInstances.clear();
+    for (const tuiles of tuilesTerrains.values()) detruireTuilesTerrain(gl, tuiles);
+    tuilesTerrains.clear();
+    for (const entry of textures.values()) {
+      entry.annulee = true;
+      if (entry.tex) gl.deleteTexture(entry.tex);
+      if (entry.texEnConstruction) gl.deleteTexture(entry.texEnConstruction);
+    }
+    textures.clear();
+  };
+  return { gl, formes, formesPeau, formesInst, ciel, ombre, ombrePeau, ombreInst, uboOs, tamponOs, geometries, blanc, normaleNeutre, ombreVide, cubeVide, preparerOmbres, chargerCubeCiel, texture, tampons, tuilesTerrains, lotsInstances, drainerEnvoisGpu, acquerirRessource, libererZone, detruireTout };
 }
 
 // ─── Instanciation 3D, élagage frustum/portée et niveaux de détail (niveau 5D, phrase 46) ───
@@ -1019,8 +1345,132 @@ function avancer(etat) {
   if (c?.voulu && etat.oeil) etat.oeil = etat.oeil.map((v, i) => v + (c.voulu[i] - v) * 0.15);
 }
 
-function dessiner(m, etat, options, liste, toile) {
+/** Point d'ancrage qui décide du chargement des zones : la fiche suivie par la caméra, sinon l'œil de la caméra. */
+function ancreZones(etat, listeBrute) {
+  let cam;
+  for (const f of listeBrute) if (f.g === 'vue' || f.g === 'suit') cam = f;
+  if (cam?.g === 'suit' && cam.s && typeof cam.s === 'object') {
+    return [nombre(cam.s.x), nombre(cam.s.y), nombre(cam.s.z)];
+  }
+  if (etat.camera?.oeil) return etat.camera.oeil;
+  if (cam?.g === 'vue') return [nombre(cam.x), nombre(cam.y, 2), nombre(cam.z, 8)];
+  return [0, 2, 8];
+}
+
+/**
+ * Évalue les zones et morceaux autour de l'ancre (marge exacte +15 % au déchargement),
+ * précharge en arrière-plan (.hscene, .hmod, .hterr), libère sans fuite hors portée,
+ * et renvoie la liste aplatie des formes actives (globales + zones chargées) ainsi que les zones non chargées.
+ */
+function evaluerZonesWeb(m, etat, options, listeBrute) {
+  etat.zonesEtat ??= new Map();
+  const aDesZones = listeBrute.some((f) => f.g === 'zone' || f.g === 'morceau');
+  if (!aDesZones) {
+    etat.monde?.definirZonesNonChargees([]);
+    return listeBrute;
+  }
+  const ancre = ancreZones(etat, listeBrute);
+  const racine = options.racine ?? '/';
+  const actives = [];
+  const nonChargees = [];
+  let changement = false;
+
+  for (const f of listeBrute) {
+    if (f.g !== 'zone' && f.g !== 'morceau') {
+      f.$z = '__global__';
+      actives.push(f);
+      continue;
+    }
+    const nom = f.zn;
+    const zx = nombre(f.x), zy = nombre(f.y), zz = nombre(f.z);
+    const rayon = Math.max(0.001, nombre(f.r, 100));
+    const dist = Math.hypot(ancre[0] - zx, ancre[1] - zy, ancre[2] - zz);
+    const seuilDech = rayon + rayon * ${MARGE_DECHARGEMENT_ZONE};
+    let info = etat.zonesEtat.get(nom);
+    if (!info) {
+      info = { etat: 'dechargee' };
+      etat.zonesEtat.set(nom, info);
+    }
+
+    if (info.etat === 'dechargee') {
+      if (dist <= rayon) info.etat = 'chargement';
+    } else if (dist > seuilDech) {
+      info.etat = 'dechargee';
+      m?.libererZone(nom);
+      if (zonesChargees.get(nom) === true) {
+        zonesChargees.set(nom, false);
+        changement = true;
+      }
+    }
+
+    if (info.etat === 'dechargee') {
+      nonChargees.push({ nom, x: zx, y: zy, z: zz, r: rayon });
+      continue;
+    }
+
+    // Collecte les formes de la zone ou du morceau .hscene (chargé en arrière-plan via fetch + Worker).
+    let formesZone;
+    if (f.g === 'morceau') {
+      m?.acquerirRessource(nom, 'morceaux', f.hs);
+      const morceau = morceauDe(f.hs, options.redessiner, racine);
+      if (!morceau) {
+        nonChargees.push({ nom, x: zx, y: zy, z: zz, r: rayon });
+        continue;
+      }
+      formesZone = morceau.formes;
+    } else {
+      formesZone = typeof f.zc === 'function' ? f.zc() : [];
+    }
+
+    // Vérifie que tous les modèles et terrains de la zone sont décodés avant de la déclarer chargée.
+    let toutPret = true;
+    for (const sub of formesZone) {
+      if ((sub.g === 'mod' || sub.g === 'veh' || sub.g === 'mods') && sub.m) {
+        m?.acquerirRessource(nom, 'modeles', sub.m);
+        if (!modeleDe(sub.m, options.redessiner)) toutPret = false;
+        if (sub.ml) {
+          m?.acquerirRessource(nom, 'modeles', sub.ml);
+          if (!modeleDe(sub.ml, options.redessiner)) toutPret = false;
+        }
+      } else if (sub.g === 'terrain' && sub.ht) {
+        m?.acquerirRessource(nom, 'terrains', sub.ht);
+        if (!terrainDe(sub.ht, options.redessiner)) toutPret = false;
+      }
+    }
+
+    if (!toutPret) {
+      info.etat = 'chargement';
+      if (zonesChargees.get(nom) === true) {
+        zonesChargees.set(nom, false);
+        changement = true;
+      }
+      nonChargees.push({ nom, x: zx, y: zy, z: zz, r: rayon });
+      continue;
+    }
+
+    if (info.etat !== 'chargee') {
+      info.etat = 'chargee';
+      zonesChargees.set(nom, true);
+      changement = true;
+    }
+    for (const sub of formesZone) {
+      sub.$z = nom;
+      actives.push(sub);
+    }
+  }
+
+  etat.monde?.definirZonesNonChargees(nonChargees);
+  if (changement) {
+    zonesRevision.v++;
+    if (etat.monde) etat.monde.synchroniser(actives, (f) => geometrieDe(f, options.redessiner));
+  }
+  return actives;
+}
+
+function dessiner(m, etat, options, listeBrute, toile) {
   const gl = m.gl;
+  m.drainerEnvoisGpu();
+  const liste = evaluerZonesWeb(m, etat, options, listeBrute);
   const ratio = window.devicePixelRatio || 1;
   const largeur = Math.max(1, Math.round(toile.clientWidth * ratio)), hauteur = Math.max(1, Math.round((largeur * options.hauteur) / options.largeur));
   if (toile.width !== largeur || toile.height !== hauteur) { toile.width = largeur; toile.height = hauteur; }
@@ -1100,7 +1550,7 @@ function dessiner(m, etat, options, liste, toile) {
       const modL = f.ml ? modeleDe(f.ml, options.redessiner) : undefined;
       const rang = rangsLots.get(f.m) ?? 0;
       rangsLots.set(f.m, rang + 1);
-      const cleLot = f.m + '|' + (f.ml ?? '') + '#' + rang;
+      const cleLot = (f.$z ?? '__global__') + '|' + f.m + '|' + (f.ml ?? '') + '#' + rang;
       let lot = m.lotsInstances.get(cleLot);
       if (!lot) {
         lot = {
@@ -1115,6 +1565,7 @@ function dessiner(m, etat, options, liste, toile) {
         };
         m.lotsInstances.set(cleLot, lot);
       }
+      m.acquerirRessource(f.$z ?? '__global__', 'lots', cleLot);
       preparerLotInstances(gl, lot, f.src, modP, modL, f, camera, etat.vueProjection, porteeOmbres);
       lotsParForme.set(f, {
         lot,
@@ -1151,6 +1602,7 @@ function dessiner(m, etat, options, liste, toile) {
           tuiles = construireTuilesWeb(gl, t, p);
           m.tuilesTerrains.set(cleT, tuiles);
         }
+        m.acquerirRessource(f.$z ?? '__global__', 'tuiles', cleT);
         tuilesParTerrain.set(f, { tuiles, placement: p });
       }
     }
@@ -1372,13 +1824,16 @@ function dessiner(m, etat, options, liste, toile) {
     }
     gl.activeTexture(gl.TEXTURE0);
   };
-  const resoudreMat = (mat, couleurDefaut) => {
+  const resoudreMat = (mat, couleurDefaut, zoneProprietaire = '__global__') => {
     const couleur = lineaire(mat ? mat.c : couleurDefaut, [0.8, 0.8, 0.8]);
     const metal = nombre(mat?.m, 0);
     const rugosite = mat?.r !== undefined ? nombre(mat.r, 0.5) : mat?.rg ? 1.0 : 0.5;
-    const tex = mat?.t ? m.texture(mat.t, mat.t) : undefined;
-    const relief = mat?.rl ? m.texture(mat.rl, mat.rl, m.normaleNeutre) : undefined;
-    const carteRug = mat?.rg ? m.texture(mat.rg, mat.rg) : undefined;
+    if (mat?.t) m.acquerirRessource(zoneProprietaire, 'textures', mat.t);
+    if (mat?.rl) m.acquerirRessource(zoneProprietaire, 'textures', mat.rl);
+    if (mat?.rg) m.acquerirRessource(zoneProprietaire, 'textures', mat.rg);
+    const tex = mat?.t ? m.texture(mat.t, mat.t, m.blanc, zoneProprietaire) : undefined;
+    const relief = mat?.rl ? m.texture(mat.rl, mat.rl, m.normaleNeutre, zoneProprietaire) : undefined;
+    const carteRug = mat?.rg ? m.texture(mat.rg, mat.rg, m.blanc, zoneProprietaire) : undefined;
     const rep = mat?.rp !== undefined ? nombre(mat.rp, 1) : 1;
     return { couleur, metal, rugosite, tex, relief, carteRug, rep };
   };
@@ -1398,7 +1853,7 @@ function dessiner(m, etat, options, liste, toile) {
       const taille = f.g === 'sphere' ? [2 * nombre(f.r, 1), 2 * nombre(f.r, 1), 2 * nombre(f.r, 1)] : [nombre(f.l, 1), f.g === 'plan' ? 1 : nombre(f.h, 1), nombre(f.p, 1)];
       placer(u, depuisTRS(position, rotation, taille.map((t) => t * e)));
       const mat = f.mat ? etat.materiaux?.[f.mat] : undefined;
-      const rm = resoudreMat(mat, f.c);
+      const rm = resoudreMat(mat, f.c, f.$z ?? '__global__');
       materiau(u, rm.couleur, rm.metal, rm.rugosite, rm.tex, rm);
       const g = m.geometries[f.g];
       gl.bindVertexArray(g.vao);
@@ -1410,9 +1865,9 @@ function dessiner(m, etat, options, liste, toile) {
       gl.uniform1f(u.uRecoitOmbre, recoitOmbre);
       placer(u, identite());
       const mat = f.mat ? etat.materiaux?.[f.mat] : undefined;
-      const rm = resoudreMat(mat, f.c);
+      const rm = resoudreMat(mat, f.c, f.$z ?? '__global__');
       const matPente = f.mp ? etat.materiaux?.[f.mp] : undefined;
-      const pente = matPente ? resoudreMat(matPente, undefined) : null;
+      const pente = matPente ? resoudreMat(matPente, undefined, f.$z ?? '__global__') : null;
       materiau(u, rm.couleur, rm.metal, rm.rugosite, rm.tex, { ...rm, pente });
       const distMax = Math.max(infoT.placement.largeur, infoT.placement.profondeur);
       gl.enable(gl.CULL_FACE);
@@ -1437,6 +1892,8 @@ function dessiner(m, etat, options, liste, toile) {
           const cle = adresse + '#' + noeud.maillage + '#' + k + (estPeau ? '#peau' : '');
           let t = m.tampons.get(cle);
           if (!t) { t = tamponDe(gl, estPeau ? { p: p.P, n: p.N, u: p.U, i: p.I, j: p.J, w: p.W } : { p: p.P, n: p.N, u: p.U, i: p.I }); m.tampons.set(cle, t); }
+          const zProp = f.$z ?? '__global__';
+          m.acquerirRessource(zProp, 'tampons', cle);
           const u = utiliserFormes(estPeau ? m.formesPeau : m.formes);
           gl.uniform1f(u.uRecoitOmbre, recoitOmbre);
           if (estPeau) {
@@ -1448,9 +1905,15 @@ function dessiner(m, etat, options, liste, toile) {
           }
           const mat = modele.materiaux[p.materiau];
           const c = mat ? mat.couleur : [0.8, 0.8, 0.8, 1];
-          const texMod = mat && mat.texture !== undefined ? m.texture(adresse + '#image' + mat.texture, modele.blobs[mat.texture]) : undefined;
-          const relMod = mat && mat.relief !== undefined ? m.texture(adresse + '#image' + mat.relief, modele.blobs[mat.relief], m.normaleNeutre) : undefined;
-          const rugMod = mat && mat.carteRugosite !== undefined ? m.texture(adresse + '#image' + mat.carteRugosite, modele.blobs[mat.carteRugosite]) : undefined;
+          const cleTex = mat && mat.texture !== undefined ? adresse + '#image' + mat.texture : null;
+          const cleRel = mat && mat.relief !== undefined ? adresse + '#image' + mat.relief : null;
+          const cleRug = mat && mat.carteRugosite !== undefined ? adresse + '#image' + mat.carteRugosite : null;
+          if (cleTex) m.acquerirRessource(zProp, 'textures', cleTex);
+          if (cleRel) m.acquerirRessource(zProp, 'textures', cleRel);
+          if (cleRug) m.acquerirRessource(zProp, 'textures', cleRug);
+          const texMod = cleTex ? m.texture(cleTex, modele.blobs[mat.texture], m.blanc, zProp) : undefined;
+          const relMod = cleRel ? m.texture(cleRel, modele.blobs[mat.relief], m.normaleNeutre, zProp) : undefined;
+          const rugMod = cleRug ? m.texture(cleRug, modele.blobs[mat.carteRugosite], m.blanc, zProp) : undefined;
           materiau(u, [c[0], c[1], c[2]], mat ? mat.metal : 0, mat ? mat.rugosite : 0.5, texMod, { relief: relMod, carteRug: rugMod, rep: 1 });
           gl.bindVertexArray(t.vao);
           gl.drawElements(gl.TRIANGLES, t.n, gl.UNSIGNED_INT, 0);
@@ -1470,11 +1933,19 @@ function dessiner(m, etat, options, liste, toile) {
             const cle = adr + '#' + noeud.maillage + '#' + k + '#inst';
             let t = m.tampons.get(cle);
             if (!t) { t = tamponDe(gl, { p: p.P, n: p.N, u: p.U, i: p.I }); m.tampons.set(cle, t); }
+            const zProp = f.$z ?? '__global__';
+            m.acquerirRessource(zProp, 'tampons', cle);
             const mat = mod.materiaux[p.materiau];
             const c = mat ? mat.couleur : [0.8, 0.8, 0.8, 1];
-            const texMod = mat && mat.texture !== undefined ? m.texture(adr + '#image' + mat.texture, mod.blobs[mat.texture]) : undefined;
-            const relMod = mat && mat.relief !== undefined ? m.texture(adr + '#image' + mat.relief, mod.blobs[mat.relief], m.normaleNeutre) : undefined;
-            const rugMod = mat && mat.carteRugosite !== undefined ? m.texture(adr + '#image' + mat.carteRugosite, mod.blobs[mat.carteRugosite]) : undefined;
+            const cleTex = mat && mat.texture !== undefined ? adr + '#image' + mat.texture : null;
+            const cleRel = mat && mat.relief !== undefined ? adr + '#image' + mat.relief : null;
+            const cleRug = mat && mat.carteRugosite !== undefined ? adr + '#image' + mat.carteRugosite : null;
+            if (cleTex) m.acquerirRessource(zProp, 'textures', cleTex);
+            if (cleRel) m.acquerirRessource(zProp, 'textures', cleRel);
+            if (cleRug) m.acquerirRessource(zProp, 'textures', cleRug);
+            const texMod = cleTex ? m.texture(cleTex, mod.blobs[mat.texture], m.blanc, zProp) : undefined;
+            const relMod = cleRel ? m.texture(cleRel, mod.blobs[mat.relief], m.normaleNeutre, zProp) : undefined;
+            const rugMod = cleRug ? m.texture(cleRug, mod.blobs[mat.carteRugosite], m.blanc, zProp) : undefined;
             materiau(u, [c[0], c[1], c[2]], mat ? mat.metal : 0, mat ? mat.rugosite : 0.5, texMod, { relief: relMod, carteRug: rugMod, rep: 1 });
             lierVboInstances(gl, t, gpu.vbo);
             gl.drawElementsInstanced(gl.TRIANGLES, t.n, gl.UNSIGNED_INT, 0, gpu.nb);
@@ -1575,17 +2046,19 @@ export function scene3dHumalis(toile, options) {
   effet(() => {
     if (options.boucle) void tic.v;
     void terrainsRevision.v;
+    void zonesRevision.v;
     try {
       liste = options.dessiner();
-      for (const f of liste) {
+      const actives = evaluerZonesWeb(m, etat, options, liste);
+      for (const f of actives) {
         if (f.g === 'terrain' && f.ht && f.hf) {
           placementsTerrains.set(f.hf, { url: f.ht, ox: nombre(f.x), oy: nombre(f.y), oz: nombre(f.z), largeur: Math.max(0.1, nombre(f.l, 100)), profondeur: Math.max(0.1, nombre(f.p, 100)), hauteur: Math.max(0.01, nombre(f.h, 20)) });
           terrainDe(f.ht, redessiner);
         }
       }
       etat.materiaux = options.materiaux;
-      // La physique (niveau 4) : chaque forme solide retrouve son corps, ou en crée un.
-      etat.monde?.synchroniser(liste, (f) => geometrieDe(f, redessiner));
+      // La physique (niveau 4/5E) : seules les formes actives (globales + zones chargées) ont un corps Jolt.
+      etat.monde?.synchroniser(actives, (f) => geometrieDe(f, redessiner));
     } catch (erreur) {
       signalerErreur(erreur);
       liste = [];
@@ -1629,6 +2102,7 @@ export function scene3dHumalis(toile, options) {
   toile.addEventListener('webglcontextrestored', () => redessiner());
   nettoyer(() => {
     scenes.delete(entree);
+    m?.detruireTout();
     etat.monde?.fermer();
     suivi?.disconnect();
     if (dessin) cancelAnimationFrame(dessin);
@@ -1649,7 +2123,7 @@ export function scene3dHumalis(toile, options) {
 
 // ─── Les formes 3d en JavaScript ───
 
-const GENRES_3D_JS: Partial<Record<FormeRI['genre'], string>> = { vue: 'vue', poursuite: 'suit', modele: 'mod', modeles: 'mods', cube: 'cube', sphere: 'sphere', plan: 'plan', terrain: 'terrain', soleil: 'soleil', lumiere: 'lum', ambiante: 'amb', natif: 'natif', vehicule: 'veh', personnage: 'perso', ciel: 'ciel', brouillard: 'brouillard' };
+const GENRES_3D_JS: Partial<Record<FormeRI['genre'], string>> = { vue: 'vue', poursuite: 'suit', modele: 'mod', modeles: 'mods', cube: 'cube', sphere: 'sphere', plan: 'plan', terrain: 'terrain', zone: 'zone', morceau: 'morceau', soleil: 'soleil', lumiere: 'lum', ambiante: 'amb', natif: 'natif', vehicule: 'veh', personnage: 'perso', ciel: 'ciel', brouillard: 'brouillard' };
 
 /** Une forme 3d en objet court : { g, x, y, z, … } (voir `dessiner` dans JEUX3D_JS). */
 export function forme3dJs(f: FormeRI, t: TraduireJs, racine: '/' | '' = '/'): string {
@@ -1717,6 +2191,10 @@ export function forme3dJs(f: FormeRI, t: TraduireJs, racine: '/' | '' = '/'): st
     ['pt', f.genre === 'modeles' ? x(f.portee) : undefined],
     ['ml', (f.genre === 'modele' || f.genre === 'modeles') && f.modeleLointain !== undefined ? chaine(`${racine}modeles/${nomDeLaCopie(f.modeleLointain)}.hmod`) : undefined],
     ['dl', x(f.distanceLointain)],
+    // Niveau 5E : monde par morceaux (zone et morceau .hscene, phrase 48).
+    ['zn', (f.genre === 'zone' || f.genre === 'morceau') && f.nomZone !== undefined ? chaine(f.nomZone) : undefined],
+    ['hs', f.genre === 'morceau' && f.fichier !== undefined ? chaine(`${racine}morceaux/${nomDeLaCopie(f.fichier)}`) : undefined],
+    ['zc', f.genre === 'zone' && f.corps ? `() => ${formes3dJs(f.corps, t, racine)}` : undefined],
   ];
   return `{ ${champs.filter(([, v]) => v !== undefined).map(([k, v]) => `${k}: ${v}`).join(', ')} }`;
 }
@@ -1762,6 +2240,7 @@ export function litLaSouris(texte: string): boolean {
 export function reglagesScene3dJs(scene: SceneRI, t: TraduireJs, extra: { boucle: boolean; description: string; souris: boolean }, racine: '/' | '' = '/'): string {
   return [
     `id: ${chaine(scene.id)}`,
+    `racine: ${chaine(racine)}`,
     `largeur: ${scene.largeur}`,
     `hauteur: ${scene.hauteur}`,
     `description: () => ${extra.description}`,

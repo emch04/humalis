@@ -162,7 +162,7 @@ describe('jeux, niveau 4 — les applications natives', () => {
     expect(PHYSIQUE_H).toContain('int hp_corps(double x, double y, double z, double *etat);');
     expect(PHYSIQUE_CPP).toContain('#include <Jolt/Physics/Vehicle/WheeledVehicleController.h>');
     expect(PHYSIQUE_CPP).toContain('#define VERROU std::lock_guard<std::recursive_mutex> garde(verrou())');
-    expect(PHYSIQUE_CPP.match(/\n  VERROU;/g)!.length).toBe(18);
+    expect(PHYSIQUE_CPP.match(/\n  VERROU;/g)!.length).toBe(19);
     expect(PHYSIQUE_JNI_CPP).toContain('env->FindClass("CLASSE_HUMALIS")');
   });
 
