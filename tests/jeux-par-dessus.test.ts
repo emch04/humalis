@@ -368,9 +368,16 @@ describe('Apple, Android et Windows', () => {
     expect(jeux3d).toContain('setViewport(MTLViewport(');
     expect(jeux3d).toContain('if (mode == 3) return float4(p.soleil.xyz, 1.0f);');
     expect(jeux3d).toContain('p2.depthAttachment.loadAction = .clear');
+    // La validation Metal refuse setDepthStencilState(nil) : un état sans profondeur, créé une fois.
+    expect(jeux3d).toContain('enc2.setDepthStencilState(sansProfondeur)');
+    expect(jeux3d).not.toContain('setDepthStencilState(nil)');
+    expect(code).toContain('RangeeHumalis(milieu: true)');
     const jeux = fichier(res.fichiers, 'Humalis/Jeux.swift');
     expect(jeux).toContain('final class CasesVueDessusHumalis');
     expect(jeux).toContain('g.safeAreaInsets.top');
+    // Les côtés au tiers de la largeur ; le milieu en surcouche, qui déborde sans pousser les autres rangées.
+    expect(jeux).toContain('large / 3');
+    expect(jeux).toContain('.overlay { ZStack { contenu() } }');
     expect(equilibre(jeux3d)).toBe(true);
     expect(equilibre(jeux)).toBe(true);
     const deux = tout(genererProjetApple(compiler(source2d).application!, { nom: 'jeu', source: 'jeu.humalis' }).fichiers);
@@ -393,6 +400,9 @@ describe('Apple, Android et Windows', () => {
     const jeux = fichier(res.fichiers, '/Jeux.kt');
     expect(jeux).toContain('WindowInsets.safeDrawing');
     expect(jeux).toContain('object CasesVueDessusHumalis');
+    expect(code).toContain('RangeeHumalis(milieu = true)');
+    expect(jeux).toContain('Modifier.wrapContentHeight(unbounded = true)');
+    expect(jeux).toContain('1f / 3f');
     expect(equilibre(jeux3d)).toBe(true);
     expect(equilibre(jeux)).toBe(true);
     const deux = tout(genererProjetAndroid(compiler(source2d).application!, { nom: 'jeu', source: 'jeu.humalis' }).fichiers);
@@ -413,6 +423,7 @@ describe('Apple, Android et Windows', () => {
     const jeux = res.fichiers.get('Humalis/Jeux.cs') ?? '';
     expect(jeux).toContain('public static class CasesVueDessusHumalis');
     expect(jeux).toContain('AutomationControlType.Image');
+    expect(jeux).toContain('new GridLength(1, GridUnitType.Star)');
     expect(equilibre(jeux3d)).toBe(true);
     expect(equilibre(jeux)).toBe(true);
     const deux = tout(genererProjetWindows(compiler(source2d).application!, { nom: 'jeu', source: 'jeu.humalis' }).fichiers);
@@ -438,5 +449,11 @@ describe('Apple, Android et Windows', () => {
       const r = g(app, { nom: 'interface', source: 'interface.humalis' });
       expect(r.diagnostics.filter((d) => d.gravite === 'erreur')).toEqual([]);
     }
+  });
+
+  it('la progression dit sa description à TalkBack et au Narrateur', () => {
+    const app = compiler(page3d(['par-dessus la scene :', '>progression vie avec maximum 100 et description "Vie" en haut a droite'])).application!;
+    expect(tout(genererProjetAndroid(app, { nom: 'course', source: 'course.humalis' }).fichiers)).toContain('.semantics { contentDescription = "Vie" }');
+    expect(tout(genererProjetWindows(app, { nom: 'course', source: 'course.humalis' }).fichiers)).toContain(', nom: "Vie")');
   });
 });
