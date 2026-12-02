@@ -5,6 +5,7 @@
 
 import { JEUX_SWIFT } from './jeux.js';
 import { JEUX3D_SWIFT } from './jeux3d.js';
+import { NAVIGATION_SWIFT } from '../commun/navigation3d.js';
 import { CARTE_SWIFT } from './gpu.js';
 import { CAPTURES, emploieCaptures } from './captures.js';
 
@@ -1633,7 +1634,11 @@ export function fichiersElements(code: string): Map<string, string> {
   // Les jeux : scènes, « a chaque image », clavier, manettes, doigt et sons (jeux.ts).
   if (emploie(/\b(SceneHumalis|Scene3dHumalis|JeuHumalis|boucleDeJeu)\b/)) fichiers.set('Humalis/Jeux.swift', JEUX_SWIFT);
   // La 3D : Metal (jeux3d.ts).
-  if (emploie(/\b(Scene3dHumalis|Camera3dHumalis)\b/)) fichiers.set('Humalis/Jeux3D.swift', JEUX3D_SWIFT);
+  if (emploie(/\b(Scene3dHumalis|Camera3dHumalis)\b/)) {
+    fichiers.set('Humalis/Jeux3D.swift', JEUX3D_SWIFT);
+    // Les chemins (niveau 5F) : la scène charge les cartes navigables, les pages y cherchent leurs chemins.
+    fichiers.set('Humalis/Navigation3D.swift', NAVIGATION_SWIFT);
+  }
   // La carte graphique : Metal, en précision simple (gpu.ts).
   if (emploie(/\bCarteGraphiqueHumalis\./)) fichiers.set('Humalis/CarteGraphique.swift', CARTE_SWIFT);
   if (emploie(/\b(ChoixFichierHumalis|FichierChoisi|televerser)\b/)) fichiers.set('Humalis/Fichiers.swift', FICHIERS);

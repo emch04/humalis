@@ -4,6 +4,7 @@ import { lireEnteteKtx2 } from '../medias/ktx2.js';
 import { chargerModeles3d } from '../ri/modeles.js';
 import { chargerMorceaux3d } from '../ri/hscene.js';
 import { chargerTerrains3d } from '../ri/terrain.js';
+import { chargerNavigation3d, type MemoireNavigation } from '../ri/navigation/index.js';
 import type { Ressources } from './noyau.js';
 import { joltWebDuCache } from './jolt-cache.js';
 
@@ -14,6 +15,8 @@ const cheminJolt = '/humalis/jolt-physics.wasm-compat.js';
 export function preparationJeux3d(dire: (message: string) => void): NonNullable<Ressources['jeux3d']> {
   let jolt: string | undefined;
   let licenceJolt: string | undefined;
+  // Les tuiles des cartes navigables déjà construites : seules celles dont les formes changent sont refaites.
+  const memoireNavigation: MemoireNavigation = new Map();
   return {
     charger(application, lire) {
       // Les morceaux .hscene (5E) d'abord : les modèles et terrains qu'ils posent sont convertis avec les autres,
@@ -25,10 +28,12 @@ export function preparationJeux3d(dire: (message: string) => void): NonNullable<
       if (morceaux.erreurs.length > 0) return { medias: morceaux.medias, erreurs: morceaux.erreurs };
       const modeles = chargerModeles3d(application, lire, morceaux.modelesSupplementaires);
       const terrains = chargerTerrains3d(application, lire, morceaux.terrainsSupplementaires);
-      return {
-        medias: new Map([...morceaux.medias, ...modeles.medias, ...terrains.medias]),
-        erreurs: [...modeles.erreurs, ...terrains.erreurs],
-      };
+      const medias = new Map([...morceaux.medias, ...modeles.medias, ...terrains.medias]);
+      // Les cartes navigables (5F) : servies sous /navigation/, comme les morceaux sous /morceaux/.
+      if (memoireNavigation.size > 20000) memoireNavigation.clear();
+      const navigation = chargerNavigation3d(application, medias, memoireNavigation);
+      for (const [c, info] of navigation.medias) medias.set(c, info);
+      return { medias, erreurs: [...modeles.erreurs, ...terrains.erreurs, ...navigation.erreurs] };
     },
     verifierTexture: lireEnteteKtx2,
     completer(fichiers) {

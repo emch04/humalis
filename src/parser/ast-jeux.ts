@@ -52,7 +52,7 @@ export type GenreForme = 'rectangle' | 'cercle' | 'ligne' | 'image' | 'texte' | 
  * physique) ajoute `vehicule` (« vehicule a … avec modele "voiture.glb" et masse 1200 et 4 roues de rayon 0,35 ») et
  * `personnage` (« personnage a heros.x, heros.y, heros.z de 1,8 metres »).
  */
-export type GenreForme3d = 'vue' | 'poursuite' | 'modele' | 'modeles' | 'cube' | 'sphere' | 'plan' | 'soleil' | 'lumiere' | 'ambiante' | 'natif' | 'vehicule' | 'personnage' | 'ciel' | 'brouillard' | 'terrain' | 'zone' | 'morceau';
+export type GenreForme3d = 'vue' | 'poursuite' | 'modele' | 'modeles' | 'cube' | 'sphere' | 'plan' | 'soleil' | 'lumiere' | 'ambiante' | 'natif' | 'vehicule' | 'personnage' | 'ciel' | 'brouillard' | 'terrain' | 'zone' | 'morceau' | 'navigation';
 
 /** Une forme d'une scène : « rectangle a x, y de 40 par 10 », « cercle a x, y de rayon 8 »… */
 export interface FormeScene {
@@ -164,6 +164,11 @@ export interface FormeScene {
   nomZone?: string;
   /** Les formes et boucles à l'intérieur d'un bloc « zone "…" … : ». */
   corps?: Instruction[];
+  // ─── Niveau 5F : chemins et navigation (phrase 50) ───
+  /** « navigation pour marcheur … avec pente maximale 45 degres » (45 sans elle) ; la hauteur et le rayon du marcheur sont `hauteur` et `rayon`. */
+  penteMaximale?: Expression;
+  /** « … et hauteur de marche 0,4 metre » (0,4 sans elle). */
+  hauteurMarche?: Expression;
   ligne: number;
 }
 
@@ -274,7 +279,7 @@ export type BoutonManette = (typeof BOUTONS_MANETTE)[number];
  */
 export interface ValeurJeu {
   type: 'ValeurJeu';
-  operation: 'touche' | 'bouton' | 'axe' | 'sceneTouchee' | 'point' | 'collision' | 'collisions' | 'doigts' | 'deplacer' | 'rebondir' | 'souris' | 'objetTouche' | 'vitesse' | 'rayon' | 'corps' | 'hauteurTerrain' | 'zoneChargee';
+  operation: 'touche' | 'bouton' | 'axe' | 'sceneTouchee' | 'point' | 'collision' | 'collisions' | 'doigts' | 'deplacer' | 'rebondir' | 'souris' | 'objetTouche' | 'vitesse' | 'rayon' | 'corps' | 'hauteurTerrain' | 'zoneChargee' | 'chemin';
   touche?: string;
   bouton?: BoutonManette;
   axe?: 'horizontal' | 'vertical';

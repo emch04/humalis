@@ -18,3 +18,8 @@ comme étant Humalis.
 Le code que Humalis produit (sites, applications, serveurs) appartient à
 la personne qui l'a écrit en Humalis, sans aucune obligation envers les
 auteurs de Humalis.
+
+La construction des cartes navigables des jeux 3d (src/ri/navigation/) suit les
+algorithmes de Recast, et la recherche de chemins (src/cibles/commun/navigation3d.ts)
+ceux de Detour (recastnavigation, licence zlib) : ils sont réécrits ici, aucun
+fichier de ces bibliothèques n'est recopié.
