@@ -1180,6 +1180,17 @@ export class Valeurs {
         const res = v.fichier !== undefined ? `${nomDeLaCopie(v.fichier)}.hterr`.replace(/[^A-Za-z0-9._-]/g, '_') : '';
         return { code: `Camera3dHumalis.hauteurTerrain(${chaineSwift(v.fichier ?? '')}, ${chaineSwift(res)}, ${this.nombre(v.gauche!)}, ${this.nombre(v.droite!)})`, type: NOMBRE, opt: false };
       }
+      case 'zoneChargee':
+        return { code: `Camera3dHumalis.zoneChargee(${chaineSwift(v.zone ?? '')})`, type: BOOLEEN, opt: false };
+      // Le niveau 5F : les chemins (Humalis/Navigation3D.swift).
+      case 'chemin': {
+        const etape: TypeValeur = { genre: 'fiche', champs: ['x', 'y', 'z'].map((nom) => ({ nom, type: NOMBRE })) };
+        const type: TypeValeur = { genre: 'liste', de: etape };
+        const champ = (nom: string) => this.types.champ(etape, nom)?.swift ?? nom;
+        const ressource = (v.fichier ?? '').replace(/[^A-Za-z0-9._-]/g, '_');
+        const appel = `NavigationHumalis.chemin(${chaineSwift(ressource)}, ${this.place3d(this.expr(v.gauche!))}, ${this.place3d(this.expr(v.droite!))})`;
+        return { code: `${appel}.map { ${this.types.swift(etape)}(${['x', 'y', 'z'].map((c) => `${champ(c)}: $0.${c}`).join(', ')}) }`, type, opt: false };
+      }
     }
   }
 

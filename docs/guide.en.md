@@ -1655,6 +1655,29 @@ page "garage" :
   `modele lointain "tour-loin.glb" apres 100 metres` also works on a single `modele`, with a ±5% hysteresis margin
   around the distance threshold to prevent flickering. The [forest example](../exemples/jeux/foret/foret.humalis)
   places over a thousand pine trees across a mountainous terrain with distant LOD models and sun shadows.
+- World streaming (zones and chunks): to build a large world without keeping everything resident in memory, split a
+  `scene 3d` into inline zones (`zone "village" autour de 200, 0, -150 de rayon 180 metres :` followed by its indented
+  shapes) or external chunk files (`morceau "foret-nord.hscene" autour de 0, 0, -400 de rayon 240 metres`). A zone loads
+  automatically when the camera (or followed record) enters its radius and unloads past 115% of that radius (a 15%
+  hysteresis margin preventing rapid toggling), decoding models, terrains and chunks off the main thread and spreading
+  GPU uploads across frames to preserve smooth 60 fps playback. On unload, GPU buffers, textures, instance batches and
+  physics bodies exclusive to the zone are released cleanly with zero leaks; if a dynamic body enters a zone that is
+  still loading, its physics step is paused until the zone's colliders are ready so it never falls through missing
+  ground. A `.hscene` file uses the exact same grammar as the inside of a `scene 3d` (shapes, models, terrains, local
+  lights and constant `variable` declarations for `modeles … selon`), is validated and compiled to a compact binary
+  `HSCN` container at build time, and takes its file stem (without `.hscene`) as its zone name. In the page or in
+  `a chaque image`, test whether a zone is ready with `si la zone "village" est chargee :` (or `n'est pas chargee`).
+  The [world example](../exemples/jeux/monde/monde.humalis) travels across multiple zones including a `.hscene` chunk.
+- Paths and navigation: `navigation pour marcheur de hauteur 1,8 metres et rayon 0,4 metre` inside a `scene 3d`
+  (settings: `avec pente maximale 45 degres et hauteur de marche 0,4 metre`, which are the defaults) builds at compile
+  time the map of where this walker can go, from the terrain and the static shapes (those the physics sees as solid):
+  it keeps a margin of the walker's radius along walls, leaves out slopes that are too steep and ceilings that are too
+  low, and climbs steps that are low enough. `chemin depuis sentinelle vers voyageur` (two records with `x`, `y` and
+  `z`) returns the list of steps `{ x, y, z }` of the shortest path: the start, each corner to go around, the end; the
+  list is empty when there is no way through. Only shapes whose place is known at compile time enter the map (written
+  numbers, calculations, `pour chaque` loops over a list that never changes); the others get a warning. Each `.hscene`
+  chunk has its own map, which replaces the scene's around it while it is loaded. One navigation per page. The [paths
+  example](../exemples/jeux/chemins/chemins.humalis) makes a walker go around walls and a steep hill.
 - Materials: `materiau "name" avec couleur … et metal 0,9 et rugosite 0,2 et texture "paint.png"`, in the page;
   metal and roughness go from 0 to 1 (the glTF model). A material can also take a tangent-space normal map
   (`et relief "roche-relief.ktx2"`), a roughness map (`et rugosite "roche-rugosite.ktx2"`), texture tiling
@@ -1830,6 +1853,57 @@ page "clairiere" :
   [clearing example](../exemples/jeux/son/son.humalis) brings it all together.
 
 ---
+
+### Games: the interface over the scene
+
+A score, a health bar, a pause button or a minimap stay fixed on screen while the scene moves: write them in a
+`par-dessus la scene :` block, inside the scene (2d or 3d), once.
+
+```humalis
+page "course" :
+    variable voiture = fiche avec x 0 et y 0 et z 0 et largeur 2 et hauteur 1,4 et profondeur 4 et rotation 0
+    variable tour = 1
+    variable vie = 80
+    variable en_pause = faux
+
+    titre "Course"
+    scene 3d "course" de 960 par 540 avec description "A car on a track" :
+        camera qui suit voiture a 7 metres derriere
+        plan a 0, 0, 0 de 200 par 200 avec couleur "#4f7a3a"
+        cube a voiture.x, 0,5, voiture.z de 2 par 1 par 4 avec couleur rouge
+        par-dessus la scene :
+            texte "Lap {tour} of 3" en haut a gauche avec taille grande
+            progression vie avec maximum 100 et description "Health" en haut a droite
+            bouton "Pause" en bas a droite
+            vue de dessus de 160 par 160 en bas a gauche qui suit voiture
+            si en_pause est vrai :
+                texte "Paused" au centre avec taille tres_grande
+
+    quand l'utilisateur clique sur "Pause" :
+        changer en_pause par vrai
+```
+
+- The block holds **ordinary page elements** (`texte`, `titre`, `sous-titre`, `bouton`, `image`, `icone`,
+  `progression`, `badge`, `compteur`, `etoiles`, `chargement`, `avatar`) with their usual options and events, and
+  `si` blocks. They do not move with the camera and stay real elements: read by VoiceOver, TalkBack and screen
+  readers, reachable with the keyboard.
+- Each element says where it goes, at the end of the line or right after its text: `en haut a gauche` (top left),
+  `en haut` (top), `en haut a droite` (top right), `a gauche` (left), `au centre` (centre), `a droite` (right),
+  `en bas a gauche` (bottom left), `en bas` (bottom), `en bas a droite` (bottom right). Two elements in the same place
+  stack from the edge towards the centre (at the bottom, the first one written is at the edge). A margin keeps them
+  off the edge, and the screen's safe area (notch, rounded corners) is respected. Places are only written in this
+  block.
+- `vue de dessus de 160 par 160 en bas a gauche` adds a minimap: a second camera looking down, drawn in a box whose
+  size is in scene units (it grows with the scene). In a 3d scene, `qui suit voiture` centres it on a record and
+  `avec hauteur 120 metres` sets how much it shows (without it, enough to see every placed shape); north is up. In a
+  2d scene it shows the whole scene (or the world of the following camera), with a white frame around what the camera
+  sees.
+- The minimap is one extra, lighter pass per frame: no shadows, no sky or fog, and the coarsest terrain level of
+  detail.
+- Produced for the web and desktop (HTML elements over the canvas), Apple (`.overlay` over the Metal view), Android
+  (`Box` over the `GLSurfaceView`) and Windows (a WPF grid over the scene). The [race
+  example](../exemples/jeux/interface/interface.humalis) brings together score, health bar, pause button, lane buttons
+  and a minimap that follows the car.
 
 ### Games: local saves and achievements
 

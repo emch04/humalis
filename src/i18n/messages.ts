@@ -96,6 +96,7 @@ export const MESSAGES: Versions[] = [
   { fr: 'Fermer le message', en: 'Close the message' },
   { fr: 'Aller au contenu', en: 'Skip to content' },
   { fr: 'Fermer', en: 'Close' },
+  { fr: 'Vue de dessus', en: 'Top view' },
   { fr: 'Copié', en: 'Copied' },
   { fr: 'Copier', en: 'Copy' },
   { fr: 'Copie impossible.', en: 'Could not copy.' },

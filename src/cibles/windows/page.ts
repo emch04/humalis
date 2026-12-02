@@ -4,6 +4,7 @@
  * l'affichage une seule expression qui assemble les éléments de la bibliothèque (UI.*).
  */
 import type { FormeRI, SceneRI } from '../../ri/jeux.js';
+import { PLACES_ECRAN } from '../../parser/ast-jeux.js';
 import type { ComposantHumalis, Ecran, Etat, Gestionnaire, NoeudVue, Option, Saisie, Valeur } from '../../ri/types.js';
 import type { Diagnostic } from '../../analyse/erreurs.js';
 import { simplifier } from '../../analyse/elements.js';
@@ -486,7 +487,10 @@ export class GenerateurBloc implements HoteActions {
       case 'graphique':
         return this.graphique(n);
       case 'scene':
-        return this.scene(n);
+        return this.parDessus(n, this.scene(n), boucles, formulaire);
+      case 'vueDessus':
+        // La case de la vue de dessus (I3) : la scène y dessine sa seconde passe.
+        return `JeuHumalis.CaseVueDessus(${chaineCs(n.scene)}, ${n.rang}, ${n.largeur}, ${n.hauteur}, ${n.largeurScene})`;
       case 'carte':
         return this.carte(n);
       case 'marqueur':
@@ -497,6 +501,22 @@ export class GenerateurBloc implements HoteActions {
   }
 
   // ─── Les jeux (src/cibles/windows/jeux.ts) ───────────────────────────────
+
+  /**
+   * « par-dessus la scene » (I1, I2) : JeuHumalis.ParDessus pose la scène et, au-dessus, ses éléments à leurs places,
+   * chacun écrit comme dans la page. Sans le bloc, la scène seule, comme avant.
+   */
+  private parDessus(n: SceneRI, scene: string, boucles: string[], formulaire: string | undefined): string {
+    if (!n.parDessus?.length) return scene;
+    const places = PLACES_ECRAN.filter((p) => n.parDessus!.some((e) => e.place === p)).map((p) => {
+      const elements = n.parDessus!.filter((e) => e.place === p).map((e) => this.noeud(e.noeud, boucles, formulaire)).filter((c): c is string => c !== undefined);
+      return `(${chaineCs(p)}, new UIElement?[] { ${elements.join(', ')} })`;
+    });
+    return `JeuHumalis.ParDessus(${scene}, ${places.join(', ')})`;
+  }
+
+  /** Vrai pendant l'écriture des formes d'une scène 3d (la forme « dessus » y est une Forme3dJeu). */
+  private dansScene3d = false;
 
   /** Une scène : JeuHumalis.Scene, et ses formes relues dans une fermeture à chaque dessin. */
   private scene(n: SceneRI): string {
@@ -511,7 +531,14 @@ export class GenerateurBloc implements HoteActions {
         m.carteRugosite !== undefined ? `CarteRugosite: ${chaineCs(nomDeLaCopie(m.carteRugosite))}` : '',
         m.repetition ? `Repetition: ${this.x.enNombre(m.repetition)}` : '',
       ].filter(Boolean).join(', ')})`);
-      const formes3d = `() =>\n{\n    var formes = new System.Collections.Generic.List<Forme3dJeu>();\n${this.formesCs(n.corps).map((l) => `    ${l}`).join('\n')}\n    return formes;\n}`;
+      this.dansScene3d = true;
+      let lignes3d: string[];
+      try {
+        lignes3d = this.formesCs(n.corps);
+      } finally {
+        this.dansScene3d = false;
+      }
+      const formes3d = `() =>\n{\n    var formes = new System.Collections.Generic.List<Forme3dJeu>();\n${lignes3d.map((l) => `    ${l}`).join('\n')}\n    return formes;\n}`;
       const souris = /"operation":"souris"/.test(JSON.stringify(this.ecran.gestionnaires));
       // Niveau 4 : le monde de la physique (Jolt), et sa gravité relue à chaque image.
       const physique = n.physique ? `, physique: () => new MondePhysiqueHumalis(), gravite: () => ${n.gravite ? this.x.enNombre(n.gravite) : '9.81'}` : '';
@@ -522,23 +549,23 @@ export class GenerateurBloc implements HoteActions {
     return `JeuHumalis.Scene(${chaineCs(n.id)}, ${n.largeur}, ${n.hauteur}, () => ${this.x.enTexte(n.description)}, ${n.fond ? `() => ${this.x.enTexte(n.fond)}` : 'null'}, ${this.jeuEnBoucle ? 'true' : 'false'}, ${touche ?? 'null'}, ${formes}${sceneAnimee(n) ? ', anime: true' : ''})`;
   }
 
-  private formesCs(noeuds: NoeudVue[]): string[] {
+  private formesCs(noeuds: NoeudVue[], cible = 'formes'): string[] {
     const lignes: string[] = [];
     for (let i = 0; i < noeuds.length; i++) {
       const m = noeuds[i]!;
-      if (m.type === 'forme') lignes.push(`formes.Add(${this.formeCs(m)});`);
+      if (m.type === 'forme') lignes.push(`${cible}.Add(${this.formeCs(m)});`);
       else if (m.type === 'condition') {
-        lignes.push(`if (${this.x.condition(m.test)})`, '{', ...this.formesCs(m.alors).map((l) => `    ${l}`), '}');
-        if (m.sinon.length) lignes.push('else', '{', ...this.formesCs(m.sinon).map((l) => `    ${l}`), '}');
+        lignes.push(`if (${this.x.condition(m.test)})`, '{', ...this.formesCs(m.alors, cible).map((l) => `    ${l}`), '}');
+        if (m.sinon.length) lignes.push('else', '{', ...this.formesCs(m.sinon, cible).map((l) => `    ${l}`), '}');
       } else if (m.type === 'repetition') {
         const nom = nomCs(m.variable);
-        const corps = this.x.avec([[m.variable, { lire: nom, locale: nom }]], () => this.formesCs(m.corps));
+        const corps = this.x.avec([[m.variable, { lire: nom, locale: nom }]], () => this.formesCs(m.corps, cible));
         lignes.push(`foreach (var ${nom} in V.L(${this.x.expr(m.liste)}))`, '{', ...corps.map((l) => `    ${l}`), '}');
       } else if (m.type === 'locale') {
         const nom = nomCs(m.nom);
         lignes.push(`var ${nom} = ${this.x.expr(m.valeur)};`);
         // Une variable de la scène : le reste des formes la voit.
-        lignes.push(...this.x.avec([[m.nom, { lire: nom, locale: nom }]], () => this.formesCs(noeuds.slice(i + 1))));
+        lignes.push(...this.x.avec([[m.nom, { lire: nom, locale: nom }]], () => this.formesCs(noeuds.slice(i + 1), cible)));
         break;
       }
     }
@@ -548,8 +575,8 @@ export class GenerateurBloc implements HoteActions {
   /** Une forme d'une scène 3d : Forme3dJeu (Humalis/Jeux3D.cs). */
   private forme3dCs(f: FormeRI): string {
     const n = (v: Valeur | undefined) => (v ? this.x.enNombre(v) : undefined);
-    const genre = { vue: 'vue', poursuite: 'suit', modele: 'mod', modeles: 'mods', cube: 'cube', sphere: 'sphere', plan: 'plan', terrain: 'terrain', soleil: 'soleil', lumiere: 'lum', ambiante: 'amb', natif: 'natif', ciel: 'ciel', brouillard: 'brouillard', vehicule: 'veh', personnage: 'perso' }[f.genre as string] ?? f.genre;
-    const sansPlace = f.genre === 'soleil' || f.genre === 'ambiante' || f.genre === 'poursuite' || f.genre === 'ciel' || f.genre === 'brouillard' || f.genre === 'modeles' || f.genre === 'acoustique' || (f.genre === 'son' && f.suivi !== undefined);
+    const genre = { vue: 'vue', poursuite: 'suit', modele: 'mod', modeles: 'mods', cube: 'cube', sphere: 'sphere', plan: 'plan', terrain: 'terrain', zone: 'zone', morceau: 'morceau', soleil: 'soleil', lumiere: 'lum', ambiante: 'amb', natif: 'natif', ciel: 'ciel', brouillard: 'brouillard', vehicule: 'veh', personnage: 'perso', navigation: 'nav' }[f.genre as string] ?? f.genre;
+    const sansPlace = f.genre === 'navigation' || f.genre === 'soleil' || f.genre === 'ambiante' || f.genre === 'poursuite' || f.genre === 'ciel' || f.genre === 'brouillard' || f.genre === 'modeles' || f.genre === 'acoustique' || (f.genre === 'son' && f.suivi !== undefined);
     const champs: [string, string | undefined][] = [
       ['Genre', chaineCs(genre)],
       ['X', sansPlace ? undefined : n(f.x)], ['Y', sansPlace ? undefined : n(f.y)], ['Z', n(f.z)],
@@ -568,7 +595,8 @@ export class GenerateurBloc implements HoteActions {
       ['Reglages', f.natif?.reglages.length ? `new() { ${f.natif.reglages.map((r) => `[${chaineCs(r.nom)}] = ${this.x.enNombre(r.valeur)}`).join(', ')} }` : undefined],
       // Niveau 4 : le rôle dans la physique, la ligne qui reconnaît le corps, sa masse, sa matière, ses roues.
       ['Ph', f.physique ? (f.physique === 'mobile' ? '1' : '0') : undefined],
-      ['K', f.physique || f.genre === 'son' ? String(f.cle ?? f.ligne) : undefined],
+      ['K', f.physique || f.genre === 'son' ? String(f.cle ?? f.ligne) : f.genre === 'dessus' ? String(f.cle ?? 0) : undefined],
+      ['HauteurVue', f.genre === 'dessus' ? n(f.distance) : undefined],
       ['Masse', n(f.masse)], ['Rebond', n(f.rebond)], ['Frottement', n(f.frottement)],
       ['Roues', f.roues ? String(f.roues.nombre) : undefined], ['RayonRoues', f.roues ? n(f.roues.rayon) : undefined],
       ['St', f.sansTraverser ? 'true' : undefined],
@@ -599,12 +627,19 @@ export class GenerateurBloc implements HoteActions {
       ['Ambiance', f.genre === 'acoustique' && f.ambiance !== undefined ? chaineCs(f.ambiance) : undefined],
       ['Reverberation', f.genre === 'acoustique' ? n(f.reverberation) : undefined],
       ['Murs', f.genre === 'acoustique' && f.mursEtouffent ? 'true' : undefined],
+      ['NomZone', (f.genre === 'zone' || f.genre === 'morceau') && f.nomZone !== undefined ? chaineCs(f.nomZone) : undefined],
+      ['Morceau', f.genre === 'morceau' && f.fichier !== undefined ? chaineCs(nomDeLaCopie(f.fichier)) : undefined],
+      // Niveau 5F : la carte navigable de la scène (sur la ligne « navigation ») ou d'un morceau.
+      ['Navigation', f.carteNavigation !== undefined ? chaineCs(f.carteNavigation) : undefined],
+      ['CorpsZone', f.genre === 'zone' && f.corps ? `() => { var formesZone = new System.Collections.Generic.List<Forme3dJeu>(); ${this.formesCs(f.corps, 'formesZone').join(' ')} return formesZone; }` : undefined],
     ];
     return `new Forme3dJeu { ${champs.filter(([, v]) => v !== undefined).map(([k, v]) => `${k} = ${v}`).join(', ')} }`;
   }
 
   private formeCs(f: FormeRI): string {
-    if (GENRES_3D.has(f.genre)) return this.forme3dCs(f);
+    if (GENRES_3D.has(f.genre) || (f.genre === 'dessus' && this.dansScene3d)) return this.forme3dCs(f);
+    // La vue de dessus d'une scène 2d (I3) : son rang dans Q.
+    if (f.genre === 'dessus') return `new FormeJeu { Genre = 'd', Q = ${f.cle ?? 0} }`;
     const n = (v: Valeur) => this.x.enNombre(v);
     if (f.genre === 'camera') return `new FormeJeu { Genre = 'k', L = ${n(f.mondeLargeur!)}, H = ${n(f.mondeHauteur!)}, Suivi = ${this.x.expr(f.suivi!)}${f.zoom ? `, Z = ${n(f.zoom)}` : ''} }`;
     if (f.genre === 'tuiles') return `new FormeJeu { Genre = 'u', X = ${n(f.x)}, Y = ${n(f.y)}, Carte = ${chaineCs(f.fichier ?? '')} }`;
@@ -812,7 +847,7 @@ export class GenerateurBloc implements HoteActions {
         code = `UI.Badge(() => V.Initiales(${this.x.expr(n.contenu)}))`;
         break;
       case 'progression':
-        code = `UI.Progression(() => ${this.x.enNombre(n.contenu)}${n.maximumValeur ? `, () => ${this.x.enNombre(n.maximumValeur)}` : n.maximum !== undefined ? `, ${n.maximum}` : ''})`;
+        code = `UI.Progression(() => ${this.x.enNombre(n.contenu)}${n.maximumValeur ? `, () => ${this.x.enNombre(n.maximumValeur)}` : n.maximum !== undefined ? `, ${n.maximum}` : ''}${n.reglages.description ? `, nom: ${chaineCs(n.reglages.description)}` : ''})`;
         break;
       case 'chargement':
         code = 'UI.Chargement()';

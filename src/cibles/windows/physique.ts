@@ -69,6 +69,7 @@ public sealed class MondePhysiqueHumalis : MondePhysique3d
     private static readonly Dictionary<string, (float[] Points, uint[] Indices)> modeles = new();
     private static readonly Dictionary<string, (float[] Hauteurs, int Colonnes, int Lignes)> terrains = new();
     public static void EnregistrerTerrain(string cle, float[] hauteurs, int colonnes, int lignes) => terrains[cle] = (hauteurs, colonnes, lignes);
+    private double[] zonesNonChargees = Array.Empty<double>();
 
     public MondePhysiqueHumalis()
     {
@@ -357,16 +358,43 @@ public sealed class MondePhysiqueHumalis : MondePhysique3d
         return new[] { (double)place.X, place.Y, place.Z, v.X, v.Y, v.Z, Cap(q), auSol ? 1 : 0 };
     }
 
+    public void ZonesNonChargees(double[] spheres)
+    {
+        zonesNonChargees = spheres ?? Array.Empty<double>();
+    }
+
+    private bool EstDansZoneNonChargee(double x, double y, double z)
+    {
+        for (var i = 0; i + 3 < zonesNonChargees.Length; i += 4)
+        {
+            var dx = x - zonesNonChargees[i];
+            var dy = y - zonesNonChargees[i + 1];
+            var dz = z - zonesNonChargees[i + 2];
+            var r = zonesNonChargees[i + 3];
+            if (dx * dx + dy * dy + dz * dz <= r * r) return true;
+        }
+        return false;
+    }
+
     /// <summary>Un pas de 1/60 s : les personnages, les véhicules, puis le monde.</summary>
     internal void Avancer()
     {
         PasFaits++;
         if (gravite != graviteAppliquee) { graviteAppliquee = gravite; sys.Gravity = new Vector3(0, -(float)gravite, 0); }
         pairesPersonnages.Clear();
+        var suspendus = new List<(Corps C, Vector3 Pos, Quaternion Rot)>();
         foreach (var c in Liste)
         {
             if (c.Perso is CharacterVirtual perso)
             {
+                var pp = perso.Position;
+                if (EstDansZoneNonChargee(pp.X, pp.Y, pp.Z))
+                {
+                    c.Vitesse = Vector3.Zero;
+                    c.Voulu = Vector3.Zero;
+                    perso.LinearVelocity = Vector3.Zero;
+                    continue;
+                }
                 var auSol = perso.GroundState == GroundState.OnGround;
                 // L'élan gardé : la pesanteur en l'air, freiné au sol.
                 if (auSol && c.Vitesse.Y <= 0) c.Vitesse = new Vector3(c.Vitesse.X * 0.8f, 0, c.Vitesse.Z * 0.8f);
@@ -376,22 +404,38 @@ public sealed class MondePhysiqueHumalis : MondePhysique3d
                 c.Voulu = Vector3.Zero;
                 foreach (var contact in perso.GetActiveContacts()) if (contact.HadCollision) pairesPersonnages.Add(CleDePaire(c.Id, contact.BodyB));
             }
-            else if (c.Vehicule is not null && c.Controle is not null)
+            else if (c.Role == 1)
             {
-                float avant = c.Commande[0], droite = c.Commande[1], frein = c.Commande[2];
-                // Repartir en sens inverse : d'abord freiner, jusqu'à l'arrêt.
-                if (c.AvantPrecedent * avant < 0)
+                var pc = Bi.GetPosition(c.Id);
+                if (EstDansZoneNonChargee(pc.X, pc.Y, pc.Z))
                 {
-                    var vitesseAvant = Vector3.Transform(Bi.GetLinearVelocity(c.Id), Quaternion.Conjugate(Rotation(c))).Z;
-                    if ((avant > 0 && vitesseAvant < -0.1f) || (avant < 0 && vitesseAvant > 0.1f)) { avant = 0; frein = 1; }
-                    else c.AvantPrecedent = avant;
+                    suspendus.Add((c, pc, Rotation(c)));
+                    Bi.SetLinearVelocity(c.Id, Vector3.Zero);
+                    if (c.Vehicule is not null) c.Commande = new float[3];
+                    continue;
                 }
-                if (avant != 0 || droite != 0 || frein != 0) Bi.ActivateBody(c.Id);
-                c.Controle.SetDriverInput(avant, droite, frein, 0);
-                c.Commande = new float[3];
+                if (c.Vehicule is not null && c.Controle is not null)
+                {
+                    float avant = c.Commande[0], droite = c.Commande[1], frein = c.Commande[2];
+                    // Repartir en sens inverse : d'abord freiner, jusqu'à l'arrêt.
+                    if (c.AvantPrecedent * avant < 0)
+                    {
+                        var vitesseAvant = Vector3.Transform(Bi.GetLinearVelocity(c.Id), Quaternion.Conjugate(Rotation(c))).Z;
+                        if ((avant > 0 && vitesseAvant < -0.1f) || (avant < 0 && vitesseAvant > 0.1f)) { avant = 0; frein = 1; }
+                        else c.AvantPrecedent = avant;
+                    }
+                    if (avant != 0 || droite != 0 || frein != 0) Bi.ActivateBody(c.Id);
+                    c.Controle.SetDriverInput(avant, droite, frein, 0);
+                    c.Commande = new float[3];
+                }
             }
         }
         sys.Update(Pas, 1, memoire, travaux);
+        foreach (var s in suspendus)
+        {
+            Bi.SetPositionAndRotation(s.C.Id, s.Pos, s.Rot, Activation.DontActivate);
+            Bi.SetLinearVelocity(s.C.Id, Vector3.Zero);
+        }
     }
 
     /// <summary>Le rayon le plus proche : sa fraction (0 à 1), ou -1. Les murs seuls : les corps immobiles.</summary>

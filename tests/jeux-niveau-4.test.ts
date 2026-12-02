@@ -162,8 +162,8 @@ describe('jeux, niveau 4 — les applications natives', () => {
     expect(PHYSIQUE_H).toContain('int hp_corps(double x, double y, double z, double *etat);');
     expect(PHYSIQUE_CPP).toContain('#include <Jolt/Physics/Vehicle/WheeledVehicleController.h>');
     expect(PHYSIQUE_CPP).toContain('#define VERROU std::lock_guard<std::recursive_mutex> garde(verrou())');
-    // 18 fonctions de la physique, et hp_occlusion (le son 3d, niveau 5G).
-    expect(PHYSIQUE_CPP.match(/\n  VERROU;/g)!.length).toBe(19);
+    // 18 fonctions de la physique, hp_occlusion (le son 3d, niveau 5G) et hp_zones_non_chargees (les zones, niveau 5E).
+    expect(PHYSIQUE_CPP.match(/\n  VERROU;/g)!.length).toBe(20);
     expect(PHYSIQUE_JNI_CPP).toContain('env->FindClass("CLASSE_HUMALIS")');
   });
 

@@ -10,6 +10,7 @@ import { sceneAnimee } from '../commun/jeux-web.js';
 import { GENRES_3D } from '../../analyse/jeux3d.js';
 import { nomDeLaCopie } from '../../ri/medias.js';
 import type { FormeRI, SceneRI } from '../../ri/jeux.js';
+import { PLACES_ECRAN, type PlaceEcran } from '../../parser/ast-jeux.js';
 import { Ecrivain } from '../web/ecrivain.js';
 import { titreEtDescription } from '../web/ecran.js';
 import { EcrivainActions, type HotePage } from './actions.js';
@@ -427,7 +428,16 @@ export class GenerateurPage implements HotePage {
         for (const l of c.trimEnd().split('\n')) e.ligne(l);
       });
     });
-    return e.texte();
+    const code = e.texte();
+    if (!/\b(SceneHumalis|Scene3dHumalis|JeuHumalis|PhysiqueHumalis|Camera3dHumalis|boucleDeJeu)\b/.test(code)) return code;
+    // Les routes et les composants gardent le même constructeur dans les cibles sans moteur de jeu.
+    const remplacement = new Ecrivain();
+    remplacement.bloc(`struct ${this.nomStruct}: View {`, () => {
+      this.ecrireParametresVue(remplacement, tout);
+      remplacement.ligne('var body: some View { EmptyView() }');
+    });
+    const debutVue = code.indexOf(`struct ${this.nomStruct}: View {`);
+    return `${code.slice(0, debutVue)}#if !HUMALIS_AUTRE_CIBLE\n${code.slice(debutVue)}#else\n${remplacement.texte()}#endif\n`;
   }
 
   private restaurer(variables: Map<string, Lecture>): void {
@@ -507,13 +517,17 @@ export class GenerateurPage implements HotePage {
     );
   }
 
-  private ecrireProprietes(e: Ecrivain, tout: string, initialisation: ReadonlySet<string>): void {
+  private ecrireParametresVue(e: Ecrivain, tout: string): void {
     const types = this.app.types;
-    e.indenter(() => {});
     for (const p of this.parametres ?? []) e.ligne(`let ${nomSwift(p.nom)}: ${types.swift(p.type)}`);
     for (const p of this.ecran.parametresAdresse ?? []) e.ligne(`let ${nomSwift(p)}: String`);
     if (/\bsousPage\b/.test(tout)) e.ligne('var sousPage: AnyView? = nil');
     for (const f of this.ecran.filtres ?? []) e.ligne(`@State var ${nomSwift(f.nom)}: ${f.nombre ? 'Double?' : 'String?'}`);
+  }
+
+  private ecrireProprietes(e: Ecrivain, tout: string, initialisation: ReadonlySet<string>): void {
+    const types = this.app.types;
+    this.ecrireParametresVue(e, tout);
     for (const etat of this.ecran.etat) {
       if (initialisation.has(etat.nom)) e.ligne(`@State private var ${nomSwift(etat.nom)}: ${types.swift(etat.type, etat.facultatif ?? false)}`);
       else this.ecrireEtat(e, etat);
@@ -958,6 +972,10 @@ export class GenerateurPage implements HotePage {
         return this.ecrireGraphique(e, noeud);
       case 'scene':
         return this.ecrireScene(e, noeud);
+      case 'vueDessus':
+        // La case de la vue de dessus (I3) : la scène y dessine sa seconde passe.
+        e.ligne(`CaseVueDessusHumalis(scene: ${chaineSwift(noeud.scene)}, rang: ${noeud.rang}, largeur: ${noeud.largeur}, hauteur: ${noeud.hauteur}, largeurScene: ${noeud.largeurScene})`);
+        return;
       case 'forme':
         return;
       case 'carte':
@@ -1859,9 +1877,15 @@ export class GenerateurPage implements HotePage {
       ];
       e.bloc(`Scene3dHumalis(${reglages3d.join(', ')}) {`, () => {
         e.ligne('var formes: [Forme3dJeu] = []');
-        this.ecrireFormes(e, noeud.corps);
+        this.dansScene3d = true;
+        try {
+          this.ecrireFormes(e, noeud.corps);
+        } finally {
+          this.dansScene3d = false;
+        }
         e.ligne('return formes');
       });
+      this.ecrireParDessus(e, noeud);
       return;
     }
     const touche = this.jeu.touches.get(noeud.id);
@@ -1880,19 +1904,62 @@ export class GenerateurPage implements HotePage {
       this.ecrireFormes(e, noeud.corps);
       e.ligne('return formes');
     });
+    this.ecrireParDessus(e, noeud);
   }
 
-  private ecrireFormes(e: Ecrivain, noeuds: NoeudVue[]): void {
+  /** Vrai pendant l'écriture des formes d'une scène 3d (la forme « dessus » y est une Forme3dJeu). */
+  private dansScene3d = false;
+
+  /**
+   * « par-dessus la scene » (I1, I2) : un .overlay posé sur la scène, hors de son élément d'accessibilité, avec une
+   * place (PlaceHumalis) par place écrite. En bas, le premier écrit est au bord : écrit en dernier dans la pile, et lu
+   * en premier par VoiceOver (accessibilitySortPriority).
+   */
+  private ecrireParDessus(e: Ecrivain, noeud: SceneRI): void {
+    if (!noeud.parDessus?.length) return;
+    const alignements: Record<PlaceEcran, string> = {
+      'haut-gauche': '.topLeading', haut: '.top', 'haut-droite': '.topTrailing',
+      gauche: '.leading', centre: '.center', droite: '.trailing',
+      'bas-gauche': '.bottomLeading', bas: '.bottom', 'bas-droite': '.bottomTrailing',
+    };
+    e.indenter(() => e.bloc('.overlay {', () => {
+      e.bloc(`ParDessusHumalis(scene: ${chaineSwift(noeud.id)}) {`, () => {
+        for (const rangee of [PLACES_ECRAN.slice(0, 3), PLACES_ECRAN.slice(3, 6), PLACES_ECRAN.slice(6)]) {
+          const milieu = rangee[0] === 'gauche';
+          e.bloc(milieu ? 'RangeeHumalis(milieu: true) {' : 'RangeeHumalis {', () => {
+            let vide = true;
+            for (const place of rangee) {
+              const entrees = noeud.parDessus!.filter((x) => x.place === place);
+              if (entrees.length === 0) continue;
+              vide = false;
+              const enBas = place.startsWith('bas');
+              e.bloc(`PlaceHumalis(alignement: ${alignements[place]}) {`, () => {
+                const ordre = enBas ? [...entrees].reverse() : entrees;
+                ordre.forEach((entree) => {
+                  if (!enBas) return this.ecrireNoeud(e, entree.noeud);
+                  e.bloc('Group {', () => this.ecrireNoeud(e, entree.noeud));
+                  e.indenter(() => e.ligne(`.accessibilitySortPriority(${entrees.length - entrees.indexOf(entree)})`));
+                });
+              });
+            }
+            if (vide) e.ligne('Color.clear.frame(height: 0)');
+          });
+        }
+      });
+    }));
+  }
+
+  private ecrireFormes(e: Ecrivain, noeuds: NoeudVue[], cible = 'formes'): void {
     const avant = new Map(this.portee.variables);
     for (const n of noeuds) {
       this.ligne = n.ligne;
-      if (n.type === 'forme') e.ligne(`formes.append(${this.formeSwift(n)})`);
+      if (n.type === 'forme') e.ligne(`${cible}.append(${this.formeSwift(n)})`);
       else if (n.type === 'condition') {
         e.ligne(`if ${this.valeurs.condition(n.test)} {`);
-        e.indenter(() => this.ecrireFormes(e, n.alors));
+        e.indenter(() => this.ecrireFormes(e, n.alors, cible));
         if (n.sinon.length > 0) {
           e.ligne('} else {');
-          e.indenter(() => this.ecrireFormes(e, n.sinon));
+          e.indenter(() => this.ecrireFormes(e, n.sinon, cible));
         }
         e.ligne('}');
       } else if (n.type === 'repetition') {
@@ -1901,7 +1968,7 @@ export class GenerateurPage implements HotePage {
         const type = plusPrecis(n.typeVariable, this.valeurs.elementDe(liste.type));
         const dehors = new Map(this.portee.variables);
         this.portee.variables.set(n.variable, { code: nom, type, opt: false });
-        e.bloc(`for ${nom} in ${liste.code} {`, () => this.ecrireFormes(e, n.corps));
+        e.bloc(`for ${nom} in ${liste.code} {`, () => this.ecrireFormes(e, n.corps, cible));
         this.restaurer(dehors);
       } else if (n.type === 'locale') {
         const v = this.valeurs.expr(n.valeur, n.typeValeur.genre === 'inconnu' ? undefined : n.typeValeur);
@@ -1916,8 +1983,8 @@ export class GenerateurPage implements HotePage {
   /** Une forme d'une scène 3d : Forme3dJeu, ses champs dans l'ordre de Humalis/Jeux3D.swift. */
   private forme3dSwift(f: FormeRI): string {
     const n = (v: Valeur | undefined) => (v ? this.valeurs.nombre(v) : undefined);
-    const genre = { vue: 'vue', poursuite: 'suit', modele: 'mod', modeles: 'mods', cube: 'cube', sphere: 'sphere', plan: 'plan', terrain: 'terrain', soleil: 'soleil', lumiere: 'lum', ambiante: 'amb', natif: 'natif', ciel: 'ciel', brouillard: 'brouillard', vehicule: 'veh', personnage: 'perso' }[f.genre as string] ?? f.genre;
-    const sansPlace = f.genre === 'soleil' || f.genre === 'ambiante' || f.genre === 'poursuite' || f.genre === 'ciel' || f.genre === 'brouillard' || f.genre === 'modeles' || f.genre === 'acoustique' || (f.genre === 'son' && f.suivi !== undefined);
+    const genre = { vue: 'vue', poursuite: 'suit', modele: 'mod', modeles: 'mods', cube: 'cube', sphere: 'sphere', plan: 'plan', terrain: 'terrain', zone: 'zone', morceau: 'morceau', soleil: 'soleil', lumiere: 'lum', ambiante: 'amb', natif: 'natif', ciel: 'ciel', brouillard: 'brouillard', vehicule: 'veh', personnage: 'perso', navigation: 'nav' }[f.genre as string] ?? f.genre;
+    const sansPlace = f.genre === 'soleil' || f.genre === 'navigation' || f.genre === 'ambiante' || f.genre === 'poursuite' || f.genre === 'ciel' || f.genre === 'brouillard' || f.genre === 'modeles' || f.genre === 'acoustique' || (f.genre === 'son' && f.suivi !== undefined);
     const champs: [string, string | undefined][] = [
       ['genre', chaineSwift(genre)],
       ['x', sansPlace ? undefined : n(f.x)],
@@ -1950,7 +2017,7 @@ export class GenerateurPage implements HotePage {
       ['reglages', f.natif?.reglages.length ? `[${f.natif.reglages.map((r) => `${chaineSwift(r.nom)}: ${this.valeurs.nombre(r.valeur)}`).join(', ')}]` : undefined],
       // Niveau 4 : le rôle dans la physique, la ligne qui reconnaît le corps, sa masse, sa matière, ses roues.
       ['ph', f.physique ? (f.physique === 'mobile' ? '1' : '0') : undefined],
-      ['k', f.physique || f.genre === 'son' ? String(f.cle ?? f.ligne) : undefined],
+      ['k', f.physique || f.genre === 'son' ? String(f.cle ?? f.ligne) : f.genre === 'dessus' ? String(f.cle ?? 0) : undefined],
       ['masse', n(f.masse)],
       ['rebond', n(f.rebond)],
       ['frottement', n(f.frottement)],
@@ -1983,7 +2050,18 @@ export class GenerateurPage implements HotePage {
       ['ambiance', f.genre === 'acoustique' && f.ambiance !== undefined ? chaineSwift(f.ambiance) : undefined],
       ['reverberation', f.genre === 'acoustique' ? n(f.reverberation) : undefined],
       ['murs', f.genre === 'acoustique' && f.mursEtouffent ? 'true' : undefined],
+      ['nomZone', (f.genre === 'zone' || f.genre === 'morceau') && f.nomZone !== undefined ? chaineSwift(f.nomZone) : undefined],
+      ['morceau', f.genre === 'morceau' && f.fichier !== undefined ? chaineSwift(this.app.ressource(nomDeLaCopie(f.fichier))) : undefined],
+      // Niveau 5F : la carte navigable de la scène (sur la ligne « navigation ») ou d'un morceau.
+      ['navigation', f.carteNavigation !== undefined ? chaineSwift(this.app.ressource(f.carteNavigation)) : undefined],
     ];
+    if (f.genre === 'dessus') champs.push(['hauteurVue', n(f.distance)]);
+    if (f.genre === 'zone' && f.corps) {
+      const eZone = new Ecrivain();
+      this.ecrireFormes(eZone, f.corps, 'formesZone');
+      const bloc = `{ () -> [Forme3dJeu] in var formesZone: [Forme3dJeu] = []; ${eZone.texte().trim().replace(/\n+/g, '; ')}; return formesZone }`;
+      champs.push(['corpsZone', bloc]);
+    }
     if (f.genre === 'modeles' && f.sourceInstances) {
       const liste = this.valeurs.listePresente(f.sourceInstances);
       const de = this.valeurs.elementDe(liste.type);
@@ -2004,7 +2082,9 @@ export class GenerateurPage implements HotePage {
   }
 
   private formeSwift(f: FormeRI): string {
-    if (GENRES_3D.has(f.genre)) return this.forme3dSwift(f);
+    if (GENRES_3D.has(f.genre) || (f.genre === 'dessus' && this.dansScene3d)) return this.forme3dSwift(f);
+    // La vue de dessus d'une scène 2d (I3) : son rang dans q.
+    if (f.genre === 'dessus') return `FormeJeu(genre: "d", q: ${f.cle ?? 0})`;
     const n = (v: Valeur) => this.valeurs.nombre(v);
     if (f.genre === 'camera') {
       return `FormeJeu(genre: "k", l: ${n(f.mondeLargeur!)}, h: ${n(f.mondeHauteur!)}, suivi: ${this.valeurs.boiteJeu(this.valeurs.expr(f.suivi!))}${f.zoom ? `, z: ${n(f.zoom)}` : ''})`;

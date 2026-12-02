@@ -34,6 +34,7 @@ import { MOTEUR_JS } from './execution.js';
 import { JEUX_CSS, JEUX_JS, cartesJs } from '../commun/jeux-web.js';
 import { JEUX3D_JS, dessins3dJs } from '../commun/jeux3d-web.js';
 import { PHYSIQUE_JS, VERSION_JOLT_JS } from '../commun/physique-web.js';
+import { CHEMINS_JS } from '../commun/navigation3d.js';
 import { TEXTURES_WEB_JS, emploieDesTexturesKtx2 } from '../commun/textures-ktx2.js';
 import { contenuBinaire } from '../binaire.js';
 import { CARTE_JS, NOMS_CARTE } from '../commun/gpu-web.js';
@@ -389,11 +390,16 @@ document.title = ${traduit('Page introuvable')};
     fichiers.set('src/humalis/cartes.js', cartesJs(application.cartesTuiles));
   }
   // La 3D : notre moteur de rendu sur WebGL 2 (commun/jeux3d-web.ts) ; il importe jeux.js.
-  if (textes.some((c) => /from '\.\.\/humalis\/jeux3d\.js'|from '\.\/jeux3d\.js'/.test(c))) {
+  // Les chemins (niveau 5F) : la recherche sur les cartes navigables, que la scène 3d charge (commun/navigation3d.ts).
+  const avecChemins = textes.some((c) => /from '\.\.\/humalis\/chemins\.js'|from '\.\/chemins\.js'/.test(c));
+  if (avecChemins) fichiers.set('src/humalis/chemins.js', CHEMINS_JS);
+  if (textes.some((c) => /from '\.\.\/humalis\/jeux3d\.js'|from '\.\/jeux3d\.js'/.test(c)) || avecChemins) {
     const avecKtx2 = emploieDesTexturesKtx2(application, options.medias);
     const enteteKtx2 = avecKtx2 ? `import { chargerTextureKtx2Web } from './textures-ktx2.js';\n` : '';
     const piedKtx2 = avecKtx2 ? `\ndefinirChargeurKtx2(chargerTextureKtx2Web);\n` : '';
-    fichiers.set('src/humalis/jeux3d.js', enteteKtx2 + JEUX3D_JS + piedKtx2);
+    const enteteChemins = avecChemins ? `import { chargerNavigation, retirerNavigation } from './chemins.js';\n` : '';
+    const piedChemins = avecChemins ? `\ndefinirNavigation({ charger: chargerNavigation, retirer: retirerNavigation });\n` : '';
+    fichiers.set('src/humalis/jeux3d.js', enteteKtx2 + enteteChemins + JEUX3D_JS + piedKtx2 + piedChemins);
     if (avecKtx2) {
       fichiers.set('src/humalis/textures-ktx2.js', TEXTURES_WEB_JS);
       for (const [c, octets] of options.basisWeb ?? []) fichiers.set(c, contenuBinaire(octets.toString('base64')));
@@ -444,6 +450,8 @@ document.title = ${traduit('Page introuvable')};
   for (const [c, contenu] of copiesDesMedias(options.medias, 'public/modeles/', 'modele')) fichiers.set(c, contenu);
   for (const [c, contenu] of copiesDesMedias(options.medias, 'public/ciels/', 'ciel')) fichiers.set(c, contenu);
   for (const [c, contenu] of copiesDesMedias(options.medias, 'public/terrains/', 'terrain')) fichiers.set(c, contenu);
+  for (const [c, contenu] of copiesDesMedias(options.medias, 'public/morceaux/', 'morceau')) fichiers.set(c, contenu);
+  for (const [c, contenu] of copiesDesMedias(options.medias, 'public/navigation/', 'navigation')) fichiers.set(c, contenu);
   // « utiliser dossier "./images" » : tout le dossier, au même chemin depuis la racine du site.
   for (const [c, contenu] of copiesDesDossiers(options.medias, 'public/')) fichiers.set(c, contenu);
 

@@ -105,6 +105,11 @@ export class Valeurs {
         const ressource = `${nomDeLaCopie(v.fichier ?? '')}.hterr`.replace(/[^A-Za-z0-9._-]/g, '_');
         return `Camera3dHumalis.hauteurTerrain(${chaineKotlin(v.fichier ?? '')}, ${chaineKotlin(ressource)}, nombre(${this.x(v.gauche!)}), nombre(${this.x(v.droite!)}))`;
       }
+      case 'zoneChargee':
+        return `Camera3dHumalis.zoneChargee(${chaineKotlin(v.zone ?? '')})`;
+      // Le niveau 5F : les chemins (Navigation3D.kt).
+      case 'chemin':
+        return `NavigationHumalis.chemin(${chaineKotlin((v.fichier ?? '').replace(/[^A-Za-z0-9._-]/g, '_'))}, ${this.x(v.gauche!)}, ${this.x(v.droite!)})`;
     }
   }
 

@@ -372,7 +372,7 @@ describe('« progression lus avec maximum serie.tomes » : un maximum qui vient 
     expect(c.apple).toContain('private var total: Double { maximum > 0 ? maximum : 1 }');
     expect(c.android).toMatch(/LinearProgressIndicator\(progress = \{ val m = [^\n]*tomes[^\n]*; \(if \(m > 0\) [^\n]* \/ m else 0\.0\)\.toFloat\(\)\.coerceIn\(0f, 1f\) \}/);
     expect(c.windows).toMatch(/UI\.Progression\(\(\) => [^\n]*, \(\) => [^\n]*tomes[^\n]*\)/);
-    expect(c.windows).toContain('public static FrameworkElement Progression(Func<double> valeur, Func<double> maximum)');
+    expect(c.windows).toContain('public static FrameworkElement Progression(Func<double> valeur, Func<double> maximum');
   });
 
   it('refuse un texte, et une valeur ailleurs que sur une progression', () => {

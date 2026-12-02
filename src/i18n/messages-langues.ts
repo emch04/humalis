@@ -113,6 +113,7 @@ export const AUTRES_LANGUES: Record<string, AutresLangues> = {
   'Fermer le message': { es: 'Cerrar el mensaje', pt: 'Fechar a mensagem', sw: 'Funga ujumbe', ln: 'Kanga nsango' },
   'Aller au contenu': { es: 'Ir al contenido', pt: 'Ir para o conteúdo', sw: 'Nenda kwenye maudhui', ln: 'Kende na makambo ya lokasa' },
   'Fermer': { es: 'Cerrar', pt: 'Fechar', sw: 'Funga', ln: 'Kanga' },
+  'Vue de dessus': { es: 'Vista desde arriba', pt: 'Vista de cima', sw: 'Mwonekano kutoka juu', ln: 'Kotala uta likolo' },
   'Copié': { es: 'Copiado', pt: 'Copiado', sw: 'Imenakiliwa', ln: 'Ekopiami' },
   'Copier': { es: 'Copiar', pt: 'Copiar', sw: 'Nakili', ln: 'Kopia' },
   'Copie impossible.': { es: 'No se pudo copiar.', pt: 'Não foi possível copiar.', sw: 'Imeshindikana kunakili.', ln: 'Ekoki kokopiama te.' },

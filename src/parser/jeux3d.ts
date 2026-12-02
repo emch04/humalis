@@ -24,7 +24,7 @@ import type { Token } from '../lexer/types.js';
 import { normaliser } from '../lexer/motsCles.js';
 import type { FluxTokens } from './fluxTokens.js';
 import { ErreurSyntaxique } from './erreurs.js';
-import type { Expression } from './ast.js';
+import type { Expression, Instruction } from './ast.js';
 import type { Dessin3d, FormeScene, Materiau, PhysiqueJeu, TournerCamera, ValeurJeu } from './ast-jeux.js';
 import { estLeMot } from './miseEnPage.js';
 import { commenceUneValeur } from './elements.js';
@@ -33,11 +33,14 @@ import { lireOptionAnimation, lireOptionMelange, lireOptionVitesseAnimation } fr
 import { analyserFormeTerrain } from './terrain.js';
 import { analyserFormeInstances, lireOptionModeleLointain } from './instances.js';
 import { analyserFormeSon } from './son3d.js';
+import { analyserFormeZone } from './zones.js';
+import { analyserFormeNavigation } from './navigation3d.js';
 
 /** Ce que le parser prête à la 3D. */
 export interface Outils3d {
   expression(flux: FluxTokens): Expression;
   couleur(flux: FluxTokens): Expression;
+  bloc?(flux: FluxTokens): Instruction[];
 }
 
 const valeurSuit = (token: Token): boolean => commenceUneValeur(token) || (token.type === 'PONCTUATION' && (token.valeur === '(' || token.valeur === '-'));
@@ -134,6 +137,10 @@ export function analyserForme3d(flux: FluxTokens, outils: Outils3d): FormeScene 
   if (instances) return instances;
   const son = analyserFormeSon(flux, outils);
   if (son) return son;
+  const zone = analyserFormeZone(flux, outils);
+  if (zone) return zone;
+  const navigation = analyserFormeNavigation(flux, outils);
+  if (navigation) return navigation;
   const token = flux.actuel();
   const zero: Expression = { type: 'Nombre', valeur: 0, ligne: token.ligne };
   const base = { type: 'FormeScene' as const, x: zero, y: zero, ligne: token.ligne };

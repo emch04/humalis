@@ -447,6 +447,32 @@ export const MESSAGES_JS = `  // ─── Les messages (« afficher ») ──�
   /** Combien de temps reste un message, selon son genre. */
   const DUREES = { info: 4000, reussite: 4000, avertissement: 8000, erreur: 8000 };
 
+  /** La fenêtre (« fenetre ») ouverte en modal, la plus récente : elle passe au-dessus de toute la page et rend le reste inerte. */
+  function fenetreModale() {
+    return [...document.querySelectorAll('dialog[open]')].filter((d) => d.matches(':modal')).pop() ?? null;
+  }
+
+  /** La zone des messages, gardée ici : un nouveau dessin de la page ne la perd pas, même posée dans une fenêtre. */
+  let zoneDesMessages = null;
+
+  /**
+   * Une fenêtre ouverte cacherait la zone des messages, restée dans la page : la zone va dans la fenêtre le temps
+   * qu'elle reste ouverte, puis revient en tête de la page. Appelée à chaque message et après chaque dessin.
+   */
+  function placerLesMessages() {
+    zoneDesMessages ??= document.querySelector('.humalis-messages');
+    const zone = zoneDesMessages;
+    if (!zone) return null;
+    const fenetre = fenetreModale();
+    if (zone.parentElement !== (fenetre ?? document.body)) {
+      if (fenetre) {
+        fenetre.append(zone);
+        fenetre.addEventListener('close', placerLesMessages, { once: true });
+      } else document.body.prepend(zone);
+    }
+    return zone;
+  }
+
   /**
    * Un message en haut de la page, lu par les lecteurs d'écran (« status »,
    * « alert » pour une erreur). Au plus trois à la fois ; chacun a un bouton
@@ -458,7 +484,7 @@ export const MESSAGES_JS = `  // ─── Les messages (« afficher ») ──�
     const reglages = typeof options === 'function' ? { action: { libelle: 'Réessayer', faire: options }, duree: 12000 } : options;
     // Un message qui propose un bouton reste le temps de le lire et de cliquer (6 s) ; « pendant … » choisit la durée.
     const duree = reglages.persistant ? null : reglages.duree ?? (reglages.action ? 6000 : DUREES[genre]);
-    const zone = document.querySelector('.humalis-messages');
+    const zone = placerLesMessages();
     const message = document.createElement('li');
     message.className = \`humalis-message humalis-message-\${genre}\`;
     const lu = document.createElement('span');
@@ -1190,6 +1216,8 @@ const FENETRES_JS = `
       else dialogue.setAttribute('open', '');
     }
     document.documentElement.classList.toggle('humalis-fenetre-ouverte', ouvertes.size > 0);
+    // Le dessin a remplacé les fenêtres : la zone des messages retrouve la fenêtre ouverte, ou la page.
+    placerLesMessages();
     for (const [id, ouvreur] of retours) {
       if (ouvertes.has(id)) continue;
       retours.delete(id);

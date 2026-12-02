@@ -24,6 +24,7 @@ import { changementDeCle, NOMS_GENERALISTE } from '../web/generaliste.js';
 import { positionSure } from '../../ri/positions.js';
 import { NOMS_JEUX, physiqueJs, reglagesSceneJs, sonJs, variablesDesFormes } from '../commun/jeux-web.js';
 import { NOMS_PHYSIQUE } from '../commun/physique-web.js';
+import { NOMS_CHEMINS } from '../commun/navigation3d.js';
 import { NOMS_JEUX3D, litLaSouris, reglagesScene3dJs } from '../commun/jeux3d-web.js';
 import { NOMS_CARTE } from '../commun/gpu-web.js';
 import { lieuNote } from '../commun/noter.js';
@@ -36,6 +37,11 @@ import { messageEnCode, messageEnLangues } from '../../i18n/messages.js';
 import { simplifier } from '../../analyse/elements.js';
 import { adresseDuLien, departDuChamp, imageDuSite } from '../commun/liens-et-champs.js';
 import type { Action, ComposantHumalis, Ecran, Gestionnaire, NoeudVue, Valeur, ImageRI, ArgumentsPage, Etat } from '../../ri/types.js';
+import type { EntreeParDessus } from '../../ri/jeux.js';
+import { PLACES_ECRAN } from '../../parser/ast-jeux.js';
+
+/** Un nombre CSS court (4 décimales au plus). */
+const arrondiCss = (v: number): string => String(Math.round(v * 10000) / 10000);
 
 type Liste<T> = T[];
 
@@ -948,6 +954,12 @@ ${this.avecPlanificateur(corps.texte())}}
 
   // ─── La vue en arbre ────────────────────────────────────────────────────
 
+  /** « par-dessus la scene » : une case par place écrite, dans l'ordre des neuf places ; l'ordre écrit dans chacune. */
+  private parDessusM(entrees: EntreeParDessus[], env: Environnement | null): MElement {
+    const places = PLACES_ECRAN.filter((p) => entrees.some((e) => e.place === p));
+    return el('div', [['class', 'humalis-par-dessus']], places.map((p) => el('div', [['class', `humalis-place humalis-place-${p}`]], this.groupe(entrees.filter((e) => e.place === p).map((e) => e.noeud), env))));
+  }
+
   private groupe(noeuds: NoeudVue[], env: Environnement | null): M[] {
     const dedans = env?.enfant() ?? null;
     const sortie: M[] = [];
@@ -1077,9 +1089,21 @@ ${this.avecPlanificateur(corps.texte())}}
             : reglagesSceneJs(noeud, traduire, { touche: this.jeu?.touches.get(noeud.id), boucle: this.jeu?.boucle !== undefined, description: contenuJs(noeud.description, this.contexte) });
         });
         const description = env ? this.texteInitial(noeud.description, env) : '';
-        sortie.push(el('canvas', [['class', ['humalis-scene', ...noeud.classes].join(' ')], ['id', noeud.id], ['role', 'img'], ['aria-label', description], ['width', String(noeud.largeur)], ['height', String(noeud.hauteur)]], [{ texte: description }], [`${noeud.troisD ? 'scene3dHumalis' : 'sceneHumalis'}(@, { ${reglages} });`]));
+        const toile = el('canvas', [['class', ['humalis-scene', ...noeud.classes].join(' ')], ['id', noeud.id], ['role', 'img'], ['aria-label', description], ['width', String(noeud.largeur)], ['height', String(noeud.hauteur)]], [{ texte: description }], [`${noeud.troisD ? 'scene3dHumalis' : 'sceneHumalis'}(@, { ${reglages} });`]);
+        // « par-dessus la scene » (I1, I2) : le canevas et, au-dessus, les éléments dans leurs neuf places.
+        sortie.push(noeud.parDessus?.length ? el('div', [['class', 'humalis-scene-cadre']], [toile, this.parDessusM(noeud.parDessus, env)]) : toile);
         break;
       }
+      case 'vueDessus':
+        // La case de la vue de dessus (I3) : la scène y dessine sa seconde passe ; sa taille est une part de la scène.
+        sortie.push(el('div', [
+          ['class', 'humalis-vue-dessus'],
+          ['data-humalis-dessus', String(noeud.rang)],
+          ['role', 'img'],
+          ['aria-label', this.messageAttr('Vue de dessus', env)],
+          ['style', `width: ${arrondiCss((noeud.largeur / noeud.largeurScene) * 100)}cqw; aspect-ratio: ${noeud.largeur} / ${noeud.hauteur}`],
+        ]));
+        break;
       case 'forme':
         // Dessinée par sa scène.
         break;
@@ -1543,7 +1567,7 @@ const TYPES_SAISIE: Partial<Record<string, { type: string; autocomplete?: string
 };
 
 /** Les noms que les pages produites emploient : une variable du programme ne peut pas les cacher. */
-export const NOMS_RESERVES = (): Set<string> => new Set(['appareil', 'reunion', 'r', 'adresse', 'couche', 'relances', 'minuteries', 'raccourcis', 'session', 'valeur', 'evenement', 'etat', ...NOMS_MOTEUR, ...NOMS_OUTILS, ...NOMS_NAV, ...NOMS_ADAPT, ...NOMS_SERVEUR, 'listeDeplacable', 'choixFichier', 'humalisGraphique', ...NOMS_JEUX, ...NOMS_JEUX3D, ...NOMS_PHYSIQUE, ...NOMS_CARTE]);
+export const NOMS_RESERVES = (): Set<string> => new Set(['appareil', 'reunion', 'r', 'adresse', 'couche', 'relances', 'minuteries', 'raccourcis', 'session', 'valeur', 'evenement', 'etat', ...NOMS_MOTEUR, ...NOMS_OUTILS, ...NOMS_NAV, ...NOMS_ADAPT, ...NOMS_SERVEUR, 'listeDeplacable', 'choixFichier', 'humalisGraphique', ...NOMS_JEUX, ...NOMS_JEUX3D, ...NOMS_PHYSIQUE, ...NOMS_CHEMINS, ...NOMS_CARTE]);
 
 export const ADAPTATEURS = { module: 'monterModule', react: 'monterReact', vue: 'monterVue', svelte: 'monterSvelte', web: 'monterWeb' } as const;
 
@@ -1572,6 +1596,7 @@ function importsDe(code: string, dossier: string, moteur: ContexteMoteur, partag
     ligne(prendre(NOMS_JEUX), `${dossier}/jeux.js`) +
     ligne(prendre(NOMS_JEUX3D), `${dossier}/jeux3d.js`) +
     ligne(prendre(NOMS_PHYSIQUE), `${dossier}/physique.js`) +
+    ligne(prendre(NOMS_CHEMINS), `${dossier}/chemins.js`) +
     ligne(prendre(NOMS_CARTE), `${dossier}/carte.js`) +
     ligne(prendre(['listeDeplacable']), `${dossier}/deplacement.js`) +
     ligne(prendre(['choixFichier']), `${dossier}/fichier.js`) +

@@ -12,6 +12,7 @@ import { XML_CS } from './xml.js';
  */
 import { JEUX_CS, cartesCs } from './jeux.js';
 import { JEUX3D_CS, PAQUETS_3D_WINDOWS, dessins3dCs } from './jeux3d.js';
+import { NAVIGATION_CS } from '../commun/navigation3d.js';
 import { PAQUET_PHYSIQUE_WINDOWS, PHYSIQUE_CS } from './physique.js';
 import { emploieLaPhysique } from '../commun/physique-natif.js';
 import { CMAKE_TEXTURES_WINDOWS, TEXTURES_CPP, TEXTURES_H, emploieDesTexturesKtx2 } from '../commun/textures-natif.js';
@@ -296,7 +297,59 @@ function partagesCs(application: Application, partages: Map<string, Lieu>): stri
   return e.texte();
 }
 
-function csproj(nom: string, application: Application, aDesRessources: boolean, formes?: FormesWindows, winrt = false, donnees?: DonneesComptesWindows, reunion = false): string {
+const CONSTRUCTION_TEXTURES = `  <!-- Le transcodeur KTX2 accompagne l'exécutable, même à la publication. -->
+  <Target Name="PreparerTexturesHumalis" Condition="$([MSBuild]::IsOSPlatform('Windows'))">
+    <PropertyGroup>
+      <CibleTexturesHumalis>$(RuntimeIdentifier)</CibleTexturesHumalis>
+      <CibleTexturesHumalis Condition="'$(CibleTexturesHumalis)' == ''">$(DefaultAppHostRuntimeIdentifier)</CibleTexturesHumalis>
+      <CibleTexturesHumalis Condition="'$(CibleTexturesHumalis)' == ''">$(NETCoreSdkRuntimeIdentifier)</CibleTexturesHumalis>
+      <ArchitectureTexturesHumalis Condition="'$(CibleTexturesHumalis)' == 'win-x64'">x64</ArchitectureTexturesHumalis>
+      <ArchitectureTexturesHumalis Condition="'$(CibleTexturesHumalis)' == 'win-arm64'">ARM64</ArchitectureTexturesHumalis>
+      <DossierTexturesHumalis>$([MSBuild]::NormalizeDirectory('$(MSBuildProjectDirectory)', '$(IntermediateOutputPath)', 'textures-$(ArchitectureTexturesHumalis)'))</DossierTexturesHumalis>
+      <DllTexturesHumalis>$(DossierTexturesHumalis)Release/textures_humalis.dll</DllTexturesHumalis>
+    </PropertyGroup>
+    <Error Condition="'$(ArchitectureTexturesHumalis)' == ''" Text="Textures KTX2 : choisissez une cible Windows x64 ou ARM64 (win-x64 ou win-arm64)." />
+    <ItemGroup>
+      <SourcesTexturesHumalis Include="Natif/textures/**/*" />
+    </ItemGroup>
+    <MakeDir Directories="$(DossierTexturesHumalis)" />
+    <WriteLinesToFile File="$(DossierTexturesHumalis)sources.txt" Lines="@(SourcesTexturesHumalis)" Overwrite="true" WriteOnlyWhenDifferent="true" />
+  </Target>
+  <Target Name="ConstruireTexturesHumalis" DependsOnTargets="PreparerTexturesHumalis"
+          Condition="$([MSBuild]::IsOSPlatform('Windows'))"
+          Inputs="@(SourcesTexturesHumalis);$(DossierTexturesHumalis)sources.txt;$(MSBuildProjectFullPath)"
+          Outputs="$(DllTexturesHumalis);$(DossierTexturesHumalis)construit">
+    <Delete Files="$(DossierTexturesHumalis)construit" />
+    <Exec Command="cmake --version" IgnoreExitCode="true" IgnoreStandardErrorWarningFormat="true">
+      <Output TaskParameter="ExitCode" PropertyName="ResultatCMake" />
+    </Exec>
+    <Error Condition="'$(ResultatCMake)' != '0'" Text="Textures KTX2 : installez CMake et ajoutez-le au PATH." />
+    <Exec Command="cmake -S &quot;$(MSBuildProjectDirectory)/Natif/textures&quot; -B &quot;$(DossierTexturesHumalis).&quot; -A $(ArchitectureTexturesHumalis)" IgnoreExitCode="true" IgnoreStandardErrorWarningFormat="true">
+      <Output TaskParameter="ExitCode" PropertyName="ResultatCMake" />
+    </Exec>
+    <Error Condition="'$(ResultatCMake)' != '0'" Text="Textures KTX2 : échec de la configuration CMake. Installez les outils de construction C++ de Visual Studio, le SDK Windows et le compilateur $(ArchitectureTexturesHumalis). Utilisez une version de CMake compatible avec votre version de Visual Studio." />
+    <Exec Command="cmake --build &quot;$(DossierTexturesHumalis).&quot; --config Release" IgnoreExitCode="true" IgnoreStandardErrorWarningFormat="true">
+      <Output TaskParameter="ExitCode" PropertyName="ResultatCMake" />
+    </Exec>
+    <Error Condition="'$(ResultatCMake)' != '0' Or !Exists('$(DllTexturesHumalis)')" Text="Textures KTX2 : CMake n'a pas construit textures_humalis.dll. Vérifiez les erreurs ci-dessus et l'installation des outils de construction C++ de Visual Studio pour $(ArchitectureTexturesHumalis)." />
+    <Touch Files="$(DllTexturesHumalis);$(DossierTexturesHumalis)construit" AlwaysCreate="true" />
+  </Target>
+  <Target Name="InclureTexturesHumalis" BeforeTargets="PrepareForBuild;AssignTargetPaths"
+          Condition="'$(DesignTimeBuild)' != 'true'"
+          DependsOnTargets="ConstruireTexturesHumalis">
+    <Message Condition="!$([MSBuild]::IsOSPlatform('Windows'))" Importance="high" Text="Textures KTX2 : construction native ignorée hors Windows." />
+    <ItemGroup Condition="$([MSBuild]::IsOSPlatform('Windows'))">
+      <None Include="$(DllTexturesHumalis)">
+        <Link>textures_humalis.dll</Link>
+        <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
+        <CopyToPublishDirectory>PreserveNewest</CopyToPublishDirectory>
+        <ExcludeFromSingleFile>true</ExcludeFromSingleFile>
+      </None>
+    </ItemGroup>
+  </Target>
+`;
+
+function csproj(nom: string, application: Application, aDesRessources: boolean, formes?: FormesWindows, winrt = false, donnees?: DonneesComptesWindows, reunion = false, avecKtx2 = false): string {
   const physique = emploieLaPhysique(application);
   const troisD = JSON.stringify(application.ecrans).includes('"troisD":true');
   const son3d = troisD && emploieLeSon3d(application);
@@ -325,7 +378,7 @@ function csproj(nom: string, application: Application, aDesRessources: boolean, 
     <!-- Le son 3d (miniaudio) : ses voix et sa réverbération sont en mémoire native. -->
     <AllowUnsafeBlocks>true</AllowUnsafeBlocks>` : ''}
   </PropertyGroup>
-  <!-- Publication (dotnet publish -r win-x64) : un seul fichier .exe, avec .NET dedans (rien à installer). -->
+  <!-- Publication (dotnet publish -r win-x64) : ${avecKtx2 ? 'le .exe contient .NET et reste à côté de la DLL de textures.' : 'un seul fichier .exe, avec .NET dedans (rien à installer).'} -->
   <PropertyGroup Condition="'$(RuntimeIdentifier)' != ''">
     <SelfContained>true</SelfContained>
     <PublishSingleFile>true</PublishSingleFile>
@@ -351,7 +404,7 @@ ${PAQUETS_3D_WINDOWS.map((p) => `    <PackageReference Include="${p.nom}" Versio
   <ItemGroup>
     <PackageReference Include="Microsoft.Data.Sqlite" Version="${VERSION_SQLITE}" />
   </ItemGroup>
-` : ''}</Project>
+` : ''}${avecKtx2 ? CONSTRUCTION_TEXTURES : ''}</Project>
 `;
 }
 
@@ -376,7 +429,7 @@ const MANIFESTE = `<?xml version="1.0" encoding="utf-8"?>
 </assembly>
 `;
 
-function lisezmoi(nom: string, options: OptionsWindows, formes?: FormesWindows, winrt = false, donnees?: DonneesComptesWindows): string {
+function lisezmoi(nom: string, options: OptionsWindows, formes?: FormesWindows, winrt = false, donnees?: DonneesComptesWindows, avecKtx2 = false): string {
   const app = nomApplication(nom);
   return `# ${nom} — application Windows
 
@@ -393,7 +446,12 @@ sur macOS et sur Linux.
 dotnet build
 \`\`\`
 
-## Publier un seul fichier .exe
+${avecKtx2 ? `Sur Windows, \`dotnet build\` et \`dotnet publish\` construisent automatiquement \`textures_humalis.dll\`.
+Installez les outils de construction C++ de Visual Studio, le SDK Windows et le compilateur x64 ou ARM64
+de la cible. Installez CMake et ajoutez-le au PATH (CMake 4.2 ou ultérieur avec Visual Studio 2026).
+Sous macOS et Linux, seule la partie .NET est construite.
+
+` : ''}## ${avecKtx2 ? 'Publier l’exécutable et sa DLL' : 'Publier un seul fichier .exe'}
 
 \`\`\`sh
 dotnet publish -c Release -r win-x64
@@ -401,7 +459,7 @@ dotnet publish -c Release -r win-arm64
 \`\`\`
 
 Le fichier \`${app}.exe\` est dans \`bin/Release/${formes?.toasts || winrt ? DOTNET_WINRT : DOTNET}/win-x64/publish/\`. Il contient .NET :
-rien d'autre à installer sur le PC. Sans signature de code, Windows affiche un avertissement
+rien d'autre à installer sur le PC. ${avecKtx2 ? 'Gardez `textures_humalis.dll` à côté du `.exe`. ' : ''}Sans signature de code, Windows affiche un avertissement
 (SmartScreen) au premier lancement : « Informations complémentaires », puis « Exécuter quand même ».
 
 ## Publier un installateur (.msi), signé
@@ -626,7 +684,6 @@ ${application.theme?.page || application.theme?.encre ? '        Apparence.Peind
   // Les réunions et les appels : LiveKit natif (livekit_ffi.dll), la caméra par Windows.Media.Capture.
   const avecReunion = /\bReunion\.(Vue|Rejoindre|Quitter)\(/.test(codePages);
   if (avecReunion) fichiers.set('Humalis/Reunion.cs', REUNION_CS);
-  fichiers.set(`${app}.csproj`, csproj(options.nom, application, aDesRessources, formes, avecEnregistrement || avecReunion, donnees, avecReunion));
   if (application.formes?.erreurArrive) fichiers.set('Humalis/CaptureErreurs.cs', captureErreursCs(captureClient(application.formes)));
   fichiers.set('Humalis/HumalisLignes.cs', HUMALIS_LIGNES_CS);
   if ([...fichiers.values()].some((code) => code.includes('HumalisJournal.Ecrire('))) fichiers.set('Humalis/HumalisJournal.cs', JOURNAL_CS);
@@ -675,11 +732,14 @@ ${application.theme?.page || application.theme?.encre ? '        Apparence.Peind
   }
   // La 3d : Direct3D 11 par Vortice (jeux3d.ts), les dessins écrits à la main et leur registre.
   const avec3d = [...fichiers.values()].some((c) => /\bScene3dHumalis\(/.test(c));
+  const avecKtx2 = avec3d && emploieDesTexturesKtx2(application, options.medias);
   if (avec3d) {
     fichiers.set('Humalis/Jeux3D.cs', JEUX3D_CS);
+    // Les chemins (niveau 5F) : la scène charge les cartes navigables, les pages y cherchent leurs chemins.
+    fichiers.set('Humalis/Navigation3D.cs', NAVIGATION_CS);
     fichiers.set('Humalis/DessinsHumalis.cs', dessins3dCs(application.dessins3d));
     for (const d of application.dessins3d ?? []) if (d.windows !== undefined && d.contenus?.windows !== undefined) fichiers.set(`Natif/${d.windows.split(/[\\/]/).pop()!}`, d.contenus.windows);
-    if (emploieDesTexturesKtx2(application, options.medias)) {
+    if (avecKtx2) {
       fichiers.set('Humalis/TexturesKtx2.cs', `// Produit par Humalis : transcodeur KTX2 (Basis Universal, Apache-2.0) vers BC7 pour Direct3D 11.
 using System;
 using System.Runtime.InteropServices;
@@ -748,6 +808,7 @@ internal static class InitTexturesKtx2Humalis
       if (demarrage) fichiers.set('App.cs', demarrage.replace('        Routeur.Aller(Pages.Entree);', '        InitTexturesKtx2Humalis.Installer();\n        Routeur.Aller(Pages.Entree);'));
     }
   }
+  fichiers.set(`${app}.csproj`, csproj(options.nom, application, aDesRessources, formes, avecEnregistrement || avecReunion, donnees, avecReunion, avecKtx2));
   // La carte graphique : sur le processeur, en précision simple (gpu.ts).
   if ([...fichiers.values()].some((c) => /\bCarteGraphiqueHumalis\./.test(c))) fichiers.set('Humalis/CarteGraphique.cs', CARTE_CS);
   if (formes.actives) fichiers.set('Humalis/Formes.cs', FORMES_CS);
@@ -761,10 +822,10 @@ internal static class InitTexturesKtx2Humalis
   if (cssPerdu) fichiers.set('CSS-SUR-WINDOWS.md', `# Le CSS sur Windows\n\n${cssPerdu.message}\n\n## Les déclarations sans équivalent\n\n${cssIgnore.map((l) => `- \`${l}\``).join('\n')}\n`);
   // Publier : l'installateur .msi (WiX) et la signature de code, par publier.ps1.
   const nomAffiche = application.site?.nom ?? options.nom;
-  fichiers.set('installateur/Application.wxs', paquetWix(app, nomAffiche, application.site?.nom ?? options.nom, options.identifiant ?? `humalis.${options.nom}`));
+  fichiers.set('installateur/Application.wxs', paquetWix(app, nomAffiche, application.site?.nom ?? options.nom, options.identifiant ?? `humalis.${options.nom}`, avecKtx2));
   fichiers.set('.config/dotnet-tools.json', OUTILS_DOTNET);
-  fichiers.set('publier.ps1', scriptPublierWindows(app, nomAffiche));
-  fichiers.set('LISEZMOI.md', lisezmoi(options.nom, options, formes, avecEnregistrement, donnees) + (fichiers.has('Humalis/Son3D.cs')
+  fichiers.set('publier.ps1', scriptPublierWindows(app, nomAffiche, avecKtx2));
+  fichiers.set('LISEZMOI.md', lisezmoi(options.nom, options, formes, avecEnregistrement, donnees, avecKtx2) + (fichiers.has('Humalis/Son3D.cs')
     ? lisezmoiSon3d('il est déjà compilé dans le paquet Hexa.NET.MiniAudio, pour Windows x64 (`win-x64`) et ARM64 (`win-arm64`) ; `dotnet publish -r …` met dans le `.exe` la bibliothèque `miniaudio.dll` de cette architecture.', [{ ...PAQUET_SON_WINDOWS, licence: 'MIT' }, { ...PAQUET_RUNTIME_SON_WINDOWS, licence: 'MIT' }])
     : ''));
   // Le débogueur de Visual Studio (« Uniquement mon code ») ne s'arrête pas dans la bibliothèque produite.

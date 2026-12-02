@@ -76,7 +76,26 @@ class Monde {
     this.pas = 0;
     this.paires = new Map();
     this.pairesPersonnages = new Set();
+    /** Zones non encore chargées (niveau 5E) : suspend les corps mobiles qui y entrent pour éviter toute chute à travers un sol manquant. */
+    this.zonesNonChargees = [];
     this.pret = false;
+  }
+
+  definirZonesNonChargees(zones) {
+    this.zonesNonChargees = Array.isArray(zones) ? zones : [];
+  }
+
+  estDansZoneNonChargee(x, y, z) {
+    for (let i = 0; i < this.zonesNonChargees.length; i++) {
+      const zn = this.zonesNonChargees[i];
+      const dx = x - zn.x, dy = y - zn.y, dz = z - zn.z;
+      if (dx * dx + dy * dy + dz * dz <= zn.r * zn.r) return true;
+    }
+    return false;
+  }
+
+  nbCorps() {
+    return this.corps.length;
   }
 
   preparer() {
@@ -389,8 +408,16 @@ class Monde {
     const g = nombre(typeof this.gravite === 'function' ? this.gravite() : this.gravite, 9.81);
     if (g !== this.g) { this.g = g; this.sys.SetGravity(this.vec(0, -g, 0)); }
     this.pairesPersonnages.clear();
+    const suspendus = [];
     for (const c of this.corps) {
       if (c.perso) {
+        const pPerso = c.perso.GetPosition();
+        if (this.estDansZoneNonChargee(pPerso.GetX(), pPerso.GetY(), pPerso.GetZ())) {
+          c.vitesse = [0, 0, 0];
+          c.voulu = [0, 0, 0];
+          c.perso.SetLinearVelocity(this.vec(0, 0, 0));
+          continue;
+        }
         const auSol = c.perso.GetGroundState() === J.EGroundState_OnGround;
         // L'élan gardé : la pesanteur en l'air, freiné au sol.
         if (auSol && c.vitesse[1] <= 0) c.vitesse = [c.vitesse[0] * 0.8, 0, c.vitesse[2] * 0.8];
@@ -405,20 +432,39 @@ class Monde {
           const k = contacts.at(i);
           if (k.mHadCollision) this.pairesPersonnages.add(this.cle(moi, k.mBodyB.GetIndexAndSequenceNumber()));
         }
-      } else if (c.vehicule) {
-        let [avant, droite, frein] = c.commande;
-        // Repartir en sens inverse : d'abord freiner, jusqu'à l'arrêt.
-        if (c.avantPrecedent * avant < 0) {
-          const q = this.rotation(c), v = this.bi.GetLinearVelocity(c.id);
-          const vitesseAvant = tourner([-q[0], -q[1], -q[2], q[3]], [v.GetX(), v.GetY(), v.GetZ()])[2];
-          if ((avant > 0 && vitesseAvant < -0.1) || (avant < 0 && vitesseAvant > 0.1)) { avant = 0; frein = 1; } else c.avantPrecedent = avant;
+      } else if (c.role === 'mobile') {
+        const pCorps = this.bi.GetPosition(c.id);
+        if (this.estDansZoneNonChargee(pCorps.GetX(), pCorps.GetY(), pCorps.GetZ())) {
+          suspendus.push({ c, pos: [pCorps.GetX(), pCorps.GetY(), pCorps.GetZ()], q: this.rotation(c) });
+          this.bi.SetLinearAndAngularVelocity(c.id, this.vec(0, 0, 0), this.vec(0, 0, 0));
+          this.bi.DeactivateBody(c.id);
+          if (c.vehicule) c.commande = [0, 0, 0];
+          continue;
         }
-        if (avant !== 0 || droite !== 0 || frein !== 0) this.bi.ActivateBody(c.id);
-        c.controle.SetDriverInput(avant, droite, frein, 0);
-        c.commande = [0, 0, 0];
+        if (c.suspenduZone) {
+          c.suspenduZone = false;
+          this.bi.ActivateBody(c.id);
+        }
+        if (c.vehicule) {
+          let [avant, droite, frein] = c.commande;
+          // Repartir en sens inverse : d'abord freiner, jusqu'à l'arrêt.
+          if (c.avantPrecedent * avant < 0) {
+            const q = this.rotation(c), v = this.bi.GetLinearVelocity(c.id);
+            const vitesseAvant = tourner([-q[0], -q[1], -q[2], q[3]], [v.GetX(), v.GetY(), v.GetZ()])[2];
+            if ((avant > 0 && vitesseAvant < -0.1) || (avant < 0 && vitesseAvant > 0.1)) { avant = 0; frein = 1; } else c.avantPrecedent = avant;
+          }
+          if (avant !== 0 || droite !== 0 || frein !== 0) this.bi.ActivateBody(c.id);
+          c.controle.SetDriverInput(avant, droite, frein, 0);
+          c.commande = [0, 0, 0];
+        }
       }
     }
     this.jolt.Step(PAS, 1);
+    for (const s of suspendus) {
+      s.c.suspenduZone = true;
+      this.bi.SetPositionAndRotation(s.c.id, this.rvec(s.pos[0], s.pos[1], s.pos[2]), this.quat(s.q), J.EActivation_DontActivate);
+      this.bi.SetLinearAndAngularVelocity(s.c.id, this.vec(0, 0, 0), this.vec(0, 0, 0));
+    }
   }
 
   fermer() {

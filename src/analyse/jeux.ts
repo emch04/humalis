@@ -7,9 +7,12 @@ import { estChargement, estEssaiPersistance } from '../parser/persistance.js';
  * des jeux ; les messages et les règles vivent ici, pour que le reste du langage n'y rencontre pas ces lignes.
  */
 import type { Evenement, Expression, Instruction, Test } from '../parser/ast.js';
-import type { FormeScene, Materiau, MouvementJeu, PhysiqueJeu, Scene, SonJeu, TournerCamera, ValeurJeu } from '../parser/ast-jeux.js';
+import type { FormeScene, Materiau, MouvementJeu, ParDessusScene, PhysiqueJeu, PlaceEcran, Scene, SonJeu, TournerCamera, ValeurJeu, VueDessus } from '../parser/ast-jeux.js';
+import type { Element } from '../parser/ast.js';
+import { parDessusHorsScene, placeHorsBloc, verifierBlocsParDessus, verifierVueDessus, type OutilsParDessus } from './par-dessus.js';
 import { champsDuCorps, phrasePhysique, preparerPhysique, SCENES_PHYSIQUES, TYPE_RAYON } from './physique.js';
 import { GENRES_3D, forme3d, materiau as verifierMateriau } from './jeux3d.js';
+import { SANS_NAVIGATION, TYPE_CHEMIN } from './navigation3d.js';
 import { normaliser } from '../lexer/motsCles.js';
 import type { Hote } from './interactions.js';
 import { lireTouches } from './interactions.js';
@@ -85,7 +88,7 @@ export function boiteDe(type: TypeValeur): Boite {
 const en3d = (b: Boite) => b === 'boite' || b === 'sphere';
 
 const PHRASES_SCENE = 'rectangle, cercle, ligne, image, texte, camera, tuiles, animation, particules, avec pour chaque, si et variable';
-const PHRASES_SCENE_3D = 'camera, modele, modeles, cube, sphere, plan, terrain, lumiere, ciel, brouillard, son, acoustique, un dessin écrit à la main, avec pour chaque, si et variable';
+const PHRASES_SCENE_3D = 'camera, modele, modeles, cube, sphere, plan, terrain, zone, morceau, navigation, lumiere, ciel, brouillard, son, acoustique, un dessin écrit à la main, avec pour chaque, si et variable';
 
 /** « heros », « partie.heros » : la variable et le chemin des champs ; undefined pour une autre valeur. */
 function cheminDe(e: Expression): { nom: string; champs: string[] } | undefined {
@@ -137,6 +140,11 @@ export class JeuxDeLaPage {
   private aDeLaPhysique = false;
   /** Les fichiers de terrains déclarés dans les scènes 3d de la page (niveau 5C). */
   readonly terrains = new Set<string>();
+  /** Les zones et morceaux déclarés dans les scènes 3d de la page (niveau 5E), par nom. */
+  readonly zones = new Map<string, number>();
+  /** La ligne de la navigation de la page (niveau 5F) : une seule par page ; le nom de sa carte (« scene-x.hnav »). */
+  navigation?: number;
+  carteNavigation?: string;
 
   constructor(private readonly hote: Hote, corps: Instruction[], private readonly dessins3d: ReadonlySet<string> = new Set()) {
     // Le niveau 4 : les scènes qui ont de la physique, et le pas écrit en tête de « a chaque image » (physique.ts).
@@ -145,6 +153,22 @@ export class JeuxDeLaPage {
       if (i.type === 'Scene' && i.troisD) {
         parcourir(i.corps, (f) => {
           if (f.type === 'FormeScene' && f.genre === 'terrain' && f.fichier !== undefined) this.terrains.add(f.fichier);
+          if (f.type === 'FormeScene' && f.genre === 'navigation') {
+            if (this.navigation !== undefined) {
+              this.hote.erreur(`la page a déjà une navigation (ligne ${this.navigation}) : « chemin depuis … vers … » cherche sur une seule carte navigable par page.`, f.ligne);
+            } else {
+              this.navigation = f.ligne;
+              this.carteNavigation = `${idScene(i.nom)}.hnav`;
+            }
+          }
+          if (f.type === 'FormeScene' && (f.genre === 'zone' || f.genre === 'morceau') && f.nomZone) {
+            const deja = this.zones.get(f.nomZone);
+            if (deja !== undefined) {
+              this.hote.erreur(`la page a déjà une zone « ${f.nomZone} » (ligne ${deja}) : donnez-lui un autre nom.`, f.ligne);
+            } else {
+              this.zones.set(f.nomZone, f.ligne);
+            }
+          }
         });
       }
       if (i.type === 'Scene' && SCENES_PHYSIQUES.has(i)) {
@@ -209,6 +233,40 @@ export class JeuxDeLaPage {
     return this.profondeur > 0;
   }
 
+  // ─── L'interface par-dessus une scène (I1, I2, I3 : par-dessus.ts) ───
+
+  /** Plus que 0 pendant l'analyse des lignes d'un « par-dessus la scene : ». */
+  private parDessusEnCours = 0;
+
+  private get outilsParDessus(): OutilsParDessus {
+    return {
+      erreur: (message, ligne) => this.hote.erreur(message, ligne),
+      nombre: (e, message) => this.attendre(e, 'nombre', message),
+      point3d: (e, exemple, quoi) => this.point3d(e, exemple, quoi),
+    };
+  }
+
+  /** « par-dessus la scene : » ; `corps` analyse ses éléments comme ceux de la page. */
+  parDessus(bloc: ParDessusScene, place: { corps: () => void }): void {
+    if (this.profondeur === 0) parDessusHorsScene(this.outilsParDessus, bloc);
+    this.parDessusEnCours++;
+    try {
+      place.corps();
+    } finally {
+      this.parDessusEnCours--;
+    }
+  }
+
+  /** « vue de dessus de 160 par 160 en bas a gauche qui suit voiture ». */
+  vueDessus(vue: VueDessus): void {
+    verifierVueDessus(this.outilsParDessus, vue, this.sceneEnCours, this.parDessusEnCours > 0);
+  }
+
+  /** « texte "Score" en haut a gauche » : la place d'un élément, seulement par-dessus une scène. */
+  placeElement(element: Element & { place: PlaceEcran }): void {
+    if (this.parDessusEnCours === 0) placeHorsBloc(this.outilsParDessus, element, element.place);
+  }
+
   /** « scene "terrain" de 800 par 600 … : » ; `corps` analyse ses formes (dans la vue). */
   scene(scene: Scene, place: PlaceJeu & { dansUneBoucle: boolean; corps: () => void }): void {
     const { erreur } = this.hote;
@@ -230,14 +288,17 @@ export class JeuxDeLaPage {
     const ciel = scene.troisD && scene.fond?.type === 'Chaine' && scene.fond.parties.length === 1 && scene.fond.parties[0]!.type === 'texte' && scene.fond.parties[0]!.valeur === 'ciel';
     if (scene.fond && !ciel) this.couleur(scene.fond);
     if (scene.corps.length === 0) this.hote.avertissement(`la scène « ${scene.nom} » ne dessine rien : écrivez ses formes en dessous, décalées (rectangle a 0, 0 de 10 par 10).`, scene.ligne);
+    // « par-dessus la scene : » (par-dessus.ts) : sa forme ici, ses éléments analysés comme ceux de la page.
+    verifierBlocsParDessus(this.outilsParDessus, scene);
     parcourir(scene.corps, (i) => {
-      if (!estChargement(i) && !['FormeScene', 'Boucle', 'Condition', 'Variable', 'Selon', 'ActionPersistance'].includes(i.type)) {
+      // « vue de dessus » hors de son bloc : par-dessus.ts le dit plus précisément.
+      if (!estChargement(i) && !['FormeScene', 'Boucle', 'Condition', 'Variable', 'Selon', 'ActionPersistance', 'VueDessus'].includes(i.type)) {
         const quoi = i.type === 'Element' ? `un élément « ${i.element} »` : i.type === 'Evenement' ? 'un événement' : i.type === 'Bloc' ? `un bloc « ${i.genre} »` : i.type === 'Materiau' ? 'un matériau' : 'cette ligne';
         erreur(`dans une scène${scene.troisD ? ' 3d' : ''}, on dessine : ${scene.troisD ? PHRASES_SCENE_3D : PHRASES_SCENE}. ${quoi[0]!.toUpperCase()}${quoi.slice(1)} se place hors de la scène, dans la page.`, i.ligne);
       } else if (i.type === 'FormeScene' && GENRES_3D.has(i.genre) !== (scene.troisD === true)) {
         erreur(scene.troisD ? `« ${i.genre} » se dessine dans une scène 2d ; dans une scène 3d, on dessine : ${PHRASES_SCENE_3D}.` : `« ${i.genre} » se dessine dans une scène 3d : scene 3d "${scene.nom}" de ${scene.largeur} par ${scene.hauteur} avec description "…" :`, i.ligne);
       }
-    }, estEssaiPersistance);
+    }, (i) => estEssaiPersistance(i) || i.type === 'ParDessusScene');
     if (scene.troisD) {
       const formes: FormeScene[] = [];
       parcourir(scene.corps, (i) => {
@@ -532,6 +593,27 @@ export class JeuxDeLaPage {
         if (valeur.gauche) this.attendre(valeur.gauche, 'nombre', 'la coordonnée x de « hauteur du terrain » est un nombre');
         if (valeur.droite) this.attendre(valeur.droite, 'nombre', 'la coordonnée z de « hauteur du terrain » est un nombre');
         return NOMBRE;
+      }
+      case 'chemin': {
+        if (place.dansFonction) {
+          erreur('« chemin depuis … vers … » cherche sur la carte navigable de la page : écrivez-le dans la page, pas dans une fonction.', valeur.ligne);
+        } else if (this.navigation === undefined) erreur(`${SANS_NAVIGATION}`, valeur.ligne);
+        else valeur.fichier = this.carteNavigation;
+        if (valeur.gauche) this.point3d(valeur.gauche, 'chemin depuis sentinelle vers voyageur', 'part d’');
+        if (valeur.droite) this.point3d(valeur.droite, 'chemin depuis sentinelle vers voyageur', 'va vers');
+        horsDeLaVue('chemin depuis … vers …');
+        return TYPE_CHEMIN;
+      }
+      case 'zoneChargee': {
+        if (place.dansFonction) {
+          erreur(`« la zone "${valeur.zone}" est chargee » regarde une zone de la page : écrivez-le dans la page, pas dans une fonction.`, valeur.ligne);
+        } else if (!valeur.zone || !this.zones.has(valeur.zone)) {
+          const detail = this.zones.size
+            ? `aucune zone ne s’appelle « ${valeur.zone} » dans cette page. Zones : ${[...this.zones.keys()].join(', ')}.`
+            : `« la zone "${valeur.zone}" est chargee » regarde une zone d’une scène 3d, et la page n’en a pas : zone "${valeur.zone}" autour de 0, 0, 0 de rayon 180 metres :`;
+          erreur(`${detail}`, valeur.ligne);
+        }
+        return BOOLEEN;
       }
       case 'rebondir':
         return TYPE_REBOND;

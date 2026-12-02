@@ -997,6 +997,7 @@ export default function Introuvable() {
 `;
 
 const MESSAGES = `import { createContext, useCallback, useContext, useEffect, useRef, useState, type ReactNode } from 'react';
+import { createPortal } from 'react-dom';
 
 type Genre = 'info' | 'reussite' | 'avertissement' | 'erreur';
 
@@ -1035,6 +1036,9 @@ const Contexte = createContext<Afficher>(() => {});
  */
 export function Messages({ children }: { children: ReactNode }) {
   const [messages, setMessages] = useState<Message[]>([]);
+  // Une fenêtre (« fenetre ») ouverte en modal passe au-dessus de toute la page et rend le reste inerte :
+  // la pile y va le temps qu'elle reste ouverte, sinon le message serait caché derrière elle.
+  const [fenetre, setFenetre] = useState<HTMLDialogElement | null>(null);
   const suivant = useRef(0);
   const fermer = useCallback((id: number) => setMessages((liste) => liste.filter((m) => m.id !== id)), []);
 
@@ -1045,6 +1049,9 @@ export function Messages({ children }: { children: ReactNode }) {
     const contenu = Array.isArray(texte) || texte instanceof Uint8Array ? texte.join(', ') : String(texte ?? '');
     const message: Message = { id: ++suivant.current, texte: contenu, genre, duree, ...(reglages.action ? { action: reglages.action } : {}) };
     setMessages((liste) => [...liste, message].slice(-PILE));
+    const ouverte = [...document.querySelectorAll('dialog[open]')].filter((d) => d.matches(':modal')).pop() as HTMLDialogElement | undefined;
+    setFenetre(ouverte ?? null);
+    ouverte?.addEventListener('close', () => setFenetre((f) => (f === ouverte ? null : f)), { once: true });
   }, []);
 
   // Les messages venus d'en dehors d'une page : un envoi gardé qui part plus tard, par exemple.
@@ -1057,13 +1064,16 @@ export function Messages({ children }: { children: ReactNode }) {
     return () => window.removeEventListener('humalis:message', ecouter);
   }, [afficher]);
 
+  const pile = (
+    <ul className="humalis-messages" aria-live="polite">
+      {messages.map((message) => (
+        <UnMessage key={message.id} message={message} fermer={fermer} />
+      ))}
+    </ul>
+  );
   return (
     <Contexte.Provider value={afficher}>
-      <ul className="humalis-messages" aria-live="polite">
-        {messages.map((message) => (
-          <UnMessage key={message.id} message={message} fermer={fermer} />
-        ))}
-      </ul>
+      {fenetre ? createPortal(pile, fenetre) : pile}
       {children}
     </Contexte.Provider>
   );

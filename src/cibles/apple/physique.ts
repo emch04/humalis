@@ -75,6 +75,17 @@ import JoltHumalis
         hp_camera(monde, cible.x, cible.y, cible.z, oeil.x, oeil.y, oeil.z, &s)
         return SIMD3(s[0], s[1], s[2])
     }
+
+    func zonesNonChargees(_ spheres: [Double]) {
+        guard let monde else { return }
+        if spheres.isEmpty {
+            hp_zones_non_chargees(monde, nil, 0)
+        } else {
+            spheres.withUnsafeBufferPointer { ptr in
+                hp_zones_non_chargees(monde, ptr.baseAddress, Int32(spheres.count / 4))
+            }
+        }
+    }
 }
 
 /// Ce que les pages appellent : le pas, la relecture d'un corps, pousser, conduire, la vitesse, un rayon.

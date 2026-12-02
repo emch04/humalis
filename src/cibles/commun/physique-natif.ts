@@ -100,6 +100,8 @@ void hp_monde_fermer(HPMonde *monde);
 void hp_modele(const char *cle, const float *points, int nombrePoints, const unsigned int *indices, int nombreIndices);
 /** La grille d'altitudes [0..1] d'un terrain (.hterr), donnée une fois pour son HeightFieldShape. */
 void hp_terrain(const char *cle, const float *hauteurs, int colonnes, int lignes);
+/** Sphères (x, y, z, rayon) des zones non encore chargées (niveau 5E) : suspend les corps mobiles qui y entrent. */
+void hp_zones_non_chargees(HPMonde *monde, const double *spheres, int nombre);
 
 /**
  * La lecture de la scène : chaque forme solide, puis la fin, qui rapproche les formes de leurs corps.
@@ -285,8 +287,18 @@ struct HPMonde {
   std::vector<std::unique_ptr<Corps>> corps;
   std::vector<Forme> lecture;
   std::vector<Corps *> corpsDeLaLecture;
+  struct ZoneAttente { double x, y, z, r; };
+  std::vector<ZoneAttente> zonesNonChargees;
   long pas = 0;
   double gravite = 9.81, graviteAppliquee = -1;
+
+  bool estDansZoneNonChargee(double x, double y, double z) const {
+    for (const auto &zn : zonesNonChargees) {
+      double dx = x - zn.x, dy = y - zn.y, dz = z - zn.z;
+      if (dx * dx + dy * dy + dz * dz <= zn.r * zn.r) return true;
+    }
+    return false;
+  }
 
   HPMonde() {
     paires.EnableCollision(FIXE, MOBILE);
@@ -533,9 +545,18 @@ struct HPMonde {
     BodyFilter filtreCorps;
     ShapeFilter filtreForme;
     CharacterVirtual::ExtendedUpdateSettings reglagesPerso;
+    struct CorpsSuspendu { Corps *c; RVec3 pos; Quat rot; };
+    std::vector<CorpsSuspendu> suspendus;
     for (auto &k : corps) {
       Corps &c = *k;
       if (c.perso) {
+        RVec3 pp = c.perso->GetPosition();
+        if (estDansZoneNonChargee(pp.GetX(), pp.GetY(), pp.GetZ())) {
+          c.vitesse = Vec3::sZero();
+          c.voulu = Vec3::sZero();
+          c.perso->SetLinearVelocity(Vec3::sZero());
+          continue;
+        }
         bool auSol = c.perso->GetGroundState() == CharacterBase::EGroundState::OnGround;
         // L'élan gardé : la pesanteur en l'air, freiné au sol.
         if (auSol && c.vitesse.GetY() <= 0) c.vitesse = Vec3(c.vitesse.GetX() * 0.8f, 0, c.vitesse.GetZ() * 0.8f);
@@ -546,20 +567,34 @@ struct HPMonde {
         uint32_t moi = c.id.GetIndexAndSequenceNumber();
         for (const auto &contact : c.perso->GetActiveContacts())
           if (contact.mHadCollision) pairesPersonnages.insert(cleDePaire(moi, contact.mBodyB.GetIndexAndSequenceNumber()));
-      } else if (c.vehicule) {
-        float avant = c.commande[0], droite = c.commande[1], frein = c.commande[2];
-        // Repartir en sens inverse : d'abord freiner, jusqu'à l'arrêt.
-        if (c.avantPrecedent * avant < 0) {
-          float vitesseAvant = (rotation(c).Conjugated() * bi().GetLinearVelocity(c.id)).GetZ();
-          if ((avant > 0 && vitesseAvant < -0.1f) || (avant < 0 && vitesseAvant > 0.1f)) { avant = 0; frein = 1; }
-          else c.avantPrecedent = avant;
+      } else if (c.role == 1) {
+        RVec3 pc = bi().GetPosition(c.id);
+        if (estDansZoneNonChargee(pc.GetX(), pc.GetY(), pc.GetZ())) {
+          suspendus.push_back({&c, pc, rotation(c)});
+          bi().SetLinearAndAngularVelocity(c.id, Vec3::sZero(), Vec3::sZero());
+          bi().DeactivateBody(c.id);
+          if (c.vehicule) c.commande[0] = c.commande[1] = c.commande[2] = 0;
+          continue;
         }
-        if (avant != 0 || droite != 0 || frein != 0) bi().ActivateBody(c.id);
-        c.controle->SetDriverInput(avant, droite, frein, 0);
-        c.commande[0] = c.commande[1] = c.commande[2] = 0;
+        if (c.vehicule) {
+          float avant = c.commande[0], droite = c.commande[1], frein = c.commande[2];
+          // Repartir en sens inverse : d'abord freiner, jusqu'à l'arrêt.
+          if (c.avantPrecedent * avant < 0) {
+            float vitesseAvant = (rotation(c).Conjugated() * bi().GetLinearVelocity(c.id)).GetZ();
+            if ((avant > 0 && vitesseAvant < -0.1f) || (avant < 0 && vitesseAvant > 0.1f)) { avant = 0; frein = 1; }
+            else c.avantPrecedent = avant;
+          }
+          if (avant != 0 || droite != 0 || frein != 0) bi().ActivateBody(c.id);
+          c.controle->SetDriverInput(avant, droite, frein, 0);
+          c.commande[0] = c.commande[1] = c.commande[2] = 0;
+        }
       }
     }
     sys.Update(PAS, 1, &memoire, &travaux);
+    for (const auto &s : suspendus) {
+      bi().SetPositionAndRotation(s.c->id, s.pos, s.rot, EActivation::DontActivate);
+      bi().SetLinearAndAngularVelocity(s.c->id, Vec3::sZero(), Vec3::sZero());
+    }
   }
 
   /** Le rayon le plus proche : sa fraction, ou -1. Les murs seuls : les corps immobiles. */
@@ -765,6 +800,16 @@ int hp_contact(double ax, double ay, double az, double bx, double by, double bz)
   uint64_t k = cleDePaire(a.c->id.GetIndexAndSequenceNumber(), b.c->id.GetIndexAndSequenceNumber());
   return a.monde->ecouteur.paires.count(k) || a.monde->pairesPersonnages.count(k) ? 1 : 0;
 }
+void hp_zones_non_chargees(HPMonde *monde, const double *spheres, int nombre) {
+  VERROU;
+  if (!monde) return;
+  monde->zonesNonChargees.clear();
+  if (!spheres || nombre <= 0) return;
+  monde->zonesNonChargees.reserve(size_t(nombre));
+  for (int i = 0; i < nombre; i++) {
+    monde->zonesNonChargees.push_back({spheres[i * 4], spheres[i * 4 + 1], spheres[i * 4 + 2], spheres[i * 4 + 3]});
+  }
+}
 
 }  // extern "C"
 `;
@@ -836,6 +881,12 @@ void rayon(JNIEnv *env, jclass, jdouble x, jdouble y, jdouble z, jdouble dx, jdo
 }
 jint contact(JNIEnv *, jclass, jdouble ax, jdouble ay, jdouble az, jdouble bx, jdouble by, jdouble bz) { return hp_contact(ax, ay, az, bx, by, bz); }
 jboolean occlusion(JNIEnv *, jclass, jdouble ax, jdouble ay, jdouble az, jdouble bx, jdouble by, jdouble bz) { return hp_occlusion(ax, ay, az, bx, by, bz) ? JNI_TRUE : JNI_FALSE; }
+void zonesNonChargees(JNIEnv *env, jclass, jlong m, jdoubleArray spheres) {
+  int n = spheres ? env->GetArrayLength(spheres) / 4 : 0;
+  jdouble *s = n > 0 ? env->GetDoubleArrayElements(spheres, nullptr) : nullptr;
+  hp_zones_non_chargees(monde(m), s, n);
+  if (s) env->ReleaseDoubleArrayElements(spheres, s, JNI_ABORT);
+}
 
 const JNINativeMethod METHODES[] = {
     {const_cast<char *>("mondeCreer"), const_cast<char *>("()J"), reinterpret_cast<void *>(mondeCreer)},
@@ -857,6 +908,7 @@ const JNINativeMethod METHODES[] = {
     {const_cast<char *>("rayon"), const_cast<char *>("(DDDDDDD[D)V"), reinterpret_cast<void *>(rayon)},
     {const_cast<char *>("contact"), const_cast<char *>("(DDDDDD)I"), reinterpret_cast<void *>(contact)},
     {const_cast<char *>("occlusion"), const_cast<char *>("(DDDDDD)Z"), reinterpret_cast<void *>(occlusion)},
+    {const_cast<char *>("zonesNonChargees"), const_cast<char *>("(J[D)V"), reinterpret_cast<void *>(zonesNonChargees)},
 };
 }  // namespace
 

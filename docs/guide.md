@@ -1626,6 +1626,30 @@ page "garage" :
   L'option `modele lointain "tour-loin.glb" apres 100 metres` fonctionne aussi sur un `modele` isolé, avec une marge
   de ±5 % autour du seuil pour éviter tout scintillement. L'[exemple de la forêt](../exemples/jeux/foret/foret.humalis)
   pose plus d'un millier de sapins sur un terrain montagneux avec modèle lointain et ombres du soleil.
+- Le monde par morceaux : pour construire un grand monde sans tout garder en mémoire, découpez une `scene 3d` en zones
+  (`zone "village" autour de 200, 0, -150 de rayon 180 metres :` suivie de ses formes indentées) ou en fichiers séparés
+  (`morceau "foret-nord.hscene" autour de 0, 0, -400 de rayon 240 metres`). Une zone se charge automatiquement dès que la
+  caméra (ou la fiche suivie) entre dans son rayon et se décharge au-delà de 115 % de ce rayon (marge d'hystérésis de
+  15 % pour éviter les allers-retours), en décodant modèles, terrains et morceaux hors du fil principal et en étalant les
+  envois vers la carte graphique pour rester fluide à 60 images par seconde. Au déchargement, les tampons, textures, lots
+  d'instances et corps physiques exclusifs à la zone sont libérés sans fuite ; si un corps mobile approche d'une zone qui
+  n'a pas encore fini de charger, sa physique est brièvement suspendue pour éviter toute chute à travers un sol manquant.
+  Un fichier `.hscene` s'écrit avec la même syntaxe qu'un intérieur de `scene 3d` (formes, modèles, terrains, lumières
+  locales et `variable` constantes pour `modeles … selon`), est vérifié et converti en binaire compact `HSCN` à la
+  compilation, et porte comme nom de zone son nom de fichier sans `.hscene`. Dans la page ou `a chaque image`, testez
+  l'état d'une zone avec `si la zone "village" est chargee :` (ou `n'est pas chargee`). L'[exemple du
+  monde](../exemples/jeux/monde/monde.humalis) parcourt plusieurs quartiers reliés dont un morceau `.hscene`.
+- Les chemins et la navigation : `navigation pour marcheur de hauteur 1,8 metres et rayon 0,4 metre` dans une
+  `scene 3d` (réglages : `avec pente maximale 45 degres et hauteur de marche 0,4 metre`, ce sont les valeurs par
+  défaut) construit à la compilation la carte des endroits où ce marcheur peut aller, depuis le terrain et les formes
+  immobiles (celles que la physique voit comme solides) : elle garde une marge de son rayon le long des murs, écarte les
+  pentes trop raides et les plafonds trop bas, et franchit les marches assez basses. `chemin depuis sentinelle vers
+  voyageur` (deux fiches avec `x`, `y` et `z`) rend la liste des étapes `{ x, y, z }` du plus court chemin : le départ,
+  chaque coin à contourner, l'arrivée ; la liste est vide s'il n'y a pas de passage. Seules les formes dont la place se
+  connaît à la compilation entrent dans la carte (nombres écrits, calculs, boucles `pour chaque` sur une liste jamais
+  changée) ; les autres sont signalées par un avertissement. Chaque morceau `.hscene` a sa propre carte, qui remplace
+  celle de la scène autour de lui quand il se charge. Une seule navigation par page. L'[exemple des
+  chemins](../exemples/jeux/chemins/chemins.humalis) fait contourner des murs et une colline escarpée à un marcheur.
 - Les matériaux : `materiau "nom" avec couleur … et metal 0,9 et rugosite 0,2 et texture "peinture.png"`, dans
   la page ; le métal et la rugosité vont de 0 à 1 (le modèle du glTF). Un matériau peut aussi recevoir une carte de
   relief (`et relief "roche-relief.ktx2"`), une carte de rugosité (`et rugosite "roche-rugosite.ktx2"`), une
@@ -1802,6 +1826,56 @@ page "clairiere" :
   Hexa.NET.MiniAudio). L'[exemple de la clairière](../exemples/jeux/son/son.humalis) réunit tout.
 
 ---
+
+### Les jeux : l'interface par-dessus la scène
+
+Un score, une barre de vie, un bouton pause ou une mini-carte restent fixes à l'écran pendant que la scène bouge :
+on les écrit dans un bloc `par-dessus la scene :`, à l'intérieur de la scène (2d ou 3d), une fois.
+
+```humalis
+page "course" :
+    variable voiture = fiche avec x 0 et y 0 et z 0 et largeur 2 et hauteur 1,4 et profondeur 4 et rotation 0
+    variable tour = 1
+    variable vie = 80
+    variable en_pause = faux
+
+    titre "Course"
+    scene 3d "course" de 960 par 540 avec description "Une voiture sur un circuit" :
+        camera qui suit voiture a 7 metres derriere
+        plan a 0, 0, 0 de 200 par 200 avec couleur "#4f7a3a"
+        cube a voiture.x, 0,5, voiture.z de 2 par 1 par 4 avec couleur rouge
+        par-dessus la scene :
+            texte "Tour {tour} sur 3" en haut a gauche avec taille grande
+            progression vie avec maximum 100 et description "Vie" en haut a droite
+            bouton "Pause" en bas a droite
+            vue de dessus de 160 par 160 en bas a gauche qui suit voiture
+            si en_pause est vrai :
+                texte "En pause" au centre avec taille tres_grande
+
+    quand l'utilisateur clique sur "Pause" :
+        changer en_pause par vrai
+```
+
+- Le bloc contient des **éléments de page ordinaires** (`texte`, `titre`, `sous-titre`, `bouton`, `image`,
+  `icone`, `progression`, `badge`, `compteur`, `etoiles`, `chargement`, `avatar`) avec leurs options et leurs
+  événements habituels, et des `si`. Ils ne bougent pas avec la caméra et restent de vrais éléments : lus par
+  VoiceOver, TalkBack et les lecteurs d'écran, atteints au clavier.
+- Chaque élément dit sa place, à la fin de la ligne ou juste après son texte : `en haut a gauche`, `en haut`,
+  `en haut a droite`, `a gauche`, `au centre`, `a droite`, `en bas a gauche`, `en bas`, `en bas a droite`. Deux
+  éléments à la même place s'empilent du bord vers le centre (en bas, le premier écrit est au bord). Une marge sépare
+  les éléments du bord, et la zone sûre de l'écran (encoche, coins arrondis) est respectée. Les places ne
+  s'écrivent que dans ce bloc.
+- `vue de dessus de 160 par 160 en bas a gauche` pose une mini-carte : une seconde caméra vue d'en haut, dessinée
+  dans une case dont la taille est en unités de la scène (elle grandit avec la scène). Dans une scène 3d,
+  `qui suit voiture` la centre sur une fiche et `avec hauteur 120 metres` règle ce qu'elle montre (sans elle, de quoi
+  voir toutes les formes posées) ; le nord est en haut. Dans une scène 2d, elle montre toute la scène (ou le monde de
+  la caméra qui suit), avec un cadre blanc autour de ce que voit la caméra.
+- La vue de dessus est une passe de plus par image, allégée : sans ombres, sans ciel ni brouillard, avec le niveau de
+  détail le plus grossier des terrains.
+- Produit pour le web et le bureau (éléments HTML au-dessus du canevas), Apple (`.overlay` au-dessus de la vue
+  Metal), Android (`Box` au-dessus de la `GLSurfaceView`) et Windows (grille WPF au-dessus de la scène). L'[exemple
+  de la course](../exemples/jeux/interface/interface.humalis) réunit score, barre de vie, bouton pause, boutons pour
+  changer de voie et mini-carte qui suit la voiture.
 
 ### Les jeux : les parties et les succès locaux
 

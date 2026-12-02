@@ -6,6 +6,7 @@
  */
 import { CASCADES_OMBRES, CIEL, GLSL_CIEL_PIXELS, GLSL_CIEL_SOMMETS, GLSL_OMBRE_PIXELS, GLSL_OMBRE_SOMMETS, GLSL_OMBRE_SOMMETS_INSTANCES, GLSL_OMBRE_SOMMETS_PEAU, GLSL_PIXELS, GLSL_SOMMETS, GLSL_SOMMETS_INSTANCES, GLSL_SOMMETS_PEAU, LUMIERES_MAX, OS_MAX, TAILLE_OMBRE } from '../commun/nuanceurs.js';
 import { MARGE_LOD, PORTEE_INSTANCES_DEFAUT } from '../commun/instances3d.js';
+import { BUDGET_ENVOI_GPU_MS, BUDGET_ENVOI_GPU_OCTETS, MARGE_DECHARGEMENT_ZONE, SEUIL_TRANCHE_TEXTURE } from '../commun/zones3d.js';
 
 const texteKt = (t: string) => JSON.stringify(t).replace(/\$/g, '${"$"}');
 /** Un nombre écrit en Double pour Kotlin : 1 devient 1.0 (Math.pow n'accepte pas d'entier). */
@@ -39,12 +40,16 @@ import java.nio.ByteBuffer
 import java.nio.ByteOrder
 import java.nio.FloatBuffer
 import java.nio.IntBuffer
+import java.util.concurrent.ConcurrentHashMap
+import java.util.concurrent.ConcurrentLinkedQueue
+import java.util.concurrent.Executors
 import javax.microedition.khronos.egl.EGLConfig
 import javax.microedition.khronos.opengles.GL10
 import kotlin.math.acos
 import kotlin.math.cos
 import kotlin.math.max
 import kotlin.math.min
+import kotlin.math.roundToInt
 import kotlin.math.sin
 import kotlin.math.sqrt
 import kotlin.math.tan
@@ -75,6 +80,14 @@ data class Forme3dJeu(
     val porteeInstances: Double = ${doubleKt(PORTEE_INSTANCES_DEFAUT)}, val sourceInstances: Any? = null,
     // Niveau 5G : le son 3d (une source en boucle, l'acoustique de la scène), joué par Son3D.kt.
     val son: String? = null, val volume: Double = 1.0, val ambiance: String? = null, val reverberation: Double? = null, val murs: Boolean = false,
+    // Niveau 5E : monde par morceaux (zone et morceau .hscene, phrase 48).
+    val nomZone: String? = null, val morceau: String? = null,
+    val corpsZone: (() -> List<Forme3dJeu>)? = null,
+    val proprietaireZone: String = "__global__",
+    // L'interface par-dessus une scène (I3) : la vue de dessus (genre « dessus », son rang dans k) et sa hauteur.
+    val hauteurVue: Double? = null,
+    // Niveau 5F : la carte navigable (.hnav) de la scène, sur sa ligne « navigation », ou d'un morceau.
+    val navigation: String? = null,
 )
 
 /** La physique d'une scène 3d (niveau 4) : fournie par Physique.kt (Jolt) quand la page en a. */
@@ -83,7 +96,77 @@ interface MondePhysique3d {
     fun lire(liste: List<Forme3dJeu>, gravite: Double, modele: (String) -> Modele3dHumalis?, terrain: (String) -> Terrain3dHumalis? = { null }): List<Forme3dJeu>
     /** « sans traverser les murs » : l'œil ramené devant le premier mur entre la cible et lui. */
     fun camera(cible: DoubleArray, oeil: DoubleArray): DoubleArray
+    /** Sphères (x, y, z, rayon) des zones non encore chargées (niveau 5E) : suspend les corps mobiles qui y entrent. */
+    fun zonesNonChargees(spheres: DoubleArray)
     fun fermer()
+}
+
+/** Un morceau de scène converti à la compilation (.hscene, HSCN v1, src/ri/hscene.ts). */
+class Hscene3dHumalis(val formes: List<Forme3dJeu>) {
+    companion object {
+        private fun nomRessourcePlat(copie: String): String =
+            copie.replace(Regex("[^A-Za-z0-9._-]"), "_")
+
+        fun lire(octets: ByteArray): Hscene3dHumalis? {
+            if (octets.size < 12 || String(octets, 0, 4) != "HSCN") return null
+            val b = ByteBuffer.wrap(octets).order(ByteOrder.LITTLE_ENDIAN)
+            val longueur = b.getInt(8)
+            if (longueur <= 0 || 12 + longueur > octets.size) return null
+            val root = org.json.JSONObject(String(octets, 12, longueur, Charsets.UTF_8))
+            val tab = root.optJSONArray("formes") ?: return null
+            val out = ArrayList<Forme3dJeu>(tab.length())
+            for (idx in 0 until tab.length()) {
+                val o = tab.optJSONObject(idx) ?: continue
+                val g = o.optString("g", "")
+                if (g.isEmpty()) continue
+                val srcArr = o.optJSONArray("src")
+                val instances: List<Map<String, Double>>? = if (g == "mods" && srcArr != null) {
+                    (0 until srcArr.length()).mapNotNull { j ->
+                        val t = srcArr.optJSONArray(j) ?: return@mapNotNull null
+                        if (t.length() < 7) return@mapNotNull null
+                        mapOf(
+                            "x" to t.optDouble(0, 0.0), "y" to t.optDouble(1, 0.0), "z" to t.optDouble(2, 0.0),
+                            "rx" to t.optDouble(3, 0.0), "ry" to t.optDouble(4, 0.0), "rz" to t.optDouble(5, 0.0),
+                            "echelle" to t.optDouble(6, 1.0),
+                        )
+                    }
+                } else null
+                out.add(Forme3dJeu(
+                    genre = g,
+                    x = o.optDouble("x", 0.0), y = o.optDouble("y", 0.0), z = o.optDouble("z", 0.0),
+                    l = o.optDouble("l", 1.0), h = o.optDouble("h", 1.0), p = if (g == "lum") 1.0 else o.optDouble("p", 1.0),
+                    r = o.optDouble("r", 1.0), e = o.optDouble("e", 1.0),
+                    rx = o.optDouble("rx", 0.0), ry = o.optDouble("ry", 0.0), rz = o.optDouble("rz", 0.0),
+                    couleur = if (o.has("c")) o.optString("c") else null,
+                    materiau = if (o.has("mat")) o.optString("mat") else null,
+                    materiauPente = if (o.has("mp")) o.optString("mp") else null,
+                    modele = if (o.has("m")) nomRessourcePlat(o.optString("m")) else null,
+                    modeleLointain = if (o.has("ml")) nomRessourcePlat(o.optString("ml")) else null,
+                    distanceLointain = o.optDouble("dl", 0.0),
+                    porteeInstances = o.optDouble("pt", ${doubleKt(PORTEE_INSTANCES_DEFAUT)}),
+                    sourceInstances = instances,
+                    animation = if (o.has("a")) o.optString("a") else null,
+                    fondu = if (o.has("fd")) o.optDouble("fd") else null,
+                    melange1 = if (o.has("m1")) o.optString("m1") else null,
+                    melange2 = if (o.has("m2")) o.optString("m2") else null,
+                    melangeFacteur = o.optDouble("mf", 0.0),
+                    sansBoucle = o.optBoolean("sb", false),
+                    vitesseAnim = if (o.has("va")) o.optDouble("va") else null,
+                    terrain = if (o.has("ht")) nomRessourcePlat(o.optString("ht")) else null,
+                    terrainFichier = if (o.has("hf")) o.optString("hf") else null,
+                    i = if (o.has("i")) o.optDouble("i") else null,
+                    portee = if (g == "lum") o.optDouble("p", 10.0) else 10.0,
+                    sansOmbre = o.optBoolean("so", false),
+                    ph = if (o.optString("ph", "") == "fixe") 0 else -1,
+                    k = o.optInt("k", 0),
+                    rebond = o.optDouble("rb", 0.0),
+                    frottement = o.optDouble("fr", 0.5),
+                    natif = if (o.has("n")) o.optString("n") else null,
+                ))
+            }
+            return Hscene3dHumalis(out)
+        }
+    }
 }
 
 /** Un modèle lu dans assets/ (la physique le lit sur le fil de l'interface, le dessin a le sien). */
@@ -755,6 +838,9 @@ object Camera3dHumalis {
     /** Le son 3d (niveau 5G, Son3D.kt) : chaque image, les formes et la caméra (fil du dessin) ; à la fin, la scène qui part. */
     @Volatile var sonPas: ((Any, List<Forme3dJeu>, DoubleArray, DoubleArray) -> Unit)? = null
     @Volatile var sonFin: ((Any) -> Unit)? = null
+    /** « si la zone "village" est chargee : » (niveau 5E, phrase 48). */
+    val zonesChargees = ConcurrentHashMap<String, Boolean>()
+    fun zoneChargee(nom: String): Boolean = zonesChargees[nom] == true
     /** « si l'utilisateur touche voiture » : un doigt posé sur une scène 3d, dont le rayon rencontre la fiche. */
     fun objetTouche(f: Any?): Boolean { val b = boite3d(f) ?: return false; return moteurs.any { it.touche(b) } }
     /** « hauteur du terrain "…" a x, z » : altitude bilinéaire exacte, 0.0 hors du terrain. */
@@ -771,6 +857,8 @@ object Camera3dHumalis {
 
 /** Le moteur d'une scène : ses programmes, ses tampons, ses textures, et l'état d'une image à l'autre (fil du dessin). */
 class Moteur3dHumalis(val largeur: Double, val hauteur: Double, val ciel: Boolean, val fond: String?) : GLSurfaceView.Renderer {
+    /** L'identifiant de la scène : il retrouve les cases de ses vues de dessus (CasesVueDessusHumalis). */
+    var idScene = ""
     @Volatile var liste: List<Forme3dJeu> = emptyList()
     @Volatile var materiaux: Map<String, Materiau3dJeu> = emptyMap()
     val poses = java.util.concurrent.ConcurrentHashMap<Int, Pair<Float, Float>>()
@@ -793,6 +881,23 @@ class Moteur3dHumalis(val largeur: Double, val hauteur: Double, val ciel: Boolea
     private val modeles = HashMap<String, Modele3dHumalis?>()
     private val anims = HashMap<String, Modele3dHumalis.EtatAnimModele>()
     private val lods = HashMap<String, Boolean>()
+    // Niveau 5E : chargement hors fil UI et GL (ExecutorService) et envois mis en file sur le fil GLSurfaceView.
+    private val chargeurFond = Executors.newFixedThreadPool(2)
+    private val morceauxPrets = ConcurrentHashMap<String, Hscene3dHumalis>()
+    private val modelesPrets = ConcurrentHashMap<String, Modele3dHumalis>()
+    private val chargementsEnCours = ConcurrentHashMap.newKeySet<String>()
+    private val zonesEtat = ConcurrentHashMap<String, Int>()
+    private class TacheEnvoiGl(val zone: String, val octets: Int, val executer: () -> Unit)
+    private val fileEnvoisGl = ConcurrentLinkedQueue<TacheEnvoiGl>()
+    private val ressourcesParZone = HashMap<String, HashSet<String>>()
+    private val refsTampons = HashMap<String, Int>()
+    private val refsTextures = HashMap<String, Int>()
+    private val refsLots = HashMap<String, Int>()
+    private val refsTuiles = HashMap<String, Int>()
+    private val refsModeles = HashMap<String, Int>()
+    private val refsTerrains = HashMap<String, Int>()
+    private val refsMorceaux = HashMap<String, Int>()
+    private val zonesALibererGl = ConcurrentLinkedQueue<String>()
     private class TamponGpuInstancesGl {
         var vbo = 0
         var cap = 0
@@ -884,8 +989,236 @@ class Moteur3dHumalis(val largeur: Double, val hauteur: Double, val ciel: Boolea
         GLES30.glBindBuffer(GLES30.GL_ELEMENT_ARRAY_BUFFER, b[nb - 1])
         GLES30.glBufferData(GLES30.GL_ELEMENT_ARRAY_BUFFER, max(4, I.size * 4), tamponI(I), GLES30.GL_STATIC_DRAW)
         GLES30.glBindVertexArray(0)
-        return intArrayOf(vao[0], I.size)
+        return IntArray(2 + nb) { idx -> if (idx == 0) vao[0] else if (idx == 1) I.size else b[idx - 2] }
     }
+
+    private fun detruireTampon(t: IntArray?) {
+        if (t == null || t.size < 2) return
+        if (t.size > 2) {
+            val bufs = IntArray(t.size - 2) { t[it + 2] }
+            GLES30.glDeleteBuffers(bufs.size, bufs, 0)
+        }
+        val vaos = intArrayOf(t[0])
+        GLES30.glDeleteVertexArrays(1, vaos, 0)
+        vboParVao.remove(t[0])
+    }
+
+    private fun acquerirRessourceGl(zone: String, genre: String, cle: String) {
+        val id = "$genre::$cle"
+        val ens = ressourcesParZone.getOrPut(zone) { HashSet() }
+        if (!ens.add(id)) return
+        val carte = when (genre) {
+            "tampon" -> refsTampons
+            "texture" -> refsTextures
+            "lot" -> refsLots
+            "tuile" -> refsTuiles
+            "modele" -> refsModeles
+            "terrain" -> refsTerrains
+            else -> refsMorceaux
+        }
+        carte[cle] = (carte[cle] ?: 0) + 1
+    }
+
+    private fun libererZoneGl(nomZone: String) {
+        val itFile = fileEnvoisGl.iterator()
+        while (itFile.hasNext()) {
+            if (itFile.next().zone == nomZone) itFile.remove()
+        }
+        val ens = ressourcesParZone.remove(nomZone) ?: return
+        for (id in ens) {
+            val sep = id.indexOf("::")
+            if (sep <= 0) continue
+            val genre = id.substring(0, sep)
+            val cle = id.substring(sep + 2)
+            val carte = when (genre) {
+                "tampon" -> refsTampons
+                "texture" -> refsTextures
+                "lot" -> refsLots
+                "tuile" -> refsTuiles
+                "modele" -> refsModeles
+                "terrain" -> refsTerrains
+                else -> refsMorceaux
+            }
+            val reste = (carte[cle] ?: 1) - 1
+            if (reste <= 0) {
+                carte.remove(cle)
+                when (genre) {
+                    "tampon" -> detruireTampon(tampons.remove(cle))
+                    "texture" -> {
+                        val tid = textures.remove(cle)
+                        if (tid != null && tid != 0 && tid != blanc && tid != normaleNeutre) {
+                            GLES30.glDeleteTextures(1, intArrayOf(tid), 0)
+                        }
+                    }
+                    "lot" -> {
+                        val lot = lotsInstances.remove(cle)
+                        if (lot != null) {
+                            for (gpu in arrayOf(lot.gpuP, lot.gpuL, lot.gpuOP, lot.gpuOL)) {
+                                if (gpu.vbo != 0) {
+                                    GLES30.glDeleteBuffers(1, intArrayOf(gpu.vbo), 0)
+                                    gpu.vbo = 0; gpu.cap = 0; gpu.nb = 0
+                                }
+                            }
+                        }
+                    }
+                    "tuile" -> {
+                        val tuiles = tuilesTerrains.remove(cle)
+                        if (tuiles != null) {
+                            for (tuile in tuiles) for (nv in tuile.niveaux) {
+                                if (nv.size > 3) {
+                                    val bufs = IntArray(nv.size - 3) { nv[it + 3] }
+                                    GLES30.glDeleteBuffers(bufs.size, bufs, 0)
+                                }
+                                if (nv.isNotEmpty()) GLES30.glDeleteVertexArrays(1, intArrayOf(nv[0]), 0)
+                            }
+                        }
+                    }
+                    "modele" -> { modeles.remove(cle); modelesPrets.remove(cle) }
+                    "terrain" -> { cacheTerrainsAssets.remove(cle) }
+                    "morceau" -> { morceauxPrets.remove(cle) }
+                }
+            } else {
+                carte[cle] = reste
+            }
+        }
+    }
+
+    private fun drainerFileGl() {
+        while (true) {
+            val z = zonesALibererGl.poll() ?: break
+            libererZoneGl(z)
+        }
+        val debut = System.nanoTime()
+        var traites = 0
+        var octets = 0
+        while (true) {
+            val tache = fileEnvoisGl.peek() ?: break
+            if (traites > 0) {
+                if (octets + tache.octets > ${entierKt(BUDGET_ENVOI_GPU_OCTETS)}) break
+                if ((System.nanoTime() - debut) / 1_000_000.0 >= ${doubleKt(BUDGET_ENVOI_GPU_MS)}) break
+            }
+            fileEnvoisGl.poll()
+            tache.executer()
+            traites++
+            octets += tache.octets
+        }
+    }
+
+    /** Évalue les zones autour de l'ancre (fil UI), lance les chargements sur chargeurFond et met les libérations en file GL. */
+    fun evaluerZones(listeBrute: List<Forme3dJeu>): List<Forme3dJeu> {
+        // La carte navigable de la scène (niveau 5F) : chargée une fois (Navigation3D.kt).
+        for (f in listeBrute) if (f.genre == "nav" && f.navigation != null) NavigationHumalis.charger("", f.navigation)
+        val aZones = listeBrute.any { it.genre == "zone" || it.genre == "morceau" }
+        if (!aZones) {
+            monde?.zonesNonChargees(DoubleArray(0))
+            return listeBrute
+        }
+        val cam = listeBrute.lastOrNull { it.genre == "vue" || it.genre == "suit" }
+        val ancre = when {
+            cam != null && cam.genre == "suit" -> boite3d(cam.suivi)?.c ?: doubleArrayOf(0.0, 0.0, 0.0)
+            camera != null -> camera!!.first
+            cam != null && cam.genre == "vue" -> doubleArrayOf(cam.x, cam.y, cam.z)
+            else -> doubleArrayOf(0.0, 2.0, 8.0)
+        }
+        val actives = ArrayList<Forme3dJeu>(listeBrute.size)
+        val spheresAttente = ArrayList<Double>()
+        for (f in listeBrute) {
+            if (f.genre != "zone" && f.genre != "morceau") {
+                actives.add(f.copy(proprietaireZone = "__global__"))
+                continue
+            }
+            val nom = f.nomZone ?: ""
+            val rayon = max(0.001, f.r)
+            val dist = sqrt((ancre[0] - f.x) * (ancre[0] - f.x) + (ancre[1] - f.y) * (ancre[1] - f.y) + (ancre[2] - f.z) * (ancre[2] - f.z))
+            val seuilDech = rayon + rayon * ${doubleKt(MARGE_DECHARGEMENT_ZONE)}
+            var etat = zonesEtat[nom] ?: 0
+            if (etat == 0) {
+                if (dist <= rayon) etat = 1
+            } else if (dist > seuilDech) {
+                etat = 0
+                Camera3dHumalis.zonesChargees[nom] = false
+                zonesALibererGl.add(nom)
+                if (f.navigation != null) NavigationHumalis.retirer(nom)
+            }
+            zonesEtat[nom] = etat
+            if (etat == 0) {
+                spheresAttente.add(f.x); spheresAttente.add(f.y); spheresAttente.add(f.z); spheresAttente.add(rayon)
+                continue
+            }
+            val sousFormes: List<Forme3dJeu> = if (f.genre == "morceau" && f.morceau != null) {
+                val res = f.morceau
+                val pret = morceauxPrets[res]
+                if (pret != null) {
+                    pret.formes
+                } else {
+                    if (chargementsEnCours.add("morceau:$res")) {
+                        chargeurFond.execute {
+                            val lu = try { Appli.contexte.assets.open(res).use { Hscene3dHumalis.lire(it.readBytes()) } } catch (e: Exception) { null }
+                            if (lu != null) morceauxPrets[res] = lu
+                            chargementsEnCours.remove("morceau:$res")
+                        }
+                    }
+                    spheresAttente.add(f.x); spheresAttente.add(f.y); spheresAttente.add(f.z); spheresAttente.add(rayon)
+                    continue
+                }
+            } else {
+                f.corpsZone?.invoke() ?: emptyList()
+            }
+            var toutPret = true
+            for (sub in sousFormes) {
+                if ((sub.genre == "mod" || sub.genre == "veh" || sub.genre == "mods") && sub.modele != null) {
+                    val mNom = sub.modele
+                    if (!modelesPrets.containsKey(mNom)) {
+                        toutPret = false
+                        if (chargementsEnCours.add("modele:$mNom")) {
+                            chargeurFond.execute {
+                                val lu = modele3dDepuisAssets(mNom)
+                                if (lu != null) modelesPrets[mNom] = lu
+                                chargementsEnCours.remove("modele:$mNom")
+                            }
+                        }
+                    }
+                    if (sub.modeleLointain != null && !modelesPrets.containsKey(sub.modeleLointain)) {
+                        val ml = sub.modeleLointain
+                        toutPret = false
+                        if (chargementsEnCours.add("modele:$ml")) {
+                            chargeurFond.execute {
+                                val lu = modele3dDepuisAssets(ml)
+                                if (lu != null) modelesPrets[ml] = lu
+                                chargementsEnCours.remove("modele:$ml")
+                            }
+                        }
+                    }
+                } else if (sub.genre == "terrain" && sub.terrain != null) {
+                    val tNom = sub.terrain
+                    if (!cacheTerrainsAssets.containsKey(tNom)) {
+                        toutPret = false
+                        if (chargementsEnCours.add("terrain:$tNom")) {
+                            chargeurFond.execute {
+                                terrain3dDepuisAssets(tNom)
+                                chargementsEnCours.remove("terrain:$tNom")
+                            }
+                        }
+                    }
+                }
+            }
+            if (!toutPret) {
+                zonesEtat[nom] = 1
+                Camera3dHumalis.zonesChargees[nom] = false
+                spheresAttente.add(f.x); spheresAttente.add(f.y); spheresAttente.add(f.z); spheresAttente.add(rayon)
+                continue
+            }
+            // Les tuiles de la carte navigable du morceau remplacent celles de la scène (niveau 5F).
+            if (zonesEtat[nom] != 2 && f.navigation != null) NavigationHumalis.charger(nom, f.navigation)
+            zonesEtat[nom] = 2
+            Camera3dHumalis.zonesChargees[nom] = true
+            for (sub in sousFormes) actives.add(sub.copy(proprietaireZone = nom))
+        }
+        monde?.zonesNonChargees(spheresAttente.toDoubleArray())
+        return actives
+    }
+
+    fun fermerChargeur() { chargeurFond.shutdownNow() }
 
     private fun envoyerOs(modele: Modele3dHumalis, indicePeau: Int, mondes: Array<FloatArray>) {
         modele.matricesOs(indicePeau, mondes, tamponOs)
@@ -1184,11 +1517,54 @@ class Moteur3dHumalis(val largeur: Double, val hauteur: Double, val ciel: Boolea
         return null
     }
 
-    private fun texture(cle: String, donnees: () -> ByteArray?, defaut: Int = blanc): Int = textures.getOrPut(cle) {
-        val octets = try { donnees() } catch (e: Exception) { null } ?: return@getOrPut defaut
-        if (estKtx2(octets)) return@getOrPut chargerKtx2(octets) ?: defaut
-        val image = BitmapFactory.decodeByteArray(octets, 0, octets.size) ?: return@getOrPut defaut
+    private fun texture(cle: String, donnees: () -> ByteArray?, defaut: Int = blanc, zone: String = "__global__"): Int {
+        acquerirRessourceGl(zone, "texture", cle)
+        textures[cle]?.let { return it }
+        val octets = try { donnees() } catch (e: Exception) { null } ?: return defaut
+        if (estKtx2(octets)) {
+            val k = chargerKtx2(octets) ?: defaut
+            textures[cle] = k
+            return k
+        }
+        val image = BitmapFactory.decodeByteArray(octets, 0, octets.size) ?: return defaut
+        val w = image.width; val h = image.height
         val t = IntArray(1); GLES30.glGenTextures(1, t, 0); GLES30.glBindTexture(GLES30.GL_TEXTURE_2D, t[0])
+        if (w * h * 4 > ${entierKt(SEUIL_TRANCHE_TEXTURE)}) {
+            // Grosse texture (> 256 Ko) : alloue une fois puis envoie par tranches horizontales glTexSubImage2D sur la file GL.
+            GLES30.glTexImage2D(GLES30.GL_TEXTURE_2D, 0, GLES30.GL_RGBA, w, h, 0, GLES30.GL_RGBA, GLES30.GL_UNSIGNED_BYTE, null)
+            val rgba = ByteBuffer.allocateDirect(w * h * 4)
+            image.copyPixelsToBuffer(rgba)
+            image.recycle()
+            val lignesParTranche = max(1, ${entierKt(SEUIL_TRANCHE_TEXTURE)} / (w * 4))
+            textures[cle] = defaut
+            var y = 0
+            while (y < h) {
+                val yDeb = y
+                val ht = min(lignesParTranche, h - y)
+                val octetsTranche = ht * w * 4
+                val estDerniere = yDeb + ht >= h
+                val trancheBuf = ByteBuffer.allocateDirect(octetsTranche)
+                rgba.position(yDeb * w * 4)
+                val copie = ByteArray(octetsTranche)
+                rgba.get(copie)
+                trancheBuf.put(copie); trancheBuf.position(0)
+                fileEnvoisGl.add(TacheEnvoiGl(zone, octetsTranche) {
+                    GLES30.glBindTexture(GLES30.GL_TEXTURE_2D, t[0])
+                    GLES30.glTexSubImage2D(GLES30.GL_TEXTURE_2D, 0, 0, yDeb, w, ht, GLES30.GL_RGBA, GLES30.GL_UNSIGNED_BYTE, trancheBuf)
+                    if (estDerniere) {
+                        GLES30.glGenerateMipmap(GLES30.GL_TEXTURE_2D)
+                        GLES30.glTexParameteri(GLES30.GL_TEXTURE_2D, GLES30.GL_TEXTURE_MIN_FILTER, GLES30.GL_LINEAR_MIPMAP_LINEAR)
+                        GLES30.glTexParameteri(GLES30.GL_TEXTURE_2D, GLES30.GL_TEXTURE_MAG_FILTER, GLES30.GL_LINEAR)
+                        GLES30.glTexParameteri(GLES30.GL_TEXTURE_2D, GLES30.GL_TEXTURE_WRAP_S, GLES30.GL_REPEAT)
+                        GLES30.glTexParameteri(GLES30.GL_TEXTURE_2D, GLES30.GL_TEXTURE_WRAP_T, GLES30.GL_REPEAT)
+                        appliquerAnisotropie()
+                        textures[cle] = t[0]
+                    }
+                })
+                y += lignesParTranche
+            }
+            return defaut
+        }
         GLUtils.texImage2D(GLES30.GL_TEXTURE_2D, 0, image, 0)
         GLES30.glGenerateMipmap(GLES30.GL_TEXTURE_2D)
         GLES30.glTexParameteri(GLES30.GL_TEXTURE_2D, GLES30.GL_TEXTURE_MIN_FILTER, GLES30.GL_LINEAR_MIPMAP_LINEAR)
@@ -1197,17 +1573,27 @@ class Moteur3dHumalis(val largeur: Double, val hauteur: Double, val ciel: Boolea
         GLES30.glTexParameteri(GLES30.GL_TEXTURE_2D, GLES30.GL_TEXTURE_WRAP_T, GLES30.GL_REPEAT)
         appliquerAnisotropie()
         image.recycle()
-        t[0]
+        textures[cle] = t[0]
+        return t[0]
     }
 
-    private fun tuilesTerrain(nom: String, largeur: Double, profondeur: Double, hauteur: Double): List<TuileGpu>? {
+    private fun tuilesTerrain(nom: String, largeur: Double, profondeur: Double, hauteur: Double, zone: String = "__global__"): List<TuileGpu>? {
         val cle = "$nom#$largeur#$profondeur#$hauteur"
+        acquerirRessourceGl(zone, "tuile", cle)
+        acquerirRessourceGl(zone, "terrain", nom)
         tuilesTerrains[cle]?.let { return it }
         val t = terrain3dDepuisAssets(nom) ?: return null
         val construites = t.construireTuiles(largeur.toFloat(), profondeur.toFloat(), hauteur.toFloat()).map { tuile ->
             TuileGpu(tuile.cx, tuile.cy, tuile.cz, tuile.rayon, tuile.niveaux.map { m ->
                 val g = tampon(m.P, m.N, m.U, m.I)
-                intArrayOf(g[0], g[1], m.nbIndicesSurface)
+                IntArray(3 + max(0, g.size - 2)) { idx ->
+                    when (idx) {
+                        0 -> g[0]
+                        1 -> g[1]
+                        2 -> m.nbIndicesSurface
+                        else -> g[idx - 1]
+                    }
+                }
             })
         }
         tuilesTerrains[cle] = construites
@@ -1215,6 +1601,7 @@ class Moteur3dHumalis(val largeur: Double, val hauteur: Double, val ciel: Boolea
     }
     private fun modele(nom: String): Modele3dHumalis? {
         if (modeles.containsKey(nom)) return modeles[nom]
+        modelesPrets[nom]?.let { modeles[nom] = it; return it }
         val m = try { Appli.contexte.assets.open(nom).use { Modele3dHumalis(it.readBytes()) } } catch (e: Exception) { android.util.Log.w("Humalis", "le modèle « $nom » ne se lit pas : ${"$"}{e.message}"); null }
         modeles[nom] = m
         return m
@@ -1332,6 +1719,7 @@ class Moteur3dHumalis(val largeur: Double, val hauteur: Double, val ciel: Boolea
             if (v != null && o != null) oeil = DoubleArray(3) { o[it] + (v[it] - o[it]) * 0.15 }
         }
         if (n == 5) reste = 0.0
+        drainerFileGl()
         val liste = this.liste
         val mats = this.materiaux
         val (o, cible, champ) = cameraDe(liste)
@@ -1400,8 +1788,9 @@ class Moteur3dHumalis(val largeur: Double, val hauteur: Double, val ciel: Boolea
                 val modL = f.modeleLointain?.let { modele(it) }
                 val rang = rangsLots[f.modele] ?: 0
                 rangsLots[f.modele] = rang + 1
-                val cleLot = "${"$"}{f.modele}|${"$"}{f.modeleLointain ?: ""}#$rang"
+                val cleLot = "${"$"}{f.proprietaireZone}|${"$"}{f.modele}|${"$"}{f.modeleLointain ?: ""}#$rang"
                 val lot = lotsInstances.getOrPut(cleLot) { LotInstancesGl() }
+                acquerirRessourceGl(f.proprietaireZone, "lot", cleLot)
                 preparerLotInstances(lot, f.sourceInstances, modP, modL, f, o, vp, porteeOmbres)
                 lotsParForme[idx] = InfoLot(lot, modP, f.modele, modP.poses(null, 0f), modL, f.modeleLointain, modL?.poses(null, 0f))
             }
@@ -1551,202 +1940,256 @@ class Moteur3dHumalis(val largeur: Double, val hauteur: Double, val ciel: Boolea
         val brouillardCol = if (brouillard != null && brouillard.couleur != null) lineaire(brouillard.couleur, horizonDefaut) else horizonDefaut
         val bDeb = if (brouillard != null) max(0.0, brouillard.debut).toFloat() else 0f
         val bFin = if (brouillard != null) max(0.0, brouillard.fin).toFloat() else 0f
-        val prets = HashSet<Int>()
-        var progActif = 0
-        fun activerFormes(prog: Int, cache: HashMap<String, Int>) {
-            if (progActif == prog) return
-            progActif = prog
-            GLES30.glUseProgram(prog)
-            if (prets.add(prog)) {
-                GLES30.glUniformMatrix4fv(lieu(prog, cache, "uVueProjection"), 1, false, vp, 0)
-                GLES30.glUniform3f(lieu(prog, cache, "uCamera"), o[0].toFloat(), o[1].toFloat(), o[2].toFloat())
-                GLES30.glUniform3f(lieu(prog, cache, "uSoleilDirection"), dir[0].toFloat(), dir[1].toFloat(), dir[2].toFloat())
-                GLES30.glUniform3f(lieu(prog, cache, "uSoleil"), cs[0] * force, cs[1] * force, cs[2] * force)
-                GLES30.glUniform3f(lieu(prog, cache, "uAmbiante"), ca[0], ca[1], ca[2])
-                GLES30.glUniform1i(lieu(prog, cache, "uNombreLumieres"), lumieres.size)
-                if (lumPos != null && lumCol != null) {
-                    GLES30.glUniform4fv(lieu(prog, cache, "uLumieres"), lumieres.size, lumPos, 0)
-                    GLES30.glUniform3fv(lieu(prog, cache, "uCouleursLumieres"), lumieres.size, lumCol, 0)
+        // La passe de couleur : la vue principale (avec ombres et brouillard), puis chaque vue de dessus dans sa case (I3).
+        fun passeCouleur(vp: FloatArray, o: DoubleArray, principale: Boolean) {
+            val prets = HashSet<Int>()
+            var progActif = 0
+            fun activerFormes(prog: Int, cache: HashMap<String, Int>) {
+                if (progActif == prog) return
+                progActif = prog
+                GLES30.glUseProgram(prog)
+                if (prets.add(prog)) {
+                    GLES30.glUniformMatrix4fv(lieu(prog, cache, "uVueProjection"), 1, false, vp, 0)
+                    GLES30.glUniform3f(lieu(prog, cache, "uCamera"), o[0].toFloat(), o[1].toFloat(), o[2].toFloat())
+                    GLES30.glUniform3f(lieu(prog, cache, "uSoleilDirection"), dir[0].toFloat(), dir[1].toFloat(), dir[2].toFloat())
+                    GLES30.glUniform3f(lieu(prog, cache, "uSoleil"), cs[0] * force, cs[1] * force, cs[2] * force)
+                    GLES30.glUniform3f(lieu(prog, cache, "uAmbiante"), ca[0], ca[1], ca[2])
+                    GLES30.glUniform1i(lieu(prog, cache, "uNombreLumieres"), lumieres.size)
+                    if (lumPos != null && lumCol != null) {
+                        GLES30.glUniform4fv(lieu(prog, cache, "uLumieres"), lumieres.size, lumPos, 0)
+                        GLES30.glUniform3fv(lieu(prog, cache, "uCouleursLumieres"), lumieres.size, lumCol, 0)
+                    }
+                    GLES30.glUniform1i(lieu(prog, cache, "uOmbres"), 1)
+                    GLES30.glUniform1i(lieu(prog, cache, "uOmbresActives"), if (cascades != null && principale) 1 else 0)
+                    if (matOmbresPlat != null && cascades != null) {
+                        GLES30.glUniformMatrix4fv(lieu(prog, cache, "uMatricesOmbres"), ${entierKt(CASCADES_OMBRES)}, false, matOmbresPlat, 0)
+                        GLES30.glUniform4fv(lieu(prog, cache, "uCoupesOmbres"), 1, cascades.second, 0)
+                    } else {
+                        GLES30.glUniform4f(lieu(prog, cache, "uCoupesOmbres"), 0f, 0f, 0f, 0f)
+                    }
+                    GLES30.glUniform1i(lieu(prog, cache, "uReflets"), 2)
+                    GLES30.glUniform1i(lieu(prog, cache, "uModeEnv"), if (pano != null) 2 else if (cielPhys != null) 1 else 0)
+                    GLES30.glUniform3f(lieu(prog, cache, "uSoleilCiel"), soleilVers[0].toFloat(), soleilVers[1].toFloat(), soleilVers[2].toFloat())
+                    GLES30.glUniform1f(lieu(prog, cache, "uNuagesCiel"), nuagesVal)
+                    GLES30.glUniform2f(lieu(prog, cache, "uBrouillard"), if (principale) bDeb else 0f, if (principale) bFin else 0f)
+                    GLES30.glUniform3f(lieu(prog, cache, "uBrouillardCouleur"), brouillardCol[0], brouillardCol[1], brouillardCol[2])
+                    GLES30.glUniform1i(lieu(prog, cache, "uTexture"), 0)
+                    GLES30.glUniform1i(lieu(prog, cache, "uRelief"), 3)
+                    GLES30.glUniform1i(lieu(prog, cache, "uCarteRugosite"), 4)
+                    GLES30.glUniform1i(lieu(prog, cache, "uTexturePente"), 5)
+                    GLES30.glUniform1i(lieu(prog, cache, "uReliefPente"), 6)
+                    GLES30.glUniform1i(lieu(prog, cache, "uCarteRugositePente"), 7)
                 }
-                GLES30.glUniform1i(lieu(prog, cache, "uOmbres"), 1)
-                GLES30.glUniform1i(lieu(prog, cache, "uOmbresActives"), if (cascades != null) 1 else 0)
-                if (matOmbresPlat != null && cascades != null) {
-                    GLES30.glUniformMatrix4fv(lieu(prog, cache, "uMatricesOmbres"), ${entierKt(CASCADES_OMBRES)}, false, matOmbresPlat, 0)
-                    GLES30.glUniform4fv(lieu(prog, cache, "uCoupesOmbres"), 1, cascades.second, 0)
+            }
+            class PenteReglage(val couleur: FloatArray, val metal: Double, val rugosite: Double, val tex: Int?, val relief: Int?, val carteRug: Int?, val repetition: Double)
+            fun tracer(
+                prog: Int, cache: HashMap<String, Int>, g: IntArray, modele: FloatArray,
+                couleur: FloatArray, metal: Double, rugosite: Double, tex: Int?, recoitOmbre: Boolean,
+                relief: Int? = null, carteRug: Int? = null, repetition: Double = 1.0, pente: PenteReglage? = null,
+            ) {
+                activerFormes(prog, cache)
+                GLES30.glUniformMatrix4fv(lieu(prog, cache, "uModele"), 1, false, modele, 0)
+                GLES30.glUniformMatrix3fv(lieu(prog, cache, "uNormales"), 1, false, normalesDe(modele), 0)
+                GLES30.glUniform4f(lieu(prog, cache, "uCouleur"), couleur[0], couleur[1], couleur[2], 1f)
+                GLES30.glUniform1f(lieu(prog, cache, "uMetal"), max(0.0, min(1.0, metal)).toFloat())
+                GLES30.glUniform1f(lieu(prog, cache, "uRugosite"), max(0.0, min(1.0, rugosite)).toFloat())
+                GLES30.glUniform1f(lieu(prog, cache, "uRecoitOmbre"), if (recoitOmbre) 1f else 0f)
+                GLES30.glUniform1f(lieu(prog, cache, "uRepetition"), max(0.0001, repetition).toFloat())
+                GLES30.glUniform1f(lieu(prog, cache, "uReliefActif"), if (relief != null) 1f else 0f)
+                GLES30.glUniform1f(lieu(prog, cache, "uPenteActive"), if (pente != null) 1f else 0f)
+                if (pente != null) {
+                    GLES30.glUniform4f(lieu(prog, cache, "uCouleurPente"), pente.couleur[0], pente.couleur[1], pente.couleur[2], 1f)
+                    GLES30.glUniform1f(lieu(prog, cache, "uMetalPente"), max(0.0, min(1.0, pente.metal)).toFloat())
+                    GLES30.glUniform1f(lieu(prog, cache, "uRugositePente"), max(0.0, min(1.0, pente.rugosite)).toFloat())
+                    GLES30.glUniform1f(lieu(prog, cache, "uRepetitionPente"), max(0.0001, pente.repetition).toFloat())
+                    GLES30.glUniform1f(lieu(prog, cache, "uReliefPenteActif"), if (pente.relief != null) 1f else 0f)
                 } else {
-                    GLES30.glUniform4f(lieu(prog, cache, "uCoupesOmbres"), 0f, 0f, 0f, 0f)
+                    GLES30.glUniform4f(lieu(prog, cache, "uCouleurPente"), 1f, 1f, 1f, 1f)
+                    GLES30.glUniform1f(lieu(prog, cache, "uMetalPente"), 0f)
+                    GLES30.glUniform1f(lieu(prog, cache, "uRugositePente"), 0.5f)
+                    GLES30.glUniform1f(lieu(prog, cache, "uRepetitionPente"), 1f)
+                    GLES30.glUniform1f(lieu(prog, cache, "uReliefPenteActif"), 0f)
                 }
-                GLES30.glUniform1i(lieu(prog, cache, "uReflets"), 2)
-                GLES30.glUniform1i(lieu(prog, cache, "uModeEnv"), if (pano != null) 2 else if (cielPhys != null) 1 else 0)
-                GLES30.glUniform3f(lieu(prog, cache, "uSoleilCiel"), soleilVers[0].toFloat(), soleilVers[1].toFloat(), soleilVers[2].toFloat())
-                GLES30.glUniform1f(lieu(prog, cache, "uNuagesCiel"), nuagesVal)
-                GLES30.glUniform2f(lieu(prog, cache, "uBrouillard"), bDeb, bFin)
-                GLES30.glUniform3f(lieu(prog, cache, "uBrouillardCouleur"), brouillardCol[0], brouillardCol[1], brouillardCol[2])
-                GLES30.glUniform1i(lieu(prog, cache, "uTexture"), 0)
-                GLES30.glUniform1i(lieu(prog, cache, "uRelief"), 3)
-                GLES30.glUniform1i(lieu(prog, cache, "uCarteRugosite"), 4)
-                GLES30.glUniform1i(lieu(prog, cache, "uTexturePente"), 5)
-                GLES30.glUniform1i(lieu(prog, cache, "uReliefPente"), 6)
-                GLES30.glUniform1i(lieu(prog, cache, "uCarteRugositePente"), 7)
+                GLES30.glActiveTexture(GLES30.GL_TEXTURE0)
+                GLES30.glBindTexture(GLES30.GL_TEXTURE_2D, tex ?: blanc)
+                GLES30.glActiveTexture(GLES30.GL_TEXTURE3)
+                GLES30.glBindTexture(GLES30.GL_TEXTURE_2D, relief ?: normaleNeutre)
+                GLES30.glActiveTexture(GLES30.GL_TEXTURE4)
+                GLES30.glBindTexture(GLES30.GL_TEXTURE_2D, carteRug ?: blanc)
+                GLES30.glActiveTexture(GLES30.GL_TEXTURE5)
+                GLES30.glBindTexture(GLES30.GL_TEXTURE_2D, pente?.tex ?: blanc)
+                GLES30.glActiveTexture(GLES30.GL_TEXTURE6)
+                GLES30.glBindTexture(GLES30.GL_TEXTURE_2D, pente?.relief ?: normaleNeutre)
+                GLES30.glActiveTexture(GLES30.GL_TEXTURE7)
+                GLES30.glBindTexture(GLES30.GL_TEXTURE_2D, pente?.carteRug ?: blanc)
+                GLES30.glActiveTexture(GLES30.GL_TEXTURE0)
+                GLES30.glBindVertexArray(g[0])
+                GLES30.glDrawElements(GLES30.GL_TRIANGLES, g[1], GLES30.GL_UNSIGNED_INT, 0)
             }
-        }
-        class PenteReglage(val couleur: FloatArray, val metal: Double, val rugosite: Double, val tex: Int?, val relief: Int?, val carteRug: Int?, val repetition: Double)
-        fun tracer(
-            prog: Int, cache: HashMap<String, Int>, g: IntArray, modele: FloatArray,
-            couleur: FloatArray, metal: Double, rugosite: Double, tex: Int?, recoitOmbre: Boolean,
-            relief: Int? = null, carteRug: Int? = null, repetition: Double = 1.0, pente: PenteReglage? = null,
-        ) {
-            activerFormes(prog, cache)
-            GLES30.glUniformMatrix4fv(lieu(prog, cache, "uModele"), 1, false, modele, 0)
-            GLES30.glUniformMatrix3fv(lieu(prog, cache, "uNormales"), 1, false, normalesDe(modele), 0)
-            GLES30.glUniform4f(lieu(prog, cache, "uCouleur"), couleur[0], couleur[1], couleur[2], 1f)
-            GLES30.glUniform1f(lieu(prog, cache, "uMetal"), max(0.0, min(1.0, metal)).toFloat())
-            GLES30.glUniform1f(lieu(prog, cache, "uRugosite"), max(0.0, min(1.0, rugosite)).toFloat())
-            GLES30.glUniform1f(lieu(prog, cache, "uRecoitOmbre"), if (recoitOmbre) 1f else 0f)
-            GLES30.glUniform1f(lieu(prog, cache, "uRepetition"), max(0.0001, repetition).toFloat())
-            GLES30.glUniform1f(lieu(prog, cache, "uReliefActif"), if (relief != null) 1f else 0f)
-            GLES30.glUniform1f(lieu(prog, cache, "uPenteActive"), if (pente != null) 1f else 0f)
-            if (pente != null) {
-                GLES30.glUniform4f(lieu(prog, cache, "uCouleurPente"), pente.couleur[0], pente.couleur[1], pente.couleur[2], 1f)
-                GLES30.glUniform1f(lieu(prog, cache, "uMetalPente"), max(0.0, min(1.0, pente.metal)).toFloat())
-                GLES30.glUniform1f(lieu(prog, cache, "uRugositePente"), max(0.0, min(1.0, pente.rugosite)).toFloat())
-                GLES30.glUniform1f(lieu(prog, cache, "uRepetitionPente"), max(0.0001, pente.repetition).toFloat())
-                GLES30.glUniform1f(lieu(prog, cache, "uReliefPenteActif"), if (pente.relief != null) 1f else 0f)
-            } else {
-                GLES30.glUniform4f(lieu(prog, cache, "uCouleurPente"), 1f, 1f, 1f, 1f)
-                GLES30.glUniform1f(lieu(prog, cache, "uMetalPente"), 0f)
-                GLES30.glUniform1f(lieu(prog, cache, "uRugositePente"), 0.5f)
-                GLES30.glUniform1f(lieu(prog, cache, "uRepetitionPente"), 1f)
-                GLES30.glUniform1f(lieu(prog, cache, "uReliefPenteActif"), 0f)
-            }
-            GLES30.glActiveTexture(GLES30.GL_TEXTURE0)
-            GLES30.glBindTexture(GLES30.GL_TEXTURE_2D, tex ?: blanc)
-            GLES30.glActiveTexture(GLES30.GL_TEXTURE3)
-            GLES30.glBindTexture(GLES30.GL_TEXTURE_2D, relief ?: normaleNeutre)
-            GLES30.glActiveTexture(GLES30.GL_TEXTURE4)
-            GLES30.glBindTexture(GLES30.GL_TEXTURE_2D, carteRug ?: blanc)
-            GLES30.glActiveTexture(GLES30.GL_TEXTURE5)
-            GLES30.glBindTexture(GLES30.GL_TEXTURE_2D, pente?.tex ?: blanc)
-            GLES30.glActiveTexture(GLES30.GL_TEXTURE6)
-            GLES30.glBindTexture(GLES30.GL_TEXTURE_2D, pente?.relief ?: normaleNeutre)
-            GLES30.glActiveTexture(GLES30.GL_TEXTURE7)
-            GLES30.glBindTexture(GLES30.GL_TEXTURE_2D, pente?.carteRug ?: blanc)
-            GLES30.glActiveTexture(GLES30.GL_TEXTURE0)
-            GLES30.glBindVertexArray(g[0])
-            GLES30.glDrawElements(GLES30.GL_TRIANGLES, g[1], GLES30.GL_UNSIGNED_INT, 0)
-        }
-        fun texAsset(nom: String?, defaut: Int = blanc): Int? = nom?.let { texture(it, { Appli.contexte.assets.open(it).use { s -> s.readBytes() } }, defaut) }
-        liste.forEachIndexed { idx, f ->
-            val position = floatArrayOf(f.x.toFloat(), f.y.toFloat(), f.z.toFloat())
-            // Un corps qui bouge (niveau 4) se dessine tourné comme lui.
-            val rotation = f.q ?: quaternion(f.rx, f.ry, f.rz)
-            val e = f.e.toFloat()
-            val g = geometries[f.genre]
-            if (g != null) {
-                val taille = if (f.genre == "sphere") floatArrayOf((2 * f.r).toFloat(), (2 * f.r).toFloat(), (2 * f.r).toFloat()) else floatArrayOf(f.l.toFloat(), if (f.genre == "plan") 1f else f.h.toFloat(), f.p.toFloat())
-                val mat = f.materiau?.let { mats[it] }
-                val tex = texAsset(mat?.texture)
-                val relief = texAsset(mat?.relief, normaleNeutre)
-                val carteRug = texAsset(mat?.carteRugosite)
-                val rugVal = mat?.rugosite ?: if (mat?.carteRugosite != null) 1.0 else 0.5
-                tracer(formes, lieux, g, depuisTRS(position, rotation, FloatArray(3) { taille[it] * e }), lineaire(mat?.couleur ?: f.couleur, floatArrayOf(0.8f, 0.8f, 0.8f)), mat?.metal ?: 0.0, rugVal, tex, !f.sansOmbre, relief, carteRug, mat?.repetition ?: 1.0)
-            } else if ((f.genre == "mod" || f.genre == "veh") && f.modele != null) {
-                val info = posesParForme[idx] ?: return@forEachIndexed
-                val (nom, modele, mondes) = info
-                val racine = depuisTRS(position, rotation, floatArrayOf(e, e, e))
-                modele.noeuds.forEachIndexed { i, noeud ->
-                    val maillage = noeud.maillage ?: return@forEachIndexed
-                    modele.primitives.getOrNull(maillage)?.forEachIndexed { k, p ->
-                        val peau = noeud.peau
-                        val estPeau = peau != null && p.J != null && p.W != null
-                        val cle = "$nom#$maillage#$k" + (if (estPeau) "#peau" else "")
-                        val t = tampons.getOrPut(cle) { if (estPeau) tampon(p.P, p.N, p.U, p.I, p.J, p.W) else tampon(p.P, p.N, p.U, p.I) }
-                        val mat = modele.materiaux.getOrNull(p.materiau)
-                        val c = mat?.couleur ?: floatArrayOf(0.8f, 0.8f, 0.8f, 1f)
-                        val tex = mat?.texture?.let { idxIm -> texture("$nom#image$idxIm", { modele.images.getOrNull(idxIm) }) }
-                        val relief = mat?.relief?.let { idxIm -> texture("$nom#relief$idxIm", { modele.images.getOrNull(idxIm) }, normaleNeutre) }
-                        val carteRug = mat?.carteRugosite?.let { idxIm -> texture("$nom#rug$idxIm", { modele.images.getOrNull(idxIm) }) }
-                        if (estPeau) {
-                            envoyerOs(modele, peau!!, mondes)
-                            tracer(formesPeau, lieuxPeau, t, racine, c, (mat?.metal ?: 0f).toDouble(), (mat?.rugosite ?: 0.5f).toDouble(), tex, !f.sansOmbre, relief, carteRug)
-                        } else {
-                            tracer(formes, lieux, t, multiplier(racine, mondes[i]), c, (mat?.metal ?: 0f).toDouble(), (mat?.rugosite ?: 0.5f).toDouble(), tex, !f.sansOmbre, relief, carteRug)
-                        }
-                    }
-                }
-            } else if (f.genre == "mods") {
-                val info = lotsParForme[idx] ?: return@forEachIndexed
-                fun tracerLot(mod: Modele3dHumalis?, nomMod: String?, mondes: Array<FloatArray>?, gpu: TamponGpuInstancesGl) {
-                    if (mod == null || nomMod == null || mondes == null || gpu.vbo == 0 || gpu.nb <= 0) return
-                    activerFormes(formesInst, lieuxInst)
-                    mod.noeuds.forEachIndexed { i, noeud ->
+            fun texAsset(nom: String?, defaut: Int = blanc, zone: String = "__global__"): Int? = nom?.let { texture(it, { Appli.contexte.assets.open(it).use { s -> s.readBytes() } }, defaut, zone) }
+            liste.forEachIndexed { idx, f ->
+                val zProp = f.proprietaireZone
+                val position = floatArrayOf(f.x.toFloat(), f.y.toFloat(), f.z.toFloat())
+                // Un corps qui bouge (niveau 4) se dessine tourné comme lui.
+                val rotation = f.q ?: quaternion(f.rx, f.ry, f.rz)
+                val e = f.e.toFloat()
+                val g = geometries[f.genre]
+                if (g != null) {
+                    val taille = if (f.genre == "sphere") floatArrayOf((2 * f.r).toFloat(), (2 * f.r).toFloat(), (2 * f.r).toFloat()) else floatArrayOf(f.l.toFloat(), if (f.genre == "plan") 1f else f.h.toFloat(), f.p.toFloat())
+                    val mat = f.materiau?.let { mats[it] }
+                    val tex = texAsset(mat?.texture, blanc, zProp)
+                    val relief = texAsset(mat?.relief, normaleNeutre, zProp)
+                    val carteRug = texAsset(mat?.carteRugosite, blanc, zProp)
+                    val rugVal = mat?.rugosite ?: if (mat?.carteRugosite != null) 1.0 else 0.5
+                    tracer(formes, lieux, g, depuisTRS(position, rotation, FloatArray(3) { taille[it] * e }), lineaire(mat?.couleur ?: f.couleur, floatArrayOf(0.8f, 0.8f, 0.8f)), mat?.metal ?: 0.0, rugVal, tex, !f.sansOmbre, relief, carteRug, mat?.repetition ?: 1.0)
+                } else if ((f.genre == "mod" || f.genre == "veh") && f.modele != null) {
+                    val info = posesParForme[idx] ?: return@forEachIndexed
+                    val (nom, modele, mondes) = info
+                    acquerirRessourceGl(zProp, "modele", nom)
+                    val racine = depuisTRS(position, rotation, floatArrayOf(e, e, e))
+                    modele.noeuds.forEachIndexed { i, noeud ->
                         val maillage = noeud.maillage ?: return@forEachIndexed
-                        GLES30.glUniformMatrix4fv(lieu(formesInst, lieuxInst, "uModele"), 1, false, mondes[i], 0)
-                        GLES30.glUniformMatrix3fv(lieu(formesInst, lieuxInst, "uNormales"), 1, false, normalesDe(mondes[i]), 0)
-                        mod.primitives.getOrNull(maillage)?.forEachIndexed { k, p ->
-                            val cle = "$nomMod#$maillage#$k#inst"
-                            val t = tampons.getOrPut(cle) { tampon(p.P, p.N, p.U, p.I) }
-                            val mat = mod.materiaux.getOrNull(p.materiau)
+                        modele.primitives.getOrNull(maillage)?.forEachIndexed { k, p ->
+                            val peau = noeud.peau
+                            val estPeau = peau != null && p.J != null && p.W != null
+                            val cle = "$nom#$maillage#$k" + (if (estPeau) "#peau" else "")
+                            val t = tampons.getOrPut(cle) { if (estPeau) tampon(p.P, p.N, p.U, p.I, p.J, p.W) else tampon(p.P, p.N, p.U, p.I) }
+                            acquerirRessourceGl(zProp, "tampon", cle)
+                            val mat = modele.materiaux.getOrNull(p.materiau)
                             val c = mat?.couleur ?: floatArrayOf(0.8f, 0.8f, 0.8f, 1f)
-                            val tex = mat?.texture?.let { idxIm -> texture("$nomMod#image$idxIm", { mod.images.getOrNull(idxIm) }) }
-                            val relief = mat?.relief?.let { idxIm -> texture("$nomMod#relief$idxIm", { mod.images.getOrNull(idxIm) }, normaleNeutre) }
-                            val carteRug = mat?.carteRugosite?.let { idxIm -> texture("$nomMod#rug$idxIm", { mod.images.getOrNull(idxIm) }) }
-                            GLES30.glUniform4f(lieu(formesInst, lieuxInst, "uCouleur"), c[0], c[1], c[2], 1f)
-                            GLES30.glUniform1f(lieu(formesInst, lieuxInst, "uMetal"), max(0.0, min(1.0, (mat?.metal ?: 0f).toDouble())).toFloat())
-                            GLES30.glUniform1f(lieu(formesInst, lieuxInst, "uRugosite"), max(0.0, min(1.0, (mat?.rugosite ?: 0.5f).toDouble())).toFloat())
-                            GLES30.glUniform1f(lieu(formesInst, lieuxInst, "uRecoitOmbre"), if (!f.sansOmbre) 1f else 0f)
-                            GLES30.glUniform1f(lieu(formesInst, lieuxInst, "uRepetition"), 1f)
-                            GLES30.glUniform1f(lieu(formesInst, lieuxInst, "uReliefActif"), if (relief != null) 1f else 0f)
-                            GLES30.glUniform1f(lieu(formesInst, lieuxInst, "uPenteActive"), 0f)
-                            GLES30.glActiveTexture(GLES30.GL_TEXTURE0); GLES30.glBindTexture(GLES30.GL_TEXTURE_2D, tex ?: blanc)
-                            GLES30.glActiveTexture(GLES30.GL_TEXTURE3); GLES30.glBindTexture(GLES30.GL_TEXTURE_2D, relief ?: normaleNeutre)
-                            GLES30.glActiveTexture(GLES30.GL_TEXTURE4); GLES30.glBindTexture(GLES30.GL_TEXTURE_2D, carteRug ?: blanc)
-                            GLES30.glActiveTexture(GLES30.GL_TEXTURE0)
-                            lierVboInstances(t[0], gpu.vbo)
-                            GLES30.glDrawElementsInstanced(GLES30.GL_TRIANGLES, t[1], GLES30.GL_UNSIGNED_INT, 0, gpu.nb)
+                            val tex = mat?.texture?.let { idxIm -> texture("$nom#image$idxIm", { modele.images.getOrNull(idxIm) }, blanc, zProp) }
+                            val relief = mat?.relief?.let { idxIm -> texture("$nom#relief$idxIm", { modele.images.getOrNull(idxIm) }, normaleNeutre, zProp) }
+                            val carteRug = mat?.carteRugosite?.let { idxIm -> texture("$nom#rug$idxIm", { modele.images.getOrNull(idxIm) }, blanc, zProp) }
+                            if (estPeau) {
+                                envoyerOs(modele, peau!!, mondes)
+                                tracer(formesPeau, lieuxPeau, t, racine, c, (mat?.metal ?: 0f).toDouble(), (mat?.rugosite ?: 0.5f).toDouble(), tex, !f.sansOmbre, relief, carteRug)
+                            } else {
+                                tracer(formes, lieux, t, multiplier(racine, mondes[i]), c, (mat?.metal ?: 0f).toDouble(), (mat?.rugosite ?: 0.5f).toDouble(), tex, !f.sansOmbre, relief, carteRug)
+                            }
                         }
                     }
+                } else if (f.genre == "mods") {
+                    val info = lotsParForme[idx] ?: return@forEachIndexed
+                    fun tracerLot(mod: Modele3dHumalis?, nomMod: String?, mondes: Array<FloatArray>?, gpu: TamponGpuInstancesGl) {
+                        if (mod == null || nomMod == null || mondes == null || gpu.vbo == 0 || gpu.nb <= 0) return
+                        activerFormes(formesInst, lieuxInst)
+                        mod.noeuds.forEachIndexed { i, noeud ->
+                            val maillage = noeud.maillage ?: return@forEachIndexed
+                            GLES30.glUniformMatrix4fv(lieu(formesInst, lieuxInst, "uModele"), 1, false, mondes[i], 0)
+                            GLES30.glUniformMatrix3fv(lieu(formesInst, lieuxInst, "uNormales"), 1, false, normalesDe(mondes[i]), 0)
+                            mod.primitives.getOrNull(maillage)?.forEachIndexed { k, p ->
+                                val cle = "$nomMod#$maillage#$k#inst"
+                                val t = tampons.getOrPut(cle) { tampon(p.P, p.N, p.U, p.I) }
+                                acquerirRessourceGl(zProp, "tampon", cle)
+                                acquerirRessourceGl(zProp, "modele", nomMod)
+                                val mat = mod.materiaux.getOrNull(p.materiau)
+                                val c = mat?.couleur ?: floatArrayOf(0.8f, 0.8f, 0.8f, 1f)
+                                val tex = mat?.texture?.let { idxIm -> texture("$nomMod#image$idxIm", { mod.images.getOrNull(idxIm) }, blanc, zProp) }
+                                val relief = mat?.relief?.let { idxIm -> texture("$nomMod#relief$idxIm", { mod.images.getOrNull(idxIm) }, normaleNeutre, zProp) }
+                                val carteRug = mat?.carteRugosite?.let { idxIm -> texture("$nomMod#rug$idxIm", { mod.images.getOrNull(idxIm) }, blanc, zProp) }
+                                GLES30.glUniform4f(lieu(formesInst, lieuxInst, "uCouleur"), c[0], c[1], c[2], 1f)
+                                GLES30.glUniform1f(lieu(formesInst, lieuxInst, "uMetal"), max(0.0, min(1.0, (mat?.metal ?: 0f).toDouble())).toFloat())
+                                GLES30.glUniform1f(lieu(formesInst, lieuxInst, "uRugosite"), max(0.0, min(1.0, (mat?.rugosite ?: 0.5f).toDouble())).toFloat())
+                                GLES30.glUniform1f(lieu(formesInst, lieuxInst, "uRecoitOmbre"), if (!f.sansOmbre) 1f else 0f)
+                                GLES30.glUniform1f(lieu(formesInst, lieuxInst, "uRepetition"), 1f)
+                                GLES30.glUniform1f(lieu(formesInst, lieuxInst, "uReliefActif"), if (relief != null) 1f else 0f)
+                                GLES30.glUniform1f(lieu(formesInst, lieuxInst, "uPenteActive"), 0f)
+                                GLES30.glActiveTexture(GLES30.GL_TEXTURE0); GLES30.glBindTexture(GLES30.GL_TEXTURE_2D, tex ?: blanc)
+                                GLES30.glActiveTexture(GLES30.GL_TEXTURE3); GLES30.glBindTexture(GLES30.GL_TEXTURE_2D, relief ?: normaleNeutre)
+                                GLES30.glActiveTexture(GLES30.GL_TEXTURE4); GLES30.glBindTexture(GLES30.GL_TEXTURE_2D, carteRug ?: blanc)
+                                GLES30.glActiveTexture(GLES30.GL_TEXTURE0)
+                                lierVboInstances(t[0], gpu.vbo)
+                                GLES30.glDrawElementsInstanced(GLES30.GL_TRIANGLES, t[1], GLES30.GL_UNSIGNED_INT, 0, gpu.nb)
+                            }
+                        }
+                    }
+                    tracerLot(info.modP, info.nomP, info.mondesP, info.lot.gpuP)
+                    tracerLot(info.modL, info.nomL, info.mondesL, info.lot.gpuL)
+                } else if (f.genre == "terrain" && f.terrain != null) {
+                    val tuiles = tuilesTerrain(f.terrain, f.l, f.p, f.h, zProp) ?: return@forEachIndexed
+                    val mat = f.materiau?.let { mats[it] }
+                    val tex = texAsset(mat?.texture)
+                    val relief = texAsset(mat?.relief, normaleNeutre)
+                    val carteRug = texAsset(mat?.carteRugosite)
+                    val rugVal = mat?.rugosite ?: if (mat?.carteRugosite != null) 1.0 else 0.5
+                    val matP = f.materiauPente?.let { mats[it] }
+                    val pente = if (matP != null) {
+                        val rugP = matP.rugosite ?: if (matP.carteRugosite != null) 1.0 else 0.5
+                        PenteReglage(lineaire(matP.couleur, floatArrayOf(0.8f, 0.8f, 0.8f)), matP.metal, rugP, texAsset(matP.texture), texAsset(matP.relief, normaleNeutre), texAsset(matP.carteRugosite), matP.repetition)
+                    } else null
+                    val matT = depuisTRS(position, floatArrayOf(0f, 0f, 0f, 1f), floatArrayOf(1f, 1f, 1f))
+                    val colBase = lineaire(mat?.couleur ?: f.couleur, floatArrayOf(0.8f, 0.8f, 0.8f))
+                    val distMax = max(f.l, f.p)
+                    GLES30.glEnable(GLES30.GL_CULL_FACE)
+                    GLES30.glCullFace(GLES30.GL_BACK)
+                    for (tuile in tuiles) {
+                        val d = sqrt((f.x + tuile.cx - o[0]) * (f.x + tuile.cx - o[0]) + (f.y + tuile.cy - o[1]) * (f.y + tuile.cy - o[1]) + (f.z + tuile.cz - o[2]) * (f.z + tuile.cz - o[2]))
+                        // La vue de dessus prend le niveau de détail le plus grossier.
+                        val lod = if (!principale || d > distMax * 0.7) tuile.niveaux.size - 1 else if (d > distMax * 0.35) min(1, tuile.niveaux.size - 1) else 0
+                        val nv = tuile.niveaux[lod]
+                        tracer(formes, lieux, nv, matT, colBase, mat?.metal ?: 0.0, rugVal, tex, !f.sansOmbre, relief, carteRug, mat?.repetition ?: 1.0, pente)
+                    }
+                    GLES30.glDisable(GLES30.GL_CULL_FACE)
                 }
-                tracerLot(info.modP, info.nomP, info.mondesP, info.lot.gpuP)
-                tracerLot(info.modL, info.nomL, info.mondesL, info.lot.gpuL)
-            } else if (f.genre == "terrain" && f.terrain != null) {
-                val tuiles = tuilesTerrain(f.terrain, f.l, f.p, f.h) ?: return@forEachIndexed
-                val mat = f.materiau?.let { mats[it] }
-                val tex = texAsset(mat?.texture)
-                val relief = texAsset(mat?.relief, normaleNeutre)
-                val carteRug = texAsset(mat?.carteRugosite)
-                val rugVal = mat?.rugosite ?: if (mat?.carteRugosite != null) 1.0 else 0.5
-                val matP = f.materiauPente?.let { mats[it] }
-                val pente = if (matP != null) {
-                    val rugP = matP.rugosite ?: if (matP.carteRugosite != null) 1.0 else 0.5
-                    PenteReglage(lineaire(matP.couleur, floatArrayOf(0.8f, 0.8f, 0.8f)), matP.metal, rugP, texAsset(matP.texture), texAsset(matP.relief, normaleNeutre), texAsset(matP.carteRugosite), matP.repetition)
-                } else null
-                val matT = depuisTRS(position, floatArrayOf(0f, 0f, 0f, 1f), floatArrayOf(1f, 1f, 1f))
-                val colBase = lineaire(mat?.couleur ?: f.couleur, floatArrayOf(0.8f, 0.8f, 0.8f))
-                val distMax = max(f.l, f.p)
-                GLES30.glEnable(GLES30.GL_CULL_FACE)
-                GLES30.glCullFace(GLES30.GL_BACK)
-                for (tuile in tuiles) {
-                    val d = sqrt((f.x + tuile.cx - o[0]) * (f.x + tuile.cx - o[0]) + (f.y + tuile.cy - o[1]) * (f.y + tuile.cy - o[1]) + (f.z + tuile.cz - o[2]) * (f.z + tuile.cz - o[2]))
-                    val lod = if (d > distMax * 0.7) tuile.niveaux.size - 1 else if (d > distMax * 0.35) min(1, tuile.niveaux.size - 1) else 0
-                    val nv = tuile.niveaux[lod]
-                    tracer(formes, lieux, nv, matT, colBase, mat?.metal ?: 0.0, rugVal, tex, !f.sansOmbre, relief, carteRug, mat?.repetition ?: 1.0, pente)
-                }
-                GLES30.glDisable(GLES30.GL_CULL_FACE)
+            }
+            GLES30.glBindVertexArray(0)
+            // Les dessins écrits à la main : après les formes, dans la même passe.
+            val rangs = HashMap<String, Int>()
+            for (f in liste) {
+                if (f.genre != "natif" || f.natif == null) continue
+                val rang = rangs[f.natif] ?: 0
+                rangs[f.natif] = rang + 1
+                val cle = "${"$"}{f.natif}#$rang"
+                if (!dessins.containsKey(cle)) dessins[cle] = DessinsHumalis.creer(f.natif)
+                val d = dessins[cle] ?: continue
+                val e = f.e.toFloat()
+                d.dessiner(Contexte3dHumalis(vp, depuisTRS(floatArrayOf(f.x.toFloat(), f.y.toFloat(), f.z.toFloat()), quaternion(f.rx, f.ry, f.rz), floatArrayOf(e, e, e)), floatArrayOf(o[0].toFloat(), o[1].toFloat(), o[2].toFloat()), temps.toDouble(), f.reglages))
             }
         }
-        GLES30.glBindVertexArray(0)
-        // Les dessins écrits à la main : après les formes, dans la même passe.
-        val rangs = HashMap<String, Int>()
-        for (f in liste) {
-            if (f.genre != "natif" || f.natif == null) continue
-            val rang = rangs[f.natif] ?: 0
-            rangs[f.natif] = rang + 1
-            val cle = "${"$"}{f.natif}#$rang"
-            if (!dessins.containsKey(cle)) dessins[cle] = DessinsHumalis.creer(f.natif)
-            val d = dessins[cle] ?: continue
-            val e = f.e.toFloat()
-            d.dessiner(Contexte3dHumalis(vp, depuisTRS(floatArrayOf(f.x.toFloat(), f.y.toFloat(), f.z.toFloat()), quaternion(f.rx, f.ry, f.rz), floatArrayOf(e, e, e)), floatArrayOf(o[0].toFloat(), o[1].toFloat(), o[2].toFloat()), temps.toDouble(), f.reglages))
+        passeCouleur(vp, o, true)
+        // Les vues de dessus (« par-dessus la scene », I3) : une seconde passe découpée à chaque case (glViewport,
+        // glScissor), sans ombres ni ciel ni brouillard.
+        val vuesDessus = liste.filter { it.genre == "dessus" }
+        if (vuesDessus.isNotEmpty()) {
+            var etendue: DoubleArray? = null
+            for (f in vuesDessus) {
+                val n = CasesVueDessusHumalis.cadreGl(idScene, f.k) ?: continue
+                val x = (n[0] * surfL).roundToInt().coerceIn(0, surfL - 1)
+                val haut = (n[1] * surfH).roundToInt().coerceIn(0, surfH - 1)
+                val l = (n[2] * surfL).roundToInt().coerceIn(1, surfL - x)
+                val h = (n[3] * surfH).roundToInt().coerceIn(1, surfH - haut)
+                val y = surfH - haut - h
+                val suivie = boite3d(f.suivi)
+                val hauteurEcrite = f.hauteurVue?.let { max(0.5, it) }
+                if (suivie == null || hauteurEcrite == null) etendue = etendue ?: VueDessusHumalis.etendue(boitesEtendue(liste))
+                val centre = suivie?.c ?: doubleArrayOf(etendue!![0], 0.0, etendue[1])
+                val hv = hauteurEcrite ?: VueDessusHumalis.hauteur(etendue!![2])
+                val oeil = doubleArrayOf(centre[0], centre[1] + hv, centre[2])
+                val vp2 = multiplier(perspective(VueDessusHumalis.CHAMP.toDouble(), l.toDouble() / h, VueDessusHumalis.PROCHE.toDouble(), hv + VueDessusHumalis.LOIN), VueDessusHumalis.vue(oeil[0].toFloat(), oeil[1].toFloat(), oeil[2].toFloat()))
+                GLES30.glViewport(x, y, l, h)
+                GLES30.glEnable(GLES30.GL_SCISSOR_TEST)
+                GLES30.glScissor(x, y, l, h)
+                val fondCase = fondRVB?.let { floatArrayOf(it.red, it.green, it.blue) } ?: VueDessusHumalis.FOND
+                GLES30.glClearColor(fondCase[0], fondCase[1], fondCase[2], 1f)
+                GLES30.glClear(GLES30.GL_COLOR_BUFFER_BIT or GLES30.GL_DEPTH_BUFFER_BIT)
+                GLES30.glEnable(GLES30.GL_DEPTH_TEST)
+                GLES30.glDisable(GLES30.GL_CULL_FACE)
+                passeCouleur(vp2, oeil, false)
+                GLES30.glDisable(GLES30.GL_SCISSOR_TEST)
+            }
+            GLES30.glViewport(0, 0, surfL, surfH)
+        }
+    }
+
+    /** Les boîtes posées qui font l'étendue de la scène (la vue de dessus sans « qui suit » ni hauteur) : x, z et demi-tailles. */
+    private fun boitesEtendue(liste: List<Forme3dJeu>): List<DoubleArray> = liste.mapNotNull { f ->
+        when (f.genre) {
+            "cube", "plan" -> doubleArrayOf(f.x, f.z, f.l * f.e / 2, f.p * f.e / 2)
+            "sphere" -> doubleArrayOf(f.x, f.z, f.r * f.e, f.r * f.e)
+            "mod", "veh", "perso" -> doubleArrayOf(f.x, f.z, f.e, f.e)
+            "terrain" -> doubleArrayOf(f.x, f.z, f.l / 2, f.p / 2)
+            "zone", "morceau" -> doubleArrayOf(f.x, f.z, f.r, f.r)
+            else -> null
         }
     }
 
@@ -1798,7 +2241,7 @@ fun Scene3dHumalis(
     gravite: () -> Double = { 9.81 },
     formes: () -> List<Forme3dJeu>,
 ) {
-    val moteur = remember(id) { Moteur3dHumalis(largeur, hauteur, ciel, fond) }
+    val moteur = remember(id) { Moteur3dHumalis(largeur, hauteur, ciel, fond).also { it.idScene = id } }
     // La physique (niveau 4) : le monde de la scène, lu sur le fil de l'interface comme la partie.
     val monde = remember(id) { physique?.invoke() }
     DisposableEffect(moteur) {
@@ -1808,6 +2251,7 @@ fun Scene3dHumalis(
         onDispose {
             Camera3dHumalis.sonFin?.invoke(moteur)
             Camera3dHumalis.moteurs.remove(moteur)
+            moteur.fermerChargeur()
             moteur.monde = null
             monde?.fermer()
         }
@@ -1816,7 +2260,7 @@ fun Scene3dHumalis(
     LaunchedEffect(moteur) {
         while (true) {
             withFrameNanos { }
-            val liste = formes()
+            val liste = moteur.evaluerZones(formes())
             moteur.liste = monde?.lire(liste, gravite(), { nom -> modele3dDepuisAssets(nom) }, { nom -> terrain3dDepuisAssets(nom) }) ?: liste
             moteur.materiaux = materiaux()
         }

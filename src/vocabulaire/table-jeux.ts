@@ -543,4 +543,72 @@ export const ENTREES_JEUX: EntreeVocabulaire[] = [
     description: '« jouer le son "cloche.wav" depuis cloche » dans une page qui a une scène 3d : le son part de la fiche (qui a x, y, z et rayon), une fois.',
     exemple: GARAGE('        cube a voiture.x, voiture.y, voiture.z de 2 par 1 par 4\n', '    bouton "Klaxon"\n    quand l\'utilisateur clique sur "Klaxon" :\n        jouer le son "klaxon.wav" depuis voiture\n').replace('et rotation 0\n', 'et rotation 0 et rayon 1\n'),
   }),
+  // ─── Le niveau 5E : monde par morceaux (phrase 48) ───
+  mot({
+    mot: 'zone', categorie: 'element', concept: 'jeuTroisD.zone', contextes: ['tournure'],
+    cibles: jeu('chargement et déchargement automatiques autour de la caméra (marge 15 %, décodage hors fil principal, libération GPU/physique sans fuite)'),
+    description: '« zone "village" autour de 200, 0, -150 de rayon 180 metres : » : regroupe des formes 3d qui se chargent quand la caméra (ou la fiche suivie) entre dans le rayon et se déchargent automatiquement au-delà de 115 % du rayon. L’état se teste avec « si la zone "village" est chargee : ».',
+    exemple: GARAGE('        zone "village" autour de 200, 0, -150 de rayon 180 metres :\n            cube a 200, 1, -150 de 4 par 2 par 4\n'),
+  }),
+  mot({
+    mot: 'morceau', categorie: 'element', concept: 'jeuTroisD.morceau', contextes: ['tournure'],
+    cibles: jeu('fichier .hscene validé et converti en binaire HSCN à la compilation, chargé en arrière-plan'),
+    description: '« morceau "foret-nord.hscene" autour de 0, 0, -400 de rayon 240 metres » : charge un quartier 3d décrit dans un fichier .hscene séparé, converti à la compilation et lu en arrière-plan sans bloquer les 60 images par seconde. Son nom de zone est celui du fichier sans .hscene (« si la zone "foret-nord" est chargee : »).',
+    exemple: GARAGE('        morceau "foret-nord.hscene" autour de 0, 0, -400 de rayon 240 metres\n'),
+  }),
+  mot({
+    mot: 'autour', categorie: 'option', concept: 'jeuTroisD.autour', contextes: ['tournure'],
+    cibles: jeu('centre (x, y, z) d’une zone ou d’un morceau'),
+    description: '« zone "village" autour de 200, 0, -150 de rayon 180 metres : » : indique le centre 3d de la sphère de chargement.',
+    exemple: GARAGE('        zone "village" autour de 200, 0, -150 de rayon 180 metres :\n            cube a 200, 1, -150 de 4 par 2 par 4\n'),
+  }),
+  mot({
+    mot: 'chargee', accentue: 'chargée', variantes: ['charge', 'charges', 'chargees'], categorie: 'comparaison', concept: 'jeuTroisD.zoneChargee', contextes: ['tournure'],
+    cibles: jeu('jeuZoneChargee / Camera3dHumalis.zoneChargee'),
+    description: '« si la zone "village" est chargee : » (ou « n\'est pas chargee ») : vrai quand la zone ou le morceau a fini de charger ses modèles et terrains et est actif dans la scène 3d.',
+    exemple: GARAGE('        zone "village" autour de 200, 0, -150 de rayon 180 metres :\n            cube a 200, 1, -150 de 4 par 2 par 4\n', '    a chaque image :\n        si la zone "village" est chargee :\n            changer voiture.x par voiture.x\n'),
+  }),  // ─── Le niveau 5F : chemins et navigation (phrase 50) ───
+  mot({
+    mot: 'navigation', categorie: 'element', concept: 'jeuTroisD.navigation', contextes: ['tournure'],
+    cibles: jeu('carte navigable (.hnav) construite à la compilation depuis le terrain et les formes immobiles (algorithmes de Recast)'),
+    description: '« navigation pour marcheur de hauteur 1,8 metres et rayon 0,4 metre » dans une scène 3d (réglages : « avec pente maximale 45 degres et hauteur de marche 0,4 metre ») : construit à la compilation la carte des endroits où le marcheur passe, en contournant murs, falaises et pentes trop raides ; « chemin depuis … vers … » y cherche les étapes.',
+    exemple: GARAGE('        plan a 0, 0, 0 de 40 par 40\n        navigation pour marcheur de hauteur 1,8 metres et rayon 0,4 metre\n'),
+  }),
+  mot({
+    mot: 'marcheur', categorie: 'option', concept: 'jeuTroisD.marcheur', contextes: ['tournure'],
+    cibles: jeu('hauteur, rayon, pente maximale et hauteur de marche de la carte navigable'),
+    description: '« navigation pour marcheur de hauteur 1,8 metres et rayon 0,4 metre » : la taille de celui qui marche ; la carte garde une marge de son rayon le long des murs et ne passe que sous des plafonds plus hauts que lui.',
+    exemple: GARAGE('        plan a 0, 0, 0 de 40 par 40\n        navigation pour marcheur de hauteur 1,8 metres et rayon 0,4 metre avec hauteur de marche 0,3 metre\n'),
+  }),
+  mot({
+    mot: 'chemin', categorie: 'valeur', concept: 'jeuTroisD.chemin', contextes: ['tournure'],
+    cibles: jeu('jeuChemin / NavigationHumalis.chemin : A* sur les polygones, entonnoir et lissage'),
+    description: '« chemin depuis sentinelle vers voyageur » : la liste des étapes { x, y, z } du plus court chemin sur la carte navigable de la scène (le départ, chaque coin, l’arrivée) ; vide s’il n’y a pas de passage.',
+    exemple: GARAGE('        plan a 0, 0, 0 de 40 par 40\n        navigation pour marcheur de hauteur 1,8 metres et rayon 0,4 metre\n', '    a chaque image :\n        changer etapes par chemin depuis voiture vers cible\n', '    variable cible = fiche avec x 10 et y 0 et z 10\n    variable etapes = [fiche avec x 0 et y 0 et z 0]\n'),
+  }),
+  // ─── L'interface par-dessus une scène (I1 à I3, validées le 2 décembre 2026) ───
+  mot({
+    mot: 'dessus', categorie: 'element', concept: 'jeu.parDessus', contextes: ['tournure'],
+    cibles: jeu('<div class="humalis-par-dessus"> au-dessus du canevas (grille des neuf places, zone sûre) ; vue de dessus : seconde passe découpée'),
+    description: '« par-dessus la scene : » (dans une scène, une fois) pose des éléments de page ordinaires qui ne bougent pas avec la caméra, chacun à sa place ; « vue de dessus de 160 par 160 en bas a gauche qui suit voiture » y pose une mini-carte (une seconde caméra vue d’en haut).',
+    exemple: GARAGE(`${CUBE3D}        par-dessus la scene :\n            texte "Tour 1 sur 3" en haut a gauche\n            vue de dessus de 160 par 160 en bas a gauche qui suit voiture\n`),
+  }),
+  mot({
+    mot: 'haut', categorie: 'option', concept: 'jeu.placeHaut', contextes: ['tournure'],
+    cibles: jeu('la rangée du haut de la grille des places (zone sûre comprise)'),
+    description: 'Une place par-dessus la scène : « en haut a gauche », « en haut », « en haut a droite ». Plusieurs éléments à la même place s’empilent du bord vers le centre.',
+    exemple: GARAGE(`${CUBE3D}        par-dessus la scene :\n            texte "Score" en haut a gauche\n`),
+  }),
+  mot({
+    mot: 'bas', categorie: 'option', concept: 'jeu.placeBas', contextes: ['tournure'],
+    cibles: jeu('la rangée du bas de la grille des places (le premier écrit au bord)'),
+    description: 'Une place par-dessus la scène : « en bas a gauche », « en bas », « en bas a droite ».',
+    exemple: GARAGE(`${CUBE3D}        par-dessus la scene :\n            bouton "Pause" en bas a droite\n`),
+  }),
+  mot({
+    mot: 'centre', categorie: 'option', concept: 'jeu.placeCentre', contextes: ['tournure'],
+    cibles: jeu('le milieu de la grille des places'),
+    description: 'Une place par-dessus la scène : « au centre » (et « a gauche », « a droite » au milieu des bords).',
+    exemple: GARAGE(`${CUBE3D}        par-dessus la scene :\n            texte "Prêt ?" au centre avec taille tres_grande\n`),
+  }),
 ];

@@ -7,8 +7,9 @@
  * formes dans l'ordre (la dernière par-dessus) et les peint. « a chaque image » passe 60 fois par
  * seconde exactement (rattrapage de 5 pas au plus par image affichée), et `ecart` vaut 1/60.
  */
+import { nomDeLaCopie } from './medias.js';
 import type { Expression, Instruction, Test as TestAst } from '../parser/ast.js';
-import type { FormeScene, PhysiqueJeu, Scene, SonJeu, TournerCamera, ValeurJeu } from '../parser/ast-jeux.js';
+import type { FormeScene, ParDessusScene, PhysiqueJeu, PlaceEcran, Scene, SonJeu, TournerCamera, ValeurJeu, VueDessus } from '../parser/ast-jeux.js';
 import { ROLES_PHYSIQUES, SCENES_PHYSIQUES, type RolePhysique } from '../analyse/physique.js';
 import { ECART_IMAGE, idScene, sceneDuTest, toucheTenue, TYPE_POINT, ROTATIONS_EN_RADIANS, MATERIAUX_DES_SCENES } from '../analyse/jeux.js';
 import type { Action, Gestionnaire, NoeudVue, Valeur } from './types.js';
@@ -34,6 +35,37 @@ export interface SceneRI {
   gravite?: Valeur;
   classes: string[];
   corps: NoeudVue[];
+  /**
+   * « par-dessus la scene : » (I1, I2) : chaque ligne placée, traduite comme dans la page ; un « si » est descendu
+   * jusqu'à chaque élément (une condition à un seul élément), pour que chacun garde sa place. Absent sans le bloc.
+   */
+  parDessus?: EntreeParDessus[];
+  ligne: number;
+}
+
+/** Une ligne de « par-dessus la scene » et sa place. */
+export interface EntreeParDessus {
+  place: PlaceEcran;
+  noeud: NoeudVue;
+}
+
+/**
+ * « vue de dessus de 160 par 160 en bas a gauche qui suit voiture » (I3) : la case de la mini-carte dans l'interface.
+ * La forme `dessus` de même `rang` (en fin de formes de la scène) donne, à chaque image, ce qu'elle suit et sa hauteur.
+ */
+export interface VueDessusRI {
+  type: 'vueDessus';
+  /** L'identifiant de la case : `<id de la scène>-dessus-<rang>`. */
+  id: string;
+  /** L'identifiant de la scène. */
+  scene: string;
+  /** Son rang parmi les vues de dessus de la scène (0, 1…), dans l'ordre écrit. */
+  rang: number;
+  /** La taille de la case, en unités de la scène, et celle de la scène : la case en est une part, qui grandit avec elle. */
+  largeur: number;
+  hauteur: number;
+  largeurScene: number;
+  hauteurScene: number;
   ligne: number;
 }
 
@@ -136,6 +168,14 @@ export interface FormeRI {
   ambiance?: string;
   reverberation?: Valeur;
   mursEtouffent?: true;
+  /** Niveau 5E : monde par morceaux — zones et morceaux .hscene (phrase 48). */
+  nomZone?: string;
+  corps?: NoeudVue[];
+  /** Niveau 5F : la navigation (phrase 50) ; la hauteur et le rayon du marcheur sont `hauteur` et `rayon`. */
+  penteMaximale?: Valeur;
+  hauteurMarche?: Valeur;
+  /** La carte navigable (« vallee.hnav ») de la scène, sur sa ligne « navigation », ou d'un morceau (« foret-nord.hscene.hnav »). */
+  carteNavigation?: string;
   ligne: number;
 }
 
@@ -177,6 +217,7 @@ export interface ValeurJeuRI {
   axe?: 'horizontal' | 'vertical';
   manette?: number;
   scene?: string;
+  zone?: string;
   gauche?: Valeur;
   droite?: Valeur;
   negation?: boolean;
@@ -230,6 +271,16 @@ export function localesEvenement(gestionnaire: Gestionnaire, corps: Instruction[
 export function sceneDe(scene: Scene, t: Traduire): SceneRI {
   const ciel = scene.troisD === true && texteEcrit(scene.fond) === 'ciel';
   const materiaux = scene.troisD ? (MATERIAUX_DES_SCENES.get(scene) ?? []) : [];
+  // L'interface par-dessus la scène (I1 à I3) est retirée des formes ; puis, niveau 5F : la carte navigable.
+  const { corps, parDessus } = corpsEtParDessus(scene, t);
+  // Niveau 5F : la carte navigable de la scène (« <scène>.hnav ») et celle de chacun de ses morceaux.
+  if (scene.troisD && corps.some((n) => n.type === 'forme' && n.genre === 'navigation')) {
+    for (const n of corps) {
+      if (n.type !== 'forme') continue;
+      if (n.genre === 'navigation') n.carteNavigation = `${idScene(scene.nom)}.hnav`;
+      else if (n.genre === 'morceau' && n.fichier !== undefined) n.carteNavigation = nomDeLaCopie(`${n.fichier}.hnav`);
+    }
+  }
   return {
     type: 'scene',
     id: idScene(scene.nom),
@@ -257,8 +308,66 @@ export function sceneDe(scene: Scene, t: Traduire): SceneRI {
         }
       : {}),
     classes: scene.classes,
-    corps: t.vue(scene.corps),
+    corps,
+    ...(parDessus ? { parDessus } : {}),
     ligne: scene.ligne,
+  };
+}
+
+/**
+ * Les formes de la scène et son interface (« par-dessus la scene », I1 à I3). Sans le bloc, les formes sont
+ * traduites exactement comme avant. Avec lui : chaque élément garde sa place, un « si » est descendu jusqu'à chaque
+ * élément, et chaque vue de dessus ajoute une forme `dessus` en fin de formes (sous le même « si »).
+ */
+function corpsEtParDessus(scene: Scene, t: Traduire): { corps: NoeudVue[]; parDessus?: EntreeParDessus[] } {
+  const bloc = scene.corps.find((i): i is ParDessusScene => i.type === 'ParDessusScene');
+  if (!bloc) return { corps: t.vue(scene.corps) };
+  const corps = t.vue(scene.corps.filter((i) => i.type !== 'ParDessusScene'));
+  const entrees: EntreeParDessus[] = [];
+  const formes: NoeudVue[] = [];
+  let rang = 0;
+  /** Une condition traduite sans ses branches : son test, et ses locales éventuelles. */
+  const condition = (c: Extract<Instruction, { type: 'Condition' }>): Extract<NoeudVue, { type: 'condition' }> => {
+    const [traduite] = t.vue([{ ...c, alors: [], sinon: [] }]);
+    return traduite as Extract<NoeudVue, { type: 'condition' }>;
+  };
+  /** `envelopper` remet le noeud sous les conditions qui le gardent, de la plus proche à la plus lointaine. */
+  const lire = (lignes: Instruction[], envelopper: (n: NoeudVue) => NoeudVue): void => {
+    for (const i of lignes) {
+      if (i.type === 'Condition') {
+        const c = condition(i);
+        lire(i.alors, (n) => envelopper({ ...c, alors: [...c.alors, n], sinon: [] }));
+        lire(i.sinon, (n) => envelopper({ ...c, alors: [], sinon: [n] }));
+      } else if (i.type === 'VueDessus' && i.place) {
+        const vue = vueDessusDe(i, scene, rang++, t);
+        entrees.push({ place: i.place, noeud: envelopper(vue.case) });
+        formes.push(envelopper(vue.forme));
+      } else if (i.type === 'Element' && i.place) {
+        for (const n of t.vue([i])) entrees.push({ place: i.place, noeud: envelopper(n) });
+      }
+    }
+  };
+  lire(bloc.corps, (n) => n);
+  return { corps: [...corps, ...formes], parDessus: entrees };
+}
+
+/** Une vue de dessus : sa case dans l'interface, et sa forme `dessus` réévaluée à chaque image avec les autres. */
+function vueDessusDe(vue: VueDessus, scene: Scene, rang: number, t: Traduire): { case: VueDessusRI; forme: FormeRI } {
+  const zero = { type: 'nombre' as const, valeur: 0 };
+  return {
+    case: { type: 'vueDessus', id: `${idScene(scene.nom)}-dessus-${rang}`, scene: idScene(scene.nom), rang, largeur: vue.largeur, hauteur: vue.hauteur, largeurScene: scene.largeur, hauteurScene: scene.hauteur, ligne: vue.ligne },
+    forme: {
+      type: 'forme',
+      genre: 'dessus',
+      x: zero,
+      y: zero,
+      largeur: { type: 'nombre', valeur: vue.largeur },
+      hauteur: { type: 'nombre', valeur: vue.hauteur },
+      cle: rang,
+      ...(vue.suivi ? { suivi: t.valeur(vue.suivi) } : {}),
+      ...(vue.hauteurVue ? { distance: t.valeur(vue.hauteurVue) } : {}),
+      ligne: vue.ligne,
+    },
   };
 }
 
@@ -326,6 +435,10 @@ export function formeDe(forme: FormeScene, t: Traduire): FormeRI {
     ...(forme.ambiance !== undefined ? { ambiance: forme.ambiance } : {}),
     ...(forme.reverberation ? { reverberation: t.valeur(forme.reverberation) } : {}),
     ...(forme.mursEtouffent ? { mursEtouffent: true as const } : {}),
+    ...(forme.nomZone !== undefined ? { nomZone: forme.nomZone } : {}),
+    ...(forme.penteMaximale ? { penteMaximale: t.valeur(forme.penteMaximale) } : {}),
+    ...(forme.hauteurMarche ? { hauteurMarche: t.valeur(forme.hauteurMarche) } : {}),
+    ...(forme.corps ? { corps: t.vue(forme.corps) } : {}),
     ...(forme.genre === 'texte' ? { taille: TAILLES_TEXTE[forme.taille ?? 'normale'] } : {}),
     ligne: forme.ligne,
   } as FormeRI;
@@ -371,6 +484,7 @@ export function valeurJeuDe(valeur: ValeurJeu, t: Pick<Traduire, 'valeur'>): Val
     ...(valeur.axe !== undefined ? { axe: valeur.axe } : {}),
     ...(valeur.manette !== undefined ? { manette: valeur.manette } : {}),
     ...(valeur.scene !== undefined ? { scene: idScene(valeur.scene) } : {}),
+    ...(valeur.zone !== undefined ? { zone: valeur.zone } : {}),
     ...(valeur.gauche ? { gauche: t.valeur(valeur.gauche) } : {}),
     ...(valeur.droite ? { droite: t.valeur(valeur.droite) } : {}),
     ...(valeur.negation ? { negation: true } : {}),
