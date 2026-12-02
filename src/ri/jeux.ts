@@ -7,6 +7,7 @@
  * formes dans l'ordre (la dernière par-dessus) et les peint. « a chaque image » passe 60 fois par
  * seconde exactement (rattrapage de 5 pas au plus par image affichée), et `ecart` vaut 1/60.
  */
+import { nomDeLaCopie } from './medias.js';
 import type { Expression, Instruction, Test as TestAst } from '../parser/ast.js';
 import type { FormeScene, ParDessusScene, PhysiqueJeu, PlaceEcran, Scene, SonJeu, TournerCamera, ValeurJeu, VueDessus } from '../parser/ast-jeux.js';
 import { ROLES_PHYSIQUES, SCENES_PHYSIQUES, type RolePhysique } from '../analyse/physique.js';
@@ -165,6 +166,11 @@ export interface FormeRI {
   /** Niveau 5E : monde par morceaux — zones et morceaux .hscene (phrase 48). */
   nomZone?: string;
   corps?: NoeudVue[];
+  /** Niveau 5F : la navigation (phrase 50) ; la hauteur et le rayon du marcheur sont `hauteur` et `rayon`. */
+  penteMaximale?: Valeur;
+  hauteurMarche?: Valeur;
+  /** La carte navigable (« vallee.hnav ») de la scène, sur sa ligne « navigation », ou d'un morceau (« foret-nord.hscene.hnav »). */
+  carteNavigation?: string;
   ligne: number;
 }
 
@@ -260,6 +266,16 @@ export function localesEvenement(gestionnaire: Gestionnaire, corps: Instruction[
 export function sceneDe(scene: Scene, t: Traduire): SceneRI {
   const ciel = scene.troisD === true && texteEcrit(scene.fond) === 'ciel';
   const materiaux = scene.troisD ? (MATERIAUX_DES_SCENES.get(scene) ?? []) : [];
+  // L'interface par-dessus la scène (I1 à I3) est retirée des formes ; puis, niveau 5F : la carte navigable.
+  const { corps, parDessus } = corpsEtParDessus(scene, t);
+  // Niveau 5F : la carte navigable de la scène (« <scène>.hnav ») et celle de chacun de ses morceaux.
+  if (scene.troisD && corps.some((n) => n.type === 'forme' && n.genre === 'navigation')) {
+    for (const n of corps) {
+      if (n.type !== 'forme') continue;
+      if (n.genre === 'navigation') n.carteNavigation = `${idScene(scene.nom)}.hnav`;
+      else if (n.genre === 'morceau' && n.fichier !== undefined) n.carteNavigation = nomDeLaCopie(`${n.fichier}.hnav`);
+    }
+  }
   return {
     type: 'scene',
     id: idScene(scene.nom),
@@ -287,7 +303,8 @@ export function sceneDe(scene: Scene, t: Traduire): SceneRI {
         }
       : {}),
     classes: scene.classes,
-    ...corpsEtParDessus(scene, t),
+    corps,
+    ...(parDessus ? { parDessus } : {}),
     ligne: scene.ligne,
   };
 }
@@ -410,6 +427,8 @@ export function formeDe(forme: FormeScene, t: Traduire): FormeRI {
     ...(forme.modeleLointain !== undefined ? { modeleLointain: forme.modeleLointain } : {}),
     ...(forme.distanceLointain ? { distanceLointain: t.valeur(forme.distanceLointain) } : {}),
     ...(forme.nomZone !== undefined ? { nomZone: forme.nomZone } : {}),
+    ...(forme.penteMaximale ? { penteMaximale: t.valeur(forme.penteMaximale) } : {}),
+    ...(forme.hauteurMarche ? { hauteurMarche: t.valeur(forme.hauteurMarche) } : {}),
     ...(forme.corps ? { corps: t.vue(forme.corps) } : {}),
     ...(forme.genre === 'texte' ? { taille: TAILLES_TEXTE[forme.taille ?? 'normale'] } : {}),
     ligne: forme.ligne,

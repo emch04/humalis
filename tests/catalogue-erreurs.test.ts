@@ -111,7 +111,9 @@ describe('catalogue des erreurs', () => {
       compter(lire('src/parser/zones.ts'), /new ErreurSyntaxique\(/g) +
       compter(lire('src/analyse/zones.ts'), /\bhote\.(erreur|avertissement)\(/g) +
       compter(lire('src/parser/par-dessus.ts'), /new ErreurSyntaxique\(/g) +
-      compter(lire('src/analyse/par-dessus.ts'), /\bo\.erreur\(/g);
+      compter(lire('src/analyse/par-dessus.ts'), /\bo\.erreur\(/g) +
+      compter(lire('src/parser/navigation3d.ts'), /new ErreurSyntaxique\(/g) +
+      compter(lire('src/analyse/navigation3d.ts'), /\bhote\.erreur\(/g);
     const sitesQualite = compter(lire('src/analyse/accessibilite.ts'), /\bsignaler\('(?:erreur|avertissement)'/g);
     const expliques = ENTREES_ERREURS.reduce((n, x) => n + x.sites, 0);
     // Si le compilateur gagne ou perd un message, ce test échoue : ajoute ou retire une entrée.

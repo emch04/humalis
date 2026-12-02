@@ -28,6 +28,9 @@ import { DESSINS } from './dessins3d.js';
 ${vueDessusJs()}
 let chargeurKtx2 = null;
 export function definirChargeurKtx2(fn) { chargeurKtx2 = fn; }
+/** Les cartes navigables (niveau 5F, chemins.js) : la scène les charge, ses morceaux ajoutent et retirent leurs tuiles. */
+let navigationHumalis = null;
+export function definirNavigation(n) { navigationHumalis = n; }
 const terrainsRevision = typeof signal === 'function' ? signal(0) : { v: 0 };
 const zonesRevision = typeof signal === 'function' ? signal(0) : { v: 0 };
 const zonesChargees = new Map();
@@ -1365,6 +1368,8 @@ function ancreZones(etat, listeBrute) {
  */
 function evaluerZonesWeb(m, etat, options, listeBrute) {
   etat.zonesEtat ??= new Map();
+  // La carte navigable de la scène (niveau 5F) : chargée une fois, quand la page cherche des chemins.
+  if (navigationHumalis) for (const f of listeBrute) if (f.g === 'nav' && f.nv) navigationHumalis.charger('', f.nv);
   const aDesZones = listeBrute.some((f) => f.g === 'zone' || f.g === 'morceau');
   if (!aDesZones) {
     etat.monde?.definirZonesNonChargees([]);
@@ -1398,6 +1403,7 @@ function evaluerZonesWeb(m, etat, options, listeBrute) {
     } else if (dist > seuilDech) {
       info.etat = 'dechargee';
       m?.libererZone(nom);
+      if (f.nv) navigationHumalis?.retirer(nom);
       if (zonesChargees.get(nom) === true) {
         zonesChargees.set(nom, false);
         changement = true;
@@ -1453,6 +1459,8 @@ function evaluerZonesWeb(m, etat, options, listeBrute) {
       info.etat = 'chargee';
       zonesChargees.set(nom, true);
       changement = true;
+      // Les tuiles de la carte navigable du morceau remplacent celles de la scène (niveau 5F).
+      if (f.nv) navigationHumalis?.charger(nom, f.nv);
     }
     for (const sub of formesZone) {
       sub.$z = nom;
@@ -2177,11 +2185,12 @@ export function scene3dHumalis(toile, options) {
 
 // ─── Les formes 3d en JavaScript ───
 
-const GENRES_3D_JS: Partial<Record<FormeRI['genre'], string>> = { vue: 'vue', poursuite: 'suit', modele: 'mod', modeles: 'mods', cube: 'cube', sphere: 'sphere', plan: 'plan', terrain: 'terrain', zone: 'zone', morceau: 'morceau', soleil: 'soleil', lumiere: 'lum', ambiante: 'amb', natif: 'natif', vehicule: 'veh', personnage: 'perso', ciel: 'ciel', brouillard: 'brouillard' };
+const GENRES_3D_JS: Partial<Record<FormeRI['genre'], string>> = { vue: 'vue', poursuite: 'suit', modele: 'mod', modeles: 'mods', cube: 'cube', sphere: 'sphere', plan: 'plan', terrain: 'terrain', zone: 'zone', morceau: 'morceau', soleil: 'soleil', lumiere: 'lum', ambiante: 'amb', natif: 'natif', vehicule: 'veh', personnage: 'perso', ciel: 'ciel', brouillard: 'brouillard', navigation: 'nav' };
 
 /** Une forme 3d en objet court : { g, x, y, z, … } (voir `dessiner` dans JEUX3D_JS). */
 export function forme3dJs(f: FormeRI, t: TraduireJs, racine: '/' | '' = '/'): string {
   const x = (v: Valeur | undefined) => (v ? t.x(v) : undefined);
+  if (f.genre === 'navigation') return `{ g: 'nav'${f.carteNavigation !== undefined ? `, nv: ${chaine(`${racine}navigation/${f.carteNavigation}`)}` : ''} }`;
   const sansPlace = f.genre === 'soleil' || f.genre === 'ambiante' || f.genre === 'poursuite' || f.genre === 'ciel' || f.genre === 'brouillard' || f.genre === 'modeles';
   const champs: [string, string | undefined][] = [
     ['g', chaine(GENRES_3D_JS[f.genre] ?? f.genre)],
@@ -2249,6 +2258,8 @@ export function forme3dJs(f: FormeRI, t: TraduireJs, racine: '/' | '' = '/'): st
     ['zn', (f.genre === 'zone' || f.genre === 'morceau') && f.nomZone !== undefined ? chaine(f.nomZone) : undefined],
     ['hs', f.genre === 'morceau' && f.fichier !== undefined ? chaine(`${racine}morceaux/${nomDeLaCopie(f.fichier)}`) : undefined],
     ['zc', f.genre === 'zone' && f.corps ? `() => ${formes3dJs(f.corps, t, racine)}` : undefined],
+    // Niveau 5F : la carte navigable de la scène (sur la ligne « navigation ») ou d'un morceau.
+    ['nv', f.carteNavigation !== undefined ? chaine(`${racine}navigation/${f.carteNavigation}`) : undefined],
   ];
   return `{ ${champs.filter(([, v]) => v !== undefined).map(([k, v]) => `${k}: ${v}`).join(', ')} }`;
 }

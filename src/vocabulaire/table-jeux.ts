@@ -536,6 +536,24 @@ export const ENTREES_JEUX: EntreeVocabulaire[] = [
     cibles: jeu('jeuZoneChargee / Camera3dHumalis.zoneChargee'),
     description: '« si la zone "village" est chargee : » (ou « n\'est pas chargee ») : vrai quand la zone ou le morceau a fini de charger ses modèles et terrains et est actif dans la scène 3d.',
     exemple: GARAGE('        zone "village" autour de 200, 0, -150 de rayon 180 metres :\n            cube a 200, 1, -150 de 4 par 2 par 4\n', '    a chaque image :\n        si la zone "village" est chargee :\n            changer voiture.x par voiture.x\n'),
+  }),  // ─── Le niveau 5F : chemins et navigation (phrase 50) ───
+  mot({
+    mot: 'navigation', categorie: 'element', concept: 'jeuTroisD.navigation', contextes: ['tournure'],
+    cibles: jeu('carte navigable (.hnav) construite à la compilation depuis le terrain et les formes immobiles (algorithmes de Recast)'),
+    description: '« navigation pour marcheur de hauteur 1,8 metres et rayon 0,4 metre » dans une scène 3d (réglages : « avec pente maximale 45 degres et hauteur de marche 0,4 metre ») : construit à la compilation la carte des endroits où le marcheur passe, en contournant murs, falaises et pentes trop raides ; « chemin depuis … vers … » y cherche les étapes.',
+    exemple: GARAGE('        plan a 0, 0, 0 de 40 par 40\n        navigation pour marcheur de hauteur 1,8 metres et rayon 0,4 metre\n'),
+  }),
+  mot({
+    mot: 'marcheur', categorie: 'option', concept: 'jeuTroisD.marcheur', contextes: ['tournure'],
+    cibles: jeu('hauteur, rayon, pente maximale et hauteur de marche de la carte navigable'),
+    description: '« navigation pour marcheur de hauteur 1,8 metres et rayon 0,4 metre » : la taille de celui qui marche ; la carte garde une marge de son rayon le long des murs et ne passe que sous des plafonds plus hauts que lui.',
+    exemple: GARAGE('        plan a 0, 0, 0 de 40 par 40\n        navigation pour marcheur de hauteur 1,8 metres et rayon 0,4 metre avec hauteur de marche 0,3 metre\n'),
+  }),
+  mot({
+    mot: 'chemin', categorie: 'valeur', concept: 'jeuTroisD.chemin', contextes: ['tournure'],
+    cibles: jeu('jeuChemin / NavigationHumalis.chemin : A* sur les polygones, entonnoir et lissage'),
+    description: '« chemin depuis sentinelle vers voyageur » : la liste des étapes { x, y, z } du plus court chemin sur la carte navigable de la scène (le départ, chaque coin, l’arrivée) ; vide s’il n’y a pas de passage.',
+    exemple: GARAGE('        plan a 0, 0, 0 de 40 par 40\n        navigation pour marcheur de hauteur 1,8 metres et rayon 0,4 metre\n', '    a chaque image :\n        changer etapes par chemin depuis voiture vers cible\n', '    variable cible = fiche avec x 10 et y 0 et z 10\n    variable etapes = [fiche avec x 0 et y 0 et z 0]\n'),
   }),
   // ─── L'interface par-dessus une scène (I1 à I3, validées le 2 décembre 2026) ───
   mot({

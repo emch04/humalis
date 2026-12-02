@@ -575,8 +575,8 @@ export class GenerateurBloc implements HoteActions {
   /** Une forme d'une scène 3d : Forme3dJeu (Humalis/Jeux3D.cs). */
   private forme3dCs(f: FormeRI): string {
     const n = (v: Valeur | undefined) => (v ? this.x.enNombre(v) : undefined);
-    const genre = { vue: 'vue', poursuite: 'suit', modele: 'mod', modeles: 'mods', cube: 'cube', sphere: 'sphere', plan: 'plan', terrain: 'terrain', zone: 'zone', morceau: 'morceau', soleil: 'soleil', lumiere: 'lum', ambiante: 'amb', natif: 'natif', ciel: 'ciel', brouillard: 'brouillard', vehicule: 'veh', personnage: 'perso' }[f.genre as string] ?? f.genre;
-    const sansPlace = f.genre === 'soleil' || f.genre === 'ambiante' || f.genre === 'poursuite' || f.genre === 'ciel' || f.genre === 'brouillard' || f.genre === 'modeles';
+    const genre = { vue: 'vue', poursuite: 'suit', modele: 'mod', modeles: 'mods', cube: 'cube', sphere: 'sphere', plan: 'plan', terrain: 'terrain', zone: 'zone', morceau: 'morceau', soleil: 'soleil', lumiere: 'lum', ambiante: 'amb', natif: 'natif', ciel: 'ciel', brouillard: 'brouillard', vehicule: 'veh', personnage: 'perso', navigation: 'nav' }[f.genre as string] ?? f.genre;
+    const sansPlace = f.genre === 'navigation' || f.genre === 'soleil' || f.genre === 'ambiante' || f.genre === 'poursuite' || f.genre === 'ciel' || f.genre === 'brouillard' || f.genre === 'modeles';
     const champs: [string, string | undefined][] = [
       ['Genre', chaineCs(genre)],
       ['X', sansPlace ? undefined : n(f.x)], ['Y', sansPlace ? undefined : n(f.y)], ['Z', n(f.z)],
@@ -623,6 +623,8 @@ export class GenerateurBloc implements HoteActions {
       ['SourceInstances', f.genre === 'modeles' && f.sourceInstances ? this.x.expr(f.sourceInstances) : undefined],
       ['NomZone', (f.genre === 'zone' || f.genre === 'morceau') && f.nomZone !== undefined ? chaineCs(f.nomZone) : undefined],
       ['Morceau', f.genre === 'morceau' && f.fichier !== undefined ? chaineCs(nomDeLaCopie(f.fichier)) : undefined],
+      // Niveau 5F : la carte navigable de la scène (sur la ligne « navigation ») ou d'un morceau.
+      ['Navigation', f.carteNavigation !== undefined ? chaineCs(f.carteNavigation) : undefined],
       ['CorpsZone', f.genre === 'zone' && f.corps ? `() => { var formesZone = new System.Collections.Generic.List<Forme3dJeu>(); ${this.formesCs(f.corps, 'formesZone').join(' ')} return formesZone; }` : undefined],
     ];
     return `new Forme3dJeu { ${champs.filter(([, v]) => v !== undefined).map(([k, v]) => `${k} = ${v}`).join(', ')} }`;

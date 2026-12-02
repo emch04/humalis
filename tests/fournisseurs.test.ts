@@ -25,7 +25,7 @@ describe('les besoins du serveur, sans service nommé', () => {
     const messages = diagnostics(SERVEUR(['ia par anthropic', 'seul gerant peut demander a ia', 'emails par brevo', 'paiements par stripe']));
     expect(messages).toEqual([
       "avertissement : « ia par anthropic » s'écrit maintenant « ia » : le service se choisit dans le .env (HUMALIS_IA_ADRESSE, HUMALIS_IA_MODELE).",
-      "avertissement : « emails par brevo » s'écrit maintenant « emails » : le serveur d'envoi (SMTP) se choisit dans le .env (HUMALIS_EMAILS_HOTE, HUMALIS_EMAILS_PORT, HUMALIS_EMAILS_EXPEDITEUR).",
+      "avertissement : « emails par brevo » s'écrit maintenant « emails » : le service d'envoi se choisit dans le .env : un serveur SMTP (HUMALIS_EMAILS_HOTE, HUMALIS_EMAILS_PORT, HUMALIS_EMAILS_EXPEDITEUR) ou la clé de Brevo (BREVO_API_KEY, BREVO_EXPEDITEUR).",
       "avertissement : « paiements par stripe » s'écrit maintenant « paiements » : le service de paiement se branche dans le .env (HUMALIS_PAIEMENT_ADRESSE, HUMALIS_PAIEMENT_SECRET).",
     ]);
   });
@@ -34,13 +34,16 @@ describe('les besoins du serveur, sans service nommé', () => {
     expect(diagnostics(SERVEUR([ligne])).join('\n')).toContain(motif);
   });
 
+  // Une exception voulue (2 décembre 2026) : les e-mails acceptent aussi la clé de l'API de Brevo, choisie dans le .env,
+  // pour un serveur sans SMTP. Le programme ne la nomme toujours pas, et rien n'est installé pour elle.
   it('le serveur produit ne nomme aucun service, n’en installe aucun et ne règle rien par défaut', () => {
     const fichiers = genererProjetServeur(compiler(SERVEUR(BESOINS)).application!.serveurs[0]!, { nom: 'b', source: 'b.humalis' });
     const paquet = JSON.parse(fichiers.get('package.json')!);
     const dependances = Object.keys({ ...paquet.dependencies, ...paquet.devDependencies });
     expect(dependances.filter((d) => /anthropic|stripe|brevo|openai/i.test(d))).toEqual([]);
     for (const chemin of ['src/humalis/ia.ts', 'src/humalis/emails.ts', 'src/humalis/paiements.ts', '.env.exemple', 'src/humalis/coffre.ts']) {
-      expect(fichiers.get(chemin), chemin).not.toMatch(/anthropic|claude|stripe|brevo|openai\.com|gpt-/i);
+      const permis = ['src/humalis/emails.ts', '.env.exemple', 'src/humalis/coffre.ts'].includes(chemin) ? fichiers.get(chemin)!.replace(/brevo/gi, '') : fichiers.get(chemin);
+      expect(permis, chemin).not.toMatch(/anthropic|claude|stripe|brevo|openai\.com|gpt-/i);
     }
     const env = fichiers.get('.env.exemple')!;
     for (const variable of ['HUMALIS_IA_ADRESSE', 'HUMALIS_IA_MODELE', 'HUMALIS_IA_CLE', 'HUMALIS_IA_ADRESSE_2', 'HUMALIS_EMAILS_HOTE', 'HUMALIS_EMAILS_PORT', 'HUMALIS_PAIEMENT_ADRESSE', 'HUMALIS_PAIEMENT_SECRET']) {

@@ -311,6 +311,8 @@ public sealed class Forme3dJeu
     // Niveau 5E : monde par morceaux (zone et morceau .hscene, phrase 48).
     public string? NomZone { get; init; }
     public string? Morceau { get; init; }
+    /// <summary>Niveau 5F : la carte navigable (.hnav) de la scène, sur sa ligne « navigation », ou d'un morceau.</summary>
+    public string? Navigation { get; init; }
     public Func<List<Forme3dJeu>>? CorpsZone { get; init; }
     public string ProprietaireZone { get; set; } = "__global__";
     /// <summary>L'interface par-dessus une scène (I3) : la vue de dessus (genre « dessus », son rang dans K) et sa hauteur.</summary>
@@ -1502,6 +1504,8 @@ public sealed class Scene3dHumalis : FrameworkElement
 
     private List<Forme3dJeu> EvaluerZones(List<Forme3dJeu> listeBrute)
     {
+        // La carte navigable de la scène (niveau 5F) : chargée une fois (Humalis/Navigation3D.cs).
+        foreach (var f in listeBrute) if (f.Genre == "nav" && f.Navigation is string carte) NavigationHumalis.Charger("", carte);
         var aZones = listeBrute.Any(f => f.Genre is "zone" or "morceau");
         if (!aZones)
         {
@@ -1540,6 +1544,7 @@ public sealed class Scene3dHumalis : FrameworkElement
                 etat = 0;
                 LibererZone(nom);
                 Camera3dHumalis.ZonesChargees[nom] = false;
+                if (f.Navigation is not null) NavigationHumalis.Retirer(nom);
             }
             zonesEtat[nom] = etat;
             if (etat == 0)
@@ -1657,6 +1662,8 @@ public sealed class Scene3dHumalis : FrameworkElement
                 spheresAttente.Add(f.X); spheresAttente.Add(f.Y); spheresAttente.Add(f.Z); spheresAttente.Add(rayon);
                 continue;
             }
+            // Les tuiles de la carte navigable du morceau remplacent celles de la scène (niveau 5F).
+            if ((!zonesEtat.TryGetValue(nom, out var avant) || avant != 2) && f.Navigation is string carteMorceau) NavigationHumalis.Charger(nom, carteMorceau);
             zonesEtat[nom] = 2;
             Camera3dHumalis.ZonesChargees[nom] = true;
             foreach (var sub in sousFormes)

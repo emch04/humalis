@@ -12,6 +12,7 @@ import type { Element } from '../parser/ast.js';
 import { parDessusHorsScene, placeHorsBloc, verifierBlocsParDessus, verifierVueDessus, type OutilsParDessus } from './par-dessus.js';
 import { champsDuCorps, phrasePhysique, preparerPhysique, SCENES_PHYSIQUES, TYPE_RAYON } from './physique.js';
 import { GENRES_3D, forme3d, materiau as verifierMateriau } from './jeux3d.js';
+import { SANS_NAVIGATION, TYPE_CHEMIN } from './navigation3d.js';
 import { normaliser } from '../lexer/motsCles.js';
 import type { Hote } from './interactions.js';
 import { lireTouches } from './interactions.js';
@@ -87,7 +88,7 @@ export function boiteDe(type: TypeValeur): Boite {
 const en3d = (b: Boite) => b === 'boite' || b === 'sphere';
 
 const PHRASES_SCENE = 'rectangle, cercle, ligne, image, texte, camera, tuiles, animation, particules, avec pour chaque, si et variable';
-const PHRASES_SCENE_3D = 'camera, modele, modeles, cube, sphere, plan, terrain, zone, morceau, lumiere, ciel, brouillard, un dessin écrit à la main, avec pour chaque, si et variable';
+const PHRASES_SCENE_3D = 'camera, modele, modeles, cube, sphere, plan, terrain, zone, morceau, navigation, lumiere, ciel, brouillard, un dessin écrit à la main, avec pour chaque, si et variable';
 
 /** « heros », « partie.heros » : la variable et le chemin des champs ; undefined pour une autre valeur. */
 function cheminDe(e: Expression): { nom: string; champs: string[] } | undefined {
@@ -141,6 +142,9 @@ export class JeuxDeLaPage {
   readonly terrains = new Set<string>();
   /** Les zones et morceaux déclarés dans les scènes 3d de la page (niveau 5E), par nom. */
   readonly zones = new Map<string, number>();
+  /** La ligne de la navigation de la page (niveau 5F) : une seule par page ; le nom de sa carte (« scene-x.hnav »). */
+  navigation?: number;
+  carteNavigation?: string;
 
   constructor(private readonly hote: Hote, corps: Instruction[], private readonly dessins3d: ReadonlySet<string> = new Set()) {
     // Le niveau 4 : les scènes qui ont de la physique, et le pas écrit en tête de « a chaque image » (physique.ts).
@@ -149,6 +153,14 @@ export class JeuxDeLaPage {
       if (i.type === 'Scene' && i.troisD) {
         parcourir(i.corps, (f) => {
           if (f.type === 'FormeScene' && f.genre === 'terrain' && f.fichier !== undefined) this.terrains.add(f.fichier);
+          if (f.type === 'FormeScene' && f.genre === 'navigation') {
+            if (this.navigation !== undefined) {
+              this.hote.erreur(`la page a déjà une navigation (ligne ${this.navigation}) : « chemin depuis … vers … » cherche sur une seule carte navigable par page.`, f.ligne);
+            } else {
+              this.navigation = f.ligne;
+              this.carteNavigation = `${idScene(i.nom)}.hnav`;
+            }
+          }
           if (f.type === 'FormeScene' && (f.genre === 'zone' || f.genre === 'morceau') && f.nomZone) {
             const deja = this.zones.get(f.nomZone);
             if (deja !== undefined) {
@@ -579,6 +591,16 @@ export class JeuxDeLaPage {
         if (valeur.gauche) this.attendre(valeur.gauche, 'nombre', 'la coordonnée x de « hauteur du terrain » est un nombre');
         if (valeur.droite) this.attendre(valeur.droite, 'nombre', 'la coordonnée z de « hauteur du terrain » est un nombre');
         return NOMBRE;
+      }
+      case 'chemin': {
+        if (place.dansFonction) {
+          erreur('« chemin depuis … vers … » cherche sur la carte navigable de la page : écrivez-le dans la page, pas dans une fonction.', valeur.ligne);
+        } else if (this.navigation === undefined) erreur(`${SANS_NAVIGATION}`, valeur.ligne);
+        else valeur.fichier = this.carteNavigation;
+        if (valeur.gauche) this.point3d(valeur.gauche, 'chemin depuis sentinelle vers voyageur', 'part d’');
+        if (valeur.droite) this.point3d(valeur.droite, 'chemin depuis sentinelle vers voyageur', 'va vers');
+        horsDeLaVue('chemin depuis … vers …');
+        return TYPE_CHEMIN;
       }
       case 'zoneChargee': {
         if (place.dansFonction) {

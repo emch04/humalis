@@ -294,6 +294,8 @@ struct Forme3dJeu {
     var proprietaireZone: String = "__global__"
     /// La vue de dessus (« par-dessus la scene », I3) : genre « dessus », son rang dans k, ce qu'elle suit, sa hauteur.
     var hauteurVue: Double? = nil
+    /// Niveau 5F : la carte navigable (.hnav) de la scène, sur sa ligne « navigation », ou d'un morceau.
+    var navigation: String? = nil
 }
 
 /// Données de placement compactes (type valeur sur pile) d'une instance 3D.
@@ -1594,6 +1596,8 @@ struct Hscene3dHumalis {
     }
 
     private func evaluerZones(_ listeBrute: [Forme3dJeu]) -> [Forme3dJeu] {
+        // La carte navigable de la scène (niveau 5F) : chargée une fois (Humalis/Navigation3D.swift).
+        for f in listeBrute where f.genre == "nav" { if let r = f.navigation { NavigationHumalis.charger("", r) } }
         let aZones = listeBrute.contains { $0.genre == "zone" || $0.genre == "morceau" }
         if !aZones {
             monde?.zonesNonChargees([])
@@ -1629,6 +1633,7 @@ struct Hscene3dHumalis {
                 etat = 0
                 libererZone(nom)
                 Camera3dHumalis.zonesChargees[nom] = false
+                if f.navigation != nil { NavigationHumalis.retirer(nom) }
             }
             zonesEtat[nom] = etat
             if etat == 0 {
@@ -1668,6 +1673,8 @@ struct Hscene3dHumalis {
                 spheresAttente.append(contentsOf: [f.x, f.y, f.z, rayon])
                 continue
             }
+            // Les tuiles de la carte navigable du morceau remplacent celles de la scène (niveau 5F).
+            if zonesEtat[nom] != 2, let r = f.navigation { NavigationHumalis.charger(nom, r) }
             zonesEtat[nom] = 2
             Camera3dHumalis.zonesChargees[nom] = true
             for var sub in sousFormes {

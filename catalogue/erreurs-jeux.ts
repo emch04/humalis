@@ -1177,3 +1177,72 @@ export const ENTREES_ERREURS_PAR_DESSUS: readonly EntreeErreur[] = [
     course3d('        par-dessus la scene :\n            vue de dessus de 160 par 160 en bas a gauche avec hauteur 60 metres\n'),
     'est plus que 0 mètre'),
 ];
+
+/** Une page avec une scène 3d où un marcheur cherche son chemin (niveau 5F, phrase 50) : `scene` et `suite` sont déjà indentés. */
+const chemins3d = (scene: string, suite = '') => `page "chemins" :
+    variable sentinelle = fiche avec x -8 et y 0 et z -8
+    variable voyageur = fiche avec x 8 et y 0 et z 8
+    variable etapes = [fiche avec x 0 et y 0 et z 0]
+    titre "Chemins"
+    scene 3d "chemins" de 800 par 500 avec description "Un marcheur contourne un mur" :
+        plan a 0, 0, 0 de 30 par 30
+${scene}${suite}`;
+const NAV = '        navigation pour marcheur de hauteur 1,8 metres et rayon 0,4 metre\n';
+const CHEMIN = '    a chaque image :\n        changer etapes par chemin depuis sentinelle vers voyageur\n';
+
+export const ENTREES_ERREURS_NAVIGATION: readonly EntreeErreur[] = [
+  e('navigation-ecriture', 'grammaire', '« navigation » mal écrite',
+    'La navigation se règle pour un marcheur : sa hauteur après « de hauteur », puis son rayon après « et rayon », en mètres.',
+    'Écris : navigation pour marcheur de hauteur 1,8 metres et rayon 0,4 metre',
+    chemins3d('        navigation pour marcheur de hauteur 1,8 metres\n'),
+    chemins3d(NAV),
+    'le marcheur a son rayon', { sites: 4 }),
+  e('navigation-unite', 'grammaire', 'Une mesure de la navigation dans une mauvaise unité',
+    'La hauteur, le rayon et la hauteur de marche du marcheur se comptent en mètres ; la pente maximale en degrés.',
+    'Écris les tailles en mètres et la pente en degrés : pente maximale 45 degres',
+    chemins3d('        navigation pour marcheur de hauteur 1,8 secondes et rayon 0,4 metre\n'),
+    chemins3d(NAV),
+    'ne va pas ici', { sites: 2 }),
+  e('navigation-option', 'grammaire', 'Un réglage inconnu de la navigation',
+    'La navigation se règle par sa pente maximale (« pente maximale 45 degres ») et sa hauteur de marche (« hauteur de marche 0,4 metre »), chacune une fois.',
+    'Écris : … avec pente maximale 45 degres et hauteur de marche 0,4 metre',
+    chemins3d('        navigation pour marcheur de hauteur 1,8 metres et rayon 0,4 metre avec vitesse 3\n'),
+    chemins3d('        navigation pour marcheur de hauteur 1,8 metres et rayon 0,4 metre avec pente maximale 40 degres\n'),
+    'ne se règle pas sur la navigation', { sites: 5 }),
+  e('chemin-ecriture', 'grammaire', '« chemin depuis … vers … » mal écrit',
+    'Un chemin part d’une fiche (avec x, y et z) et va vers une autre, chacune par son nom : chemin depuis sentinelle vers voyageur.',
+    'Écris : chemin depuis sentinelle vers voyageur',
+    chemins3d(NAV, '    a chaque image :\n        changer etapes par chemin depuis sentinelle voyageur\n'),
+    chemins3d(NAV, CHEMIN),
+    'le chemin va vers une fiche', { sites: 2 }),
+  e('navigation-nombre-ecrit', 'sens', 'Une mesure de la navigation qui n’est pas un nombre écrit',
+    'La carte navigable est construite à la compilation : la hauteur et le rayon du marcheur, la pente maximale et la hauteur de marche s’écrivent en nombres.',
+    'Écris le nombre lui-même : navigation pour marcheur de hauteur 1,8 metres et rayon 0,4 metre',
+    chemins3d('        navigation pour marcheur de hauteur taille et rayon 0,4 metre\n').replace('    titre', '    variable taille = 1,8\n    titre'),
+    chemins3d(NAV),
+    'la carte navigable est construite à la compilation'),
+  e('navigation-bornes', 'sens', 'Une mesure de la navigation hors de ses bornes',
+    'La hauteur du marcheur va de 0,1 à 50 m, son rayon de 0,05 à 20 m, la pente maximale de plus de 0 à moins de 90°, et la hauteur de marche est positive et plus petite que le marcheur.',
+    'Choisis une valeur dans les bornes : pente maximale 45 degres',
+    chemins3d('        navigation pour marcheur de hauteur 1,8 metres et rayon 0,4 metre avec pente maximale 95 degres\n'),
+    chemins3d('        navigation pour marcheur de hauteur 1,8 metres et rayon 0,4 metre avec pente maximale 45 degres\n'),
+    'la pente maximale va de', { sites: 5 }),
+  e('navigation-double', 'sens', 'Deux navigations dans une page',
+    '« chemin depuis … vers … » cherche sur une seule carte navigable par page : une page a une seule ligne « navigation ».',
+    'Garde une seule ligne « navigation pour marcheur … » dans la page.',
+    chemins3d(NAV + '        navigation pour marcheur de hauteur 1 metre et rayon 0,3 metre\n'),
+    chemins3d(NAV),
+    'la page a déjà une navigation'),
+  e('chemin-sans-navigation', 'sens', '« chemin » dans une page sans navigation',
+    'Un chemin se cherche sur la carte navigable d’une scène 3d : la scène a besoin d’une ligne « navigation pour marcheur … ».',
+    'Ajoute dans la scène 3d : navigation pour marcheur de hauteur 1,8 metres et rayon 0,4 metre',
+    chemins3d('', CHEMIN),
+    chemins3d(NAV, CHEMIN),
+    'cherche un passage sur la carte navigable'),
+  e('chemin-fonction', 'sens', '« chemin » dans une fonction',
+    'La carte navigable appartient à la scène 3d de la page : une fonction ne la lit pas.',
+    'Cherche le chemin dans la page ou dans « a chaque image », et passe les étapes à la fonction si besoin.',
+    `fonction route rend nombre :\n    variable depart = fiche avec x 0 et y 0 et z 0\n    variable arrivee = fiche avec x 5 et y 0 et z 5\n    rendre nombre de chemin depuis depart vers arrivee\n\n${chemins3d(NAV)}`,
+    `fonction route avec n (nombre) rend nombre :\n    rendre n\n\n${chemins3d(NAV, CHEMIN)}`,
+    'cherche sur la carte navigable de la page'),
+];

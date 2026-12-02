@@ -40,6 +40,8 @@ export interface OptionsXcode {
   essaisUi?: boolean;
   /** Les cibles des formes d'application (widget, partage, clavier, montre, télé, App Clip). */
   cibles?: CibleXcode[];
+  /** Les fichiers de jeu à exclure des cibles qui reprennent le dossier de l'application. */
+  jeuxExclus?: string[];
   /** Le simulateur iPhone a son propre fichier de droits (CarPlay, qu'Apple accorde sur demande). */
   droitsSimulateur?: boolean;
 }
@@ -246,6 +248,8 @@ function avecCibles(texte: string, o: OptionsXcode, cibles: CibleXcode[]): strin
   const configs: string[] = [];
   const listes: string[] = [];
   const copies: string[] = [];
+  const exceptions: string[] = [];
+  const referencesExceptions: string[] = [];
   cibles.forEach((c, i) => {
     const id = (role: number) => idCible(i, role);
     const produit = PRODUITS[c.genre];
@@ -253,6 +257,17 @@ function avecCibles(texte: string, o: OptionsXcode, cibles: CibleXcode[]): strin
     dossiers.push(`\t\t${id(2)} /* ${c.nom} */ = {isa = PBXFileSystemSynchronizedRootGroup; path = ${pb(c.nom)}; sourceTree = "<group>"; };\n`);
     phases.push(phase(id(3), 'PBXSourcesBuildPhase'), phase(id(4), 'PBXFrameworksBuildPhase'), phase(id(5), 'PBXResourcesBuildPhase'));
     const groupes = [...(c.partageDossier ? [`${ID.sources} /* ${o.nom} */`] : []), `${id(2)} /* ${c.nom} */`];
+    if (c.partageDossier && o.jeuxExclus?.length) {
+      referencesExceptions.push(id(13));
+      exceptions.push(`\t\t${id(13)} = {
+\t\t\tisa = PBXFileSystemSynchronizedBuildFileExceptionSet;
+\t\t\tmembershipExceptions = (
+${o.jeuxExclus.map((chemin) => `\t\t\t\t${pb(chemin)},`).join('\n')}
+\t\t\t);
+\t\t\ttarget = ${id(6)};
+\t\t};
+`);
+    }
     natives.push(`\t\t${id(6)} /* ${c.nom} */ = {\n\t\t\tisa = PBXNativeTarget;\n\t\t\tbuildConfigurationList = ${id(7)};\n\t\t\tbuildPhases = (\n\t\t\t\t${id(3)},\n\t\t\t\t${id(4)},\n\t\t\t\t${id(5)},\n\t\t\t);\n\t\t\tbuildRules = (\n\t\t\t);\n\t\t\tdependencies = (\n\t\t\t);\n\t\t\tfileSystemSynchronizedGroups = (\n${groupes.map((g) => `\t\t\t\t${g},`).join('\n')}\n\t\t\t);\n\t\t\tname = ${pb(c.nom)};\n\t\t\tproductName = ${pb(c.nom)};\n\t\t\tproductReference = ${id(1)};\n\t\t\tproductType = ${pb(produit.type)};\n\t\t};\n`);
     configs.push(`${config(id(8), 'Debug', reglagesCibleSecondaire(o, c, true))}\n${config(id(9), 'Release', reglagesCibleSecondaire(o, c, false))}\n`);
     listes.push(`\t\t${id(7)} = {\n\t\t\tisa = XCConfigurationList;\n\t\t\tbuildConfigurations = (\n\t\t\t\t${id(8)},\n\t\t\t\t${id(9)},\n\t\t\t);\n\t\t\tdefaultConfigurationIsVisible = 0;\n\t\t\tdefaultConfigurationName = Release;\n\t\t};\n`);
@@ -278,6 +293,10 @@ function avecCibles(texte: string, o: OptionsXcode, cibles: CibleXcode[]): strin
     remplacer(`\t\t\t\t${ID.phaseRessources} /* Resources */,\n\t\t\t);\n\t\t\tbuildRules = (\n\t\t\t);\n\t\t\tdependencies = (\n\t\t\t);`, `\t\t\t\t${ID.phaseRessources} /* Resources */,\n${phasesCopie.map((p) => `\t\t\t\t${p.id},`).join('\n')}\n\t\t\t);\n\t\t\tbuildRules = (\n\t\t\t);\n\t\t\tdependencies = (\n${avecCopie.map(({ i }) => `\t\t\t\t${idCible(i, 11)},`).join('\n')}\n\t\t\t);`);
   }
   ajouter('/* End PBXFileReference section */', fichiers.join(''));
+  if (exceptions.length) {
+    ajouter('/* Begin PBXFileSystemSynchronizedRootGroup section */', `/* Begin PBXFileSystemSynchronizedBuildFileExceptionSet section */\n${exceptions.join('')}/* End PBXFileSystemSynchronizedBuildFileExceptionSet section */\n\n`);
+    remplacer(`${ID.sources} /* ${o.nom} */ = {isa = PBXFileSystemSynchronizedRootGroup; path =`, `${ID.sources} /* ${o.nom} */ = {isa = PBXFileSystemSynchronizedRootGroup; exceptions = (\n${referencesExceptions.map((id) => `\t\t\t\t${id},`).join('\n')}\n\t\t\t); path =`);
+  }
   ajouter('/* End PBXFileSystemSynchronizedRootGroup section */', dossiers.join(''));
   ajouter('/* End PBXFrameworksBuildPhase section */', phases.filter((_, k) => k % 3 === 1).join(''));
   ajouter('/* End PBXResourcesBuildPhase section */', phases.filter((_, k) => k % 3 === 2).join(''));

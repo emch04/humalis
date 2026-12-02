@@ -33,6 +33,7 @@ import { lireOptionAnimation, lireOptionMelange, lireOptionVitesseAnimation } fr
 import { analyserFormeTerrain } from './terrain.js';
 import { analyserFormeInstances, lireOptionModeleLointain } from './instances.js';
 import { analyserFormeZone } from './zones.js';
+import { analyserFormeNavigation } from './navigation3d.js';
 
 /** Ce que le parser prête à la 3D. */
 export interface Outils3d {
@@ -135,6 +136,8 @@ export function analyserForme3d(flux: FluxTokens, outils: Outils3d): FormeScene 
   if (instances) return instances;
   const zone = analyserFormeZone(flux, outils);
   if (zone) return zone;
+  const navigation = analyserFormeNavigation(flux, outils);
+  if (navigation) return navigation;
   const token = flux.actuel();
   const zero: Expression = { type: 'Nombre', valeur: 0, ligne: token.ligne };
   const base = { type: 'FormeScene' as const, x: zero, y: zero, ligne: token.ligne };

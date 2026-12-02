@@ -1,0 +1,56 @@
+# Chemins et navigation (étape 5F des jeux, phrase 50) : un marcheur rejoint le drapeau en contournant les murs et la
+# colline aux flancs trop raides ; le drapeau change de place quand il l'atteint. La carte navigable est construite à
+# la compilation depuis le terrain et les murs ; « chemin depuis … vers … » rend les étapes, marquées au sol.
+#   humalis compile exemples/jeux/chemins/chemins.humalis --cible web --sortie chemins
+
+page "chemins" :
+    materiau "herbe" avec texture "herbe.png" et repetition 14
+    materiau "roche" avec texture "roche.png" et repetition 8
+    materiau "pierre" avec couleur "#b9b2a6" et rugosite 0,85
+    materiau "tissu" avec couleur "#2f6db5" et rugosite 0,7
+    materiau "peau" avec couleur "#e8c39e" et rugosite 0,6
+
+    variable marcheur = fiche avec x -22 et y 1 et z 22 et au_sol faux
+    variable cibles = [fiche avec x 22 et y 0 et z -22, fiche avec x -24 et y 0 et z -18, fiche avec x 22 et y 0 et z 20, fiche avec x -22 et y 0 et z 22]
+    variable numero = 1
+    variable cible = fiche avec x 22 et y 0 et z -22
+    variable drapeau = [fiche avec x 22 et y 0 et z -22]
+    variable etapes = []
+    variable atteints = 0
+
+    titre "Chemins"
+    texte "Le marcheur rejoint le drapeau en contournant les murs et la colline trop raide. Étapes du chemin : {nombre de etapes}. Drapeaux atteints : {atteints}."
+
+    scene 3d "chemins" de 960 par 540 avec description "Un marcheur bleu contourne des murs de pierre et une colline escarpée pour rejoindre un drapeau rouge ; des losanges jaunes marquent son chemin" :
+        camera a 0, 38, 36 regardant 0, 0, 0
+        ciel avec heure 15 et nuages 0,25
+        lumiere du soleil venant de 1, -2, -1 avec intensite 3 et ombres
+        terrain "colline.png" a 0, 0, 0 de 64 par 64 metres et hauteur 8 metres avec materiau "herbe" et materiau de pente "roche"
+        navigation pour marcheur de hauteur 1,8 metres et rayon 0,4 metre avec pente maximale 40 degres
+        cube a -10, 1,5, 12 de 22 par 3 par 1 avec materiau "pierre"
+        cube a 14, 1,5, -6 de 1 par 3 par 24 avec materiau "pierre"
+        cube a -16, 1,5, -8 de 14 par 3 par 1 avec materiau "pierre"
+        personnage a marcheur.x, marcheur.y, marcheur.z de 1,8 metres
+        cube a marcheur.x, marcheur.y + 0,7, marcheur.z de 0,6 par 1,4 par 0,4 avec materiau "tissu"
+        sphere a marcheur.x, marcheur.y + 1,6, marcheur.z de rayon 0,22 avec materiau "peau"
+        modeles "balise.glb" selon etapes
+        modeles "drapeau.glb" selon drapeau
+
+    a chaque image :
+        changer etapes par chemin depuis marcheur vers cible
+        si nombre de etapes est superieur a 1 :
+            variable suivante = element 2 de etapes
+            variable dx = suivante.x - marcheur.x
+            variable dz = suivante.z - marcheur.z
+            variable d = racine de (dx * dx + dz * dz)
+            si d est superieur a 0,05 :
+                deplacer marcheur de dx / d * 4 * ecart, 0, dz / d * 4 * ecart
+        variable ecart_x = cible.x - marcheur.x
+        variable ecart_z = cible.z - marcheur.z
+        si ecart_x * ecart_x + ecart_z * ecart_z est inferieur a 1 :
+            changer numero par numero + 1
+            si numero est superieur a 4 :
+                changer numero par 1
+            changer cible par element numero de cibles
+            changer drapeau par [cible]
+            changer atteints par atteints + 1

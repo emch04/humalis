@@ -12,9 +12,10 @@ import { formeSquelette } from './squelettes.js';
 import { EXTENSIONS_TEXTURES_3D, formeTerrain, materiauRiche } from './terrain.js';
 import { formeInstances } from './instances.js';
 import { formeZone } from './zones.js';
+import { formeNavigation } from './navigation3d.js';
 
 /** Les formes qui ne vivent que dans une scène 3d. */
-export const GENRES_3D: ReadonlySet<GenreForme> = new Set<GenreForme>(['vue', 'poursuite', 'modele', 'modeles', 'cube', 'sphere', 'plan', 'soleil', 'lumiere', 'ambiante', 'natif', 'vehicule', 'personnage', 'ciel', 'brouillard', 'terrain', 'zone', 'morceau']);
+export const GENRES_3D: ReadonlySet<GenreForme> = new Set<GenreForme>(['vue', 'poursuite', 'modele', 'modeles', 'cube', 'sphere', 'plan', 'soleil', 'lumiere', 'ambiante', 'natif', 'vehicule', 'personnage', 'ciel', 'brouillard', 'terrain', 'zone', 'morceau', 'navigation']);
 
 /** Les modèles acceptés : glTF 2.0, en un fichier (.glb) ou en JSON avec ses fichiers (.gltf). */
 export const EXTENSIONS_MODELES = /\.(glb|gltf)$/i;
@@ -61,6 +62,7 @@ export function forme3d(hote: Hote, forme: FormeScene, o: OutilsForme3d): void {
     ...(forme.cible ?? []).map((e): [string, Expression] => ['ce que regarde la caméra', e]),
     ...(forme.direction ?? []).map((e): [string, Expression] => ['la direction du soleil', e]),
   ];
+  if (forme.genre === 'navigation') return formeNavigation(hote, forme);
   for (const [quoi, e] of nombres) if (e) o.nombre(e, `${quoi} est un nombre`);
   for (const [quoi, e] of [['la largeur', forme.largeur], ['la hauteur', forme.hauteur], ['la profondeur', forme.profondeur], ['le rayon', forme.rayon], ['l’échelle', forme.echelle], ['la distance de la caméra', forme.distance], ['la portée', forme.portee]] as const) positif(hote, e, quoi, forme.ligne);
   positif(hote, forme.intensite, 'l’intensité d’une lumière', forme.ligne, true);

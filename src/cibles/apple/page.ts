@@ -428,7 +428,16 @@ export class GenerateurPage implements HotePage {
         for (const l of c.trimEnd().split('\n')) e.ligne(l);
       });
     });
-    return e.texte();
+    const code = e.texte();
+    if (!/\b(SceneHumalis|Scene3dHumalis|JeuHumalis|PhysiqueHumalis|Camera3dHumalis|boucleDeJeu)\b/.test(code)) return code;
+    // Les routes et les composants gardent le même constructeur dans les cibles sans moteur de jeu.
+    const remplacement = new Ecrivain();
+    remplacement.bloc(`struct ${this.nomStruct}: View {`, () => {
+      this.ecrireParametresVue(remplacement, tout);
+      remplacement.ligne('var body: some View { EmptyView() }');
+    });
+    const debutVue = code.indexOf(`struct ${this.nomStruct}: View {`);
+    return `${code.slice(0, debutVue)}#if !HUMALIS_AUTRE_CIBLE\n${code.slice(debutVue)}#else\n${remplacement.texte()}#endif\n`;
   }
 
   private restaurer(variables: Map<string, Lecture>): void {
@@ -508,13 +517,17 @@ export class GenerateurPage implements HotePage {
     );
   }
 
-  private ecrireProprietes(e: Ecrivain, tout: string, initialisation: ReadonlySet<string>): void {
+  private ecrireParametresVue(e: Ecrivain, tout: string): void {
     const types = this.app.types;
-    e.indenter(() => {});
     for (const p of this.parametres ?? []) e.ligne(`let ${nomSwift(p.nom)}: ${types.swift(p.type)}`);
     for (const p of this.ecran.parametresAdresse ?? []) e.ligne(`let ${nomSwift(p)}: String`);
     if (/\bsousPage\b/.test(tout)) e.ligne('var sousPage: AnyView? = nil');
     for (const f of this.ecran.filtres ?? []) e.ligne(`@State var ${nomSwift(f.nom)}: ${f.nombre ? 'Double?' : 'String?'}`);
+  }
+
+  private ecrireProprietes(e: Ecrivain, tout: string, initialisation: ReadonlySet<string>): void {
+    const types = this.app.types;
+    this.ecrireParametresVue(e, tout);
     for (const etat of this.ecran.etat) {
       if (initialisation.has(etat.nom)) e.ligne(`@State private var ${nomSwift(etat.nom)}: ${types.swift(etat.type, etat.facultatif ?? false)}`);
       else this.ecrireEtat(e, etat);
@@ -1970,8 +1983,8 @@ export class GenerateurPage implements HotePage {
   /** Une forme d'une scène 3d : Forme3dJeu, ses champs dans l'ordre de Humalis/Jeux3D.swift. */
   private forme3dSwift(f: FormeRI): string {
     const n = (v: Valeur | undefined) => (v ? this.valeurs.nombre(v) : undefined);
-    const genre = { vue: 'vue', poursuite: 'suit', modele: 'mod', modeles: 'mods', cube: 'cube', sphere: 'sphere', plan: 'plan', terrain: 'terrain', zone: 'zone', morceau: 'morceau', soleil: 'soleil', lumiere: 'lum', ambiante: 'amb', natif: 'natif', ciel: 'ciel', brouillard: 'brouillard', vehicule: 'veh', personnage: 'perso' }[f.genre as string] ?? f.genre;
-    const sansPlace = f.genre === 'soleil' || f.genre === 'ambiante' || f.genre === 'poursuite' || f.genre === 'ciel' || f.genre === 'brouillard' || f.genre === 'modeles';
+    const genre = { vue: 'vue', poursuite: 'suit', modele: 'mod', modeles: 'mods', cube: 'cube', sphere: 'sphere', plan: 'plan', terrain: 'terrain', zone: 'zone', morceau: 'morceau', soleil: 'soleil', lumiere: 'lum', ambiante: 'amb', natif: 'natif', ciel: 'ciel', brouillard: 'brouillard', vehicule: 'veh', personnage: 'perso', navigation: 'nav' }[f.genre as string] ?? f.genre;
+    const sansPlace = f.genre === 'soleil' || f.genre === 'navigation' || f.genre === 'ambiante' || f.genre === 'poursuite' || f.genre === 'ciel' || f.genre === 'brouillard' || f.genre === 'modeles';
     const champs: [string, string | undefined][] = [
       ['genre', chaineSwift(genre)],
       ['x', sansPlace ? undefined : n(f.x)],
@@ -2033,6 +2046,8 @@ export class GenerateurPage implements HotePage {
       ['porteeInstances', f.genre === 'modeles' ? n(f.portee) : undefined],
       ['nomZone', (f.genre === 'zone' || f.genre === 'morceau') && f.nomZone !== undefined ? chaineSwift(f.nomZone) : undefined],
       ['morceau', f.genre === 'morceau' && f.fichier !== undefined ? chaineSwift(this.app.ressource(nomDeLaCopie(f.fichier))) : undefined],
+      // Niveau 5F : la carte navigable de la scène (sur la ligne « navigation ») ou d'un morceau.
+      ['navigation', f.carteNavigation !== undefined ? chaineSwift(this.app.ressource(f.carteNavigation)) : undefined],
     ];
     if (f.genre === 'dessus') champs.push(['hauteurVue', n(f.distance)]);
     if (f.genre === 'zone' && f.corps) {

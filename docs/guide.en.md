@@ -1668,6 +1668,16 @@ page "garage" :
   `HSCN` container at build time, and takes its file stem (without `.hscene`) as its zone name. In the page or in
   `a chaque image`, test whether a zone is ready with `si la zone "village" est chargee :` (or `n'est pas chargee`).
   The [world example](../exemples/jeux/monde/monde.humalis) travels across multiple zones including a `.hscene` chunk.
+- Paths and navigation: `navigation pour marcheur de hauteur 1,8 metres et rayon 0,4 metre` inside a `scene 3d`
+  (settings: `avec pente maximale 45 degres et hauteur de marche 0,4 metre`, which are the defaults) builds at compile
+  time the map of where this walker can go, from the terrain and the static shapes (those the physics sees as solid):
+  it keeps a margin of the walker's radius along walls, leaves out slopes that are too steep and ceilings that are too
+  low, and climbs steps that are low enough. `chemin depuis sentinelle vers voyageur` (two records with `x`, `y` and
+  `z`) returns the list of steps `{ x, y, z }` of the shortest path: the start, each corner to go around, the end; the
+  list is empty when there is no way through. Only shapes whose place is known at compile time enter the map (written
+  numbers, calculations, `pour chaque` loops over a list that never changes); the others get a warning. Each `.hscene`
+  chunk has its own map, which replaces the scene's around it while it is loaded. One navigation per page. The [paths
+  example](../exemples/jeux/chemins/chemins.humalis) makes a walker go around walls and a steep hill.
 - Materials: `materiau "name" avec couleur … et metal 0,9 et rugosite 0,2 et texture "paint.png"`, in the page;
   metal and roughness go from 0 to 1 (the glTF model). A material can also take a tangent-space normal map
   (`et relief "roche-relief.ktx2"`), a roughness map (`et rugosite "roche-rugosite.ktx2"`), texture tiling
@@ -5054,7 +5064,7 @@ its environment or key vault, `HUMALIS_EMAILS_HOTE`, `HUMALIS_EMAILS_PORT` and
 `HUMALIS_EMAILS_MOT_DE_PASSE` when the sending server asks for them. Port 465 is
 encrypted from the start; on another port, STARTTLS is required, except towards your own
 machine. The password from the `.env` only goes to the host and port from the `.env`: if an admin
-changes the host or port in the vault, they give the password there too, otherwise nothing leaves. It also needs `HUMALIS_ADRESSE_SITE` (`https://my-shop.com`) in its environment
+changes the host or port in the vault, they give the password there too, otherwise nothing leaves. Without an SMTP server, a Brevo API key is enough: `BREVO_API_KEY` and `BREVO_EXPEDITEUR` (an address on a domain verified at Brevo); when `HUMALIS_EMAILS_HOTE` is set, the SMTP server is used. It also needs `HUMALIS_ADRESSE_SITE` (`https://my-shop.com`) in its environment
 to write the links. Without them,
 `inviter` shows an error that says so. Web and desktop targets; the mobile app
 shows a message pointing to the site, and the static target refuses these phrases.

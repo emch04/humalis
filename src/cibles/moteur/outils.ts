@@ -238,6 +238,8 @@ function fenetre(dialogue, ouverte, fermer, obligatoire) {
       retour = null;
     }
     compter();
+    // Les messages s'affichent dans la fenêtre ouverte, sinon ils seraient cachés derrière elle.
+    placerLesMessages();
   });
   nettoyer(() => {
     if (dialogue.open) dialogue.close();

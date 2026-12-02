@@ -994,6 +994,9 @@ export function valeurJeuJs(v: ValeurJeuRI, x: (v: Valeur) => string): string {
       return `jeuHauteurTerrain(${chaine(v.fichier ?? '')}, ${x(v.gauche!)}, ${x(v.droite!)})`;
     case 'zoneChargee':
       return `jeuZoneChargee(${chaine(v.zone ?? '')})`;
+    // Le niveau 5F (chemins.js).
+    case 'chemin':
+      return `jeuChemin(${x(v.gauche!)}, ${x(v.droite!)}${v.fichier ? `, ${chaine(`/navigation/${v.fichier}`)}` : ''})`;
   }
 }
 
@@ -1041,6 +1044,8 @@ export function valeurJeuInitiale(v: ValeurJeuRI, evaluer: (v: Valeur) => unknow
       return 0;
     case 'zoneChargee':
       return false;
+    case 'chemin':
+      return [];
     case 'deplacer':
     case 'rebondir': {
       // Écrits seulement dans un événement : jamais lus pour le HTML de départ.

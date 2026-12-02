@@ -10,6 +10,7 @@ import { XML_KT } from './xml.js';
 import { PHYSIQUE_KT, fichiersCppAndroid } from './physique.js';
 import { JEUX_KT, cartesKotlin } from './jeux.js';
 import { JEUX3D_KT, dessins3dKotlin } from './jeux3d.js';
+import { NAVIGATION_KOTLIN } from '../commun/navigation3d.js';
 import { CMAKE_TEXTURES_ANDROID, TEXTURES_CPP, TEXTURES_H, TEXTURES_JNI_CPP, emploieDesTexturesKtx2 } from '../commun/textures-natif.js';
 import { CARTE_KT } from './gpu.js';
 import { avertissementsLiensVersUnFichier } from '../commun/liens-fichiers.js';
@@ -1085,6 +1086,8 @@ export function genererProjetAndroid(complete: Application, options: OptionsAndr
   // La 3d : OpenGL ES 3.0 (jeux3d.ts), les dessins écrits à la main et leur registre.
   if (/\bScene3dHumalis\b/.test(codePages)) {
     ecrireCode('Jeux3D.kt', kotlin(paquet, JEUX3D_KT));
+    // Les chemins (niveau 5F) : la scène charge les cartes navigables, les pages y cherchent leurs chemins.
+    ecrireCode('Navigation3D.kt', kotlin(paquet, NAVIGATION_KOTLIN));
     ecrireCode('DessinsHumalis.kt', kotlin(paquet, dessins3dKotlin(application.dessins3d)));
     for (const d of application.dessins3d ?? []) {
       if (d.android === undefined || d.contenus?.android === undefined) continue;
@@ -1211,7 +1214,7 @@ export function genererProjetAndroid(complete: Application, options: OptionsAndr
       continue;
     }
     const copie = nomDeLaCopie(chemin) + (info.genre === 'modele' ? '.hmod' : info.genre === 'ciel' ? '.hciel' : info.genre === 'terrain' ? '.hterr' : '');
-    const fichier = ressources.get(copie) ?? ressources.get(chemin) ?? (info.genre === 'modele' || info.genre === 'terrain' || info.genre === 'morceau' ? copie.replace(/[^A-Za-z0-9._-]/g, '_') : undefined);
+    const fichier = ressources.get(copie) ?? ressources.get(chemin) ?? (info.genre === 'modele' || info.genre === 'terrain' || info.genre === 'morceau' || info.genre === 'navigation' ? copie.replace(/[^A-Za-z0-9._-]/g, '_') : undefined);
     if (fichier && info.contenu !== undefined) fichiers.set(`app/src/main/assets/${fichier}`, contenuBinaire(info.contenu));
   }
 
