@@ -1,6 +1,7 @@
-import { utilisePersistance } from '../../ri/actions.js';
+import { utilisePersistance, utiliseXml } from '../../ri/actions.js';
 import { JOURNAL_CS } from '../commun/journal.js';
 import { PERSISTANCE_CS } from './persistance.js';
+import { XML_CS } from './xml.js';
 /**
  * La cible Windows : un programme Humalis devient un projet .NET (C# et WPF), une
  * application native pour Windows 10 et 11, sans navigateur embarqué. Comme la cible
@@ -634,6 +635,7 @@ ${application.theme?.page || application.theme?.encre ? '        Apparence.Peind
   fichiers.set('Humalis/Sources.cs', quatreEspaces(sourcesCs(application)));
   fichiers.set('Humalis/Valeurs.cs', VALEURS_CS);
   if (utilisePersistance(application)) fichiers.set('Humalis/Parties.cs', PERSISTANCE_CS);
+  if (utiliseXml(application)) fichiers.set('Humalis/XmlHumalis.cs', XML_CS);
   // Les tâches et les canaux (niveau 5) : seulement quand le programme en lance.
   if (utiliseTaches(application)) fichiers.set('Humalis/Taches.cs', TACHES_CS);
   fichiers.set('Humalis/Reactif.cs', REACTIF_CS);

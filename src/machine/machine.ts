@@ -26,6 +26,7 @@ export interface OptionsMachine {
   sourceDe?: (fichier: string) => string | undefined;
   journal?: (message: string) => void;
   lireApiExterne?: OptionsServeur['lireApiExterne'];
+  lireArchive?: OptionsServeur['lireArchive'];
 }
 
 /** Une réponse prête à écrire : le corps est déjà du texte ou des octets. */
@@ -121,7 +122,7 @@ export class Machine {
     const premier = declarations[0];
     const nomDuGardien = premier?.projet?.comptes ?? premier?.nom;
     const gardien = declarations.find((s) => s.nom === nomDuGardien);
-    const options = { adresse: this.options.adresse(), chemins: programme.chemins, journal: this.options.journal, lireApiExterne: this.options.lireApiExterne, fichiersProjet: programme.fichiersProjet };
+    const options = { adresse: this.options.adresse(), chemins: programme.chemins, journal: this.options.journal, lireApiExterne: this.options.lireApiExterne, lireArchive: this.options.lireArchive, fichiersProjet: programme.fichiersProjet };
     const serveur = gardien && new ServeurMemoire(gardien, options);
     const services = new Map(declarations.map((declaration) => [
       declaration.nom,

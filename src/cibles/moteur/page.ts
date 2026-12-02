@@ -326,6 +326,10 @@ export class GenerateurMoteur extends GenerateurPage {
           }
           e.ligne(`${this.lu(action.nom)} = ${action.champs ? ficheAvec(this.lu(action.nom), action.champs, x(action.valeur)) : this.valeurDeListeEnPlace(action.nom, action.valeur)};`);
           break;
+        case 'xml':
+          if (this.hors().has(action.nom)) e.ligne(`${x(action.valeur)};`);
+          else e.ligne(`${this.lu(action.nom)} = { ...${x(action.valeur)} };`);
+          break;
         case 'ajout':
           // Un ensemble : la valeur seulement si elle n'y est pas.
           if (action.unique) e.ligne(`${this.lu(action.liste)} = ajouterUniqueHumalis(${this.lu(action.liste)}, ${x(action.valeur)});`);

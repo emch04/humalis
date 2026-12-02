@@ -1,3 +1,5 @@
+import { decrireType } from './types.js';
+import { SIGNATURES_XML_ARCHIVES, estGzip } from './xml-archives.js';
 /**
  * Vérifie ce qui s'exécute sur le serveur et le traduit pour le générateur. Une seule passe :
  * l'analyse s'en sert pour les erreurs, la construction de la RI pour le résultat.
@@ -104,7 +106,7 @@ const champDe = (d: Donnee, c: string) => d.champs.find((x) => simplifier(x.nom)
 /** Seuls les tuples et leurs tuples imbriqués ont une forme à suivre dans les calculs souples du serveur. */
 type FormeTuple = (FormeTuple | undefined)[];
 
-type SorteSimple = 'decimal' | 'listeDecimale' | 'octets' | 'nombre' | 'texte' | 'booleen';
+type SorteSimple = 'elementXml' | 'listeXml' | 'decimal' | 'listeDecimale' | 'octets' | 'nombre' | 'texte' | 'booleen';
 
 const generaliste = (operation: Extract<ValeurServeurRI, { genre: 'generaliste' }>['operation'], ...arguments_: ValeurServeurRI[]): ValeurServeurRI =>
   ({ genre: 'generaliste', operation, arguments: arguments_ });
@@ -217,6 +219,10 @@ class Traduction {
           }),
         };
       case 'AccesChamp': {
+        if (this.sorte(e.objet, portee) === 'elementXml') {
+          if (e.champ !== 'nom') this.erreur('un élément XML a le champ « nom ». Pour lire un attribut, utilisez « attribut "…" de … ».', e.ligne);
+          return generaliste('nomXml', this.valeur(e.objet, portee), { genre: 'valeur', valeur: e.ligne });
+        }
         if (e.objet.type === 'Reference') return this.acces(e.objet.nom, e.champ, portee, e.ligne);
         const objet = this.valeur(e.objet, portee);
         if (objet.genre !== 'erreur' && objet.genre !== 'valeur' && objet.genre !== 'aujourdhui' && objet.genre !== 'calcul' && objet.genre !== 'texte') {
@@ -313,6 +319,16 @@ class Traduction {
         verifierFuseaux(e, this.erreur.bind(this));
         const premier = e.arguments[0];
         const ecrit = e.operation === 'enDecimal' && premier ? nombreEcritEnDecimal(premier) : undefined;
+        const operation = e.operation === 'texteDesOctets' && premier && this.sorte(premier, portee) === 'elementXml' ? 'texteXml' : e.operation;
+        const signature = SIGNATURES_XML_ARCHIVES[operation];
+        if (signature) {
+          if (estGzip(operation)) this.erreur('la compression gzip s’écrit dans le bloc « programme : ». Compilez avec la cible programme ou C.', e.ligne);
+          signature.arguments.forEach((attendu, i) => {
+            const sorte = this.sorte(e.arguments[i]!, portee);
+            if (sorte && (sorte === 'listeXml' ? 'liste' : sorte) !== attendu.genre) this.erreur(`« ${signature.mot} » attend ${decrireType(attendu)} ; vérifiez la valeur donnée.`, e.ligne);
+          });
+          return generaliste(operation, ...e.arguments.map((a) => this.valeur(a, portee)), { genre: 'valeur', valeur: e.ligne });
+        }
         if (premier) this.verifierConversion(e.operation, premier, portee);
         return generaliste(e.operation, ...(ecrit?.arguments ?? e.arguments).map((a) => this.valeur(a, portee)));
       }
@@ -444,6 +460,9 @@ class Traduction {
     if (expression.type === 'ElementDe' && this.sorte(expression.liste, portee) === 'octets') return 'nombre';
     if (expression.type === 'OperationGeneraliste') {
       switch (expression.operation) {
+        case 'lireXml': case 'creerXml': case 'premierEnfantXml': return 'elementXml';
+        case 'enfantsXml': case 'enfantsXmlNom': return 'listeXml';
+        case 'attributXml': case 'enXml': case 'nomXml': case 'texteXml': return 'texte';
         case 'enDecimal': return 'decimal';
         case 'octetsDe': return 'octets';
         case 'texteDesOctets':
@@ -453,7 +472,7 @@ class Traduction {
         case 'enNombre': return 'nombre';
       }
     }
-    if (expression.type === 'Reference' && !this.libres.has(expression.nom)) {
+    if (expression.type === 'Reference') {
       const locale = this.sortes.get(expression.nom);
       if (locale) return locale;
     }
@@ -537,7 +556,7 @@ class Traduction {
     };
   }
 
-  corps(liste: InstructionServeur[], portee: Portee, liaison?: { variable: string; donnee: Donnee } | { variable: string; identifiant: number }): InstructionServeurRI[] {
+  corps(liste: InstructionServeur[], portee: Portee, liaison?: { variable: string; donnee: Donnee } | { variable: string; identifiant: number; sorte?: SorteSimple }): InstructionServeurRI[] {
     const locauxAvant = this.locaux;
     const libresAvant = this.libres;
     const tuplesAvant = this.tuples;
@@ -556,6 +575,7 @@ class Traduction {
       } else {
         ici.delete(liaison.variable);
         this.libres.set(liaison.variable, liaison.identifiant);
+        if (liaison.sorte) this.sortes.set(liaison.variable, liaison.sorte);
       }
     }
     const traduites = liste.map((i) => this.instruction(i, ici));
@@ -696,6 +716,19 @@ class Traduction {
 
   private instructionSansLigne(i: InstructionServeur, portee: Portee): InstructionServeurRI {
     switch (i.type) {
+      case 'AjoutXmlServeur':
+        return { type: 'xml', valeur: generaliste('ajouterXml', this.valeur(i.enfant, portee), this.valeur(i.parent, portee), { genre: 'valeur', valeur: i.ligne }) };
+      case 'OperationArchive': {
+        if (!('variable' in i)) {
+          this.erreur('le serveur peut lire une archive. Pour la créer ou l’extraire, utilisez un bloc « programme : ».', i.ligne);
+          return { type: 'valeurLocale', nom: 'archive', valeur: vide };
+        }
+        const archive = this.valeur(i.archive, portee);
+        const membre = 'membre' in i ? this.valeur(i.membre, portee) : undefined;
+        this.declarerLocal(i.variable, portee, i.ligne);
+        if (i.operation !== 'lister') this.sortes.set(i.variable, i.operation === 'lireOctets' ? 'octets' : 'texte');
+        return { type: 'archive', variable: i.variable, archive, ...(membre ? { membre } : {}), ...(i.operation === 'lireOctets' ? { binaire: true } : {}) };
+      }
       case 'ViderCache': {
         // Une route de ce serveur : sa donnée. Sinon, une source : la vérification des sources se fait avec le programme entier.
         const route = this.serveur.routes.find((r) => r.adresse.replace(/^\/+/, '') === i.cible.replace(/^\/+/, ''));
@@ -753,7 +786,8 @@ class Traduction {
           if (i.filtres.length) this.erreur('les filtres après « ou » dans « pour chaque » sont réservés aux données du serveur.', i.ligne);
           const liste = this.valeur(i.parcours, portee);
           const identifiant = ++this.prochainIdentifiant;
-          return { type: 'pourChaque', variable: i.variable, liste, identifiant, corps: this.corps(i.corps, portee, { variable: i.variable, identifiant }) };
+          const sorte = this.sorte(i.parcours, portee) === 'listeXml' ? 'elementXml' as const : undefined;
+          return { type: 'pourChaque', variable: i.variable, liste, identifiant, corps: this.corps(i.corps, portee, { variable: i.variable, identifiant, sorte }) };
         }
         const filtres = this.filtres(i.filtres, donnee, portee, i.ligne);
         const uneParUne = i.uneParUne && this.permetUneParUne;

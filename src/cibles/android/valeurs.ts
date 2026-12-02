@@ -228,8 +228,24 @@ export class Valeurs {
       case 'operationNombre':
         return v.operation === 'racine' ? `racineHumalis(${this.x(v.valeur)})` : `${v.operation}Humalis(${this.x(v.valeur)}, ${this.x(v.diviseur!)})`;
       // Le texte, le JSON et les dictionnaires (Bibliotheque.kt) : les mêmes noms que sur le web.
-      case 'generaliste':
+      case 'generaliste': {
+        switch (v.operation) {
+          case 'compresserOctets': case 'decompresserOctets':
+            this.refuser('la compression gzip s’utilise dans un programme en ligne de commande');
+            return 'null';
+          case 'lireXml': case 'creerXml': case 'nomXml': case 'texteXml': case 'enXml':
+          case 'enfantsXml': case 'enfantsXmlNom': case 'premierEnfantXml':
+          case 'attributXml': case 'aAttributXml': case 'ajouterXml': {
+            const nom = {
+              lireXml: 'lire', creerXml: 'creer', nomXml: 'nom', texteXml: 'texte', enXml: 'ecrire',
+              enfantsXml: 'enfants', enfantsXmlNom: 'enfantsNom', premierEnfantXml: 'premierEnfant',
+              attributXml: 'attribut', aAttributXml: 'aAttribut', ajouterXml: 'ajouter',
+            }[v.operation];
+            return `XmlHumalis.${nom}(${v.arguments.map((argument) => this.lue(argument)).join(', ')})`;
+          }
+        }
         return `${estOperationPersistance(v.operation) ? 'PartiesHumalis.' + v.operation : outilGeneraliste(v.operation)}(${v.arguments.map((a) => this.lue(a)).join(', ')})`;
+      }
       case 'champDonnee':
         return `champ(${this.x(v.objet)}, ${chaineKotlin(cleJson(v.champ))})`;
       case 'utilisateur':

@@ -69,10 +69,14 @@ describe('la table de vocabulaire : sa forme', () => {
     }
   });
 
-  it('donne une traduction web à chaque mot pris en charge, sauf les mots de liaison et ceux du serveur', () => {
-    for (const e of VOCABULAIRE.filter((x) => x.statut === 'supporte' && x.categorie !== 'liaison' && !duServeur(x))) {
+  it('donne une traduction web à chaque mot pris en charge, sauf les liaisons et les mots réservés au serveur ou au programme', () => {
+    for (const e of VOCABULAIRE.filter((x) => x.statut === 'supporte' && x.categorie !== 'liaison' && !duServeur(x) && !x.programme)) {
       expect(e.cibles.web, e.mot).not.toBeNull();
     }
+  });
+
+  it('documente les mots du programme avec un bloc programme', () => {
+    for (const e of VOCABULAIRE.filter((x) => x.programme)) expect(e.exemple, e.mot).toMatch(/^programme :$/m);
   });
 
   it('donne une traduction serveur à chaque mot qui ne vit que dans un bloc serveur', () => {

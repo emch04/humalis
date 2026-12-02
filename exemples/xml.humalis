@@ -1,0 +1,16 @@
+# Le XML dans une application : lire un flux, en tirer une liste, écrire un document.
+#   humalis compile exemples/xml.humalis --cible web|apple|android|windows
+
+page "flux" :
+    titre "Les nouvelles"
+    variable flux (element xml) = lire xml "<rss version='2.0'><canal><article titre='Ouverture'>Le marché ouvre samedi.</article><article titre='Horaires'>De 8 h à 13 h.</article></canal></rss>"
+    variable commande = xml "commande" avec attribut "id" vaut "42"
+    variable document = ""
+    texte "Version du flux : {attribut "version" de flux}"
+    pour chaque article dans enfants "article" de premier enfant "canal" de flux :
+        texte "{attribut "titre" de article} — {texte de article}"
+    bouton "Ajouter une ligne"
+    texte "{document}"
+    quand l'utilisateur clique sur "Ajouter une ligne" :
+        ajouter xml "ligne" avec texte "Panier & sac" a commande
+        changer document par en xml de commande

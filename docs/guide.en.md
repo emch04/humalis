@@ -2014,6 +2014,37 @@ written JSON is an error that says so. `en json de value` (as JSON) writes the v
 alphabetical order (the same text on every target). A brace inside a Humalis text is a slot (`{name}`):
 JSON with braces is better read from a file.
 
+### XML
+
+```humalis
+programme :
+    variable flux (element xml) = lire xml "<rss version='2'><canal><article>Été &amp; thé</article></canal></rss>"
+    afficher flux.nom
+    si flux a l'attribut "version" :
+        afficher attribut "version" de flux
+    variable canal (element xml ou rien) = premier enfant "canal" de flux
+    si canal est different de rien :
+        pour chaque article dans enfants "article" de canal :
+            afficher texte de article
+    afficher nombre de enfants de flux
+    variable sortie = xml "commande" avec attribut "id" vaut "42" et attribut "etat" vaut "en cours"
+    ajouter xml "ligne" avec texte "1 < 2" a sortie
+    afficher en xml de sortie
+```
+
+`lire xml` returns the root element. Its `.nom` field keeps the prefix, as in `atom:link`.
+`texte de` collects the element’s text and its descendants’ text in document order.
+`enfants de` returns direct child elements. Add a quoted name to select children by name.
+`premier enfant` returns the first matching child or `rien`. `attribut` returns the attribute’s
+value or `rien`. An attribute with an empty value is still present.
+
+`xml "nom"` creates an element. Write attributes first, followed by `avec texte`. `ajouter … a …`
+adds a copy of the child. `en xml de` emits the XML 1.0 UTF-8 declaration and escapes text and attributes.
+
+The reader rejects DTDs and limits nesting to 256 elements. Qualified names are compared with
+their prefixes and namespace URIs are left unresolved. XML phrases work in command-line
+programs, on the server and in web and native pages. Use `en xml de` to store the document as text.
+
 ### Dictionaries
 
 A record has fields written in advance; a dictionary fills up while the program runs: a key (a text) gives a
@@ -6410,6 +6441,44 @@ text as UTF-8 and `texte de` requires valid UTF-8 bytes. `nombre de` counts the 
 compare their contents. Bytes display like a list of numbers. JSON stores bytes as a list of
 integers from 0 to 255. A slot declared as `octets` checks and converts that list when it
 receives the result of `lire json`.
+
+### ZIP archives and gzip
+
+```humalis
+programme :
+    ecrire "été" dans le fichier "note.txt"
+    creer l'archive "envoi.zip" avec les fichiers ["note.txt"]
+    lire l'archive "envoi.zip" dans archive
+    pour chaque entree dans archive :
+        afficher entree.nom
+        afficher entree.taille
+        afficher entree.taille compressee
+        afficher entree.dossier
+        afficher entree.modifie le
+    lire le fichier "note.txt" de l'archive "envoi.zip" dans note
+    lire les octets du fichier "note.txt" de l'archive "envoi.zip" dans brut
+    variable petit = compresser brut
+    variable grand = decompresser petit
+    afficher note
+    afficher texte de grand
+    extraire l'archive "envoi.zip" dans le dossier "sortie"
+    creer l'archive "copie.zip" avec le dossier "sortie"
+```
+
+`lire l'archive` reads the ZIP directory without decompressing its files. `taille` and
+`taille compressee` are byte counts, `dossier` is a boolean, and `modifie le` is the UTC
+timestamp read from the archive. The two file-reading phrases return UTF-8 text and bytes
+respectively. `compresser` and `decompresser` work on bytes in gzip format.
+
+Create and extract archives in a `programme :` block with the program or native C target.
+The latter links with zlib. The server can also read local archives. The reader supports
+stored and deflate entries and ZIP64. The writer chooses stored or deflate and emits ZIP64
+fields when the ZIP format limits require them.
+
+The reader rejects absolute paths, `..` path components, encrypted archives and inconsistent
+sizes. It skips symbolic links and limits the decompressed size, compression ratio and number
+of entries. Extraction preserves existing files and reports name conflicts. CBZ and EPUB page
+indexing uses the same ZIP reader.
 
 ### Networking in a program: TCP, UDP and WebSocket
 

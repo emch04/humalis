@@ -1,3 +1,4 @@
+import { SIGNATURES_XML_ARCHIVES } from '../analyse/xml-archives.js';
 import { actionsPersistanceVue, localesChargeesDansVue } from './persistance.js';
 import { DESTINATIONS_PARTIES } from '../analyse/persistance.js';
 import { ligneLocale } from '../fichiers.js';
@@ -929,6 +930,16 @@ class Construction {
           break;
         }
 
+        case 'OperationArchive':
+          actions.push({
+            type: 'archive',
+            operation: instruction.operation,
+            archive: this.valeur(instruction.archive),
+            ...('source' in instruction ? { autre: this.valeur(instruction.source) } : {}),
+            ...('membre' in instruction ? { autre: this.valeur(instruction.membre) } : {}),
+            ...('variable' in instruction ? { variable: instruction.variable } : {}),
+          });
+          break;
         case 'OperationFichier':
           actions.push({
             type: 'fichier',
@@ -1000,6 +1011,12 @@ class Construction {
           actions.push({ type: 'systeme', operation: instruction.operation, chemin: this.valeur(instruction.chemin), ...(instruction.arguments ? { arguments: this.valeur(instruction.arguments) } : {}), ...(instruction.variable !== undefined ? { variable: instruction.variable } : {}) });
           break;
         case 'ModificationListe':
+          if (this.analyse.ajoutsXml.has(instruction)) {
+            actions.push({ type: 'xml', nom: instruction.liste, valeur: { type: 'generaliste', operation: 'ajouterXml', arguments: [
+              this.valeur(instruction.valeur), { type: 'variable', nom: instruction.liste }, { type: 'nombre', valeur: instruction.ligne },
+            ] } });
+            break;
+          }
           // Deux formes écrites à part : l'union des actions est trop grande pour que TypeScript accepte un type choisi par une condition.
           actions.push(
             instruction.operation === 'ajouter'
@@ -1717,6 +1734,9 @@ function traduireValeur(expression: Expression, analyse: ResultatAnalyse): Valeu
       };
     }
     case 'AccesChamp': {
+      if (analyse.nomsXml.has(expression)) return { type: 'generaliste', operation: 'nomXml', arguments: [
+        valeur(expression.objet), { type: 'nombre', valeur: expression.ligne },
+      ] };
       if (analyse.projections.has(expression)) return { type: 'champs', liste: valeur(expression.objet), champ: expression.champ };
       const lu: Valeur = { type: 'champDonnee', objet: valeur(expression.objet), champ: expression.champ };
       const operation = analyse.champsDecimauxOctets.get(expression);
@@ -1776,7 +1796,10 @@ function traduireValeur(expression: Expression, analyse: ResultatAnalyse): Valeu
     case 'ListeRepetee':
       return { type: 'listeRepetee', nombre: valeur(expression.nombre), valeur: valeur(expression.valeur) };
     case 'OperationGeneraliste':
-      return { type: 'generaliste', operation: expression.operation, arguments: expression.arguments.map(valeur) };
+      return { type: 'generaliste', operation: expression.operation, arguments: [
+        ...expression.arguments.map(valeur),
+        ...(SIGNATURES_XML_ARCHIVES[expression.operation] ? [{ type: 'nombre' as const, valeur: expression.ligne }] : []),
+      ] };
     case 'OperationNombre':
       return { type: 'operationNombre', operation: expression.operation, valeur: valeur(expression.valeur), ...(expression.diviseur ? { diviseur: valeur(expression.diviseur) } : {}) };
     case 'EtatUtilisateur':

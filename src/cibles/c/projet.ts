@@ -1,3 +1,5 @@
+import { C_ARCHIVES, C_ARCHIVES_EN_TETE } from './execution-archives.js';
+import { estGzip } from '../../analyse/xml-archives.js';
 import { estOperationPersistance } from '../../analyse/persistance.js';
 /**
  * La cible C : un programme en C lisible (programme.c), produit depuis le bloc « programme : » et les fonctions du
@@ -14,7 +16,7 @@ import { ecrireNoyau, noyauTransformer } from '../commun/gpu.js';
 import { C_CARTE_INCLURE } from './execution-carte.js';
 import type { Action, Application, FonctionRI, PartieVariable, Test, TypeValeur, Valeur } from '../../ri/types.js';
 import { estCombine } from '../../ri/types.js';
-import { sousActions } from '../../ri/actions.js';
+import { sousActions, utiliseArchives } from '../../ri/actions.js';
 import { suiteSansEffetVisible } from '../../ri/suites.js';
 import type { Diagnostic } from '../../analyse/erreurs.js';
 import { typeDe } from '../web/valeurs.js';
@@ -894,6 +896,9 @@ static HValeur ${c}_valeur(const HValeur *captures, int nombre, const HValeur *v
     if (this.wasm && ['heureLocale', 'heureDansFuseau', 'dateEtHeure', 'fuseauHoraire'].includes(v.operation)) {
       return this.refuser('les fuseaux horaires demandent un système POSIX : compilez sans --wasm sur un système compatible.');
     }
+    if ((this.wasm || carteEnCours) && estGzip(v.operation)) {
+      return this.refuser('gzip demande zlib dans un programme natif : compilez avec --cible c sans --wasm.');
+    }
     if (this.wasm && estOperationPersistance(v.operation)) {
       return this.refuser('les parties et succès locaux en C demandent un programme natif : compilez sans --wasm.');
     }
@@ -933,6 +938,19 @@ static HValeur ${c}_valeur(const HValeur *captures, int nombre, const HValeur *v
       case 'compterOctets': return `h_compter_octets(${a[0]})`;
       case 'elementOctets': return `h_element_octets(${a[0]}, ${a[1]})`;
       case 'enNombre': return `h_en_nombre(${a[0]})`;
+      case 'lireXml': return `h_lire_xml(${a.join(', ')})`;
+      case 'creerXml': return `h_creer_xml(${a.join(', ')})`;
+      case 'nomXml': return `h_nom_xml(${a.join(', ')})`;
+      case 'texteXml': return `h_texte_xml(${a.join(', ')})`;
+      case 'enfantsXml': return `h_enfants_xml(${a.join(', ')})`;
+      case 'enfantsXmlNom': return `h_enfants_xml_nom(${a.join(', ')})`;
+      case 'premierEnfantXml': return `h_premier_enfant_xml(${a.join(', ')})`;
+      case 'attributXml': return `h_attribut_xml(${a.join(', ')})`;
+      case 'aAttributXml': return `h_a_attribut_xml(${a.join(', ')})`;
+      case 'ajouterXml': return `h_ajouter_xml(${a.join(', ')})`;
+      case 'enXml': return `h_en_xml(${a.join(', ')})`;
+      case 'compresserOctets': return `h_compresser_octets(${a.join(', ')})`;
+      case 'decompresserOctets': return `h_decompresser_octets(${a.join(', ')})`;
       case 'lireJson': return `h_lire_json(${a[0]})`;
       case 'enJson': return `h_en_json(${a[0]})`;
       case 'dictionnaireVide': return 'h_dictionnaire_vide()';
@@ -1189,6 +1207,7 @@ ${tete.join('\n')}${tete.length ? '\n' : ''}  return ${condition};
     };
     const bloc = (actions: Action[]) => p.dans(() => this.actions(actions, p, l, `${r}  `, retourEntier));
     switch (a.type) {
+      case 'xml':
       case 'persistance':
         instruction(`${x(a.valeur)};`);
         return;
@@ -1360,6 +1379,18 @@ ${tete.join('\n')}${tete.length ? '\n' : ''}  return ${condition};
         const valeurs = a.valeurs.map((v) => x(v.valeur));
         const titres = a.valeurs.map((v) => String(Boolean(v.titre)));
         instruction(`h_noter(${chaineC(lieuNote(this.ligne))}, ${a.valeurs.length}, (const char *const[]){${libelles.join(', ')}}, (HValeur[]){${valeurs.join(', ')}}, (const bool[]){${titres.join(', ')}});`);
+        return;
+      }
+      case 'archive': {
+        if (this.wasm || carteEnCours) {
+          this.refuser('ZIP demande zlib et des fichiers locaux : compilez avec --cible c sans --wasm.');
+          return;
+        }
+        const archive = x(a.archive);
+        if (a.operation === 'lister') instruction(`h_changer(${this.cible(a.variable!, p)}, h_lire_archive(${archive}));`);
+        else if (a.operation === 'lire' || a.operation === 'lireOctets') instruction(`h_changer(${this.cible(a.variable!, p)}, h_lire_fichier_archive(${x(a.autre!)}, ${archive}, ${a.operation === 'lireOctets'}));`);
+        else if (a.operation === 'extraire') instruction(`h_extraire_archive(${archive}, ${x(a.autre!)});`);
+        else instruction(`h_creer_archive(${archive}, ${x(a.autre!)}, ${a.operation === 'creerDossier'});`);
         return;
       }
       case 'fichier':
@@ -2003,7 +2034,7 @@ process.exitCode = wasi.start(instance);
 
 /** Les bibliothèques C à lier (-lm, puis celles de « utiliser bibliotheque »). */
 export function bibliothequesC(application: Application): string[] {
-  return [...new Set(['m', ...application.fonctions.flatMap((f) => (f.externe ? [f.externe.bibliotheque] : []))])];
+  return [...new Set(['m', ...(utiliseArchives([application.programme, application.fonctions]) ? ['z'] : []), ...application.fonctions.flatMap((f) => (f.externe ? [f.externe.bibliotheque] : []))])];
 }
 
 /** « utiliser bibliotheque » sur une autre cible que C : refusé, avec la ligne de chaque fonction C. */
@@ -2035,6 +2066,7 @@ export function verifierPourC(application: Application, source = 'programme.huma
 export function genererProgrammeC(application: Application, options: { nom: string; source: string }): Map<string, string> {
   const g = new GenerateurC(application, options.source);
   const code = g.generer();
+  const avecArchives = utiliseArchives([application.programme, application.fonctions]);
   const makefile = `# Produit par Humalis depuis ${options.source}.
 #   make            le programme (./programme)
 #   make verifier   avec AddressSanitizer et LeakSanitizer (fuites et accès hors des bornes)
@@ -2067,7 +2099,7 @@ make
 ./programme premier-argument deuxieme-argument
 \`\`\`
 
-Il ne dépend que de la bibliothèque C : \`cc -O2 -o programme programme.c humalis.c -lm\` suffit aussi.
+${avecArchives ? 'Les archives et gzip demandent zlib. ' : ''}Construisez aussi avec \`cc -O2 -o programme programme.c humalis.c ${bibliothequesC(application).map(b => '-l' + b).join(' ')}\`.
 
 - \`programme.c\` : le programme, une fonction C par fonction Humalis ;
 - \`humalis.h\`, \`humalis.c\` : l'exécution (les valeurs, les textes, les listes, les fichiers).
@@ -2086,7 +2118,7 @@ erreur l'arrête (le message, avec sa ligne dans \`${options.source}\`, est écr
   return new Map([
     ['programme.c', code],
     ['humalis.h', entete],
-    ['humalis.c', HUMALIS_C],
+    ['humalis.c', avecArchives ? C_ARCHIVES_EN_TETE + HUMALIS_C + C_ARCHIVES : HUMALIS_C],
     ['Makefile', makefile],
     ['LISEZMOI.md', lisezmoi],
   ]);

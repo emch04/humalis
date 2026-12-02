@@ -1,3 +1,4 @@
+import { ELEMENT_XML, ENTREES_ARCHIVE, SIGNATURES_XML_ARCHIVES, estGzip } from './xml-archives.js';
 import { MELANGE_DECIMAL, OPERATIONS_DECIMALES, comparaisonsDecimales, estCalculEcrit, nombreEcritEnDecimal } from './decimaux-octets.js';
 import { analyserPersistance, DESTINATIONS_PARTIES, estOperationPersistance } from './persistance.js';
 import { estChargement, estEssaiPersistance } from '../parser/persistance.js';
@@ -260,6 +261,8 @@ export interface ResultatAnalyse {
   comparaisonsExactes: Map<Test, 'comparerDecimaux' | 'comparerOctets'>;
   listesDecimales: Set<Expression>;
   lecturesOctets: Set<Expression>;
+  nomsXml: Set<Expression>;
+  ajoutsXml: Set<ModificationListe>;
   champsDecimauxOctets: Map<Expression, 'decimalDuServeur' | 'octetsDuServeur'>;
   formatsDecimaux: Map<PartieChaine, { expression: Expression; devise?: FormatDevise }>;
   calculsMatrices: Map<Expression, { operation: 'additionMatrices' | 'soustractionMatrices' | 'echelleMatrice'; nombreADroite?: true }>;
@@ -491,6 +494,8 @@ export function analyserSens(programme: Programme, classesCss?: Set<string>): Re
     comparaisonsExactes: new Map(),
     listesDecimales: new Set(),
     lecturesOctets: new Set(),
+    nomsXml: new Set(),
+    ajoutsXml: new Set(),
     champsDecimauxOctets: new Map(),
     formatsDecimaux: new Map(),
     calculsMatrices: new Map(),
@@ -1219,14 +1224,15 @@ class AnalysePage {
   /** Une valeur qui peut être rien : « rien », une variable qui peut l'être, un appel d'une fonction qui « rend … ou rien ». */
   private expressionPeutEtreRien(expression: Expression): boolean {
     if (expression.type === 'Rien' || expression.type === 'Premier') return true;
+    if (expression.type === 'OperationGeneraliste' && ['premierEnfantXml', 'attributXml'].includes(expression.operation)) return true;
     if (expression.type === 'Reference') return this.peutEtreRien(expression.nom) && !this.estSur(expression.nom);
     if (expression.type === 'Appel') return this.fonctions.get(expression.nom)?.definition.retour?.ouRien === true;
     return false;
   }
 
   /** « c.nom » dans du code qui s'exécute, quand c peut être rien et qu'aucun « si » ne l'a vérifié : une erreur. */
-  private verifierRien(acces: AccesChamp): void {
-    if (acces.objet.type !== 'Reference' || this.contexteActuel !== 'evenement') return;
+  private verifierRien(acces: AccesChamp, partout = false): void {
+    if (acces.objet.type !== 'Reference' || (!partout && this.contexteActuel !== 'evenement')) return;
     const nom = acces.objet.nom;
     if (!this.peutEtreRien(nom) || this.estSur(nom)) return;
     const cle = `${acces.ligne}:${nom}`;
@@ -1385,7 +1391,11 @@ class AnalysePage {
         }
         this.resultat.types.set(instruction, type);
         // « = rien » et « premier de … » : il peut ne pas y avoir de valeur.
-        if (instruction.valeur.type === 'Rien' || instruction.valeur.type === 'Premier') this.resultat.facultatives.add(instruction);
+        if (instruction.valeur.type === 'Rien' || instruction.valeur.type === 'Premier' ||
+            type.genre === 'elementXml' && instruction.typeAnnote?.ouRien ||
+            instruction.valeur.type === 'OperationGeneraliste' && ['premierEnfantXml', 'attributXml'].includes(instruction.valeur.operation)) {
+          this.resultat.facultatives.add(instruction);
+        }
         this.declarer(instruction.nom, instruction.ligne, type, instruction);
         if (instruction.valeur.type === 'Appel' && this.fonctions.get(instruction.valeur.nom)?.definition.retour?.ouRien) {
           const symbole = this.portees.chercher(instruction.nom);
@@ -1493,6 +1503,32 @@ class AnalysePage {
 
       // « lire le fichier … dans contenu », « ecrire … dans le fichier … », « ajouter … au fichier … », « quitter avec le code … » :
       // un programme en ligne de commande seulement (une page n'a pas de fichiers ni de terminal).
+      case 'OperationArchive': {
+        if (!this.dansProgramme) {
+          this.erreur('les opérations sur une archive s’écrivent dans le bloc « programme : ». Compilez avec la cible programme ou C.', instruction.ligne);
+          return;
+        }
+        const chemin = (expression: Expression) => {
+          const type = this.typeDe(expression);
+          if (!compatibles(TEXTE, type)) this.erreur('le chemin d’une archive, d’un fichier ou d’un dossier doit être un texte.', instruction.ligne);
+        };
+        chemin(instruction.archive);
+        if ('membre' in instruction) chemin(instruction.membre);
+        if ('source' in instruction) {
+          if (instruction.operation === 'creerFichiers') {
+            if (!compatibles(listeDe(TEXTE), this.typeDe(instruction.source))) this.erreur('« avec les fichiers » attend une liste de chemins en texte.', instruction.ligne);
+          } else chemin(instruction.source);
+        }
+        if ('variable' in instruction) {
+          const type = instruction.operation === 'lister' ? ENTREES_ARCHIVE : instruction.operation === 'lireOctets' ? OCTETS : TEXTE;
+          const destination = this.portees.chercher(instruction.variable);
+          if (!destination) this.declarer(instruction.variable, instruction.ligne, type);
+          else if (!estConnu(destination.type)) destination.type = type;
+          else if (!compatibles(destination.type, type)) this.erreur(`la lecture de l’archive donne ${decrireType(type)} ; choisissez une variable de ce type.`, instruction.ligne);
+        }
+        return;
+      }
+
       case 'OperationFichier':
       case 'Quitter': {
         const mot = instruction.type === 'Quitter' ? 'quitter avec le code' : { lire: 'lire le fichier', lireOctets: 'lire les octets du fichier', ecrire: 'ecrire … dans le fichier', ajouter: 'ajouter … au fichier' }[instruction.operation];
@@ -3466,7 +3502,7 @@ class AnalysePage {
         // « (nombre entier) » : un nombre écrit à virgule se voit dès la compilation.
         const argument = appel.arguments[i]!;
         // « (client) » sans « ou rien » : une valeur qui peut être rien ne s'y donne pas sans vérifier.
-        if (p.type && !p.type.ouRien && this.contexteActuel === 'evenement' && this.expressionPeutEtreRien(argument)) {
+        if (p.type && !p.type.ouRien && (this.contexteActuel === 'evenement' || p.type.genre === 'elementXml') && this.expressionPeutEtreRien(argument)) {
           this.erreur(`la fonction « ${appel.nom} » attend ${decrireAnnote(p.type)} pour « ${p.nom} », et ${decrire(argument)} peut être rien ici. Vérifiez-la avant (si … est different de rien :), ou écrivez « ${p.nom} (${decrireAnnote(p.type)} ou rien) ».`, appel.ligne);
         }
         if (attendu?.genre === 'nombre' && attendu.entier && argument.type === 'Nombre' && !Number.isInteger(argument.valeur)) {
@@ -3876,6 +3912,23 @@ class AnalysePage {
    * souples : leur forme n'est connue qu'à l'exécution, et une erreur dit alors ce qui ne va pas.
    */
   private operationGeneraliste(expression: Extract<Expression, { type: 'OperationGeneraliste' }>): TypeValeur {
+    const texteDe = expression.operation === 'texteDesOctets' ? this.typeDe(expression.arguments[0]!) : undefined;
+    if (texteDe?.genre === 'elementXml') expression.operation = 'texteXml';
+    const signature = SIGNATURES_XML_ARCHIVES[expression.operation];
+    if (signature) {
+      if (estGzip(expression.operation) && !this.dansProgramme) {
+        this.erreur('la compression gzip s’écrit dans le bloc « programme : ». Compilez avec la cible programme ou C.', expression.ligne);
+      }
+      signature.arguments.forEach((attendu, i) => {
+        const argument = expression.arguments[i]!;
+        const type = i === 0 && texteDe ? texteDe : this.typeDe(argument);
+        if (!compatibles(attendu, type)) this.erreur(`« ${signature.mot} » attend ${decrireType(attendu)} ; la valeur donnée est ${decrireType(type)}.`, expression.ligne);
+        if (attendu.genre === 'elementXml' && (argument.type === 'Reference' || argument.type === 'Rien') && this.expressionPeutEtreRien(argument)) {
+          this.erreur('cet élément XML peut être rien ici. Vérifiez-le avec « si … est different de rien : ».', expression.ligne);
+        }
+      });
+      return signature.retour;
+    }
     if (estOperationPersistance(expression.operation)) {
       return analyserPersistance(expression, expression.operation, expression.arguments.map((argument) => this.typeDe(argument)), this.erreur.bind(this));
     }
@@ -3900,7 +3953,7 @@ class AnalysePage {
       const decimal = nombreEcritEnDecimal(expression.arguments[0]!);
       if (decimal) expression.arguments[0] = decimal.arguments[0]!;
     }
-    const types = expression.arguments.map((a) => this.typeDe(a));
+    const types = expression.arguments.map((a, i) => i === 0 && texteDe ? texteDe : this.typeDe(a));
     const attendre = (i: number, genre: 'texte' | 'nombre' | 'liste' | 'octets', quoi: string) => {
       const type = types[i];
       if (type && estConnu(type) && type.genre !== genre) this.erreur(`${mot} attend ${quoi} ; ${decrire(expression.arguments[i])} est ${decrireType(type)}.`, expression.ligne);
@@ -4165,6 +4218,7 @@ class AnalysePage {
         collection(0);
         return TEXTE;
     }
+    return INCONNU;
   }
 
   /** Une tâche ou un canal : dans un événement, le programme ou une fonction (qui attend alors) ; jamais dans ce qu'une page affiche. */
@@ -4416,6 +4470,13 @@ class AnalysePage {
     if (contexte === 'vue') this.horsEvenement(modification.operation, modification.ligne);
 
     const typeListe = this.portees.chercher(modification.liste)?.type;
+    if (typeListe?.genre === 'elementXml' && modification.operation === 'ajouter') {
+      if (!modification.liaisonAjout) this.erreur('écrivez « ajouter enfant a parent » pour ajouter un élément XML.', modification.ligne);
+      const parent: Expression = { type: 'Reference', nom: modification.liste, ligne: modification.ligne };
+      this.operationGeneraliste({ type: 'OperationGeneraliste', operation: 'ajouterXml', arguments: [modification.valeur, parent], ligne: modification.ligne });
+      this.resultat.ajoutsXml.add(modification);
+      return;
+    }
     const attendu = modification.operation === 'ajouter' && typeListe?.genre === 'liste' && typeListe.de.genre === 'decimal' ? typeListe.de : undefined;
     const typeValeur = this.versLaCase(modification.valeur, attendu, (e) => { modification.valeur = e; });
     this.avertirSiRien(modification);
@@ -4673,6 +4734,15 @@ class AnalysePage {
   private accesChamp(acces: AccesChamp): TypeValeur {
     this.verifierRien(acces);
     const type = this.typeDe(acces.objet);
+    if (type.genre === 'elementXml') {
+      this.verifierRien(acces, true);
+      if (acces.champ !== 'nom') {
+        this.erreur('un élément XML a le champ « nom ». Pour lire un attribut, utilisez « attribut "…" de … ».', acces.ligne);
+        return INCONNU;
+      }
+      this.resultat.nomsXml.add(acces);
+      return TEXTE;
+    }
     // « photo.apercu » d'un PDF : il n'y a rien à montrer.
     if (acces.champ === 'apercu' && acces.objet.type === 'Reference') {
       const choisi = this.fichiers.get(acces.objet.nom);
@@ -5431,7 +5501,7 @@ function nomsChanges(instructions: Instruction[], noms = new Set<string>()): Set
   for (const i of instructions) {
     if (i.type === 'Affectation') noms.add(i.nom);
     else if (i.type === 'ModificationListe') noms.add(i.liste);
-    else if (i.type === 'OperationFichier' && i.variable !== undefined) noms.add(i.variable);
+    else if ((i.type === 'OperationFichier' || i.type === 'OperationArchive' && 'variable' in i) && i.variable !== undefined) noms.add(i.variable);
     else if (i.type === 'Requete' && i.resultat !== undefined) noms.add(i.resultat);
     else if (i.type === 'EnvoiFichier') {
       if (i.suivi !== undefined) noms.add(i.suivi);
@@ -5513,6 +5583,7 @@ function specialiser(declare: TypeValeur, annote: Extract<TypeAnnote, { genre: '
 
 export function decrireAnnote(annote: TypeAnnote): string {
   const rien = annote.ouRien ? ' ou rien' : '';
+  if (annote.genre === 'elementXml') return 'element xml' + rien;
   if (annote.genre === 'liste' || annote.genre === 'ensemble') return `${annote.genre} de ${decrireAnnote(annote.de)}${rien}`;
   if (annote.genre === 'tuple') return `(${annote.elements.map(decrireAnnote).join(', ')})${rien}`;
   if (annote.genre === 'nomme' && annote.arguments) return `${annote.nom} de ${annote.arguments.map(decrireAnnote).join(' et ')}${rien}`;
@@ -5538,6 +5609,8 @@ export function typeDeAnnote(annote: TypeAnnote, declares: Map<string, TypeValeu
       return DECIMAL;
     case 'octets':
       return OCTETS;
+    case 'elementXml':
+      return ELEMENT_XML;
     case 'dictionnaire':
       return INCONNU;
     case 'fonction':

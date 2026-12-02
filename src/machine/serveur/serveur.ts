@@ -68,6 +68,7 @@ export interface OptionsServeur {
   comptesPartages?: Comptes;
   fichiersProjet?: string[];
   lireApiExterne?: typeof lireApiExterne;
+  lireArchive?: (archive: unknown, ligne: number, membre?: unknown, binaire?: boolean) => unknown;
 }
 
 type Route = ServeurRI['routes'][number];
@@ -545,6 +546,17 @@ export class ServeurMemoire {
         const trouvee = i.test && i.element ? lues.find((fiche) => this.test(i.test!, { ...e, fiches: new Map(e.fiches).set(i.element!, fiche) })) : lues[0];
         if (trouvee) e.fiches.set(i.fiche, trouvee);
         else e.fiches.delete(i.fiche);
+        return;
+      }
+      case 'xml':
+        this.valeur(i.valeur, e);
+        return;
+      case 'archive': {
+        const ligne = i.ligne ?? 1;
+        if (!this.options.lireArchive) throw new Refus(`Ligne ${ligne} : la lecture d’une archive locale demande le serveur Node. Lancez le projet depuis un terminal.`);
+        const archive = this.valeur(i.archive, e);
+        const lue = i.membre ? this.options.lireArchive(archive, ligne, this.valeur(i.membre, e), i.binaire) : this.options.lireArchive(archive, ligne);
+        e.locaux.set(camel(i.variable), lue);
         return;
       }
       case 'valeurLocale':

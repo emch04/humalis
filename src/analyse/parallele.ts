@@ -119,6 +119,9 @@ function inspecterInstruction(
     case 'Requete':
     case 'ActionReseau':
       return 'envoie une requête';
+    case 'OperationArchive':
+      if ('source' in inst) return 'écrit une archive ou extrait ses fichiers';
+      return inspecterNoeudExpression(inst, fonctions, partages, visitees);
     case 'OperationFichier':
       if (inst.operation === 'ecrire' || inst.operation === 'ajouter') return 'écrit dans un fichier';
       return inspecterNoeudExpression(inst, fonctions, partages, visitees);

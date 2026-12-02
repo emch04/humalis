@@ -98,6 +98,8 @@ export interface EntreeVocabulaire {
    * sur cette cible. Les cinq clés sont obligatoires.
    */
   cibles: Readonly<Record<Cible, Traduction | null>>;
+  /** Disponible dans un programme en ligne de commande. */
+  programme?: true;
   /** Ce que l'entrée couvre dans les sources : « html:button », « react:onClick ». */
   couvre: readonly string[];
   /** Une phrase pour la documentation, compréhensible par un débutant. */

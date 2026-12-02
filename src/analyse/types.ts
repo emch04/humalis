@@ -10,6 +10,7 @@ export type TypeValeur =
   | { genre: 'texte' }
   | { genre: 'decimal' }
   | { genre: 'octets' }
+  | { genre: 'elementXml' }
   /** `entier` : « nombre entier » (un nombre sans virgule, connu à la compilation ou vérifié à l'exécution). */
   | { genre: 'nombre'; entier?: true; bornes?: { min: number; max: number }; unite?: Dimension }
   | { genre: 'booleen' }
@@ -104,6 +105,8 @@ export function decrireType(type: TypeValeur): string {
       return 'un décimal exact';
     case 'octets':
       return 'des octets';
+    case 'elementXml':
+      return 'un élément XML';
     case 'texte':
       return 'un texte';
     case 'nombre':

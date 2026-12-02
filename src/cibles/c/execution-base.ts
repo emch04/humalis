@@ -143,6 +143,13 @@ H_PEUT_SERVIR static void h_petits_liberer(void) {
 /** Un bloc de mémoire brute (un tableau de travail) rangé dans la zone : libéré avec elle, même après une erreur. */
 typedef struct { HObjet tete; void *memoire; } HBloc;
 
+/** Le parent est un lien non propriétaire, détaché quand le parent est libéré. */
+typedef struct HXml {
+  HObjet tete;
+  HValeur nom, attributs, contenu;
+  struct HXml *parent;
+} HXml;
+
 static bool h_tas(HValeur v) { return v.genre >= H_TEXTE; }
 
 /* Compilé avec -DH_COMPTER, le programme compte ses objets vivants et dit à la fin s'il en reste (une fuite). */
@@ -215,6 +222,17 @@ static void h_liberer_objet(HObjet *o) {
       H_MORT();
       h_petit_rendre(d, sizeof *d + d->interne * (sizeof(HValeur) + sizeof(HTexte *)));
       return;
+    }
+    case H_XML: {
+      HXml *x = (HXml *)o;
+      HListe *contenu = (HListe *)x->contenu.v.o;
+      for (size_t i = 0; i < contenu->nombre; i++) {
+        if (contenu->elements[i].genre == H_XML) ((HXml *)contenu->elements[i].v.o)->parent = NULL;
+      }
+      h_lacher(x->nom);
+      h_lacher(x->attributs);
+      h_lacher(x->contenu);
+      break;
     }
     case H_FONCTION: {
       HFonction *f = (HFonction *)o;

@@ -790,6 +790,7 @@ ${prise}${code}}
           break;
         // « refuser "…" » : une erreur ; « essayer … si erreur » lit son message dans « raison ».
         case 'persistance':
+        case 'xml':
           e.ligne(`${x(action.valeur)};`);
           break;
         case 'refus':

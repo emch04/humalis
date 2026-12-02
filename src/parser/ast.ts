@@ -148,7 +148,7 @@ export type TypeAnnote = (
   /** `entier` : « nombre entier » (une position, un compteur). */
   /** `bornes` : « nombre entre -90 et 90 », un contrat sur la valeur (bornes comprises). */
   /** `unite` : « (degres celsius) », « rend metres par seconde » : un nombre de cette unité (l'embarqué, niveau 2). */
-  | { genre: 'texte' | 'nombre' | 'decimal' | 'octets' | 'booleen' | 'date' | 'dictionnaire' | 'fonction'; ligne: number; entier?: true; bornes?: { min: number; max: number }; unite?: string }
+  | { genre: 'texte' | 'nombre' | 'decimal' | 'octets' | 'elementXml' | 'booleen' | 'date' | 'dictionnaire' | 'fonction'; ligne: number; entier?: true; bornes?: { min: number; max: number }; unite?: string }
   | { genre: 'liste' | 'ensemble'; de: TypeAnnote; ligne: number }
   | { genre: 'tuple'; elements: TypeAnnote[]; ligne: number }
   /** « suite de nombres » : des valeurs produites une à une, à la demande (« produire »). */
@@ -852,6 +852,8 @@ export interface WebsocketServeur {
 }
 
 export type InstructionServeur =
+  | OperationArchive
+  | { type: 'AjoutXmlServeur'; enfant: Expression; parent: Expression; ligne: number }
   /** « envoyer "bienvenue" au client », « envoyer message.texte a tous » : dans un bloc « websocket ». */
   | { type: 'EnvoiWebsocket'; valeur: Expression; a: 'client' | 'tous'; ligne: number }
   | {
@@ -1002,6 +1004,7 @@ export type Instruction =
   | Affectation
   | ModificationListe
   | OperationFichier
+  | OperationArchive
   | Quitter
   | Refus
   | Attente
@@ -1611,6 +1614,12 @@ export interface Affectation {
  * Dans un programme : « lire le fichier chemin dans contenu », « ecrire texte dans le fichier chemin »,
  * « ajouter texte au fichier chemin ».
  */
+export type OperationArchive = { type: 'OperationArchive'; archive: Expression; ligne: number } & (
+  | { operation: 'lister'; variable: string }
+  | { operation: 'lire' | 'lireOctets'; membre: Expression; variable: string }
+  | { operation: 'extraire' | 'creerDossier' | 'creerFichiers'; source: Expression }
+);
+
 export interface OperationFichier {
   type: 'OperationFichier';
   operation: 'lire' | 'lireOctets' | 'ecrire' | 'ajouter';
@@ -1634,6 +1643,7 @@ export interface ModificationListe {
   type: 'ModificationListe';
   operation: 'ajouter' | 'retirer';
   valeur: Expression;
+  liaisonAjout?: true;
   liste: string;
   ligne: number;
 }
@@ -2318,6 +2328,8 @@ export type OperationGeneralisteNom =
   | import('./persistance.js').OperationPersistance
   | 'decouper' | 'joindre' | 'caracteres' | 'place' | 'sansEspaces' | 'enNombre'
   | 'lireJson' | 'enJson'
+  | 'lireXml' | 'creerXml' | 'nomXml' | 'texteXml' | 'enfantsXml' | 'enfantsXmlNom' | 'premierEnfantXml'
+  | 'attributXml' | 'aAttributXml' | 'ajouterXml' | 'enXml' | 'compresserOctets' | 'decompresserOctets'
   | 'dictionnaireVide' | 'valeurDans' | 'cles' | 'aLaCle'
   // Les nombres : « puissance de a par b », « valeur absolue de x », « arrondi inferieur de x »… ; « hasard entre … avec la graine g ».
   | 'puissance' | 'valeurAbsolue' | 'arrondiInferieur' | 'arrondiSuperieur' | 'sinus' | 'cosinus' | 'pi' | 'hasardGraine'

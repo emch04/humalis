@@ -45,8 +45,8 @@ export function envelopper(code: string): string {
   return 'page "exemple" :\n' + code.split('\n').map((l) => (l.trim() ? `    ${l}` : l)).join('\n');
 }
 
-/** Un programme complet a au moins une ligne « page » ou « serveur » sans indentation. */
-const estProgramme = (code: string) => /^(page|serveur)\b/m.test(code);
+/** Un programme complet a au moins une ligne « page », « serveur » ou « programme » sans indentation. */
+const estProgramme = (code: string) => /^(page|serveur|programme)\b/m.test(code);
 
 const tous = ['docs/exemples.md', 'README.md'].flatMap(blocs);
 

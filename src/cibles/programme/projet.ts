@@ -1,3 +1,4 @@
+import { archivesProgrammeJs, IMPORTS_ARCHIVES_JS } from '../commun/archives-js.js';
 import { PERSISTANCE_NODE_JS } from '../commun/persistance-js.js';
 /**
  * La cible « programme » : un programme en ligne de commande pour Node (programme.mjs), produit depuis le bloc
@@ -8,7 +9,7 @@ import { PERSISTANCE_NODE_JS } from '../commun/persistance-js.js';
  */
 import type { Action, Application, ComposantHumalis, FonctionRI } from '../../ri/types.js';
 import type { Diagnostic } from '../../analyse/erreurs.js';
-import { sousActions } from '../../ri/actions.js';
+import { sousActions, utiliseArchives } from '../../ri/actions.js';
 import { GenerateurPage, type ContexteSite } from '../statique/page.js';
 import { LISTES_JS } from '../statique/projet.js';
 import { expressionJs, nomJs } from '../statique/valeurs.js';
@@ -24,7 +25,7 @@ import { IMPORTS_PARALLELE, PARALLELE_JS, blocParalleleProgramme } from './paral
 import { CARTE_JS } from '../commun/gpu-web.js';
 
 /** Les actions qu'un programme sait faire aujourd'hui ; les autres (pages, serveur, appareil) sont refusées avec leur ligne. */
-const PERMISES = new Set<Action['type']>(['produire', 'persistance', 'parallele', 'lancementTache', 'finDeTache', 'canal', 'locale', 'affectation', 'ajout', 'retrait', 'si', 'selon', 'repetition', 'tantQue', 'repeter', 'arreter', 'passer', 'message', 'fichier', 'quitter', 'essayer', 'rendre', 'refus', 'attente', 'enMemeTemps', 'systeme', 'requete', 'note', 'reseau']);
+const PERMISES = new Set<Action['type']>(['produire', 'persistance', 'xml', 'archive', 'parallele', 'lancementTache', 'finDeTache', 'canal', 'locale', 'affectation', 'ajout', 'retrait', 'si', 'selon', 'repetition', 'tantQue', 'repeter', 'arreter', 'passer', 'message', 'fichier', 'quitter', 'essayer', 'rendre', 'refus', 'attente', 'enMemeTemps', 'systeme', 'requete', 'note', 'reseau']);
 
 /** Le nom du programme lui-même, en Humalis (« programme_humalis ») ; dans le code produit, nomJs l'écrit programmeHumalis. */
 const PRINCIPAL = 'programme_humalis';
@@ -271,7 +272,7 @@ function ajouterFichierHumalis(chemin, texte) {
 function lectures(actions: Action[], declarees = new Set<string>(), lues = new Set<string>()): { declarees: Set<string>; lues: Set<string> } {
   for (const a of actions) {
     if (a.type === 'locale') declarees.add(a.nom);
-    if (a.type === 'fichier' && a.variable !== undefined) lues.add(a.variable);
+    if ((a.type === 'fichier' || a.type === 'archive') && a.variable !== undefined) lues.add(a.variable);
     if (a.type === 'systeme' && a.variable !== undefined) lues.add(a.variable);
     // Un bloc « ecouter » déclare lui-même ce que le réseau y remplit : chaque client a les siens.
     if (a.type === 'reseau') {
@@ -321,6 +322,20 @@ class GenerateurProgramme extends GenerateurPage {
           e.repere(action.ligne);
           e.ligne(`${action.genre === 'erreur' ? 'console.error' : 'console.log'}(afficherHumalis(${x(action.texte)}));`);
           break;
+        case 'xml':
+          e.repere(action.ligne);
+          e.ligne(`${x(action.valeur)};`);
+          break;
+        case 'archive': {
+          e.repere(action.ligne);
+          const archive = x(action.archive);
+          const ligne = x({ type: 'nombre', valeur: action.ligne ?? 1 });
+          if (action.operation === 'lister') e.ligne(`${nomJs(action.variable!)} = lireArchiveHumalis(${archive}, ${ligne});`);
+          else if (action.operation === 'lire' || action.operation === 'lireOctets') e.ligne(`${nomJs(action.variable!)} = lireFichierArchiveHumalis(${x(action.autre!)}, ${archive}, ${action.operation === 'lireOctets'}, ${ligne});`);
+          else if (action.operation === 'extraire') e.ligne(`extraireArchiveHumalis(${archive}, ${x(action.autre!)}, ${ligne});`);
+          else e.ligne(`creerArchiveHumalis(${archive}, ${x(action.autre!)}, ${action.operation === 'creerDossier'}, ${ligne});`);
+          break;
+        }
         case 'fichier':
           e.repere(action.ligne);
           if (action.operation === 'lire' || action.operation === 'lireOctets') e.ligne(`${nomJs(action.variable!)} = lireFichierHumalis(${x(action.chemin)}${action.operation === 'lireOctets' ? ', true' : ''});`);
@@ -389,6 +404,7 @@ export function genererProgramme(application: Application, options: { nom: strin
   // Le programme attend ses requêtes et ses « attendre » : une fonction « async », attendue en bas du fichier.
   const corps = generateur.fonctionGlobale(principal).replace(new RegExp(`function (${nomJs(PRINCIPAL)}\\(\\) \\{\\n)`), `async function $1${enTete}\n`);
   const avecParallele = paralleles.length > 0;
+  const avecArchives = utiliseArchives([application.programme, application.fonctions]);
   const lancementPrincipal = `// Le programme attend encore quand plus rien ne peut arriver (un canal vide que personne ne remplit) : il le dit.
 let programmeFiniHumalis = false;
 process.on('exit', () => {
@@ -413,7 +429,7 @@ ${nomJs(PRINCIPAL)}().then(() => {
 // Lancez-le avec : node programme.mjs (puis ses arguments). Il ne dépend que de Node.
 import { readFileSync, writeFileSync, appendFileSync, readdirSync, existsSync, mkdirSync, unlinkSync, openSync, readSync, closeSync, fsyncSync, renameSync, rmSync } from 'node:fs';
 import { spawnSync } from 'node:child_process';
-${avecParallele ? IMPORTS_PARALLELE : ''}${reseau ? IMPORTS_RESEAU : ''}
+${avecParallele ? IMPORTS_PARALLELE : ''}${reseau ? IMPORTS_RESEAU : ''}${avecArchives ? IMPORTS_ARCHIVES_JS + archivesProgrammeJs() : ''}
 ${sansRetrait(FORMAT_JS)}${sansRetrait(TAILLE_JS)}${sansRetrait(DATES_JS)}${sansRetrait(FORMES_TEXTE_JS)}
 ${sansRetrait(LISTES_JS)}${sansRetrait(GENERALISTE_JS)}${PROGRAMME_JS}${PERSISTANCE_NODE_JS}${avecParallele ? PARALLELE_JS : ''}${reseau ? RESEAU_JS : ''}${/\b(noyauHumalis|sommeCarteHumalis|produitCarteHumalis|transformerCarteHumalis)\(/.test(fonctions + corps) ? CARTE_JS : ''}
 // ─── Les fonctions du fichier ────────────────────────────────────────────
@@ -455,6 +471,7 @@ export function genererEssais(application: Application, options: { nom: string; 
   const site: ContexteSite = { partages: [], cle: `humalis:${options.nom}`, fichiers: new Map(), composants: new Map() };
   const generateur = new GenerateurProgramme(vide, site, '', []);
   const fonctions = fonctionsDuProgramme(application, generateur);
+  const avecArchives = utiliseArchives([application.essais, application.fonctions]);
   const x = (v: Parameters<typeof expressionJs>[0]) => expressionJs(v, generateur.contexteDesEssais());
   const verifications = (application.essais ?? []).flatMap((essai) =>
     essai.verifications.map((v) => `verifierHumalis(${JSON.stringify(essai.nom)}, ${v.ligne}, () => ${x(v.valeur)}, ${v.attendu ? `() => ${x(v.attendu)}` : 'undefined'}, ${v.refus !== undefined ? JSON.stringify(v.refus) : 'undefined'});`),
@@ -462,7 +479,7 @@ export function genererEssais(application: Application, options: { nom: string; 
   return `// Produit par Humalis depuis ${options.source} : les essais de fonctions (humalis tester).
 import { readFileSync, writeFileSync, appendFileSync, readdirSync, existsSync, mkdirSync, unlinkSync, openSync, readSync, closeSync } from 'node:fs';
 import { spawnSync } from 'node:child_process';
-
+${avecArchives ? IMPORTS_ARCHIVES_JS + archivesProgrammeJs() : ''}
 ${sansRetrait(FORMAT_JS)}${sansRetrait(TAILLE_JS)}${sansRetrait(DATES_JS)}${sansRetrait(FORMES_TEXTE_JS)}
 ${sansRetrait(LISTES_JS)}${sansRetrait(GENERALISTE_JS)}${PROGRAMME_JS}${/\b(noyauHumalis|sommeCarteHumalis|produitCarteHumalis|transformerCarteHumalis)\(/.test(fonctions) ? CARTE_JS : ''}
 ${fonctions}
