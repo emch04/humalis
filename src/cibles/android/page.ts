@@ -891,6 +891,7 @@ export class GenerateurPage implements HoteActions {
       ['murs', f.genre === 'acoustique' && f.mursEtouffent ? 'true' : undefined],
       ['nomZone', (f.genre === 'zone' || f.genre === 'morceau') && f.nomZone !== undefined ? chaineKotlin(f.nomZone) : undefined],
       ['morceau', f.genre === 'morceau' && f.fichier !== undefined ? chaineKotlin(this.app.ressource(nomDeLaCopie(f.fichier))) : undefined],
+      ['toujours', f.genre === 'morceau' && f.toujours ? 'true' : undefined],
       ['hauteurVue', f.genre === 'dessus' ? n(f.distance) : undefined],
       // Niveau 5F : la carte navigable de la scène (sur la ligne « navigation ») ou d'un morceau.
       ['navigation', f.carteNavigation !== undefined ? chaineKotlin(this.app.ressource(f.carteNavigation)) : undefined],

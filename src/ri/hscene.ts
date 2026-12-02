@@ -23,9 +23,9 @@ import type { FormeScene, Scene } from '../parser/ast-jeux.js';
 import { nomZoneDeMorceau } from '../parser/zones.js';
 import type { Application } from './types.js';
 import type { InfoMedia } from './medias.js';
-import { nomDeLaCopie } from './medias.js';
+import { fichierDuDecor, nomDeLaCopie } from './medias.js';
 
-export { nomZoneDeMorceau };
+export { nomZoneDeMorceau, fichierDuDecor };
 
 /** Magique des fichiers .hscene compilés (4 octets ASCII). */
 export const MAGIC_HSCENE = 'HSCN';
@@ -91,6 +91,21 @@ export interface OptionsConversionHscene {
   materiaux?: ReadonlySet<string>;
   /** Vrai si la scène parente utilise la physique (marque les formes solides `ph: 'fixe'`). */
   physique?: boolean;
+  /** La place d'un décor (« decor "village.hscene" a 100, 0, -50 », phrase 53) : ajoutée à chaque forme et repère. */
+  decalage?: readonly [number, number, number];
+  /** Le nom du conteneur (un par place de décor) : la base des clés des corps physiques, propre à chaque place. */
+  cle?: string;
+}
+
+/** « repere "depart" a 12, 0, -30 avec rotation 90 degres » (phrase 53) : un point nommé du fichier, dans le monde. */
+export interface RepereHscene {
+  nom: string;
+  x: number;
+  y: number;
+  z: number;
+  /** Degrés, autour de la verticale. */
+  rotation: number;
+  ligne: number;
 }
 
 export interface ModeleDeHscene {
@@ -116,9 +131,14 @@ export interface HsceneConverti {
   terrains: string[];
   detailsModeles: ModeleDeHscene[];
   detailsTerrains: TerrainDeHscene[];
+  /** Les repères du fichier (avec le décalage), dans l'ordre du fichier. */
+  reperes: RepereHscene[];
+  /** La ligne du fichier de chaque forme de `contenu.formes` (même ordre). */
+  lignes: number[];
 }
 
 const GENRES_AUTORISES = new Set(['cube', 'sphere', 'plan', 'modele', 'modeles', 'terrain', 'lumiere', 'natif']);
+// Les repères (phrase 53) sont lus à part : ce ne sont pas des formes.
 const SOLIDES_HSCENE = new Set(['cube', 'sphere', 'plan', 'modele', 'terrain']);
 const EXTENSIONS_GLTF = /\.(glb|gltf)$/i;
 const EXTENSION_PNG = /\.png$/i;
@@ -293,7 +313,10 @@ export function convertirHscene(
   const terrainsVus = new Set<string>();
   const detailsModeles: ModeleDeHscene[] = [];
   const detailsTerrains: TerrainDeHscene[] = [];
-  const cleBase = cleBaseHscene(fichier);
+  const reperes: RepereHscene[] = [];
+  const lignes: number[] = [];
+  const [dx, dy, dz] = options.decalage ?? [0, 0, 0];
+  const cleBase = cleBaseHscene(options.cle ?? fichier);
   let indexCle = 0;
 
   const verifierMateriau = (nom: string | undefined, ligne: number) => {
@@ -309,9 +332,25 @@ export function convertirHscene(
       continue;
     }
     if (instr.type !== 'FormeScene') {
-      throw new Error(`dans le morceau « ${fichier} » (ligne ${ligneReelle}), seules des formes 3d (cube, sphere, plan, modele, modeles, terrain, lumiere) et des variables locales constantes sont acceptées.`);
+      throw new Error(`dans le morceau « ${fichier} » (ligne ${ligneReelle}), seules des formes 3d (cube, sphere, plan, modele, modeles, terrain, lumiere), des repères et des variables locales constantes sont acceptées.`);
     }
     const f: FormeScene = instr;
+    if (f.genre === 'repere') {
+      const nom = f.nomRepere ?? '';
+      const deja = reperes.find((r) => r.nom === nom);
+      if (deja) {
+        throw new Error(`dans le morceau « ${fichier} » (ligne ${ligneReelle}), il y a déjà un repère « ${nom} » (ligne ${deja.ligne}) : donnez-lui un autre nom.`);
+      }
+      reperes.push({
+        nom,
+        x: nombreConst(f.x, env, fichier, 'x') + dx,
+        y: nombreConst(f.y, env, fichier, 'y') + dy,
+        z: (f.z ? nombreConst(f.z, env, fichier, 'z') : 0) + dz,
+        rotation: f.angle ? nombreConst(f.angle, env, fichier, 'la rotation') : 0,
+        ligne: ligneReelle,
+      });
+      continue;
+    }
     if (!GENRES_AUTORISES.has(f.genre)) {
       const nom = f.genre === 'vue' || f.genre === 'poursuite' ? 'une caméra' : f.genre === 'zone' || f.genre === 'morceau' ? 'une zone ou un morceau' : `« ${f.genre} »`;
       throw new Error(`dans le morceau « ${fichier} » (ligne ${ligneReelle}), ${nom} ne se place pas dans un fichier .hscene : écrivez cette ligne dans la scène 3d principale.`);
@@ -329,9 +368,10 @@ export function convertirHscene(
 
     const out: FormeHscene = { g: genreCourt };
     if (f.genre !== 'modeles') {
-      out.x = num(f.x, 'x');
-      out.y = num(f.y, 'y');
-      if (f.z) out.z = num(f.z, 'z');
+      out.x = num(f.x, 'x')! + dx;
+      out.y = num(f.y, 'y')! + dy;
+      if (f.z) out.z = num(f.z, 'z')! + dz;
+      else if (dz !== 0) out.z = dz;
     }
     if (f.largeur) {
       out.l = num(f.largeur, 'la largeur');
@@ -423,7 +463,7 @@ export function convertirHscene(
           const ry = typeof rec.ry === 'number' ? rec.ry : typeof rec.rotation === 'number' ? rec.rotation : 0;
           const rz = typeof rec.rz === 'number' ? rec.rz : 0;
           const sc = typeof rec.echelle === 'number' ? rec.echelle : 1;
-          return [ix, iy, iz, rx, ry, rz, sc];
+          return [ix + dx, iy + dy, iz + dz, rx, ry, rz, sc];
         });
       }
     } else if (f.genre === 'terrain') {
@@ -455,9 +495,10 @@ export function convertirHscene(
     }
 
     formes.push(out);
+    lignes.push(ligneReelle);
   }
 
-  if (formes.length === 0) {
+  if (formes.length === 0 && reperes.length === 0) {
     throw new Error(`le morceau « ${fichier} » est vide : il ne contient aucune forme 3d.`);
   }
 
@@ -490,6 +531,8 @@ export function convertirHscene(
     terrains: [...terrainsVus],
     detailsModeles,
     detailsTerrains,
+    reperes,
+    lignes,
   };
 }
 
@@ -518,9 +561,11 @@ export function lireHscene(octets: Uint8Array, adresse = '<morceau>'): ContenuHs
 }
 
 /**
- * Lit et convertit tous les fichiers `.hscene` référencés par les instructions `morceau` d'une application.
- * Retourne les erreurs, les médias `genre: 'morceau'` prêts à être copiés, et la liste des modèles/terrains
- * découverts dans les `.hscene` afin que `chargerModeles3d` et `chargerTerrains3d` les embarquent aussi.
+ * Lit et convertit tous les fichiers `.hscene` référencés par les `morceau` et les `decor` d'une application.
+ * Retourne les erreurs, les médias `genre: 'morceau'` prêts à être copiés (un par place de décor), et la liste des
+ * modèles/terrains découverts dans les `.hscene` afin que `chargerModeles3d` et `chargerTerrains3d` les embarquent aussi.
+ * Remplace aussi chaque « repere "…" dans "….hscene" » (phrase 53) par la fiche x, y, z, rotation du repère : sa place
+ * dans le monde, avec le décalage du décor qui pose ce fichier (sa place dans le fichier s'il n'est posé par aucun décor).
  */
 export function chargerMorceaux3d(
   application: Application,
@@ -535,7 +580,10 @@ export function chargerMorceaux3d(
   const medias = new Map<string, InfoMedia>();
   const modelesSupplementaires: ModeleDeHscene[] = [];
   const terrainsSupplementaires: TerrainDeHscene[] = [];
-  const demandes = new Map<string, { ligne: number; materiaux: Set<string>; physique: boolean }>();
+  /** Par conteneur : le fichier lu, son décalage, la première ligne qui le pose, les matériaux et la physique de sa scène. */
+  const demandes = new Map<string, { source: string; decalage?: [number, number, number]; ligne: number; materiaux: Set<string>; physique: boolean }>();
+  /** Les places des décors, par fichier lu. */
+  const placesDecors = new Map<string, Map<string, [number, number, number]>>();
 
   const visiter = (x: unknown, ligne: number, materiaux: Set<string>, physique: boolean): void => {
     if (Array.isArray(x)) {
@@ -553,12 +601,19 @@ export function chargerMorceaux3d(
       return;
     }
     if (o.type === 'forme' && o.genre === 'morceau' && typeof o.fichier === 'string') {
+      const source = typeof o.fichierSource === 'string' ? o.fichierSource : o.fichier;
+      const decalage = Array.isArray(o.decalage) ? (o.decalage as [number, number, number]) : undefined;
+      if (o.toujours === true) {
+        const places = placesDecors.get(source) ?? placesDecors.set(source, new Map()).get(source)!;
+        const d = decalage ?? [0, 0, 0];
+        places.set(d.join(','), d);
+      }
       const existant = demandes.get(o.fichier);
       if (existant) {
         for (const m of materiaux) existant.materiaux.add(m);
         if (physique) existant.physique = true;
       } else {
-        demandes.set(o.fichier, { ligne: ici, materiaux: new Set(materiaux), physique });
+        demandes.set(o.fichier, { source, ...(decalage ? { decalage } : {}), ligne: ici, materiaux: new Set(materiaux), physique });
       }
     }
     for (const v of Object.values(o)) if (v && typeof v === 'object') visiter(v, ici, materiaux, physique);
@@ -566,21 +621,23 @@ export function chargerMorceaux3d(
 
   for (const e of [...application.ecrans, ...application.composants]) visiter(e.vue, 0, new Set(), false);
 
-  for (const [fichier, info] of demandes) {
-    const texte = lireTexte(fichier);
+  for (const [cle, info] of demandes) {
+    const texte = lireTexte(info.source);
     if (texte === undefined) {
       erreurs.push({
-        message: `le morceau « ${fichier} » est introuvable (il est cherché à côté du fichier Humalis).`,
+        message: `le morceau « ${info.source} » est introuvable (il est cherché à côté du fichier Humalis).`,
         ligne: info.ligne,
       });
       continue;
     }
     try {
-      const converti = convertirHscene(fichier, texte, {
+      const converti = convertirHscene(info.source, texte, {
         materiaux: info.materiaux,
         physique: info.physique,
+        ...(info.decalage ? { decalage: info.decalage } : {}),
+        cle,
       });
-      medias.set(fichier, {
+      medias.set(cle, {
         octets: converti.octets.byteLength,
         genre: 'morceau',
         contenu: enBase64(converti.octets),
@@ -592,5 +649,86 @@ export function chargerMorceaux3d(
     }
   }
 
+  resoudreReperes(application, lireTexte, placesDecors, erreurs);
   return { erreurs, medias, modelesSupplementaires, terrainsSupplementaires };
+}
+
+/** Remplace chaque « repere "…" dans "…" » de l'application par la fiche du repère (voir chargerMorceaux3d). */
+function resoudreReperes(
+  application: Application,
+  lireTexte: (chemin: string) => string | undefined,
+  placesDecors: ReadonlyMap<string, ReadonlyMap<string, [number, number, number]>>,
+  erreurs: { message: string; ligne: number }[],
+): void {
+  const lus = new Map<string, RepereHscene[] | Error>();
+  const reperesDe = (fichier: string): RepereHscene[] | Error => {
+    let lu = lus.get(fichier);
+    if (lu === undefined) {
+      const texte = lireTexte(fichier);
+      if (texte === undefined) lu = new Error(`le morceau « ${fichier} » est introuvable (il est cherché à côté du fichier Humalis).`);
+      else {
+        try {
+          lu = convertirHscene(fichier, texte).reperes;
+        } catch (err) {
+          lu = err as Error;
+        }
+      }
+      lus.set(fichier, lu);
+    }
+    return lu;
+  };
+  const vus = new WeakSet<object>();
+  const visiter = (x: unknown): void => {
+    if (!x || typeof x !== 'object' || vus.has(x)) return;
+    vus.add(x);
+    if (Array.isArray(x)) {
+      for (const e of x) visiter(e);
+      return;
+    }
+    const o = x as Record<string, unknown>;
+    if (o.type === 'jeu' && o.operation === 'repere') {
+      const nom = String(o.repere ?? '');
+      const fichier = String(o.fichier ?? '');
+      const ligne = typeof o.ligne === 'number' ? o.ligne : 0;
+      const reperes = reperesDe(fichier);
+      if (reperes instanceof Error) {
+        erreurs.push({ message: reperes.message, ligne });
+        return;
+      }
+      const repere = reperes.find((r) => r.nom === nom);
+      if (!repere) {
+        const noms = reperes.map((r) => r.nom);
+        erreurs.push({
+          message: noms.length
+            ? `le repère « ${nom} » n’existe pas dans « ${fichier} ». Repères : ${noms.join(', ')}.`
+            : `le repère « ${nom} » n’existe pas dans « ${fichier} », qui n’a aucun repère : repere "${nom}" a 0, 0, 0 avec rotation 90 degres`,
+          ligne,
+        });
+        return;
+      }
+      const places = [...(placesDecors.get(fichier)?.values() ?? [])];
+      if (places.length > 1) {
+        erreurs.push({
+          message: `« ${fichier} » est posé à deux places par decor : on ne sait pas de quelle place lire le repère « ${nom} ». Posez ce décor une seule fois, ou mettez ce repère dans un fichier à part.`,
+          ligne,
+        });
+        return;
+      }
+      const [dx, dy, dz] = places[0] ?? [0, 0, 0];
+      const n = (valeur: number) => ({ type: 'nombre' as const, valeur: Math.round(valeur * 1e9) / 1e9 });
+      for (const cle of Object.keys(o)) delete o[cle];
+      Object.assign(o, {
+        type: 'fiche',
+        champs: [
+          { nom: 'x', valeur: n(repere.x + dx) },
+          { nom: 'y', valeur: n(repere.y + dy) },
+          { nom: 'z', valeur: n(repere.z + dz) },
+          { nom: 'rotation', valeur: n(repere.rotation) },
+        ],
+      });
+      return;
+    }
+    for (const v of Object.values(o)) visiter(v);
+  };
+  visiter(application);
 }

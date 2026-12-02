@@ -9,7 +9,7 @@
  */
 import { traduireNuanceur, ECLAIRAGE, ATMOSPHERE, PEAU, INSTANCIATION, MATERIAU_RICHE, LUMIERES_MAX, OS_MAX, CIEL, CASCADES_OMBRES, TAILLE_OMBRE } from '../commun/nuanceurs.js';
 import { MARGE_LOD, PORTEE_INSTANCES_DEFAUT } from '../commun/instances3d.js';
-import { BUDGET_ENVOI_GPU_MS, BUDGET_ENVOI_GPU_OCTETS, MARGE_DECHARGEMENT_ZONE, SEUIL_TRANCHE_TEXTURE } from '../commun/zones3d.js';
+import { BUDGET_ENVOI_GPU_MS, BUDGET_ENVOI_GPU_OCTETS, MARGE_DECHARGEMENT_ZONE, RAYON_DECOR, SEUIL_TRANCHE_TEXTURE } from '../commun/zones3d.js';
 
 /** Formatage des nombres propre à HLSL et C#. */
 const reelHlsl = (v: number) => (Number.isInteger(v) ? `${v}.0` : String(v));
@@ -317,6 +317,8 @@ public sealed class Forme3dJeu
     // Niveau 5E : monde par morceaux (zone et morceau .hscene, phrase 48).
     public string? NomZone { get; init; }
     public string? Morceau { get; init; }
+    // Niveau 6C : un décor (« decor "village.hscene" ») est un morceau toujours chargé.
+    public bool Toujours { get; init; }
     /// <summary>Niveau 5F : la carte navigable (.hnav) de la scène, sur sa ligne « navigation », ou d'un morceau.</summary>
     public string? Navigation { get; init; }
     public Func<List<Forme3dJeu>>? CorpsZone { get; init; }
@@ -1540,9 +1542,10 @@ public sealed class Scene3dHumalis : FrameworkElement
                 continue;
             }
             var nom = f.NomZone ?? "";
-            var rayon = Math.Max(0.001d, f.R);
+            // Un décor (6C) : toujours chargé, quelle que soit la distance ; tant qu'il se charge, il retient toute la scène.
+            var rayon = f.Toujours ? ${doubleCs(RAYON_DECOR)} : Math.Max(0.001d, f.R);
             double dx = ancre[0] - f.X, dy = ancre[1] - f.Y, dz = ancre[2] - f.Z;
-            var dist = Math.Sqrt(dx * dx + dy * dy + dz * dz);
+            var dist = f.Toujours ? 0.0 : Math.Sqrt(dx * dx + dy * dy + dz * dz);
             var seuilDech = rayon + rayon * ${doubleCs(MARGE_DECHARGEMENT_ZONE)};
             var etat = zonesEtat.TryGetValue(nom, out var eCour) ? eCour : 0;
             if (etat == 0)
@@ -2663,7 +2666,7 @@ public sealed class Scene3dHumalis : FrameworkElement
                 case "sphere": boites.Add((f.X, f.Z, f.R * f.E, f.R * f.E)); break;
                 case "mod" or "veh" or "perso": boites.Add((f.X, f.Z, f.E, f.E)); break;
                 case "terrain": boites.Add((f.X, f.Z, f.L / 2, f.P / 2)); break;
-                case "zone" or "morceau": boites.Add((f.X, f.Z, f.R, f.R)); break;
+                case "zone" or "morceau" when !f.Toujours: boites.Add((f.X, f.Z, f.R, f.R)); break;
             }
         }
         return boites;

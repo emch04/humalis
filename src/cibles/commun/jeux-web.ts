@@ -9,7 +9,7 @@
 import type { NoeudVue, Test, Valeur } from '../../ri/types.js';
 import type { FormeRI, SceneRI, ValeurJeuRI, ActionSonRI, ActionPhysiqueRI } from '../../ri/jeux.js';
 import { camel } from '../web/noms.js';
-import { EPAISSEUR_LIGNE, emploieLesJeux } from '../../ri/jeux.js';
+import { EPAISSEUR_LIGNE, emploieLesJeux, repereNonLu } from '../../ri/jeux.js';
 import { nomDeLaCopie } from '../../ri/medias.js';
 import { FORMULES_SON_JS } from './son3d.js';
 import type { CarteTuilesRI } from '../../ri/tuiles.js';
@@ -1174,6 +1174,8 @@ export function valeurJeuJs(v: ValeurJeuRI, x: (v: Valeur) => string): string {
       return `jeuHauteurTerrain(${chaine(v.fichier ?? '')}, ${x(v.gauche!)}, ${x(v.droite!)})`;
     case 'zoneChargee':
       return `jeuZoneChargee(${chaine(v.zone ?? '')})`;
+    case 'repere':
+      throw repereNonLu(v);
     // Le niveau 5F (chemins.js).
     case 'chemin':
       return `jeuChemin(${x(v.gauche!)}, ${x(v.droite!)}${v.fichier ? `, ${chaine(`/navigation/${v.fichier}`)}` : ''})`;
@@ -1224,6 +1226,8 @@ export function valeurJeuInitiale(v: ValeurJeuRI, evaluer: (v: Valeur) => unknow
       return 0;
     case 'zoneChargee':
       return false;
+    case 'repere':
+      throw repereNonLu(v);
     case 'chemin':
       return [];
     case 'deplacer':

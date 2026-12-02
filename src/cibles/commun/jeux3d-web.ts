@@ -12,7 +12,7 @@ import type { FormeRI, MateriauRI, SceneRI } from '../../ri/jeux.js';
 import { nomDeLaCopie } from '../../ri/medias.js';
 import { CASCADES_OMBRES, CIEL, GLSL_CIEL_PIXELS, GLSL_CIEL_SOMMETS, GLSL_OMBRE_PIXELS, GLSL_OMBRE_SOMMETS, GLSL_OMBRE_SOMMETS_INSTANCES, GLSL_OMBRE_SOMMETS_PEAU, GLSL_PIXELS, GLSL_SOMMETS, GLSL_SOMMETS_INSTANCES, GLSL_SOMMETS_PEAU, LUMIERES_MAX, OS_MAX, TAILLE_OMBRE } from './nuanceurs.js';
 import { MARGE_LOD, PORTEE_INSTANCES_DEFAUT } from './instances3d.js';
-import { BUDGET_ENVOI_GPU_MS, BUDGET_ENVOI_GPU_OCTETS, MARGE_DECHARGEMENT_ZONE, SEUIL_TRANCHE_TEXTURE } from './zones3d.js';
+import { BUDGET_ENVOI_GPU_MS, BUDGET_ENVOI_GPU_OCTETS, MARGE_DECHARGEMENT_ZONE, RAYON_DECOR, SEUIL_TRANCHE_TEXTURE } from './zones3d.js';
 import type { TraduireJs } from './jeux-web.js';
 import { vueDessusJs } from './vue-dessus.js';
 
@@ -1389,8 +1389,9 @@ function evaluerZonesWeb(m, etat, options, listeBrute) {
     }
     const nom = f.zn;
     const zx = nombre(f.x), zy = nombre(f.y), zz = nombre(f.z);
-    const rayon = Math.max(0.001, nombre(f.r, 100));
-    const dist = Math.hypot(ancre[0] - zx, ancre[1] - zy, ancre[2] - zz);
+    // Un décor (6C) : toujours chargé, quelle que soit la distance ; tant qu'il se charge, il retient toute la scène.
+    const rayon = f.tj ? ${RAYON_DECOR} : Math.max(0.001, nombre(f.r, 100));
+    const dist = f.tj ? 0 : Math.hypot(ancre[0] - zx, ancre[1] - zy, ancre[2] - zz);
     const seuilDech = rayon + rayon * ${MARGE_DECHARGEMENT_ZONE};
     let info = etat.zonesEtat.get(nom);
     if (!info) {
@@ -1999,7 +2000,8 @@ function boitesEtendue(liste, listeBrute) {
     else if (f.g === 'mod' || f.g === 'veh' || f.g === 'perso') boites.push([nombre(f.x), nombre(f.z), e, e]);
     else if (f.g === 'terrain') boites.push([nombre(f.x), nombre(f.z), nombre(f.l, 100) / 2, nombre(f.p, 100) / 2]);
   }
-  for (const f of listeBrute) if (f.g === 'zone' || f.g === 'morceau') boites.push([nombre(f.x), nombre(f.z), nombre(f.r), nombre(f.r)]);
+  // Un décor (6C) n'a pas d'étendue à lui : ses formes y entrent une fois chargées.
+  for (const f of listeBrute) if ((f.g === 'zone' || f.g === 'morceau') && !f.tj) boites.push([nombre(f.x), nombre(f.z), nombre(f.r), nombre(f.r)]);
   return boites;
 }
 
@@ -2292,6 +2294,8 @@ export function forme3dJs(f: FormeRI, t: TraduireJs, racine: '/' | '' = '/'): st
     ['zn', (f.genre === 'zone' || f.genre === 'morceau') && f.nomZone !== undefined ? chaine(f.nomZone) : undefined],
     ['hs', f.genre === 'morceau' && f.fichier !== undefined ? chaine(`${racine}morceaux/${nomDeLaCopie(f.fichier)}`) : undefined],
     ['zc', f.genre === 'zone' && f.corps ? `() => ${formes3dJs(f.corps, t, racine)}` : undefined],
+    // Niveau 6C : un décor (« decor "village.hscene" ») est un morceau toujours chargé.
+    ['tj', f.genre === 'morceau' && f.toujours ? 'true' : undefined],
     // Niveau 5F : la carte navigable de la scène (sur la ligne « navigation ») ou d'un morceau.
     ['nv', f.carteNavigation !== undefined ? chaine(`${racine}navigation/${f.carteNavigation}`) : undefined],
   ];

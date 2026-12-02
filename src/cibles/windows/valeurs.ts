@@ -9,6 +9,7 @@ import { ecrireNoyau, noyauTransformer } from '../commun/gpu.js';
 import type { PartieVariable, PartiesTexte, Test, Valeur } from '../../ri/types.js';
 import { estCombine } from '../../ri/types.js';
 import { chaineCs, cleJson, nomCs, nomMethode, nombreCs } from './noms.js';
+import { repereNonLu } from '../../ri/jeux.js';
 
 /** Comment un nom se lit et s'écrit dans le code : une variable suivie (Signal), une variable locale, un calcul. */
 export interface Lieu {
@@ -146,6 +147,8 @@ export class ExpressionsCs {
         return `Camera3dHumalis.HauteurTerrain(${chaineCs(v.fichier ?? '')}, ${chaineCs(`${nomDeLaCopie(v.fichier ?? '')}.hterr`)}, ${this.enNombre(v.gauche!)}, ${this.enNombre(v.droite!)})`;
       case 'zoneChargee':
         return `Camera3dHumalis.ZoneChargee(${chaineCs(v.zone ?? '')})`;
+      case 'repere':
+        throw repereNonLu(v);
       // Le niveau 5F : les chemins (Humalis/Navigation3D.cs).
       case 'chemin':
         return `NavigationHumalis.Chemin(${chaineCs(v.fichier ?? '')}, ${this.expr(v.gauche!)}, ${this.expr(v.droite!)})`;

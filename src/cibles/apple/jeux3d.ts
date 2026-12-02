@@ -6,7 +6,7 @@
  */
 import { traduireNuanceur, ECLAIRAGE, ATMOSPHERE, PEAU, INSTANCIATION, MATERIAU_RICHE, LUMIERES_MAX, OS_MAX, CIEL, CASCADES_OMBRES, TAILLE_OMBRE } from '../commun/nuanceurs.js';
 import { MARGE_LOD, PORTEE_INSTANCES_DEFAUT } from '../commun/instances3d.js';
-import { BUDGET_ENVOI_GPU_MS, BUDGET_ENVOI_GPU_OCTETS, MARGE_DECHARGEMENT_ZONE, SEUIL_TRANCHE_TEXTURE } from '../commun/zones3d.js';
+import { BUDGET_ENVOI_GPU_MS, BUDGET_ENVOI_GPU_OCTETS, MARGE_DECHARGEMENT_ZONE, RAYON_DECOR, SEUIL_TRANCHE_TEXTURE } from '../commun/zones3d.js';
 
 /** Un nombre en précision simple pour MSL : « 1.0f » (« 1f » n'est pas un nombre en MSL). */
 const reelMsl = (v: number) => `${Number.isInteger(v) ? `${v}.0` : v}f`;
@@ -296,6 +296,8 @@ struct Forme3dJeu {
     /// Niveau 5E : monde par morceaux (zone et morceau .hscene, phrase 48).
     var nomZone: String? = nil
     var morceau: String? = nil
+    /// Niveau 6C : un décor (« decor "village.hscene" ») est un morceau toujours chargé.
+    var toujours = false
     var corpsZone: (() -> [Forme3dJeu])? = nil
     var proprietaireZone: String = "__global__"
     /// La vue de dessus (« par-dessus la scene », I3) : genre « dessus », son rang dans k, ce qu'elle suit, sa hauteur.
@@ -1632,8 +1634,9 @@ struct Hscene3dHumalis {
                 continue
             }
             let nom = f.nomZone ?? ""
-            let rayon = max(0.001, f.r)
-            let dist = simd_length(ancre - SIMD3(f.x, f.y, f.z))
+            // Un décor (6C) : toujours chargé, quelle que soit la distance ; tant qu'il se charge, il retient toute la scène.
+            let rayon = f.toujours ? ${reelSwift(RAYON_DECOR)} : max(0.001, f.r)
+            let dist = f.toujours ? 0 : simd_length(ancre - SIMD3(f.x, f.y, f.z))
             let seuilDech = rayon + rayon * ${reelSwift(MARGE_DECHARGEMENT_ZONE)}
             var etat = zonesEtat[nom] ?? 0
             if etat == 0 {
@@ -2324,7 +2327,7 @@ struct Hscene3dHumalis {
             case "sphere": boites.append((f.x, f.z, f.r * f.e, f.r * f.e))
             case "mod", "veh", "perso": boites.append((f.x, f.z, f.e, f.e))
             case "terrain": boites.append((f.x, f.z, f.l / 2, f.p / 2))
-            case "zone", "morceau": boites.append((f.x, f.z, f.r, f.r))
+            case "zone", "morceau" where !f.toujours: boites.append((f.x, f.z, f.r, f.r))
             default: break
             }
         }

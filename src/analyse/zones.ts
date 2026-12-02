@@ -2,6 +2,8 @@
  * L'analyse sémantique du monde par morceaux (niveau 5E, phrase 48) :
  * - « zone "village" autour de 200, 0, -150 de rayon 180 metres : »
  * - « morceau "foret-nord.hscene" autour de 0, 0, -400 de rayon 240 metres »
+ * et le décor du niveau 6C (phrase 53) : « decor "village.hscene" [a x, y, z] », la ligne « repere "…" a … »
+ * (acceptée seulement dans un fichier .hscene) et la valeur « repere "…" dans "….hscene" ».
  */
 import type { Instruction } from '../parser/ast.js';
 import type { FormeScene } from '../parser/ast-jeux.js';
@@ -32,7 +34,9 @@ export function formeZone(hote: Hote, forme: FormeScene): void {
     parcourirCorps(forme.corps ?? [], (i) => {
       if (i.type !== 'FormeScene') return;
       aUneForme = true;
-      if (i.genre === 'zone' || i.genre === 'morceau') {
+      if (i.genre === 'morceau' && i.toujours) {
+        hote.erreur(`un décor est toujours chargé : il ne se place pas dans une zone. Écrivez « decor "${i.fichier ?? 'village.hscene'}" » directement dans la scène 3d.`, i.ligne);
+      } else if (i.genre === 'zone' || i.genre === 'morceau') {
         hote.erreur(`une zone ne peut pas contenir une autre zone ni un morceau : placez « ${i.nomZone ?? i.fichier ?? i.genre} » directement dans la scène 3d.`, i.ligne);
       } else if (INTERDITS_DANS_ZONE.has(i.genre)) {
         const nom = i.genre === 'vue' || i.genre === 'poursuite' ? 'la caméra' : i.genre === 'soleil' ? 'le soleil' : i.genre === 'ambiante' ? 'la lumière ambiante' : `le ${i.genre}`;
@@ -41,6 +45,25 @@ export function formeZone(hote: Hote, forme: FormeScene): void {
     });
     if (!aUneForme) {
       hote.avertissement(`la zone « ${forme.nomZone ?? ''} » ne contient aucune forme.`, forme.ligne);
+    }
+    return;
+  }
+
+  if (forme.genre === 'repere') {
+    hote.erreur(`un repère se pose dans un fichier .hscene (préparé dans l’éditeur de scène, puis posé par decor "village.hscene") : il se lit ensuite par repere "${forme.nomRepere ?? 'depart'}" dans "village.hscene".`, forme.ligne);
+    return;
+  }
+
+  if (forme.genre === 'morceau' && forme.toujours) {
+    if (forme.fichier !== undefined && !EXTENSION_HSCENE.test(forme.fichier)) {
+      hote.erreur(`« ${forme.fichier} » n’est pas un décor : un décor est un fichier .hscene, préparé dans l’éditeur de scène (ex. decor "village.hscene").`, forme.ligne);
+    }
+    // Le décor est converti à la compilation : sa place est faite de nombres écrits.
+    for (const e of [forme.x, forme.y, forme.z]) {
+      if (e && e.type !== 'Nombre') {
+        hote.erreur('la place d’un décor est faite de nombres écrits (le décor est posé à la compilation) : decor "village.hscene" a 100, 0, -50', forme.ligne);
+        break;
+      }
     }
     return;
   }
