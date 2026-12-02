@@ -24,6 +24,7 @@ import android.opengl.GLES30
 import android.opengl.GLSurfaceView
 import android.opengl.GLUtils
 import android.view.MotionEvent
+import android.view.View
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.runtime.Composable
@@ -2330,6 +2331,9 @@ fun Scene3dHumalis(
                 setEGLConfigChooser(8, 8, 8, 8, 24, 0)
                 setRenderer(moteur)
                 renderMode = GLSurfaceView.RENDERMODE_CONTINUOUSLY
+                // La description de la scène, sur la vue elle-même : celle du modificateur n'arrive pas à TalkBack.
+                this.contentDescription = description
+                importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_YES
                 // Les doigts : le toucher d'une fiche, et le doigt qui glisse joue la souris.
                 var avant = HashMap<Int, Pair<Float, Float>>()
                 setOnTouchListener { v, e ->
@@ -2350,7 +2354,8 @@ fun Scene3dHumalis(
                 }
             }
         },
-        modifier = Modifier.fillMaxWidth().aspectRatio((largeur / hauteur).toFloat()).semantics { contentDescription = description; testTag = id },
+        update = { vue -> vue.contentDescription = description },
+        modifier = Modifier.fillMaxWidth().aspectRatio((largeur / hauteur).toFloat()).semantics { testTag = id },
     )
 }
 `;

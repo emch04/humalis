@@ -905,13 +905,15 @@ struct RangeeHumalis<Contenu: View>: View {
     var milieu = false
     @ViewBuilder let contenu: () -> Contenu
     var body: some View {
+        // Chaque rangée est un groupe pour VoiceOver : ses places y sont lues de gauche à droite (rang).
         if milieu {
             Color.clear
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
-                .overlay { ZStack { contenu() } }
+                .overlay { ZStack { contenu() }.accessibilityElement(children: .contain) }
         } else {
             ZStack { contenu() }
                 .frame(maxWidth: .infinity)
+                .accessibilityElement(children: .contain)
         }
     }
 }
@@ -919,6 +921,8 @@ struct RangeeHumalis<Contenu: View>: View {
 /// Une des neuf places : ses éléments empilés du bord vers le centre (en bas, le premier écrit est au bord).
 struct PlaceHumalis<Contenu: View>: View {
     let alignement: Alignment
+    /// L'ordre de lecture dans la rangée (VoiceOver) : 0 à gauche, 1 au centre, 2 à droite.
+    var rang = 0
     @ViewBuilder let contenu: () -> Contenu
     @Environment(\.tailleSceneHumalis) private var tailleScene
     var body: some View {
@@ -930,6 +934,7 @@ struct PlaceHumalis<Contenu: View>: View {
             .frame(maxWidth: alignement.horizontal == .center ? large : large / 3, alignment: Alignment(horizontal: alignement.horizontal, vertical: .center))
             .frame(maxWidth: .infinity, maxHeight: alignement.vertical == .center ? .infinity : nil, alignment: alignement)
             .accessibilityElement(children: .contain)
+            .accessibilitySortPriority(Double(3 - rang))
     }
 }
 

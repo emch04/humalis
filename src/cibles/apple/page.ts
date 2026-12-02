@@ -1933,7 +1933,7 @@ export class GenerateurPage implements HotePage {
               if (entrees.length === 0) continue;
               vide = false;
               const enBas = place.startsWith('bas');
-              e.bloc(`PlaceHumalis(alignement: ${alignements[place]}) {`, () => {
+              e.bloc(`PlaceHumalis(alignement: ${alignements[place]}, rang: ${rangee.indexOf(place)}) {`, () => {
                 const ordre = enBas ? [...entrees].reverse() : entrees;
                 ordre.forEach((entree) => {
                   if (!enBas) return this.ecrireNoeud(e, entree.noeud);

@@ -366,8 +366,8 @@ describe('Apple, Android et Windows', () => {
     const code = tout(res.fichiers);
     expect(code).toContain('.overlay {');
     expect(code).toContain('ParDessusHumalis(scene: "scene-course")');
-    expect(code).toContain('PlaceHumalis(alignement: .topLeading)');
-    expect(code).toContain('PlaceHumalis(alignement: .bottomTrailing)');
+    expect(code).toContain('PlaceHumalis(alignement: .topLeading, rang: 0)');
+    expect(code).toContain('PlaceHumalis(alignement: .bottomTrailing, rang: 2)');
     expect(code).toContain('.accessibilitySortPriority(2)');
     expect(code).toContain('CaseVueDessusHumalis(scene: "scene-course", rang: 0, largeur: 160, hauteur: 160, largeurScene: 960)');
     expect(code).toMatch(/Forme3dJeu\(genre: "dessus"[^\n]*k: 0[^\n]*hauteurVue: /);
@@ -386,7 +386,8 @@ describe('Apple, Android et Windows', () => {
     expect(jeux).toContain('g.safeAreaInsets.top');
     // Les côtés au tiers de la largeur ; le milieu en surcouche, qui déborde sans pousser les autres rangées.
     expect(jeux).toContain('large / 3');
-    expect(jeux).toContain('.overlay { ZStack { contenu() } }');
+    expect(jeux).toContain('.overlay { ZStack { contenu() }.accessibilityElement(children: .contain) }');
+    expect(jeux).toContain('.accessibilitySortPriority(Double(3 - rang))');
     expect(equilibre(jeux3d)).toBe(true);
     expect(equilibre(jeux)).toBe(true);
     const deux = tout(genererProjetApple(compiler(source2d).application!, { nom: 'jeu', source: 'jeu.humalis' }).fichiers);
@@ -399,7 +400,12 @@ describe('Apple, Android et Windows', () => {
     expect(res.diagnostics.filter((d) => d.gravite === 'erreur')).toEqual([]);
     const code = tout(res.fichiers);
     expect(code).toContain('ParDessusHumalis(scene = "scene-course", modifier = Modifier.matchParentSize())');
-    expect(code).toContain('PlaceHumalis(Alignment.TopStart, Alignment.Start)');
+    // TalkBack lit rangée par rangée (haut, milieu, bas), puis de gauche à droite dans la rangée, puis dans l'ordre
+    // écrit dans la place ; sans cela il suit la géométrie (la colonne du centre, plus large, passait avant la droite).
+    expect(code).toContain('PlaceHumalis(Alignment.TopStart, Alignment.Start, rang = 0)');
+    expect(code).toContain('PlaceHumalis(Alignment.BottomEnd, Alignment.End, rang = 2)');
+    expect(code).toContain('RangeeHumalis(rang = 0)');
+    expect(code).toContain('RangeeHumalis(milieu = true, rang = 1)');
     expect(code).toContain('traversalIndex = 0f');
     expect(code).toContain('CaseVueDessusHumalis(scene = "scene-course", rang = 0, largeur = 160.0, hauteur = 160.0, largeurScene = 960.0)');
     const jeux3d = fichier(res.fichiers, '/Jeux3D.kt');
@@ -409,8 +415,14 @@ describe('Apple, Android et Windows', () => {
     const jeux = fichier(res.fichiers, '/Jeux.kt');
     expect(jeux).toContain('WindowInsets.safeDrawing');
     expect(jeux).toContain('object CasesVueDessusHumalis');
-    expect(code).toContain('RangeeHumalis(milieu = true)');
+    expect(jeux).toContain('.semantics { isTraversalGroup = true; traversalIndex = rang.toFloat() }');
+    expect(jeux).toContain('import androidx.compose.ui.semantics.traversalIndex');
     expect(jeux).toContain('Modifier.wrapContentHeight(unbounded = true)');
+    // La description de la scène 3d est posée sur la GLSurfaceView elle-même : celle du modificateur de l'AndroidView
+    // n'arrive pas à TalkBack (vu dans l'émulateur : la scène n'était pas dans l'arbre d'accessibilité).
+    expect(jeux3d).toContain('this.contentDescription = description');
+    expect(jeux3d).toContain('importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_YES');
+    expect(jeux3d).toContain('update = { vue -> vue.contentDescription = description }');
     expect(jeux).toContain('1f / 3f');
     expect(equilibre(jeux3d)).toBe(true);
     expect(equilibre(jeux)).toBe(true);
