@@ -15,6 +15,7 @@ import { genererProjetMoteur } from '../src/cibles/moteur/projet.js';
 import { genererProjetApple } from '../src/cibles/apple/projet.js';
 import { genererProjetAndroid } from '../src/cibles/android/projet.js';
 import { genererProjetWindows } from '../src/cibles/windows/projet.js';
+import { son3dCs } from '../src/cibles/windows/son3d.js';
 import { JEUX3D_JS } from '../src/cibles/commun/jeux3d-web.js';
 import { JEUX_JS } from '../src/cibles/commun/jeux-web.js';
 import { PHYSIQUE_JS } from '../src/cibles/commun/physique-web.js';
@@ -347,6 +348,42 @@ describe('Étape 5G — le son 3D (phrases 51 et 52)', () => {
       expect(windows.diagnostics.filter((d) => d.gravite === 'erreur')).toEqual([]);
       const cs = [...windows.fichiers.entries()].filter(([k]) => k.endsWith('.cs')).map(([, v]) => v).join('\n');
       expect(cs).toContain('Son3dHumalis');
+    });
+    it('Windows : Hexa.NET.MiniAudio et HexaGen.Runtime épinglés à la version exacte, seulement quand une scène a du son 3d', () => {
+      const lire = (src: string) => [...genererProjetWindows(compiler(src).application!, { nom: 'p', source: 'p.humalis' }).fichiers.entries()];
+      const avec = lire(page(['son "riviere.wav" a 12, 0, -20 en boucle']));
+      const csproj = avec.find(([k]) => k.endsWith('.csproj'))![1];
+      expect(csproj).toContain('<PackageReference Include="Hexa.NET.MiniAudio" Version="[1.0.1]" />');
+      expect(csproj).toContain('<PackageReference Include="HexaGen.Runtime" Version="[1.1.24]" />');
+      const sans = lire(page(['cube a 0, 0, 0 de 1 par 1 par 1']));
+      const csprojSans = sans.find(([k]) => k.endsWith('.csproj'))![1];
+      expect(csprojSans).not.toContain('Hexa');
+      expect(sans.find(([k]) => k === 'LISEZMOI.md')![1]).not.toContain('miniaudio');
+    });
+
+    it('le LISEZMOI produit cite miniaudio et ses paquets avec leurs licences, sur chaque cible native', () => {
+      const app = compiler(page(['son "riviere.wav" a 12, 0, -20 en boucle'])).application!;
+      const sons = new Map([['miniaudio/miniaudio.h', '/* miniaudio */']]);
+      const windows = genererProjetWindows(app, { nom: 'p', source: 'p.humalis' }).fichiers.get('LISEZMOI.md')!;
+      expect(windows).toMatch(/miniaudio 0\.11\.25.*MIT-0/s);
+      expect(windows).toMatch(/Hexa\.NET\.MiniAudio 1\.0\.1.*MIT/s);
+      expect(windows).toMatch(/HexaGen\.Runtime 1\.1\.24.*MIT/s);
+      expect(windows).toMatch(/win-x64.*win-arm64|win-arm64.*win-x64/s);
+      const apple = [...genererProjetApple(app, { nom: 'p', source: 'p.humalis', miniaudio: sons }).fichiers.entries()].find(([k]) => k.endsWith('LISEZMOI.md'))![1];
+      const android = [...genererProjetAndroid(app, { nom: 'p', source: 'p.humalis', miniaudio: sons }).fichiers.entries()].find(([k]) => k.endsWith('LISEZMOI.md'))![1];
+      for (const l of [apple, android]) expect(l).toMatch(/miniaudio 0\.11\.25.*MIT-0/s);
+    });
+
+    it('la même spatialisation des deux côtés : atténuation et Doppler de miniaudio coupés, ceux de Humalis appliqués', () => {
+      const cs = son3dCs(false);
+      const reglagesC = [...SON_C.matchAll(/ma_sound_set_(spatialization_enabled|positioning|attenuation_model|doppler_factor)\(&v->son, ([^)]+)\)/g)].map((m) => `${m[1]}=${m[2]}`);
+      expect(reglagesC).toEqual(['spatialization_enabled=MA_TRUE', 'positioning=ma_positioning_absolute', 'attenuation_model=ma_attenuation_model_none', 'doppler_factor=0.0f']);
+      expect(cs).toContain('SoundSetSpatializationEnabled(v.Son, 1)');
+      expect(cs).toContain('SoundSetPositioning(v.Son, MaPositioning.Absolute)');
+      expect(cs).toContain('SoundSetAttenuationModel(v.Son, MaAttenuationModel.None)');
+      expect(cs).toContain('SoundSetDopplerFactor(v.Son, 0)');
+      expect(SON_C).toContain('ma_engine_listener_set_world_up(&moteur, 0, 0.0f, 1.0f, 0.0f)');
+      expect(cs).toContain('EngineListenerSetWorldUp(moteur, 0, 0, 1, 0)');
     });
   });
 

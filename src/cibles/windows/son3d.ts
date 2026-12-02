@@ -11,6 +11,8 @@ import { VERSION_MINIAUDIO } from '../commun/son-natif.js';
 
 /** Le paquet NuGet : miniaudio 0.11.25 compilé pour win-x64 et win-arm64. */
 export const PAQUET_SON_WINDOWS = { nom: 'Hexa.NET.MiniAudio', version: '1.0.1' } as const;
+/** Sa dépendance, épinglée elle aussi : la version que Hexa.NET.MiniAudio 1.0.1 demande. */
+export const PAQUET_RUNTIME_SON_WINDOWS = { nom: 'HexaGen.Runtime', version: '1.1.24' } as const;
 
 /** `Humalis/Son3D.cs`. Avec la physique, les murs coupent le son (rayon « murs seuls » de Jolt). */
 export function son3dCs(physique: boolean): string {

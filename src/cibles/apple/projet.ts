@@ -8,7 +8,7 @@ import { XML_SWIFT } from './xml.js';
  */
 import { PAQUET_JOLT, PHYSIQUE_SWIFT, paquetJolt } from './physique.js';
 import { PAQUET_SON, paquetSon, son3dSwift } from './son3d.js';
-import { emploieLeSon3d } from '../commun/son-natif.js';
+import { emploieLeSon3d, lisezmoiSon3d } from '../commun/son-natif.js';
 import { emploieDesTexturesKtx2, TEXTURES_CPP, TEXTURES_H, VERSION_BASIS } from '../commun/textures-natif.js';
 import { VERSION_IOS, VERSION_MACOS } from './xcode.js';
 import { avertissementsLiensVersUnFichier } from '../commun/liens-fichiers.js';
@@ -1527,7 +1527,7 @@ import TexturesHumalis
   fichiers.set('publier/envoyer.plist', reglagesExport('app-store-connect', options.equipe, 'upload'));
   fichiers.set('publier/mac.plist', reglagesExport('developer-id', options.equipe));
   fichiers.set(MARQUE_APPLE, `Projet produit par Humalis depuis ${options.source}.\nLe compilateur réécrit ce dossier à chaque compilation.\n`);
-  fichiers.set('LISEZMOI.md', lisezmoi(nom, options) + (formes ? lisezmoiFormes(nom, application, formes) : '') + lisezmoiDonneesComptes(application, identifiantApp, options.equipe, domaineCles));
+  fichiers.set('LISEZMOI.md', lisezmoi(nom, options) + (formes ? lisezmoiFormes(nom, application, formes) : '') + lisezmoiDonneesComptes(application, identifiantApp, options.equipe, domaineCles) + (avecSon3d ? lisezmoiSon3d('ses sources sont téléchargées une fois à la compilation, vérifiées par leur empreinte SHA-256 et compilées dans le paquet local `SonHumalis`, avec leur licence.') : ''));
   return { fichiers, diagnostics };
 }
 

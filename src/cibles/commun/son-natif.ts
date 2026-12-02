@@ -464,3 +464,15 @@ target_compile_options(sonhumalis PRIVATE -O2)
 target_compile_definitions(sonhumalis PRIVATE NDEBUG)
 target_link_libraries(sonhumalis log m dl)
 `;
+
+/**
+ * La section « Logiciels inclus » du LISEZMOI produit quand une scène a du son 3d : miniaudio et sa licence, et sur
+ * Windows les paquets qui l'apportent déjà compilé. `paquets` : les paquets NuGet, avec leur version exacte.
+ */
+export function lisezmoiSon3d(comment: string, paquets: readonly { nom: string; version: string; licence: string }[] = []): string {
+  return `
+## Logiciels inclus : le son 3d
+
+- miniaudio ${VERSION_MINIAUDIO} (https://miniaud.io), au choix dans le domaine public ou sous licence MIT-0 : ${comment}
+${paquets.map((p) => `- ${p.nom} ${p.version}, licence ${p.licence}, version exacte épinglée dans le projet.\n`).join('')}`;
+}

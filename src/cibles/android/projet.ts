@@ -9,7 +9,7 @@ import { XML_KT } from './xml.js';
  */
 import { PHYSIQUE_KT, fichiersCppAndroid } from './physique.js';
 import { fichiersSonAndroid, son3dKotlin } from './son3d.js';
-import { emploieLeSon3d } from '../commun/son-natif.js';
+import { emploieLeSon3d, lisezmoiSon3d } from '../commun/son-natif.js';
 import { JEUX_KT, cartesKotlin } from './jeux.js';
 import { JEUX3D_KT, dessins3dKotlin } from './jeux3d.js';
 import { CMAKE_TEXTURES_ANDROID, TEXTURES_CPP, TEXTURES_H, TEXTURES_JNI_CPP, emploieDesTexturesKtx2 } from '../commun/textures-natif.js';
@@ -1277,7 +1277,7 @@ export function genererProjetAndroid(complete: Application, options: OptionsAndr
   }
   fichiers.set('.gitignore', IGNORES_GIT);
   fichiers.set(MARQUE_ANDROID, `Projet produit par Humalis depuis ${options.source}.\nLe compilateur réécrit ce dossier à chaque compilation.\n`);
-  fichiers.set('LISEZMOI.md', lisezmoi(nom, identifiant, serveur) + lisezmoiFormes(application) + (modules.length ? `\n## La montre et la télévision\n\n${modules.map((m) => (m === 'montre' ? '- `montre/` : l\'application Wear OS (Compose for Wear OS), pour Wear OS 3 et plus.' : '- `tele/` : l\'application Android TV (Compose for TV), menée à la télécommande.')).join('\n')}\n\n\`gradle assembleDebug\` construit les ${modules.length + 1} applications ; chacune s'installe sur son appareil.\n` : ''));
+  fichiers.set('LISEZMOI.md', lisezmoi(nom, identifiant, serveur) + lisezmoiFormes(application) + (avecSon3d ? lisezmoiSon3d('ses sources sont téléchargées une fois à la compilation, vérifiées par leur empreinte SHA-256 et compilées par CMake dans la bibliothèque `sonhumalis`, avec leur licence.') : '') + (modules.length ? `\n## La montre et la télévision\n\n${modules.map((m) => (m === 'montre' ? '- `montre/` : l\'application Wear OS (Compose for Wear OS), pour Wear OS 3 et plus.' : '- `tele/` : l\'application Android TV (Compose for TV), menée à la télécommande.')).join('\n')}\n\n\`gradle assembleDebug\` construit les ${modules.length + 1} applications ; chacune s'installe sur son appareil.\n` : ''));
   return { fichiers, diagnostics };
 }
 

@@ -1,6 +1,6 @@
 import { utilisePersistance, utiliseXml } from '../../ri/actions.js';
-import { PAQUET_SON_WINDOWS, son3dCs } from './son3d.js';
-import { emploieLeSon3d, VERSION_MINIAUDIO } from '../commun/son-natif.js';
+import { PAQUET_RUNTIME_SON_WINDOWS, PAQUET_SON_WINDOWS, son3dCs } from './son3d.js';
+import { emploieLeSon3d, lisezmoiSon3d, VERSION_MINIAUDIO } from '../commun/son-natif.js';
 import { JOURNAL_CS } from '../commun/journal.js';
 import { PERSISTANCE_CS } from './persistance.js';
 import { XML_CS } from './xml.js';
@@ -345,7 +345,7 @@ ${PAQUETS_REUNION_WINDOWS.map((p) => `    <PackageReference Include="${p.nom}" V
   </ItemGroup>
 ` : ''}${troisD ? `  <!-- La 3d : Direct3D 11 par Vortice (licence MIT), seulement quand une page a une scène 3d. -->
   <ItemGroup>
-${PAQUETS_3D_WINDOWS.map((p) => `    <PackageReference Include="${p.nom}" Version="${p.version}" />`).join('\n')}${physique ? `\n    <!-- La physique des jeux : Jolt par JoltPhysicsSharp (licence MIT). -->\n    <PackageReference Include="${PAQUET_PHYSIQUE_WINDOWS.nom}" Version="${PAQUET_PHYSIQUE_WINDOWS.version}" />` : ''}${son3d ? `\n    <!-- Le son 3d : miniaudio ${VERSION_MINIAUDIO} déjà compilé, par Hexa.NET.MiniAudio (licence MIT). -->\n    <PackageReference Include="${PAQUET_SON_WINDOWS.nom}" Version="${PAQUET_SON_WINDOWS.version}" />` : ''}
+${PAQUETS_3D_WINDOWS.map((p) => `    <PackageReference Include="${p.nom}" Version="${p.version}" />`).join('\n')}${physique ? `\n    <!-- La physique des jeux : Jolt par JoltPhysicsSharp (licence MIT). -->\n    <PackageReference Include="${PAQUET_PHYSIQUE_WINDOWS.nom}" Version="${PAQUET_PHYSIQUE_WINDOWS.version}" />` : ''}${son3d ? `\n    <!-- Le son 3d : miniaudio ${VERSION_MINIAUDIO} déjà compilé, par Hexa.NET.MiniAudio (licence MIT) ; versions exactes. -->\n    <PackageReference Include="${PAQUET_SON_WINDOWS.nom}" Version="[${PAQUET_SON_WINDOWS.version}]" />\n    <PackageReference Include="${PAQUET_RUNTIME_SON_WINDOWS.nom}" Version="[${PAQUET_RUNTIME_SON_WINDOWS.version}]" />` : ''}
   </ItemGroup>
 ` : ''}${donnees?.sqlite ? `  <!-- « donnee locale » : une base SQLite sur l'appareil. -->
   <ItemGroup>
@@ -764,7 +764,9 @@ internal static class InitTexturesKtx2Humalis
   fichiers.set('installateur/Application.wxs', paquetWix(app, nomAffiche, application.site?.nom ?? options.nom, options.identifiant ?? `humalis.${options.nom}`));
   fichiers.set('.config/dotnet-tools.json', OUTILS_DOTNET);
   fichiers.set('publier.ps1', scriptPublierWindows(app, nomAffiche));
-  fichiers.set('LISEZMOI.md', lisezmoi(options.nom, options, formes, avecEnregistrement, donnees));
+  fichiers.set('LISEZMOI.md', lisezmoi(options.nom, options, formes, avecEnregistrement, donnees) + (fichiers.has('Humalis/Son3D.cs')
+    ? lisezmoiSon3d('il est déjà compilé dans le paquet Hexa.NET.MiniAudio, pour Windows x64 (`win-x64`) et ARM64 (`win-arm64`) ; `dotnet publish -r …` met dans le `.exe` la bibliothèque `miniaudio.dll` de cette architecture.', [{ ...PAQUET_SON_WINDOWS, licence: 'MIT' }, { ...PAQUET_RUNTIME_SON_WINDOWS, licence: 'MIT' }])
+    : ''));
   // Le débogueur de Visual Studio (« Uniquement mon code ») ne s'arrête pas dans la bibliothèque produite.
   for (const [chemin, contenu] of fichiers) if (estBibliotheque(chemin, contenu)) fichiers.set(chemin, horsCodeUtilisateur(contenu));
   // Avec les lignes Humalis (compile), le C# sans ligne Humalis est caché au débogueur, comme le reste du code produit (lignes-humalis.ts).
