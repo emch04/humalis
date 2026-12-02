@@ -4044,7 +4044,7 @@ export const VOCABULAIRE: readonly EntreeVocabulaire[] = [
     cibles: serveurSeul('src/humalis/emails.ts : @astratra/notify et SMTP'),
     couvre: [],
     description:
-      'Dans le serveur, « emails » lui donne de quoi envoyer des e-mails. Le service d’envoi se choisit dans le .env : un serveur SMTP (HUMALIS_EMAILS_HOTE, HUMALIS_EMAILS_PORT et HUMALIS_EMAILS_EXPEDITEUR, avec HUMALIS_EMAILS_UTILISATEUR et HUMALIS_EMAILS_MOT_DE_PASSE s’il en demande), ou la clé de l’API de Brevo (BREVO_API_KEY et BREVO_EXPEDITEUR), sans serveur SMTP.',
+      'Dans le serveur, « emails » lui donne de quoi envoyer des e-mails. Le serveur d’envoi (SMTP) se choisit dans le .env : HUMALIS_EMAILS_HOTE, HUMALIS_EMAILS_PORT et HUMALIS_EMAILS_EXPEDITEUR, avec HUMALIS_EMAILS_UTILISATEUR et HUMALIS_EMAILS_MOT_DE_PASSE s’il en demande.',
     exemple: 'serveur "boutique" :\n    emails\n    invitations vers "bienvenue"\n    mot de passe oublie vers "bienvenue"\n    route "equipe" :\n        seul admin peut lire comptes\n        seul admin peut supprimer comptes\n\npage "accueil" :\n    titre "Accueil"\n    champ email "Adresse"\n    bouton "Go"\n    quand l\'utilisateur clique sur "Go" :\n        inviter champ "Adresse"\n\npage "bienvenue" :\n    titre "Bienvenue"\n    champ mot de passe "Nouveau"\n    bouton "Valider"\n    quand l\'utilisateur clique sur "Valider" :\n        choisir le mot de passe avec champ "Nouveau"',
     statut: 'supporte',
     etape: 9,

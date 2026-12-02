@@ -1902,7 +1902,7 @@ ${avecLogique(serveur) ? `  /** Comment écrire tout ou rien ; par défaut, en m
   revocations?: RevocationStore;
   /** Ce que GET /sante vérifie (la base répond, le serveur ne s'arrête pas) ; par défaut, toujours prêt. */
   sante?: () => Promise<boolean>;${avecEmails(serveur) ? `
-  /** Les e-mails ; par défaut, le service d'envoi du .env : SMTP (HUMALIS_EMAILS_HOTE, HUMALIS_EMAILS_PORT, HUMALIS_EMAILS_EXPEDITEUR) ou la clé de Brevo (BREVO_API_KEY). */
+  /** Les e-mails ; par défaut, SMTP vers le serveur d'envoi du .env (HUMALIS_EMAILS_HOTE, HUMALIS_EMAILS_PORT, HUMALIS_EMAILS_EXPEDITEUR). */
   emails?: Emails;` : ''}${comptes ? `
   /** Les empreintes des liens envoyés par e-mail ; par défaut, en mémoire. */
   jetons?: PasswordResetStore;` : ''}
@@ -2828,9 +2828,9 @@ function lisezmoiEnPlus(serveur: ServeurRI): string {
     lignes.push(`\nL'inscription libre : \`POST /auth/inscription\` (\`{ email, motDePasse, champs }\`, dix par heure et par adresse IP) crée un compte au rôle « ${serveur.inscriptionLibre.role} », qui ne se connecte qu'après \`POST /auth/confirmation\` (\`{ jeton }\`, le jeton du lien, valable 24 heures). La réponse est la même que l'adresse ait déjà un compte ou non ; une inscription jamais confirmée est vidée au bout de sept jours.`);
   }
   if (serveur.invitations || serveur.inscriptionLibre || serveur.motDePasseOublie) {
-    lignes.push(`\nLes liens envoyés par e-mail ont besoin du service d'envoi (un serveur SMTP : \`HUMALIS_EMAILS_HOTE\`, \`HUMALIS_EMAILS_PORT\`, \`HUMALIS_EMAILS_EXPEDITEUR\` ; ou la clé de Brevo : \`BREVO_API_KEY\`, \`BREVO_EXPEDITEUR\`) et de \`HUMALIS_ADRESSE_SITE\`. Le jeton est dans le fragment de l'adresse, le serveur n'en garde que l'empreinte, et il ne sert qu'une fois (\`src/humalis/comptes.ts\`).`);
+    lignes.push(`\nLes liens envoyés par e-mail ont besoin du serveur d'envoi (\`HUMALIS_EMAILS_HOTE\`, \`HUMALIS_EMAILS_PORT\`, \`HUMALIS_EMAILS_EXPEDITEUR\`) et de \`HUMALIS_ADRESSE_SITE\`. Le jeton est dans le fragment de l'adresse, le serveur n'en garde que l'empreinte, et il ne sert qu'une fois (\`src/humalis/comptes.ts\`).`);
   } else if (serveur.emails) {
-    lignes.push(`\nLes e-mails partent par SMTP, vers le serveur d'envoi choisi dans le \`.env\` : \`HUMALIS_EMAILS_HOTE\`, \`HUMALIS_EMAILS_PORT\`, \`HUMALIS_EMAILS_EXPEDITEUR\`, et si besoin \`HUMALIS_EMAILS_UTILISATEUR\` et \`HUMALIS_EMAILS_MOT_DE_PASSE\` ; ou, sans serveur SMTP, par l'API de Brevo avec \`BREVO_API_KEY\` et \`BREVO_EXPEDITEUR\` (\`src/humalis/emails.ts\`).`);
+    lignes.push(`\nLes e-mails partent par SMTP, vers le serveur d'envoi choisi dans le \`.env\` : \`HUMALIS_EMAILS_HOTE\`, \`HUMALIS_EMAILS_PORT\`, \`HUMALIS_EMAILS_EXPEDITEUR\`, et si besoin \`HUMALIS_EMAILS_UTILISATEUR\` et \`HUMALIS_EMAILS_MOT_DE_PASSE\` (\`src/humalis/emails.ts\`).`);
   }
   return lignes.length > 0 ? lignes.join('\n') + '\n' : '';
 }

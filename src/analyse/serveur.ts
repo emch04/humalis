@@ -126,7 +126,7 @@ export function analyserServeur(serveur: Serveur, diagnostics: Diagnostic[], pag
   // Les anciennes formes (« ia par … ») compilent encore, pour ne casser aucun projet ; le service se choisit maintenant dans le .env.
   const besoins = [
     { mot: 'ia', besoin: serveur.ia, reglages: 'le service se choisit dans le .env (HUMALIS_IA_ADRESSE, HUMALIS_IA_MODELE)' },
-    { mot: 'emails', besoin: serveur.emails, reglages: "le service d'envoi se choisit dans le .env : un serveur SMTP (HUMALIS_EMAILS_HOTE, HUMALIS_EMAILS_PORT, HUMALIS_EMAILS_EXPEDITEUR) ou la clé de Brevo (BREVO_API_KEY, BREVO_EXPEDITEUR)" },
+    { mot: 'emails', besoin: serveur.emails, reglages: "le serveur d'envoi (SMTP) se choisit dans le .env (HUMALIS_EMAILS_HOTE, HUMALIS_EMAILS_PORT, HUMALIS_EMAILS_EXPEDITEUR)" },
     { mot: 'paiements', besoin: serveur.paiements, reglages: 'le service de paiement se branche dans le .env (HUMALIS_PAIEMENT_ADRESSE, HUMALIS_PAIEMENT_SECRET)' },
   ];
   for (const { mot, besoin, reglages } of besoins) {

@@ -136,8 +136,8 @@ ${serveur.changeDeRole ? "      routeRoles.post('/:id/role', ...acces.seulAdmin,
 }
 
 /** .env.exemple : les réglages des e-mails et des liens. */
-export const ENV_EMAILS = `# Les e-mails (« emails ») : le serveur d'envoi SMTP de votre choix, ou la clé de Brevo plus bas.
-# Rien par défaut : sans l'un ni l'autre, rien ne part et le serveur le dit.
+export const ENV_EMAILS = `# Les e-mails (« emails ») : le serveur d'envoi SMTP de votre choix. Rien par défaut :
+# sans hôte, port et adresse d'envoi, rien ne part et le serveur le dit.
 # Port 465 : chiffré dès la connexion ; tout autre port : STARTTLS exigé (sauf sur cette machine, localhost).
 HUMALIS_EMAILS_HOTE=
 HUMALIS_EMAILS_PORT=
@@ -145,10 +145,6 @@ HUMALIS_EMAILS_EXPEDITEUR=
 # L'identifiant et le mot de passe SMTP, si le serveur d'envoi en demande (les deux ensemble).
 HUMALIS_EMAILS_UTILISATEUR=
 HUMALIS_EMAILS_MOT_DE_PASSE=
-# Ou, sans serveur SMTP : la clé de l'API de Brevo et une adresse d'un domaine vérifié chez Brevo.
-# Si HUMALIS_EMAILS_HOTE est réglé, c'est le serveur SMTP qui sert.
-BREVO_API_KEY=
-BREVO_EXPEDITEUR=
 # Combien d'e-mails ce serveur envoie par heure au plus (100 par défaut).
 HUMALIS_EMAILS_PAR_HEURE=
 `;
@@ -189,34 +185,20 @@ export const CLES_EMAILS = `      {
         help: "Une adresse que votre service d'envoi accepte comme expéditeur.",
         where: "Les réglages de votre service d'envoi",
       },
-      {
-        key: 'BREVO_API_KEY',
-        label: 'Clé API de Brevo',
-        help: "Pour envoyer par l'API de Brevo, sans serveur SMTP. Le serveur SMTP passe avant, s'il est réglé.",
-        where: 'Brevo, SMTP et API, onglet Clés API',
-      },
-      {
-        key: 'BREVO_EXPEDITEUR',
-        label: "Adresse d'envoi chez Brevo",
-        help: 'Une adresse d’un domaine vérifié chez Brevo.',
-        where: 'Brevo, Expéditeurs et domaines',
-      },
 `;
 
 /** Les réglages qui manquent, dans les messages du serveur produit. */
-export const REGLAGES_EMAILS = 'HUMALIS_EMAILS_HOTE, HUMALIS_EMAILS_PORT, HUMALIS_EMAILS_EXPEDITEUR, ou BREVO_API_KEY et BREVO_EXPEDITEUR';
+export const REGLAGES_EMAILS = 'HUMALIS_EMAILS_HOTE, HUMALIS_EMAILS_PORT, HUMALIS_EMAILS_EXPEDITEUR';
 
 /** src/humalis/emails.ts */
 export const EMAILS = String.raw`import { createMailer } from '@astratra/notify';
 import nodemailer from 'nodemailer';
 
 /**
- * Produit par Humalis : les e-mails du serveur, par @astratra/notify. Celui qui déploie choisit le service dans le .env :
- * un serveur d'envoi SMTP (HUMALIS_EMAILS_HOTE…), ou la clé de l'API de Brevo (BREVO_API_KEY), sans serveur SMTP à régler.
+ * Produit par Humalis : les e-mails du serveur, par @astratra/notify et SMTP, vers le serveur d'envoi choisi dans le .env.
  * Les réglages sont relus à chaque envoi, pour qu'un changement dans le coffre serve aussitôt.
- * Rien ici ne montre un mot de passe ni une clé, ni dans un journal, ni dans une erreur.
+ * Rien ici ne montre un mot de passe, ni dans un journal, ni dans une erreur.
  */
-const URL_BREVO = 'https://api.brevo.com/v3/smtp/email';
 const ADRESSE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 const HEURE = 60 * 60 * 1000;
 
@@ -239,12 +221,6 @@ export interface ReglagesSmtp {
   port: number;
   utilisateur: string;
   motDePasse: string;
-  expediteur: string;
-}
-
-/** La clé de l'API de Brevo et l'adresse d'envoi : l'autre façon d'envoyer, sans serveur SMTP. */
-export interface ReglagesBrevo {
-  cleBrevo: string;
   expediteur: string;
 }
 
@@ -326,43 +302,23 @@ export function reglagesSmtp(env: Record<string, string | undefined> = process.e
   return { hote, port, utilisateur, motDePasse, expediteur };
 }
 
-/**
- * Le service d'envoi choisi dans le .env : un serveur SMTP réglé passe avant la clé Brevo. La clé Brevo ne part que vers
- * l'adresse fixe de son API : la changer dans le coffre ne peut pas l'envoyer ailleurs.
- */
-export function reglagesEmails(env: Record<string, string | undefined> = process.env, origine?: OrigineSmtp): ReglagesSmtp | ReglagesBrevo | { manque: string } {
-  const lire = (cle: string) => (env[cle] ?? '').trim();
-  const cleBrevo = lire('BREVO_API_KEY');
-  if (lire('HUMALIS_EMAILS_HOTE') || !cleBrevo) {
-    const smtp = reglagesSmtp(env, origine);
-    if ('manque' in smtp && !lire('HUMALIS_EMAILS_HOTE')) return { manque: smtp.manque + ', ou la clé de Brevo (BREVO_API_KEY et BREVO_EXPEDITEUR)' };
-    return smtp;
-  }
-  const expediteur = lire('BREVO_EXPEDITEUR') || lire('HUMALIS_EMAILS_EXPEDITEUR');
-  if (!ADRESSE.test(expediteur)) return { manque: "les e-mails ne sont pas réglés : avec BREVO_API_KEY, renseignez l'adresse d'envoi (BREVO_EXPEDITEUR ou HUMALIS_EMAILS_EXPEDITEUR) dans le .env" };
-  return { cleBrevo, expediteur };
-}
-
 export function creerEmails({
   nom,
   env = process.env,
   transport = transportSmtp,
-  fetch = globalThis.fetch,
   horloge = Date.now,
 }: {
   nom: string;
   env?: Record<string, string | undefined>;
   transport?: TransportEmails;
-  /** L'appel HTTP vers l'API de Brevo ; les tests en donnent un faux. */
-  fetch?: typeof globalThis.fetch;
   horloge?: () => number;
 }): Emails {
   const envois: number[] = [];
   const origine = env === process.env ? ORIGINE_DU_ENV : origineSmtp(env);
   return {
-    pret: () => !('manque' in reglagesEmails(env, origine)),
+    pret: () => !('manque' in reglagesSmtp(env, origine)),
     async envoyer({ a, sujet, texte, html }) {
-      const reglages = reglagesEmails(env, origine);
+      const reglages = reglagesSmtp(env, origine);
       if ('manque' in reglages) {
         console.warn('E-mail non envoyé : ' + reglages.manque + '.');
         return false;
@@ -380,23 +336,6 @@ export function creerEmails({
             from: reglages.expediteur,
             fromName: nom,
             async send(message: { to: string[]; subject: string; text?: string; html?: string }) {
-              if ('cleBrevo' in reglages) {
-                const reponse = await fetch(URL_BREVO, {
-                  method: 'POST',
-                  headers: { 'api-key': reglages.cleBrevo, 'content-type': 'application/json', accept: 'application/json' },
-                  body: JSON.stringify({
-                    sender: { name: nom, email: reglages.expediteur },
-                    to: message.to.map((email) => ({ email })),
-                    subject: message.subject,
-                    textContent: message.text,
-                    ...(message.html ? { htmlContent: message.html } : {}),
-                  }),
-                  signal: AbortSignal.timeout(15_000),
-                });
-                // Le code HTTP seulement : jamais la clé.
-                if (!reponse.ok) throw new Error("Brevo a refusé l'e-mail (HTTP " + String(reponse.status) + ')');
-                return {};
-              }
               try {
                 await transport(reglages, { de: { nom, adresse: reglages.expediteur }, a: message.to, sujet: message.subject, texte: message.text, ...(message.html ? { html: message.html } : {}) });
               } catch (erreur) {
@@ -713,7 +652,7 @@ export function creerComptes({
           return;
         }
         if (pageInvitation === null || !emails.pret() || !adresseDuSite()) {
-          res.status(503).json({ erreur: "les e-mails ne sont pas réglés sur ce serveur (HUMALIS_EMAILS_HOTE, HUMALIS_EMAILS_PORT, HUMALIS_EMAILS_EXPEDITEUR, ou BREVO_API_KEY et BREVO_EXPEDITEUR ; et HUMALIS_ADRESSE_SITE) : l'invitation n'est pas partie" });
+          res.status(503).json({ erreur: "les e-mails ne sont pas réglés sur ce serveur (HUMALIS_EMAILS_HOTE, HUMALIS_EMAILS_PORT, HUMALIS_EMAILS_EXPEDITEUR, HUMALIS_ADRESSE_SITE) : l'invitation n'est pas partie" });
           return;
         }
         const existant = (await usersStore.findByEmail(adresse)) as Compte | null;
@@ -776,7 +715,7 @@ export function creerComptes({
           return;
         }
         if (!emails.pret() || !adresseDuSite()) {
-          res.status(503).json({ erreur: "les e-mails ne sont pas réglés sur ce serveur (HUMALIS_EMAILS_HOTE, HUMALIS_EMAILS_PORT, HUMALIS_EMAILS_EXPEDITEUR, ou BREVO_API_KEY et BREVO_EXPEDITEUR ; et HUMALIS_ADRESSE_SITE) : l'inscription n'est pas partie" });
+          res.status(503).json({ erreur: "les e-mails ne sont pas réglés sur ce serveur (HUMALIS_EMAILS_HOTE, HUMALIS_EMAILS_PORT, HUMALIS_EMAILS_EXPEDITEUR, HUMALIS_ADRESSE_SITE) : l'inscription n'est pas partie" });
           return;
         }
         await menageInscriptions();
