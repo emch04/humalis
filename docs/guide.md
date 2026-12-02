@@ -4991,7 +4991,7 @@ l'environnement du serveur ou son coffre de clés, `HUMALIS_EMAILS_HOTE`,
 et `HUMALIS_EMAILS_MOT_DE_PASSE` si le serveur d'envoi en demande. Le port 465 est
 chiffré dès la connexion ; sur un autre port, STARTTLS est exigé, sauf vers ta propre
 machine. Le mot de passe du `.env` ne part que vers l'hôte et le port du `.env` : si un admin change
-l'hôte ou le port dans le coffre, il y redonne aussi le mot de passe, sinon rien ne part. Il faut aussi, dans l'environnement, `HUMALIS_ADRESSE_SITE`
+l'hôte ou le port dans le coffre, il y redonne aussi le mot de passe, sinon rien ne part. Sans serveur SMTP, la clé de l'API de Brevo suffit : `BREVO_API_KEY` et `BREVO_EXPEDITEUR` (une adresse d'un domaine vérifié chez Brevo) ; si `HUMALIS_EMAILS_HOTE` est réglé, c'est le serveur SMTP qui sert. Il faut aussi, dans l'environnement, `HUMALIS_ADRESSE_SITE`
 (`https://ma-boutique.com`) pour écrire les liens. Sans eux, `inviter` affiche une erreur qui le dit. Cible web et
 bureau ; l'application mobile affiche un message qui renvoie vers le site, et le
 site statique refuse ces phrases.

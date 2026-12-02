@@ -5003,7 +5003,7 @@ its environment or key vault, `HUMALIS_EMAILS_HOTE`, `HUMALIS_EMAILS_PORT` and
 `HUMALIS_EMAILS_MOT_DE_PASSE` when the sending server asks for them. Port 465 is
 encrypted from the start; on another port, STARTTLS is required, except towards your own
 machine. The password from the `.env` only goes to the host and port from the `.env`: if an admin
-changes the host or port in the vault, they give the password there too, otherwise nothing leaves. It also needs `HUMALIS_ADRESSE_SITE` (`https://my-shop.com`) in its environment
+changes the host or port in the vault, they give the password there too, otherwise nothing leaves. Without an SMTP server, a Brevo API key is enough: `BREVO_API_KEY` and `BREVO_EXPEDITEUR` (an address on a domain verified at Brevo); when `HUMALIS_EMAILS_HOTE` is set, the SMTP server is used. It also needs `HUMALIS_ADRESSE_SITE` (`https://my-shop.com`) in its environment
 to write the links. Without them,
 `inviter` shows an error that says so. Web and desktop targets; the mobile app
 shows a message pointing to the site, and the static target refuses these phrases.

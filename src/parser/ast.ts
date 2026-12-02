@@ -493,7 +493,7 @@ export interface Serveur {
   taches?: TachePlanifiee[];
   /** « table statuts : "FINISHED" donne "termine" » : une correspondance, lue par « statuts de m.status ». */
   tables?: TableServeur[];
-  /** « emails » : le serveur d'envoi (SMTP) se choisit dans le .env. */
+  /** « emails » : le service d'envoi (un serveur SMTP ou la clé de Brevo) se choisit dans le .env. */
   emails?: { ligne: number; ancien?: string };
   /** « invitations vers "bienvenue" » : un admin invite une adresse ; le lien ouvre cette page. */
   invitations?: { page: string; ligne: number };
