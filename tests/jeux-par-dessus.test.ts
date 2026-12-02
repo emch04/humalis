@@ -31,6 +31,14 @@ import {
   vueDessusJs,
   vueDessusKotlin,
   vueDessusSwift,
+  RythmeVueDessus,
+  tailleTextureVueDessus,
+  TEXTURE_VUE_DESSUS_MIN,
+  TEXTURE_VUE_DESSUS_MAX,
+  SEUIL_LOURDE_MS,
+  SEUIL_LEGERE_MS,
+  LISSAGE_IMAGE,
+  RESOLUTION_VUE_DESSUS,
 } from '../src/cibles/commun/vue-dessus.js';
 
 const erreursDe = (source: string) => compiler(source).diagnostics.filter((d) => d.gravite === 'erreur' && d.categorie !== 'accessibilite').map((d) => d.message);
@@ -358,15 +366,16 @@ describe('Apple, Android et Windows', () => {
     const code = tout(res.fichiers);
     expect(code).toContain('.overlay {');
     expect(code).toContain('ParDessusHumalis(scene: "scene-course")');
-    expect(code).toContain('PlaceHumalis(alignement: .topLeading)');
-    expect(code).toContain('PlaceHumalis(alignement: .bottomTrailing)');
+    expect(code).toContain('PlaceHumalis(alignement: .topLeading, rang: 0)');
+    expect(code).toContain('PlaceHumalis(alignement: .bottomTrailing, rang: 2)');
     expect(code).toContain('.accessibilitySortPriority(2)');
     expect(code).toContain('CaseVueDessusHumalis(scene: "scene-course", rang: 0, largeur: 160, hauteur: 160, largeurScene: 960)');
     expect(code).toMatch(/Forme3dJeu\(genre: "dessus"[^\n]*k: 0[^\n]*hauteurVue: /);
     const jeux3d = fichier(res.fichiers, 'Humalis/Jeux3D.swift');
-    expect(jeux3d).toContain('setScissorRect(MTLScissorRect(');
-    expect(jeux3d).toContain('setViewport(MTLViewport(');
-    expect(jeux3d).toContain('if (mode == 3) return float4(p.soleil.xyz, 1.0f);');
+    expect(jeux3d).toContain('enc2.setScissorRect(decoupe)');
+    expect(jeux3d).toContain('MTLScissorRect(x: Int(x)');
+    expect(jeux3d).toContain('enc2.setViewport(viewport)');
+    expect(jeux3d).toContain('po.colorAttachments[0].loadAction = .clear');
     expect(jeux3d).toContain('p2.depthAttachment.loadAction = .clear');
     // La validation Metal refuse setDepthStencilState(nil) : un état sans profondeur, créé une fois.
     expect(jeux3d).toContain('enc2.setDepthStencilState(sansProfondeur)');
@@ -377,7 +386,8 @@ describe('Apple, Android et Windows', () => {
     expect(jeux).toContain('g.safeAreaInsets.top');
     // Les côtés au tiers de la largeur ; le milieu en surcouche, qui déborde sans pousser les autres rangées.
     expect(jeux).toContain('large / 3');
-    expect(jeux).toContain('.overlay { ZStack { contenu() } }');
+    expect(jeux).toContain('.overlay { ZStack { contenu() }.accessibilityElement(children: .contain) }');
+    expect(jeux).toContain('.accessibilitySortPriority(Double(3 - rang))');
     expect(equilibre(jeux3d)).toBe(true);
     expect(equilibre(jeux)).toBe(true);
     const deux = tout(genererProjetApple(compiler(source2d).application!, { nom: 'jeu', source: 'jeu.humalis' }).fichiers);
@@ -390,7 +400,12 @@ describe('Apple, Android et Windows', () => {
     expect(res.diagnostics.filter((d) => d.gravite === 'erreur')).toEqual([]);
     const code = tout(res.fichiers);
     expect(code).toContain('ParDessusHumalis(scene = "scene-course", modifier = Modifier.matchParentSize())');
-    expect(code).toContain('PlaceHumalis(Alignment.TopStart, Alignment.Start)');
+    // TalkBack lit rangée par rangée (haut, milieu, bas), puis de gauche à droite dans la rangée, puis dans l'ordre
+    // écrit dans la place ; sans cela il suit la géométrie (la colonne du centre, plus large, passait avant la droite).
+    expect(code).toContain('PlaceHumalis(Alignment.TopStart, Alignment.Start, rang = 0)');
+    expect(code).toContain('PlaceHumalis(Alignment.BottomEnd, Alignment.End, rang = 2)');
+    expect(code).toContain('RangeeHumalis(rang = 0)');
+    expect(code).toContain('RangeeHumalis(milieu = true, rang = 1)');
     expect(code).toContain('traversalIndex = 0f');
     expect(code).toContain('CaseVueDessusHumalis(scene = "scene-course", rang = 0, largeur = 160.0, hauteur = 160.0, largeurScene = 960.0)');
     const jeux3d = fichier(res.fichiers, '/Jeux3D.kt');
@@ -400,8 +415,14 @@ describe('Apple, Android et Windows', () => {
     const jeux = fichier(res.fichiers, '/Jeux.kt');
     expect(jeux).toContain('WindowInsets.safeDrawing');
     expect(jeux).toContain('object CasesVueDessusHumalis');
-    expect(code).toContain('RangeeHumalis(milieu = true)');
+    expect(jeux).toContain('.semantics { isTraversalGroup = true; traversalIndex = rang.toFloat() }');
+    expect(jeux).toContain('import androidx.compose.ui.semantics.traversalIndex');
     expect(jeux).toContain('Modifier.wrapContentHeight(unbounded = true)');
+    // La description de la scène 3d est posée sur la GLSurfaceView elle-même : celle du modificateur de l'AndroidView
+    // n'arrive pas à TalkBack (vu dans l'émulateur : la scène n'était pas dans l'arbre d'accessibilité).
+    expect(jeux3d).toContain('this.contentDescription = description');
+    expect(jeux3d).toContain('importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_YES');
+    expect(jeux3d).toContain('update = { vue -> vue.contentDescription = description }');
     expect(jeux).toContain('1f / 3f');
     expect(equilibre(jeux3d)).toBe(true);
     expect(equilibre(jeux)).toBe(true);
@@ -419,7 +440,7 @@ describe('Apple, Android et Windows', () => {
     const jeux3d = res.fichiers.get('Humalis/Jeux3D.cs') ?? '';
     expect(jeux3d).toContain('c.RSSetScissorRect(x, y, lc, hc)');
     expect(jeux3d).toContain('ScissorEnable = true');
-    expect(jeux3d).toContain('if (mode == 3) return float4(uSoleilCielParam.xyz, 1.0);');
+    expect(jeux3d).toContain('c.ClearRenderTargetView(v.Rtv,');
     const jeux = res.fichiers.get('Humalis/Jeux.cs') ?? '';
     expect(jeux).toContain('public static class CasesVueDessusHumalis');
     expect(jeux).toContain('AutomationControlType.Image');
@@ -455,5 +476,61 @@ describe('Apple, Android et Windows', () => {
     const app = compiler(page3d(['par-dessus la scene :', '>progression vie avec maximum 100 et description "Vie" en haut a droite'])).application!;
     expect(tout(genererProjetAndroid(app, { nom: 'course', source: 'course.humalis' }).fichiers)).toContain('.semantics { contentDescription = "Vie" }');
     expect(tout(genererProjetWindows(app, { nom: 'course', source: 'course.humalis' }).fichiers)).toContain(', nom: "Vie")');
+  });
+});
+
+describe('La vue de dessus hors écran : une image sur deux si la scène est lourde', () => {
+  it('le rythme : à chaque image si la scène est légère, une sur deux si elle est lourde, avec une marge', () => {
+    const r = new RythmeVueDessus();
+    expect([1, 2, 3, 4].map(() => r.avancer(16.7))).toEqual([true, true, true, true]);
+    for (let i = 0; i < 60; i++) r.avancer(33);
+    expect(r.lourde).toBe(true);
+    const lourdes = [1, 2, 3, 4].map(() => r.avancer(33));
+    expect(lourdes.filter(Boolean)).toHaveLength(2);
+    // Entre 15 et 18 ms, elle reste lourde ; sous 15 ms, elle redevient légère.
+    for (let i = 0; i < 60; i++) r.avancer(16);
+    expect(r.lourde).toBe(true);
+    for (let i = 0; i < 80; i++) r.avancer(10);
+    expect(r.lourde).toBe(false);
+    // Une image de 1 000 ms compte pour 100 : la moyenne monte à 19 ms, pas à 109.
+    const avant = r.moyenne;
+    r.avancer(1000);
+    expect(r.moyenne).toBeCloseTo(avant + (100 - avant) * LISSAGE_IMAGE, 9);
+  });
+
+  it('la texture : la moitié des pixels de la case, de 64 à 512', () => {
+    expect(tailleTextureVueDessus(400, 300)).toEqual([200, 150]);
+    expect(tailleTextureVueDessus(40, 2000)).toEqual([TEXTURE_VUE_DESSUS_MIN, TEXTURE_VUE_DESSUS_MAX]);
+  });
+
+  it('chaque cible rend la vue dans une texture, la recopie dans la case, et suit le rythme', () => {
+    const source = page3d(['par-dessus la scene :', '>vue de dessus de 160 par 160 en bas a gauche qui suit voiture']);
+    const app = compiler(source).application!;
+    const web = genererProjetMoteur(app, { nom: 'course', source: 'course.humalis' }).get('src/humalis/jeux3d.js') ?? JEUX3D_JS;
+    expect(web).toContain('gl.framebufferTexture2D(');
+    expect(web).toContain('new RythmeVueDessus()');
+    expect(web).toContain('copierVueDessus(');
+    const tout = (f: Map<string, string>) => [...f.values()].join('\n');
+    const apple = tout(genererProjetApple(app, { nom: 'course', source: 'course.humalis' }).fichiers);
+    expect(apple).toContain('RythmeVueDessusHumalis()');
+    expect(apple).toContain('fragment float4 copiePixels(');
+    expect(apple).toContain('tailleTextureVueDessus(');
+    const android = tout(genererProjetAndroid(app, { nom: 'course', source: 'course.humalis' }).fichiers);
+    expect(android).toContain('GLES30.glGenFramebuffers(');
+    expect(android).toContain('RythmeVueDessusHumalis()');
+    const windows = tout(genererProjetWindows(app, { nom: 'course', source: 'course.humalis' }).fichiers);
+    expect(windows).toContain('new RythmeVueDessusHumalis()');
+    expect(windows).toContain('float4 copiePixels(');
+    expect(windows).toContain('CreateRenderTargetView(');
+  });
+
+  it('la recopie est la même dans les quatre langages', () => {
+    for (const code of [vueDessusJs(), vueDessusSwift(), vueDessusKotlin(), vueDessusCs()]) {
+      expect(code).toMatch(/RythmeVueDessus/);
+      expect(code).toContain(String(SEUIL_LOURDE_MS));
+      expect(code).toContain(String(SEUIL_LEGERE_MS));
+      expect(code).toContain(String(LISSAGE_IMAGE));
+      expect(code).toContain(String(RESOLUTION_VUE_DESSUS));
+    }
   });
 });

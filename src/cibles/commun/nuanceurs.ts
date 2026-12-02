@@ -613,5 +613,23 @@ void main() {
 }
 `;
 
+/** La recopie de la texture d'une vue de dessus dans sa case (interface par-dessus une scène) : un triangle qui couvre le viewport. */
+export const GLSL_COPIE_SOMMETS = `#version 300 es
+out vec2 vUv;
+void main() {
+  vec2 p = vec2(float((gl_VertexID << 1) & 2), float(gl_VertexID & 2));
+  vUv = p;
+  gl_Position = vec4(p * 2.0 - 1.0, 0.0, 1.0);
+}
+`;
+
+export const GLSL_COPIE_PIXELS = `#version 300 es
+precision mediump float;
+in vec2 vUv;
+uniform sampler2D uImage;
+out vec4 sortie;
+void main() { sortie = vec4(texture(uImage, vUv).rgb, 1.0); }
+`;
+
 /** Les couleurs du ciel (« fond "ciel" ») : le zénith, puis l'horizon, déjà prêtes pour l'écran. */
 export const CIEL = { haut: [0.29, 0.56, 0.85], bas: [0.81, 0.91, 1.0] } as const;

@@ -198,6 +198,19 @@ float4 pixelsHumalis(SortieHumalis e, bool devant : SV_IsFrontFace) : SV_TARGET 
   }
   return float4(finirAtmosphereHumalis(c, distCam, uBrouillard.x, uBrouillard.y, uBrouillardCouleur.rgb), 1.0);
 }
+// La recopie de la texture d'une vue de dessus dans sa case (interface par-dessus une scène).
+Texture2D uCopie : register(t8);
+struct CopieHumalis { float4 position : SV_POSITION; float2 uv : TEXCOORD0; };
+CopieHumalis copieSommets(uint id : SV_VertexID) {
+  float2 p = float2((float)((id << 1) & 2), (float)(id & 2));
+  CopieHumalis s;
+  s.uv = float2(p.x, 1.0 - p.y);
+  s.position = float4(p * 2.0 - 1.0, 0.0, 1.0);
+  return s;
+}
+float4 copiePixels(CopieHumalis e) : SV_TARGET {
+  return float4(uCopie.Sample(uEchantillon, e.uv).rgb, 1.0);
+}
 struct CielHumalis { float4 position : SV_POSITION; float2 ecran : TEXCOORD0; };
 CielHumalis cielSommets(uint id : SV_VertexID) {
   float2 p = float2((float)((id << 1) & 2), (float)(id & 2));
@@ -208,8 +221,6 @@ CielHumalis cielSommets(uint id : SV_VertexID) {
 }
 float4 cielPixels(CielHumalis e) : SV_TARGET {
   int mode = (int)uReglagesCiel.x;
-  // Un fond uni (la case d'une vue de dessus) : la couleur est dans uSoleilCielParam.
-  if (mode == 3) return float4(uSoleilCielParam.xyz, 1.0);
   if (mode == 0) {
     return float4(lerp(float3(${CIEL.bas.map(reelHlsl).join(', ')}), float3(${CIEL.haut.map(reelHlsl).join(', ')}), saturate(e.ecran.y * 1.2 - 0.1)), 1.0);
   }
@@ -1063,7 +1074,12 @@ public sealed class Scene3dHumalis : FrameworkElement
     private ID3D11DepthStencilView[]? vuesOmbre;
     private ID3D11ShaderResourceView? ombreSrv, ombreVideSrv, cubeVideSrv;
     private ID3D11VertexShader? vs, vsPeau, vsInstances, vsCiel, vsOmbre, vsOmbrePeau, vsOmbreInstances;
-    private ID3D11PixelShader? ps, psCiel;
+    private ID3D11PixelShader? ps, psCiel, psCopie;
+    /// <summary>Les vues de dessus : leur recopie, leurs textures par rang (couleur, profondeur), leur rythme.</summary>
+    private ID3D11VertexShader? vsCopie;
+    private readonly Dictionary<int, (ID3D11Texture2D Tex, ID3D11RenderTargetView Rtv, ID3D11ShaderResourceView Srv, ID3D11Texture2D Prof, ID3D11DepthStencilView Dsv, int L, int H, bool Pret)> vuesDessus = new();
+    private readonly RythmeVueDessusHumalis rythmeDessus = new RythmeVueDessusHumalis();
+    private double? derniereImageDessus;
     private ID3D11InputLayout? disposition, dispositionPeau, dispositionInstances;
     private ID3D11Buffer? cbObjet, cbLumieres, cbCiel, cbOs;
     private ID3D11SamplerState? echantillon, echantillonOmbre;
@@ -1262,6 +1278,8 @@ public sealed class Scene3dHumalis : FrameworkElement
             ps = appareil.CreatePixelShader(Compiler.Compile(source, "pixelsHumalis", "humalis", "ps_" + profil).Span);
             vsCiel = appareil.CreateVertexShader(Compiler.Compile(source, "cielSommets", "humalis", "vs_" + profil).Span);
             psCiel = appareil.CreatePixelShader(Compiler.Compile(source, "cielPixels", "humalis", "ps_" + profil).Span);
+            vsCopie = appareil.CreateVertexShader(Compiler.Compile(source, "copieSommets", "humalis", "vs_" + profil).Span);
+            psCopie = appareil.CreatePixelShader(Compiler.Compile(source, "copiePixels", "humalis", "ps_" + profil).Span);
             vsOmbre = appareil.CreateVertexShader(Compiler.Compile(source, "ombreSommets", "humalis", "vs_" + profil).Span);
             vsOmbrePeau = appareil.CreateVertexShader(Compiler.Compile(source, "ombreSommetsPeau", "humalis", "vs_" + profil).Span);
             vsOmbreInstances = appareil.CreateVertexShader(Compiler.Compile(source, "ombreSommetsInstances", "humalis", "vs_" + profil).Span);
@@ -2587,45 +2605,62 @@ public sealed class Scene3dHumalis : FrameworkElement
             }
         }
         PasseCouleur(vp, o, true);
-        // Les vues de dessus (« par-dessus la scene », I3) : la profondeur effacée, puis une passe par case, découpée par
-        // le viewport et le rectangle de découpe, sans ombres ni brouillard, sur un fond uni.
-        var vuesDessus = liste.Where(f => f.Genre == "dessus").ToList();
-        if (vuesDessus.Count > 0)
+        // Les vues de dessus (« par-dessus la scene », I3) : chacune dans sa texture basse résolution, redessinée à chaque
+        // image, ou une image sur deux si la scène est lourde (RythmeVueDessusHumalis), puis recopiée dans sa case par le
+        // viewport et le rectangle de découpe, sans ombres ni brouillard.
+        var instant = horloge.Elapsed.TotalMilliseconds;
+        var redessiner = rythmeDessus.Avancer(derniereImageDessus is double avant ? instant - avant : 1000.0 / 60.0);
+        derniereImageDessus = instant;
+        var vuesListe = liste.Where(f => f.Genre == "dessus").ToList();
+        if (vuesListe.Count > 0)
         {
-            c.ClearDepthStencilView(vueProfondeur!, DepthStencilClearFlags.Depth, 1, 0);
             (double cx, double cz, double demi)? etendue = null;
-            foreach (var f in vuesDessus)
+            foreach (var f in vuesListe)
             {
                 if (!CasesVueDessusHumalis.Cadre(idScene, f.K, out var n)) continue;
                 var x = (int)Math.Clamp(Math.Round(n.X * l), 0, l - 1);
                 var y = (int)Math.Clamp(Math.Round(n.Y * h), 0, h - 1);
                 var lc = (int)Math.Clamp(Math.Round(n.L * l), 1, l - x);
                 var hc = (int)Math.Clamp(Math.Round(n.H * h), 1, h - y);
-                var suivie = Boite3d.De(f.Suivi);
-                var hauteurEcrite = f.HauteurVue is double hv0 ? Math.Max(0.5, hv0) : (double?)null;
-                if (suivie is null || hauteurEcrite is null) etendue ??= VueDessusHumalis.Etendue(BoitesEtendue(liste));
-                var centre = suivie is Boite3d b ? b.C : new[] { etendue!.Value.cx, 0, etendue.Value.cz };
-                var hv = hauteurEcrite ?? VueDessusHumalis.Hauteur(etendue!.Value.demi);
-                var oeil = new[] { centre[0], centre[1] + hv, centre[2] };
-                var vp2 = M3.Multiplier(M3.Perspective(VueDessusHumalis.Champ, (double)lc / hc, VueDessusHumalis.Proche, hv + VueDessusHumalis.Loin), VueDessusHumalis.Vue((float)oeil[0], (float)oeil[1], (float)oeil[2]));
+                var (tl, th) = RythmeVueDessusHumalis.Taille(lc, hc);
+                if (!vuesDessus.TryGetValue(f.K, out var v) || v.L != tl || v.H != th)
+                {
+                    if (vuesDessus.ContainsKey(f.K)) LibererVueDessus(v);
+                    v = CreerVueDessus(tl, th);
+                }
+                if (redessiner || !v.Pret)
+                {
+                    var suivie = Boite3d.De(f.Suivi);
+                    var hauteurEcrite = f.HauteurVue is double hv0 ? Math.Max(0.5, hv0) : (double?)null;
+                    if (suivie is null || hauteurEcrite is null) etendue ??= VueDessusHumalis.Etendue(BoitesEtendue(liste));
+                    var centre = suivie is Boite3d b ? b.C : new[] { etendue!.Value.cx, 0, etendue.Value.cz };
+                    var hv = hauteurEcrite ?? VueDessusHumalis.Hauteur(etendue!.Value.demi);
+                    var oeil = new[] { centre[0], centre[1] + hv, centre[2] };
+                    var vp2 = M3.Multiplier(M3.Perspective(VueDessusHumalis.Champ, (double)tl / th, VueDessusHumalis.Proche, hv + VueDessusHumalis.Loin), VueDessusHumalis.Vue((float)oeil[0], (float)oeil[1], (float)oeil[2]));
+                    var fondCase = fondRVB is not null ? new[] { fondRVB.Color.R / 255f, fondRVB.Color.G / 255f, fondRVB.Color.B / 255f } : VueDessusHumalis.Fond;
+                    c.OMSetRenderTargets(v.Rtv, v.Dsv);
+                    c.RSSetViewport(new Vortice.Mathematics.Viewport(tl, th));
+                    c.RSSetScissorRect(0, 0, tl, th);
+                    c.ClearRenderTargetView(v.Rtv, new Vortice.Mathematics.Color4(fondCase[0], fondCase[1], fondCase[2], 1));
+                    c.ClearDepthStencilView(v.Dsv, DepthStencilClearFlags.Depth, 1, 0);
+                    PasseCouleur(vp2, oeil, false);
+                    v.Pret = true;
+                }
+                vuesDessus[f.K] = v;
+                // La recopie, à chaque image : la texture étirée dans la case.
+                c.OMSetRenderTargets(vueCible!, vueProfondeur);
                 c.RSSetViewport(new Vortice.Mathematics.Viewport(x, y, lc, hc));
                 c.RSSetScissorRect(x, y, lc, hc);
                 c.RSSetState(rasterDecoupe);
-                // Le fond de la case : le fond de la scène, sinon un gris-vert sombre (le ciel en mode « uni »).
-                var fondCase = fondRVB is not null ? new[] { fondRVB.Color.R / 255f, fondRVB.Color.G / 255f, fondRVB.Color.B / 255f } : VueDessusHumalis.Fond;
-                var cf = new float[28];
-                cf[20] = fondCase[0]; cf[21] = fondCase[1]; cf[22] = fondCase[2];
-                cf[24] = 3f;
-                c.UpdateSubresource<float>(cf, cbCiel!);
                 c.OMSetDepthStencilState(sansProfondeur);
                 c.IASetInputLayout(null);
-                c.VSSetShader(vsCiel);
-                c.PSSetShader(psCiel);
-                c.PSSetConstantBuffer(2, cbCiel);
+                c.VSSetShader(vsCopie);
+                c.PSSetShader(psCopie);
                 c.PSSetSampler(0, echantillon);
-                c.PSSetShaderResource(2, cubeVideSrv!);
+                c.PSSetShaderResource(8, v.Srv);
                 c.Draw(3, 0);
-                PasseCouleur(vp2, oeil, false);
+                // La texture redevient une cible à l'image suivante : elle ne reste pas liée en lecture.
+                c.PSSetShaderResources(8, new ID3D11ShaderResourceView[] { null! });
             }
             c.RSSetViewport(new Vortice.Mathematics.Viewport(l, h));
             c.RSSetState(raster);
@@ -2649,6 +2684,19 @@ public sealed class Scene3dHumalis : FrameworkElement
             bitmap!.Unlock();
             c.Unmap(copie!, 0);
         }
+    }
+
+    /// <summary>La texture d'une vue de dessus (couleur lue par la recopie, profondeur).</summary>
+    private (ID3D11Texture2D Tex, ID3D11RenderTargetView Rtv, ID3D11ShaderResourceView Srv, ID3D11Texture2D Prof, ID3D11DepthStencilView Dsv, int L, int H, bool Pret) CreerVueDessus(int tl, int th)
+    {
+        var tex = appareil!.CreateTexture2D(new Texture2DDescription(Format.B8G8R8A8_UNorm, (uint)tl, (uint)th, 1, 1, BindFlags.RenderTarget | BindFlags.ShaderResource));
+        var prof = appareil.CreateTexture2D(new Texture2DDescription(Format.D32_Float, (uint)tl, (uint)th, 1, 1, BindFlags.DepthStencil));
+        return (tex, appareil.CreateRenderTargetView(tex), appareil.CreateShaderResourceView(tex), prof, appareil.CreateDepthStencilView(prof), tl, th, false);
+    }
+
+    private static void LibererVueDessus((ID3D11Texture2D Tex, ID3D11RenderTargetView Rtv, ID3D11ShaderResourceView Srv, ID3D11Texture2D Prof, ID3D11DepthStencilView Dsv, int L, int H, bool Pret) v)
+    {
+        v.Srv.Dispose(); v.Rtv.Dispose(); v.Dsv.Dispose(); v.Tex.Dispose(); v.Prof.Dispose();
     }
 
     /// <summary>Les boîtes posées qui font l'étendue de la scène (la vue de dessus sans « qui suit » ni hauteur) : x, z et demi-tailles.</summary>
@@ -2728,7 +2776,9 @@ public sealed class Scene3dHumalis : FrameworkElement
         ciels.Clear();
         if (vuesOmbre is not null) foreach (var vo in vuesOmbre) vo?.Dispose();
         vuesOmbre = null;
-        foreach (var d in new IDisposable?[] { vueCible, vueProfondeur, cible, copie, profondeur, ombreSrv, ombreTex, ombreVideSrv, ombreVideTex, cubeVideSrv, vs, vsPeau, vsInstances, ps, vsCiel, psCiel, vsOmbre, vsOmbrePeau, vsOmbreInstances, disposition, dispositionPeau, dispositionInstances, cbObjet, cbLumieres, cbCiel, cbOs, echantillon, echantillonOmbre, raster, rasterOmbre, rasterTerrain, rasterOmbreTerrain, rasterDecoupe, rasterTerrainDecoupe, avecProfondeur, sansProfondeur, blanc, normaleNeutre, ctx, appareil }) d?.Dispose();
+        foreach (var vd in vuesDessus.Values) LibererVueDessus(vd);
+        vuesDessus.Clear();
+        foreach (var d in new IDisposable?[] { vueCible, vueProfondeur, cible, copie, profondeur, ombreSrv, ombreTex, ombreVideSrv, ombreVideTex, cubeVideSrv, vs, vsPeau, vsInstances, ps, vsCiel, psCiel, vsOmbre, vsOmbrePeau, vsOmbreInstances, disposition, dispositionPeau, dispositionInstances, cbObjet, cbLumieres, cbCiel, cbOs, echantillon, echantillonOmbre, raster, rasterOmbre, rasterTerrain, rasterOmbreTerrain, rasterDecoupe, rasterTerrainDecoupe, vsCopie, psCopie, avecProfondeur, sansProfondeur, blanc, normaleNeutre, ctx, appareil }) d?.Dispose();
         appareil = null;
         cible = null;
     }

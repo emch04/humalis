@@ -784,14 +784,15 @@ export class GenerateurPage implements HoteActions {
     e.bloc('Box {', () => {
       scene();
       e.bloc(`ParDessusHumalis(scene = ${chaineKotlin(noeud.id)}, modifier = Modifier.matchParentSize()) {`, () => {
-        for (const rangee of [PLACES_ECRAN.slice(0, 3), PLACES_ECRAN.slice(3, 6), PLACES_ECRAN.slice(6)]) {
-          e.bloc(rangee[0] === 'gauche' ? 'RangeeHumalis(milieu = true) {' : 'RangeeHumalis {', () => {
+        const rangees = [PLACES_ECRAN.slice(0, 3), PLACES_ECRAN.slice(3, 6), PLACES_ECRAN.slice(6)];
+        for (const [r, rangee] of rangees.entries()) {
+          e.bloc(rangee[0] === 'gauche' ? `RangeeHumalis(milieu = true, rang = ${r}) {` : `RangeeHumalis(rang = ${r}) {`, () => {
             for (const place of rangee) {
               const entrees = noeud.parDessus!.filter((x) => x.place === place);
               if (entrees.length === 0) continue;
               const enBas = place.startsWith('bas');
               const [boite, colonne] = alignements[place];
-              e.bloc(`PlaceHumalis(${boite}, ${colonne}) {`, () => {
+              e.bloc(`PlaceHumalis(${boite}, ${colonne}, rang = ${rangee.indexOf(place)}) {`, () => {
                 const ordre = enBas ? [...entrees].reverse() : entrees;
                 for (const entree of ordre) {
                   if (!enBas) this.ecrireNoeud(e, entree.noeud);
