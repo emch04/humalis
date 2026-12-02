@@ -867,13 +867,14 @@ export function sceneHumalis(toile, options) {
 
 /**
  * « par-dessus la scene » (I1, I2) : le cadre suit le canevas (sa largeur est l'unité cqw de la vue de dessus) ; les
- * neuf places sont une grille 3 × 3 au-dessus, qui laisse passer le doigt sauf sur les éléments. La marge suit la zone
+ * neuf places sont une grille 3 × 3 au-dessus (les rangées du haut et du bas à la hauteur de leur contenu, celle du
+ * milieu prend le reste ; la colonne du centre reste au centre), qui laisse passer le doigt sauf sur les éléments. La marge suit la zone
  * sûre de l'écran (encoche, coins arrondis). En haut, les éléments s'empilent du bord vers le bas ; en bas, le premier
  * écrit est au bord ; au milieu, de haut en bas.
  */
 const CSS_PAR_DESSUS = [
   '.humalis-scene-cadre { position: relative; container-type: inline-size; }',
-  `.humalis-par-dessus { position: absolute; inset: 0; box-sizing: border-box; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); grid-template-rows: repeat(3, minmax(0, 1fr)); padding: max(${MARGE_PAR_DESSUS}px, env(safe-area-inset-top)) max(${MARGE_PAR_DESSUS}px, env(safe-area-inset-right)) max(${MARGE_PAR_DESSUS}px, env(safe-area-inset-bottom)) max(${MARGE_PAR_DESSUS}px, env(safe-area-inset-left)); pointer-events: none; }`,
+  `.humalis-par-dessus { position: absolute; inset: 0; box-sizing: border-box; display: grid; grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr); grid-template-rows: auto minmax(0, 1fr) auto; gap: ${ESPACE_PAR_DESSUS}px; padding: max(${MARGE_PAR_DESSUS}px, env(safe-area-inset-top)) max(${MARGE_PAR_DESSUS}px, env(safe-area-inset-right)) max(${MARGE_PAR_DESSUS}px, env(safe-area-inset-bottom)) max(${MARGE_PAR_DESSUS}px, env(safe-area-inset-left)); pointer-events: none; }`,
   `.humalis-place { display: flex; flex-direction: column; gap: ${ESPACE_PAR_DESSUS}px; min-width: 0; min-height: 0; }`,
   '.humalis-place * { pointer-events: auto; }',
   '.humalis-place > * { margin: 0; max-width: 100%; }',

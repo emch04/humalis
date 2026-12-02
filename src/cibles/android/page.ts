@@ -784,16 +784,20 @@ export class GenerateurPage implements HoteActions {
     e.bloc('Box {', () => {
       scene();
       e.bloc(`ParDessusHumalis(scene = ${chaineKotlin(noeud.id)}, modifier = Modifier.matchParentSize()) {`, () => {
-        for (const place of PLACES_ECRAN) {
-          const entrees = noeud.parDessus!.filter((x) => x.place === place);
-          if (entrees.length === 0) continue;
-          const enBas = place.startsWith('bas');
-          const [boite, colonne] = alignements[place];
-          e.bloc(`PlaceHumalis(${boite}, ${colonne}) {`, () => {
-            const ordre = enBas ? [...entrees].reverse() : entrees;
-            for (const entree of ordre) {
-              if (!enBas) this.ecrireNoeud(e, entree.noeud);
-              else e.bloc(`Box(Modifier.semantics { traversalIndex = ${entrees.indexOf(entree)}f }) {`, () => this.ecrireNoeud(e, entree.noeud));
+        for (const rangee of [PLACES_ECRAN.slice(0, 3), PLACES_ECRAN.slice(3, 6), PLACES_ECRAN.slice(6)]) {
+          e.bloc(rangee[0] === 'gauche' ? 'RangeeHumalis(milieu = true) {' : 'RangeeHumalis {', () => {
+            for (const place of rangee) {
+              const entrees = noeud.parDessus!.filter((x) => x.place === place);
+              if (entrees.length === 0) continue;
+              const enBas = place.startsWith('bas');
+              const [boite, colonne] = alignements[place];
+              e.bloc(`PlaceHumalis(${boite}, ${colonne}) {`, () => {
+                const ordre = enBas ? [...entrees].reverse() : entrees;
+                for (const entree of ordre) {
+                  if (!enBas) this.ecrireNoeud(e, entree.noeud);
+                  else e.bloc(`Box(Modifier.semantics { traversalIndex = ${entrees.indexOf(entree)}f }) {`, () => this.ecrireNoeud(e, entree.noeud));
+                }
+              });
             }
           });
         }

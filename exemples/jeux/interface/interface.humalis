@@ -1,7 +1,7 @@
 # L'interface par-dessus une scène : une course sur un circuit rond, avec le tour et le score en haut à gauche, la
-# barre de vie en haut à droite, un bouton pause, des boutons pour changer de voie au doigt, et une vue de dessus (la
-# mini-carte) qui suit la voiture. Les éléments restent de vrais éléments : lus par les lecteurs d'écran, atteints au
-# clavier, posés dans la zone sûre de l'écran.
+# barre de vie et le bouton pause en haut à droite, des boutons pour changer de voie aux coins du bas (sous les pouces),
+# et en bas au centre une vue de dessus (la mini-carte) qui suit la voiture. Les éléments restent de vrais éléments :
+# lus par les lecteurs d'écran, atteints au clavier, posés dans la zone sûre de l'écran.
 #   humalis compile exemples/jeux/interface/interface.humalis --cible web --sortie interface
 #
 # Flèches gauche et droite (ou les boutons) pour changer de voie ; évitez les plots orange.
@@ -43,10 +43,10 @@ page "course" :
             texte "Tour {tour}" en haut a gauche avec taille grande
             texte "Score : {arrondi de score}" en haut a gauche
             progression vie avec maximum 100 et description "Vie" en haut a droite
-            bouton "Pause" en bas a droite
-            bouton "Gauche" a gauche
-            bouton "Droite" a droite
-            vue de dessus de 180 par 180 en bas a gauche qui suit voiture avec hauteur 60 metres
+            bouton "Pause" en haut a droite
+            bouton "Gauche" en bas a gauche
+            bouton "Droite" en bas a droite
+            vue de dessus de 160 par 160 en bas qui suit voiture avec hauteur 60 metres
             si en_pause est vrai :
                 texte "En pause" au centre avec taille tres_grande
                 bouton "Reprendre" au centre

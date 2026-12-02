@@ -501,7 +501,11 @@ public static class JeuHumalis
     public static FrameworkElement ParDessus(FrameworkElement scene, params (string Place, UIElement?[] Elements)[] places)
     {
         var cadre = new CadreSceneHumalis(scene);
+        // Les rangées du haut et du bas à la hauteur de leur contenu, celle du milieu prend le reste.
         var dessus = new Grid { Margin = new Thickness(${MARGE_PAR_DESSUS}) };
+        dessus.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
+        dessus.RowDefinitions.Add(new RowDefinition { Height = new GridLength(1, GridUnitType.Star) });
+        dessus.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
         foreach (var (place, elements) in places)
         {
             var horizontal = place.EndsWith("gauche") ? HorizontalAlignment.Left : place.EndsWith("droite") ? HorizontalAlignment.Right : HorizontalAlignment.Center;
@@ -522,6 +526,7 @@ public static class JeuHumalis
                 pile.Children.Add(e);
                 premier = false;
             }
+            Grid.SetRow(pile, vertical == VerticalAlignment.Top ? 0 : vertical == VerticalAlignment.Bottom ? 2 : 1);
             dessus.Children.Add(pile);
         }
         cadre.Children.Add(dessus);

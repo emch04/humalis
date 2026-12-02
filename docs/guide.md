@@ -1770,6 +1770,56 @@ page "garage" :
 
 ---
 
+### Les jeux : l'interface par-dessus la scène
+
+Un score, une barre de vie, un bouton pause ou une mini-carte restent fixes à l'écran pendant que la scène bouge :
+on les écrit dans un bloc `par-dessus la scene :`, à l'intérieur de la scène (2d ou 3d), une fois.
+
+```humalis
+page "course" :
+    variable voiture = fiche avec x 0 et y 0 et z 0 et largeur 2 et hauteur 1,4 et profondeur 4 et rotation 0
+    variable tour = 1
+    variable vie = 80
+    variable en_pause = faux
+
+    titre "Course"
+    scene 3d "course" de 960 par 540 avec description "Une voiture sur un circuit" :
+        camera qui suit voiture a 7 metres derriere
+        plan a 0, 0, 0 de 200 par 200 avec couleur "#4f7a3a"
+        cube a voiture.x, 0,5, voiture.z de 2 par 1 par 4 avec couleur rouge
+        par-dessus la scene :
+            texte "Tour {tour} sur 3" en haut a gauche avec taille grande
+            progression vie avec maximum 100 et description "Vie" en haut a droite
+            bouton "Pause" en bas a droite
+            vue de dessus de 160 par 160 en bas a gauche qui suit voiture
+            si en_pause est vrai :
+                texte "En pause" au centre avec taille tres_grande
+
+    quand l'utilisateur clique sur "Pause" :
+        changer en_pause par vrai
+```
+
+- Le bloc contient des **éléments de page ordinaires** (`texte`, `titre`, `sous-titre`, `bouton`, `image`,
+  `icone`, `progression`, `badge`, `compteur`, `etoiles`, `chargement`, `avatar`) avec leurs options et leurs
+  événements habituels, et des `si`. Ils ne bougent pas avec la caméra et restent de vrais éléments : lus par
+  VoiceOver, TalkBack et les lecteurs d'écran, atteints au clavier.
+- Chaque élément dit sa place, à la fin de la ligne ou juste après son texte : `en haut a gauche`, `en haut`,
+  `en haut a droite`, `a gauche`, `au centre`, `a droite`, `en bas a gauche`, `en bas`, `en bas a droite`. Deux
+  éléments à la même place s'empilent du bord vers le centre (en bas, le premier écrit est au bord). Une marge sépare
+  les éléments du bord, et la zone sûre de l'écran (encoche, coins arrondis) est respectée. Les places ne
+  s'écrivent que dans ce bloc.
+- `vue de dessus de 160 par 160 en bas a gauche` pose une mini-carte : une seconde caméra vue d'en haut, dessinée
+  dans une case dont la taille est en unités de la scène (elle grandit avec la scène). Dans une scène 3d,
+  `qui suit voiture` la centre sur une fiche et `avec hauteur 120 metres` règle ce qu'elle montre (sans elle, de quoi
+  voir toutes les formes posées) ; le nord est en haut. Dans une scène 2d, elle montre toute la scène (ou le monde de
+  la caméra qui suit), avec un cadre blanc autour de ce que voit la caméra.
+- La vue de dessus est une passe de plus par image, allégée : sans ombres, sans ciel ni brouillard, avec le niveau de
+  détail le plus grossier des terrains.
+- Produit pour le web et le bureau (éléments HTML au-dessus du canevas), Apple (`.overlay` au-dessus de la vue
+  Metal), Android (`Box` au-dessus de la `GLSurfaceView`) et Windows (grille WPF au-dessus de la scène). L'[exemple
+  de la course](../exemples/jeux/interface/interface.humalis) réunit score, barre de vie, bouton pause, boutons pour
+  changer de voie et mini-carte qui suit la voiture.
+
 ### Les jeux : les parties et les succès locaux
 
 Sauvegarde une fiche entière dans un emplacement nommé. Ses champs peuvent contenir des nombres, des textes, des booléens, des listes et d’autres fiches. Le jeu garde la date de l’écriture en UTC et le numéro de format. La version vaut 1 par défaut. Choisis un nouveau numéro quand tu changes le format, et lis-le avant de reprendre une ancienne partie.

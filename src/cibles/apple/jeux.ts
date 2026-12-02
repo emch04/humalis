@@ -890,12 +890,22 @@ struct ParDessusHumalis<Contenu: View>: View {
     @ViewBuilder let contenu: () -> Contenu
     var body: some View {
         GeometryReader { g in
-            ZStack { contenu() }
+            VStack(spacing: ${ESPACE_PAR_DESSUS}) { contenu() }
                 .padding(EdgeInsets(top: max(${MARGE_PAR_DESSUS}, g.safeAreaInsets.top), leading: max(${MARGE_PAR_DESSUS}, g.safeAreaInsets.leading), bottom: max(${MARGE_PAR_DESSUS}, g.safeAreaInsets.bottom), trailing: max(${MARGE_PAR_DESSUS}, g.safeAreaInsets.trailing)))
                 .frame(width: g.size.width, height: g.size.height)
                 .environment(\.tailleSceneHumalis, g.size)
         }
         .coordinateSpace(name: scene)
+    }
+}
+
+/// Une rangée de places : celles du haut et du bas à la hauteur de leur contenu, celle du milieu prend le reste.
+struct RangeeHumalis<Contenu: View>: View {
+    var milieu = false
+    @ViewBuilder let contenu: () -> Contenu
+    var body: some View {
+        ZStack { contenu() }
+            .frame(maxWidth: .infinity, maxHeight: milieu ? .infinity : nil)
     }
 }
 
@@ -906,7 +916,7 @@ struct PlaceHumalis<Contenu: View>: View {
     var body: some View {
         VStack(alignment: alignement.horizontal, spacing: ${ESPACE_PAR_DESSUS}) { contenu() }
             .multilineTextAlignment(alignement.horizontal == .center ? .center : alignement.horizontal == .trailing ? .trailing : .leading)
-            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: alignement)
+            .frame(maxWidth: .infinity, maxHeight: alignement.vertical == .center ? .infinity : nil, alignment: alignement)
             .accessibilityElement(children: .contain)
     }
 }

@@ -1911,17 +1911,25 @@ export class GenerateurPage implements HotePage {
     };
     e.indenter(() => e.bloc('.overlay {', () => {
       e.bloc(`ParDessusHumalis(scene: ${chaineSwift(noeud.id)}) {`, () => {
-        for (const place of PLACES_ECRAN) {
-          const entrees = noeud.parDessus!.filter((x) => x.place === place);
-          if (entrees.length === 0) continue;
-          const enBas = place.startsWith('bas');
-          e.bloc(`PlaceHumalis(alignement: ${alignements[place]}) {`, () => {
-            const ordre = enBas ? [...entrees].reverse() : entrees;
-            ordre.forEach((entree) => {
-              if (!enBas) return this.ecrireNoeud(e, entree.noeud);
-              e.bloc('Group {', () => this.ecrireNoeud(e, entree.noeud));
-              e.indenter(() => e.ligne(`.accessibilitySortPriority(${entrees.length - entrees.indexOf(entree)})`));
-            });
+        for (const rangee of [PLACES_ECRAN.slice(0, 3), PLACES_ECRAN.slice(3, 6), PLACES_ECRAN.slice(6)]) {
+          const milieu = rangee[0] === 'gauche';
+          e.bloc(milieu ? 'RangeeHumalis(milieu: true) {' : 'RangeeHumalis {', () => {
+            let vide = true;
+            for (const place of rangee) {
+              const entrees = noeud.parDessus!.filter((x) => x.place === place);
+              if (entrees.length === 0) continue;
+              vide = false;
+              const enBas = place.startsWith('bas');
+              e.bloc(`PlaceHumalis(alignement: ${alignements[place]}) {`, () => {
+                const ordre = enBas ? [...entrees].reverse() : entrees;
+                ordre.forEach((entree) => {
+                  if (!enBas) return this.ecrireNoeud(e, entree.noeud);
+                  e.bloc('Group {', () => this.ecrireNoeud(e, entree.noeud));
+                  e.indenter(() => e.ligne(`.accessibilitySortPriority(${entrees.length - entrees.indexOf(entree)})`));
+                });
+              });
+            }
+            if (vide) e.ligne('Color.clear.frame(height: 0)');
           });
         }
       });

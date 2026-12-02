@@ -929,7 +929,7 @@ object CasesVueDessusHumalis {
  * ${MARGE_PAR_DESSUS} dp, et au moins la part de la zone sûre (encoche, barres du système) qui recouvre la scène.
  */
 @Composable
-fun ParDessusHumalis(scene: String, modifier: Modifier = Modifier, contenu: @Composable BoxScope.() -> Unit) {
+fun ParDessusHumalis(scene: String, modifier: Modifier = Modifier, contenu: @Composable ColumnScope.() -> Unit) {
     val densite = LocalDensity.current
     val vue = LocalView.current
     val zone = WindowInsets.safeDrawing
@@ -939,12 +939,19 @@ fun ParDessusHumalis(scene: String, modifier: Modifier = Modifier, contenu: @Com
     val bas = max(marge, cadre.bottom - (vue.rootView.height - zone.getBottom(densite)))
     val gauche = max(marge, zone.getLeft(densite, LayoutDirection.Ltr) - cadre.left)
     val droite = max(marge, cadre.right - (vue.rootView.width - zone.getRight(densite, LayoutDirection.Ltr)))
-    Box(
+    Column(
         modifier
             .onGloballyPositioned { c -> cadre = c.boundsInWindow(); CasesVueDessusHumalis.publierScene(scene, cadre) }
             .padding(with(densite) { PaddingValues(gauche.toDp(), haut.toDp(), droite.toDp(), bas.toDp()) }),
+        verticalArrangement = Arrangement.spacedBy(${ESPACE_PAR_DESSUS}.dp),
         content = contenu,
     )
+}
+
+/** Une rangée de places : celles du haut et du bas à la hauteur de leur contenu, celle du milieu prend le reste. */
+@Composable
+fun ColumnScope.RangeeHumalis(milieu: Boolean = false, contenu: @Composable BoxScope.() -> Unit) {
+    Box(if (milieu) Modifier.fillMaxWidth().weight(1f) else Modifier.fillMaxWidth(), content = contenu)
 }
 
 /** Une des neuf places : ses éléments empilés du bord vers le centre ; TalkBack les lit dans l'ordre écrit. */
