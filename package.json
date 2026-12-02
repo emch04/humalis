@@ -41,6 +41,7 @@
     "essai:gestion": "node scripts/essai-gestion.mjs",
     "essai:catalogue": "node scripts/essai-catalogue.mjs",
     "essai:statique": "node scripts/essai-statique.mjs",
+    "essai:lancer-jeux3d": "node scripts/essai-lancer-jeux3d.mjs",
     "essai:jeux": "node scripts/essai-jeux.mjs",
     "essai:plateforme": "node scripts/essai-plateforme.mjs",
     "essai:garage": "node scripts/essai-garage.mjs",
