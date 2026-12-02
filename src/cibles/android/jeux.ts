@@ -76,6 +76,7 @@ import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.wrapContentHeight
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateMapOf
@@ -957,8 +958,13 @@ fun ColumnScope.RangeeHumalis(milieu: Boolean = false, contenu: @Composable BoxS
 /** Une des neuf places : ses éléments empilés du bord vers le centre ; TalkBack les lit dans l'ordre écrit. */
 @Composable
 fun BoxScope.PlaceHumalis(alignement: Alignment, horizontal: Alignment.Horizontal, contenu: @Composable ColumnScope.() -> Unit) {
+    // Les places des côtés tiennent dans le tiers de la largeur (une barre de progression n'y prend pas toute la rangée) ;
+    // celles du centre, dans toute la largeur, comme la colonne du centre du web.
     Column(
-        Modifier.align(alignement).semantics { isTraversalGroup = true },
+        Modifier.align(alignement).fillMaxWidth(if (horizontal == Alignment.CenterHorizontally) 1f else 1f / 3f)
+            // Au milieu, le contenu plus haut que la place qui reste déborde (centré) au lieu d'être coupé.
+            .then(if (alignement == Alignment.Center || alignement == Alignment.CenterStart || alignement == Alignment.CenterEnd) Modifier.wrapContentHeight(unbounded = true) else Modifier)
+            .semantics { isTraversalGroup = true },
         verticalArrangement = Arrangement.spacedBy(${ESPACE_PAR_DESSUS}.dp),
         horizontalAlignment = horizontal,
         content = contenu,

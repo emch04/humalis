@@ -48,7 +48,7 @@ page "course" :
             bouton "Droite" en bas a droite
             vue de dessus de 160 par 160 en bas qui suit voiture avec hauteur 60 metres
             si en_pause est vrai :
-                texte "En pause" au centre avec taille tres_grande
+                texte "En pause" au centre avec taille grande
                 bouton "Reprendre" au centre
             si perdu est vrai :
                 texte "Perdu ! {arrondi de score} points en {tour} tours" au centre avec taille grande

@@ -1207,6 +1207,8 @@ struct Hscene3dHumalis {
     private var dessinOmbrePeau: MTLRenderPipelineState?
     private var dessinOmbreInstances: MTLRenderPipelineState?
     private var profondeur: MTLDepthStencilState?
+    /// Sans test ni écriture de profondeur : le fond uni de la case d'une vue de dessus.
+    private var sansProfondeur: MTLDepthStencilState?
     private var echantillon: MTLSamplerState?
     private var echantillonOmbre: MTLSamplerState?
     private var blanc: MTLTexture?
@@ -1328,6 +1330,7 @@ struct Hscene3dHumalis {
         p.depthCompareFunction = .less
         p.isDepthWriteEnabled = true
         profondeur = appareil.makeDepthStencilState(descriptor: p)
+        sansProfondeur = appareil.makeDepthStencilState(descriptor: MTLDepthStencilDescriptor())
         let s = MTLSamplerDescriptor()
         s.minFilter = .linear; s.magFilter = .linear; s.mipFilter = .linear
         s.maxAnisotropy = 8
@@ -2281,7 +2284,7 @@ struct Hscene3dHumalis {
                     let fondCase = fondRVB.map { SIMD3<Float>(Float($0.0), Float($0.1), Float($0.2)) } ?? VueDessusHumalis.fond
                     var cf = CielParamMetal(invVueProj: invVp, camera: SIMD4(0, 0, 0, 0), soleil: SIMD4(fondCase, 0), reglages: SIMD4(3, 0, 0, 0))
                     enc2.setRenderPipelineState(dessinCiel)
-                    enc2.setDepthStencilState(nil)
+                    enc2.setDepthStencilState(sansProfondeur)
                     enc2.setFragmentBytes(&cf, length: MemoryLayout<CielParamMetal>.stride, index: 0)
                     enc2.setFragmentTexture(cubeVide, index: 0)
                     enc2.setFragmentSamplerState(echantillon, index: 0)

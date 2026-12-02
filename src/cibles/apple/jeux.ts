@@ -899,13 +899,20 @@ struct ParDessusHumalis<Contenu: View>: View {
     }
 }
 
-/// Une rangée de places : celles du haut et du bas à la hauteur de leur contenu, celle du milieu prend le reste.
+/// Une rangée de places : celles du haut et du bas à la hauteur de leur contenu, celle du milieu prend le reste. Le
+/// contenu du milieu est posé en surcouche : s'il est plus haut que la place qui reste, il déborde sans pousser les autres.
 struct RangeeHumalis<Contenu: View>: View {
     var milieu = false
     @ViewBuilder let contenu: () -> Contenu
     var body: some View {
-        ZStack { contenu() }
-            .frame(maxWidth: .infinity, maxHeight: milieu ? .infinity : nil)
+        if milieu {
+            Color.clear
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+                .overlay { ZStack { contenu() } }
+        } else {
+            ZStack { contenu() }
+                .frame(maxWidth: .infinity)
+        }
     }
 }
 
@@ -913,9 +920,14 @@ struct RangeeHumalis<Contenu: View>: View {
 struct PlaceHumalis<Contenu: View>: View {
     let alignement: Alignment
     @ViewBuilder let contenu: () -> Contenu
+    @Environment(\.tailleSceneHumalis) private var tailleScene
     var body: some View {
+        // Les places des côtés tiennent dans le tiers de la largeur (une barre de progression n'y prend pas toute la
+        // rangée) ; celles du centre, dans toute la largeur, comme la colonne du centre du web.
+        let large = max(1, tailleScene.width - ${2 * MARGE_PAR_DESSUS})
         VStack(alignment: alignement.horizontal, spacing: ${ESPACE_PAR_DESSUS}) { contenu() }
             .multilineTextAlignment(alignement.horizontal == .center ? .center : alignement.horizontal == .trailing ? .trailing : .leading)
+            .frame(maxWidth: alignement.horizontal == .center ? large : large / 3, alignment: Alignment(horizontal: alignement.horizontal, vertical: .center))
             .frame(maxWidth: .infinity, maxHeight: alignement.vertical == .center ? .infinity : nil, alignment: alignement)
             .accessibilityElement(children: .contain)
     }

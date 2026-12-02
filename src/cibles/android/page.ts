@@ -1211,7 +1211,8 @@ export class GenerateurPage implements HoteActions {
         const progres = noeud.maximumValeur
           ? `val m = ${this.valeurs.n(noeud.maximumValeur)}; (if (m > 0) ${this.valeurs.n(contenu)} / m else 0.0).toFloat().coerceIn(0f, 1f)`
           : `(${this.valeurs.n(contenu)} / ${nombreKt(noeud.maximum ?? 100)}).toFloat().coerceIn(0f, 1f)`;
-        e.ligne(`LinearProgressIndicator(progress = { ${progres} }, modifier = Modifier.fillMaxWidth()${m})`);
+        // « avec description "Vie" » : le nom que TalkBack lit avec la valeur.
+        e.ligne(`LinearProgressIndicator(progress = { ${progres} }, modifier = Modifier.fillMaxWidth()${noeud.reglages.description ? `.semantics { contentDescription = ${description} }` : ''}${m})`);
         return;
       }
       case 'chargement':
