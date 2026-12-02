@@ -468,3 +468,15 @@ describe('R1 — 5. Les modèles convertis passent jusqu’aux projets', () => {
     }
   });
 });
+
+describe('R1 — 6. Une scène 3d sans logique de jeu (sans « a chaque image ») compile sur chaque cible', () => {
+  it('Android et Windows emportent le fichier commun des jeux, dont la 3d se sert (JeuHumalis, vue de dessus)', () => {
+    const app = compiler(sceneAtelier(['materiau "enseigne" avec couleur "#ff3cac" et lueur 6'], ['cube a 0, 2, 0 de 1 par 1 par 1 avec materiau "enseigne"'])).application!;
+    const android = genererProjetAndroid(app, { nom: 'atelier', source: 'atelier.humalis', medias: new Map() }).fichiers;
+    expect([...android.keys()].some((c) => c.endsWith('/Jeux3D.kt'))).toBe(true);
+    expect([...android.keys()].some((c) => c.endsWith('/Jeux.kt'))).toBe(true);
+    const windows = genererProjetWindows(app, { nom: 'atelier', source: 'atelier.humalis', medias: new Map() }).fichiers;
+    expect(windows.has('Humalis/Jeux3D.cs')).toBe(true);
+    expect(windows.has('Humalis/Jeux.cs')).toBe(true);
+  });
+});

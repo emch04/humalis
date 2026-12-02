@@ -716,8 +716,9 @@ ${application.theme?.page || application.theme?.encre ? '        Apparence.Peind
   fichiers.set('Humalis/Fichiers.cs', FICHIERS_CS);
   fichiers.set('Humalis/Qr.cs', QR_CS);
   fichiers.set('Humalis/Medias.cs', MEDIAS_CS);
-  // Les jeux : scènes, « a chaque image », clavier, manettes, souris et sons (jeux.ts).
-  if ([...fichiers.values()].some((c) => /\bJeuHumalis\./.test(c))) {
+  // Les jeux : scènes, « a chaque image », clavier, manettes, souris et sons (jeux.ts). Une scène 3d s'en sert aussi
+  // (couleurs, vue de dessus), même sans logique de jeu.
+  if ([...fichiers.values()].some((c) => /\bJeuHumalis\.|\bScene3dHumalis\(/.test(c))) {
     fichiers.set('Humalis/Jeux.cs', JEUX_CS);
     // Les cartes de Tiled des jeux (src/ri/tuiles.ts) : leurs données ; leurs images sont recopiées avec les autres médias.
     fichiers.set('Humalis/CartesTuiles.cs', cartesCs(application.cartesTuiles));

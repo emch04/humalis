@@ -1081,8 +1081,9 @@ export function genererProjetAndroid(complete: Application, options: OptionsAndr
   if (medias.cartes) ecrireCode('Cartes.kt', kotlin(paquet, CARTES_KT));
   if (medias.vueWeb) ecrireCode('VueWeb.kt', kotlin(paquet, VUE_WEB_KT));
   ecrireCode('Graphiques.kt', kotlin(paquet, GRAPHIQUES_KT));
-  // Les jeux : scènes, « a chaque image », clavier, manettes, doigt et sons (jeux.ts).
-  if (/\b(SceneHumalis|JeuHumalis|boucleDeJeu|ParDessusHumalis)\b/.test(codePages)) {
+  // Les jeux : scènes, « a chaque image », clavier, manettes, doigt et sons (jeux.ts). Une scène 3d s'en sert aussi
+  // (couleurs, vue de dessus), même sans logique de jeu.
+  if (/\b(SceneHumalis|Scene3dHumalis|JeuHumalis|boucleDeJeu|ParDessusHumalis)\b/.test(codePages)) {
     ecrireCode('Jeux.kt', kotlin(paquet, JEUX_KT));
     // Les cartes de Tiled des jeux (src/ri/tuiles.ts) : leurs données, et leurs images recopiées dans assets/.
     ecrireCode('CartesTuiles.kt', kotlin(paquet, cartesKotlin(application.cartesTuiles, (c) => app.ressource(nomDeLaCopie(c)))));
