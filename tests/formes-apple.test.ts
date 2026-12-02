@@ -280,3 +280,21 @@ describe('les formes d’application sur Apple', () => {
     }
   });
 });
+
+describe('les formes d’application et les jeux sur Apple', () => {
+  it('une application à formes sans jeu ne reçoit pas le moteur de jeu (la montre n’a ni GameController ni CoreHaptics)', () => {
+    const source = readFileSync(new URL('./formes/toutes.humalis', import.meta.url), 'utf8');
+    const r = compiler(source);
+    expect(r.diagnostics.filter((d) => d.gravite === 'erreur')).toEqual([]);
+    const { fichiers } = genererProjetApple(r.application!, { nom: 'Toutes', source: 'toutes.humalis' });
+    expect(fichiers.has('Toutes/Humalis/Jeux.swift')).toBe(false);
+  });
+
+  it('la fenêtre des raccourcis de l’icône ne porte pas le nom de la scène des jeux', () => {
+    const source = readFileSync(new URL('./formes/toutes.humalis', import.meta.url), 'utf8');
+    const { fichiers } = genererProjetApple(compiler(source).application!, { nom: 'Toutes', source: 'toutes.humalis' });
+    const formes = fichiers.get('Toutes/Humalis/Formes.swift')!;
+    expect(formes).toContain('final class FenetreRaccourcisHumalis: NSObject, UIWindowSceneDelegate');
+    expect(formes).not.toMatch(/\bSceneHumalis\b/);
+  });
+});

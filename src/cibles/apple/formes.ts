@@ -739,7 +739,7 @@ final class DelegueFormesHumalis: NSObject, DelegueSystemeHumalis${notif ? ', UN
         }
         #endif` : ''}
         let configuration = UISceneConfiguration(name: nil, sessionRole: session.role)
-        configuration.delegateClass = SceneHumalis.self
+        configuration.delegateClass = FenetreRaccourcisHumalis.self
         return configuration
     }
     #endif${reponse}
@@ -747,7 +747,7 @@ final class DelegueFormesHumalis: NSObject, DelegueSystemeHumalis${notif ? ', UN
 
 #if os(iOS)
 /** La fenêtre de l'iPhone : un raccourci de l'icône, au lancement ou après. */
-final class SceneHumalis: NSObject, UIWindowSceneDelegate {
+final class FenetreRaccourcisHumalis: NSObject, UIWindowSceneDelegate {
     func scene(_ scene: UIScene, willConnectTo session: UISceneSession, options: UIScene.ConnectionOptions) {
         if let raccourci = options.shortcutItem?.type { FormesHumalis.raccourci(raccourci) }
     }

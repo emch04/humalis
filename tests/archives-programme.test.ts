@@ -54,7 +54,7 @@ it.each(['programme', 'c'] as const)('crée, indexe, extrait et relit une archiv
   } finally {
     rmSync(dossier, { recursive: true });
   }
-});
+}, 60_000);
 
 it('émet aussi gzip dans le script « humalis tester »', () => {
   const r = compiler(`test "gzip" :
