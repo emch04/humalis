@@ -537,4 +537,29 @@ export const ENTREES_JEUX: EntreeVocabulaire[] = [
     description: '« si la zone "village" est chargee : » (ou « n\'est pas chargee ») : vrai quand la zone ou le morceau a fini de charger ses modèles et terrains et est actif dans la scène 3d.',
     exemple: GARAGE('        zone "village" autour de 200, 0, -150 de rayon 180 metres :\n            cube a 200, 1, -150 de 4 par 2 par 4\n', '    a chaque image :\n        si la zone "village" est chargee :\n            changer voiture.x par voiture.x\n'),
   }),
+  // ─── L'interface par-dessus une scène (I1 à I3, validées le 2 décembre 2026) ───
+  mot({
+    mot: 'dessus', categorie: 'element', concept: 'jeu.parDessus', contextes: ['tournure'],
+    cibles: jeu('<div class="humalis-par-dessus"> au-dessus du canevas (grille des neuf places, zone sûre) ; vue de dessus : seconde passe découpée'),
+    description: '« par-dessus la scene : » (dans une scène, une fois) pose des éléments de page ordinaires qui ne bougent pas avec la caméra, chacun à sa place ; « vue de dessus de 160 par 160 en bas a gauche qui suit voiture » y pose une mini-carte (une seconde caméra vue d’en haut).',
+    exemple: GARAGE(`${CUBE3D}        par-dessus la scene :\n            texte "Tour 1 sur 3" en haut a gauche\n            vue de dessus de 160 par 160 en bas a gauche qui suit voiture\n`),
+  }),
+  mot({
+    mot: 'haut', categorie: 'option', concept: 'jeu.placeHaut', contextes: ['tournure'],
+    cibles: jeu('la rangée du haut de la grille des places (zone sûre comprise)'),
+    description: 'Une place par-dessus la scène : « en haut a gauche », « en haut », « en haut a droite ». Plusieurs éléments à la même place s’empilent du bord vers le centre.',
+    exemple: GARAGE(`${CUBE3D}        par-dessus la scene :\n            texte "Score" en haut a gauche\n`),
+  }),
+  mot({
+    mot: 'bas', categorie: 'option', concept: 'jeu.placeBas', contextes: ['tournure'],
+    cibles: jeu('la rangée du bas de la grille des places (le premier écrit au bord)'),
+    description: 'Une place par-dessus la scène : « en bas a gauche », « en bas », « en bas a droite ».',
+    exemple: GARAGE(`${CUBE3D}        par-dessus la scene :\n            bouton "Pause" en bas a droite\n`),
+  }),
+  mot({
+    mot: 'centre', categorie: 'option', concept: 'jeu.placeCentre', contextes: ['tournure'],
+    cibles: jeu('le milieu de la grille des places'),
+    description: 'Une place par-dessus la scène : « au centre » (et « a gauche », « a droite » au milieu des bords).',
+    exemple: GARAGE(`${CUBE3D}        par-dessus la scene :\n            texte "Prêt ?" au centre avec taille tres_grande\n`),
+  }),
 ];

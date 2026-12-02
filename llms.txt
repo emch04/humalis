@@ -1667,6 +1667,24 @@ serveur "boutique" :
 - HUM-1468 Deux zones portant le même nom : la page a déjà une zone
 - HUM-1469 « la zone "…" est chargee » dans une fonction : regarde une zone de la page : écrivez-le dans la page, pas dans une fonction
 - HUM-1470 « la zone "…" est chargee » sur une zone inconnue : aucune zone ne s’appelle
+- HUM-1471 « par-dessus la scene » mal écrit : puis les éléments en dessous
+- HUM-1472 Une forme dans « par-dessus la scene » : hors de « par-dessus la scene »
+- HUM-1473 « vue de dessus » mal écrite : vue de dessus de 160 par 160 en bas a gauche qui suit voiture
+- HUM-1474 Un réglage inconnu sur une vue de dessus : ne se règle pas sur une vue de dessus
+- HUM-1475 La hauteur d’une vue de dessus sans mètres : avec hauteur 120 metres
+- HUM-1476 Deux blocs « par-dessus la scene » : s’écrit une seule fois par scène
+- HUM-1477 « par-dessus la scene » dans un « si » : s’écrit directement dans la scène
+- HUM-1478 « par-dessus la scene » vide : est vide
+- HUM-1479 Une ligne qui ne va pas par-dessus une scène : par-dessus la scene, on pose
+- HUM-1480 Un élément sans place par-dessus la scène : Places : en haut a gauche
+- HUM-1481 « pour chaque » par-dessus la scène : ne s’écrit pas par-dessus la scene
+- HUM-1482 « par-dessus la scene » hors d’une scène : s’écrit dans une scène, sous ses formes
+- HUM-1483 Une place d’écran hors de « par-dessus la scene » : seulement dans « par-dessus la scene : » pour l’instant
+- HUM-1484 « vue de dessus » hors de « par-dessus la scene » : se pose par-dessus une scène : écrivez-la dans
+- HUM-1485 Une vue de dessus trop petite ou trop grande : nombre entier de 16 à 4000
+- HUM-1486 Une vue de dessus plus grande que la scène : est plus grande que la scène
+- HUM-1487 « qui suit » ou « avec hauteur » dans une scène 2d : va avec la vue de dessus d’une scène 3d
+- HUM-1488 Une vue de dessus à hauteur nulle : est plus que 0 mètre
 - HUM-1384 Une phrase de sauvegarde incomplète : dans cette phrase de sauvegarde ou de succès
 - HUM-1385 Une sauvegarde sans fiche : attend une fiche composée de nombres
 - HUM-1386 Une version de sauvegarde invalide : attend une version entière positive
