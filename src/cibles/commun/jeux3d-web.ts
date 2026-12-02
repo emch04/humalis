@@ -10,7 +10,7 @@
 import type { NoeudVue, Valeur } from '../../ri/types.js';
 import type { FormeRI, MateriauRI, SceneRI } from '../../ri/jeux.js';
 import { nomDeLaCopie } from '../../ri/medias.js';
-import { CASCADES_OMBRES, CIEL, GLSL_CIEL_PIXELS, GLSL_CIEL_SOMMETS, GLSL_OMBRE_PIXELS, GLSL_OMBRE_SOMMETS, GLSL_OMBRE_SOMMETS_INSTANCES, GLSL_OMBRE_SOMMETS_PEAU, GLSL_PIXELS, GLSL_SOMMETS, GLSL_SOMMETS_INSTANCES, GLSL_SOMMETS_PEAU, LUMIERES_MAX, OS_MAX, TAILLE_OMBRE } from './nuanceurs.js';
+import { CASCADES_OMBRES, CIEL, GLSL_CIEL_PIXELS, GLSL_CIEL_SOMMETS, GLSL_COPIE_PIXELS, GLSL_COPIE_SOMMETS, GLSL_OMBRE_PIXELS, GLSL_OMBRE_SOMMETS, GLSL_OMBRE_SOMMETS_INSTANCES, GLSL_OMBRE_SOMMETS_PEAU, GLSL_PIXELS, GLSL_SOMMETS, GLSL_SOMMETS_INSTANCES, GLSL_SOMMETS_PEAU, LUMIERES_MAX, OS_MAX, TAILLE_OMBRE } from './nuanceurs.js';
 import { MARGE_LOD, PORTEE_INSTANCES_DEFAUT } from './instances3d.js';
 import { BUDGET_ENVOI_GPU_MS, BUDGET_ENVOI_GPU_OCTETS, MARGE_DECHARGEMENT_ZONE, SEUIL_TRANCHE_TEXTURE } from './zones3d.js';
 import type { TraduireJs } from './jeux-web.js';
@@ -1105,8 +1105,13 @@ function moteur3d(toile, redessiner) {
       if (entry.texEnConstruction) gl.deleteTexture(entry.texEnConstruction);
     }
     textures.clear();
+    // Les vues de dessus (texture, profondeur, framebuffer) et leur programme de recopie.
+    for (const v of (moteur.vuesDessus ?? new Map()).values()) libererVueDessus(gl, v);
+    moteur.vuesDessus?.clear();
+    if (moteur.copieDessus) { gl.deleteProgram(moteur.copieDessus.p); moteur.copieDessus = undefined; }
   };
-  return { gl, formes, formesPeau, formesInst, ciel, ombre, ombrePeau, ombreInst, uboOs, tamponOs, geometries, blanc, normaleNeutre, ombreVide, cubeVide, preparerOmbres, chargerCubeCiel, texture, tampons, tuilesTerrains, lotsInstances, drainerEnvoisGpu, acquerirRessource, libererZone, detruireTout };
+  const moteur = { gl, formes, formesPeau, formesInst, ciel, ombre, ombrePeau, ombreInst, uboOs, tamponOs, geometries, blanc, normaleNeutre, ombreVide, cubeVide, preparerOmbres, chargerCubeCiel, texture, tampons, tuilesTerrains, lotsInstances, drainerEnvoisGpu, acquerirRessource, libererZone, detruireTout };
+  return moteur;
 }
 
 // ─── Instanciation 3D, élagage frustum/portée et niveaux de détail (niveau 5D, phrase 46) ───
@@ -2009,31 +2014,94 @@ function boitesEtendue(liste, listeBrute) {
  */
 function dessinerVuesDessus(m, liste, listeBrute, toile, largeur, hauteur, fond, passeCouleur) {
   const gl = m.gl;
+  // Le rythme : une décision par image pour toutes les vues (une image sur deux si la scène est lourde).
+  const maintenant = performance.now();
+  const duree = m.derniereImageDessus === undefined ? 1000 / 60 : maintenant - m.derniereImageDessus;
+  m.derniereImageDessus = maintenant;
+  m.rythmeDessus ??= new RythmeVueDessus();
+  const redessiner = m.rythmeDessus.avancer(duree);
+  m.vuesDessus ??= new Map();
   let etendue = null;
   for (const f of liste) {
     if (f.g !== 'dessus') continue;
     const r = caseVueDessus(toile, f.k);
     if (!r) continue;
-    const suivie = boite3d(f.s);
-    const hauteurEcrite = f.d !== undefined ? Math.max(0.5, nombre(f.d, 0)) : undefined;
-    if (!suivie || hauteurEcrite === undefined) etendue ??= etendueVueDessus(boitesEtendue(liste, listeBrute));
-    const centre = suivie ? suivie.c : [etendue.cx, 0, etendue.cz];
-    const h = hauteurEcrite ?? hauteurVueDessus(etendue.demi);
-    const oeil = [centre[0], centre[1] + h, centre[2]];
-    const vp = multiplier(perspective(CHAMP_VUE_DESSUS, r.l / r.h, PROCHE_VUE_DESSUS, h + LOIN_VUE_DESSUS), matriceVueDessus(oeil[0], oeil[1], oeil[2]));
+    const [tl, th] = tailleTextureVueDessus(r.l, r.h);
+    let v = m.vuesDessus.get(f.k);
+    if (!v || v.tl !== tl || v.th !== th) {
+      if (v) libererVueDessus(gl, v);
+      v = creerVueDessus(gl, tl, th);
+      m.vuesDessus.set(f.k, v);
+    }
+    if (redessiner || !v.pret) {
+      const suivie = boite3d(f.s);
+      const hauteurEcrite = f.d !== undefined ? Math.max(0.5, nombre(f.d, 0)) : undefined;
+      if (!suivie || hauteurEcrite === undefined) etendue ??= etendueVueDessus(boitesEtendue(liste, listeBrute));
+      const centre = suivie ? suivie.c : [etendue.cx, 0, etendue.cz];
+      const h = hauteurEcrite ?? hauteurVueDessus(etendue.demi);
+      const oeil = [centre[0], centre[1] + h, centre[2]];
+      const vp = multiplier(perspective(CHAMP_VUE_DESSUS, tl / th, PROCHE_VUE_DESSUS, h + LOIN_VUE_DESSUS), matriceVueDessus(oeil[0], oeil[1], oeil[2]));
+      gl.bindFramebuffer(gl.FRAMEBUFFER, v.fbo);
+      gl.viewport(0, 0, tl, th);
+      const c = fond ?? FOND_VUE_DESSUS;
+      gl.clearColor(c[0], c[1], c[2], 1);
+      gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
+      gl.enable(gl.DEPTH_TEST);
+      gl.disable(gl.CULL_FACE);
+      passeCouleur(vp, oeil, false);
+      gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+      v.pret = true;
+    }
+    // La recopie, à chaque image : la texture étirée dans la case (viewport et scissor).
     const y = hauteur - r.y - r.h;
     gl.viewport(r.x, y, r.l, r.h);
     gl.enable(gl.SCISSOR_TEST);
     gl.scissor(r.x, y, r.l, r.h);
-    const c = fond ?? FOND_VUE_DESSUS;
-    gl.clearColor(c[0], c[1], c[2], 1);
-    gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
-    gl.enable(gl.DEPTH_TEST);
-    gl.disable(gl.CULL_FACE);
-    passeCouleur(vp, oeil, false);
+    copierVueDessus(gl, m, v.tex);
     gl.disable(gl.SCISSOR_TEST);
   }
   gl.viewport(0, 0, largeur, hauteur);
+}
+
+/** La texture d'une vue de dessus (couleur, profondeur) et son framebuffer. */
+function creerVueDessus(gl, tl, th) {
+  const tex = gl.createTexture();
+  gl.bindTexture(gl.TEXTURE_2D, tex);
+  gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA8, tl, th, 0, gl.RGBA, gl.UNSIGNED_BYTE, null);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+  const prof = gl.createRenderbuffer();
+  gl.bindRenderbuffer(gl.RENDERBUFFER, prof);
+  gl.renderbufferStorage(gl.RENDERBUFFER, gl.DEPTH_COMPONENT24, tl, th);
+  const fbo = gl.createFramebuffer();
+  gl.bindFramebuffer(gl.FRAMEBUFFER, fbo);
+  gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, tex, 0);
+  gl.framebufferRenderbuffer(gl.FRAMEBUFFER, gl.DEPTH_ATTACHMENT, gl.RENDERBUFFER, prof);
+  gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+  gl.bindTexture(gl.TEXTURE_2D, null);
+  return { fbo, tex, prof, tl, th, pret: false };
+}
+function libererVueDessus(gl, v) {
+  gl.deleteFramebuffer(v.fbo);
+  gl.deleteTexture(v.tex);
+  gl.deleteRenderbuffer(v.prof);
+}
+
+/** La recopie d'une texture dans le viewport courant : un triangle qui le couvre, sans profondeur. */
+const COPIE_SOMMETS = ${JSON.stringify(GLSL_COPIE_SOMMETS)};
+const COPIE_PIXELS = ${JSON.stringify(GLSL_COPIE_PIXELS)};
+function copierVueDessus(gl, m, tex) {
+  m.copieDessus ??= programme(gl, COPIE_SOMMETS, COPIE_PIXELS);
+  gl.disable(gl.DEPTH_TEST);
+  gl.useProgram(m.copieDessus.p);
+  gl.activeTexture(gl.TEXTURE0);
+  gl.bindTexture(gl.TEXTURE_2D, tex);
+  gl.uniform1i(m.copieDessus.u.uImage, 0);
+  gl.bindVertexArray(null);
+  gl.drawArrays(gl.TRIANGLES, 0, 3);
+  gl.enable(gl.DEPTH_TEST);
 }
 
 /** Le rayon de l'œil vers le point touché (coordonnées de la scène à l'écran) : son départ et sa direction. */

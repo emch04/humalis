@@ -196,10 +196,20 @@ vertex CielHumalis cielSommets(uint id [[vertex_id]]) {
   r.position = float4(p * 2.0f - 1.0f, 0.0f, 1.0f);
   return r;
 }
+struct CopieHumalis { float4 position [[position]]; float2 uv; };
+vertex CopieHumalis copieSommets(uint id [[vertex_id]]) {
+  float2 p = float2(float((id << 1) & 2), float(id & 2));
+  CopieHumalis r;
+  r.uv = float2(p.x, 1.0f - p.y);
+  r.position = float4(p * 2.0f - 1.0f, 0.0f, 1.0f);
+  return r;
+}
+/// La recopie de la texture d'une vue de dessus dans sa case.
+fragment float4 copiePixels(CopieHumalis e [[stage_in]], texture2d<float> image [[texture(0)]], sampler s [[sampler(0)]]) {
+  return float4(image.sample(s, e.uv).rgb, 1.0f);
+}
 fragment float4 cielPixels(CielHumalis e [[stage_in]], constant CielParamHumalis& p [[buffer(0)]], texturecube<float> cielCube [[texture(0)]], sampler s [[sampler(0)]]) {
   int mode = int(p.reglages.x);
-  // Un fond uni (la case d'une vue de dessus) : la couleur est dans « soleil ».
-  if (mode == 3) return float4(p.soleil.xyz, 1.0f);
   if (mode == 0) {
     float3 haut = float3(${CIEL.haut.map(reelMsl).join(', ')});
     float3 bas = float3(${CIEL.bas.map(reelMsl).join(', ')});
@@ -1205,6 +1215,11 @@ struct Hscene3dHumalis {
     private var dessinPeau: MTLRenderPipelineState?
     private var dessinInstances: MTLRenderPipelineState?
     private var dessinCiel: MTLRenderPipelineState?
+    /// La recopie des vues de dessus ; leurs textures (couleur et profondeur) par rang ; leur rythme.
+    private var dessinCopie: MTLRenderPipelineState?
+    private var vuesDessus: [Int: (couleur: MTLTexture, profondeur: MTLTexture, pret: Bool)] = [:]
+    private let rythmeDessus = RythmeVueDessusHumalis()
+    private var derniereImageDessus: CFTimeInterval?
     private var dessinOmbre: MTLRenderPipelineState?
     private var dessinOmbrePeau: MTLRenderPipelineState?
     private var dessinOmbreInstances: MTLRenderPipelineState?
@@ -1306,6 +1321,12 @@ struct Hscene3dHumalis {
             c.colorAttachments[0].pixelFormat = .bgra8Unorm
             c.depthAttachmentPixelFormat = .depth32Float
             dessinCiel = try appareil.makeRenderPipelineState(descriptor: c)
+            let copie = MTLRenderPipelineDescriptor()
+            copie.vertexFunction = bibliotheque.makeFunction(name: "copieSommets")
+            copie.fragmentFunction = bibliotheque.makeFunction(name: "copiePixels")
+            copie.colorAttachments[0].pixelFormat = .bgra8Unorm
+            copie.depthAttachmentPixelFormat = .depth32Float
+            dessinCopie = try appareil.makeRenderPipelineState(descriptor: copie)
             let omb = MTLRenderPipelineDescriptor()
             omb.vertexFunction = bibliotheque.makeFunction(name: "ombreSommets")
             omb.vertexDescriptor = sommets
@@ -2251,54 +2272,90 @@ struct Hscene3dHumalis {
         }
         passeFormes()
         enc.endEncoding()
-        // Les vues de dessus (« par-dessus la scene », I3) : une seconde passe qui garde l'image et efface la profondeur,
-        // découpée à chaque case (setViewport, setScissorRect), sans ombres ni brouillard.
-        let vuesDessus = liste.filter { $0.genre == "dessus" }
-        if !vuesDessus.isEmpty, let couleur = passe.colorAttachments[0].texture {
-            let p2 = MTLRenderPassDescriptor()
-            p2.colorAttachments[0].texture = couleur
-            p2.colorAttachments[0].loadAction = .load
-            p2.colorAttachments[0].storeAction = .store
-            p2.depthAttachment.texture = passe.depthAttachment.texture
-            p2.depthAttachment.loadAction = .clear
-            p2.depthAttachment.clearDepth = 1
-            p2.depthAttachment.storeAction = .dontCare
-            if let enc2 = commandes.makeRenderCommandEncoder(descriptor: p2) {
-                encCourant = enc2
-                principale = false
-                let brouillardPrincipal = l.brouillard
-                l.brouillard = SIMD4(0, 0, brouillardPrincipal.z, brouillardPrincipal.w)
-                var etendue: (cx: Double, cz: Double, demi: Double)? = nil
-                let lt = Double(couleur.width), ht = Double(couleur.height)
-                for f in vuesDessus {
-                    guard let n = CasesVueDessusHumalis.partage.cadres["\(idScene)#\(f.k)"] else { continue }
-                    let x = max(0, min(lt - 1, (n.minX * lt).rounded())), y = max(0, min(ht - 1, (n.minY * ht).rounded()))
-                    let w = max(1, min(lt - x, (n.width * lt).rounded())), h = max(1, min(ht - y, (n.height * ht).rounded()))
-                    let hauteurEcrite = f.hauteurVue.map { max(0.5, $0) }
-                    if f.suivi == nil || hauteurEcrite == nil {
-                        etendue = etendue ?? VueDessusHumalis.etendue(boitesEtendue(liste))
-                    }
-                    let centre = f.suivi.map { SIMD3($0.x, $0.y, $0.z ?? 0) } ?? SIMD3(etendue!.cx, 0, etendue!.cz)
-                    let hv = hauteurEcrite ?? VueDessusHumalis.hauteur(etendue!.demi)
-                    let o = SIMD3(centre.x, centre.y + hv, centre.z)
-                    let proj = versSimd(enFloat(perspective(Double(VueDessusHumalis.champ), w / h, Double(VueDessusHumalis.proche), hv + Double(VueDessusHumalis.loin))))
-                    vpCourant = proj * VueDessusHumalis.vue(Float(o.x), Float(o.y), Float(o.z))
-                    oeilCourant = o
-                    l.camera = SIMD4(Float(o.x), Float(o.y), Float(o.z), 0)
-                    enc2.setViewport(MTLViewport(originX: x, originY: y, width: w, height: h, znear: 0, zfar: 1))
-                    enc2.setScissorRect(MTLScissorRect(x: Int(x), y: Int(y), width: Int(w), height: Int(h)))
-                    // Le fond de la case : le fond de la scène, sinon un gris-vert sombre.
-                    let fondCase = fondRVB.map { SIMD3<Float>(Float($0.0), Float($0.1), Float($0.2)) } ?? VueDessusHumalis.fond
-                    var cf = CielParamMetal(invVueProj: invVp, camera: SIMD4(0, 0, 0, 0), soleil: SIMD4(fondCase, 0), reglages: SIMD4(3, 0, 0, 0))
-                    enc2.setRenderPipelineState(dessinCiel)
-                    enc2.setDepthStencilState(sansProfondeur)
-                    enc2.setFragmentBytes(&cf, length: MemoryLayout<CielParamMetal>.stride, index: 0)
-                    enc2.setFragmentTexture(cubeVide, index: 0)
-                    enc2.setFragmentSamplerState(echantillon, index: 0)
-                    enc2.drawPrimitives(type: .triangle, vertexStart: 0, vertexCount: 3)
-                    passeFormes()
+        // Les vues de dessus (« par-dessus la scene », I3) : chacune dans sa texture basse résolution, redessinée à chaque
+        // image, ou une image sur deux si la scène est lourde (RythmeVueDessusHumalis), puis recopiée dans sa case par une
+        // seconde passe qui garde l'image (setViewport, setScissorRect).
+        let vuesListe = liste.filter { $0.genre == "dessus" }
+        let instant = CACurrentMediaTime()
+        let redessiner = rythmeDessus.avancer(derniereImageDessus.map { (instant - $0) * 1000 } ?? 1000.0 / 60.0)
+        derniereImageDessus = instant
+        if !vuesListe.isEmpty, let couleur = passe.colorAttachments[0].texture, let dessinCopie {
+            let lt = Double(couleur.width), ht = Double(couleur.height)
+            var cases: [(MTLTexture, MTLViewport, MTLScissorRect)] = []
+            var etendue: (cx: Double, cz: Double, demi: Double)? = nil
+            let brouillardPrincipal = l.brouillard
+            for f in vuesListe {
+                guard let n = CasesVueDessusHumalis.partage.cadres["\(idScene)#\(f.k)"] else { continue }
+                let x = max(0, min(lt - 1, (n.minX * lt).rounded())), y = max(0, min(ht - 1, (n.minY * ht).rounded()))
+                let w = max(1, min(lt - x, (n.width * lt).rounded())), h = max(1, min(ht - y, (n.height * ht).rounded()))
+                let (tl, th) = tailleTextureVueDessus(w, h)
+                var vue = vuesDessus[f.k]
+                if vue == nil || vue!.couleur.width != tl || vue!.couleur.height != th {
+                    let dc = MTLTextureDescriptor.texture2DDescriptor(pixelFormat: .bgra8Unorm, width: tl, height: th, mipmapped: false)
+                    dc.usage = [.renderTarget, .shaderRead]
+                    dc.storageMode = .private
+                    let dp = MTLTextureDescriptor.texture2DDescriptor(pixelFormat: .depth32Float, width: tl, height: th, mipmapped: false)
+                    dp.usage = .renderTarget
+                    dp.storageMode = .private
+                    guard let tc = appareil.makeTexture(descriptor: dc), let tp = appareil.makeTexture(descriptor: dp) else { continue }
+                    vue = (tc, tp, false)
                 }
-                enc2.endEncoding()
+                guard var v = vue else { continue }
+                if redessiner || !v.pret {
+                    let po = MTLRenderPassDescriptor()
+                    let fondCase = fondRVB.map { SIMD3<Double>(Double($0.0), Double($0.1), Double($0.2)) } ?? SIMD3<Double>(VueDessusHumalis.fond)
+                    po.colorAttachments[0].texture = v.couleur
+                    po.colorAttachments[0].loadAction = .clear
+                    po.colorAttachments[0].clearColor = MTLClearColor(red: fondCase.x, green: fondCase.y, blue: fondCase.z, alpha: 1)
+                    po.colorAttachments[0].storeAction = .store
+                    po.depthAttachment.texture = v.profondeur
+                    po.depthAttachment.loadAction = .clear
+                    po.depthAttachment.clearDepth = 1
+                    po.depthAttachment.storeAction = .dontCare
+                    if let encO = commandes.makeRenderCommandEncoder(descriptor: po) {
+                        let hauteurEcrite = f.hauteurVue.map { max(0.5, $0) }
+                        if f.suivi == nil || hauteurEcrite == nil {
+                            etendue = etendue ?? VueDessusHumalis.etendue(boitesEtendue(liste))
+                        }
+                        let centre = f.suivi.map { SIMD3($0.x, $0.y, $0.z ?? 0) } ?? SIMD3(etendue!.cx, 0, etendue!.cz)
+                        let hv = hauteurEcrite ?? VueDessusHumalis.hauteur(etendue!.demi)
+                        let o = SIMD3(centre.x, centre.y + hv, centre.z)
+                        let proj = versSimd(enFloat(perspective(Double(VueDessusHumalis.champ), Double(tl) / Double(th), Double(VueDessusHumalis.proche), hv + Double(VueDessusHumalis.loin))))
+                        encCourant = encO
+                        principale = false
+                        vpCourant = proj * VueDessusHumalis.vue(Float(o.x), Float(o.y), Float(o.z))
+                        oeilCourant = o
+                        l.camera = SIMD4(Float(o.x), Float(o.y), Float(o.z), 0)
+                        l.brouillard = SIMD4(0, 0, brouillardPrincipal.z, brouillardPrincipal.w)
+                        passeFormes()
+                        encO.endEncoding()
+                        v.pret = true
+                    }
+                }
+                vuesDessus[f.k] = v
+                cases.append((v.couleur, MTLViewport(originX: x, originY: y, width: w, height: h, znear: 0, zfar: 1), MTLScissorRect(x: Int(x), y: Int(y), width: Int(w), height: Int(h))))
+            }
+            if !cases.isEmpty {
+                let p2 = MTLRenderPassDescriptor()
+                p2.colorAttachments[0].texture = couleur
+                p2.colorAttachments[0].loadAction = .load
+                p2.colorAttachments[0].storeAction = .store
+                p2.depthAttachment.texture = passe.depthAttachment.texture
+                p2.depthAttachment.loadAction = .clear
+                p2.depthAttachment.clearDepth = 1
+                p2.depthAttachment.storeAction = .dontCare
+                if let enc2 = commandes.makeRenderCommandEncoder(descriptor: p2) {
+                    enc2.setRenderPipelineState(dessinCopie)
+                    enc2.setDepthStencilState(sansProfondeur)
+                    enc2.setFragmentSamplerState(echantillon, index: 0)
+                    for (texture, viewport, decoupe) in cases {
+                        enc2.setViewport(viewport)
+                        enc2.setScissorRect(decoupe)
+                        enc2.setFragmentTexture(texture, index: 0)
+                        enc2.drawPrimitives(type: .triangle, vertexStart: 0, vertexCount: 3)
+                    }
+                    enc2.endEncoding()
+                }
             }
         }
         commandes.present(drawable)

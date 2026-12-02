@@ -4,7 +4,7 @@
  * ES 3.0 parlent la même langue). La scène vit dans une GLSurfaceView ; ce qu'elle dessine est relu à chaque image
  * sur le fil de l'interface, puis passé au fil du dessin.
  */
-import { CASCADES_OMBRES, CIEL, GLSL_CIEL_PIXELS, GLSL_CIEL_SOMMETS, GLSL_OMBRE_PIXELS, GLSL_OMBRE_SOMMETS, GLSL_OMBRE_SOMMETS_INSTANCES, GLSL_OMBRE_SOMMETS_PEAU, GLSL_PIXELS, GLSL_SOMMETS, GLSL_SOMMETS_INSTANCES, GLSL_SOMMETS_PEAU, LUMIERES_MAX, OS_MAX, TAILLE_OMBRE } from '../commun/nuanceurs.js';
+import { CASCADES_OMBRES, CIEL, GLSL_CIEL_PIXELS, GLSL_CIEL_SOMMETS, GLSL_COPIE_PIXELS, GLSL_COPIE_SOMMETS, GLSL_OMBRE_PIXELS, GLSL_OMBRE_SOMMETS, GLSL_OMBRE_SOMMETS_INSTANCES, GLSL_OMBRE_SOMMETS_PEAU, GLSL_PIXELS, GLSL_SOMMETS, GLSL_SOMMETS_INSTANCES, GLSL_SOMMETS_PEAU, LUMIERES_MAX, OS_MAX, TAILLE_OMBRE } from '../commun/nuanceurs.js';
 import { MARGE_LOD, PORTEE_INSTANCES_DEFAUT } from '../commun/instances3d.js';
 import { BUDGET_ENVOI_GPU_MS, BUDGET_ENVOI_GPU_OCTETS, MARGE_DECHARGEMENT_ZONE, SEUIL_TRANCHE_TEXTURE } from '../commun/zones3d.js';
 
@@ -861,6 +861,11 @@ class Moteur3dHumalis(val largeur: Double, val hauteur: Double, val ciel: Boolea
     private var formesPeau = 0
     private var formesInst = 0
     private var cielProg = 0
+    /** Les vues de dessus : leur programme de recopie, leurs textures par rang, leur rythme. */
+    private var copieProg = 0
+    private val vuesDessusGl = HashMap<Int, IntArray>()
+    private val rythmeDessus = RythmeVueDessusHumalis()
+    private var derniereImageDessus = -1L
     private var ombreProg = 0
     private var ombrePeauProg = 0
     private var ombreInstProg = 0
@@ -1628,6 +1633,9 @@ class Moteur3dHumalis(val largeur: Double, val hauteur: Double, val ciel: Boolea
         formesPeau = programme(${texteKt(GLSL_SOMMETS_PEAU)}, ${texteKt(GLSL_PIXELS)})
         formesInst = programme(${texteKt(GLSL_SOMMETS_INSTANCES)}, ${texteKt(GLSL_PIXELS)})
         cielProg = programme(${texteKt(GLSL_CIEL_SOMMETS)}, ${texteKt(GLSL_CIEL_PIXELS)})
+        // Un nouveau contexte : les textures des vues de dessus sont à refaire.
+        copieProg = programme(${texteKt(GLSL_COPIE_SOMMETS)}, ${texteKt(GLSL_COPIE_PIXELS)})
+        vuesDessusGl.clear()
         ombreProg = programme(${texteKt(GLSL_OMBRE_SOMMETS)}, ${texteKt(GLSL_OMBRE_PIXELS)})
         ombrePeauProg = programme(${texteKt(GLSL_OMBRE_SOMMETS_PEAU)}, ${texteKt(GLSL_OMBRE_PIXELS)})
         ombreInstProg = programme(${texteKt(GLSL_OMBRE_SOMMETS_INSTANCES)}, ${texteKt(GLSL_OMBRE_PIXELS)})
@@ -2141,38 +2149,95 @@ class Moteur3dHumalis(val largeur: Double, val hauteur: Double, val ciel: Boolea
             }
         }
         passeCouleur(vp, o, true)
-        // Les vues de dessus (« par-dessus la scene », I3) : une seconde passe découpée à chaque case (glViewport,
-        // glScissor), sans ombres ni ciel ni brouillard.
-        val vuesDessus = liste.filter { it.genre == "dessus" }
-        if (vuesDessus.isNotEmpty()) {
+        // Les vues de dessus (« par-dessus la scene », I3) : chacune dans sa texture basse résolution, redessinée à chaque
+        // image, ou une image sur deux si la scène est lourde (RythmeVueDessusHumalis), puis recopiée dans sa case
+        // (glViewport, glScissor), sans ombres ni ciel ni brouillard.
+        val instant = System.nanoTime()
+        val redessiner = rythmeDessus.avancer(if (derniereImageDessus < 0) 1000.0 / 60.0 else (instant - derniereImageDessus) / 1_000_000.0)
+        derniereImageDessus = instant
+        val vuesListe = liste.filter { it.genre == "dessus" }
+        if (vuesListe.isNotEmpty()) {
             var etendue: DoubleArray? = null
-            for (f in vuesDessus) {
+            for (f in vuesListe) {
                 val n = CasesVueDessusHumalis.cadreGl(idScene, f.k) ?: continue
                 val x = (n[0] * surfL).roundToInt().coerceIn(0, surfL - 1)
                 val haut = (n[1] * surfH).roundToInt().coerceIn(0, surfH - 1)
                 val l = (n[2] * surfL).roundToInt().coerceIn(1, surfL - x)
                 val h = (n[3] * surfH).roundToInt().coerceIn(1, surfH - haut)
                 val y = surfH - haut - h
-                val suivie = boite3d(f.suivi)
-                val hauteurEcrite = f.hauteurVue?.let { max(0.5, it) }
-                if (suivie == null || hauteurEcrite == null) etendue = etendue ?: VueDessusHumalis.etendue(boitesEtendue(liste))
-                val centre = suivie?.c ?: doubleArrayOf(etendue!![0], 0.0, etendue[1])
-                val hv = hauteurEcrite ?: VueDessusHumalis.hauteur(etendue!![2])
-                val oeil = doubleArrayOf(centre[0], centre[1] + hv, centre[2])
-                val vp2 = multiplier(perspective(VueDessusHumalis.CHAMP.toDouble(), l.toDouble() / h, VueDessusHumalis.PROCHE.toDouble(), hv + VueDessusHumalis.LOIN), VueDessusHumalis.vue(oeil[0].toFloat(), oeil[1].toFloat(), oeil[2].toFloat()))
+                val (tl, th) = tailleTextureVueDessus(l.toDouble(), h.toDouble()).let { it[0] to it[1] }
+                var v = vuesDessusGl[f.k]
+                if (v == null || v[3] != tl || v[4] != th) {
+                    if (v != null) libererVueDessus(v)
+                    v = creerVueDessus(tl, th)
+                    vuesDessusGl[f.k] = v
+                }
+                if (redessiner || v[5] == 0) {
+                    val suivie = boite3d(f.suivi)
+                    val hauteurEcrite = f.hauteurVue?.let { max(0.5, it) }
+                    if (suivie == null || hauteurEcrite == null) etendue = etendue ?: VueDessusHumalis.etendue(boitesEtendue(liste))
+                    val centre = suivie?.c ?: doubleArrayOf(etendue!![0], 0.0, etendue[1])
+                    val hv = hauteurEcrite ?: VueDessusHumalis.hauteur(etendue!![2])
+                    val oeil = doubleArrayOf(centre[0], centre[1] + hv, centre[2])
+                    val vp2 = multiplier(perspective(VueDessusHumalis.CHAMP.toDouble(), tl.toDouble() / th, VueDessusHumalis.PROCHE.toDouble(), hv + VueDessusHumalis.LOIN), VueDessusHumalis.vue(oeil[0].toFloat(), oeil[1].toFloat(), oeil[2].toFloat()))
+                    GLES30.glBindFramebuffer(GLES30.GL_FRAMEBUFFER, v[0])
+                    GLES30.glViewport(0, 0, tl, th)
+                    val fondCase = fondRVB?.let { floatArrayOf(it.red, it.green, it.blue) } ?: VueDessusHumalis.FOND
+                    GLES30.glClearColor(fondCase[0], fondCase[1], fondCase[2], 1f)
+                    GLES30.glClear(GLES30.GL_COLOR_BUFFER_BIT or GLES30.GL_DEPTH_BUFFER_BIT)
+                    GLES30.glEnable(GLES30.GL_DEPTH_TEST)
+                    GLES30.glDisable(GLES30.GL_CULL_FACE)
+                    passeCouleur(vp2, oeil, false)
+                    GLES30.glBindFramebuffer(GLES30.GL_FRAMEBUFFER, 0)
+                    v[5] = 1
+                }
+                // La recopie, à chaque image : la texture étirée dans la case.
                 GLES30.glViewport(x, y, l, h)
                 GLES30.glEnable(GLES30.GL_SCISSOR_TEST)
                 GLES30.glScissor(x, y, l, h)
-                val fondCase = fondRVB?.let { floatArrayOf(it.red, it.green, it.blue) } ?: VueDessusHumalis.FOND
-                GLES30.glClearColor(fondCase[0], fondCase[1], fondCase[2], 1f)
-                GLES30.glClear(GLES30.GL_COLOR_BUFFER_BIT or GLES30.GL_DEPTH_BUFFER_BIT)
+                GLES30.glDisable(GLES30.GL_DEPTH_TEST)
+                GLES30.glUseProgram(copieProg)
+                GLES30.glActiveTexture(GLES30.GL_TEXTURE0)
+                GLES30.glBindTexture(GLES30.GL_TEXTURE_2D, v[1])
+                GLES30.glUniform1i(GLES30.glGetUniformLocation(copieProg, "uImage"), 0)
+                GLES30.glBindVertexArray(0)
+                GLES30.glDrawArrays(GLES30.GL_TRIANGLES, 0, 3)
                 GLES30.glEnable(GLES30.GL_DEPTH_TEST)
-                GLES30.glDisable(GLES30.GL_CULL_FACE)
-                passeCouleur(vp2, oeil, false)
                 GLES30.glDisable(GLES30.GL_SCISSOR_TEST)
             }
             GLES30.glViewport(0, 0, surfL, surfH)
         }
+    }
+
+    /** La texture d'une vue de dessus et son framebuffer : [fbo, texture, profondeur, largeur, hauteur, prête]. */
+    private fun creerVueDessus(tl: Int, th: Int): IntArray {
+        val ids = IntArray(1)
+        GLES30.glGenTextures(1, ids, 0)
+        val tex = ids[0]
+        GLES30.glBindTexture(GLES30.GL_TEXTURE_2D, tex)
+        GLES30.glTexImage2D(GLES30.GL_TEXTURE_2D, 0, GLES30.GL_RGBA8, tl, th, 0, GLES30.GL_RGBA, GLES30.GL_UNSIGNED_BYTE, null)
+        GLES30.glTexParameteri(GLES30.GL_TEXTURE_2D, GLES30.GL_TEXTURE_MIN_FILTER, GLES30.GL_LINEAR)
+        GLES30.glTexParameteri(GLES30.GL_TEXTURE_2D, GLES30.GL_TEXTURE_MAG_FILTER, GLES30.GL_LINEAR)
+        GLES30.glTexParameteri(GLES30.GL_TEXTURE_2D, GLES30.GL_TEXTURE_WRAP_S, GLES30.GL_CLAMP_TO_EDGE)
+        GLES30.glTexParameteri(GLES30.GL_TEXTURE_2D, GLES30.GL_TEXTURE_WRAP_T, GLES30.GL_CLAMP_TO_EDGE)
+        GLES30.glGenRenderbuffers(1, ids, 0)
+        val prof = ids[0]
+        GLES30.glBindRenderbuffer(GLES30.GL_RENDERBUFFER, prof)
+        GLES30.glRenderbufferStorage(GLES30.GL_RENDERBUFFER, GLES30.GL_DEPTH_COMPONENT24, tl, th)
+        GLES30.glGenFramebuffers(1, ids, 0)
+        val fbo = ids[0]
+        GLES30.glBindFramebuffer(GLES30.GL_FRAMEBUFFER, fbo)
+        GLES30.glFramebufferTexture2D(GLES30.GL_FRAMEBUFFER, GLES30.GL_COLOR_ATTACHMENT0, GLES30.GL_TEXTURE_2D, tex, 0)
+        GLES30.glFramebufferRenderbuffer(GLES30.GL_FRAMEBUFFER, GLES30.GL_DEPTH_ATTACHMENT, GLES30.GL_RENDERBUFFER, prof)
+        GLES30.glBindFramebuffer(GLES30.GL_FRAMEBUFFER, 0)
+        GLES30.glBindTexture(GLES30.GL_TEXTURE_2D, 0)
+        return intArrayOf(fbo, tex, prof, tl, th, 0)
+    }
+
+    private fun libererVueDessus(v: IntArray) {
+        GLES30.glDeleteFramebuffers(1, intArrayOf(v[0]), 0)
+        GLES30.glDeleteTextures(1, intArrayOf(v[1]), 0)
+        GLES30.glDeleteRenderbuffers(1, intArrayOf(v[2]), 0)
     }
 
     /** Les boîtes posées qui font l'étendue de la scène (la vue de dessus sans « qui suit » ni hauteur) : x, z et demi-tailles. */
