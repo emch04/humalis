@@ -769,6 +769,8 @@ serveur "boutique" :
 - HUM-0264 « indexation » sans « non » ni « oui » : est suivi de « non »
 - HUM-0265 Une ligne inconnue dans le bloc site : n'est pas une ligne du bloc « site »
 - HUM-0266 Une ligne donnée deux fois dans le bloc site : est déjà donné dans le bloc « site »
+- HUM-1511 Une version de publication mal écrite : « version » attend trois nombres
+- HUM-1512 Un numéro de construction mal écrit : « numero » attend un entier positif
 - HUM-0267 Une ligne inconnue dans le bloc apercu : n'est pas une ligne du bloc « apercu »
 - HUM-0268 Une ligne donnée deux fois dans le bloc apercu : est déjà donné dans le bloc « apercu »
 - HUM-0269 Une adresse de site sans https:// : doit commencer par https://
@@ -1724,13 +1726,13 @@ serveur "boutique" :
 - HUM-1477 Deux navigations dans une page : la page a déjà une navigation
 - HUM-1478 « chemin » dans une page sans navigation : cherche un passage sur la carte navigable
 - HUM-1479 « chemin » dans une fonction : cherche sur la carte navigable de la page
-- HUM-1511 Des mots de trop après « montrer les mesures de la scene » : est de trop ; on écrit : montrer les mesures de la scene
-- HUM-1512 « montrer les mesures de la scene » hors d’une scène : « montrer les mesures de la scene » s’écrit dans une scène
-- HUM-1513 Deux « montrer les mesures de la scene » dans une même scène : « montrer les mesures de la scene » s’écrit une seule fois par scène
-- HUM-1514 « montrer les mesures de la scene » dans un « si » ou une boucle : « montrer les mesures de la scene » s’écrit directement dans la scène
-- HUM-1515 « mesures de la scene » dans une fonction : « mesures de la scene » lit les mesures d’une scène de la page : écrivez-le dans la page, pas dans une fonction
-- HUM-1516 « mesures de la scene » dans une page sans scène : « mesures de la scene » lit les mesures d’une scène, et la page n’en a pas
-- HUM-1517 « mesures de la scene » sans nom quand la page a plusieurs scènes : la page a plusieurs scènes
+- HUM-1513 Des mots de trop après « montrer les mesures de la scene » : est de trop ; on écrit : montrer les mesures de la scene
+- HUM-1514 « montrer les mesures de la scene » hors d’une scène : « montrer les mesures de la scene » s’écrit dans une scène
+- HUM-1515 Deux « montrer les mesures de la scene » dans une même scène : « montrer les mesures de la scene » s’écrit une seule fois par scène
+- HUM-1516 « montrer les mesures de la scene » dans un « si » ou une boucle : « montrer les mesures de la scene » s’écrit directement dans la scène
+- HUM-1517 « mesures de la scene » dans une fonction : « mesures de la scene » lit les mesures d’une scène de la page : écrivez-le dans la page, pas dans une fonction
+- HUM-1518 « mesures de la scene » dans une page sans scène : « mesures de la scene » lit les mesures d’une scène, et la page n’en a pas
+- HUM-1519 « mesures de la scene » sans nom quand la page a plusieurs scènes : la page a plusieurs scènes
 - HUM-1384 Une phrase de sauvegarde incomplète : dans cette phrase de sauvegarde ou de succès
 - HUM-1385 Une sauvegarde sans fiche : attend une fiche composée de nombres
 - HUM-1386 Une version de sauvegarde invalide : attend une version entière positive

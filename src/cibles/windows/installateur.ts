@@ -27,10 +27,13 @@ export function guidStable(texte: string): string {
 const xml = (t: string) => t.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
 
 /** installateur/Application.wxs (WiX v4 et plus). La version et le chemin du .exe sont donnés par publier.ps1. */
-export function paquetWix(application: string, nomAffiche: string, editeur: string, identifiant: string, avecKtx2 = false): string {
+export function paquetWix(application: string, nomAffiche: string, editeur: string, identifiant: string, avecKtx2 = false, version?: string): string {
   return `<?xml version="1.0" encoding="UTF-8"?>
 <!-- Produit par Humalis : l'installateur Windows. Construit par publier.ps1 (dotnet wix build). -->
-<Wix xmlns="http://wixtoolset.org/schemas/v4/wxs">
+<Wix xmlns="http://wixtoolset.org/schemas/v4/wxs">${version !== undefined ? `
+  <?ifndef Version ?>
+    <?define Version = "${xml(version)}" ?>
+  <?endif ?>` : ''}
   <Package Name="${xml(nomAffiche)}" Manufacturer="${xml(editeur)}" Version="$(var.Version)" UpgradeCode="${guidStable(`humalis:${identifiant}`)}" Scope="perMachine" Language="1036">
     <SummaryInformation Description="${xml(nomAffiche)}" />
     <MajorUpgrade DowngradeErrorMessage="Une version plus récente de ${xml(nomAffiche)} est déjà installée." />
@@ -78,18 +81,18 @@ export const OUTILS_DOTNET = `{
 `;
 
 /** publier.ps1 : le .exe, puis le .msi, signés tous deux quand un certificat est donné. */
-export function scriptPublierWindows(application: string, nomAffiche: string, avecKtx2 = false): string {
+export function scriptPublierWindows(application: string, nomAffiche: string, avecKtx2 = false, version?: string): string {
   // La marque UTF-8 en tête : sans elle, Windows PowerShell 5.1 lit le script en ANSI et abîme les accents.
   return `\uFEFF# Produit par Humalis : publier l'application Windows (voir LISEZMOI.md, « Publier »).
-#   .\\publier.ps1 -Version 1.2.0                      publication\\${application}-1.2.0-x64.msi
-#   .\\publier.ps1 -Version 1.2.0 -Architecture arm64   pour les PC ARM
+#   .\\publier.ps1${version === undefined ? ' -Version 1.2.0' : ''}                      publication\\${application}-${version ?? '1.2.0'}-x64.msi
+#   .\\publier.ps1${version === undefined ? ' -Version 1.2.0' : ''} -Architecture arm64   pour les PC ARM
 #
 # Signer (conseillé : sans signature, SmartScreen avertit au premier lancement) :
 #   $env:HUMALIS_WINDOWS_CERTIFICAT = "C:\\chemin\\certificat.pfx"
 #   $env:HUMALIS_WINDOWS_CERTIFICAT_MOT_DE_PASSE = "…"
 #   $env:HUMALIS_WINDOWS_HORODATAGE = "http://…"   le serveur d'horodatage de votre autorité de certification
 param(
-  [Parameter(Mandatory = $true)][string]$Version,
+  ${version === undefined ? '[Parameter(Mandatory = $true)][string]$Version' : `[string]$Version = '${version}'`},
   [ValidateSet('x64', 'arm64')][string]$Architecture = 'x64'
 )
 $ErrorActionPreference = 'Stop'

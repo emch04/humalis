@@ -5188,7 +5188,7 @@ page "accueil" :
 `),
     'est suivi de « non »'),
   e('site-ligne-inconnue', 'grammaire', 'Une ligne inconnue dans le bloc site',
-    'Le bloc « site » connaît six lignes : nom, description, image, logo, adresse et indexation. Les couleurs se donnent dans le bloc « theme ».',
+    'Le bloc « site » accepte nom, description, image, logo, adresse, version, numero, indexation, erreurs et hors ligne. Les couleurs se donnent dans le bloc « theme ».',
     'Garde seulement les lignes connues ; mets les couleurs dans « theme : ».',
     p(`
 site :
@@ -5232,7 +5232,55 @@ page "accueil" :
     titre "Le Fleuve"
     texte "Un restaurant au bord du fleuve Congo, ouvert du mardi au dimanche."
 `),
-    'est déjà donné dans le bloc « site »'),
+    'est déjà donné dans le bloc « site »', { sites: 2 }),
+  e('site-version-format', 'grammaire', 'Une version de publication mal écrite',
+    'La version affichée par l’application se compose de trois nombres séparés par des points, entre guillemets.',
+    'Écris par exemple version "1.2.0" dans le bloc « site : ».',
+    p(`
+site :
+    nom "Course en vallée"
+    logo "./logo.svg"
+    version "1.2"
+
+page "accueil" :
+    titre "Bienvenue"
+    texte "Parcours les sentiers de la vallée et retrouve le point de départ."
+`),
+    p(`
+site :
+    nom "Course en vallée"
+    logo "./logo.svg"
+    version "1.2.0"
+
+page "accueil" :
+    titre "Bienvenue"
+    texte "Parcours les sentiers de la vallée et retrouve le point de départ."
+`),
+    '« version » attend trois nombres'),
+  e('site-numero-format', 'grammaire', 'Un numéro de construction mal écrit',
+    'Le numéro de construction est un entier positif écrit en chiffres. Il augmente à chaque envoi.',
+    'Écris par exemple numero 7 dans le bloc « site : ».',
+    p(`
+site :
+    nom "Course en vallée"
+    logo "./logo.svg"
+    numero 0
+
+page "accueil" :
+    titre "Bienvenue"
+    texte "Parcours les sentiers de la vallée et retrouve le point de départ."
+`),
+    p(`
+site :
+    nom "Course en vallée"
+    logo "./logo.svg"
+    numero 7
+
+page "accueil" :
+    titre "Bienvenue"
+    texte "Parcours les sentiers de la vallée et retrouve le point de départ."
+`),
+    '« numero » attend un entier positif'),
   e('apercu-ligne-inconnue', 'grammaire', 'Une ligne inconnue dans le bloc apercu',
     'Le bloc « apercu » connaît quatre lignes : titre, description, image et indexation. Le logo est celui du site.',
     'Garde seulement ces lignes ; le logo va dans le bloc « site ».',

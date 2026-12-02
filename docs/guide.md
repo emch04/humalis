@@ -5959,6 +5959,47 @@ réponses (`Content-Signal: search=yes, ai-input=yes`). Humalis prévient
 quand un titre ou une description est trop long ou trop court pour les moteurs
 de recherche.
 
+### Version et contrôle avant publication
+
+```humalis
+site :
+    nom "Course en vallée"
+    version "1.2.0"
+    numero 7
+    logo "./logo.png"
+
+page "accueil" :
+    titre "Bienvenue"
+    texte "Parcours les sentiers de la vallée et retrouve le point de départ."
+```
+
+`version` donne la version affichée. Écris trois nombres séparés par des points,
+entre guillemets. `numero` est un entier positif écrit en chiffres. Augmente-le
+à chaque envoi, même si la version affichée reste identique.
+
+Apple et Android utilisent les deux valeurs. Sur Android, les propriétés
+`humalis.version` et `humalis.numero` de Gradle restent prioritaires. Windows
+utilise la version dans le projet et comme valeur par défaut de l’installateur.
+Le web et le bureau reprennent la version dans leurs métadonnées.
+
+Lance cette commande avant publication.
+
+```sh
+humalis verifier-magasin course.humalis --cible apple
+```
+
+Tu peux choisir `apple`, `android`, `windows` ou `web`. La commande compile en
+mémoire et vérifie le nom, les deux réglages, l’icône, le poids des médias, les
+permissions et les options de débogage. Elle renvoie 0 si aucun point ne bloque
+et 1 si un point doit être corrigé. Les avertissements de taille sont indicatifs.
+Compare le numéro au dernier envoi avant de publier.
+
+Prépare un logo PNG carré d’au moins 1024×1024 pour Apple ou 512×512 pour
+Android. Sur Windows, le même PNG carré est réduit à 256×256 à la compilation (un
+ICO qui contient une image de 256×256 est aussi accepté). Un seul logo de 1024×1024
+sert donc toutes les cibles. Sur le web, indique un PNG carré d’au moins
+512×512 ou un SVG carré.
+
 `hors ligne`, une ligne du bloc `site :`, garde les pages du site sur l'appareil :
 
 ```humalis

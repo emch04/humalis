@@ -560,6 +560,8 @@ export interface Ecran {
 /** Le bloc « site : ». Les chemins d'images sont ceux du projet (« ./logo.svg »). */
 export interface SiteRI {
   nom?: string;
+  version?: string;
+  numero?: number;
   /** Le nom du site dans chaque langue, s'il en a plusieurs versions. */
   nomLangues?: TexteEnLangues;
   description?: string;
