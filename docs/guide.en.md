@@ -5959,7 +5959,7 @@ issue. Media-size warnings are advisory. Compare the build number with the
 last submission before publishing.
 
 Use a square PNG of at least 1024×1024 for Apple or 512×512 for Android. For
-Windows, use an ICO containing a 256×256 image or a PNG of exactly that size in RGBA format.
+Windows, the same square PNG is scaled down to 256×256 at compile time (an ICO containing a 256×256 image is also accepted), so a single 1024×1024 logo serves every target.
 For the web, use a square PNG of at least 512×512 or a square SVG.
 
 `hors ligne` (offline), a line of the `site :` block, keeps the site's pages on the device:

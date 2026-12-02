@@ -26,7 +26,7 @@ export interface CompilationMagasin {
 
 function verifierIcone(chemin: string, cible: CibleMagasin, logo: string | undefined, fichiers: Map<string, string> | undefined): Point {
   const minimum = TAILLES[cible];
-  const format = cible === 'windows' ? 'un ICO contenant une image de 256×256, ou un PNG RGBA de 256×256'
+  const format = cible === 'windows' ? 'un PNG carré d’au moins 256×256 (réduit à la compilation), ou un ICO contenant une image de 256×256'
     : cible === 'web' ? 'un PNG carré de 512×512 ou plus, ou un SVG carré'
     : `un PNG carré de ${minimum}×${minimum} ou plus`;
   const extension = cible === 'windows' ? 'ico' : 'png';
@@ -56,7 +56,7 @@ function verifierIcone(chemin: string, cible: CibleMagasin, logo: string | undef
   if (fichiers && ![...fichiers].some(([nom, contenu]) => embarquee(nom) && contenu.startsWith(BINAIRE))) {
     return { etat: 'À corriger', texte: `Icône « ${logo} » absente des fichiers produits. ${conseil}` };
   }
-  return { etat: 'OK', texte: `Icône « ${logo} » : ${taille}${svg ? ' (boîte de dessin du SVG)' : ''}.` };
+  return { etat: 'OK', texte: `Icône « ${logo} » : ${taille}${svg ? ' (boîte de dessin du SVG)' : ''}${formatWindows === 'png-reduit' ? ', réduite à 256×256 pour Windows' : ''}.` };
 }
 
 function tailleLisible(octets: number): string {
