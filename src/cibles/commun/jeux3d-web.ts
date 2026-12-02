@@ -2322,7 +2322,7 @@ export function formes3dJs(corps: NoeudVue[], t: TraduireJs, racine: '/' | '' = 
 function cheminTextureJs(chemin: string, racine: '/' | ''): string {
   return chaine(/^([a-z][a-z0-9+.-]*:|\/)/i.test(chemin) ? chemin : `${racine}images/${nomDeLaCopie(chemin)}`);
 }
-function materiauxJs(materiaux: MateriauRI[] | undefined, t: TraduireJs, racine: '/' | ''): string {
+export function materiauxJs(materiaux: MateriauRI[] | undefined, t: TraduireJs, racine: '/' | ''): string {
   return `{ ${(materiaux ?? []).map((m) => `${chaine(m.nom)}: { ${[
     m.couleur ? `c: ${t.x(m.couleur)}` : '',
     m.metal ? `m: ${t.x(m.metal)}` : '',

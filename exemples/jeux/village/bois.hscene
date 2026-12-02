@@ -1,0 +1,6 @@
+# Le bois à l'est du village : des sapins autour d'une clairière. Le programme le pose 60 m plus loin
+# (decor "bois.hscene" a 60, 0, -30) : la clairière est alors à 60, 0, -30 dans le monde.
+variable sapins = [fiche avec x -9 et y 0 et z -6 et rotation 20 et echelle 1,1, fiche avec x -4 et y 0 et z -11 et rotation 75, fiche avec x 3 et y 0 et z -12 et rotation 140 et echelle 1,2, fiche avec x 9 et y 0 et z -7 et rotation 210, fiche avec x 11 et y 0 et z 1 et rotation 300 et echelle 0,9, fiche avec x 8 et y 0 et z 8 et rotation 45, fiche avec x 1 et y 0 et z 11 et rotation 120 et echelle 1,15, fiche avec x -6 et y 0 et z 9 et rotation 260, fiche avec x -11 et y 0 et z 3 et rotation 330 et echelle 1,05, fiche avec x -15 et y 0 et z -12 et rotation 10, fiche avec x 15 et y 0 et z -14 et rotation 95 et echelle 1,25, fiche avec x 16 et y 0 et z 12 et rotation 180]
+modeles "sapin.glb" selon sapins
+
+repere "clairiere" a 0, 0, 0

@@ -73,6 +73,7 @@ const AIDE = `Utilisation :
   humalis lancer [<fichier.humalis>] [--port <nombre>] [--ouvrir]
   humalis lancer <programme.humalis> [-- <arguments du programme>…]
   humalis lancer <micrologiciel.humalis> [--scenario <fichier>]
+  humalis editer <jeu.humalis> [--port <nombre>] [--sans-ouvrir]
   humalis signer cles <dossier>
   humalis signer <micrologiciel.bin> --cle <cle-privee.pem> [--sortie <fichier>]
   humalis profiler <programme.humalis> [-- <arguments du programme>…]
@@ -103,6 +104,14 @@ lancer    fait tourner un fichier tout de suite, sans projet produit, sans
           /__machine au lieu de partir ; paiement, PDF et IA ne sont pas
           simulés (la commande le dit au démarrage). Rien n'est écrit sur
           le disque. Pour un vrai projet avec npm, voir developper.
+editer    ouvre l'éditeur de scène dans le navigateur, sur la machine
+          locale : les fichiers .hscene que le jeu pose (« decor »,
+          « morceau ») s'y préparent à la souris (poser, déplacer, tourner,
+          mettre à l'échelle, supprimer des modèles, des formes, des lumières
+          et des repères), vus avec le vrai moteur 3d et la lumière du jeu.
+          Ctrl+S enregistre le .hscene, qui reste un texte lisible ; le jeu,
+          servi à côté comme par lancer, se recharge. Un décor posé par le jeu
+          qui n'existe pas encore est créé. Aucun compte, rien en ligne.
 verifier  affiche les erreurs et les avertissements avec leur ligne. Avec
           --cible, dit aussi ce que cette cible refuserait ou ignorerait
           (ce que « compile » dirait), sans rien écrire. Avec --ri, affiche
@@ -1756,6 +1765,21 @@ if (reponse !== undefined) {
   } else {
     try { process.exitCode = await lancer(fichiers[0] ?? trouverPrincipal(process.cwd()), { port, ouvrir: autres.includes('--ouvrir'), dire: (m) => console.error(m) }); }
     catch (erreur) { console.error((erreur as Error).message); process.exitCode = 1; }
+  }
+} else if (argumentsCli[0] === 'editer') {
+  // L'éditeur de scène des jeux (6C) : la machine de « lancer », plus les adresses /__editeur.
+  const autres = argumentsCli.slice(1);
+  const valeurPort = option(autres, 'port');
+  const fichiers = autres.filter((argument) => !argument.startsWith('--') && argument !== valeurPort);
+  const port = valeurPort === undefined ? 5174 : Number(valeurPort);
+  if (fichiers.length > 1 || !Number.isInteger(port) || port < 0 || port > 65515 || autres.some((argument) => argument.startsWith('--') && argument !== '--port' && argument !== '--sans-ouvrir')) {
+    console.error(AIDE);
+    process.exitCode = 2;
+  } else {
+    try {
+      const { editer } = await import('./editeur-scene/serveur.js');
+      process.exitCode = await editer(fichiers[0] ?? trouverPrincipal(process.cwd()), { port, ouvrir: !autres.includes('--sans-ouvrir'), dire: (m) => console.error(m) });
+    } catch (erreur) { console.error((erreur as Error).message); process.exitCode = 1; }
   }
 } else if (argumentsCli[0] === 'editeur') {
   // Les clients LSP ajoutent parfois « --clientProcessId=1234 » : accepté, sans effet.

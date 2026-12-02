@@ -1,0 +1,22 @@
+# Le village : une place de sable autour d'une fontaine, quatre maisons, un moulin et deux lanternes.
+# Préparé dans l'éditeur de scène (humalis editer village.humalis) ; il se lit et se modifie aussi à la main.
+
+# La place et la fontaine
+cube a 0, 0,05, 0 de 24 par 0,1 par 24 avec materiau "sable"
+cube a 0, 0,4, 0 de 3 par 0,8 par 3 avec materiau "pierre"
+cube a 0, 1,2, 0 de 0,6 par 1,6 par 0,6 avec materiau "pierre"
+
+# Les maisons et le moulin
+modele "maison.glb" a -9, 0, -8 avec rotation 0, 20, 0 degres
+modele "maison.glb" a 9, 0, -9 avec rotation 0, -25, 0 degres
+modele "maison.glb" a -10, 0, 8 avec rotation 0, 160, 0 degres et echelle 1,1
+modele "maison.glb" a 10, 0, 9 avec rotation 0, 200, 0 degres
+modele "moulin.glb" a -24, 0, -4
+
+# Les lanternes
+lumiere a 4, 3, 4 avec couleur "#ffd27a" et portee 14
+lumiere a -4, 3, -4 avec couleur "#ffd27a" et portee 14
+
+# Les repères lus par le programme
+repere "depart" a 0, 0, 22 avec rotation 180 degres
+repere "fontaine" a 2,5, 0, 2,5
