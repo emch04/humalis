@@ -1647,7 +1647,19 @@ page "garage" :
   models (Draco, meshopt) are refused with the step to follow in Blender. The
   [skeletons example](../exemples/jeux/squelette/squelette.humalis) demonstrates all three forms.
 - Materials: `materiau "name" avec couleur … et metal 0,9 et rugosite 0,2 et texture "paint.png"`, in the page;
-  metal and roughness go from 0 to 1 (the glTF model).
+  metal and roughness go from 0 to 1 (the glTF model). A material can also take a tangent-space normal map
+  (`et relief "roche-relief.ktx2"`), a roughness map (`et rugosite "roche-rugosite.ktx2"`), texture tiling
+  (`et repetition 12`), and `.ktx2` compressed textures (Basis Universal, also accepted inside `.glb` models via
+  `KHR_texture_basisu`). The `--compresser-textures` flag on `humalis compile` converts material textures to `.ktx2`
+  at compile time; generated games only embed the GPU transcoder (ASTC, BC7, ETC2 or RGBA8 fallback) when the scene
+  actually uses `.ktx2`.
+- Terrains: `terrain "vallee.png" a 0, 0, 0 de 500 par 500 metres et hauteur 80 metres avec materiau "herbe"` (or
+  `et materiau de pente "roche"` to blend rocky slopes above 35°). The heightmap is an 8-bit or 16-bit grayscale PNG
+  converted at compile time into `.hterr` (heights and precomputed normals), rendered as multi-LOD tiles with
+  seam-free skirts and automatically registered as a solid Jolt `HeightFieldShape` in physics scenes. Exact ground
+  altitude at any point is queried with bilinear interpolation via
+  `hauteur du terrain "vallee.png" a voyageur.x, voyageur.z` (returning 0 outside the terrain). The
+  [terrain example](../exemples/jeux/terrain/terrain.humalis) combines slope blending, physics and height queries.
 - Lights: `lumiere du soleil venant de 1, -1, 0,5 avec intensite 3` (the direction the light travels),
   `lumiere a x, y, z avec couleur … et portee 10` (8 at most), `lumiere ambiante 0,2`. With no light written,
   a default sun lights the scene.

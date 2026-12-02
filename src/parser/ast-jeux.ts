@@ -52,7 +52,7 @@ export type GenreForme = 'rectangle' | 'cercle' | 'ligne' | 'image' | 'texte' | 
  * physique) ajoute `vehicule` (« vehicule a … avec modele "voiture.glb" et masse 1200 et 4 roues de rayon 0,35 ») et
  * `personnage` (« personnage a heros.x, heros.y, heros.z de 1,8 metres »).
  */
-export type GenreForme3d = 'vue' | 'poursuite' | 'modele' | 'cube' | 'sphere' | 'plan' | 'soleil' | 'lumiere' | 'ambiante' | 'natif' | 'vehicule' | 'personnage' | 'ciel' | 'brouillard';
+export type GenreForme3d = 'vue' | 'poursuite' | 'modele' | 'cube' | 'sphere' | 'plan' | 'soleil' | 'lumiere' | 'ambiante' | 'natif' | 'vehicule' | 'personnage' | 'ciel' | 'brouillard' | 'terrain';
 
 /** Une forme d'une scène : « rectangle a x, y de 40 par 10 », « cercle a x, y de rayon 8 »… */
 export interface FormeScene {
@@ -149,18 +149,27 @@ export interface FormeScene {
   sansBoucle?: true;
   /** « et vitesse 1,2 » : allure de lecture de l'animation (> 0, défaut : 1). */
   vitesseAnimation?: Expression;
+  // ─── Niveau 5C : terrain et matériaux riches (phrases 45 et 47) ───
+  /** « et materiau de pente "roche" » : second matériau mélangé au-delà de 35° sur un terrain. */
+  materiauPente?: string;
   ligne: number;
 }
 
-/** « materiau "carrosserie" avec couleur "rouge" et metal 0,9 et rugosite 0,2 et texture "peinture.png" ». */
+/** « materiau "roche" avec texture "roche.ktx2" et relief "roche-relief.ktx2" et rugosite "roche-rugosite.ktx2" et repetition 12 ». */
 export interface Materiau {
   type: 'Materiau';
   nom: string;
   couleur?: Expression;
   metal?: Expression;
   rugosite?: Expression;
-  /** L'image de la couleur, écrite en toutes lettres (recopiée). */
+  /** L'image de la couleur, écrite en toutes lettres (.png, .jpg, .webp ou .ktx2). */
   texture?: string;
+  /** La carte de normales en espace tangent (phrase 47), écrite en toutes lettres. */
+  relief?: string;
+  /** La carte de rugosité/métal (phrase 47, en complément d'un nombre), écrite en toutes lettres. */
+  carteRugosite?: string;
+  /** Nombre de répétitions de la texture (phrase 47, > 0, défaut : 1). */
+  repetition?: Expression;
   ligne: number;
 }
 
@@ -253,7 +262,7 @@ export type BoutonManette = (typeof BOUTONS_MANETTE)[number];
  */
 export interface ValeurJeu {
   type: 'ValeurJeu';
-  operation: 'touche' | 'bouton' | 'axe' | 'sceneTouchee' | 'point' | 'collision' | 'collisions' | 'doigts' | 'deplacer' | 'rebondir' | 'souris' | 'objetTouche' | 'vitesse' | 'rayon' | 'corps';
+  operation: 'touche' | 'bouton' | 'axe' | 'sceneTouchee' | 'point' | 'collision' | 'collisions' | 'doigts' | 'deplacer' | 'rebondir' | 'souris' | 'objetTouche' | 'vitesse' | 'rayon' | 'corps' | 'hauteurTerrain';
   touche?: string;
   bouton?: BoutonManette;
   axe?: 'horizontal' | 'vertical';

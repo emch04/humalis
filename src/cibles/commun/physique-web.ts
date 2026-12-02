@@ -63,7 +63,7 @@ const memePlace = (c, f) => c.dernier[0] === nombre(f.x) && c.dernier[1] === nom
 
 /** Ce qui distingue deux corps d'une même ligne : changer sa taille, sa masse ou sa matière en crée un autre. */
 function signature(f) {
-  const base = [f.g, f.ph, nombre(f.l, 1), nombre(f.h, 1), nombre(f.p, 1), nombre(f.r, 1), nombre(f.e, 1), nombre(f.ma), nombre(f.rb), nombre(f.fr, 0.5), f.m ?? '', f.nr ?? 0, nombre(f.rr)];
+  const base = [f.g, f.ph, nombre(f.l, 1), nombre(f.h, 1), nombre(f.p, 1), nombre(f.r, 1), nombre(f.e, 1), nombre(f.ma), nombre(f.rb), nombre(f.fr, 0.5), f.m ?? f.ht ?? '', f.nr ?? 0, nombre(f.rr)];
   // Un corps immobile tourné autrement est recréé ; un corps qui bouge garde sa rotation (celle d'écrite n'est que la première).
   if (f.ph === 'fixe') base.push(nombre(f.rx), nombre(f.ry), nombre(f.rz));
   return base.join('|');
@@ -246,6 +246,48 @@ class Monde {
         }
         forme = new J.MeshShapeSettings(t, new J.PhysicsMaterialList()).Create().Get();
       }
+    } else if (f.g === 'terrain') {
+      const g = geometrie?.(f);
+      if (!g || !g.hauteurs) return undefined;
+      const cols = g.colonnes, rows = g.lignes, hauteurs = g.hauteurs;
+      const l = Math.max(0.1, nombre(f.l, g.largeurDefaut ?? 100));
+      const p = Math.max(0.1, nombre(f.p, g.profondeurDefaut ?? 100));
+      const h = Math.max(0.01, nombre(f.h, g.hauteurDefaut ?? 20));
+      // Jolt HeightFieldShape demande une grille carrée N×N avec N multiple de mBlockSize (2) >= 2.
+      let n = cols;
+      let echantillons = hauteurs;
+      if (cols !== rows || cols < 2 || (cols & (cols - 1)) !== 0) {
+        let p2 = 2;
+        const maxDim = Math.min(256, Math.max(cols, rows));
+        while (p2 < maxDim) p2 <<= 1;
+        n = p2;
+        echantillons = new Float32Array(n * n);
+        for (let iz = 0; iz < n; iz++) {
+          const v = iz / (n - 1);
+          const fz = v * (rows - 1);
+          const z0 = Math.min(rows - 1, Math.floor(fz));
+          const z1 = Math.min(rows - 1, z0 + 1);
+          const tz = fz - z0;
+          for (let ix = 0; ix < n; ix++) {
+            const u = ix / (n - 1);
+            const fx = u * (cols - 1);
+            const x0 = Math.min(cols - 1, Math.floor(fx));
+            const x1 = Math.min(cols - 1, x0 + 1);
+            const tx = fx - x0;
+            const h0 = hauteurs[z0 * cols + x0] * (1 - tx) + hauteurs[z0 * cols + x1] * tx;
+            const h1 = hauteurs[z1 * cols + x0] * (1 - tx) + hauteurs[z1 * cols + x1] * tx;
+            echantillons[iz * n + ix] = h0 * (1 - tz) + h1 * tz;
+          }
+        }
+      }
+      const s = new J.HeightFieldShapeSettings();
+      s.mOffset = new J.Vec3(-l / 2, 0, -p / 2);
+      s.mScale = new J.Vec3(l / (n - 1), h, p / (n - 1));
+      s.mSampleCount = n;
+      for (let i = 0; i < n * n; i++) s.mHeightSamples.push_back(echantillons[i]);
+      const res = s.Create();
+      forme = res.Get();
+      J.destroy(s);
     } else if (f.g === 'veh') {
       // Un véhicule : la caisse (la boîte de sa fiche, au-dessus des roues), le centre de masse abaissé, et ses roues.
       const r = Math.max(0.05, nombre(f.rr, 0.35));

@@ -7,6 +7,8 @@ import { XML_SWIFT } from './xml.js';
  * embarqué. Comme la cible web écrit du React, celle-ci écrit du Swift lisible.
  */
 import { PAQUET_JOLT, PHYSIQUE_SWIFT, paquetJolt } from './physique.js';
+import { emploieDesTexturesKtx2, TEXTURES_CPP, TEXTURES_H, VERSION_BASIS } from '../commun/textures-natif.js';
+import { VERSION_IOS, VERSION_MACOS } from './xcode.js';
 import { avertissementsLiensVersUnFichier } from '../commun/liens-fichiers.js';
 import { scriptPublier, reglagesExport } from './publier.js';
 import { cssElements } from '../web/css-elements.js';
@@ -75,6 +77,8 @@ export interface OptionsApple {
   essaisUi?: string;
   /** Les sources de Jolt (la physique, niveau 4 des jeux), recopiées dans le paquet JoltHumalis ; lues par la commande. */
   jolt?: ReadonlyMap<string, string>;
+  /** Les sources du transcodeur Basis Universal (niveau 5C, textures .ktx2), recopiées dans TexturesHumalis. */
+  basis?: ReadonlyMap<string, string>;
   /**
    * Pour l'essai au point près (scripts/essai-apple-dessin.mjs) : chaque élément d'une page dessinée
    * écrit sa place quand l'application est lancée avec HUMALIS_ESSAI_CADRES=1.
@@ -1330,6 +1334,84 @@ export function genererProjetApple(application: Application, options: OptionsApp
     ecrire('Humalis/Physique.swift', PHYSIQUE_SWIFT);
     for (const [chemin, contenu] of paquetJolt(options.jolt)) fichiers.set(chemin, contenu);
   }
+  const avecKtx2 = /\b(Scene3dHumalis|Camera3dHumalis)\b/.test(tout) && emploieDesTexturesKtx2(application, options.medias);
+  if (avecKtx2) {
+    const paquetBasis = 'TexturesHumalis';
+    const racineB = `${paquetBasis}/Sources/${paquetBasis}`;
+    const avecSourcesBasis = options.basis !== undefined && options.basis.size > 0;
+    const defs = avecSourcesBasis ? ', .define("HUMALIS_AVEC_BASIS", to: "1"), .define("BASISD_SUPPORT_KTX2", to: "1"), .define("BASISD_SUPPORT_KTX2_ZSTD", to: "1"), .define("BASISU_SUPPORT_SSE", to: "0")' : '';
+    fichiers.set(`${paquetBasis}/Package.swift`, `// swift-tools-version:5.9
+// Produit par Humalis : transcodeur KTX2 (Basis Universal ${VERSION_BASIS}, licence Apache-2.0) et sa couche C.
+import PackageDescription
+
+let package = Package(
+    name: "${paquetBasis}",
+    platforms: [.iOS("${VERSION_IOS}"), .macOS("${VERSION_MACOS}")],
+    products: [.library(name: "${paquetBasis}", targets: ["${paquetBasis}"])],
+    targets: [
+        .target(
+            name: "${paquetBasis}",
+            path: "Sources/${paquetBasis}",
+            exclude: [${avecSourcesBasis ? '"BasisUniversal/LICENSE", "BasisUniversal/zstd/LICENSE"' : ''}],
+            publicHeadersPath: "include",
+            cxxSettings: [.headerSearchPath(".")${defs}]
+        ),
+    ],
+    cxxLanguageStandard: .cxx17
+)
+`);
+    fichiers.set(`${racineB}/include/textures_humalis.h`, TEXTURES_H);
+    fichiers.set(`${racineB}/textures_humalis.cpp`, TEXTURES_CPP);
+    for (const [c, contenu] of options.basis ?? []) fichiers.set(`${racineB}/${c}`, contenu);
+    ecrire('Humalis/TexturesKtx2.swift', `// Produit par Humalis : branchement du transcodeur Basis Universal (.ktx2) pour Metal.
+import Foundation
+import TexturesHumalis
+
+@MainActor enum InitTexturesKtx2Humalis {
+    static let pret: Bool = {
+        TranscodeurKtx2Humalis.transcoder = { donnees, formatCible in
+            var sortie = HTTextureDecodee()
+            let ok: Int32 = donnees.withUnsafeBytes { ptr in
+                guard let base = ptr.bindMemory(to: UInt8.self).baseAddress else { return 0 }
+                return ht_transcoder_ktx2(base, Int32(donnees.count), formatCible, &sortie)
+            }
+            guard ok == 1, let buf = sortie.donnees, sortie.tailleOctets > 0 else { return nil }
+            let copie = Data(bytes: buf, count: Int(sortie.tailleOctets))
+            var niveaux: [NiveauKtx2Humalis] = []
+            let nbNiv = max(1, min(16, Int(sortie.niveaux)))
+            withUnsafeBytes(of: sortie.largeursNiveaux) { lw in
+                withUnsafeBytes(of: sortie.hauteursNiveaux) { lh in
+                    withUnsafeBytes(of: sortie.decalagesNiveaux) { lo in
+                        withUnsafeBytes(of: sortie.taillesNiveaux) { lt in
+                            let wPtr = lw.bindMemory(to: Int32.self)
+                            let hPtr = lh.bindMemory(to: Int32.self)
+                            let oPtr = lo.bindMemory(to: Int32.self)
+                            let tPtr = lt.bindMemory(to: Int32.self)
+                            for k in 0..<nbNiv {
+                                niveaux.append(NiveauKtx2Humalis(largeur: Int(wPtr[k]), hauteur: Int(hPtr[k]), decalage: Int(oPtr[k]), taille: Int(tPtr[k])))
+                            }
+                        }
+                    }
+                }
+            }
+            let w = Int(sortie.largeur), h = Int(sortie.hauteur), fmt = sortie.format
+            ht_liberer_texture(&sortie)
+            return TextureKtx2Humalis(largeur: w, hauteur: h, format: fmt, donnees: copie, niveaux: niveaux)
+        }
+        return true
+    }()
+}
+`);
+    const appPath = `${dossier}/${nom}App.swift`;
+    const appCode = fichiers.get(appPath);
+    if (appCode) {
+      if (appCode.includes('init() {')) {
+        fichiers.set(appPath, appCode.replace('init() {', 'init() { _ = InitTexturesKtx2Humalis.pret;'));
+      } else {
+        fichiers.set(appPath, appCode.replace(`struct ${nom}App: App {`, `struct ${nom}App: App {\n    init() { _ = InitTexturesKtx2Humalis.pret }`));
+      }
+    }
+  }
   // Les cartes de Tiled des jeux (src/ri/tuiles.ts) : leurs données, et leurs images recopiées comme les autres.
   if (/\b(SceneHumalis|Scene3dHumalis|JeuHumalis)\b/.test(tout)) ecrire('Humalis/CartesTuiles.swift', cartesSwift(application.cartesTuiles, (c) => app.ressource(nomDeLaCopie(c))));
   // Les dessins 3d écrits à la main (« utiliser dessin 3d … sur apple "…" ») : leurs fichiers, et le registre qui les crée.
@@ -1350,7 +1432,7 @@ export function genererProjetApple(application: Application, options: OptionsApp
       if (info.contenu !== undefined) ecrire(`Ressources/${cheminPropre(chemin).replace(/[^A-Za-z0-9._-]/g, '_')}`, contenuBinaire(info.contenu));
       continue;
     }
-    const copie = nomDeLaCopie(chemin) + (info.genre === 'modele' ? '.hmod' : info.genre === 'ciel' ? '.hciel' : '');
+    const copie = nomDeLaCopie(chemin) + (info.genre === 'modele' ? '.hmod' : info.genre === 'ciel' ? '.hciel' : info.genre === 'terrain' ? '.hterr' : '');
     const fichier = ressources.get(copie) ?? ressources.get(chemin);
     if (!fichier || info.contenu === undefined) continue;
     // Un SVG passe par le catalogue d'images : c'est là que le système sait le dessiner.
@@ -1410,7 +1492,7 @@ export function genererProjetApple(application: Application, options: OptionsApp
       ...(options.equipe ? { equipe: options.equipe } : {}),
       icone: octetsLogo !== undefined,
       serveurLocal,
-      paquets: [...paquetsDe(application, refuser), ...(reunion ? [PAQUET_LIVEKIT] : []), ...(physique ? [{ adresse: '', version: '', produit: PAQUET_JOLT, local: PAQUET_JOLT }] : [])],
+      paquets: [...paquetsDe(application, refuser), ...(reunion ? [PAQUET_LIVEKIT] : []), ...(physique ? [{ adresse: '', version: '', produit: PAQUET_JOLT, local: PAQUET_JOLT }] : []), ...(avecKtx2 ? [{ adresse: '', version: '', produit: 'TexturesHumalis', local: 'TexturesHumalis' }] : [])],
       droitsMac: (notifications || jetonActivite) && options.equipe !== undefined,
       essaisUi: options.essaisUi !== undefined,
       fichiers: avecFichiers,

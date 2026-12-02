@@ -9,7 +9,7 @@
  * Un fichier tronqué, inconnu ou abîmé donne undefined : jamais d'exception.
  */
 
-export type FormatImage = 'png' | 'jpeg' | 'webp' | 'gif' | 'avif' | 'svg';
+export type FormatImage = 'png' | 'jpeg' | 'webp' | 'gif' | 'avif' | 'svg' | 'ktx2';
 
 export interface Dimensions {
   largeur: number;
@@ -20,10 +20,18 @@ export interface Dimensions {
 /** Les dimensions de l'image, ou undefined si le fichier ne se lit pas. */
 export function dimensionsImage(octets: Uint8Array): Dimensions | undefined {
   try {
-    return png(octets) ?? gif(octets) ?? jpeg(octets) ?? webp(octets) ?? avif(octets) ?? svg(octets);
+    return png(octets) ?? gif(octets) ?? jpeg(octets) ?? webp(octets) ?? avif(octets) ?? ktx2(octets) ?? svg(octets);
   } catch {
     return undefined;
   }
+}
+
+const SIG_KTX2 = [0xab, 0x4b, 0x54, 0x58, 0x20, 0x32, 0x30, 0xbb, 0x0d, 0x0a, 0x1a, 0x0a];
+
+function ktx2(o: Uint8Array): Dimensions | undefined {
+  if (o.length < 28 || !commencePar(o, SIG_KTX2)) return undefined;
+  const le32 = (a: number) => (o[a] | (o[a + 1] << 8) | (o[a + 2] << 16) | (o[a + 3] << 24)) >>> 0;
+  return valides(le32(20), le32(24), 'ktx2');
 }
 
 const valides = (largeur: number, hauteur: number, format: FormatImage): Dimensions | undefined =>

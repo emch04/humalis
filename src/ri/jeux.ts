@@ -37,7 +37,7 @@ export interface SceneRI {
   ligne: number;
 }
 
-/** « materiau "carrosserie" avec couleur … et metal … et rugosite … et texture "…" » (niveau 3). */
+/** « materiau "roche" avec texture "roche.ktx2" et relief "roche-relief.ktx2" et rugosite "roche-rugosite.ktx2" et repetition 12 ». */
 export interface MateriauRI {
   nom: string;
   couleur?: Valeur;
@@ -45,6 +45,12 @@ export interface MateriauRI {
   rugosite?: Valeur;
   /** L'image, écrite à côté du fichier Humalis (recopiée avec les autres). */
   texture?: string;
+  /** Carte de normales en espace tangent (niveau 5C, phrase 47). */
+  relief?: string;
+  /** Carte de rugosité/métal (niveau 5C, phrase 47). */
+  carteRugosite?: string;
+  /** Nombre de répétitions des UV (niveau 5C, phrase 47). */
+  repetition?: Valeur;
 }
 
 /** Une forme d'une scène. Les angles sont en radians ; les couleurs, des textes "#rrggbb" (ou "#rgb"). */
@@ -119,6 +125,8 @@ export interface FormeRI {
   melangeAnimation?: { premiere: Valeur; seconde: Valeur; facteur: Valeur };
   sansBoucle?: true;
   vitesseAnimation?: Valeur;
+  /** Niveau 5C : terrain et matériau de pente > 35° (phrase 45). */
+  materiauPente?: string;
   ligne: number;
 }
 
@@ -233,6 +241,9 @@ export function sceneDe(scene: Scene, t: Traduire): SceneRI {
             ...(m.metal ? { metal: t.valeur(m.metal) } : {}),
             ...(m.rugosite ? { rugosite: t.valeur(m.rugosite) } : {}),
             ...(m.texture !== undefined ? { texture: m.texture } : {}),
+            ...(m.relief !== undefined ? { relief: m.relief } : {}),
+            ...(m.carteRugosite !== undefined ? { carteRugosite: m.carteRugosite } : {}),
+            ...(m.repetition ? { repetition: t.valeur(m.repetition) } : {}),
           })),
         }
       : {}),
@@ -298,6 +309,7 @@ export function formeDe(forme: FormeScene, t: Traduire): FormeRI {
     ...(forme.melangeAnimation ? { melangeAnimation: { premiere: t.valeur(forme.melangeAnimation.premiere), seconde: t.valeur(forme.melangeAnimation.seconde), facteur: t.valeur(forme.melangeAnimation.facteur) } } : {}),
     ...(forme.sansBoucle ? { sansBoucle: true as const } : {}),
     ...(forme.vitesseAnimation ? { vitesseAnimation: t.valeur(forme.vitesseAnimation) } : {}),
+    ...(forme.materiauPente !== undefined ? { materiauPente: forme.materiauPente } : {}),
     ...(forme.genre === 'texte' ? { taille: TAILLES_TEXTE[forme.taille ?? 'normale'] } : {}),
     ligne: forme.ligne,
   } as FormeRI;
@@ -391,9 +403,13 @@ export function mediasDesJeux(ecrans: { vue: NoeudVue[]; gestionnaires: Gestionn
     const o = x as Record<string, unknown>;
     const ici = typeof o.ligne === 'number' ? o.ligne : ligne;
     if (o.type === 'forme' && typeof o.locale === 'string') trouves.push({ chemin: o.locale, genre: 'image', ligne: ici });
-    // Les textures des matériaux 3d (niveau 3), écrites à côté du fichier Humalis.
+    // Les textures des matériaux 3d (niveaux 3 et 5C), écrites à côté du fichier Humalis.
     if (o.type === 'scene' && Array.isArray(o.materiaux)) {
-      for (const m of o.materiaux as { texture?: string }[]) if (typeof m.texture === 'string' && estFichierLocal(m.texture)) trouves.push({ chemin: m.texture, genre: 'image', ligne: ici });
+      for (const m of o.materiaux as { texture?: string; relief?: string; carteRugosite?: string }[]) {
+        for (const c of [m.texture, m.relief, m.carteRugosite]) {
+          if (typeof c === 'string' && estFichierLocal(c)) trouves.push({ chemin: c, genre: 'image', ligne: ici });
+        }
+      }
     }
     if (o.type === 'son' && typeof o.fichier === 'string' && estFichierLocal(o.fichier)) trouves.push({ chemin: o.fichier, genre: 'audio', ligne: ici });
     for (const valeur of Object.values(o)) if (valeur && typeof valeur === 'object') voir(valeur, ici);

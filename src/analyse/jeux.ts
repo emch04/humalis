@@ -85,7 +85,7 @@ export function boiteDe(type: TypeValeur): Boite {
 const en3d = (b: Boite) => b === 'boite' || b === 'sphere';
 
 const PHRASES_SCENE = 'rectangle, cercle, ligne, image, texte, camera, tuiles, animation, particules, avec pour chaque, si et variable';
-const PHRASES_SCENE_3D = 'camera, modele, cube, sphere, plan, lumiere, ciel, brouillard, un dessin écrit à la main, avec pour chaque, si et variable';
+const PHRASES_SCENE_3D = 'camera, modele, cube, sphere, plan, terrain, lumiere, ciel, brouillard, un dessin écrit à la main, avec pour chaque, si et variable';
 
 /** « heros », « partie.heros » : la variable et le chemin des champs ; undefined pour une autre valeur. */
 function cheminDe(e: Expression): { nom: string; champs: string[] } | undefined {
@@ -135,11 +135,18 @@ export class JeuxDeLaPage {
   /** Les genres des formes des scènes qui ont de la physique (niveau 4) : « vehicule », « personnage »… */
   private readonly genresPhysiques = new Set<string>();
   private aDeLaPhysique = false;
+  /** Les fichiers de terrains déclarés dans les scènes 3d de la page (niveau 5C). */
+  readonly terrains = new Set<string>();
 
   constructor(private readonly hote: Hote, corps: Instruction[], private readonly dessins3d: ReadonlySet<string> = new Set()) {
     // Le niveau 4 : les scènes qui ont de la physique, et le pas écrit en tête de « a chaque image » (physique.ts).
     preparerPhysique(hote, corps);
     parcourir(corps, (i) => {
+      if (i.type === 'Scene' && i.troisD) {
+        parcourir(i.corps, (f) => {
+          if (f.type === 'FormeScene' && f.genre === 'terrain' && f.fichier !== undefined) this.terrains.add(f.fichier);
+        });
+      }
       if (i.type === 'Scene' && SCENES_PHYSIQUES.has(i)) {
         this.aDeLaPhysique = true;
         parcourir(i.corps, (f) => {
@@ -512,6 +519,17 @@ export class JeuxDeLaPage {
         const type = this.hote.typeDe(valeur.gauche!);
         valeur.champs = champsDuCorps(valeur.liste ? (type.genre === 'liste' ? type.de : type) : type);
         return type;
+      }
+      case 'hauteurTerrain': {
+        if (!valeur.fichier || !this.terrains.has(valeur.fichier)) {
+          const detail = this.terrains.size
+            ? `la page n’a pas de terrain « ${valeur.fichier} ». Terrains : ${[...this.terrains].join(', ')}.`
+            : `« hauteur du terrain "${valeur.fichier}" » lit l’altitude d’un terrain de la scène 3d, et la page n’en a pas : terrain "${valeur.fichier}" a 0, 0, 0 de 500 par 500 metres et hauteur 80 metres avec materiau "herbe"`;
+          erreur(`${detail}`, valeur.ligne);
+        }
+        if (valeur.gauche) this.attendre(valeur.gauche, 'nombre', 'la coordonnée x de « hauteur du terrain » est un nombre');
+        if (valeur.droite) this.attendre(valeur.droite, 'nombre', 'la coordonnée z de « hauteur du terrain » est un nombre');
+        return NOMBRE;
       }
       case 'rebondir':
         return TYPE_REBOND;

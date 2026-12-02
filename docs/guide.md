@@ -1618,7 +1618,20 @@ page "garage" :
   refusés avec la phrase à suivre dans Blender. L'[exemple des squelettes](../exemples/jeux/squelette/squelette.humalis)
   montre les trois tournures.
 - Les matériaux : `materiau "nom" avec couleur … et metal 0,9 et rugosite 0,2 et texture "peinture.png"`, dans
-  la page ; le métal et la rugosité vont de 0 à 1 (le modèle du glTF).
+  la page ; le métal et la rugosité vont de 0 à 1 (le modèle du glTF). Un matériau peut aussi recevoir une carte de
+  relief (`et relief "roche-relief.ktx2"`), une carte de rugosité (`et rugosite "roche-rugosite.ktx2"`), une
+  répétition des textures (`et repetition 12`), et des textures compressées au format `.ktx2` (Basis Universal,
+  également acceptées dans les modèles `.glb` via `KHR_texture_basisu`). L'option `--compresser-textures` de la
+  commande `humalis compile` convertit les textures des matériaux en `.ktx2` à la compilation ; le jeu embarque
+  uniquement le transcodeur adapté à la carte graphique de chaque appareil (ASTC, BC7, ETC2 ou repli RGBA8), et
+  uniquement si la scène utilise `.ktx2`.
+- Les terrains : `terrain "vallee.png" a 0, 0, 0 de 500 par 500 metres et hauteur 80 metres avec materiau "herbe"`
+  (ou `et materiau de pente "roche"` pour faire apparaître la roche au-delà de 35° d'inclinaison). L'image est un
+  PNG en niveaux de gris (8 ou 16 bits), converti à la compilation en `.hterr` (altitudes et normales précalculées),
+  découpé en tuiles multi-niveaux de détail avec jupes anti-fentes et automatiquement solide dans la physique Jolt
+  (`HeightFieldShape`). L'altitude exacte en un point se lit par interpolation bilinéaire avec
+  `hauteur du terrain "vallee.png" a voyageur.x, voyageur.z` (0 en dehors du terrain). L'[exemple du
+  terrain](../exemples/jeux/terrain/terrain.humalis) réunit relief, pente, physique et lecture d'altitude.
 - Les lumières : `lumiere du soleil venant de 1, -1, 0,5 avec intensite 3` (la direction où va la lumière),
   `lumiere a x, y, z avec couleur … et portee 10` (8 au plus), `lumiere ambiante 0,2`. Sans lumière écrite, un
   soleil par défaut éclaire la scène.

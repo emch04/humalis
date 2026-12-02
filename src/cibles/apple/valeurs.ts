@@ -12,6 +12,7 @@ import { TYPE_FICHIER_DU_SERVEUR } from '../../analyse/fichiers.js';
 import type { Application, PartieVariable, PartiesTexte, Test, TypeChamp, TypeValeur, Valeur } from '../../ri/types.js';
 import { estCombine } from '../../ri/types.js';
 import { chaineSwift, cleJson, echapper, nomSwift, nomType } from './noms.js';
+import { nomDeLaCopie } from '../../ri/medias.js';
 
 const TEXTE: TypeValeur = { genre: 'texte' };
 const NOMBRE: TypeValeur = { genre: 'nombre' };
@@ -1174,6 +1175,10 @@ export class Valeurs {
         }).join('; ');
         const relire = (code: string) => `PhysiqueHumalis.relire(${code}, ${this.place3d({ code, type, opt: false })}) { f, e in ${ecrire} }`;
         return { code: v.liste ? `${fiche.code}.map { ficheHumalis in ${relire('ficheHumalis')} }` : relire(fiche.code), type: fiche.type, opt: fiche.opt };
+      }
+      case 'hauteurTerrain': {
+        const res = v.fichier !== undefined ? `${nomDeLaCopie(v.fichier)}.hterr`.replace(/[^A-Za-z0-9._-]/g, '_') : '';
+        return { code: `Camera3dHumalis.hauteurTerrain(${chaineSwift(v.fichier ?? '')}, ${chaineSwift(res)}, ${this.nombre(v.gauche!)}, ${this.nombre(v.droite!)})`, type: NOMBRE, opt: false };
       }
     }
   }

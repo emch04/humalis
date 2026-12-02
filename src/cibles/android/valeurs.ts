@@ -1,4 +1,5 @@
 import { estOperationPersistance } from '../../analyse/persistance.js';
+import { nomDeLaCopie } from '../../ri/medias.js';
 /**
  * Les valeurs et les conditions Humalis, en Kotlin. Une valeur est souple
  * (`Any?`) : un texte, un nombre, vrai ou faux, une liste ou une fiche. Les
@@ -100,6 +101,10 @@ export class Valeurs {
         return `PhysiqueHumalis.rayon(${this.x(v.gauche!)}, ${(v.vecteur ?? []).map((c) => `nombre(${this.x(c)})`).join(', ')}, ${v.distance ? `nombre(${this.x(v.distance)})` : '1.0'})`;
       case 'corps':
         return `PhysiqueHumalis.${v.liste ? 'relireListe' : 'relire'}(${this.x(v.gauche!)}, listOf(${(v.champs ?? ['x', 'y', 'z']).map(chaineKotlin).join(', ')}))`;
+      case 'hauteurTerrain': {
+        const ressource = `${nomDeLaCopie(v.fichier ?? '')}.hterr`.replace(/[^A-Za-z0-9._-]/g, '_');
+        return `Camera3dHumalis.hauteurTerrain(${chaineKotlin(v.fichier ?? '')}, ${chaineKotlin(ressource)}, nombre(${this.x(v.gauche!)}), nombre(${this.x(v.droite!)}))`;
+      }
     }
   }
 

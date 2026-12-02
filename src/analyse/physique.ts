@@ -89,7 +89,7 @@ function lit(e: unknown, chemin: string): boolean {
 }
 
 const estMobile = (f: FormeScene) => f.masse !== undefined || f.genre === 'vehicule' || f.genre === 'personnage';
-const SOLIDES = new Set(['cube', 'sphere', 'plan', 'modele']);
+const SOLIDES = new Set(['cube', 'sphere', 'plan', 'modele', 'terrain']);
 
 function parcourir(instructions: Instruction[], f: (i: Instruction) => void): void {
   for (const i of instructions) {

@@ -69,12 +69,13 @@ data class Forme3dJeu(
     val debut: Double = 0.0, val fin: Double = 0.0,
     val fondu: Double? = null, val melange1: String? = null, val melange2: String? = null,
     val melangeFacteur: Double = 0.0, val sansBoucle: Boolean = false, val vitesseAnim: Double? = null,
+    val terrain: String? = null, val terrainFichier: String? = null, val materiauPente: String? = null,
 )
 
 /** La physique d'une scène 3d (niveau 4) : fournie par Physique.kt (Jolt) quand la page en a. */
 interface MondePhysique3d {
     /** Les formes de la scène, à cette lecture : chacune retrouve son corps ; rend la liste avec la rotation des corps. */
-    fun lire(liste: List<Forme3dJeu>, gravite: Double, modele: (String) -> Modele3dHumalis?): List<Forme3dJeu>
+    fun lire(liste: List<Forme3dJeu>, gravite: Double, modele: (String) -> Modele3dHumalis?, terrain: (String) -> Terrain3dHumalis? = { null }): List<Forme3dJeu>
     /** « sans traverser les murs » : l'œil ramené devant le premier mur entre la cible et lui. */
     fun camera(cible: DoubleArray, oeil: DoubleArray): DoubleArray
     fun fermer()
@@ -84,8 +85,198 @@ interface MondePhysique3d {
 fun modele3dDepuisAssets(nom: String): Modele3dHumalis? =
     try { Appli.contexte.assets.open(nom).use { Modele3dHumalis(it.readBytes()) } } catch (e: Exception) { null }
 
-/** Un matériau d'une page : couleur, métal, rugosité, image de la couleur (dans assets/). */
-data class Materiau3dJeu(val couleur: String? = null, val metal: Double = 0.0, val rugosite: Double = 0.5, val texture: String? = null)
+/** Un terrain (.hterr) : grille de hauteurs normalisées et normales précalculées, lu dans assets/. */
+class Terrain3dHumalis(
+    val colonnes: Int,
+    val lignes: Int,
+    val hauteurs: FloatArray,
+    val normales: FloatArray,
+    val largeurDefaut: Double = 100.0,
+    val profondeurDefaut: Double = 100.0,
+    val hauteurDefaut: Double = 20.0,
+    val tailleTuile: Int = 16,
+) {
+    class MaillageTuile(val P: FloatArray, val N: FloatArray, val U: FloatArray, val I: IntArray, val nbIndicesSurface: Int)
+    class Tuile(val cx: Double, val cy: Double, val cz: Double, val rayon: Double, val niveaux: List<MaillageTuile>)
+
+    fun hauteurLocale(u: Double, v: Double): Double {
+        val uc = max(0.0, min(1.0, u))
+        val vc = max(0.0, min(1.0, v))
+        val fx = uc * (colonnes - 1)
+        val fz = vc * (lignes - 1)
+        val x0 = min(colonnes - 1, fx.toInt())
+        val z0 = min(lignes - 1, fz.toInt())
+        val x1 = min(colonnes - 1, x0 + 1)
+        val z1 = min(lignes - 1, z0 + 1)
+        val tx = fx - x0
+        val tz = fz - z0
+        val h00 = hauteurs[z0 * colonnes + x0].toDouble()
+        val h10 = hauteurs[z0 * colonnes + x1].toDouble()
+        val h01 = hauteurs[z1 * colonnes + x0].toDouble()
+        val h11 = hauteurs[z1 * colonnes + x1].toDouble()
+        val a = h00 + (h10 - h00) * tx
+        val b = h01 + (h11 - h01) * tx
+        return a + (b - a) * tz
+    }
+
+    fun hauteurMonde(x: Double, z: Double, ox: Double, oy: Double, oz: Double, largeur: Double, profondeur: Double, hauteur: Double): Double? {
+        if (largeur <= 0.0 || profondeur <= 0.0) return null
+        val u = (x - (ox - largeur * 0.5)) / largeur
+        val v = (z - (oz - profondeur * 0.5)) / profondeur
+        if (u < 0.0 || u > 1.0 || v < 0.0 || v > 1.0) return null
+        return oy + hauteurLocale(u, v) * hauteur
+    }
+
+    fun construireTuiles(largeur: Float, profondeur: Float, hauteur: Float): List<Tuile> {
+        val taille = max(4, tailleTuile)
+        val sx = (largeurDefaut / max(1e-6, largeur.toDouble())).toFloat()
+        val sy = (hauteur.toDouble() / max(1e-6, hauteurDefaut)).toFloat()
+        val sz = (profondeurDefaut / max(1e-6, profondeur.toDouble())).toFloat()
+        val tuiles = ArrayList<Tuile>()
+        var z0 = 0
+        while (z0 < lignes - 1) {
+            val z1 = min(lignes - 1, z0 + taille)
+            var x0 = 0
+            while (x0 < colonnes - 1) {
+                val x1 = min(colonnes - 1, x0 + taille)
+                var hMin = Float.POSITIVE_INFINITY
+                var hMax = Float.NEGATIVE_INFINITY
+                for (z in z0..z1) for (x in x0..x1) {
+                    val y = hauteurs[z * colonnes + x] * hauteur
+                    if (y < hMin) hMin = y
+                    if (y > hMax) hMax = y
+                }
+                val profJupe = max(1.0f, max(hauteur * 0.05f, (hMax - hMin) * 0.5f))
+                val pasListe = ArrayList<Int>(3)
+                pasListe.add(1)
+                if (x1 - x0 >= 2 && z1 - z0 >= 2) pasListe.add(2)
+                if (x1 - x0 >= 4 && z1 - z0 >= 4) pasListe.add(4)
+                val niveaux = pasListe.map { pas ->
+                    val xs = ArrayList<Int>(); var xx = x0; while (xx < x1) { xs.add(xx); xx += pas }; xs.add(x1)
+                    val zs = ArrayList<Int>(); var zz = z0; while (zz < z1) { zs.add(zz); zz += pas }; zs.add(z1)
+                    val nx = xs.size; val nz = zs.size
+                    val P = ArrayList<Float>(nx * nz * 3)
+                    val N = ArrayList<Float>(nx * nz * 3)
+                    val U = ArrayList<Float>(nx * nz * 2)
+                    val I = ArrayList<Int>((nx - 1) * (nz - 1) * 6)
+                    for (j in 0 until nz) {
+                        val gz = zs[j]
+                        val v = gz.toFloat() / (lignes - 1)
+                        val pz = (v - 0.5f) * profondeur
+                        for (i in 0 until nx) {
+                            val gx = xs[i]
+                            val u = gx.toFloat() / (colonnes - 1)
+                            val px = (u - 0.5f) * largeur
+                            val idx = gz * colonnes + gx
+                            P.add(px); P.add(hauteurs[idx] * hauteur); P.add(pz)
+                            val nnx = normales[idx * 3] * sx * sy
+                            val nny = normales[idx * 3 + 1]
+                            val nnz = normales[idx * 3 + 2] * sz * sy
+                            val nLen = max(1e-6f, sqrt((nnx * nnx + nny * nny + nnz * nnz).toDouble()).toFloat())
+                            N.add(nnx / nLen); N.add(nny / nLen); N.add(nnz / nLen)
+                            U.add(u); U.add(v)
+                        }
+                    }
+                    for (j in 0 until nz - 1) for (i in 0 until nx - 1) {
+                        val a = j * nx + i; val b = a + 1; val c = a + nx; val d = c + 1
+                        I.add(a); I.add(c); I.add(b); I.add(b); I.add(c); I.add(d)
+                    }
+                    val nbSurface = I.size
+                    // Jupes descendantes sur les 4 bords de la tuile (enroulement CCW vers l'extérieur).
+                    fun jupe(bord: IntArray) {
+                        val base = P.size / 3
+                        for (k in bord.indices) {
+                            val s = bord[k]
+                            P.add(P[s * 3]); P.add(P[s * 3 + 1] - profJupe); P.add(P[s * 3 + 2])
+                            N.add(N[s * 3]); N.add(N[s * 3 + 1]); N.add(N[s * 3 + 2])
+                            U.add(U[s * 2]); U.add(U[s * 2 + 1])
+                        }
+                        for (k in 0 until bord.size - 1) {
+                            val t0 = bord[k]; val t1 = bord[k + 1]
+                            val b0 = base + k; val b1 = base + k + 1
+                            I.add(t0); I.add(t1); I.add(b0); I.add(t1); I.add(b1); I.add(b0)
+                        }
+                    }
+                    jupe(IntArray(nx) { it })
+                    jupe(IntArray(nx) { (nz - 1) * nx + (nx - 1 - it) })
+                    jupe(IntArray(nz) { (nz - 1 - it) * nx })
+                    jupe(IntArray(nz) { it * nx + (nx - 1) })
+                    MaillageTuile(P.toFloatArray(), N.toFloatArray(), U.toFloatArray(), I.toIntArray(), nbSurface)
+                }
+                val u0 = x0.toDouble() / (colonnes - 1); val u1 = x1.toDouble() / (colonnes - 1)
+                val v0 = z0.toDouble() / (lignes - 1); val v1 = z1.toDouble() / (lignes - 1)
+                val cx = ((u0 + u1) * 0.5 - 0.5) * largeur
+                val cz = ((v0 + v1) * 0.5 - 0.5) * profondeur
+                val cy = (hMin + hMax) * 0.5
+                val dx = (u1 - u0) * largeur * 0.5
+                val dz = (v1 - v0) * profondeur * 0.5
+                val dy = (hMax - hMin) * 0.5
+                tuiles.add(Tuile(cx, cy, cz, sqrt(dx * dx + dy * dy + dz * dz), niveaux))
+                x0 = x1
+            }
+            z0 = z1
+        }
+        return tuiles
+    }
+
+    companion object {
+        fun lire(octets: ByteArray): Terrain3dHumalis? {
+            if (octets.size < 12 || String(octets, 0, 4) != "HTER") return null
+            val b = ByteBuffer.wrap(octets).order(ByteOrder.LITTLE_ENDIAN)
+            val longueur = b.getInt(8)
+            if (longueur <= 0 || 12 + longueur > octets.size) return null
+            val json = org.json.JSONObject(String(octets, 12, longueur, Charsets.UTF_8))
+            val debut = 12 + longueur
+            fun f32(a: org.json.JSONArray?): FloatArray {
+                if (a == null || a.length() < 2) return FloatArray(0)
+                val off = debut + a.getInt(0)
+                val cnt = a.getInt(1)
+                if (off < 0 || cnt < 0 || off + cnt * 4 > octets.size) return FloatArray(0)
+                return FloatArray(cnt) { b.getFloat(off + it * 4) }
+            }
+            val cols = json.optInt("colonnes", 0)
+            val ligs = json.optInt("lignes", 0)
+            val h = f32(json.optJSONArray("hauteurs"))
+            val norm = f32(json.optJSONArray("normales"))
+            if (cols < 2 || ligs < 2 || h.size < cols * ligs || norm.size < cols * ligs * 3) return null
+            return Terrain3dHumalis(
+                cols,
+                ligs,
+                h,
+                norm,
+                json.optDouble("largeurDefaut", 100.0),
+                json.optDouble("profondeurDefaut", 100.0),
+                json.optDouble("hauteurDefaut", 20.0),
+                max(4, json.optInt("tailleTuile", 16)),
+            )
+        }
+    }
+}
+
+private val cacheTerrainsAssets = java.util.concurrent.ConcurrentHashMap<String, Terrain3dHumalis>()
+fun terrain3dDepuisAssets(nom: String): Terrain3dHumalis? {
+    cacheTerrainsAssets[nom]?.let { return it }
+    val t = try { Appli.contexte.assets.open(nom).use { Terrain3dHumalis.lire(it.readBytes()) } } catch (e: Exception) { null }
+    if (t != null) cacheTerrainsAssets[nom] = t
+    return t
+}
+
+/** Pont optionnel vers Basis Universal (renseigné par TexturesKtx2.kt quand la scène utilise .ktx2). */
+class TextureTranscodeeHumalis(val donnees: ByteArray, val largeur: Int, val hauteur: Int, val format: Int, val niveaux: List<IntArray> = emptyList())
+object TranscodeurKtx2Humalis {
+    @Volatile var transcoder: ((ByteArray, Int) -> TextureTranscodeeHumalis?)? = null
+}
+
+/** Un matériau d'une page : couleur, métal, rugosité, texture, relief, carte de rugosité, répétition. */
+data class Materiau3dJeu(
+    val couleur: String? = null,
+    val metal: Double = 0.0,
+    val rugosite: Double? = null,
+    val texture: String? = null,
+    val relief: String? = null,
+    val carteRugosite: String? = null,
+    val repetition: Double = 1.0,
+)
 
 /** Ce que reçoit un dessin écrit à la main, à chaque image, sur le fil du dessin (le contexte OpenGL ES est le sien). */
 class Contexte3dHumalis(val vueProjection: FloatArray, val modele: FloatArray, val camera: FloatArray, val temps: Double, val reglages: Map<String, Double>)
@@ -281,7 +472,7 @@ class Modele3dHumalis(octets: ByteArray) {
     class Noeud(val enfants: IntArray, val m: FloatArray?, val t: FloatArray, val r: FloatArray, val s: FloatArray, val maillage: Int?, val peau: Int?)
     class Canal(val noeud: Int, val chemin: String, val T: FloatArray, val V: FloatArray, val marche: Boolean)
     class Piste(val nom: String, val duree: Float, val canaux: List<Canal>)
-    class Materiau(val couleur: FloatArray, val metal: Float, val rugosite: Float, val texture: Int?)
+    class Materiau(val couleur: FloatArray, val metal: Float, val rugosite: Float, val texture: Int?, val relief: Int? = null, val carteRugosite: Int? = null)
     val primitives: List<List<Primitive>>
     val materiaux: List<Materiau>
     val images: List<ByteArray>
@@ -303,7 +494,7 @@ class Modele3dHumalis(octets: ByteArray) {
         primitives = (0 until ms.length()).map { i -> val l = ms.getJSONArray(i); (0 until l.length()).map { k -> val p = l.getJSONObject(k)
             Primitive(f(p.optJSONArray("positions")), f(p.optJSONArray("normales")), f(p.optJSONArray("uvs")), e(p.optJSONArray("indices")), p.optJSONArray("articulations")?.let { f(it) }, p.optJSONArray("poids")?.let { f(it) }, p.optInt("materiau", -1)) } }
         val mats = json.getJSONArray("materiaux")
-        materiaux = (0 until mats.length()).map { val m = mats.getJSONObject(it); Materiau(d(m.optJSONArray("couleur"), floatArrayOf(1f, 1f, 1f, 1f)), m.optDouble("metal", 1.0).toFloat(), m.optDouble("rugosite", 1.0).toFloat(), if (m.has("texture")) m.getInt("texture") else null) }
+        materiaux = (0 until mats.length()).map { val m = mats.getJSONObject(it); Materiau(d(m.optJSONArray("couleur"), floatArrayOf(1f, 1f, 1f, 1f)), m.optDouble("metal", 1.0).toFloat(), m.optDouble("rugosite", 1.0).toFloat(), if (m.has("texture")) m.getInt("texture") else null, if (m.has("relief")) m.getInt("relief") else null, if (m.has("carteRugosite")) m.getInt("carteRugosite") else null) }
         val ims = json.getJSONArray("images")
         images = (0 until ims.length()).map { val im = ims.getJSONObject(it); octets.copyOfRange(debut + im.getInt("debut"), debut + im.getInt("debut") + im.getInt("longueur")) }
         val ns = json.getJSONArray("noeuds")
@@ -536,13 +727,23 @@ private fun geometriePlan() = Geometrie(floatArrayOf(-0.5f, 0f, 0.5f, 0.5f, 0f, 
 private fun tamponF(a: FloatArray): FloatBuffer = ByteBuffer.allocateDirect(max(4, a.size * 4)).order(ByteOrder.nativeOrder()).asFloatBuffer().apply { put(a); position(0) }
 private fun tamponI(a: IntArray): IntBuffer = ByteBuffer.allocateDirect(max(4, a.size * 4)).order(ByteOrder.nativeOrder()).asIntBuffer().apply { put(a); position(0) }
 
-/** L'angle horizontal ajouté par « tourner la camera de … », et les moteurs ouverts (pour le toucher d'une fiche). */
+/** L'angle horizontal ajouté par « tourner la camera de … », et les moteurs ouverts (pour le toucher d'une fiche et les terrains). */
 object Camera3dHumalis {
     @Volatile var angle = 0.0
     fun tourner(degres: Double) { if (degres.isFinite()) angle += degres }
     val moteurs = java.util.concurrent.CopyOnWriteArraySet<Moteur3dHumalis>()
     /** « si l'utilisateur touche voiture » : un doigt posé sur une scène 3d, dont le rayon rencontre la fiche. */
     fun objetTouche(f: Any?): Boolean { val b = boite3d(f) ?: return false; return moteurs.any { it.touche(b) } }
+    /** « hauteur du terrain "…" a x, z » : altitude bilinéaire exacte, 0.0 hors du terrain. */
+    fun hauteurTerrain(fichier: String, ressource: String, x: Double, z: Double): Double {
+        if (!x.isFinite() || !z.isFinite()) return 0.0
+        for (m in moteurs) {
+            val f = m.liste.firstOrNull { it.genre == "terrain" && (it.terrainFichier == fichier || it.terrain == ressource) } ?: continue
+            val t = terrain3dDepuisAssets(f.terrain ?: ressource) ?: continue
+            return t.hauteurMonde(x, z, f.x, f.y, f.z, f.l, f.p, f.h) ?: 0.0
+        }
+        return 0.0
+    }
 }
 
 /** Le moteur d'une scène : ses programmes, ses tampons, ses textures, et l'état d'une image à l'autre (fil du dessin). */
@@ -568,7 +769,13 @@ class Moteur3dHumalis(val largeur: Double, val hauteur: Double, val ciel: Boolea
     private val textures = HashMap<String, Int>()
     private val ciels = HashMap<String, Ciel3dHumalis?>()
     private val dessins = HashMap<String, Dessin3dHumalis?>()
+    private class TuileGpu(val cx: Double, val cy: Double, val cz: Double, val rayon: Double, val niveaux: List<IntArray>)
+    private val tuilesTerrains = HashMap<String, List<TuileGpu>>()
     private var blanc = 0
+    private var normaleNeutre = 0
+    private var supportAstc = false
+    private var supportAnisotropie = false
+    private var maxAnisotropie = 1.0f
     private var ombreVide = 0
     private var ombreFbo = 0
     private var ombreTex = 0
@@ -630,17 +837,128 @@ class Moteur3dHumalis(val largeur: Double, val hauteur: Double, val ciel: Boolea
         GLES30.glBufferSubData(GLES30.GL_UNIFORM_BUFFER, 0, ${entierKt(OS_MAX)} * 64, tamponOsBuf)
     }
 
-    private fun texture(cle: String, donnees: () -> ByteArray?): Int = textures.getOrPut(cle) {
-        val octets = try { donnees() } catch (e: Exception) { null }
-        val image = octets?.let { BitmapFactory.decodeByteArray(it, 0, it.size) } ?: return@getOrPut blanc
+    private fun estKtx2(octets: ByteArray): Boolean {
+        if (octets.size < 80) return false
+        val sig = byteArrayOf(0xAB.toByte(), 0x4B, 0x54, 0x58, 0x20, 0x32, 0x30, 0xBB.toByte(), 0x0D, 0x0A, 0x1A, 0x0A)
+        for (i in sig.indices) if (octets[i] != sig[i]) return false
+        return true
+    }
+
+    private fun appliquerAnisotropie() {
+        if (supportAnisotropie && maxAnisotropie > 1.0f) {
+            GLES30.glTexParameterf(GLES30.GL_TEXTURE_2D, 0x84FE, maxAnisotropie)
+        }
+    }
+
+    private fun chargerKtx2(octets: ByteArray): Int? {
+        val b = ByteBuffer.wrap(octets).order(ByteOrder.LITTLE_ENDIAN)
+        val vkFormat = b.getInt(12)
+        val l = b.getInt(20)
+        val h = b.getInt(24)
+        val supercomp = b.getInt(44)
+        val nivOff = b.getLong(80).toInt()
+        val nivLen = b.getLong(88).toInt()
+        if (l <= 0 || h <= 0) return null
+        val t = IntArray(1); GLES30.glGenTextures(1, t, 0); GLES30.glBindTexture(GLES30.GL_TEXTURE_2D, t[0])
+        if ((vkFormat == 37 || vkFormat == 43) && nivOff >= 0 && nivOff + nivLen <= octets.size) {
+            val bruts = if (supercomp == 3) {
+                val inf = java.util.zip.Inflater()
+                inf.setInput(octets, nivOff, nivLen)
+                val out = ByteArray(l * h * 4)
+                val lu = inf.inflate(out)
+                inf.end()
+                if (lu == out.size) out else null
+            } else {
+                octets.copyOfRange(nivOff, nivOff + nivLen)
+            }
+            if (bruts != null && bruts.size >= l * h * 4) {
+                val buf = ByteBuffer.allocateDirect(l * h * 4).apply { put(bruts, 0, l * h * 4); position(0) }
+                GLES30.glTexImage2D(GLES30.GL_TEXTURE_2D, 0, GLES30.GL_RGBA, l, h, 0, GLES30.GL_RGBA, GLES30.GL_UNSIGNED_BYTE, buf)
+                GLES30.glGenerateMipmap(GLES30.GL_TEXTURE_2D)
+                GLES30.glTexParameteri(GLES30.GL_TEXTURE_2D, GLES30.GL_TEXTURE_MIN_FILTER, GLES30.GL_LINEAR_MIPMAP_LINEAR)
+                GLES30.glTexParameteri(GLES30.GL_TEXTURE_2D, GLES30.GL_TEXTURE_MAG_FILTER, GLES30.GL_LINEAR)
+                GLES30.glTexParameteri(GLES30.GL_TEXTURE_2D, GLES30.GL_TEXTURE_WRAP_S, GLES30.GL_REPEAT)
+                GLES30.glTexParameteri(GLES30.GL_TEXTURE_2D, GLES30.GL_TEXTURE_WRAP_T, GLES30.GL_REPEAT)
+                appliquerAnisotropie()
+                return t[0]
+            }
+        }
+        val trans = TranscodeurKtx2Humalis.transcoder
+        if (trans != null) {
+            // 1 = ASTC 4x4 (0x93B0), 3 = ETC2 RGBA8, 0 = RGBA8 repli.
+            val cible = if (supportAstc) 1 else 3
+            val res = trans(octets, cible)
+            if (res != null) {
+                val niveaux = if (res.niveaux.isNotEmpty()) res.niveaux else listOf(intArrayOf(res.largeur, res.hauteur, 0, res.donnees.size))
+                if (res.format == 1 || res.format == 3) {
+                    val glFmt = if (res.format == 1) 0x93B0 else GLES30.GL_COMPRESSED_RGBA8_ETC2_EAC
+                    niveaux.forEachIndexed { mip, niv ->
+                        val lw = max(1, niv[0]); val lh = max(1, niv[1]); val off = niv[2]; val len = niv[3]
+                        if (off >= 0 && len > 0 && off + len <= res.donnees.size) {
+                            val buf = ByteBuffer.allocateDirect(len).apply { put(res.donnees, off, len); position(0) }
+                            GLES30.glCompressedTexImage2D(GLES30.GL_TEXTURE_2D, mip, glFmt, lw, lh, 0, len, buf)
+                        }
+                    }
+                    GLES30.glTexParameteri(GLES30.GL_TEXTURE_2D, GLES30.GL_TEXTURE_BASE_LEVEL, 0)
+                    GLES30.glTexParameteri(GLES30.GL_TEXTURE_2D, GLES30.GL_TEXTURE_MAX_LEVEL, niveaux.size - 1)
+                    GLES30.glTexParameteri(GLES30.GL_TEXTURE_2D, GLES30.GL_TEXTURE_MIN_FILTER, if (niveaux.size > 1) GLES30.GL_LINEAR_MIPMAP_LINEAR else GLES30.GL_LINEAR)
+                } else {
+                    if (niveaux.size > 1) {
+                        niveaux.forEachIndexed { mip, niv ->
+                            val lw = max(1, niv[0]); val lh = max(1, niv[1]); val off = niv[2]; val len = niv[3]
+                            if (off >= 0 && len > 0 && off + len <= res.donnees.size) {
+                                val buf = ByteBuffer.allocateDirect(len).apply { put(res.donnees, off, len); position(0) }
+                                GLES30.glTexImage2D(GLES30.GL_TEXTURE_2D, mip, GLES30.GL_RGBA, lw, lh, 0, GLES30.GL_RGBA, GLES30.GL_UNSIGNED_BYTE, buf)
+                            }
+                        }
+                        GLES30.glTexParameteri(GLES30.GL_TEXTURE_2D, GLES30.GL_TEXTURE_BASE_LEVEL, 0)
+                        GLES30.glTexParameteri(GLES30.GL_TEXTURE_2D, GLES30.GL_TEXTURE_MAX_LEVEL, niveaux.size - 1)
+                    } else {
+                        val buf = ByteBuffer.allocateDirect(res.donnees.size).apply { put(res.donnees); position(0) }
+                        GLES30.glTexImage2D(GLES30.GL_TEXTURE_2D, 0, GLES30.GL_RGBA, res.largeur, res.hauteur, 0, GLES30.GL_RGBA, GLES30.GL_UNSIGNED_BYTE, buf)
+                        GLES30.glGenerateMipmap(GLES30.GL_TEXTURE_2D)
+                    }
+                    GLES30.glTexParameteri(GLES30.GL_TEXTURE_2D, GLES30.GL_TEXTURE_MIN_FILTER, GLES30.GL_LINEAR_MIPMAP_LINEAR)
+                }
+                GLES30.glTexParameteri(GLES30.GL_TEXTURE_2D, GLES30.GL_TEXTURE_MAG_FILTER, GLES30.GL_LINEAR)
+                GLES30.glTexParameteri(GLES30.GL_TEXTURE_2D, GLES30.GL_TEXTURE_WRAP_S, GLES30.GL_REPEAT)
+                GLES30.glTexParameteri(GLES30.GL_TEXTURE_2D, GLES30.GL_TEXTURE_WRAP_T, GLES30.GL_REPEAT)
+                appliquerAnisotropie()
+                return t[0]
+            }
+        }
+        GLES30.glDeleteTextures(1, t, 0)
+        return null
+    }
+
+    private fun texture(cle: String, donnees: () -> ByteArray?, defaut: Int = blanc): Int = textures.getOrPut(cle) {
+        val octets = try { donnees() } catch (e: Exception) { null } ?: return@getOrPut defaut
+        if (estKtx2(octets)) return@getOrPut chargerKtx2(octets) ?: defaut
+        val image = BitmapFactory.decodeByteArray(octets, 0, octets.size) ?: return@getOrPut defaut
         val t = IntArray(1); GLES30.glGenTextures(1, t, 0); GLES30.glBindTexture(GLES30.GL_TEXTURE_2D, t[0])
         GLUtils.texImage2D(GLES30.GL_TEXTURE_2D, 0, image, 0)
         GLES30.glGenerateMipmap(GLES30.GL_TEXTURE_2D)
         GLES30.glTexParameteri(GLES30.GL_TEXTURE_2D, GLES30.GL_TEXTURE_MIN_FILTER, GLES30.GL_LINEAR_MIPMAP_LINEAR)
+        GLES30.glTexParameteri(GLES30.GL_TEXTURE_2D, GLES30.GL_TEXTURE_MAG_FILTER, GLES30.GL_LINEAR)
         GLES30.glTexParameteri(GLES30.GL_TEXTURE_2D, GLES30.GL_TEXTURE_WRAP_S, GLES30.GL_REPEAT)
         GLES30.glTexParameteri(GLES30.GL_TEXTURE_2D, GLES30.GL_TEXTURE_WRAP_T, GLES30.GL_REPEAT)
+        appliquerAnisotropie()
         image.recycle()
         t[0]
+    }
+
+    private fun tuilesTerrain(nom: String, largeur: Double, profondeur: Double, hauteur: Double): List<TuileGpu>? {
+        val cle = "$nom#$largeur#$profondeur#$hauteur"
+        tuilesTerrains[cle]?.let { return it }
+        val t = terrain3dDepuisAssets(nom) ?: return null
+        val construites = t.construireTuiles(largeur.toFloat(), profondeur.toFloat(), hauteur.toFloat()).map { tuile ->
+            TuileGpu(tuile.cx, tuile.cy, tuile.cz, tuile.rayon, tuile.niveaux.map { m ->
+                val g = tampon(m.P, m.N, m.U, m.I)
+                intArrayOf(g[0], g[1], m.nbIndicesSurface)
+            })
+        }
+        tuilesTerrains[cle] = construites
+        return construites
     }
     private fun modele(nom: String): Modele3dHumalis? {
         if (modeles.containsKey(nom)) return modeles[nom]
@@ -685,14 +1003,26 @@ class Moteur3dHumalis(val largeur: Double, val hauteur: Double, val ciel: Boolea
             val idxBloc = GLES30.glGetUniformBlockIndex(progPeau, "OsHumalis")
             if (idxBloc != GLES30.GL_INVALID_INDEX) GLES30.glUniformBlockBinding(progPeau, idxBloc, 0)
         }
-        lieux.clear(); lieuxPeau.clear(); geometries.clear(); tampons.clear(); textures.clear(); ciels.clear(); dessins.clear()
+        lieux.clear(); lieuxPeau.clear(); geometries.clear(); tampons.clear(); textures.clear(); ciels.clear(); dessins.clear(); tuilesTerrains.clear()
         ombreFbo = 0; ombreTex = 0
+        val exts = GLES30.glGetString(GLES30.GL_EXTENSIONS) ?: ""
+        supportAstc = exts.contains("GL_KHR_texture_compression_astc_ldr")
+        supportAnisotropie = exts.contains("GL_EXT_texture_filter_anisotropic")
+        if (supportAnisotropie) {
+            val vAniso = FloatArray(1)
+            GLES30.glGetFloatv(0x84FF, vAniso, 0)
+            maxAnisotropie = min(8.0f, max(1.0f, vAniso[0]))
+        }
         geometrieCube().let { geometries["cube"] = tampon(it.P, it.N, it.U, it.I) }
         geometrieSphere().let { geometries["sphere"] = tampon(it.P, it.N, it.U, it.I) }
         geometriePlan().let { geometries["plan"] = tampon(it.P, it.N, it.U, it.I) }
-        val t = IntArray(3); GLES30.glGenTextures(3, t, 0); blanc = t[0]; ombreVide = t[1]; cubeVide = t[2]
+        val t = IntArray(4); GLES30.glGenTextures(4, t, 0); blanc = t[0]; ombreVide = t[1]; cubeVide = t[2]; normaleNeutre = t[3]
         GLES30.glBindTexture(GLES30.GL_TEXTURE_2D, blanc)
         GLES30.glTexImage2D(GLES30.GL_TEXTURE_2D, 0, GLES30.GL_RGBA, 1, 1, 0, GLES30.GL_RGBA, GLES30.GL_UNSIGNED_BYTE, ByteBuffer.wrap(byteArrayOf(-1, -1, -1, -1)))
+        GLES30.glBindTexture(GLES30.GL_TEXTURE_2D, normaleNeutre)
+        GLES30.glTexImage2D(GLES30.GL_TEXTURE_2D, 0, GLES30.GL_RGBA, 1, 1, 0, GLES30.GL_RGBA, GLES30.GL_UNSIGNED_BYTE, ByteBuffer.wrap(byteArrayOf(-128, -128, -1, -1)))
+        GLES30.glTexParameteri(GLES30.GL_TEXTURE_2D, GLES30.GL_TEXTURE_MIN_FILTER, GLES30.GL_LINEAR)
+        GLES30.glTexParameteri(GLES30.GL_TEXTURE_2D, GLES30.GL_TEXTURE_MAG_FILTER, GLES30.GL_LINEAR)
         GLES30.glBindTexture(GLES30.GL_TEXTURE_2D_ARRAY, ombreVide)
         GLES30.glTexStorage3D(GLES30.GL_TEXTURE_2D_ARRAY, 1, GLES30.GL_DEPTH_COMPONENT24, 1, 1, ${CASCADES_OMBRES})
         GLES30.glTexParameteri(GLES30.GL_TEXTURE_2D_ARRAY, GLES30.GL_TEXTURE_COMPARE_MODE, GLES30.GL_COMPARE_REF_TO_TEXTURE)
@@ -862,6 +1192,22 @@ class Moteur3dHumalis(val largeur: Double, val hauteur: Double, val ciel: Boolea
                                 GLES30.glDrawElements(GLES30.GL_TRIANGLES, t[1], GLES30.GL_UNSIGNED_INT, 0)
                             }
                         }
+                    } else if (f.genre == "terrain" && f.terrain != null) {
+                        val tuiles = tuilesTerrain(f.terrain, f.l, f.p, f.h) ?: return@forEachIndexed
+                        activerOmbre(ombreProg)
+                        val matT = depuisTRS(position, floatArrayOf(0f, 0f, 0f, 1f), floatArrayOf(1f, 1f, 1f))
+                        GLES30.glUniformMatrix4fv(uModO, 1, false, matT, 0)
+                        val distMax = max(f.l, f.p)
+                        GLES30.glEnable(GLES30.GL_CULL_FACE)
+                        GLES30.glCullFace(GLES30.GL_BACK)
+                        for (tuile in tuiles) {
+                            val d = sqrt((f.x + tuile.cx - o[0]) * (f.x + tuile.cx - o[0]) + (f.y + tuile.cy - o[1]) * (f.y + tuile.cy - o[1]) + (f.z + tuile.cz - o[2]) * (f.z + tuile.cz - o[2]))
+                            val lod = if (d > distMax * 0.7) tuile.niveaux.size - 1 else if (d > distMax * 0.35) min(1, tuile.niveaux.size - 1) else 0
+                            val nv = tuile.niveaux[lod]
+                            GLES30.glBindVertexArray(nv[0])
+                            GLES30.glDrawElements(GLES30.GL_TRIANGLES, nv[2], GLES30.GL_UNSIGNED_INT, 0)
+                        }
+                        GLES30.glDisable(GLES30.GL_CULL_FACE)
                     }
                 }
             }
@@ -939,9 +1285,19 @@ class Moteur3dHumalis(val largeur: Double, val hauteur: Double, val ciel: Boolea
                 GLES30.glUniform2f(lieu(prog, cache, "uBrouillard"), bDeb, bFin)
                 GLES30.glUniform3f(lieu(prog, cache, "uBrouillardCouleur"), brouillardCol[0], brouillardCol[1], brouillardCol[2])
                 GLES30.glUniform1i(lieu(prog, cache, "uTexture"), 0)
+                GLES30.glUniform1i(lieu(prog, cache, "uRelief"), 3)
+                GLES30.glUniform1i(lieu(prog, cache, "uCarteRugosite"), 4)
+                GLES30.glUniform1i(lieu(prog, cache, "uTexturePente"), 5)
+                GLES30.glUniform1i(lieu(prog, cache, "uReliefPente"), 6)
+                GLES30.glUniform1i(lieu(prog, cache, "uCarteRugositePente"), 7)
             }
         }
-        fun tracer(prog: Int, cache: HashMap<String, Int>, g: IntArray, modele: FloatArray, couleur: FloatArray, metal: Double, rugosite: Double, tex: Int?, recoitOmbre: Boolean) {
+        class PenteReglage(val couleur: FloatArray, val metal: Double, val rugosite: Double, val tex: Int?, val relief: Int?, val carteRug: Int?, val repetition: Double)
+        fun tracer(
+            prog: Int, cache: HashMap<String, Int>, g: IntArray, modele: FloatArray,
+            couleur: FloatArray, metal: Double, rugosite: Double, tex: Int?, recoitOmbre: Boolean,
+            relief: Int? = null, carteRug: Int? = null, repetition: Double = 1.0, pente: PenteReglage? = null,
+        ) {
             activerFormes(prog, cache)
             GLES30.glUniformMatrix4fv(lieu(prog, cache, "uModele"), 1, false, modele, 0)
             GLES30.glUniformMatrix3fv(lieu(prog, cache, "uNormales"), 1, false, normalesDe(modele), 0)
@@ -949,10 +1305,39 @@ class Moteur3dHumalis(val largeur: Double, val hauteur: Double, val ciel: Boolea
             GLES30.glUniform1f(lieu(prog, cache, "uMetal"), max(0.0, min(1.0, metal)).toFloat())
             GLES30.glUniform1f(lieu(prog, cache, "uRugosite"), max(0.0, min(1.0, rugosite)).toFloat())
             GLES30.glUniform1f(lieu(prog, cache, "uRecoitOmbre"), if (recoitOmbre) 1f else 0f)
+            GLES30.glUniform1f(lieu(prog, cache, "uRepetition"), max(0.0001, repetition).toFloat())
+            GLES30.glUniform1f(lieu(prog, cache, "uReliefActif"), if (relief != null) 1f else 0f)
+            GLES30.glUniform1f(lieu(prog, cache, "uPenteActive"), if (pente != null) 1f else 0f)
+            if (pente != null) {
+                GLES30.glUniform4f(lieu(prog, cache, "uCouleurPente"), pente.couleur[0], pente.couleur[1], pente.couleur[2], 1f)
+                GLES30.glUniform1f(lieu(prog, cache, "uMetalPente"), max(0.0, min(1.0, pente.metal)).toFloat())
+                GLES30.glUniform1f(lieu(prog, cache, "uRugositePente"), max(0.0, min(1.0, pente.rugosite)).toFloat())
+                GLES30.glUniform1f(lieu(prog, cache, "uRepetitionPente"), max(0.0001, pente.repetition).toFloat())
+                GLES30.glUniform1f(lieu(prog, cache, "uReliefPenteActif"), if (pente.relief != null) 1f else 0f)
+            } else {
+                GLES30.glUniform4f(lieu(prog, cache, "uCouleurPente"), 1f, 1f, 1f, 1f)
+                GLES30.glUniform1f(lieu(prog, cache, "uMetalPente"), 0f)
+                GLES30.glUniform1f(lieu(prog, cache, "uRugositePente"), 0.5f)
+                GLES30.glUniform1f(lieu(prog, cache, "uRepetitionPente"), 1f)
+                GLES30.glUniform1f(lieu(prog, cache, "uReliefPenteActif"), 0f)
+            }
+            GLES30.glActiveTexture(GLES30.GL_TEXTURE0)
             GLES30.glBindTexture(GLES30.GL_TEXTURE_2D, tex ?: blanc)
+            GLES30.glActiveTexture(GLES30.GL_TEXTURE3)
+            GLES30.glBindTexture(GLES30.GL_TEXTURE_2D, relief ?: normaleNeutre)
+            GLES30.glActiveTexture(GLES30.GL_TEXTURE4)
+            GLES30.glBindTexture(GLES30.GL_TEXTURE_2D, carteRug ?: blanc)
+            GLES30.glActiveTexture(GLES30.GL_TEXTURE5)
+            GLES30.glBindTexture(GLES30.GL_TEXTURE_2D, pente?.tex ?: blanc)
+            GLES30.glActiveTexture(GLES30.GL_TEXTURE6)
+            GLES30.glBindTexture(GLES30.GL_TEXTURE_2D, pente?.relief ?: normaleNeutre)
+            GLES30.glActiveTexture(GLES30.GL_TEXTURE7)
+            GLES30.glBindTexture(GLES30.GL_TEXTURE_2D, pente?.carteRug ?: blanc)
+            GLES30.glActiveTexture(GLES30.GL_TEXTURE0)
             GLES30.glBindVertexArray(g[0])
             GLES30.glDrawElements(GLES30.GL_TRIANGLES, g[1], GLES30.GL_UNSIGNED_INT, 0)
         }
+        fun texAsset(nom: String?, defaut: Int = blanc): Int? = nom?.let { texture(it, { Appli.contexte.assets.open(it).use { s -> s.readBytes() } }, defaut) }
         liste.forEachIndexed { idx, f ->
             val position = floatArrayOf(f.x.toFloat(), f.y.toFloat(), f.z.toFloat())
             // Un corps qui bouge (niveau 4) se dessine tourné comme lui.
@@ -962,8 +1347,11 @@ class Moteur3dHumalis(val largeur: Double, val hauteur: Double, val ciel: Boolea
             if (g != null) {
                 val taille = if (f.genre == "sphere") floatArrayOf((2 * f.r).toFloat(), (2 * f.r).toFloat(), (2 * f.r).toFloat()) else floatArrayOf(f.l.toFloat(), if (f.genre == "plan") 1f else f.h.toFloat(), f.p.toFloat())
                 val mat = f.materiau?.let { mats[it] }
-                val tex = mat?.texture?.let { nom -> texture(nom) { Appli.contexte.assets.open(nom).use { it.readBytes() } } }
-                tracer(formes, lieux, g, depuisTRS(position, rotation, FloatArray(3) { taille[it] * e }), lineaire(mat?.couleur ?: f.couleur, floatArrayOf(0.8f, 0.8f, 0.8f)), mat?.metal ?: 0.0, mat?.rugosite ?: 0.5, tex, !f.sansOmbre)
+                val tex = texAsset(mat?.texture)
+                val relief = texAsset(mat?.relief, normaleNeutre)
+                val carteRug = texAsset(mat?.carteRugosite)
+                val rugVal = mat?.rugosite ?: if (mat?.carteRugosite != null) 1.0 else 0.5
+                tracer(formes, lieux, g, depuisTRS(position, rotation, FloatArray(3) { taille[it] * e }), lineaire(mat?.couleur ?: f.couleur, floatArrayOf(0.8f, 0.8f, 0.8f)), mat?.metal ?: 0.0, rugVal, tex, !f.sansOmbre, relief, carteRug, mat?.repetition ?: 1.0)
             } else if ((f.genre == "mod" || f.genre == "veh") && f.modele != null) {
                 val nom = f.modele
                 val info = posesParForme[idx] ?: return@forEachIndexed
@@ -978,15 +1366,41 @@ class Moteur3dHumalis(val largeur: Double, val hauteur: Double, val ciel: Boolea
                         val t = tampons.getOrPut(cle) { if (estPeau) tampon(p.P, p.N, p.U, p.I, p.J, p.W) else tampon(p.P, p.N, p.U, p.I) }
                         val mat = modele.materiaux.getOrNull(p.materiau)
                         val c = mat?.couleur ?: floatArrayOf(0.8f, 0.8f, 0.8f, 1f)
-                        val tex = mat?.texture?.let { idxIm -> texture("$nom#image$idxIm") { modele.images.getOrNull(idxIm) } }
+                        val tex = mat?.texture?.let { idxIm -> texture("$nom#image$idxIm", { modele.images.getOrNull(idxIm) }) }
+                        val relief = mat?.relief?.let { idxIm -> texture("$nom#relief$idxIm", { modele.images.getOrNull(idxIm) }, normaleNeutre) }
+                        val carteRug = mat?.carteRugosite?.let { idxIm -> texture("$nom#rug$idxIm", { modele.images.getOrNull(idxIm) }) }
                         if (estPeau) {
                             envoyerOs(modele, peau!!, mondes)
-                            tracer(formesPeau, lieuxPeau, t, racine, c, (mat?.metal ?: 0f).toDouble(), (mat?.rugosite ?: 0.5f).toDouble(), tex, !f.sansOmbre)
+                            tracer(formesPeau, lieuxPeau, t, racine, c, (mat?.metal ?: 0f).toDouble(), (mat?.rugosite ?: 0.5f).toDouble(), tex, !f.sansOmbre, relief, carteRug)
                         } else {
-                            tracer(formes, lieux, t, multiplier(racine, mondes[i]), c, (mat?.metal ?: 0f).toDouble(), (mat?.rugosite ?: 0.5f).toDouble(), tex, !f.sansOmbre)
+                            tracer(formes, lieux, t, multiplier(racine, mondes[i]), c, (mat?.metal ?: 0f).toDouble(), (mat?.rugosite ?: 0.5f).toDouble(), tex, !f.sansOmbre, relief, carteRug)
                         }
                     }
                 }
+            } else if (f.genre == "terrain" && f.terrain != null) {
+                val tuiles = tuilesTerrain(f.terrain, f.l, f.p, f.h) ?: return@forEachIndexed
+                val mat = f.materiau?.let { mats[it] }
+                val tex = texAsset(mat?.texture)
+                val relief = texAsset(mat?.relief, normaleNeutre)
+                val carteRug = texAsset(mat?.carteRugosite)
+                val rugVal = mat?.rugosite ?: if (mat?.carteRugosite != null) 1.0 else 0.5
+                val matP = f.materiauPente?.let { mats[it] }
+                val pente = if (matP != null) {
+                    val rugP = matP.rugosite ?: if (matP.carteRugosite != null) 1.0 else 0.5
+                    PenteReglage(lineaire(matP.couleur, floatArrayOf(0.8f, 0.8f, 0.8f)), matP.metal, rugP, texAsset(matP.texture), texAsset(matP.relief, normaleNeutre), texAsset(matP.carteRugosite), matP.repetition)
+                } else null
+                val matT = depuisTRS(position, floatArrayOf(0f, 0f, 0f, 1f), floatArrayOf(1f, 1f, 1f))
+                val colBase = lineaire(mat?.couleur ?: f.couleur, floatArrayOf(0.8f, 0.8f, 0.8f))
+                val distMax = max(f.l, f.p)
+                GLES30.glEnable(GLES30.GL_CULL_FACE)
+                GLES30.glCullFace(GLES30.GL_BACK)
+                for (tuile in tuiles) {
+                    val d = sqrt((f.x + tuile.cx - o[0]) * (f.x + tuile.cx - o[0]) + (f.y + tuile.cy - o[1]) * (f.y + tuile.cy - o[1]) + (f.z + tuile.cz - o[2]) * (f.z + tuile.cz - o[2]))
+                    val lod = if (d > distMax * 0.7) tuile.niveaux.size - 1 else if (d > distMax * 0.35) min(1, tuile.niveaux.size - 1) else 0
+                    val nv = tuile.niveaux[lod]
+                    tracer(formes, lieux, nv, matT, colBase, mat?.metal ?: 0.0, rugVal, tex, !f.sansOmbre, relief, carteRug, mat?.repetition ?: 1.0, pente)
+                }
+                GLES30.glDisable(GLES30.GL_CULL_FACE)
             }
         }
         GLES30.glBindVertexArray(0)
@@ -1070,7 +1484,7 @@ fun Scene3dHumalis(
         while (true) {
             withFrameNanos { }
             val liste = formes()
-            moteur.liste = monde?.lire(liste, gravite()) { nom -> modele3dDepuisAssets(nom) } ?: liste
+            moteur.liste = monde?.lire(liste, gravite(), { nom -> modele3dDepuisAssets(nom) }, { nom -> terrain3dDepuisAssets(nom) }) ?: liste
             moteur.materiaux = materiaux()
         }
     }

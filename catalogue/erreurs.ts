@@ -35,7 +35,7 @@ import { ENTREES_ERREURS_JOURNAL } from './erreurs-journal';
 import { ENTREES_ERREURS_DOCUMENTATION } from './erreurs-documentation';
 import { ENTREES_ERREURS_PARALLELE } from './erreurs-parallele';
 import { ENTREES_ERREURS_RESEAU } from './erreurs-reseau';
-import { ENTREES_ERREURS_JEUX, ENTREES_ERREURS_JEUX_2, ENTREES_ERREURS_JEUX_3, ENTREES_ERREURS_PHYSIQUE, ENTREES_ERREURS_CARTE } from './erreurs-jeux';
+import { ENTREES_ERREURS_JEUX, ENTREES_ERREURS_JEUX_2, ENTREES_ERREURS_JEUX_3, ENTREES_ERREURS_PHYSIQUE, ENTREES_ERREURS_TERRAIN, ENTREES_ERREURS_CARTE } from './erreurs-jeux';
 import { ENTREES_ERREURS_EMBARQUE } from './erreurs-embarque';
 import { ENTREES_ERREURS_FONCTIONS_TYPES } from './erreurs-fonctions-types';
 
@@ -5672,6 +5672,7 @@ page "compte" reservee a connecte sinon vers "accueil" :
   ...ENTREES_ERREURS_JEUX_2,
   ...ENTREES_ERREURS_JEUX_3,
   ...ENTREES_ERREURS_PHYSIQUE,
+  ...ENTREES_ERREURS_TERRAIN,
   ...ENTREES_ERREURS_PERSISTANCE,
   ...ENTREES_ERREURS_XML_ARCHIVES,
   ...ENTREES_ERREURS_CARTE,

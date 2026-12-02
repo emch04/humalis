@@ -32,6 +32,11 @@ import { chargerCartesTuiles } from './ri/tuiles.js';
 import { chargerModeles3d } from './ri/modeles.js';
 import { emploieLaPhysique, sourcesDeJoltTexte } from './cibles/commun/physique-natif.js';
 import { chargerCiels3d } from './ri/ciels.js';
+import { chargerTerrains3d } from './ri/terrain.js';
+import { compresserTexturesApplication } from './ri/compression-textures.js';
+import { lireEnteteKtx2 } from './medias/ktx2.js';
+import { emploieDesTexturesKtx2, sourcesDeBasisTexte } from './cibles/commun/textures-natif.js';
+import { transcodeurBasisWebSiPresent } from './cibles/commun/textures-web.js';
 import { genererProjetDesktop, adresseDesMisesAJour, bureauSurLeMoteur, MARQUE_DESKTOP, SERVEUR_PAR_DEFAUT } from './cibles/desktop/projet.js';
 import { genererProjetApple, MARQUE_APPLE } from './cibles/apple/projet.js';
 import { genererProjetAndroid, identifiantDe, MARQUE_ANDROID } from './cibles/android/projet.js';
@@ -70,7 +75,7 @@ const AIDE = `Utilisation :
   humalis profiler <programme.humalis> [-- <arguments du programme>…]
   humalis tester [<dossier-ou-fichier.test.humalis>] [--detail]
   humalis verifier <fichier.humalis> [--exigeant] [--ri] [--cible <cible>] [--json]
-  humalis compile <fichier.humalis> --cible web --sortie <dossier> [--adresse https://…] [--exigeant]
+  humalis compile <fichier.humalis> --cible web --sortie <dossier> [--adresse https://…] [--exigeant] [--compresser-textures]
   humalis compile <fichier.humalis> --cible web --composants <dossier>
   humalis compile <fichier.humalis> --cible desktop --sortie <dossier> [--serveur https://…]
   humalis compile <fichier.humalis> --cible apple --sortie <dossier> [--serveur https://…] [--identifiant com.exemple.app] [--equipe ABCDE12345]
@@ -137,6 +142,8 @@ function direCommande(texte: string, gravite: Diagnostic['gravite'], message: st
 }
 let exigeantCommande = false;
 let refusExigeant = false;
+/** « --compresser-textures » (niveau 5C) : compresse les textures PNG/JPEG des matériaux 3D en .ktx2. */
+let compresserTexturesCommande = false;
 
 function afficherDiagnostics(diagnostics: Diagnostic[]): void {
   if (diagnosticsJson) {
@@ -292,6 +299,7 @@ function compile(arguments_: string[]): number | Promise<number> {
   activerReperes(true);
   exigeantCommande = arguments_.includes('--exigeant');
   refusExigeant = false;
+  compresserTexturesCommande = arguments_.includes('--compresser-textures');
 
   const resultat = compilerLeFichier(chemin, source, true);
   const application = resultat.application ? pourLaCible(resultat.application, cible) : undefined;
@@ -577,6 +585,15 @@ function lireMedias(application: Application, chemin: string): Map<string, InfoM
     return undefined;
   }
   for (const [c, info] of ciels.medias) medias.set(c, info);
+  // Les terrains 3d (niveau 5C) : images d'altitudes PNG converties en .hterr (src/ri/terrain.ts).
+  const terrains = chargerTerrains3d(application, (c) => {
+    try { return readFileSync(join(dirname(chemin), c)); } catch { return undefined; }
+  });
+  if (terrains.erreurs.length > 0) {
+    for (const e of terrains.erreurs) direCommande(`Erreur, ${position(e.ligne)} : ${e.message}`, 'erreur', e.message, e.ligne);
+    return undefined;
+  }
+  for (const [c, info] of terrains.medias) medias.set(c, info);
   // Les dessins 3d écrits à la main : le fichier de chaque plateforme, lu ici pour toutes les cibles.
   for (const d of application.dessins3d ?? []) {
     d.contenus = {};
@@ -610,8 +627,27 @@ function lireMedias(application: Application, chemin: string): Map<string, InfoM
       const message = `la vidéo « ${media.chemin} » pèse ${Math.round(octets.length / (1024 * 1024))} Mo : c'est lourd à télécharger, surtout sur un téléphone. Une adresse vers un service vidéo peut convenir mieux.`;
       direCommande(`Avertissement, ${position(media.ligne)} : ${message}`, 'avertissement', message, media.ligne);
     }
+    if (media.genre === 'image' && /\.ktx2$/i.test(media.chemin)) {
+      try {
+        lireEnteteKtx2(octets, media.chemin);
+      } catch (erreur) {
+        const message = (erreur as Error).message;
+        direCommande(`Erreur, ${position(media.ligne)} : ${message}`, 'erreur', message, media.ligne);
+        return undefined;
+      }
+    }
     const dimensions = media.genre === 'image' ? dimensionsImage(octets) : undefined;
     medias.set(media.chemin, { octets: octets.length, genre: media.genre, ...(dimensions ? { largeur: dimensions.largeur, hauteur: dimensions.hauteur } : {}), contenu: octets.toString('base64') });
+  }
+  // Option --compresser-textures (niveau 5C, phrase 47) : convertit les textures PNG/JPEG des matériaux 3D en .ktx2.
+  if (compresserTexturesCommande) {
+    try {
+      compresserTexturesApplication(application, medias, (m) => console.error(m));
+    } catch (erreur) {
+      const message = `compression des textures : ${(erreur as Error).message}`;
+      direCommande(`Erreur : ${message}`, 'erreur', message);
+      return undefined;
+    }
   }
   // « utiliser dossier "./images" » : tous les médias du dossier, recopiés au même chemin.
   const ici = dirname(chemin);
@@ -873,7 +909,8 @@ async function compileMoteur(application: Application, chemin: string, sortie: s
     donnees = lu.donnees;
     console.error(`Lu à la construction : ${donnees.size} sur ${lectures.length}.`);
   }
-  const fichiers = genererProjetMoteur(application, { nom, source: basename(chemin), fichiersStyle, polices, images, medias, externes, ...(adresse ?? application.site?.adresse ? { adresse: adresse ?? application.site?.adresse } : {}), ...(portDiagnostics !== undefined ? { sources: fichiersDuProjet } : {}), ...(donnees ? { donnees } : {}) });
+  const basisWeb = emploieDesTexturesKtx2(application, medias) ? transcodeurBasisWebSiPresent((m) => console.error(m)) : undefined;
+  const fichiers = genererProjetMoteur(application, { nom, source: basename(chemin), fichiersStyle, polices, images, medias, externes, ...(basisWeb?.size ? { basisWeb } : {}), ...(adresse ?? application.site?.adresse ? { adresse: adresse ?? application.site?.adresse } : {}), ...(portDiagnostics !== undefined ? { sources: fichiersDuProjet } : {}), ...(donnees ? { donnees } : {}) });
   // « humalis developper » : l'aide au survol et le panneau des erreurs, dans chaque page.
   if (portDiagnostics !== undefined) {
     for (const [nom, contenu] of fichiers) {
@@ -923,7 +960,8 @@ function compileApple(application: Application, chemin: string, sortie: string, 
   const essaisUi = option(arguments_, 'essais-ui');
   const jolt = sourcesJoltSiBesoin(application);
   if (jolt === null) return 1;
-  const { fichiers, diagnostics } = genererProjetApple(application, { nom, source: basename(chemin), fichiersStyle: styles, images, medias, natifs, polices, ...(essaisUi ? { essaisUi: readFileSync(essaisUi, 'utf8') } : {}), ...(serveur ? { serveur } : {}), ...(identifiant ? { identifiant } : {}), ...(equipe ? { equipe } : {}), ...(jolt ? { jolt } : {}) });
+  const basis = sourcesBasisSiBesoin(application, medias);
+  const { fichiers, diagnostics } = genererProjetApple(application, { nom, source: basename(chemin), fichiersStyle: styles, images, medias, natifs, polices, ...(essaisUi ? { essaisUi: readFileSync(essaisUi, 'utf8') } : {}), ...(serveur ? { serveur } : {}), ...(identifiant ? { identifiant } : {}), ...(equipe ? { equipe } : {}), ...(jolt ? { jolt } : {}), ...(basis ? { basis } : {}) });
   afficherDiagnostics(diagnostics);
   if (diagnostics.some((d) => d.gravite === 'erreur')) {
     console.error('\nLe programme ne peut pas être produit pour Apple : rien n\'a été écrit.');
@@ -943,6 +981,17 @@ function sourcesJoltSiBesoin(application: Application): Map<string, string> | un
   } catch (erreur) {
     console.error(`Erreur : ${(erreur as Error).message}`);
     return null;
+  }
+}
+
+/** Les sources du transcodeur Basis Universal (niveau 5C), quand le programme utilise des textures .ktx2. */
+function sourcesBasisSiBesoin(application: Application, medias: Map<string, InfoMedia>): Map<string, string> | undefined {
+  if (!emploieDesTexturesKtx2(application, medias)) return undefined;
+  try {
+    return sourcesDeBasisTexte((m) => console.error(m));
+  } catch (erreur) {
+    console.error(`Note : ${(erreur as Error).message}`);
+    return undefined;
   }
 }
 
@@ -982,7 +1031,8 @@ function compileWindows(application: Application, chemin: string, sortie: string
   const natifs = lireNatifs(application, chemin, 'windows', 'C#');
   if (!natifs) return 1;
   const identifiant = option(arguments_, 'identifiant');
-  const { fichiers, diagnostics } = genererProjetWindows(application, { nom, source: basename(chemin), fichiersStyle, medias, natifs, ...(serveur ? { serveur } : {}), ...(identifiant ? { identifiant } : {}) });
+  const basis = sourcesBasisSiBesoin(application, medias);
+  const { fichiers, diagnostics } = genererProjetWindows(application, { nom, source: basename(chemin), fichiersStyle, medias, natifs, ...(serveur ? { serveur } : {}), ...(identifiant ? { identifiant } : {}), ...(basis ? { basis } : {}) });
   afficherDiagnostics(diagnostics);
   if (diagnostics.some((d) => d.gravite === 'erreur')) {
     console.error('\nLe programme ne peut pas être produit pour Windows : rien n\'a été écrit.');
@@ -1034,7 +1084,8 @@ function compileAndroid(application: Application, chemin: string, sortie: string
   if (!natifs) return 1;
   const jolt = sourcesJoltSiBesoin(application);
   if (jolt === null) return 1;
-  const { fichiers, diagnostics } = genererProjetAndroid(application, { natifs, nom, source: basename(chemin), images, medias, fichiersStyle, polices, ...(empreinte ? { empreinte } : {}), ...(firebase ? { firebase } : {}), ...(serveur ? { serveur } : {}), ...(identifiant ? { identifiant } : {}), ...(jolt ? { jolt } : {}) });
+  const basis = sourcesBasisSiBesoin(application, medias);
+  const { fichiers, diagnostics } = genererProjetAndroid(application, { natifs, nom, source: basename(chemin), images, medias, fichiersStyle, polices, ...(empreinte ? { empreinte } : {}), ...(firebase ? { firebase } : {}), ...(serveur ? { serveur } : {}), ...(identifiant ? { identifiant } : {}), ...(jolt ? { jolt } : {}), ...(basis ? { basis } : {}) });
   afficherDiagnostics(diagnostics);
   if (diagnostics.some((d) => d.gravite === 'erreur')) {
     console.error('\nLe programme ne peut pas être produit pour Android : rien n\'a été écrit.');

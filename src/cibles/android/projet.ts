@@ -10,6 +10,7 @@ import { XML_KT } from './xml.js';
 import { PHYSIQUE_KT, fichiersCppAndroid } from './physique.js';
 import { JEUX_KT, cartesKotlin } from './jeux.js';
 import { JEUX3D_KT, dessins3dKotlin } from './jeux3d.js';
+import { CMAKE_TEXTURES_ANDROID, TEXTURES_CPP, TEXTURES_H, TEXTURES_JNI_CPP, emploieDesTexturesKtx2 } from '../commun/textures-natif.js';
 import { CARTE_KT } from './gpu.js';
 import { avertissementsLiensVersUnFichier } from '../commun/liens-fichiers.js';
 import { TACHES_KT } from './taches.js';
@@ -78,6 +79,8 @@ export interface OptionsAndroid {
   appareil?: 'montre' | 'tele';
   /** Les sources de Jolt (la physique, niveau 4 des jeux), recopiées dans app/src/main/cpp ; lues par la commande. */
   jolt?: ReadonlyMap<string, string>;
+  /** Les sources du transcodeur Basis Universal (textures .ktx2), recopiées dans app/src/main/cpp ; lues par la commande. */
+  basis?: ReadonlyMap<string, string>;
 }
 
 const PAS_ENCORE = "cela n'est pas encore disponible sur la cible Android";
@@ -1095,6 +1098,24 @@ export function genererProjetAndroid(complete: Application, options: OptionsAndr
     ecrireCode('Physique.kt', kotlin(paquet, PHYSIQUE_KT));
     for (const [chemin, contenu] of fichiersCppAndroid(paquet, options.jolt)) fichiers.set(chemin, contenu);
   }
+  // Les textures compressées .ktx2 (Basis Universal → ASTC / ETC2 / RGBA8) : uniquement si le jeu emploie .ktx2.
+  const avecKtx2 = /\bScene3dHumalis\b/.test(codePages) && emploieDesTexturesKtx2(application, options.medias);
+  if (avecKtx2) {
+    ecrireCode(
+      'TexturesKtx2.kt',
+      `// Produit par Humalis : transcodeur KTX2 (Basis Universal, Apache-2.0) par JNI.\npackage ${paquet}\n\nobject TexturesKtx2Natif {\n    init { System.loadLibrary("textureshumalis") }\n    @JvmStatic external fun transcoder(octets: ByteArray, formatCible: Int, infos: IntArray): ByteArray?\n}\n\nobject InitTexturesKtx2Humalis {\n    fun installer() {\n        TranscodeurKtx2Humalis.transcoder = { octets, cible ->\n            val infos = IntArray(68)\n            val donnees = TexturesKtx2Natif.transcoder(octets, cible, infos)\n            if (donnees != null && infos[0] > 0 && infos[1] > 0) {\n                val nbNiv = kotlin.math.min(16, kotlin.math.max(1, infos[3]))\n                val niveaux = (0 until nbNiv).map { m -> intArrayOf(infos[4 + m * 4], infos[5 + m * 4], infos[6 + m * 4], infos[7 + m * 4]) }\n                TextureTranscodeeHumalis(donnees, infos[0], infos[1], infos[2], niveaux)\n            } else null\n        }\n    }\n}\n`,
+    );
+    const dossierTex = physique ? 'app/src/main/cpp/textures' : 'app/src/main/cpp';
+    fichiers.set(`${dossierTex}/CMakeLists.txt`, CMAKE_TEXTURES_ANDROID);
+    fichiers.set(`${dossierTex}/textures_humalis.h`, TEXTURES_H);
+    fichiers.set(`${dossierTex}/textures_humalis.cpp`, TEXTURES_CPP);
+    fichiers.set(`${dossierTex}/textures_jni.cpp`, TEXTURES_JNI_CPP.replace('CLASSE_TEXTURES_HUMALIS', `${paquet.replace(/\./g, '/')}/TexturesKtx2Natif`));
+    for (const [chemin, contenu] of options.basis ?? []) fichiers.set(`${dossierTex}/${chemin}`, contenu);
+    if (physique) {
+      const cmake = fichiers.get('app/src/main/cpp/CMakeLists.txt') ?? '';
+      fichiers.set('app/src/main/cpp/CMakeLists.txt', `${cmake}\nadd_subdirectory(textures)\n`);
+    }
+  }
   // La carte graphique : OpenGL ES 3.1, sinon le processeur (gpu.ts).
   if (/\bCarteGraphiqueHumalis\./.test(codePages)) ecrireCode('CarteGraphique.kt', kotlin(paquet, CARTE_KT));
   ecrireCode('Mouvement.kt', kotlin(paquet, MOUVEMENT_KT));
@@ -1122,7 +1143,7 @@ export function genererProjetAndroid(complete: Application, options: OptionsAndr
   if (/\becouterDirect\(/.test(codePages)) ecrireCode('Direct.kt', kotlin(paquet, DIRECT_KT));
   // L'activité démarre les envois gardés et planifie la tâche d'arrière-plan.
   const activite = `${dossierCode}/MainActivity.kt`;
-  fichiers.set(activite, fichiers.get(activite)!.replace('        setContent { ApplicationHumalis() }', `${donneesComptes.demarrage.map((l) => `        ${l}\n`).join('')}${avecGardes ? '        EnvoisGardes.demarrer()\n' : ''}${fonds.length ? '        ArrierePlan.planifier(applicationContext)\n' : ''}        setContent { ApplicationHumalis() }`));
+  fichiers.set(activite, fichiers.get(activite)!.replace('        setContent { ApplicationHumalis() }', `${donneesComptes.demarrage.map((l) => `        ${l}\n`).join('')}${avecKtx2 ? '        InitTexturesKtx2Humalis.installer()\n' : ''}${avecGardes ? '        EnvoisGardes.demarrer()\n' : ''}${fonds.length ? '        ArrierePlan.planifier(applicationContext)\n' : ''}        setContent { ApplicationHumalis() }`));
   if (donneesComptes.fenetres) fichiers.set(activite, fichiers.get(activite)!.replace(/^( *)ConfirmationHumalis\(\)\n/m, '$1ConfirmationHumalis()\n$1FenetreSecuriteHumalis()\n'));
   // Les formes d'application spéciales : widgets, tuiles, partage, clavier, activités, voiture…
   const formes = ecrireFormes({
@@ -1189,7 +1210,7 @@ export function genererProjetAndroid(complete: Application, options: OptionsAndr
       if (info.contenu !== undefined) fichiers.set(`app/src/main/assets/${cheminPropre(chemin)}`, contenuBinaire(info.contenu));
       continue;
     }
-    const copie = nomDeLaCopie(chemin) + (info.genre === 'modele' ? '.hmod' : info.genre === 'ciel' ? '.hciel' : '');
+    const copie = nomDeLaCopie(chemin) + (info.genre === 'modele' ? '.hmod' : info.genre === 'ciel' ? '.hciel' : info.genre === 'terrain' ? '.hterr' : '');
     const fichier = ressources.get(copie) ?? ressources.get(chemin);
     if (fichier && info.contenu !== undefined) fichiers.set(`app/src/main/assets/${fichier}`, contenuBinaire(info.contenu));
   }
@@ -1216,7 +1237,7 @@ export function genererProjetAndroid(complete: Application, options: OptionsAndr
   fichiers.set('build.gradle.kts', CONSTRUCTION_RACINE);
   fichiers.set('gradle.properties', PROPRIETES_GRADLE);
   fichiers.set('gradle/wrapper/gradle-wrapper.properties', ENVELOPPE_GRADLE);
-  fichiers.set('app/build.gradle.kts', constructionApp(identifiant, nomAffiche, { physique, appareil: avecAppareil, scanner: besoins.scanner, ...medias, ...connexions, travail: fonds.length > 0, notifications: avecNotifications, ...(application.paquetsAndroid?.length ? { paquets: application.paquetsAndroid } : {}), formes: [...new Set([...formes.dependances, ...dependancesCaptures(captures), ...donneesComptes.dependances, ...(avecReunion ? [`implementation("io.livekit:livekit-android:${VERSION_LIVEKIT_ANDROID}")`] : [])])] }));
+  fichiers.set('app/build.gradle.kts', constructionApp(identifiant, nomAffiche, { physique, ktx2: avecKtx2, appareil: avecAppareil, scanner: besoins.scanner, ...medias, ...connexions, travail: fonds.length > 0, notifications: avecNotifications, ...(application.paquetsAndroid?.length ? { paquets: application.paquetsAndroid } : {}), formes: [...new Set([...formes.dependances, ...dependancesCaptures(captures), ...donneesComptes.dependances, ...(avecReunion ? [`implementation("io.livekit:livekit-android:${VERSION_LIVEKIT_ANDROID}")`] : [])])] }));
   fichiers.set('app/src/main/AndroidManifest.xml', manifeste(true, application.liensProfonds, { ...besoins, notifications: avecNotifications, micro: captures.son || captures.video || avecReunion, camera: captures.video || avecReunion, audio: avecReunion, ecranCapture: captures.son || captures.video || captures.recadrage }, { ...formes, permissions: [...formes.permissions, ...donneesComptes.permissions] }));
   if (besoins.fichiers) fichiers.set('app/src/main/res/xml/chemins_fichiers.xml', CHEMINS_FICHIERS);
   const domaine = application.liensProfonds?.domaine;

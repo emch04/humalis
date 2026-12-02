@@ -12,6 +12,7 @@ import { JEUX_CS, cartesCs } from './jeux.js';
 import { JEUX3D_CS, PAQUETS_3D_WINDOWS, dessins3dCs } from './jeux3d.js';
 import { PAQUET_PHYSIQUE_WINDOWS, PHYSIQUE_CS } from './physique.js';
 import { emploieLaPhysique } from '../commun/physique-natif.js';
+import { CMAKE_TEXTURES_WINDOWS, TEXTURES_CPP, TEXTURES_H, emploieDesTexturesKtx2 } from '../commun/textures-natif.js';
 import { CARTE_CS } from './gpu.js';
 import { avertissementsLiensVersUnFichier } from '../commun/liens-fichiers.js';
 import { TACHES_CS } from './bibliotheque/taches.js';
@@ -77,6 +78,8 @@ export interface OptionsWindows {
   medias?: Map<string, InfoMedia>;
   /** Les vues C# écrites à la main (« sur windows "Carte.cs" »), par nom de composant : leur fichier. */
   natifs?: Map<string, { nom: string; contenu: string }>;
+  /** Les sources du transcodeur Basis Universal (textures .ktx2), recopiées dans Natif/textures ; lues par la commande. */
+  basis?: ReadonlyMap<string, string>;
 }
 
 const LARGEURS: Record<ThemeRI['largeur'], number> = { etroite: 576, normale: 768, large: 1152, pleine: 1600 };
@@ -659,10 +662,79 @@ ${application.theme?.page || application.theme?.encre ? '        Apparence.Peind
   // La physique (niveau 4 des jeux) : Jolt par JoltPhysicsSharp (physique.ts).
   if (emploieLaPhysique(application)) fichiers.set('Humalis/Physique.cs', PHYSIQUE_CS);
   // La 3d : Direct3D 11 par Vortice (jeux3d.ts), les dessins écrits à la main et leur registre.
-  if ([...fichiers.values()].some((c) => /\bScene3dHumalis\(/.test(c))) {
+  const avec3d = [...fichiers.values()].some((c) => /\bScene3dHumalis\(/.test(c));
+  if (avec3d) {
     fichiers.set('Humalis/Jeux3D.cs', JEUX3D_CS);
     fichiers.set('Humalis/DessinsHumalis.cs', dessins3dCs(application.dessins3d));
     for (const d of application.dessins3d ?? []) if (d.windows !== undefined && d.contenus?.windows !== undefined) fichiers.set(`Natif/${d.windows.split(/[\\/]/).pop()!}`, d.contenus.windows);
+    if (emploieDesTexturesKtx2(application, options.medias)) {
+      fichiers.set('Humalis/TexturesKtx2.cs', `// Produit par Humalis : transcodeur KTX2 (Basis Universal, Apache-2.0) vers BC7 pour Direct3D 11.
+using System;
+using System.Runtime.InteropServices;
+
+namespace Humalis;
+
+internal static class InitTexturesKtx2Humalis
+{
+    [StructLayout(LayoutKind.Sequential)]
+    private struct Int16Bloc
+    {
+        public int v0, v1, v2, v3, v4, v5, v6, v7, v8, v9, v10, v11, v12, v13, v14, v15;
+        public int Lire(int i) => i switch { 0 => v0, 1 => v1, 2 => v2, 3 => v3, 4 => v4, 5 => v5, 6 => v6, 7 => v7, 8 => v8, 9 => v9, 10 => v10, 11 => v11, 12 => v12, 13 => v13, 14 => v14, _ => v15 };
+    }
+
+    [StructLayout(LayoutKind.Sequential)]
+    private struct HTTextureDecodee
+    {
+        public int Largeur;
+        public int Hauteur;
+        public int Format;
+        public int TailleOctets;
+        public IntPtr Donnees;
+        public int Niveaux;
+        public Int16Bloc LargeursNiveaux;
+        public Int16Bloc HauteursNiveaux;
+        public Int16Bloc DecalagesNiveaux;
+        public Int16Bloc TaillesNiveaux;
+    }
+
+    [DllImport("textures_humalis", CallingConvention = CallingConvention.Cdecl)]
+    private static extern int ht_transcoder_ktx2(byte[] octets, int longueur, int formatCible, out HTTextureDecodee sortie);
+
+    [DllImport("textures_humalis", CallingConvention = CallingConvention.Cdecl)]
+    private static extern void ht_liberer_texture(ref HTTextureDecodee sortie);
+
+    public static void Installer()
+    {
+        TranscodeurKtx2Humalis.Transcoder = (octets, formatCible) =>
+        {
+            try
+            {
+                if (ht_transcoder_ktx2(octets, octets.Length, formatCible, out var res) != 1 || res.Donnees == IntPtr.Zero || res.TailleOctets <= 0) return null;
+                var copie = new byte[res.TailleOctets];
+                Marshal.Copy(res.Donnees, copie, 0, res.TailleOctets);
+                var nbNiv = Math.Min(16, Math.Max(1, res.Niveaux));
+                var niveaux = new (int W, int H, int Off, int Len)[nbNiv];
+                for (var m = 0; m < nbNiv; m++)
+                {
+                    niveaux[m] = (res.LargeursNiveaux.Lire(m), res.HauteursNiveaux.Lire(m), res.DecalagesNiveaux.Lire(m), res.TaillesNiveaux.Lire(m));
+                }
+                int w = res.Largeur, h = res.Hauteur, fmt = res.Format;
+                ht_liberer_texture(ref res);
+                return (w, h, fmt, copie, niveaux);
+            }
+            catch (DllNotFoundException) { return null; }
+        };
+    }
+}
+`);
+      fichiers.set('Natif/textures/CMakeLists.txt', CMAKE_TEXTURES_WINDOWS);
+      fichiers.set('Natif/textures/textures_humalis.h', TEXTURES_H);
+      fichiers.set('Natif/textures/textures_humalis.cpp', TEXTURES_CPP);
+      for (const [chemin, contenu] of options.basis ?? []) fichiers.set(`Natif/textures/${chemin}`, contenu);
+      const demarrage = fichiers.get('App.cs');
+      if (demarrage) fichiers.set('App.cs', demarrage.replace('        Routeur.Aller(Pages.Entree);', '        InitTexturesKtx2Humalis.Installer();\n        Routeur.Aller(Pages.Entree);'));
+    }
   }
   // La carte graphique : sur le processeur, en précision simple (gpu.ts).
   if ([...fichiers.values()].some((c) => /\bCarteGraphiqueHumalis\./.test(c))) fichiers.set('Humalis/CarteGraphique.cs', CARTE_CS);
@@ -671,7 +743,7 @@ ${application.theme?.page || application.theme?.encre ? '        Apparence.Peind
   if (formes.toasts) fichiers.set('Humalis/Toasts.cs', TOASTS_CS);
   for (const [chemin, info] of options.medias ?? []) {
     // « utiliser dossier "./images" » : au même chemin, que UI.Image retrouve (pack://…/Ressources/images/…).
-    if (info.contenu !== undefined) fichiers.set(`Ressources/${info.dossier ? cheminPropre(chemin) : nomDeLaCopie(chemin)}${info.genre === 'modele' ? '.hmod' : info.genre === 'ciel' ? '.hciel' : ''}`, contenuBinaire(info.contenu));
+    if (info.contenu !== undefined) fichiers.set(`Ressources/${info.dossier ? cheminPropre(chemin) : nomDeLaCopie(chemin)}${info.genre === 'modele' ? '.hmod' : info.genre === 'ciel' ? '.hciel' : info.genre === 'terrain' ? '.hterr' : ''}`, contenuBinaire(info.contenu));
   }
   const cssPerdu = diagnostics.find((d) => d.message.includes('CSS-SUR-WINDOWS.md'));
   if (cssPerdu) fichiers.set('CSS-SUR-WINDOWS.md', `# Le CSS sur Windows\n\n${cssPerdu.message}\n\n## Les déclarations sans équivalent\n\n${cssIgnore.map((l) => `- \`${l}\``).join('\n')}\n`);
