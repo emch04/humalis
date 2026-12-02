@@ -33,6 +33,7 @@ export interface ModeleConverti {
   animations: string[];
   boite: { min: Vec; max: Vec };
   sommets: number;
+  aDesPeaux: boolean;
 }
 
 // ─── Les matrices (4 × 4, par colonnes, comme glTF) ───
@@ -351,7 +352,7 @@ export function convertirModele(fichier: string, lire: (chemin: string) => Uint8
     sortie.set(d, position);
     position += d.byteLength;
   }
-  return { octets: sortie, animations: animations.map((a) => a.nom), boite, sommets };
+  return { octets: sortie, animations: animations.map((a) => a.nom), boite, sommets, aDesPeaux: peaux.length > 0 };
 }
 
 /** Le nom de la copie d'un modèle converti, dans chaque projet produit. */
@@ -364,7 +365,13 @@ export const extensionModele = '.hmod';
 export function chargerModeles3d(application: Application, lire: (chemin: string) => Uint8Array | undefined): { erreurs: { message: string; ligne: number }[]; medias: Map<string, InfoMedia> } {
   const erreurs: { message: string; ligne: number }[] = [];
   const medias = new Map<string, InfoMedia>();
-  const modeles = new Map<string, { ligne: number; animations: Map<string, number> }>();
+  const modeles = new Map<string, { ligne: number; animations: Map<string, number>; ligneInstancie?: number }>();
+  const enregistrer = (fichier: string, ligne: number, instancie = false) => {
+    const m = modeles.get(fichier) ?? { ligne, animations: new Map<string, number>() };
+    if (instancie && m.ligneInstancie === undefined) m.ligneInstancie = ligne;
+    modeles.set(fichier, m);
+    return m;
+  };
   const voir = (x: unknown, ligne: number): void => {
     if (Array.isArray(x)) {
       for (const e of x) voir(e, ligne);
@@ -373,9 +380,10 @@ export function chargerModeles3d(application: Application, lire: (chemin: string
     if (!x || typeof x !== 'object') return;
     const o = x as Record<string, unknown>;
     const ici = typeof o.ligne === 'number' ? o.ligne : ligne;
-    if (o.type === 'forme' && (o.genre === 'modele' || o.genre === 'vehicule') && typeof o.fichier === 'string') {
-      const m = modeles.get(o.fichier) ?? { ligne: ici, animations: new Map<string, number>() };
-      modeles.set(o.fichier, m);
+    if (o.type === 'forme' && (o.genre === 'modele' || o.genre === 'vehicule' || o.genre === 'modeles') && typeof o.fichier === 'string') {
+      const estInstancie = o.genre === 'modeles';
+      const m = enregistrer(o.fichier, ici, estInstancie);
+      if (typeof o.modeleLointain === 'string') enregistrer(o.modeleLointain, ici, estInstancie);
       const enregistrerNom = (valeur: unknown) => {
         const txt = valeur as { type?: string; parties?: { texte?: string }[] } | undefined;
         if (txt?.type === 'texte' && txt.parties?.every((p) => typeof p.texte === 'string')) {
@@ -392,9 +400,15 @@ export function chargerModeles3d(application: Application, lire: (chemin: string
     for (const valeur of Object.values(o)) if (valeur && typeof valeur === 'object') voir(valeur, ici);
   };
   for (const e of [...application.ecrans, ...application.composants]) voir(e.vue, 0);
-  for (const [fichier, { ligne, animations }] of modeles) {
+  for (const [fichier, { ligne, animations, ligneInstancie }] of modeles) {
     try {
       const m = convertirModele(fichier, lire);
+      if (ligneInstancie !== undefined && m.aDesPeaux) {
+        erreurs.push({
+          message: `le modèle « ${fichier} » a un squelette (peau) : « modeles … selon » instancie des modèles rigides sans squelette. Utilisez « modele "${fichier}" a … » pour un personnage animé.`,
+          ligne: ligneInstancie,
+        });
+      }
       medias.set(fichier, { octets: m.octets.byteLength, genre: 'modele', contenu: Buffer.from(m.octets).toString('base64') });
       for (const [nom, ligneAnimation] of animations) {
         if (!m.animations.includes(nom)) erreurs.push({ message: `le modèle « ${fichier} » n'a pas d'animation « ${nom} ». ${m.animations.length ? `Animations : ${m.animations.join(', ')}.` : 'Il n’a aucune animation.'}`, ligne: ligneAnimation });

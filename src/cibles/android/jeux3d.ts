@@ -4,7 +4,8 @@
  * ES 3.0 parlent la même langue). La scène vit dans une GLSurfaceView ; ce qu'elle dessine est relu à chaque image
  * sur le fil de l'interface, puis passé au fil du dessin.
  */
-import { CASCADES_OMBRES, CIEL, GLSL_CIEL_PIXELS, GLSL_CIEL_SOMMETS, GLSL_OMBRE_PIXELS, GLSL_OMBRE_SOMMETS, GLSL_OMBRE_SOMMETS_PEAU, GLSL_PIXELS, GLSL_SOMMETS, GLSL_SOMMETS_PEAU, LUMIERES_MAX, OS_MAX, TAILLE_OMBRE } from '../commun/nuanceurs.js';
+import { CASCADES_OMBRES, CIEL, GLSL_CIEL_PIXELS, GLSL_CIEL_SOMMETS, GLSL_OMBRE_PIXELS, GLSL_OMBRE_SOMMETS, GLSL_OMBRE_SOMMETS_INSTANCES, GLSL_OMBRE_SOMMETS_PEAU, GLSL_PIXELS, GLSL_SOMMETS, GLSL_SOMMETS_INSTANCES, GLSL_SOMMETS_PEAU, LUMIERES_MAX, OS_MAX, TAILLE_OMBRE } from '../commun/nuanceurs.js';
+import { MARGE_LOD, PORTEE_INSTANCES_DEFAUT } from '../commun/instances3d.js';
 
 const texteKt = (t: string) => JSON.stringify(t).replace(/\$/g, '${"$"}');
 /** Un nombre écrit en Double pour Kotlin : 1 devient 1.0 (Math.pow n'accepte pas d'entier). */
@@ -70,6 +71,8 @@ data class Forme3dJeu(
     val fondu: Double? = null, val melange1: String? = null, val melange2: String? = null,
     val melangeFacteur: Double = 0.0, val sansBoucle: Boolean = false, val vitesseAnim: Double? = null,
     val terrain: String? = null, val terrainFichier: String? = null, val materiauPente: String? = null,
+    val modeleLointain: String? = null, val distanceLointain: Double = 0.0,
+    val porteeInstances: Double = ${doubleKt(PORTEE_INSTANCES_DEFAUT)}, val sourceInstances: Any? = null,
 )
 
 /** La physique d'une scène 3d (niveau 4) : fournie par Physique.kt (Jolt) quand la page en a. */
@@ -480,6 +483,8 @@ class Modele3dHumalis(octets: ByteArray) {
     val racines: IntArray
     val peaux: List<Pair<IntArray, FloatArray>>
     val pistes: List<Piste>
+    val centreBoite: FloatArray
+    val rayonBoite: Float
 
     init {
         val b = ByteBuffer.wrap(octets).order(ByteOrder.LITTLE_ENDIAN)
@@ -509,6 +514,19 @@ class Modele3dHumalis(octets: ByteArray) {
         pistes = (0 until an.length()).map { val a = an.getJSONObject(it); val cs = a.getJSONArray("canaux")
             Piste(a.getString("nom"), a.optDouble("duree", 0.0).toFloat(), (0 until cs.length()).map { k -> val c = cs.getJSONObject(k)
                 Canal(c.getInt("noeud"), c.getString("chemin"), f(c.getJSONArray("temps")), f(c.getJSONArray("valeurs")), c.optBoolean("marche", false)) }) }
+        val bJson = json.optJSONObject("boite")
+        val bMin = bJson?.optJSONArray("min")
+        val bMax = bJson?.optJSONArray("max")
+        if (bMin != null && bMax != null && bMin.length() >= 3 && bMax.length() >= 3) {
+            val mn0 = bMin.optDouble(0, 0.0); val mn1 = bMin.optDouble(1, 0.0); val mn2 = bMin.optDouble(2, 0.0)
+            val mx0 = bMax.optDouble(0, 0.0); val mx1 = bMax.optDouble(1, 0.0); val mx2 = bMax.optDouble(2, 0.0)
+            centreBoite = floatArrayOf(((mn0 + mx0) * 0.5).toFloat(), ((mn1 + mx1) * 0.5).toFloat(), ((mn2 + mx2) * 0.5).toFloat())
+            val dx = mx0 - mn0; val dy = mx1 - mn1; val dz = mx2 - mn2
+            rayonBoite = max(0.25, sqrt(dx * dx + dy * dy + dz * dz) * 0.5).toFloat()
+        } else {
+            centreBoite = floatArrayOf(0f, 0f, 0f)
+            rayonBoite = 1f
+        }
     }
 
     /** Les matrices des nœuds à ce moment de cette animation (en boucle). */
@@ -753,18 +771,54 @@ class Moteur3dHumalis(val largeur: Double, val hauteur: Double, val ciel: Boolea
     val poses = java.util.concurrent.ConcurrentHashMap<Int, Pair<Float, Float>>()
     private var formes = 0
     private var formesPeau = 0
+    private var formesInst = 0
     private var cielProg = 0
     private var ombreProg = 0
     private var ombrePeauProg = 0
+    private var ombreInstProg = 0
     private var uboOs = 0
     private val tamponOs = FloatArray(${entierKt(OS_MAX)} * 16)
     private val tamponOsBuf: FloatBuffer = ByteBuffer.allocateDirect(${entierKt(OS_MAX)} * 64).order(ByteOrder.nativeOrder()).asFloatBuffer()
     private val lieux = HashMap<String, Int>()
     private val lieuxPeau = HashMap<String, Int>()
+    private val lieuxInst = HashMap<String, Int>()
     private val geometries = HashMap<String, IntArray>()
     private val tampons = HashMap<String, IntArray>()
+    private val vboParVao = HashMap<Int, Int>()
     private val modeles = HashMap<String, Modele3dHumalis?>()
     private val anims = HashMap<String, Modele3dHumalis.EtatAnimModele>()
+    private val lods = HashMap<String, Boolean>()
+    private class TamponGpuInstancesGl {
+        var vbo = 0
+        var cap = 0
+        var nb = 0
+        var usage = 0
+        var copie = FloatArray(0)
+        var direct: FloatBuffer = ByteBuffer.allocateDirect(64).order(ByteOrder.nativeOrder()).asFloatBuffer()
+    }
+    private class LotInstancesGl {
+        var cap = 0
+        var nbSource = 0
+        var initFait = false
+        var statique = true
+        var champs = FloatArray(0)
+        var matrices = FloatArray(0)
+        var etatLod = ByteArray(0)
+        var bufP = FloatArray(0)
+        var bufL = FloatArray(0)
+        var bufOP = FloatArray(0)
+        var bufOL = FloatArray(0)
+        val oeil = DoubleArray(3)
+        val vp = FloatArray(16)
+        var portee = -1.0
+        var seuil = -1.0
+        var pOmb = -1.0
+        val gpuP = TamponGpuInstancesGl()
+        val gpuL = TamponGpuInstancesGl()
+        val gpuOP = TamponGpuInstancesGl()
+        val gpuOL = TamponGpuInstancesGl()
+    }
+    private val lotsInstances = HashMap<String, LotInstancesGl>()
     private var dernierPasAnim = -1
     private val textures = HashMap<String, Int>()
     private val ciels = HashMap<String, Ciel3dHumalis?>()
@@ -835,6 +889,200 @@ class Moteur3dHumalis(val largeur: Double, val hauteur: Double, val ciel: Boolea
         tamponOsBuf.position(0)
         GLES30.glBindBuffer(GLES30.GL_UNIFORM_BUFFER, uboOs)
         GLES30.glBufferSubData(GLES30.GL_UNIFORM_BUFFER, 0, ${entierKt(OS_MAX)} * 64, tamponOsBuf)
+    }
+
+    private fun choisirLodKt(dist: Double, seuil: Double, etaitLointain: Boolean?): Boolean {
+        if (!(seuil > 0.0)) return false
+        if (etaitLointain == null) return dist > seuil
+        val marge = seuil * ${doubleKt(MARGE_LOD)}
+        return if (etaitLointain) dist >= seuil - marge else dist > seuil + marge
+    }
+
+    private fun plansFrustumGl(m: FloatArray): Array<FloatArray> {
+        val r0 = floatArrayOf(m[0], m[4], m[8], m[12])
+        val r1 = floatArrayOf(m[1], m[5], m[9], m[13])
+        val r2 = floatArrayOf(m[2], m[6], m[10], m[14])
+        val r3 = floatArrayOf(m[3], m[7], m[11], m[15])
+        fun norm(a: Float, b: Float, c: Float, d: Float): FloatArray {
+            val l = sqrt((a * a + b * b + c * c).toDouble()).toFloat()
+            return if (l > 0f) floatArrayOf(a / l, b / l, c / l, d / l) else floatArrayOf(a, b, c, d)
+        }
+        return arrayOf(
+            norm(r3[0] + r0[0], r3[1] + r0[1], r3[2] + r0[2], r3[3] + r0[3]),
+            norm(r3[0] - r0[0], r3[1] - r0[1], r3[2] - r0[2], r3[3] - r0[3]),
+            norm(r3[0] + r1[0], r3[1] + r1[1], r3[2] + r1[2], r3[3] + r1[3]),
+            norm(r3[0] - r1[0], r3[1] - r1[1], r3[2] - r1[2], r3[3] - r1[3]),
+            norm(r3[0] + r2[0], r3[1] + r2[1], r3[2] + r2[2], r3[3] + r2[3]),
+            norm(r3[0] - r2[0], r3[1] - r2[1], r3[2] - r2[2], r3[3] - r2[3]),
+        )
+    }
+
+    private fun ecrireMatriceInstanceKt(cible: FloatArray, off: Int, x: Float, y: Float, z: Float, rx: Float, ry: Float, rz: Float, e: Float) {
+        val rad = Math.PI / 180.0
+        val sx = sin(rx * rad * 0.5).toFloat(); val cx = cos(rx * rad * 0.5).toFloat()
+        val sy = sin(ry * rad * 0.5).toFloat(); val cy = cos(ry * rad * 0.5).toFloat()
+        val sz = sin(rz * rad * 0.5).toFloat(); val cz = cos(rz * rad * 0.5).toFloat()
+        val yx = cy * sx; val yy = sy * cx; val yz = -sy * sx; val yw = cy * cx
+        val qx = yx * cz + yy * sz; val qy = -yx * sz + yy * cz; val qz = yw * sz + yz * cz; val qw = yw * cz - yz * sz
+        cible[off] = (1f - 2f * (qy * qy + qz * qz)) * e
+        cible[off + 1] = 2f * (qx * qy + qz * qw) * e
+        cible[off + 2] = 2f * (qx * qz - qy * qw) * e
+        cible[off + 3] = 0f
+        cible[off + 4] = 2f * (qx * qy - qz * qw) * e
+        cible[off + 5] = (1f - 2f * (qx * qx + qz * qz)) * e
+        cible[off + 6] = 2f * (qy * qz + qx * qw) * e
+        cible[off + 7] = 0f
+        cible[off + 8] = 2f * (qx * qz + qy * qw) * e
+        cible[off + 9] = 2f * (qy * qz - qx * qw) * e
+        cible[off + 10] = (1f - 2f * (qx * qx + qy * qy)) * e
+        cible[off + 11] = 0f
+        cible[off + 12] = x; cible[off + 13] = y; cible[off + 14] = z; cible[off + 15] = 1f
+    }
+
+    private fun lierVboInstances(vao: Int, vbo: Int) {
+        GLES30.glBindVertexArray(vao)
+        if (vboParVao[vao] == vbo) return
+        vboParVao[vao] = vbo
+        GLES30.glBindBuffer(GLES30.GL_ARRAY_BUFFER, vbo)
+        for (c in 0 until 4) {
+            val loc = 5 + c
+            GLES30.glEnableVertexAttribArray(loc)
+            GLES30.glVertexAttribPointer(loc, 4, GLES30.GL_FLOAT, false, 64, c * 16)
+            GLES30.glVertexAttribDivisor(loc, 1)
+        }
+    }
+
+    private fun majGpuInstances(gpu: TamponGpuInstancesGl, nouveau: FloatArray, nbNouveau: Int, estStatique: Boolean) {
+        if (nbNouveau <= 0) { gpu.nb = 0; return }
+        val usage = if (estStatique) GLES30.GL_STATIC_DRAW else GLES30.GL_DYNAMIC_DRAW
+        val aRedim = gpu.vbo == 0 || nbNouveau > gpu.cap || (!estStatique && gpu.usage == GLES30.GL_STATIC_DRAW)
+        if (aRedim) {
+            var nCap = max(16, gpu.cap)
+            while (nCap < nbNouveau) nCap *= 2
+            if (gpu.vbo == 0) { val b = IntArray(1); GLES30.glGenBuffers(1, b, 0); gpu.vbo = b[0] }
+            gpu.cap = nCap; gpu.usage = usage
+            gpu.copie = FloatArray(nCap * 16)
+            gpu.direct = ByteBuffer.allocateDirect(nCap * 64).order(ByteOrder.nativeOrder()).asFloatBuffer()
+            gpu.direct.clear(); gpu.direct.put(nouveau, 0, nbNouveau * 16); gpu.direct.position(0)
+            GLES30.glBindBuffer(GLES30.GL_ARRAY_BUFFER, gpu.vbo)
+            GLES30.glBufferData(GLES30.GL_ARRAY_BUFFER, nCap * 64, null, usage)
+            GLES30.glBufferSubData(GLES30.GL_ARRAY_BUFFER, 0, nbNouveau * 64, gpu.direct)
+            System.arraycopy(nouveau, 0, gpu.copie, 0, nbNouveau * 16)
+            gpu.nb = nbNouveau
+            return
+        }
+        if (nbNouveau != gpu.nb) {
+            gpu.direct.clear(); gpu.direct.put(nouveau, 0, nbNouveau * 16); gpu.direct.position(0)
+            GLES30.glBindBuffer(GLES30.GL_ARRAY_BUFFER, gpu.vbo)
+            GLES30.glBufferSubData(GLES30.GL_ARRAY_BUFFER, 0, nbNouveau * 64, gpu.direct)
+            System.arraycopy(nouveau, 0, gpu.copie, 0, nbNouveau * 16)
+            gpu.nb = nbNouveau
+            return
+        }
+        var debut = -1; var fin = -1
+        for (i in 0 until nbNouveau) {
+            val base = i * 16
+            var diff = false
+            for (k in 0 until 16) { if (nouveau[base + k] != gpu.copie[base + k]) { diff = true; break } }
+            if (diff) { if (debut == -1) debut = i; fin = i }
+        }
+        if (debut == -1) return
+        val compte = fin - debut + 1
+        gpu.direct.clear(); gpu.direct.put(nouveau, debut * 16, compte * 16); gpu.direct.position(0)
+        GLES30.glBindBuffer(GLES30.GL_ARRAY_BUFFER, gpu.vbo)
+        GLES30.glBufferSubData(GLES30.GL_ARRAY_BUFFER, debut * 64, compte * 64, gpu.direct)
+        System.arraycopy(nouveau, debut * 16, gpu.copie, debut * 16, compte * 16)
+    }
+
+    private fun preparerLotInstances(lot: LotInstancesGl, source: Any?, modP: Modele3dHumalis, modL: Modele3dHumalis?, f: Forme3dJeu, o: DoubleArray, vp: FloatArray, porteeOmbres: Double) {
+        val fiches = source as? List<*>
+        val n = fiches?.size ?: 0
+        if (n > lot.cap) {
+            var nCap = max(16, lot.cap)
+            while (nCap < n) nCap *= 2
+            val nc = FloatArray(nCap * 7); val nm = FloatArray(nCap * 16); val nl = ByteArray(nCap)
+            System.arraycopy(lot.champs, 0, nc, 0, lot.nbSource * 7)
+            System.arraycopy(lot.matrices, 0, nm, 0, lot.nbSource * 16)
+            System.arraycopy(lot.etatLod, 0, nl, 0, lot.nbSource)
+            lot.champs = nc; lot.matrices = nm; lot.etatLod = nl
+            lot.bufP = FloatArray(nCap * 16); lot.bufL = FloatArray(nCap * 16)
+            lot.bufOP = FloatArray(nCap * 16); lot.bufOL = FloatArray(nCap * 16)
+            lot.cap = nCap
+        }
+        var recalc = 0
+        val tailleChangee = n != lot.nbSource
+        for (i in 0 until n) {
+            val it = fiches?.get(i) as? Map<*, *>
+            val x = if (it != null) nombre(it["x"]).toFloat() else 0f
+            val y = if (it != null) nombre(it["y"]).toFloat() else 0f
+            val z = if (it != null) nombre(it["z"]).toFloat() else 0f
+            val rx = if (it != null) nombre(it["rx"]).toFloat() else 0f
+            val ry = if (it != null) (if (it.containsKey("ry")) nombre(it["ry"]).toFloat() else nombre(it["rotation"]).toFloat()) else 0f
+            val rz = if (it != null) nombre(it["rz"]).toFloat() else 0f
+            val e = if (it != null && it.containsKey("echelle")) nombre(it["echelle"]).toFloat() else 1f
+            val b = i * 7
+            if (i >= lot.nbSource || lot.champs[b] != x || lot.champs[b + 1] != y || lot.champs[b + 2] != z || lot.champs[b + 3] != rx || lot.champs[b + 4] != ry || lot.champs[b + 5] != rz || lot.champs[b + 6] != e) {
+                lot.champs[b] = x; lot.champs[b + 1] = y; lot.champs[b + 2] = z
+                lot.champs[b + 3] = rx; lot.champs[b + 4] = ry; lot.champs[b + 5] = rz; lot.champs[b + 6] = e
+                ecrireMatriceInstanceKt(lot.matrices, i * 16, x, y, z, rx, ry, rz, e)
+                if (i >= lot.nbSource) lot.etatLod[i] = 0
+                recalc++
+            }
+        }
+        lot.nbSource = n
+        if (lot.initFait && (tailleChangee || recalc > 0)) lot.statique = false
+        val portee = max(0.1, f.porteeInstances)
+        val seuil = if (modL != null && f.distanceLointain > 0.0) f.distanceLointain else 0.0
+        val pOmb = if (f.sansOmbre) 0.0 else min(portee, porteeOmbres)
+        var camChangee = !lot.initFait || portee != lot.portee || seuil != lot.seuil || pOmb != lot.pOmb
+        if (!camChangee) {
+            for (k in 0 until 3) if (kotlin.math.abs(lot.oeil[k] - o[k]) > 0.000001) { camChangee = true; break }
+        }
+        if (!camChangee) {
+            for (k in 0 until 16) if (kotlin.math.abs(lot.vp[k] - vp[k]) > 0.000001f) { camChangee = true; break }
+        }
+        if (lot.initFait && !tailleChangee && recalc == 0 && !camChangee) return
+        if (lot.initFait && camChangee) lot.statique = false
+        lot.initFait = true
+        System.arraycopy(o, 0, lot.oeil, 0, 3)
+        System.arraycopy(vp, 0, lot.vp, 0, 16)
+        lot.portee = portee; lot.seuil = seuil; lot.pOmb = pOmb
+        val plans = plansFrustumGl(vp)
+        val cb = modP.centreBoite; val rb = modP.rayonBoite
+        var nbP = 0; var nbL = 0; var nbOP = 0; var nbOL = 0
+        for (i in 0 until n) {
+            val base = i * 16
+            val eVal = kotlin.math.abs(lot.champs[i * 7 + 6])
+            val cx = lot.matrices[base] * cb[0] + lot.matrices[base + 4] * cb[1] + lot.matrices[base + 8] * cb[2] + lot.matrices[base + 12]
+            val cy = lot.matrices[base + 1] * cb[0] + lot.matrices[base + 5] * cb[1] + lot.matrices[base + 9] * cb[2] + lot.matrices[base + 13]
+            val cz = lot.matrices[base + 2] * cb[0] + lot.matrices[base + 6] * cb[1] + lot.matrices[base + 10] * cb[2] + lot.matrices[base + 14]
+            val rMonde = (rb * eVal).toDouble()
+            val dx = cx - o[0]; val dy = cy - o[1]; val dz = cz - o[2]
+            val dist = sqrt(dx * dx + dy * dy + dz * dz)
+            if (dist - rMonde > portee) continue
+            var loin = false
+            if (seuil > 0.0) {
+                val prev: Boolean? = if (lot.etatLod[i].toInt() == 0) null else (lot.etatLod[i].toInt() == 2)
+                loin = choisirLodKt(dist, seuil, prev)
+                lot.etatLod[i] = if (loin) 2 else 1
+            }
+            if (pOmb > 0.0 && dist - rMonde <= pOmb) {
+                if (loin) { System.arraycopy(lot.matrices, base, lot.bufOL, nbOL * 16, 16); nbOL++ }
+                else { System.arraycopy(lot.matrices, base, lot.bufOP, nbOP * 16, 16); nbOP++ }
+            }
+            var dedans = true
+            val rF = rMonde.toFloat()
+            for (pl in plans) {
+                if (pl[0] * cx + pl[1] * cy + pl[2] * cz + pl[3] < -rF) { dedans = false; break }
+            }
+            if (!dedans) continue
+            if (loin) { System.arraycopy(lot.matrices, base, lot.bufL, nbL * 16, 16); nbL++ }
+            else { System.arraycopy(lot.matrices, base, lot.bufP, nbP * 16, 16); nbP++ }
+        }
+        majGpuInstances(lot.gpuP, lot.bufP, nbP, lot.statique)
+        majGpuInstances(lot.gpuL, lot.bufL, nbL, lot.statique)
+        majGpuInstances(lot.gpuOP, lot.bufOP, nbOP, lot.statique)
+        majGpuInstances(lot.gpuOL, lot.bufOL, nbOL, lot.statique)
     }
 
     private fun estKtx2(octets: ByteArray): Boolean {
@@ -991,9 +1239,11 @@ class Moteur3dHumalis(val largeur: Double, val hauteur: Double, val ciel: Boolea
     override fun onSurfaceCreated(gl: GL10?, config: EGLConfig?) {
         formes = programme(${texteKt(GLSL_SOMMETS)}, ${texteKt(GLSL_PIXELS)})
         formesPeau = programme(${texteKt(GLSL_SOMMETS_PEAU)}, ${texteKt(GLSL_PIXELS)})
+        formesInst = programme(${texteKt(GLSL_SOMMETS_INSTANCES)}, ${texteKt(GLSL_PIXELS)})
         cielProg = programme(${texteKt(GLSL_CIEL_SOMMETS)}, ${texteKt(GLSL_CIEL_PIXELS)})
         ombreProg = programme(${texteKt(GLSL_OMBRE_SOMMETS)}, ${texteKt(GLSL_OMBRE_PIXELS)})
         ombrePeauProg = programme(${texteKt(GLSL_OMBRE_SOMMETS_PEAU)}, ${texteKt(GLSL_OMBRE_PIXELS)})
+        ombreInstProg = programme(${texteKt(GLSL_OMBRE_SOMMETS_INSTANCES)}, ${texteKt(GLSL_OMBRE_PIXELS)})
         // UBO d'os : 128 × mat4 = 8 192 octets (8 Ko ≤ 16 Ko garantis par OpenGL ES 3.0).
         val ub = IntArray(1); GLES30.glGenBuffers(1, ub, 0); uboOs = ub[0]
         GLES30.glBindBuffer(GLES30.GL_UNIFORM_BUFFER, uboOs)
@@ -1003,7 +1253,7 @@ class Moteur3dHumalis(val largeur: Double, val hauteur: Double, val ciel: Boolea
             val idxBloc = GLES30.glGetUniformBlockIndex(progPeau, "OsHumalis")
             if (idxBloc != GLES30.GL_INVALID_INDEX) GLES30.glUniformBlockBinding(progPeau, idxBloc, 0)
         }
-        lieux.clear(); lieuxPeau.clear(); geometries.clear(); tampons.clear(); textures.clear(); ciels.clear(); dessins.clear(); tuilesTerrains.clear()
+        lieux.clear(); lieuxPeau.clear(); lieuxInst.clear(); geometries.clear(); tampons.clear(); vboParVao.clear(); lotsInstances.clear(); textures.clear(); ciels.clear(); dessins.clear(); tuilesTerrains.clear()
         ombreFbo = 0; ombreTex = 0
         val exts = GLES30.glGetString(GLES30.GL_EXTENSIONS) ?: ""
         supportAstc = exts.contains("GL_KHR_texture_compression_astc_ldr")
@@ -1116,16 +1366,38 @@ class Moteur3dHumalis(val largeur: Double, val hauteur: Double, val ciel: Boolea
         // Évaluation des poses d'animation une seule fois par image (partagée entre ombres et couleur).
         val dtAnim = if (dernierPasAnim < 0) 0f else max(0f, (pas - dernierPasAnim) / 60f)
         dernierPasAnim = pas
-        val posesParForme = HashMap<Int, Pair<Modele3dHumalis, Array<FloatArray>>>()
+        val posesParForme = HashMap<Int, Triple<String, Modele3dHumalis, Array<FloatArray>>>()
+        class InfoLot(val lot: LotInstancesGl, val modP: Modele3dHumalis, val nomP: String, val mondesP: Array<FloatArray>, val modL: Modele3dHumalis?, val nomL: String?, val mondesL: Array<FloatArray>?)
+        val lotsParForme = HashMap<Int, InfoLot>()
         val rangsModeles = HashMap<String, Int>()
+        val rangsLots = HashMap<String, Int>()
+        val porteeOmbres = if (soleil?.ombres == true) max(5.0, soleil.porteeOmbres ?: 60.0) else 0.0
         liste.forEachIndexed { idx, f ->
             if ((f.genre == "mod" || f.genre == "veh") && f.modele != null) {
-                val modele = modele(f.modele) ?: return@forEachIndexed
                 val rang = rangsModeles[f.modele] ?: 0
                 rangsModeles[f.modele] = rang + 1
-                val cleAnim = "${"$"}{f.modele}#$rang"
+                var nomChoisi = f.modele
+                if (f.genre == "mod" && f.modeleLointain != null && f.distanceLointain > 0.0) {
+                    val cleLod = "${"$"}{f.modele}|${"$"}{f.modeleLointain}#$rang"
+                    val dx = f.x - o[0]; val dy = f.y - o[1]; val dz = f.z - o[2]
+                    val dist = sqrt(dx * dx + dy * dy + dz * dz)
+                    val loin = choisirLodKt(dist, f.distanceLointain, lods[cleLod])
+                    lods[cleLod] = loin
+                    if (loin && modele(f.modeleLointain) != null) nomChoisi = f.modeleLointain
+                }
+                val modele = modele(nomChoisi) ?: return@forEachIndexed
+                val cleAnim = "$nomChoisi#$rang"
                 val etatAnim = anims.getOrPut(cleAnim) { Modele3dHumalis.EtatAnimModele() }
-                posesParForme[idx] = modele to modele.evaluer(f, dtAnim, etatAnim)
+                posesParForme[idx] = Triple(nomChoisi, modele, modele.evaluer(f, dtAnim, etatAnim))
+            } else if (f.genre == "mods" && f.modele != null) {
+                val modP = modele(f.modele) ?: return@forEachIndexed
+                val modL = f.modeleLointain?.let { modele(it) }
+                val rang = rangsLots[f.modele] ?: 0
+                rangsLots[f.modele] = rang + 1
+                val cleLot = "${"$"}{f.modele}|${"$"}{f.modeleLointain ?: ""}#$rang"
+                val lot = lotsInstances.getOrPut(cleLot) { LotInstancesGl() }
+                preparerLotInstances(lot, f.sourceInstances, modP, modL, f, o, vp, porteeOmbres)
+                lotsParForme[idx] = InfoLot(lot, modP, f.modele, modP.poses(null, 0f), modL, f.modeleLointain, modL?.poses(null, 0f))
             }
         }
 
@@ -1146,6 +1418,8 @@ class Moteur3dHumalis(val largeur: Double, val hauteur: Double, val ciel: Boolea
             val uModO = GLES30.glGetUniformLocation(ombreProg, "uModele")
             val uLumVpP = GLES30.glGetUniformLocation(ombrePeauProg, "uLumiereVP")
             val uModOP = GLES30.glGetUniformLocation(ombrePeauProg, "uModele")
+            val uLumVpI = GLES30.glGetUniformLocation(ombreInstProg, "uLumiereVP")
+            val uModOI = GLES30.glGetUniformLocation(ombreInstProg, "uModele")
             for (k in 0 until ${entierKt(CASCADES_OMBRES)}) {
                 GLES30.glFramebufferTextureLayer(GLES30.GL_FRAMEBUFFER, GLES30.GL_DEPTH_ATTACHMENT, ombreTex, 0, k)
                 GLES30.glClear(GLES30.GL_DEPTH_BUFFER_BIT)
@@ -1154,7 +1428,8 @@ class Moteur3dHumalis(val largeur: Double, val hauteur: Double, val ciel: Boolea
                     if (progOmbre == prog) return
                     progOmbre = prog
                     GLES30.glUseProgram(prog)
-                    GLES30.glUniformMatrix4fv(if (prog == ombrePeauProg) uLumVpP else uLumVp, 1, false, calc.first[k], 0)
+                    val uVp = when (prog) { ombrePeauProg -> uLumVpP; ombreInstProg -> uLumVpI; else -> uLumVp }
+                    GLES30.glUniformMatrix4fv(uVp, 1, false, calc.first[k], 0)
                 }
                 liste.forEachIndexed { idx, f ->
                     if (f.sansOmbre) return@forEachIndexed
@@ -1169,9 +1444,8 @@ class Moteur3dHumalis(val largeur: Double, val hauteur: Double, val ciel: Boolea
                         GLES30.glBindVertexArray(g[0])
                         GLES30.glDrawElements(GLES30.GL_TRIANGLES, g[1], GLES30.GL_UNSIGNED_INT, 0)
                     } else if ((f.genre == "mod" || f.genre == "veh") && f.modele != null) {
-                        val nom = f.modele
                         val info = posesParForme[idx] ?: return@forEachIndexed
-                        val (modele, mondes) = info
+                        val (nom, modele, mondes) = info
                         val racine = depuisTRS(position, rotation, floatArrayOf(e, e, e))
                         modele.noeuds.forEachIndexed { i, noeud ->
                             val maillage = noeud.maillage ?: return@forEachIndexed
@@ -1192,6 +1466,24 @@ class Moteur3dHumalis(val largeur: Double, val hauteur: Double, val ciel: Boolea
                                 GLES30.glDrawElements(GLES30.GL_TRIANGLES, t[1], GLES30.GL_UNSIGNED_INT, 0)
                             }
                         }
+                    } else if (f.genre == "mods") {
+                        val info = lotsParForme[idx] ?: return@forEachIndexed
+                        fun tracerOmbreLot(mod: Modele3dHumalis?, nomMod: String?, mondes: Array<FloatArray>?, gpu: TamponGpuInstancesGl) {
+                            if (mod == null || nomMod == null || mondes == null || gpu.vbo == 0 || gpu.nb <= 0) return
+                            activerOmbre(ombreInstProg)
+                            mod.noeuds.forEachIndexed { i, noeud ->
+                                val maillage = noeud.maillage ?: return@forEachIndexed
+                                GLES30.glUniformMatrix4fv(uModOI, 1, false, mondes[i], 0)
+                                mod.primitives.getOrNull(maillage)?.forEachIndexed { kk, p ->
+                                    val cle = "$nomMod#$maillage#$kk#inst"
+                                    val t = tampons.getOrPut(cle) { tampon(p.P, p.N, p.U, p.I) }
+                                    lierVboInstances(t[0], gpu.vbo)
+                                    GLES30.glDrawElementsInstanced(GLES30.GL_TRIANGLES, t[1], GLES30.GL_UNSIGNED_INT, 0, gpu.nb)
+                                }
+                            }
+                        }
+                        tracerOmbreLot(info.modP, info.nomP, info.mondesP, info.lot.gpuOP)
+                        tracerOmbreLot(info.modL, info.nomL, info.mondesL, info.lot.gpuOL)
                     } else if (f.genre == "terrain" && f.terrain != null) {
                         val tuiles = tuilesTerrain(f.terrain, f.l, f.p, f.h) ?: return@forEachIndexed
                         activerOmbre(ombreProg)
@@ -1353,9 +1645,8 @@ class Moteur3dHumalis(val largeur: Double, val hauteur: Double, val ciel: Boolea
                 val rugVal = mat?.rugosite ?: if (mat?.carteRugosite != null) 1.0 else 0.5
                 tracer(formes, lieux, g, depuisTRS(position, rotation, FloatArray(3) { taille[it] * e }), lineaire(mat?.couleur ?: f.couleur, floatArrayOf(0.8f, 0.8f, 0.8f)), mat?.metal ?: 0.0, rugVal, tex, !f.sansOmbre, relief, carteRug, mat?.repetition ?: 1.0)
             } else if ((f.genre == "mod" || f.genre == "veh") && f.modele != null) {
-                val nom = f.modele
                 val info = posesParForme[idx] ?: return@forEachIndexed
-                val (modele, mondes) = info
+                val (nom, modele, mondes) = info
                 val racine = depuisTRS(position, rotation, floatArrayOf(e, e, e))
                 modele.noeuds.forEachIndexed { i, noeud ->
                     val maillage = noeud.maillage ?: return@forEachIndexed
@@ -1377,6 +1668,41 @@ class Moteur3dHumalis(val largeur: Double, val hauteur: Double, val ciel: Boolea
                         }
                     }
                 }
+            } else if (f.genre == "mods") {
+                val info = lotsParForme[idx] ?: return@forEachIndexed
+                fun tracerLot(mod: Modele3dHumalis?, nomMod: String?, mondes: Array<FloatArray>?, gpu: TamponGpuInstancesGl) {
+                    if (mod == null || nomMod == null || mondes == null || gpu.vbo == 0 || gpu.nb <= 0) return
+                    activerFormes(formesInst, lieuxInst)
+                    mod.noeuds.forEachIndexed { i, noeud ->
+                        val maillage = noeud.maillage ?: return@forEachIndexed
+                        GLES30.glUniformMatrix4fv(lieu(formesInst, lieuxInst, "uModele"), 1, false, mondes[i], 0)
+                        GLES30.glUniformMatrix3fv(lieu(formesInst, lieuxInst, "uNormales"), 1, false, normalesDe(mondes[i]), 0)
+                        mod.primitives.getOrNull(maillage)?.forEachIndexed { k, p ->
+                            val cle = "$nomMod#$maillage#$k#inst"
+                            val t = tampons.getOrPut(cle) { tampon(p.P, p.N, p.U, p.I) }
+                            val mat = mod.materiaux.getOrNull(p.materiau)
+                            val c = mat?.couleur ?: floatArrayOf(0.8f, 0.8f, 0.8f, 1f)
+                            val tex = mat?.texture?.let { idxIm -> texture("$nomMod#image$idxIm", { mod.images.getOrNull(idxIm) }) }
+                            val relief = mat?.relief?.let { idxIm -> texture("$nomMod#relief$idxIm", { mod.images.getOrNull(idxIm) }, normaleNeutre) }
+                            val carteRug = mat?.carteRugosite?.let { idxIm -> texture("$nomMod#rug$idxIm", { mod.images.getOrNull(idxIm) }) }
+                            GLES30.glUniform4f(lieu(formesInst, lieuxInst, "uCouleur"), c[0], c[1], c[2], 1f)
+                            GLES30.glUniform1f(lieu(formesInst, lieuxInst, "uMetal"), max(0.0, min(1.0, (mat?.metal ?: 0f).toDouble())).toFloat())
+                            GLES30.glUniform1f(lieu(formesInst, lieuxInst, "uRugosite"), max(0.0, min(1.0, (mat?.rugosite ?: 0.5f).toDouble())).toFloat())
+                            GLES30.glUniform1f(lieu(formesInst, lieuxInst, "uRecoitOmbre"), if (!f.sansOmbre) 1f else 0f)
+                            GLES30.glUniform1f(lieu(formesInst, lieuxInst, "uRepetition"), 1f)
+                            GLES30.glUniform1f(lieu(formesInst, lieuxInst, "uReliefActif"), if (relief != null) 1f else 0f)
+                            GLES30.glUniform1f(lieu(formesInst, lieuxInst, "uPenteActive"), 0f)
+                            GLES30.glActiveTexture(GLES30.GL_TEXTURE0); GLES30.glBindTexture(GLES30.GL_TEXTURE_2D, tex ?: blanc)
+                            GLES30.glActiveTexture(GLES30.GL_TEXTURE3); GLES30.glBindTexture(GLES30.GL_TEXTURE_2D, relief ?: normaleNeutre)
+                            GLES30.glActiveTexture(GLES30.GL_TEXTURE4); GLES30.glBindTexture(GLES30.GL_TEXTURE_2D, carteRug ?: blanc)
+                            GLES30.glActiveTexture(GLES30.GL_TEXTURE0)
+                            lierVboInstances(t[0], gpu.vbo)
+                            GLES30.glDrawElementsInstanced(GLES30.GL_TRIANGLES, t[1], GLES30.GL_UNSIGNED_INT, 0, gpu.nb)
+                        }
+                    }
+                }
+                tracerLot(info.modP, info.nomP, info.mondesP, info.lot.gpuP)
+                tracerLot(info.modL, info.nomL, info.mondesL, info.lot.gpuL)
             } else if (f.genre == "terrain" && f.terrain != null) {
                 val tuiles = tuilesTerrain(f.terrain, f.l, f.p, f.h) ?: return@forEachIndexed
                 val mat = f.materiau?.let { mats[it] }

@@ -929,3 +929,47 @@ export const ENTREES_ERREURS_TERRAIN: readonly EntreeErreur[] = [
     terrain3d('        cube a 0, 0, 0 de 1 par 1 par 1 avec materiau "roche"\n', '    materiau "roche" avec couleur gris et repetition 12\n'),
     'la répétition d’un matériau est plus grande que 0', { sites: 2 }),
 ];
+
+const instances3d = (ligne: string, decl = '    variable foret = [fiche avec x 0 et y 0 et z -20 et rotation 0 et echelle 1]\n') => `page "foret" :
+${decl}    titre "Forêt"
+    scene 3d "foret" de 800 par 600 avec description "Une forêt de sapins" :
+${ligne}`;
+
+export const ENTREES_ERREURS_INSTANCES: readonly EntreeErreur[] = [
+  e('modeles-ecriture', 'grammaire', '« modeles … selon » mal écrit',
+    '« modeles » demande le fichier .glb entre guillemets, le mot « selon » puis la liste des fiches de placement.',
+    'Écris : modeles "sapin.glb" selon foret avec portee 250 metres',
+    instances3d('        modeles "sapin.glb" foret\n'),
+    instances3d('        modeles "sapin.glb" selon foret\n'),
+    'demande la liste des placements après « selon »', { sites: 5 }),
+  e('modeles-reglage', 'grammaire', 'Un réglage inconnu sur « modeles »',
+    '« modeles … selon » accepte uniquement les réglages portee et modele lointain (ainsi que sans ombre).',
+    'Écris par exemple : avec portee 250 metres et modele lointain "sapin-loin.glb" apres 80 metres',
+    instances3d('        modeles "sapin.glb" selon foret avec masse 10\n'),
+    instances3d('        modeles "sapin.glb" selon foret avec portee 250 metres\n'),
+    'ne se règle pas sur « modeles »'),
+  e('modele-lointain-ecriture', 'grammaire', '« modele lointain » mal écrit',
+    'Un modèle lointain indique le mot « lointain », le fichier .glb entre guillemets, puis « apres N metres ».',
+    'Écris : avec modele lointain "tour-loin.glb" apres 100 metres',
+    instances3d('        modele "tour.glb" a 0, 0, 0 avec modele lointain "tour-loin.glb"\n'),
+    instances3d('        modele "tour.glb" a 0, 0, 0 avec modele lointain "tour-loin.glb" apres 100 metres\n'),
+    'indique sa distance de bascule après « apres »', { sites: 3 }),
+  e('modeles-format-gltf', 'sens', 'Un fichier non glTF dans « modeles » ou « modele lointain »',
+    'Les modèles instanciés et les modèles lointains sont des fichiers glTF 2.0 (.glb ou .gltf).',
+    'Exporte le modèle en .glb depuis Blender (Fichier › Exporter › glTF 2.0).',
+    instances3d('        modeles "sapin.obj" selon foret\n'),
+    instances3d('        modeles "sapin.glb" selon foret\n'),
+    'n’est pas un modèle glTF', { sites: 2 }),
+  e('modeles-source-liste', 'sens', 'Une source de « modeles … selon » qui n’est pas une liste de fiches 3D',
+    '« modeles … selon » attend une liste de fiches portant au moins les champs numériques x, y et z (et facultativement rotation, rx, ry, rz, echelle).',
+    'Passe une liste de fiches : variable foret = [fiche avec x 0 et y 0 et z -20]',
+    instances3d('        modeles "sapin.glb" selon nombre_seul\n', '    variable nombre_seul = 42\n'),
+    instances3d('        modeles "sapin.glb" selon foret\n'),
+    '« selon » attend une liste de fiches', { sites: 4 }),
+  e('modele-lointain-distance', 'sens', 'Une distance de modèle lointain invalide',
+    'La distance après laquelle un modèle bascule vers son modèle lointain doit être strictement supérieure à 0 et inférieure à la portée.',
+    'Écris une distance positive et inférieure à la portée : apres 80 metres',
+    instances3d('        modeles "sapin.glb" selon foret avec portee 60 metres et modele lointain "sapin-loin.glb" apres 80 metres\n'),
+    instances3d('        modeles "sapin.glb" selon foret avec portee 250 metres et modele lointain "sapin-loin.glb" apres 80 metres\n'),
+    'doit être inférieure à la portée', { sites: 2 }),
+];

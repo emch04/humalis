@@ -52,7 +52,7 @@ export type GenreForme = 'rectangle' | 'cercle' | 'ligne' | 'image' | 'texte' | 
  * physique) ajoute `vehicule` (« vehicule a … avec modele "voiture.glb" et masse 1200 et 4 roues de rayon 0,35 ») et
  * `personnage` (« personnage a heros.x, heros.y, heros.z de 1,8 metres »).
  */
-export type GenreForme3d = 'vue' | 'poursuite' | 'modele' | 'cube' | 'sphere' | 'plan' | 'soleil' | 'lumiere' | 'ambiante' | 'natif' | 'vehicule' | 'personnage' | 'ciel' | 'brouillard' | 'terrain';
+export type GenreForme3d = 'vue' | 'poursuite' | 'modele' | 'modeles' | 'cube' | 'sphere' | 'plan' | 'soleil' | 'lumiere' | 'ambiante' | 'natif' | 'vehicule' | 'personnage' | 'ciel' | 'brouillard' | 'terrain';
 
 /** Une forme d'une scène : « rectangle a x, y de 40 par 10 », « cercle a x, y de rayon 8 »… */
 export interface FormeScene {
@@ -152,6 +152,13 @@ export interface FormeScene {
   // ─── Niveau 5C : terrain et matériaux riches (phrases 45 et 47) ───
   /** « et materiau de pente "roche" » : second matériau mélangé au-delà de 35° sur un terrain. */
   materiauPente?: string;
+  // ─── Niveau 5D : milliers d'objets et niveaux de détail (phrase 46) ───
+  /** « modeles "sapin.glb" selon foret » : la liste de fiches (x, y, z, et facultativement rotation/rx/ry/rz, echelle). */
+  sourceInstances?: Expression;
+  /** « modele lointain "sapin-loin.glb" apres 80 metres » : fichier glTF léger au-delà de la distance. */
+  modeleLointain?: string;
+  /** Distance de bascule en mètres vers le modèle lointain. */
+  distanceLointain?: Expression;
   ligne: number;
 }
 

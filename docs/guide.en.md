@@ -1646,6 +1646,15 @@ page "garage" :
   and one-shot playback with adjustable speed (`avec animation "saluer" sans boucle et vitesse 1,2`). Compressed
   models (Draco, meshopt) are refused with the step to follow in Blender. The
   [skeletons example](../exemples/jeux/squelette/squelette.humalis) demonstrates all three forms.
+- Thousands of objects and levels of detail: `modeles "sapin.glb" selon foret avec portee 250 metres` (or
+  `et modele lointain "sapin-loin.glb" apres 80 metres`) draws an entire list of records (`x`, `y`, `z`, and
+  optionally `rotation` or `rx`, `ry`, `rz`, and `echelle`) using GPU instancing (one draw call per model and LOD
+  level), automatically culling instances outside the camera frustum or beyond `portee` (300 metres by default).
+  Static and dynamic instance buffers are separated so an unchanged list is never re-uploaded each frame. Skinned
+  models are refused at compile time inside `modeles … selon`. The option
+  `modele lointain "tour-loin.glb" apres 100 metres` also works on a single `modele`, with a ±5% hysteresis margin
+  around the distance threshold to prevent flickering. The [forest example](../exemples/jeux/foret/foret.humalis)
+  places over a thousand pine trees across a mountainous terrain with distant LOD models and sun shadows.
 - Materials: `materiau "name" avec couleur … et metal 0,9 et rugosite 0,2 et texture "paint.png"`, in the page;
   metal and roughness go from 0 to 1 (the glTF model). A material can also take a tangent-space normal map
   (`et relief "roche-relief.ktx2"`), a roughness map (`et rugosite "roche-rugosite.ktx2"`), texture tiling

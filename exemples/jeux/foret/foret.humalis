@@ -1,0 +1,63 @@
+page "foret" :
+    materiau "herbe" avec texture "herbe.png" et repetition 20
+    materiau "roche" avec texture "roche.png" et relief "roche-relief.png" et rugosite "roche-rugosite.png" et repetition 14
+
+    variable foret = [fiche avec x -18 et y 0 et z -24 et rotation 20 et echelle 1]
+    variable foret_prete = faux
+    variable altitude_tour = 0
+    variable cam_x = 0
+    variable cam_y = 14
+    variable cam_z = 96
+    variable cible_x = 0
+    variable cible_y = 10
+    variable cible_z = 66
+    variable progression = 0
+
+    titre "La forêt de la vallée"
+    scene 3d "foret" de 960 par 540 avec description "Une vallée montagneuse boisée de plus d'un millier de sapins et une tour de guet" :
+        ciel avec heure 16,2 et nuages 0,32
+        brouillard entre 75 et 235 metres
+        camera a cam_x, cam_y, cam_z regardant cible_x, cible_y, cible_z avec champ de vision 58 degres
+        lumiere du soleil venant de 1, -1,4, -0,8 avec intensite 3 et ombres sur 90 metres
+        terrain "vallee.png" a 0, 0, 0 de 260 par 260 metres et hauteur 32 metres avec materiau "herbe" et materiau de pente "roche"
+        modeles "sapin.glb" selon foret avec portee 240 metres et modele lointain "sapin-loin.glb" apres 75 metres
+        modele "tour.glb" a 0, altitude_tour, -78 avec modele lointain "tour-loin.glb" apres 95 metres
+
+    texte "{nombre de foret} sapins instanciés — caméra à z = {arrondi de cam_z a 1 chiffres} m (modèle lointain après 75 m)"
+
+    a chaque image :
+        si foret_prete est faux :
+            variable sonde = hauteur du terrain "vallee.png" a 90, 0
+            si sonde est superieur a 0,1 :
+                variable arbres = [fiche avec x 0 et y 0 et z 0 et rotation 0 et echelle 1]
+                changer arbres par []
+                pour chaque iz de 0 a 35 :
+                    pour chaque ix de 0 a 35 :
+                        variable graine = ix * 37 + iz * 91
+                        variable ax = -118 + ix * 6,7 + sinus de (graine * 1,7) * 2,4
+                        variable az = -118 + iz * 6,7 + cosinus de (graine * 2,3) * 2,4
+                        variable sentier_x = sinus de (az * 0,04) * 14
+                        variable ecart_sentier = ax - sentier_x
+                        variable dx_tour = ax
+                        variable dz_tour = az + 78
+                        variable dist_tour2 = dx_tour * dx_tour + dz_tour * dz_tour
+                        si (ecart_sentier est inferieur a -6 ou ecart_sentier est superieur a 6) et dist_tour2 est superieur a 150 :
+                            variable ay = hauteur du terrain "vallee.png" a ax, az
+                            variable rot = (sinus de (graine * 3,1) + 1) * 180
+                            variable ech = 0,82 + (cosinus de (graine * 2,7) + 1) * 0,32
+                            ajouter fiche avec x ax et y ay et z az et rotation rot et echelle ech a arbres
+                changer foret par arbres
+                changer altitude_tour par hauteur du terrain "vallee.png" a 0, -78
+                changer foret_prete par vrai
+
+        changer progression par progression + ecart * 6,5
+        si progression est superieur a 155 :
+            changer progression par 0
+        changer cam_z par 98 - progression
+        changer cam_x par sinus de (cam_z * 0,04) * 14
+        variable sol_cam = hauteur du terrain "vallee.png" a cam_x, cam_z
+        changer cam_y par sol_cam + 5,2
+        changer cible_z par cam_z - 28
+        changer cible_x par sinus de (cible_z * 0,04) * 12
+        variable sol_cible = hauteur du terrain "vallee.png" a cible_x, cible_z
+        changer cible_y par sol_cible + 3,4

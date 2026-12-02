@@ -4,7 +4,8 @@
  * celui de src/cibles/commun/nuanceurs.ts, traduit en MSL ; les modèles sont les .hmod convertis à la compilation.
  * Metal range la profondeur de 0 à 1 (OpenGL de -1 à 1) : seule la projection change.
  */
-import { traduireNuanceur, ECLAIRAGE, ATMOSPHERE, PEAU, MATERIAU_RICHE, LUMIERES_MAX, OS_MAX, CIEL, CASCADES_OMBRES, TAILLE_OMBRE } from '../commun/nuanceurs.js';
+import { traduireNuanceur, ECLAIRAGE, ATMOSPHERE, PEAU, INSTANCIATION, MATERIAU_RICHE, LUMIERES_MAX, OS_MAX, CIEL, CASCADES_OMBRES, TAILLE_OMBRE } from '../commun/nuanceurs.js';
+import { MARGE_LOD, PORTEE_INSTANCES_DEFAUT } from '../commun/instances3d.js';
 
 /** Un nombre en précision simple pour MSL : « 1.0f » (« 1f » n'est pas un nombre en MSL). */
 const reelMsl = (v: number) => `${Number.isInteger(v) ? `${v}.0` : v}f`;
@@ -24,9 +25,17 @@ struct SortieHumalis { float4 position [[position]]; float3 monde; float3 normal
 struct ObjetHumalis { float4x4 modele; float4x4 vueProjection; float4 n0; float4 n1; float4 n2; };
 struct OmbreObjetHumalis { float4x4 modele; float4x4 lumiereVP; };
 struct OsHumalis { float4x4 os[${entierMsl(OS_MAX)}]; };
+struct InstanceHumalis { float4 c0; float4 c1; float4 c2; float4 c3; };
 ${traduireNuanceur(PEAU, 'msl')}
+${traduireNuanceur(INSTANCIATION, 'msl')}
 vertex float4 ombreSommets(SommetHumalis s [[stage_in]], constant OmbreObjetHumalis& o [[buffer(3)]]) {
   return o.lumiereVP * o.modele * float4(s.position, 1.0f);
+}
+vertex float4 ombreSommetsInstances(SommetHumalis s [[stage_in]], constant OmbreObjetHumalis& o [[buffer(3)]], const device InstanceHumalis* instances [[buffer(4)]], uint id [[instance_id]]) {
+  InstanceHumalis inst = instances[id];
+  float4 pNoeud = o.modele * float4(s.position, 1.0f);
+  float4 p = appliquerColonnesHumalis(inst.c0, inst.c1, inst.c2, inst.c3, pNoeud);
+  return o.lumiereVP * p;
 }
 vertex float4 ombreSommetsPeau(SommetPeauHumalis s [[stage_in]], constant OmbreObjetHumalis& o [[buffer(5)]], constant OsHumalis& squelette [[buffer(6)]]) {
   int i0 = clamp(int(s.articulations.x + 0.5f), 0, ${entierMsl(OS_MAX - 1)});
@@ -58,6 +67,18 @@ vertex SortieHumalis sommetsPeauHumalis(SommetPeauHumalis s [[stage_in]], consta
   float4 p = o.modele * float4(posPeau, 1.0f);
   r.monde = p.xyz;
   r.normale = float3x3(o.n0.xyz, o.n1.xyz, o.n2.xyz) * normPeau;
+  r.uv = s.uv;
+  r.position = o.vueProjection * p;
+  return r;
+}
+vertex SortieHumalis sommetsInstancesHumalis(SommetHumalis s [[stage_in]], constant ObjetHumalis& o [[buffer(3)]], const device InstanceHumalis* instances [[buffer(4)]], uint id [[instance_id]]) {
+  InstanceHumalis inst = instances[id];
+  float4 pNoeud = o.modele * float4(s.position, 1.0f);
+  float4 p = appliquerColonnesHumalis(inst.c0, inst.c1, inst.c2, inst.c3, pNoeud);
+  float3 nNoeud = float3x3(o.n0.xyz, o.n1.xyz, o.n2.xyz) * s.normale;
+  SortieHumalis r;
+  r.monde = p.xyz;
+  r.normale = normaleColonnesHumalis(inst.c0.xyz, inst.c1.xyz, inst.c2.xyz, nNoeud);
   r.uv = s.uv;
   r.position = o.vueProjection * p;
   return r;
@@ -257,6 +278,36 @@ struct Forme3dJeu {
     var terrain: String? = nil
     var terrainFichier: String? = nil
     var materiauPente: String? = nil
+    /// Niveau 5D : milliers d'objets instanciés et niveaux de détail (phrase 46).
+    var modeleLointain: String? = nil
+    var distanceLointain = 0.0
+    var porteeInstances = ${reelSwift(PORTEE_INSTANCES_DEFAUT)}
+    var nbInstances = 0
+    var lireInstance: ((Int) -> Instance3dDonnee)? = nil
+}
+
+/// Données de placement compactes (type valeur sur pile) d'une instance 3D.
+struct Instance3dDonnee {
+    var x: Float
+    var y: Float
+    var z: Float
+    var rx: Float
+    var ry: Float
+    var rz: Float
+    var e: Float
+}
+
+func instance3dDepuisValeur(_ v: ValeurHumalis) -> Instance3dDonnee {
+    let x = Float(v["x"].enNombre)
+    let y = Float(v["y"].enNombre)
+    let z = Float(v["z"].enNombre)
+    let rx = Float(v["rx"].enNombre)
+    let ryVal = v["ry"]
+    let ry = Float(ryVal == .rien ? v["rotation"].enNombre : ryVal.enNombre)
+    let rz = Float(v["rz"].enNombre)
+    let eVal = v["echelle"]
+    let e: Float = eVal == .rien ? 1.0 : Float(eVal.enNombre)
+    return Instance3dDonnee(x: x, y: y, z: z, rx: rx, ry: ry, rz: rz, e: e)
 }
 
 /// La physique d'une scène 3d (niveau 4) : fournie par Humalis/Physique.swift (Jolt) quand la page en a.
@@ -360,6 +411,8 @@ final class Modele3dHumalis {
     var racines: [Int] = []
     var peaux: [(articulations: [Int], inverses: [Float])] = []
     var pistes: [Piste] = []
+    var centreBoite: [Float] = [0.0, 0.0, 0.0]
+    var rayonBoite: Float = 1.0
 
     init?(_ octets: Data) {
         guard octets.count > 12, octets.prefix(4) == Data("HMOD".utf8) else { return nil }
@@ -394,6 +447,13 @@ final class Modele3dHumalis {
             Piste(nom: a["nom"] as? String ?? "", duree: Float(a["duree"] as? Double ?? 0), canaux: (a["canaux"] as? [[String: Any]] ?? []).map { c in
                 Canal(noeud: c["noeud"] as? Int ?? 0, chemin: c["chemin"] as? String ?? "t", T: f(c["temps"]), V: f(c["valeurs"]), marche: c["marche"] as? Bool ?? false)
             })
+        }
+        if let boite = json["boite"] as? [String: Any],
+           let mn = boite["min"] as? [Double], mn.count >= 3,
+           let mx = boite["max"] as? [Double], mx.count >= 3 {
+            centreBoite = [Float((mn[0] + mx[0]) * 0.5), Float((mn[1] + mx[1]) * 0.5), Float((mn[2] + mx[2]) * 0.5)]
+            let dx = Float(mx[0] - mn[0]), dy = Float(mx[1] - mn[1]), dz = Float(mx[2] - mn[2])
+            rayonBoite = max(0.25, sqrt(dx * dx + dy * dy + dz * dz) * 0.5)
         }
     }
 
@@ -608,6 +668,123 @@ private let geometriePlan: (P: [Float], N: [Float], U: [Float], I: [UInt32]) = (
 /// Ce que la carte reçoit pour un objet et pour la lumière (les mêmes champs que les structures MSL).
 private struct ObjetMetal { var modele: simd_float4x4; var vueProjection: simd_float4x4; var n0: SIMD4<Float>; var n1: SIMD4<Float>; var n2: SIMD4<Float> }
 private struct OmbreObjetMetal { var modele: simd_float4x4; var lumiereVP: simd_float4x4 }
+
+private final class TamponGpuInstancesMetal {
+    var buffer: MTLBuffer? = nil
+    var cap = 0
+    var nb = 0
+    var copie: [Float] = []
+    func maj(_ appareil: MTLDevice, _ nouveau: [Float], _ nbNouveau: Int) {
+        if nbNouveau <= 0 { nb = 0; return }
+        if buffer == nil || nbNouveau > cap {
+            var nCap = max(16, cap)
+            while nCap < nbNouveau { nCap *= 2 }
+            buffer = appareil.makeBuffer(length: nCap * 64, options: .storageModeShared)
+            cap = nCap
+            copie = [Float](repeating: 0.0, count: nCap * 16)
+            if let buf = buffer {
+                nouveau.withUnsafeBufferPointer { ptr in
+                    if let base = ptr.baseAddress { memcpy(buf.contents(), base, nbNouveau * 64) }
+                }
+                for i in 0..<(nbNouveau * 16) { copie[i] = nouveau[i] }
+            }
+            nb = nbNouveau
+            return
+        }
+        guard let buf = buffer else { nb = 0; return }
+        if nbNouveau != nb {
+            nouveau.withUnsafeBufferPointer { ptr in
+                if let base = ptr.baseAddress { memcpy(buf.contents(), base, nbNouveau * 64) }
+            }
+            for i in 0..<(nbNouveau * 16) { copie[i] = nouveau[i] }
+            nb = nbNouveau
+            return
+        }
+        var debut = -1
+        var fin = -1
+        for i in 0..<nbNouveau {
+            let base = i * 16
+            var diff = false
+            for k in 0..<16 { if nouveau[base + k] != copie[base + k] { diff = true; break } }
+            if diff {
+                if debut == -1 { debut = i }
+                fin = i
+            }
+        }
+        if debut == -1 { return }
+        let compte = fin - debut + 1
+        nouveau.withUnsafeBufferPointer { ptr in
+            if let base = ptr.baseAddress {
+                memcpy(buf.contents().advanced(by: debut * 64), base.advanced(by: debut * 16), compte * 64)
+            }
+        }
+        for i in (debut * 16)..<((fin + 1) * 16) { copie[i] = nouveau[i] }
+    }
+}
+
+private final class LotInstancesMetal {
+    var cap = 0
+    var nbSource = 0
+    var initFait = false
+    var champs: [Float] = []
+    var matrices: [Float] = []
+    var etatLod: [UInt8] = []
+    var bufP: [Float] = []
+    var bufL: [Float] = []
+    var bufOP: [Float] = []
+    var bufOL: [Float] = []
+    var oeil = SIMD3<Double>(0.0, 0.0, 0.0)
+    var vp = simd_float4x4(0)
+    var portee = -1.0
+    var seuil = -1.0
+    var pOmb = -1.0
+    let gpuP = TamponGpuInstancesMetal()
+    let gpuL = TamponGpuInstancesMetal()
+    let gpuOP = TamponGpuInstancesMetal()
+    let gpuOL = TamponGpuInstancesMetal()
+}
+
+private func choisirLodSwift(_ dist: Double, _ seuil: Double, _ etaitLointain: Bool?) -> Bool {
+    if !(seuil > 0.0) { return false }
+    guard let prev = etaitLointain else { return dist > seuil }
+    let marge = seuil * ${reelSwift(MARGE_LOD)}
+    return prev ? dist >= seuil - marge : dist > seuil + marge
+}
+
+private func plansFrustumMetal(_ m: simd_float4x4) -> [SIMD4<Float>] {
+    let r0 = SIMD4<Float>(m.columns.0.x, m.columns.1.x, m.columns.2.x, m.columns.3.x)
+    let r1 = SIMD4<Float>(m.columns.0.y, m.columns.1.y, m.columns.2.y, m.columns.3.y)
+    let r2 = SIMD4<Float>(m.columns.0.z, m.columns.1.z, m.columns.2.z, m.columns.3.z)
+    let r3 = SIMD4<Float>(m.columns.0.w, m.columns.1.w, m.columns.2.w, m.columns.3.w)
+    func norm(_ p: SIMD4<Float>) -> SIMD4<Float> {
+        let l = sqrt(p.x * p.x + p.y * p.y + p.z * p.z)
+        return l > 0.0 ? p / l : p
+    }
+    return [norm(r3 + r0), norm(r3 - r0), norm(r3 + r1), norm(r3 - r1), norm(r2), norm(r3 - r2)]
+}
+
+private func ecrireMatriceInstanceSwift(_ cible: inout [Float], _ off: Int, _ d: Instance3dDonnee) {
+    let rad: Float = Float.pi / 180.0
+    let sx = sin(d.rx * rad * 0.5), cx = cos(d.rx * rad * 0.5)
+    let sy = sin(d.ry * rad * 0.5), cy = cos(d.ry * rad * 0.5)
+    let sz = sin(d.rz * rad * 0.5), cz = cos(d.rz * rad * 0.5)
+    let yx = cy * sx, yy = sy * cx, yz = -sy * sx, yw = cy * cx
+    let qx = yx * cz + yy * sz, qy = -yx * sz + yy * cz, qz = yw * sz + yz * cz, qw = yw * cz - yz * sz
+    let e = d.e
+    cible[off] = (1.0 - 2.0 * (qy * qy + qz * qz)) * e
+    cible[off + 1] = 2.0 * (qx * qy + qz * qw) * e
+    cible[off + 2] = 2.0 * (qx * qz - qy * qw) * e
+    cible[off + 3] = 0.0
+    cible[off + 4] = 2.0 * (qx * qy - qz * qw) * e
+    cible[off + 5] = (1.0 - 2.0 * (qx * qx + qz * qz)) * e
+    cible[off + 6] = 2.0 * (qy * qz + qx * qw) * e
+    cible[off + 7] = 0.0
+    cible[off + 8] = 2.0 * (qx * qz + qy * qw) * e
+    cible[off + 9] = 2.0 * (qy * qz - qx * qw) * e
+    cible[off + 10] = (1.0 - 2.0 * (qx * qx + qy * qy)) * e
+    cible[off + 11] = 0.0
+    cible[off + 12] = d.x; cible[off + 13] = d.y; cible[off + 14] = d.z; cible[off + 15] = 1.0
+}
 private struct CielParamMetal { var invVueProj = simd_float4x4(1); var camera = SIMD4<Float>(0, 0, 0, 0); var soleil = SIMD4<Float>(0, 1, 0, 0); var reglages = SIMD4<Float>(0, 0, 0, 0) }
 private struct LumieresMetal {
     var camera = SIMD4<Float>(0, 0, 0, 0)
@@ -933,9 +1110,11 @@ struct TextureKtx2Humalis {
     var gravite: () -> Double = { 9.81 }
     private var dessin: MTLRenderPipelineState?
     private var dessinPeau: MTLRenderPipelineState?
+    private var dessinInstances: MTLRenderPipelineState?
     private var dessinCiel: MTLRenderPipelineState?
     private var dessinOmbre: MTLRenderPipelineState?
     private var dessinOmbrePeau: MTLRenderPipelineState?
+    private var dessinOmbreInstances: MTLRenderPipelineState?
     private var profondeur: MTLDepthStencilState?
     private var echantillon: MTLSamplerState?
     private var echantillonOmbre: MTLSamplerState?
@@ -950,6 +1129,8 @@ struct TextureKtx2Humalis {
     private var tampons: [String: (MTLBuffer, MTLBuffer, MTLBuffer, MTLBuffer, Int)] = [:]
     private var tamponsPeau: [String: (MTLBuffer, MTLBuffer, MTLBuffer, MTLBuffer, MTLBuffer, MTLBuffer, Int)] = [:]
     private var anims: [String: Modele3dHumalis.EtatAnimModele] = [:]
+    private var lods: [String: Bool] = [:]
+    private var lotsInstances: [String: LotInstancesMetal] = [:]
     private var dernierPasAnim: Int? = nil
     private var modeles: [String: Modele3dHumalis?] = [:]
     private var textures: [String: MTLTexture?] = [:]
@@ -998,6 +1179,13 @@ struct TextureKtx2Humalis {
             dp.colorAttachments[0].pixelFormat = .bgra8Unorm
             dp.depthAttachmentPixelFormat = .depth32Float
             dessinPeau = try appareil.makeRenderPipelineState(descriptor: dp)
+            let di = MTLRenderPipelineDescriptor()
+            di.vertexFunction = bibliotheque.makeFunction(name: "sommetsInstancesHumalis")
+            di.fragmentFunction = bibliotheque.makeFunction(name: "pixelsHumalis")
+            di.vertexDescriptor = sommets
+            di.colorAttachments[0].pixelFormat = .bgra8Unorm
+            di.depthAttachmentPixelFormat = .depth32Float
+            dessinInstances = try appareil.makeRenderPipelineState(descriptor: di)
             let c = MTLRenderPipelineDescriptor()
             c.vertexFunction = bibliotheque.makeFunction(name: "cielSommets")
             c.fragmentFunction = bibliotheque.makeFunction(name: "cielPixels")
@@ -1016,6 +1204,12 @@ struct TextureKtx2Humalis {
             ombP.colorAttachments[0].pixelFormat = .invalid
             ombP.depthAttachmentPixelFormat = .depth32Float
             dessinOmbrePeau = try appareil.makeRenderPipelineState(descriptor: ombP)
+            let ombI = MTLRenderPipelineDescriptor()
+            ombI.vertexFunction = bibliotheque.makeFunction(name: "ombreSommetsInstances")
+            ombI.vertexDescriptor = sommets
+            ombI.colorAttachments[0].pixelFormat = .invalid
+            ombI.depthAttachmentPixelFormat = .depth32Float
+            dessinOmbreInstances = try appareil.makeRenderPipelineState(descriptor: ombI)
         } catch {
             print("Humalis : le programme de dessin 3d ne se compile pas : \(error)")
             return nil
@@ -1265,15 +1459,126 @@ struct TextureKtx2Humalis {
         // Évaluation des poses d'animation une fois par image (partagée entre ombres et couleur).
         let dtAnim: Float = dernierPasAnim == nil ? 0 : max(0, Float(pas - dernierPasAnim!) / 60)
         dernierPasAnim = pas
-        var posesParForme: [Int: (Modele3dHumalis, [[Float]])] = [:]
+        var posesParForme: [Int: (String, Modele3dHumalis, [[Float]])] = [:]
+        var lotsParForme: [Int: (LotInstancesMetal, Modele3dHumalis, String, [[Float]], Modele3dHumalis?, String?, [[Float]]?)] = [:]
         var rangsModeles: [String: Int] = [:]
-        for (numero, f) in liste.enumerated() where (f.genre == "mod" || f.genre == "veh") && f.modele != nil {
-            guard let nom = f.modele, let modele = modele(nom) else { continue }
-            let rang = rangsModeles[nom, default: 0]
-            rangsModeles[nom] = rang + 1
-            let cleAnim = "\(nom)#\(rang)"
-            let etatAnim = anims[cleAnim] ?? { let e = Modele3dHumalis.EtatAnimModele(); anims[cleAnim] = e; return e }()
-            posesParForme[numero] = (modele, modele.evaluer(f, dtAnim, etatAnim))
+        var rangsLots: [String: Int] = [:]
+        let porteeOmbres = soleil?.ombres == true ? max(5.0, soleil?.porteeOmbres ?? 60.0) : 0.0
+        for (numero, f) in liste.enumerated() {
+            if (f.genre == "mod" || f.genre == "veh"), let nom = f.modele {
+                let rang = rangsModeles[nom, default: 0]
+                rangsModeles[nom] = rang + 1
+                var nomChoisi = nom
+                if f.genre == "mod", let nomLoin = f.modeleLointain, f.distanceLointain > 0.0 {
+                    let cleLod = "\(nom)|\(nomLoin)#\(rang)"
+                    let dx = f.x - cam.oeil.x, dy = f.y - cam.oeil.y, dz = f.z - cam.oeil.z
+                    let dist = sqrt(dx * dx + dy * dy + dz * dz)
+                    let loin = choisirLodSwift(dist, f.distanceLointain, lods[cleLod])
+                    lods[cleLod] = loin
+                    if loin, modele(nomLoin) != nil { nomChoisi = nomLoin }
+                }
+                guard let modele = modele(nomChoisi) else { continue }
+                let cleAnim = "\(nomChoisi)#\(rang)"
+                let etatAnim = anims[cleAnim] ?? { let e = Modele3dHumalis.EtatAnimModele(); anims[cleAnim] = e; return e }()
+                posesParForme[numero] = (nomChoisi, modele, modele.evaluer(f, dtAnim, etatAnim))
+            } else if f.genre == "mods", let nom = f.modele, let modP = modele(nom), let lecteur = f.lireInstance {
+                let modL = f.modeleLointain.flatMap { modele($0) }
+                let rang = rangsLots[nom, default: 0]
+                rangsLots[nom] = rang + 1
+                let cleLot = "\(nom)|\(f.modeleLointain ?? "")#\(rang)"
+                let lot = lotsInstances[cleLot] ?? { let l = LotInstancesMetal(); lotsInstances[cleLot] = l; return l }()
+                let n = max(0, f.nbInstances)
+                if n > lot.cap {
+                    var nCap = max(16, lot.cap)
+                    while nCap < n { nCap *= 2 }
+                    var nc = [Float](repeating: 0.0, count: nCap * 7)
+                    var nm = [Float](repeating: 0.0, count: nCap * 16)
+                    var nl = [UInt8](repeating: 0, count: nCap)
+                    for i in 0..<(lot.nbSource * 7) { nc[i] = lot.champs[i] }
+                    for i in 0..<(lot.nbSource * 16) { nm[i] = lot.matrices[i] }
+                    for i in 0..<lot.nbSource { nl[i] = lot.etatLod[i] }
+                    lot.champs = nc; lot.matrices = nm; lot.etatLod = nl
+                    lot.bufP = [Float](repeating: 0.0, count: nCap * 16)
+                    lot.bufL = [Float](repeating: 0.0, count: nCap * 16)
+                    lot.bufOP = [Float](repeating: 0.0, count: nCap * 16)
+                    lot.bufOL = [Float](repeating: 0.0, count: nCap * 16)
+                    lot.cap = nCap
+                }
+                var recalc = 0
+                let tailleChangee = n != lot.nbSource
+                for i in 0..<n {
+                    let d = lecteur(i)
+                    let b = i * 7
+                    if i >= lot.nbSource || lot.champs[b] != d.x || lot.champs[b + 1] != d.y || lot.champs[b + 2] != d.z || lot.champs[b + 3] != d.rx || lot.champs[b + 4] != d.ry || lot.champs[b + 5] != d.rz || lot.champs[b + 6] != d.e {
+                        lot.champs[b] = d.x; lot.champs[b + 1] = d.y; lot.champs[b + 2] = d.z
+                        lot.champs[b + 3] = d.rx; lot.champs[b + 4] = d.ry; lot.champs[b + 5] = d.rz; lot.champs[b + 6] = d.e
+                        ecrireMatriceInstanceSwift(&lot.matrices, i * 16, d)
+                        if i >= lot.nbSource { lot.etatLod[i] = 0 }
+                        recalc += 1
+                    }
+                }
+                lot.nbSource = n
+                let portee = max(0.1, f.porteeInstances)
+                let seuil = (modL != nil && f.distanceLointain > 0.0) ? f.distanceLointain : 0.0
+                let pOmb = f.sansOmbre ? 0.0 : min(portee, porteeOmbres)
+                var camChangee = !lot.initFait || portee != lot.portee || seuil != lot.seuil || pOmb != lot.pOmb || simd_length(lot.oeil - cam.oeil) > 0.000001
+                if !camChangee {
+                    for c in 0..<4 {
+                        if simd_length(lot.vp[c] - vp[c]) > 0.000001 { camChangee = true; break }
+                    }
+                }
+                if !lot.initFait || tailleChangee || recalc > 0 || camChangee {
+                    lot.initFait = true; lot.oeil = cam.oeil; lot.vp = vp; lot.portee = portee; lot.seuil = seuil; lot.pOmb = pOmb
+                    let plans = plansFrustumMetal(vp)
+                    let cb = modP.centreBoite
+                    let rb = modP.rayonBoite
+                    var nbP = 0, nbL = 0, nbOP = 0, nbOL = 0
+                    for i in 0..<n {
+                        let base = i * 16
+                        let eVal = abs(lot.champs[i * 7 + 6])
+                        let cx = lot.matrices[base] * cb[0] + lot.matrices[base + 4] * cb[1] + lot.matrices[base + 8] * cb[2] + lot.matrices[base + 12]
+                        let cy = lot.matrices[base + 1] * cb[0] + lot.matrices[base + 5] * cb[1] + lot.matrices[base + 9] * cb[2] + lot.matrices[base + 13]
+                        let cz = lot.matrices[base + 2] * cb[0] + lot.matrices[base + 6] * cb[1] + lot.matrices[base + 10] * cb[2] + lot.matrices[base + 14]
+                        let rMonde = Double(rb * eVal)
+                        let dx = Double(cx) - cam.oeil.x, dy = Double(cy) - cam.oeil.y, dz = Double(cz) - cam.oeil.z
+                        let dist = sqrt(dx * dx + dy * dy + dz * dz)
+                        if dist - rMonde > portee { continue }
+                        var loin = false
+                        if seuil > 0.0 {
+                            let prev: Bool? = lot.etatLod[i] == 0 ? nil : (lot.etatLod[i] == 2)
+                            loin = choisirLodSwift(dist, seuil, prev)
+                            lot.etatLod[i] = loin ? 2 : 1
+                        }
+                        if pOmb > 0.0 && dist - rMonde <= pOmb {
+                            if loin {
+                                for k in 0..<16 { lot.bufOL[nbOL * 16 + k] = lot.matrices[base + k] }
+                                nbOL += 1
+                            } else {
+                                for k in 0..<16 { lot.bufOP[nbOP * 16 + k] = lot.matrices[base + k] }
+                                nbOP += 1
+                            }
+                        }
+                        var dedans = true
+                        let rF = Float(rMonde)
+                        for pl in plans {
+                            if pl.x * cx + pl.y * cy + pl.z * cz + pl.w < -rF { dedans = false; break }
+                        }
+                        if !dedans { continue }
+                        if loin {
+                            for k in 0..<16 { lot.bufL[nbL * 16 + k] = lot.matrices[base + k] }
+                            nbL += 1
+                        } else {
+                            for k in 0..<16 { lot.bufP[nbP * 16 + k] = lot.matrices[base + k] }
+                            nbP += 1
+                        }
+                    }
+                    lot.gpuP.maj(appareil, lot.bufP, nbP)
+                    lot.gpuL.maj(appareil, lot.bufL, nbL)
+                    lot.gpuOP.maj(appareil, lot.bufOP, nbOP)
+                    lot.gpuOL.maj(appareil, lot.bufOL, nbOL)
+                }
+                lotsParForme[numero] = (lot, modP, nom, modP.poses(nil, 0), modL, f.modeleLointain, modL?.poses(nil, 0))
+            }
         }
 
         // Passe profondeur des ombres (3 cascades) : exécutée uniquement si le soleil demande « ombres ».
@@ -1289,7 +1594,7 @@ struct TextureKtx2Humalis {
                 dp.depthAttachment.storeAction = .store
                 dp.depthAttachment.clearDepth = 1.0
                 guard let encO = commandes.makeRenderCommandEncoder(descriptor: dp) else { continue }
-                var ombrePeauActif = false
+                var ombrePipe = 0
                 encO.setRenderPipelineState(dessinOmbre)
                 encO.setDepthStencilState(profondeur)
                 encO.setDepthBias(2.0, slopeScale: 4.0, clamp: 0.0)
@@ -1301,7 +1606,7 @@ struct TextureKtx2Humalis {
                     let rotation = (f.ph == 1 ? monde?.orientation(numero) : nil) ?? quaternion(f.rx, f.ry, f.rz)
                     let e = Float(f.e)
                     if f.genre == "cube" || f.genre == "sphere" || f.genre == "plan", let g = geometries[f.genre] {
-                        if ombrePeauActif { encO.setRenderPipelineState(dessinOmbre); ombrePeauActif = false }
+                        if ombrePipe != 0 { encO.setRenderPipelineState(dessinOmbre); ombrePipe = 0 }
                         let taille: [Float] = f.genre == "sphere" ? [Float(2 * f.r), Float(2 * f.r), Float(2 * f.r)] : [Float(f.l), f.genre == "plan" ? 1 : Float(f.h), Float(f.p)]
                         var oo = OmbreObjetMetal(modele: versSimd(depuisTRS(position, rotation, taille.map { $0 * e })), lumiereVP: matL)
                         encO.setVertexBuffer(g.0, offset: 0, index: 0)
@@ -1310,7 +1615,7 @@ struct TextureKtx2Humalis {
                         encO.setVertexBytes(&oo, length: MemoryLayout<OmbreObjetMetal>.stride, index: 3)
                         encO.drawIndexedPrimitives(type: .triangle, indexCount: g.4, indexType: .uint32, indexBuffer: g.3, indexBufferOffset: 0)
                     } else if f.genre == "terrain", let (tuiles, p) = tuilesParTerrain[numero] {
-                        if ombrePeauActif { encO.setRenderPipelineState(dessinOmbre); ombrePeauActif = false }
+                        if ombrePipe != 0 { encO.setRenderPipelineState(dessinOmbre); ombrePipe = 0 }
                         var oo = OmbreObjetMetal(modele: simd_float4x4(1), lumiereVP: matL)
                         let distMax = max(p.largeur, p.profondeur)
                         encO.setCullMode(.back)
@@ -1326,7 +1631,7 @@ struct TextureKtx2Humalis {
                             encO.drawIndexedPrimitives(type: .triangle, indexCount: g.5, indexType: .uint32, indexBuffer: g.3, indexBufferOffset: 0)
                         }
                         encO.setCullMode(.none)
-                    } else if (f.genre == "mod" || f.genre == "veh"), let nom = f.modele, let (modele, mondes) = posesParForme[numero] {
+                    } else if (f.genre == "mod" || f.genre == "veh"), let (nom, modele, mondes) = posesParForme[numero] {
                         let racine = depuisTRS(position, rotation, [e, e, e])
                         for (i, noeud) in modele.noeuds.enumerated() {
                             guard let maillage = noeud.maillage, maillage < modele.primitives.count else { continue }
@@ -1337,7 +1642,7 @@ struct TextureKtx2Humalis {
                                     guard let gp = tamponsPeau[cleP] else { continue }
                                     let osPlat = modele.matricesOs(peau, mondes)
                                     guard let bufOs = appareil.makeBuffer(bytes: osPlat, length: osPlat.count * 4, options: .storageModeShared) else { continue }
-                                    if !ombrePeauActif { encO.setRenderPipelineState(dessinOmbrePeau); ombrePeauActif = true }
+                                    if ombrePipe != 1 { encO.setRenderPipelineState(dessinOmbrePeau); ombrePipe = 1 }
                                     var oo = OmbreObjetMetal(modele: versSimd(racine), lumiereVP: matL)
                                     encO.setVertexBuffer(gp.0, offset: 0, index: 0)
                                     encO.setVertexBuffer(gp.1, offset: 0, index: 1)
@@ -1351,7 +1656,7 @@ struct TextureKtx2Humalis {
                                     let cle = "\(nom)#\(maillage)#\(kk)"
                                     if tampons[cle] == nil { tampons[cle] = tampon((p.P, p.N, p.U, p.I)) }
                                     guard let g = tampons[cle] else { continue }
-                                    if ombrePeauActif { encO.setRenderPipelineState(dessinOmbre); ombrePeauActif = false }
+                                    if ombrePipe != 0 { encO.setRenderPipelineState(dessinOmbre); ombrePipe = 0 }
                                     var oo = OmbreObjetMetal(modele: versSimd(multiplier(racine, mondes[i])), lumiereVP: matL)
                                     encO.setVertexBuffer(g.0, offset: 0, index: 0)
                                     encO.setVertexBuffer(g.1, offset: 0, index: 1)
@@ -1361,6 +1666,28 @@ struct TextureKtx2Humalis {
                                 }
                             }
                         }
+                    } else if f.genre == "mods", let dessinOmbreInstances, let info = lotsParForme[numero] {
+                        func tracerOmbreLot(_ mod: Modele3dHumalis?, _ nomMod: String?, _ mondes: [[Float]]?, _ gpu: TamponGpuInstancesMetal) {
+                            guard let mod, let nomMod, let mondes, let buf = gpu.buffer, gpu.nb > 0 else { return }
+                            if ombrePipe != 2 { encO.setRenderPipelineState(dessinOmbreInstances); ombrePipe = 2 }
+                            for (i, noeud) in mod.noeuds.enumerated() {
+                                guard let maillage = noeud.maillage, maillage < mod.primitives.count else { continue }
+                                var oo = OmbreObjetMetal(modele: versSimd(mondes[i]), lumiereVP: matL)
+                                for (kk, p) in mod.primitives[maillage].enumerated() {
+                                    let cle = "\(nomMod)#\(maillage)#\(kk)"
+                                    if tampons[cle] == nil { tampons[cle] = tampon((p.P, p.N, p.U, p.I)) }
+                                    guard let g = tampons[cle] else { continue }
+                                    encO.setVertexBuffer(g.0, offset: 0, index: 0)
+                                    encO.setVertexBuffer(g.1, offset: 0, index: 1)
+                                    encO.setVertexBuffer(g.2, offset: 0, index: 2)
+                                    encO.setVertexBytes(&oo, length: MemoryLayout<OmbreObjetMetal>.stride, index: 3)
+                                    encO.setVertexBuffer(buf, offset: 0, index: 4)
+                                    encO.drawIndexedPrimitives(type: .triangle, indexCount: g.4, indexType: .uint32, indexBuffer: g.3, indexBufferOffset: 0, instanceCount: gpu.nb)
+                                }
+                            }
+                        }
+                        tracerOmbreLot(info.1, info.2, info.3, info.0.gpuOP)
+                        tracerOmbreLot(info.4, info.5, info.6, info.0.gpuOL)
                     }
                 }
                 encO.endEncoding()
@@ -1419,7 +1746,7 @@ struct TextureKtx2Humalis {
         enc.setFragmentSamplerState(echantillonOmbre, index: 1)
         enc.setFragmentTexture(cascades != nil ? ombreTex : ombreVide, index: 1)
         enc.setFragmentTexture(pano?.reflets ?? cubeVide, index: 2)
-        var peauActif = false
+        var pipeActif = 0
         struct MatResolu {
             var couleur: SIMD3<Float>; var metal: Double; var rugosite: Double; var rep: Double
             var tex: MTLTexture?; var relief: MTLTexture?; var carteRug: MTLTexture?
@@ -1450,7 +1777,7 @@ struct TextureKtx2Humalis {
             enc.setFragmentTexture(pente?.carteRug ?? blanc, index: 7)
         }
         func tracer(_ g: (MTLBuffer, MTLBuffer, MTLBuffer, MTLBuffer, Int), _ modele: [Float], _ rm: MatResolu, _ pente: MatResolu?, _ recoitOmbre: Bool) {
-            if peauActif { enc.setRenderPipelineState(dessin); peauActif = false }
+            if pipeActif != 0 { enc.setRenderPipelineState(dessin); pipeActif = 0 }
             let m = versSimd(modele)
             let nm = simd_transpose(simd_inverse(simd_float3x3(SIMD3(m.columns.0.x, m.columns.0.y, m.columns.0.z), SIMD3(m.columns.1.x, m.columns.1.y, m.columns.1.z), SIMD3(m.columns.2.x, m.columns.2.y, m.columns.2.z))))
             var o = ObjetMetal(modele: m, vueProjection: vp, n0: SIMD4(nm.columns.0, 0), n1: SIMD4(nm.columns.1, 0), n2: SIMD4(nm.columns.2, 0))
@@ -1463,7 +1790,7 @@ struct TextureKtx2Humalis {
         }
         func tracerPeau(_ gp: (MTLBuffer, MTLBuffer, MTLBuffer, MTLBuffer, MTLBuffer, MTLBuffer, Int), _ modele: [Float], _ osPlat: [Float], _ rm: MatResolu, _ recoitOmbre: Bool) {
             guard let dessinPeau, let bufOs = appareil.makeBuffer(bytes: osPlat, length: osPlat.count * 4, options: .storageModeShared) else { return }
-            if !peauActif { enc.setRenderPipelineState(dessinPeau); peauActif = true }
+            if pipeActif != 1 { enc.setRenderPipelineState(dessinPeau); pipeActif = 1 }
             let m = versSimd(modele)
             let nm = simd_transpose(simd_inverse(simd_float3x3(SIMD3(m.columns.0.x, m.columns.0.y, m.columns.0.z), SIMD3(m.columns.1.x, m.columns.1.y, m.columns.1.z), SIMD3(m.columns.2.x, m.columns.2.y, m.columns.2.z))))
             var o = ObjetMetal(modele: m, vueProjection: vp, n0: SIMD4(nm.columns.0, 0), n1: SIMD4(nm.columns.1, 0), n2: SIMD4(nm.columns.2, 0))
@@ -1476,6 +1803,20 @@ struct TextureKtx2Humalis {
             enc.setVertexBuffer(bufOs, offset: 0, index: 6)
             lierMateriau(rm, nil, recoitOmbre)
             enc.drawIndexedPrimitives(type: .triangle, indexCount: gp.6, indexType: .uint32, indexBuffer: gp.5, indexBufferOffset: 0)
+        }
+        func tracerInstances(_ g: (MTLBuffer, MTLBuffer, MTLBuffer, MTLBuffer, Int), _ modele: [Float], _ bufInst: MTLBuffer, _ nbInst: Int, _ rm: MatResolu, _ recoitOmbre: Bool) {
+            guard let dessinInstances, nbInst > 0 else { return }
+            if pipeActif != 2 { enc.setRenderPipelineState(dessinInstances); pipeActif = 2 }
+            let m = versSimd(modele)
+            let nm = simd_transpose(simd_inverse(simd_float3x3(SIMD3(m.columns.0.x, m.columns.0.y, m.columns.0.z), SIMD3(m.columns.1.x, m.columns.1.y, m.columns.1.z), SIMD3(m.columns.2.x, m.columns.2.y, m.columns.2.z))))
+            var o = ObjetMetal(modele: m, vueProjection: vp, n0: SIMD4(nm.columns.0, 0), n1: SIMD4(nm.columns.1, 0), n2: SIMD4(nm.columns.2, 0))
+            enc.setVertexBuffer(g.0, offset: 0, index: 0)
+            enc.setVertexBuffer(g.1, offset: 0, index: 1)
+            enc.setVertexBuffer(g.2, offset: 0, index: 2)
+            enc.setVertexBytes(&o, length: MemoryLayout<ObjetMetal>.stride, index: 3)
+            enc.setVertexBuffer(bufInst, offset: 0, index: 4)
+            lierMateriau(rm, nil, recoitOmbre)
+            enc.drawIndexedPrimitives(type: .triangle, indexCount: g.4, indexType: .uint32, indexBuffer: g.3, indexBufferOffset: 0, instanceCount: nbInst)
         }
         for (numero, f) in liste.enumerated() {
             let position: [Float] = [Float(f.x), Float(f.y), Float(f.z)]
@@ -1499,7 +1840,7 @@ struct TextureKtx2Humalis {
                     tracer((g.0, g.1, g.2, g.3, g.4), identite, rm, pente, !f.sansOmbre)
                 }
                 enc.setCullMode(.none)
-            } else if f.genre == "mod" || f.genre == "veh", let nom = f.modele, let (modele, mondes) = posesParForme[numero] {
+            } else if f.genre == "mod" || f.genre == "veh", let (nom, modele, mondes) = posesParForme[numero] {
                 let racine = depuisTRS(position, rotation, [e, e, e])
                 for (i, noeud) in modele.noeuds.enumerated() {
                     guard let maillage = noeud.maillage, maillage < modele.primitives.count else { continue }
@@ -1523,6 +1864,27 @@ struct TextureKtx2Humalis {
                         }
                     }
                 }
+            } else if f.genre == "mods", let info = lotsParForme[numero] {
+                func tracerLot(_ mod: Modele3dHumalis?, _ nomMod: String?, _ mondes: [[Float]]?, _ gpu: TamponGpuInstancesMetal) {
+                    guard let mod, let nomMod, let mondes, let buf = gpu.buffer, gpu.nb > 0 else { return }
+                    for (i, noeud) in mod.noeuds.enumerated() {
+                        guard let maillage = noeud.maillage, maillage < mod.primitives.count else { continue }
+                        for (k, p) in mod.primitives[maillage].enumerated() {
+                            let mat = p.materiau >= 0 && p.materiau < mod.materiaux.count ? mod.materiaux[p.materiau] : nil
+                            let c = mat?.couleur ?? [0.8, 0.8, 0.8, 1]
+                            let tex = mat?.texture.flatMap { idx in texture("\(nomMod)#image\(idx)", { idx < mod.images.count ? mod.images[idx] : nil }) }
+                            let rel = mat?.relief.flatMap { idx in texture("\(nomMod)#image\(idx)", { idx < mod.images.count ? mod.images[idx] : nil }, normaleNeutre) }
+                            let rg = mat?.carteRugosite.flatMap { idx in texture("\(nomMod)#image\(idx)", { idx < mod.images.count ? mod.images[idx] : nil }) }
+                            let rm = MatResolu(couleur: SIMD3(c[0], c[1], c[2]), metal: Double(mat?.metal ?? 0), rugosite: Double(mat?.rugosite ?? 0.5), rep: 1.0, tex: tex, relief: rel, carteRug: rg)
+                            let cle = "\(nomMod)#\(maillage)#\(k)"
+                            if tampons[cle] == nil { tampons[cle] = tampon((p.P, p.N, p.U, p.I)) }
+                            guard let g = tampons[cle] else { continue }
+                            tracerInstances(g, mondes[i], buf, gpu.nb, rm, !f.sansOmbre)
+                        }
+                    }
+                }
+                tracerLot(info.1, info.2, info.3, info.0.gpuP)
+                tracerLot(info.4, info.5, info.6, info.0.gpuL)
             }
         }
         // Les dessins écrits à la main : après les formes, dans la même passe.

@@ -789,8 +789,8 @@ export class GenerateurPage implements HoteActions {
   /** Une forme d'une scène 3d : Forme3dJeu (Jeux3D.kt). */
   private forme3dKotlin(f: FormeRI): string {
     const n = (v: Valeur | undefined) => (v ? `nombre(${this.valeurs.x(v)})` : undefined);
-    const genre = { vue: 'vue', poursuite: 'suit', modele: 'mod', cube: 'cube', sphere: 'sphere', plan: 'plan', terrain: 'terrain', soleil: 'soleil', lumiere: 'lum', ambiante: 'amb', natif: 'natif', ciel: 'ciel', brouillard: 'brouillard', vehicule: 'veh', personnage: 'perso' }[f.genre as string] ?? f.genre;
-    const sansPlace = f.genre === 'soleil' || f.genre === 'ambiante' || f.genre === 'poursuite' || f.genre === 'ciel' || f.genre === 'brouillard';
+    const genre = { vue: 'vue', poursuite: 'suit', modele: 'mod', modeles: 'mods', cube: 'cube', sphere: 'sphere', plan: 'plan', terrain: 'terrain', soleil: 'soleil', lumiere: 'lum', ambiante: 'amb', natif: 'natif', ciel: 'ciel', brouillard: 'brouillard', vehicule: 'veh', personnage: 'perso' }[f.genre as string] ?? f.genre;
+    const sansPlace = f.genre === 'soleil' || f.genre === 'ambiante' || f.genre === 'poursuite' || f.genre === 'ciel' || f.genre === 'brouillard' || f.genre === 'modeles';
     const champs: [string, string | undefined][] = [
       ['genre', chaineKotlin(genre)],
       ['x', sansPlace ? undefined : n(f.x)], ['y', sansPlace ? undefined : n(f.y)], ['z', n(f.z)],
@@ -798,7 +798,7 @@ export class GenerateurPage implements HoteActions {
       ['rx', n(f.rotation3?.[0])], ['ry', n(f.rotation3?.[1])], ['rz', n(f.rotation3?.[2])],
       ['couleur', f.couleur ? this.valeurs.t(f.couleur) : undefined],
       ['materiau', f.materiau !== undefined ? chaineKotlin(f.materiau) : undefined],
-      ['modele', (f.genre === 'modele' || f.genre === 'vehicule') && f.fichier !== undefined ? chaineKotlin(this.app.ressource(`${nomDeLaCopie(f.fichier)}.hmod`)) : undefined],
+      ['modele', (f.genre === 'modele' || f.genre === 'vehicule' || f.genre === 'modeles') && f.fichier !== undefined ? chaineKotlin(this.app.ressource(`${nomDeLaCopie(f.fichier)}.hmod`)) : undefined],
       ['animation', f.animationModele ? this.valeurs.t(f.animationModele) : undefined],
       ['suivi', f.suivi ? this.valeurs.x(f.suivi) : undefined],
       ['d', n(f.distance)], ['champ', n(f.champ)],
@@ -830,6 +830,10 @@ export class GenerateurPage implements HoteActions {
       ['terrain', f.genre === 'terrain' && f.fichier !== undefined ? chaineKotlin(this.app.ressource(`${nomDeLaCopie(f.fichier)}.hterr`)) : undefined],
       ['terrainFichier', f.genre === 'terrain' && f.fichier !== undefined ? chaineKotlin(f.fichier) : undefined],
       ['materiauPente', f.materiauPente !== undefined ? chaineKotlin(f.materiauPente) : undefined],
+      ['modeleLointain', (f.genre === 'modele' || f.genre === 'modeles') && f.modeleLointain !== undefined ? chaineKotlin(this.app.ressource(`${nomDeLaCopie(f.modeleLointain)}.hmod`)) : undefined],
+      ['distanceLointain', n(f.distanceLointain)],
+      ['porteeInstances', f.genre === 'modeles' ? n(f.portee) : undefined],
+      ['sourceInstances', f.genre === 'modeles' && f.sourceInstances ? this.valeurs.x(f.sourceInstances) : undefined],
     ];
     return `Forme3dJeu(${champs.filter(([, v]) => v !== undefined).map(([k, v]) => `${k} = ${v}`).join(', ')})`;
   }

@@ -307,8 +307,8 @@ export const ENTREES_JEUX: EntreeVocabulaire[] = [
   }),
   mot({
     mot: 'modele', accentue: 'modèle', categorie: 'element', concept: 'jeuTroisD.modele', contextes: ['tournure'],
-    cibles: jeu('un modèle glTF converti à la compilation (.hmod), squelettes déformés sur la carte graphique (≤ 128 os)'),
-    description: '« modele "voyageur.glb" a x, y, z avec rotation 0, 90, 0 degres et echelle 2 et animation "marcher" en fondu de 0,25 seconde » (ou « sans boucle et vitesse 1,2 », ou « avec melange de "marcher" et "courir" par facteur ») : un modèle glTF 2.0 (Blender, …), lu à la compilation, avec ses matériaux, ses squelettes sur carte graphique et ses animations.',
+    cibles: jeu('un modèle glTF converti à la compilation (.hmod), squelettes déformés sur la carte graphique (≤ 128 os), niveau de détail lointain'),
+    description: '« modele "voyageur.glb" a x, y, z avec rotation 0, 90, 0 degres et echelle 2 et animation "marcher" en fondu de 0,25 seconde » (ou « sans boucle et vitesse 1,2 », « avec melange de "marcher" et "courir" par facteur », « avec modele lointain "tour-loin.glb" apres 100 metres ») : un modèle glTF 2.0 (Blender, …), lu à la compilation, avec ses matériaux, ses squelettes sur carte graphique, ses animations et son éventuel modèle lointain.',
     exemple: GARAGE('        modele "voiture.glb" a voiture.x, voiture.y, voiture.z\n'),
   }),
   mot({
@@ -499,5 +499,17 @@ export const ENTREES_JEUX: EntreeVocabulaire[] = [
     cibles: jeu('multiplication des coordonnées de texture (UV) pour carreler une grande surface'),
     description: '« et repetition 12 » sur un matériau : répète la texture, le relief et la carte de rugosité sur la surface (nombre > 0).',
     exemple: GARAGE('        plan a 0, 0, 0 de 50 par 50 avec materiau "herbe"\n', '', '    materiau "herbe" avec couleur "#4d8a3b" et repetition 12\n'),
+  }),
+  mot({
+    mot: 'modeles', accentue: 'modèles', categorie: 'element', concept: 'jeuTroisD.modeles', contextes: ['tournure'],
+    cibles: jeu('instanciation GPU (drawElementsInstanced / instance_id / DrawIndexedInstanced), élagage hors caméra et portée'),
+    description: '« modeles "sapin.glb" selon foret avec portee 250 metres et modele lointain "sapin-loin.glb" apres 80 metres » : dessine une liste de fiches (x, y, z, et facultativement rotation ou rx/ry/rz et echelle) par instanciation GPU en un appel par modèle et par niveau de détail, avec élagage hors du champ de la caméra et au-delà de la portée (300 mètres par défaut).',
+    exemple: GARAGE('        modeles "sapin.glb" selon foret avec portee 250 metres\n', '', '    variable foret = [fiche avec x 0 et y 0 et z -20 et rotation 45 et echelle 1]\n'),
+  }),
+  mot({
+    mot: 'lointain', categorie: 'option', concept: 'jeuTroisD.lointain', contextes: ['tournure'],
+    cibles: jeu('bascule de niveau de détail (LOD) avec marge d’hystérésis ±5 % autour du seuil'),
+    description: '« modele lointain "sapin-loin.glb" apres 80 metres » (sur « modeles » ou « modele ») : remplace automatiquement le maillage détaillé par un modèle plus léger au-delà de la distance indiquée, avec une marge de ±5 % qui évite tout scintillement autour du seuil.',
+    exemple: GARAGE('        modele "tour.glb" a 120, 0, -90 avec modele lointain "tour-loin.glb" apres 100 metres\n'),
   }),
 ];
