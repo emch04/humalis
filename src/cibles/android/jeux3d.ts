@@ -1990,7 +1990,7 @@ class Moteur3dHumalis(val largeur: Double, val hauteur: Double, val ciel: Boolea
                 GLES30.glUniform1f(lieu(prog, cache, "uRecoitOmbre"), if (recoitOmbre) 1f else 0f)
                 GLES30.glUniform1f(lieu(prog, cache, "uRepetition"), max(0.0001, repetition).toFloat())
                 GLES30.glUniform1f(lieu(prog, cache, "uReliefActif"), if (relief != null) 1f else 0f)
-                GLES30.glUniform1f(lieu(prog, cache, "uPenteActive"), if (pente != null) 1f else 0f)
+                GLES30.glUniform1i(lieu(prog, cache, "uPenteActive"), if (pente != null) 1 else 0)
                 if (pente != null) {
                     GLES30.glUniform4f(lieu(prog, cache, "uCouleurPente"), pente.couleur[0], pente.couleur[1], pente.couleur[2], 1f)
                     GLES30.glUniform1f(lieu(prog, cache, "uMetalPente"), max(0.0, min(1.0, pente.metal)).toFloat())
@@ -2087,7 +2087,7 @@ class Moteur3dHumalis(val largeur: Double, val hauteur: Double, val ciel: Boolea
                                 GLES30.glUniform1f(lieu(formesInst, lieuxInst, "uRecoitOmbre"), if (!f.sansOmbre) 1f else 0f)
                                 GLES30.glUniform1f(lieu(formesInst, lieuxInst, "uRepetition"), 1f)
                                 GLES30.glUniform1f(lieu(formesInst, lieuxInst, "uReliefActif"), if (relief != null) 1f else 0f)
-                                GLES30.glUniform1f(lieu(formesInst, lieuxInst, "uPenteActive"), 0f)
+                                GLES30.glUniform1i(lieu(formesInst, lieuxInst, "uPenteActive"), 0)
                                 GLES30.glActiveTexture(GLES30.GL_TEXTURE0); GLES30.glBindTexture(GLES30.GL_TEXTURE_2D, tex ?: blanc)
                                 GLES30.glActiveTexture(GLES30.GL_TEXTURE3); GLES30.glBindTexture(GLES30.GL_TEXTURE_2D, relief ?: normaleNeutre)
                                 GLES30.glActiveTexture(GLES30.GL_TEXTURE4); GLES30.glBindTexture(GLES30.GL_TEXTURE_2D, carteRug ?: blanc)
