@@ -839,7 +839,7 @@ export class GenerateurBloc implements HoteActions {
         code = `UI.Badge(() => V.Initiales(${this.x.expr(n.contenu)}))`;
         break;
       case 'progression':
-        code = `UI.Progression(() => ${this.x.enNombre(n.contenu)}${n.maximumValeur ? `, () => ${this.x.enNombre(n.maximumValeur)}` : n.maximum !== undefined ? `, ${n.maximum}` : ''})`;
+        code = `UI.Progression(() => ${this.x.enNombre(n.contenu)}${n.maximumValeur ? `, () => ${this.x.enNombre(n.maximumValeur)}` : n.maximum !== undefined ? `, ${n.maximum}` : ''}${n.reglages.description ? `, nom: ${chaineCs(n.reglages.description)}` : ''})`;
         break;
       case 'chargement':
         code = 'UI.Chargement()';
