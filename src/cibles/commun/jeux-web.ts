@@ -12,6 +12,7 @@ import { camel } from '../web/noms.js';
 import { EPAISSEUR_LIGNE, emploieLesJeux } from '../../ri/jeux.js';
 import { nomDeLaCopie } from '../../ri/medias.js';
 import type { CarteTuilesRI } from '../../ri/tuiles.js';
+import { ESPACE_PAR_DESSUS, MARGE_PAR_DESSUS } from './vue-dessus.js';
 
 /** Les noms que le module exporte : une variable du programme ne peut pas les cacher. */
 export const NOMS_JEUX = ['sceneHumalis', 'boucleDeJeu', 'jeuTouche', 'jeuBouton', 'jeuAxe', 'jeuSceneTouchee', 'jeuPoint', 'jeuCollision', 'jeuCollisions', 'jouerSon', 'jouerMusique', 'arreterMusique', 'jeuDoigts', 'jeuDeplacer', 'jeuRebondir', 'jeuVibrer', 'jeuSouris'];
@@ -466,12 +467,12 @@ function casesDe(fichier, i, couche) {
   return c;
 }
 /** Les tuiles visibles d'une carte de Tiled, couche après couche. */
-function peindreTuiles(ctx, f, camera, options, pixel) {
+function peindreTuiles(ctx, f, vue, options, pixel) {
   const carte = CARTES[f.m];
   if (!carte) return;
   const tl = carte.largeurTuile, th = carte.hauteurTuile;
   const px = nombre(f.x), py = nombre(f.y);
-  const vl = options.largeur / camera.z, vh = options.hauteur / camera.z;
+  const camera = vue, vl = vue.l, vh = vue.h;
   // Une tuile plus haute que sa case dépasse vers le haut : quelques rangées de plus en bas.
   const plusHaute = Math.max(0, ...carte.jeux.map((j) => Math.ceil(j.hauteurTuile / th) - 1));
   const c0 = Math.max(0, Math.floor((camera.x - px) / tl)), c1 = Math.min(carte.colonnes - 1, Math.floor((camera.x + vl - px) / tl));
@@ -584,11 +585,21 @@ function peindre(toile, options, formes, fond, etat) {
   const camera = etat.camera;
   const k = echelle * camera.z;
   ctx.setTransform(k, 0, 0, k, -camera.x * k, -camera.y * k);
+  peindreFormes(ctx, options, formes, etat, { x: camera.x, y: camera.y, l: options.largeur / camera.z, h: options.hauteur / camera.z }, 1 / Math.max(0.01, k));
+  if (etat.orphelines.length) {
+    ctx.save();
+    peindreParticules(ctx, etat.orphelines);
+    ctx.restore();
+  }
+  peindreVuesDessus(toile, ctx, options, formes, fond, etat);
+}
+/** Les formes, dans l'ordre du dessin, dans la transformation déjà posée ; « vue » : ce qui est visible (les tuiles). */
+function peindreFormes(ctx, options, formes, etat, vue, pixel) {
   const rangs = new Map();
   for (const f of formes) {
-    if (f.g === 'cam') continue;
+    if (f.g === 'cam' || f.g === 'dessus') continue;
     if (f.g === 'tu') {
-      peindreTuiles(ctx, f, camera, options, 1 / Math.max(0.01, k));
+      peindreTuiles(ctx, f, vue, options, pixel);
       continue;
     }
     if (f.g === 'pa') {
@@ -668,9 +679,50 @@ function peindre(toile, options, formes, fond, etat) {
     }
     ctx.restore();
   }
-  if (etat.orphelines.length) {
+}
+/** La case d'une vue de dessus (« par-dessus la scene ») en pixels de la toile, ou undefined tant qu'elle n'est pas posée. */
+export function caseVueDessus(toile, rang) {
+  const cadre = toile.parentElement;
+  const element = cadre ? cadre.querySelector('[data-humalis-dessus="' + rang + '"]') : null;
+  if (!element) return undefined;
+  const c = toile.getBoundingClientRect(), r = element.getBoundingClientRect();
+  if (!c.width || !c.height || !r.width || !r.height) return undefined;
+  const kx = toile.width / c.width, ky = toile.height / c.height;
+  const x = Math.round((r.left - c.left) * kx), y = Math.round((r.top - c.top) * ky);
+  return { x, y, l: Math.max(1, Math.round(r.width * kx)), h: Math.max(1, Math.round(r.height * ky)) };
+}
+/**
+ * Les vues de dessus d'une scène 2d (I3) : toute la scène (ou le monde de la caméra qui suit) réduite dans sa case,
+ * en gardant ses proportions, et un cadre blanc autour de ce que voit la caméra.
+ */
+function peindreVuesDessus(toile, ctx, options, formes, fond, etat) {
+  let cam;
+  for (const f of formes) if (f.g === 'cam') cam = f;
+  const ml = cam ? Math.max(1, nombre(cam.ml) || options.largeur) : options.largeur;
+  const mh = cam ? Math.max(1, nombre(cam.mh) || options.hauteur) : options.hauteur;
+  const ratio = window.devicePixelRatio || 1;
+  for (const f of formes) {
+    if (f.g !== 'dessus') continue;
+    const r = caseVueDessus(toile, f.k);
+    if (!r) continue;
+    const s = Math.min(r.l / ml, r.h / mh);
+    const ox = r.x + (r.l - ml * s) / 2, oy = r.y + (r.h - mh * s) / 2;
     ctx.save();
-    peindreParticules(ctx, etat.orphelines);
+    ctx.setTransform(1, 0, 0, 1, 0, 0);
+    ctx.beginPath();
+    ctx.rect(r.x, r.y, r.l, r.h);
+    ctx.clip();
+    ctx.fillStyle = fond ?? 'rgba(16, 20, 26, 0.72)';
+    ctx.fillRect(r.x, r.y, r.l, r.h);
+    ctx.setTransform(s, 0, 0, s, ox, oy);
+    peindreFormes(ctx, options, formes, etat, { x: 0, y: 0, l: ml, h: mh }, 1 / Math.max(0.01, s));
+    if (etat.orphelines.length) peindreParticules(ctx, etat.orphelines);
+    // Ce que voit la caméra.
+    const c = etat.camera;
+    ctx.strokeStyle = '#ffffff';
+    ctx.lineWidth = (2 * ratio) / s;
+    ctx.strokeRect(c.x, c.y, options.largeur / c.z, options.hauteur / c.z);
+    // Le bord de la case est celui de son élément (CSS) : il reste net à toute taille.
     ctx.restore();
   }
 }
@@ -709,6 +761,17 @@ export function sceneHumalis(toile, options) {
   const suivi = typeof ResizeObserver !== 'undefined' ? new ResizeObserver(taille) : undefined;
   suivi?.observe(toile);
   taille();
+  // Les cases des vues de dessus (« par-dessus la scene ») : redessinées quand leur place change de taille.
+  // (après la pose du canevas dans la page : son cadre et ses voisins sont alors en place).
+  let cases;
+  if (typeof ResizeObserver !== 'undefined') {
+    requestAnimationFrame(() => {
+      const cadre = toile.parentElement;
+      if (!cadre || !cadre.classList.contains('humalis-scene-cadre')) return;
+      cases = new ResizeObserver(() => redessiner());
+      for (const c of cadre.querySelectorAll('.humalis-place')) cases.observe(c);
+    });
+  }
   effet(() => {
     if (options.boucle) void tic.v;
     try {
@@ -793,6 +856,7 @@ export function sceneHumalis(toile, options) {
   toile.addEventListener('pointercancel', leve);
   nettoyer(() => {
     suivi?.disconnect();
+    cases?.disconnect();
     if (dessin) cancelAnimationFrame(dessin);
     if (horloge) cancelAnimationFrame(horloge);
     doigt.pose = false;
@@ -801,8 +865,29 @@ export function sceneHumalis(toile, options) {
 }
 `;
 
+/**
+ * « par-dessus la scene » (I1, I2) : le cadre suit le canevas (sa largeur est l'unité cqw de la vue de dessus) ; les
+ * neuf places sont une grille 3 × 3 au-dessus, qui laisse passer le doigt sauf sur les éléments. La marge suit la zone
+ * sûre de l'écran (encoche, coins arrondis). En haut, les éléments s'empilent du bord vers le bas ; en bas, le premier
+ * écrit est au bord ; au milieu, de haut en bas.
+ */
+const CSS_PAR_DESSUS = [
+  '.humalis-scene-cadre { position: relative; container-type: inline-size; }',
+  `.humalis-par-dessus { position: absolute; inset: 0; box-sizing: border-box; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); grid-template-rows: repeat(3, minmax(0, 1fr)); padding: max(${MARGE_PAR_DESSUS}px, env(safe-area-inset-top)) max(${MARGE_PAR_DESSUS}px, env(safe-area-inset-right)) max(${MARGE_PAR_DESSUS}px, env(safe-area-inset-bottom)) max(${MARGE_PAR_DESSUS}px, env(safe-area-inset-left)); pointer-events: none; }`,
+  `.humalis-place { display: flex; flex-direction: column; gap: ${ESPACE_PAR_DESSUS}px; min-width: 0; min-height: 0; }`,
+  '.humalis-place * { pointer-events: auto; }',
+  '.humalis-place > * { margin: 0; max-width: 100%; }',
+  '.humalis-place-haut-gauche, .humalis-place-gauche, .humalis-place-bas-gauche { grid-column: 1; align-items: flex-start; }',
+  '.humalis-place-haut, .humalis-place-centre, .humalis-place-bas { grid-column: 2; align-items: center; text-align: center; }',
+  '.humalis-place-haut-droite, .humalis-place-droite, .humalis-place-bas-droite { grid-column: 3; align-items: flex-end; text-align: right; }',
+  '.humalis-place-haut-gauche, .humalis-place-haut, .humalis-place-haut-droite { grid-row: 1; justify-content: flex-start; }',
+  '.humalis-place-gauche, .humalis-place-centre, .humalis-place-droite { grid-row: 2; justify-content: center; }',
+  '.humalis-place-bas-gauche, .humalis-place-bas, .humalis-place-bas-droite { grid-row: 3; flex-direction: column-reverse; justify-content: flex-start; }',
+  '.humalis-vue-dessus { flex: none; box-sizing: border-box; border: 2px solid rgba(255, 255, 255, 0.85); border-radius: 4px; box-shadow: 0 1px 4px rgba(0, 0, 0, 0.35); }',
+].join('\n') + '\n';
+
 /** Le style d'une scène : la largeur de son bloc, jamais plus que celle-ci, sans le geste de défilement du doigt. */
-export const JEUX_CSS = '.humalis-scene { display: block; width: 100%; height: auto; touch-action: none; user-select: none; -webkit-user-select: none; }\n';
+export const JEUX_CSS = '.humalis-scene { display: block; width: 100%; height: auto; touch-action: none; user-select: none; -webkit-user-select: none; }\n' + CSS_PAR_DESSUS;
 
 // ─── Les formes, les valeurs et les sons en JavaScript ────────────────────
 
@@ -827,6 +912,8 @@ export function formeJs(forme: FormeRI, t: TraduireJs, racine: '/' | '' = '/'): 
     return `{ g: 'cam', s: ${t.x(forme.suivi!)}, ml: ${t.x(forme.mondeLargeur!)}, mh: ${t.x(forme.mondeHauteur!)}${forme.zoom ? `, z: ${t.x(forme.zoom)}` : ''} }`;
   }
   if (forme.genre === 'tuiles') return `{ g: 'tu', m: ${chaine(forme.fichier ?? '')}, x: ${t.x(forme.x)}, y: ${t.x(forme.y)} }`;
+  // La vue de dessus (I3) : sa case est dans « par-dessus la scene » ; son rang la retrouve.
+  if (forme.genre === 'dessus') return `{ g: 'dessus', k: ${forme.cle ?? 0} }`;
   const champs: string[] = [`g: ${chaine(GENRES_JS[forme.genre] ?? forme.genre)}`, `x: ${t.x(forme.x)}`, `y: ${t.x(forme.y)}`];
   if (forme.largeur) champs.push(`l: ${t.x(forme.largeur)}`);
   if (forme.hauteur) champs.push(`h: ${t.x(forme.hauteur)}`);

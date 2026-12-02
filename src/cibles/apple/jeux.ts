@@ -7,6 +7,7 @@
  * reprend au début après la dernière case, couleur invalide signalée puis forme sautée.
  */
 import { EPAISSEUR_LIGNE } from '../../ri/jeux.js';
+import { ESPACE_PAR_DESSUS, MARGE_PAR_DESSUS, vueDessusSwift } from '../commun/vue-dessus.js';
 import type { CarteTuilesRI } from '../../ri/tuiles.js';
 
 const texteSwift = (t: string) => JSON.stringify(t);
@@ -36,6 +37,8 @@ import GameController
 import AVFoundation
 import CoreHaptics
 import ImageIO
+import simd
+import Observation
 
 /// Une forme d'une scène, dans les coordonnées du monde (« r » rectangle, « c » cercle, « l » ligne, « t » texte,
 /// « i » image ; niveau 2 : « k » caméra, « u » tuiles, « a » animation, « p » particules).
@@ -603,8 +606,10 @@ struct SceneHumalis: View {
     @FocusState private var focus: Bool
 
     var body: some View {
+        // Les cases des vues de dessus (« par-dessus la scene ») : lues ici, la scène se redessine quand elles bougent.
+        let cadres = CasesVueDessusHumalis.partage.cadres
         TimelineView(.animation(paused: !boucle && !anime)) { temps in
-            Canvas { ctx, taille in dessiner(&ctx, taille, temps.date) }
+            Canvas { ctx, taille in dessiner(&ctx, taille, temps.date, cadres) }
         }
         .aspectRatio(largeur / hauteur, contentMode: .fit)
         .frame(maxWidth: .infinity)
@@ -709,10 +714,10 @@ struct SceneHumalis: View {
     }
 
     /// Les tuiles visibles d'une carte de Tiled, couche après couche.
-    private func tuiles(_ c: inout GraphicsContext, _ f: FormeJeu, _ cam: (x: Double, y: Double, z: Double), _ pixel: Double) {
+    private func tuiles(_ c: inout GraphicsContext, _ f: FormeJeu, _ cam: (x: Double, y: Double, l: Double, h: Double), _ pixel: Double) {
         guard let carte = JeuHumalis.cartes[f.carte] else { return }
         let tl = carte.largeurTuile, th = carte.hauteurTuile
-        let vl = largeur / cam.z, vh = hauteur / cam.z
+        let vl = cam.l, vh = cam.h
         let plusHaute = carte.jeux.map { Int(($0.hauteurTuile / th).rounded(.up)) - 1 }.max() ?? 0
         let c0 = max(0, Int(((cam.x - f.x) / tl).rounded(.down))), c1 = min(carte.colonnes - 1, Int(((cam.x + vl - f.x) / tl).rounded(.down)))
         let r0 = max(0, Int(((cam.y - f.y) / th).rounded(.down))), r1 = min(carte.lignes - 1, Int(((cam.y + vh - f.y) / th).rounded(.down)) + max(0, plusHaute))
@@ -736,7 +741,8 @@ struct SceneHumalis: View {
         }
     }
 
-    private func dessiner(_ ctx: inout GraphicsContext, _ taille: CGSize, _ maintenant: Date) {
+    private func dessiner(_ ctx: inout GraphicsContext, _ taille: CGSize, _ maintenant: Date, _ cadres: [String: CGRect]) {
+        let base = ctx
         let etat = JeuHumalis.etat(id)
         let liste = formes()
         etat.camera = camera(liste)
@@ -763,11 +769,41 @@ struct SceneHumalis: View {
         let cam = etat.camera
         ctx.scaleBy(x: cam.z, y: cam.z)
         ctx.translateBy(x: -cam.x, y: -cam.y)
+        peindreFormes(&ctx, liste, etat, (cam.x, cam.y, largeur / cam.z, hauteur / cam.z), 1 / max(0.01, echelle * cam.z))
+        if !etat.orphelines.isEmpty { peindre(&ctx, etat.orphelines) }
+        vuesDessus(base, taille, liste, etat, cadres)
+    }
+
+    /// Les vues de dessus (I3) : toute la scène (ou le monde de la caméra) réduite dans sa case, et un cadre blanc
+    /// autour de ce que voit la caméra. La case est posée par « par-dessus la scene » (CaseVueDessusHumalis).
+    private func vuesDessus(_ base: GraphicsContext, _ taille: CGSize, _ liste: [FormeJeu], _ etat: EtatScene, _ cadres: [String: CGRect]) {
+        let monde = liste.last(where: { $0.genre == "k" })
+        let ml = max(1, monde?.l ?? largeur), mh = max(1, monde?.h ?? hauteur)
+        let cam = etat.camera
+        for f in liste where f.genre == "d" {
+            guard let n = cadres["\(id)#\(f.q)"] else { continue }
+            let r = CGRect(x: n.minX * taille.width, y: n.minY * taille.height, width: n.width * taille.width, height: n.height * taille.height)
+            guard r.width > 0, r.height > 0 else { continue }
+            var k = base
+            k.clip(to: Path(r))
+            let couleurFond = fond.flatMap { JeuHumalis.couleur($0) } ?? Color(red: 0.063, green: 0.078, blue: 0.1, opacity: 0.72)
+            k.fill(Path(r), with: .color(couleurFond))
+            let s = min(r.width / ml, r.height / mh)
+            k.translateBy(x: r.minX + (r.width - ml * s) / 2, y: r.minY + (r.height - mh * s) / 2)
+            k.scaleBy(x: s, y: s)
+            peindreFormes(&k, liste, etat, (0, 0, ml, mh), 1 / max(0.01, s))
+            if !etat.orphelines.isEmpty { peindre(&k, etat.orphelines) }
+            k.stroke(Path(CGRect(x: cam.x, y: cam.y, width: largeur / cam.z, height: hauteur / cam.z)), with: .color(.white), lineWidth: 2 / s)
+        }
+    }
+
+    /// Les formes, dans l'ordre du dessin, dans le repère déjà posé ; « vue » : ce qui est visible (pour les tuiles).
+    private func peindreFormes(_ ctx: inout GraphicsContext, _ liste: [FormeJeu], _ etat: EtatScene, _ vue: (x: Double, y: Double, l: Double, h: Double), _ pixel: Double) {
         var rangs: [Int: Int] = [:]
         for f in liste {
-            if f.genre == "k" { continue }
+            if f.genre == "k" || f.genre == "d" { continue }
             if f.genre == "u" {
-                tuiles(&ctx, f, cam, 1 / max(0.01, echelle * cam.z))
+                tuiles(&ctx, f, vue, pixel)
                 continue
             }
             if f.genre == "p" {
@@ -826,7 +862,83 @@ struct SceneHumalis: View {
                 continue
             }
         }
-        if !etat.orphelines.isEmpty { peindre(&ctx, etat.orphelines) }
+    }
+}
+
+// ─── L'interface par-dessus une scène (I1 à I3) ───
+
+${vueDessusSwift()}
+/// Les cases des vues de dessus posées à l'écran : « <id de la scène>#<rang> » → leur cadre, en parts de la scène.
+@MainActor @Observable final class CasesVueDessusHumalis {
+    static let partage = CasesVueDessusHumalis()
+    var cadres: [String: CGRect] = [:]
+}
+
+private struct TailleSceneHumalis: EnvironmentKey { static let defaultValue = CGSize.zero }
+extension EnvironmentValues {
+    /// La taille de la scène à l'écran, pour les éléments de « par-dessus la scene ».
+    var tailleSceneHumalis: CGSize {
+        get { self[TailleSceneHumalis.self] }
+        set { self[TailleSceneHumalis.self] = newValue }
+    }
+}
+
+/// « par-dessus la scene » : posé en .overlay sur la scène, hors de son élément d'accessibilité (VoiceOver lit chaque
+/// élément). Une marge de ${MARGE_PAR_DESSUS} points, et au moins la zone sûre de l'écran (encoche, coins arrondis).
+struct ParDessusHumalis<Contenu: View>: View {
+    let scene: String
+    @ViewBuilder let contenu: () -> Contenu
+    var body: some View {
+        GeometryReader { g in
+            ZStack { contenu() }
+                .padding(EdgeInsets(top: max(${MARGE_PAR_DESSUS}, g.safeAreaInsets.top), leading: max(${MARGE_PAR_DESSUS}, g.safeAreaInsets.leading), bottom: max(${MARGE_PAR_DESSUS}, g.safeAreaInsets.bottom), trailing: max(${MARGE_PAR_DESSUS}, g.safeAreaInsets.trailing)))
+                .frame(width: g.size.width, height: g.size.height)
+                .environment(\.tailleSceneHumalis, g.size)
+        }
+        .coordinateSpace(name: scene)
+    }
+}
+
+/// Une des neuf places : ses éléments empilés du bord vers le centre (en bas, le premier écrit est au bord).
+struct PlaceHumalis<Contenu: View>: View {
+    let alignement: Alignment
+    @ViewBuilder let contenu: () -> Contenu
+    var body: some View {
+        VStack(alignment: alignement.horizontal, spacing: ${ESPACE_PAR_DESSUS}) { contenu() }
+            .multilineTextAlignment(alignement.horizontal == .center ? .center : alignement.horizontal == .trailing ? .trailing : .leading)
+            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: alignement)
+            .accessibilityElement(children: .contain)
+    }
+}
+
+/// La case d'une vue de dessus (« vue de dessus de 160 par 160 en bas a gauche ») : une part de la scène ; la scène y
+/// dessine sa seconde passe. Son cadre est publié pour la scène tant qu'elle est à l'écran.
+struct CaseVueDessusHumalis: View {
+    let scene: String
+    let rang: Int
+    let largeur: Double
+    let hauteur: Double
+    let largeurScene: Double
+    @Environment(\.tailleSceneHumalis) private var tailleScene
+    var body: some View {
+        let l = tailleScene.width * largeur / max(1, largeurScene)
+        RoundedRectangle(cornerRadius: 4)
+            .strokeBorder(Color.white.opacity(0.85), lineWidth: 2)
+            .frame(width: l, height: l * hauteur / max(1, largeur))
+            .background(GeometryReader { g in
+                Color.clear
+                    .onAppear { publier(g.frame(in: .named(scene))) }
+                    .onChange(of: g.frame(in: .named(scene))) { _, cadre in publier(cadre) }
+            })
+            .onDisappear { CasesVueDessusHumalis.partage.cadres["\(scene)#\(rang)"] = nil }
+            .accessibilityElement()
+            .accessibilityLabel("Vue de dessus")
+            .accessibilityAddTraits(.isImage)
+    }
+    private func publier(_ f: CGRect) {
+        guard tailleScene.width > 0, tailleScene.height > 0 else { return }
+        let n = CGRect(x: f.minX / tailleScene.width, y: f.minY / tailleScene.height, width: f.width / tailleScene.width, height: f.height / tailleScene.height)
+        if CasesVueDessusHumalis.partage.cadres["\(scene)#\(rang)"] != n { CasesVueDessusHumalis.partage.cadres["\(scene)#\(rang)"] = n }
     }
 }
 `;

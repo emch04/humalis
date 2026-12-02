@@ -208,6 +208,8 @@ CielHumalis cielSommets(uint id : SV_VertexID) {
 }
 float4 cielPixels(CielHumalis e) : SV_TARGET {
   int mode = (int)uReglagesCiel.x;
+  // Un fond uni (la case d'une vue de dessus) : la couleur est dans uSoleilCielParam.
+  if (mode == 3) return float4(uSoleilCielParam.xyz, 1.0);
   if (mode == 0) {
     return float4(lerp(float3(${CIEL.bas.map(reelHlsl).join(', ')}), float3(${CIEL.haut.map(reelHlsl).join(', ')}), saturate(e.ecran.y * 1.2 - 0.1)), 1.0);
   }
@@ -311,6 +313,8 @@ public sealed class Forme3dJeu
     public string? Morceau { get; init; }
     public Func<List<Forme3dJeu>>? CorpsZone { get; init; }
     public string ProprietaireZone { get; set; } = "__global__";
+    /// <summary>L'interface par-dessus une scène (I3) : la vue de dessus (genre « dessus », son rang dans K) et sa hauteur.</summary>
+    public double? HauteurVue { get; init; }
 }
 
 /// <summary>La physique d'une scène 3d (niveau 4) : fournie par Humalis/Physique.cs (Jolt) quand la page en a.</summary>
@@ -1052,7 +1056,9 @@ public sealed class Scene3dHumalis : FrameworkElement
     private ID3D11InputLayout? disposition, dispositionPeau, dispositionInstances;
     private ID3D11Buffer? cbObjet, cbLumieres, cbCiel, cbOs;
     private ID3D11SamplerState? echantillon, echantillonOmbre;
-    private ID3D11RasterizerState? raster, rasterOmbre, rasterTerrain, rasterOmbreTerrain;
+    private ID3D11RasterizerState? raster, rasterOmbre, rasterTerrain, rasterOmbreTerrain, rasterDecoupe, rasterTerrainDecoupe;
+    /// <summary>L'identifiant de la scène : il retrouve les cases de ses vues de dessus (CasesVueDessusHumalis).</summary>
+    private readonly string idScene;
     private ID3D11DepthStencilState? avecProfondeur, sansProfondeur;
     private ID3D11ShaderResourceView? blanc, normaleNeutre;
     private readonly Dictionary<string, (ID3D11Buffer P, ID3D11Buffer N, ID3D11Buffer U, ID3D11Buffer I, int Nombre)> tampons = new();
@@ -1138,6 +1144,7 @@ public sealed class Scene3dHumalis : FrameworkElement
     {
         this.physique = physique;
         this.gravite = gravite;
+        idScene = id;
         this.largeur = largeur;
         this.hauteur = hauteur;
         this.fond = fond;
@@ -1280,6 +1287,9 @@ public sealed class Scene3dHumalis : FrameworkElement
             rasterOmbre = appareil.CreateRasterizerState(new RasterizerDescription(CullMode.None, FillMode.Solid) { FrontCounterClockwise = true, DepthClipEnable = true, DepthBias = 2, SlopeScaledDepthBias = 4f });
             rasterTerrain = appareil.CreateRasterizerState(new RasterizerDescription(CullMode.Back, FillMode.Solid) { FrontCounterClockwise = true, DepthClipEnable = true });
             rasterOmbreTerrain = appareil.CreateRasterizerState(new RasterizerDescription(CullMode.Back, FillMode.Solid) { FrontCounterClockwise = true, DepthClipEnable = true, DepthBias = 2, SlopeScaledDepthBias = 4f });
+            // La vue de dessus (I3) : les mêmes, découpés au rectangle de sa case.
+            rasterDecoupe = appareil.CreateRasterizerState(new RasterizerDescription(CullMode.None, FillMode.Solid) { FrontCounterClockwise = true, DepthClipEnable = true, ScissorEnable = true });
+            rasterTerrainDecoupe = appareil.CreateRasterizerState(new RasterizerDescription(CullMode.Back, FillMode.Solid) { FrontCounterClockwise = true, DepthClipEnable = true, ScissorEnable = true });
             avecProfondeur = appareil.CreateDepthStencilState(new DepthStencilDescription(true, DepthWriteMask.All, ComparisonFunction.Less));
             sansProfondeur = appareil.CreateDepthStencilState(new DepthStencilDescription(false, DepthWriteMask.Zero, ComparisonFunction.Always));
             blanc = Texture(new byte[] { 255, 255, 255, 255 }, 1, 1, genererMips: false);
@@ -2313,17 +2323,6 @@ public sealed class Scene3dHumalis : FrameworkElement
             c.PSSetShaderResource(2, (pano?.Fond ?? cubeVideSrv)!);
             c.Draw(3, 0);
         }
-        c.OMSetDepthStencilState(avecProfondeur);
-        c.IASetInputLayout(disposition);
-        c.VSSetShader(vs);
-        c.PSSetShader(ps);
-        c.VSSetConstantBuffer(0, cbObjet);
-        c.VSSetConstantBuffer(3, cbOs);
-        c.PSSetConstantBuffer(1, cbLumieres);
-        c.PSSetSampler(0, echantillon);
-        c.PSSetSampler(1, echantillonOmbre);
-        c.PSSetShaderResource(1, (cascades is not null ? ombreSrv : ombreVideSrv)!);
-        c.PSSetShaderResource(2, (pano?.Reflets ?? cubeVideSrv)!);
         var baseOmbres = (6 + 2 * ${entierCs(LUMIERES_MAX)}) * 4;
         var lum = new float[(13 + 2 * ${entierCs(LUMIERES_MAX)} + 4 * ${entierCs(CASCADES_OMBRES)}) * 4];
         lum[0] = (float)o[0]; lum[1] = (float)o[1]; lum[2] = (float)o[2];
@@ -2361,194 +2360,257 @@ public sealed class Scene3dHumalis : FrameworkElement
         lum[basePostOmbres + 7] = nuagesVal;
         lum[basePostOmbres + 12] = (float)soleilVers[0]; lum[basePostOmbres + 13] = (float)soleilVers[1]; lum[basePostOmbres + 14] = (float)soleilVers[2];
 
-        var pipeActif = 0;
-        void RemplirMateriauRiche(
-            float[] couleur, double metal, double rugosite, bool recoitOmbre,
-            ID3D11ShaderResourceView? tex, ID3D11ShaderResourceView? relief, ID3D11ShaderResourceView? carteRug, double repetition,
-            (float[] Couleur, double Metal, double Rugosite, ID3D11ShaderResourceView? Tex, ID3D11ShaderResourceView? Relief, ID3D11ShaderResourceView? CarteRug, double Repetition)? pente)
+        // La passe de couleur : la vue principale (avec ombres et brouillard), puis chaque vue de dessus dans sa case (I3).
+        void PasseCouleur(float[] vp, double[] o, bool principale)
         {
-            lum[4] = couleur[0]; lum[5] = couleur[1]; lum[6] = couleur[2]; lum[7] = 1;
-            lum[8] = (float)Math.Max(0, Math.Min(1, metal)); lum[9] = (float)Math.Max(0, Math.Min(1, rugosite)); lum[10] = lumieres.Count; lum[11] = recoitOmbre ? 1f : 0f;
-            lum[basePostOmbres + 16] = (float)Math.Max(0.0001d, repetition);
-            lum[basePostOmbres + 17] = relief is not null ? 1f : 0f;
-            lum[basePostOmbres + 18] = pente is not null ? 1f : 0f;
-            lum[basePostOmbres + 19] = pente?.Relief is not null ? 1f : 0f;
-            if (pente is var (pc, pm, pr, pTex, pRel, pRug, pRep))
+            var pipeActif = 0;
+            c.OMSetDepthStencilState(avecProfondeur);
+            c.IASetInputLayout(disposition);
+            c.VSSetShader(vs);
+            c.PSSetShader(ps);
+            c.VSSetConstantBuffer(0, cbObjet);
+            c.VSSetConstantBuffer(3, cbOs);
+            c.PSSetConstantBuffer(1, cbLumieres);
+            c.PSSetSampler(0, echantillon);
+            c.PSSetSampler(1, echantillonOmbre);
+            c.PSSetShaderResource(1, (cascades is not null ? ombreSrv : ombreVideSrv)!);
+            c.PSSetShaderResource(2, (pano?.Reflets ?? cubeVideSrv)!);
+            c.RSSetState(principale ? raster : rasterDecoupe);
+            lum[0] = (float)o[0]; lum[1] = (float)o[1]; lum[2] = (float)o[2];
+            if (!principale) { lum[basePostOmbres + 4] = 0; lum[basePostOmbres + 5] = 0; }
+            void RemplirMateriauRiche(
+                float[] couleur, double metal, double rugosite, bool recoitOmbre,
+                ID3D11ShaderResourceView? tex, ID3D11ShaderResourceView? relief, ID3D11ShaderResourceView? carteRug, double repetition,
+                (float[] Couleur, double Metal, double Rugosite, ID3D11ShaderResourceView? Tex, ID3D11ShaderResourceView? Relief, ID3D11ShaderResourceView? CarteRug, double Repetition)? pente)
             {
-                lum[basePostOmbres + 20] = pc[0]; lum[basePostOmbres + 21] = pc[1]; lum[basePostOmbres + 22] = pc[2]; lum[basePostOmbres + 23] = 1f;
-                lum[basePostOmbres + 24] = (float)Math.Max(0, Math.Min(1, pm));
-                lum[basePostOmbres + 25] = (float)Math.Max(0, Math.Min(1, pr));
-                lum[basePostOmbres + 26] = (float)Math.Max(0.0001d, pRep);
-                lum[basePostOmbres + 27] = 0f;
-                c.PSSetShaderResource(5, (pTex ?? blanc)!);
-                c.PSSetShaderResource(6, (pRel ?? normaleNeutre)!);
-                c.PSSetShaderResource(7, (pRug ?? blanc)!);
-            }
-            else
-            {
-                lum[basePostOmbres + 20] = 1f; lum[basePostOmbres + 21] = 1f; lum[basePostOmbres + 22] = 1f; lum[basePostOmbres + 23] = 1f;
-                lum[basePostOmbres + 24] = 0f; lum[basePostOmbres + 25] = 0.5f; lum[basePostOmbres + 26] = 1f; lum[basePostOmbres + 27] = 0f;
-                c.PSSetShaderResource(5, blanc!);
-                c.PSSetShaderResource(6, normaleNeutre!);
-                c.PSSetShaderResource(7, blanc!);
-            }
-            c.UpdateSubresource<float>(lum, cbLumieres!);
-            c.PSSetShaderResource(0, (tex ?? blanc)!);
-            c.PSSetShaderResource(3, (relief ?? normaleNeutre)!);
-            c.PSSetShaderResource(4, (carteRug ?? blanc)!);
-        }
-        void Tracer((ID3D11Buffer P, ID3D11Buffer N, ID3D11Buffer U, ID3D11Buffer I, int Nombre) g, float[] modele, float[] couleur, double metal, double rugosite, ID3D11ShaderResourceView? tex, bool recoitOmbre, ID3D11ShaderResourceView? relief = null, ID3D11ShaderResourceView? carteRug = null, double repetition = 1.0, (float[] Couleur, double Metal, double Rugosite, ID3D11ShaderResourceView? Tex, ID3D11ShaderResourceView? Relief, ID3D11ShaderResourceView? CarteRug, double Repetition)? pente = null)
-        {
-            if (pipeActif != 0) { c.IASetInputLayout(disposition); c.VSSetShader(vs); pipeActif = 0; }
-            c.UpdateSubresource<float>(modele.Concat(vp).Concat(M3.Normales(modele)).ToArray(), cbObjet!);
-            RemplirMateriauRiche(couleur, metal, rugosite, recoitOmbre, tex, relief, carteRug, repetition, pente);
-            c.IASetVertexBuffers(0, new[] { g.P, g.N, g.U }, new uint[] { 12, 12, 8 }, new uint[] { 0, 0, 0 });
-            c.IASetIndexBuffer(g.I, Format.R32_UInt, 0);
-            c.DrawIndexed((uint)g.Nombre, 0, 0);
-        }
-        void TracerPeau((ID3D11Buffer P, ID3D11Buffer N, ID3D11Buffer U, ID3D11Buffer J, ID3D11Buffer W, ID3D11Buffer I, int Nombre) g, float[] modele, float[] couleur, double metal, double rugosite, ID3D11ShaderResourceView? tex, bool recoitOmbre, ID3D11ShaderResourceView? relief = null, ID3D11ShaderResourceView? carteRug = null)
-        {
-            if (pipeActif != 1) { c.IASetInputLayout(dispositionPeau); c.VSSetShader(vsPeau); pipeActif = 1; }
-            c.UpdateSubresource<float>(tamponOs, cbOs!);
-            c.UpdateSubresource<float>(modele.Concat(vp).Concat(M3.Normales(modele)).ToArray(), cbObjet!);
-            RemplirMateriauRiche(couleur, metal, rugosite, recoitOmbre, tex, relief, carteRug, 1.0, null);
-            c.IASetVertexBuffers(0, new[] { g.P, g.N, g.U, g.J, g.W }, new uint[] { 12, 12, 8, 16, 16 }, new uint[] { 0, 0, 0, 0, 0 });
-            c.IASetIndexBuffer(g.I, Format.R32_UInt, 0);
-            c.DrawIndexed((uint)g.Nombre, 0, 0);
-        }
-        void TracerInstances((ID3D11Buffer P, ID3D11Buffer N, ID3D11Buffer U, ID3D11Buffer I, int Nombre) g, float[] modele, ID3D11Buffer bufInst, int nbInst, float[] couleur, double metal, double rugosite, ID3D11ShaderResourceView? tex, bool recoitOmbre, ID3D11ShaderResourceView? relief = null, ID3D11ShaderResourceView? carteRug = null)
-        {
-            if (nbInst <= 0) return;
-            if (pipeActif != 2) { c.IASetInputLayout(dispositionInstances); c.VSSetShader(vsInstances); pipeActif = 2; }
-            c.UpdateSubresource<float>(modele.Concat(vp).Concat(M3.Normales(modele)).ToArray(), cbObjet!);
-            RemplirMateriauRiche(couleur, metal, rugosite, recoitOmbre, tex, relief, carteRug, 1.0, null);
-            c.IASetVertexBuffers(0, new[] { g.P, g.N, g.U, bufInst }, new uint[] { 12, 12, 8, 64 }, new uint[] { 0, 0, 0, 0 });
-            c.IASetIndexBuffer(g.I, Format.R32_UInt, 0);
-            c.DrawIndexedInstanced((uint)g.Nombre, (uint)nbInst, 0, 0, 0);
-        }
-        ID3D11ShaderResourceView? TexRessource(string? nom, ID3D11ShaderResourceView? defaut = null, string zone = "__global__") =>
-            nom is string nt ? TextureDe(nt, () => Medias.Adresse(nt) is Uri u ? File.ReadAllBytes(u.LocalPath) : null, defaut, zone) : null;
-        for (var numero = 0; numero < liste.Count; numero++)
-        {
-            var f = liste[numero];
-            var zProp = f.ProprietaireZone;
-            var position = new[] { (float)f.X, (float)f.Y, (float)f.Z };
-            // Un corps qui bouge (niveau 4) se dessine tourné comme lui.
-            var rotation = (f.Ph == 1 ? monde?.Orientation(numero) : null) ?? M3.Quaternion(f.Rx, f.Ry, f.Rz);
-            var e = (float)f.E;
-            if (f.Genre is "cube" or "sphere" or "plan")
-            {
-                var taille = f.Genre == "sphere" ? new[] { (float)(2 * f.R), (float)(2 * f.R), (float)(2 * f.R) } : new[] { (float)f.L, f.Genre == "plan" ? 1 : (float)f.H, (float)f.P };
-                var mat = f.Materiau is string nm && mats.TryGetValue(nm, out var mm) ? mm : null;
-                var tex = TexRessource(mat?.Texture, null, zProp);
-                var relief = TexRessource(mat?.Relief, normaleNeutre, zProp);
-                var carteRug = TexRessource(mat?.CarteRugosite, null, zProp);
-                var rugVal = mat?.Rugosite ?? (mat?.CarteRugosite is not null ? 1.0 : 0.5);
-                Tracer(tampons[f.Genre], M3.TRS(position, rotation, taille.Select(t => t * e).ToArray()), M3.Lineaire(mat?.Couleur ?? f.Couleur, new[] { 0.8f, 0.8f, 0.8f }), mat?.Metal ?? 0, rugVal, tex, !f.SansOmbre, relief, carteRug, mat?.Repetition ?? 1.0);
-            }
-            else if (f.Genre is "mod" or "veh" && posesParForme.TryGetValue(numero, out var info))
-            {
-                var (nom, modele, mondes) = info;
-                AcquerirRessource(zProp, "modele", nom);
-                var racine = M3.TRS(position, rotation, new[] { e, e, e });
-                for (var i = 0; i < modele.Noeuds.Count; i++)
+                lum[4] = couleur[0]; lum[5] = couleur[1]; lum[6] = couleur[2]; lum[7] = 1;
+                lum[8] = (float)Math.Max(0, Math.Min(1, metal)); lum[9] = (float)Math.Max(0, Math.Min(1, rugosite)); lum[10] = lumieres.Count; lum[11] = recoitOmbre && principale ? 1f : 0f;
+                lum[basePostOmbres + 16] = (float)Math.Max(0.0001d, repetition);
+                lum[basePostOmbres + 17] = relief is not null ? 1f : 0f;
+                lum[basePostOmbres + 18] = pente is not null ? 1f : 0f;
+                lum[basePostOmbres + 19] = pente?.Relief is not null ? 1f : 0f;
+                if (pente is var (pc, pm, pr, pTex, pRel, pRug, pRep))
                 {
-                    var noeud = modele.Noeuds[i];
-                    if (noeud.Maillage is not int maillage || maillage >= modele.Primitives.Count) continue;
-                    for (var k = 0; k < modele.Primitives[maillage].Count; k++)
-                    {
-                        var p = modele.Primitives[maillage][k];
-                        var mat = p.Materiau >= 0 && p.Materiau < modele.Materiaux.Count ? modele.Materiaux[p.Materiau] : null;
-                        var couleur = mat?.Couleur ?? new[] { 0.8f, 0.8f, 0.8f, 1 };
-                        var tex = mat?.Texture is int idx ? TextureDe($"{nom}#image{idx}", () => idx < modele.Images.Count ? modele.Images[idx] : null, null, zProp) : null;
-                        var relief = mat?.Relief is int idxR ? TextureDe($"{nom}#relief{idxR}", () => idxR < modele.Images.Count ? modele.Images[idxR] : null, normaleNeutre, zProp) : null;
-                        var carteRug = mat?.CarteRugosite is int idxG ? TextureDe($"{nom}#rug{idxG}", () => idxG < modele.Images.Count ? modele.Images[idxG] : null, null, zProp) : null;
-                        if (noeud.Peau is int peau && p.J is not null && p.W is not null)
-                        {
-                            var cleP = $"{nom}#{maillage}#{k}#peau";
-                            if (!tamponsPeau.TryGetValue(cleP, out var tp)) tamponsPeau[cleP] = tp = TamponPeau(p.P, p.N, p.U, p.J, p.W, p.I);
-                            AcquerirRessource(zProp, "tamponPeau", cleP);
-                            modele.MatricesOs(peau, mondes, tamponOs);
-                            TracerPeau(tp, racine, couleur, mat?.Metal ?? 0, mat?.Rugosite ?? 0.5, tex, !f.SansOmbre, relief, carteRug);
-                        }
-                        else
-                        {
-                            var cle = $"{nom}#{maillage}#{k}";
-                            if (!tampons.TryGetValue(cle, out var t)) tampons[cle] = t = Tampon(p.P, p.N, p.U, p.I, false);
-                            AcquerirRessource(zProp, "tampon", cle);
-                            Tracer(t, M3.Multiplier(racine, mondes[i]), couleur, mat?.Metal ?? 0, mat?.Rugosite ?? 0.5, tex, !f.SansOmbre, relief, carteRug);
-                        }
-                    }
+                    lum[basePostOmbres + 20] = pc[0]; lum[basePostOmbres + 21] = pc[1]; lum[basePostOmbres + 22] = pc[2]; lum[basePostOmbres + 23] = 1f;
+                    lum[basePostOmbres + 24] = (float)Math.Max(0, Math.Min(1, pm));
+                    lum[basePostOmbres + 25] = (float)Math.Max(0, Math.Min(1, pr));
+                    lum[basePostOmbres + 26] = (float)Math.Max(0.0001d, pRep);
+                    lum[basePostOmbres + 27] = 0f;
+                    c.PSSetShaderResource(5, (pTex ?? blanc)!);
+                    c.PSSetShaderResource(6, (pRel ?? normaleNeutre)!);
+                    c.PSSetShaderResource(7, (pRug ?? blanc)!);
                 }
-            }
-            else if (f.Genre == "mods" && lotsParForme.TryGetValue(numero, out var infoLot))
-            {
-                void TracerLot(Modele3dHumalis? mod, string? nomMod, float[][]? mondes, TamponGpuInstancesD3d gpu)
+                else
                 {
-                    if (mod is null || nomMod is null || mondes is null || gpu.Buffer is null || gpu.Nb <= 0) return;
-                    AcquerirRessource(zProp, "modele", nomMod);
-                    for (var i = 0; i < mod.Noeuds.Count; i++)
+                    lum[basePostOmbres + 20] = 1f; lum[basePostOmbres + 21] = 1f; lum[basePostOmbres + 22] = 1f; lum[basePostOmbres + 23] = 1f;
+                    lum[basePostOmbres + 24] = 0f; lum[basePostOmbres + 25] = 0.5f; lum[basePostOmbres + 26] = 1f; lum[basePostOmbres + 27] = 0f;
+                    c.PSSetShaderResource(5, blanc!);
+                    c.PSSetShaderResource(6, normaleNeutre!);
+                    c.PSSetShaderResource(7, blanc!);
+                }
+                c.UpdateSubresource<float>(lum, cbLumieres!);
+                c.PSSetShaderResource(0, (tex ?? blanc)!);
+                c.PSSetShaderResource(3, (relief ?? normaleNeutre)!);
+                c.PSSetShaderResource(4, (carteRug ?? blanc)!);
+            }
+            void Tracer((ID3D11Buffer P, ID3D11Buffer N, ID3D11Buffer U, ID3D11Buffer I, int Nombre) g, float[] modele, float[] couleur, double metal, double rugosite, ID3D11ShaderResourceView? tex, bool recoitOmbre, ID3D11ShaderResourceView? relief = null, ID3D11ShaderResourceView? carteRug = null, double repetition = 1.0, (float[] Couleur, double Metal, double Rugosite, ID3D11ShaderResourceView? Tex, ID3D11ShaderResourceView? Relief, ID3D11ShaderResourceView? CarteRug, double Repetition)? pente = null)
+            {
+                if (pipeActif != 0) { c.IASetInputLayout(disposition); c.VSSetShader(vs); pipeActif = 0; }
+                c.UpdateSubresource<float>(modele.Concat(vp).Concat(M3.Normales(modele)).ToArray(), cbObjet!);
+                RemplirMateriauRiche(couleur, metal, rugosite, recoitOmbre, tex, relief, carteRug, repetition, pente);
+                c.IASetVertexBuffers(0, new[] { g.P, g.N, g.U }, new uint[] { 12, 12, 8 }, new uint[] { 0, 0, 0 });
+                c.IASetIndexBuffer(g.I, Format.R32_UInt, 0);
+                c.DrawIndexed((uint)g.Nombre, 0, 0);
+            }
+            void TracerPeau((ID3D11Buffer P, ID3D11Buffer N, ID3D11Buffer U, ID3D11Buffer J, ID3D11Buffer W, ID3D11Buffer I, int Nombre) g, float[] modele, float[] couleur, double metal, double rugosite, ID3D11ShaderResourceView? tex, bool recoitOmbre, ID3D11ShaderResourceView? relief = null, ID3D11ShaderResourceView? carteRug = null)
+            {
+                if (pipeActif != 1) { c.IASetInputLayout(dispositionPeau); c.VSSetShader(vsPeau); pipeActif = 1; }
+                c.UpdateSubresource<float>(tamponOs, cbOs!);
+                c.UpdateSubresource<float>(modele.Concat(vp).Concat(M3.Normales(modele)).ToArray(), cbObjet!);
+                RemplirMateriauRiche(couleur, metal, rugosite, recoitOmbre, tex, relief, carteRug, 1.0, null);
+                c.IASetVertexBuffers(0, new[] { g.P, g.N, g.U, g.J, g.W }, new uint[] { 12, 12, 8, 16, 16 }, new uint[] { 0, 0, 0, 0, 0 });
+                c.IASetIndexBuffer(g.I, Format.R32_UInt, 0);
+                c.DrawIndexed((uint)g.Nombre, 0, 0);
+            }
+            void TracerInstances((ID3D11Buffer P, ID3D11Buffer N, ID3D11Buffer U, ID3D11Buffer I, int Nombre) g, float[] modele, ID3D11Buffer bufInst, int nbInst, float[] couleur, double metal, double rugosite, ID3D11ShaderResourceView? tex, bool recoitOmbre, ID3D11ShaderResourceView? relief = null, ID3D11ShaderResourceView? carteRug = null)
+            {
+                if (nbInst <= 0) return;
+                if (pipeActif != 2) { c.IASetInputLayout(dispositionInstances); c.VSSetShader(vsInstances); pipeActif = 2; }
+                c.UpdateSubresource<float>(modele.Concat(vp).Concat(M3.Normales(modele)).ToArray(), cbObjet!);
+                RemplirMateriauRiche(couleur, metal, rugosite, recoitOmbre, tex, relief, carteRug, 1.0, null);
+                c.IASetVertexBuffers(0, new[] { g.P, g.N, g.U, bufInst }, new uint[] { 12, 12, 8, 64 }, new uint[] { 0, 0, 0, 0 });
+                c.IASetIndexBuffer(g.I, Format.R32_UInt, 0);
+                c.DrawIndexedInstanced((uint)g.Nombre, (uint)nbInst, 0, 0, 0);
+            }
+            ID3D11ShaderResourceView? TexRessource(string? nom, ID3D11ShaderResourceView? defaut = null, string zone = "__global__") =>
+                nom is string nt ? TextureDe(nt, () => Medias.Adresse(nt) is Uri u ? File.ReadAllBytes(u.LocalPath) : null, defaut, zone) : null;
+            for (var numero = 0; numero < liste.Count; numero++)
+            {
+                var f = liste[numero];
+                var zProp = f.ProprietaireZone;
+                var position = new[] { (float)f.X, (float)f.Y, (float)f.Z };
+                // Un corps qui bouge (niveau 4) se dessine tourné comme lui.
+                var rotation = (f.Ph == 1 ? monde?.Orientation(numero) : null) ?? M3.Quaternion(f.Rx, f.Ry, f.Rz);
+                var e = (float)f.E;
+                if (f.Genre is "cube" or "sphere" or "plan")
+                {
+                    var taille = f.Genre == "sphere" ? new[] { (float)(2 * f.R), (float)(2 * f.R), (float)(2 * f.R) } : new[] { (float)f.L, f.Genre == "plan" ? 1 : (float)f.H, (float)f.P };
+                    var mat = f.Materiau is string nm && mats.TryGetValue(nm, out var mm) ? mm : null;
+                    var tex = TexRessource(mat?.Texture, null, zProp);
+                    var relief = TexRessource(mat?.Relief, normaleNeutre, zProp);
+                    var carteRug = TexRessource(mat?.CarteRugosite, null, zProp);
+                    var rugVal = mat?.Rugosite ?? (mat?.CarteRugosite is not null ? 1.0 : 0.5);
+                    Tracer(tampons[f.Genre], M3.TRS(position, rotation, taille.Select(t => t * e).ToArray()), M3.Lineaire(mat?.Couleur ?? f.Couleur, new[] { 0.8f, 0.8f, 0.8f }), mat?.Metal ?? 0, rugVal, tex, !f.SansOmbre, relief, carteRug, mat?.Repetition ?? 1.0);
+                }
+                else if (f.Genre is "mod" or "veh" && posesParForme.TryGetValue(numero, out var info))
+                {
+                    var (nom, modele, mondes) = info;
+                    AcquerirRessource(zProp, "modele", nom);
+                    var racine = M3.TRS(position, rotation, new[] { e, e, e });
+                    for (var i = 0; i < modele.Noeuds.Count; i++)
                     {
-                        var noeud = mod.Noeuds[i];
-                        if (noeud.Maillage is not int maillage || maillage >= mod.Primitives.Count) continue;
-                        for (var k = 0; k < mod.Primitives[maillage].Count; k++)
+                        var noeud = modele.Noeuds[i];
+                        if (noeud.Maillage is not int maillage || maillage >= modele.Primitives.Count) continue;
+                        for (var k = 0; k < modele.Primitives[maillage].Count; k++)
                         {
-                            var p = mod.Primitives[maillage][k];
-                            var mat = p.Materiau >= 0 && p.Materiau < mod.Materiaux.Count ? mod.Materiaux[p.Materiau] : null;
+                            var p = modele.Primitives[maillage][k];
+                            var mat = p.Materiau >= 0 && p.Materiau < modele.Materiaux.Count ? modele.Materiaux[p.Materiau] : null;
                             var couleur = mat?.Couleur ?? new[] { 0.8f, 0.8f, 0.8f, 1 };
-                            var tex = mat?.Texture is int idx ? TextureDe($"{nomMod}#image{idx}", () => idx < mod.Images.Count ? mod.Images[idx] : null, null, zProp) : null;
-                            var relief = mat?.Relief is int idxR ? TextureDe($"{nomMod}#relief{idxR}", () => idxR < mod.Images.Count ? mod.Images[idxR] : null, normaleNeutre, zProp) : null;
-                            var carteRug = mat?.CarteRugosite is int idxG ? TextureDe($"{nomMod}#rug{idxG}", () => idxG < mod.Images.Count ? mod.Images[idxG] : null, null, zProp) : null;
-                            var cle = $"{nomMod}#{maillage}#{k}";
-                            if (!tampons.TryGetValue(cle, out var t)) tampons[cle] = t = Tampon(p.P, p.N, p.U, p.I, false);
-                            AcquerirRessource(zProp, "tampon", cle);
-                            TracerInstances(t, mondes[i], gpu.Buffer, gpu.Nb, couleur, mat?.Metal ?? 0, mat?.Rugosite ?? 0.5, tex, !f.SansOmbre, relief, carteRug);
+                            var tex = mat?.Texture is int idx ? TextureDe($"{nom}#image{idx}", () => idx < modele.Images.Count ? modele.Images[idx] : null, null, zProp) : null;
+                            var relief = mat?.Relief is int idxR ? TextureDe($"{nom}#relief{idxR}", () => idxR < modele.Images.Count ? modele.Images[idxR] : null, normaleNeutre, zProp) : null;
+                            var carteRug = mat?.CarteRugosite is int idxG ? TextureDe($"{nom}#rug{idxG}", () => idxG < modele.Images.Count ? modele.Images[idxG] : null, null, zProp) : null;
+                            if (noeud.Peau is int peau && p.J is not null && p.W is not null)
+                            {
+                                var cleP = $"{nom}#{maillage}#{k}#peau";
+                                if (!tamponsPeau.TryGetValue(cleP, out var tp)) tamponsPeau[cleP] = tp = TamponPeau(p.P, p.N, p.U, p.J, p.W, p.I);
+                                AcquerirRessource(zProp, "tamponPeau", cleP);
+                                modele.MatricesOs(peau, mondes, tamponOs);
+                                TracerPeau(tp, racine, couleur, mat?.Metal ?? 0, mat?.Rugosite ?? 0.5, tex, !f.SansOmbre, relief, carteRug);
+                            }
+                            else
+                            {
+                                var cle = $"{nom}#{maillage}#{k}";
+                                if (!tampons.TryGetValue(cle, out var t)) tampons[cle] = t = Tampon(p.P, p.N, p.U, p.I, false);
+                                AcquerirRessource(zProp, "tampon", cle);
+                                Tracer(t, M3.Multiplier(racine, mondes[i]), couleur, mat?.Metal ?? 0, mat?.Rugosite ?? 0.5, tex, !f.SansOmbre, relief, carteRug);
+                            }
                         }
                     }
                 }
-                TracerLot(infoLot.ModP, infoLot.NomP, infoLot.MondesP, infoLot.Lot.GpuP);
-                TracerLot(infoLot.ModL, infoLot.NomL, infoLot.MondesL, infoLot.Lot.GpuL);
+                else if (f.Genre == "mods" && lotsParForme.TryGetValue(numero, out var infoLot))
+                {
+                    void TracerLot(Modele3dHumalis? mod, string? nomMod, float[][]? mondes, TamponGpuInstancesD3d gpu)
+                    {
+                        if (mod is null || nomMod is null || mondes is null || gpu.Buffer is null || gpu.Nb <= 0) return;
+                        AcquerirRessource(zProp, "modele", nomMod);
+                        for (var i = 0; i < mod.Noeuds.Count; i++)
+                        {
+                            var noeud = mod.Noeuds[i];
+                            if (noeud.Maillage is not int maillage || maillage >= mod.Primitives.Count) continue;
+                            for (var k = 0; k < mod.Primitives[maillage].Count; k++)
+                            {
+                                var p = mod.Primitives[maillage][k];
+                                var mat = p.Materiau >= 0 && p.Materiau < mod.Materiaux.Count ? mod.Materiaux[p.Materiau] : null;
+                                var couleur = mat?.Couleur ?? new[] { 0.8f, 0.8f, 0.8f, 1 };
+                                var tex = mat?.Texture is int idx ? TextureDe($"{nomMod}#image{idx}", () => idx < mod.Images.Count ? mod.Images[idx] : null, null, zProp) : null;
+                                var relief = mat?.Relief is int idxR ? TextureDe($"{nomMod}#relief{idxR}", () => idxR < mod.Images.Count ? mod.Images[idxR] : null, normaleNeutre, zProp) : null;
+                                var carteRug = mat?.CarteRugosite is int idxG ? TextureDe($"{nomMod}#rug{idxG}", () => idxG < mod.Images.Count ? mod.Images[idxG] : null, null, zProp) : null;
+                                var cle = $"{nomMod}#{maillage}#{k}";
+                                if (!tampons.TryGetValue(cle, out var t)) tampons[cle] = t = Tampon(p.P, p.N, p.U, p.I, false);
+                                AcquerirRessource(zProp, "tampon", cle);
+                                TracerInstances(t, mondes[i], gpu.Buffer, gpu.Nb, couleur, mat?.Metal ?? 0, mat?.Rugosite ?? 0.5, tex, !f.SansOmbre, relief, carteRug);
+                            }
+                        }
+                    }
+                    TracerLot(infoLot.ModP, infoLot.NomP, infoLot.MondesP, infoLot.Lot.GpuP);
+                    TracerLot(infoLot.ModL, infoLot.NomL, infoLot.MondesL, infoLot.Lot.GpuL);
+                }
+                else if (f.Genre == "terrain" && f.Terrain is string nomTerr && TuilesTerrain(nomTerr, f.L, f.P, f.H, zProp) is List<TuileGpu> tuiles)
+                {
+                    var mat = f.Materiau is string nm && mats.TryGetValue(nm, out var mm) ? mm : null;
+                    var tex = TexRessource(mat?.Texture, null, zProp);
+                    var relief = TexRessource(mat?.Relief, normaleNeutre, zProp);
+                    var carteRug = TexRessource(mat?.CarteRugosite, null, zProp);
+                    var rugVal = mat?.Rugosite ?? (mat?.CarteRugosite is not null ? 1.0 : 0.5);
+                    var matP = f.MateriauPente is string nmp && mats.TryGetValue(nmp, out var mmp) ? mmp : null;
+                    (float[] Couleur, double Metal, double Rugosite, ID3D11ShaderResourceView? Tex, ID3D11ShaderResourceView? Relief, ID3D11ShaderResourceView? CarteRug, double Repetition)? pente = null;
+                    if (matP is not null)
+                    {
+                        var rugP = matP.Rugosite ?? (matP.CarteRugosite is not null ? 1.0 : 0.5);
+                        pente = (M3.Lineaire(matP.Couleur, new[] { 0.8f, 0.8f, 0.8f }), matP.Metal, rugP, TexRessource(matP.Texture, null, zProp), TexRessource(matP.Relief, normaleNeutre, zProp), TexRessource(matP.CarteRugosite, null, zProp), matP.Repetition);
+                    }
+                    var matT = M3.TRS(position, new[] { 0f, 0f, 0f, 1f }, new[] { 1f, 1f, 1f });
+                    var colBase = M3.Lineaire(mat?.Couleur ?? f.Couleur, new[] { 0.8f, 0.8f, 0.8f });
+                    var distMax = Math.Max(f.L, f.P);
+                    c.RSSetState(principale ? rasterTerrain : rasterTerrainDecoupe);
+                    foreach (var tuile in tuiles)
+                    {
+                        var d = Math.Sqrt((f.X + tuile.Cx - o[0]) * (f.X + tuile.Cx - o[0]) + (f.Y + tuile.Cy - o[1]) * (f.Y + tuile.Cy - o[1]) + (f.Z + tuile.Cz - o[2]) * (f.Z + tuile.Cz - o[2]));
+                        // La vue de dessus prend le niveau de détail le plus grossier.
+                        var lod = !principale || d > distMax * 0.7d ? tuile.Niveaux.Count - 1 : d > distMax * 0.35d ? Math.Min(1, tuile.Niveaux.Count - 1) : 0;
+                        var nv = tuile.Niveaux[lod];
+                        Tracer((nv.P, nv.N, nv.U, nv.I, nv.Nombre), matT, colBase, mat?.Metal ?? 0, rugVal, tex, !f.SansOmbre, relief, carteRug, mat?.Repetition ?? 1.0, pente);
+                    }
+                    c.RSSetState(principale ? raster : rasterDecoupe);
+                }
             }
-            else if (f.Genre == "terrain" && f.Terrain is string nomTerr && TuilesTerrain(nomTerr, f.L, f.P, f.H, zProp) is List<TuileGpu> tuiles)
+            // Les dessins écrits à la main : après les formes, dans la même passe.
+            var rangs = new Dictionary<string, int>();
+            foreach (var f in liste)
             {
-                var mat = f.Materiau is string nm && mats.TryGetValue(nm, out var mm) ? mm : null;
-                var tex = TexRessource(mat?.Texture, null, zProp);
-                var relief = TexRessource(mat?.Relief, normaleNeutre, zProp);
-                var carteRug = TexRessource(mat?.CarteRugosite, null, zProp);
-                var rugVal = mat?.Rugosite ?? (mat?.CarteRugosite is not null ? 1.0 : 0.5);
-                var matP = f.MateriauPente is string nmp && mats.TryGetValue(nmp, out var mmp) ? mmp : null;
-                (float[] Couleur, double Metal, double Rugosite, ID3D11ShaderResourceView? Tex, ID3D11ShaderResourceView? Relief, ID3D11ShaderResourceView? CarteRug, double Repetition)? pente = null;
-                if (matP is not null)
-                {
-                    var rugP = matP.Rugosite ?? (matP.CarteRugosite is not null ? 1.0 : 0.5);
-                    pente = (M3.Lineaire(matP.Couleur, new[] { 0.8f, 0.8f, 0.8f }), matP.Metal, rugP, TexRessource(matP.Texture, null, zProp), TexRessource(matP.Relief, normaleNeutre, zProp), TexRessource(matP.CarteRugosite, null, zProp), matP.Repetition);
-                }
-                var matT = M3.TRS(position, new[] { 0f, 0f, 0f, 1f }, new[] { 1f, 1f, 1f });
-                var colBase = M3.Lineaire(mat?.Couleur ?? f.Couleur, new[] { 0.8f, 0.8f, 0.8f });
-                var distMax = Math.Max(f.L, f.P);
-                c.RSSetState(rasterTerrain);
-                foreach (var tuile in tuiles)
-                {
-                    var d = Math.Sqrt((f.X + tuile.Cx - o[0]) * (f.X + tuile.Cx - o[0]) + (f.Y + tuile.Cy - o[1]) * (f.Y + tuile.Cy - o[1]) + (f.Z + tuile.Cz - o[2]) * (f.Z + tuile.Cz - o[2]));
-                    var lod = d > distMax * 0.7d ? tuile.Niveaux.Count - 1 : d > distMax * 0.35d ? Math.Min(1, tuile.Niveaux.Count - 1) : 0;
-                    var nv = tuile.Niveaux[lod];
-                    Tracer((nv.P, nv.N, nv.U, nv.I, nv.Nombre), matT, colBase, mat?.Metal ?? 0, rugVal, tex, !f.SansOmbre, relief, carteRug, mat?.Repetition ?? 1.0, pente);
-                }
-                c.RSSetState(raster);
+                if (f.Genre != "natif" || f.Natif is not string nomNatif) continue;
+                var rang = rangs.TryGetValue(nomNatif, out var r) ? r : 0;
+                rangs[nomNatif] = rang + 1;
+                var cle = $"{nomNatif}#{rang}";
+                if (!dessins.TryGetValue(cle, out var d)) dessins[cle] = d = DessinsHumalis.Creer(nomNatif);
+                if (d is null) continue;
+                var e = (float)f.E;
+                d.Dessiner(new Contexte3dHumalis(appareil!, c, vp, M3.TRS(new[] { (float)f.X, (float)f.Y, (float)f.Z }, M3.Quaternion(f.Rx, f.Ry, f.Rz), new[] { e, e, e }), new[] { (float)o[0], (float)o[1], (float)o[2] }, temps, f.Reglages));
             }
         }
-        // Les dessins écrits à la main : après les formes, dans la même passe.
-        var rangs = new Dictionary<string, int>();
-        foreach (var f in liste)
+        PasseCouleur(vp, o, true);
+        // Les vues de dessus (« par-dessus la scene », I3) : la profondeur effacée, puis une passe par case, découpée par
+        // le viewport et le rectangle de découpe, sans ombres ni brouillard, sur un fond uni.
+        var vuesDessus = liste.Where(f => f.Genre == "dessus").ToList();
+        if (vuesDessus.Count > 0)
         {
-            if (f.Genre != "natif" || f.Natif is not string nomNatif) continue;
-            var rang = rangs.TryGetValue(nomNatif, out var r) ? r : 0;
-            rangs[nomNatif] = rang + 1;
-            var cle = $"{nomNatif}#{rang}";
-            if (!dessins.TryGetValue(cle, out var d)) dessins[cle] = d = DessinsHumalis.Creer(nomNatif);
-            if (d is null) continue;
-            var e = (float)f.E;
-            d.Dessiner(new Contexte3dHumalis(appareil!, c, vp, M3.TRS(new[] { (float)f.X, (float)f.Y, (float)f.Z }, M3.Quaternion(f.Rx, f.Ry, f.Rz), new[] { e, e, e }), new[] { (float)o[0], (float)o[1], (float)o[2] }, temps, f.Reglages));
+            c.ClearDepthStencilView(vueProfondeur!, DepthStencilClearFlags.Depth, 1, 0);
+            (double cx, double cz, double demi)? etendue = null;
+            foreach (var f in vuesDessus)
+            {
+                if (!CasesVueDessusHumalis.Cadre(idScene, f.K, out var n)) continue;
+                var x = (int)Math.Clamp(Math.Round(n.X * l), 0, l - 1);
+                var y = (int)Math.Clamp(Math.Round(n.Y * h), 0, h - 1);
+                var lc = (int)Math.Clamp(Math.Round(n.L * l), 1, l - x);
+                var hc = (int)Math.Clamp(Math.Round(n.H * h), 1, h - y);
+                var suivie = Boite3d.De(f.Suivi);
+                var hauteurEcrite = f.HauteurVue is double hv0 ? Math.Max(0.5, hv0) : (double?)null;
+                if (suivie is null || hauteurEcrite is null) etendue ??= VueDessusHumalis.Etendue(BoitesEtendue(liste));
+                var centre = suivie is Boite3d b ? b.C : new[] { etendue!.Value.cx, 0, etendue.Value.cz };
+                var hv = hauteurEcrite ?? VueDessusHumalis.Hauteur(etendue!.Value.demi);
+                var oeil = new[] { centre[0], centre[1] + hv, centre[2] };
+                var vp2 = M3.Multiplier(M3.Perspective(VueDessusHumalis.Champ, (double)lc / hc, VueDessusHumalis.Proche, hv + VueDessusHumalis.Loin), VueDessusHumalis.Vue((float)oeil[0], (float)oeil[1], (float)oeil[2]));
+                c.RSSetViewport(new Vortice.Mathematics.Viewport(x, y, lc, hc));
+                c.RSSetScissorRect(x, y, lc, hc);
+                c.RSSetState(rasterDecoupe);
+                // Le fond de la case : le fond de la scène, sinon un gris-vert sombre (le ciel en mode « uni »).
+                var fondCase = fondRVB is not null ? new[] { fondRVB.Color.R / 255f, fondRVB.Color.G / 255f, fondRVB.Color.B / 255f } : VueDessusHumalis.Fond;
+                var cf = new float[28];
+                cf[20] = fondCase[0]; cf[21] = fondCase[1]; cf[22] = fondCase[2];
+                cf[24] = 3f;
+                c.UpdateSubresource<float>(cf, cbCiel!);
+                c.OMSetDepthStencilState(sansProfondeur);
+                c.IASetInputLayout(null);
+                c.VSSetShader(vsCiel);
+                c.PSSetShader(psCiel);
+                c.PSSetConstantBuffer(2, cbCiel);
+                c.PSSetSampler(0, echantillon);
+                c.PSSetShaderResource(2, cubeVideSrv!);
+                c.Draw(3, 0);
+                PasseCouleur(vp2, oeil, false);
+            }
+            c.RSSetViewport(new Vortice.Mathematics.Viewport(l, h));
+            c.RSSetState(raster);
         }
         // La recopie dans l'image de la page.
         c.CopyResource(copie!, cible!);
@@ -2569,6 +2631,24 @@ public sealed class Scene3dHumalis : FrameworkElement
             bitmap!.Unlock();
             c.Unmap(copie!, 0);
         }
+    }
+
+    /// <summary>Les boîtes posées qui font l'étendue de la scène (la vue de dessus sans « qui suit » ni hauteur) : x, z et demi-tailles.</summary>
+    private static List<(double x, double z, double dx, double dz)> BoitesEtendue(List<Forme3dJeu> liste)
+    {
+        var boites = new List<(double x, double z, double dx, double dz)>();
+        foreach (var f in liste)
+        {
+            switch (f.Genre)
+            {
+                case "cube" or "plan": boites.Add((f.X, f.Z, f.L * f.E / 2, f.P * f.E / 2)); break;
+                case "sphere": boites.Add((f.X, f.Z, f.R * f.E, f.R * f.E)); break;
+                case "mod" or "veh" or "perso": boites.Add((f.X, f.Z, f.E, f.E)); break;
+                case "terrain": boites.Add((f.X, f.Z, f.L / 2, f.P / 2)); break;
+                case "zone" or "morceau": boites.Add((f.X, f.Z, f.R, f.R)); break;
+            }
+        }
+        return boites;
     }
 
     /// <summary>Le toucher d'une fiche : le rayon de l'œil vers chaque doigt posé (coordonnées de la scène à l'écran).</summary>
@@ -2630,7 +2710,7 @@ public sealed class Scene3dHumalis : FrameworkElement
         ciels.Clear();
         if (vuesOmbre is not null) foreach (var vo in vuesOmbre) vo?.Dispose();
         vuesOmbre = null;
-        foreach (var d in new IDisposable?[] { vueCible, vueProfondeur, cible, copie, profondeur, ombreSrv, ombreTex, ombreVideSrv, ombreVideTex, cubeVideSrv, vs, vsPeau, vsInstances, ps, vsCiel, psCiel, vsOmbre, vsOmbrePeau, vsOmbreInstances, disposition, dispositionPeau, dispositionInstances, cbObjet, cbLumieres, cbCiel, cbOs, echantillon, echantillonOmbre, raster, rasterOmbre, rasterTerrain, rasterOmbreTerrain, avecProfondeur, sansProfondeur, blanc, normaleNeutre, ctx, appareil }) d?.Dispose();
+        foreach (var d in new IDisposable?[] { vueCible, vueProfondeur, cible, copie, profondeur, ombreSrv, ombreTex, ombreVideSrv, ombreVideTex, cubeVideSrv, vs, vsPeau, vsInstances, ps, vsCiel, psCiel, vsOmbre, vsOmbrePeau, vsOmbreInstances, disposition, dispositionPeau, dispositionInstances, cbObjet, cbLumieres, cbCiel, cbOs, echantillon, echantillonOmbre, raster, rasterOmbre, rasterTerrain, rasterOmbreTerrain, rasterDecoupe, rasterTerrainDecoupe, avecProfondeur, sansProfondeur, blanc, normaleNeutre, ctx, appareil }) d?.Dispose();
         appareil = null;
         cible = null;
     }

@@ -1,9 +1,9 @@
 import type { IconeDessinee } from '../icones-svg.js';
 import type { PartieChaine } from '../lexer/types.js';
-import type { Dessin3d, FormeScene, Materiau, MouvementJeu, PhysiqueJeu, Scene, SonJeu, TournerCamera, ValeurJeu } from './ast-jeux.js';
+import type { Dessin3d, FormeScene, Materiau, MouvementJeu, ParDessusScene, PhysiqueJeu, PlaceEcran, Scene, SonJeu, TournerCamera, ValeurJeu, VueDessus } from './ast-jeux.js';
 import type { SurCarteGraphique } from './ast-gpu.js';
 
-export type { Dessin3d, FormeScene, Materiau, MouvementJeu, PhysiqueJeu, Scene, SonJeu, TournerCamera, ValeurJeu } from './ast-jeux.js';
+export type { Dessin3d, FormeScene, Materiau, MouvementJeu, ParDessusScene, PhysiqueJeu, PlaceEcran, Scene, SonJeu, TournerCamera, ValeurJeu, VueDessus } from './ast-jeux.js';
 export type { SurCarteGraphique } from './ast-gpu.js';
 
 export interface Programme {
@@ -1096,7 +1096,9 @@ export type Instruction =
   | MouvementJeu
   | Materiau
   | TournerCamera
-  | PhysiqueJeu;
+  | PhysiqueJeu
+  | ParDessusScene
+  | VueDessus;
 
 /** Une unité de durée : « 300 millisecondes », « 2 secondes », « 1 minute », « 1 heure ». */
 export type UniteDuree = 'milliseconde' | 'seconde' | 'minute' | 'heure';
@@ -1883,6 +1885,8 @@ export interface Element {
   fichier?: ChoixFichier;
   /** « marqueur "Gombe" avec latitude … et longitude … » : où il est. */
   lieu?: LieuMarqueur;
+  /** « texte "Score" en haut a gauche » : sa place dans « par-dessus la scene : » (ast-jeux.ts). */
+  place?: PlaceEcran;
   ligne: number;
 }
 

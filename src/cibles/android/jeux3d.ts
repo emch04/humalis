@@ -49,6 +49,7 @@ import kotlin.math.acos
 import kotlin.math.cos
 import kotlin.math.max
 import kotlin.math.min
+import kotlin.math.roundToInt
 import kotlin.math.sin
 import kotlin.math.sqrt
 import kotlin.math.tan
@@ -81,6 +82,8 @@ data class Forme3dJeu(
     val nomZone: String? = null, val morceau: String? = null,
     val corpsZone: (() -> List<Forme3dJeu>)? = null,
     val proprietaireZone: String = "__global__",
+    // L'interface par-dessus une scène (I3) : la vue de dessus (genre « dessus », son rang dans k) et sa hauteur.
+    val hauteurVue: Double? = null,
 )
 
 /** La physique d'une scène 3d (niveau 4) : fournie par Physique.kt (Jolt) quand la page en a. */
@@ -847,6 +850,8 @@ object Camera3dHumalis {
 
 /** Le moteur d'une scène : ses programmes, ses tampons, ses textures, et l'état d'une image à l'autre (fil du dessin). */
 class Moteur3dHumalis(val largeur: Double, val hauteur: Double, val ciel: Boolean, val fond: String?) : GLSurfaceView.Renderer {
+    /** L'identifiant de la scène : il retrouve les cases de ses vues de dessus (CasesVueDessusHumalis). */
+    var idScene = ""
     @Volatile var liste: List<Forme3dJeu> = emptyList()
     @Volatile var materiaux: Map<String, Materiau3dJeu> = emptyMap()
     val poses = java.util.concurrent.ConcurrentHashMap<Int, Pair<Float, Float>>()
@@ -1922,207 +1927,256 @@ class Moteur3dHumalis(val largeur: Double, val hauteur: Double, val ciel: Boolea
         val brouillardCol = if (brouillard != null && brouillard.couleur != null) lineaire(brouillard.couleur, horizonDefaut) else horizonDefaut
         val bDeb = if (brouillard != null) max(0.0, brouillard.debut).toFloat() else 0f
         val bFin = if (brouillard != null) max(0.0, brouillard.fin).toFloat() else 0f
-        val prets = HashSet<Int>()
-        var progActif = 0
-        fun activerFormes(prog: Int, cache: HashMap<String, Int>) {
-            if (progActif == prog) return
-            progActif = prog
-            GLES30.glUseProgram(prog)
-            if (prets.add(prog)) {
-                GLES30.glUniformMatrix4fv(lieu(prog, cache, "uVueProjection"), 1, false, vp, 0)
-                GLES30.glUniform3f(lieu(prog, cache, "uCamera"), o[0].toFloat(), o[1].toFloat(), o[2].toFloat())
-                GLES30.glUniform3f(lieu(prog, cache, "uSoleilDirection"), dir[0].toFloat(), dir[1].toFloat(), dir[2].toFloat())
-                GLES30.glUniform3f(lieu(prog, cache, "uSoleil"), cs[0] * force, cs[1] * force, cs[2] * force)
-                GLES30.glUniform3f(lieu(prog, cache, "uAmbiante"), ca[0], ca[1], ca[2])
-                GLES30.glUniform1i(lieu(prog, cache, "uNombreLumieres"), lumieres.size)
-                if (lumPos != null && lumCol != null) {
-                    GLES30.glUniform4fv(lieu(prog, cache, "uLumieres"), lumieres.size, lumPos, 0)
-                    GLES30.glUniform3fv(lieu(prog, cache, "uCouleursLumieres"), lumieres.size, lumCol, 0)
+        // La passe de couleur : la vue principale (avec ombres et brouillard), puis chaque vue de dessus dans sa case (I3).
+        fun passeCouleur(vp: FloatArray, o: DoubleArray, principale: Boolean) {
+            val prets = HashSet<Int>()
+            var progActif = 0
+            fun activerFormes(prog: Int, cache: HashMap<String, Int>) {
+                if (progActif == prog) return
+                progActif = prog
+                GLES30.glUseProgram(prog)
+                if (prets.add(prog)) {
+                    GLES30.glUniformMatrix4fv(lieu(prog, cache, "uVueProjection"), 1, false, vp, 0)
+                    GLES30.glUniform3f(lieu(prog, cache, "uCamera"), o[0].toFloat(), o[1].toFloat(), o[2].toFloat())
+                    GLES30.glUniform3f(lieu(prog, cache, "uSoleilDirection"), dir[0].toFloat(), dir[1].toFloat(), dir[2].toFloat())
+                    GLES30.glUniform3f(lieu(prog, cache, "uSoleil"), cs[0] * force, cs[1] * force, cs[2] * force)
+                    GLES30.glUniform3f(lieu(prog, cache, "uAmbiante"), ca[0], ca[1], ca[2])
+                    GLES30.glUniform1i(lieu(prog, cache, "uNombreLumieres"), lumieres.size)
+                    if (lumPos != null && lumCol != null) {
+                        GLES30.glUniform4fv(lieu(prog, cache, "uLumieres"), lumieres.size, lumPos, 0)
+                        GLES30.glUniform3fv(lieu(prog, cache, "uCouleursLumieres"), lumieres.size, lumCol, 0)
+                    }
+                    GLES30.glUniform1i(lieu(prog, cache, "uOmbres"), 1)
+                    GLES30.glUniform1i(lieu(prog, cache, "uOmbresActives"), if (cascades != null && principale) 1 else 0)
+                    if (matOmbresPlat != null && cascades != null) {
+                        GLES30.glUniformMatrix4fv(lieu(prog, cache, "uMatricesOmbres"), ${entierKt(CASCADES_OMBRES)}, false, matOmbresPlat, 0)
+                        GLES30.glUniform4fv(lieu(prog, cache, "uCoupesOmbres"), 1, cascades.second, 0)
+                    } else {
+                        GLES30.glUniform4f(lieu(prog, cache, "uCoupesOmbres"), 0f, 0f, 0f, 0f)
+                    }
+                    GLES30.glUniform1i(lieu(prog, cache, "uReflets"), 2)
+                    GLES30.glUniform1i(lieu(prog, cache, "uModeEnv"), if (pano != null) 2 else if (cielPhys != null) 1 else 0)
+                    GLES30.glUniform3f(lieu(prog, cache, "uSoleilCiel"), soleilVers[0].toFloat(), soleilVers[1].toFloat(), soleilVers[2].toFloat())
+                    GLES30.glUniform1f(lieu(prog, cache, "uNuagesCiel"), nuagesVal)
+                    GLES30.glUniform2f(lieu(prog, cache, "uBrouillard"), if (principale) bDeb else 0f, if (principale) bFin else 0f)
+                    GLES30.glUniform3f(lieu(prog, cache, "uBrouillardCouleur"), brouillardCol[0], brouillardCol[1], brouillardCol[2])
+                    GLES30.glUniform1i(lieu(prog, cache, "uTexture"), 0)
+                    GLES30.glUniform1i(lieu(prog, cache, "uRelief"), 3)
+                    GLES30.glUniform1i(lieu(prog, cache, "uCarteRugosite"), 4)
+                    GLES30.glUniform1i(lieu(prog, cache, "uTexturePente"), 5)
+                    GLES30.glUniform1i(lieu(prog, cache, "uReliefPente"), 6)
+                    GLES30.glUniform1i(lieu(prog, cache, "uCarteRugositePente"), 7)
                 }
-                GLES30.glUniform1i(lieu(prog, cache, "uOmbres"), 1)
-                GLES30.glUniform1i(lieu(prog, cache, "uOmbresActives"), if (cascades != null) 1 else 0)
-                if (matOmbresPlat != null && cascades != null) {
-                    GLES30.glUniformMatrix4fv(lieu(prog, cache, "uMatricesOmbres"), ${entierKt(CASCADES_OMBRES)}, false, matOmbresPlat, 0)
-                    GLES30.glUniform4fv(lieu(prog, cache, "uCoupesOmbres"), 1, cascades.second, 0)
+            }
+            class PenteReglage(val couleur: FloatArray, val metal: Double, val rugosite: Double, val tex: Int?, val relief: Int?, val carteRug: Int?, val repetition: Double)
+            fun tracer(
+                prog: Int, cache: HashMap<String, Int>, g: IntArray, modele: FloatArray,
+                couleur: FloatArray, metal: Double, rugosite: Double, tex: Int?, recoitOmbre: Boolean,
+                relief: Int? = null, carteRug: Int? = null, repetition: Double = 1.0, pente: PenteReglage? = null,
+            ) {
+                activerFormes(prog, cache)
+                GLES30.glUniformMatrix4fv(lieu(prog, cache, "uModele"), 1, false, modele, 0)
+                GLES30.glUniformMatrix3fv(lieu(prog, cache, "uNormales"), 1, false, normalesDe(modele), 0)
+                GLES30.glUniform4f(lieu(prog, cache, "uCouleur"), couleur[0], couleur[1], couleur[2], 1f)
+                GLES30.glUniform1f(lieu(prog, cache, "uMetal"), max(0.0, min(1.0, metal)).toFloat())
+                GLES30.glUniform1f(lieu(prog, cache, "uRugosite"), max(0.0, min(1.0, rugosite)).toFloat())
+                GLES30.glUniform1f(lieu(prog, cache, "uRecoitOmbre"), if (recoitOmbre) 1f else 0f)
+                GLES30.glUniform1f(lieu(prog, cache, "uRepetition"), max(0.0001, repetition).toFloat())
+                GLES30.glUniform1f(lieu(prog, cache, "uReliefActif"), if (relief != null) 1f else 0f)
+                GLES30.glUniform1f(lieu(prog, cache, "uPenteActive"), if (pente != null) 1f else 0f)
+                if (pente != null) {
+                    GLES30.glUniform4f(lieu(prog, cache, "uCouleurPente"), pente.couleur[0], pente.couleur[1], pente.couleur[2], 1f)
+                    GLES30.glUniform1f(lieu(prog, cache, "uMetalPente"), max(0.0, min(1.0, pente.metal)).toFloat())
+                    GLES30.glUniform1f(lieu(prog, cache, "uRugositePente"), max(0.0, min(1.0, pente.rugosite)).toFloat())
+                    GLES30.glUniform1f(lieu(prog, cache, "uRepetitionPente"), max(0.0001, pente.repetition).toFloat())
+                    GLES30.glUniform1f(lieu(prog, cache, "uReliefPenteActif"), if (pente.relief != null) 1f else 0f)
                 } else {
-                    GLES30.glUniform4f(lieu(prog, cache, "uCoupesOmbres"), 0f, 0f, 0f, 0f)
+                    GLES30.glUniform4f(lieu(prog, cache, "uCouleurPente"), 1f, 1f, 1f, 1f)
+                    GLES30.glUniform1f(lieu(prog, cache, "uMetalPente"), 0f)
+                    GLES30.glUniform1f(lieu(prog, cache, "uRugositePente"), 0.5f)
+                    GLES30.glUniform1f(lieu(prog, cache, "uRepetitionPente"), 1f)
+                    GLES30.glUniform1f(lieu(prog, cache, "uReliefPenteActif"), 0f)
                 }
-                GLES30.glUniform1i(lieu(prog, cache, "uReflets"), 2)
-                GLES30.glUniform1i(lieu(prog, cache, "uModeEnv"), if (pano != null) 2 else if (cielPhys != null) 1 else 0)
-                GLES30.glUniform3f(lieu(prog, cache, "uSoleilCiel"), soleilVers[0].toFloat(), soleilVers[1].toFloat(), soleilVers[2].toFloat())
-                GLES30.glUniform1f(lieu(prog, cache, "uNuagesCiel"), nuagesVal)
-                GLES30.glUniform2f(lieu(prog, cache, "uBrouillard"), bDeb, bFin)
-                GLES30.glUniform3f(lieu(prog, cache, "uBrouillardCouleur"), brouillardCol[0], brouillardCol[1], brouillardCol[2])
-                GLES30.glUniform1i(lieu(prog, cache, "uTexture"), 0)
-                GLES30.glUniform1i(lieu(prog, cache, "uRelief"), 3)
-                GLES30.glUniform1i(lieu(prog, cache, "uCarteRugosite"), 4)
-                GLES30.glUniform1i(lieu(prog, cache, "uTexturePente"), 5)
-                GLES30.glUniform1i(lieu(prog, cache, "uReliefPente"), 6)
-                GLES30.glUniform1i(lieu(prog, cache, "uCarteRugositePente"), 7)
+                GLES30.glActiveTexture(GLES30.GL_TEXTURE0)
+                GLES30.glBindTexture(GLES30.GL_TEXTURE_2D, tex ?: blanc)
+                GLES30.glActiveTexture(GLES30.GL_TEXTURE3)
+                GLES30.glBindTexture(GLES30.GL_TEXTURE_2D, relief ?: normaleNeutre)
+                GLES30.glActiveTexture(GLES30.GL_TEXTURE4)
+                GLES30.glBindTexture(GLES30.GL_TEXTURE_2D, carteRug ?: blanc)
+                GLES30.glActiveTexture(GLES30.GL_TEXTURE5)
+                GLES30.glBindTexture(GLES30.GL_TEXTURE_2D, pente?.tex ?: blanc)
+                GLES30.glActiveTexture(GLES30.GL_TEXTURE6)
+                GLES30.glBindTexture(GLES30.GL_TEXTURE_2D, pente?.relief ?: normaleNeutre)
+                GLES30.glActiveTexture(GLES30.GL_TEXTURE7)
+                GLES30.glBindTexture(GLES30.GL_TEXTURE_2D, pente?.carteRug ?: blanc)
+                GLES30.glActiveTexture(GLES30.GL_TEXTURE0)
+                GLES30.glBindVertexArray(g[0])
+                GLES30.glDrawElements(GLES30.GL_TRIANGLES, g[1], GLES30.GL_UNSIGNED_INT, 0)
             }
-        }
-        class PenteReglage(val couleur: FloatArray, val metal: Double, val rugosite: Double, val tex: Int?, val relief: Int?, val carteRug: Int?, val repetition: Double)
-        fun tracer(
-            prog: Int, cache: HashMap<String, Int>, g: IntArray, modele: FloatArray,
-            couleur: FloatArray, metal: Double, rugosite: Double, tex: Int?, recoitOmbre: Boolean,
-            relief: Int? = null, carteRug: Int? = null, repetition: Double = 1.0, pente: PenteReglage? = null,
-        ) {
-            activerFormes(prog, cache)
-            GLES30.glUniformMatrix4fv(lieu(prog, cache, "uModele"), 1, false, modele, 0)
-            GLES30.glUniformMatrix3fv(lieu(prog, cache, "uNormales"), 1, false, normalesDe(modele), 0)
-            GLES30.glUniform4f(lieu(prog, cache, "uCouleur"), couleur[0], couleur[1], couleur[2], 1f)
-            GLES30.glUniform1f(lieu(prog, cache, "uMetal"), max(0.0, min(1.0, metal)).toFloat())
-            GLES30.glUniform1f(lieu(prog, cache, "uRugosite"), max(0.0, min(1.0, rugosite)).toFloat())
-            GLES30.glUniform1f(lieu(prog, cache, "uRecoitOmbre"), if (recoitOmbre) 1f else 0f)
-            GLES30.glUniform1f(lieu(prog, cache, "uRepetition"), max(0.0001, repetition).toFloat())
-            GLES30.glUniform1f(lieu(prog, cache, "uReliefActif"), if (relief != null) 1f else 0f)
-            GLES30.glUniform1f(lieu(prog, cache, "uPenteActive"), if (pente != null) 1f else 0f)
-            if (pente != null) {
-                GLES30.glUniform4f(lieu(prog, cache, "uCouleurPente"), pente.couleur[0], pente.couleur[1], pente.couleur[2], 1f)
-                GLES30.glUniform1f(lieu(prog, cache, "uMetalPente"), max(0.0, min(1.0, pente.metal)).toFloat())
-                GLES30.glUniform1f(lieu(prog, cache, "uRugositePente"), max(0.0, min(1.0, pente.rugosite)).toFloat())
-                GLES30.glUniform1f(lieu(prog, cache, "uRepetitionPente"), max(0.0001, pente.repetition).toFloat())
-                GLES30.glUniform1f(lieu(prog, cache, "uReliefPenteActif"), if (pente.relief != null) 1f else 0f)
-            } else {
-                GLES30.glUniform4f(lieu(prog, cache, "uCouleurPente"), 1f, 1f, 1f, 1f)
-                GLES30.glUniform1f(lieu(prog, cache, "uMetalPente"), 0f)
-                GLES30.glUniform1f(lieu(prog, cache, "uRugositePente"), 0.5f)
-                GLES30.glUniform1f(lieu(prog, cache, "uRepetitionPente"), 1f)
-                GLES30.glUniform1f(lieu(prog, cache, "uReliefPenteActif"), 0f)
-            }
-            GLES30.glActiveTexture(GLES30.GL_TEXTURE0)
-            GLES30.glBindTexture(GLES30.GL_TEXTURE_2D, tex ?: blanc)
-            GLES30.glActiveTexture(GLES30.GL_TEXTURE3)
-            GLES30.glBindTexture(GLES30.GL_TEXTURE_2D, relief ?: normaleNeutre)
-            GLES30.glActiveTexture(GLES30.GL_TEXTURE4)
-            GLES30.glBindTexture(GLES30.GL_TEXTURE_2D, carteRug ?: blanc)
-            GLES30.glActiveTexture(GLES30.GL_TEXTURE5)
-            GLES30.glBindTexture(GLES30.GL_TEXTURE_2D, pente?.tex ?: blanc)
-            GLES30.glActiveTexture(GLES30.GL_TEXTURE6)
-            GLES30.glBindTexture(GLES30.GL_TEXTURE_2D, pente?.relief ?: normaleNeutre)
-            GLES30.glActiveTexture(GLES30.GL_TEXTURE7)
-            GLES30.glBindTexture(GLES30.GL_TEXTURE_2D, pente?.carteRug ?: blanc)
-            GLES30.glActiveTexture(GLES30.GL_TEXTURE0)
-            GLES30.glBindVertexArray(g[0])
-            GLES30.glDrawElements(GLES30.GL_TRIANGLES, g[1], GLES30.GL_UNSIGNED_INT, 0)
-        }
-        fun texAsset(nom: String?, defaut: Int = blanc, zone: String = "__global__"): Int? = nom?.let { texture(it, { Appli.contexte.assets.open(it).use { s -> s.readBytes() } }, defaut, zone) }
-        liste.forEachIndexed { idx, f ->
-            val zProp = f.proprietaireZone
-            val position = floatArrayOf(f.x.toFloat(), f.y.toFloat(), f.z.toFloat())
-            // Un corps qui bouge (niveau 4) se dessine tourné comme lui.
-            val rotation = f.q ?: quaternion(f.rx, f.ry, f.rz)
-            val e = f.e.toFloat()
-            val g = geometries[f.genre]
-            if (g != null) {
-                val taille = if (f.genre == "sphere") floatArrayOf((2 * f.r).toFloat(), (2 * f.r).toFloat(), (2 * f.r).toFloat()) else floatArrayOf(f.l.toFloat(), if (f.genre == "plan") 1f else f.h.toFloat(), f.p.toFloat())
-                val mat = f.materiau?.let { mats[it] }
-                val tex = texAsset(mat?.texture, blanc, zProp)
-                val relief = texAsset(mat?.relief, normaleNeutre, zProp)
-                val carteRug = texAsset(mat?.carteRugosite, blanc, zProp)
-                val rugVal = mat?.rugosite ?: if (mat?.carteRugosite != null) 1.0 else 0.5
-                tracer(formes, lieux, g, depuisTRS(position, rotation, FloatArray(3) { taille[it] * e }), lineaire(mat?.couleur ?: f.couleur, floatArrayOf(0.8f, 0.8f, 0.8f)), mat?.metal ?: 0.0, rugVal, tex, !f.sansOmbre, relief, carteRug, mat?.repetition ?: 1.0)
-            } else if ((f.genre == "mod" || f.genre == "veh") && f.modele != null) {
-                val info = posesParForme[idx] ?: return@forEachIndexed
-                val (nom, modele, mondes) = info
-                acquerirRessourceGl(zProp, "modele", nom)
-                val racine = depuisTRS(position, rotation, floatArrayOf(e, e, e))
-                modele.noeuds.forEachIndexed { i, noeud ->
-                    val maillage = noeud.maillage ?: return@forEachIndexed
-                    modele.primitives.getOrNull(maillage)?.forEachIndexed { k, p ->
-                        val peau = noeud.peau
-                        val estPeau = peau != null && p.J != null && p.W != null
-                        val cle = "$nom#$maillage#$k" + (if (estPeau) "#peau" else "")
-                        val t = tampons.getOrPut(cle) { if (estPeau) tampon(p.P, p.N, p.U, p.I, p.J, p.W) else tampon(p.P, p.N, p.U, p.I) }
-                        acquerirRessourceGl(zProp, "tampon", cle)
-                        val mat = modele.materiaux.getOrNull(p.materiau)
-                        val c = mat?.couleur ?: floatArrayOf(0.8f, 0.8f, 0.8f, 1f)
-                        val tex = mat?.texture?.let { idxIm -> texture("$nom#image$idxIm", { modele.images.getOrNull(idxIm) }, blanc, zProp) }
-                        val relief = mat?.relief?.let { idxIm -> texture("$nom#relief$idxIm", { modele.images.getOrNull(idxIm) }, normaleNeutre, zProp) }
-                        val carteRug = mat?.carteRugosite?.let { idxIm -> texture("$nom#rug$idxIm", { modele.images.getOrNull(idxIm) }, blanc, zProp) }
-                        if (estPeau) {
-                            envoyerOs(modele, peau!!, mondes)
-                            tracer(formesPeau, lieuxPeau, t, racine, c, (mat?.metal ?: 0f).toDouble(), (mat?.rugosite ?: 0.5f).toDouble(), tex, !f.sansOmbre, relief, carteRug)
-                        } else {
-                            tracer(formes, lieux, t, multiplier(racine, mondes[i]), c, (mat?.metal ?: 0f).toDouble(), (mat?.rugosite ?: 0.5f).toDouble(), tex, !f.sansOmbre, relief, carteRug)
-                        }
-                    }
-                }
-            } else if (f.genre == "mods") {
-                val info = lotsParForme[idx] ?: return@forEachIndexed
-                fun tracerLot(mod: Modele3dHumalis?, nomMod: String?, mondes: Array<FloatArray>?, gpu: TamponGpuInstancesGl) {
-                    if (mod == null || nomMod == null || mondes == null || gpu.vbo == 0 || gpu.nb <= 0) return
-                    activerFormes(formesInst, lieuxInst)
-                    mod.noeuds.forEachIndexed { i, noeud ->
+            fun texAsset(nom: String?, defaut: Int = blanc, zone: String = "__global__"): Int? = nom?.let { texture(it, { Appli.contexte.assets.open(it).use { s -> s.readBytes() } }, defaut, zone) }
+            liste.forEachIndexed { idx, f ->
+                val zProp = f.proprietaireZone
+                val position = floatArrayOf(f.x.toFloat(), f.y.toFloat(), f.z.toFloat())
+                // Un corps qui bouge (niveau 4) se dessine tourné comme lui.
+                val rotation = f.q ?: quaternion(f.rx, f.ry, f.rz)
+                val e = f.e.toFloat()
+                val g = geometries[f.genre]
+                if (g != null) {
+                    val taille = if (f.genre == "sphere") floatArrayOf((2 * f.r).toFloat(), (2 * f.r).toFloat(), (2 * f.r).toFloat()) else floatArrayOf(f.l.toFloat(), if (f.genre == "plan") 1f else f.h.toFloat(), f.p.toFloat())
+                    val mat = f.materiau?.let { mats[it] }
+                    val tex = texAsset(mat?.texture, blanc, zProp)
+                    val relief = texAsset(mat?.relief, normaleNeutre, zProp)
+                    val carteRug = texAsset(mat?.carteRugosite, blanc, zProp)
+                    val rugVal = mat?.rugosite ?: if (mat?.carteRugosite != null) 1.0 else 0.5
+                    tracer(formes, lieux, g, depuisTRS(position, rotation, FloatArray(3) { taille[it] * e }), lineaire(mat?.couleur ?: f.couleur, floatArrayOf(0.8f, 0.8f, 0.8f)), mat?.metal ?: 0.0, rugVal, tex, !f.sansOmbre, relief, carteRug, mat?.repetition ?: 1.0)
+                } else if ((f.genre == "mod" || f.genre == "veh") && f.modele != null) {
+                    val info = posesParForme[idx] ?: return@forEachIndexed
+                    val (nom, modele, mondes) = info
+                    acquerirRessourceGl(zProp, "modele", nom)
+                    val racine = depuisTRS(position, rotation, floatArrayOf(e, e, e))
+                    modele.noeuds.forEachIndexed { i, noeud ->
                         val maillage = noeud.maillage ?: return@forEachIndexed
-                        GLES30.glUniformMatrix4fv(lieu(formesInst, lieuxInst, "uModele"), 1, false, mondes[i], 0)
-                        GLES30.glUniformMatrix3fv(lieu(formesInst, lieuxInst, "uNormales"), 1, false, normalesDe(mondes[i]), 0)
-                        mod.primitives.getOrNull(maillage)?.forEachIndexed { k, p ->
-                            val cle = "$nomMod#$maillage#$k#inst"
-                            val t = tampons.getOrPut(cle) { tampon(p.P, p.N, p.U, p.I) }
+                        modele.primitives.getOrNull(maillage)?.forEachIndexed { k, p ->
+                            val peau = noeud.peau
+                            val estPeau = peau != null && p.J != null && p.W != null
+                            val cle = "$nom#$maillage#$k" + (if (estPeau) "#peau" else "")
+                            val t = tampons.getOrPut(cle) { if (estPeau) tampon(p.P, p.N, p.U, p.I, p.J, p.W) else tampon(p.P, p.N, p.U, p.I) }
                             acquerirRessourceGl(zProp, "tampon", cle)
-                            acquerirRessourceGl(zProp, "modele", nomMod)
-                            val mat = mod.materiaux.getOrNull(p.materiau)
+                            val mat = modele.materiaux.getOrNull(p.materiau)
                             val c = mat?.couleur ?: floatArrayOf(0.8f, 0.8f, 0.8f, 1f)
-                            val tex = mat?.texture?.let { idxIm -> texture("$nomMod#image$idxIm", { mod.images.getOrNull(idxIm) }, blanc, zProp) }
-                            val relief = mat?.relief?.let { idxIm -> texture("$nomMod#relief$idxIm", { mod.images.getOrNull(idxIm) }, normaleNeutre, zProp) }
-                            val carteRug = mat?.carteRugosite?.let { idxIm -> texture("$nomMod#rug$idxIm", { mod.images.getOrNull(idxIm) }, blanc, zProp) }
-                            GLES30.glUniform4f(lieu(formesInst, lieuxInst, "uCouleur"), c[0], c[1], c[2], 1f)
-                            GLES30.glUniform1f(lieu(formesInst, lieuxInst, "uMetal"), max(0.0, min(1.0, (mat?.metal ?: 0f).toDouble())).toFloat())
-                            GLES30.glUniform1f(lieu(formesInst, lieuxInst, "uRugosite"), max(0.0, min(1.0, (mat?.rugosite ?: 0.5f).toDouble())).toFloat())
-                            GLES30.glUniform1f(lieu(formesInst, lieuxInst, "uRecoitOmbre"), if (!f.sansOmbre) 1f else 0f)
-                            GLES30.glUniform1f(lieu(formesInst, lieuxInst, "uRepetition"), 1f)
-                            GLES30.glUniform1f(lieu(formesInst, lieuxInst, "uReliefActif"), if (relief != null) 1f else 0f)
-                            GLES30.glUniform1f(lieu(formesInst, lieuxInst, "uPenteActive"), 0f)
-                            GLES30.glActiveTexture(GLES30.GL_TEXTURE0); GLES30.glBindTexture(GLES30.GL_TEXTURE_2D, tex ?: blanc)
-                            GLES30.glActiveTexture(GLES30.GL_TEXTURE3); GLES30.glBindTexture(GLES30.GL_TEXTURE_2D, relief ?: normaleNeutre)
-                            GLES30.glActiveTexture(GLES30.GL_TEXTURE4); GLES30.glBindTexture(GLES30.GL_TEXTURE_2D, carteRug ?: blanc)
-                            GLES30.glActiveTexture(GLES30.GL_TEXTURE0)
-                            lierVboInstances(t[0], gpu.vbo)
-                            GLES30.glDrawElementsInstanced(GLES30.GL_TRIANGLES, t[1], GLES30.GL_UNSIGNED_INT, 0, gpu.nb)
+                            val tex = mat?.texture?.let { idxIm -> texture("$nom#image$idxIm", { modele.images.getOrNull(idxIm) }, blanc, zProp) }
+                            val relief = mat?.relief?.let { idxIm -> texture("$nom#relief$idxIm", { modele.images.getOrNull(idxIm) }, normaleNeutre, zProp) }
+                            val carteRug = mat?.carteRugosite?.let { idxIm -> texture("$nom#rug$idxIm", { modele.images.getOrNull(idxIm) }, blanc, zProp) }
+                            if (estPeau) {
+                                envoyerOs(modele, peau!!, mondes)
+                                tracer(formesPeau, lieuxPeau, t, racine, c, (mat?.metal ?: 0f).toDouble(), (mat?.rugosite ?: 0.5f).toDouble(), tex, !f.sansOmbre, relief, carteRug)
+                            } else {
+                                tracer(formes, lieux, t, multiplier(racine, mondes[i]), c, (mat?.metal ?: 0f).toDouble(), (mat?.rugosite ?: 0.5f).toDouble(), tex, !f.sansOmbre, relief, carteRug)
+                            }
                         }
                     }
+                } else if (f.genre == "mods") {
+                    val info = lotsParForme[idx] ?: return@forEachIndexed
+                    fun tracerLot(mod: Modele3dHumalis?, nomMod: String?, mondes: Array<FloatArray>?, gpu: TamponGpuInstancesGl) {
+                        if (mod == null || nomMod == null || mondes == null || gpu.vbo == 0 || gpu.nb <= 0) return
+                        activerFormes(formesInst, lieuxInst)
+                        mod.noeuds.forEachIndexed { i, noeud ->
+                            val maillage = noeud.maillage ?: return@forEachIndexed
+                            GLES30.glUniformMatrix4fv(lieu(formesInst, lieuxInst, "uModele"), 1, false, mondes[i], 0)
+                            GLES30.glUniformMatrix3fv(lieu(formesInst, lieuxInst, "uNormales"), 1, false, normalesDe(mondes[i]), 0)
+                            mod.primitives.getOrNull(maillage)?.forEachIndexed { k, p ->
+                                val cle = "$nomMod#$maillage#$k#inst"
+                                val t = tampons.getOrPut(cle) { tampon(p.P, p.N, p.U, p.I) }
+                                acquerirRessourceGl(zProp, "tampon", cle)
+                                acquerirRessourceGl(zProp, "modele", nomMod)
+                                val mat = mod.materiaux.getOrNull(p.materiau)
+                                val c = mat?.couleur ?: floatArrayOf(0.8f, 0.8f, 0.8f, 1f)
+                                val tex = mat?.texture?.let { idxIm -> texture("$nomMod#image$idxIm", { mod.images.getOrNull(idxIm) }, blanc, zProp) }
+                                val relief = mat?.relief?.let { idxIm -> texture("$nomMod#relief$idxIm", { mod.images.getOrNull(idxIm) }, normaleNeutre, zProp) }
+                                val carteRug = mat?.carteRugosite?.let { idxIm -> texture("$nomMod#rug$idxIm", { mod.images.getOrNull(idxIm) }, blanc, zProp) }
+                                GLES30.glUniform4f(lieu(formesInst, lieuxInst, "uCouleur"), c[0], c[1], c[2], 1f)
+                                GLES30.glUniform1f(lieu(formesInst, lieuxInst, "uMetal"), max(0.0, min(1.0, (mat?.metal ?: 0f).toDouble())).toFloat())
+                                GLES30.glUniform1f(lieu(formesInst, lieuxInst, "uRugosite"), max(0.0, min(1.0, (mat?.rugosite ?: 0.5f).toDouble())).toFloat())
+                                GLES30.glUniform1f(lieu(formesInst, lieuxInst, "uRecoitOmbre"), if (!f.sansOmbre) 1f else 0f)
+                                GLES30.glUniform1f(lieu(formesInst, lieuxInst, "uRepetition"), 1f)
+                                GLES30.glUniform1f(lieu(formesInst, lieuxInst, "uReliefActif"), if (relief != null) 1f else 0f)
+                                GLES30.glUniform1f(lieu(formesInst, lieuxInst, "uPenteActive"), 0f)
+                                GLES30.glActiveTexture(GLES30.GL_TEXTURE0); GLES30.glBindTexture(GLES30.GL_TEXTURE_2D, tex ?: blanc)
+                                GLES30.glActiveTexture(GLES30.GL_TEXTURE3); GLES30.glBindTexture(GLES30.GL_TEXTURE_2D, relief ?: normaleNeutre)
+                                GLES30.glActiveTexture(GLES30.GL_TEXTURE4); GLES30.glBindTexture(GLES30.GL_TEXTURE_2D, carteRug ?: blanc)
+                                GLES30.glActiveTexture(GLES30.GL_TEXTURE0)
+                                lierVboInstances(t[0], gpu.vbo)
+                                GLES30.glDrawElementsInstanced(GLES30.GL_TRIANGLES, t[1], GLES30.GL_UNSIGNED_INT, 0, gpu.nb)
+                            }
+                        }
+                    }
+                    tracerLot(info.modP, info.nomP, info.mondesP, info.lot.gpuP)
+                    tracerLot(info.modL, info.nomL, info.mondesL, info.lot.gpuL)
+                } else if (f.genre == "terrain" && f.terrain != null) {
+                    val tuiles = tuilesTerrain(f.terrain, f.l, f.p, f.h, zProp) ?: return@forEachIndexed
+                    val mat = f.materiau?.let { mats[it] }
+                    val tex = texAsset(mat?.texture)
+                    val relief = texAsset(mat?.relief, normaleNeutre)
+                    val carteRug = texAsset(mat?.carteRugosite)
+                    val rugVal = mat?.rugosite ?: if (mat?.carteRugosite != null) 1.0 else 0.5
+                    val matP = f.materiauPente?.let { mats[it] }
+                    val pente = if (matP != null) {
+                        val rugP = matP.rugosite ?: if (matP.carteRugosite != null) 1.0 else 0.5
+                        PenteReglage(lineaire(matP.couleur, floatArrayOf(0.8f, 0.8f, 0.8f)), matP.metal, rugP, texAsset(matP.texture), texAsset(matP.relief, normaleNeutre), texAsset(matP.carteRugosite), matP.repetition)
+                    } else null
+                    val matT = depuisTRS(position, floatArrayOf(0f, 0f, 0f, 1f), floatArrayOf(1f, 1f, 1f))
+                    val colBase = lineaire(mat?.couleur ?: f.couleur, floatArrayOf(0.8f, 0.8f, 0.8f))
+                    val distMax = max(f.l, f.p)
+                    GLES30.glEnable(GLES30.GL_CULL_FACE)
+                    GLES30.glCullFace(GLES30.GL_BACK)
+                    for (tuile in tuiles) {
+                        val d = sqrt((f.x + tuile.cx - o[0]) * (f.x + tuile.cx - o[0]) + (f.y + tuile.cy - o[1]) * (f.y + tuile.cy - o[1]) + (f.z + tuile.cz - o[2]) * (f.z + tuile.cz - o[2]))
+                        // La vue de dessus prend le niveau de détail le plus grossier.
+                        val lod = if (!principale || d > distMax * 0.7) tuile.niveaux.size - 1 else if (d > distMax * 0.35) min(1, tuile.niveaux.size - 1) else 0
+                        val nv = tuile.niveaux[lod]
+                        tracer(formes, lieux, nv, matT, colBase, mat?.metal ?: 0.0, rugVal, tex, !f.sansOmbre, relief, carteRug, mat?.repetition ?: 1.0, pente)
+                    }
+                    GLES30.glDisable(GLES30.GL_CULL_FACE)
                 }
-                tracerLot(info.modP, info.nomP, info.mondesP, info.lot.gpuP)
-                tracerLot(info.modL, info.nomL, info.mondesL, info.lot.gpuL)
-            } else if (f.genre == "terrain" && f.terrain != null) {
-                val tuiles = tuilesTerrain(f.terrain, f.l, f.p, f.h, zProp) ?: return@forEachIndexed
-                val mat = f.materiau?.let { mats[it] }
-                val tex = texAsset(mat?.texture)
-                val relief = texAsset(mat?.relief, normaleNeutre)
-                val carteRug = texAsset(mat?.carteRugosite)
-                val rugVal = mat?.rugosite ?: if (mat?.carteRugosite != null) 1.0 else 0.5
-                val matP = f.materiauPente?.let { mats[it] }
-                val pente = if (matP != null) {
-                    val rugP = matP.rugosite ?: if (matP.carteRugosite != null) 1.0 else 0.5
-                    PenteReglage(lineaire(matP.couleur, floatArrayOf(0.8f, 0.8f, 0.8f)), matP.metal, rugP, texAsset(matP.texture), texAsset(matP.relief, normaleNeutre), texAsset(matP.carteRugosite), matP.repetition)
-                } else null
-                val matT = depuisTRS(position, floatArrayOf(0f, 0f, 0f, 1f), floatArrayOf(1f, 1f, 1f))
-                val colBase = lineaire(mat?.couleur ?: f.couleur, floatArrayOf(0.8f, 0.8f, 0.8f))
-                val distMax = max(f.l, f.p)
-                GLES30.glEnable(GLES30.GL_CULL_FACE)
-                GLES30.glCullFace(GLES30.GL_BACK)
-                for (tuile in tuiles) {
-                    val d = sqrt((f.x + tuile.cx - o[0]) * (f.x + tuile.cx - o[0]) + (f.y + tuile.cy - o[1]) * (f.y + tuile.cy - o[1]) + (f.z + tuile.cz - o[2]) * (f.z + tuile.cz - o[2]))
-                    val lod = if (d > distMax * 0.7) tuile.niveaux.size - 1 else if (d > distMax * 0.35) min(1, tuile.niveaux.size - 1) else 0
-                    val nv = tuile.niveaux[lod]
-                    tracer(formes, lieux, nv, matT, colBase, mat?.metal ?: 0.0, rugVal, tex, !f.sansOmbre, relief, carteRug, mat?.repetition ?: 1.0, pente)
-                }
-                GLES30.glDisable(GLES30.GL_CULL_FACE)
+            }
+            GLES30.glBindVertexArray(0)
+            // Les dessins écrits à la main : après les formes, dans la même passe.
+            val rangs = HashMap<String, Int>()
+            for (f in liste) {
+                if (f.genre != "natif" || f.natif == null) continue
+                val rang = rangs[f.natif] ?: 0
+                rangs[f.natif] = rang + 1
+                val cle = "${"$"}{f.natif}#$rang"
+                if (!dessins.containsKey(cle)) dessins[cle] = DessinsHumalis.creer(f.natif)
+                val d = dessins[cle] ?: continue
+                val e = f.e.toFloat()
+                d.dessiner(Contexte3dHumalis(vp, depuisTRS(floatArrayOf(f.x.toFloat(), f.y.toFloat(), f.z.toFloat()), quaternion(f.rx, f.ry, f.rz), floatArrayOf(e, e, e)), floatArrayOf(o[0].toFloat(), o[1].toFloat(), o[2].toFloat()), temps.toDouble(), f.reglages))
             }
         }
-        GLES30.glBindVertexArray(0)
-        // Les dessins écrits à la main : après les formes, dans la même passe.
-        val rangs = HashMap<String, Int>()
-        for (f in liste) {
-            if (f.genre != "natif" || f.natif == null) continue
-            val rang = rangs[f.natif] ?: 0
-            rangs[f.natif] = rang + 1
-            val cle = "${"$"}{f.natif}#$rang"
-            if (!dessins.containsKey(cle)) dessins[cle] = DessinsHumalis.creer(f.natif)
-            val d = dessins[cle] ?: continue
-            val e = f.e.toFloat()
-            d.dessiner(Contexte3dHumalis(vp, depuisTRS(floatArrayOf(f.x.toFloat(), f.y.toFloat(), f.z.toFloat()), quaternion(f.rx, f.ry, f.rz), floatArrayOf(e, e, e)), floatArrayOf(o[0].toFloat(), o[1].toFloat(), o[2].toFloat()), temps.toDouble(), f.reglages))
+        passeCouleur(vp, o, true)
+        // Les vues de dessus (« par-dessus la scene », I3) : une seconde passe découpée à chaque case (glViewport,
+        // glScissor), sans ombres ni ciel ni brouillard.
+        val vuesDessus = liste.filter { it.genre == "dessus" }
+        if (vuesDessus.isNotEmpty()) {
+            var etendue: DoubleArray? = null
+            for (f in vuesDessus) {
+                val n = CasesVueDessusHumalis.cadreGl(idScene, f.k) ?: continue
+                val x = (n[0] * surfL).roundToInt().coerceIn(0, surfL - 1)
+                val haut = (n[1] * surfH).roundToInt().coerceIn(0, surfH - 1)
+                val l = (n[2] * surfL).roundToInt().coerceIn(1, surfL - x)
+                val h = (n[3] * surfH).roundToInt().coerceIn(1, surfH - haut)
+                val y = surfH - haut - h
+                val suivie = boite3d(f.suivi)
+                val hauteurEcrite = f.hauteurVue?.let { max(0.5, it) }
+                if (suivie == null || hauteurEcrite == null) etendue = etendue ?: VueDessusHumalis.etendue(boitesEtendue(liste))
+                val centre = suivie?.c ?: doubleArrayOf(etendue!![0], 0.0, etendue[1])
+                val hv = hauteurEcrite ?: VueDessusHumalis.hauteur(etendue!![2])
+                val oeil = doubleArrayOf(centre[0], centre[1] + hv, centre[2])
+                val vp2 = multiplier(perspective(VueDessusHumalis.CHAMP.toDouble(), l.toDouble() / h, VueDessusHumalis.PROCHE.toDouble(), hv + VueDessusHumalis.LOIN), VueDessusHumalis.vue(oeil[0].toFloat(), oeil[1].toFloat(), oeil[2].toFloat()))
+                GLES30.glViewport(x, y, l, h)
+                GLES30.glEnable(GLES30.GL_SCISSOR_TEST)
+                GLES30.glScissor(x, y, l, h)
+                val fondCase = fondRVB?.let { floatArrayOf(it.red, it.green, it.blue) } ?: VueDessusHumalis.FOND
+                GLES30.glClearColor(fondCase[0], fondCase[1], fondCase[2], 1f)
+                GLES30.glClear(GLES30.GL_COLOR_BUFFER_BIT or GLES30.GL_DEPTH_BUFFER_BIT)
+                GLES30.glEnable(GLES30.GL_DEPTH_TEST)
+                GLES30.glDisable(GLES30.GL_CULL_FACE)
+                passeCouleur(vp2, oeil, false)
+                GLES30.glDisable(GLES30.GL_SCISSOR_TEST)
+            }
+            GLES30.glViewport(0, 0, surfL, surfH)
+        }
+    }
+
+    /** Les boîtes posées qui font l'étendue de la scène (la vue de dessus sans « qui suit » ni hauteur) : x, z et demi-tailles. */
+    private fun boitesEtendue(liste: List<Forme3dJeu>): List<DoubleArray> = liste.mapNotNull { f ->
+        when (f.genre) {
+            "cube", "plan" -> doubleArrayOf(f.x, f.z, f.l * f.e / 2, f.p * f.e / 2)
+            "sphere" -> doubleArrayOf(f.x, f.z, f.r * f.e, f.r * f.e)
+            "mod", "veh", "perso" -> doubleArrayOf(f.x, f.z, f.e, f.e)
+            "terrain" -> doubleArrayOf(f.x, f.z, f.l / 2, f.p / 2)
+            "zone", "morceau" -> doubleArrayOf(f.x, f.z, f.r, f.r)
+            else -> null
         }
     }
 
@@ -2174,7 +2228,7 @@ fun Scene3dHumalis(
     gravite: () -> Double = { 9.81 },
     formes: () -> List<Forme3dJeu>,
 ) {
-    val moteur = remember(id) { Moteur3dHumalis(largeur, hauteur, ciel, fond) }
+    val moteur = remember(id) { Moteur3dHumalis(largeur, hauteur, ciel, fond).also { it.idScene = id } }
     // La physique (niveau 4) : le monde de la scène, lu sur le fil de l'interface comme la partie.
     val monde = remember(id) { physique?.invoke() }
     DisposableEffect(moteur) {

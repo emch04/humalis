@@ -7,7 +7,9 @@ import { estChargement, estEssaiPersistance } from '../parser/persistance.js';
  * des jeux ; les messages et les règles vivent ici, pour que le reste du langage n'y rencontre pas ces lignes.
  */
 import type { Evenement, Expression, Instruction, Test } from '../parser/ast.js';
-import type { FormeScene, Materiau, MouvementJeu, PhysiqueJeu, Scene, SonJeu, TournerCamera, ValeurJeu } from '../parser/ast-jeux.js';
+import type { FormeScene, Materiau, MouvementJeu, ParDessusScene, PhysiqueJeu, PlaceEcran, Scene, SonJeu, TournerCamera, ValeurJeu, VueDessus } from '../parser/ast-jeux.js';
+import type { Element } from '../parser/ast.js';
+import { parDessusHorsScene, placeHorsBloc, verifierBlocsParDessus, verifierVueDessus, type OutilsParDessus } from './par-dessus.js';
 import { champsDuCorps, phrasePhysique, preparerPhysique, SCENES_PHYSIQUES, TYPE_RAYON } from './physique.js';
 import { GENRES_3D, forme3d, materiau as verifierMateriau } from './jeux3d.js';
 import { normaliser } from '../lexer/motsCles.js';
@@ -219,6 +221,40 @@ export class JeuxDeLaPage {
     return this.profondeur > 0;
   }
 
+  // ─── L'interface par-dessus une scène (I1, I2, I3 : par-dessus.ts) ───
+
+  /** Plus que 0 pendant l'analyse des lignes d'un « par-dessus la scene : ». */
+  private parDessusEnCours = 0;
+
+  private get outilsParDessus(): OutilsParDessus {
+    return {
+      erreur: (message, ligne) => this.hote.erreur(message, ligne),
+      nombre: (e, message) => this.attendre(e, 'nombre', message),
+      point3d: (e, exemple, quoi) => this.point3d(e, exemple, quoi),
+    };
+  }
+
+  /** « par-dessus la scene : » ; `corps` analyse ses éléments comme ceux de la page. */
+  parDessus(bloc: ParDessusScene, place: { corps: () => void }): void {
+    if (this.profondeur === 0) parDessusHorsScene(this.outilsParDessus, bloc);
+    this.parDessusEnCours++;
+    try {
+      place.corps();
+    } finally {
+      this.parDessusEnCours--;
+    }
+  }
+
+  /** « vue de dessus de 160 par 160 en bas a gauche qui suit voiture ». */
+  vueDessus(vue: VueDessus): void {
+    verifierVueDessus(this.outilsParDessus, vue, this.sceneEnCours, this.parDessusEnCours > 0);
+  }
+
+  /** « texte "Score" en haut a gauche » : la place d'un élément, seulement par-dessus une scène. */
+  placeElement(element: Element & { place: PlaceEcran }): void {
+    if (this.parDessusEnCours === 0) placeHorsBloc(this.outilsParDessus, element, element.place);
+  }
+
   /** « scene "terrain" de 800 par 600 … : » ; `corps` analyse ses formes (dans la vue). */
   scene(scene: Scene, place: PlaceJeu & { dansUneBoucle: boolean; corps: () => void }): void {
     const { erreur } = this.hote;
@@ -240,6 +276,8 @@ export class JeuxDeLaPage {
     const ciel = scene.troisD && scene.fond?.type === 'Chaine' && scene.fond.parties.length === 1 && scene.fond.parties[0]!.type === 'texte' && scene.fond.parties[0]!.valeur === 'ciel';
     if (scene.fond && !ciel) this.couleur(scene.fond);
     if (scene.corps.length === 0) this.hote.avertissement(`la scène « ${scene.nom} » ne dessine rien : écrivez ses formes en dessous, décalées (rectangle a 0, 0 de 10 par 10).`, scene.ligne);
+    // « par-dessus la scene : » (par-dessus.ts) : sa forme ici, ses éléments analysés comme ceux de la page.
+    verifierBlocsParDessus(this.outilsParDessus, scene);
     parcourir(scene.corps, (i) => {
       if (!estChargement(i) && !['FormeScene', 'Boucle', 'Condition', 'Variable', 'Selon', 'ActionPersistance'].includes(i.type)) {
         const quoi = i.type === 'Element' ? `un élément « ${i.element} »` : i.type === 'Evenement' ? 'un événement' : i.type === 'Bloc' ? `un bloc « ${i.genre} »` : i.type === 'Materiau' ? 'un matériau' : 'cette ligne';
@@ -247,7 +285,7 @@ export class JeuxDeLaPage {
       } else if (i.type === 'FormeScene' && GENRES_3D.has(i.genre) !== (scene.troisD === true)) {
         erreur(scene.troisD ? `« ${i.genre} » se dessine dans une scène 2d ; dans une scène 3d, on dessine : ${PHRASES_SCENE_3D}.` : `« ${i.genre} » se dessine dans une scène 3d : scene 3d "${scene.nom}" de ${scene.largeur} par ${scene.hauteur} avec description "…" :`, i.ligne);
       }
-    }, estEssaiPersistance);
+    }, (i) => estEssaiPersistance(i) || i.type === 'ParDessusScene');
     if (scene.troisD) {
       const formes: FormeScene[] = [];
       parcourir(scene.corps, (i) => {

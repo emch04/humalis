@@ -5,6 +5,7 @@
  * et MediaPlayer). Mêmes règles que le web (src/cibles/commun/jeux-web.ts).
  */
 import { EPAISSEUR_LIGNE } from '../../ri/jeux.js';
+import { ESPACE_PAR_DESSUS, MARGE_PAR_DESSUS, vueDessusKotlin } from '../commun/vue-dessus.js';
 import type { CarteTuilesRI } from '../../ri/tuiles.js';
 
 const texteKotlin = (t: string) => JSON.stringify(t).replace(/\$/g, '\\$');
@@ -62,6 +63,34 @@ import androidx.compose.ui.graphics.drawscope.rotateRad
 import androidx.compose.ui.graphics.drawscope.scale
 import androidx.compose.ui.graphics.drawscope.translate
 import androidx.compose.ui.graphics.drawscope.withTransform
+import androidx.compose.ui.graphics.drawscope.clipRect
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.foundation.border
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxScope
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.safeDrawing
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateMapOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.layout.boundsInWindow
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.isTraversalGroup
+import androidx.compose.ui.semantics.role
+import androidx.compose.ui.unit.LayoutDirection
+import androidx.compose.ui.unit.dp
 import androidx.compose.ui.graphics.FilterQuality
 import androidx.compose.ui.input.key.KeyEventType
 import androidx.compose.ui.input.key.nativeKeyCode
@@ -673,24 +702,50 @@ fun SceneHumalis(
             fond?.let { JeuHumalis.couleur(it) }?.let { drawRect(it, Offset.Zero, Size(largeur.toFloat(), hauteur.toFloat())) }
             scale(etat.camZ.toFloat(), etat.camZ.toFloat(), pivot = Offset.Zero) {
                 translate(-etat.camX.toFloat(), -etat.camY.toFloat()) {
-                    val rangs = mutableMapOf<Int, Int>()
-                    for (f in liste) {
-                        when (f.genre) {
-                            'k' -> {}
-                            'u' -> dessinerTuiles(f, etat, largeur, hauteur, 1.0 / max(0.01, echelle * etat.camZ)) { images.longValue++ }
-                            'p' -> {
-                                val rang = rangs[f.q] ?: 0
-                                rangs[f.q] = rang + 1
-                                etat.sources["${'$'}{f.q}:$rang"]?.let { dessinerParticules(it.particules) }
-                            }
-                            else -> dessinerForme(f, mesure, etat) { images.longValue++ }
-                        }
+                    dessinerFormesScene(liste, etat, mesure, doubleArrayOf(etat.camX, etat.camY, largeur / etat.camZ, hauteur / etat.camZ), 1.0 / max(0.01, echelle * etat.camZ)) { images.longValue++ }
+                }
+            }
+        }
+        // Les vues de dessus (I3) : toute la scène (ou le monde de la caméra) réduite dans sa case, et un cadre blanc
+        // autour de ce que voit la caméra. La case est posée par « par-dessus la scene » (CaseVueDessusHumalis).
+        val monde = liste.lastOrNull { it.genre == 'k' }
+        val ml = max(1.0, monde?.l ?: largeur)
+        val mh = max(1.0, monde?.h ?: hauteur)
+        for (f in liste) {
+            if (f.genre != 'd') continue
+            val n = CasesVueDessusHumalis.cadre(id, f.q) ?: continue
+            val rx = n[0] * size.width; val ry = n[1] * size.height; val rl = n[2] * size.width; val rh = n[3] * size.height
+            if (rl <= 0f || rh <= 0f) continue
+            clipRect(rx, ry, rx + rl, ry + rh) {
+                drawRect(fond?.let { JeuHumalis.couleur(it) } ?: Color(0xB810141A), Offset(rx, ry), Size(rl, rh))
+                val s = min(rl / ml.toFloat(), rh / mh.toFloat())
+                translate(rx + (rl - ml.toFloat() * s) / 2, ry + (rh - mh.toFloat() * s) / 2) {
+                    scale(s, s, pivot = Offset.Zero) {
+                        dessinerFormesScene(liste, etat, mesure, doubleArrayOf(0.0, 0.0, ml, mh), 1.0 / max(0.01, s.toDouble())) { images.longValue++ }
+                        drawRect(Color.White, Offset(etat.camX.toFloat(), etat.camY.toFloat()), Size((largeur / etat.camZ).toFloat(), (hauteur / etat.camZ).toFloat()), style = Stroke(width = 2f / s))
                     }
-                    if (etat.orphelines.isNotEmpty()) dessinerParticules(etat.orphelines)
                 }
             }
         }
     }
+}
+
+/** Les formes d'une scène dans le repère déjà posé, dans l'ordre du dessin ; « vue » : ce qui est visible (x, y, l, h). */
+private fun DrawScope.dessinerFormesScene(liste: List<FormeJeu>, etat: EtatScene, mesure: androidx.compose.ui.text.TextMeasurer, vue: DoubleArray, pixel: Double, redessiner: () -> Unit) {
+    val rangs = mutableMapOf<Int, Int>()
+    for (f in liste) {
+        when (f.genre) {
+            'k', 'd' -> {}
+            'u' -> dessinerTuiles(f, vue, pixel, redessiner)
+            'p' -> {
+                val rang = rangs[f.q] ?: 0
+                rangs[f.q] = rang + 1
+                etat.sources["${'$'}{f.q}:$rang"]?.let { dessinerParticules(it.particules) }
+            }
+            else -> dessinerForme(f, mesure, etat, redessiner)
+        }
+    }
+    if (etat.orphelines.isNotEmpty()) dessinerParticules(etat.orphelines)
 }
 
 /** La caméra : le coin du monde montré en haut à gauche, et le zoom. Sans caméra, le monde est la scène. */
@@ -752,17 +807,17 @@ private fun DrawScope.dessinerParticules(liste: List<ParticuleJeu>) {
 }
 
 /** Les tuiles visibles d'une carte de Tiled, couche après couche. */
-private fun DrawScope.dessinerTuiles(f: FormeJeu, etat: EtatScene, largeur: Double, hauteur: Double, pixel: Double, redessiner: () -> Unit) {
+private fun DrawScope.dessinerTuiles(f: FormeJeu, vue: DoubleArray, pixel: Double, redessiner: () -> Unit) {
     val carte = JeuHumalis.cartes[f.carte] ?: return
     val tl = carte.largeurTuile
     val th = carte.hauteurTuile
-    val vl = largeur / etat.camZ
-    val vh = hauteur / etat.camZ
+    val vl = vue[2]
+    val vh = vue[3]
     val plusHaute = carte.jeux.maxOfOrNull { kotlin.math.ceil(it.hauteurTuile / th).toInt() - 1 } ?: 0
-    val c0 = max(0, kotlin.math.floor((etat.camX - f.x) / tl).toInt())
-    val c1 = min(carte.colonnes - 1, kotlin.math.floor((etat.camX + vl - f.x) / tl).toInt())
-    val r0 = max(0, kotlin.math.floor((etat.camY - f.y) / th).toInt())
-    val r1 = min(carte.lignes - 1, kotlin.math.floor((etat.camY + vh - f.y) / th).toInt() + max(0, plusHaute))
+    val c0 = max(0, kotlin.math.floor((vue[0] - f.x) / tl).toInt())
+    val c1 = min(carte.colonnes - 1, kotlin.math.floor((vue[0] + vl - f.x) / tl).toInt())
+    val r0 = max(0, kotlin.math.floor((vue[1] - f.y) / th).toInt())
+    val r1 = min(carte.lignes - 1, kotlin.math.floor((vue[1] + vh - f.y) / th).toInt() + max(0, plusHaute))
     if (c0 > c1 || r0 > r1) return
     carte.couches.forEachIndexed { i, couche ->
         if (!couche.visible || couche.opacite <= 0) return@forEachIndexed
@@ -827,5 +882,96 @@ private fun DrawScope.dessinerForme(f: FormeJeu, mesure: androidx.compose.ui.tex
             }
         }
     }
+}
+
+// ─── L'interface par-dessus une scène (I1 à I3) ───
+
+${vueDessusKotlin()}
+/**
+ * Les cadres posés à l'écran, dans la fenêtre : chaque scène qui a « par-dessus la scene », et chaque case de vue de
+ * dessus (« <id de la scène>#<rang> »). Lus par Compose (la 2d se redessine quand ils bougent) et, en parts de la
+ * scène, par le fil du dessin OpenGL.
+ */
+object CasesVueDessusHumalis {
+    val scenes = mutableStateMapOf<String, Rect>()
+    val cases = mutableStateMapOf<String, Rect>()
+    private val pourGl = java.util.concurrent.ConcurrentHashMap<String, FloatArray>()
+    /** Le cadre d'une case en parts de la scène (x, y, largeur, hauteur), ou null tant qu'elle n'est pas posée. */
+    fun cadre(scene: String, rang: Int): FloatArray? {
+        val s = scenes[scene] ?: return null
+        val c = cases["$scene#$rang"] ?: return null
+        if (s.width <= 0f || s.height <= 0f) return null
+        return floatArrayOf((c.left - s.left) / s.width, (c.top - s.top) / s.height, c.width / s.width, c.height / s.height)
+    }
+    /** La même chose, lue sur le fil du dessin. */
+    fun cadreGl(scene: String, rang: Int): FloatArray? = pourGl["$scene#$rang"]
+    private fun recalculer(scene: String) {
+        for (cle in cases.keys.filter { it.startsWith("$scene#") }) {
+            val rang = cle.substringAfterLast('#').toIntOrNull() ?: continue
+            val n = cadre(scene, rang)
+            if (n != null) pourGl[cle] = n else pourGl.remove(cle)
+        }
+    }
+    fun publierScene(scene: String, cadre: Rect) {
+        if (scenes[scene] != cadre) { scenes[scene] = cadre; recalculer(scene) }
+    }
+    fun publierCase(scene: String, rang: Int, cadre: Rect) {
+        if (cases["$scene#$rang"] != cadre) { cases["$scene#$rang"] = cadre; recalculer(scene) }
+    }
+    fun retirerCase(scene: String, rang: Int) {
+        cases.remove("$scene#$rang")
+        pourGl.remove("$scene#$rang")
+    }
+}
+
+/**
+ * « par-dessus la scene » : posé au-dessus de la scène (dans la même Box, matchParentSize). Une marge de
+ * ${MARGE_PAR_DESSUS} dp, et au moins la part de la zone sûre (encoche, barres du système) qui recouvre la scène.
+ */
+@Composable
+fun ParDessusHumalis(scene: String, modifier: Modifier = Modifier, contenu: @Composable BoxScope.() -> Unit) {
+    val densite = LocalDensity.current
+    val vue = LocalView.current
+    val zone = WindowInsets.safeDrawing
+    var cadre by remember { mutableStateOf(Rect.Zero) }
+    val marge = with(densite) { ${MARGE_PAR_DESSUS}.dp.toPx() }
+    val haut = max(marge, zone.getTop(densite) - cadre.top)
+    val bas = max(marge, cadre.bottom - (vue.rootView.height - zone.getBottom(densite)))
+    val gauche = max(marge, zone.getLeft(densite, LayoutDirection.Ltr) - cadre.left)
+    val droite = max(marge, cadre.right - (vue.rootView.width - zone.getRight(densite, LayoutDirection.Ltr)))
+    Box(
+        modifier
+            .onGloballyPositioned { c -> cadre = c.boundsInWindow(); CasesVueDessusHumalis.publierScene(scene, cadre) }
+            .padding(with(densite) { PaddingValues(gauche.toDp(), haut.toDp(), droite.toDp(), bas.toDp()) }),
+        content = contenu,
+    )
+}
+
+/** Une des neuf places : ses éléments empilés du bord vers le centre ; TalkBack les lit dans l'ordre écrit. */
+@Composable
+fun BoxScope.PlaceHumalis(alignement: Alignment, horizontal: Alignment.Horizontal, contenu: @Composable ColumnScope.() -> Unit) {
+    Column(
+        Modifier.align(alignement).semantics { isTraversalGroup = true },
+        verticalArrangement = Arrangement.spacedBy(${ESPACE_PAR_DESSUS}.dp),
+        horizontalAlignment = horizontal,
+        content = contenu,
+    )
+}
+
+/**
+ * La case d'une vue de dessus (« vue de dessus de 160 par 160 en bas a gauche ») : une part de la scène ; la scène y
+ * dessine sa seconde passe. Son cadre est publié tant qu'elle est à l'écran.
+ */
+@Composable
+fun CaseVueDessusHumalis(scene: String, rang: Int, largeur: Double, hauteur: Double, largeurScene: Double) {
+    val densite = LocalDensity.current
+    val l = with(densite) { ((CasesVueDessusHumalis.scenes[scene]?.width ?: 0f) * (largeur / largeurScene).toFloat()).toDp() }
+    DisposableEffect(scene, rang) { onDispose { CasesVueDessusHumalis.retirerCase(scene, rang) } }
+    Box(
+        Modifier.size(l, l * (hauteur / largeur).toFloat())
+            .border(2.dp, Color.White.copy(alpha = 0.85f), RoundedCornerShape(4.dp))
+            .onGloballyPositioned { c -> CasesVueDessusHumalis.publierCase(scene, rang, c.boundsInWindow()) }
+            .semantics { contentDescription = "Vue de dessus"; role = Role.Image },
+    )
 }
 `;

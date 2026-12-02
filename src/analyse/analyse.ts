@@ -1697,6 +1697,7 @@ class AnalysePage {
         return;
 
       case 'Element':
+        if (instruction.place) this.jeux.placeElement(instruction as Element & { place: NonNullable<Element['place']> });
         this.element(instruction, contexte);
         return;
 
@@ -1707,6 +1708,12 @@ class AnalysePage {
       // Les jeux (jeux.ts).
       case 'Scene':
         this.jeux.scene(instruction, { contexte, dansFonction: this.fonctionOuverte !== undefined, dansUneBoucle: this.bouclesDeVue > 0, corps: () => this.sousBloc(instruction.corps, 'vue', place) });
+        return;
+      case 'ParDessusScene':
+        this.jeux.parDessus(instruction, { corps: () => this.sousBloc(instruction.corps, 'vue', place) });
+        return;
+      case 'VueDessus':
+        this.jeux.vueDessus(instruction);
         return;
       case 'FormeScene':
         this.jeux.forme(instruction);

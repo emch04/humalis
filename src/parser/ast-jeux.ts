@@ -43,7 +43,7 @@ export interface Scene {
  * fiche dans un monde plus grand que la scène), `tuiles` (une carte faite avec Tiled), `animation` (une bande
  * d'images qui défile) et `particules` (des gerbes).
  */
-export type GenreForme = 'rectangle' | 'cercle' | 'ligne' | 'image' | 'texte' | 'camera' | 'tuiles' | 'animation' | 'particules' | GenreForme3d;
+export type GenreForme = 'rectangle' | 'cercle' | 'ligne' | 'image' | 'texte' | 'camera' | 'tuiles' | 'animation' | 'particules' | 'dessus' | GenreForme3d;
 
 /**
  * Les formes d'une scène 3d (niveau 3) : `vue` (« camera a x, y, z regardant x, y, z »), `poursuite` (« camera qui
@@ -164,6 +164,57 @@ export interface FormeScene {
   nomZone?: string;
   /** Les formes et boucles à l'intérieur d'un bloc « zone "…" … : ». */
   corps?: Instruction[];
+  ligne: number;
+}
+
+// ─── L'interface par-dessus une scène (I1, I2, I3, validées le 2 déc. 2026) ───
+
+/**
+ * Les neuf places d'un élément de « par-dessus la scene » : « en haut a gauche » (haut-gauche), « en haut » (haut),
+ * « en haut a droite », « a gauche », « au centre », « a droite », « en bas a gauche », « en bas », « en bas a droite ».
+ */
+export const PLACES_ECRAN = ['haut-gauche', 'haut', 'haut-droite', 'gauche', 'centre', 'droite', 'bas-gauche', 'bas', 'bas-droite'] as const;
+export type PlaceEcran = (typeof PLACES_ECRAN)[number];
+
+/** Les places telles qu'on les écrit, pour les messages. */
+export const PLACES_ECRITES: Record<PlaceEcran, string> = {
+  'haut-gauche': 'en haut a gauche',
+  haut: 'en haut',
+  'haut-droite': 'en haut a droite',
+  gauche: 'a gauche',
+  centre: 'au centre',
+  droite: 'a droite',
+  'bas-gauche': 'en bas a gauche',
+  bas: 'en bas',
+  'bas-droite': 'en bas a droite',
+};
+
+/**
+ * « par-dessus la scene : » (I1) : dans une scène, une fois, des éléments de page ordinaires qui ne bougent pas avec
+ * la caméra, chacun à sa place (I2) :
+ *
+ *     par-dessus la scene :
+ *         texte "Tour {tour} sur 3" en haut a gauche
+ *         bouton "Pause" en bas a droite
+ *         vue de dessus de 160 par 160 en bas a gauche qui suit voiture
+ */
+export interface ParDessusScene {
+  type: 'ParDessusScene';
+  corps: Instruction[];
+  ligne: number;
+}
+
+/** « vue de dessus de 160 par 160 en bas a gauche qui suit voiture avec hauteur 120 metres » (I3) : la mini-carte. */
+export interface VueDessus {
+  type: 'VueDessus';
+  /** La taille de la case, en unités de la scène (elle grandit avec la scène). */
+  largeur: number;
+  hauteur: number;
+  place?: PlaceEcran;
+  /** « qui suit voiture » (scène 3d) : la vue est centrée sur cette fiche. */
+  suivi?: Expression;
+  /** « avec hauteur 120 metres » (scène 3d) : la hauteur de l'œil au-dessus du centre, en mètres. */
+  hauteurVue?: Expression;
   ligne: number;
 }
 

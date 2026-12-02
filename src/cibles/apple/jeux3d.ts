@@ -198,6 +198,8 @@ vertex CielHumalis cielSommets(uint id [[vertex_id]]) {
 }
 fragment float4 cielPixels(CielHumalis e [[stage_in]], constant CielParamHumalis& p [[buffer(0)]], texturecube<float> cielCube [[texture(0)]], sampler s [[sampler(0)]]) {
   int mode = int(p.reglages.x);
+  // Un fond uni (la case d'une vue de dessus) : la couleur est dans « soleil ».
+  if (mode == 3) return float4(p.soleil.xyz, 1.0f);
   if (mode == 0) {
     float3 haut = float3(${CIEL.haut.map(reelMsl).join(', ')});
     float3 bas = float3(${CIEL.bas.map(reelMsl).join(', ')});
@@ -290,6 +292,8 @@ struct Forme3dJeu {
     var morceau: String? = nil
     var corpsZone: (() -> [Forme3dJeu])? = nil
     var proprietaireZone: String = "__global__"
+    /// La vue de dessus (« par-dessus la scene », I3) : genre « dessus », son rang dans k, ce qu'elle suit, sa hauteur.
+    var hauteurVue: Double? = nil
 }
 
 /// Données de placement compactes (type valeur sur pile) d'une instance 3D.
@@ -1190,6 +1194,8 @@ struct Hscene3dHumalis {
     var largeur = 800.0, hauteur = 600.0
     var ciel = false
     var fond: String? = nil
+    /// L'identifiant de la scène : il retrouve les cases de ses vues de dessus (CasesVueDessusHumalis).
+    var idScene = ""
     /// La physique (niveau 4) : le monde de la scène, et sa gravité relue à chaque image.
     var monde: MondePhysique3d?
     var gravite: () -> Double = { 9.81 }
@@ -2030,10 +2036,6 @@ struct Hscene3dHumalis {
             enc.setFragmentSamplerState(echantillon, index: 0)
             enc.drawPrimitives(type: .triangle, vertexStart: 0, vertexCount: 3)
         }
-        enc.setRenderPipelineState(dessin)
-        enc.setDepthStencilState(profondeur)
-        enc.setFrontFacing(.counterClockwise)
-        enc.setCullMode(.none)
         var l = LumieresMetal()
         l.camera = SIMD4(Float(cam.oeil.x), Float(cam.oeil.y), Float(cam.oeil.z), 0)
         l.soleilDirection = SIMD4(Float(dir.x), Float(dir.y), Float(dir.z), 0)
@@ -2060,10 +2062,11 @@ struct Hscene3dHumalis {
         withUnsafeMutableBytes(of: &l.couleurs) { p in
             for (k, lum) in lumieres.enumerated() { let c = lineaire(lum.couleur, SIMD3(1, 1, 1)) * Float(max(0, lum.i ?? 10)); p.storeBytes(of: SIMD4<Float>(c.x, c.y, c.z, 0), toByteOffset: k * 16, as: SIMD4<Float>.self) }
         }
-        enc.setFragmentSamplerState(echantillon, index: 0)
-        enc.setFragmentSamplerState(echantillonOmbre, index: 1)
-        enc.setFragmentTexture(cascades != nil ? ombreTex : ombreVide, index: 1)
-        enc.setFragmentTexture(pano?.reflets ?? cubeVide, index: 2)
+        // La passe des formes : la vue principale, puis chaque vue de dessus (I3) avec son encodeur et sa caméra.
+        var encCourant: MTLRenderCommandEncoder = enc
+        var vpCourant = vp
+        var oeilCourant = cam.oeil
+        var principale = true
         var pipeActif = 0
         struct MatResolu {
             var couleur: SIMD3<Float>; var metal: Double; var rugosite: Double; var rep: Double
@@ -2080,153 +2083,232 @@ struct Hscene3dHumalis {
         }
         func lierMateriau(_ rm: MatResolu, _ pente: MatResolu?, _ recoitOmbre: Bool) {
             l.couleur = SIMD4(rm.couleur, 1)
-            l.reglages = SIMD4(Float(max(0, min(1, rm.metal))), Float(max(0, min(1, rm.rugosite))), Float(lumieres.count), recoitOmbre ? 1 : 0)
+            l.reglages = SIMD4(Float(max(0, min(1, rm.metal))), Float(max(0, min(1, rm.rugosite))), Float(lumieres.count), recoitOmbre && principale ? 1 : 0)
             l.materiauRiche = SIMD4(Float(max(0.0001, rm.rep)), rm.relief != nil ? 1 : 0, pente != nil ? 1 : 0, pente?.relief != nil ? 1 : 0)
             if let sp = pente {
                 l.couleurPente = SIMD4(sp.couleur, 1)
                 l.reglagesPente = SIMD4(Float(max(0, min(1, sp.metal))), Float(max(0, min(1, sp.rugosite))), Float(max(0.0001, sp.rep)), 0)
             }
-            enc.setFragmentBytes(&l, length: MemoryLayout<LumieresMetal>.stride, index: 0)
-            enc.setFragmentTexture(rm.tex ?? blanc, index: 0)
-            enc.setFragmentTexture(rm.relief ?? normaleNeutre, index: 3)
-            enc.setFragmentTexture(rm.carteRug ?? blanc, index: 4)
-            enc.setFragmentTexture(pente?.tex ?? blanc, index: 5)
-            enc.setFragmentTexture(pente?.relief ?? normaleNeutre, index: 6)
-            enc.setFragmentTexture(pente?.carteRug ?? blanc, index: 7)
+            encCourant.setFragmentBytes(&l, length: MemoryLayout<LumieresMetal>.stride, index: 0)
+            encCourant.setFragmentTexture(rm.tex ?? blanc, index: 0)
+            encCourant.setFragmentTexture(rm.relief ?? normaleNeutre, index: 3)
+            encCourant.setFragmentTexture(rm.carteRug ?? blanc, index: 4)
+            encCourant.setFragmentTexture(pente?.tex ?? blanc, index: 5)
+            encCourant.setFragmentTexture(pente?.relief ?? normaleNeutre, index: 6)
+            encCourant.setFragmentTexture(pente?.carteRug ?? blanc, index: 7)
         }
         func tracer(_ g: (MTLBuffer, MTLBuffer, MTLBuffer, MTLBuffer, Int), _ modele: [Float], _ rm: MatResolu, _ pente: MatResolu?, _ recoitOmbre: Bool) {
-            if pipeActif != 0 { enc.setRenderPipelineState(dessin); pipeActif = 0 }
+            if pipeActif != 0 { encCourant.setRenderPipelineState(dessin); pipeActif = 0 }
             let m = versSimd(modele)
             let nm = simd_transpose(simd_inverse(simd_float3x3(SIMD3(m.columns.0.x, m.columns.0.y, m.columns.0.z), SIMD3(m.columns.1.x, m.columns.1.y, m.columns.1.z), SIMD3(m.columns.2.x, m.columns.2.y, m.columns.2.z))))
-            var o = ObjetMetal(modele: m, vueProjection: vp, n0: SIMD4(nm.columns.0, 0), n1: SIMD4(nm.columns.1, 0), n2: SIMD4(nm.columns.2, 0))
-            enc.setVertexBuffer(g.0, offset: 0, index: 0)
-            enc.setVertexBuffer(g.1, offset: 0, index: 1)
-            enc.setVertexBuffer(g.2, offset: 0, index: 2)
-            enc.setVertexBytes(&o, length: MemoryLayout<ObjetMetal>.stride, index: 3)
+            var o = ObjetMetal(modele: m, vueProjection: vpCourant, n0: SIMD4(nm.columns.0, 0), n1: SIMD4(nm.columns.1, 0), n2: SIMD4(nm.columns.2, 0))
+            encCourant.setVertexBuffer(g.0, offset: 0, index: 0)
+            encCourant.setVertexBuffer(g.1, offset: 0, index: 1)
+            encCourant.setVertexBuffer(g.2, offset: 0, index: 2)
+            encCourant.setVertexBytes(&o, length: MemoryLayout<ObjetMetal>.stride, index: 3)
             lierMateriau(rm, pente, recoitOmbre)
-            enc.drawIndexedPrimitives(type: .triangle, indexCount: g.4, indexType: .uint32, indexBuffer: g.3, indexBufferOffset: 0)
+            encCourant.drawIndexedPrimitives(type: .triangle, indexCount: g.4, indexType: .uint32, indexBuffer: g.3, indexBufferOffset: 0)
         }
         func tracerPeau(_ gp: (MTLBuffer, MTLBuffer, MTLBuffer, MTLBuffer, MTLBuffer, MTLBuffer, Int), _ modele: [Float], _ osPlat: [Float], _ rm: MatResolu, _ recoitOmbre: Bool) {
             guard let dessinPeau, let bufOs = appareil.makeBuffer(bytes: osPlat, length: osPlat.count * 4, options: .storageModeShared) else { return }
-            if pipeActif != 1 { enc.setRenderPipelineState(dessinPeau); pipeActif = 1 }
+            if pipeActif != 1 { encCourant.setRenderPipelineState(dessinPeau); pipeActif = 1 }
             let m = versSimd(modele)
             let nm = simd_transpose(simd_inverse(simd_float3x3(SIMD3(m.columns.0.x, m.columns.0.y, m.columns.0.z), SIMD3(m.columns.1.x, m.columns.1.y, m.columns.1.z), SIMD3(m.columns.2.x, m.columns.2.y, m.columns.2.z))))
-            var o = ObjetMetal(modele: m, vueProjection: vp, n0: SIMD4(nm.columns.0, 0), n1: SIMD4(nm.columns.1, 0), n2: SIMD4(nm.columns.2, 0))
-            enc.setVertexBuffer(gp.0, offset: 0, index: 0)
-            enc.setVertexBuffer(gp.1, offset: 0, index: 1)
-            enc.setVertexBuffer(gp.2, offset: 0, index: 2)
-            enc.setVertexBuffer(gp.3, offset: 0, index: 3)
-            enc.setVertexBuffer(gp.4, offset: 0, index: 4)
-            enc.setVertexBytes(&o, length: MemoryLayout<ObjetMetal>.stride, index: 5)
-            enc.setVertexBuffer(bufOs, offset: 0, index: 6)
+            var o = ObjetMetal(modele: m, vueProjection: vpCourant, n0: SIMD4(nm.columns.0, 0), n1: SIMD4(nm.columns.1, 0), n2: SIMD4(nm.columns.2, 0))
+            encCourant.setVertexBuffer(gp.0, offset: 0, index: 0)
+            encCourant.setVertexBuffer(gp.1, offset: 0, index: 1)
+            encCourant.setVertexBuffer(gp.2, offset: 0, index: 2)
+            encCourant.setVertexBuffer(gp.3, offset: 0, index: 3)
+            encCourant.setVertexBuffer(gp.4, offset: 0, index: 4)
+            encCourant.setVertexBytes(&o, length: MemoryLayout<ObjetMetal>.stride, index: 5)
+            encCourant.setVertexBuffer(bufOs, offset: 0, index: 6)
             lierMateriau(rm, nil, recoitOmbre)
-            enc.drawIndexedPrimitives(type: .triangle, indexCount: gp.6, indexType: .uint32, indexBuffer: gp.5, indexBufferOffset: 0)
+            encCourant.drawIndexedPrimitives(type: .triangle, indexCount: gp.6, indexType: .uint32, indexBuffer: gp.5, indexBufferOffset: 0)
         }
         func tracerInstances(_ g: (MTLBuffer, MTLBuffer, MTLBuffer, MTLBuffer, Int), _ modele: [Float], _ bufInst: MTLBuffer, _ nbInst: Int, _ rm: MatResolu, _ recoitOmbre: Bool) {
             guard let dessinInstances, nbInst > 0 else { return }
-            if pipeActif != 2 { enc.setRenderPipelineState(dessinInstances); pipeActif = 2 }
+            if pipeActif != 2 { encCourant.setRenderPipelineState(dessinInstances); pipeActif = 2 }
             let m = versSimd(modele)
             let nm = simd_transpose(simd_inverse(simd_float3x3(SIMD3(m.columns.0.x, m.columns.0.y, m.columns.0.z), SIMD3(m.columns.1.x, m.columns.1.y, m.columns.1.z), SIMD3(m.columns.2.x, m.columns.2.y, m.columns.2.z))))
-            var o = ObjetMetal(modele: m, vueProjection: vp, n0: SIMD4(nm.columns.0, 0), n1: SIMD4(nm.columns.1, 0), n2: SIMD4(nm.columns.2, 0))
-            enc.setVertexBuffer(g.0, offset: 0, index: 0)
-            enc.setVertexBuffer(g.1, offset: 0, index: 1)
-            enc.setVertexBuffer(g.2, offset: 0, index: 2)
-            enc.setVertexBytes(&o, length: MemoryLayout<ObjetMetal>.stride, index: 3)
-            enc.setVertexBuffer(bufInst, offset: 0, index: 4)
+            var o = ObjetMetal(modele: m, vueProjection: vpCourant, n0: SIMD4(nm.columns.0, 0), n1: SIMD4(nm.columns.1, 0), n2: SIMD4(nm.columns.2, 0))
+            encCourant.setVertexBuffer(g.0, offset: 0, index: 0)
+            encCourant.setVertexBuffer(g.1, offset: 0, index: 1)
+            encCourant.setVertexBuffer(g.2, offset: 0, index: 2)
+            encCourant.setVertexBytes(&o, length: MemoryLayout<ObjetMetal>.stride, index: 3)
+            encCourant.setVertexBuffer(bufInst, offset: 0, index: 4)
             lierMateriau(rm, nil, recoitOmbre)
-            enc.drawIndexedPrimitives(type: .triangle, indexCount: g.4, indexType: .uint32, indexBuffer: g.3, indexBufferOffset: 0, instanceCount: nbInst)
+            encCourant.drawIndexedPrimitives(type: .triangle, indexCount: g.4, indexType: .uint32, indexBuffer: g.3, indexBufferOffset: 0, instanceCount: nbInst)
         }
-        for (numero, f) in liste.enumerated() {
-            let position: [Float] = [Float(f.x), Float(f.y), Float(f.z)]
-            // Un corps qui bouge (niveau 4) se dessine tourné comme lui.
-            let rotation = (f.ph == 1 ? monde?.orientation(numero) : nil) ?? quaternion(f.rx, f.ry, f.rz)
-            let e = Float(f.e)
-            if f.genre == "cube" || f.genre == "sphere" || f.genre == "plan", let g = geometries[f.genre] {
-                let taille: [Float] = f.genre == "sphere" ? [Float(2 * f.r), Float(2 * f.r), Float(2 * f.r)] : [Float(f.l), f.genre == "plan" ? 1 : Float(f.h), Float(f.p)]
-                let rm = resoudre(f.materiau.flatMap { mats[$0] }, f.couleur, f.proprietaireZone)
-                tracer(g, depuisTRS(position, rotation, taille.map { $0 * e }), rm, nil, !f.sansOmbre)
-            } else if f.genre == "terrain", let (tuiles, p) = tuilesParTerrain[numero] {
-                let rm = resoudre(f.materiau.flatMap { mats[$0] }, f.couleur, f.proprietaireZone)
-                let pente = f.materiauPente.flatMap { mats[$0] }.map { resoudre($0, nil, f.proprietaireZone) }
-                let distMax = max(p.largeur, p.profondeur)
-                enc.setCullMode(.back)
-                for tuile in tuiles {
-                    let dCam = simd_length(tuile.centre - cam.oeil)
-                    let lodIdx = dCam > distMax * 0.7 ? tuile.lods.count - 1 : (dCam > distMax * 0.35 ? min(1, tuile.lods.count - 1) : 0)
-                    guard lodIdx >= 0 && lodIdx < tuile.lods.count else { continue }
-                    let g = tuile.lods[lodIdx]
-                    tracer((g.0, g.1, g.2, g.3, g.4), identite, rm, pente, !f.sansOmbre)
-                }
-                enc.setCullMode(.none)
-            } else if f.genre == "mod" || f.genre == "veh", let (nom, modele, mondes) = posesParForme[numero] {
-                let racine = depuisTRS(position, rotation, [e, e, e])
-                for (i, noeud) in modele.noeuds.enumerated() {
-                    guard let maillage = noeud.maillage, maillage < modele.primitives.count else { continue }
-                    for (k, p) in modele.primitives[maillage].enumerated() {
-                        let mat = p.materiau >= 0 && p.materiau < modele.materiaux.count ? modele.materiaux[p.materiau] : nil
-                        let c = mat?.couleur ?? [0.8, 0.8, 0.8, 1]
-                        let tex = mat?.texture.flatMap { idx in texture("\(nom)#image\(idx)", { idx < modele.images.count ? modele.images[idx] : nil }, nil, f.proprietaireZone) }
-                        let rel = mat?.relief.flatMap { idx in texture("\(nom)#image\(idx)", { idx < modele.images.count ? modele.images[idx] : nil }, normaleNeutre, f.proprietaireZone) }
-                        let rg = mat?.carteRugosite.flatMap { idx in texture("\(nom)#image\(idx)", { idx < modele.images.count ? modele.images[idx] : nil }, nil, f.proprietaireZone) }
-                        let rm = MatResolu(couleur: SIMD3(c[0], c[1], c[2]), metal: Double(mat?.metal ?? 0), rugosite: Double(mat?.rugosite ?? 0.5), rep: 1.0, tex: tex, relief: rel, carteRug: rg)
-                        if let peau = noeud.peau, let J = p.J, let W = p.W {
-                            let cleP = "\(nom)#\(maillage)#\(k)#peau"
-                            if tamponsPeau[cleP] == nil { tamponsPeau[cleP] = tamponPeau((p.P, p.N, p.U, J, W, p.I)) }
-                            acquerirRessource(f.proprietaireZone, "tamponPeau", cleP)
-                            guard let gp = tamponsPeau[cleP] else { continue }
-                            tracerPeau(gp, racine, modele.matricesOs(peau, mondes), rm, !f.sansOmbre)
-                        } else {
-                            let cle = "\(nom)#\(maillage)#\(k)"
-                            if tampons[cle] == nil { tampons[cle] = tampon((p.P, p.N, p.U, p.I)) }
-                            acquerirRessource(f.proprietaireZone, "tampon", cle)
-                            guard let g = tampons[cle] else { continue }
-                            tracer(g, multiplier(racine, mondes[i]), rm, nil, !f.sansOmbre)
-                        }
+        func passeFormes() {
+            encCourant.setRenderPipelineState(dessin)
+            pipeActif = 0
+            encCourant.setDepthStencilState(profondeur)
+            encCourant.setFrontFacing(.counterClockwise)
+            encCourant.setCullMode(.none)
+            encCourant.setFragmentSamplerState(echantillon, index: 0)
+            encCourant.setFragmentSamplerState(echantillonOmbre, index: 1)
+            encCourant.setFragmentTexture(cascades != nil ? ombreTex : ombreVide, index: 1)
+            encCourant.setFragmentTexture(pano?.reflets ?? cubeVide, index: 2)
+            for (numero, f) in liste.enumerated() {
+                let position: [Float] = [Float(f.x), Float(f.y), Float(f.z)]
+                // Un corps qui bouge (niveau 4) se dessine tourné comme lui.
+                let rotation = (f.ph == 1 ? monde?.orientation(numero) : nil) ?? quaternion(f.rx, f.ry, f.rz)
+                let e = Float(f.e)
+                if f.genre == "cube" || f.genre == "sphere" || f.genre == "plan", let g = geometries[f.genre] {
+                    let taille: [Float] = f.genre == "sphere" ? [Float(2 * f.r), Float(2 * f.r), Float(2 * f.r)] : [Float(f.l), f.genre == "plan" ? 1 : Float(f.h), Float(f.p)]
+                    let rm = resoudre(f.materiau.flatMap { mats[$0] }, f.couleur, f.proprietaireZone)
+                    tracer(g, depuisTRS(position, rotation, taille.map { $0 * e }), rm, nil, !f.sansOmbre)
+                } else if f.genre == "terrain", let (tuiles, p) = tuilesParTerrain[numero] {
+                    let rm = resoudre(f.materiau.flatMap { mats[$0] }, f.couleur, f.proprietaireZone)
+                    let pente = f.materiauPente.flatMap { mats[$0] }.map { resoudre($0, nil, f.proprietaireZone) }
+                    let distMax = max(p.largeur, p.profondeur)
+                    encCourant.setCullMode(.back)
+                    for tuile in tuiles {
+                        let dCam = simd_length(tuile.centre - oeilCourant)
+                        // La vue de dessus prend le niveau de détail le plus grossier.
+                        let lodIdx = !principale || dCam > distMax * 0.7 ? tuile.lods.count - 1 : (dCam > distMax * 0.35 ? min(1, tuile.lods.count - 1) : 0)
+                        guard lodIdx >= 0 && lodIdx < tuile.lods.count else { continue }
+                        let g = tuile.lods[lodIdx]
+                        tracer((g.0, g.1, g.2, g.3, g.4), identite, rm, pente, !f.sansOmbre)
                     }
-                }
-            } else if f.genre == "mods", let info = lotsParForme[numero] {
-                func tracerLot(_ mod: Modele3dHumalis?, _ nomMod: String?, _ mondes: [[Float]]?, _ gpu: TamponGpuInstancesMetal) {
-                    guard let mod, let nomMod, let mondes, let buf = gpu.buffer, gpu.nb > 0 else { return }
-                    for (i, noeud) in mod.noeuds.enumerated() {
-                        guard let maillage = noeud.maillage, maillage < mod.primitives.count else { continue }
-                        for (k, p) in mod.primitives[maillage].enumerated() {
-                            let mat = p.materiau >= 0 && p.materiau < mod.materiaux.count ? mod.materiaux[p.materiau] : nil
+                    encCourant.setCullMode(.none)
+                } else if f.genre == "mod" || f.genre == "veh", let (nom, modele, mondes) = posesParForme[numero] {
+                    let racine = depuisTRS(position, rotation, [e, e, e])
+                    for (i, noeud) in modele.noeuds.enumerated() {
+                        guard let maillage = noeud.maillage, maillage < modele.primitives.count else { continue }
+                        for (k, p) in modele.primitives[maillage].enumerated() {
+                            let mat = p.materiau >= 0 && p.materiau < modele.materiaux.count ? modele.materiaux[p.materiau] : nil
                             let c = mat?.couleur ?? [0.8, 0.8, 0.8, 1]
-                            let tex = mat?.texture.flatMap { idx in texture("\(nomMod)#image\(idx)", { idx < mod.images.count ? mod.images[idx] : nil }, nil, f.proprietaireZone) }
-                            let rel = mat?.relief.flatMap { idx in texture("\(nomMod)#image\(idx)", { idx < mod.images.count ? mod.images[idx] : nil }, normaleNeutre, f.proprietaireZone) }
-                            let rg = mat?.carteRugosite.flatMap { idx in texture("\(nomMod)#image\(idx)", { idx < mod.images.count ? mod.images[idx] : nil }, nil, f.proprietaireZone) }
+                            let tex = mat?.texture.flatMap { idx in texture("\(nom)#image\(idx)", { idx < modele.images.count ? modele.images[idx] : nil }, nil, f.proprietaireZone) }
+                            let rel = mat?.relief.flatMap { idx in texture("\(nom)#image\(idx)", { idx < modele.images.count ? modele.images[idx] : nil }, normaleNeutre, f.proprietaireZone) }
+                            let rg = mat?.carteRugosite.flatMap { idx in texture("\(nom)#image\(idx)", { idx < modele.images.count ? modele.images[idx] : nil }, nil, f.proprietaireZone) }
                             let rm = MatResolu(couleur: SIMD3(c[0], c[1], c[2]), metal: Double(mat?.metal ?? 0), rugosite: Double(mat?.rugosite ?? 0.5), rep: 1.0, tex: tex, relief: rel, carteRug: rg)
-                            let cle = "\(nomMod)#\(maillage)#\(k)"
-                            if tampons[cle] == nil { tampons[cle] = tampon((p.P, p.N, p.U, p.I)) }
-                            acquerirRessource(f.proprietaireZone, "tampon", cle)
-                            guard let g = tampons[cle] else { continue }
-                            tracerInstances(g, mondes[i], buf, gpu.nb, rm, !f.sansOmbre)
+                            if let peau = noeud.peau, let J = p.J, let W = p.W {
+                                let cleP = "\(nom)#\(maillage)#\(k)#peau"
+                                if tamponsPeau[cleP] == nil { tamponsPeau[cleP] = tamponPeau((p.P, p.N, p.U, J, W, p.I)) }
+                                acquerirRessource(f.proprietaireZone, "tamponPeau", cleP)
+                                guard let gp = tamponsPeau[cleP] else { continue }
+                                tracerPeau(gp, racine, modele.matricesOs(peau, mondes), rm, !f.sansOmbre)
+                            } else {
+                                let cle = "\(nom)#\(maillage)#\(k)"
+                                if tampons[cle] == nil { tampons[cle] = tampon((p.P, p.N, p.U, p.I)) }
+                                acquerirRessource(f.proprietaireZone, "tampon", cle)
+                                guard let g = tampons[cle] else { continue }
+                                tracer(g, multiplier(racine, mondes[i]), rm, nil, !f.sansOmbre)
+                            }
                         }
                     }
+                } else if f.genre == "mods", let info = lotsParForme[numero] {
+                    func tracerLot(_ mod: Modele3dHumalis?, _ nomMod: String?, _ mondes: [[Float]]?, _ gpu: TamponGpuInstancesMetal) {
+                        guard let mod, let nomMod, let mondes, let buf = gpu.buffer, gpu.nb > 0 else { return }
+                        for (i, noeud) in mod.noeuds.enumerated() {
+                            guard let maillage = noeud.maillage, maillage < mod.primitives.count else { continue }
+                            for (k, p) in mod.primitives[maillage].enumerated() {
+                                let mat = p.materiau >= 0 && p.materiau < mod.materiaux.count ? mod.materiaux[p.materiau] : nil
+                                let c = mat?.couleur ?? [0.8, 0.8, 0.8, 1]
+                                let tex = mat?.texture.flatMap { idx in texture("\(nomMod)#image\(idx)", { idx < mod.images.count ? mod.images[idx] : nil }, nil, f.proprietaireZone) }
+                                let rel = mat?.relief.flatMap { idx in texture("\(nomMod)#image\(idx)", { idx < mod.images.count ? mod.images[idx] : nil }, normaleNeutre, f.proprietaireZone) }
+                                let rg = mat?.carteRugosite.flatMap { idx in texture("\(nomMod)#image\(idx)", { idx < mod.images.count ? mod.images[idx] : nil }, nil, f.proprietaireZone) }
+                                let rm = MatResolu(couleur: SIMD3(c[0], c[1], c[2]), metal: Double(mat?.metal ?? 0), rugosite: Double(mat?.rugosite ?? 0.5), rep: 1.0, tex: tex, relief: rel, carteRug: rg)
+                                let cle = "\(nomMod)#\(maillage)#\(k)"
+                                if tampons[cle] == nil { tampons[cle] = tampon((p.P, p.N, p.U, p.I)) }
+                                acquerirRessource(f.proprietaireZone, "tampon", cle)
+                                guard let g = tampons[cle] else { continue }
+                                tracerInstances(g, mondes[i], buf, gpu.nb, rm, !f.sansOmbre)
+                            }
+                        }
+                    }
+                    tracerLot(info.1, info.2, info.3, info.0.gpuP)
+                    tracerLot(info.4, info.5, info.6, info.0.gpuL)
                 }
-                tracerLot(info.1, info.2, info.3, info.0.gpuP)
-                tracerLot(info.4, info.5, info.6, info.0.gpuL)
+            }
+            // Les dessins écrits à la main : après les formes, dans la même passe.
+            var rangs: [String: Int] = [:]
+            for f in liste where f.genre == "natif" {
+                guard let nom = f.natif else { continue }
+                let rang = rangs[nom, default: 0]
+                rangs[nom] = rang + 1
+                let cle = "\(nom)#\(rang)"
+                if dessins[cle] == nil, let d = DessinsHumalis.creer(nom) { dessins[cle] = d }
+                guard let d = dessins[cle] else {
+                    if signales.insert(nom).inserted { print("Humalis : le dessin « \(nom) » n’a pas de fichier pour Apple : ajoutez « sur apple \"./natif/\(nom).swift\" » à sa déclaration.") }
+                    continue
+                }
+                let e = Float(f.e)
+                let contexte = Contexte3dHumalis(appareil: appareil, vueProjection: vpCourant, modele: versSimd(depuisTRS([Float(f.x), Float(f.y), Float(f.z)], quaternion(f.rx, f.ry, f.rz), [e, e, e])), camera: SIMD3(Float(oeilCourant.x), Float(oeilCourant.y), Float(oeilCourant.z)), temps: Double(temps), reglages: f.reglages, formatCouleur: vue.colorPixelFormat, formatProfondeur: vue.depthStencilPixelFormat)
+                d.dessiner(enc, contexte)
             }
         }
-        // Les dessins écrits à la main : après les formes, dans la même passe.
-        var rangs: [String: Int] = [:]
-        for f in liste where f.genre == "natif" {
-            guard let nom = f.natif else { continue }
-            let rang = rangs[nom, default: 0]
-            rangs[nom] = rang + 1
-            let cle = "\(nom)#\(rang)"
-            if dessins[cle] == nil, let d = DessinsHumalis.creer(nom) { dessins[cle] = d }
-            guard let d = dessins[cle] else {
-                if signales.insert(nom).inserted { print("Humalis : le dessin « \(nom) » n’a pas de fichier pour Apple : ajoutez « sur apple \"./natif/\(nom).swift\" » à sa déclaration.") }
-                continue
-            }
-            let e = Float(f.e)
-            let contexte = Contexte3dHumalis(appareil: appareil, vueProjection: vp, modele: versSimd(depuisTRS([Float(f.x), Float(f.y), Float(f.z)], quaternion(f.rx, f.ry, f.rz), [e, e, e])), camera: SIMD3(Float(cam.oeil.x), Float(cam.oeil.y), Float(cam.oeil.z)), temps: Double(temps), reglages: f.reglages, formatCouleur: vue.colorPixelFormat, formatProfondeur: vue.depthStencilPixelFormat)
-            d.dessiner(enc, contexte)
-        }
+        passeFormes()
         enc.endEncoding()
+        // Les vues de dessus (« par-dessus la scene », I3) : une seconde passe qui garde l'image et efface la profondeur,
+        // découpée à chaque case (setViewport, setScissorRect), sans ombres ni brouillard.
+        let vuesDessus = liste.filter { $0.genre == "dessus" }
+        if !vuesDessus.isEmpty, let couleur = passe.colorAttachments[0].texture {
+            let p2 = MTLRenderPassDescriptor()
+            p2.colorAttachments[0].texture = couleur
+            p2.colorAttachments[0].loadAction = .load
+            p2.colorAttachments[0].storeAction = .store
+            p2.depthAttachment.texture = passe.depthAttachment.texture
+            p2.depthAttachment.loadAction = .clear
+            p2.depthAttachment.clearDepth = 1
+            p2.depthAttachment.storeAction = .dontCare
+            if let enc2 = commandes.makeRenderCommandEncoder(descriptor: p2) {
+                encCourant = enc2
+                principale = false
+                let brouillardPrincipal = l.brouillard
+                l.brouillard = SIMD4(0, 0, brouillardPrincipal.z, brouillardPrincipal.w)
+                var etendue: (cx: Double, cz: Double, demi: Double)? = nil
+                let lt = Double(couleur.width), ht = Double(couleur.height)
+                for f in vuesDessus {
+                    guard let n = CasesVueDessusHumalis.partage.cadres["\(idScene)#\(f.k)"] else { continue }
+                    let x = max(0, min(lt - 1, (n.minX * lt).rounded())), y = max(0, min(ht - 1, (n.minY * ht).rounded()))
+                    let w = max(1, min(lt - x, (n.width * lt).rounded())), h = max(1, min(ht - y, (n.height * ht).rounded()))
+                    let hauteurEcrite = f.hauteurVue.map { max(0.5, $0) }
+                    if f.suivi == nil || hauteurEcrite == nil {
+                        etendue = etendue ?? VueDessusHumalis.etendue(boitesEtendue(liste))
+                    }
+                    let centre = f.suivi.map { SIMD3($0.x, $0.y, $0.z ?? 0) } ?? SIMD3(etendue!.cx, 0, etendue!.cz)
+                    let hv = hauteurEcrite ?? VueDessusHumalis.hauteur(etendue!.demi)
+                    let o = SIMD3(centre.x, centre.y + hv, centre.z)
+                    let proj = versSimd(enFloat(perspective(Double(VueDessusHumalis.champ), w / h, Double(VueDessusHumalis.proche), hv + Double(VueDessusHumalis.loin))))
+                    vpCourant = proj * VueDessusHumalis.vue(Float(o.x), Float(o.y), Float(o.z))
+                    oeilCourant = o
+                    l.camera = SIMD4(Float(o.x), Float(o.y), Float(o.z), 0)
+                    enc2.setViewport(MTLViewport(originX: x, originY: y, width: w, height: h, znear: 0, zfar: 1))
+                    enc2.setScissorRect(MTLScissorRect(x: Int(x), y: Int(y), width: Int(w), height: Int(h)))
+                    // Le fond de la case : le fond de la scène, sinon un gris-vert sombre.
+                    let fondCase = fondRVB.map { SIMD3<Float>(Float($0.0), Float($0.1), Float($0.2)) } ?? VueDessusHumalis.fond
+                    var cf = CielParamMetal(invVueProj: invVp, camera: SIMD4(0, 0, 0, 0), soleil: SIMD4(fondCase, 0), reglages: SIMD4(3, 0, 0, 0))
+                    enc2.setRenderPipelineState(dessinCiel)
+                    enc2.setDepthStencilState(nil)
+                    enc2.setFragmentBytes(&cf, length: MemoryLayout<CielParamMetal>.stride, index: 0)
+                    enc2.setFragmentTexture(cubeVide, index: 0)
+                    enc2.setFragmentSamplerState(echantillon, index: 0)
+                    enc2.drawPrimitives(type: .triangle, vertexStart: 0, vertexCount: 3)
+                    passeFormes()
+                }
+                enc2.endEncoding()
+            }
+        }
         commandes.present(drawable)
         commandes.commit()
+    }
+
+    /// Les boîtes posées qui font l'étendue de la scène (la vue de dessus sans « qui suit » ni hauteur) : x, z et demi-tailles.
+    private func boitesEtendue(_ liste: [Forme3dJeu]) -> [(Double, Double, Double, Double)] {
+        var boites: [(Double, Double, Double, Double)] = []
+        for f in liste {
+            switch f.genre {
+            case "cube", "plan": boites.append((f.x, f.z, f.l * f.e / 2, f.p * f.e / 2))
+            case "sphere": boites.append((f.x, f.z, f.r * f.e, f.r * f.e))
+            case "mod", "veh", "perso": boites.append((f.x, f.z, f.e, f.e))
+            case "terrain": boites.append((f.x, f.z, f.l / 2, f.p / 2))
+            case "zone", "morceau": boites.append((f.x, f.z, f.r, f.r))
+            default: break
+            }
+        }
+        return boites
     }
 
     /// Le rayon de l'œil vers un point touché (coordonnées de la scène à l'écran) : son départ et sa direction.
@@ -2400,6 +2482,7 @@ struct Scene3dHumalis: View {
         m.largeur = largeur
         m.hauteur = hauteur
         m.ciel = ciel
+        m.idScene = id
         m.fond = fond
         m.gravite = gravite
         if m.monde == nil, let physique { m.monde = physique() }
