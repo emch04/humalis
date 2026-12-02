@@ -26,7 +26,8 @@
 import { DECALAGE, ligneLocale } from '../fichiers.js';
 import { REPERE_SOURCES } from './commun/lignes-web.js';
 import { TABLE_DEBOGUEUR } from './android/gradle.js';
-import { JOURNAL_KOTLIN } from './commun/journal.js';
+import { chaineKotlin } from './android/noms.js';
+import { JOURNAL_KOTLIN, SECRET_MASQUE } from './commun/journal.js';
 
 const DEBUT = '/*@humalis-ligne ';
 const DEBUT_NOM = '/*@humalis-nom ';
@@ -635,14 +636,20 @@ object HumalisNotes {
         Log.d("Humalis", if (lieu.isEmpty()) texte else "[\$lieu] \$texte")
     }
 
-    fun apercu(valeur: Any?, guillemets: Boolean = true): String = when (valeur) {
+    fun apercu(valeur: Any?, guillemets: Boolean = true, estSecret: ((String) -> Boolean)? = null, profondeur: Int = 0): String = when (valeur) {
         null -> "rien"
         is String -> if (guillemets) "\\"\$valeur\\"" else valeur
         is Boolean -> if (valeur) "vrai" else "faux"
         is Double -> if (valeur % 1.0 == 0.0 && kotlin.math.abs(valeur) < 1e15) valeur.toLong().toString() else valeur.toString().replace('.', ',')
         is Number -> valeur.toString()
-        is List<*> -> "[" + valeur.take(5).joinToString(", ") { apercu(it) } + (if (valeur.size > 5) ", … (\${valeur.size} éléments)" else "") + "]"
-        is Map<*, *> -> "{ " + valeur.entries.take(8).joinToString(", ") { "\${it.key}: \${apercu(it.value)}" } + " }"
+        is List<*> -> if (estSecret != null && profondeur > 4) "[…]" else "[" + valeur.take(5).joinToString(", ") { apercu(it, estSecret = estSecret, profondeur = profondeur + 1) } + (if (valeur.size > 5) ", … (\${valeur.size} éléments)" else "") + "]"
+        is Map<*, *> -> if (estSecret != null && profondeur > 4) "{…}" else {
+            "{ " + valeur.entries.take(8).joinToString(", ") {
+                val nom = it.key.toString()
+                val contenu = if (estSecret?.invoke(nom) == true) ${chaineKotlin(SECRET_MASQUE)} else apercu(it.value, estSecret = estSecret, profondeur = profondeur + 1)
+                "\$nom: \$contenu"
+            } + " }"
+        }
         else -> valeur.toString()
     }
 }

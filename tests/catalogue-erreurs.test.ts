@@ -1,12 +1,13 @@
 import { describe, it, expect } from 'vitest';
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
-import { ENTREES_ERREURS } from '../catalogue/erreurs';
+import { ENTREES_ERREURS, type EntreeErreur } from '../catalogue/erreurs';
 import { diagnostiquer as diagnostiquerActuel, formater } from '../catalogue/verification';
 
-const diagnostiquer = (source: string) => diagnostiquerActuel(source).filter((d) => d.categorie !== 'accessibilite');
-const diagnosticsDe = (entree: { id: string }, source: string) => entree.id.startsWith('accessibilite-') ? diagnostiquerActuel(source).filter((d) => d.categorie === 'accessibilite') : diagnostiquer(source);
-const messageDe = (entree: { id: string }, source: string) => {
+const diagnosticsDe = (entree: EntreeErreur, source: string) =>
+  diagnostiquerActuel(source, entree.fichiers).filter((d) =>
+    entree.id.startsWith('accessibilite-') ? d.categorie === 'accessibilite' : d.categorie !== 'accessibilite');
+const messageDe = (entree: EntreeErreur, source: string) => {
   const diagnostics = diagnosticsDe(entree, source);
   const premier = diagnostics.find((d) => d.gravite === 'erreur') ?? diagnostics[0];
   return premier ? formater(premier) : null;

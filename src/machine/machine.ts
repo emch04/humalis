@@ -9,6 +9,7 @@ import { extraitDeCode } from '../outils/extrait.js';
 import { AIDE_REPERES } from '../cibles/commun/reperes.js';
 import type { Diagnostic } from '../analyse/erreurs.js';
 import type { Lecteur } from '../fichiers.js';
+import { cheminDocumentationApi } from '../cibles/serveur/openapi.js';
 import { compilerPourLaMachine, type Programme, type Ressources } from './noyau.js';
 import { SiteVirtuel, crochetPossible, typeDe } from './site.js';
 import { CLIENT_MACHINE_JS, CLIENT_SESSION_JS } from './client.js';
@@ -122,7 +123,7 @@ export class Machine {
     const premier = declarations[0];
     const nomDuGardien = premier?.projet?.comptes ?? premier?.nom;
     const gardien = declarations.find((s) => s.nom === nomDuGardien);
-    const options = { adresse: this.options.adresse(), chemins: programme.chemins, journal: this.options.journal, lireApiExterne: this.options.lireApiExterne, lireArchive: this.options.lireArchive, fichiersProjet: programme.fichiersProjet };
+    const options = { adresse: this.options.adresse(), chemins: programme.chemins, journal: this.options.journal, lireApiExterne: this.options.lireApiExterne, lireArchive: this.options.lireArchive, fichiersProjet: programme.fichiersProjet, textesSources: programme.textesSources };
     const serveur = gardien && new ServeurMemoire(gardien, options);
     const services = new Map(declarations.map((declaration) => [
       declaration.nom,
@@ -180,6 +181,11 @@ export class Machine {
     if (this.serveur && requete.chemin.startsWith('/api/')) {
       const route = requete.chemin.slice('/api/'.length).split('/', 1)[0];
       return versHttp(await (this.routesApi.get(route) ?? this.serveur).traiter(requete));
+    }
+    if ((requete.methode === 'GET' || requete.methode === 'HEAD') &&
+        cheminDocumentationApi(requete.chemin)) {
+      const service = [...this.services.values()].find((s) => s.serveur.documentationApi);
+      if (service) return versHttp(await service.traiter(requete));
     }
     if (requete.methode !== 'GET' && requete.methode !== 'HEAD') return json(405, { erreur: 'cette page ne répond qu\'aux lectures' });
     if (!this.site) return html(200, pageDErreur(this.erreurs));
@@ -255,7 +261,7 @@ export class Machine {
 }
 
 function versHttp(reponse: Reponse): ReponseHttp {
-  return { statut: reponse.statut, entetes: reponse.entetes, ...(reponse.octets !== undefined ? { corps: reponse.octets } : reponse.json !== undefined ? { corps: JSON.stringify(reponse.json) } : {}), ...(reponse.direct ? { direct: reponse.direct } : {}) };
+  return { statut: reponse.statut, entetes: reponse.entetes, ...(reponse.octets !== undefined ? { corps: reponse.octets } : reponse.texte !== undefined ? { corps: reponse.texte } : reponse.json !== undefined ? { corps: JSON.stringify(reponse.json) } : {}), ...(reponse.direct ? { direct: reponse.direct } : {}) };
 }
 const json = (statut: number, corps: unknown): ReponseHttp => ({ statut, entetes: { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store' }, corps: JSON.stringify(corps) });
 const html = (statut: number, corps: string): ReponseHttp => ({ statut, entetes: { 'content-type': typeDe('x.html'), 'cache-control': 'no-store' }, corps });

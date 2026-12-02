@@ -1675,7 +1675,7 @@ export const VOCABULAIRE: readonly EntreeVocabulaire[] = [
     exemple: 'serveur "boutique" :\n    documentation de l\'api\n    donnee article :\n        nom : texte\n    route "articles" :\n        tout le monde peut lire article\n        seul admin peut modifier article\n\npage "accueil" :\n    titre "Boutique"',
     statut: 'supporte',
     etape: 9,
-    note: 'Sur la cible serveur ; humalis lancer ne la sert pas.',
+    note: 'Le serveur produit et humalis lancer servent les deux adresses.',
   },
   {
     mot: 'api',

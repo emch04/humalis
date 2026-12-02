@@ -1,5 +1,5 @@
 import { lieuNote } from '../commun/noter.js';
-import { MOTIF_SECRET } from '../commun/journal.js';
+import { libelleSecretJournal, SECRET_MASQUE } from '../commun/journal.js';
 import { NOMS_GENERALISTE } from './generaliste.js';
 import { verificationsDuChamp, messageEnCode, messageFixeEnCode, libellesEnLangues, type MessageEnLangues } from '../../i18n/messages.js';
 import { titreComplet, adresseImage, sansBarreFinale } from '../publication.js';
@@ -436,7 +436,7 @@ export interface ContexteApplication {
 }
 
 /** Les outils des listes lues par position et des calculs sur les nombres (humalis/outils.ts). */
-const OUTILS_NOMBRES = ['elementHumalis', 'avecElementHumalis', 'listeHumalis', 'trierNombresHumalis', 'racineHumalis', 'resteHumalis', 'quotientHumalis', ...NOMS_GENERALISTE];
+const OUTILS_NOMBRES = ['elementHumalis', 'avecElementHumalis', 'listeHumalis', 'trierNombresHumalis', 'racineHumalis', 'resteHumalis', 'quotientHumalis', 'valeurJournalHumalis', ...NOMS_GENERALISTE];
 
 /**
  * humalis/fonctions.ts : les fonctions écrites en haut du fichier (décision
@@ -1373,10 +1373,14 @@ class GenerateurEcran {
         case 'note': {
           if (action.niveau) {
             // « journal … » : la console, aussi dans le site construit ; le détail en développement seulement.
-            // Un libellé qui nomme un secret (mot de passe, jeton, clé…) ne montre jamais sa valeur.
-            const secret = new RegExp(MOTIF_SECRET);
-            const masque = (libelle: string) => secret.test(libelle.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase());
-            const morceaux = action.valeurs.flatMap((v, i) => [...(i > 0 ? [chaine(';')] : []), ...(v.titre ? [x(v.valeur)] : [chaine(`${v.libelle} =`), masque(v.libelle) ? chaine('«masqué»') : x(v.valeur)])]);
+            const morceaux = action.valeurs.flatMap((v, i) => {
+              const separateur = i > 0 ? [chaine(';')] : [];
+              if (v.titre) return [...separateur, x(v.valeur)];
+              const valeur = libelleSecretJournal(v.libelle)
+                ? chaine(SECRET_MASQUE)
+                : `valeurJournalHumalis(${chaine(v.libelle)}, ${x(v.valeur)})`;
+              return [...separateur, chaine(`${v.libelle} =`), valeur];
+            });
             const methode = { detail: 'debug', information: 'info', avertissement: 'warn', erreur: 'error' }[action.niveau];
             const appel = `console.${methode}(${chaine(`${action.niveau.toUpperCase()} [${lieuNote(action.ligne)}]`)}, ${morceaux.join(', ')});`;
             e.ligne(action.niveau === 'detail' ? `if (${this.rendu.enDeveloppement ?? 'import.meta.env.DEV'}) ${appel}` : appel);

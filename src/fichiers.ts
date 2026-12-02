@@ -22,6 +22,8 @@ export interface ResultatCompilation {
   diagnostics: Diagnostic[];
   /** Les fichiers du projet, relatifs au dossier du fichier principal ; le premier est le principal. */
   fichiers?: string[];
+  /** Les textes Humalis, dans le même ordre que les fichiers et leurs décalages de ligne. */
+  textesSources?: string[];
   /** Les paquets Humalis employés : leur version écrite et l'empreinte de leurs fichiers (pour humalis.verrou.json). */
   paquets?: { nom: string; version: string; empreinte?: string }[];
 }
@@ -114,6 +116,7 @@ export function compilerProjet(principal: string | undefined, lire: Lecteur, sou
   const base = dossier(complet);
   const nomDe = (chemin: string) => relatif(base, chemin);
   const fichiers: string[] = [];
+  const textesSources: string[] = [];
   const diagnostics: Diagnostic[] = [];
   const programmes: Programme[] = [];
   const vus = new Set<string>();
@@ -127,6 +130,7 @@ export function compilerProjet(principal: string | undefined, lire: Lecteur, sou
     const decalage = k * DECALAGE;
     vus.add(chemin);
     fichiers.push(nomDe(chemin));
+    textesSources.push(source);
     paquetDuFichier.push(paquet);
     if (paquet) textesDesPaquets.get(paquet)?.textes.push(source);
     let programme: Programme;
@@ -238,6 +242,7 @@ export function compilerProjet(principal: string | undefined, lire: Lecteur, sou
   const fin = (): ResultatCompilation => ({
     diagnostics: diagnostics.map((d) => situer(d, fichiers)).sort(parFichierEtLigne),
     fichiers,
+    textesSources,
     ...(paquets.length ? { paquets } : {}),
   });
   if (diagnostics.some((d) => d.gravite === 'erreur')) return fin();

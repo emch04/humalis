@@ -1,3 +1,6 @@
+import { chaineSwift } from '../apple/noms.js';
+import { SECRET_MASQUE } from './journal.js';
+
 /**
  * « noter panier et total » : écrire des valeurs pendant le développement,
  * avec la ligne Humalis (« [boutique.humalis:12] panier = [2 éléments] ;
@@ -69,17 +72,46 @@ enum HumalisNotes {
         #endif
     }
 
-    static func apercu(_ valeur: Any?, guillemets: Bool = true) -> String {
+    static func apercu(_ valeur: Any?, guillemets: Bool = true, estSecret: ((String) -> Bool)? = nil, profondeur: Int = 0) -> String {
         guard let valeur else { return "rien" }
+        if let estSecret {
+            if let dynamique = valeur as? ValeurHumalis {
+                switch dynamique {
+                case .fiche(let champs): return apercu(champs, estSecret: estSecret, profondeur: profondeur)
+                case .liste(let liste): return apercu(liste, estSecret: estSecret, profondeur: profondeur)
+                default: break
+                }
+            }
+            if let champs = valeur as? [String: Any] {
+                return fiche(champs.sorted { $0.key < $1.key }.map { ($0.key, $0.value) }, estSecret, profondeur)
+            }
+            if valeur is any FicheHumalis {
+                let champs = Mirror(reflecting: valeur).children.compactMap { champ in champ.label.map { ($0, champ.value) } }
+                return fiche(champs, estSecret, profondeur)
+            }
+            let miroir = Mirror(reflecting: valeur)
+            if miroir.displayStyle == .optional {
+                return apercu(miroir.children.first?.value, guillemets: guillemets, estSecret: estSecret, profondeur: profondeur)
+            }
+        }
         if let texte = valeur as? String { return guillemets ? "\\"\\(texte)\\"" : texte }
         if let vrai = valeur as? Bool { return vrai ? "vrai" : "faux" }
         if let nombre = valeur as? Double { return formaterNombre(nombre) }
         if let liste = valeur as? [Any] {
-            let debut = liste.prefix(5).map { apercu($0) }.joined(separator: ", ")
+            if estSecret != nil && profondeur > 4 { return "[…]" }
+            let debut = liste.prefix(5).map { apercu($0, estSecret: estSecret, profondeur: profondeur + 1) }.joined(separator: ", ")
             return "[\\(debut)\\(liste.count > 5 ? ", … (\\(liste.count) éléments)" : "")]"
         }
         if let affichable = valeur as? AffichableHumalis { return affichable.enTexteHumalis }
         return String(describing: valeur)
+    }
+
+    private static func fiche(_ champs: [(String, Any)], _ estSecret: @escaping (String) -> Bool, _ profondeur: Int) -> String {
+        if profondeur > 4 { return "{…}" }
+        let debut = champs.prefix(8).map { nom, valeur in
+            nom + ": " + (estSecret(nom) ? ${chaineSwift(SECRET_MASQUE)} : apercu(valeur, estSecret: estSecret, profondeur: profondeur + 1))
+        }.joined(separator: ", ")
+        return "{ " + debut + (champs.count > 8 ? ", …" : "") + " }"
     }
 }
 `;

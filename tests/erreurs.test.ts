@@ -35,6 +35,52 @@ describe('les codes des messages', () => {
     expect([...codesDuGabarit].filter(([, c]) => c.size > 1).map(([g, c]) => `${g} : ${[...c].join(', ')}`)).toEqual([]);
   });
 
+  it.each([
+    ['comparaison-ou-incomplete', 'comparaison-que-manquant'],
+    ['vide-type', 'contient-sans-texte-ni-liste'],
+    ['connexion-google-sans-serveur', 'connexion-apple-sans-serveur'],
+    ['fidelite-tampons-entiers', 'fidelite-objectif-entier'],
+    ['site-double', 'langues-deux-blocs'],
+    ['site-ligne-double', 'site-hors-ligne-double'],
+    ['site-ligne-double', 'site-erreurs-double'],
+    ['site-apres-page', 'langues-apres-les-pages'],
+    ['apres-creation-double', 'payee-double'],
+    ['liens-profonds-deux-fois', 'mises-a-jour-deux-fois'],
+    ['bas-en-double', 'glisse-double'],
+    ['partage-deux-fois', 'capture-double-app'],
+    ['partage-deux-fois', 'comptes-du-serveur-double'],
+    ['partage-deux-fois', 'documentation-deux-fois'],
+    ['receveur-seul', 'droit-service-seul'],
+    ['decalage-sans-nombre', 'operation-nombre-attendu'],
+    ['programme-deux-fois', 'embarque-micrologiciel-double'],
+    ['embarque-messagerie-double', 'embarque-bluetooth-double'],
+  ])('distingue les diagnostics %s et %s', (a, b) => {
+    expect(CODES[a]).not.toBe(CODES[b]);
+    expect(codeDuMessage(messages.get(a)!)).toBe(CODES[a]);
+    expect(codeDuMessage(messages.get(b)!)).toBe(CODES[b]);
+  });
+
+  it('ne partage un code qu’entre des entrées qui produisent le même gabarit vérifié', () => {
+    const groupes = new Map<string, typeof ENTREES_ERREURS[number][]>();
+    for (const e of ENTREES_ERREURS) {
+      const code = CODES[e.id]!;
+      const groupe = groupes.get(code) ?? [];
+      groupe.push(e);
+      groupes.set(code, groupe);
+    }
+    const collisions = [...groupes.values()].filter((groupe) => groupe.length > 1 &&
+      (groupe.some((e) => !messages.has(e.id)) || new Set(groupe.map((e) => gabaritDe(e, messages))).size !== 1));
+    expect(collisions.map((groupe) => groupe.map((e) => e.id))).toEqual([]);
+  });
+
+  it('le générateur refuse une collision et garde le code historique du premier diagnostic', async () => {
+    expect(CODES['embarque-messagerie-double']).toBe('HUM-1323');
+    await expect(genererCodes({ ...CODES, 'embarque-bluetooth-double': 'HUM-1323' })).rejects.toThrow(/HUM-1323.*message commun/);
+    expect(CODES['capture-double-app']).toBe(CODES['capture-double-serveur']);
+    expect(CODES['donnees-changer']).toBe('HUM-0740');
+    expect(messages.get('donnees-liste')).toBe(messages.get('donnees-changer'));
+  });
+
   it('un code retiré n’est jamais redonné', () => {
     const retires = new Set(Object.values(CODES_RETIRES));
     expect(Object.values(CODES).filter((c) => retires.has(c))).toEqual([]);

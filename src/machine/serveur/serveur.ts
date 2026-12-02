@@ -9,6 +9,7 @@ import { appliquerGeneraliste, appliquerListeAvecFonction } from '../../cibles/w
 import type { ConditionRegleRI, FiltreServeurRI, InstructionServeurRI, OperandeRI, QuiPeut, RegleChampRI, ServeurRI, TestServeurRI, ValeurLieeRI, ValeurServeurRI } from '../../ri/types.js';
 import { camel } from '../../cibles/web/noms.js';
 import { simplifier } from '../../analyse/elements.js';
+import { CSP_DOCUMENTATION, cheminDocumentationApi, genererOpenApi, pageDocumentation } from '../../cibles/serveur/openapi.js';
 import { champsFiges } from '../../cibles/serveur/regles.js';
 import { COMPTE_SUPPRIME } from '../../cibles/serveur/suppression.js';
 import { slugTempsReel } from '../../parser/temps-reel.js';
@@ -39,6 +40,7 @@ export interface Reponse {
   statut: number;
   entetes: Record<string, string | string[]>;
   json?: unknown;
+  texte?: string;
   /** Un fichier servi (GET /api/<route>/:id/<champ>) : ses octets, à la place du JSON. */
   octets?: Uint8Array;
   /** Un flux d'annonces (temps réel) : on s'y abonne, on rend de quoi se désabonner. */
@@ -67,6 +69,7 @@ export interface OptionsServeur {
   /** Le registre tenu par le service des comptes du projet. */
   comptesPartages?: Comptes;
   fichiersProjet?: string[];
+  textesSources?: readonly string[];
   lireApiExterne?: typeof lireApiExterne;
   lireArchive?: (archive: unknown, ligne: number, membre?: unknown, binaire?: boolean) => unknown;
 }
@@ -173,7 +176,14 @@ export class ServeurMemoire {
   /** La double authentification et les clés d'accès, en mémoire (comme le serveur produit). */
   private securite: SecuriteMachine | undefined;
 
+  private readonly documentation?: { schema: ReturnType<typeof genererOpenApi>; page: string };
+
   constructor(readonly serveur: ServeurRI, private readonly options: OptionsServeur) {
+    if (serveur.documentationApi) {
+      const nom = options.fichiersProjet?.[0]?.split('/').pop() || 'programme.humalis';
+      const schema = genererOpenApi(serveur, { nom, textesSources: options.textesSources });
+      this.documentation = { schema, page: pageDocumentation(schema) };
+    }
     this.maintenant = options.maintenant ?? Date.now;
     this.comptes = options.comptesPartages ?? new Comptes(this.maintenant);
     if (serveur.doubleAuthentification || serveur.connexionCleAcces) {
@@ -819,6 +829,17 @@ export class ServeurMemoire {
 
   private async aiguiller(c: ContexteRequete): Promise<Reponse> {
     const { chemin } = c.requete;
+    if (this.documentation && (c.requete.methode === 'GET' || c.requete.methode === 'HEAD')) {
+      const adresse = cheminDocumentationApi(chemin);
+      if (adresse) {
+        const refus = this.garde(this.serveur.documentationApi?.pour === 'admin' ? 'admin' : 'tout_le_monde', c);
+        const entetes = { 'cache-control': 'no-store', 'x-content-type-options': 'nosniff', 'cross-origin-resource-policy': 'same-origin' };
+        if (refus) return { ...refus, entetes: { 'content-type': 'application/json; charset=utf-8', ...refus.entetes, ...entetes } };
+        if (adresse === '/openapi.json') return rep(200, this.documentation.schema, { ...entetes, 'content-type': 'application/json; charset=utf-8' });
+        return { statut: 200, texte: this.documentation.page,
+          entetes: { ...entetes, 'content-type': 'text/html; charset=utf-8', 'content-security-policy': CSP_DOCUMENTATION } };
+      }
+    }
     if (chemin.startsWith('/auth/') || chemin === '/auth') return this.auth(c, chemin.slice('/auth'.length).replace(/\/+$/, '') || '/');
     for (const route of this.serveur.routes) {
       const base = `/api/${route.adresse.replace(/^\/+/, '')}`;

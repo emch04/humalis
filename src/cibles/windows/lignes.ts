@@ -1,3 +1,5 @@
+import { chaineCs } from './noms.js';
+import { SECRET_MASQUE } from '../commun/journal.js';
 /**
  * Les lignes Humalis dans l'application Windows. Le code produit porte des
  * directives `#line N "fichier.humalis"` (voir cibles/lignes-humalis.ts) et
@@ -80,21 +82,22 @@ public static class HumalisNotes
         try { Console.WriteLine(ligne); } catch { /* Sans console, la fenêtre Sortie suffit. */ }
     }
 
-    public static string Apercu(object? valeur, bool guillemets = true) => valeur switch
+    public static string Apercu(object? valeur, bool guillemets = true, Func<string, bool>? estSecret = null, int profondeur = 0) => valeur switch
     {
         null => "rien",
         string texte => guillemets ? $"\\"{texte}\\"" : texte,
         bool vrai => vrai ? "vrai" : "faux",
         double nombre => nombre.ToString("0.######", System.Globalization.CultureInfo.GetCultureInfo("fr-FR")),
-        System.Collections.Generic.IDictionary<string, object?> fiche => "{ " + string.Join(", ", fiche.Take(8).Select(c => $"{c.Key}: {Apercu(c.Value)}")) + " }",
-        System.Collections.IEnumerable liste => Liste(liste),
+        System.Collections.Generic.IDictionary<string, object?> fiche => estSecret is not null && profondeur > 4 ? "{…}" :
+            "{ " + string.Join(", ", fiche.Take(8).Select(c => $"{c.Key}: {(estSecret?.Invoke(c.Key) == true ? ${chaineCs(SECRET_MASQUE)} : Apercu(c.Value, estSecret: estSecret, profondeur: profondeur + 1))}")) + " }",
+        System.Collections.IEnumerable liste => estSecret is not null && profondeur > 4 ? "[…]" : Liste(liste, estSecret, profondeur),
         _ => valeur.ToString() ?? "",
     };
 
-    private static string Liste(System.Collections.IEnumerable liste)
+    private static string Liste(System.Collections.IEnumerable liste, Func<string, bool>? estSecret, int profondeur)
     {
         var tout = liste.Cast<object?>().ToList();
-        return "[" + string.Join(", ", tout.Take(5).Select(v => Apercu(v))) + (tout.Count > 5 ? $", … ({tout.Count} éléments)" : "") + "]";
+        return "[" + string.Join(", ", tout.Take(5).Select(v => Apercu(v, estSecret: estSecret, profondeur: profondeur + 1))) + (tout.Count > 5 ? $", … ({tout.Count} éléments)" : "") + "]";
     }
 }
 `;

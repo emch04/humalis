@@ -4,11 +4,16 @@
  * et le format. Différent de « noter », qui se tait en production.
  */
 import { describe, it, expect } from 'vitest';
+import { AsyncLocalStorage } from 'node:async_hooks';
 import { spawnSync } from 'node:child_process';
 import { mkdtempSync, writeFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { stripTypeScriptTypes } from 'node:module';
+import { genererEcran } from '../src/cibles/web/ecran.js';
+import { outils } from '../src/cibles/web/projet.js';
 import { compiler } from '../src/compilateur.js';
+import { JOURNAL_NAVIGATEUR_JS } from '../src/cibles/commun/journal.js';
 import { genererProgramme } from '../src/cibles/programme/projet.js';
 import { genererProgrammeC, bibliothequesC } from '../src/cibles/c/projet.js';
 import { genererMicrologiciel, verifierPourCarte } from '../src/cibles/carte/projet.js';
@@ -139,14 +144,14 @@ describe('« journal » dans un programme lancé', () => {
       '',
       'programme :',
       '>variable mot_de_passe = "abc123"',
-      '>variable c = compte avec nom "Lina" et jeton "xyz789"',
+      '>variable c = compte avec nom "Catalogue" et jeton "xyz789"',
       '>journal "Connexion" avec mot_de_passe et c',
     );
     const r = lancer(source);
     expect(r.sortie).not.toContain('abc123');
     expect(r.sortie).not.toContain('xyz789');
     expect(r.sortie).toContain('mot_de_passe = «masqué»');
-    expect(r.sortie).toContain('"Lina"');
+    expect(r.sortie).toContain('"Catalogue"');
     const json = lancer(source.replace('programme :\n', 'programme :\n    journal en json\n'));
     expect(json.sortie).not.toContain('abc123');
     expect(JSON.parse(json.sortie.trim()).mot_de_passe).toBe('«masqué»');
@@ -188,6 +193,32 @@ describe('« journal » sur le serveur', () => {
     expect(JSON.parse(fichiers.get('package.json')!).dependencies['@astratra/core']).toMatch(/^\^?\d+\.\d+\.\d+$/);
   });
 
+  it('masque la fiche dans la ligne lisible et dans le JSON du serveur produit', () => {
+    const fichiers = genererProjetServeur(application(SERVEUR).serveurs[0]!, { nom: 'api', source: 'api.humalis' });
+    const code = stripTypeScriptTypes(fichiers.get('src/humalis/journal.ts')!, { mode: 'transform' })
+      .replace(/^import .*?;\s*$/gm, '').replace(/^export /gm, '');
+    const lignes: string[] = [];
+    const enregistrer = (ligne: string) => lignes.push(ligne);
+    const fiche = { etiquette: 'visible', info: { motDePasse: 'trace-profonde' }, 'ClÉ': 'trace-accent' };
+    const charger = new Function('createLogger', 'AsyncLocalStorage', 'console', 'process',
+      code + '\nreturn { journalHumalis, requeteJournal, reglerJournalHumalis };');
+    const journal = charger(() => ({ info: enregistrer }), AsyncLocalStorage, { log: enregistrer }, { env: { NODE_ENV: 'production' } });
+    const valeurs = [['', 'Accès', true], ['acces', fiche]];
+    journal.requeteJournal.run('requete-essai', () => {
+      journal.journalHumalis('information', 'api.humalis:9', valeurs);
+      journal.reglerJournalHumalis({ json: true });
+      journal.journalHumalis('information', 'api.humalis:9', valeurs);
+    });
+    expect(lignes).toHaveLength(2);
+    expect(lignes[0]).toContain('visible');
+    expect(lignes[0]).toContain('motDePasse: «masqué»');
+    expect(lignes.join(' ')).not.toContain('trace-');
+    expect(JSON.parse(lignes[1]!)).toMatchObject({ requete: 'requete-essai', acces: {
+      etiquette: 'visible', info: { motDePasse: '«masqué»' }, 'ClÉ': '«masqué»',
+    } });
+    expect(fiche.info.motDePasse).toBe('trace-profonde');
+  });
+
   it('un serveur sans journal ne dépend pas de @astratra/core', () => {
     const app = application(SERVEUR.replace(/ {4}journal.*\n/g, '').replace(/ {12}journal.*\n/g, ''));
     const fichiers = genererProjetServeur(app.serveurs[0]!, { nom: 'api', source: 'api.humalis' });
@@ -205,6 +236,65 @@ const PAGE = [
   '        journal "Paiement demandé" avec total',
   '        journal erreur "Paiement refusé"',
 ].join('\n');
+
+const FICHE_PAGE = 'type acces :\n    etiquette : texte\n    cle_api : texte\n\n' +
+  PAGE.replace('    variable total = 12', '    variable acces_lus = [acces avec etiquette "visible" et cle_api "trace-factice"]')
+    .replace('avec total', 'avec acces_lus');
+
+describe('le journal des fiches dans les applications', () => {
+  it('le moteur web masque une fiche dans une liste en production', () => {
+    const lignes: string[] = [];
+    const code = JOURNAL_NAVIGATEUR_JS.replace('import.meta.env.DEV', 'false');
+    const journal = new Function('console', code + '\nreturn journalHumalis;')({ info: (ligne: string) => lignes.push(ligne) });
+    journal('information', 'page.humalis:4', [['', 'Accès', true], ['acces', [{ etiquette: 'visible', cleApi: 'trace-factice' }]]]);
+    expect(lignes).toHaveLength(1);
+    expect(lignes[0]).toContain('cleApi: «masqué»');
+    expect(lignes[0]).toContain('visible');
+    expect(lignes[0]).not.toContain('trace-');
+  });
+
+  it('React remet une copie masquée à la console et laisse la valeur originale intacte', () => {
+    const code = genererEcran(application(FICHE_PAGE).ecrans[0]!, new Map()).code;
+    const appel = code.split('\n').find((l) => l.includes('console.info('))!;
+    const utilitaires = stripTypeScriptTypes(outils([code]), { mode: 'transform' })
+      .replace(/^export /gm, '');
+    const accesLus = [{ etiquette: 'visible', cleApi: 'trace-factice', autre: { 'JÉTON': 'trace-interne' } }];
+    const sorties: unknown[][] = [];
+    new Function('accesLus', 'console', utilitaires + '\n' + appel)(accesLus, { info: (...args: unknown[]) => sorties.push(args) });
+    expect(JSON.stringify(sorties)).toContain('visible');
+    expect(JSON.stringify(sorties)).toContain('«masqué»');
+    expect(JSON.stringify(sorties)).not.toContain('trace-');
+    expect(accesLus[0]!.cleApi).toBe('trace-factice');
+  });
+
+  it('React masque un libellé secret sans appeler la fonction correspondante', () => {
+    const source = 'fonction trace_jeton rend texte :\n    rendre "trace-factice"\n\n' +
+      PAGE.replace('avec total', 'avec trace_jeton()');
+    const app = application(source);
+    const code = genererEcran(app.ecrans[0]!, new Map(), {
+      partages: [], cle: 'essai', modulesComposants: new Map(), donnees: [], fonctions: ['trace_jeton'],
+    }).code;
+    const appel = code.split('\n').find((l) => l.includes('console.info('))!;
+    const utilitaires = stripTypeScriptTypes(outils([code]), { mode: 'transform' }).replace(/^export /gm, '');
+    const lignes: unknown[][] = [];
+    let appels = 0;
+    new Function('traceJeton', 'console', utilitaires + '\n' + appel)(() => { appels++; }, { info: (...args: unknown[]) => lignes.push(args) });
+    expect(appels).toBe(0);
+    expect(JSON.stringify(lignes)).toContain('«masqué»');
+  });
+
+  it.each([
+    ['Swift', genererProjetApple, 'HumalisJournal.ecrire(', 'estSecret: estSecret'],
+    ['Kotlin', genererProjetAndroid, 'HumalisJournal.ecrire(', 'estSecret = ::estSecret'],
+    ['C#', genererProjetWindows, 'HumalisJournal.Ecrire(', 'estSecret: EstSecret'],
+  ] as const)('%s produit une fiche et transmet le filtre de champs à l’aperçu', (_nom, generer, appel, filtre) => {
+    const { fichiers } = generer(application(FICHE_PAGE), { nom: 'Essai', source: 'essai.humalis' });
+    const tout = [...fichiers.values()].join('\n');
+    expect(tout).toContain('trace-factice');
+    expect(tout).toContain(appel);
+    expect(tout).toContain(filtre);
+  });
+});
 
 describe('« journal » dans les applications', () => {
   it('web (moteur) : écrit aussi dans le site construit (pas de garde import.meta.env.DEV)', () => {
@@ -254,7 +344,8 @@ function lancerLesDeux(source: string, env: Record<string, string> = {}) {
   const dossier = mkdtempSync(join(tmpdir(), 'humalis-journal-c-'));
   try {
     for (const [chemin, contenu] of genererProgrammeC(app, { nom: 'essai', source: 'essai.humalis' })) writeFileSync(join(dossier, chemin), contenu);
-    const cc = spawnSync(compilateurC, ['-O1', '-std=c11', '-pthread', '-Wall', '-Wextra', '-DH_COMPTER', '-o', 'programme', 'programme.c', 'humalis.c', ...bibliothequesC(app).map((b) => `-l${b}`)], { cwd: dossier, encoding: 'utf8' });
+    const instrumentation = process.env.HUMALIS_ESSAI_SANITIZERS === '1' ? ['-fsanitize=address,undefined', '-fno-sanitize-recover=all'] : [];
+    const cc = spawnSync(compilateurC, ['-O1', '-std=c11', '-pthread', '-Wall', '-Wextra', ...instrumentation, '-DH_COMPTER', '-o', 'programme', 'programme.c', 'humalis.c', ...bibliothequesC(app).map((b) => `-l${b}`)], { cwd: dossier, encoding: 'utf8' });
     expect(cc.stderr).not.toMatch(/warning|error/);
     expect(cc.status).toBe(0);
     const env2: NodeJS.ProcessEnv = { ...process.env, ...env };
@@ -283,6 +374,60 @@ describe.skipIf(!ccPresent)('« journal » dans la cible C', { timeout: 60_000 }
     const regle = lancerLesDeux(QUATRE.replace('programme :\n', 'programme :\n    journal a partir de avertissement\n'));
     expect(regle.c).toEqual(regle.js);
     expect(regle.c.sortie).toBe('');
+  });
+
+  it.each(['lisible', 'json'])('masque les champs d’une liste de fiches en %s', (format) => {
+    const source = programme(
+      'type acces :',
+      '>etiquette : texte',
+      '>cle_api : texte',
+      '',
+      'programme :',
+      ...(format === 'json' ? ['>journal en json'] : []),
+      '>variable acces_lus = [acces avec etiquette "visible" et cle_api "trace-factice"]',
+      '>journal "Accès" avec acces_lus',
+    );
+    const r = lancerLesDeux(source);
+    if (format === 'json') expect(JSON.parse(r.c.sortie)).toEqual(JSON.parse(r.js.sortie));
+    else expect(r.c).toEqual(r.js);
+    expect(r.c.code).toBe(0);
+    expect(r.c.sortie).toContain('visible');
+    expect(r.c.sortie).toContain('«masqué»');
+    expect(r.c.sortie).not.toContain('trace-factice');
+  });
+
+  it('masque les clés dynamiques accentuées, borne la profondeur et garde les autres champs', () => {
+    const source = programme(
+      'programme :',
+      '>journal en json',
+      '>variable dossier = dictionnaire vide',
+      '>changer valeur de "JÉTON" dans dossier par "trace-accent"',
+      '>changer valeur de "sécrétion" dans dossier par "visible"',
+      '>changer valeur de "traces" dans dossier par [[[[[[dossier]]]]]]',
+      '>journal "Accès" avec dossier',
+    );
+    const r = lancerLesDeux(source);
+    expect(r.c.code).toBe(0);
+    const c = JSON.parse(r.c.sortie);
+    expect(c.dossier).toMatchObject({ 'JÉTON': '«masqué»', 'sécrétion': 'visible' });
+    expect(c.dossier.traces).toEqual([[[['[…]']]]]);
+    expect(c).toEqual(JSON.parse(r.js.sortie));
+    expect(r.c.sortie).not.toContain('trace-accent');
+  });
+
+  it('masque un libellé secret sans jouer les effets de son expression en C', () => {
+    const source = programme(
+      'fonction trace_jeton rend texte :',
+      '>refuser "trace-evaluation"',
+      '>rendre "trace-factice"',
+      '',
+      'programme :',
+      '>journal "Accès" avec trace_jeton()',
+    );
+    const r = lancerLesDeux(source);
+    expect(r.c.code).toBe(0);
+    expect(r.c.sortie).toContain('«masqué»');
+    expect(r.c.sortie).not.toContain('trace-');
   });
 
   it('« journal en json » et un secret masqué : le même JSON que Node', () => {

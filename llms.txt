@@ -524,7 +524,7 @@ serveur "boutique" :
 - HUM-0050 Une comparaison inconnue : comparaison inconnue
 - HUM-0051 Une comparaison incomplète : après « est plus »
 - HUM-0052 Une égalité manquante : après « plus grand ou »
-- HUM-0052 Le mot « que » manque : après « plus grand »
+- HUM-1431 Le mot « que » manque : après « plus grand »
 - HUM-0053 Une action de l’utilisateur inconnue : action utilisateur inconnue
 - HUM-0054 Un événement inconnu : événement inconnu
 - HUM-0055 Une valeur qui manque : une valeur est attendue, mais
@@ -581,7 +581,7 @@ serveur "boutique" :
 - HUM-0106 Une ligne inattendue dans « selon » : chaque ligne commence par « cas
 - HUM-0107 Une moyenne ou une somme sur autre chose qu’une liste de nombres : calcule sur une liste de nombres
 - HUM-0108 « arrondi de » ou « hasard entre » sans nombre : attend un nombre
-- HUM-0069 « contient » sur autre chose qu’un texte ou une liste : s'applique à un texte ou à une liste
+- HUM-1432 « contient » sur autre chose qu’un texte ou une liste : s'applique à un texte ou à une liste
 - HUM-0109 Trier, filtrer ou couper autre chose qu’une liste : s'applique à une liste
 - HUM-0110 Un champ que les éléments de la liste n’ont pas : n'est pas un champ des éléments
 - HUM-0111 « dont » sur une liste simple : filtre une liste de fiches
@@ -623,7 +623,7 @@ serveur "boutique" :
 - HUM-0146 Une ligne inconnue dans un serveur : dans un serveur, on écrit
 - HUM-0147 Une connexion sans fournisseur : écrivez le fournisseur : connexion google
 - HUM-0148 Se connecter avec Google sans le permettre au serveur : demande la ligne « connexion google »
-- HUM-0148 Se connecter avec Apple sans le permettre au serveur : demande la ligne « connexion apple »
+- HUM-1433 Se connecter avec Apple sans le permettre au serveur : demande la ligne « connexion apple »
 - HUM-0077 Changer le mot de passe en dehors d’un événement : « changer le mot de passe » ne s'utilise que dans un événement
 - HUM-0149 Un champ image qui reçoit autre chose qu’une image : doit accepter seulement des images
 - HUM-0150 Deux cartes de fidélité : un serveur n'a qu'une seule « fidelite »
@@ -638,7 +638,7 @@ serveur "boutique" :
 - HUM-0159 Des tampons comptés sur une autre donnée : les tampons se comptent sur la donnée de l'en-tête
 - HUM-0160 Des tampons sans champ « statut » : doit avoir un champ « statut » de type texte
 - HUM-0161 Une carte sans ligne de récompense : il manque la ligne de la récompense
-- HUM-0158 Un objectif qui n’est pas un entier positif : « apres 2.5 tampons » : le nombre de tampons doit être un entier positif
+- HUM-1440 Un objectif qui n’est pas un entier positif : « apres 2.5 tampons » : le nombre de tampons doit être un entier positif
 - HUM-0162 Lire une carte sans bloc fidelite : la route « fidelite » n'existe pas
 - HUM-0163 Lire la carte sans dire de quel client : on ne lit qu'une carte à la fois
 - HUM-0164 « avec id » sans « dans » : lit un seul élément : dites où le ranger
@@ -744,7 +744,7 @@ serveur "boutique" :
 - HUM-0258 Une valeur du mauvais type pour un filtre : le filtre « tri » est un nombre
 - HUM-0259 Deux blocs site : un seul bloc « site »
 - HUM-0945 « hors » sans « ligne » dans le bloc site : « hors » est suivi de « ligne »
-- HUM-0266 « hors ligne » écrit deux fois : « hors ligne » est déjà donné dans le bloc « site »
+- HUM-1443 « hors ligne » écrit deux fois : « hors ligne » est déjà donné dans le bloc « site »
 - HUM-0260 Le bloc site écrit après une page : avant les pages
 - HUM-0261 Deux blocs apercu dans une page : un seul bloc « apercu » par page
 - HUM-0262 Un bloc apercu dans un bloc ou un événement : « apercu » décrit toute la page
@@ -756,7 +756,7 @@ serveur "boutique" :
 - HUM-0268 Une ligne donnée deux fois dans le bloc apercu : est déjà donné dans le bloc « apercu »
 - HUM-0269 Une adresse de site sans https:// : doit commencer par https://
 - HUM-0270 « erreurs » sans sa durée dans le bloc site : « erreurs » est suivi de sa durée
-- HUM-0266 « erreurs » donné deux fois dans le bloc site : « erreurs » est déjà donné
+- HUM-1442 « erreurs » donné deux fois dans le bloc site : « erreurs » est déjà donné
 - HUM-0271 Une durée d’erreur hors de 1 à 60 secondes : une erreur reste affichée de 1 à 60 secondes
 - HUM-0272 Un site sans icône : le site n'a pas d'icône
 - HUM-0273 Une image de partage prise sur un autre site : est sur un autre site
@@ -908,7 +908,7 @@ serveur "boutique" :
 - HUM-0395 Deux « quand … est cree » dans une route : une route n'a qu'un seul « quand
 - HUM-0396 Un « quand » de route mal écrit : dans une route, on écrit
 - HUM-0397 La création d’une autre donnée : elle ne voit pas la création de
-- HUM-0148 « envoyer email » sans service d’e-mails : « envoyer email » demande la ligne
+- HUM-1434 « envoyer email » sans service d’e-mails : « envoyer email » demande la ligne
 - HUM-0398 Un envoi mal formé sous « quand … est cree » : sous « quand … est cree : », on écrit
 - HUM-0399 Un e-mail sans destinataire : à qui part cet e-mail
 - HUM-0400 Un e-mail sans sujet ou sans texte : dans cet e-mail
@@ -918,7 +918,7 @@ serveur "boutique" :
 - HUM-0404 Un e-mail qui montre autre chose que la fiche : un e-mail montre les champs de la fiche créée
 - HUM-0405 Un rôle inconnu après « comme » : n'est pas déclaré
 - HUM-0406 Une demande de lien mal écrite : on écrit : demander un lien de mot de passe
-- HUM-0148 Une phrase des comptes sans sa ligne dans le serveur : demande la ligne « invitations vers
+- HUM-1435 Une phrase des comptes sans sa ligne dans le serveur : demande la ligne « invitations vers
 - HUM-0407 Une règle de champ mal écrite : on écrit par exemple :
 - HUM-0408 « au depart » sans valeur : est suivi de la valeur que le serveur donne
 - HUM-0409 « par identifiant » sur autre chose que la lecture : ne vaut que pour la lecture
@@ -935,7 +935,7 @@ serveur "boutique" :
 - HUM-0419 L’inscription libre qui donnerait le rôle admin : ne donne jamais le rôle admin
 - HUM-0420 L’inscription libre sans service d’e-mails : envoie un lien de confirmation
 - HUM-0421 « creer mon compte » mal écrit : on écrit : creer mon compte avec
-- HUM-0148 « creer mon compte » ou « confirmer mon adresse » sans l’inscription libre : demande la ligne « inscription libre
+- HUM-1436 « creer mon compte » ou « confirmer mon adresse » sans l’inscription libre : demande la ligne « inscription libre
 - HUM-0077 « creer mon compte » ou « confirmer mon adresse » hors d’un événement : ne s'utilise que dans un événement
 - HUM-0422 Un calcul qui lit une donnée inconnue : qui n'existe pas. Données
 - HUM-0423 Un calcul qui lit autre chose qu’un nombre : ce doit être un champ nombre.
@@ -987,13 +987,13 @@ serveur "boutique" :
 - HUM-0464 Un droit mal écrit après « demander » : on écrit : connecte peut demander a ia
 - HUM-0465 Une question sans sa variable : on écrit : demander a ia
 - HUM-0466 Une IA que personne n’a le droit d’interroger : dites qui peut la poser
-- HUM-0148 Un droit sur une IA non réglée : demande la ligne « ia »
+- HUM-1437 Un droit sur une IA non réglée : demande la ligne « ia »
 - HUM-0467 Une IA ouverte à tout le monde : réservez-la à des comptes connectés
 - HUM-0077 Une question à l’IA dans la page : demander a ia
-- HUM-0148 Une question sans IA dans le serveur : demande la ligne « ia »
+- HUM-1437 Une question sans IA dans le serveur : demande la ligne « ia »
 - HUM-0468 Un service de paiement nommé dans le programme : « paiements » s’écrit seul
-- HUM-0395 Deux « quand … est payee » dans une route : qu'un seul « quand … est payee »
-- HUM-0148 Un paiement sans service : demande la ligne « paiements »
+- HUM-1445 Deux « quand … est payee » dans une route : qu'un seul « quand … est payee »
+- HUM-1438 Un paiement sans service : demande la ligne « paiements »
 - HUM-0469 Un paiement sur la donnée d’une autre route : elle ne voit pas le paiement
 - HUM-0077 Un paiement lancé dans la page : payer
 - HUM-0470 « payer » sur autre chose qu’une fiche payable : attend une fiche
@@ -1023,7 +1023,7 @@ serveur "boutique" :
 - HUM-0488 Créer une fiche avec un champ inconnu : la donnée n'a pas de champ « oups »
 - HUM-0434 Créer une fiche sans tous ses champs : il manque « total »
 - HUM-0489 Créer une fiche séparée sans savoir pour quel groupe : aucune fiche ici n'indique lequel
-- HUM-0148 Un e-mail sans service d’e-mails : demande la ligne « emails »
+- HUM-1434 Un e-mail sans service d’e-mails : demande la ligne « emails »
 - HUM-0490 Une action sur une donnée inconnue : n'existe pas dans le serveur
 - HUM-0393 Un document sur une donnée inconnue : n'existe pas. Données
 - HUM-0491 Un « refuser » après un paiement : le paiement est déjà fait
@@ -1077,7 +1077,7 @@ serveur "boutique" :
 - HUM-0538 Des mises à jour sans « depuis » : après « mises a jour », « depuis » puis l’adresse
 - HUM-0539 Des mises à jour sans adresse : il manque l’adresse entre guillemets
 - HUM-0540 Une adresse de mises à jour qui n’est pas sûre : ne convient pas pour des mises à jour
-- HUM-0532 Deux adresses de mises à jour : « mises a jour depuis » ne s’écrit qu’une fois
+- HUM-1446 Deux adresses de mises à jour : « mises a jour depuis » ne s’écrit qu’une fois
 - HUM-0541 Des onglets sans onglet : attend au moins un onglet
 - HUM-0542 Une ligne inattendue sous un composant : on écrit ici
 - HUM-0543 Un menu sans page : demande au moins une page
@@ -1138,8 +1138,8 @@ serveur "boutique" :
 - HUM-0811 Un avatar cliqué sans nom : un avatar se clique par son nom
 - HUM-0812 Un bouton qui mène à une page et a aussi son clic : mène déjà à une page
 - HUM-0813 « vers » sur un élément qui ne se clique pas : s'applique à un lien ou à un bouton
-- HUM-0259 Deux blocs « langues » : un seul bloc « langues »
-- HUM-0260 Le bloc « langues » après les pages : le bloc « langues » s'écrit en haut du fichier
+- HUM-1441 Deux blocs « langues » : un seul bloc « langues »
+- HUM-1444 Le bloc « langues » après les pages : le bloc « langues » s'écrit en haut du fichier
 - HUM-0598 Une langue entre guillemets : une ligne du bloc « langues » est le nom d'une langue
 - HUM-0599 Une langue entre guillemets sur la ligne « langues : » : après « langues : », on attend le nom d'une langue
 - HUM-0600 Deux langues sans virgule : séparez les langues par des virgules
@@ -1200,7 +1200,7 @@ serveur "boutique" :
 - HUM-0653 Un champ local absent du serveur : la synchronisation l'y enverrait pour rien
 - HUM-0654 Un champ local d’un autre type : n'a pas le même type que dans la donnée
 - HUM-0655 Un champ du serveur absent de la donnée locale : le serveur refuserait chaque nouvelle fiche
-- HUM-0148 Une clé d’accès que le serveur n’ouvre pas : demande la ligne « connexion par cle d'acces »
+- HUM-1439 Une clé d’accès que le serveur n’ouvre pas : demande la ligne « connexion par cle d'acces »
 - HUM-0077 Une clé d’accès hors d’un événement : « se connecter par cle d'acces » ne s'utilise que dans un événement
 - HUM-0656 Une discussion sans ses rôles : il manque « entre » et les rôles
 - HUM-0657 Un rôle oublié : il manque le nom d’un rôle
@@ -1231,8 +1231,8 @@ serveur "boutique" :
 - HUM-0681 « charger la suite » sans dire de quelle liste : il manque le nom de la liste
 - HUM-0682 Une lecture par morceaux hors d’une page : s’écrit dans une page, pas dans un composant
 - HUM-0683 « par 20 » vers une adresse qui n’est pas une route du serveur : lit une route du serveur de ce fichier
-- HUM-0641 Une capture déjà écrite dans l’application : est déjà écrit ligne
-- HUM-0641 Une capture déjà écrite dans le serveur : est déjà écrit ligne
+- HUM-1448 Une capture déjà écrite dans l’application : est déjà écrit ligne
+- HUM-1448 Une capture déjà écrite dans le serveur : est déjà écrit ligne
 - HUM-0684 La destination de la requête manque : on écrit : envoyer requete vers
 - HUM-0685 La requête exige HTTPS : adresse HTTPS complète
 - HUM-0686 Les champs de la requête manquent : demande des champs
@@ -1262,7 +1262,7 @@ serveur "boutique" :
 - HUM-0798 « vider le cache » d’un nom inconnu : aucune route ni source ne s'appelle
 - HUM-0799 « vider le cache » d’une source qui n’est pas en cache : n'est pas en cache : écrivez « en cache pendant 30 minutes » dans la source
 - HUM-0800 « vider le cache » d’une route qui n’est pas en cache : n'est pas en cache : écrivez « en cache pendant 5 minutes » dans la route
-- HUM-0641 « comptes du serveur » écrit deux fois : « comptes du serveur » est déjà écrit
+- HUM-1449 « comptes du serveur » écrit deux fois : « comptes du serveur » est déjà écrit
 - HUM-0693 Un message reçu sans « signale » : on écrit : quand le serveur
 - HUM-0694 Un message reçu sans le nom de sa fiche : « avec » et le nom de la fiche reçue
 - HUM-0695 Un droit de service sans « peut » : on écrit : le serveur "commandes" peut lire produit
@@ -1292,7 +1292,7 @@ serveur "boutique" :
 - HUM-0718 Une route nommée avec le mauvais service : est celle du serveur « catalogue »
 - HUM-0719 « comptes du serveur » avec un seul serveur : le projet n'a qu'un serveur, qui garde lui-même ses comptes
 - HUM-0720 Un message reçu avec un seul serveur : signale … » : le projet n'a qu'un serveur
-- HUM-0720 Un droit de service avec un seul serveur : peut … » : le projet n'a qu'un serveur
+- HUM-1451 Un droit de service avec un seul serveur : peut … » : le projet n'a qu'un serveur
 - HUM-0721 Deux services du même nom : est déjà déclaré (ligne
 - HUM-0722 Une route dans deux services : est déjà celle du serveur « comptes »
 - HUM-0723 Une donnée dans deux services : est déjà celle du serveur « comptes » : une donnée appartient
@@ -1377,13 +1377,13 @@ serveur "boutique" :
 - HUM-0869 Un geste mal écrit : on écrit : glisse vers la gauche sur "livre"
 - HUM-0870 Un sens de geste inconnu : le sens du geste est gauche, droite, haut ou bas
 - HUM-0871 Un geste sur un bloc qui n’existe pas : aucun bloc nommé « planche »
-- HUM-0585 Deux fois le même geste sur un bloc : a déjà son « glisse vers la gauche »
+- HUM-1447 Deux fois le même geste sur un bloc : a déjà son « glisse vers la gauche »
 - HUM-0872 Une position qui n’est pas un nombre : « element … de » attend une position en nombre
 - HUM-0873 Une position avant le début de la liste : la position est un nombre entier, à partir de 1
 - HUM-0874 Une position dans ce qui n’est pas une liste : « element … de » lit une liste
 - HUM-0875 Un nombre d’éléments qui n’est pas un nombre : « liste de … fois » attend un nombre d'éléments
 - HUM-0876 Un nombre d’éléments à virgule ou négatif : le nombre d'éléments est un entier, zéro ou plus
-- HUM-0752 Une racine, un reste ou un quotient d’un texte : « racine de » attend un nombre
+- HUM-1452 Une racine, un reste ou un quotient d’un texte : « racine de » attend un nombre
 - HUM-0877 Un reste ou un quotient par zéro : on ne divise pas par zéro
 - HUM-0878 La racine d’un nombre négatif : un nombre négatif n'a pas de racine
 - HUM-0879 Changer une position qui n’est pas un nombre : attend une position en nombre (changer element 1 de notes par …)
@@ -1685,7 +1685,7 @@ serveur "boutique" :
 - HUM-1205 Un nombre attendu : le numéro de la broche est un nombre
 - HUM-1206 Deux chiens de garde : un seul chien de garde par micrologiciel
 - HUM-1207 Un chien de garde sans durée : le chien de garde attend sa durée
-- HUM-0883 Deux blocs « micrologiciel » : un fichier n'a qu'un bloc « micrologiciel »
+- HUM-1453 Deux blocs « micrologiciel » : un fichier n'a qu'un bloc « micrologiciel »
 - HUM-1208 Deux blocs « branchements » : un seul bloc « branchements » par fichier
 - HUM-1209 Les branchements après une tâche : s'écrit en haut du fichier, avant les tâches
 - HUM-1210 Deux broches du même nom : est déjà branché plus haut
@@ -1803,7 +1803,7 @@ serveur "boutique" :
 - HUM-1322 Un état du Wi-Fi inconnu : le Wi-Fi « se coupe » ou « revient »
 - HUM-1323 Deux blocs « messagerie » : un seul bloc « messagerie » par micrologiciel
 - HUM-1324 Un bloc « messagerie » sans abonnement : le bloc « messagerie » dit ce que fait chaque message reçu
-- HUM-1323 Deux blocs « bluetooth » : un seul bloc « bluetooth » par micrologiciel
+- HUM-1454 Deux blocs « bluetooth » : un seul bloc « bluetooth » par micrologiciel
 - HUM-1325 Un bloc « bluetooth » sans service : un bloc « bluetooth » a des services
 - HUM-1326 Un service sans caractéristique : un service a des caractéristiques
 - HUM-1327 Un usage de caractéristique inconnu : une caractéristique est « en lecture », « en ecriture » ou « en notification »
@@ -1906,7 +1906,7 @@ serveur "boutique" :
 - HUM-1400 Le journal réglé dans une page : se règlent dans le bloc « programme : » ou sous « serveur … : »
 - HUM-1401 La documentation de quoi ? : écris « documentation de l'api »
 - HUM-1402 Une documentation pour un autre public : la documentation de l'api se lit par tout le monde, ou seulement par les admins
-- HUM-0641 La documentation écrite deux fois : « documentation de l'api » est déjà écrit ligne
+- HUM-1450 La documentation écrite deux fois : « documentation de l'api » est déjà écrit ligne
 - HUM-1189 Une fonction non indépendante dans « en parallele » : chaque morceau doit rester indépendant
 - HUM-1190 Une fonction venue d'une variable dans « en parallele » : demande une fonction nommée ou écrite sur place
 - HUM-1048 Un fuseau inconnu : » est inconnu. Peut-être
