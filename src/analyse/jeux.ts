@@ -88,7 +88,7 @@ export function boiteDe(type: TypeValeur): Boite {
 const en3d = (b: Boite) => b === 'boite' || b === 'sphere';
 
 const PHRASES_SCENE = 'rectangle, cercle, ligne, image, texte, camera, tuiles, animation, particules, avec pour chaque, si et variable';
-const PHRASES_SCENE_3D = 'camera, modele, modeles, cube, sphere, plan, terrain, zone, morceau, navigation, lumiere, ciel, brouillard, un dessin écrit à la main, avec pour chaque, si et variable';
+const PHRASES_SCENE_3D = 'camera, modele, modeles, cube, sphere, plan, terrain, zone, morceau, navigation, lumiere, ciel, brouillard, son, acoustique, un dessin écrit à la main, avec pour chaque, si et variable';
 
 /** « heros », « partie.heros » : la variable et le chemin des champs ; undefined pour une autre valeur. */
 function cheminDe(e: Expression): { nom: string; champs: string[] } | undefined {
@@ -310,6 +310,7 @@ export class JeuxDeLaPage {
       if (compter(['ambiante']).length > 1) erreur('une scène 3d a une seule lumière ambiante.', compter(['ambiante'])[1]!.ligne);
       if (compter(['ciel']).length > 1) erreur('une scène 3d a un seul ciel.', compter(['ciel'])[1]!.ligne);
       if (compter(['brouillard']).length > 1) erreur('une scène 3d a un seul brouillard.', compter(['brouillard'])[1]!.ligne);
+      if (compter(['acoustique']).length > 1) erreur('une scène 3d a une seule acoustique (une zone pourra avoir la sienne).', compter(['acoustique'])[1]!.ligne);
       if (compter(['lumiere']).length > 8) erreur('une scène 3d a 8 lumières au plus (le soleil et la lumière ambiante en plus).', compter(['lumiere'])[8]!.ligne);
     }
     this.profondeur++;
@@ -334,6 +335,7 @@ export class JeuxDeLaPage {
         dessins: this.dessins3d,
         boite3d: (e, exemple, quoi) => this.boite3d(e, exemple, quoi),
         point3d: (e, exemple, quoi) => this.point3d(e, exemple, quoi),
+        ...(this.sceneEnCours ? { scenePhysique: SCENES_PHYSIQUES.has(this.sceneEnCours) } : {}),
       });
       if (this.sceneEnCours?.gravite) this.attendre(this.sceneEnCours.gravite, 'nombre', 'la gravité est un nombre de m/s² (9,81 sur Terre, 0 dans l’espace)');
       return;

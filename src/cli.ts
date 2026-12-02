@@ -31,6 +31,7 @@ import { utiliseLesJeux, REFUS_JEUX_REACT } from './cibles/commun/jeux-web.js';
 import { chargerCartesTuiles } from './ri/tuiles.js';
 import { chargerModeles3d } from './ri/modeles.js';
 import { emploieLaPhysique, sourcesDeJoltTexte } from './cibles/commun/physique-natif.js';
+import { emploieLeSon3d, sourcesDeMiniaudio } from './cibles/commun/son-natif.js';
 import { chargerCiels3d } from './ri/ciels.js';
 import { chargerTerrains3d } from './ri/terrain.js';
 import { chargerNavigation3d } from './ri/navigation/index.js';
@@ -980,7 +981,9 @@ function compileApple(application: Application, chemin: string, sortie: string, 
   const jolt = sourcesJoltSiBesoin(application);
   if (jolt === null) return 1;
   const basis = sourcesBasisSiBesoin(application, medias);
-  const { fichiers, diagnostics } = genererProjetApple(application, { nom, source: basename(chemin), fichiersStyle: styles, images, medias, natifs, polices, ...(essaisUi ? { essaisUi: readFileSync(essaisUi, 'utf8') } : {}), ...(serveur ? { serveur } : {}), ...(identifiant ? { identifiant } : {}), ...(equipe ? { equipe } : {}), ...(jolt ? { jolt } : {}), ...(basis ? { basis } : {}) });
+  const miniaudio = sourcesMiniaudioSiBesoin(application);
+  if (miniaudio === null) return 1;
+  const { fichiers, diagnostics } = genererProjetApple(application, { nom, source: basename(chemin), fichiersStyle: styles, images, medias, natifs, polices, ...(essaisUi ? { essaisUi: readFileSync(essaisUi, 'utf8') } : {}), ...(serveur ? { serveur } : {}), ...(identifiant ? { identifiant } : {}), ...(equipe ? { equipe } : {}), ...(jolt ? { jolt } : {}), ...(basis ? { basis } : {}), ...(miniaudio ? { miniaudio } : {}) });
   afficherDiagnostics(diagnostics);
   if (diagnostics.some((d) => d.gravite === 'erreur')) {
     console.error('\nLe programme ne peut pas être produit pour Apple : rien n\'a été écrit.');
@@ -997,6 +1000,17 @@ function sourcesJoltSiBesoin(application: Application): Map<string, string> | un
   if (!emploieLaPhysique(application)) return undefined;
   try {
     return sourcesDeJoltTexte((m) => console.error(m));
+  } catch (erreur) {
+    console.error(`Erreur : ${(erreur as Error).message}`);
+    return null;
+  }
+}
+
+/** Les sources de miniaudio (niveau 5G, le son 3d), quand le programme en a ; null si elles manquent (le message est dit). */
+function sourcesMiniaudioSiBesoin(application: Application): Map<string, string> | undefined | null {
+  if (!emploieLeSon3d(application)) return undefined;
+  try {
+    return sourcesDeMiniaudio((m) => console.error(m));
   } catch (erreur) {
     console.error(`Erreur : ${(erreur as Error).message}`);
     return null;
@@ -1105,7 +1119,9 @@ function compileAndroid(application: Application, chemin: string, sortie: string
   const jolt = sourcesJoltSiBesoin(application);
   if (jolt === null) return 1;
   const basis = sourcesBasisSiBesoin(application, medias);
-  const { fichiers, diagnostics } = genererProjetAndroid(application, { natifs, nom, source: basename(chemin), images, medias, fichiersStyle, polices, ...(empreinte ? { empreinte } : {}), ...(firebase ? { firebase } : {}), ...(serveur ? { serveur } : {}), ...(identifiant ? { identifiant } : {}), ...(jolt ? { jolt } : {}), ...(basis ? { basis } : {}) });
+  const miniaudio = sourcesMiniaudioSiBesoin(application);
+  if (miniaudio === null) return 1;
+  const { fichiers, diagnostics } = genererProjetAndroid(application, { natifs, nom, source: basename(chemin), images, medias, fichiersStyle, polices, ...(empreinte ? { empreinte } : {}), ...(firebase ? { firebase } : {}), ...(serveur ? { serveur } : {}), ...(identifiant ? { identifiant } : {}), ...(jolt ? { jolt } : {}), ...(basis ? { basis } : {}), ...(miniaudio ? { miniaudio } : {}) });
   afficherDiagnostics(diagnostics);
   if (diagnostics.some((d) => d.gravite === 'erreur')) {
     console.error('\nLe programme ne peut pas être produit pour Android : rien n\'a été écrit.');

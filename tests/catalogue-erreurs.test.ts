@@ -108,6 +108,8 @@ describe('catalogue des erreurs', () => {
       compter(lire('src/analyse/terrain.ts'), /\bhote\.erreur\(/g) +
       compter(lire('src/parser/instances.ts'), /new ErreurSyntaxique\(/g) +
       compter(lire('src/analyse/instances.ts'), /\bhote\.erreur\(/g) +
+      compter(lire('src/parser/son3d.ts'), /new ErreurSyntaxique\(/g) +
+      compter(lire('src/analyse/son3d.ts'), /\bhote\.erreur\(/g) +
       compter(lire('src/parser/zones.ts'), /new ErreurSyntaxique\(/g) +
       compter(lire('src/analyse/zones.ts'), /\bhote\.(erreur|avertissement)\(/g) +
       compter(lire('src/parser/par-dessus.ts'), /new ErreurSyntaxique\(/g) +

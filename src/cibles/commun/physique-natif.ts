@@ -129,6 +129,8 @@ void hp_deplacer(double x, double y, double z, double dx, double dy, double dz);
 double hp_vitesse(double x, double y, double z);
 /** Le rayon : touche (0 ou 1), distance, x, y, z. */
 void hp_rayon(double x, double y, double z, double dx, double dy, double dz, double longueur, double *sortie);
+/** Le son 3d (niveau 5G) : 1 si un mur ou le terrain (un corps immobile) coupe le segment de l'auditeur a vers la source b. */
+int hp_occlusion(double ax, double ay, double az, double bx, double by, double bz);
 /** -1 : l'une des deux n'est pas un corps ; 0 : pas de contact ; 1 : contact. */
 int hp_contact(double ax, double ay, double az, double bx, double by, double bz);
 
@@ -779,6 +781,18 @@ void hp_rayon(double x, double y, double z, double dx, double dy, double dz, dou
   if (f < 0) return;
   sortie[0] = 1; sortie[1] = f * l; sortie[2] = x + d[0] * f * l; sortie[3] = y + d[1] * f * l; sortie[4] = z + d[2] * f * l;
 }
+int hp_occlusion(double ax, double ay, double az, double bx, double by, double bz) {
+  VERROU;
+  double d[3] = {bx - ax, by - ay, bz - az};
+  double l = std::sqrt(d[0] * d[0] + d[1] * d[1] + d[2] * d[2]);
+  if (!std::isfinite(l) || l < 0.5) return 0;
+  // Le monde de la source s'il est un corps, sinon le premier ; le rayon s'arrête 30 cm avant elle (sa propre forme).
+  Trouve t = trouver(bx, by, bz);
+  HPMonde *m = t.monde ? t.monde : (mondes().empty() ? nullptr : mondes().front());
+  if (!m) return 0;
+  float f = m->lancer(RVec3(ax, ay, az), Vec3(float(d[0] / l), float(d[1] / l), float(d[2] / l)), float(l - 0.3), t.c ? t.c->id : BodyID(), true);
+  return f < 0 ? 0 : 1;
+}
 int hp_contact(double ax, double ay, double az, double bx, double by, double bz) {
   VERROU;
   Trouve a = trouver(ax, ay, az), b = trouver(bx, by, bz);
@@ -866,6 +880,7 @@ void rayon(JNIEnv *env, jclass, jdouble x, jdouble y, jdouble z, jdouble dx, jdo
   env->SetDoubleArrayRegion(sortie, 0, 5, s);
 }
 jint contact(JNIEnv *, jclass, jdouble ax, jdouble ay, jdouble az, jdouble bx, jdouble by, jdouble bz) { return hp_contact(ax, ay, az, bx, by, bz); }
+jboolean occlusion(JNIEnv *, jclass, jdouble ax, jdouble ay, jdouble az, jdouble bx, jdouble by, jdouble bz) { return hp_occlusion(ax, ay, az, bx, by, bz) ? JNI_TRUE : JNI_FALSE; }
 void zonesNonChargees(JNIEnv *env, jclass, jlong m, jdoubleArray spheres) {
   int n = spheres ? env->GetArrayLength(spheres) / 4 : 0;
   jdouble *s = n > 0 ? env->GetDoubleArrayElements(spheres, nullptr) : nullptr;
@@ -892,6 +907,7 @@ const JNINativeMethod METHODES[] = {
     {const_cast<char *>("vitesse"), const_cast<char *>("(DDD)D"), reinterpret_cast<void *>(vitesse)},
     {const_cast<char *>("rayon"), const_cast<char *>("(DDDDDDD[D)V"), reinterpret_cast<void *>(rayon)},
     {const_cast<char *>("contact"), const_cast<char *>("(DDDDDD)I"), reinterpret_cast<void *>(contact)},
+    {const_cast<char *>("occlusion"), const_cast<char *>("(DDDDDD)Z"), reinterpret_cast<void *>(occlusion)},
     {const_cast<char *>("zonesNonChargees"), const_cast<char *>("(J[D)V"), reinterpret_cast<void *>(zonesNonChargees)},
 };
 }  // namespace

@@ -29,6 +29,7 @@ object PhysiqueNatif {
     @JvmStatic external fun vitesse(x: Double, y: Double, z: Double): Double
     @JvmStatic external fun rayon(x: Double, y: Double, z: Double, dx: Double, dy: Double, dz: Double, longueur: Double, sortie: DoubleArray)
     @JvmStatic external fun contact(ax: Double, ay: Double, az: Double, bx: Double, by: Double, bz: Double): Int
+    @JvmStatic external fun occlusion(ax: Double, ay: Double, az: Double, bx: Double, by: Double, bz: Double): Boolean
     @JvmStatic external fun zonesNonChargees(monde: Long, spheres: DoubleArray)
 }
 

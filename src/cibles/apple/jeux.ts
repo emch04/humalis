@@ -428,7 +428,10 @@ ${Object.entries(BOUTONS_SWIFT).map(([nom, code]) => `        case ${JSON.string
     }
     static var telecharges: [URL: Data] = [:]
     /// Un son court : plusieurs peuvent se superposer. Une adresse https est téléchargée une fois, puis gardée.
+    /// Le son 3d (niveau 5G) : un son « depuis » une fiche, placé dans l'espace ; faux s'il n'a pas pu l'être.
+    static var sonSpatial: ((SourceMedia, Double, BoiteJeu) -> Bool)?
     static func jouerSon(_ source: SourceMedia, volume: Double = 1, depuis: BoiteJeu? = nil) {
+        if let depuis, let sonSpatial, sonSpatial(source, volume, depuis) { return }
         guard let url = url(source) else { print("Humalis : le son est introuvable dans l'application."); return }
         preparerSon()
         joueurs.removeAll { !$0.isPlaying }

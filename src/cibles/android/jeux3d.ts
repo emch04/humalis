@@ -79,6 +79,8 @@ data class Forme3dJeu(
     val terrain: String? = null, val terrainFichier: String? = null, val materiauPente: String? = null,
     val modeleLointain: String? = null, val distanceLointain: Double = 0.0,
     val porteeInstances: Double = ${doubleKt(PORTEE_INSTANCES_DEFAUT)}, val sourceInstances: Any? = null,
+    // Niveau 5G : le son 3d (une source en boucle, l'acoustique de la scène), joué par Son3D.kt.
+    val son: String? = null, val volume: Double = 1.0, val ambiance: String? = null, val reverberation: Double? = null, val murs: Boolean = false,
     // Niveau 5E : monde par morceaux (zone et morceau .hscene, phrase 48).
     val nomZone: String? = null, val morceau: String? = null,
     val corpsZone: (() -> List<Forme3dJeu>)? = null,
@@ -834,6 +836,9 @@ object Camera3dHumalis {
     @Volatile var angle = 0.0
     fun tourner(degres: Double) { if (degres.isFinite()) angle += degres }
     val moteurs = java.util.concurrent.CopyOnWriteArraySet<Moteur3dHumalis>()
+    /** Le son 3d (niveau 5G, Son3D.kt) : chaque image, les formes et la caméra (fil du dessin) ; à la fin, la scène qui part. */
+    @Volatile var sonPas: ((Any, List<Forme3dJeu>, DoubleArray, DoubleArray) -> Unit)? = null
+    @Volatile var sonFin: ((Any) -> Unit)? = null
     /** « si la zone "village" est chargee : » (niveau 5E, phrase 48). */
     val zonesChargees = ConcurrentHashMap<String, Boolean>()
     fun zoneChargee(nom: String): Boolean = zonesChargees[nom] == true
@@ -1728,6 +1733,7 @@ class Moteur3dHumalis(val largeur: Double, val hauteur: Double, val ciel: Boolea
         val mats = this.materiaux
         val (o, cible, champ) = cameraDe(liste)
         camera = o to cible
+        Camera3dHumalis.sonPas?.invoke(this, liste, o, cible)
         val vp = multiplier(perspective(champ, largeur / hauteur, 0.1, 1000.0), regarder(o, cible))
         vueProjection = vp
         val invVp = inverser(vp).let { d -> FloatArray(16) { d[it].toFloat() } }
@@ -1999,7 +2005,7 @@ class Moteur3dHumalis(val largeur: Double, val hauteur: Double, val ciel: Boolea
                 GLES30.glUniform1f(lieu(prog, cache, "uRecoitOmbre"), if (recoitOmbre) 1f else 0f)
                 GLES30.glUniform1f(lieu(prog, cache, "uRepetition"), max(0.0001, repetition).toFloat())
                 GLES30.glUniform1f(lieu(prog, cache, "uReliefActif"), if (relief != null) 1f else 0f)
-                GLES30.glUniform1f(lieu(prog, cache, "uPenteActive"), if (pente != null) 1f else 0f)
+                GLES30.glUniform1i(lieu(prog, cache, "uPenteActive"), if (pente != null) 1 else 0)
                 if (pente != null) {
                     GLES30.glUniform4f(lieu(prog, cache, "uCouleurPente"), pente.couleur[0], pente.couleur[1], pente.couleur[2], 1f)
                     GLES30.glUniform1f(lieu(prog, cache, "uMetalPente"), max(0.0, min(1.0, pente.metal)).toFloat())
@@ -2096,7 +2102,7 @@ class Moteur3dHumalis(val largeur: Double, val hauteur: Double, val ciel: Boolea
                                 GLES30.glUniform1f(lieu(formesInst, lieuxInst, "uRecoitOmbre"), if (!f.sansOmbre) 1f else 0f)
                                 GLES30.glUniform1f(lieu(formesInst, lieuxInst, "uRepetition"), 1f)
                                 GLES30.glUniform1f(lieu(formesInst, lieuxInst, "uReliefActif"), if (relief != null) 1f else 0f)
-                                GLES30.glUniform1f(lieu(formesInst, lieuxInst, "uPenteActive"), 0f)
+                                GLES30.glUniform1i(lieu(formesInst, lieuxInst, "uPenteActive"), 0)
                                 GLES30.glActiveTexture(GLES30.GL_TEXTURE0); GLES30.glBindTexture(GLES30.GL_TEXTURE_2D, tex ?: blanc)
                                 GLES30.glActiveTexture(GLES30.GL_TEXTURE3); GLES30.glBindTexture(GLES30.GL_TEXTURE_2D, relief ?: normaleNeutre)
                                 GLES30.glActiveTexture(GLES30.GL_TEXTURE4); GLES30.glBindTexture(GLES30.GL_TEXTURE_2D, carteRug ?: blanc)
@@ -2309,6 +2315,7 @@ fun Scene3dHumalis(
         JeuHumalis.ecouteur = { f -> moteur.ecouter(f) }
         moteur.monde = monde
         onDispose {
+            Camera3dHumalis.sonFin?.invoke(moteur)
             Camera3dHumalis.moteurs.remove(moteur)
             moteur.fermerChargeur()
             moteur.monde = null

@@ -32,6 +32,7 @@ import { analyserFormeAtmosphere, lireOptionOmbres, lireSansOmbre } from './atmo
 import { lireOptionAnimation, lireOptionMelange, lireOptionVitesseAnimation } from './squelettes.js';
 import { analyserFormeTerrain } from './terrain.js';
 import { analyserFormeInstances, lireOptionModeleLointain } from './instances.js';
+import { analyserFormeSon } from './son3d.js';
 import { analyserFormeZone } from './zones.js';
 import { analyserFormeNavigation } from './navigation3d.js';
 
@@ -134,6 +135,8 @@ export function analyserForme3d(flux: FluxTokens, outils: Outils3d): FormeScene 
   if (terrain) return terrain;
   const instances = analyserFormeInstances(flux, outils);
   if (instances) return instances;
+  const son = analyserFormeSon(flux, outils);
+  if (son) return son;
   const zone = analyserFormeZone(flux, outils);
   if (zone) return zone;
   const navigation = analyserFormeNavigation(flux, outils);

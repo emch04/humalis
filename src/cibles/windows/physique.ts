@@ -568,6 +568,23 @@ public static class PhysiqueHumalis
         var k = fraction < 0 ? l : fraction * l;
         return V.FicheDe(("touche", fraction >= 0), ("distance", k), ("x", o[0] + d[0] * k), ("y", o[1] + d[1] * k), ("z", o[2] + d[2] * k));
     }
+
+    /// <summary>Le son 3d (niveau 5G) : vrai si un mur ou le terrain (un corps immobile) coupe le segment de l'auditeur a vers la source b.</summary>
+    public static bool Occulte(double[] a, double[] b)
+    {
+        double dx = b[0] - a[0], dy = b[1] - a[1], dz = b[2] - a[2];
+        var l = Math.Sqrt(dx * dx + dy * dy + dz * dz);
+        if (!double.IsFinite(l) || l < 0.5) return false;
+        // Le monde de la source si elle est un corps, sinon le premier ; le rayon s'arrête 30 cm avant elle (sa propre forme).
+        (MondePhysiqueHumalis Monde, MondePhysiqueHumalis.Corps Corps)? t = null;
+        foreach (var m in MondePhysiqueHumalis.Mondes)
+            foreach (var c in m.Liste)
+                if (t is null && c.MemePlace(b[0], b[1], b[2])) t = (m, c);
+        var monde = t?.Monde ?? MondePhysiqueHumalis.Mondes.FirstOrDefault();
+        if (monde is null) return false;
+        var direction = new Vector3((float)(dx / l), (float)(dy / l), (float)(dz / l));
+        return monde.Lancer(new Vector3((float)a[0], (float)a[1], (float)a[2]), direction, (float)(l - 0.3), t?.Corps.Id, true) >= 0;
+    }
 }
 `;
 
