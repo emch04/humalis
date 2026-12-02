@@ -11,7 +11,7 @@ import type { IconeDessinee } from '../icones-svg.js';
  */
 import type { TypeValeur } from '../analyse/types.js';
 import type { GenreBloc } from '../parser/ast.js';
-import type { ActionPhysiqueRI, ActionSonRI, FormeRI, SceneRI, ValeurJeuRI } from './jeux.js';
+import type { ActionPhysiqueRI, ActionSonRI, FormeRI, SceneRI, ValeurJeuRI, VueDessusRI } from './jeux.js';
 
 export type { ActionPhysiqueRI, ActionSonRI, FormeRI, SceneRI, ValeurJeuRI } from './jeux.js';
 import type { ActionParalleleRI, ValeurGpuRI } from './gpu.js';
@@ -859,6 +859,8 @@ export type NoeudVue =
   /** Une scène et ses formes (jeux.ts). */
   | SceneRI
   | FormeRI
+  /** « vue de dessus » : la case de la mini-carte, seulement dans `SceneRI.parDessus` (src/ri/jeux.ts). */
+  | VueDessusRI
   /** « sous page » : l'endroit où la page montre sa sous-page. */
   | { type: 'sousPage'; ligne: number }
   /**

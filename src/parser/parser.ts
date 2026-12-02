@@ -22,6 +22,7 @@ import { commencerLectureEmbarque, lireHautEmbarque, micrologicielLu, pilotesLus
 import { analyserResume, analyserActionServeur, analyserCorpsServeur, analyserDocument, analyserTable, analyserTache, estCreationAvecExpressions, estJetonCapture, estTache } from './logique.js';
 import { analyserSource, analyserClausesRequete, analyserJeton, analyserSourceSeule, lireEnCache } from './source.js';
 import { analyserEntetePage, analyserAvecPage } from './navigation.js';
+import { lirePlace } from './par-dessus.js';
 import { ErreurSyntaxique } from './erreurs.js';
 import { estUnTest, analyserTest } from './test.js';
 import { normaliser } from '../lexer/motsCles.js';
@@ -3287,6 +3288,9 @@ function analyserElement(flux: FluxTokens, enTete?: { element: NomElement; ligne
     }
   }
 
+  // « texte "Prêt ?" au centre avec taille tres_grande » : la place d'un élément de « par-dessus la scene » (I2).
+  let place = lirePlace(flux);
+
   const styles: Style[] = [];
   const classes: string[] = [];
   const arguments_: ArgumentPage[] = [];
@@ -3374,6 +3378,9 @@ function analyserElement(flux: FluxTokens, enTete?: { element: NomElement; ligne
     } while (flux.accepter('MOT_CLE', 'et'));
   }
 
+  // « progression vie avec maximum 100 et description "Vie" en haut a droite » : la place peut aussi finir la ligne.
+  if (!place) place = lirePlace(flux);
+
   if (iconeSeule !== undefined) {
     if (nom === undefined) throw new ErreurSyntaxique(`un bouton qui n'a qu'une icône a besoin d'un nom, lu par le lecteur d'écran : bouton icone "${iconeSeule}" avec nom "Fermer la fenêtre"`, debut.ligne);
     // Le nom devient le texte du bouton : caché à l'écran, lu à voix haute, et visé par « quand l'utilisateur clique sur ».
@@ -3399,6 +3406,7 @@ function analyserElement(flux: FluxTokens, enTete?: { element: NomElement; ligne
     ...(sorte ? { sorte } : {}),
     ...(parmi ? { parmi } : {}),
     ...saisie,
+    ...(place ? { place } : {}),
     ligne: debut.ligne,
   };
 }

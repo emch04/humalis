@@ -10,6 +10,7 @@ import { nomDeLaCopie } from '../../ri/medias.js';
 import { sceneAnimee } from '../commun/jeux-web.js';
 import { GENRES_3D } from '../../analyse/jeux3d.js';
 import type { FormeRI, SceneRI } from '../../ri/jeux.js';
+import { PLACES_ECRAN, type PlaceEcran } from '../../parser/ast-jeux.js';
 import type { Action, ArgumentsPage, Ecran, Gestionnaire, NoeudVue, Option, Saisie, Valeur } from '../../ri/types.js';
 import { EcrivainActions, type HoteActions } from './actions.js';
 import { EcrivainKotlin } from './ecrivain.js';
@@ -661,6 +662,10 @@ export class GenerateurPage implements HoteActions {
         return this.ecrireGraphique(e, noeud);
       case 'scene':
         return this.ecrireScene(e, noeud);
+      case 'vueDessus':
+        // La case de la vue de dessus (I3) : la scène y dessine sa seconde passe.
+        e.ligne(`CaseVueDessusHumalis(scene = ${chaineKotlin(noeud.scene)}, rang = ${noeud.rang}, largeur = ${noeud.largeur}.0, hauteur = ${noeud.hauteur}.0, largeurScene = ${noeud.largeurScene}.0)`);
+        return;
       case 'forme':
         return;
       case 'carte':
@@ -731,11 +736,16 @@ export class GenerateurPage implements HoteActions {
         // Niveau 4 : le monde de la physique (Jolt), et sa gravité relue à chaque image.
         ...(noeud.physique ? ['physique = { MondePhysiqueHumalis() }', `gravite = { ${noeud.gravite ? `nombre(${this.valeurs.x(noeud.gravite)})` : '9.81'} }`] : []),
       ];
-      e.bloc(`Scene3dHumalis(${reglages3d.join(', ')}) {`, () => {
+      this.avecParDessus(e, noeud, () => e.bloc(`Scene3dHumalis(${reglages3d.join(', ')}) {`, () => {
         e.ligne('val formes = mutableListOf<Forme3dJeu>()');
-        this.ecrireFormes(e, noeud.corps);
+        this.dansScene3d = true;
+        try {
+          this.ecrireFormes(e, noeud.corps);
+        } finally {
+          this.dansScene3d = false;
+        }
         e.ligne('formes');
-      });
+      }));
       return;
     }
     const touche = this.jeu.touches.get(noeud.id);
@@ -749,10 +759,49 @@ export class GenerateurPage implements HoteActions {
       ...(sceneAnimee(noeud) ? ['anime = true'] : []),
       ...(touche ? [`touche = { portee.launch { ${this.appelFonction(touche)} } }`] : []),
     ];
-    e.bloc(`SceneHumalis(${reglages.join(', ')}) {`, () => {
+    this.avecParDessus(e, noeud, () => e.bloc(`SceneHumalis(${reglages.join(', ')}) {`, () => {
       e.ligne('val formes = mutableListOf<FormeJeu>()');
       this.ecrireFormes(e, noeud.corps);
       e.ligne('formes');
+    }));
+  }
+
+  /** Vrai pendant l'écriture des formes d'une scène 3d (la forme « dessus » y est une Forme3dJeu). */
+  private dansScene3d = false;
+
+  /**
+   * « par-dessus la scene » (I1, I2) : la scène et, dans la même Box, ParDessusHumalis avec une place par place
+   * écrite. En bas, le premier écrit est au bord : écrit en dernier dans la colonne, lu en premier par TalkBack
+   * (traversalIndex). Sans le bloc, la scène seule, comme avant.
+   */
+  private avecParDessus(e: EcrivainKotlin, noeud: SceneRI, scene: () => void): void {
+    if (!noeud.parDessus?.length) return scene();
+    const alignements: Record<PlaceEcran, [string, string]> = {
+      'haut-gauche': ['Alignment.TopStart', 'Alignment.Start'], haut: ['Alignment.TopCenter', 'Alignment.CenterHorizontally'], 'haut-droite': ['Alignment.TopEnd', 'Alignment.End'],
+      gauche: ['Alignment.CenterStart', 'Alignment.Start'], centre: ['Alignment.Center', 'Alignment.CenterHorizontally'], droite: ['Alignment.CenterEnd', 'Alignment.End'],
+      'bas-gauche': ['Alignment.BottomStart', 'Alignment.Start'], bas: ['Alignment.BottomCenter', 'Alignment.CenterHorizontally'], 'bas-droite': ['Alignment.BottomEnd', 'Alignment.End'],
+    };
+    e.bloc('Box {', () => {
+      scene();
+      e.bloc(`ParDessusHumalis(scene = ${chaineKotlin(noeud.id)}, modifier = Modifier.matchParentSize()) {`, () => {
+        for (const rangee of [PLACES_ECRAN.slice(0, 3), PLACES_ECRAN.slice(3, 6), PLACES_ECRAN.slice(6)]) {
+          e.bloc(rangee[0] === 'gauche' ? 'RangeeHumalis(milieu = true) {' : 'RangeeHumalis {', () => {
+            for (const place of rangee) {
+              const entrees = noeud.parDessus!.filter((x) => x.place === place);
+              if (entrees.length === 0) continue;
+              const enBas = place.startsWith('bas');
+              const [boite, colonne] = alignements[place];
+              e.bloc(`PlaceHumalis(${boite}, ${colonne}) {`, () => {
+                const ordre = enBas ? [...entrees].reverse() : entrees;
+                for (const entree of ordre) {
+                  if (!enBas) this.ecrireNoeud(e, entree.noeud);
+                  else e.bloc(`Box(Modifier.semantics { traversalIndex = ${entrees.indexOf(entree)}f }) {`, () => this.ecrireNoeud(e, entree.noeud));
+                }
+              });
+            }
+          });
+        }
+      });
     });
   }
 
@@ -809,7 +858,7 @@ export class GenerateurPage implements HoteActions {
       ['reglages', f.natif?.reglages.length ? `mapOf(${f.natif.reglages.map((r) => `${chaineKotlin(r.nom)} to nombre(${this.valeurs.x(r.valeur)})`).join(', ')})` : undefined],
       // Niveau 4 : le rôle dans la physique, la ligne qui reconnaît le corps, sa masse, sa matière, ses roues.
       ['ph', f.physique ? (f.physique === 'mobile' ? '1' : '0') : undefined],
-      ['k', f.physique ? String(f.cle ?? f.ligne) : undefined],
+      ['k', f.physique ? String(f.cle ?? f.ligne) : f.genre === 'dessus' ? String(f.cle ?? 0) : undefined],
       ['masse', n(f.masse)], ['rebond', n(f.rebond)], ['frottement', n(f.frottement)],
       ['roues', f.roues ? String(f.roues.nombre) : undefined], ['rayonRoues', f.roues ? n(f.roues.rayon) : undefined],
       ['st', f.sansTraverser ? 'true' : undefined],
@@ -836,6 +885,7 @@ export class GenerateurPage implements HoteActions {
       ['sourceInstances', f.genre === 'modeles' && f.sourceInstances ? this.valeurs.x(f.sourceInstances) : undefined],
       ['nomZone', (f.genre === 'zone' || f.genre === 'morceau') && f.nomZone !== undefined ? chaineKotlin(f.nomZone) : undefined],
       ['morceau', f.genre === 'morceau' && f.fichier !== undefined ? chaineKotlin(this.app.ressource(nomDeLaCopie(f.fichier))) : undefined],
+      ['hauteurVue', f.genre === 'dessus' ? n(f.distance) : undefined],
       // Niveau 5F : la carte navigable de la scène (sur la ligne « navigation ») ou d'un morceau.
       ['navigation', f.carteNavigation !== undefined ? chaineKotlin(this.app.ressource(f.carteNavigation)) : undefined],
     ];
@@ -849,7 +899,9 @@ export class GenerateurPage implements HoteActions {
   }
 
   private formeKotlin(f: FormeRI): string {
-    if (GENRES_3D.has(f.genre)) return this.forme3dKotlin(f);
+    if (GENRES_3D.has(f.genre) || (f.genre === 'dessus' && this.dansScene3d)) return this.forme3dKotlin(f);
+    // La vue de dessus d'une scène 2d (I3) : son rang dans q.
+    if (f.genre === 'dessus') return `FormeJeu(genre = 'd', q = ${f.cle ?? 0})`;
     const n = (v: Valeur) => `nombre(${this.valeurs.x(v)})`;
     if (f.genre === 'camera') return `FormeJeu(genre = 'k', l = ${n(f.mondeLargeur!)}, h = ${n(f.mondeHauteur!)}, suivi = ${this.valeurs.x(f.suivi!)}${f.zoom ? `, z = ${n(f.zoom)}` : ''})`;
     if (f.genre === 'tuiles') return `FormeJeu(genre = 'u', x = ${n(f.x)}, y = ${n(f.y)}, carte = ${chaineKotlin(f.fichier ?? '')})`;
@@ -1161,7 +1213,8 @@ export class GenerateurPage implements HoteActions {
         const progres = noeud.maximumValeur
           ? `val m = ${this.valeurs.n(noeud.maximumValeur)}; (if (m > 0) ${this.valeurs.n(contenu)} / m else 0.0).toFloat().coerceIn(0f, 1f)`
           : `(${this.valeurs.n(contenu)} / ${nombreKt(noeud.maximum ?? 100)}).toFloat().coerceIn(0f, 1f)`;
-        e.ligne(`LinearProgressIndicator(progress = { ${progres} }, modifier = Modifier.fillMaxWidth()${m})`);
+        // « avec description "Vie" » : le nom que TalkBack lit avec la valeur.
+        e.ligne(`LinearProgressIndicator(progress = { ${progres} }, modifier = Modifier.fillMaxWidth()${noeud.reglages.description ? `.semantics { contentDescription = ${description} }` : ''}${m})`);
         return;
       }
       case 'chargement':

@@ -1807,6 +1807,57 @@ page "garage" :
 
 ---
 
+### Games: the interface over the scene
+
+A score, a health bar, a pause button or a minimap stay fixed on screen while the scene moves: write them in a
+`par-dessus la scene :` block, inside the scene (2d or 3d), once.
+
+```humalis
+page "course" :
+    variable voiture = fiche avec x 0 et y 0 et z 0 et largeur 2 et hauteur 1,4 et profondeur 4 et rotation 0
+    variable tour = 1
+    variable vie = 80
+    variable en_pause = faux
+
+    titre "Course"
+    scene 3d "course" de 960 par 540 avec description "A car on a track" :
+        camera qui suit voiture a 7 metres derriere
+        plan a 0, 0, 0 de 200 par 200 avec couleur "#4f7a3a"
+        cube a voiture.x, 0,5, voiture.z de 2 par 1 par 4 avec couleur rouge
+        par-dessus la scene :
+            texte "Lap {tour} of 3" en haut a gauche avec taille grande
+            progression vie avec maximum 100 et description "Health" en haut a droite
+            bouton "Pause" en bas a droite
+            vue de dessus de 160 par 160 en bas a gauche qui suit voiture
+            si en_pause est vrai :
+                texte "Paused" au centre avec taille tres_grande
+
+    quand l'utilisateur clique sur "Pause" :
+        changer en_pause par vrai
+```
+
+- The block holds **ordinary page elements** (`texte`, `titre`, `sous-titre`, `bouton`, `image`, `icone`,
+  `progression`, `badge`, `compteur`, `etoiles`, `chargement`, `avatar`) with their usual options and events, and
+  `si` blocks. They do not move with the camera and stay real elements: read by VoiceOver, TalkBack and screen
+  readers, reachable with the keyboard.
+- Each element says where it goes, at the end of the line or right after its text: `en haut a gauche` (top left),
+  `en haut` (top), `en haut a droite` (top right), `a gauche` (left), `au centre` (centre), `a droite` (right),
+  `en bas a gauche` (bottom left), `en bas` (bottom), `en bas a droite` (bottom right). Two elements in the same place
+  stack from the edge towards the centre (at the bottom, the first one written is at the edge). A margin keeps them
+  off the edge, and the screen's safe area (notch, rounded corners) is respected. Places are only written in this
+  block.
+- `vue de dessus de 160 par 160 en bas a gauche` adds a minimap: a second camera looking down, drawn in a box whose
+  size is in scene units (it grows with the scene). In a 3d scene, `qui suit voiture` centres it on a record and
+  `avec hauteur 120 metres` sets how much it shows (without it, enough to see every placed shape); north is up. In a
+  2d scene it shows the whole scene (or the world of the following camera), with a white frame around what the camera
+  sees.
+- The minimap is one extra, lighter pass per frame: no shadows, no sky or fog, and the coarsest terrain level of
+  detail.
+- Produced for the web and desktop (HTML elements over the canvas), Apple (`.overlay` over the Metal view), Android
+  (`Box` over the `GLSurfaceView`) and Windows (a WPF grid over the scene). The [race
+  example](../exemples/jeux/interface/interface.humalis) brings together score, health bar, pause button, lane buttons
+  and a minimap that follows the car.
+
 ### Games: local saves and achievements
 
 Save a whole record to a named slot. Its fields can contain numbers, text, booleans, lists, and nested records. The game stores the UTC time of the save and its format version. The version defaults to 1. Choose a new number when you change the format, and read it before resuming an old save.

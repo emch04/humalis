@@ -7,6 +7,7 @@
 import { EPAISSEUR_LIGNE } from '../../ri/jeux.js';
 import type { CarteTuilesRI } from '../../ri/tuiles.js';
 import { nomDeLaCopie } from '../../ri/medias.js';
+import { ESPACE_PAR_DESSUS, MARGE_PAR_DESSUS, vueDessusCs } from '../commun/vue-dessus.js';
 
 const texteCs = (t: string) => JSON.stringify(t);
 const nombreCs = (n: number) => String(n);
@@ -31,6 +32,8 @@ using System.Runtime.InteropServices;
 using System.Threading.Tasks;
 using System.Windows;
 using System.Windows.Automation;
+using System.Windows.Automation.Peers;
+using System.Windows.Controls;
 using System.Windows.Input;
 using System.Windows.Media;
 using System.Windows.Media.Imaging;
@@ -490,6 +493,50 @@ public static class JeuHumalis
     public static FrameworkElement Scene(string id, double largeur, double hauteur, Func<string> description, Func<string>? fond, bool boucle, Func<Task>? touche, Func<List<FormeJeu>> formes, bool anime = false)
         => new SceneHumalis(id, largeur, hauteur, description, fond, boucle, touche, formes, anime);
 
+    /// <summary>
+    /// « par-dessus la scene » (I1, I2) : la scène et, au-dessus, une grille aux neuf places, à ${MARGE_PAR_DESSUS} points du
+    /// bord. En haut et au milieu, les éléments s'empilent de haut en bas ; en bas, le premier écrit est au bord. Le fond de
+    /// la grille est vide : le doigt et la souris passent à la scène, sauf sur les éléments.
+    /// </summary>
+    public static FrameworkElement ParDessus(FrameworkElement scene, params (string Place, UIElement?[] Elements)[] places)
+    {
+        var cadre = new CadreSceneHumalis(scene);
+        // Les rangées du haut et du bas à la hauteur de leur contenu, celle du milieu prend le reste.
+        var dessus = new Grid { Margin = new Thickness(${MARGE_PAR_DESSUS}) };
+        dessus.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
+        dessus.RowDefinitions.Add(new RowDefinition { Height = new GridLength(1, GridUnitType.Star) });
+        dessus.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
+        foreach (var (place, elements) in places)
+        {
+            var horizontal = place.EndsWith("gauche") ? HorizontalAlignment.Left : place.EndsWith("droite") ? HorizontalAlignment.Right : HorizontalAlignment.Center;
+            var vertical = place.StartsWith("haut") ? VerticalAlignment.Top : place.StartsWith("bas") ? VerticalAlignment.Bottom : VerticalAlignment.Center;
+            Panel pile = vertical == VerticalAlignment.Bottom ? new DockPanel { LastChildFill = false } : new StackPanel();
+            pile.HorizontalAlignment = horizontal;
+            pile.VerticalAlignment = vertical;
+            var premier = true;
+            foreach (var e in elements)
+            {
+                if (e is null) continue;
+                if (e is FrameworkElement fe)
+                {
+                    fe.HorizontalAlignment = horizontal;
+                    if (!premier) fe.Margin = vertical == VerticalAlignment.Bottom ? new Thickness(fe.Margin.Left, fe.Margin.Top, fe.Margin.Right, fe.Margin.Bottom + ${ESPACE_PAR_DESSUS}) : new Thickness(fe.Margin.Left, fe.Margin.Top + ${ESPACE_PAR_DESSUS}, fe.Margin.Right, fe.Margin.Bottom);
+                }
+                if (pile is DockPanel) DockPanel.SetDock(e, Dock.Bottom);
+                pile.Children.Add(e);
+                premier = false;
+            }
+            Grid.SetRow(pile, vertical == VerticalAlignment.Top ? 0 : vertical == VerticalAlignment.Bottom ? 2 : 1);
+            dessus.Children.Add(pile);
+        }
+        cadre.Children.Add(dessus);
+        return cadre;
+    }
+
+    /// <summary>La case d'une vue de dessus (« vue de dessus de 160 par 160 en bas a gauche »).</summary>
+    public static FrameworkElement CaseVueDessus(string scene, int rang, double largeur, double hauteur, double largeurScene)
+        => new CaseVueDessusHumalis(scene, rang, largeur, hauteur, largeurScene);
+
     /// <summary>« a chaque image » : 60 pas par seconde tant que la page est ouverte.</summary>
     public static IDisposable Boucle(Func<Task> pas, Func<bool>? actif = null) => new BoucleDeJeu(pas, actif);
 
@@ -612,6 +659,10 @@ public sealed class SceneHumalis : FrameworkElement
         TouchUp += (_, e) => { JeuHumalis.Lever(id, e.TouchDevice.Id); ReleaseTouchCapture(e.TouchDevice); e.Handled = true; };
         LostTouchCapture += (_, e) => JeuHumalis.Lever(id, e.TouchDevice.Id);
         Unloaded += (_, _) => { etat.Poses.Clear(); JeuHumalis.DoigtDe(id).Pose = false; };
+        // Les cases des vues de dessus (« par-dessus la scene ») : la scène se redessine quand elles bougent.
+        Action casesChangees = () => Dispatcher.BeginInvoke(new Action(InvalidateVisual));
+        Loaded += (_, _) => CasesVueDessusHumalis.Change += casesChangees;
+        Unloaded += (_, _) => CasesVueDessusHumalis.Change -= casesChangees;
     }
 
     private (double X, double Y) Ecran(Point p) => (p.X * largeur / Math.Max(1, ActualWidth), p.Y * hauteur / Math.Max(1, ActualHeight));
@@ -740,11 +791,47 @@ public sealed class SceneHumalis : FrameworkElement
         camera.Children.Add(new TranslateTransform(-etat.CamX, -etat.CamY));
         camera.Children.Add(new ScaleTransform(etat.CamZ, etat.CamZ));
         dc.PushTransform(camera);
+        PeindreFormes(dc, (etat.CamX, etat.CamY, largeur / etat.CamZ, hauteur / etat.CamZ), 1 / Math.Max(0.01, echelle * etat.CamZ), ppp);
+        dc.Pop();
+        dc.Pop();
+        VuesDessus(dc, ppp);
+    }
+
+    /// <summary>
+    /// Les vues de dessus (I3) : toute la scène (ou le monde de la caméra) réduite dans sa case, et un cadre blanc autour de
+    /// ce que voit la caméra. La case est posée par « par-dessus la scene » (CaseVueDessusHumalis).
+    /// </summary>
+    private void VuesDessus(DrawingContext dc, double ppp)
+    {
+        var monde = dernieres.FindLast(f => f.Genre == 'k');
+        double ml = Math.Max(1, monde?.L ?? largeur), mh = Math.Max(1, monde?.H ?? hauteur);
+        foreach (var f in dernieres)
+        {
+            if (f.Genre != 'd' || !CasesVueDessusHumalis.Cadre(id, f.Q, out var n)) continue;
+            var r = new Rect(n.X * ActualWidth, n.Y * ActualHeight, n.L * ActualWidth, n.H * ActualHeight);
+            if (r.Width <= 0 || r.Height <= 0) continue;
+            dc.PushClip(new RectangleGeometry(r));
+            dc.DrawRectangle(fondLu is not null && JeuHumalis.Pinceau(fondLu) is Brush fondCase ? fondCase : new SolidColorBrush(Color.FromArgb(184, 16, 20, 26)), null, r);
+            var s = Math.Min(r.Width / ml, r.Height / mh);
+            var transformation = new TransformGroup();
+            transformation.Children.Add(new ScaleTransform(s, s));
+            transformation.Children.Add(new TranslateTransform(r.X + (r.Width - ml * s) / 2, r.Y + (r.Height - mh * s) / 2));
+            dc.PushTransform(transformation);
+            PeindreFormes(dc, (0, 0, ml, mh), 1 / Math.Max(0.01, s), ppp);
+            dc.DrawRectangle(null, new Pen(Brushes.White, 2 / s), new Rect(etat.CamX, etat.CamY, largeur / etat.CamZ, hauteur / etat.CamZ));
+            dc.Pop();
+            dc.Pop();
+        }
+    }
+
+    /// <summary>Les formes, dans l'ordre du dessin, dans le repère déjà posé ; « vue » : ce qui est visible (les tuiles).</summary>
+    private void PeindreFormes(DrawingContext dc, (double X, double Y, double L, double H) vue, double pixel, double ppp)
+    {
         var rangs = new Dictionary<int, int>();
         foreach (var forme in dernieres)
         {
-            if (forme.Genre == 'k') continue;
-            if (forme.Genre == 'u') { Tuiles(dc, forme, 1 / Math.Max(0.01, echelle * etat.CamZ)); continue; }
+            if (forme.Genre is 'k' or 'd') continue;
+            if (forme.Genre == 'u') { Tuiles(dc, forme, vue, pixel); continue; }
             if (forme.Genre == 'p')
             {
                 var rang = rangs.TryGetValue(forme.Q, out var k) ? k : 0;
@@ -760,8 +847,6 @@ public sealed class SceneHumalis : FrameworkElement
             dc.Pop();
         }
         if (etat.Orphelines.Count > 0) Particules(dc, etat.Orphelines);
-        dc.Pop();
-        dc.Pop();
     }
 
     private static void Particules(DrawingContext dc, List<ParticuleJeu> liste)
@@ -775,15 +860,15 @@ public sealed class SceneHumalis : FrameworkElement
     }
 
     /// <summary>Les tuiles visibles d'une carte de Tiled, couche après couche.</summary>
-    private void Tuiles(DrawingContext dc, FormeJeu f, double pixel)
+    private void Tuiles(DrawingContext dc, FormeJeu f, (double X, double Y, double L, double H) vue, double pixel)
     {
         if (!CartesHumalis.Toutes.TryGetValue(f.Carte, out var carte)) return;
         double tl = carte.LargeurTuile, th = carte.HauteurTuile;
-        double vl = largeur / etat.CamZ, vh = hauteur / etat.CamZ;
+        double vl = vue.L, vh = vue.H;
         var plusHaute = 0;
         foreach (var j in carte.Jeux) plusHaute = Math.Max(plusHaute, (int)Math.Ceiling(j.HauteurTuile / th) - 1);
-        int c0 = Math.Max(0, (int)Math.Floor((etat.CamX - f.X) / tl)), c1 = Math.Min(carte.Colonnes - 1, (int)Math.Floor((etat.CamX + vl - f.X) / tl));
-        int r0 = Math.Max(0, (int)Math.Floor((etat.CamY - f.Y) / th)), r1 = Math.Min(carte.Lignes - 1, (int)Math.Floor((etat.CamY + vh - f.Y) / th) + plusHaute);
+        int c0 = Math.Max(0, (int)Math.Floor((vue.X - f.X) / tl)), c1 = Math.Min(carte.Colonnes - 1, (int)Math.Floor((vue.X + vl - f.X) / tl));
+        int r0 = Math.Max(0, (int)Math.Floor((vue.Y - f.Y) / th)), r1 = Math.Min(carte.Lignes - 1, (int)Math.Floor((vue.Y + vh - f.Y) / th) + plusHaute);
         for (var i = 0; i < carte.Couches.Length; i++)
         {
             var couche = carte.Couches[i];
@@ -852,6 +937,101 @@ public sealed class SceneHumalis : FrameworkElement
                 break;
             }
         }
+    }
+}
+
+// ─── L'interface par-dessus une scène (I1 à I3) ───
+
+${vueDessusCs()}
+/// <summary>
+/// Les cases des vues de dessus posées à l'écran : « <id de la scène>#<rang> » → leur cadre en parts de la scène (x, y,
+/// largeur, hauteur). Lues par la scène 2d (qui se redessine) et par le rendu Direct3D.
+/// </summary>
+public static class CasesVueDessusHumalis
+{
+    private static readonly System.Collections.Concurrent.ConcurrentDictionary<string, (double X, double Y, double L, double H)> cadres = new();
+    public static event Action? Change;
+    public static bool Cadre(string scene, int rang, out (double X, double Y, double L, double H) cadre) => cadres.TryGetValue($"{scene}#{rang}", out cadre);
+    public static void Publier(string scene, int rang, (double X, double Y, double L, double H) cadre)
+    {
+        var cle = $"{scene}#{rang}";
+        if (cadres.TryGetValue(cle, out var avant) && avant == cadre) return;
+        cadres[cle] = cadre;
+        Change?.Invoke();
+    }
+    public static void Retirer(string scene, int rang)
+    {
+        if (cadres.TryRemove($"{scene}#{rang}", out _)) Change?.Invoke();
+    }
+}
+
+/// <summary>La scène et son interface, l'une sur l'autre : la scène donne la taille.</summary>
+public sealed class CadreSceneHumalis : Grid
+{
+    public FrameworkElement Scene { get; }
+    public CadreSceneHumalis(FrameworkElement scene)
+    {
+        Scene = scene;
+        Children.Add(scene);
+    }
+}
+
+/// <summary>
+/// La case d'une vue de dessus : une part de la largeur de la scène, bordée de blanc ; la scène y dessine sa seconde passe.
+/// Son cadre est publié tant qu'elle est à l'écran ; le Narrateur la lit comme une image.
+/// </summary>
+public sealed class CaseVueDessusHumalis : Border
+{
+    private readonly string scene;
+    private readonly int rang;
+    private readonly double largeur, hauteur, largeurScene;
+    private CadreSceneHumalis? cadre;
+    public CaseVueDessusHumalis(string scene, int rang, double largeur, double hauteur, double largeurScene)
+    {
+        this.scene = scene;
+        this.rang = rang;
+        this.largeur = largeur;
+        this.hauteur = hauteur;
+        this.largeurScene = largeurScene;
+        BorderBrush = new SolidColorBrush(Color.FromArgb(217, 255, 255, 255));
+        BorderThickness = new Thickness(2);
+        CornerRadius = new CornerRadius(4);
+        AutomationProperties.SetName(this, "Vue de dessus");
+        Loaded += (_, _) =>
+        {
+            DependencyObject? d = this;
+            while (d is not null && d is not CadreSceneHumalis) d = VisualTreeHelper.GetParent(d);
+            cadre = d as CadreSceneHumalis;
+            if (cadre is not null) cadre.Scene.SizeChanged += TailleChangee;
+            InvalidateMeasure();
+        };
+        Unloaded += (_, _) =>
+        {
+            if (cadre is not null) cadre.Scene.SizeChanged -= TailleChangee;
+            CasesVueDessusHumalis.Retirer(scene, rang);
+        };
+        LayoutUpdated += (_, _) => Publier();
+    }
+    private void TailleChangee(object? expediteur, SizeChangedEventArgs e) => InvalidateMeasure();
+    protected override Size MeasureOverride(Size contrainte)
+    {
+        var l = (cadre?.Scene.ActualWidth ?? 0) * largeur / Math.Max(1, largeurScene);
+        base.MeasureOverride(new Size(l, l * hauteur / Math.Max(1, largeur)));
+        return new Size(l, l * hauteur / Math.Max(1, largeur));
+    }
+    private void Publier()
+    {
+        if (cadre is null || !IsLoaded || cadre.Scene.ActualWidth <= 0 || cadre.Scene.ActualHeight <= 0 || ActualWidth <= 0) return;
+        var r = TransformToVisual(cadre.Scene).TransformBounds(new Rect(0, 0, ActualWidth, ActualHeight));
+        CasesVueDessusHumalis.Publier(scene, rang, (r.X / cadre.Scene.ActualWidth, r.Y / cadre.Scene.ActualHeight, r.Width / cadre.Scene.ActualWidth, r.Height / cadre.Scene.ActualHeight));
+    }
+    protected override AutomationPeer OnCreateAutomationPeer() => new PairCase(this);
+    private sealed class PairCase : FrameworkElementAutomationPeer
+    {
+        public PairCase(CaseVueDessusHumalis c) : base(c) { }
+        protected override AutomationControlType GetAutomationControlTypeCore() => AutomationControlType.Image;
+        protected override string GetClassNameCore() => "VueDessusHumalis";
+        protected override bool IsControlElementCore() => true;
     }
 }
 `;

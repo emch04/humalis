@@ -813,17 +813,20 @@ public static class UI
 
     private static TextBlock WithForeground(TextBlock t, Brush b) { t.Foreground = b; return t; }
 
-    public static FrameworkElement Progression(Func<double> valeur, double maximum = 100)
+    public static FrameworkElement Progression(Func<double> valeur, double maximum = 100, string? nom = null)
     {
         var p = new ProgressBar { Maximum = maximum, Height = 6, MinWidth = 160 };
+        // « avec description "Vie" » : le nom que le Narrateur lit avec la valeur.
+        if (nom is not null) AutomationProperties.SetName(p, nom);
         new Effet(() => p.Value = valeur());
         return p;
     }
 
     /// <summary>« progression lus avec maximum serie.tomes » : le maximum suit la valeur ; 0 laisse la barre vide.</summary>
-    public static FrameworkElement Progression(Func<double> valeur, Func<double> maximum)
+    public static FrameworkElement Progression(Func<double> valeur, Func<double> maximum, string? nom = null)
     {
         var p = new ProgressBar { Height = 6, MinWidth = 160 };
+        if (nom is not null) AutomationProperties.SetName(p, nom);
         new Effet(() =>
         {
             var m = maximum();

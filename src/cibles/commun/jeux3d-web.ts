@@ -14,6 +14,7 @@ import { CASCADES_OMBRES, CIEL, GLSL_CIEL_PIXELS, GLSL_CIEL_SOMMETS, GLSL_OMBRE_
 import { MARGE_LOD, PORTEE_INSTANCES_DEFAUT } from './instances3d.js';
 import { BUDGET_ENVOI_GPU_MS, BUDGET_ENVOI_GPU_OCTETS, MARGE_DECHARGEMENT_ZONE, SEUIL_TRANCHE_TEXTURE } from './zones3d.js';
 import type { TraduireJs } from './jeux-web.js';
+import { vueDessusJs } from './vue-dessus.js';
 
 /** Les noms que le module exporte : une variable du programme ne peut pas les cacher. */
 export const NOMS_JEUX3D = ['scene3dHumalis', 'jeuTournerCamera', 'jeuObjetTouche', 'jeuHauteurTerrain', 'jeuZoneChargee'];
@@ -22,9 +23,9 @@ const chaine = (t: string) => JSON.stringify(t);
 
 export const JEUX3D_JS = String.raw`// Produit par Humalis : la 3D (modèles glTF convertis, formes, terrains, lumières, caméra), dessinée avec WebGL 2.
 import { effet, nettoyer, signal, signalerErreur } from './moteur.js';
-import { tic, definirEcouteur } from './jeux.js';
+import { tic, definirEcouteur, caseVueDessus } from './jeux.js';
 import { DESSINS } from './dessins3d.js';
-
+${vueDessusJs()}
 let chargeurKtx2 = null;
 export function definirChargeurKtx2(fn) { chargeurKtx2 = fn; }
 /** Les cartes navigables (niveau 5F, chemins.js) : la scène les charge, ses morceaux ajoutent et retirent leurs tuiles. */
@@ -1759,227 +1760,280 @@ function dessiner(m, etat, options, listeBrute, toile) {
   const nuagesVal = cielForme ? clamp(nombre(cielForme.nu, 0), 0, 1) : 0;
   const brouillardCouleur = brouillard && brouillard.c ? lineaire(brouillard.c, horizonDefaut) : horizonDefaut;
   const brouillardBornes = brouillard ? [Math.max(0, nombre(brouillard.db, 40)), Math.max(0, nombre(brouillard.fn, 220))] : [0, 0];
-  const prets = new Set();
-  let progActif = null;
-  const utiliserFormes = (prog) => {
-    if (progActif === prog) return prog.u;
-    progActif = prog;
-    gl.useProgram(prog.p);
-    const u = prog.u;
-    if (!prets.has(prog)) {
-      prets.add(prog);
-      gl.uniformMatrix4fv(u.uVueProjection, false, etat.vueProjection);
-      gl.uniform3fv(u.uCamera, camera.oeil);
-      gl.uniform3fv(u.uSoleilDirection, dirSoleil);
-      gl.uniform3fv(u.uSoleil, couleurSoleil.map((v) => v * forceSoleil));
-      gl.uniform3fv(u.uAmbiante, couleurAmbiante);
-      gl.uniform1i(u.uNombreLumieres, lumieres.length);
-      if (lumPosPlat && lumColPlat) {
-        gl.uniform4fv(u.uLumieres, lumPosPlat);
-        gl.uniform3fv(u.uCouleursLumieres, lumColPlat);
+  // La passe de couleur : la vue principale (avec ombres et brouillard), puis chaque vue de dessus dans sa case (I3).
+  const passeCouleur = (vp, oeil, principale) => {
+    const prets = new Set();
+    let progActif = null;
+    const utiliserFormes = (prog) => {
+      if (progActif === prog) return prog.u;
+      progActif = prog;
+      gl.useProgram(prog.p);
+      const u = prog.u;
+      if (!prets.has(prog)) {
+        prets.add(prog);
+        gl.uniformMatrix4fv(u.uVueProjection, false, vp);
+        gl.uniform3fv(u.uCamera, oeil);
+        gl.uniform3fv(u.uSoleilDirection, dirSoleil);
+        gl.uniform3fv(u.uSoleil, couleurSoleil.map((v) => v * forceSoleil));
+        gl.uniform3fv(u.uAmbiante, couleurAmbiante);
+        gl.uniform1i(u.uNombreLumieres, lumieres.length);
+        if (lumPosPlat && lumColPlat) {
+          gl.uniform4fv(u.uLumieres, lumPosPlat);
+          gl.uniform3fv(u.uCouleursLumieres, lumColPlat);
+        }
+        gl.uniform1i(u.uOmbres, 1);
+        gl.uniform1i(u.uOmbresActives, cascades && principale ? 1 : 0);
+        if (matricesOmbresPlat) {
+          gl.uniformMatrix4fv(u.uMatricesOmbres, false, matricesOmbresPlat);
+          gl.uniform4fv(u.uCoupesOmbres, cascades.coupes);
+        } else {
+          gl.uniform4fv(u.uCoupesOmbres, [0, 0, 0, 0]);
+        }
+        gl.uniform1i(u.uReflets, 2);
+        gl.uniform1i(u.uModeEnv, pano ? 2 : cielPhysique ? 1 : 0);
+        gl.uniform3fv(u.uSoleilCiel, soleilCielVec);
+        gl.uniform1f(u.uNuagesCiel, nuagesVal);
+        gl.uniform2f(u.uBrouillard, principale ? brouillardBornes[0] : 0, principale ? brouillardBornes[1] : 0);
+        gl.uniform3fv(u.uBrouillardCouleur, brouillardCouleur);
+        gl.uniform1i(u.uTexture, 0);
+        gl.uniform1i(u.uRelief, 3);
+        gl.uniform1i(u.uCarteRugosite, 4);
+        gl.uniform1i(u.uTexturePente, 5);
+        gl.uniform1i(u.uReliefPente, 6);
+        gl.uniform1i(u.uCarteRugositePente, 7);
       }
-      gl.uniform1i(u.uOmbres, 1);
-      gl.uniform1i(u.uOmbresActives, cascades ? 1 : 0);
-      if (matricesOmbresPlat) {
-        gl.uniformMatrix4fv(u.uMatricesOmbres, false, matricesOmbresPlat);
-        gl.uniform4fv(u.uCoupesOmbres, cascades.coupes);
+      return u;
+    };
+    const materiau = (u, couleur, metal, rugosite, tex, opts = null) => {
+      gl.uniform4fv(u.uCouleur, [...couleur, 1]);
+      gl.uniform1f(u.uMetal, Math.max(0, Math.min(1, metal)));
+      gl.uniform1f(u.uRugosite, Math.max(0, Math.min(1, rugosite)));
+      gl.uniform1f(u.uRepetition, Math.max(0.0001, nombre(opts?.rep, 1)));
+      gl.uniform1f(u.uReliefActif, opts?.relief ? 1 : 0);
+      gl.activeTexture(gl.TEXTURE0);
+      gl.bindTexture(gl.TEXTURE_2D, tex ?? m.blanc);
+      gl.activeTexture(gl.TEXTURE3);
+      gl.bindTexture(gl.TEXTURE_2D, opts?.relief ?? m.normaleNeutre);
+      gl.activeTexture(gl.TEXTURE4);
+      gl.bindTexture(gl.TEXTURE_2D, opts?.carteRug ?? m.blanc);
+      if (opts?.pente) {
+        const sp = opts.pente;
+        gl.uniform1i(u.uPenteActive, 1);
+        gl.uniform4fv(u.uCouleurPente, [...sp.couleur, 1]);
+        gl.uniform1f(u.uMetalPente, Math.max(0, Math.min(1, sp.metal)));
+        gl.uniform1f(u.uRugositePente, Math.max(0, Math.min(1, sp.rugosite)));
+        gl.uniform1f(u.uRepetitionPente, Math.max(0.0001, nombre(sp.rep, 1)));
+        gl.uniform1f(u.uReliefPenteActif, sp.relief ? 1 : 0);
+        gl.activeTexture(gl.TEXTURE5);
+        gl.bindTexture(gl.TEXTURE_2D, sp.tex ?? m.blanc);
+        gl.activeTexture(gl.TEXTURE6);
+        gl.bindTexture(gl.TEXTURE_2D, sp.relief ?? m.normaleNeutre);
+        gl.activeTexture(gl.TEXTURE7);
+        gl.bindTexture(gl.TEXTURE_2D, sp.carteRug ?? m.blanc);
       } else {
-        gl.uniform4fv(u.uCoupesOmbres, [0, 0, 0, 0]);
+        gl.uniform1i(u.uPenteActive, 0);
       }
-      gl.uniform1i(u.uReflets, 2);
-      gl.uniform1i(u.uModeEnv, pano ? 2 : cielPhysique ? 1 : 0);
-      gl.uniform3fv(u.uSoleilCiel, soleilCielVec);
-      gl.uniform1f(u.uNuagesCiel, nuagesVal);
-      gl.uniform2f(u.uBrouillard, brouillardBornes[0], brouillardBornes[1]);
-      gl.uniform3fv(u.uBrouillardCouleur, brouillardCouleur);
-      gl.uniform1i(u.uTexture, 0);
-      gl.uniform1i(u.uRelief, 3);
-      gl.uniform1i(u.uCarteRugosite, 4);
-      gl.uniform1i(u.uTexturePente, 5);
-      gl.uniform1i(u.uReliefPente, 6);
-      gl.uniform1i(u.uCarteRugositePente, 7);
-    }
-    return u;
-  };
-  const materiau = (u, couleur, metal, rugosite, tex, opts = null) => {
-    gl.uniform4fv(u.uCouleur, [...couleur, 1]);
-    gl.uniform1f(u.uMetal, Math.max(0, Math.min(1, metal)));
-    gl.uniform1f(u.uRugosite, Math.max(0, Math.min(1, rugosite)));
-    gl.uniform1f(u.uRepetition, Math.max(0.0001, nombre(opts?.rep, 1)));
-    gl.uniform1f(u.uReliefActif, opts?.relief ? 1 : 0);
-    gl.activeTexture(gl.TEXTURE0);
-    gl.bindTexture(gl.TEXTURE_2D, tex ?? m.blanc);
-    gl.activeTexture(gl.TEXTURE3);
-    gl.bindTexture(gl.TEXTURE_2D, opts?.relief ?? m.normaleNeutre);
-    gl.activeTexture(gl.TEXTURE4);
-    gl.bindTexture(gl.TEXTURE_2D, opts?.carteRug ?? m.blanc);
-    if (opts?.pente) {
-      const sp = opts.pente;
-      gl.uniform1i(u.uPenteActive, 1);
-      gl.uniform4fv(u.uCouleurPente, [...sp.couleur, 1]);
-      gl.uniform1f(u.uMetalPente, Math.max(0, Math.min(1, sp.metal)));
-      gl.uniform1f(u.uRugositePente, Math.max(0, Math.min(1, sp.rugosite)));
-      gl.uniform1f(u.uRepetitionPente, Math.max(0.0001, nombre(sp.rep, 1)));
-      gl.uniform1f(u.uReliefPenteActif, sp.relief ? 1 : 0);
-      gl.activeTexture(gl.TEXTURE5);
-      gl.bindTexture(gl.TEXTURE_2D, sp.tex ?? m.blanc);
-      gl.activeTexture(gl.TEXTURE6);
-      gl.bindTexture(gl.TEXTURE_2D, sp.relief ?? m.normaleNeutre);
-      gl.activeTexture(gl.TEXTURE7);
-      gl.bindTexture(gl.TEXTURE_2D, sp.carteRug ?? m.blanc);
-    } else {
-      gl.uniform1i(u.uPenteActive, 0);
-    }
-    gl.activeTexture(gl.TEXTURE0);
-  };
-  const resoudreMat = (mat, couleurDefaut, zoneProprietaire = '__global__') => {
-    const couleur = lineaire(mat ? mat.c : couleurDefaut, [0.8, 0.8, 0.8]);
-    const metal = nombre(mat?.m, 0);
-    const rugosite = mat?.r !== undefined ? nombre(mat.r, 0.5) : mat?.rg ? 1.0 : 0.5;
-    if (mat?.t) m.acquerirRessource(zoneProprietaire, 'textures', mat.t);
-    if (mat?.rl) m.acquerirRessource(zoneProprietaire, 'textures', mat.rl);
-    if (mat?.rg) m.acquerirRessource(zoneProprietaire, 'textures', mat.rg);
-    const tex = mat?.t ? m.texture(mat.t, mat.t, m.blanc, zoneProprietaire) : undefined;
-    const relief = mat?.rl ? m.texture(mat.rl, mat.rl, m.normaleNeutre, zoneProprietaire) : undefined;
-    const carteRug = mat?.rg ? m.texture(mat.rg, mat.rg, m.blanc, zoneProprietaire) : undefined;
-    const rep = mat?.rp !== undefined ? nombre(mat.rp, 1) : 1;
-    return { couleur, metal, rugosite, tex, relief, carteRug, rep };
-  };
-  const placer = (u, modele) => {
-    gl.uniformMatrix4fv(u.uModele, false, modele);
-    gl.uniformMatrix3fv(u.uNormales, false, normalesDe(modele));
-  };
-  for (const f of liste) {
-    const position = [nombre(f.x), nombre(f.y), nombre(f.z)];
-    // Un corps qui bouge (niveau 4) se dessine tourné comme lui.
-    const rotation = (f.ph === 'mobile' && etat.monde?.orientation(f)) || quaternionDe(nombre(f.rx), nombre(f.ry), nombre(f.rz));
-    const e = nombre(f.e, 1);
-    const recoitOmbre = f.so ? 0 : 1;
-    if (f.g === 'cube' || f.g === 'sphere' || f.g === 'plan') {
-      const u = utiliserFormes(m.formes);
-      gl.uniform1f(u.uRecoitOmbre, recoitOmbre);
-      const taille = f.g === 'sphere' ? [2 * nombre(f.r, 1), 2 * nombre(f.r, 1), 2 * nombre(f.r, 1)] : [nombre(f.l, 1), f.g === 'plan' ? 1 : nombre(f.h, 1), nombre(f.p, 1)];
-      placer(u, depuisTRS(position, rotation, taille.map((t) => t * e)));
-      const mat = f.mat ? etat.materiaux?.[f.mat] : undefined;
-      const rm = resoudreMat(mat, f.c, f.$z ?? '__global__');
-      materiau(u, rm.couleur, rm.metal, rm.rugosite, rm.tex, rm);
-      const g = m.geometries[f.g];
-      gl.bindVertexArray(g.vao);
-      gl.drawElements(gl.TRIANGLES, g.n, gl.UNSIGNED_INT, 0);
-    } else if (f.g === 'terrain') {
-      const infoT = tuilesParTerrain.get(f);
-      if (!infoT) continue;
-      const u = utiliserFormes(m.formes);
-      gl.uniform1f(u.uRecoitOmbre, recoitOmbre);
-      placer(u, identite());
-      const mat = f.mat ? etat.materiaux?.[f.mat] : undefined;
-      const rm = resoudreMat(mat, f.c, f.$z ?? '__global__');
-      const matPente = f.mp ? etat.materiaux?.[f.mp] : undefined;
-      const pente = matPente ? resoudreMat(matPente, undefined, f.$z ?? '__global__') : null;
-      materiau(u, rm.couleur, rm.metal, rm.rugosite, rm.tex, { ...rm, pente });
-      const distMax = Math.max(infoT.placement.largeur, infoT.placement.profondeur);
-      gl.enable(gl.CULL_FACE);
-      gl.cullFace(gl.BACK);
-      for (const tuile of infoT.tuiles) {
-        const dCam = Math.hypot(tuile.centre[0] - camera.oeil[0], tuile.centre[1] - camera.oeil[1], tuile.centre[2] - camera.oeil[2]);
-        const lodIdx = dCam > distMax * 0.7 ? tuile.lods.length - 1 : dCam > distMax * 0.35 ? Math.min(1, tuile.lods.length - 1) : 0;
-        const g = tuile.lods[lodIdx];
+      gl.activeTexture(gl.TEXTURE0);
+    };
+    const resoudreMat = (mat, couleurDefaut, zoneProprietaire = '__global__') => {
+      const couleur = lineaire(mat ? mat.c : couleurDefaut, [0.8, 0.8, 0.8]);
+      const metal = nombre(mat?.m, 0);
+      const rugosite = mat?.r !== undefined ? nombre(mat.r, 0.5) : mat?.rg ? 1.0 : 0.5;
+      if (mat?.t) m.acquerirRessource(zoneProprietaire, 'textures', mat.t);
+      if (mat?.rl) m.acquerirRessource(zoneProprietaire, 'textures', mat.rl);
+      if (mat?.rg) m.acquerirRessource(zoneProprietaire, 'textures', mat.rg);
+      const tex = mat?.t ? m.texture(mat.t, mat.t, m.blanc, zoneProprietaire) : undefined;
+      const relief = mat?.rl ? m.texture(mat.rl, mat.rl, m.normaleNeutre, zoneProprietaire) : undefined;
+      const carteRug = mat?.rg ? m.texture(mat.rg, mat.rg, m.blanc, zoneProprietaire) : undefined;
+      const rep = mat?.rp !== undefined ? nombre(mat.rp, 1) : 1;
+      return { couleur, metal, rugosite, tex, relief, carteRug, rep };
+    };
+    const placer = (u, modele) => {
+      gl.uniformMatrix4fv(u.uModele, false, modele);
+      gl.uniformMatrix3fv(u.uNormales, false, normalesDe(modele));
+    };
+    for (const f of liste) {
+      const position = [nombre(f.x), nombre(f.y), nombre(f.z)];
+      // Un corps qui bouge (niveau 4) se dessine tourné comme lui.
+      const rotation = (f.ph === 'mobile' && etat.monde?.orientation(f)) || quaternionDe(nombre(f.rx), nombre(f.ry), nombre(f.rz));
+      const e = nombre(f.e, 1);
+      const recoitOmbre = f.so ? 0 : 1;
+      if (f.g === 'cube' || f.g === 'sphere' || f.g === 'plan') {
+        const u = utiliserFormes(m.formes);
+        gl.uniform1f(u.uRecoitOmbre, recoitOmbre);
+        const taille = f.g === 'sphere' ? [2 * nombre(f.r, 1), 2 * nombre(f.r, 1), 2 * nombre(f.r, 1)] : [nombre(f.l, 1), f.g === 'plan' ? 1 : nombre(f.h, 1), nombre(f.p, 1)];
+        placer(u, depuisTRS(position, rotation, taille.map((t) => t * e)));
+        const mat = f.mat ? etat.materiaux?.[f.mat] : undefined;
+        const rm = resoudreMat(mat, f.c, f.$z ?? '__global__');
+        materiau(u, rm.couleur, rm.metal, rm.rugosite, rm.tex, rm);
+        const g = m.geometries[f.g];
         gl.bindVertexArray(g.vao);
         gl.drawElements(gl.TRIANGLES, g.n, gl.UNSIGNED_INT, 0);
-      }
-      gl.disable(gl.CULL_FACE);
-    } else if ((f.g === 'mod' || f.g === 'veh') && f.m) {
-      const info = posesParForme.get(f);
-      if (!info) continue;
-      const { modele, adresse, mondes } = info;
-      const racine = depuisTRS(position, rotation, [e, e, e]);
-      modele.noeuds.forEach((noeud, i) => {
-        if (noeud.maillage === undefined) return;
-        modele.primitives[noeud.maillage].forEach((p, k) => {
-          const estPeau = noeud.peau !== undefined && p.J && p.W;
-          const cle = adresse + '#' + noeud.maillage + '#' + k + (estPeau ? '#peau' : '');
-          let t = m.tampons.get(cle);
-          if (!t) { t = tamponDe(gl, estPeau ? { p: p.P, n: p.N, u: p.U, i: p.I, j: p.J, w: p.W } : { p: p.P, n: p.N, u: p.U, i: p.I }); m.tampons.set(cle, t); }
-          const zProp = f.$z ?? '__global__';
-          m.acquerirRessource(zProp, 'tampons', cle);
-          const u = utiliserFormes(estPeau ? m.formesPeau : m.formes);
-          gl.uniform1f(u.uRecoitOmbre, recoitOmbre);
-          if (estPeau) {
-            // Peau GPU : les sommets statiques sont déformés sur la carte graphique par l'UBO d'os.
-            envoyerOs(modele, noeud.peau, mondes);
-            placer(u, racine);
-          } else {
-            placer(u, multiplier(racine, mondes[i]));
-          }
-          const mat = modele.materiaux[p.materiau];
-          const c = mat ? mat.couleur : [0.8, 0.8, 0.8, 1];
-          const cleTex = mat && mat.texture !== undefined ? adresse + '#image' + mat.texture : null;
-          const cleRel = mat && mat.relief !== undefined ? adresse + '#image' + mat.relief : null;
-          const cleRug = mat && mat.carteRugosite !== undefined ? adresse + '#image' + mat.carteRugosite : null;
-          if (cleTex) m.acquerirRessource(zProp, 'textures', cleTex);
-          if (cleRel) m.acquerirRessource(zProp, 'textures', cleRel);
-          if (cleRug) m.acquerirRessource(zProp, 'textures', cleRug);
-          const texMod = cleTex ? m.texture(cleTex, modele.blobs[mat.texture], m.blanc, zProp) : undefined;
-          const relMod = cleRel ? m.texture(cleRel, modele.blobs[mat.relief], m.normaleNeutre, zProp) : undefined;
-          const rugMod = cleRug ? m.texture(cleRug, modele.blobs[mat.carteRugosite], m.blanc, zProp) : undefined;
-          materiau(u, [c[0], c[1], c[2]], mat ? mat.metal : 0, mat ? mat.rugosite : 0.5, texMod, { relief: relMod, carteRug: rugMod, rep: 1 });
-          gl.bindVertexArray(t.vao);
-          gl.drawElements(gl.TRIANGLES, t.n, gl.UNSIGNED_INT, 0);
-        });
-      });
-    } else if (f.g === 'mods') {
-      const info = lotsParForme.get(f);
-      if (!info) continue;
-      const tracerLot = (mod, adr, mondes, gpu) => {
-        if (!mod || !gpu.vbo || gpu.nb <= 0) return;
-        const u = utiliserFormes(m.formesInst);
+      } else if (f.g === 'terrain') {
+        const infoT = tuilesParTerrain.get(f);
+        if (!infoT) continue;
+        const u = utiliserFormes(m.formes);
         gl.uniform1f(u.uRecoitOmbre, recoitOmbre);
-        mod.noeuds.forEach((noeud, i) => {
+        placer(u, identite());
+        const mat = f.mat ? etat.materiaux?.[f.mat] : undefined;
+        const rm = resoudreMat(mat, f.c, f.$z ?? '__global__');
+        const matPente = f.mp ? etat.materiaux?.[f.mp] : undefined;
+        const pente = matPente ? resoudreMat(matPente, undefined, f.$z ?? '__global__') : null;
+        materiau(u, rm.couleur, rm.metal, rm.rugosite, rm.tex, { ...rm, pente });
+        const distMax = Math.max(infoT.placement.largeur, infoT.placement.profondeur);
+        gl.enable(gl.CULL_FACE);
+        gl.cullFace(gl.BACK);
+        for (const tuile of infoT.tuiles) {
+          const dCam = Math.hypot(tuile.centre[0] - oeil[0], tuile.centre[1] - oeil[1], tuile.centre[2] - oeil[2]);
+          // La vue de dessus prend le niveau de détail le plus grossier.
+          const lodIdx = !principale || dCam > distMax * 0.7 ? tuile.lods.length - 1 : dCam > distMax * 0.35 ? Math.min(1, tuile.lods.length - 1) : 0;
+          const g = tuile.lods[lodIdx];
+          gl.bindVertexArray(g.vao);
+          gl.drawElements(gl.TRIANGLES, g.n, gl.UNSIGNED_INT, 0);
+        }
+        gl.disable(gl.CULL_FACE);
+      } else if ((f.g === 'mod' || f.g === 'veh') && f.m) {
+        const info = posesParForme.get(f);
+        if (!info) continue;
+        const { modele, adresse, mondes } = info;
+        const racine = depuisTRS(position, rotation, [e, e, e]);
+        modele.noeuds.forEach((noeud, i) => {
           if (noeud.maillage === undefined) return;
-          placer(u, mondes[i]);
-          mod.primitives[noeud.maillage].forEach((p, k) => {
-            const cle = adr + '#' + noeud.maillage + '#' + k + '#inst';
+          modele.primitives[noeud.maillage].forEach((p, k) => {
+            const estPeau = noeud.peau !== undefined && p.J && p.W;
+            const cle = adresse + '#' + noeud.maillage + '#' + k + (estPeau ? '#peau' : '');
             let t = m.tampons.get(cle);
-            if (!t) { t = tamponDe(gl, { p: p.P, n: p.N, u: p.U, i: p.I }); m.tampons.set(cle, t); }
+            if (!t) { t = tamponDe(gl, estPeau ? { p: p.P, n: p.N, u: p.U, i: p.I, j: p.J, w: p.W } : { p: p.P, n: p.N, u: p.U, i: p.I }); m.tampons.set(cle, t); }
             const zProp = f.$z ?? '__global__';
             m.acquerirRessource(zProp, 'tampons', cle);
-            const mat = mod.materiaux[p.materiau];
+            const u = utiliserFormes(estPeau ? m.formesPeau : m.formes);
+            gl.uniform1f(u.uRecoitOmbre, recoitOmbre);
+            if (estPeau) {
+              // Peau GPU : les sommets statiques sont déformés sur la carte graphique par l'UBO d'os.
+              envoyerOs(modele, noeud.peau, mondes);
+              placer(u, racine);
+            } else {
+              placer(u, multiplier(racine, mondes[i]));
+            }
+            const mat = modele.materiaux[p.materiau];
             const c = mat ? mat.couleur : [0.8, 0.8, 0.8, 1];
-            const cleTex = mat && mat.texture !== undefined ? adr + '#image' + mat.texture : null;
-            const cleRel = mat && mat.relief !== undefined ? adr + '#image' + mat.relief : null;
-            const cleRug = mat && mat.carteRugosite !== undefined ? adr + '#image' + mat.carteRugosite : null;
+            const cleTex = mat && mat.texture !== undefined ? adresse + '#image' + mat.texture : null;
+            const cleRel = mat && mat.relief !== undefined ? adresse + '#image' + mat.relief : null;
+            const cleRug = mat && mat.carteRugosite !== undefined ? adresse + '#image' + mat.carteRugosite : null;
             if (cleTex) m.acquerirRessource(zProp, 'textures', cleTex);
             if (cleRel) m.acquerirRessource(zProp, 'textures', cleRel);
             if (cleRug) m.acquerirRessource(zProp, 'textures', cleRug);
-            const texMod = cleTex ? m.texture(cleTex, mod.blobs[mat.texture], m.blanc, zProp) : undefined;
-            const relMod = cleRel ? m.texture(cleRel, mod.blobs[mat.relief], m.normaleNeutre, zProp) : undefined;
-            const rugMod = cleRug ? m.texture(cleRug, mod.blobs[mat.carteRugosite], m.blanc, zProp) : undefined;
+            const texMod = cleTex ? m.texture(cleTex, modele.blobs[mat.texture], m.blanc, zProp) : undefined;
+            const relMod = cleRel ? m.texture(cleRel, modele.blobs[mat.relief], m.normaleNeutre, zProp) : undefined;
+            const rugMod = cleRug ? m.texture(cleRug, modele.blobs[mat.carteRugosite], m.blanc, zProp) : undefined;
             materiau(u, [c[0], c[1], c[2]], mat ? mat.metal : 0, mat ? mat.rugosite : 0.5, texMod, { relief: relMod, carteRug: rugMod, rep: 1 });
-            lierVboInstances(gl, t, gpu.vbo);
-            gl.drawElementsInstanced(gl.TRIANGLES, t.n, gl.UNSIGNED_INT, 0, gpu.nb);
+            gl.bindVertexArray(t.vao);
+            gl.drawElements(gl.TRIANGLES, t.n, gl.UNSIGNED_INT, 0);
           });
         });
-      };
-      tracerLot(info.modP, info.adrP, info.mondesP, info.lot.gpuP);
-      tracerLot(info.modL, info.adrL, info.mondesL, info.lot.gpuL);
+      } else if (f.g === 'mods') {
+        const info = lotsParForme.get(f);
+        if (!info) continue;
+        const tracerLot = (mod, adr, mondes, gpu) => {
+          if (!mod || !gpu.vbo || gpu.nb <= 0) return;
+          const u = utiliserFormes(m.formesInst);
+          gl.uniform1f(u.uRecoitOmbre, recoitOmbre);
+          mod.noeuds.forEach((noeud, i) => {
+            if (noeud.maillage === undefined) return;
+            placer(u, mondes[i]);
+            mod.primitives[noeud.maillage].forEach((p, k) => {
+              const cle = adr + '#' + noeud.maillage + '#' + k + '#inst';
+              let t = m.tampons.get(cle);
+              if (!t) { t = tamponDe(gl, { p: p.P, n: p.N, u: p.U, i: p.I }); m.tampons.set(cle, t); }
+              const zProp = f.$z ?? '__global__';
+              m.acquerirRessource(zProp, 'tampons', cle);
+              const mat = mod.materiaux[p.materiau];
+              const c = mat ? mat.couleur : [0.8, 0.8, 0.8, 1];
+              const cleTex = mat && mat.texture !== undefined ? adr + '#image' + mat.texture : null;
+              const cleRel = mat && mat.relief !== undefined ? adr + '#image' + mat.relief : null;
+              const cleRug = mat && mat.carteRugosite !== undefined ? adr + '#image' + mat.carteRugosite : null;
+              if (cleTex) m.acquerirRessource(zProp, 'textures', cleTex);
+              if (cleRel) m.acquerirRessource(zProp, 'textures', cleRel);
+              if (cleRug) m.acquerirRessource(zProp, 'textures', cleRug);
+              const texMod = cleTex ? m.texture(cleTex, mod.blobs[mat.texture], m.blanc, zProp) : undefined;
+              const relMod = cleRel ? m.texture(cleRel, mod.blobs[mat.relief], m.normaleNeutre, zProp) : undefined;
+              const rugMod = cleRug ? m.texture(cleRug, mod.blobs[mat.carteRugosite], m.blanc, zProp) : undefined;
+              materiau(u, [c[0], c[1], c[2]], mat ? mat.metal : 0, mat ? mat.rugosite : 0.5, texMod, { relief: relMod, carteRug: rugMod, rep: 1 });
+              lierVboInstances(gl, t, gpu.vbo);
+              gl.drawElementsInstanced(gl.TRIANGLES, t.n, gl.UNSIGNED_INT, 0, gpu.nb);
+            });
+          });
+        };
+        tracerLot(info.modP, info.adrP, info.mondesP, info.lot.gpuP);
+        tracerLot(info.modL, info.adrL, info.mondesL, info.lot.gpuL);
+      }
     }
-  }
-  gl.bindVertexArray(null);
-  // Les dessins écrits à la main (« utiliser dessin 3d … ») : après les formes, dans la même passe.
+    gl.bindVertexArray(null);
+    // Les dessins écrits à la main (« utiliser dessin 3d … ») : après les formes, dans la même passe.
+    for (const f of liste) {
+      if (f.g !== 'natif') continue;
+      const dessin = DESSINS[f.n];
+      if (typeof dessin !== 'function') {
+        if (!signalees.has('natif:' + f.n)) { signalees.add('natif:' + f.n); signalerErreur(new Error('le dessin « ' + f.n + ' » n’a pas de fichier pour le web : ajoutez « sur web "./natif/….js" » à sa déclaration.')); }
+        continue;
+      }
+      const e = nombre(f.e, 1);
+      try {
+        dessin({ gl, vueProjection: vp, camera: oeil, modele: depuisTRS([nombre(f.x), nombre(f.y), nombre(f.z)], quaternionDe(nombre(f.rx), nombre(f.ry), nombre(f.rz)), [e, e, e]), temps, reglages: f.r ?? {} });
+      } catch (erreur) {
+        if (!signalees.has('natif!' + f.n)) { signalees.add('natif!' + f.n); signalerErreur(erreur); }
+      }
+    }
+  };
+  passeCouleur(etat.vueProjection, camera.oeil, true);
+  dessinerVuesDessus(m, liste, listeBrute, toile, largeur, hauteur, fond, passeCouleur);
+}
+
+/** Les boîtes posées qui font l'étendue d'une scène (la vue de dessus sans « qui suit » ni hauteur). */
+function boitesEtendue(liste, listeBrute) {
+  const boites = [];
   for (const f of liste) {
-    if (f.g !== 'natif') continue;
-    const dessin = DESSINS[f.n];
-    if (typeof dessin !== 'function') {
-      if (!signalees.has('natif:' + f.n)) { signalees.add('natif:' + f.n); signalerErreur(new Error('le dessin « ' + f.n + ' » n’a pas de fichier pour le web : ajoutez « sur web "./natif/….js" » à sa déclaration.')); }
-      continue;
-    }
     const e = nombre(f.e, 1);
-    try {
-      dessin({ gl, vueProjection: etat.vueProjection, camera: camera.oeil, modele: depuisTRS([nombre(f.x), nombre(f.y), nombre(f.z)], quaternionDe(nombre(f.rx), nombre(f.ry), nombre(f.rz)), [e, e, e]), temps, reglages: f.r ?? {} });
-    } catch (erreur) {
-      if (!signalees.has('natif!' + f.n)) { signalees.add('natif!' + f.n); signalerErreur(erreur); }
-    }
+    if (f.g === 'cube' || f.g === 'plan') boites.push([nombre(f.x), nombre(f.z), (nombre(f.l, 1) * e) / 2, (nombre(f.p, 1) * e) / 2]);
+    else if (f.g === 'sphere') boites.push([nombre(f.x), nombre(f.z), nombre(f.r, 1) * e, nombre(f.r, 1) * e]);
+    else if (f.g === 'mod' || f.g === 'veh' || f.g === 'perso') boites.push([nombre(f.x), nombre(f.z), e, e]);
+    else if (f.g === 'terrain') boites.push([nombre(f.x), nombre(f.z), nombre(f.l, 100) / 2, nombre(f.p, 100) / 2]);
   }
+  for (const f of listeBrute) if (f.g === 'zone' || f.g === 'morceau') boites.push([nombre(f.x), nombre(f.z), nombre(f.r), nombre(f.r)]);
+  return boites;
+}
+
+/**
+ * Les vues de dessus (« vue de dessus de L par H … », I3) : une seconde passe WebGL 2 dans la case, découpée par
+ * viewport et scissor, sans ombres ni ciel ni brouillard. La case est posée par la page (caseVueDessus, jeux.js).
+ */
+function dessinerVuesDessus(m, liste, listeBrute, toile, largeur, hauteur, fond, passeCouleur) {
+  const gl = m.gl;
+  let etendue = null;
+  for (const f of liste) {
+    if (f.g !== 'dessus') continue;
+    const r = caseVueDessus(toile, f.k);
+    if (!r) continue;
+    const suivie = boite3d(f.s);
+    const hauteurEcrite = f.d !== undefined ? Math.max(0.5, nombre(f.d, 0)) : undefined;
+    if (!suivie || hauteurEcrite === undefined) etendue ??= etendueVueDessus(boitesEtendue(liste, listeBrute));
+    const centre = suivie ? suivie.c : [etendue.cx, 0, etendue.cz];
+    const h = hauteurEcrite ?? hauteurVueDessus(etendue.demi);
+    const oeil = [centre[0], centre[1] + h, centre[2]];
+    const vp = multiplier(perspective(CHAMP_VUE_DESSUS, r.l / r.h, PROCHE_VUE_DESSUS, h + LOIN_VUE_DESSUS), matriceVueDessus(oeil[0], oeil[1], oeil[2]));
+    const y = hauteur - r.y - r.h;
+    gl.viewport(r.x, y, r.l, r.h);
+    gl.enable(gl.SCISSOR_TEST);
+    gl.scissor(r.x, y, r.l, r.h);
+    const c = fond ?? FOND_VUE_DESSUS;
+    gl.clearColor(c[0], c[1], c[2], 1);
+    gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
+    gl.enable(gl.DEPTH_TEST);
+    gl.disable(gl.CULL_FACE);
+    passeCouleur(vp, oeil, false);
+    gl.disable(gl.SCISSOR_TEST);
+  }
+  gl.viewport(0, 0, largeur, hauteur);
 }
 
 /** Le rayon de l'œil vers le point touché (coordonnées de la scène à l'écran) : son départ et sa direction. */
@@ -2168,7 +2222,7 @@ export function forme3dJs(f: FormeRI, t: TraduireJs, racine: '/' | '' = '/'): st
     ['r', f.natif ? `{ ${f.natif.reglages.map((r) => `${chaine(r.nom)}: ${t.x(r.valeur)}`).join(', ')} }` : x(f.rayon)],
     // Niveau 4 : le rôle dans la physique, la ligne qui reconnaît le corps, sa masse, sa matière, ses roues.
     ['ph', f.physique ? chaine(f.physique) : undefined],
-    ['k', f.physique ? String(f.cle ?? f.ligne) : undefined],
+    ['k', f.physique ? String(f.cle ?? f.ligne) : f.genre === 'dessus' ? String(f.cle ?? 0) : undefined],
     ['ma', x(f.masse)],
     ['rb', x(f.rebond)],
     ['fr', x(f.frottement)],

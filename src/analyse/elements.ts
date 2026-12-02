@@ -121,6 +121,9 @@ export class ElementsPage {
         this.recenser(instruction.sinon, diagnostics, formulaire, [...branches, { condition: instruction, cote: 'sinon' }]);
       } else if (instruction.type === 'Boucle' || instruction.type === 'Bloc' || instruction.type === 'Fenetre') {
         this.recenser(instruction.corps, diagnostics, formulaire, branches);
+      } else if (instruction.type === 'Scene' || instruction.type === 'ParDessusScene') {
+        // Les éléments de « par-dessus la scene » (une scène ne contient pas d'autre élément) : visés par les événements.
+        this.recenser(instruction.corps, diagnostics, formulaire, branches);
       } else if (instruction.type === 'Formulaire') {
         // Un formulaire dans un formulaire est refusé par l'analyse : ses champs vont au premier.
         const recense = formulaire ?? this.ajouterFormulaire(instruction);

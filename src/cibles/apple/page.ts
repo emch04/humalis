@@ -10,6 +10,7 @@ import { sceneAnimee } from '../commun/jeux-web.js';
 import { GENRES_3D } from '../../analyse/jeux3d.js';
 import { nomDeLaCopie } from '../../ri/medias.js';
 import type { FormeRI, SceneRI } from '../../ri/jeux.js';
+import { PLACES_ECRAN, type PlaceEcran } from '../../parser/ast-jeux.js';
 import { Ecrivain } from '../web/ecrivain.js';
 import { titreEtDescription } from '../web/ecran.js';
 import { EcrivainActions, type HotePage } from './actions.js';
@@ -971,6 +972,10 @@ export class GenerateurPage implements HotePage {
         return this.ecrireGraphique(e, noeud);
       case 'scene':
         return this.ecrireScene(e, noeud);
+      case 'vueDessus':
+        // La case de la vue de dessus (I3) : la scène y dessine sa seconde passe.
+        e.ligne(`CaseVueDessusHumalis(scene: ${chaineSwift(noeud.scene)}, rang: ${noeud.rang}, largeur: ${noeud.largeur}, hauteur: ${noeud.hauteur}, largeurScene: ${noeud.largeurScene})`);
+        return;
       case 'forme':
         return;
       case 'carte':
@@ -1872,9 +1877,15 @@ export class GenerateurPage implements HotePage {
       ];
       e.bloc(`Scene3dHumalis(${reglages3d.join(', ')}) {`, () => {
         e.ligne('var formes: [Forme3dJeu] = []');
-        this.ecrireFormes(e, noeud.corps);
+        this.dansScene3d = true;
+        try {
+          this.ecrireFormes(e, noeud.corps);
+        } finally {
+          this.dansScene3d = false;
+        }
         e.ligne('return formes');
       });
+      this.ecrireParDessus(e, noeud);
       return;
     }
     const touche = this.jeu.touches.get(noeud.id);
@@ -1893,6 +1904,49 @@ export class GenerateurPage implements HotePage {
       this.ecrireFormes(e, noeud.corps);
       e.ligne('return formes');
     });
+    this.ecrireParDessus(e, noeud);
+  }
+
+  /** Vrai pendant l'écriture des formes d'une scène 3d (la forme « dessus » y est une Forme3dJeu). */
+  private dansScene3d = false;
+
+  /**
+   * « par-dessus la scene » (I1, I2) : un .overlay posé sur la scène, hors de son élément d'accessibilité, avec une
+   * place (PlaceHumalis) par place écrite. En bas, le premier écrit est au bord : écrit en dernier dans la pile, et lu
+   * en premier par VoiceOver (accessibilitySortPriority).
+   */
+  private ecrireParDessus(e: Ecrivain, noeud: SceneRI): void {
+    if (!noeud.parDessus?.length) return;
+    const alignements: Record<PlaceEcran, string> = {
+      'haut-gauche': '.topLeading', haut: '.top', 'haut-droite': '.topTrailing',
+      gauche: '.leading', centre: '.center', droite: '.trailing',
+      'bas-gauche': '.bottomLeading', bas: '.bottom', 'bas-droite': '.bottomTrailing',
+    };
+    e.indenter(() => e.bloc('.overlay {', () => {
+      e.bloc(`ParDessusHumalis(scene: ${chaineSwift(noeud.id)}) {`, () => {
+        for (const rangee of [PLACES_ECRAN.slice(0, 3), PLACES_ECRAN.slice(3, 6), PLACES_ECRAN.slice(6)]) {
+          const milieu = rangee[0] === 'gauche';
+          e.bloc(milieu ? 'RangeeHumalis(milieu: true) {' : 'RangeeHumalis {', () => {
+            let vide = true;
+            for (const place of rangee) {
+              const entrees = noeud.parDessus!.filter((x) => x.place === place);
+              if (entrees.length === 0) continue;
+              vide = false;
+              const enBas = place.startsWith('bas');
+              e.bloc(`PlaceHumalis(alignement: ${alignements[place]}) {`, () => {
+                const ordre = enBas ? [...entrees].reverse() : entrees;
+                ordre.forEach((entree) => {
+                  if (!enBas) return this.ecrireNoeud(e, entree.noeud);
+                  e.bloc('Group {', () => this.ecrireNoeud(e, entree.noeud));
+                  e.indenter(() => e.ligne(`.accessibilitySortPriority(${entrees.length - entrees.indexOf(entree)})`));
+                });
+              });
+            }
+            if (vide) e.ligne('Color.clear.frame(height: 0)');
+          });
+        }
+      });
+    }));
   }
 
   private ecrireFormes(e: Ecrivain, noeuds: NoeudVue[], cible = 'formes'): void {
@@ -1963,7 +2017,7 @@ export class GenerateurPage implements HotePage {
       ['reglages', f.natif?.reglages.length ? `[${f.natif.reglages.map((r) => `${chaineSwift(r.nom)}: ${this.valeurs.nombre(r.valeur)}`).join(', ')}]` : undefined],
       // Niveau 4 : le rôle dans la physique, la ligne qui reconnaît le corps, sa masse, sa matière, ses roues.
       ['ph', f.physique ? (f.physique === 'mobile' ? '1' : '0') : undefined],
-      ['k', f.physique ? String(f.cle ?? f.ligne) : undefined],
+      ['k', f.physique ? String(f.cle ?? f.ligne) : f.genre === 'dessus' ? String(f.cle ?? 0) : undefined],
       ['masse', n(f.masse)],
       ['rebond', n(f.rebond)],
       ['frottement', n(f.frottement)],
@@ -1995,6 +2049,7 @@ export class GenerateurPage implements HotePage {
       // Niveau 5F : la carte navigable de la scène (sur la ligne « navigation ») ou d'un morceau.
       ['navigation', f.carteNavigation !== undefined ? chaineSwift(this.app.ressource(f.carteNavigation)) : undefined],
     ];
+    if (f.genre === 'dessus') champs.push(['hauteurVue', n(f.distance)]);
     if (f.genre === 'zone' && f.corps) {
       const eZone = new Ecrivain();
       this.ecrireFormes(eZone, f.corps, 'formesZone');
@@ -2021,7 +2076,9 @@ export class GenerateurPage implements HotePage {
   }
 
   private formeSwift(f: FormeRI): string {
-    if (GENRES_3D.has(f.genre)) return this.forme3dSwift(f);
+    if (GENRES_3D.has(f.genre) || (f.genre === 'dessus' && this.dansScene3d)) return this.forme3dSwift(f);
+    // La vue de dessus d'une scène 2d (I3) : son rang dans q.
+    if (f.genre === 'dessus') return `FormeJeu(genre: "d", q: ${f.cle ?? 0})`;
     const n = (v: Valeur) => this.valeurs.nombre(v);
     if (f.genre === 'camera') {
       return `FormeJeu(genre: "k", l: ${n(f.mondeLargeur!)}, h: ${n(f.mondeHauteur!)}, suivi: ${this.valeurs.boiteJeu(this.valeurs.expr(f.suivi!))}${f.zoom ? `, z: ${n(f.zoom)}` : ''})`;
