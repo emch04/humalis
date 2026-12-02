@@ -85,7 +85,7 @@ export function boiteDe(type: TypeValeur): Boite {
 const en3d = (b: Boite) => b === 'boite' || b === 'sphere';
 
 const PHRASES_SCENE = 'rectangle, cercle, ligne, image, texte, camera, tuiles, animation, particules, avec pour chaque, si et variable';
-const PHRASES_SCENE_3D = 'camera, modele, modeles, cube, sphere, plan, terrain, lumiere, ciel, brouillard, un dessin écrit à la main, avec pour chaque, si et variable';
+const PHRASES_SCENE_3D = 'camera, modele, modeles, cube, sphere, plan, terrain, zone, morceau, lumiere, ciel, brouillard, un dessin écrit à la main, avec pour chaque, si et variable';
 
 /** « heros », « partie.heros » : la variable et le chemin des champs ; undefined pour une autre valeur. */
 function cheminDe(e: Expression): { nom: string; champs: string[] } | undefined {
@@ -137,6 +137,8 @@ export class JeuxDeLaPage {
   private aDeLaPhysique = false;
   /** Les fichiers de terrains déclarés dans les scènes 3d de la page (niveau 5C). */
   readonly terrains = new Set<string>();
+  /** Les zones et morceaux déclarés dans les scènes 3d de la page (niveau 5E), par nom. */
+  readonly zones = new Map<string, number>();
 
   constructor(private readonly hote: Hote, corps: Instruction[], private readonly dessins3d: ReadonlySet<string> = new Set()) {
     // Le niveau 4 : les scènes qui ont de la physique, et le pas écrit en tête de « a chaque image » (physique.ts).
@@ -145,6 +147,14 @@ export class JeuxDeLaPage {
       if (i.type === 'Scene' && i.troisD) {
         parcourir(i.corps, (f) => {
           if (f.type === 'FormeScene' && f.genre === 'terrain' && f.fichier !== undefined) this.terrains.add(f.fichier);
+          if (f.type === 'FormeScene' && (f.genre === 'zone' || f.genre === 'morceau') && f.nomZone) {
+            const deja = this.zones.get(f.nomZone);
+            if (deja !== undefined) {
+              this.hote.erreur(`la page a déjà une zone « ${f.nomZone} » (ligne ${deja}) : donnez-lui un autre nom.`, f.ligne);
+            } else {
+              this.zones.set(f.nomZone, f.ligne);
+            }
+          }
         });
       }
       if (i.type === 'Scene' && SCENES_PHYSIQUES.has(i)) {
@@ -530,6 +540,17 @@ export class JeuxDeLaPage {
         if (valeur.gauche) this.attendre(valeur.gauche, 'nombre', 'la coordonnée x de « hauteur du terrain » est un nombre');
         if (valeur.droite) this.attendre(valeur.droite, 'nombre', 'la coordonnée z de « hauteur du terrain » est un nombre');
         return NOMBRE;
+      }
+      case 'zoneChargee': {
+        if (place.dansFonction) {
+          erreur(`« la zone "${valeur.zone}" est chargee » regarde une zone de la page : écrivez-le dans la page, pas dans une fonction.`, valeur.ligne);
+        } else if (!valeur.zone || !this.zones.has(valeur.zone)) {
+          const detail = this.zones.size
+            ? `aucune zone ne s’appelle « ${valeur.zone} » dans cette page. Zones : ${[...this.zones.keys()].join(', ')}.`
+            : `« la zone "${valeur.zone}" est chargee » regarde une zone d’une scène 3d, et la page n’en a pas : zone "${valeur.zone}" autour de 0, 0, 0 de rayon 180 metres :`;
+          erreur(`${detail}`, valeur.ligne);
+        }
+        return BOOLEEN;
       }
       case 'rebondir':
         return TYPE_REBOND;

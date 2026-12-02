@@ -584,6 +584,7 @@ const nombreLiteral = (v: unknown): number | undefined =>
 export function chargerTerrains3d(
   application: Application,
   lire: (chemin: string) => Uint8Array | undefined,
+  supplementaires: { fichier: string; ligne: number; largeur?: number; profondeur?: number; hauteur?: number; origine?: [number, number, number] }[] = [],
 ): { erreurs: { message: string; ligne: number }[]; medias: Map<string, InfoMedia> } {
   const erreurs: { message: string; ligne: number }[] = [];
   const medias = new Map<string, InfoMedia>();
@@ -612,6 +613,9 @@ export function chargerTerrains3d(
     for (const valeur of Object.values(o)) if (valeur && typeof valeur === 'object') voir(valeur, ici);
   };
   for (const e of [...application.ecrans, ...application.composants]) voir(e.vue, 0);
+  for (const s of supplementaires) {
+    if (!terrains.has(s.fichier)) terrains.set(s.fichier, { ligne: s.ligne, largeur: s.largeur, profondeur: s.profondeur, hauteur: s.hauteur, origine: s.origine });
+  }
 
   for (const [fichier, infos] of terrains) {
     try {

@@ -1710,6 +1710,7 @@ class AnalysePage {
         return;
       case 'FormeScene':
         this.jeux.forme(instruction);
+        if (instruction.corps) this.sousBloc(instruction.corps, 'vue', place);
         return;
       case 'SonJeu':
         this.jeux.son(instruction, { contexte, dansFonction: this.fonctionOuverte !== undefined });

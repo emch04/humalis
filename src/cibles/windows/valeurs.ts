@@ -144,6 +144,8 @@ export class ExpressionsCs {
         return `PhysiqueHumalis.${v.liste ? 'RelireListe' : 'Relire'}(${this.expr(v.gauche!)}, new[] { ${(v.champs ?? ['x', 'y', 'z']).map(chaineCs).join(', ')} })`;
       case 'hauteurTerrain':
         return `Camera3dHumalis.HauteurTerrain(${chaineCs(v.fichier ?? '')}, ${chaineCs(`${nomDeLaCopie(v.fichier ?? '')}.hterr`)}, ${this.enNombre(v.gauche!)}, ${this.enNombre(v.droite!)})`;
+      case 'zoneChargee':
+        return `Camera3dHumalis.ZoneChargee(${chaineCs(v.zone ?? '')})`;
     }
   }
 

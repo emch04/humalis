@@ -1,0 +1,56 @@
+/**
+ * L'analyse sémantique du monde par morceaux (niveau 5E, phrase 48) :
+ * - « zone "village" autour de 200, 0, -150 de rayon 180 metres : »
+ * - « morceau "foret-nord.hscene" autour de 0, 0, -400 de rayon 240 metres »
+ */
+import type { Instruction } from '../parser/ast.js';
+import type { FormeScene } from '../parser/ast-jeux.js';
+import type { Hote } from './interactions.js';
+
+const EXTENSION_HSCENE = /\.hscene$/i;
+
+const INTERDITS_DANS_ZONE = new Set(['zone', 'morceau', 'vue', 'poursuite', 'soleil', 'ciel', 'brouillard', 'ambiante']);
+
+function parcourirCorps(instructions: Instruction[], f: (i: Instruction) => void): void {
+  for (const i of instructions) {
+    f(i);
+    const r = i as unknown as Record<string, unknown>;
+    for (const champ of ['corps', 'alors', 'sinon', 'siErreur']) {
+      if (Array.isArray(r[champ])) parcourirCorps(r[champ] as Instruction[], f);
+    }
+    if (i.type === 'Selon') for (const c of i.cas) parcourirCorps(c.corps, f);
+  }
+}
+
+/** Vérifie une forme « zone » ou « morceau » : nom/fichier, contenu autorisé, interdiction d'imbrication. */
+export function formeZone(hote: Hote, forme: FormeScene): void {
+  if (forme.genre === 'zone') {
+    if (!forme.nomZone || forme.nomZone.trim() === '') {
+      hote.erreur('une zone porte un nom non vide : zone "village" autour de 200, 0, -150 de rayon 180 metres :', forme.ligne);
+    }
+    let aUneForme = false;
+    parcourirCorps(forme.corps ?? [], (i) => {
+      if (i.type !== 'FormeScene') return;
+      aUneForme = true;
+      if (i.genre === 'zone' || i.genre === 'morceau') {
+        hote.erreur(`une zone ne peut pas contenir une autre zone ni un morceau : placez « ${i.nomZone ?? i.fichier ?? i.genre} » directement dans la scène 3d.`, i.ligne);
+      } else if (INTERDITS_DANS_ZONE.has(i.genre)) {
+        const nom = i.genre === 'vue' || i.genre === 'poursuite' ? 'la caméra' : i.genre === 'soleil' ? 'le soleil' : i.genre === 'ambiante' ? 'la lumière ambiante' : `le ${i.genre}`;
+        hote.erreur(`${nom} règle toute la scène 3d et ne se place pas dans une zone : écrivez cette ligne au premier niveau de la scène 3d.`, i.ligne);
+      }
+    });
+    if (!aUneForme) {
+      hote.avertissement(`la zone « ${forme.nomZone ?? ''} » ne contient aucune forme.`, forme.ligne);
+    }
+    return;
+  }
+
+  if (forme.genre === 'morceau') {
+    if (forme.fichier !== undefined && !EXTENSION_HSCENE.test(forme.fichier)) {
+      hote.erreur(`« ${forme.fichier} » n’est pas un morceau de scène : un morceau est un fichier .hscene (ex. morceau "foret-nord.hscene" autour de 0, 0, -400 de rayon 240 metres).`, forme.ligne);
+    }
+    if (!forme.nomZone || forme.nomZone.trim() === '') {
+      hote.erreur('un morceau porte un nom de fichier .hscene non vide : morceau "foret-nord.hscene" autour de 0, 0, -400 de rayon 240 metres', forme.ligne);
+    }
+  }
+}

@@ -1895,17 +1895,17 @@ export class GenerateurPage implements HotePage {
     });
   }
 
-  private ecrireFormes(e: Ecrivain, noeuds: NoeudVue[]): void {
+  private ecrireFormes(e: Ecrivain, noeuds: NoeudVue[], cible = 'formes'): void {
     const avant = new Map(this.portee.variables);
     for (const n of noeuds) {
       this.ligne = n.ligne;
-      if (n.type === 'forme') e.ligne(`formes.append(${this.formeSwift(n)})`);
+      if (n.type === 'forme') e.ligne(`${cible}.append(${this.formeSwift(n)})`);
       else if (n.type === 'condition') {
         e.ligne(`if ${this.valeurs.condition(n.test)} {`);
-        e.indenter(() => this.ecrireFormes(e, n.alors));
+        e.indenter(() => this.ecrireFormes(e, n.alors, cible));
         if (n.sinon.length > 0) {
           e.ligne('} else {');
-          e.indenter(() => this.ecrireFormes(e, n.sinon));
+          e.indenter(() => this.ecrireFormes(e, n.sinon, cible));
         }
         e.ligne('}');
       } else if (n.type === 'repetition') {
@@ -1914,7 +1914,7 @@ export class GenerateurPage implements HotePage {
         const type = plusPrecis(n.typeVariable, this.valeurs.elementDe(liste.type));
         const dehors = new Map(this.portee.variables);
         this.portee.variables.set(n.variable, { code: nom, type, opt: false });
-        e.bloc(`for ${nom} in ${liste.code} {`, () => this.ecrireFormes(e, n.corps));
+        e.bloc(`for ${nom} in ${liste.code} {`, () => this.ecrireFormes(e, n.corps, cible));
         this.restaurer(dehors);
       } else if (n.type === 'locale') {
         const v = this.valeurs.expr(n.valeur, n.typeValeur.genre === 'inconnu' ? undefined : n.typeValeur);
@@ -1929,7 +1929,7 @@ export class GenerateurPage implements HotePage {
   /** Une forme d'une scène 3d : Forme3dJeu, ses champs dans l'ordre de Humalis/Jeux3D.swift. */
   private forme3dSwift(f: FormeRI): string {
     const n = (v: Valeur | undefined) => (v ? this.valeurs.nombre(v) : undefined);
-    const genre = { vue: 'vue', poursuite: 'suit', modele: 'mod', modeles: 'mods', cube: 'cube', sphere: 'sphere', plan: 'plan', terrain: 'terrain', soleil: 'soleil', lumiere: 'lum', ambiante: 'amb', natif: 'natif', ciel: 'ciel', brouillard: 'brouillard', vehicule: 'veh', personnage: 'perso' }[f.genre as string] ?? f.genre;
+    const genre = { vue: 'vue', poursuite: 'suit', modele: 'mod', modeles: 'mods', cube: 'cube', sphere: 'sphere', plan: 'plan', terrain: 'terrain', zone: 'zone', morceau: 'morceau', soleil: 'soleil', lumiere: 'lum', ambiante: 'amb', natif: 'natif', ciel: 'ciel', brouillard: 'brouillard', vehicule: 'veh', personnage: 'perso' }[f.genre as string] ?? f.genre;
     const sansPlace = f.genre === 'soleil' || f.genre === 'ambiante' || f.genre === 'poursuite' || f.genre === 'ciel' || f.genre === 'brouillard' || f.genre === 'modeles';
     const champs: [string, string | undefined][] = [
       ['genre', chaineSwift(genre)],
@@ -1990,7 +1990,15 @@ export class GenerateurPage implements HotePage {
       ['modeleLointain', (f.genre === 'modele' || f.genre === 'modeles') && f.modeleLointain !== undefined ? chaineSwift(this.app.ressource(`${nomDeLaCopie(f.modeleLointain)}.hmod`)) : undefined],
       ['distanceLointain', n(f.distanceLointain)],
       ['porteeInstances', f.genre === 'modeles' ? n(f.portee) : undefined],
+      ['nomZone', (f.genre === 'zone' || f.genre === 'morceau') && f.nomZone !== undefined ? chaineSwift(f.nomZone) : undefined],
+      ['morceau', f.genre === 'morceau' && f.fichier !== undefined ? chaineSwift(this.app.ressource(nomDeLaCopie(f.fichier))) : undefined],
     ];
+    if (f.genre === 'zone' && f.corps) {
+      const eZone = new Ecrivain();
+      this.ecrireFormes(eZone, f.corps, 'formesZone');
+      const bloc = `{ () -> [Forme3dJeu] in var formesZone: [Forme3dJeu] = []; ${eZone.texte().trim().replace(/\n+/g, '; ')}; return formesZone }`;
+      champs.push(['corpsZone', bloc]);
+    }
     if (f.genre === 'modeles' && f.sourceInstances) {
       const liste = this.valeurs.listePresente(f.sourceInstances);
       const de = this.valeurs.elementDe(liste.type);

@@ -29,6 +29,7 @@ object PhysiqueNatif {
     @JvmStatic external fun vitesse(x: Double, y: Double, z: Double): Double
     @JvmStatic external fun rayon(x: Double, y: Double, z: Double, dx: Double, dy: Double, dz: Double, longueur: Double, sortie: DoubleArray)
     @JvmStatic external fun contact(ax: Double, ay: Double, az: Double, bx: Double, by: Double, bz: Double): Int
+    @JvmStatic external fun zonesNonChargees(monde: Long, spheres: DoubleArray)
 }
 
 /** Le monde d'une scène 3d qui a de la physique : lu sur le fil de l'interface, comme la partie. */
@@ -95,6 +96,11 @@ class MondePhysiqueHumalis : MondePhysique3d {
         val s = DoubleArray(3)
         PhysiqueNatif.camera(monde, doubleArrayOf(cible[0], cible[1], cible[2], oeil[0], oeil[1], oeil[2]), s)
         return s
+    }
+
+    override fun zonesNonChargees(spheres: DoubleArray) {
+        if (monde == 0L) return
+        PhysiqueNatif.zonesNonChargees(monde, spheres)
     }
 }
 

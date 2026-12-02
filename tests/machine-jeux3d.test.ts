@@ -24,7 +24,7 @@ afterEach(() => {
   for (const machine of machines.splice(0)) machine.arreter();
 });
 
-function preparer(nom: 'terrain' | 'foret') {
+function preparer(nom: 'terrain' | 'foret' | 'monde') {
   const dossier = join('exemples', 'jeux', nom);
   const principal = join(dossier, `${nom}.humalis`);
   const source = readFileSync(principal, 'utf8');
@@ -55,6 +55,18 @@ describe('jeux 3d lancés par la machine', () => {
     await verifierBinaire(lire, '/terrains/vallee.png.hterr', 'application/octet-stream', 'HTER');
     await verifierBinaire(lire, '/images/herbe.png', 'image/png', '\ufffdPNG');
     expect(machine.fichiersLus().ressources).toContain('vallee.png');
+  });
+
+  it('sert le morceau .hscene du monde et les modèles qu\'il pose (5E)', async () => {
+    const { machine, source, lire } = preparer('monde');
+    expect((await machine.charger(source)).ok).toBe(true);
+    await verifierBinaire(lire, '/morceaux/foret-nord.hscene', 'application/octet-stream', 'HSCN');
+    // Les modèles du morceau ne sont écrits que dans le .hscene : ils doivent être convertis quand même.
+    for (const fichier of ['tour.glb', 'tour-loin.glb', 'sapin.glb', 'sapin-loin.glb', 'moulin.glb']) {
+      await verifierBinaire(lire, `/modeles/${fichier}.hmod`, 'application/octet-stream', 'HMOD');
+    }
+    // Le morceau est surveillé : le modifier recharge la page.
+    expect(machine.fichiersLus().ressources).toContain('foret-nord.hscene');
   });
 
   it('sert les modèles proches et lointains de la forêt', async () => {

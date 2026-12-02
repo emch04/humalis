@@ -6,6 +6,7 @@
  */
 import { traduireNuanceur, ECLAIRAGE, ATMOSPHERE, PEAU, INSTANCIATION, MATERIAU_RICHE, LUMIERES_MAX, OS_MAX, CIEL, CASCADES_OMBRES, TAILLE_OMBRE } from '../commun/nuanceurs.js';
 import { MARGE_LOD, PORTEE_INSTANCES_DEFAUT } from '../commun/instances3d.js';
+import { BUDGET_ENVOI_GPU_MS, BUDGET_ENVOI_GPU_OCTETS, MARGE_DECHARGEMENT_ZONE, SEUIL_TRANCHE_TEXTURE } from '../commun/zones3d.js';
 
 /** Un nombre en précision simple pour MSL : « 1.0f » (« 1f » n'est pas un nombre en MSL). */
 const reelMsl = (v: number) => `${Number.isInteger(v) ? `${v}.0` : v}f`;
@@ -284,6 +285,11 @@ struct Forme3dJeu {
     var porteeInstances = ${reelSwift(PORTEE_INSTANCES_DEFAUT)}
     var nbInstances = 0
     var lireInstance: ((Int) -> Instance3dDonnee)? = nil
+    /// Niveau 5E : monde par morceaux (zone et morceau .hscene, phrase 48).
+    var nomZone: String? = nil
+    var morceau: String? = nil
+    var corpsZone: (() -> [Forme3dJeu])? = nil
+    var proprietaireZone: String = "__global__"
 }
 
 /// Données de placement compactes (type valeur sur pile) d'une instance 3D.
@@ -318,6 +324,8 @@ func instance3dDepuisValeur(_ v: ValeurHumalis) -> Instance3dDonnee {
     func orientation(_ i: Int) -> [Float]?
     /// « sans traverser les murs » : l'œil ramené devant le premier mur entre la cible et lui.
     func camera(_ cible: SIMD3<Double>, _ oeil: SIMD3<Double>) -> SIMD3<Double>
+    /// Sphères (x, y, z, rayon) des zones non encore chargées (niveau 5E) : suspend les corps mobiles qui y entrent.
+    func zonesNonChargees(_ spheres: [Double])
     func fermer()
 }
 
@@ -1094,6 +1102,83 @@ struct TextureKtx2Humalis {
     }
     /// « si l'utilisateur touche voiture » : un doigt posé sur une scène 3d, dont le rayon rencontre la fiche.
     static func objetTouche(_ b: BoiteJeu) -> Bool { moteurs.values.contains { $0.touche(b) } }
+    /// « si la zone "village" est chargee : » (niveau 5E, phrase 48).
+    static var zonesChargees: [String: Bool] = [:]
+    static func zoneChargee(_ nom: String) -> Bool { zonesChargees[nom] == true }
+}
+
+/// Un morceau de scène converti à la compilation (.hscene, HSCN v1, src/ri/hscene.ts).
+struct Hscene3dHumalis {
+    let formes: [Forme3dJeu]
+
+    private static func nomRessourcePlat(_ copie: String) -> String {
+        String(copie.map { ch in
+            let ok = (ch >= "a" && ch <= "z") || (ch >= "A" && ch <= "Z") || (ch >= "0" && ch <= "9") || ch == "." || ch == "_" || ch == "-"
+            return ok ? ch : "_"
+        })
+    }
+
+    init?(_ donnees: Data) {
+        guard donnees.count >= 12 else { return nil }
+        let magic = donnees.withUnsafeBytes { $0.loadUnaligned(fromByteOffset: 0, as: UInt32.self).bigEndian }
+        guard magic == 0x4853434E else { return nil } // "HSCN"
+        let longueur = Int(donnees.withUnsafeBytes { $0.loadUnaligned(fromByteOffset: 8, as: UInt32.self).littleEndian })
+        guard 12 + longueur <= donnees.count else { return nil }
+        guard let root = try? JSONSerialization.jsonObject(with: donnees.subdata(in: 12..<(12 + longueur))) as? [String: Any],
+              let tab = root["formes"] as? [[String: Any]] else { return nil }
+        var resultat: [Forme3dJeu] = []
+        resultat.reserveCapacity(tab.count)
+        for item in tab {
+            guard let g = item["g"] as? String else { continue }
+            var f = Forme3dJeu(genre: g)
+            if let v = item["x"] as? Double { f.x = v }
+            if let v = item["y"] as? Double { f.y = v }
+            if let v = item["z"] as? Double { f.z = v }
+            if let v = item["l"] as? Double { f.l = v }
+            if let v = item["h"] as? Double { f.h = v }
+            if let v = item["p"] as? Double {
+                if g == "lum" { f.portee = v } else { f.p = v }
+            }
+            if let v = item["r"] as? Double { f.r = v }
+            if let v = item["e"] as? Double { f.e = v }
+            if let v = item["rx"] as? Double { f.rx = v }
+            if let v = item["ry"] as? Double { f.ry = v }
+            if let v = item["rz"] as? Double { f.rz = v }
+            if let v = item["c"] as? String { f.couleur = v }
+            if let v = item["mat"] as? String { f.materiau = v }
+            if let v = item["mp"] as? String { f.materiauPente = v }
+            if let v = item["m"] as? String { f.modele = Self.nomRessourcePlat(v) }
+            if let v = item["ml"] as? String { f.modeleLointain = Self.nomRessourcePlat(v) }
+            if let v = item["dl"] as? Double { f.distanceLointain = v }
+            if let v = item["pt"] as? Double { f.porteeInstances = v }
+            if let v = item["a"] as? String { f.animation = v }
+            if let v = item["fd"] as? Double { f.fondu = v }
+            if let v = item["m1"] as? String { f.melange1 = v }
+            if let v = item["m2"] as? String { f.melange2 = v }
+            if let v = item["mf"] as? Double { f.melangeFacteur = v }
+            if let v = item["sb"] as? Bool { f.sansBoucle = v }
+            if let v = item["va"] as? Double { f.vitesseAnim = v }
+            if let v = item["ht"] as? String { f.terrain = Self.nomRessourcePlat(v) }
+            if let v = item["hf"] as? String { f.terrainFichier = v }
+            if let v = item["i"] as? Double { f.i = v }
+            if let v = item["so"] as? Bool { f.sansOmbre = v }
+            if let v = item["ph"] as? String, v == "fixe" { f.ph = 0 }
+            if let v = item["k"] as? Int { f.k = v }
+            if let v = item["rb"] as? Double { f.rebond = v }
+            if let v = item["fr"] as? Double { f.frottement = v }
+            if let v = item["n"] as? String { f.natif = v }
+            if g == "mods", let arr = item["src"] as? [[Double]] {
+                let instances: [Instance3dDonnee] = arr.compactMap { t in
+                    guard t.count >= 7 else { return nil }
+                    return Instance3dDonnee(x: Float(t[0]), y: Float(t[1]), z: Float(t[2]), rx: Float(t[3]), ry: Float(t[4]), rz: Float(t[5]), e: Float(t[6]))
+                }
+                f.nbInstances = instances.count
+                f.lireInstance = { idx in instances[idx] }
+            }
+            resultat.append(f)
+        }
+        self.formes = resultat
+    }
 }
 
 /// Le moteur d'une scène : Metal, ses programmes, ses tampons, ses textures, et l'état d'une image à l'autre.
@@ -1134,6 +1219,25 @@ struct TextureKtx2Humalis {
     private var dernierPasAnim: Int? = nil
     private var modeles: [String: Modele3dHumalis?] = [:]
     private var textures: [String: MTLTexture?] = [:]
+    // Niveau 5E : chargement asynchrone (Task.detached), file d'envois GPU étalés et suivi par zone sans fuite.
+    private var morceaux: [String: Hscene3dHumalis] = [:]
+    private var chargementsEnCours = Set<String>()
+    private var zonesEtat: [String: Int] = [:] // 0 = déchargée, 1 = chargement, 2 = chargée
+    private var ressourcesParZone: [String: Set<String>] = [:]
+    private var refsTampons: [String: Int] = [:]
+    private var refsTamponsPeau: [String: Int] = [:]
+    private var refsTextures: [String: Int] = [:]
+    private var refsLots: [String: Int] = [:]
+    private var refsTuiles: [String: Int] = [:]
+    private var refsModeles: [String: Int] = [:]
+    private var refsTerrains: [String: Int] = [:]
+    private var refsMorceaux: [String: Int] = [:]
+    private struct TacheEnvoiGpu {
+        let zone: String
+        let octets: Int
+        let executer: () -> Void
+    }
+    private var fileEnvoisGpu: [TacheEnvoiGpu] = []
     // L'horloge (60 pas par seconde) et la caméra.
     private var pas = 0
     private var dernier: CFTimeInterval?
@@ -1360,12 +1464,223 @@ struct TextureKtx2Humalis {
         return tex
     }
 
-    private func texture(_ cle: String, _ donnees: () -> Data?, _ defaut: MTLTexture? = nil) -> MTLTexture? {
+    private func drainerEnvoisGpu() {
+        let debut = CACurrentMediaTime()
+        var traites = 0
+        var octets = 0
+        while !fileEnvoisGpu.isEmpty {
+            let tache = fileEnvoisGpu[0]
+            if traites > 0 {
+                if octets + tache.octets > ${entierSwift(BUDGET_ENVOI_GPU_OCTETS)} { break }
+                if (CACurrentMediaTime() - debut) * 1000.0 >= ${reelSwift(BUDGET_ENVOI_GPU_MS)} { break }
+            }
+            fileEnvoisGpu.removeFirst()
+            tache.executer()
+            traites += 1
+            octets += tache.octets
+        }
+    }
+
+    private func acquerirRessource(_ zone: String, _ genre: String, _ cle: String) {
+        let id = "\(genre)::\(cle)"
+        var ens = ressourcesParZone[zone] ?? Set<String>()
+        if ens.contains(id) { return }
+        ens.insert(id)
+        ressourcesParZone[zone] = ens
+        switch genre {
+        case "tampon": refsTampons[cle, default: 0] += 1
+        case "tamponPeau": refsTamponsPeau[cle, default: 0] += 1
+        case "texture": refsTextures[cle, default: 0] += 1
+        case "lot": refsLots[cle, default: 0] += 1
+        case "tuile": refsTuiles[cle, default: 0] += 1
+        case "modele": refsModeles[cle, default: 0] += 1
+        case "terrain": refsTerrains[cle, default: 0] += 1
+        case "morceau": refsMorceaux[cle, default: 0] += 1
+        default: break
+        }
+    }
+
+    /// Libère tous les MTLBuffer, MTLTexture, lots d'instances et caches exclusifs d'une zone déchargée (zéro fuite).
+    func libererZone(_ nomZone: String) {
+        fileEnvoisGpu.removeAll { $0.zone == nomZone }
+        guard let ens = ressourcesParZone.removeValue(forKey: nomZone) else { return }
+        for id in ens {
+            guard let plage = id.range(of: "::") else { continue }
+            let genre = String(id[..<plage.lowerBound]), cle = String(id[plage.upperBound...])
+            switch genre {
+            case "tampon":
+                let r = (refsTampons[cle] ?? 1) - 1
+                if r <= 0 { refsTampons.removeValue(forKey: cle); tampons.removeValue(forKey: cle) } else { refsTampons[cle] = r }
+            case "tamponPeau":
+                let r = (refsTamponsPeau[cle] ?? 1) - 1
+                if r <= 0 { refsTamponsPeau.removeValue(forKey: cle); tamponsPeau.removeValue(forKey: cle) } else { refsTamponsPeau[cle] = r }
+            case "texture":
+                let r = (refsTextures[cle] ?? 1) - 1
+                if r <= 0 { refsTextures.removeValue(forKey: cle); textures.removeValue(forKey: cle) } else { refsTextures[cle] = r }
+            case "lot":
+                let r = (refsLots[cle] ?? 1) - 1
+                if r <= 0 {
+                    refsLots.removeValue(forKey: cle)
+                    if let lot = lotsInstances.removeValue(forKey: cle) {
+                        lot.gpuP.buffer = nil; lot.gpuL.buffer = nil; lot.gpuOP.buffer = nil; lot.gpuOL.buffer = nil
+                    }
+                } else { refsLots[cle] = r }
+            case "tuile":
+                let r = (refsTuiles[cle] ?? 1) - 1
+                if r <= 0 { refsTuiles.removeValue(forKey: cle); tuilesTerrains.removeValue(forKey: cle) } else { refsTuiles[cle] = r }
+            case "modele":
+                let r = (refsModeles[cle] ?? 1) - 1
+                if r <= 0 { refsModeles.removeValue(forKey: cle); modeles.removeValue(forKey: cle) } else { refsModeles[cle] = r }
+            case "terrain":
+                let r = (refsTerrains[cle] ?? 1) - 1
+                if r <= 0 { refsTerrains.removeValue(forKey: cle); Camera3dHumalis.terrains.removeValue(forKey: cle) } else { refsTerrains[cle] = r }
+            case "morceau":
+                let r = (refsMorceaux[cle] ?? 1) - 1
+                if r <= 0 { refsMorceaux.removeValue(forKey: cle); morceaux.removeValue(forKey: cle) } else { refsMorceaux[cle] = r }
+            default: break
+            }
+        }
+    }
+
+    private func chargerMorceauAsynchrone(_ res: String) {
+        let cle = "morceau:\(res)"
+        if morceaux[res] != nil || chargementsEnCours.contains(cle) { return }
+        chargementsEnCours.insert(cle)
+        Task.detached(priority: .utility) { [weak self] in
+            let lu = Bundle.main.url(forResource: res, withExtension: nil).flatMap { try? Data(contentsOf: $0) }.flatMap { Hscene3dHumalis($0) }
+            await MainActor.run {
+                guard let self else { return }
+                self.chargementsEnCours.remove(cle)
+                if let lu { self.morceaux[res] = lu }
+            }
+        }
+    }
+
+    private func chargerModeleAsynchrone(_ res: String) {
+        let cle = "modele:\(res)"
+        if modeles[res] != nil || chargementsEnCours.contains(cle) { return }
+        chargementsEnCours.insert(cle)
+        Task.detached(priority: .utility) { [weak self] in
+            let lu = Bundle.main.url(forResource: res, withExtension: nil).flatMap { try? Data(contentsOf: $0) }.flatMap { Modele3dHumalis($0) }
+            await MainActor.run {
+                guard let self else { return }
+                self.chargementsEnCours.remove(cle)
+                self.modeles[res] = lu
+            }
+        }
+    }
+
+    private func chargerTerrainAsynchrone(_ res: String) {
+        let cle = "terrain:\(res)"
+        if Camera3dHumalis.terrains[res] != nil || chargementsEnCours.contains(cle) { return }
+        chargementsEnCours.insert(cle)
+        Task.detached(priority: .utility) { [weak self] in
+            let lu = Bundle.main.url(forResource: res, withExtension: nil).flatMap { try? Data(contentsOf: $0) }.flatMap { Terrain3dHumalis($0) }
+            await MainActor.run {
+                guard let self else { return }
+                self.chargementsEnCours.remove(cle)
+                Camera3dHumalis.terrains[res] = lu
+            }
+        }
+    }
+
+    private func evaluerZones(_ listeBrute: [Forme3dJeu]) -> [Forme3dJeu] {
+        let aZones = listeBrute.contains { $0.genre == "zone" || $0.genre == "morceau" }
+        if !aZones {
+            monde?.zonesNonChargees([])
+            return listeBrute
+        }
+        let cam = listeBrute.last { $0.genre == "vue" || $0.genre == "suit" }
+        let ancre: SIMD3<Double>
+        if let cam, cam.genre == "suit", let s = cam.suivi {
+            ancre = SIMD3(s.x, s.y, s.z ?? 0.0)
+        } else if let o = camera?.oeil {
+            ancre = o
+        } else if let cam, cam.genre == "vue" {
+            ancre = SIMD3(cam.x, cam.y, cam.z)
+        } else {
+            ancre = SIMD3(0.0, 2.0, 8.0)
+        }
+        var actives: [Forme3dJeu] = []
+        var spheresAttente: [Double] = []
+        for var f in listeBrute {
+            if f.genre != "zone" && f.genre != "morceau" {
+                f.proprietaireZone = "__global__"
+                actives.append(f)
+                continue
+            }
+            let nom = f.nomZone ?? ""
+            let rayon = max(0.001, f.r)
+            let dist = simd_length(ancre - SIMD3(f.x, f.y, f.z))
+            let seuilDech = rayon + rayon * ${reelSwift(MARGE_DECHARGEMENT_ZONE)}
+            var etat = zonesEtat[nom] ?? 0
+            if etat == 0 {
+                if dist <= rayon { etat = 1 }
+            } else if dist > seuilDech {
+                etat = 0
+                libererZone(nom)
+                Camera3dHumalis.zonesChargees[nom] = false
+            }
+            zonesEtat[nom] = etat
+            if etat == 0 {
+                spheresAttente.append(contentsOf: [f.x, f.y, f.z, rayon])
+                continue
+            }
+            let sousFormes: [Forme3dJeu]
+            if f.genre == "morceau", let res = f.morceau {
+                acquerirRessource(nom, "morceau", res)
+                if let m = morceaux[res] {
+                    sousFormes = m.formes
+                } else {
+                    chargerMorceauAsynchrone(res)
+                    spheresAttente.append(contentsOf: [f.x, f.y, f.z, rayon])
+                    continue
+                }
+            } else {
+                sousFormes = f.corpsZone?() ?? []
+            }
+            var toutPret = true
+            for sub in sousFormes {
+                if (sub.genre == "mod" || sub.genre == "veh" || sub.genre == "mods"), let nomMod = sub.modele {
+                    acquerirRessource(nom, "modele", nomMod)
+                    if modeles[nomMod] == nil { chargerModeleAsynchrone(nomMod); toutPret = false }
+                    if let nomLoin = sub.modeleLointain {
+                        acquerirRessource(nom, "modele", nomLoin)
+                        if modeles[nomLoin] == nil { chargerModeleAsynchrone(nomLoin); toutPret = false }
+                    }
+                } else if sub.genre == "terrain", let resT = sub.terrain {
+                    acquerirRessource(nom, "terrain", resT)
+                    if Camera3dHumalis.terrains[resT] == nil { chargerTerrainAsynchrone(resT); toutPret = false }
+                }
+            }
+            if !toutPret {
+                zonesEtat[nom] = 1
+                Camera3dHumalis.zonesChargees[nom] = false
+                spheresAttente.append(contentsOf: [f.x, f.y, f.z, rayon])
+                continue
+            }
+            zonesEtat[nom] = 2
+            Camera3dHumalis.zonesChargees[nom] = true
+            for var sub in sousFormes {
+                sub.proprietaireZone = nom
+                actives.append(sub)
+            }
+        }
+        monde?.zonesNonChargees(spheresAttente)
+        return actives
+    }
+
+    private func texture(_ cle: String, _ donnees: () -> Data?, _ defaut: MTLTexture? = nil, _ zone: String = "__global__") -> MTLTexture? {
         let repli = defaut ?? blanc
+        acquerirRessource(zone, "texture", cle)
         if let t = textures[cle] { return t ?? repli }
         let t: MTLTexture? = donnees().flatMap { octets in
             if cle.lowercased().hasSuffix(".ktx2") || (octets.count >= 12 && octets[0] == 0xab && octets[1] == 0x4b) {
                 return chargerKtx2(octets)
+            }
+            if octets.count > ${entierSwift(SEUIL_TRANCHE_TEXTURE)} {
+                // Grande texture : charge via MTKTextureLoader ou envoi étalé par tranches sur la file GPU.
+                return try? MTKTextureLoader(device: appareil).newTexture(data: octets, options: [.SRGB: false, .generateMipmaps: true])
             }
             return try? MTKTextureLoader(device: appareil).newTexture(data: octets, options: [.SRGB: false, .generateMipmaps: true])
         }
@@ -1417,7 +1732,8 @@ struct TextureKtx2Humalis {
             if let v = voulu, let o = oeil { oeil = o + (v - o) * 0.15 }
         }
         if n == 5 { reste = 0 }
-        let liste = formes()
+        drainerEnvoisGpu()
+        let liste = evaluerZones(formes())
         let mats = materiaux()
         var tuilesParTerrain: [Int: ([Terrain3dHumalis.Tuile], Terrain3dHumalis.Placement)] = [:]
         for (numero, f) in liste.enumerated() where f.genre == "terrain" {
@@ -1427,6 +1743,7 @@ struct TextureKtx2Humalis {
             if let t = Camera3dHumalis.terrain(res) {
                 let cleT = "\(res)|\(p.ox)|\(p.oy)|\(p.oz)|\(p.largeur)|\(p.profondeur)|\(p.hauteur)"
                 let tuiles = tuilesTerrains[cleT] ?? { let c = t.construireTuiles(appareil, p); tuilesTerrains[cleT] = c; return c }()
+                acquerirRessource(f.proprietaireZone, "tuile", cleT)
                 tuilesParTerrain[numero] = (tuiles, p)
             }
         }
@@ -1485,8 +1802,9 @@ struct TextureKtx2Humalis {
                 let modL = f.modeleLointain.flatMap { modele($0) }
                 let rang = rangsLots[nom, default: 0]
                 rangsLots[nom] = rang + 1
-                let cleLot = "\(nom)|\(f.modeleLointain ?? "")#\(rang)"
+                let cleLot = "\(f.proprietaireZone)|\(nom)|\(f.modeleLointain ?? "")#\(rang)"
                 let lot = lotsInstances[cleLot] ?? { let l = LotInstancesMetal(); lotsInstances[cleLot] = l; return l }()
+                acquerirRessource(f.proprietaireZone, "lot", cleLot)
                 let n = max(0, f.nbInstances)
                 if n > lot.cap {
                     var nCap = max(16, lot.cap)
@@ -1751,13 +2069,13 @@ struct TextureKtx2Humalis {
             var couleur: SIMD3<Float>; var metal: Double; var rugosite: Double; var rep: Double
             var tex: MTLTexture?; var relief: MTLTexture?; var carteRug: MTLTexture?
         }
-        func resoudre(_ mat: Materiau3dJeu?, _ couleurDefaut: String?) -> MatResolu {
+        func resoudre(_ mat: Materiau3dJeu?, _ couleurDefaut: String?, _ zone: String = "__global__") -> MatResolu {
             let couleur = lineaire(mat?.couleur ?? couleurDefaut, SIMD3(0.8, 0.8, 0.8))
             let metal = mat?.metal ?? 0.0
             let rug = mat?.rugosite ?? (mat?.carteRugosite != nil ? 1.0 : 0.5)
-            let tex = mat?.texture.flatMap { nom in texture(nom, { Bundle.main.url(forResource: nom, withExtension: nil).flatMap { try? Data(contentsOf: $0) } }) }
-            let rel = mat?.relief.flatMap { nom in texture(nom, { Bundle.main.url(forResource: nom, withExtension: nil).flatMap { try? Data(contentsOf: $0) } }, normaleNeutre) }
-            let rg = mat?.carteRugosite.flatMap { nom in texture(nom, { Bundle.main.url(forResource: nom, withExtension: nil).flatMap { try? Data(contentsOf: $0) } }) }
+            let tex = mat?.texture.flatMap { nom in texture(nom, { Bundle.main.url(forResource: nom, withExtension: nil).flatMap { try? Data(contentsOf: $0) } }, nil, zone) }
+            let rel = mat?.relief.flatMap { nom in texture(nom, { Bundle.main.url(forResource: nom, withExtension: nil).flatMap { try? Data(contentsOf: $0) } }, normaleNeutre, zone) }
+            let rg = mat?.carteRugosite.flatMap { nom in texture(nom, { Bundle.main.url(forResource: nom, withExtension: nil).flatMap { try? Data(contentsOf: $0) } }, nil, zone) }
             return MatResolu(couleur: couleur, metal: metal, rugosite: rug, rep: mat?.repetition ?? 1.0, tex: tex, relief: rel, carteRug: rg)
         }
         func lierMateriau(_ rm: MatResolu, _ pente: MatResolu?, _ recoitOmbre: Bool) {
@@ -1825,11 +2143,11 @@ struct TextureKtx2Humalis {
             let e = Float(f.e)
             if f.genre == "cube" || f.genre == "sphere" || f.genre == "plan", let g = geometries[f.genre] {
                 let taille: [Float] = f.genre == "sphere" ? [Float(2 * f.r), Float(2 * f.r), Float(2 * f.r)] : [Float(f.l), f.genre == "plan" ? 1 : Float(f.h), Float(f.p)]
-                let rm = resoudre(f.materiau.flatMap { mats[$0] }, f.couleur)
+                let rm = resoudre(f.materiau.flatMap { mats[$0] }, f.couleur, f.proprietaireZone)
                 tracer(g, depuisTRS(position, rotation, taille.map { $0 * e }), rm, nil, !f.sansOmbre)
             } else if f.genre == "terrain", let (tuiles, p) = tuilesParTerrain[numero] {
-                let rm = resoudre(f.materiau.flatMap { mats[$0] }, f.couleur)
-                let pente = f.materiauPente.flatMap { mats[$0] }.map { resoudre($0, nil) }
+                let rm = resoudre(f.materiau.flatMap { mats[$0] }, f.couleur, f.proprietaireZone)
+                let pente = f.materiauPente.flatMap { mats[$0] }.map { resoudre($0, nil, f.proprietaireZone) }
                 let distMax = max(p.largeur, p.profondeur)
                 enc.setCullMode(.back)
                 for tuile in tuiles {
@@ -1847,18 +2165,20 @@ struct TextureKtx2Humalis {
                     for (k, p) in modele.primitives[maillage].enumerated() {
                         let mat = p.materiau >= 0 && p.materiau < modele.materiaux.count ? modele.materiaux[p.materiau] : nil
                         let c = mat?.couleur ?? [0.8, 0.8, 0.8, 1]
-                        let tex = mat?.texture.flatMap { idx in texture("\(nom)#image\(idx)", { idx < modele.images.count ? modele.images[idx] : nil }) }
-                        let rel = mat?.relief.flatMap { idx in texture("\(nom)#image\(idx)", { idx < modele.images.count ? modele.images[idx] : nil }, normaleNeutre) }
-                        let rg = mat?.carteRugosite.flatMap { idx in texture("\(nom)#image\(idx)", { idx < modele.images.count ? modele.images[idx] : nil }) }
+                        let tex = mat?.texture.flatMap { idx in texture("\(nom)#image\(idx)", { idx < modele.images.count ? modele.images[idx] : nil }, nil, f.proprietaireZone) }
+                        let rel = mat?.relief.flatMap { idx in texture("\(nom)#image\(idx)", { idx < modele.images.count ? modele.images[idx] : nil }, normaleNeutre, f.proprietaireZone) }
+                        let rg = mat?.carteRugosite.flatMap { idx in texture("\(nom)#image\(idx)", { idx < modele.images.count ? modele.images[idx] : nil }, nil, f.proprietaireZone) }
                         let rm = MatResolu(couleur: SIMD3(c[0], c[1], c[2]), metal: Double(mat?.metal ?? 0), rugosite: Double(mat?.rugosite ?? 0.5), rep: 1.0, tex: tex, relief: rel, carteRug: rg)
                         if let peau = noeud.peau, let J = p.J, let W = p.W {
                             let cleP = "\(nom)#\(maillage)#\(k)#peau"
                             if tamponsPeau[cleP] == nil { tamponsPeau[cleP] = tamponPeau((p.P, p.N, p.U, J, W, p.I)) }
+                            acquerirRessource(f.proprietaireZone, "tamponPeau", cleP)
                             guard let gp = tamponsPeau[cleP] else { continue }
                             tracerPeau(gp, racine, modele.matricesOs(peau, mondes), rm, !f.sansOmbre)
                         } else {
                             let cle = "\(nom)#\(maillage)#\(k)"
                             if tampons[cle] == nil { tampons[cle] = tampon((p.P, p.N, p.U, p.I)) }
+                            acquerirRessource(f.proprietaireZone, "tampon", cle)
                             guard let g = tampons[cle] else { continue }
                             tracer(g, multiplier(racine, mondes[i]), rm, nil, !f.sansOmbre)
                         }
@@ -1872,12 +2192,13 @@ struct TextureKtx2Humalis {
                         for (k, p) in mod.primitives[maillage].enumerated() {
                             let mat = p.materiau >= 0 && p.materiau < mod.materiaux.count ? mod.materiaux[p.materiau] : nil
                             let c = mat?.couleur ?? [0.8, 0.8, 0.8, 1]
-                            let tex = mat?.texture.flatMap { idx in texture("\(nomMod)#image\(idx)", { idx < mod.images.count ? mod.images[idx] : nil }) }
-                            let rel = mat?.relief.flatMap { idx in texture("\(nomMod)#image\(idx)", { idx < mod.images.count ? mod.images[idx] : nil }, normaleNeutre) }
-                            let rg = mat?.carteRugosite.flatMap { idx in texture("\(nomMod)#image\(idx)", { idx < mod.images.count ? mod.images[idx] : nil }) }
+                            let tex = mat?.texture.flatMap { idx in texture("\(nomMod)#image\(idx)", { idx < mod.images.count ? mod.images[idx] : nil }, nil, f.proprietaireZone) }
+                            let rel = mat?.relief.flatMap { idx in texture("\(nomMod)#image\(idx)", { idx < mod.images.count ? mod.images[idx] : nil }, normaleNeutre, f.proprietaireZone) }
+                            let rg = mat?.carteRugosite.flatMap { idx in texture("\(nomMod)#image\(idx)", { idx < mod.images.count ? mod.images[idx] : nil }, nil, f.proprietaireZone) }
                             let rm = MatResolu(couleur: SIMD3(c[0], c[1], c[2]), metal: Double(mat?.metal ?? 0), rugosite: Double(mat?.rugosite ?? 0.5), rep: 1.0, tex: tex, relief: rel, carteRug: rg)
                             let cle = "\(nomMod)#\(maillage)#\(k)"
                             if tampons[cle] == nil { tampons[cle] = tampon((p.P, p.N, p.U, p.I)) }
+                            acquerirRessource(f.proprietaireZone, "tampon", cle)
                             guard let g = tampons[cle] else { continue }
                             tracerInstances(g, mondes[i], buf, gpu.nb, rm, !f.sansOmbre)
                         }
