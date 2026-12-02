@@ -824,3 +824,80 @@ describe('Étape 5C — Phrase 45 (terrain) et Phrase 47 (matériaux riches & KT
     });
   });
 });
+
+/** Les fonctions « …Humalis » d'un nuanceur : chaque appel a autant d'arguments que la définition a de paramètres. */
+function appelsMalFormes(code: string): string[] {
+  // Dans le C#, le Swift ou le Kotlin produits, le nuanceur est une chaîne : ses retours à la ligne s'écrivent « \\n ».
+  code = code.replace(/\\n/g, '\n');
+  const nombreDArguments = (texte: string): number => {
+    let profondeur = 0;
+    let n = texte.trim() === '' ? 0 : 1;
+    for (const c of texte) {
+      if (c === '(' || c === '[' || c === '{') profondeur++;
+      else if (c === ')' || c === ']' || c === '}') profondeur--;
+      else if (c === ',' && profondeur === 0) n++;
+    }
+    return n;
+  };
+  const contenuDesParentheses = (texte: string, debut: number): string => {
+    let profondeur = 0;
+    for (let i = debut; i < texte.length; i++) {
+      if (texte[i] === '(') profondeur++;
+      else if (texte[i] === ')' && --profondeur === 0) return texte.slice(debut + 1, i);
+    }
+    return '';
+  };
+  const definitions = new Map<string, number>();
+  for (const m of code.matchAll(/\b(?:float[234]?(?:x[234])?|half[234]?|vec[234]|vec[234]f|f32|void|bool)\s+(\w+Humalis)\s*\(/g)) {
+    definitions.set(m[1]!, nombreDArguments(contenuDesParentheses(code, m.index! + m[0].length - 1)));
+  }
+  const fautes: string[] = [];
+  for (const m of code.matchAll(/(?<![\w.])(\w+Humalis)\s*\(/g)) {
+    const attendu = definitions.get(m[1]!);
+    if (attendu === undefined) continue;
+    const avant = code.slice(Math.max(0, m.index! - 12), m.index!);
+    if (/(?:float[234]?(?:x[234])?|half[234]?|vec[234]f?|f32|void|bool)\s+$/.test(avant)) continue;
+    const recu = nombreDArguments(contenuDesParentheses(code, m.index! + m[0].length - 1));
+    if (recu !== attendu) fautes.push(`${m[1]} : ${recu} arguments au lieu de ${attendu}`);
+  }
+  return fautes;
+}
+
+describe('9. Les nuanceurs produits appellent leurs fonctions communes avec le bon nombre d’arguments', () => {
+  it('sur Windows (HLSL), Apple (MSL), Android et le web (GLSL), pour le terrain et ses matériaux riches', () => {
+    const source = readFileSync('exemples/jeux/terrain/terrain.humalis', 'utf8');
+    const ri = compiler(source).application!;
+    const terrains = chargerTerrains3d(ri, (c) => (existsSync(`exemples/jeux/terrain/${c}`) ? readFileSync(`exemples/jeux/terrain/${c}`) : undefined));
+    const medias = new Map(terrains.medias);
+    const tout = (fichiers: Map<string, string>) => [...fichiers.values()].filter((t) => typeof t === 'string').join('\n');
+    const codes: Record<string, string> = {
+      windows: tout(genererProjetWindows(ri, { nom: 'terrain', source: 'terrain.humalis', medias }).fichiers),
+      apple: tout(genererProjetApple(ri, { nom: 'terrain', source: 'terrain.humalis', medias }).fichiers),
+      android: tout(genererProjetAndroid(ri, { nom: 'terrain', source: 'terrain.humalis', medias }).fichiers),
+      web: JEUX3D_JS,
+    };
+    // Les ombres en cascades (un tableau de textures comparé) ne se compilent pas en ps_4_0 : le profil suit la carte.
+    expect(codes.windows).toContain('var profil = appareil!.FeatureLevel >= FeatureLevel.Level_11_0 ? "5_0"');
+    expect(codes.windows).not.toMatch(/"[vp]s_4_0"/);
+    for (const [cible, code] of Object.entries(codes)) {
+      expect(code, cible).toMatch(/appliquerReliefHumalis/);
+      expect(appelsMalFormes(code), cible).toEqual([]);
+    }
+  });
+
+  it('et pour la forêt instanciée de 5D', () => {
+    const source = readFileSync('exemples/jeux/foret/foret.humalis', 'utf8');
+    const res = compiler(source);
+    expect(res.diagnostics.filter((d) => d.gravite === 'erreur')).toEqual([]);
+    const ri = res.application!;
+    const lire = (c: string) => (existsSync(`exemples/jeux/foret/${c}`) ? readFileSync(`exemples/jeux/foret/${c}`) : undefined);
+    const medias = new Map(chargerTerrains3d(ri, lire).medias);
+    const tout = (fichiers: Map<string, string>) => [...fichiers.values()].filter((t) => typeof t === 'string').join('\n');
+    const codes: Record<string, string> = {
+      windows: tout(genererProjetWindows(ri, { nom: 'foret', source: 'foret.humalis', medias }).fichiers),
+      apple: tout(genererProjetApple(ri, { nom: 'foret', source: 'foret.humalis', medias }).fichiers),
+      android: tout(genererProjetAndroid(ri, { nom: 'foret', source: 'foret.humalis', medias }).fichiers),
+    };
+    for (const [cible, code] of Object.entries(codes)) expect(appelsMalFormes(code), cible).toEqual([]);
+  });
+});

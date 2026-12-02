@@ -157,7 +157,7 @@ float4 pixelsHumalis(SortieHumalis e, bool devant : SV_IsFrontFace) : SV_TARGET 
   float3 dpDy = -ddy(e.monde);
   float2 duvDx = ddx(uv1);
   float2 duvDy = -ddy(uv1);
-  float3 n = uMateriauRiche.y > 0.5 ? appliquerReliefHumalis(nGeo, dpDx, dpDy, duvDx, duvDy, uRelief.Sample(uEchantillon, uv1).rgb) : nGeo;
+  float3 n = uMateriauRiche.y > 0.5 ? appliquerReliefHumalis(nGeo, dpDx, dpDy, duvDx, duvDy, uRelief.Sample(uEchantillon, uv1).rgb, uMateriauRiche.y) : nGeo;
   if (uMateriauRiche.z > 0.5) {
     float fp = facteurPenteHumalis(nGeo.y);
     float2 uv2 = e.uv * max(uReglagesPente.z, 0.0001);
@@ -168,7 +168,7 @@ float4 pixelsHumalis(SortieHumalis e, bool devant : SV_IsFrontFace) : SV_TARGET 
     float rugosite2 = clamp(uReglagesPente.y * mr2.g, 0.0, 1.0);
     float2 duv2Dx = ddx(uv2);
     float2 duv2Dy = -ddy(uv2);
-    float3 n2 = uMateriauRiche.w > 0.5 ? appliquerReliefHumalis(nGeo, dpDx, dpDy, duv2Dx, duv2Dy, uReliefPente.Sample(uEchantillon, uv2).rgb) : nGeo;
+    float3 n2 = uMateriauRiche.w > 0.5 ? appliquerReliefHumalis(nGeo, dpDx, dpDy, duv2Dx, duv2Dy, uReliefPente.Sample(uEchantillon, uv2).rgb, uMateriauRiche.w) : nGeo;
     base = melangerCouleurPenteHumalis(base, base2, fp);
     metal = melangerScalairePenteHumalis(metal, metal2, fp);
     rugosite = melangerScalairePenteHumalis(rugosite, rugosite2, fp);
@@ -1138,18 +1138,21 @@ public sealed class Scene3dHumalis : FrameworkElement
             if (D3D11.D3D11CreateDevice(null, DriverType.Hardware, DeviceCreationFlags.BgraSupport, niveaux, out appareil, out ctx).Failure)
                 D3D11.D3D11CreateDevice(null, DriverType.Warp, DeviceCreationFlags.BgraSupport, niveaux, out appareil, out ctx).CheckError();
             var source = ${JSON.stringify(HLSL)};
-            var codeVs = Compiler.Compile(source, "sommetsHumalis", "humalis", "vs_4_0");
-            var codeVsPeau = Compiler.Compile(source, "sommetsPeauHumalis", "humalis", "vs_4_0");
-            var codeVsInstances = Compiler.Compile(source, "sommetsInstancesHumalis", "humalis", "vs_4_0");
+            // Le profil des nuanceurs suit la carte : 5_0 sur une carte Direct3D 11 (et sur WARP), 4_1 ou 4_0 sur une
+            // carte plus ancienne (les ombres en cascades, un tableau de textures comparé, demandent au moins 4_1).
+            var profil = appareil!.FeatureLevel >= FeatureLevel.Level_11_0 ? "5_0" : appareil.FeatureLevel >= FeatureLevel.Level_10_1 ? "4_1" : "4_0";
+            var codeVs = Compiler.Compile(source, "sommetsHumalis", "humalis", "vs_" + profil);
+            var codeVsPeau = Compiler.Compile(source, "sommetsPeauHumalis", "humalis", "vs_" + profil);
+            var codeVsInstances = Compiler.Compile(source, "sommetsInstancesHumalis", "humalis", "vs_" + profil);
             vs = appareil!.CreateVertexShader(codeVs.Span);
             vsPeau = appareil.CreateVertexShader(codeVsPeau.Span);
             vsInstances = appareil.CreateVertexShader(codeVsInstances.Span);
-            ps = appareil.CreatePixelShader(Compiler.Compile(source, "pixelsHumalis", "humalis", "ps_4_0").Span);
-            vsCiel = appareil.CreateVertexShader(Compiler.Compile(source, "cielSommets", "humalis", "vs_4_0").Span);
-            psCiel = appareil.CreatePixelShader(Compiler.Compile(source, "cielPixels", "humalis", "ps_4_0").Span);
-            vsOmbre = appareil.CreateVertexShader(Compiler.Compile(source, "ombreSommets", "humalis", "vs_4_0").Span);
-            vsOmbrePeau = appareil.CreateVertexShader(Compiler.Compile(source, "ombreSommetsPeau", "humalis", "vs_4_0").Span);
-            vsOmbreInstances = appareil.CreateVertexShader(Compiler.Compile(source, "ombreSommetsInstances", "humalis", "vs_4_0").Span);
+            ps = appareil.CreatePixelShader(Compiler.Compile(source, "pixelsHumalis", "humalis", "ps_" + profil).Span);
+            vsCiel = appareil.CreateVertexShader(Compiler.Compile(source, "cielSommets", "humalis", "vs_" + profil).Span);
+            psCiel = appareil.CreatePixelShader(Compiler.Compile(source, "cielPixels", "humalis", "ps_" + profil).Span);
+            vsOmbre = appareil.CreateVertexShader(Compiler.Compile(source, "ombreSommets", "humalis", "vs_" + profil).Span);
+            vsOmbrePeau = appareil.CreateVertexShader(Compiler.Compile(source, "ombreSommetsPeau", "humalis", "vs_" + profil).Span);
+            vsOmbreInstances = appareil.CreateVertexShader(Compiler.Compile(source, "ombreSommetsInstances", "humalis", "vs_" + profil).Span);
             disposition = appareil.CreateInputLayout(new[]
             {
                 new InputElementDescription("POSITION", 0, Format.R32G32B32_Float, 0, 0),
