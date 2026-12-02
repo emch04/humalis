@@ -19,6 +19,8 @@ import { preparationJeux3d } from './jeux3d.js';
 export interface OptionsLancer {
   port: number;
   ouvrir: boolean;
+  /** Option « --mesurer » : active le bandeau et les compteurs de scène partout. */
+  mesurer?: boolean;
   /** Où la machine dit ce qu'elle fait (la sortie d'erreur de la commande). */
   dire: (message: string) => void;
 }
@@ -188,6 +190,7 @@ export async function demarrer(fichier: string, options: OptionsLancer): Promise
     adresse: () => adresse,
     lireApiExterne,
     lireArchive: lireArchiveNode,
+    ...(options.mesurer ? { mesurer: true } : {}),
     principal: chemin,
     lire: (autre) => lireFichier(autre)?.toString('utf8'),
     ressources: ressourcesDuProjet(dossier, dire),

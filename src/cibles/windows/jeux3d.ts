@@ -1151,6 +1151,9 @@ public sealed class Scene3dHumalis : FrameworkElement
     private readonly Dictionary<string, List<TuileGpu>> tuilesTerrains = new();
     private List<Forme3dJeu> dernieresFormes = new();
     private readonly Dictionary<string, ID3D11ShaderResourceView?> textures = new();
+    private readonly Dictionary<string, long> taillesTextures = new(); // @mesures
+    private long texturesOctets; // @mesures
+    private readonly bool mesurer; // @mesures
     private readonly Dictionary<string, (ID3D11ShaderResourceView Fond, ID3D11ShaderResourceView Reflets, float[] Horizon, float[] Ambiante)?> ciels = new();
     private readonly Dictionary<string, Dessin3dHumalis?> dessins = new();
     private int pas;
@@ -1167,8 +1170,9 @@ public sealed class Scene3dHumalis : FrameworkElement
     private readonly Func<double>? gravite;
     private MondePhysique3d? monde;
 
-    public Scene3dHumalis(string id, double largeur, double hauteur, Func<string> description, Func<string>? fond, bool ciel, bool capturer, Func<Dictionary<string, Materiau3dJeu>> materiaux, Func<List<Forme3dJeu>> formes, Func<MondePhysique3d>? physique = null, Func<double>? gravite = null)
+    public Scene3dHumalis(string id, double largeur, double hauteur, Func<string> description, Func<string>? fond, bool ciel, bool capturer, Func<Dictionary<string, Materiau3dJeu>> materiaux, Func<List<Forme3dJeu>> formes, Func<MondePhysique3d>? physique = null, Func<double>? gravite = null, bool mesurer = false)
     {
+        this.mesurer = mesurer; // @mesures
         this.physique = physique;
         this.gravite = gravite;
         idScene = id;
@@ -1485,6 +1489,7 @@ public sealed class Scene3dHumalis : FrameworkElement
                         break;
                     case "texture":
                         if (textures.Remove(cle, out var srv)) srv?.Dispose();
+                        if (taillesTextures.Remove(cle, out var oTex)) texturesOctets = Math.Max(0, texturesOctets - oTex); // @mesures
                         break;
                     case "lot":
                         if (lotsInstances.Remove(cle, out var lot)) lot.Liberer();
@@ -1723,6 +1728,7 @@ public sealed class Scene3dHumalis : FrameworkElement
                         fileEnvoisGpu.Enqueue(new TacheEnvoiD3d(zone, b.Length, () =>
                         {
                             var k = ChargerKtx2(b);
+                            if (k is not null) { textures[cle] = k; taillesTextures[cle] = b.Length; texturesOctets += b.Length; } // @mesures
                             if (k is not null) textures[cle] = k;
                         }));
                         return repli;
@@ -1741,10 +1747,12 @@ public sealed class Scene3dHumalis : FrameworkElement
                         fileEnvoisGpu.Enqueue(new TacheEnvoiD3d(zone, pixels.Length, () =>
                         {
                             textures[cle] = Texture(pixels, w, h);
+                            var oTex = (long)w * h * 4 * 4 / 3; taillesTextures[cle] = oTex; texturesOctets += oTex; // @mesures
                         }));
                         return repli;
                     }
                     r = Texture(pixels, w, h);
+                    if (r is not null) { var oTex = (long)w * h * 4 * 4 / 3; taillesTextures[cle] = oTex; texturesOctets += oTex; } // @mesures
                 }
             }
         }
@@ -2136,6 +2144,11 @@ public sealed class Scene3dHumalis : FrameworkElement
 
     private void Rendre(int l, int h, List<Forme3dJeu> liste, Dictionary<string, Materiau3dJeu> mats)
     {
+        // @mesures:debut
+        var tDessin = mesurer ? MesuresHumalis.MaintenantMs() : 0;
+        var appelsMesures = 0;
+        var trianglesMesures = 0;
+        // @mesures:fin
         var c = ctx!;
         var (o, cibleCam, champ) = CameraDe(liste);
         Camera = (o, cibleCam);
@@ -2248,6 +2261,7 @@ public sealed class Scene3dHumalis : FrameworkElement
                         c.IASetVertexBuffers(0, new[] { g.P, g.N, g.U }, new uint[] { 12, 12, 8 }, new uint[] { 0, 0, 0 });
                         c.IASetIndexBuffer(g.I, Format.R32_UInt, 0);
                         c.DrawIndexed((uint)g.Nombre, 0, 0);
+                        appelsMesures++; trianglesMesures += g.Nombre / 3; // @mesures
                     }
                     else if (f.Genre is "mod" or "veh" && posesParForme.TryGetValue(numero, out var info))
                     {
@@ -2271,6 +2285,7 @@ public sealed class Scene3dHumalis : FrameworkElement
                                     c.IASetVertexBuffers(0, new[] { tp.P, tp.N, tp.U, tp.J, tp.W }, new uint[] { 12, 12, 8, 16, 16 }, new uint[] { 0, 0, 0, 0, 0 });
                                     c.IASetIndexBuffer(tp.I, Format.R32_UInt, 0);
                                     c.DrawIndexed((uint)tp.Nombre, 0, 0);
+                                    appelsMesures++; trianglesMesures += tp.Nombre / 3; // @mesures
                                 }
                                 else
                                 {
@@ -2281,6 +2296,7 @@ public sealed class Scene3dHumalis : FrameworkElement
                                     c.IASetVertexBuffers(0, new[] { t.P, t.N, t.U }, new uint[] { 12, 12, 8 }, new uint[] { 0, 0, 0 });
                                     c.IASetIndexBuffer(t.I, Format.R32_UInt, 0);
                                     c.DrawIndexed((uint)t.Nombre, 0, 0);
+                                    appelsMesures++; trianglesMesures += t.Nombre / 3; // @mesures
                                 }
                             }
                         }
@@ -2304,6 +2320,7 @@ public sealed class Scene3dHumalis : FrameworkElement
                                     c.IASetVertexBuffers(0, new[] { t.P, t.N, t.U, gpu.Buffer }, new uint[] { 12, 12, 8, 64 }, new uint[] { 0, 0, 0, 0 });
                                     c.IASetIndexBuffer(t.I, Format.R32_UInt, 0);
                                     c.DrawIndexedInstanced((uint)t.Nombre, (uint)gpu.Nb, 0, 0, 0);
+                                    appelsMesures++; trianglesMesures += (t.Nombre / 3) * gpu.Nb; // @mesures
                                 }
                             }
                         }
@@ -2325,6 +2342,7 @@ public sealed class Scene3dHumalis : FrameworkElement
                             c.IASetVertexBuffers(0, new[] { nv.P, nv.N, nv.U }, new uint[] { 12, 12, 8 }, new uint[] { 0, 0, 0 });
                             c.IASetIndexBuffer(nv.I, Format.R32_UInt, 0);
                             c.DrawIndexed((uint)nv.NbSurface, 0, 0);
+                            appelsMesures++; trianglesMesures += nv.NbSurface / 3; // @mesures
                         }
                         c.RSSetState(rasterOmbre);
                     }
@@ -2358,6 +2376,7 @@ public sealed class Scene3dHumalis : FrameworkElement
             c.PSSetSampler(0, echantillon);
             c.PSSetShaderResource(2, (pano?.Fond ?? cubeVideSrv)!);
             c.Draw(3, 0);
+            appelsMesures++; trianglesMesures += 1; // @mesures
         }
         var baseOmbres = (6 + 2 * ${entierCs(LUMIERES_MAX)}) * 4;
         var lum = new float[(13 + 2 * ${entierCs(LUMIERES_MAX)} + 4 * ${entierCs(CASCADES_OMBRES)}) * 4];
@@ -2457,6 +2476,7 @@ public sealed class Scene3dHumalis : FrameworkElement
                 c.IASetVertexBuffers(0, new[] { g.P, g.N, g.U }, new uint[] { 12, 12, 8 }, new uint[] { 0, 0, 0 });
                 c.IASetIndexBuffer(g.I, Format.R32_UInt, 0);
                 c.DrawIndexed((uint)g.Nombre, 0, 0);
+                appelsMesures++; trianglesMesures += g.Nombre / 3; // @mesures
             }
             void TracerPeau((ID3D11Buffer P, ID3D11Buffer N, ID3D11Buffer U, ID3D11Buffer J, ID3D11Buffer W, ID3D11Buffer I, int Nombre) g, float[] modele, float[] couleur, double metal, double rugosite, ID3D11ShaderResourceView? tex, bool recoitOmbre, ID3D11ShaderResourceView? relief = null, ID3D11ShaderResourceView? carteRug = null)
             {
@@ -2467,6 +2487,7 @@ public sealed class Scene3dHumalis : FrameworkElement
                 c.IASetVertexBuffers(0, new[] { g.P, g.N, g.U, g.J, g.W }, new uint[] { 12, 12, 8, 16, 16 }, new uint[] { 0, 0, 0, 0, 0 });
                 c.IASetIndexBuffer(g.I, Format.R32_UInt, 0);
                 c.DrawIndexed((uint)g.Nombre, 0, 0);
+                appelsMesures++; trianglesMesures += g.Nombre / 3; // @mesures
             }
             void TracerInstances((ID3D11Buffer P, ID3D11Buffer N, ID3D11Buffer U, ID3D11Buffer I, int Nombre) g, float[] modele, ID3D11Buffer bufInst, int nbInst, float[] couleur, double metal, double rugosite, ID3D11ShaderResourceView? tex, bool recoitOmbre, ID3D11ShaderResourceView? relief = null, ID3D11ShaderResourceView? carteRug = null)
             {
@@ -2477,6 +2498,7 @@ public sealed class Scene3dHumalis : FrameworkElement
                 c.IASetVertexBuffers(0, new[] { g.P, g.N, g.U, bufInst }, new uint[] { 12, 12, 8, 64 }, new uint[] { 0, 0, 0, 0 });
                 c.IASetIndexBuffer(g.I, Format.R32_UInt, 0);
                 c.DrawIndexedInstanced((uint)g.Nombre, (uint)nbInst, 0, 0, 0);
+                appelsMesures++; trianglesMesures += (g.Nombre / 3) * nbInst; // @mesures
             }
             ID3D11ShaderResourceView? TexRessource(string? nom, ID3D11ShaderResourceView? defaut = null, string zone = "__global__") =>
                 nom is string nt ? TextureDe(nt, () => Medias.Adresse(nt) is Uri u ? File.ReadAllBytes(u.LocalPath) : null, defaut, zone) : null;
@@ -2684,6 +2706,9 @@ public sealed class Scene3dHumalis : FrameworkElement
             bitmap!.Unlock();
             c.Unmap(copie!, 0);
         }
+        // @mesures:debut
+        if (mesurer) MesuresHumalis.EnregistrerImage(idScene, MesuresHumalis.MaintenantMs() - tDessin, appelsMesures, trianglesMesures, texturesOctets);
+        // @mesures:fin
     }
 
     /// <summary>La texture d'une vue de dessus (couleur lue par la recopie, profondeur).</summary>
@@ -2772,6 +2797,7 @@ public sealed class Scene3dHumalis : FrameworkElement
         tuilesTerrains.Clear();
         foreach (var t in textures.Values) t?.Dispose();
         textures.Clear();
+        taillesTextures.Clear(); texturesOctets = 0; // @mesures
         foreach (var ci in ciels.Values) { ci?.Fond.Dispose(); ci?.Reflets.Dispose(); }
         ciels.Clear();
         if (vuesOmbre is not null) foreach (var vo in vuesOmbre) vo?.Dispose();

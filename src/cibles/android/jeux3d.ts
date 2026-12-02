@@ -937,6 +937,9 @@ class Moteur3dHumalis(val largeur: Double, val hauteur: Double, val ciel: Boolea
     private val lotsInstances = HashMap<String, LotInstancesGl>()
     private var dernierPasAnim = -1
     private val textures = HashMap<String, Int>()
+    private val taillesTextures = HashMap<String, Long>() // @mesures
+    private var texturesOctets = 0L // @mesures
+    var mesurer = false // @mesures
     private val ciels = HashMap<String, Ciel3dHumalis?>()
     private val dessins = HashMap<String, Dessin3dHumalis?>()
     private class TuileGpu(val cx: Double, val cy: Double, val cz: Double, val rayon: Double, val niveaux: List<IntArray>)
@@ -1055,6 +1058,7 @@ class Moteur3dHumalis(val largeur: Double, val hauteur: Double, val ciel: Boolea
                         if (tid != null && tid != 0 && tid != blanc && tid != normaleNeutre) {
                             GLES30.glDeleteTextures(1, intArrayOf(tid), 0)
                         }
+                        taillesTextures.remove(cle)?.let { texturesOctets = max(0L, texturesOctets - it) } // @mesures
                     }
                     "lot" -> {
                         val lot = lotsInstances.remove(cle)
@@ -1530,6 +1534,7 @@ class Moteur3dHumalis(val largeur: Double, val hauteur: Double, val ciel: Boolea
         if (estKtx2(octets)) {
             val k = chargerKtx2(octets) ?: defaut
             textures[cle] = k
+            if (k != defaut) { taillesTextures[cle] = octets.size.toLong(); texturesOctets += octets.size.toLong() } // @mesures
             return k
         }
         val image = BitmapFactory.decodeByteArray(octets, 0, octets.size) ?: return defaut
@@ -1565,6 +1570,7 @@ class Moteur3dHumalis(val largeur: Double, val hauteur: Double, val ciel: Boolea
                         GLES30.glTexParameteri(GLES30.GL_TEXTURE_2D, GLES30.GL_TEXTURE_WRAP_T, GLES30.GL_REPEAT)
                         appliquerAnisotropie()
                         textures[cle] = t[0]
+                        val oTex = (w.toLong() * h.toLong() * 4L * 4L) / 3L; taillesTextures[cle] = oTex; texturesOctets += oTex // @mesures
                     }
                 })
                 y += lignesParTranche
@@ -1580,6 +1586,7 @@ class Moteur3dHumalis(val largeur: Double, val hauteur: Double, val ciel: Boolea
         appliquerAnisotropie()
         image.recycle()
         textures[cle] = t[0]
+        val oTex = (w.toLong() * h.toLong() * 4L * 4L) / 3L; taillesTextures[cle] = oTex; texturesOctets += oTex // @mesures
         return t[0]
     }
 
@@ -1717,6 +1724,11 @@ class Moteur3dHumalis(val largeur: Double, val hauteur: Double, val ciel: Boolea
     }
 
     override fun onDrawFrame(gl: GL10?) {
+        // @mesures:debut
+        val tDessin = if (mesurer) System.nanoTime() else 0L
+        var appelsMesures = 0
+        var trianglesMesures = 0
+        // @mesures:fin
         // L'horloge : 60 pas par seconde (les animations, le lissage de la caméra), 5 au plus par image.
         val maintenant = System.nanoTime()
         if (dernier >= 0) reste += min((maintenant - dernier) / 1_000_000.0, 1000.0 / 60.0 * 5)
@@ -1847,6 +1859,7 @@ class Moteur3dHumalis(val largeur: Double, val hauteur: Double, val ciel: Boolea
                         GLES30.glUniformMatrix4fv(uModO, 1, false, depuisTRS(position, rotation, FloatArray(3) { taille[it] * e }), 0)
                         GLES30.glBindVertexArray(g[0])
                         GLES30.glDrawElements(GLES30.GL_TRIANGLES, g[1], GLES30.GL_UNSIGNED_INT, 0)
+                appelsMesures++; trianglesMesures += g[1] / 3 // @mesures
                     } else if ((f.genre == "mod" || f.genre == "veh") && f.modele != null) {
                         val info = posesParForme[idx] ?: return@forEachIndexed
                         val (nom, modele, mondes) = info
@@ -1868,6 +1881,7 @@ class Moteur3dHumalis(val largeur: Double, val hauteur: Double, val ciel: Boolea
                                 }
                                 GLES30.glBindVertexArray(t[0])
                                 GLES30.glDrawElements(GLES30.GL_TRIANGLES, t[1], GLES30.GL_UNSIGNED_INT, 0)
+                                appelsMesures++; trianglesMesures += t[1] / 3 // @mesures
                             }
                         }
                     } else if (f.genre == "mods") {
@@ -1883,6 +1897,7 @@ class Moteur3dHumalis(val largeur: Double, val hauteur: Double, val ciel: Boolea
                                     val t = tampons.getOrPut(cle) { tampon(p.P, p.N, p.U, p.I) }
                                     lierVboInstances(t[0], gpu.vbo)
                                     GLES30.glDrawElementsInstanced(GLES30.GL_TRIANGLES, t[1], GLES30.GL_UNSIGNED_INT, 0, gpu.nb)
+                                    appelsMesures++; trianglesMesures += (t[1] / 3) * gpu.nb // @mesures
                                 }
                             }
                         }
@@ -1902,6 +1917,7 @@ class Moteur3dHumalis(val largeur: Double, val hauteur: Double, val ciel: Boolea
                             val nv = tuile.niveaux[lod]
                             GLES30.glBindVertexArray(nv[0])
                             GLES30.glDrawElements(GLES30.GL_TRIANGLES, nv[2], GLES30.GL_UNSIGNED_INT, 0)
+                            appelsMesures++; trianglesMesures += nv[2] / 3 // @mesures
                         }
                         GLES30.glDisable(GLES30.GL_CULL_FACE)
                     }
@@ -1934,6 +1950,7 @@ class Moteur3dHumalis(val largeur: Double, val hauteur: Double, val ciel: Boolea
             GLES30.glUniform1i(GLES30.glGetUniformLocation(cielProg, "uCielCube"), 2)
             GLES30.glBindVertexArray(0)
             GLES30.glDrawArrays(GLES30.GL_TRIANGLES, 0, 3)
+            appelsMesures++; trianglesMesures += 1 // @mesures
         }
         GLES30.glEnable(GLES30.GL_DEPTH_TEST)
         GLES30.glDisable(GLES30.GL_CULL_FACE)
@@ -2034,6 +2051,7 @@ class Moteur3dHumalis(val largeur: Double, val hauteur: Double, val ciel: Boolea
                 GLES30.glActiveTexture(GLES30.GL_TEXTURE0)
                 GLES30.glBindVertexArray(g[0])
                 GLES30.glDrawElements(GLES30.GL_TRIANGLES, g[1], GLES30.GL_UNSIGNED_INT, 0)
+                appelsMesures++; trianglesMesures += g[1] / 3 // @mesures
             }
             fun texAsset(nom: String?, defaut: Int = blanc, zone: String = "__global__"): Int? = nom?.let { texture(it, { Appli.contexte.assets.open(it).use { s -> s.readBytes() } }, defaut, zone) }
             liste.forEachIndexed { idx, f ->
@@ -2109,6 +2127,7 @@ class Moteur3dHumalis(val largeur: Double, val hauteur: Double, val ciel: Boolea
                                 GLES30.glActiveTexture(GLES30.GL_TEXTURE0)
                                 lierVboInstances(t[0], gpu.vbo)
                                 GLES30.glDrawElementsInstanced(GLES30.GL_TRIANGLES, t[1], GLES30.GL_UNSIGNED_INT, 0, gpu.nb)
+                                    appelsMesures++; trianglesMesures += (t[1] / 3) * gpu.nb // @mesures
                             }
                         }
                     }
@@ -2209,11 +2228,18 @@ class Moteur3dHumalis(val largeur: Double, val hauteur: Double, val ciel: Boolea
                 GLES30.glUniform1i(GLES30.glGetUniformLocation(copieProg, "uImage"), 0)
                 GLES30.glBindVertexArray(0)
                 GLES30.glDrawArrays(GLES30.GL_TRIANGLES, 0, 3)
+            appelsMesures++; trianglesMesures += 1 // @mesures
                 GLES30.glEnable(GLES30.GL_DEPTH_TEST)
                 GLES30.glDisable(GLES30.GL_SCISSOR_TEST)
             }
             GLES30.glViewport(0, 0, surfL, surfH)
         }
+        // @mesures:debut
+        if (mesurer) {
+            if (monde != null) MesuresHumalis.definirCorpsActifs(liste.count { it.ph == 1 })
+            MesuresHumalis.enregistrerImage(idScene, (System.nanoTime() - tDessin) / 1_000_000.0, appelsMesures, trianglesMesures, texturesOctets)
+        }
+        // @mesures:fin
     }
 
     /** La texture d'une vue de dessus et son framebuffer : [fbo, texture, profondeur, largeur, hauteur, prête]. */
@@ -2302,12 +2328,14 @@ fun Scene3dHumalis(
     description: String,
     fond: String? = null,
     ciel: Boolean = false,
+    mesurer: Boolean = false, // @mesures
     materiaux: () -> Map<String, Materiau3dJeu> = { emptyMap() },
     physique: (() -> MondePhysique3d)? = null,
     gravite: () -> Double = { 9.81 },
     formes: () -> List<Forme3dJeu>,
 ) {
     val moteur = remember(id) { Moteur3dHumalis(largeur, hauteur, ciel, fond).also { it.idScene = id } }
+    moteur.mesurer = mesurer // @mesures
     // La physique (niveau 4) : le monde de la scène, lu sur le fil de l'interface comme la partie.
     val monde = remember(id) { physique?.invoke() }
     DisposableEffect(moteur) {

@@ -40,6 +40,8 @@ export interface EntreeMachine {
   ressources?: Ressources;
   /** L'adresse où la machine sert l'application. */
   adresse: string;
+  /** Option « --mesurer » : active le bandeau des mesures partout sans toucher au fichier. */
+  mesurer?: boolean;
 }
 
 export interface Programme {
@@ -152,7 +154,7 @@ export function compilerPourLaMachine(entree: EntreeMachine): ResultatMachine {
   const chemins = cheminsDesPages(application);
   const fichiers = application.ecrans.length === 0
     ? new Map<string, string>()
-    : genererProjetMoteur(application, { nom, source: `${nom}.humalis`, fichiersStyle, polices, images, medias, externes: new Map(), adresse: entree.adresse, sources: fichiersProjet });
+    : genererProjetMoteur(application, { nom, source: `${nom}.humalis`, fichiersStyle, polices, images, medias, externes: new Map(), adresse: entree.adresse, sources: fichiersProjet, ...(entree.mesurer ? { mesurer: true } : {}) });
   jeux3d?.completer(fichiers);
   return { ok: true, programme: { application, fichiers, chemins, fichiersProjet, textesSources: resultat.textesSources, ressourcesLues: lues, avertissements: tous.filter((d) => d.gravite === 'avertissement') } };
 }

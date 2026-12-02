@@ -621,7 +621,9 @@ suspend fun boucleDeJeu(actif: () -> Boolean, pas: suspend () -> Unit) {
             n++
             if (!actif()) break
             JeuHumalis.prendreLaSouris(n == 1)
+            val tPas = System.nanoTime() // @mesures
             pas()
+            MesuresHumalis.noterLogique((System.nanoTime() - tPas) / 1_000_000.0) // @mesures
         }
         if (n == 5) reste = 0.0
         JeuHumalis.tic.longValue++
@@ -639,6 +641,7 @@ fun SceneHumalis(
     fond: String? = null,
     boucle: Boolean = false,
     anime: Boolean = false,
+    mesurer: Boolean = false, // @mesures
     touche: (() -> Unit)? = null,
     formes: () -> List<FormeJeu>,
 ) {
@@ -700,6 +703,7 @@ fun SceneHumalis(
         if (boucle) JeuHumalis.tic.longValue
         if (anime) horloge.longValue
         images.longValue
+        val tDessin = if (mesurer) System.nanoTime() else 0L // @mesures
         val liste = formes()
         cameraDe(etat, liste, largeur, hauteur)
         for (f in liste) if (f.genre == 'u') JeuHumalis.placesDesCartes[f.carte] = f.x to f.y
@@ -733,6 +737,12 @@ fun SceneHumalis(
                 }
             }
         }
+        // @mesures:debut
+        if (mesurer) {
+            val appels = liste.count { it.genre != 'k' && it.genre != 'd' }
+            MesuresHumalis.enregistrerImage(id, (System.nanoTime() - tDessin) / 1_000_000.0, appels, 0, 0L)
+        }
+        // @mesures:fin
     }
 }
 

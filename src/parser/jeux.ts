@@ -25,7 +25,7 @@ import type { FluxTokens } from './fluxTokens.js';
 import { ErreurSyntaxique } from './erreurs.js';
 import type { Comparaison, Evenement, Expression, Instruction } from './ast.js';
 import type { SurCarteGraphique } from './ast-gpu.js';
-import { BOUTONS_MANETTE, type BoutonManette, type FormeScene, type GenreForme, type MouvementJeu, type Scene, type SonJeu, type ValeurJeu } from './ast-jeux.js';
+import { BOUTONS_MANETTE, type BoutonManette, type FormeScene, type GenreForme, type MesuresScene, type MouvementJeu, type Scene, type SonJeu, type ValeurJeu } from './ast-jeux.js';
 import type { Boucle } from './ast.js';
 import type { GenreForme3d } from './ast-jeux.js';
 import { analyserForme3d, analyserMateriau, analyserPhysique, analyserTourner, analyserValeurPhysique, estPhysique, estScene3d } from './jeux3d.js';
@@ -74,6 +74,17 @@ export function analyserInstructionJeu(flux: FluxTokens, outils: OutilsJeux): In
   // L'interface par-dessus une scène (I1, I3) : lue partout, l'analyse dit où elle va.
   if (estParDessus(flux)) return analyserParDessus(flux, (f) => blocParDessus(f, outils));
   if (estVueDessus(flux)) return analyserVueDessus(flux, outils.expression);
+  // Niveau 6 (phrase 59) : « montrer les mesures de la scene » (lue partout, l'analyse dit où elle va).
+  if (token.type === 'MOT_CLE' && token.valeur === 'montrer' && estLeMot(flux.regarder(1), 'mesures') && estLeMot(flux.regarder(2), 'scene') && flux.regarder(1).ligne === token.ligne && flux.regarder(2).ligne === token.ligne) {
+    flux.avancer();
+    flux.avancer();
+    flux.avancer();
+    if (!finDeLigne(flux.actuel())) {
+      const lu = flux.actuel();
+      throw new ErreurSyntaxique(`« ${lu.original ?? lu.valeur} » est de trop ; on écrit : montrer les mesures de la scene`, token.ligne);
+    }
+    return { type: 'MesuresScene', ligne: token.ligne } satisfies MesuresScene;
+  }
   if (profondeurParDessus > 0) refuserFormeParDessus(flux);
   if (estLeMot(token, 'scene') && (flux.regarder(1).type === 'CHAINE' || estScene3d(flux))) return analyserScene(flux, outils);
   // Le niveau 3 : un matériau, « tourner la camera de … ».
@@ -514,6 +525,14 @@ export function analyserValeurJeu(flux: FluxTokens, expression?: (flux: FluxToke
     if (terrain) return terrain;
     const chemin = analyserValeurChemin(flux);
     if (chemin) return chemin;
+  }
+  // Niveau 6 (phrase 59) : « mesures de la scene » ou « mesures de la scene "nom" ».
+  if (estLeMot(token, 'mesures') && estLeMot(flux.regarder(1), 'scene') && flux.regarder(1).ligne === token.ligne) {
+    flux.avancer();
+    flux.avancer();
+    const suivant = flux.actuel();
+    const scene = suivant.type === 'CHAINE' && suivant.ligne === token.ligne ? flux.avancer().valeur : undefined;
+    return { type: 'ValeurJeu', operation: 'mesures', ...(scene !== undefined ? { scene } : {}), ligne: token.ligne } satisfies ValeurJeu;
   }
   if (estLeMot(token, 'axe') && (estLeMot(flux.regarder(1), 'horizontal') || estLeMot(flux.regarder(1), 'vertical')) && estLeMot(flux.regarder(2), 'manette')) {
     flux.avancer();

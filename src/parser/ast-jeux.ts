@@ -219,6 +219,12 @@ export interface ParDessusScene {
   ligne: number;
 }
 
+/** « montrer les mesures de la scene » (niveau 6, phrase 59) : bandeau discret dans la scène (2d ou 3d). */
+export interface MesuresScene {
+  type: 'MesuresScene';
+  ligne: number;
+}
+
 /** « vue de dessus de 160 par 160 en bas a gauche qui suit voiture avec hauteur 120 metres » (I3) : la mini-carte. */
 export interface VueDessus {
   type: 'VueDessus';
@@ -340,7 +346,7 @@ export type BoutonManette = (typeof BOUTONS_MANETTE)[number];
  */
 export interface ValeurJeu {
   type: 'ValeurJeu';
-  operation: 'touche' | 'bouton' | 'axe' | 'sceneTouchee' | 'point' | 'collision' | 'collisions' | 'doigts' | 'deplacer' | 'rebondir' | 'souris' | 'objetTouche' | 'vitesse' | 'rayon' | 'corps' | 'hauteurTerrain' | 'zoneChargee' | 'chemin';
+  operation: 'touche' | 'bouton' | 'axe' | 'sceneTouchee' | 'point' | 'collision' | 'collisions' | 'doigts' | 'deplacer' | 'rebondir' | 'souris' | 'objetTouche' | 'vitesse' | 'rayon' | 'corps' | 'hauteurTerrain' | 'zoneChargee' | 'chemin' | 'mesures';
   touche?: string;
   bouton?: BoutonManette;
   axe?: 'horizontal' | 'vertical';

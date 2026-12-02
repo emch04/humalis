@@ -28,6 +28,8 @@ export interface OptionsDesktop {
   serveur?: string;
   /** « humalis » : les pages du moteur Humalis, quand il sait tout faire (le défaut de la commande) ; sinon celles de React. */
   moteur?: 'humalis' | 'react';
+  /** Option « --mesurer » : active le bandeau et les compteurs partout sans toucher au fichier. */
+  mesurer?: boolean;
 }
 
 /**
@@ -84,7 +86,7 @@ export function genererProjetDesktop(application: Application, options: OptionsD
   const formes = formesDuBureau(application);
   const avecFormes = applicationAvecFormes(application, formes);
   const web = moteur
-    ? genererProjetMoteur(avecFormes.application, { nom: options.nom, source: options.source, ...(options.fichiersStyle ? { fichiersStyle: options.fichiersStyle } : {}), ...(options.polices ? { polices: options.polices } : {}), ...(options.medias ? { medias: options.medias } : {}), ...(options.images ? { images: options.images } : {}), ...(avecFormes.donnees.size > 0 ? { donnees: avecFormes.donnees } : {}), ...(options.composantsReact?.size ? { externes: options.composantsReact } : {}), adresse: 'http://localhost' })
+    ? genererProjetMoteur(avecFormes.application, { nom: options.nom, source: options.source, ...(options.fichiersStyle ? { fichiersStyle: options.fichiersStyle } : {}), ...(options.polices ? { polices: options.polices } : {}), ...(options.medias ? { medias: options.medias } : {}), ...(options.images ? { images: options.images } : {}), ...(avecFormes.donnees.size > 0 ? { donnees: avecFormes.donnees } : {}), ...(options.composantsReact?.size ? { externes: options.composantsReact } : {}), ...(options.mesurer ? { mesurer: true } : {}), adresse: 'http://localhost' })
     : genererProjetWeb(application, { ...options, adresse: 'http://localhost' });
   const fichiers = new Map<string, string>();
   if (moteur) {

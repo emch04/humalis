@@ -1217,6 +1217,7 @@ struct Hscene3dHumalis {
     var fond: String? = nil
     /// L'identifiant de la scène : il retrouve les cases de ses vues de dessus (CasesVueDessusHumalis).
     var idScene = ""
+    var mesurer = false // @mesures
     /// La physique (niveau 4) : le monde de la scène, et sa gravité relue à chaque image.
     var monde: MondePhysique3d?
     var gravite: () -> Double = { 9.81 }
@@ -1766,6 +1767,11 @@ struct Hscene3dHumalis {
     func draw(in view: MTKView) { dessiner(view) }
 
     private func dessiner(_ vue: MTKView) {
+        // @mesures:debut
+        let tDessin = mesurer ? ProcessInfo.processInfo.systemUptime * 1000.0 : 0.0
+        var appelsMesures = 0
+        var trianglesMesures = 0
+        // @mesures:fin
         // L'horloge : 60 pas par seconde (les animations, le lissage de la caméra), 5 au plus par image.
         let maintenant = CACurrentMediaTime()
         if let dernier { reste += min((maintenant - dernier) * 1000, 1000.0 / 60.0 * 5) }
@@ -1794,6 +1800,7 @@ struct Hscene3dHumalis {
             }
         }
         monde?.lire(liste, gravite(), { [unowned self] nom in self.modele(nom) }, { res in Camera3dHumalis.terrain(res) })
+        if mesurer && monde != nil { MesuresHumalis.commun.definirCorpsActifs(liste.filter { $0.ph == 1 }.count) } // @mesures
         guard let dessin, let dessinCiel, let passe = vue.currentRenderPassDescriptor, let drawable = vue.currentDrawable, let commandes = file.makeCommandBuffer() else { return }
         let cam = cameraDe(liste)
         camera = (cam.oeil, cam.cible)
@@ -1979,6 +1986,7 @@ struct Hscene3dHumalis {
                         encO.setVertexBuffer(g.2, offset: 0, index: 2)
                         encO.setVertexBytes(&oo, length: MemoryLayout<OmbreObjetMetal>.stride, index: 3)
                         encO.drawIndexedPrimitives(type: .triangle, indexCount: g.4, indexType: .uint32, indexBuffer: g.3, indexBufferOffset: 0)
+                        appelsMesures += 1; trianglesMesures += g.4 / 3 // @mesures
                     } else if f.genre == "terrain", let (tuiles, p) = tuilesParTerrain[numero] {
                         if ombrePipe != 0 { encO.setRenderPipelineState(dessinOmbre); ombrePipe = 0 }
                         var oo = OmbreObjetMetal(modele: simd_float4x4(1), lumiereVP: matL)
@@ -1994,6 +2002,7 @@ struct Hscene3dHumalis {
                             encO.setVertexBuffer(g.2, offset: 0, index: 2)
                             encO.setVertexBytes(&oo, length: MemoryLayout<OmbreObjetMetal>.stride, index: 3)
                             encO.drawIndexedPrimitives(type: .triangle, indexCount: g.5, indexType: .uint32, indexBuffer: g.3, indexBufferOffset: 0)
+                            appelsMesures += 1; trianglesMesures += g.5 / 3 // @mesures
                         }
                         encO.setCullMode(.none)
                     } else if (f.genre == "mod" || f.genre == "veh"), let (nom, modele, mondes) = posesParForme[numero] {
@@ -2017,6 +2026,7 @@ struct Hscene3dHumalis {
                                     encO.setVertexBytes(&oo, length: MemoryLayout<OmbreObjetMetal>.stride, index: 5)
                                     encO.setVertexBuffer(bufOs, offset: 0, index: 6)
                                     encO.drawIndexedPrimitives(type: .triangle, indexCount: gp.6, indexType: .uint32, indexBuffer: gp.5, indexBufferOffset: 0)
+                                    appelsMesures += 1; trianglesMesures += gp.6 / 3 // @mesures
                                 } else {
                                     let cle = "\(nom)#\(maillage)#\(kk)"
                                     if tampons[cle] == nil { tampons[cle] = tampon((p.P, p.N, p.U, p.I)) }
@@ -2028,6 +2038,7 @@ struct Hscene3dHumalis {
                                     encO.setVertexBuffer(g.2, offset: 0, index: 2)
                                     encO.setVertexBytes(&oo, length: MemoryLayout<OmbreObjetMetal>.stride, index: 3)
                                     encO.drawIndexedPrimitives(type: .triangle, indexCount: g.4, indexType: .uint32, indexBuffer: g.3, indexBufferOffset: 0)
+                        appelsMesures += 1; trianglesMesures += g.4 / 3 // @mesures
                                 }
                             }
                         }
@@ -2048,6 +2059,7 @@ struct Hscene3dHumalis {
                                     encO.setVertexBytes(&oo, length: MemoryLayout<OmbreObjetMetal>.stride, index: 3)
                                     encO.setVertexBuffer(buf, offset: 0, index: 4)
                                     encO.drawIndexedPrimitives(type: .triangle, indexCount: g.4, indexType: .uint32, indexBuffer: g.3, indexBufferOffset: 0, instanceCount: gpu.nb)
+                                    appelsMesures += 1; trianglesMesures += (g.4 / 3) * gpu.nb // @mesures
                                 }
                             }
                         }
@@ -2076,6 +2088,7 @@ struct Hscene3dHumalis {
             enc.setFragmentTexture(pano?.fond ?? cubeVide, index: 0)
             enc.setFragmentSamplerState(echantillon, index: 0)
             enc.drawPrimitives(type: .triangle, vertexStart: 0, vertexCount: 3)
+            appelsMesures += 1; trianglesMesures += 1 // @mesures
         }
         var l = LumieresMetal()
         l.camera = SIMD4(Float(cam.oeil.x), Float(cam.oeil.y), Float(cam.oeil.z), 0)
@@ -2149,6 +2162,7 @@ struct Hscene3dHumalis {
             encCourant.setVertexBytes(&o, length: MemoryLayout<ObjetMetal>.stride, index: 3)
             lierMateriau(rm, pente, recoitOmbre)
             encCourant.drawIndexedPrimitives(type: .triangle, indexCount: g.4, indexType: .uint32, indexBuffer: g.3, indexBufferOffset: 0)
+            appelsMesures += 1; trianglesMesures += g.4 / 3 // @mesures
         }
         func tracerPeau(_ gp: (MTLBuffer, MTLBuffer, MTLBuffer, MTLBuffer, MTLBuffer, MTLBuffer, Int), _ modele: [Float], _ osPlat: [Float], _ rm: MatResolu, _ recoitOmbre: Bool) {
             guard let dessinPeau, let bufOs = appareil.makeBuffer(bytes: osPlat, length: osPlat.count * 4, options: .storageModeShared) else { return }
@@ -2165,6 +2179,7 @@ struct Hscene3dHumalis {
             encCourant.setVertexBuffer(bufOs, offset: 0, index: 6)
             lierMateriau(rm, nil, recoitOmbre)
             encCourant.drawIndexedPrimitives(type: .triangle, indexCount: gp.6, indexType: .uint32, indexBuffer: gp.5, indexBufferOffset: 0)
+            appelsMesures += 1; trianglesMesures += gp.6 / 3 // @mesures
         }
         func tracerInstances(_ g: (MTLBuffer, MTLBuffer, MTLBuffer, MTLBuffer, Int), _ modele: [Float], _ bufInst: MTLBuffer, _ nbInst: Int, _ rm: MatResolu, _ recoitOmbre: Bool) {
             guard let dessinInstances, nbInst > 0 else { return }
@@ -2179,6 +2194,7 @@ struct Hscene3dHumalis {
             encCourant.setVertexBuffer(bufInst, offset: 0, index: 4)
             lierMateriau(rm, nil, recoitOmbre)
             encCourant.drawIndexedPrimitives(type: .triangle, indexCount: g.4, indexType: .uint32, indexBuffer: g.3, indexBufferOffset: 0, instanceCount: nbInst)
+            appelsMesures += 1; trianglesMesures += (g.4 / 3) * nbInst // @mesures
         }
         func passeFormes() {
             encCourant.setRenderPipelineState(dessin)
@@ -2370,6 +2386,14 @@ struct Hscene3dHumalis {
         }
         commandes.present(drawable)
         commandes.commit()
+        // @mesures:debut
+        if mesurer {
+            var texOctets: Int64 = 0
+            for t in textures.values { if let tex = t { texOctets += Int64(tex.allocatedSize) } }
+            for c in ciels.values { if let ci = c { texOctets += Int64(ci.fond.allocatedSize) + Int64(ci.reflets.allocatedSize) } }
+            MesuresHumalis.commun.enregistrerImage(id: idScene, dessinMs: ProcessInfo.processInfo.systemUptime * 1000.0 - tDessin, appels: appelsMesures, triangles: trianglesMesures, texturesOctets: texOctets)
+        }
+        // @mesures:fin
     }
 
     /// Les boîtes posées qui font l'étendue de la scène (la vue de dessus sans « qui suit » ni hauteur) : x, z et demi-tailles.
@@ -2517,6 +2541,7 @@ struct Scene3dHumalis: View {
     var fond: String? = nil
     var ciel = false
     var capturer = false
+    var mesurer = false // @mesures
     var materiaux: () -> [String: Materiau3dJeu] = { [:] }
     /// La physique (niveau 4) : de quoi créer le monde de la scène, et sa gravité.
     var physique: (() -> MondePhysique3d)? = nil
@@ -2561,6 +2586,7 @@ struct Scene3dHumalis: View {
         m.hauteur = hauteur
         m.ciel = ciel
         m.idScene = id
+        m.mesurer = mesurer // @mesures
         m.fond = fond
         m.gravite = gravite
         if m.monde == nil, let physique { m.monde = physique() }

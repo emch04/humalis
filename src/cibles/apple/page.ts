@@ -11,6 +11,7 @@ import { GENRES_3D } from '../../analyse/jeux3d.js';
 import { nomDeLaCopie } from '../../ri/medias.js';
 import type { FormeRI, SceneRI } from '../../ri/jeux.js';
 import { PLACES_ECRAN, type PlaceEcran } from '../../parser/ast-jeux.js';
+import { placeBandeauMesures } from '../commun/mesures-scene.js';
 import { Ecrivain } from '../web/ecrivain.js';
 import { titreEtDescription } from '../web/ecran.js';
 import { EcrivainActions, type HotePage } from './actions.js';
@@ -36,6 +37,8 @@ export interface ContexteApple {
   css: CssApple;
   /** Le CSS résolu élément par élément, pour les pages « dessinee pour ». */
   cssExact?: CssExact;
+  /** Option « --mesurer » : active le bandeau et les compteurs sur toutes les scènes. */
+  mesurer?: boolean;
   /** Pour l'essai au point près : chaque élément d'une page dessinée écrit sa place. */
   cadres?: boolean;
   /** Les noms des icônes apportées par le projet. */
@@ -1863,6 +1866,8 @@ export class GenerateurPage implements HotePage {
         m.carteRugosite !== undefined ? `carteRugosite: ${chaineSwift(this.app.ressource(nomDeLaCopie(m.carteRugosite)))}` : '',
         m.repetition ? `repetition: ${this.valeurs.nombre(m.repetition)}` : '',
       ].filter(Boolean).join(', ')})`);
+      const avecBandeau = Boolean(noeud.bandeauMesures || this.app.mesurer);
+      const avecMesures = Boolean(avecBandeau || noeud.mesurer);
       const reglages3d = [
         `id: ${chaineSwift(noeud.id)}`,
         `largeur: ${noeud.largeur}`,
@@ -1871,6 +1876,7 @@ export class GenerateurPage implements HotePage {
         ...(noeud.fond ? [`fond: ${this.valeurs.texte(noeud.fond)}`] : []),
         ...(noeud.ciel ? ['ciel: true'] : []),
         ...(/"operation":"souris"/.test(JSON.stringify(this.ecran.gestionnaires)) ? ['capturer: true'] : []),
+        ...(avecMesures ? ['mesurer: true'] : []),
         `materiaux: { [${materiaux.length ? materiaux.join(', ') : ':'}] }`,
         // Niveau 4 : le monde de la physique (Jolt), et sa gravité relue à chaque image.
         ...(noeud.physique ? ['physique: { MondePhysiqueHumalis() }', `gravite: { ${noeud.gravite ? this.valeurs.nombre(noeud.gravite) : '9.81'} }`] : []),
@@ -1886,8 +1892,14 @@ export class GenerateurPage implements HotePage {
         e.ligne('return formes');
       });
       this.ecrireParDessus(e, noeud);
+      if (avecBandeau) {
+        const place = placeBandeauMesures((noeud.parDessus ?? []).map((x) => x.place));
+        e.indenter(() => e.ligne(`.overlay { BandeauMesuresHumalis(scene: ${chaineSwift(noeud.id)}, place: ${chaineSwift(place)}) }`));
+      }
       return;
     }
+    const avecBandeau = Boolean(noeud.bandeauMesures || this.app.mesurer);
+    const avecMesures = Boolean(avecBandeau || noeud.mesurer);
     const touche = this.jeu.touches.get(noeud.id);
     const reglages = [
       `id: ${chaineSwift(noeud.id)}`,
@@ -1897,6 +1909,7 @@ export class GenerateurPage implements HotePage {
       ...(noeud.fond ? [`fond: ${this.valeurs.texte(noeud.fond)}`] : []),
       ...(this.jeu.boucle ? ['boucle: true'] : []),
       ...(sceneAnimee(noeud) ? ['anime: true'] : []),
+      ...(avecMesures ? ['mesurer: true'] : []),
       ...(touche ? [`touche: { ${this.appel(touche)} }`] : []),
     ];
     e.bloc(`SceneHumalis(${reglages.join(', ')}) {`, () => {
@@ -1905,6 +1918,10 @@ export class GenerateurPage implements HotePage {
       e.ligne('return formes');
     });
     this.ecrireParDessus(e, noeud);
+    if (avecBandeau) {
+      const place = placeBandeauMesures((noeud.parDessus ?? []).map((x) => x.place));
+      e.indenter(() => e.ligne(`.overlay { BandeauMesuresHumalis(scene: ${chaineSwift(noeud.id)}, place: ${chaineSwift(place)}) }`));
+    }
   }
 
   /** Vrai pendant l'écriture des formes d'une scène 3d (la forme « dessus » y est une Forme3dJeu). */

@@ -1191,6 +1191,23 @@ export class Valeurs {
         const appel = `NavigationHumalis.chemin(${chaineSwift(ressource)}, ${this.place3d(this.expr(v.gauche!))}, ${this.place3d(this.expr(v.droite!))})`;
         return { code: `${appel}.map { ${this.types.swift(etape)}(${['x', 'y', 'z'].map((c) => `${champ(c)}: $0.${c}`).join(', ')}) }`, type, opt: false };
       }
+      // Le niveau 6 : les mesures de la scène (Humalis/Mesures.swift).
+      case 'mesures': {
+        const champsMesures: [string, string][] = [
+          ['images_par_seconde', 'imagesParSeconde'],
+          ['duree_ms', 'dureeMs'],
+          ['logique_ms', 'logiqueMs'],
+          ['physique_ms', 'physiqueMs'],
+          ['dessin_ms', 'dessinMs'],
+          ['appels', 'appels'],
+          ['triangles', 'triangles'],
+          ['textures_mo', 'texturesMo'],
+        ];
+        const type: TypeValeur = { genre: 'fiche', champs: champsMesures.map(([nom]) => ({ nom, type: NOMBRE })) };
+        const champ = (nom: string) => this.types.champ(type, nom)?.swift ?? nomSwift(nom);
+        const appel = `MesuresHumalis.commun.lire(${chaineSwift(v.scene ?? '')})`;
+        return { code: `{ let m = ${appel}; return ${this.types.swift(type)}(${champsMesures.map(([h, s]) => `${champ(h)}: m.${s}`).join(', ')}) }()`, type, opt: false };
+      }
     }
   }
 

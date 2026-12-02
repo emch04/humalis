@@ -5,6 +5,7 @@
 
 import { JEUX_SWIFT } from './jeux.js';
 import { JEUX3D_SWIFT } from './jeux3d.js';
+import { MESURES_SWIFT, filtrerMesures } from '../commun/mesures-scene.js';
 import { NAVIGATION_SWIFT } from '../commun/navigation3d.js';
 import { CARTE_SWIFT } from './gpu.js';
 import { CAPTURES, emploieCaptures } from './captures.js';
@@ -1623,7 +1624,7 @@ extension View {
 }
 `;
 
-export function fichiersElements(code: string): Map<string, string> {
+export function fichiersElements(code: string, avecMesures = false): Map<string, string> {
   const emploie = (motif: RegExp) => motif.test(code);
   const fichiers = new Map<string, string>();
   fichiers.set('Humalis/Blocs.swift', BLOCS);
@@ -1632,10 +1633,13 @@ export function fichiersElements(code: string): Map<string, string> {
   if (emploie(/\b(AnimeHumalis|EffetSurvolHumalis)\b/)) fichiers.set('Humalis/Mouvement.swift', MOUVEMENT);
   if (emploie(/\b(ImageHumalis|BadgeHumalis|AvatarHumalis|ProgressionHumalis|ChargementHumalis|EtoilesHumalis|CompteurHumalis|LecteurHumalis|VideoHumalis|SceneHumalis|Scene3dHumalis|JeuHumalis)\b/)) fichiers.set('Humalis/Images.swift', IMAGES);
   // Les jeux : scènes, « a chaque image », clavier, manettes, doigt et sons (jeux.ts).
-  if (emploie(/\b(SceneHumalis|Scene3dHumalis|JeuHumalis|boucleDeJeu)\b/)) fichiers.set('Humalis/Jeux.swift', JEUX_SWIFT);
+  if (emploie(/\b(SceneHumalis|Scene3dHumalis|JeuHumalis|boucleDeJeu)\b/)) {
+    fichiers.set('Humalis/Jeux.swift', filtrerMesures(JEUX_SWIFT, avecMesures));
+    if (avecMesures) fichiers.set('Humalis/Mesures.swift', MESURES_SWIFT);
+  }
   // La 3D : Metal (jeux3d.ts).
   if (emploie(/\b(Scene3dHumalis|Camera3dHumalis)\b/)) {
-    fichiers.set('Humalis/Jeux3D.swift', JEUX3D_SWIFT);
+    fichiers.set('Humalis/Jeux3D.swift', filtrerMesures(JEUX3D_SWIFT, avecMesures));
     // Les chemins (niveau 5F) : la scène charge les cartes navigables, les pages y cherchent leurs chemins.
     fichiers.set('Humalis/Navigation3D.swift', NAVIGATION_SWIFT);
   }

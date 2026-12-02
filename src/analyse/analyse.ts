@@ -1715,6 +1715,9 @@ class AnalysePage {
       case 'VueDessus':
         this.jeux.vueDessus(instruction);
         return;
+      case 'MesuresScene':
+        this.jeux.mesuresScene(instruction);
+        return;
       case 'FormeScene':
         this.jeux.forme(instruction);
         if (instruction.corps) this.sousBloc(instruction.corps, 'vue', place);

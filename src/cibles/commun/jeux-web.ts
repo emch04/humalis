@@ -14,6 +14,7 @@ import { nomDeLaCopie } from '../../ri/medias.js';
 import { FORMULES_SON_JS } from './son3d.js';
 import type { CarteTuilesRI } from '../../ri/tuiles.js';
 import { ESPACE_PAR_DESSUS, MARGE_PAR_DESSUS } from './vue-dessus.js';
+import { filtrerMesures } from './mesures-scene.js';
 
 /** Les noms que le module exporte : une variable du programme ne peut pas les cacher. */
 export const NOMS_JEUX = ['sceneHumalis', 'boucleDeJeu', 'jeuTouche', 'jeuBouton', 'jeuAxe', 'jeuSceneTouchee', 'jeuPoint', 'jeuCollision', 'jeuCollisions', 'jouerSon', 'jouerMusique', 'arreterMusique', 'jeuDoigts', 'jeuDeplacer', 'jeuRebondir', 'jeuVibrer', 'jeuSouris'];
@@ -51,10 +52,11 @@ export function collision(a: Forme, b: Forme): boolean {
 // ─── Le module de la page ─────────────────────────────────────────────────
 
 /** `humalis/jeux.js` : importe le moteur (signal, effet, nettoyer…) et imageDuSite. */
-export const JEUX_JS = String.raw`// Produit par Humalis : les scènes, « a chaque image », le clavier, les manettes, le doigt et les sons.
+const JEUX_JS_SOURCE = String.raw`// Produit par Humalis : les scènes, « a chaque image », le clavier, les manettes, le doigt et les sons.
 import { signal, effet, nettoyer, sansSuivi, signalerErreur } from './moteur.js';
 import { imageDuSite } from './outils.js';
 import { CARTES } from './cartes.js';
+import { noterTempsLogique, enregistrerImageMesures, attacherBandeauMesures } from './mesures.js'; // @mesures
 
 const PAS = 1000 / 60;
 /** Augmente à chaque image d'une partie : les scènes (2d et 3d) se redessinent. */
@@ -577,7 +579,13 @@ export function boucleDeJeu(options) {
       if (pas === 1) prendreLaSouris();
       else sourisPas = { x: 0, y: 0 };
       try {
+        // @mesures:debut
+        const tPas = typeof performance !== 'undefined' ? performance.now() : Date.now();
+        // @mesures:fin
         options.pas();
+        // @mesures:debut
+        noterTempsLogique((typeof performance !== 'undefined' ? performance.now() : Date.now()) - tPas);
+        // @mesures:fin
       } catch (erreur) {
         // Une erreur à chaque image en ferait 60 par seconde : la partie s'arrête, l'erreur est dite une fois.
         arreter();
@@ -677,6 +685,7 @@ function peindreTuiles(ctx, f, vue, options, pixel) {
         const sy = jeu.marge + Math.floor(k / jeu.colonnes) * (jeu.hauteurTuile + jeu.espacement);
         // Un pixel d'écran de plus : pas de fine ligne entre deux tuiles voisines.
         ctx.drawImage(image, sx, sy, jeu.largeurTuile, jeu.hauteurTuile, px + c * tl, py + (r + 1) * th - jeu.hauteurTuile, jeu.largeurTuile + pixel, jeu.hauteurTuile + pixel);
+        if (options._appels !== undefined) options._appels++; // @mesures
       }
     }
   });
@@ -754,6 +763,10 @@ function peindreParticules(ctx, liste) {
 function peindre(toile, options, formes, fond, etat) {
   const ctx = toile.getContext('2d');
   if (!ctx) return;
+  // @mesures:debut
+  const tDessin = options.mesurer ? (typeof performance !== 'undefined' ? performance.now() : Date.now()) : 0;
+  if (options.mesurer) options._appels = 0;
+  // @mesures:fin
   const echelle = toile.width / options.largeur;
   ctx.setTransform(1, 0, 0, 1, 0, 0);
   ctx.clearRect(0, 0, toile.width, toile.height);
@@ -772,6 +785,14 @@ function peindre(toile, options, formes, fond, etat) {
     ctx.restore();
   }
   peindreVuesDessus(toile, ctx, options, formes, fond, etat);
+  // @mesures:debut
+  if (options.mesurer) {
+    let texturesOctets = 0;
+    for (const img of images.values()) if (img.complete && img.naturalWidth > 0) texturesOctets += img.naturalWidth * img.naturalHeight * 4;
+    const dessinMs = (typeof performance !== 'undefined' ? performance.now() : Date.now()) - tDessin;
+    enregistrerImageMesures(options.id, { dessinMs, appels: options._appels || 0, triangles: 0, texturesOctets });
+  }
+  // @mesures:fin
 }
 /** Les formes, dans l'ordre du dessin, dans la transformation déjà posée ; « vue » : ce qui est visible (les tuiles). */
 function peindreFormes(ctx, options, formes, etat, vue, pixel) {
@@ -816,11 +837,13 @@ function peindreFormes(ctx, options, formes, etat, vue, pixel) {
     if (f.g === 'r') {
       ctx.fillStyle = c;
       ctx.fillRect(f.x, f.y, Math.max(0, f.l), Math.max(0, f.h));
+      if (options._appels !== undefined) options._appels++; // @mesures
     } else if (f.g === 'c') {
       ctx.fillStyle = c;
       ctx.beginPath();
       ctx.arc(f.x, f.y, Math.max(0, f.r), 0, Math.PI * 2);
       ctx.fill();
+      if (options._appels !== undefined) options._appels++; // @mesures
     } else if (f.g === 'l') {
       ctx.strokeStyle = c;
       ctx.lineWidth = ${EPAISSEUR_LIGNE};
@@ -829,11 +852,13 @@ function peindreFormes(ctx, options, formes, etat, vue, pixel) {
       ctx.moveTo(f.x, f.y);
       ctx.lineTo(f.x2, f.y2);
       ctx.stroke();
+      if (options._appels !== undefined) options._appels++; // @mesures
     } else if (f.g === 't') {
       ctx.fillStyle = c;
       ctx.font = f.p + 'px system-ui, -apple-system, "Segoe UI", sans-serif';
       ctx.textBaseline = 'top';
       ctx.fillText(String(f.t ?? ''), f.x, f.y);
+      if (options._appels !== undefined) options._appels++; // @mesures
     } else if (f.g === 'i' && f.s) {
       const image = imageDe(f.s, options.redessiner);
       if (image.complete && image.naturalWidth > 0) {
@@ -844,6 +869,7 @@ function peindreFormes(ctx, options, formes, etat, vue, pixel) {
         } else {
           ctx.drawImage(image, f.x, f.y, f.l, f.h);
         }
+        if (options._appels !== undefined) options._appels++; // @mesures
       }
     } else if (f.g === 'an' && f.s) {
       // Une bande d'images : chaque case a les proportions de la taille écrite.
@@ -855,6 +881,7 @@ function peindreFormes(ctx, options, formes, etat, vue, pixel) {
         const b = Math.max(a, Math.floor(Number(f.kb) || a));
         const kk = Math.min(total, a + (Math.floor((etat.pas * Math.max(0, Number(f.v) || 0)) / 60) % (b - a + 1)));
         ctx.drawImage(image, (kk - 1) * cote, 0, cote, image.naturalHeight, f.x, f.y, f.l, f.h);
+        if (options._appels !== undefined) options._appels++; // @mesures
       }
     }
     ctx.restore();
@@ -917,6 +944,7 @@ export function sceneHumalis(toile, options) {
   let fond;
   const doigt = etatDuDoigt(options.id);
   const etat = { camera: doigt.camera, pas: 0, graine: 1, sources: new Map(), orphelines: [] };
+  const retirerBandeau = options.bandeauMesures ? attacherBandeauMesures(toile, options.id, options.placeMesures) : undefined; // @mesures
   const redessiner = () => {
     if (dessin) return;
     dessin = requestAnimationFrame(() => {
@@ -1035,6 +1063,7 @@ export function sceneHumalis(toile, options) {
   toile.addEventListener('pointerup', leve);
   toile.addEventListener('pointercancel', leve);
   nettoyer(() => {
+    retirerBandeau?.(); // @mesures
     suivi?.disconnect();
     cases?.disconnect();
     if (dessin) cancelAnimationFrame(dessin);
@@ -1044,6 +1073,9 @@ export function sceneHumalis(toile, options) {
   });
 }
 `;
+
+export const JEUX_JS = filtrerMesures(JEUX_JS_SOURCE, false);
+export const jeuxJs = (avecMesures = false): string => filtrerMesures(JEUX_JS_SOURCE, avecMesures);
 
 /**
  * « par-dessus la scene » (I1, I2) : le cadre suit le canevas (sa largeur est l'unité cqw de la vue de dessus) ; les
@@ -1177,6 +1209,9 @@ export function valeurJeuJs(v: ValeurJeuRI, x: (v: Valeur) => string): string {
     // Le niveau 5F (chemins.js).
     case 'chemin':
       return `jeuChemin(${x(v.gauche!)}, ${x(v.droite!)}${v.fichier ? `, ${chaine(`/navigation/${v.fichier}`)}` : ''})`;
+    // Le niveau 6 (mesures.js).
+    case 'mesures':
+      return `jeuMesures(${chaine(v.scene ?? '')})`;
   }
 }
 
@@ -1226,6 +1261,8 @@ export function valeurJeuInitiale(v: ValeurJeuRI, evaluer: (v: Valeur) => unknow
       return false;
     case 'chemin':
       return [];
+    case 'mesures':
+      return { imagesParSeconde: 0, dureeMs: 0, logiqueMs: 0, physiqueMs: 0, dessinMs: 0, appels: 0, triangles: 0, texturesMo: 0 };
     case 'deplacer':
     case 'rebondir': {
       // Écrits seulement dans un événement : jamais lus pour le HTML de départ.
@@ -1258,7 +1295,7 @@ export function sonJs(action: ActionSonRI, x: (v: Valeur) => string, racine: '/'
 }
 
 /** La scène en appel de `sceneHumalis` : les réglages, puis les formes relues à chaque changement. */
-export function reglagesSceneJs(scene: SceneRI, t: TraduireJs, extra: { touche?: string; boucle: boolean; description: string }, racine: '/' | '' = '/'): string {
+export function reglagesSceneJs(scene: SceneRI, t: TraduireJs, extra: { touche?: string; boucle: boolean; description: string; mesurer?: boolean; bandeauMesures?: boolean; placeMesures?: string }, racine: '/' | '' = '/'): string {
   return [
     `id: ${chaine(scene.id)}`,
     `largeur: ${scene.largeur}`,
@@ -1268,6 +1305,8 @@ export function reglagesSceneJs(scene: SceneRI, t: TraduireJs, extra: { touche?:
     ...(extra.touche ? [`touche: ${extra.touche}`] : []),
     ...(extra.boucle ? ['boucle: true'] : []),
     ...(sceneAnimee(scene) ? ['anime: true'] : []),
+    ...(extra.mesurer ? ['mesurer: true'] : []),
+    ...(extra.bandeauMesures ? ['bandeauMesures: true', `placeMesures: ${chaine(extra.placeMesures ?? 'haut-droite')}`] : []),
     `dessiner: () => ${formesJs(scene.corps, t, racine)}`,
   ].join(', ');
 }

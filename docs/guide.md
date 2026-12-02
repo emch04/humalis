@@ -1877,6 +1877,51 @@ page "course" :
   de la course](../exemples/jeux/interface/interface.humalis) réunit score, barre de vie, bouton pause, boutons pour
   changer de voie et mini-carte qui suit la voiture.
 
+### Les jeux : mesures de la scène et profileur
+
+Pour observer la fluidité d'une scène (2d ou 3d) et adapter les réglages en cours de partie, on écrit
+`montrer les mesures de la scene` dans la scène et on lit `mesures de la scene` dans `a chaque image` (ou un événement).
+
+```humalis
+page "course" :
+    variable voiture = fiche avec x 0 et y 0 et z 0 et largeur 2 et hauteur 1 et profondeur 4
+    variable qualite = 3
+    titre "Course"
+    scene 3d "course" de 960 par 540 avec description "Une voiture sur un circuit" :
+        montrer les mesures de la scene
+        camera qui suit voiture a 7 metres derriere
+        plan a 0, 0, 0 de 200 par 200 avec couleur "#4f7a3a"
+        cube a voiture.x, 0,5, voiture.z de 2 par 1 par 4 avec couleur rouge
+    a chaque image :
+        variable perf = mesures de la scene
+        si perf.images_par_seconde est inferieur a 30 et qualite est superieur a 1 :
+            changer qualite par qualite - 1
+```
+
+- `montrer les mesures de la scene` affiche un bandeau discret et accessible (lisible par les lecteurs d'écran, qui
+  laisse passer les clics et les touchers) : images par seconde, durée d'image (ms), temps logique Humalis, temps
+  physique, temps de dessin, appels de dessin, triangles, mémoire des textures et corps actifs. Il choisit en haut à
+  droite par défaut, ou la première place libre si `par-dessus la scene` l'occupe déjà.
+- `mesures de la scene` (ou `mesures de la scene "nom"` quand la page a plusieurs scènes) rend une fiche à huit champs,
+  mise à jour une fois par image sur une moyenne glissante d'une demi-seconde (500 ms) : `images_par_seconde`,
+  `duree_ms`, `logique_ms`, `physique_ms`, `dessin_ms`, `appels`, `triangles`, `textures_mo`.
+- L'option `--mesurer` de `humalis compile` et `humalis lancer` active le bandeau sur toutes les scènes sans modifier le
+  fichier. Sans la phrase ni `--mesurer`, aucun compteur n'est compilé : coût nul.
+- Sur les quatre plateformes, chaque champ garde le même sens (un champ qu'une plateforme ou une scène 2d ne mesure pas
+  vaut `0`) :
+  - **Web et bureau** (Canvas 2D / WebGL 2 + Jolt WASM) : toutes les valeurs sont mesurées (en 2d, `triangles` et
+    `physique_ms` valent `0`).
+  - **Apple** (SwiftUI / Metal + Jolt) : temps, appels, triangles, mémoire réelle des textures Metal (`allocatedSize`) ;
+    en 2d, `triangles`, `textures_mo` et `physique_ms` valent `0` ; corps actifs comptés sur les corps mobiles synchronisés.
+  - **Android** (Compose / OpenGL ES 3.0 + Jolt) : temps, appels, triangles, estimation mémoire des textures GLES 3.0 ;
+    en 2d, `triangles`, `textures_mo` et `physique_ms` valent `0` ; corps actifs comptés sur les corps mobiles synchronisés.
+  - **Windows** (WPF / Direct3D 11 + JoltSharp) : temps, appels, triangles, estimation mémoire des textures Direct3D 11,
+    corps actifs Jolt (`IsActive`) ; en 2d, `triangles`, `textures_mo` et `physique_ms` valent `0`.
+- `humalis profiler jeu.humalis --cible web --duree 15` ouvre le jeu dans Chromium sans tête pendant la durée choisie,
+  enregistre chaque image et écrit un rapport en français : images au-dessus de 16,6 ms, lignes Humalis les plus
+  coûteuses (rattachées par les cartes de sources), modèles les plus lourds en triangles et textures les plus lourdes.
+  L'[exemple de mesures](../exemples/jeux/mesures.humalis) montre comment baisser la densité dès que l'image ralentit.
+
 ### Les jeux : les parties et les succès locaux
 
 Sauvegarde une fiche entière dans un emplacement nommé. Ses champs peuvent contenir des nombres, des textes, des booléens, des listes et d’autres fiches. Le jeu garde la date de l’écriture en UTC et le numéro de format. La version vaut 1 par défaut. Choisis un nouveau numéro quand tu changes le format, et lis-le avant de reprendre une ancienne partie.

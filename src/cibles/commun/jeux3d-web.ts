@@ -15,16 +15,18 @@ import { MARGE_LOD, PORTEE_INSTANCES_DEFAUT } from './instances3d.js';
 import { BUDGET_ENVOI_GPU_MS, BUDGET_ENVOI_GPU_OCTETS, MARGE_DECHARGEMENT_ZONE, SEUIL_TRANCHE_TEXTURE } from './zones3d.js';
 import type { TraduireJs } from './jeux-web.js';
 import { vueDessusJs } from './vue-dessus.js';
+import { filtrerMesures } from './mesures-scene.js';
 
 /** Les noms que le module exporte : une variable du programme ne peut pas les cacher. */
 export const NOMS_JEUX3D = ['scene3dHumalis', 'jeuTournerCamera', 'jeuObjetTouche', 'jeuHauteurTerrain', 'jeuZoneChargee'];
 
 const chaine = (t: string) => JSON.stringify(t);
 
-export const JEUX3D_JS = String.raw`// Produit par Humalis : la 3D (modèles glTF convertis, formes, terrains, lumières, caméra), dessinée avec WebGL 2.
+const JEUX3D_JS_SOURCE = String.raw`// Produit par Humalis : la 3D (modèles glTF convertis, formes, terrains, lumières, caméra), dessinée avec WebGL 2.
 import { effet, nettoyer, signal, signalerErreur } from './moteur.js';
 import { tic, definirEcouteur, sonsScene3d, caseVueDessus } from './jeux.js';
 import { DESSINS } from './dessins3d.js';
+import { enregistrerImageMesures, enregistrerActifsMesures, attacherBandeauMesures } from './mesures.js'; // @mesures
 ${vueDessusJs()}
 let chargeurKtx2 = null;
 export function definirChargeurKtx2(fn) { chargeurKtx2 = fn; }
@@ -907,9 +909,23 @@ function moteur3d(toile, redessiner) {
     };
     entry = { fond: creerCube([donnees.fond], donnees.tailleFond), reflets: creerCube(donnees.reflets, donnees.tailleReflets), horizon: donnees.horizon, ambiante: donnees.ambiante };
     cubesCiel.set(adresse, entry);
+    noterTexture(adresse, (donnees.tailleFond ** 2 + donnees.tailleReflets ** 2) * 24, donnees.tailleFond, donnees.tailleFond); // @mesures
     return entry;
   };
   const textures = new Map();
+  // @mesures:debut
+  const taillesTextures = new Map();
+  let texturesOctets = 0;
+  const noterTexture = (cle, octets, largeur, hauteur) => {
+    const ancien = taillesTextures.get(cle)?.octets ?? 0;
+    texturesOctets = Math.max(0, texturesOctets - ancien + octets);
+    taillesTextures.set(cle, { nom: cle, octets, largeur, hauteur });
+  };
+  const oublierTexture = (cle) => {
+    const ancien = taillesTextures.get(cle)?.octets ?? 0;
+    if (ancien) { texturesOctets = Math.max(0, texturesOctets - ancien); taillesTextures.delete(cle); }
+  };
+  // @mesures:fin
   // File d'envois GPU étalée sur plusieurs images (budget ${BUDGET_ENVOI_GPU_OCTETS} o / ${BUDGET_ENVOI_GPU_MS} ms par image).
   const fileEnvoisGpu = [];
   const drainerEnvoisGpu = () => {
@@ -970,6 +986,7 @@ function moteur3d(toile, redessiner) {
                 if (t.annulee || textures.get(cle) !== t) { if (tex) gl.deleteTexture(tex); return; }
                 t.tex = tex;
                 t.enCours = false;
+                noterTexture(cle, buf.byteLength, 0, 0); // @mesures
                 redessiner();
               }).catch((erreur) => signalerErreur(new Error('la texture KTX2 « ' + cle + ' » ne se lit pas : ' + erreur.message)));
             },
@@ -1013,6 +1030,7 @@ function moteur3d(toile, redessiner) {
                     t.tex = tex;
                     t.texEnConstruction = null;
                     t.enCours = false;
+                    noterTexture(cle, Math.round(totalOctets * 1.333), w, h); // @mesures
                     redessiner();
                   }
                 },
@@ -1032,6 +1050,7 @@ function moteur3d(toile, redessiner) {
                 parametrerTexture(tex);
                 t.tex = tex;
                 t.enCours = false;
+                noterTexture(cle, Math.round(totalOctets * 1.333), w, h); // @mesures
                 redessiner();
               },
             });
@@ -1077,6 +1096,7 @@ function moteur3d(toile, redessiner) {
             entry.annulee = true;
             if (entry.tex) gl.deleteTexture(entry.tex);
             if (entry.texEnConstruction) gl.deleteTexture(entry.texEnConstruction);
+            oublierTexture(cle); // @mesures
             textures.delete(cle);
           }
         } else if (genre === 'lots') { detruireLotInstances(gl, lotsInstances.get(cle)); lotsInstances.delete(cle); }
@@ -1105,12 +1125,20 @@ function moteur3d(toile, redessiner) {
       if (entry.texEnConstruction) gl.deleteTexture(entry.texEnConstruction);
     }
     textures.clear();
+    // @mesures:debut
+    taillesTextures.clear();
+    texturesOctets = 0;
+    // @mesures:fin
     // Les vues de dessus (texture, profondeur, framebuffer) et leur programme de recopie.
     for (const v of (moteur.vuesDessus ?? new Map()).values()) libererVueDessus(gl, v);
     moteur.vuesDessus?.clear();
     if (moteur.copieDessus) { gl.deleteProgram(moteur.copieDessus.p); moteur.copieDessus = undefined; }
   };
   const moteur = { gl, formes, formesPeau, formesInst, ciel, ombre, ombrePeau, ombreInst, uboOs, tamponOs, geometries, blanc, normaleNeutre, ombreVide, cubeVide, preparerOmbres, chargerCubeCiel, texture, tampons, tuilesTerrains, lotsInstances, drainerEnvoisGpu, acquerirRessource, libererZone, detruireTout };
+  // @mesures:debut
+  moteur.texturesOctets = () => texturesOctets;
+  moteur.taillesTextures = taillesTextures;
+  // @mesures:fin
   return moteur;
 }
 
@@ -1483,6 +1511,20 @@ function evaluerZonesWeb(m, etat, options, listeBrute) {
 
 function dessiner(m, etat, options, listeBrute, toile) {
   const gl = m.gl;
+  // @mesures:debut
+  const tDessin = options.mesurer ? (typeof performance !== 'undefined' ? performance.now() : Date.now()) : 0;
+  let appels = 0, triangles = 0;
+  const profilerActif = options.mesurer && typeof window !== 'undefined' && Boolean(window.__humalisProfiler);
+  const modelesImage = profilerActif ? new Map() : null;
+  const compterModele = (nom, triParInst, nbInst) => {
+    if (!modelesImage || !nom) return;
+    const e = modelesImage.get(nom) ?? { nom, trianglesParInstance: 0, instances: 0, trianglesTotaux: 0 };
+    e.trianglesParInstance += triParInst;
+    e.instances = Math.max(e.instances, nbInst);
+    e.trianglesTotaux += triParInst * nbInst;
+    modelesImage.set(nom, e);
+  };
+  // @mesures:fin
   m.drainerEnvoisGpu();
   const liste = evaluerZonesWeb(m, etat, options, listeBrute);
   const ratio = window.devicePixelRatio || 1;
@@ -1657,6 +1699,7 @@ function dessiner(m, etat, options, listeBrute, toile) {
           const g = m.geometries[f.g];
           gl.bindVertexArray(g.vao);
           gl.drawElements(gl.TRIANGLES, g.n, gl.UNSIGNED_INT, 0);
+          appels++; triangles += g.n / 3; // @mesures
         } else if (f.g === 'terrain') {
           const infoT = tuilesParTerrain.get(f);
           if (!infoT) continue;
@@ -1671,6 +1714,7 @@ function dessiner(m, etat, options, listeBrute, toile) {
             const g = tuile.lods[lodIdx];
             gl.bindVertexArray(g.vao);
             gl.drawElements(gl.TRIANGLES, g.nSurface, gl.UNSIGNED_INT, 0);
+            appels++; triangles += g.nSurface / 3; // @mesures
           }
           gl.disable(gl.CULL_FACE);
         } else if ((f.g === 'mod' || f.g === 'veh') && f.m) {
@@ -1695,6 +1739,7 @@ function dessiner(m, etat, options, listeBrute, toile) {
               }
               gl.bindVertexArray(t.vao);
               gl.drawElements(gl.TRIANGLES, t.n, gl.UNSIGNED_INT, 0);
+              appels++; triangles += t.n / 3; // @mesures
             });
           });
         } else if (f.g === 'mods') {
@@ -1712,6 +1757,7 @@ function dessiner(m, etat, options, listeBrute, toile) {
                 if (!t) { t = tamponDe(gl, { p: p.P, n: p.N, u: p.U, i: p.I }); m.tampons.set(cle, t); }
                 lierVboInstances(gl, t, gpu.vbo);
                 gl.drawElementsInstanced(gl.TRIANGLES, t.n, gl.UNSIGNED_INT, 0, gpu.nb);
+                appels++; triangles += (t.n / 3) * gpu.nb; // @mesures
               });
             });
           };
@@ -1747,6 +1793,7 @@ function dessiner(m, etat, options, listeBrute, toile) {
     gl.uniform1i(uc.uCielCube, 2);
     gl.bindVertexArray(null);
     gl.drawArrays(gl.TRIANGLES, 0, 3);
+    appels++; triangles += 1; // @mesures
   }
   // Les deux faces sont dessinées (la normale se retourne derrière) : un modèle mal orienté reste entier.
   gl.enable(gl.DEPTH_TEST);
@@ -1874,6 +1921,7 @@ function dessiner(m, etat, options, listeBrute, toile) {
         const g = m.geometries[f.g];
         gl.bindVertexArray(g.vao);
         gl.drawElements(gl.TRIANGLES, g.n, gl.UNSIGNED_INT, 0);
+        appels++; triangles += g.n / 3; // @mesures
       } else if (f.g === 'terrain') {
         const infoT = tuilesParTerrain.get(f);
         if (!infoT) continue;
@@ -1895,6 +1943,7 @@ function dessiner(m, etat, options, listeBrute, toile) {
           const g = tuile.lods[lodIdx];
           gl.bindVertexArray(g.vao);
           gl.drawElements(gl.TRIANGLES, g.n, gl.UNSIGNED_INT, 0);
+          appels++; triangles += g.n / 3; // @mesures
         }
         gl.disable(gl.CULL_FACE);
       } else if ((f.g === 'mod' || f.g === 'veh') && f.m) {
@@ -1934,6 +1983,7 @@ function dessiner(m, etat, options, listeBrute, toile) {
             materiau(u, [c[0], c[1], c[2]], mat ? mat.metal : 0, mat ? mat.rugosite : 0.5, texMod, { relief: relMod, carteRug: rugMod, rep: 1 });
             gl.bindVertexArray(t.vao);
             gl.drawElements(gl.TRIANGLES, t.n, gl.UNSIGNED_INT, 0);
+            appels++; triangles += t.n / 3; compterModele(adresse, t.n / 3, 1); // @mesures
           });
         });
       } else if (f.g === 'mods') {
@@ -1966,6 +2016,7 @@ function dessiner(m, etat, options, listeBrute, toile) {
               materiau(u, [c[0], c[1], c[2]], mat ? mat.metal : 0, mat ? mat.rugosite : 0.5, texMod, { relief: relMod, carteRug: rugMod, rep: 1 });
               lierVboInstances(gl, t, gpu.vbo);
               gl.drawElementsInstanced(gl.TRIANGLES, t.n, gl.UNSIGNED_INT, 0, gpu.nb);
+              appels++; triangles += (t.n / 3) * gpu.nb; compterModele(adr, t.n / 3, gpu.nb); // @mesures
             });
           });
         };
@@ -1992,6 +2043,13 @@ function dessiner(m, etat, options, listeBrute, toile) {
   };
   passeCouleur(etat.vueProjection, camera.oeil, true);
   dessinerVuesDessus(m, liste, listeBrute, toile, largeur, hauteur, fond, passeCouleur);
+  // @mesures:debut
+  if (options.mesurer) {
+    const dessinMs = (typeof performance !== 'undefined' ? performance.now() : Date.now()) - tDessin;
+    enregistrerImageMesures(options.id, { dessinMs, appels, triangles, texturesOctets: m.texturesOctets() });
+    if (profilerActif) enregistrerActifsMesures(options.id, [...modelesImage.values()], [...m.taillesTextures.values()]);
+  }
+  // @mesures:fin
 }
 
 /** Les boîtes posées qui font l'étendue d'une scène (la vue de dessus sans « qui suit » ni hauteur). */
@@ -2169,6 +2227,7 @@ export function scene3dHumalis(toile, options) {
   const poses = new Map();
   const entree = { etat, options, poses };
   scenes.add(entree);
+  const retirerBandeau = options.bandeauMesures ? attacherBandeauMesures(toile, options.id, options.placeMesures) : undefined; // @mesures
   let liste = [];
   let sonsLus = [];
   let aDuSon = false;
@@ -2256,6 +2315,7 @@ export function scene3dHumalis(toile, options) {
   toile.addEventListener('webglcontextlost', (e) => { e.preventDefault(); m = undefined; });
   toile.addEventListener('webglcontextrestored', () => redessiner());
   nettoyer(() => {
+    retirerBandeau?.(); // @mesures
     scenes.delete(entree);
     sonsScene3d(idSon, undefined);
     m?.detruireTout();
@@ -2276,6 +2336,9 @@ export function scene3dHumalis(toile, options) {
   .replaceAll(JSON.stringify('§OMBRE_SOMMETS_PEAU§'), JSON.stringify(GLSL_OMBRE_SOMMETS_PEAU))
   .replaceAll(JSON.stringify('§OMBRE_SOMMETS_INSTANCES§'), JSON.stringify(GLSL_OMBRE_SOMMETS_INSTANCES))
   .replaceAll(JSON.stringify('§OMBRE_PIXELS§'), JSON.stringify(GLSL_OMBRE_PIXELS));
+
+export const JEUX3D_JS = filtrerMesures(JEUX3D_JS_SOURCE, false);
+export const jeux3dJs = (avecMesures = false): string => filtrerMesures(JEUX3D_JS_SOURCE, avecMesures);
 
 // ─── Les formes 3d en JavaScript ───
 
@@ -2404,7 +2467,7 @@ export function litLaSouris(texte: string): boolean {
 }
 
 /** La scène 3d en appel de `scene3dHumalis`. */
-export function reglagesScene3dJs(scene: SceneRI, t: TraduireJs, extra: { boucle: boolean; description: string; souris: boolean }, racine: '/' | '' = '/'): string {
+export function reglagesScene3dJs(scene: SceneRI, t: TraduireJs, extra: { boucle: boolean; description: string; souris: boolean; mesurer?: boolean; bandeauMesures?: boolean; placeMesures?: string }, racine: '/' | '' = '/'): string {
   return [
     `id: ${chaine(scene.id)}`,
     `racine: ${chaine(racine)}`,
@@ -2415,6 +2478,8 @@ export function reglagesScene3dJs(scene: SceneRI, t: TraduireJs, extra: { boucle
     ...(scene.ciel ? ['ciel: true'] : []),
     ...(extra.boucle ? ['boucle: true'] : []),
     ...(extra.souris ? ['capturer: true'] : []),
+    ...(extra.mesurer ? ['mesurer: true'] : []),
+    ...(extra.bandeauMesures ? ['bandeauMesures: true', `placeMesures: ${chaine(extra.placeMesures ?? 'haut-droite')}`] : []),
     // Niveau 4 : le monde de la physique (Jolt), sa gravité relue à chaque pas.
     ...(scene.physique ? [`monde: mondePhysique(() => ${scene.gravite ? t.x(scene.gravite) : '9.81'})`] : []),
     `get materiaux() { return ${materiauxJs(scene.materiaux, t, racine)}; }`,

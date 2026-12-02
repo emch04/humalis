@@ -12,6 +12,7 @@ import { fichiersSonAndroid, son3dKotlin } from './son3d.js';
 import { emploieLeSon3d, lisezmoiSon3d } from '../commun/son-natif.js';
 import { JEUX_KT, cartesKotlin } from './jeux.js';
 import { JEUX3D_KT, dessins3dKotlin } from './jeux3d.js';
+import { MESURES_KT, emploieLesMesures, filtrerMesures } from '../commun/mesures-scene.js';
 import { NAVIGATION_KOTLIN } from '../commun/navigation3d.js';
 import { CMAKE_TEXTURES_ANDROID, TEXTURES_CPP, TEXTURES_H, TEXTURES_JNI_CPP, emploieDesTexturesKtx2 } from '../commun/textures-natif.js';
 import { CARTE_KT } from './gpu.js';
@@ -64,6 +65,8 @@ export interface OptionsAndroid {
   source: string;
   /** L'adresse du serveur que l'application appelle. */
   serveur?: string;
+  /** Option « --mesurer » : active le bandeau et les compteurs sur toutes les scènes. */
+  mesurer?: boolean;
   /** L'identifiant de l'application (« dev.exemple.boutique »). */
   identifiant?: string;
   medias?: Map<string, InfoMedia>;
@@ -815,6 +818,7 @@ export function genererProjetAndroid(complete: Application, options: OptionsAndr
     composantsReact: new Set(application.composantsReact.map((c) => c.nom)),
     ...(natifs.size ? { natifs } : {}),
     ...(stylesNatifs.size ? { stylesNatifs } : {}),
+    ...(options.mesurer ? { mesurer: true } : {}),
     erreur: (ligne, message) => {
       if (!diagnostics.some((d) => d.message === message)) diagnostics.push({ gravite: 'erreur', ligne, message });
     },
@@ -1082,14 +1086,18 @@ export function genererProjetAndroid(complete: Application, options: OptionsAndr
   if (medias.vueWeb) ecrireCode('VueWeb.kt', kotlin(paquet, VUE_WEB_KT));
   ecrireCode('Graphiques.kt', kotlin(paquet, GRAPHIQUES_KT));
   // Les jeux : scènes, « a chaque image », clavier, manettes, doigt et sons (jeux.ts).
+  const avecMesures = Boolean(options.mesurer) || emploieLesMesures(application);
+  if (/\b(SceneHumalis|Scene3dHumalis|JeuHumalis|boucleDeJeu|ParDessusHumalis|MesuresHumalis|BandeauMesuresHumalis)\b/.test(codePages)) {
+    if (avecMesures) ecrireCode('Mesures.kt', kotlin(paquet, MESURES_KT));
+  }
   if (/\b(SceneHumalis|JeuHumalis|boucleDeJeu|ParDessusHumalis)\b/.test(codePages)) {
-    ecrireCode('Jeux.kt', kotlin(paquet, JEUX_KT));
+    ecrireCode('Jeux.kt', kotlin(paquet, filtrerMesures(JEUX_KT, avecMesures)));
     // Les cartes de Tiled des jeux (src/ri/tuiles.ts) : leurs données, et leurs images recopiées dans assets/.
     ecrireCode('CartesTuiles.kt', kotlin(paquet, cartesKotlin(application.cartesTuiles, (c) => app.ressource(nomDeLaCopie(c)))));
   }
   // La 3d : OpenGL ES 3.0 (jeux3d.ts), les dessins écrits à la main et leur registre.
   if (/\bScene3dHumalis\b/.test(codePages)) {
-    ecrireCode('Jeux3D.kt', kotlin(paquet, JEUX3D_KT));
+    ecrireCode('Jeux3D.kt', kotlin(paquet, filtrerMesures(JEUX3D_KT, avecMesures)));
     // Les chemins (niveau 5F) : la scène charge les cartes navigables, les pages y cherchent leurs chemins.
     ecrireCode('Navigation3D.kt', kotlin(paquet, NAVIGATION_KOTLIN));
     ecrireCode('DessinsHumalis.kt', kotlin(paquet, dessins3dKotlin(application.dessins3d)));
@@ -1102,7 +1110,7 @@ export function genererProjetAndroid(complete: Application, options: OptionsAndr
   // La physique (niveau 4 des jeux) : Physique.kt, et Jolt avec sa couche C compilés par CMake (physique.ts).
   const physique = /\b(PhysiqueHumalis|MondePhysiqueHumalis)\b/.test(codePages);
   if (physique) {
-    ecrireCode('Physique.kt', kotlin(paquet, PHYSIQUE_KT));
+    ecrireCode('Physique.kt', kotlin(paquet, filtrerMesures(PHYSIQUE_KT, avecMesures)));
     for (const [chemin, contenu] of fichiersCppAndroid(paquet, options.jolt)) fichiers.set(chemin, contenu);
   }
   // Les textures compressées .ktx2 (Basis Universal → ASTC / ETC2 / RGBA8) : uniquement si le jeu emploie .ktx2.

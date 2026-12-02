@@ -91,7 +91,11 @@ import JoltHumalis
 /// Ce que les pages appellent : le pas, la relecture d'un corps, pousser, conduire, la vitesse, un rayon.
 @MainActor enum PhysiqueHumalis {
     /// Un pas de 1/60 s de chaque monde, en tête de « a chaque image ».
-    static func avancer() { hp_avancer() }
+    static func avancer() {
+        let tPhysique = ProcessInfo.processInfo.systemUptime * 1000.0 // @mesures
+        hp_avancer()
+        MesuresHumalis.commun.noterPhysique(ProcessInfo.processInfo.systemUptime * 1000.0 - tPhysique) // @mesures
+    }
 
     /// La fiche, relue dans son corps (x, y, z, vitesse x, y, z, rotation, au sol) : \`ecrire\` y range ce qu'elle garde.
     static func relire<F>(_ f: F, _ x: Double, _ y: Double, _ z: Double, _ ecrire: (inout F, [Double]) -> Void) -> F {

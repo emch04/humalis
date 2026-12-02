@@ -11,7 +11,7 @@ import { nomDeLaCopie } from './medias.js';
 import type { Expression, Instruction, Test as TestAst } from '../parser/ast.js';
 import type { FormeScene, ParDessusScene, PhysiqueJeu, PlaceEcran, Scene, SonJeu, TournerCamera, ValeurJeu, VueDessus } from '../parser/ast-jeux.js';
 import { ROLES_PHYSIQUES, SCENES_PHYSIQUES, type RolePhysique } from '../analyse/physique.js';
-import { ECART_IMAGE, idScene, sceneDuTest, toucheTenue, TYPE_POINT, ROTATIONS_EN_RADIANS, MATERIAUX_DES_SCENES } from '../analyse/jeux.js';
+import { ECART_IMAGE, idScene, sceneDuTest, toucheTenue, TYPE_POINT, ROTATIONS_EN_RADIANS, MATERIAUX_DES_SCENES, SCENES_MESUREES } from '../analyse/jeux.js';
 import type { Action, Gestionnaire, NoeudVue, Valeur } from './types.js';
 import { estFichierLocal } from './medias.js';
 
@@ -40,6 +40,10 @@ export interface SceneRI {
    * jusqu'à chaque élément (une condition à un seul élément), pour que chacun garde sa place. Absent sans le bloc.
    */
   parDessus?: EntreeParDessus[];
+  /** Niveau 6 (phrase 59) : « montrer les mesures de la scene » affiche le bandeau discret. */
+  bandeauMesures?: true;
+  /** Niveau 6 (phrase 59) : vrai si le bandeau est demandé ou si « mesures de la scene » lit cette scène. */
+  mesurer?: true;
   ligne: number;
 }
 
@@ -271,6 +275,8 @@ export function localesEvenement(gestionnaire: Gestionnaire, corps: Instruction[
 export function sceneDe(scene: Scene, t: Traduire): SceneRI {
   const ciel = scene.troisD === true && texteEcrit(scene.fond) === 'ciel';
   const materiaux = scene.troisD ? (MATERIAUX_DES_SCENES.get(scene) ?? []) : [];
+  const bandeauMesures = scene.corps.some((i) => i.type === 'MesuresScene');
+  const mesurer = bandeauMesures || SCENES_MESUREES.has(scene);
   // L'interface par-dessus la scène (I1 à I3) est retirée des formes ; puis, niveau 5F : la carte navigable.
   const { corps, parDessus } = corpsEtParDessus(scene, t);
   // Niveau 5F : la carte navigable de la scène (« <scène>.hnav ») et celle de chacun de ses morceaux.
@@ -310,6 +316,8 @@ export function sceneDe(scene: Scene, t: Traduire): SceneRI {
     classes: scene.classes,
     corps,
     ...(parDessus ? { parDessus } : {}),
+    ...(bandeauMesures ? { bandeauMesures: true as const } : {}),
+    ...(mesurer ? { mesurer: true as const } : {}),
     ligne: scene.ligne,
   };
 }
@@ -321,8 +329,9 @@ export function sceneDe(scene: Scene, t: Traduire): SceneRI {
  */
 function corpsEtParDessus(scene: Scene, t: Traduire): { corps: NoeudVue[]; parDessus?: EntreeParDessus[] } {
   const bloc = scene.corps.find((i): i is ParDessusScene => i.type === 'ParDessusScene');
-  if (!bloc) return { corps: t.vue(scene.corps) };
-  const corps = t.vue(scene.corps.filter((i) => i.type !== 'ParDessusScene'));
+  const sansMeta = scene.corps.filter((i) => i.type !== 'ParDessusScene' && i.type !== 'MesuresScene');
+  if (!bloc) return { corps: t.vue(sansMeta) };
+  const corps = t.vue(sansMeta);
   const entrees: EntreeParDessus[] = [];
   const formes: NoeudVue[] = [];
   let rang = 0;

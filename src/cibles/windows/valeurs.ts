@@ -146,6 +146,8 @@ export class ExpressionsCs {
         return `Camera3dHumalis.HauteurTerrain(${chaineCs(v.fichier ?? '')}, ${chaineCs(`${nomDeLaCopie(v.fichier ?? '')}.hterr`)}, ${this.enNombre(v.gauche!)}, ${this.enNombre(v.droite!)})`;
       case 'zoneChargee':
         return `Camera3dHumalis.ZoneChargee(${chaineCs(v.zone ?? '')})`;
+      case 'mesures':
+        return `MesuresHumalis.FicheDe(${chaineCs(v.scene ?? '')})`;
       // Le niveau 5F : les chemins (Humalis/Navigation3D.cs).
       case 'chemin':
         return `NavigationHumalis.Chemin(${chaineCs(v.fichier ?? '')}, ${this.expr(v.gauche!)}, ${this.expr(v.droite!)})`;

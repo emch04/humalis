@@ -12,6 +12,7 @@ import { XML_CS } from './xml.js';
  */
 import { JEUX_CS, cartesCs } from './jeux.js';
 import { JEUX3D_CS, PAQUETS_3D_WINDOWS, dessins3dCs } from './jeux3d.js';
+import { MESURES_CS, emploieLesMesures, filtrerMesures } from '../commun/mesures-scene.js';
 import { NAVIGATION_CS } from '../commun/navigation3d.js';
 import { PAQUET_PHYSIQUE_WINDOWS, PHYSIQUE_CS } from './physique.js';
 import { emploieLaPhysique } from '../commun/physique-natif.js';
@@ -74,6 +75,8 @@ export interface OptionsWindows {
   source: string;
   /** L'adresse du serveur que l'application appelle. */
   serveur?: string;
+  /** Option « --mesurer » : active le bandeau et les compteurs sur toutes les scènes. */
+  mesurer?: boolean;
   /** Le dossier des données sur l'appareil (« dev.exemple.boutique »). */
   identifiant?: string;
   /** Le contenu des fichiers CSS du projet. */
@@ -530,6 +533,7 @@ export function genererProjetWindows(application: Application, options: OptionsW
   if (application.langues?.length && !partages.has('langue')) partages.set('langue', { lire: 'Langues.Actuelle' });
   const ctx: ContexteWindows = {
     partages,
+    ...(options.mesurer ? { mesurer: true } : {}),
     fonctions: new Map(application.fonctions.map((f) => [f.nom, f.parametres.length])),
     composants: new Map(application.composants.map((c) => [c.nom, c])),
     natifs,
@@ -717,13 +721,16 @@ ${application.theme?.page || application.theme?.encre ? '        Apparence.Peind
   fichiers.set('Humalis/Qr.cs', QR_CS);
   fichiers.set('Humalis/Medias.cs', MEDIAS_CS);
   // Les jeux : scènes, « a chaque image », clavier, manettes, souris et sons (jeux.ts).
+  const avecMesures = Boolean(options.mesurer) || emploieLesMesures(application);
+  const aDesJeux = [...fichiers.values()].some((c) => /\b(JeuHumalis\.|Scene3dHumalis\(|MesuresHumalis\.)/.test(c));
+  if (avecMesures && aDesJeux) fichiers.set('Humalis/Mesures.cs', MESURES_CS);
   if ([...fichiers.values()].some((c) => /\bJeuHumalis\./.test(c))) {
-    fichiers.set('Humalis/Jeux.cs', JEUX_CS);
+    fichiers.set('Humalis/Jeux.cs', filtrerMesures(JEUX_CS, avecMesures));
     // Les cartes de Tiled des jeux (src/ri/tuiles.ts) : leurs données ; leurs images sont recopiées avec les autres médias.
     fichiers.set('Humalis/CartesTuiles.cs', cartesCs(application.cartesTuiles));
   }
   // La physique (niveau 4 des jeux) : Jolt par JoltPhysicsSharp (physique.ts).
-  if (emploieLaPhysique(application)) fichiers.set('Humalis/Physique.cs', PHYSIQUE_CS);
+  if (emploieLaPhysique(application)) fichiers.set('Humalis/Physique.cs', filtrerMesures(PHYSIQUE_CS, avecMesures));
   // Le son 3d (niveau 5G) : miniaudio par Hexa.NET.MiniAudio, branché au démarrage (son3d.ts).
   if ([...fichiers.values()].some((c) => /\bScene3dHumalis\(/.test(c)) && emploieLeSon3d(application)) {
     fichiers.set('Humalis/Son3D.cs', son3dCs(emploieLaPhysique(application)));
@@ -734,7 +741,7 @@ ${application.theme?.page || application.theme?.encre ? '        Apparence.Peind
   const avec3d = [...fichiers.values()].some((c) => /\bScene3dHumalis\(/.test(c));
   const avecKtx2 = avec3d && emploieDesTexturesKtx2(application, options.medias);
   if (avec3d) {
-    fichiers.set('Humalis/Jeux3D.cs', JEUX3D_CS);
+    fichiers.set('Humalis/Jeux3D.cs', filtrerMesures(JEUX3D_CS, avecMesures));
     // Les chemins (niveau 5F) : la scène charge les cartes navigables, les pages y cherchent leurs chemins.
     fichiers.set('Humalis/Navigation3D.cs', NAVIGATION_CS);
     fichiers.set('Humalis/DessinsHumalis.cs', dessins3dCs(application.dessins3d));

@@ -37,6 +37,7 @@ import { FORMATS_SWIFT, INTERFACE_SWIFT, VALEURS_SWIFT } from './bibliotheque.js
 import { cartesSwift } from './jeux.js';
 import { dessins3dSwift } from './jeux3d.js';
 import { fichiersElements } from './elements.js';
+import { emploieLesMesures, filtrerMesures } from '../commun/mesures-scene.js';
 import { besoinsCaptures } from './captures.js';
 import { nomIcone } from './icones.js';
 import { chaineSwift, nomApplication, nomComposant, nomPage, nomRoute, nomSwift } from './noms.js';
@@ -63,6 +64,8 @@ export interface OptionsApple {
   source: string;
   /** L'adresse du serveur que l'application appelle. */
   serveur?: string;
+  /** Option « --mesurer » : active le bandeau et les compteurs sur toutes les scènes. */
+  mesurer?: boolean;
   /** L'identifiant du paquet (« dev.exemple.boutique »). */
   identifiant?: string;
   /** L'équipe Apple Developer, pour signer. */
@@ -1131,6 +1134,7 @@ export function genererProjetApple(application: Application, options: OptionsApp
   const app: ContexteApple = {
     css,
     ...(stylesNatifs.size ? { stylesNatifs } : {}),
+    ...(options.mesurer ? { mesurer: true } : {}),
     ...(options.cadres ?? process.env.HUMALIS_ESSAI_CADRES === '1' ? { cadres: true } : {}),
     ...(cssExact ? { cssExact } : {}),
     ...(application.iconesDessinees?.length ? { iconesDessinees: new Set(application.iconesDessinees.map((i) => i.nom)) } : {}),
@@ -1331,15 +1335,16 @@ export function genererProjetApple(application: Application, options: OptionsApp
   if (/\bseConnecterAvec(Apple|Google)\(/.test(codeAvecNatifs)) ecrire('Humalis/Connexions.swift', CONNEXIONS_SWIFT);
   if (application.langues) ecrire('Humalis/Langues.swift', LANGUES_SWIFT);
   const tout = [...fichiers.values()].join('\n');
+  const avecMesures = Boolean(options.mesurer) || emploieLesMesures(application);
   const fichiersJeux = new Set([
-    'Humalis/Jeux.swift', 'Humalis/Jeux3D.swift', 'Humalis/Physique.swift',
+    'Humalis/Jeux.swift', 'Humalis/Jeux3D.swift', 'Humalis/Physique.swift', 'Humalis/Mesures.swift',
     'Humalis/CartesTuiles.swift', 'Humalis/Dessins3D.swift', 'Humalis/TexturesKtx2.swift',
   ]);
-  for (const [chemin, contenu] of fichiersElements(tout)) ecrire(chemin, contenu);
+  for (const [chemin, contenu] of fichiersElements(tout, avecMesures)) ecrire(chemin, contenu);
   // La physique (niveau 4 des jeux) : Humalis/Physique.swift, et Jolt compilé dans le paquet local JoltHumalis.
   const physique = /\b(PhysiqueHumalis|MondePhysiqueHumalis)\b/.test(tout);
   if (physique) {
-    ecrire('Humalis/Physique.swift', PHYSIQUE_SWIFT);
+    ecrire('Humalis/Physique.swift', filtrerMesures(PHYSIQUE_SWIFT, avecMesures));
     for (const [chemin, contenu] of paquetJolt(options.jolt)) fichiers.set(chemin, contenu);
   }
   const avecKtx2 = /\b(Scene3dHumalis|Camera3dHumalis)\b/.test(tout) && emploieDesTexturesKtx2(application, options.medias);

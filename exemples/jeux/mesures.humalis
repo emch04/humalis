@@ -1,0 +1,31 @@
+# Mesures de la scène : affiche le bandeau de performances et réduit
+# le nombre d'éléments dessinés dès que la cadence passe sous 30 img/s.
+
+page "mesures" :
+    variable qualite = 3
+    variable angle = 0
+    variable fps = 60
+    variable blocs = [fiche avec x -4 et z -8 et couleur "#e63946", fiche avec x 0 et z -8 et couleur "#f4a261", fiche avec x 4 et z -8 et couleur "#2a9d8f", fiche avec x -4 et z -12 et couleur "#457b9d", fiche avec x 0 et z -12 et couleur "#e9c46a", fiche avec x 4 et z -12 et couleur "#a8dadc"]
+
+    titre "Mesures de la scène"
+    texte "Qualité : {qualite} — cadence : {fps} img/s"
+
+    scene 3d "plateau" de 960 par 540 avec description "Des cubes qui tournent avec réglage automatique de qualité" et fond "#101820" :
+        montrer les mesures de la scene
+        camera a 0, 5, 6 regardant 0, 0, -10
+        lumiere du soleil venant de 1, -1, -0,5
+        lumiere ambiante 0,35
+        plan a 0, -1, -10 de 24 par 24 avec couleur "#1d3557"
+        pour chaque b dans blocs :
+            cube a b.x, 0, b.z de 1,4 par 1,4 par 1,4 avec couleur b.couleur et rotation 0, angle, 0 degres
+            si qualite est superieur a 1 :
+                sphere a b.x, 1,6, b.z de rayon 0,5 avec couleur blanc
+            si qualite est superieur a 2 :
+                cube a b.x, 2,6, b.z de 0,6 par 0,6 par 0,6 avec couleur jaune et rotation angle, angle, 0 degres
+
+    a chaque image :
+        changer angle par angle + 45 * ecart
+        variable perf = mesures de la scene
+        changer fps par perf.images_par_seconde
+        si perf.images_par_seconde est inferieur a 30 et perf.images_par_seconde est superieur a 0 et qualite est superieur a 1 :
+            changer qualite par qualite - 1

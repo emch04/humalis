@@ -1905,6 +1905,49 @@ page "course" :
   example](../exemples/jeux/interface/interface.humalis) brings together score, health bar, pause button, lane buttons
   and a minimap that follows the car.
 
+### Games: scene metrics and profiler
+
+To watch a scene's frame rate (2d or 3d) and adapt quality settings on the fly, write
+`montrer les mesures de la scene` inside the scene and read `mesures de la scene` inside `a chaque image` (or an event).
+
+```humalis
+page "course" :
+    variable voiture = fiche avec x 0 et y 0 et z 0 et largeur 2 et hauteur 1 et profondeur 4
+    variable qualite = 3
+    titre "Race"
+    scene 3d "course" de 960 par 540 avec description "A car on a track" :
+        montrer les mesures de la scene
+        camera qui suit voiture a 7 metres derriere
+        plan a 0, 0, 0 de 200 par 200 avec couleur "#4f7a3a"
+        cube a voiture.x, 0,5, voiture.z de 2 par 1 par 4 avec couleur rouge
+    a chaque image :
+        variable perf = mesures de la scene
+        si perf.images_par_seconde est inferieur a 30 et qualite est superieur a 1 :
+            changer qualite par qualite - 1
+```
+
+- `montrer les mesures de la scene` displays a discreet, accessible overlay (readable by screen readers, never blocking
+  pointer input): frames per second, frame duration (ms), Humalis logic time, physics time, draw time, draw calls,
+  triangles, texture memory and active bodies. It sits in the top-right corner by default, or picks the first free slot
+  if `par-dessus la scene` already occupies top-right.
+- `mesures de la scene` (or `mesures de la scene "name"` when the page has multiple scenes) returns an 8-field record
+  updated once per frame as a half-second (500 ms) rolling average: `images_par_seconde`, `duree_ms`, `logique_ms`,
+  `physique_ms`, `dessin_ms`, `appels`, `triangles`, `textures_mo`.
+- The `--mesurer` flag on `humalis compile` and `humalis lancer` enables the overlay on every scene without editing the
+  file. Without the phrase or `--mesurer`, no counter is compiled: zero overhead.
+- Every field keeps the same meaning across all four platforms (any unavailable field in 2d or on a platform reads `0`):
+  - **Web & desktop** (Canvas 2D / WebGL 2 + Jolt WASM): all metrics measured (`triangles` and `physique_ms` are `0` in 2d).
+  - **Apple** (SwiftUI / Metal + Jolt): timings, draw calls, triangles, real Metal texture memory (`allocatedSize`);
+    `triangles`, `textures_mo` and `physique_ms` are `0` in 2d; active bodies counted from synchronised dynamic bodies.
+  - **Android** (Compose / OpenGL ES 3.0 + Jolt): timings, draw calls, triangles, estimated GLES 3.0 texture memory;
+    `triangles`, `textures_mo` and `physique_ms` are `0` in 2d; active bodies counted from synchronised dynamic bodies.
+  - **Windows** (WPF / Direct3D 11 + JoltSharp): timings, draw calls, triangles, estimated Direct3D 11 texture memory,
+    active Jolt bodies (`IsActive`); `triangles`, `textures_mo` and `physique_ms` are `0` in 2d.
+- `humalis profiler jeu.humalis --cible web --duree 15` runs the game in headless Chromium for the requested duration,
+  records every frame and prints a report in French: frames slower than 16.6 ms, hottest Humalis lines (mapped back via
+  source maps), heaviest models by triangle count, and largest textures. See the
+  [metrics example](../exemples/jeux/mesures.humalis).
+
 ### Games: local saves and achievements
 
 Save a whole record to a named slot. Its fields can contain numbers, text, booleans, lists, and nested records. The game stores the UTC time of the save and its format version. The version defaults to 1. Choose a new number when you change the format, and read it before resuming an old save.
