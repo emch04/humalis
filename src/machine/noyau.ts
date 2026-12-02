@@ -24,6 +24,12 @@ export interface Ressources {
   octets(chemin: string): Uint8Array | undefined;
   /** « utiliser dossier "./images" » : les fichiers du dossier, relatifs à lui ; undefined s'il n'existe pas. */
   liste?(dossier: string): string[] | undefined;
+  /** Préparation des ressources 3d par le lanceur Node. */
+  jeux3d?: {
+    charger(application: Application, lire: Ressources['octets']): { medias: Map<string, InfoMedia>; erreurs: { message: string; ligne: number }[] };
+    verifierTexture(octets: Uint8Array, chemin: string): void;
+    completer(fichiers: Map<string, string>): void;
+  };
 }
 
 export interface EntreeMachine {
@@ -38,7 +44,7 @@ export interface EntreeMachine {
 
 export interface Programme {
   application: Application;
-  /** Les fichiers du moteur de rendu, en mémoire : le même ensemble que `humalis compile --cible web`. */
+  /** Les fichiers du moteur de rendu et les compléments servis par la machine, en mémoire. */
   fichiers: Map<string, string>;
   /** L'adresse de chaque page par son nom. */
   chemins: Map<string, string>;
@@ -101,11 +107,22 @@ export function compilerPourLaMachine(entree: EntreeMachine): ResultatMachine {
     else { fichiersStyle.set(style.chemin, texte); lues.push(style.chemin); }
   }
   const medias = new Map<string, InfoMedia>();
+  const jeux3d = ressources?.jeux3d;
+  const conversions = jeux3d?.charger(application, (chemin) => {
+    lues.push(chemin);
+    return ressources?.octets(chemin);
+  });
+  for (const [chemin, info] of conversions?.medias ?? []) medias.set(chemin, info);
+  for (const e of conversions?.erreurs ?? []) manquants.push(erreur(e.message, e.ligne));
   for (const media of mediasLocaux(application)) {
     const octets = ressources?.octets(media.chemin);
     const quoi = media.genre === 'audio' ? 'le son' : media.genre === 'video' ? 'la vidéo' : "l'image";
     if (octets === undefined) { manquants.push(erreur(`${quoi} « ${media.chemin} » est introuvable (elle est cherchée à côté du programme).`, media.ligne)); continue; }
     lues.push(media.chemin);
+    if (media.genre === 'image' && /\.ktx2$/i.test(media.chemin)) {
+      try { jeux3d?.verifierTexture(octets, media.chemin); }
+      catch (cause) { manquants.push(erreur((cause as Error).message, media.ligne)); continue; }
+    }
     const dimensions = media.genre === 'image' ? dimensionsImage(octets as Parameters<typeof dimensionsImage>[0]) : undefined;
     medias.set(media.chemin, { octets: octets.length, genre: media.genre, ...(dimensions ? { largeur: dimensions.largeur, hauteur: dimensions.hauteur } : {}), contenu: octetsEnBase64(octets) });
   }
@@ -129,12 +146,13 @@ export function compilerPourLaMachine(entree: EntreeMachine): ResultatMachine {
     if (octets === undefined) manquants.push(erreur(`le fichier de police « ${police.fichier} » est introuvable (il est cherché à côté du programme).`));
     else { polices.set(police.fichier, octetsEnBase64(octets)); lues.push(police.fichier); }
   }
-  if (manquants.length > 0) return { ok: false, diagnostics: [...tous, ...manquants], fichiersProjet };
+  if (manquants.length > 0) return { ok: false, diagnostics: [...tous, ...situes(manquants)], fichiersProjet };
 
   const nom = (entree.principal ?? 'programme.humalis').split('/').pop()!.replace(/\.humalis$/, '');
   const chemins = cheminsDesPages(application);
   const fichiers = application.ecrans.length === 0
     ? new Map<string, string>()
     : genererProjetMoteur(application, { nom, source: `${nom}.humalis`, fichiersStyle, polices, images, medias, externes: new Map(), adresse: entree.adresse, sources: fichiersProjet });
+  jeux3d?.completer(fichiers);
   return { ok: true, programme: { application, fichiers, chemins, fichiersProjet, textesSources: resultat.textesSources, ressourcesLues: lues, avertissements: tous.filter((d) => d.gravite === 'avertissement') } };
 }

@@ -18,6 +18,7 @@ const TYPES: Record<string, string> = {
   avif: 'image/avif', ico: 'image/x-icon', woff2: 'font/woff2', woff: 'font/woff', ttf: 'font/ttf', otf: 'font/otf', txt: 'text/plain; charset=utf-8',
   xml: 'application/xml; charset=utf-8', webmanifest: 'application/manifest+json', mp3: 'audio/mpeg', wav: 'audio/wav', ogg: 'audio/ogg', m4a: 'audio/mp4',
   mp4: 'video/mp4', webm: 'video/webm', pdf: 'application/pdf', md: 'text/markdown; charset=utf-8',
+  ktx2: 'image/ktx2', wasm: 'application/wasm',
 };
 export const typeDe = (chemin: string): string => TYPES[/\.([a-z0-9]+)$/i.exec(chemin)?.[1]?.toLowerCase() ?? ''] ?? 'application/octet-stream';
 

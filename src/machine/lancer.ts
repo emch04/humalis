@@ -14,6 +14,7 @@ import { Machine } from './machine.js';
 import type { Duplex } from 'node:stream';
 import { accepterWebsocket, estDemandeWebsocket, origineAcceptee, refuserWebsocket, type ClientWebsocket } from '../reseau/websocket.js';
 import type { Ressources } from './noyau.js';
+import { preparationJeux3d } from './jeux3d.js';
 
 export interface OptionsLancer {
   port: number;
@@ -42,6 +43,19 @@ function lireFichier(chemin: string): Buffer | undefined {
   } catch {
     return undefined;
   }
+}
+
+/** Les ressources d'un projet lancé depuis le disque. */
+export function ressourcesDuProjet(dossier: string, dire: (message: string) => void): Ressources {
+  return {
+    texte: (c) => lireFichier(join(dossier, c))?.toString('utf8'),
+    octets: (c) => {
+      const octets = lireFichier(join(dossier, c));
+      return octets && new Uint8Array(octets.buffer, octets.byteOffset, octets.length);
+    },
+    liste: (d) => listerFichiers(join(dossier, d)),
+    jeux3d: preparationJeux3d(dire),
+  };
 }
 const signature = (chemin: string): string => {
   try { const e = statSync(chemin); return `${e.mtimeMs}:${e.size}`; } catch { return 'absent'; }
@@ -170,18 +184,13 @@ export async function demarrer(fichier: string, options: OptionsLancer): Promise
     return undefined;
   }
   let adresse = `http://localhost:${options.port}`;
-  const ressources: Ressources = {
-    texte: (c) => lireFichier(join(dossier, c))?.toString('utf8'),
-    octets: (c) => { const b = lireFichier(join(dossier, c)); return b ? new Uint8Array(b.buffer, b.byteOffset, b.length) : undefined; },
-    liste: (d) => listerFichiers(join(dossier, d)),
-  };
   const machine = new Machine({
     adresse: () => adresse,
     lireApiExterne,
     lireArchive: lireArchiveNode,
     principal: chemin,
     lire: (autre) => lireFichier(autre)?.toString('utf8'),
-    ressources,
+    ressources: ressourcesDuProjet(dossier, dire),
     sourceDe: (relatif) => lireFichier(join(dossier, relatif))?.toString('utf8'),
     journal: (m) => dire(`  ${m}`),
   });
