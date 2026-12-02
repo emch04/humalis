@@ -19,7 +19,8 @@ import JoltHumalis
     private var monde: OpaquePointer?
     private var numeros: [Int: Int32] = [:]
     private static var modeles = Set<String>()
-    private static let genres: [String: Int32] = ["cube": 0, "sphere": 1, "plan": 2, "mod": 3, "veh": 4, "perso": 5]
+    private static var terrains = Set<String>()
+    private static let genres: [String: Int32] = ["cube": 0, "sphere": 1, "plan": 2, "mod": 3, "veh": 4, "perso": 5, "terrain": 6]
 
     init() {
         monde = hp_monde_creer()
@@ -35,7 +36,7 @@ import JoltHumalis
         monde = nil
     }
 
-    func lire(_ liste: [Forme3dJeu], _ gravite: Double, _ modele: (String) -> Modele3dHumalis?) {
+    func lire(_ liste: [Forme3dJeu], _ gravite: Double, _ modele: (String) -> Modele3dHumalis?, _ terrain: (String) -> Terrain3dHumalis?) {
         guard let monde else { return }
         hp_lecture_debut(monde, gravite)
         numeros = [:]
@@ -50,6 +51,12 @@ import JoltHumalis
                     Self.modeles.insert(nom)
                 }
                 cle = nom
+            } else if genre == 6, let nomT = f.terrain {
+                if !Self.terrains.contains(nomT), let t = terrain(nomT) {
+                    t.hauteurs.withUnsafeBufferPointer { h in hp_terrain(nomT, h.baseAddress, Int32(t.colonnes), Int32(t.lignes)) }
+                    Self.terrains.insert(nomT)
+                }
+                cle = nomT
             }
             numeros[i] = hp_lecture_forme(monde, Int32(f.k), genre, Int32(f.ph), f.x, f.y, f.z, f.rx, f.ry, f.rz, f.l, f.h, f.p, f.r, f.e, f.masse, f.rebond, f.frottement, Int32(f.roues), f.rayonRoues, cle)
         }

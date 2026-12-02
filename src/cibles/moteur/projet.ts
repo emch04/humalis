@@ -34,6 +34,8 @@ import { MOTEUR_JS } from './execution.js';
 import { JEUX_CSS, JEUX_JS, cartesJs } from '../commun/jeux-web.js';
 import { JEUX3D_JS, dessins3dJs } from '../commun/jeux3d-web.js';
 import { PHYSIQUE_JS, VERSION_JOLT_JS } from '../commun/physique-web.js';
+import { TEXTURES_WEB_JS, emploieDesTexturesKtx2 } from '../commun/textures-ktx2.js';
+import { contenuBinaire } from '../binaire.js';
 import { CARTE_JS, NOMS_CARTE } from '../commun/gpu-web.js';
 import { LIGNES_NAVIGATEUR_JS, lignesViteJs } from '../commun/lignes-web.js';
 import { GenerateurMoteur, NOMS_RESERVES, type ContexteMoteur } from './page.js';
@@ -55,6 +57,8 @@ export interface OptionsMoteur {
   polices?: Map<string, string>;
   medias?: Map<string, InfoMedia>;
   images?: Map<string, string>;
+  /** Transcodeur WebAssembly Basis Universal (public/humalis/basis_transcoder.js/.wasm), fourni par la CLI si disponible. */
+  basisWeb?: ReadonlyMap<string, Buffer>;
   adresse?: string;
   /** Les modules et composants externes : leur nom de fichier et leur contenu. */
   externes?: Map<string, { nom: string; contenu: string; versions?: Record<string, string> }>;
@@ -386,7 +390,14 @@ document.title = ${traduit('Page introuvable')};
   }
   // La 3D : notre moteur de rendu sur WebGL 2 (commun/jeux3d-web.ts) ; il importe jeux.js.
   if (textes.some((c) => /from '\.\.\/humalis\/jeux3d\.js'|from '\.\/jeux3d\.js'/.test(c))) {
-    fichiers.set('src/humalis/jeux3d.js', JEUX3D_JS);
+    const avecKtx2 = emploieDesTexturesKtx2(application, options.medias);
+    const enteteKtx2 = avecKtx2 ? `import { chargerTextureKtx2Web } from './textures-ktx2.js';\n` : '';
+    const piedKtx2 = avecKtx2 ? `\ndefinirChargeurKtx2(chargerTextureKtx2Web);\n` : '';
+    fichiers.set('src/humalis/jeux3d.js', enteteKtx2 + JEUX3D_JS + piedKtx2);
+    if (avecKtx2) {
+      fichiers.set('src/humalis/textures-ktx2.js', TEXTURES_WEB_JS);
+      for (const [c, octets] of options.basisWeb ?? []) fichiers.set(c, contenuBinaire(octets.toString('base64')));
+    }
     const dessins = dessins3dJs(application.dessins3d);
     fichiers.set('src/humalis/dessins3d.js', dessins.registre);
     for (const [c, contenu] of dessins.fichiers) fichiers.set(c, contenu);
@@ -432,6 +443,7 @@ document.title = ${traduit('Page introuvable')};
   for (const [c, contenu] of copiesDesMedias(options.medias, 'public/video/', 'video')) fichiers.set(c, contenu);
   for (const [c, contenu] of copiesDesMedias(options.medias, 'public/modeles/', 'modele')) fichiers.set(c, contenu);
   for (const [c, contenu] of copiesDesMedias(options.medias, 'public/ciels/', 'ciel')) fichiers.set(c, contenu);
+  for (const [c, contenu] of copiesDesMedias(options.medias, 'public/terrains/', 'terrain')) fichiers.set(c, contenu);
   // « utiliser dossier "./images" » : tout le dossier, au même chemin depuis la racine du site.
   for (const [c, contenu] of copiesDesDossiers(options.medias, 'public/')) fichiers.set(c, contenu);
 

@@ -30,6 +30,7 @@ import { estLeMot } from './miseEnPage.js';
 import { commenceUneValeur } from './elements.js';
 import { analyserFormeAtmosphere, lireOptionOmbres, lireSansOmbre } from './atmosphere.js';
 import { lireOptionAnimation, lireOptionMelange, lireOptionVitesseAnimation } from './squelettes.js';
+import { analyserFormeTerrain } from './terrain.js';
 
 /** Ce que le parser prête à la 3D. */
 export interface Outils3d {
@@ -125,6 +126,8 @@ const DEGRES = ['degre', 'degres'];
 export function analyserForme3d(flux: FluxTokens, outils: Outils3d): FormeScene | undefined {
   const atmosphere = analyserFormeAtmosphere(flux, outils);
   if (atmosphere) return atmosphere;
+  const terrain = analyserFormeTerrain(flux, outils);
+  if (terrain) return terrain;
   const token = flux.actuel();
   const zero: Expression = { type: 'Nombre', valeur: 0, ligne: token.ligne };
   const base = { type: 'FormeScene' as const, x: zero, y: zero, ligne: token.ligne };
@@ -417,11 +420,18 @@ export function analyserMateriau(flux: FluxTokens, outils: Outils3d): Materiau {
     flux.avancer();
     if (nomOption === 'couleur') materiau.couleur = outils.couleur(flux);
     else if (nomOption === 'metal') materiau.metal = outils.expression(flux);
-    else if (nomOption === 'rugosite') materiau.rugosite = outils.expression(flux);
-    else if (nomOption === 'texture') {
+    else if (nomOption === 'rugosite') {
+      if (flux.actuel().type === 'CHAINE') materiau.carteRugosite = flux.avancer().valeur;
+      else materiau.rugosite = outils.expression(flux);
+    } else if (nomOption === 'texture') {
       if (flux.actuel().type !== 'CHAINE') throw new ErreurSyntaxique('l’image d’un matériau s’écrit entre guillemets, en toutes lettres : avec texture "peinture.png"', option.ligne);
       materiau.texture = flux.avancer().valeur;
-    } else throw new ErreurSyntaxique(`« ${option.original ?? option.valeur} » ne se règle pas sur un matériau. Réglages possibles : couleur, metal, rugosite, texture. Par exemple : ${EXEMPLES_3D.materiau}`, option.ligne);
+    } else if (nomOption === 'relief') {
+      if (flux.actuel().type !== 'CHAINE') throw new ErreurSyntaxique('la carte de relief d’un matériau s’écrit entre guillemets, en toutes lettres : avec relief "roche-relief.ktx2"', option.ligne);
+      materiau.relief = flux.avancer().valeur;
+    } else if (nomOption === 'repetition') {
+      materiau.repetition = outils.expression(flux);
+    } else throw new ErreurSyntaxique(`« ${option.original ?? option.valeur} » ne se règle pas sur un matériau. Réglages possibles : couleur, metal, rugosite, texture, relief, repetition. Par exemple : ${EXEMPLES_3D.materiau}`, option.ligne);
   } while (flux.accepter('MOT_CLE', 'et'));
   return materiau;
 }

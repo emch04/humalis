@@ -253,6 +253,53 @@ fn deformerNormaleHumalis(mPeau: mat4x4f, normale: vec3f) -> vec3f {
 }
 `;
 
+/**
+ * Matériaux riches et terrain (niveau 5C, phrases 45 et 47) :
+ * - relief (normales en espace tangent par repère cotangent issu des dérivées d'écran, sans changer les sommets) ;
+ * - mélange de pente au-delà de 35° (cos(35°) = 0.819152, transition douce jusqu'à 45° où cos(45°) = 0.707107).
+ * Écrit UNE seule fois ici puis traduit en GLSL ES 3.00, MSL, HLSL et WGSL.
+ */
+export const MATERIAU_RICHE = `
+fn appliquerReliefHumalis(n: vec3f, dp1: vec3f, dp2: vec3f, duv1: vec2f, duv2: vec2f, carteN: vec3f, actif: f32) -> vec3f {
+  if (actif < 0.5) {
+    return n;
+  }
+  let m: vec3f = carteN * 2.0 - vec3f(1.0, 1.0, 1.0);
+  let dp2perp: vec3f = cross(dp2, n);
+  let dp1perp: vec3f = cross(n, dp1);
+  let tangente: vec3f = dp2perp * duv1.x + dp1perp * duv2.x;
+  let bitangente: vec3f = dp2perp * duv1.y + dp1perp * duv2.y;
+  let normeMax: f32 = max(dot(tangente, tangente), dot(bitangente, bitangente));
+  if (normeMax < 0.00000001) {
+    return n;
+  }
+  let invMax: f32 = 1.0 / sqrt(normeMax);
+  let perturbee: vec3f = tangente * (invMax * m.x) + bitangente * (invMax * m.y) + n * m.z;
+  let l: f32 = length(perturbee);
+  return perturbee / max(l, 0.0001);
+}
+
+fn facteurPenteHumalis(normale: vec3f) -> f32 {
+  let ny: f32 = clamp(normale.y, 0.0, 1.0);
+  let t: f32 = clamp((0.819152 - ny) / 0.112045, 0.0, 1.0);
+  return t * t * (3.0 - 2.0 * t);
+}
+
+fn melangerCouleurPenteHumalis(base1: vec3f, base2: vec3f, poids: f32) -> vec3f {
+  return mix(base1, base2, vec3f(poids, poids, poids));
+}
+
+fn melangerScalairePenteHumalis(v1: f32, v2: f32, poids: f32) -> f32 {
+  return mix(v1, v2, poids);
+}
+
+fn melangerNormalePenteHumalis(n1: vec3f, n2: vec3f, poids: f32) -> vec3f {
+  let m: vec3f = mix(n1, n2, vec3f(poids, poids, poids));
+  let l: f32 = length(m);
+  return m / max(l, 0.0001);
+}
+`;
+
 /** Les ombres en cascades du soleil : 3 tranches autour de la caméra, 1024 × 1024 chacune. */
 export const CASCADES_OMBRES = 3;
 export const TAILLE_OMBRE = 1024;
@@ -356,6 +403,19 @@ uniform vec4 uCouleur;
 uniform float uMetal;
 uniform float uRugosite;
 uniform sampler2D uTexture;
+uniform sampler2D uRelief;
+uniform sampler2D uCarteRugosite;
+uniform float uRepetition;
+uniform float uReliefActif;
+uniform int uPenteActive;
+uniform vec4 uCouleurPente;
+uniform float uMetalPente;
+uniform float uRugositePente;
+uniform float uRepetitionPente;
+uniform float uReliefPenteActif;
+uniform sampler2D uTexturePente;
+uniform sampler2D uReliefPente;
+uniform sampler2D uCarteRugositePente;
 uniform vec3 uSoleilDirection;
 uniform vec3 uSoleil;
 uniform vec3 uAmbiante;
@@ -374,7 +434,7 @@ uniform samplerCube uReflets;
 uniform vec2 uBrouillard;
 uniform vec3 uBrouillardCouleur;
 out vec4 sortie;
-${traduireNuanceur(ECLAIRAGE + ATMOSPHERE, 'glsl')}
+${traduireNuanceur(ECLAIRAGE + ATMOSPHERE + MATERIAU_RICHE, 'glsl')}
 float calculerOmbreGl(vec3 position, vec3 n, vec3 versSoleil, float distVue) {
   if (uOmbresActives == 0 || uRecoitOmbre < 0.5 || distVue > uCoupesOmbres.z) return 1.0;
   int tranche = distVue < uCoupesOmbres.x ? 0 : (distVue < uCoupesOmbres.y ? 1 : 2);
@@ -396,28 +456,50 @@ float calculerOmbreGl(vec3 position, vec3 n, vec3 versSoleil, float distVue) {
   return mix(1.0, ombre, fondu);
 }
 void main() {
-  vec4 t = texture(uTexture, vUv);
+  vec2 uv1 = vUv * max(uRepetition, 0.0001);
+  vec4 t = texture(uTexture, uv1);
   vec3 base = uCouleur.rgb * pow(t.rgb, vec3(2.2));
-  vec3 n = normalize(vNormale);
-  if (!gl_FrontFacing) n = -n;
+  vec4 mr1 = texture(uCarteRugosite, uv1);
+  float metal = clamp(uMetal * mr1.b, 0.0, 1.0);
+  float rugosite = clamp(uRugosite * mr1.g, 0.0, 1.0);
+  vec3 nGeom = normalize(vNormale);
+  if (!gl_FrontFacing) nGeom = -nGeom;
+  vec3 dp1 = dFdx(vPosition);
+  vec3 dp2 = dFdy(vPosition);
+  vec3 n = appliquerReliefHumalis(nGeom, dp1, dp2, dFdx(uv1), dFdy(uv1), texture(uRelief, uv1).rgb, uReliefActif);
+  if (uPenteActive == 1) {
+    float poids = facteurPenteHumalis(nGeom);
+    if (poids > 0.001) {
+      vec2 uv2 = vUv * max(uRepetitionPente, 0.0001);
+      vec3 base2 = uCouleurPente.rgb * pow(texture(uTexturePente, uv2).rgb, vec3(2.2));
+      vec4 mr2 = texture(uCarteRugositePente, uv2);
+      float metal2 = clamp(uMetalPente * mr2.b, 0.0, 1.0);
+      float rugosite2 = clamp(uRugositePente * mr2.g, 0.0, 1.0);
+      vec3 n2 = appliquerReliefHumalis(nGeom, dp1, dp2, dFdx(uv2), dFdy(uv2), texture(uReliefPente, uv2).rgb, uReliefPenteActif);
+      base = melangerCouleurPenteHumalis(base, base2, poids);
+      metal = melangerScalairePenteHumalis(metal, metal2, poids);
+      rugosite = melangerScalairePenteHumalis(rugosite, rugosite2, poids);
+      n = melangerNormalePenteHumalis(n, n2, poids);
+    }
+  }
   vec3 versCam = uCamera - vPosition;
   float distCam = length(versCam);
   vec3 v = versCam / max(distCam, 0.0001);
   vec3 c = uAmbiante * base;
   float facteurOmbre = calculerOmbreGl(vPosition, n, -uSoleilDirection, distCam);
-  c += lumiereHumalis(n, v, -uSoleilDirection, uSoleil, base, uMetal, uRugosite) * facteurOmbre;
+  c += lumiereHumalis(n, v, -uSoleilDirection, uSoleil, base, metal, rugosite) * facteurOmbre;
   for (int i = 0; i < ${LUMIERES_MAX}; i++) {
     if (i >= uNombreLumieres) break;
     vec3 d = uLumieres[i].xyz - vPosition;
     float distance = max(length(d), 0.0001);
-    c += lumiereHumalis(n, v, d / distance, uCouleursLumieres[i] * attenuationHumalis(distance, uLumieres[i].w), base, uMetal, uRugosite);
+    c += lumiereHumalis(n, v, d / distance, uCouleursLumieres[i] * attenuationHumalis(distance, uLumieres[i].w), base, metal, rugosite);
   }
   if (uModeEnv > 0) {
     vec3 refDir = reflect(-v, n);
     vec3 env = uModeEnv == 2
-      ? decoderRgbmHumalis(textureLod(uReflets, refDir, clamp(uRugosite, 0.0, 1.0) * 3.0))
+      ? decoderRgbmHumalis(textureLod(uReflets, refDir, clamp(rugosite, 0.0, 1.0) * 3.0))
       : cielPhysiqueHumalis(refDir, uSoleilCiel, uNuagesCiel) * 0.45;
-    c += refletEnvironnementHumalis(n, v, base, uMetal, uRugosite, env);
+    c += refletEnvironnementHumalis(n, v, base, metal, rugosite, env);
   }
   sortie = vec4(finirAtmosphereHumalis(c, distCam, uBrouillard.x, uBrouillard.y, uBrouillardCouleur), 1.0);
 }

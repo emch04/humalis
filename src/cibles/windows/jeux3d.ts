@@ -7,7 +7,7 @@
  * comme les autres éléments (pas de fenêtre à part). Sans carte graphique (une machine virtuelle), Direct3D passe
  * par WARP, son moteur sur le processeur. Direct3D range la profondeur de 0 à 1, comme Metal.
  */
-import { traduireNuanceur, ECLAIRAGE, ATMOSPHERE, PEAU, LUMIERES_MAX, OS_MAX, CIEL, CASCADES_OMBRES, TAILLE_OMBRE } from '../commun/nuanceurs.js';
+import { traduireNuanceur, ECLAIRAGE, ATMOSPHERE, PEAU, MATERIAU_RICHE, LUMIERES_MAX, OS_MAX, CIEL, CASCADES_OMBRES, TAILLE_OMBRE } from '../commun/nuanceurs.js';
 
 /** Formatage des nombres propre à HLSL et C#. */
 const reelHlsl = (v: number) => (Number.isInteger(v) ? `${v}.0` : String(v));
@@ -37,6 +37,9 @@ cbuffer LumieresHumalis : register(b1) {
   float4 uBrouillard;
   float4 uBrouillardCouleur;
   float4 uSoleilCiel;
+  float4 uMateriauRiche;
+  float4 uCouleurPente;
+  float4 uReglagesPente;
 };
 cbuffer CielParamHumalis : register(b2) {
   float4x4 uInvVueProj;
@@ -50,6 +53,11 @@ cbuffer OsHumalis : register(b3) {
 Texture2D uTexture : register(t0);
 Texture2DArray<float> uOmbres : register(t1);
 TextureCube uReflets : register(t2);
+Texture2D uRelief : register(t3);
+Texture2D uCarteRugosite : register(t4);
+Texture2D uTexturePente : register(t5);
+Texture2D uReliefPente : register(t6);
+Texture2D uCarteRugositePente : register(t7);
 SamplerState uEchantillon : register(s0);
 SamplerComparisonState uEchantillonOmbre : register(s1);
 struct EntreeHumalis { float3 position : POSITION; float3 normale : NORMAL; float2 uv : TEXCOORD0; };
@@ -93,7 +101,7 @@ SortieHumalis sommetsPeauHumalis(EntreePeauHumalis e) {
   s.position = mul(uVueProjection, p);
   return s;
 }
-${traduireNuanceur(ECLAIRAGE + ATMOSPHERE, 'hlsl')}
+${traduireNuanceur(ECLAIRAGE + ATMOSPHERE + MATERIAU_RICHE, 'hlsl')}
 float calculerOmbreHlsl(float3 position, float3 n, float3 versSoleil, float distVue) {
   if (uCoupesOmbres.w < 0.5 || uReglages.w < 0.5 || distVue > uCoupesOmbres.z) return 1.0;
   int tranche = distVue < uCoupesOmbres.x ? 0 : (distVue < uCoupesOmbres.y ? 1 : 2);
@@ -118,30 +126,55 @@ float calculerOmbreHlsl(float3 position, float3 n, float3 versSoleil, float dist
   return lerp(1.0, ombre, fondu);
 }
 float4 pixelsHumalis(SortieHumalis e, bool devant : SV_IsFrontFace) : SV_TARGET {
-  float4 t = uTexture.Sample(uEchantillon, e.uv);
+  float2 uv1 = e.uv * max(uMateriauRiche.x, 0.0001);
+  float4 t = uTexture.Sample(uEchantillon, uv1);
   float3 base = uCouleur.rgb * pow(abs(t.rgb), float3(2.2, 2.2, 2.2));
-  float3 n = normalize(e.normale);
-  if (!devant) n = -n;
+  float4 mr1 = uCarteRugosite.Sample(uEchantillon, uv1);
+  float metal = clamp(uReglages.x * mr1.b, 0.0, 1.0);
+  float rugosite = clamp(uReglages.y * mr1.g, 0.0, 1.0);
+  float3 nGeo = normalize(e.normale);
+  if (!devant) nGeo = -nGeo;
+  float3 dpDx = ddx(e.monde);
+  float3 dpDy = -ddy(e.monde);
+  float2 duvDx = ddx(uv1);
+  float2 duvDy = -ddy(uv1);
+  float3 n = uMateriauRiche.y > 0.5 ? appliquerReliefHumalis(nGeo, dpDx, dpDy, duvDx, duvDy, uRelief.Sample(uEchantillon, uv1).rgb) : nGeo;
+  if (uMateriauRiche.z > 0.5) {
+    float fp = facteurPenteHumalis(nGeo.y);
+    float2 uv2 = e.uv * max(uReglagesPente.z, 0.0001);
+    float4 t2 = uTexturePente.Sample(uEchantillon, uv2);
+    float3 base2 = uCouleurPente.rgb * pow(abs(t2.rgb), float3(2.2, 2.2, 2.2));
+    float4 mr2 = uCarteRugositePente.Sample(uEchantillon, uv2);
+    float metal2 = clamp(uReglagesPente.x * mr2.b, 0.0, 1.0);
+    float rugosite2 = clamp(uReglagesPente.y * mr2.g, 0.0, 1.0);
+    float2 duv2Dx = ddx(uv2);
+    float2 duv2Dy = -ddy(uv2);
+    float3 n2 = uMateriauRiche.w > 0.5 ? appliquerReliefHumalis(nGeo, dpDx, dpDy, duv2Dx, duv2Dy, uReliefPente.Sample(uEchantillon, uv2).rgb) : nGeo;
+    base = melangerCouleurPenteHumalis(base, base2, fp);
+    metal = melangerScalairePenteHumalis(metal, metal2, fp);
+    rugosite = melangerScalairePenteHumalis(rugosite, rugosite2, fp);
+    n = melangerNormalePenteHumalis(n, n2, fp);
+  }
   float3 versCam = uCamera.xyz - e.monde;
   float distCam = length(versCam);
   float3 v = versCam / max(distCam, 0.0001);
   float3 c = uAmbiante.rgb * base;
   float facteurOmbre = calculerOmbreHlsl(e.monde, n, -uSoleilDirection.xyz, distCam);
-  c += lumiereHumalis(n, v, -uSoleilDirection.xyz, uSoleil.rgb, base, uReglages.x, uReglages.y) * facteurOmbre;
+  c += lumiereHumalis(n, v, -uSoleilDirection.xyz, uSoleil.rgb, base, metal, rugosite) * facteurOmbre;
   int nombre = (int)uReglages.z;
   for (int i = 0; i < ${LUMIERES_MAX}; i++) {
     if (i >= nombre) break;
     float3 d = uPositions[i].xyz - e.monde;
     float distance = max(length(d), 0.0001);
-    c += lumiereHumalis(n, v, d / distance, uCouleurs[i].rgb * attenuationHumalis(distance, uPositions[i].w), base, uReglages.x, uReglages.y);
+    c += lumiereHumalis(n, v, d / distance, uCouleurs[i].rgb * attenuationHumalis(distance, uPositions[i].w), base, metal, rugosite);
   }
   int modeEnv = (int)uBrouillard.z;
   if (modeEnv > 0) {
     float3 refDir = reflect(-v, n);
     float3 env = modeEnv == 2
-      ? decoderRgbmHumalis(uReflets.SampleLevel(uEchantillon, refDir, clamp(uReglages.y, 0.0, 1.0) * 3.0))
+      ? decoderRgbmHumalis(uReflets.SampleLevel(uEchantillon, refDir, clamp(rugosite, 0.0, 1.0) * 3.0))
       : cielPhysiqueHumalis(refDir, uSoleilCiel.xyz, uBrouillard.w) * 0.45;
-    c += refletEnvironnementHumalis(n, v, base, uReglages.x, uReglages.y, env);
+    c += refletEnvironnementHumalis(n, v, base, metal, rugosite, env);
   }
   return float4(finirAtmosphereHumalis(c, distCam, uBrouillard.x, uBrouillard.y, uBrouillardCouleur.rgb), 1.0);
 }
@@ -244,13 +277,16 @@ public sealed class Forme3dJeu
     public double MelangeFacteur { get; init; }
     public bool SansBoucle { get; init; }
     public double? VitesseAnim { get; init; }
+    public string? Terrain { get; init; }
+    public string? TerrainFichier { get; init; }
+    public string? MateriauPente { get; init; }
 }
 
 /// <summary>La physique d'une scène 3d (niveau 4) : fournie par Humalis/Physique.cs (Jolt) quand la page en a.</summary>
 public interface MondePhysique3d
 {
     /// <summary>Les formes de la scène, à cette lecture : chacune retrouve son corps, ou en crée un.</summary>
-    void Lire(List<Forme3dJeu> liste, double gravite, Func<string, Modele3dHumalis?> modele);
+    void Lire(List<Forme3dJeu> liste, double gravite, Func<string, Modele3dHumalis?> modele, Func<string, Terrain3dHumalis?>? terrain = null);
     /// <summary>La rotation (x, y, z, w) du corps de la forme numéro i, s'il bouge.</summary>
     float[]? Orientation(int i);
     /// <summary>« sans traverser les murs » : l'œil ramené devant le premier mur entre la cible et lui.</summary>
@@ -258,8 +294,201 @@ public interface MondePhysique3d
     void Fermer();
 }
 
-/// <summary>Un matériau d'une page : couleur, métal, rugosité, image de la couleur (dans les ressources).</summary>
-public sealed record Materiau3dJeu(string? Couleur = null, double Metal = 0, double Rugosite = 0.5, string? Texture = null);
+/// <summary>Un matériau d'une page : couleur, métal, rugosité, texture, relief, carte de rugosité, répétition.</summary>
+public sealed record Materiau3dJeu(
+    string? Couleur = null,
+    double Metal = 0,
+    double? Rugosite = null,
+    string? Texture = null,
+    string? Relief = null,
+    string? CarteRugosite = null,
+    double Repetition = 1.0
+);
+
+/// <summary>Pont optionnel vers Basis Universal (renseigné par Humalis/TexturesKtx2.cs quand la scène utilise .ktx2).</summary>
+public static class TranscodeurKtx2Humalis
+{
+    public static Func<byte[], int, (int Largeur, int Hauteur, int Format, byte[] Donnees, (int W, int H, int Off, int Len)[] Niveaux)?>? Transcoder;
+}
+
+/// <summary>Un terrain converti à la compilation (.hterr) : grille de hauteurs normalisées et normales précalculées.</summary>
+public sealed class Terrain3dHumalis
+{
+    public sealed record MaillageTuile(float[] P, float[] N, float[] U, uint[] I, int NbIndicesSurface);
+    public sealed record Tuile(double Cx, double Cy, double Cz, double Rayon, List<MaillageTuile> Niveaux);
+
+    public readonly int Colonnes;
+    public readonly int Lignes;
+    public readonly float[] Hauteurs;
+    public readonly float[] Normales;
+    public readonly double LargeurDefaut;
+    public readonly double ProfondeurDefaut;
+    public readonly double HauteurDefaut;
+    public readonly int TailleTuile;
+
+    public Terrain3dHumalis(int colonnes, int lignes, float[] hauteurs, float[] normales, double largeurDefaut = 100d, double profondeurDefaut = 100d, double hauteurDefaut = 20d, int tailleTuile = 16)
+    {
+        Colonnes = colonnes;
+        Lignes = lignes;
+        Hauteurs = hauteurs;
+        Normales = normales;
+        LargeurDefaut = largeurDefaut;
+        ProfondeurDefaut = profondeurDefaut;
+        HauteurDefaut = hauteurDefaut;
+        TailleTuile = Math.Max(4, tailleTuile);
+    }
+
+    public static Terrain3dHumalis? Lire(byte[] octets)
+    {
+        if (octets.Length < 12 || octets[0] != 'H' || octets[1] != 'T' || octets[2] != 'E' || octets[3] != 'R') return null;
+        var longueur = BitConverter.ToInt32(octets, 8);
+        if (longueur <= 0 || 12 + longueur > octets.Length) return null;
+        using var doc = JsonDocument.Parse(new ReadOnlyMemory<byte>(octets, 12, longueur));
+        var json = doc.RootElement;
+        var debut = 12 + longueur;
+        float[] F(string cle)
+        {
+            if (!json.TryGetProperty(cle, out var a) || a.ValueKind != JsonValueKind.Array || a.GetArrayLength() < 2) return Array.Empty<float>();
+            var off = debut + a[0].GetInt32();
+            var cnt = a[1].GetInt32();
+            if (off < 0 || cnt < 0 || off + cnt * 4 > octets.Length) return Array.Empty<float>();
+            var r = new float[cnt];
+            Buffer.BlockCopy(octets, off, r, 0, cnt * 4);
+            return r;
+        }
+        var cols = json.TryGetProperty("colonnes", out var ec) ? ec.GetInt32() : 0;
+        var ligs = json.TryGetProperty("lignes", out var el) ? el.GetInt32() : 0;
+        var h = F("hauteurs");
+        var norm = F("normales");
+        if (cols < 2 || ligs < 2 || h.Length < cols * ligs || norm.Length < cols * ligs * 3) return null;
+        var ld = json.TryGetProperty("largeurDefaut", out var eld) ? eld.GetDouble() : 100d;
+        var pd = json.TryGetProperty("profondeurDefaut", out var epd) ? epd.GetDouble() : 100d;
+        var hd = json.TryGetProperty("hauteurDefaut", out var ehd) ? ehd.GetDouble() : 20d;
+        var tt = json.TryGetProperty("tailleTuile", out var ett) ? ett.GetInt32() : 16;
+        return new Terrain3dHumalis(cols, ligs, h, norm, ld, pd, hd, tt);
+    }
+
+    public double HauteurLocale(double u, double v)
+    {
+        var uc = Math.Clamp(u, 0d, 1d);
+        var vc = Math.Clamp(v, 0d, 1d);
+        var fx = uc * (Colonnes - 1);
+        var fz = vc * (Lignes - 1);
+        var x0 = Math.Min(Colonnes - 1, (int)Math.Floor(fx));
+        var z0 = Math.Min(Lignes - 1, (int)Math.Floor(fz));
+        var x1 = Math.Min(Colonnes - 1, x0 + 1);
+        var z1 = Math.Min(Lignes - 1, z0 + 1);
+        var tx = fx - x0;
+        var tz = fz - z0;
+        double h00 = Hauteurs[z0 * Colonnes + x0], h10 = Hauteurs[z0 * Colonnes + x1];
+        double h01 = Hauteurs[z1 * Colonnes + x0], h11 = Hauteurs[z1 * Colonnes + x1];
+        var a = h00 + (h10 - h00) * tx;
+        var b = h01 + (h11 - h01) * tx;
+        return a + (b - a) * tz;
+    }
+
+    public double? HauteurMonde(double x, double z, double ox, double oy, double oz, double largeur, double profondeur, double hauteur)
+    {
+        if (largeur <= 0d || profondeur <= 0d) return null;
+        var u = (x - (ox - largeur * 0.5d)) / largeur;
+        var v = (z - (oz - profondeur * 0.5d)) / profondeur;
+        if (u < 0d || u > 1d || v < 0d || v > 1d) return null;
+        return oy + HauteurLocale(u, v) * hauteur;
+    }
+
+    public List<Tuile> ConstruireTuiles(float largeur, float profondeur, float hauteur)
+    {
+        var taille = Math.Max(4, TailleTuile);
+        var sx = (float)(LargeurDefaut / Math.Max(1e-6d, largeur));
+        var sy = (float)(hauteur / Math.Max(1e-6d, HauteurDefaut));
+        var sz = (float)(ProfondeurDefaut / Math.Max(1e-6d, profondeur));
+        var tuiles = new List<Tuile>();
+        for (var z0 = 0; z0 < Lignes - 1; z0 += taille)
+        {
+            var z1 = Math.Min(Lignes - 1, z0 + taille);
+            for (var x0 = 0; x0 < Colonnes - 1; x0 += taille)
+            {
+                var x1 = Math.Min(Colonnes - 1, x0 + taille);
+                float hMin = float.PositiveInfinity, hMax = float.NegativeInfinity;
+                for (var z = z0; z <= z1; z++) for (var x = x0; x <= x1; x++)
+                {
+                    var y = Hauteurs[z * Colonnes + x] * hauteur;
+                    if (y < hMin) hMin = y;
+                    if (y > hMax) hMax = y;
+                }
+                var profJupe = Math.Max(1.0f, Math.Max(hauteur * 0.05f, (hMax - hMin) * 0.5f));
+                var pasListe = new List<int> { 1 };
+                if (x1 - x0 >= 2 && z1 - z0 >= 2) pasListe.Add(2);
+                if (x1 - x0 >= 4 && z1 - z0 >= 4) pasListe.Add(4);
+                var niveaux = new List<MaillageTuile>();
+                foreach (var pas in pasListe)
+                {
+                    var xs = new List<int>(); for (var xx = x0; xx < x1; xx += pas) xs.Add(xx); xs.Add(x1);
+                    var zs = new List<int>(); for (var zz = z0; zz < z1; zz += pas) zs.Add(zz); zs.Add(z1);
+                    int nx = xs.Count, nz = zs.Count;
+                    var P = new List<float>(nx * nz * 3);
+                    var N = new List<float>(nx * nz * 3);
+                    var U = new List<float>(nx * nz * 2);
+                    var I = new List<uint>((nx - 1) * (nz - 1) * 6);
+                    for (var j = 0; j < nz; j++)
+                    {
+                        var gz = zs[j];
+                        var v = (float)gz / (Lignes - 1);
+                        var pz = (v - 0.5f) * profondeur;
+                        for (var i = 0; i < nx; i++)
+                        {
+                            var gx = xs[i];
+                            var u = (float)gx / (Colonnes - 1);
+                            var px = (u - 0.5f) * largeur;
+                            var idx = gz * Colonnes + gx;
+                            P.Add(px); P.Add(Hauteurs[idx] * hauteur); P.Add(pz);
+                            var nnx = Normales[idx * 3] * sx * sy;
+                            var nny = Normales[idx * 3 + 1];
+                            var nnz = Normales[idx * 3 + 2] * sz * sy;
+                            var nLen = Math.Max(1e-6f, MathF.Sqrt(nnx * nnx + nny * nny + nnz * nnz));
+                            N.Add(nnx / nLen); N.Add(nny / nLen); N.Add(nnz / nLen);
+                            U.Add(u); U.Add(v);
+                        }
+                    }
+                    for (var j = 0; j < nz - 1; j++) for (var i = 0; i < nx - 1; i++)
+                    {
+                        uint a = (uint)(j * nx + i), b = a + 1, c = a + (uint)nx, d = c + 1;
+                        I.Add(a); I.Add(c); I.Add(b); I.Add(b); I.Add(c); I.Add(d);
+                    }
+                    var nbSurface = I.Count;
+                    void Jupe(int[] bord)
+                    {
+                        var debutB = P.Count / 3;
+                        for (var k = 0; k < bord.Length; k++)
+                        {
+                            var s = bord[k];
+                            P.Add(P[s * 3]); P.Add(P[s * 3 + 1] - profJupe); P.Add(P[s * 3 + 2]);
+                            N.Add(N[s * 3]); N.Add(N[s * 3 + 1]); N.Add(N[s * 3 + 2]);
+                            U.Add(U[s * 2]); U.Add(U[s * 2 + 1]);
+                        }
+                        for (var k = 0; k < bord.Length - 1; k++)
+                        {
+                            uint t0 = (uint)bord[k], t1 = (uint)bord[k + 1], b0 = (uint)(debutB + k), b1 = (uint)(debutB + k + 1);
+                            I.Add(t0); I.Add(t1); I.Add(b0); I.Add(t1); I.Add(b1); I.Add(b0);
+                        }
+                    }
+                    var bN = new int[nx]; for (var i = 0; i < nx; i++) bN[i] = i;
+                    var bS = new int[nx]; for (var i = 0; i < nx; i++) bS[i] = (nz - 1) * nx + (nx - 1 - i);
+                    var bO = new int[nz]; for (var j = 0; j < nz; j++) bO[j] = (nz - 1 - j) * nx;
+                    var bE = new int[nz]; for (var j = 0; j < nz; j++) bE[j] = j * nx + (nx - 1);
+                    Jupe(bN); Jupe(bS); Jupe(bO); Jupe(bE);
+                    niveaux.Add(new MaillageTuile(P.ToArray(), N.ToArray(), U.ToArray(), I.ToArray(), nbSurface));
+                }
+                double u0 = (double)x0 / (Colonnes - 1), u1 = (double)x1 / (Colonnes - 1);
+                double v0 = (double)z0 / (Lignes - 1), v1 = (double)z1 / (Lignes - 1);
+                double cx = ((u0 + u1) * 0.5d - 0.5d) * largeur, cz = ((v0 + v1) * 0.5d - 0.5d) * profondeur, cy = (hMin + hMax) * 0.5d;
+                double dx = (u1 - u0) * largeur * 0.5d, dz = (v1 - v0) * profondeur * 0.5d, dy = (hMax - hMin) * 0.5d;
+                tuiles.Add(new Tuile(cx, cy, cz, Math.Sqrt(dx * dx + dy * dy + dz * dz), niveaux));
+            }
+        }
+        return tuiles;
+    }
+}
 
 /// <summary>Ce que reçoit un dessin écrit à la main, à chaque image : de quoi dessiner dans la passe de la scène.</summary>
 public sealed record Contexte3dHumalis(ID3D11Device Appareil, ID3D11DeviceContext Contexte, float[] VueProjection, float[] Modele, float[] Camera, double Temps, IReadOnlyDictionary<string, double> Reglages);
@@ -419,7 +648,7 @@ public sealed class Modele3dHumalis
     public sealed record Noeud(int[] Enfants, float[]? M, float[] T, float[] R, float[] S, int? Maillage, int? Peau);
     public sealed record Canal(int Noeud, string Chemin, float[] T, float[] V, bool Marche);
     public sealed record Piste(string Nom, float Duree, List<Canal> Canaux);
-    public sealed record Materiau(float[] Couleur, float Metal, float Rugosite, int? Texture);
+    public sealed record Materiau(float[] Couleur, float Metal, float Rugosite, int? Texture, int? Relief = null, int? CarteRugosite = null);
     public readonly List<List<Primitive>> Primitives = new();
     public readonly List<Materiau> Materiaux = new();
     public readonly List<byte[]> Images = new();
@@ -441,7 +670,7 @@ public sealed class Modele3dHumalis
         foreach (var l in json.GetProperty("maillages").EnumerateArray())
             Primitives.Add(l.EnumerateArray().Select(p => new Primitive(F(p.GetProperty("positions")), F(p.GetProperty("normales")), F(p.GetProperty("uvs")), Ent(p.GetProperty("indices")), p.TryGetProperty("articulations", out var j) ? F(j) : null, p.TryGetProperty("poids", out var w) ? F(w) : null, p.TryGetProperty("materiau", out var m) ? m.GetInt32() : -1)).ToList());
         foreach (var m in json.GetProperty("materiaux").EnumerateArray())
-            Materiaux.Add(new Materiau(D(m, "couleur", new float[] { 1, 1, 1, 1 }), m.TryGetProperty("metal", out var me) ? (float)me.GetDouble() : 1, m.TryGetProperty("rugosite", out var ru) ? (float)ru.GetDouble() : 1, m.TryGetProperty("texture", out var t) ? t.GetInt32() : null));
+            Materiaux.Add(new Materiau(D(m, "couleur", new float[] { 1, 1, 1, 1 }), m.TryGetProperty("metal", out var me) ? (float)me.GetDouble() : 1, m.TryGetProperty("rugosite", out var ru) ? (float)ru.GetDouble() : 1, m.TryGetProperty("texture", out var t) ? t.GetInt32() : null, m.TryGetProperty("relief", out var rl) ? rl.GetInt32() : null, m.TryGetProperty("carteRugosite", out var rg) ? rg.GetInt32() : null));
         foreach (var im in json.GetProperty("images").EnumerateArray())
             Images.Add(octets.AsSpan(debut + im.GetProperty("debut").GetInt32(), im.GetProperty("longueur").GetInt32()).ToArray());
         foreach (var n in json.GetProperty("noeuds").EnumerateArray())
@@ -677,6 +906,17 @@ public static class Camera3dHumalis
     internal static readonly HashSet<Scene3dHumalis> Scenes = new();
     /// <summary>« si l'utilisateur touche voiture » : un doigt posé sur une scène 3d, dont le rayon rencontre la fiche.</summary>
     public static bool ObjetTouche(object? f) => Boite3d.De(f) is Boite3d b && Scenes.Any(s => s.Touche(b));
+    /// <summary>« hauteur du terrain "…" a x, z » : altitude bilinéaire exacte, 0.0 hors du terrain.</summary>
+    public static double HauteurTerrain(string fichier, string ressource, double x, double z)
+    {
+        if (!double.IsFinite(x) || !double.IsFinite(z)) return 0d;
+        foreach (var s in Scenes)
+        {
+            var h = s.HauteurTerrain(fichier, ressource, x, z);
+            if (h is double v) return v;
+        }
+        return 0d;
+    }
 }
 
 /// <summary>Une scène 3d : dessinée par Direct3D 11 hors écran, recopiée dans une image à chaque image.</summary>
@@ -703,15 +943,19 @@ public sealed class Scene3dHumalis : FrameworkElement
     private ID3D11InputLayout? disposition, dispositionPeau;
     private ID3D11Buffer? cbObjet, cbLumieres, cbCiel, cbOs;
     private ID3D11SamplerState? echantillon, echantillonOmbre;
-    private ID3D11RasterizerState? raster, rasterOmbre;
+    private ID3D11RasterizerState? raster, rasterOmbre, rasterTerrain, rasterOmbreTerrain;
     private ID3D11DepthStencilState? avecProfondeur, sansProfondeur;
-    private ID3D11ShaderResourceView? blanc;
+    private ID3D11ShaderResourceView? blanc, normaleNeutre;
     private readonly Dictionary<string, (ID3D11Buffer P, ID3D11Buffer N, ID3D11Buffer U, ID3D11Buffer I, int Nombre)> tampons = new();
     private readonly Dictionary<string, (ID3D11Buffer P, ID3D11Buffer N, ID3D11Buffer U, ID3D11Buffer J, ID3D11Buffer W, ID3D11Buffer I, int Nombre)> tamponsPeau = new();
     private readonly Dictionary<string, Modele3dHumalis.EtatAnimModele> anims = new();
     private readonly float[] tamponOs = new float[${entierCs(OS_MAX)} * 16];
     private int dernierPasAnim = -1;
     private readonly Dictionary<string, Modele3dHumalis?> modeles = new();
+    private readonly Dictionary<string, Terrain3dHumalis?> terrains = new();
+    private sealed record TuileGpu(double Cx, double Cy, double Cz, double Rayon, List<(ID3D11Buffer P, ID3D11Buffer N, ID3D11Buffer U, ID3D11Buffer I, int Nombre, int NbSurface)> Niveaux);
+    private readonly Dictionary<string, List<TuileGpu>> tuilesTerrains = new();
+    private List<Forme3dJeu> dernieresFormes = new();
     private readonly Dictionary<string, ID3D11ShaderResourceView?> textures = new();
     private readonly Dictionary<string, (ID3D11ShaderResourceView Fond, ID3D11ShaderResourceView Reflets, float[] Horizon, float[] Ambiante)?> ciels = new();
     private readonly Dictionary<string, Dessin3dHumalis?> dessins = new();
@@ -850,16 +1094,20 @@ public sealed class Scene3dHumalis : FrameworkElement
                 new InputElementDescription("BLENDWEIGHT", 0, Format.R32G32B32A32_Float, 0, 4),
             }, codeVsPeau.Span);
             cbObjet = appareil.CreateBuffer(new BufferDescription(3 * 64, BindFlags.ConstantBuffer));
-            cbLumieres = appareil.CreateBuffer(new BufferDescription((10 + 2 * ${entierCs(LUMIERES_MAX)} + 4 * ${entierCs(CASCADES_OMBRES)}) * 16, BindFlags.ConstantBuffer));
+            cbLumieres = appareil.CreateBuffer(new BufferDescription((13 + 2 * ${entierCs(LUMIERES_MAX)} + 4 * ${entierCs(CASCADES_OMBRES)}) * 16, BindFlags.ConstantBuffer));
             cbCiel = appareil.CreateBuffer(new BufferDescription(7 * 16, BindFlags.ConstantBuffer));
             cbOs = appareil.CreateBuffer(new BufferDescription(${entierCs(OS_MAX)} * 64, BindFlags.ConstantBuffer));
-            echantillon = appareil.CreateSamplerState(new SamplerDescription(Filter.MinMagMipLinear, TextureAddressMode.Wrap));
+            echantillon = appareil.CreateSamplerState(new SamplerDescription(Filter.Anisotropic, TextureAddressMode.Wrap, TextureAddressMode.Wrap, TextureAddressMode.Wrap, 0, 8));
             echantillonOmbre = appareil.CreateSamplerState(new SamplerDescription(Filter.ComparisonMinMagLinearMipPoint, TextureAddressMode.Clamp, TextureAddressMode.Clamp, TextureAddressMode.Clamp, 0, 1, ComparisonFunction.LessEqual));
             raster = appareil.CreateRasterizerState(new RasterizerDescription(CullMode.None, FillMode.Solid) { FrontCounterClockwise = true, DepthClipEnable = true });
             rasterOmbre = appareil.CreateRasterizerState(new RasterizerDescription(CullMode.None, FillMode.Solid) { FrontCounterClockwise = true, DepthClipEnable = true, DepthBias = 2, SlopeScaledDepthBias = 4f });
+            rasterTerrain = appareil.CreateRasterizerState(new RasterizerDescription(CullMode.Back, FillMode.Solid) { FrontCounterClockwise = true, DepthClipEnable = true });
+            rasterOmbreTerrain = appareil.CreateRasterizerState(new RasterizerDescription(CullMode.Back, FillMode.Solid) { FrontCounterClockwise = true, DepthClipEnable = true, DepthBias = 2, SlopeScaledDepthBias = 4f });
             avecProfondeur = appareil.CreateDepthStencilState(new DepthStencilDescription(true, DepthWriteMask.All, ComparisonFunction.Less));
             sansProfondeur = appareil.CreateDepthStencilState(new DepthStencilDescription(false, DepthWriteMask.Zero, ComparisonFunction.Always));
-            blanc = Texture(new byte[] { 255, 255, 255, 255 }, 1, 1);
+            blanc = Texture(new byte[] { 255, 255, 255, 255 }, 1, 1, genererMips: false);
+            // Normale neutre (0.5, 0.5, 1.0) en ordre BGRA : B=255, G=128, R=128, A=255.
+            normaleNeutre = Texture(new byte[] { 255, 128, 128, 255 }, 1, 1, genererMips: false);
             ombreVideTex = appareil.CreateTexture2D(new Texture2DDescription(Format.R32_Typeless, 1, 1, ${CASCADES_OMBRES}, 1, BindFlags.ShaderResource | BindFlags.DepthStencil));
             ombreVideSrv = appareil.CreateShaderResourceView(ombreVideTex, new ShaderResourceViewDescription(ombreVideTex, ShaderResourceViewDimension.Texture2DArray, Format.R32_Float, 0, 1, 0, ${CASCADES_OMBRES}));
             cubeVideSrv = CreerCube(new[] { new byte[6 * 4] }, 1);
@@ -876,35 +1124,151 @@ public sealed class Scene3dHumalis : FrameworkElement
         image.Source = bitmap;
     }
 
-    private ID3D11ShaderResourceView Texture(byte[] bgra, int l, int h)
+    private ID3D11ShaderResourceView Texture(byte[] pixels, int l, int h, Format fmt = Format.B8G8R8A8_UNorm, int pitch = 0, bool genererMips = true)
     {
-        var poignee = GCHandle.Alloc(bgra, GCHandleType.Pinned);
+        var poignee = GCHandle.Alloc(pixels, GCHandleType.Pinned);
         try
         {
-            using var t = appareil!.CreateTexture2D(new Texture2DDescription(Format.B8G8R8A8_UNorm, (uint)l, (uint)h, 1, 1, BindFlags.ShaderResource), new[] { new SubresourceData(poignee.AddrOfPinnedObject(), (uint)(l * 4)) });
+            var ligne = pitch > 0 ? (uint)pitch : (uint)(l * 4);
+            if (genererMips && (l > 1 || h > 1) && (fmt == Format.B8G8R8A8_UNorm || fmt == Format.R8G8B8A8_UNorm))
+            {
+                using var t = appareil!.CreateTexture2D(new Texture2DDescription(fmt, (uint)l, (uint)h, 1, 0, BindFlags.ShaderResource | BindFlags.RenderTarget, ResourceUsage.Default, CpuAccessFlags.None, 1, 0, ResourceOptionFlags.GenerateMips));
+                ctx!.UpdateSubresource(t, 0, null, poignee.AddrOfPinnedObject(), ligne, 0);
+                var srv = appareil.CreateShaderResourceView(t);
+                ctx.GenerateMips(srv);
+                return srv;
+            }
+            using var t1 = appareil!.CreateTexture2D(new Texture2DDescription(fmt, (uint)l, (uint)h, 1, 1, BindFlags.ShaderResource), new[] { new SubresourceData(poignee.AddrOfPinnedObject(), ligne) });
+            return appareil.CreateShaderResourceView(t1);
+        }
+        finally { poignee.Free(); }
+    }
+
+    private ID3D11ShaderResourceView TextureNiveaux(byte[] donnees, int l, int h, Format fmt, (int W, int H, int Off, int Len)[] niveaux, bool compresse)
+    {
+        var poignee = GCHandle.Alloc(donnees, GCHandleType.Pinned);
+        try
+        {
+            var basePtr = poignee.AddrOfPinnedObject();
+            var sous = new SubresourceData[niveaux.Length];
+            for (var mip = 0; mip < niveaux.Length; mip++)
+            {
+                var niv = niveaux[mip];
+                var lw = Math.Max(1, niv.W);
+                var ligne = (uint)(compresse ? ((lw + 3) / 4) * 16 : lw * 4);
+                sous[mip] = new SubresourceData(basePtr + niv.Off, ligne);
+            }
+            using var t = appareil!.CreateTexture2D(new Texture2DDescription(fmt, (uint)l, (uint)h, 1, (uint)niveaux.Length, BindFlags.ShaderResource), sous);
             return appareil.CreateShaderResourceView(t);
         }
         finally { poignee.Free(); }
     }
 
-    /// <summary>Une image (PNG, JPEG, WebP) en texture : décodée par Windows, lue une fois.</summary>
-    private ID3D11ShaderResourceView? TextureDe(string cle, Func<byte[]?> octets)
+    private static bool EstKtx2(byte[] b)
     {
-        if (textures.TryGetValue(cle, out var t)) return t ?? blanc;
+        if (b.Length < 104) return false;
+        ReadOnlySpan<byte> sig = stackalloc byte[] { 0xAB, 0x4B, 0x54, 0x58, 0x20, 0x32, 0x30, 0xBB, 0x0D, 0x0A, 0x1A, 0x0A };
+        for (var i = 0; i < sig.Length; i++) if (b[i] != sig[i]) return false;
+        return true;
+    }
+
+    private ID3D11ShaderResourceView? ChargerKtx2(byte[] b)
+    {
+        var vkFormat = BitConverter.ToUInt32(b, 12);
+        var l = (int)BitConverter.ToUInt32(b, 20);
+        var h = (int)BitConverter.ToUInt32(b, 24);
+        var supercomp = BitConverter.ToUInt32(b, 44);
+        var nivOff = (int)BitConverter.ToUInt64(b, 80);
+        var nivLen = (int)BitConverter.ToUInt64(b, 88);
+        if (l <= 0 || h <= 0) return null;
+        if ((vkFormat == 37 || vkFormat == 43) && nivOff >= 0 && nivOff + nivLen <= b.Length)
+        {
+            byte[] rgba;
+            if (supercomp == 3)
+            {
+                using var entree = new MemoryStream(b, nivOff, nivLen);
+                using var zlib = new System.IO.Compression.ZLibStream(entree, System.IO.Compression.CompressionMode.Decompress);
+                using var sortie = new MemoryStream();
+                zlib.CopyTo(sortie);
+                rgba = sortie.ToArray();
+            }
+            else
+            {
+                rgba = new byte[nivLen];
+                Array.Copy(b, nivOff, rgba, 0, nivLen);
+            }
+            if (rgba.Length >= l * h * 4) return Texture(rgba, l, h, Format.R8G8B8A8_UNorm, l * 4, genererMips: true);
+        }
+        if (TranscodeurKtx2Humalis.Transcoder is { } trans)
+        {
+            // 2 = BC7 (Format.BC7_UNorm, 16 octets par bloc 4x4), 0 = RGBA8 repli.
+            var res = trans(b, 2);
+            if (res is var (tw, th, fmt, donnees, niveaux) && tw > 0 && th > 0 && donnees.Length > 0)
+            {
+                var nivs = niveaux.Length > 0 ? niveaux : new[] { (tw, th, 0, donnees.Length) };
+                if (fmt == 2) return TextureNiveaux(donnees, tw, th, Format.BC7_UNorm, nivs, compresse: true);
+                if (nivs.Length > 1) return TextureNiveaux(donnees, tw, th, Format.R8G8B8A8_UNorm, nivs, compresse: false);
+                return Texture(donnees, tw, th, Format.R8G8B8A8_UNorm, tw * 4, genererMips: true);
+            }
+        }
+        return null;
+    }
+
+    /// <summary>Une image (PNG, JPEG, WebP, KTX2) en texture : décodée une fois.</summary>
+    private ID3D11ShaderResourceView? TextureDe(string cle, Func<byte[]?> octets, ID3D11ShaderResourceView? defaut = null)
+    {
+        var repli = defaut ?? blanc;
+        if (textures.TryGetValue(cle, out var t)) return t ?? repli;
         ID3D11ShaderResourceView? r = null;
         try
         {
             if (octets() is byte[] b)
             {
-                var image = new FormatConvertedBitmap(BitmapFrame.Create(new MemoryStream(b), BitmapCreateOptions.None, BitmapCacheOption.OnLoad), PixelFormats.Bgra32, null, 0);
-                var pixels = new byte[image.PixelWidth * image.PixelHeight * 4];
-                image.CopyPixels(pixels, image.PixelWidth * 4, 0);
-                r = Texture(pixels, image.PixelWidth, image.PixelHeight);
+                if (EstKtx2(b)) r = ChargerKtx2(b);
+                else
+                {
+                    var image = new FormatConvertedBitmap(BitmapFrame.Create(new MemoryStream(b), BitmapCreateOptions.None, BitmapCacheOption.OnLoad), PixelFormats.Bgra32, null, 0);
+                    var pixels = new byte[image.PixelWidth * image.PixelHeight * 4];
+                    image.CopyPixels(pixels, image.PixelWidth * 4, 0);
+                    r = Texture(pixels, image.PixelWidth, image.PixelHeight);
+                }
             }
         }
         catch (Exception erreur) { Debug.WriteLine($"Humalis : la texture « {cle} » ne se lit pas : {erreur.Message}"); }
         textures[cle] = r;
-        return r ?? blanc;
+        return r ?? repli;
+    }
+
+    private Terrain3dHumalis? TerrainDe(string nom)
+    {
+        if (terrains.TryGetValue(nom, out var t)) return t;
+        try { t = Medias.Adresse(nom) is Uri u ? Terrain3dHumalis.Lire(File.ReadAllBytes(u.LocalPath)) : null; }
+        catch (Exception erreur) { Debug.WriteLine($"Humalis : le terrain « {nom} » ne se lit pas : {erreur.Message}"); t = null; }
+        return terrains[nom] = t;
+    }
+
+    private List<TuileGpu>? TuilesTerrain(string nom, double l, double p, double h)
+    {
+        var cle = $"{nom}#{l}#{p}#{h}";
+        if (tuilesTerrains.TryGetValue(cle, out var exist)) return exist;
+        if (TerrainDe(nom) is not Terrain3dHumalis t) return null;
+        var liste = t.ConstruireTuiles((float)l, (float)p, (float)h).Select(tuile =>
+            new TuileGpu(tuile.Cx, tuile.Cy, tuile.Cz, tuile.Rayon, tuile.Niveaux.Select(m =>
+            {
+                var g = Tampon(m.P, m.N, m.U, m.I, false);
+                return (g.P, g.N, g.U, g.I, g.Nombre, m.NbIndicesSurface);
+            }).ToList())
+        ).ToList();
+        tuilesTerrains[cle] = liste;
+        return liste;
+    }
+
+    internal double? HauteurTerrain(string fichier, string ressource, double x, double z)
+    {
+        var f = dernieresFormes.FirstOrDefault(item => item.Genre == "terrain" && (item.TerrainFichier == fichier || item.Terrain == ressource));
+        if (f is null) return null;
+        var t = TerrainDe(f.Terrain ?? ressource);
+        return t?.HauteurMonde(x, z, f.X, f.Y, f.Z, f.L, f.P, f.H) ?? 0d;
     }
 
     private (ID3D11Buffer P, ID3D11Buffer N, ID3D11Buffer U, ID3D11Buffer I, int Nombre) Tampon(float[] P, float[] N, float[] U, uint[] I, bool dynamique)
@@ -1037,8 +1401,9 @@ public sealed class Scene3dHumalis : FrameworkElement
             var h = Math.Max(1, (int)Math.Round(l * hauteur / largeur));
             Preparer(l, h);
             var liste = Effet.SansSuivre(() => formes());
+            dernieresFormes = liste;
             // La physique (niveau 4) : chaque forme solide retrouve son corps, ou en crée un.
-            monde?.Lire(liste, gravite?.Invoke() ?? 9.81, ModeleDe);
+            monde?.Lire(liste, gravite?.Invoke() ?? 9.81, ModeleDe, TerrainDe);
             Rendre(l, h, liste, Effet.SansSuivre(() => materiaux()));
         }
         catch (Exception erreur)
@@ -1173,6 +1538,24 @@ public sealed class Scene3dHumalis : FrameworkElement
                             }
                         }
                     }
+                    else if (f.Genre == "terrain" && f.Terrain is string nomTerr && TuilesTerrain(nomTerr, f.L, f.P, f.H) is List<TuileGpu> tuilesO)
+                    {
+                        if (ombrePeauActif) { c.IASetInputLayout(disposition); c.VSSetShader(vsOmbre); ombrePeauActif = false; }
+                        var matT = M3.TRS(position, new[] { 0f, 0f, 0f, 1f }, new[] { 1f, 1f, 1f });
+                        c.UpdateSubresource<float>(matT.Concat(matL).Concat(M3.Identite).ToArray(), cbObjet!);
+                        var distMax = Math.Max(f.L, f.P);
+                        c.RSSetState(rasterOmbreTerrain);
+                        foreach (var tuile in tuilesO)
+                        {
+                            var d = Math.Sqrt((f.X + tuile.Cx - o[0]) * (f.X + tuile.Cx - o[0]) + (f.Y + tuile.Cy - o[1]) * (f.Y + tuile.Cy - o[1]) + (f.Z + tuile.Cz - o[2]) * (f.Z + tuile.Cz - o[2]));
+                            var lod = d > distMax * 0.7d ? tuile.Niveaux.Count - 1 : d > distMax * 0.35d ? Math.Min(1, tuile.Niveaux.Count - 1) : 0;
+                            var nv = tuile.Niveaux[lod];
+                            c.IASetVertexBuffers(0, new[] { nv.P, nv.N, nv.U }, new uint[] { 12, 12, 8 }, new uint[] { 0, 0, 0 });
+                            c.IASetIndexBuffer(nv.I, Format.R32_UInt, 0);
+                            c.DrawIndexed((uint)nv.NbSurface, 0, 0);
+                        }
+                        c.RSSetState(rasterOmbre);
+                    }
                 }
             }
         }
@@ -1216,7 +1599,7 @@ public sealed class Scene3dHumalis : FrameworkElement
         c.PSSetShaderResource(1, (cascades is not null ? ombreSrv : ombreVideSrv)!);
         c.PSSetShaderResource(2, (pano?.Reflets ?? cubeVideSrv)!);
         var baseOmbres = (6 + 2 * ${entierCs(LUMIERES_MAX)}) * 4;
-        var lum = new float[(10 + 2 * ${entierCs(LUMIERES_MAX)} + 4 * ${entierCs(CASCADES_OMBRES)}) * 4];
+        var lum = new float[(13 + 2 * ${entierCs(LUMIERES_MAX)} + 4 * ${entierCs(CASCADES_OMBRES)}) * 4];
         lum[0] = (float)o[0]; lum[1] = (float)o[1]; lum[2] = (float)o[2];
         lum[12] = (float)dir[0]; lum[13] = (float)dir[1]; lum[14] = (float)dir[2];
         lum[16] = cs[0] * force; lum[17] = cs[1] * force; lum[18] = cs[2] * force;
@@ -1253,31 +1636,62 @@ public sealed class Scene3dHumalis : FrameworkElement
         lum[basePostOmbres + 12] = (float)soleilVers[0]; lum[basePostOmbres + 13] = (float)soleilVers[1]; lum[basePostOmbres + 14] = (float)soleilVers[2];
 
         var peauActif = false;
-        void Tracer((ID3D11Buffer P, ID3D11Buffer N, ID3D11Buffer U, ID3D11Buffer I, int Nombre) g, float[] modele, float[] couleur, double metal, double rugosite, ID3D11ShaderResourceView? tex, bool recoitOmbre)
+        void RemplirMateriauRiche(
+            float[] couleur, double metal, double rugosite, bool recoitOmbre,
+            ID3D11ShaderResourceView? tex, ID3D11ShaderResourceView? relief, ID3D11ShaderResourceView? carteRug, double repetition,
+            (float[] Couleur, double Metal, double Rugosite, ID3D11ShaderResourceView? Tex, ID3D11ShaderResourceView? Relief, ID3D11ShaderResourceView? CarteRug, double Repetition)? pente)
+        {
+            lum[4] = couleur[0]; lum[5] = couleur[1]; lum[6] = couleur[2]; lum[7] = 1;
+            lum[8] = (float)Math.Max(0, Math.Min(1, metal)); lum[9] = (float)Math.Max(0, Math.Min(1, rugosite)); lum[10] = lumieres.Count; lum[11] = recoitOmbre ? 1f : 0f;
+            lum[basePostOmbres + 16] = (float)Math.Max(0.0001d, repetition);
+            lum[basePostOmbres + 17] = relief is not null ? 1f : 0f;
+            lum[basePostOmbres + 18] = pente is not null ? 1f : 0f;
+            lum[basePostOmbres + 19] = pente?.Relief is not null ? 1f : 0f;
+            if (pente is var (pc, pm, pr, pTex, pRel, pRug, pRep))
+            {
+                lum[basePostOmbres + 20] = pc[0]; lum[basePostOmbres + 21] = pc[1]; lum[basePostOmbres + 22] = pc[2]; lum[basePostOmbres + 23] = 1f;
+                lum[basePostOmbres + 24] = (float)Math.Max(0, Math.Min(1, pm));
+                lum[basePostOmbres + 25] = (float)Math.Max(0, Math.Min(1, pr));
+                lum[basePostOmbres + 26] = (float)Math.Max(0.0001d, pRep);
+                lum[basePostOmbres + 27] = 0f;
+                c.PSSetShaderResource(5, (pTex ?? blanc)!);
+                c.PSSetShaderResource(6, (pRel ?? normaleNeutre)!);
+                c.PSSetShaderResource(7, (pRug ?? blanc)!);
+            }
+            else
+            {
+                lum[basePostOmbres + 20] = 1f; lum[basePostOmbres + 21] = 1f; lum[basePostOmbres + 22] = 1f; lum[basePostOmbres + 23] = 1f;
+                lum[basePostOmbres + 24] = 0f; lum[basePostOmbres + 25] = 0.5f; lum[basePostOmbres + 26] = 1f; lum[basePostOmbres + 27] = 0f;
+                c.PSSetShaderResource(5, blanc!);
+                c.PSSetShaderResource(6, normaleNeutre!);
+                c.PSSetShaderResource(7, blanc!);
+            }
+            c.UpdateSubresource<float>(lum, cbLumieres!);
+            c.PSSetShaderResource(0, (tex ?? blanc)!);
+            c.PSSetShaderResource(3, (relief ?? normaleNeutre)!);
+            c.PSSetShaderResource(4, (carteRug ?? blanc)!);
+        }
+        void Tracer((ID3D11Buffer P, ID3D11Buffer N, ID3D11Buffer U, ID3D11Buffer I, int Nombre) g, float[] modele, float[] couleur, double metal, double rugosite, ID3D11ShaderResourceView? tex, bool recoitOmbre, ID3D11ShaderResourceView? relief = null, ID3D11ShaderResourceView? carteRug = null, double repetition = 1.0, (float[] Couleur, double Metal, double Rugosite, ID3D11ShaderResourceView? Tex, ID3D11ShaderResourceView? Relief, ID3D11ShaderResourceView? CarteRug, double Repetition)? pente = null)
         {
             if (peauActif) { c.IASetInputLayout(disposition); c.VSSetShader(vs); peauActif = false; }
             c.UpdateSubresource<float>(modele.Concat(vp).Concat(M3.Normales(modele)).ToArray(), cbObjet!);
-            lum[4] = couleur[0]; lum[5] = couleur[1]; lum[6] = couleur[2]; lum[7] = 1;
-            lum[8] = (float)Math.Max(0, Math.Min(1, metal)); lum[9] = (float)Math.Max(0, Math.Min(1, rugosite)); lum[10] = lumieres.Count; lum[11] = recoitOmbre ? 1f : 0f;
-            c.UpdateSubresource<float>(lum, cbLumieres!);
-            c.PSSetShaderResource(0, (tex ?? blanc)!);
+            RemplirMateriauRiche(couleur, metal, rugosite, recoitOmbre, tex, relief, carteRug, repetition, pente);
             c.IASetVertexBuffers(0, new[] { g.P, g.N, g.U }, new uint[] { 12, 12, 8 }, new uint[] { 0, 0, 0 });
             c.IASetIndexBuffer(g.I, Format.R32_UInt, 0);
             c.DrawIndexed((uint)g.Nombre, 0, 0);
         }
-        void TracerPeau((ID3D11Buffer P, ID3D11Buffer N, ID3D11Buffer U, ID3D11Buffer J, ID3D11Buffer W, ID3D11Buffer I, int Nombre) g, float[] modele, float[] couleur, double metal, double rugosite, ID3D11ShaderResourceView? tex, bool recoitOmbre)
+        void TracerPeau((ID3D11Buffer P, ID3D11Buffer N, ID3D11Buffer U, ID3D11Buffer J, ID3D11Buffer W, ID3D11Buffer I, int Nombre) g, float[] modele, float[] couleur, double metal, double rugosite, ID3D11ShaderResourceView? tex, bool recoitOmbre, ID3D11ShaderResourceView? relief = null, ID3D11ShaderResourceView? carteRug = null)
         {
             if (!peauActif) { c.IASetInputLayout(dispositionPeau); c.VSSetShader(vsPeau); peauActif = true; }
             c.UpdateSubresource<float>(tamponOs, cbOs!);
             c.UpdateSubresource<float>(modele.Concat(vp).Concat(M3.Normales(modele)).ToArray(), cbObjet!);
-            lum[4] = couleur[0]; lum[5] = couleur[1]; lum[6] = couleur[2]; lum[7] = 1;
-            lum[8] = (float)Math.Max(0, Math.Min(1, metal)); lum[9] = (float)Math.Max(0, Math.Min(1, rugosite)); lum[10] = lumieres.Count; lum[11] = recoitOmbre ? 1f : 0f;
-            c.UpdateSubresource<float>(lum, cbLumieres!);
-            c.PSSetShaderResource(0, (tex ?? blanc)!);
+            RemplirMateriauRiche(couleur, metal, rugosite, recoitOmbre, tex, relief, carteRug, 1.0, null);
             c.IASetVertexBuffers(0, new[] { g.P, g.N, g.U, g.J, g.W }, new uint[] { 12, 12, 8, 16, 16 }, new uint[] { 0, 0, 0, 0, 0 });
             c.IASetIndexBuffer(g.I, Format.R32_UInt, 0);
             c.DrawIndexed((uint)g.Nombre, 0, 0);
         }
+        ID3D11ShaderResourceView? TexRessource(string? nom, ID3D11ShaderResourceView? defaut = null) =>
+            nom is string nt ? TextureDe(nt, () => Medias.Adresse(nt) is Uri u ? File.ReadAllBytes(u.LocalPath) : null, defaut) : null;
         for (var numero = 0; numero < liste.Count; numero++)
         {
             var f = liste[numero];
@@ -1289,8 +1703,11 @@ public sealed class Scene3dHumalis : FrameworkElement
             {
                 var taille = f.Genre == "sphere" ? new[] { (float)(2 * f.R), (float)(2 * f.R), (float)(2 * f.R) } : new[] { (float)f.L, f.Genre == "plan" ? 1 : (float)f.H, (float)f.P };
                 var mat = f.Materiau is string nm && mats.TryGetValue(nm, out var mm) ? mm : null;
-                var tex = mat?.Texture is string nt ? TextureDe(nt, () => Medias.Adresse(nt) is Uri u ? File.ReadAllBytes(u.LocalPath) : null) : null;
-                Tracer(tampons[f.Genre], M3.TRS(position, rotation, taille.Select(t => t * e).ToArray()), M3.Lineaire(mat?.Couleur ?? f.Couleur, new[] { 0.8f, 0.8f, 0.8f }), mat?.Metal ?? 0, mat?.Rugosite ?? 0.5, tex, !f.SansOmbre);
+                var tex = TexRessource(mat?.Texture);
+                var relief = TexRessource(mat?.Relief, normaleNeutre);
+                var carteRug = TexRessource(mat?.CarteRugosite);
+                var rugVal = mat?.Rugosite ?? (mat?.CarteRugosite is not null ? 1.0 : 0.5);
+                Tracer(tampons[f.Genre], M3.TRS(position, rotation, taille.Select(t => t * e).ToArray()), M3.Lineaire(mat?.Couleur ?? f.Couleur, new[] { 0.8f, 0.8f, 0.8f }), mat?.Metal ?? 0, rugVal, tex, !f.SansOmbre, relief, carteRug, mat?.Repetition ?? 1.0);
             }
             else if (f.Genre is "mod" or "veh" && f.Modele is string nom && posesParForme.TryGetValue(numero, out var info))
             {
@@ -1306,21 +1723,50 @@ public sealed class Scene3dHumalis : FrameworkElement
                         var mat = p.Materiau >= 0 && p.Materiau < modele.Materiaux.Count ? modele.Materiaux[p.Materiau] : null;
                         var couleur = mat?.Couleur ?? new[] { 0.8f, 0.8f, 0.8f, 1 };
                         var tex = mat?.Texture is int idx ? TextureDe($"{nom}#image{idx}", () => idx < modele.Images.Count ? modele.Images[idx] : null) : null;
+                        var relief = mat?.Relief is int idxR ? TextureDe($"{nom}#relief{idxR}", () => idxR < modele.Images.Count ? modele.Images[idxR] : null, normaleNeutre) : null;
+                        var carteRug = mat?.CarteRugosite is int idxG ? TextureDe($"{nom}#rug{idxG}", () => idxG < modele.Images.Count ? modele.Images[idxG] : null) : null;
                         if (noeud.Peau is int peau && p.J is not null && p.W is not null)
                         {
                             var cleP = $"{nom}#{maillage}#{k}#peau";
                             if (!tamponsPeau.TryGetValue(cleP, out var tp)) tamponsPeau[cleP] = tp = TamponPeau(p.P, p.N, p.U, p.J, p.W, p.I);
                             modele.MatricesOs(peau, mondes, tamponOs);
-                            TracerPeau(tp, racine, couleur, mat?.Metal ?? 0, mat?.Rugosite ?? 0.5, tex, !f.SansOmbre);
+                            TracerPeau(tp, racine, couleur, mat?.Metal ?? 0, mat?.Rugosite ?? 0.5, tex, !f.SansOmbre, relief, carteRug);
                         }
                         else
                         {
                             var cle = $"{nom}#{maillage}#{k}";
                             if (!tampons.TryGetValue(cle, out var t)) tampons[cle] = t = Tampon(p.P, p.N, p.U, p.I, false);
-                            Tracer(t, M3.Multiplier(racine, mondes[i]), couleur, mat?.Metal ?? 0, mat?.Rugosite ?? 0.5, tex, !f.SansOmbre);
+                            Tracer(t, M3.Multiplier(racine, mondes[i]), couleur, mat?.Metal ?? 0, mat?.Rugosite ?? 0.5, tex, !f.SansOmbre, relief, carteRug);
                         }
                     }
                 }
+            }
+            else if (f.Genre == "terrain" && f.Terrain is string nomTerr && TuilesTerrain(nomTerr, f.L, f.P, f.H) is List<TuileGpu> tuiles)
+            {
+                var mat = f.Materiau is string nm && mats.TryGetValue(nm, out var mm) ? mm : null;
+                var tex = TexRessource(mat?.Texture);
+                var relief = TexRessource(mat?.Relief, normaleNeutre);
+                var carteRug = TexRessource(mat?.CarteRugosite);
+                var rugVal = mat?.Rugosite ?? (mat?.CarteRugosite is not null ? 1.0 : 0.5);
+                var matP = f.MateriauPente is string nmp && mats.TryGetValue(nmp, out var mmp) ? mmp : null;
+                (float[] Couleur, double Metal, double Rugosite, ID3D11ShaderResourceView? Tex, ID3D11ShaderResourceView? Relief, ID3D11ShaderResourceView? CarteRug, double Repetition)? pente = null;
+                if (matP is not null)
+                {
+                    var rugP = matP.Rugosite ?? (matP.CarteRugosite is not null ? 1.0 : 0.5);
+                    pente = (M3.Lineaire(matP.Couleur, new[] { 0.8f, 0.8f, 0.8f }), matP.Metal, rugP, TexRessource(matP.Texture), TexRessource(matP.Relief, normaleNeutre), TexRessource(matP.CarteRugosite), matP.Repetition);
+                }
+                var matT = M3.TRS(position, new[] { 0f, 0f, 0f, 1f }, new[] { 1f, 1f, 1f });
+                var colBase = M3.Lineaire(mat?.Couleur ?? f.Couleur, new[] { 0.8f, 0.8f, 0.8f });
+                var distMax = Math.Max(f.L, f.P);
+                c.RSSetState(rasterTerrain);
+                foreach (var tuile in tuiles)
+                {
+                    var d = Math.Sqrt((f.X + tuile.Cx - o[0]) * (f.X + tuile.Cx - o[0]) + (f.Y + tuile.Cy - o[1]) * (f.Y + tuile.Cy - o[1]) + (f.Z + tuile.Cz - o[2]) * (f.Z + tuile.Cz - o[2]));
+                    var lod = d > distMax * 0.7d ? tuile.Niveaux.Count - 1 : d > distMax * 0.35d ? Math.Min(1, tuile.Niveaux.Count - 1) : 0;
+                    var nv = tuile.Niveaux[lod];
+                    Tracer((nv.P, nv.N, nv.U, nv.I, nv.Nombre), matT, colBase, mat?.Metal ?? 0, rugVal, tex, !f.SansOmbre, relief, carteRug, mat?.Repetition ?? 1.0, pente);
+                }
+                c.RSSetState(raster);
             }
         }
         // Les dessins écrits à la main : après les formes, dans la même passe.
@@ -1406,13 +1852,15 @@ public sealed class Scene3dHumalis : FrameworkElement
         tampons.Clear();
         foreach (var tp in tamponsPeau.Values) { tp.P.Dispose(); tp.N.Dispose(); tp.U.Dispose(); tp.J.Dispose(); tp.W.Dispose(); tp.I.Dispose(); }
         tamponsPeau.Clear();
+        foreach (var lt in tuilesTerrains.Values) foreach (var tuile in lt) foreach (var nv in tuile.Niveaux) { nv.P.Dispose(); nv.N.Dispose(); nv.U.Dispose(); nv.I.Dispose(); }
+        tuilesTerrains.Clear();
         foreach (var t in textures.Values) t?.Dispose();
         textures.Clear();
         foreach (var ci in ciels.Values) { ci?.Fond.Dispose(); ci?.Reflets.Dispose(); }
         ciels.Clear();
         if (vuesOmbre is not null) foreach (var vo in vuesOmbre) vo?.Dispose();
         vuesOmbre = null;
-        foreach (var d in new IDisposable?[] { vueCible, vueProfondeur, cible, copie, profondeur, ombreSrv, ombreTex, ombreVideSrv, ombreVideTex, cubeVideSrv, vs, vsPeau, ps, vsCiel, psCiel, vsOmbre, vsOmbrePeau, disposition, dispositionPeau, cbObjet, cbLumieres, cbCiel, cbOs, echantillon, echantillonOmbre, raster, rasterOmbre, avecProfondeur, sansProfondeur, blanc, ctx, appareil }) d?.Dispose();
+        foreach (var d in new IDisposable?[] { vueCible, vueProfondeur, cible, copie, profondeur, ombreSrv, ombreTex, ombreVideSrv, ombreVideTex, cubeVideSrv, vs, vsPeau, ps, vsCiel, psCiel, vsOmbre, vsOmbrePeau, disposition, dispositionPeau, cbObjet, cbLumieres, cbCiel, cbOs, echantillon, echantillonOmbre, raster, rasterOmbre, rasterTerrain, rasterOmbreTerrain, avecProfondeur, sansProfondeur, blanc, normaleNeutre, ctx, appareil }) d?.Dispose();
         appareil = null;
         cible = null;
     }

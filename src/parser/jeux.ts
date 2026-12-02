@@ -30,6 +30,7 @@ import type { Boucle } from './ast.js';
 import type { GenreForme3d } from './ast-jeux.js';
 import { analyserForme3d, analyserMateriau, analyserPhysique, analyserTourner, analyserValeurPhysique, estPhysique, estScene3d } from './jeux3d.js';
 import { analyserFormeAtmosphere } from './atmosphere.js';
+import { analyserFormeTerrain, analyserValeurTerrain } from './terrain.js';
 import { estLeMot } from './miseEnPage.js';
 import { commenceUneValeur } from './elements.js';
 import { COULEURS_NOMMEES } from './styleHumalis.js';
@@ -81,7 +82,7 @@ export function analyserInstructionJeu(flux: FluxTokens, outils: OutilsJeux): In
   }
   // Dans une scène 3d, une forme 2d est lue aussi : l'analyse dit alors qu'elle se dessine dans une scène 2d.
   if (profondeur3d > 0) return analyserForme3d(flux, outils3d(outils)) ?? analyserForme(flux, outils);
-  if (profondeurScene > 0) return analyserForme(flux, outils) ?? analyserFormeAtmosphere(flux, outils3d(outils));
+  if (profondeurScene > 0) return analyserForme(flux, outils) ?? analyserFormeAtmosphere(flux, outils3d(outils)) ?? analyserFormeTerrain(flux, outils3d(outils));
   return undefined;
 }
 
@@ -457,8 +458,11 @@ export function analyserValeurJeu(flux: FluxTokens, expression?: (flux: FluxToke
   const token = flux.actuel();
   // Le niveau 4 : « vitesse de caisse », « ce que touche le rayon depuis … ».
   if (expression) {
-    const physique = analyserValeurPhysique(flux, { expression, couleur: () => { throw new Error('pas de couleur ici'); } });
+    const outils = { expression, couleur: () => { throw new Error('pas de couleur ici'); } };
+    const physique = analyserValeurPhysique(flux, outils);
     if (physique) return physique;
+    const terrain = analyserValeurTerrain(flux, outils);
+    if (terrain) return terrain;
   }
   if (estLeMot(token, 'axe') && (estLeMot(flux.regarder(1), 'horizontal') || estLeMot(flux.regarder(1), 'vertical')) && estLeMot(flux.regarder(2), 'manette')) {
     flux.avancer();

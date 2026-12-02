@@ -4,7 +4,7 @@
  * celui de src/cibles/commun/nuanceurs.ts, traduit en MSL ; les modèles sont les .hmod convertis à la compilation.
  * Metal range la profondeur de 0 à 1 (OpenGL de -1 à 1) : seule la projection change.
  */
-import { traduireNuanceur, ECLAIRAGE, ATMOSPHERE, PEAU, LUMIERES_MAX, OS_MAX, CIEL, CASCADES_OMBRES, TAILLE_OMBRE } from '../commun/nuanceurs.js';
+import { traduireNuanceur, ECLAIRAGE, ATMOSPHERE, PEAU, MATERIAU_RICHE, LUMIERES_MAX, OS_MAX, CIEL, CASCADES_OMBRES, TAILLE_OMBRE } from '../commun/nuanceurs.js';
 
 /** Un nombre en précision simple pour MSL : « 1.0f » (« 1f » n'est pas un nombre en MSL). */
 const reelMsl = (v: number) => `${Number.isInteger(v) ? `${v}.0` : v}f`;
@@ -76,8 +76,11 @@ struct LumieresHumalis {
   float4 brouillard;
   float4 brouillardCouleur;
   float4 soleilCiel;
+  float4 materiauRiche;
+  float4 couleurPente;
+  float4 reglagesPente;
 };
-${traduireNuanceur(ECLAIRAGE + ATMOSPHERE, 'msl')}
+${traduireNuanceur(ECLAIRAGE + ATMOSPHERE + MATERIAU_RICHE, 'msl')}
 static float calculerOmbreMsl(float3 position, float3 n, float3 versSoleil, float distVue, constant LumieresHumalis& l, depth2d_array<float> ombres, sampler sOmbre) {
   if (l.coupesOmbres.w < 0.5f || l.reglages.w < 0.5f || distVue > l.coupesOmbres.z) return 1.0f;
   int tranche = distVue < l.coupesOmbres.x ? 0 : (distVue < l.coupesOmbres.y ? 1 : 2);
@@ -105,33 +108,60 @@ fragment float4 pixelsHumalis(
   texture2d<float> tex [[texture(0)]],
   depth2d_array<float> ombres [[texture(1)]],
   texturecube<float> reflets [[texture(2)]],
+  texture2d<float> reliefTex [[texture(3)]],
+  texture2d<float> rugositeTex [[texture(4)]],
+  texture2d<float> texPente [[texture(5)]],
+  texture2d<float> reliefPenteTex [[texture(6)]],
+  texture2d<float> rugositePenteTex [[texture(7)]],
   sampler s [[sampler(0)]],
   sampler sOmbre [[sampler(1)]]
 ) {
-  float4 t = tex.sample(s, e.uv);
+  float2 uv1 = e.uv * max(l.materiauRiche.x, 0.0001f);
+  float4 t = tex.sample(s, uv1);
   float3 base = l.couleur.rgb * pow(t.rgb, float3(2.2f));
-  float3 n = normalize(e.normale);
-  if (!devant) n = -n;
+  float4 mr1 = rugositeTex.sample(s, uv1);
+  float metal = clamp(l.reglages.x * mr1.b, 0.0f, 1.0f);
+  float rugosite = clamp(l.reglages.y * mr1.g, 0.0f, 1.0f);
+  float3 nGeom = normalize(e.normale);
+  if (!devant) nGeom = -nGeom;
+  float3 dp1 = dfdx(e.monde);
+  float3 dp2 = -dfdy(e.monde);
+  float3 n = appliquerReliefHumalis(nGeom, dp1, dp2, dfdx(uv1), -dfdy(uv1), reliefTex.sample(s, uv1).rgb, l.materiauRiche.y);
+  if (l.materiauRiche.z > 0.5f) {
+    float poids = facteurPenteHumalis(nGeom);
+    if (poids > 0.001f) {
+      float2 uv2 = e.uv * max(l.reglagesPente.z, 0.0001f);
+      float3 base2 = l.couleurPente.rgb * pow(texPente.sample(s, uv2).rgb, float3(2.2f));
+      float4 mr2 = rugositePenteTex.sample(s, uv2);
+      float metal2 = clamp(l.reglagesPente.x * mr2.b, 0.0f, 1.0f);
+      float rugosite2 = clamp(l.reglagesPente.y * mr2.g, 0.0f, 1.0f);
+      float3 n2 = appliquerReliefHumalis(nGeom, dp1, dp2, dfdx(uv2), -dfdy(uv2), reliefPenteTex.sample(s, uv2).rgb, l.materiauRiche.w);
+      base = melangerCouleurPenteHumalis(base, base2, poids);
+      metal = melangerScalairePenteHumalis(metal, metal2, poids);
+      rugosite = melangerScalairePenteHumalis(rugosite, rugosite2, poids);
+      n = melangerNormalePenteHumalis(n, n2, poids);
+    }
+  }
   float3 versCam = l.camera.xyz - e.monde;
   float distCam = length(versCam);
   float3 v = versCam / max(distCam, 0.0001f);
   float3 c = l.ambiante.rgb * base;
   float facteurOmbre = calculerOmbreMsl(e.monde, n, -l.soleilDirection.xyz, distCam, l, ombres, sOmbre);
-  c += lumiereHumalis(n, v, -l.soleilDirection.xyz, l.soleil.rgb, base, l.reglages.x, l.reglages.y) * facteurOmbre;
+  c += lumiereHumalis(n, v, -l.soleilDirection.xyz, l.soleil.rgb, base, metal, rugosite) * facteurOmbre;
   int nombre = int(l.reglages.z);
-  for (int i = 0; i < ${LUMIERES_MAX}; i++) {
+  for (int i = 0; i < ${entierMsl(LUMIERES_MAX)}; i++) {
     if (i >= nombre) break;
     float3 d = l.positions[i].xyz - e.monde;
     float distance = max(length(d), 0.0001f);
-    c += lumiereHumalis(n, v, d / distance, l.couleurs[i].rgb * attenuationHumalis(distance, l.positions[i].w), base, l.reglages.x, l.reglages.y);
+    c += lumiereHumalis(n, v, d / distance, l.couleurs[i].rgb * attenuationHumalis(distance, l.positions[i].w), base, metal, rugosite);
   }
   int modeEnv = int(l.brouillard.z);
   if (modeEnv > 0) {
     float3 refDir = reflect(-v, n);
     float3 env = modeEnv == 2
-      ? decoderRgbmHumalis(reflets.sample(s, refDir, level(clamp(l.reglages.y, 0.0f, 1.0f) * 3.0f)))
+      ? decoderRgbmHumalis(reflets.sample(s, refDir, level(clamp(rugosite, 0.0f, 1.0f) * 3.0f)))
       : cielPhysiqueHumalis(refDir, l.soleilCiel.xyz, l.brouillard.w) * 0.45f;
-    c += refletEnvironnementHumalis(n, v, base, l.reglages.x, l.reglages.y, env);
+    c += refletEnvironnementHumalis(n, v, base, metal, rugosite, env);
   }
   return float4(finirAtmosphereHumalis(c, distCam, l.brouillard.x, l.brouillard.y, l.brouillardCouleur.rgb), 1.0f);
 }
@@ -223,12 +253,16 @@ struct Forme3dJeu {
     var melangeFacteur = 0.0
     var sansBoucle = false
     var vitesseAnim: Double? = nil
+    /// Niveau 5C : terrain (.hterr) et matériau de pente > 35°.
+    var terrain: String? = nil
+    var terrainFichier: String? = nil
+    var materiauPente: String? = nil
 }
 
 /// La physique d'une scène 3d (niveau 4) : fournie par Humalis/Physique.swift (Jolt) quand la page en a.
 @MainActor protocol MondePhysique3d: AnyObject {
     /// Les formes de la scène, à cette lecture : chacune retrouve son corps, ou en crée un.
-    func lire(_ liste: [Forme3dJeu], _ gravite: Double, _ modele: (String) -> Modele3dHumalis?)
+    func lire(_ liste: [Forme3dJeu], _ gravite: Double, _ modele: (String) -> Modele3dHumalis?, _ terrain: (String) -> Terrain3dHumalis?)
     /// La rotation (x, y, z, w) du corps de la forme numéro i, s'il bouge.
     func orientation(_ i: Int) -> [Float]?
     /// « sans traverser les murs » : l'œil ramené devant le premier mur entre la cible et lui.
@@ -254,12 +288,15 @@ struct Contexte3dHumalis {
     func dessiner(_ encodeur: MTLRenderCommandEncoder, _ contexte: Contexte3dHumalis)
 }
 
-/// Un matériau d'une page : couleur, métal, rugosité, image de la couleur (recopiée dans l'application).
+/// Un matériau d'une page : couleur, métal, rugosité, textures (couleur, relief, carte de rugosité) et répétition.
 struct Materiau3dJeu {
     var couleur: String? = nil
     var metal = 0.0
-    var rugosite = 0.5
+    var rugosite: Double? = nil
     var texture: String? = nil
+    var relief: String? = nil
+    var carteRugosite: String? = nil
+    var repetition = 1.0
 }
 
 // ─── Les matrices (par colonnes, comme le web) ───
@@ -317,7 +354,7 @@ final class Modele3dHumalis {
     struct Canal { var noeud: Int; var chemin: String; var T: [Float]; var V: [Float]; var marche: Bool }
     struct Piste { var nom: String; var duree: Float; var canaux: [Canal] }
     var primitives: [[Primitive]] = []
-    var materiaux: [(couleur: [Float], metal: Float, rugosite: Float, texture: Int?)] = []
+    var materiaux: [(couleur: [Float], metal: Float, rugosite: Float, texture: Int?, relief: Int?, carteRugosite: Int?)] = []
     var images: [Data] = []
     var noeuds: [Noeud] = []
     var racines: [Int] = []
@@ -342,7 +379,7 @@ final class Modele3dHumalis {
             liste.map { p in Primitive(P: f(p["positions"]), N: f(p["normales"]), U: f(p["uvs"]), I: e(p["indices"]), J: p["articulations"] == nil ? nil : f(p["articulations"]), W: p["poids"] == nil ? nil : f(p["poids"]), materiau: p["materiau"] as? Int ?? -1) }
         }
         materiaux = (json["materiaux"] as? [[String: Any]] ?? []).map { m in
-            ((m["couleur"] as? [Double] ?? [1, 1, 1, 1]).map { Float($0) }, Float(m["metal"] as? Double ?? 1), Float(m["rugosite"] as? Double ?? 1), m["texture"] as? Int)
+            ((m["couleur"] as? [Double] ?? [1, 1, 1, 1]).map { Float($0) }, Float(m["metal"] as? Double ?? 1), Float(m["rugosite"] as? Double ?? 1), m["texture"] as? Int, m["relief"] as? Int, m["carteRugosite"] as? Int)
         }
         images = (json["images"] as? [[String: Any]] ?? []).map { im in
             let o = debut + (im["debut"] as? Int ?? 0)
@@ -586,6 +623,9 @@ private struct LumieresMetal {
     var brouillard = SIMD4<Float>(0, 0, 0, 0)
     var brouillardCouleur = SIMD4<Float>(0.7, 0.78, 0.85, 0)
     var soleilCiel = SIMD4<Float>(0, 1, 0, 0)
+    var materiauRiche = SIMD4<Float>(1, 0, 0, 0)
+    var couleurPente = SIMD4<Float>(1, 1, 1, 1)
+    var reglagesPente = SIMD4<Float>(0, 0.5, 1, 0)
 }
 
 /// Projection orthographique Metal (profondeur 0..1).
@@ -692,11 +732,189 @@ private final class Ciel3dHumalis {
     }
 }
 
+/// Un terrain converti à la compilation (.hterr) : grille de hauteurs, normales précalculées, tuiles LOD avec jupes.
+final class Terrain3dHumalis {
+    struct Placement { var ressource: String; var ox: Double; var oy: Double; var oz: Double; var largeur: Double; var profondeur: Double; var hauteur: Double }
+    struct Tuile { var centre: SIMD3<Double>; var lods: [(MTLBuffer, MTLBuffer, MTLBuffer, MTLBuffer, Int, Int)] }
+    let colonnes: Int
+    let lignes: Int
+    let largeurDefaut: Double
+    let profondeurDefaut: Double
+    let hauteurDefaut: Double
+    let origineDefaut: [Double]
+    let tailleTuile: Int
+    let hauteurs: [Float]
+    let normales: [Float]
+
+    init?(_ octets: Data) {
+        guard octets.count > 12, octets.prefix(4) == Data("HTER".utf8) else { return nil }
+        let u32 = { (o: Int) -> Int in Int(octets.withUnsafeBytes { $0.loadUnaligned(fromByteOffset: o, as: UInt32.self).littleEndian }) }
+        let longueur = u32(8)
+        guard 12 + longueur <= octets.count,
+              let json = try? JSONSerialization.jsonObject(with: octets.subdata(in: 12..<(12 + longueur))) as? [String: Any] else { return nil }
+        let debut = 12 + longueur
+        func f32(_ a: Any?) -> [Float] {
+            guard let a = a as? [Int], a.count == 2 else { return [] }
+            return octets.withUnsafeBytes { b in (0..<a[1]).map { b.loadUnaligned(fromByteOffset: debut + a[0] + $0 * 4, as: Float.self) } }
+        }
+        self.colonnes = json["colonnes"] as? Int ?? 0
+        self.lignes = json["lignes"] as? Int ?? 0
+        self.largeurDefaut = json["largeurDefaut"] as? Double ?? 100.0
+        self.profondeurDefaut = json["profondeurDefaut"] as? Double ?? 100.0
+        self.hauteurDefaut = json["hauteurDefaut"] as? Double ?? 20.0
+        self.origineDefaut = json["origineDefaut"] as? [Double] ?? [0.0, 0.0, 0.0]
+        self.tailleTuile = max(4, json["tailleTuile"] as? Int ?? 16)
+        self.hauteurs = f32(json["hauteurs"])
+        self.normales = f32(json["normales"])
+        if colonnes < 2 || lignes < 2 || hauteurs.count < colonnes * lignes { return nil }
+    }
+
+    func hauteurBilineaire(_ p: Placement, _ x: Double, _ z: Double) -> Double {
+        if colonnes < 2 || lignes < 2 || p.largeur <= 0.0 || p.profondeur <= 0.0 { return 0.0 }
+        let u = (x - (p.ox - p.largeur / 2.0)) / p.largeur
+        let v = (z - (p.oz - p.profondeur / 2.0)) / p.profondeur
+        if u < 0.0 || u > 1.0 || v < 0.0 || v > 1.0 { return 0.0 }
+        let fx = u * Double(colonnes - 1)
+        let fz = v * Double(lignes - 1)
+        let x0 = min(colonnes - 1, max(0, Int(floor(fx))))
+        let z0 = min(lignes - 1, max(0, Int(floor(fz))))
+        let x1 = min(colonnes - 1, x0 + 1)
+        let z1 = min(lignes - 1, z0 + 1)
+        let tx = fx - Double(x0)
+        let tz = fz - Double(z0)
+        let h00 = Double(hauteurs[z0 * colonnes + x0])
+        let h10 = Double(hauteurs[z0 * colonnes + x1])
+        let h01 = Double(hauteurs[z1 * colonnes + x0])
+        let h11 = Double(hauteurs[z1 * colonnes + x1])
+        let h0 = h00 + (h10 - h00) * tx
+        let h1 = h01 + (h11 - h01) * tx
+        return p.oy + (h0 + (h1 - h0) * tz) * p.hauteur
+    }
+
+    func construireTuiles(_ appareil: MTLDevice, _ p: Placement) -> [Tuile] {
+        let nbX = max(1, Int(ceil(Double(colonnes - 1) / Double(tailleTuile))))
+        let nbZ = max(1, Int(ceil(Double(lignes - 1) / Double(tailleTuile))))
+        let sx = Float(largeurDefaut / max(1e-6, p.largeur))
+        let sy = Float(p.hauteur / max(1e-6, hauteurDefaut))
+        let sz = Float(profondeurDefaut / max(1e-6, p.profondeur))
+        func normaleA(_ ix: Int, _ iz: Int) -> (Float, Float, Float) {
+            let o = (iz * colonnes + ix) * 3
+            let nx = normales[o] * sx * sy, ny = normales[o + 1], nz = normales[o + 2] * sz * sy
+            let len = max(Float(1e-6), sqrt(nx * nx + ny * ny + nz * nz))
+            return (nx / len, ny / len, nz / len)
+        }
+        var resultat: [Tuile] = []
+        for tz in 0..<nbZ {
+            let z0 = tz * tailleTuile, z1 = min(lignes - 1, z0 + tailleTuile)
+            for tx in 0..<nbX {
+                let x0 = tx * tailleTuile, x1 = min(colonnes - 1, x0 + tailleTuile)
+                var pasListe = [1]
+                if x1 - x0 >= 2 && z1 - z0 >= 2 { pasListe.append(2) }
+                if x1 - x0 >= 4 && z1 - z0 >= 4 { pasListe.append(4) }
+                var hMin = Double.infinity, hMax = -Double.infinity
+                for iz in z0...z1 {
+                    for ix in x0...x1 {
+                        let hy = p.oy + Double(hauteurs[iz * colonnes + ix]) * p.hauteur
+                        if hy < hMin { hMin = hy }
+                        if hy > hMax { hMax = hy }
+                    }
+                }
+                let jupe = max(1.0, p.hauteur * 0.05, (hMax - hMin) * 0.5)
+                var lods: [(MTLBuffer, MTLBuffer, MTLBuffer, MTLBuffer, Int, Int)] = []
+                for pas in pasListe {
+                    var xs: [Int] = [], zs: [Int] = []
+                    var ix = x0; while ix < x1 { xs.append(ix); ix += pas }; xs.append(x1)
+                    var iz = z0; while iz < z1 { zs.append(iz); iz += pas }; zs.append(z1)
+                    let nxC = xs.count, nzC = zs.count
+                    var pos: [Float] = [], norm: [Float] = [], uv: [Float] = [], idx: [UInt32] = []
+                    func pousser(_ gx: Int, _ gz: Int, _ dy: Double) {
+                        let u = Double(gx) / Double(colonnes - 1)
+                        let v = Double(gz) / Double(lignes - 1)
+                        let nn = normaleA(gx, gz)
+                        pos.append(contentsOf: [Float(p.ox - p.largeur / 2.0 + u * p.largeur), Float(p.oy + Double(hauteurs[gz * colonnes + gx]) * p.hauteur - dy), Float(p.oz - p.profondeur / 2.0 + v * p.profondeur)])
+                        norm.append(contentsOf: [nn.0, nn.1, nn.2])
+                        uv.append(contentsOf: [Float(u), Float(v)])
+                    }
+                    for j in 0..<nzC { for i in 0..<nxC { pousser(xs[i], zs[j], 0.0) } }
+                    for j in 0..<(nzC - 1) {
+                        for i in 0..<(nxC - 1) {
+                            let a = UInt32(j * nxC + i), b = a + 1, c = a + UInt32(nxC), d = c + 1
+                            idx.append(contentsOf: [a, c, b, b, c, d])
+                        }
+                    }
+                    let nbSurface = idx.count
+                    func bord(_ pts: [(Int, Int)]) {
+                        let base = UInt32(pos.count / 3)
+                        for pt in pts { pousser(xs[pt.0], zs[pt.1], jupe) }
+                        for k in 0..<(pts.count - 1) {
+                            let s0 = UInt32(pts[k].1 * nxC + pts[k].0), s1 = UInt32(pts[k + 1].1 * nxC + pts[k + 1].0)
+                            let j0 = base + UInt32(k), j1 = j0 + 1
+                            idx.append(contentsOf: [s0, s1, j0, s1, j1, j0])
+                        }
+                    }
+                    bord((0..<nxC).map { ($0, 0) })
+                    bord((0..<nxC).map { (nxC - 1 - $0, nzC - 1) })
+                    bord((0..<nzC).map { (0, nzC - 1 - $0) })
+                    bord((0..<nzC).map { (nxC - 1, $0) })
+                    if let bp = appareil.makeBuffer(bytes: pos, length: max(4, pos.count * 4)),
+                       let bn = appareil.makeBuffer(bytes: norm, length: max(4, norm.count * 4)),
+                       let bu = appareil.makeBuffer(bytes: uv, length: max(4, uv.count * 4)),
+                       let bi = appareil.makeBuffer(bytes: idx, length: max(4, idx.count * 4)) {
+                        lods.append((bp, bn, bu, bi, idx.count, nbSurface))
+                    }
+                }
+                let cx = p.ox - p.largeur / 2.0 + (Double(x0 + x1) * 0.5 / Double(colonnes - 1)) * p.largeur
+                let cz = p.oz - p.profondeur / 2.0 + (Double(z0 + z1) * 0.5 / Double(lignes - 1)) * p.profondeur
+                resultat.append(Tuile(centre: SIMD3(cx, (hMin + hMax) * 0.5, cz), lods: lods))
+            }
+        }
+        return resultat
+    }
+}
+
+/// Un niveau de mipmap décodé depuis un fichier .ktx2.
+struct NiveauKtx2Humalis {
+    let largeur: Int
+    let hauteur: Int
+    let decalage: Int
+    let taille: Int
+}
+
+/// Résultat d'un transcodage .ktx2 natif (avec tous les niveaux de mipmap).
+struct TextureKtx2Humalis {
+    let largeur: Int
+    let hauteur: Int
+    let format: Int32
+    let donnees: Data
+    let niveaux: [NiveauKtx2Humalis]
+}
+
+/// Transcodeur KTX2 natif optionnel (Basis Universal, branché si le projet utilise des .ktx2).
+@MainActor enum TranscodeurKtx2Humalis {
+    static var transcoder: ((Data, Int32) -> TextureKtx2Humalis?)? = nil
+}
+
 /// L'angle horizontal ajouté par « tourner la camera de … », en degrés, pour chaque scène 3d.
 @MainActor enum Camera3dHumalis {
     static var angle = 0.0
     static func tourner(_ degres: Double) { angle += degres.isFinite ? degres : 0 }
     static var moteurs: [ObjectIdentifier: Moteur3dHumalis] = [:]
+    static var terrains: [String: Terrain3dHumalis?] = [:]
+    static var placementsTerrains: [String: Terrain3dHumalis.Placement] = [:]
+    static func terrain(_ ressource: String) -> Terrain3dHumalis? {
+        if let deja = terrains[ressource] { return deja }
+        let t = Bundle.main.url(forResource: ressource, withExtension: nil).flatMap { try? Data(contentsOf: $0) }.flatMap { Terrain3dHumalis($0) }
+        terrains[ressource] = t
+        return t
+    }
+    /// « hauteur du terrain "vallee.png" a x, z » : lecture bilinéaire exacte, 0 hors du terrain.
+    static func hauteurTerrain(_ fichier: String, _ ressource: String, _ x: Double, _ z: Double) -> Double {
+        let place = placementsTerrains[fichier]
+        let res = place?.ressource ?? ressource
+        guard let t = terrain(res) else { return 0.0 }
+        let p = place ?? Terrain3dHumalis.Placement(ressource: res, ox: t.origineDefaut[0], oy: t.origineDefaut[1], oz: t.origineDefaut[2], largeur: t.largeurDefaut, profondeur: t.profondeurDefaut, hauteur: t.hauteurDefaut)
+        return t.hauteurBilineaire(p, x, z)
+    }
     /// « si l'utilisateur touche voiture » : un doigt posé sur une scène 3d, dont le rayon rencontre la fiche.
     static func objetTouche(_ b: BoiteJeu) -> Bool { moteurs.values.contains { $0.touche(b) } }
 }
@@ -722,10 +940,12 @@ private final class Ciel3dHumalis {
     private var echantillon: MTLSamplerState?
     private var echantillonOmbre: MTLSamplerState?
     private var blanc: MTLTexture?
+    private var normaleNeutre: MTLTexture?
     private var ombreVide: MTLTexture?
     private var ombreTex: MTLTexture?
     private var cubeVide: MTLTexture?
     private var ciels: [String: Ciel3dHumalis?] = [:]
+    private var tuilesTerrains: [String: [Terrain3dHumalis.Tuile]] = [:]
     private var geometries: [String: (MTLBuffer, MTLBuffer, MTLBuffer, MTLBuffer, Int)] = [:]
     private var tampons: [String: (MTLBuffer, MTLBuffer, MTLBuffer, MTLBuffer, Int)] = [:]
     private var tamponsPeau: [String: (MTLBuffer, MTLBuffer, MTLBuffer, MTLBuffer, MTLBuffer, MTLBuffer, Int)] = [:]
@@ -806,6 +1026,7 @@ private final class Ciel3dHumalis {
         profondeur = appareil.makeDepthStencilState(descriptor: p)
         let s = MTLSamplerDescriptor()
         s.minFilter = .linear; s.magFilter = .linear; s.mipFilter = .linear
+        s.maxAnisotropy = 8
         s.sAddressMode = .repeat; s.tAddressMode = .repeat
         echantillon = appareil.makeSamplerState(descriptor: s)
         let so = MTLSamplerDescriptor()
@@ -816,6 +1037,9 @@ private final class Ciel3dHumalis {
         blanc = appareil.makeTexture(descriptor: t)
         var b: [UInt8] = [255, 255, 255, 255]
         blanc?.replace(region: MTLRegionMake2D(0, 0, 1, 1), mipmapLevel: 0, withBytes: &b, bytesPerRow: 4)
+        normaleNeutre = appareil.makeTexture(descriptor: t)
+        var nn: [UInt8] = [128, 128, 255, 255]
+        normaleNeutre?.replace(region: MTLRegionMake2D(0, 0, 1, 1), mipmapLevel: 0, withBytes: &nn, bytesPerRow: 4)
         let ov = MTLTextureDescriptor()
         ov.textureType = .type2DArray; ov.pixelFormat = .depth32Float; ov.width = 1; ov.height = 1; ov.arrayLength = ${CASCADES_OMBRES}; ov.storageMode = .private; ov.usage = [.renderTarget, .shaderRead]
         ombreVide = appareil.makeTexture(descriptor: ov)
@@ -870,11 +1094,89 @@ private final class Ciel3dHumalis {
         return ombreTex
     }
 
-    private func texture(_ cle: String, _ donnees: () -> Data?) -> MTLTexture? {
-        if let t = textures[cle] { return t ?? blanc }
-        let t = donnees().flatMap { try? MTKTextureLoader(device: appareil).newTexture(data: $0, options: [.SRGB: false, .generateMipmaps: true]) }
+    /// Génère les mipmaps d'une texture non compressée via un encodeur blit Metal.
+    private func genererMipmapsMetal(_ tex: MTLTexture) {
+        guard tex.mipmapLevelCount > 1, let cb = file.makeCommandBuffer(), let blit = cb.makeBlitCommandEncoder() else { return }
+        blit.generateMipmaps(for: tex)
+        blit.endEncoding()
+        cb.commit()
+    }
+
+    /// Décode une texture .ktx2 : ASTC 4×4 (iOS / Apple Silicon), BC7 (Mac Intel), repli RGBA8, avec tous ses mipmaps.
+    private func chargerKtx2(_ donnees: Data) -> MTLTexture? {
+        let sig: [UInt8] = [0xab, 0x4b, 0x54, 0x58, 0x20, 0x32, 0x30, 0xbb, 0x0d, 0x0a, 0x1a, 0x0a]
+        guard donnees.count >= 104, Array(donnees.prefix(12)) == sig else { return nil }
+        let u32 = { (o: Int) -> Int in Int(donnees.withUnsafeBytes { $0.loadUnaligned(fromByteOffset: o, as: UInt32.self).littleEndian }) }
+        let vkFormat = u32(12)
+        let w = u32(20), h = u32(24)
+        let supercomp = u32(44)
+        let nivOff = u32(80), nivLen = u32(88)
+        guard w > 0 && h > 0 else { return nil }
+        // KTX2 RGBA8 non compressé : chargement direct avec génération de mipmaps.
+        if (vkFormat == 37 || vkFormat == 43) && supercomp == 0 && nivOff + nivLen <= donnees.count {
+            let desc = MTLTextureDescriptor.texture2DDescriptor(pixelFormat: .rgba8Unorm, width: w, height: h, mipmapped: w > 1 || h > 1)
+            guard let tex = appareil.makeTexture(descriptor: desc) else { return nil }
+            donnees.subdata(in: nivOff..<(nivOff + nivLen)).withUnsafeBytes { ptr in
+                if let base = ptr.baseAddress { tex.replace(region: MTLRegionMake2D(0, 0, w, h), mipmapLevel: 0, withBytes: base, bytesPerRow: w * 4) }
+            }
+            genererMipmapsMetal(tex)
+            return tex
+        }
+        // Basis Universal (ETC1S / UASTC) : ASTC 4×4 sur iOS/Apple Silicon, BC7 sur Mac Intel, repli RGBA8.
+        var formatCible: Int32 = 0
+        #if os(macOS)
+        if appareil.supportsFamily(.apple2) { formatCible = 1 } else { formatCible = 2 }
+        #else
+        if appareil.supportsFamily(.apple2) { formatCible = 1 }
+        #endif
+        guard let decode = TranscodeurKtx2Humalis.transcoder?(donnees, formatCible) else { return nil }
+        var pixelFormat: MTLPixelFormat = .rgba8Unorm
+        var compresse = false
+        if decode.format == 1 {
+            pixelFormat = .astc_4x4_ldr
+            compresse = true
+        } else if decode.format == 2 {
+            #if os(macOS)
+            pixelFormat = .bc7_rgbaUnorm
+            compresse = true
+            #endif
+        }
+        let niveaux = decode.niveaux.isEmpty ? [NiveauKtx2Humalis(largeur: decode.largeur, hauteur: decode.hauteur, decalage: 0, taille: decode.donnees.count)] : decode.niveaux
+        let veutMips = compresse ? niveaux.count > 1 : (niveaux.count > 1 || decode.largeur > 1 || decode.hauteur > 1)
+        let desc = MTLTextureDescriptor.texture2DDescriptor(pixelFormat: pixelFormat, width: decode.largeur, height: decode.hauteur, mipmapped: veutMips)
+        if compresse || niveaux.count > 1 {
+            desc.mipmapLevelCount = min(desc.mipmapLevelCount, max(1, niveaux.count))
+        }
+        guard let tex = appareil.makeTexture(descriptor: desc) else { return nil }
+        let nbUpload = min(tex.mipmapLevelCount, niveaux.count)
+        decode.donnees.withUnsafeBytes { ptr in
+            guard let base = ptr.baseAddress else { return }
+            for mip in 0..<nbUpload {
+                let niv = niveaux[mip]
+                let lw = max(1, niv.largeur), lh = max(1, niv.hauteur)
+                let bytesPerRow = compresse ? ((lw + 3) / 4) * 16 : lw * 4
+                if niv.decalage + niv.taille <= decode.donnees.count {
+                    tex.replace(region: MTLRegionMake2D(0, 0, lw, lh), mipmapLevel: mip, withBytes: base.advanced(by: niv.decalage), bytesPerRow: bytesPerRow)
+                }
+            }
+        }
+        if !compresse && niveaux.count == 1 {
+            genererMipmapsMetal(tex)
+        }
+        return tex
+    }
+
+    private func texture(_ cle: String, _ donnees: () -> Data?, _ defaut: MTLTexture? = nil) -> MTLTexture? {
+        let repli = defaut ?? blanc
+        if let t = textures[cle] { return t ?? repli }
+        let t: MTLTexture? = donnees().flatMap { octets in
+            if cle.lowercased().hasSuffix(".ktx2") || (octets.count >= 12 && octets[0] == 0xab && octets[1] == 0x4b) {
+                return chargerKtx2(octets)
+            }
+            return try? MTKTextureLoader(device: appareil).newTexture(data: octets, options: [.SRGB: false, .generateMipmaps: true])
+        }
         textures[cle] = t
-        return t ?? blanc
+        return t ?? repli
     }
 
     /// La caméra à ce pas : l'œil, ce qu'il regarde, le champ de vision.
@@ -923,7 +1225,18 @@ private final class Ciel3dHumalis {
         if n == 5 { reste = 0 }
         let liste = formes()
         let mats = materiaux()
-        monde?.lire(liste, gravite(), { [unowned self] nom in self.modele(nom) })
+        var tuilesParTerrain: [Int: ([Terrain3dHumalis.Tuile], Terrain3dHumalis.Placement)] = [:]
+        for (numero, f) in liste.enumerated() where f.genre == "terrain" {
+            guard let res = f.terrain else { continue }
+            let p = Terrain3dHumalis.Placement(ressource: res, ox: f.x, oy: f.y, oz: f.z, largeur: max(0.1, f.l), profondeur: max(0.1, f.p), hauteur: max(0.01, f.h))
+            if let hf = f.terrainFichier { Camera3dHumalis.placementsTerrains[hf] = p }
+            if let t = Camera3dHumalis.terrain(res) {
+                let cleT = "\(res)|\(p.ox)|\(p.oy)|\(p.oz)|\(p.largeur)|\(p.profondeur)|\(p.hauteur)"
+                let tuiles = tuilesTerrains[cleT] ?? { let c = t.construireTuiles(appareil, p); tuilesTerrains[cleT] = c; return c }()
+                tuilesParTerrain[numero] = (tuiles, p)
+            }
+        }
+        monde?.lire(liste, gravite(), { [unowned self] nom in self.modele(nom) }, { res in Camera3dHumalis.terrain(res) })
         guard let dessin, let dessinCiel, let passe = vue.currentRenderPassDescriptor, let drawable = vue.currentDrawable, let commandes = file.makeCommandBuffer() else { return }
         let cam = cameraDe(liste)
         camera = (cam.oeil, cam.cible)
@@ -980,6 +1293,7 @@ private final class Ciel3dHumalis {
                 encO.setRenderPipelineState(dessinOmbre)
                 encO.setDepthStencilState(profondeur)
                 encO.setDepthBias(2.0, slopeScale: 4.0, clamp: 0.0)
+                encO.setFrontFacing(.counterClockwise)
                 encO.setCullMode(.none)
                 let matL = calc.matrices[k]
                 for (numero, f) in liste.enumerated() where !f.sansOmbre {
@@ -995,6 +1309,23 @@ private final class Ciel3dHumalis {
                         encO.setVertexBuffer(g.2, offset: 0, index: 2)
                         encO.setVertexBytes(&oo, length: MemoryLayout<OmbreObjetMetal>.stride, index: 3)
                         encO.drawIndexedPrimitives(type: .triangle, indexCount: g.4, indexType: .uint32, indexBuffer: g.3, indexBufferOffset: 0)
+                    } else if f.genre == "terrain", let (tuiles, p) = tuilesParTerrain[numero] {
+                        if ombrePeauActif { encO.setRenderPipelineState(dessinOmbre); ombrePeauActif = false }
+                        var oo = OmbreObjetMetal(modele: simd_float4x4(1), lumiereVP: matL)
+                        let distMax = max(p.largeur, p.profondeur)
+                        encO.setCullMode(.back)
+                        for tuile in tuiles {
+                            let dCam = simd_length(tuile.centre - cam.oeil)
+                            let lodIdx = dCam > distMax * 0.7 ? tuile.lods.count - 1 : (dCam > distMax * 0.35 ? min(1, tuile.lods.count - 1) : 0)
+                            guard lodIdx >= 0 && lodIdx < tuile.lods.count else { continue }
+                            let g = tuile.lods[lodIdx]
+                            encO.setVertexBuffer(g.0, offset: 0, index: 0)
+                            encO.setVertexBuffer(g.1, offset: 0, index: 1)
+                            encO.setVertexBuffer(g.2, offset: 0, index: 2)
+                            encO.setVertexBytes(&oo, length: MemoryLayout<OmbreObjetMetal>.stride, index: 3)
+                            encO.drawIndexedPrimitives(type: .triangle, indexCount: g.5, indexType: .uint32, indexBuffer: g.3, indexBufferOffset: 0)
+                        }
+                        encO.setCullMode(.none)
                     } else if (f.genre == "mod" || f.genre == "veh"), let nom = f.modele, let (modele, mondes) = posesParForme[numero] {
                         let racine = depuisTRS(position, rotation, [e, e, e])
                         for (i, noeud) in modele.noeuds.enumerated() {
@@ -1089,29 +1420,53 @@ private final class Ciel3dHumalis {
         enc.setFragmentTexture(cascades != nil ? ombreTex : ombreVide, index: 1)
         enc.setFragmentTexture(pano?.reflets ?? cubeVide, index: 2)
         var peauActif = false
-        func tracer(_ g: (MTLBuffer, MTLBuffer, MTLBuffer, MTLBuffer, Int), _ modele: [Float], _ couleur: SIMD3<Float>, _ metal: Double, _ rugosite: Double, _ tex: MTLTexture?, _ recoitOmbre: Bool) {
+        struct MatResolu {
+            var couleur: SIMD3<Float>; var metal: Double; var rugosite: Double; var rep: Double
+            var tex: MTLTexture?; var relief: MTLTexture?; var carteRug: MTLTexture?
+        }
+        func resoudre(_ mat: Materiau3dJeu?, _ couleurDefaut: String?) -> MatResolu {
+            let couleur = lineaire(mat?.couleur ?? couleurDefaut, SIMD3(0.8, 0.8, 0.8))
+            let metal = mat?.metal ?? 0.0
+            let rug = mat?.rugosite ?? (mat?.carteRugosite != nil ? 1.0 : 0.5)
+            let tex = mat?.texture.flatMap { nom in texture(nom, { Bundle.main.url(forResource: nom, withExtension: nil).flatMap { try? Data(contentsOf: $0) } }) }
+            let rel = mat?.relief.flatMap { nom in texture(nom, { Bundle.main.url(forResource: nom, withExtension: nil).flatMap { try? Data(contentsOf: $0) } }, normaleNeutre) }
+            let rg = mat?.carteRugosite.flatMap { nom in texture(nom, { Bundle.main.url(forResource: nom, withExtension: nil).flatMap { try? Data(contentsOf: $0) } }) }
+            return MatResolu(couleur: couleur, metal: metal, rugosite: rug, rep: mat?.repetition ?? 1.0, tex: tex, relief: rel, carteRug: rg)
+        }
+        func lierMateriau(_ rm: MatResolu, _ pente: MatResolu?, _ recoitOmbre: Bool) {
+            l.couleur = SIMD4(rm.couleur, 1)
+            l.reglages = SIMD4(Float(max(0, min(1, rm.metal))), Float(max(0, min(1, rm.rugosite))), Float(lumieres.count), recoitOmbre ? 1 : 0)
+            l.materiauRiche = SIMD4(Float(max(0.0001, rm.rep)), rm.relief != nil ? 1 : 0, pente != nil ? 1 : 0, pente?.relief != nil ? 1 : 0)
+            if let sp = pente {
+                l.couleurPente = SIMD4(sp.couleur, 1)
+                l.reglagesPente = SIMD4(Float(max(0, min(1, sp.metal))), Float(max(0, min(1, sp.rugosite))), Float(max(0.0001, sp.rep)), 0)
+            }
+            enc.setFragmentBytes(&l, length: MemoryLayout<LumieresMetal>.stride, index: 0)
+            enc.setFragmentTexture(rm.tex ?? blanc, index: 0)
+            enc.setFragmentTexture(rm.relief ?? normaleNeutre, index: 3)
+            enc.setFragmentTexture(rm.carteRug ?? blanc, index: 4)
+            enc.setFragmentTexture(pente?.tex ?? blanc, index: 5)
+            enc.setFragmentTexture(pente?.relief ?? normaleNeutre, index: 6)
+            enc.setFragmentTexture(pente?.carteRug ?? blanc, index: 7)
+        }
+        func tracer(_ g: (MTLBuffer, MTLBuffer, MTLBuffer, MTLBuffer, Int), _ modele: [Float], _ rm: MatResolu, _ pente: MatResolu?, _ recoitOmbre: Bool) {
             if peauActif { enc.setRenderPipelineState(dessin); peauActif = false }
             let m = versSimd(modele)
             let nm = simd_transpose(simd_inverse(simd_float3x3(SIMD3(m.columns.0.x, m.columns.0.y, m.columns.0.z), SIMD3(m.columns.1.x, m.columns.1.y, m.columns.1.z), SIMD3(m.columns.2.x, m.columns.2.y, m.columns.2.z))))
             var o = ObjetMetal(modele: m, vueProjection: vp, n0: SIMD4(nm.columns.0, 0), n1: SIMD4(nm.columns.1, 0), n2: SIMD4(nm.columns.2, 0))
-            l.couleur = SIMD4(couleur, 1)
-            l.reglages = SIMD4(Float(max(0, min(1, metal))), Float(max(0, min(1, rugosite))), Float(lumieres.count), recoitOmbre ? 1 : 0)
             enc.setVertexBuffer(g.0, offset: 0, index: 0)
             enc.setVertexBuffer(g.1, offset: 0, index: 1)
             enc.setVertexBuffer(g.2, offset: 0, index: 2)
             enc.setVertexBytes(&o, length: MemoryLayout<ObjetMetal>.stride, index: 3)
-            enc.setFragmentBytes(&l, length: MemoryLayout<LumieresMetal>.stride, index: 0)
-            enc.setFragmentTexture(tex ?? blanc, index: 0)
+            lierMateriau(rm, pente, recoitOmbre)
             enc.drawIndexedPrimitives(type: .triangle, indexCount: g.4, indexType: .uint32, indexBuffer: g.3, indexBufferOffset: 0)
         }
-        func tracerPeau(_ gp: (MTLBuffer, MTLBuffer, MTLBuffer, MTLBuffer, MTLBuffer, MTLBuffer, Int), _ modele: [Float], _ osPlat: [Float], _ couleur: SIMD3<Float>, _ metal: Double, _ rugosite: Double, _ tex: MTLTexture?, _ recoitOmbre: Bool) {
+        func tracerPeau(_ gp: (MTLBuffer, MTLBuffer, MTLBuffer, MTLBuffer, MTLBuffer, MTLBuffer, Int), _ modele: [Float], _ osPlat: [Float], _ rm: MatResolu, _ recoitOmbre: Bool) {
             guard let dessinPeau, let bufOs = appareil.makeBuffer(bytes: osPlat, length: osPlat.count * 4, options: .storageModeShared) else { return }
             if !peauActif { enc.setRenderPipelineState(dessinPeau); peauActif = true }
             let m = versSimd(modele)
             let nm = simd_transpose(simd_inverse(simd_float3x3(SIMD3(m.columns.0.x, m.columns.0.y, m.columns.0.z), SIMD3(m.columns.1.x, m.columns.1.y, m.columns.1.z), SIMD3(m.columns.2.x, m.columns.2.y, m.columns.2.z))))
             var o = ObjetMetal(modele: m, vueProjection: vp, n0: SIMD4(nm.columns.0, 0), n1: SIMD4(nm.columns.1, 0), n2: SIMD4(nm.columns.2, 0))
-            l.couleur = SIMD4(couleur, 1)
-            l.reglages = SIMD4(Float(max(0, min(1, metal))), Float(max(0, min(1, rugosite))), Float(lumieres.count), recoitOmbre ? 1 : 0)
             enc.setVertexBuffer(gp.0, offset: 0, index: 0)
             enc.setVertexBuffer(gp.1, offset: 0, index: 1)
             enc.setVertexBuffer(gp.2, offset: 0, index: 2)
@@ -1119,8 +1474,7 @@ private final class Ciel3dHumalis {
             enc.setVertexBuffer(gp.4, offset: 0, index: 4)
             enc.setVertexBytes(&o, length: MemoryLayout<ObjetMetal>.stride, index: 5)
             enc.setVertexBuffer(bufOs, offset: 0, index: 6)
-            enc.setFragmentBytes(&l, length: MemoryLayout<LumieresMetal>.stride, index: 0)
-            enc.setFragmentTexture(tex ?? blanc, index: 0)
+            lierMateriau(rm, nil, recoitOmbre)
             enc.drawIndexedPrimitives(type: .triangle, indexCount: gp.6, indexType: .uint32, indexBuffer: gp.5, indexBufferOffset: 0)
         }
         for (numero, f) in liste.enumerated() {
@@ -1130,9 +1484,21 @@ private final class Ciel3dHumalis {
             let e = Float(f.e)
             if f.genre == "cube" || f.genre == "sphere" || f.genre == "plan", let g = geometries[f.genre] {
                 let taille: [Float] = f.genre == "sphere" ? [Float(2 * f.r), Float(2 * f.r), Float(2 * f.r)] : [Float(f.l), f.genre == "plan" ? 1 : Float(f.h), Float(f.p)]
-                let mat = f.materiau.flatMap { mats[$0] }
-                let tex = mat?.texture.map { nom in texture(nom) { Bundle.main.url(forResource: nom, withExtension: nil).flatMap { try? Data(contentsOf: $0) } } } ?? nil
-                tracer(g, depuisTRS(position, rotation, taille.map { $0 * e }), lineaire(mat?.couleur ?? f.couleur, SIMD3(0.8, 0.8, 0.8)), mat?.metal ?? 0, mat?.rugosite ?? 0.5, tex, !f.sansOmbre)
+                let rm = resoudre(f.materiau.flatMap { mats[$0] }, f.couleur)
+                tracer(g, depuisTRS(position, rotation, taille.map { $0 * e }), rm, nil, !f.sansOmbre)
+            } else if f.genre == "terrain", let (tuiles, p) = tuilesParTerrain[numero] {
+                let rm = resoudre(f.materiau.flatMap { mats[$0] }, f.couleur)
+                let pente = f.materiauPente.flatMap { mats[$0] }.map { resoudre($0, nil) }
+                let distMax = max(p.largeur, p.profondeur)
+                enc.setCullMode(.back)
+                for tuile in tuiles {
+                    let dCam = simd_length(tuile.centre - cam.oeil)
+                    let lodIdx = dCam > distMax * 0.7 ? tuile.lods.count - 1 : (dCam > distMax * 0.35 ? min(1, tuile.lods.count - 1) : 0)
+                    guard lodIdx >= 0 && lodIdx < tuile.lods.count else { continue }
+                    let g = tuile.lods[lodIdx]
+                    tracer((g.0, g.1, g.2, g.3, g.4), identite, rm, pente, !f.sansOmbre)
+                }
+                enc.setCullMode(.none)
             } else if f.genre == "mod" || f.genre == "veh", let nom = f.modele, let (modele, mondes) = posesParForme[numero] {
                 let racine = depuisTRS(position, rotation, [e, e, e])
                 for (i, noeud) in modele.noeuds.enumerated() {
@@ -1140,17 +1506,20 @@ private final class Ciel3dHumalis {
                     for (k, p) in modele.primitives[maillage].enumerated() {
                         let mat = p.materiau >= 0 && p.materiau < modele.materiaux.count ? modele.materiaux[p.materiau] : nil
                         let c = mat?.couleur ?? [0.8, 0.8, 0.8, 1]
-                        let tex = mat?.texture.map { idx in texture("\(nom)#image\(idx)") { idx < modele.images.count ? modele.images[idx] : nil } } ?? nil
+                        let tex = mat?.texture.flatMap { idx in texture("\(nom)#image\(idx)", { idx < modele.images.count ? modele.images[idx] : nil }) }
+                        let rel = mat?.relief.flatMap { idx in texture("\(nom)#image\(idx)", { idx < modele.images.count ? modele.images[idx] : nil }, normaleNeutre) }
+                        let rg = mat?.carteRugosite.flatMap { idx in texture("\(nom)#image\(idx)", { idx < modele.images.count ? modele.images[idx] : nil }) }
+                        let rm = MatResolu(couleur: SIMD3(c[0], c[1], c[2]), metal: Double(mat?.metal ?? 0), rugosite: Double(mat?.rugosite ?? 0.5), rep: 1.0, tex: tex, relief: rel, carteRug: rg)
                         if let peau = noeud.peau, let J = p.J, let W = p.W {
                             let cleP = "\(nom)#\(maillage)#\(k)#peau"
                             if tamponsPeau[cleP] == nil { tamponsPeau[cleP] = tamponPeau((p.P, p.N, p.U, J, W, p.I)) }
                             guard let gp = tamponsPeau[cleP] else { continue }
-                            tracerPeau(gp, racine, modele.matricesOs(peau, mondes), SIMD3(c[0], c[1], c[2]), Double(mat?.metal ?? 0), Double(mat?.rugosite ?? 0.5), tex, !f.sansOmbre)
+                            tracerPeau(gp, racine, modele.matricesOs(peau, mondes), rm, !f.sansOmbre)
                         } else {
                             let cle = "\(nom)#\(maillage)#\(k)"
                             if tampons[cle] == nil { tampons[cle] = tampon((p.P, p.N, p.U, p.I)) }
                             guard let g = tampons[cle] else { continue }
-                            tracer(g, multiplier(racine, mondes[i]), SIMD3(c[0], c[1], c[2]), Double(mat?.metal ?? 0), Double(mat?.rugosite ?? 0.5), tex, !f.sansOmbre)
+                            tracer(g, multiplier(racine, mondes[i]), rm, nil, !f.sansOmbre)
                         }
                     }
                 }

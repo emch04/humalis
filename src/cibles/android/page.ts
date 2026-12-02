@@ -716,6 +716,9 @@ export class GenerateurPage implements HoteActions {
         m.metal ? `metal = nombre(${this.valeurs.x(m.metal)})` : '',
         m.rugosite ? `rugosite = nombre(${this.valeurs.x(m.rugosite)})` : '',
         m.texture !== undefined ? `texture = ${chaineKotlin(this.app.ressource(nomDeLaCopie(m.texture)))}` : '',
+        m.relief !== undefined ? `relief = ${chaineKotlin(this.app.ressource(nomDeLaCopie(m.relief)))}` : '',
+        m.carteRugosite !== undefined ? `carteRugosite = ${chaineKotlin(this.app.ressource(nomDeLaCopie(m.carteRugosite)))}` : '',
+        m.repetition ? `repetition = nombre(${this.valeurs.x(m.repetition)})` : '',
       ].filter(Boolean).join(', ')})`);
       const reglages3d = [
         `id = ${chaineKotlin(noeud.id)}`,
@@ -786,7 +789,7 @@ export class GenerateurPage implements HoteActions {
   /** Une forme d'une scène 3d : Forme3dJeu (Jeux3D.kt). */
   private forme3dKotlin(f: FormeRI): string {
     const n = (v: Valeur | undefined) => (v ? `nombre(${this.valeurs.x(v)})` : undefined);
-    const genre = { vue: 'vue', poursuite: 'suit', modele: 'mod', cube: 'cube', sphere: 'sphere', plan: 'plan', soleil: 'soleil', lumiere: 'lum', ambiante: 'amb', natif: 'natif', ciel: 'ciel', brouillard: 'brouillard', vehicule: 'veh', personnage: 'perso' }[f.genre as string] ?? f.genre;
+    const genre = { vue: 'vue', poursuite: 'suit', modele: 'mod', cube: 'cube', sphere: 'sphere', plan: 'plan', terrain: 'terrain', soleil: 'soleil', lumiere: 'lum', ambiante: 'amb', natif: 'natif', ciel: 'ciel', brouillard: 'brouillard', vehicule: 'veh', personnage: 'perso' }[f.genre as string] ?? f.genre;
     const sansPlace = f.genre === 'soleil' || f.genre === 'ambiante' || f.genre === 'poursuite' || f.genre === 'ciel' || f.genre === 'brouillard';
     const champs: [string, string | undefined][] = [
       ['genre', chaineKotlin(genre)],
@@ -824,6 +827,9 @@ export class GenerateurPage implements HoteActions {
       ['melangeFacteur', f.melangeAnimation ? n(f.melangeAnimation.facteur) : undefined],
       ['sansBoucle', f.sansBoucle ? 'true' : undefined],
       ['vitesseAnim', n(f.vitesseAnimation)],
+      ['terrain', f.genre === 'terrain' && f.fichier !== undefined ? chaineKotlin(this.app.ressource(`${nomDeLaCopie(f.fichier)}.hterr`)) : undefined],
+      ['terrainFichier', f.genre === 'terrain' && f.fichier !== undefined ? chaineKotlin(f.fichier) : undefined],
+      ['materiauPente', f.materiauPente !== undefined ? chaineKotlin(f.materiauPente) : undefined],
     ];
     return `Forme3dJeu(${champs.filter(([, v]) => v !== undefined).map(([k, v]) => `${k} = ${v}`).join(', ')})`;
   }

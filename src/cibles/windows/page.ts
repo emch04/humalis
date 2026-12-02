@@ -507,6 +507,9 @@ export class GenerateurBloc implements HoteActions {
         m.metal ? `Metal: ${this.x.enNombre(m.metal)}` : '',
         m.rugosite ? `Rugosite: ${this.x.enNombre(m.rugosite)}` : '',
         m.texture !== undefined ? `Texture: ${chaineCs(nomDeLaCopie(m.texture))}` : '',
+        m.relief !== undefined ? `Relief: ${chaineCs(nomDeLaCopie(m.relief))}` : '',
+        m.carteRugosite !== undefined ? `CarteRugosite: ${chaineCs(nomDeLaCopie(m.carteRugosite))}` : '',
+        m.repetition ? `Repetition: ${this.x.enNombre(m.repetition)}` : '',
       ].filter(Boolean).join(', ')})`);
       const formes3d = `() =>\n{\n    var formes = new System.Collections.Generic.List<Forme3dJeu>();\n${this.formesCs(n.corps).map((l) => `    ${l}`).join('\n')}\n    return formes;\n}`;
       const souris = /"operation":"souris"/.test(JSON.stringify(this.ecran.gestionnaires));
@@ -545,7 +548,7 @@ export class GenerateurBloc implements HoteActions {
   /** Une forme d'une scène 3d : Forme3dJeu (Humalis/Jeux3D.cs). */
   private forme3dCs(f: FormeRI): string {
     const n = (v: Valeur | undefined) => (v ? this.x.enNombre(v) : undefined);
-    const genre = { vue: 'vue', poursuite: 'suit', modele: 'mod', cube: 'cube', sphere: 'sphere', plan: 'plan', soleil: 'soleil', lumiere: 'lum', ambiante: 'amb', natif: 'natif', ciel: 'ciel', brouillard: 'brouillard', vehicule: 'veh', personnage: 'perso' }[f.genre as string] ?? f.genre;
+    const genre = { vue: 'vue', poursuite: 'suit', modele: 'mod', cube: 'cube', sphere: 'sphere', plan: 'plan', terrain: 'terrain', soleil: 'soleil', lumiere: 'lum', ambiante: 'amb', natif: 'natif', ciel: 'ciel', brouillard: 'brouillard', vehicule: 'veh', personnage: 'perso' }[f.genre as string] ?? f.genre;
     const sansPlace = f.genre === 'soleil' || f.genre === 'ambiante' || f.genre === 'poursuite' || f.genre === 'ciel' || f.genre === 'brouillard';
     const champs: [string, string | undefined][] = [
       ['Genre', chaineCs(genre)],
@@ -583,6 +586,9 @@ export class GenerateurBloc implements HoteActions {
       ['MelangeFacteur', f.melangeAnimation ? n(f.melangeAnimation.facteur) : undefined],
       ['SansBoucle', f.sansBoucle ? 'true' : undefined],
       ['VitesseAnim', n(f.vitesseAnimation)],
+      ['Terrain', f.genre === 'terrain' && f.fichier !== undefined ? chaineCs(`${nomDeLaCopie(f.fichier)}.hterr`) : undefined],
+      ['TerrainFichier', f.genre === 'terrain' && f.fichier !== undefined ? chaineCs(f.fichier) : undefined],
+      ['MateriauPente', f.materiauPente !== undefined ? chaineCs(f.materiauPente) : undefined],
     ];
     return `new Forme3dJeu { ${champs.filter(([, v]) => v !== undefined).map(([k, v]) => `${k} = ${v}`).join(', ')} }`;
   }

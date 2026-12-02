@@ -265,8 +265,8 @@ export const ENTREES_JEUX: EntreeVocabulaire[] = [
   // ─── Le niveau 3 : la 3d (plan 2026-12-01-jeux-niveaux-2-3, phrases validées le 1er décembre) ───
   mot({
     mot: 'materiau', accentue: 'matériau', categorie: 'element', concept: 'jeuTroisD.materiau', contextes: ['miseEnPage'],
-    cibles: jeu('les réglages de la lumière d’une forme (couleur, métal, rugosité, texture)'),
-    description: '« materiau "carrosserie" avec couleur rouge et metal 0,9 et rugosite 0,2 et texture "peinture.png" » : dans la page, une fois ; les formes 3d le nomment (avec materiau "carrosserie").',
+    cibles: jeu('les réglages de la lumière d’une forme (couleur, métal, rugosité, texture, relief, carte de rugosité, répétition)'),
+    description: '« materiau "roche" avec texture "roche.ktx2" et relief "roche-relief.ktx2" et rugosite "roche-rugosite.ktx2" et repetition 12 » : dans la page, une fois ; les formes et terrains 3d le nomment (avec materiau "roche"). Accepte PNG, JPEG, WebP et KTX2 (Basis Universal).',
     exemple: GARAGE('        cube a 0, 0, 0 de 1 par 1 par 1 avec materiau "acier"\n', '', '    materiau "acier" avec couleur gris et metal 1 et rugosite 0,3\n'),
   }),
   mot({
@@ -277,8 +277,8 @@ export const ENTREES_JEUX: EntreeVocabulaire[] = [
   }),
   mot({
     mot: 'rugosite', accentue: 'rugosité', categorie: 'option', concept: 'jeuTroisD.rugosite', contextes: ['tournure'],
-    cibles: jeu('roughness, de 0 à 1'),
-    description: '« avec rugosite 0,2 » sur un matériau : de 0 (lisse, des reflets nets) à 1 (mat).',
+    cibles: jeu('roughness (nombre de 0 à 1, ou texture de rugosité)'),
+    description: '« avec rugosite 0,2 » (de 0 lisse à 1 mat) ou « avec rugosite "roche-rugosite.ktx2" » (texture de rugosité) sur un matériau.',
     exemple: GARAGE(CUBE3D, '', '    materiau "acier" avec rugosite 0,3\n'),
   }),
   mot({
@@ -475,5 +475,29 @@ export const ENTREES_JEUX: EntreeVocabulaire[] = [
     cibles: jeu('mélange continu de deux animations (quaternions slerp + déformation sur la carte graphique)'),
     description: '« modele "voyageur.glb" a … avec melange de "marcher" et "courir" par facteur » : mélange en continu deux animations selon un facteur entre 0 (première) et 1 (seconde). Peut aussi se combiner avec « sans boucle » et « vitesse ».',
     exemple: GARAGE('        modele "voyageur.glb" a voiture.x, voiture.y, voiture.z avec melange de "marcher" et "courir" par facteur\n', '', '    variable facteur = 0,5\n'),
+  }),
+  mot({
+    mot: 'terrain', categorie: 'element', concept: 'jeuTroisD.terrain', contextes: ['tournure'],
+    cibles: jeu('terrain converti en .hterr (tuiles LOD avec jupes, HeightFieldShape dans Jolt, altitude bilinéaire)'),
+    description: '« terrain "vallee.png" a 0, 0, 0 de 500 par 500 metres et hauteur 80 metres avec materiau "herbe" et materiau de pente "roche" » : carte de hauteurs PNG en niveaux de gris (8 ou 16 bits) convertie à la compilation ; solide dans la physique ; son altitude se lit avec « hauteur du terrain "vallee.png" a x, z » (0 en dehors).',
+    exemple: GARAGE('        terrain "vallee.png" a 0, 0, 0 de 200 par 200 metres et hauteur 40 metres avec materiau "herbe"\n', '', '    materiau "herbe" avec couleur "#4d8a3b"\n'),
+  }),
+  mot({
+    mot: 'pente', categorie: 'option', concept: 'jeuTroisD.pente', contextes: ['tournure'],
+    cibles: jeu('mélange automatique entre le matériau du terrain et le matériau de pente au-delà de 35°'),
+    description: '« et materiau de pente "roche" » sur un terrain : fait apparaître progressivement le second matériau sur les versants raides (au-delà de 35°).',
+    exemple: GARAGE('        terrain "vallee.png" a 0, 0, 0 de 200 par 200 metres et hauteur 40 metres avec materiau "herbe" et materiau de pente "roche"\n', '', '    materiau "herbe" avec couleur "#4d8a3b"\n    materiau "roche" avec couleur gris et rugosite 0,9\n'),
+  }),
+  mot({
+    mot: 'relief', categorie: 'option', concept: 'jeuTroisD.relief', contextes: ['tournure'],
+    cibles: jeu('carte de normales en espace tangent (PNG, JPEG, WebP ou KTX2)'),
+    description: '« avec relief "roche-relief.ktx2" » sur un matériau : perturbe les normales de la surface à partir d’une carte de relief.',
+    exemple: GARAGE('        cube a 0, 0, 0 de 1 par 1 par 1 avec materiau "roche"\n', '', '    materiau "roche" avec couleur gris et relief "roche-relief.ktx2"\n'),
+  }),
+  mot({
+    mot: 'repetition', accentue: 'répétition', categorie: 'option', concept: 'jeuTroisD.repetition', contextes: ['tournure'],
+    cibles: jeu('multiplication des coordonnées de texture (UV) pour carreler une grande surface'),
+    description: '« et repetition 12 » sur un matériau : répète la texture, le relief et la carte de rugosité sur la surface (nombre > 0).',
+    exemple: GARAGE('        plan a 0, 0, 0 de 50 par 50 avec materiau "herbe"\n', '', '    materiau "herbe" avec couleur "#4d8a3b" et repetition 12\n'),
   }),
 ];

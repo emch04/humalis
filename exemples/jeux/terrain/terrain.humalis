@@ -1,0 +1,23 @@
+page "vallee" :
+    materiau "herbe" avec texture "herbe.png" et repetition 14
+    materiau "roche" avec texture "roche.png" et relief "roche-relief.png" et rugosite "roche-rugosite.png" et repetition 10
+    materiau "bois" avec couleur "#b5651d" et rugosite 0,6
+    materiau "balise" avec couleur "#e63946" et metal 0,3 et rugosite 0,35
+
+    variable caisse = fiche avec x 0 et y 26 et z 4
+    variable altitude_sol = 0
+
+    titre "Vallée montagneuse"
+    scene 3d "vallee" de 960 par 540 avec description "Vallée montagneuse avec terrain, roche en pente et physique" :
+        ciel avec heure 15 et nuages 0,3
+        brouillard entre 90 et 260 metres
+        camera a 0, 26, 52 regardant 0, 10, 0
+        lumiere du soleil venant de 1, -2, -1 avec intensite 3 et ombres
+        terrain "vallee.png" a 0, 0, 0 de 160 par 160 metres et hauteur 36 metres avec materiau "herbe" et materiau de pente "roche"
+        cube a caisse.x, caisse.y, caisse.z de 2 par 2 par 2 avec materiau "bois" et masse 10
+        sphere a 12, altitude_sol + 1, 8 de rayon 1 avec materiau "balise"
+
+    texte "Altitude du repère : {arrondi de altitude_sol a 1 chiffres} m — caisse à y = {arrondi de caisse.y a 1 chiffres} m"
+
+    a chaque image :
+        changer altitude_sol par hauteur du terrain "vallee.png" a 12, 8

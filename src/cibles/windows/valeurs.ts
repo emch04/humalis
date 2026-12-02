@@ -1,4 +1,5 @@
 import { estOperationPersistance } from '../../analyse/persistance.js';
+import { nomDeLaCopie } from '../../ri/medias.js';
 /**
  * Les valeurs et les conditions Humalis en expressions C#. Toute valeur est un `object?`
  * (rien, nombre, texte, vrai ou faux, liste, fiche) : les opérations du langage passent
@@ -141,6 +142,8 @@ export class ExpressionsCs {
         return `PhysiqueHumalis.Rayon(${this.expr(v.gauche!)}, ${(v.vecteur ?? []).map((c) => this.enNombre(c)).join(', ')}, ${v.distance ? this.enNombre(v.distance) : '1.0'})`;
       case 'corps':
         return `PhysiqueHumalis.${v.liste ? 'RelireListe' : 'Relire'}(${this.expr(v.gauche!)}, new[] { ${(v.champs ?? ['x', 'y', 'z']).map(chaineCs).join(', ')} })`;
+      case 'hauteurTerrain':
+        return `Camera3dHumalis.HauteurTerrain(${chaineCs(v.fichier ?? '')}, ${chaineCs(`${nomDeLaCopie(v.fichier ?? '')}.hterr`)}, ${this.enNombre(v.gauche!)}, ${this.enNombre(v.droite!)})`;
     }
   }
 

@@ -14,6 +14,7 @@ object PhysiqueNatif {
     @JvmStatic external fun mondeCreer(): Long
     @JvmStatic external fun mondeFermer(monde: Long)
     @JvmStatic external fun modele(cle: String, points: FloatArray, indices: IntArray)
+    @JvmStatic external fun terrain(cle: String, hauteurs: FloatArray, colonnes: Int, lignes: Int)
     @JvmStatic external fun lectureDebut(monde: Long, gravite: Double)
     @JvmStatic external fun lectureForme(monde: Long, cle: Int, genre: Int, role: Int, nombres: DoubleArray, roues: Int, modele: String): Int
     @JvmStatic external fun lectureFin(monde: Long)
@@ -35,7 +36,8 @@ class MondePhysiqueHumalis : MondePhysique3d {
     private var monde = PhysiqueNatif.mondeCreer()
     companion object {
         private val modeles = HashSet<String>()
-        private val genres = mapOf("cube" to 0, "sphere" to 1, "plan" to 2, "mod" to 3, "veh" to 4, "perso" to 5)
+        private val terrains = HashSet<String>()
+        private val genres = mapOf("cube" to 0, "sphere" to 1, "plan" to 2, "mod" to 3, "veh" to 4, "perso" to 5, "terrain" to 6)
     }
 
     init {
@@ -53,7 +55,7 @@ class MondePhysiqueHumalis : MondePhysique3d {
     }
 
     /** Les formes de la scène : chacune retrouve son corps ; celles qui bougent reçoivent sa rotation pour le dessin. */
-    override fun lire(liste: List<Forme3dJeu>, gravite: Double, modele: (String) -> Modele3dHumalis?): List<Forme3dJeu> {
+    override fun lire(liste: List<Forme3dJeu>, gravite: Double, modele: (String) -> Modele3dHumalis?, terrain: (String) -> Terrain3dHumalis?): List<Forme3dJeu> {
         if (monde == 0L) return liste
         PhysiqueNatif.lectureDebut(monde, gravite)
         val numeros = HashMap<Int, Int>()
@@ -69,6 +71,13 @@ class MondePhysiqueHumalis : MondePhysique3d {
                     modeles.add(f.modele)
                 }
                 cle = f.modele
+            } else if (genre == 6 && f.terrain != null) {
+                if (f.terrain !in terrains) {
+                    val t = terrain(f.terrain) ?: continue
+                    PhysiqueNatif.terrain(f.terrain, t.hauteurs, t.colonnes, t.lignes)
+                    terrains.add(f.terrain)
+                }
+                cle = f.terrain
             }
             val nombres = doubleArrayOf(f.x, f.y, f.z, f.rx, f.ry, f.rz, f.l, f.h, f.p, f.r, f.e, f.masse, f.rebond, f.frottement, f.rayonRoues)
             numeros[i] = PhysiqueNatif.lectureForme(monde, f.k, genre, f.ph, nombres, f.roues, cle)

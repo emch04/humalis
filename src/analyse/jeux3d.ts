@@ -9,9 +9,10 @@ import type { Hote } from './interactions.js';
 import { formePhysique } from './physique.js';
 import { formeAtmosphere } from './atmosphere.js';
 import { formeSquelette } from './squelettes.js';
+import { EXTENSIONS_TEXTURES_3D, formeTerrain, materiauRiche } from './terrain.js';
 
 /** Les formes qui ne vivent que dans une scène 3d. */
-export const GENRES_3D: ReadonlySet<GenreForme> = new Set<GenreForme>(['vue', 'poursuite', 'modele', 'cube', 'sphere', 'plan', 'soleil', 'lumiere', 'ambiante', 'natif', 'vehicule', 'personnage', 'ciel', 'brouillard']);
+export const GENRES_3D: ReadonlySet<GenreForme> = new Set<GenreForme>(['vue', 'poursuite', 'modele', 'cube', 'sphere', 'plan', 'soleil', 'lumiere', 'ambiante', 'natif', 'vehicule', 'personnage', 'ciel', 'brouillard', 'terrain']);
 
 /** Les modèles acceptés : glTF 2.0, en un fichier (.glb) ou en JSON avec ses fichiers (.gltf). */
 export const EXTENSIONS_MODELES = /\.(glb|gltf)$/i;
@@ -69,6 +70,7 @@ export function forme3d(hote: Hote, forme: FormeScene, o: OutilsForme3d): void {
   formePhysique(hote, forme, o.nombre);
   formeAtmosphere(hote, forme, o);
   formeSquelette(hote, forme, o);
+  formeTerrain(hote, forme, o);
   if (forme.genre === 'modele' && forme.fichier !== undefined && !EXTENSIONS_MODELES.test(forme.fichier)) {
     hote.erreur(`« ${forme.fichier} » n’est pas un modèle glTF : enregistrez-le en .glb (par exemple depuis Blender : Fichier › Exporter › glTF 2.0).`, forme.ligne);
   }
@@ -94,5 +96,6 @@ export function materiau(hote: Hote, m: Materiau, couleur: (e: Expression) => vo
     if (type.genre !== 'nombre' && type.genre !== 'inconnu') hote.erreur(`${quoi} d’un matériau est un nombre, de 0 à 1.`, m.ligne);
     if (e.type === 'Nombre' && (e.valeur < 0 || e.valeur > 1)) hote.erreur(`${quoi} va de 0 à 1 : ${e.valeur} n’en est pas ${quoi.startsWith('le ') ? 'un' : 'une'}.`, m.ligne);
   }
-  if (m.texture !== undefined && !/\.(png|jpe?g|webp)$/i.test(m.texture)) hote.erreur(`« ${m.texture} » n’est pas une image : la texture d’un matériau est un .png, un .jpg ou un .webp.`, m.ligne);
+  if (m.texture !== undefined && !EXTENSIONS_TEXTURES_3D.test(m.texture)) hote.erreur(`« ${m.texture} » n’est pas une image : la texture d’un matériau est un .png, un .jpg, un .webp ou un .ktx2.`, m.ligne);
+  materiauRiche(hote, m);
 }

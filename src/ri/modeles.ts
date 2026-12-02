@@ -15,10 +15,12 @@
 import { posix } from 'node:path';
 import type { Application } from './types.js';
 import type { InfoMedia } from './medias.js';
+import { lireEnteteKtx2 } from '../medias/ktx2.js';
 
 const TAILLES: Record<string, number> = { SCALAR: 1, VEC2: 2, VEC3: 3, VEC4: 4, MAT2: 4, MAT3: 9, MAT4: 16 };
 const OCTETS: Record<number, number> = { 5120: 1, 5121: 1, 5122: 2, 5123: 2, 5125: 4, 5126: 4 };
-const NON_PRIS = ['KHR_draco_mesh_compression', 'EXT_meshopt_compression', 'KHR_mesh_quantization', 'KHR_texture_basisu', 'EXT_texture_webp_LOSSY'];
+const EXTENSIONS_PRISES = new Set(['KHR_texture_basisu']);
+const NON_PRIS = ['KHR_draco_mesh_compression', 'EXT_meshopt_compression', 'KHR_mesh_quantization', 'EXT_texture_webp_LOSSY'];
 /** Nombre maximal d'os par peau pris en charge sur la carte graphique (UBO de 8 Ko ≤ 16 Ko en OpenGL ES 3.0). */
 export const OS_MAX_PEAU = 128;
 
@@ -84,7 +86,7 @@ function decouper(fichier: string, octets: Uint8Array, lire: (chemin: string) =>
   const version = String((json.asset as Json | undefined)?.version ?? '');
   if (!version.startsWith('2')) throw new Error(`« ${fichier} » est un glTF ${version || 'sans version'} : Humalis lit le glTF 2.0.`);
   const requises = (json.extensionsRequired as string[] | undefined) ?? [];
-  const refusee = requises.find((e) => NON_PRIS.includes(e)) ?? requises[0];
+  const refusee = requises.find((e) => NON_PRIS.includes(e)) ?? requises.find((e) => !EXTENSIONS_PRISES.has(e));
   if (refusee) throw new Error(`« ${fichier} » demande l'extension « ${refusee} », que Humalis ne lit pas encore : exportez-le sans compression (Blender : décochez « Compression »).`);
   const tampons = ((json.buffers as Json[] | undefined) ?? []).map((b, i) => {
     const uri = b.uri as string | undefined;
@@ -215,22 +217,34 @@ export function convertirModele(fichier: string, lire: (chemin: string) => Uint8
         const lu = lire(chemin);
         if (!lu) throw new Error(`l'image « ${chemin} » de « ${fichier} » est introuvable.`);
         morceau = lu;
-        type ||= /\.png$/i.test(uri) ? 'image/png' : /\.webp$/i.test(uri) ? 'image/webp' : 'image/jpeg';
+        type ||= /\.ktx2$/i.test(uri) ? 'image/ktx2' : /\.png$/i.test(uri) ? 'image/png' : /\.webp$/i.test(uri) ? 'image/webp' : 'image/jpeg';
       }
     }
-    if (!/^image\/(png|jpeg|webp)$/.test(type)) throw new Error(`une image de « ${fichier} » est au format « ${type || 'inconnu'} » : Humalis lit les images PNG, JPEG et WebP.`);
+    if (!/^image\/(png|jpeg|webp|ktx2)$/.test(type)) throw new Error(`une image de « ${fichier} » est au format « ${type || 'inconnu'} » : Humalis lit les images PNG, JPEG, WebP et KTX2.`);
+    if (type === 'image/ktx2') lireEnteteKtx2(morceau, fichier);
     return { debut: ajouter(morceau), longueur: morceau.byteLength, type };
   });
   const textures = (json.textures as Json[] | undefined) ?? [];
+  const sourceDeTexture = (ref: Json | undefined): number | undefined => {
+    if (!ref || ref.index === undefined) return undefined;
+    const tex = textures[Number(ref.index)];
+    if (!tex) return undefined;
+    const basisu = (tex.extensions as Json | undefined)?.KHR_texture_basisu as Json | undefined;
+    if (basisu && basisu.source !== undefined) return Number(basisu.source);
+    return tex.source !== undefined ? Number(tex.source) : undefined;
+  };
   const materiaux = ((json.materials as Json[] | undefined) ?? []).map((m) => {
     const pbr = (m.pbrMetallicRoughness as Json | undefined) ?? {};
-    const texture = pbr.baseColorTexture as Json | undefined;
-    const source = texture ? (textures[Number(texture.index)]?.source as number | undefined) : undefined;
+    const source = sourceDeTexture(pbr.baseColorTexture as Json | undefined);
+    const relief = sourceDeTexture(m.normalTexture as Json | undefined);
+    const carteRugosite = sourceDeTexture(pbr.metallicRoughnessTexture as Json | undefined);
     return {
       couleur: (pbr.baseColorFactor as number[] | undefined) ?? [1, 1, 1, 1],
       metal: pbr.metallicFactor === undefined ? 1 : Number(pbr.metallicFactor),
       rugosite: pbr.roughnessFactor === undefined ? 1 : Number(pbr.roughnessFactor),
       ...(source !== undefined ? { texture: source } : {}),
+      ...(relief !== undefined ? { relief } : {}),
+      ...(carteRugosite !== undefined ? { carteRugosite } : {}),
     };
   });
 

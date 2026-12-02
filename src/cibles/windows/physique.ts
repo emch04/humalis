@@ -67,6 +67,8 @@ public sealed class MondePhysiqueHumalis : MondePhysique3d
     internal long PasFaits;
     private double gravite = 9.81, graviteAppliquee = -1;
     private static readonly Dictionary<string, (float[] Points, uint[] Indices)> modeles = new();
+    private static readonly Dictionary<string, (float[] Hauteurs, int Colonnes, int Lignes)> terrains = new();
+    public static void EnregistrerTerrain(string cle, float[] hauteurs, int colonnes, int lignes) => terrains[cle] = (hauteurs, colonnes, lignes);
 
     public MondePhysiqueHumalis()
     {
@@ -114,12 +116,12 @@ public sealed class MondePhysiqueHumalis : MondePhysique3d
 
     private static string Signature(Forme3dJeu f)
     {
-        var s = string.Join("|", f.Genre, f.Ph, f.L, f.H, f.P, f.R, f.E, f.Masse, f.Rebond, f.Frottement, f.Roues, f.RayonRoues, f.Modele ?? "");
+        var s = string.Join("|", f.Genre, f.Ph, f.L, f.H, f.P, f.R, f.E, f.Masse, f.Rebond, f.Frottement, f.Roues, f.RayonRoues, f.Modele ?? "", f.Terrain ?? "");
         return f.Ph == 0 ? s + "|" + string.Join("|", f.Rx, f.Ry, f.Rz) : s;
     }
 
     /// <summary>Les formes de la scène : chacune garde son corps, en reprend un déplacé, ou en crée un.</summary>
-    public void Lire(List<Forme3dJeu> liste, double gravite, Func<string, Modele3dHumalis?> modele)
+    public void Lire(List<Forme3dJeu> liste, double gravite, Func<string, Modele3dHumalis?> modele, Func<string, Terrain3dHumalis?>? terrain = null)
     {
         this.gravite = double.IsFinite(gravite) ? gravite : 9.81;
         var libres = new List<Corps>(Liste);
@@ -146,6 +148,7 @@ public sealed class MondePhysiqueHumalis : MondePhysique3d
         {
             var f = liste[i];
             if (f.Genre == "mod" && f.Modele is string nom && !modeles.ContainsKey(nom) && modele(nom) is Modele3dHumalis m) modeles[nom] = m.Geometrie();
+            if (f.Genre == "terrain" && f.Terrain is string nomT && !terrains.ContainsKey(nomT) && terrain?.Invoke(nomT) is Terrain3dHumalis tr) terrains[nomT] = (tr.Hauteurs, tr.Colonnes, tr.Lignes);
             var c = Creer(f);
             if (c is not null) { Liste.Add(c); lecture[i] = c; }
         }
@@ -180,7 +183,7 @@ public sealed class MondePhysiqueHumalis : MondePhysique3d
 
     private Corps? Creer(Forme3dJeu f)
     {
-        var c = new Corps { Cle = f.K, Genre = Array.IndexOf(new[] { "cube", "sphere", "plan", "mod", "veh", "perso" }, f.Genre), Role = f.Ph, Sig = Signature(f), Dernier = new[] { f.X, f.Y, f.Z } };
+        var c = new Corps { Cle = f.K, Genre = Array.IndexOf(new[] { "cube", "sphere", "plan", "mod", "veh", "perso", "terrain" }, f.Genre), Role = f.Ph, Sig = Signature(f), Dernier = new[] { f.X, f.Y, f.Z } };
         var mobile = f.Ph == 1;
         var e = (float)f.E;
         if (c.Genre == 5)
@@ -237,6 +240,37 @@ public sealed class MondePhysiqueHumalis : MondePhysique3d
                 c.YC = r + hy;
                 forme3d = new OffsetCenterOfMassShapeSettings(new Vector3(0, -hy * 0.8f, 0), new BoxShapeSettings(new Vector3(l / 2, hy, p / 2), 0.05f)).Create();
                 centre += Vector3.Transform(new Vector3(0, (float)c.YC, 0), q);
+                break;
+            }
+            case 6:
+            {
+                if ((f.Terrain ?? f.Modele) is not string nomT || !terrains.TryGetValue(nomT, out var tp) || tp.Colonnes < 2 || tp.Lignes < 2) return null;
+                int cols = tp.Colonnes, rows = tp.Lignes, n = cols;
+                var echantillons = tp.Hauteurs;
+                if (cols != rows || (cols & (cols - 1)) != 0)
+                {
+                    int p2 = 2, maxDim = Math.Min(256, Math.Max(cols, rows));
+                    while (p2 < maxDim) p2 <<= 1;
+                    n = p2;
+                    echantillons = new float[n * n];
+                    for (int iz = 0; iz < n; iz++)
+                    {
+                        float fz = (float)iz / (n - 1) * (rows - 1);
+                        int z0 = Math.Min(rows - 1, (int)fz), z1 = Math.Min(rows - 1, z0 + 1);
+                        float tz = fz - z0;
+                        for (int ix = 0; ix < n; ix++)
+                        {
+                            float fx = (float)ix / (n - 1) * (cols - 1);
+                            int x0 = Math.Min(cols - 1, (int)fx), x1 = Math.Min(cols - 1, x0 + 1);
+                            float tx = fx - x0;
+                            float h0 = tp.Hauteurs[z0 * cols + x0] * (1f - tx) + tp.Hauteurs[z0 * cols + x1] * tx;
+                            float h1 = tp.Hauteurs[z1 * cols + x0] * (1f - tx) + tp.Hauteurs[z1 * cols + x1] * tx;
+                            echantillons[iz * n + ix] = h0 * (1f - tz) + h1 * tz;
+                        }
+                    }
+                }
+                float lt = Math.Max(0.1f, (float)f.L), ht = Math.Max(0.01f, (float)f.H), pt = Math.Max(0.1f, (float)f.P);
+                forme3d = new HeightFieldShapeSettings(echantillons.AsSpan(), new Vector3(-lt / 2f, 0f, -pt / 2f), new Vector3(lt / (n - 1), ht, pt / (n - 1)), (uint)n).Create();
                 break;
             }
             default:

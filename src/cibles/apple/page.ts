@@ -1841,6 +1841,9 @@ export class GenerateurPage implements HotePage {
         m.metal ? `metal: ${this.valeurs.nombre(m.metal)}` : '',
         m.rugosite ? `rugosite: ${this.valeurs.nombre(m.rugosite)}` : '',
         m.texture !== undefined ? `texture: ${chaineSwift(this.app.ressource(nomDeLaCopie(m.texture)))}` : '',
+        m.relief !== undefined ? `relief: ${chaineSwift(this.app.ressource(nomDeLaCopie(m.relief)))}` : '',
+        m.carteRugosite !== undefined ? `carteRugosite: ${chaineSwift(this.app.ressource(nomDeLaCopie(m.carteRugosite)))}` : '',
+        m.repetition ? `repetition: ${this.valeurs.nombre(m.repetition)}` : '',
       ].filter(Boolean).join(', ')})`);
       const reglages3d = [
         `id: ${chaineSwift(noeud.id)}`,
@@ -1913,7 +1916,7 @@ export class GenerateurPage implements HotePage {
   /** Une forme d'une scène 3d : Forme3dJeu, ses champs dans l'ordre de Humalis/Jeux3D.swift. */
   private forme3dSwift(f: FormeRI): string {
     const n = (v: Valeur | undefined) => (v ? this.valeurs.nombre(v) : undefined);
-    const genre = { vue: 'vue', poursuite: 'suit', modele: 'mod', cube: 'cube', sphere: 'sphere', plan: 'plan', soleil: 'soleil', lumiere: 'lum', ambiante: 'amb', natif: 'natif', ciel: 'ciel', brouillard: 'brouillard', vehicule: 'veh', personnage: 'perso' }[f.genre as string] ?? f.genre;
+    const genre = { vue: 'vue', poursuite: 'suit', modele: 'mod', cube: 'cube', sphere: 'sphere', plan: 'plan', terrain: 'terrain', soleil: 'soleil', lumiere: 'lum', ambiante: 'amb', natif: 'natif', ciel: 'ciel', brouillard: 'brouillard', vehicule: 'veh', personnage: 'perso' }[f.genre as string] ?? f.genre;
     const sansPlace = f.genre === 'soleil' || f.genre === 'ambiante' || f.genre === 'poursuite' || f.genre === 'ciel' || f.genre === 'brouillard';
     const champs: [string, string | undefined][] = [
       ['genre', chaineSwift(genre)],
@@ -1968,6 +1971,9 @@ export class GenerateurPage implements HotePage {
       ['melangeFacteur', f.melangeAnimation ? n(f.melangeAnimation.facteur) : undefined],
       ['sansBoucle', f.sansBoucle ? 'true' : undefined],
       ['vitesseAnim', n(f.vitesseAnimation)],
+      ['terrain', f.genre === 'terrain' && f.fichier !== undefined ? chaineSwift(this.app.ressource(`${nomDeLaCopie(f.fichier)}.hterr`)) : undefined],
+      ['terrainFichier', f.genre === 'terrain' && f.fichier !== undefined ? chaineSwift(f.fichier) : undefined],
+      ['materiauPente', f.materiauPente !== undefined ? chaineSwift(f.materiauPente) : undefined],
     ];
     return `Forme3dJeu(${champs.filter(([, v]) => v !== undefined).map(([k, v]) => `${k}: ${v}`).join(', ')})`;
   }
