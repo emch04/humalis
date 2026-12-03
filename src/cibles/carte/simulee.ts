@@ -10,6 +10,8 @@
  *
  * Écrit avec String.raw : le C s'écrit tel quel.
  */
+import { HMUP_C, OPENSSL_CLI_C } from '../../embarque/mise-a-jour-carte.js';
+
 export const CARTE_SIMULEE_C = String.raw`/*
  * carte-simulee.c : la carte simulée d'un micrologiciel Humalis (produit par Humalis).
  *   cc -std=c11 -O1 -pthread -DH_CARTE -DH_CARTE_SIMULEE -o micrologiciel programme.c humalis.c carte-simulee.c -lm
@@ -1055,8 +1057,9 @@ void hcs_notifier(int i, const uint8_t *octets, size_t n) {
   hs_dire("bluetooth → %s : %s", hs_m->caracteristiques[i].nom, h);
 }
 
-/* La mise à jour : le scénario dit quel fichier de cette machine le serveur sert à une adresse. La carte simulée vérifie
- * la signature comme la vraie (ECDSA P-256 sur SHA-256, les 64 derniers octets), par la commande openssl. */
+/* La mise à jour : le scénario dit quel fichier de cette machine le serveur sert à une adresse. La carte simulée juge le
+ * fichier comme la vraie : le format hybride (HMUP : ECDSA P-256 et ML-DSA-65, l'anti-retour) avec les deux clés, ou
+ * l'ancien format avec une clé ECDSA seule ; ECDSA par la commande openssl, ML-DSA-65 par mldsa-native, comme la carte. */
 #define HS_SERVEURS 8
 static char *hs_serveurs[HS_SERVEURS][2];
 static int hs_nombre_serveurs = 0;
@@ -1076,20 +1079,12 @@ static void hs_servir(const HEntree *e) {
   }
 }
 
-/* Un entier ASN.1 (DER) : sans les zéros de tête, avec un zéro si le premier bit est levé. */
-static size_t hs_entier_der(uint8_t *o, const uint8_t *x) {
-  int k = 0;
-  while (k < 31 && x[k] == 0) k++;
-  size_t n = (size_t)(32 - k), j = 0;
-  bool zero = x[k] & 0x80;
-  o[j++] = 0x02;
-  o[j++] = (uint8_t)(n + zero);
-  if (zero) o[j++] = 0;
-  memcpy(o + j, x + k, n);
-  return j + n;
-}
-
 H_SANS_RETOUR static void hs_relancer(int64_t quand);
+
+#ifdef HC_AVEC_OTA
+${OPENSSL_CLI_C}
+#define HM_EN_MEMOIRE 1
+${HMUP_C}
 
 int hcs_mettre_a_jour(const char *adresse, const char *cle, char *raison, size_t place) {
   const char *fichier = NULL;
@@ -1106,7 +1101,7 @@ int hcs_mettre_a_jour(const char *adresse, const char *cle, char *raison, size_t
   fseek(f, 0, SEEK_END);
   long n = ftell(f);
   fseek(f, 0, SEEK_SET);
-  uint8_t *octets = n > 64 ? malloc((size_t)n) : NULL;
+  uint8_t *octets = n > 0 ? malloc((size_t)n) : NULL;
   if (!octets || fread(octets, 1, (size_t)n, f) != (size_t)n) {
     fclose(f);
     free(octets);
@@ -1114,75 +1109,63 @@ int hcs_mettre_a_jour(const char *adresse, const char *cle, char *raison, size_t
     return 1;
   }
   fclose(f);
-  /* La clé en PEM (sur une ligne ou plusieurs), le corps, la signature en DER : trois fichiers pour openssl. */
-  const char *tmp = getenv("TMPDIR");
-  char modele[600];
-  snprintf(modele, sizeof modele, "%s/humalis-maj-%d", tmp && *tmp ? tmp : "/tmp", (int)getpid());
-  char *d = mkdir(modele, 0700) == 0 || errno == EEXIST ? modele : NULL;
-  if (!d) {
-    free(octets);
-    snprintf(raison, place, "la carte simulée ne peut pas préparer la vérification.");
-    return 1;
+  HmCles *c = malloc(sizeof *c);
+  int r = c ? hm_lire_cles(cle, c, raison, place) : HM_MEMOIRE;
+  uint32_t version = 0;
+  if (!c) snprintf(raison, place, "la mémoire manque pour lire la clé publique.");
+  else if (r) {
+  } else if (c->hybride) {
+    r = hm_verifier_en_memoire(octets, (size_t)n, c, hm_version_gardee(), &version, raison, place);
+  } else if (hm_hybride_deja()) {
+    r = 1;
+    snprintf(raison, place, "cette carte a déjà reçu une mise à jour hybride : elle n'accepte plus une clé ECDSA seule.");
+  } else if (n <= 64) {
+    r = 1;
+    snprintf(raison, place, "le fichier est trop court (%ld octets).", n);
+  } else if (!hcs_ecdsa(c->ec, octets, (size_t)n - 64, octets + n - 64)) {
+    r = 1;
+    snprintf(raison, place, "la signature ne correspond pas : le micrologiciel est refusé.");
   }
-  char chemin[3][700];
-  snprintf(chemin[0], sizeof chemin[0], "%s/cle.pem", d);
-  snprintf(chemin[1], sizeof chemin[1], "%s/corps.bin", d);
-  snprintf(chemin[2], sizeof chemin[2], "%s/signature.der", d);
-  FILE *c = fopen(chemin[0], "w");
-  const char *debut = strstr(cle, "-----BEGIN PUBLIC KEY-----"), *fin = strstr(cle, "-----END PUBLIC KEY-----");
-  int sortie = 1;
-  if (c && debut && fin && fin > debut) {
-    fprintf(c, "-----BEGIN PUBLIC KEY-----\n");
-    int colonne = 0;
-    for (const char *q = debut + 26; q < fin; q++) {
-      if (isspace((unsigned char)*q)) continue;
-      fputc(*q, c);
-      if (++colonne == 64) { fputc('\n', c); colonne = 0; }
-    }
-    if (colonne) fputc('\n', c);
-    fprintf(c, "-----END PUBLIC KEY-----\n");
-    fclose(c);
-    c = NULL;
-    FILE *b = fopen(chemin[1], "wb");
-    FILE *s = fopen(chemin[2], "wb");
-    if (b && s) {
-      fwrite(octets, 1, (size_t)n - 64, b);
-      uint8_t der[80];
-      size_t k = 2;
-      k += hs_entier_der(der + k, octets + n - 64);
-      k += hs_entier_der(der + k, octets + n - 32);
-      der[0] = 0x30;
-      der[1] = (uint8_t)(k - 2);
-      fwrite(der, 1, k, s);
-    }
-    if (b) fclose(b);
-    if (s) fclose(s);
-    char commande[2400];
-    snprintf(commande, sizeof commande, "openssl dgst -sha256 -verify '%s' -signature '%s' '%s' >/dev/null 2>&1", chemin[0], chemin[2], chemin[1]);
-    sortie = system(commande);
-  }
-  if (c) fclose(c);
-  for (int i = 0; i < 3; i++) remove(chemin[i]);
-  rmdir(d);
+  bool hybride = c && c->hybride;
+  free(c);
   free(octets);
-  if (sortie != 0) {
-    if (WIFEXITED(sortie) && WEXITSTATUS(sortie) == 127) snprintf(raison, place, "la carte simulée vérifie la signature avec openssl, absent de cette machine.");
-    else snprintf(raison, place, "la signature ne correspond pas : le micrologiciel est refusé.");
+  if (r) {
+    if (hs_openssl_absent) snprintf(raison, place, "la carte simulée vérifie la signature avec openssl, absent de cette machine.");
     return 1;
   }
-  hs_dire("mise à jour téléchargée, signature vérifiée : la carte redémarre sur la nouvelle version");
+  if (hybride) {
+    hm_noter_attente(version, 1);
+    hs_dire("mise à jour %lu téléchargée, signatures ECDSA et ML-DSA-65 vérifiées : la carte redémarre sur la nouvelle version", (unsigned long)version);
+  } else {
+    hs_dire("mise à jour téléchargée, signature vérifiée : la carte redémarre sur la nouvelle version");
+  }
   hs_en_essai = true;
   hs_essai_premier = false;
   hs_relancer(hs_maintenant);
   return 0;
 }
 
-/* La nouvelle version a fait ses preuves : elle reste. Sans mise à jour en essai, rien à valider. */
+/* La nouvelle version a fait ses preuves : elle reste, et son numéro devient celui que la carte garde. Sans mise à jour
+ * en essai, rien à valider (une version en attente qui n'a pas tenu est oubliée). La carte simulée n'a que deux
+ * partitions : 0, l'ancienne, et 1, la nouvelle en essai. */
 void hcs_valider_mise_a_jour(void) {
-  if (!hs_en_essai) return;
+  if (!hs_en_essai) {
+    hm_valider(0);
+    return;
+  }
   hs_en_essai = false;
+  hm_valider(1);
   hs_dire("mise à jour validée");
 }
+#else
+int hcs_mettre_a_jour(const char *adresse, const char *cle, char *raison, size_t place) {
+  (void)adresse; (void)cle;
+  snprintf(raison, place, "la mise à jour n'est pas compilée dans ce micrologiciel.");
+  return 1;
+}
+
+void hcs_valider_mise_a_jour(void) {}
+#endif
 
 /* Le sommeil profond : la carte simulée se relance elle-même, au temps du réveil, avec ses variables gardées et sa
  * flash (dans la variable d'environnement HUMALIS_REPRISE). */

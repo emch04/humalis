@@ -1,19 +1,33 @@
 // Trois services produits, lancés pour de vrai, qui se parlent : node serveur-services.mjs <dossier du projet produit> [port de départ].
 // ENTREE=1 : tout passe par le relais « entree », une seule adresse.
 import { execFileSync, spawn } from 'node:child_process';
-import { generateKeyPairSync, sign as signer } from 'node:crypto';
+import { createPrivateKey, generateKeyPairSync, sign as signer } from 'node:crypto';
 import { mkdirSync, readFileSync } from 'node:fs';
 import { createServer } from 'node:https';
 import assert from 'node:assert/strict';
-// L'enveloppe du compilateur : le même format que la signature entre services du code produit.
-import { creerEnveloppe, entreeSignee, idDeCle } from '../src/crypto/enveloppe.ts';
+// L'identifiant d'une clé et l'entrée étiquetée : les mêmes que la signature entre services du code produit.
+import { entreeSignee, idDeCle } from '../src/crypto/enveloppe.ts';
 const racine = process.argv[2];
+// COMPOSITE=1 : le projet est produit avec les packs de sécurité qui font les jetons composites (C4) ; la clé des jetons
+// est un JWK ML-DSA-65-ES256, et le jeton reste côté serveur.
+const COMPOSITE = process.env.COMPOSITE === '1';
+const packSecurite = COMPOSITE ? (await import('node:module')).createRequire(racine + '/comptes/package.json')('@astratra/security') : null;
+const clesComposites = COMPOSITE ? packSecurite.generateJwtKeyPair('ML-DSA-65-ES256') : null;
+const jwk64 = (cle) => Buffer.from(JSON.stringify(cle)).toString('base64');
 const { privateKey, publicKey } = generateKeyPairSync('ec', { namedCurve: 'P-256', privateKeyEncoding: { type: 'pkcs8', format: 'pem' }, publicKeyEncoding: { type: 'spki', format: 'pem' } });
 const b64 = (t) => Buffer.from(t).toString('base64');
-const paire = () => generateKeyPairSync('ec', { namedCurve: 'P-256', privateKeyEncoding: { type: 'pkcs8', format: 'pem' }, publicKeyEncoding: { type: 'spki', format: 'pem' } });
+const b64u = (v) => Buffer.from(JSON.stringify(v)).toString('base64url');
+const encodage = { privateKeyEncoding: { type: 'pkcs8', format: 'pem' }, publicKeyEncoding: { type: 'spki', format: 'pem' } };
+// Hybride (PQ2) : chaque service a deux paires, ES256 et ML-DSA-65.
+const paire = () => ({ ec: generateKeyPairSync('ec', { namedCurve: 'P-256', ...encodage }), ml: generateKeyPairSync('ml-dsa-65', encodage) });
 const clesDesServices = { comptes: paire(), catalogue: paire(), commandes: paire() };
-// Agilité (PQ0) : le catalogue connaît trois clés de « commandes » : la nouvelle (celle qui signe), l'ancienne (rotation
-// sans coupure) et une clé révoquée. Le catalogue est en transition (l'ancien format encore lu), les autres non.
+const privees = (c) => b64(c.ec.privateKey) + ',' + b64(c.ml.privateKey);
+const publiques = (c) => b64(c.ec.publicKey) + ',' + b64(c.ml.publicKey);
+// Le catalogue connaît trois jeux de clés de « commandes » : le nouveau (celui qui signe), l'ancien (rotation sans
+// coupure) et une clé révoquée. Il est en transition, et ne connaît de « comptes » que la clé ES256 : pour lui,
+// « comptes » n'est pas encore hybride (ses enveloppes classiques et son ancien format sont lus, jusqu'à la date).
+// « comptes » est aussi en transition (il ne connaît pas la clé ML-DSA de « commandes ») ; « commandes » est en hybride,
+// la politique par défaut d'un projet neuf.
 const ancienneDeCommandes = paire();
 const revoqueeDeCommandes = paire();
 const depart = Number(process.argv[3] ?? 4611);
@@ -34,26 +48,32 @@ const suivi = createServer({ key: readFileSync(tls + '/cle.pem'), cert: readFile
 }).listen(depart + 4, '127.0.0.1');
 const commun = {
   // Chaque service a sa paire de clés : sa clé privée dans son .env, sa clé publique chez les autres.
-  ...Object.fromEntries(Object.entries(clesDesServices).map(([nom, cle]) => ['HUMALIS_SERVICE_' + nom.toUpperCase() + '_CLE', b64(cle.publicKey)])),
+  ...Object.fromEntries(Object.entries(clesDesServices).map(([nom, cle]) => ['HUMALIS_SERVICE_' + nom.toUpperCase() + '_CLE', publiques(cle)])),
   HUMALIS_SERVICE_COMPTES: 'http://127.0.0.1:' + ports.comptes,
   HUMALIS_SERVICE_CATALOGUE: 'http://127.0.0.1:' + ports.catalogue,
   HUMALIS_SERVICE_COMMANDES: 'http://127.0.0.1:' + ports.commandes,
-  HUMALIS_COMPTES_CLE_PUBLIQUE: b64(publicKey),
+  HUMALIS_COMPTES_CLE_PUBLIQUE: COMPOSITE ? jwk64(clesComposites.publicJwk) : b64(publicKey),
 };
 const env = {
-  comptes: { JWT_SECRET: 'j'.repeat(40), HUMALIS_COMPTES_CLE_PRIVEE: b64(privateKey), HUMALIS_ADMIN_EMAIL: 'admin@essai.test', HUMALIS_ADMIN_MOT_DE_PASSE: 'Essai-Solide-2026!', ERREURS_ADRESSE: 'https://127.0.0.1:' + (depart + 4) + '/envoi', ERREURS_CLE: 'cle-de-suivi', NODE_EXTRA_CA_CERTS: tls + '/certificat.pem' },
+  comptes: {
+    JWT_SECRET: 'j'.repeat(40), HUMALIS_COMPTES_CLE_PRIVEE: COMPOSITE ? jwk64(clesComposites.privateJwk) : b64(privateKey), HUMALIS_ADMIN_EMAIL: 'admin@essai.test', HUMALIS_ADMIN_MOT_DE_PASSE: 'Essai-Solide-2026!', ERREURS_ADRESSE: 'https://127.0.0.1:' + (depart + 4) + '/envoi', ERREURS_CLE: 'cle-de-suivi', NODE_EXTRA_CA_CERTS: tls + '/certificat.pem',
+    // Avec les jetons composites, tout le projet est hybride (les sessions se lisent chez « comptes ») ; la transition
+    // est éprouvée par le passage classique.
+    ...(COMPOSITE ? {} : { HUMALIS_SERVICE_COMMANDES_CLE: b64(clesDesServices.commandes.ec.publicKey), HUMALIS_SECURITE_POLITIQUE: 'transition', HUMALIS_SECURITE_TRANSITION_JUSQUA: '2099-01-01' }),
+  },
   catalogue: {
-    HUMALIS_SERVICE_COMMANDES_CLE: [clesDesServices.commandes, ancienneDeCommandes, revoqueeDeCommandes].map((c) => b64(c.publicKey)).join(','),
+    HUMALIS_SERVICE_COMMANDES_CLE: [publiques(clesDesServices.commandes), publiques(ancienneDeCommandes), b64(revoqueeDeCommandes.ec.publicKey)].join(','),
+    ...(COMPOSITE ? {} : { HUMALIS_SERVICE_COMPTES_CLE: b64(clesDesServices.comptes.ec.publicKey) }),
     HUMALIS_SECURITE_POLITIQUE: 'transition',
     HUMALIS_SECURITE_TRANSITION_JUSQUA: '2099-01-01',
-    HUMALIS_SECURITE_CLES_REVOQUEES: idDeCle(revoqueeDeCommandes.publicKey),
+    HUMALIS_SECURITE_CLES_REVOQUEES: idDeCle(revoqueeDeCommandes.ec.publicKey),
   },
   commandes: {},
 };
 const enfants = [];
 const journaux = {};
 for (const nom of Object.keys(ports)) {
-  const e = spawn('node', ['dist/src/demarrer.js'], { cwd: racine + '/' + nom, env: { ...process.env, ...commun, ...env[nom], HUMALIS_SERVICE_CLE_PRIVEE: b64(clesDesServices[nom].privateKey), PORT: String(ports[nom]), ...(process.env.BASE?.startsWith('/') ? { HUMALIS_BASE: process.env.BASE + '/' + nom + '.sqlite' } : process.env.BASE ? { DATABASE_URL: process.env.BASE.replace('{nom}', 'services_' + nom) } : {}) } });
+  const e = spawn('node', ['dist/src/demarrer.js'], { cwd: racine + '/' + nom, env: { ...process.env, ...commun, ...env[nom], HUMALIS_SERVICE_CLE_PRIVEE: privees(clesDesServices[nom]), PORT: String(ports[nom]), ...(process.env.BASE?.startsWith('/') ? { HUMALIS_BASE: process.env.BASE + '/' + nom + '.sqlite' } : process.env.BASE ? { DATABASE_URL: process.env.BASE.replace('{nom}', 'services_' + nom) } : {}) } });
   journaux[nom] = '';
   e.stdout.on('data', (d) => (journaux[nom] += d));
   e.stderr.on('data', (d) => (journaux[nom] += d));
@@ -85,13 +105,31 @@ try {
     console.log('✓ le relais « entree » répond, et chaque service est prêt');
   }
   const json = { 'content-type': 'application/json' };
-  const connexion = await (await fetch(url('comptes', '/auth/login'), { method: 'POST', headers: json, body: JSON.stringify({ email: 'admin@essai.test', password: 'Essai-Solide-2026!' }) })).json();
+  const reponseConnexion = await fetch(url('comptes', '/auth/login'), { method: 'POST', headers: json, body: JSON.stringify({ email: 'admin@essai.test', password: 'Essai-Solide-2026!' }) });
+  const connexion = await reponseConnexion.json();
   const jeton = connexion.data.token;
-  assert.match(JSON.parse(Buffer.from(jeton.split('.')[0], 'base64url')).alg, /ES256/);
   const A = { ...json, authorization: 'Bearer ' + jeton };
-  ok('connexion au service des comptes (jeton ES256)');
+  const cookie = reponseConnexion.headers.getSetCookie().find((c) => c.startsWith('astratra_session=')) ?? '';
+  console.log('Mesure : jeton rendu ' + jeton.length + ' octets ; en-tête Set-Cookie de la session ' + cookie.length + ' octets.');
+  if (COMPOSITE) {
+    // Le navigateur et l'application ne gardent qu'un identifiant de session ; le jeton composite reste côté serveur.
+    assert.match(jeton, /^[0-9a-f]{64}$/);
+    assert.equal(cookie.split(';')[0], 'astratra_session=' + jeton);
+    assert.ok(cookie.length < 200, cookie);
+    // Les autres services n'acceptent que le composite : un jeton ES256 fait avec l'ancienne clé est refusé.
+    const ancien = (() => {
+      const debut = b64u({ alg: 'ES256', typ: 'JWT' }) + '.' + b64u({ id: 'x', role: 'admin', iat: Math.floor(Date.now() / 1000), exp: Math.floor(Date.now() / 1000) + 600 });
+      return debut + '.' + signer('sha256', Buffer.from(debut), { key: privateKey, dsaEncoding: 'ieee-p1363' }).toString('base64url');
+    })();
+    assert.equal((await fetch(url('catalogue', '/api/mouvements'), { headers: { authorization: 'Bearer ' + ancien } })).status, 401);
+    assert.equal((await fetch(url('catalogue', '/api/mouvements'), { headers: { authorization: 'Bearer ' + 'a'.repeat(64) } })).status, 401);
+    ok('connexion au service des comptes (jeton composite gardé côté serveur, identifiant de session seul chez le client)');
+  } else {
+    assert.match(JSON.parse(Buffer.from(jeton.split('.')[0], 'base64url')).alg, /ES256/);
+    ok('connexion au service des comptes (jeton ES256)');
+  }
   // Le jeton d'accès nomme sa clé (« kid ») : @astratra/saas-kit l'écrit à partir de sa version 2.2.0 ; avant, il l'ignore.
-  {
+  if (!COMPOSITE) {
     const version = JSON.parse(readFileSync(racine + '/comptes/node_modules/@astratra/saas-kit/package.json', 'utf8')).version.split('.').map(Number);
     const ecrit = version[0] > 2 || (version[0] === 2 && version[1] >= 2);
     const kid = JSON.parse(Buffer.from(jeton.split('.')[0], 'base64url')).kid;
@@ -104,7 +142,7 @@ try {
   assert.equal((await fetch('http://127.0.0.1:' + ports.catalogue + '/auth/login', { method: 'POST', headers: json, body: '{}' })).status, 404);
   ok('le catalogue reconnaît le jeton, et ne tient pas de comptes');
   const commande = await (await fetch(url('commandes', '/api/commandes'), { method: 'POST', headers: A, body: JSON.stringify({ produit: tasse.id, quantite: 3 }) })).json();
-  assert.equal(commande.statut, 'ouverte');
+  assert.equal(commande.statut, 'ouverte', JSON.stringify(commande));
   const validee = await fetch(url('commandes', '/api/commandes/faire/valider/' + commande.id), { method: 'PATCH', headers: A, body: '{}' });
   const corps = await validee.json();
   assert.equal(validee.status, 200, JSON.stringify(corps) + journaux.commandes + journaux.catalogue);
@@ -133,15 +171,23 @@ try {
   assert.equal(fausseEnveloppe.status, 401);
   ok('une signature de service fausse est refusée');
   // Sans personne, un service n'a que ses droits : « commandes » peut faire « reserver », pas créer un produit.
-  // Signé comme « commandes » le fait : la charge dans une enveloppe (usage « service », ES256, sa clé privée).
-  const enveloppeDe = (cle, usage = 'service') => creerEnveloppe({ usage, politique: 'classique', algorithmes: ['ES256'], clesDeSignature: { ES256: cle } });
+  // Signé comme « commandes » le fait : la charge dans une enveloppe hybride (usage « service », ES256 puis ML-DSA-65,
+  // les deux signatures sur l'entrée étiquetée) ; « classique » : ES256 seul.
+  const sceller = (cles, texte, { usage = 'service', classique = false } = {}) => {
+    const algs = classique ? ['ES256'] : ['ES256', 'ML-DSA-65'];
+    const entete = Buffer.from(JSON.stringify({ v: 1, u: usage, alg: algs, kid: algs.map((a) => idDeCle(a === 'ES256' ? cles.ec.publicKey : cles.ml.publicKey)) })).toString('base64url');
+    const corps = Buffer.from(texte).toString('base64url');
+    const entree = entreeSignee(usage, entete, corps);
+    const signatures = algs.map((a) => (a === 'ES256' ? signer('sha256', entree, { key: cles.ec.privateKey, dsaEncoding: 'ieee-p1363' }) : signer(null, entree, cles.ml.privateKey)));
+    return [entete, corps, ...signatures.map((o) => o.toString('base64url'))].join('.');
+  };
   const charge = (methode, chemin, corps, de = 'commandes', vers = 'catalogue') => ({ de, vers, methode, chemin, ...(corps ? { corps } : {}), numero: String(Math.random()), quand: Date.now() });
-  const signe = (methode, chemin, corps, cle = clesDesServices.commandes.privateKey, vers = 'catalogue') => ({
-    'x-humalis-enveloppe': enveloppeDe(cle).sceller(JSON.stringify(charge(methode, chemin, corps, 'commandes', vers))),
+  const signe = (methode, chemin, corps, cles = clesDesServices.commandes, vers = 'catalogue', options = {}, de = 'commandes') => ({
+    'x-humalis-enveloppe': sceller(cles, JSON.stringify(charge(methode, chemin, corps, de, vers)), options),
     'content-type': 'application/json',
   });
   // L'ancien format (avant l'enveloppe) : la charge en base64url et sa signature ES256, sans algorithme ni clé nommés.
-  const signeAncien = (methode, chemin, corps, cle = clesDesServices.commandes.privateKey, de = 'commandes', vers = 'catalogue') => {
+  const signeAncien = (methode, chemin, corps, cle = clesDesServices.commandes.ec.privateKey, de = 'commandes', vers = 'catalogue') => {
     const payload = Buffer.from(JSON.stringify(charge(methode, chemin, corps, de, vers))).toString('base64url');
     return { 'x-humalis-charge': payload, 'x-humalis-signature': signer('sha256', Buffer.from(payload), { key: cle, dsaEncoding: 'ieee-p1363' }).toString('base64url'), 'content-type': 'application/json' };
   };
@@ -153,56 +199,85 @@ try {
   assert.equal((await fetch(url('catalogue', '/api/produits/faire/reserver/' + tasse.id), { method: 'PATCH', headers: entetes, body: '{}' })).status, 200);
   assert.equal((await fetch(url('catalogue', '/api/produits/faire/reserver/' + tasse.id), { method: 'PATCH', headers: entetes, body: '{}' })).status, 409);
   ok('sans personne, un service n’a que ses droits ; une requête rejouée est refusée');
-  // Agilité (PQ0) : chaque attaque, une à une, sur le catalogue (en transition) et sur « commandes » (classique).
+  // Agilité et hybride (PQ0, PQ2) : chaque attaque, une à une, sur le catalogue (en transition) et sur « commandes » (hybride).
   {
-    const bol = await (await fetch(url('catalogue', '/api/produits'), { method: 'POST', headers: A, body: JSON.stringify({ nom: 'Bol', stock: 20 }) })).json();
+    const bol = await (await fetch(url('catalogue', '/api/produits'), { method: 'POST', headers: A, body: JSON.stringify({ nom: 'Bol', stock: 40 }) })).json();
     const reserver = '/api/produits/faire/reserver/' + bol.id;
     const envoyer = (service, chemin, entetes, methode = 'PATCH') => fetch(url(service, chemin), { method: methode, headers: entetes, body: methode === 'GET' ? undefined : '{}' }).then((r) => r.status);
     const stock = async () => (await (await fetch(url('catalogue', '/api/produits/' + bol.id))).json()).stock;
     const avant = await stock();
-    // L'ancien format est encore lu en transition (avec la nouvelle clé comme avec l'ancienne), refusé hors transition.
-    assert.equal(await envoyer('catalogue', reserver, signeAncien('PATCH', reserver, { quantite: 1 })), 200);
-    assert.equal(await envoyer('catalogue', reserver, signeAncien('PATCH', reserver, { quantite: 1 }, ancienneDeCommandes.privateKey)), 200);
-    assert.equal(await envoyer('commandes', '/api/commandes', signeAncien('GET', '/api/commandes', undefined, clesDesServices.catalogue.privateKey, 'catalogue', 'commandes'), 'GET'), 401);
-    assert.notEqual(await envoyer('commandes', '/api/commandes', { 'x-humalis-enveloppe': enveloppeDe(clesDesServices.catalogue.privateKey).sceller(JSON.stringify(charge('GET', '/api/commandes', undefined, 'catalogue', 'commandes'))) }, 'GET'), 401);
-    ok("agilité : l'ancien format encore lu en transition, refusé hors transition");
-    // Rotation sans coupure : l'ancienne clé de « commandes » signe encore une enveloppe acceptée, à côté de la nouvelle.
-    assert.equal(await envoyer('catalogue', reserver, signe('PATCH', reserver, { quantite: 1 }, ancienneDeCommandes.privateKey)), 200);
-    assert.equal(await envoyer('catalogue', reserver, signe('PATCH', reserver, { quantite: 1 })), 200);
+    let reserves = 0;
+    const accepte = async (entetes) => {
+      assert.equal(await envoyer('catalogue', reserver, entetes), 200);
+      reserves += 1;
+    };
+    // « comptes », dont le catalogue n'a que la clé ES256 : son ancien format et son enveloppe classique sont lus en
+    // transition. « commandes », déjà hybride pour le catalogue : ni son ancien format, ni une enveloppe classique, même
+    // signée de sa vraie clé ES256 (aucune rétrogradation). « commandes » (hybride) ne lit rien de classique.
+    const droitComptes = { ...signeAncien('PATCH', reserver, { quantite: 1 }, clesDesServices.comptes.ec.privateKey, 'comptes') };
+    // « comptes » pas encore hybride pour le catalogue (passage classique) ; tout hybride avec les jetons composites.
+    assert.equal(await envoyer('catalogue', reserver, droitComptes), COMPOSITE ? 401 : 403);
+    assert.equal(await envoyer('catalogue', reserver, signe('PATCH', reserver, { quantite: 1 }, clesDesServices.comptes, 'catalogue', { classique: true }, 'comptes')), COMPOSITE ? 401 : 403);
+    assert.equal(await envoyer('catalogue', reserver, signeAncien('PATCH', reserver, { quantite: 1 })), 401);
+    assert.equal(await envoyer('catalogue', reserver, signe('PATCH', reserver, { quantite: 1 }, clesDesServices.commandes, 'catalogue', { classique: true })), 401);
+    assert.equal(await envoyer('commandes', '/api/commandes', signeAncien('GET', '/api/commandes', undefined, clesDesServices.catalogue.ec.privateKey, 'catalogue', 'commandes'), 'GET'), 401);
+    assert.equal(await envoyer('commandes', '/api/commandes', signe('GET', '/api/commandes', undefined, clesDesServices.catalogue, 'commandes', { classique: true }, 'catalogue'), 'GET'), 401);
+    assert.notEqual(await envoyer('commandes', '/api/commandes', signe('GET', '/api/commandes', undefined, clesDesServices.catalogue, 'commandes', {}, 'catalogue'), 'GET'), 401);
+    ok("hybride : l'ancien format et l'enveloppe classique lus en transition, seulement d'un service pas encore hybride");
+    // Rotation sans coupure : l'ancien jeu de clés de « commandes » signe encore une enveloppe acceptée, à côté du nouveau.
+    await accepte(signe('PATCH', reserver, { quantite: 1 }, ancienneDeCommandes));
+    await accepte(signe('PATCH', reserver, { quantite: 1 }));
     ok('agilité : rotation de clé sans coupure (ancienne et nouvelle clé acceptées)');
-    // « alg » changé, « kid » inconnu ou révoqué, en-tête tronqué, signature retirée, autre usage, clé d'un autre service.
+    // Les attaques sur l'enveloppe hybride de « commandes ».
     const bonne = signe('PATCH', reserver, { quantite: 1 })['x-humalis-enveloppe'];
-    const [entete, corps, signature] = bonne.split('.');
+    const [entete, corps, signatureEc, signatureMl] = bonne.split('.');
     const lu = JSON.parse(Buffer.from(entete, 'base64url').toString());
     const reecrit = (plus) => Buffer.from(JSON.stringify({ ...lu, ...plus })).toString('base64url');
+    const bit = (texte, rang) => {
+      const o = Buffer.from(texte, 'base64url');
+      o[rang] ^= 1;
+      return o.toString('base64url');
+    };
+    const autre = paire();
     const attaques = {
-      algChange: [reecrit({ alg: ['ES384'] }), corps, signature].join('.'),
+      mlDsaRetiree: [entete, corps, signatureEc].join('.'),
+      mlDsaRetireeEnteteClassique: [reecrit({ alg: ['ES256'], kid: [lu.kid[0]] }), corps, signer('sha256', entreeSignee('service', reecrit({ alg: ['ES256'], kid: [lu.kid[0]] }), corps), { key: clesDesServices.commandes.ec.privateKey, dsaEncoding: 'ieee-p1363' }).toString('base64url')].join('.'),
+      ecdsaRetiree: [reecrit({ alg: ['ML-DSA-65'], kid: [lu.kid[1]] }), corps, signatureMl].join('.'),
+      moitieFausseMl: [entete, corps, signatureEc, bit(signatureMl, 100)].join('.'),
+      moitieFausseEc: [entete, corps, bit(signatureEc, 10), signatureMl].join('.'),
+      mlDAutreCle: [reecrit({ kid: [lu.kid[0], idDeCle(autre.ml.publicKey)] }), corps, signatureEc, signer(null, entreeSignee('service', reecrit({ kid: [lu.kid[0], idDeCle(autre.ml.publicKey)] }), corps), autre.ml.privateKey).toString('base64url')].join('.'),
+      mlDUnAutreService: [reecrit({ kid: [lu.kid[0], idDeCle(clesDesServices.comptes.ml.publicKey)] }), corps, signatureEc, signatureMl].join('.'),
+      signaturesEchangees: [entete, corps, signatureMl, signatureEc].join('.'),
+      algDansLAutreOrdre: [reecrit({ alg: ['ML-DSA-65', 'ES256'], kid: [lu.kid[1], lu.kid[0]] }), corps, signatureMl, signatureEc].join('.'),
+      algChange: [reecrit({ alg: ['ES256', 'ML-DSA-87'] }), corps, signatureEc, signatureMl].join('.'),
       algNone: [reecrit({ alg: ['none'] }), corps].join('.'),
-      kidInconnu: [reecrit({ kid: ['AAAAAAAAAAAAAAAA'] }), corps, signature].join('.'),
-      enteteTronque: [entete.slice(0, 12), corps, signature].join('.'),
-      signatureRetiree: [entete, corps].join('.'),
-      versionAbaissee: [reecrit({ v: 0 }), corps, signature].join('.'),
-      cleRevoquee: signe('PATCH', reserver, { quantite: 1 }, revoqueeDeCommandes.privateKey)['x-humalis-enveloppe'],
-      autreUsage: enveloppeDe(clesDesServices.commandes.privateKey, 'jeton').sceller(JSON.stringify(charge('PATCH', reserver, { quantite: 1 }))),
-      cleDesComptes: enveloppeDe(clesDesServices.comptes.privateKey).sceller(JSON.stringify(charge('PATCH', reserver, { quantite: 1 }))),
-      signatureDer: [entete, corps, signer('sha256', entreeSignee('service', entete, corps), { key: clesDesServices.commandes.privateKey, dsaEncoding: 'der' }).toString('base64url')].join('.'),
+      kidInconnu: [reecrit({ kid: ['AAAAAAAAAAAAAAAA', lu.kid[1]] }), corps, signatureEc, signatureMl].join('.'),
+      enteteTronque: [entete.slice(0, 12), corps, signatureEc, signatureMl].join('.'),
+      versionAbaissee: [reecrit({ v: 0 }), corps, signatureEc, signatureMl].join('.'),
+      cleRevoquee: sceller({ ec: revoqueeDeCommandes.ec, ml: clesDesServices.commandes.ml }, JSON.stringify(charge('PATCH', reserver, { quantite: 1 }))),
+      autreUsage: sceller(clesDesServices.commandes, JSON.stringify(charge('PATCH', reserver, { quantite: 1 })), { usage: 'jeton' }),
+      clesDesComptes: sceller(clesDesServices.comptes, JSON.stringify(charge('PATCH', reserver, { quantite: 1 }))),
+      signatureDer: [entete, corps, signer('sha256', entreeSignee('service', entete, corps), { key: clesDesServices.commandes.ec.privateKey, dsaEncoding: 'der' }).toString('base64url'), signatureMl].join('.'),
     };
     const statuts = {};
     for (const [nom, enveloppe] of Object.entries(attaques)) statuts[nom] = await envoyer('catalogue', reserver, { 'x-humalis-enveloppe': enveloppe, 'content-type': 'application/json' });
     assert.deepEqual(statuts, Object.fromEntries(Object.keys(attaques).map((n) => [n, 401])));
-    // Les deux formats ensemble : l'enveloppe seule compte, et elle doit tenir.
+    // L'enveloppe hybride ratée, avec une enveloppe classique de « commandes » à côté : la classique ne vaut pas mieux.
+    assert.equal(await envoyer('catalogue', reserver, { 'x-humalis-enveloppe': attaques.mlDsaRetiree, 'x-humalis-enveloppe-classique': signe('PATCH', reserver, { quantite: 1 }, clesDesServices.commandes, 'catalogue', { classique: true })['x-humalis-enveloppe'] }), 401);
+    // Et l'ancien format à côté d'une enveloppe : l'enveloppe seule compte, et elle doit tenir.
     assert.equal(await envoyer('catalogue', reserver, { ...signeAncien('PATCH', reserver, { quantite: 1 }), 'x-humalis-enveloppe': attaques.kidInconnu }), 401);
-    assert.equal(await stock(), avant - 4);
-    ok("agilité : « alg » changé, « kid » inconnu ou révoqué, en-tête tronqué, signature retirée, autre usage : refusés");
-    // Un message de l'ancien format : lu par le catalogue (transition), refusé par « commandes » (classique).
+    assert.equal(await stock(), avant - reserves);
+    ok("hybride : signature ML-DSA retirée, composite à moitié faux, « alg » substitué, « kid » inconnu ou révoqué, en-tête tronqué, autre usage : refusés");
+    // Un message de l'ancien format : lu par le catalogue (transition) de « comptes » seulement ; refusé par « commandes ».
     const ancienMessage = (de, vers, cle) => {
       const payload = Buffer.from(JSON.stringify({ de, vers, methode: 'POST', chemin: '/humalis/messages', id: String(Math.random()), message: 'inconnu-ici', corps: {}, quand: Date.now() })).toString('base64url');
       return JSON.stringify({ payload, signature: signer('sha256', Buffer.from(payload), { key: cle, dsaEncoding: 'ieee-p1363' }).toString('base64url') });
     };
     const direct = (nom) => 'http://127.0.0.1:' + ports[nom] + '/humalis/messages';
-    assert.equal((await fetch(direct('catalogue'), { method: 'POST', headers: json, body: ancienMessage('commandes', 'catalogue', clesDesServices.commandes.privateKey) })).status, 409);
-    assert.equal((await fetch(direct('commandes'), { method: 'POST', headers: json, body: ancienMessage('catalogue', 'commandes', clesDesServices.catalogue.privateKey) })).status, 401);
-    ok("agilité : un message de l'ancien format lu en transition seulement");
+    assert.equal((await fetch(direct('catalogue'), { method: 'POST', headers: json, body: ancienMessage('comptes', 'catalogue', clesDesServices.comptes.ec.privateKey) })).status, COMPOSITE ? 401 : 409);
+    assert.equal((await fetch(direct('catalogue'), { method: 'POST', headers: json, body: ancienMessage('commandes', 'catalogue', clesDesServices.commandes.ec.privateKey) })).status, 401);
+    assert.equal((await fetch(direct('commandes'), { method: 'POST', headers: json, body: ancienMessage('catalogue', 'commandes', clesDesServices.catalogue.ec.privateKey) })).status, 401);
+    ok("agilité : un message de l'ancien format lu en transition seulement, d'un service pas encore hybride");
   }
   // La déconnexion au service des comptes ferme le jeton dans les autres services.
   assert.equal((await fetch(url('catalogue', '/api/mouvements'), { headers: A })).status, 200);
@@ -226,28 +301,45 @@ try {
   assert.equal((await fetch('http://127.0.0.1:' + ports.catalogue + '/humalis/erreurs', { method: 'POST', body: '{"message":"x"}' })).status, 404);
   ok('un rapport d’erreur des pages part, avec la clé du .env, vers le système de suivi');
   // Une configuration dangereuse arrête le service au démarrage : la clé des jetons reprise pour signer entre services,
-  // la politique hybride (pas encore d'algorithme post-quantique), une transition sans date de fin.
-  const demarrer = (plus) => new Promise((resoudre) => {
-    const e = spawn('node', ['dist/src/demarrer.js'], { cwd: racine + '/commandes', env: { ...process.env, ...commun, HUMALIS_SERVICE_CLE_PRIVEE: b64(clesDesServices.commandes.privateKey), PORT: String(depart + 9), ...plus } });
+  // la politique hybride (celle par défaut) sans la clé ML-DSA de ce service, une transition sans date de fin.
+  // « attendu » : le service démarre normalement ; il est arrêté dès que cette ligne apparaît dans son journal.
+  const demarrer = (plus, attendu) => new Promise((resoudre) => {
+    const e = spawn('node', ['dist/src/demarrer.js'], { cwd: racine + '/commandes', env: { ...process.env, ...commun, HUMALIS_SERVICE_CLE_PRIVEE: privees(clesDesServices.commandes), PORT: String(depart + 9), ...plus } });
     let sortie = '';
-    e.stdout.on('data', (d) => (sortie += d));
-    e.stderr.on('data', (d) => (sortie += d));
+    const lire = (d) => {
+      sortie += d;
+      if (attendu && attendu.test(sortie)) e.kill('SIGTERM');
+    };
+    e.stdout.on('data', lire);
+    e.stderr.on('data', lire);
     const minuteur = setTimeout(() => e.kill('SIGTERM'), 15_000);
     e.on('exit', (code) => {
       clearTimeout(minuteur);
       resoudre({ code, sortie });
     });
   });
-  const memeCle = await demarrer({ HUMALIS_SERVICE_CLE_PRIVEE: b64(privateKey) });
+  // Avec les jetons composites : la partie ES256 de la clé composite reprise comme clé de service (RFC 10073, 3.1).
+  const cleDesJetonsEnService = COMPOSITE
+    ? (() => {
+        const pub = Buffer.from(clesComposites.privateJwk.pub, 'base64url').subarray(1952);
+        const d = Buffer.from(clesComposites.privateJwk.priv, 'base64url').subarray(39, 71);
+        return createPrivateKey({ key: { kty: 'EC', crv: 'P-256', d: d.toString('base64url'), x: pub.subarray(1, 33).toString('base64url'), y: pub.subarray(33).toString('base64url') }, format: 'jwk' }).export({ type: 'pkcs8', format: 'pem' });
+      })()
+    : privateKey;
+  const memeCle = await demarrer({ HUMALIS_SERVICE_CLE_PRIVEE: b64(cleDesJetonsEnService) + ',' + b64(clesDesServices.commandes.ml.privateKey), HUMALIS_SECURITE_POLITIQUE: 'transition', HUMALIS_SECURITE_TRANSITION_JUSQUA: '2099-01-01' });
   assert.notEqual(memeCle.code, 0);
   assert.match(memeCle.sortie, /jamais la même clé pour deux usages/);
-  const hybride = await demarrer({ HUMALIS_SECURITE_POLITIQUE: 'hybride' });
+  const hybride = await demarrer({ HUMALIS_SERVICE_CLE_PRIVEE: b64(clesDesServices.commandes.ec.privateKey) });
   assert.notEqual(hybride.code, 0);
-  assert.match(hybride.sortie, /hybride/);
+  assert.match(hybride.sortie, /hybride demande la clé ML-DSA-65/);
   const sansFin = await demarrer({ HUMALIS_SECURITE_POLITIQUE: 'transition' });
   assert.notEqual(sansFin.code, 0);
   assert.match(sansFin.sortie, /HUMALIS_SECURITE_TRANSITION_JUSQUA/);
-  ok('agilité : une clé pour deux usages, la politique hybride ou une transition sans fin arrêtent le service');
+  ok('agilité : une clé pour deux usages, l’hybride sans clé ML-DSA ou une transition sans fin arrêtent le service');
+  // Une transition dont toutes les clés sont doubles se comporte en hybride, et le dit.
+  const doubles = await demarrer({ HUMALIS_SECURITE_POLITIQUE: 'transition', HUMALIS_SECURITE_TRANSITION_JUSQUA: '2099-01-01', HUMALIS_SERVICE_COMPTES_CLE: publiques(clesDesServices.comptes), HUMALIS_SERVICE_CATALOGUE_CLE: publiques(clesDesServices.catalogue), HUMALIS_SERVICE_COMMANDES: '' }, / prêt : http/);
+  assert.match(doubles.sortie, /toutes les clés sont doubles/);
+  ok('hybride : une transition dont toutes les clés sont doubles se comporte en hybride');
   console.log('Les services se parlent.');
 } catch (erreur) {
   console.error(erreur);

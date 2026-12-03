@@ -7855,17 +7855,18 @@ instance: rate limits, and the attachment volume per hour.
 
 ### Changing a key
 
-Every signature between services states its version, its algorithm and its key (its identifier, the `kid`,
-which `npm run cle-service` prints). What is accepted comes from the `.env`, never from the request received. A key
+Every signature between services states its version, its algorithms and its keys (their identifiers, the `kid`s,
+which `npm run cle-service` prints). It is **hybrid**: each service has two keys, ES256 and ML-DSA-65
+(post-quantum), and each call carries both signatures, both required. What is accepted comes from the `.env`, never from the request received. A key
 can therefore be changed without taking the project down:
 
 - **A service's key** (`HUMALIS_SERVICE_CLE_PRIVEE`):
-  1. in that service, `npm run cle-service` writes a new pair;
-  2. in each of the other services, put the new public key **in front of** the old one, separated by a comma
+  1. in that service, `npm run cle-service` writes its two new keys (ES256 and ML-DSA-65);
+  2. in each of the other services, put the new public keys **in front of** the old ones, separated by commas
      (`HUMALIS_SERVICE_CATALOGUE_CLE=<new>,<old>`), then restart them: they accept both;
-  3. in that service, replace `HUMALIS_SERVICE_CLE_PRIVEE` with the new private key and restart it: it signs with
-     it;
-  4. once everything runs, remove the old public key from the other services.
+  3. in that service, replace `HUMALIS_SERVICE_CLE_PRIVEE` with the new private keys and restart it: it signs with
+     them;
+  4. once everything runs, remove the old public keys from the other services.
 - **A leaked key**: add its identifier to `HUMALIS_SECURITE_CLES_REVOQUEES` (several, separated by commas) in each
   service. It is refused at once, even while still configured; then change it as above. A service whose own key is
   revoked refuses to start.
@@ -7873,13 +7874,25 @@ can therefore be changed without taking the project down:
   service that finds them equal refuses to start.
 - **The access-token key** (`npm run cles` in the accounts service): when you change it, also put the new public
   key in the other services. Tokens already handed out are no longer accepted: each person signs in again,
-  nothing is lost.
-- **Updating a project already deployed** with a version from before the envelope: in each service,
-  `HUMALIS_SECURITE_POLITIQUE=transition` and `HUMALIS_SECURITE_TRANSITION_JUSQUA=2027-03-01` (a date), while you
-  update them one after the other. The old format is still read, and each service signs in both formats. Once all
-  are updated, go back to `classique`; after the date, the old format is refused anyway. The `hybride` policy
-  (post-quantum signatures) will come with the keys that allow it: asked for today, it stops the service at
-  startup.
+  nothing is lost. With `@astratra/security` 1.16.0, this key becomes composite (ML-DSA-65-ES256, post-quantum and
+  classical, as a JWK): such a token is about 5 kB and stays **on the server**; the browser and the apps only keep a
+  64-character session id, and the other services read the session at the accounts service. To change keys without
+  downtime: put the new public key in front of the old one in `HUMALIS_COMPTES_CLE_PUBLIQUE` (everywhere, accounts
+  service included), then the new private key in the accounts service; an old ES256 key is still read while listed.
+  A key vault filled by an older version is still read until `HUMALIS_COFFRE_ANCIEN_FORMAT_JUSQUA`.
+- **The policy** (`HUMALIS_SECURITE_POLITIQUE`): empty, it is the one chosen at compilation. A new project is
+  `hybride`: both signatures are required, and a service without its ML-DSA-65 key refuses to start.
+- **Updating a project already deployed** (produced before hybrid signatures): at the next compilation, its
+  services move to `transition` on their own, until a date (90 days later, written in `.humalis-projet` and kept
+  by later compilations; `HUMALIS_SECURITE_TRANSITION_JUSQUA` changes it). Meanwhile each service still reads the
+  old format and the classical envelope (ES256 only) of a service **whose ML-DSA key it does not have yet**, never
+  of a service that is already hybrid; and it also signs in those formats, for the services not yet updated. Give
+  each service its two keys (`npm run cle-service`): as soon as all keys are double, the transition behaves as
+  hybrid (the log says so); then write `HUMALIS_SECURITE_POLITIQUE=hybride`. After the date, the old format and the
+  classical envelope are refused anyway.
+- **Node 24.8 or later** for a project with services (ML-DSA-65 in `node:crypto`). The hybrid envelope is about
+  5 kB in an HTTP header: a proxy in front of the services must accept 8 kB header lines (the default of nginx
+  and Node).
 - **`ENCRYPTION_KEY`** cannot yet be changed without an interruption (see above).
 - **Data encrypted on the device** (web, Apple, Android) keeps its key on the device: nothing to change by hand.
   Each content starts with a version byte, protected with it; contents written by an older version are still
@@ -8165,7 +8178,7 @@ tache mesure toutes les 1 minute :
 
 tache mise_a_jour toutes les 6 heures, priorite basse, memoire 16 kilooctets :
     essayer :
-        mettre a jour depuis "https://maj.exemple/station.signe.bin" signee par "-----BEGIN PUBLIC KEY----- MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAEYgpAskDCCfeFmwtarscArniUSlau NRx1atBehcDn12ba4e7NeqVxP14hIfDf7KA7t6xscrql11Dh9wLIgtwZaw== -----END PUBLIC KEY-----"
+        mettre a jour depuis "https://maj.exemple/station.signe.bin" signee par "-----BEGIN PUBLIC KEY----- MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAE… -----END PUBLIC KEY----- -----BEGIN PUBLIC KEY----- MIIHsjALBglghkgBZQMEAxIDggehAA… -----END PUBLIC KEY-----"
     si erreur :
         afficher "Mise à jour refusée : {raison}"
 
@@ -8193,18 +8206,30 @@ micrologiciel pour "esp32-s3" :
 - **Sleep**: `dormir 10 minutes` or `dormir jusqu'a ce que bouton descende` puts the board in deep sleep; it
   restarts on wake-up, with its stored variables and those `gardee pendant le sommeil` (a number or a
   boolean). `sommeil leger autorise` lets it doze between two rounds of its tasks.
-- **Updates**: `mettre a jour depuis "https://…" signee par "…"` downloads the next firmware, checks its
-  signature before writing anything, installs it and restarts. The new version calls
+- **Updates**: `mettre a jour depuis "https://…" signee par "…"` downloads the next firmware, checks both
+  its signatures before installing it, installs it and restarts. The new version calls
   `valider la mise a jour` once it has proved itself; otherwise the board goes back to the previous one.
 
 ```sh
 humalis signer cles cles-station
-humalis signer station-esp32/build/station.bin --cle cles-station/cle-privee.pem
+humalis signer station-esp32/build/station.bin --cle cles-station --version 2
 ```
 
-The first command creates the key pair (the public key goes into `signee par`, the private key stays out of
-the repository); the second writes `station.signe.bin`, to put on the server. On the simulated board, the
-scenario drives the server (a signed file on this machine, checked with `openssl`), the network and the phone:
+The first command creates both key pairs, ECDSA P-256 and ML-DSA-65 (post-quantum). The text of
+`cle-publique.pem` (both public keys, shortened in the example) goes into `signee par`; the private keys stay
+out of the repository. The second writes `station.signe.bin`, to put on the server: it carries both signatures,
+and the board installs only if **both** hold. `--version` is an integer that rises with each version: the board
+refuses a number lower than its own (an old version served again) and does not reinstall the same one. The
+number is kept only once the new version has validated itself.
+
+A board shipped before this format knows only the old one (ECDSA alone). It moves to hybrid through one last
+classic update: `humalis signer cles` completes its folder without touching the ECDSA key, then
+`humalis signer … --classique` signs, the old way, the firmware that knows both keys. From then on the board
+refuses the old format. Do it while the classic signature is still safe. The generated project's LISEZMOI also
+explains what Secure Boot, flash encryption and eFuse anti-rollback add (all irreversible).
+
+On the simulated board, the scenario drives the server (a signed file on this machine: ECDSA checked with
+`openssl`, ML-DSA-65 as on the board), the network and the phone:
 
 ```
 0 ms : serveur "https://maj.exemple/station.signe.bin" sert "station.signe.bin"
@@ -8216,7 +8241,7 @@ fin a 36 secondes
 ```
 
 The ESP-IDF project uses NimBLE, Espressif's MQTT client (downloaded from its registry on the first build),
-PSA for the signature and a 4 MB partition table (two slots when the board updates itself). An `en secret`
+PSA for ECDSA, mldsa-native for ML-DSA-65 and a 4 MB partition table (two slots when the board updates itself). An `en secret`
 variable is encrypted in flash when flash encryption is enabled. The complete example is
 `exemples/station-de-mesure.humalis`: a BME280, a PMS5003, set-up over Bluetooth, publishing at the
 interval received, updating on request.

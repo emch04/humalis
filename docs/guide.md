@@ -7894,17 +7894,18 @@ heure.
 
 ### Changer de clé
 
-Chaque signature entre services dit sa version, son algorithme et sa clé (son identifiant, le `kid`, que
-`npm run cle-service` affiche). Ce qui est accepté vient du `.env`, jamais de la requête reçue. Une clé se
+Chaque signature entre services dit sa version, ses algorithmes et ses clés (leurs identifiants, les `kid`, que
+`npm run cle-service` affiche). Elle est **hybride** : chaque service a deux clés, ES256 et ML-DSA-65
+(post-quantique), et chaque appel porte les deux signatures, toutes deux exigées. Ce qui est accepté vient du `.env`, jamais de la requête reçue. Une clé se
 change donc sans couper le projet :
 
 - **La clé d'un service** (`HUMALIS_SERVICE_CLE_PRIVEE`) :
-  1. dans ce service, `npm run cle-service` écrit une nouvelle paire ;
-  2. dans chacun des autres services, mets la nouvelle clé publique **devant** l'ancienne, séparées par une
-     virgule (`HUMALIS_SERVICE_CATALOGUE_CLE=<nouvelle>,<ancienne>`), puis redémarre-les : ils acceptent les deux ;
-  3. dans ce service, remplace `HUMALIS_SERVICE_CLE_PRIVEE` par la nouvelle clé privée et redémarre-le : il signe
-     avec elle ;
-  4. quand tout tourne, retire l'ancienne clé publique des autres services.
+  1. dans ce service, `npm run cle-service` écrit ses deux nouvelles clés (ES256 et ML-DSA-65) ;
+  2. dans chacun des autres services, mets les nouvelles clés publiques **devant** les anciennes, séparées par des
+     virgules (`HUMALIS_SERVICE_CATALOGUE_CLE=<nouvelles>,<anciennes>`), puis redémarre-les : ils acceptent les deux ;
+  3. dans ce service, remplace `HUMALIS_SERVICE_CLE_PRIVEE` par les nouvelles clés privées et redémarre-le : il signe
+     avec elles ;
+  4. quand tout tourne, retire les anciennes clés publiques des autres services.
 - **Une clé qui a fui** : ajoute son identifiant à `HUMALIS_SECURITE_CLES_REVOQUEES` (plusieurs, séparés par des
   virgules) dans chaque service. Elle est refusée tout de suite, même encore réglée ; change-la ensuite comme
   ci-dessus. Un service dont la propre clé est révoquée refuse de démarrer.
@@ -7912,13 +7913,26 @@ change donc sans couper le projet :
   d'un service. Un service qui les trouve égales refuse de démarrer.
 - **La clé des jetons d'accès** (`npm run cles` dans le service des comptes) : en la changeant, mets aussi la
   nouvelle clé publique dans les autres services. Les jetons déjà donnés ne sont plus acceptés : chacun se
-  reconnecte, rien n'est perdu.
-- **Mettre à jour un projet déjà déployé** avec une version d'avant l'enveloppe : dans chaque service,
-  `HUMALIS_SECURITE_POLITIQUE=transition` et `HUMALIS_SECURITE_TRANSITION_JUSQUA=2027-03-01` (une date), le temps de
-  les mettre à jour l'un après l'autre. L'ancien format reste lu, et chaque service signe dans les deux formats.
-  Quand tous sont à jour, repasse à `classique` ; après la date, l'ancien format est refusé de toute façon. La
-  politique `hybride` (signatures post-quantiques) viendra avec les clés qui la permettent : demandée aujourd'hui,
-  elle arrête le service au démarrage.
+  reconnecte, rien n'est perdu. Avec `@astratra/security` 1.16.0, cette clé devient composite (ML-DSA-65-ES256,
+  post-quantique et classique, en JWK) : un tel jeton fait environ 5 ko et reste **côté serveur** ; le navigateur et
+  les applications ne gardent qu'un identifiant de session de 64 caractères, et les autres services lisent la session
+  chez le service des comptes. Pour changer de clé sans couper : mets la nouvelle clé publique devant l'ancienne dans
+  `HUMALIS_COMPTES_CLE_PUBLIQUE` (partout, service des comptes compris), puis la nouvelle clé privée dans le service
+  des comptes ; une ancienne clé ES256 reste lue tant qu'elle est listée. Le coffre des clés rempli par une version
+  d'avant se lit encore jusqu'à `HUMALIS_COFFRE_ANCIEN_FORMAT_JUSQUA`.
+- **La politique** (`HUMALIS_SECURITE_POLITIQUE`) : vide, c'est celle choisie à la compilation. Un projet neuf
+  est en `hybride` : les deux signatures sont exigées, et un service sans sa clé ML-DSA-65 refuse de démarrer.
+- **Mettre à jour un projet déjà déployé** (produit avant les signatures hybrides) : à la compilation suivante, ses
+  services passent d'eux-mêmes en `transition` jusqu'à une date (dans 90 jours, écrite dans `.humalis-projet` et
+  gardée aux compilations suivantes ; `HUMALIS_SECURITE_TRANSITION_JUSQUA` la change). Pendant ce temps, chaque
+  service lit encore l'ancien format et l'enveloppe classique (ES256 seul) d'un service **dont il n'a pas encore la
+  clé ML-DSA**, jamais d'un service déjà hybride ; et il signe aussi dans ces formats, pour ceux qui ne sont pas
+  encore à jour. Donne à chaque service ses deux clés (`npm run cle-service`) : dès que toutes les clés sont
+  doubles, la transition se comporte en hybride (le journal le dit) ; écris alors `HUMALIS_SECURITE_POLITIQUE=hybride`.
+  Après la date, l'ancien format et l'enveloppe classique sont refusés de toute façon.
+- **Node 24.8 au moins** pour un projet en services (ML-DSA-65 dans `node:crypto`). L'enveloppe hybride fait
+  environ 5 ko dans un en-tête HTTP : un relais devant les services doit accepter des lignes d'en-tête de 8 ko
+  (la valeur par défaut de nginx et de Node).
 - **`ENCRYPTION_KEY`** ne se change pas encore sans coupure (voir plus haut).
 - **Les données chiffrées sur l'appareil** (web, Apple, Android) gardent leur clé sur l'appareil : rien à changer
   à la main. Chaque contenu commence par un octet de version, protégé avec lui ; les contenus écrits par une
@@ -8206,7 +8220,7 @@ tache mesure toutes les 1 minute :
 
 tache mise_a_jour toutes les 6 heures, priorite basse, memoire 16 kilooctets :
     essayer :
-        mettre a jour depuis "https://maj.exemple/station.signe.bin" signee par "-----BEGIN PUBLIC KEY----- MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAEYgpAskDCCfeFmwtarscArniUSlau NRx1atBehcDn12ba4e7NeqVxP14hIfDf7KA7t6xscrql11Dh9wLIgtwZaw== -----END PUBLIC KEY-----"
+        mettre a jour depuis "https://maj.exemple/station.signe.bin" signee par "-----BEGIN PUBLIC KEY----- MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAE… -----END PUBLIC KEY----- -----BEGIN PUBLIC KEY----- MIIHsjALBglghkgBZQMEAxIDggehAA… -----END PUBLIC KEY-----"
     si erreur :
         afficher "Mise à jour refusée : {raison}"
 
@@ -8235,17 +8249,29 @@ micrologiciel pour "esp32-s3" :
   profondément ; elle redémarre au réveil, avec ses variables mémorisées et `gardee pendant le sommeil`
   (un nombre ou un booléen). `sommeil leger autorise` l'endort seule entre deux tours de ses tâches.
 - **La mise à jour** : `mettre a jour depuis "https://…" signee par "…"` télécharge le micrologiciel suivant,
-  vérifie sa signature avant d'écrire quoi que ce soit, l'installe et redémarre. La nouvelle version appelle
+  vérifie ses deux signatures avant de l'installer, l'installe et redémarre. La nouvelle version appelle
   `valider la mise a jour` une fois qu'elle a fait ses preuves ; sinon, la carte revient à l'ancienne.
 
 ```sh
 humalis signer cles cles-station
-humalis signer station-esp32/build/station.bin --cle cles-station/cle-privee.pem
+humalis signer station-esp32/build/station.bin --cle cles-station --version 2
 ```
 
-La première commande crée la paire de clés (la clé publique va dans `signee par`, la clé privée reste hors du
-dépôt) ; la seconde écrit `station.signe.bin`, à déposer sur le serveur. Sur la carte simulée, le scénario fait
-vivre le serveur (un fichier signé de cette machine, vérifié avec `openssl`), le réseau et le téléphone :
+La première commande crée les deux paires de clés, ECDSA P-256 et ML-DSA-65 (post-quantique). Le texte de
+`cle-publique.pem` (les deux clés publiques, abrégées dans l'exemple) va dans `signee par` ; les clés privées
+restent hors du dépôt. La seconde écrit `station.signe.bin`, à déposer sur le serveur : il porte les deux
+signatures, et la carte n'installe que si **les deux** tiennent. `--version` est un entier qui monte à chaque
+version : la carte refuse un numéro plus petit que le sien (une ancienne version qu'on lui resservirait), et ne
+réinstalle pas le même. Le numéro n'est retenu qu'une fois la nouvelle version validée.
+
+Une carte livrée avant ce format ne connaît que l'ancien (ECDSA seul). Elle passe à l'hybride par une dernière
+mise à jour classique : `humalis signer cles` complète son dossier sans toucher à la clé ECDSA, puis
+`humalis signer … --classique` signe, à l'ancienne, le micrologiciel qui connaît les deux clés. Ensuite, la carte
+refuse l'ancien format. Faites-la tant que la signature classique est sûre. Le LISEZMOI du projet produit dit aussi
+ce que Secure Boot, le chiffrement de la flash et l'anti-retour par eFuse ajoutent (irréversibles).
+
+Sur la carte simulée, le scénario fait vivre le serveur (un fichier signé de cette machine : ECDSA vérifiée avec
+`openssl`, ML-DSA-65 comme sur la carte), le réseau et le téléphone :
 
 ```
 0 ms : serveur "https://maj.exemple/station.signe.bin" sert "station.signe.bin"
@@ -8257,7 +8283,7 @@ fin a 36 secondes
 ```
 
 Le projet ESP-IDF emploie NimBLE, le client MQTT d'Espressif (téléchargé de son registre à la première
-construction), PSA pour la signature et une table de partitions sur 4 Mo (deux emplacements quand la carte se
+construction), la PSA pour ECDSA, mldsa-native pour ML-DSA-65 et une table de partitions sur 4 Mo (deux emplacements quand la carte se
 met à jour). Une variable `en secret` est chiffrée dans la flash quand le chiffrement de la flash est activé.
 L'exemple complet est `exemples/station-de-mesure.humalis` : un BME280, un PMS5003, le réglage par Bluetooth,
 la publication à l'intervalle reçu, la mise à jour sur demande.
