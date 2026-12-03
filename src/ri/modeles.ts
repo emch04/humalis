@@ -367,24 +367,40 @@ function convertirModeleSansFilet(fichier: string, lire: (chemin: string) => Uin
   const veulentUv2 = materiaux.map((m) => (m as Json).uv2 !== undefined);
 
   let sommets = 0;
+  // Le .hmod part tel quel vers les cibles natives : le moteur physique (C++) et les tampons de sommets lisent sans
+  // borne. Chaque maillage est donc vérifié ici : des triangles entiers, des indices dans les sommets, autant de
+  // normales, d'UV et d'articulations que de sommets, des articulations parmi les os de la peau.
+  const osDesPeaux = Math.max(0, ...((json.skins as Json[] | undefined) ?? []).map((sk) => (Array.isArray(sk.joints) ? sk.joints.length : 0)));
   const maillages = ((json.meshes as Json[] | undefined) ?? []).map((mesh) =>
     ((mesh.primitives as Json[] | undefined) ?? []).flatMap((p) => {
       if ((p.mode ?? 4) !== 4) return []; // Des lignes ou des points : la 3D de Humalis dessine des triangles.
       const attributs = p.attributes as Record<string, number>;
       if (attributs.POSITION === undefined) return [];
       const positions = acc(attributs.POSITION).valeurs;
+      if (positions.length % 3 !== 0) throw new Error(`« ${fichier} » : les positions d'un maillage ne sont pas des points en 3D.`);
       const n = positions.length / 3;
       sommets += n;
       const indices = p.indices !== undefined ? acc(Number(p.indices)).valeurs : Array.from({ length: n }, (_, i) => i);
-      const normales = attributs.NORMAL !== undefined ? acc(attributs.NORMAL).valeurs : normalesDe(positions, indices);
-      const uvs = attributs.TEXCOORD_0 !== undefined ? acc(attributs.TEXCOORD_0).valeurs : new Array<number>(n * 2).fill(0);
+      if (indices.length % 3 !== 0) throw new Error(`« ${fichier} » : les indices d'un maillage ne forment pas des triangles entiers (${indices.length} indices).`);
+      const horsSommets = indices.find((k) => !Number.isInteger(k) || k < 0 || k >= n);
+      if (horsSommets !== undefined) throw new Error(`« ${fichier} » : un triangle désigne l'indice ${horsSommets}, alors que son maillage a ${n} sommets.`);
+      const parSommet = (quoi: string, valeurs: number[], largeur: number) => {
+        if (valeurs.length !== n * largeur) throw new Error(`« ${fichier} » : ${quoi} d'un maillage ne correspondent pas à ses ${n} sommets (${valeurs.length / largeur}).`);
+        return valeurs;
+      };
+      const normales = attributs.NORMAL !== undefined ? parSommet('les normales', acc(attributs.NORMAL).valeurs, 3) : normalesDe(positions, indices);
+      const uvs = attributs.TEXCOORD_0 !== undefined ? parSommet('les coordonnées de texture', acc(attributs.TEXCOORD_0).valeurs, 2) : new Array<number>(n * 2).fill(0);
       const indiceMateriau = p.material === undefined ? -1 : Number(p.material);
       const primitive: Json = { positions: flottants(positions), normales: flottants(normales), uvs: flottants(uvs), indices: entiers(indices), materiau: indiceMateriau };
       // Le second jeu d'UV, seulement si une texture de son matériau le lit.
-      if (attributs.TEXCOORD_1 !== undefined && veulentUv2[indiceMateriau]) primitive.uvs2 = flottants(acc(attributs.TEXCOORD_1).valeurs);
+      if (attributs.TEXCOORD_1 !== undefined && veulentUv2[indiceMateriau]) primitive.uvs2 = flottants(parSommet('les secondes coordonnées de texture', acc(attributs.TEXCOORD_1).valeurs, 2));
       if (attributs.JOINTS_0 !== undefined && attributs.WEIGHTS_0 !== undefined) {
-        primitive.articulations = flottants(acc(attributs.JOINTS_0).valeurs);
-        primitive.poids = flottants(acc(attributs.WEIGHTS_0).valeurs);
+        const articulations = parSommet('les articulations', acc(attributs.JOINTS_0).valeurs, 4);
+        const os = Math.min(OS_MAX_PEAU, osDesPeaux || OS_MAX_PEAU);
+        const horsOs = articulations.find((k) => !Number.isInteger(k) || k < 0 || k >= os);
+        if (horsOs !== undefined) throw new Error(`« ${fichier} » : un sommet suit l'os ${horsOs}, alors que la peau a ${os} os.`);
+        primitive.articulations = flottants(articulations);
+        primitive.poids = flottants(parSommet('les poids des articulations', acc(attributs.WEIGHTS_0).valeurs, 4));
       }
       return [primitive];
     }),

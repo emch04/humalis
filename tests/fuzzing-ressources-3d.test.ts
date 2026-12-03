@@ -179,4 +179,40 @@ describe('des ressources hostiles, fabriquées pour faire tomber le compilateur'
     expect(message).toMatch(/accesseur/);
     expect(ms).toBeLessThan(500);
   });
+
+  /** Un triangle (3 sommets) et ce qu'on veut y ajouter : des tampons en base 64, des accesseurs, une primitive. */
+  function triangle(primitive: Record<string, unknown>, accesseurs: Record<string, unknown>[], octets: number[], skins?: unknown[]) {
+    const tampon = Buffer.from(Float32Array.from([0, 0, 0, 1, 0, 0, 0, 1, 0]).buffer);
+    const suite = Buffer.from(Uint32Array.from(octets).buffer);
+    const tout = Buffer.concat([tampon, suite]);
+    return {
+      asset: { version: '2.0' },
+      buffers: [{ uri: `data:application/octet-stream;base64,${tout.toString('base64')}`, byteLength: tout.length }],
+      bufferViews: [{ buffer: 0, byteLength: 36 }, { buffer: 0, byteOffset: 36, byteLength: suite.length }],
+      accessors: [{ bufferView: 0, componentType: 5126, count: 3, type: 'VEC3' }, ...accesseurs],
+      meshes: [{ primitives: [{ attributes: { POSITION: 0 }, ...primitive }] }],
+      nodes: [{ mesh: 0 }],
+      scenes: [{ nodes: [0] }],
+      ...(skins ? { skins } : {}),
+    };
+  }
+  it.each([
+    ['un indice de triangle au-delà des sommets (le moteur physique natif lisait hors de son tableau)', triangle({ indices: 1 }, [{ bufferView: 1, componentType: 5125, count: 3, type: 'SCALAR' }], [0, 1, 0xffffffff]), /indice|sommets/],
+    ['des indices qui ne font pas des triangles entiers', triangle({ indices: 1 }, [{ bufferView: 1, componentType: 5125, count: 2, type: 'SCALAR' }], [0, 1]), /triangles/],
+    ['des coordonnées de texture moins nombreuses que les sommets', triangle({ attributes: { POSITION: 0, TEXCOORD_0: 1 } }, [{ bufferView: 1, componentType: 5126, count: 1, type: 'VEC2' }], [0, 0]), /sommets/],
+    ['des normales moins nombreuses que les sommets', triangle({ attributes: { POSITION: 0, NORMAL: 1 } }, [{ bufferView: 1, componentType: 5126, count: 1, type: 'VEC3' }], [0, 0, 0]), /sommets/],
+    ['une articulation au-delà des os de la peau', triangle({ attributes: { POSITION: 0, JOINTS_0: 1, WEIGHTS_0: 2 } }, [
+      { bufferView: 1, componentType: 5121, count: 3, type: 'VEC4' },
+      { bufferView: 1, componentType: 5121, count: 3, type: 'VEC4', normalized: true },
+    ], [0x000000c8, 0, 0], [{ joints: [0] }]), /os/],
+  ])('un maillage glTF incohérent : %s', (_nom, gltf, attendu) => {
+    const { message } = issue(() => convertirModele('m.gltf', () => encodeur.encode(JSON.stringify(gltf))));
+    expect(message).toMatch(attendu);
+  });
+
+  it('un triangle cohérent, avec ses indices, reste lu', () => {
+    const gltf = triangle({ indices: 1 }, [{ bufferView: 1, componentType: 5125, count: 3, type: 'SCALAR' }], [0, 1, 2]);
+    expect(issue(() => convertirModele('m.gltf', () => encodeur.encode(JSON.stringify(gltf)))).message).toBe('accepté');
+  });
 });
+
