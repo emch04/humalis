@@ -624,6 +624,7 @@ export class GenerateurBloc implements HoteActions {
       ['HauteurVue', f.genre === 'dessus' ? n(f.distance) : undefined],
       ['Flou', f.genre === 'miseAuPoint' ? n(f.flou) : undefined],
       ['Vagues', f.genre === 'eau' ? n(f.vagues) : undefined],
+      ['Rayons', f.genre === 'brouillard' && f.rayons ? 'true' : undefined],
       ['Masse', n(f.masse)], ['Rebond', n(f.rebond)], ['Frottement', n(f.frottement)],
       ['Roues', f.roues ? String(f.roues.nombre) : undefined], ['RayonRoues', f.roues ? n(f.roues.rayon) : undefined],
       ['St', f.sansTraverser ? 'true' : undefined],

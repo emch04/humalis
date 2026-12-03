@@ -12,6 +12,7 @@ import { MARGE_LOD, PORTEE_INSTANCES_DEFAUT } from '../commun/instances3d.js';
 import { FLOU_DEFAUT, versHauteDynamique } from '../commun/rendu-realiste.js';
 import { UNITES_SONDES, versIndirecte } from '../commun/lumiere-indirecte.js';
 import { CASES_EAU, hlslEau } from '../commun/eau.js';
+import { hlslRayons } from '../commun/rayons.js';
 import { BUDGET_ENVOI_GPU_MS, BUDGET_ENVOI_GPU_OCTETS, MARGE_DECHARGEMENT_ZONE, RAYON_DECOR, SEUIL_TRANCHE_TEXTURE } from '../commun/zones3d.js';
 
 /** Formatage des nombres propre à HLSL et C#. */
@@ -425,6 +426,8 @@ public sealed class Forme3dJeu
     public double? Flou { get; init; } // @realiste
     /// <summary>Palier R3 : la force des vagues de l'eau (genre « eau »), de 0 à 1.</summary> // @eau
     public double? Vagues { get; init; } // @eau
+    /// <summary>Palier R3 : les rayons du soleil dans le brouillard (genre « brouillard »).</summary> // @eau
+    public bool Rayons { get; init; } // @eau
     public Func<List<Forme3dJeu>>? CorpsZone { get; init; }
     public string ProprietaireZone { get; set; } = "__global__";
     /// <summary>L'interface par-dessus une scène (I3) : la vue de dessus (genre « dessus », son rang dans K) et sa hauteur.</summary>
@@ -1467,6 +1470,14 @@ public sealed class Scene3dHumalis : FrameworkElement
     private ID3D11Texture2D? copieCouleurEau, copieProfondeurEau;
     private ID3D11ShaderResourceView? vueCopieCouleurEau, vueCopieProfondeurEau;
     // @eau:fin
+    // @rayons:debut
+    private readonly Dictionary<bool, (ID3D11VertexShader Vs, ID3D11PixelShader Ps, ID3D11PixelShader Compo)> nuanceursRayons = new();
+    private ID3D11Texture2D? texRayons, profRayons;
+    private ID3D11RenderTargetView? rtvRayons;
+    private ID3D11ShaderResourceView? srvRayons, srvProfRayons;
+    private ID3D11Buffer? cbRayons;
+    private ID3D11BlendState? additifRayons;
+    // @rayons:fin
     private readonly Dictionary<string, (ID3D11ShaderResourceView Fond, ID3D11ShaderResourceView Reflets, float[] Horizon, float[] Ambiante)?> ciels = new();
     private readonly Dictionary<string, Dessin3dHumalis?> dessins = new();
     private int pas;
@@ -2134,6 +2145,101 @@ public sealed class Scene3dHumalis : FrameworkElement
         return t?.HauteurMonde(x, z, f.X, f.Y, f.Z, f.L, f.P, f.H) ?? 0d;
     }
 
+    // @rayons:debut
+    /// <summary>
+    /// Les rayons du soleil dans le brouillard (palier R3, phrase 70) : la profondeur liée est recopiée, une marche au
+    /// quart de la résolution lit les ombres du soleil, puis un ajout additif à la cible liée.
+    /// </summary>
+    private void DessinerRayons(ID3D11DeviceContext c, float[] invVp, double[] o, float[] lum, int basePostOmbres, float[][] matrices, float[] coupes)
+    {
+        var rtvs = new ID3D11RenderTargetView[1];
+        c.OMGetRenderTargets(1, rtvs, out var dsv);
+        if (rtvs[0] is null || dsv is null || ombreSrv is null) { rtvs[0]?.Dispose(); dsv?.Dispose(); return; }
+        try
+        {
+            using var ressourceCouleur = rtvs[0].Resource;
+            using var ressourceProfondeur = dsv.Resource;
+            using var texCouleur = ressourceCouleur.QueryInterface<ID3D11Texture2D>();
+            using var texProfondeur = ressourceProfondeur.QueryInterface<ID3D11Texture2D>();
+            var desc = texCouleur.Description;
+            var hd = desc.Format == Format.R16G16B16A16_Float;
+            uint ql = Math.Max(1u, (desc.Width + 3) / 4), qh = Math.Max(1u, (desc.Height + 3) / 4);
+            if (profRayons is null || profRayons.Description.Width != desc.Width || profRayons.Description.Height != desc.Height)
+            {
+                foreach (var d in new IDisposable?[] { profRayons, srvProfRayons, texRayons, rtvRayons, srvRayons }) d?.Dispose();
+                profRayons = appareil!.CreateTexture2D(new Texture2DDescription(Format.R32_Typeless, desc.Width, desc.Height, 1, 1, BindFlags.ShaderResource));
+                srvProfRayons = appareil.CreateShaderResourceView(profRayons, new ShaderResourceViewDescription(profRayons, ShaderResourceViewDimension.Texture2D, Format.R32_Float));
+                texRayons = appareil.CreateTexture2D(new Texture2DDescription(Format.R8G8B8A8_UNorm, ql, qh, 1, 1, BindFlags.RenderTarget | BindFlags.ShaderResource));
+                rtvRayons = appareil.CreateRenderTargetView(texRayons);
+                srvRayons = appareil.CreateShaderResourceView(texRayons);
+            }
+            c.CopyResource(profRayons, texProfondeur);
+            if (!nuanceursRayons.TryGetValue(hd, out var n))
+            {
+                var source = hd ? ${JSON.stringify(hlslRayons(true))} : ${JSON.stringify(hlslRayons(false))};
+                n = (appareil!.CreateVertexShader(Compiler.Compile(source, "rayonsSommets", "humalis", "vs_" + profilNuanceurs).Span),
+                     appareil.CreatePixelShader(Compiler.Compile(source, "rayonsPixels", "humalis", "ps_" + profilNuanceurs).Span),
+                     appareil.CreatePixelShader(Compiler.Compile(source, "rayonsComposition", "humalis", "ps_" + profilNuanceurs).Span));
+                nuanceursRayons[hd] = n;
+            }
+            cbRayons ??= appareil!.CreateBuffer(new BufferDescription(96 * 4, BindFlags.ConstantBuffer));
+            if (additifRayons is null)
+            {
+                var desc2 = new BlendDescription();
+                desc2.RenderTarget[0] = new RenderTargetBlendDescription
+                {
+                    BlendEnable = true,
+                    SourceBlend = Blend.One,
+                    DestinationBlend = Blend.One,
+                    BlendOperation = BlendOperation.Add,
+                    SourceBlendAlpha = Blend.Zero,
+                    DestinationBlendAlpha = Blend.One,
+                    BlendOperationAlpha = BlendOperation.Add,
+                    RenderTargetWriteMask = ColorWriteEnable.All,
+                };
+                additifRayons = appareil!.CreateBlendState(desc2);
+            }
+            var r = new float[96];
+            Array.Copy(invVp, 0, r, 0, 16);
+            for (var k = 0; k < 3 && k < matrices.Length; k++) Array.Copy(matrices[k], 0, r, 16 + k * 16, 16);
+            Array.Copy(coupes, 0, r, 64, Math.Min(4, coupes.Length));
+            r[68] = (float)o[0]; r[69] = (float)o[1]; r[70] = (float)o[2]; r[71] = pas % 64;
+            r[72] = lum[12]; r[73] = lum[13]; r[74] = lum[14];
+            r[76] = lum[16]; r[77] = lum[17]; r[78] = lum[18];
+            r[80] = lum[basePostOmbres + 4]; r[81] = lum[basePostOmbres + 5];
+            c.UpdateSubresource<float>(r, cbRayons);
+            c.OMSetRenderTargets(rtvRayons!, null);
+            c.RSSetViewport(new Vortice.Mathematics.Viewport(ql, qh));
+            c.OMSetDepthStencilState(sansProfondeur);
+            c.OMSetBlendState(null);
+            c.IASetInputLayout(null);
+            c.IASetPrimitiveTopology(PrimitiveTopology.TriangleList);
+            c.VSSetShader(n.Vs);
+            c.PSSetShader(n.Ps);
+            c.PSSetConstantBuffer(7, cbRayons);
+            c.PSSetShaderResource(22, srvProfRayons!);
+            c.PSSetShaderResource(1, ombreSrv);
+            c.PSSetSampler(0, echantillon);
+            c.PSSetSampler(1, echantillonOmbre);
+            c.Draw(3, 0);
+            c.OMSetRenderTargets(rtvs[0], dsv);
+            c.RSSetViewport(new Vortice.Mathematics.Viewport(desc.Width, desc.Height));
+            c.PSSetShader(n.Compo);
+            c.PSSetShaderResource(23, srvRayons!);
+            c.OMSetBlendState(additifRayons);
+            c.Draw(3, 0);
+            c.OMSetBlendState(null);
+            c.OMSetDepthStencilState(avecProfondeur);
+            c.PSSetShaderResources(22, new ID3D11ShaderResourceView[] { null!, null! });
+        }
+        finally
+        {
+            rtvs[0].Dispose();
+            dsv.Dispose();
+        }
+    }
+
+    // @rayons:fin
     // @eau:debut
     /// <summary>
     /// L'eau (palier R3, phrase 69), après les opaques : la cible et la profondeur liées sont recopiées, puis chaque eau
@@ -3292,6 +3398,7 @@ public sealed class Scene3dHumalis : FrameworkElement
         }
         PasseCouleur(vp, o, true); // @!realiste
         PasseCouleur(chaine is not null ? chaine.Decaler(vp) : vp, o, true); // @realiste
+        if (brouillard is not null && brouillard.Rayons && cascades is not null) DessinerRayons(c, invVp, o, lum, basePostOmbres, cascades.Value.Matrices, cascades.Value.Coupes); // @rayons
         // @realiste:debut
         // Les passes d'image, jusqu'à la cible de l'image : la mise au point suit sa fiche (ou sa distance) à chaque image.
         if (chaine is not null)
@@ -3495,6 +3602,9 @@ public sealed class Scene3dHumalis : FrameworkElement
         sondes?.Dispose(); // @indirecte
         foreach (var d in new IDisposable?[] { sommetsEau, indicesEau, cbEau, copieCouleurEau, copieProfondeurEau, vueCopieCouleurEau, vueCopieProfondeurEau }) d?.Dispose(); // @eau
         foreach (var n in nuanceursEau.Values) { n.Vs.Dispose(); n.Ps.Dispose(); n.Disposition.Dispose(); } // @eau
+        foreach (var d in new IDisposable?[] { texRayons, profRayons, rtvRayons, srvRayons, srvProfRayons, cbRayons, additifRayons }) d?.Dispose(); // @rayons
+        foreach (var n in nuanceursRayons.Values) { n.Vs.Dispose(); n.Ps.Dispose(); n.Compo.Dispose(); } // @rayons
+        nuanceursRayons.Clear(); texRayons = null; profRayons = null; rtvRayons = null; srvRayons = null; srvProfRayons = null; cbRayons = null; additifRayons = null; // @rayons
         nuanceursEau.Clear(); sommetsEau = null; indicesEau = null; cbEau = null; copieCouleurEau = null; copieProfondeurEau = null; vueCopieCouleurEau = null; vueCopieProfondeurEau = null; // @eau
         sondes = null; // @indirecte
         chaine = null; // @realiste
