@@ -7850,7 +7850,7 @@ instance: rate limits, and the attachment volume per hour.
 
 - Changing `JWT_SECRET` signs everyone out: each person signs in again, nothing is lost.
 - `ENCRYPTION_KEY` encrypts the key vault and the six-digit code secrets: losing it makes them
-  unreadable. Keep it out of the database, and do not change it without emptying those secrets.
+  unreadable. Keep it out of the database; to change it, see "Changing a key" just below.
 - Service settings (AI, e-mails, payments, meetings) are changed in the `.env`, then a restart.
 
 ### Changing a key
@@ -7893,7 +7893,22 @@ can therefore be changed without taking the project down:
 - **Node 24.8 or later** for a project with services (ML-DSA-65 in `node:crypto`). The hybrid envelope is about
   5 kB in an HTTP header: a proxy in front of the services must accept 8 kB header lines (the default of nginx
   and Node).
-- **`ENCRYPTION_KEY`** cannot yet be changed without an interruption (see above).
+- **`ENCRYPTION_KEY`** (the key vault and the six-digit code) changes without downtime:
+  1. put the new key (`openssl rand -base64 32`) in `ENCRYPTION_KEY` and the old one in
+     `HUMALIS_COFFRE_ANCIENNES_CLES` (several, separated by commas), then restart: everything is still read, and
+     what is written takes the new key;
+  2. at startup, the server rewrites with the new key every vault value and every six-digit code secret that an
+     old key had encrypted; a value no key can read is never overwritten;
+  3. when the log says nothing depends on the old keys any more, remove `HUMALIS_COFFRE_ANCIENNES_CLES`. Recovery
+     codes given before the change only work while it is there: after that, each person makes new ones from their
+     account (their six-digit code is enough).
+
+  With several instances of the server, first give each one the new key in `HUMALIS_COFFRE_ANCIENNES_CLES` (it reads
+  it without using it yet), then swap the two keys everywhere; the old one is removed when the log of a start made
+  after the swap says so. **A leaked key**: its id (the log prints it when the vault opens) in
+  `HUMALIS_COFFRE_CLES_REVOQUEES`; it is refused at once, even while still listed, and what it encrypted is no longer
+  read: give those values to the vault again, and the six-digit code of the accounts concerned must be set up again.
+  One key encrypts at most four billion values (the vault is far from it).
 - **Data encrypted on the device** (web, Apple, Android) keeps its key on the device: nothing to change by hand.
   Each content starts with a version byte, protected with it; contents written by an older version are still
   read. With a random nonce, one key holds at least four billion encrypted contents: a database on a device comes
@@ -7949,7 +7964,9 @@ format and the classical envelope are refused.
 
 **Rotation and revocation**: each key has its id (`npm run cle-service` and `npm run cles` print it). Several public
 keys separated by commas are accepted together, for the time of a rotation; `HUMALIS_SECURITE_CLES_REVOQUEES`
-refuses a leaked key at once, even while still configured. The steps are in "Changing a key", above. For a board,
+refuses a leaked key at once, even while still configured. `ENCRYPTION_KEY` has the same moves:
+`HUMALIS_COFFRE_ANCIENNES_CLES` for the time of a rotation, `HUMALIS_COFFRE_CLES_REVOQUEES` for a leaked key. The
+steps are in "Changing a key", above. For a board,
 see "A connected board": `humalis signer cles` creates both pairs, and boards already shipped get one last classical
 update (`--classique`) **while the classical signature is still safe**; set yourself a date to send it.
 

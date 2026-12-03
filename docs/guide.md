@@ -7889,7 +7889,7 @@ heure.
 
 - Changer `JWT_SECRET` déconnecte tout le monde : chacun se reconnecte, rien n'est perdu.
 - `ENCRYPTION_KEY` chiffre le coffre des clés et les secrets du code à six chiffres : la perdre
-  les rend illisibles. Garde-la hors de la base, et ne la change pas sans vider ces secrets.
+  les rend illisibles. Garde-la hors de la base ; pour la changer, voir « Changer de clé » juste après.
 - Les réglages des services (IA, e-mails, paiements, réunions) se changent dans le `.env`, puis un redémarrage.
 
 ### Changer de clé
@@ -7933,7 +7933,22 @@ change donc sans couper le projet :
 - **Node 24.8 au moins** pour un projet en services (ML-DSA-65 dans `node:crypto`). L'enveloppe hybride fait
   environ 5 ko dans un en-tête HTTP : un relais devant les services doit accepter des lignes d'en-tête de 8 ko
   (la valeur par défaut de nginx et de Node).
-- **`ENCRYPTION_KEY`** ne se change pas encore sans coupure (voir plus haut).
+- **`ENCRYPTION_KEY`** (le coffre des clés et le code à six chiffres) se change sans coupure :
+  1. mets la nouvelle clé (`openssl rand -base64 32`) dans `ENCRYPTION_KEY` et l'ancienne dans
+     `HUMALIS_COFFRE_ANCIENNES_CLES` (plusieurs, séparées par des virgules), puis redémarre : tout reste lu, et ce
+     qui s'écrit prend la nouvelle clé ;
+  2. au démarrage, le serveur réécrit avec la nouvelle clé chaque valeur du coffre et chaque secret du code à six
+     chiffres qu'une ancienne clé avait chiffrés ; une valeur qu'aucune clé ne lit n'est jamais écrasée ;
+  3. quand le journal dit que plus rien ne dépend des anciennes clés, retire `HUMALIS_COFFRE_ANCIENNES_CLES`. Les
+     codes de secours donnés avant le changement ne servent que tant qu'elle est là : ensuite, chacun en refait
+     depuis son compte (son code à six chiffres suffit).
+
+  Avec plusieurs exemplaires du serveur, donne d'abord à chacun la nouvelle clé dans `HUMALIS_COFFRE_ANCIENNES_CLES`
+  (il la lit sans encore s'en servir), puis échange les deux clés partout ; l'ancienne se retire quand le journal
+  d'un démarrage fait après l'échange le dit. **Une clé qui a fui** : son identifiant (le journal le donne à
+  l'ouverture du coffre) dans `HUMALIS_COFFRE_CLES_REVOQUEES` ; elle est refusée tout de suite, même encore listée,
+  et ce qu'elle avait chiffré n'est plus lu : redonne ces valeurs dans le coffre, et le code à six chiffres des comptes
+  touchés est à refaire. Une même clé chiffre au plus quatre milliards de valeurs (le coffre en est loin).
 - **Les données chiffrées sur l'appareil** (web, Apple, Android) gardent leur clé sur l'appareil : rien à changer
   à la main. Chaque contenu commence par un octet de version, protégé avec lui ; les contenus écrits par une
   version plus ancienne restent lus. Avec un nonce tiré au hasard, une même clé tient au moins quatre milliards de
@@ -7990,8 +8005,9 @@ elle, l'ancien format et l'enveloppe classique sont refusés.
 
 **La rotation et la révocation** : chaque clé a son identifiant (`npm run cle-service` et `npm run cles` le
 donnent). Plusieurs clés publiques séparées par des virgules sont acceptées ensemble, le temps d'une rotation ;
-`HUMALIS_SECURITE_CLES_REVOQUEES` refuse tout de suite une clé qui a fui, même encore réglée. La marche à suivre est
-dans « Changer de clé », plus haut. Pour une carte, voir « Une carte connectée » : `humalis signer cles` crée les
+`HUMALIS_SECURITE_CLES_REVOQUEES` refuse tout de suite une clé qui a fui, même encore réglée. `ENCRYPTION_KEY` a les
+mêmes gestes : `HUMALIS_COFFRE_ANCIENNES_CLES` le temps d'une rotation, `HUMALIS_COFFRE_CLES_REVOQUEES` pour une clé
+qui a fui. La marche à suivre est dans « Changer de clé », plus haut. Pour une carte, voir « Une carte connectée » : `humalis signer cles` crée les
 deux paires, et les cartes déjà livrées reçoivent une dernière mise à jour classique (`--classique`) **tant que la
 signature classique est sûre** ; fixe-toi une date pour l'envoyer.
 

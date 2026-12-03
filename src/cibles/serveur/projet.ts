@@ -567,6 +567,13 @@ HUMALIS_ECOUTE=
 # 32 octets au hasard : openssl rand -base64 32. Sans elle, le coffre reste fermé et le .env sert seul.
 # La perdre rend illisibles les clés déjà rangées : garde-la hors de la base.
 ENCRYPTION_KEY=
+# Changer ENCRYPTION_KEY sans coupure : mets la nouvelle clé dans ENCRYPTION_KEY et l'ancienne ici (plusieurs, séparées
+# par des virgules). Tout reste lu ; au démarrage, ce que l'ancienne a chiffré est réécrit avec la nouvelle, et le
+# journal dit quand l'ancienne peut se retirer.
+HUMALIS_COFFRE_ANCIENNES_CLES=
+# Une clé qui a fui : son identifiant (donné par le journal à l'ouverture du coffre), séparés par des virgules. Elle
+# est refusée tout de suite, même encore listée ; ce qu'elle a chiffré n'est plus lu.
+HUMALIS_COFFRE_CLES_REVOQUEES=
 # Un coffre rempli par une version d'avant le format v2 : ses valeurs restent lues jusqu'à cette date (par exemple
 # 2027-03-01), le temps de les réenregistrer ; ensuite elles sont refusées. Vide : jamais (un coffre neuf n'en a pas).
 HUMALIS_COFFRE_ANCIEN_FORMAT_JUSQUA=
@@ -1061,7 +1068,24 @@ export interface Coffre {
   routes(garde: RequestHandler): Router;
 }
 
-/** Sans ENCRYPTION_KEY : le coffre reste fermé, rien n'est chargé, et le .env sert seul. */
+/** Une clé de 32 octets, en base64 ou en hexadécimal ; null sinon. */
+function octetsDeCle(texte: string): Buffer | null {
+  const base64 = Buffer.from(texte, 'base64');
+  if (base64.length === 32) return base64;
+  const hex = Buffer.from(texte, 'hex');
+  return hex.length === 32 ? hex : null;
+}
+
+const liste = (texte: string | undefined) => (texte ?? '').split(',').map((v) => v.trim()).filter(Boolean);
+
+/**
+ * Sans ENCRYPTION_KEY : le coffre reste fermé, rien n'est chargé, et le .env sert seul.
+ *
+ * Changer de clé sans coupure : la nouvelle dans ENCRYPTION_KEY, l'ancienne dans HUMALIS_COFFRE_ANCIENNES_CLES. Le pack
+ * lit avec toutes et écrit avec la nouvelle ; au démarrage, chaque valeur d'une ancienne clé (ou de l'ancien format)
+ * est réécrite avec la nouvelle (createCredentialRotation), et le journal dit quand l'ancienne peut se retirer.
+ * HUMALIS_COFFRE_CLES_REVOQUEES refuse une clé qui a fui, même encore listée.
+ */
 export async function ouvrirCoffre(pool: PoolPostgres | null, env: NodeJS.ProcessEnv = process.env, magasin?: ReturnType<typeof creerMagasinCles>): Promise<Coffre | null> {
   const noms = ESPACES.flatMap((espace) => espace.keys.map((cle) => cle.key));
   if (noms.length === 0) return null;
@@ -1070,16 +1094,47 @@ export async function ouvrirCoffre(pool: PoolPostgres | null, env: NodeJS.Proces
     console.log('Coffre des clés fermé : ENCRYPTION_KEY n\\'est pas réglée (voir .env.exemple). Le .env sert seul.');
     return null;
   }
-  const { createFieldCipher } = await import('@astratra/security');
-  const { createCredentialCatalog, createCredentialsRoutes, createCredentialVault, createEnvHydrator, createMemoryCredentialStore } = await import('@astratra/credentials');
-  let cipher: ReturnType<typeof createFieldCipher>;
-  try {
-    // Les valeurs écrites avant le format v2 (sans clé nommée) : lues jusqu'à HUMALIS_COFFRE_ANCIEN_FORMAT_JUSQUA (une
-    // date), puis refusées ; @astratra/security 1.16.0 ne les lit plus sans date de fin.
-    const ancienFormatJusqua = env.HUMALIS_COFFRE_ANCIEN_FORMAT_JUSQUA?.trim();
-    cipher = createFieldCipher({ key: cle, ...(ancienFormatJusqua ? { legacyUntil: ancienFormatJusqua } : {}) });
-  } catch {
+  const { createFieldCipher, fieldKeyIdOf } = await import('@astratra/security');
+  const { createCredentialCatalog, createCredentialRotation, createCredentialsRoutes, createCredentialVault, createEnvHydrator, createMemoryCredentialStore } = await import('@astratra/credentials');
+  const courante = octetsDeCle(cle);
+  if (!courante) {
     console.error('Coffre des clés fermé : ENCRYPTION_KEY doit faire 32 octets, en base64 ou en hexadécimal (openssl rand -base64 32).');
+    return null;
+  }
+  const anciennes = liste(env.HUMALIS_COFFRE_ANCIENNES_CLES).map(octetsDeCle);
+  if (anciennes.some((octets) => octets === null)) {
+    console.error('Coffre des clés fermé : HUMALIS_COFFRE_ANCIENNES_CLES : chaque clé doit faire 32 octets, en base64 ou en hexadécimal, séparées par des virgules.');
+    return null;
+  }
+  const revoquees = liste(env.HUMALIS_COFFRE_CLES_REVOQUEES);
+  const idCourant = fieldKeyIdOf(courante);
+  if (revoquees.includes(idCourant)) {
+    console.error('Coffre des clés fermé : ENCRYPTION_KEY est révoquée (HUMALIS_COFFRE_CLES_REVOQUEES). Mets une nouvelle clé (openssl rand -base64 32) ; les valeurs rangées avec la clé révoquée ne seront plus lues : redonne-les dans /auth/cles.');
+    return null;
+  }
+  // La clé courante d'abord (elle chiffre), puis les anciennes (elles ne font que relire), chacune une seule fois.
+  const vues = new Set<string>();
+  const cles = [courante, ...(anciennes as Buffer[])].filter((octets) => {
+    const id = fieldKeyIdOf(octets);
+    if (vues.has(id)) return false;
+    vues.add(id);
+    return true;
+  });
+  // Les valeurs écrites avant le format v2 (sans clé nommée) : lues jusqu'à HUMALIS_COFFRE_ANCIEN_FORMAT_JUSQUA (une
+  // date), puis refusées ; @astratra/security 1.16.0 ne les lit plus sans date de fin.
+  const ancienFormatJusqua = env.HUMALIS_COFFRE_ANCIEN_FORMAT_JUSQUA?.trim();
+  let cipher: ReturnType<typeof createFieldCipher>;
+  let seule: ReturnType<typeof createFieldCipher>;
+  try {
+    cipher = createFieldCipher({
+      keys: cles.map((key) => ({ key })),
+      ...(revoquees.length > 0 ? { revokedKeyIds: revoquees } : {}),
+      ...(ancienFormatJusqua ? { legacyUntil: ancienFormatJusqua } : {}),
+    });
+    // La clé courante seule, sans l'ancien format : ce qu'elle ne lit pas est à réécrire.
+    seule = createFieldCipher({ key: courante });
+  } catch {
+    console.error('Coffre des clés fermé : HUMALIS_COFFRE_ANCIEN_FORMAT_JUSQUA doit être une date (par exemple 2027-03-01).');
     return null;
   }
   const catalog = createCredentialCatalog({
@@ -1098,11 +1153,35 @@ export async function ouvrirCoffre(pool: PoolPostgres | null, env: NodeJS.Proces
       await hydrator.hydrate(noms);
     },
   });
+  if (cles.length > 1 || ancienFormatJusqua) await reecrireLeCoffre(createCredentialRotation({ store: store as never, catalog, to: seule, from: cipher }), cles.length > 1);
   const hydrator = createEnvHydrator({ vault, env });
   await hydrator.hydrate(noms);
   hydrator.startRefresh(noms, { intervalMs: 60_000 });
-  console.log('Coffre des clés ouvert (/auth/cles, réservé à l\\'admin).');
+  const ids = cles.map((octets) => fieldKeyIdOf(octets));
+  console.log('Coffre des clés ouvert (/auth/cles, réservé à l\\'admin ; clé ' + idCourant + (ids.length > 1 ? ', anciennes clés ' + ids.slice(1).join(', ') : '') + ').');
   return { routes: (garde) => createCredentialsRoutes({ vault, authorize: garde as never }) as unknown as Router };
+}
+
+const pluriel = (n: number, un: string, plusieurs: string) => n + ' ' + (n > 1 ? plusieurs : un);
+
+/**
+ * Réécrit avec la clé courante chaque valeur qu'une ancienne clé (ou l'ancien format) a chiffrée. Une valeur déjà
+ * réécrite est reconnue et laissée : relancer ne fait rien de plus. Une valeur qu'aucune clé ne lit n'est jamais écrasée.
+ */
+async function reecrireLeCoffre(rotation: { apply(): Promise<{ written: number; unreadable: number; unreadableKeys: string[] }> }, anciennesCles: boolean): Promise<void> {
+  let bilan: Awaited<ReturnType<typeof rotation.apply>>;
+  try {
+    bilan = await rotation.apply();
+  } catch {
+    console.warn('Coffre des clés : le magasin n\\'a pas pu être relu pour réécrire les valeurs avec la clé courante ; ce sera refait au prochain démarrage.');
+    return;
+  }
+  if (bilan.written > 0) console.log('Coffre des clés : ' + pluriel(bilan.written, 'valeur réécrite', 'valeurs réécrites') + ' avec la clé courante.');
+  if (bilan.unreadable > 0) {
+    console.warn('Coffre des clés : ' + pluriel(bilan.unreadable, 'valeur illisible', 'valeurs illisibles') + ' (' + bilan.unreadableKeys.join(', ') + ') : ni ENCRYPTION_KEY ni HUMALIS_COFFRE_ANCIENNES_CLES ne les lisent (clé retirée ou révoquée) ; le .env sert à leur place. Redonne-les dans /auth/cles.');
+  } else if (anciennesCles) {
+    console.log('Coffre des clés : plus aucune valeur ne dépend des anciennes clés, HUMALIS_COFFRE_ANCIENNES_CLES peut être retirée${serveur.doubleAuthentification ? " (les codes de secours de la double authentification donnés avant le changement ne servent que tant qu\\'elle est là : voir le LISEZMOI)" : ''}.');
+  }
 }
 `;
 }
@@ -2467,7 +2546,7 @@ import pg from 'pg';
 import { reglagesPostgres, relaisDeConnexions } from './humalis/postgres.js';${serveur.projet ? "\nimport { createPrivateKey, createPublicKey } from 'node:crypto';\nimport { adressesDesServices, idDeCle } from './humalis/services.js';" : ''}
 import { creerServeur } from './serveur.js';
 ${avecDirect(serveur) ? "import { direct } from './humalis/direct.js';\n" : ''}${avecModuleCache(serveur) ? "import { cacheHumalis } from './humalis/cache.js';\n" : ''}${avecIa(serveur) ? "import { compterPostgres } from './humalis/ia.js';\n" : ''}${avecLogique(serveur) ? `import { transactionPostgres${serveur.taches?.length ? ', reclamerMemoire, reclamerPostgres' : ''} } from './humalis/logique.js';\n` : ''}import { creerEnvoisPostgres } from './humalis/envois.js';
-import { ouvrirCoffre } from './humalis/coffre.js';${avecSynchro(serveur) ? "\nimport { creerJournalPostgres } from './humalis/synchro.js';" : ''}${avecSecurite(serveur) ? "\nimport { creerMagasinSecuritePostgres } from './humalis/securite.js';" : ''}${comptes ? "\nimport { creerMagasinJetons } from './humalis/comptes.js';" : ''}
+import { ouvrirCoffre } from './humalis/coffre.js';${avecSynchro(serveur) ? "\nimport { creerJournalPostgres } from './humalis/synchro.js';" : ''}${avecSecurite(serveur) ? `\nimport { creerMagasinSecuritePostgres${serveur.doubleAuthentification ? ', reecrireSecretsDouble' : ''} } from './humalis/securite.js';` : ''}${comptes ? "\nimport { creerMagasinJetons } from './humalis/comptes.js';" : ''}
 import { creerMagasinMemoire, creerMagasinPostgres, creerRevocationsPostgres } from './humalis/renouvellements.js';
 import { reglagesDeSession, type ReglagesSession } from './humalis/sessions.js';
 import { creerStockageMemoire, creerStockagePostgres } from './humalis/stockage.js';
@@ -2601,7 +2680,10 @@ const coffre = await ouvrirCoffre(sql, process.env, documents ? creerClesDocumen
 
 ${CODE_SANTE_DEMARRAGE}
 const port = Number(process.env.PORT ?? 3000);
-const app = creerServeur({ sante, ...(documents ? { envois: creerEnvoisDocuments(documents), revocations: creerRevocationsDocuments(documents)${avecSecurite(serveur) ? ', magasinSecurite: creerSecuriteDocuments(documents)' : ''} } : sql ? { envois: creerEnvoisPostgres(sql), revocations: creerRevocationsPostgres(sql)${avecSecurite(serveur) ? ', magasinSecurite: creerMagasinSecuritePostgres(sql)' : ''} } : {})${avecSynchro(serveur) ? `, ...(pool ? { journalSynchro: creerJournalPostgres(pool, ${tablesSynchro(serveur, nomTable)}) } : sqlite ? { journalSynchro: creerJournalSqlite(sqlite, ${tablesSynchro(serveur, nomTable)}) } : mysql ? { journalSynchro: creerJournalMysql(mysql, ${tablesSynchro(serveur, nomTable)}) } : documents ? { journalSynchro: creerJournalDocuments(documents, ${tablesSynchro(serveur, nomTable)}) } : {})` : ''}, jwtSecret, usersStore, stockages${avecLogique(serveur) ? `, ...(pool ? { transaction: transactionPostgres(pool, (client) => ({ ${[...serveur.donnees.map((d) => `${camel(d.nom)}: creerStockagePostgres(client, '${nomTable(d.nom)}'${listeDesChamps(serveur, d)})`), ...(serveur.projet ? ["humalisBoite: creerStockagePostgres(client, 'humalis_boite_envoi')", "humalisRecus: creerStockagePostgres(client, 'humalis_messages_recus')"] : [])].join(', ')} })) } : sqlite ? { transaction: transactionSqlite(sqlite, stockages) } : mysql ? { transaction: transactionMysql(mysql, stockages) } : documents ? { transaction: transactionDocuments(documents, stockages) } : {})` : ''}${serveur.taches?.length ? ', reclamerTache: documents ? reclamerDocuments(documents) : sql ? reclamerPostgres(sql) : reclamerMemoire()' : ''}${avecNotifications(serveur) ? ", ...(pool ? { appareils: creerStockagePostgres(pool, 'humalis_appareils') } : sqlite ? { appareils: creerStockageSqlite(sqlite, 'humalis_appareils') } : mysql ? { appareils: creerStockageMysql(mysql, 'humalis_appareils') } : documents ? { appareils: creerStockageDocuments(documents, 'humalis_appareils') } : {})" : ''}${avecIa(serveur) ? ', ...(documents ? { compterIa: compterDocuments(documents) } : sql ? { compterIa: compterPostgres(sql) } : {})' : ''}${serveur.connexionGoogle ? ', googleClientId: () => process.env.GOOGLE_CLIENT_ID || undefined, googleClientIdApple: () => process.env.GOOGLE_CLIENT_ID_APPLE || undefined' : ''}${serveur.connexionApple ? ', identifiantsApple: () => ({ application: process.env.APPLE_APP_ID || undefined, site: process.env.APPLE_SERVICE_ID || undefined })' : ''}${comptes ? ', jetons: documents ? creerJetonsDocuments(documents) : creerMagasinJetons(sql)' : ''}, session, coffre${serveur.projet ? ', services: { clePrivee: clesDuServiceIci, clesPubliques: clesDesServices, securite: securiteDesServices }, cleDesJetons' + (hybride ? ', jetonsComposites: jetonsComposites ? { ...jetonsComposites, revoquees: clesRevoquees } : undefined' : '') : ''} }) as unknown as { listen(port: number, pret: () => void): unknown };
+${avecSecurite(serveur) ? `const magasinSecurite = documents ? creerSecuriteDocuments(documents) : sql ? creerMagasinSecuritePostgres(sql) : undefined;
+${serveur.doubleAuthentification ? `// Après un changement d'ENCRYPTION_KEY, les secrets de la double authentification passent à la nouvelle clé.
+if (magasinSecurite) await reecrireSecretsDouble(magasinSecurite, process.env);
+` : ''}` : ''}const app = creerServeur({ sante, ...(documents ? { envois: creerEnvoisDocuments(documents), revocations: creerRevocationsDocuments(documents) } : sql ? { envois: creerEnvoisPostgres(sql), revocations: creerRevocationsPostgres(sql) } : {})${avecSecurite(serveur) ? ', ...(magasinSecurite ? { magasinSecurite } : {})' : ''}${avecSynchro(serveur) ? `, ...(pool ? { journalSynchro: creerJournalPostgres(pool, ${tablesSynchro(serveur, nomTable)}) } : sqlite ? { journalSynchro: creerJournalSqlite(sqlite, ${tablesSynchro(serveur, nomTable)}) } : mysql ? { journalSynchro: creerJournalMysql(mysql, ${tablesSynchro(serveur, nomTable)}) } : documents ? { journalSynchro: creerJournalDocuments(documents, ${tablesSynchro(serveur, nomTable)}) } : {})` : ''}, jwtSecret, usersStore, stockages${avecLogique(serveur) ? `, ...(pool ? { transaction: transactionPostgres(pool, (client) => ({ ${[...serveur.donnees.map((d) => `${camel(d.nom)}: creerStockagePostgres(client, '${nomTable(d.nom)}'${listeDesChamps(serveur, d)})`), ...(serveur.projet ? ["humalisBoite: creerStockagePostgres(client, 'humalis_boite_envoi')", "humalisRecus: creerStockagePostgres(client, 'humalis_messages_recus')"] : [])].join(', ')} })) } : sqlite ? { transaction: transactionSqlite(sqlite, stockages) } : mysql ? { transaction: transactionMysql(mysql, stockages) } : documents ? { transaction: transactionDocuments(documents, stockages) } : {})` : ''}${serveur.taches?.length ? ', reclamerTache: documents ? reclamerDocuments(documents) : sql ? reclamerPostgres(sql) : reclamerMemoire()' : ''}${avecNotifications(serveur) ? ", ...(pool ? { appareils: creerStockagePostgres(pool, 'humalis_appareils') } : sqlite ? { appareils: creerStockageSqlite(sqlite, 'humalis_appareils') } : mysql ? { appareils: creerStockageMysql(mysql, 'humalis_appareils') } : documents ? { appareils: creerStockageDocuments(documents, 'humalis_appareils') } : {})" : ''}${avecIa(serveur) ? ', ...(documents ? { compterIa: compterDocuments(documents) } : sql ? { compterIa: compterPostgres(sql) } : {})' : ''}${serveur.connexionGoogle ? ', googleClientId: () => process.env.GOOGLE_CLIENT_ID || undefined, googleClientIdApple: () => process.env.GOOGLE_CLIENT_ID_APPLE || undefined' : ''}${serveur.connexionApple ? ', identifiantsApple: () => ({ application: process.env.APPLE_APP_ID || undefined, site: process.env.APPLE_SERVICE_ID || undefined })' : ''}${comptes ? ', jetons: documents ? creerJetonsDocuments(documents) : creerMagasinJetons(sql)' : ''}, session, coffre${serveur.projet ? ', services: { clePrivee: clesDuServiceIci, clesPubliques: clesDesServices, securite: securiteDesServices }, cleDesJetons' + (hybride ? ', jetonsComposites: jetonsComposites ? { ...jetonsComposites, revoquees: clesRevoquees } : undefined' : '') : ''} }) as unknown as { listen(port: number, pret: () => void): unknown };
 // HUMALIS_ECOUTE : l'adresse d'écoute (127.0.0.1 derrière un relais) ; sans elle, toutes les adresses.
 const pret = () => console.log(\`Serveur « ${serveur.nom} » prêt : http://localhost:\${port}${premiere}\`);
 const ecoute = process.env.HUMALIS_ECOUTE?.trim();
@@ -3130,6 +3212,19 @@ Sans cette variable, rien n'est chargé et le serveur marche pareil (\`.env.exem
   Routes réservées à l'admin, avec le jeton CSRF : \`GET /auth/cles\` (jamais une valeur
   secrète, seulement ses 4 derniers caractères), \`PUT /auth/cles/:cle\` avec
   \`{ "value": "…" }\`, \`DELETE /auth/cles/:cle\`. La valeur du coffre passe avant le \`.env\`.
+- **Changer \`ENCRYPTION_KEY\` sans coupure** : mets la nouvelle clé (\`openssl rand -base64 32\`)
+  dans \`ENCRYPTION_KEY\` et l'ancienne dans \`HUMALIS_COFFRE_ANCIENNES_CLES\` (plusieurs, séparées
+  par des virgules), puis redémarre. Tout reste lu ; au démarrage, chaque valeur d'une ancienne clé
+  est réécrite avec la nouvelle${serveur.doubleAuthentification ? ', comme les secrets de la double authentification' : ''}, et le journal dit quand
+  \`HUMALIS_COFFRE_ANCIENNES_CLES\` peut se retirer.${serveur.doubleAuthentification ? ` Les codes de secours donnés avant le
+  changement ne servent que tant que l'ancienne clé est là : ensuite, chacun en refait depuis son
+  compte (son code à six chiffres suffit).` : ''} Plusieurs exemplaires du serveur : donne d'abord à
+  chacun la nouvelle clé dans \`HUMALIS_COFFRE_ANCIENNES_CLES\` (il la lit sans encore s'en servir),
+  puis échange les deux clés partout ; l'ancienne se retire quand le journal d'un démarrage fait
+  après l'échange le dit.
+- **Une clé qui a fui** : son identifiant (le journal le donne à l'ouverture du coffre) dans
+  \`HUMALIS_COFFRE_CLES_REVOQUEES\`. Elle est refusée tout de suite, même encore listée ; ce qu'elle a
+  chiffré n'est plus lu (le .env sert à sa place) : redonne ces valeurs dans \`/auth/cles\`.
 
 Ce dossier est réécrit à chaque compilation Humalis (fichier \`${MARQUE_SERVEUR}\`).
 `;

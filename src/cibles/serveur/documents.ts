@@ -543,6 +543,13 @@ export function creerSecuriteDocuments(base: BaseDocuments): import('./securite.
       async compterCodes(compte) {
         return codes.countDocuments({ compte }, base.o());
       },
+      async secrets() {
+        return (await doubles.find({}, base.o()).toArray()).map((l) => ({ compte: String(l._id), secret: l.secret }));
+      },
+      async remplacerSecret(compte, ancien, nouveau) {
+        // matchedCount : un secret réécrit à l'identique compte comme remplacé.
+        return (await doubles.updateOne({ _id: compte, secret: ancien }, { $set: { secret: nouveau } }, base.o())).matchedCount === 1;
+      },
     },
     cles: {
       async getCredentialsForUser(compte) {
