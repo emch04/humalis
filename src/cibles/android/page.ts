@@ -3,6 +3,7 @@
  * ses variables sont des états Compose, ses événements des fonctions
  * `suspend`, et ce qu'elle affiche des éléments Material 3.
  */
+import { nomLumiereScene } from '../../ri/lumiere/hlum.js';
 import { simplifier } from '../../analyse/elements.js';
 import { lireCible } from '../../analyse/navigation.js';
 import { libellesEnLangues, messageEnLangues, verificationsDuChamp } from '../../i18n/messages.js';
@@ -753,6 +754,8 @@ export class GenerateurPage implements HoteActions {
         ...(avecMesures ? ['mesurer = true'] : []),
         // Palier R2 : la chaîne d'image et ses réglages (absents sans « rendu realiste »).
         ...(noeud.realiste ? [`realiste = ${realisteKotlinRI(noeud.realiste, (c) => this.app.ressource(c))}`] : []),
+        // Palier R3 : la lumière indirecte cuite à la compilation (absente sans « lumiere indirecte »).
+        ...(noeud.indirecte ? [`indirecte = ${chaineKotlin(this.app.ressource(nomLumiereScene(noeud.id)))}`] : []),
         `materiaux = { mapOf(${materiaux.join(', ')}) }`,
         // Niveau 4 : le monde de la physique (Jolt), et sa gravité relue à chaque image.
         ...(noeud.physique ? ['physique = { MondePhysiqueHumalis() }', `gravite = { ${noeud.gravite ? `nombre(${this.valeurs.x(noeud.gravite)})` : '9.81'} }`] : []),

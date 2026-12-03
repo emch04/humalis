@@ -5,6 +5,7 @@
  * sur le fil de l'interface, puis passé au fil du dessin.
  */
 import { FLOU_DEFAUT, GLSL_CIEL_PIXELS_HD, GLSL_COPIE_PIXELS_HD, GLSL_PIXELS_HD, GLSL_PIXELS_R1_HD } from '../commun/rendu-realiste.js';
+import { UNITES_SONDES, versIndirecte } from '../commun/lumiere-indirecte.js';
 import { CASCADES_OMBRES, CIEL, GLSL_CIEL_PIXELS, GLSL_CIEL_SOMMETS, GLSL_COPIE_PIXELS, GLSL_COPIE_SOMMETS, GLSL_OMBRE_PIXELS, GLSL_OMBRE_PIXELS_DECOUPE, GLSL_OMBRE_SOMMETS, GLSL_OMBRE_SOMMETS_DECOUPE, GLSL_OMBRE_SOMMETS_INSTANCES, GLSL_OMBRE_SOMMETS_INSTANCES_DECOUPE, GLSL_OMBRE_SOMMETS_PEAU, GLSL_OMBRE_SOMMETS_PEAU_DECOUPE, GLSL_PIXELS, GLSL_PIXELS_R1, GLSL_SOMMETS, GLSL_SOMMETS_INSTANCES, GLSL_SOMMETS_INSTANCES_R1, GLSL_SOMMETS_PEAU, GLSL_SOMMETS_PEAU_R1, GLSL_SOMMETS_R1, LUMIERES_MAX, OS_MAX, TAILLE_MATIERE, TAILLE_OMBRE } from '../commun/nuanceurs.js';
 import { MARGE_LOD, PORTEE_INSTANCES_DEFAUT } from '../commun/instances3d.js';
 import { BUDGET_ENVOI_GPU_MS, BUDGET_ENVOI_GPU_OCTETS, MARGE_DECHARGEMENT_ZONE, RAYON_DECOR, SEUIL_TRANCHE_TEXTURE } from '../commun/zones3d.js';
@@ -56,6 +57,122 @@ import kotlin.math.sin
 import kotlin.math.sqrt
 import kotlin.math.tan
 
+// @indirecte:debut
+/** Un demi-flottant en nombre, et l'inverse (la lumière indirecte se range en demi-flottants). */
+private fun depuisDemi(h: Int): Float {
+    val s = if ((h and 0x8000) != 0) -1f else 1f
+    val e = (h shr 10) and 0x1f
+    val f = (h and 0x3ff).toFloat()
+    if (e == 0) return s * f * 5.960464477539063e-8f
+    if (e == 0x1f) return s * Float.POSITIVE_INFINITY
+    return s * (1 + f / 1024f) * Math.pow(2.0, (e - 15).toDouble()).toFloat()
+}
+private fun versDemi(v: Float): Int {
+    val x = java.lang.Float.floatToRawIntBits(v)
+    val signe = (x ushr 16) and 0x8000
+    val e = ((x ushr 23) and 0xff) - 112
+    val m = x and 0x7fffff
+    if (e >= 0x1f) return signe or 0x7c00
+    if (e <= 0) return if (e < -10) signe else signe or ((((m or 0x800000) shr (1 - e)) + 0x1000) shr 13)
+    val d = signe or (e shl 10) or (m shr 13)
+    return if ((m and 0x1000) != 0) d + 1 else d
+}
+
+/**
+ * La lumière indirecte cuite (.hlum, palier R3) : la grille de sondes dans quatre textures 3D (rouge, vert, bleu en
+ * demi-flottants, puis part de ciel et vie), et les heures cuites mêlées quand l'heure du ciel change.
+ */
+class SondesHumalis private constructor(private val origine: FloatArray, private val pas: Float, private val taille: IntArray, private val heures: List<ShortArray>, private val textures: IntArray) {
+    private var heureChargee = Double.NaN
+
+    companion object {
+        /** Les sondes d'une ressource .hlum, sur le fil du contexte OpenGL ; null si le fichier manque ou est illisible. */
+        fun charger(nom: String): SondesHumalis? {
+            val o = try { Appli.contexte.assets.open(nom).use { it.readBytes() } } catch (e: Exception) { null } ?: return null
+            val b = ByteBuffer.wrap(o).order(ByteOrder.LITTLE_ENDIAN)
+            if (o.size < 12 || o[0] != 0x48.toByte() || o[1] != 0x4C.toByte() || o[2] != 0x55.toByte() || o[3] != 0x4D.toByte()) return null
+            val longueur = b.getInt(8)
+            val json = try { org.json.JSONObject(String(o, 12, longueur, Charsets.UTF_8)) } catch (e: Exception) { return null }
+            val org = json.getJSONArray("origine")
+            val n = json.getJSONArray("n")
+            val taille = intArrayOf(n.getInt(0), n.getInt(1), n.getInt(2))
+            val sondes = json.getInt("sondes")
+            val lues = json.getJSONArray("heures").length()
+            var p = 12 + longueur
+            if (o.size < p + lues * sondes * 24 + sondes * 4) return null
+            val heures = ArrayList<ShortArray>()
+            for (h in 0 until lues) {
+                val d = ShortArray(sondes * 12)
+                for (k in 0 until sondes * 12) d[k] = b.getShort(p + 2 * k)
+                p += sondes * 24
+                heures.add(d)
+            }
+            val ids = IntArray(4)
+            GLES30.glGenTextures(4, ids, 0)
+            for (k in 0 until 4) {
+                GLES30.glBindTexture(GLES30.GL_TEXTURE_3D, ids[k])
+                GLES30.glTexParameteri(GLES30.GL_TEXTURE_3D, GLES30.GL_TEXTURE_MIN_FILTER, GLES30.GL_LINEAR)
+                GLES30.glTexParameteri(GLES30.GL_TEXTURE_3D, GLES30.GL_TEXTURE_MAG_FILTER, GLES30.GL_LINEAR)
+                for (axe in intArrayOf(GLES30.GL_TEXTURE_WRAP_S, GLES30.GL_TEXTURE_WRAP_T, GLES30.GL_TEXTURE_WRAP_R)) GLES30.glTexParameteri(GLES30.GL_TEXTURE_3D, axe, GLES30.GL_CLAMP_TO_EDGE)
+            }
+            val cielVie = ByteBuffer.allocateDirect(sondes * 4).order(ByteOrder.nativeOrder())
+            cielVie.put(o, p, sondes * 4).position(0)
+            GLES30.glBindTexture(GLES30.GL_TEXTURE_3D, ids[3])
+            GLES30.glPixelStorei(GLES30.GL_UNPACK_ALIGNMENT, 1)
+            GLES30.glTexImage3D(GLES30.GL_TEXTURE_3D, 0, GLES30.GL_RGBA8, taille[0], taille[1], taille[2], 0, GLES30.GL_RGBA, GLES30.GL_UNSIGNED_BYTE, cielVie)
+            val s = SondesHumalis(floatArrayOf(org.getDouble(0).toFloat(), org.getDouble(1).toFloat(), org.getDouble(2).toFloat()), json.getDouble("pas").toFloat(), taille, heures, ids)
+            s.chargerCouleurs(heures[0])
+            GLES30.glBindTexture(GLES30.GL_TEXTURE_3D, 0)
+            return s
+        }
+    }
+
+    /** Les trois textures de couleur depuis 12 demi-flottants par sonde (a, bx, by, bz en rouge, vert, bleu). */
+    private fun chargerCouleurs(d: ShortArray) {
+        val nb = taille[0] * taille[1] * taille[2]
+        for (c in 0 until 3) {
+            val canal = ByteBuffer.allocateDirect(nb * 8).order(ByteOrder.nativeOrder()).asShortBuffer()
+            for (k in 0 until nb) for (q in 0 until 4) canal.put(d[k * 12 + c * 4 + q])
+            canal.position(0)
+            GLES30.glBindTexture(GLES30.GL_TEXTURE_3D, textures[c])
+            GLES30.glTexImage3D(GLES30.GL_TEXTURE_3D, 0, GLES30.GL_RGBA16F, taille[0], taille[1], taille[2], 0, GLES30.GL_RGBA, GLES30.GL_HALF_FLOAT, canal)
+        }
+        GLES30.glBindTexture(GLES30.GL_TEXTURE_3D, 0)
+    }
+
+    /** Les sondes d'une heure : la plus proche des heures cuites, ou le mélange des deux qui l'encadrent. */
+    fun heure(h: Double) {
+        if (heures.size < 2) return
+        if (!heureChargee.isNaN() && Math.abs(heureChargee - h) < 1.0 / 60.0) return
+        heureChargee = h
+        val x = ((h % 24) + 24) % 24
+        val pas = 24.0 / heures.size
+        val i = (x / pas).toInt() % heures.size
+        val t = ((x - i * pas) / pas).toFloat()
+        val a = heures[i]
+        val b = heures[(i + 1) % heures.size]
+        if (t == 0f) { chargerCouleurs(a); return }
+        val r = ShortArray(a.size) { k -> val va = depuisDemi(a[k].toInt() and 0xffff); versDemi(va + (depuisDemi(b[k].toInt() and 0xffff) - va) * t).toShort() }
+        chargerCouleurs(r)
+    }
+
+    /** Les textures et la place de la grille, pour le programme actif ; rend Unit (l'ambiance est alors celle écrite). */
+    fun lier(lieu: (String) -> Int): Unit {
+        for (k in 0 until 4) {
+            GLES30.glActiveTexture(GLES30.GL_TEXTURE0 + ${UNITES_SONDES[0]} + k)
+            GLES30.glBindTexture(GLES30.GL_TEXTURE_3D, textures[k])
+        }
+        GLES30.glActiveTexture(GLES30.GL_TEXTURE0)
+        GLES30.glUniform1i(lieu("uSondes0"), ${UNITES_SONDES[0]})
+        GLES30.glUniform1i(lieu("uSondes1"), ${UNITES_SONDES[1]})
+        GLES30.glUniform1i(lieu("uSondes2"), ${UNITES_SONDES[2]})
+        GLES30.glUniform1i(lieu("uSondesCiel"), ${UNITES_SONDES[3]})
+        GLES30.glUniform3f(lieu("uSondesOrigine"), origine[0], origine[1], origine[2])
+        GLES30.glUniform1f(lieu("uSondesPas"), pas)
+        GLES30.glUniform3f(lieu("uSondesTaille"), taille[0].toFloat(), taille[1].toFloat(), taille[2].toFloat())
+    }
+}
+// @indirecte:fin
 /** Une forme d'une scène 3d, dans les coordonnées du monde (en mètres ; les angles en degrés). */
 data class Forme3dJeu(
     val genre: String,
@@ -1014,6 +1131,9 @@ class Moteur3dHumalis(val largeur: Double, val hauteur: Double, val ciel: Boolea
     private var chaine: ChaineRealisteHumalis? = null
     private var hd = false
     // @realiste:fin
+    /** La lumière indirecte (palier R3) : la ressource .hlum, posée avant le premier dessin ; les sondes, faites avec le contexte. */ // @indirecte
+    var indirecte: String? = null // @indirecte
+    private var sondes: SondesHumalis? = null // @indirecte
     private val ciels = HashMap<String, Ciel3dHumalis?>()
     private val dessins = HashMap<String, Dessin3dHumalis?>()
     private class TuileGpu(val cx: Double, val cy: Double, val cz: Double, val rayon: Double, val niveaux: List<IntArray>)
@@ -1049,6 +1169,15 @@ class Moteur3dHumalis(val largeur: Double, val hauteur: Double, val ciel: Boolea
         formesR1 = programme(${texteKt(GLSL_SOMMETS_R1)}, pixelsR1) // @realiste
         formesPeauR1 = programme(${texteKt(GLSL_SOMMETS_PEAU_R1)}, pixelsR1) // @realiste
         formesInstR1 = programme(${texteKt(GLSL_SOMMETS_INSTANCES_R1)}, pixelsR1) // @realiste
+        // @indirecte:debut
+        if (sondes != null) {
+            val pixelsR1Ind = ${texteKt(versIndirecte(GLSL_PIXELS_R1, 'glsl'))} // @!realiste
+            val pixelsR1Ind = if (hd) ${texteKt(versIndirecte(GLSL_PIXELS_R1_HD, 'glsl'))} else ${texteKt(versIndirecte(GLSL_PIXELS_R1, 'glsl'))} // @realiste
+            formesR1 = programme(${texteKt(GLSL_SOMMETS_R1)}, pixelsR1Ind)
+            formesPeauR1 = programme(${texteKt(GLSL_SOMMETS_PEAU_R1)}, pixelsR1Ind)
+            formesInstR1 = programme(${texteKt(GLSL_SOMMETS_INSTANCES_R1)}, pixelsR1Ind)
+        }
+        // @indirecte:fin
         ombreDecoupe = programme(${texteKt(GLSL_OMBRE_SOMMETS_DECOUPE)}, ${texteKt(GLSL_OMBRE_PIXELS_DECOUPE)})
         ombrePeauDecoupe = programme(${texteKt(GLSL_OMBRE_SOMMETS_PEAU_DECOUPE)}, ${texteKt(GLSL_OMBRE_PIXELS_DECOUPE)})
         ombreInstDecoupe = programme(${texteKt(GLSL_OMBRE_SOMMETS_INSTANCES_DECOUPE)}, ${texteKt(GLSL_OMBRE_PIXELS_DECOUPE)})
@@ -1784,6 +1913,18 @@ class Moteur3dHumalis(val largeur: Double, val hauteur: Double, val ciel: Boolea
         formesInst = programme(${texteKt(GLSL_SOMMETS_INSTANCES)}, pixels)
         cielProg = programme(${texteKt(GLSL_CIEL_SOMMETS)}, if (hd) ${texteKt(GLSL_CIEL_PIXELS_HD)} else ${texteKt(GLSL_CIEL_PIXELS)})
         // @realiste:fin
+        // @indirecte:debut
+        // La lumière indirecte (palier R3) : les sondes dans quatre textures 3D, et les programmes qui les lisent.
+        sondes = indirecte?.let { SondesHumalis.charger(it) }
+        if (sondes != null) {
+            val pixelsInd = ${texteKt(versIndirecte(GLSL_PIXELS, 'glsl'))} // @!realiste
+            val pixelsInd = if (hd) ${texteKt(versIndirecte(GLSL_PIXELS_HD, 'glsl'))} else ${texteKt(versIndirecte(GLSL_PIXELS, 'glsl'))} // @realiste
+            formes = programme(${texteKt(GLSL_SOMMETS)}, pixelsInd)
+            formesPeau = programme(${texteKt(GLSL_SOMMETS_PEAU)}, pixelsInd)
+            formesInst = programme(${texteKt(GLSL_SOMMETS_INSTANCES)}, pixelsInd)
+        }
+        formesR1 = 0
+        // @indirecte:fin
         // Un nouveau contexte : les textures des vues de dessus sont à refaire.
         copieProg = programme(${texteKt(GLSL_COPIE_SOMMETS)}, ${texteKt(GLSL_COPIE_PIXELS)}) // @!realiste
         copieProg = programme(${texteKt(GLSL_COPIE_SOMMETS)}, if (hd) ${texteKt(GLSL_COPIE_PIXELS_HD)} else ${texteKt(GLSL_COPIE_PIXELS)}) // @realiste
@@ -1898,6 +2039,7 @@ class Moteur3dHumalis(val largeur: Double, val hauteur: Double, val ciel: Boolea
         val ambiante = liste.firstOrNull { it.genre == "amb" }
 
         val cielPhys = cielForme?.heure?.let { etatCielPhysique(it) }
+        sondes?.heure(cielForme?.heure ?: 12.0) // @indirecte
         val pano = cielForme?.cielImage?.let { cielPanoramique(it) }
 
         val dir = unite(when {
@@ -2156,6 +2298,7 @@ class Moteur3dHumalis(val largeur: Double, val hauteur: Double, val ciel: Boolea
                     GLES30.glUniform3f(lieu(prog, cache, "uSoleilDirection"), dir[0].toFloat(), dir[1].toFloat(), dir[2].toFloat())
                     GLES30.glUniform3f(lieu(prog, cache, "uSoleil"), cs[0] * force, cs[1] * force, cs[2] * force)
                     GLES30.glUniform3f(lieu(prog, cache, "uAmbiante"), ca[0], ca[1], ca[2])
+                    sondes?.lier { nom -> lieu(prog, cache, nom) }?.let { if (ambiante == null) GLES30.glUniform3f(lieu(prog, cache, "uAmbiante"), 0f, 0f, 0f) } // @indirecte
                     GLES30.glUniform1i(lieu(prog, cache, "uNombreLumieres"), lumieres.size)
                     if (lumPos != null && lumCol != null) {
                         GLES30.glUniform4fv(lieu(prog, cache, "uLumieres"), lumieres.size, lumPos, 0)
@@ -2588,6 +2731,7 @@ fun Scene3dHumalis(
     ciel: Boolean = false,
     mesurer: Boolean = false, // @mesures
     realiste: ReglagesRealisteHumalis? = null, // @realiste
+    indirecte: String? = null, // @indirecte
     materiaux: () -> Map<String, Materiau3dJeu> = { emptyMap() },
     physique: (() -> MondePhysique3d)? = null,
     gravite: () -> Double = { 9.81 },
@@ -2596,6 +2740,7 @@ fun Scene3dHumalis(
     val moteur = remember(id) { Moteur3dHumalis(largeur, hauteur, ciel, fond).also { it.idScene = id } } // @!realiste
     val moteur = remember(id) { Moteur3dHumalis(largeur, hauteur, ciel, fond).also { it.idScene = id; it.realiste = realiste } } // @realiste
     moteur.mesurer = mesurer // @mesures
+    moteur.indirecte = indirecte // @indirecte
     // La physique (niveau 4) : le monde de la scène, lu sur le fil de l'interface comme la partie.
     val monde = remember(id) { physique?.invoke() }
     DisposableEffect(moteur) {
