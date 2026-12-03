@@ -937,7 +937,7 @@ export function genererProjetAndroid(complete: Application, options: OptionsAndr
         if (f.retour.genre === 'liste' && f.retour.de.genre === 'nombre' && f.retour.de.entier) {
           e.ligne('        if (humalisSortie.all { it.isFinite() && it % 1f == 0f }) return CarteGraphiqueHumalis.doubles(humalisSortie)');
         } else if (rendListe) e.ligne('        return CarteGraphiqueHumalis.doubles(humalisSortie)');
-        else if (f.retour.genre === 'nombre' && f.retour.entier) e.ligne(`        if (humalisSortie[0].isFinite() && humalisSortie[0] % 1f == 0f) return humalisSortie[0]${rendLong ? '.toLong()' : '.toDouble()'}`);
+        else if (f.retour.genre === 'nombre' && f.retour.entier) e.ligne('        if (humalisSortie[0].isFinite() && humalisSortie[0] % 1f == 0f) return humalisSortie[0].toDouble()');
         else e.ligne('        return humalisSortie[0].toDouble()');
         e.ligne('    }');
       }
