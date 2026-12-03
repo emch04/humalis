@@ -24,7 +24,7 @@ afterEach(() => {
   for (const machine of machines.splice(0)) machine.arreter();
 });
 
-function preparer(nom: 'terrain' | 'foret' | 'monde') {
+function preparer(nom: 'terrain' | 'foret' | 'monde' | 'cinema') {
   const dossier = join('exemples', 'jeux', nom);
   const principal = join(dossier, `${nom}.humalis`);
   const source = readFileSync(principal, 'utf8');
@@ -55,6 +55,15 @@ describe('jeux 3d lancés par la machine', () => {
     await verifierBinaire(lire, '/terrains/vallee.png.hterr', 'application/octet-stream', 'HTER');
     await verifierBinaire(lire, '/images/herbe.png', 'image/png', '\ufffdPNG');
     expect(machine.fichiersLus().ressources).toContain('vallee.png');
+  });
+
+  it('sert l’étalonnage .cube converti en .hlut (palier R2)', async () => {
+    // Défaut vu le 3 déc. : sous « humalis lancer », la table de l'exemple cinema répondait 404 (seul le site construit
+    // la convertissait) et la scène réaliste restait sans étalonnage.
+    const { machine, source, lire } = preparer('cinema');
+    expect((await machine.charger(source)).ok).toBe(true);
+    await verifierBinaire(lire, '/etalonnages/soir-dore.cube.hlut', 'application/octet-stream', 'HLUT');
+    expect(machine.fichiersLus().ressources).toContain('soir-dore.cube');
   });
 
   it('sert le morceau .hscene du monde et les modèles qu\'il pose (5E)', async () => {
