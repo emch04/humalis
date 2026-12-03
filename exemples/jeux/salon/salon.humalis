@@ -32,10 +32,10 @@ page "arene" :
         cercle a moi.x, moi.y de rayon 22 avec couleur "#e63946"
         texte "Moi" a moi.x - 18, moi.y - 50 avec couleur "#14213d"
         par-dessus la scene :
-            texte "{nouvelles}" en haut a gauche
+            texte "{nouvelles}" en haut a gauche avec couleur noir
             si le salon est connecte :
-                bouton "Faire signe" en bas a gauche
-                bouton "Quitter le salon" en bas a droite
+                bouton "Faire signe" en bas a gauche avec fond noir et texte blanc
+                bouton "Quitter le salon" en bas a droite avec fond noir et texte blanc
 
     si le salon est connecte :
         si code_salon est different de "" :
