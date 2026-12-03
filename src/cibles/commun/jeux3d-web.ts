@@ -1956,7 +1956,7 @@ function dessiner(m, etat, options, listeBrute, toile) {
           const decoupe = mt && mt.v[46] > 0;
           const uo = utiliserOmbre(decoupe ? mt.mx.ombre : m.ombre);
           if (decoupe) lierOmbreDecoupe(uo, mt);
-          const taille = f.g === 'sphere' ? [2 * nombre(f.r, 1), 2 * nombre(f.r, 1), 2 * nombre(f.r, 1)] : [nombre(f.l, 1), f.g === 'plan' ? 1 : nombre(f.h, 1), nombre(f.p, 1)];
+          const taille = f.g === 'sphere' ? [nombre(f.r, 1), nombre(f.r, 1), nombre(f.r, 1)] : [nombre(f.l, 1), f.g === 'plan' ? 1 : nombre(f.h, 1), nombre(f.p, 1)];
           gl.uniformMatrix4fv(uo.uModele, false, depuisTRS(position, rotation, taille.map((t) => t * e)));
           const g = mt ? m.geometrieR1(f.g) : m.geometries[f.g];
           gl.bindVertexArray(g.vao);
@@ -2231,7 +2231,7 @@ function dessiner(m, etat, options, listeBrute, toile) {
       const e = nombre(f.e, 1);
       const recoitOmbre = f.so ? 0 : 1;
       if (f.g === 'cube' || f.g === 'sphere' || f.g === 'plan') {
-        const taille = f.g === 'sphere' ? [2 * nombre(f.r, 1), 2 * nombre(f.r, 1), 2 * nombre(f.r, 1)] : [nombre(f.l, 1), f.g === 'plan' ? 1 : nombre(f.h, 1), nombre(f.p, 1)];
+        const taille = f.g === 'sphere' ? [nombre(f.r, 1), nombre(f.r, 1), nombre(f.r, 1)] : [nombre(f.l, 1), f.g === 'plan' ? 1 : nombre(f.h, 1), nombre(f.p, 1)];
         const placement = depuisTRS(position, rotation, taille.map((t) => t * e));
         const mat = f.mat ? etat.materiaux?.[f.mat] : undefined;
         const rm = resoudreMat(mat, f.c, f.$z ?? '__global__');
@@ -3219,7 +3219,12 @@ async function suiviSoleilWeb(gl, s, textures, canauxDe, melanger, redessiner) {
   const app = await adaptateur.requestDevice(horodatage ? { requiredFeatures: ['timestamp-query'] } : undefined); // @r3mesures
   app.pushErrorScope('validation');
   const module = app.createShaderModule({ code: NOYAU_SUIT_WGSL });
-  const pipeline = await app.createComputePipelineAsync({ layout: 'auto', compute: { module, entryPoint: 'principal' } });
+  // Deux points d'entrée, une seule disposition : le noyau des sondes ne lit pas l'arbre (« auto » le retirerait).
+  const S = globalThis.GPUShaderStage.COMPUTE;
+  const disposition = app.createBindGroupLayout({ entries: ['uniform', 'read-only-storage', 'read-only-storage', 'storage'].map((type, binding) => ({ binding, visibility: S, buffer: { type } })) });
+  const layout = app.createPipelineLayout({ bindGroupLayouts: [disposition] });
+  const pipelineRayons = await app.createComputePipelineAsync({ layout, compute: { module, entryPoint: 'rayons' } });
+  const pipeline = await app.createComputePipelineAsync({ layout, compute: { module, entryPoint: 'principal' } });
   const erreur = await app.popErrorScope();
   if (erreur) throw new Error(erreur.message);
   const U = globalThis.GPUBufferUsage;
@@ -3237,11 +3242,12 @@ async function suiviSoleilWeb(gl, s, textures, canauxDe, melanger, redessiner) {
   const reglages = app.createBuffer({ size: ${REGLAGES_SUIT} * 16, usage: U.UNIFORM | U.COPY_DST });
   const noeuds = tampon(new Uint8Array(suit.noeuds), U.STORAGE);
   const geo = tampon(geometrie, U.STORAGE);
-  const etat = app.createBuffer({ size: total * 48, usage: U.STORAGE | U.COPY_DST | U.COPY_SRC });
+  const budget = globalThis.matchMedia?.('(pointer: coarse)').matches ? BUDGET_SUIT.telephone : BUDGET_SUIT.ordinateur;
+  // La grille (12 nombres par sonde), puis la zone de travail du noyau des rayons (3 par rayon : tailleEtatSuit).
+  const etat = app.createBuffer({ size: (total * 12 + budget.sondes * budget.rayons * 3) * 4, usage: U.STORAGE | U.COPY_DST | U.COPY_SRC });
   const lecture = app.createBuffer({ size: total * 48, usage: U.MAP_READ | U.COPY_DST });
   const temps = horodatage ? { requetes: app.createQuerySet({ type: 'timestamp', count: 2 }), resolu: app.createBuffer({ size: 16, usage: U.QUERY_RESOLVE | U.COPY_SRC }), lecture: app.createBuffer({ size: 16, usage: U.MAP_READ | U.COPY_DST }) } : null; // @r3mesures
-  const groupe = app.createBindGroup({ layout: pipeline.getBindGroupLayout(0), entries: [reglages, noeuds, geo, etat].map((buffer, binding) => ({ binding, resource: { buffer } })) });
-  const budget = globalThis.matchMedia?.('(pointer: coarse)').matches ? BUDGET_SUIT.telephone : BUDGET_SUIT.ordinateur;
+  const groupe = app.createBindGroup({ layout: disposition, entries: [reglages, noeuds, geo, etat].map((buffer, binding) => ({ binding, resource: { buffer } })) });
   const [nx, ny, nz] = d.n;
   const grille = new Float32Array(total * 12);
   const v = new Float32Array(${REGLAGES_SUIT} * 4);
@@ -3295,8 +3301,11 @@ async function suiviSoleilWeb(gl, s, textures, canauxDe, melanger, redessiner) {
     const encodeur = app.createCommandEncoder();
     const passe = encodeur.beginComputePass(); // @!r3mesures
     const passe = encodeur.beginComputePass(temps ? { timestampWrites: { querySet: temps.requetes, beginningOfPassWriteIndex: 0, endOfPassWriteIndex: 1 } } : undefined); // @r3mesures
-    passe.setPipeline(pipeline);
+    // Un fil par rayon de la tranche, puis un fil par sonde qui en fait la somme (WebGPU ordonne les deux).
     passe.setBindGroup(0, groupe);
+    passe.setPipeline(pipelineRayons);
+    passe.dispatchWorkgroups(Math.ceil((nombre * budget.rayons) / ${GROUPE_SUIT}));
+    passe.setPipeline(pipeline);
     passe.dispatchWorkgroups(Math.ceil(nombre / ${GROUPE_SUIT}));
     passe.end();
     const debut = g.debut;

@@ -891,15 +891,15 @@ public sealed class SondesHumalis : IDisposable
 }
 // @suitsoleil:debut
 /// <summary>
-/// « lumiere indirecte qui suit le soleil » (palier R3, R3d) : au niveau 11_0, le noyau de calcul (écrit une fois,
-/// traduit en HLSL cs_5_0) refait une tranche de sondes par image dans la grille de la carte, puis la recopie dans les
-/// textures 3D. Le départ, et chaque saut de plus d'une heure, reprennent les heures cuites (choix C2) ; aux niveaux
+/// « lumiere indirecte qui suit le soleil » (palier R3, R3d) : au niveau 11_0, les noyaux de calcul (écrits une fois,
+/// traduits en HLSL cs_5_0) refont une tranche de sondes par image dans la grille de la carte (un fil par rayon, puis
+/// un fil par sonde qui en fait la somme), puis la recopient dans les textures 3D. Le départ, et chaque saut de plus d'une heure, reprennent les heures cuites (choix C2) ; aux niveaux
 /// 10_x, ou si le noyau ne se compile pas, les heures cuites seules. Quand l'heure ne change plus et que la grille a fait
 /// ses tours, le noyau se tait.
 /// </summary>
 public sealed class SuiviSoleilHumalis : IDisposable
 {
-    private readonly ID3D11ComputeShader calcul, copie;
+    private readonly ID3D11ComputeShader rayons, calcul, copie;
     private readonly ID3D11Buffer reglages, noeuds, geometrie, etat;
     private readonly ID3D11ShaderResourceView vueNoeuds, vueGeometrie;
     private readonly ID3D11UnorderedAccessView vueEtat;
@@ -910,10 +910,12 @@ public sealed class SuiviSoleilHumalis : IDisposable
     private readonly int[] taille;
     private double heure = double.NaN;
     private int debut, restant, image;
+    /// <summary>Les nombres du tampon de la grille : 12 par sonde, puis la zone de travail du noyau des rayons (3 par rayon).</summary>
+    private static int Nombres(int total) => total * 12 + ${BUDGET_SUIT.ordinateur.sondes} * ${BUDGET_SUIT.ordinateur.rayons} * 3;
 
-    private SuiviSoleilHumalis(ID3D11ComputeShader calcul, ID3D11ComputeShader copie, ID3D11Buffer reglages, ID3D11Buffer noeuds, ID3D11Buffer geometrie, ID3D11Buffer etat, ID3D11ShaderResourceView vueNoeuds, ID3D11ShaderResourceView vueGeometrie, ID3D11UnorderedAccessView vueEtat, ID3D11UnorderedAccessView[] vuesTextures, int triangles, float[] echelles, float[] ponctuelles, float[] origine, float pas, int[] taille)
+    private SuiviSoleilHumalis(ID3D11ComputeShader rayons, ID3D11ComputeShader calcul, ID3D11ComputeShader copie, ID3D11Buffer reglages, ID3D11Buffer noeuds, ID3D11Buffer geometrie, ID3D11Buffer etat, ID3D11ShaderResourceView vueNoeuds, ID3D11ShaderResourceView vueGeometrie, ID3D11UnorderedAccessView vueEtat, ID3D11UnorderedAccessView[] vuesTextures, int triangles, float[] echelles, float[] ponctuelles, float[] origine, float pas, int[] taille)
     {
-        this.calcul = calcul; this.copie = copie; this.reglages = reglages; this.noeuds = noeuds; this.geometrie = geometrie; this.etat = etat;
+        this.rayons = rayons; this.calcul = calcul; this.copie = copie; this.reglages = reglages; this.noeuds = noeuds; this.geometrie = geometrie; this.etat = etat;
         this.vueNoeuds = vueNoeuds; this.vueGeometrie = vueGeometrie; this.vueEtat = vueEtat; this.vuesTextures = vuesTextures;
         this.triangles = triangles; this.echelles = echelles; this.ponctuelles = ponctuelles; this.origine = origine; this.pas = pas; this.taille = taille;
         total = taille[0] * taille[1] * taille[2];
@@ -925,15 +927,16 @@ public sealed class SuiviSoleilHumalis : IDisposable
         try
         {
             const string source = ${JSON.stringify(hlslSuitSoleil())};
+            var rayons = appareil.CreateComputeShader(Compiler.Compile(source, "rayonsSuit", "suit-soleil", "cs_5_0").Span);
             var calcul = appareil.CreateComputeShader(Compiler.Compile(source, "suitSoleil", "suit-soleil", "cs_5_0").Span);
             var copie = appareil.CreateComputeShader(Compiler.Compile(source, "copieSondes", "suit-soleil", "cs_5_0").Span);
             var total = taille[0] * taille[1] * taille[2];
             var bNoeuds = appareil.CreateBuffer(noeuds, new BufferDescription((uint)noeuds.Length, BindFlags.ShaderResource, ResourceUsage.Default, CpuAccessFlags.None, ResourceOptionFlags.BufferStructured, 32));
             var geo = geometrie.Length == 0 ? new float[] { 0 } : geometrie;
             var bGeometrie = appareil.CreateBuffer(geo, new BufferDescription((uint)(geo.Length * 4), BindFlags.ShaderResource, ResourceUsage.Default, CpuAccessFlags.None, ResourceOptionFlags.BufferStructured, 4));
-            var bEtat = appareil.CreateBuffer(new BufferDescription((uint)(total * 48), BindFlags.UnorderedAccess, ResourceUsage.Default, CpuAccessFlags.None, ResourceOptionFlags.BufferStructured, 4));
+            var bEtat = appareil.CreateBuffer(new BufferDescription((uint)(Nombres(total) * 4), BindFlags.UnorderedAccess, ResourceUsage.Default, CpuAccessFlags.None, ResourceOptionFlags.BufferStructured, 4));
             var bReglages = appareil.CreateBuffer(new BufferDescription(${REGLAGES_SUIT} * 16, BindFlags.ConstantBuffer));
-            return new SuiviSoleilHumalis(calcul, copie, bReglages, bNoeuds, bGeometrie, bEtat, appareil.CreateShaderResourceView(bNoeuds), appareil.CreateShaderResourceView(bGeometrie), appareil.CreateUnorderedAccessView(bEtat), textures.Select(t => appareil.CreateUnorderedAccessView(t)).ToArray(), triangles, echelles, ponctuelles, origine, pas, taille);
+            return new SuiviSoleilHumalis(rayons, calcul, copie, bReglages, bNoeuds, bGeometrie, bEtat, appareil.CreateShaderResourceView(bNoeuds), appareil.CreateShaderResourceView(bGeometrie), appareil.CreateUnorderedAccessView(bEtat), textures.Select(t => appareil.CreateUnorderedAccessView(t)).ToArray(), triangles, echelles, ponctuelles, origine, pas, taille);
         }
         catch (Exception e)
         {
@@ -970,8 +973,9 @@ public sealed class SuiviSoleilHumalis : IDisposable
         {
             // Les heures cuites dans la grille de la carte, puis recopiées dans les textures.
             var d = melange(h);
-            var f = new float[total * 12];
-            for (var k = 0; k < f.Length; k++) f[k] = (float)BitConverter.UInt16BitsToHalf(d[k]);
+            // Tout le tampon (UpdateSubresource lit la ressource entière) : la grille, puis la zone de travail à zéro.
+            var f = new float[Nombres(total)];
+            for (var k = 0; k < total * 12; k++) f[k] = (float)BitConverter.UInt16BitsToHalf(d[k]);
             ctx.UpdateSubresource<float>(f, etat);
             recopier = true;
         }
@@ -995,6 +999,8 @@ public sealed class SuiviSoleilHumalis : IDisposable
         {
             var nombre = Math.Min(${BUDGET_SUIT.ordinateur.sondes}, total - debut);
             EcrireReglages(ctx, debut, nombre, h, dirSoleil, couleurSoleil, nuages);
+            // Un fil par rayon, puis un fil par sonde qui en fait la somme (Direct3D ordonne les écritures de u0).
+            Lancer(ctx, rayons, nombre * ${BUDGET_SUIT.ordinateur.rayons});
             Lancer(ctx, calcul, nombre);
             Lancer(ctx, copie, nombre);
             debut = (debut + nombre) % total;
@@ -1008,7 +1014,7 @@ public sealed class SuiviSoleilHumalis : IDisposable
 
     public void Dispose()
     {
-        foreach (var d in new IDisposable[] { calcul, copie, reglages, noeuds, geometrie, etat, vueNoeuds, vueGeometrie, vueEtat }) d.Dispose();
+        foreach (var d in new IDisposable[] { rayons, calcul, copie, reglages, noeuds, geometrie, etat, vueNoeuds, vueGeometrie, vueEtat }) d.Dispose();
         foreach (var u in vuesTextures) u.Dispose();
     }
 }
@@ -3422,7 +3428,7 @@ public sealed class Scene3dHumalis : FrameworkElement
                         var mt = MatiereMain(f.Materiau is string nmO && mats.TryGetValue(nmO, out var mmO) ? mmO : null, new[] { 1f, 1f, 1f }, f.ProprietaireZone);
                         if (mt?.Mode == 2) continue;
                         ActiverOmbre(mt, 0);
-                        var taille = f.Genre == "sphere" ? new[] { (float)(2 * f.R), (float)(2 * f.R), (float)(2 * f.R) } : new[] { (float)f.L, f.Genre == "plan" ? 1 : (float)f.H, (float)f.P };
+                        var taille = f.Genre == "sphere" ? new[] { (float)f.R, (float)f.R, (float)f.R } : new[] { (float)f.L, f.Genre == "plan" ? 1 : (float)f.H, (float)f.P };
                         var modeleMat = M3.TRS(position, rotation, taille.Select(t => t * e).ToArray());
                         c.UpdateSubresource<float>(modeleMat.Concat(matL).Concat(M3.Identite).ToArray(), cbObjet!);
                         var g = mt is not null ? TamponR1(f.Genre) : tampons[f.Genre];
@@ -3738,7 +3744,7 @@ public sealed class Scene3dHumalis : FrameworkElement
                 var e = (float)f.E;
                 if (f.Genre is "cube" or "sphere" or "plan")
                 {
-                    var taille = f.Genre == "sphere" ? new[] { (float)(2 * f.R), (float)(2 * f.R), (float)(2 * f.R) } : new[] { (float)f.L, f.Genre == "plan" ? 1 : (float)f.H, (float)f.P };
+                    var taille = f.Genre == "sphere" ? new[] { (float)f.R, (float)f.R, (float)f.R } : new[] { (float)f.L, f.Genre == "plan" ? 1 : (float)f.H, (float)f.P };
                     var mat = f.Materiau is string nm && mats.TryGetValue(nm, out var mm) ? mm : null;
                     var tex = TexRessource(mat?.Texture, null, zProp);
                     var relief = TexRessource(mat?.Relief, normaleNeutre, zProp);

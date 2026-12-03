@@ -13,6 +13,16 @@
  * Les directions : la spirale de Fibonacci de la cuisson, tournée pour chaque sonde et chaque passage par une suite à
  * faible écart (R2 de Roberts) : d'un passage à l'autre, une sonde voit d'autres directions, et la moyenne s'affine.
  *
+ * Une tranche se refait en deux temps (allègement décidé par le responsable) : le noyau des rayons lance un fil par
+ * rayon de la tranche (`rayonSondeHumalis`) et écrit la lumière qu'il rapporte dans une zone de travail, derrière la
+ * grille dans le même tampon, rangée sonde par sonde (le fil `rang` suit le rayon `rang % rayons` de la sonde
+ * `rang / rayons` de la tranche : des fils voisins partent de la même sonde et parcourent l'arbre de la même façon,
+ * ce qui compte plus, mesuré, que des lectures voisines) ; puis le noyau des sondes (`mettreAJourSondeHumalis`, un fil par sonde) en fait la
+ * somme, dans l'ordre des rayons, et la mêle à l'ancienne valeur. C'est le calcul d'avant, au même ordre près : la
+ * valeur des sondes ne change pas. Mais un fil qui suivait 64 rayons de suite laissait la carte presque vide (256 fils),
+ * à attendre la mémoire à chaque nœud de l'arbre : 12 à 15 ms par tranche dans le navigateur ; un fil par rayon la
+ * remplit.
+ *
  * Un second noyau recopie la tranche refaite dans les trois textures 3D des sondes (Metal, OpenGL ES, Direct3D) ;
  * sur le web, le dessin reste en WebGL 2 et la tranche est relue depuis l'appareil WebGPU, puis envoyée dans ses
  * textures.
@@ -23,7 +33,8 @@
  * - `geometrieHumalis(k)` : un nombre du tampon de géométrie : 9 par triangle (sommets), puis 6 par triangle
  *   (couleur, lueur), puis 1 par sonde (vie : 1, ou 0 dans un mur) ;
  * - `etatHumalis(k)` et `ecrireEtatHumalis(k, v)` : la grille, 12 nombres par sonde (a, bx, by, bz en rouge, vert,
- *   bleu), comme le .hlum.
+ *   bleu), comme le .hlum, puis la zone de travail : 3 nombres (rouge, vert, bleu) par rayon de la tranche, le rayon r
+ *   de la k-ième sonde de la tranche au rang k × rayons + r (`tailleEtatSuit`).
  */
 import { ATMOSPHERE, ECLAIRAGE, traduireNuanceur } from './nuanceurs.js';
 
@@ -37,16 +48,27 @@ export const PILE_SUIT = 32;
 export const GROUPE_SUIT = 64;
 
 /**
- * Le budget par image (plan R3, section 3.2) et la part gardée de l'ancienne valeur : ordinateur 256 sondes × 64
- * rayons, téléphone 64 sondes × 32 rayons. Après 12 tours complets de la grille sans changement d'heure, le noyau se
- * tait.
+ * Le budget par image et la part gardée de l'ancienne valeur : ordinateur 128 sondes × 64 rayons, téléphone 64 sondes
+ * × 32 rayons (autant de fils dans le noyau des rayons). Le plan R3 (section 3.2) mettait 256 sondes sur ordinateur ;
+ * l'allègement en garde 128, pour rester sous 1 à 2 ms par image : 1,2 à 1,3 ms mesurées dans le navigateur (puce M4,
+ * horodatages WebGPU), contre 2 ms pour 256. Le nombre de rayons par sonde, lui, ne change pas : l'image une fois
+ * stable est la même, le tour de la grille prend deux fois plus d'images. Après 12 tours complets de la grille sans
+ * changement d'heure, le noyau se tait.
  */
 export const BUDGET_SUIT = {
-  ordinateur: { sondes: 256, rayons: 64 },
+  ordinateur: { sondes: 128, rayons: 64 },
   telephone: { sondes: 64, rayons: 32 },
   garde: 0.7,
   tours: 12,
 } as const;
+
+/**
+ * Le nombre de nombres (32 bits) du tampon de la grille : 12 par sonde, puis la zone de travail du noyau des rayons,
+ * 3 par rayon d'une tranche de `sondes` × `rayons`.
+ */
+export function tailleEtatSuit(total: number, sondes: number, rayons: number): number {
+  return total * 12 + sondes * rayons * 3;
+}
 
 /** Les nombres des réglages (24 vec4), dans l'ordre que lit le noyau. */
 export interface ReglagesSuit {
@@ -390,28 +412,52 @@ fn remplirMorteHumalis(s: i32, i: i32, j: i32, k: i32) -> f32 {
   return ecrireSondeHumalis(s, r / compte, g / compte, b / compte);
 }
 
-fn mettreAJourSondeHumalis(s: i32) -> f32 {
+fn positionSondeHumalis(s: i32) -> vec3f {
   let r0: vec4f = reglageHumalis(0);
+  let taille: vec4f = reglageHumalis(1);
+  let nx: i32 = i32(taille.x);
+  let ny: i32 = i32(taille.y);
+  return r0.xyz + vec3f(f32(s % nx), f32((s / nx) % ny), f32(s / (nx * ny))) * r0.w;
+}
+
+fn rayonSondeHumalis(rang: i32) -> f32 {
+  let r4: vec4f = reglageHumalis(4);
+  let total: i32 = i32(reglageHumalis(1).w);
+  let nr: i32 = i32(r4.z);
+  let k: i32 = rang / nr;
+  let r: i32 = rang % nr;
+  let s: i32 = (i32(r4.x) + k) % total;
+  if (geometrieHumalis(i32(reglageHumalis(5).z) * 15 + s) < 0.5) {
+    return 0.0;
+  }
+  let d: vec3f = tournerHumalis(directionSpiraleHumalis(r, nr), rotationSondeHumalis(s, r4.w));
+  let li: vec3f = lumiereRayonHumalis(positionSondeHumalis(s), d);
+  let o: i32 = total * 12 + rang * 3;
+  ecrireEtatHumalis(o, li.x);
+  ecrireEtatHumalis(o + 1, li.y);
+  ecrireEtatHumalis(o + 2, li.z);
+  return 0.0;
+}
+
+fn mettreAJourSondeHumalis(s: i32, k: i32) -> f32 {
   let taille: vec4f = reglageHumalis(1);
   let r4: vec4f = reglageHumalis(4);
   let r5: vec4f = reglageHumalis(5);
   let nx: i32 = i32(taille.x);
   let ny: i32 = i32(taille.y);
-  let i: i32 = s % nx;
-  let j: i32 = (s / nx) % ny;
-  let k: i32 = s / (nx * ny);
   if (geometrieHumalis(i32(r5.z) * 15 + s) < 0.5) {
-    return remplirMorteHumalis(s, i, j, k);
+    return remplirMorteHumalis(s, s % nx, (s / nx) % ny, s / (nx * ny));
   }
-  let p: vec3f = r0.xyz + vec3f(f32(i), f32(j), f32(k)) * r0.w;
   let nr: i32 = i32(r4.z);
   let q: vec4f = rotationSondeHumalis(s, r4.w);
+  let base: i32 = i32(taille.w) * 12 + k * nr * 3;
   var ar: vec4f = vec4f(0.0, 0.0, 0.0, 0.0);
   var ag: vec4f = vec4f(0.0, 0.0, 0.0, 0.0);
   var ab: vec4f = vec4f(0.0, 0.0, 0.0, 0.0);
   for (var r: i32 = 0; r < nr; r += 1) {
     let d: vec3f = tournerHumalis(directionSpiraleHumalis(r, nr), q);
-    let li: vec3f = lumiereRayonHumalis(p, d);
+    let o: i32 = base + r * 3;
+    let li: vec3f = vec3f(etatHumalis(o), etatHumalis(o + 1), etatHumalis(o + 2));
     ar += vec4f(1.0, d.x, d.y, d.z) * li.x;
     ag += vec4f(1.0, d.x, d.y, d.z) * li.y;
     ab += vec4f(1.0, d.x, d.y, d.z) * li.z;
@@ -444,7 +490,10 @@ function versMetal(source: string): string {
   return traduireNuanceur(appels, 'msl').replace(/RessourcesRefHumalis R/g, 'thread const RessourcesHumalis& R');
 }
 
-/** Le noyau WGSL complet (WebGPU) : quatre liaisons (réglages, nœuds, géométrie, grille), point d'entrée `principal`. */
+/**
+ * Le noyau WGSL complet (WebGPU) : quatre liaisons (réglages, nœuds, géométrie, grille), points d'entrée `rayons` (un
+ * fil par rayon de la tranche : `nombre` × `rayons` fils) et `principal` (un fil par sonde, lancé après).
+ */
 export function wgslSuitSoleil(): string {
   return `struct NoeudHumalis { bas: vec3f, a: i32, haut: vec3f, b: i32 };
 @group(0) @binding(0) var<uniform> reglages: array<vec4f, ${REGLAGES_SUIT}>;
@@ -460,22 +509,27 @@ fn etatHumalis(k: i32) -> f32 { return etat[k]; }
 fn ecrireEtatHumalis(k: i32, v: f32) { etat[k] = v; }
 ${traduireNuanceur(SOURCE_SUIT, 'wgsl')}
 @compute @workgroup_size(${GROUPE_SUIT})
+fn rayons(@builtin(global_invocation_id) id: vec3u) {
+  let rang: i32 = i32(id.x);
+  if (rang >= i32(reglages[4].y) * i32(reglages[4].z)) {
+    return;
+  }
+  let fait: f32 = rayonSondeHumalis(rang);
+}
+@compute @workgroup_size(${GROUPE_SUIT})
 fn principal(@builtin(global_invocation_id) id: vec3u) {
   let rang: i32 = i32(id.x);
   if (rang >= i32(reglages[4].y)) {
     return;
   }
   let s: i32 = (i32(reglages[4].x) + rang) % i32(reglages[1].w);
-  let fait: f32 = mettreAJourSondeHumalis(s);
+  let fait: f32 = mettreAJourSondeHumalis(s, rang);
 }
 `;
 }
 
-/**
- * Le noyau GLSL ES 3.10 (OpenGL ES 3.1, Android) : réglages en bloc std140 (liaison 2 : la 0 est celle des os), nœuds, géométrie et grille en
- * tampons std430 (liaisons 1, 2, 3 : trois tampons, sous le minimum de quatre garanti par OpenGL ES 3.1).
- */
-export function glslSuitSoleil(): string {
+/** La source GLSL ES 3.10 du noyau, avec le corps de `main` donné (un programme par point d'entrée). */
+function glslNoyau(principal: string): string {
   return `#version 310 es
 precision highp float;
 precision highp int;
@@ -494,12 +548,28 @@ float etatHumalis(int k) { return etat[k]; }
 void ecrireEtatHumalis(int k, float v) { etat[k] = v; }
 ${traduireNuanceur(SOURCE_SUIT, 'glsl')}
 void main() {
-  int rang = int(gl_GlobalInvocationID.x);
-  if (rang >= int(reglages[4].y)) return;
-  int s = (int(reglages[4].x) + rang) % int(reglages[1].w);
-  float fait = mettreAJourSondeHumalis(s);
+${principal}
 }
 `;
+}
+
+/**
+ * Le noyau des sondes en GLSL ES 3.10 (OpenGL ES 3.1, Android), un fil par sonde : réglages en bloc std140 (liaison 2 :
+ * la 0 est celle des os), nœuds, géométrie et grille en tampons std430 (liaisons 1, 2, 3 : trois tampons, sous le
+ * minimum de quatre garanti par OpenGL ES 3.1).
+ */
+export function glslSuitSoleil(): string {
+  return glslNoyau(`  int rang = int(gl_GlobalInvocationID.x);
+  if (rang >= int(reglages[4].y)) return;
+  int s = (int(reglages[4].x) + rang) % int(reglages[1].w);
+  float fait = mettreAJourSondeHumalis(s, rang);`);
+}
+
+/** Le noyau des rayons en GLSL ES 3.10, un fil par rayon de la tranche (mêmes liaisons), lancé avant celui des sondes. */
+export function glslRayonsSuitSoleil(): string {
+  return glslNoyau(`  int rang = int(gl_GlobalInvocationID.x);
+  if (rang >= int(reglages[4].y) * int(reglages[4].z)) return;
+  float fait = rayonSondeHumalis(rang);`);
 }
 
 /**
@@ -534,8 +604,9 @@ void main() {
 }
 
 /**
- * Le noyau et la recopie en MSL (Metal) : tampons 0 (réglages), 1 (nœuds), 2 (géométrie), 3 (grille) ; la recopie
- * écrit les textures 0, 1, 2. Points d'entrée `suitSoleilHumalis` et `copieSondesHumalis`.
+ * Les noyaux et la recopie en MSL (Metal) : tampons 0 (réglages), 1 (nœuds), 2 (géométrie), 3 (grille) ; la recopie
+ * écrit les textures 0, 1, 2. Points d'entrée `rayonsSuitSoleilHumalis` (un fil par rayon de la tranche),
+ * `suitSoleilHumalis` (un fil par sonde) et `copieSondesHumalis`.
  */
 export function mslSuitSoleil(): string {
   return `#include <metal_stdlib>
@@ -556,6 +627,19 @@ static float etatHumalis(thread const RessourcesHumalis& R, int k) { return R.et
 static void ecrireEtatHumalis(thread const RessourcesHumalis& R, int k, float v) { R.etat[k] = v; }
 ${traduireNuanceur(ECLAIRAGE + ATMOSPHERE, 'msl')}
 ${versMetal(NOYAU_SUIT)}
+kernel void rayonsSuitSoleilHumalis(
+  constant float4* reglages [[buffer(0)]],
+  device const NoeudHumalis* noeuds [[buffer(1)]],
+  device const float* geometrie [[buffer(2)]],
+  device float* etat [[buffer(3)]],
+  uint id [[thread_position_in_grid]]
+) {
+  int rang = int(id);
+  if (rang >= int(reglages[4].y) * int(reglages[4].z)) return;
+  RessourcesHumalis R = { reglages, noeuds, geometrie, etat };
+  float fait = rayonSondeHumalis(R, rang);
+  (void)fait;
+}
 kernel void suitSoleilHumalis(
   constant float4* reglages [[buffer(0)]],
   device const NoeudHumalis* noeuds [[buffer(1)]],
@@ -567,7 +651,7 @@ kernel void suitSoleilHumalis(
   if (rang >= int(reglages[4].y)) return;
   int s = (int(reglages[4].x) + rang) % int(reglages[1].w);
   RessourcesHumalis R = { reglages, noeuds, geometrie, etat };
-  float fait = mettreAJourSondeHumalis(R, s);
+  float fait = mettreAJourSondeHumalis(R, s, rang);
   (void)fait;
 }
 kernel void copieSondesHumalis(
@@ -593,9 +677,9 @@ kernel void copieSondesHumalis(
 }
 
 /**
- * Le noyau et la recopie en HLSL `cs_5_0` (Direct3D 11, niveau 11_0) : réglages en b0, nœuds en t0, géométrie en t1,
- * grille en u0 ; la recopie écrit les textures u1, u2, u3 (R16G16B16A16_FLOAT). Points d'entrée `suitSoleil` et
- * `copieSondes`.
+ * Les noyaux et la recopie en HLSL `cs_5_0` (Direct3D 11, niveau 11_0) : réglages en b0, nœuds en t0, géométrie en t1,
+ * grille en u0 ; la recopie écrit les textures u1, u2, u3 (R16G16B16A16_FLOAT). Points d'entrée `rayonsSuit` (un fil
+ * par rayon de la tranche), `suitSoleil` (un fil par sonde) et `copieSondes`.
  */
 export function hlslSuitSoleil(): string {
   return `struct NoeudHumalis { float3 bas; int a; float3 haut; int b; };
@@ -615,11 +699,17 @@ float etatHumalis(int k) { return etat[k]; }
 void ecrireEtatHumalis(int k, float v) { etat[k] = v; }
 ${traduireNuanceur(SOURCE_SUIT, 'hlsl')}
 [numthreads(${GROUPE_SUIT}, 1, 1)]
+void rayonsSuit(uint3 id : SV_DispatchThreadID) {
+  int rang = int(id.x);
+  if (rang >= int(reglages[4].y) * int(reglages[4].z)) return;
+  float fait = rayonSondeHumalis(rang);
+}
+[numthreads(${GROUPE_SUIT}, 1, 1)]
 void suitSoleil(uint3 id : SV_DispatchThreadID) {
   int rang = int(id.x);
   if (rang >= int(reglages[4].y)) return;
   int s = (int(reglages[4].x) + rang) % int(reglages[1].w);
-  float fait = mettreAJourSondeHumalis(s);
+  float fait = mettreAJourSondeHumalis(s, rang);
 }
 [numthreads(${GROUPE_SUIT}, 1, 1)]
 void copieSondes(uint3 id : SV_DispatchThreadID) {
