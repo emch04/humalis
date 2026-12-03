@@ -1,6 +1,7 @@
 import { contenuBinaire } from '../cibles/binaire.js';
 import { transcodeurBasisWebSiPresent } from '../cibles/commun/textures-web.js';
 import { lireEnteteKtx2 } from '../medias/ktx2.js';
+import { chargerEtalonnages3d } from '../ri/etalonnages.js';
 import { chargerModeles3d } from '../ri/modeles.js';
 import { chargerMorceaux3d } from '../ri/hscene.js';
 import { chargerTerrains3d } from '../ri/terrain.js';
@@ -28,12 +29,14 @@ export function preparationJeux3d(dire: (message: string) => void): NonNullable<
       if (morceaux.erreurs.length > 0) return { medias: morceaux.medias, erreurs: morceaux.erreurs };
       const modeles = chargerModeles3d(application, lire, morceaux.modelesSupplementaires);
       const terrains = chargerTerrains3d(application, lire, morceaux.terrainsSupplementaires);
-      const medias = new Map([...morceaux.medias, ...modeles.medias, ...terrains.medias]);
+      // Les étalonnages du rendu réaliste (R2) : tables .cube converties en .hlut, comme à la compilation.
+      const etalonnages = chargerEtalonnages3d(application, lire);
+      const medias = new Map([...morceaux.medias, ...modeles.medias, ...terrains.medias, ...etalonnages.medias]);
       // Les cartes navigables (5F) : servies sous /navigation/, comme les morceaux sous /morceaux/.
       if (memoireNavigation.size > 20000) memoireNavigation.clear();
       const navigation = chargerNavigation3d(application, medias, memoireNavigation);
       for (const [c, info] of navigation.medias) medias.set(c, info);
-      return { medias, erreurs: [...modeles.erreurs, ...terrains.erreurs, ...navigation.erreurs] };
+      return { medias, erreurs: [...modeles.erreurs, ...terrains.erreurs, ...etalonnages.erreurs, ...navigation.erreurs] };
     },
     verifierTexture: lireEnteteKtx2,
     completer(fichiers) {

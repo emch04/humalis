@@ -9,6 +9,7 @@
  */
 import { traduireNuanceur, ECLAIRAGE, ATMOSPHERE, PEAU, INSTANCIATION, MATERIAU_RICHE, MATIERE, LUMIERES_MAX, OS_MAX, CIEL, CASCADES_OMBRES, TAILLE_MATIERE, TAILLE_OMBRE, remplacerUnique, remplacerTout } from '../commun/nuanceurs.js';
 import { MARGE_LOD, PORTEE_INSTANCES_DEFAUT } from '../commun/instances3d.js';
+import { FLOU_DEFAUT, versHauteDynamique } from '../commun/rendu-realiste.js';
 import { BUDGET_ENVOI_GPU_MS, BUDGET_ENVOI_GPU_OCTETS, MARGE_DECHARGEMENT_ZONE, RAYON_DECOR, SEUIL_TRANCHE_TEXTURE } from '../commun/zones3d.js';
 
 /** Formatage des nombres propre à HLSL et C#. */
@@ -310,6 +311,15 @@ float calculerOmbreHlsl(`);
   return s;
 })();
 
+/** Palier R2 : le HLSL de la scène en haute dynamique, et la recopie d'une vue de dessus qui la finit comme avant. */
+export const HLSL_HD = `${versHauteDynamique(HLSL, 'tout')}
+float4 copiePixelsHd(CopieHumalis e) : SV_TARGET {
+  return float4(finirHumalis(uCopie.Sample(uEchantillon, e.uv).rgb), 1.0);
+}
+`;
+/** Palier R2 : le HLSL « matière » en haute dynamique. */
+export const HLSL_MATIERE_HD = versHauteDynamique(HLSL_MATIERE, 'pixels');
+
 export const JEUX3D_CS = String.raw`// Produit par Humalis : la 3d (modèles glTF convertis, formes, lumières, caméra), dessinée avec Direct3D 11.
 using System;
 using System.Collections.Concurrent;
@@ -409,6 +419,8 @@ public sealed class Forme3dJeu
     public bool Toujours { get; init; }
     /// <summary>Niveau 5F : la carte navigable (.hnav) de la scène, sur sa ligne « navigation », ou d'un morceau.</summary>
     public string? Navigation { get; init; }
+    /// <summary>Palier R2 : le flou de la mise au point (genre « map » ; la fiche nette dans Suivi, la distance dans D).</summary> // @realiste
+    public double? Flou { get; init; } // @realiste
     public Func<List<Forme3dJeu>>? CorpsZone { get; init; }
     public string ProprietaireZone { get; set; } = "__global__";
     /// <summary>L'interface par-dessus une scène (I3) : la vue de dessus (genre « dessus », son rang dans K) et sa hauteur.</summary>
@@ -694,7 +706,8 @@ public sealed class Terrain3dHumalis
 }
 
 /// <summary>Ce que reçoit un dessin écrit à la main, à chaque image : de quoi dessiner dans la passe de la scène.</summary>
-public sealed record Contexte3dHumalis(ID3D11Device Appareil, ID3D11DeviceContext Contexte, float[] VueProjection, float[] Modele, float[] Camera, double Temps, IReadOnlyDictionary<string, double> Reglages);
+public sealed record Contexte3dHumalis(ID3D11Device Appareil, ID3D11DeviceContext Contexte, float[] VueProjection, float[] Modele, float[] Camera, double Temps, IReadOnlyDictionary<string, double> Reglages); // @!realiste
+public sealed record Contexte3dHumalis(ID3D11Device Appareil, ID3D11DeviceContext Contexte, float[] VueProjection, float[] Modele, float[] Camera, double Temps, IReadOnlyDictionary<string, double> Reglages, bool Lineaire = false); // @realiste
 
 /// <summary>Un dessin 3d écrit à la main : une classe du nom du dessin, créée une fois par place dans la scène.</summary>
 public interface Dessin3dHumalis
@@ -1320,6 +1333,11 @@ public sealed class Scene3dHumalis : FrameworkElement
     private readonly Dictionary<string, long> taillesTextures = new(); // @mesures
     private long texturesOctets; // @mesures
     private readonly bool mesurer; // @mesures
+    // @realiste:debut
+    /// <summary>Le rendu réaliste (palier R2) : ses réglages, et la chaîne d'image, faite avec la carte graphique.</summary>
+    private readonly ReglagesRealisteHumalis? realiste;
+    private ChaineRealisteHumalis? chaine;
+    // @realiste:fin
     private readonly Dictionary<string, (ID3D11ShaderResourceView Fond, ID3D11ShaderResourceView Reflets, float[] Horizon, float[] Ambiante)?> ciels = new();
     private readonly Dictionary<string, Dessin3dHumalis?> dessins = new();
     private int pas;
@@ -1336,9 +1354,11 @@ public sealed class Scene3dHumalis : FrameworkElement
     private readonly Func<double>? gravite;
     private MondePhysique3d? monde;
 
-    public Scene3dHumalis(string id, double largeur, double hauteur, Func<string> description, Func<string>? fond, bool ciel, bool capturer, Func<Dictionary<string, Materiau3dJeu>> materiaux, Func<List<Forme3dJeu>> formes, Func<MondePhysique3d>? physique = null, Func<double>? gravite = null, bool mesurer = false)
+    public Scene3dHumalis(string id, double largeur, double hauteur, Func<string> description, Func<string>? fond, bool ciel, bool capturer, Func<Dictionary<string, Materiau3dJeu>> materiaux, Func<List<Forme3dJeu>> formes, Func<MondePhysique3d>? physique = null, Func<double>? gravite = null, bool mesurer = false) // @!realiste
+    public Scene3dHumalis(string id, double largeur, double hauteur, Func<string> description, Func<string>? fond, bool ciel, bool capturer, Func<Dictionary<string, Materiau3dJeu>> materiaux, Func<List<Forme3dJeu>> formes, Func<MondePhysique3d>? physique = null, Func<double>? gravite = null, bool mesurer = false, ReglagesRealisteHumalis? realiste = null) // @realiste
     {
         this.mesurer = mesurer; // @mesures
+        this.realiste = realiste; // @realiste
         this.physique = physique;
         this.gravite = gravite;
         idScene = id;
@@ -1435,7 +1455,8 @@ public sealed class Scene3dHumalis : FrameworkElement
             var niveaux = new[] { FeatureLevel.Level_11_0, FeatureLevel.Level_10_1, FeatureLevel.Level_10_0 };
             if (D3D11.D3D11CreateDevice(null, DriverType.Hardware, DeviceCreationFlags.BgraSupport, niveaux, out appareil, out ctx).Failure)
                 D3D11.D3D11CreateDevice(null, DriverType.Warp, DeviceCreationFlags.BgraSupport, niveaux, out appareil, out ctx).CheckError();
-            var source = ${JSON.stringify(HLSL)};
+            var source = ${JSON.stringify(HLSL)}; // @!realiste
+            var source = realiste is not null ? ${JSON.stringify(HLSL_HD)} : ${JSON.stringify(HLSL)}; // @realiste
             // Le profil des nuanceurs suit la carte : 5_0 sur une carte Direct3D 11 (et sur WARP), 4_1 ou 4_0 sur une
             // carte plus ancienne (les ombres en cascades, un tableau de textures comparé, demandent au moins 4_1).
             var profil = appareil!.FeatureLevel >= FeatureLevel.Level_11_0 ? "5_0" : appareil.FeatureLevel >= FeatureLevel.Level_10_1 ? "4_1" : "4_0";
@@ -1450,7 +1471,8 @@ public sealed class Scene3dHumalis : FrameworkElement
             vsCiel = appareil.CreateVertexShader(Compiler.Compile(source, "cielSommets", "humalis", "vs_" + profil).Span);
             psCiel = appareil.CreatePixelShader(Compiler.Compile(source, "cielPixels", "humalis", "ps_" + profil).Span);
             vsCopie = appareil.CreateVertexShader(Compiler.Compile(source, "copieSommets", "humalis", "vs_" + profil).Span);
-            psCopie = appareil.CreatePixelShader(Compiler.Compile(source, "copiePixels", "humalis", "ps_" + profil).Span);
+            psCopie = appareil.CreatePixelShader(Compiler.Compile(source, "copiePixels", "humalis", "ps_" + profil).Span); // @!realiste
+            psCopie = appareil.CreatePixelShader(Compiler.Compile(source, realiste is not null ? "copiePixelsHd" : "copiePixels", "humalis", "ps_" + profil).Span); // @realiste
             vsOmbre = appareil.CreateVertexShader(Compiler.Compile(source, "ombreSommets", "humalis", "vs_" + profil).Span);
             vsOmbrePeau = appareil.CreateVertexShader(Compiler.Compile(source, "ombreSommetsPeau", "humalis", "vs_" + profil).Span);
             vsOmbreInstances = appareil.CreateVertexShader(Compiler.Compile(source, "ombreSommetsInstances", "humalis", "vs_" + profil).Span);
@@ -1499,6 +1521,7 @@ public sealed class Scene3dHumalis : FrameworkElement
             ombreVideTex = appareil.CreateTexture2D(new Texture2DDescription(Format.R32_Typeless, 1, 1, ${CASCADES_OMBRES}, 1, BindFlags.ShaderResource | BindFlags.DepthStencil));
             ombreVideSrv = appareil.CreateShaderResourceView(ombreVideTex, new ShaderResourceViewDescription(ombreVideTex, ShaderResourceViewDimension.Texture2DArray, Format.R32_Float, 0, 1, 0, ${CASCADES_OMBRES}));
             cubeVideSrv = CreerCube(new[] { new byte[6 * 4] }, 1);
+            if (realiste is not null) chaine = new ChaineRealisteHumalis(appareil, ctx!, profil, realiste); // @realiste
             foreach (var (nom, g) in new[] { ("cube", Geometries.Cube()), ("sphere", Geometries.Sphere()), ("plan", Geometries.Plan()) }) tampons[nom] = Tampon(g.P, g.N, g.U, g.I, false);
         }
         if (cible is not null && cible.Description.Width == l && cible.Description.Height == h) return;
@@ -1971,7 +1994,8 @@ public sealed class Scene3dHumalis : FrameworkElement
         matiereEssayee = true;
         try
         {
-            var source = ${JSON.stringify(HLSL_MATIERE)};
+            var source = ${JSON.stringify(HLSL_MATIERE)}; // @!realiste
+            var source = realiste is not null ? ${JSON.stringify(HLSL_MATIERE_HD)} : ${JSON.stringify(HLSL_MATIERE)}; // @realiste
             var profil = profilNuanceurs;
             var codeVs = Compiler.Compile(source, "sommetsHumalis", "humalis", "vs_" + profil);
             var codeVsPeau = Compiler.Compile(source, "sommetsPeauHumalis", "humalis", "vs_" + profil);
@@ -2663,6 +2687,16 @@ public sealed class Scene3dHumalis : FrameworkElement
         c.ClearDepthStencilView(vueProfondeur!, DepthStencilClearFlags.Depth, 1, 0);
         c.OMSetRenderTargets(vueCible!, vueProfondeur);
         c.RSSetViewport(new Vortice.Mathematics.Viewport(l, h));
+        // @realiste:debut
+        // Le rendu réaliste : la scène est dessinée dans sa texture en haute dynamique (le fond en lumière linéaire).
+        if (chaine is not null)
+        {
+            var fondLin = fondRVB is null ? new[] { 0f, 0f, 0f, ciel || cielForme is not null ? 1f : 0f } : new[] { (float)Math.Pow(fondRVB.Color.R / 255.0, 2.2), (float)Math.Pow(fondRVB.Color.G / 255.0, 2.2), (float)Math.Pow(fondRVB.Color.B / 255.0, 2.2), 1f };
+            var mesurerChaine = mesurer; // @mesures
+            var mesurerChaine = false; // @!mesures
+            chaine.Commencer(l, h, fondLin, mesurerChaine);
+        }
+        // @realiste:fin
         c.RSSetState(raster);
         c.IASetPrimitiveTopology(PrimitiveTopology.TriangleList);
         var soleilVers = cielPhys is not null ? cielPhys.Value.VersSoleil : new[] { -dir[0], -dir[1], -dir[2] };
@@ -2977,7 +3011,8 @@ public sealed class Scene3dHumalis : FrameworkElement
                 if (!dessins.TryGetValue(cle, out var d)) dessins[cle] = d = DessinsHumalis.Creer(nomNatif);
                 if (d is null) continue;
                 var e = (float)f.E;
-                d.Dessiner(new Contexte3dHumalis(appareil!, c, vp, M3.TRS(new[] { (float)f.X, (float)f.Y, (float)f.Z }, M3.Quaternion(f.Rx, f.Ry, f.Rz), new[] { e, e, e }), new[] { (float)o[0], (float)o[1], (float)o[2] }, temps, f.Reglages));
+                d.Dessiner(new Contexte3dHumalis(appareil!, c, vp, M3.TRS(new[] { (float)f.X, (float)f.Y, (float)f.Z }, M3.Quaternion(f.Rx, f.Ry, f.Rz), new[] { e, e, e }), new[] { (float)o[0], (float)o[1], (float)o[2] }, temps, f.Reglages)); // @!realiste
+                d.Dessiner(new Contexte3dHumalis(appareil!, c, vp, M3.TRS(new[] { (float)f.X, (float)f.Y, (float)f.Z }, M3.Quaternion(f.Rx, f.Ry, f.Rz), new[] { e, e, e }), new[] { (float)o[0], (float)o[1], (float)o[2] }, temps, f.Reglages, chaine is not null)); // @realiste
             }
             // Les transparents (palier R1) : après les opaques et les dessins écrits à la main, du plus loin au plus
             // proche, mélangés, sans écrire la profondeur ; une face double dessine son dos avant sa face.
@@ -3002,7 +3037,26 @@ public sealed class Scene3dHumalis : FrameworkElement
                 c.RSSetState(principale ? raster : rasterDecoupe);
             }
         }
-        PasseCouleur(vp, o, true);
+        PasseCouleur(vp, o, true); // @!realiste
+        PasseCouleur(chaine is not null ? chaine.Decaler(vp) : vp, o, true); // @realiste
+        // @realiste:debut
+        // Les passes d'image, jusqu'à la cible de l'image : la mise au point suit sa fiche (ou sa distance) à chaque image.
+        if (chaine is not null)
+        {
+            (double Nette, double Flou)? miseAuPoint = null;
+            var map = liste.FirstOrDefault(f => f.Genre == "map");
+            if (map is not null)
+            {
+                var nette = Boite3d.De(map.Suivi) is Boite3d bm ? Math.Sqrt(Math.Pow(bm.C[0] - o[0], 2) + Math.Pow(bm.C[1] - o[1], 2) + Math.Pow(bm.C[2] - o[2], 2)) : Math.Max(0.05, map.D);
+                miseAuPoint = (nette, Math.Clamp(map.Flou ?? ${FLOU_DEFAUT}, 0, 1));
+            }
+            var proj = M3.Perspective(champ, largeur / hauteur, 0.1, 1000);
+            chaine.Terminer(vueCible!, l, h, vp, invVp, proj, M3.Inverser(proj), miseAuPoint, idScene);
+            c.OMSetRenderTargets(vueCible!, vueProfondeur);
+            c.RSSetViewport(new Vortice.Mathematics.Viewport(l, h));
+            c.RSSetState(raster);
+        }
+        // @realiste:fin
         // Les vues de dessus (« par-dessus la scene », I3) : chacune dans sa texture basse résolution, redessinée à chaque
         // image, ou une image sur deux si la scène est lourde (RythmeVueDessusHumalis), puis recopiée dans sa case par le
         // viewport et le rectangle de découpe, sans ombres ni brouillard.
@@ -3036,6 +3090,8 @@ public sealed class Scene3dHumalis : FrameworkElement
                     var oeil = new[] { centre[0], centre[1] + hv, centre[2] };
                     var vp2 = M3.Multiplier(M3.Perspective(VueDessusHumalis.Champ, (double)tl / th, VueDessusHumalis.Proche, hv + VueDessusHumalis.Loin), VueDessusHumalis.Vue((float)oeil[0], (float)oeil[1], (float)oeil[2]));
                     var fondCase = fondRVB is not null ? new[] { fondRVB.Color.R / 255f, fondRVB.Color.G / 255f, fondRVB.Color.B / 255f } : VueDessusHumalis.Fond;
+                    // Une vue de dessus en haute dynamique : le fond que Reinhard puis le gamma ramènent à la couleur écrite. // @realiste
+                    if (chaine is not null) fondCase = fondCase.Select(k => { var lin = Math.Min(0.95, Math.Pow(k, 2.2)); return (float)(lin / (1 - lin)); }).ToArray(); // @realiste
                     c.OMSetRenderTargets(v.Rtv, v.Dsv);
                     c.RSSetViewport(new Vortice.Mathematics.Viewport(tl, th));
                     c.RSSetScissorRect(0, 0, tl, th);
@@ -3090,7 +3146,8 @@ public sealed class Scene3dHumalis : FrameworkElement
     /// <summary>La texture d'une vue de dessus (couleur lue par la recopie, profondeur).</summary>
     private (ID3D11Texture2D Tex, ID3D11RenderTargetView Rtv, ID3D11ShaderResourceView Srv, ID3D11Texture2D Prof, ID3D11DepthStencilView Dsv, int L, int H, bool Pret) CreerVueDessus(int tl, int th)
     {
-        var tex = appareil!.CreateTexture2D(new Texture2DDescription(Format.B8G8R8A8_UNorm, (uint)tl, (uint)th, 1, 1, BindFlags.RenderTarget | BindFlags.ShaderResource));
+        var tex = appareil!.CreateTexture2D(new Texture2DDescription(Format.B8G8R8A8_UNorm, (uint)tl, (uint)th, 1, 1, BindFlags.RenderTarget | BindFlags.ShaderResource)); // @!realiste
+        var tex = appareil!.CreateTexture2D(new Texture2DDescription(chaine is not null ? Format.R16G16B16A16_Float : Format.B8G8R8A8_UNorm, (uint)tl, (uint)th, 1, 1, BindFlags.RenderTarget | BindFlags.ShaderResource)); // @realiste
         var prof = appareil.CreateTexture2D(new Texture2DDescription(Format.D32_Float, (uint)tl, (uint)th, 1, 1, BindFlags.DepthStencil));
         return (tex, appareil.CreateRenderTargetView(tex), appareil.CreateShaderResourceView(tex), prof, appareil.CreateDepthStencilView(prof), tl, th, false);
     }
@@ -3181,6 +3238,8 @@ public sealed class Scene3dHumalis : FrameworkElement
         foreach (var vd in vuesDessus.Values) LibererVueDessus(vd);
         vuesDessus.Clear();
         foreach (var d in new IDisposable?[] { vueCible, vueProfondeur, cible, copie, profondeur, ombreSrv, ombreTex, ombreVideSrv, ombreVideTex, cubeVideSrv, vs, vsPeau, vsInstances, ps, vsCiel, psCiel, vsOmbre, vsOmbrePeau, vsOmbreInstances, disposition, dispositionPeau, dispositionInstances, cbObjet, cbLumieres, cbCiel, cbOs, echantillon, echantillonOmbre, raster, rasterOmbre, rasterTerrain, rasterOmbreTerrain, rasterDecoupe, rasterTerrainDecoupe, vsCopie, psCopie, avecProfondeur, sansProfondeur, vsMatiere, vsMatierePeau, vsMatiereInstances, vsOmbreDecoupe, vsOmbreDecoupePeau, vsOmbreDecoupeInstances, psMatiere, psOmbreDecoupe, dispositionMatiere, dispositionMatierePeau, dispositionMatiereInstances, cbMatiere, melange, profondeurLecture, rasterSansDos, rasterSansFace, rasterSansDosDecoupe, rasterSansFaceDecoupe, blanc, normaleNeutre, ctx, appareil }) d?.Dispose();
+        chaine?.Dispose(); // @realiste
+        chaine = null; // @realiste
         appareil = null;
         cible = null;
     }

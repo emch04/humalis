@@ -35,6 +35,8 @@ import { JEUX_CSS, jeuxJs, cartesJs } from '../commun/jeux-web.js';
 import { jeux3dJs, dessins3dJs } from '../commun/jeux3d-web.js';
 import { physiqueJsSource, VERSION_JOLT_JS } from '../commun/physique-web.js';
 import { MESURES_CSS, MESURES_JS, emploieLesMesures } from '../commun/mesures-scene.js';
+import { emploieLeRenduRealiste, filtrerRealiste } from '../commun/rendu-realiste.js';
+import { realisteJs } from '../commun/rendu-realiste-web.js';
 import { SALONS_JS } from '../commun/salons-js.js';
 import { CHEMINS_JS } from '../commun/navigation3d.js';
 import { TEXTURES_WEB_JS, emploieDesTexturesKtx2 } from '../commun/textures-ktx2.js';
@@ -392,7 +394,9 @@ document.title = ${traduit('Page introuvable')};
   // Les jeux : scènes, « a chaque image », clavier, manettes, doigt et sons (commun/jeux-web.ts).
   const avecMesures = Boolean(options.mesurer) || emploieLesMesures(application);
   const aDesJeux = textes.some((c) => /from '\.\.\/humalis\/(jeux|jeux3d|physique|mesures)\.js'|from '\.\/(jeux|jeux3d|physique|mesures)\.js'/.test(c));
-  if (avecMesures && aDesJeux) fichiers.set('src/humalis/mesures.js', MESURES_JS);
+  // Le rendu réaliste (palier R2) : humalis/realiste.js, seulement si une scène a « rendu realiste ».
+  const avecRealiste = emploieLeRenduRealiste(application);
+  if (avecMesures && aDesJeux) fichiers.set('src/humalis/mesures.js', filtrerRealiste(MESURES_JS, avecRealiste));
   if (textes.some((c) => /from '\.\.\/humalis\/jeux\.js'|from '\.\/jeux\.js'/.test(c))) {
     fichiers.set('src/humalis/jeux.js', jeuxJs(avecMesures));
     fichiers.set('src/humalis/cartes.js', cartesJs(application.cartesTuiles));
@@ -409,7 +413,8 @@ document.title = ${traduit('Page introuvable')};
     const piedKtx2 = avecKtx2 ? `\ndefinirChargeurKtx2(chargerTextureKtx2Web);\n` : '';
     const enteteChemins = avecChemins ? `import { chargerNavigation, retirerNavigation } from './chemins.js';\n` : '';
     const piedChemins = avecChemins ? `\ndefinirNavigation({ charger: chargerNavigation, retirer: retirerNavigation });\n` : '';
-    fichiers.set('src/humalis/jeux3d.js', enteteKtx2 + enteteChemins + jeux3dJs(avecMesures) + piedKtx2 + piedChemins);
+    fichiers.set('src/humalis/jeux3d.js', enteteKtx2 + enteteChemins + jeux3dJs(avecMesures, avecRealiste) + piedKtx2 + piedChemins);
+    if (avecRealiste) fichiers.set('src/humalis/realiste.js', realisteJs(avecMesures));
     if (avecKtx2) {
       fichiers.set('src/humalis/textures-ktx2.js', TEXTURES_WEB_JS);
       for (const [c, octets] of options.basisWeb ?? []) fichiers.set(c, contenuBinaire(octets.toString('base64')));
@@ -459,6 +464,7 @@ document.title = ${traduit('Page introuvable')};
   for (const [c, contenu] of copiesDesMedias(options.medias, 'public/video/', 'video')) fichiers.set(c, contenu);
   for (const [c, contenu] of copiesDesMedias(options.medias, 'public/modeles/', 'modele')) fichiers.set(c, contenu);
   for (const [c, contenu] of copiesDesMedias(options.medias, 'public/ciels/', 'ciel')) fichiers.set(c, contenu);
+  for (const [c, contenu] of copiesDesMedias(options.medias, 'public/etalonnages/', 'etalonnage')) fichiers.set(c, contenu);
   for (const [c, contenu] of copiesDesMedias(options.medias, 'public/terrains/', 'terrain')) fichiers.set(c, contenu);
   for (const [c, contenu] of copiesDesMedias(options.medias, 'public/morceaux/', 'morceau')) fichiers.set(c, contenu);
   for (const [c, contenu] of copiesDesMedias(options.medias, 'public/navigation/', 'navigation')) fichiers.set(c, contenu);

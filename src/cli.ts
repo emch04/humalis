@@ -33,6 +33,7 @@ import { chargerModeles3d } from './ri/modeles.js';
 import { emploieLaPhysique, sourcesDeJoltTexte } from './cibles/commun/physique-natif.js';
 import { emploieLeSon3d, sourcesDeMiniaudio } from './cibles/commun/son-natif.js';
 import { chargerCiels3d } from './ri/ciels.js';
+import { chargerEtalonnages3d } from './ri/etalonnages.js';
 import { chargerTerrains3d } from './ri/terrain.js';
 import { chargerNavigation3d } from './ri/navigation/index.js';
 import { chargerMorceaux3d } from './ri/hscene.js';
@@ -668,6 +669,15 @@ function lireMedias(application: Application, chemin: string): Map<string, InfoM
     return undefined;
   }
   for (const [c, info] of ciels.medias) medias.set(c, info);
+  // Les étalonnages (palier R2 du rendu réaliste) : tables .cube converties en .hlut (src/ri/etalonnages.ts).
+  const etalonnages = chargerEtalonnages3d(application, (c) => {
+    try { return readFileSync(join(dirname(chemin), c)); } catch { return undefined; }
+  });
+  if (etalonnages.erreurs.length > 0) {
+    for (const e of etalonnages.erreurs) direCommande(`Erreur, ${position(e.ligne)} : ${e.message}`, 'erreur', e.message, e.ligne);
+    return undefined;
+  }
+  for (const [c, info] of etalonnages.medias) medias.set(c, info);
   // Les terrains 3d (niveau 5C) : images d'altitudes PNG converties en .hterr (src/ri/terrain.ts).
   const terrains = chargerTerrains3d(application, (c) => {
     try { return readFileSync(join(dirname(chemin), c)); } catch { return undefined; }

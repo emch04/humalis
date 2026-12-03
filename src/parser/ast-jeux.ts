@@ -52,7 +52,7 @@ export type GenreForme = 'rectangle' | 'cercle' | 'ligne' | 'image' | 'texte' | 
  * physique) ajoute `vehicule` (« vehicule a … avec modele "voiture.glb" et masse 1200 et 4 roues de rayon 0,35 ») et
  * `personnage` (« personnage a heros.x, heros.y, heros.z de 1,8 metres »).
  */
-export type GenreForme3d = 'vue' | 'poursuite' | 'modele' | 'modeles' | 'cube' | 'sphere' | 'plan' | 'soleil' | 'lumiere' | 'ambiante' | 'natif' | 'vehicule' | 'personnage' | 'ciel' | 'brouillard' | 'terrain' | 'zone' | 'morceau' | 'navigation' | 'son' | 'acoustique' | 'repere';
+export type GenreForme3d = 'vue' | 'poursuite' | 'modele' | 'modeles' | 'cube' | 'sphere' | 'plan' | 'soleil' | 'lumiere' | 'ambiante' | 'natif' | 'vehicule' | 'personnage' | 'ciel' | 'brouillard' | 'terrain' | 'zone' | 'morceau' | 'navigation' | 'son' | 'acoustique' | 'repere' | 'miseAuPoint';
 
 /** Une forme d'une scène : « rectangle a x, y de 40 par 10 », « cercle a x, y de rayon 8 »… */
 export interface FormeScene {
@@ -186,6 +186,9 @@ export interface FormeScene {
   penteMaximale?: Expression;
   /** « … et hauteur de marche 0,4 metre » (0,4 sans elle). */
   hauteurMarche?: Expression;
+  // ─── Palier R2 du rendu réaliste : la mise au point (phrase 65) ───
+  /** « mise au point sur voiture avec flou 0,4 » (la fiche dans `suivi`) ou « mise au point a 12 metres » (dans `distance`) : le flou, de 0 à 1. */
+  flou?: Expression;
   ligne: number;
 }
 
@@ -223,6 +226,28 @@ export const PLACES_ECRITES: Record<PlaceEcran, string> = {
 export interface ParDessusScene {
   type: 'ParDessusScene';
   corps: Instruction[];
+  ligne: number;
+}
+
+/**
+ * « rendu realiste » (palier R2, phrases 63 et 64) : une ligne par scène 3d, qui allume la chaîne d'image (haute
+ * dynamique, rendu filmique, exposition automatique, halo, ombre de contact, lissage) ; ses réglages sont des nombres
+ * écrits : « avec exposition 1,2 et halo 0,6 », « sans halo et sans ombre de contact ».
+ */
+export interface RenduRealiste {
+  type: 'RenduRealiste';
+  exposition?: Expression;
+  halo?: Expression;
+  sansHalo?: true;
+  sansContact?: true;
+  ligne: number;
+}
+
+/** « etalonnage "soir-dore.cube" a 60 % » (palier R2, phrase 66) : la table de couleurs et sa force, en pour cent. */
+export interface Etalonnage {
+  type: 'Etalonnage';
+  fichier: string;
+  force?: Expression;
   ligne: number;
 }
 

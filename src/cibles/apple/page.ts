@@ -1898,6 +1898,8 @@ export class GenerateurPage implements HotePage {
         ...(noeud.ciel ? ['ciel: true'] : []),
         ...(/"operation":"souris"/.test(JSON.stringify(this.ecran.gestionnaires)) ? ['capturer: true'] : []),
         ...(avecMesures ? ['mesurer: true'] : []),
+        // Palier R2 : la chaîne d'image et ses réglages (absents sans « rendu realiste »).
+        ...(noeud.realiste ? [`realiste: ${this.realisteSwift(noeud.realiste)}`] : []),
         `materiaux: { [${materiaux.length ? materiaux.join(', ') : ':'}] }`,
         // Niveau 4 : le monde de la physique (Jolt), et sa gravité relue à chaque image.
         ...(noeud.physique ? ['physique: { MondePhysiqueHumalis() }', `gravite: { ${noeud.gravite ? this.valeurs.nombre(noeud.gravite) : '9.81'} }`] : []),
@@ -2018,11 +2020,22 @@ export class GenerateurPage implements HotePage {
     this.restaurer(avant);
   }
 
+  /** Les réglages du rendu réaliste (palier R2) : ReglagesRealisteHumalis, dans l'ordre de Humalis/Realiste.swift. */
+  private realisteSwift(r: NonNullable<SceneRI['realiste']>): string {
+    return `ReglagesRealisteHumalis(${[
+      r.exposition !== undefined ? `exposition: ${reelSwiftRI(r.exposition)}` : '',
+      r.halo !== undefined ? `halo: ${reelSwiftRI(r.halo)}` : '',
+      r.sansHalo ? 'sansHalo: true' : '',
+      r.sansContact ? 'sansContact: true' : '',
+      r.etalonnage ? `etalonnage: ${chaineSwift(this.app.ressource(`${nomDeLaCopie(r.etalonnage.fichier)}.hlut`))}, force: ${reelSwiftRI(r.etalonnage.force)}` : '',
+    ].filter(Boolean).join(', ')})`;
+  }
+
   /** Une forme d'une scène 3d : Forme3dJeu, ses champs dans l'ordre de Humalis/Jeux3D.swift. */
   private forme3dSwift(f: FormeRI): string {
     const n = (v: Valeur | undefined) => (v ? this.valeurs.nombre(v) : undefined);
-    const genre = { vue: 'vue', poursuite: 'suit', modele: 'mod', modeles: 'mods', cube: 'cube', sphere: 'sphere', plan: 'plan', terrain: 'terrain', zone: 'zone', morceau: 'morceau', soleil: 'soleil', lumiere: 'lum', ambiante: 'amb', natif: 'natif', ciel: 'ciel', brouillard: 'brouillard', vehicule: 'veh', personnage: 'perso', navigation: 'nav' }[f.genre as string] ?? f.genre;
-    const sansPlace = f.genre === 'soleil' || f.genre === 'navigation' || f.genre === 'ambiante' || f.genre === 'poursuite' || f.genre === 'ciel' || f.genre === 'brouillard' || f.genre === 'modeles' || f.genre === 'acoustique' || (f.genre === 'son' && f.suivi !== undefined);
+    const genre = { vue: 'vue', poursuite: 'suit', modele: 'mod', modeles: 'mods', cube: 'cube', sphere: 'sphere', plan: 'plan', terrain: 'terrain', zone: 'zone', morceau: 'morceau', soleil: 'soleil', lumiere: 'lum', ambiante: 'amb', natif: 'natif', ciel: 'ciel', brouillard: 'brouillard', vehicule: 'veh', personnage: 'perso', navigation: 'nav', miseAuPoint: 'map' }[f.genre as string] ?? f.genre;
+    const sansPlace = f.genre === 'soleil' || f.genre === 'miseAuPoint' || f.genre === 'navigation' || f.genre === 'ambiante' || f.genre === 'poursuite' || f.genre === 'ciel' || f.genre === 'brouillard' || f.genre === 'modeles' || f.genre === 'acoustique' || (f.genre === 'son' && f.suivi !== undefined);
     const champs: [string, string | undefined][] = [
       ['genre', chaineSwift(genre)],
       ['x', sansPlace ? undefined : n(f.x)],
@@ -2095,6 +2108,7 @@ export class GenerateurPage implements HotePage {
       ['navigation', f.carteNavigation !== undefined ? chaineSwift(this.app.ressource(f.carteNavigation)) : undefined],
     ];
     if (f.genre === 'dessus') champs.push(['hauteurVue', n(f.distance)]);
+    if (f.genre === 'miseAuPoint') champs.push(['flou', n(f.flou)]);
     if (f.genre === 'zone' && f.corps) {
       const eZone = new Ecrivain();
       this.ecrireFormes(eZone, f.corps, 'formesZone');
@@ -2237,4 +2251,9 @@ function testsDuChamp(v: string, saisie: Saisie | undefined): string[] {
       break;
   }
   return tests;
+}
+
+/** Un nombre écrit, en Double Swift (« 0.6 », « 1.0 »). */
+function reelSwiftRI(n: number): string {
+  return Number.isInteger(n) ? `${n}.0` : String(n);
 }

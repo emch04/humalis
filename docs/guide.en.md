@@ -1778,6 +1778,51 @@ page "atelier" :
   graphics card, Windows draws with WARP). The [garage example](../exemples/jeux/garage/garage.humalis) brings it all
   together; `npm run essai:garage` plays it in Chromium.
 
+### Games: realistic rendering
+
+One line per 3d scene gives a cinema-like image: `rendu realiste`. It turns on, all at once, high dynamic range and
+filmic colour rendering (AgX, the one Blender uses: whites no longer burn out, shadows keep their detail), automatic
+exposure (the eye getting used to the light when leaving a tunnel; a scene with ordinary lighting keeps its
+exposure), a glow around strong lights and glowing materials, contact shadows (corners and objects resting on the
+floor darken) and smoothing of jagged edges. It all adapts to the device: on a phone, glow and contact shadows work
+at half resolution, and when the image can no longer hold 60 frames per second, the rendering resolution drops a
+little (down to 70 %) before the image stutters.
+
+- Settings, on the same line: `rendu realiste avec exposition 1,2 et halo 0,6` (a fixed exposure turns automatic
+  exposure off; the glow goes from 0 to 1, 0.4 by default); `rendu realiste sans halo et sans ombre de contact`
+  removes an effect.
+- Focus, the blurred background of photos: `mise au point sur voiture avec flou 0,4` follows the record every frame;
+  `mise au point a 12 metres` sets the distance (`avec flou` from 0 to 1, 0.5 by default).
+- Colour grading, the colour mood of a film: `etalonnage "soir-dore.cube"` or `etalonnage "soir-dore.cube" a 60 %`.
+  The `.cube` table (exported by Blender, DaVinci Resolve and photo software) is converted at compile time into a
+  small 3D texture.
+- `mise au point` and `etalonnage` need `rendu realiste` in the same scene. Without `rendu realiste`, a scene keeps
+  exactly its rendering and its cost: an application where no scene uses it produces the same code as before.
+- `montrer les mesures de la scene` adds to the banner the cost of each effect, measured by the graphics card, and
+  the rendering resolution: “Réaliste 90 % · scène 4,1 · contact 0,6 · lissage 0,4 · … ms”.
+- A hand-written drawing receives the high dynamic range image: it writes a linear colour (`lineaire: true` in its
+  context on the web; `formatCouleur` is `.rgba16Float` on Apple; `lineaire` on Android, `Lineaire` on Windows).
+- On the web, a realistic scene needs a graphics card that can draw in high dynamic range (`EXT_color_buffer_float`);
+  on Android, `EXT_color_buffer_half_float`. Without it, the scene keeps its former rendering and the log says so
+  once. The [cinema example](../exemples/jeux/cinema/cinema.humalis) shows the same scene without and with it.
+
+```humalis
+page "vallee" :
+    variable voiture = fiche avec x 0 et y 0,5 et z 0 et largeur 2 et hauteur 1 et profondeur 4
+    materiau "phare" avec couleur "#fff4d6" et lueur 8
+    titre "Vallée"
+    scene 3d "vallee" de 960 par 540 avec description "A car at sunset, headlights on" :
+        rendu realiste avec halo 0,6
+        mise au point sur voiture avec flou 0,4
+        etalonnage "soir-dore.cube" a 60 %
+        ciel avec heure 18,5 et nuages 0,3
+        camera a 0, 2, 9 regardant 0, 1, 0
+        plan a 0, 0, 0 de 200 par 200 avec couleur "#6b6f55"
+        cube a voiture.x, voiture.y, voiture.z de 2 par 1 par 4 avec couleur "#b0141c"
+        sphere a -0,7, 0,6, 2,05 de rayon 0,12 avec materiau "phare"
+        sphere a 0,7, 0,6, 2,05 de rayon 0,12 avec materiau "phare"
+```
+
 ### Games: physics
 
 In a 3d scene, bodies that fall, collide, roll and bounce, a car on its wheels, a character who walks and climbs

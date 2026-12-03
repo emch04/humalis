@@ -7,13 +7,15 @@ import { estChargement, estEssaiPersistance } from '../parser/persistance.js';
  * des jeux ; les messages et les règles vivent ici, pour que le reste du langage n'y rencontre pas ces lignes.
  */
 import type { Evenement, Expression, Instruction, Test } from '../parser/ast.js';
-import type { FormeScene, Materiau, MesuresScene, MouvementJeu, ParDessusScene, PhysiqueJeu, PlaceEcran, Scene, SonJeu, TournerCamera, ValeurJeu, VueDessus } from '../parser/ast-jeux.js';
+import type { Etalonnage, FormeScene, Materiau, MesuresScene, RenduRealiste, MouvementJeu, ParDessusScene, PhysiqueJeu, PlaceEcran, Scene, SonJeu, TournerCamera, ValeurJeu, VueDessus } from '../parser/ast-jeux.js';
 import type { Element } from '../parser/ast.js';
 import { parDessusHorsScene, placeHorsBloc, verifierBlocsParDessus, verifierVueDessus, type OutilsParDessus } from './par-dessus.js';
 import { champsDuCorps, phrasePhysique, preparerPhysique, SCENES_PHYSIQUES, TYPE_RAYON } from './physique.js';
 import { GENRES_3D, forme3d, materiau as verifierMateriau } from './jeux3d.js';
 import { SANS_NAVIGATION, TYPE_CHEMIN } from './navigation3d.js';
 import { EXEMPLES_ZONES } from '../parser/zones.js';
+import { EXEMPLES_REALISTE } from '../parser/rendu-realiste.js';
+import { verifierRenduRealiste } from './rendu-realiste.js';
 import { normaliser } from '../lexer/motsCles.js';
 import type { Hote } from './interactions.js';
 import { lireTouches } from './interactions.js';
@@ -299,6 +301,14 @@ export class JeuxDeLaPage {
     if (this.parDessusEnCours === 0) placeHorsBloc(this.outilsParDessus, element, element.place);
   }
 
+  /** « rendu realiste » et « etalonnage » (palier R2) : seulement dans une scène (la scène vérifie le reste). */
+  ligneRealiste(i: RenduRealiste | Etalonnage): void {
+    if (this.profondeur === 0) {
+      const quoi = i.type === 'RenduRealiste' ? 'rendu realiste' : 'etalonnage';
+      this.hote.erreur(`« ${quoi} » s’écrit dans une scène 3d : scene 3d "vallee" de 960 par 540 avec description "…" : puis ${quoi === 'rendu realiste' ? EXEMPLES_REALISTE.rendu : EXEMPLES_REALISTE.etalonnage}`, i.ligne);
+    }
+  }
+
   /** « montrer les mesures de la scene » (niveau 6, phrase 59) : seulement dans une scène (2d ou 3d). */
   mesuresScene(m: MesuresScene): void {
     if (this.profondeur === 0) {
@@ -347,9 +357,11 @@ export class JeuxDeLaPage {
       }
     };
     chercherMesuresImbriquees(scene.corps, false);
+    // Palier R2 du rendu réaliste (phrases 63 à 66) : « rendu realiste », « mise au point », « etalonnage ».
+    verifierRenduRealiste(this.hote, scene, { nombre: (e, message) => this.attendre(e, 'nombre', message) });
     parcourir(scene.corps, (i) => {
       // « vue de dessus » hors de son bloc : par-dessus.ts le dit plus précisément.
-      if (!estChargement(i) && !['FormeScene', 'Boucle', 'Condition', 'Variable', 'Selon', 'ActionPersistance', 'VueDessus', 'MesuresScene'].includes(i.type)) {
+      if (!estChargement(i) && !['FormeScene', 'Boucle', 'Condition', 'Variable', 'Selon', 'ActionPersistance', 'VueDessus', 'MesuresScene', 'RenduRealiste', 'Etalonnage'].includes(i.type)) {
         const quoi = i.type === 'Element' ? `un élément « ${i.element} »` : i.type === 'Evenement' ? 'un événement' : i.type === 'Bloc' ? `un bloc « ${i.genre} »` : i.type === 'Materiau' ? 'un matériau' : 'cette ligne';
         erreur(`dans une scène${scene.troisD ? ' 3d' : ''}, on dessine : ${scene.troisD ? PHRASES_SCENE_3D : PHRASES_SCENE}. ${quoi[0]!.toUpperCase()}${quoi.slice(1)} se place hors de la scène, dans la page.`, i.ligne);
       } else if (i.type === 'FormeScene' && GENRES_3D.has(i.genre) !== (scene.troisD === true)) {
