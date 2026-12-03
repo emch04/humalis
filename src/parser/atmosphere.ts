@@ -25,6 +25,7 @@ export const EXEMPLES_ATMOSPHERE = {
   cielImage: 'ciel avec image "coucher-soleil.hdr"',
   brouillard: 'brouillard entre 40 et 220 metres',
   brouillardCouleur: 'brouillard entre 30 et 180 metres avec couleur "#c9d9e8"',
+  brouillardRayons: 'brouillard entre 20 et 160 metres avec rayons du soleil',
   ombres: 'lumiere du soleil venant de 1, -2, -1 avec intensite 3 et ombres sur 80 metres',
 } as const;
 
@@ -116,12 +117,24 @@ export function analyserFormeAtmosphere(flux: FluxTokens, outils: Outils3d): For
     const fin = lireMetres(flux, outils, EXEMPLES_ATMOSPHERE.brouillard, token.ligne);
     const forme: FormeScene = { ...base, genre: 'brouillard', debut, fin };
     if (flux.accepter('MOT_CLE', 'avec')) {
-      const option = flux.actuel();
-      if (!estLeMot(option, 'couleur')) {
-        throw new ErreurSyntaxique(`« ${option.original ?? option.valeur} » ne se règle pas sur le brouillard. Réglage possible : couleur. Par exemple : ${EXEMPLES_ATMOSPHERE.brouillardCouleur}`, option.ligne);
-      }
-      flux.avancer();
-      forme.couleur = outils.couleur(flux);
+      // « avec couleur "…" », « avec rayons du soleil » (palier R3, phrase 70), ou les deux séparés par « et ».
+      do {
+        const option = flux.actuel();
+        if (estLeMot(option, 'couleur') && forme.couleur === undefined) {
+          flux.avancer();
+          forme.couleur = outils.couleur(flux);
+        } else if (estLeMot(option, 'rayons') && !forme.rayons) {
+          flux.avancer();
+          flux.accepterLiaison('du');
+          if (!estLeMot(flux.actuel(), 'soleil')) {
+            throw new ErreurSyntaxique(`on écrit « rayons du soleil » : ${EXEMPLES_ATMOSPHERE.brouillardRayons}`, option.ligne);
+          }
+          flux.avancer();
+          forme.rayons = true;
+        } else {
+          throw new ErreurSyntaxique(`« ${option.original ?? option.valeur} » ne se règle pas sur le brouillard. Réglages possibles : couleur, rayons du soleil. Par exemple : ${EXEMPLES_ATMOSPHERE.brouillardCouleur}`, option.ligne);
+        }
+      } while (flux.accepter('MOT_CLE', 'et'));
     }
     return forme;
   }

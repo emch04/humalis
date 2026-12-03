@@ -36,6 +36,7 @@ import { analyserFormeSon } from './son3d.js';
 import { analyserFormeZone } from './zones.js';
 import { analyserFormeNavigation } from './navigation3d.js';
 import { analyserFormeMiseAuPoint } from './rendu-realiste.js';
+import { analyserFormeR3 } from './rendu-r3.js';
 
 /** Ce que le parser prête à la 3D. */
 export interface Outils3d {
@@ -145,6 +146,9 @@ export function analyserForme3d(flux: FluxTokens, outils: Outils3d): FormeScene 
   // Palier R2 du rendu réaliste (phrase 65) : « mise au point sur voiture avec flou 0,4 », « mise au point a 12 metres ».
   const miseAuPoint = analyserFormeMiseAuPoint(flux, outils.expression);
   if (miseAuPoint) return miseAuPoint;
+  // Palier R3 (phrases 68 et 69) : « reflets a … dans … », « eau a … de … ».
+  const r3 = analyserFormeR3(flux, outils);
+  if (r3) return r3;
   const token = flux.actuel();
   const zero: Expression = { type: 'Nombre', valeur: 0, ligne: token.ligne };
   const base = { type: 'FormeScene' as const, x: zero, y: zero, ligne: token.ligne };

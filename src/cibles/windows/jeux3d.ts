@@ -10,6 +10,12 @@
 import { traduireNuanceur, ECLAIRAGE, ATMOSPHERE, PEAU, INSTANCIATION, MATERIAU_RICHE, MATIERE, LUMIERES_MAX, OS_MAX, CIEL, CASCADES_OMBRES, TAILLE_MATIERE, TAILLE_OMBRE, remplacerUnique, remplacerTout } from '../commun/nuanceurs.js';
 import { MARGE_LOD, PORTEE_INSTANCES_DEFAUT } from '../commun/instances3d.js';
 import { FLOU_DEFAUT, versHauteDynamique } from '../commun/rendu-realiste.js';
+import { UNITES_SONDES, versIndirecte } from '../commun/lumiere-indirecte.js';
+import { hlslSuitSoleil, BUDGET_SUIT, REGLAGES_SUIT, PONCTUELLES_SUIT, GROUPE_SUIT } from '../commun/suit-soleil.js';
+import { versEcran } from '../commun/reflets-ecran.js';
+import { CASES_EAU, hlslEau } from '../commun/eau.js';
+import { hlslRayons } from '../commun/rayons.js';
+import { UNITES_LIEUX, versReflets } from '../commun/reflets.js';
 import { BUDGET_ENVOI_GPU_MS, BUDGET_ENVOI_GPU_OCTETS, MARGE_DECHARGEMENT_ZONE, RAYON_DECOR, SEUIL_TRANCHE_TEXTURE } from '../commun/zones3d.js';
 
 /** Formatage des nombres propre à HLSL et C#. */
@@ -421,6 +427,10 @@ public sealed class Forme3dJeu
     public string? Navigation { get; init; }
     /// <summary>Palier R2 : le flou de la mise au point (genre « map » ; la fiche nette dans Suivi, la distance dans D).</summary> // @realiste
     public double? Flou { get; init; } // @realiste
+    /// <summary>Palier R3 : la force des vagues de l'eau (genre « eau »), de 0 à 1.</summary> // @eau
+    public double? Vagues { get; init; } // @eau
+    /// <summary>Palier R3 : les rayons du soleil dans le brouillard (genre « brouillard »).</summary> // @eau
+    public bool Rayons { get; init; } // @eau
     public Func<List<Forme3dJeu>>? CorpsZone { get; init; }
     public string ProprietaireZone { get; set; } = "__global__";
     /// <summary>L'interface par-dessus une scène (I3) : la vue de dessus (genre « dessus », son rang dans K) et sa hauteur.</summary>
@@ -706,6 +716,295 @@ public sealed class Terrain3dHumalis
 }
 
 /// <summary>Ce que reçoit un dessin écrit à la main, à chaque image : de quoi dessiner dans la passe de la scène.</summary>
+// @indirecte:debut
+/// <summary>
+/// La lumière indirecte cuite (.hlum, palier R3) : la grille de sondes dans quatre textures 3D (rouge, vert, bleu en
+/// demi-flottants, puis part de ciel et vie), et les heures cuites mêlées quand l'heure du ciel change.
+/// </summary>
+public sealed class SondesHumalis : IDisposable
+{
+    private readonly float[] origine;
+    private readonly float pas;
+    private readonly int[] taille;
+    private readonly List<ushort[]> heures;
+    private readonly ID3D11Texture3D[] textures;
+    private readonly ID3D11ShaderResourceView[] vues;
+    private readonly ID3D11Buffer cb;
+    private double heureChargee = double.NaN;
+    private SuiviSoleilHumalis? suivi; // @suitsoleil
+    public bool SuitLeSoleil => suivi is not null; // @r3mesures // @suitsoleil
+
+    private SondesHumalis(float[] origine, float pas, int[] taille, List<ushort[]> heures, ID3D11Texture3D[] textures, ID3D11ShaderResourceView[] vues, ID3D11Buffer cb)
+    {
+        this.origine = origine; this.pas = pas; this.taille = taille; this.heures = heures; this.textures = textures; this.vues = vues; this.cb = cb;
+    }
+
+    /// <summary>Les sondes d'un fichier .hlum ; null s'il est illisible.</summary>
+    public static SondesHumalis? Lire(byte[] o, ID3D11Device appareil, ID3D11DeviceContext ctx) // @!suitsoleil
+    public static SondesHumalis? Lire(byte[] o, ID3D11Device appareil, ID3D11DeviceContext ctx, bool suit) // @suitsoleil
+    {
+        if (o.Length < 12 || o[0] != 0x48 || o[1] != 0x4C || o[2] != 0x55 || o[3] != 0x4D) return null;
+        var longueur = BitConverter.ToInt32(o, 8);
+        using var doc = System.Text.Json.JsonDocument.Parse(new ReadOnlyMemory<byte>(o, 12, longueur));
+        var r = doc.RootElement;
+        var org = r.GetProperty("origine").EnumerateArray().Select(e => (float)e.GetDouble()).ToArray();
+        var taille = r.GetProperty("n").EnumerateArray().Select(e => e.GetInt32()).ToArray();
+        var nb = r.GetProperty("sondes").GetInt32();
+        var lues = r.GetProperty("heures").GetArrayLength();
+        var p = 12 + longueur;
+        if (o.Length < p + lues * nb * 24 + nb * 4) return null;
+        var heures = new List<ushort[]>();
+        for (var h = 0; h < lues; h++)
+        {
+            var d = new ushort[nb * 12];
+            Buffer.BlockCopy(o, p, d, 0, nb * 24);
+            p += nb * 24;
+            heures.Add(d);
+        }
+        var textures = new ID3D11Texture3D[4];
+        var vues = new ID3D11ShaderResourceView[4];
+        for (var k = 0; k < 4; k++)
+        {
+            textures[k] = appareil.CreateTexture3D(new Texture3DDescription(k < 3 ? Format.R16G16B16A16_Float : Format.R8G8B8A8_UNorm, (uint)taille[0], (uint)taille[1], (uint)taille[2], 1, BindFlags.ShaderResource)); // @!suitsoleil
+            // « qui suit le soleil » (R3d) : au niveau 11_0, le noyau de calcul écrit aussi ces textures.
+            var ecrire = suit && k < 3 && r.TryGetProperty("suit", out _) && appareil.FeatureLevel >= FeatureLevel.Level_11_0; // @suitsoleil
+            textures[k] = appareil.CreateTexture3D(new Texture3DDescription(k < 3 ? Format.R16G16B16A16_Float : Format.R8G8B8A8_UNorm, (uint)taille[0], (uint)taille[1], (uint)taille[2], 1, ecrire ? BindFlags.ShaderResource | BindFlags.UnorderedAccess : BindFlags.ShaderResource)); // @suitsoleil
+            vues[k] = appareil.CreateShaderResourceView(textures[k]);
+        }
+        var cielVie = new byte[nb * 4];
+        Buffer.BlockCopy(o, p, cielVie, 0, nb * 4);
+        Envoyer(ctx, textures[3], cielVie, taille[0] * 4, taille[0] * taille[1] * 4);
+        var cb = appareil.CreateBuffer(new BufferDescription(32, BindFlags.ConstantBuffer));
+        ctx.UpdateSubresource<float>(new[] { org[0], org[1], org[2], (float)r.GetProperty("pas").GetDouble(), taille[0], taille[1], taille[2], 0f }, cb);
+        var s = new SondesHumalis(org, (float)r.GetProperty("pas").GetDouble(), taille, heures, textures, vues, cb);
+        s.ChargerCouleurs(heures[0], ctx);
+        // @suitsoleil:debut
+        if (suit && r.TryGetProperty("suit", out var lu) && appareil.FeatureLevel >= FeatureLevel.Level_11_0)
+        {
+            var nn = lu.GetProperty("noeuds").GetInt32();
+            var nt = lu.GetProperty("triangles").GetInt32();
+            var echelles = lu.GetProperty("echelles").EnumerateArray().Select(e => (float)e.GetDouble()).ToArray();
+            var q = p + nb * 4;
+            if (o.Length >= q + nn * 32 + nt * 60 && echelles.Length == 24)
+            {
+                var noeuds = new byte[Math.Max(32, nn * 32)];
+                Buffer.BlockCopy(o, q, noeuds, 0, nn * 32);
+                q += nn * 32;
+                var geometrie = new float[nt * 15 + nb];
+                Buffer.BlockCopy(o, q, geometrie, 0, nt * 60);
+                for (var k = 0; k < nb; k++) geometrie[nt * 15 + k] = cielVie[k * 4 + 1] > 127 ? 1 : 0;
+                var ponctuelles = new List<float>();
+                if (lu.TryGetProperty("ponctuelles", out var pl))
+                    foreach (var l in pl.EnumerateArray().Take(${PONCTUELLES_SUIT}))
+                    {
+                        var c = l.GetProperty("couleur").EnumerateArray().Select(e => (float)e.GetDouble()).ToArray();
+                        ponctuelles.AddRange(new[] { (float)l.GetProperty("x").GetDouble(), (float)l.GetProperty("y").GetDouble(), (float)l.GetProperty("z").GetDouble(), (float)l.GetProperty("portee").GetDouble(), c[0], c[1], c[2], 0f });
+                    }
+                s.suivi = SuiviSoleilHumalis.Creer(appareil, noeuds, geometrie, nt, echelles, ponctuelles.ToArray(), textures.Take(3).ToArray(), org, s.pas, taille);
+            }
+        }
+        // @suitsoleil:fin
+        return s;
+    }
+
+    private static void Envoyer<T>(ID3D11DeviceContext ctx, ID3D11Texture3D t, T[] donnees, int ligne, int tranche) where T : unmanaged
+    {
+        var poignee = System.Runtime.InteropServices.GCHandle.Alloc(donnees, System.Runtime.InteropServices.GCHandleType.Pinned);
+        try { ctx.UpdateSubresource(t, 0, null, poignee.AddrOfPinnedObject(), (uint)ligne, (uint)tranche); }
+        finally { poignee.Free(); }
+    }
+
+    /// <summary>Les trois textures de couleur depuis 12 demi-flottants par sonde (a, bx, by, bz en rouge, vert, bleu).</summary>
+    private void ChargerCouleurs(ushort[] d, ID3D11DeviceContext ctx)
+    {
+        var nb = taille[0] * taille[1] * taille[2];
+        for (var c = 0; c < 3; c++)
+        {
+            var canal = new ushort[nb * 4];
+            for (var k = 0; k < nb; k++) for (var q = 0; q < 4; q++) canal[k * 4 + q] = d[k * 12 + c * 4 + q];
+            Envoyer(ctx, textures[c], canal, taille[0] * 8, taille[0] * taille[1] * 8);
+        }
+    }
+
+    /// <summary>Les sondes d'une heure : la plus proche des heures cuites, ou le mélange des deux qui l'encadrent.</summary>
+    public ushort[] Melange(double h)
+    {
+        if (heures.Count < 2) return heures[0];
+        var x = ((h % 24) + 24) % 24;
+        var pasH = 24.0 / heures.Count;
+        var i = (int)(x / pasH) % heures.Count;
+        var t = (float)((x - i * pasH) / pasH);
+        var a = heures[i];
+        var b = heures[(i + 1) % heures.Count];
+        if (t == 0) return a;
+        var r = new ushort[a.Length];
+        for (var k = 0; k < a.Length; k++)
+        {
+            var va = (float)BitConverter.UInt16BitsToHalf(a[k]);
+            r[k] = BitConverter.HalfToUInt16Bits((Half)(va + ((float)BitConverter.UInt16BitsToHalf(b[k]) - va) * t));
+        }
+        return r;
+    }
+
+    public void Heure(double h, ID3D11DeviceContext ctx)
+    {
+        if (heures.Count < 2) return;
+        if (suivi is not null) return; // @suitsoleil
+        if (!double.IsNaN(heureChargee) && Math.Abs(heureChargee - h) < 1.0 / 60.0) return;
+        heureChargee = h;
+        ChargerCouleurs(Melange(h), ctx);
+    }
+    // @suitsoleil:debut
+
+    /// <summary>Chaque image, avant le dessin : la carte refait une tranche de sondes.</summary>
+    public void Suivre(ID3D11DeviceContext ctx, double h, double[] dirSoleil, float[] couleurSoleil, float nuages)
+    {
+        if (suivi is null) return;
+        for (var k = 0; k < 4; k++) ctx.PSSetShaderResource((uint)(${UNITES_SONDES[0]} + k), null!);
+        suivi.Pas(ctx, h, dirSoleil, couleurSoleil, nuages, Melange);
+    }
+    // @suitsoleil:fin
+
+    /// <summary>Les textures (t${UNITES_SONDES[0]} à t${UNITES_SONDES[3]}) et la place de la grille (b5), pour les pixels de la scène.</summary>
+    public void Lier(ID3D11DeviceContext c)
+    {
+        for (var k = 0; k < 4; k++) c.PSSetShaderResource((uint)(${UNITES_SONDES[0]} + k), vues[k]);
+        c.PSSetConstantBuffer(5, cb);
+    }
+
+    public void Dispose()
+    {
+        foreach (var v in vues) v.Dispose();
+        foreach (var t in textures) t.Dispose();
+        cb.Dispose();
+        suivi?.Dispose(); // @suitsoleil
+    }
+}
+// @suitsoleil:debut
+/// <summary>
+/// « lumiere indirecte qui suit le soleil » (palier R3, R3d) : au niveau 11_0, le noyau de calcul (écrit une fois,
+/// traduit en HLSL cs_5_0) refait une tranche de sondes par image dans la grille de la carte, puis la recopie dans les
+/// textures 3D. Le départ, et chaque saut de plus d'une heure, reprennent les heures cuites (choix C2) ; aux niveaux
+/// 10_x, ou si le noyau ne se compile pas, les heures cuites seules. Quand l'heure ne change plus et que la grille a fait
+/// ses tours, le noyau se tait.
+/// </summary>
+public sealed class SuiviSoleilHumalis : IDisposable
+{
+    private readonly ID3D11ComputeShader calcul, copie;
+    private readonly ID3D11Buffer reglages, noeuds, geometrie, etat;
+    private readonly ID3D11ShaderResourceView vueNoeuds, vueGeometrie;
+    private readonly ID3D11UnorderedAccessView vueEtat;
+    private readonly ID3D11UnorderedAccessView[] vuesTextures;
+    private readonly int triangles, total;
+    private readonly float[] echelles, ponctuelles, origine;
+    private readonly float pas;
+    private readonly int[] taille;
+    private double heure = double.NaN;
+    private int debut, restant, image;
+
+    private SuiviSoleilHumalis(ID3D11ComputeShader calcul, ID3D11ComputeShader copie, ID3D11Buffer reglages, ID3D11Buffer noeuds, ID3D11Buffer geometrie, ID3D11Buffer etat, ID3D11ShaderResourceView vueNoeuds, ID3D11ShaderResourceView vueGeometrie, ID3D11UnorderedAccessView vueEtat, ID3D11UnorderedAccessView[] vuesTextures, int triangles, float[] echelles, float[] ponctuelles, float[] origine, float pas, int[] taille)
+    {
+        this.calcul = calcul; this.copie = copie; this.reglages = reglages; this.noeuds = noeuds; this.geometrie = geometrie; this.etat = etat;
+        this.vueNoeuds = vueNoeuds; this.vueGeometrie = vueGeometrie; this.vueEtat = vueEtat; this.vuesTextures = vuesTextures;
+        this.triangles = triangles; this.echelles = echelles; this.ponctuelles = ponctuelles; this.origine = origine; this.pas = pas; this.taille = taille;
+        total = taille[0] * taille[1] * taille[2];
+    }
+
+    /// <summary>Le suivi, ou null si le noyau ne se compile pas (la lumière suit alors les heures cuites).</summary>
+    public static SuiviSoleilHumalis? Creer(ID3D11Device appareil, byte[] noeuds, float[] geometrie, int triangles, float[] echelles, float[] ponctuelles, ID3D11Texture3D[] textures, float[] origine, float pas, int[] taille)
+    {
+        try
+        {
+            const string source = ${JSON.stringify(hlslSuitSoleil())};
+            var calcul = appareil.CreateComputeShader(Compiler.Compile(source, "suitSoleil", "suit-soleil", "cs_5_0").Span);
+            var copie = appareil.CreateComputeShader(Compiler.Compile(source, "copieSondes", "suit-soleil", "cs_5_0").Span);
+            var total = taille[0] * taille[1] * taille[2];
+            var bNoeuds = appareil.CreateBuffer(noeuds, new BufferDescription((uint)noeuds.Length, BindFlags.ShaderResource, ResourceUsage.Default, CpuAccessFlags.None, ResourceOptionFlags.BufferStructured, 32));
+            var geo = geometrie.Length == 0 ? new float[] { 0 } : geometrie;
+            var bGeometrie = appareil.CreateBuffer(geo, new BufferDescription((uint)(geo.Length * 4), BindFlags.ShaderResource, ResourceUsage.Default, CpuAccessFlags.None, ResourceOptionFlags.BufferStructured, 4));
+            var bEtat = appareil.CreateBuffer(new BufferDescription((uint)(total * 48), BindFlags.UnorderedAccess, ResourceUsage.Default, CpuAccessFlags.None, ResourceOptionFlags.BufferStructured, 4));
+            var bReglages = appareil.CreateBuffer(new BufferDescription(${REGLAGES_SUIT} * 16, BindFlags.ConstantBuffer));
+            return new SuiviSoleilHumalis(calcul, copie, bReglages, bNoeuds, bGeometrie, bEtat, appareil.CreateShaderResourceView(bNoeuds), appareil.CreateShaderResourceView(bGeometrie), appareil.CreateUnorderedAccessView(bEtat), textures.Select(t => appareil.CreateUnorderedAccessView(t)).ToArray(), triangles, echelles, ponctuelles, origine, pas, taille);
+        }
+        catch (Exception e)
+        {
+            System.Diagnostics.Debug.WriteLine("Humalis : le noyau de la lumière qui suit le soleil ne se compile pas (" + e.Message + ") ; elle suit les heures cuites.");
+            return null;
+        }
+    }
+
+    private void EcrireReglages(ID3D11DeviceContext ctx, int debutTranche, int nombre, double h, double[] dirSoleil, float[] couleurSoleil, float nuages)
+    {
+        // Le même rangement que reglagesSuitSoleil (src/cibles/commun/suit-soleil.ts).
+        var x = ((h % 24) + 24) % 24;
+        var i = (int)x % 24;
+        var t = (float)(x - Math.Floor(x));
+        var echelle = echelles[i] + (echelles[(i + 1) % 24] - echelles[i]) * t;
+        var v = new float[${REGLAGES_SUIT} * 4];
+        new[] { origine[0], origine[1], origine[2], pas, taille[0], taille[1], taille[2], (float)total }.CopyTo(v, 0);
+        new[] { -(float)dirSoleil[0], -(float)dirSoleil[1], -(float)dirSoleil[2], nuages, couleurSoleil[0], couleurSoleil[1], couleurSoleil[2], echelle }.CopyTo(v, 8);
+        new[] { debutTranche, nombre, ${BUDGET_SUIT.ordinateur.rayons}f, image % 4096, ${BUDGET_SUIT.garde}f, ponctuelles.Length / 8, triangles, 0f }.CopyTo(v, 16);
+        ponctuelles.CopyTo(v, 24);
+        ctx.UpdateSubresource<float>(v, reglages);
+    }
+
+    private void Lancer(ID3D11DeviceContext ctx, ID3D11ComputeShader p, int nombre)
+    {
+        ctx.CSSetShader(p);
+        ctx.Dispatch((uint)((nombre + ${GROUPE_SUIT - 1}) / ${GROUPE_SUIT}), 1, 1);
+    }
+
+    public void Pas(ID3D11DeviceContext ctx, double h, double[] dirSoleil, float[] couleurSoleil, float nuages, Func<double, ushort[]> melange)
+    {
+        var recopier = false;
+        if (double.IsNaN(heure) || Math.Abs(h - heure) > 1)
+        {
+            // Les heures cuites dans la grille de la carte, puis recopiées dans les textures.
+            var d = melange(h);
+            var f = new float[total * 12];
+            for (var k = 0; k < f.Length; k++) f[k] = (float)BitConverter.UInt16BitsToHalf(d[k]);
+            ctx.UpdateSubresource<float>(f, etat);
+            recopier = true;
+        }
+        if (double.IsNaN(heure) || Math.Abs(h - heure) >= 1.0 / 60.0)
+        {
+            heure = h;
+            restant = ${BUDGET_SUIT.tours} * total;
+        }
+        if (restant <= 0 && !recopier) return;
+        ctx.CSSetConstantBuffer(0, reglages);
+        ctx.CSSetShaderResource(0, vueNoeuds);
+        ctx.CSSetShaderResource(1, vueGeometrie);
+        ctx.CSSetUnorderedAccessView(0, vueEtat);
+        for (var k = 0; k < 3; k++) ctx.CSSetUnorderedAccessView((uint)(k + 1), vuesTextures[k]);
+        if (recopier)
+        {
+            EcrireReglages(ctx, 0, total, h, dirSoleil, couleurSoleil, nuages);
+            Lancer(ctx, copie, total);
+        }
+        if (restant > 0)
+        {
+            var nombre = Math.Min(${BUDGET_SUIT.ordinateur.sondes}, total - debut);
+            EcrireReglages(ctx, debut, nombre, h, dirSoleil, couleurSoleil, nuages);
+            Lancer(ctx, calcul, nombre);
+            Lancer(ctx, copie, nombre);
+            debut = (debut + nombre) % total;
+            restant -= nombre;
+            image++;
+        }
+        // Les textures redeviennent lisibles par les pixels : plus aucune vue d'écriture liée.
+        for (var k = 0; k < 4; k++) ctx.CSSetUnorderedAccessView((uint)k, null!);
+        ctx.CSSetShader(null!);
+    }
+
+    public void Dispose()
+    {
+        foreach (var d in new IDisposable[] { calcul, copie, reglages, noeuds, geometrie, etat, vueNoeuds, vueGeometrie, vueEtat }) d.Dispose();
+        foreach (var u in vuesTextures) u.Dispose();
+    }
+}
+// @suitsoleil:fin
+// @indirecte:fin
 public sealed record Contexte3dHumalis(ID3D11Device Appareil, ID3D11DeviceContext Contexte, float[] VueProjection, float[] Modele, float[] Camera, double Temps, IReadOnlyDictionary<string, double> Reglages); // @!realiste
 public sealed record Contexte3dHumalis(ID3D11Device Appareil, ID3D11DeviceContext Contexte, float[] VueProjection, float[] Modele, float[] Camera, double Temps, IReadOnlyDictionary<string, double> Reglages, bool Lineaire = false); // @realiste
 
@@ -745,6 +1044,16 @@ internal static class M3
     public static double[] Unite(double[] v) { var l = Math.Sqrt(v[0] * v[0] + v[1] * v[1] + v[2] * v[2]); return l > 1e-12 ? new[] { v[0] / l, v[1] / l, v[2] / l } : new double[3]; }
     public static double[] Croix(double[] a, double[] b) => new[] { a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0] };
     public static double Point(double[] a, double[] b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
+    // @reflets:debut
+    /// <summary>Une vue vers une cible avec son haut (les faces d'une carte cube).</summary>
+    public static float[] RegarderAvecHaut(double[] oeil, double[] cible, double[] haut)
+    {
+        var z = Unite(new[] { oeil[0] - cible[0], oeil[1] - cible[1], oeil[2] - cible[2] });
+        var x = Unite(Croix(haut, z));
+        var y = Croix(z, x);
+        return new[] { (float)x[0], (float)y[0], (float)z[0], 0, (float)x[1], (float)y[1], (float)z[1], 0, (float)x[2], (float)y[2], (float)z[2], 0, (float)-Point(x, oeil), (float)-Point(y, oeil), (float)-Point(z, oeil), 1 };
+    }
+    // @reflets:fin
     public static float[] Regarder(double[] oeil, double[] cible)
     {
         var z = Unite(new[] { oeil[0] - cible[0], oeil[1] - cible[1], oeil[2] - cible[2] });
@@ -1338,9 +1647,71 @@ public sealed class Scene3dHumalis : FrameworkElement
     private readonly ReglagesRealisteHumalis? realiste;
     private ChaineRealisteHumalis? chaine;
     // @realiste:fin
+    /// <summary>La lumière indirecte (palier R3) : la ressource .hlum, et les sondes, faites avec la carte graphique.</summary> // @indirecte
+    public string? Indirecte { get; init; } // @indirecte
+    private SondesHumalis? sondes; // @indirecte
+    public bool SuitSoleil { get; init; } // @suitsoleil
+    // @eau:debut
+    private readonly Dictionary<bool, (ID3D11VertexShader Vs, ID3D11PixelShader Ps, ID3D11InputLayout Disposition)> nuanceursEau = new();
+    private ID3D11Buffer? sommetsEau, indicesEau, cbEau;
+    private int nombreIndicesEau;
+    private ID3D11Texture2D? copieCouleurEau, copieProfondeurEau;
+    private ID3D11ShaderResourceView? vueCopieCouleurEau, vueCopieProfondeurEau;
+    // @eau:fin
+    // @rayons:debut
+    private readonly Dictionary<bool, (ID3D11VertexShader Vs, ID3D11PixelShader Ps, ID3D11PixelShader Compo)> nuanceursRayons = new();
+    private ID3D11Texture2D? texRayons, profRayons;
+    private ID3D11RenderTargetView? rtvRayons;
+    private ID3D11ShaderResourceView? srvRayons, srvProfRayons;
+    private ID3D11Buffer? cbRayons;
+    private ID3D11BlendState? additifRayons;
+    // @rayons:fin
+    // @reflets:debut
+    /// <summary>Les lieux de reflets (palier R3) : la scène en a ; leurs cartes cube, capturées depuis leur centre.</summary>
+    public bool Lieux { get; init; }
+    private readonly Dictionary<string, (ID3D11Texture2D Tex, ID3D11ShaderResourceView Srv, ID3D11RenderTargetView[] Rtvs, int Pas, double Heure)> cartesLieux = new();
+    private ID3D11Texture2D? profondeurLieux;
+    private ID3D11DepthStencilView? dsvLieux;
+    private ID3D11Buffer? cbLieux;
+    private List<(float[] C, float[] D, ID3D11ShaderResourceView Srv)> lieuxActifs = new();
+    // @reflets:fin
     private readonly Dictionary<string, (ID3D11ShaderResourceView Fond, ID3D11ShaderResourceView Reflets, float[] Horizon, float[] Ambiante)?> ciels = new();
     private readonly Dictionary<string, Dessin3dHumalis?> dessins = new();
     private int pas;
+    // @r3mesures:debut
+    /// <summary>Palier R3 : le coût de l'eau, des rayons, de la lumière qui suit le soleil et de la capture d'un lieu de reflets.</summary>
+    private readonly Dictionary<string, double> dureesR3 = new();
+    private int imagesR3;
+    private ID3D11Query? requeteR3;
+    private double AttendreR3()
+    {
+        requeteR3 ??= appareil!.CreateQuery(new QueryDescription(QueryType.Event, QueryFlags.None));
+        ctx!.End(requeteR3);
+        ctx.Flush();
+        while (ctx.GetData(requeteR3, IntPtr.Zero, 0, AsyncGetDataFlags.None).Code == 1) { }
+        return horloge.Elapsed.TotalMilliseconds;
+    }
+    private void NoterR3(string cle, double debut, bool lisser = true)
+    {
+        var ms = AttendreR3() - debut;
+        dureesR3[cle] = lisser && dureesR3.TryGetValue(cle, out var v) ? v * 0.7 + ms * 0.3 : ms;
+    }
+    /// <summary>« R3 · eau 0,6 · rayons 0,8 · indirecte 0,4 ms · capture 3,2 ms » (dessinés pendant la scène, d'où leur ligne).</summary>
+    private string TexteR3()
+    {
+        var fr = System.Globalization.CultureInfo.GetCultureInfo("fr-FR");
+        string D1(double v) => v.ToString("0.0", fr);
+        var morceaux = new List<string>();
+        foreach (var cle in new[] { "eau", "rayons", "indirecte" })
+            if (dureesR3.TryGetValue(cle, out var v)) morceaux.Add($"{cle} {D1(v)}");
+        var capture = dureesR3.TryGetValue("capture", out var vc) ? $"capture {D1(vc)} ms" : "";
+        if (morceaux.Count == 0 && capture.Length == 0) return "";
+        var lignes = new List<string> { "R3" };
+        if (morceaux.Count > 0) lignes.Add(string.Join(" · ", morceaux) + " ms");
+        if (capture.Length > 0) lignes.Add(capture);
+        return string.Join(" · ", lignes);
+    }
+    // @r3mesures:fin
     private double dernier = -1, reste;
     private double[]? oeil, voulu;
     internal (double[] Oeil, double[] Cible)? Camera;
@@ -1468,6 +1839,41 @@ public sealed class Scene3dHumalis : FrameworkElement
             vsPeau = appareil.CreateVertexShader(codeVsPeau.Span);
             vsInstances = appareil.CreateVertexShader(codeVsInstances.Span);
             ps = appareil.CreatePixelShader(Compiler.Compile(source, "pixelsHumalis", "humalis", "ps_" + profil).Span);
+            // @indirecte:debut
+            // La lumière indirecte (palier R3) : les sondes dans quatre textures 3D, et le nuanceur de pixels qui les lit.
+            if (Indirecte is string nomSondes && Medias.Adresse(nomSondes) is Uri adresseSondes)
+            {
+                try
+                {
+                    sondes = SondesHumalis.Lire(File.ReadAllBytes(adresseSondes.LocalPath), appareil, ctx!); // @!suitsoleil
+                    sondes = SondesHumalis.Lire(File.ReadAllBytes(adresseSondes.LocalPath), appareil, ctx!, SuitSoleil); // @suitsoleil
+                    var sourceInd = ${JSON.stringify(versIndirecte(HLSL, 'hlsl'))}; // @!realiste
+                    var sourceInd = realiste is not null ? ${JSON.stringify(versIndirecte(HLSL_HD, 'hlsl'))} : ${JSON.stringify(versIndirecte(HLSL, 'hlsl'))}; // @realiste
+                    if (sondes is not null) { ps.Dispose(); ps = appareil.CreatePixelShader(Compiler.Compile(sourceInd, "pixelsHumalis", "humalis", "ps_" + profil).Span); }
+                }
+                catch (Exception e)
+                {
+                    sondes = null;
+                    System.Diagnostics.Debug.WriteLine("Humalis : la lumière indirecte ne se charge pas : " + e.Message);
+                }
+            }
+            // @indirecte:fin
+            // @reflets:debut
+            if (Lieux)
+            {
+                var sourceRefl = ${JSON.stringify(versReflets(HLSL, 'hlsl'))}; // @!indirecte // @!realiste
+                var sourceRefl = realiste is not null ? ${JSON.stringify(versReflets(HLSL_HD, 'hlsl'))} : ${JSON.stringify(versReflets(HLSL, 'hlsl'))}; // @!indirecte // @realiste
+                var sourceRefl = sondes is not null ? ${JSON.stringify(versReflets(versIndirecte(HLSL, 'hlsl'), 'hlsl'))} : ${JSON.stringify(versReflets(HLSL, 'hlsl'))}; // @indirecte // @!realiste
+                var sourceRefl = sondes is not null ? (realiste is not null ? ${JSON.stringify(versReflets(versIndirecte(HLSL_HD, 'hlsl'), 'hlsl'))} : ${JSON.stringify(versReflets(versIndirecte(HLSL, 'hlsl'), 'hlsl'))}) : (realiste is not null ? ${JSON.stringify(versReflets(HLSL_HD, 'hlsl'))} : ${JSON.stringify(versReflets(HLSL, 'hlsl'))}); // @indirecte // @realiste
+                // Avec le rendu réaliste (Windows est un ordinateur) : les reflets à l'écran, choix C4.
+                if (realiste is not null) sourceRefl = ${JSON.stringify(versEcran(versReflets(HLSL_HD, 'hlsl'), 'hlsl'))}; // @!indirecte // @realiste
+                if (realiste is not null) sourceRefl = sondes is not null ? ${JSON.stringify(versEcran(versReflets(versIndirecte(HLSL_HD, 'hlsl'), 'hlsl'), 'hlsl'))} : ${JSON.stringify(versEcran(versReflets(HLSL_HD, 'hlsl'), 'hlsl'))}; // @indirecte // @realiste
+                ecranLieux = realiste is not null; // @realiste
+                ps.Dispose();
+                ps = appareil.CreatePixelShader(Compiler.Compile(sourceRefl, "pixelsHumalis", "humalis", "ps_" + profil).Span);
+                cbLieux = appareil.CreateBuffer(new BufferDescription(16 * 4, BindFlags.ConstantBuffer));
+            }
+            // @reflets:fin
             vsCiel = appareil.CreateVertexShader(Compiler.Compile(source, "cielSommets", "humalis", "vs_" + profil).Span);
             psCiel = appareil.CreatePixelShader(Compiler.Compile(source, "cielPixels", "humalis", "ps_" + profil).Span);
             vsCopie = appareil.CreateVertexShader(Compiler.Compile(source, "copieSommets", "humalis", "vs_" + profil).Span);
@@ -1522,6 +1928,7 @@ public sealed class Scene3dHumalis : FrameworkElement
             ombreVideSrv = appareil.CreateShaderResourceView(ombreVideTex, new ShaderResourceViewDescription(ombreVideTex, ShaderResourceViewDimension.Texture2DArray, Format.R32_Float, 0, 1, 0, ${CASCADES_OMBRES}));
             cubeVideSrv = CreerCube(new[] { new byte[6 * 4] }, 1);
             if (realiste is not null) chaine = new ChaineRealisteHumalis(appareil, ctx!, profil, realiste); // @realiste
+            if (ecranLieux) chaine?.ActiverEcran(); // @reflets // @realiste
             foreach (var (nom, g) in new[] { ("cube", Geometries.Cube()), ("sphere", Geometries.Sphere()), ("plan", Geometries.Plan()) }) tampons[nom] = Tampon(g.P, g.N, g.U, g.I, false);
         }
         if (cible is not null && cible.Description.Width == l && cible.Description.Height == h) return;
@@ -1987,6 +2394,217 @@ public sealed class Scene3dHumalis : FrameworkElement
         return t?.HauteurMonde(x, z, f.X, f.Y, f.Z, f.L, f.P, f.H) ?? 0d;
     }
 
+    // @reflets:debut
+    /// <summary>Les deux lieux les plus proches de la caméra (le plus petit d'abord), pour les pixels de la scène (t10, t15, b8).</summary>
+    /// <summary>Vrai pendant la capture d'un lieu : sa carte, cible du dessin, ne doit pas être lue en même temps.</summary>
+    private bool enCaptureLieux;
+    /// <summary>Les reflets à l'écran (palier R3, rendu réaliste) : la scène écrit le terme et le poids de son reflet.</summary> // @realiste
+    private bool ecranLieux; // @realiste
+    private void LierLieux(ID3D11DeviceContext c, double[] o)
+    {
+        var proches = (enCaptureLieux ? new List<(float[] C, float[] D, ID3D11ShaderResourceView Srv)>() : lieuxActifs).OrderBy(a => Math.Sqrt(Math.Pow(a.C[0] - o[0], 2) + Math.Pow(a.C[1] - o[1], 2) + Math.Pow(a.C[2] - o[2], 2))).Take(2).OrderBy(a => a.D[0] * a.D[1] * a.D[2]).ToList();
+        var v = new float[16];
+        for (var k = 0; k < proches.Count; k++)
+        {
+            var a = proches[k];
+            v[k * 8] = a.C[0]; v[k * 8 + 1] = a.C[1]; v[k * 8 + 2] = a.C[2]; v[k * 8 + 3] = 7;
+            v[k * 8 + 4] = a.D[0]; v[k * 8 + 5] = a.D[1]; v[k * 8 + 6] = a.D[2];
+            v[k * 8 + 7] = a.Srv.Description.Format == Format.R16G16B16A16_Float ? 0 : 1;
+            c.PSSetShaderResource(k == 0 ? ${UNITES_LIEUX[0]}u : ${UNITES_LIEUX[1]}u, a.Srv);
+        }
+        for (var k = proches.Count; k < 2; k++) c.PSSetShaderResource(k == 0 ? ${UNITES_LIEUX[0]}u : ${UNITES_LIEUX[1]}u, cubeVideSrv!);
+        c.UpdateSubresource<float>(v, cbLieux!);
+        c.PSSetConstantBuffer(8, cbLieux);
+    }
+
+    // @reflets:fin
+    // @rayons:debut
+    /// <summary>
+    /// Les rayons du soleil dans le brouillard (palier R3, phrase 70) : la profondeur liée est recopiée, une marche au
+    /// quart de la résolution lit les ombres du soleil, puis un ajout additif à la cible liée.
+    /// </summary>
+    private void DessinerRayons(ID3D11DeviceContext c, float[] invVp, double[] o, float[] lum, int basePostOmbres, float[][] matrices, float[] coupes)
+    {
+        var rtvs = new ID3D11RenderTargetView[1];
+        c.OMGetRenderTargets(1, rtvs, out var dsv);
+        if (rtvs[0] is null || dsv is null || ombreSrv is null) { rtvs[0]?.Dispose(); dsv?.Dispose(); return; }
+        try
+        {
+            using var ressourceCouleur = rtvs[0].Resource;
+            using var ressourceProfondeur = dsv.Resource;
+            using var texCouleur = ressourceCouleur.QueryInterface<ID3D11Texture2D>();
+            using var texProfondeur = ressourceProfondeur.QueryInterface<ID3D11Texture2D>();
+            var desc = texCouleur.Description;
+            var hd = desc.Format == Format.R16G16B16A16_Float;
+            uint ql = Math.Max(1u, (desc.Width + 3) / 4), qh = Math.Max(1u, (desc.Height + 3) / 4);
+            if (profRayons is null || profRayons.Description.Width != desc.Width || profRayons.Description.Height != desc.Height)
+            {
+                foreach (var d in new IDisposable?[] { profRayons, srvProfRayons, texRayons, rtvRayons, srvRayons }) d?.Dispose();
+                profRayons = appareil!.CreateTexture2D(new Texture2DDescription(Format.R32_Typeless, desc.Width, desc.Height, 1, 1, BindFlags.ShaderResource));
+                srvProfRayons = appareil.CreateShaderResourceView(profRayons, new ShaderResourceViewDescription(profRayons, ShaderResourceViewDimension.Texture2D, Format.R32_Float));
+                texRayons = appareil.CreateTexture2D(new Texture2DDescription(Format.R8G8B8A8_UNorm, ql, qh, 1, 1, BindFlags.RenderTarget | BindFlags.ShaderResource));
+                rtvRayons = appareil.CreateRenderTargetView(texRayons);
+                srvRayons = appareil.CreateShaderResourceView(texRayons);
+            }
+            c.CopyResource(profRayons, texProfondeur);
+            if (!nuanceursRayons.TryGetValue(hd, out var n))
+            {
+                var source = hd ? ${JSON.stringify(hlslRayons(true))} : ${JSON.stringify(hlslRayons(false))};
+                n = (appareil!.CreateVertexShader(Compiler.Compile(source, "rayonsSommets", "humalis", "vs_" + profilNuanceurs).Span),
+                     appareil.CreatePixelShader(Compiler.Compile(source, "rayonsPixels", "humalis", "ps_" + profilNuanceurs).Span),
+                     appareil.CreatePixelShader(Compiler.Compile(source, "rayonsComposition", "humalis", "ps_" + profilNuanceurs).Span));
+                nuanceursRayons[hd] = n;
+            }
+            cbRayons ??= appareil!.CreateBuffer(new BufferDescription(96 * 4, BindFlags.ConstantBuffer));
+            if (additifRayons is null)
+            {
+                var desc2 = new BlendDescription();
+                desc2.RenderTarget[0] = new RenderTargetBlendDescription
+                {
+                    BlendEnable = true,
+                    SourceBlend = Blend.One,
+                    DestinationBlend = Blend.One,
+                    BlendOperation = BlendOperation.Add,
+                    SourceBlendAlpha = Blend.Zero,
+                    DestinationBlendAlpha = Blend.One,
+                    BlendOperationAlpha = BlendOperation.Add,
+                    RenderTargetWriteMask = ColorWriteEnable.All,
+                };
+                additifRayons = appareil!.CreateBlendState(desc2);
+            }
+            var r = new float[96];
+            Array.Copy(invVp, 0, r, 0, 16);
+            for (var k = 0; k < 3 && k < matrices.Length; k++) Array.Copy(matrices[k], 0, r, 16 + k * 16, 16);
+            Array.Copy(coupes, 0, r, 64, Math.Min(4, coupes.Length));
+            r[68] = (float)o[0]; r[69] = (float)o[1]; r[70] = (float)o[2]; r[71] = pas % 64;
+            r[72] = lum[12]; r[73] = lum[13]; r[74] = lum[14];
+            r[76] = lum[16]; r[77] = lum[17]; r[78] = lum[18];
+            r[80] = lum[basePostOmbres + 4]; r[81] = lum[basePostOmbres + 5];
+            c.UpdateSubresource<float>(r, cbRayons);
+            c.OMSetRenderTargets(rtvRayons!, null);
+            c.RSSetViewport(new Vortice.Mathematics.Viewport(ql, qh));
+            c.OMSetDepthStencilState(sansProfondeur);
+            c.OMSetBlendState(null);
+            c.IASetInputLayout(null);
+            c.IASetPrimitiveTopology(PrimitiveTopology.TriangleList);
+            c.VSSetShader(n.Vs);
+            c.PSSetShader(n.Ps);
+            c.PSSetConstantBuffer(7, cbRayons);
+            c.PSSetShaderResource(22, srvProfRayons!);
+            c.PSSetShaderResource(1, ombreSrv);
+            c.PSSetSampler(0, echantillon);
+            c.PSSetSampler(1, echantillonOmbre);
+            c.Draw(3, 0);
+            c.OMSetRenderTargets(rtvs[0], dsv);
+            c.RSSetViewport(new Vortice.Mathematics.Viewport(desc.Width, desc.Height));
+            c.PSSetShader(n.Compo);
+            c.PSSetShaderResource(23, srvRayons!);
+            c.OMSetBlendState(additifRayons);
+            c.Draw(3, 0);
+            c.OMSetBlendState(null);
+            c.OMSetDepthStencilState(avecProfondeur);
+            c.PSSetShaderResources(22, new ID3D11ShaderResourceView[] { null!, null! });
+        }
+        finally
+        {
+            rtvs[0].Dispose();
+            dsv.Dispose();
+        }
+    }
+
+    // @rayons:fin
+    // @eau:debut
+    /// <summary>
+    /// L'eau (palier R3, phrase 69), après les opaques : la cible et la profondeur liées sont recopiées, puis chaque eau
+    /// est dessinée en lisant ces copies (le fond, l'épaisseur d'eau).
+    /// </summary>
+    private void DessinerEaux(ID3D11DeviceContext c, List<Forme3dJeu> eaux, float[] vp, float[] lum, int basePostOmbres, float temps)
+    {
+        var rtvs = new ID3D11RenderTargetView[1];
+        c.OMGetRenderTargets(1, rtvs, out var dsv);
+        if (rtvs[0] is null || dsv is null) { rtvs[0]?.Dispose(); dsv?.Dispose(); return; }
+        try
+        {
+            using var ressourceCouleur = rtvs[0].Resource;
+            using var ressourceProfondeur = dsv.Resource;
+            using var texCouleur = ressourceCouleur.QueryInterface<ID3D11Texture2D>();
+            using var texProfondeur = ressourceProfondeur.QueryInterface<ID3D11Texture2D>();
+            var desc = texCouleur.Description;
+            var hd = desc.Format == Format.R16G16B16A16_Float;
+            if (copieCouleurEau is null || copieCouleurEau.Description.Width != desc.Width || copieCouleurEau.Description.Height != desc.Height || copieCouleurEau.Description.Format != desc.Format)
+            {
+                foreach (var d in new IDisposable?[] { copieCouleurEau, copieProfondeurEau, vueCopieCouleurEau, vueCopieProfondeurEau }) d?.Dispose();
+                copieCouleurEau = appareil!.CreateTexture2D(new Texture2DDescription(desc.Format, desc.Width, desc.Height, 1, 1, BindFlags.ShaderResource));
+                vueCopieCouleurEau = appareil.CreateShaderResourceView(copieCouleurEau);
+                copieProfondeurEau = appareil.CreateTexture2D(new Texture2DDescription(Format.R32_Typeless, desc.Width, desc.Height, 1, 1, BindFlags.ShaderResource));
+                vueCopieProfondeurEau = appareil.CreateShaderResourceView(copieProfondeurEau, new ShaderResourceViewDescription(copieProfondeurEau, ShaderResourceViewDimension.Texture2D, Format.R32_Float));
+            }
+            c.CopyResource(copieCouleurEau, texCouleur);
+            c.CopyResource(copieProfondeurEau!, texProfondeur);
+            if (!nuanceursEau.TryGetValue(hd, out var n))
+            {
+                var source = hd ? ${JSON.stringify(hlslEau(true))} : ${JSON.stringify(hlslEau(false))};
+                var codeVs = Compiler.Compile(source, "eauSommets", "humalis", "vs_" + profilNuanceurs);
+                n = (appareil!.CreateVertexShader(codeVs.Span), appareil.CreatePixelShader(Compiler.Compile(source, "eauPixels", "humalis", "ps_" + profilNuanceurs).Span), appareil.CreateInputLayout(new[] { new InputElementDescription("POSITION", 0, Format.R32G32_Float, 0, 0) }, codeVs.Span));
+                nuanceursEau[hd] = n;
+            }
+            if (sommetsEau is null)
+            {
+                const int cases = ${CASES_EAU};
+                var sommets = new float[(cases + 1) * (cases + 1) * 2];
+                for (var j = 0; j <= cases; j++) for (var i = 0; i <= cases; i++) { sommets[(j * (cases + 1) + i) * 2] = i / (float)cases; sommets[(j * (cases + 1) + i) * 2 + 1] = j / (float)cases; }
+                var indices = new uint[cases * cases * 6];
+                var k = 0;
+                for (var j = 0; j < cases; j++) for (var i = 0; i < cases; i++)
+                {
+                    var a = (uint)(j * (cases + 1) + i); var b = a + 1; var cc = a + cases + 1; var d = cc + 1;
+                    indices[k++] = a; indices[k++] = cc; indices[k++] = b; indices[k++] = b; indices[k++] = cc; indices[k++] = d;
+                }
+                sommetsEau = appareil!.CreateBuffer(sommets, BindFlags.VertexBuffer);
+                indicesEau = appareil.CreateBuffer(indices, BindFlags.IndexBuffer);
+                nombreIndicesEau = indices.Length;
+                cbEau = appareil.CreateBuffer(new BufferDescription(64 * 4, BindFlags.ConstantBuffer));
+            }
+            c.IASetInputLayout(n.Disposition);
+            c.IASetPrimitiveTopology(PrimitiveTopology.TriangleList);
+            c.IASetVertexBuffer(0, sommetsEau, 8);
+            c.IASetIndexBuffer(indicesEau, Format.R32_UInt, 0);
+            c.VSSetShader(n.Vs);
+            c.PSSetShader(n.Ps);
+            c.VSSetConstantBuffer(6, cbEau);
+            c.PSSetConstantBuffer(6, cbEau);
+            c.PSSetShaderResource(20, vueCopieCouleurEau!);
+            c.PSSetShaderResource(21, vueCopieProfondeurEau!);
+            c.RSSetState(raster);
+            foreach (var e in eaux)
+            {
+                var coul = M3.Lineaire(e.Couleur, new float[] { 0.03f, 0.16f, 0.17f });
+                var r = new float[64];
+                Array.Copy(vp, 0, r, 0, 16);
+                r[16] = lum[0]; r[17] = lum[1]; r[18] = lum[2]; r[19] = temps;
+                r[20] = lum[12]; r[21] = lum[13]; r[22] = lum[14];
+                r[24] = lum[16]; r[25] = lum[17]; r[26] = lum[18];
+                r[28] = lum[20]; r[29] = lum[21]; r[30] = lum[22];
+                r[32] = lum[basePostOmbres + 12]; r[33] = lum[basePostOmbres + 13]; r[34] = lum[basePostOmbres + 14]; r[35] = lum[basePostOmbres + 7];
+                r[36] = lum[basePostOmbres + 4]; r[37] = lum[basePostOmbres + 5]; r[38] = lum[basePostOmbres + 6];
+                r[40] = lum[basePostOmbres + 8]; r[41] = lum[basePostOmbres + 9]; r[42] = lum[basePostOmbres + 10];
+                r[44] = desc.Width; r[45] = desc.Height;
+                r[48] = (float)e.X; r[49] = (float)e.Y; r[50] = (float)e.Z; r[51] = (float)Math.Max(0, Math.Min(1, e.Vagues ?? 0.2));
+                r[52] = (float)Math.Max(0.01, e.L); r[53] = (float)Math.Max(0.01, e.P);
+                r[56] = coul[0]; r[57] = coul[1]; r[58] = coul[2];
+                c.UpdateSubresource<float>(r, cbEau!);
+                c.DrawIndexed((uint)nombreIndicesEau, 0, 0);
+            }
+            c.PSSetShaderResources(20, new ID3D11ShaderResourceView[] { null!, null! });
+        }
+        finally
+        {
+            rtvs[0].Dispose();
+            dsv.Dispose();
+        }
+    }
+
+    // @eau:fin
     /// <summary>Les nuanceurs « matière » (palier R1), compilés une fois, au premier matériau qui en a besoin.</summary>
     private void PreparerMatiere()
     {
@@ -2004,6 +2622,28 @@ public sealed class Scene3dHumalis : FrameworkElement
             vsMatierePeau = appareil.CreateVertexShader(codeVsPeau.Span);
             vsMatiereInstances = appareil.CreateVertexShader(codeVsInstances.Span);
             psMatiere = appareil.CreatePixelShader(Compiler.Compile(source, "pixelsHumalis", "humalis", "ps_" + profil).Span);
+            // @indirecte:debut
+            if (sondes is not null)
+            {
+                var sourceInd = ${JSON.stringify(versIndirecte(HLSL_MATIERE, 'hlsl'))}; // @!realiste
+                var sourceInd = realiste is not null ? ${JSON.stringify(versIndirecte(HLSL_MATIERE_HD, 'hlsl'))} : ${JSON.stringify(versIndirecte(HLSL_MATIERE, 'hlsl'))}; // @realiste
+                psMatiere.Dispose();
+                psMatiere = appareil.CreatePixelShader(Compiler.Compile(sourceInd, "pixelsHumalis", "humalis", "ps_" + profil).Span);
+            }
+            // @indirecte:fin
+            // @reflets:debut
+            if (Lieux)
+            {
+                var sourceReflM = ${JSON.stringify(versReflets(HLSL_MATIERE, 'hlsl'))}; // @!indirecte // @!realiste
+                var sourceReflM = realiste is not null ? ${JSON.stringify(versReflets(HLSL_MATIERE_HD, 'hlsl'))} : ${JSON.stringify(versReflets(HLSL_MATIERE, 'hlsl'))}; // @!indirecte // @realiste
+                var sourceReflM = sondes is not null ? ${JSON.stringify(versReflets(versIndirecte(HLSL_MATIERE, 'hlsl'), 'hlsl'))} : ${JSON.stringify(versReflets(HLSL_MATIERE, 'hlsl'))}; // @indirecte // @!realiste
+                var sourceReflM = sondes is not null ? (realiste is not null ? ${JSON.stringify(versReflets(versIndirecte(HLSL_MATIERE_HD, 'hlsl'), 'hlsl'))} : ${JSON.stringify(versReflets(versIndirecte(HLSL_MATIERE, 'hlsl'), 'hlsl'))}) : (realiste is not null ? ${JSON.stringify(versReflets(HLSL_MATIERE_HD, 'hlsl'))} : ${JSON.stringify(versReflets(HLSL_MATIERE, 'hlsl'))}); // @indirecte // @realiste
+                if (realiste is not null) sourceReflM = ${JSON.stringify(versEcran(versReflets(HLSL_MATIERE_HD, 'hlsl'), 'hlsl'))}; // @!indirecte // @realiste
+                if (realiste is not null) sourceReflM = sondes is not null ? ${JSON.stringify(versEcran(versReflets(versIndirecte(HLSL_MATIERE_HD, 'hlsl'), 'hlsl'), 'hlsl'))} : ${JSON.stringify(versEcran(versReflets(HLSL_MATIERE_HD, 'hlsl'), 'hlsl'))}; // @indirecte // @realiste
+                psMatiere.Dispose();
+                psMatiere = appareil.CreatePixelShader(Compiler.Compile(sourceReflM, "pixelsHumalis", "humalis", "ps_" + profil).Span);
+            }
+            // @reflets:fin
             vsOmbreDecoupe = appareil.CreateVertexShader(Compiler.Compile(source, "ombreSommetsDecoupe", "humalis", "vs_" + profil).Span);
             vsOmbreDecoupePeau = appareil.CreateVertexShader(Compiler.Compile(source, "ombreSommetsPeauDecoupe", "humalis", "vs_" + profil).Span);
             vsOmbreDecoupeInstances = appareil.CreateVertexShader(Compiler.Compile(source, "ombreSommetsInstancesDecoupe", "humalis", "vs_" + profil).Span);
@@ -2451,6 +3091,7 @@ public sealed class Scene3dHumalis : FrameworkElement
         var appelsMesures = 0;
         var trianglesMesures = 0;
         // @mesures:fin
+        var mesurerR3 = mesurer && imagesR3++ % 30 == 29; // @r3mesures
         var c = ctx!;
         var (o, cibleCam, champ) = CameraDe(liste);
         Camera = (o, cibleCam);
@@ -2465,6 +3106,8 @@ public sealed class Scene3dHumalis : FrameworkElement
         var lumieres = liste.Where(f => f.Genre == "lum").Take(${LUMIERES_MAX}).ToList();
         var ambiante = liste.FirstOrDefault(f => f.Genre == "amb");
 
+        sondes?.Heure(cielForme?.Heure ?? 12, ctx!); // @indirecte
+        var eaux = liste.Where(f => f.Genre == "eau").ToList(); // @eau
         var cielPhys = cielForme?.Heure is double heure ? M3.EtatCielPhysique(heure) : ((double[] VersSoleil, double[] DirLumiere, float[] CouleurSoleil, float ForceSoleil, float[] Ambiante, float[] Horizon)?)null;
         var pano = cielForme?.CielImage is string ciNom ? CielDe(ciNom) : null;
 
@@ -2479,6 +3122,9 @@ public sealed class Scene3dHumalis : FrameworkElement
             ca = new[] { col[0] * fa, col[1] * fa, col[2] * fa };
         }
         else ca = cielPhys is not null ? cielPhys.Value.Ambiante : pano is not null ? pano.Value.Ambiante : new[] { 0.15f, 0.15f, 0.15f };
+        var tNoyau = mesurerR3 && cielForme?.Heure is not null && sondes?.SuitLeSoleil == true ? AttendreR3() : 0; // @r3mesures // @suitsoleil
+        if (cielForme?.Heure is double hSuivi) sondes?.Suivre(ctx!, hSuivi, dir, new[] { cs[0] * force, cs[1] * force, cs[2] * force }, (float)Math.Max(0, Math.Min(1, cielForme.Nuages))); // @suitsoleil
+        if (tNoyau > 0) NoterR3("indirecte", tNoyau); // @r3mesures // @suitsoleil
 
         var temps = pas / 60f;
         // Évaluation des poses d'animation une seule fois par image (partagée entre ombres et couleur).
@@ -2725,6 +3371,7 @@ public sealed class Scene3dHumalis : FrameworkElement
         lum[12] = (float)dir[0]; lum[13] = (float)dir[1]; lum[14] = (float)dir[2];
         lum[16] = cs[0] * force; lum[17] = cs[1] * force; lum[18] = cs[2] * force;
         lum[20] = ca[0]; lum[21] = ca[1]; lum[22] = ca[2];
+        if (sondes is not null && ambiante is null) { lum[20] = 0; lum[21] = 0; lum[22] = 0; } // @indirecte
         for (var k = 0; k < lumieres.Count; k++)
         {
             var li = lumieres[k];
@@ -2760,6 +3407,7 @@ public sealed class Scene3dHumalis : FrameworkElement
         void PasseCouleur(float[] vp, double[] o, bool principale)
         {
             var pipeActif = 0;
+            if (principale && ecranLieux) chaine?.SortiesEcran(true); // @reflets // @realiste
             c.OMSetDepthStencilState(avecProfondeur);
             c.IASetInputLayout(disposition);
             c.VSSetShader(vs);
@@ -2771,6 +3419,8 @@ public sealed class Scene3dHumalis : FrameworkElement
             c.PSSetSampler(1, echantillonOmbre);
             c.PSSetShaderResource(1, (cascades is not null ? ombreSrv : ombreVideSrv)!);
             c.PSSetShaderResource(2, (pano?.Reflets ?? cubeVideSrv)!);
+            sondes?.Lier(c); // @indirecte
+            if (Lieux) LierLieux(c, o); // @reflets
             c.RSSetState(principale ? raster : rasterDecoupe);
             lum[0] = (float)o[0]; lum[1] = (float)o[1]; lum[2] = (float)o[2];
             if (!principale) { lum[basePostOmbres + 4] = 0; lum[basePostOmbres + 5] = 0; }
@@ -3000,6 +3650,7 @@ public sealed class Scene3dHumalis : FrameworkElement
                     c.RSSetState(principale ? raster : rasterDecoupe);
                 }
             }
+            if (principale && ecranLieux) chaine?.SortiesEcran(false); // @reflets // @realiste
             // Les dessins écrits à la main : après les formes, dans la même passe.
             var rangs = new Dictionary<string, int>();
             foreach (var f in liste)
@@ -3014,6 +3665,9 @@ public sealed class Scene3dHumalis : FrameworkElement
                 d.Dessiner(new Contexte3dHumalis(appareil!, c, vp, M3.TRS(new[] { (float)f.X, (float)f.Y, (float)f.Z }, M3.Quaternion(f.Rx, f.Ry, f.Rz), new[] { e, e, e }), new[] { (float)o[0], (float)o[1], (float)o[2] }, temps, f.Reglages)); // @!realiste
                 d.Dessiner(new Contexte3dHumalis(appareil!, c, vp, M3.TRS(new[] { (float)f.X, (float)f.Y, (float)f.Z }, M3.Quaternion(f.Rx, f.Ry, f.Rz), new[] { e, e, e }), new[] { (float)o[0], (float)o[1], (float)o[2] }, temps, f.Reglages, chaine is not null)); // @realiste
             }
+            var tEau = mesurerR3 && principale && eaux.Count > 0 ? AttendreR3() : 0; // @r3mesures // @eau
+            if (principale && eaux.Count > 0) { DessinerEaux(c, eaux, vp, lum, basePostOmbres, temps); pipeActif = -1; } // @eau
+            if (tEau > 0) NoterR3("eau", tEau); // @r3mesures // @eau
             // Les transparents (palier R1) : après les opaques et les dessins écrits à la main, du plus loin au plus
             // proche, mélangés, sans écrire la profondeur ; une face double dessine son dos avant sa face.
             if (transparents.Count > 0)
@@ -3039,6 +3693,94 @@ public sealed class Scene3dHumalis : FrameworkElement
         }
         PasseCouleur(vp, o, true); // @!realiste
         PasseCouleur(chaine is not null ? chaine.Decaler(vp) : vp, o, true); // @realiste
+        var tRayons = mesurerR3 && brouillard is not null && brouillard.Rayons && cascades is not null ? AttendreR3() : 0; // @r3mesures // @rayons
+        if (brouillard is not null && brouillard.Rayons && cascades is not null) DessinerRayons(c, invVp, o, lum, basePostOmbres, cascades.Value.Matrices, cascades.Value.Coupes); // @rayons
+        if (tRayons > 0) NoterR3("rayons", tRayons); // @r3mesures // @rayons
+        // @reflets:debut
+        // Les lieux de reflets (palier R3) : capturés après la passe (servis à l'image suivante), au début, après
+        // l'arrivée des modèles et quand l'heure du ciel change d'un quart d'heure.
+        if (Lieux && cbLieux is not null)
+        {
+            var rtvsAvant = new ID3D11RenderTargetView[1];
+            c.OMGetRenderTargets(1, rtvsAvant, out var dsvAvant);
+            var heureCiel = cielForme?.Heure ?? 12;
+            var actifs = new List<(float[] C, float[] D, ID3D11ShaderResourceView Srv)>();
+            var refait = false;
+            var formatLieux = Format.B8G8R8A8_UNorm; // @!realiste
+            var formatLieux = chaine is not null ? Format.R16G16B16A16_Float : Format.B8G8R8A8_UNorm; // @realiste
+            foreach (var f in liste.Where(f => f.Genre == "reflets"))
+            {
+                var centre = new[] { (float)f.X, (float)f.Y, (float)f.Z };
+                var demi = new[] { (float)Math.Max(0.05, f.L / 2), (float)Math.Max(0.05, f.H / 2), (float)Math.Max(0.05, f.P / 2) };
+                var cle = string.Join(",", centre) + "|" + string.Join(",", demi);
+                if (!cartesLieux.TryGetValue(cle, out var carte))
+                {
+                    var tex = appareil!.CreateTexture2D(new Texture2DDescription(formatLieux, 128, 128, 0, 6, BindFlags.RenderTarget | BindFlags.ShaderResource, ResourceUsage.Default, CpuAccessFlags.None, 1, 0, ResourceOptionFlags.TextureCube | ResourceOptionFlags.GenerateMips));
+                    var srv = appareil.CreateShaderResourceView(tex);
+                    var rtvsF = new ID3D11RenderTargetView[6];
+                    for (var k = 0; k < 6; k++) rtvsF[k] = appareil.CreateRenderTargetView(tex, new RenderTargetViewDescription(tex, RenderTargetViewDimension.Texture2DArray, formatLieux, 0, (uint)k, 1));
+                    carte = (tex, srv, rtvsF, -1, -1);
+                    cartesLieux[cle] = carte;
+                }
+                var doit = carte.Pas < 0 || (carte.Pas < 30 && pas >= 30) || (carte.Pas < 120 && pas >= 120) || (carte.Heure >= 0 && Math.Abs(carte.Heure - heureCiel) > 0.25);
+                if (doit && !refait)
+                {
+                    var tCapture = mesurer ? AttendreR3() : 0; // @r3mesures
+                    if (profondeurLieux is null)
+                    {
+                        profondeurLieux = appareil!.CreateTexture2D(new Texture2DDescription(Format.D32_Float, 128, 128, 1, 1, BindFlags.DepthStencil));
+                        dsvLieux = appareil.CreateDepthStencilView(profondeurLieux);
+                    }
+                    var proj = M3.Perspective(90, 1, 0.1, 1000);
+                    var faces = new[] { (new[] { 1.0, 0, 0 }, new[] { 0.0, -1, 0 }), (new[] { -1.0, 0, 0 }, new[] { 0.0, -1, 0 }), (new[] { 0.0, 1, 0 }, new[] { 0.0, 0, 1 }), (new[] { 0.0, -1, 0 }, new[] { 0.0, 0, -1 }), (new[] { 0.0, 0, 1 }, new[] { 0.0, -1, 0 }), (new[] { 0.0, 0, -1 }, new[] { 0.0, -1, 0 }) };
+                    var oeilLieu = new double[] { centre[0], centre[1], centre[2] };
+                    for (var k = 0; k < 6; k++)
+                    {
+                        var cible = new[] { oeilLieu[0] + faces[k].Item1[0], oeilLieu[1] + faces[k].Item1[1], oeilLieu[2] + faces[k].Item1[2] };
+                        var vueFace = M3.RegarderAvecHaut(oeilLieu, cible, faces[k].Item2);
+                        var vpFace = M3.Multiplier(proj, vueFace);
+                        c.OMSetRenderTargets(carte.Rtvs[k], dsvLieux);
+                        c.RSSetViewport(new Vortice.Mathematics.Viewport(128, 128));
+                        c.ClearRenderTargetView(carte.Rtvs[k], new Vortice.Mathematics.Color4(0, 0, 0, 1));
+                        c.ClearDepthStencilView(dsvLieux!, DepthStencilClearFlags.Depth, 1, 0);
+                        if (pano is not null || cielPhys is not null || ciel)
+                        {
+                            var cp = new float[28];
+                            Array.Copy(M3.Inverser(vpFace), 0, cp, 0, 16);
+                            cp[16] = centre[0]; cp[17] = centre[1]; cp[18] = centre[2];
+                            cp[20] = (float)soleilVers[0]; cp[21] = (float)soleilVers[1]; cp[22] = (float)soleilVers[2];
+                            cp[24] = pano is not null ? 2f : cielPhys is not null ? 1f : 0f; cp[25] = nuagesVal;
+                            c.UpdateSubresource<float>(cp, cbCiel!);
+                            c.OMSetDepthStencilState(sansProfondeur);
+                            c.IASetInputLayout(null);
+                            c.IASetPrimitiveTopology(PrimitiveTopology.TriangleList);
+                            c.VSSetShader(vsCiel);
+                            c.PSSetShader(psCiel);
+                            c.PSSetConstantBuffer(2, cbCiel);
+                            c.PSSetSampler(0, echantillon);
+                            c.PSSetShaderResource(2, (pano?.Fond ?? cubeVideSrv)!);
+                            c.Draw(3, 0);
+                        }
+                        enCaptureLieux = true;
+                        PasseCouleur(vpFace, oeilLieu, false);
+                        enCaptureLieux = false;
+                    }
+                    c.OMSetRenderTargets(Array.Empty<ID3D11RenderTargetView>(), null);
+                    c.GenerateMips(carte.Srv);
+                    carte.Pas = pas;
+                    carte.Heure = heureCiel;
+                    cartesLieux[cle] = carte;
+                    refait = true;
+                    if (mesurer) NoterR3("capture", tCapture, false); // @r3mesures
+                }
+                if (carte.Pas >= 0) actifs.Add((centre, demi, carte.Srv));
+            }
+            lieuxActifs = actifs;
+            if (rtvsAvant[0] is not null) c.OMSetRenderTargets(rtvsAvant[0], dsvAvant);
+            rtvsAvant[0]?.Dispose();
+            dsvAvant?.Dispose();
+        }
+        // @reflets:fin
         // @realiste:debut
         // Les passes d'image, jusqu'à la cible de l'image : la mise au point suit sa fiche (ou sa distance) à chaque image.
         if (chaine is not null)
@@ -3141,6 +3883,7 @@ public sealed class Scene3dHumalis : FrameworkElement
         // @mesures:debut
         if (mesurer) MesuresHumalis.EnregistrerImage(idScene, MesuresHumalis.MaintenantMs() - tDessin, appelsMesures, trianglesMesures, texturesOctets);
         // @mesures:fin
+        if (mesurerR3 && dureesR3.Count > 0) MesuresHumalis.NoterR3(idScene, TexteR3()); // @r3mesures
     }
 
     /// <summary>La texture d'une vue de dessus (couleur lue par la recopie, profondeur).</summary>
@@ -3239,6 +3982,16 @@ public sealed class Scene3dHumalis : FrameworkElement
         vuesDessus.Clear();
         foreach (var d in new IDisposable?[] { vueCible, vueProfondeur, cible, copie, profondeur, ombreSrv, ombreTex, ombreVideSrv, ombreVideTex, cubeVideSrv, vs, vsPeau, vsInstances, ps, vsCiel, psCiel, vsOmbre, vsOmbrePeau, vsOmbreInstances, disposition, dispositionPeau, dispositionInstances, cbObjet, cbLumieres, cbCiel, cbOs, echantillon, echantillonOmbre, raster, rasterOmbre, rasterTerrain, rasterOmbreTerrain, rasterDecoupe, rasterTerrainDecoupe, vsCopie, psCopie, avecProfondeur, sansProfondeur, vsMatiere, vsMatierePeau, vsMatiereInstances, vsOmbreDecoupe, vsOmbreDecoupePeau, vsOmbreDecoupeInstances, psMatiere, psOmbreDecoupe, dispositionMatiere, dispositionMatierePeau, dispositionMatiereInstances, cbMatiere, melange, profondeurLecture, rasterSansDos, rasterSansFace, rasterSansDosDecoupe, rasterSansFaceDecoupe, blanc, normaleNeutre, ctx, appareil }) d?.Dispose();
         chaine?.Dispose(); // @realiste
+        sondes?.Dispose(); // @indirecte
+        foreach (var d in new IDisposable?[] { sommetsEau, indicesEau, cbEau, copieCouleurEau, copieProfondeurEau, vueCopieCouleurEau, vueCopieProfondeurEau }) d?.Dispose(); // @eau
+        foreach (var n in nuanceursEau.Values) { n.Vs.Dispose(); n.Ps.Dispose(); n.Disposition.Dispose(); } // @eau
+        foreach (var d in new IDisposable?[] { texRayons, profRayons, rtvRayons, srvRayons, srvProfRayons, cbRayons, additifRayons }) d?.Dispose(); // @rayons
+        foreach (var carte in cartesLieux.Values) { foreach (var r in carte.Rtvs) r.Dispose(); carte.Srv.Dispose(); carte.Tex.Dispose(); } // @reflets
+        cartesLieux.Clear(); dsvLieux?.Dispose(); profondeurLieux?.Dispose(); cbLieux?.Dispose(); dsvLieux = null; profondeurLieux = null; cbLieux = null; lieuxActifs = new(); // @reflets
+        foreach (var n in nuanceursRayons.Values) { n.Vs.Dispose(); n.Ps.Dispose(); n.Compo.Dispose(); } // @rayons
+        nuanceursRayons.Clear(); texRayons = null; profRayons = null; rtvRayons = null; srvRayons = null; srvProfRayons = null; cbRayons = null; additifRayons = null; // @rayons
+        nuanceursEau.Clear(); sommetsEau = null; indicesEau = null; cbEau = null; copieCouleurEau = null; copieProfondeurEau = null; vueCopieCouleurEau = null; vueCopieProfondeurEau = null; // @eau
+        sondes = null; // @indirecte
         chaine = null; // @realiste
         appareil = null;
         cible = null;

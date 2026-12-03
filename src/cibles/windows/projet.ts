@@ -15,9 +15,10 @@ import { XML_CS } from './xml.js';
 import { JEUX_CS, cartesCs } from './jeux.js';
 import { SALONS_CS } from './salons.js';
 import { JEUX3D_CS, PAQUETS_3D_WINDOWS, dessins3dCs } from './jeux3d.js';
-import { MESURES_CS, emploieLesMesures, filtrerMesures } from '../commun/mesures-scene.js';
+import { MESURES_CS, emploieLesMesures, filtrerMesures, filtrerEffetsMesures } from '../commun/mesures-scene.js';
 import { emploieLeRenduRealiste, filtrerRealiste } from '../commun/rendu-realiste.js';
 import { realisteCs } from './rendu-realiste.js';
+import { emploieLaLumiereIndirecte, emploieLeSuiviDuSoleil, emploieLEau, emploieLesRayons, emploieLesReflets, emploieLeR3, filtrerAccroche } from '../commun/lumiere-indirecte.js';
 import { NAVIGATION_CS } from '../commun/navigation3d.js';
 import { PAQUET_PHYSIQUE_WINDOWS, PHYSIQUE_CS } from './physique.js';
 import { emploieLaPhysique } from '../commun/physique-natif.js';
@@ -741,7 +742,7 @@ ${application.theme?.page || application.theme?.encre ? '        Apparence.Peind
   const aDesJeux = [...fichiers.values()].some((c) => /\b(JeuHumalis\.|Scene3dHumalis\(|MesuresHumalis\.)/.test(c));
   // Le rendu réaliste (palier R2) : seulement si une scène a « rendu realiste ».
   const avecRealiste = emploieLeRenduRealiste(application);
-  if (avecMesures && aDesJeux) fichiers.set('Humalis/Mesures.cs', filtrerRealiste(MESURES_CS, avecRealiste));
+  if (avecMesures && aDesJeux) fichiers.set('Humalis/Mesures.cs', filtrerEffetsMesures(MESURES_CS, avecRealiste, emploieLeR3(application)));
   if ([...fichiers.values()].some((c) => /\bJeuHumalis\.|\bScene3dHumalis\(/.test(c))) {
     fichiers.set('Humalis/Jeux.cs', filtrerMesures(JEUX_CS, avecMesures));
     // Les cartes de Tiled des jeux (src/ri/tuiles.ts) : leurs données ; leurs images sont recopiées avec les autres médias.
@@ -759,8 +760,9 @@ ${application.theme?.page || application.theme?.encre ? '        Apparence.Peind
   const avec3d = [...fichiers.values()].some((c) => /\bScene3dHumalis\(/.test(c));
   const avecKtx2 = avec3d && emploieDesTexturesKtx2(application, options.medias);
   if (avec3d) {
-    fichiers.set('Humalis/Jeux3D.cs', filtrerRealiste(filtrerMesures(JEUX3D_CS, avecMesures), avecRealiste));
-    if (avecRealiste) fichiers.set('Humalis/Realiste.cs', realisteCs(avecMesures));
+    // La lumière indirecte (palier R3) : seulement si une scène a « lumiere indirecte ».
+    fichiers.set('Humalis/Jeux3D.cs', filtrerAccroche(filtrerAccroche(filtrerAccroche(filtrerAccroche(filtrerAccroche(filtrerAccroche(filtrerRealiste(filtrerMesures(JEUX3D_CS, avecMesures), avecRealiste), 'indirecte', emploieLaLumiereIndirecte(application)), 'suitsoleil', emploieLeSuiviDuSoleil(application)), 'eau', emploieLEau(application) || emploieLesRayons(application)), 'rayons', emploieLesRayons(application)), 'reflets', emploieLesReflets(application)), 'r3mesures', avecMesures && emploieLeR3(application)));
+    if (avecRealiste) fichiers.set('Humalis/Realiste.cs', realisteCs(avecMesures, emploieLesReflets(application)));
     // Les chemins (niveau 5F) : la scène charge les cartes navigables, les pages y cherchent leurs chemins.
     fichiers.set('Humalis/Navigation3D.cs', NAVIGATION_CS);
     fichiers.set('Humalis/DessinsHumalis.cs', dessins3dCs(application.dessins3d));

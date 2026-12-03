@@ -36,6 +36,8 @@ import { chargerCiels3d } from './ri/ciels.js';
 import { chargerEtalonnages3d } from './ri/etalonnages.js';
 import { chargerTerrains3d } from './ri/terrain.js';
 import { chargerNavigation3d } from './ri/navigation/index.js';
+import { chargerLumiere3d } from './ri/lumiere/index.js';
+import { cacheLumiere } from './ri/lumiere/cache-disque.js';
 import { chargerMorceaux3d } from './ri/hscene.js';
 import { compresserTexturesApplication } from './ri/compression-textures.js';
 import { lireEnteteKtx2 } from './medias/ktx2.js';
@@ -713,6 +715,14 @@ function lireMedias(application: Application, chemin: string): Map<string, InfoM
     return undefined;
   }
   for (const [c, info] of navigation.medias) medias.set(c, info);
+  // La lumière indirecte (palier R3) : cuite depuis les formes immobiles, les modèles, les terrains et les morceaux.
+  const lumiere = chargerLumiere3d(application, medias, { cache: cacheLumiere() });
+  for (const a of lumiere.avertissements) direCommande(`Avertissement, ${position(a.ligne)} : ${a.message}`, 'avertissement', a.message, a.ligne);
+  if (lumiere.erreurs.length > 0) {
+    for (const e of lumiere.erreurs) direCommande(`Erreur, ${position(e.ligne)} : ${e.message}`, 'erreur', e.message, e.ligne);
+    return undefined;
+  }
+  for (const [c, info] of lumiere.medias) medias.set(c, info);
   // Les dessins 3d écrits à la main : le fichier de chaque plateforme, lu ici pour toutes les cibles.
   for (const d of application.dessins3d ?? []) {
     d.contenus = {};

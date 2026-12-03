@@ -6,6 +6,8 @@
  * Repère des textures de Metal : l'origine est en haut à gauche ; un pixel de coordonnées (u, v) est au point
  * (2u − 1, 1 − 2v) de l'écran, et la profondeur va de 0 à 1 (la projection de Moteur3dHumalis).
  */
+import { mslEcran } from '../commun/reflets-ecran.js';
+import { filtrerAccroche } from '../commun/lumiere-indirecte.js';
 import { traduireNuanceur } from '../commun/nuanceurs.js';
 import { ATTENTE_REMONTEE_MAX_MS, ATTENTE_REMONTEE_MS, CRANS_RESOLUTION, DECALAGES_LISSAGE, DUREE_BAISSE_MS, FORCE_CONTACT, HALO_DEFAUT, HALO_PART, MELANGE_LISSAGE, RAYON_CONTACT, REALISTE, SEUIL_BAISSE_MS, SEUIL_TENUE_MS, TAILLE_LUMINANCE } from '../commun/rendu-realiste.js';
 import { filtrerMesures } from '../commun/mesures-scene.js';
@@ -236,7 +238,8 @@ final class DureesRealisteHumalis: @unchecked Sendable {
         defer { verrou.unlock() }
         func d1(_ v: Double) -> String { String(format: "%.1f", v).replacingOccurrences(of: ".", with: ",") }
         var morceaux = ["Réaliste \(Int((echelle * 100).rounded())) %", "scène \(d1(durees["scene"] ?? 0))"]
-        for (nom, cle) in [("contact", "contact"), ("lissage", "lissage"), ("exposition", "exposition"), ("halo", "halo"), ("mise au point", "miseAuPoint"), ("finition", "finition")] {
+        for (nom, cle) in [("contact", "contact"), ("lissage", "lissage"), ("exposition", "exposition"), ("halo", "halo"), ("mise au point", "miseAuPoint"), ("finition", "finition")] { // @!ecran
+        for (nom, cle) in [("contact", "contact"), ("reflets écran", "ecran"), ("lissage", "lissage"), ("exposition", "exposition"), ("halo", "halo"), ("mise au point", "miseAuPoint"), ("finition", "finition")] { // @ecran
             if let v = durees[cle] { morceaux.append("\(nom) \(d1(v))") }
         }
         return morceaux.joined(separator: " · ") + " ms"
@@ -255,6 +258,13 @@ final class DureesRealisteHumalis: @unchecked Sendable {
     private var rl = 0, rh = 0
     private var couleur: MTLTexture?
     private var profondeur: MTLTexture?
+    // @ecran:debut
+    /// Les reflets à l'écran (palier R3, sur Mac) : le terme et le poids du reflet écrits par la scène, et la sortie de la passe.
+    private var ecranActif = false
+    private var terme: MTLTexture?
+    private var poids: MTLTexture?
+    private var ecranSortie: MTLTexture?
+    // @ecran:fin
     private var contact: MTLTexture?
     private var historique: [MTLTexture] = []
     private var flou: MTLTexture?
@@ -356,6 +366,7 @@ final class DureesRealisteHumalis: @unchecked Sendable {
     private func allouer() {
         couleur = cible(rl, rh)
         profondeur = cible(rl, rh, .depth32Float)
+        if ecranActif { terme = cible(rl, rh); poids = cible(rl, rh); ecranSortie = cible(rl, rh) } // @ecran
         let div = telephone ? 2 : 1
         contact = reglages.sansContact ? nil : cible(rl / div, rh / div, .rgba8Unorm)
         historique = [cible(rl, rh), cible(rl, rh)].compactMap { $0 }
@@ -394,6 +405,58 @@ final class DureesRealisteHumalis: @unchecked Sendable {
         return p
     }
 
+    // @ecran:debut
+    /// Les reflets à l'écran (choix C4 : sur Mac seulement) : la passe, et la scène qui écrira le terme et le poids du reflet.
+    func activerEcran() -> Bool {
+        if ecranActif { return true }
+        if telephone { return false }
+        do {
+            let bibliotheque = try appareil.makeLibrary(source: ${JSON.stringify(MSL_REALISTE)} + ${JSON.stringify(mslEcran())}, options: nil)
+            let d = MTLRenderPipelineDescriptor()
+            d.vertexFunction = bibliotheque.makeFunction(name: "pleinEcranRealiste")
+            d.fragmentFunction = bibliotheque.makeFunction(name: "ecranRealiste")
+            d.colorAttachments[0].pixelFormat = .rgba16Float
+            pipelines["ecran"] = try appareil.makeRenderPipelineState(descriptor: d)
+        } catch {
+            print("Humalis : la passe des reflets à l’écran ne se compile pas : \(error)")
+            return false
+        }
+        ecranActif = true
+        couleur = nil
+        return true
+    }
+    /// La passe des formes opaques : la couleur et la profondeur reprises, le terme et le poids du reflet effacés.
+    func passeOpaques() -> MTLRenderPassDescriptor? {
+        guard ecranActif, let couleur, let profondeur, let terme, let poids else { return nil }
+        let p = MTLRenderPassDescriptor()
+        p.colorAttachments[0].texture = couleur
+        p.colorAttachments[0].loadAction = .load
+        p.colorAttachments[0].storeAction = .store
+        for (k, t) in [(1, terme), (2, poids)] {
+            p.colorAttachments[k].texture = t
+            p.colorAttachments[k].loadAction = .clear
+            p.colorAttachments[k].clearColor = MTLClearColor(red: 0, green: 0, blue: 0, alpha: 0)
+            p.colorAttachments[k].storeAction = .store
+        }
+        p.depthAttachment.texture = profondeur
+        p.depthAttachment.loadAction = .load
+        p.depthAttachment.storeAction = .store
+        return p
+    }
+    /// Après les opaques : la couleur seule, reprise (eau, transparents, dessins écrits à la main).
+    func passeReprise() -> MTLRenderPassDescriptor? {
+        guard let couleur, let profondeur else { return nil }
+        let p = MTLRenderPassDescriptor()
+        p.colorAttachments[0].texture = couleur
+        p.colorAttachments[0].loadAction = .load
+        p.colorAttachments[0].storeAction = .store
+        p.depthAttachment.texture = profondeur
+        p.depthAttachment.loadAction = .load
+        p.depthAttachment.storeAction = .store
+        return p
+    }
+
+    // @ecran:fin
     /// La vue-projection décalée d'une fraction de pixel (suite de Halton, 8 positions) pour le lissage.
     func decaler(_ vp: simd_float4x4) -> simd_float4x4 {
         let decalages: [(Float, Float)] = [${DECALAGES_LISSAGE.map(([x, y]) => `(${x}, ${y})`).join(', ')}]
@@ -451,10 +514,24 @@ final class DureesRealisteHumalis: @unchecked Sendable {
             }
             suivante("contact") // @mesures
         }
+        // @ecran:debut
+        if let ecranSortie, let terme, let poids {
+            passe(cb, ecranSortie, "ecran") { enc in
+                var r = PasseRealisteMetal(m0: invProj, m1: projection, a: SIMD4(1 / Float(rl), 1 / Float(rh), 0, 0))
+                enc.setFragmentBytes(&r, length: MemoryLayout<PasseRealisteMetal>.stride, index: 0)
+                enc.setFragmentTexture(couleur, index: 0)
+                enc.setFragmentTexture(profondeur, index: 1)
+                enc.setFragmentTexture(terme, index: 2)
+                enc.setFragmentTexture(poids, index: 3)
+            }
+            suivante("ecran") // @mesures
+        }
+        // @ecran:fin
         passe(cb, h, "lissage") { enc in
             var r = PasseRealisteMetal(m0: invVp, m1: vpPrecedente ?? vueProjection, a: SIMD4(1 / Float(rl), 1 / Float(rh), reinit ? 1 : ${MELANGE_LISSAGE}, contact != nil ? ${FORCE_CONTACT} : 0))
             enc.setFragmentBytes(&r, length: MemoryLayout<PasseRealisteMetal>.stride, index: 0)
-            enc.setFragmentTexture(couleur, index: 0)
+            enc.setFragmentTexture(couleur, index: 0) // @!ecran
+            enc.setFragmentTexture(ecranSortie ?? couleur, index: 0) // @ecran
             enc.setFragmentTexture(contact ?? blanc, index: 1)
             enc.setFragmentTexture(profondeur, index: 2)
             enc.setFragmentTexture(avant, index: 3)
@@ -539,5 +616,5 @@ final class DureesRealisteHumalis: @unchecked Sendable {
 `;
 
 /** `Humalis/Realiste.swift`, avec ou sans les mesures des effets. */
-export const realisteSwift = (avecMesures = false): string => filtrerMesures(SWIFT_SOURCE, avecMesures);
+export const realisteSwift = (avecMesures = false, avecEcran = false): string => filtrerMesures(filtrerAccroche(SWIFT_SOURCE, 'ecran', avecEcran), avecMesures);
 export const REALISTE_SWIFT_SOURCE = SWIFT_SOURCE;

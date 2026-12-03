@@ -6,6 +6,8 @@
  * Les registres des passes (b7, t11 à t15, s3 et s4) ne recouvrent aucun de ceux de la scène : rien n'est à relier
  * entre deux images. Repère : comme Metal, l'origine des textures est en haut à gauche, la profondeur va de 0 à 1.
  */
+import { hlslEcran } from '../commun/reflets-ecran.js';
+import { filtrerAccroche } from '../commun/lumiere-indirecte.js';
 import { traduireNuanceur } from '../commun/nuanceurs.js';
 import { ATTENTE_REMONTEE_MAX_MS, ATTENTE_REMONTEE_MS, CRANS_RESOLUTION, DECALAGES_LISSAGE, DUREE_BAISSE_MS, FORCE_CONTACT, HALO_DEFAUT, HALO_PART, MELANGE_LISSAGE, RAYON_CONTACT, REALISTE, SEUIL_BAISSE_MS, SEUIL_TENUE_MS, TAILLE_LUMINANCE } from '../commun/rendu-realiste.js';
 import { filtrerMesures } from '../commun/mesures-scene.js';
@@ -250,6 +252,11 @@ public sealed class ChaineRealisteHumalis : IDisposable
     private int rl, rh, courant, expoCourante, image;
     private bool reinit = true;
     private Cible? scene, contact, flou;
+    // @ecran:debut
+    /// <summary>Les reflets à l'écran (palier R3) : le terme et le poids du reflet écrits par la scène, et la sortie de la passe.</summary>
+    private bool ecranActif;
+    private Cible? terme, poids, ecran;
+    // @ecran:fin
     private ID3D11Texture2D? profondeurTex;
     private ID3D11DepthStencilView? profondeurDsv;
     private ID3D11ShaderResourceView? profondeurSrv;
@@ -282,7 +289,8 @@ public sealed class ChaineRealisteHumalis : IDisposable
         var fr = CultureInfo.GetCultureInfo("fr-FR");
         string D1(double v) => v.ToString("0.0", fr);
         var morceaux = new List<string> { $"Réaliste {Math.Round(resolution.Echelle * 100)} %", $"scène {D1(durees.TryGetValue("scene", out var s) ? s : 0)}" };
-        foreach (var (nom, cle) in new[] { ("contact", "contact"), ("lissage", "lissage"), ("exposition", "exposition"), ("halo", "halo"), ("mise au point", "miseAuPoint"), ("finition", "finition") })
+        foreach (var (nom, cle) in new[] { ("contact", "contact"), ("lissage", "lissage"), ("exposition", "exposition"), ("halo", "halo"), ("mise au point", "miseAuPoint"), ("finition", "finition") }) // @!ecran
+        foreach (var (nom, cle) in new[] { ("contact", "contact"), ("reflets écran", "ecran"), ("lissage", "lissage"), ("exposition", "exposition"), ("halo", "halo"), ("mise au point", "miseAuPoint"), ("finition", "finition") }) // @ecran
             if (durees.TryGetValue(cle, out var v)) morceaux.Add($"{nom} {D1(v)}");
         return string.Join(" · ", morceaux) + " ms";
     }
@@ -372,6 +380,7 @@ public sealed class ChaineRealisteHumalis : IDisposable
     private void Liberer()
     {
         scene?.Dispose(); contact?.Dispose(); flou?.Dispose();
+        terme?.Dispose(); poids?.Dispose(); ecran?.Dispose(); terme = poids = ecran = null; // @ecran
         foreach (var c in historique) c.Dispose();
         foreach (var c in halo) c.Dispose();
         foreach (var c in luminance) c.Dispose();
@@ -388,6 +397,7 @@ public sealed class ChaineRealisteHumalis : IDisposable
         profondeurDsv = appareil.CreateDepthStencilView(profondeurTex, new DepthStencilViewDescription(profondeurTex, DepthStencilViewDimension.Texture2D, Format.D32_Float));
         profondeurSrv = appareil.CreateShaderResourceView(profondeurTex, new ShaderResourceViewDescription(profondeurTex, ShaderResourceViewDimension.Texture2D, Format.R32_Float));
         contact = reglages.SansContact ? null : NouvelleCible(rl, rh, Format.R8G8B8A8_UNorm);
+        if (ecranActif) { terme = NouvelleCible(rl, rh); poids = NouvelleCible(rl, rh); ecran = NouvelleCible(rl, rh); } // @ecran
         historique.Add(NouvelleCible(rl, rh)); historique.Add(NouvelleCible(rl, rh));
         flou = NouvelleCible(rl / 2, rh / 2);
         if (forceHalo > 0) for (var i = 0; i < 5; i++) halo.Add(NouvelleCible(rl >> (1 + i), rh >> (1 + i)));
@@ -419,10 +429,31 @@ public sealed class ChaineRealisteHumalis : IDisposable
         // @mesures:fin
         ctx.ClearRenderTargetView(scene!.Rtv, new Vortice.Mathematics.Color4(fond[0], fond[1], fond[2], fond[3]));
         ctx.ClearDepthStencilView(profondeurDsv!, DepthStencilClearFlags.Depth, 1, 0);
+        if (terme is not null) { ctx.ClearRenderTargetView(terme.Rtv, new Vortice.Mathematics.Color4(0, 0, 0, 0)); ctx.ClearRenderTargetView(poids!.Rtv, new Vortice.Mathematics.Color4(0, 0, 0, 0)); } // @ecran
         ctx.OMSetRenderTargets(scene.Rtv, profondeurDsv);
         ctx.RSSetViewport(new Vortice.Mathematics.Viewport(rl, rh));
     }
 
+    // @ecran:debut
+    /// <summary>Les reflets à l'écran (choix C4 : sur ordinateur) : la scène écrira aussi le terme et le poids du reflet.</summary>
+    public void ActiverEcran()
+    {
+        if (ecranActif) return;
+        var source = ${JSON.stringify(HLSL_REALISTE)} + ${JSON.stringify(hlslEcran())};
+        pixels["ecranRealiste"] = appareil.CreatePixelShader(Compiler.Compile(source, "ecranRealiste", "realiste", "ps_5_0").Span);
+        ecranActif = true;
+        scene?.Dispose(); scene = null;
+    }
+    public bool Ecran => ecranActif;
+    /// <summary>Pendant les formes opaques : les trois cibles ; avant et après (ciel, eau, transparents) : la couleur seule.</summary>
+    public void SortiesEcran(bool toutes)
+    {
+        if (scene is null || terme is null || poids is null) return;
+        if (toutes) ctx.OMSetRenderTargets(new[] { scene.Rtv, terme.Rtv, poids.Rtv }, profondeurDsv);
+        else ctx.OMSetRenderTargets(scene.Rtv, profondeurDsv);
+    }
+
+    // @ecran:fin
     /// <summary>La vue-projection décalée d'une fraction de pixel (suite de Halton) pour le lissage.</summary>
     public float[] Decaler(float[] vp)
     {
@@ -481,7 +512,15 @@ public sealed class ChaineRealisteHumalis : IDisposable
             Passe(contact.Rtv, contact.L, contact.H, "contactRealiste", invProj, Identite, new[] { tx, ty, proj[5] * rh * 0.5f, image % 64 }, new float[4], profondeurSrv);
             if (mesurerCetteImage) t = Noter("contact", t); // @mesures
         }
-        Passe(h.Rtv, h.L, h.H, "lissageRealiste", invVp, vpPrecedente ?? vp, new[] { tx, ty, reinit ? 1f : ${r(MELANGE_LISSAGE)}f, contact is not null ? ${r(FORCE_CONTACT)}f : 0f }, new float[4], scene.Srv, contact?.Srv ?? blanc, profondeurSrv, avant.Srv);
+        // @ecran:debut
+        if (ecran is not null && terme is not null && poids is not null)
+        {
+            Passe(ecran.Rtv, ecran.L, ecran.H, "ecranRealiste", invProj, proj, new[] { tx, ty, 0f, 0f }, new float[4], scene.Srv, profondeurSrv, terme.Srv, poids.Srv);
+            if (mesurerCetteImage) t = Noter("ecran", t); // @mesures
+        }
+        // @ecran:fin
+        Passe(h.Rtv, h.L, h.H, "lissageRealiste", invVp, vpPrecedente ?? vp, new[] { tx, ty, reinit ? 1f : ${r(MELANGE_LISSAGE)}f, contact is not null ? ${r(FORCE_CONTACT)}f : 0f }, new float[4], scene.Srv, contact?.Srv ?? blanc, profondeurSrv, avant.Srv); // @!ecran
+        Passe(h.Rtv, h.L, h.H, "lissageRealiste", invVp, vpPrecedente ?? vp, new[] { tx, ty, reinit ? 1f : ${r(MELANGE_LISSAGE)}f, contact is not null ? ${r(FORCE_CONTACT)}f : 0f }, new float[4], ecran?.Srv ?? scene.Srv, contact?.Srv ?? blanc, profondeurSrv, avant.Srv); // @ecran
         if (mesurerCetteImage) t = Noter("lissage", t); // @mesures
         if (reglages.Exposition is null)
         {
@@ -544,4 +583,4 @@ public sealed class ChaineRealisteHumalis : IDisposable
 `;
 
 /** `Humalis/Realiste.cs`, avec ou sans les mesures des effets. */
-export const realisteCs = (avecMesures = false): string => filtrerMesures(CS_SOURCE, avecMesures);
+export const realisteCs = (avecMesures = false, avecEcran = false): string => filtrerMesures(filtrerAccroche(CS_SOURCE, 'ecran', avecEcran), avecMesures);

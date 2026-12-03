@@ -16,6 +16,7 @@ import { SANS_NAVIGATION, TYPE_CHEMIN } from './navigation3d.js';
 import { EXEMPLES_ZONES } from '../parser/zones.js';
 import { EXEMPLES_REALISTE } from '../parser/rendu-realiste.js';
 import { verifierRenduRealiste } from './rendu-realiste.js';
+import { ligneIndirecteHorsScene, verifierR3 } from './rendu-r3.js';
 import { normaliser } from '../lexer/motsCles.js';
 import type { Hote } from './interactions.js';
 import { lireTouches } from './interactions.js';
@@ -309,6 +310,11 @@ export class JeuxDeLaPage {
     }
   }
 
+  /** « lumiere indirecte » (palier R3) : seulement dans une scène (la scène vérifie le reste). */
+  ligneIndirecte(ligne: number): void {
+    if (this.profondeur === 0) ligneIndirecteHorsScene(this.hote, ligne);
+  }
+
   /** « montrer les mesures de la scene » (niveau 6, phrase 59) : seulement dans une scène (2d ou 3d). */
   mesuresScene(m: MesuresScene): void {
     if (this.profondeur === 0) {
@@ -359,9 +365,11 @@ export class JeuxDeLaPage {
     chercherMesuresImbriquees(scene.corps, false);
     // Palier R2 du rendu réaliste (phrases 63 à 66) : « rendu realiste », « mise au point », « etalonnage ».
     verifierRenduRealiste(this.hote, scene, { nombre: (e, message) => this.attendre(e, 'nombre', message) });
+    // Palier R3 (phrases 67 à 70) : « lumiere indirecte », lieux de reflets, rayons du soleil.
+    verifierR3(this.hote, scene);
     parcourir(scene.corps, (i) => {
       // « vue de dessus » hors de son bloc : par-dessus.ts le dit plus précisément.
-      if (!estChargement(i) && !['FormeScene', 'Boucle', 'Condition', 'Variable', 'Selon', 'ActionPersistance', 'VueDessus', 'MesuresScene', 'RenduRealiste', 'Etalonnage'].includes(i.type)) {
+      if (!estChargement(i) && !['FormeScene', 'Boucle', 'Condition', 'Variable', 'Selon', 'ActionPersistance', 'VueDessus', 'MesuresScene', 'RenduRealiste', 'Etalonnage', 'LumiereIndirecte'].includes(i.type)) {
         const quoi = i.type === 'Element' ? `un élément « ${i.element} »` : i.type === 'Evenement' ? 'un événement' : i.type === 'Bloc' ? `un bloc « ${i.genre} »` : i.type === 'Materiau' ? 'un matériau' : 'cette ligne';
         erreur(`dans une scène${scene.troisD ? ' 3d' : ''}, on dessine : ${scene.troisD ? PHRASES_SCENE_3D : PHRASES_SCENE}. ${quoi[0]!.toUpperCase()}${quoi.slice(1)} se place hors de la scène, dans la page.`, i.ligne);
       } else if (i.type === 'FormeScene' && GENRES_3D.has(i.genre) !== (scene.troisD === true)) {

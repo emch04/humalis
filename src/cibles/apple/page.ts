@@ -3,6 +3,7 @@
  * un calcul une propriété recalculée, un événement une fonction, et la vue le
  * `body`. Ce qui n'existe pas encore ici est refusé avec la ligne du programme.
  */
+import { nomLumiereScene } from '../../ri/lumiere/hlum.js';
 import { simplifier } from '../../analyse/elements.js';
 import { verificationsDuChamp, libellesEnLangues } from '../../i18n/messages.js';
 import type { Ecran, Etat, Gestionnaire, LangueRI, NoeudVue, Saisie, Test, TypeValeur, Valeur } from '../../ri/types.js';
@@ -1902,6 +1903,10 @@ export class GenerateurPage implements HotePage {
         ...(avecMesures ? ['mesurer: true'] : []),
         // Palier R2 : la chaîne d'image et ses réglages (absents sans « rendu realiste »).
         ...(noeud.realiste ? [`realiste: ${this.realisteSwift(noeud.realiste)}`] : []),
+        // Palier R3 : la lumière indirecte cuite à la compilation (absente sans « lumiere indirecte »).
+        ...(noeud.indirecte ? [`indirecte: ${chaineSwift(this.app.ressource(nomLumiereScene(noeud.id)))}`] : []),
+        ...(noeud.indirecte?.suitLeSoleil ? ['suitSoleil: true'] : []),
+        ...(noeud.corps.some((n) => (n as FormeRI).type === 'forme' && (n as FormeRI).genre === 'reflets') ? ['lieux: true'] : []),
         `materiaux: { [${materiaux.length ? materiaux.join(', ') : ':'}] }`,
         // Niveau 4 : le monde de la physique (Jolt), et sa gravité relue à chaque image.
         ...(noeud.physique ? ['physique: { MondePhysiqueHumalis() }', `gravite: { ${noeud.gravite ? this.valeurs.nombre(noeud.gravite) : '9.81'} }`] : []),
@@ -2111,6 +2116,8 @@ export class GenerateurPage implements HotePage {
     ];
     if (f.genre === 'dessus') champs.push(['hauteurVue', n(f.distance)]);
     if (f.genre === 'miseAuPoint') champs.push(['flou', n(f.flou)]);
+    if (f.genre === 'eau') champs.push(['vagues', n(f.vagues)]);
+    if (f.genre === 'brouillard' && f.rayons) champs.push(['rayons', 'true']);
     if (f.genre === 'zone' && f.corps) {
       const eZone = new Ecrivain();
       this.ecrireFormes(eZone, f.corps, 'formesZone');

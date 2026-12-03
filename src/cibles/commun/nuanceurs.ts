@@ -39,6 +39,10 @@ export function traduireNuanceur(source: string, langue: LangueNuanceur): string
     })
     // « let x: f32 = » et « var x: f32 = » deviennent « float x = ».
     .replace(/\b(?:let|var)\s+(\w+)\s*:\s*(\w+)\s*=/g, (_, nom: string, t: string) => `${type(t)} ${nom} =`)
+    // Un tableau local, « var pile: array<i32, 32>; », devient « int pile[32]; ».
+    .replace(/\bvar\s+(\w+)\s*:\s*array<\s*(\w+)\s*,\s*(\d+)\s*>\s*;/g, (_, nom: string, t: string, n: string) => `${type(t)} ${nom}[${n}];`)
+    // « loop { … } » (sortie par « break ») devient « while (true) { … } ».
+    .replace(/\bloop\s*\{/g, 'while (true) {')
     // Les constructeurs et les types restants.
     .replace(/\b(vec[234]f|mat[34]x[34]f|f32|i32)\b/g, (t) => type(t))
     // Metal : les nombres à virgule en précision simple (« 0.5f »), sans quoi ils seraient des doubles.
