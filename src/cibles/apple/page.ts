@@ -1903,6 +1903,7 @@ export class GenerateurPage implements HotePage {
         ...(noeud.realiste ? [`realiste: ${this.realisteSwift(noeud.realiste)}`] : []),
         // Palier R3 : la lumière indirecte cuite à la compilation (absente sans « lumiere indirecte »).
         ...(noeud.indirecte ? [`indirecte: ${chaineSwift(this.app.ressource(nomLumiereScene(noeud.id)))}`] : []),
+        ...(noeud.indirecte?.suitLeSoleil ? ['suitSoleil: true'] : []),
         ...(noeud.corps.some((n) => (n as FormeRI).type === 'forme' && (n as FormeRI).genre === 'reflets') ? ['lieux: true'] : []),
         `materiaux: { [${materiaux.length ? materiaux.join(', ') : ':'}] }`,
         // Niveau 4 : le monde de la physique (Jolt), et sa gravité relue à chaque image.

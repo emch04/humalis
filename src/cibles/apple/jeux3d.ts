@@ -8,6 +8,7 @@ import { traduireNuanceur, ECLAIRAGE, ATMOSPHERE, PEAU, INSTANCIATION, MATERIAU_
 import { MARGE_LOD, PORTEE_INSTANCES_DEFAUT } from '../commun/instances3d.js';
 import { FINIR_COPIE, FLOU_DEFAUT, versHauteDynamique } from '../commun/rendu-realiste.js';
 import { UNITES_SONDES, versIndirecte } from '../commun/lumiere-indirecte.js';
+import { mslSuitSoleil, BUDGET_SUIT, REGLAGES_SUIT, PONCTUELLES_SUIT, GROUPE_SUIT } from '../commun/suit-soleil.js';
 import { CASES_EAU, mslEau } from '../commun/eau.js';
 import { mslRayons } from '../commun/rayons.js';
 import { UNITES_LIEUX, versReflets } from '../commun/reflets.js';
@@ -1376,6 +1377,7 @@ struct Hscene3dHumalis {
     var mesurer = false // @mesures
     var chaine: ChaineRealisteHumalis? // @realiste
     var sondes: SondesHumalis? // @indirecte
+    var suitSoleil = false // @suitsoleil
     // @eau:debut
     private var dessinsEau: [Bool: MTLRenderPipelineState] = [:]
     private var grilleEau: (sommets: MTLBuffer, indices: MTLBuffer, nombre: Int)?
@@ -1814,7 +1816,8 @@ struct Hscene3dHumalis {
     func activerIndirecte(_ ressource: String) {
         guard sondes == nil else { return }
         guard let donnees = Bundle.main.url(forResource: ressource, withExtension: nil).flatMap({ try? Data(contentsOf: $0) }),
-              let s = SondesHumalis(donnees, appareil: appareil) else {
+              let s = SondesHumalis(donnees, appareil: appareil) else { // @!suitsoleil
+              let s = SondesHumalis(donnees, appareil: appareil, suit: suitSoleil) else { // @suitsoleil
             print("Humalis : la lumière indirecte « \(ressource) » est introuvable ou illisible ; la scène garde son ambiance.")
             return
         }
@@ -2436,6 +2439,7 @@ struct Hscene3dHumalis {
         let ca: SIMD3<Float> = ambiante != nil
             ? lineaire(ambiante?.couleur, SIMD3(1, 1, 1)) * Float(max(0, min(1, ambiante?.i ?? 0.2)))
             : (cielPhys?.ambiante ?? pano?.ambiante ?? SIMD3(0.15, 0.15, 0.15))
+        if let h = cielForme?.heure { sondes?.suivre(commandes, heure: h, dirSoleil: SIMD3<Float>(Float(dir.x), Float(dir.y), Float(dir.z)), couleurSoleil: cs, nuages: Float(max(0, min(1, cielForme?.nuages ?? 0)))) } // @suitsoleil
 
         let temps = Float(pas) / 60
         // Évaluation des poses d'animation une fois par image (partagée entre ombres et couleur).
@@ -3408,8 +3412,10 @@ final class SondesHumalis {
     private let heures: [[UInt16]]
     private let textures: [MTLTexture]
     private var heureChargee: Double? = nil
+    private var suivi: SuiviSoleilHumalis? // @suitsoleil
 
-    init?(_ donnees: Data, appareil: MTLDevice) {
+    init?(_ donnees: Data, appareil: MTLDevice) { // @!suitsoleil
+    init?(_ donnees: Data, appareil: MTLDevice, suit: Bool) { // @suitsoleil
         let o = [UInt8](donnees)
         guard o.count > 12, o[0] == 0x48, o[1] == 0x4C, o[2] == 0x55, o[3] == 0x4D else { return nil }
         func u32(_ i: Int) -> Int { Int(o[i]) | Int(o[i + 1]) << 8 | Int(o[i + 2]) << 16 | Int(o[i + 3]) << 24 }
@@ -3443,7 +3449,8 @@ final class SondesHumalis {
             t.width = n[0]
             t.height = n[1]
             t.depth = n[2]
-            t.usage = .shaderRead
+            t.usage = .shaderRead // @!suitsoleil
+            t.usage = suit && k < 3 && json["suit"] != nil ? [.shaderRead, .shaderWrite] : .shaderRead // @suitsoleil
             guard let tex = appareil.makeTexture(descriptor: t) else { return nil }
             textures.append(tex)
         }
@@ -3452,6 +3459,27 @@ final class SondesHumalis {
         cielVie.withUnsafeBytes { b in
             textures[3].replace(region: MTLRegionMake3D(0, 0, 0, n[0], n[1], n[2]), mipmapLevel: 0, slice: 0, withBytes: b.baseAddress!, bytesPerRow: n[0] * 4, bytesPerImage: n[0] * n[1] * 4)
         }
+        // @suitsoleil:debut
+        // « qui suit le soleil » (R3d) : la géométrie suit les sondes dans le fichier ; la carte refait la grille.
+        if suit, let lu = json["suit"] as? [String: Any], let nn = lu["noeuds"] as? Int, let nt = lu["triangles"] as? Int,
+           let echelles = lu["echelles"] as? [Double], echelles.count == 24 {
+            var q = p + sondes * 4
+            if o.count >= q + nn * 32 + nt * 60 {
+                let noeuds = Array(o[q..<(q + nn * 32)])
+                q += nn * 32
+                var geometrie = [Float](repeating: 0, count: nt * 15 + sondes)
+                for k in 0..<(nt * 15) { geometrie[k] = Float(bitPattern: UInt32(o[q + 4 * k]) | UInt32(o[q + 4 * k + 1]) << 8 | UInt32(o[q + 4 * k + 2]) << 16 | UInt32(o[q + 4 * k + 3]) << 24) }
+                for k in 0..<sondes { geometrie[nt * 15 + k] = cielVie[k * 4 + 1] > 127 ? 1 : 0 }
+                var ponctuelles: [SIMD4<Float>] = []
+                for l in ((lu["ponctuelles"] as? [[String: Any]]) ?? []).prefix(${PONCTUELLES_SUIT}) {
+                    let c = (l["couleur"] as? [Double]) ?? [0, 0, 0]
+                    ponctuelles.append(SIMD4(Float((l["x"] as? Double) ?? 0), Float((l["y"] as? Double) ?? 0), Float((l["z"] as? Double) ?? 0), Float((l["portee"] as? Double) ?? 1)))
+                    ponctuelles.append(SIMD4(Float(c.count > 0 ? c[0] : 0), Float(c.count > 1 ? c[1] : 0), Float(c.count > 2 ? c[2] : 0), 0))
+                }
+                suivi = SuiviSoleilHumalis(appareil: appareil, noeuds: noeuds, geometrie: geometrie, triangles: nt, echelles: echelles.map { Float($0) }, ponctuelles: ponctuelles, textures: Array(textures[0..<3]), origine: self.origine, pas: self.pas, taille: (n[0], n[1], n[2]))
+            }
+        }
+        // @suitsoleil:fin
     }
 
     /// Les trois textures de couleur depuis 12 demi-flottants par sonde (a, bx, by, bz en rouge, vert, bleu).
@@ -3468,20 +3496,33 @@ final class SondesHumalis {
     }
 
     /// Les sondes d'une heure : la plus proche des heures cuites, ou le mélange des deux qui l'encadrent.
-    func heure(_ h: Double) {
-        guard heures.count > 1 else { return }
-        if let deja = heureChargee, abs(deja - h) < 1.0 / 60.0 { return }
-        heureChargee = h
+    func melange(_ h: Double) -> [UInt16] {
+        guard heures.count > 1 else { return heures[0] }
         let x = (h.truncatingRemainder(dividingBy: 24) + 24).truncatingRemainder(dividingBy: 24)
         let pas = 24.0 / Double(heures.count)
         let i = Int(x / pas) % heures.count
         let t = Float((x - Double(i) * pas) / pas)
         let a = heures[i], b = heures[(i + 1) % heures.count]
-        if t == 0 { charger(a); return }
+        if t == 0 { return a }
         var r = [UInt16](repeating: 0, count: a.count)
         for k in 0..<a.count { let va = depuisDemi(a[k]); r[k] = versDemi(va + (depuisDemi(b[k]) - va) * t) }
-        charger(r)
+        return r
     }
+
+    func heure(_ h: Double) {
+        guard heures.count > 1 else { return }
+        if suivi != nil { return } // @suitsoleil
+        if let deja = heureChargee, abs(deja - h) < 1.0 / 60.0 { return }
+        heureChargee = h
+        charger(melange(h))
+    }
+    // @suitsoleil:debut
+
+    /// Chaque image : la carte refait une tranche de sondes dans le tampon de commandes de l'image, avant le dessin.
+    func suivre(_ commandes: MTLCommandBuffer, heure h: Double, dirSoleil: SIMD3<Float>, couleurSoleil: SIMD3<Float>, nuages: Float) {
+        suivi?.pas(commandes, heure: h, dirSoleil: dirSoleil, couleurSoleil: couleurSoleil, nuages: nuages) { [unowned self] x in self.melange(x) }
+    }
+    // @suitsoleil:fin
 
     /// Les textures et la place de la grille, pour les pixels de la scène.
     func lier(_ enc: MTLRenderCommandEncoder) {
@@ -3490,6 +3531,124 @@ final class SondesHumalis {
         enc.setFragmentBytes(&v, length: 2 * MemoryLayout<SIMD4<Float>>.stride, index: 2)
     }
 }
+// @suitsoleil:debut
+/// « lumiere indirecte qui suit le soleil » (palier R3, R3d) : le noyau de calcul (écrit une fois, traduit en MSL)
+/// refait une tranche de sondes par image dans le tampon de la grille, puis la recopie dans les textures 3D, dans le
+/// même tampon de commandes que l'image. Le départ, et chaque saut de plus d'une heure, reprennent les heures cuites
+/// (choix C2) ; quand l'heure ne change plus et que la grille a fait ses tours, le noyau se tait.
+final class SuiviSoleilHumalis {
+    private let calcul: MTLComputePipelineState
+    private let copie: MTLComputePipelineState
+    private let appareil: MTLDevice
+    private let noeuds: MTLBuffer
+    private let geometrie: MTLBuffer
+    private var etat: MTLBuffer
+    private let textures: [MTLTexture]
+    private let total: Int
+    private let triangles: Int
+    private let echelles: [Float]
+    private let ponctuelles: [SIMD4<Float>]
+    private let origine: SIMD3<Float>
+    private let pasGrille: Float
+    private let taille: (Int, Int, Int)
+    private var heure: Double? = nil
+    private var debut = 0
+    private var restant = 0
+    private var image = 0
+    private var aRecopier = false
+    #if os(macOS)
+    private let budget = (sondes: ${BUDGET_SUIT.ordinateur.sondes}, rayons: ${BUDGET_SUIT.ordinateur.rayons})
+    #else
+    private let budget = (sondes: ${BUDGET_SUIT.telephone.sondes}, rayons: ${BUDGET_SUIT.telephone.rayons})
+    #endif
+
+    init?(appareil: MTLDevice, noeuds: [UInt8], geometrie: [Float], triangles: Int, echelles: [Float], ponctuelles: [SIMD4<Float>], textures: [MTLTexture], origine: SIMD3<Float>, pas: Float, taille: (Int, Int, Int)) {
+        do {
+            let bibliotheque = try appareil.makeLibrary(source: ${JSON.stringify(mslSuitSoleil())}, options: nil)
+            guard let f1 = bibliotheque.makeFunction(name: "suitSoleilHumalis"), let f2 = bibliotheque.makeFunction(name: "copieSondesHumalis") else { return nil }
+            calcul = try appareil.makeComputePipelineState(function: f1)
+            copie = try appareil.makeComputePipelineState(function: f2)
+        } catch {
+            print("Humalis : le noyau de la lumière qui suit le soleil ne se compile pas (\(error)) ; elle suit les heures cuites.")
+            return nil
+        }
+        let total = taille.0 * taille.1 * taille.2
+        guard let bn = noeuds.isEmpty ? appareil.makeBuffer(length: 32) : noeuds.withUnsafeBytes({ appareil.makeBuffer(bytes: $0.baseAddress!, length: noeuds.count) }),
+              let bg = geometrie.withUnsafeBytes({ appareil.makeBuffer(bytes: $0.baseAddress!, length: max(16, geometrie.count * 4)) }),
+              let be = appareil.makeBuffer(length: total * 48) else { return nil }
+        self.appareil = appareil
+        self.noeuds = bn
+        self.geometrie = bg
+        self.etat = be
+        self.textures = textures
+        self.total = total
+        self.triangles = triangles
+        self.echelles = echelles
+        self.ponctuelles = ponctuelles
+        self.origine = origine
+        self.pasGrille = pas
+        self.taille = taille
+    }
+
+    private func reglages(debut: Int, nombre: Int, heure: Double, dirSoleil: SIMD3<Float>, couleurSoleil: SIMD3<Float>, nuages: Float) -> [SIMD4<Float>] {
+        // Le même rangement que reglagesSuitSoleil (src/cibles/commun/suit-soleil.ts).
+        let x = (heure.truncatingRemainder(dividingBy: 24) + 24).truncatingRemainder(dividingBy: 24)
+        let i = Int(x) % 24
+        let t = Float(x - Double(Int(x)))
+        let echelle = echelles[i] + (echelles[(i + 1) % 24] - echelles[i]) * t
+        var v = [SIMD4<Float>](repeating: .zero, count: ${REGLAGES_SUIT})
+        v[0] = SIMD4(origine.x, origine.y, origine.z, pasGrille)
+        v[1] = SIMD4(Float(taille.0), Float(taille.1), Float(taille.2), Float(total))
+        v[2] = SIMD4(-dirSoleil.x, -dirSoleil.y, -dirSoleil.z, nuages)
+        v[3] = SIMD4(couleurSoleil.x, couleurSoleil.y, couleurSoleil.z, echelle)
+        v[4] = SIMD4(Float(debut), Float(nombre), Float(budget.rayons), Float(image % 4096))
+        v[5] = SIMD4(${BUDGET_SUIT.garde}, Float(ponctuelles.count / 2), Float(triangles), 0)
+        for (k, p) in ponctuelles.enumerated() { v[6 + k] = p }
+        return v
+    }
+
+    private func lancer(_ enc: MTLComputeCommandEncoder, _ p: MTLComputePipelineState, _ nombre: Int) {
+        enc.setComputePipelineState(p)
+        enc.dispatchThreadgroups(MTLSize(width: (nombre + ${GROUPE_SUIT - 1}) / ${GROUPE_SUIT}, height: 1, depth: 1), threadsPerThreadgroup: MTLSize(width: ${GROUPE_SUIT}, height: 1, depth: 1))
+    }
+
+    func pas(_ commandes: MTLCommandBuffer, heure h: Double, dirSoleil: SIMD3<Float>, couleurSoleil: SIMD3<Float>, nuages: Float, melange: (Double) -> [UInt16]) {
+        if heure == nil || abs(h - heure!) > 1 {
+            // Les heures cuites dans un tampon neuf (l'ancien reste à l'image en vol), recopiées dans les textures.
+            let d = melange(h)
+            var f = [Float](repeating: 0, count: total * 12)
+            for k in 0..<min(d.count, f.count) { f[k] = depuisDemi(d[k]) }
+            if let neuf = f.withUnsafeBytes({ appareil.makeBuffer(bytes: $0.baseAddress!, length: f.count * 4) }) { etat = neuf; aRecopier = true }
+        }
+        if heure == nil || abs(h - heure!) >= 1.0 / 60.0 {
+            heure = h
+            restant = ${BUDGET_SUIT.tours} * total
+        }
+        guard (restant > 0 || aRecopier), let enc = commandes.makeComputeCommandEncoder() else { return }
+        enc.setBuffer(noeuds, offset: 0, index: 1)
+        enc.setBuffer(geometrie, offset: 0, index: 2)
+        enc.setBuffer(etat, offset: 0, index: 3)
+        for k in 0..<3 { enc.setTexture(textures[k], index: k) }
+        if aRecopier {
+            var v = reglages(debut: 0, nombre: total, heure: h, dirSoleil: dirSoleil, couleurSoleil: couleurSoleil, nuages: nuages)
+            enc.setBytes(&v, length: v.count * 16, index: 0)
+            lancer(enc, copie, total)
+            aRecopier = false
+        }
+        if restant > 0 {
+            let nombre = min(budget.sondes, total - debut)
+            var v = reglages(debut: debut, nombre: nombre, heure: h, dirSoleil: dirSoleil, couleurSoleil: couleurSoleil, nuages: nuages)
+            enc.setBytes(&v, length: v.count * 16, index: 0)
+            lancer(enc, calcul, nombre)
+            lancer(enc, copie, nombre)
+            debut = (debut + nombre) % total
+            restant -= nombre
+            image += 1
+        }
+        enc.endEncoding()
+    }
+}
+// @suitsoleil:fin
 // @indirecte:fin
 /// Une scène 3d : garde les proportions écrites et suit la largeur de la page ; dessinée par Metal 60 fois par seconde.
 struct Scene3dHumalis: View {
@@ -3503,6 +3662,7 @@ struct Scene3dHumalis: View {
     var mesurer = false // @mesures
     var realiste: ReglagesRealisteHumalis? = nil // @realiste
     var indirecte: String? = nil // @indirecte
+    var suitSoleil = false // @suitsoleil
     var lieux = false // @reflets
     var materiaux: () -> [String: Materiau3dJeu] = { [:] }
     /// La physique (niveau 4) : de quoi créer le monde de la scène, et sa gravité.
@@ -3550,6 +3710,7 @@ struct Scene3dHumalis: View {
         m.idScene = id
         m.mesurer = mesurer // @mesures
         if let realiste { m.activerRealiste(realiste) } // @realiste
+        m.suitSoleil = suitSoleil // @suitsoleil
         if let indirecte { m.activerIndirecte(indirecte) } // @indirecte
         if lieux { m.activerLieux() } // @reflets
         m.fond = fond

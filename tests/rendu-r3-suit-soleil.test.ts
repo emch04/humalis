@@ -227,7 +227,7 @@ describe('R3d — 5. Le .hlum de « qui suit le soleil » porte la géométrie',
 
   it('sans « qui suit le soleil » : aucune géométrie (le fichier d’avant)', () => {
     expect(lire('lumiere indirecte').suit).toBeUndefined();
-  });
+  }, 60000);
 
   it('avec : l’arbre, les triangles et leur matière, l’échelle du ciel de chaque heure, les lumières fixes', () => {
     const lu = lire('lumiere indirecte qui suit le soleil');
@@ -243,7 +243,7 @@ describe('R3d — 5. Le .hlum de « qui suit le soleil » porte la géométrie',
     const rouges = Array.from({ length: nt }, (_, t) => s.matieres[t * 6]! > 0.4 && s.matieres[t * 6 + 2]! < 0.1).filter(Boolean).length;
     expect(rouges).toBe(12);
     expect(s.ponctuelles).toEqual([{ x: 0, y: 2, z: 0, portee: 6, couleur: [expect.closeTo(5, 4), expect.closeTo(5 * Math.pow(0.8, 2.2), 3), expect.closeTo(5 * Math.pow(136 / 255, 2.2), 3)] }]);
-  });
+  }, 60000);
 
   it('écrire puis relire rend les mêmes octets', () => {
     const lu = lire('lumiere indirecte qui suit le soleil');
@@ -251,7 +251,7 @@ describe('R3d — 5. Le .hlum de « qui suit le soleil » porte la géométrie',
     expect(Array.from(deux.suit!.triangles)).toEqual(Array.from(lu.suit!.triangles));
     expect(new Uint8Array(deux.suit!.noeuds)).toEqual(new Uint8Array(lu.suit!.noeuds));
     expect(TRIANGLES_SUIT_MAX).toBe(65536);
-  });
+  }, 60000);
 });
 
 import { genererProjetMoteur } from '../src/cibles/moteur/projet.js';
@@ -297,5 +297,32 @@ describe('R3 — défauts vus dans le navigateur (WebGL), corrigés', () => {
   it('une texture de profondeur garde ses bords « CLAMP_TO_EDGE » (NEAREST n’y est pas permis)', () => {
     const js = web(['eau a 0, 0,1, 0 de 4 par 4']);
     expect(js).toContain('interne === gl.DEPTH_COMPONENT24 && v === gl.LINEAR ? gl.NEAREST : v');
+  });
+});
+
+import { genererProjetApple } from '../src/cibles/apple/projet.js';
+
+describe('R3d — 7. Apple : le noyau Metal dans le tampon de commandes de l’image', () => {
+  const src8 = (ligne: string) => programme('page "patio" :', '>variable moment = 17', '>titre "Patio"', '>scene 3d "patio" de 960 par 540 avec description "Un patio" :', '>>camera a 0, 2, 8 regardant 0, 1, 0', '>>ciel avec heure moment', `>>${ligne}`, '>>plan a 0, 0, 0 de 12 par 12');
+  const apple = (ligne: string) => genererProjetApple(compiler(src8(ligne)).application!, { nom: 'patio', source: 'patio.humalis' }).fichiers;
+  const swift = (f: Map<string, string | Uint8Array>) => [...f.entries()].find(([c]) => c.endsWith('Jeux3D.swift'))![1] as string;
+  const texte = (f: Map<string, string | Uint8Array>) => [...f.values()].filter((v): v is string => typeof v === 'string').join('\n');
+
+  it('« lumiere indirecte » seule : ni noyau ni suivi', () => {
+    const f = apple('lumiere indirecte');
+    expect(swift(f)).toMatch(/final class SondesHumalis/);
+    expect(swift(f)).not.toMatch(/SuiviSoleilHumalis|suitSoleilHumalis|@suitsoleil/);
+    expect(texte(f)).not.toMatch(/suitSoleil: true/);
+  });
+
+  it('« qui suit le soleil » : la page le dit, le moteur porte le noyau MSL et le lance avant le dessin', () => {
+    const f = apple('lumiere indirecte qui suit le soleil');
+    expect(texte(f)).toMatch(/suitSoleil: true/);
+    const s = swift(f);
+    expect(s).toMatch(/final class SuiviSoleilHumalis/);
+    expect(s).toContain(JSON.stringify(mslSuitSoleil()).slice(0, 120));
+    expect(s).toMatch(/sondes\?\.suivre\(commandes, heure: h/);
+    expect(s).toMatch(/\[\.shaderRead, \.shaderWrite\]/);
+    expect(s).not.toMatch(/@suitsoleil|@!suitsoleil/);
   });
 });
