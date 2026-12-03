@@ -19,7 +19,7 @@ import { appliquerExigence, resumerQualite } from './analyse/diagnosticsQualite.
 import { prevenirDesTuiles } from './analyse/carte.js';
 import { verifierVueWebPourLaCible } from './cibles/commun/vue-web.js';
 import { cheminsDesPages, genererProjetWeb, genererComposantsWeb, verifierPourLeWeb, adressesDeRequetes, MARQUE } from './cibles/web/projet.js';
-import { genererProjetServeur, MARQUE_SERVEUR } from './cibles/serveur/projet.js';
+import { genererProjetServeur, MARQUE_SERVEUR, politiqueDuDossier } from './cibles/serveur/projet.js';
 import { fichiersEntree } from './cibles/serveur/entree.js';
 import { simplifier } from './analyse/elements.js';
 import { rapportJson } from './analyse/json.js';
@@ -1652,7 +1652,11 @@ function compileServices(application: Application, chemin: string, sortie: strin
   for (const s of choisis) if (!dossierLibre(dossierDe(s.nom), MARQUE_SERVEUR)) return 1;
   if (service === undefined && !dossierLibre(join(sortie, 'entree'), MARQUE_SERVEUR)) return 1;
   for (const s of choisis) {
-    const fichiers = genererProjetServeur(s, { nom: s.nom, source: basename(chemin), chemins: cheminsDesPages(application), textesSources });
+    // C2, C3 : un dossier neuf signe en hybride ; un dossier produit avant le post-quantique passe en transition datée.
+    const marque = join(dossierDe(s.nom), MARQUE_SERVEUR);
+    const politiqueParDefaut = politiqueDuDossier(existsSync(marque) ? readFileSync(marque, 'utf8') : undefined);
+    if (politiqueParDefaut.politique === 'transition') console.error(`Service « ${s.nom} » : produit avant les signatures hybrides, il passe en transition jusqu'au ${politiqueParDefaut.jusqua} (voir LISEZMOI.md : donner à chaque service ses deux clés).`);
+    const fichiers = genererProjetServeur(s, { nom: s.nom, source: basename(chemin), chemins: cheminsDesPages(application), textesSources, politiqueParDefaut });
     ecrire(dossierDe(s.nom), fichiers);
     console.error(`Service « ${s.nom} » écrit dans « ${dossierDe(s.nom)} » (${fichiers.size} fichiers).`);
   }
@@ -1683,15 +1687,17 @@ relais « entree », une seule adresse publique devant eux. « ${comptes} » gar
 cd ${dossier(comptes)} && npm install && npm run cles    # la clé des jetons : privée (ce service), publique (les autres)
 \`\`\`
 
-Puis, dans chaque service, \`npm install && npm run cle-service\` : la clé avec laquelle il signe ses appels et ses
-messages. Sa clé privée (\`HUMALIS_SERVICE_CLE_PRIVEE\`) reste dans son .env ; sa clé publique va dans le .env de chacun
-des autres (\`HUMALIS_SERVICE_<NOM>_CLE\`). Aucun secret n'est partagé : un service ne peut pas signer au nom d'un autre.
+Puis, dans chaque service, \`npm install && npm run cle-service\` : ses deux clés, ES256 et ML-DSA-65 (post-quantique),
+avec lesquelles il signe ses appels et ses messages (les deux signatures sont exigées). Ses clés privées
+(\`HUMALIS_SERVICE_CLE_PRIVEE\`) restent dans son .env ; ses clés publiques vont dans le .env de chacun des autres
+(\`HUMALIS_SERVICE_<NOM>_CLE\`). Aucun secret n'est partagé : un service ne peut pas signer au nom d'un autre. Node 24.8 au moins.
 
-Changer une clé sans coupure : chez les autres services, la nouvelle clé publique se met devant l'ancienne (séparées
-par une virgule) ; puis le service prend sa nouvelle clé privée ; puis l'ancienne clé publique se retire. Une clé qui a
-fui : son identifiant (affiché par \`npm run cle-service\`) dans \`HUMALIS_SECURITE_CLES_REVOQUEES\`, dans chaque service.
-Un projet déjà déployé avec une version d'avant l'enveloppe : \`HUMALIS_SECURITE_POLITIQUE=transition\` et
-\`HUMALIS_SECURITE_TRANSITION_JUSQUA=<date>\` le temps de mettre à jour chaque service, puis \`classique\`.
+Changer une clé sans coupure : chez les autres services, les nouvelles clés publiques se mettent devant les anciennes
+(séparées par des virgules) ; puis le service prend ses nouvelles clés privées ; puis les anciennes se retirent. Une clé
+qui a fui : son identifiant (affiché par \`npm run cle-service\`) dans \`HUMALIS_SECURITE_CLES_REVOQUEES\`, dans chaque
+service. Un projet produit avant les signatures hybrides passe de lui-même en transition à la compilation suivante
+(jusqu'à une date écrite dans \`.humalis-projet\`) : donne à chaque service ses deux clés, puis
+\`HUMALIS_SECURITE_POLITIQUE=hybride\` (voir le guide, « Changer de clé »).
 
 ## 2. Chaque service
 
