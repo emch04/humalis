@@ -154,10 +154,31 @@ static HValeur hx_attribut_lu(HLecteurXml *x, const char *nom) {
   return v;
 }
 
+/* Au-delà de ce nombre d’attributs, les doublons se cherchent une fois, dans les noms triés : comparer chaque attribut
+   à tous les précédents coûtait n²/2 comparaisons (40 000 attributs, 10 secondes). */
+#define H_XML_ATTRIBUTS_COMPARES 32u
+
+static int hx_comparer_noms(const void *a, const void *b) {
+  const HTexte *g = *(const HTexte *const *)a, *d = *(const HTexte *const *)b;
+  if (g->octets != d->octets) return g->octets < d->octets ? -1 : 1;
+  return memcmp(g->car, d->car, g->octets);
+}
+
+static void hx_verifier_doublons(HValeur attributs, HValeur ligne) {
+  HListe *liste = h_l(attributs);
+  if (liste->nombre <= H_XML_ATTRIBUTS_COMPARES) return;
+  HTexte **noms = h_bloc(liste->nombre * sizeof *noms);
+  for (size_t i = 0; i < liste->nombre; i++) noms[i] = h_t(h_l(liste->elements[i])->elements[0]);
+  qsort(noms, liste->nombre, sizeof *noms, hx_comparer_noms);
+  for (size_t i = 1; i < liste->nombre; i++) {
+    if (hx_comparer_noms(&noms[i - 1], &noms[i]) == 0) hx_refuser(ligne, "un attribut est présent deux fois", noms[i]->car);
+  }
+}
+
 static void hx_ajouter_attribut(HValeur attributs, HValeur cle, HValeur valeur, HValeur ligne, const char *nom) {
   HTexte *c = hx_texte(cle, ligne, nom);
   HListe *liste = h_l(attributs);
-  for (size_t i = 0; i < liste->nombre; i++) {
+  for (size_t i = 0; i < liste->nombre && liste->nombre < H_XML_ATTRIBUTS_COMPARES; i++) {
     if (hx_egal(h_l(liste->elements[i])->elements[0], cle)) hx_refuser(ligne, "un attribut est présent deux fois", h_t(cle)->car);
   }
   if (!hx_nom_valide(c->car, c->octets)) hx_refuser(ligne, "nom d’attribut XML invalide", c->car);
@@ -220,8 +241,14 @@ static HValeur hx_lire_element(HLecteurXml *x, unsigned profondeur) {
   HXml *element = (HXml *)valeur.v.o;
   for (;;) {
     bool espace = hx_blancs(x);
-    if (hx_prendre(x, "/>")) return valeur;
-    if (hx_prendre(x, ">")) break;
+    if (hx_prendre(x, "/>")) {
+      hx_verifier_doublons(attributs, x->ligne);
+      return valeur;
+    }
+    if (hx_prendre(x, ">")) {
+      hx_verifier_doublons(attributs, x->ligne);
+      break;
+    }
     if (!espace) hx_refuser(x->ligne, "séparez les attributs par un espace", nom_c);
     HValeur cle = hx_lire_nom(x);
     hx_ajouter_attribut(attributs, cle, hx_attribut_lu(x, nom_c), x->ligne, nom_c);
@@ -283,6 +310,7 @@ HValeur h_creer_xml(HValeur nom, HValeur texte, HValeur paires, HValeur ligne) {
     const HValeur *membres = h_l(paire)->elements;
     hx_ajouter_attribut(attributs, membres[0], membres[1], ligne, n->car);
   }
+  hx_verifier_doublons(attributs, ligne);
   HValeur valeur = hx_neuf(nom, attributs);
   if (texte.genre != H_RIEN) {
     hx_verifier_texte(hx_texte(texte, ligne, n->car), ligne, n->car);

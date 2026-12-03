@@ -159,17 +159,20 @@ export function decoderPngGris(octets: Uint8Array, fichier: string): ImageGrise 
     compresse.set(c, off);
     off += c.byteLength;
   }
-  let brut: Buffer;
-  try {
-    brut = inflateSync(compresse);
-  } catch {
-    throw new Error(`« ${fichier} » : les données compressées PNG sont corrompues.`);
-  }
-
   const canaux = typeCouleur === 0 ? 1 : 2; // gris seul ou gris + alpha (on lit le canal gris)
   const octetsParCanal = profondeur / 8;
   const bpp = canaux * octetsParCanal;
   const stride = largeur * bpp;
+  // Jamais plus que l'image n'en demande : une bombe de décompression est refusée avant de remplir la mémoire.
+  let brut: Buffer;
+  try {
+    brut = inflateSync(compresse, { maxOutputLength: hauteur * (1 + stride) });
+  } catch (erreur) {
+    if ((erreur as NodeJS.ErrnoException).code === 'ERR_BUFFER_TOO_LARGE') {
+      throw new Error(`« ${fichier} » : les données PNG décompressées dépassent la taille de l’image (${hauteur * (1 + stride)} octets).`);
+    }
+    throw new Error(`« ${fichier} » : les données compressées PNG sont corrompues.`);
+  }
   if (brut.byteLength < hauteur * (1 + stride)) {
     throw new Error(`« ${fichier} » : données PNG tronquées.`);
   }
@@ -378,7 +381,7 @@ export function lireHterr(octets: Uint8Array, nom = 'terrain.hterr'): DonneesHte
   const longueurJson = vue.getUint32(8, true);
   const debut = 12 + longueurJson;
   if (debut > octets.byteLength) throw new Error(`« ${nom} » : en-tête .hterr tronqué.`);
-  const json = JSON.parse(new TextDecoder().decode(octets.subarray(12, debut))) as {
+  let json: {
     colonnes: number;
     lignes: number;
     profondeurSource: 8 | 16;
@@ -390,7 +393,17 @@ export function lireHterr(octets: Uint8Array, nom = 'terrain.hterr'): DonneesHte
     hauteurs: [number, number];
     normales: [number, number];
   };
-  const lireF32 = ([off, count]: [number, number]): Float32Array => {
+  try {
+    json = JSON.parse(new TextDecoder().decode(octets.subarray(12, debut)));
+  } catch {
+    throw new Error(`« ${nom} » : l’en-tête JSON du .hterr ne se lit pas.`);
+  }
+  if (!json || typeof json !== 'object') throw new Error(`« ${nom} » : l’en-tête JSON du .hterr ne se lit pas.`);
+  const lireF32 = (plage: unknown): Float32Array => {
+    const [off, count] = Array.isArray(plage) ? plage : [];
+    if (!Number.isSafeInteger(off) || !Number.isSafeInteger(count) || off < 0 || count < 0 || debut + off + count * 4 > octets.byteLength) {
+      throw new Error(`« ${nom} » : une plage de valeurs du .hterr sort du fichier.`);
+    }
     const out = new Float32Array(count);
     for (let i = 0; i < count; i++) out[i] = vue.getFloat32(debut + off + i * 4, true);
     return out;

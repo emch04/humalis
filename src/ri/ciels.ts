@@ -61,7 +61,7 @@ function decoderHdr(octets: Uint8Array, fichier: string): ImageLineaire {
   const hauteur = Number(m[2]);
   const inverserX = m[3] === '-';
   const largeur = Number(m[4]);
-  if (!largeur || !hauteur || largeur > 16384 || hauteur > 8192) {
+  if (!largeur || !hauteur || largeur > LARGEUR_MAX_CIEL || hauteur > HAUTEUR_MAX_CIEL) {
     throw new Error(`« ${fichier} » : dimensions .hdr hors limites (${largeur}×${hauteur}).`);
   }
 
@@ -169,6 +169,9 @@ function decoderPng(octets: Uint8Array, fichier: string): ImageLineaire {
   if (!largeur || !hauteur || idats.length === 0) throw new Error(`« ${fichier} » : image PNG incomplète.`);
   const canaux = typeCouleur === 0 ? 1 : typeCouleur === 2 ? 3 : typeCouleur === 3 ? 1 : typeCouleur === 4 ? 2 : typeCouleur === 6 ? 4 : 0;
   if (!canaux) throw new Error(`« ${fichier} » : type de couleur PNG inconnu (${typeCouleur}).`);
+  if (largeur > LARGEUR_MAX_CIEL || hauteur > HAUTEUR_MAX_CIEL) {
+    throw new Error(`« ${fichier} » fait ${largeur}×${hauteur} pixels : un ciel mesure au plus ${LARGEUR_MAX_CIEL}×${HAUTEUR_MAX_CIEL} pixels.`);
+  }
 
   const compresse = new Uint8Array(idats.reduce((s, c) => s + c.byteLength, 0));
   let off = 0;
@@ -176,10 +179,10 @@ function decoderPng(octets: Uint8Array, fichier: string): ImageLineaire {
     compresse.set(c, off);
     off += c.byteLength;
   }
-  const brut = inflateSync(compresse);
   const octetsParCanal = profondeur / 8;
   const bpp = canaux * octetsParCanal;
   const stride = largeur * bpp;
+  const brut = decompresserPng(compresse, hauteur * (1 + stride), fichier);
   if (brut.byteLength < hauteur * (1 + stride)) throw new Error(`« ${fichier} » : données PNG tronquées.`);
 
   const decomp = new Uint8Array(hauteur * stride);
@@ -244,6 +247,22 @@ const ZIGZAG = [
 interface TableHuffman {
   codes: Map<number, number>;
   longueurs: number[];
+}
+
+/** Les dimensions maximales d'un ciel panoramique (HDR, PNG, JPEG) : une image équirectangulaire de 16 K. */
+const LARGEUR_MAX_CIEL = 16384;
+const HAUTEUR_MAX_CIEL = 8192;
+
+/** Les données PNG décompressées, jamais plus que l'image n'en demande : une bombe de décompression est refusée. */
+function decompresserPng(compresse: Uint8Array, attendu: number, fichier: string): Buffer {
+  try {
+    return inflateSync(compresse, { maxOutputLength: Math.max(1, attendu) });
+  } catch (erreur) {
+    if ((erreur as NodeJS.ErrnoException).code === 'ERR_BUFFER_TOO_LARGE') {
+      throw new Error(`« ${fichier} » : les données PNG décompressées dépassent la taille de l’image (${attendu} octets).`);
+    }
+    throw new Error(`« ${fichier} » : les données compressées PNG sont corrompues.`);
+  }
 }
 
 function construireHuffman(comptes: Uint8Array, symboles: Uint8Array): TableHuffman {
@@ -353,11 +372,19 @@ function decoderJpeg(octets: Uint8Array, fichier: string): ImageLineaire {
       hauteur = (octets[pos + 3]! << 8) | octets[pos + 4]!;
       largeur = (octets[pos + 5]! << 8) | octets[pos + 6]!;
       const nComp = octets[pos + 7]!;
+      if ((nComp !== 1 && nComp !== 3) || len < 8 + 3 * nComp) throw new Error(`« ${fichier} » : en-tête d’image JPEG invalide (${nComp} composantes).`);
+      if (largeur > LARGEUR_MAX_CIEL || hauteur > HAUTEUR_MAX_CIEL) {
+        throw new Error(`« ${fichier} » fait ${largeur}×${hauteur} pixels : un ciel mesure au plus ${LARGEUR_MAX_CIEL}×${HAUTEUR_MAX_CIEL} pixels.`);
+      }
       let p = pos + 8;
       for (let i = 0; i < nComp; i++) {
         const id = octets[p++]!;
         const ech = octets[p++]!;
         const qt = octets[p++]!;
+        // Un facteur nul rendait la largeur d'un bloc nulle : la conversion bouclait sans fin.
+        if (ech >> 4 < 1 || ech >> 4 > 4 || (ech & 15) < 1 || (ech & 15) > 4) {
+          throw new Error(`« ${fichier} » : facteur d’échantillonnage JPEG invalide (${ech >> 4}×${ech & 15}, de 1 à 4 attendu).`);
+        }
         composantes.push({ id, h: ech >> 4, v: ech & 15, qt, dc: 0, ac: 0, pred: 0 });
       }
     } else if (marqueur === 0xda) {
@@ -387,7 +414,9 @@ function decoderJpeg(octets: Uint8Array, fichier: string): ImageLineaire {
   let bitCount = 0;
   const lireBit = (): number => {
     if (bitCount === 0) {
-      if (fluxPos >= octets.byteLength) return 0;
+      // Des données qui s'arrêtent avant la fin de l'image : un fichier de quelques octets ne fait plus décoder des
+      // millions de blocs à partir de zéros.
+      if (fluxPos >= octets.byteLength) throw new Error(`« ${fichier} » : image JPEG tronquée (les données s’arrêtent avant la fin de l’image).`);
       let o = octets[fluxPos++]!;
       if (o === 0xff && fluxPos < octets.byteLength) {
         const suiv = octets[fluxPos]!;
