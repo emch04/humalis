@@ -52,7 +52,7 @@ export type GenreForme = 'rectangle' | 'cercle' | 'ligne' | 'image' | 'texte' | 
  * physique) ajoute `vehicule` (« vehicule a … avec modele "voiture.glb" et masse 1200 et 4 roues de rayon 0,35 ») et
  * `personnage` (« personnage a heros.x, heros.y, heros.z de 1,8 metres »).
  */
-export type GenreForme3d = 'vue' | 'poursuite' | 'modele' | 'modeles' | 'cube' | 'sphere' | 'plan' | 'soleil' | 'lumiere' | 'ambiante' | 'natif' | 'vehicule' | 'personnage' | 'ciel' | 'brouillard' | 'terrain' | 'zone' | 'morceau' | 'navigation' | 'son' | 'acoustique' | 'repere' | 'miseAuPoint';
+export type GenreForme3d = 'vue' | 'poursuite' | 'modele' | 'modeles' | 'cube' | 'sphere' | 'plan' | 'soleil' | 'lumiere' | 'ambiante' | 'natif' | 'vehicule' | 'personnage' | 'ciel' | 'brouillard' | 'terrain' | 'zone' | 'morceau' | 'navigation' | 'son' | 'acoustique' | 'repere' | 'miseAuPoint' | 'reflets' | 'eau';
 
 /** Une forme d'une scène : « rectangle a x, y de 40 par 10 », « cercle a x, y de rayon 8 »… */
 export interface FormeScene {
@@ -189,6 +189,11 @@ export interface FormeScene {
   // ─── Palier R2 du rendu réaliste : la mise au point (phrase 65) ───
   /** « mise au point sur voiture avec flou 0,4 » (la fiche dans `suivi`) ou « mise au point a 12 metres » (dans `distance`) : le flou, de 0 à 1. */
   flou?: Expression;
+  // ─── Palier R3 du rendu réaliste : l'eau et les rayons du soleil (phrases 69 et 70) ───
+  /** « eau … avec vagues 0,3 » : de 0 (miroir) à 1 (mer agitée). */
+  vagues?: Expression;
+  /** « brouillard entre 20 et 160 metres avec rayons du soleil » : les rayons du soleil dans le brouillard. */
+  rayons?: true;
   ligne: number;
 }
 
@@ -240,6 +245,17 @@ export interface RenduRealiste {
   halo?: Expression;
   sansHalo?: true;
   sansContact?: true;
+  ligne: number;
+}
+
+/**
+ * « lumiere indirecte » (palier R3, phrase 67) : une ligne par scène 3d. La lumière qui rebondit est calculée à la
+ * compilation dans une grille de sondes ; « qui suit le soleil » la recalcule sur la carte graphique quand l'heure du
+ * ciel change.
+ */
+export interface LumiereIndirecte {
+  type: 'LumiereIndirecte';
+  suitLeSoleil?: true;
   ligne: number;
 }
 

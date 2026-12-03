@@ -1733,6 +1733,9 @@ class AnalysePage {
       case 'Etalonnage':
         this.jeux.ligneRealiste(instruction);
         return;
+      case 'LumiereIndirecte':
+        this.jeux.ligneIndirecte(instruction.ligne);
+        return;
       case 'FormeScene':
         this.jeux.forme(instruction);
         if (instruction.corps) this.sousBloc(instruction.corps, 'vue', place);

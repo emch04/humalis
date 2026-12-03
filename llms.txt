@@ -1710,6 +1710,32 @@ serveur "boutique" :
 - HUM-1596 Une force d’étalonnage hors de 0 à 100 % : la force de l’étalonnage va de 0 à 100 %
 - HUM-1597 Une distance de mise au point nulle ou négative : la distance de la mise au point est plus grande que 0
 - HUM-1598 Un flou hors de 0 à 1 : le flou va de 0 à 1
+- HUM-1599 La lumière indirecte qui suit autre chose que le soleil : la lumière indirecte suit le soleil, et seulement lui
+- HUM-1600 Un mot de trop après « lumiere indirecte » : est de trop : on écrit lumiere indirecte
+- HUM-1601 Une taille manquante pour l’eau ou un lieu de reflets : il manque une taille, en mètres
+- HUM-1602 Une taille dans une autre unité que le mètre : ne va pas ici : eau a 0, 0, -200
+- HUM-1603 Une place qui n’a pas ses trois nombres : une place a trois nombres séparés par une virgule et une espace (x, y, z) : eau a
+- HUM-1604 Un lieu de reflets sans sa place : il manque la place, trois nombres (x, y, z) : reflets a
+- HUM-1605 Un lieu de reflets dont la taille ne suit pas « dans » : un lieu de reflets dit sa taille après « dans »
+- HUM-1606 Des tailles sans « par » entre elles : les tailles sont séparées par « par » : eau a
+- HUM-1607 Un lieu de reflets avec deux tailles : un lieu de reflets a trois tailles
+- HUM-1608 Une eau sans sa taille : l’eau a sa taille, largeur par profondeur
+- HUM-1609 Des vagues sans leur force : il manque la force des vagues
+- HUM-1610 Un réglage inconnu sur l’eau : ne se règle pas sur l’eau
+- HUM-1611 Un mot de trop après l’eau ou un lieu de reflets : est de trop : eau a 0, 0, -200
+- HUM-1612 « rayons » sans « du soleil » : on écrit « rayons du soleil »
+- HUM-1613 « lumiere indirecte » dans un « si » : vaut pour toute la scène
+- HUM-1614 Un lieu de reflets dans un « si » ou un « pour chaque » : écrivez-le au premier niveau de la scène
+- HUM-1582 « lumiere indirecte » dans une scène 2d : « lumiere indirecte » ne va que dans une scène 3d
+- HUM-1615 Deux lignes « lumiere indirecte » dans une scène : une seule ligne « lumiere indirecte » par scène
+- HUM-1616 « qui suit le soleil » sans ciel à heure : « qui suit le soleil » suit l’heure du ciel
+- HUM-1617 Un soleil qui tourne avec la lumière indirecte : la direction du soleil change pendant la partie
+- HUM-1618 Plus de 8 lieux de reflets dans une scène : lieux de reflets au plus
+- HUM-1619 Des rayons du soleil sans soleil : les rayons du soleil demandent un soleil
+- HUM-1620 Des rayons du soleil sans les ombres du soleil : ajoutez « et ombres » au soleil
+- HUM-1621 Un lieu de reflets qui bouge : sa place et sa taille sont des nombres écrits
+- HUM-1622 Une force de vagues hors de 0 à 1 : les vagues vont de 0 à 1
+- HUM-1623 « lumiere indirecte » hors d’une scène : « lumiere indirecte » s’écrit dans une scène 3d
 - HUM-1455 « modeles … selon » mal écrit : demande la liste des placements après « selon »
 - HUM-1456 Un réglage inconnu sur « modeles » : ne se règle pas sur « modeles »
 - HUM-1457 « modele lointain » mal écrit : indique sa distance de bascule après « apres »
