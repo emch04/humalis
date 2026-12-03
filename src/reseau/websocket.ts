@@ -71,6 +71,11 @@ export function accepterWebsocket(req: IncomingMessage, socket: Duplex, tete: Bu
   socket.write(`HTTP/1.1 101 Switching Protocols\r\nUpgrade: websocket\r\nConnection: Upgrade\r\nSec-WebSocket-Accept: ${accepte}\r\n\r\n`);
   const decodeur = new TextDecoder('utf-8', { fatal: true });
   let tampon: Buffer = tete.length > 0 ? Buffer.from(tete) : Buffer.alloc(0);
+  // Les morceaux reçus attendent ici que la trame en cours soit entière (« besoin » octets) : recopier tout le tampon à
+  // chaque morceau coûtait au carré (une trame de 64 Kio envoyée octet par octet : 3 secondes du serveur).
+  let enAttente: Buffer[] = [];
+  let octetsEnAttente = 0;
+  let besoin = 2;
   let morceaux: Buffer[] = [];
   let taille = 0;
   let enCours = false;
@@ -114,7 +119,10 @@ export function accepterWebsocket(req: IncomingMessage, socket: Duplex, tete: Bu
 
   const lire = () => {
     while (!fini) {
-      if (tampon.length < 2) return;
+      if (tampon.length < 2) {
+        besoin = 2;
+        return;
+      }
       const premier = tampon[0]!;
       const second = tampon[1]!;
       const finale = (premier & 0x80) !== 0;
@@ -125,18 +133,27 @@ export function accepterWebsocket(req: IncomingMessage, socket: Duplex, tete: Bu
       if ((premier & 0x70) !== 0) return fermer(1002, 'bits réservés');
       if (!masque) return fermer(1002, 'trame non masquée');
       if (longueur === 126) {
-        if (tampon.length < 4) return;
+        if (tampon.length < 4) {
+          besoin = 4;
+          return;
+        }
         longueur = tampon.readUInt16BE(2);
         debut = 4;
       } else if (longueur === 127) {
-        if (tampon.length < 10) return;
+        if (tampon.length < 10) {
+          besoin = 10;
+          return;
+        }
         const grande = tampon.readBigUInt64BE(2);
         if (grande > BigInt(TAILLE_MAX_WEBSOCKET)) return fermer(1009, 'message trop grand');
         longueur = Number(grande);
         debut = 10;
       }
       if (longueur > TAILLE_MAX_WEBSOCKET) return fermer(1009, 'message trop grand');
-      if (tampon.length < debut + 4 + longueur) return;
+      if (tampon.length < debut + 4 + longueur) {
+        besoin = debut + 4 + longueur;
+        return;
+      }
       const cle = tampon.subarray(debut, debut + 4);
       const donnees = Buffer.from(tampon.subarray(debut + 4, debut + 4 + longueur));
       for (let i = 0; i < donnees.length; i++) donnees[i]! ^= cle[i & 3]!;
@@ -182,8 +199,13 @@ export function accepterWebsocket(req: IncomingMessage, socket: Duplex, tete: Bu
   };
 
   socket.on('data', (morceau: Buffer) => {
-    tampon = tampon.length === 0 ? morceau : Buffer.concat([tampon, morceau]);
-    if (tampon.length > TAILLE_MAX_WEBSOCKET + 14 + EN_ATTENTE_MAX) return terminer();
+    enAttente.push(morceau);
+    octetsEnAttente += morceau.length;
+    if (tampon.length + octetsEnAttente > TAILLE_MAX_WEBSOCKET + 14 + EN_ATTENTE_MAX) return terminer();
+    if (tampon.length + octetsEnAttente < besoin) return;
+    tampon = tampon.length === 0 && enAttente.length === 1 ? morceau : Buffer.concat([tampon, ...enAttente]);
+    enAttente = [];
+    octetsEnAttente = 0;
     lire();
   });
   socket.on('close', terminer);
