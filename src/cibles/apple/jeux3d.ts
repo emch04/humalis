@@ -10,6 +10,7 @@ import { FINIR_COPIE, FLOU_DEFAUT, versHauteDynamique } from '../commun/rendu-re
 import { UNITES_SONDES, versIndirecte } from '../commun/lumiere-indirecte.js';
 import { CASES_EAU, mslEau } from '../commun/eau.js';
 import { mslRayons } from '../commun/rayons.js';
+import { UNITES_LIEUX, versReflets } from '../commun/reflets.js';
 import { BUDGET_ENVOI_GPU_MS, BUDGET_ENVOI_GPU_OCTETS, MARGE_DECHARGEMENT_ZONE, RAYON_DECOR, SEUIL_TRANCHE_TEXTURE } from '../commun/zones3d.js';
 
 /** Un nombre en précision simple pour MSL : « 1.0f » (« 1f » n'est pas un nombre en MSL). */
@@ -1387,6 +1388,13 @@ struct Hscene3dHumalis {
     private var imageRayons: MTLTexture?
     private var profondeurRayons: MTLTexture?
     // @rayons:fin
+    // @reflets:debut
+    /// Les lieux de reflets (palier R3) : leurs cartes cube, capturées depuis leur centre.
+    var lieuxReflets = false
+    private var cartesLieux: [String: (tex: MTLTexture, pas: Int, heure: Double)] = [:]
+    private var profondeurLieux: MTLTexture?
+    private var lieuxActifs: [(c: SIMD3<Float>, d: SIMD3<Float>, tex: MTLTexture)] = []
+    // @reflets:fin
     /// La physique (niveau 4) : le monde de la scène, et sa gravité relue à chaque image.
     var monde: MondePhysique3d?
     var gravite: () -> Double = { 9.81 }
@@ -1654,6 +1662,66 @@ struct Hscene3dHumalis {
     }
 
     // @rayons:fin
+    // @reflets:debut
+    /// Les lieux de reflets (palier R3, phrase 68) : les programmes de la scène passent en « reflets » (avec la lumière
+    /// indirecte s'il y en a) ; ceux de la matière R1 sont refaits au prochain besoin.
+    func activerLieux() {
+        guard !lieuxReflets else { return }
+        do {
+            let ind = false // @!indirecte
+            let ind = sondes != nil // @indirecte
+            let hd = false // @!realiste
+            let hd = chaine != nil // @realiste
+            let source = ind ? (hd ? ${JSON.stringify(versReflets(MSL_HD_IND, 'msl'))} : ${JSON.stringify(versReflets(MSL_IND, 'msl'))}) : (hd ? ${JSON.stringify(versReflets(MSL_HD, 'msl'))} : ${JSON.stringify(versReflets(MSL, 'msl'))})
+            let bibliotheque = try appareil.makeLibrary(source: source, options: nil)
+            let sommets = MTLVertexDescriptor()
+            for (i, taille) in [(0, 3), (1, 3), (2, 2)] {
+                sommets.attributes[i].format = taille == 3 ? .float3 : .float2
+                sommets.attributes[i].bufferIndex = i
+                sommets.layouts[i].stride = taille * 4
+            }
+            let sommetsPeau = MTLVertexDescriptor()
+            for (i, taille) in [(0, 3), (1, 3), (2, 2), (3, 4), (4, 4)] {
+                sommetsPeau.attributes[i].format = taille == 4 ? .float4 : (taille == 3 ? .float3 : .float2)
+                sommetsPeau.attributes[i].bufferIndex = i
+                sommetsPeau.layouts[i].stride = taille * 4
+            }
+            func pipeline(_ sommet: String, _ descripteur: MTLVertexDescriptor) throws -> MTLRenderPipelineState {
+                let d = MTLRenderPipelineDescriptor()
+                d.vertexFunction = bibliotheque.makeFunction(name: sommet)
+                d.fragmentFunction = bibliotheque.makeFunction(name: "pixelsHumalis")
+                d.vertexDescriptor = descripteur
+                d.colorAttachments[0].pixelFormat = hd ? .rgba16Float : .bgra8Unorm
+                d.depthAttachmentPixelFormat = .depth32Float
+                return try appareil.makeRenderPipelineState(descriptor: d)
+            }
+            dessin = try pipeline("sommetsHumalis", sommets)
+            dessinPeau = try pipeline("sommetsPeauHumalis", sommetsPeau)
+            dessinInstances = try pipeline("sommetsInstancesHumalis", sommets)
+        } catch {
+            print("Humalis : le programme de dessin 3d des reflets ne se compile pas : \(error)")
+            return
+        }
+        matiereEssayee = false
+        dessinMatiere = nil
+        lieuxReflets = true
+    }
+
+    /// Les deux lieux les plus proches de la caméra (le plus petit d'abord), pour les pixels de la scène.
+    private func lierLieux(_ enc: MTLRenderCommandEncoder, _ oeil: SIMD3<Double>) {
+        let o = SIMD3<Float>(Float(oeil.x), Float(oeil.y), Float(oeil.z))
+        let proches = Array(lieuxActifs.sorted { simd_length($0.c - o) < simd_length($1.c - o) }.prefix(2)).sorted { $0.d.x * $0.d.y * $0.d.z < $1.d.x * $1.d.y * $1.d.z }
+        var v = [SIMD4<Float>](repeating: .zero, count: 4)
+        for (k, a) in proches.enumerated() {
+            v[k * 2] = SIMD4(a.c.x, a.c.y, a.c.z, 7)
+            v[k * 2 + 1] = SIMD4(a.d.x, a.d.y, a.d.z, a.tex.pixelFormat == .rgba16Float ? 0 : 1)
+            enc.setFragmentTexture(a.tex, index: k == 0 ? ${UNITES_LIEUX[0]} : ${UNITES_LIEUX[1]})
+        }
+        for k in proches.count..<2 { enc.setFragmentTexture(cubeVide, index: k == 0 ? ${UNITES_LIEUX[0]} : ${UNITES_LIEUX[1]}) }
+        enc.setFragmentBytes(&v, length: 4 * MemoryLayout<SIMD4<Float>>.stride, index: 3)
+    }
+
+    // @reflets:fin
     // @eau:debut
     /// L'eau (palier R3, phrase 69), après les opaques : l'encodeur se ferme, la couleur et la profondeur de la scène
     /// sont recopiées, puis un nouvel encodeur reprend la passe (en chargeant ce qui est dessiné) et dessine chaque eau
@@ -1840,10 +1908,14 @@ struct Hscene3dHumalis {
         if matiereEssayee { return dessinMatiere != nil }
         matiereEssayee = true
         do {
-            let bibliothequeMatiere = try appareil.makeLibrary(source: ${JSON.stringify(MSL_MATIERE)}, options: nil) // @!indirecte // @!realiste
-            let bibliothequeMatiere = try appareil.makeLibrary(source: chaine != nil ? ${JSON.stringify(MSL_MATIERE_HD)} : ${JSON.stringify(MSL_MATIERE)}, options: nil) // @!indirecte // @realiste
-            let bibliothequeMatiere = try appareil.makeLibrary(source: sondes != nil ? ${JSON.stringify(MSL_MATIERE_IND)} : ${JSON.stringify(MSL_MATIERE)}, options: nil) // @indirecte // @!realiste
-            let bibliothequeMatiere = try appareil.makeLibrary(source: sondes != nil ? (chaine != nil ? ${JSON.stringify(MSL_MATIERE_HD_IND)} : ${JSON.stringify(MSL_MATIERE_IND)}) : (chaine != nil ? ${JSON.stringify(MSL_MATIERE_HD)} : ${JSON.stringify(MSL_MATIERE)}), options: nil) // @indirecte // @realiste
+            let bibliothequeMatiere = try appareil.makeLibrary(source: ${JSON.stringify(MSL_MATIERE)}, options: nil) // @!reflets // @!indirecte // @!realiste
+            let bibliothequeMatiere = try appareil.makeLibrary(source: chaine != nil ? ${JSON.stringify(MSL_MATIERE_HD)} : ${JSON.stringify(MSL_MATIERE)}, options: nil) // @!reflets // @!indirecte // @realiste
+            let bibliothequeMatiere = try appareil.makeLibrary(source: sondes != nil ? ${JSON.stringify(MSL_MATIERE_IND)} : ${JSON.stringify(MSL_MATIERE)}, options: nil) // @!reflets // @indirecte // @!realiste
+            let bibliothequeMatiere = try appareil.makeLibrary(source: sondes != nil ? (chaine != nil ? ${JSON.stringify(MSL_MATIERE_HD_IND)} : ${JSON.stringify(MSL_MATIERE_IND)}) : (chaine != nil ? ${JSON.stringify(MSL_MATIERE_HD)} : ${JSON.stringify(MSL_MATIERE)}), options: nil) // @!reflets // @indirecte // @realiste
+            let bibliothequeMatiere = try appareil.makeLibrary(source: ${JSON.stringify(versReflets(MSL_MATIERE, 'msl'))}, options: nil) // @reflets // @!indirecte // @!realiste
+            let bibliothequeMatiere = try appareil.makeLibrary(source: chaine != nil ? ${JSON.stringify(versReflets(MSL_MATIERE_HD, 'msl'))} : ${JSON.stringify(versReflets(MSL_MATIERE, 'msl'))}, options: nil) // @reflets // @!indirecte // @realiste
+            let bibliothequeMatiere = try appareil.makeLibrary(source: sondes != nil ? ${JSON.stringify(versReflets(MSL_MATIERE_IND, 'msl'))} : ${JSON.stringify(versReflets(MSL_MATIERE, 'msl'))}, options: nil) // @reflets // @indirecte // @!realiste
+            let bibliothequeMatiere = try appareil.makeLibrary(source: sondes != nil ? (chaine != nil ? ${JSON.stringify(versReflets(MSL_MATIERE_HD_IND, 'msl'))} : ${JSON.stringify(versReflets(MSL_MATIERE_IND, 'msl'))}) : (chaine != nil ? ${JSON.stringify(versReflets(MSL_MATIERE_HD, 'msl'))} : ${JSON.stringify(versReflets(MSL_MATIERE, 'msl'))}), options: nil) // @reflets // @indirecte // @realiste
             // Le second jeu d'UV voyage dans la même attache que le premier : un float4.
             let sommets = MTLVertexDescriptor()
             for (i, taille) in [(0, 3), (1, 3), (2, 4)] {
@@ -2728,6 +2800,7 @@ struct Hscene3dHumalis {
             encCourant.setFragmentTexture(pente?.relief ?? normaleNeutre, index: 6)
             encCourant.setFragmentTexture(pente?.carteRug ?? blanc, index: 7)
             sondes?.lier(encCourant) // @indirecte
+            if lieuxReflets { lierLieux(encCourant, oeilCourant) } // @reflets
             if let mt = rm.mt {
                 var valeurs = mt.valeurs
                 encCourant.setFragmentBytes(&valeurs, length: valeurs.count * MemoryLayout<SIMD4<Float>>.stride, index: 1)
@@ -2965,6 +3038,92 @@ struct Hscene3dHumalis {
         enc.endEncoding() // @!eau
         encCourant.endEncoding() // @eau
         if rayonsBrouillard, let calc = cascades { dessinerRayons(commandes, passeEau, invVp, calc.matrices, l.coupesOmbres, cam.oeil, l) } // @rayons
+        // @reflets:debut
+        // Les lieux de reflets (palier R3) : capturés après la passe (servis à l'image suivante), au début, après
+        // l'arrivée des modèles et quand l'heure du ciel change d'un quart d'heure.
+        if lieuxReflets {
+            let heureCiel = cielForme?.heure ?? 12
+            var actifs: [(c: SIMD3<Float>, d: SIMD3<Float>, tex: MTLTexture)] = []
+            var refait = false
+            let hd = false // @!realiste
+            let hd = chaine != nil // @realiste
+            for f in liste where f.genre == "reflets" {
+                let c = SIMD3<Float>(Float(f.x), Float(f.y), Float(f.z))
+                let d = SIMD3<Float>(Float(max(0.05, f.l / 2)), Float(max(0.05, f.h / 2)), Float(max(0.05, f.p / 2)))
+                let cle = "\(c)|\(d)"
+                if cartesLieux[cle] == nil {
+                    let dc = MTLTextureDescriptor.textureCubeDescriptor(pixelFormat: hd ? .rgba16Float : .bgra8Unorm, size: 128, mipmapped: true)
+                    dc.usage = [.renderTarget, .shaderRead]
+                    dc.storageMode = .private
+                    if let t = appareil.makeTexture(descriptor: dc) { cartesLieux[cle] = (t, -1, -1) }
+                }
+                guard var carte = cartesLieux[cle] else { continue }
+                let doit = carte.pas < 0 || (carte.pas < 30 && pas >= 30) || (carte.pas < 120 && pas >= 120) || (carte.heure >= 0 && abs(carte.heure - heureCiel) > 0.25)
+                if doit && !refait {
+                    if profondeurLieux == nil {
+                        let dp = MTLTextureDescriptor.texture2DDescriptor(pixelFormat: .depth32Float, width: 128, height: 128, mipmapped: false)
+                        dp.usage = .renderTarget
+                        dp.storageMode = .private
+                        profondeurLieux = appareil.makeTexture(descriptor: dp)
+                    }
+                    let proj = versSimd(enFloat(perspective(90, 1, 0.1, 1000)))
+                    let faces: [(SIMD3<Float>, SIMD3<Float>)] = [(SIMD3(1, 0, 0), SIMD3(0, -1, 0)), (SIMD3(-1, 0, 0), SIMD3(0, -1, 0)), (SIMD3(0, 1, 0), SIMD3(0, 0, 1)), (SIMD3(0, -1, 0), SIMD3(0, 0, -1)), (SIMD3(0, 0, 1), SIMD3(0, -1, 0)), (SIMD3(0, 0, -1), SIMD3(0, -1, 0))]
+                    for (k, face) in faces.enumerated() {
+                        let z = -face.0
+                        let x = simd_normalize(simd_cross(face.1, z))
+                        let y = simd_cross(z, x)
+                        let vue = simd_float4x4(columns: (SIMD4(x.x, y.x, z.x, 0), SIMD4(x.y, y.y, z.y, 0), SIMD4(x.z, y.z, z.z, 0), SIMD4(-simd_dot(x, c), -simd_dot(y, c), -simd_dot(z, c), 1)))
+                        let vpFace = proj * vue
+                        let po = MTLRenderPassDescriptor()
+                        po.colorAttachments[0].texture = carte.tex
+                        po.colorAttachments[0].slice = k
+                        po.colorAttachments[0].loadAction = .clear
+                        po.colorAttachments[0].clearColor = MTLClearColor(red: 0, green: 0, blue: 0, alpha: 1)
+                        po.colorAttachments[0].storeAction = .store
+                        po.depthAttachment.texture = profondeurLieux
+                        po.depthAttachment.loadAction = .clear
+                        po.depthAttachment.clearDepth = 1
+                        po.depthAttachment.storeAction = .dontCare
+                        guard let encF = commandes.makeRenderCommandEncoder(descriptor: po) else { continue }
+                        if pano != nil || cielPhys != nil || ciel {
+                            encF.setRenderPipelineState(dessinCiel)
+                            var cp = CielParamMetal(
+                                invVueProj: vpFace.inverse,
+                                camera: SIMD4(c.x, c.y, c.z, 0),
+                                soleil: SIMD4(Float(soleilVers.x), Float(soleilVers.y), Float(soleilVers.z), 0),
+                                reglages: SIMD4(pano != nil ? 2 : (cielPhys != nil ? 1 : 0), nuagesVal, 0, 0)
+                            )
+                            encF.setFragmentBytes(&cp, length: MemoryLayout<CielParamMetal>.stride, index: 0)
+                            encF.setFragmentTexture(pano?.fond ?? cubeVide, index: 0)
+                            encF.setFragmentSamplerState(echantillon, index: 0)
+                            encF.drawPrimitives(type: .triangle, vertexStart: 0, vertexCount: 3)
+                        }
+                        encCourant = encF
+                        principale = false
+                        vpCourant = vpFace
+                        oeilCourant = SIMD3(Double(c.x), Double(c.y), Double(c.z))
+                        l.camera = SIMD4(c.x, c.y, c.z, 0)
+                        passeFormes()
+                        encF.endEncoding()
+                    }
+                    if let blit = commandes.makeBlitCommandEncoder() {
+                        blit.generateMipmaps(for: carte.tex)
+                        blit.endEncoding()
+                    }
+                    carte.pas = pas
+                    carte.heure = heureCiel
+                    cartesLieux[cle] = carte
+                    refait = true
+                }
+                if carte.pas >= 0 { actifs.append((c, d, carte.tex)) }
+            }
+            lieuxActifs = actifs
+            principale = true
+            vpCourant = vp
+            oeilCourant = cam.oeil
+            l.camera = SIMD4(Float(cam.oeil.x), Float(cam.oeil.y), Float(cam.oeil.z), 0)
+        }
+        // @reflets:fin
         // @realiste:debut
         // Les passes d'image, jusqu'à l'écran : la mise au point suit sa fiche (ou sa distance) à chaque image.
         if let chaine, let ecran = passe.colorAttachments[0].texture {
@@ -3344,6 +3503,7 @@ struct Scene3dHumalis: View {
     var mesurer = false // @mesures
     var realiste: ReglagesRealisteHumalis? = nil // @realiste
     var indirecte: String? = nil // @indirecte
+    var lieux = false // @reflets
     var materiaux: () -> [String: Materiau3dJeu] = { [:] }
     /// La physique (niveau 4) : de quoi créer le monde de la scène, et sa gravité.
     var physique: (() -> MondePhysique3d)? = nil
@@ -3391,6 +3551,7 @@ struct Scene3dHumalis: View {
         m.mesurer = mesurer // @mesures
         if let realiste { m.activerRealiste(realiste) } // @realiste
         if let indirecte { m.activerIndirecte(indirecte) } // @indirecte
+        if lieux { m.activerLieux() } // @reflets
         m.fond = fond
         m.gravite = gravite
         if m.monde == nil, let physique { m.monde = physique() }
