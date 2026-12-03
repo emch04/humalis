@@ -35,3 +35,22 @@ describe('R3 — 17. Les reflets d’un lieu', () => {
     expect(bord).toBeLessThan(1);
   });
 });
+
+import { versReflets } from '../src/cibles/commun/reflets.js';
+import { versIndirecte } from '../src/cibles/commun/lumiere-indirecte.js';
+import { GLSL_PIXELS, GLSL_PIXELS_R1 } from '../src/cibles/commun/nuanceurs.js';
+import { MSL, MSL_MATIERE } from '../src/cibles/apple/jeux3d.js';
+import { HLSL, HLSL_MATIERE } from '../src/cibles/windows/jeux3d.js';
+
+describe('R3 — 18. Les programmes « reflets »', () => {
+  const cas: [string, string, 'glsl' | 'msl' | 'hlsl'][] = [['GLSL', GLSL_PIXELS, 'glsl'], ['GLSL R1', GLSL_PIXELS_R1, 'glsl'], ['MSL', MSL, 'msl'], ['MSL R1', MSL_MATIERE, 'msl'], ['HLSL', HLSL, 'hlsl'], ['HLSL R1', HLSL_MATIERE, 'hlsl']];
+  for (const [nom, source, langue] of cas) {
+    it(`${nom} : le reflet du ciel passe par les lieux, seul ou avec la lumière indirecte`, () => {
+      expect(source).not.toMatch(/refletsLieuxHumalis/);
+      for (const v of [versReflets(source, langue), versReflets(versIndirecte(source, langue), langue)]) {
+        expect(v).toMatch(/env = refletsLieuxHumalis\(env, /);
+        expect(v).toMatch(/directionBoiteHumalis/);
+      }
+    });
+  }
+});
