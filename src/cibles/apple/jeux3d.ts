@@ -1393,6 +1393,8 @@ struct Hscene3dHumalis {
     // @reflets:debut
     /// Les lieux de reflets (palier R3) : leurs cartes cube, capturées depuis leur centre.
     var lieuxReflets = false
+    /// Vrai pendant la capture d'un lieu : sa carte, cible du dessin, ne doit pas être lue en même temps.
+    private var enCaptureLieux = false
     private var cartesLieux: [String: (tex: MTLTexture, pas: Int, heure: Double)] = [:]
     private var profondeurLieux: MTLTexture?
     private var lieuxActifs: [(c: SIMD3<Float>, d: SIMD3<Float>, tex: MTLTexture)] = []
@@ -1712,7 +1714,7 @@ struct Hscene3dHumalis {
     /// Les deux lieux les plus proches de la caméra (le plus petit d'abord), pour les pixels de la scène.
     private func lierLieux(_ enc: MTLRenderCommandEncoder, _ oeil: SIMD3<Double>) {
         let o = SIMD3<Float>(Float(oeil.x), Float(oeil.y), Float(oeil.z))
-        let proches = Array(lieuxActifs.sorted { simd_length($0.c - o) < simd_length($1.c - o) }.prefix(2)).sorted { $0.d.x * $0.d.y * $0.d.z < $1.d.x * $1.d.y * $1.d.z }
+        let proches = enCaptureLieux ? [] : Array(lieuxActifs.sorted { simd_length($0.c - o) < simd_length($1.c - o) }.prefix(2)).sorted { $0.d.x * $0.d.y * $0.d.z < $1.d.x * $1.d.y * $1.d.z }
         var v = [SIMD4<Float>](repeating: .zero, count: 4)
         for (k, a) in proches.enumerated() {
             v[k * 2] = SIMD4(a.c.x, a.c.y, a.c.z, 7)
@@ -3107,7 +3109,9 @@ struct Hscene3dHumalis {
                         vpCourant = vpFace
                         oeilCourant = SIMD3(Double(c.x), Double(c.y), Double(c.z))
                         l.camera = SIMD4(c.x, c.y, c.z, 0)
+                        enCaptureLieux = true
                         passeFormes()
+                        enCaptureLieux = false
                         encF.endEncoding()
                     }
                     if let blit = commandes.makeBlitCommandEncoder() {

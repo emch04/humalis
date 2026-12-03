@@ -756,6 +756,7 @@ export class GenerateurPage implements HoteActions {
         ...(noeud.realiste ? [`realiste = ${realisteKotlinRI(noeud.realiste, (c) => this.app.ressource(c))}`] : []),
         // Palier R3 : la lumière indirecte cuite à la compilation (absente sans « lumiere indirecte »).
         ...(noeud.indirecte ? [`indirecte = ${chaineKotlin(this.app.ressource(nomLumiereScene(noeud.id)))}`] : []),
+        ...(noeud.indirecte?.suitLeSoleil ? ['suitSoleil = true'] : []),
         ...(noeud.corps.some((n) => (n as FormeRI).type === 'forme' && (n as FormeRI).genre === 'reflets') ? ['lieux = true'] : []),
         `materiaux = { mapOf(${materiaux.join(', ')}) }`,
         // Niveau 4 : le monde de la physique (Jolt), et sa gravité relue à chaque image.

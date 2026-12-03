@@ -326,3 +326,31 @@ describe('R3d — 7. Apple : le noyau Metal dans le tampon de commandes de l’i
     expect(s).not.toMatch(/@suitsoleil|@!suitsoleil/);
   });
 });
+
+import { genererProjetAndroid } from '../src/cibles/android/projet.js';
+
+describe('R3d — 8. Android : le noyau GLSL ES 3.10 dans le contexte de dessin', () => {
+  const src9 = (ligne: string) => programme('page "patio" :', '>variable moment = 17', '>titre "Patio"', '>scene 3d "patio" de 960 par 540 avec description "Un patio" :', '>>camera a 0, 2, 8 regardant 0, 1, 0', '>>ciel avec heure moment', `>>${ligne}`, '>>plan a 0, 0, 0 de 12 par 12');
+  const android = (ligne: string) => genererProjetAndroid(compiler(src9(ligne)).application!, { nom: 'patio', source: 'patio.humalis' }).fichiers;
+  const kt = (f: Map<string, string | Uint8Array>) => [...f.entries()].find(([c]) => c.endsWith('Jeux3D.kt'))![1] as string;
+  const texte = (f: Map<string, string | Uint8Array>) => [...f.values()].filter((v): v is string => typeof v === 'string').join('\n');
+
+  it('« lumiere indirecte » seule : ni noyau ni suivi', () => {
+    const f = android('lumiere indirecte');
+    expect(kt(f)).toMatch(/class SondesHumalis/);
+    expect(kt(f)).not.toMatch(/SuiviSoleilHumalis|GLES31|@suitsoleil/);
+    expect(texte(f)).not.toMatch(/suitSoleil = true/);
+  });
+
+  it('« qui suit le soleil » : OpenGL ES 3.1 demandé, le noyau lancé avant le dessin, repli sinon', () => {
+    const f = android('lumiere indirecte qui suit le soleil');
+    expect(texte(f)).toMatch(/suitSoleil = true/);
+    const s = kt(f);
+    expect(s).toMatch(/class SuiviSoleilHumalis/);
+    expect(s).toMatch(/android\.opengl\.GLES31\.glDispatchCompute\(/);
+    expect(s).toMatch(/glBindBufferBase\(GLES30\.GL_UNIFORM_BUFFER, 2, /);
+    expect(s).toMatch(/GLES30\.glTexStorage3D\(GLES30\.GL_TEXTURE_3D, 1, GLES30\.GL_RGBA16F/);
+    expect(s).toMatch(/val es31 = /);
+    expect(s).not.toMatch(/@suitsoleil|@!suitsoleil/);
+  });
+});

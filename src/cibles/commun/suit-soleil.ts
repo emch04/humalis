@@ -472,7 +472,7 @@ fn principal(@builtin(global_invocation_id) id: vec3u) {
 }
 
 /**
- * Le noyau GLSL ES 3.10 (OpenGL ES 3.1, Android) : réglages en bloc std140 (liaison 0), nœuds, géométrie et grille en
+ * Le noyau GLSL ES 3.10 (OpenGL ES 3.1, Android) : réglages en bloc std140 (liaison 2 : la 0 est celle des os), nœuds, géométrie et grille en
  * tampons std430 (liaisons 1, 2, 3 : trois tampons, sous le minimum de quatre garanti par OpenGL ES 3.1).
  */
 export function glslSuitSoleil(): string {
@@ -481,7 +481,7 @@ precision highp float;
 precision highp int;
 layout(local_size_x = ${GROUPE_SUIT}) in;
 struct NoeudHumalis { vec3 bas; int a; vec3 haut; int b; };
-layout(std140, binding = 0) uniform ReglagesSuitHumalis { vec4 reglages[${REGLAGES_SUIT}]; };
+layout(std140, binding = 2) uniform ReglagesSuitHumalis { vec4 reglages[${REGLAGES_SUIT}]; };
 layout(std430, binding = 1) readonly buffer NoeudsHumalis { NoeudHumalis noeuds[]; };
 layout(std430, binding = 2) readonly buffer GeometrieHumalis { float geometrie[]; };
 layout(std430, binding = 3) buffer EtatHumalis { float etat[]; };
@@ -512,7 +512,7 @@ precision highp float;
 precision highp int;
 precision highp image3D;
 layout(local_size_x = ${GROUPE_SUIT}) in;
-layout(std140, binding = 0) uniform ReglagesSuitHumalis { vec4 reglages[${REGLAGES_SUIT}]; };
+layout(std140, binding = 2) uniform ReglagesSuitHumalis { vec4 reglages[${REGLAGES_SUIT}]; };
 layout(std430, binding = 3) readonly buffer EtatHumalis { float etat[]; };
 layout(rgba16f, binding = 0) writeonly uniform highp image3D sondes0;
 layout(rgba16f, binding = 1) writeonly uniform highp image3D sondes1;
