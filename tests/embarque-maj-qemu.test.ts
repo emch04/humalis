@@ -151,7 +151,8 @@ describe.skipIf(!qemu)('la mise à jour hybride dans QEMU (ESP32-S3)', () => {
     const binaires = spawnSync('bash', ['-c', `ls -d "${outils}"/tools/qemu-xtensa/*/qemu/bin | head -1`], { encoding: 'utf8' }).stdout.trim();
     // Les octets bruts, décodés à la fin : un caractère accentué peut tomber à cheval sur deux morceaux.
     const journal: Buffer[] = [];
-    const fin = /version 2 est déjà installée/;
+    // La ligne entière : la sortie de QEMU arrive par morceaux, et la fin de la ligne peut arriver après son début.
+    const fin = /version 2 est déjà installée sur la carte\.\r?\n/;
     const machine = spawn(join(binaires, 'qemu-system-xtensa'), ['-nographic', '-machine', 'esp32s3', '-drive', `file=${join(dossier, 'build', 'flash.bin')},if=mtd,format=raw`, '-nic', 'user,model=open_eth'], { stdio: ['ignore', 'pipe', 'pipe'] });
     await new Promise<void>((termine) => {
       const minuterie = setTimeout(termine, 240_000);
