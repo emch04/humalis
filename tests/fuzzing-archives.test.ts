@@ -1,5 +1,9 @@
 import { describe, expect, it } from 'vitest';
-import { crc32, deflateRawSync, inflateRawSync } from 'node:zlib';
+import * as fs from 'node:fs';
+import * as chemins from 'node:path';
+import * as zlibNode from 'node:zlib';
+import { crc32, deflateRawSync, gzipSync, inflateRawSync } from 'node:zlib';
+import { archivesProgrammeJs } from '../src/cibles/commun/archives-js.js';
 import { LIMITES_ZIP, lireDonneesZip, lireRepertoireZip, verifierDonneesZip, type PlageZip } from '../src/cibles/commun/archives-lecture.js';
 import { indexerArchive } from '../src/cibles/serveur/archives.js';
 import { entreesEpub, fabriquerZip, imageDEssai, type EntreeZip } from './aide-archives.js';
@@ -151,5 +155,28 @@ describe('l’index d’un EPUB piégé reste rapide (il tourne pendant la réce
       return new TextDecoder().decode(octets.subarray(position + 30, position + 30 + vue.getUint16(26, true)));
     });
     expect(noms).toEqual(['OEBPS/images/a.jpg', 'OEBPS/images/z.jpg', 'OEBPS/images/z&.jpg']);
+  });
+});
+
+describe('gzip du JavaScript produit (« decompresser »), face à des octets abîmés ou piégés', () => {
+  // Le code émis tel quel, avec les modules Node qu'il importe dans un programme.
+  const { decompresserHumalis } = new Function('fsArchives', 'cheminsArchives', 'zlibArchives', `${archivesProgrammeJs()}\nreturn { decompresserHumalis };`)(fs, chemins, zlibNode) as {
+    decompresserHumalis: (octets: Uint8Array, ligne: number) => Uint8Array;
+  };
+  const exemplesGzip = [gzipSync('été et thé '.repeat(40)), gzipSync(new Uint8Array(0)), Buffer.concat([gzipSync('a'), gzipSync('b')])].map((b) => new Uint8Array(b));
+
+  it('décompresse ou refuse proprement 3 000 entrées abîmées', async () => {
+    const bilan = await fuzzer((octets) => decompresserHumalis(octets, 4), exemplesGzip, { nombre: 3000, graine: 13, msParEntree: 200 });
+    expect(resumerDefauts(bilan)).toBe('');
+  });
+
+  it.each([
+    ['une bombe (plus de 200 pour 1)', () => new Uint8Array(gzipSync(new Uint8Array(8 * 1024 * 1024))), /rapport de compression/],
+    ['plus de 50 Mo décompressés', () => new Uint8Array(gzipSync(Buffer.from(Array.from({ length: 1 << 16 }, (_, i) => i % 251)).toString('hex').repeat(420))), /trop grande|rapport/],
+    ['des octets au hasard', () => Uint8Array.from({ length: 4096 }, (_, i) => (i * 2654435761) >>> 24), /gzip invalides/],
+  ])('%s', (_nom, fabriquer, attendu) => {
+    const debut = performance.now();
+    expect(() => decompresserHumalis(fabriquer(), 4)).toThrow(attendu);
+    expect(performance.now() - debut).toBeLessThan(3000);
   });
 });
