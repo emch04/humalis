@@ -1645,7 +1645,7 @@ export function fichiersElements(code: string, avecMesures = false): Map<string,
   // La 3D : Metal (jeux3d.ts).
   if (emploie(/\b(Scene3dHumalis|Camera3dHumalis)\b/)) {
     // La lumière indirecte (palier R3) : seulement si une scène a « lumiere indirecte » (son .hlum est dans la page).
-    fichiers.set('Humalis/Jeux3D.swift', filtrerAccroche(filtrerRealiste(filtrerMesures(JEUX3D_SWIFT, avecMesures), avecRealiste), 'indirecte', emploie(/\bindirecte: "/)));
+    fichiers.set('Humalis/Jeux3D.swift', filtrerAccroche(filtrerAccroche(filtrerRealiste(filtrerMesures(JEUX3D_SWIFT, avecMesures), avecRealiste), 'indirecte', emploie(/\bindirecte: "/)), 'eau', emploie(/genre: "eau"/)));
     if (avecRealiste) fichiers.set('Humalis/Realiste.swift', realisteSwift(avecMesures));
     // Les chemins (niveau 5F) : la scène charge les cartes navigables, les pages y cherchent leurs chemins.
     fichiers.set('Humalis/Navigation3D.swift', NAVIGATION_SWIFT);

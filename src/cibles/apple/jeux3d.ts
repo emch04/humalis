@@ -8,6 +8,7 @@ import { traduireNuanceur, ECLAIRAGE, ATMOSPHERE, PEAU, INSTANCIATION, MATERIAU_
 import { MARGE_LOD, PORTEE_INSTANCES_DEFAUT } from '../commun/instances3d.js';
 import { FINIR_COPIE, FLOU_DEFAUT, versHauteDynamique } from '../commun/rendu-realiste.js';
 import { UNITES_SONDES, versIndirecte } from '../commun/lumiere-indirecte.js';
+import { CASES_EAU, mslEau } from '../commun/eau.js';
 import { BUDGET_ENVOI_GPU_MS, BUDGET_ENVOI_GPU_OCTETS, MARGE_DECHARGEMENT_ZONE, RAYON_DECOR, SEUIL_TRANCHE_TEXTURE } from '../commun/zones3d.js';
 
 /** Un nombre en précision simple pour MSL : « 1.0f » (« 1f » n'est pas un nombre en MSL). */
@@ -400,6 +401,8 @@ struct Forme3dJeu {
     var navigation: String? = nil
     /// Palier R2 : le flou de la mise au point (genre « map » ; la fiche nette dans suivi, la distance dans d). // @realiste
     var flou: Double? = nil // @realiste
+    /// Palier R3 : la force des vagues de l'eau (genre « eau »), de 0 à 1. // @eau
+    var vagues: Double? = nil // @eau
 }
 
 /// Données de placement compactes (type valeur sur pile) d'une instance 3D.
@@ -1369,6 +1372,12 @@ struct Hscene3dHumalis {
     var mesurer = false // @mesures
     var chaine: ChaineRealisteHumalis? // @realiste
     var sondes: SondesHumalis? // @indirecte
+    // @eau:debut
+    private var dessinsEau: [Bool: MTLRenderPipelineState] = [:]
+    private var grilleEau: (sommets: MTLBuffer, indices: MTLBuffer, nombre: Int)?
+    private var copieCouleurEau: MTLTexture?
+    private var copieProfondeurEau: MTLTexture?
+    // @eau:fin
     /// La physique (niveau 4) : le monde de la scène, et sa gravité relue à chaque image.
     var monde: MondePhysique3d?
     var gravite: () -> Double = { 9.81 }
@@ -1559,6 +1568,92 @@ struct Hscene3dHumalis {
         JeuHumalis.ecouteur = { [weak self] b in self?.ecouter(b) ?? (0, 1) }
     }
 
+    // @eau:debut
+    /// L'eau (palier R3, phrase 69), après les opaques : l'encodeur se ferme, la couleur et la profondeur de la scène
+    /// sont recopiées, puis un nouvel encodeur reprend la passe (en chargeant ce qui est dessiné) et dessine chaque eau
+    /// en lisant ces copies (le fond, l'épaisseur). Rend le nouvel encodeur, ou nil (rien n'a changé).
+    private func dessinerEaux(_ eaux: [Forme3dJeu], _ enc: MTLRenderCommandEncoder, _ commandes: MTLCommandBuffer, _ passe: MTLRenderPassDescriptor, _ vp: simd_float4x4, _ oeil: SIMD3<Double>, _ temps: Float, _ l: LumieresMetal, _ reflets: MTLTexture?) -> MTLRenderCommandEncoder? {
+        guard let couleur = passe.colorAttachments[0].texture, let prof = passe.depthAttachment.texture, !couleur.isFramebufferOnly else { return nil }
+        let w = couleur.width, h = couleur.height
+        if copieCouleurEau?.width != w || copieCouleurEau?.height != h || copieCouleurEau?.pixelFormat != couleur.pixelFormat {
+            let dc = MTLTextureDescriptor.texture2DDescriptor(pixelFormat: couleur.pixelFormat, width: w, height: h, mipmapped: false)
+            dc.usage = .shaderRead
+            dc.storageMode = .private
+            copieCouleurEau = appareil.makeTexture(descriptor: dc)
+            let dp = MTLTextureDescriptor.texture2DDescriptor(pixelFormat: prof.pixelFormat, width: w, height: h, mipmapped: false)
+            dp.usage = .shaderRead
+            dp.storageMode = .private
+            copieProfondeurEau = appareil.makeTexture(descriptor: dp)
+        }
+        guard let copieC = copieCouleurEau, let copieP = copieProfondeurEau else { return nil }
+        let hd = couleur.pixelFormat == .rgba16Float
+        if dessinsEau[hd] == nil {
+            do {
+                let bib = try appareil.makeLibrary(source: hd ? ${JSON.stringify(mslEau(true))} : ${JSON.stringify(mslEau(false))}, options: nil)
+                let d = MTLRenderPipelineDescriptor()
+                d.vertexFunction = bib.makeFunction(name: "eauSommets")
+                d.fragmentFunction = bib.makeFunction(name: "eauPixels")
+                d.colorAttachments[0].pixelFormat = couleur.pixelFormat
+                d.depthAttachmentPixelFormat = prof.pixelFormat
+                dessinsEau[hd] = try appareil.makeRenderPipelineState(descriptor: d)
+            } catch {
+                print("Humalis : le programme de l’eau ne se compile pas : \(error)")
+                return nil
+            }
+        }
+        if grilleEau == nil {
+            let n = ${CASES_EAU}
+            var sommets = [SIMD2<Float>]()
+            for j in 0...n { for i in 0...n { sommets.append(SIMD2(Float(i) / Float(n), Float(j) / Float(n))) } }
+            var indices = [UInt32]()
+            for j in 0..<n { for i in 0..<n {
+                let a = UInt32(j * (n + 1) + i), b = a + 1, c = a + UInt32(n + 1), d = c + 1
+                indices += [a, c, b, b, c, d]
+            } }
+            if let sb = appareil.makeBuffer(bytes: sommets, length: sommets.count * MemoryLayout<SIMD2<Float>>.stride), let ib = appareil.makeBuffer(bytes: indices, length: indices.count * 4) {
+                grilleEau = (sb, ib, indices.count)
+            }
+        }
+        guard let grille = grilleEau, let pipeline = dessinsEau[hd] else { return nil }
+        enc.endEncoding()
+        if let blit = commandes.makeBlitCommandEncoder() {
+            blit.copy(from: couleur, to: copieC)
+            blit.copy(from: prof, to: copieP)
+            blit.endEncoding()
+        }
+        let suite = passe.copy() as! MTLRenderPassDescriptor
+        suite.colorAttachments[0].loadAction = .load
+        suite.depthAttachment.loadAction = .load
+        guard let e = commandes.makeRenderCommandEncoder(descriptor: suite) else { return nil }
+        e.setRenderPipelineState(pipeline)
+        e.setDepthStencilState(profondeur)
+        e.setCullMode(.none)
+        e.setVertexBuffer(grille.sommets, offset: 0, index: 0)
+        e.setFragmentTexture(copieC, index: 0)
+        e.setFragmentTexture(copieP, index: 1)
+        e.setFragmentTexture(reflets, index: 2)
+        e.setFragmentSamplerState(echantillon, index: 0)
+        for f in eaux {
+            let c = lineaire(f.couleur, SIMD3(0.03, 0.16, 0.17))
+            var r: [SIMD4<Float>] = [
+                vp.columns.0, vp.columns.1, vp.columns.2, vp.columns.3,
+                SIMD4(Float(oeil.x), Float(oeil.y), Float(oeil.z), temps),
+                l.soleilDirection, l.soleil, l.ambiante,
+                SIMD4(l.soleilCiel.x, l.soleilCiel.y, l.soleilCiel.z, l.brouillard.w),
+                l.brouillard, l.brouillardCouleur,
+                SIMD4(Float(w), Float(h), 0, 0),
+                SIMD4(Float(f.x), Float(f.y), Float(f.z), Float(max(0, min(1, f.vagues ?? 0.2)))),
+                SIMD4(Float(max(0.01, f.l)), Float(max(0.01, f.p)), 0, 0),
+                SIMD4(c.x, c.y, c.z, 0),
+            ]
+            e.setVertexBytes(&r, length: r.count * MemoryLayout<SIMD4<Float>>.stride, index: 1)
+            e.setFragmentBytes(&r, length: r.count * MemoryLayout<SIMD4<Float>>.stride, index: 1)
+            e.drawIndexedPrimitives(type: .triangle, indexCount: grille.nombre, indexType: .uint32, indexBuffer: grille.indices, indexBufferOffset: 0)
+        }
+        return e
+    }
+
+    // @eau:fin
     // @indirecte:debut
     /// La lumière indirecte (palier R3) : les sondes cuites (.hlum) dans quatre textures 3D, et les programmes de la
     /// scène qui les lisent (ceux de la matière R1 sont refaits au prochain besoin). Un fichier illisible ne change rien.
@@ -2172,6 +2267,8 @@ struct Hscene3dHumalis {
 
         let cielPhys = cielForme?.heure.map { etatCielPhysique($0) }
         sondes?.heure(cielForme?.heure ?? 12) // @indirecte
+        let eaux = liste.filter { $0.genre == "eau" } // @eau
+        if !eaux.isEmpty && vue.framebufferOnly { vue.framebufferOnly = false } // @eau
         let pano = cielForme?.cielImage.flatMap { cielPanoramique($0) }
 
         let dir = unite(soleil.map { SIMD3($0.dx, $0.dy, $0.dz) } ?? cielPhys?.dirLumiere ?? SIMD3(1, -1, -0.5))
@@ -2450,6 +2547,7 @@ struct Hscene3dHumalis {
 
         let fondRVB = fond.flatMap { JeuHumalis.couleurRVB($0) }
         passe.colorAttachments[0].clearColor = MTLClearColor(red: Double(fondRVB?.0 ?? 0), green: Double(fondRVB?.1 ?? 0), blue: Double(fondRVB?.2 ?? 0), alpha: fondRVB != nil || ciel || cielForme != nil ? 1 : 0)
+        if !eaux.isEmpty { passe.depthAttachment.storeAction = .store; passe.colorAttachments[0].storeAction = .store } // @eau
         guard let enc = commandes.makeRenderCommandEncoder(descriptor: passe) else { return } // @!realiste
         // @realiste:debut
         // Le rendu réaliste : la scène est dessinée dans sa texture en haute dynamique (le fond en lumière linéaire).
@@ -2460,6 +2558,8 @@ struct Hscene3dHumalis {
         }
         guard let enc = commandes.makeRenderCommandEncoder(descriptor: passeScene) else { return }
         // @realiste:fin
+        let passeEau = passe // @eau // @!realiste
+        let passeEau = passeScene // @eau // @realiste
         let soleilVers = cielPhys?.versSoleil ?? -dir
         let nuagesVal = Float(max(0, min(1, cielForme?.nuages ?? 0)))
         if pano != nil || cielPhys != nil || ciel {
@@ -2742,6 +2842,20 @@ struct Hscene3dHumalis {
                 let contexte = Contexte3dHumalis(appareil: appareil, vueProjection: vpCourant, modele: versSimd(depuisTRS([Float(f.x), Float(f.y), Float(f.z)], quaternion(f.rx, f.ry, f.rz), [e, e, e])), camera: SIMD3(Float(oeilCourant.x), Float(oeilCourant.y), Float(oeilCourant.z)), temps: Double(temps), reglages: f.reglages, formatCouleur: chaine != nil ? .rgba16Float : vue.colorPixelFormat, formatProfondeur: vue.depthStencilPixelFormat) // @realiste
                 d.dessiner(enc, contexte)
             }
+            // @eau:debut
+            // L'eau (palier R3) : après les opaques, avec un nouvel encodeur qui reprend la passe (la scène recopiée).
+            if principale && !eaux.isEmpty, let suite = dessinerEaux(eaux, encCourant, commandes, passeEau, vpCourant, oeilCourant, temps, l, pano?.reflets ?? cubeVide) {
+                encCourant = suite
+                pipeActif = -1
+                encCourant.setDepthStencilState(profondeur)
+                encCourant.setFrontFacing(.counterClockwise)
+                encCourant.setCullMode(.none)
+                encCourant.setFragmentSamplerState(echantillon, index: 0)
+                encCourant.setFragmentSamplerState(echantillonOmbre, index: 1)
+                encCourant.setFragmentTexture(cascades != nil ? ombreTex : ombreVide, index: 1)
+                encCourant.setFragmentTexture(pano?.reflets ?? cubeVide, index: 2)
+            }
+            // @eau:fin
             // Les transparents (palier R1) : après les opaques et les dessins écrits à la main, du plus loin au plus
             // proche, mélangés, sans écrire la profondeur ; une face double dessine son dos avant sa face.
             if !transparents.isEmpty {
@@ -2761,7 +2875,8 @@ struct Hscene3dHumalis {
             }
         }
         passeFormes()
-        enc.endEncoding()
+        enc.endEncoding() // @!eau
+        encCourant.endEncoding() // @eau
         // @realiste:debut
         // Les passes d'image, jusqu'à l'écran : la mise au point suit sa fiche (ou sa distance) à chaque image.
         if let chaine, let ecran = passe.colorAttachments[0].texture {
@@ -2989,6 +3104,8 @@ private struct VueMetal3d: VueRepresentee {
         v.colorPixelFormat = .bgra8Unorm
         v.depthStencilPixelFormat = .depth32Float
         v.preferredFramesPerSecond = 60
+        v.framebufferOnly = false // @eau
+        v.depthStencilStorageMode = .private // @eau
         v.delegate = moteur
         v.capturer = capturer
         #if os(iOS)

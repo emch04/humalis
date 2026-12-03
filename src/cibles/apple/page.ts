@@ -2112,6 +2112,7 @@ export class GenerateurPage implements HotePage {
     ];
     if (f.genre === 'dessus') champs.push(['hauteurVue', n(f.distance)]);
     if (f.genre === 'miseAuPoint') champs.push(['flou', n(f.flou)]);
+    if (f.genre === 'eau') champs.push(['vagues', n(f.vagues)]);
     if (f.genre === 'zone' && f.corps) {
       const eZone = new Ecrivain();
       this.ecrireFormes(eZone, f.corps, 'formesZone');
