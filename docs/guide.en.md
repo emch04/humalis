@@ -6746,7 +6746,8 @@ What passkeys need, target by target:
 
 - **Web**: a site on https (or `localhost` during development).
 - **Desktop (Electron)**: on a Mac, Touch ID (or the session password) unlocks a key kept in the
-  Mac's chip (Secure Enclave), which is not synced through iCloud; on Windows, Windows Hello. Not on
+  Mac's chip (Secure Enclave), which is not synced through iCloud; on macOS 26 or later it is hybrid
+  (a second key, ML-DSA-65, also in the Secure Enclave: see "Post-quantum"); on Windows, Windows Hello. Not on
   Linux yet. `WEBAUTHN_ALLOWED_ORIGINS` starts with the domain of the keys.
 - **Apple**: `--serveur https://…`, `--equipe`, and `WEBAUTHN_APPLE_APP` on the server, which publishes
   the domain association file.
@@ -7933,6 +7934,7 @@ sentence in the language: everything goes through the keys and the `.env`.
 | The access tokens of a project in services | ML-DSA-65-ES256 composite (the revision of the IETF draft is written in the token), kept on the server; the browser and the apps only hold a 64-character session id | **hybrid** |
 | The signature between the services of a project | an ES256 and ML-DSA-65 envelope, both signatures required | **hybrid** |
 | The HTTPS key exchange when Node does the TLS | X25519MLKEM768, negotiated by default by Node 24 | **hybrid** |
+| The passkey of the desktop app on a Mac (macOS 26 or later) | a P-256 key and an ML-DSA-65 key, both in the Secure Enclave; the server requires both signatures (`@astratra/security` 1.17.0) | **hybrid** |
 | The tokens of a single server and of rooms | HS256: a secret key the server shares with no one | symmetric, already safe |
 | Encrypted fields, the key vault, data on the device, two-factor authentication | AES-256-GCM | symmetric, already safe |
 | Passwords | scrypt | already safe |
@@ -7941,7 +7943,8 @@ sentence in the language: everything goes through the keys and the `.env`.
 on HS256 (a token of about 300 bytes, instead of 5 kB).
 
 What is not in Humalis's hands follows each party's announcements: Apple's and Google's notifications, web
-notifications, passkeys, the key of a Mac's Secure Enclave (P-256, the only curve of the hardware) and the ESP32-S3's
+notifications, the passkeys of browsers, phones and Windows Hello, the desktop key of a Mac before macOS 26 (the system has no
+ML-DSA there: P-256 only) and the ESP32-S3's
 Secure Boot v2 (RSA-3072). A board's HTTPS goes through ESP-IDF's mbedTLS (4.1.1 in ESP-IDF 6.1.1), which has no
 post-quantum key exchange yet: its key exchange stays on X25519 or P-256, but an update is still protected by its two
 signatures. The HTTPS of the apps (browsers, Electron, Apple, Android, Windows) is that of each system.

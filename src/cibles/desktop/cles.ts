@@ -9,7 +9,13 @@
  * - Mac : une clé P-256 née dans la Secure Enclave, débloquée par Touch ID
  *   (ou le mot de passe de la session) à chaque usage ; le programme
  *   electron/natif/humalis-cles (Swift) en est le seul gardien. La clé reste
- *   sur ce Mac : elle n'est pas synchronisée par iCloud.
+ *   sur ce Mac : elle n'est pas synchronisée par iCloud. Sous macOS 26 ou
+ *   plus, quand le serveur propose l'extension « astratraPq »
+ *   (@astratra/security 1.17.0), la clé est hybride : une seconde clé,
+ *   ML-DSA-65 (post-quantique), naît elle aussi dans la Secure Enclave, et
+ *   chaque usage porte les deux signatures (une seule demande de Touch ID) ;
+ *   le serveur exige alors les deux. Avant macOS 26, le système n'a pas de
+ *   ML-DSA : la clé reste P-256 seule.
  * - Windows : une vraie clé d'accès Windows Hello, par l'API WebAuthn de
  *   Windows (webauthn.dll), appelée par electron/natif/cles-windows.ps1.
  * - Linux : pas encore ; la page le dit.
@@ -22,7 +28,7 @@
 export const CLES_PRINCIPAL_TS = String.raw`// Produit par Humalis : les clés d'accès de l'application de bureau (voir LISEZMOI.md).
 // Touch ID par la Secure Enclave sur Mac, Windows Hello par webauthn.dll sur Windows.
 import { app, BrowserWindow, dialog, ipcMain, type IpcMainInvokeEvent } from 'electron';
-import { spawn } from 'node:child_process';
+import { spawn, type ChildProcessWithoutNullStreams } from 'node:child_process';
 import { createHash, randomBytes } from 'node:crypto';
 import { mkdir, readdir, readFile, writeFile } from 'node:fs/promises';
 import { dirname, join } from 'node:path';
@@ -36,6 +42,9 @@ type Options = Record<string, any>;
 type Resultat = { ok: true; reponse: unknown } | { ok: false; raison: string };
 
 const ANNULEE = "L'opération a été annulée.";
+/** L'extension des clés hybrides (@astratra/security 1.17.0) et le seul algorithme post-quantique qu'elle connaît. */
+const EXTENSION_PQ = 'astratraPq';
+const ALG_PQ = 'ML-DSA-65';
 const sha256 = (donnees: Buffer | string) => createHash('sha256').update(donnees).digest();
 const enTexte = (octets: Buffer) => octets.toString('base64url');
 const enOctets = (texte: string) => Buffer.from(String(texte), 'base64url');
@@ -95,6 +104,46 @@ function lancer(programme: string, args: string[], entree?: string): Promise<Rec
   });
 }
 
+/**
+ * Un dialogue en deux temps avec le gardien, dans un seul processus (donc une seule demande de Touch ID) : il écrit
+ * une première ligne JSON ; suite() lit et rend, ou non, ce qu'il faut lui écrire ; il répond une seconde ligne.
+ */
+function dialoguer(programme: string, args: string[], suite: (premiere: Record<string, any>) => string | undefined): Promise<Record<string, any>[]> {
+  return new Promise((resoudre) => {
+    let sortie = '';
+    let repondu = false;
+    let processus: ChildProcessWithoutNullStreams;
+    try {
+      processus = spawn(programme, args, { windowsHide: true });
+    } catch {
+      return resoudre([{ erreur: 'indisponible' }]);
+    }
+    const lignes = () => sortie.split('\n').map((l) => l.trim()).filter(Boolean);
+    const lire = (ligne: string): Record<string, any> => {
+      try {
+        return JSON.parse(ligne);
+      } catch {
+        return { erreur: ligne || 'sans réponse' };
+      }
+    };
+    processus.stdout.setEncoding('utf8');
+    processus.stdout.on('data', (morceau: string) => {
+      sortie += morceau;
+      if (!repondu && sortie.includes('\n')) {
+        repondu = true;
+        const message = suite(lire(lignes()[0] ?? ''));
+        processus.stdin.end(message === undefined ? '' : message + '\n');
+      }
+    });
+    processus.on('error', () => resoudre([{ erreur: 'indisponible' }]));
+    processus.on('close', () => {
+      if (!repondu) processus.stdin.destroy();
+      const lues = lignes().map(lire);
+      resoudre(lues.length > 0 ? lues : [{ erreur: 'sans réponse' }]);
+    });
+  });
+}
+
 const refus = (erreur: unknown): Resultat => {
   if (erreur === 'annule') return { ok: false, raison: ANNULEE };
   if (erreur === 'indisponible') return { ok: false, raison: "Cet ordinateur ne gère pas les clés d'accès." };
@@ -110,6 +159,9 @@ interface CleGardee {
   userHandle: string;
   nom: string;
   cle: string;
+  /** La seconde clé, ML-DSA-65, née dans la Secure Enclave (macOS 26 ou plus), quand la clé est hybride. */
+  clePq?: string;
+  algPq?: string;
 }
 
 const dossierDesCles = () => join(app.getPath('userData'), 'cles-acces');
@@ -138,22 +190,38 @@ async function creerSurMac(options: Options, nomApplication: string): Promise<Re
   const exclues = new Set<string>((options.excludeCredentials ?? []).map((c: { id: string }) => c.id));
   if ((await clesGardees(rpId)).some((c) => exclues.has(c.id))) return refus('existe');
   const client = donneesDuClient('webauthn.create', String(options.challenge), rpId);
-  const r = await lancer(join(NATIF, 'humalis-cles'), ['creer', nomApplication + " : créer une clé d'accès"]);
-  if (r.erreur) return refus(r.erreur);
-  const publique = Buffer.from(String(r.publique), 'base64');
+  // Le serveur propose les clés hybrides (@astratra/security 1.17.0) : le gardien crée aussi une clé ML-DSA-65.
+  const algorithmes = options.extensions?.[EXTENSION_PQ]?.algorithms;
+  const hybride = Array.isArray(algorithmes) && algorithmes.includes(ALG_PQ);
   const id = randomBytes(16);
-  const cose = cbor(new Map<number, unknown>([[1, 2], [3, -7], [-1, 1], [-2, publique.subarray(0, 32)], [-3, publique.subarray(32, 64)]]));
-  const longueur = Buffer.from([id.length >> 8, id.length & 0xff]);
-  // Présence (0x01), vérification (0x04), données de la clé (0x40) ; compteur à zéro, AAGUID nul.
-  const donneesAuth = Buffer.concat([sha256(rpId), Buffer.from([0x45]), entier32(0), Buffer.alloc(16), longueur, id, cose]);
-  const attestation = cbor(new Map<string, unknown>([['fmt', 'none'], ['attStmt', new Map()], ['authData', donneesAuth]]));
+  let attestation: Buffer = Buffer.alloc(0);
+  const [r, preuve] = await dialoguer(join(NATIF, 'humalis-cles'), ['creer', nomApplication + " : créer une clé d'accès", ...(hybride ? ['--hybride'] : [])], (premiere) => {
+    if (premiere.erreur || !premiere.publique) return undefined;
+    const publique = Buffer.from(String(premiere.publique), 'base64');
+    const cose = cbor(new Map<number, unknown>([[1, 2], [3, -7], [-1, 1], [-2, publique.subarray(0, 32)], [-3, publique.subarray(32, 64)]]));
+    const longueur = Buffer.from([id.length >> 8, id.length & 0xff]);
+    // Présence (0x01), vérification (0x04), données de la clé (0x40) ; compteur à zéro, AAGUID nul.
+    const donneesAuth = Buffer.concat([sha256(rpId), Buffer.from([0x45]), entier32(0), Buffer.alloc(16), longueur, id, cose]);
+    attestation = cbor(new Map<string, unknown>([['fmt', 'none'], ['attStmt', new Map()], ['authData', donneesAuth]]));
+    // La seconde clé prouve sa possession sur l'attestation (la clé P-256 et son identifiant) et le défi.
+    return premiere.clePq ? JSON.stringify({ donnees: Buffer.concat([attestation, sha256(client)]).toString('base64') }) : undefined;
+  });
+  if (r!.erreur) return refus(r!.erreur);
+  const resultats: Record<string, unknown> = {};
+  if (r!.clePq) {
+    if (!preuve || preuve.erreur || !preuve.signaturePq) return refus(preuve?.erreur ?? 'sans signature post-quantique');
+    resultats[EXTENSION_PQ] = { alg: ALG_PQ, publicKey: enTexte(Buffer.from(String(r!.publiquePq), 'base64')), signature: enTexte(Buffer.from(String(preuve.signaturePq), 'base64')) };
+  }
   await mkdir(dossierDesCles(), { recursive: true });
-  const gardee: CleGardee = { id: enTexte(id), rpId, userHandle: String(options.user?.id ?? ''), nom: String(options.user?.name ?? ''), cle: String(r.cle) };
+  const gardee: CleGardee = {
+    id: enTexte(id), rpId, userHandle: String(options.user?.id ?? ''), nom: String(options.user?.name ?? ''), cle: String(r!.cle),
+    ...(r!.clePq ? { clePq: String(r!.clePq), algPq: ALG_PQ } : {}),
+  };
   await writeFile(join(dossierDesCles(), sha256(gardee.id).toString('hex') + '.json'), JSON.stringify(gardee), { mode: 0o600 });
   return {
     ok: true,
     reponse: {
-      id: gardee.id, rawId: gardee.id, type: 'public-key', authenticatorAttachment: 'platform', clientExtensionResults: {},
+      id: gardee.id, rawId: gardee.id, type: 'public-key', authenticatorAttachment: 'platform', clientExtensionResults: resultats,
       response: { clientDataJSON: enTexte(client), attestationObject: enTexte(attestation), transports: ['internal'] },
     },
   };
@@ -175,12 +243,15 @@ async function signerSurMac(options: Options, fenetre: BrowserWindow | null, nom
   const client = donneesDuClient('webauthn.get', String(options.challenge), rpId);
   const donneesAuth = Buffer.concat([sha256(rpId), Buffer.from([0x05]), entier32(0)]);
   const aSigner = Buffer.concat([donneesAuth, sha256(client)]);
-  const r = await lancer(join(NATIF, 'humalis-cles'), ['signer', nomApplication + ' : se connecter'], JSON.stringify({ cle: choisie.cle, donnees: aSigner.toString('base64') }));
+  const r = await lancer(join(NATIF, 'humalis-cles'), ['signer', nomApplication + ' : se connecter'], JSON.stringify({ cle: choisie.cle, donnees: aSigner.toString('base64'), ...(choisie.clePq ? { clePq: choisie.clePq } : {}) }));
   if (r.erreur) return refus(r.erreur);
+  // Une clé hybride ne se présente jamais avec sa seule signature P-256 : le serveur la refuserait de toute façon.
+  if (choisie.clePq && !r.signaturePq) return refus('sans signature post-quantique');
+  const resultats = choisie.clePq ? { [EXTENSION_PQ]: { alg: choisie.algPq ?? ALG_PQ, signature: enTexte(Buffer.from(String(r.signaturePq), 'base64')) } } : {};
   return {
     ok: true,
     reponse: {
-      id: choisie.id, rawId: choisie.id, type: 'public-key', authenticatorAttachment: 'platform', clientExtensionResults: {},
+      id: choisie.id, rawId: choisie.id, type: 'public-key', authenticatorAttachment: 'platform', clientExtensionResults: resultats,
       response: { clientDataJSON: enTexte(client), authenticatorData: enTexte(donneesAuth), signature: enTexte(Buffer.from(String(r.signature), 'base64')), ...(choisie.userHandle ? { userHandle: choisie.userHandle } : {}) },
     },
   };
@@ -289,13 +360,29 @@ export const CLES_MAC_SWIFT = String.raw`// Produit par Humalis : les clés d'ac
 // de la session) la débloque à chaque usage. Ce programme ne voit jamais la clé :
 // il garde seulement sa forme chiffrée, que seule cette Secure Enclave sait relire.
 //
-//   humalis-cles creer "raison"                         → {"cle": "…", "publique": "…"}
-//   humalis-cles signer "raison" ← {"cle","donnees"}     → {"signature": "…"} (DER)
+// Clé hybride (macOS 26 ou plus, « --hybride ») : une seconde clé, ML-DSA-65
+// (post-quantique, FIPS 204), naît elle aussi dans la Secure Enclave. Chaque usage
+// porte les deux signatures, sur les mêmes octets, après une seule demande de Touch ID.
+//
+//   humalis-cles creer "raison" [--hybride]
+//       → {"cle", "publique"[, "clePq", "publiquePq"]}   (une ligne)
+//       en hybride : ← {"donnees"} → {"signaturePq"}      (la possession de la seconde clé)
+//   humalis-cles signer "raison" ← {"cle", "donnees"[, "clePq"]}
+//       → {"signature" (DER)[, "signaturePq"]}
 //
 // En cas de refus : {"erreur": "annule" | "indisponible" | "…"} et le code 1.
 import CryptoKit
 import Foundation
 import LocalAuthentication
+
+/// Les contextes ML-DSA de @astratra/security (extension « astratraPq ») : la création ne vaut pas connexion.
+let contexteCreation = Data("astratra-webauthn-pq-v1 create".utf8)
+let contexteConnexion = Data("astratra-webauthn-pq-v1 get".utf8)
+
+func ecrire(_ objet: [String: String]) {
+    let donnees = try! JSONSerialization.data(withJSONObject: objet)
+    FileHandle.standardOutput.write(donnees + Data("\n".utf8))
+}
 
 func repondre(_ objet: [String: String], code: Int32 = 0) -> Never {
     let donnees = try! JSONSerialization.data(withJSONObject: objet)
@@ -317,10 +404,11 @@ func echouer(_ erreur: Error) -> Never {
 
 let arguments = CommandLine.arguments
 guard arguments.count >= 3, ["creer", "signer"].contains(arguments[1]) else {
-    repondre(["erreur": "usage : humalis-cles creer|signer \"raison\""], code: 2)
+    repondre(["erreur": "usage : humalis-cles creer|signer \"raison\" [--hybride]"], code: 2)
 }
 guard SecureEnclave.isAvailable else { repondre(["erreur": "indisponible"], code: 1) }
 let raison = arguments[2]
+let hybride = arguments.dropFirst(3).contains("--hybride")
 
 /// Touch ID quand il existe, sinon le mot de passe de la session.
 func controle() throws -> SecAccessControl {
@@ -329,6 +417,14 @@ func controle() throws -> SecAccessControl {
         throw erreur!.takeRetainedValue() as Error
     }
     return c
+}
+
+/// Lit l'objet JSON d'une ligne (ou de toute l'entrée).
+func lireEntree(_ texte: Data?) -> [String: String] {
+    guard let texte, let lu = try? JSONSerialization.jsonObject(with: texte) as? [String: String] else {
+        repondre(["erreur": "entrée illisible"], code: 2)
+    }
+    return lu
 }
 
 let attente = DispatchSemaphore(value: 0)
@@ -340,17 +436,40 @@ Task {
             // La personne est vérifiée dès la création, comme l'exige une clé d'accès.
             _ = try await contexte.evaluatePolicy(.deviceOwnerAuthentication, localizedReason: raison)
             let cle = try SecureEnclave.P256.Signing.PrivateKey(accessControl: try controle(), authenticationContext: contexte)
-            repondre(["cle": cle.dataRepresentation.base64EncodedString(), "publique": cle.publicKey.rawRepresentation.base64EncodedString()])
+            var reponse = ["cle": cle.dataRepresentation.base64EncodedString(), "publique": cle.publicKey.rawRepresentation.base64EncodedString()]
+            if hybride {
+                if #available(macOS 26, *) {
+                    // Une Secure Enclave qui ne fait pas ML-DSA : la clé reste P-256 seule (le serveur le voit).
+                    if let pq = try? SecureEnclave.MLDSA65.PrivateKey(accessControl: try controle(), authenticationContext: contexte) {
+                        reponse["clePq"] = pq.dataRepresentation.base64EncodedString()
+                        reponse["publiquePq"] = pq.publicKey.rawRepresentation.base64EncodedString()
+                        ecrire(reponse)
+                        let lu = lireEntree(readLine(strippingNewline: true).map { Data($0.utf8) })
+                        guard let donnees = lu["donnees"].flatMap({ Data(base64Encoded: $0) }) else { repondre(["erreur": "entrée illisible"], code: 2) }
+                        repondre(["signaturePq": try pq.signature(for: donnees, context: contexteCreation).base64EncodedString()])
+                    }
+                }
+            }
+            repondre(reponse)
         } else {
-            let entree = FileHandle.standardInput.readDataToEndOfFile()
-            guard let lu = try JSONSerialization.jsonObject(with: entree) as? [String: String],
-                  let blob = lu["cle"].flatMap({ Data(base64Encoded: $0) }),
+            let lu = lireEntree(FileHandle.standardInput.readDataToEndOfFile())
+            guard let blob = lu["cle"].flatMap({ Data(base64Encoded: $0) }),
                   let donnees = lu["donnees"].flatMap({ Data(base64Encoded: $0) }) else {
                 repondre(["erreur": "entrée illisible"], code: 2)
             }
+            let blobPq = lu["clePq"].flatMap { Data(base64Encoded: $0) }
+            if blobPq != nil {
+                // Une seule demande de Touch ID pour les deux clés : le contexte est déverrouillé d'abord.
+                _ = try await contexte.evaluateAccessControl(try controle(), operation: .useKeySign, localizedReason: raison)
+            }
             let cle = try SecureEnclave.P256.Signing.PrivateKey(dataRepresentation: blob, authenticationContext: contexte)
-            let signature = try cle.signature(for: donnees)
-            repondre(["signature": signature.derRepresentation.base64EncodedString()])
+            var reponse = ["signature": try cle.signature(for: donnees).derRepresentation.base64EncodedString()]
+            if let blobPq {
+                guard #available(macOS 26, *) else { repondre(["erreur": "indisponible"], code: 1) }
+                let pq = try SecureEnclave.MLDSA65.PrivateKey(dataRepresentation: blobPq, authenticationContext: contexte)
+                reponse["signaturePq"] = try pq.signature(for: donnees, context: contexteConnexion).base64EncodedString()
+            }
+            repondre(reponse)
         }
     } catch {
         echouer(error)
@@ -551,7 +670,12 @@ pas par le navigateur intégré :
 - **Mac** : Touch ID (ou le mot de passe de la session) débloque une clé née
   dans la Secure Enclave. \`npm run build\` compile son gardien,
   \`electron/natif/humalis-cles\` (Swift, Xcode demandé). La clé reste sur ce
-  Mac : elle n'est pas synchronisée par iCloud.
+  Mac : elle n'est pas synchronisée par iCloud. Sous macOS 26 ou plus, face à
+  un serveur qui le propose (\`@astratra/security\` 1.17.0 ou plus), la clé est
+  **hybride** : une seconde clé, ML-DSA-65 (post-quantique), naît elle aussi
+  dans la Secure Enclave, chaque connexion porte les deux signatures (une seule
+  demande de Touch ID), et le serveur exige les deux. Avant macOS 26, le système
+  n'a pas de ML-DSA : la clé reste P-256 seule.
 - **Windows** : Windows Hello, par l'API WebAuthn de Windows (webauthn.dll),
   sans paquet MSIX ni rien à installer.
 - **Linux** : pas encore ; la page le dit.
