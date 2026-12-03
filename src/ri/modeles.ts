@@ -14,6 +14,7 @@
  * les nombres sont des flottants de 32 bits, les indices des entiers de 32 bits, tous en petit-boutiste.
  */
 import { posix } from 'node:path';
+import { cheminDeRessource, signatureImage } from './chemins-ressources.js';
 import type { Application } from './types.js';
 import type { InfoMedia } from './medias.js';
 import { lireEnteteKtx2 } from '../medias/ktx2.js';
@@ -114,7 +115,7 @@ function decouper(fichier: string, octets: Uint8Array, lire: (chemin: string) =>
       return bin;
     }
     if (uri.startsWith('data:')) return Uint8Array.from(Buffer.from(uri.slice(uri.indexOf(',') + 1), 'base64'));
-    const chemin = posix.normalize(posix.join(dossier, decodeURIComponent(uri)));
+    const chemin = cheminDeRessource(dossier, uri, fichier, true);
     const lu = lire(chemin);
     if (!lu) throw new Error(`le fichier « ${chemin} » de « ${fichier} » est introuvable.`);
     return lu;
@@ -232,7 +233,7 @@ export function convertirModele(fichier: string, lire: (chemin: string) => Uint8
         type ||= uri.slice(5, uri.indexOf(';'));
         morceau = Uint8Array.from(Buffer.from(uri.slice(uri.indexOf(',') + 1), 'base64'));
       } else {
-        const chemin = posix.normalize(posix.join(dossier, decodeURIComponent(uri)));
+        const chemin = cheminDeRessource(dossier, uri, fichier, true);
         const lu = lire(chemin);
         if (!lu) throw new Error(`l'image « ${chemin} » de « ${fichier} » est introuvable.`);
         morceau = lu;
@@ -240,6 +241,11 @@ export function convertirModele(fichier: string, lire: (chemin: string) => Uint8
       }
     }
     if (!/^image\/(png|jpeg|webp|ktx2)$/.test(type)) throw new Error(`une image de « ${fichier} » est au format « ${type || 'inconnu'} » : Humalis lit les images PNG, JPEG, WebP et KTX2.`);
+    // Le format se lit dans les octets, jamais dans le nom : un fichier quelconque déguisé en image n'entre pas dans le
+    // modèle converti (il part avec le jeu publié).
+    const vrai = signatureImage(morceau);
+    if (!vrai) throw new Error(`une image de « ${fichier} » n'est pas une image PNG, JPEG, WebP ou KTX2 : ses premiers octets ne sont pas ceux d'une image.`);
+    type = vrai;
     if (type === 'image/ktx2') lireEnteteKtx2(morceau, fichier);
     return { debut: ajouter(morceau), longueur: morceau.byteLength, type };
   });
