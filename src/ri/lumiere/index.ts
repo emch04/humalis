@@ -23,7 +23,7 @@ import { decoder64, encoder64, evaluer, formeEvaluee, formeDeMorceau, variablesM
 import { solideDe, type FormeNav } from '../navigation/geometrie.js';
 import { construireArbre } from './bvh.js';
 import { cuire, grilleAutomatique, type LumieresCuisson, type Vec3 } from './cuisson.js';
-import { ecrireHlum, HEURES_CUITES, type HeureCuite } from './hlum.js';
+import { ecrireHlum, HEURES_CUITES, TRIANGLES_SUIT_MAX, type HeureCuite, type SuitHlum } from './hlum.js';
 import { nuanceurEnJs } from '../../cibles/commun/nuanceur-js.js';
 import { ATMOSPHERE, ECLAIRAGE } from '../../cibles/commun/nuanceurs.js';
 
@@ -79,8 +79,11 @@ export function etatCiel(heure: number): { versSoleil: Vec3; dirLumiere: Vec3; c
   };
 }
 
-/** Le ciel d'une heure en table (64 × 32 directions), à l'échelle de l'ambiance de la même heure. */
-function cielEnTable(heure: number, nuages: number): (dx: number, dy: number, dz: number) => number[] {
+/**
+ * Le ciel d'une heure en table (64 × 32 directions), à l'échelle de l'ambiance de la même heure ; `echelle` est ce
+ * facteur (la carte graphique de « qui suit le soleil » le reçoit pour chaque heure).
+ */
+function cielEnTable(heure: number, nuages: number): ((dx: number, dy: number, dz: number) => number[]) & { echelle: number } {
   const etat = etatCiel(heure);
   const f = cielPhysique();
   const L = 64, H = 32;
@@ -107,7 +110,7 @@ function cielEnTable(heure: number, nuages: number): (dx: number, dy: number, dz
   const cible = 0.2126 * etat.ambiante[0] + 0.7152 * etat.ambiante[1] + 0.0722 * etat.ambiante[2];
   const echelle = eclairement > 1e-6 ? cible / eclairement : 0;
   for (let k = 0; k < table.length; k++) table[k] = table[k]! * echelle;
-  return (dx, dy, dz) => {
+  return Object.assign((dx: number, dy: number, dz: number) => {
     const theta = Math.acos(Math.max(-1, Math.min(1, dy)));
     let phi = Math.atan2(dz, dx);
     if (phi < 0) phi += 2 * Math.PI;
@@ -115,7 +118,7 @@ function cielEnTable(heure: number, nuages: number): (dx: number, dy: number, dz
     const i = Math.min(L - 1, Math.floor((phi / (2 * Math.PI)) * L));
     const o = (j * L + i) * 3;
     return [table[o]!, table[o + 1]!, table[o + 2]!];
-  };
+  }, { echelle });
 }
 
 /** Une scène à cuire, lue dans la représentation intermédiaire. */
@@ -461,7 +464,23 @@ export function chargerLumiere3d(application: Application, medias: Map<string, I
         options.cache.ecrire(cle, garde2);
       }
     }
-    const octets = ecrireHlum({ grille, heures: cuites, ciel, vie });
+    // « qui suit le soleil » (R3d) : la géométrie part sur la carte graphique, qui refait la grille quand l'heure change.
+    let suit: SuitHlum | undefined;
+    if (scene.indirecte?.suitLeSoleil && aHeure) {
+      const nt = arbre.ordre.length;
+      if (nt > TRIANGLES_SUIT_MAX) {
+        avertissements.push({ message: `la scène a ${nt} triangles immobiles, plus que les ${TRIANGLES_SUIT_MAX} que la carte graphique recalcule : la lumière indirecte suit le soleil par les douze heures cuites.`, ligne: scene.ligne });
+      } else {
+        const matieres = new Float32Array(nt * 6);
+        for (let t = 0; t < nt; t++) {
+          matieres.set(albedo.subarray(t * 3, t * 3 + 3), t * 6);
+          matieres.set(lueur.subarray(t * 3, t * 3 + 3), t * 6 + 3);
+        }
+        const echelles = Array.from({ length: 24 }, (_, h) => Math.fround(cielEnTable(h, nuages).echelle));
+        suit = { noeuds: arbre.noeuds.buffer.slice(arbre.noeuds.byteOffset, arbre.noeuds.byteOffset + arbre.noeuds.byteLength) as ArrayBuffer, triangles: arbre.triangles, matieres, echelles, ponctuelles };
+      }
+    }
+    const octets = ecrireHlum({ grille, heures: cuites, ciel, vie, ...(suit ? { suit } : {}) });
     sortie.set(nomLumiereScene(scene.id), { octets: octets.byteLength, genre: 'lumiere', contenu: encoder64(octets) });
   }
   return { medias: sortie, erreurs, avertissements };

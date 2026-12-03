@@ -443,6 +443,8 @@ export function codeNuanceurJs(source: string): string {
 }
 
 /** Les fonctions de `source`, prêtes à appeler (un vecteur est un tableau de nombres). */
-export function nuanceurEnJs<T = Record<string, (...args: unknown[]) => unknown>>(source: string): T {
-  return new Function(codeNuanceurJs(source))() as T;
+export function nuanceurEnJs<T = Record<string, (...args: unknown[]) => unknown>>(source: string, portes: Record<string, (...args: never[]) => unknown> = {}): T {
+  // Les « portes » : les fonctions que la source appelle sans les définir (accès aux tampons), écrites en JavaScript.
+  const noms = Object.keys(portes).filter((n) => /^[A-Za-z_]\w*$/.test(n));
+  return new Function('_P', `const { ${noms.join(', ')} } = _P;\n${codeNuanceurJs(source)}`)(portes) as T;
 }

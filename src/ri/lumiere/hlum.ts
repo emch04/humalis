@@ -7,7 +7,12 @@
  *   [12..]   JSON : { version, origine, pas, n, heures: number[], sondes }
  *   puis, pour chaque heure, ses sondes : 12 demi-flottants par sonde (a, bx, by, bz en rouge, vert, bleu : la
  *   lumière reçue, divisée par π, vaut max(0, a + b·n)), soit 24 octets ;
- *   puis, une fois, 4 octets par sonde : part de ciel (0 à 255), vie (0 ou 255), 0, 0.
+ *   puis, une fois, 4 octets par sonde : part de ciel (0 à 255), vie (0 ou 255), 0, 0 ;
+ *   puis, seulement pour « qui suit le soleil » (R3d, la clé `suit` du JSON) : l'arbre de boîtes (32 octets par nœud,
+ *   la disposition de bvh.ts, lue telle quelle par la carte graphique), les triangles rangés (9 flottants chacun) et
+ *   leur matière (6 flottants chacun : couleur, lueur). Le JSON porte aussi l'échelle du ciel de chaque heure (24
+ *   nombres : le ciel physique mis à l'échelle de l'ambiance de cette heure, comme à la cuisson) et les lumières
+ *   ponctuelles fixes.
  *
  * Les demi-flottants se chargent tels quels dans une texture 3D RGBA16F (WebGL 2, OpenGL ES 3.0, Metal, Direct3D 11).
  * Une heure du ciel qui change est cuite toutes les deux heures (choix C1) ; l'affichage mêle les deux plus proches.
@@ -28,12 +33,31 @@ export interface HeureCuite {
   sh: Float32Array;
 }
 
+/** La géométrie à recalculer sur la carte graphique (« qui suit le soleil »), au plus 65 536 triangles. */
+export interface SuitHlum {
+  /** L'arbre de boîtes, 32 octets par nœud (bvh.ts). */
+  noeuds: ArrayBuffer;
+  /** Les triangles rangés dans l'ordre de l'arbre, 9 nombres chacun. */
+  triangles: Float32Array;
+  /** Couleur et lueur de chaque triangle rangé, 6 nombres chacun. */
+  matieres: Float32Array;
+  /** L'échelle du ciel physique de chaque heure, de 0 h à 23 h. */
+  echelles: number[];
+  /** Les lumières ponctuelles fixes : place, portée, couleur × intensité. */
+  ponctuelles: { x: number; y: number; z: number; portee: number; couleur: number[] }[];
+}
+
+/** Au-delà, la géométrie ne part pas sur la carte : la lumière suit le soleil par les heures cuites (choix C2). */
+export const TRIANGLES_SUIT_MAX = 65536;
+
 export interface DonneesHlum {
   grille: Grille;
   /** Une seule heure (NaN quand la scène n'a pas de ciel à heure), ou les douze heures cuites. */
   heures: HeureCuite[];
   ciel: Float32Array;
   vie: Uint8Array;
+  /** Seulement pour « qui suit le soleil ». */
+  suit?: SuitHlum;
 }
 
 const tampon = new DataView(new ArrayBuffer(4));
@@ -67,7 +91,8 @@ export function depuisDemi(h: number): number {
 
 export function ecrireHlum(d: DonneesHlum): Uint8Array {
   const sondes = d.grille.n[0] * d.grille.n[1] * d.grille.n[2];
-  const json = JSON.stringify({ version: VERSION_HLUM, origine: d.grille.origine, pas: d.grille.pas, n: d.grille.n, heures: d.heures.map((h) => (Number.isFinite(h.heure) ? h.heure : null)), sondes });
+  const suit = d.suit ? { noeuds: d.suit.noeuds.byteLength / 32, triangles: d.suit.triangles.length / 9, echelles: d.suit.echelles, ponctuelles: d.suit.ponctuelles } : undefined;
+  const json = JSON.stringify({ version: VERSION_HLUM, origine: d.grille.origine, pas: d.grille.pas, n: d.grille.n, heures: d.heures.map((h) => (Number.isFinite(h.heure) ? h.heure : null)), sondes, ...(suit ? { suit } : {}) });
   let texte = new TextEncoder().encode(json);
   const longueur = Math.ceil(texte.length / 4) * 4;
   if (longueur !== texte.length) {
@@ -75,7 +100,8 @@ export function ecrireHlum(d: DonneesHlum): Uint8Array {
     c.set(texte);
     texte = c;
   }
-  const octets = new Uint8Array(12 + longueur + d.heures.length * sondes * 24 + sondes * 4);
+  const geometrie = d.suit ? d.suit.noeuds.byteLength + d.suit.triangles.byteLength + d.suit.matieres.byteLength : 0;
+  const octets = new Uint8Array(12 + longueur + d.heures.length * sondes * 24 + sondes * 4 + geometrie);
   const vue = new DataView(octets.buffer);
   for (let i = 0; i < 4; i++) octets[i] = MAGIC_HLUM.charCodeAt(i);
   vue.setUint32(4, VERSION_HLUM, true);
@@ -89,6 +115,13 @@ export function ecrireHlum(d: DonneesHlum): Uint8Array {
     octets[o] = Math.round(Math.min(1, Math.max(0, d.ciel[s] ?? 0)) * 255);
     octets[o + 1] = d.vie[s] ? 255 : 0;
   }
+  if (d.suit) {
+    octets.set(new Uint8Array(d.suit.noeuds), o);
+    o += d.suit.noeuds.byteLength;
+    for (const f of [d.suit.triangles, d.suit.matieres]) {
+      for (let i = 0; i < f.length; i++, o += 4) vue.setFloat32(o, f[i]!, true);
+    }
+  }
   return octets;
 }
 
@@ -100,7 +133,7 @@ export function lireHlum(octets: Uint8Array, nom = 'lumiere.hlum'): DonneesHlum 
   const version = vue.getUint32(4, true);
   if (version !== VERSION_HLUM) throw new Error(`« ${nom} » est une lumière indirecte de version ${version} : cette version de Humalis lit la version ${VERSION_HLUM}.`);
   const longueur = vue.getUint32(8, true);
-  const j = JSON.parse(new TextDecoder().decode(octets.subarray(12, 12 + longueur))) as { origine: [number, number, number]; pas: number; n: [number, number, number]; heures: (number | null)[]; sondes: number };
+  const j = JSON.parse(new TextDecoder().decode(octets.subarray(12, 12 + longueur))) as { origine: [number, number, number]; pas: number; n: [number, number, number]; heures: (number | null)[]; sondes: number; suit?: { noeuds: number; triangles: number; echelles: number[]; ponctuelles: SuitHlum['ponctuelles'] } };
   let o = 12 + longueur;
   const heures = j.heures.map((heure) => {
     const sh = new Float32Array(j.sondes * 12);
@@ -113,7 +146,16 @@ export function lireHlum(octets: Uint8Array, nom = 'lumiere.hlum'): DonneesHlum 
     ciel[s] = octets[o]! / 255;
     vie[s] = octets[o + 1]! > 127 ? 1 : 0;
   }
-  return { grille: { origine: j.origine, pas: j.pas, n: j.n }, heures, ciel, vie };
+  let suit: SuitHlum | undefined;
+  if (j.suit) {
+    const noeuds = octets.slice(o, o + j.suit.noeuds * 32).buffer;
+    o += j.suit.noeuds * 32;
+    const flottants = (n: number) => { const f = new Float32Array(n); for (let i = 0; i < n; i++, o += 4) f[i] = vue.getFloat32(o, true); return f; };
+    const triangles = flottants(j.suit.triangles * 9);
+    const matieres = flottants(j.suit.triangles * 6);
+    suit = { noeuds, triangles, matieres, echelles: j.suit.echelles, ponctuelles: j.suit.ponctuelles };
+  }
+  return { grille: { origine: j.origine, pas: j.pas, n: j.n }, heures, ciel, vie, ...(suit ? { suit } : {}) };
 }
 
 /**
