@@ -1251,6 +1251,8 @@ function compileCarte(application: Application, chemin: string, sortie: string, 
     console.error(`Le fichier ${basename(chemin)} n'a pas de bloc « micrologiciel pour "esp32-s3" : » : la cible carte produit le micrologiciel d'une carte.`);
     return 1;
   }
+  // Un fichier de nœuds seul (sans « micrologiciel pour ») vise un ordinateur sous Linux : c'est le paquet ROS 2.
+  if (application.micrologiciel.carte === 'ros2' && !simulee) return compileRos2(application, chemin, sortie, sansConstruire);
   const refus = verifierPourCarte(application, basename(chemin), simulee);
   afficherDiagnostics(refus);
   if (refus.some((d) => d.gravite === 'erreur')) {

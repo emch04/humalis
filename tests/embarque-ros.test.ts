@@ -1,7 +1,9 @@
 import { describe, it, expect } from 'vitest';
 import { spawnSync } from 'node:child_process';
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
-import { join } from 'node:path';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { fileURLToPath } from 'node:url';
+import { dirname, join } from 'node:path';
 import { compiler } from '../src/compilateur.js';
 import { compilerProjet } from '../src/fichiers.js';
 import { genererMicrologiciel, verifierPourCarte } from '../src/cibles/carte/projet.js';
@@ -466,4 +468,18 @@ describe('les nœuds ROS 2 sur l’ESP32-S3 (micro-ROS)', () => {
     expect(fini.status, fini.stdout.slice(-5000) + fini.stderr.slice(-3000)).toBe(0);
     expect(existsSync(join(dossier, 'build', 'base-mobile.bin'))).toBe(true);
   }, 1_800_000);
+});
+
+describe('un fichier de nœuds seul compilé avec --cible carte', () => {
+  it('dit comment construire le paquet ROS 2 (Docker), jamais idf.py avec une carte vide', () => {
+    const dossier = mkdtempSync(join(tmpdir(), 'noeuds-carte-'));
+    const source = join(dossier, 'veille.humalis');
+    writeFileSync(source, 'noeud "veille" :\n    variable vitesse (Twist)\n\n    recevoir commande (Twist) sur "/cmd_vel" :\n        changer vitesse par commande\n');
+    const cli = join(dirname(fileURLToPath(import.meta.url)), '..', 'dist', 'cli.js');
+    const fini = spawnSync('node', [cli, 'compile', source, '--cible', 'carte', '--sortie', join(dossier, 'paquet'), '--sans-construire'], { encoding: 'utf8' });
+    expect(fini.status).toBe(0);
+    expect(fini.stderr).toContain('docker build -t');
+    expect(fini.stderr).not.toContain('idf.py');
+    rmSync(dossier, { recursive: true, force: true });
+  });
 });
