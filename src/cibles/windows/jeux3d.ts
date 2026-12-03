@@ -14,7 +14,8 @@ import { FLOU_DEFAUT, versHauteDynamique } from '../commun/rendu-realiste.js';
 import { UNITES_SONDES, versIndirecte } from '../commun/lumiere-indirecte.js';
 import { hlslSuitSoleil, BUDGET_SUIT, REGLAGES_SUIT, PONCTUELLES_SUIT, GROUPE_SUIT } from '../commun/suit-soleil.js';
 import { versEcran } from '../commun/reflets-ecran.js';
-import { CASES_EAU, hlslEau } from '../commun/eau.js';
+import { CASES_EAU, hlslEau, versVentEau } from '../commun/eau.js';
+import { remplacementsVent } from '../commun/vent.js';
 import { hlslRayons } from '../commun/rayons.js';
 import { UNITES_LIEUX, versReflets } from '../commun/reflets.js';
 import { BUDGET_ENVOI_GPU_MS, BUDGET_ENVOI_GPU_OCTETS, MARGE_DECHARGEMENT_ZONE, RAYON_DECOR, SEUIL_TRANCHE_TEXTURE } from '../commun/zones3d.js';
@@ -395,6 +396,8 @@ public sealed class Forme3dJeu
     public bool Ombres { get; init; }
     public double? PorteeOmbres { get; init; }
     public bool SansOmbre { get; init; }
+    /// <summary>Palier R4d : le modèle plie au vent (« avec feuillage »).</summary> // @vent
+    public bool Feuillage { get; init; } // @vent
     public double? Heure { get; init; }
     public double Nuages { get; init; }
     public string? CielImage { get; init; }
@@ -1226,7 +1229,8 @@ public sealed record Matiere3dHumalis(float[] Valeurs, int Mode, bool DoubleFace
 /// <summary>Un modèle converti à la compilation (.hmod) : ses listes de nombres, ses nœuds, ses peaux, ses animations.</summary>
 public sealed class Modele3dHumalis
 {
-    public sealed record Primitive(float[] P, float[] N, float[] U, uint[] I, float[]? J, float[]? W, int Materiau, float[]? U2 = null);
+    public sealed record Primitive(float[] P, float[] N, float[] U, uint[] I, float[]? J, float[]? W, int Materiau, float[]? U2 = null); // @!vent
+    public sealed record Primitive(float[] P, float[] N, float[] U, uint[] I, float[]? J, float[]? W, int Materiau, float[]? U2 = null, float[]? PL = null); // @vent
     /// <summary>Ce que le palier R1 lit en plus dans un matériau (.hmod version 2) ; null pour un matériau qui n'en a aucun.</summary>
     public sealed record MatiereModele(float[]? Lueur, float ForceLueur, int? TextureLueur, int? Occlusion, float ForceOcclusion, string? Alpha, float Seuil, bool DoubleFace, Dictionary<string, float[]> Transformations, List<string> Uv2);
     public sealed record Noeud(int[] Enfants, float[]? M, float[] T, float[] R, float[] S, int? Maillage, int? Peau);
@@ -1244,6 +1248,7 @@ public sealed class Modele3dHumalis
     public readonly List<Piste> Pistes = new();
     public float[] CentreBoite = new float[] { 0f, 0f, 0f };
     public float RayonBoite = 1f;
+    public float[] BoiteY = new float[] { 0f, 1f }; // @vent
 
     public Modele3dHumalis(byte[] octets)
     {
@@ -1256,7 +1261,8 @@ public sealed class Modele3dHumalis
         uint[] Ent(JsonElement a) { var o = debut + a[0].GetInt32(); var n = a[1].GetInt32(); var r = new uint[n]; Buffer.BlockCopy(octets, o, r, 0, n * 4); return r; }
         float[] D(JsonElement e, string nom, float[] defaut) => e.TryGetProperty(nom, out var a) ? a.EnumerateArray().Select(x => (float)x.GetDouble()).ToArray() : defaut;
         foreach (var l in json.GetProperty("maillages").EnumerateArray())
-            Primitives.Add(l.EnumerateArray().Select(p => new Primitive(F(p.GetProperty("positions")), F(p.GetProperty("normales")), F(p.GetProperty("uvs")), Ent(p.GetProperty("indices")), p.TryGetProperty("articulations", out var j) ? F(j) : null, p.TryGetProperty("poids", out var w) ? F(w) : null, p.TryGetProperty("materiau", out var m) ? m.GetInt32() : -1, p.TryGetProperty("uvs2", out var u2) ? F(u2) : null)).ToList());
+            Primitives.Add(l.EnumerateArray().Select(p => new Primitive(F(p.GetProperty("positions")), F(p.GetProperty("normales")), F(p.GetProperty("uvs")), Ent(p.GetProperty("indices")), p.TryGetProperty("articulations", out var j) ? F(j) : null, p.TryGetProperty("poids", out var w) ? F(w) : null, p.TryGetProperty("materiau", out var m) ? m.GetInt32() : -1, p.TryGetProperty("uvs2", out var u2) ? F(u2) : null)).ToList()); // @!vent
+            Primitives.Add(l.EnumerateArray().Select(p => new Primitive(F(p.GetProperty("positions")), F(p.GetProperty("normales")), F(p.GetProperty("uvs")), Ent(p.GetProperty("indices")), p.TryGetProperty("articulations", out var j) ? F(j) : null, p.TryGetProperty("poids", out var w) ? F(w) : null, p.TryGetProperty("materiau", out var m) ? m.GetInt32() : -1, p.TryGetProperty("uvs2", out var u2) ? F(u2) : null, p.TryGetProperty("plie", out var pl) ? F(pl) : null)).ToList()); // @vent
         foreach (var m in json.GetProperty("materiaux").EnumerateArray())
             Materiaux.Add(new Materiau(D(m, "couleur", new float[] { 1, 1, 1, 1 }), m.TryGetProperty("metal", out var me) ? (float)me.GetDouble() : 1, m.TryGetProperty("rugosite", out var ru) ? (float)ru.GetDouble() : 1, m.TryGetProperty("texture", out var t) ? t.GetInt32() : null, m.TryGetProperty("relief", out var rl) ? rl.GetInt32() : null, m.TryGetProperty("carteRugosite", out var rg) ? rg.GetInt32() : null));
         // @fines:debut
@@ -1304,6 +1310,7 @@ public sealed class Modele3dHumalis
             CentreBoite = new[] { (float)((mn0 + mx0) * 0.5), (float)((mn1 + mx1) * 0.5), (float)((mn2 + mx2) * 0.5) };
             double dx = mx0 - mn0, dy = mx1 - mn1, dz = mx2 - mn2;
             RayonBoite = (float)Math.Max(0.25, Math.Sqrt(dx * dx + dy * dy + dz * dz) * 0.5);
+            BoiteY = new[] { (float)mn1, (float)mx1 }; // @vent
         }
     }
 
@@ -1550,6 +1557,14 @@ public static class Camera3dHumalis
     }
 }
 
+// @vent:debut
+/// <summary>Les remplacements de la variante « vent » du HLSL de la scène (les mêmes que ceux vérifiés à la compilation de Humalis).</summary>
+internal static class Vent3dHumalis
+{
+    private static readonly (string Avant, string Apres)[] Remplacements = { ${remplacementsVent('hlsl').map((r) => `(${JSON.stringify(r.avant)}, ${JSON.stringify(r.apres)})`).join(', ')} };
+    public static string VersVent(string source) => Remplacements.Aggregate(source, (s, r) => s.Replace(r.Avant, r.Apres));
+}
+// @vent:fin
 /// <summary>Une scène 3d : dessinée par Direct3D 11 hors écran, recopiée dans une image à chaque image.</summary>
 public sealed class Scene3dHumalis : FrameworkElement
 {
@@ -1690,6 +1705,18 @@ public sealed class Scene3dHumalis : FrameworkElement
     public string? Indirecte { get; init; } // @indirecte
     private SondesHumalis? sondes; // @indirecte
     public bool SuitSoleil { get; init; } // @suitsoleil
+    // @vent:debut
+    /// <summary>Le vent (palier R4d, phrase 72) : direction x, z et force. Les modèles « avec feuillage » plient, leurs ombres
+    /// aussi (C18), et les vagues le suivent (C16). Les nuanceurs de sommets « vent » sont tirés du HLSL de la scène ou de la
+    /// matière au premier modèle qui en a besoin ; ceux des pixels ne changent pas.</summary>
+    public float[]? Vent { get; init; }
+    private float tempsVent;
+    private string? sourceVsBase, sourceVsMatiere;
+    private readonly Dictionary<string, ID3D11VertexShader?> vsVent = new();
+    private ID3D11Buffer? cbVent;
+    private readonly Dictionary<string, (ID3D11Buffer Tampon, ID3D11ShaderResourceView Vue)> plieVues = new();
+    private readonly Dictionary<bool, (ID3D11VertexShader Vs, ID3D11PixelShader Ps, ID3D11InputLayout Disposition)> nuanceursEauVent = new(); // @eau
+    // @vent:fin
     // @eau:debut
     private readonly Dictionary<bool, (ID3D11VertexShader Vs, ID3D11PixelShader Ps, ID3D11InputLayout Disposition)> nuanceursEau = new();
     private ID3D11Buffer? sommetsEau, indicesEau, cbEau;
@@ -1871,6 +1898,7 @@ public sealed class Scene3dHumalis : FrameworkElement
             // carte plus ancienne (les ombres en cascades, un tableau de textures comparé, demandent au moins 4_1).
             var profil = appareil!.FeatureLevel >= FeatureLevel.Level_11_0 ? "5_0" : appareil.FeatureLevel >= FeatureLevel.Level_10_1 ? "4_1" : "4_0";
             profilNuanceurs = profil;
+            sourceVsBase = source; // @vent
             var codeVs = Compiler.Compile(source, "sommetsHumalis", "humalis", "vs_" + profil);
             var codeVsPeau = Compiler.Compile(source, "sommetsPeauHumalis", "humalis", "vs_" + profil);
             var codeVsInstances = Compiler.Compile(source, "sommetsInstancesHumalis", "humalis", "vs_" + profil);
@@ -2614,6 +2642,18 @@ public sealed class Scene3dHumalis : FrameworkElement
                 n = (appareil!.CreateVertexShader(codeVs.Span), appareil.CreatePixelShader(Compiler.Compile(source, "eauPixels", "humalis", "ps_" + profilNuanceurs).Span), appareil.CreateInputLayout(new[] { new InputElementDescription("POSITION", 0, Format.R32G32_Float, 0, 0) }, codeVs.Span));
                 nuanceursEau[hd] = n;
             }
+            // Le vent (palier R4d, choix C16) : les vagues suivent sa direction (case 15 des réglages), leur hauteur × (0,5 + force). // @vent
+            if (Vent is not null) // @vent
+            { // @vent
+                if (!nuanceursEauVent.TryGetValue(hd, out var nv)) // @vent
+                { // @vent
+                    var sourceV = hd ? ${JSON.stringify(versVentEau(versVentEau(hlslEau(true), 'hlsl', 'sommets'), 'hlsl', 'pixels'))} : ${JSON.stringify(versVentEau(versVentEau(hlslEau(false), 'hlsl', 'sommets'), 'hlsl', 'pixels'))}; // @vent
+                    var codeVsV = Compiler.Compile(sourceV, "eauSommets", "humalis", "vs_" + profilNuanceurs); // @vent
+                    nv = (appareil!.CreateVertexShader(codeVsV.Span), appareil.CreatePixelShader(Compiler.Compile(sourceV, "eauPixels", "humalis", "ps_" + profilNuanceurs).Span), appareil.CreateInputLayout(new[] { new InputElementDescription("POSITION", 0, Format.R32G32_Float, 0, 0) }, codeVsV.Span)); // @vent
+                    nuanceursEauVent[hd] = nv; // @vent
+                } // @vent
+                n = nv; // @vent
+            } // @vent
             if (sommetsEau is null)
             {
                 const int cases = ${CASES_EAU};
@@ -2658,6 +2698,7 @@ public sealed class Scene3dHumalis : FrameworkElement
                 r[48] = (float)e.X; r[49] = (float)e.Y; r[50] = (float)e.Z; r[51] = (float)Math.Max(0, Math.Min(1, e.Vagues ?? 0.2));
                 r[52] = (float)Math.Max(0.01, e.L); r[53] = (float)Math.Max(0.01, e.P);
                 r[56] = coul[0]; r[57] = coul[1]; r[58] = coul[2];
+                if (Vent is float[] vv) { var a = Math.Atan2(vv[1], vv[0]) - Math.Atan2(0.6, 0.8); r[51] *= 0.5f + vv[2]; r[60] = (float)Math.Cos(a); r[61] = (float)Math.Sin(a); } // @vent
                 c.UpdateSubresource<float>(r, cbEau!);
                 c.DrawIndexed((uint)nombreIndicesEau, 0, 0);
             }
@@ -2671,6 +2712,50 @@ public sealed class Scene3dHumalis : FrameworkElement
     }
 
     // @eau:fin
+    // @vent:debut
+    /// <summary>Le nuanceur de sommets « vent » (formes, lots et leurs ombres), tiré du HLSL de la scène ou de la matière au
+    /// premier besoin ; null s'il ne se compile pas (le dessin garde alors celui d'avant, sans plier).</summary>
+    private ID3D11VertexShader? VsVent(bool matiere, string nom)
+    {
+        var cle = (matiere ? "matiere:" : "base:") + nom;
+        if (vsVent.TryGetValue(cle, out var fait)) return fait;
+        ID3D11VertexShader? vsV = null;
+        var source = matiere ? sourceVsMatiere : sourceVsBase;
+        if (source is not null && appareil is not null)
+        {
+            try { vsV = appareil.CreateVertexShader(Compiler.Compile(Vent3dHumalis.VersVent(source), nom, "humalis", "vs_" + profilNuanceurs).Span); }
+            catch (Exception e) { System.Diagnostics.Debug.WriteLine("Humalis : le nuanceur du vent ne se compile pas : " + e.Message); }
+        }
+        vsVent[cle] = vsV;
+        return vsV;
+    }
+    /// <summary>Le vent d'un dessin de modèle « avec feuillage » (null sans vent ou sans feuillage) : direction et force ; temps,
+    /// boîte et peinture ; place et échelle (une instance prend les siennes). La peinture de ce qui plie (le rouge des sommets,
+    /// peint dans Blender) va dans un tampon lu par le numéro du sommet (t17) ; sans elle, rien n'y est lu.</summary>
+    private (float[] Reglages, ID3D11ShaderResourceView? Plie)? VentDe(Forme3dJeu f, Modele3dHumalis modele, Modele3dHumalis.Primitive p, string cle, float[]? place, float echelle)
+    {
+        if (!f.Feuillage || Vent is not float[] v || appareil is null) return null;
+        ID3D11ShaderResourceView? vue = null;
+        if (p.PL is float[] pl && pl.Length > 0)
+        {
+            if (!plieVues.TryGetValue(cle, out var pv))
+            {
+                var tampon = appareil.CreateBuffer(pl, new BufferDescription((uint)(pl.Length * 4), BindFlags.ShaderResource));
+                plieVues[cle] = pv = (tampon, appareil.CreateShaderResourceView(tampon, new ShaderResourceViewDescription(tampon, Format.R32_Float, 0, (uint)pl.Length)));
+            }
+            vue = pv.Vue;
+        }
+        return (new[] { v[0], v[1], v[2], 0f, tempsVent, modele.BoiteY[0], modele.BoiteY[1], vue is not null ? 1f : 0f, place?[0] ?? 0f, place?[1] ?? 0f, place?[2] ?? 0f, echelle }, vue);
+    }
+    /// <summary>Le vent d'un dessin : ses trois float4 (b10) et la peinture de ce qui plie (t17).</summary>
+    private void LierVent(ID3D11DeviceContext c, (float[] Reglages, ID3D11ShaderResourceView? Plie) v)
+    {
+        cbVent ??= appareil!.CreateBuffer(new BufferDescription(12 * 4, BindFlags.ConstantBuffer));
+        c.UpdateSubresource<float>(v.Reglages, cbVent);
+        c.VSSetConstantBuffer(10, cbVent);
+        c.VSSetShaderResource(17, v.Plie!);
+    }
+    // @vent:fin
     /// <summary>Les nuanceurs « matière » (palier R1), compilés une fois, au premier matériau qui en a besoin.</summary>
     private void PreparerMatiere()
     {
@@ -2681,6 +2766,7 @@ public sealed class Scene3dHumalis : FrameworkElement
             var source = ${JSON.stringify(HLSL_MATIERE)}; // @!realiste
             var source = realiste is not null ? ${JSON.stringify(HLSL_MATIERE_HD)} : ${JSON.stringify(HLSL_MATIERE)}; // @realiste
             var profil = profilNuanceurs;
+            sourceVsMatiere = source; // @vent
             var codeVs = Compiler.Compile(source, "sommetsHumalis", "humalis", "vs_" + profil);
             var codeVsPeau = Compiler.Compile(source, "sommetsPeauHumalis", "humalis", "vs_" + profil);
             var codeVsInstances = Compiler.Compile(source, "sommetsInstancesHumalis", "humalis", "vs_" + profil);
@@ -3227,6 +3313,7 @@ public sealed class Scene3dHumalis : FrameworkElement
         if (tNoyau > 0) NoterR3("indirecte", tNoyau); // @r3mesures // @suitsoleil
 
         var temps = pas / 60f;
+        tempsVent = temps; // @vent
         // Évaluation des poses d'animation une seule fois par image (partagée entre ombres et couleur).
         var dtAnim = dernierPasAnim < 0 ? 0f : Math.Max(0f, (pas - dernierPasAnim) / 60f);
         dernierPasAnim = pas;
@@ -3313,6 +3400,15 @@ public sealed class Scene3dHumalis : FrameworkElement
                         c.PSSetSampler(0, echantillon);
                     }
                 }
+                // @vent:debut
+                // L'ombre d'un modèle avec feuillage (choix C18 : les ombres plient aussi) : le nuanceur d'ombre choisi, dans sa variante « vent ».
+                void OmbreVent(Matiere3dHumalis? mt, bool instances, (float[] Reglages, ID3D11ShaderResourceView? Plie) v)
+                {
+                    var decoupe = mt is not null && mt.Decoupe;
+                    if (VsVent(decoupe, decoupe ? (instances ? "ombreSommetsInstancesDecoupe" : "ombreSommetsDecoupe") : (instances ? "ombreSommetsInstances" : "ombreSommets")) is ID3D11VertexShader vsV) { c.VSSetShader(vsV); ombrePipe = -1; }
+                    LierVent(c, v);
+                }
+                // @vent:fin
                 for (var numero = 0; numero < liste.Count; numero++)
                 {
                     var f = liste[numero];
@@ -3368,6 +3464,7 @@ public sealed class Scene3dHumalis : FrameworkElement
                                     var cle = $"{nom}#{maillage}#{kk}{r1}";
                                     if (!tampons.TryGetValue(cle, out var t)) tampons[cle] = t = Tampon(p.P, p.N, mt is not null ? Matiere3dHumalis.Uv4(p.U, p.U2) : p.U, p.I, false);
                                     ActiverOmbre(mt, 0);
+                                    if (VentDe(f, modele, p, cle, position, e) is { } ventO) OmbreVent(mt, false, ventO); // @vent
                                     c.UpdateSubresource<float>(M3.Multiplier(racine, mondes[i]).Concat(matL).Concat(M3.Identite).ToArray(), cbObjet!);
                                     c.IASetVertexBuffers(0, new[] { t.P, t.N, t.U }, new uint[] { 12, 12, pasUv }, new uint[] { 0, 0, 0 });
                                     c.IASetIndexBuffer(t.I, Format.R32_UInt, 0);
@@ -3395,6 +3492,7 @@ public sealed class Scene3dHumalis : FrameworkElement
                                     ActiverOmbre(mt, 2);
                                     var cle = $"{nomMod}#{maillage}#{kk}" + (mt is not null ? "#r1" : "");
                                     if (!tampons.TryGetValue(cle, out var t)) tampons[cle] = t = Tampon(p.P, p.N, mt is not null ? Matiere3dHumalis.Uv4(p.U, p.U2) : p.U, p.I, false);
+                                    if (VentDe(f, mod, p, cle, null, 1f) is { } ventO) OmbreVent(mt, true, ventO); // @vent
                                     c.IASetVertexBuffers(0, new[] { t.P, t.N, t.U, gpu.Buffer }, new uint[] { 12, 12, mt is not null ? 16u : 8u, 64 }, new uint[] { 0, 0, 0, 0 });
                                     c.IASetIndexBuffer(t.I, Format.R32_UInt, 0);
                                     c.DrawIndexedInstanced((uint)t.Nombre, (uint)gpu.Nb, 0, 0, 0);
@@ -3508,6 +3606,7 @@ public sealed class Scene3dHumalis : FrameworkElement
         void PasseCouleur(float[] vp, double[] o, bool principale)
         {
             var pipeActif = 0;
+            (float[] Reglages, ID3D11ShaderResourceView? Plie)? ventEnCours = null; // @vent
             if (principale && ecranLieux) chaine?.SortiesEcran(true); // @reflets // @realiste
             c.OMSetDepthStencilState(avecProfondeur);
             c.IASetInputLayout(disposition);
@@ -3575,6 +3674,7 @@ public sealed class Scene3dHumalis : FrameworkElement
                     c.PSSetShader(code >= 10 ? psMatiere : ps); // @!fines
                     c.PSSetShader(code >= 20 ? psMatiereFine : code >= 10 ? psMatiere : ps); // @fines
                 }
+                if (ventEnCours is not null && VsVent(code >= 10, code % 10 == 2 ? "sommetsInstancesHumalis" : "sommetsHumalis") is ID3D11VertexShader vsV) { c.VSSetShader(vsV); pipeActif = -1; } // @vent
                 if (mt is not null)
                 {
                     c.UpdateSubresource<float>(mt.Valeurs, cbMatiere!); // @!fines
@@ -3591,6 +3691,7 @@ public sealed class Scene3dHumalis : FrameworkElement
             void Tracer((ID3D11Buffer P, ID3D11Buffer N, ID3D11Buffer U, ID3D11Buffer I, int Nombre) g, float[] modele, float[] couleur, double metal, double rugosite, ID3D11ShaderResourceView? tex, bool recoitOmbre, ID3D11ShaderResourceView? relief = null, ID3D11ShaderResourceView? carteRug = null, double repetition = 1.0, (float[] Couleur, double Metal, double Rugosite, ID3D11ShaderResourceView? Tex, ID3D11ShaderResourceView? Relief, ID3D11ShaderResourceView? CarteRug, double Repetition)? pente = null, Matiere3dHumalis? mt = null)
             {
                 Activer(0, mt);
+                if (ventEnCours is { } ventT) LierVent(c, ventT); // @vent
                 c.UpdateSubresource<float>(modele.Concat(vp).Concat(M3.Normales(modele)).ToArray(), cbObjet!);
                 RemplirMateriauRiche(couleur, metal, rugosite, recoitOmbre, tex, relief, carteRug, repetition, pente);
                 c.IASetVertexBuffers(0, new[] { g.P, g.N, g.U }, new uint[] { 12, 12, mt is not null ? 16u : 8u }, new uint[] { 0, 0, 0 });
@@ -3613,6 +3714,7 @@ public sealed class Scene3dHumalis : FrameworkElement
             {
                 if (nbInst <= 0) return;
                 Activer(2, mt);
+                if (ventEnCours is { } ventT) LierVent(c, ventT); // @vent
                 c.UpdateSubresource<float>(modele.Concat(vp).Concat(M3.Normales(modele)).ToArray(), cbObjet!);
                 RemplirMateriauRiche(couleur, metal, rugosite, recoitOmbre, tex, relief, carteRug, 1.0, null);
                 c.IASetVertexBuffers(0, new[] { g.P, g.N, g.U, bufInst }, new uint[] { 12, 12, mt is not null ? 16u : 8u, 64 }, new uint[] { 0, 0, 0, 0 });
@@ -3648,8 +3750,8 @@ public sealed class Scene3dHumalis : FrameworkElement
                     var g = mt is not null ? TamponR1(f.Genre) : tampons[f.Genre];
                     var recoit = !f.SansOmbre;
                     void DessinerForme() => Tracer(g, placement, couleurF, mat?.Metal ?? 0, rugVal, tex, recoit, relief, carteRug, mat?.Repetition ?? 1.0, null, mt);
-                    if (mt?.Mode == 2) transparents.Add((DistanceA(new double[] { f.X, f.Y, f.Z }), true, DessinerForme));
                     if (mt?.Refringent == true) refractionIci = true; // @fines
+                    if (mt?.Mode == 2) transparents.Add((DistanceA(new double[] { f.X, f.Y, f.Z }), true, DessinerForme));
                     else DessinerForme();
                 }
                 else if (f.Genre is "mod" or "veh" && posesParForme.TryGetValue(numero, out var info))
@@ -3693,9 +3795,12 @@ public sealed class Scene3dHumalis : FrameworkElement
                                 if (!tampons.TryGetValue(cle, out var t)) tampons[cle] = t = Tampon(p.P, p.N, mt is not null ? Matiere3dHumalis.Uv4(p.U, p.U2) : p.U, p.I, false);
                                 AcquerirRessource(zProp, "tampon", cle);
                                 var placement = M3.Multiplier(racine, mondes[i]);
-                                if (mt?.Mode == 2) transparents.Add((DistanceA(Matiere3dHumalis.Centre(placement, p.P)), mt.DoubleFace, () => Tracer(t, placement, couleur, mat?.Metal ?? 0, mat?.Rugosite ?? 0.5, tex, recoit, relief, carteRug, 1.0, null, mt)));
                                 if (mt?.Refringent == true) refractionIci = true; // @fines
-                                else Tracer(t, placement, couleur, mat?.Metal ?? 0, mat?.Rugosite ?? 0.5, tex, recoit, relief, carteRug, 1.0, null, mt);
+                                var vd = VentDe(f, modele, p, cle, position, e); // @vent
+                                if (mt?.Mode == 2) transparents.Add((DistanceA(Matiere3dHumalis.Centre(placement, p.P)), mt.DoubleFace, () => Tracer(t, placement, couleur, mat?.Metal ?? 0, mat?.Rugosite ?? 0.5, tex, recoit, relief, carteRug, 1.0, null, mt))); // @!vent
+                                if (mt?.Mode == 2) transparents.Add((DistanceA(Matiere3dHumalis.Centre(placement, p.P)), mt.DoubleFace, () => { ventEnCours = vd; Tracer(t, placement, couleur, mat?.Metal ?? 0, mat?.Rugosite ?? 0.5, tex, recoit, relief, carteRug, 1.0, null, mt); ventEnCours = null; })); // @vent
+                                else Tracer(t, placement, couleur, mat?.Metal ?? 0, mat?.Rugosite ?? 0.5, tex, recoit, relief, carteRug, 1.0, null, mt); // @!vent
+                                else { ventEnCours = vd; Tracer(t, placement, couleur, mat?.Metal ?? 0, mat?.Rugosite ?? 0.5, tex, recoit, relief, carteRug, 1.0, null, mt); ventEnCours = null; } // @vent
                             }
                         }
                     }
@@ -3727,9 +3832,12 @@ public sealed class Scene3dHumalis : FrameworkElement
                                 var nb = gpu.Nb;
                                 var recoit = !f.SansOmbre;
                                 // Un lot transparent est trié d'un bloc, à la place de sa forme.
-                                if (mt?.Mode == 2) transparents.Add((DistanceA(new double[] { f.X, f.Y, f.Z }), mt.DoubleFace, () => TracerInstances(t, monde, buf, nb, couleur, mat?.Metal ?? 0, mat?.Rugosite ?? 0.5, tex, recoit, relief, carteRug, mt)));
                                 if (mt?.Refringent == true) refractionIci = true; // @fines
-                                else TracerInstances(t, monde, buf, nb, couleur, mat?.Metal ?? 0, mat?.Rugosite ?? 0.5, tex, recoit, relief, carteRug, mt);
+                                var vd = VentDe(f, mod, p, cle, null, 1f); // @vent
+                                if (mt?.Mode == 2) transparents.Add((DistanceA(new double[] { f.X, f.Y, f.Z }), mt.DoubleFace, () => TracerInstances(t, monde, buf, nb, couleur, mat?.Metal ?? 0, mat?.Rugosite ?? 0.5, tex, recoit, relief, carteRug, mt))); // @!vent
+                                if (mt?.Mode == 2) transparents.Add((DistanceA(new double[] { f.X, f.Y, f.Z }), mt.DoubleFace, () => { ventEnCours = vd; TracerInstances(t, monde, buf, nb, couleur, mat?.Metal ?? 0, mat?.Rugosite ?? 0.5, tex, recoit, relief, carteRug, mt); ventEnCours = null; })); // @vent
+                                else TracerInstances(t, monde, buf, nb, couleur, mat?.Metal ?? 0, mat?.Rugosite ?? 0.5, tex, recoit, relief, carteRug, mt); // @!vent
+                                else { ventEnCours = vd; TracerInstances(t, monde, buf, nb, couleur, mat?.Metal ?? 0, mat?.Rugosite ?? 0.5, tex, recoit, relief, carteRug, mt); ventEnCours = null; } // @vent
                             }
                         }
                     }
@@ -4099,6 +4207,8 @@ public sealed class Scene3dHumalis : FrameworkElement
         foreach (var vd in vuesDessus.Values) LibererVueDessus(vd);
         vuesDessus.Clear();
         foreach (var d in new IDisposable?[] { psMatiereFine, cbMatiereFine, vueFondRefraction, copieRefraction }) d?.Dispose(); // @fines
+        foreach (var d in vsVent.Values) d?.Dispose(); foreach (var (t, v) in plieVues.Values) { v.Dispose(); t.Dispose(); } cbVent?.Dispose(); // @vent
+        foreach (var n in nuanceursEauVent.Values) { n.Vs.Dispose(); n.Ps.Dispose(); n.Disposition.Dispose(); } // @vent // @eau
         foreach (var d in new IDisposable?[] { vueCible, vueProfondeur, cible, copie, profondeur, ombreSrv, ombreTex, ombreVideSrv, ombreVideTex, cubeVideSrv, vs, vsPeau, vsInstances, ps, vsCiel, psCiel, vsOmbre, vsOmbrePeau, vsOmbreInstances, disposition, dispositionPeau, dispositionInstances, cbObjet, cbLumieres, cbCiel, cbOs, echantillon, echantillonOmbre, raster, rasterOmbre, rasterTerrain, rasterOmbreTerrain, rasterDecoupe, rasterTerrainDecoupe, vsCopie, psCopie, avecProfondeur, sansProfondeur, vsMatiere, vsMatierePeau, vsMatiereInstances, vsOmbreDecoupe, vsOmbreDecoupePeau, vsOmbreDecoupeInstances, psMatiere, psOmbreDecoupe, dispositionMatiere, dispositionMatierePeau, dispositionMatiereInstances, cbMatiere, melange, profondeurLecture, rasterSansDos, rasterSansFace, rasterSansDosDecoupe, rasterSansFaceDecoupe, blanc, normaleNeutre, ctx, appareil }) d?.Dispose();
         chaine?.Dispose(); // @realiste
         sondes?.Dispose(); // @indirecte

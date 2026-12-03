@@ -129,3 +129,96 @@ describe('R4d — les vagues suivent le vent (choix C16)', () => {
     }
   });
 });
+
+// ─── Apple et Windows : la variante « vent » des bibliothèques Metal et du HLSL (R4d) ───
+import { MSL, MSL_HD, MSL_MATIERE, MSL_MATIERE_HD } from '../src/cibles/apple/jeux3d.js';
+import { HLSL, HLSL_HD, HLSL_MATIERE, HLSL_MATIERE_HD } from '../src/cibles/windows/jeux3d.js';
+import { versIndirecte } from '../src/cibles/commun/lumiere-indirecte.js';
+import { versReflets } from '../src/cibles/commun/reflets.js';
+import { versEcran } from '../src/cibles/commun/reflets-ecran.js';
+import { versFines } from '../src/cibles/commun/matieres-fines.js';
+import { hlslEau, mslEau, versVentEau } from '../src/cibles/commun/eau.js';
+
+describe('R4d — la variante « vent » en MSL et en HLSL', () => {
+  const variantes = (base: string, hd: string, matiere: string, matiereHd: string, l: 'msl' | 'hlsl'): [string, string][] => [
+    ['base', base], ['HD', hd], ['indirecte', versIndirecte(base, l)], ['HD indirecte', versIndirecte(hd, l)],
+    ['matière', matiere], ['matière HD', matiereHd], ['matière indirecte', versIndirecte(matiere, l)], ['matière HD indirecte', versIndirecte(matiereHd, l)],
+    ['matière lieux', versReflets(matiere, l)], ['matière HD indirecte lieux', versReflets(versIndirecte(matiereHd, l), l)],
+    ['matière HD lieux écran', versEcran(versReflets(matiereHd, l), l)],
+    ['fines', versFines(matiere, l)], ['fines HD indirecte lieux', versFines(versReflets(versIndirecte(matiereHd, l), l), l)],
+    ['fines HD lieux écran', versFines(versEcran(versReflets(matiereHd, l), l), l)],
+  ];
+  const msl = variantes(MSL, MSL_HD, MSL_MATIERE, MSL_MATIERE_HD, 'msl');
+  const hlsl = variantes(HLSL, HLSL_HD, HLSL_MATIERE, HLSL_MATIERE_HD, 'hlsl');
+  for (const [langue, liste] of [['msl', msl], ['hlsl', hlsl]] as const) {
+    for (const [nom, source] of liste) {
+      it(`${langue} ${nom} : les formes, les lots et leurs ombres plient ; la peau non ; le moteur applique la même liste`, () => {
+        const s = versVent(source, langue);
+        const plies = s.match(/ventModeleHumalis\(p\.xyz, /g) ?? [];
+        // Formes et lots (2), ombres des formes et des lots (2), et les ombres découpées de la matière (2).
+        expect(plies.length).toBe(nom.startsWith('base') || nom.startsWith('HD') || nom.startsWith('indirecte') ? 4 : 6);
+        expect(s.match(/normaleVentHumalis\(/g)?.length).toBe(3);
+        if (langue === 'msl') {
+          expect(s).toMatch(/const device float\* plieVent \[\[buffer\(9\)\]\], constant float4\* reglagesVent \[\[buffer\(10\)\]\], uint vidVent \[\[vertex_id\]\]/);
+          expect(s).not.toMatch(/sommetsPeauHumalis\([^)]*plieVent/);
+        } else {
+          expect(s).toContain('cbuffer VentHumalis : register(b10) { float4 uVent; float4 uVent2; float4 uVent3; };');
+          expect(s).toContain('Buffer<float> uPlie : register(t17);');
+          expect(s).toMatch(/SortieHumalis sommetsHumalis\(EntreeHumalis e, uint vidVent : SV_VertexID\)/);
+          expect(s).toMatch(/SortieHumalis sommetsPeauHumalis\(EntreePeauHumalis e\)/);
+        }
+        expect(appliquerFines(source, remplacementsVent(langue))).toBe(s);
+      });
+    }
+  }
+  const glslc = ['/opt/homebrew/bin/glslc', '/usr/local/bin/glslc'].find((c) => existsSync(c));
+  it.skipIf(!glslc)('glslc (frontal HLSL) accepte les sommets « vent » de chaque variante', () => {
+    const dossier = mkdtempSync(join(process.env.TMPDIR ?? tmpdir(), 'vent-hlsl-'));
+    hlsl.forEach(([nom, s], i) => {
+      const fichier = join(dossier, `h${i}.hlsl`);
+      writeFileSync(fichier, versVent(s, 'hlsl'));
+      const entrees = ['sommetsHumalis', 'sommetsInstancesHumalis', 'ombreSommets', 'ombreSommetsInstances', ...(nom.includes('matière') || nom.includes('fines') ? ['ombreSommetsDecoupe', 'ombreSommetsInstancesDecoupe'] : [])];
+      for (const e of entrees) execFileSync(glslc!, ['-x', 'hlsl', '-fshader-stage=vert', `-fentry-point=${e}`, '-c', fichier, '-o', join(dossier, `h${i}-${e}.spv`)], { stdio: 'pipe' });
+    });
+  }, 120000);
+  const swift = process.platform === 'darwin' && (() => { try { execFileSync('xcrun', ['--find', 'swift'], { stdio: 'pipe' }); return true; } catch { return false; } })();
+  it.skipIf(!swift)('Metal compile la bibliothèque « vent » de chaque variante, et l’eau au vent', () => {
+    const dossier = mkdtempSync(join(process.env.TMPDIR ?? tmpdir(), 'vent-msl-'));
+    const fichiers = msl.map(([, s], i) => { const p = join(dossier, `m${i}.metal`); writeFileSync(p, versVent(s, 'msl')); return p; });
+    for (const hd of [false, true]) { const p = join(dossier, `eau${hd ? 'hd' : ''}.metal`); writeFileSync(p, versVentEau(versVentEau(mslEau(hd), 'msl', 'sommets'), 'msl', 'pixels')); fichiers.push(p); }
+    const script = join(dossier, 'compiler.swift');
+    writeFileSync(script, [
+      'import Metal',
+      'import Foundation',
+      'let appareil = MTLCreateSystemDefaultDevice()!',
+      'for chemin in CommandLine.arguments.dropFirst() {',
+      '  let source = try! String(contentsOfFile: chemin, encoding: .utf8)',
+      '  do { let bib = try appareil.makeLibrary(source: source, options: nil); let noms = chemin.contains("eau") ? ["eauSommets", "eauPixels"] : ["sommetsHumalis", "sommetsInstancesHumalis", "ombreSommets", "ombreSommetsInstances"]; for n in noms { _ = bib.makeFunction(name: n)! } }',
+      '  catch { print("\\(chemin) : \\(error)"); exit(1) }',
+      '}',
+      'print("ok")',
+    ].join('\n'));
+    expect(execFileSync('xcrun', ['swift', script, ...fichiers], { stdio: 'pipe', timeout: 180000 }).toString()).toMatch(/ok/);
+  }, 200000);
+  it('l’eau au vent en MSL et en HLSL : la case 15 des réglages porte le vent, le plan, le déplacement et la normale tournent', () => {
+    for (const hd of [false, true]) {
+      const m = versVentEau(versVentEau(mslEau(hd), 'msl', 'sommets'), 'msl', 'pixels');
+      expect(m).toContain('float4 couleurEau; float4 ventEau; };');
+      expect(m).toMatch(/float2 qVent = float2\(r\.ventEau\.x \* p\.xz\.x/);
+      expect(m).toMatch(/float3 n0 = normaleVaguesHumalis\(float2\(r\.ventEau\.x \* e\.plan\.x/);
+      const h = versVentEau(versVentEau(hlslEau(hd), 'hlsl', 'sommets'), 'hlsl', 'pixels');
+      expect(h).toContain('float4 couleurEauEau; float4 uVentEau; };');
+      expect(h).toMatch(/float2 qVent = float2\(uVentEau\.x \* p\.xz\.x/);
+      expect(h).toMatch(/float3 n0 = normaleVaguesHumalis\(float2\(uVentEau\.x \* e\.plan\.x/);
+    }
+  });
+  it.skipIf(!glslc)('glslc (frontal HLSL) accepte l’eau au vent', () => {
+    const dossier = mkdtempSync(join(process.env.TMPDIR ?? tmpdir(), 'eau-vent-hlsl-'));
+    for (const hd of [false, true]) {
+      const fichier = join(dossier, `eau${hd ? 'hd' : ''}.hlsl`);
+      writeFileSync(fichier, versVentEau(versVentEau(hlslEau(hd), 'hlsl', 'sommets'), 'hlsl', 'pixels'));
+      execFileSync(glslc!, ['-x', 'hlsl', '-fshader-stage=vert', '-fentry-point=eauSommets', '-c', fichier, '-o', join(dossier, `s${hd}.spv`)], { stdio: 'pipe' });
+      execFileSync(glslc!, ['-x', 'hlsl', '-fshader-stage=frag', '-fentry-point=eauPixels', '-c', fichier, '-o', join(dossier, `p${hd}.spv`)], { stdio: 'pipe' });
+    }
+  }, 60000);
+});

@@ -9,6 +9,9 @@ import { genererProjetAndroid } from '../src/cibles/android/projet.js';
 import { genererProjetWindows } from '../src/cibles/windows/projet.js';
 import { GLSL_PIXELS_R1 } from '../src/cibles/commun/nuanceurs.js';
 import { versFines } from '../src/cibles/commun/matieres-fines.js';
+import { versVent } from '../src/cibles/commun/vent.js';
+import { MSL } from '../src/cibles/apple/jeux3d.js';
+import { HLSL } from '../src/cibles/windows/jeux3d.js';
 
 const src = (lignes: string[], materiaux: string[] = []) => programme(
   'page "vitrine" :',
@@ -174,5 +177,66 @@ describe('R4d — le vent sur Android', () => {
     a(tout(f), /vent = floatArrayOf\(0\.95\d*f, 0\.28\d*f, 0\.5f\)/);
     const sans = fichier(genererProjetAndroid(appli(['modeles "sapin.glb" selon arbres'], ['variable arbres = [fiche avec x 0 et y 0 et z 0]']), { nom: 'v', source: 'v.humalis' } as never).fichiers, 'Jeux3D.kt');
     pas(sans, /programmeVent|VENT_GLSL|sourcesProgrammes/);
+  });
+});
+
+describe('R4d — le vent sur Apple et Windows', () => {
+  const a = (texte: string, motif: RegExp) => expect(motif.test(texte), String(motif)).toBe(true);
+  const pas = (texte: string, motif: RegExp) => expect(motif.test(texte), String(motif)).toBe(false);
+  const fichier = (f: Map<string, string | Uint8Array>, fin: string) => String([...f.entries()].find(([c]) => c.endsWith(fin))![1]);
+  const tout = (f: Map<string, string | Uint8Array>) => [...f.values()].map(String).join('\n');
+  const AVEC = ['vent venant de 1, 0, 0,3 avec force 0,5', 'modeles "sapin.glb" selon arbres avec feuillage', 'modele "sapin.glb" a 3, 0, 0 avec feuillage', 'eau a 0, 0, 5 de 10 par 3 avec vagues 0,2'];
+  const SANS = ['modeles "sapin.glb" selon arbres', 'eau a 0, 0, 5 de 10 par 3 avec vagues 0,2'];
+  const ARBRES = ['variable arbres = [fiche avec x 0 et y 0 et z 0]'];
+  it('Apple : les pipelines « vent » sont tirés des pipelines retenus, ombres et vagues comprises ; sans vent, rien', () => {
+    const f = genererProjetApple(appli(AVEC, ARBRES), { nom: 'v', source: 'v.humalis' } as never).fichiers;
+    const j = fichier(f, 'Jeux3D.swift');
+    a(j, /private func pipelineVent\(_ etat: MTLRenderPipelineState\) -> MTLRenderPipelineState\?/);
+    a(j, /dessin = try pipelineRetenu\(d, sourceBase\)/);
+    a(j, /dessinOmbreInstances = try pipelineRetenu\(ombI, sourceBase\)/);
+    a(j, /return try pipelineRetenu\(d, sourceMatiere\)/);
+    a(j, /func ombreVent\(/);
+    a(j, /ventEnCours = vd; tracerInstances\(/);
+    a(j, /dessinsEauVent\[hd\] = try appareil\.makeRenderPipelineState/);
+    a(j, /r\.append\(SIMD4\(Float\(cos\(a\)\), Float\(sin\(a\)\), 0, 0\)\)/);
+    a(j, /var feuillage = false/);
+    a(j, /PL: p\["plie"\] == nil \? nil : f\(p\["plie"\]\)/);
+    pas(j, /@vent|@!vent|@sources|@!sources|@fines|@eau|@realiste|@reflets/);
+    // Les remplacements embarqués, appliqués à la bibliothèque de base, donnent la variante vérifiée.
+    const tableau = /private let ventMsl: \[\(String, String\)\] = \[(.*)\]\n/.exec(j)![1]!;
+    const paires = JSON.parse(`[${tableau.replace(/\("((?:[^"\\]|\\.)*)", "((?:[^"\\]|\\.)*)"\)/g, '["$1", "$2"]')}]`) as [string, string][];
+    expect(paires.reduce((s, [x, y]) => s.split(x).join(y), MSL)).toBe(versVent(MSL, 'msl'));
+    a(tout(f), /feuillage: true/);
+    a(tout(f), /vent: SIMD3<Float>\(0\.95\d*, 0\.28\d*, 0\.5\)/);
+    const sans = fichier(genererProjetApple(appli(SANS, ARBRES), { nom: 'v', source: 'v.humalis' } as never).fichiers, 'Jeux3D.swift');
+    pas(sans, /pipelineVent|pipelineRetenu|ventMsl|feuillage|dessinsEauVent|sourceBase/);
+  });
+  it('Windows : les sommets « vent » tirés du HLSL de la scène, ombres et vagues comprises ; sans vent, rien', () => {
+    const f = genererProjetWindows(appli(AVEC, ARBRES), { nom: 'v', source: 'v.humalis' }).fichiers;
+    const j = fichier(f, 'Jeux3D.cs');
+    a(j, /Vent3dHumalis\.VersVent\(/);
+    a(j, /VsVent\(/);
+    a(j, /OmbreVent\(/);
+    a(j, /cbVent/);
+    a(j, /uVentEau/);
+    a(j, /public bool Feuillage/);
+    pas(j, /@vent|@!vent|@sources|@!sources|@fines|@eau|@realiste|@reflets/);
+    a(tout(f), /Feuillage = true/);
+    a(tout(f), /Vent = new\[\] \{ 0\.95\d*f, 0\.28\d*f, 0\.5f \}/);
+    const sans = fichier(genererProjetWindows(appli(SANS, ARBRES), { nom: 'v', source: 'v.humalis' }).fichiers, 'Jeux3D.cs');
+    pas(sans, /Vent3dHumalis|VsVent|OmbreVent|cbVent|Feuillage|uVentEau/);
+    // Les remplacements embarqués, appliqués au HLSL de la scène, donnent la variante vérifiée.
+    const tableau = /private static readonly \(string Avant, string Apres\)\[\] Remplacements = \{ (.*) \};\n/.exec(j)![1]!;
+    const paires = JSON.parse(`[${tableau.replace(/\("((?:[^"\\]|\\.)*)", "((?:[^"\\]|\\.)*)"\)/g, '["$1", "$2"]')}]`) as [string, string][];
+    expect(paires.reduce((s, [x, y]) => s.split(x).join(y), HLSL)).toBe(versVent(HLSL, 'hlsl'));
+  });
+});
+
+describe('R4c — Windows : un transparent qui ne réfracte pas reste un transparent', () => {
+  it('la ligne de la réfraction ne s’intercale pas entre « transparent » et son « sinon » (sinon il est aussi dessiné opaque)', () => {
+    const f = genererProjetWindows(appli(['cube a 0, 1, 0 de 1 par 1 par 1 avec materiau "verre"', 'sphere a 2, 1, 0 de rayon 0,5 avec materiau "carrosserie"'], ['materiau "verre" avec couleur "#ffffff" et transparence 0,5', 'materiau "carrosserie" avec couleur "#b0141c" et vernis 1']), { nom: 'v', source: 'v.humalis' }).fichiers;
+    const j = String([...f.entries()].find(([c]) => c.endsWith('Jeux3D.cs'))![1]);
+    expect(j).toMatch(/refractionIci = true;/);
+    expect(j).not.toMatch(/refractionIci = true;\n\s*else /);
   });
 });

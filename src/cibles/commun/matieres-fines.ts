@@ -138,8 +138,16 @@ fn fondLineaireHumalis(c: vec3f, lineaire: f32) -> vec3f {
 
 type LangueFine = 'glsl' | 'msl' | 'hlsl';
 
-/** Un remplacement de la variante « fines » : `un` (une fois exactement), `deux` (deux fois), `peut-etre` (0 ou 1 fois). */
-export interface RemplacementFin { avant: string; apres: string; fois: 'un' | 'deux' | 'peut-etre' }
+/**
+ * Un remplacement de la variante « fines » : `un` (une fois exactement), `deux` (deux fois), `peut-etre` (0 ou 1 fois),
+ * `tous` (au moins une fois : chaque occurrence, comme l'en-tête des programmes de sommets d'une bibliothèque Metal).
+ */
+export interface RemplacementFin { avant: string; apres: string; fois: 'un' | 'deux' | 'peut-etre' | 'tous' }
+
+/** Le nombre d'occurrences attendu d'un remplacement. */
+export function nombreAttendu(fois: RemplacementFin['fois'], n: number): boolean {
+  return fois === 'un' ? n === 1 : fois === 'deux' ? n === 2 : fois === 'tous' ? n >= 1 : n <= 1;
+}
 
 /**
  * Les remplacements qui font d'un programme « matière » (R1, avec ou sans haute dynamique, lumière indirecte, lieux de
@@ -204,8 +212,7 @@ export function versFines(source: string, langue: LangueFine): string {
   const remplacements = remplacementsFines(langue);
   for (const { avant, fois } of remplacements) {
     const n = source.split(avant).length - 1;
-    const attendu = fois === 'un' ? n === 1 : fois === 'deux' ? n === 2 : n <= 1;
-    if (!attendu) throw new Error(`nuanceur de matière fine (${langue}) : passage introuvable ou répété : ${avant.trim().slice(0, 60)}`);
+    if (!nombreAttendu(fois, n)) throw new Error(`nuanceur de matière fine (${langue}) : passage introuvable ou répété : ${avant.trim().slice(0, 60)}`);
   }
   return appliquerFines(source, remplacements);
 }

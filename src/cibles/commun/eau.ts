@@ -276,13 +276,15 @@ ${CORPS_PIXEL_EAU((t, uv) => (t === 'profondeurScene' ? `float4(profondeurSceneE
 export function versVentEau(source: string, langue: 'glsl' | 'msl' | 'hlsl', partie: 'sommets' | 'pixels'): string {
   const L = {
     glsl: { decl: ['uniform float uForce;\n', 'uniform float uForce;\nuniform vec2 uVentEau;\n'], c: 'uVentEau.x', s: 'uVentEau.y', v2: 'vec2', v3: 'vec3', temps: 'uTemps', force: 'uForce', p: 'p.xz', plan: 'vPlan' },
-    msl: { decl: null, c: 'r.ventEau.x', s: 'r.ventEau.y', v2: 'float2', v3: 'float3', temps: 'r.camera.w', force: 'r.place.w', p: 'p.xz', plan: 'e.plan' },
-    hlsl: { decl: null, c: 'uVentEau.x', s: 'uVentEau.y', v2: 'float2', v3: 'float3', temps: 'uCamera.w', force: 'uPlace.w', p: 'p.xz', plan: 'e.plan' },
+    msl: { decl: ['float4 couleurEau; };', 'float4 couleurEau; float4 ventEau; };'], c: 'r.ventEau.x', s: 'r.ventEau.y', v2: 'float2', v3: 'float3', temps: 'r.camera.w', force: 'r.place.w', p: 'p.xz', plan: 'e.plan' },
+    hlsl: { decl: ['float4 couleurEauEau; };', 'float4 couleurEauEau; float4 uVentEau; };'], c: 'uVentEau.x', s: 'uVentEau.y', v2: 'float2', v3: 'float3', temps: 'uCamera.w', force: 'uPlace.w', p: 'p.xz', plan: 'e.plan' },
   }[langue];
   const tourner = (v: string) => `${L.v2}(${L.c} * ${v}.x + ${L.s} * ${v}.y, -${L.s} * ${v}.x + ${L.c} * ${v}.y)`;
   const retour = (v: string) => `${L.v3}(${L.c} * ${v}.x - ${L.s} * ${v}.z, ${v}.y, ${L.s} * ${v}.x + ${L.c} * ${v}.z)`;
   let s = source;
-  if (L.decl) s = s.split(L.decl[0]!).join(L.decl[1]!);
+  // La déclaration (une fois : en MSL et en HLSL, les sommets et les pixels sont dans la même source ; la case 15 des
+  // réglages de l'eau, libre, porte le vent).
+  if (!s.includes(L.decl[1]!)) s = s.split(L.decl[0]!).join(L.decl[1]!);
   if (partie === 'sommets') {
     const m = /( +)(?:vec3|float3) d = deplacementVaguesHumalis\(([^,]+), ([^,]+), ([^)]+)\);/.exec(s);
     if (!m) throw new Error(`eau au vent (${langue}) : le déplacement des vagues est introuvable`);
