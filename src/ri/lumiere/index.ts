@@ -30,8 +30,8 @@ import { ATMOSPHERE, ECLAIRAGE } from '../../cibles/commun/nuanceurs.js';
 export { lireHlum, melangerHeures, HEURES_CUITES } from './hlum.js';
 
 export const extensionLumiere = '.hlum';
-/** Le nom de la lumière cuite d'une scène (« patio.hlum »). */
-export const nomLumiereScene = (idScene: string): string => `${idScene}${extensionLumiere}`;
+export { nomLumiereScene } from './hlum.js';
+import { nomLumiereScene } from './hlum.js';
 
 type Valeur = unknown;
 const nombreOuRien = (v: unknown): number | undefined => (typeof v === 'number' && Number.isFinite(v) ? v : undefined);

@@ -17,6 +17,8 @@
 import type { Grille } from './cuisson.js';
 
 export const MAGIC_HLUM = 'HLUM';
+/** Le nom de la lumière cuite d'une scène (« scene-patio.hlum »). */
+export const nomLumiereScene = (idScene: string): string => `${idScene}.hlum`;
 export const VERSION_HLUM = 1;
 /** Les heures cuites quand l'heure du ciel change pendant la partie (choix C1). */
 export const HEURES_CUITES: readonly number[] = [0, 2, 4, 6, 8, 10, 12, 14, 16, 18, 20, 22];

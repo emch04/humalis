@@ -17,6 +17,8 @@ import type { TraduireJs } from './jeux-web.js';
 import { vueDessusJs } from './vue-dessus.js';
 import { filtrerMesures } from './mesures-scene.js';
 import { FLOU_DEFAUT, GLSL_CIEL_PIXELS_HD, GLSL_COPIE_PIXELS_HD, GLSL_PIXELS_HD, GLSL_PIXELS_R1_HD, filtrerRealiste } from './rendu-realiste.js';
+import { UNITES_SONDES, filtrerAccroche, versIndirecte } from './lumiere-indirecte.js';
+import { nomLumiereScene } from '../../ri/lumiere/hlum.js';
 
 /** Les noms que le module exporte : une variable du programme ne peut pas les cacher. */
 export const NOMS_JEUX3D = ['scene3dHumalis', 'jeuTournerCamera', 'jeuObjetTouche', 'jeuHauteurTerrain', 'jeuZoneChargee'];
@@ -1664,6 +1666,7 @@ function dessiner(m, etat, options, listeBrute, toile) {
       : pano
         ? pano.ambiante
         : [0.15, 0.15, 0.15];
+  if (m.sondes) m.sondes.heure(cielForme && cielForme.he !== undefined ? nombre(cielForme.he, 12) : 12); // @indirecte
 
   const temps = etat.pas / 60;
   // Évaluation des poses d'animation une seule fois par image (partagée entre ombres et couleur).
@@ -1991,6 +1994,7 @@ function dessiner(m, etat, options, listeBrute, toile) {
         gl.uniform3fv(u.uSoleilDirection, dirSoleil);
         gl.uniform3fv(u.uSoleil, couleurSoleil.map((v) => v * forceSoleil));
         gl.uniform3fv(u.uAmbiante, couleurAmbiante);
+        if (m.sondes) m.sondes.lier(u, ambiante ? couleurAmbiante : [0, 0, 0]); // @indirecte
         gl.uniform1i(u.uNombreLumieres, lumieres.length);
         if (lumPosPlat && lumColPlat) {
           gl.uniform4fv(u.uLumieres, lumPosPlat);
@@ -2466,6 +2470,143 @@ function sourcesDe(liste) {
   return sources;
 }
 
+// @indirecte:debut
+/** Un demi-flottant en nombre, et l'inverse (la lumière indirecte se range en demi-flottants). */
+function depuisDemi(h) {
+  const s = h & 0x8000 ? -1 : 1;
+  const e = (h >> 10) & 0x1f;
+  const f = h & 0x3ff;
+  if (e === 0) return s * f * 5.960464477539063e-8;
+  if (e === 0x1f) return f ? NaN : s * Infinity;
+  return s * (1 + f / 1024) * Math.pow(2, e - 15);
+}
+const tamponDemi = new DataView(new ArrayBuffer(4));
+function versDemi(v) {
+  tamponDemi.setFloat32(0, v);
+  const x = tamponDemi.getUint32(0);
+  const signe = (x >>> 16) & 0x8000;
+  const e = ((x >>> 23) & 0xff) - 112;
+  const m = x & 0x7fffff;
+  if (((x >>> 23) & 0xff) === 0xff) return signe | 0x7c00;
+  if (e >= 0x1f) return signe | 0x7c00;
+  if (e <= 0) return e < -10 ? signe : signe | (((m | 0x800000) >> (1 - e)) + 0x1000 >> 13);
+  const d = signe | (e << 10) | (m >> 13);
+  return m & 0x1000 ? d + 1 : d;
+}
+/** La lumière indirecte cuite (.hlum, palier R3) : la grille, les heures (demi-flottants), la part de ciel et la vie. */
+function lireHlum(octets, adresse) {
+  const vue = new DataView(octets);
+  if (vue.getUint32(0, false) !== 0x484c554d) throw new Error('« ' + adresse + ' » n’est pas une lumière indirecte cuite par Humalis.');
+  const longueur = vue.getUint32(8, true);
+  const j = JSON.parse(new TextDecoder().decode(new Uint8Array(octets, 12, longueur)));
+  let o = 12 + longueur;
+  const heures = j.heures.map((h) => { const d = new Uint16Array(octets.slice(o, o + j.sondes * 24)); o += j.sondes * 24; return { heure: h, d }; });
+  return { origine: j.origine, pas: j.pas, n: j.n, sondes: j.sondes, heures, cielVie: new Uint8Array(octets.slice(o, o + j.sondes * 4)) };
+}
+/**
+ * Les sondes d'une scène : ses programmes « indirecte » remplacent ceux d'avant (la matière R1 aussi, au premier
+ * besoin), et ses quatre textures 3D sont chargées dès que le fichier arrive ; d'ici là, l'ambiance d'avant reste.
+ */
+function sondesIndirectes(m, adresse, redessiner) {
+  const gl = m.gl;
+  const hd = Boolean(m.chaine); // @realiste
+  const lierOs = (p) => { const i = gl.getUniformBlockIndex(p, 'OsHumalis'); if (i !== gl.INVALID_INDEX) gl.uniformBlockBinding(p, i, 0); };
+  const pixels = ${chaine('§PIXELS_IND§')}; // @!realiste
+  const pixelsR1 = ${chaine('§PIXELS_R1_IND§')}; // @!realiste
+  const pixels = hd ? ${chaine('§PIXELS_HD_IND§')} : ${chaine('§PIXELS_IND§')}; // @realiste
+  const pixelsR1 = hd ? ${chaine('§PIXELS_R1_HD_IND§')} : ${chaine('§PIXELS_R1_IND§')}; // @realiste
+  m.formes = programme(gl, ${chaine('§SOMMETS§')}, pixels);
+  m.formesPeau = programme(gl, ${chaine('§SOMMETS_PEAU§')}, pixels);
+  m.formesInst = programme(gl, ${chaine('§SOMMETS_INSTANCES§')}, pixels);
+  lierOs(m.formesPeau.p);
+  const preparer = m.preparerMatiere;
+  let deja = null;
+  m.preparerMatiere = () => {
+    const mx = preparer();
+    if (mx !== deja) {
+      deja = mx;
+      mx.formes = programme(gl, ${chaine('§SOMMETS_R1§')}, pixelsR1);
+      mx.formesPeau = programme(gl, ${chaine('§SOMMETS_PEAU_R1§')}, pixelsR1);
+      mx.formesInst = programme(gl, ${chaine('§SOMMETS_INSTANCES_R1§')}, pixelsR1);
+      lierOs(mx.formesPeau.p);
+    }
+    return mx;
+  };
+  const textures = [0, 1, 2, 3].map(() => gl.createTexture());
+  const s = { pret: false, donnees: null, heureChargee: null };
+  const charger = (canaux) => {
+    const { n } = s.donnees;
+    for (let c = 0; c < 3; c++) {
+      gl.bindTexture(gl.TEXTURE_3D, textures[c]);
+      gl.texImage3D(gl.TEXTURE_3D, 0, gl.RGBA16F, n[0], n[1], n[2], 0, gl.RGBA, gl.HALF_FLOAT, canaux[c]);
+    }
+  };
+  const canauxDe = (d) => {
+    const nb = s.donnees.sondes;
+    const canaux = [new Uint16Array(nb * 4), new Uint16Array(nb * 4), new Uint16Array(nb * 4)];
+    for (let k = 0; k < nb; k++) for (let c = 0; c < 3; c++) for (let q = 0; q < 4; q++) canaux[c][k * 4 + q] = d[k * 12 + c * 4 + q];
+    return canaux;
+  };
+  /** Les sondes d'une heure : la plus proche des heures cuites, ou le mélange des deux qui l'encadrent. */
+  const melanger = (heure) => {
+    const hs = s.donnees.heures;
+    if (hs.length === 1) return hs[0].d;
+    const h = ((heure % 24) + 24) % 24;
+    const pas = 24 / hs.length;
+    const i = Math.floor(h / pas) % hs.length;
+    const t = (h - i * pas) / pas;
+    const a = hs[i].d, b = hs[(i + 1) % hs.length].d;
+    if (t === 0) return a;
+    const r = new Uint16Array(a.length);
+    for (let k = 0; k < a.length; k++) { const x = depuisDemi(a[k]); r[k] = versDemi(x + (depuisDemi(b[k]) - x) * t); }
+    return r;
+  };
+  s.heure = (heure) => {
+    if (!s.pret || s.donnees.heures.length === 1) return;
+    if (s.heureChargee !== null && Math.abs(heure - s.heureChargee) < 1 / 60) return;
+    s.heureChargee = heure;
+    charger(canauxDe(melanger(heure)));
+  };
+  s.lier = (u, ambiante) => {
+    if (!s.pret || u.uSondes0 === undefined) return;
+    for (let k = 0; k < 4; k++) {
+      gl.activeTexture(gl.TEXTURE0 + ${UNITES_SONDES[0]} + k);
+      gl.bindTexture(gl.TEXTURE_3D, textures[k]);
+    }
+    gl.activeTexture(gl.TEXTURE0);
+    gl.uniform1i(u.uSondes0, ${UNITES_SONDES[0]});
+    gl.uniform1i(u.uSondes1, ${UNITES_SONDES[1]});
+    gl.uniform1i(u.uSondes2, ${UNITES_SONDES[2]});
+    gl.uniform1i(u.uSondesCiel, ${UNITES_SONDES[3]});
+    gl.uniform3fv(u.uSondesOrigine, s.donnees.origine);
+    gl.uniform1f(u.uSondesPas, s.donnees.pas);
+    gl.uniform3fv(u.uSondesTaille, s.donnees.n);
+    // Choix C6 : l'ambiance automatique laisse la place aux sondes ; une « lumiere ambiante » écrite reste ajoutée.
+    gl.uniform3fv(u.uAmbiante, ambiante);
+  };
+  // Tant que le fichier n'est pas là, les sondes sont vides et l'ambiance d'avant éclaire (lier ne fait rien).
+  for (let k = 0; k < 4; k++) {
+    gl.bindTexture(gl.TEXTURE_3D, textures[k]);
+    gl.texParameteri(gl.TEXTURE_3D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
+    gl.texParameteri(gl.TEXTURE_3D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
+    for (const axe of [gl.TEXTURE_WRAP_S, gl.TEXTURE_WRAP_T, gl.TEXTURE_WRAP_R]) gl.texParameteri(gl.TEXTURE_3D, axe, gl.CLAMP_TO_EDGE);
+  }
+  fetch(adresse).then((r) => {
+    if (!r.ok) throw new Error('la lumière indirecte « ' + adresse + ' » est introuvable.');
+    return r.arrayBuffer();
+  }).then((octets) => {
+    s.donnees = lireHlum(octets, adresse);
+    const { n, heures } = s.donnees;
+    charger(canauxDe(heures[0].d));
+    gl.bindTexture(gl.TEXTURE_3D, textures[3]);
+    gl.texImage3D(gl.TEXTURE_3D, 0, gl.RGBA8, n[0], n[1], n[2], 0, gl.RGBA, gl.UNSIGNED_BYTE, s.donnees.cielVie);
+    gl.bindTexture(gl.TEXTURE_3D, null);
+    s.pret = true;
+    redessiner();
+  }).catch((erreur) => signalerErreur(erreur));
+  return s;
+}
+// @indirecte:fin
 /**
  * Une scène 3d : le canvas garde les proportions écrites et suit la largeur de son bloc ; ce qu'elle dessine est
  * relu quand ce qu'elle lit change, et à chaque image d'une partie ; elle compte ses pas elle-même (animations).
@@ -2490,6 +2631,7 @@ export function scene3dHumalis(toile, options) {
       try {
         m ??= moteur3d(toile, redessiner); // @!realiste
         m ??= moteur3d(toile, redessiner, options.realiste); // @realiste
+        if (options.indirecte && m && !m.sondes) m.sondes = sondesIndirectes(m, options.indirecte, redessiner); // @indirecte
         dessiner(m, etat, options, liste, toile);
       } catch (erreur) {
         signalerErreur(erreur);
@@ -2597,11 +2739,15 @@ export function scene3dHumalis(toile, options) {
   .replaceAll(JSON.stringify('§OMBRE_PIXELS_DECOUPE§'), JSON.stringify(GLSL_OMBRE_PIXELS_DECOUPE))
   .replaceAll(JSON.stringify('§PIXELS_HD§'), JSON.stringify(GLSL_PIXELS_HD))
   .replaceAll(JSON.stringify('§PIXELS_R1_HD§'), JSON.stringify(GLSL_PIXELS_R1_HD))
-  .replaceAll(JSON.stringify('§CIEL_PIXELS_HD§'), JSON.stringify(GLSL_CIEL_PIXELS_HD));
+  .replaceAll(JSON.stringify('§CIEL_PIXELS_HD§'), JSON.stringify(GLSL_CIEL_PIXELS_HD))
+  .replaceAll(JSON.stringify('§PIXELS_IND§'), JSON.stringify(versIndirecte(GLSL_PIXELS, 'glsl')))
+  .replaceAll(JSON.stringify('§PIXELS_R1_IND§'), JSON.stringify(versIndirecte(GLSL_PIXELS_R1, 'glsl')))
+  .replaceAll(JSON.stringify('§PIXELS_HD_IND§'), JSON.stringify(versIndirecte(GLSL_PIXELS_HD, 'glsl')))
+  .replaceAll(JSON.stringify('§PIXELS_R1_HD_IND§'), JSON.stringify(versIndirecte(GLSL_PIXELS_R1_HD, 'glsl')));
 
-export const JEUX3D_JS = filtrerRealiste(filtrerMesures(JEUX3D_JS_SOURCE, false), false);
-/** Le module, avec ou sans les mesures (`// @mesures`) et le rendu réaliste (`// @realiste`, palier R2). */
-export const jeux3dJs = (avecMesures = false, avecRealiste = false): string => filtrerRealiste(filtrerMesures(JEUX3D_JS_SOURCE, avecMesures), avecRealiste);
+export const JEUX3D_JS = filtrerAccroche(filtrerRealiste(filtrerMesures(JEUX3D_JS_SOURCE, false), false), 'indirecte', false);
+/** Le module, avec ou sans les mesures (`// @mesures`), le rendu réaliste (`// @realiste`, R2) et la lumière indirecte (`// @indirecte`, R3). */
+export const jeux3dJs = (avecMesures = false, avecRealiste = false, avecIndirecte = false): string => filtrerAccroche(filtrerRealiste(filtrerMesures(JEUX3D_JS_SOURCE, avecMesures), avecRealiste), 'indirecte', avecIndirecte);
 
 // ─── Les formes 3d en JavaScript ───
 
@@ -2753,6 +2899,8 @@ export function reglagesScene3dJs(scene: SceneRI, t: TraduireJs, extra: { boucle
     ...(extra.bandeauMesures ? ['bandeauMesures: true', `placeMesures: ${chaine(extra.placeMesures ?? 'haut-droite')}`] : []),
     // Palier R2 : la chaîne d'image et ses réglages (absents sans « rendu realiste »).
     ...(scene.realiste ? [`realiste: ${realisteJs(scene.realiste, racine)}`] : []),
+    // Palier R3 : la lumière indirecte cuite à la compilation (absente sans « lumiere indirecte »).
+    ...(scene.indirecte ? [`indirecte: ${chaine(`${racine}lumiere/${nomLumiereScene(scene.id)}`)}`] : []),
     // Niveau 4 : le monde de la physique (Jolt), sa gravité relue à chaque pas.
     ...(scene.physique ? [`monde: mondePhysique(() => ${scene.gravite ? t.x(scene.gravite) : '9.81'})`] : []),
     `get materiaux() { return ${materiauxJs(scene.materiaux, t, racine)}; }`,

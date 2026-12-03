@@ -94,3 +94,36 @@ describe('R3 — 12. Les points d’accroche', () => {
     expect(filtrerAccroche('x // @eau', 'indirecte', true)).toBe('x // @eau');
   });
 });
+
+import { compiler } from '../src/compilateur.js';
+import { programme } from './analyse/aide.js';
+import { genererProjetMoteur } from '../src/cibles/moteur/projet.js';
+
+describe('R3 — 13. Le web reçoit la lumière indirecte', () => {
+  const scene = (lignes: string[]) =>
+    programme('page "patio" :', '>titre "Patio"', '>scene 3d "patio" de 960 par 540 avec description "Un patio" :', '>>camera a 0, 2, 8 regardant 0, 1, 0', '>>plan a 0, 0, 0 de 12 par 12', ...lignes.map((l) => `>>${l}`));
+  const web = (src: string) => genererProjetMoteur(compiler(src).application!, { nom: 'patio', source: 'patio.humalis' });
+  const texte = (f: Map<string, string | Uint8Array>) => [...f.values()].filter((v): v is string => typeof v === 'string').join('\n');
+
+  it('sans la phrase : aucune trace des sondes', () => {
+    expect(texte(web(scene([])))).not.toMatch(/sondesIndirectes|@indirecte|uSondes|\.hlum/);
+  });
+
+  it('avec la phrase : la scène reçoit son .hlum, le moteur ses programmes « indirecte » et ses textures 3D', () => {
+    const f = web(scene(['lumiere indirecte']));
+    const page = texte(f);
+    expect(page).toMatch(/indirecte: ["']\/lumiere\/scene-patio\.hlum["']/);
+    const js3d = f.get('src/humalis/jeux3d.js') as string;
+    expect(js3d).toMatch(/function sondesIndirectes\(m, adresse, redessiner\)/);
+    expect(js3d).toMatch(/gl\.TEXTURE_3D/);
+    expect(js3d).toMatch(/uSondesOrigine/);
+    expect(js3d).not.toMatch(/@indirecte|@!realiste|@realiste/);
+    expect(js3d).toContain(JSON.stringify(versIndirecte(GLSL_PIXELS, 'glsl')).slice(0, 60));
+  });
+
+  it('avec le rendu réaliste aussi : les variantes « haute dynamique » des programmes « indirecte »', () => {
+    const js3d = web(scene(['rendu realiste', 'lumiere indirecte'])).get('src/humalis/jeux3d.js') as string;
+    expect(js3d).toMatch(/const pixels = hd \?/);
+    expect(js3d).toContain(JSON.stringify(versIndirecte(GLSL_PIXELS_HD, 'glsl')).slice(0, 60));
+  });
+});
