@@ -1643,6 +1643,12 @@ Puis, dans chaque service, \`npm install && npm run cle-service\` : la clé avec
 messages. Sa clé privée (\`HUMALIS_SERVICE_CLE_PRIVEE\`) reste dans son .env ; sa clé publique va dans le .env de chacun
 des autres (\`HUMALIS_SERVICE_<NOM>_CLE\`). Aucun secret n'est partagé : un service ne peut pas signer au nom d'un autre.
 
+Changer une clé sans coupure : chez les autres services, la nouvelle clé publique se met devant l'ancienne (séparées
+par une virgule) ; puis le service prend sa nouvelle clé privée ; puis l'ancienne clé publique se retire. Une clé qui a
+fui : son identifiant (affiché par \`npm run cle-service\`) dans \`HUMALIS_SECURITE_CLES_REVOQUEES\`, dans chaque service.
+Un projet déjà déployé avec une version d'avant l'enveloppe : \`HUMALIS_SECURITE_POLITIQUE=transition\` et
+\`HUMALIS_SECURITE_TRANSITION_JUSQUA=<date>\` le temps de mettre à jour chaque service, puis \`classique\`.
+
 ## 2. Chaque service
 
 Dans chaque dossier : \`cp .env.exemple .env\`, puis la base (\`DATABASE_URL\` ou \`HUMALIS_BASE\`), sa clé privée et la clé

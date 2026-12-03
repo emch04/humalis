@@ -59,7 +59,10 @@ describe('Android — une donnée locale', () => {
     expect(base).toContain('KeyGenerator.getInstance(KeyProperties.KEY_ALGORITHM_AES, "AndroidKeyStore")');
     expect(base).toContain('.setKeySize(256)');
     expect(base).toContain('.setBlockModes(KeyProperties.BLOCK_MODE_GCM)');
-    expect(base.match(/updateAAD\(id\.toByteArray/g)).toHaveLength(2);
+    // L'id de la fiche est dans les données associées partout : derrière l'octet de version (sceller, ouvrir), seul pour
+    // l'ancien contenu encore lu.
+    expect(base.match(/updateAAD\(byteArrayOf\(VERSION_CONTENU\) \+ id\.toByteArray/g)).toHaveLength(2);
+    expect(base.match(/updateAAD\(id\.toByteArray/g)).toHaveLength(1);
     expect(base).toContain('if (chiffree) contexte.noBackupFilesDir');
     expect(base).not.toMatch(/getEncoded|\.encoded\b/);
   });

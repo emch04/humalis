@@ -5,6 +5,8 @@
 import { spawn } from 'node:child_process';
 import { generateKeyPairSync } from 'node:crypto';
 import { connect } from 'node:net';
+// L'enveloppe du compilateur : le même format que la signature entre services du code produit (agilité, PQ0).
+import { creerEnveloppe, entreeSignee } from '../src/crypto/enveloppe.ts';
 
 const racine = process.argv[2];
 const depart = Number(process.argv[3] ?? 4711);
@@ -91,14 +93,15 @@ try {
   const produit = async (stock) => (await (await fetch(url('catalogue', '/api/produits'), { method: 'POST', headers: A, body: JSON.stringify({ nom: 'Tasse', stock }) })).json()).id;
   const stockDe = async (id) => (await (await fetch(url('catalogue', '/api/produits/' + id))).json()).stock;
 
-  // Une requête signée, comme un service du projet en envoie (src/humalis/services.ts) : la charge en base64url, signée
-  // en ES256 avec la clé privée d'un service. « avecLaCleDe » : la clé que l'on a vraiment (celle de son propre .env).
+  // Une requête signée, comme un service du projet en envoie (src/humalis/services.ts) : la charge dans une enveloppe
+  // (usage « service », ES256, la clé privée d'un service). « avecLaCleDe » : la clé que l'on a vraiment (celle de son
+  // propre .env).
   const { sign } = await import('node:crypto');
-  const signe = (de, methode, chemin, corps, avecLaCleDe = de) => {
-    const payload = Buffer.from(JSON.stringify({ de, vers: 'catalogue', methode, chemin, ...(corps ? { corps } : {}), numero: crypto.randomUUID(), quand: Date.now() })).toString('base64url');
-    const signature = sign('sha256', Buffer.from(payload), { key: clesDesServices[avecLaCleDe].privateKey, dsaEncoding: 'ieee-p1363' }).toString('base64url');
-    return { 'x-humalis-charge': payload, 'x-humalis-signature': signature, 'content-type': 'application/json' };
-  };
+  const sceller = (charge, cle) => creerEnveloppe({ usage: 'service', politique: 'classique', algorithmes: ['ES256'], clesDeSignature: { ES256: clesDesServices[cle].privateKey } }).sceller(typeof charge === 'string' ? charge : JSON.stringify(charge));
+  const signe = (de, methode, chemin, corps, avecLaCleDe = de) => ({
+    'x-humalis-enveloppe': sceller({ de, vers: 'catalogue', methode, chemin, ...(corps ? { corps } : {}), numero: crypto.randomUUID(), quand: Date.now() }, avecLaCleDe),
+    'content-type': 'application/json',
+  });
   const appelSigne = async (de, methode, chemin, corps, avecLaCleDe) => (await fetch(url('catalogue', chemin), { method: methode, headers: signe(de, methode, chemin, corps, avecLaCleDe), body: '{}' })).status;
 
   // 1. « le serveur "commandes" peut modifier produit » ne donne pas l'action « solder » (réservée au gérant).
@@ -121,16 +124,19 @@ try {
   {
     const id = await produit(5);
     const chemin = '/api/produits/faire/reserver/' + id;
+    // Une enveloppe signée avec la clé donnée ; en DER, la signature est refaite sur la même entrée, autrement encodée.
     const brute = (charge, cle = 'commandes', encodage = 'ieee-p1363') => {
-      const payload = Buffer.from(typeof charge === 'string' ? charge : JSON.stringify(charge)).toString('base64url');
-      return { payload, signature: sign('sha256', Buffer.from(payload), { key: clesDesServices[cle].privateKey, dsaEncoding: encodage }).toString('base64url') };
+      const enveloppe = sceller(charge, cle);
+      if (encodage === 'ieee-p1363') return enveloppe;
+      const [entete, corps] = enveloppe.split('.');
+      return [entete, corps, sign('sha256', entreeSignee('service', entete, corps), { key: clesDesServices[cle].privateKey, dsaEncoding: encodage }).toString('base64url')].join('.');
     };
-    const envoyer = async ({ payload, signature }, cheminEnvoye = chemin, methode = 'PATCH') =>
-      (await fetch(url('catalogue', cheminEnvoye), { method: methode, headers: { 'x-humalis-charge': payload, 'x-humalis-signature': signature, 'content-type': 'application/json' }, body: '{}' })).status;
+    const envoyer = async (enveloppe, cheminEnvoye = chemin, methode = 'PATCH') =>
+      (await fetch(url('catalogue', cheminEnvoye), { method: methode, headers: { 'x-humalis-enveloppe': enveloppe, 'content-type': 'application/json' }, body: '{}' })).status;
     const charge = (plus = {}) => ({ de: 'commandes', vers: 'catalogue', methode: 'PATCH', chemin, corps: { quantite: 1 }, numero: crypto.randomUUID(), quand: Date.now(), ...plus });
     const autreProduit = await produit(5);
-    const modifiee = brute(charge());
-    const corpsChange = Buffer.from(JSON.stringify({ ...JSON.parse(Buffer.from(modifiee.payload, 'base64url').toString()), corps: { quantite: 5 } })).toString('base64url');
+    const [enteteModifiee, corpsModifie, signatureModifiee] = brute(charge()).split('.');
+    const corpsChange = [enteteModifiee, Buffer.from(JSON.stringify({ ...JSON.parse(Buffer.from(corpsModifie, 'base64url').toString()), corps: { quantite: 5 } })).toString('base64url'), signatureModifiee].join('.');
     r.signaturesFalsifiees = {
       autreDestinataire: await envoyer(brute(charge({ vers: 'commandes' }))),
       sansDestinataire: await envoyer(brute(charge({ vers: undefined }))),
@@ -140,18 +146,18 @@ try {
       heureEnTexte: await envoyer(brute(charge({ quand: String(Date.now()) }))),
       autreMethode: await envoyer(brute(charge({ methode: 'GET' }))),
       autreChemin: await envoyer(brute(charge()), '/api/produits/faire/reserver/' + autreProduit),
-      corpsChangeApresSignature: await envoyer({ payload: corpsChange, signature: modifiee.signature }),
+      corpsChangeApresSignature: await envoyer(corpsChange),
       signatureDer: await envoyer(brute(charge(), 'commandes', 'der')),
       serviceInconnu: await envoyer(brute(charge({ de: 'inconnu' }), 'commandes')),
-      chargeIllisible: await envoyer({ payload: 'pas-du-base64-%%%', signature: 'x' }),
+      chargeIllisible: await envoyer('pas-du-base64-%%%.x.y'),
       chargePasJson: await envoyer(brute('ceci n’est pas du JSON')),
-      signatureVide: await envoyer({ payload: brute(charge()).payload, signature: '' }),
+      signatureVide: await envoyer(brute(charge()).split('.').slice(0, 2).join('.') + '.'),
     };
     r.stockApresFalsifications = await stockDe(id);
     r.stockAutreApresFalsifications = await stockDe(autreProduit);
     // Un message « humalis:compte-ferme » n'est annoncé que par le service des comptes : signé par « commandes », 403.
     const message = (de, cle, plus = {}) => brute({ de, vers: 'catalogue', chemin: '/humalis/messages', id: crypto.randomUUID(), message: 'humalis:compte-ferme', corps: { utilisateur: 'x', avant: Date.now() }, quand: Date.now(), ...plus }, cle);
-    const poster = async (enveloppe) => (await fetch(url('catalogue', '/humalis/messages'), { method: 'POST', headers: json, body: JSON.stringify(enveloppe) })).status;
+    const poster = async (enveloppe) => (await fetch(url('catalogue', '/humalis/messages'), { method: 'POST', headers: json, body: JSON.stringify(typeof enveloppe === 'string' ? { enveloppe } : enveloppe) })).status;
     r.messagesFalsifies = {
       compteFermeParCommandes: await poster(message('commandes', 'commandes')),
       compteFermeAuNomDesComptes: await poster(message('comptes', 'commandes')),

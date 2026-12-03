@@ -7727,7 +7727,7 @@ the database: give the server a database of its own.
    others). Then, in each service, `npm run cle-service` writes the pair it signs its calls and messages
    with: its private key (`HUMALIS_SERVICE_CLE_PRIVEE`) stays in its `.env`, its public key goes into the
    `.env` of each of the others (`HUMALIS_SERVICE_CATALOGUE_CLE=…`). A missing public key is reported at
-   startup: that service's messages are then refused.
+   startup: that service's messages are then refused. To change a key without downtime, see “Changing a key”.
 2. In each service: `cp .env.exemple .env`, then its database, its keys, the token key, the address of the services it calls or notifies
    (`HUMALIS_SERVICE_CATALOGUE=http://127.0.0.1:3002`…) and `HUMALIS_RELAIS=1`. Each service has its own
    database, backups, `/sante` and clean stop; it is deployed and updated on its own.
@@ -7809,6 +7809,39 @@ instance: rate limits, and the attachment volume per hour.
 - `ENCRYPTION_KEY` encrypts the key vault and the six-digit code secrets: losing it makes them
   unreadable. Keep it out of the database, and do not change it without emptying those secrets.
 - Service settings (AI, e-mails, payments, meetings) are changed in the `.env`, then a restart.
+
+### Changing a key
+
+Every signature between services states its version, its algorithm and its key (its identifier, the `kid`,
+which `npm run cle-service` prints). What is accepted comes from the `.env`, never from the request received. A key
+can therefore be changed without taking the project down:
+
+- **A service's key** (`HUMALIS_SERVICE_CLE_PRIVEE`):
+  1. in that service, `npm run cle-service` writes a new pair;
+  2. in each of the other services, put the new public key **in front of** the old one, separated by a comma
+     (`HUMALIS_SERVICE_CATALOGUE_CLE=<new>,<old>`), then restart them: they accept both;
+  3. in that service, replace `HUMALIS_SERVICE_CLE_PRIVEE` with the new private key and restart it: it signs with
+     it;
+  4. once everything runs, remove the old public key from the other services.
+- **A leaked key**: add its identifier to `HUMALIS_SECURITE_CLES_REVOQUEES` (several, separated by commas) in each
+  service. It is refused at once, even while still configured; then change it as above. A service whose own key is
+  revoked refuses to start.
+- **Never the same key for two uses**: the access-token key (`HUMALIS_COMPTES_CLE_…`) is not a service's key. A
+  service that finds them equal refuses to start.
+- **The access-token key** (`npm run cles` in the accounts service): when you change it, also put the new public
+  key in the other services. Tokens already handed out are no longer accepted: each person signs in again,
+  nothing is lost.
+- **Updating a project already deployed** with a version from before the envelope: in each service,
+  `HUMALIS_SECURITE_POLITIQUE=transition` and `HUMALIS_SECURITE_TRANSITION_JUSQUA=2027-03-01` (a date), while you
+  update them one after the other. The old format is still read, and each service signs in both formats. Once all
+  are updated, go back to `classique`; after the date, the old format is refused anyway. The `hybride` policy
+  (post-quantum signatures) will come with the keys that allow it: asked for today, it stops the service at
+  startup.
+- **`ENCRYPTION_KEY`** cannot yet be changed without an interruption (see above).
+- **Data encrypted on the device** (web, Apple, Android) keeps its key on the device: nothing to change by hand.
+  Each content starts with a version byte, protected with it; contents written by an older version are still
+  read. With a random nonce, one key holds at least four billion encrypted contents: a database on a device comes
+  nowhere near.
 
 ### The site and the apps
 

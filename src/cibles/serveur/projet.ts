@@ -585,8 +585,16 @@ function envServices(serveur: ServeurRI): string {
 # Chaque service signe ses appels et ses messages avec sa propre clé : « npm run cle-service » écrit sa clé privée (ici)
 # et sa clé publique (à donner aux autres services).
 HUMALIS_SERVICE_CLE_PRIVEE=
-# La clé publique de chaque autre service (« npm run cle-service » dans ce service-là).
+# La clé publique de chaque autre service (« npm run cle-service » dans ce service-là). Pendant un changement de clé,
+# ses deux clés publiques, séparées par une virgule : la nouvelle, puis l'ancienne.
 ${projet.services.filter((n) => n !== serveur.nom).map((n) => `${variableDuService(n)}_CLE=`).join('\n')}
+# La politique des signatures entre services : « classique » ; « transition » pendant la mise à jour d'un projet déjà
+# déployé (l'ancien format reste lu jusqu'à HUMALIS_SECURITE_TRANSITION_JUSQUA, une date comme 2027-03-01, puis il est
+# refusé) ; « hybride » viendra avec les clés post-quantiques.
+HUMALIS_SECURITE_POLITIQUE=classique
+HUMALIS_SECURITE_TRANSITION_JUSQUA=
+# Les identifiants (kid) des clés compromises, séparés par des virgules : refusées, même encore réglées.
+HUMALIS_SECURITE_CLES_REVOQUEES=
 ${projet.joints.length ? `# L'adresse de chaque service que celui-ci appelle ou prévient, sans / à la fin (par exemple http://127.0.0.1:3002).
 ${projet.joints.map((j) => `${variableDuService(j)}=`).join('\n')}
 ` : ''}${gardien ? `# Ce service garde les comptes du projet et signe leurs jetons : sa clé privée. « npm run cles » écrit
@@ -1631,7 +1639,7 @@ console.log('HUMALIS_COMPTES_CLE_PUBLIQUE=' + ligne(publicKey));
 /** scripts/cle-service.mjs : « npm run cle-service » écrit la paire de clés avec laquelle ce service signe ses appels. */
 const cleService = (nom: string): string => `// Produit par Humalis : la paire de clés de ce service (« ${nom.replace(/[`$\\]/g, '')} »), ES256, courbe P-256.
 // La clé privée reste dans ce service : il signe ses appels et ses messages. La clé publique va dans chaque autre service.
-import { generateKeyPairSync } from 'node:crypto';
+import { createHash, createPublicKey, generateKeyPairSync } from 'node:crypto';
 const { privateKey, publicKey } = generateKeyPairSync('ec', { namedCurve: 'P-256', privateKeyEncoding: { type: 'pkcs8', format: 'pem' }, publicKeyEncoding: { type: 'spki', format: 'pem' } });
 const ligne = (texte) => Buffer.from(texte).toString('base64');
 console.log('# Dans le .env de ce service (ne la donne à personne) :');
@@ -1639,6 +1647,9 @@ console.log('HUMALIS_SERVICE_CLE_PRIVEE=' + ligne(privateKey));
 console.log('');
 console.log('# Dans le .env de chaque autre service du projet :');
 console.log(${JSON.stringify(variableDuService(nom) + '_CLE=')} + ligne(publicKey));
+// L'identifiant de la clé (« kid ») : celui que portent les signatures, et celui à révoquer si la clé fuit.
+console.log('');
+console.log('# Identifiant de cette clé (kid) : ' + createHash('sha256').update(createPublicKey(publicKey).export({ type: 'spki', format: 'der' })).digest('base64url').slice(0, 16));
 `;
 
 /** Dans demarrer.ts : la clé des jetons (privée ici si ce service garde les comptes, publique sinon) et le secret des services. */
@@ -1649,15 +1660,15 @@ function codeSecretsServices(serveur: ServeurRI): string {
  * Une clé lue dans le .env : le texte PEM (les retours à la ligne écrits \\n), ou ce texte en base64 sur une ligne.
  * \`npm run cles\` dans le service des comptes écrit les deux lignes à recopier.
  */
-function cleDuService(nom: string, genre: 'privee' | 'publique'): string {
-  const brute = process.env[nom]?.trim();
+function cleDuService(nom: string, genre: 'privee' | 'publique', valeur?: string, rang = 0): string {
+  const brute = (valeur ?? process.env[nom])?.trim();
   if (!brute) arreter(nom + ' manque (voir .env.exemple : ' + (genre === 'privee' ? 'npm run cles' : 'la clé publique donnée par npm run cles dans le service des comptes') + ').');
   const pem = brute.includes('-----BEGIN') ? brute.replace(/\\\\n/g, '\\n') : Buffer.from(brute, 'base64').toString('utf8');
   try {
     const cle = genre === 'privee' ? createPrivateKey(pem) : createPublicKey(pem);
-    if (cle.asymmetricKeyType !== 'ec') throw new Error('une clé EC P-256 est attendue');
+    if (cle.asymmetricKeyType !== 'ec' || cle.asymmetricKeyDetails?.namedCurve !== 'prime256v1') throw new Error('une clé EC P-256 est attendue');
   } catch (erreur) {
-    arreter(nom + " n'est pas une clé " + (genre === 'privee' ? 'privée' : 'publique') + ' lisible : ' + (erreur instanceof Error ? erreur.message : String(erreur)));
+    arreter(nom + (rang ? ' (clé n° ' + (rang + 1) + ')' : '') + " n'est pas une clé " + (genre === 'privee' ? 'privée' : 'publique') + ' lisible : ' + (erreur instanceof Error ? erreur.message : String(erreur)));
   }
   return pem;
 }
@@ -1670,13 +1681,33 @@ const cleDesJetons = cleDuService('HUMALIS_COMPTES_CLE_PRIVEE', 'privee');` : `/
 const cleDesJetons = cleDuService('HUMALIS_COMPTES_CLE_PUBLIQUE', 'publique');
 const jwtSecret = cleDesJetons;`}
 // Chaque service signe ses appels et ses messages avec sa propre clé privée ; il vérifie ceux des autres avec leur clé
-// publique. « npm run cle-service » écrit la paire d'un service.
+// publique. « npm run cle-service » écrit la paire d'un service. Pendant un changement de clé, la variable d'un autre
+// service porte ses deux clés publiques, séparées par une virgule (la nouvelle et l'ancienne).
 const cleDuServiceIci = cleDuService('HUMALIS_SERVICE_CLE_PRIVEE', 'privee');
-const clesDesServices: Record<string, string | undefined> = {};
+const clesDesServices: Record<string, string[]> = {};
 for (const service of ${JSON.stringify(projet.services.filter((s) => s !== serveur.nom))}) {
   const nom = ${JSON.stringify('HUMALIS_SERVICE_')} + service.normalize('NFD').replace(/[\\u0300-\\u036f]/g, '').toUpperCase().replace(/[^A-Z0-9]+/g, '_') + '_CLE';
-  if (process.env[nom]?.trim()) clesDesServices[service] = cleDuService(nom, 'publique');
+  const lues = (process.env[nom] ?? '').split(',').map((cle) => cle.trim()).filter(Boolean);
+  if (lues.length) clesDesServices[service] = lues.map((cle, i) => cleDuService(nom, 'publique', cle, i));
   else console.warn(nom + " n'est pas réglée : les appels et les messages du serveur « " + service + " » seront refusés (« npm run cle-service » dans ce service donne sa clé publique).");
+}
+// La politique des signatures entre services (agilité) : « classique » par défaut ; « transition » lit encore l'ancien
+// format jusqu'à une date ; « hybride » attend les clés post-quantiques. Les clés révoquées sont refusées partout.
+const politique = (process.env.HUMALIS_SECURITE_POLITIQUE?.trim() || 'classique').toLowerCase();
+if (politique === 'hybride') arreter("HUMALIS_SECURITE_POLITIQUE=hybride demande des clés post-quantiques (ML-DSA-65), qui ne sont pas encore prises en charge : garde « classique », ou « transition » pendant une mise à jour.");
+if (politique !== 'classique' && politique !== 'transition') arreter('HUMALIS_SECURITE_POLITIQUE vaut « classique », « transition » ou « hybride » (voir .env.exemple).');
+const finDeTransition = Date.parse(process.env.HUMALIS_SECURITE_TRANSITION_JUSQUA?.trim() ?? '');
+if (politique === 'transition' && !Number.isFinite(finDeTransition)) arreter("HUMALIS_SECURITE_POLITIQUE=transition demande une date de fin : HUMALIS_SECURITE_TRANSITION_JUSQUA (par exemple 2027-03-01) ; après elle, l'ancien format est refusé.");
+if (politique === 'transition' && finDeTransition < Date.now()) console.warn("La transition est finie (HUMALIS_SECURITE_TRANSITION_JUSQUA) : l'ancien format des signatures entre services est refusé. Repasse à HUMALIS_SECURITE_POLITIQUE=classique.");
+const clesRevoquees = (process.env.HUMALIS_SECURITE_CLES_REVOQUEES ?? '').split(',').map((id) => id.trim()).filter(Boolean);
+const securiteDesServices = { politique: politique as 'classique' | 'transition', ...(politique === 'transition' ? { transitionJusqua: finDeTransition } : {}), revoquees: clesRevoquees };
+// Jamais la même clé pour deux usages : la clé des jetons d'accès ne signe pas entre services, et inversement.
+{
+  const idDesJetons = idDeCle(cleDesJetons);
+  if (idDeCle(cleDuServiceIci) === idDesJetons || Object.values(clesDesServices).flat().some((cle) => idDeCle(cle) === idDesJetons)) {
+    arreter("La clé des jetons d'accès (HUMALIS_COMPTES_CLE_…) sert aussi à signer entre services (HUMALIS_SERVICE_…) : jamais la même clé pour deux usages. « npm run cle-service » donne une clé propre à ce service.");
+  }
+  if (clesRevoquees.includes(idDeCle(cleDuServiceIci))) arreter('La clé de ce service (HUMALIS_SERVICE_CLE_PRIVEE) est révoquée (HUMALIS_SECURITE_CLES_REVOQUEES) : « npm run cle-service » lui en donne une nouvelle.');
 }
 for (const [service, adresse] of Object.entries(adressesDesServices())) {
   if (!adresse) console.warn("L'adresse du serveur « " + service + " » n'est pas réglée (" + ${JSON.stringify('HUMALIS_SERVICE_')} + service.normalize('NFD').replace(/[\\u0300-\\u036f]/g, '').toUpperCase().replace(/[^A-Z0-9]+/g, '_') + ') : ses appels et ses messages attendront.');
@@ -1884,7 +1915,7 @@ import type { Coffre } from './humalis/coffre.js';
 ${comptes ? "import { creerComptes, refuserMotDePasseFaible, sansLesRetires } from './humalis/comptes.js';\n" : ''}${avecEmails(serveur) ? `import { creerEmails, ${envoisDansRoutes ? 'enTexte, ' : ''}type Emails } from './humalis/emails.js';\n` : ''}import { compresser } from './humalis/compresser.js';
 import { creerEnvoisMemoire, creerUnSeulEnvoi, type MagasinEnvois } from './humalis/envois.js';${avecSynchro(serveur) ? "\nimport { creerJournalMemoire, creerSynchro, type JournalSynchro } from './humalis/synchro.js';" : ''}${avecSecurite(serveur) ? "\nimport { creerMagasinSecuriteMemoire, creerSecurite, oublierCompte, type MagasinSecurite } from './humalis/securite.js';" : ''}${avecPaiements(serveur) ? "\nimport { creerPaiements, type SurPaiement } from './humalis/paiements.js';" : ''}${avecIa(serveur) ? "\nimport { compterMemoire, creerIa, type Compter } from './humalis/ia.js';" : ''}${avecNotifications(serveur) ? "\nimport { creerNotifications } from './humalis/notifications.js';" : ''}${serveur.documents?.length ? "\nimport { creerDocument } from './humalis/document.js';" : ''}${avecBon ? "\nimport { creerBon } from './humalis/bon.js';" : ''}${serveur.fidelite ? "\nimport { carteDeFidelite } from './humalis/fidelite.js';" : ''}
 ${employe(serveur, i => i.type === 'archive') ? "import { lireArchiveHumalis, lireFichierArchiveHumalis } from './humalis/archives-programme.mjs';\n" : ''}${avecApiExterne(serveur) ? "import { lireApiExterne, listeApiExterne, champApiExterne } from './humalis/api-externe.js';\n" : ''}${avecLogique(serveur) ? `import { ${['Refus', 'agreger', 'resumer', ...(envoisDansRoutes ? [] : ['enTexte']), 'estVide', 'contient', ...VALEURS_SERVEUR, 'noter', 'nouveauTravail', 'recommencer', 'terminer', 'transactionMemoire', ...(serveur.taches?.length ? ['lancerTaches', 'type Reclamer'] : []), 'type Transaction'].join(', ')} } from './humalis/logique.js';\n` : ''}import { creerRenouvellement, reglagesDeSession, renouvellementEnCookie, type ReglagesSession } from './humalis/sessions.js';
-import { ${avecNotifications(serveur) || serveur.projet ? 'creerStockageMemoire, ' : ''}${serveur.fidelite ? 'sansSeparateurs, ' : ''}type Stockage } from './humalis/stockage.js';${serveur.projet ? "\nimport { creerServices, droitDuService, noterRecu, RefusDuService, type Services } from './humalis/services.js';" : ''}
+import { ${avecNotifications(serveur) || serveur.projet ? 'creerStockageMemoire, ' : ''}${serveur.fidelite ? 'sansSeparateurs, ' : ''}type Stockage } from './humalis/stockage.js';${serveur.projet ? "\nimport { creerServices, droitDuService, idDeCle, noterRecu, RefusDuService, type Services } from './humalis/services.js';" : ''}
 ${compteRelu(serveur) ? (serveur.routes.some((r) => estSeparee(serveur.donnees.find((d) => d.nom === r.donnee)!, r)) ? "import { dansPortee, groupeACreer, listerDans, moiDe, porteeDe, REFUS_FICHES, type RegleAcces, type Separation } from './humalis/separation.js';\n" : '') : ''}import { lireFiltres, ${nomsVerifier(serveur).map((n) => n + ', ').join('')}texteMalForme, verifierEnvoi } from './humalis/verifier.js';
 
 export interface OptionsDuServeur {
@@ -1922,7 +1953,7 @@ ${avecLogique(serveur) ? `  /** Comment écrire tout ou rien ; par défaut, en m
   jetons?: PasswordResetStore;` : ''}
 ${serveur.projet ? `
   /** Les autres services du projet : la clé privée de ce service, la clé publique de chacun des autres, leurs adresses. */
-  services?: { clePrivee: string; clesPubliques: Record<string, string | undefined>; adresses?: Record<string, string | undefined>; horloge?: () => number };
+  services?: { clePrivee: string; clesPubliques: Record<string, string | string[] | undefined>; securite?: { politique: 'classique' | 'transition'; transitionJusqua?: number; revoquees?: string[] }; adresses?: Record<string, string | undefined>; horloge?: () => number };
   /** La clé des jetons d'accès (ES256) : privée dans le service des comptes, publique ailleurs ; sans elle, jwtSecret (HS256). */
   cleDesJetons?: string;` : ''}
   /** Le coffre des clés de service, si ENCRYPTION_KEY est réglée. */
@@ -2104,7 +2135,10 @@ ${serveur.captureErreurs ? `    // Un paiement reçu mais non enregistré part a
     resumeDeSecurite.unref?.();
   };
   const serveur = createSaasApp({
-    jwtSecret${serveur.projet ? ": cleDesJetons ?? jwtSecret,\n    // Plusieurs services : le service des comptes signe les jetons avec sa clé privée, les autres les vérifient avec la publique.\n    ...(cleDesJetons ? { jwtAlgorithms: ['ES256'] } : {})" : ''},
+    jwtSecret${serveur.projet ? ": cleDesJetons ?? jwtSecret,\n    // Plusieurs services : le service des comptes signe les jetons avec sa clé privée, les autres les vérifient avec la publique.\n    ...(cleDesJetons ? { jwtAlgorithms: ['ES256'] } : {})" : ''},${serveur.projet ? `
+    // « kid » dans chaque jeton d'accès : l'empreinte de la clé publique qui le vérifie (écrit par @astratra/saas-kit
+    // à partir de sa version 2.2.0 ; ignoré avant).
+    ...(cleDesJetons ? { jwtKeyId: idDeCle(cleDesJetons) } : {}),` : ''}
     // Le pare-feu du pack, sans son motif des commentaires SQL : le stockage passe par des requêtes paramétrées,
     // et « avenue #12 » ou « appeler -- après 18h » sont de vrais textes. Son motif « select … from » est remplacé
     // par MOTIFS_SQL : une phrase anglaise passe, une injection non. Les autres motifs restent.
@@ -2259,7 +2293,7 @@ import { createMemoryUsersStore, type UsersStore } from '@astratra/saas-kit';
 import { hashPassword, isStrongPassword } from '@astratra/security';
 import { createPostgresUsersStore } from '@astratra/store-postgres';
 import pg from 'pg';
-import { reglagesPostgres, relaisDeConnexions } from './humalis/postgres.js';${serveur.projet ? "\nimport { createPrivateKey, createPublicKey } from 'node:crypto';\nimport { adressesDesServices } from './humalis/services.js';" : ''}
+import { reglagesPostgres, relaisDeConnexions } from './humalis/postgres.js';${serveur.projet ? "\nimport { createPrivateKey, createPublicKey } from 'node:crypto';\nimport { adressesDesServices, idDeCle } from './humalis/services.js';" : ''}
 import { creerServeur } from './serveur.js';
 ${avecDirect(serveur) ? "import { direct } from './humalis/direct.js';\n" : ''}${avecModuleCache(serveur) ? "import { cacheHumalis } from './humalis/cache.js';\n" : ''}${avecIa(serveur) ? "import { compterPostgres } from './humalis/ia.js';\n" : ''}${avecLogique(serveur) ? `import { transactionPostgres${serveur.taches?.length ? ', reclamerMemoire, reclamerPostgres' : ''} } from './humalis/logique.js';\n` : ''}import { creerEnvoisPostgres } from './humalis/envois.js';
 import { ouvrirCoffre } from './humalis/coffre.js';${avecSynchro(serveur) ? "\nimport { creerJournalPostgres } from './humalis/synchro.js';" : ''}${avecSecurite(serveur) ? "\nimport { creerMagasinSecuritePostgres } from './humalis/securite.js';" : ''}${comptes ? "\nimport { creerMagasinJetons } from './humalis/comptes.js';" : ''}
@@ -2396,7 +2430,7 @@ const coffre = await ouvrirCoffre(sql, process.env, documents ? creerClesDocumen
 
 ${CODE_SANTE_DEMARRAGE}
 const port = Number(process.env.PORT ?? 3000);
-const app = creerServeur({ sante, ...(documents ? { envois: creerEnvoisDocuments(documents), revocations: creerRevocationsDocuments(documents)${avecSecurite(serveur) ? ', magasinSecurite: creerSecuriteDocuments(documents)' : ''} } : sql ? { envois: creerEnvoisPostgres(sql), revocations: creerRevocationsPostgres(sql)${avecSecurite(serveur) ? ', magasinSecurite: creerMagasinSecuritePostgres(sql)' : ''} } : {})${avecSynchro(serveur) ? `, ...(pool ? { journalSynchro: creerJournalPostgres(pool, ${tablesSynchro(serveur, nomTable)}) } : sqlite ? { journalSynchro: creerJournalSqlite(sqlite, ${tablesSynchro(serveur, nomTable)}) } : mysql ? { journalSynchro: creerJournalMysql(mysql, ${tablesSynchro(serveur, nomTable)}) } : documents ? { journalSynchro: creerJournalDocuments(documents, ${tablesSynchro(serveur, nomTable)}) } : {})` : ''}, jwtSecret, usersStore, stockages${avecLogique(serveur) ? `, ...(pool ? { transaction: transactionPostgres(pool, (client) => ({ ${[...serveur.donnees.map((d) => `${camel(d.nom)}: creerStockagePostgres(client, '${nomTable(d.nom)}'${listeDesChamps(serveur, d)})`), ...(serveur.projet ? ["humalisBoite: creerStockagePostgres(client, 'humalis_boite_envoi')", "humalisRecus: creerStockagePostgres(client, 'humalis_messages_recus')"] : [])].join(', ')} })) } : sqlite ? { transaction: transactionSqlite(sqlite, stockages) } : mysql ? { transaction: transactionMysql(mysql, stockages) } : documents ? { transaction: transactionDocuments(documents, stockages) } : {})` : ''}${serveur.taches?.length ? ', reclamerTache: documents ? reclamerDocuments(documents) : sql ? reclamerPostgres(sql) : reclamerMemoire()' : ''}${avecNotifications(serveur) ? ", ...(pool ? { appareils: creerStockagePostgres(pool, 'humalis_appareils') } : sqlite ? { appareils: creerStockageSqlite(sqlite, 'humalis_appareils') } : mysql ? { appareils: creerStockageMysql(mysql, 'humalis_appareils') } : documents ? { appareils: creerStockageDocuments(documents, 'humalis_appareils') } : {})" : ''}${avecIa(serveur) ? ', ...(documents ? { compterIa: compterDocuments(documents) } : sql ? { compterIa: compterPostgres(sql) } : {})' : ''}${serveur.connexionGoogle ? ', googleClientId: () => process.env.GOOGLE_CLIENT_ID || undefined, googleClientIdApple: () => process.env.GOOGLE_CLIENT_ID_APPLE || undefined' : ''}${serveur.connexionApple ? ', identifiantsApple: () => ({ application: process.env.APPLE_APP_ID || undefined, site: process.env.APPLE_SERVICE_ID || undefined })' : ''}${comptes ? ', jetons: documents ? creerJetonsDocuments(documents) : creerMagasinJetons(sql)' : ''}, session, coffre${serveur.projet ? ', services: { clePrivee: cleDuServiceIci, clesPubliques: clesDesServices }, cleDesJetons' : ''} }) as unknown as { listen(port: number, pret: () => void): unknown };
+const app = creerServeur({ sante, ...(documents ? { envois: creerEnvoisDocuments(documents), revocations: creerRevocationsDocuments(documents)${avecSecurite(serveur) ? ', magasinSecurite: creerSecuriteDocuments(documents)' : ''} } : sql ? { envois: creerEnvoisPostgres(sql), revocations: creerRevocationsPostgres(sql)${avecSecurite(serveur) ? ', magasinSecurite: creerMagasinSecuritePostgres(sql)' : ''} } : {})${avecSynchro(serveur) ? `, ...(pool ? { journalSynchro: creerJournalPostgres(pool, ${tablesSynchro(serveur, nomTable)}) } : sqlite ? { journalSynchro: creerJournalSqlite(sqlite, ${tablesSynchro(serveur, nomTable)}) } : mysql ? { journalSynchro: creerJournalMysql(mysql, ${tablesSynchro(serveur, nomTable)}) } : documents ? { journalSynchro: creerJournalDocuments(documents, ${tablesSynchro(serveur, nomTable)}) } : {})` : ''}, jwtSecret, usersStore, stockages${avecLogique(serveur) ? `, ...(pool ? { transaction: transactionPostgres(pool, (client) => ({ ${[...serveur.donnees.map((d) => `${camel(d.nom)}: creerStockagePostgres(client, '${nomTable(d.nom)}'${listeDesChamps(serveur, d)})`), ...(serveur.projet ? ["humalisBoite: creerStockagePostgres(client, 'humalis_boite_envoi')", "humalisRecus: creerStockagePostgres(client, 'humalis_messages_recus')"] : [])].join(', ')} })) } : sqlite ? { transaction: transactionSqlite(sqlite, stockages) } : mysql ? { transaction: transactionMysql(mysql, stockages) } : documents ? { transaction: transactionDocuments(documents, stockages) } : {})` : ''}${serveur.taches?.length ? ', reclamerTache: documents ? reclamerDocuments(documents) : sql ? reclamerPostgres(sql) : reclamerMemoire()' : ''}${avecNotifications(serveur) ? ", ...(pool ? { appareils: creerStockagePostgres(pool, 'humalis_appareils') } : sqlite ? { appareils: creerStockageSqlite(sqlite, 'humalis_appareils') } : mysql ? { appareils: creerStockageMysql(mysql, 'humalis_appareils') } : documents ? { appareils: creerStockageDocuments(documents, 'humalis_appareils') } : {})" : ''}${avecIa(serveur) ? ', ...(documents ? { compterIa: compterDocuments(documents) } : sql ? { compterIa: compterPostgres(sql) } : {})' : ''}${serveur.connexionGoogle ? ', googleClientId: () => process.env.GOOGLE_CLIENT_ID || undefined, googleClientIdApple: () => process.env.GOOGLE_CLIENT_ID_APPLE || undefined' : ''}${serveur.connexionApple ? ', identifiantsApple: () => ({ application: process.env.APPLE_APP_ID || undefined, site: process.env.APPLE_SERVICE_ID || undefined })' : ''}${comptes ? ', jetons: documents ? creerJetonsDocuments(documents) : creerMagasinJetons(sql)' : ''}, session, coffre${serveur.projet ? ', services: { clePrivee: cleDuServiceIci, clesPubliques: clesDesServices, securite: securiteDesServices }, cleDesJetons' : ''} }) as unknown as { listen(port: number, pret: () => void): unknown };
 // HUMALIS_ECOUTE : l'adresse d'écoute (127.0.0.1 derrière un relais) ; sans elle, toutes les adresses.
 const pret = () => console.log(\`Serveur « ${serveur.nom} » prêt : http://localhost:\${port}${premiere}\`);
 const ecoute = process.env.HUMALIS_ECOUTE?.trim();

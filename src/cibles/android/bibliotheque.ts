@@ -1343,20 +1343,37 @@ object Coffre {
         return generateur.generateKey()
     }
 
+    /** La version du contenu : en tête, et dans les données associées avec le nom (une valeur ne change pas de nom). */
+    private const val VERSION_COFFRE: Byte = 1
+
+    private fun associees(nom: String) = byteArrayOf(VERSION_COFFRE) + "humalis.coffre".toByteArray(Charsets.UTF_8) + byteArrayOf(0) + nom.toByteArray(Charsets.UTF_8)
+
     fun ecrire(nom: String, valeur: String) {
         val chiffre = Cipher.getInstance("AES/GCM/NoPadding")
         chiffre.init(Cipher.ENCRYPT_MODE, cle())
-        val donnees = chiffre.iv + chiffre.doFinal(valeur.toByteArray(Charsets.UTF_8))
+        chiffre.updateAAD(associees(nom))
+        val donnees = byteArrayOf(VERSION_COFFRE) + chiffre.iv + chiffre.doFinal(valeur.toByteArray(Charsets.UTF_8))
         preferences.edit().putString(nom, Base64.encodeToString(donnees, Base64.NO_WRAP)).apply()
     }
 
     fun lire(nom: String): String? = try {
         val donnees = Base64.decode(preferences.getString(nom, null) ?: return null, Base64.NO_WRAP)
-        val chiffre = Cipher.getInstance("AES/GCM/NoPadding")
-        chiffre.init(Cipher.DECRYPT_MODE, cle(), GCMParameterSpec(128, donnees, 0, 12))
-        String(chiffre.doFinal(donnees, 12, donnees.size - 12), Charsets.UTF_8)
+        val versionnee = if (donnees.size > 1 + 12 + 16 && donnees[0] == VERSION_COFFRE) runCatching {
+            val chiffre = Cipher.getInstance("AES/GCM/NoPadding")
+            chiffre.init(Cipher.DECRYPT_MODE, cle(), GCMParameterSpec(128, donnees, 1, 12))
+            chiffre.updateAAD(associees(nom))
+            String(chiffre.doFinal(donnees, 13, donnees.size - 13), Charsets.UTF_8)
+        }.getOrNull() else null
+        // L'ancien contenu (l'iv d'abord, sans version ni données associées) reste lu.
+        versionnee ?: lireAncien(donnees)
     } catch (e: Exception) {
         null
+    }
+
+    private fun lireAncien(donnees: ByteArray): String {
+        val chiffre = Cipher.getInstance("AES/GCM/NoPadding")
+        chiffre.init(Cipher.DECRYPT_MODE, cle(), GCMParameterSpec(128, donnees, 0, 12))
+        return String(chiffre.doFinal(donnees, 12, donnees.size - 12), Charsets.UTF_8)
     }
 
     fun effacer(nom: String) {

@@ -70,11 +70,22 @@ describe('trois services qui se parlent, pour de vrai', () => {
     'un refus du catalogue revient tel quel, et la commande reste ouverte',
     'une signature de service fausse est refusée',
     'sans personne, un service n’a que ses droits ; une requête rejouée est refusée',
+    "agilité : l'ancien format encore lu en transition, refusé hors transition",
+    'agilité : rotation de clé sans coupure (ancienne et nouvelle clé acceptées)',
+    'agilité : « alg » changé, « kid » inconnu ou révoqué, en-tête tronqué, signature retirée, autre usage : refusés',
+    "agilité : un message de l'ancien format lu en transition seulement",
+    'agilité : une clé pour deux usages, la politique hybride ou une transition sans fin arrêtent le service',
     'une déconnexion ferme le jeton dans les autres services',
     'un rapport d’erreur des pages part, avec la clé du .env, vers le système de suivi',
   ])('%s', (etape) => {
     expect(direct, direct).toContain('✓ ' + etape);
     expect(parEntree, parEntree).toContain('✓ ' + etape);
+  });
+
+  it("le jeton d'accès nomme sa clé (kid) dès que @astratra/saas-kit 2.2.0 est installé", () => {
+    const kid = /✓ agilité : (le jeton d'accès nomme sa clé \(kid\)|le kid du jeton d'accès attend @astratra\/saas-kit 2\.2\.0)/;
+    expect(direct, direct).toMatch(kid);
+    expect(parEntree, parEntree).toMatch(kid);
   });
 
   it('tout passe par la seule adresse du relais « entree »', () => {

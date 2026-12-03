@@ -7763,7 +7763,7 @@ lui-même sont repris. La sauvegarde prend toutes les tables de la base : donne 
    laquelle il signe ses appels et ses messages : sa clé privée (`HUMALIS_SERVICE_CLE_PRIVEE`) reste
    dans son `.env`, sa clé publique va dans le `.env` de chacun des autres
    (`HUMALIS_SERVICE_CATALOGUE_CLE=…`). Une clé publique manquante est signalée au démarrage : les
-   messages de ce service sont alors refusés.
+   messages de ce service sont alors refusés. Pour changer une clé sans coupure, voir « Changer de clé ».
 2. Dans chaque service : `cp .env.exemple .env`, puis sa base, ses clés, la clé des jetons, l'adresse des services qu'il appelle ou prévient
    (`HUMALIS_SERVICE_CATALOGUE=http://127.0.0.1:3002`…) et `HUMALIS_RELAIS=1`. Chaque service a sa
    base, ses sauvegardes, son `/sante` et son arrêt propre ; il se déploie et se met à jour seul.
@@ -7848,6 +7848,39 @@ heure.
 - `ENCRYPTION_KEY` chiffre le coffre des clés et les secrets du code à six chiffres : la perdre
   les rend illisibles. Garde-la hors de la base, et ne la change pas sans vider ces secrets.
 - Les réglages des services (IA, e-mails, paiements, réunions) se changent dans le `.env`, puis un redémarrage.
+
+### Changer de clé
+
+Chaque signature entre services dit sa version, son algorithme et sa clé (son identifiant, le `kid`, que
+`npm run cle-service` affiche). Ce qui est accepté vient du `.env`, jamais de la requête reçue. Une clé se
+change donc sans couper le projet :
+
+- **La clé d'un service** (`HUMALIS_SERVICE_CLE_PRIVEE`) :
+  1. dans ce service, `npm run cle-service` écrit une nouvelle paire ;
+  2. dans chacun des autres services, mets la nouvelle clé publique **devant** l'ancienne, séparées par une
+     virgule (`HUMALIS_SERVICE_CATALOGUE_CLE=<nouvelle>,<ancienne>`), puis redémarre-les : ils acceptent les deux ;
+  3. dans ce service, remplace `HUMALIS_SERVICE_CLE_PRIVEE` par la nouvelle clé privée et redémarre-le : il signe
+     avec elle ;
+  4. quand tout tourne, retire l'ancienne clé publique des autres services.
+- **Une clé qui a fui** : ajoute son identifiant à `HUMALIS_SECURITE_CLES_REVOQUEES` (plusieurs, séparés par des
+  virgules) dans chaque service. Elle est refusée tout de suite, même encore réglée ; change-la ensuite comme
+  ci-dessus. Un service dont la propre clé est révoquée refuse de démarrer.
+- **Jamais la même clé pour deux usages** : la clé des jetons d'accès (`HUMALIS_COMPTES_CLE_…`) n'est pas celle
+  d'un service. Un service qui les trouve égales refuse de démarrer.
+- **La clé des jetons d'accès** (`npm run cles` dans le service des comptes) : en la changeant, mets aussi la
+  nouvelle clé publique dans les autres services. Les jetons déjà donnés ne sont plus acceptés : chacun se
+  reconnecte, rien n'est perdu.
+- **Mettre à jour un projet déjà déployé** avec une version d'avant l'enveloppe : dans chaque service,
+  `HUMALIS_SECURITE_POLITIQUE=transition` et `HUMALIS_SECURITE_TRANSITION_JUSQUA=2027-03-01` (une date), le temps de
+  les mettre à jour l'un après l'autre. L'ancien format reste lu, et chaque service signe dans les deux formats.
+  Quand tous sont à jour, repasse à `classique` ; après la date, l'ancien format est refusé de toute façon. La
+  politique `hybride` (signatures post-quantiques) viendra avec les clés qui la permettent : demandée aujourd'hui,
+  elle arrête le service au démarrage.
+- **`ENCRYPTION_KEY`** ne se change pas encore sans coupure (voir plus haut).
+- **Les données chiffrées sur l'appareil** (web, Apple, Android) gardent leur clé sur l'appareil : rien à changer
+  à la main. Chaque contenu commence par un octet de version, protégé avec lui ; les contenus écrits par une
+  version plus ancienne restent lus. Avec un nonce tiré au hasard, une même clé tient au moins quatre milliards de
+  contenus chiffrés : une base sur un appareil n'en approche pas.
 
 ### Le site et les applications
 

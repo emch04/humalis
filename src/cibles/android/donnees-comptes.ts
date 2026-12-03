@@ -407,6 +407,9 @@ class CoeurLocal(
 private fun empreinte(texte: String): String =
     MessageDigest.getInstance("SHA-256").digest(texte.toByteArray(Charsets.UTF_8)).joinToString("") { "%02x".format(it) }.take(32)
 
+/** La version du contenu chiffré sur l'appareil : en tête de chaque contenu, et dans ses données associées. */
+private const val VERSION_CONTENU: Byte = 1
+
 /** AES-256-GCM, par contenu, l'id de la fiche en données associées. La clé ne sort jamais de l'Android Keystore. */
 private class Scelleur(private val alias: String) {
     private var lue: SecretKey? = null
@@ -428,14 +431,29 @@ private class Scelleur(private val alias: String) {
         return cle
     }
 
+    /** [version][iv, 12 octets][chiffré et étiquette] ; la version et l'id de la fiche sont les données associées. */
     fun sceller(id: String, clair: ByteArray): ByteArray {
         val chiffre = Cipher.getInstance("AES/GCM/NoPadding")
         chiffre.init(Cipher.ENCRYPT_MODE, cle())
-        chiffre.updateAAD(id.toByteArray(Charsets.UTF_8))
-        return chiffre.iv + chiffre.doFinal(clair)
+        chiffre.updateAAD(byteArrayOf(VERSION_CONTENU) + id.toByteArray(Charsets.UTF_8))
+        return byteArrayOf(VERSION_CONTENU) + chiffre.iv + chiffre.doFinal(clair)
     }
 
+    /** Le contenu versionné ; sinon l'ancien contenu (l'iv d'abord, sans version, l'id seul en données associées). */
     fun ouvrir(id: String, contenu: ByteArray): ByteArray {
+        if (contenu.size > 1 + 12 + 16 && contenu[0] == VERSION_CONTENU) {
+            runCatching {
+                val chiffre = Cipher.getInstance("AES/GCM/NoPadding")
+                chiffre.init(Cipher.DECRYPT_MODE, cle(), GCMParameterSpec(128, contenu, 1, 12))
+                chiffre.updateAAD(byteArrayOf(VERSION_CONTENU) + id.toByteArray(Charsets.UTF_8))
+                return chiffre.doFinal(contenu, 13, contenu.size - 13)
+            }
+        }
+        // Un ancien contenu commence par son iv, tiré au hasard : son premier octet peut valoir la version.
+        return ouvrirAncien(id, contenu)
+    }
+
+    private fun ouvrirAncien(id: String, contenu: ByteArray): ByteArray {
         val chiffre = Cipher.getInstance("AES/GCM/NoPadding")
         chiffre.init(Cipher.DECRYPT_MODE, cle(), GCMParameterSpec(128, contenu, 0, 12))
         chiffre.updateAAD(id.toByteArray(Charsets.UTF_8))
