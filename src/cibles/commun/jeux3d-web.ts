@@ -861,15 +861,19 @@ function finesGlsl(source) {
 }
 /** Vrai si un matériau écrit à la main porte un vernis, un velours ou une translucidité (phrase 71). */
 function estFineMain(mat) {
-  return !!mat && (mat.vn !== undefined || mat.ve !== undefined || mat.tl !== undefined);
+  return !!mat && (mat.vn !== undefined || mat.ve !== undefined || mat.tl !== undefined || mat.rf !== undefined);
 }
 /** Vrai si un matériau d'un modèle (.hmod version 3) porte un vernis, un velours ou une translucidité. */
 function estFineModele(mat) {
-  return !!mat && (mat.vernis !== undefined || mat.velours !== undefined || mat.translucidite !== undefined);
+  return !!mat && (mat.vernis !== undefined || mat.velours !== undefined || mat.translucidite !== undefined || mat.refraction !== undefined);
 }
 /** Les quatre vec4 de plus (12 à 15) : vernis (force, rugosité), velours (teinte, rugosité), translucidité (force, épaisseur), réfraction (indice, épaisseur). */
 function finesDe(vernis, rugositeVernis, teinte, rugositeVelours, translucidite, epaisseur, refraction) {
   return [vernis, rugositeVernis, 0, 0, teinte[0], teinte[1], teinte[2], rugositeVelours, translucidite, epaisseur, 0, 0, refraction, epaisseur, 0, 0];
+}
+/** Vrai pour un transparent qui tord ce qu'on voit au travers (palier R4c) : son indice est dans le vec4 15. */
+function refringent(mt) {
+  return mt.mode === 2 && mt.v.length > ${TAILLE_MATIERE_FINE * 4 - 12} && mt.v[60] > 1;
 }
 /** Les programmes « fins » d'une matière, refaits si la scène a changé ceux de la matière (lieux, sondes). */
 function matiereFine(gl, mx) {
@@ -1860,13 +1864,14 @@ function dessiner(m, etat, options, listeBrute, toile) {
     };
     const force = mat.forceLueur ?? 1;
     const lueur = (mat.lueur ?? [0, 0, 0]).map((c) => c * force);
-    const mode = mat.alpha === 'melange' ? 2 : mat.alpha === 'decoupe' ? 1 : 0;
+    const mode = mat.alpha === 'melange' ? 2 : mat.alpha === 'decoupe' ? 1 : 0; // @!fines
+    const mode = mat.alpha === 'melange' || (fine && mat.transparence !== undefined) ? 2 : mat.alpha === 'decoupe' ? 1 : 0; // @fines
     const aTexLueur = mat.lueur !== undefined && mat.textureLueur !== undefined;
     return {
       mx, mode, doubleFace: mat.doubleFace === true,
       tex: image(mat.texture), texLueur: aTexLueur ? image(mat.textureLueur) : null, occlusion: image(mat.occlusion),
       v: remplirMatiere({ rep: 1, transformations: mat.transformations, uv2: mat.uv2, lueur, aTexLueur, forceOcclusion: mat.occlusion !== undefined ? (mat.forceOcclusion ?? 1) : 0, mode, seuil: mode === 1 ? (mat.seuil ?? 0.5) : 0, alpha: mat.couleur?.[3] ?? 1 }), // @!fines
-      v: remplirMatiere({ rep: 1, transformations: mat.transformations, uv2: mat.uv2, lueur, aTexLueur, forceOcclusion: mat.occlusion !== undefined ? (mat.forceOcclusion ?? 1) : 0, mode, seuil: mode === 1 ? (mat.seuil ?? 0.5) : 0, alpha: mat.couleur?.[3] ?? 1, fines: fine ? finesDe(mat.vernis ?? 0, mat.rugositeVernis ?? ${RUGOSITE_VERNIS}, mat.couleurVelours ?? [0, 0, 0], mat.rugositeVelours ?? mat.rugosite ?? 0.5, mat.translucidite ?? 0, mat.epaisseur ?? 0.1, mat.refraction ?? 1.5) : null }), // @fines
+      v: remplirMatiere({ rep: 1, transformations: mat.transformations, uv2: mat.uv2, lueur, aTexLueur, forceOcclusion: mat.occlusion !== undefined ? (mat.forceOcclusion ?? 1) : 0, mode, seuil: mode === 1 ? (mat.seuil ?? 0.5) : 0, alpha: (mat.couleur?.[3] ?? 1) * (1 - (mat.transparence ?? 0)), fines: fine ? finesDe(mat.vernis ?? 0, mat.rugositeVernis ?? ${RUGOSITE_VERNIS}, mat.couleurVelours ?? [0, 0, 0], mat.rugositeVelours ?? mat.rugosite ?? 0.5, mat.translucidite ?? 0, mat.epaisseur ?? 0.1, mat.refraction ?? 1.5) : null }), // @fines
     };
   };
   /** La passe d'ombre d'un matériau découpé : l'alpha de son image et le seuil. */
@@ -2000,7 +2005,8 @@ function dessiner(m, etat, options, listeBrute, toile) {
   }
 
   const rayonsBrouillard = Boolean(brouillard && brouillard.ra && cascades); // @eau
-  const cibleEau = (eaux.length || rayonsBrouillard) && !m.chaine ? cibleScenePourEau(m, largeur, hauteur) : null; // @eau
+  const cibleEau = (eaux.length || rayonsBrouillard) && !m.chaine ? cibleScenePourEau(m, largeur, hauteur) : null; // @!fines // @eau
+  const cibleEau = (eaux.length || rayonsBrouillard || m.refractionVue) && !m.chaine ? cibleScenePourEau(m, largeur, hauteur) : null; // @fines // @eau
   if (cibleEau) gl.bindFramebuffer(gl.FRAMEBUFFER, cibleEau.fbo); // @eau
   gl.viewport(0, 0, largeur, hauteur);
   const fond = options.fond ? lineaire(options.fond(), [0, 0, 0]).map((v) => Math.pow(v, 1 / 2.2)) : null;
@@ -2106,6 +2112,16 @@ function dessiner(m, etat, options, listeBrute, toile) {
       return u;
     };
     const lierMatiere = (u, mt) => {
+      // @fines:debut
+      // La réfraction (palier R4c) : la taille de la copie de la scène, son espace, et les axes de la caméra.
+      if (fondRefraction && refringent(mt)) {
+        mt.v.set([fondRefraction.l, fondRefraction.h, fondRefraction.lineaire ? 1 : 0, 1, vue[0], vue[4], vue[8], 0, vue[1], vue[5], vue[9], 0], ${TAILLE_MATIERE * 4 + 16});
+        gl.activeTexture(gl.TEXTURE7);
+        gl.bindTexture(gl.TEXTURE_2D, fondRefraction.couleur);
+        gl.uniform1i(u.uFondRefraction, 7);
+        gl.activeTexture(gl.TEXTURE0);
+      }
+      // @fines:fin
       gl.uniform4fv(u.uMatiere, mt.v);
       gl.activeTexture(gl.TEXTURE8);
       gl.bindTexture(gl.TEXTURE_2D, mt.texLueur ?? m.blanc);
@@ -2115,6 +2131,7 @@ function dessiner(m, etat, options, listeBrute, toile) {
     };
     // Les transparents de cette passe : dessinés après les opaques, triés (vide pour une scène sans transparence).
     const transparents = [];
+    let fondRefraction = null; // @fines
     const distanceA = (p) => Math.hypot(p[0] - oeil[0], p[1] - oeil[1], p[2] - oeil[2]);
     const materiau = (u, couleur, metal, rugosite, tex, opts = null) => {
       gl.uniform4fv(u.uCouleur, [...couleur, 1]);
@@ -2187,7 +2204,8 @@ function dessiner(m, etat, options, listeBrute, toile) {
           gl.drawElements(gl.TRIANGLES, g.n, gl.UNSIGNED_INT, 0);
           appels++; triangles += g.n / 3; // @mesures
         };
-        if (mt && mt.mode === 2) transparents.push({ d: distanceA(position), doubleFace: mt.doubleFace, dessiner: tracerForme });
+        if (mt && mt.mode === 2) transparents.push({ d: distanceA(position), doubleFace: mt.doubleFace, dessiner: tracerForme }); // @!fines
+        if (mt && mt.mode === 2) transparents.push({ d: distanceA(position), doubleFace: mt.doubleFace, rf: refringent(mt), dessiner: tracerForme }); // @fines
         else tracerForme();
       } else if (f.g === 'terrain') {
         const infoT = tuilesParTerrain.get(f);
@@ -2254,7 +2272,8 @@ function dessiner(m, etat, options, listeBrute, toile) {
             gl.drawElements(gl.TRIANGLES, t.n, gl.UNSIGNED_INT, 0);
             appels++; triangles += t.n / 3; compterModele(adresse, t.n / 3, 1); // @mesures
             };
-            if (mt && mt.mode === 2) transparents.push({ d: distanceA(placerPoint(placement, centrePrimitive(p))), doubleFace: mt.doubleFace, dessiner: tracerPrimitive });
+            if (mt && mt.mode === 2) transparents.push({ d: distanceA(placerPoint(placement, centrePrimitive(p))), doubleFace: mt.doubleFace, dessiner: tracerPrimitive }); // @!fines
+            if (mt && mt.mode === 2) transparents.push({ d: distanceA(placerPoint(placement, centrePrimitive(p))), doubleFace: mt.doubleFace, rf: refringent(mt), dessiner: tracerPrimitive }); // @fines
             else tracerPrimitive();
           });
         });
@@ -2294,7 +2313,8 @@ function dessiner(m, etat, options, listeBrute, toile) {
               appels++; triangles += (t.n / 3) * gpu.nb; compterModele(adr, t.n / 3, gpu.nb); // @mesures
               };
               // Un lot transparent est trié d'un bloc, à la place de sa forme (ses instances ne sont pas triées entre elles).
-              if (mt && mt.mode === 2) transparents.push({ d: distanceA(position), doubleFace: mt.doubleFace, dessiner: tracerInstances });
+              if (mt && mt.mode === 2) transparents.push({ d: distanceA(position), doubleFace: mt.doubleFace, dessiner: tracerInstances }); // @!fines
+              if (mt && mt.mode === 2) transparents.push({ d: distanceA(position), doubleFace: mt.doubleFace, rf: refringent(mt), dessiner: tracerInstances }); // @fines
               else tracerInstances();
             });
           });
@@ -2328,6 +2348,9 @@ function dessiner(m, etat, options, listeBrute, toile) {
     // mélangés, sans écrire la profondeur. Une face double dessine son dos avant sa face. Rien à faire sans eux.
     if (transparents.length) {
       trierTransparents(transparents);
+      // La réfraction (palier R4c) : la scène opaque est recopiée une fois, avant les verres qui la lisent. // @fines // @eau
+      if (transparents.some((t) => t.rf)) m.refractionVue = true; // @fines // @eau
+      if (principale && transparents.some((t) => t.rf)) fondRefraction = copierFondRefraction(m); // @fines // @eau
       progActif = null;
       gl.enable(gl.DEPTH_TEST);
       gl.enable(gl.BLEND);
@@ -2833,6 +2856,26 @@ function cibleScenePourEau(m, l, h) {
   m.cibleEau = cibleEauDe(m.gl, m.cibleEau, l, h, false);
   return m.cibleEau;
 }
+// @fines:debut
+/**
+ * La réfraction (palier R4c, choix C12) : la scène opaque, déjà dessinée hors écran (ou dans la chaîne du rendu
+ * réaliste), recopiée pour les verres. Au premier tour, la scène est encore à l'écran : les verres gardent le mélange.
+ */
+function copierFondRefraction(m) {
+  const gl = m.gl;
+  const source = gl.getParameter(gl.FRAMEBUFFER_BINDING);
+  if (!source) return null;
+  const hd = Boolean(m.chaine);
+  const [vx, vy, l, h] = gl.getParameter(gl.VIEWPORT);
+  m.copieRefraction = cibleEauDe(gl, m.copieRefraction, l, h, hd);
+  gl.bindFramebuffer(gl.READ_FRAMEBUFFER, source);
+  gl.bindFramebuffer(gl.DRAW_FRAMEBUFFER, m.copieRefraction.fbo);
+  gl.blitFramebuffer(vx, vy, vx + l, vy + h, 0, 0, l, h, gl.COLOR_BUFFER_BIT, gl.NEAREST);
+  gl.bindFramebuffer(gl.FRAMEBUFFER, source);
+  gl.viewport(vx, vy, l, h);
+  return { couleur: m.copieRefraction.couleur, l, h, lineaire: hd };
+}
+// @fines:fin
 /** La grille de l'eau : (N + 1)² sommets entre 0 et 1. */
 function grilleEau(gl) {
   const n = ${CASES_EAU};
@@ -3391,7 +3434,7 @@ export function scene3dHumalis(toile, options) {
 
 export const JEUX3D_JS = filtrerAccroche(filtrerAccroche(filtrerAccroche(filtrerAccroche(filtrerAccroche(filtrerAccroche(filtrerAccroche(filtrerRealiste(filtrerMesures(JEUX3D_JS_SOURCE, false), false), 'indirecte', false), 'suitsoleil', false), 'eau', false), 'rayons', false), 'reflets', false), 'r3mesures', false), 'fines', false);
 /** Le module, avec ou sans les mesures (`// @mesures`), le rendu réaliste (`// @realiste`, R2) et la lumière indirecte (`// @indirecte`, R3). */
-export const jeux3dJs = (avecMesures = false, avecRealiste = false, avecIndirecte = false, avecEau = false, avecRayons = false, avecReflets = false, avecSuitSoleil = false, avecFines = false): string => filtrerAccroche(filtrerAccroche(filtrerAccroche(filtrerAccroche(filtrerAccroche(filtrerAccroche(filtrerAccroche(filtrerRealiste(filtrerMesures(JEUX3D_JS_SOURCE, avecMesures), avecRealiste), 'indirecte', avecIndirecte), 'suitsoleil', avecIndirecte && avecSuitSoleil), 'eau', avecEau || avecRayons), 'rayons', avecRayons), 'reflets', avecReflets), 'r3mesures', avecMesures && (avecIndirecte || avecEau || avecRayons || avecReflets)), 'fines', avecFines);
+export const jeux3dJs = (avecMesures = false, avecRealiste = false, avecIndirecte = false, avecEau = false, avecRayons = false, avecReflets = false, avecSuitSoleil = false, avecFines = false, avecRefraction = false): string => filtrerAccroche(filtrerAccroche(filtrerAccroche(filtrerAccroche(filtrerAccroche(filtrerAccroche(filtrerAccroche(filtrerRealiste(filtrerMesures(JEUX3D_JS_SOURCE, avecMesures), avecRealiste), 'indirecte', avecIndirecte), 'suitsoleil', avecIndirecte && avecSuitSoleil), 'eau', avecEau || avecRayons || avecRefraction), 'rayons', avecRayons), 'reflets', avecReflets), 'r3mesures', avecMesures && (avecIndirecte || avecEau || avecRayons || avecReflets)), 'fines', avecFines || avecRefraction);
 
 // ─── Les formes 3d en JavaScript ───
 

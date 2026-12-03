@@ -1864,7 +1864,9 @@ page "patio" :
   Les ombres plient avec lui.
 - La translucidité est approchée : la lumière enveloppe la forme et ressort vers la caméra, atténuée par l'épaisseur ;
   il n'y a pas de vraie diffusion sous la surface (le flou de la peau). Le vernis garde une rugosité fine (0,03) ;
-  celle d'un modèle de Blender vient de sa couche « Coat ».
+  celle d'un modèle de Blender vient de sa couche « Coat ». La réfraction lit la scène déjà dessinée, décalée à
+  l'écran : un verre ne voit pas un autre verre derrière lui (il le voit simplement mêlé), ce qui sort de l'image est
+  remplacé par son bord, et une vue de dessus garde le simple mélange de la transparence.
 - Sans ces réglages, un matériau garde son rendu et son coût ; une application qui n'en emploie aucun produit le même
   code qu'avant.
 

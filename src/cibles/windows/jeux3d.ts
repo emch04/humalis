@@ -1182,6 +1182,8 @@ public sealed record Matiere3dHumalis(float[] Valeurs, int Mode, bool DoubleFace
     // @fines:debut
     /// <summary>Vrai pour une matière fine (palier R4) : les quatre vec4 de plus.</summary>
     public bool Fine => Valeurs.Length > ${TAILLE_MATIERE * 4};
+    /// <summary>Vrai pour un transparent qui tord ce qu'on voit au travers (palier R4c) : son indice est dans le vec4 15.</summary>
+    public bool Refringent => Mode == 2 && Fine && Valeurs[60] > 1;
     /// <summary>Les quatre vec4 de plus (12 à 15) : vernis (force, rugosité), velours (teinte, rugosité), translucidité (force, épaisseur), réfraction (indice, épaisseur).</summary>
     public static float[] FinesDe(float vernis, float rugositeVernis, float[] teinte, float rugositeVelours, float translucidite, float epaisseur, float refraction) =>
         new[] { vernis, rugositeVernis, 0f, 0f, teinte[0], teinte[1], teinte[2], rugositeVelours, translucidite, epaisseur, 0f, 0f, refraction, epaisseur, 0f, 0f };
@@ -1260,9 +1262,12 @@ public sealed class Modele3dHumalis
         // @fines:debut
         foreach (var m in json.GetProperty("materiaux").EnumerateArray())
         {
-            if (!m.TryGetProperty("vernis", out _) && !m.TryGetProperty("velours", out _) && !m.TryGetProperty("translucidite", out _)) { Fines.Add(null); continue; }
+            if (!m.TryGetProperty("vernis", out _) && !m.TryGetProperty("velours", out _) && !m.TryGetProperty("translucidite", out _) && !m.TryGetProperty("refraction", out _)) { Fines.Add(null); continue; }
             float N(string cle, double defaut) => m.TryGetProperty(cle, out var x) ? (float)x.GetDouble() : (float)defaut;
-            Fines.Add(Matiere3dHumalis.FinesDe(N("vernis", 0), N("rugositeVernis", ${RUGOSITE_VERNIS}), D(m, "couleurVelours", new float[] { 0, 0, 0 }), N("rugositeVelours", N("rugosite", 0.5)), N("translucidite", 0), N("epaisseur", 0.1), N("refraction", 1.5)));
+            // f2.z : la transmission du modèle (palier R4c), que le moteur lit pour en faire un transparent.
+            var fin = Matiere3dHumalis.FinesDe(N("vernis", 0), N("rugositeVernis", ${RUGOSITE_VERNIS}), D(m, "couleurVelours", new float[] { 0, 0, 0 }), N("rugositeVelours", N("rugosite", 0.5)), N("translucidite", 0), N("epaisseur", 0.1), N("refraction", 1.5));
+            fin[10] = N("transparence", 0);
+            Fines.Add(fin);
         }
         // @fines:fin
         var champsMatiere = new[] { "lueur", "textureLueur", "occlusion", "alpha", "doubleFace", "transformations", "uv2" };
@@ -1600,6 +1605,9 @@ public sealed class Scene3dHumalis : FrameworkElement
     private string? sourcePsMatiere;
     private ID3D11PixelShader? psMatiereFine;
     private ID3D11Buffer? cbMatiereFine;
+    // La réfraction (palier R4c) : la copie de la scène opaque que lisent les verres.
+    private ID3D11Texture2D? copieRefraction;
+    private ID3D11ShaderResourceView? vueFondRefraction;
     // @fines:fin
     private ID3D11InputLayout? dispositionMatiere, dispositionMatierePeau, dispositionMatiereInstances;
     private ID3D11Buffer? cbMatiere;
@@ -2549,6 +2557,33 @@ public sealed class Scene3dHumalis : FrameworkElement
     /// L'eau (palier R3, phrase 69), après les opaques : la cible et la profondeur liées sont recopiées, puis chaque eau
     /// est dessinée en lisant ces copies (le fond, l'épaisseur d'eau).
     /// </summary>
+    // @fines:debut
+    /// <summary>La réfraction (palier R4c, choix C12) : la scène opaque recopiée pour les verres.</summary>
+    private void CopierFondRefraction(ID3D11DeviceContext c)
+    {
+        var rtvs = new ID3D11RenderTargetView[1];
+        c.OMGetRenderTargets(1, rtvs, out var dsv);
+        dsv?.Dispose();
+        if (rtvs[0] is null) return;
+        try
+        {
+            using var ressource = rtvs[0].Resource;
+            using var tex = ressource.QueryInterface<ID3D11Texture2D>();
+            var desc = tex.Description;
+            if (copieRefraction is null || copieRefraction.Description.Width != desc.Width || copieRefraction.Description.Height != desc.Height || copieRefraction.Description.Format != desc.Format)
+            {
+                foreach (var d in new IDisposable?[] { copieRefraction, vueFondRefraction }) d?.Dispose();
+                copieRefraction = appareil!.CreateTexture2D(new Texture2DDescription(desc.Format, desc.Width, desc.Height, 1, 1, BindFlags.ShaderResource));
+                vueFondRefraction = appareil.CreateShaderResourceView(copieRefraction);
+            }
+            c.CopyResource(copieRefraction, tex);
+        }
+        finally
+        {
+            rtvs[0]?.Dispose();
+        }
+    }
+    // @fines:fin
     private void DessinerEaux(ID3D11DeviceContext c, List<Forme3dJeu> eaux, float[] vp, float[] lum, int basePostOmbres, float temps)
     {
         var rtvs = new ID3D11RenderTargetView[1];
@@ -2758,7 +2793,7 @@ public sealed class Scene3dHumalis : FrameworkElement
     private Matiere3dHumalis? MatiereMain(Materiau3dJeu? mat, float[] couleur, string zone)
     {
         if (mat is null || (mat.Lueur is null && mat.Transparence is null && !mat.Decoupe)) return null; // @!fines
-        var fine = mat is not null && (mat.Vernis is not null || mat.Velours is not null || mat.Translucidite is not null); // @fines
+        var fine = mat is not null && (mat.Vernis is not null || mat.Velours is not null || mat.Translucidite is not null || mat.Refraction is not null); // @fines
         if (mat is null || (mat.Lueur is null && mat.Transparence is null && !mat.Decoupe && !fine)) return null; // @fines
         if (fine && !PreparerFines()) return null; // @fines
         PreparerMatiere();
@@ -2769,7 +2804,7 @@ public sealed class Scene3dHumalis : FrameworkElement
         var mode = mat.Transparence is not null ? 2 : mat.Decoupe ? 1 : 0;
         var tex = mat.Texture is string nt ? TextureDe(nt, () => Medias.Adresse(nt) is Uri u ? File.ReadAllBytes(u.LocalPath) : null, null, zone) : null;
         var valeurs = Matiere3dHumalis.Remplir((float)Math.Max(0.0001, mat.Repetition), new Dictionary<string, float[]>(), new List<string>(), new[] { lumiere[0] * force, lumiere[1] * force, lumiere[2] * force }, false, 0, mode, mat.Decoupe ? 0.5f : 0, 1 - transparence);
-        if (fine) valeurs = valeurs.Concat(Matiere3dHumalis.FinesDe((float)Math.Max(0, Math.Min(1, mat.Vernis ?? 0)), ${RUGOSITE_VERNIS}f, new[] { couleur[0] * (float)Math.Max(0, Math.Min(1, mat.Velours ?? 0)), couleur[1] * (float)Math.Max(0, Math.Min(1, mat.Velours ?? 0)), couleur[2] * (float)Math.Max(0, Math.Min(1, mat.Velours ?? 0)) }, (float)(mat.Rugosite ?? 0.5), (float)Math.Max(0, Math.Min(1, mat.Translucidite ?? 0)), 0.1f, (float)(mat.Refraction ?? 1.5))).ToArray(); // @fines
+        if (fine) valeurs = valeurs.Concat(Matiere3dHumalis.FinesDe((float)Math.Max(0, Math.Min(1, mat.Vernis ?? 0)), ${RUGOSITE_VERNIS}f, new[] { couleur[0] * (float)Math.Max(0, Math.Min(1, mat.Velours ?? 0)), couleur[1] * (float)Math.Max(0, Math.Min(1, mat.Velours ?? 0)), couleur[2] * (float)Math.Max(0, Math.Min(1, mat.Velours ?? 0)) }, (float)(mat.Rugosite ?? 0.5), (float)Math.Max(0, Math.Min(1, mat.Translucidite ?? 0)), 0.1f, (float)(mat.Refraction ?? 1.5))).Concat(new float[12]).ToArray(); // @fines
         return new Matiere3dHumalis(valeurs, mode, true, tex, null, null);
     }
 
@@ -2786,11 +2821,12 @@ public sealed class Scene3dHumalis : FrameworkElement
         if (vsMatiere is null) return null;
         var base0 = modele.Materiaux[indice];
         ID3D11ShaderResourceView? Image(string genre, int? idx) => idx is int i ? TextureDe($"{nom}#{genre}{i}", () => i < modele.Images.Count ? modele.Images[i] : null, null, zone) : null;
-        var mode = mm.Alpha == "melange" ? 2 : mm.Alpha == "decoupe" ? 1 : 0;
+        var mode = mm.Alpha == "melange" ? 2 : mm.Alpha == "decoupe" ? 1 : 0; // @!fines
+        var mode = mm.Alpha == "melange" || (fines is not null && fines[10] > 0) ? 2 : mm.Alpha == "decoupe" ? 1 : 0; // @fines
         var l = mm.Lueur ?? new float[] { 0, 0, 0 };
         var aTexLueur = mm.Lueur is not null && mm.TextureLueur is not null;
         var valeurs = Matiere3dHumalis.Remplir(1, mm.Transformations, mm.Uv2, new[] { l[0] * mm.ForceLueur, l[1] * mm.ForceLueur, l[2] * mm.ForceLueur }, aTexLueur, mm.Occlusion is not null ? mm.ForceOcclusion : 0, mode, mode == 1 ? mm.Seuil : 0, base0.Couleur.Length > 3 ? base0.Couleur[3] : 1);
-        if (fines is not null) valeurs = valeurs.Concat(fines).ToArray(); // @fines
+        if (fines is not null) { valeurs = valeurs.Concat(fines).Concat(new float[12]).ToArray(); valeurs[47] *= 1 - fines[10]; } // @fines
         return new Matiere3dHumalis(valeurs, mode, mm.DoubleFace, Image("image", base0.Texture), aTexLueur ? Image("lueur", mm.TextureLueur) : null, Image("occlusion", mm.Occlusion));
     }
 
@@ -3548,6 +3584,8 @@ public sealed class Scene3dHumalis : FrameworkElement
                     c.PSSetConstantBuffer(4, cbM); // @fines
                     c.PSSetShaderResource(9, (mt.Lueur ?? blanc)!);
                     c.PSSetShaderResource(10, (mt.Occlusion ?? blanc)!);
+                    // La réfraction (palier R4c) : la taille de la copie de la scène, son espace, et les axes de la caméra (tirés de la vue-projection). // @fines
+                    if (mt.Refringent && copieRefraction is not null && vueFondRefraction is not null) { var dc = copieRefraction.Description; var lx = (float)Math.Sqrt(vp[0] * vp[0] + vp[4] * vp[4] + vp[8] * vp[8]); var ly = (float)Math.Sqrt(vp[1] * vp[1] + vp[5] * vp[5] + vp[9] * vp[9]); new[] { (float)dc.Width, (float)dc.Height, dc.Format == Format.R16G16B16A16_Float ? 1f : 0f, 1f, vp[0] / lx, vp[4] / lx, vp[8] / lx, 0f, vp[1] / ly, vp[5] / ly, vp[9] / ly, 0f }.CopyTo(mt.Valeurs, ${TAILLE_MATIERE * 4 + 16}); c.UpdateSubresource<float>(mt.Valeurs, cbMatiereFine!); c.PSSetShaderResource(16, vueFondRefraction); } // @fines
                 }
             }
             void Tracer((ID3D11Buffer P, ID3D11Buffer N, ID3D11Buffer U, ID3D11Buffer I, int Nombre) g, float[] modele, float[] couleur, double metal, double rugosite, ID3D11ShaderResourceView? tex, bool recoitOmbre, ID3D11ShaderResourceView? relief = null, ID3D11ShaderResourceView? carteRug = null, double repetition = 1.0, (float[] Couleur, double Metal, double Rugosite, ID3D11ShaderResourceView? Tex, ID3D11ShaderResourceView? Relief, ID3D11ShaderResourceView? CarteRug, double Repetition)? pente = null, Matiere3dHumalis? mt = null)
@@ -3586,6 +3624,7 @@ public sealed class Scene3dHumalis : FrameworkElement
                 nom is string nt ? TextureDe(nt, () => Medias.Adresse(nt) is Uri u ? File.ReadAllBytes(u.LocalPath) : null, defaut, zone) : null;
             // Les transparents de cette passe (palier R1) : dessinés après les opaques, triés ; vide sans transparence.
             var transparents = new List<(double Distance, bool DoubleFace, Action Dessiner)>();
+            var refractionIci = false; // @fines
             double DistanceA(double[] p) => Math.Sqrt((p[0] - o[0]) * (p[0] - o[0]) + (p[1] - o[1]) * (p[1] - o[1]) + (p[2] - o[2]) * (p[2] - o[2]));
             for (var numero = 0; numero < liste.Count; numero++)
             {
@@ -3610,6 +3649,7 @@ public sealed class Scene3dHumalis : FrameworkElement
                     var recoit = !f.SansOmbre;
                     void DessinerForme() => Tracer(g, placement, couleurF, mat?.Metal ?? 0, rugVal, tex, recoit, relief, carteRug, mat?.Repetition ?? 1.0, null, mt);
                     if (mt?.Mode == 2) transparents.Add((DistanceA(new double[] { f.X, f.Y, f.Z }), true, DessinerForme));
+                    if (mt?.Refringent == true) refractionIci = true; // @fines
                     else DessinerForme();
                 }
                 else if (f.Genre is "mod" or "veh" && posesParForme.TryGetValue(numero, out var info))
@@ -3643,6 +3683,7 @@ public sealed class Scene3dHumalis : FrameworkElement
                                     // Les os sont recopiés : le tampon commun sert aux dessins suivants.
                                     var os = (float[])tamponOs.Clone();
                                     transparents.Add((DistanceA(Matiere3dHumalis.Centre(racine, p.P)), mt.DoubleFace, () => { Array.Copy(os, tamponOs, os.Length); TracerPeau(tp, racine, couleur, mat?.Metal ?? 0, mat?.Rugosite ?? 0.5, tex, recoit, relief, carteRug, mt); }));
+                                    if (mt?.Refringent == true) refractionIci = true; // @fines
                                 }
                                 else TracerPeau(tp, racine, couleur, mat?.Metal ?? 0, mat?.Rugosite ?? 0.5, tex, recoit, relief, carteRug, mt);
                             }
@@ -3653,6 +3694,7 @@ public sealed class Scene3dHumalis : FrameworkElement
                                 AcquerirRessource(zProp, "tampon", cle);
                                 var placement = M3.Multiplier(racine, mondes[i]);
                                 if (mt?.Mode == 2) transparents.Add((DistanceA(Matiere3dHumalis.Centre(placement, p.P)), mt.DoubleFace, () => Tracer(t, placement, couleur, mat?.Metal ?? 0, mat?.Rugosite ?? 0.5, tex, recoit, relief, carteRug, 1.0, null, mt)));
+                                if (mt?.Refringent == true) refractionIci = true; // @fines
                                 else Tracer(t, placement, couleur, mat?.Metal ?? 0, mat?.Rugosite ?? 0.5, tex, recoit, relief, carteRug, 1.0, null, mt);
                             }
                         }
@@ -3686,6 +3728,7 @@ public sealed class Scene3dHumalis : FrameworkElement
                                 var recoit = !f.SansOmbre;
                                 // Un lot transparent est trié d'un bloc, à la place de sa forme.
                                 if (mt?.Mode == 2) transparents.Add((DistanceA(new double[] { f.X, f.Y, f.Z }), mt.DoubleFace, () => TracerInstances(t, monde, buf, nb, couleur, mat?.Metal ?? 0, mat?.Rugosite ?? 0.5, tex, recoit, relief, carteRug, mt)));
+                                if (mt?.Refringent == true) refractionIci = true; // @fines
                                 else TracerInstances(t, monde, buf, nb, couleur, mat?.Metal ?? 0, mat?.Rugosite ?? 0.5, tex, recoit, relief, carteRug, mt);
                             }
                         }
@@ -3745,6 +3788,8 @@ public sealed class Scene3dHumalis : FrameworkElement
             if (transparents.Count > 0)
             {
                 transparents.Sort((a, b) => b.Distance.CompareTo(a.Distance));
+                // La réfraction (palier R4c) : la scène opaque est recopiée une fois, avant les verres qui la lisent. // @fines
+                if (principale && refractionIci) CopierFondRefraction(c); // @fines
                 pipeActif = -1;
                 c.OMSetBlendState(melange);
                 c.OMSetDepthStencilState(profondeurLecture);
@@ -3761,6 +3806,7 @@ public sealed class Scene3dHumalis : FrameworkElement
                 c.OMSetBlendState(null);
                 c.OMSetDepthStencilState(avecProfondeur);
                 c.RSSetState(principale ? raster : rasterDecoupe);
+                if (refractionIci) c.PSSetShaderResource(16, null!); // @fines
             }
         }
         PasseCouleur(vp, o, true); // @!realiste
@@ -4052,7 +4098,7 @@ public sealed class Scene3dHumalis : FrameworkElement
         vuesOmbre = null;
         foreach (var vd in vuesDessus.Values) LibererVueDessus(vd);
         vuesDessus.Clear();
-        foreach (var d in new IDisposable?[] { psMatiereFine, cbMatiereFine }) d?.Dispose(); // @fines
+        foreach (var d in new IDisposable?[] { psMatiereFine, cbMatiereFine, vueFondRefraction, copieRefraction }) d?.Dispose(); // @fines
         foreach (var d in new IDisposable?[] { vueCible, vueProfondeur, cible, copie, profondeur, ombreSrv, ombreTex, ombreVideSrv, ombreVideTex, cubeVideSrv, vs, vsPeau, vsInstances, ps, vsCiel, psCiel, vsOmbre, vsOmbrePeau, vsOmbreInstances, disposition, dispositionPeau, dispositionInstances, cbObjet, cbLumieres, cbCiel, cbOs, echantillon, echantillonOmbre, raster, rasterOmbre, rasterTerrain, rasterOmbreTerrain, rasterDecoupe, rasterTerrainDecoupe, vsCopie, psCopie, avecProfondeur, sansProfondeur, vsMatiere, vsMatierePeau, vsMatiereInstances, vsOmbreDecoupe, vsOmbreDecoupePeau, vsOmbreDecoupeInstances, psMatiere, psOmbreDecoupe, dispositionMatiere, dispositionMatierePeau, dispositionMatiereInstances, cbMatiere, melange, profondeurLecture, rasterSansDos, rasterSansFace, rasterSansDosDecoupe, rasterSansFaceDecoupe, blanc, normaleNeutre, ctx, appareil }) d?.Dispose();
         chaine?.Dispose(); // @realiste
         sondes?.Dispose(); // @indirecte

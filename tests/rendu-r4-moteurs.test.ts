@@ -93,10 +93,43 @@ describe('R4b — Apple, Android, Windows : les matières fines', () => {
     const f = windows(FORMES, FINS);
     const j = fichier(f, 'Jeux3D.cs');
     a(j, /private bool PreparerFines\(\)/);
-    a(j, /new BufferDescription\(16 \* 16, BindFlags\.ConstantBuffer\)/);
+    a(j, /new BufferDescription\(19 \* 16, BindFlags\.ConstantBuffer\)/);
     a(j, /c\.PSSetShader\(code >= 20 \? psMatiereFine : code >= 10 \? psMatiere : ps\);/);
     a(j, /double\? Refraction = null\n\);/);
     pas(j, /@fines|@!fines/);
     a(tout(f), /Vernis: 1/);
+  });
+});
+
+describe('R4c — la réfraction dans les quatre moteurs', () => {
+  const a = (texte: string, motif: RegExp) => expect(motif.test(texte), String(motif)).toBe(true);
+  const pas = (texte: string, motif: RegExp) => expect(motif.test(texte), String(motif)).toBe(false);
+  const fichier = (f: Map<string, string | Uint8Array>, fin: string) => String([...f.entries()].find(([c]) => c.endsWith(fin))![1]);
+  const VERRE: [string[], string[]] = [['sphere a 0, 1, 0 de rayon 0,8 avec materiau "verre"'], ['materiau "verre" avec couleur "#ffffff" et rugosite 0 et transparence 1 et refraction 1,5']];
+  const VERNI: [string[], string[]] = [[FORMES[0]!], [FINS[0]!]];
+  it('web : la scène est recopiée avant les verres (le code de l’eau s’allume), pas pour un simple vernis', () => {
+    const js = (l: [string[], string[]]) => genererProjetMoteur(appli(...l), { nom: 'v', source: 'v.humalis' }).get('src/humalis/jeux3d.js') as string;
+    const verre = js(VERRE);
+    a(verre, /function copierFondRefraction\(m\)/);
+    a(verre, /function cibleScenePourEau/);
+    a(verre, /fondRefraction = copierFondRefraction\(m\)/);
+    a(verre, /gl\.uniform1i\(u\.uFondRefraction, 7\)/);
+    pas(verre, /@fines|@eau|@!eau/);
+    pas(js(VERNI), /copierFondRefraction|cibleScenePourEau/);
+  });
+  it('Apple, Android, Windows : la copie de la scène et la texture des verres', () => {
+    const apple = fichier(genererProjetApple(appli(...VERRE), { nom: 'v', source: 'v.humalis' } as never).fichiers, 'Jeux3D.swift');
+    a(apple, /private func copierFondRefraction\(/);
+    a(apple, /encCourant\.setFragmentTexture\(fond, index: 16\)/);
+    a(apple, /v\.framebufferOnly = false/);
+    pas(apple, /@fines|@eau/);
+    const android = fichier(genererProjetAndroid(appli(...VERRE), { nom: 'v', source: 'v.humalis' } as never).fichiers, 'Jeux3D.kt');
+    a(android, /private fun copierFondRefraction\(\): CibleEau\?/);
+    a(android, /"uFondRefraction"\), 7\)/);
+    pas(android, /@fines|@eau/);
+    const windows = fichier(genererProjetWindows(appli(...VERRE), { nom: 'v', source: 'v.humalis' }).fichiers, 'Jeux3D.cs');
+    a(windows, /private void CopierFondRefraction\(ID3D11DeviceContext c\)/);
+    a(windows, /c\.PSSetShaderResource\(16, vueFondRefraction\)/);
+    pas(windows, /@fines/);
   });
 });

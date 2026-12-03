@@ -118,7 +118,7 @@ describe('R4b — les matières fines dans les trois langues', () => {
 
 // ─── La variante « fines » des programmes de pixels (choix C11 : une seule variante) ───
 import { ATMOSPHERE, GLSL_PIXELS, GLSL_PIXELS_R1 } from '../src/cibles/commun/nuanceurs.js';
-import { REFLET_FIN, remplacementsFines, versFines, appliquerFines } from '../src/cibles/commun/matieres-fines.js';
+import { REFLET_FIN, TAILLE_MATIERE_FINE, remplacementsFines, versFines, appliquerFines } from '../src/cibles/commun/matieres-fines.js';
 import { GLSL_PIXELS_R1_HD } from '../src/cibles/commun/rendu-realiste.js';
 import { versIndirecte } from '../src/cibles/commun/lumiere-indirecte.js';
 import { versReflets } from '../src/cibles/commun/reflets.js';
@@ -175,7 +175,7 @@ describe('R4b — la variante « fines » de chaque programme « matière »', (
       expect(s).toMatch(/refletFinHumalis\(/);
       expect(s).toMatch(/envVernis = /);
       expect(s).toMatch(/ambianteFineHumalis\(c, /);
-      if (langue !== 'msl') expect(s).toMatch(/uMatiere\[16\];/);
+      if (langue !== 'msl') expect(s).toContain(`uMatiere[${TAILLE_MATIERE_FINE}];`);
       if (nom.includes('lieux')) expect(s).toMatch(/envVernis = refletsLieuxHumalis\(envVernis, /);
       // Le moteur applique les mêmes remplacements à l'exécution (sans vérification) : même résultat.
       expect(appliquerFines(source, remplacementsFines(langue))).toBe(s);

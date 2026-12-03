@@ -584,10 +584,13 @@ final class Modele3dHumalis {
         }
         // @fines:debut
         fines = (json["materiaux"] as? [[String: Any]] ?? []).map { m in
-            guard m["vernis"] != nil || m["velours"] != nil || m["translucidite"] != nil else { return nil }
+            guard m["vernis"] != nil || m["velours"] != nil || m["translucidite"] != nil || m["refraction"] != nil else { return nil }
             let n = { (cle: String, defaut: Double) -> Float in Float(m[cle] as? Double ?? defaut) }
             let teinte = (m["couleurVelours"] as? [Double] ?? [0, 0, 0]).map { Float($0) }
-            return finesDe(vernis: n("vernis", 0), rugositeVernis: n("rugositeVernis", ${RUGOSITE_VERNIS}), teinte: SIMD3(teinte[0], teinte[1], teinte[2]), rugositeVelours: Float(m["rugositeVelours"] as? Double ?? m["rugosite"] as? Double ?? 0.5), translucidite: n("translucidite", 0), epaisseur: n("epaisseur", 0.1), refraction: n("refraction", 1.5))
+            // f2.z : la transmission du modèle (palier R4c), que le moteur lit pour en faire un transparent.
+            var f = finesDe(vernis: n("vernis", 0), rugositeVernis: n("rugositeVernis", ${RUGOSITE_VERNIS}), teinte: SIMD3(teinte[0], teinte[1], teinte[2]), rugositeVelours: Float(m["rugositeVelours"] as? Double ?? m["rugosite"] as? Double ?? 0.5), translucidite: n("translucidite", 0), epaisseur: n("epaisseur", 0.1), refraction: n("refraction", 1.5))
+            f[2].z = n("transparence", 0)
+            return f
         }
         // @fines:fin
         images = (json["images"] as? [[String: Any]] ?? []).map { im in
@@ -833,6 +836,7 @@ struct Matiere3dHumalis {
     var occlusion: MTLTexture?
     var decoupe: Bool { valeurs[11].z > 0 }
     var fine: Bool { valeurs.count > ${TAILLE_MATIERE} } // @fines
+    var refringent: Bool { mode == 2 && valeurs.count > ${TAILLE_MATIERE} && valeurs[15].x > 1 } // @fines
 }
 // @fines:debut
 /// Les matières fines (palier R4) : les quatre vec4 de plus (12 à 15) — vernis (force, rugosité), velours (teinte,
@@ -1433,6 +1437,11 @@ final class DureesR3Humalis: @unchecked Sendable {
     private var dessinsEau: [Bool: MTLRenderPipelineState] = [:]
     private var grilleEau: (sommets: MTLBuffer, indices: MTLBuffer, nombre: Int)?
     private var copieCouleurEau: MTLTexture?
+    // @fines:debut
+    // La réfraction (palier R4c) : la copie de la scène opaque que lisent les verres, refaite à chaque image qui en a.
+    private var refractionVue = false
+    private var fondRefraction: MTLTexture?
+    // @fines:fin
     private var copieProfondeurEau: MTLTexture?
     // @eau:fin
     // @rayons:debut
@@ -1811,6 +1820,29 @@ final class DureesR3Humalis: @unchecked Sendable {
     /// L'eau (palier R3, phrase 69), après les opaques : l'encodeur se ferme, la couleur et la profondeur de la scène
     /// sont recopiées, puis un nouvel encodeur reprend la passe (en chargeant ce qui est dessiné) et dessine chaque eau
     /// en lisant ces copies (le fond, l'épaisseur). Rend le nouvel encodeur, ou nil (rien n'a changé).
+    // @fines:debut
+    /// La réfraction (palier R4c, choix C12) : la scène opaque recopiée pour les verres ; un nouvel encodeur reprend la
+    /// passe. La vue doit garder ses textures lisibles (framebufferOnly faux, comme pour l'eau).
+    private func copierFondRefraction(_ enc: MTLRenderCommandEncoder, _ commandes: MTLCommandBuffer, _ passe: MTLRenderPassDescriptor) -> MTLRenderCommandEncoder? {
+        guard let couleur = passe.colorAttachments[0].texture, !couleur.isFramebufferOnly, passe.depthAttachment.storeAction == .store else { return nil }
+        if fondRefraction?.width != couleur.width || fondRefraction?.height != couleur.height || fondRefraction?.pixelFormat != couleur.pixelFormat {
+            let dc = MTLTextureDescriptor.texture2DDescriptor(pixelFormat: couleur.pixelFormat, width: couleur.width, height: couleur.height, mipmapped: false)
+            dc.usage = .shaderRead
+            dc.storageMode = .private
+            fondRefraction = appareil.makeTexture(descriptor: dc)
+        }
+        guard let copie = fondRefraction else { return nil }
+        enc.endEncoding()
+        if let blit = commandes.makeBlitCommandEncoder() {
+            blit.copy(from: couleur, to: copie)
+            blit.endEncoding()
+        }
+        let suite = passe.copy() as! MTLRenderPassDescriptor
+        suite.colorAttachments[0].loadAction = .load
+        suite.depthAttachment.loadAction = .load
+        return commandes.makeRenderCommandEncoder(descriptor: suite)
+    }
+    // @fines:fin
     private func dessinerEaux(_ eaux: [Forme3dJeu], _ enc: MTLRenderCommandEncoder, _ commandes: MTLCommandBuffer, _ passe: MTLRenderPassDescriptor, _ vp: simd_float4x4, _ oeil: SIMD3<Double>, _ temps: Float, _ l: LumieresMetal, _ reflets: MTLTexture?) -> MTLRenderCommandEncoder? {
         guard let couleur = passe.colorAttachments[0].texture, let prof = passe.depthAttachment.texture, !couleur.isFramebufferOnly else { return nil }
         let w = couleur.width, h = couleur.height
@@ -2160,8 +2192,8 @@ final class DureesR3Humalis: @unchecked Sendable {
     /// La matière d'un matériau écrit à la main (lueur, transparence, découpe) ; nil s'il n'en a aucune.
     private func matiereMain(_ mat: Materiau3dJeu?, _ couleur: SIMD3<Float>, _ zone: String) -> Matiere3dHumalis? {
         guard let mat, mat.lueur != nil || mat.transparence != nil || mat.decoupe, preparerMatiere() else { return nil } // @!fines
-        guard let mat, mat.lueur != nil || mat.transparence != nil || mat.decoupe || mat.vernis != nil || mat.velours != nil || mat.translucidite != nil, preparerMatiere() else { return nil } // @fines
-        let fine = mat.vernis != nil || mat.velours != nil || mat.translucidite != nil // @fines
+        guard let mat, mat.lueur != nil || mat.transparence != nil || mat.decoupe || mat.vernis != nil || mat.velours != nil || mat.translucidite != nil || mat.refraction != nil, preparerMatiere() else { return nil } // @fines
+        let fine = mat.vernis != nil || mat.velours != nil || mat.translucidite != nil || mat.refraction != nil // @fines
         if fine && !preparerFines() { return nil } // @fines
         let force = Float(max(0, mat.lueur ?? 0))
         let lumiere = mat.couleurLueur != nil ? lineaire(mat.couleurLueur, couleur) : couleur
@@ -2170,7 +2202,7 @@ final class DureesR3Humalis: @unchecked Sendable {
         let tex = mat.texture.flatMap { nom in texture(nom, { Bundle.main.url(forResource: nom, withExtension: nil).flatMap { try? Data(contentsOf: $0) } }, nil, zone) }
         return Matiere3dHumalis(valeurs: remplirMatiere(rep: Float(max(0.0001, mat.repetition)), transformations: [:], uv2: [], lueur: lumiere * force, aTexLueur: false, forceOcclusion: 0, mode: mode, seuil: mat.decoupe ? 0.5 : 0, alpha: 1 - transparence), mode: mode, doubleFace: true, texture: tex, lueur: nil, occlusion: nil) // @!fines
         let fines = fine ? finesDe(vernis: Float(max(0, min(1, mat.vernis ?? 0))), rugositeVernis: ${RUGOSITE_VERNIS}, teinte: couleur * Float(max(0, min(1, mat.velours ?? 0))), rugositeVelours: Float(mat.rugosite ?? 0.5), translucidite: Float(max(0, min(1, mat.translucidite ?? 0))), epaisseur: 0.1, refraction: Float(mat.refraction ?? 1.5)) : [] // @fines
-        return Matiere3dHumalis(valeurs: remplirMatiere(rep: Float(max(0.0001, mat.repetition)), transformations: [:], uv2: [], lueur: lumiere * force, aTexLueur: false, forceOcclusion: 0, mode: mode, seuil: mat.decoupe ? 0.5 : 0, alpha: 1 - transparence) + fines, mode: mode, doubleFace: true, texture: tex, lueur: nil, occlusion: nil) // @fines
+        return Matiere3dHumalis(valeurs: remplirMatiere(rep: Float(max(0.0001, mat.repetition)), transformations: [:], uv2: [], lueur: lumiere * force, aTexLueur: false, forceOcclusion: 0, mode: mode, seuil: mat.decoupe ? 0.5 : 0, alpha: 1 - transparence) + fines + (fine ? [SIMD4<Float>](repeating: .zero, count: 3) : []), mode: mode, doubleFace: true, texture: tex, lueur: nil, occlusion: nil) // @fines
     }
 
     /// La matière d'un matériau de modèle (.hmod version 2) ; nil s'il n'en a aucune.
@@ -2181,12 +2213,14 @@ final class DureesR3Humalis: @unchecked Sendable {
         if fines != nil && !preparerFines() { return nil } // @fines
         let base = modele.materiaux[indice]
         func image(_ idx: Int?) -> MTLTexture? { idx.flatMap { i in texture("\(nom)#image\(i)", { i < modele.images.count ? modele.images[i] : nil }, nil, zone) } }
-        let mode = mm.alpha == "melange" ? 2 : (mm.alpha == "decoupe" ? 1 : 0)
+        let mode = mm.alpha == "melange" ? 2 : (mm.alpha == "decoupe" ? 1 : 0) // @!fines
+        let mode = mm.alpha == "melange" || (fines?[2].z ?? 0) > 0 ? 2 : (mm.alpha == "decoupe" ? 1 : 0) // @fines
         let l = mm.lueur ?? [0, 0, 0]
         let aTexLueur = mm.lueur != nil && mm.textureLueur != nil
-        let valeurs = remplirMatiere(rep: 1, transformations: mm.transformations, uv2: mm.uv2, lueur: SIMD3(l[0], l[1], l[2]) * mm.forceLueur, aTexLueur: aTexLueur, forceOcclusion: mm.occlusion != nil ? mm.forceOcclusion : 0, mode: mode, seuil: mode == 1 ? mm.seuil : 0, alpha: base.couleur.count > 3 ? base.couleur[3] : 1)
+        let valeurs = remplirMatiere(rep: 1, transformations: mm.transformations, uv2: mm.uv2, lueur: SIMD3(l[0], l[1], l[2]) * mm.forceLueur, aTexLueur: aTexLueur, forceOcclusion: mm.occlusion != nil ? mm.forceOcclusion : 0, mode: mode, seuil: mode == 1 ? mm.seuil : 0, alpha: base.couleur.count > 3 ? base.couleur[3] : 1) // @!fines
+        let valeurs = remplirMatiere(rep: 1, transformations: mm.transformations, uv2: mm.uv2, lueur: SIMD3(l[0], l[1], l[2]) * mm.forceLueur, aTexLueur: aTexLueur, forceOcclusion: mm.occlusion != nil ? mm.forceOcclusion : 0, mode: mode, seuil: mode == 1 ? mm.seuil : 0, alpha: (base.couleur.count > 3 ? base.couleur[3] : 1) * (1 - (fines?[2].z ?? 0))) // @fines
         return Matiere3dHumalis(valeurs: valeurs, mode: mode, doubleFace: mm.doubleFace, texture: image(base.texture), lueur: aTexLueur ? image(mm.textureLueur) : nil, occlusion: image(mm.occlusion)) // @!fines
-        return Matiere3dHumalis(valeurs: valeurs + (fines ?? []), mode: mode, doubleFace: mm.doubleFace, texture: image(base.texture), lueur: aTexLueur ? image(mm.textureLueur) : nil, occlusion: image(mm.occlusion)) // @fines
+        return Matiere3dHumalis(valeurs: valeurs + (fines ?? []) + (fines != nil ? [SIMD4<Float>](repeating: .zero, count: 3) : []), mode: mode, doubleFace: mm.doubleFace, texture: image(base.texture), lueur: aTexLueur ? image(mm.textureLueur) : nil, occlusion: image(mm.occlusion)) // @fines
     }
 
     private func tampon(_ g: (P: [Float], N: [Float], U: [Float], I: [UInt32])) -> (MTLBuffer, MTLBuffer, MTLBuffer, MTLBuffer, Int)? {
@@ -2902,7 +2936,8 @@ final class DureesR3Humalis: @unchecked Sendable {
 
         let fondRVB = fond.flatMap { JeuHumalis.couleurRVB($0) }
         passe.colorAttachments[0].clearColor = MTLClearColor(red: Double(fondRVB?.0 ?? 0), green: Double(fondRVB?.1 ?? 0), blue: Double(fondRVB?.2 ?? 0), alpha: fondRVB != nil || ciel || cielForme != nil ? 1 : 0)
-        if !eaux.isEmpty || rayonsBrouillard { passe.depthAttachment.storeAction = .store; passe.colorAttachments[0].storeAction = .store } // @eau
+        if !eaux.isEmpty || rayonsBrouillard { passe.depthAttachment.storeAction = .store; passe.colorAttachments[0].storeAction = .store } // @!fines // @eau
+        if !eaux.isEmpty || rayonsBrouillard || refractionVue { passe.depthAttachment.storeAction = .store; passe.colorAttachments[0].storeAction = .store } // @fines // @eau
         guard let enc = commandes.makeRenderCommandEncoder(descriptor: passe) else { return } // @!realiste
         // @realiste:debut
         // Le rendu réaliste : la scène est dessinée dans sa texture en haute dynamique (le fond en lumière linéaire).
@@ -2999,6 +3034,8 @@ final class DureesR3Humalis: @unchecked Sendable {
             if lieuxReflets { lierLieux(encCourant, oeilCourant) } // @reflets
             if let mt = rm.mt {
                 var valeurs = mt.valeurs
+                // La réfraction (palier R4c) : la taille de la copie de la scène, son espace, et les axes de la caméra (tirés de la vue-projection). // @fines // @eau
+                if mt.refringent, let fond = fondRefraction { let d = simd_normalize(SIMD3(vpCourant.columns.0.x, vpCourant.columns.1.x, vpCourant.columns.2.x)); let h = simd_normalize(SIMD3(vpCourant.columns.0.y, vpCourant.columns.1.y, vpCourant.columns.2.y)); valeurs[16] = SIMD4(Float(fond.width), Float(fond.height), fond.pixelFormat == .rgba16Float ? 1 : 0, 1); valeurs[17] = SIMD4(d, 0); valeurs[18] = SIMD4(h, 0); encCourant.setFragmentTexture(fond, index: 16) } // @fines // @eau
                 encCourant.setFragmentBytes(&valeurs, length: valeurs.count * MemoryLayout<SIMD4<Float>>.stride, index: 1)
                 encCourant.setFragmentTexture(mt.lueur ?? blanc, index: 8)
                 encCourant.setFragmentTexture(mt.occlusion ?? blanc, index: 9)
@@ -3090,6 +3127,7 @@ final class DureesR3Humalis: @unchecked Sendable {
             pipeActif = 0
             // Les transparents de cette passe (palier R1) : dessinés après les opaques, triés ; vide sans transparence.
             var transparents: [(distance: Double, doubleFace: Bool, dessiner: () -> Void)] = []
+            var refractionIci = false // @fines // @eau
             encCourant.setDepthStencilState(profondeur)
             encCourant.setFrontFacing(.counterClockwise)
             encCourant.setCullMode(.none)
@@ -3110,6 +3148,7 @@ final class DureesR3Humalis: @unchecked Sendable {
                     let recoit = !f.sansOmbre
                     if rm.mt?.mode == 2 {
                         transparents.append((simd_length(SIMD3(f.x, f.y, f.z) - oeilCourant), true, { tracer(gm, placement, rm, nil, recoit) }))
+                        if rm.mt?.refringent == true { refractionIci = true } // @fines // @eau
                     } else {
                         tracer(gm, placement, rm, nil, recoit)
                     }
@@ -3149,6 +3188,7 @@ final class DureesR3Humalis: @unchecked Sendable {
                                 let osPlat = modele.matricesOs(peau, mondes)
                                 if mt?.mode == 2 {
                                     transparents.append((simd_length(placerPoint(racine, centreDe(p.P)) - oeilCourant), mt!.doubleFace, { tracerPeau(gp, racine, osPlat, rm, recoit) }))
+                                    if mt?.refringent == true { refractionIci = true } // @fines // @eau
                                 } else {
                                     tracerPeau(gp, racine, osPlat, rm, recoit)
                                 }
@@ -3160,6 +3200,7 @@ final class DureesR3Humalis: @unchecked Sendable {
                                 let placement = multiplier(racine, mondes[i])
                                 if mt?.mode == 2 {
                                     transparents.append((simd_length(placerPoint(placement, centreDe(p.P)) - oeilCourant), mt!.doubleFace, { tracer(g, placement, rm, nil, recoit) }))
+                                    if mt?.refringent == true { refractionIci = true } // @fines // @eau
                                 } else {
                                     tracer(g, placement, rm, nil, recoit)
                                 }
@@ -3187,6 +3228,7 @@ final class DureesR3Humalis: @unchecked Sendable {
                                 // Un lot transparent est trié d'un bloc, à la place de sa forme.
                                 if mt?.mode == 2 {
                                     transparents.append((simd_length(SIMD3(f.x, f.y, f.z) - oeilCourant), mt!.doubleFace, { tracerInstances(g, monde, buf, nb, rm, recoit) }))
+                                    if mt?.refringent == true { refractionIci = true } // @fines // @eau
                                 } else {
                                     tracerInstances(g, monde, buf, nb, rm, recoit)
                                 }
@@ -3276,6 +3318,9 @@ final class DureesR3Humalis: @unchecked Sendable {
             // proche, mélangés, sans écrire la profondeur ; une face double dessine son dos avant sa face.
             if !transparents.isEmpty {
                 transparents.sort { $0.distance > $1.distance }
+                // La réfraction (palier R4c) : la scène opaque est recopiée une fois, avant les verres qui la lisent. // @fines // @eau
+                if refractionIci { refractionVue = true } // @fines // @eau
+                if principale && refractionIci, let suite = copierFondRefraction(encCourant, commandes, passeEau) { encCourant = suite; encCourant.setFrontFacing(.counterClockwise); encCourant.setCullMode(.none); encCourant.setFragmentSamplerState(echantillon, index: 0); encCourant.setFragmentSamplerState(echantillonOmbre, index: 1); encCourant.setFragmentTexture(cascades != nil ? ombreTex : ombreVide, index: 1); encCourant.setFragmentTexture(pano?.reflets ?? cubeVide, index: 2) } // @fines // @eau
                 pipeActif = -1
                 encCourant.setDepthStencilState(profondeurLecture)
                 for t in transparents {

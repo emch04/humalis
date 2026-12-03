@@ -1888,7 +1888,9 @@ page "patio" :
   bend with it.
 - Translucency is approximated: light wraps around the shape and comes back out towards the camera, dimmed by the
   thickness; there is no true scattering under the surface (the softness of skin). Varnish keeps a fine roughness
-  (0.03); a Blender model's comes from its “Coat” layer.
+  (0.03); a Blender model's comes from its “Coat” layer. Refraction reads the scene already drawn, shifted on the
+  screen: a glass does not see another glass behind it (it sees it simply blended), what leaves the image is replaced
+  by its edge, and a top view keeps the plain blending of transparency.
 - Without these settings, a material keeps its rendering and its cost; an application that uses none of them
   produces the same code as before.
 

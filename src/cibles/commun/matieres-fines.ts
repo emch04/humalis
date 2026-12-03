@@ -17,8 +17,12 @@ import { TAILLE_MATIERE, traduireNuanceur } from './nuanceurs.js';
 /** La rugosité du vernis sans réglage (choix C15 : elle se règle dans Blender, clearcoatRoughnessFactor). */
 export const RUGOSITE_VERNIS = 0.03;
 
-/** Le nombre de vec4 de la matière « fine » (12 de R1, puis f0 à f3). */
-export const TAILLE_MATIERE_FINE = 16;
+/**
+ * Le nombre de vec4 de la matière « fine » : les 12 de R1, f0 à f3, puis trois de la scène pour la réfraction (palier
+ * R4c), remplis au dessin : 16 (taille de l'écran xy, fond déjà en lumière linéaire z, copie prête w), 17 (la droite de
+ * la caméra), 18 (son haut).
+ */
+export const TAILLE_MATIERE_FINE = 19;
 
 export const MATIERES_FINES = `
 fn fresnelVernisHumalis(nv: f32, vernis: f32) -> f32 {
@@ -99,6 +103,39 @@ fn ambianteFineHumalis(c: vec3f, f1: vec4f, f2: vec4f) -> vec3f {
 }
 `;
 
+/**
+ * La réfraction (palier R4c, choix C12) : un matériau transparent avec `refraction` lit le fond dans la copie de la scène
+ * (celle de l'eau), décalé selon la normale et l'indice (à l'écran, épaisseur fixe), teinté de sa couleur ; Fresnel selon
+ * l'indice partage la lumière entre ce fond et le reflet du ciel. Sans copie, le mélange de R1 reste.
+ */
+export const REFRACTION = `
+fn refractionHumalis(c: vec3f, alpha: f32, fond: vec3f, teinte: vec3f, env: vec3f, n: vec3f, v: vec3f, indice: f32) -> vec3f {
+  let r0: f32 = (indice - 1.0) / (indice + 1.0);
+  let f0: f32 = r0 * r0;
+  let m: f32 = clamp(1.0 - max(dot(n, v), 0.0), 0.0, 1.0);
+  let m2: f32 = m * m;
+  let f: f32 = f0 + (1.0 - f0) * m2 * m2 * m;
+  return c * alpha + (fond * teinte * (1.0 - f) + env * f) * (1.0 - alpha);
+}
+
+fn decalageRefractionHumalis(n: vec3f, v: vec3f, indice: f32, droite: vec3f, haut: vec3f) -> vec2f {
+  let eta: f32 = 1.0 / max(indice, 1.0);
+  let ni: f32 = 0.0 - dot(n, v);
+  let k: f32 = max(1.0 - eta * eta * (1.0 - ni * ni), 0.0);
+  let r: vec3f = v * (0.0 - eta) - n * (eta * ni + sqrt(k));
+  let d: vec3f = r + v;
+  return vec2f(dot(d, droite), dot(d, haut)) * 0.25;
+}
+
+fn fondLineaireHumalis(c: vec3f, lineaire: f32) -> vec3f {
+  if (lineaire > 0.5) {
+    return c;
+  }
+  let l: vec3f = pow(clamp(c, vec3f(0.0, 0.0, 0.0), vec3f(0.999, 0.999, 0.999)), vec3f(2.2, 2.2, 2.2));
+  return l / (vec3f(1.0, 1.0, 1.0) - l);
+}
+`;
+
 type LangueFine = 'glsl' | 'msl' | 'hlsl';
 
 /** Un remplacement de la variante « fines » : `un` (une fois exactement), `deux` (deux fois), `peut-etre` (0 ou 1 fois). */
@@ -114,11 +151,17 @@ export interface RemplacementFin { avant: string; apres: string; fois: 'un' | 'd
  */
 export function remplacementsFines(langue: LangueFine): RemplacementFin[] {
   // Les fonctions, après celles du programme (ECLAIRAGE et ATMOSPHERE sont déjà là).
-  const fonctions = traduireNuanceur(MATIERES_FINES + REFLET_FIN, langue).replace(/^\n/, '');
+  const fonctions = traduireNuanceur(MATIERES_FINES + REFLET_FIN + REFRACTION, langue).replace(/^\n/, '');
   const M = (i: number) => (langue === 'msl' ? `matiere[${i}]` : `uMatiere[${i}]`);
   const r: RemplacementFin[] = [];
-  if (langue === 'glsl') r.push({ avant: `uniform vec4 uMatiere[${TAILLE_MATIERE}];`, apres: `uniform vec4 uMatiere[${TAILLE_MATIERE_FINE}];`, fois: 'un' });
-  if (langue === 'hlsl') r.push({ avant: `float4 uMatiere[${TAILLE_MATIERE}];`, apres: `float4 uMatiere[${TAILLE_MATIERE_FINE}];`, fois: 'un' });
+  // La copie de la scène pour la réfraction : l'unité 7 (celle d'une image de pente, qui ne sert qu'aux terrains, jamais
+  // transparents) sur WebGL et OpenGL ES, dont les seize unités peuvent déjà servir ; la texture 16 sur Metal, t16 sur Direct3D.
+  if (langue === 'glsl') r.push({ avant: `uniform vec4 uMatiere[${TAILLE_MATIERE}];`, apres: `uniform vec4 uMatiere[${TAILLE_MATIERE_FINE}];\nuniform sampler2D uFondRefraction;`, fois: 'un' });
+  if (langue === 'hlsl') {
+    r.push({ avant: `float4 uMatiere[${TAILLE_MATIERE}];`, apres: `float4 uMatiere[${TAILLE_MATIERE_FINE}];`, fois: 'un' });
+    r.push({ avant: 'Texture2D uTextureLueur : register(t9);', apres: 'Texture2D uFondRefraction : register(t16);\nTexture2D uTextureLueur : register(t9);', fois: 'un' });
+  }
+  if (langue === 'msl') r.push({ avant: '  constant float4* matiere [[buffer(1)]],\n', apres: '  constant float4* matiere [[buffer(1)]],\n  texture2d<float> fondRefraction [[texture(16)]],\n', fois: 'un' });
   const ombre = { glsl: 'float calculerOmbreGl(', msl: 'static float calculerOmbreMsl(', hlsl: 'float calculerOmbreHlsl(' }[langue];
   r.push({ avant: ombre, apres: `${fonctions}${ombre}`, fois: 'un' });
   r.push({ avant: '  float facteurOmbre = ', apres: `  c += ambianteFineHumalis(c, ${M(13)}, ${M(14)});\n  float facteurOmbre = `, fois: 'un' });
@@ -133,6 +176,21 @@ export function remplacementsFines(langue: LangueFine): RemplacementFin[] {
   r.push({ avant: 'refletEnvironnementHumalis(n, v, base, metal, rugosite, env)', apres: `refletFinHumalis(${M(12)}, n, v, base, metal, rugosite, env, envVernis)`, fois: 'un' });
   // Les reflets à l'écran : le poids du reflet (pour une lumière de 1) compte aussi le vernis.
   r.push({ avant: `refletEnvironnementHumalis(n, v, base, metal, rugosite, ${env.blanc})`, apres: `refletFinHumalis(${M(12)}, n, v, base, metal, rugosite, ${env.blanc}, ${env.blanc})`, fois: 'peut-etre' });
+  // La réfraction, juste avant la lueur : le verre lit la copie de la scène et sort opaque (il a composé le fond lui-même).
+  const R = {
+    glsl: { env: 'uModeEnv == 2 ? decoderRgbmHumalis(textureLod(uReflets, refDirR, 0.0)) : (uModeEnv == 1 ? cielPhysiqueHumalis(refDirR, uSoleilCiel, uNuagesCiel) * 0.45 : uAmbiante)', place: 'gl_FragCoord.xy', sens: '', lire: 'texture(uFondRefraction, uvR)', un: '1.0', zero: '0.0', v3: 'vec3', v2: 'vec2' },
+    msl: { env: 'modeEnv == 2 ? decoderRgbmHumalis(reflets.sample(s, refDirR, level(0.0f))) : (modeEnv == 1 ? cielPhysiqueHumalis(refDirR, l.soleilCiel.xyz, l.brouillard.w) * 0.45f : l.ambiante.rgb)', place: 'e.position.xy', sens: ' * float2(1.0f, -1.0f)', lire: 'fondRefraction.sample(s, uvR)', un: '1.0f', zero: '0.0f', v3: 'float3', v2: 'float2' },
+    hlsl: { env: 'modeEnv == 2 ? decoderRgbmHumalis(uReflets.SampleLevel(uEchantillon, refDirR, 0.0)) : (modeEnv == 1 ? cielPhysiqueHumalis(refDirR, uSoleilCiel.xyz, uBrouillard.w) * 0.45 : uAmbiante.rgb)', place: 'e.position.xy', sens: ' * float2(1.0, -1.0)', lire: 'uFondRefraction.Sample(uEchantillon, uvR)', un: '1.0', zero: '0.0', v3: 'float3', v2: 'float2' },
+  }[langue];
+  r.push({ avant: '  c += lueur;\n', apres: `  if (${M(15)}.x > ${R.un} && ${M(16)}.w > 0.5) {
+    ${R.v3} refDirR = reflect(-v, n);
+    ${R.v3} envR = ${R.env};
+    ${R.v2} uvR = clamp(${R.place} / ${M(16)}.xy + decalageRefractionHumalis(n, v, ${M(15)}.x, ${M(17)}.xyz, ${M(18)}.xyz)${R.sens}, ${R.zero}, ${R.un});
+    ${R.v3} fondR = fondLineaireHumalis(${R.lire}.rgb, ${M(16)}.z);
+    c = refractionHumalis(c, alpha, fondR, base, envR, n, v, ${M(15)}.x);
+    alpha = ${R.un};
+  }
+  c += lueur;\n`, fois: 'un' });
   return r;
 }
 

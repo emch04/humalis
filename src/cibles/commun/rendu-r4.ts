@@ -32,12 +32,20 @@ function materiauxV3(medias: Map<string, InfoMedia> | undefined): Record<string,
   return r;
 }
 
-/** Vrai si un matériau écrit (phrase 71) ou un modèle (.hmod v3) porte un vernis, un velours ou une translucidité. */
+/** Vrai si un matériau écrit (phrase 71) ou un modèle (.hmod v3) porte un vernis, un velours, une translucidité ou une réfraction. */
 export function emploieLesMatieresFines(application: AppliR4, medias?: Map<string, InfoMedia>): boolean {
   for (const e of [...application.ecrans, ...(application.composants ?? [])]) {
     for (const s of scenesDe(e.vue)) {
-      if ((s.materiaux ?? []).some((m) => m.vernis || m.velours || m.translucidite)) return true;
+      if ((s.materiaux ?? []).some((m) => m.vernis || m.velours || m.translucidite || m.refraction)) return true;
     }
   }
-  return materiauxV3(medias).some((m) => m.vernis !== undefined || m.velours !== undefined || m.translucidite !== undefined);
+  return materiauxV3(medias).some((m) => m.vernis !== undefined || m.velours !== undefined || m.translucidite !== undefined || m.refraction !== undefined);
+}
+
+/** Vrai si un matériau écrit ou un modèle (.hmod v3) tord ce qu'on voit au travers (palier R4c) : la scène est recopiée. */
+export function emploieLaRefraction(application: AppliR4, medias?: Map<string, InfoMedia>): boolean {
+  for (const e of [...application.ecrans, ...(application.composants ?? [])]) {
+    for (const s of scenesDe(e.vue)) if ((s.materiaux ?? []).some((m) => m.refraction)) return true;
+  }
+  return materiauxV3(medias).some((m) => m.refraction !== undefined);
 }
