@@ -49,3 +49,13 @@ export function emploieLaRefraction(application: AppliR4, medias?: Map<string, I
   }
   return materiauxV3(medias).some((m) => m.refraction !== undefined);
 }
+
+/** Vrai si une scène a du vent (phrase 72) et quelque chose qu'il plie : un modèle « avec feuillage », ou de l'eau. */
+export function emploieLeVent(application: AppliR4): boolean {
+  for (const e of [...application.ecrans, ...(application.composants ?? [])]) {
+    for (const s of scenesDe(e.vue)) {
+      if (s.vent && s.vent.force > 0 && /"feuillage":true|"genre":"eau"/.test(JSON.stringify(s.corps))) return true;
+    }
+  }
+  return false;
+}

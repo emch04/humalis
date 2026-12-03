@@ -133,3 +133,25 @@ describe('R4c — la réfraction dans les quatre moteurs', () => {
     pas(windows, /@fines/);
   });
 });
+
+describe('R4d — le vent dans les moteurs', () => {
+  const a = (texte: string, motif: RegExp) => expect(motif.test(texte), String(motif)).toBe(true);
+  const pas = (texte: string, motif: RegExp) => expect(motif.test(texte), String(motif)).toBe(false);
+  const AU_VENT: [string[], string[]] = [['vent venant de 1, 0, 0,3 avec force 0,5', 'modeles "sapin.glb" selon arbres avec feuillage'], ['variable arbres = [fiche avec x 0 et y 0 et z 0, fiche avec x 4 et y 0 et z 0]']];
+  const SANS_FEUILLAGE: [string[], string[]] = [['modeles "sapin.glb" selon arbres'], ['variable arbres = [fiche avec x 0 et y 0 et z 0]']];
+  it('web : les modèles avec feuillage plient (ombres comprises) ; sans vent, rien', () => {
+    const projet = (l: [string[], string[]]) => genererProjetMoteur(appli(...l), { nom: 'v', source: 'v.humalis' });
+    const f = projet(AU_VENT);
+    const js = f.get('src/humalis/jeux3d.js') as string;
+    const pages = [...f.entries()].filter(([c]) => !c.endsWith('jeux3d.js')).map(([, t]) => String(t)).join('\n');
+    a(js, /function programmeVent\(gl, prog\)/);
+    a(js, /function lierPlie\(gl, t, p\)/);
+    a(js, /PL: p\.plie \? f\(p\.plie\) : null/);
+    a(js, /programmeVent\(gl, decoupe \? mt\.mx\.ombreInst : m\.ombreInst\)/);
+    pas(js, /@vent|@!vent|@sources/);
+    a(pages, /fe: true/);
+    a(pages, /vent: \{ x: 0\.95\d*, z: 0\.28\d*, f: 0\.5 \}/);
+    const sans = projet(SANS_FEUILLAGE).get('src/humalis/jeux3d.js') as string;
+    pas(sans, /programmeVent|lierPlie|VENT_GLSL/);
+  });
+});

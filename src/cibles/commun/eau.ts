@@ -265,3 +265,42 @@ ${CORPS_PIXEL_EAU((t, uv) => (t === 'profondeurScene' ? `float4(profondeurSceneE
 }
 `;
 }
+
+// ─── Les vagues au vent (palier R4d, choix C16) ───
+
+/**
+ * La variante « vent » d'un programme de l'eau (GLSL, MSL ou HLSL) : les vagues tournent pour que la principale suive
+ * le vent (`ventEau` = cos, sin de l'angle) ; le déplacement et la normale sont tournés en retour. La hauteur, × (0,5 +
+ * force), est réglée par le moteur. Écrite d'avance : une scène sans vent garde le programme d'avant.
+ */
+export function versVentEau(source: string, langue: 'glsl' | 'msl' | 'hlsl', partie: 'sommets' | 'pixels'): string {
+  const L = {
+    glsl: { decl: ['uniform float uForce;\n', 'uniform float uForce;\nuniform vec2 uVentEau;\n'], c: 'uVentEau.x', s: 'uVentEau.y', v2: 'vec2', v3: 'vec3', temps: 'uTemps', force: 'uForce', p: 'p.xz', plan: 'vPlan' },
+    msl: { decl: null, c: 'r.ventEau.x', s: 'r.ventEau.y', v2: 'float2', v3: 'float3', temps: 'r.camera.w', force: 'r.place.w', p: 'p.xz', plan: 'e.plan' },
+    hlsl: { decl: null, c: 'uVentEau.x', s: 'uVentEau.y', v2: 'float2', v3: 'float3', temps: 'uCamera.w', force: 'uPlace.w', p: 'p.xz', plan: 'e.plan' },
+  }[langue];
+  const tourner = (v: string) => `${L.v2}(${L.c} * ${v}.x + ${L.s} * ${v}.y, -${L.s} * ${v}.x + ${L.c} * ${v}.y)`;
+  const retour = (v: string) => `${L.v3}(${L.c} * ${v}.x - ${L.s} * ${v}.z, ${v}.y, ${L.s} * ${v}.x + ${L.c} * ${v}.z)`;
+  let s = source;
+  if (L.decl) s = s.split(L.decl[0]!).join(L.decl[1]!);
+  if (partie === 'sommets') {
+    const m = /( +)(?:vec3|float3) d = deplacementVaguesHumalis\(([^,]+), ([^,]+), ([^)]+)\);/.exec(s);
+    if (!m) throw new Error(`eau au vent (${langue}) : le déplacement des vagues est introuvable`);
+    s = s.replace(m[0], `${m[1]}${L.v2} qVent = ${tourner(m[2]!)};\n${m[1]}${L.v3} d0 = deplacementVaguesHumalis(qVent, ${m[3]}, ${m[4]});\n${m[1]}${L.v3} d = ${retour('d0')};`);
+  } else {
+    const m = /( +)(?:vec3|float3) n = normaleVaguesHumalis\(([^,]+), ([^,]+), ([^)]+)\);/.exec(s);
+    if (!m) throw new Error(`eau au vent (${langue}) : la normale des vagues est introuvable`);
+    s = s.replace(m[0], `${m[1]}${L.v3} n0 = normaleVaguesHumalis(${tourner(m[2]!)}, ${m[3]}, ${m[4]});\n${m[1]}${L.v3} n = normalize(${retour('n0')});`);
+  }
+  return s;
+}
+
+/** Le cos et le sin qui tournent la vague principale (0,8 ; 0,6) dans le sens du vent (x, z). */
+export function angleVentEau(x: number, z: number): [number, number] {
+  const a = Math.atan2(z, x) - Math.atan2(0.6, 0.8);
+  return [Math.cos(a), Math.sin(a)];
+}
+
+export const GLSL_EAU_SOMMETS_VENT = versVentEau(GLSL_EAU_SOMMETS, 'glsl', 'sommets');
+export const GLSL_EAU_PIXELS_VENT = versVentEau(GLSL_EAU_PIXELS, 'glsl', 'pixels');
+export const GLSL_EAU_PIXELS_HD_VENT = versVentEau(GLSL_EAU_PIXELS_HD, 'glsl', 'pixels');

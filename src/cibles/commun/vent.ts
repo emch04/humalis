@@ -8,6 +8,10 @@
  * du modèle (deux arbres voisins ne bougent pas ensemble), les rafales changent la force de ±30 %, et les feuilles
  * frémissent vite. La cime descend un peu quand elle s'écarte (le tronc garde sa longueur, à peu près).
  */
+import { traduireNuanceur, type LangueNuanceur } from './nuanceurs.js';
+import type { RemplacementFin } from './matieres-fines.js';
+import { appliquerFines } from './matieres-fines.js';
+
 export const VENT = `
 fn ventHumalis(position: vec3f, ancre: vec3f, hauteur: f32, plie: f32, temps: f32, vent: vec4f) -> vec3f {
   let force: f32 = clamp(vent.z, 0.0, 2.0);
@@ -20,7 +24,7 @@ fn ventHumalis(position: vec3f, ancre: vec3f, hauteur: f32, plie: f32, temps: f3
   let rafale: f32 = 1.0 + 0.3 * sin(temps * 0.41 + phase * 0.5) * sin(temps * 0.23 + ancre.z * 0.13);
   let balancement: f32 = (0.65 + 0.35 * sin(temps * 1.3 + phase)) * rafale;
   let fremissement: f32 = sin(temps * 7.3 + position.x * 3.1 + position.y * 1.7 + position.z * 2.3) * 0.12;
-  let ecart: f32 = vent.w * 0.06 * force * souple * (balancement + fremissement);
+  let ecart: f32 = vent.w * 0.1 * force * souple * (balancement + fremissement);
   let tombe: f32 = ecart * ecart / max(vent.w, 0.01);
   return vec3f(vent.x * ecart, 0.0 - 0.5 * tombe, vent.y * ecart);
 }
@@ -31,3 +35,53 @@ fn normaleVentHumalis(n: vec3f, d: vec3f, taille: f32) -> vec3f {
   return m / max(length(m), 0.0001);
 }
 `;
+
+/**
+ * Le vent d'un modèle : la hauteur relative vient de sa boîte (`boite` : x temps, y bas de la boîte, z haut de la boîte,
+ * w = 1 si le modèle a la peinture de ce qui plie), l'écart de sa hauteur réelle (boîte × échelle).
+ */
+export const VENT_MODELE = `
+fn ventModeleHumalis(p: vec3f, ancre: vec3f, echelle: f32, yModele: f32, plie: f32, vent: vec4f, boite: vec4f) -> vec3f {
+  let haut: f32 = max(boite.z - boite.y, 0.0001);
+  var souple: f32 = 0.0 - 1.0;
+  if (boite.w > 0.5) {
+    souple = plie;
+  }
+  return ventHumalis(p, ancre, (yModele - boite.y) / haut, souple, boite.x, vec4f(vent.x, vent.y, vent.z, haut * echelle));
+}
+`;
+
+
+/**
+ * Les remplacements qui font d'un programme de sommets (formes ou instances, matière R1 comprise, et ceux de l'ombre)
+ * sa variante « vent » : uniformes `uVent` (direction x, z, force), `uVent2` (temps, bas et haut de la boîte, peinture),
+ * `uVent3` (place du modèle, échelle ; une instance prend les siennes), attribut `aPlie` (location 9). Appliqués par
+ * les moteurs à l'exécution, comme la variante « fines ».
+ */
+export function remplacementsVent(langue: Exclude<LangueNuanceur, 'wgsl'>): RemplacementFin[] {
+  if (langue !== 'glsl') throw new Error(`variante « vent » : langue pas encore écrite (${langue})`);
+  const fonctions = traduireNuanceur(VENT + VENT_MODELE, 'glsl').replace(/^\n/, '');
+  const statique = 'ventModeleHumalis(p.xyz, uVent3.xyz, uVent3.w, (p.y - uVent3.y) / max(uVent3.w, 0.0001), aPlie, uVent, uVent2)';
+  const instance = 'ventModeleHumalis(p.xyz, aInst3.xyz, length(aInst1.xyz), pNoeud.y, aPlie, uVent, uVent2)';
+  return [
+    { avant: 'uniform mat4 uModele;\n', apres: 'uniform mat4 uModele;\nuniform vec4 uVent;\nuniform vec4 uVent2;\nuniform vec4 uVent3;\nlayout(location = 9) in float aPlie;\n', fois: 'un' },
+    { avant: 'void main() {', apres: `${fonctions}void main() {`, fois: 'un' },
+    { avant: '  vec4 p = uModele * vec4(aPosition, 1.0);\n', apres: `  vec4 p = uModele * vec4(aPosition, 1.0);\n  vec3 dVent = ${statique};\n  p.xyz += dVent;\n`, fois: 'peut-etre' },
+    { avant: '  vNormale = uNormales * aNormale;', apres: '  vNormale = normaleVentHumalis(uNormales * aNormale, dVent, (uVent2.z - uVent2.y) * uVent3.w);', fois: 'peut-etre' },
+    { avant: '  vec4 p = appliquerColonnesHumalis(aInst0, aInst1, aInst2, aInst3, pNoeud);\n', apres: `  vec4 p = appliquerColonnesHumalis(aInst0, aInst1, aInst2, aInst3, pNoeud);\n  vec3 dVent = ${instance};\n  p.xyz += dVent;\n`, fois: 'peut-etre' },
+    { avant: '  vNormale = normaleColonnesHumalis(aInst0.xyz, aInst1.xyz, aInst2.xyz, nNoeud);', apres: '  vNormale = normaleVentHumalis(normaleColonnesHumalis(aInst0.xyz, aInst1.xyz, aInst2.xyz, nNoeud), dVent, (uVent2.z - uVent2.y) * length(aInst1.xyz));', fois: 'peut-etre' },
+    { avant: '  gl_Position = uLumiereVP * uModele * vec4(aPosition, 1.0);', apres: `  vec4 p = uModele * vec4(aPosition, 1.0);\n  p.xyz += ${statique};\n  gl_Position = uLumiereVP * p;`, fois: 'peut-etre' },
+  ];
+}
+
+/** La variante « vent » d'un programme de sommets, vérifiée : il doit avoir une place à plier. */
+export function versVent(source: string, langue: Exclude<LangueNuanceur, 'wgsl'>): string {
+  const remplacements = remplacementsVent(langue);
+  for (const { avant, fois } of remplacements) {
+    const n = source.split(avant).length - 1;
+    if (fois === 'un' ? n !== 1 : n > 1) throw new Error(`nuanceur du vent (${langue}) : passage introuvable ou répété : ${avant.trim().slice(0, 60)}`);
+  }
+  const s = appliquerFines(source, remplacements);
+  if (!s.includes('p.xyz += ')) throw new Error(`nuanceur du vent (${langue}) : aucune place à plier dans ce programme`);
+  return s;
+}
