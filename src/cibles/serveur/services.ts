@@ -9,13 +9,14 @@
  *   troisième un appel qui ne lui était pas destiné (revue de sécurité du 17 novembre 2026, qui a remplacé le secret
  *   partagé).
  * - Agilité (3 décembre 2026) : la charge voyage dans une enveloppe qui dit son format, son algorithme et sa clé
- *   (en-tête signé : version, usage « service », « alg », « kid » ; le même format que createEnvelope du pack de
- *   sécurité). Ce qui est accepté vient du .env (HUMALIS_SECURITE_POLITIQUE, les clés réglées, les clés révoquées),
- *   jamais de l'en-tête reçu. Plusieurs clés par service : une rotation se fait sans coupure. L'ancien format (avant
+ *   (en-tête signé : version, usage « service », « alg », « kid »), celle du pack de sécurité (createEnvelope de
+ *   @astratra/security, depuis PQ3) : aucune signature n'est écrite ici, hormis l'ancien format lu en transition. Ce
+ *   qui est accepté vient du .env (HUMALIS_SECURITE_POLITIQUE, les clés réglées, les clés révoquées), jamais de
+ *   l'en-tête reçu. Plusieurs clés par service : une rotation se fait sans coupure. L'ancien format (avant
  *   l'enveloppe) n'est lu qu'en transition, jusqu'à HUMALIS_SECURITE_TRANSITION_JUSQUA.
  * - Hybride (PQ2, 3 décembre 2026) : chaque service a deux clés, ES256 et ML-DSA-65 (FIPS 204) ; l'enveloppe porte les
- *   deux signatures, toutes deux exigées (le même format que createEnvelope en politique « hybride »). Une enveloppe à
- *   qui l'on a retiré la signature ML-DSA est refusée. En transition, une enveloppe classique (ES256 seul) n'est lue que
+ *   deux signatures, toutes deux exigées (createEnvelope en politique « hybride »). Une enveloppe à qui l'on a retiré
+ *   la signature ML-DSA est refusée. En transition, une enveloppe classique (ES256 seul) n'est lue que
  *   d'un service dont on n'a pas encore la clé ML-DSA (une clé « ancienne »), jamais d'un service déjà hybride ; dès que
  *   toutes les clés sont doubles, le service se comporte en hybride.
  *   Le service appelé vérifie la signature, refuse un rejeu, puis traite la requête comme les autres : au nom de la
@@ -45,7 +46,8 @@ export const servicesTs = (serveur: ServeurRI, hybride = false): string => {
   // Avec les jetons composites, chaque service lit les sessions chez le service des comptes : il le joint toujours.
   const joints = hybride && projet.comptes !== serveur.nom && !projet.joints.includes(projet.comptes) ? [...projet.joints, projet.comptes] : projet.joints;
   const adresses = joints.map((j) => `    ${JSON.stringify(j)}: process.env.${variableDuService(j)}?.trim() || undefined,`).join('\n');
-  return String.raw`import { createHash, createPrivateKey, createPublicKey, randomUUID, sign, verify, type KeyObject } from 'node:crypto';
+  return String.raw`import { createPrivateKey, createPublicKey, randomUUID, sign, verify, type KeyObject } from 'node:crypto';
+import { createEnvelope, envelopeKeyIdOf, type Envelope } from '@astratra/security';
 import type { Request, RequestHandler } from 'express';
 import { idImpose, type Stockage } from './stockage.js';
 
@@ -134,7 +136,6 @@ const USAGE = 'service';
 /** Le registre fermé : l'enveloppe hybride (ES256 puis ML-DSA-65) et la classique (ES256). Tout le reste est refusé. */
 const HYBRIDE = ['ES256', 'ML-DSA-65'];
 const CLASSIQUE = ['ES256'];
-const VERSION_ENVELOPPE = 1;
 
 export interface SecuriteServices {
   politique: 'classique' | 'transition' | 'hybride';
@@ -147,40 +148,14 @@ export interface SecuriteServices {
 type Verdict = { valid: true; value: Record<string, unknown> } | { valid: false };
 const REFUS: Verdict = { valid: false };
 
-/** L'identifiant d'une clé (« kid ») : l'empreinte SHA-256 de sa clé publique (SPKI, DER), en base64url, sur 96 bits. */
-export const idDeCle = (cle: KeyObject | string): string =>
-  createHash('sha256')
-    .update((typeof cle !== 'string' && cle.type === 'public' ? cle : createPublicKey(cle)).export({ type: 'spki', format: 'der' }))
-    .digest('base64url')
-    .slice(0, 16);
+/** L'identifiant d'une clé (« kid ») : celui du pack de sécurité, l'empreinte SHA-256 de sa clé publique (SPKI, DER), en base64url, sur 96 bits. */
+export const idDeCle = (cle: KeyObject | string): string => envelopeKeyIdOf(cle);
 
-/** Un morceau base64url canonique, ou null : aucun autre texte ne décode vers les mêmes octets. */
+/** Un morceau base64url canonique, ou null : aucun autre texte ne décode vers les mêmes octets (l'ancien format). */
 const decoder = (morceau: string): Buffer | null => {
   if (!/^[A-Za-z0-9_-]+$/.test(morceau)) return null;
   const octets = Buffer.from(morceau, 'base64url');
   return octets.toString('base64url') === morceau ? octets : null;
-};
-
-/** Ce que la signature couvre : l'étiquette, l'usage, l'en-tête et la charge encodés. */
-const entreeSignee = (entete: string, corps: string) => Buffer.from('astratra-envelope\0' + USAGE + '\0' + entete + '.' + corps, 'utf8');
-
-const signatureEs256Bonne = (entree: Buffer, cle: KeyObject, signature: Buffer): boolean => {
-  if (signature.length !== 64) return false;
-  try {
-    return verify('sha256', entree, { key: cle, dsaEncoding: 'ieee-p1363' }, signature);
-  } catch {
-    return false;
-  }
-};
-
-/** ML-DSA-65 (FIPS 204, contexte vide) sur la même entrée étiquetée : la séparation des domaines est dans l'étiquette. */
-const signatureMlDsaBonne = (entree: Buffer, cle: KeyObject, signature: Buffer): boolean => {
-  if (signature.length !== 3309) return false;
-  try {
-    return verify(null, entree, cle, signature);
-  } catch {
-    return false;
-  }
 };
 
 const algorithmeDe = (cle: KeyObject): 'ES256' | 'ML-DSA-65' => {
@@ -190,10 +165,13 @@ const algorithmeDe = (cle: KeyObject): 'ES256' | 'ML-DSA-65' => {
 };
 
 /**
- * La signature d'un service : sa charge (JSON) dans une enveloppe « <en-tête>.<charge>.<signature ES256>[.<signature
- * ML-DSA-65>] », en base64url. L'en-tête { v, u, alg, kid } est signé avec la charge. La charge dit qui appelle (« de »),
- * qui est appelé (« vers ») et quand ; elle vaut cinq minutes. Les clés (« kid ») appartiennent à un seul service :
- * « de » doit être ce service-là, et les deux clés d'une enveloppe hybride au même service.
+ * La signature d'un service : sa charge (JSON) dans l'enveloppe du pack de sécurité (createEnvelope, usage « service ») :
+ * « <en-tête>.<charge>.<signature ES256>[.<signature ML-DSA-65>] », en base64url, l'en-tête { v, u, alg, kid } signé avec
+ * la charge. Le pack scelle, ouvre et vérifie ; ce qu'il accepte (politique, algorithmes, clés, clés révoquées, date de
+ * fin) vient seulement du .env, jamais de l'en-tête reçu. Ici, on ajoute ce que le pack ne sait pas : à quel service
+ * appartient chaque clé. La charge dit qui appelle (« de »), qui est appelé (« vers ») et quand ; elle vaut cinq minutes.
+ * Les clés (« kid ») appartiennent à un seul service : « de » doit être ce service-là, et les deux clés d'une enveloppe
+ * hybride au même service.
  */
 function creerSignataire(reglages: ReglagesServices) {
   const securite: SecuriteServices = reglages.securite ?? { politique: 'hybride' };
@@ -207,8 +185,10 @@ function creerSignataire(reglages: ReglagesServices) {
   const monIdMl = priveeMl ? idDeCle(priveeMl) : undefined;
   if (revoquees.has(monId) || (monIdMl && revoquees.has(monIdMl))) throw new Error('la clé de ce service est révoquée (HUMALIS_SECURITE_CLES_REVOQUEES) : donne-lui une nouvelle clé (npm run cle-service).');
   if (securite.politique === 'hybride' && !priveeMl) throw new Error('la politique hybride demande la clé ML-DSA-65 de ce service : « npm run cle-service » donne ses deux clés.');
-  /** kid → le service à qui la clé appartient, son algorithme et la clé. */
-  const parId = new Map<string, { service: string; alg: 'ES256' | 'ML-DSA-65'; cle: KeyObject }>();
+  if (securite.politique === 'transition' && typeof securite.transitionJusqua !== 'number') throw new Error("la politique transition demande une date de fin (HUMALIS_SECURITE_TRANSITION_JUSQUA) : après elle, l'ancien format est refusé.");
+  /** kid → le service à qui la clé appartient (le pack, lui, garde les clés). */
+  const parId = new Map<string, string>();
+  const cles: { service: string; alg: 'ES256' | 'ML-DSA-65'; cle: KeyObject }[] = [];
   /** Les services dont on a la clé ML-DSA : leurs enveloppes doivent être hybrides, même en transition. */
   const hybrides = new Set<string>();
   for (const [nom, pems] of Object.entries(reglages.clesPubliques)) {
@@ -217,9 +197,10 @@ function creerSignataire(reglages: ReglagesServices) {
       const alg = algorithmeDe(cle);
       const id = idDeCle(cle);
       const deja = parId.get(id);
-      if (deja && deja.service !== nom) throw new Error('la même clé publique est donnée à deux services (« ' + deja.service + ' » et « ' + nom + ' ») : chaque service a sa propre clé.');
+      if (deja && deja !== nom) throw new Error('la même clé publique est donnée à deux services (« ' + deja + ' » et « ' + nom + ' ») : chaque service a sa propre clé.');
       if (id === monId || id === monIdMl) throw new Error('la clé publique du serveur « ' + nom + ' » est celle de ce service : chaque service a sa propre clé.');
-      parId.set(id, { service: nom, alg, cle });
+      parId.set(id, nom);
+      cles.push({ service: nom, alg, cle });
       if (alg === 'ML-DSA-65') hybrides.add(nom);
     }
   }
@@ -230,6 +211,29 @@ function creerSignataire(reglages: ReglagesServices) {
   const enTransition = () => politique === 'transition' && typeof securite.transitionJusqua === 'number' && maintenant() <= securite.transitionJusqua;
   /** Ce que ce service écrit : l'hybride dès qu'il a sa clé ML-DSA (sauf en classique). */
   const ecritHybride = politique !== 'classique' && Boolean(priveeMl);
+  const algorithmes = politique === 'classique' ? CLASSIQUE : HYBRIDE;
+
+  /**
+   * L'enveloppe du pack, réglée par le .env : en classique, ES256 seul ; sinon ES256 et ML-DSA-65, toutes deux exigées.
+   * En transition, le pack lit encore une enveloppe classique jusqu'à la date, seulement d'une clé marquée « ancienne » :
+   * la clé ES256 d'un service dont on n'a pas encore la clé ML-DSA (aucune rétrogradation pour un service déjà hybride).
+   */
+  const enveloppe: Envelope = createEnvelope({
+    usage: USAGE,
+    policy: politique,
+    algorithms: algorithmes,
+    ...(politique === 'transition' ? { transitionUntil: securite.transitionJusqua } : {}),
+    ...(ecritHybride ? { signingKeys: { ES256: privee, 'ML-DSA-65': priveeMl } } : politique === 'classique' ? { signingKeys: { ES256: privee } } : {}),
+    verificationKeys: cles.filter((c) => algorithmes.includes(c.alg)).map((c) => ({ alg: c.alg, key: c.cle, legacy: c.alg === 'ES256' && !hybrides.has(c.service) })),
+    revokedKeyIds: [...revoquees],
+    maxLength: 2_000_000,
+    now: maintenant,
+  });
+  /** En transition, un service qui n'a pas encore sa clé ML-DSA écrit l'enveloppe classique. */
+  const scelleurClassique: Envelope | undefined =
+    politique === 'transition' && !ecritHybride
+      ? createEnvelope({ usage: USAGE, policy: 'classique', algorithms: CLASSIQUE, signingKeys: { ES256: privee }, maxLength: 2_000_000, now: maintenant })
+      : undefined;
 
   /** La charge, une fois la signature vérifiée : « de » est le service de la clé, « vers » est ce service, et elle est récente. */
   const lireCharge = (octets: Buffer, service: string): Verdict => {
@@ -244,79 +248,49 @@ function creerSignataire(reglages: ReglagesServices) {
     return { valid: true, value: charge };
   };
 
-  /**
-   * Une enveloppe : version, usage, algorithmes et clés viennent des réglages ; l'en-tête doit les annoncer tels quels.
-   * L'hybride se lit en transition et en hybride ; la classique en classique, et en transition seulement d'un service
-   * dont on n'a pas la clé ML-DSA (aucune rétrogradation pour un service déjà hybride).
-   */
-  const ouvrir = (enveloppe: string): Verdict => {
-    if (typeof enveloppe !== 'string' || enveloppe.length === 0 || enveloppe.length > 2_000_000) return REFUS;
-    const parties = enveloppe.split('.');
-    const attendus = parties.length === 2 + HYBRIDE.length ? HYBRIDE : parties.length === 2 + CLASSIQUE.length ? CLASSIQUE : null;
-    if (!attendus) return REFUS;
-    const [entete, corps, ...signatures] = parties as [string, string, ...string[]];
-    const octetsEntete = decoder(entete);
-    const octetsCorps = decoder(corps);
-    const octetsSignatures = signatures.map(decoder);
-    if (!octetsEntete || !octetsCorps || octetsSignatures.some((o) => !o)) return REFUS;
-    let lu: Record<string, unknown>;
-    try {
-      lu = JSON.parse(octetsEntete.toString('utf8')) as Record<string, unknown>;
-    } catch {
-      return REFUS;
-    }
-    if (!lu || typeof lu !== 'object' || Array.isArray(lu) || Object.keys(lu).sort().join(',') !== 'alg,kid,u,v') return REFUS;
-    if (lu.v !== VERSION_ENVELOPPE || lu.u !== USAGE) return REFUS;
-    if (!Array.isArray(lu.alg) || lu.alg.length !== attendus.length || lu.alg.some((a, i) => a !== attendus[i])) return REFUS;
-    if (!Array.isArray(lu.kid) || lu.kid.length !== attendus.length || lu.kid.some((k) => typeof k !== 'string')) return REFUS;
-    const cles = (lu.kid as string[]).map((id, i) => {
-      const connue = revoquees.has(id) ? undefined : parId.get(id);
-      return connue && connue.alg === attendus[i] ? connue : undefined;
-    });
-    if (cles.some((c) => !c)) return REFUS;
-    const service = cles[0]!.service;
-    if (cles.some((c) => c!.service !== service)) return REFUS;
-    if (attendus === HYBRIDE ? politique === 'classique' : !(politique === 'classique' || (enTransition() && !hybrides.has(service)))) return REFUS;
-    const entree = entreeSignee(entete, corps);
-    if (!signatureEs256Bonne(entree, cles[0]!.cle, octetsSignatures[0]!)) return REFUS;
-    if (attendus === HYBRIDE && !signatureMlDsaBonne(entree, cles[1]!.cle, octetsSignatures[1]!)) return REFUS;
-    return lireCharge(octetsCorps, service);
+  /** Une enveloppe : le pack l'ouvre (en-tête, algorithmes, clés, signatures) ; ses clés doivent être celles d'un seul service. */
+  const ouvrir = (texte: string): Verdict => {
+    const verdict = enveloppe.open(texte);
+    if (!verdict.valid) return REFUS;
+    const proprietaires = verdict.keyIds.map((id) => parId.get(id));
+    const service = proprietaires[0];
+    if (!service || proprietaires.some((p) => p !== service)) return REFUS;
+    return lireCharge(verdict.body, service);
   };
 
   /**
-   * L'ancien format (la charge et sa signature, sans algorithme ni clé nommés) : lu seulement en transition, avant la
-   * date de fin, avec les clés ES256 non révoquées des services dont on n'a pas la clé ML-DSA. La signature est vérifiée
-   * avant de lire la charge.
+   * L'ancien format, propre à Humalis (la charge et sa signature ES256, sans algorithme ni clé nommés) : lu seulement avec
+   * les clés que le pack donne encore pour lui (legacyKeys : en transition, avant la date de fin, les clés anciennes non
+   * révoquées). La signature est vérifiée avant de lire la charge.
    */
   const ouvrirAncien = (payload: string, signature: string): Verdict => {
-    if (!enTransition()) return REFUS;
     const octets = decoder(payload);
     const octetsSignature = decoder(signature);
-    if (!octets || !octetsSignature) return REFUS;
-    for (const [id, { service, alg, cle }] of parId) {
-      if (alg !== 'ES256' || revoquees.has(id) || hybrides.has(service)) continue;
-      if (signatureEs256Bonne(Buffer.from(payload), cle, octetsSignature)) return lireCharge(octets, service);
+    if (!octets || !octetsSignature || octetsSignature.length !== 64) return REFUS;
+    for (const { alg, id, key } of enveloppe.legacyKeys()) {
+      const service = parId.get(id);
+      if (alg !== 'ES256' || !service) continue;
+      let bonne = false;
+      try {
+        bonne = verify('sha256', Buffer.from(payload), { key, dsaEncoding: 'ieee-p1363' }, octetsSignature);
+      } catch {
+        bonne = false;
+      }
+      if (bonne) return lireCharge(octets, service);
     }
     return REFUS;
   };
 
-  const enveloppe = (corps: string, hybride: boolean) => {
-    const entete = Buffer.from(JSON.stringify({ v: VERSION_ENVELOPPE, u: USAGE, alg: hybride ? HYBRIDE : CLASSIQUE, kid: hybride ? [monId, monIdMl] : [monId] })).toString('base64url');
-    const entree = entreeSignee(entete, corps);
-    const signatures = [sign('sha256', entree, { key: privee, dsaEncoding: 'ieee-p1363' })];
-    if (hybride) signatures.push(sign(null, entree, priveeMl!));
-    return [entete, corps, ...signatures.map((o) => o.toString('base64url'))].join('.');
-  };
-
   /**
    * Scelle une charge : l'hybride (ou la classique en politique classique) ; en transition, aussi l'enveloppe classique
-   * et l'ancien format, pour un service pas encore à jour.
+   * (sealClassical du pack) et l'ancien format, pour un service pas encore à jour.
    */
   const sceller = (charge: Record<string, unknown>) => {
-    const corps = Buffer.from(JSON.stringify({ ...charge, quand: maintenant() })).toString('base64url');
-    const principale = enveloppe(corps, ecritHybride);
+    const octets = Buffer.from(JSON.stringify({ ...charge, quand: maintenant() }), 'utf8');
+    const principale = (scelleurClassique ?? enveloppe).seal(octets);
     const transition = enTransition();
-    const classique = transition && ecritHybride ? enveloppe(corps, false) : undefined;
+    const classique = transition && ecritHybride ? enveloppe.sealClassical?.(octets) : undefined;
+    const corps = octets.toString('base64url');
     const ancien = transition ? { payload: corps, signature: sign('sha256', Buffer.from(corps), { key: privee, dsaEncoding: 'ieee-p1363' }).toString('base64url') } : undefined;
     return { enveloppe: principale, classique, ancien };
   };

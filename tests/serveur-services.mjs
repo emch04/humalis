@@ -262,6 +262,18 @@ try {
     const statuts = {};
     for (const [nom, enveloppe] of Object.entries(attaques)) statuts[nom] = await envoyer('catalogue', reserver, { 'x-humalis-enveloppe': enveloppe, 'content-type': 'application/json' });
     assert.deepEqual(statuts, Object.fromEntries(Object.keys(attaques).map((n) => [n, 401])));
+    // Deux clés de deux services dans une enveloppe, chacune signée pour de vrai : celui qui aurait forgé la signature
+    // ES256 d'un service (un ordinateur quantique) et tiendrait la clé ML-DSA d'un autre ne parle au nom d'aucun des deux.
+    // « commandes » connaît les deux clés de chacun.
+    const melange = (ec, ml, de) => {
+      const entete = Buffer.from(JSON.stringify({ v: 1, u: 'service', alg: ['ES256', 'ML-DSA-65'], kid: [idDeCle(ec.publicKey), idDeCle(ml.publicKey)] })).toString('base64url');
+      const corps = Buffer.from(JSON.stringify(charge('GET', '/api/commandes', undefined, de, 'commandes'))).toString('base64url');
+      const entree = entreeSignee('service', entete, corps);
+      return { 'x-humalis-enveloppe': [entete, corps, signer('sha256', entree, { key: ec.privateKey, dsaEncoding: 'ieee-p1363' }).toString('base64url'), signer(null, entree, ml.privateKey).toString('base64url')].join('.') };
+    };
+    assert.equal(await envoyer('commandes', '/api/commandes', melange(clesDesServices.catalogue.ec, clesDesServices.comptes.ml, 'catalogue'), 'GET'), 401);
+    assert.equal(await envoyer('commandes', '/api/commandes', melange(clesDesServices.comptes.ec, clesDesServices.catalogue.ml, 'comptes'), 'GET'), 401);
+    assert.notEqual(await envoyer('commandes', '/api/commandes', melange(clesDesServices.catalogue.ec, clesDesServices.catalogue.ml, 'catalogue'), 'GET'), 401);
     // L'enveloppe hybride ratée, avec une enveloppe classique de « commandes » à côté : la classique ne vaut pas mieux.
     assert.equal(await envoyer('catalogue', reserver, { 'x-humalis-enveloppe': attaques.mlDsaRetiree, 'x-humalis-enveloppe-classique': signe('PATCH', reserver, { quantite: 1 }, clesDesServices.commandes, 'catalogue', { classique: true })['x-humalis-enveloppe'] }), 401);
     // Et l'ancien format à côté d'une enveloppe : l'enveloppe seule compte, et elle doit tenir.

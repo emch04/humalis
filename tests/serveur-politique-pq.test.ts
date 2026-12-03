@@ -50,7 +50,20 @@ describe('le code produit d’un projet en services', () => {
     expect(JSON.parse(neuf.get('package.json')!).engines.node).toBe('>=24.8');
     const services = neuf.get('src/humalis/services.ts')!;
     expect(services).toContain("const HYBRIDE = ['ES256', 'ML-DSA-65'];");
-    expect(services).toContain('signatureMlDsaBonne');
+  });
+
+  it('PQ3 : la signature entre services passe par createEnvelope du pack de sécurité, sans signature ni empreinte maison', () => {
+    const services = neuf.get('src/humalis/services.ts')!;
+    expect(services).toContain("import { createEnvelope, envelopeKeyIdOf, type Envelope } from '@astratra/security';");
+    expect(services).toMatch(/createEnvelope\(\{\s*usage: USAGE,/);
+    // L'enveloppe (scellée, ouverte, son identifiant de clé) n'a plus de code node:crypto : ni empreinte, ni ML-DSA écrite ici.
+    expect(services).not.toContain('createHash');
+    expect(services).not.toContain('signatureMlDsaBonne');
+    expect(services).not.toContain('astratra-envelope');
+    // Seul l'ancien format d'avant l'enveloppe (propre à Humalis, lu en transition) garde sa signature ES256, avec les
+    // seules clés que le pack donne encore pour lui (legacyKeys).
+    expect(services).toContain('legacyKeys()');
+    expect(services.match(/\b(sign|verify)\(/g)).toHaveLength(2);
   });
 
   it('« npm run cle-service » donne les deux paires (ES256 et ML-DSA-65), lisibles, et leurs kid', () => {
@@ -78,5 +91,18 @@ describe('le serveur seul ne change pas (HS256, sans hybride)', () => {
     expect(fichiers.has('src/humalis/services.ts')).toBe(false);
     expect([...fichiers.values()].some((t) => t.includes('ML-DSA'))).toBe(false);
     expect(fichiers.get(MARQUE_SERVEUR)).not.toContain('Signatures entre services');
+  });
+});
+
+describe('PQ3 : le LISEZMOI produit rappelle le TLS hybride et le relais', () => {
+  const seul = compiler(readFileSync(new URL('./serveur-attaques.humalis', import.meta.url), 'utf8')).application!.serveurs[0]!;
+  it.each([
+    ['un serveur seul', genererProjetServeur(seul, { nom: 'boutique', source: 'boutique.humalis' })],
+    ['un service', genererProjetServeur(catalogue, { nom: 'catalogue', source: 'boutique.humalis' })],
+  ])('%s', (_nom, fichiers) => {
+    const lisezmoi = fichiers.get('LISEZMOI.md')!;
+    expect(lisezmoi).toContain('X25519MLKEM768');
+    expect(lisezmoi).toMatch(/derrière un relais[^\n]*c'est le relais qui doit négocier X25519MLKEM768/);
+    expect(lisezmoi).toContain('openssl s_client');
   });
 });
