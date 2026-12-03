@@ -97,7 +97,9 @@ export function muter(exemple: Uint8Array, tirer: () => number): Uint8Array {
  * Les erreurs du moteur JavaScript qui trahissent un lecteur pris en défaut (lecture hors limites, valeur absente,
  * allocation démesurée, récursion sans fin) au lieu d'un refus en français.
  */
-const ERREURS_INTERNES = /Offset is outside the bounds|out of bounds|Invalid typed array length|Invalid array length|Array buffer allocation failed|Maximum call stack|Cannot read propert|is not a function|is not iterable|undefined|NaN|Invalid count value|Invalid string length|toString|of null/i;
+const ERREURS_INTERNES = /Offset is outside the bounds|out of bounds|Invalid typed array length|Invalid array length|Array buffer allocation failed|Maximum call stack|Cannot read propert|is not a function|is not iterable|Invalid count value|Invalid string length|of null/i;
+/** Ces deux mots se lisent aussi dans un nom piégé (« channannel ») : seule leur casse exacte compte. */
+const VALEURS_INTERNES = /\bNaN\b|\bundefined\b|\[object Object\]/;
 
 export interface Bilan {
   essais: number;
@@ -111,7 +113,7 @@ export interface Bilan {
 export function refusPropre(erreur: unknown): boolean {
   if (!(erreur instanceof Error)) return false;
   if (erreur instanceof TypeError || erreur instanceof RangeError || erreur instanceof ReferenceError || erreur instanceof SyntaxError) return false;
-  return !ERREURS_INTERNES.test(erreur.message);
+  return !ERREURS_INTERNES.test(erreur.message) && !VALEURS_INTERNES.test(erreur.message);
 }
 
 /**
