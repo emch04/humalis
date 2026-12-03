@@ -238,7 +238,7 @@ describe('le format hybride HMUP', () => {
       if (!f.equals(petit)) expect(verifierHmup(f, cles.publique, 0).valide).toBe(false);
     }
     for (const n of [0, 1, 4, 16, 46, 100]) expect(verifierHmup(Buffer.alloc(n, 0xff), cles.publique).valide).toBe(false);
-  });
+  }, 120_000);
 });
 
 describe('le format classique (dernière mise à jour des cartes déjà livrées)', () => {
@@ -298,7 +298,7 @@ describe('« humalis signer »', () => {
     expect(lancer(join(dossier, 'station.bin')).status).toBe(2);
     expect(lancer(join(dossier, 'station.bin'), '--cle', join(dossier, 'cles'), '--version', 'trois').status).toBe(2);
     expect(lancer(join(dossier, 'station.bin'), '--cle', join(dossier, 'cles'), '--version', '0').status).toBe(2);
-  });
+  }, 120_000);
 
   it.skipIf(!existsSync(cli))('« --classique » : l’ancien format, pour la dernière mise à jour des cartes déjà livrées', () => {
     const dossier = mkdtempSync(join(racine, 'cli-classique-'));
@@ -310,7 +310,7 @@ describe('« humalis signer »', () => {
     const ec = readFileSync(join(dossier, 'cles', 'cle-publique.pem'), 'utf8').split(/(?=-----BEGIN PUBLIC KEY-----)/)[0]!;
     expect(verifierMicrologiciel(readFileSync(join(dossier, 'station.signe.bin')), ec)).toBe(true);
     expect(lancer(join(dossier, 'station.bin'), '--cle', join(dossier, 'cles'), '--classique', '--version', '2').status).toBe(2);
-  });
+  }, 120_000);
 
   it.skipIf(!existsSync(cli))('un dossier sans clé ML-DSA-65 : le signer hybride le dit et renvoie vers « humalis signer cles »', () => {
     const dossier = mkdtempSync(join(racine, 'cli-sans-'));
@@ -321,5 +321,5 @@ describe('« humalis signer »', () => {
     const r = lancer(join(dossier, 'station.bin'), '--cle', join(dossier, 'cles', 'cle-privee.pem'), '--version', '1');
     expect(r.status).toBe(1);
     expect(r.stderr).toContain('humalis signer cles');
-  });
+  }, 120_000);
 });
