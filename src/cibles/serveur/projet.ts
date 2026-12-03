@@ -58,7 +58,14 @@ export interface OptionsServeur {
   texteSource?: string;
   /** Les textes de tous les fichiers Humalis, dans l’ordre des décalages de ligne. */
   textesSources?: readonly string[];
+  /**
+   * La politique des signatures entre services quand le .env n'en dit rien (C2, C3 du plan post-quantique) : « hybride »
+   * pour un projet neuf ; « transition » jusqu'à une date pour un dossier déjà produit avant (la CLI la décide).
+   */
+  politiqueParDefaut?: PolitiqueParDefaut;
 }
+
+export type PolitiqueParDefaut = { politique: 'hybride' } | { politique: 'transition'; jusqua: string };
 
 /** Versions épinglées des dépendances du serveur produit. */
 /** Vrai si le serveur écrit « journal … » quelque part, ou règle son journal. */
@@ -102,6 +109,26 @@ export const VERSIONS_SERVEUR = {
 
 export const MARQUE_SERVEUR = '.humalis-projet';
 
+/**
+ * La ligne de la marque qui garde la politique choisie à la compilation (C3 du plan post-quantique) : un dossier déjà
+ * produit avant le post-quantique passe en « transition » jusqu'à une date, qui reste la même aux compilations suivantes.
+ */
+export const ligneDePolitique = (p: PolitiqueParDefaut): string =>
+  p.politique === 'hybride' ? 'Signatures entre services : hybride (ES256 et ML-DSA-65).' : `Signatures entre services : transition vers l'hybride jusqu'au ${p.jusqua}.`;
+
+/**
+ * La politique d'un projet en services selon ce que le dossier de sortie contient déjà : rien (projet neuf) ⇒ hybride ;
+ * une marque avec sa ligne de politique ⇒ la même ; une marque sans elle (produit avant le post-quantique) ⇒ transition
+ * jusqu'à dans 90 jours.
+ */
+export function politiqueDuDossier(marque: string | undefined, aujourdhui: Date = new Date()): PolitiqueParDefaut {
+  if (marque === undefined) return { politique: 'hybride' };
+  const date = /transition vers l'hybride jusqu'au (\d{4}-\d{2}-\d{2})/.exec(marque)?.[1];
+  if (date) return { politique: 'transition', jusqua: date };
+  if (marque.includes('Signatures entre services : hybride')) return { politique: 'hybride' };
+  return { politique: 'transition', jusqua: new Date(aujourdhui.getTime() + 90 * 86_400_000).toISOString().slice(0, 10) };
+}
+
 type Action = 'lire' | 'creer' | 'modifier' | 'supprimer';
 const ACTIONS: Action[] = ['lire', 'creer', 'modifier', 'supprimer'];
 
@@ -123,7 +150,7 @@ export function genererProjetServeur(complet: ServeurRI, options: OptionsServeur
   const serveur = serveurOrdinaire(complet);
   const fichiers = new Map<string, string>();
   if (avecTempsReel(complet)) fichiers.set('src/humalis/temps-reel.ts', tempsReelTs(complet));
-  fichiers.set(MARQUE_SERVEUR, `Projet produit par Humalis depuis ${options.source}.\nLe compilateur réécrit ce dossier à chaque compilation.\n`);
+  fichiers.set(MARQUE_SERVEUR, `Projet produit par Humalis depuis ${options.source}.\nLe compilateur réécrit ce dossier à chaque compilation.\n${serveur.projet ? ligneDePolitique(options.politiqueParDefaut ?? { politique: 'hybride' }) + '\n' : ''}`);
   fichiers.set('package.json', packageJson(options.nom, serveur, avecLiveKit(complet)));
   const avecLectureArchive = employe(serveur, i => i.type === 'archive');
   fichiers.set('tsconfig.json', avecLectureArchive || serveur.calculsNatifs?.length ? TSCONFIG.replace('"strict": true,', '"strict": true,\n    "allowJs": true,') : TSCONFIG);
@@ -147,7 +174,7 @@ export function genererProjetServeur(complet: ServeurRI, options: OptionsServeur
   if (serveur.projet) fichiers.set('scripts/cle-service.mjs', cleService(serveur.nom));
   fichiers.set('scripts/bases/documents.mjs', EXPLOITATION_DOCUMENTS);
   for (const [chemin, contenu] of fichiersDeploiement(serveur)) fichiers.set(chemin, contenu);
-  fichiers.set('.env.exemple', envExemple(serveur));
+  fichiers.set('.env.exemple', envExemple(serveur, options.politiqueParDefaut));
   fichiers.set('LISEZMOI.md', lisezmoi(serveur, options));
   fichiers.set('src/humalis/verifier.ts', VERIFIER);
   fichiers.set('src/humalis/stockage.ts', STOCKAGE);
@@ -208,7 +235,7 @@ export function genererProjetServeur(complet: ServeurRI, options: OptionsServeur
   fichiers.set('src/serveur.ts', serveur.calculsNatifs?.length
     ? `import * as calculsNatifs from './humalis/calculs-natifs.mjs';\n${codeServeur}`
     : codeServeur);
-  fichiers.set('src/demarrer.ts', demarrerTs(serveur));
+  fichiers.set('src/demarrer.ts', demarrerTs(serveur, options.politiqueParDefaut));
   fichiers.set('tests/regles.test.ts', testsRegles(serveur));
   // Les tests négatifs : ce qu'un attaquant essaie sur chaque route de ce programme.
   const attaques = testsAttaques(serveur);
@@ -344,7 +371,8 @@ function packageJson(nom: string, serveur: ServeurRI, livekit = false): string {
       private: true,
       type: 'module',
       // Les packs Astratra demandent Node 22 ; --env-file-if-exists (scripts plus bas) existe depuis Node 22.9.
-      engines: { node: '>=22.9' },
+      // Un projet en services signe en hybride (ML-DSA-65 dans node:crypto : Node 24.8 et plus).
+      engines: { node: serveur.projet ? '>=24.8' : '>=22.9' },
       scripts: {
         // Après tsc, les cartes de sources sont reliées aux fichiers Humalis : les piles d'erreurs nomment leurs lignes.
         build: 'tsc && node humalis-cartes.mjs',
@@ -533,7 +561,7 @@ HUMALIS_S3_REGION=
 HUMALIS_ADRESSE=
 `;
 
-function envExemple(serveur: ServeurRI): string {
+function envExemple(serveur: ServeurRI, politiqueParDefaut?: PolitiqueParDefaut): string {
   const adressesApi = new Set<string>();
   const clesSources = new Map<string, string>();
   employe(serveur, (i) => {
@@ -570,7 +598,7 @@ function envExemple(serveur: ServeurRI): string {
       return variables.length ? [`# « quand une erreur arrive » : l'adresse et la clé du système de suivi des erreurs choisi. Sans elles, aucun rapport ne part.\n${variables.map((v) => `${v}=`).join('\n')}\n`] : [];
     })(),
   ];
-  const exemple = ENV_EXEMPLE.replace('\nPORT=3000', [...enPlus, ...(serveur.projet ? [envServices(serveur)] : [])].join('\n') + '\nPORT=3000');
+  const exemple = ENV_EXEMPLE.replace('\nPORT=3000', [...enPlus, ...(serveur.projet ? [envServices(serveur, politiqueParDefaut)] : [])].join('\n') + '\nPORT=3000');
   // Un service sans comptes : ni secret des sessions ni administrateur ici, ils sont au service des comptes.
   return serveur.projet && serveur.projet.comptes !== serveur.nom
     ? exemple.replace(/# Le secret des sessions[\s\S]*?HUMALIS_ADMIN_MOT_DE_PASSE=\n\n/, '')
@@ -578,20 +606,22 @@ function envExemple(serveur: ServeurRI): string {
 }
 
 /** Le .env d'un service du projet : le secret partagé, les adresses des services joints, la clé des jetons. */
-function envServices(serveur: ServeurRI): string {
+function envServices(serveur: ServeurRI, parDefaut: PolitiqueParDefaut = { politique: 'hybride' }): string {
   const projet = serveur.projet!;
   const gardien = projet.comptes === serveur.nom;
+  const politiqueTexte = parDefaut.politique === 'hybride' ? 'hybride' : `transition jusqu'au ${parDefaut.jusqua}`;
   return `# Les services du projet (${projet.services.map((n) => `« ${n} »`).join(', ')}).
-# Chaque service signe ses appels et ses messages avec sa propre clé : « npm run cle-service » écrit sa clé privée (ici)
-# et sa clé publique (à donner aux autres services).
+# Chaque service signe ses appels et ses messages avec ses deux clés, ES256 et ML-DSA-65 (hybride, post-quantique) :
+# « npm run cle-service » écrit ses clés privées (ici) et ses clés publiques (à donner aux autres services).
 HUMALIS_SERVICE_CLE_PRIVEE=
-# La clé publique de chaque autre service (« npm run cle-service » dans ce service-là). Pendant un changement de clé,
-# ses deux clés publiques, séparées par une virgule : la nouvelle, puis l'ancienne.
+# Les clés publiques de chaque autre service (« npm run cle-service » dans ce service-là), séparées par une virgule.
+# Pendant un changement de clé : les nouvelles devant les anciennes.
 ${projet.services.filter((n) => n !== serveur.nom).map((n) => `${variableDuService(n)}_CLE=`).join('\n')}
-# La politique des signatures entre services : « classique » ; « transition » pendant la mise à jour d'un projet déjà
-# déployé (l'ancien format reste lu jusqu'à HUMALIS_SECURITE_TRANSITION_JUSQUA, une date comme 2027-03-01, puis il est
-# refusé) ; « hybride » viendra avec les clés post-quantiques.
-HUMALIS_SECURITE_POLITIQUE=classique
+# La politique des signatures entre services. Vide : celle choisie à la compilation (${politiqueTexte}).
+# « hybride » : les deux signatures (ES256 et ML-DSA-65) exigées ; « transition » pendant la mise à jour d'un projet déjà
+# déployé (l'ancien format et l'enveloppe classique d'un service dont on n'a pas encore la clé ML-DSA restent lus jusqu'à
+# HUMALIS_SECURITE_TRANSITION_JUSQUA, une date comme 2027-03-01 ; dès que toutes les clés sont doubles, c'est l'hybride).
+HUMALIS_SECURITE_POLITIQUE=
 HUMALIS_SECURITE_TRANSITION_JUSQUA=
 # Les identifiants (kid) des clés compromises, séparés par des virgules : refusées, même encore réglées.
 HUMALIS_SECURITE_CLES_REVOQUEES=
@@ -1597,6 +1627,8 @@ function codeCreationServices(serveur: ServeurRI): string {
         },`}
       })
     : undefined;
+  // Une transition dont toutes les clés sont doubles (la sienne et celle de chaque autre service) se comporte en hybride.
+  if (services && reglagesServices?.securite?.politique === 'transition' && services.toutesDoubles) console.log('Signatures entre services : toutes les clés sont doubles, la transition se comporte en hybride (HUMALIS_SECURITE_POLITIQUE=hybride peut maintenant être écrit).');
 ${gardien ? `  // Un jeton ou un compte fermé ici l'est aussi dans les autres services, dès que l'annonce leur arrive.
   const revocations: RevocationStore = services
     ? {
@@ -1636,37 +1668,42 @@ console.log('# Dans le .env de chaque autre service du projet :');
 console.log('HUMALIS_COMPTES_CLE_PUBLIQUE=' + ligne(publicKey));
 `;
 
-/** scripts/cle-service.mjs : « npm run cle-service » écrit la paire de clés avec laquelle ce service signe ses appels. */
-const cleService = (nom: string): string => `// Produit par Humalis : la paire de clés de ce service (« ${nom.replace(/[`$\\]/g, '')} »), ES256, courbe P-256.
-// La clé privée reste dans ce service : il signe ses appels et ses messages. La clé publique va dans chaque autre service.
+/** scripts/cle-service.mjs : « npm run cle-service » écrit les deux paires de clés avec lesquelles ce service signe ses appels. */
+const cleService = (nom: string): string => `// Produit par Humalis : les clés de ce service (« ${nom.replace(/[`$\\]/g, '')} ») : ES256 (courbe P-256) et ML-DSA-65
+// (post-quantique, FIPS 204). Chaque appel et chaque message porte les deux signatures (hybride), toutes deux exigées.
+// Les clés privées restent dans ce service ; les clés publiques vont dans chaque autre service.
 import { createHash, createPublicKey, generateKeyPairSync } from 'node:crypto';
-const { privateKey, publicKey } = generateKeyPairSync('ec', { namedCurve: 'P-256', privateKeyEncoding: { type: 'pkcs8', format: 'pem' }, publicKeyEncoding: { type: 'spki', format: 'pem' } });
+const encodage = { privateKeyEncoding: { type: 'pkcs8', format: 'pem' }, publicKeyEncoding: { type: 'spki', format: 'pem' } };
+const classique = generateKeyPairSync('ec', { namedCurve: 'P-256', ...encodage });
+const postQuantique = generateKeyPairSync('ml-dsa-65', encodage);
 const ligne = (texte) => Buffer.from(texte).toString('base64');
-console.log('# Dans le .env de ce service (ne la donne à personne) :');
-console.log('HUMALIS_SERVICE_CLE_PRIVEE=' + ligne(privateKey));
+const kid = (publique) => createHash('sha256').update(createPublicKey(publique).export({ type: 'spki', format: 'der' })).digest('base64url').slice(0, 16);
+console.log('# Dans le .env de ce service (ne les donne à personne) :');
+console.log('HUMALIS_SERVICE_CLE_PRIVEE=' + ligne(classique.privateKey) + ',' + ligne(postQuantique.privateKey));
 console.log('');
-console.log('# Dans le .env de chaque autre service du projet :');
-console.log(${JSON.stringify(variableDuService(nom) + '_CLE=')} + ligne(publicKey));
-// L'identifiant de la clé (« kid ») : celui que portent les signatures, et celui à révoquer si la clé fuit.
+console.log('# Dans le .env de chaque autre service du projet (pendant un changement de clé : devant les anciennes, séparées par une virgule) :');
+console.log(${JSON.stringify(variableDuService(nom) + '_CLE=')} + ligne(classique.publicKey) + ',' + ligne(postQuantique.publicKey));
+// Les identifiants des clés (« kid ») : ceux que portent les signatures, et ceux à révoquer si une clé fuit.
 console.log('');
-console.log('# Identifiant de cette clé (kid) : ' + createHash('sha256').update(createPublicKey(publicKey).export({ type: 'spki', format: 'der' })).digest('base64url').slice(0, 16));
+console.log('# Identifiants de ces clés (kid) : ES256 ' + kid(classique.publicKey) + ', ML-DSA-65 ' + kid(postQuantique.publicKey));
 `;
 
 /** Dans demarrer.ts : la clé des jetons (privée ici si ce service garde les comptes, publique sinon) et le secret des services. */
-function codeSecretsServices(serveur: ServeurRI): string {
+function codeSecretsServices(serveur: ServeurRI, parDefaut: PolitiqueParDefaut = { politique: 'hybride' }): string {
   const projet = serveur.projet!;
   const gardien = projet.comptes === serveur.nom;
   return `/**
  * Une clé lue dans le .env : le texte PEM (les retours à la ligne écrits \\n), ou ce texte en base64 sur une ligne.
  * \`npm run cles\` dans le service des comptes écrit les deux lignes à recopier.
  */
-function cleDuService(nom: string, genre: 'privee' | 'publique', valeur?: string, rang = 0): string {
+function cleDuService(nom: string, genre: 'privee' | 'publique', valeur?: string, rang = 0, avecMlDsa = false): string {
   const brute = (valeur ?? process.env[nom])?.trim();
   if (!brute) arreter(nom + ' manque (voir .env.exemple : ' + (genre === 'privee' ? 'npm run cles' : 'la clé publique donnée par npm run cles dans le service des comptes') + ').');
   const pem = brute.includes('-----BEGIN') ? brute.replace(/\\\\n/g, '\\n') : Buffer.from(brute, 'base64').toString('utf8');
   try {
     const cle = genre === 'privee' ? createPrivateKey(pem) : createPublicKey(pem);
-    if (cle.asymmetricKeyType !== 'ec' || cle.asymmetricKeyDetails?.namedCurve !== 'prime256v1') throw new Error('une clé EC P-256 est attendue');
+    const ec = cle.asymmetricKeyType === 'ec' && cle.asymmetricKeyDetails?.namedCurve === 'prime256v1';
+    if (!ec && !(avecMlDsa && cle.asymmetricKeyType === 'ml-dsa-65')) throw new Error(avecMlDsa ? 'une clé EC P-256 (ES256) ou ML-DSA-65 est attendue' : 'une clé EC P-256 est attendue');
   } catch (erreur) {
     arreter(nom + (rang ? ' (clé n° ' + (rang + 1) + ')' : '') + " n'est pas une clé " + (genre === 'privee' ? 'privée' : 'publique') + ' lisible : ' + (erreur instanceof Error ? erreur.message : String(erreur)));
   }
@@ -1683,31 +1720,41 @@ const jwtSecret = cleDesJetons;`}
 // Chaque service signe ses appels et ses messages avec sa propre clé privée ; il vérifie ceux des autres avec leur clé
 // publique. « npm run cle-service » écrit la paire d'un service. Pendant un changement de clé, la variable d'un autre
 // service porte ses deux clés publiques, séparées par une virgule (la nouvelle et l'ancienne).
-const cleDuServiceIci = cleDuService('HUMALIS_SERVICE_CLE_PRIVEE', 'privee');
+// Hybride (post-quantique) : deux clés par service, ES256 et ML-DSA-65, séparées par une virgule.
+const clesDuServiceIci = (process.env.HUMALIS_SERVICE_CLE_PRIVEE ?? '').split(',').map((cle) => cle.trim()).filter(Boolean).map((cle, i) => cleDuService('HUMALIS_SERVICE_CLE_PRIVEE', 'privee', cle, i, true));
+if (!clesDuServiceIci.length) cleDuService('HUMALIS_SERVICE_CLE_PRIVEE', 'privee');
+const typeDe = (pem: string) => (createPublicKey(pem).asymmetricKeyType === 'ml-dsa-65' ? 'ML-DSA-65' : 'ES256');
+const avecCleMlDsa = clesDuServiceIci.some((cle) => typeDe(cle) === 'ML-DSA-65');
 const clesDesServices: Record<string, string[]> = {};
 for (const service of ${JSON.stringify(projet.services.filter((s) => s !== serveur.nom))}) {
   const nom = ${JSON.stringify('HUMALIS_SERVICE_')} + service.normalize('NFD').replace(/[\\u0300-\\u036f]/g, '').toUpperCase().replace(/[^A-Z0-9]+/g, '_') + '_CLE';
   const lues = (process.env[nom] ?? '').split(',').map((cle) => cle.trim()).filter(Boolean);
-  if (lues.length) clesDesServices[service] = lues.map((cle, i) => cleDuService(nom, 'publique', cle, i));
+  if (lues.length) clesDesServices[service] = lues.map((cle, i) => cleDuService(nom, 'publique', cle, i, true));
   else console.warn(nom + " n'est pas réglée : les appels et les messages du serveur « " + service + " » seront refusés (« npm run cle-service » dans ce service donne sa clé publique).");
 }
-// La politique des signatures entre services (agilité) : « classique » par défaut ; « transition » lit encore l'ancien
-// format jusqu'à une date ; « hybride » attend les clés post-quantiques. Les clés révoquées sont refusées partout.
-const politique = (process.env.HUMALIS_SECURITE_POLITIQUE?.trim() || 'classique').toLowerCase();
-if (politique === 'hybride') arreter("HUMALIS_SECURITE_POLITIQUE=hybride demande des clés post-quantiques (ML-DSA-65), qui ne sont pas encore prises en charge : garde « classique », ou « transition » pendant une mise à jour.");
-if (politique !== 'classique' && politique !== 'transition') arreter('HUMALIS_SECURITE_POLITIQUE vaut « classique », « transition » ou « hybride » (voir .env.exemple).');
-const finDeTransition = Date.parse(process.env.HUMALIS_SECURITE_TRANSITION_JUSQUA?.trim() ?? '');
+// La politique des signatures entre services : celle du .env, sinon celle choisie à la compilation (${parDefaut.politique === 'hybride' ? '« hybride » : un projet neuf' : `« transition » jusqu'au ${parDefaut.jusqua} : un projet déjà produit avant le post-quantique`}).
+// « hybride » exige les deux signatures (ES256 et ML-DSA-65) ; « transition » lit encore, jusqu'à une date, l'ancien format
+// et l'enveloppe classique des services dont on n'a pas la clé ML-DSA ; « classique » n'a que ES256.
+const politique = (process.env.HUMALIS_SECURITE_POLITIQUE?.trim() || ${JSON.stringify(parDefaut.politique)}).toLowerCase();
+if (politique !== 'classique' && politique !== 'transition' && politique !== 'hybride') arreter('HUMALIS_SECURITE_POLITIQUE vaut « hybride », « transition » ou « classique » (voir .env.exemple).');
+if (politique === 'hybride' && !avecCleMlDsa) arreter("HUMALIS_SECURITE_POLITIQUE=hybride demande la clé ML-DSA-65 de ce service : « npm run cle-service » donne ses deux clés (ES256 et ML-DSA-65), à mettre dans HUMALIS_SERVICE_CLE_PRIVEE ; ou « transition » pendant une mise à jour.");
+const finDeTransition = Date.parse(process.env.HUMALIS_SECURITE_TRANSITION_JUSQUA?.trim() || (process.env.HUMALIS_SECURITE_POLITIQUE?.trim() ? '' : ${JSON.stringify(parDefaut.politique === 'transition' ? parDefaut.jusqua : '')}));
 if (politique === 'transition' && !Number.isFinite(finDeTransition)) arreter("HUMALIS_SECURITE_POLITIQUE=transition demande une date de fin : HUMALIS_SECURITE_TRANSITION_JUSQUA (par exemple 2027-03-01) ; après elle, l'ancien format est refusé.");
-if (politique === 'transition' && finDeTransition < Date.now()) console.warn("La transition est finie (HUMALIS_SECURITE_TRANSITION_JUSQUA) : l'ancien format des signatures entre services est refusé. Repasse à HUMALIS_SECURITE_POLITIQUE=classique.");
+if (politique === 'transition' && finDeTransition < Date.now()) console.warn("La transition est finie (HUMALIS_SECURITE_TRANSITION_JUSQUA) : l'ancien format et l'enveloppe classique sont refusés. Donne à chaque service ses deux clés (npm run cle-service), puis HUMALIS_SECURITE_POLITIQUE=hybride.");
+if (politique === 'hybride') {
+  for (const [service, cles] of Object.entries(clesDesServices)) {
+    if (!cles.some((cle) => typeDe(cle) === 'ML-DSA-65')) console.warn('La clé ML-DSA-65 du serveur « ' + service + " » n'est pas réglée : en hybride, ses appels et ses messages seront refusés.");
+  }
+}
 const clesRevoquees = (process.env.HUMALIS_SECURITE_CLES_REVOQUEES ?? '').split(',').map((id) => id.trim()).filter(Boolean);
-const securiteDesServices = { politique: politique as 'classique' | 'transition', ...(politique === 'transition' ? { transitionJusqua: finDeTransition } : {}), revoquees: clesRevoquees };
+const securiteDesServices = { politique: politique as 'classique' | 'transition' | 'hybride', ...(politique === 'transition' ? { transitionJusqua: finDeTransition } : {}), revoquees: clesRevoquees };
 // Jamais la même clé pour deux usages : la clé des jetons d'accès ne signe pas entre services, et inversement.
 {
   const idDesJetons = idDeCle(cleDesJetons);
-  if (idDeCle(cleDuServiceIci) === idDesJetons || Object.values(clesDesServices).flat().some((cle) => idDeCle(cle) === idDesJetons)) {
+  if (clesDuServiceIci.some((cle) => idDeCle(cle) === idDesJetons) || Object.values(clesDesServices).flat().some((cle) => idDeCle(cle) === idDesJetons)) {
     arreter("La clé des jetons d'accès (HUMALIS_COMPTES_CLE_…) sert aussi à signer entre services (HUMALIS_SERVICE_…) : jamais la même clé pour deux usages. « npm run cle-service » donne une clé propre à ce service.");
   }
-  if (clesRevoquees.includes(idDeCle(cleDuServiceIci))) arreter('La clé de ce service (HUMALIS_SERVICE_CLE_PRIVEE) est révoquée (HUMALIS_SECURITE_CLES_REVOQUEES) : « npm run cle-service » lui en donne une nouvelle.');
+  if (clesDuServiceIci.some((cle) => clesRevoquees.includes(idDeCle(cle)))) arreter('La clé de ce service (HUMALIS_SERVICE_CLE_PRIVEE) est révoquée (HUMALIS_SECURITE_CLES_REVOQUEES) : « npm run cle-service » lui en donne une nouvelle.');
 }
 for (const [service, adresse] of Object.entries(adressesDesServices())) {
   if (!adresse) console.warn("L'adresse du serveur « " + service + " » n'est pas réglée (" + ${JSON.stringify('HUMALIS_SERVICE_')} + service.normalize('NFD').replace(/[\\u0300-\\u036f]/g, '').toUpperCase().replace(/[^A-Z0-9]+/g, '_') + ') : ses appels et ses messages attendront.');
@@ -1953,7 +2000,7 @@ ${avecLogique(serveur) ? `  /** Comment écrire tout ou rien ; par défaut, en m
   jetons?: PasswordResetStore;` : ''}
 ${serveur.projet ? `
   /** Les autres services du projet : la clé privée de ce service, la clé publique de chacun des autres, leurs adresses. */
-  services?: { clePrivee: string; clesPubliques: Record<string, string | string[] | undefined>; securite?: { politique: 'classique' | 'transition'; transitionJusqua?: number; revoquees?: string[] }; adresses?: Record<string, string | undefined>; horloge?: () => number };
+  services?: { clePrivee: string | string[]; clesPubliques: Record<string, string | string[] | undefined>; securite?: { politique: 'classique' | 'transition' | 'hybride'; transitionJusqua?: number; revoquees?: string[] }; adresses?: Record<string, string | undefined>; horloge?: () => number };
   /** La clé des jetons d'accès (ES256) : privée dans le service des comptes, publique ailleurs ; sans elle, jwtSecret (HS256). */
   cleDesJetons?: string;` : ''}
   /** Le coffre des clés de service, si ENCRYPTION_KEY est réglée. */
@@ -2281,7 +2328,7 @@ function listeDesChamps(serveur: ServeurRI, donnee: ServeurRI['donnees'][number]
   return champs ? `, ${JSON.stringify(champs)}` : '';
 }
 
-function demarrerTs(serveur: ServeurRI): string {
+function demarrerTs(serveur: ServeurRI, politiqueParDefaut?: PolitiqueParDefaut): string {
   const comptes = avecComptes(serveur);
   const stockages = serveur.donnees
     .map((d) => `  ${camel(d.nom)}: pool ? creerStockagePostgres(pool, '${nomTable(d.nom)}'${listeDesChamps(serveur, d)}) : sqlite ? creerStockageSqlite(sqlite, '${nomTable(d.nom)}'${listeDesChamps(serveur, d)}) : mysql ? creerStockageMysql(mysql, '${nomTable(d.nom)}'${listeDesChamps(serveur, d)}) : documents ? creerStockageDocuments(documents, '${nomTable(d.nom)}'${listeDesChamps(serveur, d)}) : creerStockageMemoire(),`)
@@ -2310,7 +2357,7 @@ function arreter(message: string): never {
 }
 
 
-${serveur.projet ? codeSecretsServices(serveur) : `const jwtSecret = process.env.JWT_SECRET ?? '';
+${serveur.projet ? codeSecretsServices(serveur, politiqueParDefaut) : `const jwtSecret = process.env.JWT_SECRET ?? '';
 if (jwtSecret.length < 32) {
   arreter('JWT_SECRET doit contenir au moins 32 caractères au hasard (voir .env.exemple).');
 }`}
@@ -2430,7 +2477,7 @@ const coffre = await ouvrirCoffre(sql, process.env, documents ? creerClesDocumen
 
 ${CODE_SANTE_DEMARRAGE}
 const port = Number(process.env.PORT ?? 3000);
-const app = creerServeur({ sante, ...(documents ? { envois: creerEnvoisDocuments(documents), revocations: creerRevocationsDocuments(documents)${avecSecurite(serveur) ? ', magasinSecurite: creerSecuriteDocuments(documents)' : ''} } : sql ? { envois: creerEnvoisPostgres(sql), revocations: creerRevocationsPostgres(sql)${avecSecurite(serveur) ? ', magasinSecurite: creerMagasinSecuritePostgres(sql)' : ''} } : {})${avecSynchro(serveur) ? `, ...(pool ? { journalSynchro: creerJournalPostgres(pool, ${tablesSynchro(serveur, nomTable)}) } : sqlite ? { journalSynchro: creerJournalSqlite(sqlite, ${tablesSynchro(serveur, nomTable)}) } : mysql ? { journalSynchro: creerJournalMysql(mysql, ${tablesSynchro(serveur, nomTable)}) } : documents ? { journalSynchro: creerJournalDocuments(documents, ${tablesSynchro(serveur, nomTable)}) } : {})` : ''}, jwtSecret, usersStore, stockages${avecLogique(serveur) ? `, ...(pool ? { transaction: transactionPostgres(pool, (client) => ({ ${[...serveur.donnees.map((d) => `${camel(d.nom)}: creerStockagePostgres(client, '${nomTable(d.nom)}'${listeDesChamps(serveur, d)})`), ...(serveur.projet ? ["humalisBoite: creerStockagePostgres(client, 'humalis_boite_envoi')", "humalisRecus: creerStockagePostgres(client, 'humalis_messages_recus')"] : [])].join(', ')} })) } : sqlite ? { transaction: transactionSqlite(sqlite, stockages) } : mysql ? { transaction: transactionMysql(mysql, stockages) } : documents ? { transaction: transactionDocuments(documents, stockages) } : {})` : ''}${serveur.taches?.length ? ', reclamerTache: documents ? reclamerDocuments(documents) : sql ? reclamerPostgres(sql) : reclamerMemoire()' : ''}${avecNotifications(serveur) ? ", ...(pool ? { appareils: creerStockagePostgres(pool, 'humalis_appareils') } : sqlite ? { appareils: creerStockageSqlite(sqlite, 'humalis_appareils') } : mysql ? { appareils: creerStockageMysql(mysql, 'humalis_appareils') } : documents ? { appareils: creerStockageDocuments(documents, 'humalis_appareils') } : {})" : ''}${avecIa(serveur) ? ', ...(documents ? { compterIa: compterDocuments(documents) } : sql ? { compterIa: compterPostgres(sql) } : {})' : ''}${serveur.connexionGoogle ? ', googleClientId: () => process.env.GOOGLE_CLIENT_ID || undefined, googleClientIdApple: () => process.env.GOOGLE_CLIENT_ID_APPLE || undefined' : ''}${serveur.connexionApple ? ', identifiantsApple: () => ({ application: process.env.APPLE_APP_ID || undefined, site: process.env.APPLE_SERVICE_ID || undefined })' : ''}${comptes ? ', jetons: documents ? creerJetonsDocuments(documents) : creerMagasinJetons(sql)' : ''}, session, coffre${serveur.projet ? ', services: { clePrivee: cleDuServiceIci, clesPubliques: clesDesServices, securite: securiteDesServices }, cleDesJetons' : ''} }) as unknown as { listen(port: number, pret: () => void): unknown };
+const app = creerServeur({ sante, ...(documents ? { envois: creerEnvoisDocuments(documents), revocations: creerRevocationsDocuments(documents)${avecSecurite(serveur) ? ', magasinSecurite: creerSecuriteDocuments(documents)' : ''} } : sql ? { envois: creerEnvoisPostgres(sql), revocations: creerRevocationsPostgres(sql)${avecSecurite(serveur) ? ', magasinSecurite: creerMagasinSecuritePostgres(sql)' : ''} } : {})${avecSynchro(serveur) ? `, ...(pool ? { journalSynchro: creerJournalPostgres(pool, ${tablesSynchro(serveur, nomTable)}) } : sqlite ? { journalSynchro: creerJournalSqlite(sqlite, ${tablesSynchro(serveur, nomTable)}) } : mysql ? { journalSynchro: creerJournalMysql(mysql, ${tablesSynchro(serveur, nomTable)}) } : documents ? { journalSynchro: creerJournalDocuments(documents, ${tablesSynchro(serveur, nomTable)}) } : {})` : ''}, jwtSecret, usersStore, stockages${avecLogique(serveur) ? `, ...(pool ? { transaction: transactionPostgres(pool, (client) => ({ ${[...serveur.donnees.map((d) => `${camel(d.nom)}: creerStockagePostgres(client, '${nomTable(d.nom)}'${listeDesChamps(serveur, d)})`), ...(serveur.projet ? ["humalisBoite: creerStockagePostgres(client, 'humalis_boite_envoi')", "humalisRecus: creerStockagePostgres(client, 'humalis_messages_recus')"] : [])].join(', ')} })) } : sqlite ? { transaction: transactionSqlite(sqlite, stockages) } : mysql ? { transaction: transactionMysql(mysql, stockages) } : documents ? { transaction: transactionDocuments(documents, stockages) } : {})` : ''}${serveur.taches?.length ? ', reclamerTache: documents ? reclamerDocuments(documents) : sql ? reclamerPostgres(sql) : reclamerMemoire()' : ''}${avecNotifications(serveur) ? ", ...(pool ? { appareils: creerStockagePostgres(pool, 'humalis_appareils') } : sqlite ? { appareils: creerStockageSqlite(sqlite, 'humalis_appareils') } : mysql ? { appareils: creerStockageMysql(mysql, 'humalis_appareils') } : documents ? { appareils: creerStockageDocuments(documents, 'humalis_appareils') } : {})" : ''}${avecIa(serveur) ? ', ...(documents ? { compterIa: compterDocuments(documents) } : sql ? { compterIa: compterPostgres(sql) } : {})' : ''}${serveur.connexionGoogle ? ', googleClientId: () => process.env.GOOGLE_CLIENT_ID || undefined, googleClientIdApple: () => process.env.GOOGLE_CLIENT_ID_APPLE || undefined' : ''}${serveur.connexionApple ? ', identifiantsApple: () => ({ application: process.env.APPLE_APP_ID || undefined, site: process.env.APPLE_SERVICE_ID || undefined })' : ''}${comptes ? ', jetons: documents ? creerJetonsDocuments(documents) : creerMagasinJetons(sql)' : ''}, session, coffre${serveur.projet ? ', services: { clePrivee: clesDuServiceIci, clesPubliques: clesDesServices, securite: securiteDesServices }, cleDesJetons' : ''} }) as unknown as { listen(port: number, pret: () => void): unknown };
 // HUMALIS_ECOUTE : l'adresse d'écoute (127.0.0.1 derrière un relais) ; sans elle, toutes les adresses.
 const pret = () => console.log(\`Serveur « ${serveur.nom} » prêt : http://localhost:\${port}${premiere}\`);
 const ecoute = process.env.HUMALIS_ECOUTE?.trim();

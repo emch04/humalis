@@ -7812,17 +7812,18 @@ instance: rate limits, and the attachment volume per hour.
 
 ### Changing a key
 
-Every signature between services states its version, its algorithm and its key (its identifier, the `kid`,
-which `npm run cle-service` prints). What is accepted comes from the `.env`, never from the request received. A key
+Every signature between services states its version, its algorithms and its keys (their identifiers, the `kid`s,
+which `npm run cle-service` prints). It is **hybrid**: each service has two keys, ES256 and ML-DSA-65
+(post-quantum), and each call carries both signatures, both required. What is accepted comes from the `.env`, never from the request received. A key
 can therefore be changed without taking the project down:
 
 - **A service's key** (`HUMALIS_SERVICE_CLE_PRIVEE`):
-  1. in that service, `npm run cle-service` writes a new pair;
-  2. in each of the other services, put the new public key **in front of** the old one, separated by a comma
+  1. in that service, `npm run cle-service` writes its two new keys (ES256 and ML-DSA-65);
+  2. in each of the other services, put the new public keys **in front of** the old ones, separated by commas
      (`HUMALIS_SERVICE_CATALOGUE_CLE=<new>,<old>`), then restart them: they accept both;
-  3. in that service, replace `HUMALIS_SERVICE_CLE_PRIVEE` with the new private key and restart it: it signs with
-     it;
-  4. once everything runs, remove the old public key from the other services.
+  3. in that service, replace `HUMALIS_SERVICE_CLE_PRIVEE` with the new private keys and restart it: it signs with
+     them;
+  4. once everything runs, remove the old public keys from the other services.
 - **A leaked key**: add its identifier to `HUMALIS_SECURITE_CLES_REVOQUEES` (several, separated by commas) in each
   service. It is refused at once, even while still configured; then change it as above. A service whose own key is
   revoked refuses to start.
@@ -7831,12 +7832,19 @@ can therefore be changed without taking the project down:
 - **The access-token key** (`npm run cles` in the accounts service): when you change it, also put the new public
   key in the other services. Tokens already handed out are no longer accepted: each person signs in again,
   nothing is lost.
-- **Updating a project already deployed** with a version from before the envelope: in each service,
-  `HUMALIS_SECURITE_POLITIQUE=transition` and `HUMALIS_SECURITE_TRANSITION_JUSQUA=2027-03-01` (a date), while you
-  update them one after the other. The old format is still read, and each service signs in both formats. Once all
-  are updated, go back to `classique`; after the date, the old format is refused anyway. The `hybride` policy
-  (post-quantum signatures) will come with the keys that allow it: asked for today, it stops the service at
-  startup.
+- **The policy** (`HUMALIS_SECURITE_POLITIQUE`): empty, it is the one chosen at compilation. A new project is
+  `hybride`: both signatures are required, and a service without its ML-DSA-65 key refuses to start.
+- **Updating a project already deployed** (produced before hybrid signatures): at the next compilation, its
+  services move to `transition` on their own, until a date (90 days later, written in `.humalis-projet` and kept
+  by later compilations; `HUMALIS_SECURITE_TRANSITION_JUSQUA` changes it). Meanwhile each service still reads the
+  old format and the classical envelope (ES256 only) of a service **whose ML-DSA key it does not have yet**, never
+  of a service that is already hybrid; and it also signs in those formats, for the services not yet updated. Give
+  each service its two keys (`npm run cle-service`): as soon as all keys are double, the transition behaves as
+  hybrid (the log says so); then write `HUMALIS_SECURITE_POLITIQUE=hybride`. After the date, the old format and the
+  classical envelope are refused anyway.
+- **Node 24.8 or later** for a project with services (ML-DSA-65 in `node:crypto`). The hybrid envelope is about
+  5 kB in an HTTP header: a proxy in front of the services must accept 8 kB header lines (the default of nginx
+  and Node).
 - **`ENCRYPTION_KEY`** cannot yet be changed without an interruption (see above).
 - **Data encrypted on the device** (web, Apple, Android) keeps its key on the device: nothing to change by hand.
   Each content starts with a version byte, protected with it; contents written by an older version are still

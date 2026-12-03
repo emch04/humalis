@@ -7851,17 +7851,18 @@ heure.
 
 ### Changer de clé
 
-Chaque signature entre services dit sa version, son algorithme et sa clé (son identifiant, le `kid`, que
-`npm run cle-service` affiche). Ce qui est accepté vient du `.env`, jamais de la requête reçue. Une clé se
+Chaque signature entre services dit sa version, ses algorithmes et ses clés (leurs identifiants, les `kid`, que
+`npm run cle-service` affiche). Elle est **hybride** : chaque service a deux clés, ES256 et ML-DSA-65
+(post-quantique), et chaque appel porte les deux signatures, toutes deux exigées. Ce qui est accepté vient du `.env`, jamais de la requête reçue. Une clé se
 change donc sans couper le projet :
 
 - **La clé d'un service** (`HUMALIS_SERVICE_CLE_PRIVEE`) :
-  1. dans ce service, `npm run cle-service` écrit une nouvelle paire ;
-  2. dans chacun des autres services, mets la nouvelle clé publique **devant** l'ancienne, séparées par une
-     virgule (`HUMALIS_SERVICE_CATALOGUE_CLE=<nouvelle>,<ancienne>`), puis redémarre-les : ils acceptent les deux ;
-  3. dans ce service, remplace `HUMALIS_SERVICE_CLE_PRIVEE` par la nouvelle clé privée et redémarre-le : il signe
-     avec elle ;
-  4. quand tout tourne, retire l'ancienne clé publique des autres services.
+  1. dans ce service, `npm run cle-service` écrit ses deux nouvelles clés (ES256 et ML-DSA-65) ;
+  2. dans chacun des autres services, mets les nouvelles clés publiques **devant** les anciennes, séparées par des
+     virgules (`HUMALIS_SERVICE_CATALOGUE_CLE=<nouvelles>,<anciennes>`), puis redémarre-les : ils acceptent les deux ;
+  3. dans ce service, remplace `HUMALIS_SERVICE_CLE_PRIVEE` par les nouvelles clés privées et redémarre-le : il signe
+     avec elles ;
+  4. quand tout tourne, retire les anciennes clés publiques des autres services.
 - **Une clé qui a fui** : ajoute son identifiant à `HUMALIS_SECURITE_CLES_REVOQUEES` (plusieurs, séparés par des
   virgules) dans chaque service. Elle est refusée tout de suite, même encore réglée ; change-la ensuite comme
   ci-dessus. Un service dont la propre clé est révoquée refuse de démarrer.
@@ -7870,12 +7871,19 @@ change donc sans couper le projet :
 - **La clé des jetons d'accès** (`npm run cles` dans le service des comptes) : en la changeant, mets aussi la
   nouvelle clé publique dans les autres services. Les jetons déjà donnés ne sont plus acceptés : chacun se
   reconnecte, rien n'est perdu.
-- **Mettre à jour un projet déjà déployé** avec une version d'avant l'enveloppe : dans chaque service,
-  `HUMALIS_SECURITE_POLITIQUE=transition` et `HUMALIS_SECURITE_TRANSITION_JUSQUA=2027-03-01` (une date), le temps de
-  les mettre à jour l'un après l'autre. L'ancien format reste lu, et chaque service signe dans les deux formats.
-  Quand tous sont à jour, repasse à `classique` ; après la date, l'ancien format est refusé de toute façon. La
-  politique `hybride` (signatures post-quantiques) viendra avec les clés qui la permettent : demandée aujourd'hui,
-  elle arrête le service au démarrage.
+- **La politique** (`HUMALIS_SECURITE_POLITIQUE`) : vide, c'est celle choisie à la compilation. Un projet neuf
+  est en `hybride` : les deux signatures sont exigées, et un service sans sa clé ML-DSA-65 refuse de démarrer.
+- **Mettre à jour un projet déjà déployé** (produit avant les signatures hybrides) : à la compilation suivante, ses
+  services passent d'eux-mêmes en `transition` jusqu'à une date (dans 90 jours, écrite dans `.humalis-projet` et
+  gardée aux compilations suivantes ; `HUMALIS_SECURITE_TRANSITION_JUSQUA` la change). Pendant ce temps, chaque
+  service lit encore l'ancien format et l'enveloppe classique (ES256 seul) d'un service **dont il n'a pas encore la
+  clé ML-DSA**, jamais d'un service déjà hybride ; et il signe aussi dans ces formats, pour ceux qui ne sont pas
+  encore à jour. Donne à chaque service ses deux clés (`npm run cle-service`) : dès que toutes les clés sont
+  doubles, la transition se comporte en hybride (le journal le dit) ; écris alors `HUMALIS_SECURITE_POLITIQUE=hybride`.
+  Après la date, l'ancien format et l'enveloppe classique sont refusés de toute façon.
+- **Node 24.8 au moins** pour un projet en services (ML-DSA-65 dans `node:crypto`). L'enveloppe hybride fait
+  environ 5 ko dans un en-tête HTTP : un relais devant les services doit accepter des lignes d'en-tête de 8 ko
+  (la valeur par défaut de nginx et de Node).
 - **`ENCRYPTION_KEY`** ne se change pas encore sans coupure (voir plus haut).
 - **Les données chiffrées sur l'appareil** (web, Apple, Android) gardent leur clé sur l'appareil : rien à changer
   à la main. Chaque contenu commence par un octet de version, protégé avec lui ; les contenus écrits par une
