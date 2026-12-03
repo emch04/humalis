@@ -124,7 +124,8 @@ export function texteBandeauMesures(m: ResumeMesures): string {
  * Filtre les points d'accroche des mesures dans les moteurs :
  * - `actif = false` : retire tout ce qui est entre `// @mesures:debut` et `// @mesures:fin`, ainsi que les lignes
  *   se terminant par `// @mesures` → zéro compteur compilé ;
- * - `actif = true` : garde les lignes utiles et retire seulement les marqueurs.
+ * - `actif = true` : garde les lignes utiles et retire seulement les marqueurs ;
+ * - les lignes finies par `// @!mesures` ne sont gardées que sans les mesures.
  */
 export function filtrerMesures(source: string, actif: boolean): string {
   const lignes = source.split('\n');
@@ -146,6 +147,11 @@ export function filtrerMesures(source: string, actif: boolean): string {
     }
     if (ligne.endsWith('// @mesures')) {
       if (actif) sortie.push(ligne.slice(0, -'// @mesures'.length).trimEnd());
+      continue;
+    }
+    // Une ligne gardée seulement sans les mesures (sa version avec elles est marquée « // @mesures »).
+    if (ligne.endsWith(' // @!mesures')) {
+      if (!actif) sortie.push(ligne.slice(0, -' // @!mesures'.length));
       continue;
     }
     sortie.push(ligne);
@@ -225,13 +231,24 @@ const arr2 = (v) => Math.round(Math.max(0, v) * 100) / 100;
 const decFr = (n, d = 1) => Number(n || 0).toFixed(d).replace('.', ',');
 const entFr = (n) => Math.round(Number(n || 0)).toString().replace(/\B(?=(\d{3})+(?!\d))/g, ' ');
 
-function texteBandeau(m) {
+function texteBandeau(m) { // @!realiste
+function texteBandeau(m, effets) { // @realiste
   return (
     entFr(m.imagesParSeconde) + ' img/s · ' + decFr(m.dureeMs, 1) + ' ms\n' +
     'Logique ' + decFr(m.logiqueMs, 1) + ' ms · Physique ' + decFr(m.physiqueMs, 1) + ' ms · Dessin ' + decFr(m.dessinMs, 1) + ' ms\n' +
-    entFr(m.appels) + ' appels · ' + entFr(m.triangles) + ' triangles · ' + decFr(m.texturesMo, 1) + ' Mo · ' + entFr(m.corpsActifs) + ' corps'
+    entFr(m.appels) + ' appels · ' + entFr(m.triangles) + ' triangles · ' + decFr(m.texturesMo, 1) + ' Mo · ' + entFr(m.corpsActifs) + ' corps' // @!realiste
+    entFr(m.appels) + ' appels · ' + entFr(m.triangles) + ' triangles · ' + decFr(m.texturesMo, 1) + ' Mo · ' + entFr(m.corpsActifs) + ' corps' + (effets ? '\n' + effets : '') // @realiste
   );
 }
+// @realiste:debut
+
+/** Rendu réaliste (palier R2) : le coût de chaque effet, mesuré par la carte graphique (une image sur 30). */
+export function enregistrerEffetsMesures(id, texte) {
+  const e = etatDe(id);
+  e.effets = texte;
+  if (typeof window !== 'undefined' && window.__humalisProfiler) (window.__humalisEffetsMesures ??= {})[id] = texte;
+}
+// @realiste:fin
 
 /** Met à jour la moyenne glissante sur 500 ms (une fois par image) et rafraîchit le bandeau si présent. */
 export function enregistrerImageMesures(id, echantillon) {
@@ -273,7 +290,8 @@ export function enregistrerImageMesures(id, echantillon) {
   };
   if (e.bandeau && t - e.dernierAffichage >= 100) {
     e.dernierAffichage = t;
-    e.bandeau.textContent = texteBandeau(e.resume);
+    e.bandeau.textContent = texteBandeau(e.resume); // @!realiste
+    e.bandeau.textContent = texteBandeau(e.resume, e.effets); // @realiste
   }
   // Mode « humalis profiler » : enregistre chaque image sans surcoût hors profileur.
   if (typeof window !== 'undefined' && window.__humalisProfiler) {
@@ -354,6 +372,7 @@ struct MesuresSceneValeurs: Sendable {
     var triangles: Double = 0
     var texturesMo: Double = 0
     var corpsActifs: Int = 0
+    var effets = "" // @realiste
 }
 
 final class MesuresHumalis: @unchecked Sendable {
@@ -370,6 +389,15 @@ final class MesuresHumalis: @unchecked Sendable {
     private var cumulPhysique: Double = 0
     private var physiqueEnCours: Double = 0
     private var corpsActifs: Int = 0
+    // @realiste:debut
+    private var effets: [String: String] = [:]
+    /// Rendu réaliste (palier R2) : le coût de chaque effet, mesuré par la carte graphique (une image sur 30).
+    func noterEffets(_ id: String, _ texte: String) {
+        verrou.lock()
+        effets[id] = texte
+        verrou.unlock()
+    }
+    // @realiste:fin
 
     func noterLogique(_ ms: Double) {
         verrou.lock()
@@ -430,12 +458,16 @@ final class MesuresHumalis: @unchecked Sendable {
     func lire(_ id: String) -> MesuresSceneValeurs {
         verrou.lock()
         defer { verrou.unlock() }
-        return resumes[id] ?? MesuresSceneValeurs()
+        return resumes[id] ?? MesuresSceneValeurs() // @!realiste
+        var r = resumes[id] ?? MesuresSceneValeurs() // @realiste
+        r.effets = effets[id] ?? "" // @realiste
+        return r // @realiste
     }
 
     static func texte(_ m: MesuresSceneValeurs) -> String {
         func d1(_ v: Double) -> String { String(format: "%.1f", v).replacingOccurrences(of: ".", with: ",") }
-        return "\(Int(m.imagesParSeconde)) img/s · \(d1(m.dureeMs)) ms\nLogique \(d1(m.logiqueMs)) ms · Physique \(d1(m.physiqueMs)) ms · Dessin \(d1(m.dessinMs)) ms\n\(Int(m.appels)) appels · \(Int(m.triangles)) triangles · \(d1(m.texturesMo)) Mo · \(m.corpsActifs) corps"
+        return "\(Int(m.imagesParSeconde)) img/s · \(d1(m.dureeMs)) ms\nLogique \(d1(m.logiqueMs)) ms · Physique \(d1(m.physiqueMs)) ms · Dessin \(d1(m.dessinMs)) ms\n\(Int(m.appels)) appels · \(Int(m.triangles)) triangles · \(d1(m.texturesMo)) Mo · \(m.corpsActifs) corps" // @!realiste
+        return "\(Int(m.imagesParSeconde)) img/s · \(d1(m.dureeMs)) ms\nLogique \(d1(m.logiqueMs)) ms · Physique \(d1(m.physiqueMs)) ms · Dessin \(d1(m.dessinMs)) ms\n\(Int(m.appels)) appels · \(Int(m.triangles)) triangles · \(d1(m.texturesMo)) Mo · \(m.corpsActifs) corps" + (m.effets.isEmpty ? "" : "\n" + m.effets) // @realiste
     }
 }
 
@@ -523,6 +555,7 @@ data class MesuresSceneValeurs(
     val triangles: Double = 0.0,
     val texturesMo: Double = 0.0,
     val corpsActifs: Int = 0,
+    val effets: String = "", // @realiste
 )
 
 object MesuresHumalis {
@@ -551,6 +584,12 @@ object MesuresHumalis {
     }
 
     fun definirCorpsActifs(n: Int) = synchronized(verrou) { corpsActifs = max(0, n) }
+    // @realiste:debut
+
+    private val effets = HashMap<String, String>()
+    /** Rendu réaliste (palier R2) : le coût de chaque effet, mesuré par la carte graphique (une image sur 30). */
+    fun noterEffets(id: String, texte: String) = synchronized(verrou) { effets[id] = texte }
+    // @realiste:fin
 
     fun enregistrerImage(id: String, dessinMs: Double, appels: Int, triangles: Int, texturesOctets: Long) {
         val t = System.nanoTime() / 1_000_000.0
@@ -582,7 +621,8 @@ object MesuresHumalis {
         }
     }
 
-    fun lire(id: String): MesuresSceneValeurs = synchronized(verrou) { resumes[id] ?: MesuresSceneValeurs() }
+    fun lire(id: String): MesuresSceneValeurs = synchronized(verrou) { resumes[id] ?: MesuresSceneValeurs() } // @!realiste
+    fun lire(id: String): MesuresSceneValeurs = synchronized(verrou) { (resumes[id] ?: MesuresSceneValeurs()).copy(effets = effets[id] ?: "") } // @realiste
 
     /** « mesures de la scene » : la fiche des 8 mesures en Map (clés camelCase, comme toute fiche). */
     fun fiche(id: String): Map<String, Any?> {
@@ -601,7 +641,8 @@ object MesuresHumalis {
 
     fun texte(m: MesuresSceneValeurs): String {
         fun d1(v: Double) = String.format(Locale.FRANCE, "%.1f", v)
-        return "${'${'}m.imagesParSeconde.toInt()} img/s · ${'${'}d1(m.dureeMs)} ms\nLogique ${'${'}d1(m.logiqueMs)} ms · Physique ${'${'}d1(m.physiqueMs)} ms · Dessin ${'${'}d1(m.dessinMs)} ms\n${'${'}m.appels.toInt()} appels · ${'${'}m.triangles.toInt()} triangles · ${'${'}d1(m.texturesMo)} Mo · ${'${'}m.corpsActifs} corps"
+        return "${'${'}m.imagesParSeconde.toInt()} img/s · ${'${'}d1(m.dureeMs)} ms\nLogique ${'${'}d1(m.logiqueMs)} ms · Physique ${'${'}d1(m.physiqueMs)} ms · Dessin ${'${'}d1(m.dessinMs)} ms\n${'${'}m.appels.toInt()} appels · ${'${'}m.triangles.toInt()} triangles · ${'${'}d1(m.texturesMo)} Mo · ${'${'}m.corpsActifs} corps" // @!realiste
+        return "${'${'}m.imagesParSeconde.toInt()} img/s · ${'${'}d1(m.dureeMs)} ms\nLogique ${'${'}d1(m.logiqueMs)} ms · Physique ${'${'}d1(m.physiqueMs)} ms · Dessin ${'${'}d1(m.dessinMs)} ms\n${'${'}m.appels.toInt()} appels · ${'${'}m.triangles.toInt()} triangles · ${'${'}d1(m.texturesMo)} Mo · ${'${'}m.corpsActifs} corps" + (if (m.effets.isEmpty()) "" else "\n" + m.effets) // @realiste
     }
 }
 
@@ -697,6 +738,19 @@ public static class MesuresHumalis
     {
         lock (Verrou) corpsActifs = Math.Max(0, n);
     }
+    // @realiste:debut
+
+    private static readonly Dictionary<string, string> Effets = new();
+    /// <summary>Rendu réaliste (palier R2) : le coût de chaque effet, mesuré par la carte graphique (une image sur 30).</summary>
+    public static void NoterEffets(string id, string texte)
+    {
+        lock (Verrou) Effets[id] = texte;
+    }
+    public static string EffetsDe(string id)
+    {
+        lock (Verrou) return Effets.TryGetValue(id, out var t) ? t : "";
+    }
+    // @realiste:fin
 
     public static void EnregistrerImage(string id, double dessinMs, int appels, int triangles, long texturesOctets)
     {
@@ -787,7 +841,9 @@ public static class MesuresHumalis
         var minuterie = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(150) };
         minuterie.Tick += (_, _) =>
         {
-            var texte = Texte(Lire(id));
+            var texte = Texte(Lire(id)); // @!realiste
+            var effets = EffetsDe(id); // @realiste
+            var texte = Texte(Lire(id)) + (effets.Length > 0 ? "\n" + effets : ""); // @realiste
             tb.Text = texte;
             AutomationProperties.SetHelpText(bloc, texte);
         };

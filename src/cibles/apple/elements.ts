@@ -3,6 +3,8 @@
  * que si une page s'en sert (voir `fichiersElements`).
  */
 
+import { filtrerRealiste } from '../commun/rendu-realiste.js';
+import { realisteSwift } from './rendu-realiste.js';
 import { JEUX_SWIFT } from './jeux.js';
 import { JEUX3D_SWIFT } from './jeux3d.js';
 import { MESURES_SWIFT, filtrerMesures } from '../commun/mesures-scene.js';
@@ -1633,13 +1635,16 @@ export function fichiersElements(code: string, avecMesures = false): Map<string,
   if (emploie(/\b(AnimeHumalis|EffetSurvolHumalis)\b/)) fichiers.set('Humalis/Mouvement.swift', MOUVEMENT);
   if (emploie(/\b(ImageHumalis|BadgeHumalis|AvatarHumalis|ProgressionHumalis|ChargementHumalis|EtoilesHumalis|CompteurHumalis|LecteurHumalis|VideoHumalis|SceneHumalis|Scene3dHumalis|JeuHumalis)\b/)) fichiers.set('Humalis/Images.swift', IMAGES);
   // Les jeux : scènes, « a chaque image », clavier, manettes, doigt et sons (jeux.ts).
+  // Le rendu réaliste (palier R2) : seulement si une scène a « rendu realiste » (ses réglages sont dans la page).
+  const avecRealiste = emploie(/\bReglagesRealisteHumalis\(/);
   if (emploie(/\b(SceneHumalis|Scene3dHumalis|JeuHumalis|boucleDeJeu)\b/)) {
     fichiers.set('Humalis/Jeux.swift', filtrerMesures(JEUX_SWIFT, avecMesures));
-    if (avecMesures) fichiers.set('Humalis/Mesures.swift', MESURES_SWIFT);
+    if (avecMesures) fichiers.set('Humalis/Mesures.swift', filtrerRealiste(MESURES_SWIFT, avecRealiste));
   }
   // La 3D : Metal (jeux3d.ts).
   if (emploie(/\b(Scene3dHumalis|Camera3dHumalis)\b/)) {
-    fichiers.set('Humalis/Jeux3D.swift', filtrerMesures(JEUX3D_SWIFT, avecMesures));
+    fichiers.set('Humalis/Jeux3D.swift', filtrerRealiste(filtrerMesures(JEUX3D_SWIFT, avecMesures), avecRealiste));
+    if (avecRealiste) fichiers.set('Humalis/Realiste.swift', realisteSwift(avecMesures));
     // Les chemins (niveau 5F) : la scène charge les cartes navigables, les pages y cherchent leurs chemins.
     fichiers.set('Humalis/Navigation3D.swift', NAVIGATION_SWIFT);
   }

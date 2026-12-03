@@ -6,6 +6,7 @@
  */
 import { traduireNuanceur, ECLAIRAGE, ATMOSPHERE, PEAU, INSTANCIATION, MATERIAU_RICHE, MATIERE, LUMIERES_MAX, OS_MAX, CIEL, CASCADES_OMBRES, TAILLE_OMBRE, remplacerUnique, remplacerTout } from '../commun/nuanceurs.js';
 import { MARGE_LOD, PORTEE_INSTANCES_DEFAUT } from '../commun/instances3d.js';
+import { FINIR_COPIE, FLOU_DEFAUT, versHauteDynamique } from '../commun/rendu-realiste.js';
 import { BUDGET_ENVOI_GPU_MS, BUDGET_ENVOI_GPU_OCTETS, MARGE_DECHARGEMENT_ZONE, RAYON_DECOR, SEUIL_TRANCHE_TEXTURE } from '../commun/zones3d.js';
 
 /** Un nombre en précision simple pour MSL : « 1.0f » (« 1f » n'est pas un nombre en MSL). */
@@ -291,6 +292,16 @@ static float calculerOmbreMsl(`);
   return s;
 })();
 
+/** Palier R2 : la bibliothèque de la scène en haute dynamique, et la recopie d'une vue de dessus qui la finit comme avant. */
+export const MSL_HD = `${versHauteDynamique(MSL, 'tout')}
+${traduireNuanceur(FINIR_COPIE, 'msl').replace('float3 finirHumalis(', 'static float3 finirCopieHumalis(')}
+fragment float4 copiePixelsHd(CopieHumalis e [[stage_in]], texture2d<float> image [[texture(0)]], sampler s [[sampler(0)]]) {
+  return float4(finirCopieHumalis(image.sample(s, e.uv).rgb), 1.0f);
+}
+`;
+/** Palier R2 : la bibliothèque « matière » en haute dynamique. */
+export const MSL_MATIERE_HD = versHauteDynamique(MSL_MATIERE, 'pixels');
+
 export const JEUX3D_SWIFT = String.raw`// Produit par Humalis : la 3D (modèles glTF convertis, formes, lumières, caméra), dessinée avec Metal.
 import SwiftUI
 import MetalKit
@@ -380,6 +391,8 @@ struct Forme3dJeu {
     var hauteurVue: Double? = nil
     /// Niveau 5F : la carte navigable (.hnav) de la scène, sur sa ligne « navigation », ou d'un morceau.
     var navigation: String? = nil
+    /// Palier R2 : le flou de la mise au point (genre « map » ; la fiche nette dans suivi, la distance dans d). // @realiste
+    var flou: Double? = nil // @realiste
 }
 
 /// Données de placement compactes (type valeur sur pile) d'une instance 3D.
@@ -1347,6 +1360,7 @@ struct Hscene3dHumalis {
     /// L'identifiant de la scène : il retrouve les cases de ses vues de dessus (CasesVueDessusHumalis).
     var idScene = ""
     var mesurer = false // @mesures
+    var chaine: ChaineRealisteHumalis? // @realiste
     /// La physique (niveau 4) : le monde de la scène, et sa gravité relue à chaque image.
     var monde: MondePhysique3d?
     var gravite: () -> Double = { 9.81 }
@@ -1537,12 +1551,58 @@ struct Hscene3dHumalis {
         JeuHumalis.ecouteur = { [weak self] b in self?.ecouter(b) ?? (0, 1) }
     }
 
+    // @realiste:debut
+    /// Le rendu réaliste (palier R2) : les programmes de la scène passent en haute dynamique (RGBA16F), la recopie des
+    /// vues de dessus les finit comme avant, et la chaîne d'image est préparée. Sans Metal pour elle, rien ne change.
+    func activerRealiste(_ r: ReglagesRealisteHumalis) {
+        guard chaine == nil, let c = ChaineRealisteHumalis(appareil, file, r) else { return }
+        do {
+            let bibliotheque = try appareil.makeLibrary(source: ${JSON.stringify(MSL_HD)}, options: nil)
+            let sommets = MTLVertexDescriptor()
+            for (i, taille) in [(0, 3), (1, 3), (2, 2)] {
+                sommets.attributes[i].format = taille == 3 ? .float3 : .float2
+                sommets.attributes[i].bufferIndex = i
+                sommets.layouts[i].stride = taille * 4
+            }
+            let sommetsPeau = MTLVertexDescriptor()
+            for (i, taille) in [(0, 3), (1, 3), (2, 2), (3, 4), (4, 4)] {
+                sommetsPeau.attributes[i].format = taille == 4 ? .float4 : (taille == 3 ? .float3 : .float2)
+                sommetsPeau.attributes[i].bufferIndex = i
+                sommetsPeau.layouts[i].stride = taille * 4
+            }
+            func pipeline(_ sommet: String, _ pixels: String, _ descripteur: MTLVertexDescriptor?, _ format: MTLPixelFormat = .rgba16Float) throws -> MTLRenderPipelineState {
+                let d = MTLRenderPipelineDescriptor()
+                d.vertexFunction = bibliotheque.makeFunction(name: sommet)
+                d.fragmentFunction = bibliotheque.makeFunction(name: pixels)
+                d.vertexDescriptor = descripteur
+                d.colorAttachments[0].pixelFormat = format
+                d.depthAttachmentPixelFormat = .depth32Float
+                return try appareil.makeRenderPipelineState(descriptor: d)
+            }
+            dessin = try pipeline("sommetsHumalis", "pixelsHumalis", sommets)
+            dessinPeau = try pipeline("sommetsPeauHumalis", "pixelsHumalis", sommetsPeau)
+            dessinInstances = try pipeline("sommetsInstancesHumalis", "pixelsHumalis", sommets)
+            dessinCiel = try pipeline("cielSommets", "cielPixels", nil)
+            dessinCopie = try pipeline("copieSommets", "copiePixelsHd", nil, .bgra8Unorm)
+        } catch {
+            print("Humalis : le programme de dessin 3d en haute dynamique ne se compile pas : \(error)")
+            return
+        }
+        // Les programmes « matière » (R1) déjà prêts sont refaits en haute dynamique au prochain besoin.
+        matiereEssayee = false
+        dessinMatiere = nil
+        vuesDessus = [:]
+        chaine = c
+    }
+
+    // @realiste:fin
     /// La bibliothèque « matière » et ses pipelines (palier R1), créés une fois, au premier matériau qui en a besoin.
     private func preparerMatiere() -> Bool {
         if matiereEssayee { return dessinMatiere != nil }
         matiereEssayee = true
         do {
-            let bibliothequeMatiere = try appareil.makeLibrary(source: ${JSON.stringify(MSL_MATIERE)}, options: nil)
+            let bibliothequeMatiere = try appareil.makeLibrary(source: ${JSON.stringify(MSL_MATIERE)}, options: nil) // @!realiste
+            let bibliothequeMatiere = try appareil.makeLibrary(source: chaine != nil ? ${JSON.stringify(MSL_MATIERE_HD)} : ${JSON.stringify(MSL_MATIERE)}, options: nil) // @realiste
             // Le second jeu d'UV voyage dans la même attache que le premier : un float4.
             let sommets = MTLVertexDescriptor()
             for (i, taille) in [(0, 3), (1, 3), (2, 4)] {
@@ -1561,7 +1621,8 @@ struct Hscene3dHumalis {
                 d.vertexFunction = bibliothequeMatiere.makeFunction(name: sommet)
                 d.fragmentFunction = pixels.flatMap { bibliothequeMatiere.makeFunction(name: $0) }
                 d.vertexDescriptor = descripteur
-                d.colorAttachments[0].pixelFormat = pixels == "ombrePixelsDecoupe" ? .invalid : .bgra8Unorm
+                d.colorAttachments[0].pixelFormat = pixels == "ombrePixelsDecoupe" ? .invalid : .bgra8Unorm // @!realiste
+                d.colorAttachments[0].pixelFormat = pixels == "ombrePixelsDecoupe" ? .invalid : (chaine != nil ? .rgba16Float : .bgra8Unorm) // @realiste
                 d.depthAttachmentPixelFormat = .depth32Float
                 if melange {
                     d.colorAttachments[0].isBlendingEnabled = true
@@ -2033,7 +2094,8 @@ struct Hscene3dHumalis {
         }
         monde?.lire(liste, gravite(), { [unowned self] nom in self.modele(nom) }, { res in Camera3dHumalis.terrain(res) })
         if mesurer && monde != nil { MesuresHumalis.commun.definirCorpsActifs(liste.filter { $0.ph == 1 }.count) } // @mesures
-        guard let dessin, let dessinCiel, let passe = vue.currentRenderPassDescriptor, let drawable = vue.currentDrawable, let commandes = file.makeCommandBuffer() else { return }
+        guard let dessin, let dessinCiel, let passe = vue.currentRenderPassDescriptor, let drawable = vue.currentDrawable, let commandes = file.makeCommandBuffer() else { return } // @!realiste
+        guard let dessin, let dessinCiel, let passe = vue.currentRenderPassDescriptor, let drawable = vue.currentDrawable, var commandes = file.makeCommandBuffer() else { return } // @realiste
         let cam = cameraDe(liste)
         camera = (cam.oeil, cam.cible)
         Self.sonPas?(ObjectIdentifier(self), liste, cam.oeil, cam.cible)
@@ -2327,7 +2389,16 @@ struct Hscene3dHumalis {
 
         let fondRVB = fond.flatMap { JeuHumalis.couleurRVB($0) }
         passe.colorAttachments[0].clearColor = MTLClearColor(red: Double(fondRVB?.0 ?? 0), green: Double(fondRVB?.1 ?? 0), blue: Double(fondRVB?.2 ?? 0), alpha: fondRVB != nil || ciel || cielForme != nil ? 1 : 0)
-        guard let enc = commandes.makeRenderCommandEncoder(descriptor: passe) else { return }
+        guard let enc = commandes.makeRenderCommandEncoder(descriptor: passe) else { return } // @!realiste
+        // @realiste:debut
+        // Le rendu réaliste : la scène est dessinée dans sa texture en haute dynamique (le fond en lumière linéaire).
+        var passeScene = passe
+        if let chaine, let ecran = passe.colorAttachments[0].texture {
+            let fondLin = SIMD3<Double>(pow(Double(fondRVB?.0 ?? 0), 2.2), pow(Double(fondRVB?.1 ?? 0), 2.2), pow(Double(fondRVB?.2 ?? 0), 2.2))
+            if let p = chaine.commencer(largeurEcran: ecran.width, hauteurEcran: ecran.height, fond: fondLin, opaque: fondRVB != nil || ciel || cielForme != nil) { passeScene = p }
+        }
+        guard let enc = commandes.makeRenderCommandEncoder(descriptor: passeScene) else { return }
+        // @realiste:fin
         let soleilVers = cielPhys?.versSoleil ?? -dir
         let nuagesVal = Float(max(0, min(1, cielForme?.nuages ?? 0)))
         if pano != nil || cielPhys != nil || ciel {
@@ -2373,6 +2444,7 @@ struct Hscene3dHumalis {
         // La passe des formes : la vue principale, puis chaque vue de dessus (I3) avec son encodeur et sa caméra.
         var encCourant: MTLRenderCommandEncoder = enc
         var vpCourant = vp
+        if let chaine { vpCourant = chaine.decaler(vp) } // @realiste
         var oeilCourant = cam.oeil
         var principale = true
         var pipeActif = 0
@@ -2603,7 +2675,8 @@ struct Hscene3dHumalis {
                     continue
                 }
                 let e = Float(f.e)
-                let contexte = Contexte3dHumalis(appareil: appareil, vueProjection: vpCourant, modele: versSimd(depuisTRS([Float(f.x), Float(f.y), Float(f.z)], quaternion(f.rx, f.ry, f.rz), [e, e, e])), camera: SIMD3(Float(oeilCourant.x), Float(oeilCourant.y), Float(oeilCourant.z)), temps: Double(temps), reglages: f.reglages, formatCouleur: vue.colorPixelFormat, formatProfondeur: vue.depthStencilPixelFormat)
+                let contexte = Contexte3dHumalis(appareil: appareil, vueProjection: vpCourant, modele: versSimd(depuisTRS([Float(f.x), Float(f.y), Float(f.z)], quaternion(f.rx, f.ry, f.rz), [e, e, e])), camera: SIMD3(Float(oeilCourant.x), Float(oeilCourant.y), Float(oeilCourant.z)), temps: Double(temps), reglages: f.reglages, formatCouleur: vue.colorPixelFormat, formatProfondeur: vue.depthStencilPixelFormat) // @!realiste
+                let contexte = Contexte3dHumalis(appareil: appareil, vueProjection: vpCourant, modele: versSimd(depuisTRS([Float(f.x), Float(f.y), Float(f.z)], quaternion(f.rx, f.ry, f.rz), [e, e, e])), camera: SIMD3(Float(oeilCourant.x), Float(oeilCourant.y), Float(oeilCourant.z)), temps: Double(temps), reglages: f.reglages, formatCouleur: chaine != nil ? .rgba16Float : vue.colorPixelFormat, formatProfondeur: vue.depthStencilPixelFormat) // @realiste
                 d.dessiner(enc, contexte)
             }
             // Les transparents (palier R1) : après les opaques et les dessins écrits à la main, du plus loin au plus
@@ -2626,6 +2699,20 @@ struct Hscene3dHumalis {
         }
         passeFormes()
         enc.endEncoding()
+        // @realiste:debut
+        // Les passes d'image, jusqu'à l'écran : la mise au point suit sa fiche (ou sa distance) à chaque image.
+        if let chaine, let ecran = passe.colorAttachments[0].texture {
+            var miseAuPoint: (nette: Double, flou: Double)? = nil
+            if let map = liste.first(where: { $0.genre == "map" }) {
+                let nette = map.suivi.map { simd_length(SIMD3($0.x, $0.y, $0.z ?? 0) - cam.oeil) } ?? max(0.05, map.d)
+                miseAuPoint = (nette, max(0, min(1, map.flou ?? ${FLOU_DEFAUT})))
+            }
+            let proj = versSimd(enFloat(perspective(cam.champ, largeur / hauteur, 0.1, 1000)))
+            let mesurerChaine = mesurer // @mesures
+            let mesurerChaine = false // @!mesures
+            commandes = chaine.terminer(commandes, ecran: ecran, vueProjection: vp, projection: proj, miseAuPoint: miseAuPoint, mesurer: mesurerChaine, id: idScene)
+        }
+        // @realiste:fin
         // Les vues de dessus (« par-dessus la scene », I3) : chacune dans sa texture basse résolution, redessinée à chaque
         // image, ou une image sur deux si la scène est lourde (RythmeVueDessusHumalis), puis recopiée dans sa case par une
         // seconde passe qui garde l'image (setViewport, setScissorRect).
@@ -2645,7 +2732,8 @@ struct Hscene3dHumalis {
                 let (tl, th) = tailleTextureVueDessus(w, h)
                 var vue = vuesDessus[f.k]
                 if vue == nil || vue!.couleur.width != tl || vue!.couleur.height != th {
-                    let dc = MTLTextureDescriptor.texture2DDescriptor(pixelFormat: .bgra8Unorm, width: tl, height: th, mipmapped: false)
+                    let dc = MTLTextureDescriptor.texture2DDescriptor(pixelFormat: .bgra8Unorm, width: tl, height: th, mipmapped: false) // @!realiste
+                    let dc = MTLTextureDescriptor.texture2DDescriptor(pixelFormat: chaine != nil ? .rgba16Float : .bgra8Unorm, width: tl, height: th, mipmapped: false) // @realiste
                     dc.usage = [.renderTarget, .shaderRead]
                     dc.storageMode = .private
                     let dp = MTLTextureDescriptor.texture2DDescriptor(pixelFormat: .depth32Float, width: tl, height: th, mipmapped: false)
@@ -2657,7 +2745,10 @@ struct Hscene3dHumalis {
                 guard var v = vue else { continue }
                 if redessiner || !v.pret {
                     let po = MTLRenderPassDescriptor()
-                    let fondCase = fondRVB.map { SIMD3<Double>(Double($0.0), Double($0.1), Double($0.2)) } ?? SIMD3<Double>(VueDessusHumalis.fond)
+                    let fondCase = fondRVB.map { SIMD3<Double>(Double($0.0), Double($0.1), Double($0.2)) } ?? SIMD3<Double>(VueDessusHumalis.fond) // @!realiste
+                    var fondCase = fondRVB.map { SIMD3<Double>(Double($0.0), Double($0.1), Double($0.2)) } ?? SIMD3<Double>(VueDessusHumalis.fond) // @realiste
+                    // Une vue de dessus en haute dynamique : le fond que Reinhard puis le gamma ramènent à la couleur écrite. // @realiste
+                    if chaine != nil { for k in 0..<3 { let lin = min(0.95, pow(fondCase[k], 2.2)); fondCase[k] = lin / (1 - lin) } } // @realiste
                     po.colorAttachments[0].texture = v.couleur
                     po.colorAttachments[0].loadAction = .clear
                     po.colorAttachments[0].clearColor = MTLClearColor(red: fondCase.x, green: fondCase.y, blue: fondCase.z, alpha: 1)
@@ -2870,6 +2961,7 @@ struct Scene3dHumalis: View {
     var ciel = false
     var capturer = false
     var mesurer = false // @mesures
+    var realiste: ReglagesRealisteHumalis? = nil // @realiste
     var materiaux: () -> [String: Materiau3dJeu] = { [:] }
     /// La physique (niveau 4) : de quoi créer le monde de la scène, et sa gravité.
     var physique: (() -> MondePhysique3d)? = nil
@@ -2915,6 +3007,7 @@ struct Scene3dHumalis: View {
         m.ciel = ciel
         m.idScene = id
         m.mesurer = mesurer // @mesures
+        if let realiste { m.activerRealiste(realiste) } // @realiste
         m.fond = fond
         m.gravite = gravite
         if m.monde == nil, let physique { m.monde = physique() }

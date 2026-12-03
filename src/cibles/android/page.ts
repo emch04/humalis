@@ -751,6 +751,8 @@ export class GenerateurPage implements HoteActions {
         ...(noeud.fond ? [`fond = ${this.valeurs.t(noeud.fond)}`] : []),
         ...(noeud.ciel ? ['ciel = true'] : []),
         ...(avecMesures ? ['mesurer = true'] : []),
+        // Palier R2 : la chaîne d'image et ses réglages (absents sans « rendu realiste »).
+        ...(noeud.realiste ? [`realiste = ${realisteKotlinRI(noeud.realiste, (c) => this.app.ressource(c))}`] : []),
         `materiaux = { mapOf(${materiaux.join(', ')}) }`,
         // Niveau 4 : le monde de la physique (Jolt), et sa gravité relue à chaque image.
         ...(noeud.physique ? ['physique = { MondePhysiqueHumalis() }', `gravite = { ${noeud.gravite ? `nombre(${this.valeurs.x(noeud.gravite)})` : '9.81'} }`] : []),
@@ -868,8 +870,8 @@ export class GenerateurPage implements HoteActions {
   /** Une forme d'une scène 3d : Forme3dJeu (Jeux3D.kt). */
   private forme3dKotlin(f: FormeRI): string {
     const n = (v: Valeur | undefined) => (v ? `nombre(${this.valeurs.x(v)})` : undefined);
-    const genre = { vue: 'vue', poursuite: 'suit', modele: 'mod', modeles: 'mods', cube: 'cube', sphere: 'sphere', plan: 'plan', terrain: 'terrain', zone: 'zone', morceau: 'morceau', soleil: 'soleil', lumiere: 'lum', ambiante: 'amb', natif: 'natif', ciel: 'ciel', brouillard: 'brouillard', vehicule: 'veh', personnage: 'perso', navigation: 'nav' }[f.genre as string] ?? f.genre;
-    const sansPlace = f.genre === 'navigation' || f.genre === 'soleil' || f.genre === 'ambiante' || f.genre === 'poursuite' || f.genre === 'ciel' || f.genre === 'brouillard' || f.genre === 'modeles' || f.genre === 'acoustique' || (f.genre === 'son' && f.suivi !== undefined);
+    const genre = { vue: 'vue', poursuite: 'suit', modele: 'mod', modeles: 'mods', cube: 'cube', sphere: 'sphere', plan: 'plan', terrain: 'terrain', zone: 'zone', morceau: 'morceau', soleil: 'soleil', lumiere: 'lum', ambiante: 'amb', natif: 'natif', ciel: 'ciel', brouillard: 'brouillard', vehicule: 'veh', personnage: 'perso', navigation: 'nav', miseAuPoint: 'map' }[f.genre as string] ?? f.genre;
+    const sansPlace = f.genre === 'navigation' || f.genre === 'miseAuPoint' || f.genre === 'soleil' || f.genre === 'ambiante' || f.genre === 'poursuite' || f.genre === 'ciel' || f.genre === 'brouillard' || f.genre === 'modeles' || f.genre === 'acoustique' || (f.genre === 'son' && f.suivi !== undefined);
     const champs: [string, string | undefined][] = [
       ['genre', chaineKotlin(genre)],
       ['x', sansPlace ? undefined : n(f.x)], ['y', sansPlace ? undefined : n(f.y)], ['z', n(f.z)],
@@ -925,6 +927,8 @@ export class GenerateurPage implements HoteActions {
       ['hauteurVue', f.genre === 'dessus' ? n(f.distance) : undefined],
       // Niveau 5F : la carte navigable de la scène (sur la ligne « navigation ») ou d'un morceau.
       ['navigation', f.carteNavigation !== undefined ? chaineKotlin(this.app.ressource(f.carteNavigation)) : undefined],
+      // Palier R2 : le flou de la mise au point.
+      ['flou', f.genre === 'miseAuPoint' ? n(f.flou) : undefined],
     ];
     if (f.genre === 'zone' && f.corps) {
       const eZone = new EcrivainKotlin();
@@ -1597,3 +1601,15 @@ export const IMPORTS = [
 ];
 
 export type { Option, Valeur };
+
+/** Les réglages du rendu réaliste (palier R2) : ReglagesRealisteHumalis (Realiste.kt). */
+function realisteKotlinRI(r: NonNullable<SceneRI['realiste']>, ressource: (chemin: string) => string): string {
+  const reel = (n: number) => (Number.isInteger(n) ? `${n}.0` : String(n));
+  return `ReglagesRealisteHumalis(${[
+    r.exposition !== undefined ? `exposition = ${reel(r.exposition)}` : '',
+    r.halo !== undefined ? `halo = ${reel(r.halo)}` : '',
+    r.sansHalo ? 'sansHalo = true' : '',
+    r.sansContact ? 'sansContact = true' : '',
+    r.etalonnage ? `etalonnage = ${chaineKotlin(ressource(`${nomDeLaCopie(r.etalonnage.fichier)}.hlut`))}, force = ${reel(r.etalonnage.force)}` : '',
+  ].filter(Boolean).join(', ')})`;
+}

@@ -1753,6 +1753,52 @@ page "atelier" :
   graphique, Windows dessine avec WARP). L'[exemple du garage](../exemples/jeux/garage/garage.humalis) réunit tout ;
   `npm run essai:garage` le joue dans Chromium.
 
+### Les jeux : le rendu réaliste
+
+Une ligne par scène 3d donne une image de cinéma : `rendu realiste`. Elle allume d'un coup le calcul en haute
+dynamique et le rendu filmique des couleurs (AgX, celui de Blender : les blancs ne brûlent plus, les ombres gardent
+leur détail), l'exposition automatique (l'œil qui s'habitue en sortant d'un tunnel ; une scène d'éclairage ordinaire
+garde son exposition), le halo autour des lumières fortes et des lueurs, l'ombre de contact (les recoins et les
+objets posés s'assombrissent) et le lissage des bords en escalier. Le tout est adapté à l'appareil : sur un téléphone,
+le halo et l'ombre de contact travaillent à demi-résolution, et si l'image ne tient plus 60 images par seconde, la
+résolution du rendu baisse un peu (jusqu'à 70 %) avant que l'image ne saccade.
+
+- Les réglages, sur la même ligne : `rendu realiste avec exposition 1,2 et halo 0,6` (l'exposition fixe coupe
+  l'automatique ; le halo va de 0 à 1, 0,4 sans réglage) ; `rendu realiste sans halo et sans ombre de contact`
+  retire un effet.
+- La mise au point, le fond flou des photos : `mise au point sur voiture avec flou 0,4` suit la fiche à chaque image ;
+  `mise au point a 12 metres` fixe la distance (`avec flou` de 0 à 1, 0,5 sans réglage).
+- L'étalonnage, l'ambiance de couleur d'un film : `etalonnage "soir-dore.cube"` ou `etalonnage "soir-dore.cube" a 60
+  %`. La table `.cube` (Blender, DaVinci Resolve et les logiciels photo l'exportent) est convertie à la compilation en
+  petite texture 3D.
+- `mise au point` et `etalonnage` demandent `rendu realiste` dans la même scène. Sans `rendu realiste`, une scène
+  garde exactement son rendu et son coût : une application dont aucune scène ne l'a produit le même code qu'avant.
+- `montrer les mesures de la scene` ajoute au bandeau le coût de chaque effet, mesuré par la carte graphique, et la
+  résolution du rendu : « Réaliste 90 % · scène 4,1 · contact 0,6 · lissage 0,4 · … ms ».
+- Un dessin écrit à la main reçoit l'image en haute dynamique : il écrit une couleur linéaire (`lineaire: true` dans
+  son contexte sur le web ; `formatCouleur` vaut `.rgba16Float` sur Apple ; `lineaire` sur Android, `Lineaire` sur
+  Windows).
+- Sur le web, la scène réaliste demande que la carte sache dessiner en haute dynamique (`EXT_color_buffer_float`) ;
+  sur Android, `EXT_color_buffer_half_float`. Sans elle, la scène garde son rendu d'avant et le journal le dit une
+  fois. L'[exemple du cinéma](../exemples/jeux/cinema/cinema.humalis) montre la même scène sans et avec.
+
+```humalis
+page "vallee" :
+    variable voiture = fiche avec x 0 et y 0,5 et z 0 et largeur 2 et hauteur 1 et profondeur 4
+    materiau "phare" avec couleur "#fff4d6" et lueur 8
+    titre "Vallée"
+    scene 3d "vallee" de 960 par 540 avec description "Une voiture au coucher du soleil, phares allumés" :
+        rendu realiste avec halo 0,6
+        mise au point sur voiture avec flou 0,4
+        etalonnage "soir-dore.cube" a 60 %
+        ciel avec heure 18,5 et nuages 0,3
+        camera a 0, 2, 9 regardant 0, 1, 0
+        plan a 0, 0, 0 de 200 par 200 avec couleur "#6b6f55"
+        cube a voiture.x, voiture.y, voiture.z de 2 par 1 par 4 avec couleur "#b0141c"
+        sphere a -0,7, 0,6, 2,05 de rayon 0,12 avec materiau "phare"
+        sphere a 0,7, 0,6, 2,05 de rayon 0,12 avec materiau "phare"
+```
+
 ### Les jeux : la physique
 
 Dans une scène 3d, des corps qui tombent, se heurtent, roulent et rebondissent, une voiture sur ses roues, un

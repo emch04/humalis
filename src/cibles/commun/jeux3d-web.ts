@@ -16,6 +16,7 @@ import { BUDGET_ENVOI_GPU_MS, BUDGET_ENVOI_GPU_OCTETS, MARGE_DECHARGEMENT_ZONE, 
 import type { TraduireJs } from './jeux-web.js';
 import { vueDessusJs } from './vue-dessus.js';
 import { filtrerMesures } from './mesures-scene.js';
+import { FLOU_DEFAUT, GLSL_CIEL_PIXELS_HD, GLSL_COPIE_PIXELS_HD, GLSL_PIXELS_HD, GLSL_PIXELS_R1_HD, filtrerRealiste } from './rendu-realiste.js';
 
 /** Les noms que le module exporte : une variable du programme ne peut pas les cacher. */
 export const NOMS_JEUX3D = ['scene3dHumalis', 'jeuTournerCamera', 'jeuObjetTouche', 'jeuHauteurTerrain', 'jeuZoneChargee'];
@@ -27,6 +28,7 @@ import { effet, nettoyer, signal, signalerErreur } from './moteur.js';
 import { tic, definirEcouteur, sonsScene3d, caseVueDessus } from './jeux.js';
 import { DESSINS } from './dessins3d.js';
 import { enregistrerImageMesures, enregistrerActifsMesures, attacherBandeauMesures } from './mesures.js'; // @mesures
+import { chaineRealiste, hauteDynamiquePossible } from './realiste.js'; // @realiste
 ${vueDessusJs()}
 let chargeurKtx2 = null;
 export function definirChargeurKtx2(fn) { chargeurKtx2 = fn; }
@@ -882,13 +884,23 @@ function detruireTuilesTerrain(gl, tuiles) {
 }
 
 /** Le moteur d'une scène : son contexte WebGL 2, ses programmes, ses tampons et ses textures. */
-function moteur3d(toile, redessiner) {
+function moteur3d(toile, redessiner) { // @!realiste
+function moteur3d(toile, redessiner, realiste) { // @realiste
   const gl = toile.getContext('webgl2', { antialias: true, alpha: true, premultipliedAlpha: false });
   if (!gl) throw new Error('ce navigateur ne sait pas dessiner en 3d (WebGL 2) : la scène reste vide.');
-  const formes = programme(gl, ${chaine('§SOMMETS§')}, ${chaine('§PIXELS§')});
-  const formesPeau = programme(gl, ${chaine('§SOMMETS_PEAU§')}, ${chaine('§PIXELS§')});
-  const formesInst = programme(gl, ${chaine('§SOMMETS_INSTANCES§')}, ${chaine('§PIXELS§')});
-  const ciel = programme(gl, ${chaine('§CIEL_SOMMETS§')}, ${chaine('§CIEL_PIXELS§')});
+  // @realiste:debut
+  // Le rendu réaliste (palier R2) : la scène en haute dynamique, si la carte sait dessiner en RGBA16F.
+  const hd = realiste && hauteDynamiquePossible(gl) ? realiste : null;
+  const pixels = hd ? ${chaine('§PIXELS_HD§')} : ${chaine('§PIXELS§')};
+  // @realiste:fin
+  const formes = programme(gl, ${chaine('§SOMMETS§')}, ${chaine('§PIXELS§')}); // @!realiste
+  const formesPeau = programme(gl, ${chaine('§SOMMETS_PEAU§')}, ${chaine('§PIXELS§')}); // @!realiste
+  const formesInst = programme(gl, ${chaine('§SOMMETS_INSTANCES§')}, ${chaine('§PIXELS§')}); // @!realiste
+  const ciel = programme(gl, ${chaine('§CIEL_SOMMETS§')}, ${chaine('§CIEL_PIXELS§')}); // @!realiste
+  const formes = programme(gl, ${chaine('§SOMMETS§')}, pixels); // @realiste
+  const formesPeau = programme(gl, ${chaine('§SOMMETS_PEAU§')}, pixels); // @realiste
+  const formesInst = programme(gl, ${chaine('§SOMMETS_INSTANCES§')}, pixels); // @realiste
+  const ciel = programme(gl, ${chaine('§CIEL_SOMMETS§')}, hd ? ${chaine('§CIEL_PIXELS_HD§')} : ${chaine('§CIEL_PIXELS§')}); // @realiste
   const ombre = programme(gl, ${chaine('§OMBRE_SOMMETS§')}, ${chaine('§OMBRE_PIXELS§')});
   const ombrePeau = programme(gl, ${chaine('§OMBRE_SOMMETS_PEAU§')}, ${chaine('§OMBRE_PIXELS§')});
   const ombreInst = programme(gl, ${chaine('§OMBRE_SOMMETS_INSTANCES§')}, ${chaine('§OMBRE_PIXELS§')});
@@ -909,9 +921,12 @@ function moteur3d(toile, redessiner) {
   const preparerMatiere = () => {
     if (matiere) return matiere;
     matiere = {
-      formes: programme(gl, ${chaine('§SOMMETS_R1§')}, ${chaine('§PIXELS_R1§')}),
-      formesPeau: programme(gl, ${chaine('§SOMMETS_PEAU_R1§')}, ${chaine('§PIXELS_R1§')}),
-      formesInst: programme(gl, ${chaine('§SOMMETS_INSTANCES_R1§')}, ${chaine('§PIXELS_R1§')}),
+      formes: programme(gl, ${chaine('§SOMMETS_R1§')}, ${chaine('§PIXELS_R1§')}), // @!realiste
+      formesPeau: programme(gl, ${chaine('§SOMMETS_PEAU_R1§')}, ${chaine('§PIXELS_R1§')}), // @!realiste
+      formesInst: programme(gl, ${chaine('§SOMMETS_INSTANCES_R1§')}, ${chaine('§PIXELS_R1§')}), // @!realiste
+      formes: programme(gl, ${chaine('§SOMMETS_R1§')}, hd ? ${chaine('§PIXELS_R1_HD§')} : ${chaine('§PIXELS_R1§')}), // @realiste
+      formesPeau: programme(gl, ${chaine('§SOMMETS_PEAU_R1§')}, hd ? ${chaine('§PIXELS_R1_HD§')} : ${chaine('§PIXELS_R1§')}), // @realiste
+      formesInst: programme(gl, ${chaine('§SOMMETS_INSTANCES_R1§')}, hd ? ${chaine('§PIXELS_R1_HD§')} : ${chaine('§PIXELS_R1§')}), // @realiste
       ombre: programme(gl, ${chaine('§OMBRE_SOMMETS_DECOUPE§')}, ${chaine('§OMBRE_PIXELS_DECOUPE§')}),
       ombrePeau: programme(gl, ${chaine('§OMBRE_SOMMETS_PEAU_DECOUPE§')}, ${chaine('§OMBRE_PIXELS_DECOUPE§')}),
       ombreInst: programme(gl, ${chaine('§OMBRE_SOMMETS_INSTANCES_DECOUPE§')}, ${chaine('§OMBRE_PIXELS_DECOUPE§')}),
@@ -1212,8 +1227,10 @@ function moteur3d(toile, redessiner) {
     for (const v of (moteur.vuesDessus ?? new Map()).values()) libererVueDessus(gl, v);
     moteur.vuesDessus?.clear();
     if (moteur.copieDessus) { gl.deleteProgram(moteur.copieDessus.p); moteur.copieDessus = undefined; }
+    moteur.chaine?.detruire(); // @realiste
   };
   const moteur = { gl, formes, formesPeau, formesInst, ciel, ombre, ombrePeau, ombreInst, uboOs, tamponOs, geometries, geometrieR1, preparerMatiere, blanc, normaleNeutre, ombreVide, cubeVide, preparerOmbres, chargerCubeCiel, texture, tampons, tuilesTerrains, lotsInstances, drainerEnvoisGpu, acquerirRessource, libererZone, detruireTout };
+  if (hd) moteur.chaine = chaineRealiste(gl, hd, programme, redessiner); // @realiste
   // @mesures:debut
   moteur.texturesOctets = () => texturesOctets;
   moteur.taillesTextures = taillesTextures;
@@ -1910,6 +1927,17 @@ function dessiner(m, etat, options, listeBrute, toile) {
   gl.viewport(0, 0, largeur, hauteur);
   const fond = options.fond ? lineaire(options.fond(), [0, 0, 0]).map((v) => Math.pow(v, 1 / 2.2)) : null;
   gl.clearColor(fond ? fond[0] : 0, fond ? fond[1] : 0, fond ? fond[2] : 0, fond || options.ciel || cielForme ? 1 : 0);
+  // @realiste:debut
+  // Le rendu réaliste : la scène est dessinée dans sa texture en haute dynamique (le fond en lumière linéaire).
+  const chaineImage = m.chaine;
+  if (chaineImage) {
+    chaineImage.mesurer = Boolean(options.mesurer);
+    chaineImage.idMesures = options.id;
+    chaineImage.commencer(largeur, hauteur);
+    const fondLin = options.fond ? lineaire(options.fond(), [0, 0, 0]) : [0, 0, 0];
+    gl.clearColor(fondLin[0], fondLin[1], fondLin[2], fond || options.ciel || cielForme ? 1 : 0);
+  }
+  // @realiste:fin
   gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
   if (pano || cielPhysique || options.ciel) {
     gl.disable(gl.DEPTH_TEST);
@@ -2205,7 +2233,8 @@ function dessiner(m, etat, options, listeBrute, toile) {
       }
       const e = nombre(f.e, 1);
       try {
-        dessin({ gl, vueProjection: vp, camera: oeil, modele: depuisTRS([nombre(f.x), nombre(f.y), nombre(f.z)], quaternionDe(nombre(f.rx), nombre(f.ry), nombre(f.rz)), [e, e, e]), temps, reglages: f.r ?? {} });
+        dessin({ gl, vueProjection: vp, camera: oeil, modele: depuisTRS([nombre(f.x), nombre(f.y), nombre(f.z)], quaternionDe(nombre(f.rx), nombre(f.ry), nombre(f.rz)), [e, e, e]), temps, reglages: f.r ?? {} }); // @!realiste
+        dessin({ gl, vueProjection: vp, camera: oeil, modele: depuisTRS([nombre(f.x), nombre(f.y), nombre(f.z)], quaternionDe(nombre(f.rx), nombre(f.ry), nombre(f.rz)), [e, e, e]), temps, reglages: f.r ?? {}, lineaire: Boolean(m.chaine) }); // @realiste
       } catch (erreur) {
         if (!signalees.has('natif!' + f.n)) { signalees.add('natif!' + f.n); signalerErreur(erreur); }
       }
@@ -2234,7 +2263,21 @@ function dessiner(m, etat, options, listeBrute, toile) {
       gl.bindVertexArray(null);
     }
   };
-  passeCouleur(etat.vueProjection, camera.oeil, true);
+  passeCouleur(etat.vueProjection, camera.oeil, true); // @!realiste
+  passeCouleur(chaineImage ? chaineImage.decaler(etat.vueProjection) : etat.vueProjection, camera.oeil, true); // @realiste
+  // @realiste:debut
+  // Les passes d'image, jusqu'à l'écran : la mise au point suit sa fiche (ou sa distance) à chaque image.
+  if (chaineImage) {
+    const map = liste.find((f) => f.g === 'map');
+    let miseAuPoint = null;
+    if (map) {
+      const b = map.s ? boite3d(map.s) : undefined;
+      const nette = b ? Math.hypot(b.c[0] - camera.oeil[0], b.c[1] - camera.oeil[1], b.c[2] - camera.oeil[2]) : Math.max(0.05, nombre(map.d, 10));
+      miseAuPoint = { nette, flou: clamp(nombre(map.fl, ${FLOU_DEFAUT}), 0, 1) };
+    }
+    chaineImage.terminer({ vueProjection: etat.vueProjection, invVueProjection: invVueProj, projection, invProjection: inverser(projection), miseAuPoint, largeurEcran: largeur, hauteurEcran: hauteur });
+  }
+  // @realiste:fin
   dessinerVuesDessus(m, liste, listeBrute, toile, largeur, hauteur, fond, passeCouleur);
   // @mesures:debut
   if (options.mesurer) {
@@ -2282,7 +2325,8 @@ function dessinerVuesDessus(m, liste, listeBrute, toile, largeur, hauteur, fond,
     let v = m.vuesDessus.get(f.k);
     if (!v || v.tl !== tl || v.th !== th) {
       if (v) libererVueDessus(gl, v);
-      v = creerVueDessus(gl, tl, th);
+      v = creerVueDessus(gl, tl, th); // @!realiste
+      v = creerVueDessus(gl, tl, th, Boolean(m.chaine)); // @realiste
       m.vuesDessus.set(f.k, v);
     }
     if (redessiner || !v.pret) {
@@ -2295,7 +2339,8 @@ function dessinerVuesDessus(m, liste, listeBrute, toile, largeur, hauteur, fond,
       const vp = multiplier(perspective(CHAMP_VUE_DESSUS, tl / th, PROCHE_VUE_DESSUS, h + LOIN_VUE_DESSUS), matriceVueDessus(oeil[0], oeil[1], oeil[2]));
       gl.bindFramebuffer(gl.FRAMEBUFFER, v.fbo);
       gl.viewport(0, 0, tl, th);
-      const c = fond ?? FOND_VUE_DESSUS;
+      const c = fond ?? FOND_VUE_DESSUS; // @!realiste
+      const c = m.chaine ? fondVueDessusHd(fond ?? FOND_VUE_DESSUS) : fond ?? FOND_VUE_DESSUS; // @realiste
       gl.clearColor(c[0], c[1], c[2], 1);
       gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
       gl.enable(gl.DEPTH_TEST);
@@ -2316,10 +2361,12 @@ function dessinerVuesDessus(m, liste, listeBrute, toile, largeur, hauteur, fond,
 }
 
 /** La texture d'une vue de dessus (couleur, profondeur) et son framebuffer. */
-function creerVueDessus(gl, tl, th) {
+function creerVueDessus(gl, tl, th) { // @!realiste
+function creerVueDessus(gl, tl, th, hd = false) { // @realiste
   const tex = gl.createTexture();
   gl.bindTexture(gl.TEXTURE_2D, tex);
-  gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA8, tl, th, 0, gl.RGBA, gl.UNSIGNED_BYTE, null);
+  gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA8, tl, th, 0, gl.RGBA, gl.UNSIGNED_BYTE, null); // @!realiste
+  gl.texImage2D(gl.TEXTURE_2D, 0, hd ? gl.RGBA16F : gl.RGBA8, tl, th, 0, gl.RGBA, hd ? gl.HALF_FLOAT : gl.UNSIGNED_BYTE, null); // @realiste
   gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
   gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
   gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
@@ -2344,8 +2391,17 @@ function libererVueDessus(gl, v) {
 /** La recopie d'une texture dans le viewport courant : un triangle qui le couvre, sans profondeur. */
 const COPIE_SOMMETS = ${JSON.stringify(GLSL_COPIE_SOMMETS)};
 const COPIE_PIXELS = ${JSON.stringify(GLSL_COPIE_PIXELS)};
+// @realiste:debut
+/** Une vue de dessus d'une scène réaliste : dessinée en haute dynamique, finie à la recopie comme avant (Reinhard, gamma). */
+const COPIE_PIXELS_HD = ${JSON.stringify(GLSL_COPIE_PIXELS_HD)};
+/** Le fond d'une vue de dessus en haute dynamique : la valeur que Reinhard puis le gamma ramènent à la couleur écrite. */
+function fondVueDessusHd(c) {
+  return c.map((v) => { const l = Math.min(0.95, Math.pow(v, 2.2)); return l / (1 - l); });
+}
+// @realiste:fin
 function copierVueDessus(gl, m, tex) {
-  m.copieDessus ??= programme(gl, COPIE_SOMMETS, COPIE_PIXELS);
+  m.copieDessus ??= programme(gl, COPIE_SOMMETS, COPIE_PIXELS); // @!realiste
+  m.copieDessus ??= programme(gl, COPIE_SOMMETS, m.chaine ? COPIE_PIXELS_HD : COPIE_PIXELS); // @realiste
   gl.disable(gl.DEPTH_TEST);
   gl.useProgram(m.copieDessus.p);
   gl.activeTexture(gl.TEXTURE0);
@@ -2432,7 +2488,8 @@ export function scene3dHumalis(toile, options) {
     dessin = requestAnimationFrame(() => {
       dessin = 0;
       try {
-        m ??= moteur3d(toile, redessiner);
+        m ??= moteur3d(toile, redessiner); // @!realiste
+        m ??= moteur3d(toile, redessiner, options.realiste); // @realiste
         dessiner(m, etat, options, liste, toile);
       } catch (erreur) {
         signalerErreur(erreur);
@@ -2537,20 +2594,24 @@ export function scene3dHumalis(toile, options) {
   .replaceAll(JSON.stringify('§OMBRE_SOMMETS_DECOUPE§'), JSON.stringify(GLSL_OMBRE_SOMMETS_DECOUPE))
   .replaceAll(JSON.stringify('§OMBRE_SOMMETS_PEAU_DECOUPE§'), JSON.stringify(GLSL_OMBRE_SOMMETS_PEAU_DECOUPE))
   .replaceAll(JSON.stringify('§OMBRE_SOMMETS_INSTANCES_DECOUPE§'), JSON.stringify(GLSL_OMBRE_SOMMETS_INSTANCES_DECOUPE))
-  .replaceAll(JSON.stringify('§OMBRE_PIXELS_DECOUPE§'), JSON.stringify(GLSL_OMBRE_PIXELS_DECOUPE));
+  .replaceAll(JSON.stringify('§OMBRE_PIXELS_DECOUPE§'), JSON.stringify(GLSL_OMBRE_PIXELS_DECOUPE))
+  .replaceAll(JSON.stringify('§PIXELS_HD§'), JSON.stringify(GLSL_PIXELS_HD))
+  .replaceAll(JSON.stringify('§PIXELS_R1_HD§'), JSON.stringify(GLSL_PIXELS_R1_HD))
+  .replaceAll(JSON.stringify('§CIEL_PIXELS_HD§'), JSON.stringify(GLSL_CIEL_PIXELS_HD));
 
-export const JEUX3D_JS = filtrerMesures(JEUX3D_JS_SOURCE, false);
-export const jeux3dJs = (avecMesures = false): string => filtrerMesures(JEUX3D_JS_SOURCE, avecMesures);
+export const JEUX3D_JS = filtrerRealiste(filtrerMesures(JEUX3D_JS_SOURCE, false), false);
+/** Le module, avec ou sans les mesures (`// @mesures`) et le rendu réaliste (`// @realiste`, palier R2). */
+export const jeux3dJs = (avecMesures = false, avecRealiste = false): string => filtrerRealiste(filtrerMesures(JEUX3D_JS_SOURCE, avecMesures), avecRealiste);
 
 // ─── Les formes 3d en JavaScript ───
 
-const GENRES_3D_JS: Partial<Record<FormeRI['genre'], string>> = { vue: 'vue', poursuite: 'suit', modele: 'mod', modeles: 'mods', cube: 'cube', sphere: 'sphere', plan: 'plan', terrain: 'terrain', zone: 'zone', morceau: 'morceau', soleil: 'soleil', lumiere: 'lum', ambiante: 'amb', natif: 'natif', vehicule: 'veh', personnage: 'perso', ciel: 'ciel', brouillard: 'brouillard', navigation: 'nav', son: 'son', acoustique: 'acoustique' };
+const GENRES_3D_JS: Partial<Record<FormeRI['genre'], string>> = { vue: 'vue', poursuite: 'suit', modele: 'mod', modeles: 'mods', cube: 'cube', sphere: 'sphere', plan: 'plan', terrain: 'terrain', zone: 'zone', morceau: 'morceau', soleil: 'soleil', lumiere: 'lum', ambiante: 'amb', natif: 'natif', vehicule: 'veh', personnage: 'perso', ciel: 'ciel', brouillard: 'brouillard', navigation: 'nav', son: 'son', acoustique: 'acoustique', miseAuPoint: 'map' };
 
 /** Une forme 3d en objet court : { g, x, y, z, … } (voir `dessiner` dans JEUX3D_JS). */
 export function forme3dJs(f: FormeRI, t: TraduireJs, racine: '/' | '' = '/'): string {
   const x = (v: Valeur | undefined) => (v ? t.x(v) : undefined);
   if (f.genre === 'navigation') return `{ g: 'nav'${f.carteNavigation !== undefined ? `, nv: ${chaine(`${racine}navigation/${f.carteNavigation}`)}` : ''} }`;
-  const sansPlace = f.genre === 'soleil' || f.genre === 'ambiante' || f.genre === 'poursuite' || f.genre === 'ciel' || f.genre === 'brouillard' || f.genre === 'modeles' || f.genre === 'acoustique' || (f.genre === 'son' && f.suivi !== undefined);
+  const sansPlace = f.genre === 'soleil' || f.genre === 'ambiante' || f.genre === 'poursuite' || f.genre === 'ciel' || f.genre === 'brouillard' || f.genre === 'modeles' || f.genre === 'acoustique' || f.genre === 'miseAuPoint' || (f.genre === 'son' && f.suivi !== undefined);
   const champs: [string, string | undefined][] = [
     ['g', chaine(GENRES_3D_JS[f.genre] ?? f.genre)],
     ['x', sansPlace ? undefined : x(f.x)],
@@ -2629,6 +2690,8 @@ export function forme3dJs(f: FormeRI, t: TraduireJs, racine: '/' | '' = '/'): st
     ['tj', f.genre === 'morceau' && f.toujours ? 'true' : undefined],
     // Niveau 5F : la carte navigable de la scène (sur la ligne « navigation ») ou d'un morceau.
     ['nv', f.carteNavigation !== undefined ? chaine(`${racine}navigation/${f.carteNavigation}`) : undefined],
+    // Palier R2 : le flou de la mise au point (la fiche nette dans « s », la distance dans « d »).
+    ['fl', x(f.flou)],
   ];
   return `{ ${champs.filter(([, v]) => v !== undefined).map(([k, v]) => `${k}: ${v}`).join(', ')} }`;
 }
@@ -2688,11 +2751,25 @@ export function reglagesScene3dJs(scene: SceneRI, t: TraduireJs, extra: { boucle
     ...(extra.souris ? ['capturer: true'] : []),
     ...(extra.mesurer ? ['mesurer: true'] : []),
     ...(extra.bandeauMesures ? ['bandeauMesures: true', `placeMesures: ${chaine(extra.placeMesures ?? 'haut-droite')}`] : []),
+    // Palier R2 : la chaîne d'image et ses réglages (absents sans « rendu realiste »).
+    ...(scene.realiste ? [`realiste: ${realisteJs(scene.realiste, racine)}`] : []),
     // Niveau 4 : le monde de la physique (Jolt), sa gravité relue à chaque pas.
     ...(scene.physique ? [`monde: mondePhysique(() => ${scene.gravite ? t.x(scene.gravite) : '9.81'})`] : []),
     `get materiaux() { return ${materiauxJs(scene.materiaux, t, racine)}; }`,
     `dessiner: () => ${formes3dJs(scene.corps, t, racine)}`,
   ].join(', ');
+}
+
+/** Les réglages du rendu réaliste en objet : { exposition, halo, sansHalo, sansContact, etalonnage (le .hlut), force }. */
+function realisteJs(r: NonNullable<SceneRI['realiste']>, racine: '/' | ''): string {
+  const champs = [
+    r.exposition !== undefined ? `exposition: ${r.exposition}` : '',
+    r.halo !== undefined ? `halo: ${r.halo}` : '',
+    r.sansHalo ? 'sansHalo: true' : '',
+    r.sansContact ? 'sansContact: true' : '',
+    r.etalonnage ? `etalonnage: ${chaine(`${racine}etalonnages/${nomDeLaCopie(r.etalonnage.fichier)}.hlut`)}, force: ${r.etalonnage.force}` : '',
+  ].filter(Boolean);
+  return `{ ${champs.join(', ')} }`;
 }
 
 /**

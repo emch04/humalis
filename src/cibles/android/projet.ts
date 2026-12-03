@@ -13,6 +13,8 @@ import { emploieLeSon3d, lisezmoiSon3d } from '../commun/son-natif.js';
 import { JEUX_KT, cartesKotlin } from './jeux.js';
 import { JEUX3D_KT, dessins3dKotlin } from './jeux3d.js';
 import { MESURES_KT, emploieLesMesures, filtrerMesures } from '../commun/mesures-scene.js';
+import { emploieLeRenduRealiste, filtrerRealiste } from '../commun/rendu-realiste.js';
+import { realisteKotlin } from './rendu-realiste.js';
 import { NAVIGATION_KOTLIN } from '../commun/navigation3d.js';
 import { CMAKE_TEXTURES_ANDROID, TEXTURES_CPP, TEXTURES_H, TEXTURES_JNI_CPP, emploieDesTexturesKtx2 } from '../commun/textures-natif.js';
 import { CARTE_KT } from './gpu.js';
@@ -1092,8 +1094,10 @@ export function genererProjetAndroid(complete: Application, options: OptionsAndr
   // Les jeux : scènes, « a chaque image », clavier, manettes, doigt et sons (jeux.ts). Une scène 3d s'en sert aussi
   // (couleurs, vue de dessus), même sans logique de jeu.
   const avecMesures = Boolean(options.mesurer) || emploieLesMesures(application);
+  // Le rendu réaliste (palier R2) : seulement si une scène a « rendu realiste ».
+  const avecRealiste = emploieLeRenduRealiste(application);
   if (/\b(SceneHumalis|Scene3dHumalis|JeuHumalis|boucleDeJeu|ParDessusHumalis|MesuresHumalis|BandeauMesuresHumalis)\b/.test(codePages)) {
-    if (avecMesures) ecrireCode('Mesures.kt', kotlin(paquet, MESURES_KT));
+    if (avecMesures) ecrireCode('Mesures.kt', kotlin(paquet, filtrerRealiste(MESURES_KT, avecRealiste)));
   }
   if (/\b(SceneHumalis|Scene3dHumalis|JeuHumalis|boucleDeJeu|ParDessusHumalis)\b/.test(codePages)) {
     ecrireCode('Jeux.kt', kotlin(paquet, filtrerMesures(JEUX_KT, avecMesures)));
@@ -1102,7 +1106,8 @@ export function genererProjetAndroid(complete: Application, options: OptionsAndr
   }
   // La 3d : OpenGL ES 3.0 (jeux3d.ts), les dessins écrits à la main et leur registre.
   if (/\bScene3dHumalis\b/.test(codePages)) {
-    ecrireCode('Jeux3D.kt', kotlin(paquet, filtrerMesures(JEUX3D_KT, avecMesures)));
+    ecrireCode('Jeux3D.kt', kotlin(paquet, filtrerRealiste(filtrerMesures(JEUX3D_KT, avecMesures), avecRealiste)));
+    if (avecRealiste) ecrireCode('Realiste.kt', kotlin(paquet, realisteKotlin(avecMesures)));
     // Les chemins (niveau 5F) : la scène charge les cartes navigables, les pages y cherchent leurs chemins.
     ecrireCode('Navigation3D.kt', kotlin(paquet, NAVIGATION_KOTLIN));
     ecrireCode('DessinsHumalis.kt', kotlin(paquet, dessins3dKotlin(application.dessins3d)));
@@ -1241,8 +1246,8 @@ export function genererProjetAndroid(complete: Application, options: OptionsAndr
       if (info.contenu !== undefined) fichiers.set(`app/src/main/assets/${cheminPropre(chemin)}`, contenuBinaire(info.contenu));
       continue;
     }
-    const copie = nomDeLaCopie(chemin) + (info.genre === 'modele' ? '.hmod' : info.genre === 'ciel' ? '.hciel' : info.genre === 'terrain' ? '.hterr' : '');
-    const fichier = ressources.get(copie) ?? ressources.get(chemin) ?? (info.genre === 'modele' || info.genre === 'terrain' || info.genre === 'morceau' || info.genre === 'navigation' ? copie.replace(/[^A-Za-z0-9._-]/g, '_') : undefined);
+    const copie = nomDeLaCopie(chemin) + (info.genre === 'modele' ? '.hmod' : info.genre === 'ciel' ? '.hciel' : info.genre === 'terrain' ? '.hterr' : info.genre === 'etalonnage' ? '.hlut' : '');
+    const fichier = ressources.get(copie) ?? ressources.get(chemin) ?? (info.genre === 'modele' || info.genre === 'terrain' || info.genre === 'morceau' || info.genre === 'navigation' || info.genre === 'etalonnage' ? copie.replace(/[^A-Za-z0-9._-]/g, '_') : undefined);
     if (fichier && info.contenu !== undefined) fichiers.set(`app/src/main/assets/${fichier}`, contenuBinaire(info.contenu));
   }
 

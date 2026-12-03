@@ -465,6 +465,42 @@ export const ENTREES_JEUX: EntreeVocabulaire[] = [
     exemple: GARAGE('        brouillard entre 30 et 180 metres avec couleur "#c9d9e8"\n' + CUBE3D),
   }),
   mot({
+    mot: 'rendu realiste', categorie: 'element', concept: 'jeuTroisD.renduRealiste', contextes: ['tournure'],
+    cibles: jeu('scène en haute dynamique (RGBA16F) puis passes d’image : ombre de contact, lissage temporel, exposition automatique, halo, AgX'),
+    description: '« rendu realiste » (une ligne par scène 3d) : l’image de cinéma — haute dynamique, rendu filmique des couleurs (AgX), exposition automatique, halo autour des lumières fortes et des lueurs, ombre de contact, lissage des bords ; sur téléphone, halo et ombre de contact à demi-résolution, et la résolution du rendu baisse un peu (jusqu’à 70 %) avant que l’image ne saccade. Réglages : « avec exposition 1,2 » (fixe, coupe l’automatique), « et halo 0,6 » (0 à 1) ; « sans halo », « sans ombre de contact ». Sans cette ligne, la scène garde son rendu et son coût.',
+    exemple: GARAGE('        rendu realiste avec halo 0,6\n' + CUBE3D),
+  }),
+  mot({
+    mot: 'mise au point', categorie: 'element', concept: 'jeuTroisD.miseAuPoint', contextes: ['tournure'],
+    cibles: jeu('profondeur de champ : cercle de confusion selon la distance, flou en spirale à demi-résolution'),
+    description: '« mise au point sur voiture avec flou 0,4 » (suit la fiche à chaque image) ou « mise au point a 12 metres » : ce qui est à cette distance reste net, le reste se brouille comme sur une photo. Le flou va de 0 à 1 (0,5 sans réglage). Demande « rendu realiste » dans la scène.',
+    exemple: GARAGE('        rendu realiste\n        mise au point sur voiture avec flou 0,4\n' + CUBE3D),
+  }),
+  mot({
+    mot: 'etalonnage', categorie: 'element', concept: 'jeuTroisD.etalonnage', contextes: ['tournure'],
+    cibles: jeu('table de couleurs .cube convertie en texture 3D (.hlut) à la compilation, appliquée après le rendu filmique'),
+    description: '« etalonnage "soir-dore.cube" » ou « etalonnage "soir-dore.cube" a 60 % » : l’ambiance de couleur d’un film, tirée d’une table .cube (Blender, DaVinci Resolve, logiciels photo), mêlée à l’image selon sa force (100 % sans elle). Demande « rendu realiste » dans la scène.',
+    exemple: GARAGE('        rendu realiste\n        etalonnage "soir-dore.cube" a 60 %\n' + CUBE3D),
+  }),
+  mot({
+    mot: 'halo', categorie: 'option', concept: 'jeuTroisD.halo', contextes: ['tournure'],
+    cibles: jeu('halo (bloom) : descente et remontée en 5 niveaux (4 sur téléphone), mêlé à l’image'),
+    description: '« rendu realiste avec halo 0,6 » : la force du halo autour des lumières fortes et des lueurs, de 0 à 1 (0,4 sans réglage) ; « rendu realiste sans halo » le retire.',
+    exemple: GARAGE('        rendu realiste avec halo 0,6\n' + CUBE3D),
+  }),
+  mot({
+    mot: 'contact', categorie: 'option', concept: 'jeuTroisD.ombreDeContact', contextes: ['tournure'],
+    cibles: jeu('occlusion ambiante à l’écran (8 échantillons, moyennés par le lissage)'),
+    description: '« rendu realiste sans ombre de contact » : retire l’ombre de contact, l’assombrissement des recoins et des objets posés que le rendu réaliste ajoute.',
+    exemple: GARAGE('        rendu realiste sans ombre de contact\n' + CUBE3D),
+  }),
+  mot({
+    mot: 'flou', categorie: 'option', concept: 'jeuTroisD.flou', contextes: ['tournure'],
+    cibles: jeu('force de la profondeur de champ (rayon du flou)'),
+    description: '« mise au point sur voiture avec flou 0,4 » : la force du flou hors de la distance nette, de 0 à 1 (0,5 sans réglage).',
+    exemple: GARAGE('        rendu realiste\n        mise au point a 12 metres avec flou 0,4\n' + CUBE3D),
+  }),
+  mot({
     mot: 'fondu', categorie: 'option', concept: 'jeuTroisD.fondu', contextes: ['tournure'],
     cibles: jeu('transition douce (slerp sur les os) lors d’un changement d’animation d’un modèle 3d'),
     description: '« modele "voyageur.glb" a … avec animation allure en fondu de 0,25 seconde » : glisse doucement de l’ancienne pose vers la nouvelle pendant la durée indiquée (en secondes ou millisecondes) quand l’animation change.',

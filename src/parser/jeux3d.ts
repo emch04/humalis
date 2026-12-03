@@ -35,6 +35,7 @@ import { analyserFormeInstances, lireOptionModeleLointain } from './instances.js
 import { analyserFormeSon } from './son3d.js';
 import { analyserFormeZone } from './zones.js';
 import { analyserFormeNavigation } from './navigation3d.js';
+import { analyserFormeMiseAuPoint } from './rendu-realiste.js';
 
 /** Ce que le parser prête à la 3D. */
 export interface Outils3d {
@@ -141,6 +142,9 @@ export function analyserForme3d(flux: FluxTokens, outils: Outils3d): FormeScene 
   if (zone) return zone;
   const navigation = analyserFormeNavigation(flux, outils);
   if (navigation) return navigation;
+  // Palier R2 du rendu réaliste (phrase 65) : « mise au point sur voiture avec flou 0,4 », « mise au point a 12 metres ».
+  const miseAuPoint = analyserFormeMiseAuPoint(flux, outils.expression);
+  if (miseAuPoint) return miseAuPoint;
   const token = flux.actuel();
   const zero: Expression = { type: 'Nombre', valeur: 0, ligne: token.ligne };
   const base = { type: 'FormeScene' as const, x: zero, y: zero, ligne: token.ligne };

@@ -565,7 +565,7 @@ export class GenerateurBloc implements HoteActions {
       const avecMesures = Boolean(n.mesurer || n.bandeauMesures || this.ctx.mesurer);
       // Niveau 4 : le monde de la physique (Jolt), et sa gravité relue à chaque image.
       const physique = n.physique ? `, physique: () => new MondePhysiqueHumalis(), gravite: () => ${n.gravite ? this.x.enNombre(n.gravite) : '9.81'}` : '';
-      return `new Scene3dHumalis(${chaineCs(n.id)}, ${n.largeur}, ${n.hauteur}, () => ${this.x.enTexte(n.description)}, ${n.fond ? `() => ${this.x.enTexte(n.fond)}` : 'null'}, ${n.ciel ? 'true' : 'false'}, ${souris ? 'true' : 'false'}, () => new System.Collections.Generic.Dictionary<string, Materiau3dJeu> { ${materiaux.join(', ')} }, ${formes3d}${physique}${avecMesures ? ', mesurer: true' : ''})`;
+      return `new Scene3dHumalis(${chaineCs(n.id)}, ${n.largeur}, ${n.hauteur}, () => ${this.x.enTexte(n.description)}, ${n.fond ? `() => ${this.x.enTexte(n.fond)}` : 'null'}, ${n.ciel ? 'true' : 'false'}, ${souris ? 'true' : 'false'}, () => new System.Collections.Generic.Dictionary<string, Materiau3dJeu> { ${materiaux.join(', ')} }, ${formes3d}${physique}${avecMesures ? ', mesurer: true' : ''}${n.realiste ? `, realiste: ${realisteCsRI(n.realiste)}` : ''})`;
     }
     const avecMesures = Boolean(n.mesurer || n.bandeauMesures || this.ctx.mesurer);
     const touche = this.touchesScene.get(n.id);
@@ -599,8 +599,8 @@ export class GenerateurBloc implements HoteActions {
   /** Une forme d'une scène 3d : Forme3dJeu (Humalis/Jeux3D.cs). */
   private forme3dCs(f: FormeRI): string {
     const n = (v: Valeur | undefined) => (v ? this.x.enNombre(v) : undefined);
-    const genre = { vue: 'vue', poursuite: 'suit', modele: 'mod', modeles: 'mods', cube: 'cube', sphere: 'sphere', plan: 'plan', terrain: 'terrain', zone: 'zone', morceau: 'morceau', soleil: 'soleil', lumiere: 'lum', ambiante: 'amb', natif: 'natif', ciel: 'ciel', brouillard: 'brouillard', vehicule: 'veh', personnage: 'perso', navigation: 'nav' }[f.genre as string] ?? f.genre;
-    const sansPlace = f.genre === 'navigation' || f.genre === 'soleil' || f.genre === 'ambiante' || f.genre === 'poursuite' || f.genre === 'ciel' || f.genre === 'brouillard' || f.genre === 'modeles' || f.genre === 'acoustique' || (f.genre === 'son' && f.suivi !== undefined);
+    const genre = { vue: 'vue', poursuite: 'suit', modele: 'mod', modeles: 'mods', cube: 'cube', sphere: 'sphere', plan: 'plan', terrain: 'terrain', zone: 'zone', morceau: 'morceau', soleil: 'soleil', lumiere: 'lum', ambiante: 'amb', natif: 'natif', ciel: 'ciel', brouillard: 'brouillard', vehicule: 'veh', personnage: 'perso', navigation: 'nav', miseAuPoint: 'map' }[f.genre as string] ?? f.genre;
+    const sansPlace = f.genre === 'navigation' || f.genre === 'miseAuPoint' || f.genre === 'soleil' || f.genre === 'ambiante' || f.genre === 'poursuite' || f.genre === 'ciel' || f.genre === 'brouillard' || f.genre === 'modeles' || f.genre === 'acoustique' || (f.genre === 'son' && f.suivi !== undefined);
     const champs: [string, string | undefined][] = [
       ['Genre', chaineCs(genre)],
       ['X', sansPlace ? undefined : n(f.x)], ['Y', sansPlace ? undefined : n(f.y)], ['Z', n(f.z)],
@@ -621,6 +621,7 @@ export class GenerateurBloc implements HoteActions {
       ['Ph', f.physique ? (f.physique === 'mobile' ? '1' : '0') : undefined],
       ['K', f.physique || f.genre === 'son' ? String(f.cle ?? f.ligne) : f.genre === 'dessus' ? String(f.cle ?? 0) : undefined],
       ['HauteurVue', f.genre === 'dessus' ? n(f.distance) : undefined],
+      ['Flou', f.genre === 'miseAuPoint' ? n(f.flou) : undefined],
       ['Masse', n(f.masse)], ['Rebond', n(f.rebond)], ['Frottement', n(f.frottement)],
       ['Roues', f.roues ? String(f.roues.nombre) : undefined], ['RayonRoues', f.roues ? n(f.roues.rayon) : undefined],
       ['St', f.sansTraverser ? 'true' : undefined],
@@ -1101,3 +1102,15 @@ export type { Valeur };
 
 /** « gauche » → « Gauche » : le nom de la méthode d'un geste. */
 const pascalSens = (sens: string | undefined) => (sens ? sens[0].toUpperCase() + sens.slice(1) : '');
+
+/** Les réglages du rendu réaliste (palier R2) : ReglagesRealisteHumalis (Humalis/Realiste.cs). */
+function realisteCsRI(r: NonNullable<SceneRI['realiste']>): string {
+  const reel = (n: number) => (Number.isInteger(n) ? `${n}.0` : String(n));
+  return `new ReglagesRealisteHumalis(${[
+    r.exposition !== undefined ? `Exposition: ${reel(r.exposition)}` : '',
+    r.halo !== undefined ? `Halo: ${reel(r.halo)}` : '',
+    r.sansHalo ? 'SansHalo: true' : '',
+    r.sansContact ? 'SansContact: true' : '',
+    r.etalonnage ? `Etalonnage: ${chaineCs(`${nomDeLaCopie(r.etalonnage.fichier)}.hlut`)}, Force: ${reel(r.etalonnage.force)}` : '',
+  ].filter(Boolean).join(', ')})`;
+}

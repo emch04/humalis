@@ -9,11 +9,12 @@
  */
 import { nomDeLaCopie } from './medias.js';
 import type { Expression, Instruction, Test as TestAst } from '../parser/ast.js';
-import type { FormeScene, ParDessusScene, PhysiqueJeu, PlaceEcran, Scene, SonJeu, TournerCamera, ValeurJeu, VueDessus } from '../parser/ast-jeux.js';
+import type { Etalonnage, FormeScene, ParDessusScene, RenduRealiste, PhysiqueJeu, PlaceEcran, Scene, SonJeu, TournerCamera, ValeurJeu, VueDessus } from '../parser/ast-jeux.js';
 import { ROLES_PHYSIQUES, SCENES_PHYSIQUES, type RolePhysique } from '../analyse/physique.js';
 import { ECART_IMAGE, idScene, sceneDuTest, toucheTenue, TYPE_POINT, ROTATIONS_EN_RADIANS, MATERIAUX_DES_SCENES, SCENES_MESUREES } from '../analyse/jeux.js';
 import type { Action, Gestionnaire, NoeudVue, Valeur } from './types.js';
 import { estFichierLocal, fichierDuDecor } from './medias.js';
+import { nombreEcrit } from '../analyse/rendu-realiste.js';
 
 export { ECART_IMAGE, idScene };
 
@@ -44,7 +45,22 @@ export interface SceneRI {
   bandeauMesures?: true;
   /** Niveau 6 (phrase 59) : vrai si le bandeau est demandé ou si « mesures de la scene » lit cette scène. */
   mesurer?: true;
+  /** Palier R2 du rendu réaliste (phrases 63, 64 et 66) : la chaîne d'image et ses réglages. Absent sans « rendu realiste ». */
+  realiste?: ReglagesRealisteRI;
   ligne: number;
+}
+
+/**
+ * « rendu realiste avec exposition 1,2 et halo 0,6 », « … sans halo et sans ombre de contact », « etalonnage "…" a 60 % » :
+ * l'exposition fixe (sans elle : automatique), la force du halo (0 à 1), les effets retirés, la table d'étalonnage (le
+ * .cube écrit, converti en .hlut) et sa force de 0 à 1.
+ */
+export interface ReglagesRealisteRI {
+  exposition?: number;
+  halo?: number;
+  sansHalo?: true;
+  sansContact?: true;
+  etalonnage?: { fichier: string; force: number };
 }
 
 /** Une ligne de « par-dessus la scene » et sa place. */
@@ -192,6 +208,8 @@ export interface FormeRI {
   hauteurMarche?: Valeur;
   /** La carte navigable (« vallee.hnav ») de la scène, sur sa ligne « navigation », ou d'un morceau (« foret-nord.hscene.hnav »). */
   carteNavigation?: string;
+  /** Palier R2 : la mise au point (phrase 65) ; la fiche nette dans `suivi`, ou sa distance dans `distance`. */
+  flou?: Valeur;
   ligne: number;
 }
 
@@ -358,7 +376,27 @@ export function sceneDe(scene: Scene, t: Traduire): SceneRI {
     ...(parDessus ? { parDessus } : {}),
     ...(bandeauMesures ? { bandeauMesures: true as const } : {}),
     ...(mesurer ? { mesurer: true as const } : {}),
+    ...(scene.troisD ? realisteDe(scene) : {}),
     ligne: scene.ligne,
+  };
+}
+
+/** Les réglages du rendu réaliste (palier R2) : des nombres écrits, vérifiés par l'analyse. */
+function realisteDe(scene: Scene): { realiste?: ReglagesRealisteRI } {
+  const rendu = scene.corps.find((i): i is RenduRealiste => i.type === 'RenduRealiste');
+  if (!rendu) return {};
+  const etalonnage = scene.corps.find((i): i is Etalonnage => i.type === 'Etalonnage');
+  const exposition = nombreEcrit(rendu.exposition);
+  const halo = nombreEcrit(rendu.halo);
+  const force = etalonnage ? nombreEcrit(etalonnage.force) : undefined;
+  return {
+    realiste: {
+      ...(exposition !== undefined ? { exposition } : {}),
+      ...(halo !== undefined ? { halo } : {}),
+      ...(rendu.sansHalo ? { sansHalo: true as const } : {}),
+      ...(rendu.sansContact ? { sansContact: true as const } : {}),
+      ...(etalonnage ? { etalonnage: { fichier: etalonnage.fichier, force: force === undefined ? 1 : force / 100 } } : {}),
+    },
   };
 }
 
@@ -369,7 +407,7 @@ export function sceneDe(scene: Scene, t: Traduire): SceneRI {
  */
 function corpsEtParDessus(scene: Scene, t: Traduire): { corps: NoeudVue[]; parDessus?: EntreeParDessus[] } {
   const bloc = scene.corps.find((i): i is ParDessusScene => i.type === 'ParDessusScene');
-  const sansMeta = scene.corps.filter((i) => i.type !== 'ParDessusScene' && i.type !== 'MesuresScene');
+  const sansMeta = scene.corps.filter((i) => i.type !== 'ParDessusScene' && i.type !== 'MesuresScene' && i.type !== 'RenduRealiste' && i.type !== 'Etalonnage');
   if (!bloc) return { corps: t.vue(sansMeta) };
   const corps = t.vue(sansMeta);
   const entrees: EntreeParDessus[] = [];
@@ -498,6 +536,7 @@ export function formeDe(forme: FormeScene, t: Traduire): FormeRI {
     ...(forme.toujours ? decorDe(forme) : {}),
     ...(forme.penteMaximale ? { penteMaximale: t.valeur(forme.penteMaximale) } : {}),
     ...(forme.hauteurMarche ? { hauteurMarche: t.valeur(forme.hauteurMarche) } : {}),
+    ...(forme.flou ? { flou: t.valeur(forme.flou) } : {}),
     ...(forme.corps ? { corps: t.vue(forme.corps) } : {}),
     ...(forme.genre === 'texte' ? { taille: TAILLES_TEXTE[forme.taille ?? 'normale'] } : {}),
     ligne: forme.ligne,

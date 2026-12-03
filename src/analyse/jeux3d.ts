@@ -14,9 +14,10 @@ import { formeInstances } from './instances.js';
 import { formeSon3d } from './son3d.js';
 import { formeZone } from './zones.js';
 import { formeNavigation } from './navigation3d.js';
+import { formeMiseAuPoint } from './rendu-realiste.js';
 
 /** Les formes qui ne vivent que dans une scène 3d. */
-export const GENRES_3D: ReadonlySet<GenreForme> = new Set<GenreForme>(['vue', 'poursuite', 'modele', 'modeles', 'cube', 'sphere', 'plan', 'soleil', 'lumiere', 'ambiante', 'natif', 'vehicule', 'personnage', 'ciel', 'brouillard', 'terrain', 'zone', 'morceau', 'navigation', 'son', 'acoustique', 'repere']);
+export const GENRES_3D: ReadonlySet<GenreForme> = new Set<GenreForme>(['vue', 'poursuite', 'modele', 'modeles', 'cube', 'sphere', 'plan', 'soleil', 'lumiere', 'ambiante', 'natif', 'vehicule', 'personnage', 'ciel', 'brouillard', 'terrain', 'zone', 'morceau', 'navigation', 'son', 'acoustique', 'repere', 'miseAuPoint']);
 
 /** Les modèles acceptés : glTF 2.0, en un fichier (.glb) ou en JSON avec ses fichiers (.gltf). */
 export const EXTENSIONS_MODELES = /\.(glb|gltf)$/i;
@@ -66,6 +67,7 @@ export function forme3d(hote: Hote, forme: FormeScene, o: OutilsForme3d): void {
     ...(forme.direction ?? []).map((e): [string, Expression] => ['la direction du soleil', e]),
   ];
   if (forme.genre === 'navigation') return formeNavigation(hote, forme);
+  if (forme.genre === 'miseAuPoint') return formeMiseAuPoint(hote, forme, o);
   for (const [quoi, e] of nombres) if (e) o.nombre(e, `${quoi} est un nombre`);
   for (const [quoi, e] of [['la largeur', forme.largeur], ['la hauteur', forme.hauteur], ['la profondeur', forme.profondeur], ['le rayon', forme.rayon], ['l’échelle', forme.echelle], ['la distance de la caméra', forme.distance], ['la portée', forme.portee]] as const) positif(hote, e, quoi, forme.ligne);
   positif(hote, forme.intensite, 'l’intensité d’une lumière', forme.ligne, true);

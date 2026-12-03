@@ -1341,7 +1341,7 @@ export function genererProjetApple(application: Application, options: OptionsApp
   const avecMesures = Boolean(options.mesurer) || emploieLesMesures(application);
   const fichiersJeux = new Set([
     'Humalis/Jeux.swift', 'Humalis/Jeux3D.swift', 'Humalis/Physique.swift', 'Humalis/Mesures.swift',
-    'Humalis/CartesTuiles.swift', 'Humalis/Dessins3D.swift', 'Humalis/TexturesKtx2.swift',
+    'Humalis/CartesTuiles.swift', 'Humalis/Dessins3D.swift', 'Humalis/TexturesKtx2.swift', 'Humalis/Realiste.swift',
   ]);
   for (const [chemin, contenu] of fichiersElements(tout, avecMesures)) ecrire(chemin, contenu);
   // La physique (niveau 4 des jeux) : Humalis/Physique.swift, et Jolt compilé dans le paquet local JoltHumalis.
@@ -1464,8 +1464,8 @@ import TexturesHumalis
       if (info.contenu !== undefined) ecrire(`Ressources/${cheminPropre(chemin).replace(/[^A-Za-z0-9._-]/g, '_')}`, contenuBinaire(info.contenu));
       continue;
     }
-    const copie = nomDeLaCopie(chemin) + (info.genre === 'modele' ? '.hmod' : info.genre === 'ciel' ? '.hciel' : info.genre === 'terrain' ? '.hterr' : '');
-    const fichier = ressources.get(copie) ?? ressources.get(chemin) ?? (info.genre === 'modele' || info.genre === 'terrain' || info.genre === 'morceau' || info.genre === 'navigation' ? copie.replace(/[^A-Za-z0-9._-]/g, '_') : undefined);
+    const copie = nomDeLaCopie(chemin) + (info.genre === 'modele' ? '.hmod' : info.genre === 'ciel' ? '.hciel' : info.genre === 'terrain' ? '.hterr' : info.genre === 'etalonnage' ? '.hlut' : '');
+    const fichier = ressources.get(copie) ?? ressources.get(chemin) ?? (info.genre === 'modele' || info.genre === 'terrain' || info.genre === 'morceau' || info.genre === 'navigation' || info.genre === 'etalonnage' ? copie.replace(/[^A-Za-z0-9._-]/g, '_') : undefined);
     if (!fichier || info.contenu === undefined) continue;
     // Un SVG passe par le catalogue d'images : c'est là que le système sait le dessiner.
     if (/\.svg$/i.test(fichier)) {
@@ -1518,7 +1518,7 @@ import TexturesHumalis
   const jeuxExclus = [...fichiersJeux].filter((chemin) => fichiers.has(`${dossier}/${chemin}`));
   if (jeuxExclus.length) {
     for (const chemin of fichiers.keys()) {
-      if (chemin.startsWith(`${dossier}/Ressources/`) && /\.(ktx2|hmod|hciel|hterr|hscene)$/i.test(chemin)) {
+      if (chemin.startsWith(`${dossier}/Ressources/`) && /\.(ktx2|hmod|hciel|hterr|hscene|hlut)$/i.test(chemin)) {
         jeuxExclus.push(chemin.slice(dossier.length + 1));
       }
     }

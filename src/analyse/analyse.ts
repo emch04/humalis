@@ -1729,6 +1729,10 @@ class AnalysePage {
       case 'MesuresScene':
         this.jeux.mesuresScene(instruction);
         return;
+      case 'RenduRealiste':
+      case 'Etalonnage':
+        this.jeux.ligneRealiste(instruction);
+        return;
       case 'FormeScene':
         this.jeux.forme(instruction);
         if (instruction.corps) this.sousBloc(instruction.corps, 'vue', place);

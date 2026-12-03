@@ -15,6 +15,8 @@ import { JEUX_CS, cartesCs } from './jeux.js';
 import { SALONS_CS } from './salons.js';
 import { JEUX3D_CS, PAQUETS_3D_WINDOWS, dessins3dCs } from './jeux3d.js';
 import { MESURES_CS, emploieLesMesures, filtrerMesures } from '../commun/mesures-scene.js';
+import { emploieLeRenduRealiste, filtrerRealiste } from '../commun/rendu-realiste.js';
+import { realisteCs } from './rendu-realiste.js';
 import { NAVIGATION_CS } from '../commun/navigation3d.js';
 import { PAQUET_PHYSIQUE_WINDOWS, PHYSIQUE_CS } from './physique.js';
 import { emploieLaPhysique } from '../commun/physique-natif.js';
@@ -732,7 +734,9 @@ ${application.theme?.page || application.theme?.encre ? '        Apparence.Peind
   // (couleurs, vue de dessus), même sans logique de jeu.
   const avecMesures = Boolean(options.mesurer) || emploieLesMesures(application);
   const aDesJeux = [...fichiers.values()].some((c) => /\b(JeuHumalis\.|Scene3dHumalis\(|MesuresHumalis\.)/.test(c));
-  if (avecMesures && aDesJeux) fichiers.set('Humalis/Mesures.cs', MESURES_CS);
+  // Le rendu réaliste (palier R2) : seulement si une scène a « rendu realiste ».
+  const avecRealiste = emploieLeRenduRealiste(application);
+  if (avecMesures && aDesJeux) fichiers.set('Humalis/Mesures.cs', filtrerRealiste(MESURES_CS, avecRealiste));
   if ([...fichiers.values()].some((c) => /\bJeuHumalis\.|\bScene3dHumalis\(/.test(c))) {
     fichiers.set('Humalis/Jeux.cs', filtrerMesures(JEUX_CS, avecMesures));
     // Les cartes de Tiled des jeux (src/ri/tuiles.ts) : leurs données ; leurs images sont recopiées avec les autres médias.
@@ -750,7 +754,8 @@ ${application.theme?.page || application.theme?.encre ? '        Apparence.Peind
   const avec3d = [...fichiers.values()].some((c) => /\bScene3dHumalis\(/.test(c));
   const avecKtx2 = avec3d && emploieDesTexturesKtx2(application, options.medias);
   if (avec3d) {
-    fichiers.set('Humalis/Jeux3D.cs', filtrerMesures(JEUX3D_CS, avecMesures));
+    fichiers.set('Humalis/Jeux3D.cs', filtrerRealiste(filtrerMesures(JEUX3D_CS, avecMesures), avecRealiste));
+    if (avecRealiste) fichiers.set('Humalis/Realiste.cs', realisteCs(avecMesures));
     // Les chemins (niveau 5F) : la scène charge les cartes navigables, les pages y cherchent leurs chemins.
     fichiers.set('Humalis/Navigation3D.cs', NAVIGATION_CS);
     fichiers.set('Humalis/DessinsHumalis.cs', dessins3dCs(application.dessins3d));
@@ -833,7 +838,7 @@ internal static class InitTexturesKtx2Humalis
   if (formes.toasts) fichiers.set('Humalis/Toasts.cs', TOASTS_CS);
   for (const [chemin, info] of options.medias ?? []) {
     // « utiliser dossier "./images" » : au même chemin, que UI.Image retrouve (pack://…/Ressources/images/…).
-    if (info.contenu !== undefined) fichiers.set(`Ressources/${info.dossier ? cheminPropre(chemin) : nomDeLaCopie(chemin)}${info.genre === 'modele' ? '.hmod' : info.genre === 'ciel' ? '.hciel' : info.genre === 'terrain' ? '.hterr' : ''}`, contenuBinaire(info.contenu));
+    if (info.contenu !== undefined) fichiers.set(`Ressources/${info.dossier ? cheminPropre(chemin) : nomDeLaCopie(chemin)}${info.genre === 'modele' ? '.hmod' : info.genre === 'ciel' ? '.hciel' : info.genre === 'terrain' ? '.hterr' : info.genre === 'etalonnage' ? '.hlut' : ''}`, contenuBinaire(info.contenu));
   }
   const cssPerdu = diagnostics.find((d) => d.message.includes('CSS-SUR-WINDOWS.md'));
   if (cssPerdu) fichiers.set('CSS-SUR-WINDOWS.md', `# Le CSS sur Windows\n\n${cssPerdu.message}\n\n## Les déclarations sans équivalent\n\n${cssIgnore.map((l) => `- \`${l}\``).join('\n')}\n`);

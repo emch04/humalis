@@ -4,6 +4,7 @@
  * ES 3.0 parlent la même langue). La scène vit dans une GLSurfaceView ; ce qu'elle dessine est relu à chaque image
  * sur le fil de l'interface, puis passé au fil du dessin.
  */
+import { FLOU_DEFAUT, GLSL_CIEL_PIXELS_HD, GLSL_COPIE_PIXELS_HD, GLSL_PIXELS_HD, GLSL_PIXELS_R1_HD } from '../commun/rendu-realiste.js';
 import { CASCADES_OMBRES, CIEL, GLSL_CIEL_PIXELS, GLSL_CIEL_SOMMETS, GLSL_COPIE_PIXELS, GLSL_COPIE_SOMMETS, GLSL_OMBRE_PIXELS, GLSL_OMBRE_PIXELS_DECOUPE, GLSL_OMBRE_SOMMETS, GLSL_OMBRE_SOMMETS_DECOUPE, GLSL_OMBRE_SOMMETS_INSTANCES, GLSL_OMBRE_SOMMETS_INSTANCES_DECOUPE, GLSL_OMBRE_SOMMETS_PEAU, GLSL_OMBRE_SOMMETS_PEAU_DECOUPE, GLSL_PIXELS, GLSL_PIXELS_R1, GLSL_SOMMETS, GLSL_SOMMETS_INSTANCES, GLSL_SOMMETS_INSTANCES_R1, GLSL_SOMMETS_PEAU, GLSL_SOMMETS_PEAU_R1, GLSL_SOMMETS_R1, LUMIERES_MAX, OS_MAX, TAILLE_MATIERE, TAILLE_OMBRE } from '../commun/nuanceurs.js';
 import { MARGE_LOD, PORTEE_INSTANCES_DEFAUT } from '../commun/instances3d.js';
 import { BUDGET_ENVOI_GPU_MS, BUDGET_ENVOI_GPU_OCTETS, MARGE_DECHARGEMENT_ZONE, RAYON_DECOR, SEUIL_TRANCHE_TEXTURE } from '../commun/zones3d.js';
@@ -91,6 +92,8 @@ data class Forme3dJeu(
     val hauteurVue: Double? = null,
     // Niveau 5F : la carte navigable (.hnav) de la scène, sur sa ligne « navigation », ou d'un morceau.
     val navigation: String? = null,
+    // Palier R2 : le flou de la mise au point (genre « map » ; la fiche nette dans suivi, la distance dans d). // @realiste
+    val flou: Double? = null, // @realiste
 )
 
 /** La physique d'une scène 3d (niveau 4) : fournie par Physique.kt (Jolt) quand la page en a. */
@@ -374,7 +377,8 @@ data class Materiau3dJeu(
 )
 
 /** Ce que reçoit un dessin écrit à la main, à chaque image, sur le fil du dessin (le contexte OpenGL ES est le sien). */
-class Contexte3dHumalis(val vueProjection: FloatArray, val modele: FloatArray, val camera: FloatArray, val temps: Double, val reglages: Map<String, Double>)
+class Contexte3dHumalis(val vueProjection: FloatArray, val modele: FloatArray, val camera: FloatArray, val temps: Double, val reglages: Map<String, Double>) // @!realiste
+class Contexte3dHumalis(val vueProjection: FloatArray, val modele: FloatArray, val camera: FloatArray, val temps: Double, val reglages: Map<String, Double>, val lineaire: Boolean = false) // @realiste
 
 /** Un dessin 3d écrit à la main : une classe du nom du dessin, créée une fois par place dans la scène. */
 interface Dessin3dHumalis {
@@ -1004,6 +1008,12 @@ class Moteur3dHumalis(val largeur: Double, val hauteur: Double, val ciel: Boolea
     private val taillesTextures = HashMap<String, Long>() // @mesures
     private var texturesOctets = 0L // @mesures
     var mesurer = false // @mesures
+    // @realiste:debut
+    /** Le rendu réaliste (palier R2) : ses réglages, posés avant le premier dessin ; la chaîne, faite avec le contexte. */
+    var realiste: ReglagesRealisteHumalis? = null
+    private var chaine: ChaineRealisteHumalis? = null
+    private var hd = false
+    // @realiste:fin
     private val ciels = HashMap<String, Ciel3dHumalis?>()
     private val dessins = HashMap<String, Dessin3dHumalis?>()
     private class TuileGpu(val cx: Double, val cy: Double, val cz: Double, val rayon: Double, val niveaux: List<IntArray>)
@@ -1032,9 +1042,13 @@ class Moteur3dHumalis(val largeur: Double, val hauteur: Double, val ciel: Boolea
     /** Les programmes « matière » (palier R1), compilés une fois, au premier matériau qui en a besoin. */
     private fun preparerMatiere() {
         if (formesR1 != 0) return
-        formesR1 = programme(${texteKt(GLSL_SOMMETS_R1)}, ${texteKt(GLSL_PIXELS_R1)})
-        formesPeauR1 = programme(${texteKt(GLSL_SOMMETS_PEAU_R1)}, ${texteKt(GLSL_PIXELS_R1)})
-        formesInstR1 = programme(${texteKt(GLSL_SOMMETS_INSTANCES_R1)}, ${texteKt(GLSL_PIXELS_R1)})
+        formesR1 = programme(${texteKt(GLSL_SOMMETS_R1)}, ${texteKt(GLSL_PIXELS_R1)}) // @!realiste
+        formesPeauR1 = programme(${texteKt(GLSL_SOMMETS_PEAU_R1)}, ${texteKt(GLSL_PIXELS_R1)}) // @!realiste
+        formesInstR1 = programme(${texteKt(GLSL_SOMMETS_INSTANCES_R1)}, ${texteKt(GLSL_PIXELS_R1)}) // @!realiste
+        val pixelsR1 = if (hd) ${texteKt(GLSL_PIXELS_R1_HD)} else ${texteKt(GLSL_PIXELS_R1)} // @realiste
+        formesR1 = programme(${texteKt(GLSL_SOMMETS_R1)}, pixelsR1) // @realiste
+        formesPeauR1 = programme(${texteKt(GLSL_SOMMETS_PEAU_R1)}, pixelsR1) // @realiste
+        formesInstR1 = programme(${texteKt(GLSL_SOMMETS_INSTANCES_R1)}, pixelsR1) // @realiste
         ombreDecoupe = programme(${texteKt(GLSL_OMBRE_SOMMETS_DECOUPE)}, ${texteKt(GLSL_OMBRE_PIXELS_DECOUPE)})
         ombrePeauDecoupe = programme(${texteKt(GLSL_OMBRE_SOMMETS_PEAU_DECOUPE)}, ${texteKt(GLSL_OMBRE_PIXELS_DECOUPE)})
         ombreInstDecoupe = programme(${texteKt(GLSL_OMBRE_SOMMETS_INSTANCES_DECOUPE)}, ${texteKt(GLSL_OMBRE_PIXELS_DECOUPE)})
@@ -1756,12 +1770,23 @@ class Moteur3dHumalis(val largeur: Double, val hauteur: Double, val ciel: Boolea
     }
 
     override fun onSurfaceCreated(gl: GL10?, config: EGLConfig?) {
-        formes = programme(${texteKt(GLSL_SOMMETS)}, ${texteKt(GLSL_PIXELS)})
-        formesPeau = programme(${texteKt(GLSL_SOMMETS_PEAU)}, ${texteKt(GLSL_PIXELS)})
-        formesInst = programme(${texteKt(GLSL_SOMMETS_INSTANCES)}, ${texteKt(GLSL_PIXELS)})
-        cielProg = programme(${texteKt(GLSL_CIEL_SOMMETS)}, ${texteKt(GLSL_CIEL_PIXELS)})
+        formes = programme(${texteKt(GLSL_SOMMETS)}, ${texteKt(GLSL_PIXELS)}) // @!realiste
+        formesPeau = programme(${texteKt(GLSL_SOMMETS_PEAU)}, ${texteKt(GLSL_PIXELS)}) // @!realiste
+        formesInst = programme(${texteKt(GLSL_SOMMETS_INSTANCES)}, ${texteKt(GLSL_PIXELS)}) // @!realiste
+        cielProg = programme(${texteKt(GLSL_CIEL_SOMMETS)}, ${texteKt(GLSL_CIEL_PIXELS)}) // @!realiste
+        // @realiste:debut
+        // Le rendu réaliste (palier R2) : la scène en haute dynamique, si la carte sait dessiner en RGBA16F.
+        hd = realiste != null && ChaineRealisteHumalis.possible()
+        chaine = if (hd) ChaineRealisteHumalis(realiste!!) { nom -> try { Appli.contexte.assets.open(nom).use { it.readBytes() } } catch (e: Exception) { null } } else null
+        val pixels = if (hd) ${texteKt(GLSL_PIXELS_HD)} else ${texteKt(GLSL_PIXELS)}
+        formes = programme(${texteKt(GLSL_SOMMETS)}, pixels)
+        formesPeau = programme(${texteKt(GLSL_SOMMETS_PEAU)}, pixels)
+        formesInst = programme(${texteKt(GLSL_SOMMETS_INSTANCES)}, pixels)
+        cielProg = programme(${texteKt(GLSL_CIEL_SOMMETS)}, if (hd) ${texteKt(GLSL_CIEL_PIXELS_HD)} else ${texteKt(GLSL_CIEL_PIXELS)})
+        // @realiste:fin
         // Un nouveau contexte : les textures des vues de dessus sont à refaire.
-        copieProg = programme(${texteKt(GLSL_COPIE_SOMMETS)}, ${texteKt(GLSL_COPIE_PIXELS)})
+        copieProg = programme(${texteKt(GLSL_COPIE_SOMMETS)}, ${texteKt(GLSL_COPIE_PIXELS)}) // @!realiste
+        copieProg = programme(${texteKt(GLSL_COPIE_SOMMETS)}, if (hd) ${texteKt(GLSL_COPIE_PIXELS_HD)} else ${texteKt(GLSL_COPIE_PIXELS)}) // @realiste
         vuesDessusGl.clear()
         ombreProg = programme(${texteKt(GLSL_OMBRE_SOMMETS)}, ${texteKt(GLSL_OMBRE_PIXELS)})
         ombrePeauProg = programme(${texteKt(GLSL_OMBRE_SOMMETS_PEAU)}, ${texteKt(GLSL_OMBRE_PIXELS)})
@@ -2072,6 +2097,17 @@ class Moteur3dHumalis(val largeur: Double, val hauteur: Double, val ciel: Boolea
 
         val fondRVB = fond?.let { JeuHumalis.couleur(it) }
         GLES30.glClearColor(fondRVB?.red ?: 0f, fondRVB?.green ?: 0f, fondRVB?.blue ?: 0f, if (fondRVB != null || ciel || cielForme != null) 1f else 0f)
+        // @realiste:debut
+        // Le rendu réaliste : la scène est dessinée dans sa texture en haute dynamique (le fond en lumière linéaire).
+        val chaineImage = chaine
+        if (chaineImage != null) {
+            val mesurerChaine = mesurer // @mesures
+            val mesurerChaine = false // @!mesures
+            chaineImage.commencer(surfL, surfH, mesurerChaine)
+            fun lin(c: Float) = Math.pow(c.toDouble(), 2.2).toFloat()
+            GLES30.glClearColor(lin(fondRVB?.red ?: 0f), lin(fondRVB?.green ?: 0f), lin(fondRVB?.blue ?: 0f), if (fondRVB != null || ciel || cielForme != null) 1f else 0f)
+        }
+        // @realiste:fin
         GLES30.glClear(GLES30.GL_COLOR_BUFFER_BIT or GLES30.GL_DEPTH_BUFFER_BIT)
         val soleilVers = cielPhys?.versSoleil ?: doubleArrayOf(-dir[0], -dir[1], -dir[2])
         val nuagesVal = max(0.0, min(1.0, cielForme?.nuages ?: 0.0)).toFloat()
@@ -2350,7 +2386,8 @@ class Moteur3dHumalis(val largeur: Double, val hauteur: Double, val ciel: Boolea
                 if (!dessins.containsKey(cle)) dessins[cle] = DessinsHumalis.creer(f.natif)
                 val d = dessins[cle] ?: continue
                 val e = f.e.toFloat()
-                d.dessiner(Contexte3dHumalis(vp, depuisTRS(floatArrayOf(f.x.toFloat(), f.y.toFloat(), f.z.toFloat()), quaternion(f.rx, f.ry, f.rz), floatArrayOf(e, e, e)), floatArrayOf(o[0].toFloat(), o[1].toFloat(), o[2].toFloat()), temps.toDouble(), f.reglages))
+                d.dessiner(Contexte3dHumalis(vp, depuisTRS(floatArrayOf(f.x.toFloat(), f.y.toFloat(), f.z.toFloat()), quaternion(f.rx, f.ry, f.rz), floatArrayOf(e, e, e)), floatArrayOf(o[0].toFloat(), o[1].toFloat(), o[2].toFloat()), temps.toDouble(), f.reglages)) // @!realiste
+                d.dessiner(Contexte3dHumalis(vp, depuisTRS(floatArrayOf(f.x.toFloat(), f.y.toFloat(), f.z.toFloat()), quaternion(f.rx, f.ry, f.rz), floatArrayOf(e, e, e)), floatArrayOf(o[0].toFloat(), o[1].toFloat(), o[2].toFloat()), temps.toDouble(), f.reglages, hd)) // @realiste
             }
             // Les transparents (palier R1) : après les opaques et les dessins écrits à la main, du plus loin au plus
             // proche, mélangés, sans écrire la profondeur ; une face double dessine son dos avant sa face.
@@ -2376,7 +2413,22 @@ class Moteur3dHumalis(val largeur: Double, val hauteur: Double, val ciel: Boolea
                 GLES30.glBindVertexArray(0)
             }
         }
-        passeCouleur(vp, o, true)
+        passeCouleur(vp, o, true) // @!realiste
+        passeCouleur(chaineImage?.decaler(vp) ?: vp, o, true) // @realiste
+        // @realiste:debut
+        // Les passes d'image, jusqu'à l'écran : la mise au point suit sa fiche (ou sa distance) à chaque image.
+        if (chaineImage != null) {
+            val map = liste.firstOrNull { it.genre == "map" }
+            val miseAuPoint = map?.let { m ->
+                val b = boite3d(m.suivi)
+                val nette = if (b != null) sqrt((b.c[0] - o[0]) * (b.c[0] - o[0]) + (b.c[1] - o[1]) * (b.c[1] - o[1]) + (b.c[2] - o[2]) * (b.c[2] - o[2])) else max(0.05, m.d)
+                doubleArrayOf(nette, max(0.0, min(1.0, m.flou ?: ${FLOU_DEFAUT})))
+            }
+            val proj = perspective(champ, largeur / hauteur, 0.1, 1000.0)
+            val invProj = inverser(proj).let { d -> FloatArray(16) { d[it].toFloat() } }
+            chaineImage.terminer(vp, invVp, proj, invProj, miseAuPoint, surfL, surfH, idScene)
+        }
+        // @realiste:fin
         // Les vues de dessus (« par-dessus la scene », I3) : chacune dans sa texture basse résolution, redessinée à chaque
         // image, ou une image sur deux si la scène est lourde (RythmeVueDessusHumalis), puis recopiée dans sa case
         // (glViewport, glScissor), sans ombres ni ciel ni brouillard.
@@ -2399,6 +2451,7 @@ class Moteur3dHumalis(val largeur: Double, val hauteur: Double, val ciel: Boolea
                     if (v != null) libererVueDessus(v)
                     v = creerVueDessus(tl, th)
                     vuesDessusGl[f.k] = v
+                    if (hd) { GLES30.glBindTexture(GLES30.GL_TEXTURE_2D, v[1]); GLES30.glTexImage2D(GLES30.GL_TEXTURE_2D, 0, GLES30.GL_RGBA16F, tl, th, 0, GLES30.GL_RGBA, GLES30.GL_HALF_FLOAT, null) } // @realiste
                 }
                 if (redessiner || v[5] == 0) {
                     val suivie = boite3d(f.suivi)
@@ -2410,7 +2463,10 @@ class Moteur3dHumalis(val largeur: Double, val hauteur: Double, val ciel: Boolea
                     val vp2 = multiplier(perspective(VueDessusHumalis.CHAMP.toDouble(), tl.toDouble() / th, VueDessusHumalis.PROCHE.toDouble(), hv + VueDessusHumalis.LOIN), VueDessusHumalis.vue(oeil[0].toFloat(), oeil[1].toFloat(), oeil[2].toFloat()))
                     GLES30.glBindFramebuffer(GLES30.GL_FRAMEBUFFER, v[0])
                     GLES30.glViewport(0, 0, tl, th)
-                    val fondCase = fondRVB?.let { floatArrayOf(it.red, it.green, it.blue) } ?: VueDessusHumalis.FOND
+                    val fondCase = fondRVB?.let { floatArrayOf(it.red, it.green, it.blue) } ?: VueDessusHumalis.FOND // @!realiste
+                    val fondEcrit = fondRVB?.let { floatArrayOf(it.red, it.green, it.blue) } ?: VueDessusHumalis.FOND // @realiste
+                    // Une vue de dessus en haute dynamique : le fond que Reinhard puis le gamma ramènent à la couleur écrite. // @realiste
+                    val fondCase = if (!hd) fondEcrit else FloatArray(3) { k -> val lin = min(0.95, Math.pow(fondEcrit[k].toDouble(), 2.2)); (lin / (1 - lin)).toFloat() } // @realiste
                     GLES30.glClearColor(fondCase[0], fondCase[1], fondCase[2], 1f)
                     GLES30.glClear(GLES30.GL_COLOR_BUFFER_BIT or GLES30.GL_DEPTH_BUFFER_BIT)
                     GLES30.glEnable(GLES30.GL_DEPTH_TEST)
@@ -2531,12 +2587,14 @@ fun Scene3dHumalis(
     fond: String? = null,
     ciel: Boolean = false,
     mesurer: Boolean = false, // @mesures
+    realiste: ReglagesRealisteHumalis? = null, // @realiste
     materiaux: () -> Map<String, Materiau3dJeu> = { emptyMap() },
     physique: (() -> MondePhysique3d)? = null,
     gravite: () -> Double = { 9.81 },
     formes: () -> List<Forme3dJeu>,
 ) {
-    val moteur = remember(id) { Moteur3dHumalis(largeur, hauteur, ciel, fond).also { it.idScene = id } }
+    val moteur = remember(id) { Moteur3dHumalis(largeur, hauteur, ciel, fond).also { it.idScene = id } } // @!realiste
+    val moteur = remember(id) { Moteur3dHumalis(largeur, hauteur, ciel, fond).also { it.idScene = id; it.realiste = realiste } } // @realiste
     moteur.mesurer = mesurer // @mesures
     // La physique (niveau 4) : le monde de la scène, lu sur le fil de l'interface comme la partie.
     val monde = remember(id) { physique?.invoke() }
