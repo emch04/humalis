@@ -11,6 +11,7 @@ import type { PartieVariable, PartiesTexte, Test, Valeur } from '../../ri/types.
 import { estCombine } from '../../ri/types.js';
 import { chaineCs, cleJson, nomCs, nomMethode, nombreCs } from './noms.js';
 import { repereNonLu } from '../../ri/jeux.js';
+import { estEntierEcrit, estEntierNatif, genreEntier, ouParametre, signatureNative, type FonctionsConnues } from '../commun/entiers-natifs.js';
 
 /** Comment un nom se lit et s'écrit dans le code : une variable suivie (Signal), une variable locale, un calcul. */
 export interface Lieu {
@@ -33,8 +34,10 @@ export interface ChampPage {
 export interface Portee {
   variables: Map<string, Lieu>;
   champs: Map<string, ChampPage>;
-  /** Les fonctions écrites en haut du fichier, avec le nombre de valeurs que chacune reçoit. */
-  fonctions: ReadonlyMap<string, number>;
+  /** Les fonctions écrites en haut du fichier, avec leurs paramètres et ce qu'elles rendent. */
+  fonctions: FonctionsConnues;
+  /** Dans une fonction : les paramètres « nombre entier » gardés tels quels, des long en C#. */
+  entiers?: Set<string>;
   /** Dans une fonction : les listes qu'elle change sur place ; lues comme une valeur entière, elles sont recopiées. */
   enPlace?: Set<string>;
 }
@@ -47,7 +50,7 @@ export class ExpressionsCs {
 
   /** « lancer tache f(x) dans t » : les valeurs sont calculées tout de suite ; f les reçoit, avec sa tâche (Taches.cs). */
   tacheLancee(v: { fonction: string; arguments: Valeur[]; relances: number; ligne: number }): string {
-    const calculees = v.arguments.map((a, i) => `var v${i} = ${this.expr(a)}; `).join('');
+    const calculees = v.arguments.map((a, i) => `var v${i} = ${this.argument(v.fonction, i, a)}; `).join('');
     const args = [...v.arguments.map((_, i) => `v${i}`), 'tache'];
     return `((Func<TacheHumalis>)(() => { ${calculees}return Taches.Lancer(${chaineCs(v.fonction)}, ${v.ligne}, ${v.relances}, tache => Taches.Finir(Fonctions.${nomMethode(v.fonction)}(${args.join(', ')}))); }))()`;
   }
@@ -65,12 +68,16 @@ export class ExpressionsCs {
   /** Exécute `faire` avec des noms en plus dans la portée, puis la remet comme avant. */
   avec<T>(noms: [string, Lieu][], faire: () => T): T {
     const avant = new Map(this.portee.variables);
+    const entiersAvant = this.portee.entiers;
     for (const [nom, lieu] of noms) this.portee.variables.set(nom, lieu);
+    // Un nom ajouté (variable de boucle, valeur reçue) cache le paramètre entier du même nom.
+    if (entiersAvant) this.portee.entiers = new Set([...entiersAvant].filter((nom) => !noms.some(([n]) => n === nom)));
     try {
       return faire();
     } finally {
       this.portee.variables.clear();
       for (const [n, l] of avant) this.portee.variables.set(n, l);
+      this.portee.entiers = entiersAvant;
     }
   }
 
@@ -187,6 +194,8 @@ export class ExpressionsCs {
       }
       case 'calcul': {
         const nom = { '+': 'Plus', '-': 'Moins', '*': 'Fois', '/': 'Divise' }[v.operateur];
+        // Entre deux entiers : « + », « - », « * » restent des long exacts (un dépassement est une erreur).
+        if (this.entier(v)) return `V.${nom}Entier(${this.long(v.gauche)}, ${this.long(v.droite)})`;
         return `V.${nom}(${this.expr(v.gauche)}, ${this.expr(v.droite)})`;
       }
       case 'compte':
@@ -201,8 +210,8 @@ export class ExpressionsCs {
           return '(object?)null';
         }
         // Une fonction qui attend (niveau 5) : son appel est attendu, avec la tâche en cours en dernier.
-        if (v.attend) return `(await Fonctions.${nomMethode(v.nom)}(${[...v.arguments.map((a) => this.expr(a)), this.tache ?? 'null'].join(', ')}))`;
-        return `Fonctions.${nomMethode(v.nom)}(${v.arguments.map((a) => this.expr(a)).join(', ')})`;
+        if (v.attend) return `(await Fonctions.${nomMethode(v.nom)}(${[...v.arguments.map((a, i) => this.argument(v.nom, i, a)), this.tache ?? 'null'].join(', ')}))`;
+        return `Fonctions.${nomMethode(v.nom)}(${v.arguments.map((a, i) => this.argument(v.nom, i, a)).join(', ')})`;
       case 'systeme':
         this.refuser('« fichiers du dossier », « le fichier … existe » et « environnement », qui s\'écrivent dans un programme (--cible programme),');
         return '(object?)null';
@@ -221,9 +230,9 @@ export class ExpressionsCs {
         return this.tacheLancee(v);
       // Une fonction passée comme valeur : un FonctionHumalis, qui reçoit ses valeurs dans un tableau.
       case 'fonctionNommee': {
-        const n = this.portee.fonctions.get(v.nom) ?? 0;
+        const n = this.portee.fonctions.get(v.nom)?.parametres.length ?? 0;
         const recues = this.nouveauNom('Recues');
-        return `new FonctionHumalis(${n}, ${recues} => Fonctions.${nomMethode(v.nom)}(${Array.from({ length: n }, (_, i) => `${recues}[${i}]`).join(', ')}))`;
+        return `new FonctionHumalis(${n}, ${recues} => Fonctions.${nomMethode(v.nom)}(${Array.from({ length: n }, (_, i) => this.convertir(v.nom, i, `${recues}[${i}]`)).join(', ')}))`;
       }
       case 'fonctionAnonyme': {
         const recues = this.nouveauNom('Recues');
@@ -276,6 +285,7 @@ export class ExpressionsCs {
       case 'listeRepetee':
         return `V.ListeDeFois(${this.expr(v.nombre)}, ${this.expr(v.valeur)})`;
       case 'operationNombre':
+        if (this.entier(v)) return `V.${v.operation === 'reste' ? 'Reste' : 'Quotient'}Entier(${this.long(v.valeur)}, ${this.long(v.diviseur!)})`;
         return v.operation === 'racine' ? `V.Racine(${this.expr(v.valeur)})` : `V.${v.operation === 'reste' ? 'Reste' : 'Quotient'}(${this.expr(v.valeur)}, ${this.expr(v.diviseur!)})`;
       // Le texte, le JSON et les dictionnaires (Valeurs.cs).
       case 'generaliste': {
@@ -352,6 +362,55 @@ export class ExpressionsCs {
     }
   }
 
+  /** La valeur tenue pour un long à la compilation (src/cibles/commun/entiers-natifs.ts). */
+  entier(v: Valeur): boolean {
+    return estEntierNatif(v, this.portee.entiers, this.portee.fonctions);
+  }
+
+  /** Un opérande long : un nombre entier écrit tel quel, sinon l'entier natif. */
+  private long(v: Valeur): string {
+    return estEntierEcrit(v) ? String(v.valeur) : this.expr(v);
+  }
+
+  /** La valeur passée au paramètre i de la fonction : convertie vers son type natif (long, long?, liste d'entiers). */
+  private argument(fonction: string, i: number, a: Valeur): string {
+    const f = this.portee.fonctions.get(fonction);
+    const p = f?.parametres[i];
+    const genre = p && genreEntier(p.type, p.ouRien);
+    // Un nombre entier écrit : tel quel vers un paramètre typé, en Long vers un paramètre resté souple.
+    if ((genre === 'entier' || genre === 'entierOuRien') && estEntierEcrit(a)) return signatureNative(f!).has(p!.nom) ? this.long(a) : `${a.valeur}L`;
+    if ((genre === 'entier' || genre === 'entierOuRien') && this.entier(a)) return this.long(a);
+    if (genre === 'listeEntiers' && a.type === 'liste' && a.elements.every(estEntierEcrit)) return `V.ListeDe(${a.elements.map((e) => `${this.long(e)}L`).join(', ')})`;
+    return this.convertir(fonction, i, this.expr(a));
+  }
+
+  /** Une valeur souple convertie vers le type natif du paramètre i ; telle quelle pour les autres. */
+  private convertir(fonction: string, i: number, code: string): string {
+    const p = this.portee.fonctions.get(fonction)?.parametres[i];
+    const genre = p && genreEntier(p.type, p.ouRien);
+    if (!genre) return code;
+    const outil = { entier: 'Entier', entierOuRien: 'EntierOuRien', listeEntiers: 'ListeEntiers' }[genre];
+    return `V.${outil}(${code}, ${chaineCs(ouParametre(fonction, p.nom))})`;
+  }
+
+  /** La valeur rendue par une fonction qui rend un nombre entier : un long (ou rien), vérifié s'il le faut. */
+  versEntier(v: Valeur, ou: string, ouRien: boolean): string {
+    if (estEntierEcrit(v) || this.entier(v)) return this.long(v);
+    if (ouRien && v.type === 'rien') return 'null';
+    return `V.${ouRien ? 'EntierOuRien' : 'Entier'}(${this.lue(v)}, ${chaineCs(ou)})`;
+  }
+
+  /** « n est inferieur ou egal a 1 » entre entiers : les opérateurs de C#, sur des long. */
+  private comparaisonEntiere(test: Test): string | undefined {
+    if (estCombine(test) || test.negation) return undefined;
+    const op = ({ egal: '==', different: '!=', inferieur: '<', superieur: '>', inferieurOuEgal: '<=', superieurOuEgal: '>=' } as Record<string, string>)[test.operateur];
+    const d = test.droite;
+    if (!op || !d) return undefined;
+    const ok = (v: Valeur) => this.entier(v) || estEntierEcrit(v);
+    if (!ok(test.gauche) || !ok(d) || (!this.entier(test.gauche) && !this.entier(d))) return undefined;
+    return `(${this.long(test.gauche)} ${op} ${this.long(d)})`;
+  }
+
   /** Une valeur en texte C# (string). */
   enTexte(v: Valeur): string {
     if (v.type === 'texte') return this.texte(v);
@@ -406,6 +465,8 @@ export class ExpressionsCs {
       return `${partie(test.gauche)} ${test.operateur === 'et' ? '&&' : '||'} ${partie(test.droite)}`;
     }
     if (test.negation) return `!(${this.condition({ ...test, negation: false }, droitePage)})`;
+    const entiers = this.comparaisonEntiere(test);
+    if (entiers) return entiers;
     const gauche = this.expr(test.gauche);
     const droite = (): string => {
       if (!test.droite) return '(object?)null';

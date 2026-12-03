@@ -3148,10 +3148,13 @@ itself, a missing value shows as empty.
 
 `(nombre entier)` and `rend nombre entier` expect a number without decimals: a position, a counter. A
 decimal number written as is is refused at compile time; a computed value is checked at run time, with a
-message in French. `nombre` stays the everyday number. On iPhone, iPad and Mac a whole number is a real
-integer (`Int`): `+`, `-` and `*` between whole numbers stay exact well beyond 2⁵³, and going past the
-largest integer is an error that says so. The C target stores it as an integer too; elsewhere it is a
-number checked to have no decimals, exact up to 2⁵³.
+message in French. `nombre` stays the everyday number. On iPhone, iPad, Mac, Android and Windows a whole
+number is a real 64-bit integer (`Int` in Swift, `Long` in Kotlin, `long` in C#): `+`, `-`, `*`,
+`quotient de` and `reste de` between whole numbers stay exact well beyond 2⁵³, going past the largest
+integer is an error that says so, and the integer is displayed digit for digit. `/` always gives a
+decimal number. A value passed to a function is checked by the caller, with the function name in the
+message. The C target stores it as an integer too; elsewhere it is a number checked to have no decimals,
+exact up to 2⁵³.
 
 ### Exact decimals
 

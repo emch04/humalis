@@ -12,6 +12,7 @@ import type { PartieVariable, PartiesTexte, Test, Valeur } from '../../ri/types.
 import { estCombine } from '../../ri/types.js';
 import { chaineKotlin, cleJson, echapper, nomKotlin } from './noms.js';
 import { repereNonLu } from '../../ri/jeux.js';
+import { estEntierEcrit, estEntierNatif, genreEntier, ouParametre, signatureNative, type FonctionsConnues } from '../commun/entiers-natifs.js';
 
 /** Ce que les valeurs d'une page peuvent lire. */
 export interface Portee {
@@ -19,8 +20,10 @@ export interface Portee {
   variables: Map<string, string>;
   /** L'identifiant d'un champ → la variable Kotlin de sa saisie, et sa sorte. */
   champs: Map<string, { variable: string; sorte?: 'nombre' | 'case' }>;
-  /** Les fonctions écrites en haut du fichier, avec le nombre de valeurs que chacune reçoit. */
-  fonctions: ReadonlyMap<string, number>;
+  /** Les fonctions écrites en haut du fichier, avec leurs paramètres et ce qu'elles rendent. */
+  fonctions: FonctionsConnues;
+  /** Dans une fonction : les paramètres « nombre entier » gardés tels quels, des Long en Kotlin. */
+  entiers?: Set<string>;
   /** Les variables dont la page suit l'état de requête. */
   etatsRequetes: Set<string>;
   /** Les variables « avec hors ligne » : sans réseau, elles gardent leur dernière réponse, sans message. */
@@ -47,7 +50,7 @@ export class Valeurs {
 
   /** « lancer tache f(x) dans t » : les valeurs sont calculées tout de suite ; f les reçoit, avec sa tâche. */
   tacheLancee(v: { fonction: string; arguments: Valeur[]; relances: number; ligne: number }): string {
-    const calculees = v.arguments.map((a, i) => `val v${i} = ${this.x(a)}; `).join('');
+    const calculees = v.arguments.map((a, i) => `val v${i} = ${this.argument(v.fonction, i, a)}; `).join('');
     // Dans un projet qui lance des tâches, chaque fonction reçoit la tâche en cours en dernier (Fonctions.kt).
     const args = [...v.arguments.map((_, i) => `v${i}`), 'tache'];
     return `run { ${calculees}lancerTacheHumalis(${chaineKotlin(v.fonction)}, ${v.ligne}, ${v.relances}) { tache -> ${nomKotlin(v.fonction)}(${args.join(', ')}) } }`;
@@ -147,6 +150,8 @@ export class Valeurs {
         return champ.sorte === 'nombre' ? `nombre(${champ.variable})` : champ.variable;
       }
       case 'calcul':
+        // Entre deux entiers : « + », « - », « * » restent des Long exacts (un dépassement est une erreur).
+        if (this.entier(v)) return `${({ '+': 'plus', '-': 'moins', '*': 'fois' } as const)[v.operateur as '+' | '-' | '*']}EntierHumalis(${this.long(v.gauche)}, ${this.long(v.droite)})`;
         if (v.operateur === '+') return `plus(${this.x(v.gauche)}, ${this.x(v.droite)})`;
         return `(${this.n(v.gauche)} ${v.operateur} ${this.n(v.droite)})`;
       case 'compte':
@@ -161,7 +166,7 @@ export class Valeurs {
           return 'null';
         }
         // Une fonction qui attend (niveau 5) : la tâche en cours en dernier.
-        return `${nomKotlin(v.nom)}(${[...v.arguments.map((a) => this.x(a)), ...(v.attend ? [this.tache ?? 'null'] : [])].join(', ')})`;
+        return `${nomKotlin(v.nom)}(${[...v.arguments.map((a, i) => this.argument(v.nom, i, a)), ...(v.attend ? [this.tache ?? 'null'] : [])].join(', ')})`;
       case 'systeme':
         this.refuser('« fichiers du dossier », « le fichier … existe » et « environnement », qui s\'écrivent dans un programme (--cible programme),');
         return 'null';
@@ -180,17 +185,20 @@ export class Valeurs {
         return this.tacheLancee(v);
       // Une fonction passée comme valeur : un FonctionHumalis (Bibliotheque.kt), qui reçoit ses valeurs dans une liste.
       case 'fonctionNommee': {
-        const n = this.portee.fonctions.get(v.nom) ?? 0;
-        return `FonctionHumalis(${n}) { recues -> ${nomKotlin(v.nom)}(${Array.from({ length: n }, (_, i) => `recues[${i}]`).join(', ')}) }`;
+        const n = this.portee.fonctions.get(v.nom)?.parametres.length ?? 0;
+        return `FonctionHumalis(${n}) { recues -> ${nomKotlin(v.nom)}(${Array.from({ length: n }, (_, i) => this.convertir(v.nom, i, `recues[${i}]`)).join(', ')}) }`;
       }
       case 'fonctionAnonyme': {
         const recues = `recues${++this.anonymes}`;
         const avant = v.parametres.map((p) => [p.nom, this.portee.variables.get(p.nom)] as const);
+        const entiersAvant = this.portee.entiers;
+        if (entiersAvant) this.portee.entiers = new Set([...entiersAvant].filter((nom) => !v.parametres.some((p) => p.nom === nom)));
         const lignes = v.parametres.map((p, i) => {
           this.portee.variables.set(p.nom, nomKotlin(p.nom));
           return `val ${nomKotlin(p.nom)} = ${recues}[${i}]; `;
         });
         const corps = this.x(v.corps);
+        this.portee.entiers = entiersAvant;
         for (const [nom, code] of avant) {
           if (code === undefined) this.portee.variables.delete(nom);
           else this.portee.variables.set(nom, code);
@@ -242,6 +250,7 @@ export class Valeurs {
       case 'listeRepetee':
         return `listeHumalis(${this.x(v.nombre)}, ${this.x(v.valeur)})`;
       case 'operationNombre':
+        if (this.entier(v)) return `${v.operation}EntierHumalis(${this.long(v.valeur)}, ${this.long(v.diviseur!)})`;
         return v.operation === 'racine' ? `racineHumalis(${this.x(v.valeur)})` : `${v.operation}Humalis(${this.x(v.valeur)}, ${this.x(v.diviseur!)})`;
       // Le texte, le JSON et les dictionnaires (Bibliotheque.kt) : les mêmes noms que sur le web.
       case 'generaliste': {
@@ -295,6 +304,55 @@ export class Valeurs {
     }
   }
 
+  /** La valeur tenue pour un Long à la compilation (src/cibles/commun/entiers-natifs.ts). */
+  entier(v: Valeur): boolean {
+    return estEntierNatif(v, this.portee.entiers, this.portee.fonctions);
+  }
+
+  /** Un opérande Long : un nombre entier écrit tel quel, sinon l'entier natif. */
+  private long(v: Valeur): string {
+    return estEntierEcrit(v) ? String(v.valeur) : this.x(v);
+  }
+
+  /** La valeur passée au paramètre i de la fonction : convertie vers son type natif (Long, Long?, List<Long>). */
+  private argument(fonction: string, i: number, a: Valeur): string {
+    const f = this.portee.fonctions.get(fonction);
+    const p = f?.parametres[i];
+    const genre = p && genreEntier(p.type, p.ouRien);
+    // Un nombre entier écrit : tel quel vers un paramètre typé, en Long vers un paramètre resté souple.
+    if ((genre === 'entier' || genre === 'entierOuRien') && estEntierEcrit(a)) return signatureNative(f!).has(p!.nom) ? this.long(a) : `${a.valeur}L`;
+    if ((genre === 'entier' || genre === 'entierOuRien') && this.entier(a)) return this.long(a);
+    if (genre === 'listeEntiers' && a.type === 'liste' && a.elements.every(estEntierEcrit)) return `listOf<Long>(${a.elements.map((e) => this.long(e)).join(', ')})`;
+    return this.convertir(fonction, i, this.x(a));
+  }
+
+  /** Une valeur souple convertie vers le type natif du paramètre i ; telle quelle pour les autres. */
+  private convertir(fonction: string, i: number, code: string): string {
+    const p = this.portee.fonctions.get(fonction)?.parametres[i];
+    const genre = p && genreEntier(p.type, p.ouRien);
+    if (!genre) return code;
+    const outil = { entier: 'entierHumalis', entierOuRien: 'entierOuRienHumalis', listeEntiers: 'listeEntiersHumalis' }[genre];
+    return `${outil}(${code}, ${chaineKotlin(ouParametre(fonction, p.nom))})`;
+  }
+
+  /** La valeur rendue par une fonction qui rend un nombre entier : un Long (ou rien), vérifié s'il le faut. */
+  versEntier(v: Valeur, ou: string, ouRien: boolean): string {
+    if (estEntierEcrit(v) || this.entier(v)) return this.long(v);
+    if (ouRien && v.type === 'rien') return 'null';
+    return `${ouRien ? 'entierOuRienHumalis' : 'entierHumalis'}(${this.lue(v)}, ${chaineKotlin(ou)})`;
+  }
+
+  /** « n est inferieur ou egal a 1 » entre entiers : les opérateurs de Kotlin, sur des Long. */
+  private comparaisonEntiere(test: Extract<Test, { gauche: Valeur }>): string | undefined {
+    const op = { egal: '==', different: '!=', inferieur: '<', superieur: '>', inferieurOuEgal: '<=', superieurOuEgal: '>=' }[test.operateur as string];
+    const d = test.droite;
+    if (!op || !d) return undefined;
+    const ok = (v: Valeur) => this.entier(v) || estEntierEcrit(v);
+    if (!ok(test.gauche) || !ok(d) || (!this.entier(test.gauche) && !this.entier(d))) return undefined;
+    const cote = (v: Valeur) => (estEntierEcrit(v) ? `${v.valeur}L` : this.x(v));
+    return `(${cote(test.gauche)} ${op} ${cote(d)})`;
+  }
+
   /** Une liste lue sans être gardée (« element … de », « nombre de », « trier »…) : une liste changée sur place n'est pas recopiée. */
   lue(v: Valeur): string {
     return v.type === 'variable' && this.portee.enPlace?.has(v.nom) ? this.variable(v.nom) : this.x(v);
@@ -317,6 +375,7 @@ export class Valeurs {
   /** Une valeur lue comme un nombre (`Double`). */
   n(v: Valeur): string {
     if (v.type === 'nombre') return nombreKotlin(v.valeur);
+    if (this.entier(v)) return `${this.x(v)}.toDouble()`;
     if (v.type === 'calcul' && v.operateur !== '+') return this.x(v);
     return `nombre(${this.x(v)})`;
   }
@@ -353,7 +412,7 @@ export class Valeurs {
         case 'date':
           return `formaterDate(texte(${x})${en})`;
         case 'nombre':
-          return `formaterNombre(nombre(${x})${en})`;
+          return `formaterNombre(${x}${en})`;
         case 'depuis':
           return `formaterDepuis(texte(${x}))`;
         case 'Ko':
@@ -374,7 +433,10 @@ export class Valeurs {
   private dansElement(champs: string[], ecrire: () => string): string {
     const avant = new Map(this.portee.variables);
     for (const nom of champs) this.portee.variables.set(nom, `champ(element, ${chaineKotlin(cleJson(nom))})`);
+    const entiersAvant = this.portee.entiers;
+    if (entiersAvant) this.portee.entiers = new Set([...entiersAvant].filter((nom) => !champs.includes(nom)));
     const code = ecrire();
+    this.portee.entiers = entiersAvant;
     this.portee.variables.clear();
     for (const [nom, lecture] of avant) this.portee.variables.set(nom, lecture);
     return code;
@@ -387,6 +449,8 @@ export class Valeurs {
       return `${partie(test.gauche)} ${test.operateur === 'et' ? '&&' : '||'} ${partie(test.droite)}`;
     }
     if (test.negation) return `!(${this.b({ ...test, negation: false })})`;
+    const entiers = this.comparaisonEntiere(test);
+    if (entiers) return entiers;
     const g = this.x(test.gauche);
     const d = test.droite ? this.x(test.droite) : 'null';
     switch (test.operateur) {

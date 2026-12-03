@@ -37,7 +37,8 @@ import org.json.JSONObject
 import org.json.JSONTokener
 
 /**
- * Une valeur Humalis est un texte (String), un nombre (Double), un décimal exact
+ * Une valeur Humalis est un texte (String), un nombre (Double, ou Long pour un
+ * « nombre entier »), un décimal exact
  * (BigDecimal), des octets (ByteArray), vrai ou faux
  * (Boolean), une liste (List), une fiche ou une donnée du serveur (Map), ou
  * rien (null). Les listes et les fiches ne changent jamais sur place : on en
@@ -65,6 +66,7 @@ fun texte(v: Any?): String = when (v) {
     is String -> v
     is BigDecimal -> formaterDecimalHumalis(v)
     is ByteArray -> v.joinToString(", ") { octetNonSigne(it).toString() }
+    is Long -> formaterNombre(v)
     is Number -> formaterNombre(v.toDouble())
     is Boolean -> if (v) "vrai" else "faux"
     is List<*> -> v.joinToString(", ") { texte(it) }
@@ -105,6 +107,7 @@ fun avecChamp(v: Any?, chemin: List<String>, valeur: Any?): Any? {
 
 /** L'identifiant d'une donnée, dans une adresse : 12 et non « 12,0 ». */
 fun identifiant(v: Any?): String = when (v) {
+    is Long -> v.toString()
     is Number -> v.toDouble().let { if (it == Math.floor(it) && !it.isInfinite()) it.toLong().toString() else it.toString() }
     is Map<*, *> -> identifiant(v["id"])
     else -> texte(v)
@@ -115,6 +118,7 @@ fun plus(a: Any?, b: Any?): Any? = if (a is String || b is String) texte(a) + te
 
 fun egal(a: Any?, b: Any?): Boolean = when {
     a === b -> true
+    a is Long && b is Long -> a == b
     a is Number && b is Number -> a.toDouble() == b.toDouble()
     (a is Number && b is String) || (a is String && b is Number) -> identifiant(a) == identifiant(b)
     a is List<*> && b is List<*> -> a.size == b.size && a.indices.all { i -> egal(a[i], b[i]) }
@@ -125,8 +129,12 @@ fun egal(a: Any?, b: Any?): Boolean = when {
 private val ordreFrancais: Collator = Collator.getInstance(Locale.FRENCH)
 
 /** Deux textes dans l'ordre du dictionnaire ; sinon, deux nombres. */
-fun comparer(a: Any?, b: Any?): Int =
-    if (a is String && b is String) ordreFrancais.compare(a, b) else nombre(a).compareTo(nombre(b))
+fun comparer(a: Any?, b: Any?): Int = when {
+    a is String && b is String -> ordreFrancais.compare(a, b)
+    // Deux nombres entiers : comparés exactement, même au-delà de 2⁵³.
+    a is Long && b is Long -> a.compareTo(b)
+    else -> nombre(a).compareTo(nombre(b))
+}
 
 fun estVide(v: Any?): Boolean = when (v) {
     null -> true
@@ -174,6 +182,7 @@ fun brutHumalis(v: Any?): String = when (v) {
     null -> ""
     is BigDecimal -> formaterDecimalHumalis(v)
     is Double -> if (v.isFinite() && v == Math.floor(v) && Math.abs(v) < 1e15) v.toLong().toString() else v.toString()
+    is Long -> v.toString()
     is Number -> brutHumalis(v.toDouble())
     is Boolean -> v.toString()
     is String -> v
@@ -503,10 +512,38 @@ fun bornesHumalis(v: Any?, min: Double, max: Double, ou: String) {
     if (n < min || n > max) throw IllegalArgumentException("$ou un nombre entre #{formaterNombre(min)} et #{formaterNombre(max)} ; #{extraitHumalis(v)} n'y est pas.")
 }
 
-/** « (nombre entier) » : vérifié à l'entrée d'une fonction. */
-fun entierHumalis(v: Any?, ou: String) {
+/** Une valeur passée à un « (nombre entier) » ou rendue par « rend nombre entier » : un Long ; une virgule est une erreur qui dit où. */
+fun entierHumalis(v: Any?, ou: String): Long {
+    if (v is Long) return v
+    if (v is Int) return v.toLong()
     val n = nombre(v)
-    if (n != Math.floor(n) || n.isInfinite()) throw IllegalArgumentException("$ou attend un nombre entier ; #{extraitHumalis(v)} n'en est pas un.")
+    if (n != Math.floor(n) || n.isInfinite() || Math.abs(n) >= 9.2e18) throw IllegalArgumentException("$ou attend un nombre entier ; #{extraitHumalis(v)} n'en est pas un.")
+    return n.toLong()
+}
+
+/** « (nombre entier ou rien) » : rien reste rien. */
+fun entierOuRienHumalis(v: Any?, ou: String): Long? = if (v == null) null else entierHumalis(v, ou)
+
+/** « (liste de nombres entiers) » : chaque élément devient un Long. */
+fun listeEntiersHumalis(v: Any?, ou: String): List<Long> = liste(v).map { entierHumalis(it, ou) }
+
+/** « + », « - », « * » entre nombres entiers (Long) : exacts, et une erreur qui le dit au-delà du plus grand Long. */
+fun plusEntierHumalis(a: Long, b: Long): Long = try { Math.addExact(a, b) } catch (e: ArithmeticException) { throw depassementHumalis("+") }
+fun moinsEntierHumalis(a: Long, b: Long): Long = try { Math.subtractExact(a, b) } catch (e: ArithmeticException) { throw depassementHumalis("-") }
+fun foisEntierHumalis(a: Long, b: Long): Long = try { Math.multiplyExact(a, b) } catch (e: ArithmeticException) { throw depassementHumalis("*") }
+private fun depassementHumalis(operation: String) = ArithmeticException("« $operation » : le résultat dépasse le plus grand nombre entier (9 223 372 036 854 775 807).")
+
+/** « quotient de a par b » entre nombres entiers : la division entière, arrondie vers zéro, exacte. */
+fun quotientEntierHumalis(a: Long, b: Long): Long {
+    if (b == 0L) throw ArithmeticException("« quotient de $a par 0 » : on ne divise pas par zéro.")
+    if (a == Long.MIN_VALUE && b == -1L) throw depassementHumalis("quotient")
+    return a / b
+}
+
+/** « reste de a par b » entre nombres entiers : le signe suit celui de a. */
+fun resteEntierHumalis(a: Long, b: Long): Long {
+    if (b == 0L) throw ArithmeticException("« reste de $a par 0 » : on ne divise pas par zéro.")
+    return a % b
 }
 
 /** « ensemble de l » : chaque valeur une fois, dans l'ordre où elle apparaît. */

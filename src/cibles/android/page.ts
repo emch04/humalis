@@ -3,6 +3,7 @@
  * ses variables sont des états Compose, ses événements des fonctions
  * `suspend`, et ce qu'elle affiche des éléments Material 3.
  */
+import type { FonctionsConnues } from '../commun/entiers-natifs.js';
 import { simplifier } from '../../analyse/elements.js';
 import { lireCible } from '../../analyse/navigation.js';
 import { libellesEnLangues, messageEnLangues, verificationsDuChamp } from '../../i18n/messages.js';
@@ -34,7 +35,7 @@ export interface ContexteAndroid {
   partages: Map<string, string>;
   /** Les variables partagées « avec hors ligne ». */
   partagesHorsLigne: Set<string>;
-  fonctions: ReadonlyMap<string, number>;
+  fonctions: FonctionsConnues;
   composants: Map<string, { nom: string; type: unknown }[]>;
   /** Les composants React : refusés une fois par la vérification du projet. */
   composantsReact: Set<string>;

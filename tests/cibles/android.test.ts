@@ -87,7 +87,7 @@ describe('cible Android — une page', () => {
   });
 
   it('le texte lit ses valeurs, et le titre est annoncé comme un titre', () => {
-    expect(code).toContain('Text("Tu as cliqué ${formaterNombre(nombre(clics))} fois, le double fait ${formaterNombre(nombre(double()))}"');
+    expect(code).toContain('Text("Tu as cliqué ${formaterNombre(clics)} fois, le double fait ${formaterNombre(double())}"');
     expect(code).toContain('Text("Compteur", style = MaterialTheme.typography.headlineLarge, modifier = Modifier.semantics { heading() })');
   });
 
@@ -165,7 +165,7 @@ page "boutique" :
 
   it('« si … sinon » devient un if de Compose', () => {
     expect(c).toContain('if (estVide(Partage.panier)) {');
-    expect(c).toMatch(/} else {\n\s+Text\("\$\{formaterNombre\(nombre\(longueur\(Partage\.panier\)\)\)\} articles"\)/);
+    expect(c).toMatch(/} else {\n\s+Text\("\$\{formaterNombre\(longueur\(Partage\.panier\)\)\} articles"\)/);
   });
 
   it('« avec memorisee » garde la valeur sur l\'appareil', () => {
@@ -289,7 +289,7 @@ page "catalogue" :
 
   it('les champs d\'une donnée se lisent par leur clé JSON', () => {
     // Le compilateur met une espace insécable devant « : », comme en français.
-    expect(c).toMatch(/Text\("\$\{texte\(champ\(p, "nom"\)\)\}\s:\s\$\{formaterNombre\(nombre\(champ\(p, "prix"\)\)\)\}"\)/);
+    expect(c).toMatch(/Text\("\$\{texte\(champ\(p, "nom"\)\)\}\s:\s\$\{formaterNombre\(champ\(p, "prix"\)\)\}"\)/);
   });
 
   it('l\'adresse du serveur : localhost devient l\'ordinateur vu depuis l\'émulateur', () => {

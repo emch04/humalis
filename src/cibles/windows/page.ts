@@ -3,6 +3,7 @@
  * des Signal, les calculs des propriétés, les événements des méthodes `async Task`, et
  * l'affichage une seule expression qui assemble les éléments de la bibliothèque (UI.*).
  */
+import type { FonctionsConnues } from '../commun/entiers-natifs.js';
 import type { FormeRI, SceneRI } from '../../ri/jeux.js';
 import { PLACES_ECRAN } from '../../parser/ast-jeux.js';
 import { placeBandeauMesures } from '../commun/mesures-scene.js';
@@ -27,7 +28,7 @@ export interface ContexteWindows {
   partages: Map<string, Lieu>;
   /** Option « --mesurer » : active le bandeau et les compteurs sur toutes les scènes. */
   mesurer?: boolean;
-  fonctions: ReadonlyMap<string, number>;
+  fonctions: FonctionsConnues;
   composants: Map<string, ComposantHumalis>;
   /** Les vues C# écrites à la main (« sur windows "Carte.cs" »), lues dans leur fichier. */
   natifs?: Map<string, VueNatifCs>;
