@@ -1,0 +1,34 @@
+# Le temps réel d'un projet en services, lancé comme en production : chaque service par « npm start », et le
+# relais « entree » devant eux. Le service des comptes porte les discussions, la réunion et le salon ; celui des
+# notes, une liste lue en direct et un websocket.
+serveur "comptes" :
+    roles client et agent
+    donnee annonce :
+        texte : texte
+    route "annonces" :
+        tout le monde peut lire annonce
+        connecte peut creer annonce
+    discussion "equipe" entre agent
+    salle "conseil" pour client et agent animee par agent
+    salon "arene" jusqu'a 2 joueurs a 20 envois par seconde
+    quand un joueur rejoint "arene" :
+        envoyer evenement "bienvenue" avec fiche avec nom joueur.nom au salon
+
+serveur "notes" :
+    comptes du serveur "comptes"
+    donnee note :
+        texte : texte
+    route "notes" :
+        tout le monde peut lire note
+        connecte peut creer note
+    websocket "echo" pour tous :
+        quand un message arrive :
+            envoyer "écho : {message.texte}" au client
+
+page "accueil" :
+    variable notes = []
+    titre "Notes"
+    quand la page se charge :
+        envoyer requete vers "notes" dans notes en direct
+    pour chaque n dans notes :
+        texte n.texte

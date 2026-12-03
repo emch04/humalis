@@ -22,7 +22,13 @@ export function tableDesChemins(serveurs: ServeurRI[]): { chemin: string; servic
   const comptes = serveurs[0]?.projet?.comptes ?? serveurs[0]!.nom;
   const lignes: { chemin: string; service: string }[] = [];
   for (const s of serveurs) {
-    for (const r of s.routes) if (!r.interne) lignes.push({ chemin: '/api/' + r.adresse.replace(/^\/+|\/+$/g, ''), service: s.nom });
+    // Les routes du temps réel (« interne » : discussions, présence, appels, réunions) comprises : leur adresse est
+    // celle que le service sert. Elles manquaient : par le relais, tout le temps réel répondait 404, sauf les listes
+    // en direct (vérifications d'avant la revue 4.0.0, sur de vrais services lancés en production).
+    for (const r of s.routes) lignes.push({ chemin: '/api/' + r.adresse.replace(/^\/+|\/+$/g, ''), service: s.nom });
+    // Les salons du multijoueur et les websockets nommés : des demandes « Upgrade » que le relais passe au service.
+    for (const x of s.salons ?? []) lignes.push({ chemin: '/humalis/salons/' + x.nom, service: s.nom });
+    for (const w of s.websockets ?? []) lignes.push({ chemin: '/ws/' + w.nom, service: s.nom });
     // Les routes servies hors des données : « son compte » (route « moi ») et la liste des comptes (admin).
     for (const r of [s.routeMonCompte, s.routeComptes]) if (r) lignes.push({ chemin: '/api/' + r.adresse.replace(/^\/+|\/+$/g, ''), service: s.nom });
     // Ce que l'analyse permet dans un seul service du projet.

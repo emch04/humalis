@@ -14,7 +14,8 @@
  * - une écriture vide les espaces avant que sa réponse parte, et attend aussi les vidages lancés pendant la requête
  *   (une action qui change une autre donnée) ;
  * - un vidage qui n'a pas pu se faire dans Redis arrête toute lecture du cache jusqu'à ce qu'une nouvelle époque
- *   (toutes les copies abandonnées) soit écrite ;
+ *   (toutes les copies abandonnées) soit écrite, ici et chez les autres exemplaires, prévenus avant que la réponse
+ *   de l'écriture parte (Redis en lecture seule refuse d'écrire, mais transmet encore les messages) ;
  * - chaque commande Redis a un délai : passé ce délai, Redis est mis de côté quelques secondes.
  */
 
@@ -79,6 +80,8 @@ const abonnements = new Map<string, ((message: string) => void)[]>();
 const cleGeneration = (espace: string): string => PREFIXE + 'g:' + espace;
 const cleEpoque = (): string => PREFIXE + 'epoque';
 const cleCopie = (espace: string, cle: string): string => PREFIXE + 'v:' + espace + ':' + cle;
+/** Le canal où un exemplaire dit qu'un de ses vidages a raté : chacun cesse alors de lire le cache. */
+const canalRetard = (): string => PREFIXE + 'retard';
 const redisPret = (): boolean => client !== null && client.isReady && Date.now() >= ecarteJusqua;
 
 /** Une commande Redis bornée dans le temps : au-delà, elle échoue, et Redis est mis de côté cinq secondes. */
@@ -183,6 +186,9 @@ function vider(espace: string): Promise<void> {
     } catch {
       // Le vidage n'a pas pu se faire : plus aucune copie ne sert tant qu'une nouvelle époque n'est pas écrite.
       reparer();
+      // Les autres exemplaires l'apprennent avant que la réponse parte : sans cela, ils ressertaient la copie d'avant
+      // l'écriture jusqu'à l'annonce en direct, groupée 100 ms plus tard (vérifications d'avant la revue 4.0.0).
+      if (client!.isReady && Date.now() >= ecarteJusqua) await borne(client!.publish(canalRetard(), '1')).catch(() => undefined);
     }
   })();
   enCours.add(travail);
@@ -222,6 +228,8 @@ export const cacheHumalis = {
     client = createClient({ url: adresse, disableOfflineQueue: true, socket: { reconnectStrategy: reconnecter, connectTimeout: 3000 } }) as unknown as Client;
     // Une nouvelle époque dès que Redis répond : les copies d'avant ce démarrage ne servent plus.
     reparer();
+    // Un autre exemplaire n'a pas pu vider un espace : plus aucune lecture du cache ici non plus, jusqu'à une nouvelle époque.
+    abonnements.set(canalRetard(), [() => reparer()]);
     let signale = false;
     client.on('error', (erreur) => {
       if (signale) return;
