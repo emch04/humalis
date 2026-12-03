@@ -360,6 +360,10 @@ describe('zéro coût et génération sur les quatre plateformes', () => {
 
     const android = genererProjetAndroid(app, { nom: 'course', source: 'course.humalis' }).fichiers;
     expect([...android.keys()].some((k) => k.endsWith('Mesures.kt'))).toBe(true);
+    // Le bandeau est appelé depuis les pages : Mesures.kt doit être dans le même paquet Kotlin qu'elles.
+    const mesuresKt = [...android.entries()].find(([k]) => k.endsWith('Mesures.kt'))?.[1] ?? '';
+    expect(mesuresKt).toMatch(/^package [a-z][\w.]*$/m);
+    expect(mesuresKt).not.toContain('PAQUET');
     const jeux3dKt = [...android.entries()].find(([k]) => k.endsWith('Jeux3D.kt'))?.[1] ?? '';
     expect(jeux3dKt).toContain('MesuresHumalis');
 

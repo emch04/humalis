@@ -484,6 +484,8 @@ struct BandeauMesuresHumalis: View {
 // ─── Android (Kotlin + Jetpack Compose + OpenGL ES 3.0) ───────────────────
 
 export const MESURES_KT = String.raw`// Produit par Humalis : mesures de la scène (moyenne glissante 500 ms) et bandeau discret.
+package PAQUET
+
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
