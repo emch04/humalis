@@ -277,18 +277,18 @@ static int hm_pem(const char **texte, uint8_t *der, size_t place) {
   return (int)n;
 }
 
-/* Le texte de la clé : un ou deux blocs ; tout le reste est refusé. */
-static int hm_lire_cles(const char *texte, HmCles *c, char *raison, size_t place) {
-  uint8_t der[HM_SPKI_PQ + 1], empreinte[32];
+/* Le texte de la clé : un ou deux blocs ; tout le reste est refusé. Le décodage se fait sur le tas (près de 2 ko). */
+static int hm_lire_cles_dans(const char *texte, HmCles *c, uint8_t *der, char *raison, size_t place) {
+  uint8_t empreinte[32];
   const char *suite = texte;
   memset(c, 0, sizeof *c);
-  int n = hm_pem(&suite, der, sizeof der);
+  int n = hm_pem(&suite, der, HM_SPKI_PQ + 1);
   if (n != HM_SPKI_EC || memcmp(der, HM_TETE_EC, sizeof HM_TETE_EC) != 0 || der[26] != 0x04) {
     snprintf(raison, place, "la clé publique commence par une clé ECDSA P-256 en PEM (puis la clé ML-DSA-65 pour l'hybride).");
     return HM_CLES;
   }
   memcpy(c->ec, der, HM_SPKI_EC);
-  n = hm_pem(&suite, der, sizeof der);
+  n = hm_pem(&suite, der, HM_SPKI_PQ + 1);
   if (n != -2) {
     if (n != HM_SPKI_PQ || memcmp(der, HM_TETE_PQ, sizeof HM_TETE_PQ) != 0) {
       snprintf(raison, place, "la seconde clé publique n'est pas une clé ML-DSA-65 en PEM.");
@@ -296,7 +296,7 @@ static int hm_lire_cles(const char *texte, HmCles *c, char *raison, size_t place
     }
     memcpy(c->pq, der, HM_SPKI_PQ);
     c->hybride = true;
-    if (hm_pem(&suite, der, sizeof der) != -2) {
+    if (hm_pem(&suite, der, HM_SPKI_PQ + 1) != -2) {
       snprintf(raison, place, "le texte de la clé publique contient deux clés au plus (ECDSA P-256, puis ML-DSA-65).");
       return HM_CLES;
     }
@@ -308,6 +308,14 @@ static int hm_lire_cles(const char *texte, HmCles *c, char *raison, size_t place
     memcpy(c->id_pq, empreinte, 12);
   }
   return HM_OK;
+}
+
+static int hm_lire_cles(const char *texte, HmCles *c, char *raison, size_t place) {
+  uint8_t *der = malloc(HM_SPKI_PQ + 1);
+  if (!der) { snprintf(raison, place, "la mémoire manque pour lire la clé publique."); return HM_MEMOIRE; }
+  int r = hm_lire_cles_dans(texte, c, der, raison, place);
+  free(der);
+  return r;
 }
 
 /* L'en-tête (46 octets ; moins si le fichier est plus court), jugé dans l'ordre de signature.ts. total : la longueur du

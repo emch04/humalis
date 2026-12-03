@@ -23,6 +23,7 @@ export const CARTE_ESP32_C = String.raw`/*
 
 #include <math.h>
 #include <stdio.h>
+#include <stdlib.h>
 #include <string.h>
 
 #include "esp_log.h"
