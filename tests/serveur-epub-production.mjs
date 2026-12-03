@@ -89,12 +89,15 @@ try {
   console.log(JSON.stringify(r));
   process.exitCode = 1;
 } finally {
-  try {
-    process.kill(-serveur.pid, 'SIGTERM');
-  } catch {
-    // Déjà arrêté.
+  // Un arrêt propre attend la fin des requêtes en cours : un serveur retenu par un index ne s'arrêterait jamais.
+  for (const signal of ['SIGTERM', 'SIGKILL']) {
+    try {
+      process.kill(-serveur.pid, signal);
+    } catch {
+      // Déjà arrêté.
+    }
+    await pause(500);
   }
-  await pause(300);
   rmSync(stockage, { recursive: true, force: true });
   process.exit();
 }

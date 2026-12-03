@@ -223,13 +223,16 @@ try {
   process.exitCode = 1;
 } finally {
   // « npm start » lance node : tout le groupe de processus s'arrête.
-  for (const e of enfants) {
-    try {
-      process.kill(-e.pid, 'SIGTERM');
-    } catch {
-      // Déjà arrêté.
+  // Un arrêt propre attend la fin des requêtes en cours ; ce qui reste ensuite est arrêté de force.
+  for (const signal of ['SIGTERM', 'SIGKILL']) {
+    for (const e of enfants) {
+      try {
+        process.kill(-e.pid, signal);
+      } catch {
+        // Déjà arrêté.
+      }
     }
+    await pause(500);
   }
-  await pause(300);
   process.exit();
 }
