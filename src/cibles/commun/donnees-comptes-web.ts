@@ -360,16 +360,41 @@ async function cleDe(db) {
 
 const encodeur = new TextEncoder();
 const decodeur = new TextDecoder();
+/** La version du contenu chiffré : en tête du contenu, et dans les données associées (la changer fait échouer l'ouverture). */
+const VERSION_CONTENU = 1;
 
+/** Les données associées : la version, puis l'identifiant de la fiche (un contenu ne peut pas changer de fiche). */
+const associees = (id) => {
+  const texte = encodeur.encode(id);
+  const tout = new Uint8Array(1 + texte.length);
+  tout[0] = VERSION_CONTENU;
+  tout.set(texte, 1);
+  return tout;
+};
+
+/**
+ * AES-256-GCM : [version][iv, 12 octets][chiffré et étiquette]. L'ancien contenu ({ iv, donnees }, sans version, l'id
+ * seul en données associées) reste lu ; il est réécrit au nouveau format à la prochaine écriture de la fiche.
+ */
 function scelleur(cle) {
   if (!cle) return { sceller: async (_id, v) => v, ouvrir: async (_id, v) => v };
   return {
     async sceller(id, valeur) {
       const iv = crypto.getRandomValues(new Uint8Array(12));
-      const donnees = await crypto.subtle.encrypt({ name: 'AES-GCM', iv, additionalData: encodeur.encode(id) }, cle, encodeur.encode(JSON.stringify(valeur)));
-      return { iv, donnees };
+      const donnees = new Uint8Array(await crypto.subtle.encrypt({ name: 'AES-GCM', iv, additionalData: associees(id) }, cle, encodeur.encode(JSON.stringify(valeur))));
+      const contenu = new Uint8Array(1 + 12 + donnees.length);
+      contenu[0] = VERSION_CONTENU;
+      contenu.set(iv, 1);
+      contenu.set(donnees, 13);
+      return contenu;
     },
     async ouvrir(id, contenu) {
+      if (contenu instanceof Uint8Array) {
+        if (contenu[0] !== VERSION_CONTENU || contenu.length < 1 + 12 + 16) throw new Error('contenu chiffré illisible');
+        const clair = await crypto.subtle.decrypt({ name: 'AES-GCM', iv: contenu.subarray(1, 13), additionalData: associees(id) }, cle, contenu.subarray(13));
+        return JSON.parse(decodeur.decode(clair));
+      }
+      if (!contenu || !contenu.iv || !contenu.donnees) throw new Error('contenu chiffré illisible');
       const clair = await crypto.subtle.decrypt({ name: 'AES-GCM', iv: contenu.iv, additionalData: encodeur.encode(id) }, cle, contenu.donnees);
       return JSON.parse(decodeur.decode(clair));
     },
