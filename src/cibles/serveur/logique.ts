@@ -1,3 +1,4 @@
+import { nomJs } from '../statique/valeurs.js';
 import { repereLigne, repereNom } from '../lignes-humalis.js';
 import { lieuNote } from '../commun/noter.js';
 /**
@@ -51,6 +52,7 @@ function valeur(v: ValeurServeurRI): string {
     case 'local': return `l_${camel(v.nom)}`;
     case 'utilisateur': return `moi[${chaine(camel(v.champ))}]`;
     case 'texte': return v.parties.map((p) => ('texte' in p ? chaine(p.texte) : `enTexte(${valeur(p.valeur)})`)).join(' + ') || "''";
+    case 'appelCalculNatif': return `(await calculsNatifs.${nomJs(v.nom)}(${v.arguments.map(valeur).join(', ')}))`;
     case 'calcul': return `(Number(${valeur(v.gauche)}) ${v.operateur} Number(${valeur(v.droite)}))`;
     case 'fiche': return fiche(v.fiche);
     case 'objet': return `{ ${v.champs.map((c) => `${chaine(c.nom)}: ${valeur(c.valeur)}`).join(', ')} }`;

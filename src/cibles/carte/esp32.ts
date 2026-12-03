@@ -920,6 +920,7 @@ static rcl_ret_t hr_relier(rclc_support_t *support, rcl_allocator_t *allocateur)
 }
 #else
 void hcs_ros_lancer(const HMicrologiciel *m) { (void)m; }
+bool hcs_ros_publier_champs(int p) { (void)p; return false; }
 void hcs_ros_publier(int p, const double *valeurs, const double *liste, size_t n) { (void)p; (void)valeurs; (void)liste; (void)n; }
 void hcs_ros_etat(int etat) { (void)etat; }
 void hcs_ros_repondre(int service, bool reussi, const char *texte, size_t octets) { (void)service; (void)reussi; (void)texte; (void)octets; }

@@ -272,7 +272,7 @@ export function expression(valeur: Valeur, contexte: Contexte): string {
       return `{ ${valeur.champs.map((c) => `${camel(c.nom)}: ${expression(c.valeur, contexte)}`).join(', ')} }`;
     case 'appel':
       if (valeur.valeur) return appelDeValeurJs(valeur.nom, nomLu(valeur.nom, contexte), valeur.arguments.map((a) => expression(a, contexte)));
-      return `${camel(valeur.nom)}(${valeur.arguments.map((a) => expression(a, contexte)).join(', ')})`;
+      return `${valeur.attend ? '(await ' : ''}${camel(valeur.nom)}(${valeur.arguments.map((a) => expression(a, contexte)).join(', ')})${valeur.attend ? ')' : ''}`;
     case 'fonctionNommee':
       return camel(valeur.nom);
     // L'analyse les garde au programme en ligne de commande : une page React ne les écrit jamais.

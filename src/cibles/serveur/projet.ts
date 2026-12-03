@@ -1,3 +1,4 @@
+import { genererCalculsServeur } from '../programme/projet.js';
 import { archivesProgrammeJs, IMPORTS_ARCHIVES_JS } from '../commun/archives-js.js';
 import { estDecimalJson, estOctetsJson } from '../../analyse/formats-decimaux-octets.js';
 import { schemaChamp } from './schema-champ.js';
@@ -125,7 +126,7 @@ export function genererProjetServeur(complet: ServeurRI, options: OptionsServeur
   fichiers.set(MARQUE_SERVEUR, `Projet produit par Humalis depuis ${options.source}.\nLe compilateur réécrit ce dossier à chaque compilation.\n`);
   fichiers.set('package.json', packageJson(options.nom, serveur, avecLiveKit(complet)));
   const avecLectureArchive = employe(serveur, i => i.type === 'archive');
-  fichiers.set('tsconfig.json', avecLectureArchive ? TSCONFIG.replace('"strict": true,', '"strict": true,\n    "allowJs": true,') : TSCONFIG);
+  fichiers.set('tsconfig.json', avecLectureArchive || serveur.calculsNatifs?.length ? TSCONFIG.replace('"strict": true,', '"strict": true,\n    "allowJs": true,') : TSCONFIG);
   fichiers.set('.gitignore', `node_modules\ndist\n.env\nsauvegardes\n${avecFichiers(serveur) ? 'donnees/fichiers\n' : ''}`);
   if (avecLectureArchive) {
     fichiers.set('src/humalis/archives-programme.mjs', IMPORTS_ARCHIVES_JS + archivesProgrammeJs(true) + '\nexport { lireArchiveHumalis, lireFichierArchiveHumalis };\n');
@@ -200,7 +201,13 @@ export function genererProjetServeur(complet: ServeurRI, options: OptionsServeur
   if (serveur.invitations || serveur.inscriptionLibre || serveur.motDePasseOublie || serveur.routeComptes) {
     fichiers.set('tests/comptes.test.ts', testsComptes(serveur, serveur.donnees.map((d) => `    ${camel(d.nom)}: creerStockageMemoire(),`).join('\n')));
   }
-  fichiers.set('src/serveur.ts', serveurTs(serveur, options.chemins, avecTempsReel(complet) ? codeMontageTempsReel(complet) : ''));
+  const codeServeur = serveurTs(serveur, options.chemins, avecTempsReel(complet) ? codeMontageTempsReel(complet) : '');
+  if (serveur.calculsNatifs?.length) {
+    fichiers.set('src/humalis/calculs-natifs.mjs', genererCalculsServeur(serveur.calculsNatifs, options));
+  }
+  fichiers.set('src/serveur.ts', serveur.calculsNatifs?.length
+    ? `import * as calculsNatifs from './humalis/calculs-natifs.mjs';\n${codeServeur}`
+    : codeServeur);
   fichiers.set('src/demarrer.ts', demarrerTs(serveur));
   fichiers.set('tests/regles.test.ts', testsRegles(serveur));
   // Les tests négatifs : ce qu'un attaquant essaie sur chaque route de ce programme.

@@ -1,3 +1,5 @@
+import { valeursQuiAttendent } from '../../ri/actions.js';
+import { appelNoyauNatifJs } from '../commun/calcul-natif.js';
 import { verificationsDuChamp, messageEnCode, messageFixeEnCode, libellesEnLangues, messageEnLangues, type MessageEnLangues } from '../../i18n/messages.js';
 /**
  * Un écran de la représentation intermédiaire → une page du site statique :
@@ -712,6 +714,8 @@ ${prise}${code}}
   /** Dans une fonction qui « rend nombre entre … et … » : ses bornes ; chaque « rendre » est vérifié. */
   protected retourBornes: { min: number; max: number; ou: string } | undefined;
 
+  protected calculNatifWeb = true;
+
   fonctionGlobale(f: FonctionRI): string {
     const e = new Ecrivain();
     for (const p of f.parametres) this.contexte.types.set(p.nom, p.type);
@@ -735,6 +739,7 @@ ${prise}${code}}
       for (const p of f.parametres) if (p.type.genre === 'nombre' && p.type.entier) e.ligne(`entierHumalis(${nomJs(p.nom)}, ${JSON.stringify(`la fonction « ${f.nom} » (${p.nom})`)});`);
       // « (nombre entre -90 et 90) » : le contrat, vérifié à l'entrée.
       for (const p of f.parametres) if (p.type.genre === 'nombre' && p.type.bornes) e.ligne(`bornesHumalis(${nomJs(p.nom)}, ${p.type.bornes.min}, ${p.type.bornes.max}, ${JSON.stringify(`la fonction « ${f.nom} » attend pour « ${p.nom} »`)});`);
+      if (this.calculNatifWeb) for (const ligne of appelNoyauNatifJs(f, nomJs)) e.ligne(ligne);
       for (const p of f.parametres) if (enPlace.has(p.nom)) e.ligne(`${nomJs(p.nom)} = copieHumalis(${nomJs(p.nom)});`);
       this.ecrireActions(e, f.corps, new Set(f.parametres.map((p) => p.nom)), modifiees(f.corps));
     });
@@ -2148,18 +2153,6 @@ export function contientRequete(actions: Action[]): boolean {
   );
 }
 
-/** Une valeur de l'action (hors de ses sous-actions) attend : « recevoir … depuis », ou l'appel d'une fonction qui attend. */
-function valeursQuiAttendent(action: Action): boolean {
-  const sous = new Set<unknown>(sousActions(action));
-  const parcourir = (noeud: unknown): boolean => {
-    if (!noeud || typeof noeud !== 'object' || sous.has(noeud)) return false;
-    if (Array.isArray(noeud)) return noeud.some(parcourir);
-    const objet = noeud as { type?: string; attend?: unknown };
-    if (objet.type === 'reception' || objet.type === 'gpu' || (objet.type === 'appel' && objet.attend === true)) return true;
-    return Object.values(objet).some(parcourir);
-  };
-  return Object.entries(action).some(([, v]) => parcourir(v));
-}
 
 const ATTENTES = new Set<Action['type']>(['salon', 'parallele', 'gesteReunion', 'compteSecurise', 'prisePhoto', 'enregistrerAudio', 'enregistrerVideo', 'recadrerPhoto', 'scannerDocument', 'scanCode', 'localisation', 'verificationIdentite', 'changementCompte', 'paiement', 'demandeIa', 'changementRole', 'activationNotifications', 'requete', 'suppression', 'modification', 'connexion', 'deconnexion', 'suppressionCompte', 'creationCompte', 'confirmationAdresse', 'confirmation', 'copie', 'partage', 'telechargementCsv', 'recharger', 'envoiFichier', 'telechargementBon', 'connexionGoogle', 'changementMotDePasse', 'invitation', 'demandeLienMotDePasse', 'choixMotDePasse', 'essayer']);
 

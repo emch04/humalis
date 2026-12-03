@@ -1,3 +1,7 @@
+import { recenserTypesRos } from './parser/ros.js';
+import type { MessageRos } from './parser/messages-ros.js';
+import { pointEntreeCalculValide, signatureNuanceur } from './cibles/commun/contrat-calcul-natif.js';
+import type { PlateformeCalcul } from './parser/calcul-natif.js';
 import { analyser } from './lexer/lexer.js';
 import { formesVides } from './parser/formes.js';
 import { langueDuStyle, nomsDesStylesNatifs } from './cibles/commun/styles-natifs.js';
@@ -5,7 +9,7 @@ import { ErreurLexicale } from './lexer/types.js';
 import { analyserSyntaxe, avecTypesDuProjet } from './parser/parser.js';
 import { lireIconesSvg } from './icones-svg.js';
 import { ErreurSyntaxique } from './parser/erreurs.js';
-import type { Programme } from './parser/ast.js';
+import type { Programme, SourceC } from './parser/ast.js';
 import type { Expression, FichierTexte } from './parser/ast.js';
 import { lireCsv } from './donnees/csv.js';
 import { lireJson } from './donnees/json.js';
@@ -73,9 +77,9 @@ export function situer(diagnostic: Diagnostic, fichiers: string[] = []): Diagnos
  * Les noms des types déclarés (« type article : », en début de ligne) dans un fichier et dans tous ceux qu'il utilise
  * (« utiliser fichier "…" »), lus avant la grammaire : un type sert dans un fichier avant d'être lu dans un autre.
  */
-function typesDesFichiers(chemin: string, source: string, lire: Lecteur, vus = new Set<string>(), racine = dossier(chemin)): string[] {
-  if (vus.has(chemin)) return [];
-  vus.add(chemin);
+function typesDesFichiers(chemin: string, source: string, lire: Lecteur, sources = new Map<string, string>(), racine = dossier(chemin)): string[] {
+  if (sources.has(chemin)) return [];
+  sources.set(chemin, source);
   // « type compte : », « type compte qui respecte affichable : ».
   const noms = [...source.matchAll(/^type\s+([\p{L}_][\p{L}\p{N}_]*)(?:\s+de\s+quelque\s+chose(?:\s+et\s+autre\s+chose)?)?(?:\s+qui\s+respecte\s[^:\n]*)?\s*:/gmu)].map((m) => m[1]!);
   // Les formes d'un type (« cercle avec rayon : nombre », décalées sous « type forme : »).
@@ -85,14 +89,14 @@ function typesDesFichiers(chemin: string, source: string, lire: Lecteur, vus = n
   for (const m of source.matchAll(/^utiliser\s+fichier\s+"([^"]+)"/gm)) {
     const cible = joindre(dossier(chemin), m[1]!);
     const texte = lire(cible);
-    if (texte !== undefined) noms.push(...typesDesFichiers(cible, texte, lire, vus, racine));
+    if (texte !== undefined) noms.push(...typesDesFichiers(cible, texte, lire, sources, racine));
   }
   // Les types d'un paquet servent aussi dans le projet qui l'utilise.
   for (const m of source.matchAll(/^utiliser\s+paquet\s+"([^"]+)"/gm)) {
     for (const cible of placesDuPaquet(racine, m[1]!)) {
       const texte = lire(cible);
       if (texte === undefined) continue;
-      noms.push(...typesDesFichiers(cible, texte, lire, vus, racine));
+      noms.push(...typesDesFichiers(cible, texte, lire, sources, racine));
       break;
     }
   }
@@ -111,7 +115,11 @@ const sansPrefixe = (message: string) => message.replace(/^Ligne \d+ : /, '');
  * faute dans le programme ne lève jamais d'exception : elle devient un
  * diagnostic.
  */
-export function compilerProjet(principal: string | undefined, lire: Lecteur, sourcePrincipale?: string): ResultatCompilation {
+export function compilerProjet(principal: string | undefined, lire: Lecteur, sourcePrincipale?: string, options: {
+  lireNatif?: (chemin: string, dossier: string) => string | undefined;
+  interfaceRosInstallee?: (adresse: string) => boolean;
+} = {}): ResultatCompilation {
+  const lireNatif = options.lireNatif ?? lire;
   const complet = principal === undefined ? '' : normaliser(principal);
   const base = dossier(complet);
   const nomDe = (chemin: string) => relatif(base, chemin);
@@ -121,6 +129,9 @@ export function compilerProjet(principal: string | undefined, lire: Lecteur, sou
   const programmes: Programme[] = [];
   const vus = new Set<string>();
   const enCours: string[] = [];
+  const sourcesC = new Map<string, SourceC>();
+  const dossiersC = new Map<string, number>();
+  let typesRos: Record<string, MessageRos> | undefined;
 
   /** Le paquet de chaque fichier chargé (« » : le projet lui-même), et le texte des fichiers de chaque paquet. */
   const paquetDuFichier: string[] = [];
@@ -135,7 +146,7 @@ export function compilerProjet(principal: string | undefined, lire: Lecteur, sou
     if (paquet) textesDesPaquets.get(paquet)?.textes.push(source);
     let programme: Programme;
     try {
-      programme = analyserSyntaxe(analyser(source));
+      programme = analyserSyntaxe(analyser(source), { typesRos });
     } catch (erreur) {
       if (erreur instanceof ErreurLexicale) {
         diagnostics.push({ gravite: 'erreur', message: sansPrefixe(erreur.message), ligne: decalage + erreur.ligne, colonne: erreur.colonne });
@@ -150,7 +161,7 @@ export function compilerProjet(principal: string | undefined, lire: Lecteur, sou
     }
     const ici = dossier(chemin);
     if (k > 0) {
-      decaler(programme, decalage);
+      decaler(programme, decalage, typesRos);
       // Les chemins CSS et React d'un fichier utilisé partent de son dossier : on les ramène au dossier principal.
       for (const f of programme.fichiersStyle) f.chemin = relatif(base, joindre(ici, f.chemin));
       for (const f of programme.fichiersIcones ?? []) f.chemin = relatif(base, joindre(ici, f.chemin));
@@ -167,6 +178,37 @@ export function compilerProjet(principal: string | undefined, lire: Lecteur, sou
         const chemin = programme.site?.[cle];
         if (chemin && !/^https?:\/\//.test(chemin)) programme.site![cle] = relatif(base, joindre(ici, chemin));
       }
+    }
+    for (const fonction of programme.fonctions) {
+      for (const [plateforme, source] of Object.entries(fonction.calculNatif ?? {})) {
+        const cible = plateforme as PlateformeCalcul;
+        const contenu = lireNatif(joindre(ici, source.chemin), ici);
+        if (contenu === undefined) {
+          diagnostics.push({ gravite: 'erreur', ligne: fonction.ligne, message: `le nuanceur « ${source.chemin} » est introuvable : vérifiez son chemin à côté du fichier Humalis.` });
+        } else if (!pointEntreeCalculValide(contenu, cible)) {
+          diagnostics.push({ gravite: 'erreur', ligne: fonction.ligne, message: `le nuanceur « ${source.chemin} » doit définir le point d'entrée de calcul ${signatureNuanceur[cible]}.` });
+        } else {
+          source.contenu = contenu;
+        }
+      }
+      const fichier = fonction.externe?.fichier;
+      if (!fichier) continue;
+      const cible = joindre(ici, fichier.chemin);
+      const precedent = sourcesC.get(cible);
+      if (precedent) {
+        Object.assign(fichier, precedent, { ligne: fichier.ligne, chemin: fichier.chemin });
+        continue;
+      }
+      sourcesC.set(cible, fichier);
+      const contenu = lireNatif(cible, ici);
+      if (contenu === undefined) {
+        diagnostics.push({ gravite: 'erreur', ligne: fichier.ligne, message: `le fichier C « ${fichier.chemin} » est introuvable à côté du fichier Humalis : vérifiez son chemin.` });
+        continue;
+      }
+      if (!dossiersC.has(ici)) dossiersC.set(ici, dossiersC.size + 1);
+      fichier.sortie = `natif/${dossiersC.get(ici)}/${fichier.chemin.replace(/^\.\//, '')}`;
+      fichier.contenu = contenu;
+      fichier.entete = lireNatif(cible.replace(/\.c$/, '.h'), ici);
     }
     programmes.push(programme);
 
@@ -232,7 +274,28 @@ export function compilerProjet(principal: string | undefined, lire: Lecteur, sou
   const source = sourcePrincipale ?? lire(complet);
   if (source === undefined) throw new Error(`le fichier principal « ${principal} » n'a pas pu être lu`);
   // « type article : » écrit dans un fichier utilisé : « article avec … » se lit déjà dans le fichier principal.
-  avecTypesDuProjet(typesDesFichiers(complet, source, lire), () => charger(complet, source));
+  const sources = new Map<string, string>();
+  const types = typesDesFichiers(complet, source, lire, sources);
+  const aDesMessages = /^message[ \t]+ros\b/mu;
+  if (sources.size > 1 && [...sources.values()].some((texte) => aDesMessages.test(texte))) {
+    const fichiersLus = [...sources.keys()].map(nomDe);
+    try {
+      const jetons = [...sources.values()].flatMap((texte, i) => {
+        if (!aDesMessages.test(texte)) return [];
+        try {
+          return [analyser(texte).map((t) => ({ ...t, ligne: t.ligne + i * DECALAGE }))];
+        } catch (e) {
+          if (e instanceof ErreurLexicale) return []; // La lecture du fichier indique la faute lexicale.
+          throw e;
+        }
+      });
+      typesRos = recenserTypesRos(jetons);
+    } catch (e) {
+      if (!(e instanceof ErreurSyntaxique)) throw e;
+      return { diagnostics: [situer({ gravite: 'erreur', message: sansPrefixe(e.message), ligne: e.ligne }, fichiersLus)], fichiers: fichiersLus };
+    }
+  }
+  avecTypesDuProjet(types, () => charger(complet, source));
 
   verifierInternes(programmes, paquetDuFichier, diagnostics);
   const paquets = [...textesDesPaquets].map(([nom, { version, textes }]) => {
@@ -248,6 +311,14 @@ export function compilerProjet(principal: string | undefined, lire: Lecteur, sou
   if (diagnostics.some((d) => d.gravite === 'erreur')) return fin();
 
   const programme = reunir(programmes, fichiers, diagnostics);
+  const ros = programme.micrologiciel?.ros;
+  if (ros && options.interfaceRosInstallee) {
+    for (const [nom, message] of Object.entries(ros.types)) {
+      if (message.personnel && options.interfaceRosInstallee(message.ros)) {
+        ros.types[nom] = { ...message, externe: true };
+      }
+    }
+  }
   for (const donnees of programme.donneesFichiers) {
     const cible = joindre(base, donnees.chemin);
     if (!donnees.chemin.startsWith('./') && !donnees.chemin.startsWith('../')) {
@@ -322,6 +393,16 @@ export function compilerProjet(principal: string | undefined, lire: Lecteur, sou
     if (icones.length === 0 && contenu.includes('<svg')) diagnostics.push({ gravite: 'erreur', message: `« ${fichier.chemin} » ne contient aucune icône : chaque dessin s'écrit <symbol id="nom" viewBox="0 0 24 24">…</symbol>.`, ligne: fichier.ligne });
     (programme.iconesDessinees ??= []).push(...icones);
   }
+  const composants = new Map<string, NonNullable<Programme['paquetsCarte']>[number]>();
+  for (const paquet of programme.paquetsCarte ?? []) {
+    const premier = composants.get(paquet.nom);
+    if (!premier) composants.set(paquet.nom, paquet);
+    else if (premier.version !== paquet.version) diagnostics.push({
+      gravite: 'erreur', ligne: paquet.ligne,
+      message: `le composant ESP-IDF « ${paquet.nom} » a deux versions (${premier.version} et ${paquet.version}). Gardez une version pour le projet.`,
+    });
+  }
+  if (programme.paquetsCarte) programme.paquetsCarte = [...composants.values()];
   const analyse = analyserSens(programme, cssIllisible ? undefined : classesCss);
   diagnostics.push(...analyse.diagnostics);
   if (diagnostics.some((d) => d.gravite === 'erreur')) return fin();
@@ -363,6 +444,7 @@ function reunir(programmes: Programme[], fichiers: string[], diagnostics: Diagno
     paquetsSwift: [...(premier.paquetsSwift ?? [])],
     paquetsAndroid: [...(premier.paquetsAndroid ?? [])],
     paquetsWindows: [...(premier.paquetsWindows ?? [])],
+    paquetsCarte: [...(premier.paquetsCarte ?? [])],
     ...(premier.liensProfonds ? { liensProfonds: premier.liensProfonds } : {}),
     ...(premier.misesAJour ? { misesAJour: premier.misesAJour } : {}),
     ...(premier.ongletsApplication ? { ongletsApplication: premier.ongletsApplication } : {}),
@@ -450,6 +532,7 @@ function reunir(programmes: Programme[], fichiers: string[], diagnostics: Diagno
     tout.paquetsSwift!.push(...(p.paquetsSwift ?? []));
     tout.paquetsAndroid!.push(...(p.paquetsAndroid ?? []));
     tout.paquetsWindows!.push(...(p.paquetsWindows ?? []));
+    tout.paquetsCarte!.push(...(p.paquetsCarte ?? []));
     // Les formes d'application d'un fichier utilisé rejoignent celles du programme.
     if (p.formes) {
       const f = (tout.formes ??= formesVides());
@@ -479,14 +562,15 @@ const parFichierEtLigne = (a: Diagnostic, b: Diagnostic) =>
   (a.fichier ?? '').localeCompare(b.fichier ?? '') || a.ligne - b.ligne;
 
 /** Ajoute un décalage à chaque « ligne » de l'arbre d'un fichier utilisé. */
-function decaler(noeud: unknown, decalage: number): void {
+function decaler(noeud: unknown, decalage: number, dejaDecale?: object): void {
+  if (noeud === dejaDecale) return;
   if (Array.isArray(noeud)) {
-    for (const n of noeud) decaler(n, decalage);
+    for (const n of noeud) decaler(n, decalage, dejaDecale);
   } else if (noeud !== null && typeof noeud === 'object') {
     const objet = noeud as Record<string, unknown>;
     for (const [cle, valeur] of Object.entries(objet)) {
       if (cle === 'ligne' && typeof valeur === 'number') objet[cle] = valeur + decalage;
-      else decaler(valeur, decalage);
+      else decaler(valeur, decalage, dejaDecale);
     }
   }
 }

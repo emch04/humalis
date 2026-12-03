@@ -63,7 +63,7 @@ typedef struct {
 /** Un texte UTF-8 ; « source » : le texte écrit dans le programme d'où il vient (pour lire un champ sans comparer). */
 typedef struct { HObjet tete; size_t octets; size_t unites; const char *source; char car[]; } HTexte;
 /** « borne » : une liste bornée (« liste de nombres de 60 au plus ») ne dépasse jamais ce nombre d'éléments ; 0 sinon. */
-typedef struct { HObjet tete; size_t nombre, capacite; HValeur *elements; size_t borne; } HListe;
+typedef struct { HObjet tete; size_t nombre, capacite; HValeur *elements; size_t borne; void *textes_carte; } HListe;
 /** Un dictionnaire, ou une fiche  ; « interne » : la place réservée dans le même bloc (une fiche tient en une allocation). */
 typedef struct { HObjet tete; size_t nombre, capacite; HTexte **cles; HValeur *valeurs; uint32_t *index; size_t places, interne; } HDico;
 typedef HValeur (*HCode)(const HValeur *captures, int nombre, const HValeur *valeurs);

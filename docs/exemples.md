@@ -1592,3 +1592,18 @@ programme :
     variable copie = lire xml xml_lu
     afficher copie.nom
 ```
+
+## Appeler du C écrit à la main
+
+L'exemple [code-c.humalis](../exemples/portes-natives/code-c.humalis) montre `utiliser code c` avec une
+source et son en-tête. Les cibles `c` et `carte` acceptent aussi `utiliser bibliotheque`
+pour lier une bibliothèque C.
+
+L'exemple [composant-carte.humalis](../exemples/portes-natives/composant-carte.humalis) ajoute un
+composant du registre ESP-IDF à une version précise.
+
+L'exemple [message-ros.humalis](../exemples/portes-natives/message-ros.humalis) produit un nœud ROS 2
+et son paquet d'interfaces.
+
+L'exemple [nuanceur.humalis](../exemples/portes-natives/nuanceur.humalis) appelle le même calcul
+en WGSL, Metal et GLSL avec un corps de repli en Humalis.

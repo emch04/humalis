@@ -553,8 +553,13 @@ export function lireHscene(octets: Uint8Array, adresse = '<morceau>'): ContenuHs
   if (12 + longueur > octets.byteLength) {
     throw new Error(`« ${adresse} » est tronqué (longueur JSON ${longueur} octets hors limites).`);
   }
-  const json = JSON.parse(new TextDecoder().decode(octets.subarray(12, 12 + longueur))) as ContenuHscene;
-  if (!Array.isArray(json.formes)) {
+  let json: ContenuHscene;
+  try {
+    json = JSON.parse(new TextDecoder().decode(octets.subarray(12, 12 + longueur))) as ContenuHscene;
+  } catch {
+    throw new Error(`« ${adresse} » : la partie JSON du morceau ne se lit pas.`);
+  }
+  if (!json || typeof json !== 'object' || !Array.isArray(json.formes)) {
     throw new Error(`« ${adresse} » ne contient pas de liste de formes valide.`);
   }
   return json;

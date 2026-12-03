@@ -1,0 +1,12 @@
+fonction ajuster avec pixels (liste de nombres) et facteur (nombre entier) rend liste de nombres sur la carte graphique depuis web "./natif/ajuster.wgsl" et apple "./natif/ajuster.metal" et android "./natif/ajuster.comp" :
+    variable sortie = liste de nombre de pixels fois 0
+    pour chaque i de 1 a nombre de pixels :
+        changer element i de sortie par element i de pixels * facteur
+    rendre sortie
+
+page "accueil" :
+    titre "Ajuster des pixels"
+    bouton "Calculer"
+    quand l'utilisateur clique sur "Calculer" :
+        variable pixels = ajuster([2, 4], 3)
+        afficher "{element 1 de pixels}, {element 2 de pixels}"

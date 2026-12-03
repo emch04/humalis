@@ -9,6 +9,7 @@
  * format compressé) sont dites à la compilation, à la ligne qui nomme la carte.
  */
 import { posix } from 'node:path';
+import { cheminDeRessource } from './chemins-ressources.js';
 import type { Application } from './types.js';
 
 /** Une couche de tuiles : ses numéros (0 pour une case vide), ligne après ligne, séparés par des virgules. */
@@ -133,7 +134,7 @@ export function lireCarteTuiles(fichier: string, lire: (chemin: string) => strin
     let ici = dossier;
     if (typeof j.source === 'string') {
       if (!/\.(tsj|json)$/i.test(j.source)) throw new Error(`le jeu de tuiles « ${j.source} » de « ${fichier} » est au format XML : dans Tiled, exportez-le en JSON (.tsj), ou intégrez-le à la carte.`);
-      const chemin = posix.normalize(posix.join(dossier, j.source));
+      const chemin = cheminDeRessource(dossier, j.source, fichier);
       const texteJeu = lire(chemin);
       if (texteJeu === undefined) throw new Error(`le jeu de tuiles « ${chemin} » de « ${fichier} » est introuvable.`);
       try {
@@ -146,7 +147,7 @@ export function lireCarteTuiles(fichier: string, lire: (chemin: string) => strin
     if (typeof jeu.image !== 'string') throw new Error(`le jeu de tuiles « ${String(jeu.name ?? premier)} » de « ${fichier} » est une collection d'images : Humalis lit les jeux faits d'une seule image découpée en cases.`);
     jeux.push({
       premier,
-      image: posix.normalize(posix.join(ici, jeu.image)),
+      image: cheminDeRessource(ici, jeu.image, fichier),
       colonnes: Math.max(1, Number(jeu.columns) || 1),
       nombre: Number(jeu.tilecount) || 0,
       largeurTuile: Number(jeu.tilewidth) || largeurTuile,

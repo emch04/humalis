@@ -25,6 +25,7 @@ import android.util.Log
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
 import java.util.concurrent.Executors
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.asCoroutineDispatcher
 import kotlinx.coroutines.withContext
@@ -120,18 +121,24 @@ object CarteGraphiqueHumalis {
         return true
     }
 
-    /** « pour chaque i … sur la carte graphique » : la carte, sinon le processeur ; les listes sont remplies sur place. */
-    suspend fun noyau(source: String, cpu: (FloatArray, Array<FloatArray>) -> Unit, p: FloatArray, listes: Array<FloatArray>, tours: Int) {
-        val fait = withContext(fil) {
+    /** Lance le code sur la carte et indique si le corps Humalis doit prendre le relais. */
+    suspend fun essayerNoyau(source: String, p: FloatArray, listes: Array<FloatArray>, tours: Int): Boolean {
+        return withContext(fil) {
             try {
                 surCarte(source, p, listes, tours)
-            } catch (e: Throwable) {
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
                 if (!refus) Log.w("Humalis", "la carte graphique a refusé le calcul ; il se fait sur le processeur.", e)
                 refus = true
                 false
             }
         }
-        if (!fait) withContext(Dispatchers.Default) { cpu(p, listes) }
+    }
+
+    /** Le noyau, sinon le calcul produit en Kotlin. */
+    suspend fun noyau(source: String, cpu: (FloatArray, Array<FloatArray>) -> Unit, p: FloatArray, listes: Array<FloatArray>, tours: Int) {
+        if (!essayerNoyau(source, p, listes, tours)) withContext(Dispatchers.Default) { cpu(p, listes) }
     }
 
     private const val SOURCE_SOMME = ${JSON.stringify(noyauSomme('glsl').code)}

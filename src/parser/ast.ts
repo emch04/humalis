@@ -38,6 +38,8 @@ export interface Programme {
   paquetsAndroid?: { nom: string; version: string; ligne: number }[];
   /** « paquet windows "Nom" version "1.2" » : une bibliothèque NuGet, pour les vues C# écrites à la main. */
   paquetsWindows?: { nom: string; version: string; ligne: number }[];
+  /** Les composants ESP-IDF du micrologiciel, à version exacte. */
+  paquetsCarte?: { nom: string; version: string; ligne: number }[];
   /** Les formes d'application spéciales : widgets, activités en direct, raccourcis, voix, clavier… */
   formes?: Formes;
   /** « liens profonds "magasin" » : les adresses magasin://… ouvrent les pages de l'application. */
@@ -135,9 +137,23 @@ export interface DefinitionFonction {
   /** « … rend nombre : » : le type de la valeur rendue (facultatif). */
   retour?: TypeAnnote;
   corps: Instruction[];
-  /** « utiliser bibliotheque "m" : fonction … depuis "cbrt" » : une fonction C, sans corps (la cible C seulement). */
-  externe?: { bibliotheque: string; symbole: string };
+  /** Les nuanceurs d'une fonction, par plateforme. */
+  calculNatif?: import('./calcul-natif.js').CalculNatif;
+  /** « utiliser bibliotheque "m" : fonction … depuis "cbrt" » : une fonction C, sans corps (pour C et carte). */
+  externe?: { symbole: string } & (
+    | { bibliotheque: string; fichier?: never }
+    | { bibliotheque?: never; fichier: SourceC }
+  );
   ligne: number;
+}
+
+/** Le C d'un bloc « utiliser code c », lu à côté du fichier Humalis qui le déclare. */
+export interface SourceC {
+  chemin: string;
+  ligne: number;
+  sortie?: string;
+  contenu?: string;
+  entete?: string;
 }
 
 /**
@@ -1586,6 +1602,8 @@ export interface DonneeLocaleOptions {
 }
 
 export interface DeclarationVariable {
+  /** Valeur réservée pour un champ de message ROS. */
+  champRos?: true;
   type: 'Variable';
   nom: string;
   valeur: Expression;
@@ -2805,7 +2823,7 @@ export interface Micrologiciel {
   /** « sommeil leger autorise » : la carte s'endort seule entre deux tâches. */
   sommeilLeger?: { ligne: number };
   /** Les nœuds ROS 2 (niveau 5) et les états nommés par « passer en etat "…" ». */
-  ros?: { noeuds: NoeudRos[]; etats: string[]; superviseurs: { noeud: string; ligne: number }[] };
+  ros?: { types: Record<string, import('./messages-ros.js').MessageRos>; noeuds: NoeudRos[]; etats: string[]; superviseurs: { noeud: string; ligne: number }[] };
 }
 
 export interface BluetoothCarte {
@@ -2910,7 +2928,8 @@ export interface ValeurBroche {
 /** « liste de nombres de 60 au plus » : une liste vide qui ne dépassera jamais 60 éléments. */
 export interface ListeBornee {
   type: 'ListeBornee';
-  de: 'nombre' | 'entier' | 'booleen';
+  de: 'nombre' | 'entier' | 'booleen' | 'texte';
+  unite?: string;
   borne: number;
   ligne: number;
 }

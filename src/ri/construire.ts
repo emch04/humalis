@@ -177,7 +177,7 @@ export function construireRepresentation(
       for (const route of ri.routes) if (synchronisees.has(route.adresse.replace(/^\//, ''))) route.synchronisee = true;
       const passerelles = i === 0 ? programme.sources.flatMap(passerelleDe) : [];
       return passerelles.length ? { ...ri, passerelles } : ri;
-    }), programme.sources),
+    }), programme.sources, programme.fonctions),
     sources: programme.sources.map(sourceRI),
     ...(programme.theme ? { theme: themeRI(programme.theme) } : {}),
     ...(analyse.langues.langues.length > 1 ? { langues: analyse.langues.langues.map((l) => ({ code: l.code, nom: l.nomPropre })) } : {}),
@@ -216,6 +216,7 @@ export function construireRepresentation(
     ...(programme.paquetsSwift?.length ? { paquetsSwift: programme.paquetsSwift } : {}),
     ...(programme.paquetsAndroid?.length ? { paquetsAndroid: programme.paquetsAndroid } : {}),
     ...(programme.paquetsWindows?.length ? { paquetsWindows: programme.paquetsWindows } : {}),
+    ...(programme.paquetsCarte?.length ? { paquetsCarte: programme.paquetsCarte } : {}),
     ...(programme.formes ? { formes: formesRI(programme.formes, analyse) } : {}),
     ...(programme.liensProfonds ? { liensProfonds: programme.liensProfonds } : {}),
     ...(programme.misesAJour ? { misesAJour: programme.misesAJour } : {}),
@@ -232,6 +233,7 @@ export function construireRepresentation(
       ...(definition.retour?.ouRien ? { retourOuRien: true as const } : {}),
       ...(analyse.fonctionsQuiAttendent.has(definition.nom) ? { attend: true as const } : {}),
       ...(retour.genre === 'suite' ? { suite: true as const } : {}),
+      ...(definition.calculNatif ? { calculNatif: definition.calculNatif } : {}),
       ...(definition.externe ? { externe: { ...definition.externe, ...(definition.retour ? {} : { rendVide: true as const }) } } : {}),
       corps: new Construction(
         { type: 'Page', nom: `fonction ${definition.nom}`, parametres: [], corps: [], ligne: definition.ligne },
@@ -285,6 +287,25 @@ export function construireRepresentation(
   if (relais.length > 0 && relaisDans) relaisDans.relaisErreurs = relais;
   // Les fonctions qu'un noyau de la carte graphique appelle : chaque cible les traduit avec lui (gpu.ts).
   attacherFonctionsGpu(application);
+  for (const serveur of application.serveurs) {
+    const noms = new Set<string>();
+    const vus = new Set<object>();
+    const visiter = (objet: unknown) => {
+      if (!objet || typeof objet !== 'object' || vus.has(objet)) return;
+      vus.add(objet);
+      const valeur = objet as { genre?: string; type?: string; nom?: string; valeur?: unknown };
+      if (valeur.genre === 'appelCalculNatif' || valeur.type === 'appel' && !valeur.valeur) {
+        const nom = valeur.nom!;
+        if (!noms.has(nom)) {
+          noms.add(nom);
+          visiter(application.fonctions.find((f) => f.nom === nom)?.corps);
+        }
+      }
+      Object.values(objet).forEach(visiter);
+    };
+    visiter(serveur);
+    if (noms.size) serveur.calculsNatifs = application.fonctions.filter((f) => noms.has(f.nom));
+  }
   return application;
 }
 

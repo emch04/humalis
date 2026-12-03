@@ -1,3 +1,4 @@
+import type { DefinitionFonction } from '../parser/ast.js';
 import { decrireType } from './types.js';
 import { SIGNATURES_XML_ARCHIVES, estGzip } from './xml-archives.js';
 /**
@@ -27,16 +28,20 @@ type Erreur = (message: string, ligne: number) => void;
 let projet: Serveur[] = [];
 /** Les sources du programme : une tâche peut appeler l'une de leurs routes (« vers "translate" de la source "deepl" »). */
 let sourcesDuProjet: Source[] = [];
-export function avecServices<T>(serveurs: Serveur[], faire: () => T, sources: Source[] = []): T {
+let calculsNatifs = new Map<string, DefinitionFonction>();
+export function avecServices<T>(serveurs: Serveur[], faire: () => T, sources: Source[] = [], fonctions: DefinitionFonction[] = []): T {
   const avant = projet;
   const sourcesAvant = sourcesDuProjet;
+  const calculsAvant = calculsNatifs;
   projet = serveurs;
   sourcesDuProjet = sources;
+  calculsNatifs = new Map(fonctions.filter((f) => f.calculNatif).map((f) => [f.nom, f]));
   try {
     return faire();
   } finally {
     projet = avant;
     sourcesDuProjet = sourcesAvant;
+    calculsNatifs = calculsAvant;
   }
 }
 
@@ -247,6 +252,28 @@ class Traduction {
       case 'Tri':
         if (!e.champ && this.sorte(e.liste, portee) === 'listeDecimale') return generaliste('trierDecimaux', this.valeur(e.liste, portee), { genre: 'valeur', valeur: e.decroissant });
         break;
+      case 'Appel': {
+        const f = calculsNatifs.get(e.nom);
+        if (!f) break;
+        if (this.libres.size || this.elementDont !== undefined || this.elementFiche) {
+          this.erreur(`sur le serveur, la fonction « ${e.nom} » attend son résultat. Calculez-le avant le parcours de la liste.`, e.ligne);
+          return vide;
+        }
+        if (e.arguments.length !== f.parametres.length) {
+          this.erreur(`la fonction « ${e.nom} » attend ${f.parametres.length} valeurs, mais en reçoit ${e.arguments.length}.`, e.ligne);
+          return vide;
+        }
+        for (const [i, argument] of e.arguments.entries()) {
+          const type = f.parametres[i]!.type!;
+          const parametre = f.parametres[i]!.nom;
+          const valeur = this.sorte(argument, portee);
+          const liste = argument.type === 'Liste' || this.typeChampServeur(argument, portee)?.genre === 'liste';
+          if ((type.genre === 'liste' && valeur !== undefined) || (type.genre === 'nombre' && (liste || (valeur !== undefined && valeur !== 'nombre')))) {
+            this.erreur(`la fonction « ${e.nom} » attend ${type.genre === 'liste' ? 'une liste de nombres' : 'un nombre'} pour « ${parametre} ».`, e.ligne);
+          }
+        }
+        return { genre: 'appelCalculNatif', nom: e.nom, arguments: e.arguments.map((a) => this.valeur(a, portee)) };
+      }
       case 'Calcul':
         if (this.sorte(e, portee) === 'decimal') {
           return generaliste(OPERATIONS_DECIMALES[e.operateur], this.versDecimal(e.gauche, portee), this.versDecimal(e.droite, portee));
@@ -457,6 +484,7 @@ class Traduction {
   }
 
   private sorte(expression: Expression, portee: Portee): SorteSimple | undefined {
+    if (expression.type === 'Appel' && calculsNatifs.get(expression.nom)?.retour?.genre === 'nombre') return 'nombre';
     if (expression.type === 'Nombre' || expression.type === 'Mesure' || expression.type === 'Compte' || expression.type === 'OperationNombre') return 'nombre';
     if (expression.type === 'Booleen' || expression.type === 'TestValeur') return 'booleen';
     if (expression.type === 'Chaine' || expression.type === 'OperationTexte' && expression.operation !== 'longueur') return 'texte';

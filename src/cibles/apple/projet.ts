@@ -1,3 +1,4 @@
+import { parametresNoyau } from '../commun/calcul-natif.js';
 import { utilisePersistance, utiliseXml } from '../../ri/actions.js';
 import { PERSISTANCE_SWIFT } from './persistance.js';
 import { XML_SWIFT } from './xml.js';
@@ -331,6 +332,26 @@ function fonctionsSwift(application: Application, app: ContexteApple, portee: Po
     corps.indenter(() => {
       // Un paramètre « nombre entier » est un Int : celui qui appelle l'a déjà vérifié en le convertissant.
       for (const p of f.parametres) if (p.type.genre === 'nombre' && p.type.bornes) corps.ligne(`${info.leve || f.suite ? 'try bornesHumalisEssai' : 'bornesHumalis'}(${p.type.entier ? `Double(${nomSwift(p.nom)})` : nomSwift(p.nom)}, ${p.type.bornes.min}, ${p.type.bornes.max}, ${chaineSwift(`la fonction « ${f.nom} » attend pour « ${p.nom} »`)})`);
+    });
+    const nuanceur = f.calculNatif?.apple?.contenu;
+    if (nuanceur !== undefined) corps.indenter(() => {
+      const parametres = parametresNoyau(f);
+      const listes = parametres.flatMap((p) => p.tampon ? [p.tampon] : []);
+      for (const p of parametres) if (p.tampon) corps.ligne(`let ${p.tampon} = CarteGraphiqueHumalis.simple(${nomSwift(p.nom)})`);
+      const rendListe = f.retour.genre === 'liste';
+      const tours = rendListe ? `${listes[0]}.count` : '1';
+      corps.ligne(`let humalisTours = ${tours}`);
+      if (rendListe) corps.ligne('if humalisTours == 0 { return [] }');
+      const p = parametres.map((p) => p.tampon ? `Float(${p.tampon}.count)` : `Float(${nomSwift(p.nom)})`);
+      corps.bloc(`if let humalisTampons = try? await CarteGraphiqueHumalis.noyau(${chaineSwift(nuanceur)}, [${['Float(humalisTours)', ...p].join(', ')}], [${[...listes, '[Float](repeating: 0, count: humalisTours)'].join(', ')}], tours: humalisTours) {`, () => {
+        const sortie = `humalisTampons[${listes.length}]`;
+        if (f.retour.genre === 'liste' && f.retour.de.genre === 'nombre' && f.retour.de.entier) {
+          corps.ligne(`let humalisSortie = ${sortie}.compactMap { Int(exactly: $0) }`);
+          corps.ligne('if humalisSortie.count == humalisTours { return humalisSortie }');
+        } else if (rendListe) corps.ligne(`return CarteGraphiqueHumalis.doubles(${sortie})`);
+        else if (f.retour.genre === 'nombre' && f.retour.entier) corps.ligne(`if let humalisSortie = Int(exactly: ${sortie}[0]) { return humalisSortie }`);
+        else corps.ligne(`return Double(${sortie}[0])`);
+      });
     });
     corps.indenter(() => new EcrivainActions(hote, new Map()).ecrire(corps, f.corps, { fonction: true }));
     const texte = corps.texte();

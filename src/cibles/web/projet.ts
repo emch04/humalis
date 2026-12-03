@@ -1,3 +1,4 @@
+import { CARTE_JS } from '../commun/gpu-web.js';
 import { JOURNAL_REACT_TS } from '../commun/journal.js';
 import { APPAREIL_JS, APPAREIL_TYPES, utiliseAppareil, utiliseFileEnvois } from '../commun/appareil-web.js';
 import { NOMS_GENERALISTE, generalisteTs } from './generaliste.js';
@@ -272,6 +273,14 @@ export function genererProjetWeb(application: Application, options: OptionsWeb):
   fichiers.set('src/humalis/lectures.ts', LECTURES_TS);
   if (application.sources.length > 0) fichiers.set('src/humalis/sources.ts', sourcesTs(application));
   if (application.fonctions.length > 0) fichiers.set('src/humalis/fonctions.ts', genererFonctions(application.fonctions, contexte));
+  if (application.fonctions.some((f) => f.calculNatif?.web)) {
+    fichiers.set('src/humalis/carte-graphique.js', `${CARTE_JS}\nexport { noyauNatifHumalis };\n`);
+    fichiers.set('src/humalis/carte-graphique.d.ts', [
+      'export function noyauNatifHumalis(source: string, valeurs: (number | number[])[], entrees: number[], rendListe: true): Promise<number[] | undefined>;',
+      'export function noyauNatifHumalis(source: string, valeurs: (number | number[])[], entrees: number[], rendListe: false): Promise<number | undefined>;',
+      '',
+    ].join('\n'));
+  }
   fichiers.set('src/humalis/outils.ts', outils([...codes, ...(application.fonctions.length > 0 ? [fichiers.get('src/humalis/fonctions.ts')!] : [])], application.langues !== undefined, contexte.cle));
   // Les composants écrits en Humalis aussi : leurs variables « memorisee » utilisent le même fichier.
   const memorisees =

@@ -66,6 +66,8 @@ export interface Application {
   paquetsAndroid?: { nom: string; version: string; ligne: number }[];
   /** « paquet windows "Nom" version "1.2" ». */
   paquetsWindows?: { nom: string; version: string; ligne: number }[];
+  /** Les composants ESP-IDF du micrologiciel, à version exacte. */
+  paquetsCarte?: { nom: string; version: string; ligne: number }[];
   /** Les formes d'application spéciales (widget, activité en direct, tuile, clavier…). */
   formes?: FormesRI;
   /** « liens profonds "magasin" ». */
@@ -162,7 +164,8 @@ export interface FonctionRI {
   suite?: true;
   corps: Action[];
   /** « utiliser bibliotheque "m" : fonction … depuis "cbrt" » : une fonction C (la cible C seulement) ; `rendVide` : sans « rend ». */
-  externe?: { bibliotheque: string; symbole: string; rendVide?: true };
+  calculNatif?: import('../parser/calcul-natif.js').CalculNatif;
+  externe?: NonNullable<import('../parser/ast.js').DefinitionFonction['externe']> & { rendVide?: true };
   ligne: number;
 }
 
@@ -252,6 +255,7 @@ export type ValeurServeurRI =
   | { genre: 'liste'; elements: ValeurServeurRI[] }
   | { genre: 'utilisateur'; champ: string }
   | { genre: 'texte'; parties: ({ texte: string } | { valeur: ValeurServeurRI })[] }
+  | { genre: 'appelCalculNatif'; nom: string; arguments: ValeurServeurRI[] }
   | { genre: 'calcul'; operateur: '+' | '-' | '*' | '/'; gauche: ValeurServeurRI; droite: ValeurServeurRI }
   /** Une fiche entière (« deja » dans « si deja est rien »). */
   | { genre: 'fiche'; fiche: string }
@@ -415,6 +419,7 @@ export interface ProjetServicesRI {
 }
 
 export interface ServeurRI {
+  calculsNatifs?: FonctionRI[];
   /**
    * « websocket "partie" pour joueur : » : l'adresse /ws/partie ; « pour » : tous, connecte ou des rôles. Chaque événement
    * voit « client » (id, compte) et, à l'arrivée d'un message, « message » (texte).
@@ -1269,7 +1274,7 @@ export type Valeur =
   /** « etat », « aucune commande depuis 500 millisecondes » (`duree` en microsecondes). */
   | { type: 'valeurRos'; lecture: 'etat' | 'aucune'; message?: string; duree?: number }
   /** « liste de nombres de 60 au plus » : une liste vide qui ne dépassera jamais `borne` éléments. */
-  | { type: 'listeBornee'; de: 'nombre' | 'entier' | 'booleen'; borne: number }
+  | { type: 'listeBornee'; de: 'nombre' | 'entier' | 'booleen' | 'texte'; borne: number }
   /** Ce qu'un bus rend : « lire 6 octets de capteurs a 0x76 au registre 0xF7 », « lire une ligne de gps », « echanger … avec ecran ». */
   | { type: 'lectureBus'; operation: 'lire' | 'lireLigne' | 'echanger'; genre: 'i2c' | 'spi' | 'serie'; bus?: string; adresse?: Valeur; registre?: Valeur; nombre?: Valeur; valeur?: Valeur }
   /** « meteo.temperature() » : la valeur que rend une fonction du pilote d'un appareil. */
@@ -1490,10 +1495,15 @@ export interface ChampRosRI {
   variable: string;
   /** Une liste de nombres (les distances d'un LaserScan). */
   liste?: true;
+  texte?: true;
+  listeTextes?: true;
+  booleen?: true;
 }
 
 /** Les nœuds ROS 2 d'un micrologiciel (niveau 5). */
 export interface RosRI {
+  types: Record<string, import('../parser/messages-ros.js').MessageRos>;
+  messages: { nom: string; message: string; champs: ChampRosRI[]; ligne: number }[];
   noeuds: { nom: string; ligne: number }[];
   recevoirs: { noeud: number; nom: string; message: string; sujet: string; champs: ChampRosRI[]; ligne: number }[];
   /** Chaque couple (message, sujet) publié, par une minuterie ou dans un bloc. */
@@ -1515,7 +1525,7 @@ export interface VariableCarteRI {
   secret?: true;
   gardee?: true;
   /** Une liste bornée : la sorte de ses éléments et sa borne. */
-  de?: 'nombre' | 'entier' | 'booleen';
+  de?: 'nombre' | 'entier' | 'booleen' | 'texte';
   borne?: number;
   typeValeur: TypeValeur;
   ligne: number;

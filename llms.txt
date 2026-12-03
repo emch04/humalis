@@ -1465,6 +1465,34 @@ serveur "boutique" :
 - HUM-1011 Une fonction C sans « depuis » : écrivez « depuis » puis le nom de la fonction en C
 - HUM-1012 Un nom de fonction C mal écrit : n'est pas un nom de fonction C
 - HUM-1013 Un bloc « utiliser bibliotheque » vide : déclare au moins une fonction
+- HUM-1599 Un chemin de fichier C mal écrit : n'est pas un chemin relatif de fichier C
+- HUM-1600 Un fichier C introuvable : est introuvable à côté du fichier Humalis
+- HUM-1601 Un nom de composant ESP-IDF mal écrit : n'est pas un nom de composant ESP-IDF
+- HUM-1602 Une version de composant ESP-IDF imprécise : n'est pas une version exacte de composant ESP-IDF
+- HUM-1603 Deux versions du même composant ESP-IDF : a deux versions (
+- HUM-1604 Une adresse de message ROS mal écrite : n'est pas une adresse de message ROS
+- HUM-1605 Un type de champ ROS inconnu : n'est pas un type de champ ROS connu
+- HUM-1606 Des messages ROS qui se contiennent : les messages ROS forment un cycle
+- HUM-1607 Un nom de champ ROS mal écrit : n'est pas un nom de champ ROS
+- HUM-1608 Un chemin de nuanceur mal écrit : n'est pas un chemin relatif de nuanceur
+- HUM-1609 Un nuanceur de calcul introuvable : est introuvable : vérifiez son chemin à côté du fichier Humalis.
+- HUM-1610 Un nuanceur sans point d’entrée de calcul : doit définir le point d'entrée de calcul
+- HUM-1611 Un message ROS déclaré deux fois : ou son adresse est déjà déclaré
+- HUM-1612 Un type de message ROS sans majuscule : n'est pas un nom de type ROS
+- HUM-1613 Un champ sans nom en minuscules : écrivez un nom en minuscules
+- HUM-1614 Une sorte de champ ROS non prise en charge : ce type de champ ROS ne convient pas
+- HUM-1615 Deux champs ROS portent le même nom : ou son nom « ouverture » est déjà déclaré
+- HUM-1616 Un champ incompatible avec un message standard : ne correspond pas au message standard
+- HUM-1617 Un message ROS sans champ : un message ROS déclare au moins un champ
+- HUM-1618 Une déclaration redonne un type ROS déjà fourni : est déjà fourni par Humalis
+- HUM-1619 Une fonction sur la carte graphique sans fichier : une fonction sur la carte graphique indique son nuanceur
+- HUM-1620 Un paramètre ou un retour sans type numérique : une fonction avec un nuanceur reçoit et rend des nombres
+- HUM-1621 Une liste de sortie sans liste en entrée : une fonction avec un nuanceur qui rend une liste reçoit au moins une liste
+- HUM-1622 Une plateforme de nuanceur inconnue : un nuanceur de calcul vise web, apple ou android
+- HUM-1623 Deux nuanceurs pour une plateforme : un nuanceur de calcul est déjà déclaré pour
+- HUM-1624 Une fonction de calcul native dans un parcours du serveur : Calculez-le avant le parcours de la liste.
+- HUM-1625 Le mauvais nombre de paramètres pour un calcul sur le serveur : attend 1 valeurs, mais en reçoit
+- HUM-1626 Une valeur de mauvais type pour un calcul sur le serveur : attend un nombre pour « x »
 - HUM-0893 Une parenthèse sans type : il manque le type de « n »
 - HUM-0894 Une liste sans son contenu : on écrit le contenu de la liste
 - HUM-0895 Un type sans champ : n'a aucun champ

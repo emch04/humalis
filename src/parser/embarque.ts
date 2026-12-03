@@ -102,7 +102,7 @@ export function restaurerBranchements(m: Micrologiciel | undefined): void {
   broches = new Map(m.branchements.map((b) => [b.nom, b]));
   bus = new Map(m.bus.map((b) => [b.nom, b]));
   appareils = new Map(m.appareils.map((a) => [a.nom, a]));
-  restaurerMessages(m.ros?.noeuds);
+  restaurerMessages(m.ros?.noeuds, m.ros?.types);
 }
 
 /** Les pilotes lus dans ce fichier. */

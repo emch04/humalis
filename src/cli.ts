@@ -1,16 +1,16 @@
 #!/usr/bin/env node
 import { utiliseTaches, REFUS_TACHES_REACT } from './cibles/web/taches.js';
 import { genererProgramme, verifierPourLeProgramme } from './cibles/programme/projet.js';
-import { genererProgrammeC, verifierPourC, bibliothequesC, verifierBibliothequesHorsC, OPTIONS_WASM, LANCER_WASM } from './cibles/c/projet.js';
-import { genererMicrologiciel, verifierPourCarte, rapportMemoire } from './cibles/carte/projet.js';
+import { genererProgrammeC, verifierPourC, bibliothequesC, bibliothequesDeclarees, verifierBibliothequesHorsC, OPTIONS_WASM, LANCER_WASM } from './cibles/c/projet.js';
+import { genererMicrologiciel, verifierPourCarte, verifierPaquetsCarte, rapportMemoire } from './cibles/carte/projet.js';
 import { nomPaquetRos } from './cibles/carte/ros2.js';
 import { carteNommee } from './embarque/cartes.js';
 import { estFichierLocal, lireDossiersMedias, mediasLocaux, type InfoMedia } from './ri/medias.js';
 import { dimensionsImage } from './image/entete.js';
 import { execFileSync, spawnSync } from 'node:child_process';
 import { tmpdir } from 'node:os';
-import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs';
-import { basename, dirname, join, relative, resolve } from 'node:path';
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs';
+import { basename, delimiter, dirname, isAbsolute, join, relative, resolve, sep } from 'node:path';
 import { paquetsSansVersion, versionsDesModules } from './cibles/web/composants-react.js';
 import { activerReperes, appliquerLignesHumalis } from './cibles/lignes-humalis.js';
 import { compilerProjet, situer } from './fichiers.js';
@@ -211,7 +211,20 @@ function compilerLeFichier(chemin: string, source: string, ecrireVerrou = false)
     } catch {
       return undefined;
     }
-  }, source);
+  }, source, {
+    lireNatif: (autre, ici) => {
+      try {
+        const fichier = realpathSync(autre);
+        const relatif = relative(realpathSync(ici || '.'), fichier);
+        if (!relatif || isAbsolute(relatif) || relatif === '..' || relatif.startsWith('..' + sep)) return undefined;
+        return statSync(fichier).isFile() ? readFileSync(fichier, 'utf8') : undefined;
+      } catch {
+        return undefined;
+      }
+    },
+    interfaceRosInstallee: (adresse) => (process.env.AMENT_PREFIX_PATH ?? '').split(delimiter).filter(Boolean)
+      .some((prefixe) => ['.msg', '.idl'].some((extension) => existsSync(join(prefixe, 'share', adresse + extension)))),
+  });
   fichiersDuProjet = resultat.fichiers ?? [];
   verifierVerrou(chemin, resultat, ecrireVerrou);
   return resultat;
@@ -399,13 +412,16 @@ function compile(arguments_: string[]): number | Promise<number> {
   // « quand la vue web … change d'adresse » : un cadre de navigateur ne le permet pas (web, statique, bureau).
   afficherDiagnostics(verifierVueWebPourLaCible(application, cible));
 
+  const paquetsCarte = verifierPaquetsCarte(application, cible);
+  afficherDiagnostics(paquetsCarte);
+  if (paquetsCarte.length) return 1;
+
   // Un micrologiciel tourne sur une carte : la cible carte, seulement.
   if (application.micrologiciel && cible !== 'carte' && !(cible === 'ros2' && application.micrologiciel.carte === 'ros2')) {
     console.error(`Ce fichier est un micrologiciel (ligne ${application.micrologiciel.ligne}) : compilez-le avec --cible carte (un projet ESP-IDF), ou --cible carte --simulee pour l'essayer sur cette machine.`);
     return 1;
   }
   if (cible === 'carte') return compileCarte(application, chemin, sortie, arguments_.includes('--simulee'), arguments_.includes('--sans-construire'));
-  if (cible === 'ros2') return compileRos2(application, chemin, sortie, arguments_.includes('--sans-construire'));
 
   // « utiliser bibliotheque » : des fonctions C, que seule la cible C sait appeler.
   if (cible !== 'c') {
@@ -416,6 +432,8 @@ function compile(arguments_: string[]): number | Promise<number> {
       return 1;
     }
   }
+
+  if (cible === 'ros2') return compileRos2(application, chemin, sortie, arguments_.includes('--sans-construire'));
 
   // Les tuiles d'une carte viennent d'un fournisseur qui reçoit l'adresse IP des visiteurs : dit une fois.
   if (cible === 'web' || cible === 'statique' || cible === 'desktop' || cible === 'android' || cible === 'windows') afficherDiagnostics(prevenirDesTuiles(application));
@@ -1233,6 +1251,8 @@ function compileCarte(application: Application, chemin: string, sortie: string, 
     console.error(`Le fichier ${basename(chemin)} n'a pas de bloc « micrologiciel pour "esp32-s3" : » : la cible carte produit le micrologiciel d'une carte.`);
     return 1;
   }
+  // Un fichier de nœuds seul (sans « micrologiciel pour ») vise un ordinateur sous Linux : c'est le paquet ROS 2.
+  if (application.micrologiciel.carte === 'ros2' && !simulee) return compileRos2(application, chemin, sortie, sansConstruire);
   const refus = verifierPourCarte(application, basename(chemin), simulee);
   afficherDiagnostics(refus);
   if (refus.some((d) => d.gravite === 'erreur')) {
@@ -1253,7 +1273,7 @@ function compileCarte(application: Application, chemin: string, sortie: string, 
       return 0;
     }
     const compilateur = process.env.CC || 'cc';
-    const fini = spawnSync(compilateur, ['-O2', '-std=c11', '-pthread', '-DH_CARTE', '-DH_CARTE_SIMULEE', '-o', 'micrologiciel', 'programme.c', 'humalis.c', 'carte-simulee.c', '-lm'], { cwd: sortie, encoding: 'utf8' });
+    const fini = spawnSync(compilateur, ['-O2', '-std=c11', '-pthread', '-DH_CARTE', '-DH_CARTE_SIMULEE', '-o', 'micrologiciel', 'programme.c', 'humalis.c', 'carte-simulee.c', ...sourcesNatives(fichiers), '-lm', ...bibliothequesDeclarees(application).map((b) => `-l${b}`)], { cwd: sortie, encoding: 'utf8' });
     if (fini.error || fini.status !== 0) {
       console.error(fini.error ? `Le compilateur C « ${compilateur} » est introuvable : le code est écrit ; construisez-le avec make dans « ${sortie} ».` : `${fini.stderr}\nLe compilateur C a refusé le code produit : c'est un défaut de Humalis, pas de votre micrologiciel.`);
       return 1;
@@ -1294,7 +1314,7 @@ function compileRos2(application: Application, chemin: string, sortie: string, s
   const fichiers = genererMicrologiciel(application, { nom, source: basename(chemin), simulee: false });
   ecrire(sortie, fichiers);
   if (aBlanc) return 0;
-  const paquet = nomPaquetRos(nom);
+  const paquet = nomPaquetRos(nom, Object.values(m.ros.types).filter((t) => t.personnel || t.externe).map((t) => t.ros.split('/')[0]!));
   console.error(`Paquet ROS 2 « ${paquet} » écrit dans « ${sortie} » (${fichiers.size} fichiers).`);
   const docker = spawnSync('docker', ['version', '--format', '{{.Server.Version}}'], { encoding: 'utf8' });
   if (sansConstruire || docker.error || docker.status !== 0) {
@@ -1365,9 +1385,13 @@ function lancerMicrologiciel(chemin: string, scenario: string | undefined): numb
     const produits = genererMicrologiciel(resultat.application, { nom: basename(chemin, '.humalis'), source: basename(chemin), simulee: true });
     const dossierSource = dirname(resolve(chemin));
     const fichiers = appliquerLignesHumalis(produits, { fichiers: [basename(chemin)], versLesSources: '.', dossierAbsolu: dossierSource, lire: (f) => { try { return readFileSync(join(dossierSource, f), 'utf8'); } catch { return undefined; } } });
-    for (const [relatif, contenu] of fichiers) writeFileSync(join(dossier, relatif), contenu);
+    for (const [relatif, contenu] of fichiers) {
+      const destination = join(dossier, relatif);
+      mkdirSync(dirname(destination), { recursive: true });
+      writeFileSync(destination, contenu);
+    }
     const compilateur = process.env.CC || 'cc';
-    const cc = spawnSync(compilateur, ['-O1', '-std=c11', '-pthread', '-DH_CARTE', '-DH_CARTE_SIMULEE', '-o', 'micrologiciel', 'programme.c', 'humalis.c', 'carte-simulee.c', '-lm'], { cwd: dossier, encoding: 'utf8' });
+    const cc = spawnSync(compilateur, ['-O1', '-std=c11', '-pthread', '-DH_CARTE', '-DH_CARTE_SIMULEE', '-o', 'micrologiciel', 'programme.c', 'humalis.c', 'carte-simulee.c', ...sourcesNatives(fichiers), '-lm', ...bibliothequesDeclarees(resultat.application).map((b) => `-l${b}`)], { cwd: dossier, encoding: 'utf8' });
     if (cc.error || cc.status !== 0) {
       console.error(cc.error ? `Le compilateur C « ${compilateur} » est introuvable : la carte simulée demande un compilateur C.` : `${cc.stderr}\nLe compilateur C a refusé le code produit : c'est un défaut de Humalis.`);
       return 1;
@@ -1453,6 +1477,11 @@ function compileProgramme(application: Application, chemin: string, sortie: stri
   return 0;
 }
 
+/** Les fichiers C apportés par « utiliser code c ». */
+function sourcesNatives(fichiers: Map<string, string>): string[] {
+  return [...fichiers.keys()].filter((f) => f.startsWith('natif/') && f.endsWith('.c'));
+}
+
 /**
  * « --cible c » : le bloc « programme : », en un programme C (programme.c et l'exécution humalis.c), puis compilé par
  * le compilateur C de la machine (cc, ou celui de la variable CC) ; « --sans-construire » n'écrit que le code.
@@ -1480,7 +1509,7 @@ function compileC(application: Application, chemin: string, sortie: string, sans
   const compilateur = wasm ? join(wasiSdk, 'bin', 'clang') : process.env.CC || 'cc';
   const executable = wasm ? 'programme.wasm' : process.platform === 'win32' ? 'programme.exe' : 'programme';
   const options = wasm ? ['--target=wasm32-wasip1', ...OPTIONS_WASM] : ['-O2', '-std=c11', '-pthread'];
-  const fini = spawnSync(compilateur, [...options, '-o', executable, 'programme.c', 'humalis.c', ...liens, ...(wasm ? ['-lsetjmp'] : [])], { cwd: sortie, encoding: 'utf8' });
+  const fini = spawnSync(compilateur, [...options, '-o', executable, 'programme.c', 'humalis.c', ...sourcesNatives(fichiers), ...liens, ...(wasm ? ['-lsetjmp'] : [])], { cwd: sortie, encoding: 'utf8' });
   if (fini.error) {
     console.error(wasm
       ? `wasi-sdk est introuvable (${compilateur}) : le code est écrit. Donnez son dossier avec la variable WASI_SDK_PATH, ou construisez avec make wasm dans « ${sortie} ».`
@@ -1489,7 +1518,7 @@ function compileC(application: Application, chemin: string, sortie: string, sans
   }
   if (fini.status !== 0) {
     const lien = /undefined (symbol|reference)|library not found|cannot find -l|unable to find library/i.test(fini.stderr);
-    console.error(`${fini.stderr}\n${lien ? 'L\'éditeur de liens ne trouve pas une fonction ou une bibliothèque de « utiliser bibliotheque » : vérifiez son nom et celui de la fonction après « depuis ».' : 'Le compilateur C a refusé le code produit : c\'est un défaut de Humalis, pas de votre programme.'}`);
+    console.error(`${fini.stderr}\n${lien ? 'L\'éditeur de liens ne trouve pas une fonction ou une bibliothèque de « utiliser bibliotheque » ou « utiliser code c » : vérifiez son nom et celui de la fonction après « depuis ».' : 'Le compilateur C a refusé le code produit : c\'est un défaut de Humalis, pas de votre programme.'}`);
     return 1;
   }
   console.error(`Pour le lancer : ${wasm ? `node ${join(sortie, 'lancer.mjs')}` : join(sortie, executable)}`);

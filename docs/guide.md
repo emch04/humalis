@@ -3427,6 +3427,54 @@ programme :
   OpenGL ES 3.1 sur Android ; le processeur ailleurs. L'[exemple de la carte
   graphique](../exemples/carte-graphique.humalis) fait vivre le jeu de la vie.
 
+### Un nuanceur de calcul écrit à la main
+
+`sur la carte graphique depuis` indique des fichiers à côté de la source Humalis.
+Utilisez WGSL pour `web` (bureau compris), Metal pour `apple` et GLSL ES 3.1 pour `android`.
+Si la plateforme ou l'appareil ne peut pas exécuter le nuanceur, la fonction joue son corps
+Humalis. L'appel peut attendre. Écrivez-le dans un événement, une tâche, un programme
+ou une autre fonction.
+
+Chaque tampon contient des nombres flottants de 32 bits. Le tampon 0, en lecture seule,
+contient `p[0]`, le nombre d'éléments de sortie, puis chaque paramètre dans l'ordre de la
+déclaration. Pour une liste, le paramètre contient sa longueur. Viennent ensuite les listes
+d'entrée `b0`, `b1` et ainsi de suite, puis le tampon `sortie`, rempli de zéros au départ.
+Attribuez les mêmes indices de liaison dans chaque nuanceur. Un résultat numérique occupe
+une case. Une liste de sortie prend la longueur de la première liste reçue. Le groupe a 64 fils
+sur le web et Android, et jusqu'à 64 sur Metal. Sur le web et Android, aplatissez les coordonnées
+globales avec `id.x + id.y * 4194240`. Sur Metal, utilisez la position linéaire du fil.
+Vérifiez `i < p[0]` avant tout accès. Le compilateur vérifie la définition du point d'entrée
+(`principal` en WGSL et Metal, `main` en GLSL) et la largeur du groupe en WGSL et GLSL.
+
+```humalis
+fonction ajuster avec pixels (liste de nombres) et facteur (nombre entier) rend liste de nombres sur la carte graphique depuis web "./natif/ajuster.wgsl" :
+    variable sortie = liste de nombre de pixels fois 0
+    pour chaque i de 1 a nombre de pixels :
+        changer element i de sortie par element i de pixels * facteur
+    rendre sortie
+
+page "accueil" :
+    titre "Ajuster des pixels"
+    bouton "Calculer"
+    quand l'utilisateur clique sur "Calculer" :
+        variable pixels = ajuster([2, 4], 3)
+        afficher "{element 1 de pixels}, {element 2 de pixels}"
+```
+
+```wgsl natif/ajuster.wgsl
+@group(0) @binding(0) var<storage, read> p: array<f32>;
+@group(0) @binding(1) var<storage, read_write> b0: array<f32>;
+@group(0) @binding(2) var<storage, read_write> sortie: array<f32>;
+
+@compute @workgroup_size(64)
+fn principal(@builtin(global_invocation_id) id: vec3<u32>) {
+    let i = id.x + id.y * 4194240u;
+    if (i < u32(p[0])) {
+        sortie[i] = b0[i] * p[2];
+    }
+}
+```
+
 ### Les unités de mesure
 
 Un nombre suivi de son unité est une mesure : `100 metres`, `1,5 kilogramme`, `30 degres`. Le
@@ -7072,8 +7120,41 @@ programme :
 
 Les types : `nombre` (double), `nombre entier` (int), `texte` (const char *), `booleen` (bool) ;
 sans `rend`, la fonction ne rend rien. La bibliothèque est liée avec `-l` suivi de son nom (`-lm`
-ici). Ces fonctions n'existent que dans la cible C : les autres cibles refusent le programme, avec
-la ligne.
+ici). Ces fonctions sont disponibles pour les cibles C et carte. Les autres cibles indiquent la ligne
+de la déclaration. La cible carte lie la bibliothèque nommée via CMake.
+
+Pour compiler un fichier C avec le programme produit ou le micrologiciel, écrivez `utiliser code c`.
+Le chemin part du fichier Humalis, avec des lettres sans accent, des chiffres, des tirets, des points
+et des traits de soulignement dans les noms. Humalis copie la source et son en-tête de même nom
+s'il existe. Les signatures doivent correspondre aux déclarations C. Une mesure passe sous forme de
+`double` dans son unité de base. Cet exemple rend une température en degrés Celsius.
+
+```humalis
+utiliser code c "./natif/mesure.c" :
+    fonction mesure avec valeur (nombre entier) rend degres celsius depuis "mesurer"
+
+programme :
+    variable temperature = mesure(42)
+    afficher "{temperature}"
+```
+
+```c natif/mesure.c
+#include "mesure.h"
+
+double mesurer(int valeur)
+{
+    return valeur + 0.5;
+}
+```
+
+```c natif/mesure.h
+#ifndef MESURE_H
+#define MESURE_H
+
+double mesurer(int valeur);
+
+#endif
+```
 
 La cible C traduit le calcul, les textes, les motifs (expressions régulières POSIX), les listes, les fiches
 et les types à plusieurs formes, les dictionnaires et les ensembles, les matrices, les suites paresseuses
@@ -7882,6 +7963,21 @@ micrologiciel ; sinon, elle dit comment. `--simulee` écrit la carte simulée à
 `./micrologiciel scenario.txt`). L'exemple complet est `exemples/regulateur-de-serre.humalis`.
 
 
+### Ajouter un composant ESP-IDF
+
+`paquet carte` ajoute un composant du registre dans `main/idf_component.yml`. Les trois nombres
+fixent sa version : prenez-en une que votre ESP-IDF accepte (le registre l'indique ; la 3.1.1 de
+`led_strip` demande ESP-IDF 5.2 ou plus). Pour appeler une fonction C du composant, écrivez `utiliser bibliotheque`
+avec son nom court. Si la fonction prend une structure C, enveloppez-la dans un fichier chargé
+par `utiliser code c`. Le simulateur n'installe pas le composant du registre.
+
+```humalis
+paquet carte "espressif/led_strip" version "3.1.1"
+
+micrologiciel pour "esp32-s3" :
+    afficher "Le projet inclut le composant du ruban de voyants."
+```
+
 ## 39. Les bus et les pilotes
 
 Un capteur, un écran ou un GPS se parle par un bus i2c, un bus spi ou une liaison série. Les branchements
@@ -8095,6 +8191,36 @@ superviser base_mobile :
   jamais eu). `passer en etat "…"` change l'état du robot, publié sur `/diagnostics` ; `etat` le lit.
   `arreter les moteurs` met chaque sortie en modulation à 0 % ; tant que le robot n'est pas revenu à l'état
   « normal », `regler` y est ignoré.
+
+### Déclarer un message
+
+Après le nom de chaque champ, écrivez une unité, `nombre`, `texte`, `booleen`, une liste de
+nombres, de textes ou de booléens, ou le nom d'un autre message. `depuis` donne le nom du champ dans ROS.
+Les mesures passent dans leur unité Humalis de base. Ainsi, `20 millimetres` est transmis sous
+la forme de 0,02 mètre. Le compilateur produit les fichiers `.msg` et les paquets d'interfaces
+des messages déclarés pour le projet. Si la CLI trouve déjà une interface dans l’environnement
+ROS chargé (`AMENT_PREFIX_PATH`), le projet dépend de son paquet.
+
+Humalis fournit aussi `Point`, `Vector3`, `Quaternion`, `Pose`, `PoseStamped`, `Image`,
+`CameraInfo`, `PointCloud2`, `JointState`, `Range` et `Temperature`. La mémoire des listes et
+des textes est bornée. Un champ texte garde jusqu'à 128 octets UTF-8 et une liste de message
+personnel jusqu'à 128 nombres ou booléens, ou 32 textes. Sur ESP32, utilisez les messages standard pris en charge par
+la bibliothèque micro-ROS installée. Les messages du projet sont refusés pour le micrologiciel.
+Les listes de sous-messages et les descripteurs de champs d’un `PointCloud2` ne sont pas exposés.
+
+```humalis
+message ros "EtatPince" depuis "atelier_interfaces/msg/EtatPince" :
+    ouverture : millimetres depuis "opening"
+    force : newtons
+    tenue : booleen depuis "holding"
+
+noeud "pince" :
+    variable etat_pince (EtatPince)
+
+    recevoir mesure (EtatPince) sur "/mesure" :
+        changer etat_pince par mesure
+        publier etat_pince sur "/pince"
+```
 
 **Où ça tourne.** Un fichier de nœuds sans `micrologiciel pour` vise un ordinateur sous Linux (un Raspberry Pi, un
 PC) avec ROS 2 Jazzy :

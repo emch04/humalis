@@ -95,6 +95,26 @@ const creerIndexeur: FabriqueIndexeur = (lireRepertoire, lireDonnees, verifierDo
           const octets = entree.methode === 8 ? await decompresser(donnees, entree.taille) : donnees;
           return texte.decode(verifierDonnees(entree, octets));
         };
+        // Les balises « <nom …> » d'un texte XML ou XHTML, préfixe permis (« opf:item »), lues d'un seul passage. Une
+        // expression régulière comme « <item\b[^>]*> » revient en arrière : des milliers de balises jamais fermées
+        // la faisaient tourner des minutes, pendant la réception de l'envoi.
+        const balises = (texte = '', noms = ['']) => {
+          const trouvees = noms.slice(0, 0);
+          let fin = -1;
+          for (let place = texte.indexOf('<'); place >= 0; place = texte.indexOf('<', place + 1)) {
+            if (place > fin) {
+              fin = texte.indexOf('>', place);
+              if (fin < 0) break;
+            }
+            let bout = place + 1;
+            while (bout < fin && /[\w:.-]/.test(texte.charAt(bout))) bout++;
+            const nom = texte.slice(place + 1, bout).toLowerCase();
+            if (!noms.includes(nom.slice(nom.lastIndexOf(':') + 1)) || !/[\s/>]/.test(texte.charAt(bout))) continue;
+            trouvees.push(texte.slice(place, fin + 1));
+            place = fin;
+          }
+          return trouvees;
+        };
         const attribut = (balise = '', nom = '') => {
           const trouve = new RegExp('\\s' + nom.replace(':', '\\:') + '\\s*=\\s*(?:"([^"]*)"|\'([^\']*)\')', 'i').exec(balise);
           if (!trouve) return undefined;
@@ -107,7 +127,9 @@ const creerIndexeur: FabriqueIndexeur = (lireRepertoire, lireDonnees, verifierDo
         };
         // Une adresse relative (« ../images/1.jpg », « page%201.jpg ») devient le nom d'une entrée.
         const resoudre = (dossier = '', adresse = '') => {
-          let chemin = adresse.replace(/[#?].*$/, '');
+          // Sans expression qui revient en arrière : la partie avant le premier « # » ou « ? ».
+          const coupe = adresse.search(/[#?]/);
+          let chemin = coupe < 0 ? adresse : adresse.slice(0, coupe);
           try {
             chemin = decodeURIComponent(chemin);
           } catch {
@@ -123,13 +145,13 @@ const creerIndexeur: FabriqueIndexeur = (lireRepertoire, lireDonnees, verifierDo
         };
         const dossierDe = (nom = '') => nom.slice(0, nom.lastIndexOf('/') + 1);
         const conteneur = await lireTexte('META-INF/container.xml');
-        const balisePaquet = conteneur?.match(/<(?:\w+:)?rootfile\b[^>]*>/i)?.[0];
+        const balisePaquet = balises(conteneur, ['rootfile'])[0];
         const cheminPaquet = balisePaquet ? attribut(balisePaquet, 'full-path') : undefined;
         const nomPaquet = cheminPaquet ? resoudre('', cheminPaquet) : undefined;
         const paquet = nomPaquet ? await lireTexte(nomPaquet) : undefined;
         if (paquet && nomPaquet) {
           const manifeste = new Map<string, { nom: string; type: string }>();
-          for (const balise of paquet.match(/<(?:\w+:)?item\b[^>]*>/gi) ?? []) {
+          for (const balise of balises(paquet, ['item'])) {
             const id = attribut(balise, 'id');
             const adresse = attribut(balise, 'href');
             const nom = adresse ? resoudre(dossierDe(nomPaquet), adresse) : undefined;
@@ -144,7 +166,7 @@ const creerIndexeur: FabriqueIndexeur = (lireRepertoire, lireDonnees, verifierDo
               lecture.push(entree);
             }
           };
-          for (const balise of paquet.match(/<(?:\w+:)?itemref\b[^>]*>/gi) ?? []) {
+          for (const balise of balises(paquet, ['itemref'])) {
             const element = manifeste.get(attribut(balise, 'idref') ?? '');
             if (!element) continue;
             if (estImage(element.nom)) {
@@ -153,7 +175,7 @@ const creerIndexeur: FabriqueIndexeur = (lireRepertoire, lireDonnees, verifierDo
             }
             if (!element.type.includes('html') && !/\.x?html?$/i.test(element.nom)) continue;
             const page = await lireTexte(element.nom);
-            for (const image of page?.match(/<(?:\w+:)?(?:img|image)\b[^>]*>/gi) ?? []) {
+            for (const image of balises(page, ['img', 'image'])) {
               const adresse = attribut(image, 'src') ?? attribut(image, 'xlink:href') ?? attribut(image, 'href');
               const nom = adresse ? resoudre(dossierDe(element.nom), adresse) : undefined;
               if (nom) ajouter(nom);

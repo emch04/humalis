@@ -17,6 +17,7 @@ export const NOEUDS_RCLC_C = String.raw`/*
 #include <rosidl_runtime_c/string_functions.h>
 #include <rosidl_runtime_c/primitives_sequence_functions.h>
 #include <geometry_msgs/msg/twist.h>
+/* En-têtes des messages déclarés */
 #include <nav_msgs/msg/odometry.h>
 #include <sensor_msgs/msg/imu.h>
 #include <sensor_msgs/msg/battery_state.h>
@@ -51,13 +52,15 @@ static rcl_publisher_t hr_diagnostics;
 static pthread_mutex_t hr_rcl;
 
 /* Les messages reçus, et les requêtes et réponses des services. */
-static union {
+typedef union {
   geometry_msgs__msg__Twist twist;
   nav_msgs__msg__Odometry odometrie;
   sensor_msgs__msg__Imu imu;
   sensor_msgs__msg__BatteryState batterie;
   sensor_msgs__msg__LaserScan laser;
-} hr_recus[HR_MAX];
+/* Stockage des messages déclarés */
+} HRMessage;
+static HRMessage hr_recus[HR_MAX];
 static std_srvs__srv__Trigger_Request hr_requetes[HR_MAX];
 static std_srvs__srv__Trigger_Response hr_reponses[HR_MAX];
 
@@ -66,7 +69,31 @@ static pthread_mutex_t hr_attente_verrou = PTHREAD_MUTEX_INITIALIZER;
 static pthread_cond_t hr_attente = PTHREAD_COND_INITIALIZER;
 static bool hr_repondu[HR_MAX];
 
+typedef struct {
+  const rosidl_message_type_support_t *(*support)(void);
+  bool (*initialiser)(void *);
+  void (*terminer)(void *);
+  void (*vers)(void *, const HChampRos *);
+  void (*depuis)(const void *, const HChampRos *);
+} HRAdaptateur;
+
+static H_PEUT_SERVIR double hr_nombre(HValeur v) {
+  return v.genre == H_ENTIER ? (double)v.v.e : v.genre == H_NOMBRE ? v.v.n : 0.0;
+}
+
+static void hr_quaternion(geometry_msgs__msg__Quaternion *q, double roulis, double tangage, double cap);
+static void hr_angles(const geometry_msgs__msg__Quaternion *q, double *roulis, double *tangage, double *cap);
+
+/* Adaptateurs des messages déclarés */
+
+static const HRAdaptateur *hr_adaptateur(const char *nom) {
+/* Recherche des adaptateurs */
+  return NULL;
+}
+
 static const rosidl_message_type_support_t *hr_type(const char *message) {
+  const HRAdaptateur *a = hr_adaptateur(message);
+  if (a) return a->support();
   if (strcmp(message, "Twist") == 0) return ROSIDL_GET_MSG_TYPE_SUPPORT(geometry_msgs, msg, Twist);
   if (strcmp(message, "Odometry") == 0) return ROSIDL_GET_MSG_TYPE_SUPPORT(nav_msgs, msg, Odometry);
   if (strcmp(message, "Imu") == 0) return ROSIDL_GET_MSG_TYPE_SUPPORT(sensor_msgs, msg, Imu);
@@ -74,20 +101,27 @@ static const rosidl_message_type_support_t *hr_type(const char *message) {
   return ROSIDL_GET_MSG_TYPE_SUPPORT(sensor_msgs, msg, LaserScan);
 }
 
-static void hr_init_message(const char *message, void *m) {
-  if (strcmp(message, "Twist") == 0) geometry_msgs__msg__Twist__init(m);
-  else if (strcmp(message, "Odometry") == 0) nav_msgs__msg__Odometry__init(m);
-  else if (strcmp(message, "Imu") == 0) sensor_msgs__msg__Imu__init(m);
-  else if (strcmp(message, "BatteryState") == 0) sensor_msgs__msg__BatteryState__init(m);
-  else {
-    sensor_msgs__msg__LaserScan__init(m);
-    rosidl_runtime_c__float__Sequence__init(&((sensor_msgs__msg__LaserScan *)m)->ranges, HR_LASER);
-    ((sensor_msgs__msg__LaserScan *)m)->ranges.size = 0;
+static bool hr_init_message(const char *message, void *m) {
+  const HRAdaptateur *a = hr_adaptateur(message);
+  if (a) return a->initialiser(m);
+  if (strcmp(message, "Twist") == 0) return geometry_msgs__msg__Twist__init(m);
+  if (strcmp(message, "Odometry") == 0) return nav_msgs__msg__Odometry__init(m);
+  if (strcmp(message, "Imu") == 0) return sensor_msgs__msg__Imu__init(m);
+  if (strcmp(message, "BatteryState") == 0) return sensor_msgs__msg__BatteryState__init(m);
+  sensor_msgs__msg__LaserScan *laser = m;
+  if (!sensor_msgs__msg__LaserScan__init(laser)) return false;
+  if (!rosidl_runtime_c__float__Sequence__init(&laser->ranges, HR_LASER)) {
+    sensor_msgs__msg__LaserScan__fini(laser);
+    return false;
   }
+  laser->ranges.size = 0;
+  return true;
 }
 
 static void hr_fini_message(const char *message, void *m) {
-  if (strcmp(message, "Twist") == 0) geometry_msgs__msg__Twist__fini(m);
+  const HRAdaptateur *a = hr_adaptateur(message);
+  if (a) a->terminer(m);
+  else if (strcmp(message, "Twist") == 0) geometry_msgs__msg__Twist__fini(m);
   else if (strcmp(message, "Odometry") == 0) nav_msgs__msg__Odometry__fini(m);
   else if (strcmp(message, "Imu") == 0) sensor_msgs__msg__Imu__fini(m);
   else if (strcmp(message, "BatteryState") == 0) sensor_msgs__msg__BatteryState__fini(m);
@@ -198,6 +232,15 @@ static size_t hr_depuis_ros(const char *message, const void *m, double *v, doubl
 
 static void hr_recu(const void *message, void *contexte) {
   int r = (int)(intptr_t)contexte;
+  const HRecevoirRos *x = &hr_ros->ros->recevoirs[r];
+  const HRAdaptateur *a = hr_adaptateur(x->message);
+  if (a) {
+    hcs_verrouiller();
+    a->depuis(message, x->champs);
+    hcs_deverrouiller();
+    hc_ros_signaler_reception(r);
+    return;
+  }
   double v[16] = { 0 };
   static double liste[HR_LASER];
   size_t n = hr_depuis_ros(hr_ros->ros->recevoirs[r].message, message, v, liste);
@@ -269,7 +312,7 @@ static void hr_ignorer(rcl_ret_t r) { (void)r; }
 
 /* La raison d'un échec de création (le contexte, un nœud, un sujet…). */
 static char hr_raison[1400];
-static int hr_crees_noeuds, hr_crees_abonnements, hr_crees_editeurs, hr_crees_services;
+static int hr_crees_noeuds, hr_crees_abonnements, hr_crees_editeurs, hr_crees_services, hr_messages_initialises;
 static bool hr_crees_parametres[HR_MAX], hr_cree_executeur, hr_cree_support, hr_cree_diagnostics;
 
 #define HR_ESSAYER(appel, quoi) do { if ((appel) != RCL_RET_OK) { snprintf(hr_raison, sizeof hr_raison, "ROS 2 : %s (%s).", quoi, rcl_get_error_string().str); rcl_reset_error(); return false; } } while (0)
@@ -282,6 +325,8 @@ static void hr_detruire(void) {
   for (int i = 0; i < HR_MAX; i++) if (hr_crees_parametres[i]) hr_ignorer(rclc_parameter_server_fini(&hr_parametres[i], &hr_noeuds[i]));
   if (hr_cree_diagnostics) hr_ignorer(rcl_publisher_fini(&hr_diagnostics, &hr_noeuds[0]));
   if (hr_cree_executeur) hr_ignorer(rclc_executor_fini(&hr_executeur));
+  for (int i = 0; i < hr_messages_initialises; i++) hr_fini_message(hr_ros->ros->recevoirs[i].message, &hr_recus[i]);
+  hr_messages_initialises = 0;
   for (int i = 0; i < hr_crees_noeuds; i++) hr_ignorer(rcl_node_fini(&hr_noeuds[i]));
   if (hr_cree_support) hr_ignorer(rclc_support_fini(&hr_support));
   hr_crees_noeuds = hr_crees_abonnements = hr_crees_editeurs = hr_crees_services = 0;
@@ -308,7 +353,11 @@ static bool hr_creer(void) {
   hr_cree_executeur = true;
   for (int r = 0; r < ros->nombre_recevoirs; r++) {
     const HRecevoirRos *x = &ros->recevoirs[r];
-    hr_init_message(x->message, &hr_recus[r]);
+    if (!hr_init_message(x->message, &hr_recus[r])) {
+      snprintf(hr_raison, sizeof hr_raison, "ROS 2 : le message « %s » ne peut pas être réservé.", x->message);
+      return false;
+    }
+    hr_messages_initialises = r + 1;
     HR_ESSAYER(rclc_subscription_init_default(&hr_abonnements[r], &hr_noeuds[x->noeud], hr_type(x->message), x->sujet), "un abonnement ne démarre pas");
     hr_crees_abonnements = r + 1;
     HR_ESSAYER(rclc_executor_add_subscription_with_context(&hr_executeur, &hr_abonnements[r], &hr_recus[r], hr_recu, (void *)(intptr_t)r, ON_NEW_DATA), "un abonnement ne s'ajoute pas");
@@ -434,17 +483,33 @@ void hcs_ros_lancer(const HMicrologiciel *m) {
   pthread_detach(fil);
 }
 
+bool hcs_ros_publier_champs(int publication) {
+  if (!hr_ros) return true;
+  const HPublicationRos *x = &hr_ros->ros->publications[publication];
+  const HRAdaptateur *a = hr_adaptateur(x->message);
+  if (!a) return false;
+  if (!hr_pret) return true;
+  HRMessage message;
+  if (!a->initialiser(&message)) {
+    fprintf(stderr, "ROS 2 : le message « %s » ne peut pas être réservé.\n", x->message);
+    return true;
+  }
+  hcs_verrouiller();
+  a->vers(&message, x->champs);
+  hcs_deverrouiller();
+  pthread_mutex_lock(&hr_rcl);
+  rcl_ret_t r = hr_pret ? rcl_publish(&hr_editeurs[publication], &message, NULL) : RCL_RET_OK;
+  pthread_mutex_unlock(&hr_rcl);
+  if (r != RCL_RET_OK) fprintf(stderr, "ROS 2 : « %s » n'est pas publié sur %s (%s).\n", x->variable, x->sujet, rcl_get_error_string().str);
+  a->terminer(&message);
+  return true;
+}
+
 void hcs_ros_publier(int publication, const double *valeurs, const double *liste, size_t nombre_liste) {
   if (!hr_pret) return;
   const HPublicationRos *x = &hr_ros->ros->publications[publication];
-  union {
-    geometry_msgs__msg__Twist twist;
-    nav_msgs__msg__Odometry odometrie;
-    sensor_msgs__msg__Imu imu;
-    sensor_msgs__msg__BatteryState batterie;
-    sensor_msgs__msg__LaserScan laser;
-  } m;
-  hr_init_message(x->message, &m);
+  HRMessage m;
+  if (!hr_init_message(x->message, &m)) return;
   hr_vers_ros(x->message, valeurs, liste, nombre_liste, &m);
   pthread_mutex_lock(&hr_rcl);
   rcl_ret_t r = rcl_publish(&hr_editeurs[publication], &m, NULL);
@@ -849,11 +914,15 @@ int main(int argc, char **argv) {
 `;
 
 /** Le nom d'un paquet ROS 2 : minuscules, chiffres, « _ ». */
-export const nomPaquetRos = (nom: string) => nom.normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase().replace(/[^a-z0-9_]/g, '_').replace(/^([^a-z])/, 'n$1') || 'robot';
+export function nomPaquetRos(titre: string, interfaces: string[] = []): string {
+  let nom = titre.normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase().replace(/[^a-z0-9_]/g, '_').replace(/^([^a-z])/, 'n$1') || 'robot';
+  while (interfaces.includes(nom)) nom += '_noeud';
+  return nom;
+}
 
 /** Les fichiers du paquet ROS 2 (colcon), autour du programme produit. */
-export function fichiersPaquetRos(nom: string, source: string): [string, string][] {
-  const dependances = ['rcl', 'rclc', 'rclc_parameter', 'rosidl_runtime_c', 'geometry_msgs', 'nav_msgs', 'sensor_msgs', 'std_srvs', 'diagnostic_msgs'];
+export function fichiersPaquetRos(nom: string, source: string, interfaces: string[] = [], externes: string[] = []): [string, string][] {
+  const dependances = [...new Set(['rcl', 'rclc', 'rclc_parameter', 'rosidl_runtime_c', 'geometry_msgs', 'nav_msgs', 'sensor_msgs', 'std_srvs', 'diagnostic_msgs', ...interfaces, ...externes])];
   const packageXml = [
     '<?xml version="1.0"?>',
     '<?xml-model href="http://download.ros.org/schema/package_format3.xsd" schematypens="http://www.w3.org/2001/XMLSchema"?>',
@@ -895,8 +964,10 @@ export function fichiersPaquetRos(nom: string, source: string): [string, string]
     'FROM ros:jazzy-ros-base',
     'RUN apt-get update && apt-get install -y --no-install-recommends ros-jazzy-rclc ros-jazzy-rclc-parameter && rm -rf /var/lib/apt/lists/*',
     'WORKDIR /ws',
-    `COPY . src/${nom}`,
-    `RUN . /opt/ros/jazzy/setup.sh && colcon build --packages-select ${nom} --event-handlers console_direct+`,
+    ...(interfaces.length
+      ? [`COPY package.xml CMakeLists.txt src/${nom}/`, `COPY src/ src/${nom}/src/`, 'COPY interfaces/ src/']
+      : [`COPY . src/${nom}`]),
+    `RUN . /opt/ros/jazzy/setup.sh && colcon build --packages-up-to ${nom} --event-handlers console_direct+`,
     `CMD ["bash", "-c", ". /ws/install/setup.sh && exec ros2 run ${nom} ${nom}"]`,
     '',
   ].join('\n');

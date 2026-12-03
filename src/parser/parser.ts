@@ -1,3 +1,6 @@
+import { lireCalculNatif } from './calcul-natif.js';
+import { lireReferenceChampRos, recenserTypesRos, restaurerMessages } from './ros.js';
+import type { MessageRos } from './messages-ros.js';
 import { analyserArchive, analyserExpressionXml, operationXml } from './xml-archives.js';
 import { analyserActionSalon, analyserBlocSalon, analyserLigneSalon, analyserTestSalon, analyserValeurSalon, commenceTestSalon, estLigneSalon, lireEvenementSalon } from './salons.js';
 import { analyserActionPersistance, analyserTestPersistance, analyserValeurPersistance, commenceTestPersistance } from './persistance.js';
@@ -122,13 +125,13 @@ function regrouper(fautes: ErreurSyntaxique[]): ErreurSyntaxique {
 /** Les essais de la lecture voient les méthodes telles qu'écrites, avant leur dépliage en fonctions. */
 let garderLesMethodes = false;
 
-export function analyserSyntaxe(tokens: Token[], options: { garderMethodes?: boolean } = {}): Programme {
+export function analyserSyntaxe(tokens: Token[], options: { garderMethodes?: boolean; typesRos?: Record<string, MessageRos> } = {}): Programme {
   if (lecturesOuvertes === 0) garderLesMethodes = options.garderMethodes === true;
   // Des phrases dépliées (temps réel, lecture par morceaux) : leurs fautes remontent telles quelles.
   if (lecturesOuvertes > 0) {
     lecturesOuvertes++;
     try {
-      return lireProgramme(() => lireLeProgramme(tokens));
+      return lireProgramme(() => lireLeProgramme(tokens, options.typesRos));
     } finally {
       lecturesOuvertes--;
     }
@@ -136,7 +139,7 @@ export function analyserSyntaxe(tokens: Token[], options: { garderMethodes?: boo
   lecturesOuvertes = 1;
   reprises = [];
   try {
-    const programme = lireProgramme(() => lireLeProgramme(tokens));
+    const programme = lireProgramme(() => lireLeProgramme(tokens, options.typesRos));
     if (reprises.length > 0) throw regrouper(reprises);
     return programme;
   } catch (erreur) {
@@ -157,11 +160,11 @@ function reprendre(flux: FluxTokens, niveau: number): void {
   }
 }
 
-function lireLeProgramme(tokens: Token[]): Programme {
-  return avecTypesDuProjet(typesDeclaresDans(tokens), () => lireLesInstructions(tokens));
+function lireLeProgramme(tokens: Token[], typesRos?: Record<string, MessageRos>): Programme {
+  return avecTypesDuProjet(typesDeclaresDans(tokens), () => lireLesInstructions(tokens, typesRos));
 }
 
-function lireLesInstructions(tokens: Token[]): Programme {
+function lireLesInstructions(tokens: Token[], typesRos?: Record<string, MessageRos>): Programme {
   const flux = new FluxTokens(tokens);
   const pages: Page[] = [];
   const styles: BlocStyle[] = [];
@@ -177,6 +180,7 @@ function lireLesInstructions(tokens: Token[]): Programme {
   let formes: Programme['formes'];
   let paquetsAndroid: NonNullable<Programme['paquetsAndroid']> | undefined;
   let paquetsWindows: NonNullable<Programme['paquetsWindows']> | undefined;
+  let paquetsCarte: NonNullable<Programme['paquetsCarte']> | undefined;
   let liensProfonds: Programme['liensProfonds'];
   let misesAJour: Programme['misesAJour'];
   let ongletsApplication: Programme['ongletsApplication'];
@@ -194,6 +198,7 @@ function lireLesInstructions(tokens: Token[]): Programme {
   const paquetsHumalis: NonNullable<Programme['paquetsHumalis']> = [];
   let programmePrincipal: Programme['programme'];
   commencerLectureEmbarque();
+  restaurerMessages(undefined, typesRos ?? recenserTypesRos([tokens]));
   const tests: CasTest[] = [];
   let theme: Programme['theme'];
   let site: Programme['site'];
@@ -534,6 +539,23 @@ function lireLesInstructions(tokens: Token[]): Programme {
       continue;
     }
 
+    if (estLeMot(flux.actuel(), 'paquet') && estLeMot(flux.regarder(1), 'carte')) {
+      const debut = flux.avancer();
+      flux.avancer();
+      const nom = flux.attendre('CHAINE', undefined, 'le composant ESP-IDF entre guillemets (« espace/nom »)').valeur;
+      if (!/^[a-z0-9_][a-z0-9_-]*\/[a-z0-9_][a-z0-9_-]*$/.test(nom)) {
+        throw new ErreurSyntaxique(`« ${nom} » n'est pas un nom de composant ESP-IDF : écrivez « espace/nom », comme « espressif/led_strip ».`, debut.ligne);
+      }
+      flux.attendre('IDENTIFIANT', 'version', '« version » puis le numéro entre guillemets');
+      const version = flux.attendre('CHAINE', undefined, 'la version exacte entre guillemets (version "3.1.1")').valeur;
+      if (!/^(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)$/.test(version)) {
+        throw new ErreurSyntaxique(`« ${version} » n'est pas une version exacte de composant ESP-IDF : écrivez trois nombres, comme « 3.1.1 ».`, debut.ligne);
+      }
+      (paquetsCarte ??= []).push({ nom, version, ligne: debut.ligne });
+      flux.sauterFinsDeLigne();
+      continue;
+    }
+
     // « paquet android "groupe:nom" version "1.2" » (Gradle) et « paquet windows "Nom" version "1.2" » (NuGet) :
     // les bibliothèques des vues Kotlin et C# écrites à la main.
     if (estLeMot(flux.actuel(), 'paquet') && (estLeMot(flux.regarder(1), 'android') || estLeMot(flux.regarder(1), 'windows'))) {
@@ -626,8 +648,11 @@ function lireLesInstructions(tokens: Token[]): Programme {
       continue;
     }
 
-    // « utiliser bibliotheque "m" : » : des fonctions écrites en C, pour la cible C (src/parser/bibliotheque.ts).
-    if (flux.verifier('MOT_CLE', 'utiliser') && estLeMot(flux.regarder(1), 'bibliotheque') && flux.regarder(2).type === 'CHAINE') {
+    // « utiliser bibliotheque "m" : » : des fonctions écrites en C, utilisées par les cibles C et carte (bibliotheque.ts).
+    if (flux.verifier('MOT_CLE', 'utiliser') && (
+      (estLeMot(flux.regarder(1), 'bibliotheque') && flux.regarder(2).type === 'CHAINE')
+      || (estLeMot(flux.regarder(1), 'code') && estLeMot(flux.regarder(2), 'c'))
+    )) {
       fonctions.push(...analyserBibliotheque(flux, analyserTypeAnnote));
       flux.sauterFinsDeLigne();
       continue;
@@ -727,7 +752,7 @@ function lireLesInstructions(tokens: Token[]): Programme {
   for (const s of stylesHumalis) styles.push({ type: 'BlocStyle', css: cssDuStyle(s, theme), ligne: s.ligne });
   const stylesDeclares = stylesHumalis.map((s) => ({ nom: s.nom, declarations: declarationsDuStyle(s, theme) }));
   for (const d of formes?.donneesLocales ?? []) partages.push(variableDeDonneeLocale(d));
-  const programme: Programme = { type: 'Programme', ...(stylesDeclares.length ? { stylesHumalis: stylesDeclares } : {}), pages, ...(fichiersIcones.length ? { fichiersIcones } : {}), ...(dossiersMedias.length ? { dossiersMedias } : {}), ...(barreDessinee ? { barreDessinee } : {}), ...(ongletsApplication ? { ongletsApplication } : {}), ...(barreLaterale ? { barreLaterale } : {}), ...(barreSurOngletsSeulement ? { barreSurOngletsSeulement } : {}), ...(paquetsSwift ? { paquetsSwift } : {}), ...(formes ? { formes } : {}), ...(paquetsAndroid ? { paquetsAndroid } : {}), ...(paquetsWindows ? { paquetsWindows } : {}), ...(liensProfonds ? { liensProfonds } : {}), ...(misesAJour ? { misesAJour } : {}), ...(enTete.length > 0 ? { calculsPartages: enTete } : {}), styles, fichiersStyle, donneesFichiers, partages: [...partages, ...declarationsRos()], composantsReact, composants, serveurs, sources, fichiersHumalis, fonctions, ...(typesDeclares.length ? { typesDeclares } : {}), ...(roles.length ? { roles } : {}), ...(paquetDeclare ? { paquet: paquetDeclare } : {}), ...(paquetsHumalis.length ? { paquetsHumalis } : {}), ...(programmePrincipal ? { programme: programmePrincipal } : {}), ...(micrologicielLu() ? { micrologiciel: micrologicielLu()! } : {}), ...(pilotesLus().length ? { pilotes: pilotesLus() } : {}), ...(dessins3d.length ? { dessins3d } : {}), tests, ...(theme ? { theme } : {}), ...(site ? { site } : {}), ...(langues ? { langues } : {}), ...(traductions.length ? { traductions } : {}), ...(entete ? { entete } : {}), ...(pied ? { pied } : {}), ...(ouverture ? { ouverture } : {}) };
+  const programme: Programme = { type: 'Programme', ...(stylesDeclares.length ? { stylesHumalis: stylesDeclares } : {}), pages, ...(fichiersIcones.length ? { fichiersIcones } : {}), ...(dossiersMedias.length ? { dossiersMedias } : {}), ...(barreDessinee ? { barreDessinee } : {}), ...(ongletsApplication ? { ongletsApplication } : {}), ...(barreLaterale ? { barreLaterale } : {}), ...(barreSurOngletsSeulement ? { barreSurOngletsSeulement } : {}), ...(paquetsSwift ? { paquetsSwift } : {}), ...(formes ? { formes } : {}), ...(paquetsAndroid ? { paquetsAndroid } : {}), ...(paquetsWindows ? { paquetsWindows } : {}), ...(paquetsCarte ? { paquetsCarte } : {}), ...(liensProfonds ? { liensProfonds } : {}), ...(misesAJour ? { misesAJour } : {}), ...(enTete.length > 0 ? { calculsPartages: enTete } : {}), styles, fichiersStyle, donneesFichiers, partages: [...partages, ...declarationsRos()], composantsReact, composants, serveurs, sources, fichiersHumalis, fonctions, ...(typesDeclares.length ? { typesDeclares } : {}), ...(roles.length ? { roles } : {}), ...(paquetDeclare ? { paquet: paquetDeclare } : {}), ...(paquetsHumalis.length ? { paquetsHumalis } : {}), ...(programmePrincipal ? { programme: programmePrincipal } : {}), ...(micrologicielLu() ? { micrologiciel: micrologicielLu()! } : {}), ...(pilotesLus().length ? { pilotes: pilotesLus() } : {}), ...(dessins3d.length ? { dessins3d } : {}), tests, ...(theme ? { theme } : {}), ...(site ? { site } : {}), ...(langues ? { langues } : {}), ...(traductions.length ? { traductions } : {}), ...(entete ? { entete } : {}), ...(pied ? { pied } : {}), ...(ouverture ? { ouverture } : {}) };
   // Les méthodes des types deviennent des fonctions du haut du fichier (src/parser/methodes.ts), avant le dépliage des actions.
   if (!garderLesMethodes) deplierMethodes(programme);
   // Les appels de fonctions d'actions sont remplacés par leur corps (src/parser/fonctionsActions.ts).
@@ -818,8 +843,9 @@ function selonEnConditions(corps: Instruction[]): Instruction[] {
 export function analyserFonction(flux: FluxTokens): DefinitionFonction {
   const debut = flux.avancer();
   const { nom, parametres, retour } = analyserSignature(flux);
+  const calculNatif = lireCalculNatif(flux, parametres, retour, debut.ligne);
   flux.attendre('PONCTUATION', ':', 'deux-points à la fin de la ligne « fonction », puis son corps en dessous, décalé');
-  return { type: 'Fonction', nom, parametres, ...(retour ? { retour } : {}), corps: analyserBloc(flux), ligne: debut.ligne };
+  return { type: 'Fonction', nom, parametres, ...(retour ? { retour } : {}), corps: analyserBloc(flux), ...(calculNatif ? { calculNatif } : {}), ligne: debut.ligne };
 }
 
 /** « remise avec prix (nombre) et taux rend nombre » : le nom, les valeurs reçues et leur type, le type rendu. */
@@ -3501,7 +3527,7 @@ function analyserAction(
     }
     const liaisonAjout = flux.liaisonAvant()?.valeur === 'a';
     flux.accepter('MOT_CLE', 'dans');
-    const { nom } = flux.attendreNom('le nom de la liste');
+    const nom = lireReferenceChampRos(flux)?.nom ?? flux.attendreNom('le nom de la liste').nom;
     return {
       type: 'ModificationListe',
       operation: debut.valeur,
@@ -3601,7 +3627,7 @@ function analyserAction(
       flux.avancer();
       const position = analyserFacteurSeul(flux);
       if (!flux.accepterLiaison('de')) throw new ErreurSyntaxique('on écrit : changer element 3 de nombres par 0 (la position, « de », puis la liste)', debut.ligne);
-      const { nom } = flux.attendreNom('le nom de la liste à changer');
+      const nom = lireReferenceChampRos(flux)?.nom ?? flux.attendreNom('le nom de la liste à changer').nom;
       flux.attendre('MOT_CLE', 'par', '« par » suivi de la nouvelle valeur (changer element 3 de nombres par 0)');
       return { type: 'Affectation', nom, position, valeur: analyserValeurOuTest(flux, analyserOperande), ligne: debut.ligne };
     }

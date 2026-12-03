@@ -1,0 +1,11 @@
+message ros "EtatPince" depuis "atelier_interfaces/msg/EtatPince" :
+    ouverture : millimetres depuis "opening"
+    force : newtons
+    tenue : booleen depuis "holding"
+
+noeud "pince" :
+    variable etat_pince (EtatPince)
+
+    recevoir mesure (EtatPince) sur "/mesure" :
+        changer etat_pince par mesure
+        publier etat_pince sur "/pince"

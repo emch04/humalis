@@ -9,12 +9,12 @@
  * démarrage. Ce que la cible C ne sait pas encore traduire est refusé avant d'écrire, avec la ligne.
  */
 import type { Application, ChampRosRI, MicrologicielRI, PiloteRI } from '../../ri/types.js';
-import { typeRos } from '../../ri/embarque.js';
 import type { Diagnostic } from '../../analyse/erreurs.js';
-import { GenerateurC, avecCarte, messageVisible, chaineC, type RosEnCours } from '../c/projet.js';
+import { GenerateurC, avecCarte, bibliothequesDeclarees, fichiersC, messageVisible, chaineC, type RosEnCours } from '../c/projet.js';
 import { HUMALIS_C, HUMALIS_H, HUMALIS_CARTE_H } from '../c/execution.js';
 import { CARTE_SIMULEE_C } from './simulee.js';
 import { CARTE_ESP32_C } from './esp32.js';
+import { produireInterfacesRos, produirePontMessages } from './messages-ros.js';
 import { CARTE_ROS2_C, fichiersPaquetRos, nomPaquetRos } from './ros2.js';
 import { carteNommee, MEMOIRE, PRIORITES, type Carte } from '../../embarque/cartes.js';
 import { simplifier } from '../../analyse/elements.js';
@@ -66,8 +66,10 @@ function ecrireProgramme(application: Application, source: string, carte: Carte)
       declarations.push(`static HCanalCarte hcc_${nomC(v.nom)};`, `static HValeur ${c};`);
       preparations.push(`  ${c} = hc_canal_carte(&hcc_${nomC(v.nom)}, ${chaineC(v.nom)});`);
     } else if (v.sorte === 'liste') {
-      declarations.push(`static HValeur hcl_${nomC(v.nom)}_elements[${v.borne}];`, `static HListe hcl_${nomC(v.nom)};`, `static HValeur ${c};`);
-      preparations.push(`  ${c} = hc_liste_carte(&hcl_${nomC(v.nom)}, hcl_${nomC(v.nom)}_elements, ${v.borne});`);
+      const liste = `hcl_${nomC(v.nom)}`;
+      const textes = v.de === 'texte';
+      declarations.push(`static ${textes ? 'HTexteCarte' : 'HValeur'} ${liste}_elements[${v.borne}];`, `static HListe ${liste};`, `static HValeur ${c};`);
+      preparations.push(`  ${c} = ${textes ? 'hc_liste_textes_carte' : 'hc_liste_carte'}(&${liste}, ${liste}_elements, ${v.borne});`);
     } else if (v.sorte === 'texte') {
       const t = String(v.depart ?? '');
       declarations.push(`static HTexteCarte hct_${nomC(v.nom)} = { ${chaineC(t)}, ${Buffer.byteLength(t, 'utf8')} };`);
@@ -88,8 +90,8 @@ function ecrireProgramme(application: Application, source: string, carte: Carte)
   const copies = new Set(JSON.stringify(m).match(/"type":"ros","operation":"copier","noms":\["[^"]+","[^"]+"\]/g)?.flatMap((x) => x.match(/"noms":\["([^"]+)","([^"]+)"\]/)!.slice(1)) ?? []);
   for (const [nom, tableau] of ros?.messages ?? []) {
     if (!copies.has(nom)) continue;
-    const champs = messagesRos(m).get(nom)!;
-    declarations.push(`static HValeur *const ${tableau}[] = { ${champs.map((c) => `&hcv_${nomC(c.variable)}`).join(', ')} };`);
+    const champs = m.ros!.messages.find((m) => m.nom === nom)!.champs;
+    declarations.push(`static const HChampRos ${tableau}[] = { ${champs.map(champRosC).join(', ')} };`);
   }
 
   const code = avecCarte({ variables, broches, bus, appareils, champsDe, caracteristiques, ...(ros ? { ros } : {}) }, () =>
@@ -127,23 +129,10 @@ function decrireEvenement(m: MicrologicielRI, e: MicrologicielRI['evenements'][n
   }
 }
 
-/** Chaque message d'un nœud (variable ou message reçu) : ses champs, dans l'ordre. */
-function messagesRos(m: MicrologicielRI): Map<string, ChampRosRI[]> {
-  const ros = m.ros!;
-  const messages = new Map<string, ChampRosRI[]>();
-  for (const r of ros.recevoirs) messages.set(r.nom, r.champs);
-  for (const p of ros.publications) messages.set(p.variable, p.champs);
-  // Les variables de message ni reçues ni publiées : retrouvées par leurs variables de la carte (« nom__… »).
-  for (const v of m.variables) {
-    const i = v.nom.indexOf('__');
-    if (i > 0 && !messages.has(v.nom.slice(0, i))) messages.set(v.nom.slice(0, i), []);
-  }
-  for (const [nom, champs] of messages) {
-    if (champs.length === 0) {
-      messages.set(nom, m.variables.filter((v) => v.nom.startsWith(`${nom}__`)).map((v) => ({ chemin: v.nom.slice(nom.length + 2).replace(/__/g, '.'), variable: v.nom, ...(v.sorte === 'liste' ? { liste: true as const } : {}) })));
-    }
-  }
-  return messages;
+/** Le stockage d'un champ de message est celui de la variable Humalis associée. */
+function champRosC(c: ChampRosRI): string {
+  const variable = nomC(c.variable);
+  return `{ ${chaineC(c.chemin)}, ${c.texte ? 'NULL' : '&hcv_' + variable}, ${c.liste ? 'true' : 'false'}, ${c.texte ? '&hct_' + variable : 'NULL'}, ${c.booleen ? 'true' : 'false'}, ${c.listeTextes ? 'true' : 'false'} }`;
 }
 
 /** Ce que l'écriture des corps connaît d'un nœud : les places des publications, des états, des messages reçus. */
@@ -153,7 +142,7 @@ function rosEnCours(m: MicrologicielRI): RosEnCours {
     publications: new Map(ros.publications.map((p, i) => [`${p.variable}\0${p.sujet}`, i])),
     etats: new Map(ros.etats.map((e, i) => [e, i])),
     recevoirs: new Map(ros.recevoirs.map((r, i) => [r.nom, i])),
-    messages: new Map([...messagesRos(m).keys()].map((nom) => [nom, `hcr_${nomC(nom)}`])),
+    messages: new Map(ros.messages.map(({ nom }) => [nom, `hcr_${nomC(nom)}`])),
   };
 }
 
@@ -161,7 +150,7 @@ function rosEnCours(m: MicrologicielRI): RosEnCours {
 function tablesRos(m: MicrologicielRI, l: string[]): void {
   const ros = m.ros!;
   const champs = (prefixe: string, c: ChampRosRI[]) => {
-    l.push(`static const HChampRos ${prefixe}[] = {`, ...c.map((x) => `  { ${chaineC(x.chemin)}, &hcv_${nomC(x.variable)}, ${x.liste ? 'true' : 'false'} },`), '};');
+    l.push(`static const HChampRos ${prefixe}[] = {`, ...c.map((x) => `  ${champRosC(x)},`), '};');
   };
   ros.recevoirs.forEach((r, i) => champs(`hc_ros_champs_recu_${i}`, r.champs));
   ros.publications.forEach((p, i) => champs(`hc_ros_champs_publie_${i}`, p.champs));
@@ -171,13 +160,13 @@ function tablesRos(m: MicrologicielRI, l: string[]): void {
     l.push('static const HRecevoirRos hc_ros_recevoirs[] = {');
     ros.recevoirs.forEach((r, i) => {
       const evenement = m.evenements.findIndex((e) => e.genre === 'message' && e.recevoir === i);
-      l.push(`  { ${r.noeud}, ${chaineC(r.nom)}, ${chaineC(r.message)}, ${chaineC(typeRos(r.message))}, ${chaineC(r.sujet)}, hc_ros_champs_recu_${i}, ${r.champs.length}, ${evenement}, ${r.ligne} },`);
+      l.push(`  { ${r.noeud}, ${chaineC(r.nom)}, ${chaineC(r.message)}, ${chaineC(ros.types[r.message]!.ros)}, ${chaineC(r.sujet)}, hc_ros_champs_recu_${i}, ${r.champs.length}, ${evenement}, ${r.ligne} },`);
     });
     l.push('};');
   }
   if (ros.publications.length) {
     l.push('static const HPublicationRos hc_ros_publications[] = {');
-    ros.publications.forEach((p, i) => l.push(`  { ${p.noeud}, ${chaineC(p.variable)}, ${chaineC(p.message)}, ${chaineC(typeRos(p.message))}, ${chaineC(p.sujet)}, hc_ros_champs_publie_${i}, ${p.champs.length} },`));
+    ros.publications.forEach((p, i) => l.push(`  { ${p.noeud}, ${chaineC(p.variable)}, ${chaineC(p.message)}, ${chaineC(ros.types[p.message]!.ros)}, ${chaineC(p.sujet)}, hc_ros_champs_publie_${i}, ${p.champs.length} },`));
     l.push('};');
   }
   if (ros.services.length) {
@@ -384,6 +373,10 @@ Ou dans un espace de travail ROS 2 (avec \`ros-jazzy-rclc\` et \`ros-jazzy-rclc-
 - Services (std_srvs/Trigger) : ${ros.services.map((s) => s.nom).join(', ') || 'aucun'}.
 - Paramètres (\`ros2 param set\`) : ${ros.parametres.map((p) => p.nom).join(', ') || 'aucun'}.
 
+Les interfaces propres au projet sont sous \`interfaces/\`. Pour compiler sans Docker quand ce
+dossier existe, lancez \`colcon build --base-paths . interfaces\` depuis ce dossier après avoir
+chargé ROS 2 Jazzy.
+
 Les tâches sont des fils POSIX ; elles passent en temps réel (SCHED_FIFO) quand le système le permet
 (\`docker run --cap-add sys_nice\`, ou \`ulimit -r\`). Les variables « avec memorisee » sont gardées dans
 \`HUMALIS_MEMOIRE\` (par défaut \`./memoire\`).
@@ -402,6 +395,8 @@ export function verifierPourCarte(application: Application, source = 'micrologic
     const prises = [...m.broches.map((b) => ({ numero: b.numero, nom: b.nom, ligne: b.ligne })), ...m.bus.flatMap((b) => b.broches.map((r) => ({ numero: r.numero, nom: b.nom, ligne: b.ligne })))];
     const prise = prises.find((b) => uart0.includes(b.numero));
     const ros = m.ros;
+    const personnel = Object.values(ros.types).find((type) => type.personnel);
+    if (personnel) return [{ gravite: 'erreur', ligne: personnel.ligne ?? m.ligne, message: `micro-ROS sur ESP32 accepte les messages standard : « ${personnel.nom} » est un message personnel. Compilez les nœuds avec --cible ros2.` }];
     const l = LIMITES_MICRO_ROS;
     const parametres = new Set(ros.parametres.map((q) => q.noeud)).size;
     const laser = ros.recevoirs.find((r) => r.message === 'LaserScan') ?? ros.publications.find((p) => p.message === 'LaserScan');
@@ -459,16 +454,32 @@ function reglagesMicroRos(microRos?: string): string {
   ].join('\n');
 }
 
+/** Le registre ESP-IDF n'entre que dans le projet de carte. */
+export function verifierPaquetsCarte(application: Application, cible: string): Diagnostic[] {
+  return cible === 'carte' ? [] : (application.paquetsCarte ?? []).map((p) => ({
+    gravite: 'erreur', ligne: p.ligne,
+    message: `« paquet carte » ajoute le composant ESP-IDF « ${p.nom} » à un micrologiciel : compilez avec --cible carte.`,
+  }));
+}
+
 /**
  * main/idf_component.yml : les composants téléchargés par idf.py. `microRos` : une copie de micro-ROS déjà sur la
  * machine (construite une fois, réutilisée par chaque projet) ; sinon celle du registre.
  */
-function manifesteComposants(m: MicrologicielRI, microRos?: string): string {
-  const l = ['# Produit par Humalis : les composants du registre d\'Espressif.', 'dependencies:'];
-  if (m.messagerie) l.push('  espressif/mqtt: "^1.1.0"');
-  if (m.ros) {
-    l.push('  micro-ros/micro_ros_espidf_component:', '    version: "^24"');
-    if (microRos) l.push(`    override_path: ${JSON.stringify(microRos)}`);
+function manifesteComposants(m: MicrologicielRI, paquets: NonNullable<Application['paquetsCarte']>, microRos?: string): string {
+  const versions = new Map<string, string>();
+  if (m.messagerie) versions.set('espressif/mqtt', '^1.1.0');
+  const nomMicroRos = 'micro-ros/micro_ros_espidf_component';
+  if (m.ros) versions.set(nomMicroRos, '^24');
+  for (const p of paquets) versions.set(p.nom, `==${p.version}`);
+  const l = ['# Produit par Humalis : les composants du registre ESP-IDF.', 'dependencies:'];
+  for (const [nom, version] of versions) {
+    if (nom === nomMicroRos && m.ros) {
+      l.push(`  ${nom}:`, `    version: "${version}"`);
+      if (microRos) l.push(`    override_path: ${JSON.stringify(microRos)}`);
+    } else {
+      l.push(`  ${nom}: "${version}"`);
+    }
   }
   return `${l.join('\n')}\n`;
 }
@@ -478,43 +489,57 @@ export function genererMicrologiciel(application: Application, options: { nom: s
   const carte = carteNommee(m.carte)!;
   const { code } = ecrireProgramme(application, options.source, carte);
   const rapport = rapportMemoire(application, options.source);
+  const natifs = fichiersC(application);
+  const sources = [...natifs.keys()].filter((f) => f.endsWith('.c'));
+  const bibliotheques = bibliothequesDeclarees(application);
   if (options.simulee) {
     return new Map([
+      ...natifs,
       ['programme.c', code],
       ['humalis.h', HUMALIS_H],
       ['humalis-carte.h', HUMALIS_CARTE_H],
       ['humalis.c', HUMALIS_C],
       ['carte-simulee.c', CARTE_SIMULEE_C],
-      ['Makefile', makefileSimule(options.source)],
+      ['Makefile', makefileSimule(options.source, [...natifs.keys()], bibliotheques)],
       ['LISEZMOI.md', lisezmoiSimule(options.nom, options.source, carte, rapport)],
     ]);
   }
   // Un ordinateur sous Linux (ROS 2 Jazzy) : un paquet colcon et son Dockerfile.
   if (carte.nom === 'ros2') {
-    const paquet = nomPaquetRos(options.nom);
+    const interfaces = produireInterfacesRos(m.ros!);
+    const externes = [...new Set(Object.values(m.ros!.types).filter((t) => t.externe).map((t) => t.ros.split('/')[0]!))];
+    const paquet = nomPaquetRos(options.nom, [...interfaces.dependances, ...externes]);
     return new Map([
-      ...fichiersPaquetRos(paquet, options.source),
+      ...interfaces.fichiers,
+      ...fichiersPaquetRos(paquet, options.source, interfaces.dependances, externes),
       ['src/programme.c', code],
       ['src/humalis.h', HUMALIS_H],
       ['src/humalis-carte.h', HUMALIS_CARTE_H],
       ['src/humalis.c', HUMALIS_C],
-      ['src/carte-ros2.c', CARTE_ROS2_C],
+      ['src/carte-ros2.c', produirePontMessages(CARTE_ROS2_C, m.ros)],
       ['LISEZMOI.md', lisezmoiRos(paquet, options.source, m)],
     ]);
   }
+  const paquets = application.paquetsCarte ?? [];
+  // Le gestionnaire ESP-IDF lie les dépendances du manifeste à « main ».
+  const nomsGeres = new Set(paquets.flatMap(({ nom }) => [nom.split('/')[1]!, nom.replace('/', '__')]));
+  if (m.messagerie) nomsGeres.add('mqtt').add('espressif__mqtt');
+  if (m.ros) nomsGeres.add('micro_ros_espidf_component').add('micro-ros__micro_ros_espidf_component');
+  const liens = bibliotheques.filter((b) => !nomsGeres.has(b));
   const nom = nomC(options.nom).replace(/_/g, '-') || 'micrologiciel';
   return new Map([
     ['CMakeLists.txt', `# Produit par Humalis depuis ${options.source} : le projet ESP-IDF du micrologiciel.\n# MINIMAL_BUILD : seuls les composants dont le micrologiciel se sert sont construits.\ncmake_minimum_required(VERSION 3.22)\n${m.ros ? reglagesMicroRos(options.microRos) : ''}include($ENV{IDF_PATH}/tools/cmake/project.cmake)\nidf_build_set_property(MINIMAL_BUILD ON)\nproject(${nom})\n`],
     ['sdkconfig.defaults', sdkconfig(m, carte)],
-    ['main/CMakeLists.txt', cmakeMain(m)],
+    ...[...natifs].map(([nom, contenu]): [string, string] => [`main/${nom}`, contenu]),
+    ['main/CMakeLists.txt', cmakeMain(m, sources, liens)],
     ...(partitions(m) ? [['partitions.csv', partitions(m)!] as [string, string]] : []),
     // Les composants du registre d'Espressif : le client MQTT (la messagerie), micro-ROS (les nœuds ROS 2).
-    ...(m.messagerie || m.ros ? [['main/idf_component.yml', manifesteComposants(m, options.microRos)] as [string, string]] : []),
+    ...(m.messagerie || m.ros || paquets.length ? [['main/idf_component.yml', manifesteComposants(m, paquets, options.microRos)] as [string, string]] : []),
     ['main/programme.c', code],
     ['main/humalis.h', HUMALIS_H],
     ['main/humalis-carte.h', HUMALIS_CARTE_H],
     ['main/humalis.c', HUMALIS_C],
-    ['main/carte-esp32.c', CARTE_ESP32_C],
+    ['main/carte-esp32.c', produirePontMessages(CARTE_ESP32_C, m.ros)],
     ['LISEZMOI.md', lisezmoiEsp(options.nom, options.source, carte, rapport, m)],
   ]);
 }
@@ -523,7 +548,7 @@ export function genererMicrologiciel(application: Application, options: { nom: s
  * main/CMakeLists.txt : seuls les pilotes dont le micrologiciel se sert (l'ADC n'est lié, et étalonné au démarrage, que
  * s'il y a une entrée analogique ; le LEDC que s'il y a une modulation).
  */
-function cmakeMain(m: MicrologicielRI): string {
+function cmakeMain(m: MicrologicielRI, sources: string[], bibliotheques: string[]): string {
   const adc = m.broches.some((b) => b.mode === 'analogique');
   const ledc = m.broches.some((b) => b.mode === 'modulation');
   const i2c = m.bus.some((b) => b.genre === 'i2c');
@@ -540,11 +565,12 @@ function cmakeMain(m: MicrologicielRI): string {
   const definitions = ['H_CARTE=1', 'H_SANS_SYSTEME=1', ...(adc ? ['HC_AVEC_ADC=1'] : []), ...(ledc ? ['HC_AVEC_LEDC=1'] : []), ...(i2c ? ['HC_AVEC_I2C=1'] : []), ...(spi ? ['HC_AVEC_SPI=1'] : []), ...(uart ? ['HC_AVEC_UART=1'] : []), ...(wifi ? ['HC_AVEC_WIFI=1'] : []), ...(mqtt ? ['HC_AVEC_MQTT=1'] : []), ...(ota ? ['HC_AVEC_OTA=1'] : []), ...(ble ? ['HC_AVEC_BLE=1'] : []), ...(pm ? ['HC_AVEC_PM=1'] : []), ...(ros ? ['HC_AVEC_ROS=1'] : [])];
   return `# Le micrologiciel : programme.c (produit), humalis.c (l'exécution), carte-esp32.c (la carte).
 idf_component_register(
-  SRCS "programme.c" "humalis.c" "carte-esp32.c"
+  SRCS "programme.c" "humalis.c" "carte-esp32.c"${sources.map((f) => ` "${f}"`).join('')}
   INCLUDE_DIRS "."
   PRIV_REQUIRES ${composants.filter((c) => !['espressif__mqtt', 'micro-ros__micro_ros_espidf_component'].includes(c)).join(' ')}${ros ? ' micro_ros_espidf_component' : ''}
 )
-target_compile_definitions(\${COMPONENT_LIB} PRIVATE ${definitions.join(' ')})
+${bibliotheques.length ? `target_link_libraries(\${COMPONENT_LIB} PRIVATE ${bibliotheques.join(' ')})
+` : ''}target_compile_definitions(\${COMPONENT_LIB} PRIVATE ${definitions.join(' ')})
 target_compile_options(\${COMPONENT_LIB} PRIVATE -std=gnu11 -Wno-unused-function -Wno-format-truncation)
 `;
 }
@@ -601,15 +627,15 @@ function sdkconfig(m: MicrologicielRI, carte: Carte): string {
   ].join('\n');
 }
 
-function makefileSimule(source: string): string {
+function makefileSimule(source: string, natifs: string[], bibliotheques: string[]): string {
   return `# Produit par Humalis depuis ${source} : le micrologiciel sur la carte simulée.
 #   make                         compile
 #   ./micrologiciel scenario.txt lance, avec un scénario (les entrées et la fin)
 CC ?= cc
 CFLAGS ?= -O2 -std=c11 -Wall -pthread
 
-micrologiciel: programme.c humalis.c humalis.h humalis-carte.h carte-simulee.c
-\t$(CC) $(CFLAGS) -DH_CARTE -DH_CARTE_SIMULEE -o micrologiciel programme.c humalis.c carte-simulee.c -lm
+micrologiciel: programme.c humalis.c humalis.h humalis-carte.h carte-simulee.c${natifs.map((f) => ` ${f}`).join('')}
+\t$(CC) $(CFLAGS) -DH_CARTE -DH_CARTE_SIMULEE -o micrologiciel programme.c humalis.c carte-simulee.c${natifs.filter((f) => f.endsWith('.c')).map((f) => ` ${f}`).join('')} -lm${bibliotheques.filter((b) => b !== 'm').map((b) => ` -l${b}`).join('')}
 
 clean:
 \trm -f micrologiciel
@@ -685,6 +711,7 @@ function noteConnectee(m: MicrologicielRI): string {
   if (m.ros) {
     l.push(
       '**Les nœuds ROS 2** passent par micro-ROS : la carte parle à un agent par sa liaison série UART0, à 115 200 bauds.',
+      'Cette version accepte les messages standard de la bibliothèque micro-ROS. Un type personnel demande une reconstruction de cette bibliothèque et doit tourner dans un nœud Linux avec cette version de Humalis.',
       'Sur l\'ordinateur ou le Raspberry Pi qui fait tourner ROS 2 :',
       '',
       '```sh',

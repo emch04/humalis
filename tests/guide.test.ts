@@ -6,7 +6,7 @@ import { compilerProjet } from '../src/fichiers.js';
 /**
  * Chaque exemple du guide (docs/guide.md et sa version anglaise) et des
  * README est un programme complet, compilé sans aucune erreur. Un bloc
- * « ```csv nom.csv » fournit un fichier de données aux exemples qui le lisent.
+ * de code avec un chemin fournit le fichier aux exemples qui le lisent.
  * Pour chaque fichier : le nombre d'exemples qu'il doit au moins contenir.
  */
 const GUIDES: [string, number][] = [
@@ -28,7 +28,7 @@ function blocs(texte: string) {
     while (fin < lignes.length && lignes[fin] !== '```') fin++;
     const code = lignes.slice(debut, fin).join('\n');
     if (ouverture[1] === 'humalis') programmes.push({ code, ligne: debut });
-    if (ouverture[1] === 'csv' && ouverture[2]) fichiers.set(ouverture[2], code);
+    if (ouverture[1] !== 'humalis' && ouverture[2]) fichiers.set(ouverture[2], code);
     i = fin;
   }
   return { programmes, fichiers };
@@ -47,7 +47,8 @@ for (const [nom, minimum] of GUIDES) {
       it(`l'exemple de la ligne ${ligne} compile sans erreur`, () => {
         const lire = (fichier: string) => {
           const base = fichier.split('/').pop()!;
-          if (fichiers.has(base)) return fichiers.get(base);
+          const fourni = fichiers.get(fichier.replace(/^\/projet\//, '')) ?? fichiers.get(base);
+          if (fourni !== undefined) return fourni;
           // Les fichiers que les exemples utilisent sans les montrer (CSS, pages rangées à part).
           if (base.endsWith('.css')) return '.grand { font-size: 3rem; }';
           if (base.endsWith('.humalis')) return `page "${base.replace('.humalis', '')}" :\n    titre "${base}"\n`;

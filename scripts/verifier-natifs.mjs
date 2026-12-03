@@ -41,6 +41,18 @@ const REFUS_EXPRES = [
     indice: '« scanner document dans bon » : cette action n\'est pas disponible sur la cible Windows',
     raison: 'scanner un document n’existe que sur Apple et Android',
   },
+  {
+    programme: 'exemples/portes-natives/code-c.humalis',
+    cibles: ['apple', 'android', 'windows'],
+    indice: 'vient de « utiliser code c »',
+    raison: 'un fichier C écrit à la main se compile avec --cible c ou --cible carte',
+  },
+  {
+    programme: 'exemples/portes-natives/composant-carte.humalis',
+    cibles: ['apple', 'android', 'windows'],
+    indice: '« paquet carte » ajoute le composant ESP-IDF',
+    raison: 'un composant ESP-IDF se compile avec --cible carte',
+  },
 ];
 
 const option = (nom) => (process.argv.includes(nom) ? process.argv[process.argv.indexOf(nom) + 1] : undefined);

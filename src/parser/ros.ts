@@ -24,48 +24,112 @@
  * « superviser » est une tâche de 10 ms, de priorité « supervision ».
  */
 import { ErreurSyntaxique } from './erreurs.js';
-import type { FluxTokens } from './fluxTokens.js';
 import type { Token } from '../lexer/types.js';
 import type { ActionRos, Affectation, DeclarationVariable, EvenementCarte, Expression, Instruction, NoeudRos, ReferenceVariable, TacheCarte, ValeurRos } from './ast.js';
-import { analyserBloc, analyserExpression, analyserOperande, analyserVariable, chaqueLigne, estLeMot } from './parser.js';
+import { feuillesDe, MESSAGES_ROS, TYPES_CHAMP_ROS, type ChampMessageRos, type MessageRos } from './messages-ros.js';
+import { FluxTokens } from './fluxTokens.js';
+import { analyserTypeAnnote, analyserBloc, analyserExpression, analyserOperande, analyserVariable, chaqueLigne, estLeMot } from './parser.js';
 
 /* ─── Les types de messages ─────────────────────────────────────────────── */
 
-/** Un type de message : ses champs, chacun une unité (un nombre), un sous-message ou une liste de nombres. */
-type Champs = { [champ: string]: string | Champs };
-const vecteur = (unite: string): Champs => ({ x: unite, y: unite, z: unite });
-const TWIST: Champs = { lineaire: vecteur('metre par seconde'), angulaire: vecteur('radian par seconde') };
-
-/** Les types ROS courants, avec leurs champs en français et leurs unités (« liste:metre » : une liste de mètres). */
-export const MESSAGES_ROS: Record<string, { ros: string; champs: Champs }> = {
-  Twist: { ros: 'geometry_msgs/msg/Twist', champs: TWIST },
-  Odometry: { ros: 'nav_msgs/msg/Odometry', champs: { position: vecteur('metre'), cap: 'radian', vitesse: TWIST } },
-  Imu: { ros: 'sensor_msgs/msg/Imu', champs: { acceleration: vecteur('metre par seconde par seconde'), rotation: vecteur('radian par seconde'), roulis: 'radian', tangage: 'radian', cap: 'radian' } },
-  BatteryState: { ros: 'sensor_msgs/msg/BatteryState', champs: { tension: 'volt', courant: 'ampere', charge: 'pourcent' } },
-  LaserScan: { ros: 'sensor_msgs/msg/LaserScan', champs: { angle_min: 'radian', angle_max: 'radian', pas: 'radian', distances: 'liste:metre' } },
-};
-
-/** Le nombre de distances qu'une variable LaserScan garde (un tour à 0,5°). */
-export const DISTANCES_LASER = 720;
-
-/** Les feuilles d'un type : « vitesse.lineaire.x » et son unité, dans l'ordre des champs. */
-export function feuillesDe(message: string): { chemin: string; unite: string }[] {
-  const feuilles: { chemin: string; unite: string }[] = [];
-  const parcourir = (champs: Champs, avant: string) => {
-    for (const [nom, c] of Object.entries(champs)) {
-      const chemin = avant ? `${avant}.${nom}` : nom;
-      if (typeof c === 'string') feuilles.push({ chemin, unite: c });
-      else parcourir(c, chemin);
-    }
-  };
-  parcourir(MESSAGES_ROS[message]!.champs, '');
-  return feuilles;
-}
+export { feuillesDe, MESSAGES_ROS } from './messages-ros.js';
 
 /** « odometrie » et « vitesse.lineaire.x » : la variable de la carte qui porte ce champ. */
 export const nomAPlat = (variable: string, chemin: string) => `${variable}__${chemin.replace(/\./g, '__')}`;
 
-const typesConnus = () => Object.keys(MESSAGES_ROS).join(', ');
+let types: Record<string, MessageRos> = { ...MESSAGES_ROS };
+const typesConnus = () => Object.keys(types).join(', ');
+const declarationRos = (flux: FluxTokens) => estLeMot(flux.actuel(), 'message') && estLeMot(flux.regarder(1), 'ros');
+
+/** Recense les types avant la lecture des nœuds, y compris les références en avant. */
+export function recenserTypesRos(sources: Token[][]): Record<string, MessageRos> {
+  const connus = { ...MESSAGES_ROS };
+  const declarations = new Set<string>();
+  const adresses = new Set<string>();
+  for (const jetons of sources) {
+    if (!jetons.some((t, i) => estLeMot(t, 'message') && jetons[i + 1] && estLeMot(jetons[i + 1]!, 'ros'))) continue;
+    const flux = new FluxTokens(jetons);
+    while (!flux.estFini()) {
+      if (flux.niveau() !== 0 || !declarationRos(flux)) {
+        flux.avancer();
+        continue;
+      }
+      const message = analyserMessageRos(flux);
+      if (declarations.has(message.nom) || adresses.has(message.ros) || (Object.hasOwn(MESSAGES_ROS, message.nom) && MESSAGES_ROS[message.nom]!.ros !== message.ros)) {
+        throw new ErreurSyntaxique(`le type de message ROS « ${message.nom} » ou son adresse est déjà déclaré.`, message.ligne!);
+      }
+      declarations.add(message.nom);
+      adresses.add(message.ros);
+      connus[message.nom] = message;
+    }
+  }
+  const resolus = new Set<string>();
+  function verifier(message: MessageRos, enCours: Set<string>): void {
+    if (resolus.has(message.nom)) return;
+    if (enCours.has(message.nom)) throw new ErreurSyntaxique(`les messages ROS forment un cycle autour de « ${message.nom} » : un message ne peut pas se contenir.`, message.ligne!);
+    enCours.add(message.nom);
+    for (const c of message.champs) {
+      if (TYPES_CHAMP_ROS.has(c.type)) continue;
+      if (!Object.hasOwn(connus, c.type)) {
+        throw new ErreurSyntaxique(`« ${c.type} » n'est pas un type de champ ROS connu : écrivez une unité, nombre, texte, booleen, liste de nombres ou un type de message déclaré.`, c.ligne ?? message.ligne!);
+      }
+      verifier(connus[c.type]!, enCours);
+    }
+    enCours.delete(message.nom);
+    resolus.add(message.nom);
+  }
+  for (const nom of declarations) verifier(connus[nom]!, new Set());
+  return connus;
+}
+
+function analyserMessageRos(flux: FluxTokens): MessageRos {
+  const debut = flux.avancer();
+  flux.avancer();
+  const nom = flux.attendre('CHAINE', undefined, 'le nom Humalis du message entre guillemets').valeur;
+  if (!/^[A-Z][A-Za-z0-9]*$/.test(nom)) throw new ErreurSyntaxique(`« ${nom} » n'est pas un nom de type ROS : commencez par une majuscule, comme « EtatPince ».`, debut.ligne);
+  mot(flux, 'depuis', 'message ros "EtatPince" depuis "atelier_interfaces/msg/EtatPince" :');
+  const ros = flux.attendre('CHAINE', undefined, 'l’adresse du message ROS entre guillemets').valeur;
+  if (!/^[a-z][a-z0-9]*(?:_[a-z0-9]+)*\/msg\/[A-Z][A-Za-z0-9]*$/.test(ros)) {
+    throw new ErreurSyntaxique(`« ${ros} » n'est pas une adresse de message ROS : écrivez « paquet/msg/Type ».`, debut.ligne);
+  }
+  const standard = Object.values(MESSAGES_ROS).find((m) => m.ros === ros);
+  deuxPoints(flux, 'message ros "EtatPince" depuis "atelier_interfaces/msg/EtatPince" :');
+  const champs: ChampMessageRos[] = [];
+  const noms = new Set<string>();
+  const cibles = new Set<string>();
+  chaqueLigne(flux, () => {
+    const n = flux.avancer();
+    const nom = ecrit(n);
+    const nomValide = /^[a-z][a-z0-9]*(?:_[a-z0-9]+)*$/;
+    if (!nomValide.test(nom)) throw new ErreurSyntaxique(`« ${nom} » n'est pas un nom de champ ROS : écrivez un nom en minuscules, comme « ouverture ».`, n.ligne);
+    flux.attendre('PONCTUATION', ':', 'deux-points entre le nom et le type du champ ROS');
+    const lu = analyserTypeAnnote(flux, 'le type du champ ROS, comme « metres » ou « booleen »');
+    const element = lu.genre === 'liste' ? lu.de! : lu;
+    const type = element.genre === 'nombre' ? 'float64' : element.genre === 'texte' ? 'string'
+      : element.genre === 'booleen' ? 'bool' : element.genre === 'nomme' && !element.arguments ? element.nom! : undefined;
+    if (!type || lu.ouRien || element.ouRien || (lu.genre === 'liste' && !['float64', 'bool', 'string'].includes(type))) {
+      throw new ErreurSyntaxique('ce type de champ ROS ne convient pas : écrivez une unité, nombre, texte, booleen, une liste de nombres, de textes ou de booléens, ou un message déclaré.', n.ligne);
+    }
+    let cible = nom;
+    if (estLeMot(flux.actuel(), 'depuis')) {
+      flux.avancer();
+      cible = flux.attendre('CHAINE', undefined, 'le nom du champ en ROS entre guillemets').valeur;
+    }
+    if (!nomValide.test(cible)) throw new ErreurSyntaxique(`« ${cible} » n'est pas un nom de champ ROS : utilisez des minuscules, des chiffres et « _ » entre les mots.`, n.ligne);
+    if (noms.has(nom) || cibles.has(cible)) throw new ErreurSyntaxique(`le champ ROS « ${nom} » ou son nom « ${cible} » est déjà déclaré.`, n.ligne);
+    noms.add(nom);
+    cibles.add(cible);
+    const original = standard?.champs.find((c) => c.ros === cible);
+    if (standard && (!original || Boolean(original.liste) !== (lu.genre === 'liste') || (type !== original.type && !(type === 'float64' && !['string', 'bool'].includes(original.type) && TYPES_CHAMP_ROS.has(original.type))))) {
+      throw new ErreurSyntaxique(`le type de champ ROS « ${cible} » ne correspond pas au message standard « ${standard.nom} ».`, n.ligne);
+    }
+    champs.push({ nom, ros: cible, type: original?.type ?? type, unite: element.genre === 'nombre' ? element.unite : undefined, liste: original?.liste ?? (lu.genre === 'liste' ? (type === 'string' ? 32 : 128) : undefined), fixe: original?.fixe, ligne: n.ligne });
+  });
+  if (!champs.length) throw new ErreurSyntaxique('un message ROS déclare au moins un champ : écrivez par exemple « ouverture : metres » en dessous, décalé.', debut.ligne);
+  if (standard?.historique) throw new ErreurSyntaxique(`le message ROS historique « ${standard.nom} » est déjà fourni par Humalis : utilisez son nom directement.`, debut.ligne);
+  const paquetStandard = /^(geometry_msgs|sensor_msgs|nav_msgs|std_msgs|builtin_interfaces|diagnostic_msgs)\//.test(ros);
+  return { nom, ros, champs, ligne: debut.ligne, ...(paquetStandard ? { externe: true } : { personnel: true }) };
+}
 
 /* ─── Ce que la lecture du fichier a vu ─────────────────────────────────── */
 
@@ -82,6 +146,7 @@ let taches: TacheCarte[] = [];
 let dansUnService = false;
 
 export function commencerLectureRos(): void {
+  types = { ...MESSAGES_ROS };
   noeuds = [];
   superviseurs = [];
   etats = new Set();
@@ -93,14 +158,15 @@ export function commencerLectureRos(): void {
 }
 
 /** Avant l'analyse : les messages d'un micrologiciel redeviennent connus (un texte « {commande.lineaire.x} » est relu). */
-export function restaurerMessages(noeudsLus: NoeudRos[] | undefined): void {
+export function restaurerMessages(noeudsLus: NoeudRos[] | undefined, typesLus?: Record<string, MessageRos>): void {
+  types = typesLus ?? { ...MESSAGES_ROS };
   messages = new Map((noeudsLus ?? []).flatMap((n) => n.messages.map((m) => [m.nom, m.message] as [string, string])));
 }
 
 /** Ce que les nœuds ajoutent au micrologiciel, à la fin de la lecture. */
-export function rosLu(): { ros?: { noeuds: NoeudRos[]; etats: string[]; superviseurs: { noeud: string; ligne: number }[] }; evenements: EvenementCarte[]; taches: TacheCarte[]; declarations: DeclarationVariable[] } {
+export function rosLu(): { ros?: { types: Record<string, MessageRos>; noeuds: NoeudRos[]; etats: string[]; superviseurs: { noeud: string; ligne: number }[] }; evenements: EvenementCarte[]; taches: TacheCarte[]; declarations: DeclarationVariable[] } {
   const vu = noeuds.length > 0 || superviseurs.length > 0;
-  return { ...(vu ? { ros: { noeuds, etats: [...etats], superviseurs } } : {}), evenements, taches, declarations };
+  return { ...(vu ? { ros: { types, noeuds, etats: [...etats], superviseurs } } : {}), evenements, taches, declarations };
 }
 
 /* ─── Petits outils ─────────────────────────────────────────────────────── */
@@ -126,7 +192,7 @@ function typeEntreParentheses(flux: FluxTokens, exemple: string): string {
   flux.avancer();
   const t = flux.avancer();
   const type = ecrit(t);
-  if (!MESSAGES_ROS[type]) throw new ErreurSyntaxique(`« ${type} » n'est pas un type de message connu ; types connus : ${typesConnus()}.`, t.ligne);
+  if (!Object.hasOwn(types, type)) throw new ErreurSyntaxique(`« ${type} » n'est pas un type de message connu ; types connus : ${typesConnus()}.`, t.ligne);
   if (!estPonctuation(flux.actuel(), ')')) throw new ErreurSyntaxique(`il manque la parenthèse fermante : ${exemple}`, flux.actuel().ligne);
   flux.avancer();
   return type;
@@ -135,11 +201,14 @@ function typeEntreParentheses(flux: FluxTokens, exemple: string): string {
 /** Les variables de la carte d'un message : une par champ, à zéro dans son unité ; une liste bornée pour des distances. */
 function declarerMessage(nom: string, message: string, ligne: number): void {
   messages.set(nom, message);
-  for (const f of feuillesDe(message)) {
-    const valeur: Expression = f.unite.startsWith('liste:')
-      ? { type: 'ListeBornee', de: 'nombre', borne: DISTANCES_LASER, ligne }
-      : { type: 'Mesure', valeur: 0, unite: f.unite, ligne };
-    declarations.push({ type: 'Variable', nom: nomAPlat(nom, f.chemin), valeur, ligne });
+  for (const f of feuillesDe(message, types)) {
+    const valeur: Expression = f.liste
+      ? { type: 'ListeBornee', de: f.type === 'bool' ? 'booleen' : f.type === 'string' ? 'texte' : 'nombre', unite: types[message]!.historique ? undefined : f.unite, borne: f.liste, ligne }
+      : f.type === 'bool' ? { type: 'Booleen', valeur: false, ligne }
+      : f.type === 'string' ? { type: 'Chaine', parties: [], ligne }
+      : f.unite ? { type: 'Mesure', valeur: 0, unite: f.unite, ligne }
+      : { type: 'Nombre', valeur: 0, ligne };
+    declarations.push({ type: 'Variable', nom: nomAPlat(nom, f.chemin), valeur, champRos: true, ligne });
   }
 }
 
@@ -147,30 +216,24 @@ function declarerMessage(nom: string, message: string, ligne: number): void {
 function lireChemin(flux: FluxTokens, nom: string): string {
   const message = messages.get(nom)!;
   const debut = flux.avancer();
-  let champs: Champs | string = MESSAGES_ROS[message]!.champs;
-  const chemin: string[] = [];
-  while (estPonctuation(flux.actuel(), '.') && typeof champs !== 'string') {
+  const feuilles = feuillesDe(message, types);
+  let chemin = '';
+  while (estPonctuation(flux.actuel(), '.')) {
     flux.avancer();
     const t = flux.avancer();
     const champ = ecrit(t);
-    const suivant: Champs | string | undefined = champs[champ];
-    if (suivant === undefined) {
-      const ici = chemin.length ? `${nom}.${chemin.join('.')}` : nom;
-      throw new ErreurSyntaxique(`« ${champ} » n'est pas un champ de « ${ici} » (${chemin.length ? 'champs' : message}) ; champs : ${Object.keys(champs).join(', ')}.`, t.ligne);
+    const attendu = chemin ? `${chemin}.${champ}` : champ;
+    if (!feuilles.some((f) => f.chemin === attendu || f.chemin.startsWith(attendu + '.'))) {
+      const prefixe = chemin ? chemin + '.' : '';
+      const connus = new Set(feuilles.filter((f) => f.chemin.startsWith(prefixe)).map((f) => f.chemin.slice(prefixe.length).split('.')[0]));
+      throw new ErreurSyntaxique(`« ${champ} » n'est pas un champ de « ${prefixe ? nom + '.' + chemin : nom} » (${chemin ? 'champs' : message}) ; champs : ${[...connus].join(', ')}.`, t.ligne);
     }
-    chemin.push(champ);
-    champs = suivant;
+    chemin = attendu;
   }
-  if (typeof champs !== 'string') {
-    const exemple = `${nom}.${[...chemin, ...premierChemin(champs)].join('.')}`;
-    throw new ErreurSyntaxique(`un champ de message se lit jusqu'au nombre : ${exemple}.`, debut.ligne);
+  if (!feuilles.some((f) => f.chemin === chemin)) {
+    throw new ErreurSyntaxique(`un champ de message se lit jusqu'au nombre : ${nom}.${feuilles.find((f) => f.chemin.startsWith(chemin))!.chemin}.`, debut.ligne);
   }
-  return chemin.join('.');
-}
-
-function premierChemin(champs: Champs): string[] {
-  const [nom, c] = Object.entries(champs)[0]!;
-  return typeof c === 'string' ? [nom] : [nom, ...premierChemin(c)];
+  return chemin;
 }
 
 /* ─── En haut du fichier ──────────────────────────────────────────────── */
@@ -178,6 +241,10 @@ function premierChemin(champs: Champs): string[] {
 /** « noeud "base_mobile" : » ou « superviser base_mobile : » ; rend vrai s'il l'a lu. */
 export function lireHautRos(flux: FluxTokens): boolean {
   const t = flux.actuel();
+  if (declarationRos(flux)) {
+    analyserMessageRos(flux);
+    return true;
+  }
   if (estLeMot(t, 'noeud') && flux.regarder(1).type === 'CHAINE') {
     lireNoeud(flux);
     return true;
@@ -309,7 +376,7 @@ export function lireActionRos(flux: FluxTokens): Instruction | undefined {
       flux.avancer();
       flux.avancer();
       const source = flux.actuel();
-      if (!messages.has(source.valeur) || !finDeLigne(flux.regarder(1))) throw new ErreurSyntaxique(`« ${nom} » est un message : changez-le par un message du même type (changer ${nom} par mesure), ou changez un de ses champs (changer ${nom}.${premierChemin(MESSAGES_ROS[messages.get(nom)!]!.champs).join('.')} par …).`, t.ligne);
+      if (!messages.has(source.valeur) || !finDeLigne(flux.regarder(1))) throw new ErreurSyntaxique(`« ${nom} » est un message : changez-le par un message du même type (changer ${nom} par mesure), ou changez un de ses champs (changer ${nom}.${feuillesDe(messages.get(nom)!, types)[0]!.chemin} par …).`, t.ligne);
       flux.avancer();
       if (messages.get(source.valeur) !== messages.get(nom)) throw new ErreurSyntaxique(`« ${nom} » est un ${messages.get(nom)} et « ${source.valeur} » un ${messages.get(source.valeur)} : un message se copie dans un message du même type.`, t.ligne);
       return { type: 'ActionRos', operation: 'copier', noms: [nom, source.valeur], ligne: t.ligne };
@@ -324,16 +391,18 @@ export function lireActionRos(flux: FluxTokens): Instruction | undefined {
   return undefined;
 }
 
+/** Le nom de la variable qui porte un champ, aussi pour le changement d'une liste. */
+export function lireReferenceChampRos(flux: FluxTokens): ReferenceVariable | undefined {
+  const t = flux.actuel();
+  if (!messages.has(t.valeur) || !estPonctuation(flux.regarder(1), '.')) return undefined;
+  return { type: 'Reference', nom: nomAPlat(t.valeur, lireChemin(flux, t.valeur)), ligne: t.ligne };
+}
+
 /** « etat », « aucune commande depuis 500 millisecondes », « commande.lineaire.x ». */
 export function lireValeurRos(flux: FluxTokens): Expression | undefined {
   const t = flux.actuel();
-  if (messages.has(t.valeur) && estPonctuation(flux.regarder(1), '.')) {
-    const ligne = t.ligne;
-    const nom = t.valeur;
-    const chemin = lireChemin(flux, nom);
-    const r: ReferenceVariable = { type: 'Reference', nom: nomAPlat(nom, chemin), ligne };
-    return r;
-  }
+  const champ = lireReferenceChampRos(flux);
+  if (champ) return champ;
   if (estLeMot(t, 'aucune') && estNom(flux.regarder(1)) && estLeMot(flux.regarder(2), 'depuis') && (noeuds.length > 0 || superviseurs.length > 0)) {
     flux.avancer();
     const message = flux.avancer().valeur;

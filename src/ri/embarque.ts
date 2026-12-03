@@ -5,7 +5,7 @@
 import type { Expression, Instruction, Programme } from '../parser/ast.js';
 import type { ResultatAnalyse } from '../analyse/analyse.js';
 import type { Action, ChampRosRI, MicrologicielRI, PiloteRI, RosRI, Valeur, VariableCarteRI } from './types.js';
-import { feuillesDe, nomAPlat, MESSAGES_ROS } from '../parser/ros.js';
+import { feuillesDe, nomAPlat } from '../parser/ros.js';
 import type { TypeValeur } from '../analyse/types.js';
 import { mesureEcrite } from '../analyse/unites.js';
 import { MEMOIRE } from '../embarque/cartes.js';
@@ -106,16 +106,21 @@ export function construireMicrologiciel(programme: Programme, analyse: ResultatA
   };
 }
 
-/** Les champs d'un message, et la variable de la carte qui porte chacun. */
-const champsDe = (variable: string, message: string): ChampRosRI[] =>
-  feuillesDe(message).map((f) => ({ chemin: f.chemin, variable: nomAPlat(variable, f.chemin), ...(f.unite.startsWith('liste:') ? { liste: true as const } : {}) }));
-
 const texteEcrit = (e: Expression | undefined): string => (e?.type === 'Chaine' ? e.parties.map((p) => ('valeur' in p ? p.valeur : '')).join('') : '');
 
 /** Les tables des nœuds ROS 2 : messages reçus, publications (chaque couple message et sujet), services, paramètres, états. */
 function construireRos(m: Programme['micrologiciel'] & object): RosRI | undefined {
   if (!m.ros) return undefined;
   const noeuds = m.ros.noeuds;
+  const types = m.ros.types;
+  const champsDe = (variable: string, message: string): ChampRosRI[] =>
+    feuillesDe(message, types).map((f) => ({
+      chemin: f.chemin, variable: nomAPlat(variable, f.chemin),
+      ...(f.liste ? { liste: true as const } : {}),
+      ...(f.type === 'string' ? (f.liste ? { listeTextes: true as const } : { texte: true as const }) : {}),
+      ...(f.type === 'bool' ? { booleen: true as const } : {}),
+    }));
+
   const noeudDe = (nom: string) => Math.max(0, noeuds.findIndex((n) => n.nom === nom));
   const messageDe = new Map(noeuds.flatMap((n, i) => n.messages.map((x) => [x.nom, { message: x.message, noeud: i }] as const)));
   const recevoirs = m.evenements.flatMap((e) => (e.genre === 'message' ? [{ noeud: noeudDe(e.noeud), nom: e.nom, message: e.message, sujet: texteEcrit(e.sujet), champs: champsDe(e.nom, e.message), ligne: e.ligne }] : []));
@@ -138,6 +143,8 @@ function construireRos(m: Programme['micrologiciel'] & object): RosRI | undefine
   };
   parcourir([m.corps, m.taches, m.evenements]);
   return {
+    types,
+    messages: noeuds.flatMap((n) => n.messages.map((m) => ({ ...m, champs: champsDe(m.nom, m.message) }))),
     noeuds: noeuds.map((n) => ({ nom: n.nom, ligne: n.ligne })),
     recevoirs,
     publications,
@@ -146,6 +153,3 @@ function construireRos(m: Programme['micrologiciel'] & object): RosRI | undefine
     etats: ['normal', ...m.ros.etats.filter((e) => e !== 'normal')],
   };
 }
-
-/** Le nom ROS 2 d'un type de message (« geometry_msgs/msg/Twist »). */
-export const typeRos = (message: string) => MESSAGES_ROS[message]!.ros;

@@ -1,9 +1,10 @@
+import { appelNoyauNatifJs } from '../commun/calcul-natif.js';
 import { lieuNote } from '../commun/noter.js';
 import { libelleSecretJournal, SECRET_MASQUE } from '../commun/journal.js';
 import { NOMS_GENERALISTE } from './generaliste.js';
 import { verificationsDuChamp, messageEnCode, messageFixeEnCode, libellesEnLangues, type MessageEnLangues } from '../../i18n/messages.js';
 import { titreComplet, adresseImage, sansBarreFinale } from '../publication.js';
-import { sousActions } from '../../ri/actions.js';
+import { sousActions, valeursQuiAttendent } from '../../ri/actions.js';
 import { marquerPositionsSures } from '../../ri/positions.js';
 import { nomDeLaCopie, estFichierLocal, type InfoMedia } from '../../ri/medias.js';
 import { estCombine } from '../../ri/types.js';
@@ -448,7 +449,8 @@ export function genererFonctions(fonctions: FonctionRI[], application: ContexteA
   const outils = ['accorder', 'formaterArgent', 'formaterDate', 'formaterNombre', 'retirerPremier', ...OUTILS_NOMBRES].filter((o) => new RegExp(`\\b${o}\\(`).test(corps));
   // Un texte à versions (« t({ fr, en }) ») : la langue courante, sans crochet (une fonction n'est pas un composant).
   const langue = application.langues && /\bt\(\{/.test(corps) ? `import { t } from './langue';\n` : '';
-  const entete = `// Produit par Humalis : les fonctions écrites en haut du fichier.\n${outils.length ? `import { ${outils.join(', ')} } from './outils';\n` : ''}${langue}`;
+  const carte = fonctions.some((f) => f.calculNatif?.web) ? "import { noyauNatifHumalis } from './carte-graphique.js';\n" : '';
+  const entete = `// Produit par Humalis : les fonctions écrites en haut du fichier.\n${outils.length ? `import { ${outils.join(', ')} } from './outils';\n` : ''}${langue}${carte}`;
   return `${entete}\n${corps}`;
 }
 
@@ -1300,14 +1302,22 @@ class GenerateurEcran {
     for (const p of f.parametres) this.contexte.types.set(p.nom, p.type);
     const parametres = f.parametres.map((p) => `${camel(p.nom)}: ${typeTS(p.type)}`).join(', ');
     const rend = contientRendre(f.corps);
-    const retour = !rend ? ': void' : f.retour.genre === 'inconnu' ? '' : `: ${typeTS(f.retour)}`;
+    const type = !rend ? 'void' : f.retour.genre === 'inconnu' ? undefined : typeTS(f.retour);
+    const retour = type ? `: ${f.attend ? `Promise<${type}>` : type}` : '';
     const avant = this.dansFonctionGlobale;
     this.dansFonctionGlobale = true;
     // « element i de l » dans « pour chaque i de 1 a nombre de l » : lu directement, sans vérification (voir ri/positions.ts).
     marquerPositionsSures(f);
-    e.bloc(`export function ${camel(f.nom)}(${parametres})${retour} {`, () =>
-      this.ecrireActions(e, f.corps, new Set(f.parametres.map((p) => p.nom)), modifiees(f.corps)),
-    );
+    e.bloc(`export ${f.attend ? 'async ' : ''}function ${camel(f.nom)}(${parametres})${retour} {`, () => {
+      for (const p of f.calculNatif ? f.parametres : []) if (p.type.genre === 'nombre') {
+        const n = camel(p.nom);
+        if (p.type.entier) e.ligne(`if (!Number.isInteger(${n})) throw new TypeError(${chaine(`la fonction « ${f.nom} » attend un nombre entier pour « ${p.nom} ».`)});`);
+        const bornes = p.type.bornes;
+        if (bornes) e.ligne(`if (!(${n} >= ${bornes.min} && ${n} <= ${bornes.max})) throw new RangeError(${chaine(`la fonction « ${f.nom} » attend « ${p.nom} » entre ${bornes.min} et ${bornes.max}.`)});`);
+      }
+      for (const ligne of appelNoyauNatifJs(f, camel)) e.ligne(ligne);
+      this.ecrireActions(e, f.corps, new Set(f.parametres.map((p) => p.nom)), modifiees(f.corps));
+    });
     this.dansFonctionGlobale = avant;
     return e.texte();
   }
@@ -2628,7 +2638,7 @@ function contientAppelServeur(actions: Action[]): boolean {
 function contientRequete(actions: Action[]): boolean {
   return actions.some(
     (a) =>
-      ATTENTES.has(a.type) ||
+      ATTENTES.has(a.type) || valeursQuiAttendent(a) ||
       (a.type !== 'minuterie' && a.type !== 'message' && sousActions(a).some((liste) => contientRequete(liste))),
   );
 }
