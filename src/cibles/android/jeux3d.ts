@@ -6,7 +6,7 @@
  */
 import { FLOU_DEFAUT, GLSL_CIEL_PIXELS_HD, GLSL_COPIE_PIXELS_HD, GLSL_PIXELS_HD, GLSL_PIXELS_R1_HD } from '../commun/rendu-realiste.js';
 import { UNITES_SONDES, versIndirecte } from '../commun/lumiere-indirecte.js';
-import { glslSuitSoleil, glslCopieSondes, BUDGET_SUIT, REGLAGES_SUIT, PONCTUELLES_SUIT, GROUPE_SUIT } from '../commun/suit-soleil.js';
+import { glslSuitSoleil, glslRayonsSuitSoleil, glslCopieSondes, BUDGET_SUIT, REGLAGES_SUIT, PONCTUELLES_SUIT, GROUPE_SUIT } from '../commun/suit-soleil.js';
 import { CASES_EAU, GLSL_EAU_PIXELS, GLSL_EAU_PIXELS_HD, GLSL_EAU_SOMMETS } from '../commun/eau.js';
 import { GLSL_RAYONS_PIXELS, glslRayonsComposition } from '../commun/rayons.js';
 import { UNITES_LIEUX, versReflets } from '../commun/reflets.js';
@@ -226,12 +226,12 @@ class SondesHumalis private constructor(private val origine: FloatArray, private
 }
 // @suitsoleil:debut
 /**
- * « lumiere indirecte qui suit le soleil » (palier R3, R3d) : avec OpenGL ES 3.1, le noyau de calcul (écrit une fois,
- * traduit en GLSL ES 3.10) tourne dans le contexte de dessin et refait une tranche de sondes par image, puis la recopie
- * dans les textures 3D (images rgba16f). Le départ, et chaque saut de plus d'une heure, reprennent les heures cuites
+ * « lumiere indirecte qui suit le soleil » (palier R3, R3d) : avec OpenGL ES 3.1, les noyaux de calcul (écrits une
+ * fois, traduits en GLSL ES 3.10) tournent dans le contexte de dessin et refont une tranche de sondes par image (un fil
+ * par rayon, puis un fil par sonde qui en fait la somme), puis la recopient dans les textures 3D (images rgba16f). Le départ, et chaque saut de plus d'une heure, reprennent les heures cuites
  * (choix C2) ; quand l'heure ne change plus et que la grille a fait ses tours, le noyau se tait.
  */
-class SuiviSoleilHumalis private constructor(private val calcul: Int, private val copie: Int, private val tampons: IntArray, private val textures: IntArray, private val triangles: Int, private val echelles: FloatArray, private val ponctuelles: FloatArray, private val origine: FloatArray, private val pasGrille: Float, private val taille: IntArray) {
+class SuiviSoleilHumalis private constructor(private val rayons: Int, private val calcul: Int, private val copie: Int, private val tampons: IntArray, private val textures: IntArray, private val triangles: Int, private val echelles: FloatArray, private val ponctuelles: FloatArray, private val origine: FloatArray, private val pasGrille: Float, private val taille: IntArray) {
     private val total = taille[0] * taille[1] * taille[2]
     private var heure = Double.NaN
     private var debut = 0
@@ -260,9 +260,10 @@ class SuiviSoleilHumalis private constructor(private val calcul: Int, private va
 
         /** Le suivi, ou null si le noyau ne se compile pas (la lumière suit alors les heures cuites). */
         fun creer(noeuds: ByteBuffer, geometrie: FloatArray, triangles: Int, echelles: FloatArray, ponctuelles: FloatArray, textures: IntArray, origine: FloatArray, pas: Float, taille: IntArray): SuiviSoleilHumalis? {
-                val calcul = programme(${texteKt(glslSuitSoleil())})
+            val rayons = programme(${texteKt(glslRayonsSuitSoleil())})
+            val calcul = programme(${texteKt(glslSuitSoleil())})
             val copie = programme(${texteKt(glslCopieSondes())})
-            if (calcul == 0 || copie == 0) return null
+            if (rayons == 0 || calcul == 0 || copie == 0) return null
             val total = taille[0] * taille[1] * taille[2]
             val tampons = IntArray(4)
             GLES30.glGenBuffers(4, tampons, 0)
@@ -273,12 +274,13 @@ class SuiviSoleilHumalis private constructor(private val calcul: Int, private va
             android.opengl.GLES31.glBindBuffer(android.opengl.GLES31.GL_SHADER_STORAGE_BUFFER, tampons[2])
             android.opengl.GLES31.glBufferData(android.opengl.GLES31.GL_SHADER_STORAGE_BUFFER, geo.capacity(), geo, GLES30.GL_STATIC_DRAW)
             android.opengl.GLES31.glBindBuffer(android.opengl.GLES31.GL_SHADER_STORAGE_BUFFER, tampons[3])
-            android.opengl.GLES31.glBufferData(android.opengl.GLES31.GL_SHADER_STORAGE_BUFFER, total * 48, null, GLES30.GL_DYNAMIC_COPY)
+            // La grille (12 nombres par sonde), puis la zone de travail du noyau des rayons (3 par rayon de la tranche).
+            android.opengl.GLES31.glBufferData(android.opengl.GLES31.GL_SHADER_STORAGE_BUFFER, (total * 12 + ${BUDGET_SUIT.telephone.sondes} * ${BUDGET_SUIT.telephone.rayons} * 3) * 4, null, GLES30.GL_DYNAMIC_COPY)
             android.opengl.GLES31.glBindBuffer(android.opengl.GLES31.GL_SHADER_STORAGE_BUFFER, 0)
             GLES30.glBindBuffer(GLES30.GL_UNIFORM_BUFFER, tampons[0])
             GLES30.glBufferData(GLES30.GL_UNIFORM_BUFFER, ${REGLAGES_SUIT} * 16, null, GLES30.GL_DYNAMIC_DRAW)
             GLES30.glBindBuffer(GLES30.GL_UNIFORM_BUFFER, 0)
-            return SuiviSoleilHumalis(calcul, copie, tampons, textures, triangles, echelles, ponctuelles, origine, pas, taille)
+            return SuiviSoleilHumalis(rayons, calcul, copie, tampons, textures, triangles, echelles, ponctuelles, origine, pas, taille)
         }
     }
 
@@ -334,6 +336,9 @@ class SuiviSoleilHumalis private constructor(private val calcul: Int, private va
         if (restant > 0) {
             val nombre = minOf(budgetSondes, total - debut)
             ecrireReglages(debut, nombre, h, dirSoleil, couleurSoleil, nuages)
+            // Un fil par rayon, puis un fil par sonde qui en fait la somme.
+            lancer(rayons, nombre * budgetRayons)
+            android.opengl.GLES31.glMemoryBarrier(android.opengl.GLES31.GL_SHADER_STORAGE_BARRIER_BIT)
             lancer(calcul, nombre)
             android.opengl.GLES31.glMemoryBarrier(android.opengl.GLES31.GL_SHADER_STORAGE_BARRIER_BIT)
             lancer(copie, nombre)

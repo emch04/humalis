@@ -3974,11 +3974,12 @@ final class SondesHumalis {
     }
 }
 // @suitsoleil:debut
-/// « lumiere indirecte qui suit le soleil » (palier R3, R3d) : le noyau de calcul (écrit une fois, traduit en MSL)
-/// refait une tranche de sondes par image dans le tampon de la grille, puis la recopie dans les textures 3D, dans le
-/// même tampon de commandes que l'image. Le départ, et chaque saut de plus d'une heure, reprennent les heures cuites
+/// « lumiere indirecte qui suit le soleil » (palier R3, R3d) : les noyaux de calcul (écrits une fois, traduits en MSL)
+/// refont une tranche de sondes par image dans le tampon de la grille (un fil par rayon, puis un fil par sonde qui en
+/// fait la somme), puis la recopient dans les textures 3D, dans le même tampon de commandes que l'image. Le départ, et chaque saut de plus d'une heure, reprennent les heures cuites
 /// (choix C2) ; quand l'heure ne change plus et que la grille a fait ses tours, le noyau se tait.
 final class SuiviSoleilHumalis {
+    private let rayons: MTLComputePipelineState
     private let calcul: MTLComputePipelineState
     private let copie: MTLComputePipelineState
     private let appareil: MTLDevice
@@ -3999,15 +4000,18 @@ final class SuiviSoleilHumalis {
     private var image = 0
     private var aRecopier = false
     #if os(macOS)
-    private let budget = (sondes: ${BUDGET_SUIT.ordinateur.sondes}, rayons: ${BUDGET_SUIT.ordinateur.rayons})
+    private static let budget = (sondes: ${BUDGET_SUIT.ordinateur.sondes}, rayons: ${BUDGET_SUIT.ordinateur.rayons})
     #else
-    private let budget = (sondes: ${BUDGET_SUIT.telephone.sondes}, rayons: ${BUDGET_SUIT.telephone.rayons})
+    private static let budget = (sondes: ${BUDGET_SUIT.telephone.sondes}, rayons: ${BUDGET_SUIT.telephone.rayons})
     #endif
+    /// Les nombres du tampon de la grille : 12 par sonde, puis la zone de travail du noyau des rayons (3 par rayon).
+    private static func nombres(_ total: Int) -> Int { total * 12 + budget.sondes * budget.rayons * 3 }
 
     init?(appareil: MTLDevice, noeuds: [UInt8], geometrie: [Float], triangles: Int, echelles: [Float], ponctuelles: [SIMD4<Float>], textures: [MTLTexture], origine: SIMD3<Float>, pas: Float, taille: (Int, Int, Int)) {
         do {
             let bibliotheque = try appareil.makeLibrary(source: ${JSON.stringify(mslSuitSoleil())}, options: nil)
-            guard let f1 = bibliotheque.makeFunction(name: "suitSoleilHumalis"), let f2 = bibliotheque.makeFunction(name: "copieSondesHumalis") else { return nil }
+            guard let f0 = bibliotheque.makeFunction(name: "rayonsSuitSoleilHumalis"), let f1 = bibliotheque.makeFunction(name: "suitSoleilHumalis"), let f2 = bibliotheque.makeFunction(name: "copieSondesHumalis") else { return nil }
+            rayons = try appareil.makeComputePipelineState(function: f0)
             calcul = try appareil.makeComputePipelineState(function: f1)
             copie = try appareil.makeComputePipelineState(function: f2)
         } catch {
@@ -4017,7 +4021,7 @@ final class SuiviSoleilHumalis {
         let total = taille.0 * taille.1 * taille.2
         guard let bn = noeuds.isEmpty ? appareil.makeBuffer(length: 32) : noeuds.withUnsafeBytes({ appareil.makeBuffer(bytes: $0.baseAddress!, length: noeuds.count) }),
               let bg = geometrie.withUnsafeBytes({ appareil.makeBuffer(bytes: $0.baseAddress!, length: max(16, geometrie.count * 4)) }),
-              let be = appareil.makeBuffer(length: total * 48) else { return nil }
+              let be = appareil.makeBuffer(length: SuiviSoleilHumalis.nombres(total) * 4) else { return nil }
         self.appareil = appareil
         self.noeuds = bn
         self.geometrie = bg
@@ -4043,7 +4047,7 @@ final class SuiviSoleilHumalis {
         v[1] = SIMD4(Float(taille.0), Float(taille.1), Float(taille.2), Float(total))
         v[2] = SIMD4(-dirSoleil.x, -dirSoleil.y, -dirSoleil.z, nuages)
         v[3] = SIMD4(couleurSoleil.x, couleurSoleil.y, couleurSoleil.z, echelle)
-        v[4] = SIMD4(Float(debut), Float(nombre), Float(budget.rayons), Float(image % 4096))
+        v[4] = SIMD4(Float(debut), Float(nombre), Float(Self.budget.rayons), Float(image % 4096))
         v[5] = SIMD4(${BUDGET_SUIT.garde}, Float(ponctuelles.count / 2), Float(triangles), 0)
         for (k, p) in ponctuelles.enumerated() { v[6 + k] = p }
         return v
@@ -4058,8 +4062,8 @@ final class SuiviSoleilHumalis {
         if heure == nil || abs(h - heure!) > 1 {
             // Les heures cuites dans un tampon neuf (l'ancien reste à l'image en vol), recopiées dans les textures.
             let d = melange(h)
-            var f = [Float](repeating: 0, count: total * 12)
-            for k in 0..<min(d.count, f.count) { f[k] = depuisDemi(d[k]) }
+            var f = [Float](repeating: 0, count: Self.nombres(total))
+            for k in 0..<min(d.count, total * 12) { f[k] = depuisDemi(d[k]) }
             if let neuf = f.withUnsafeBytes({ appareil.makeBuffer(bytes: $0.baseAddress!, length: f.count * 4) }) { etat = neuf; aRecopier = true }
         }
         if heure == nil || abs(h - heure!) >= 1.0 / 60.0 {
@@ -4078,9 +4082,11 @@ final class SuiviSoleilHumalis {
             aRecopier = false
         }
         if restant > 0 {
-            let nombre = min(budget.sondes, total - debut)
+            let nombre = min(Self.budget.sondes, total - debut)
             var v = reglages(debut: debut, nombre: nombre, heure: h, dirSoleil: dirSoleil, couleurSoleil: couleurSoleil, nuages: nuages)
             enc.setBytes(&v, length: v.count * 16, index: 0)
+            // Un fil par rayon, puis un fil par sonde : l'encodeur (en série) attend la fin de chaque lancement.
+            lancer(enc, rayons, nombre * Self.budget.rayons)
             lancer(enc, calcul, nombre)
             lancer(enc, copie, nombre)
             debut = (debut + nombre) % total
