@@ -1578,6 +1578,7 @@ export const CODES_DES_GABARITS: readonly (readonly [string, string])[] = [
   ["la force de l’étalonnage va de 0 à 0 % : 0 n’en est pas une.", "HUM-1596"],
   ["la distance de la mise au point est plus grande que 0 : 0 n’en est pas une.", "HUM-1597"],
   ["le flou va de 0 à 0 : 0 n’en est pas un.", "HUM-1598"],
+  ["le nom «…» ne donne aucune adresse : un service nomme son dossier, ses variables d'environnement et l'adresse de sa documentation (/documentation/…), écrits en lettres latines et en chiffres. Donnez-lui un nom qui en contient, par exemple serveur \"…\".", "HUM-1627"],
 ];
 
 export const CODES_DES_MOTIFS: readonly (readonly [string, string])[] = [
@@ -2943,6 +2944,7 @@ export const CODES_DES_MOTIFS: readonly (readonly [string, string])[] = [
   ["la pente maximale va de", "HUM-1476"],
   ["avec hauteur 120 metres", "HUM-1484"],
   ["attend le code en texte", "HUM-1543"],
+  ["ne donne aucune adresse", "HUM-1627"],
   ["la rangée a 1 cellules", "HUM-0007"],
   ["niveau d’un sous-titre", "HUM-0021"],
   ["s'applique à une liste", "HUM-0109"],

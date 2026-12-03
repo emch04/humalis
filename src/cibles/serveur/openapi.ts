@@ -9,6 +9,11 @@
  *
  * Servie seulement avec « documentation de l'api » (GET /openapi.json et la page /documentation) ; sans la phrase, le
  * fichier reste dans le dossier produit, rien n'est servi.
+ *
+ * Dans un projet en services (décidé par le responsable le 3 décembre 2026) : une adresse par service, pas de fusion.
+ * /documentation devient une page d'accueil qui liste les services documentés ; chaque service est lu à
+ * /documentation/<service> et /openapi/<service>.json, sous « humalis lancer » comme derrière le relais « entree ».
+ * Chaque service garde ses propres adresses (/openapi.json, /documentation) : la machine et le relais les lui demandent.
  */
 import { DECALAGE, ligneLocale } from '../../fichiers.js';
 import { simplifier } from '../../analyse/elements.js';
@@ -23,6 +28,48 @@ export function cheminDocumentationApi(chemin: string): '/openapi.json' | '/docu
   if (adresse === '/openapi.json' || adresse === '/documentation') return adresse;
   return undefined;
 }
+
+/**
+ * L'adresse d'un service dans celles de la documentation : son nom simplifié (« Catalogue été » → « catalogue-ete »),
+ * en minuscules sans accent, chiffres et tirets. Deux services ne peuvent pas avoir le même nom simplifié, et un nom
+ * qui n'en donne aucun est refusé (src/analyse/services.ts) : l'adresse est sûre et unique.
+ */
+export const adresseDocumentationService = (nom: string): string => simplifier(nom).replace(/_/g, '-');
+
+/** Une adresse de service bien formée : jamais vide, ni « .. », ni « / », ni « % ». */
+const ADRESSE_SERVICE = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
+
+/**
+ * Les adresses de la documentation d'un projet en services (les routes acceptent aussi une barre finale et ignorent la
+ * casse, comme celles du serveur). Tout ce qui commence par /documentation/ ou /openapi/ sans être une adresse bien
+ * formée est « inconnu » (404), comme /openapi.json, qu'un projet en services ne sert pas.
+ */
+export function cheminDocumentationServices(chemin: string):
+  | { genre: 'accueil' }
+  | { genre: 'page' | 'schema'; service: string }
+  | { genre: 'inconnu' }
+  | undefined {
+  const adresse = chemin.replace(/\/$/, '').toLowerCase();
+  if (adresse === '/documentation') return { genre: 'accueil' };
+  if (adresse === '/openapi.json') return { genre: 'inconnu' };
+  const page = /^\/documentation\/([^/]*)$/.exec(adresse);
+  if (page) return ADRESSE_SERVICE.test(page[1]!) ? { genre: 'page', service: page[1]! } : { genre: 'inconnu' };
+  const schema = /^\/openapi\/([^/]*)\.json$/.exec(adresse);
+  if (schema) return ADRESSE_SERVICE.test(schema[1]!) ? { genre: 'schema', service: schema[1]! } : { genre: 'inconnu' };
+  if (adresse.startsWith('/documentation/') || adresse.startsWith('/openapi/')) return { genre: 'inconnu' };
+  return undefined;
+}
+
+/** Un service documenté, tel que la page d'accueil le montre. */
+export interface ServiceDocumente {
+  nom: string;
+  adresse: string;
+  pourAdmin: boolean;
+}
+
+/** Les services documentés d'un projet, dans l'ordre du programme. */
+export const servicesDocumentes = (serveurs: readonly ServeurRI[]): ServiceDocumente[] =>
+  serveurs.filter((s) => s.documentationApi).map((s) => ({ nom: s.nom, adresse: adresseDocumentationService(s.nom), pourAdmin: s.documentationApi!.pour === 'admin' }));
 
 type Schema = Record<string, unknown>;
 type Champ = ServeurRI['donnees'][number]['champs'][number];
@@ -270,7 +317,23 @@ function tableChamps(schema: Schema | undefined, schemas: Record<string, Schema>
 }
 
 /** La page de lecture de l'API (/documentation) : du HTML écrit à la compilation, sans script ni service extérieur. */
-export function pageDocumentation(doc: Schema): string {
+/** Le style des pages de documentation : sans script ni ressource extérieure (CSP_DOCUMENTATION). */
+const STYLE_DOCUMENTATION = `:root { --fond: #fbfbfa; --texte: #1d1d1b; --doux: #5c5c58; --bord: #e2e1dc; --code: #f1f0ec; --lire: #1f6f43; --ecrire: #8a5a00; --effacer: #a12a2a; }
+@media (prefers-color-scheme: dark) { :root { --fond: #161615; --texte: #ecebe6; --doux: #a6a59f; --bord: #34332f; --code: #23221f; --lire: #6fcf97; --ecrire: #f2c063; --effacer: #f08080; } }
+body { margin: 0; background: var(--fond); color: var(--texte); font: 16px/1.55 system-ui, sans-serif; }
+main { max-width: 860px; margin: 0 auto; padding: 32px 16px 64px; }
+h1 { font-size: 1.6rem; margin: 0 0 4px; } h2 { margin-top: 40px; border-bottom: 1px solid var(--bord); padding-bottom: 6px; text-transform: capitalize; }
+h3 { font-size: 1.05rem; margin: 24px 0 4px; } h4 { font-size: .85rem; text-transform: uppercase; letter-spacing: .04em; color: var(--doux); margin: 14px 0 4px; }
+p { margin: 6px 0; } .resume { color: var(--doux); } code { background: var(--code); padding: 1px 5px; border-radius: 4px; font-size: .9em; overflow-wrap: anywhere; }
+.verbe { font: 600 .78rem ui-monospace, monospace; padding: 2px 6px; border-radius: 4px; border: 1px solid currentColor; }
+.get { color: var(--lire); } .post, .patch { color: var(--ecrire); } .delete { color: var(--effacer); }
+table { width: 100%; border-collapse: collapse; font-size: .92rem; display: block; overflow-x: auto; } th, td { text-align: left; padding: 6px 8px; border-bottom: 1px solid var(--bord); vertical-align: top; }
+ul { margin: 4px 0; padding-left: 20px; } article { padding-bottom: 8px; }
+`;
+
+export function pageDocumentation(doc: Schema, serveur?: Pick<ServeurRI, 'nom' | 'projet'>): string {
+  const enServices = serveur?.projet !== undefined;
+  const schemaPublic = enServices ? `/openapi/${adresseDocumentationService(serveur!.nom)}.json` : '/openapi.json';
   const info = doc.info as { title: string; description: string };
   const schemas = ((doc.components as Schema).schemas ?? {}) as Record<string, Schema>;
   const chemins = doc.paths as Record<string, Record<string, Schema>>;
@@ -294,25 +357,44 @@ export function pageDocumentation(doc: Schema): string {
 <meta name="robots" content="noindex">
 <title>${echapper(info.title)}</title>
 <style>
-:root { --fond: #fbfbfa; --texte: #1d1d1b; --doux: #5c5c58; --bord: #e2e1dc; --code: #f1f0ec; --lire: #1f6f43; --ecrire: #8a5a00; --effacer: #a12a2a; }
-@media (prefers-color-scheme: dark) { :root { --fond: #161615; --texte: #ecebe6; --doux: #a6a59f; --bord: #34332f; --code: #23221f; --lire: #6fcf97; --ecrire: #f2c063; --effacer: #f08080; } }
-body { margin: 0; background: var(--fond); color: var(--texte); font: 16px/1.55 system-ui, sans-serif; }
-main { max-width: 860px; margin: 0 auto; padding: 32px 16px 64px; }
-h1 { font-size: 1.6rem; margin: 0 0 4px; } h2 { margin-top: 40px; border-bottom: 1px solid var(--bord); padding-bottom: 6px; text-transform: capitalize; }
-h3 { font-size: 1.05rem; margin: 24px 0 4px; } h4 { font-size: .85rem; text-transform: uppercase; letter-spacing: .04em; color: var(--doux); margin: 14px 0 4px; }
-p { margin: 6px 0; } .resume { color: var(--doux); } code { background: var(--code); padding: 1px 5px; border-radius: 4px; font-size: .9em; overflow-wrap: anywhere; }
-.verbe { font: 600 .78rem ui-monospace, monospace; padding: 2px 6px; border-radius: 4px; border: 1px solid currentColor; }
-.get { color: var(--lire); } .post, .patch { color: var(--ecrire); } .delete { color: var(--effacer); }
-table { width: 100%; border-collapse: collapse; font-size: .92rem; display: block; overflow-x: auto; } th, td { text-align: left; padding: 6px 8px; border-bottom: 1px solid var(--bord); vertical-align: top; }
-ul { margin: 4px 0; padding-left: 20px; } article { padding-bottom: 8px; }
-</style>
+${STYLE_DOCUMENTATION}</style>
 </head>
 <body>
 <main>
-<h1>${echapper(info.title)}</h1>
-<p class="resume">${echapper(info.description)} La description complète, pour un outil : <a href="/openapi.json">/openapi.json</a>.</p>
+${enServices ? '<p class="resume"><a href="/documentation">Tous les services du projet</a></p>\n' : ''}<h1>${echapper(info.title)}</h1>
+<p class="resume">${echapper(info.description)} La description complète, pour un outil : <a href="${schemaPublic}">${schemaPublic}</a>.</p>
 ${sections}
 <section><h2>Données</h2>${donnees}</section>
+</main>
+</body>
+</html>
+`;
+}
+
+/**
+ * La page d'accueil de la documentation d'un projet en services : la liste des services documentés, chacun avec sa
+ * page et son document. Écrite à la compilation, sans script ni service extérieur (CSP_DOCUMENTATION). Un service
+ * réservé aux admins y figure, signalé : sa page et son document refusent toujours les autres (401, 403).
+ */
+export function pageAccueilDocumentation(services: readonly ServiceDocumente[]): string {
+  const lignes = services.map((s) => `<li><a href="/documentation/${s.adresse}">${echapper(s.nom)}</a> — <a href="/openapi/${s.adresse}.json"><code>/openapi/${s.adresse}.json</code></a>${s.pourAdmin ? ' <span class="resume">(réservée aux admins)</span>' : ''}</li>`).join('\n');
+  return `<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<title>Documentation de l'API</title>
+<style>
+${STYLE_DOCUMENTATION}</style>
+</head>
+<body>
+<main>
+<h1>Documentation de l'API</h1>
+<p class="resume">Le projet est fait de plusieurs services ; chacun a sa page de lecture et sa description complète (OpenAPI 3.1), pour un outil.</p>
+<ul>
+${lignes}
+</ul>
 </main>
 </body>
 </html>

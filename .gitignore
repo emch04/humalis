@@ -30,3 +30,4 @@ CLAUDE.md
 
 # Le verrou des paquets d un exemple : les bibliothèques du dépôt évoluent avec lui.
 exemples/**/humalis.verrou.json
+etiquette.bin

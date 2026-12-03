@@ -9,7 +9,7 @@ import { extraitDeCode } from '../outils/extrait.js';
 import { AIDE_REPERES } from '../cibles/commun/reperes.js';
 import type { Diagnostic } from '../analyse/erreurs.js';
 import type { Lecteur } from '../fichiers.js';
-import { cheminDocumentationApi } from '../cibles/serveur/openapi.js';
+import { CSP_DOCUMENTATION, adresseDocumentationService, cheminDocumentationApi, cheminDocumentationServices, pageAccueilDocumentation, servicesDocumentes } from '../cibles/serveur/openapi.js';
 import { compilerPourLaMachine, type Programme, type Ressources } from './noyau.js';
 import { SiteVirtuel, crochetPossible, typeDe } from './site.js';
 import { CLIENT_MACHINE_JS, CLIENT_SESSION_JS } from './client.js';
@@ -188,15 +188,37 @@ export class Machine {
       const route = requete.chemin.slice('/api/'.length).split('/', 1)[0];
       return versHttp(await (this.routesApi.get(route) ?? this.serveur).traiter(requete));
     }
-    if ((requete.methode === 'GET' || requete.methode === 'HEAD') &&
-        cheminDocumentationApi(requete.chemin)) {
-      const service = [...this.services.values()].find((s) => s.serveur.documentationApi);
-      if (service) return versHttp(await service.traiter(requete));
-    }
+    const documentation = await this.documentation(requete);
+    if (documentation) return documentation;
     if (requete.methode !== 'GET' && requete.methode !== 'HEAD') return json(405, { erreur: 'cette page ne répond qu\'aux lectures' });
     if (!this.site) return html(200, pageDErreur(this.erreurs));
     const reponse = this.site.repondre(requete.chemin);
     return { statut: reponse.statut, entetes: { 'content-type': reponse.type, 'cache-control': 'no-store' }, corps: reponse.corps };
+  }
+
+  /**
+   * La documentation de l'API. Un seul serveur : /openapi.json et /documentation, servis par lui. Un projet en services
+   * (décision du 3 décembre 2026) : une page d'accueil à /documentation, puis chaque service documenté à
+   * /documentation/<service> et /openapi/<service>.json, que son serveur sert à ses propres adresses, avec ses droits.
+   */
+  private async documentation(requete: Requete): Promise<ReponseHttp | undefined> {
+    const lecture = requete.methode === 'GET' || requete.methode === 'HEAD';
+    if (this.services.size <= 1) {
+      if (!lecture || !cheminDocumentationApi(requete.chemin)) return undefined;
+      const service = [...this.services.values()].find((s) => s.serveur.documentationApi);
+      return service ? versHttp(await service.traiter(requete)) : undefined;
+    }
+    const adresse = cheminDocumentationServices(requete.chemin);
+    const documentes = [...this.services.values()].filter((s) => s.serveur.documentationApi);
+    if (!adresse || documentes.length === 0) return undefined;
+    if (!lecture) return { ...json(405, { erreur: 'la documentation ne répond qu\'aux lectures (GET, HEAD)' }), entetes: { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store', allow: 'GET, HEAD' } };
+    if (adresse.genre === 'accueil') {
+      return { statut: 200, entetes: { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'no-store', 'x-content-type-options': 'nosniff', 'content-security-policy': CSP_DOCUMENTATION },
+        corps: pageAccueilDocumentation(servicesDocumentes(documentes.map((s) => s.serveur))) };
+    }
+    const service = adresse.genre === 'inconnu' ? undefined : documentes.find((s) => adresseDocumentationService(s.serveur.nom) === adresse.service);
+    if (!service) return json(404, { erreur: 'aucun service documenté à cette adresse' });
+    return versHttp(await service.traiter({ ...requete, chemin: adresse.genre === 'schema' ? '/openapi.json' : '/documentation' }));
   }
 
   private async panneau(requete: Requete): Promise<ReponseHttp> {

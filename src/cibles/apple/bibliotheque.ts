@@ -27,7 +27,7 @@ extension FicheHumalis {
 
 extension String: AffichableHumalis { var enTexteHumalis: String { self } }
 extension Double: AffichableHumalis { var enTexteHumalis: String { formaterNombre(self) } }
-extension Int: AffichableHumalis { var enTexteHumalis: String { formaterNombre(Double(self)) } }
+extension Int: AffichableHumalis { var enTexteHumalis: String { formaterNombre(self) } }
 extension Bool: AffichableHumalis { var enTexteHumalis: String { self ? "vrai" : "faux" } }
 extension Array: AffichableHumalis where Element: AffichableHumalis {
     var enTexteHumalis: String { map(\.enTexteHumalis).joined(separator: ", ") }
@@ -632,6 +632,18 @@ func moinsEntierHumalis(_ a: Int, _ b: Int) -> Int {
     let (r, depasse) = a.subtractingReportingOverflow(b)
     if depasse { fatalError("« - » : le résultat dépasse le plus grand nombre entier (9 223 372 036 854 775 807).") }
     return r
+}
+/** « quotient de a par b » entre nombres entiers : la division entière, arrondie vers zéro, exacte. */
+func quotientEntierHumalis(_ a: Int, _ b: Int) -> Int {
+    guard b != 0 else { fatalError("« quotient de \(a) par 0 » : on ne divise pas par zéro.") }
+    let (r, depasse) = a.dividedReportingOverflow(by: b)
+    if depasse { fatalError("« quotient » : le résultat dépasse le plus grand nombre entier (9 223 372 036 854 775 807).") }
+    return r
+}
+/** « reste de a par b » entre nombres entiers : le signe suit celui de a. */
+func resteEntierHumalis(_ a: Int, _ b: Int) -> Int {
+    guard b != 0 else { fatalError("« reste de \(a) par 0 » : on ne divise pas par zéro.") }
+    return a.remainderReportingOverflow(dividingBy: b).partialValue
 }
 func foisEntierHumalis(_ a: Int, _ b: Int) -> Int {
     let (r, depasse) = a.multipliedReportingOverflow(by: b)
@@ -1365,7 +1377,7 @@ func retirerPremier<T: Equatable>(_ liste: inout [T], _ valeur: T) {
  * nombre…). Chacun arrête l'application en disant pourquoi ; sa variante « …Essai », produite ici depuis le même
  * texte, lève l'erreur à la place : là où « essayer » la rattrape, ou dans une fonction qui la transmet (« throws »).
  */
-export const OUTILS_QUI_ECHOUENT = ['dateLueHumalis', 'anneeHumalis', 'moisHumalis', 'jourDuMoisHumalis', 'jourDeLaSemaineHumalis', 'motifLuHumalis', 'correspondAuMotifHumalis', 'trouverMotifHumalis', 'remplacerMotifHumalis', 'caracteresHumalis', 'enNombreHumalis', 'lireJsonHumalis', 'dictionnaireLuHumalis', 'valeurDansHumalis', 'clesHumalis', 'aLaCleHumalis', 'changerValeurHumalis', 'elementHumalis', 'changerElementHumalis', 'listeHumalis', 'racineHumalis', 'resteHumalis', 'quotientHumalis', 'logarithmeHumalis', 'medianeHumalis', 'ecartTypeHumalis', 'trancheHumalis', 'depuisBase64Humalis', 'retirerCleHumalis', 'entierHumalis', 'entierDeHumalis', 'plusEntierHumalis', 'moinsEntierHumalis', 'foisEntierHumalis', 'bornesHumalis', 'matriceLueHumalis', 'matriceHumalis', 'produitMatricesHumalis', 'ajoutMatricesHumalis', 'additionMatricesHumalis', 'soustractionMatricesHumalis', 'echelleMatriceHumalis', 'transposeeHumalis', 'matriceCarreeHumalis', 'determinantHumalis', 'inverseMatriceHumalis', 'identiteHumalis', 'produitScalaireHumalis', 'elementMatriceHumalis', 'texteDesOctetsHumalis', 'elementOctetsHumalis'];
+export const OUTILS_QUI_ECHOUENT = ['dateLueHumalis', 'anneeHumalis', 'moisHumalis', 'jourDuMoisHumalis', 'jourDeLaSemaineHumalis', 'motifLuHumalis', 'correspondAuMotifHumalis', 'trouverMotifHumalis', 'remplacerMotifHumalis', 'caracteresHumalis', 'enNombreHumalis', 'lireJsonHumalis', 'dictionnaireLuHumalis', 'valeurDansHumalis', 'clesHumalis', 'aLaCleHumalis', 'changerValeurHumalis', 'elementHumalis', 'changerElementHumalis', 'listeHumalis', 'racineHumalis', 'resteHumalis', 'quotientHumalis', 'logarithmeHumalis', 'medianeHumalis', 'ecartTypeHumalis', 'trancheHumalis', 'depuisBase64Humalis', 'retirerCleHumalis', 'entierHumalis', 'entierDeHumalis', 'plusEntierHumalis', 'moinsEntierHumalis', 'foisEntierHumalis', 'quotientEntierHumalis', 'resteEntierHumalis', 'bornesHumalis', 'matriceLueHumalis', 'matriceHumalis', 'produitMatricesHumalis', 'ajoutMatricesHumalis', 'additionMatricesHumalis', 'soustractionMatricesHumalis', 'echelleMatriceHumalis', 'transposeeHumalis', 'matriceCarreeHumalis', 'determinantHumalis', 'inverseMatriceHumalis', 'identiteHumalis', 'produitScalaireHumalis', 'elementMatriceHumalis', 'texteDesOctetsHumalis', 'elementOctetsHumalis'];
 
 function variantesQuiLevent(source: string): string {
   const noms = OUTILS_QUI_ECHOUENT.join('|');
@@ -1408,6 +1420,11 @@ func parametreDe<T: AffichableHumalis>(_ valeur: T) -> String { texteDe(valeur) 
 func parametreDe(_ valeur: Bool) -> String { valeur ? "true" : "false" }
 
 /** 28000 → « 28 000 », 3.5 → « 3,5 » ; rien pour une valeur absente. */
+/** Un nombre entier (Int) : chaque chiffre exact, même au-delà de 2⁵³ (9 007 199 254 740 993). */
+func formaterNombre(_ valeur: Int, langue: String = "fr") -> String {
+    valeur.formatted(.number.locale(region(langue)))
+}
+
 func formaterNombre(_ valeur: Double?, langue: String = "fr") -> String {
     guard let valeur, valeur.isFinite else { return "" }
     return (abs(valeur) < 0.0005 ? 0 : valeur).formatted(.number.locale(region(langue)).precision(.fractionLength(0...3)))

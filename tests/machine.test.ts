@@ -50,6 +50,8 @@ async function lancerMachine(source: string, ressources?: ConstructorParameters<
   if (!resultat.ok && !source.startsWith('page "a"') && !source.startsWith('utiliser')) throw new Error(machine.erreurs);
   return { machine, resultat };
 }
+/** Trois services : deux documentés (l'un pour les admins seulement), un sans documentation. */
+const PROJET_DOCUMENTE = readFileSync(new URL('./documentation-services.humalis', import.meta.url), 'utf8');
 const motDePasseAdmin = (m: Machine) => m.serveur!.comptesDEssai[0].motDePasse;
 
 const COMMERCE = programme(
@@ -633,10 +635,66 @@ serveur "identites" :
       const admin = navigateur(machine);
       expect((await client.seConnecter('lecteur@machine.humalis', motDePasseAdmin(machine))).statut).toBe(200);
       expect((await admin.seConnecter('admin@machine.humalis', motDePasseAdmin(machine))).statut).toBe(200);
-      expect((await client.get('/Documentation/')).statut).toBe(403);
-      const doc = await admin.get('/openapi.json');
+      // Un projet en services : une adresse par service (décision du 3 décembre 2026).
+      expect((await client.get('/Documentation/Stock/')).statut).toBe(403);
+      const doc = await admin.get('/openapi/stock.json');
       expect(doc.statut).toBe(200);
       expect(doc.json).toMatchObject({ paths: { '/api/articles': { get: expect.any(Object) } } });
+    } finally {
+      machine.arreter();
+    }
+  });
+
+  it('un projet en services : une page d’accueil, puis une adresse par service documenté', async () => {
+    const { machine } = await lancerMachine(PROJET_DOCUMENTE);
+    try {
+      const invite = navigateur(machine);
+      const admin = navigateur(machine);
+      expect((await admin.seConnecter('admin@machine.humalis', motDePasseAdmin(machine))).statut).toBe(200);
+      const accueil = await invite.get('/documentation');
+      expect(accueil.statut).toBe(200);
+      expect(accueil.entetes['content-type']).toMatch(/^text\/html/);
+      expect(accueil.entetes['content-security-policy']).toBe("default-src 'none'; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'");
+      expect(accueil.corps).toContain('href="/documentation/catalogue-ete"');
+      expect(accueil.corps).toContain('href="/openapi/catalogue-ete.json"');
+      expect(accueil.corps).toContain('href="/documentation/identites"');
+      expect(accueil.corps).toContain('réservée aux admins');
+      expect(accueil.corps).not.toContain('/documentation/stock');
+      const page = await invite.get('/documentation/catalogue-ete');
+      expect(page.statut).toBe(200);
+      expect(page.corps).toContain('Un article du catalogue estival.');
+      expect(page.entetes['content-security-policy']).toBeDefined();
+      const doc = await invite.get('/openapi/Catalogue-Ete.json');
+      expect(doc.statut).toBe(200);
+      expect(Object.keys((doc.json as { paths: object }).paths)).toContain('/api/articles');
+      expect(Object.keys((doc.json as { paths: object }).paths)).not.toContain('/api/profils');
+      expect((await invite.appeler('HEAD', '/documentation/catalogue-ete/')).statut).toBe(200);
+      // La documentation des identités est réservée aux admins, comme dans le service produit.
+      expect((await invite.get('/documentation/identites')).statut).toBe(401);
+      expect((await invite.get('/openapi/identites.json')).statut).toBe(401);
+      expect((await admin.get('/openapi/identites.json')).statut).toBe(200);
+    } finally {
+      machine.arreter();
+    }
+  });
+
+  it('un projet en services : service sans documentation, inconnu, chemin détourné, autre méthode', async () => {
+    const { machine } = await lancerMachine(PROJET_DOCUMENTE);
+    try {
+      const client = navigateur(machine);
+      for (const chemin of ['/documentation/stock', '/openapi/stock.json', '/documentation/inconnu', '/openapi.json',
+        '/documentation/../api/pieces', '/documentation/..%2fapi', '/openapi/../api/pieces.json', '/documentation/catalogue-ete/x']) {
+        const r = await client.get(chemin);
+        expect(r.statut, chemin).toBe(404);
+        expect(r.entetes['content-type'], chemin).toMatch(/^application\/json/);
+      }
+      for (const [methode, chemin] of [['POST', '/documentation'], ['POST', '/documentation/catalogue-ete'], ['DELETE', '/openapi/catalogue-ete.json']]) {
+        expect((await client.appeler(methode, chemin, {})).statut, `${methode} ${chemin}`).toBe(405);
+      }
+      // Sans aucun service documenté, rien n'est servi.
+      expect((await machine.charger(PROJET_DOCUMENTE.replaceAll("    documentation de l'api pour admin\n", '').replaceAll("    documentation de l'api\n", ''))).ok).toBe(true);
+      expect((await client.get('/documentation')).statut).toBe(404);
+      expect((await client.get('/documentation/catalogue-ete')).statut).toBe(404);
     } finally {
       machine.arreter();
     }

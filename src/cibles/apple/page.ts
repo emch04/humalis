@@ -224,7 +224,9 @@ export class GenerateurPage implements HotePage {
     // Un calcul peut lire ceux écrits plus haut : leur type se précise dans l'ordre.
     for (const c of this.ecran.calculs) {
       const e = this.valeurs.expr(c.valeur, c.type.genre === 'inconnu' ? undefined : c.type);
-      v.set(c.nom, { code: nomSwift(c.nom), type: plusPrecis(c.type, e.type), opt: c.facultatif ?? e.opt, calcul: true });
+      // Un calcul de nombres dont la valeur est un Int (« puissance(53) + 1 ») le reste : il ne se change jamais.
+      const entier = c.type.genre === 'nombre' && !c.type.entier && !c.type.unite && e.type.genre === 'nombre' && e.type.entier === true && !e.opt;
+      v.set(c.nom, { code: nomSwift(c.nom), type: entier && c.type.genre === 'nombre' ? { ...c.type, entier: true as const } : plusPrecis(c.type, e.type), opt: c.facultatif ?? e.opt, calcul: true });
     }
   }
 

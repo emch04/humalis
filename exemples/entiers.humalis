@@ -1,5 +1,6 @@
-# Les nombres entiers : « (nombre entier) » et « rend nombre entier ». En Swift, un vrai Int ; ailleurs, un nombre
-# vérifié sans virgule (à la compilation quand il est écrit, sinon à l'exécution).
+# Les nombres entiers : « (nombre entier) » et « rend nombre entier ». Sur iPhone, iPad, Mac, Android et Windows, un
+# vrai entier de 64 bits (Int en Swift, Long en Kotlin, long en C#) ; ailleurs, un nombre vérifié sans virgule (à la
+# compilation quand il est écrit, sinon à l'exécution), exact jusqu'à 2⁵³.
 #   humalis compile exemples/entiers.humalis
 
 fonction factorielle avec n (nombre entier) rend nombre entier :
@@ -25,6 +26,17 @@ fonction somme_de avec l (liste de nombres entiers) rend nombre entier :
 fonction moitie avec n (nombre entier) rend nombre :
     rendre n / 2
 
+fonction puissance_de_deux avec n (nombre entier) rend nombre entier :
+    si n est egal a 0 :
+        rendre 1
+    rendre 2 * puissance_de_deux(n - 1)
+
+fonction paquets_de avec n (nombre entier) et taille (nombre entier) rend nombre entier :
+    rendre quotient de n par taille
+
+fonction restants_de avec n (nombre entier) et taille (nombre entier) rend nombre entier :
+    rendre reste de n par taille
+
 page "accueil" :
     titre "Entiers"
     variable message = "Rien encore."
@@ -36,10 +48,19 @@ page "accueil" :
     texte "En lettres : {vingt_quatre en lettres} ; plus un : {vingt_quatre + 1}"
     si vingt_quatre est plus grand que 20 :
         texte "Plus grand que 20."
+    calcul au_dela = puissance_de_deux(53) + 1
+    texte "2 puissance 53, plus un : {au_dela}"
+    texte "17 œufs en boîtes de 5 : {paquets_de(17, 5)} boîtes, {restants_de(17, 5)} restants"
     texte message
     bouton "Virgule"
     quand l'utilisateur clique sur "Virgule" :
         essayer :
             changer message par "{factorielle(saisie)}"
+        si erreur :
+            changer message par raison
+    bouton "Trop grand"
+    quand l'utilisateur clique sur "Trop grand" :
+        essayer :
+            changer message par "{puissance_de_deux(62) * 4}"
         si erreur :
             changer message par raison
