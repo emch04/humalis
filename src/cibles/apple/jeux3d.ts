@@ -2327,7 +2327,7 @@ struct Hscene3dHumalis {
             case "sphere": boites.append((f.x, f.z, f.r * f.e, f.r * f.e))
             case "mod", "veh", "perso": boites.append((f.x, f.z, f.e, f.e))
             case "terrain": boites.append((f.x, f.z, f.l / 2, f.p / 2))
-            case "zone", "morceau" where !f.toujours: boites.append((f.x, f.z, f.r, f.r))
+            case "zone", "morceau": if !f.toujours { boites.append((f.x, f.z, f.r, f.r)) }
             default: break
             }
         }

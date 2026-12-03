@@ -19,6 +19,7 @@ import { compilerProjet } from '../fichiers.js';
 import type { Application, Valeur } from '../ri/types.js';
 import type { FormeRI, SceneRI } from '../ri/jeux.js';
 import { convertirModele } from '../ri/modeles.js';
+import { nomDeLaCopie } from '../ri/medias.js';
 import { forme3dJs, materiauxJs } from '../cibles/commun/jeux3d-web.js';
 import type { TraduireJs } from '../cibles/commun/jeux-web.js';
 import { lireDocument, operer, type Operation } from './document.js';
@@ -355,17 +356,14 @@ export class ServeurEditeur {
   document(fichier: string, texte: string): Record<string, unknown> {
     const doc = lireDocument(fichier, texte);
     const conversion = doc.conversion;
-    const copies = new Map<string, string>();
-    for (const m of conversion?.detailsModeles ?? []) copies.set(`${m.fichier.replace(/\\/g, '/').replace(/^(\.\/)+/, '')}`, m.fichier);
-    const adresse = (copie: string | undefined) => {
-      if (copie === undefined) return undefined;
-      const source = [...copies.values()].find((c) => `${nomCopie(c)}.hmod` === copie) ?? copie.replace(/\.hmod$/, '');
-      return `/__editeur/modeles/${source.split('/').map(encodeURIComponent).join('/')}`;
-    };
+    // Le nom de la copie d'un modèle (« maison.glb.hmod ») et son fichier dans le dossier du jeu (« maison.glb »).
+    const sources = new Map((conversion?.detailsModeles ?? []).map((m) => [`${nomDeLaCopie(m.fichier)}.hmod`, m.fichier]));
+    const sourceDe = (copie: string) => sources.get(copie) ?? copie.replace(/\.hmod$/, '');
+    const adresse = (copie: string) => `/__editeur/modeles/${sourceDe(copie).split('/').map(encodeURIComponent).join('/')}`;
     const formes = (conversion?.contenu.formes ?? []).map((f, i) => ({
       ...f,
       ligne: conversion!.lignes[i],
-      ...(f.m ? { m: adresse(f.m), source: [...copies.values()].find((c) => `${nomCopie(c)}.hmod` === f.m) } : {}),
+      ...(f.m ? { m: adresse(f.m), source: sourceDe(f.m) } : {}),
       ...(f.ml ? { ml: adresse(f.ml) } : {}),
       ...(f.ht ? { ht: `/terrains/${f.ht}` } : {}),
     }));
@@ -416,11 +414,6 @@ export class ServeurEditeur {
     repondre(res, 200, 'application/octet-stream', lu.octets);
   }
 }
-
-const nomCopie = (chemin: string) => {
-  const propre = chemin.replace(/\\/g, '/').replace(/^(\.\/)+/, '').replace(/^images\//, '');
-  return propre.split('/').some((m) => m === '..' || m === '') ? propre.split('/').pop()! : propre;
-};
 
 /** Crée les décors que le jeu pose et qui n'existent pas encore : l'éditeur les ouvre tout de suite. */
 function creerDecorsManquants(fichier: string, dire: (m: string) => void): void {

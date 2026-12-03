@@ -310,7 +310,7 @@ describe('Jeux 3D — 6C : un décor ne se décharge jamais, sur les quatre cibl
     expect(windows).toContain('Toujours = true');
     expect(windows).toContain('f.Toujours ? 0.0 :');
     // L'étendue de la vue de dessus saute les décors (leurs formes y entrent une fois chargées).
-    expect(apple).toMatch(/case "zone", "morceau" where !f\.toujours/);
+    expect(apple).toContain('case "zone", "morceau": if !f.toujours { boites.append');
     expect(android).toMatch(/"zone", "morceau" -> if \(f\.toujours\)/);
     expect(windows).toMatch(/case "zone" or "morceau" when !f\.Toujours/);
   });
