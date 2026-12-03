@@ -128,6 +128,9 @@ protocol BaseHumalis: Sendable {
     func appliquer(_ ecritures: EcrituresBaseHumalis) async throws
 }
 
+/** La version du contenu chiffré sur l'appareil : en tête de chaque contenu, et dans ses données associées. */
+let VERSION_CONTENU_HUMALIS: UInt8 = 1
+
 enum ErreurBaseHumalis: Error {
     case sqlite(String)
     case coffre(OSStatus)
@@ -198,19 +201,32 @@ actor BaseSQLiteHumalis: BaseHumalis {
         sqlite3_column_text(requete, colonne).map { String(cString: $0) } ?? ""
     }
 
-    /** AES-256-GCM, l'identifiant de la fiche en données associées : un contenu ne peut pas changer de fiche. */
+    /**
+     * AES-256-GCM : [version][nonce, chiffré, étiquette]. La version et l'identifiant de la fiche sont les données
+     * associées : changer la version, ou déplacer le contenu vers une autre fiche, fait échouer l'ouverture.
+     */
     private func sceller(_ id: String, _ valeurs: ValeursFicheHumalis) throws -> Data {
         let encodeur = JSONEncoder()
         encodeur.outputFormatting = .sortedKeys
         let clair = try encodeur.encode(valeurs)
         guard let cle else { return clair }
-        guard let tout = try AES.GCM.seal(clair, using: cle, authenticating: Data(id.utf8)).combined else { throw ErreurBaseHumalis.illisible }
-        return tout
+        guard let tout = try AES.GCM.seal(clair, using: cle, authenticating: Data([VERSION_CONTENU_HUMALIS]) + Data(id.utf8)).combined else { throw ErreurBaseHumalis.illisible }
+        return Data([VERSION_CONTENU_HUMALIS]) + tout
     }
 
+    /** Le contenu versionné ; sinon l'ancien contenu (sans version, l'identifiant seul en données associées), encore lu. */
     private func ouvrir(_ id: String, _ contenu: Data) throws -> ValeursFicheHumalis {
         var clair = contenu
-        if let cle { clair = try AES.GCM.open(AES.GCM.SealedBox(combined: contenu), using: cle, authenticating: Data(id.utf8)) }
+        if let cle {
+            let octets = Data(contenu)
+            if octets.count > 1 + 12 + 16, octets.first == VERSION_CONTENU_HUMALIS,
+               let ouvert = try? AES.GCM.open(AES.GCM.SealedBox(combined: octets.dropFirst()), using: cle, authenticating: Data([VERSION_CONTENU_HUMALIS]) + Data(id.utf8)) {
+                clair = ouvert
+            } else {
+                // Un ancien contenu commence par son nonce, tiré au hasard : son premier octet peut valoir la version.
+                clair = try AES.GCM.open(AES.GCM.SealedBox(combined: octets), using: cle, authenticating: Data(id.utf8))
+            }
+        }
         return try JSONDecoder().decode(ValeursFicheHumalis.self, from: clair)
     }
 

@@ -7,7 +7,13 @@
  *   privée du service qui appelle (ES256, HUMALIS_SERVICE_CLE_PRIVEE) ; chaque service connaît la clé publique des
  *   autres (HUMALIS_SERVICE_<NOM>_CLE). Un service ne peut donc ni signer au nom d'un autre, ni faire rejouer chez un
  *   troisième un appel qui ne lui était pas destiné (revue de sécurité du 17 novembre 2026, qui a remplacé le secret
- *   partagé). Le service appelé vérifie la signature, refuse un rejeu, puis traite la requête comme les autres : au nom de la
+ *   partagé).
+ * - Agilité (3 décembre 2026) : la charge voyage dans une enveloppe qui dit son format, son algorithme et sa clé
+ *   (en-tête signé : version, usage « service », « alg », « kid » ; le même format que createEnvelope du pack de
+ *   sécurité). Ce qui est accepté vient du .env (HUMALIS_SECURITE_POLITIQUE, les clés réglées, les clés révoquées),
+ *   jamais de l'en-tête reçu. Plusieurs clés par service : une rotation se fait sans coupure. L'ancien format (avant
+ *   l'enveloppe) n'est lu qu'en transition, jusqu'à HUMALIS_SECURITE_TRANSITION_JUSQUA.
+ *   Le service appelé vérifie la signature, refuse un rejeu, puis traite la requête comme les autres : au nom de la
  *   personne quand il y en a une (son jeton voyage dans la partie signée), sinon au nom du service, seulement pour ce
  *   que « le serveur "x" peut … » lui donne.
  * - Un message (« signaler "commande-validee" avec commande ») est écrit dans la boîte d'envoi, dans la même
@@ -32,7 +38,7 @@ export const variableDuService = (nom: string): string =>
 export const servicesTs = (serveur: ServeurRI): string => {
   const projet = serveur.projet!;
   const adresses = projet.joints.map((j) => `    ${JSON.stringify(j)}: process.env.${variableDuService(j)}?.trim() || undefined,`).join('\n');
-  return String.raw`import { createPrivateKey, createPublicKey, randomUUID, sign, verify, type KeyObject } from 'node:crypto';
+  return String.raw`import { createHash, createPrivateKey, createPublicKey, randomUUID, sign, verify, type KeyObject } from 'node:crypto';
 import type { Request, RequestHandler } from 'express';
 import { idImpose, type Stockage } from './stockage.js';
 
@@ -81,8 +87,13 @@ export interface Services {
 export interface ReglagesServices {
   /** La clé privée de ce service (PEM) : il signe ses appels et ses messages. */
   clePrivee: string;
-  /** La clé publique (PEM) de chaque autre service du projet : ses appels et ses messages se vérifient avec elle. */
-  clesPubliques: Record<string, string | undefined>;
+  /**
+   * La clé publique (PEM) de chaque autre service du projet, ou plusieurs pendant une rotation : ses appels et ses
+   * messages se vérifient avec elles.
+   */
+  clesPubliques: Record<string, string | string[] | undefined>;
+  /** La politique et les clés révoquées, lues dans le .env ; sans elles, « classique ». */
+  securite?: SecuriteServices;
   /** Pour refuser une requête signée rejouée, même sur un autre exemplaire du serveur. */
   envois: { reserver(cle: string, empreinte: string): Promise<unknown> };
   boite: Stockage;
@@ -98,55 +109,170 @@ export interface ReglagesServices {
   horloge?: () => number;
 }
 
+/** L'enveloppe d'un appel (le nouveau format) ; les deux suivants, l'ancien format, lu en transition seulement. */
+const ENTETE_ENVELOPPE = 'x-humalis-enveloppe';
 const ENTETE_CHARGE = 'x-humalis-charge';
 const ENTETE_SIGNATURE = 'x-humalis-signature';
 const NOM_COOKIE = 'astratra_session';
 const CINQ_MINUTES = 5 * 60 * 1000;
 const SEPT_JOURS = 7 * 24 * 60 * 60 * 1000;
 const TRENTE_JOURS = 30 * 24 * 60 * 60 * 1000;
+/** L'usage signé avec chaque enveloppe (séparation des domaines : une enveloppe « service » ne vaut pour rien d'autre). */
+const USAGE = 'service';
+/** Le registre fermé de cette version : ES256 seul. Tout autre algorithme annoncé est refusé. */
+const ALGORITHMES = ['ES256'];
+const VERSION_ENVELOPPE = 1;
+
+export interface SecuriteServices {
+  politique: 'classique' | 'transition';
+  /** En transition : l'heure (ms) après laquelle l'ancien format est refusé. */
+  transitionJusqua?: number;
+  /** Les identifiants des clés refusées, même encore réglées (une clé compromise). */
+  revoquees?: string[];
+}
 
 type Verdict = { valid: true; value: Record<string, unknown> } | { valid: false };
+const REFUS: Verdict = { valid: false };
+
+/** L'identifiant d'une clé (« kid ») : l'empreinte SHA-256 de sa clé publique (SPKI, DER), en base64url, sur 96 bits. */
+export const idDeCle = (cle: KeyObject | string): string =>
+  createHash('sha256')
+    .update((typeof cle !== 'string' && cle.type === 'public' ? cle : createPublicKey(cle)).export({ type: 'spki', format: 'der' }))
+    .digest('base64url')
+    .slice(0, 16);
+
+/** Un morceau base64url canonique, ou null : aucun autre texte ne décode vers les mêmes octets. */
+const decoder = (morceau: string): Buffer | null => {
+  if (!/^[A-Za-z0-9_-]+$/.test(morceau)) return null;
+  const octets = Buffer.from(morceau, 'base64url');
+  return octets.toString('base64url') === morceau ? octets : null;
+};
+
+/** Ce que la signature couvre : l'étiquette, l'usage, l'en-tête et la charge encodés. */
+const entreeSignee = (entete: string, corps: string) => Buffer.from('astratra-envelope\0' + USAGE + '\0' + entete + '.' + corps, 'utf8');
+
+const signatureEs256Bonne = (entree: Buffer, cle: KeyObject, signature: Buffer): boolean => {
+  if (signature.length !== 64) return false;
+  try {
+    return verify('sha256', entree, { key: cle, dsaEncoding: 'ieee-p1363' }, signature);
+  } catch {
+    return false;
+  }
+};
 
 /**
- * La signature d'un service : sa charge (JSON, en base64url) et sa signature ES256 (P-256, IEEE P1363), sur la charge
- * elle-même. La charge dit qui appelle (« de »), qui est appelé (« vers ») et quand ; elle vaut cinq minutes.
+ * La signature d'un service : sa charge (JSON) dans une enveloppe « <en-tête>.<charge>.<signature> », en base64url.
+ * L'en-tête { v, u, alg, kid } est signé avec la charge (ES256, P-256, IEEE P1363). La charge dit qui appelle (« de »),
+ * qui est appelé (« vers ») et quand ; elle vaut cinq minutes. La clé (« kid ») appartient à un seul service : « de »
+ * doit être ce service-là.
  */
 function creerSignataire(reglages: ReglagesServices) {
   const privee = createPrivateKey(reglages.clePrivee);
-  const publiques = new Map<string, KeyObject>();
-  for (const [nom, pem] of Object.entries(reglages.clesPubliques)) if (pem) publiques.set(nom, createPublicKey(pem));
+  const monId = idDeCle(privee);
+  const securite: SecuriteServices = reglages.securite ?? { politique: 'classique' };
+  const revoquees = new Set(securite.revoquees ?? []);
+  if (revoquees.has(monId)) throw new Error('la clé de ce service est révoquée (HUMALIS_SECURITE_CLES_REVOQUEES) : donne-lui une nouvelle clé (npm run cle-service).');
+  /** kid → le service à qui la clé appartient, et la clé. */
+  const parId = new Map<string, { service: string; cle: KeyObject }>();
+  for (const [nom, pems] of Object.entries(reglages.clesPubliques)) {
+    for (const pem of pems === undefined ? [] : Array.isArray(pems) ? pems : [pems]) {
+      const cle = createPublicKey(pem);
+      const id = idDeCle(cle);
+      const deja = parId.get(id);
+      if (deja && deja.service !== nom) throw new Error('la même clé publique est donnée à deux services (« ' + deja.service + ' » et « ' + nom + ' ») : chaque service a sa propre clé.');
+      if (id === monId) throw new Error('la clé publique du serveur « ' + nom + ' » est celle de ce service : chaque service a sa propre clé.');
+      parId.set(id, { service: nom, cle });
+    }
+  }
   const maintenant = reglages.horloge ?? Date.now;
-  const signer = (charge: Record<string, unknown>) => {
-    const payload = Buffer.from(JSON.stringify({ ...charge, quand: maintenant() })).toString('base64url');
-    const signature = sign('sha256', Buffer.from(payload), { key: privee, dsaEncoding: 'ieee-p1363' }).toString('base64url');
-    return { payload, signature };
-  };
-  const verifier = (payload: string, signature: string): Verdict => {
+  const enTransition = () => securite.politique === 'transition' && typeof securite.transitionJusqua === 'number' && maintenant() <= securite.transitionJusqua;
+
+  /** La charge, une fois la signature vérifiée : « de » est le service de la clé, « vers » est ce service, et elle est récente. */
+  const lireCharge = (octets: Buffer, service: string): Verdict => {
     let charge: Record<string, unknown>;
     try {
-      charge = JSON.parse(Buffer.from(payload, 'base64url').toString('utf8')) as Record<string, unknown>;
+      charge = JSON.parse(octets.toString('utf8')) as Record<string, unknown>;
     } catch {
-      return { valid: false };
+      return REFUS;
     }
-    if (!charge || typeof charge !== 'object' || typeof charge.de !== 'string') return { valid: false };
-    const cle = publiques.get(charge.de);
-    if (!cle || charge.vers !== NOM_DU_SERVICE || typeof charge.quand !== 'number' || Math.abs(maintenant() - charge.quand) > CINQ_MINUTES) return { valid: false };
-    let bonne = false;
-    try {
-      bonne = verify('sha256', Buffer.from(payload), { key: cle, dsaEncoding: 'ieee-p1363' }, Buffer.from(signature, 'base64url'));
-    } catch {
-      bonne = false;
-    }
-    return bonne ? { valid: true, value: charge } : { valid: false };
+    if (!charge || typeof charge !== 'object' || Array.isArray(charge) || charge.de !== service) return REFUS;
+    if (charge.vers !== NOM_DU_SERVICE || typeof charge.quand !== 'number' || Math.abs(maintenant() - charge.quand) > CINQ_MINUTES) return REFUS;
+    return { valid: true, value: charge };
   };
+
+  /** Une enveloppe : version, usage, algorithme et clé viennent des réglages ; l'en-tête doit les annoncer tels quels. */
+  const ouvrir = (enveloppe: string): Verdict => {
+    if (typeof enveloppe !== 'string' || enveloppe.length === 0 || enveloppe.length > 2_000_000) return REFUS;
+    const parties = enveloppe.split('.');
+    if (parties.length !== 2 + ALGORITHMES.length) return REFUS;
+    const [entete, corps, signature] = parties as [string, string, string];
+    const octetsEntete = decoder(entete);
+    const octetsCorps = decoder(corps);
+    const octetsSignature = decoder(signature);
+    if (!octetsEntete || !octetsCorps || !octetsSignature) return REFUS;
+    let lu: Record<string, unknown>;
+    try {
+      lu = JSON.parse(octetsEntete.toString('utf8')) as Record<string, unknown>;
+    } catch {
+      return REFUS;
+    }
+    if (!lu || typeof lu !== 'object' || Array.isArray(lu) || Object.keys(lu).sort().join(',') !== 'alg,kid,u,v') return REFUS;
+    if (lu.v !== VERSION_ENVELOPPE || lu.u !== USAGE) return REFUS;
+    if (!Array.isArray(lu.alg) || lu.alg.length !== ALGORITHMES.length || lu.alg.some((a, i) => a !== ALGORITHMES[i])) return REFUS;
+    if (!Array.isArray(lu.kid) || lu.kid.length !== 1 || typeof lu.kid[0] !== 'string') return REFUS;
+    const id = lu.kid[0];
+    const connue = revoquees.has(id) ? undefined : parId.get(id);
+    if (!connue || !signatureEs256Bonne(entreeSignee(entete, corps), connue.cle, octetsSignature)) return REFUS;
+    return lireCharge(octetsCorps, connue.service);
+  };
+
+  /**
+   * L'ancien format (la charge et sa signature, sans algorithme ni clé nommés) : lu seulement en transition, avant la
+   * date de fin, avec les clés réglées non révoquées. La signature est vérifiée avant de lire la charge.
+   */
+  const ouvrirAncien = (payload: string, signature: string): Verdict => {
+    if (!enTransition()) return REFUS;
+    const octets = decoder(payload);
+    const octetsSignature = decoder(signature);
+    if (!octets || !octetsSignature) return REFUS;
+    for (const [id, { service, cle }] of parId) {
+      if (revoquees.has(id)) continue;
+      if (signatureEs256Bonne(Buffer.from(payload), cle, octetsSignature)) return lireCharge(octets, service);
+    }
+    return REFUS;
+  };
+
+  /** Scelle une charge ; en transition, la signe aussi dans l'ancien format, pour un service pas encore mis à jour. */
+  const sceller = (charge: Record<string, unknown>) => {
+    const entete = Buffer.from(JSON.stringify({ v: VERSION_ENVELOPPE, u: USAGE, alg: ALGORITHMES, kid: [monId] })).toString('base64url');
+    const corps = Buffer.from(JSON.stringify({ ...charge, quand: maintenant() })).toString('base64url');
+    const enveloppe = entete + '.' + corps + '.' + sign('sha256', entreeSignee(entete, corps), { key: privee, dsaEncoding: 'ieee-p1363' }).toString('base64url');
+    const ancien = enTransition() ? { payload: corps, signature: sign('sha256', Buffer.from(corps), { key: privee, dsaEncoding: 'ieee-p1363' }).toString('base64url') } : undefined;
+    return { enveloppe, ancien };
+  };
+
   return {
-    sign: signer,
-    headers: (charge: Record<string, unknown>, noms: { payload: string; signature: string }) => {
-      const { payload, signature } = signer(charge);
-      return { [noms.payload]: payload, [noms.signature]: signature };
+    sceller,
+    /** Les en-têtes d'un appel signé. */
+    entetes(charge: Record<string, unknown>): Record<string, string> {
+      const { enveloppe, ancien } = sceller(charge);
+      return { [ENTETE_ENVELOPPE]: enveloppe, ...(ancien ? { [ENTETE_CHARGE]: ancien.payload, [ENTETE_SIGNATURE]: ancien.signature } : {}) };
     },
-    verify: verifier,
-    verifyHeaders: (entetes: Record<string, string>, noms: { payload: string; signature: string }) => verifier(String(entetes[noms.payload] ?? ''), String(entetes[noms.signature] ?? '')),
+    /** Le corps d'un message signé. */
+    message(charge: Record<string, unknown>): Record<string, string> {
+      const { enveloppe, ancien } = sceller(charge);
+      return { enveloppe, ...(ancien ?? {}) };
+    },
+    /** Une requête : l'enveloppe, si elle est là, compte seule ; sinon l'ancien format (en transition seulement). */
+    verifierEntetes(entetes: Record<string, unknown>): Verdict {
+      if (entetes[ENTETE_ENVELOPPE] !== undefined) return ouvrir(String(entetes[ENTETE_ENVELOPPE]));
+      return ouvrirAncien(String(entetes[ENTETE_CHARGE] ?? ''), String(entetes[ENTETE_SIGNATURE] ?? ''));
+    },
+    /** Un message reçu : de même. */
+    verifierMessage(corps: { enveloppe?: unknown; payload?: unknown; signature?: unknown }): Verdict {
+      if (corps.enveloppe !== undefined) return ouvrir(String(corps.enveloppe));
+      return ouvrirAncien(String(corps.payload ?? ''), String(corps.signature ?? ''));
+    },
   };
 }
 
@@ -166,7 +292,7 @@ export function creerServices(reglages: ReglagesServices): Services {
   /** Une requête signée vers un autre service. Un refus (4xx) devient un RefusDuService, avec le message de l'autre service. */
   async function appeler(service: string, methode: string, chemin: string, corps: Record<string, unknown> | undefined, appel: Appel): Promise<Record<string, unknown>> {
     const charge = { de: NOM_DU_SERVICE, vers: service, methode, chemin, ...(corps ? { corps } : {}), ...(appel.jeton ? { jeton: appel.jeton } : {}), numero: randomUUID() };
-    const entetes = signataire.headers(charge, { payload: ENTETE_CHARGE, signature: ENTETE_SIGNATURE });
+    const entetes = signataire.entetes(charge);
     const reponse = await fetch(adresseDe(service) + chemin, {
       method: methode,
       headers: { accept: 'application/json', ...entetes, ...(corps ? { 'content-type': 'application/json' } : {}) },
@@ -221,11 +347,10 @@ export function creerServices(reglages: ReglagesServices): Services {
         if (!pris) continue;
         try {
           const charge = { de: NOM_DU_SERVICE, vers: String(pris.vers), methode: 'POST', chemin: '/humalis/messages', id: pris.id, message: pris.message, corps: pris.corps };
-          const { payload, signature } = signataire.sign(charge);
           const reponse = await fetch(adresseDe(String(pris.vers)) + '/humalis/messages', {
             method: 'POST',
             headers: { 'content-type': 'application/json', accept: 'application/json' },
-            body: JSON.stringify({ payload, signature }),
+            body: JSON.stringify(signataire.message(charge)),
             signal: AbortSignal.timeout(10_000),
           });
           if (!reponse.ok) throw new Error('réponse ' + reponse.status);
@@ -278,12 +403,12 @@ export function creerServices(reglages: ReglagesServices): Services {
       minuteur.unref?.();
     },
     verifier: (req, res, next) => {
-      if (req.headers[ENTETE_SIGNATURE] === undefined) {
+      if (req.headers[ENTETE_ENVELOPPE] === undefined && req.headers[ENTETE_SIGNATURE] === undefined) {
         next();
         return;
       }
       void (async () => {
-        const verdict = signataire.verifyHeaders(req.headers as Record<string, string>, { payload: ENTETE_CHARGE, signature: ENTETE_SIGNATURE });
+        const verdict = signataire.verifierEntetes(req.headers);
         const charge = (verdict.valid ? verdict.value : undefined) as { de?: unknown; methode?: unknown; chemin?: unknown; corps?: unknown; jeton?: unknown; numero?: unknown } | undefined;
         if (!verdict.valid || !charge || typeof charge.de !== 'string' || charge.methode !== req.method || charge.chemin !== req.originalUrl || typeof charge.numero !== 'string') {
           res.status(401).json({ erreur: 'signature de service refusée' });
@@ -311,8 +436,8 @@ export function creerServices(reglages: ReglagesServices): Services {
     },
     recevoir: (req, res, next) => {
       void (async () => {
-        const enveloppe = (req.body ?? {}) as { payload?: unknown; signature?: unknown };
-        const verdict = signataire.verify(String(enveloppe.payload ?? ''), String(enveloppe.signature ?? ''));
+        const recu = (req.body ?? {}) as { enveloppe?: unknown; payload?: unknown; signature?: unknown };
+        const verdict = signataire.verifierMessage(recu && typeof recu === 'object' ? recu : {});
         const charge = (verdict.valid ? verdict.value : undefined) as { de?: unknown; chemin?: unknown; id?: unknown; message?: unknown; corps?: unknown } | undefined;
         if (!verdict.valid || !charge || charge.chemin !== '/humalis/messages' || typeof charge.de !== 'string' || typeof charge.id !== 'string' || typeof charge.message !== 'string') {
           res.status(401).json({ erreur: 'signature de service refusée' });
