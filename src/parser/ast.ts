@@ -1,9 +1,9 @@
 import type { IconeDessinee } from '../icones-svg.js';
 import type { PartieChaine } from '../lexer/types.js';
-import type { Dessin3d, Etalonnage, FormeScene, LumiereIndirecte, Materiau, MesuresScene, RenduRealiste, MouvementJeu, ParDessusScene, PhysiqueJeu, PlaceEcran, Scene, SonJeu, TournerCamera, ValeurJeu, VueDessus } from './ast-jeux.js';
+import type { Dessin3d, Etalonnage, FormeScene, LumiereIndirecte, Vent, Materiau, MesuresScene, RenduRealiste, MouvementJeu, ParDessusScene, PhysiqueJeu, PlaceEcran, Scene, SonJeu, TournerCamera, ValeurJeu, VueDessus } from './ast-jeux.js';
 import type { SurCarteGraphique } from './ast-gpu.js';
 
-export type { Dessin3d, Etalonnage, FormeScene, LumiereIndirecte, Materiau, MesuresScene, RenduRealiste, MouvementJeu, ParDessusScene, PhysiqueJeu, PlaceEcran, Scene, SonJeu, TournerCamera, ValeurJeu, VueDessus } from './ast-jeux.js';
+export type { Dessin3d, Etalonnage, FormeScene, LumiereIndirecte, Vent, Materiau, MesuresScene, RenduRealiste, MouvementJeu, ParDessusScene, PhysiqueJeu, PlaceEcran, Scene, SonJeu, TournerCamera, ValeurJeu, VueDessus } from './ast-jeux.js';
 export type { SurCarteGraphique } from './ast-gpu.js';
 
 export interface Programme {
@@ -1123,7 +1123,8 @@ export type Instruction =
   | MesuresScene
   | RenduRealiste
   | Etalonnage
-  | LumiereIndirecte;
+  | LumiereIndirecte
+  | Vent;
 
 /** Une unité de durée : « 300 millisecondes », « 2 secondes », « 1 minute », « 1 heure ». */
 export type UniteDuree = 'milliseconde' | 'seconde' | 'minute' | 'heure';

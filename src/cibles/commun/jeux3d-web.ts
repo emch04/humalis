@@ -20,6 +20,9 @@ import { FLOU_DEFAUT, GLSL_CIEL_PIXELS_HD, GLSL_COPIE_PIXELS_HD, GLSL_PIXELS_HD,
 import { UNITES_SONDES, filtrerAccroche, versIndirecte } from './lumiere-indirecte.js';
 import { wgslSuitSoleil, BUDGET_SUIT, REGLAGES_SUIT, PONCTUELLES_SUIT, GROUPE_SUIT } from './suit-soleil.js';
 import { versEcran } from './reflets-ecran.js';
+import { RUGOSITE_VERNIS, TAILLE_MATIERE_FINE, remplacementsFines } from './matieres-fines.js';
+import { remplacementsVent } from './vent.js';
+import { GLSL_EAU_PIXELS_HD_VENT, GLSL_EAU_PIXELS_VENT, GLSL_EAU_SOMMETS_VENT } from './eau.js';
 import { nomLumiereScene } from '../../ri/lumiere/hlum.js';
 import { CASES_EAU, GLSL_EAU_PIXELS, GLSL_EAU_PIXELS_HD, GLSL_EAU_SOMMETS } from './eau.js';
 import { GLSL_RAYONS_PIXELS, glslRayonsComposition } from './rayons.js';
@@ -144,7 +147,8 @@ function construireHmodDepuisJson(json, octets) {
   const e = ([o, n]) => new Uint32Array(octets, debut + o, n);
   return {
     ...json,
-    primitives: json.maillages.map((liste) => liste.map((p) => ({ ...p, P: f(p.positions), N: f(p.normales), U: f(p.uvs), U2: p.uvs2 ? f(p.uvs2) : null, I: e(p.indices), J: p.articulations ? f(p.articulations) : null, W: p.poids ? f(p.poids) : null }))),
+    primitives: json.maillages.map((liste) => liste.map((p) => ({ ...p, P: f(p.positions), N: f(p.normales), U: f(p.uvs), U2: p.uvs2 ? f(p.uvs2) : null, I: e(p.indices), J: p.articulations ? f(p.articulations) : null, W: p.poids ? f(p.poids) : null }))), // @!vent
+    primitives: json.maillages.map((liste) => liste.map((p) => ({ ...p, P: f(p.positions), N: f(p.normales), U: f(p.uvs), U2: p.uvs2 ? f(p.uvs2) : null, I: e(p.indices), J: p.articulations ? f(p.articulations) : null, W: p.poids ? f(p.poids) : null, PL: p.plie ? f(p.plie) : null }))), // @vent
     inverses: json.peaux.map((s) => f(s.inverses)),
     pistes: json.animations.map((a) => ({ ...a, canaux: a.canaux.map((c) => ({ ...c, T: f(c.temps), V: f(c.valeurs) })) })),
     blobs: typeof Blob === 'undefined' ? [] : json.images.map((im) => new Blob([new Uint8Array(octets, debut + im.debut, im.longueur)], { type: im.type })),
@@ -383,7 +387,8 @@ function lireHmod(octets, adresse) {
   const e = ([o, n]) => new Uint32Array(octets, debut + o, n);
   return {
     ...json,
-    primitives: json.maillages.map((liste) => liste.map((p) => ({ ...p, P: f(p.positions), N: f(p.normales), U: f(p.uvs), U2: p.uvs2 ? f(p.uvs2) : null, I: e(p.indices), J: p.articulations ? f(p.articulations) : null, W: p.poids ? f(p.poids) : null }))),
+    primitives: json.maillages.map((liste) => liste.map((p) => ({ ...p, P: f(p.positions), N: f(p.normales), U: f(p.uvs), U2: p.uvs2 ? f(p.uvs2) : null, I: e(p.indices), J: p.articulations ? f(p.articulations) : null, W: p.poids ? f(p.poids) : null }))), // @!vent
+    primitives: json.maillages.map((liste) => liste.map((p) => ({ ...p, P: f(p.positions), N: f(p.normales), U: f(p.uvs), U2: p.uvs2 ? f(p.uvs2) : null, I: e(p.indices), J: p.articulations ? f(p.articulations) : null, W: p.poids ? f(p.poids) : null, PL: p.plie ? f(p.plie) : null }))), // @vent
     inverses: json.peaux.map((s) => f(s.inverses)),
     pistes: json.animations.map((a) => ({ ...a, canaux: a.canaux.map((c) => ({ ...c, T: f(c.temps), V: f(c.valeurs) })) })),
     blobs: typeof Blob === 'undefined' ? [] : json.images.map((im) => new Blob([new Uint8Array(octets, debut + im.debut, im.longueur)], { type: im.type })),
@@ -795,7 +800,8 @@ function programme(gl, sommets, pixels) {
   const u = {};
   const n = gl.getProgramParameter(p, gl.ACTIVE_UNIFORMS);
   for (let i = 0; i < n; i++) { const nom = gl.getActiveUniform(p, i).name.replace(/\[0\]$/, ''); u[nom] = gl.getUniformLocation(p, nom); }
-  return { p, u };
+  return { p, u }; // @!sources
+  return { p, u, sommets, pixels }; // @sources
 }
 function tamponDe(gl, g) {
   const vao = gl.createVertexArray();
@@ -838,15 +844,86 @@ function estMatiereMain(mat) {
 }
 /** Les ${TAILLE_MATIERE} vec4 de la matière (même ordre que nuanceurs.ts) : UV de chaque texture, lueur, occlusion, alpha. */
 function remplirMatiere(o) {
-  const v = new Float32Array(${TAILLE_MATIERE * 4});
+  const v = new Float32Array(${TAILLE_MATIERE * 4}); // @!fines
+  const v = new Float32Array(o.fines ? ${TAILLE_MATIERE_FINE * 4} : ${TAILLE_MATIERE * 4}); // @fines
   TEXTURES_MATIERE.forEach((nom, k) => {
     const t = o.transformations?.[nom] ?? [o.rep, 0, 0, 0, o.rep, 0];
     v.set([t[0], t[1], t[2], o.uv2?.includes(nom) ? 1 : 0, t[3], t[4], t[5], 0], k * 8);
   });
   v.set([o.lueur[0], o.lueur[1], o.lueur[2], o.aTexLueur ? 1 : 0], 40);
   v.set([o.forceOcclusion, o.mode, o.seuil, o.alpha], 44);
+  if (o.fines) v.set(o.fines, ${TAILLE_MATIERE * 4}); // @fines
   return v;
 }
+// @fines:debut
+// Les matières fines (palier R4) : vernis, velours, translucidité. Leurs programmes sont ceux de la matière (R1) que la
+// scène a choisis (haute dynamique, lumière indirecte, lieux de reflets, reflets à l'écran), passés par les
+// remplacements de la variante « fines », au premier matériau qui en a besoin.
+const FINES_GLSL = ${chaine('§FINES_GLSL§')};
+function finesGlsl(source) {
+  return FINES_GLSL.reduce((s, [avant, apres]) => s.split(avant).join(apres), source);
+}
+/** Vrai si un matériau écrit à la main porte un vernis, un velours ou une translucidité (phrase 71). */
+function estFineMain(mat) {
+  return !!mat && (mat.vn !== undefined || mat.ve !== undefined || mat.tl !== undefined || mat.rf !== undefined);
+}
+/** Vrai si un matériau d'un modèle (.hmod version 3) porte un vernis, un velours ou une translucidité. */
+function estFineModele(mat) {
+  return !!mat && (mat.vernis !== undefined || mat.velours !== undefined || mat.translucidite !== undefined || mat.refraction !== undefined);
+}
+/** Les quatre vec4 de plus (12 à 15) : vernis (force, rugosité), velours (teinte, rugosité), translucidité (force, épaisseur), réfraction (indice, épaisseur). */
+function finesDe(vernis, rugositeVernis, teinte, rugositeVelours, translucidite, epaisseur, refraction) {
+  return [vernis, rugositeVernis, 0, 0, teinte[0], teinte[1], teinte[2], rugositeVelours, translucidite, epaisseur, 0, 0, refraction, epaisseur, 0, 0];
+}
+/** Vrai pour un transparent qui tord ce qu'on voit au travers (palier R4c) : son indice est dans le vec4 15. */
+function refringent(mt) {
+  return mt.mode === 2 && mt.v.length > ${TAILLE_MATIERE_FINE * 4 - 12} && mt.v[60] > 1;
+}
+/** Les programmes « fins » d'une matière, refaits si la scène a changé ceux de la matière (lieux, sondes). */
+function matiereFine(gl, mx) {
+  if (mx.fine?.de !== mx.formes) {
+    const fin = (q) => programme(gl, q.sommets, finesGlsl(q.pixels));
+    mx.fine = { de: mx.formes, formes: fin(mx.formes), formesPeau: fin(mx.formesPeau), formesInst: fin(mx.formesInst), ombre: mx.ombre, ombrePeau: mx.ombrePeau, ombreInst: mx.ombreInst };
+    const i = gl.getUniformBlockIndex(mx.fine.formesPeau.p, 'OsHumalis');
+    if (i !== gl.INVALID_INDEX) gl.uniformBlockBinding(mx.fine.formesPeau.p, i, 0);
+  }
+  return mx.fine;
+}
+// @fines:fin
+// @vent:debut
+// Le vent (palier R4d, phrase 72) : les modèles « avec feuillage » plient, leurs ombres aussi (choix C18). Les programmes
+// « vent » sont ceux de la scène, passés par les remplacements de la variante « vent », au premier modèle qui en a besoin.
+const VENT_GLSL = ${chaine('§VENT_GLSL§')};
+function ventGlsl(source) {
+  return VENT_GLSL.reduce((s, [avant, apres]) => s.split(avant).join(apres), source);
+}
+function programmeVent(gl, prog) {
+  if (!prog.vent) prog.vent = programme(gl, ventGlsl(prog.sommets), prog.pixels);
+  return prog.vent;
+}
+/** La peinture de ce qui plie (le rouge des sommets, peint dans Blender), attachée au tampon au premier besoin. */
+function lierPlie(gl, t, p) {
+  if (t.plie !== undefined) return;
+  t.plie = null;
+  if (!p.PL) return;
+  gl.bindVertexArray(t.vao);
+  const b = gl.createBuffer();
+  t.buffers.push(b);
+  gl.bindBuffer(gl.ARRAY_BUFFER, b);
+  gl.bufferData(gl.ARRAY_BUFFER, p.PL, gl.STATIC_DRAW);
+  gl.enableVertexAttribArray(9);
+  gl.vertexAttribPointer(9, 1, gl.FLOAT, false, 0, 0);
+  gl.bindVertexArray(null);
+  t.plie = b;
+}
+/** Les uniformes du vent d'un modèle : direction et force ; temps, boîte et peinture ; place et échelle. */
+function lierVent(gl, u, vent, temps, modele, p, place, echelle) {
+  const b = modele.boite ?? { min: [0, 0, 0], max: [0, 1, 0] };
+  gl.uniform4f(u.uVent, vent.x, vent.z, vent.f, 0);
+  gl.uniform4f(u.uVent2, temps, b.min[1], b.max[1], p.PL ? 1 : 0);
+  gl.uniform4f(u.uVent3, place[0], place[1], place[2], echelle);
+}
+// @vent:fin
 /** Les UV des programmes « matière » : les deux jeux à la suite (u, v, u2, v2) ; le second reprend le premier s'il manque. */
 function uv4De(U, U2) {
   const n = Math.floor(U.length / 2);
@@ -1698,6 +1775,7 @@ function dessiner(m, etat, options, listeBrute, toile) {
   if (m.sondes && m.sondes.suivre && cielForme && cielForme.he !== undefined) m.sondes.suivre(nombre(cielForme.he, 12), dirSoleil, couleurSoleil.map((v) => v * forceSoleil), clamp(nombre(cielForme.nu, 0), 0, 1)); // @suitsoleil
 
   const temps = etat.pas / 60;
+  m.vent = options.vent; // @vent
   // Évaluation des poses d'animation une seule fois par image (partagée entre ombres et couleur).
   const dtAnim = etat.dernierPasAnim === undefined ? 0 : Math.max(0, (etat.pas - etat.dernierPasAnim) / 60);
   etat.dernierPasAnim = etat.pas;
@@ -1796,8 +1874,11 @@ function dessiner(m, etat, options, listeBrute, toile) {
   // La matière (palier R1) : null pour un matériau sans lueur, occlusion, alpha, double face ni UV déplacées, qui garde
   // les programmes d'avant. Sinon les ${TAILLE_MATIERE} vec4 du programme « matière », son mode d'alpha et ses textures.
   const matiereMain = (mat, couleurLin, zone) => {
-    if (!estMatiereMain(mat)) return null;
-    const mx = m.preparerMatiere();
+    if (!estMatiereMain(mat)) return null; // @!fines
+    const fine = estFineMain(mat); // @fines
+    if (!estMatiereMain(mat) && !fine) return null; // @fines
+    const mx = m.preparerMatiere(); // @!fines
+    const mx = fine ? matiereFine(gl, m.preparerMatiere()) : m.preparerMatiere(); // @fines
     const force = Math.max(0, nombre(mat.lu, 0));
     const lumiere = mat.lc !== undefined ? lineaire(mat.lc, couleurLin) : couleurLin;
     const transparence = mat.tr !== undefined ? clamp(nombre(mat.tr, 0), 0, 1) : 0;
@@ -1805,11 +1886,15 @@ function dessiner(m, etat, options, listeBrute, toile) {
     const mode = mat.tr !== undefined ? 2 : mat.dc ? 1 : 0;
     if (mat.t) m.acquerirRessource(zone, 'textures', mat.t);
     const tex = mat.t ? m.texture(mat.t, mat.t, m.blanc, zone) : null;
-    return { mx, mode, doubleFace: true, tex, texLueur: null, occlusion: null, v: remplirMatiere({ rep, lueur: lumiere.map((c) => c * force), aTexLueur: false, forceOcclusion: 0, mode, seuil: mat.dc ? 0.5 : 0, alpha: 1 - transparence }) };
+    return { mx, mode, doubleFace: true, tex, texLueur: null, occlusion: null, v: remplirMatiere({ rep, lueur: lumiere.map((c) => c * force), aTexLueur: false, forceOcclusion: 0, mode, seuil: mat.dc ? 0.5 : 0, alpha: 1 - transparence }) }; // @!fines
+    return { mx, mode, doubleFace: true, tex, texLueur: null, occlusion: null, v: remplirMatiere({ rep, lueur: lumiere.map((c) => c * force), aTexLueur: false, forceOcclusion: 0, mode, seuil: mat.dc ? 0.5 : 0, alpha: 1 - transparence, fines: fine ? finesDe(clamp(nombre(mat.vn, 0), 0, 1), ${RUGOSITE_VERNIS}, couleurLin.map((c) => c * clamp(nombre(mat.ve, 0), 0, 1)), mat.r !== undefined ? nombre(mat.r, 0.5) : 0.5, clamp(nombre(mat.tl, 0), 0, 1), 0.1, nombre(mat.rf, 1.5)) : null }) }; // @fines
   };
   const matiereModele = (mat, adresse, modele, zone) => {
-    if (!estMatiereModele(mat)) return null;
-    const mx = m.preparerMatiere();
+    if (!estMatiereModele(mat)) return null; // @!fines
+    const fine = estFineModele(mat); // @fines
+    if (!estMatiereModele(mat) && !fine) return null; // @fines
+    const mx = m.preparerMatiere(); // @!fines
+    const mx = fine ? matiereFine(gl, m.preparerMatiere()) : m.preparerMatiere(); // @fines
     const image = (idx) => {
       if (idx === undefined) return null;
       const cle = adresse + '#image' + idx;
@@ -1818,12 +1903,14 @@ function dessiner(m, etat, options, listeBrute, toile) {
     };
     const force = mat.forceLueur ?? 1;
     const lueur = (mat.lueur ?? [0, 0, 0]).map((c) => c * force);
-    const mode = mat.alpha === 'melange' ? 2 : mat.alpha === 'decoupe' ? 1 : 0;
+    const mode = mat.alpha === 'melange' ? 2 : mat.alpha === 'decoupe' ? 1 : 0; // @!fines
+    const mode = mat.alpha === 'melange' || (fine && mat.transparence !== undefined) ? 2 : mat.alpha === 'decoupe' ? 1 : 0; // @fines
     const aTexLueur = mat.lueur !== undefined && mat.textureLueur !== undefined;
     return {
       mx, mode, doubleFace: mat.doubleFace === true,
       tex: image(mat.texture), texLueur: aTexLueur ? image(mat.textureLueur) : null, occlusion: image(mat.occlusion),
-      v: remplirMatiere({ rep: 1, transformations: mat.transformations, uv2: mat.uv2, lueur, aTexLueur, forceOcclusion: mat.occlusion !== undefined ? (mat.forceOcclusion ?? 1) : 0, mode, seuil: mode === 1 ? (mat.seuil ?? 0.5) : 0, alpha: mat.couleur?.[3] ?? 1 }),
+      v: remplirMatiere({ rep: 1, transformations: mat.transformations, uv2: mat.uv2, lueur, aTexLueur, forceOcclusion: mat.occlusion !== undefined ? (mat.forceOcclusion ?? 1) : 0, mode, seuil: mode === 1 ? (mat.seuil ?? 0.5) : 0, alpha: mat.couleur?.[3] ?? 1 }), // @!fines
+      v: remplirMatiere({ rep: 1, transformations: mat.transformations, uv2: mat.uv2, lueur, aTexLueur, forceOcclusion: mat.occlusion !== undefined ? (mat.forceOcclusion ?? 1) : 0, mode, seuil: mode === 1 ? (mat.seuil ?? 0.5) : 0, alpha: (mat.couleur?.[3] ?? 1) * (1 - (mat.transparence ?? 0)), fines: fine ? finesDe(mat.vernis ?? 0, mat.rugositeVernis ?? ${RUGOSITE_VERNIS}, mat.couleurVelours ?? [0, 0, 0], mat.rugositeVelours ?? mat.rugosite ?? 0.5, mat.translucidite ?? 0, mat.epaisseur ?? 0.1, mat.refraction ?? 1.5) : null }), // @fines
     };
   };
   /** La passe d'ombre d'un matériau découpé : l'alpha de son image et le seuil. */
@@ -1913,7 +2000,9 @@ function dessiner(m, etat, options, listeBrute, toile) {
                 envoyerOs(modele, noeud.peau, mondes);
                 gl.uniformMatrix4fv(uo.uModele, false, racine);
               } else {
-                const uo = utiliserOmbre(decoupe ? mt.mx.ombre : m.ombre);
+                const uo = utiliserOmbre(decoupe ? mt.mx.ombre : m.ombre); // @!vent
+                const uo = utiliserOmbre(f.fe && options.vent ? programmeVent(gl, decoupe ? mt.mx.ombre : m.ombre) : decoupe ? mt.mx.ombre : m.ombre); // @vent
+                if (f.fe && options.vent) { lierVent(gl, uo, options.vent, temps, modele, p, position, e); lierPlie(gl, t, p); } // @vent
                 if (decoupe) lierOmbreDecoupe(uo, mt);
                 gl.uniformMatrix4fv(uo.uModele, false, multiplier(racine, mondes[i]));
               }
@@ -1933,13 +2022,15 @@ function dessiner(m, etat, options, listeBrute, toile) {
                 const mt = matiereModele(mod.materiaux[p.materiau], adr, mod, f.$z ?? '__global__');
                 if (mt && mt.mode === 2) return;
                 const decoupe = mt && mt.v[46] > 0;
-                const uo = utiliserOmbre(decoupe ? mt.mx.ombreInst : m.ombreInst);
+                const uo = utiliserOmbre(decoupe ? mt.mx.ombreInst : m.ombreInst); // @!vent
+                const uo = utiliserOmbre(f.fe && options.vent ? programmeVent(gl, decoupe ? mt.mx.ombreInst : m.ombreInst) : decoupe ? mt.mx.ombreInst : m.ombreInst); // @vent
                 if (decoupe) lierOmbreDecoupe(uo, mt);
                 gl.uniformMatrix4fv(uo.uModele, false, mondes[i]);
                 const cle = adr + '#' + noeud.maillage + '#' + kk + '#inst' + (mt ? '#r1' : '');
                 let t = m.tampons.get(cle);
                 if (!t) { t = tamponDe(gl, { p: p.P, n: p.N, u: p.U, i: p.I, u4: mt ? uv4De(p.U, p.U2) : undefined }); m.tampons.set(cle, t); }
                 lierVboInstances(gl, t, gpu.vbo);
+                if (f.fe && options.vent) { lierVent(gl, uo, options.vent, temps, mod, p, [0, 0, 0], 1); lierPlie(gl, t, p); } // @vent
                 gl.drawElementsInstanced(gl.TRIANGLES, t.n, gl.UNSIGNED_INT, 0, gpu.nb);
                 appels++; triangles += (t.n / 3) * gpu.nb; // @mesures
               });
@@ -1957,7 +2048,8 @@ function dessiner(m, etat, options, listeBrute, toile) {
   }
 
   const rayonsBrouillard = Boolean(brouillard && brouillard.ra && cascades); // @eau
-  const cibleEau = (eaux.length || rayonsBrouillard) && !m.chaine ? cibleScenePourEau(m, largeur, hauteur) : null; // @eau
+  const cibleEau = (eaux.length || rayonsBrouillard) && !m.chaine ? cibleScenePourEau(m, largeur, hauteur) : null; // @!fines // @eau
+  const cibleEau = (eaux.length || rayonsBrouillard || m.refractionVue) && !m.chaine ? cibleScenePourEau(m, largeur, hauteur) : null; // @fines // @eau
   if (cibleEau) gl.bindFramebuffer(gl.FRAMEBUFFER, cibleEau.fbo); // @eau
   gl.viewport(0, 0, largeur, hauteur);
   const fond = options.fond ? lineaire(options.fond(), [0, 0, 0]).map((v) => Math.pow(v, 1 / 2.2)) : null;
@@ -2063,6 +2155,16 @@ function dessiner(m, etat, options, listeBrute, toile) {
       return u;
     };
     const lierMatiere = (u, mt) => {
+      // @fines:debut
+      // La réfraction (palier R4c) : la taille de la copie de la scène, son espace, et les axes de la caméra.
+      if (fondRefraction && refringent(mt)) {
+        mt.v.set([fondRefraction.l, fondRefraction.h, fondRefraction.lineaire ? 1 : 0, 1, vue[0], vue[4], vue[8], 0, vue[1], vue[5], vue[9], 0], ${TAILLE_MATIERE * 4 + 16});
+        gl.activeTexture(gl.TEXTURE7);
+        gl.bindTexture(gl.TEXTURE_2D, fondRefraction.couleur);
+        gl.uniform1i(u.uFondRefraction, 7);
+        gl.activeTexture(gl.TEXTURE0);
+      }
+      // @fines:fin
       gl.uniform4fv(u.uMatiere, mt.v);
       gl.activeTexture(gl.TEXTURE8);
       gl.bindTexture(gl.TEXTURE_2D, mt.texLueur ?? m.blanc);
@@ -2072,6 +2174,7 @@ function dessiner(m, etat, options, listeBrute, toile) {
     };
     // Les transparents de cette passe : dessinés après les opaques, triés (vide pour une scène sans transparence).
     const transparents = [];
+    let fondRefraction = null; // @fines
     const distanceA = (p) => Math.hypot(p[0] - oeil[0], p[1] - oeil[1], p[2] - oeil[2]);
     const materiau = (u, couleur, metal, rugosite, tex, opts = null) => {
       gl.uniform4fv(u.uCouleur, [...couleur, 1]);
@@ -2144,7 +2247,8 @@ function dessiner(m, etat, options, listeBrute, toile) {
           gl.drawElements(gl.TRIANGLES, g.n, gl.UNSIGNED_INT, 0);
           appels++; triangles += g.n / 3; // @mesures
         };
-        if (mt && mt.mode === 2) transparents.push({ d: distanceA(position), doubleFace: mt.doubleFace, dessiner: tracerForme });
+        if (mt && mt.mode === 2) transparents.push({ d: distanceA(position), doubleFace: mt.doubleFace, dessiner: tracerForme }); // @!fines
+        if (mt && mt.mode === 2) transparents.push({ d: distanceA(position), doubleFace: mt.doubleFace, rf: refringent(mt), dessiner: tracerForme }); // @fines
         else tracerForme();
       } else if (f.g === 'terrain') {
         const infoT = tuilesParTerrain.get(f);
@@ -2188,7 +2292,10 @@ function dessiner(m, etat, options, listeBrute, toile) {
             m.acquerirRessource(zProp, 'tampons', cle);
             const placement = estPeau ? racine : multiplier(racine, mondes[i]);
             const tracerPrimitive = () => {
-            const u = utiliserFormes(estPeau ? (mt ? mt.mx.formesPeau : m.formesPeau) : (mt ? mt.mx.formes : m.formes));
+            const u = utiliserFormes(estPeau ? (mt ? mt.mx.formesPeau : m.formesPeau) : (mt ? mt.mx.formes : m.formes)); // @!vent
+            const venteux = Boolean(f.fe && options.vent && !estPeau); // @vent
+            const u = utiliserFormes(estPeau ? (mt ? mt.mx.formesPeau : m.formesPeau) : venteux ? programmeVent(gl, mt ? mt.mx.formes : m.formes) : (mt ? mt.mx.formes : m.formes)); // @vent
+            if (venteux) { lierVent(gl, u, options.vent, temps, modele, p, position, e); lierPlie(gl, t, p); } // @vent
             gl.uniform1f(u.uRecoitOmbre, recoitOmbre);
             if (estPeau) {
               // Peau GPU : les sommets statiques sont déformés sur la carte graphique par l'UBO d'os.
@@ -2211,7 +2318,8 @@ function dessiner(m, etat, options, listeBrute, toile) {
             gl.drawElements(gl.TRIANGLES, t.n, gl.UNSIGNED_INT, 0);
             appels++; triangles += t.n / 3; compterModele(adresse, t.n / 3, 1); // @mesures
             };
-            if (mt && mt.mode === 2) transparents.push({ d: distanceA(placerPoint(placement, centrePrimitive(p))), doubleFace: mt.doubleFace, dessiner: tracerPrimitive });
+            if (mt && mt.mode === 2) transparents.push({ d: distanceA(placerPoint(placement, centrePrimitive(p))), doubleFace: mt.doubleFace, dessiner: tracerPrimitive }); // @!fines
+            if (mt && mt.mode === 2) transparents.push({ d: distanceA(placerPoint(placement, centrePrimitive(p))), doubleFace: mt.doubleFace, rf: refringent(mt), dessiner: tracerPrimitive }); // @fines
             else tracerPrimitive();
           });
         });
@@ -2231,7 +2339,9 @@ function dessiner(m, etat, options, listeBrute, toile) {
               if (!t) { t = tamponDe(gl, { p: p.P, n: p.N, u: p.U, i: p.I, u4: mt ? uv4De(p.U, p.U2) : undefined }); m.tampons.set(cle, t); }
               m.acquerirRessource(zProp, 'tampons', cle);
               const tracerInstances = () => {
-              const u = utiliserFormes(mt ? mt.mx.formesInst : m.formesInst);
+              const u = utiliserFormes(mt ? mt.mx.formesInst : m.formesInst); // @!vent
+              const u = utiliserFormes(f.fe && options.vent ? programmeVent(gl, mt ? mt.mx.formesInst : m.formesInst) : (mt ? mt.mx.formesInst : m.formesInst)); // @vent
+              if (f.fe && options.vent) { lierVent(gl, u, options.vent, temps, mod, p, [0, 0, 0], 1); lierPlie(gl, t, p); } // @vent
               gl.uniform1f(u.uRecoitOmbre, recoitOmbre);
               placer(u, mondes[i]);
               const c = mat ? mat.couleur : [0.8, 0.8, 0.8, 1];
@@ -2251,7 +2361,8 @@ function dessiner(m, etat, options, listeBrute, toile) {
               appels++; triangles += (t.n / 3) * gpu.nb; compterModele(adr, t.n / 3, gpu.nb); // @mesures
               };
               // Un lot transparent est trié d'un bloc, à la place de sa forme (ses instances ne sont pas triées entre elles).
-              if (mt && mt.mode === 2) transparents.push({ d: distanceA(position), doubleFace: mt.doubleFace, dessiner: tracerInstances });
+              if (mt && mt.mode === 2) transparents.push({ d: distanceA(position), doubleFace: mt.doubleFace, dessiner: tracerInstances }); // @!fines
+              if (mt && mt.mode === 2) transparents.push({ d: distanceA(position), doubleFace: mt.doubleFace, rf: refringent(mt), dessiner: tracerInstances }); // @fines
               else tracerInstances();
             });
           });
@@ -2285,6 +2396,9 @@ function dessiner(m, etat, options, listeBrute, toile) {
     // mélangés, sans écrire la profondeur. Une face double dessine son dos avant sa face. Rien à faire sans eux.
     if (transparents.length) {
       trierTransparents(transparents);
+      // La réfraction (palier R4c) : la scène opaque est recopiée une fois, avant les verres qui la lisent. // @fines // @eau
+      if (transparents.some((t) => t.rf)) m.refractionVue = true; // @fines // @eau
+      if (principale && transparents.some((t) => t.rf)) fondRefraction = copierFondRefraction(m); // @fines // @eau
       progActif = null;
       gl.enable(gl.DEPTH_TEST);
       gl.enable(gl.BLEND);
@@ -2790,6 +2904,26 @@ function cibleScenePourEau(m, l, h) {
   m.cibleEau = cibleEauDe(m.gl, m.cibleEau, l, h, false);
   return m.cibleEau;
 }
+// @fines:debut
+/**
+ * La réfraction (palier R4c, choix C12) : la scène opaque, déjà dessinée hors écran (ou dans la chaîne du rendu
+ * réaliste), recopiée pour les verres. Au premier tour, la scène est encore à l'écran : les verres gardent le mélange.
+ */
+function copierFondRefraction(m) {
+  const gl = m.gl;
+  const source = gl.getParameter(gl.FRAMEBUFFER_BINDING);
+  if (!source) return null;
+  const hd = Boolean(m.chaine);
+  const [vx, vy, l, h] = gl.getParameter(gl.VIEWPORT);
+  m.copieRefraction = cibleEauDe(gl, m.copieRefraction, l, h, hd);
+  gl.bindFramebuffer(gl.READ_FRAMEBUFFER, source);
+  gl.bindFramebuffer(gl.DRAW_FRAMEBUFFER, m.copieRefraction.fbo);
+  gl.blitFramebuffer(vx, vy, vx + l, vy + h, 0, 0, l, h, gl.COLOR_BUFFER_BIT, gl.NEAREST);
+  gl.bindFramebuffer(gl.FRAMEBUFFER, source);
+  gl.viewport(vx, vy, l, h);
+  return { couleur: m.copieRefraction.couleur, l, h, lineaire: hd };
+}
+// @fines:fin
 /** La grille de l'eau : (N + 1)² sommets entre 0 et 1. */
 function grilleEau(gl) {
   const n = ${CASES_EAU};
@@ -2828,7 +2962,10 @@ function dessinerEaux(m, eaux, vp, oeil, temps, r) {
   gl.bindFramebuffer(gl.FRAMEBUFFER, source);
   gl.viewport(vx, vy, l, h);
   m.programmesEau ??= {};
-  const prog = (m.programmesEau[hd ? 'hd' : 'ldr'] ??= programme(gl, EAU_SOMMETS, hd ? EAU_PIXELS_HD : EAU_PIXELS));
+  const prog = (m.programmesEau[hd ? 'hd' : 'ldr'] ??= programme(gl, EAU_SOMMETS, hd ? EAU_PIXELS_HD : EAU_PIXELS)); // @!vent
+  // Le vent (palier R4d, choix C16) : les vagues suivent sa direction, leur hauteur × (0,5 + force). // @vent
+  const vent = m.vent; // @vent
+  const prog = vent ? (m.programmesEau[hd ? 'hd-vent' : 'ldr-vent'] ??= programme(gl, EAU_SOMMETS_VENT, hd ? EAU_PIXELS_HD_VENT : EAU_PIXELS_VENT)) : (m.programmesEau[hd ? 'hd' : 'ldr'] ??= programme(gl, EAU_SOMMETS, hd ? EAU_PIXELS_HD : EAU_PIXELS)); // @vent
   m.grilleEau ??= grilleEau(gl);
   const u = prog.u;
   gl.useProgram(prog.p);
@@ -2860,7 +2997,9 @@ function dessinerEaux(m, eaux, vp, oeil, temps, r) {
   for (const e of eaux) {
     gl.uniform3f(u.uPlace, nombre(e.x), nombre(e.y), nombre(e.z));
     gl.uniform2f(u.uTaille, Math.max(0.01, nombre(e.l, 10)), Math.max(0.01, nombre(e.p, 10)));
-    gl.uniform1f(u.uForce, clamp(nombre(e.vg, 0.2), 0, 1));
+    gl.uniform1f(u.uForce, clamp(nombre(e.vg, 0.2), 0, 1)); // @!vent
+    gl.uniform1f(u.uForce, clamp(nombre(e.vg, 0.2), 0, 1) * (vent ? 0.5 + vent.f : 1)); // @vent
+    if (vent) { const a = Math.atan2(vent.z, vent.x) - Math.atan2(0.6, 0.8); gl.uniform2f(u.uVentEau, Math.cos(a), Math.sin(a)); } // @vent
     gl.uniform3fv(u.uCouleurEau, lineaire(e.c, [0.03, 0.16, 0.17]));
     gl.drawElements(gl.TRIANGLES, m.grilleEau.n, gl.UNSIGNED_INT, 0);
   }
@@ -2885,6 +3024,9 @@ function presenterCibleEau(m, cible, largeur, hauteur) {
 const EAU_SOMMETS = ${JSON.stringify(GLSL_EAU_SOMMETS)};
 const EAU_PIXELS = ${JSON.stringify(GLSL_EAU_PIXELS)};
 const EAU_PIXELS_HD = ${JSON.stringify(GLSL_EAU_PIXELS_HD)};
+const EAU_SOMMETS_VENT = ${JSON.stringify(GLSL_EAU_SOMMETS_VENT)}; // @vent
+const EAU_PIXELS_VENT = ${JSON.stringify(GLSL_EAU_PIXELS_VENT)}; // @vent
+const EAU_PIXELS_HD_VENT = ${JSON.stringify(GLSL_EAU_PIXELS_HD_VENT)}; // @vent
 // @eau:fin
 // @indirecte:debut
 /** Un demi-flottant en nombre, et l'inverse (la lumière indirecte se range en demi-flottants). */
@@ -3321,6 +3463,8 @@ export function scene3dHumalis(toile, options) {
   .replaceAll(JSON.stringify('§SOMMETS_PEAU_R1§'), JSON.stringify(GLSL_SOMMETS_PEAU_R1))
   .replaceAll(JSON.stringify('§SOMMETS_INSTANCES_R1§'), JSON.stringify(GLSL_SOMMETS_INSTANCES_R1))
   .replaceAll(JSON.stringify('§PIXELS_R1§'), JSON.stringify(GLSL_PIXELS_R1))
+  .replaceAll(JSON.stringify('§FINES_GLSL§'), JSON.stringify(remplacementsFines('glsl').map((r) => [r.avant, r.apres])))
+  .replaceAll(JSON.stringify('§VENT_GLSL§'), JSON.stringify(remplacementsVent('glsl').map((r) => [r.avant, r.apres])))
   .replaceAll(JSON.stringify('§OMBRE_SOMMETS_DECOUPE§'), JSON.stringify(GLSL_OMBRE_SOMMETS_DECOUPE))
   .replaceAll(JSON.stringify('§OMBRE_SOMMETS_PEAU_DECOUPE§'), JSON.stringify(GLSL_OMBRE_SOMMETS_PEAU_DECOUPE))
   .replaceAll(JSON.stringify('§OMBRE_SOMMETS_INSTANCES_DECOUPE§'), JSON.stringify(GLSL_OMBRE_SOMMETS_INSTANCES_DECOUPE))
@@ -3345,9 +3489,9 @@ export function scene3dHumalis(toile, options) {
   .replaceAll(JSON.stringify('§PIXELS_HD_IND_REFL_ECRAN§'), JSON.stringify(versEcran(versReflets(versIndirecte(GLSL_PIXELS_HD, 'glsl'), 'glsl'), 'glsl')))
   .replaceAll(JSON.stringify('§PIXELS_R1_HD_IND_REFL_ECRAN§'), JSON.stringify(versEcran(versReflets(versIndirecte(GLSL_PIXELS_R1_HD, 'glsl'), 'glsl'), 'glsl')));
 
-export const JEUX3D_JS = filtrerAccroche(filtrerAccroche(filtrerAccroche(filtrerAccroche(filtrerAccroche(filtrerAccroche(filtrerRealiste(filtrerMesures(JEUX3D_JS_SOURCE, false), false), 'indirecte', false), 'suitsoleil', false), 'eau', false), 'rayons', false), 'reflets', false), 'r3mesures', false);
+export const JEUX3D_JS = filtrerAccroche(filtrerAccroche(filtrerAccroche(filtrerAccroche(filtrerAccroche(filtrerAccroche(filtrerAccroche(filtrerAccroche(filtrerAccroche(filtrerRealiste(filtrerMesures(JEUX3D_JS_SOURCE, false), false), 'indirecte', false), 'suitsoleil', false), 'eau', false), 'rayons', false), 'reflets', false), 'r3mesures', false), 'fines', false), 'vent', false), 'sources', false);
 /** Le module, avec ou sans les mesures (`// @mesures`), le rendu réaliste (`// @realiste`, R2) et la lumière indirecte (`// @indirecte`, R3). */
-export const jeux3dJs = (avecMesures = false, avecRealiste = false, avecIndirecte = false, avecEau = false, avecRayons = false, avecReflets = false, avecSuitSoleil = false): string => filtrerAccroche(filtrerAccroche(filtrerAccroche(filtrerAccroche(filtrerAccroche(filtrerAccroche(filtrerRealiste(filtrerMesures(JEUX3D_JS_SOURCE, avecMesures), avecRealiste), 'indirecte', avecIndirecte), 'suitsoleil', avecIndirecte && avecSuitSoleil), 'eau', avecEau || avecRayons), 'rayons', avecRayons), 'reflets', avecReflets), 'r3mesures', avecMesures && (avecIndirecte || avecEau || avecRayons || avecReflets));
+export const jeux3dJs = (avecMesures = false, avecRealiste = false, avecIndirecte = false, avecEau = false, avecRayons = false, avecReflets = false, avecSuitSoleil = false, avecFines = false, avecRefraction = false, avecVent = false): string => filtrerAccroche(filtrerAccroche(filtrerAccroche(filtrerAccroche(filtrerAccroche(filtrerAccroche(filtrerAccroche(filtrerAccroche(filtrerAccroche(filtrerRealiste(filtrerMesures(JEUX3D_JS_SOURCE, avecMesures), avecRealiste), 'indirecte', avecIndirecte), 'suitsoleil', avecIndirecte && avecSuitSoleil), 'eau', avecEau || avecRayons || avecRefraction), 'rayons', avecRayons), 'reflets', avecReflets), 'r3mesures', avecMesures && (avecIndirecte || avecEau || avecRayons || avecReflets)), 'fines', avecFines || avecRefraction), 'vent', avecVent), 'sources', avecFines || avecRefraction || avecVent);
 
 // ─── Les formes 3d en JavaScript ───
 
@@ -3399,6 +3543,7 @@ export function forme3dJs(f: FormeRI, t: TraduireJs, racine: '/' | '' = '/'): st
     ['om', f.ombres ? 'true' : undefined],
     ['po', x(f.porteeOmbres)],
     ['so', f.sansOmbre ? 'true' : undefined],
+    ['fe', f.feuillage ? 'true' : undefined],
     ['he', x(f.heure)],
     ['vg', x(f.vagues)],
     ['ra', f.rayons ? 'true' : undefined],
@@ -3477,6 +3622,10 @@ export function materiauxJs(materiaux: MateriauRI[] | undefined, t: TraduireJs, 
     m.couleurLueur ? `lc: ${t.x(m.couleurLueur)}` : '',
     m.transparence ? `tr: ${t.x(m.transparence)}` : '',
     m.decoupe ? 'dc: true' : '',
+    m.vernis ? `vn: ${t.x(m.vernis)}` : '',
+    m.velours ? `ve: ${t.x(m.velours)}` : '',
+    m.translucidite ? `tl: ${t.x(m.translucidite)}` : '',
+    m.refraction ? `rf: ${t.x(m.refraction)}` : '',
   ].filter(Boolean).join(', ')} }`).join(', ')} }`;
 }
 
@@ -3495,6 +3644,7 @@ export function reglagesScene3dJs(scene: SceneRI, t: TraduireJs, extra: { boucle
     `description: () => ${extra.description}`,
     ...(scene.fond ? [`fond: () => ${t.x(scene.fond)}`] : []),
     ...(scene.ciel ? ['ciel: true'] : []),
+    ...(scene.vent ? [`vent: { x: ${scene.vent.x}, z: ${scene.vent.z}, f: ${scene.vent.force} }`] : []),
     ...(extra.boucle ? ['boucle: true'] : []),
     ...(extra.souris ? ['capturer: true'] : []),
     ...(extra.mesurer ? ['mesurer: true'] : []),

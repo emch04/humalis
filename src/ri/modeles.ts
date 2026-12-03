@@ -9,7 +9,8 @@
  * absentes et les courbes cubiques sont réglés ici, une fois.
  *
  * Le format : « HMOD », la version (1, ou 2 quand un matériau porte un réglage du palier R1 : lueur, occlusion, alpha,
- * double face, textures déplacées ou second jeu d'UV ; les lecteurs lisent les deux), la longueur du JSON, le JSON (complété d'espaces jusqu'à un multiple de
+ * double face, textures déplacées ou second jeu d'UV ; 3 quand il porte un réglage du palier R4 : vernis, transmission,
+ * velours, translucidité, ou ce qui plie au vent ; les lecteurs lisent les trois), la longueur du JSON, le JSON (complété d'espaces jusqu'à un multiple de
  * 4 octets), puis les données. Chaque liste est donnée par [début en octets dans les données, nombre d'éléments] ;
  * les nombres sont des flottants de 32 bits, les indices des entiers de 32 bits, tous en petit-boutiste.
  */
@@ -60,6 +61,49 @@ const appliquer = (m: Vec, p: Vec): Vec => [0, 1, 2].map((l) => m[l]! * p[0]! + 
 
 /** Les champs d'un matériau qui demandent le .hmod version 2 (palier R1 du rendu réaliste). */
 const CHAMPS_R1 = new Set(['lueur', 'forceLueur', 'textureLueur', 'occlusion', 'forceOcclusion', 'alpha', 'seuil', 'doubleFace', 'transformations', 'uv2']);
+/** Les champs d'un matériau qui demandent le .hmod version 3 (palier R4 : les matières fines). */
+const CHAMPS_R4 = new Set(['vernis', 'rugositeVernis', 'transparence', 'refraction', 'velours', 'couleurVelours', 'rugositeVelours', 'translucidite', 'epaisseur', 'teinteVolume']);
+
+/** Ce que l'appelant sait du modèle : « avec feuillage » quelque part (palier R4, phrase 72). */
+export interface OptionsConversion {
+  feuillage?: boolean;
+}
+
+/**
+ * Les matières fines d'un matériau glTF (palier R4) : chaque champ n'est écrit que s'il change quelque chose.
+ * Le velours garde sa couleur (sheenColorFactor) et sa force (sa plus grande composante) ; la transmission prend
+ * l'indice du glTF (1,5) quand KHR_materials_ior manque ; l'épaisseur et la teinte du volume ne servent qu'à une
+ * matière qui laisse passer la lumière.
+ */
+function matieresFines(ext: Json): Json {
+  const r4: Json = {};
+  const vernis = ext.KHR_materials_clearcoat as Json | undefined;
+  if (vernis && Number(vernis.clearcoatFactor ?? 0) > 0) {
+    r4.vernis = Number(vernis.clearcoatFactor);
+    if (vernis.clearcoatRoughnessFactor !== undefined) r4.rugositeVernis = Number(vernis.clearcoatRoughnessFactor);
+  }
+  const transmission = ext.KHR_materials_transmission as Json | undefined;
+  if (transmission && Number(transmission.transmissionFactor ?? 0) > 0) {
+    r4.transparence = Number(transmission.transmissionFactor);
+    r4.refraction = Number((ext.KHR_materials_ior as Json | undefined)?.ior ?? 1.5);
+  }
+  const velours = ext.KHR_materials_sheen as Json | undefined;
+  const couleurVelours = ((velours?.sheenColorFactor as number[] | undefined) ?? [0, 0, 0]).map(Number);
+  if (Math.max(...couleurVelours) > 0) {
+    r4.velours = Math.min(1, Math.max(...couleurVelours));
+    r4.couleurVelours = couleurVelours;
+    if (velours!.sheenRoughnessFactor !== undefined) r4.rugositeVelours = Number(velours!.sheenRoughnessFactor);
+  }
+  const diffuse = ext.KHR_materials_diffuse_transmission as Json | undefined;
+  if (diffuse && Number(diffuse.diffuseTransmissionFactor ?? 0) > 0) r4.translucidite = Number(diffuse.diffuseTransmissionFactor);
+  const volume = ext.KHR_materials_volume as Json | undefined;
+  if (volume && (r4.transparence !== undefined || r4.translucidite !== undefined) && Number(volume.thicknessFactor ?? 0) > 0) {
+    r4.epaisseur = Number(volume.thicknessFactor);
+    const teinte = ((volume.attenuationColor as number[] | undefined) ?? [1, 1, 1]).map(Number);
+    if (teinte.some((v) => v !== 1)) r4.teinteVolume = teinte;
+  }
+  return r4;
+}
 
 /**
  * KHR_texture_transform en matrice 3 × 2 (par lignes) : u' = a·u + b·v + c, v' = d·u + e·v + f. La spécification
@@ -228,9 +272,9 @@ function normalesDe(positions: number[], indices: number[]): number[] {
  * modèle vient souvent d'ailleurs : une partie absente ou du mauvais type (une erreur interne du moteur JavaScript)
  * devient un refus en français, jamais un message anglais ni une pile.
  */
-export function convertirModele(fichier: string, lire: (chemin: string) => Uint8Array | undefined): ModeleConverti {
+export function convertirModele(fichier: string, lire: (chemin: string) => Uint8Array | undefined, options: OptionsConversion = {}): ModeleConverti {
   try {
-    return convertirModeleSansFilet(fichier, lire);
+    return convertirModeleSansFilet(fichier, lire, options);
   } catch (erreur) {
     if (erreur instanceof TypeError || erreur instanceof RangeError) {
       throw new Error(`« ${fichier} » est un modèle glTF mal formé : une partie attendue manque ou n’a pas le bon type.`, { cause: erreur });
@@ -239,7 +283,7 @@ export function convertirModele(fichier: string, lire: (chemin: string) => Uint8
   }
 }
 
-function convertirModeleSansFilet(fichier: string, lire: (chemin: string) => Uint8Array | undefined): ModeleConverti {
+function convertirModeleSansFilet(fichier: string, lire: (chemin: string) => Uint8Array | undefined, options: OptionsConversion): ModeleConverti {
   const octets = lire(fichier);
   if (!octets) throw new Error(`le modèle « ${fichier} » est introuvable (il est cherché à côté du fichier Humalis).`);
   const { json, tampons, dossier } = decouper(fichier, octets, lire);
@@ -361,9 +405,12 @@ function convertirModeleSansFilet(fichier: string, lire: (chemin: string) => Uin
       ...(relief !== undefined ? { relief } : {}),
       ...(carteRugosite !== undefined ? { carteRugosite } : {}),
       ...r1,
+      ...matieresFines(ext),
     };
   });
   const materiauxR1 = materiaux.map((m) => Object.keys(m).some((k) => CHAMPS_R1.has(k)));
+  const materiauxR4 = materiaux.map((m) => Object.keys(m).some((k) => CHAMPS_R4.has(k)));
+  let plie = false;
   const veulentUv2 = materiaux.map((m) => (m as Json).uv2 !== undefined);
 
   let sommets = 0;
@@ -401,6 +448,14 @@ function convertirModeleSansFilet(fichier: string, lire: (chemin: string) => Uin
         if (horsOs !== undefined) throw new Error(`« ${fichier} » : un sommet suit l'os ${horsOs}, alors que la peau a ${os} os.`);
         primitive.articulations = flottants(articulations);
         primitive.poids = flottants(parSommet('les poids des articulations', acc(attributs.WEIGHTS_0).valeurs, 4));
+      }
+      // Palier R4 : ce qui plie au vent, le rouge des couleurs de sommet peintes dans Blender, seulement pour un
+      // modèle « avec feuillage ».
+      if (options.feuillage && attributs.COLOR_0 !== undefined) {
+        const couleurs = acc(attributs.COLOR_0).valeurs;
+        const largeur = Math.max(1, Math.round(couleurs.length / n));
+        primitive.plie = flottants(Array.from({ length: n }, (_, i) => couleurs[i * largeur]!));
+        plie = true;
       }
       return [primitive];
     }),
@@ -473,7 +528,7 @@ function convertirModeleSansFilet(fichier: string, lire: (chemin: string) => Uin
   for (const r of racines) visiter(r, IDENTITE);
   const boite = Number.isFinite(min[0]) ? { min, max } : { min: [0, 0, 0], max: [0, 0, 0] };
 
-  const version = materiauxR1.some(Boolean) ? 2 : 1;
+  const version = materiauxR4.some(Boolean) || plie ? 3 : materiauxR1.some(Boolean) ? 2 : 1;
   const description = { version, maillages, materiaux, images, noeuds, racines, peaux, animations, boite };
   let texte = JSON.stringify(description);
   while (Buffer.byteLength(texte) % 4) texte += ' ';
@@ -506,7 +561,7 @@ export function chargerModeles3d(
 ): { erreurs: { message: string; ligne: number }[]; medias: Map<string, InfoMedia> } {
   const erreurs: { message: string; ligne: number }[] = [];
   const medias = new Map<string, InfoMedia>();
-  const modeles = new Map<string, { ligne: number; animations: Map<string, number>; ligneInstancie?: number }>();
+  const modeles = new Map<string, { ligne: number; animations: Map<string, number>; ligneInstancie?: number; feuillage?: boolean }>();
   const enregistrer = (fichier: string, ligne: number, instancie = false) => {
     const m = modeles.get(fichier) ?? { ligne, animations: new Map<string, number>() };
     if (instancie && m.ligneInstancie === undefined) m.ligneInstancie = ligne;
@@ -524,7 +579,11 @@ export function chargerModeles3d(
     if (o.type === 'forme' && (o.genre === 'modele' || o.genre === 'vehicule' || o.genre === 'modeles') && typeof o.fichier === 'string') {
       const estInstancie = o.genre === 'modeles';
       const m = enregistrer(o.fichier, ici, estInstancie);
-      if (typeof o.modeleLointain === 'string') enregistrer(o.modeleLointain, ici, estInstancie);
+      if (o.feuillage === true) m.feuillage = true;
+      if (typeof o.modeleLointain === 'string') {
+        const loin = enregistrer(o.modeleLointain, ici, estInstancie);
+        if (o.feuillage === true) loin.feuillage = true;
+      }
       const enregistrerNom = (valeur: unknown) => {
         const txt = valeur as { type?: string; parties?: { texte?: string }[] } | undefined;
         if (txt?.type === 'texte' && txt.parties?.every((p) => typeof p.texte === 'string')) {
@@ -545,9 +604,9 @@ export function chargerModeles3d(
     const m = enregistrer(s.fichier, s.ligne, s.instancie === true);
     for (const anim of s.animations ?? []) m.animations.set(anim, s.ligne);
   }
-  for (const [fichier, { ligne, animations, ligneInstancie }] of modeles) {
+  for (const [fichier, { ligne, animations, ligneInstancie, feuillage }] of modeles) {
     try {
-      const m = convertirModele(fichier, lire);
+      const m = convertirModele(fichier, lire, { feuillage: feuillage === true });
       if (ligneInstancie !== undefined && m.aDesPeaux) {
         erreurs.push({
           message: `le modèle « ${fichier} » a un squelette (peau) : « modeles … selon » instancie des modèles rigides sans squelette. Utilisez « modele "${fichier}" a … » pour un personnage animé.`,

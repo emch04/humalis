@@ -37,6 +37,7 @@ import { physiqueJsSource, VERSION_JOLT_JS } from '../commun/physique-web.js';
 import { MESURES_CSS, MESURES_JS, emploieLesMesures, filtrerEffetsMesures } from '../commun/mesures-scene.js';
 import { emploieLeRenduRealiste, filtrerRealiste } from '../commun/rendu-realiste.js';
 import { realisteJs } from '../commun/rendu-realiste-web.js';
+import { emploieLaRefraction, emploieLeVent, emploieLesMatieresFines } from '../commun/rendu-r4.js';
 import { emploieLaLumiereIndirecte, emploieLEau, emploieLesRayons, emploieLesReflets, emploieLeSuiviDuSoleil, emploieLeR3 } from '../commun/lumiere-indirecte.js';
 import { SALONS_JS } from '../commun/salons-js.js';
 import { CHEMINS_JS } from '../commun/navigation3d.js';
@@ -414,7 +415,7 @@ document.title = ${traduit('Page introuvable')};
     const piedKtx2 = avecKtx2 ? `\ndefinirChargeurKtx2(chargerTextureKtx2Web);\n` : '';
     const enteteChemins = avecChemins ? `import { chargerNavigation, retirerNavigation } from './chemins.js';\n` : '';
     const piedChemins = avecChemins ? `\ndefinirNavigation({ charger: chargerNavigation, retirer: retirerNavigation });\n` : '';
-    fichiers.set('src/humalis/jeux3d.js', enteteKtx2 + enteteChemins + jeux3dJs(avecMesures, avecRealiste, emploieLaLumiereIndirecte(application), emploieLEau(application), emploieLesRayons(application), emploieLesReflets(application), emploieLeSuiviDuSoleil(application)) + piedKtx2 + piedChemins);
+    fichiers.set('src/humalis/jeux3d.js', enteteKtx2 + enteteChemins + jeux3dJs(avecMesures, avecRealiste, emploieLaLumiereIndirecte(application), emploieLEau(application), emploieLesRayons(application), emploieLesReflets(application), emploieLeSuiviDuSoleil(application), emploieLesMatieresFines(application, options.medias), emploieLaRefraction(application, options.medias), emploieLeVent(application)) + piedKtx2 + piedChemins);
     if (avecRealiste) fichiers.set('src/humalis/realiste.js', realisteJs(avecMesures, emploieLesReflets(application)));
     if (avecKtx2) {
       fichiers.set('src/humalis/textures-ktx2.js', TEXTURES_WEB_JS);

@@ -506,6 +506,43 @@ export const ENTREES_JEUX: EntreeVocabulaire[] = [
     description: '« brouillard entre 20 et 160 metres avec rayons du soleil » : les rayons du soleil qui passent entre les ombres (des arbres, une fenêtre) dans le brouillard. Demandent les ombres du soleil (« … et ombres »).',
     exemple: GARAGE('        lumiere du soleil venant de 1, -1, 0,5 avec intensite 3 et ombres\n        brouillard entre 20 et 160 metres avec rayons du soleil\n' + CUBE3D),
   }),
+  // ─── Palier R4 du rendu réaliste (phrases 71 et 72, validées le 2 décembre) ───
+  mot({
+    mot: 'vernis', categorie: 'option', concept: 'jeuTroisD.vernis', contextes: ['tournure'],
+    cibles: jeu('seconde couche spéculaire GGX (rugosité 0,03, indice 1,5), qui atténue la couche du dessous ; lue aussi depuis KHR_materials_clearcoat'),
+    description: '« et vernis 1 » sur un matériau : une seconde couche brillante, comme une carrosserie ou un meuble laqué, de 0 (sans vernis) à 1. Elle reflète le ciel, les lieux de reflets et la lumière indirecte.',
+    exemple: GARAGE('        cube a 0, 0, 0 de 1 par 1 par 1 avec materiau "carrosserie"\n', '', '    materiau "carrosserie" avec couleur "#b0141c" et metal 0,6 et rugosite 0,4 et vernis 1\n'),
+  }),
+  mot({
+    mot: 'refraction', accentue: 'réfraction', categorie: 'option', concept: 'jeuTroisD.refraction', contextes: ['tournure'],
+    cibles: jeu('le fond lu dans la copie de la scène, décalé selon la normale et l’indice ; lue aussi depuis KHR_materials_transmission et KHR_materials_ior'),
+    description: '« et transparence 1 et refraction 1,5 » sur un matériau : le verre ou l’eau tord ce qu’on voit derrière. L’indice va de 1 à 3 (eau 1,33 ; verre 1,5 ; diamant 2,4) ; il demande « et transparence N ».',
+    exemple: GARAGE('        cube a 0, 0, 0 de 1 par 1 par 1 avec materiau "verre"\n', '', '    materiau "verre" avec couleur "#ffffff" et rugosite 0 et transparence 1 et refraction 1,5\n'),
+  }),
+  mot({
+    mot: 'velours', categorie: 'option', concept: 'jeuTroisD.velours', contextes: ['tournure'],
+    cibles: jeu('lueur de bord des tissus (distribution « Charlie », visibilité de Neubelt) ; lue aussi depuis KHR_materials_sheen'),
+    description: '« et velours 0,8 » sur un matériau : la lueur douce au bord des tissus (velours, laine, feutre), teintée de la couleur du matériau, de 0 à 1.',
+    exemple: GARAGE('        cube a 0, 0, 0 de 1 par 1 par 1 avec materiau "fauteuil"\n', '', '    materiau "fauteuil" avec couleur "#3b1f5c" et velours 0,8\n'),
+  }),
+  mot({
+    mot: 'translucidite', accentue: 'translucidité', categorie: 'option', concept: 'jeuTroisD.translucidite', contextes: ['tournure'],
+    cibles: jeu('enveloppement de la lumière diffuse et lumière de dos, teintés par la couleur ; lue aussi depuis KHR_materials_diffuse_transmission'),
+    description: '« et translucidite 0,5 » sur un matériau : la lumière qui traverse une feuille, la peau, la cire ; de 0 (opaque) à 1.',
+    exemple: GARAGE('        cube a 0, 0, 0 de 1 par 1 par 1 avec materiau "peau"\n', '', '    materiau "peau" avec couleur "#e0ac8a" et translucidite 0,5\n'),
+  }),
+  mot({
+    mot: 'vent', categorie: 'element', concept: 'jeuTroisD.vent', contextes: ['tournure'],
+    cibles: jeu('déplacement des sommets dans le programme des sommets (balancement, frémissement, rafales), ombres comprises ; oriente les vagues de l’eau'),
+    description: '« vent venant de 1, 0, 0,3 avec force 0,4 » (une ligne par scène 3d) : le vent plie les modèles « avec feuillage » et oriente les vagues de l’eau. La direction est ramenée sur le sol ; la force va de 0 (calme) à 2 (tempête) ; les deux sont des nombres écrits.',
+    exemple: GARAGE('        vent venant de 1, 0, 0,3 avec force 0,4\n        eau a 0, 0,2, -6 de 20 par 10 avec vagues 0,2\n' + CUBE3D),
+  }),
+  mot({
+    mot: 'feuillage', categorie: 'option', concept: 'jeuTroisD.feuillage', contextes: ['tournure'],
+    cibles: jeu('le modèle plie au vent : selon le rouge de ses couleurs de sommet (peintes dans Blender), sinon selon la hauteur dans le modèle'),
+    description: '« modeles "sapin.glb" selon arbres avec feuillage » ou « modele "buisson.glb" a 2, 0, 1 avec feuillage » : le modèle plie au vent de la scène, le pied immobile, la cime le plus.',
+    exemple: GARAGE('        vent venant de 1, 0, 0 avec force 0,6\n        modele "voiture.glb" a 0, 0, 0 avec feuillage\n'),
+  }),
   mot({
     mot: 'halo', categorie: 'option', concept: 'jeuTroisD.halo', contextes: ['tournure'],
     cibles: jeu('halo (bloom) : descente et remontée en 5 niveaux (4 sur téléphone), mêlé à l’image'),

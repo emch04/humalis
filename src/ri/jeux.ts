@@ -9,7 +9,8 @@
  */
 import { nomDeLaCopie } from './medias.js';
 import type { Expression, Instruction, Test as TestAst } from '../parser/ast.js';
-import type { Etalonnage, FormeScene, LumiereIndirecte, ParDessusScene, RenduRealiste, PhysiqueJeu, PlaceEcran, Scene, SonJeu, TournerCamera, ValeurJeu, VueDessus } from '../parser/ast-jeux.js';
+import type { Etalonnage, FormeScene, LumiereIndirecte, Vent, ParDessusScene, RenduRealiste, PhysiqueJeu, PlaceEcran, Scene, SonJeu, TournerCamera, ValeurJeu, VueDessus } from '../parser/ast-jeux.js';
+import { ventDe } from '../analyse/rendu-r4.js';
 import { ROLES_PHYSIQUES, SCENES_PHYSIQUES, type RolePhysique } from '../analyse/physique.js';
 import { ECART_IMAGE, idScene, sceneDuTest, toucheTenue, TYPE_POINT, ROTATIONS_EN_RADIANS, MATERIAUX_DES_SCENES, SCENES_MESUREES } from '../analyse/jeux.js';
 import type { Action, Gestionnaire, NoeudVue, Valeur } from './types.js';
@@ -52,6 +53,8 @@ export interface SceneRI {
    * `suitLeSoleil` la recalcule sur la carte graphique quand l'heure du ciel change. Absent sans la ligne.
    */
   indirecte?: { suitLeSoleil?: true };
+  /** Le vent (palier R4, phrase 72) : direction sur le sol, normée (x, z), et force de 0 à 2. */
+  vent?: { x: number; z: number; force: number };
   ligne: number;
 }
 
@@ -115,6 +118,11 @@ export interface MateriauRI {
   transparence?: Valeur;
   /** La découpe selon l'alpha de l'image (phrase 62). */
   decoupe?: true;
+  /** Palier R4 (phrase 71) : vernis (0 à 1), réfraction (indice, 1 à 3), velours (0 à 1), translucidité (0 à 1). */
+  vernis?: Valeur;
+  refraction?: Valeur;
+  velours?: Valeur;
+  translucidite?: Valeur;
 }
 
 /** Une forme d'une scène. Les angles sont en radians ; les couleurs, des textes "#rrggbb" (ou "#rgb"). */
@@ -218,6 +226,8 @@ export interface FormeRI {
   /** Palier R3 : les vagues de l'eau (0 à 1, phrase 69) ; les rayons du soleil dans le brouillard (phrase 70). */
   vagues?: Valeur;
   rayons?: true;
+  /** Palier R4 : le modèle plie au vent (phrase 72). */
+  feuillage?: true;
   ligne: number;
 }
 
@@ -376,6 +386,10 @@ export function sceneDe(scene: Scene, t: Traduire): SceneRI {
             ...(m.couleurLueur ? { couleurLueur: t.valeur(m.couleurLueur) } : {}),
             ...(m.transparence ? { transparence: t.valeur(m.transparence) } : {}),
             ...(m.decoupe ? { decoupe: true as const } : {}),
+            ...(m.vernis ? { vernis: t.valeur(m.vernis) } : {}),
+            ...(m.refraction ? { refraction: t.valeur(m.refraction) } : {}),
+            ...(m.velours ? { velours: t.valeur(m.velours) } : {}),
+            ...(m.translucidite ? { translucidite: t.valeur(m.translucidite) } : {}),
           })),
         }
       : {}),
@@ -386,8 +400,15 @@ export function sceneDe(scene: Scene, t: Traduire): SceneRI {
     ...(mesurer ? { mesurer: true as const } : {}),
     ...(scene.troisD ? realisteDe(scene) : {}),
     ...(scene.troisD ? indirecteDe(scene) : {}),
+    ...(scene.troisD ? ventDeScene(scene) : {}),
     ligne: scene.ligne,
   };
+}
+
+/** Le vent (palier R4, phrase 72) : la première ligne « vent » du premier niveau. */
+function ventDeScene(scene: Scene): { vent?: { x: number; z: number; force: number } } {
+  const vent = ventDe(scene.corps.find((i): i is Vent => i.type === 'Vent'));
+  return vent ? { vent } : {};
 }
 
 /** La lumière indirecte (palier R3, phrase 67). */
@@ -422,7 +443,7 @@ function realisteDe(scene: Scene): { realiste?: ReglagesRealisteRI } {
  */
 function corpsEtParDessus(scene: Scene, t: Traduire): { corps: NoeudVue[]; parDessus?: EntreeParDessus[] } {
   const bloc = scene.corps.find((i): i is ParDessusScene => i.type === 'ParDessusScene');
-  const sansMeta = scene.corps.filter((i) => i.type !== 'ParDessusScene' && i.type !== 'MesuresScene' && i.type !== 'RenduRealiste' && i.type !== 'Etalonnage' && i.type !== 'LumiereIndirecte');
+  const sansMeta = scene.corps.filter((i) => i.type !== 'ParDessusScene' && i.type !== 'MesuresScene' && i.type !== 'RenduRealiste' && i.type !== 'Etalonnage' && i.type !== 'LumiereIndirecte' && i.type !== 'Vent');
   if (!bloc) return { corps: t.vue(sansMeta) };
   const corps = t.vue(sansMeta);
   const entrees: EntreeParDessus[] = [];
@@ -554,6 +575,7 @@ export function formeDe(forme: FormeScene, t: Traduire): FormeRI {
     ...(forme.flou ? { flou: t.valeur(forme.flou) } : {}),
     ...(forme.vagues ? { vagues: t.valeur(forme.vagues) } : {}),
     ...(forme.rayons ? { rayons: true as const } : {}),
+    ...(forme.feuillage ? { feuillage: true as const } : {}),
     ...(forme.corps ? { corps: t.vue(forme.corps) } : {}),
     ...(forme.genre === 'texte' ? { taille: TAILLES_TEXTE[forme.taille ?? 'normale'] } : {}),
     ligne: forme.ligne,
