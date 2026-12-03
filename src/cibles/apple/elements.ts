@@ -7,6 +7,7 @@ import { filtrerRealiste } from '../commun/rendu-realiste.js';
 import { realisteSwift } from './rendu-realiste.js';
 import { JEUX_SWIFT } from './jeux.js';
 import { JEUX3D_SWIFT } from './jeux3d.js';
+import { filtrerAccroche } from '../commun/lumiere-indirecte.js';
 import { MESURES_SWIFT, filtrerMesures } from '../commun/mesures-scene.js';
 import { NAVIGATION_SWIFT } from '../commun/navigation3d.js';
 import { CARTE_SWIFT } from './gpu.js';
@@ -1643,7 +1644,8 @@ export function fichiersElements(code: string, avecMesures = false): Map<string,
   }
   // La 3D : Metal (jeux3d.ts).
   if (emploie(/\b(Scene3dHumalis|Camera3dHumalis)\b/)) {
-    fichiers.set('Humalis/Jeux3D.swift', filtrerRealiste(filtrerMesures(JEUX3D_SWIFT, avecMesures), avecRealiste));
+    // La lumière indirecte (palier R3) : seulement si une scène a « lumiere indirecte » (son .hlum est dans la page).
+    fichiers.set('Humalis/Jeux3D.swift', filtrerAccroche(filtrerRealiste(filtrerMesures(JEUX3D_SWIFT, avecMesures), avecRealiste), 'indirecte', emploie(/\bindirecte: "/)));
     if (avecRealiste) fichiers.set('Humalis/Realiste.swift', realisteSwift(avecMesures));
     // Les chemins (niveau 5F) : la scène charge les cartes navigables, les pages y cherchent leurs chemins.
     fichiers.set('Humalis/Navigation3D.swift', NAVIGATION_SWIFT);

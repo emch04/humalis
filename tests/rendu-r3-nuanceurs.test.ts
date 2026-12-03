@@ -127,3 +127,34 @@ describe('R3 — 13. Le web reçoit la lumière indirecte', () => {
     expect(js3d).toContain(JSON.stringify(versIndirecte(GLSL_PIXELS_HD, 'glsl')).slice(0, 60));
   });
 });
+
+import { genererProjetApple } from '../src/cibles/apple/projet.js';
+import { MSL_IND, MSL_HD_IND } from '../src/cibles/apple/jeux3d.js';
+
+describe('R3 — 14. Apple reçoit la lumière indirecte', () => {
+  const scene = (lignes: string[]) =>
+    programme('page "patio" :', '>titre "Patio"', '>scene 3d "patio" de 960 par 540 avec description "Un patio" :', '>>camera a 0, 2, 8 regardant 0, 1, 0', '>>plan a 0, 0, 0 de 12 par 12', ...lignes.map((l) => `>>${l}`));
+  const apple = (src: string) => genererProjetApple(compiler(src).application!, { nom: 'patio', source: 'patio.humalis' }).fichiers;
+  const texte = (f: Map<string, string | Uint8Array>) => [...f.values()].filter((v): v is string => typeof v === 'string').join('\n');
+
+  it('sans la phrase : aucune trace des sondes', () => {
+    expect(texte(apple(scene([])))).not.toMatch(/SondesHumalis|@indirecte|activerIndirecte|\.hlum/);
+  });
+
+  it('avec la phrase : la scène reçoit son .hlum, le moteur ses bibliothèques « indirecte » et ses textures 3D', () => {
+    const f = apple(scene(['lumiere indirecte']));
+    expect(texte(f)).toMatch(/indirecte: "scene-patio\.hlum"/);
+    const swift = [...f.entries()].find(([c]) => c.endsWith('Jeux3D.swift'))![1] as string;
+    expect(swift).toMatch(/final class SondesHumalis/);
+    expect(swift).toMatch(/textureType = \.type3D/);
+    expect(swift).toMatch(/func activerIndirecte\(/);
+    expect(swift).not.toMatch(/@indirecte|@!indirecte|@realiste/);
+    expect(swift).toContain(JSON.stringify(MSL_IND).slice(0, 80));
+  });
+
+  it('avec le rendu réaliste aussi : la bibliothèque « haute dynamique » des sondes', () => {
+    const f = apple(scene(['rendu realiste', 'lumiere indirecte']));
+    const swift = [...f.entries()].find(([c]) => c.endsWith('Jeux3D.swift'))![1] as string;
+    expect(swift).toContain(JSON.stringify(MSL_HD_IND).slice(0, 80));
+  });
+});

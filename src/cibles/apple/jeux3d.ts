@@ -7,6 +7,7 @@
 import { traduireNuanceur, ECLAIRAGE, ATMOSPHERE, PEAU, INSTANCIATION, MATERIAU_RICHE, MATIERE, LUMIERES_MAX, OS_MAX, CIEL, CASCADES_OMBRES, TAILLE_OMBRE, remplacerUnique, remplacerTout } from '../commun/nuanceurs.js';
 import { MARGE_LOD, PORTEE_INSTANCES_DEFAUT } from '../commun/instances3d.js';
 import { FINIR_COPIE, FLOU_DEFAUT, versHauteDynamique } from '../commun/rendu-realiste.js';
+import { UNITES_SONDES, versIndirecte } from '../commun/lumiere-indirecte.js';
 import { BUDGET_ENVOI_GPU_MS, BUDGET_ENVOI_GPU_OCTETS, MARGE_DECHARGEMENT_ZONE, RAYON_DECOR, SEUIL_TRANCHE_TEXTURE } from '../commun/zones3d.js';
 
 /** Un nombre en précision simple pour MSL : « 1.0f » (« 1f » n'est pas un nombre en MSL). */
@@ -301,6 +302,12 @@ fragment float4 copiePixelsHd(CopieHumalis e [[stage_in]], texture2d<float> imag
 `;
 /** Palier R2 : la bibliothèque « matière » en haute dynamique. */
 export const MSL_MATIERE_HD = versHauteDynamique(MSL_MATIERE, 'pixels');
+
+/** Palier R3 : les bibliothèques « indirecte » (les sondes de la lumière indirecte lues par les pixels). */
+export const MSL_IND = versIndirecte(MSL, 'msl');
+export const MSL_MATIERE_IND = versIndirecte(MSL_MATIERE, 'msl');
+export const MSL_HD_IND = versIndirecte(MSL_HD, 'msl');
+export const MSL_MATIERE_HD_IND = versIndirecte(MSL_MATIERE_HD, 'msl');
 
 export const JEUX3D_SWIFT = String.raw`// Produit par Humalis : la 3D (modèles glTF convertis, formes, lumières, caméra), dessinée avec Metal.
 import SwiftUI
@@ -1361,6 +1368,7 @@ struct Hscene3dHumalis {
     var idScene = ""
     var mesurer = false // @mesures
     var chaine: ChaineRealisteHumalis? // @realiste
+    var sondes: SondesHumalis? // @indirecte
     /// La physique (niveau 4) : le monde de la scène, et sa gravité relue à chaque image.
     var monde: MondePhysique3d?
     var gravite: () -> Double = { 9.81 }
@@ -1551,6 +1559,56 @@ struct Hscene3dHumalis {
         JeuHumalis.ecouteur = { [weak self] b in self?.ecouter(b) ?? (0, 1) }
     }
 
+    // @indirecte:debut
+    /// La lumière indirecte (palier R3) : les sondes cuites (.hlum) dans quatre textures 3D, et les programmes de la
+    /// scène qui les lisent (ceux de la matière R1 sont refaits au prochain besoin). Un fichier illisible ne change rien.
+    func activerIndirecte(_ ressource: String) {
+        guard sondes == nil else { return }
+        guard let donnees = Bundle.main.url(forResource: ressource, withExtension: nil).flatMap({ try? Data(contentsOf: $0) }),
+              let s = SondesHumalis(donnees, appareil: appareil) else {
+            print("Humalis : la lumière indirecte « \(ressource) » est introuvable ou illisible ; la scène garde son ambiance.")
+            return
+        }
+        do {
+            let source = ${JSON.stringify(MSL_IND)} // @!realiste
+            let source = chaine != nil ? ${JSON.stringify(MSL_HD_IND)} : ${JSON.stringify(MSL_IND)} // @realiste
+            let format: MTLPixelFormat = .bgra8Unorm // @!realiste
+            let format: MTLPixelFormat = chaine != nil ? .rgba16Float : .bgra8Unorm // @realiste
+            let bibliotheque = try appareil.makeLibrary(source: source, options: nil)
+            let sommets = MTLVertexDescriptor()
+            for (i, taille) in [(0, 3), (1, 3), (2, 2)] {
+                sommets.attributes[i].format = taille == 3 ? .float3 : .float2
+                sommets.attributes[i].bufferIndex = i
+                sommets.layouts[i].stride = taille * 4
+            }
+            let sommetsPeau = MTLVertexDescriptor()
+            for (i, taille) in [(0, 3), (1, 3), (2, 2), (3, 4), (4, 4)] {
+                sommetsPeau.attributes[i].format = taille == 4 ? .float4 : (taille == 3 ? .float3 : .float2)
+                sommetsPeau.attributes[i].bufferIndex = i
+                sommetsPeau.layouts[i].stride = taille * 4
+            }
+            func pipeline(_ sommet: String, _ descripteur: MTLVertexDescriptor) throws -> MTLRenderPipelineState {
+                let d = MTLRenderPipelineDescriptor()
+                d.vertexFunction = bibliotheque.makeFunction(name: sommet)
+                d.fragmentFunction = bibliotheque.makeFunction(name: "pixelsHumalis")
+                d.vertexDescriptor = descripteur
+                d.colorAttachments[0].pixelFormat = format
+                d.depthAttachmentPixelFormat = .depth32Float
+                return try appareil.makeRenderPipelineState(descriptor: d)
+            }
+            dessin = try pipeline("sommetsHumalis", sommets)
+            dessinPeau = try pipeline("sommetsPeauHumalis", sommetsPeau)
+            dessinInstances = try pipeline("sommetsInstancesHumalis", sommets)
+        } catch {
+            print("Humalis : le programme de dessin 3d de la lumière indirecte ne se compile pas : \(error)")
+            return
+        }
+        matiereEssayee = false
+        dessinMatiere = nil
+        sondes = s
+    }
+
+    // @indirecte:fin
     // @realiste:debut
     /// Le rendu réaliste (palier R2) : les programmes de la scène passent en haute dynamique (RGBA16F), la recopie des
     /// vues de dessus les finit comme avant, et la chaîne d'image est préparée. Sans Metal pour elle, rien ne change.
@@ -1601,8 +1659,10 @@ struct Hscene3dHumalis {
         if matiereEssayee { return dessinMatiere != nil }
         matiereEssayee = true
         do {
-            let bibliothequeMatiere = try appareil.makeLibrary(source: ${JSON.stringify(MSL_MATIERE)}, options: nil) // @!realiste
-            let bibliothequeMatiere = try appareil.makeLibrary(source: chaine != nil ? ${JSON.stringify(MSL_MATIERE_HD)} : ${JSON.stringify(MSL_MATIERE)}, options: nil) // @realiste
+            let bibliothequeMatiere = try appareil.makeLibrary(source: ${JSON.stringify(MSL_MATIERE)}, options: nil) // @!indirecte // @!realiste
+            let bibliothequeMatiere = try appareil.makeLibrary(source: chaine != nil ? ${JSON.stringify(MSL_MATIERE_HD)} : ${JSON.stringify(MSL_MATIERE)}, options: nil) // @!indirecte // @realiste
+            let bibliothequeMatiere = try appareil.makeLibrary(source: sondes != nil ? ${JSON.stringify(MSL_MATIERE_IND)} : ${JSON.stringify(MSL_MATIERE)}, options: nil) // @indirecte // @!realiste
+            let bibliothequeMatiere = try appareil.makeLibrary(source: sondes != nil ? (chaine != nil ? ${JSON.stringify(MSL_MATIERE_HD_IND)} : ${JSON.stringify(MSL_MATIERE_IND)}) : (chaine != nil ? ${JSON.stringify(MSL_MATIERE_HD)} : ${JSON.stringify(MSL_MATIERE)}), options: nil) // @indirecte // @realiste
             // Le second jeu d'UV voyage dans la même attache que le premier : un float4.
             let sommets = MTLVertexDescriptor()
             for (i, taille) in [(0, 3), (1, 3), (2, 4)] {
@@ -2111,6 +2171,7 @@ struct Hscene3dHumalis {
         let ambiante = liste.first { $0.genre == "amb" }
 
         let cielPhys = cielForme?.heure.map { etatCielPhysique($0) }
+        sondes?.heure(cielForme?.heure ?? 12) // @indirecte
         let pano = cielForme?.cielImage.flatMap { cielPanoramique($0) }
 
         let dir = unite(soleil.map { SIMD3($0.dx, $0.dy, $0.dz) } ?? cielPhys?.dirLumiere ?? SIMD3(1, -1, -0.5))
@@ -2420,6 +2481,7 @@ struct Hscene3dHumalis {
         l.soleilDirection = SIMD4(Float(dir.x), Float(dir.y), Float(dir.z), 0)
         l.soleil = SIMD4(cs.x, cs.y, cs.z, 0)
         l.ambiante = SIMD4(ca.x, ca.y, ca.z, 0)
+        if sondes != nil { let ce: SIMD3<Float> = ambiante != nil ? ca : SIMD3(0, 0, 0); l.ambiante = SIMD4(ce.x, ce.y, ce.z, 0) } // @indirecte
         if let calc = cascades {
             l.matricesOmbres = (calc.matrices[0], calc.matrices[1], calc.matrices[2])
             l.coupesOmbres = calc.coupes
@@ -2478,6 +2540,7 @@ struct Hscene3dHumalis {
             encCourant.setFragmentTexture(pente?.tex ?? blanc, index: 5)
             encCourant.setFragmentTexture(pente?.relief ?? normaleNeutre, index: 6)
             encCourant.setFragmentTexture(pente?.carteRug ?? blanc, index: 7)
+            sondes?.lier(encCourant) // @indirecte
             if let mt = rm.mt {
                 var valeurs = mt.valeurs
                 encCourant.setFragmentBytes(&valeurs, length: valeurs.count * MemoryLayout<SIMD4<Float>>.stride, index: 1)
@@ -2951,6 +3014,119 @@ private struct VueMetal3d: VueRepresentee {
     #endif
 }
 
+// @indirecte:debut
+/// Un demi-flottant en nombre, et l'inverse (la lumière indirecte se range en demi-flottants).
+private func depuisDemi(_ h: UInt16) -> Float {
+    let s: Float = (h & 0x8000) != 0 ? -1 : 1
+    let e = Int((h >> 10) & 0x1f)
+    let f = Float(h & 0x3ff)
+    if e == 0 { return s * f * 5.960464477539063e-8 }
+    if e == 0x1f { return s * Float.infinity }
+    return s * (1 + f / 1024) * Float(pow(2.0, Double(e - 15)))
+}
+private func versDemi(_ v: Float) -> UInt16 {
+    let x = v.bitPattern
+    let signe = UInt16((x >> 16) & 0x8000)
+    let e = Int((x >> 23) & 0xff) - 112
+    let m = x & 0x7fffff
+    if e >= 0x1f { return signe | 0x7c00 }
+    if e <= 0 { return e < -10 ? signe : signe | UInt16(truncatingIfNeeded: (((m | 0x800000) >> UInt32(1 - e)) + 0x1000) >> 13) }
+    let d = signe | UInt16(e << 10) | UInt16(m >> 13)
+    return (m & 0x1000) != 0 ? d &+ 1 : d
+}
+
+/// La lumière indirecte cuite (.hlum, palier R3) : la grille de sondes dans quatre textures 3D (rouge, vert, bleu en
+/// demi-flottants, puis part de ciel et vie), et les heures cuites mêlées quand l'heure du ciel change.
+final class SondesHumalis {
+    let origine: SIMD3<Float>
+    let pas: Float
+    let taille: (Int, Int, Int)
+    private let heures: [[UInt16]]
+    private let textures: [MTLTexture]
+    private var heureChargee: Double? = nil
+
+    init?(_ donnees: Data, appareil: MTLDevice) {
+        let o = [UInt8](donnees)
+        guard o.count > 12, o[0] == 0x48, o[1] == 0x4C, o[2] == 0x55, o[3] == 0x4D else { return nil }
+        func u32(_ i: Int) -> Int { Int(o[i]) | Int(o[i + 1]) << 8 | Int(o[i + 2]) << 16 | Int(o[i + 3]) << 24 }
+        let longueur = u32(8)
+        guard o.count >= 12 + longueur,
+              let json = try? JSONSerialization.jsonObject(with: Data(o[12..<(12 + longueur)])) as? [String: Any],
+              let org = json["origine"] as? [Double], org.count == 3,
+              let n = json["n"] as? [Int], n.count == 3,
+              let pas = json["pas"] as? Double,
+              let sondes = json["sondes"] as? Int,
+              let lues = json["heures"] as? [Any], !lues.isEmpty else { return nil }
+        var p = 12 + longueur
+        guard o.count >= p + lues.count * sondes * 24 + sondes * 4 else { return nil }
+        var heures: [[UInt16]] = []
+        for _ in lues {
+            var d = [UInt16](repeating: 0, count: sondes * 12)
+            for k in 0..<(sondes * 12) { d[k] = UInt16(o[p + 2 * k]) | UInt16(o[p + 2 * k + 1]) << 8 }
+            p += sondes * 24
+            heures.append(d)
+        }
+        let cielVie = Array(o[p..<(p + sondes * 4)])
+        self.origine = SIMD3(Float(org[0]), Float(org[1]), Float(org[2]))
+        self.pas = Float(pas)
+        self.taille = (n[0], n[1], n[2])
+        self.heures = heures
+        var textures: [MTLTexture] = []
+        for k in 0..<4 {
+            let t = MTLTextureDescriptor()
+            t.textureType = .type3D
+            t.pixelFormat = k < 3 ? .rgba16Float : .rgba8Unorm
+            t.width = n[0]
+            t.height = n[1]
+            t.depth = n[2]
+            t.usage = .shaderRead
+            guard let tex = appareil.makeTexture(descriptor: t) else { return nil }
+            textures.append(tex)
+        }
+        self.textures = textures
+        charger(heures[0])
+        cielVie.withUnsafeBytes { b in
+            textures[3].replace(region: MTLRegionMake3D(0, 0, 0, n[0], n[1], n[2]), mipmapLevel: 0, slice: 0, withBytes: b.baseAddress!, bytesPerRow: n[0] * 4, bytesPerImage: n[0] * n[1] * 4)
+        }
+    }
+
+    /// Les trois textures de couleur depuis 12 demi-flottants par sonde (a, bx, by, bz en rouge, vert, bleu).
+    private func charger(_ d: [UInt16]) {
+        let (nx, ny, nz) = taille
+        let nb = nx * ny * nz
+        for c in 0..<3 {
+            var canal = [UInt16](repeating: 0, count: nb * 4)
+            for k in 0..<nb { for q in 0..<4 { canal[k * 4 + q] = d[k * 12 + c * 4 + q] } }
+            canal.withUnsafeBytes { b in
+                textures[c].replace(region: MTLRegionMake3D(0, 0, 0, nx, ny, nz), mipmapLevel: 0, slice: 0, withBytes: b.baseAddress!, bytesPerRow: nx * 8, bytesPerImage: nx * ny * 8)
+            }
+        }
+    }
+
+    /// Les sondes d'une heure : la plus proche des heures cuites, ou le mélange des deux qui l'encadrent.
+    func heure(_ h: Double) {
+        guard heures.count > 1 else { return }
+        if let deja = heureChargee, abs(deja - h) < 1.0 / 60.0 { return }
+        heureChargee = h
+        let x = (h.truncatingRemainder(dividingBy: 24) + 24).truncatingRemainder(dividingBy: 24)
+        let pas = 24.0 / Double(heures.count)
+        let i = Int(x / pas) % heures.count
+        let t = Float((x - Double(i) * pas) / pas)
+        let a = heures[i], b = heures[(i + 1) % heures.count]
+        if t == 0 { charger(a); return }
+        var r = [UInt16](repeating: 0, count: a.count)
+        for k in 0..<a.count { let va = depuisDemi(a[k]); r[k] = versDemi(va + (depuisDemi(b[k]) - va) * t) }
+        charger(r)
+    }
+
+    /// Les textures et la place de la grille, pour les pixels de la scène.
+    func lier(_ enc: MTLRenderCommandEncoder) {
+        for k in 0..<4 { enc.setFragmentTexture(textures[k], index: ${UNITES_SONDES[0]} + k) }
+        var v = [SIMD4<Float>(origine.x, origine.y, origine.z, pas), SIMD4<Float>(Float(taille.0), Float(taille.1), Float(taille.2), 0)]
+        enc.setFragmentBytes(&v, length: 2 * MemoryLayout<SIMD4<Float>>.stride, index: 2)
+    }
+}
+// @indirecte:fin
 /// Une scène 3d : garde les proportions écrites et suit la largeur de la page ; dessinée par Metal 60 fois par seconde.
 struct Scene3dHumalis: View {
     let id: String
@@ -2962,6 +3138,7 @@ struct Scene3dHumalis: View {
     var capturer = false
     var mesurer = false // @mesures
     var realiste: ReglagesRealisteHumalis? = nil // @realiste
+    var indirecte: String? = nil // @indirecte
     var materiaux: () -> [String: Materiau3dJeu] = { [:] }
     /// La physique (niveau 4) : de quoi créer le monde de la scène, et sa gravité.
     var physique: (() -> MondePhysique3d)? = nil
@@ -3008,6 +3185,7 @@ struct Scene3dHumalis: View {
         m.idScene = id
         m.mesurer = mesurer // @mesures
         if let realiste { m.activerRealiste(realiste) } // @realiste
+        if let indirecte { m.activerIndirecte(indirecte) } // @indirecte
         m.fond = fond
         m.gravite = gravite
         if m.monde == nil, let physique { m.monde = physique() }

@@ -16,11 +16,15 @@ import { genererProjetWindows } from '../src/cibles/windows/projet.js';
 const RACINE = 'exemples/jeux';
 const FICHIER = 'tests/donnees/empreintes-r3.json';
 
+/** Les exemples qui emploient une phrase de R3 (ils n'existaient pas avant R3). */
+const EXEMPLES_R3 = new Set(['patio']);
+
 /** Les programmes des exemples de jeux : un fichier à la racine, ou le fichier du même nom dans son dossier. */
 function exemples(): string[] {
   const liste: string[] = [];
   for (const nom of readdirSync(RACINE).sort()) {
     const chemin = join(RACINE, nom);
+    if (EXEMPLES_R3.has(nom)) continue;
     if (statSync(chemin).isDirectory()) {
       const principal = join(chemin, `${nom}.humalis`);
       try {
