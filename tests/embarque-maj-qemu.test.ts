@@ -149,14 +149,15 @@ describe.skipIf(!qemu)('la mise à jour hybride dans QEMU (ESP32-S3)', () => {
 
     // QEMU, en arrière-plan : le serveur répond pendant ce temps.
     const binaires = spawnSync('bash', ['-c', `ls -d "${outils}"/tools/qemu-xtensa/*/qemu/bin | head -1`], { encoding: 'utf8' }).stdout.trim();
-    const journal: string[] = [];
+    // Les octets bruts, décodés à la fin : un caractère accentué peut tomber à cheval sur deux morceaux.
+    const journal: Buffer[] = [];
     const fin = /version 2 est déjà installée/;
     const machine = spawn(join(binaires, 'qemu-system-xtensa'), ['-nographic', '-machine', 'esp32s3', '-drive', `file=${join(dossier, 'build', 'flash.bin')},if=mtd,format=raw`, '-nic', 'user,model=open_eth'], { stdio: ['ignore', 'pipe', 'pipe'] });
     await new Promise<void>((termine) => {
       const minuterie = setTimeout(termine, 240_000);
       machine.stdout.on('data', (o: Buffer) => {
-        journal.push(o.toString('utf8'));
-        if (fin.test(journal.join(''))) {
+        journal.push(o);
+        if (fin.test(Buffer.concat(journal).toString('utf8'))) {
           clearTimeout(minuterie);
           termine();
         }
@@ -165,7 +166,7 @@ describe.skipIf(!qemu)('la mise à jour hybride dans QEMU (ESP32-S3)', () => {
     });
     machine.kill('SIGKILL');
     serveur.close();
-    const texte = journal.join('');
+    const texte = Buffer.concat(journal).toString('utf8');
     writeFileSync(join(racine, 'qemu.log'), texte);
     const lignes = texte.split('\n').map((l) => l.trim()).filter((l) => /^(micrologiciel [AB]|refusée :|Mise à jour)/.test(l));
     const refus = (raison: string) => `refusée : la mise à jour depuis « ${adresse} » n'a pas eu lieu : ${raison}`;

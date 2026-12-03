@@ -789,13 +789,14 @@ static int hcs_maj_classique(esp_http_client_handle_t client, int64_t longueur, 
   const esp_partition_t *partition = esp_ota_get_next_update_partition(NULL);
   esp_ota_handle_t ota;
   if (!partition || esp_ota_begin(partition, OTA_SIZE_UNKNOWN, &ota) != ESP_OK) { snprintf(raison, place, "pas de place pour une nouvelle version (table des partitions)."); return 1; }
+  uint8_t signature[64], *tampon = malloc(1024);
+  if (!tampon) { esp_ota_abort(ota); snprintf(raison, place, "la mémoire manque pour la mise à jour."); return 1; }
   psa_hash_operation_t h = PSA_HASH_OPERATION_INIT;
   psa_hash_setup(&h, PSA_ALG_SHA_256);
-  uint8_t signature[64], tampon[1024];
   int64_t corps = longueur - 64, lu = 0;
   bool ok = true;
   while (lu < longueur && ok) {
-    int k = esp_http_client_read(client, (char *)tampon, sizeof tampon);
+    int k = esp_http_client_read(client, (char *)tampon, 1024);
     if (k <= 0) { ok = false; break; }
     for (int j = 0; j < k; j++, lu++) if (lu >= corps && lu < longueur) signature[lu - corps] = tampon[j];
     int64_t utile = corps - (lu - k);
@@ -808,6 +809,7 @@ static int hcs_maj_classique(esp_http_client_handle_t client, int64_t longueur, 
   uint8_t empreinte[32];
   size_t n = 0;
   psa_hash_finish(&h, empreinte, sizeof empreinte, &n);
+  free(tampon);
   if (!ok || lu != longueur) { esp_ota_abort(ota); snprintf(raison, place, "le téléchargement s'est arrêté."); return 1; }
   if (psa_verify_hash(id, PSA_ALG_ECDSA(PSA_ALG_SHA_256), empreinte, sizeof empreinte, signature, sizeof signature) != PSA_SUCCESS) {
     esp_ota_abort(ota);
@@ -835,7 +837,8 @@ static int hcs_maj_hybride(esp_http_client_handle_t client, int64_t longueur, co
   if (esp_ota_begin(partition, taille, &ota) != ESP_OK) { snprintf(raison, place, "pas de place pour une nouvelle version (table des partitions)."); return 1; }
   psa_hash_operation_t h = PSA_HASH_OPERATION_INIT;
   HmMldsa *pq = hm_debut_mldsa(c, entete);
-  uint8_t *signatures = malloc(HM_SIG_EC + HM_SIG_PQ);
+  /* Les signatures et le tampon de téléchargement sur le tas : la pile de la tâche garde de la place pour TLS. */
+  uint8_t *signatures = malloc(HM_SIG_EC + HM_SIG_PQ + 1024), *tampon = signatures ? signatures + HM_SIG_EC + HM_SIG_PQ : NULL;
   if (!pq || !signatures || psa_hash_setup(&h, PSA_ALG_SHA_256) != PSA_SUCCESS) {
     hm_mldsa_abandonner(pq);
     free(signatures);
@@ -847,11 +850,10 @@ static int hcs_maj_hybride(esp_http_client_handle_t client, int64_t longueur, co
   psa_hash_update(&h, entete, HM_ENTETE);
   /* La mesure (journal) : le temps de chaque empreinte et de chaque vérification, le tas et la pile. */
   int64_t t_sha = 0, t_shake = 0, t0;
-  uint8_t tampon[1024];
   uint32_t reste = taille;
   bool ok = true;
   while (reste > 0 && ok) {
-    int k = esp_http_client_read(client, (char *)tampon, reste < sizeof tampon ? (int)reste : (int)sizeof tampon);
+    int k = esp_http_client_read(client, (char *)tampon, reste < 1024 ? (int)reste : 1024);
     if (k <= 0) { ok = false; break; }
     t0 = esp_timer_get_time();
     psa_hash_update(&h, tampon, (size_t)k);
