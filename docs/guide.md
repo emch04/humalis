@@ -7967,7 +7967,10 @@ seul et les salons restent en HS256 (un jeton d'environ 300 octets, au lieu de 5
 
 Ce qui n'est pas dans la main de Humalis suit les annonces de chacun : les notifications d'Apple et de Google, les
 notifications du web, les clés d'accès (sans mot de passe), la clé de la Secure Enclave d'un Mac (P-256, la seule
-courbe du matériel) et le Secure Boot v2 de l'ESP32-S3 (RSA-3072).
+courbe du matériel) et le Secure Boot v2 de l'ESP32-S3 (RSA-3072). Le HTTPS d'une carte passe par mbedTLS d'ESP-IDF
+(4.1.1 dans ESP-IDF 6.1.1), qui n'a pas encore d'échange de clés post-quantique : son échange de clés reste en X25519
+ou P-256, mais une mise à jour reste protégée par ses deux signatures. Le HTTPS des applications (navigateurs, Electron,
+Apple, Android, Windows) est celui de chaque système.
 
 **Les politiques** (`HUMALIS_SECURITE_POLITIQUE`, dans le `.env` de chaque service ; vide, c'est celle choisie à la
 compilation) :

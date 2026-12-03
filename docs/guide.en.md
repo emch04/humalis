@@ -7927,7 +7927,9 @@ on HS256 (a token of about 300 bytes, instead of 5 kB).
 
 What is not in Humalis's hands follows each party's announcements: Apple's and Google's notifications, web
 notifications, passkeys, the key of a Mac's Secure Enclave (P-256, the only curve of the hardware) and the ESP32-S3's
-Secure Boot v2 (RSA-3072).
+Secure Boot v2 (RSA-3072). A board's HTTPS goes through ESP-IDF's mbedTLS (4.1.1 in ESP-IDF 6.1.1), which has no
+post-quantum key exchange yet: its key exchange stays on X25519 or P-256, but an update is still protected by its two
+signatures. The HTTPS of the apps (browsers, Electron, Apple, Android, Windows) is that of each system.
 
 **The policies** (`HUMALIS_SECURITE_POLITIQUE`, in each service's `.env`; empty means the one chosen at compile
 time):
