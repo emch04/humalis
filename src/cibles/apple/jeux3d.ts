@@ -9,6 +9,7 @@ import { MARGE_LOD, PORTEE_INSTANCES_DEFAUT } from '../commun/instances3d.js';
 import { FINIR_COPIE, FLOU_DEFAUT, versHauteDynamique } from '../commun/rendu-realiste.js';
 import { UNITES_SONDES, versIndirecte } from '../commun/lumiere-indirecte.js';
 import { CASES_EAU, mslEau } from '../commun/eau.js';
+import { mslRayons } from '../commun/rayons.js';
 import { BUDGET_ENVOI_GPU_MS, BUDGET_ENVOI_GPU_OCTETS, MARGE_DECHARGEMENT_ZONE, RAYON_DECOR, SEUIL_TRANCHE_TEXTURE } from '../commun/zones3d.js';
 
 /** Un nombre en précision simple pour MSL : « 1.0f » (« 1f » n'est pas un nombre en MSL). */
@@ -403,6 +404,8 @@ struct Forme3dJeu {
     var flou: Double? = nil // @realiste
     /// Palier R3 : la force des vagues de l'eau (genre « eau »), de 0 à 1. // @eau
     var vagues: Double? = nil // @eau
+    /// Palier R3 : les rayons du soleil dans le brouillard (genre « brouillard »). // @eau
+    var rayons = false // @eau
 }
 
 /// Données de placement compactes (type valeur sur pile) d'une instance 3D.
@@ -1378,6 +1381,12 @@ struct Hscene3dHumalis {
     private var copieCouleurEau: MTLTexture?
     private var copieProfondeurEau: MTLTexture?
     // @eau:fin
+    // @rayons:debut
+    private var dessinRayons: MTLRenderPipelineState?
+    private var compositionsRayons: [MTLPixelFormat: MTLRenderPipelineState] = [:]
+    private var imageRayons: MTLTexture?
+    private var profondeurRayons: MTLTexture?
+    // @rayons:fin
     /// La physique (niveau 4) : le monde de la scène, et sa gravité relue à chaque image.
     var monde: MondePhysique3d?
     var gravite: () -> Double = { 9.81 }
@@ -1568,6 +1577,83 @@ struct Hscene3dHumalis {
         JeuHumalis.ecouteur = { [weak self] b in self?.ecouter(b) ?? (0, 1) }
     }
 
+    // @rayons:debut
+    /// Les rayons du soleil dans le brouillard (palier R3, phrase 70) : une marche au quart de la résolution, qui lit la
+    /// profondeur de la scène et les ombres du soleil, puis un ajout à la couleur de la scène (mélange additif).
+    private func dessinerRayons(_ commandes: MTLCommandBuffer, _ passe: MTLRenderPassDescriptor, _ invVp: simd_float4x4, _ matrices: [simd_float4x4], _ coupes: SIMD4<Float>, _ oeil: SIMD3<Double>, _ l: LumieresMetal) {
+        guard let couleur = passe.colorAttachments[0].texture, let prof = passe.depthAttachment.texture, let ombres = ombreTex, matrices.count >= 3 else { return }
+        let ql = max(1, (couleur.width + 3) / 4), qh = max(1, (couleur.height + 3) / 4)
+        if imageRayons?.width != ql || imageRayons?.height != qh {
+            let d = MTLTextureDescriptor.texture2DDescriptor(pixelFormat: .rgba8Unorm, width: ql, height: qh, mipmapped: false)
+            d.usage = [.renderTarget, .shaderRead]
+            d.storageMode = .private
+            imageRayons = appareil.makeTexture(descriptor: d)
+        }
+        let hd = couleur.pixelFormat == .rgba16Float
+        if dessinRayons == nil || compositionsRayons[couleur.pixelFormat] == nil {
+            do {
+                let bib = try appareil.makeLibrary(source: hd ? ${JSON.stringify(mslRayons(true))} : ${JSON.stringify(mslRayons(false))}, options: nil)
+                let d = MTLRenderPipelineDescriptor()
+                d.vertexFunction = bib.makeFunction(name: "rayonsSommets")
+                d.fragmentFunction = bib.makeFunction(name: "rayonsPixels")
+                d.colorAttachments[0].pixelFormat = .rgba8Unorm
+                if dessinRayons == nil { dessinRayons = try appareil.makeRenderPipelineState(descriptor: d) }
+                let c = MTLRenderPipelineDescriptor()
+                c.vertexFunction = bib.makeFunction(name: "rayonsSommets")
+                c.fragmentFunction = bib.makeFunction(name: "rayonsComposition")
+                c.colorAttachments[0].pixelFormat = couleur.pixelFormat
+                c.colorAttachments[0].isBlendingEnabled = true
+                c.colorAttachments[0].sourceRGBBlendFactor = .one
+                c.colorAttachments[0].destinationRGBBlendFactor = .one
+                c.colorAttachments[0].sourceAlphaBlendFactor = .zero
+                c.colorAttachments[0].destinationAlphaBlendFactor = .one
+                c.depthAttachmentPixelFormat = prof.pixelFormat
+                compositionsRayons[couleur.pixelFormat] = try appareil.makeRenderPipelineState(descriptor: c)
+            } catch {
+                print("Humalis : le programme des rayons du soleil ne se compile pas : \(error)")
+                return
+            }
+        }
+        // La profondeur de la vue ne se lit pas dans un nuanceur : elle est recopiée dans une texture lisible.
+        if profondeurRayons?.width != prof.width || profondeurRayons?.height != prof.height {
+            let d = MTLTextureDescriptor.texture2DDescriptor(pixelFormat: prof.pixelFormat, width: prof.width, height: prof.height, mipmapped: false)
+            d.usage = .shaderRead
+            d.storageMode = .private
+            profondeurRayons = appareil.makeTexture(descriptor: d)
+        }
+        guard let image = imageRayons, let dessin = dessinRayons, let compo = compositionsRayons[couleur.pixelFormat], let profLisible = profondeurRayons, let blit = commandes.makeBlitCommandEncoder() else { return }
+        blit.copy(from: prof, to: profLisible)
+        blit.endEncoding()
+        var p: [SIMD4<Float>] = [invVp.columns.0, invVp.columns.1, invVp.columns.2, invVp.columns.3]
+        for m in matrices.prefix(3) { p += [m.columns.0, m.columns.1, m.columns.2, m.columns.3] }
+        p += [coupes, SIMD4(Float(oeil.x), Float(oeil.y), Float(oeil.z), Float(pas % 64)), l.soleilDirection, l.soleil, SIMD4(l.brouillard.x, l.brouillard.y, 0, 0)]
+        let pr = MTLRenderPassDescriptor()
+        pr.colorAttachments[0].texture = image
+        pr.colorAttachments[0].loadAction = .dontCare
+        pr.colorAttachments[0].storeAction = .store
+        if let e = commandes.makeRenderCommandEncoder(descriptor: pr) {
+            e.setRenderPipelineState(dessin)
+            e.setFragmentBytes(&p, length: p.count * MemoryLayout<SIMD4<Float>>.stride, index: 0)
+            e.setFragmentTexture(profLisible, index: 0)
+            e.setFragmentTexture(ombres, index: 1)
+            e.setFragmentSamplerState(echantillon, index: 0)
+            e.setFragmentSamplerState(echantillonOmbre, index: 1)
+            e.drawPrimitives(type: .triangle, vertexStart: 0, vertexCount: 3)
+            e.endEncoding()
+        }
+        let pc = passe.copy() as! MTLRenderPassDescriptor
+        pc.colorAttachments[0].loadAction = .load
+        pc.depthAttachment.loadAction = .load
+        if let e = commandes.makeRenderCommandEncoder(descriptor: pc) {
+            e.setRenderPipelineState(compo)
+            e.setFragmentTexture(image, index: 0)
+            e.setFragmentSamplerState(echantillon, index: 0)
+            e.drawPrimitives(type: .triangle, vertexStart: 0, vertexCount: 3)
+            e.endEncoding()
+        }
+    }
+
+    // @rayons:fin
     // @eau:debut
     /// L'eau (palier R3, phrase 69), après les opaques : l'encodeur se ferme, la couleur et la profondeur de la scène
     /// sont recopiées, puis un nouvel encodeur reprend la passe (en chargeant ce qui est dessiné) et dessine chaque eau
@@ -2269,6 +2355,7 @@ struct Hscene3dHumalis {
         sondes?.heure(cielForme?.heure ?? 12) // @indirecte
         let eaux = liste.filter { $0.genre == "eau" } // @eau
         if !eaux.isEmpty && vue.framebufferOnly { vue.framebufferOnly = false } // @eau
+        let rayonsBrouillard = brouillard?.rayons == true && soleil?.ombres == true // @eau
         let pano = cielForme?.cielImage.flatMap { cielPanoramique($0) }
 
         let dir = unite(soleil.map { SIMD3($0.dx, $0.dy, $0.dz) } ?? cielPhys?.dirLumiere ?? SIMD3(1, -1, -0.5))
@@ -2547,7 +2634,7 @@ struct Hscene3dHumalis {
 
         let fondRVB = fond.flatMap { JeuHumalis.couleurRVB($0) }
         passe.colorAttachments[0].clearColor = MTLClearColor(red: Double(fondRVB?.0 ?? 0), green: Double(fondRVB?.1 ?? 0), blue: Double(fondRVB?.2 ?? 0), alpha: fondRVB != nil || ciel || cielForme != nil ? 1 : 0)
-        if !eaux.isEmpty { passe.depthAttachment.storeAction = .store; passe.colorAttachments[0].storeAction = .store } // @eau
+        if !eaux.isEmpty || rayonsBrouillard { passe.depthAttachment.storeAction = .store; passe.colorAttachments[0].storeAction = .store } // @eau
         guard let enc = commandes.makeRenderCommandEncoder(descriptor: passe) else { return } // @!realiste
         // @realiste:debut
         // Le rendu réaliste : la scène est dessinée dans sa texture en haute dynamique (le fond en lumière linéaire).
@@ -2877,6 +2964,7 @@ struct Hscene3dHumalis {
         passeFormes()
         enc.endEncoding() // @!eau
         encCourant.endEncoding() // @eau
+        if rayonsBrouillard, let calc = cascades { dessinerRayons(commandes, passeEau, invVp, calc.matrices, l.coupesOmbres, cam.oeil, l) } // @rayons
         // @realiste:debut
         // Les passes d'image, jusqu'à l'écran : la mise au point suit sa fiche (ou sa distance) à chaque image.
         if let chaine, let ecran = passe.colorAttachments[0].texture {
