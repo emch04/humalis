@@ -614,6 +614,17 @@ public sealed class BoucleDeJeu : IDisposable
 public sealed class SceneHumalis : FrameworkElement
 {
     private const double Duree = 1000.0 / 60.0;
+
+    /// <summary>Pour le Narrateur : la scène est une image, nommée par sa description ; son image intérieure reste cachée.</summary>
+    protected override AutomationPeer OnCreateAutomationPeer() => new PairScene(this);
+    private sealed class PairScene : FrameworkElementAutomationPeer
+    {
+        public PairScene(FrameworkElement scene) : base(scene) { }
+        protected override AutomationControlType GetAutomationControlTypeCore() => AutomationControlType.Image;
+        protected override string GetClassNameCore() => "SceneHumalis";
+        protected override bool IsControlElementCore() => true;
+        protected override List<AutomationPeer>? GetChildrenCore() => null;
+    }
     private readonly string id;
     private readonly double largeur, hauteur;
     private readonly Func<string>? fond;
