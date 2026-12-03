@@ -7,6 +7,7 @@
 import { FLOU_DEFAUT, GLSL_CIEL_PIXELS_HD, GLSL_COPIE_PIXELS_HD, GLSL_PIXELS_HD, GLSL_PIXELS_R1_HD } from '../commun/rendu-realiste.js';
 import { UNITES_SONDES, versIndirecte } from '../commun/lumiere-indirecte.js';
 import { CASES_EAU, GLSL_EAU_PIXELS, GLSL_EAU_PIXELS_HD, GLSL_EAU_SOMMETS } from '../commun/eau.js';
+import { GLSL_RAYONS_PIXELS, glslRayonsComposition } from '../commun/rayons.js';
 import { CASCADES_OMBRES, CIEL, GLSL_CIEL_PIXELS, GLSL_CIEL_SOMMETS, GLSL_COPIE_PIXELS, GLSL_COPIE_SOMMETS, GLSL_OMBRE_PIXELS, GLSL_OMBRE_PIXELS_DECOUPE, GLSL_OMBRE_SOMMETS, GLSL_OMBRE_SOMMETS_DECOUPE, GLSL_OMBRE_SOMMETS_INSTANCES, GLSL_OMBRE_SOMMETS_INSTANCES_DECOUPE, GLSL_OMBRE_SOMMETS_PEAU, GLSL_OMBRE_SOMMETS_PEAU_DECOUPE, GLSL_PIXELS, GLSL_PIXELS_R1, GLSL_SOMMETS, GLSL_SOMMETS_INSTANCES, GLSL_SOMMETS_INSTANCES_R1, GLSL_SOMMETS_PEAU, GLSL_SOMMETS_PEAU_R1, GLSL_SOMMETS_R1, LUMIERES_MAX, OS_MAX, TAILLE_MATIERE, TAILLE_OMBRE } from '../commun/nuanceurs.js';
 import { MARGE_LOD, PORTEE_INSTANCES_DEFAUT } from '../commun/instances3d.js';
 import { BUDGET_ENVOI_GPU_MS, BUDGET_ENVOI_GPU_OCTETS, MARGE_DECHARGEMENT_ZONE, RAYON_DECOR, SEUIL_TRANCHE_TEXTURE } from '../commun/zones3d.js';
@@ -214,6 +215,8 @@ data class Forme3dJeu(
     val flou: Double? = null, // @realiste
     /** Palier R3 : la force des vagues de l'eau (genre « eau »), de 0 à 1. */ // @eau
     val vagues: Double? = null, // @eau
+    /** Palier R3 : les rayons du soleil dans le brouillard (genre « brouillard »). */ // @eau
+    val rayons: Boolean = false, // @eau
 )
 
 /** La physique d'une scène 3d (niveau 4) : fournie par Physique.kt (Jolt) quand la page en a. */
@@ -1146,6 +1149,15 @@ class Moteur3dHumalis(val largeur: Double, val hauteur: Double, val ciel: Boolea
     private var grilleEauN = 0
     private var copieEcranEau = 0
     // @eau:fin
+    // @rayons:debut
+    private var rayonsFbo = 0
+    private var rayonsTex = 0
+    private var rayonsL = 0
+    private var rayonsH = 0
+    private var rayonsProg = 0
+    private var rayonsCompo = 0
+    private var rayonsCompoHd = 0
+    // @rayons:fin
     private var sondes: SondesHumalis? = null // @indirecte
     private val ciels = HashMap<String, Ciel3dHumalis?>()
     private val dessins = HashMap<String, Dessin3dHumalis?>()
@@ -1172,6 +1184,68 @@ class Moteur3dHumalis(val largeur: Double, val hauteur: Double, val ciel: Boolea
     @Volatile var monde: MondePhysique3d? = null
     @Volatile private var vueProjection = IDENTITE
 
+    // @rayons:debut
+    /** Les rayons du soleil dans le brouillard (palier R3, phrase 70) : une marche au quart de la résolution, puis un ajout à la scène. */
+    private fun dessinerRayons(invVp: FloatArray, o: DoubleArray, dir: DoubleArray, soleil: FloatArray, debut: Double, fin: Double, matrices: FloatArray, coupes: FloatArray, hd: Boolean) {
+        val scene = IntArray(1); GLES30.glGetIntegerv(GLES30.GL_FRAMEBUFFER_BINDING, scene, 0)
+        val prof = IntArray(1); GLES30.glGetFramebufferAttachmentParameteriv(GLES30.GL_FRAMEBUFFER, GLES30.GL_DEPTH_ATTACHMENT, GLES30.GL_FRAMEBUFFER_ATTACHMENT_OBJECT_NAME, prof, 0)
+        if (prof[0] == 0) return
+        val vue = IntArray(4); GLES30.glGetIntegerv(GLES30.GL_VIEWPORT, vue, 0)
+        val ql = max(1, (vue[2] + 3) / 4); val qh = max(1, (vue[3] + 3) / 4)
+        if (rayonsFbo == 0 || rayonsL != ql || rayonsH != qh) {
+            if (rayonsFbo != 0) { GLES30.glDeleteFramebuffers(1, intArrayOf(rayonsFbo), 0); GLES30.glDeleteTextures(1, intArrayOf(rayonsTex), 0) }
+            val t = IntArray(1); GLES30.glGenTextures(1, t, 0)
+            GLES30.glBindTexture(GLES30.GL_TEXTURE_2D, t[0])
+            GLES30.glTexImage2D(GLES30.GL_TEXTURE_2D, 0, GLES30.GL_RGBA8, ql, qh, 0, GLES30.GL_RGBA, GLES30.GL_UNSIGNED_BYTE, null)
+            GLES30.glTexParameteri(GLES30.GL_TEXTURE_2D, GLES30.GL_TEXTURE_MIN_FILTER, GLES30.GL_LINEAR)
+            GLES30.glTexParameteri(GLES30.GL_TEXTURE_2D, GLES30.GL_TEXTURE_MAG_FILTER, GLES30.GL_LINEAR)
+            GLES30.glTexParameteri(GLES30.GL_TEXTURE_2D, GLES30.GL_TEXTURE_WRAP_S, GLES30.GL_CLAMP_TO_EDGE)
+            GLES30.glTexParameteri(GLES30.GL_TEXTURE_2D, GLES30.GL_TEXTURE_WRAP_T, GLES30.GL_CLAMP_TO_EDGE)
+            val f = IntArray(1); GLES30.glGenFramebuffers(1, f, 0)
+            GLES30.glBindFramebuffer(GLES30.GL_FRAMEBUFFER, f[0])
+            GLES30.glFramebufferTexture2D(GLES30.GL_FRAMEBUFFER, GLES30.GL_COLOR_ATTACHMENT0, GLES30.GL_TEXTURE_2D, t[0], 0)
+            rayonsFbo = f[0]; rayonsTex = t[0]; rayonsL = ql; rayonsH = qh
+        }
+        if (rayonsProg == 0) rayonsProg = programme(${texteKt(GLSL_COPIE_SOMMETS)}, ${texteKt(GLSL_RAYONS_PIXELS)})
+        if (hd && rayonsCompoHd == 0) rayonsCompoHd = programme(${texteKt(GLSL_COPIE_SOMMETS)}, ${texteKt(glslRayonsComposition(true))})
+        if (!hd && rayonsCompo == 0) rayonsCompo = programme(${texteKt(GLSL_COPIE_SOMMETS)}, ${texteKt(glslRayonsComposition(false))})
+        GLES30.glBindFramebuffer(GLES30.GL_FRAMEBUFFER, rayonsFbo)
+        GLES30.glViewport(0, 0, ql, qh)
+        GLES30.glDisable(GLES30.GL_DEPTH_TEST)
+        GLES30.glDisable(GLES30.GL_BLEND)
+        val cache = HashMap<String, Int>()
+        fun u(nom: String) = lieu(rayonsProg, cache, nom)
+        GLES30.glUseProgram(rayonsProg)
+        GLES30.glActiveTexture(GLES30.GL_TEXTURE9); GLES30.glBindTexture(GLES30.GL_TEXTURE_2D, prof[0])
+        GLES30.glUniform1i(u("uProfondeur"), 9)
+        GLES30.glActiveTexture(GLES30.GL_TEXTURE1); GLES30.glBindTexture(GLES30.GL_TEXTURE_2D_ARRAY, ombreTex)
+        GLES30.glUniform1i(u("uOmbres"), 1)
+        GLES30.glActiveTexture(GLES30.GL_TEXTURE0)
+        GLES30.glUniformMatrix4fv(u("uMatricesOmbres"), ${CASCADES_OMBRES}, false, matrices, 0)
+        GLES30.glUniform4fv(u("uCoupesOmbres"), 1, coupes, 0)
+        GLES30.glUniformMatrix4fv(u("uInvVueProj"), 1, false, invVp, 0)
+        GLES30.glUniform3f(u("uCamera"), o[0].toFloat(), o[1].toFloat(), o[2].toFloat())
+        GLES30.glUniform3f(u("uSoleilDirection"), dir[0].toFloat(), dir[1].toFloat(), dir[2].toFloat())
+        GLES30.glUniform3f(u("uSoleil"), soleil[0], soleil[1], soleil[2])
+        GLES30.glUniform2f(u("uBrouillard"), max(0.0, debut).toFloat(), max(0.0, fin).toFloat())
+        GLES30.glUniform1f(u("uImage"), (pas % 64).toFloat())
+        GLES30.glBindVertexArray(0)
+        GLES30.glDrawArrays(GLES30.GL_TRIANGLES, 0, 3)
+        GLES30.glBindFramebuffer(GLES30.GL_FRAMEBUFFER, scene[0])
+        GLES30.glViewport(vue[0], vue[1], vue[2], vue[3])
+        val compo = if (hd) rayonsCompoHd else rayonsCompo
+        GLES30.glUseProgram(compo)
+        GLES30.glActiveTexture(GLES30.GL_TEXTURE9); GLES30.glBindTexture(GLES30.GL_TEXTURE_2D, rayonsTex)
+        GLES30.glUniform1i(GLES30.glGetUniformLocation(compo, "uRayons"), 9)
+        GLES30.glActiveTexture(GLES30.GL_TEXTURE0)
+        GLES30.glEnable(GLES30.GL_BLEND)
+        GLES30.glBlendFunc(GLES30.GL_ONE, GLES30.GL_ONE)
+        GLES30.glDrawArrays(GLES30.GL_TRIANGLES, 0, 3)
+        GLES30.glDisable(GLES30.GL_BLEND)
+        GLES30.glEnable(GLES30.GL_DEPTH_TEST)
+    }
+
+    // @rayons:fin
     // @eau:debut
     /** Une cible couleur et profondeur (la scène hors écran, ou la copie que l'eau lit). */
     private fun cibleEauDe(ancienne: CibleEau?, l: Int, h: Int, hd: Boolean): CibleEau {
@@ -2061,6 +2135,7 @@ class Moteur3dHumalis(val largeur: Double, val hauteur: Double, val ciel: Boolea
         copieProg = programme(${texteKt(GLSL_COPIE_SOMMETS)}, if (hd) ${texteKt(GLSL_COPIE_PIXELS_HD)} else ${texteKt(GLSL_COPIE_PIXELS)}) // @realiste
         vuesDessusGl.clear()
         cibleEau = null; copieEau = null; eauProg = 0; eauProgHd = 0; grilleEau = 0; copieEcranEau = 0 // @eau
+        rayonsFbo = 0; rayonsTex = 0; rayonsL = 0; rayonsH = 0; rayonsProg = 0; rayonsCompo = 0; rayonsCompoHd = 0 // @rayons
         ombreProg = programme(${texteKt(GLSL_OMBRE_SOMMETS)}, ${texteKt(GLSL_OMBRE_PIXELS)})
         ombrePeauProg = programme(${texteKt(GLSL_OMBRE_SOMMETS_PEAU)}, ${texteKt(GLSL_OMBRE_PIXELS)})
         ombreInstProg = programme(${texteKt(GLSL_OMBRE_SOMMETS_INSTANCES)}, ${texteKt(GLSL_OMBRE_PIXELS)})
@@ -2370,8 +2445,9 @@ class Moteur3dHumalis(val largeur: Double, val hauteur: Double, val ciel: Boolea
             GLES30.glViewport(0, 0, surfL, surfH)
         }
 
-        val cibleScene = if (eaux.isNotEmpty() && chaine == null) cibleEauDe(cibleEau, surfL, surfH, false).also { cibleEau = it } else null // @eau // @realiste
-        val cibleScene = if (eaux.isNotEmpty()) cibleEauDe(cibleEau, surfL, surfH, false).also { cibleEau = it } else null // @eau // @!realiste
+        val rayonsBrouillard = brouillard?.rayons == true && cascades != null // @eau
+        val cibleScene = if ((eaux.isNotEmpty() || rayonsBrouillard) && chaine == null) cibleEauDe(cibleEau, surfL, surfH, false).also { cibleEau = it } else null // @eau // @realiste
+        val cibleScene = if (eaux.isNotEmpty() || rayonsBrouillard) cibleEauDe(cibleEau, surfL, surfH, false).also { cibleEau = it } else null // @eau // @!realiste
         if (cibleScene != null) { GLES30.glBindFramebuffer(GLES30.GL_FRAMEBUFFER, cibleScene.fbo); GLES30.glViewport(0, 0, surfL, surfH) } // @eau
         val fondRVB = fond?.let { JeuHumalis.couleur(it) }
         GLES30.glClearColor(fondRVB?.red ?: 0f, fondRVB?.green ?: 0f, fondRVB?.blue ?: 0f, if (fondRVB != null || ciel || cielForme != null) 1f else 0f)
@@ -2696,6 +2772,8 @@ class Moteur3dHumalis(val largeur: Double, val hauteur: Double, val ciel: Boolea
         }
         passeCouleur(vp, o, true) // @!realiste
         passeCouleur(chaineImage?.decaler(vp) ?: vp, o, true) // @realiste
+        if (rayonsBrouillard) dessinerRayons(invVp, o, dir, floatArrayOf(cs[0] * force, cs[1] * force, cs[2] * force), brouillard?.debut ?: 0.0, brouillard?.fin ?: 0.0, matOmbresPlat!!, cascades!!.second, hd) // @rayons // @realiste
+        if (rayonsBrouillard) dessinerRayons(invVp, o, dir, floatArrayOf(cs[0] * force, cs[1] * force, cs[2] * force), brouillard?.debut ?: 0.0, brouillard?.fin ?: 0.0, matOmbresPlat!!, cascades!!.second, false) // @rayons // @!realiste
         if (cibleScene != null) presenterCibleEau(cibleScene) // @eau
         // @realiste:debut
         // Les passes d'image, jusqu'à l'écran : la mise au point suit sa fiche (ou sa distance) à chaque image.

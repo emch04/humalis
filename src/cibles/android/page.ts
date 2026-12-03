@@ -934,6 +934,7 @@ export class GenerateurPage implements HoteActions {
       ['flou', f.genre === 'miseAuPoint' ? n(f.flou) : undefined],
       // Palier R3 : la force des vagues de l'eau.
       ['vagues', f.genre === 'eau' ? n(f.vagues) : undefined],
+      ['rayons', f.genre === 'brouillard' && f.rayons ? 'true' : undefined],
     ];
     if (f.genre === 'zone' && f.corps) {
       const eZone = new EcrivainKotlin();
