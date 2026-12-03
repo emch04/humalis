@@ -7966,12 +7966,13 @@ micrologiciel ; sinon, elle dit comment. `--simulee` écrit la carte simulée à
 ### Ajouter un composant ESP-IDF
 
 `paquet carte` ajoute un composant du registre dans `main/idf_component.yml`. Les trois nombres
-fixent sa version. Pour appeler une fonction C du composant, écrivez `utiliser bibliotheque`
+fixent sa version : prenez-en une que votre ESP-IDF accepte (le registre l'indique ; la 3.1.1 de
+`led_strip` demande ESP-IDF 5.2 ou plus). Pour appeler une fonction C du composant, écrivez `utiliser bibliotheque`
 avec son nom court. Si la fonction prend une structure C, enveloppez-la dans un fichier chargé
 par `utiliser code c`. Le simulateur n'installe pas le composant du registre.
 
 ```humalis
-paquet carte "espressif/led_strip" version "2.5.3"
+paquet carte "espressif/led_strip" version "3.1.1"
 
 micrologiciel pour "esp32-s3" :
     afficher "Le projet inclut le composant du ruban de voyants."

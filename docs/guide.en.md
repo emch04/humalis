@@ -7924,12 +7924,13 @@ otherwise it says how. `--simulee` writes the simulated board instead (`make`, t
 ### Adding an ESP-IDF component
 
 `paquet carte` adds a registry component to `main/idf_component.yml`. The three numbers pin the
-version. To call a C function from the component, use `utiliser bibliotheque` with its short name,
+version: pick one your ESP-IDF accepts (the registry says so; `led_strip` 3.1.1 needs ESP-IDF 5.2 or
+later). To call a C function from the component, use `utiliser bibliotheque` with its short name,
 or use `utiliser code c` to wrap a function that takes a C structure. The simulator does not install
 the registry component.
 
 ```humalis
-paquet carte "espressif/led_strip" version "2.5.3"
+paquet carte "espressif/led_strip" version "3.1.1"
 
 micrologiciel pour "esp32-s3" :
     afficher "Le projet inclut le composant du ruban de voyants."

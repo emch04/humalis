@@ -547,9 +547,9 @@ function lireLesInstructions(tokens: Token[], typesRos?: Record<string, MessageR
         throw new ErreurSyntaxique(`« ${nom} » n'est pas un nom de composant ESP-IDF : écrivez « espace/nom », comme « espressif/led_strip ».`, debut.ligne);
       }
       flux.attendre('IDENTIFIANT', 'version', '« version » puis le numéro entre guillemets');
-      const version = flux.attendre('CHAINE', undefined, 'la version exacte entre guillemets (version "2.5.3")').valeur;
+      const version = flux.attendre('CHAINE', undefined, 'la version exacte entre guillemets (version "3.1.1")').valeur;
       if (!/^(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)$/.test(version)) {
-        throw new ErreurSyntaxique(`« ${version} » n'est pas une version exacte de composant ESP-IDF : écrivez trois nombres, comme « 2.5.3 ».`, debut.ligne);
+        throw new ErreurSyntaxique(`« ${version} » n'est pas une version exacte de composant ESP-IDF : écrivez trois nombres, comme « 3.1.1 ».`, debut.ligne);
       }
       (paquetsCarte ??= []).push({ nom, version, ligne: debut.ligne });
       flux.sauterFinsDeLigne();

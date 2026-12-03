@@ -1,4 +1,4 @@
-paquet carte "espressif/led_strip" version "2.5.3"
+paquet carte "espressif/led_strip" version "3.1.1"
 
 micrologiciel pour "esp32-s3" :
     afficher "Le projet inclut le composant du ruban de voyants."
