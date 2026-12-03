@@ -2560,6 +2560,7 @@ class Moteur3dHumalis(val largeur: Double, val hauteur: Double, val ciel: Boolea
     }
 
     override fun onSurfaceCreated(gl: GL10?, config: EGLConfig?) {
+        sourcesProgrammes.clear() // @sources
         formes = programme(${texteKt(GLSL_SOMMETS)}, ${texteKt(GLSL_PIXELS)}) // @!realiste
         formesPeau = programme(${texteKt(GLSL_SOMMETS_PEAU)}, ${texteKt(GLSL_PIXELS)}) // @!realiste
         formesInst = programme(${texteKt(GLSL_SOMMETS_INSTANCES)}, ${texteKt(GLSL_PIXELS)}) // @!realiste
@@ -2623,7 +2624,6 @@ class Moteur3dHumalis(val largeur: Double, val hauteur: Double, val ciel: Boolea
         formesR1 = 0; formesPeauR1 = 0; formesInstR1 = 0; ombreDecoupe = 0; ombrePeauDecoupe = 0; ombreInstDecoupe = 0
         lieuxR1.clear(); lieuxPeauR1.clear(); lieuxInstR1.clear(); lieuxOmbreR1.clear(); geometriesR1.clear()
         formesR1Fin = 0; formesPeauR1Fin = 0; formesInstR1Fin = 0; finesSource = null // @fines
-        sourcesProgrammes.clear() // @sources
         progVent.clear(); programmesVent.clear(); lieuxVent.clear(); plieLies.clear() // @vent
         lieux.clear(); lieuxPeau.clear(); lieuxInst.clear(); geometries.clear(); tampons.clear(); vboParVao.clear(); lotsInstances.clear(); textures.clear(); ciels.clear(); dessins.clear(); tuilesTerrains.clear()
         ombreFbo = 0; ombreTex = 0
@@ -3107,6 +3107,7 @@ class Moteur3dHumalis(val largeur: Double, val hauteur: Double, val ciel: Boolea
                 GLES30.glBindTexture(GLES30.GL_TEXTURE_2D, pente?.relief ?: normaleNeutre)
                 GLES30.glActiveTexture(GLES30.GL_TEXTURE7)
                 GLES30.glBindTexture(GLES30.GL_TEXTURE_2D, pente?.carteRug ?: blanc)
+                val fondT = fondRefraction; if (fondT != null && mt != null && mt.refringent) GLES30.glBindTexture(GLES30.GL_TEXTURE_2D, fondT.couleur) // @fines // @eau
                 GLES30.glActiveTexture(GLES30.GL_TEXTURE0)
                 GLES30.glBindVertexArray(g[0])
                 GLES30.glDrawElements(GLES30.GL_TRIANGLES, g[1], GLES30.GL_UNSIGNED_INT, 0)
