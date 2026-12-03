@@ -1135,7 +1135,7 @@ ${codeSalons(serveur, annonce)}      /** Le serveur HTTP reçoit les demandes de
           const salonConnu = salon !== undefined && nomsDesSalons.has(salon);
           if (!clients && !salonConnu) return refuserWebsocket(socket, 404, "ce websocket n'existe pas");
           if (!estDemandeWebsocket(req)) return refuserWebsocket(socket, 400, 'une demande WebSocket (version 13) est attendue');
-          if (!origineAcceptee(req, originesWebsocket)) return refuserWebsocket(socket, 403, "une page d'un autre site ne peut pas ouvrir ce websocket");
+          if (!origineAcceptee(req, originesWebsocket, Number(process.env.HUMALIS_RELAIS) > 0)) return refuserWebsocket(socket, 403, "une page d'un autre site ne peut pas ouvrir ce websocket");
           if (clients && clients.size >= maximumWebsocket) return refuserWebsocket(socket, 503, 'trop de connexions : réessayez plus tard');
           const res = new ReponseHttpWs(req);
           res.assignSocket(socket as Socket);

@@ -50,13 +50,19 @@ export function estDemandeWebsocket(req: IncomingMessage): boolean {
 /**
  * L'origine d'une demande venue d'un navigateur : la même que l'adresse demandée, ou une des origines permises.
  * Un client hors navigateur n'envoie pas d'« Origin » : il passe (il n'a pas les cookies d'une autre page).
+ *
+ * `derriereUnRelais` (HUMALIS_RELAIS) : un relais comme « entree » réécrit « Host » (l'adresse du service) ; l'adresse
+ * que le visiteur a demandée arrive alors dans « X-Forwarded-Host », écrit par le relais le plus proche (la dernière
+ * valeur). Sans cela, une page servie par le relais lui-même était refusée. Un navigateur ne peut pas écrire cet
+ * en-tête : une page d'un autre site reste refusée.
  */
-export function origineAcceptee(req: IncomingMessage, permises: readonly string[] = []): boolean {
+export function origineAcceptee(req: IncomingMessage, permises: readonly string[] = [], derriereUnRelais = false): boolean {
   const origine = req.headers.origin;
   if (origine === undefined) return true;
+  const transmis = derriereUnRelais ? String(req.headers['x-forwarded-host'] ?? '').split(',').at(-1)!.trim() : '';
   try {
     const { host } = new URL(origine);
-    return host === req.headers.host || permises.includes(origine);
+    return host === req.headers.host || (transmis !== '' && host === transmis) || permises.includes(origine);
   } catch {
     return false;
   }

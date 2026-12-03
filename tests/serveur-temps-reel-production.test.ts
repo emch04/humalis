@@ -117,4 +117,17 @@ describe.each([['en mémoire', false], ...(POSTGRES ? [['sur PostgreSQL', true] 
   it('par la seule adresse du relais « entree », tout le temps réel passe aussi : liste en direct, websocket, discussion, réunion, salon', () => {
     ATTENDU_PAR_ADRESSE(r.relais);
   });
+
+  // Vérifications d'avant la revue 4.0.0 : le relais réécrit « Host » (l'adresse du service), et le service comparait
+  // l'origine de la page à cet hôte-là. Une page servie par le relais lui-même (même origine) était refusée (403).
+  it('une page servie à l’adresse demandée ouvre le salon, sur le service comme par le relais ; une page d’un autre site, jamais', () => {
+    for (const [ou, gestes] of [['service', r.service], ['relais', r.relais]] as const) {
+      expect(gestes.salonGardes, ou).toEqual({ sansOrigine: 101, memeOrigine: 101, autreSite: 403, inconnu: 404 });
+    }
+  });
+
+  it('par le relais, un « X-Forwarded-Host » écrit par le client ne fait pas passer une page d’un autre site', () => {
+    expect(r.relais.salonHoteInvente).toBe(403);
+    expect(r.relais.salonHoteInventeAutre).toBe(403);
+  });
 });

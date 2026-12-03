@@ -41,7 +41,9 @@ const { NODE_ENV: _sansNodeEnv, ...environnement } = process.env;
 const enfants = [];
 const journaux = {};
 for (const nom of Object.keys(ports)) {
-  const e = spawn('npm', ['start', '--silent'], { cwd: racine + '/' + nom, detached: true, env: { ...environnement, ...commun, ...env[nom], ...baseDe(nom), PORT: String(ports[nom]) } });
+  // Le relais est la façade : aucun autre relais devant lui, donc pas de HUMALIS_RELAIS (il écrit lui-même l'adresse du visiteur).
+  const { HUMALIS_RELAIS: _relais, ...communEntree } = commun;
+  const e = spawn('npm', ['start', '--silent'], { cwd: racine + '/' + nom, detached: true, env: { ...environnement, ...(nom === 'entree' ? communEntree : commun), ...env[nom], ...baseDe(nom), PORT: String(ports[nom]) } });
   journaux[nom] = '';
   e.stdout.on('data', (d) => (journaux[nom] += d));
   e.stderr.on('data', (d) => (journaux[nom] += d));
@@ -177,6 +179,10 @@ async function jouer(nom, base, baseNotes) {
     autreSite: await statutWs(base, '/humalis/salons/arene', { origin: 'https://ailleurs.exemple' }),
     inconnu: await statutWs(base, '/humalis/salons/rien'),
   };
+  // Un client qui écrit lui-même l'hôte transmis (seul le relais compte : un navigateur ne peut pas l'écrire, et le
+  // relais le remplace par l'hôte que le client a demandé).
+  s.salonHoteInvente = await statutWs(base, '/humalis/salons/arene', { origin: 'https://ailleurs.exemple', 'x-forwarded-host': 'ailleurs.exemple' });
+  s.salonHoteInventeAutre = await statutWs(base, '/humalis/salons/arene', { origin: 'https://ailleurs.exemple', 'x-forwarded-host': base.replace(/^http:\/\//, '') + ', ailleurs.exemple' });
   const a = await client(wsBase + '/humalis/salons/arene');
   s.salonOuvert = a !== null;
   if (a) {
