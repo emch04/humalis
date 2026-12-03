@@ -755,6 +755,7 @@ export class GenerateurPage implements HoteActions {
         `description = ${this.valeurs.t(noeud.description)}`,
         ...(noeud.fond ? [`fond = ${this.valeurs.t(noeud.fond)}`] : []),
         ...(noeud.ciel ? ['ciel = true'] : []),
+        ...(noeud.vent ? [`vent = floatArrayOf(${noeud.vent.x}f, ${noeud.vent.z}f, ${noeud.vent.force}f)`] : []),
         ...(avecMesures ? ['mesurer = true'] : []),
         // Palier R2 : la chaîne d'image et ses réglages (absents sans « rendu realiste »).
         ...(noeud.realiste ? [`realiste = ${realisteKotlinRI(noeud.realiste, (c) => this.app.ressource(c))}`] : []),
@@ -906,6 +907,7 @@ export class GenerateurPage implements HoteActions {
       ['ombres', f.ombres ? 'true' : undefined],
       ['porteeOmbres', n(f.porteeOmbres)],
       ['sansOmbre', f.sansOmbre ? 'true' : undefined],
+      ['feuillage', f.feuillage ? 'true' : undefined],
       ['heure', n(f.heure)],
       ['nuages', n(f.nuages)],
       ['cielImage', f.genre === 'ciel' && f.fichier !== undefined ? chaineKotlin(this.app.ressource(`${nomDeLaCopie(f.fichier)}.hciel`)) : undefined],

@@ -155,3 +155,24 @@ describe('R4d — le vent dans les moteurs', () => {
     pas(sans, /programmeVent|lierPlie|VENT_GLSL/);
   });
 });
+
+describe('R4d — le vent sur Android', () => {
+  const a = (texte: string, motif: RegExp) => expect(motif.test(texte), String(motif)).toBe(true);
+  const pas = (texte: string, motif: RegExp) => expect(motif.test(texte), String(motif)).toBe(false);
+  const fichier = (f: Map<string, string | Uint8Array>, fin: string) => String([...f.entries()].find(([c]) => c.endsWith(fin))![1]);
+  const tout = (f: Map<string, string | Uint8Array>) => [...f.values()].map(String).join('\n');
+  it('les modèles avec feuillage plient (ombres et vagues comprises) ; sans vent, rien', () => {
+    const f = genererProjetAndroid(appli(['vent venant de 1, 0, 0,3 avec force 0,5', 'modeles "sapin.glb" selon arbres avec feuillage', 'eau a 0, 0, 5 de 10 par 3 avec vagues 0,2'], ['variable arbres = [fiche avec x 0 et y 0 et z 0]']), { nom: 'v', source: 'v.humalis' } as never).fichiers;
+    const j = fichier(f, 'Jeux3D.kt');
+    a(j, /private fun programmeVent\(prog: Int\): Int/);
+    a(j, /fun activerOmbreVent\(/);
+    a(j, /val progI = ventSi\(f, 1, /);
+    a(j, /eauProgVent = programme\(/);
+    a(j, /val feuillage: Boolean = false,/);
+    pas(j, /@vent|@!vent|@sources|@fines/);
+    a(tout(f), /feuillage = true/);
+    a(tout(f), /vent = floatArrayOf\(0\.95\d*f, 0\.28\d*f, 0\.5f\)/);
+    const sans = fichier(genererProjetAndroid(appli(['modeles "sapin.glb" selon arbres'], ['variable arbres = [fiche avec x 0 et y 0 et z 0]']), { nom: 'v', source: 'v.humalis' } as never).fichiers, 'Jeux3D.kt');
+    pas(sans, /programmeVent|VENT_GLSL|sourcesProgrammes/);
+  });
+});
