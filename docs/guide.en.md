@@ -1823,6 +1823,40 @@ page "vallee" :
         sphere a 0,7, 0,6, 2,05 de rayon 0,12 avec materiau "phare"
 ```
 
+### Games: bouncing light, water and sun rays
+
+- `lumiere indirecte`, one line per 3d scene: the light that bounces is computed at compile time, in a grid of
+  measuring points (probes). The underside of a roof darkens where the sky does not see it, a red wall tints the ground
+  next to it, the sunlit ground sends light back under a gallery. At display time it costs almost nothing (four texture
+  reads per pixel): it works on a phone. Still shapes make it; moving shapes receive it (a warning names the shapes
+  left out). It replaces the automatic ambient light; a written `lumiere ambiante` is still added on top.
+- `lumiere indirecte qui suit le soleil`: the light follows the hour of the sky (`ciel avec heure …`) when the hour
+  changes during play. An hour that changes without « qui suit le soleil » is followed too: the light is computed at
+  several hours and blended at display time.
+- `eau a 0, 0, -200 de 400 par 400 avec vagues 0,3`, a shape like `plan`: animated waves (from 0, a mirror, to 1, a
+  rough sea), the reflection of the sky, the bottom visible near the edge and fading into the colour of the water
+  further out (`avec couleur "#2f6f73" et vagues 0,1`), foam where the water touches a shape. Water is not solid.
+- `brouillard entre 20 et 160 metres avec rayons du soleil`: the rays that pass between shadows (trees, a window) in
+  the fog. They need the sun's shadows (`… et ombres`).
+- Without these lines, a scene keeps exactly its rendering and its cost. With water or rays and without
+  `rendu realiste`, the scene is drawn off screen and then copied (the water sees its bottom, the rays the depth).
+  The [patio example](../exemples/jeux/patio/patio.humalis) shows the same scene without and with bouncing light.
+
+```humalis
+page "patio" :
+    titre "Patio"
+    scene 3d "patio" de 960 par 540 avec description "Un patio au soleil du soir, un bassin et une galerie" :
+        lumiere indirecte
+        ciel avec heure 17,5 et nuages 0,2
+        lumiere du soleil venant de 0,7, -0,55, 0,45 avec intensite 3 et ombres sur 30 metres
+        brouillard entre 12 et 120 metres avec rayons du soleil
+        camera a 7, 3,2, 9 regardant 0, 1,2, -1
+        plan a 0, 0, 0 de 24 par 24 avec couleur "#d9cbb3"
+        cube a -6, 2, 0 de 0,4 par 4 par 8 avec couleur "#c0392b"
+        cube a 0, 4,1, -2 de 12 par 0,2 par 4 avec couleur "#f2efe8"
+        eau a 3,5, 0,3, 4,5 de 5 par 2,8 avec couleur "#2f6f73" et vagues 0,08
+```
+
 ### Games: physics
 
 In a 3d scene, bodies that fall, collide, roll and bounce, a car on its wheels, a character who walks and climbs

@@ -1799,6 +1799,41 @@ page "vallee" :
         sphere a 0,7, 0,6, 2,05 de rayon 0,12 avec materiau "phare"
 ```
 
+### Les jeux : la lumière qui rebondit, l'eau et les rayons du soleil
+
+- `lumiere indirecte`, une ligne par scène 3d : la lumière qui rebondit est calculée à la compilation, dans une grille
+  de points de mesure (des sondes). Le dessous d'un toit s'assombrit là où le ciel ne le voit pas, un mur rouge teinte
+  le sol à côté de lui, le sol au soleil renvoie la lumière sous une galerie. À l'affichage, elle ne coûte presque rien
+  (quatre lectures de texture par pixel) : elle marche sur un téléphone. Les formes immobiles la font ; celles qui
+  bougent la reçoivent (un avertissement nomme les formes laissées de côté). Elle remplace l'ambiance automatique ;
+  une `lumiere ambiante` écrite reste ajoutée par-dessus.
+- `lumiere indirecte qui suit le soleil` : la lumière suit l'heure du ciel (`ciel avec heure …`), quand l'heure change
+  pendant la partie. Une heure qui change sans « qui suit le soleil » est aussi suivie : la lumière est calculée à
+  plusieurs heures et mêlée à l'affichage.
+- `eau a 0, 0, -200 de 400 par 400 avec vagues 0,3`, une forme comme `plan` : des vagues animées (de 0, un miroir, à 1,
+  une mer agitée), le reflet du ciel, le fond qui se voit près du bord et se fond dans la couleur de l'eau au large
+  (`avec couleur "#2f6f73" et vagues 0,1`), l'écume là où l'eau touche une forme. L'eau n'est pas solide.
+- `brouillard entre 20 et 160 metres avec rayons du soleil` : les rayons qui passent entre les ombres (des arbres, une
+  fenêtre) dans le brouillard. Ils demandent les ombres du soleil (`… et ombres`).
+- Sans ces lignes, une scène garde exactement son rendu et son coût. Avec de l'eau ou des rayons et sans
+  `rendu realiste`, la scène est dessinée hors écran puis recopiée (l'eau voit son fond, les rayons la profondeur).
+  L'[exemple du patio](../exemples/jeux/patio/patio.humalis) montre la même scène sans et avec la lumière indirecte.
+
+```humalis
+page "patio" :
+    titre "Patio"
+    scene 3d "patio" de 960 par 540 avec description "Un patio au soleil du soir, un bassin et une galerie" :
+        lumiere indirecte
+        ciel avec heure 17,5 et nuages 0,2
+        lumiere du soleil venant de 0,7, -0,55, 0,45 avec intensite 3 et ombres sur 30 metres
+        brouillard entre 12 et 120 metres avec rayons du soleil
+        camera a 7, 3,2, 9 regardant 0, 1,2, -1
+        plan a 0, 0, 0 de 24 par 24 avec couleur "#d9cbb3"
+        cube a -6, 2, 0 de 0,4 par 4 par 8 avec couleur "#c0392b"
+        cube a 0, 4,1, -2 de 12 par 0,2 par 4 avec couleur "#f2efe8"
+        eau a 3,5, 0,3, 4,5 de 5 par 2,8 avec couleur "#2f6f73" et vagues 0,08
+```
+
 ### Les jeux : la physique
 
 Dans une scène 3d, des corps qui tombent, se heurtent, roulent et rebondissent, une voiture sur ses roues, un
