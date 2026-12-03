@@ -9,7 +9,7 @@ import { join } from 'node:path';
 import { tmpdir } from 'node:os';
 import { traduireNuanceur, ECLAIRAGE, ATMOSPHERE } from '../src/cibles/commun/nuanceurs.js';
 import { nuanceurEnJs } from '../src/cibles/commun/nuanceur-js.js';
-import { NOYAU_SUIT, SOURCE_SUIT, reglagesSuitSoleil, wgslSuitSoleil, glslSuitSoleil, glslCopieSondes, mslSuitSoleil, hlslSuitSoleil, REGLAGES_SUIT } from '../src/cibles/commun/suit-soleil.js';
+import { NOYAU_SUIT, SOURCE_SUIT, reglagesSuitSoleil, wgslSuitSoleil, glslSuitSoleil, glslRayonsSuitSoleil, glslCopieSondes, mslSuitSoleil, hlslSuitSoleil, REGLAGES_SUIT, BUDGET_SUIT, tailleEtatSuit } from '../src/cibles/commun/suit-soleil.js';
 import { construireArbre } from '../src/ri/lumiere/bvh.js';
 import { cuire, type Grille } from '../src/ri/lumiere/cuisson.js';
 import { etatCiel } from '../src/ri/lumiere/index.js';
@@ -78,19 +78,39 @@ describe('R3d — 2. Le noyau exécuté en JavaScript retrouve la cuisson', () =
   for (let s = 0; s < total; s++) geometrie[n * 15 + s] = 1;
   let avant = new Float32Array(total * 12);
   let apres = new Float32Array(total * 12);
+  // La zone de travail (la lumière de chaque rayon de la tranche), derrière la grille dans le même tampon.
+  let travail = new Float32Array(0);
   let reglages = new Float32Array(0);
-  const noyau = nuanceurEnJs<{ mettreAJourSondeHumalis: (s: number) => number }>(SOURCE_SUIT, {
+  let lecturesArbre = 0;
+  type Noyau = {
+    rayonSondeHumalis: (rang: number) => number;
+    mettreAJourSondeHumalis: (s: number, k: number) => number;
+    lumiereRayonHumalis: (p: V, d: V) => V;
+    directionSpiraleHumalis: (i: number, n: number) => V;
+    rotationSondeHumalis: (s: number, image: number) => V;
+    tournerHumalis: (v: V, q: V) => V;
+  };
+  const noyau = nuanceurEnJs<Noyau>(SOURCE_SUIT, {
     reglageHumalis: (k: number) => Array.from(reglages.subarray(k * 4, k * 4 + 4)),
     noeudBasHumalis: (i: number) => [noeuds.getFloat32(i * 32, true), noeuds.getFloat32(i * 32 + 4, true), noeuds.getFloat32(i * 32 + 8, true)],
     noeudHautHumalis: (i: number) => [noeuds.getFloat32(i * 32 + 16, true), noeuds.getFloat32(i * 32 + 20, true), noeuds.getFloat32(i * 32 + 24, true)],
-    noeudEntierHumalis: (i: number, k: number) => noeuds.getInt32(i * 32 + (k === 0 ? 12 : 28), true),
+    noeudEntierHumalis: (i: number, k: number) => { lecturesArbre++; return noeuds.getInt32(i * 32 + (k === 0 ? 12 : 28), true); },
     geometrieHumalis: (k: number) => geometrie[k]!,
-    etatHumalis: (k: number) => avant[k]!,
-    ecrireEtatHumalis: (k: number, v: number) => { apres[k] = v; },
+    etatHumalis: (k: number) => (k < total * 12 ? avant[k]! : travail[k - total * 12]!),
+    ecrireEtatHumalis: (k: number, v: number) => { if (k < total * 12) apres[k] = v; else travail[k - total * 12] = v; },
   });
+  const regler = (r: { nombre: number; debut?: number; rayons: number; image: number; garde: number }) => {
+    reglages = reglagesSuitSoleil({ origine: grille.origine, pas: grille.pas, taille: grille.n, versSoleil: ciel.versSoleil, nuages, couleurSoleil, echelleCiel: echelle, debut: r.debut ?? 0, nombre: r.nombre, rayons: r.rayons, image: r.image, garde: r.garde, triangles: n, ponctuelles });
+    travail = new Float32Array(tailleEtatSuit(total, r.nombre, r.rayons) - total * 12);
+  };
+  /** Une tranche refaite comme sur la carte : le noyau des rayons (un fil par rayon), puis celui des sondes. */
+  const tranche = (debut: number, nombre: number, nr: number) => {
+    for (let rang = 0; rang < nombre * nr; rang++) noyau.rayonSondeHumalis(rang);
+    for (let k = 0; k < nombre; k++) noyau.mettreAJourSondeHumalis((debut + k) % total, k);
+  };
   for (let passage = 0; passage < 3; passage++) {
-    reglages = reglagesSuitSoleil({ origine: grille.origine, pas: grille.pas, taille: grille.n, versSoleil: ciel.versSoleil, nuages, couleurSoleil, echelleCiel: echelle, debut: 0, nombre: total, rayons, image: passage, garde: 0, triangles: n, ponctuelles });
-    for (let s = 0; s < total; s++) noyau.mettreAJourSondeHumalis(s);
+    regler({ nombre: total, rayons, image: passage, garde: 0 });
+    tranche(0, total, rayons);
     avant = apres;
     apres = new Float32Array(total * 12);
   }
@@ -119,9 +139,9 @@ describe('R3d — 2. Le noyau exécuté en JavaScript retrouve la cuisson', () =
 
   it('la part gardée mêle l’ancienne valeur : garde 1 ne change rien', () => {
     const fige = Float32Array.from(avant);
-    reglages = reglagesSuitSoleil({ origine: grille.origine, pas: grille.pas, taille: grille.n, versSoleil: ciel.versSoleil, nuages, couleurSoleil, echelleCiel: echelle, debut: 0, nombre: total, rayons: 8, image: 7, garde: 1, triangles: n, ponctuelles });
+    regler({ nombre: 6, rayons: 8, image: 7, garde: 1 });
     apres = new Float32Array(total * 12);
-    for (let s = 0; s < 6; s++) noyau.mettreAJourSondeHumalis(s);
+    tranche(0, 6, 8);
     for (let k = 0; k < 6 * 12; k++) expect(apres[k]).toBeCloseTo(fige[k]!, 5);
   });
 
@@ -129,11 +149,72 @@ describe('R3d — 2. Le noyau exécuté en JavaScript retrouve la cuisson', () =
     geometrie[n * 15 + 7] = 0;
     avant = Float32Array.from({ length: total * 12 }, (_, k) => (k % 12) + Math.floor(k / 12));
     apres = new Float32Array(total * 12);
-    noyau.mettreAJourSondeHumalis(7);
+    noyau.mettreAJourSondeHumalis(7, 0);
     // Sonde 7 = (2, 1, 0) dans une grille 5 × 2 × 5 : voisines 8, 6, 2 (y - 1) et 17 (z + 1).
     const voisines = [8, 6, 2, 17];
     for (let q = 0; q < 12; q++) expect(apres[7 * 12 + q]).toBeCloseTo(voisines.reduce((a, v) => a + q + v, 0) / voisines.length, 4);
     geometrie[n * 15 + 7] = 1;
+  });
+
+  // L'allègement (décision du responsable) : le noyau d'un seul tenant faisait suivre 64 rayons de suite à chacun de
+  // ses 256 fils, et la carte, presque vide, attendait la mémoire à chaque nœud (12 à 15 ms par tranche). Un fil par
+  // rayon remplit la carte ; la somme se fait ensuite dans le même ordre : la valeur de chaque sonde ne change pas.
+  it('chaque fil du noyau des rayons suit un seul rayon ; le noyau des sondes n’en suit aucun', () => {
+    const nr = 16;
+    regler({ nombre: total, debut: 0, rayons: nr, image: 3, garde: 0.7 });
+    // Le fil « rang » suit le rayon rang % rayons de la sonde rang / rayons (des fils voisins : la même sonde).
+    for (const rang of [0, 5, nr * 13 + 7, total * nr - 1]) {
+      const s = Math.floor(rang / nr);
+      const p = [grille.origine[0]! + (s % 5) * grille.pas, grille.origine[1]! + (Math.floor(s / 5) % 2) * grille.pas, grille.origine[2]! + Math.floor(s / 10) * grille.pas];
+      const d = noyau.tournerHumalis(noyau.directionSpiraleHumalis(rang % nr, nr), noyau.rotationSondeHumalis(s, 3));
+      lecturesArbre = 0;
+      noyau.lumiereRayonHumalis(p, d);
+      const unRayon = lecturesArbre;
+      lecturesArbre = 0;
+      noyau.rayonSondeHumalis(rang);
+      expect(unRayon).toBeGreaterThan(0);
+      expect(lecturesArbre).toBe(unRayon);
+    }
+    lecturesArbre = 0;
+    for (let k = 0; k < total; k++) noyau.mettreAJourSondeHumalis(k, k);
+    expect(lecturesArbre).toBe(0);
+  });
+
+  it('une tranche refaite en deux noyaux donne la valeur de l’ancien noyau d’un seul tenant (image stable inchangée)', () => {
+    const nr = 64;
+    const garde = BUDGET_SUIT.garde;
+    const debut = 17;
+    const nombre = 24;
+    const grilleAvant = Float32Array.from(avant);
+    // L'ancien noyau, réécrit ici avec les fonctions du nouveau : tous les rayons d'une sonde dans un seul fil.
+    const ancienne = (s: number, image: number): number[] => {
+      const p = [grille.origine[0]! + (s % 5) * grille.pas, grille.origine[1]! + (Math.floor(s / 5) % 2) * grille.pas, grille.origine[2]! + Math.floor(s / 10) * grille.pas];
+      const q = noyau.rotationSondeHumalis(s, image);
+      const a = [[0, 0, 0, 0], [0, 0, 0, 0], [0, 0, 0, 0]];
+      for (let r = 0; r < nr; r++) {
+        const d = noyau.tournerHumalis(noyau.directionSpiraleHumalis(r, nr), q);
+        const li = noyau.lumiereRayonHumalis(p, d);
+        for (let c = 0; c < 3; c++) [1, d[0]!, d[1]!, d[2]!].forEach((x, w) => { a[c]![w]! += x * li[c]!; });
+      }
+      return a.flatMap((v, c) => v.map((x, w) => (w === 0 ? x / nr : (2 * x) / nr) * (1 - garde) + grilleAvant[s * 12 + c * 4 + w]! * garde));
+    };
+    regler({ nombre, debut, rayons: nr, image: 5, garde });
+    apres = new Float32Array(total * 12);
+    tranche(debut, nombre, nr);
+    let pire = 0;
+    for (let k = 0; k < nombre; k++) {
+      const s = (debut + k) % total;
+      ancienne(s, 5).forEach((v, q) => { pire = Math.max(pire, Math.abs(apres[s * 12 + q]! - v) / Math.max(Math.abs(v), 1e-3)); });
+    }
+    // Seul écart : la lumière de chaque rayon passe par la zone de travail en nombres de 32 bits.
+    expect(pire).toBeLessThan(1e-5);
+    // Les sondes hors de la tranche ne sont pas touchées.
+    expect(Array.from(apres.subarray(0, debut * 12)).every((x) => x === 0)).toBe(true);
+  });
+
+  it('la zone de travail : trois nombres par rayon de la tranche, derrière les 12 nombres de chaque sonde', () => {
+    expect(tailleEtatSuit(1000, 256, 64)).toBe(1000 * 12 + 256 * 64 * 3);
+    expect(tailleEtatSuit(10, 64, 32)).toBe(10 * 12 + 64 * 32 * 3);
   });
 });
 
@@ -150,35 +231,39 @@ describe('R3d — 3. Les réglages', () => {
 describe('R3d — 4. Les noyaux dans chaque langue', () => {
   it('chaque langue porte ses portes, son point d’entrée et le noyau commun', () => {
     expect(wgslSuitSoleil()).toMatch(/@compute @workgroup_size\(64\)\s*\nfn principal/);
+    expect(wgslSuitSoleil()).toMatch(/@compute @workgroup_size\(64\)\s*\nfn rayons/);
+    expect(glslRayonsSuitSoleil()).toMatch(/float fait = rayonSondeHumalis\(rang\);/);
     expect(wgslSuitSoleil()).toMatch(/var pile: array<i32, 32>;/);
     expect(glslSuitSoleil()).toMatch(/^#version 310 es/);
     expect(glslSuitSoleil()).toMatch(/int pile\[32\];/);
     expect(glslCopieSondes()).toMatch(/layout\(rgba16f, binding = 0\) writeonly uniform highp image3D sondes0;/);
     expect(mslSuitSoleil()).toMatch(/kernel void suitSoleilHumalis\(/);
-    expect(mslSuitSoleil()).toMatch(/float mettreAJourSondeHumalis\(thread const RessourcesHumalis& R, int s\)/);
+    expect(mslSuitSoleil()).toMatch(/float mettreAJourSondeHumalis\(thread const RessourcesHumalis& R, int s, int k\)/);
+    expect(mslSuitSoleil()).toMatch(/kernel void rayonsSuitSoleilHumalis\(/);
     expect(mslSuitSoleil()).toMatch(/geometrieHumalis\(R, /);
     expect(hlslSuitSoleil()).toMatch(/\[numthreads\(64, 1, 1\)\]\s*\nvoid suitSoleil\(/);
+    expect(hlslSuitSoleil()).toMatch(/\[numthreads\(64, 1, 1\)\]\s*\nvoid rayonsSuit\(/);
     expect(NOYAU_SUIT).not.toMatch(/Humalis\(\)/);
   });
 
   const glslc = ['/opt/homebrew/bin/glslc', '/usr/local/bin/glslc'].find((c) => existsSync(c));
-  it.skipIf(!glslc)('glslc accepte le noyau et la recopie en GLSL ES 3.10, et les deux points d’entrée HLSL cs_5_0', () => {
+  it.skipIf(!glslc)('glslc accepte les deux noyaux et la recopie en GLSL ES 3.10, et les trois points d’entrée HLSL cs_5_0', () => {
     const dossier = mkdtempSync(join(process.env.TMPDIR ?? tmpdir(), 'suit-soleil-'));
-    for (const [nom, source] of [['noyau', glslSuitSoleil()], ['copie', glslCopieSondes()]] as const) {
+    for (const [nom, source] of [['noyau', glslSuitSoleil()], ['rayons', glslRayonsSuitSoleil()], ['copie', glslCopieSondes()]] as const) {
       const f = join(dossier, `${nom}.comp`);
       writeFileSync(f, source);
       execFileSync(glslc!, ['--target-env=opengl', '-c', f, '-o', join(dossier, `${nom}.spv`)], { stdio: 'pipe' });
     }
     const h = join(dossier, 'suit.hlsl');
     writeFileSync(h, hlslSuitSoleil());
-    for (const point of ['suitSoleil', 'copieSondes']) {
+    for (const point of ['rayonsSuit', 'suitSoleil', 'copieSondes']) {
       execFileSync(glslc!, ['-x', 'hlsl', '-fshader-stage=comp', `-fentry-point=${point}`, '-c', h, '-o', join(dossier, `${point}.spv`)], { stdio: 'pipe' });
     }
   });
 
   // La chaîne « metal » en ligne de commande n'est pas toujours installée : la carte de ce Mac compile la source.
   const swift = process.platform === 'darwin' && (() => { try { execFileSync('xcrun', ['--find', 'swift'], { stdio: 'pipe' }); return true; } catch { return false; } })();
-  it.skipIf(!swift)('Metal compile le noyau et la recopie (makeLibrary sur ce Mac)', () => {
+  it.skipIf(!swift)('Metal compile les deux noyaux et la recopie (makeLibrary sur ce Mac)', () => {
     const dossier = mkdtempSync(join(process.env.TMPDIR ?? tmpdir(), 'suit-soleil-msl-'));
     const f = join(dossier, 'suit.metal');
     writeFileSync(f, mslSuitSoleil());
@@ -190,7 +275,7 @@ describe('R3d — 4. Les noyaux dans chaque langue', () => {
       'let appareil = MTLCreateSystemDefaultDevice()!',
       'do {',
       '  let bib = try appareil.makeLibrary(source: source, options: nil)',
-      '  for nom in ["suitSoleilHumalis", "copieSondesHumalis"] { _ = try appareil.makeComputePipelineState(function: bib.makeFunction(name: nom)!) }',
+      '  for nom in ["rayonsSuitSoleilHumalis", "suitSoleilHumalis", "copieSondesHumalis"] { _ = try appareil.makeComputePipelineState(function: bib.makeFunction(name: nom)!) }',
       '  print("ok")',
       '} catch { print("\\(error)"); exit(1) }',
     ].join('\n'));
@@ -275,6 +360,14 @@ describe('R3d — 6. Le web : le noyau sur un appareil WebGPU à part', () => {
     expect(js).toMatch(/m\.sondes\.suivre\(/);
     expect(js).not.toMatch(/@suitsoleil|@indirecte/);
   });
+
+  it('allégé : un fil par rayon (point d’entrée « rayons »), puis un fil par sonde, et la zone de travail au bout de la grille', () => {
+    const js = web('lumiere indirecte qui suit le soleil');
+    expect(js).toMatch(/entryPoint: 'rayons'/);
+    expect(js).toMatch(/passe\.setPipeline\(pipelineRayons\);\s*passe\.dispatchWorkgroups\(Math\.ceil\(\(nombre \* budget\.rayons\) \/ 64\)\);\s*passe\.setPipeline\(pipeline\);/);
+    expect(js).toContain('size: (total * 12 + budget.sondes * budget.rayons * 3) * 4');
+    expect(js).toContain(JSON.stringify(BUDGET_SUIT));
+  });
 });
 
 describe('R3 — défauts vus dans le navigateur (WebGL), corrigés', () => {
@@ -323,6 +416,9 @@ describe('R3d — 7. Apple : le noyau Metal dans le tampon de commandes de l’i
     expect(s).toContain(JSON.stringify(mslSuitSoleil()).slice(0, 120));
     expect(s).toMatch(/sondes\?\.suivre\(commandes, heure: h/);
     expect(s).toMatch(/\[\.shaderRead, \.shaderWrite\]/);
+    expect(s).toMatch(/lancer\(enc, rayons, nombre \* Self\.budget\.rayons\)\s*lancer\(enc, calcul, nombre\)/);
+    expect(s).toContain(`makeBuffer(length: SuiviSoleilHumalis.nombres(total) * 4)`);
+    expect(s).toContain(`private static let budget = (sondes: ${BUDGET_SUIT.ordinateur.sondes}, rayons: ${BUDGET_SUIT.ordinateur.rayons})`);
     expect(s).not.toMatch(/@suitsoleil|@!suitsoleil/);
   });
 });
@@ -351,6 +447,8 @@ describe('R3d — 8. Android : le noyau GLSL ES 3.10 dans le contexte de dessin'
     expect(s).toMatch(/glBindBufferBase\(GLES30\.GL_UNIFORM_BUFFER, 2, /);
     expect(s).toMatch(/GLES30\.glTexStorage3D\(GLES30\.GL_TEXTURE_3D, 1, GLES30\.GL_RGBA16F/);
     expect(s).toMatch(/val es31 = /);
+    expect(s).toMatch(/lancer\(rayons, nombre \* budgetRayons\)\s*android\.opengl\.GLES31\.glMemoryBarrier\(android\.opengl\.GLES31\.GL_SHADER_STORAGE_BARRIER_BIT\)\s*lancer\(calcul, nombre\)/);
+    expect(s).toContain(`(total * 12 + ${BUDGET_SUIT.telephone.sondes} * ${BUDGET_SUIT.telephone.rayons} * 3) * 4`);
     expect(s).not.toMatch(/@suitsoleil|@!suitsoleil/);
   });
 });
@@ -378,6 +476,9 @@ describe('R3d — 9. Windows : le noyau cs_5_0 au niveau 11_0', () => {
     expect(s).toMatch(/Compiler\.Compile\(source, "suitSoleil", "suit-soleil", "cs_5_0"\)/);
     expect(s).toMatch(/BindFlags\.ShaderResource \| BindFlags\.UnorderedAccess/);
     expect(s).toMatch(/sondes\?\.Suivre\(ctx!, hSuivi/);
+    expect(s).toMatch(/Compiler\.Compile\(source, "rayonsSuit", "suit-soleil", "cs_5_0"\)/);
+    expect(s).toContain(`Lancer(ctx, rayons, nombre * ${BUDGET_SUIT.ordinateur.rayons});`);
+    expect(s).toContain(`total * 12 + ${BUDGET_SUIT.ordinateur.sondes} * ${BUDGET_SUIT.ordinateur.rayons} * 3`);
     expect(s).not.toMatch(/@suitsoleil|@!suitsoleil/);
   });
 });
