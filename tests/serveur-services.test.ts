@@ -104,3 +104,62 @@ describe('trois services qui se parlent, pour de vrai', () => {
     }
   }, 300_000);
 });
+
+/**
+ * Les jetons composites et la session côté serveur (C4 du plan post-quantique) demandent @astratra/security 1.16.0 et
+ * @astratra/saas-kit 2.2.0, pas encore publiés. HUMALIS_PACKS_LOCAUX=<dossier des paquets faits par « pnpm pack »> :
+ * le même projet, produit avec ces paquets, et le même scénario avec une clé des jetons ML-DSA-65-ES256.
+ */
+const LOCAUX = process.env.HUMALIS_PACKS_LOCAUX;
+describe.skipIf(!LOCAUX)('jetons composites gardés côté serveur, avec les packs locaux (avant publication)', () => {
+  const ici = dossierDEssai('humalis-services-composites');
+  let sortie = '';
+  let sortieEntree = '';
+  beforeAll(() => {
+    const versions = { security: 'file:' + join(LOCAUX!, 'astratra-security-1.16.0.tgz'), saasKit: 'file:' + join(LOCAUX!, 'astratra-saas-kit-2.2.0.tgz') };
+    const serveurs = compiler(SOURCE).application!.serveurs;
+    for (const s of serveurs) {
+      const dossierService = join(ici, s.nom);
+      for (const sous of ['src', 'dist', 'tests', 'scripts']) rmSync(join(dossierService, sous), { recursive: true, force: true });
+      for (const [chemin, contenu] of genererProjetServeur(s, { nom: s.nom, source: 'boutique.humalis', versions })) {
+        mkdirSync(dirname(join(dossierService, chemin)), { recursive: true });
+        writeFileSync(join(dossierService, chemin), contenu);
+      }
+    }
+    for (const [chemin, contenu] of fichiersEntree(serveurs)) {
+      mkdirSync(dirname(join(ici, 'entree', chemin)), { recursive: true });
+      writeFileSync(join(ici, 'entree', chemin), contenu);
+    }
+    // Des paquets locaux refaits gardent leur nom : une installation neuve à chaque fois (ni verrou ni cache de npm).
+    for (const vieux of ['node_modules', 'package-lock.json']) rmSync(join(ici, 'comptes', vieux), { recursive: true, force: true });
+    execFileSync('npm', ['install', '--no-audit', '--no-fund', '--prefer-online'], { cwd: join(ici, 'comptes'), stdio: 'pipe', env: { ...process.env, npm_config_cache: join(ici, '.cache-npm') } });
+    for (const s of ['catalogue', 'commandes']) {
+      rmSync(join(ici, s, 'node_modules'), { recursive: true, force: true });
+      symlinkSync(join(ici, 'comptes', 'node_modules'), join(ici, s, 'node_modules'));
+    }
+    for (const s of serveurs) execFileSync('npx', ['tsc'], { cwd: join(ici, s.nom), stdio: 'pipe' });
+    const depart = 5800 + (process.pid % 300) * 2;
+    const jouer = (env: Record<string, string>, port: number) => {
+      try {
+        return execFileSync('node', [SCENARIO, ici, String(port)], { encoding: 'utf8', stdio: 'pipe', env: { ...process.env, COMPOSITE: '1', ...env } });
+      } catch (erreur) {
+        return String((erreur as { stdout?: unknown }).stdout ?? '') + String((erreur as { stderr?: unknown }).stderr ?? erreur);
+      }
+    };
+    sortie = jouer({}, depart);
+    sortieEntree = jouer({ ENTREE: '1' }, depart + 10);
+  }, 600_000);
+
+  it.each([
+    'connexion au service des comptes (jeton composite gardé côté serveur, identifiant de session seul chez le client)',
+    'le catalogue reconnaît le jeton, et ne tient pas de comptes',
+    'une action des commandes lit le produit au catalogue et y fait « reserver », au nom de la personne',
+    'le message « commande-validee » arrive au catalogue, qui écrit un mouvement',
+    'hybride : signature ML-DSA retirée, composite à moitié faux, « alg » substitué, « kid » inconnu ou révoqué, en-tête tronqué, autre usage : refusés',
+    'une déconnexion ferme le jeton dans les autres services',
+    'agilité : une clé pour deux usages, l’hybride sans clé ML-DSA ou une transition sans fin arrêtent le service',
+  ])('%s', (etape) => {
+    expect(sortie, sortie).toContain('✓ ' + etape);
+    expect(sortieEntree, sortieEntree).toContain('✓ ' + etape);
+  });
+});

@@ -40,9 +40,11 @@ export const variableDuService = (nom: string): string =>
     .replace(/^_+|_+$/g, '');
 
 /** src/humalis/services.ts */
-export const servicesTs = (serveur: ServeurRI): string => {
+export const servicesTs = (serveur: ServeurRI, hybride = false): string => {
   const projet = serveur.projet!;
-  const adresses = projet.joints.map((j) => `    ${JSON.stringify(j)}: process.env.${variableDuService(j)}?.trim() || undefined,`).join('\n');
+  // Avec les jetons composites, chaque service lit les sessions chez le service des comptes : il le joint toujours.
+  const joints = hybride && projet.comptes !== serveur.nom && !projet.joints.includes(projet.comptes) ? [...projet.joints, projet.comptes] : projet.joints;
+  const adresses = joints.map((j) => `    ${JSON.stringify(j)}: process.env.${variableDuService(j)}?.trim() || undefined,`).join('\n');
   return String.raw`import { createHash, createPrivateKey, createPublicKey, randomUUID, sign, verify, type KeyObject } from 'node:crypto';
 import type { Request, RequestHandler } from 'express';
 import { idImpose, type Stockage } from './stockage.js';
@@ -570,6 +572,73 @@ export function creerServices(reglages: ReglagesServices): Services {
       arrete = true;
       clearInterval(battement);
       if (minuteur) clearTimeout(minuteur);
+    },
+  };
+}
+
+/** Une ligne de session côté serveur (le format de createServerSessions du pack de sécurité). */
+interface LigneDeSession {
+  key: string;
+  userId: string | null;
+  sealed: string;
+  expiresAt: number;
+}
+
+/**
+ * Les sessions côté serveur du service des comptes (jetons composites, C4) : dans sa base, sous l'empreinte de
+ * l'identifiant (jamais l'identifiant), le jeton chiffré avec une clé tirée de l'identifiant (fait par le pack).
+ */
+export function magasinDeSessions(stockage: Stockage) {
+  return {
+    async save(ligne: LigneDeSession): Promise<void> {
+      await idImpose.run({ id: ligne.key, pris: false }, () => stockage.creer({ utilisateur: ligne.userId ?? '', scelle: ligne.sealed, expire: ligne.expiresAt }));
+    },
+    async find(cle: string): Promise<LigneDeSession | null> {
+      if (!/^[0-9a-f]{64}$/.test(cle)) return null;
+      const fiche = await stockage.trouver(cle);
+      return fiche ? { key: cle, userId: fiche.utilisateur ? String(fiche.utilisateur) : null, sealed: String(fiche.scelle ?? ''), expiresAt: Number(fiche.expire) } : null;
+    },
+    async delete(cle: string): Promise<void> {
+      if (/^[0-9a-f]{64}$/.test(cle)) await stockage.supprimer(cle);
+    },
+    async deleteForUser(utilisateur: string): Promise<void> {
+      for (let page = await stockage.lister({ egal: { utilisateur }, limite: 200 }); page.length; page = await stockage.lister({ egal: { utilisateur }, limite: 200 })) {
+        for (const fiche of page) await stockage.supprimer(String(fiche.id));
+      }
+    },
+  };
+}
+
+/**
+ * Les sessions d'un service qui ne garde pas les comptes : lues chez le service des comptes par une requête signée,
+ * par l'empreinte seule ; la réponse est le jeton chiffré, ouvert ici avec l'identifiant reçu. Gardées trente secondes
+ * au plus (un jeton fermé l'est de toute façon par l'annonce du service des comptes).
+ */
+export function sessionsDistantes(services: () => Services | undefined) {
+  const recentes = new Map<string, { ligne: LigneDeSession; jusqua: number }>();
+  return {
+    async find(cle: string): Promise<LigneDeSession | null> {
+      if (!/^[0-9a-f]{64}$/.test(cle)) return null;
+      const deja = recentes.get(cle);
+      if (deja && deja.jusqua > Date.now()) return deja.ligne;
+      const ici = services();
+      if (!ici) return null;
+      try {
+        const lu = await ici.lire(SERVICE_DES_COMPTES, '/humalis/sessions', cle, {});
+        const ligne = { key: cle, userId: lu.userId === null || lu.userId === undefined ? null : String(lu.userId), sealed: String(lu.sealed ?? ''), expiresAt: Number(lu.expiresAt) };
+        if (recentes.size > 10_000) recentes.clear();
+        recentes.set(cle, { ligne, jusqua: Math.min(Date.now() + 30_000, ligne.expiresAt) });
+        return ligne;
+      } catch (erreur) {
+        if (erreur instanceof RefusDuService) return null;
+        throw erreur;
+      }
+    },
+    async save(): Promise<void> {
+      throw new Error('les sessions sont ouvertes par le service des comptes');
+    },
+    async delete(cle: string): Promise<void> {
+      recentes.delete(cle);
     },
   };
 }

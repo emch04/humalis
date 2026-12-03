@@ -1,15 +1,22 @@
 // Trois services produits, lancés pour de vrai, qui se parlent : node serveur-services.mjs <dossier du projet produit> [port de départ].
 // ENTREE=1 : tout passe par le relais « entree », une seule adresse.
 import { execFileSync, spawn } from 'node:child_process';
-import { generateKeyPairSync, sign as signer } from 'node:crypto';
+import { createPrivateKey, generateKeyPairSync, sign as signer } from 'node:crypto';
 import { mkdirSync, readFileSync } from 'node:fs';
 import { createServer } from 'node:https';
 import assert from 'node:assert/strict';
 // L'identifiant d'une clé et l'entrée étiquetée : les mêmes que la signature entre services du code produit.
 import { entreeSignee, idDeCle } from '../src/crypto/enveloppe.ts';
 const racine = process.argv[2];
+// COMPOSITE=1 : le projet est produit avec les packs de sécurité qui font les jetons composites (C4) ; la clé des jetons
+// est un JWK ML-DSA-65-ES256, et le jeton reste côté serveur.
+const COMPOSITE = process.env.COMPOSITE === '1';
+const packSecurite = COMPOSITE ? (await import('node:module')).createRequire(racine + '/comptes/package.json')('@astratra/security') : null;
+const clesComposites = COMPOSITE ? packSecurite.generateJwtKeyPair('ML-DSA-65-ES256') : null;
+const jwk64 = (cle) => Buffer.from(JSON.stringify(cle)).toString('base64');
 const { privateKey, publicKey } = generateKeyPairSync('ec', { namedCurve: 'P-256', privateKeyEncoding: { type: 'pkcs8', format: 'pem' }, publicKeyEncoding: { type: 'spki', format: 'pem' } });
 const b64 = (t) => Buffer.from(t).toString('base64');
+const b64u = (v) => Buffer.from(JSON.stringify(v)).toString('base64url');
 const encodage = { privateKeyEncoding: { type: 'pkcs8', format: 'pem' }, publicKeyEncoding: { type: 'spki', format: 'pem' } };
 // Hybride (PQ2) : chaque service a deux paires, ES256 et ML-DSA-65.
 const paire = () => ({ ec: generateKeyPairSync('ec', { namedCurve: 'P-256', ...encodage }), ml: generateKeyPairSync('ml-dsa-65', encodage) });
@@ -45,18 +52,18 @@ const commun = {
   HUMALIS_SERVICE_COMPTES: 'http://127.0.0.1:' + ports.comptes,
   HUMALIS_SERVICE_CATALOGUE: 'http://127.0.0.1:' + ports.catalogue,
   HUMALIS_SERVICE_COMMANDES: 'http://127.0.0.1:' + ports.commandes,
-  HUMALIS_COMPTES_CLE_PUBLIQUE: b64(publicKey),
+  HUMALIS_COMPTES_CLE_PUBLIQUE: COMPOSITE ? jwk64(clesComposites.publicJwk) : b64(publicKey),
 };
 const env = {
   comptes: {
-    JWT_SECRET: 'j'.repeat(40), HUMALIS_COMPTES_CLE_PRIVEE: b64(privateKey), HUMALIS_ADMIN_EMAIL: 'admin@essai.test', HUMALIS_ADMIN_MOT_DE_PASSE: 'Essai-Solide-2026!', ERREURS_ADRESSE: 'https://127.0.0.1:' + (depart + 4) + '/envoi', ERREURS_CLE: 'cle-de-suivi', NODE_EXTRA_CA_CERTS: tls + '/certificat.pem',
-    HUMALIS_SERVICE_COMMANDES_CLE: b64(clesDesServices.commandes.ec.publicKey),
-    HUMALIS_SECURITE_POLITIQUE: 'transition',
-    HUMALIS_SECURITE_TRANSITION_JUSQUA: '2099-01-01',
+    JWT_SECRET: 'j'.repeat(40), HUMALIS_COMPTES_CLE_PRIVEE: COMPOSITE ? jwk64(clesComposites.privateJwk) : b64(privateKey), HUMALIS_ADMIN_EMAIL: 'admin@essai.test', HUMALIS_ADMIN_MOT_DE_PASSE: 'Essai-Solide-2026!', ERREURS_ADRESSE: 'https://127.0.0.1:' + (depart + 4) + '/envoi', ERREURS_CLE: 'cle-de-suivi', NODE_EXTRA_CA_CERTS: tls + '/certificat.pem',
+    // Avec les jetons composites, tout le projet est hybride (les sessions se lisent chez « comptes ») ; la transition
+    // est éprouvée par le passage classique.
+    ...(COMPOSITE ? {} : { HUMALIS_SERVICE_COMMANDES_CLE: b64(clesDesServices.commandes.ec.publicKey), HUMALIS_SECURITE_POLITIQUE: 'transition', HUMALIS_SECURITE_TRANSITION_JUSQUA: '2099-01-01' }),
   },
   catalogue: {
     HUMALIS_SERVICE_COMMANDES_CLE: [publiques(clesDesServices.commandes), publiques(ancienneDeCommandes), b64(revoqueeDeCommandes.ec.publicKey)].join(','),
-    HUMALIS_SERVICE_COMPTES_CLE: b64(clesDesServices.comptes.ec.publicKey),
+    ...(COMPOSITE ? {} : { HUMALIS_SERVICE_COMPTES_CLE: b64(clesDesServices.comptes.ec.publicKey) }),
     HUMALIS_SECURITE_POLITIQUE: 'transition',
     HUMALIS_SECURITE_TRANSITION_JUSQUA: '2099-01-01',
     HUMALIS_SECURITE_CLES_REVOQUEES: idDeCle(revoqueeDeCommandes.ec.publicKey),
@@ -98,13 +105,31 @@ try {
     console.log('✓ le relais « entree » répond, et chaque service est prêt');
   }
   const json = { 'content-type': 'application/json' };
-  const connexion = await (await fetch(url('comptes', '/auth/login'), { method: 'POST', headers: json, body: JSON.stringify({ email: 'admin@essai.test', password: 'Essai-Solide-2026!' }) })).json();
+  const reponseConnexion = await fetch(url('comptes', '/auth/login'), { method: 'POST', headers: json, body: JSON.stringify({ email: 'admin@essai.test', password: 'Essai-Solide-2026!' }) });
+  const connexion = await reponseConnexion.json();
   const jeton = connexion.data.token;
-  assert.match(JSON.parse(Buffer.from(jeton.split('.')[0], 'base64url')).alg, /ES256/);
   const A = { ...json, authorization: 'Bearer ' + jeton };
-  ok('connexion au service des comptes (jeton ES256)');
+  const cookie = reponseConnexion.headers.getSetCookie().find((c) => c.startsWith('astratra_session=')) ?? '';
+  console.log('Mesure : jeton rendu ' + jeton.length + ' octets ; en-tête Set-Cookie de la session ' + cookie.length + ' octets.');
+  if (COMPOSITE) {
+    // Le navigateur et l'application ne gardent qu'un identifiant de session ; le jeton composite reste côté serveur.
+    assert.match(jeton, /^[0-9a-f]{64}$/);
+    assert.equal(cookie.split(';')[0], 'astratra_session=' + jeton);
+    assert.ok(cookie.length < 200, cookie);
+    // Les autres services n'acceptent que le composite : un jeton ES256 fait avec l'ancienne clé est refusé.
+    const ancien = (() => {
+      const debut = b64u({ alg: 'ES256', typ: 'JWT' }) + '.' + b64u({ id: 'x', role: 'admin', iat: Math.floor(Date.now() / 1000), exp: Math.floor(Date.now() / 1000) + 600 });
+      return debut + '.' + signer('sha256', Buffer.from(debut), { key: privateKey, dsaEncoding: 'ieee-p1363' }).toString('base64url');
+    })();
+    assert.equal((await fetch(url('catalogue', '/api/mouvements'), { headers: { authorization: 'Bearer ' + ancien } })).status, 401);
+    assert.equal((await fetch(url('catalogue', '/api/mouvements'), { headers: { authorization: 'Bearer ' + 'a'.repeat(64) } })).status, 401);
+    ok('connexion au service des comptes (jeton composite gardé côté serveur, identifiant de session seul chez le client)');
+  } else {
+    assert.match(JSON.parse(Buffer.from(jeton.split('.')[0], 'base64url')).alg, /ES256/);
+    ok('connexion au service des comptes (jeton ES256)');
+  }
   // Le jeton d'accès nomme sa clé (« kid ») : @astratra/saas-kit l'écrit à partir de sa version 2.2.0 ; avant, il l'ignore.
-  {
+  if (!COMPOSITE) {
     const version = JSON.parse(readFileSync(racine + '/comptes/node_modules/@astratra/saas-kit/package.json', 'utf8')).version.split('.').map(Number);
     const ecrit = version[0] > 2 || (version[0] === 2 && version[1] >= 2);
     const kid = JSON.parse(Buffer.from(jeton.split('.')[0], 'base64url')).kid;
@@ -117,7 +142,7 @@ try {
   assert.equal((await fetch('http://127.0.0.1:' + ports.catalogue + '/auth/login', { method: 'POST', headers: json, body: '{}' })).status, 404);
   ok('le catalogue reconnaît le jeton, et ne tient pas de comptes');
   const commande = await (await fetch(url('commandes', '/api/commandes'), { method: 'POST', headers: A, body: JSON.stringify({ produit: tasse.id, quantite: 3 }) })).json();
-  assert.equal(commande.statut, 'ouverte');
+  assert.equal(commande.statut, 'ouverte', JSON.stringify(commande));
   const validee = await fetch(url('commandes', '/api/commandes/faire/valider/' + commande.id), { method: 'PATCH', headers: A, body: '{}' });
   const corps = await validee.json();
   assert.equal(validee.status, 200, JSON.stringify(corps) + journaux.commandes + journaux.catalogue);
@@ -190,8 +215,9 @@ try {
     // transition. « commandes », déjà hybride pour le catalogue : ni son ancien format, ni une enveloppe classique, même
     // signée de sa vraie clé ES256 (aucune rétrogradation). « commandes » (hybride) ne lit rien de classique.
     const droitComptes = { ...signeAncien('PATCH', reserver, { quantite: 1 }, clesDesServices.comptes.ec.privateKey, 'comptes') };
-    assert.equal(await envoyer('catalogue', reserver, droitComptes), 403);
-    assert.equal(await envoyer('catalogue', reserver, signe('PATCH', reserver, { quantite: 1 }, clesDesServices.comptes, 'catalogue', { classique: true }, 'comptes')), 403);
+    // « comptes » pas encore hybride pour le catalogue (passage classique) ; tout hybride avec les jetons composites.
+    assert.equal(await envoyer('catalogue', reserver, droitComptes), COMPOSITE ? 401 : 403);
+    assert.equal(await envoyer('catalogue', reserver, signe('PATCH', reserver, { quantite: 1 }, clesDesServices.comptes, 'catalogue', { classique: true }, 'comptes')), COMPOSITE ? 401 : 403);
     assert.equal(await envoyer('catalogue', reserver, signeAncien('PATCH', reserver, { quantite: 1 })), 401);
     assert.equal(await envoyer('catalogue', reserver, signe('PATCH', reserver, { quantite: 1 }, clesDesServices.commandes, 'catalogue', { classique: true })), 401);
     assert.equal(await envoyer('commandes', '/api/commandes', signeAncien('GET', '/api/commandes', undefined, clesDesServices.catalogue.ec.privateKey, 'catalogue', 'commandes'), 'GET'), 401);
@@ -248,7 +274,7 @@ try {
       return JSON.stringify({ payload, signature: signer('sha256', Buffer.from(payload), { key: cle, dsaEncoding: 'ieee-p1363' }).toString('base64url') });
     };
     const direct = (nom) => 'http://127.0.0.1:' + ports[nom] + '/humalis/messages';
-    assert.equal((await fetch(direct('catalogue'), { method: 'POST', headers: json, body: ancienMessage('comptes', 'catalogue', clesDesServices.comptes.ec.privateKey) })).status, 409);
+    assert.equal((await fetch(direct('catalogue'), { method: 'POST', headers: json, body: ancienMessage('comptes', 'catalogue', clesDesServices.comptes.ec.privateKey) })).status, COMPOSITE ? 401 : 409);
     assert.equal((await fetch(direct('catalogue'), { method: 'POST', headers: json, body: ancienMessage('commandes', 'catalogue', clesDesServices.commandes.ec.privateKey) })).status, 401);
     assert.equal((await fetch(direct('commandes'), { method: 'POST', headers: json, body: ancienMessage('catalogue', 'commandes', clesDesServices.catalogue.ec.privateKey) })).status, 401);
     ok("agilité : un message de l'ancien format lu en transition seulement, d'un service pas encore hybride");
@@ -292,7 +318,15 @@ try {
       resoudre({ code, sortie });
     });
   });
-  const memeCle = await demarrer({ HUMALIS_SERVICE_CLE_PRIVEE: b64(privateKey) + ',' + b64(clesDesServices.commandes.ml.privateKey), HUMALIS_SECURITE_POLITIQUE: 'transition', HUMALIS_SECURITE_TRANSITION_JUSQUA: '2099-01-01' });
+  // Avec les jetons composites : la partie ES256 de la clé composite reprise comme clé de service (RFC 10073, 3.1).
+  const cleDesJetonsEnService = COMPOSITE
+    ? (() => {
+        const pub = Buffer.from(clesComposites.privateJwk.pub, 'base64url').subarray(1952);
+        const d = Buffer.from(clesComposites.privateJwk.priv, 'base64url').subarray(39, 71);
+        return createPrivateKey({ key: { kty: 'EC', crv: 'P-256', d: d.toString('base64url'), x: pub.subarray(1, 33).toString('base64url'), y: pub.subarray(33).toString('base64url') }, format: 'jwk' }).export({ type: 'pkcs8', format: 'pem' });
+      })()
+    : privateKey;
+  const memeCle = await demarrer({ HUMALIS_SERVICE_CLE_PRIVEE: b64(cleDesJetonsEnService) + ',' + b64(clesDesServices.commandes.ml.privateKey), HUMALIS_SECURITE_POLITIQUE: 'transition', HUMALIS_SECURITE_TRANSITION_JUSQUA: '2099-01-01' });
   assert.notEqual(memeCle.code, 0);
   assert.match(memeCle.sortie, /jamais la même clé pour deux usages/);
   const hybride = await demarrer({ HUMALIS_SERVICE_CLE_PRIVEE: b64(clesDesServices.commandes.ec.privateKey) });
