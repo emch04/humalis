@@ -27,10 +27,9 @@ fonction moitie avec n (nombre entier) rend nombre :
     rendre n / 2
 
 fonction puissance_de_deux avec n (nombre entier) rend nombre entier :
-    variable p = 1
-    pour chaque i de 1 a n :
-        changer p par p * 2
-    rendre p
+    si n est egal a 0 :
+        rendre 1
+    rendre 2 * puissance_de_deux(n - 1)
 
 fonction paquets_de avec n (nombre entier) et taille (nombre entier) rend nombre entier :
     rendre quotient de n par taille
