@@ -93,3 +93,16 @@ describe('le serveur seul ne change pas (HS256, sans hybride)', () => {
     expect(fichiers.get(MARQUE_SERVEUR)).not.toContain('Signatures entre services');
   });
 });
+
+describe('PQ3 : le LISEZMOI produit rappelle le TLS hybride et le relais', () => {
+  const seul = compiler(readFileSync(new URL('./serveur-attaques.humalis', import.meta.url), 'utf8')).application!.serveurs[0]!;
+  it.each([
+    ['un serveur seul', genererProjetServeur(seul, { nom: 'boutique', source: 'boutique.humalis' })],
+    ['un service', genererProjetServeur(catalogue, { nom: 'catalogue', source: 'boutique.humalis' })],
+  ])('%s', (_nom, fichiers) => {
+    const lisezmoi = fichiers.get('LISEZMOI.md')!;
+    expect(lisezmoi).toContain('X25519MLKEM768');
+    expect(lisezmoi).toMatch(/derrière un relais[^\n]*c'est le relais qui doit négocier X25519MLKEM768/);
+    expect(lisezmoi).toContain('openssl s_client');
+  });
+});

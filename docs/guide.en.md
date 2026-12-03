@@ -7899,6 +7899,77 @@ can therefore be changed without taking the project down:
   read. With a random nonce, one key holds at least four billion encrypted contents: a database on a device comes
   nowhere near.
 
+### Post-quantum
+
+A large enough quantum computer would break today's public-key signatures and key exchanges (ECDSA, RSA,
+X25519). It breaks neither symmetric encryption nor hashes of a good size. Someone can already record what goes by
+to read it later, and a public key burnt into a board lives ten years. So Humalis follows two rules, with no new
+sentence in the language: everything goes through the keys and the `.env`.
+
+- **Hybrid**: wherever a public key is shared, every signature is double, classical (ECDSA P-256) and
+  post-quantum (ML-DSA-65, FIPS 204). It is accepted only if both hold: if one falls some day, the other still
+  protects.
+- **Agility**: every signature, token and piece of encrypted data says its format, its algorithms and its key (its
+  `kid`). Changing an algorithm or a key becomes a setting, without breaking what runs.
+
+| What is protected | How | Against a quantum computer |
+|---|---|---|
+| A board's firmware update | HMUP file: ECDSA P-256 and ML-DSA-65, version number (anti-rollback) | **hybrid** |
+| The access tokens of a project in services | ML-DSA-65-ES256 composite (the revision of the IETF draft is written in the token), kept on the server; the browser and the apps only hold a 64-character session id | **hybrid** |
+| The signature between the services of a project | an ES256 and ML-DSA-65 envelope, both signatures required | **hybrid** |
+| The HTTPS key exchange when Node does the TLS | X25519MLKEM768, negotiated by default by Node 24 | **hybrid** |
+| The tokens of a single server and of rooms | HS256: a secret key the server shares with no one | symmetric, already safe |
+| Encrypted fields, the key vault, data on the device, two-factor authentication | AES-256-GCM | symmetric, already safe |
+| Passwords | scrypt | already safe |
+
+256-bit keys keep a 128-bit margin even against a quantum computer: that is why the single server and rooms stay
+on HS256 (a token of about 300 bytes, instead of 5 kB).
+
+What is not in Humalis's hands follows each party's announcements: Apple's and Google's notifications, web
+notifications, passkeys, the key of a Mac's Secure Enclave (P-256, the only curve of the hardware) and the ESP32-S3's
+Secure Boot v2 (RSA-3072).
+
+**The policies** (`HUMALIS_SECURITE_POLITIQUE`, in each service's `.env`; empty means the one chosen at compile
+time):
+
+- `hybride`, the one of a new project: both signatures are required everywhere; a service without its ML-DSA-65
+  key refuses to start. An envelope whose ML-DSA signature was removed is refused, even if it looks like an old
+  classical envelope: what is accepted comes from the `.env`, never from what arrives.
+- `transition`, the one of a project produced before hybrid signatures, for 90 days: each service writes hybrid
+  (and, for those not yet updated, the old format) and still reads the classical envelope of a service **whose
+  ML-DSA key it does not have yet**, never of a service already hybrid. As soon as every key is double, it behaves
+  as hybrid.
+- `classique`: ES256 only, for a service that cannot do otherwise yet. Avoid it.
+
+**The end date**: a transition always has one (`HUMALIS_SECURITE_TRANSITION_JUSQUA`, for example `2027-03-01`,
+written in `.humalis-projet` at compile time). Without a date, the service refuses to start; after it, the old
+format and the classical envelope are refused.
+
+**Rotation and revocation**: each key has its id (`npm run cle-service` and `npm run cles` print it). Several public
+keys separated by commas are accepted together, for the time of a rotation; `HUMALIS_SECURITE_CLES_REVOQUEES`
+refuses a leaked key at once, even while still configured. The steps are in "Changing a key", above. For a board,
+see "A connected board": `humalis signer cles` creates both pairs, and boards already shipped get one last classical
+update (`--classique`) **while the classical signature is still safe**; set yourself a date to send it.
+
+**HTTPS**: Node 24 (OpenSSL 3.5) negotiates X25519MLKEM768 as soon as the browser offers it, and falls back to
+X25519 with an older browser; HTTPS calls from one service to another offer it too. But **behind a proxy** (Caddy,
+nginx, a host, a content delivery network), the proxy does the TLS: it is the one that must negotiate
+X25519MLKEM768. nginx linked to OpenSSL 3.5 or later and Caddy from 2.10 do it by default; for a host, read its
+documentation. To check, with OpenSSL 3.5 or later:
+
+```sh
+openssl s_client -connect example.com:443 -brief < /dev/null
+# Negotiated TLS1.3 group: X25519MLKEM768
+```
+
+**What travels**: a hybrid envelope between services is about 5 kB in a header (a proxy in front of the services
+must accept 8 kB per header line); the header that sets the session cookie of a project in services is 135 bytes,
+because the composite token (5 kB) stays on the server.
+
+**What to watch**: the token composite follows an IETF draft whose revision is written in every token (the final
+version will be added without breaking tokens); the versions of Node and of the security packs (`humalis packs
+--verifier <folder>` says whether a project is behind).
+
 ### The site and the apps
 
 - The site (`--cible web` or `statique`) is dropped on a file host. Its `_headers` file carries the

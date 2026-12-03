@@ -7939,6 +7939,78 @@ change donc sans couper le projet :
   version plus ancienne restent lus. Avec un nonce tiré au hasard, une même clé tient au moins quatre milliards de
   contenus chiffrés : une base sur un appareil n'en approche pas.
 
+### Le post-quantique
+
+Un ordinateur quantique assez grand casserait les signatures et les échanges de clés à clé publique d'aujourd'hui
+(ECDSA, RSA, X25519). Il ne casse ni le chiffrement symétrique ni les empreintes de bonne taille. Quelqu'un peut
+déjà enregistrer ce qui passe pour le lire plus tard, et une clé publique gravée dans une carte vit dix ans. Humalis
+suit donc deux règles, sans aucune phrase nouvelle dans le langage : tout passe par les clés et le `.env`.
+
+- **Hybride** : là où une clé publique est partagée, chaque signature est double, classique (ECDSA P-256) et
+  post-quantique (ML-DSA-65, FIPS 204). On n'accepte que si les deux tiennent : si l'une tombe un jour, l'autre
+  protège encore.
+- **Agilité** : chaque signature, chaque jeton et chaque donnée chiffrée dit son format, ses algorithmes et sa clé
+  (son `kid`). Changer d'algorithme ou de clé devient un réglage, sans casser ce qui tourne.
+
+| Ce qui est protégé | Comment | Face au quantique |
+|---|---|---|
+| La mise à jour du micrologiciel d'une carte | fichier HMUP : ECDSA P-256 et ML-DSA-65, numéro de version (anti-retour) | **hybride** |
+| Les jetons d'accès d'un projet en services | composite ML-DSA-65-ES256 (la révision du brouillon de l'IETF est écrite dans le jeton), gardé côté serveur ; le navigateur et les applications n'ont qu'un identifiant de session de 64 caractères | **hybride** |
+| La signature entre les services d'un projet | une enveloppe ES256 et ML-DSA-65, les deux signatures exigées | **hybride** |
+| L'échange de clés HTTPS quand Node fait le TLS | X25519MLKEM768, négocié par défaut par Node 24 | **hybride** |
+| Les jetons d'un serveur seul et des salons | HS256 : une clé secrète que le serveur ne partage avec personne | symétrique, déjà sûr |
+| Les champs chiffrés, le coffre des clés, les données sur l'appareil, la double authentification | AES-256-GCM | symétrique, déjà sûr |
+| Les mots de passe | scrypt | déjà sûr |
+
+Les clés à 256 bits gardent une marge de 128 bits même face à un ordinateur quantique : c'est pourquoi le serveur
+seul et les salons restent en HS256 (un jeton d'environ 300 octets, au lieu de 5 ko).
+
+Ce qui n'est pas dans la main de Humalis suit les annonces de chacun : les notifications d'Apple et de Google, les
+notifications du web, les clés d'accès (sans mot de passe), la clé de la Secure Enclave d'un Mac (P-256, la seule
+courbe du matériel) et le Secure Boot v2 de l'ESP32-S3 (RSA-3072).
+
+**Les politiques** (`HUMALIS_SECURITE_POLITIQUE`, dans le `.env` de chaque service ; vide, c'est celle choisie à la
+compilation) :
+
+- `hybride`, celle d'un projet neuf : les deux signatures sont exigées partout ; un service sans sa clé ML-DSA-65
+  refuse de démarrer. Une enveloppe à qui l'on a retiré sa signature ML-DSA est refusée, même si elle ressemble à
+  une ancienne enveloppe classique : ce qui est accepté vient du `.env`, jamais de ce qui arrive.
+- `transition`, celle d'un projet produit avant les signatures hybrides, pour 90 jours : chaque service écrit
+  l'hybride (et, pour ceux qui ne sont pas à jour, l'ancien format) et lit encore l'enveloppe classique d'un service
+  **dont il n'a pas encore la clé ML-DSA**, jamais d'un service déjà hybride. Dès que toutes les clés sont doubles,
+  elle se comporte en hybride.
+- `classique` : ES256 seul, pour un service qui ne sait pas encore faire autrement. À éviter.
+
+**La date de fin** : une transition en a toujours une (`HUMALIS_SECURITE_TRANSITION_JUSQUA`, par exemple
+`2027-03-01`, écrite dans `.humalis-projet` à la compilation). Sans date, le service refuse de démarrer ; après
+elle, l'ancien format et l'enveloppe classique sont refusés.
+
+**La rotation et la révocation** : chaque clé a son identifiant (`npm run cle-service` et `npm run cles` le
+donnent). Plusieurs clés publiques séparées par des virgules sont acceptées ensemble, le temps d'une rotation ;
+`HUMALIS_SECURITE_CLES_REVOQUEES` refuse tout de suite une clé qui a fui, même encore réglée. La marche à suivre est
+dans « Changer de clé », plus haut. Pour une carte, voir « Une carte connectée » : `humalis signer cles` crée les
+deux paires, et les cartes déjà livrées reçoivent une dernière mise à jour classique (`--classique`) **tant que la
+signature classique est sûre** ; fixe-toi une date pour l'envoyer.
+
+**Le HTTPS** : Node 24 (OpenSSL 3.5) négocie X25519MLKEM768 dès que le navigateur le propose, et retombe sur
+X25519 avec un navigateur plus ancien ; les appels HTTPS d'un service à un autre le proposent aussi. Mais **derrière
+un relais** (Caddy, nginx, un hébergeur, un réseau de diffusion), c'est le relais qui fait le TLS : c'est lui qui doit
+négocier X25519MLKEM768. nginx lié à OpenSSL 3.5 ou plus récent et Caddy à partir de la 2.10 le font par défaut ;
+pour un hébergeur, regarde sa documentation. Pour vérifier, avec OpenSSL 3.5 ou plus récent :
+
+```sh
+openssl s_client -connect exemple.fr:443 -brief < /dev/null
+# Negotiated TLS1.3 group: X25519MLKEM768
+```
+
+**Ce qui voyage** : une enveloppe hybride entre services fait environ 5 ko dans un en-tête (un relais placé devant
+les services doit accepter 8 ko par ligne d'en-tête) ; l'en-tête qui pose le cookie de session d'un projet en
+services fait 135 octets, car le jeton composite (5 ko) reste sur le serveur.
+
+**Ce qu'il faut surveiller** : le composite des jetons suit un brouillon de l'IETF dont la révision est écrite dans
+chaque jeton (la version finale s'ajoutera sans casser les jetons) ; les versions de Node et des packs de sécurité
+(`humalis packs --verifier <dossier>` dit si un projet est en retard).
+
 ### Le site et les applications
 
 - Le site (`--cible web` ou `statique`) se dépose chez un hébergeur de fichiers. Son fichier
