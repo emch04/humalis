@@ -59,6 +59,16 @@ fun formaterNombre(valeur: Double?, langue: String = "fr"): String {
     return nombres(langue, 0, 3).format(if (Math.abs(valeur) < 0.0005) 0.0 else valeur)
 }
 
+/** Un nombre entier (Long) : chaque chiffre exact, même au-delà de 2⁵³ (9 007 199 254 740 993). */
+fun formaterNombre(valeur: Long, langue: String = "fr"): String = nombres(langue, 0, 0).format(valeur)
+
+/** Une valeur souple : un Long s'écrit exactement, le reste comme un nombre. */
+fun formaterNombre(valeur: Any?, langue: String = "fr"): String = when (valeur) {
+    null -> ""
+    is Long -> formaterNombre(valeur, langue)
+    else -> formaterNombre(nombre(valeur), langue)
+}
+
 /** 15000, « FC » → « 15 000 FC » ; 12.5, « EUR » → « 12,50 € » ; 12.5, « USD » → « 12,50 $ ». */
 fun formaterArgent(valeur: Double?, devise: String, langue: String = "fr"): String {
     if (valeur == null || valeur.isNaN() || valeur.isInfinite()) return ""

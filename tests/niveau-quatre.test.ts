@@ -96,7 +96,9 @@ describe('les ensembles et la bibliothèque', () => {
     const android = [...genererProjetAndroid(application, { nom: 'a', source: 'a.humalis' }).fichiers.values()].join('\n');
     expect(android).toContain('ajouterUniqueHumalis(');
     expect(android).toContain('sansCleHumalis(');
-    expect(android).toContain('entierHumalis(rang, "la fonction « rang_suivant » (rang)")');
+    // « (nombre entier) » : un Long, sans vérification à l'entrée (celui qui appelle convertit).
+    expect(android).toContain('fun rangSuivant(rang: Long): Long {');
+    expect(android).toContain('return plusEntierHumalis(rang, 1)');
     const windows = [...genererProjetWindows(application, { nom: 'a', source: 'a.humalis' }).fichiers.values()].join('\n');
     expect(windows).toContain('V.AjouterUnique(');
     expect(windows).toContain('V.SansCle(');

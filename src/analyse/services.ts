@@ -50,6 +50,11 @@ export function analyserServices(serveurs: Serveur[], diagnostics: Diagnostic[])
   const noms = new Map<string, Serveur>();
   for (const s of serveurs) {
     const cle = simplifier(s.nom);
+    // Un nom sans lettre latine ni chiffre (« Ωμέγα ») ne donne ni dossier, ni variable, ni adresse de documentation.
+    if (!cle) {
+      erreur(`le nom « ${s.nom} » ne donne aucune adresse : un service nomme son dossier, ses variables d'environnement et l'adresse de sa documentation (/documentation/…), écrits en lettres latines et en chiffres. Donnez-lui un nom qui en contient, par exemple serveur "catalogue".`, s.ligne);
+      continue;
+    }
     const deja = noms.get(cle);
     if (deja) erreur(`le serveur « ${s.nom} » est déjà déclaré (ligne ${deja.ligne}) : chaque service a son nom.`, s.ligne);
     else noms.set(cle, s);

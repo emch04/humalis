@@ -14,6 +14,8 @@ import { nomEtatRequete, type Valeurs } from './valeurs.js';
 /** Ce que les actions demandent à la page qui les contient. */
 export interface HoteActions {
   valeurs: Valeurs;
+  /** Dans une fonction qui rend un nombre entier : « rendre » donne un Long (src/cibles/commun/entiers-natifs.ts). */
+  retourEntier?: { ou: string; ouRien: boolean };
   /** La variable de visibilité d'un élément (« montrer », « cacher »). */
   visibilite(id: string): string;
   /** La variable du texte changé d'un élément (« changer texte de »). */
@@ -217,7 +219,8 @@ export class EcrivainActions {
       }
       case 'rendre':
         if (!c.fonction) return this.hote.refuser('« rendre » hors d\'une fonction');
-        e.ligne(`return ${this.v.lue(a.valeur)}`);
+        const entier = this.hote.retourEntier;
+        e.ligne(`return ${entier ? this.v.versEntier(a.valeur, entier.ou, entier.ouRien) : this.v.lue(a.valeur)}`);
         return;
       case 'message':
         return this.message(e, a);

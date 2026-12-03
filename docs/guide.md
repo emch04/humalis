@@ -3174,9 +3174,12 @@ fonction ville_de avec c (client ou rien) rend texte :
 `(nombre entier)` et `rend nombre entier` attendent un nombre sans virgule : une position, un
 compteur. Un nombre à virgule écrit tel quel est refusé à la compilation ; une valeur calculée est
 vérifiée à l'exécution, avec un message en français. `nombre` reste le nombre de tous les jours.
-Sur iPhone, iPad et Mac, un nombre entier est un vrai entier (`Int`) : `+`, `-` et `*` entre entiers
-restent exacts bien au-delà de 2⁵³, et un dépassement du plus grand entier est une erreur qui le dit.
-La cible C le range aussi en entier ; ailleurs, c'est un nombre vérifié sans virgule, exact jusqu'à 2⁵³.
+Sur iPhone, iPad, Mac, Android et Windows, un nombre entier est un vrai entier de 64 bits (`Int` en
+Swift, `Long` en Kotlin, `long` en C#) : `+`, `-`, `*`, `quotient de` et `reste de` entre entiers
+restent exacts bien au-delà de 2⁵³, un dépassement du plus grand entier est une erreur qui le dit, et
+l'entier s'affiche chiffre à chiffre. `/` donne toujours un nombre à virgule. La valeur passée à une
+fonction est vérifiée par celui qui appelle, avec le nom de la fonction dans le message. La cible C le
+range aussi en entier ; ailleurs, c'est un nombre vérifié sans virgule, exact jusqu'à 2⁵³.
 
 ### Les décimaux exacts
 
@@ -7571,6 +7574,7 @@ serveur "boutique" :
 
 - Le serveur produit et `humalis lancer` servent le document (`GET /openapi.json`) et sa page de lecture (`/documentation`) avec `documentation de l'api`. La page est produite sans script ni service extérieur.
 - `documentation de l'api pour admin` les réserve aux admins.
+- Dans un projet en services, chaque service documenté a ses adresses : `/documentation/catalogue` et `/openapi/catalogue.json` (le nom du service, en minuscules sans accent : `serveur "Catalogue été"` donne `catalogue-ete`), et `/documentation` devient une page d’accueil qui liste les services documentés. Les mêmes adresses servent sous `humalis lancer` et derrière le relais « entree » ; chaque service garde ses droits (`pour admin`). Une autre adresse sous `/documentation/` ou `/openapi/` répond 404.
 - Sans la phrase, rien n’est servi : le fichier reste dans le dossier produit, pour qui écrit une autre application.
 
 `humalis documenter` fait la même chose pour un fichier ou un paquet : chaque `fonction` et chaque `type` qui n’est pas `interne`, avec ses paramètres, ses types, ses contrats (`exige que …`, `entre … et …`), ses commentaires `#` et les `test` qui l’appellent, montrés comme exemples.

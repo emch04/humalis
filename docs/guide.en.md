@@ -3193,10 +3193,13 @@ itself, a missing value shows as empty.
 
 `(nombre entier)` and `rend nombre entier` expect a number without decimals: a position, a counter. A
 decimal number written as is is refused at compile time; a computed value is checked at run time, with a
-message in French. `nombre` stays the everyday number. On iPhone, iPad and Mac a whole number is a real
-integer (`Int`): `+`, `-` and `*` between whole numbers stay exact well beyond 2⁵³, and going past the
-largest integer is an error that says so. The C target stores it as an integer too; elsewhere it is a
-number checked to have no decimals, exact up to 2⁵³.
+message in French. `nombre` stays the everyday number. On iPhone, iPad, Mac, Android and Windows a whole
+number is a real 64-bit integer (`Int` in Swift, `Long` in Kotlin, `long` in C#): `+`, `-`, `*`,
+`quotient de` and `reste de` between whole numbers stay exact well beyond 2⁵³, going past the largest
+integer is an error that says so, and the integer is displayed digit for digit. `/` always gives a
+decimal number. A value passed to a function is checked by the caller, with the function name in the
+message. The C target stores it as an integer too; elsewhere it is a number checked to have no decimals,
+exact up to 2⁵³.
 
 ### Exact decimals
 
@@ -7537,6 +7540,7 @@ serveur "boutique" :
 
 - The generated server and `humalis lancer` serve the document (`GET /openapi.json`) and its page (`/documentation`) when you use `documentation de l'api`. The page uses no scripts or outside services.
 - `documentation de l'api pour admin` keeps them for admins.
+- In a project made of services, each documented service has its own addresses: `/documentation/catalogue` and `/openapi/catalogue.json` (the service name, lowercase without accents: `serveur "Catalogue été"` gives `catalogue-ete`), and `/documentation` becomes a home page listing the documented services. The same addresses work under `humalis lancer` and behind the `entree` relay; each service keeps its own rights (`pour admin`). Any other address under `/documentation/` or `/openapi/` answers 404.
 - Without the sentence, nothing is served: the file stays in the output folder, for whoever writes another app.
 
 `humalis documenter` does the same for a file or a package: each `fonction` and each `type` that is not `interne`, with its parameters, types, contracts (`exige que …`, `entre … et …`), its `#` comments and the `test`s that call it, shown as examples.

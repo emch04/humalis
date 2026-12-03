@@ -170,7 +170,7 @@ export function genererProjetServeur(complet: ServeurRI, options: OptionsServeur
   // La description de l'API, toujours écrite ; servie seulement avec « documentation de l'api ».
   const descriptionApi = genererOpenApi(serveur, { nom: options.source, texteSource: options.texteSource, textesSources: options.textesSources });
   fichiers.set('openapi.json', JSON.stringify(descriptionApi, null, 2) + '\n');
-  if (serveur.documentationApi) fichiers.set('src/humalis/documentation.ts', `// Produit par Humalis : la description de l'API (OpenAPI 3.1) et sa page de lecture, écrites à la compilation.\nexport const DESCRIPTION_API = ${JSON.stringify(descriptionApi)} as const;\n\nexport const PAGE_DOCUMENTATION = ${JSON.stringify(pageDocumentation(descriptionApi))};\n`);
+  if (serveur.documentationApi) fichiers.set('src/humalis/documentation.ts', `// Produit par Humalis : la description de l'API (OpenAPI 3.1) et sa page de lecture, écrites à la compilation.\nexport const DESCRIPTION_API = ${JSON.stringify(descriptionApi)} as const;\n\nexport const PAGE_DOCUMENTATION = ${JSON.stringify(pageDocumentation(descriptionApi, serveur))};\n`);
   fichiers.set('humalis-cartes.mjs', COMPOSER_CARTES_JS);
   fichiers.set('src/humalis/coffre.ts', coffreTs(serveur));
   fichiers.set('src/donnees.ts', donneesTs(serveur));

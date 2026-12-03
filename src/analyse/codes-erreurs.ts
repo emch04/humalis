@@ -1606,6 +1606,7 @@ export const CODES_DES_GABARITS: readonly (readonly [string, string])[] = [
   ["sur le serveur, la fonction «…» attend son résultat. Calculez-le avant le parcours de la liste.", "HUM-1624"],
   ["la fonction «…» attend 0 valeurs, mais en reçoit 0.", "HUM-1625"],
   ["la fonction «…» attend un nombre pour «…».", "HUM-1626"],
+  ["le nom «…» ne donne aucune adresse : un service nomme son dossier, ses variables d'environnement et l'adresse de sa documentation (/documentation/…), écrits en lettres latines et en chiffres. Donnez-lui un nom qui en contient, par exemple serveur \"…\".", "HUM-1627"],
 ];
 
 export const CODES_DES_MOTIFS: readonly (readonly [string, string])[] = [
@@ -2998,6 +2999,7 @@ export const CODES_DES_MOTIFS: readonly (readonly [string, string])[] = [
   ["la pente maximale va de", "HUM-1476"],
   ["avec hauteur 120 metres", "HUM-1484"],
   ["attend le code en texte", "HUM-1543"],
+  ["ne donne aucune adresse", "HUM-1627"],
   ["la rangée a 1 cellules", "HUM-0007"],
   ["niveau d’un sous-titre", "HUM-0021"],
   ["s'applique à une liste", "HUM-0109"],

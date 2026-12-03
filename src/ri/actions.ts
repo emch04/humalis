@@ -168,3 +168,13 @@ export function valeursQuiAttendent(action: Action): boolean {
   };
   return Object.entries(action).some(([, v]) => parcourir(v));
 }
+
+/** Les noms qu'une suite d'actions change (« changer », « ajouter », « retirer ») : un paramètre changé devient une variable. */
+export function nomsChanges(actions: Action[], noms = new Set<string>()): Set<string> {
+  for (const a of actions) {
+    if (a.type === 'affectation') noms.add(a.nom);
+    if (a.type === 'ajout' || a.type === 'retrait') noms.add(a.liste);
+    for (const liste of sousActions(a)) nomsChanges(liste, noms);
+  }
+  return noms;
+}

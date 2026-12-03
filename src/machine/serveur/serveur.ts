@@ -183,7 +183,7 @@ export class ServeurMemoire {
     if (serveur.documentationApi) {
       const nom = options.fichiersProjet?.[0]?.split('/').pop() || 'programme.humalis';
       const schema = genererOpenApi(serveur, { nom, textesSources: options.textesSources });
-      this.documentation = { schema, page: pageDocumentation(schema) };
+      this.documentation = { schema, page: pageDocumentation(schema, serveur) };
     }
     this.maintenant = options.maintenant ?? Date.now;
     this.comptes = options.comptesPartages ?? new Comptes(this.maintenant);

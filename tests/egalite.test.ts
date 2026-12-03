@@ -146,6 +146,7 @@ describe('égalité par valeur (listes, dictionnaires, fiches)', () => {
     const finDec = valeurs.indexOf('// ───', debutDec + 10);
     const mainSwift = `import Foundation
 func formaterNombre(_ v: Double) -> String { String(v) }
+func formaterNombre(_ v: Int) -> String { String(v) }
 enum ErreurHumalis: Error { case refus(String) }
 ${valeurs.slice(debutVal, finVal)}
 ${valeurs.slice(debutDec, finDec === -1 ? undefined : finDec)}

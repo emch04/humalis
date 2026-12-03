@@ -1,0 +1,24 @@
+# Trois services : deux documentés (l'un pour les admins seulement), un sans documentation.
+serveur "identites" :
+    roles lecteur
+    documentation de l'api pour admin
+    donnee profil :
+        nom : texte
+    route "profils" :
+        tout le monde peut lire profil
+
+serveur "Catalogue été" :
+    comptes du serveur "identites"
+    documentation de l'api
+    # Un article du catalogue estival.
+    donnee article :
+        nom : texte
+    route "articles" :
+        tout le monde peut lire article
+
+serveur "stock" :
+    comptes du serveur "identites"
+    donnee piece :
+        nom : texte
+    route "pieces" :
+        tout le monde peut lire piece
