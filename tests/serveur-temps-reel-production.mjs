@@ -14,7 +14,15 @@ const depart = Number(process.argv[3] ?? 4811);
 const paire = () => generateKeyPairSync('ec', { namedCurve: 'P-256', privateKeyEncoding: { type: 'pkcs8', format: 'pem' }, publicKeyEncoding: { type: 'spki', format: 'pem' } });
 const b64 = (t) => Buffer.from(t).toString('base64');
 const jetons = paire();
-const cles = { comptes: paire(), notes: paire() };
+// Les signatures entre services sont hybrides (politique par défaut) : chaque service a une clé ES256 et une ML-DSA-65.
+const encodage = { privateKeyEncoding: { type: 'pkcs8', format: 'pem' }, publicKeyEncoding: { type: 'spki', format: 'pem' } };
+const double = () => {
+  const ec = paire();
+  const ml = generateKeyPairSync('ml-dsa-65', encodage);
+  return { privateKey: ec.privateKey + '\u0000' + ml.privateKey, publicKey: ec.publicKey + '\u0000' + ml.publicKey };
+};
+const deux = (pems) => pems.split('\u0000').map(b64).join(',');
+const cles = { comptes: double(), notes: double() };
 const ports = { comptes: depart, notes: depart + 1, entree: depart + 2 };
 const MOT_DE_PASSE = 'Essai-Solide-2026!';
 // Le serveur de réunions est celui que choisit celui qui déploie : ici, de simples valeurs d'essai (aucun service imposé).
@@ -26,13 +34,13 @@ const commun = {
   HUMALIS_LIMITE_API: '100000',
   HUMALIS_SERVICE_COMPTES: 'http://127.0.0.1:' + ports.comptes,
   HUMALIS_SERVICE_NOTES: 'http://127.0.0.1:' + ports.notes,
-  HUMALIS_SERVICE_COMPTES_CLE: b64(cles.comptes.publicKey),
-  HUMALIS_SERVICE_NOTES_CLE: b64(cles.notes.publicKey),
+  HUMALIS_SERVICE_COMPTES_CLE: deux(cles.comptes.publicKey),
+  HUMALIS_SERVICE_NOTES_CLE: deux(cles.notes.publicKey),
   HUMALIS_COMPTES_CLE_PUBLIQUE: b64(jetons.publicKey),
 };
 const env = {
-  comptes: { ...REUNIONS, JWT_SECRET: 'j'.repeat(40), HUMALIS_COMPTES_CLE_PRIVEE: b64(jetons.privateKey), HUMALIS_ADMIN_EMAIL: 'admin@essai.test', HUMALIS_ADMIN_MOT_DE_PASSE: MOT_DE_PASSE, HUMALIS_SERVICE_CLE_PRIVEE: b64(cles.comptes.privateKey) },
-  notes: { JWT_SECRET: 'j'.repeat(40), HUMALIS_SERVICE_CLE_PRIVEE: b64(cles.notes.privateKey) },
+  comptes: { ...REUNIONS, JWT_SECRET: 'j'.repeat(40), HUMALIS_COMPTES_CLE_PRIVEE: b64(jetons.privateKey), HUMALIS_ADMIN_EMAIL: 'admin@essai.test', HUMALIS_ADMIN_MOT_DE_PASSE: MOT_DE_PASSE, HUMALIS_SERVICE_CLE_PRIVEE: deux(cles.comptes.privateKey) },
+  notes: { JWT_SECRET: 'j'.repeat(40), HUMALIS_SERVICE_CLE_PRIVEE: deux(cles.notes.privateKey) },
   entree: {},
 };
 const baseDe = (nom) => (process.env.BASE && nom !== 'entree' ? { DATABASE_URL: process.env.BASE.replace('{nom}', 'tempsreel_' + nom + (process.env.SUFFIXE ?? '')) } : {});

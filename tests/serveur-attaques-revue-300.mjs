@@ -18,6 +18,9 @@ const ports = { comptes: depart, catalogue: depart + 1, commandes: depart + 2, c
 const portEntree = depart + 5;
 const MOT_DE_PASSE = 'Essai-Solide-2026!';
 const commun = {
+  // Les attaques de la revue 3.0.0 visent l'enveloppe classique (ES256) : politique « classique », qui existe toujours.
+  // Les attaques sur l'enveloppe hybride (ES256 et ML-DSA-65, la politique par défaut) sont dans serveur-services.mjs.
+  HUMALIS_SECURITE_POLITIQUE: 'classique',
   // Chaque service a sa paire de clés : sa clé privée dans son .env, sa clé publique chez les autres.
   ...Object.fromEntries(Object.entries(clesDesServices).map(([nom, cle]) => ['HUMALIS_SERVICE_' + nom.toUpperCase() + '_CLE', b64(cle.publicKey)])),
   HUMALIS_SERVICE_COMPTES: 'http://127.0.0.1:' + ports.comptes,
