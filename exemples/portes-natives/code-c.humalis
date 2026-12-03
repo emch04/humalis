@@ -1,0 +1,6 @@
+utiliser code c "./natif/mesure.c" :
+    fonction mesure avec valeur (nombre entier) rend degres celsius depuis "mesurer"
+
+programme :
+    variable temperature = mesure(42)
+    afficher "{temperature}"

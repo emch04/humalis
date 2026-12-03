@@ -109,7 +109,11 @@ function exemplesDeProgramme(): string[] {
     for (const n of readdirSync(d)) {
       const p = join(d, n);
       if (statSync(p).isDirectory()) parcourir(p);
-      else if (n.endsWith('.humalis') && /^programme\s*:/m.test(readFileSync(p, 'utf8'))) trouves.push(p);
+      else if (n.endsWith('.humalis')) {
+        const source = readFileSync(p, 'utf8');
+        // Les exemples propres à la cible C ont leur essai dans portes-natives-c.test.ts.
+        if (/^programme\s*:/m.test(source) && !/^utiliser code c\s/m.test(source)) trouves.push(p);
+      }
     }
   };
   parcourir(new URL('../exemples', import.meta.url).pathname);

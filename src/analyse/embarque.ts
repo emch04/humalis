@@ -238,9 +238,9 @@ function variablesDeLaCarte(programme: Programme, outils: OutilsCarte): Map<stri
     else if (e.type === 'Mesure') type = { genre: 'nombre', unite: mesureEcrite(e.unite).dimension };
     else if (e.type === 'Booleen') type = { genre: 'booleen' };
     // « variable reseau = "" avec memorisee en secret » : un texte gardé dans la mémoire de la carte (NVS).
-    else if (e.type === 'Chaine' && v.options?.memorisee && e.parties.every((p) => p.type === 'texte')) type = { genre: 'texte' };
+    else if (e.type === 'Chaine' && (v.options?.memorisee || v.champRos) && e.parties.every((p) => p.type === 'texte')) type = { genre: 'texte' };
     else if (e.type === 'CanalVide') type = { genre: 'canal', de: { genre: 'inconnu' } as unknown as TypeValeur };
-    else if (e.type === 'ListeBornee') type = { genre: 'liste', de: e.de === 'booleen' ? { genre: 'booleen' } : { genre: 'nombre', ...(e.de === 'entier' ? { entier: true as const } : {}) } };
+    else if (e.type === 'ListeBornee') type = { genre: 'liste', de: e.de === 'booleen' ? { genre: 'booleen' } : e.de === 'texte' ? { genre: 'texte' } : { genre: 'nombre', ...(e.de === 'entier' ? { entier: true as const } : {}), ...(e.unite ? { unite: mesureEcrite(e.unite).dimension } : {}) } };
     else if (e.type === 'Calcul' && e.operateur === '-' && e.gauche.type === 'Nombre' && e.gauche.valeur === 0 && (e.droite.type === 'Nombre' || e.droite.type === 'Mesure')) type = e.droite.type === 'Mesure' ? { genre: 'nombre', unite: mesureEcrite(e.droite.unite).dimension } : { genre: 'nombre' };
     if (!type) {
       outils.erreur(`dans un micrologiciel, une variable de la carte est un nombre, un booléen, un canal ou une liste bornée (variable mesures = liste de nombres de 60 au plus) : « ${v.nom} » n'en est pas un. Un texte ou une fiche vit dans une tâche, ou passe par un canal.`, v.ligne);
@@ -493,7 +493,7 @@ export function analyserMicrologiciel(programme: Programme, outils: OutilsCarte)
 
   // La mémoire.
   const canaux = [...variables.values()].filter((v) => v.type.genre === 'canal').length;
-  const listes = programme.partages.flatMap((v) => (v.valeur.type === 'ListeBornee' ? [v.valeur.borne * 16 + 64] : []));
+  const listes = programme.partages.flatMap((v) => (v.valeur.type === 'ListeBornee' ? [v.valeur.borne * (v.valeur.de === 'texte' ? 144 : 16) + 64] : []));
   if (canaux || listes.length) memoire.push({ nom: 'les variables de la carte', zone: canaux * MEMOIRE.canal + listes.reduce((a, b) => a + b, 0), pile: 0 });
   const total = memoire.reduce((s, x) => s + x.zone + x.pile, 0);
   if (total > carte.memoire) {

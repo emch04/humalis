@@ -25,6 +25,7 @@ import { ENTREES_ERREURS_COMMANDE } from './erreurs-commande';
 import { ENTREES_ERREURS_FICHIERS_SERVEUR } from './erreurs-fichiers-serveur';
 import { ENTREES_ERREURS_VALEURS_SERVEUR } from './erreurs-valeurs-serveur';
 import { ENTREES_ERREURS_LISTES_NOMBRES } from './erreurs-listes-nombres';
+import { ENTREES_ERREURS_PORTES_NATIVES } from './erreurs-portes-natives';
 import { ENTREES_ERREURS_GENERALISTE } from './erreurs-generaliste';
 import { ENTREES_ERREURS_DECIMAUX_OCTETS } from './erreurs-decimaux-octets';
 import { ENTREES_ERREURS_FUSEAUX_TUPLES } from './erreurs-fuseaux-tuples';
@@ -5718,6 +5719,7 @@ page "compte" reservee a connecte sinon vers "accueil" :
   ...ENTREES_ERREURS_VALEURS_SERVEUR,
   ...ENTREES_ERREURS_LISTES_NOMBRES,
   ...ENTREES_ERREURS_GENERALISTE,
+  ...ENTREES_ERREURS_PORTES_NATIVES,
   ...ENTREES_ERREURS_FONCTIONS_TYPES,
   ...ENTREES_ERREURS_RESEAU,
   ...ENTREES_ERREURS_JEUX,

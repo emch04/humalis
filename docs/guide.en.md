@@ -3434,6 +3434,52 @@ programme :
   OpenGL ES 3.1 on Android; the processor elsewhere. The [graphics card
   example](../exemples/carte-graphique.humalis) runs the Game of Life.
 
+### A handwritten compute shader
+
+Use `sur la carte graphique depuis` to attach files relative to the Humalis source.
+Use WGSL for `web` (including desktop), Metal for `apple` and GLSL ES 3.1 for `android`.
+When the platform or device cannot run the shader, the function executes its Humalis body.
+A call can wait, so make it in an event, a task, a program or another function.
+
+Every buffer contains 32-bit floats. Buffer 0 is read-only. Its first value, `p[0]`, is
+the number of output elements. The following entries hold each parameter in declaration order,
+using the list length for list parameters. Next come the input lists, numbered `b0`, `b1`
+and so on, then the initially zeroed `sortie` buffer. Use the same binding indices in each
+shader. A numeric result has one element. A list result has the length of the first list
+argument. A group has 64 threads on web and Android, and up to 64 on Metal. On web and Android,
+flatten the global index with `id.x + id.y * 4194240`. Metal uses the linear thread position.
+Guard accesses with `i < p[0]`. The compiler checks the entry point definition (`principal`
+for WGSL and Metal, `main` for GLSL), and the workgroup width in WGSL and GLSL.
+
+```humalis
+fonction ajuster avec pixels (liste de nombres) et facteur (nombre entier) rend liste de nombres sur la carte graphique depuis web "./natif/ajuster.wgsl" :
+    variable sortie = liste de nombre de pixels fois 0
+    pour chaque i de 1 a nombre de pixels :
+        changer element i de sortie par element i de pixels * facteur
+    rendre sortie
+
+page "accueil" :
+    titre "Ajuster des pixels"
+    bouton "Calculer"
+    quand l'utilisateur clique sur "Calculer" :
+        variable pixels = ajuster([2, 4], 3)
+        afficher "{element 1 de pixels}, {element 2 de pixels}"
+```
+
+```wgsl natif/ajuster.wgsl
+@group(0) @binding(0) var<storage, read> p: array<f32>;
+@group(0) @binding(1) var<storage, read_write> b0: array<f32>;
+@group(0) @binding(2) var<storage, read_write> sortie: array<f32>;
+
+@compute @workgroup_size(64)
+fn principal(@builtin(global_invocation_id) id: vec3<u32>) {
+    let i = id.x + id.y * 4194240u;
+    if (i < u32(p[0])) {
+        sortie[i] = b0[i] * p[2];
+    }
+}
+```
+
 ### Units of measure
 
 A number followed by its unit is a measure: `100 metres`, `1,5 kilogramme`, `30 degres`. The
@@ -7063,8 +7109,41 @@ programme :
 
 The types: `nombre` (double), `nombre entier` (int), `texte` (const char *), `booleen` (bool);
 without `rend`, the function returns nothing. The library is linked with `-l` followed by its name
-(`-lm` here). These functions only exist in the C target: the other targets refuse the program,
-with the line.
+(`-lm` here). These functions are available on the C and board targets. Other targets report the declaration line.
+The board target links the named library through CMake.
+
+Use `utiliser code c` to build a C source file together with the generated program or firmware.
+Write the path relative to the Humalis file, using letters, digits, underscores, dots and hyphens
+in the names. The build copies the source and its matching header if present.
+The function signatures must agree with the C declarations. Measures cross the boundary as
+`double` values in their base unit. This example returns a temperature in degrees Celsius.
+
+```humalis
+utiliser code c "./natif/mesure.c" :
+    fonction mesure avec valeur (nombre entier) rend degres celsius depuis "mesurer"
+
+programme :
+    variable temperature = mesure(42)
+    afficher "{temperature}"
+```
+
+```c natif/mesure.c
+#include "mesure.h"
+
+double mesurer(int valeur)
+{
+    return valeur + 0.5;
+}
+```
+
+```c natif/mesure.h
+#ifndef MESURE_H
+#define MESURE_H
+
+double mesurer(int valeur);
+
+#endif
+```
 
 The C target translates calculations, texts, patterns (POSIX regular expressions), lists, records and types
 with several forms, dictionaries and sets, matrices, lazy sequences (`produire`, `lignes du fichier`),
@@ -7838,6 +7917,20 @@ watchdog) and `sdkconfig.defaults`. When `idf.py` is on the PATH, the command al
 otherwise it says how. `--simulee` writes the simulated board instead (`make`, then
 `./micrologiciel scenario.txt`). The complete example is `exemples/regulateur-de-serre.humalis`.
 
+### Adding an ESP-IDF component
+
+`paquet carte` adds a registry component to `main/idf_component.yml`. The three numbers pin the
+version. To call a C function from the component, use `utiliser bibliotheque` with its short name,
+or use `utiliser code c` to wrap a function that takes a C structure. The simulator does not install
+the registry component.
+
+```humalis
+paquet carte "espressif/led_strip" version "2.5.3"
+
+micrologiciel pour "esp32-s3" :
+    afficher "Le projet inclut le composant du ruban de voyants."
+```
+
 ## 39. Buses and drivers
 
 A sensor, a display or a GPS talks over an i2c bus, an spi bus or a serial link. The wiring declares the bus,
@@ -8052,6 +8145,35 @@ superviser base_mobile :
   `passer en etat "…"` changes the robot's state, published on `/diagnostics`; `etat` reads it.
   `arreter les moteurs` sets every PWM output to 0 %; until the robot is back to the "normal" state, `regler` on
   them is ignored.
+
+### Declaring a message
+
+Each field has a type. Use a unit, `nombre`, `texte`, `booleen`, a list of numbers, text or booleans,
+or another named message. `depuis` on a field gives its ROS name. Measurements are exchanged
+in Humalis base units, so `20 millimetres` crosses the interface as 0.02 metres. The compiler
+generates `.msg` files and interface packages for the declared project messages. If the CLI finds
+an interface in the active ROS environment (`AMENT_PREFIX_PATH`), the project depends on its package.
+
+The built-in types also include `Point`, `Vector3`, `Quaternion`, `Pose`, `PoseStamped`, `Image`,
+`CameraInfo`, `PointCloud2`, `JointState`, `Range`, and `Temperature`. The C runtime uses bounded
+storage for message lists and text. Text fields hold up to 128 UTF-8 bytes and project message
+lists up to 128 numbers or booleans, or 32 strings. On ESP32, use standard messages supported by the installed micro-ROS
+library. The generated ESP-IDF project refuses project-specific messages. Lists of nested
+messages and the field descriptors of a `PointCloud2` are unavailable.
+
+```humalis
+message ros "EtatPince" depuis "atelier_interfaces/msg/EtatPince" :
+    ouverture : millimetres depuis "opening"
+    force : newtons
+    tenue : booleen depuis "holding"
+
+noeud "pince" :
+    variable etat_pince (EtatPince)
+
+    recevoir mesure (EtatPince) sur "/mesure" :
+        changer etat_pince par mesure
+        publier etat_pince sur "/pince"
+```
 
 **Where it runs.** A file of nodes without `micrologiciel pour` targets a Linux computer (a Raspberry Pi, a PC)
 with ROS 2 Jazzy:

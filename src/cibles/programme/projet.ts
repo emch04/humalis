@@ -38,7 +38,8 @@ export function verifierPourLeProgramme(application: Application): Diagnostic[] 
   const diagnostics: Diagnostic[] = [];
   // « utiliser bibliotheque » : des fonctions C, que seule la cible C sait appeler.
   for (const f of application.fonctions) {
-    if (f.externe) diagnostics.push({ gravite: 'erreur', ligne: f.ligne, message: `la fonction « ${f.nom} » vient de la bibliothèque C « ${f.externe.bibliotheque} » (${f.externe.symbole}) : elle n'existe que dans la cible C. Compilez avec --cible c.` });
+    if (f.externe?.fichier) diagnostics.push({ gravite: 'erreur', ligne: f.ligne, message: `la fonction « ${f.nom} » vient de « utiliser code c » : compilez avec --cible c ou --cible carte.` });
+    else if (f.externe) diagnostics.push({ gravite: 'erreur', ligne: f.ligne, message: `la fonction « ${f.nom} » vient de la bibliothèque C « ${f.externe.bibliotheque} » (${f.externe.symbole}) : elle n'existe que dans la cible C. Compilez avec --cible c.` });
   }
   const parcourir = (actions: Action[], ou: string) => {
     for (const action of actions) {
@@ -286,6 +287,7 @@ function lectures(actions: Action[], declarees = new Set<string>(), lues = new S
 
 /** Le générateur du site statique, avec ce qui est propre au terminal. */
 class GenerateurProgramme extends GenerateurPage {
+  protected override calculNatifWeb = false;
   /** Le contexte des valeurs, pour écrire celles des essais de fonctions. */
   contexteDesEssais() {
     return this.contexte;
@@ -462,6 +464,20 @@ erreur l'arrête (le message est écrit sur la sortie d'erreur).
   ]);
 }
 
+/** Les corps Humalis des fonctions appelées par le serveur, sans nuanceur ni lancement de programme. */
+export function genererCalculsServeur(fonctions: FonctionRI[], options: { nom: string; source: string }): string {
+  const vide: ComposantHumalis = { nom: 'calculs', etat: [], calculs: [], vue: [], gestionnaires: [], parametres: [], ligne: 0 };
+  const site: ContexteSite = { partages: [], cle: `humalis:${options.nom}`, fichiers: new Map(), composants: new Map() };
+  const generateur = new GenerateurProgramme(vide, site, '', []);
+  const corps = fonctions.map((f) => generateur.fonctionGlobale(f)).join('\n');
+  return `// Produit par Humalis depuis ${options.source} : les calculs du serveur.
+${sansRetrait(FORMAT_JS)}${sansRetrait(TAILLE_JS)}${sansRetrait(DATES_JS)}${sansRetrait(FORMES_TEXTE_JS)}
+${sansRetrait(LISTES_JS)}${sansRetrait(GENERALISTE_JS)}${PROGRAMME_JS}${/\b(noyauHumalis|sommeCarteHumalis|produitCarteHumalis|transformerCarteHumalis)\(/.test(corps) ? CARTE_JS : ''}
+${corps}
+export { ${fonctions.map((f) => nomJs(f.nom)).join(', ')} };
+`;
+}
+
 /**
  * « test "double" : » : les essais de fonctions, en un script Node. Chaque vérification écrit une ligne JSON
  * (essai, ligne, réussie, message) ; une valeur attendue est comparée en JSON (les listes et les fiches aussi).
@@ -474,7 +490,7 @@ export function genererEssais(application: Application, options: { nom: string; 
   const avecArchives = utiliseArchives([application.essais, application.fonctions]);
   const x = (v: Parameters<typeof expressionJs>[0]) => expressionJs(v, generateur.contexteDesEssais());
   const verifications = (application.essais ?? []).flatMap((essai) =>
-    essai.verifications.map((v) => `verifierHumalis(${JSON.stringify(essai.nom)}, ${v.ligne}, () => ${x(v.valeur)}, ${v.attendu ? `() => ${x(v.attendu)}` : 'undefined'}, ${v.refus !== undefined ? JSON.stringify(v.refus) : 'undefined'});`),
+    essai.verifications.map((v) => `await verifierHumalis(${JSON.stringify(essai.nom)}, ${v.ligne}, async () => ${x(v.valeur)}, ${v.attendu ? `async () => ${x(v.attendu)}` : 'undefined'}, ${v.refus !== undefined ? JSON.stringify(v.refus) : 'undefined'});`),
   );
   return `// Produit par Humalis depuis ${options.source} : les essais de fonctions (humalis tester).
 import { readFileSync, writeFileSync, appendFileSync, readdirSync, existsSync, mkdirSync, unlinkSync, openSync, readSync, closeSync } from 'node:fs';
@@ -485,11 +501,11 @@ ${sansRetrait(LISTES_JS)}${sansRetrait(GENERALISTE_JS)}${PROGRAMME_JS}${/\b(noya
 ${fonctions}
 
 /** Une vérification : la valeur obtenue, comparée en JSON à l'attendue ; ou une erreur dont le message contient le refus. */
-function verifierHumalis(essai, ligne, calcul, attendu, refus) {
+async function verifierHumalis(essai, ligne, calcul, attendu, refus) {
   const ecrire = (reussie, message) => console.log(JSON.stringify({ essai, ligne, reussie, message }));
   let obtenu;
   try {
-    obtenu = calcul();
+    obtenu = await calcul();
   } catch (erreur) {
     const raison = raisonHumalis(erreur);
     if (refus === undefined) return ecrire(false, \`erreur : \${raison}\`);
@@ -498,7 +514,7 @@ function verifierHumalis(essai, ligne, calcul, attendu, refus) {
   if (refus !== undefined) return ecrire(false, \`le refus « \${refus} » est attendu, la valeur est \${enJsonHumalis(obtenu)}\`);
   let voulu;
   try {
-    voulu = attendu();
+    voulu = await attendu();
   } catch (erreur) {
     return ecrire(false, \`la valeur attendue n'a pas pu être calculée : \${erreur instanceof Error ? erreur.message : erreur}\`);
   }

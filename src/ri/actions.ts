@@ -155,3 +155,16 @@ export function utiliseXml(objet: unknown): boolean {
     noeud.type === 'generaliste' && !!SIGNATURES_XML_ARCHIVES[operation] && !estGzip(operation) ||
     Object.values(noeud).some(utiliseXml);
 }
+
+/** Une valeur de l'action (hors de ses sous-actions) attend : « recevoir … depuis », ou l'appel d'une fonction qui attend. */
+export function valeursQuiAttendent(action: Action): boolean {
+  const sous = new Set<unknown>(sousActions(action));
+  const parcourir = (noeud: unknown): boolean => {
+    if (!noeud || typeof noeud !== 'object' || sous.has(noeud)) return false;
+    if (Array.isArray(noeud)) return noeud.some(parcourir);
+    const objet = noeud as { type?: string; attend?: unknown };
+    if (objet.type === 'reception' || objet.type === 'gpu' || (objet.type === 'appel' && objet.attend === true)) return true;
+    return Object.values(objet).some(parcourir);
+  };
+  return Object.entries(action).some(([, v]) => parcourir(v));
+}

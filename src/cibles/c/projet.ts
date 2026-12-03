@@ -1842,7 +1842,7 @@ ${tete.join('\n')}${tete.length ? '\n' : ''}  return ${condition};
       const valeur = t.genre === 'nombre' ? (t.entier ? `h_entier(${appel})` : `h_nombre(${appel})`) : t.genre === 'texte' ? `h_depuis_c_texte(${appel})` : `h_booleen(${appel})`;
       lignes.push(`  return h_fermer(cadre, ${valeur});`);
     }
-    return `/* fonction ${f.nom} : « ${externe.symbole} » de la bibliothèque C « ${externe.bibliotheque} » (${this.source}, ligne ${ligneLocale(f.ligne)}) */
+    return `/* fonction ${f.nom} : « ${externe.symbole} » de ${externe.fichier ? `« ${externe.fichier.chemin} »` : `la bibliothèque C « ${externe.bibliotheque} »`} (${this.source}, ligne ${ligneLocale(f.ligne)}) */
 ${entete} {
 ${lignes.join('\n')}
 }
@@ -2019,16 +2019,35 @@ const instance = await WebAssembly.instantiate(module, wasi.getImportObject());
 process.exitCode = wasi.start(instance);
 `;
 
+/** Les bibliothèques nommées dans le programme, dans l'ordre de déclaration. */
+export function bibliothequesDeclarees(application: Application): string[] {
+  return [...new Set(application.fonctions.flatMap((f) => f.externe?.bibliotheque ?? []))];
+}
+
 /** Les bibliothèques C à lier (-lm, puis celles de « utiliser bibliotheque »). */
 export function bibliothequesC(application: Application): string[] {
-  return [...new Set(['m', ...(utiliseArchives([application.programme, application.fonctions]) ? ['z'] : []), ...application.fonctions.flatMap((f) => (f.externe ? [f.externe.bibliotheque] : []))])];
+  return [...new Set(['m', ...(utiliseArchives([application.programme, application.fonctions]) ? ['z'] : []), ...bibliothequesDeclarees(application)])];
+}
+
+/** Les fichiers C écrits à la main, avec leur en-tête s'il a été fourni. */
+export function fichiersC(application: Application): Map<string, string> {
+  const fichiers = new Map<string, string>();
+  for (const fonction of application.fonctions) {
+    const fichier = fonction.externe?.fichier;
+    if (!fichier?.sortie || fichier.contenu === undefined) continue;
+    fichiers.set(fichier.sortie, fichier.contenu);
+    if (fichier.entete !== undefined) fichiers.set(fichier.sortie.replace(/\.c$/, '.h'), fichier.entete);
+  }
+  return fichiers;
 }
 
 /** « utiliser bibliotheque » sur une autre cible que C : refusé, avec la ligne de chaque fonction C. */
 export function verifierBibliothequesHorsC(application: Application, cible: string): Diagnostic[] {
   return application.fonctions
     .filter((f) => f.externe)
-    .map((f) => ({ gravite: 'erreur' as const, ligne: f.ligne, message: `la fonction « ${f.nom} » vient de la bibliothèque C « ${f.externe!.bibliotheque} » (${f.externe!.symbole}) : elle n'existe que dans la cible C. La cible ${cible} ne sait pas appeler du C ; compilez avec --cible c.` }));
+    .map((f) => f.externe?.fichier
+      ? { gravite: 'erreur' as const, ligne: f.ligne, message: `la fonction « ${f.nom} » vient de « utiliser code c » : compilez avec --cible c ou --cible carte. La cible ${cible} ne sait pas appeler ce fichier C.` }
+      : ({ gravite: 'erreur' as const, ligne: f.ligne, message: `la fonction « ${f.nom} » vient de la bibliothèque C « ${f.externe!.bibliotheque} » (${f.externe!.symbole}) : elle n'existe que dans la cible C. La cible ${cible} ne sait pas appeler du C ; compilez avec --cible c.` }));
 }
 
 /** Ce que la cible C ne sait pas encore faire : une erreur par endroit, avec sa ligne. Rien n'est écrit s'il y en a. */
@@ -2054,6 +2073,9 @@ export function genererProgrammeC(application: Application, options: { nom: stri
   const g = new GenerateurC(application, options.source);
   const code = g.generer();
   const avecArchives = utiliseArchives([application.programme, application.fonctions]);
+  const natifs = fichiersC(application);
+  const avecNatifs = [...natifs.keys()].filter((f) => f.endsWith('.c')).map((f) => ' ' + f).join('');
+  const prerequis = [...natifs.keys()].map((f) => ' ' + f).join('');
   const makefile = `# Produit par Humalis depuis ${options.source}.
 #   make            le programme (./programme)
 #   make verifier   avec AddressSanitizer et LeakSanitizer (fuites et accès hors des bornes)
@@ -2063,14 +2085,14 @@ CFLAGS ?= -O2 -std=c11 -Wall -pthread
 LDLIBS = ${bibliothequesC(application).map((b) => `-l${b}`).join(' ')}
 WASI_SDK_PATH ?= /opt/wasi-sdk
 
-programme: programme.c humalis.c humalis.h
-\t$(CC) $(CFLAGS) -o programme programme.c humalis.c $(LDLIBS)
+programme: programme.c humalis.c humalis.h${prerequis}
+\t$(CC) $(CFLAGS) -o programme programme.c humalis.c${avecNatifs} $(LDLIBS)
 
-verifier: programme.c humalis.c humalis.h
-\t$(CC) -O1 -g -std=c11 -pthread -fsanitize=address,undefined -fno-omit-frame-pointer -o programme-verifie programme.c humalis.c $(LDLIBS)
+verifier: programme.c humalis.c humalis.h${prerequis}
+\t$(CC) -O1 -g -std=c11 -pthread -fsanitize=address,undefined -fno-omit-frame-pointer -o programme-verifie programme.c humalis.c${avecNatifs} $(LDLIBS)
 
-wasm: programme.c humalis.c humalis.h
-\t$(WASI_SDK_PATH)/bin/clang --target=wasm32-wasip1 ${OPTIONS_WASM.join(' ')} -o programme.wasm programme.c humalis.c $(LDLIBS) -lsetjmp
+wasm: programme.c humalis.c humalis.h${prerequis}
+\t$(WASI_SDK_PATH)/bin/clang --target=wasm32-wasip1 ${OPTIONS_WASM.join(' ')} -o programme.wasm programme.c humalis.c${avecNatifs} $(LDLIBS) -lsetjmp
 
 clean:
 \trm -f programme programme-verifie programme.wasm
@@ -2086,7 +2108,7 @@ make
 ./programme premier-argument deuxieme-argument
 \`\`\`
 
-${avecArchives ? 'Les archives et gzip demandent zlib. ' : ''}Construisez aussi avec \`cc -O2 -o programme programme.c humalis.c ${bibliothequesC(application).map(b => '-l' + b).join(' ')}\`.
+${avecArchives ? 'Les archives et gzip demandent zlib. ' : ''}Construisez aussi avec \`cc -O2 -o programme programme.c humalis.c${avecNatifs} ${bibliothequesC(application).map(b => '-l' + b).join(' ')}\`.
 
 - \`programme.c\` : le programme, une fonction C par fonction Humalis ;
 - \`humalis.h\`, \`humalis.c\` : l'exécution (les valeurs, les textes, les listes, les fichiers).
@@ -2103,6 +2125,7 @@ erreur l'arrête (le message, avec sa ligne dans \`${options.source}\`, est écr
   const fils = application.fonctions.some((f) => f.suite) || /"type":"(lancementTache|tacheLancee)"/.test(jsonProgramme) || /"parallele":true/.test(jsonProgramme);
   const entete = fils ? HUMALIS_H : `/* Ce programme ne lance pas de tâche : un seul fil d'exécution. */\n#ifndef H_SANS_FILS\n#define H_SANS_FILS 1\n#endif\n${HUMALIS_H}`;
   return new Map([
+    ...natifs,
     ['programme.c', code],
     ['humalis.h', entete],
     ['humalis.c', avecArchives ? C_ARCHIVES_EN_TETE + HUMALIS_C + C_ARCHIVES : HUMALIS_C],

@@ -656,6 +656,27 @@ static bool hs_lire_nombre(const char **p, double *x) {
   return true;
 }
 
+typedef struct {
+  double nombre;
+  size_t debut, longueur;
+  HTexteCarte texte;
+} HChampRosSimule;
+
+#define HS_ROS_LISTES 2048
+
+#define HS_ROS_TEXTES_PAR_LISTE 32
+
+static bool hs_lire_texte_ros(const char **debut, HTexteCarte *texte) {
+  const char *p = *debut;
+  const char *fin = *p == '"' ? strchr(p + 1, '"') : NULL;
+  if (!fin || (size_t)(fin - p - 1) > HC_TEXTE_CARTE) return false;
+  texte->n = (size_t)(fin - p - 1);
+  memcpy(texte->octets, p + 1, texte->n);
+  texte->octets[texte->n] = 0;
+  *debut = fin + 1;
+  return true;
+}
+
 static bool hs_lire_entree_ros(HEntree *e, const char *nom, size_t n, const char *p, int numero, const char *ligne) {
   const HRos *ros = hs_m->ros;
   if (!ros) return false;
@@ -672,48 +693,61 @@ static bool hs_lire_entree_ros(HEntree *e, const char *nom, size_t n, const char
     const HRecevoirRos *r = &ros->recevoirs[e->registre];
     if (strncmp(p, "recoit", 6) != 0) hs_refuser_scenario(numero, ligne, "un message s'écrit : /cmd_vel recoit lineaire.x 0,3, angulaire.z 0,1");
     p += 6;
-    /* Les valeurs des champs numériques, dans l'ordre du message ; les autres valent 0. Puis la liste (les distances
-     * d'un LaserScan : « distances [3; 2; 0,4] »). */
-    int nombre = 0;
-    for (int k = 0; k < r->nombre_champs; k++) if (!r->champs[k].liste) nombre++;
-    double *valeurs = calloc((size_t)nombre + 1 + 2048, sizeof *valeurs);
-    int nombre_liste = 0;
+    size_t champs = (size_t)r->nombre_champs;
+    size_t place_textes = 0;
+    for (size_t k = 0; k < champs; k++) if (r->champs[k].liste_textes) place_textes += HS_ROS_TEXTES_PAR_LISTE;
+    HChampRosSimule *contenu = calloc(1, champs * sizeof *contenu + HS_ROS_LISTES * sizeof(double) + place_textes * sizeof(HTexteCarte));
+    if (!contenu) hs_refuser_scenario(numero, ligne, "la mémoire du scénario est pleine");
+    double *listes = (double *)(contenu + champs);
+    HTexteCarte *textes = (HTexteCarte *)(listes + HS_ROS_LISTES);
+    size_t place = 0, places_textes_lues = 0;
     for (;;) {
       while (*p == ' ' || *p == ',') p++;
       if (!*p) break;
-      const char *c = p;
+      const char *nom_champ = p;
       while (*p && *p != ' ') p++;
-      size_t nc = (size_t)(p - c);
-      bool liste = false;
-      for (int k = 0; k < r->nombre_champs; k++) if (r->champs[k].liste && strlen(r->champs[k].chemin) == nc && strncmp(r->champs[k].chemin, c, nc) == 0) liste = true;
-      if (liste) {
-        while (*p == ' ') p++;
-        if (*p != '[') hs_refuser_scenario(numero, ligne, "une liste s'écrit entre crochets, ses nombres séparés par « ; » : distances [3; 2; 0,4]");
+      size_t longueur = (size_t)(p - nom_champ);
+      int k = 0;
+      while (k < r->nombre_champs && (strlen(r->champs[k].chemin) != longueur || strncmp(r->champs[k].chemin, nom_champ, longueur) != 0)) k++;
+      if (k == r->nombre_champs) {
+        snprintf(pourquoi, sizeof pourquoi, "« %.*s » n'est pas un champ d'un %s", (int)longueur, nom_champ, r->message);
+        hs_refuser_scenario(numero, ligne, pourquoi);
+      }
+      const HChampRos *champ = &r->champs[k];
+      HChampRosSimule *valeur = &contenu[k];
+      while (*p == ' ') p++;
+      if (champ->liste) {
+        if (*p != '[') hs_refuser_scenario(numero, ligne, "une liste s'écrit entre crochets, séparée par « ; » : distances [3; 2; 0,4]");
         p++;
+        valeur->debut = champ->liste_textes ? places_textes_lues : place;
+        valeur->longueur = 0;
         for (;;) {
           while (*p == ' ' || *p == ';') p++;
           if (*p == ']') { p++; break; }
-          if (nombre_liste == 2048 || !hs_lire_nombre(&p, &valeurs[nombre + 1 + nombre_liste])) hs_refuser_scenario(numero, ligne, "une liste s'écrit entre crochets, ses nombres séparés par « ; » : distances [3; 2; 0,4]");
-          nombre_liste++;
+          if (champ->liste_textes) {
+            if (valeur->longueur == HS_ROS_TEXTES_PAR_LISTE || places_textes_lues == place_textes || !hs_lire_texte_ros(&p, &textes[places_textes_lues])) {
+              hs_refuser_scenario(numero, ligne, "une liste de textes s'écrit entre crochets avec des guillemets : noms [\"un\"; \"deux\"]");
+            }
+            places_textes_lues++;
+          } else {
+            if (place == HS_ROS_LISTES || !hs_lire_nombre(&p, &listes[place])) hs_refuser_scenario(numero, ligne, "une liste s'écrit entre crochets, séparée par « ; » : distances [3; 2; 0,4]");
+            place++;
+          }
+          valeur->longueur++;
         }
-        continue;
+      } else if (champ->texte) {
+        if (!hs_lire_texte_ros(&p, &valeur->texte)) hs_refuser_scenario(numero, ligne, "un texte s'écrit entre guillemets (128 octets au plus)");
+      } else if (champ->booleen && strncmp(p, "vrai", 4) == 0) {
+        valeur->nombre = 1;
+        p += 4;
+      } else if (champ->booleen && strncmp(p, "faux", 4) == 0) {
+        valeur->nombre = 0;
+        p += 4;
+      } else if (!hs_lire_nombre(&p, &valeur->nombre)) {
+        hs_refuser_scenario(numero, ligne, "chaque champ a sa valeur : lineaire.x 0,3");
       }
-      int place = -1;
-      for (int k = 0, j = 0; k < r->nombre_champs; k++) {
-        if (r->champs[k].liste) continue;
-        if (strlen(r->champs[k].chemin) == nc && strncmp(r->champs[k].chemin, c, nc) == 0) place = j;
-        j++;
-      }
-      if (place < 0) {
-        snprintf(pourquoi, sizeof pourquoi, "« %.*s » n'est pas un champ numérique d'un %s", (int)nc, c, r->message);
-        hs_refuser_scenario(numero, ligne, pourquoi);
-      }
-      while (*p == ' ') p++;
-      if (!hs_lire_nombre(&p, &valeurs[place])) hs_refuser_scenario(numero, ligne, "chaque champ a sa valeur : lineaire.x 0,3");
     }
-    e->octets = (uint8_t *)valeurs;
-    e->nombre = (size_t)nombre;
-    e->adresse = nombre_liste;
+    e->octets = (uint8_t *)contenu;
     return true;
   }
   if (n == 5 && strncmp(nom, "appel", 5) == 0) {
@@ -1252,7 +1286,34 @@ static void hs_nombre_fr(char *t, size_t place, double x) {
 
 static void hs_appliquer_ros(const HEntree *e) {
   const HRos *ros = hs_m->ros;
-  if (e->genre == 9) hc_ros_recevoir(e->registre, (const double *)e->octets, (const double *)e->octets + e->nombre + 1, (size_t)e->adresse);
+  if (e->genre == 9) {
+    const HRecevoirRos *x = &ros->recevoirs[e->registre];
+    const HChampRosSimule *valeurs = (const HChampRosSimule *)e->octets;
+    const double *listes = (const double *)(valeurs + x->nombre_champs);
+    const HTexteCarte *textes = (const HTexteCarte *)(listes + HS_ROS_LISTES);
+    hcs_verrouiller();
+    for (int k = 0; k < x->nombre_champs; k++) {
+      const HChampRos *champ = &x->champs[k];
+      const HChampRosSimule *v = &valeurs[k];
+      if (champ->texte) {
+        *champ->texte = v->texte;
+      } else if (champ->liste) {
+        HListe *liste = (HListe *)champ->variable->v.o;
+        size_t n = v->longueur < liste->borne ? v->longueur : liste->borne;
+        if (champ->liste_textes) {
+          memcpy(liste->textes_carte, textes + v->debut, n * sizeof *textes);
+        } else for (size_t j = 0; j < n; j++) {
+          double nombre = listes[v->debut + j];
+          liste->elements[j] = champ->booleen ? h_booleen(nombre != 0) : h_nombre(nombre);
+        }
+        liste->nombre = n;
+      } else {
+        *champ->variable = champ->booleen ? h_booleen(v->nombre != 0) : h_nombre(v->nombre);
+      }
+    }
+    hcs_deverrouiller();
+    hc_ros_signaler_reception(e->registre);
+  }
   else if (e->genre == 10) hc_ros_appeler(e->registre);
   else {
     hc_ros_regler_parametre(e->registre, e->valeur);
@@ -1266,6 +1327,35 @@ void hcs_ros_lancer(const HMicrologiciel *m) {
   (void)m;
   for (int i = 0; i < hs_nombre_differes; i++) hs_appliquer_ros(hs_differes[i]);
   hs_nombre_differes = 0;
+}
+
+bool hcs_ros_publier_champs(int p) {
+  const HPublicationRos *x = &hs_m->ros->publications[p];
+  if (strcmp(x->message, "Twist") == 0 || strcmp(x->message, "Odometry") == 0
+      || strcmp(x->message, "Imu") == 0 || strcmp(x->message, "BatteryState") == 0
+      || strcmp(x->message, "LaserScan") == 0) return false;
+  char ligne[1200] = { 0 };
+  size_t place = 0;
+  hcs_verrouiller();
+  for (int i = 0; i < x->nombre_champs && place < sizeof ligne - 1; i++) {
+    const HChampRos *c = &x->champs[i];
+    const char *sep = place ? ", " : "";
+    if (c->texte) {
+      place += (size_t)snprintf(ligne + place, sizeof ligne - place, "%s%s \"%s\"", sep, c->chemin, c->texte->octets);
+    } else if (c->liste) {
+      const HListe *l = (const HListe *)c->variable->v.o;
+      place += (size_t)snprintf(ligne + place, sizeof ligne - place, "%s%s (%zu valeurs)", sep, c->chemin, l->nombre);
+    } else if (c->booleen) {
+      place += (size_t)snprintf(ligne + place, sizeof ligne - place, "%s%s %s", sep, c->chemin, c->variable->v.b ? "vrai" : "faux");
+    } else {
+      char valeur[48];
+      hs_nombre_fr(valeur, sizeof valeur, c->variable->genre == H_ENTIER ? (double)c->variable->v.e : c->variable->v.n);
+      place += (size_t)snprintf(ligne + place, sizeof ligne - place, "%s%s %s", sep, c->chemin, valeur);
+    }
+  }
+  hcs_deverrouiller();
+  hs_dire("%s : %s", x->sujet, ligne);
+  return true;
 }
 
 /* « [100 ms] /odom : vitesse.lineaire.x 0,3 » : les champs non nuls ; « tout à zéro » sinon. */

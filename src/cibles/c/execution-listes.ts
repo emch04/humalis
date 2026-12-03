@@ -13,6 +13,7 @@ static HValeur h_liste_vide(size_t capacite) {
   l->capacite = capacite;
   l->elements = capacite ? h_allouer(capacite * sizeof(HValeur)) : NULL;
   l->borne = 0;
+  l->textes_carte = NULL;
   return h_temporaire(h_objet(&l->tete));
 }
 

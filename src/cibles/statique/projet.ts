@@ -1,3 +1,4 @@
+import { CARTE_JS } from '../commun/gpu-web.js';
 /**
  * La cible statique (étape 7) :
  * un site en HTML, CSS et JavaScript écrit en clair, sans framework ni
@@ -139,7 +140,7 @@ export function genererProjetStatique(application: Application, options: Options
   const formulaires = JSON.stringify([...application.ecrans, ...application.composants].map((e) => e.vue)).match(/"type":"formulaire"|"saisie":/) !== null;
   const blocs = JSON.stringify([...application.ecrans, ...application.composants].map((e) => e.vue)).includes('"type":"bloc"');
   fichiers.set('humalis/styles.css', styles(formulaires, blocs));
-  if (codeDesFonctions !== undefined) fichiers.set('fonctions.js', codeDesFonctions);
+  if (codeDesFonctions !== undefined) fichiers.set('fonctions.js', application.fonctions.some((f) => f.calculNatif?.web) ? CARTE_JS + codeDesFonctions : codeDesFonctions);
   if (application.composants.length > 0) {
     const fonctions = application.composants.map((c) => genererComposantStatique(c, site));
     fichiers.set(

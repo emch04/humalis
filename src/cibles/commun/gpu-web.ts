@@ -9,7 +9,7 @@ import type { ActionParalleleRI, ValeurGpuRI } from '../../ri/gpu.js';
 import { ecrireNoyau, noyauProduitMatrices, noyauSomme, noyauTransformer, GROUPE, PARTIELLES, RANGEE } from './gpu.js';
 
 /** Les noms que le module définit : une variable du programme ne peut pas les cacher. */
-export const NOMS_CARTE = ['noyauHumalis', 'sommeCarteHumalis', 'produitCarteHumalis', 'transformerCarteHumalis', 'enSimpleHumalis'];
+export const NOMS_CARTE = ['noyauHumalis', 'sommeCarteHumalis', 'produitCarteHumalis', 'transformerCarteHumalis', 'enSimpleHumalis', 'noyauNatifHumalis'];
 
 const somme = { wgsl: noyauSomme('wgsl').code, js: noyauSomme('js', 'sommeProcesseurHumalis').code };
 const produit = { wgsl: noyauProduitMatrices('wgsl').code, js: noyauProduitMatrices('js', 'produitProcesseurHumalis').code };
@@ -37,26 +37,32 @@ let refusCarteHumalis = false;
 async function surCarteHumalis(wgsl, p, listes, tours) {
   const app = await carteHumalis();
   if (!app || tours <= 0) return false;
+  const tampons = [];
+  const lectures = [];
   try {
     let lu = pipelinesCarteHumalis.get(wgsl);
     if (!lu) {
       const visibility = globalThis.GPUShaderStage.COMPUTE;
       const disposition = app.createBindGroupLayout({ entries: [{ binding: 0, visibility, buffer: { type: 'read-only-storage' } }, ...listes.map((_, k) => ({ binding: k + 1, visibility, buffer: { type: 'storage' } }))] });
       app.pushErrorScope('validation');
-      const module = app.createShaderModule({ code: wgsl });
-      const pipeline = await app.createComputePipelineAsync({ layout: app.createPipelineLayout({ bindGroupLayouts: [disposition] }), compute: { module, entryPoint: 'principal' } });
-      const erreur = await app.popErrorScope();
-      if (erreur) throw new Error(erreur.message);
+      let pipeline;
+      try {
+        const module = app.createShaderModule({ code: wgsl });
+        pipeline = await app.createComputePipelineAsync({ layout: app.createPipelineLayout({ bindGroupLayouts: [disposition] }), compute: { module, entryPoint: 'principal' } });
+      } finally {
+        const erreur = await app.popErrorScope();
+        if (erreur) throw new Error(erreur.message);
+      }
       lu = { pipeline, disposition };
       pipelinesCarteHumalis.set(wgsl, lu);
     }
     const U = globalThis.GPUBufferUsage;
     const tampon = (donnees) => {
       const t = app.createBuffer({ size: Math.max(16, Math.ceil(donnees.byteLength / 16) * 16), usage: U.STORAGE | U.COPY_SRC | U.COPY_DST });
-      app.queue.writeBuffer(t, 0, donnees);
-      return t;
+      tampons.push(t);
+      if (donnees.byteLength) app.queue.writeBuffer(t, 0, donnees);
     };
-    const tampons = [p, ...listes].map(tampon);
+    [p, ...listes].forEach(tampon);
     const groupe = app.createBindGroup({ layout: lu.disposition, entries: tampons.map((buffer, binding) => ({ binding, resource: { buffer } })) });
     const commandes = app.createCommandEncoder();
     const passe = commandes.beginComputePass();
@@ -65,24 +71,24 @@ async function surCarteHumalis(wgsl, p, listes, tours) {
     const groupes = Math.max(1, Math.ceil(tours / ${GROUPE}));
     passe.dispatchWorkgroups(Math.min(groupes, ${RANGEE}), Math.ceil(groupes / ${RANGEE}));
     passe.end();
-    const lectures = listes.map((_, k) => {
+    listes.forEach((_, k) => {
       const r = app.createBuffer({ size: tampons[k + 1].size, usage: U.MAP_READ | U.COPY_DST });
+      lectures.push(r);
       commandes.copyBufferToBuffer(tampons[k + 1], 0, r, 0, tampons[k + 1].size);
-      return r;
     });
     app.queue.submit([commandes.finish()]);
     await Promise.all(lectures.map((r) => r.mapAsync(globalThis.GPUMapMode.READ)));
     lectures.forEach((r, k) => {
       listes[k].set(new Float32Array(r.getMappedRange()).subarray(0, listes[k].length));
       r.unmap();
-      r.destroy();
     });
-    for (const t of tampons) t.destroy();
     return true;
   } catch (erreur) {
     if (!refusCarteHumalis) console.warn('Humalis : la carte graphique a refusé le calcul ; il se fait sur le processeur.', erreur);
     refusCarteHumalis = true;
     return false;
+  } finally {
+    for (const t of [...lectures, ...tampons]) t.destroy();
   }
 }
 /** Une liste de nombres, en précision simple. */
@@ -94,6 +100,16 @@ function enSimpleHumalis(liste) {
 async function noyauHumalis(noyau, p, listes) {
   if (noyau.wgsl && (await surCarteHumalis(noyau.wgsl, p, listes, p[1]))) return;
   noyau.cpu(p, listes);
+}
+/** Le noyau d'une fonction écrite à la main. Le résultat absent laisse jouer le corps Humalis. */
+async function noyauNatifHumalis(source, valeurs, positionsListes, rendListe) {
+  const listes = positionsListes.map((i) => enSimpleHumalis(valeurs[i]));
+  const tours = rendListe ? listes[0].length : 1;
+  if (tours === 0) return [];
+  const p = Float32Array.of(tours, ...valeurs.map((v, i) => positionsListes.includes(i) ? v.length : Number(v)));
+  const sortie = new Float32Array(tours);
+  if (!(await surCarteHumalis(source, p, [...listes, sortie], tours))) return undefined;
+  return rendListe ? Array.from(sortie) : sortie[0];
 }
 ${somme.js}
 ${produit.js}

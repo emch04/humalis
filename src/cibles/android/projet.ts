@@ -1,3 +1,4 @@
+import { parametresNoyau } from '../commun/calcul-natif.js';
 import { utilisePersistance, utiliseXml } from '../../ri/actions.js';
 import { PERSISTANCE_KT } from './persistance.js';
 import { XML_KT } from './xml.js';
@@ -914,6 +915,25 @@ export function genererProjetAndroid(complete: Application, options: OptionsAndr
       // « (nombre entier) » : vérifié à l'entrée.
       for (const p of f.parametres) if (p.type.genre === 'nombre' && p.type.entier) e.ligne(`    entierHumalis(${nomKotlin(p.nom)}, ${chaineKotlin(`la fonction « ${f.nom} » (${p.nom})`)})`);
       for (const p of f.parametres) if (p.type.genre === 'nombre' && p.type.bornes) e.ligne(`    bornesHumalis(${nomKotlin(p.nom)}, ${p.type.bornes.min}.0, ${p.type.bornes.max}.0, ${chaineKotlin(`la fonction « ${f.nom} » attend pour « ${p.nom} »`)})`);
+      const nuanceur = f.calculNatif?.android?.contenu;
+      if (nuanceur !== undefined) {
+        const parametres = parametresNoyau(f);
+        const listes = parametres.flatMap((p) => p.tampon ? [p.tampon] : []);
+        for (const p of parametres) if (p.tampon) e.ligne(`    val ${p.tampon} = CarteGraphiqueHumalis.simple(${nomKotlin(p.nom)})`);
+        const rendListe = f.retour.genre === 'liste';
+        const tours = rendListe ? `${listes[0]}.size` : '1';
+        e.ligne(`    val humalisTours = ${tours}`);
+        if (rendListe) e.ligne('    if (humalisTours == 0) return emptyList<Any?>()');
+        e.ligne('    val humalisSortie = FloatArray(humalisTours)');
+        const p = parametres.map((p) => p.tampon ? `${p.tampon}.size.toFloat()` : `nombre(${nomKotlin(p.nom)}).toFloat()`);
+        e.ligne(`    if (CarteGraphiqueHumalis.essayerNoyau(${chaineKotlin(nuanceur)}, floatArrayOf(${['humalisTours.toFloat()', ...p].join(', ')}), arrayOf(${[...listes, 'humalisSortie'].join(', ')}), humalisTours)) {`);
+        if (f.retour.genre === 'liste' && f.retour.de.genre === 'nombre' && f.retour.de.entier) {
+          e.ligne('        if (humalisSortie.all { it.isFinite() && it % 1f == 0f }) return CarteGraphiqueHumalis.doubles(humalisSortie)');
+        } else if (rendListe) e.ligne('        return CarteGraphiqueHumalis.doubles(humalisSortie)');
+        else if (f.retour.genre === 'nombre' && f.retour.entier) e.ligne('        if (humalisSortie[0].isFinite() && humalisSortie[0] % 1f == 0f) return humalisSortie[0].toDouble()');
+        else e.ligne('        return humalisSortie[0].toDouble()');
+        e.ligne('    }');
+      }
       // Un paramètre que la fonction change devient une variable locale ; une liste changée sur place, une copie à elle.
       const changes = nomsChanges(f.corps);
       for (const p of f.parametres) if (changes.has(p.nom)) e.ligne(`    var ${nomKotlin(p.nom)} = ${enPlace.has(p.nom) ? `copieListe(${nomKotlin(p.nom)})` : nomKotlin(p.nom)}`);

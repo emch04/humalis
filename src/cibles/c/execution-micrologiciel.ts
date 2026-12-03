@@ -112,7 +112,7 @@ typedef struct { const char *sujet; HCorpsCarte corps; int ligne; } HAbonnement;
 
 /** Un champ d'un message : son chemin (« vitesse.lineaire.x ») et la variable de la carte qui le porte (un nombre, ou
  * une liste bornée de nombres pour les distances d'un LaserScan). */
-typedef struct { const char *chemin; HValeur *variable; bool liste; } HChampRos;
+typedef struct { const char *chemin; HValeur *variable; bool liste; HTexteCarte *texte; bool booleen, liste_textes; } HChampRos;
 /** Un message reçu (« recevoir commande (Twist) sur "/cmd_vel" : ») : son sujet, son type, ses champs, son événement. */
 typedef struct { int noeud; const char *nom, *message, *type_ros, *sujet; const HChampRos *champs; int nombre_champs; int evenement; int ligne; } HRecevoirRos;
 /** Une publication : un message et son sujet. */
@@ -207,6 +207,7 @@ int hc_lancer(HMicrologiciel *m);
 HValeur hc_canal_carte(HCanalCarte *c, const char *nom);
 /** Prépare une liste bornée de la carte, dont les éléments sont dans « elements » (statique). */
 HValeur hc_liste_carte(HListe *l, HValeur *elements, size_t borne);
+HValeur hc_liste_textes_carte(HListe *l, HTexteCarte *elements, size_t borne);
 /** Une variable de la carte, lue ou changée sous la section critique. */
 HValeur hc_lire(const HValeur *variable);
 void hc_ecrire(HValeur *variable, HValeur valeur, const char *nom);
@@ -324,10 +325,12 @@ HValeur hc_ros_etat_texte(void);
 int hc_ros_etat_numero(void);
 void hc_ros_arreter(void);
 void hc_ros_rendre(HValeur texte);
-void hc_ros_copier(HValeur *const *vers, HValeur *const *de, size_t n);
+void hc_ros_copier(const HChampRos *vers, const HChampRos *de, size_t n);
 bool hc_ros_aucune(int recevoir, int64_t microsecondes);
 /* Ce que la carte (simulée, ESP32, Linux) appelle : un message reçu (ses champs dans l'ordre, puis la liste s'il y en
  * a une), un paramètre réglé de l'extérieur, un service appelé. */
+void hc_ros_signaler_reception(int recevoir);
+bool hcs_ros_publier_champs(int publication);
 void hc_ros_recevoir(int recevoir, const double *valeurs, const double *liste, size_t nombre_liste);
 void hc_ros_regler_parametre(int parametre, double valeur);
 void hc_ros_appeler(int service);
@@ -535,8 +538,39 @@ HValeur hc_lire(const HValeur *variable) {
 }
 
 static void hc_memoriser_si_besoin(HValeur *variable, HValeur valeur);
+static void hc_copier_texte(HTexteCarte *t, const char *octets, size_t n);
+
+static void hc_verifier_element(HListe *liste, HValeur valeur, const char *nom) {
+  if (liste->textes_carte) {
+    if (valeur.genre != H_TEXTE || h_t(valeur)->octets > HC_TEXTE_CARTE) {
+      h_erreur("« %s » garde des textes de %d octets au plus.", nom, HC_TEXTE_CARTE);
+    }
+  } else if (h_tas(valeur)) {
+    h_erreur("« %s » est une liste de la carte : elle garde des nombres ou des booléens.", nom);
+  }
+}
+
+static void hc_ranger_element(HListe *liste, size_t i, HValeur valeur) {
+  if (liste->textes_carte) {
+    HTexte *texte = h_t(valeur);
+    hc_copier_texte(&((HTexteCarte *)liste->textes_carte)[i], texte->car, texte->octets);
+  } else {
+    liste->elements[i] = valeur;
+  }
+}
 
 void hc_ecrire(HValeur *variable, HValeur valeur, const char *nom) {
+  if (variable->genre == H_LISTE && valeur.genre == H_LISTE) {
+    HListe *destination = h_l(*variable);
+    HListe *source = h_l(valeur);
+    if (source->nombre > destination->borne) h_erreur("« %s » garde au plus %zu éléments.", nom, destination->borne);
+    for (size_t i = 0; i < source->nombre; i++) hc_verifier_element(destination, source->elements[i], nom);
+    hcs_verrouiller();
+    for (size_t i = 0; i < source->nombre; i++) hc_ranger_element(destination, i, source->elements[i]);
+    destination->nombre = source->nombre;
+    hcs_deverrouiller();
+    return;
+  }
   if (h_tas(valeur)) h_erreur("« %s » est une variable de la carte : elle garde un nombre ou un booléen.", nom);
   hcs_verrouiller();
   *variable = valeur;
@@ -551,12 +585,34 @@ HValeur hc_liste_carte(HListe *l, HValeur *elements, size_t borne) {
   l->capacite = borne;
   l->elements = elements;
   l->borne = borne;
+  l->textes_carte = NULL;
   return h_objet(&l->tete);
+}
+
+HValeur hc_liste_textes_carte(HListe *l, HTexteCarte *elements, size_t borne) {
+  HValeur valeur = hc_liste_carte(l, NULL, borne);
+  l->textes_carte = elements;
+  return valeur;
 }
 
 HValeur hc_lire_liste(const HValeur *variable) {
   HListe *l = h_l(*variable);
   HValeur copie = h_liste_vide(l->borne);
+  if (l->textes_carte) {
+    HTexteCarte *textes = hz_allouer(l->borne * sizeof *textes);
+    hcs_verrouiller();
+    size_t n = l->nombre;
+    memcpy(textes, l->textes_carte, n * sizeof *textes);
+    hcs_deverrouiller();
+    for (size_t i = 0; i < n; i++) {
+      HValeur texte = h_texte_n(textes[i].octets, textes[i].n);
+      h_garder(texte);
+      h_l(copie)->elements[i] = texte;
+      h_l(copie)->nombre++;
+    }
+    hz_rendre(textes);
+    return copie;
+  }
   hcs_verrouiller();
   size_t n = l->nombre;
   for (size_t i = 0; i < n; i++) h_l(copie)->elements[i] = l->elements[i];
@@ -567,10 +623,10 @@ HValeur hc_lire_liste(const HValeur *variable) {
 
 void hc_ajouter_liste(HValeur *variable, HValeur valeur, const char *nom) {
   HListe *l = h_l(*variable);
-  if (h_tas(valeur)) h_erreur("« %s » est une liste de la carte : elle garde des nombres ou des booléens.", nom);
+  hc_verifier_element(l, valeur, nom);
   hcs_verrouiller();
   bool pleine = l->nombre >= l->borne;
-  if (!pleine) l->elements[l->nombre++] = valeur;
+  if (!pleine) hc_ranger_element(l, l->nombre++, valeur);
   hcs_deverrouiller();
   if (pleine) h_erreur("la liste est pleine : %zu élément%s au plus.", l->borne, l->borne > 1 ? "s" : "");
 }
@@ -578,6 +634,20 @@ void hc_ajouter_liste(HValeur *variable, HValeur valeur, const char *nom) {
 void hc_retirer_liste(HValeur *variable, HValeur valeur) {
   HListe *l = h_l(*variable);
   hcs_verrouiller();
+  if (l->textes_carte) {
+    HTexteCarte *textes = l->textes_carte;
+    if (valeur.genre == H_TEXTE) {
+      const HTexte *lu = h_t(valeur);
+      for (size_t i = 0; i < l->nombre; i++) {
+        if (lu->octets != textes[i].n || memcmp(lu->car, textes[i].octets, lu->octets) != 0) continue;
+        memmove(&textes[i], &textes[i + 1], (l->nombre - i - 1) * sizeof *textes);
+        l->nombre--;
+        break;
+      }
+    }
+    hcs_deverrouiller();
+    return;
+  }
   size_t i = 0;
   while (i < l->nombre && !(h_est_nombre(valeur) && h_est_nombre(l->elements[i]) ? h_double(valeur) == h_double(l->elements[i]) : (valeur.genre == l->elements[i].genre && valeur.v.b == l->elements[i].v.b))) i++;
   if (i < l->nombre) {
@@ -589,12 +659,12 @@ void hc_retirer_liste(HValeur *variable, HValeur valeur) {
 
 void hc_changer_element_liste(HValeur *variable, HValeur position, HValeur valeur, const char *nom) {
   HListe *l = h_l(*variable);
-  if (h_tas(valeur)) h_erreur("« %s » est une liste de la carte : elle garde des nombres ou des booléens.", nom);
+  hc_verifier_element(l, valeur, nom);
   if (!h_est_nombre(position)) h_position_refusee(position, *variable);
   double p = h_double(position);
   hcs_verrouiller();
   bool bonne = p == (double)(long)p && p >= 1 && p <= (double)l->nombre;
-  if (bonne) l->elements[(size_t)p - 1] = valeur;
+  if (bonne) hc_ranger_element(l, (size_t)p - 1, valeur);
   hcs_deverrouiller();
   if (!bonne) h_position_refusee(position, *variable);
 }
@@ -1085,19 +1155,25 @@ void hc_ros_recevoir(int r, const double *valeurs, const double *liste, size_t n
   hcs_verrouiller();
   for (int k = 0, j = 0; k < x->nombre_champs; k++) {
     HValeur *v = x->champs[k].variable;
+    if (x->champs[k].texte) { j++; continue; }
     if (x->champs[k].liste) {
       HListe *l = h_l(*v);
       size_t n = nombre_liste < l->borne ? nombre_liste : l->borne;
       for (size_t q = 0; q < n; q++) l->elements[q] = h_nombre(liste[q]);
       l->nombre = n;
     } else {
-      v->genre = H_NOMBRE;
-      v->v.n = valeurs[j++];
+      *v = x->champs[k].booleen ? h_booleen(valeurs[j++] != 0) : h_nombre(valeurs[j++]);
     }
   }
+  hcs_deverrouiller();
+  hc_ros_signaler_reception(r);
+}
+
+void hc_ros_signaler_reception(int r) {
+  hcs_verrouiller();
   if (r < HC_RECEVOIRS) hc_ros_dernier[r] = hcs_maintenant();
   hcs_deverrouiller();
-  int e = x->evenement;
+  int e = hc_m->ros->recevoirs[r].evenement;
   if (hc_file_evenements) hcs_deposer(hc_file_evenements, &e);
 }
 
@@ -1125,6 +1201,7 @@ bool hc_ros_aucune(int r, int64_t microsecondes) {
 }
 
 void hc_ros_publier(int p) {
+  if (hcs_ros_publier_champs(p)) return;
   const HPublicationRos *x = &hc_m->ros->publications[p];
   double valeurs[64];
   /* La liste du message (un balayage…) va dans la zone de la tâche qui publie, à sa taille : deux tâches publient sans
@@ -1146,22 +1223,27 @@ void hc_ros_publier(int p) {
       HListe *l = h_l(*v);
       nombre_liste = l->nombre < place ? l->nombre : place;
       for (size_t q = 0; q < nombre_liste; q++) liste[q] = hc_ros_nombre(&l->elements[q]);
-    } else valeurs[n++] = hc_ros_nombre(v);
+    } else valeurs[n++] = v ? (v->genre == H_BOOLEEN ? v->v.b : hc_ros_nombre(v)) : 0.0;
   }
   hcs_deverrouiller();
   hcs_ros_publier(p, valeurs, liste, nombre_liste);
   if (liste) hz_rendre(liste);
 }
 
-void hc_ros_copier(HValeur *const *vers, HValeur *const *de, size_t n) {
+void hc_ros_copier(const HChampRos *vers, const HChampRos *de, size_t n) {
   hcs_verrouiller();
   for (size_t k = 0; k < n; k++) {
-    if (h_tas(*vers[k])) {
-      HListe *a = h_l(*vers[k]), *b = h_l(*de[k]);
+    if (vers[k].texte) {
+      *vers[k].texte = *de[k].texte;
+    } else if (vers[k].liste) {
+      HListe *a = h_l(*vers[k].variable), *b = h_l(*de[k].variable);
       size_t m = b->nombre < a->borne ? b->nombre : a->borne;
-      for (size_t q = 0; q < m; q++) a->elements[q] = b->elements[q];
+      if (a->textes_carte) memmove(a->textes_carte, b->textes_carte, m * sizeof(HTexteCarte));
+      else for (size_t q = 0; q < m; q++) a->elements[q] = b->elements[q];
       a->nombre = m;
-    } else *vers[k] = *de[k];
+    } else {
+      *vers[k].variable = *de[k].variable;
+    }
   }
   hcs_deverrouiller();
 }

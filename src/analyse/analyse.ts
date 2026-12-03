@@ -624,6 +624,9 @@ export function analyserSens(programme: Programme, classesCss?: Set<string>): Re
     new AnalysePage(page, nomsPages, resultat, classes, [], composants, [], liens, fonctions).analyserFonction(info);
   }
   // Une fonction qui en appelle une qui attend attend à son tour (son appel est attendu) : connu avant les pages, qui ne l'appellent que dans un événement.
+  for (const info of fonctions.values()) {
+    if (info.definition.calculNatif) resultat.fonctionsQuiAttendent.add(info.definition.nom);
+  }
   const appelees = new Map([...fonctions.values()].map((info) => [info.definition.nom, nomsAppeles(info.definition.corps)]));
   for (let change = true; change; ) {
     change = false;
@@ -707,7 +710,7 @@ export function analyserSens(programme: Programme, classesCss?: Set<string>): Re
   // Plusieurs blocs « serveur » : autant de services, qui se connaissent les uns les autres.
   avecServices(programme.serveurs, () => {
     for (const serveur of programme.serveurs) analyserServeur(serveur, resultat.diagnostics, programme.pages);
-  }, programme.sources);
+  }, programme.sources, programme.fonctions);
   analyserServices(programme.serveurs, resultat.diagnostics);
   verifierEvenementsSalons(programme.pages, programme.serveurs, (message, ligne) => resultat.diagnostics.push({ gravite: 'erreur', message, ligne }));
   verifierRoles(programme, resultat.diagnostics);
@@ -3192,7 +3195,7 @@ class AnalysePage {
         // Les messages sont ceux de src/analyse/embarque.ts (comptés là par le catalogue).
         return typeValeurBroche(expression, this.erreur.bind(this));
       case 'ListeBornee':
-        return { genre: 'liste', de: expression.de === 'booleen' ? BOOLEEN : expression.de === 'entier' ? { genre: 'nombre', entier: true } : NOMBRE };
+        return { genre: 'liste', de: expression.de === 'booleen' ? BOOLEEN : expression.de === 'texte' ? TEXTE : expression.de === 'entier' ? { genre: 'nombre', entier: true } : expression.unite ? { genre: 'nombre', unite: mesureEcrite(expression.unite).dimension } : NOMBRE };
       // « etat », « aucune commande depuis 500 millisecondes » (src/analyse/ros.ts).
       case 'ValeurRos':
         return typeValeurRos(expression, (e) => this.typeDe(e), this.erreur.bind(this));
@@ -3494,7 +3497,7 @@ class AnalysePage {
     if (valeur) return this.appelDeValeur(appel, valeur.type);
     const info = this.fonctions.get(appel.nom);
     // Une fonction qui attend (un canal, une tâche, une durée) : appelée dans un événement, jamais dans ce que la page affiche.
-    if (info && this.contexteActuel === 'vue' && !this.fonctionOuverte && this.resultat.fonctionsQuiAttendent.has(appel.nom)) {
+    if (info && this.contexteActuel === 'vue' && !this.dansProgramme && !this.fonctionOuverte && this.resultat.fonctionsQuiAttendent.has(appel.nom)) {
       this.erreur(`« ${appel.nom} » attend (un canal, une tâche ou une durée) : appelez-la dans un événement, et gardez son résultat dans une variable que la page affiche.`, appel.ligne);
     }
     // Une fonction sans nom donnée à une fonction qui l'attend reçoit les types que celle-ci déclare.
