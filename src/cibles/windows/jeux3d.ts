@@ -369,7 +369,8 @@ public sealed class Hscene3dHumalis
                 foreach (var it in srcEl.EnumerateArray())
                 {
                     if (it.ValueKind != JsonValueKind.Array || it.GetArrayLength() < 7) continue;
-                    listeInst.Add(new Dictionary<string, object?>
+                    // Une Fiche (et non un simple dictionnaire) : V.Champ ne lit que les fiches.
+                    listeInst.Add(new Fiche
                     {
                         ["x"] = it[0].GetDouble(), ["y"] = it[1].GetDouble(), ["z"] = it[2].GetDouble(),
                         ["rx"] = it[3].GetDouble(), ["ry"] = it[4].GetDouble(), ["rz"] = it[5].GetDouble(),
