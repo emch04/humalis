@@ -100,7 +100,7 @@ function ecrireProjet(dossier: string, texte: string): void {
     .replace(/PRIV_REQUIRES ([^\n]*)/, 'PRIV_REQUIRES $1 esp_eth esp_netif esp_event')
     .concat('target_sources(${COMPONENT_LIB} PRIVATE "essai-reseau.c")\ntarget_link_options(${COMPONENT_LIB} INTERFACE "-Wl,--wrap=hcs_mettre_a_jour")\n');
   writeFileSync(join(dossier, 'main', 'CMakeLists.txt'), cmake);
-  writeFileSync(join(dossier, 'sdkconfig.defaults'), readFileSync(join(dossier, 'sdkconfig.defaults'), 'utf8') + '\n# Essai : le réseau émulé de QEMU.\nCONFIG_ETH_ENABLED=y\nCONFIG_ETH_USE_OPENETH=y\n');
+  writeFileSync(join(dossier, 'sdkconfig.defaults'), readFileSync(join(dossier, 'sdkconfig.defaults'), 'utf8') + '\n# Essai : le réseau émulé de QEMU ; et sans la console USB secondaire, dont la surveillance attend au démarrage un étalonnage du PLL que QEMU n\'émule pas.\nCONFIG_ETH_ENABLED=y\nCONFIG_ETH_USE_OPENETH=y\nCONFIG_ESP_CONSOLE_SECONDARY_NONE=y\n');
 }
 
 describe.skipIf(!qemu)('la mise à jour hybride dans QEMU (ESP32-S3)', () => {

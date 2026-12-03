@@ -1384,6 +1384,10 @@ async function signer(args: string[]): Promise<number> {
     const dossier = existsSync(chemin) && statSync(chemin).isDirectory() ? chemin : dirname(chemin);
     const privee = dossier === chemin ? join(dossier, 'cle-privee.pem') : chemin;
     const destination = sortie > 0 ? args[sortie + 1]! : fichier!.replace(/(\.bin)?$/, '.signe.bin');
+    if (!existsSync(privee)) {
+      console.error(`Erreur : la clé « ${privee} » est introuvable (« humalis signer cles <dossier> » crée les clés).`);
+      return 1;
+    }
     if (classique > 0) {
       writeFileSync(destination, signerMicrologiciel(readFileSync(fichier!), readFileSync(privee, 'utf8')));
       console.error('Format classique (ECDSA seul) : seulement pour les cartes déjà livrées, une dernière fois, vers un micrologiciel qui connaît le format hybride, et tant que la signature classique est sûre.');
