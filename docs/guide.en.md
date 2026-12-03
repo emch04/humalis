@@ -7831,7 +7831,12 @@ can therefore be changed without taking the project down:
   service that finds them equal refuses to start.
 - **The access-token key** (`npm run cles` in the accounts service): when you change it, also put the new public
   key in the other services. Tokens already handed out are no longer accepted: each person signs in again,
-  nothing is lost.
+  nothing is lost. With `@astratra/security` 1.16.0, this key becomes composite (ML-DSA-65-ES256, post-quantum and
+  classical, as a JWK): such a token is about 5 kB and stays **on the server**; the browser and the apps only keep a
+  64-character session id, and the other services read the session at the accounts service. To change keys without
+  downtime: put the new public key in front of the old one in `HUMALIS_COMPTES_CLE_PUBLIQUE` (everywhere, accounts
+  service included), then the new private key in the accounts service; an old ES256 key is still read while listed.
+  A key vault filled by an older version is still read until `HUMALIS_COFFRE_ANCIEN_FORMAT_JUSQUA`.
 - **The policy** (`HUMALIS_SECURITE_POLITIQUE`): empty, it is the one chosen at compilation. A new project is
   `hybride`: both signatures are required, and a service without its ML-DSA-65 key refuses to start.
 - **Updating a project already deployed** (produced before hybrid signatures): at the next compilation, its

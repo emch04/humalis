@@ -7870,7 +7870,13 @@ change donc sans couper le projet :
   d'un service. Un service qui les trouve égales refuse de démarrer.
 - **La clé des jetons d'accès** (`npm run cles` dans le service des comptes) : en la changeant, mets aussi la
   nouvelle clé publique dans les autres services. Les jetons déjà donnés ne sont plus acceptés : chacun se
-  reconnecte, rien n'est perdu.
+  reconnecte, rien n'est perdu. Avec `@astratra/security` 1.16.0, cette clé devient composite (ML-DSA-65-ES256,
+  post-quantique et classique, en JWK) : un tel jeton fait environ 5 ko et reste **côté serveur** ; le navigateur et
+  les applications ne gardent qu'un identifiant de session de 64 caractères, et les autres services lisent la session
+  chez le service des comptes. Pour changer de clé sans couper : mets la nouvelle clé publique devant l'ancienne dans
+  `HUMALIS_COMPTES_CLE_PUBLIQUE` (partout, service des comptes compris), puis la nouvelle clé privée dans le service
+  des comptes ; une ancienne clé ES256 reste lue tant qu'elle est listée. Le coffre des clés rempli par une version
+  d'avant se lit encore jusqu'à `HUMALIS_COFFRE_ANCIEN_FORMAT_JUSQUA`.
 - **La politique** (`HUMALIS_SECURITE_POLITIQUE`) : vide, c'est celle choisie à la compilation. Un projet neuf
   est en `hybride` : les deux signatures sont exigées, et un service sans sa clé ML-DSA-65 refuse de démarrer.
 - **Mettre à jour un projet déjà déployé** (produit avant les signatures hybrides) : à la compilation suivante, ses
