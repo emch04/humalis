@@ -106,17 +106,17 @@ describe('trois services qui se parlent, pour de vrai', () => {
 });
 
 /**
- * Les jetons composites et la session côté serveur (C4 du plan post-quantique) demandent @astratra/security 1.16.0 et
- * @astratra/saas-kit 2.2.0, pas encore publiés. HUMALIS_PACKS_LOCAUX=<dossier des paquets faits par « pnpm pack »> :
- * le même projet, produit avec ces paquets, et le même scénario avec une clé des jetons ML-DSA-65-ES256.
+ * Les jetons composites et la session côté serveur (C4 du plan post-quantique), avec @astratra/security 1.16.0 et
+ * @astratra/saas-kit 2.2.0 publiés : le même projet et le même scénario, avec une clé des jetons ML-DSA-65-ES256.
+ * HUMALIS_PACKS_LOCAUX=<dossier des paquets faits par « pnpm pack »> : le même essai avec des paquets pas encore publiés.
  */
 const LOCAUX = process.env.HUMALIS_PACKS_LOCAUX;
-describe.skipIf(!LOCAUX)('jetons composites gardés côté serveur, avec les packs locaux (avant publication)', () => {
+describe('jetons composites gardés côté serveur', () => {
   const ici = dossierDEssai('humalis-services-composites');
   let sortie = '';
   let sortieEntree = '';
   beforeAll(() => {
-    const versions = { security: 'file:' + join(LOCAUX!, 'astratra-security-1.16.0.tgz'), saasKit: 'file:' + join(LOCAUX!, 'astratra-saas-kit-2.2.0.tgz') };
+    const versions = LOCAUX ? { security: 'file:' + join(LOCAUX, 'astratra-security-1.16.0.tgz'), saasKit: 'file:' + join(LOCAUX, 'astratra-saas-kit-2.2.0.tgz') } : undefined;
     const serveurs = compiler(SOURCE).application!.serveurs;
     for (const s of serveurs) {
       const dossierService = join(ici, s.nom);
@@ -130,9 +130,11 @@ describe.skipIf(!LOCAUX)('jetons composites gardés côté serveur, avec les pac
       mkdirSync(dirname(join(ici, 'entree', chemin)), { recursive: true });
       writeFileSync(join(ici, 'entree', chemin), contenu);
     }
-    // Des paquets locaux refaits gardent leur nom : une installation neuve à chaque fois (ni verrou ni cache de npm).
-    for (const vieux of ['node_modules', 'package-lock.json']) rmSync(join(ici, 'comptes', vieux), { recursive: true, force: true });
-    execFileSync('npm', ['install', '--no-audit', '--no-fund', '--prefer-online'], { cwd: join(ici, 'comptes'), stdio: 'pipe', env: { ...process.env, npm_config_cache: join(ici, '.cache-npm') } });
+    if (LOCAUX) {
+      // Des paquets locaux refaits gardent leur nom : une installation neuve à chaque fois (ni verrou ni cache de npm).
+      for (const vieux of ['node_modules', 'package-lock.json']) rmSync(join(ici, 'comptes', vieux), { recursive: true, force: true });
+      execFileSync('npm', ['install', '--no-audit', '--no-fund', '--prefer-online'], { cwd: join(ici, 'comptes'), stdio: 'pipe', env: { ...process.env, npm_config_cache: join(ici, '.cache-npm') } });
+    } else installerSiBesoin(join(ici, 'comptes'));
     for (const s of ['catalogue', 'commandes']) {
       rmSync(join(ici, s, 'node_modules'), { recursive: true, force: true });
       symlinkSync(join(ici, 'comptes', 'node_modules'), join(ici, s, 'node_modules'));
