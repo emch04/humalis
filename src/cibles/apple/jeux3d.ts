@@ -9,6 +9,7 @@ import { MARGE_LOD, PORTEE_INSTANCES_DEFAUT } from '../commun/instances3d.js';
 import { FINIR_COPIE, FLOU_DEFAUT, versHauteDynamique } from '../commun/rendu-realiste.js';
 import { UNITES_SONDES, versIndirecte } from '../commun/lumiere-indirecte.js';
 import { mslSuitSoleil, BUDGET_SUIT, REGLAGES_SUIT, PONCTUELLES_SUIT, GROUPE_SUIT } from '../commun/suit-soleil.js';
+import { versEcran } from '../commun/reflets-ecran.js';
 import { CASES_EAU, mslEau } from '../commun/eau.js';
 import { mslRayons } from '../commun/rayons.js';
 import { UNITES_LIEUX, versReflets } from '../commun/reflets.js';
@@ -1395,6 +1396,9 @@ struct Hscene3dHumalis {
     var lieuxReflets = false
     /// Vrai pendant la capture d'un lieu : sa carte, cible du dessin, ne doit pas être lue en même temps.
     private var enCaptureLieux = false
+    /// Les reflets à l'écran (palier R3, rendu réaliste sur Mac) : pipelines des formes opaques à trois sorties. // @realiste
+    private var dessinsEcran: [Int: MTLRenderPipelineState] = [:] // @realiste
+    private var ecranEnCours = false // @realiste
     private var cartesLieux: [String: (tex: MTLTexture, pas: Int, heure: Double)] = [:]
     private var profondeurLieux: MTLTexture?
     private var lieuxActifs: [(c: SIMD3<Float>, d: SIMD3<Float>, tex: MTLTexture)] = []
@@ -1702,6 +1706,25 @@ struct Hscene3dHumalis {
             dessin = try pipeline("sommetsHumalis", sommets)
             dessinPeau = try pipeline("sommetsPeauHumalis", sommetsPeau)
             dessinInstances = try pipeline("sommetsInstancesHumalis", sommets)
+            // @realiste:debut
+            // Sur Mac, avec le rendu réaliste : les reflets à l'écran (choix C4) ; les formes opaques écrivent aussi le
+            // terme et le poids de leur reflet (trois sorties).
+            if hd, chaine?.activerEcran() == true {
+                let bEcran = try appareil.makeLibrary(source: ind ? ${JSON.stringify(versEcran(versReflets(MSL_HD_IND, 'msl'), 'msl'))} : ${JSON.stringify(versEcran(versReflets(MSL_HD, 'msl'), 'msl'))}, options: nil)
+                func pipelineEcran(_ sommet: String, _ descripteur: MTLVertexDescriptor) throws -> MTLRenderPipelineState {
+                    let d = MTLRenderPipelineDescriptor()
+                    d.vertexFunction = bEcran.makeFunction(name: sommet)
+                    d.fragmentFunction = bEcran.makeFunction(name: "pixelsHumalis")
+                    d.vertexDescriptor = descripteur
+                    for k in 0..<3 { d.colorAttachments[k].pixelFormat = .rgba16Float }
+                    d.depthAttachmentPixelFormat = .depth32Float
+                    return try appareil.makeRenderPipelineState(descriptor: d)
+                }
+                dessinsEcran[0] = try pipelineEcran("sommetsHumalis", sommets)
+                dessinsEcran[1] = try pipelineEcran("sommetsPeauHumalis", sommetsPeau)
+                dessinsEcran[2] = try pipelineEcran("sommetsInstancesHumalis", sommets)
+            }
+            // @realiste:fin
         } catch {
             print("Humalis : le programme de dessin 3d des reflets ne se compile pas : \(error)")
             return
@@ -1960,6 +1983,22 @@ struct Hscene3dHumalis {
             dessinOmbreDecoupe = try pipeline("ombreSommetsDecoupe", "ombrePixelsDecoupe", sommets, melange: false)
             dessinOmbreDecoupePeau = try pipeline("ombreSommetsPeauDecoupe", "ombrePixelsDecoupe", sommetsPeau, melange: false)
             dessinOmbreDecoupeInstances = try pipeline("ombreSommetsInstancesDecoupe", "ombrePixelsDecoupe", sommets, melange: false)
+            // @reflets:debut
+            // Les reflets à l'écran (rendu réaliste sur Mac) : la matière des formes opaques, à trois sorties aussi.
+            if !dessinsEcran.isEmpty { // @realiste
+                let bEcran = try appareil.makeLibrary(source: sondes != nil ? ${JSON.stringify(versEcran(versReflets(MSL_MATIERE_HD_IND, 'msl'), 'msl'))} : ${JSON.stringify(versEcran(versReflets(MSL_MATIERE_HD, 'msl'), 'msl'))}, options: nil) // @indirecte // @realiste
+                let bEcran = try appareil.makeLibrary(source: ${JSON.stringify(versEcran(versReflets(MSL_MATIERE_HD, 'msl'), 'msl'))}, options: nil) // @!indirecte // @realiste
+                for (code, sommet, descripteur) in [(10, "sommetsHumalis", sommets), (11, "sommetsPeauHumalis", sommetsPeau), (12, "sommetsInstancesHumalis", sommets)] { // @realiste
+                    let d = MTLRenderPipelineDescriptor() // @realiste
+                    d.vertexFunction = bEcran.makeFunction(name: sommet) // @realiste
+                    d.fragmentFunction = bEcran.makeFunction(name: "pixelsHumalis") // @realiste
+                    d.vertexDescriptor = descripteur // @realiste
+                    for k in 0..<3 { d.colorAttachments[k].pixelFormat = .rgba16Float } // @realiste
+                    d.depthAttachmentPixelFormat = .depth32Float // @realiste
+                    dessinsEcran[code] = try appareil.makeRenderPipelineState(descriptor: d) // @realiste
+                } // @realiste
+            } // @realiste
+            // @reflets:fin
             let lecture = MTLDepthStencilDescriptor()
             lecture.depthCompareFunction = .less
             lecture.isDepthWriteEnabled = false
@@ -2831,6 +2870,7 @@ struct Hscene3dHumalis {
             case 21: etat = dessinMelangePeau
             default: etat = dessinMelangeInstances
             }
+            if ecranEnCours, let e = dessinsEcran[code] { encCourant.setRenderPipelineState(e); pipeActif = code; return } // @reflets // @realiste
             if let etat { encCourant.setRenderPipelineState(etat) }
             pipeActif = code
         }
@@ -2880,7 +2920,20 @@ struct Hscene3dHumalis {
             appelsMesures += 1; trianglesMesures += (g.4 / 3) * nbInst // @mesures
         }
         func passeFormes() {
-            encCourant.setRenderPipelineState(dessin)
+            // @reflets:debut
+            // Les reflets à l'écran (rendu réaliste sur Mac) : les formes opaques dans une passe à trois sorties.
+            if principale, !dessinsEcran.isEmpty, let p = chaine?.passeOpaques() { // @realiste
+                encCourant.endEncoding() // @realiste
+                encCourant = commandes.makeRenderCommandEncoder(descriptor: p)! // @realiste
+                ecranEnCours = true // @realiste
+                encCourant.setFragmentSamplerState(echantillonOmbre, index: 1) // @realiste
+                encCourant.setFragmentTexture(cascades != nil ? ombreTex : ombreVide, index: 1) // @realiste
+                encCourant.setFragmentTexture(pano?.reflets ?? cubeVide, index: 2) // @realiste
+            } // @realiste
+            // @reflets:fin
+            encCourant.setRenderPipelineState(dessin) // @!reflets
+            encCourant.setRenderPipelineState(dessin) // @reflets // @!realiste
+            if let e = ecranEnCours ? dessinsEcran[0] : dessin { encCourant.setRenderPipelineState(e) } // @reflets // @realiste
             pipeActif = 0
             // Les transparents de cette passe (palier R1) : dessinés après les opaques, triés ; vide sans transparence.
             var transparents: [(distance: Double, doubleFace: Bool, dessiner: () -> Void)] = []
@@ -2991,6 +3044,22 @@ struct Hscene3dHumalis {
                     tracerLot(info.4, info.5, info.6, info.0.gpuL)
                 }
             }
+            // @reflets:debut
+            // Après les opaques : la couleur seule, reprise (dessins écrits à la main, eau, transparents).
+            if ecranEnCours, let p = chaine?.passeReprise() { // @realiste
+                encCourant.endEncoding() // @realiste
+                encCourant = commandes.makeRenderCommandEncoder(descriptor: p)! // @realiste
+                ecranEnCours = false // @realiste
+                pipeActif = -1 // @realiste
+                encCourant.setDepthStencilState(profondeur) // @realiste
+                encCourant.setFrontFacing(.counterClockwise) // @realiste
+                encCourant.setCullMode(.none) // @realiste
+                encCourant.setFragmentSamplerState(echantillon, index: 0) // @realiste
+                encCourant.setFragmentSamplerState(echantillonOmbre, index: 1) // @realiste
+                encCourant.setFragmentTexture(cascades != nil ? ombreTex : ombreVide, index: 1) // @realiste
+                encCourant.setFragmentTexture(pano?.reflets ?? cubeVide, index: 2) // @realiste
+            } // @realiste
+            // @reflets:fin
             // Les dessins écrits à la main : après les formes, dans la même passe.
             var rangs: [String: Int] = [:]
             for f in liste where f.genre == "natif" {
@@ -3006,7 +3075,8 @@ struct Hscene3dHumalis {
                 let e = Float(f.e)
                 let contexte = Contexte3dHumalis(appareil: appareil, vueProjection: vpCourant, modele: versSimd(depuisTRS([Float(f.x), Float(f.y), Float(f.z)], quaternion(f.rx, f.ry, f.rz), [e, e, e])), camera: SIMD3(Float(oeilCourant.x), Float(oeilCourant.y), Float(oeilCourant.z)), temps: Double(temps), reglages: f.reglages, formatCouleur: vue.colorPixelFormat, formatProfondeur: vue.depthStencilPixelFormat) // @!realiste
                 let contexte = Contexte3dHumalis(appareil: appareil, vueProjection: vpCourant, modele: versSimd(depuisTRS([Float(f.x), Float(f.y), Float(f.z)], quaternion(f.rx, f.ry, f.rz), [e, e, e])), camera: SIMD3(Float(oeilCourant.x), Float(oeilCourant.y), Float(oeilCourant.z)), temps: Double(temps), reglages: f.reglages, formatCouleur: chaine != nil ? .rgba16Float : vue.colorPixelFormat, formatProfondeur: vue.depthStencilPixelFormat) // @realiste
-                d.dessiner(enc, contexte)
+                d.dessiner(enc, contexte) // @!reflets
+                d.dessiner(encCourant, contexte) // @reflets
             }
             // @eau:debut
             // L'eau (palier R3) : après les opaques, avec un nouvel encodeur qui reprend la passe (la scène recopiée).
@@ -3041,8 +3111,9 @@ struct Hscene3dHumalis {
             }
         }
         passeFormes()
-        enc.endEncoding() // @!eau
+        enc.endEncoding() // @!reflets // @!eau
         encCourant.endEncoding() // @eau
+        encCourant.endEncoding() // @reflets // @!eau
         if rayonsBrouillard, let calc = cascades { dessinerRayons(commandes, passeEau, invVp, calc.matrices, l.coupesOmbres, cam.oeil, l) } // @rayons
         // @reflets:debut
         // Les lieux de reflets (palier R3) : capturés après la passe (servis à l'image suivante), au début, après

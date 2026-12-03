@@ -225,3 +225,58 @@ float4 ecranRealiste(SortieRealiste e) : SV_TARGET {
 }
 `;
 }
+
+/**
+ * La passe MSL (Metal, sur Mac), ajoutée à la source de la chaîne de R2 (mêmes conventions : m0 = inverse de la
+ * projection, m1 = projection, a.xy = texel ; textures 0 couleur, 1 profondeur, 2 terme, 3 poids ; uv qui descendent).
+ */
+export function mslEcran(): string {
+  return `${fonctionsEcran('msl')}
+static float3 projeterEcranRealiste(float4x4 proj, float3 p) {
+  float4 c = proj * float4(p, 1.0f);
+  float2 n = c.xy / c.w;
+  return float3(n.x * 0.5f + 0.5f, 0.5f - n.y * 0.5f, c.w);
+}
+fragment float4 ecranRealiste(SortieRealiste e [[stage_in]], constant PasseRealiste& r [[buffer(0)]], texture2d<float> couleurScene [[texture(0)]], depth2d<float> prof [[texture(1)]], texture2d<float> termeScene [[texture(2)]], texture2d<float> poidsScene [[texture(3)]]) {
+  float4 couleur = couleurScene.sample(procheRealiste, e.uv);
+  float4 terme = termeScene.sample(procheRealiste, e.uv);
+  float3 poids = poidsScene.sample(procheRealiste, e.uv).rgb;
+  float d = prof.sample(procheRealiste, e.uv);
+  float force = fonduRugositeEcranHumalis(terme.a) * step(0.002f, poids.r + poids.g + poids.b);
+  if (d >= 1.0f || force <= 0.0f) return couleur;
+  float2 texel = r.a.xy;
+  float3 p = positionVueRealiste(prof, r.m0, e.uv);
+  float3 dx = positionVueRealiste(prof, r.m0, e.uv + float2(texel.x, 0.0f)) - positionVueRealiste(prof, r.m0, e.uv - float2(texel.x, 0.0f));
+  float3 dy = positionVueRealiste(prof, r.m0, e.uv + float2(0.0f, texel.y)) - positionVueRealiste(prof, r.m0, e.uv - float2(0.0f, texel.y));
+  float3 n = normalize(cross(dx, dy));
+  if (dot(n, p) > 0.0f) n = -n;
+  float3 rr = normalize(reflect(normalize(p), n));
+  float profondeur = -p.z;
+  float3 q = p;
+  float3 avant = p;
+  float trouve = 0.0f;
+  float2 uvTrouve = e.uv;
+  for (int i = 0; i < ${PAS_ECRAN}; i++) {
+    avant = q;
+    q += rr * longueurPasEcranHumalis(float(i), profondeur);
+    float3 pe = projeterEcranRealiste(r.m1, q);
+    if (pe.x < 0.0f || pe.y < 0.0f || pe.x > 1.0f || pe.y > 1.0f || q.z > -0.05f) break;
+    float ecart = positionVueRealiste(prof, r.m0, pe.xy).z - q.z;
+    if (ecart > 0.0f && ecart < epaisseurEcranHumalis(-q.z)) {
+      float3 a = avant;
+      float3 b = q;
+      for (int k = 0; k < ${RECHERCHE_ECRAN}; k++) {
+        float3 m = (a + b) * 0.5f;
+        if (positionVueRealiste(prof, r.m0, projeterEcranRealiste(r.m1, m).xy).z > m.z) b = m; else a = m;
+      }
+      uvTrouve = projeterEcranRealiste(r.m1, b).xy;
+      trouve = 1.0f;
+      break;
+    }
+  }
+  if (trouve < 0.5f || prof.sample(procheRealiste, uvTrouve) >= 1.0f) return couleur;
+  float confiance = force * fonduBordsEcranHumalis(uvTrouve) * fonduDirectionEcranHumalis(rr);
+  return float4(composerEcranHumalis(couleur.rgb, terme.rgb, poids, couleurScene.sample(procheRealiste, uvTrouve).rgb, confiance), couleur.a);
+}
+`;
+}

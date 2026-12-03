@@ -132,3 +132,24 @@ describe('R3 — reflets à l’écran : Windows', () => {
     }
   });
 });
+
+import { genererProjetApple } from '../src/cibles/apple/projet.js';
+
+describe('R3 — reflets à l’écran : Apple (Mac seulement)', () => {
+  const src = (lignes: string[]) => programme('page "galerie" :', '>materiau "sol" avec couleur "#c8ccd2" et metal 1 et rugosite 0,05', '>titre "Galerie"', '>scene 3d "galerie" de 960 par 540 avec description "Une galerie" :', '>>camera a 0, 2, 8 regardant 0, 1, 0', '>>plan a 0, 0, 0 de 12 par 12 avec materiau "sol"', ...lignes.map((l) => `>>${l}`));
+  const apple = (lignes: string[]) => genererProjetApple(compiler(src(lignes)).application!, { nom: 'galerie', source: 'galerie.humalis' }).fichiers;
+  const trouver = (f: Map<string, string | Uint8Array>, fin: string) => [...f.entries()].find(([c]) => c.endsWith(fin))![1] as string;
+
+  it('rendu réaliste sans lieu : la chaîne d’avant ; avec un lieu : passe à trois sorties pour les opaques, reprise ensuite', () => {
+    expect(trouver(apple(['rendu realiste']), 'Realiste.swift')).not.toMatch(/activerEcran|ecranRealiste/);
+    const f = apple(['rendu realiste', 'reflets a 0, 2, 0 dans 12 par 4 par 12 metres']);
+    const r = trouver(f, 'Realiste.swift');
+    const j = trouver(f, 'Jeux3D.swift');
+    expect(r).toMatch(/func activerEcran\(\) -> Bool/);
+    expect(r).toMatch(/if telephone \{ return false \}/);
+    expect(j).toMatch(/chaine\?\.passeOpaques\(\)/);
+    expect(j).toMatch(/chaine\?\.passeReprise\(\)/);
+    expect(j).toMatch(/d\.dessiner\(encCourant, contexte\)/);
+    expect(r + j).not.toMatch(/@ecran|@realiste|@reflets|@indirecte|@eau/);
+  });
+});
