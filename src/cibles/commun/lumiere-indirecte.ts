@@ -109,3 +109,8 @@ export function emploieLaLumiereIndirecte(application: { ecrans: { vue: NoeudVue
 export function emploieLEau(application: { ecrans: { vue: NoeudVue[] }[]; composants?: { vue: NoeudVue[] }[] }): boolean {
   return /"type":"forme","genre":"eau"/.test(JSON.stringify([application.ecrans.map((e) => e.vue), (application.composants ?? []).map((c) => c.vue)]));
 }
+
+/** Vrai si au moins une scène de l'application a des rayons du soleil dans son brouillard (palier R3, phrase 70). */
+export function emploieLesRayons(application: { ecrans: { vue: NoeudVue[] }[]; composants?: { vue: NoeudVue[] }[] }): boolean {
+  return /"rayons":true/.test(JSON.stringify([application.ecrans.map((e) => e.vue), (application.composants ?? []).map((c) => c.vue)]));
+}

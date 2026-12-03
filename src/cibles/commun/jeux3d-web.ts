@@ -20,6 +20,7 @@ import { FLOU_DEFAUT, GLSL_CIEL_PIXELS_HD, GLSL_COPIE_PIXELS_HD, GLSL_PIXELS_HD,
 import { UNITES_SONDES, filtrerAccroche, versIndirecte } from './lumiere-indirecte.js';
 import { nomLumiereScene } from '../../ri/lumiere/hlum.js';
 import { CASES_EAU, GLSL_EAU_PIXELS, GLSL_EAU_PIXELS_HD, GLSL_EAU_SOMMETS } from './eau.js';
+import { GLSL_RAYONS_PIXELS, glslRayonsComposition } from './rayons.js';
 
 /** Les noms que le module exporte : une variable du programme ne peut pas les cacher. */
 export const NOMS_JEUX3D = ['scene3dHumalis', 'jeuTournerCamera', 'jeuObjetTouche', 'jeuHauteurTerrain', 'jeuZoneChargee'];
@@ -1929,7 +1930,8 @@ function dessiner(m, etat, options, listeBrute, toile) {
     gl.bindFramebuffer(gl.FRAMEBUFFER, null);
   }
 
-  const cibleEau = eaux.length && !m.chaine ? cibleScenePourEau(m, largeur, hauteur) : null; // @eau
+  const rayonsBrouillard = Boolean(brouillard && brouillard.ra && cascades); // @eau
+  const cibleEau = (eaux.length || rayonsBrouillard) && !m.chaine ? cibleScenePourEau(m, largeur, hauteur) : null; // @eau
   if (cibleEau) gl.bindFramebuffer(gl.FRAMEBUFFER, cibleEau.fbo); // @eau
   gl.viewport(0, 0, largeur, hauteur);
   const fond = options.fond ? lineaire(options.fond(), [0, 0, 0]).map((v) => Math.pow(v, 1 / 2.2)) : null;
@@ -2274,6 +2276,7 @@ function dessiner(m, etat, options, listeBrute, toile) {
   };
   passeCouleur(etat.vueProjection, camera.oeil, true); // @!realiste
   passeCouleur(chaineImage ? chaineImage.decaler(etat.vueProjection) : etat.vueProjection, camera.oeil, true); // @realiste
+  if (rayonsBrouillard) dessinerRayons(m, { invVueProj, oeil: camera.oeil, dirSoleil, soleil: couleurSoleil.map((v) => v * forceSoleil), brouillard: brouillardBornes, cascades, image: etat.pas }); // @rayons
   if (cibleEau) presenterCibleEau(m, cibleEau, largeur, hauteur); // @eau
   // @realiste:debut
   // Les passes d'image, jusqu'à l'écran : la mise au point suit sa fiche (ou sa distance) à chaque image.
@@ -2476,6 +2479,73 @@ function sourcesDe(liste) {
   return sources;
 }
 
+// @rayons:debut
+/**
+ * Les rayons du soleil dans le brouillard (palier R3, phrase 70) : une marche au quart de la résolution, qui lit la
+ * profondeur de la scène et les ombres du soleil, puis un ajout à la scène (mélange additif).
+ */
+function dessinerRayons(m, r) {
+  const gl = m.gl;
+  const hd = Boolean(m.chaine);
+  const scene = gl.getParameter(gl.FRAMEBUFFER_BINDING);
+  const profondeur = gl.getFramebufferAttachmentParameter(gl.FRAMEBUFFER, gl.DEPTH_ATTACHMENT, gl.FRAMEBUFFER_ATTACHMENT_OBJECT_NAME);
+  if (!profondeur) return;
+  const [vx, vy, l, h] = gl.getParameter(gl.VIEWPORT);
+  const ql = Math.max(1, Math.ceil(l / 4)), qh = Math.max(1, Math.ceil(h / 4));
+  if (!m.cibleRayons || m.cibleRayons.l !== ql || m.cibleRayons.h !== qh) {
+    if (m.cibleRayons) { gl.deleteFramebuffer(m.cibleRayons.fbo); gl.deleteTexture(m.cibleRayons.tex); }
+    const tex = gl.createTexture();
+    gl.bindTexture(gl.TEXTURE_2D, tex);
+    gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA8, ql, qh, 0, gl.RGBA, gl.UNSIGNED_BYTE, null);
+    for (const [k, v] of [[gl.TEXTURE_MIN_FILTER, gl.LINEAR], [gl.TEXTURE_MAG_FILTER, gl.LINEAR], [gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE], [gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE]]) gl.texParameteri(gl.TEXTURE_2D, k, v);
+    const fbo = gl.createFramebuffer();
+    gl.bindFramebuffer(gl.FRAMEBUFFER, fbo);
+    gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, tex, 0);
+    m.cibleRayons = { fbo, tex, l: ql, h: qh };
+  }
+  m.programmeRayons ??= programme(gl, COPIE_SOMMETS, RAYONS_PIXELS);
+  m.compositionRayons ??= {};
+  const compo = (m.compositionRayons[hd ? 'hd' : 'ldr'] ??= programme(gl, COPIE_SOMMETS, hd ? RAYONS_COMPOSITION_HD : RAYONS_COMPOSITION));
+  gl.bindFramebuffer(gl.FRAMEBUFFER, m.cibleRayons.fbo);
+  gl.viewport(0, 0, ql, qh);
+  gl.disable(gl.DEPTH_TEST);
+  gl.disable(gl.BLEND);
+  const p = m.programmeRayons;
+  gl.useProgram(p.p);
+  gl.activeTexture(gl.TEXTURE9);
+  gl.bindTexture(gl.TEXTURE_2D, profondeur);
+  gl.uniform1i(p.u.uProfondeur, 9);
+  gl.activeTexture(gl.TEXTURE1);
+  gl.bindTexture(gl.TEXTURE_2D_ARRAY, m.preparerOmbres().tex);
+  gl.uniform1i(p.u.uOmbres, 1);
+  gl.activeTexture(gl.TEXTURE0);
+  gl.uniformMatrix4fv(p.u.uMatricesOmbres, false, new Float32Array(r.cascades.matrices.flat()));
+  gl.uniform4fv(p.u.uCoupesOmbres, r.cascades.coupes);
+  gl.uniformMatrix4fv(p.u.uInvVueProj, false, r.invVueProj);
+  gl.uniform3fv(p.u.uCamera, r.oeil);
+  gl.uniform3fv(p.u.uSoleilDirection, r.dirSoleil);
+  gl.uniform3fv(p.u.uSoleil, r.soleil);
+  gl.uniform2fv(p.u.uBrouillard, r.brouillard);
+  gl.uniform1f(p.u.uImage, r.image % 64);
+  gl.bindVertexArray(null);
+  gl.drawArrays(gl.TRIANGLES, 0, 3);
+  gl.bindFramebuffer(gl.FRAMEBUFFER, scene);
+  gl.viewport(vx, vy, l, h);
+  gl.useProgram(compo.p);
+  gl.activeTexture(gl.TEXTURE9);
+  gl.bindTexture(gl.TEXTURE_2D, m.cibleRayons.tex);
+  gl.uniform1i(compo.u.uRayons, 9);
+  gl.activeTexture(gl.TEXTURE0);
+  gl.enable(gl.BLEND);
+  gl.blendFunc(gl.ONE, gl.ONE);
+  gl.drawArrays(gl.TRIANGLES, 0, 3);
+  gl.disable(gl.BLEND);
+  gl.enable(gl.DEPTH_TEST);
+}
+const RAYONS_PIXELS = ${JSON.stringify(GLSL_RAYONS_PIXELS)};
+const RAYONS_COMPOSITION = ${JSON.stringify(glslRayonsComposition(false))};
+const RAYONS_COMPOSITION_HD = ${JSON.stringify(glslRayonsComposition(true))};
+// @rayons:fin
 // @eau:debut
 /**
  * L'eau (palier R3, phrase 69). Elle voit le fond : la scène déjà dessinée est recopiée (couleur et profondeur) avant
@@ -2877,9 +2947,9 @@ export function scene3dHumalis(toile, options) {
   .replaceAll(JSON.stringify('§PIXELS_HD_IND§'), JSON.stringify(versIndirecte(GLSL_PIXELS_HD, 'glsl')))
   .replaceAll(JSON.stringify('§PIXELS_R1_HD_IND§'), JSON.stringify(versIndirecte(GLSL_PIXELS_R1_HD, 'glsl')));
 
-export const JEUX3D_JS = filtrerAccroche(filtrerAccroche(filtrerRealiste(filtrerMesures(JEUX3D_JS_SOURCE, false), false), 'indirecte', false), 'eau', false);
+export const JEUX3D_JS = filtrerAccroche(filtrerAccroche(filtrerAccroche(filtrerRealiste(filtrerMesures(JEUX3D_JS_SOURCE, false), false), 'indirecte', false), 'eau', false), 'rayons', false);
 /** Le module, avec ou sans les mesures (`// @mesures`), le rendu réaliste (`// @realiste`, R2) et la lumière indirecte (`// @indirecte`, R3). */
-export const jeux3dJs = (avecMesures = false, avecRealiste = false, avecIndirecte = false, avecEau = false): string => filtrerAccroche(filtrerAccroche(filtrerRealiste(filtrerMesures(JEUX3D_JS_SOURCE, avecMesures), avecRealiste), 'indirecte', avecIndirecte), 'eau', avecEau);
+export const jeux3dJs = (avecMesures = false, avecRealiste = false, avecIndirecte = false, avecEau = false, avecRayons = false): string => filtrerAccroche(filtrerAccroche(filtrerAccroche(filtrerRealiste(filtrerMesures(JEUX3D_JS_SOURCE, avecMesures), avecRealiste), 'indirecte', avecIndirecte), 'eau', avecEau || avecRayons), 'rayons', avecRayons);
 
 // ─── Les formes 3d en JavaScript ───
 
@@ -2933,6 +3003,7 @@ export function forme3dJs(f: FormeRI, t: TraduireJs, racine: '/' | '' = '/'): st
     ['so', f.sansOmbre ? 'true' : undefined],
     ['he', x(f.heure)],
     ['vg', x(f.vagues)],
+    ['ra', f.rayons ? 'true' : undefined],
     ['nu', x(f.nuages)],
     ['ci', f.genre === 'ciel' && f.fichier !== undefined ? chaine(`${racine}ciels/${nomDeLaCopie(f.fichier)}.hciel`) : undefined],
     ['db', x(f.debut)],

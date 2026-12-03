@@ -11,6 +11,7 @@ page "patio" :
         camera a 7, 3,2, 9 regardant 0, 1,2, -1 avec champ de vision 55 degres
         lumiere du soleil venant de 0,7, -0,55, 0,45 avec intensite 3 et ombres sur 30 metres
         ciel avec heure 17,5 et nuages 0,2
+        brouillard entre 12 et 120 metres avec couleur "#c9b9a8" et rayons du soleil
         plan a 0, 0, 0 de 24 par 24 avec couleur "#d9cbb3"
         cube a 0, 2, -4 de 12 par 4 par 0,4 avec couleur "#eee6d6"
         cube a -6, 2, 0 de 0,4 par 4 par 8 avec couleur "#c0392b"
@@ -30,6 +31,7 @@ page "patio" :
         camera a 7, 3,2, 9 regardant 0, 1,2, -1 avec champ de vision 55 degres
         lumiere du soleil venant de 0,7, -0,55, 0,45 avec intensite 3 et ombres sur 30 metres
         ciel avec heure 17,5 et nuages 0,2
+        brouillard entre 12 et 120 metres avec couleur "#c9b9a8" et rayons du soleil
         plan a 0, 0, 0 de 24 par 24 avec couleur "#d9cbb3"
         cube a 0, 2, -4 de 12 par 4 par 0,4 avec couleur "#eee6d6"
         cube a -6, 2, 0 de 0,4 par 4 par 8 avec couleur "#c0392b"
