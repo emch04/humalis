@@ -1956,7 +1956,7 @@ function dessiner(m, etat, options, listeBrute, toile) {
           const decoupe = mt && mt.v[46] > 0;
           const uo = utiliserOmbre(decoupe ? mt.mx.ombre : m.ombre);
           if (decoupe) lierOmbreDecoupe(uo, mt);
-          const taille = f.g === 'sphere' ? [2 * nombre(f.r, 1), 2 * nombre(f.r, 1), 2 * nombre(f.r, 1)] : [nombre(f.l, 1), f.g === 'plan' ? 1 : nombre(f.h, 1), nombre(f.p, 1)];
+          const taille = f.g === 'sphere' ? [nombre(f.r, 1), nombre(f.r, 1), nombre(f.r, 1)] : [nombre(f.l, 1), f.g === 'plan' ? 1 : nombre(f.h, 1), nombre(f.p, 1)];
           gl.uniformMatrix4fv(uo.uModele, false, depuisTRS(position, rotation, taille.map((t) => t * e)));
           const g = mt ? m.geometrieR1(f.g) : m.geometries[f.g];
           gl.bindVertexArray(g.vao);
@@ -2231,7 +2231,7 @@ function dessiner(m, etat, options, listeBrute, toile) {
       const e = nombre(f.e, 1);
       const recoitOmbre = f.so ? 0 : 1;
       if (f.g === 'cube' || f.g === 'sphere' || f.g === 'plan') {
-        const taille = f.g === 'sphere' ? [2 * nombre(f.r, 1), 2 * nombre(f.r, 1), 2 * nombre(f.r, 1)] : [nombre(f.l, 1), f.g === 'plan' ? 1 : nombre(f.h, 1), nombre(f.p, 1)];
+        const taille = f.g === 'sphere' ? [nombre(f.r, 1), nombre(f.r, 1), nombre(f.r, 1)] : [nombre(f.l, 1), f.g === 'plan' ? 1 : nombre(f.h, 1), nombre(f.p, 1)];
         const placement = depuisTRS(position, rotation, taille.map((t) => t * e));
         const mat = f.mat ? etat.materiaux?.[f.mat] : undefined;
         const rm = resoudreMat(mat, f.c, f.$z ?? '__global__');

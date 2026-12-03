@@ -2958,7 +2958,7 @@ final class DureesR3Humalis: @unchecked Sendable {
                         let mt = matiereMain(f.materiau.flatMap { mats[$0] }, SIMD3(1, 1, 1), f.proprietaireZone)
                         if mt?.mode == 2 { continue }
                         if let mt, let gR1 = geometrieR1(f.genre) { g = gR1; lierOmbreDecoupe(mt, 10) } else if ombrePipe != 0 { encO.setRenderPipelineState(dessinOmbre); ombrePipe = 0 }
-                        let taille: [Float] = f.genre == "sphere" ? [Float(2 * f.r), Float(2 * f.r), Float(2 * f.r)] : [Float(f.l), f.genre == "plan" ? 1 : Float(f.h), Float(f.p)]
+                        let taille: [Float] = f.genre == "sphere" ? [Float(f.r), Float(f.r), Float(f.r)] : [Float(f.l), f.genre == "plan" ? 1 : Float(f.h), Float(f.p)]
                         var oo = OmbreObjetMetal(modele: versSimd(depuisTRS(position, rotation, taille.map { $0 * e })), lumiereVP: matL)
                         encO.setVertexBuffer(g.0, offset: 0, index: 0)
                         encO.setVertexBuffer(g.1, offset: 0, index: 1)
@@ -3271,7 +3271,7 @@ final class DureesR3Humalis: @unchecked Sendable {
                 let rotation = (f.ph == 1 ? monde?.orientation(numero) : nil) ?? quaternion(f.rx, f.ry, f.rz)
                 let e = Float(f.e)
                 if f.genre == "cube" || f.genre == "sphere" || f.genre == "plan", let g = geometries[f.genre] {
-                    let taille: [Float] = f.genre == "sphere" ? [Float(2 * f.r), Float(2 * f.r), Float(2 * f.r)] : [Float(f.l), f.genre == "plan" ? 1 : Float(f.h), Float(f.p)]
+                    let taille: [Float] = f.genre == "sphere" ? [Float(f.r), Float(f.r), Float(f.r)] : [Float(f.l), f.genre == "plan" ? 1 : Float(f.h), Float(f.p)]
                     let rm = resoudre(f.materiau.flatMap { mats[$0] }, f.couleur, f.proprietaireZone)
                     let placement = depuisTRS(position, rotation, taille.map { $0 * e })
                     let gm = rm.mt != nil ? (geometrieR1(f.genre) ?? g) : g

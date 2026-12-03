@@ -2867,7 +2867,7 @@ class Moteur3dHumalis(val largeur: Double, val hauteur: Double, val ciel: Boolea
                         if (mt?.mode == 2) return@forEachIndexed
                         val g = if (mt != null) geometrieR1(f.genre) ?: g0 else g0
                         val uMod = activerOmbreMatiere(mt, 0)
-                        val taille = if (f.genre == "sphere") floatArrayOf((2 * f.r).toFloat(), (2 * f.r).toFloat(), (2 * f.r).toFloat()) else floatArrayOf(f.l.toFloat(), if (f.genre == "plan") 1f else f.h.toFloat(), f.p.toFloat())
+                        val taille = if (f.genre == "sphere") floatArrayOf(f.r.toFloat(), f.r.toFloat(), f.r.toFloat()) else floatArrayOf(f.l.toFloat(), if (f.genre == "plan") 1f else f.h.toFloat(), f.p.toFloat())
                         GLES30.glUniformMatrix4fv(uMod, 1, false, depuisTRS(position, rotation, FloatArray(3) { taille[it] * e }), 0)
                         GLES30.glBindVertexArray(g[0])
                         GLES30.glDrawElements(GLES30.GL_TRIANGLES, g[1], GLES30.GL_UNSIGNED_INT, 0)
@@ -3127,7 +3127,7 @@ class Moteur3dHumalis(val largeur: Double, val hauteur: Double, val ciel: Boolea
                 val e = f.e.toFloat()
                 val g = geometries[f.genre]
                 if (g != null) {
-                    val taille = if (f.genre == "sphere") floatArrayOf((2 * f.r).toFloat(), (2 * f.r).toFloat(), (2 * f.r).toFloat()) else floatArrayOf(f.l.toFloat(), if (f.genre == "plan") 1f else f.h.toFloat(), f.p.toFloat())
+                    val taille = if (f.genre == "sphere") floatArrayOf(f.r.toFloat(), f.r.toFloat(), f.r.toFloat()) else floatArrayOf(f.l.toFloat(), if (f.genre == "plan") 1f else f.h.toFloat(), f.p.toFloat())
                     val mat = f.materiau?.let { mats[it] }
                     val tex = texAsset(mat?.texture, blanc, zProp)
                     val relief = texAsset(mat?.relief, normaleNeutre, zProp)

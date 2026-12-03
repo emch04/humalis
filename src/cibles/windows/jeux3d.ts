@@ -3428,7 +3428,7 @@ public sealed class Scene3dHumalis : FrameworkElement
                         var mt = MatiereMain(f.Materiau is string nmO && mats.TryGetValue(nmO, out var mmO) ? mmO : null, new[] { 1f, 1f, 1f }, f.ProprietaireZone);
                         if (mt?.Mode == 2) continue;
                         ActiverOmbre(mt, 0);
-                        var taille = f.Genre == "sphere" ? new[] { (float)(2 * f.R), (float)(2 * f.R), (float)(2 * f.R) } : new[] { (float)f.L, f.Genre == "plan" ? 1 : (float)f.H, (float)f.P };
+                        var taille = f.Genre == "sphere" ? new[] { (float)f.R, (float)f.R, (float)f.R } : new[] { (float)f.L, f.Genre == "plan" ? 1 : (float)f.H, (float)f.P };
                         var modeleMat = M3.TRS(position, rotation, taille.Select(t => t * e).ToArray());
                         c.UpdateSubresource<float>(modeleMat.Concat(matL).Concat(M3.Identite).ToArray(), cbObjet!);
                         var g = mt is not null ? TamponR1(f.Genre) : tampons[f.Genre];
@@ -3744,7 +3744,7 @@ public sealed class Scene3dHumalis : FrameworkElement
                 var e = (float)f.E;
                 if (f.Genre is "cube" or "sphere" or "plan")
                 {
-                    var taille = f.Genre == "sphere" ? new[] { (float)(2 * f.R), (float)(2 * f.R), (float)(2 * f.R) } : new[] { (float)f.L, f.Genre == "plan" ? 1 : (float)f.H, (float)f.P };
+                    var taille = f.Genre == "sphere" ? new[] { (float)f.R, (float)f.R, (float)f.R } : new[] { (float)f.L, f.Genre == "plan" ? 1 : (float)f.H, (float)f.P };
                     var mat = f.Materiau is string nm && mats.TryGetValue(nm, out var mm) ? mm : null;
                     var tex = TexRessource(mat?.Texture, null, zProp);
                     var relief = TexRessource(mat?.Relief, normaleNeutre, zProp);
