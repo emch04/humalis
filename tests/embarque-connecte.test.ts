@@ -7,7 +7,8 @@ import { genererMicrologiciel, verifierPourCarte } from '../src/cibles/carte/pro
 import { avecReperes, appliquerLignesHumalis } from '../src/cibles/lignes-humalis.js';
 import { programme } from './analyse/aide.js';
 import { dossierDEssai } from './aide-installation.js';
-import { creerClesDeSignature, signerMicrologiciel } from '../src/embarque/signature.js';
+import { creerClesDeSignature, signerMicrologiciel, signerMicrologicielHybride } from '../src/embarque/signature.js';
+import { generateKeyPairSync } from 'node:crypto';
 
 // Le niveau 3 de l'embarqué (validé par le responsable le 1er déc. 2026) : le Wi-Fi, la messagerie (MQTT), le Bluetooth, les
 // variables mémorisées dans la flash, le sommeil profond et les variables gardées pendant le sommeil.
@@ -24,8 +25,13 @@ function simuler(source: string, scenario: string) {
   expect(verifierPourCarte(r.application!, 'm.humalis')).toEqual([]);
   const dossier = mkdtempSync(join(racine, 'sim-'));
   const produits = avecReperes(() => genererMicrologiciel(r.application!, { nom: 'm', source: 'm.humalis', simulee: true }));
-  for (const [chemin, contenu] of appliquerLignesHumalis(produits, { fichiers: ['m.humalis'], versLesSources: '..', dossierAbsolu: dossier, lire: () => source })) writeFileSync(join(dossier, chemin), contenu);
-  const cc = spawnSync(process.env.CC || 'cc', ['-O1', '-g', '-std=c11', '-pthread', '-Wall', '-Wextra', '-DH_CARTE', '-DH_CARTE_SIMULEE', '-o', 'micrologiciel', 'programme.c', 'humalis.c', 'carte-simulee.c', '-lm'], { cwd: dossier, encoding: 'utf8' });
+  for (const [chemin, contenu] of appliquerLignesHumalis(produits, { fichiers: ['m.humalis'], versLesSources: '..', dossierAbsolu: dossier, lire: () => source })) {
+    mkdirSync(join(dossier, chemin, '..'), { recursive: true });
+    writeFileSync(join(dossier, chemin), contenu);
+  }
+  // La mise à jour hybride : la vérification ML-DSA-65 (mldsa-native) entre dans la carte simulée, comme dans la vraie.
+  const maj = produits.has('hm-mldsa.c') ? ['-DHC_AVEC_OTA', '-I.', 'hm-mldsa.c'] : [];
+  const cc = spawnSync(process.env.CC || 'cc', ['-O1', '-g', '-std=c11', '-pthread', '-Wall', '-Wextra', '-DH_CARTE', '-DH_CARTE_SIMULEE', '-o', 'micrologiciel', 'programme.c', 'humalis.c', 'carte-simulee.c', ...maj, '-lm'], { cwd: dossier, encoding: 'utf8' });
   expect(cc.stderr).not.toMatch(/warning|error/);
   writeFileSync(join(dossier, 'scenario.txt'), scenario);
   return spawnSync(join(dossier, 'micrologiciel'), ['scenario.txt'], { cwd: dossier, encoding: 'utf8', timeout: 30_000 });
@@ -194,21 +200,26 @@ describe.skipIf(!ccPresent)('le niveau 3 sur la carte simulée', { timeout: 60_0
     );
   });
 
-  describe('la mise à jour signée, jouée par la carte simulée', () => {
+  describe('la mise à jour signée en hybride, jouée par la carte simulée', () => {
     const dossier = mkdtempSync(join(racine, 'maj-'));
-    const { privee, publique } = creerClesDeSignature(join(dossier, 'cles'));
+    const { privee, priveeMlDsa, publique } = creerClesDeSignature(join(dossier, 'cles'));
+    const cles = { privee: readFileSync(privee, 'utf8'), priveeMlDsa: readFileSync(priveeMlDsa, 'utf8') };
     const cle = readFileSync(publique, 'utf8').trim().split('\n').join(' ');
     const version = Buffer.alloc(4096, 0x2a);
-    writeFileSync(join(dossier, 'station.signe.bin'), signerMicrologiciel(version, readFileSync(privee, 'utf8')));
-    const abimee = signerMicrologiciel(version, readFileSync(privee, 'utf8'));
-    abimee[10] = abimee[10]! ^ 1;
-    writeFileSync(join(dossier, 'abimee.signe.bin'), abimee);
+    const ecrire = (nom: string, f: Buffer) => {
+      writeFileSync(join(dossier, nom), f);
+      return join(dossier, nom);
+    };
+    const v2 = ecrire('v2.bin', signerMicrologicielHybride(version, { ...cles, version: 2 }));
+    const abimee = signerMicrologicielHybride(version, { ...cles, version: 2 });
+    abimee[60] = abimee[60]! ^ 1;
+    ecrire('abimee.bin', abimee);
     const source = (validee: boolean) =>
       programme(
         'branchements :', '>led sur la broche 2 en sortie', '',
         'variable demarrages = 0 gardee pendant le sommeil',
         'variable tentee = faux', '',
-        // Une seule tentative, au premier démarrage : un serveur qui sert toujours la même version la réinstallerait.
+        // Une seule tentative, au premier démarrage.
         'tache maj toutes les 1 seconde :',
         '>si demarrages est egal a 1 et tentee est faux :',
         '>>changer tentee par vrai',
@@ -226,14 +237,14 @@ describe.skipIf(!ccPresent)('le niveau 3 sur la carte simulée', { timeout: 60_0
         '>>dormir 100 millisecondes',
       );
 
-    it('signature vérifiée : installée, la carte redémarre et la nouvelle version se valide', () => {
-      const r = simuler(source(true), [`0 ms : serveur "https://maj.exemple/station.signe.bin" sert "${join(dossier, 'station.signe.bin')}"`, 'fin a 1500 ms', ''].join('\n'));
+    it('les deux signatures vérifiées : installée, la carte redémarre et la nouvelle version se valide', () => {
+      const r = simuler(source(true), [`0 ms : serveur "https://maj.exemple/station.signe.bin" sert "${v2}"`, 'fin a 1500 ms', ''].join('\n'));
       expect(r.stderr).toBe('');
       expect(r.stdout).toBe(
         [
           '[0 ms] démarrage n° 1',
           '[0 ms] wifi : connecté à « Atelier »',
-          '[0 ms] mise à jour téléchargée, signature vérifiée : la carte redémarre sur la nouvelle version',
+          '[0 ms] mise à jour 2 téléchargée, signatures ECDSA et ML-DSA-65 vérifiées : la carte redémarre sur la nouvelle version',
           '[0 ms] redémarrage',
           '[0 ms] démarrage n° 2',
           '[0 ms] wifi : connecté à « Atelier »',
@@ -249,15 +260,87 @@ describe.skipIf(!ccPresent)('le niveau 3 sur la carte simulée', { timeout: 60_0
     });
 
     it('non validée avant le redémarrage suivant : la carte revient à l’ancienne version', () => {
-      const r = simuler(source(false), [`0 ms : serveur "https://maj.exemple/station.signe.bin" sert "${join(dossier, 'station.signe.bin')}"`, 'fin a 1500 ms', ''].join('\n'));
+      const r = simuler(source(false), [`0 ms : serveur "https://maj.exemple/station.signe.bin" sert "${v2}"`, 'fin a 1500 ms', ''].join('\n'));
       expect(r.stdout).toContain('[100 ms] réveil\n[100 ms] la nouvelle version n\'a pas été validée : retour à l\'ancienne\n[100 ms] démarrage n° 3');
     });
 
     it('un fichier abîmé ou une adresse que le serveur ne sert pas : refusés, rien n’est installé', () => {
-      const r = simuler(source(true), [`0 ms : serveur "https://maj.exemple/station.signe.bin" sert "${join(dossier, 'abimee.signe.bin')}"`, 'fin a 1500 ms', ''].join('\n'));
-      expect(r.stdout).toBe(['[0 ms] démarrage n° 1', '[0 ms] wifi : connecté à « Atelier »', '[0 ms] refusée : la mise à jour depuis « https://maj.exemple/station.signe.bin » n\'a pas eu lieu : la signature ne correspond pas : le micrologiciel est refusé.', '[1500 ms] fin de la simulation', ''].join('\n'));
+      const r = simuler(source(true), [`0 ms : serveur "https://maj.exemple/station.signe.bin" sert "${join(dossier, 'abimee.bin')}"`, 'fin a 1500 ms', ''].join('\n'));
+      expect(r.stdout).toBe(['[0 ms] démarrage n° 1', '[0 ms] wifi : connecté à « Atelier »', '[0 ms] refusée : la mise à jour depuis « https://maj.exemple/station.signe.bin » n\'a pas eu lieu : la signature ECDSA ne correspond pas : le micrologiciel est refusé.', '[1500 ms] fin de la simulation', ''].join('\n'));
       const sans = simuler(source(true), 'fin a 1500 ms\n');
       expect(sans.stdout).toContain('n\'a pas eu lieu : le serveur ne répond pas.');
+    });
+
+    it('essais d’attaque : à moitié signée, plus ancienne, la même, classique ; l’anti-retour ne retient qu’une version validée', () => {
+      const moitie = signerMicrologicielHybride(version, { ...cles, version: 3 });
+      moitie.fill(0, moitie.length - 3309);
+      const sansMlDsa = signerMicrologicielHybride(version, { ...cles, version: 3 }).subarray(0, version.length + 46 + 64);
+      const v1 = signerMicrologicielHybride(version, { ...cles, version: 1 });
+      const classique = signerMicrologiciel(version, cles.privee);
+      const adresses: [string, string][] = [
+        ['v2', v2],
+        ['moitie', ecrire('moitie.bin', moitie)],
+        ['sans', ecrire('sans.bin', sansMlDsa)],
+        ['v1', ecrire('v1.bin', v1)],
+        ['classique', ecrire('classique.bin', classique)],
+      ];
+      const cleEc = readFileSync(publique, 'utf8').split(/(?=-----BEGIN PUBLIC KEY-----)/)[0]!.trim().split('\n').join(' ');
+      const essai = (adresse: string, texte = cle) => ['>>essayer :', `>>>mettre a jour depuis "https://maj.exemple/${adresse}" signee par "${texte}"`, '>>si erreur :', '>>>afficher "{raison}"'];
+      const r = simuler(
+        programme(
+          'variable demarrages = 0 gardee pendant le sommeil',
+          'variable tentee = faux', '',
+          'tache maj toutes les 1 seconde :',
+          '>si tentee est faux :',
+          '>>changer tentee par vrai',
+          '>>si demarrages est egal a 1 :',
+          // Avant toute mise à jour hybride : à moitié signée, sans ML-DSA, classique avec la clé hybride ; puis la bonne.
+          ...essai('moitie').map((l) => `>${l}`),
+          ...essai('sans').map((l) => `>${l}`),
+          ...essai('classique').map((l) => `>${l}`),
+          ...essai('v2').map((l) => `>${l}`),
+          '>>sinon :',
+          // Après la version 2 validée : plus ancienne, la même, et l'ancien format même avec la clé ECDSA seule.
+          ...essai('v1').map((l) => `>${l}`),
+          ...essai('v2').map((l) => `>${l}`),
+          ...essai('classique', cleEc).map((l) => `>${l}`),
+          '',
+          'micrologiciel pour "esp32-s3" :',
+          '>changer demarrages par demarrages + 1',
+          '>afficher "démarrage n° {demarrages}"',
+          '>se connecter au wifi "Atelier" avec "cle"',
+          '>valider la mise a jour',
+        ),
+        [...adresses.map(([a, f]) => `0 ms : serveur "https://maj.exemple/${a}" sert "${f}"`), 'fin a 1500 ms', ''].join('\n'),
+      );
+      expect(r.stderr).toBe('');
+      const refus = (adresse: string, raison: string) => `refus : la mise à jour depuis « https://maj.exemple/${adresse} » n'a pas eu lieu : ${raison}`;
+      const lignes = r.stdout.split('\n').map((l) => l.replace(/^\[\d+ ms\] /, '').replace(/^la mise à jour/, 'refus : la mise à jour'));
+      expect(lignes).toEqual([
+        'démarrage n° 1',
+        'wifi : connecté à « Atelier »',
+        refus('moitie', 'la signature ML-DSA-65 ne correspond pas : le micrologiciel est refusé.'),
+        refus('sans', 'la longueur du fichier ne correspond pas à son en-tête : le micrologiciel est refusé.'),
+        refus('classique', 'le fichier n\'est pas une mise à jour hybride (HMUP) : le micrologiciel est refusé.'),
+        'mise à jour 2 téléchargée, signatures ECDSA et ML-DSA-65 vérifiées : la carte redémarre sur la nouvelle version',
+        'redémarrage',
+        'démarrage n° 2',
+        'wifi : connecté à « Atelier »',
+        'mise à jour validée',
+        refus('v1', 'la version 1 est plus ancienne que celle de la carte (2) : le micrologiciel est refusé.'),
+        refus('v2', 'la version 2 est déjà installée sur la carte.'),
+        refus('classique', 'cette carte a déjà reçu une mise à jour hybride : elle n\'accepte plus une clé ECDSA seule.'),
+        'fin de la simulation',
+        '',
+      ]);
+    });
+
+    it('une clé ECDSA seule (projet pas encore passé à l’hybride) : l’ancien format marche encore', () => {
+      const { privateKey, publicKey } = generateKeyPairSync('ec', { namedCurve: 'prime256v1' });
+      const ancienne = (publicKey.export({ type: 'spki', format: 'pem' }) as string).trim().split('\n').join(' ');
+      const f = ecrire('ancien.bin', signerMicrologiciel(version, privateKey.export({ type: 'pkcs8', format: 'pem' }) as string));
+      const r = simuler(source(true).replace(cle, ancienne), [`0 ms : serveur "https://maj.exemple/station.signe.bin" sert "${f}"`, 'fin a 500 ms', ''].join('\n'));
+      expect(r.stdout).toContain('[0 ms] mise à jour téléchargée, signature vérifiée : la carte redémarre sur la nouvelle version\n[0 ms] redémarrage');
     });
   });
 

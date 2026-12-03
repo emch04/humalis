@@ -56,11 +56,12 @@ describe("l'enveloppe : le format", () => {
   });
 
   it('le registre est fermé, la politique hybride attend un algorithme post-quantique, la transition une date de fin', () => {
-    expect(Object.keys(ALGORITHMES)).toEqual(['ES256']);
+    expect(Object.keys(ALGORITHMES)).toEqual(['ES256', 'ML-DSA-65']);
     expect(() => creerEnveloppe(reglages({ algorithmes: ['HS256'] }))).toThrow(/registre/);
     expect(() => creerEnveloppe(reglages({ algorithmes: ['none'] }))).toThrow(/registre/);
     expect(() => creerEnveloppe(reglages({ algorithmes: [] }))).toThrow(/au moins un/);
     expect(() => creerEnveloppe(reglages({ politique: 'hybride' }))).toThrow(/post-quantique/);
+    expect(() => creerEnveloppe(reglages({ algorithmes: ['ML-DSA-65'] }))).toThrow(/classiques/);
     expect(() => creerEnveloppe(reglages({ politique: 'transition' }))).toThrow(/date de fin/);
     expect(() => creerEnveloppe(reglages({ usage: 'Service Interne' }))).toThrow(/usage/);
   });
@@ -167,5 +168,94 @@ describe("l'enveloppe : rotation et transition", () => {
     expect(creerEnveloppe(reglages({ clesDeVerification: cles })).clesAnciennes()).toEqual([]);
     const revoque = creerEnveloppe(reglages({ politique: 'transition', transitionJusqua: '2099-01-01', clesDeSignature: undefined, clesDeVerification: cles, clesRevoquees: [idDeCle(A.publicKey)] }));
     expect(revoque.clesAnciennes()).toEqual([]);
+  });
+});
+
+/**
+ * PQ1 : ML-DSA-65 (FIPS 204) entre dans le registre, avec la politique « hybride » : une signature classique (ES256) et
+ * une post-quantique (ML-DSA-65), toutes deux exigées. ML-DSA suit la RFC 9964 (ML-DSA pur, contexte vide) : la
+ * séparation des domaines est déjà dans ce qui est signé (étiquette et usage).
+ */
+describe("l'enveloppe hybride (ES256 + ML-DSA-65) : essais d'attaque", () => {
+  const pq = () => generateKeyPairSync('ml-dsa-65', { privateKeyEncoding: { type: 'pkcs8', format: 'pem' }, publicKeyEncoding: { type: 'spki', format: 'pem' } });
+  const P = pq();
+  const Q = pq();
+  const hybride = (en: Partial<ReglagesEnveloppe> = {}): ReglagesEnveloppe => ({
+    usage: 'service',
+    politique: 'hybride',
+    algorithmes: ['ES256', 'ML-DSA-65'],
+    clesDeSignature: { ES256: A.privateKey, 'ML-DSA-65': P.privateKey },
+    clesDeVerification: [{ alg: 'ES256', cle: A.publicKey }, { alg: 'ML-DSA-65', cle: P.publicKey }, { alg: 'ML-DSA-65', cle: Q.publicKey }],
+    ...en,
+  });
+  const env = creerEnveloppe(hybride());
+  const scelle = env.sceller('corps');
+  const [entete, corps, sigEc, sigPq] = scelle.split('.') as [string, string, string, string];
+
+  it('deux signatures, dans l’ordre réglé : 64 octets (ES256), 3 309 octets (ML-DSA-65)', () => {
+    expect(lire(entete)).toEqual({ v: 1, u: 'service', alg: ['ES256', 'ML-DSA-65'], kid: [idDeCle(A.publicKey), idDeCle(P.publicKey)] });
+    expect(Buffer.from(sigEc, 'base64url')).toHaveLength(64);
+    expect(Buffer.from(sigPq, 'base64url')).toHaveLength(3309);
+    const ouvert = env.ouvrir(scelle);
+    expect(ouvert.valide && ouvert.corps.toString()).toBe('corps');
+    expect(ouvert.valide && ouvert.algorithmes).toEqual(['ES256', 'ML-DSA-65']);
+  });
+
+  it('la politique hybride demande les deux familles ; une clé de la mauvaise famille est refusée', () => {
+    expect(() => creerEnveloppe(hybride({ algorithmes: ['ES256'] }))).toThrow(/post-quantique/);
+    expect(() => creerEnveloppe(hybride({ algorithmes: ['ML-DSA-65'], clesDeVerification: [] }))).toThrow(/classique/);
+    expect(() => creerEnveloppe(hybride({ clesDeSignature: { ES256: A.privateKey, 'ML-DSA-65': B.privateKey } }))).toThrow(/ML-DSA-65/);
+    expect(() => creerEnveloppe(hybride({ clesDeVerification: [{ alg: 'ES256', cle: P.publicKey }] }))).toThrow(/P-256/);
+  });
+
+  it('la signature ML-DSA retirée est refusée, même avec l’en-tête réécrit en « classique »', () => {
+    expect(env.ouvrir([entete, corps, sigEc].join('.'))).toEqual({ valide: false, raison: 'mal-formee' });
+    const classique = b64({ ...lire(entete), alg: ['ES256'], kid: [idDeCle(A.publicKey)] });
+    expect(env.ouvrir([classique, corps, sigEc].join('.'))).toEqual({ valide: false, raison: 'mal-formee' });
+    expect(env.ouvrir([classique, corps, sigEc, sigPq].join('.'))).toEqual({ valide: false, raison: 'algorithme' });
+    // Une enveloppe classique, vraiment signée par la même clé ES256 : jamais acceptée par une vérification hybride.
+    const vraie = creerEnveloppe(reglages()).sceller('corps');
+    expect(env.ouvrir(vraie).valide).toBe(false);
+  });
+
+  it('chaque signature fausse seule est refusée : ES256 ou ML-DSA-65', () => {
+    const autreEc = creerEnveloppe(hybride({ clesDeSignature: { ES256: B.privateKey, 'ML-DSA-65': P.privateKey } })).sceller('corps').split('.')[2]!;
+    const autrePq = creerEnveloppe(hybride({ clesDeSignature: { ES256: A.privateKey, 'ML-DSA-65': Q.privateKey } })).sceller('corps').split('.')[3]!;
+    expect(env.ouvrir([entete, corps, autreEc, sigPq].join('.'))).toEqual({ valide: false, raison: 'signature' });
+    expect(env.ouvrir([entete, corps, sigEc, autrePq].join('.'))).toEqual({ valide: false, raison: 'signature' });
+    const zero = Buffer.alloc(3309).toString('base64url');
+    expect(env.ouvrir([entete, corps, sigEc, zero].join('.'))).toEqual({ valide: false, raison: 'signature' });
+    const courte = Buffer.from(sigPq, 'base64url').subarray(0, 3308).toString('base64url');
+    expect(env.ouvrir([entete, corps, sigEc, courte].join('.'))).toEqual({ valide: false, raison: 'signature' });
+    // Les signatures échangées, ou l’ordre des algorithmes inversé dans l’en-tête : refusés.
+    expect(env.ouvrir([entete, corps, sigPq, sigEc].join('.')).valide).toBe(false);
+    expect(env.ouvrir([b64({ ...lire(entete), alg: ['ML-DSA-65', 'ES256'] }), corps, sigPq, sigEc].join('.'))).toEqual({ valide: false, raison: 'algorithme' });
+  });
+
+  it('une signature ML-DSA d’un autre contexte (ou préhachée) ne vaut pas : ML-DSA pur, contexte vide', () => {
+    const entree = entreeSignee('service', entete, corps);
+    const avecContexte = sign(null, entree, { key: P.privateKey, context: Buffer.from('service') }).toString('base64url');
+    expect(env.ouvrir([entete, corps, sigEc, avecContexte].join('.'))).toEqual({ valide: false, raison: 'signature' });
+    const sansContexte = sign(null, entree, P.privateKey).toString('base64url');
+    expect(env.ouvrir([entete, corps, sigEc, sansContexte].join('.')).valide).toBe(true);
+  });
+
+  it('fuzzing : deux mille enveloppes hybrides altérées ne passent jamais, et ne lèvent jamais', () => {
+    let graine = 7;
+    const hasard = (n: number) => {
+      graine = (graine * 1103515245 + 12345) % 2147483648;
+      return graine % n;
+    };
+    const alphabet = 'eyJ0.AZaz09_-=';
+    for (let i = 0; i < 2000; i++) {
+      const lettres = scelle.split('');
+      const pos = hasard(lettres.length);
+      const genre = hasard(3);
+      if (genre === 0) lettres.splice(pos, 1);
+      else if (genre === 1) lettres.splice(pos, 0, alphabet[hasard(alphabet.length)]!);
+      else lettres[pos] = alphabet[hasard(alphabet.length)]!;
+      const essai = lettres.join('');
+      if (essai !== scelle) expect(env.ouvrir(essai).valide).toBe(false);
+    }
   });
 });
