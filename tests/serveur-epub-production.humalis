@@ -1,0 +1,11 @@
+# Une bibliothèque de livres EPUB : le serveur indexe chaque livre reçu, pendant l'envoi, et sert ses pages.
+serveur "medias" :
+    donnee tome par compte :
+        titre : texte
+        fichier : fichier accepte ".epub" avec maximum 16 Mo
+    route "tomes" :
+        connecte peut lire tome
+        connecte peut creer tome
+
+page "accueil" :
+    titre "Accueil"
