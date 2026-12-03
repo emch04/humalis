@@ -7,6 +7,7 @@
  * comme les autres éléments (pas de fenêtre à part). Sans carte graphique (une machine virtuelle), Direct3D passe
  * par WARP, son moteur sur le processeur. Direct3D range la profondeur de 0 à 1, comme Metal.
  */
+import { RUGOSITE_VERNIS, TAILLE_MATIERE_FINE, remplacementsFines } from '../commun/matieres-fines.js';
 import { traduireNuanceur, ECLAIRAGE, ATMOSPHERE, PEAU, INSTANCIATION, MATERIAU_RICHE, MATIERE, LUMIERES_MAX, OS_MAX, CIEL, CASCADES_OMBRES, TAILLE_MATIERE, TAILLE_OMBRE, remplacerUnique, remplacerTout } from '../commun/nuanceurs.js';
 import { MARGE_LOD, PORTEE_INSTANCES_DEFAUT } from '../commun/instances3d.js';
 import { FLOU_DEFAUT, versHauteDynamique } from '../commun/rendu-realiste.js';
@@ -527,7 +528,12 @@ public sealed record Materiau3dJeu(
     double? Lueur = null,
     string? CouleurLueur = null,
     double? Transparence = null,
-    bool Decoupe = false
+    bool Decoupe = false // @!fines
+    bool Decoupe = false, // @fines
+    double? Vernis = null, // @fines
+    double? Velours = null, // @fines
+    double? Translucidite = null, // @fines
+    double? Refraction = null // @fines
 );
 
 /// <summary>Pont optionnel vers Basis Universal (renseigné par Humalis/TexturesKtx2.cs quand la scène utilise .ktx2).</summary>
@@ -1173,6 +1179,16 @@ public sealed record Boite3d(double[] C, double[] E, double? Rayon, double Rotat
 public sealed record Matiere3dHumalis(float[] Valeurs, int Mode, bool DoubleFace, ID3D11ShaderResourceView? Texture, ID3D11ShaderResourceView? Lueur, ID3D11ShaderResourceView? Occlusion)
 {
     public bool Decoupe => Valeurs[46] > 0;
+    // @fines:debut
+    /// <summary>Vrai pour une matière fine (palier R4) : les quatre vec4 de plus.</summary>
+    public bool Fine => Valeurs.Length > ${TAILLE_MATIERE * 4};
+    /// <summary>Les quatre vec4 de plus (12 à 15) : vernis (force, rugosité), velours (teinte, rugosité), translucidité (force, épaisseur), réfraction (indice, épaisseur).</summary>
+    public static float[] FinesDe(float vernis, float rugositeVernis, float[] teinte, float rugositeVelours, float translucidite, float epaisseur, float refraction) =>
+        new[] { vernis, rugositeVernis, 0f, 0f, teinte[0], teinte[1], teinte[2], rugositeVelours, translucidite, epaisseur, 0f, 0f, refraction, epaisseur, 0f, 0f };
+    /// <summary>Les remplacements de la variante « fines » (les mêmes que ceux vérifiés à la compilation de Humalis).</summary>
+    private static readonly (string Avant, string Apres)[] FinesHlsl = { ${remplacementsFines('hlsl').map((r) => `(${JSON.stringify(r.avant)}, ${JSON.stringify(r.apres)})`).join(', ')} };
+    public static string VersFines(string source) => FinesHlsl.Aggregate(source, (s, r) => s.Replace(r.Avant, r.Apres));
+    // @fines:fin
     private static readonly string[] Textures = { "texture", "relief", "carteRugosite", "textureLueur", "occlusion" };
     public static float[] Remplir(float rep, Dictionary<string, float[]> transformations, List<string> uv2, float[] lueur, bool aTexLueur, float forceOcclusion, int mode, float seuil, float alpha)
     {
@@ -1218,6 +1234,7 @@ public sealed class Modele3dHumalis
     public readonly List<List<Primitive>> Primitives = new();
     public readonly List<Materiau> Materiaux = new();
     public readonly List<MatiereModele?> Matieres = new();
+    public readonly List<float[]?> Fines = new(); // @fines
     public readonly List<byte[]> Images = new();
     public readonly List<Noeud> Noeuds = new();
     public int[] Racines = Array.Empty<int>();
@@ -1240,6 +1257,14 @@ public sealed class Modele3dHumalis
             Primitives.Add(l.EnumerateArray().Select(p => new Primitive(F(p.GetProperty("positions")), F(p.GetProperty("normales")), F(p.GetProperty("uvs")), Ent(p.GetProperty("indices")), p.TryGetProperty("articulations", out var j) ? F(j) : null, p.TryGetProperty("poids", out var w) ? F(w) : null, p.TryGetProperty("materiau", out var m) ? m.GetInt32() : -1, p.TryGetProperty("uvs2", out var u2) ? F(u2) : null)).ToList());
         foreach (var m in json.GetProperty("materiaux").EnumerateArray())
             Materiaux.Add(new Materiau(D(m, "couleur", new float[] { 1, 1, 1, 1 }), m.TryGetProperty("metal", out var me) ? (float)me.GetDouble() : 1, m.TryGetProperty("rugosite", out var ru) ? (float)ru.GetDouble() : 1, m.TryGetProperty("texture", out var t) ? t.GetInt32() : null, m.TryGetProperty("relief", out var rl) ? rl.GetInt32() : null, m.TryGetProperty("carteRugosite", out var rg) ? rg.GetInt32() : null));
+        // @fines:debut
+        foreach (var m in json.GetProperty("materiaux").EnumerateArray())
+        {
+            if (!m.TryGetProperty("vernis", out _) && !m.TryGetProperty("velours", out _) && !m.TryGetProperty("translucidite", out _)) { Fines.Add(null); continue; }
+            float N(string cle, double defaut) => m.TryGetProperty(cle, out var x) ? (float)x.GetDouble() : (float)defaut;
+            Fines.Add(Matiere3dHumalis.FinesDe(N("vernis", 0), N("rugositeVernis", ${RUGOSITE_VERNIS}), D(m, "couleurVelours", new float[] { 0, 0, 0 }), N("rugositeVelours", N("rugosite", 0.5)), N("translucidite", 0), N("epaisseur", 0.1), N("refraction", 1.5)));
+        }
+        // @fines:fin
         var champsMatiere = new[] { "lueur", "textureLueur", "occlusion", "alpha", "doubleFace", "transformations", "uv2" };
         foreach (var m in json.GetProperty("materiaux").EnumerateArray())
         {
@@ -1570,6 +1595,12 @@ public sealed class Scene3dHumalis : FrameworkElement
     private bool matiereEssayee;
     private ID3D11VertexShader? vsMatiere, vsMatierePeau, vsMatiereInstances, vsOmbreDecoupe, vsOmbreDecoupePeau, vsOmbreDecoupeInstances;
     private ID3D11PixelShader? psMatiere, psOmbreDecoupe;
+    // @fines:debut
+    // Les matières fines (palier R4) : le nuanceur « matière » choisi pour la scène, dans sa variante « fines ».
+    private string? sourcePsMatiere;
+    private ID3D11PixelShader? psMatiereFine;
+    private ID3D11Buffer? cbMatiereFine;
+    // @fines:fin
     private ID3D11InputLayout? dispositionMatiere, dispositionMatierePeau, dispositionMatiereInstances;
     private ID3D11Buffer? cbMatiere;
     private ID3D11BlendState? melange;
@@ -2622,6 +2653,7 @@ public sealed class Scene3dHumalis : FrameworkElement
             vsMatierePeau = appareil.CreateVertexShader(codeVsPeau.Span);
             vsMatiereInstances = appareil.CreateVertexShader(codeVsInstances.Span);
             psMatiere = appareil.CreatePixelShader(Compiler.Compile(source, "pixelsHumalis", "humalis", "ps_" + profil).Span);
+            sourcePsMatiere = source; // @fines
             // @indirecte:debut
             if (sondes is not null)
             {
@@ -2629,6 +2661,7 @@ public sealed class Scene3dHumalis : FrameworkElement
                 var sourceInd = realiste is not null ? ${JSON.stringify(versIndirecte(HLSL_MATIERE_HD, 'hlsl'))} : ${JSON.stringify(versIndirecte(HLSL_MATIERE, 'hlsl'))}; // @realiste
                 psMatiere.Dispose();
                 psMatiere = appareil.CreatePixelShader(Compiler.Compile(sourceInd, "pixelsHumalis", "humalis", "ps_" + profil).Span);
+                sourcePsMatiere = sourceInd; // @fines
             }
             // @indirecte:fin
             // @reflets:debut
@@ -2642,6 +2675,7 @@ public sealed class Scene3dHumalis : FrameworkElement
                 if (realiste is not null) sourceReflM = sondes is not null ? ${JSON.stringify(versEcran(versReflets(versIndirecte(HLSL_MATIERE_HD, 'hlsl'), 'hlsl'), 'hlsl'))} : ${JSON.stringify(versEcran(versReflets(HLSL_MATIERE_HD, 'hlsl'), 'hlsl'))}; // @indirecte // @realiste
                 psMatiere.Dispose();
                 psMatiere = appareil.CreatePixelShader(Compiler.Compile(sourceReflM, "pixelsHumalis", "humalis", "ps_" + profil).Span);
+                sourcePsMatiere = sourceReflM; // @fines
             }
             // @reflets:fin
             vsOmbreDecoupe = appareil.CreateVertexShader(Compiler.Compile(source, "ombreSommetsDecoupe", "humalis", "vs_" + profil).Span);
@@ -2700,10 +2734,33 @@ public sealed class Scene3dHumalis : FrameworkElement
         }
     }
 
+    // @fines:debut
+    /// <summary>Le nuanceur des matières fines (palier R4), tiré de celui de la matière choisi pour la scène, au premier besoin.</summary>
+    private bool PreparerFines()
+    {
+        PreparerMatiere();
+        if (psMatiereFine is not null) return true;
+        if (vsMatiere is null || sourcePsMatiere is null || appareil is null) return false;
+        try
+        {
+            psMatiereFine = appareil.CreatePixelShader(Compiler.Compile(Matiere3dHumalis.VersFines(sourcePsMatiere), "pixelsHumalis", "humalis", "ps_" + profilNuanceurs).Span);
+            cbMatiereFine = appareil.CreateBuffer(new BufferDescription(${TAILLE_MATIERE_FINE} * 16, BindFlags.ConstantBuffer));
+            return true;
+        }
+        catch (Exception erreur)
+        {
+            Console.Error.WriteLine("Humalis : le programme des matières fines ne se compile pas : " + erreur.Message);
+            return false;
+        }
+    }
+    // @fines:fin
     /// <summary>La matière d'un matériau écrit à la main (lueur, transparence, découpe) ; null s'il n'en a aucune.</summary>
     private Matiere3dHumalis? MatiereMain(Materiau3dJeu? mat, float[] couleur, string zone)
     {
-        if (mat is null || (mat.Lueur is null && mat.Transparence is null && !mat.Decoupe)) return null;
+        if (mat is null || (mat.Lueur is null && mat.Transparence is null && !mat.Decoupe)) return null; // @!fines
+        var fine = mat is not null && (mat.Vernis is not null || mat.Velours is not null || mat.Translucidite is not null); // @fines
+        if (mat is null || (mat.Lueur is null && mat.Transparence is null && !mat.Decoupe && !fine)) return null; // @fines
+        if (fine && !PreparerFines()) return null; // @fines
         PreparerMatiere();
         if (vsMatiere is null) return null;
         var force = (float)Math.Max(0, mat.Lueur ?? 0);
@@ -2712,13 +2769,19 @@ public sealed class Scene3dHumalis : FrameworkElement
         var mode = mat.Transparence is not null ? 2 : mat.Decoupe ? 1 : 0;
         var tex = mat.Texture is string nt ? TextureDe(nt, () => Medias.Adresse(nt) is Uri u ? File.ReadAllBytes(u.LocalPath) : null, null, zone) : null;
         var valeurs = Matiere3dHumalis.Remplir((float)Math.Max(0.0001, mat.Repetition), new Dictionary<string, float[]>(), new List<string>(), new[] { lumiere[0] * force, lumiere[1] * force, lumiere[2] * force }, false, 0, mode, mat.Decoupe ? 0.5f : 0, 1 - transparence);
+        if (fine) valeurs = valeurs.Concat(Matiere3dHumalis.FinesDe((float)Math.Max(0, Math.Min(1, mat.Vernis ?? 0)), ${RUGOSITE_VERNIS}f, new[] { couleur[0] * (float)Math.Max(0, Math.Min(1, mat.Velours ?? 0)), couleur[1] * (float)Math.Max(0, Math.Min(1, mat.Velours ?? 0)), couleur[2] * (float)Math.Max(0, Math.Min(1, mat.Velours ?? 0)) }, (float)(mat.Rugosite ?? 0.5), (float)Math.Max(0, Math.Min(1, mat.Translucidite ?? 0)), 0.1f, (float)(mat.Refraction ?? 1.5))).ToArray(); // @fines
         return new Matiere3dHumalis(valeurs, mode, true, tex, null, null);
     }
 
     /// <summary>La matière d'un matériau de modèle (.hmod version 2) ; null s'il n'en a aucune.</summary>
     private Matiere3dHumalis? MatiereModele(Modele3dHumalis modele, string nom, int indice, string zone)
     {
-        if (indice < 0 || indice >= modele.Matieres.Count || indice >= modele.Materiaux.Count || modele.Matieres[indice] is not Modele3dHumalis.MatiereModele mm) return null;
+        if (indice < 0 || indice >= modele.Matieres.Count || indice >= modele.Materiaux.Count || modele.Matieres[indice] is not Modele3dHumalis.MatiereModele mm) return null; // @!fines
+        var fines = indice >= 0 && indice < modele.Fines.Count ? modele.Fines[indice] : null; // @fines
+        var mm0 = indice >= 0 && indice < modele.Matieres.Count ? modele.Matieres[indice] : null; // @fines
+        if (indice < 0 || indice >= modele.Materiaux.Count || (mm0 is null && fines is null)) return null; // @fines
+        var mm = mm0 ?? new Modele3dHumalis.MatiereModele(null, 1, null, null, 1, null, 0.5f, false, new Dictionary<string, float[]>(), new List<string>()); // @fines
+        if (fines is not null && !PreparerFines()) return null; // @fines
         PreparerMatiere();
         if (vsMatiere is null) return null;
         var base0 = modele.Materiaux[indice];
@@ -2727,6 +2790,7 @@ public sealed class Scene3dHumalis : FrameworkElement
         var l = mm.Lueur ?? new float[] { 0, 0, 0 };
         var aTexLueur = mm.Lueur is not null && mm.TextureLueur is not null;
         var valeurs = Matiere3dHumalis.Remplir(1, mm.Transformations, mm.Uv2, new[] { l[0] * mm.ForceLueur, l[1] * mm.ForceLueur, l[2] * mm.ForceLueur }, aTexLueur, mm.Occlusion is not null ? mm.ForceOcclusion : 0, mode, mode == 1 ? mm.Seuil : 0, base0.Couleur.Length > 3 ? base0.Couleur[3] : 1);
+        if (fines is not null) valeurs = valeurs.Concat(fines).ToArray(); // @fines
         return new Matiere3dHumalis(valeurs, mode, mm.DoubleFace, Image("image", base0.Texture), aTexLueur ? Image("lueur", mm.TextureLueur) : null, Image("occlusion", mm.Occlusion));
     }
 
@@ -3206,7 +3270,8 @@ public sealed class Scene3dHumalis : FrameworkElement
                     }
                     if (code >= 10 && mt is not null)
                     {
-                        c.UpdateSubresource<float>(mt.Valeurs, cbMatiere!);
+                        c.UpdateSubresource<float>(mt.Valeurs, cbMatiere!); // @!fines
+                        c.UpdateSubresource<float>(mt.Fine ? mt.Valeurs[..${TAILLE_MATIERE * 4}] : mt.Valeurs, cbMatiere!); // @fines
                         c.PSSetConstantBuffer(4, cbMatiere);
                         c.PSSetShaderResource(0, (mt.Texture ?? blanc)!);
                         c.PSSetSampler(0, echantillon);
@@ -3462,18 +3527,25 @@ public sealed class Scene3dHumalis : FrameworkElement
             /// <summary>Les nuanceurs d'un dessin : ceux d'avant (0 formes, 1 peau, 2 instances), ou ceux de la matière (10 + genre), avec ses réglages et ses images.</summary>
             void Activer(int genre, Matiere3dHumalis? mt)
             {
-                var code = mt is null ? genre : 10 + genre;
+                var code = mt is null ? genre : 10 + genre; // @!fines
+                var code = mt is null ? genre : (mt.Fine ? 20 : 10) + genre; // @fines
                 if (pipeActif != code)
                 {
                     pipeActif = code;
-                    c.IASetInputLayout(code switch { 1 => dispositionPeau, 2 => dispositionInstances, 10 => dispositionMatiere, 11 => dispositionMatierePeau, 12 => dispositionMatiereInstances, _ => disposition });
-                    c.VSSetShader(code switch { 1 => vsPeau, 2 => vsInstances, 10 => vsMatiere, 11 => vsMatierePeau, 12 => vsMatiereInstances, _ => vs });
-                    c.PSSetShader(code >= 10 ? psMatiere : ps);
+                    c.IASetInputLayout(code switch { 1 => dispositionPeau, 2 => dispositionInstances, 10 => dispositionMatiere, 11 => dispositionMatierePeau, 12 => dispositionMatiereInstances, _ => disposition }); // @!fines
+                    c.IASetInputLayout(code switch { 1 => dispositionPeau, 2 => dispositionInstances, 10 or 20 => dispositionMatiere, 11 or 21 => dispositionMatierePeau, 12 or 22 => dispositionMatiereInstances, _ => disposition }); // @fines
+                    c.VSSetShader(code switch { 1 => vsPeau, 2 => vsInstances, 10 => vsMatiere, 11 => vsMatierePeau, 12 => vsMatiereInstances, _ => vs }); // @!fines
+                    c.VSSetShader(code switch { 1 => vsPeau, 2 => vsInstances, 10 or 20 => vsMatiere, 11 or 21 => vsMatierePeau, 12 or 22 => vsMatiereInstances, _ => vs }); // @fines
+                    c.PSSetShader(code >= 10 ? psMatiere : ps); // @!fines
+                    c.PSSetShader(code >= 20 ? psMatiereFine : code >= 10 ? psMatiere : ps); // @fines
                 }
                 if (mt is not null)
                 {
-                    c.UpdateSubresource<float>(mt.Valeurs, cbMatiere!);
-                    c.PSSetConstantBuffer(4, cbMatiere);
+                    c.UpdateSubresource<float>(mt.Valeurs, cbMatiere!); // @!fines
+                    c.PSSetConstantBuffer(4, cbMatiere); // @!fines
+                    var cbM = mt.Fine ? cbMatiereFine : cbMatiere; // @fines
+                    c.UpdateSubresource<float>(mt.Valeurs, cbM!); // @fines
+                    c.PSSetConstantBuffer(4, cbM); // @fines
                     c.PSSetShaderResource(9, (mt.Lueur ?? blanc)!);
                     c.PSSetShaderResource(10, (mt.Occlusion ?? blanc)!);
                 }
@@ -3980,6 +4052,7 @@ public sealed class Scene3dHumalis : FrameworkElement
         vuesOmbre = null;
         foreach (var vd in vuesDessus.Values) LibererVueDessus(vd);
         vuesDessus.Clear();
+        foreach (var d in new IDisposable?[] { psMatiereFine, cbMatiereFine }) d?.Dispose(); // @fines
         foreach (var d in new IDisposable?[] { vueCible, vueProfondeur, cible, copie, profondeur, ombreSrv, ombreTex, ombreVideSrv, ombreVideTex, cubeVideSrv, vs, vsPeau, vsInstances, ps, vsCiel, psCiel, vsOmbre, vsOmbrePeau, vsOmbreInstances, disposition, dispositionPeau, dispositionInstances, cbObjet, cbLumieres, cbCiel, cbOs, echantillon, echantillonOmbre, raster, rasterOmbre, rasterTerrain, rasterOmbreTerrain, rasterDecoupe, rasterTerrainDecoupe, vsCopie, psCopie, avecProfondeur, sansProfondeur, vsMatiere, vsMatierePeau, vsMatiereInstances, vsOmbreDecoupe, vsOmbreDecoupePeau, vsOmbreDecoupeInstances, psMatiere, psOmbreDecoupe, dispositionMatiere, dispositionMatierePeau, dispositionMatiereInstances, cbMatiere, melange, profondeurLecture, rasterSansDos, rasterSansFace, rasterSansDosDecoupe, rasterSansFaceDecoupe, blanc, normaleNeutre, ctx, appareil }) d?.Dispose();
         chaine?.Dispose(); // @realiste
         sondes?.Dispose(); // @indirecte

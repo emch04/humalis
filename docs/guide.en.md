@@ -1886,6 +1886,9 @@ page "patio" :
   the waves of the water. The direction is brought down to the ground; the force goes from 0 (calm) to 2 (storm). The
   foot of a model does not move, its top moves most; vertex colours painted in Blender (red) set what bends. Shadows
   bend with it.
+- Translucency is approximated: light wraps around the shape and comes back out towards the camera, dimmed by the
+  thickness; there is no true scattering under the surface (the softness of skin). Varnish keeps a fine roughness
+  (0.03); a Blender model's comes from its “Coat” layer.
 - Without these settings, a material keeps its rendering and its cost; an application that uses none of them
   produces the same code as before.
 

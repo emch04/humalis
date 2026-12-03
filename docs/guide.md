@@ -1862,6 +1862,9 @@ page "patio" :
   vagues de l'eau. La direction est ramenée sur le sol ; la force va de 0 (calme) à 2 (tempête). Le pied d'un modèle
   ne bouge pas, sa cime bouge le plus ; des couleurs de sommet peintes dans Blender (le rouge) règlent ce qui plie.
   Les ombres plient avec lui.
+- La translucidité est approchée : la lumière enveloppe la forme et ressort vers la caméra, atténuée par l'épaisseur ;
+  il n'y a pas de vraie diffusion sous la surface (le flou de la peau). Le vernis garde une rugosité fine (0,03) ;
+  celle d'un modèle de Blender vient de sa couche « Coat ».
 - Sans ces réglages, un matériau garde son rendu et son coût ; une application qui n'en emploie aucun produit le même
   code qu'avant.
 

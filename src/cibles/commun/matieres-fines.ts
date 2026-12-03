@@ -12,6 +12,8 @@
  * Un réglage à 0 ne change rien : la matière est alors exactement celle de R1.
  */
 
+import { TAILLE_MATIERE, traduireNuanceur } from './nuanceurs.js';
+
 /** La rugosité du vernis sans réglage (choix C15 : elle se règle dans Blender, clearcoatRoughnessFactor). */
 export const RUGOSITE_VERNIS = 0.03;
 
@@ -78,3 +80,74 @@ fn lumiereFineHumalis(f0: vec4f, f1: vec4f, f2: vec4f, f3: vec4f, n: vec3f, v: v
   return dessous + vernisHumalis(n, v, l, couleur, f0.x, f0.y) + veloursHumalis(n, v, l, couleur, f1.xyz, f1.w) + translucideHumalis(n, v, l, couleur, base, f2.x, f2.y);
 }
 `;
+
+/**
+ * Le reflet d'une matière fine : celui de R1 (ciel, carte du ciel ou lieu de reflets, déjà lu dans `env`), atténué par
+ * ce que renvoie le vernis, plus le reflet du vernis lu à sa propre rugosité (`envVernis`). Sans vernis, c'est
+ * exactement le reflet de R1. Et la part de l'ambiance (lumière indirecte comprise) que reçoivent le velours et la
+ * translucidité : `c` est la lumière ambiante déjà reçue par la surface (ambiance × base × occlusion).
+ */
+export const REFLET_FIN = `
+fn refletFinHumalis(f0: vec4f, n: vec3f, v: vec3f, base: vec3f, metal: f32, rugosite: f32, envBase: vec3f, envVernis: vec3f) -> vec3f {
+  let fv: f32 = fresnelVernisHumalis(max(dot(n, v), 0.0001), f0.x);
+  return refletEnvironnementHumalis(n, v, base, metal, rugosite, envBase) * (1.0 - fv) + envVernis * fv;
+}
+
+fn ambianteFineHumalis(c: vec3f, f1: vec4f, f2: vec4f) -> vec3f {
+  let velours: f32 = max(f1.x, max(f1.y, f1.z));
+  return c * (f2.x * 0.5 + velours * 0.2);
+}
+`;
+
+type LangueFine = 'glsl' | 'msl' | 'hlsl';
+
+/** Un remplacement de la variante « fines » : `un` (une fois exactement), `deux` (deux fois), `peut-etre` (0 ou 1 fois). */
+export interface RemplacementFin { avant: string; apres: string; fois: 'un' | 'deux' | 'peut-etre' }
+
+/**
+ * Les remplacements qui font d'un programme « matière » (R1, avec ou sans haute dynamique, lumière indirecte, lieux de
+ * reflets, reflets à l'écran) sa variante « fines » : la matière passe à 16 vec4, les deux appels de la lumière
+ * deviennent `lumiereFineHumalis`, le reflet `refletFinHumalis` (lu une seconde fois, à la rugosité du vernis), et
+ * l'ambiance gagne la part du velours et de la translucidité. Les passages cherchés existent dans toutes ces variantes :
+ * la même liste sert à la compilation (vérifiée, `versFines`) et aux moteurs, qui l'appliquent à l'exécution à la
+ * source qu'ils ont choisie (`appliquerFines`), sans multiplier les programmes écrits d'avance.
+ */
+export function remplacementsFines(langue: LangueFine): RemplacementFin[] {
+  // Les fonctions, après celles du programme (ECLAIRAGE et ATMOSPHERE sont déjà là).
+  const fonctions = traduireNuanceur(MATIERES_FINES + REFLET_FIN, langue).replace(/^\n/, '');
+  const M = (i: number) => (langue === 'msl' ? `matiere[${i}]` : `uMatiere[${i}]`);
+  const r: RemplacementFin[] = [];
+  if (langue === 'glsl') r.push({ avant: `uniform vec4 uMatiere[${TAILLE_MATIERE}];`, apres: `uniform vec4 uMatiere[${TAILLE_MATIERE_FINE}];`, fois: 'un' });
+  if (langue === 'hlsl') r.push({ avant: `float4 uMatiere[${TAILLE_MATIERE}];`, apres: `float4 uMatiere[${TAILLE_MATIERE_FINE}];`, fois: 'un' });
+  const ombre = { glsl: 'float calculerOmbreGl(', msl: 'static float calculerOmbreMsl(', hlsl: 'float calculerOmbreHlsl(' }[langue];
+  r.push({ avant: ombre, apres: `${fonctions}${ombre}`, fois: 'un' });
+  r.push({ avant: '  float facteurOmbre = ', apres: `  c += ambianteFineHumalis(c, ${M(13)}, ${M(14)});\n  float facteurOmbre = `, fois: 'un' });
+  r.push({ avant: 'c += lumiereHumalis(', apres: `c += lumiereFineHumalis(${M(12)}, ${M(13)}, ${M(14)}, ${M(15)}, `, fois: 'deux' });
+  const env = {
+    glsl: { avant: '    vec3 env = uModeEnv == 2\n', vernis: `    vec3 envVernis = uModeEnv == 2 ? decoderRgbmHumalis(textureLod(uReflets, refDir, ${M(12)}.y * 3.0)) : cielPhysiqueHumalis(refDir, uSoleilCiel, uNuagesCiel) * 0.45;\n`, lieux: 'env = refletsLieuxHumalis(env, vPosition, refDir, rugosite);', lieuxVernis: `envVernis = refletsLieuxHumalis(envVernis, vPosition, refDir, ${M(12)}.y);`, blanc: 'vec3(1.0)' },
+    msl: { avant: '    float3 env = modeEnv == 2\n', vernis: `    float3 envVernis = modeEnv == 2 ? decoderRgbmHumalis(reflets.sample(s, refDir, level(${M(12)}.y * 3.0f))) : cielPhysiqueHumalis(refDir, l.soleilCiel.xyz, l.brouillard.w) * 0.45f;\n`, lieux: 'env = refletsLieuxHumalis(env, e.monde, refDir, rugosite, lieux, lieu0, lieu1, s);', lieuxVernis: `envVernis = refletsLieuxHumalis(envVernis, e.monde, refDir, ${M(12)}.y, lieux, lieu0, lieu1, s);`, blanc: 'float3(1.0f)' },
+    hlsl: { avant: '    float3 env = modeEnv == 2\n', vernis: `    float3 envVernis = modeEnv == 2 ? decoderRgbmHumalis(uReflets.SampleLevel(uEchantillon, refDir, ${M(12)}.y * 3.0)) : cielPhysiqueHumalis(refDir, uSoleilCiel.xyz, uBrouillard.w) * 0.45;\n`, lieux: 'env = refletsLieuxHumalis(env, e.monde, refDir, rugosite);', lieuxVernis: `envVernis = refletsLieuxHumalis(envVernis, e.monde, refDir, ${M(12)}.y);`, blanc: 'float3(1.0, 1.0, 1.0)' },
+  }[langue];
+  r.push({ avant: env.avant, apres: `${env.vernis}${env.avant}`, fois: 'un' });
+  r.push({ avant: env.lieux, apres: `${env.lieux}\n    ${env.lieuxVernis}`, fois: 'peut-etre' });
+  r.push({ avant: 'refletEnvironnementHumalis(n, v, base, metal, rugosite, env)', apres: `refletFinHumalis(${M(12)}, n, v, base, metal, rugosite, env, envVernis)`, fois: 'un' });
+  // Les reflets à l'écran : le poids du reflet (pour une lumière de 1) compte aussi le vernis.
+  r.push({ avant: `refletEnvironnementHumalis(n, v, base, metal, rugosite, ${env.blanc})`, apres: `refletFinHumalis(${M(12)}, n, v, base, metal, rugosite, ${env.blanc}, ${env.blanc})`, fois: 'peut-etre' });
+  return r;
+}
+
+/** Applique les remplacements à chaque occurrence, sans rien vérifier : ce que font les moteurs à l'exécution. */
+export function appliquerFines(source: string, remplacements: readonly RemplacementFin[]): string {
+  return remplacements.reduce((s, { avant, apres }) => s.split(avant).join(apres), source);
+}
+
+/** La variante « fines » d'un programme « matière », vérifiée : un passage absent ou répété lève une erreur. */
+export function versFines(source: string, langue: LangueFine): string {
+  const remplacements = remplacementsFines(langue);
+  for (const { avant, fois } of remplacements) {
+    const n = source.split(avant).length - 1;
+    const attendu = fois === 'un' ? n === 1 : fois === 'deux' ? n === 2 : n <= 1;
+    if (!attendu) throw new Error(`nuanceur de matière fine (${langue}) : passage introuvable ou répété : ${avant.trim().slice(0, 60)}`);
+  }
+  return appliquerFines(source, remplacements);
+}

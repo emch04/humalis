@@ -1,3 +1,4 @@
+import { emploieLesMatieresFines } from '../commun/rendu-r4.js';
 import { utilisePersistance, utiliseXml } from '../../ri/actions.js';
 import { PERSISTANCE_SWIFT } from './persistance.js';
 import { XML_SWIFT } from './xml.js';
@@ -1343,7 +1344,7 @@ export function genererProjetApple(application: Application, options: OptionsApp
     'Humalis/Jeux.swift', 'Humalis/Jeux3D.swift', 'Humalis/Physique.swift', 'Humalis/Mesures.swift',
     'Humalis/CartesTuiles.swift', 'Humalis/Dessins3D.swift', 'Humalis/TexturesKtx2.swift', 'Humalis/Realiste.swift',
   ]);
-  for (const [chemin, contenu] of fichiersElements(tout, avecMesures)) ecrire(chemin, contenu);
+  for (const [chemin, contenu] of fichiersElements(tout, avecMesures, emploieLesMatieresFines(application, options.medias))) ecrire(chemin, contenu);
   // La physique (niveau 4 des jeux) : Humalis/Physique.swift, et Jolt compilé dans le paquet local JoltHumalis.
   const physique = /\b(PhysiqueHumalis|MondePhysiqueHumalis)\b/.test(tout);
   if (physique) {

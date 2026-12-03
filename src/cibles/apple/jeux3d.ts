@@ -4,12 +4,13 @@
  * celui de src/cibles/commun/nuanceurs.ts, traduit en MSL ; les modèles sont les .hmod convertis à la compilation.
  * Metal range la profondeur de 0 à 1 (OpenGL de -1 à 1) : seule la projection change.
  */
-import { traduireNuanceur, ECLAIRAGE, ATMOSPHERE, PEAU, INSTANCIATION, MATERIAU_RICHE, MATIERE, LUMIERES_MAX, OS_MAX, CIEL, CASCADES_OMBRES, TAILLE_OMBRE, remplacerUnique, remplacerTout } from '../commun/nuanceurs.js';
+import { traduireNuanceur, ECLAIRAGE, ATMOSPHERE, PEAU, INSTANCIATION, MATERIAU_RICHE, MATIERE, LUMIERES_MAX, OS_MAX, CIEL, CASCADES_OMBRES, TAILLE_MATIERE, TAILLE_OMBRE, remplacerUnique, remplacerTout } from '../commun/nuanceurs.js';
 import { MARGE_LOD, PORTEE_INSTANCES_DEFAUT } from '../commun/instances3d.js';
 import { FINIR_COPIE, FLOU_DEFAUT, versHauteDynamique } from '../commun/rendu-realiste.js';
 import { UNITES_SONDES, versIndirecte } from '../commun/lumiere-indirecte.js';
 import { mslSuitSoleil, BUDGET_SUIT, REGLAGES_SUIT, PONCTUELLES_SUIT, GROUPE_SUIT } from '../commun/suit-soleil.js';
 import { versEcran } from '../commun/reflets-ecran.js';
+import { RUGOSITE_VERNIS, remplacementsFines } from '../commun/matieres-fines.js';
 import { CASES_EAU, mslEau } from '../commun/eau.js';
 import { mslRayons } from '../commun/rayons.js';
 import { UNITES_LIEUX, versReflets } from '../commun/reflets.js';
@@ -480,6 +481,10 @@ struct Materiau3dJeu {
     var couleurLueur: String? = nil
     var transparence: Double? = nil
     var decoupe = false
+    var vernis: Double? = nil // @fines
+    var velours: Double? = nil // @fines
+    var translucidite: Double? = nil // @fines
+    var refraction: Double? = nil // @fines
 }
 
 // ─── Les matrices (par colonnes, comme le web) ───
@@ -542,6 +547,7 @@ final class Modele3dHumalis {
     var primitives: [[Primitive]] = []
     var materiaux: [(couleur: [Float], metal: Float, rugosite: Float, texture: Int?, relief: Int?, carteRugosite: Int?)] = []
     var matieres: [MatiereModele?] = []
+    var fines: [[SIMD4<Float>]?] = [] // @fines
     var images: [Data] = []
     var noeuds: [Noeud] = []
     var racines: [Int] = []
@@ -576,6 +582,14 @@ final class Modele3dHumalis {
             let transformations = (m["transformations"] as? [String: [Double]] ?? [:]).mapValues { $0.map { Float($0) } }
             return MatiereModele(lueur: (m["lueur"] as? [Double])?.map { Float($0) }, forceLueur: Float(m["forceLueur"] as? Double ?? 1), textureLueur: m["textureLueur"] as? Int, occlusion: m["occlusion"] as? Int, forceOcclusion: Float(m["forceOcclusion"] as? Double ?? 1), alpha: m["alpha"] as? String, seuil: Float(m["seuil"] as? Double ?? 0.5), doubleFace: m["doubleFace"] as? Bool ?? false, transformations: transformations, uv2: m["uv2"] as? [String] ?? [])
         }
+        // @fines:debut
+        fines = (json["materiaux"] as? [[String: Any]] ?? []).map { m in
+            guard m["vernis"] != nil || m["velours"] != nil || m["translucidite"] != nil else { return nil }
+            let n = { (cle: String, defaut: Double) -> Float in Float(m[cle] as? Double ?? defaut) }
+            let teinte = (m["couleurVelours"] as? [Double] ?? [0, 0, 0]).map { Float($0) }
+            return finesDe(vernis: n("vernis", 0), rugositeVernis: n("rugositeVernis", ${RUGOSITE_VERNIS}), teinte: SIMD3(teinte[0], teinte[1], teinte[2]), rugositeVelours: Float(m["rugositeVelours"] as? Double ?? m["rugosite"] as? Double ?? 0.5), translucidite: n("translucidite", 0), epaisseur: n("epaisseur", 0.1), refraction: n("refraction", 1.5))
+        }
+        // @fines:fin
         images = (json["images"] as? [[String: Any]] ?? []).map { im in
             let o = debut + (im["debut"] as? Int ?? 0)
             return octets.subdata(in: o..<(o + (im["longueur"] as? Int ?? 0)))
@@ -818,7 +832,18 @@ struct Matiere3dHumalis {
     var lueur: MTLTexture?
     var occlusion: MTLTexture?
     var decoupe: Bool { valeurs[11].z > 0 }
+    var fine: Bool { valeurs.count > ${TAILLE_MATIERE} } // @fines
 }
+// @fines:debut
+/// Les matières fines (palier R4) : les quatre vec4 de plus (12 à 15) — vernis (force, rugosité), velours (teinte,
+/// rugosité), translucidité (force, épaisseur), réfraction (indice, épaisseur).
+private func finesDe(vernis: Float, rugositeVernis: Float, teinte: SIMD3<Float>, rugositeVelours: Float, translucidite: Float, epaisseur: Float, refraction: Float) -> [SIMD4<Float>] {
+    [SIMD4(vernis, rugositeVernis, 0, 0), SIMD4(teinte.x, teinte.y, teinte.z, rugositeVelours), SIMD4(translucidite, epaisseur, 0, 0), SIMD4(refraction, epaisseur, 0, 0)]
+}
+/// Les remplacements de la variante « fines » (les mêmes que ceux vérifiés à la compilation de Humalis).
+private let finesMsl: [(String, String)] = [${remplacementsFines('msl').map((r) => `(${JSON.stringify(r.avant)}, ${JSON.stringify(r.apres)})`).join(', ')}]
+private func versFinesMsl(_ source: String) -> String { finesMsl.reduce(source) { $0.replacingOccurrences(of: $1.0, with: $1.1) } }
+// @fines:fin
 private let texturesMatiere = ["texture", "relief", "carteRugosite", "textureLueur", "occlusion"]
 private func remplirMatiere(rep: Float, transformations: [String: [Float]], uv2: [String], lueur: SIMD3<Float>, aTexLueur: Bool, forceOcclusion: Float, mode: Int, seuil: Float, alpha: Float) -> [SIMD4<Float>] {
     var v: [SIMD4<Float>] = []
@@ -1452,6 +1477,13 @@ final class DureesR3Humalis: @unchecked Sendable {
     private var dessinMelangePeau: MTLRenderPipelineState?
     private var dessinMelangeInstances: MTLRenderPipelineState?
     private var dessinOmbreDecoupe: MTLRenderPipelineState?
+    // @fines:debut
+    // Les matières fines (palier R4) : la bibliothèque « matière » choisie pour la scène, dans sa variante « fines ».
+    private var sourceMatiereChoisie: String?
+    private var sourceEcranChoisie: String?
+    private var finesEssayees = false
+    private var dessinsFins: [Int: MTLRenderPipelineState] = [:]
+    // @fines:fin
     private var dessinOmbreDecoupePeau: MTLRenderPipelineState?
     private var dessinOmbreDecoupeInstances: MTLRenderPipelineState?
     /// Les transparents testent la profondeur sans l'écrire.
@@ -1756,6 +1788,7 @@ final class DureesR3Humalis: @unchecked Sendable {
         }
         matiereEssayee = false
         dessinMatiere = nil
+        finesEssayees = false; dessinsFins = [:] // @fines
         lieuxReflets = true
     }
 
@@ -1907,6 +1940,7 @@ final class DureesR3Humalis: @unchecked Sendable {
         }
         matiereEssayee = false
         dessinMatiere = nil
+        finesEssayees = false; dessinsFins = [:] // @fines
         sondes = s
     }
 
@@ -1951,6 +1985,7 @@ final class DureesR3Humalis: @unchecked Sendable {
         // Les programmes « matière » (R1) déjà prêts sont refaits en haute dynamique au prochain besoin.
         matiereEssayee = false
         dessinMatiere = nil
+        finesEssayees = false; dessinsFins = [:] // @fines
         vuesDessus = [:]
         chaine = c
     }
@@ -1961,14 +1996,24 @@ final class DureesR3Humalis: @unchecked Sendable {
         if matiereEssayee { return dessinMatiere != nil }
         matiereEssayee = true
         do {
-            let bibliothequeMatiere = try appareil.makeLibrary(source: ${JSON.stringify(MSL_MATIERE)}, options: nil) // @!reflets // @!indirecte // @!realiste
-            let bibliothequeMatiere = try appareil.makeLibrary(source: chaine != nil ? ${JSON.stringify(MSL_MATIERE_HD)} : ${JSON.stringify(MSL_MATIERE)}, options: nil) // @!reflets // @!indirecte // @realiste
-            let bibliothequeMatiere = try appareil.makeLibrary(source: sondes != nil ? ${JSON.stringify(MSL_MATIERE_IND)} : ${JSON.stringify(MSL_MATIERE)}, options: nil) // @!reflets // @indirecte // @!realiste
-            let bibliothequeMatiere = try appareil.makeLibrary(source: sondes != nil ? (chaine != nil ? ${JSON.stringify(MSL_MATIERE_HD_IND)} : ${JSON.stringify(MSL_MATIERE_IND)}) : (chaine != nil ? ${JSON.stringify(MSL_MATIERE_HD)} : ${JSON.stringify(MSL_MATIERE)}), options: nil) // @!reflets // @indirecte // @realiste
-            let bibliothequeMatiere = try appareil.makeLibrary(source: ${JSON.stringify(versReflets(MSL_MATIERE, 'msl'))}, options: nil) // @reflets // @!indirecte // @!realiste
-            let bibliothequeMatiere = try appareil.makeLibrary(source: chaine != nil ? ${JSON.stringify(versReflets(MSL_MATIERE_HD, 'msl'))} : ${JSON.stringify(versReflets(MSL_MATIERE, 'msl'))}, options: nil) // @reflets // @!indirecte // @realiste
-            let bibliothequeMatiere = try appareil.makeLibrary(source: sondes != nil ? ${JSON.stringify(versReflets(MSL_MATIERE_IND, 'msl'))} : ${JSON.stringify(versReflets(MSL_MATIERE, 'msl'))}, options: nil) // @reflets // @indirecte // @!realiste
-            let bibliothequeMatiere = try appareil.makeLibrary(source: sondes != nil ? (chaine != nil ? ${JSON.stringify(versReflets(MSL_MATIERE_HD_IND, 'msl'))} : ${JSON.stringify(versReflets(MSL_MATIERE_IND, 'msl'))}) : (chaine != nil ? ${JSON.stringify(versReflets(MSL_MATIERE_HD, 'msl'))} : ${JSON.stringify(versReflets(MSL_MATIERE, 'msl'))}), options: nil) // @reflets // @indirecte // @realiste
+            let bibliothequeMatiere = try appareil.makeLibrary(source: ${JSON.stringify(MSL_MATIERE)}, options: nil) // @!fines // @!reflets // @!indirecte // @!realiste
+            let sourceMatiere = ${JSON.stringify(MSL_MATIERE)} // @fines // @!reflets // @!indirecte // @!realiste
+            let bibliothequeMatiere = try appareil.makeLibrary(source: chaine != nil ? ${JSON.stringify(MSL_MATIERE_HD)} : ${JSON.stringify(MSL_MATIERE)}, options: nil) // @!fines // @!reflets // @!indirecte // @realiste
+            let sourceMatiere = chaine != nil ? ${JSON.stringify(MSL_MATIERE_HD)} : ${JSON.stringify(MSL_MATIERE)} // @fines // @!reflets // @!indirecte // @realiste
+            let bibliothequeMatiere = try appareil.makeLibrary(source: sondes != nil ? ${JSON.stringify(MSL_MATIERE_IND)} : ${JSON.stringify(MSL_MATIERE)}, options: nil) // @!fines // @!reflets // @indirecte // @!realiste
+            let sourceMatiere = sondes != nil ? ${JSON.stringify(MSL_MATIERE_IND)} : ${JSON.stringify(MSL_MATIERE)} // @fines // @!reflets // @indirecte // @!realiste
+            let bibliothequeMatiere = try appareil.makeLibrary(source: sondes != nil ? (chaine != nil ? ${JSON.stringify(MSL_MATIERE_HD_IND)} : ${JSON.stringify(MSL_MATIERE_IND)}) : (chaine != nil ? ${JSON.stringify(MSL_MATIERE_HD)} : ${JSON.stringify(MSL_MATIERE)}), options: nil) // @!fines // @!reflets // @indirecte // @realiste
+            let sourceMatiere = sondes != nil ? (chaine != nil ? ${JSON.stringify(MSL_MATIERE_HD_IND)} : ${JSON.stringify(MSL_MATIERE_IND)}) : (chaine != nil ? ${JSON.stringify(MSL_MATIERE_HD)} : ${JSON.stringify(MSL_MATIERE)}) // @fines // @!reflets // @indirecte // @realiste
+            let bibliothequeMatiere = try appareil.makeLibrary(source: ${JSON.stringify(versReflets(MSL_MATIERE, 'msl'))}, options: nil) // @!fines // @reflets // @!indirecte // @!realiste
+            let sourceMatiere = ${JSON.stringify(versReflets(MSL_MATIERE, 'msl'))} // @fines // @reflets // @!indirecte // @!realiste
+            let bibliothequeMatiere = try appareil.makeLibrary(source: chaine != nil ? ${JSON.stringify(versReflets(MSL_MATIERE_HD, 'msl'))} : ${JSON.stringify(versReflets(MSL_MATIERE, 'msl'))}, options: nil) // @!fines // @reflets // @!indirecte // @realiste
+            let sourceMatiere = chaine != nil ? ${JSON.stringify(versReflets(MSL_MATIERE_HD, 'msl'))} : ${JSON.stringify(versReflets(MSL_MATIERE, 'msl'))} // @fines // @reflets // @!indirecte // @realiste
+            let bibliothequeMatiere = try appareil.makeLibrary(source: sondes != nil ? ${JSON.stringify(versReflets(MSL_MATIERE_IND, 'msl'))} : ${JSON.stringify(versReflets(MSL_MATIERE, 'msl'))}, options: nil) // @!fines // @reflets // @indirecte // @!realiste
+            let sourceMatiere = sondes != nil ? ${JSON.stringify(versReflets(MSL_MATIERE_IND, 'msl'))} : ${JSON.stringify(versReflets(MSL_MATIERE, 'msl'))} // @fines // @reflets // @indirecte // @!realiste
+            let bibliothequeMatiere = try appareil.makeLibrary(source: sondes != nil ? (chaine != nil ? ${JSON.stringify(versReflets(MSL_MATIERE_HD_IND, 'msl'))} : ${JSON.stringify(versReflets(MSL_MATIERE_IND, 'msl'))}) : (chaine != nil ? ${JSON.stringify(versReflets(MSL_MATIERE_HD, 'msl'))} : ${JSON.stringify(versReflets(MSL_MATIERE, 'msl'))}), options: nil) // @!fines // @reflets // @indirecte // @realiste
+            let sourceMatiere = sondes != nil ? (chaine != nil ? ${JSON.stringify(versReflets(MSL_MATIERE_HD_IND, 'msl'))} : ${JSON.stringify(versReflets(MSL_MATIERE_IND, 'msl'))}) : (chaine != nil ? ${JSON.stringify(versReflets(MSL_MATIERE_HD, 'msl'))} : ${JSON.stringify(versReflets(MSL_MATIERE, 'msl'))}) // @fines // @reflets // @indirecte // @realiste
+            sourceMatiereChoisie = sourceMatiere // @fines
+            let bibliothequeMatiere = try appareil.makeLibrary(source: sourceMatiere, options: nil) // @fines
             // Le second jeu d'UV voyage dans la même attache que le premier : un float4.
             let sommets = MTLVertexDescriptor()
             for (i, taille) in [(0, 3), (1, 3), (2, 4)] {
@@ -2011,8 +2056,12 @@ final class DureesR3Humalis: @unchecked Sendable {
             // @reflets:debut
             // Les reflets à l'écran (rendu réaliste sur Mac) : la matière des formes opaques, à trois sorties aussi.
             if !dessinsEcran.isEmpty { // @realiste
-                let bEcran = try appareil.makeLibrary(source: sondes != nil ? ${JSON.stringify(versEcran(versReflets(MSL_MATIERE_HD_IND, 'msl'), 'msl'))} : ${JSON.stringify(versEcran(versReflets(MSL_MATIERE_HD, 'msl'), 'msl'))}, options: nil) // @indirecte // @realiste
-                let bEcran = try appareil.makeLibrary(source: ${JSON.stringify(versEcran(versReflets(MSL_MATIERE_HD, 'msl'), 'msl'))}, options: nil) // @!indirecte // @realiste
+                let bEcran = try appareil.makeLibrary(source: sondes != nil ? ${JSON.stringify(versEcran(versReflets(MSL_MATIERE_HD_IND, 'msl'), 'msl'))} : ${JSON.stringify(versEcran(versReflets(MSL_MATIERE_HD, 'msl'), 'msl'))}, options: nil) // @!fines // @indirecte // @realiste
+                let sourceEcran = sondes != nil ? ${JSON.stringify(versEcran(versReflets(MSL_MATIERE_HD_IND, 'msl'), 'msl'))} : ${JSON.stringify(versEcran(versReflets(MSL_MATIERE_HD, 'msl'), 'msl'))} // @fines // @indirecte // @realiste
+                let bEcran = try appareil.makeLibrary(source: ${JSON.stringify(versEcran(versReflets(MSL_MATIERE_HD, 'msl'), 'msl'))}, options: nil) // @!fines // @!indirecte // @realiste
+                let sourceEcran = ${JSON.stringify(versEcran(versReflets(MSL_MATIERE_HD, 'msl'), 'msl'))} // @fines // @!indirecte // @realiste
+                sourceEcranChoisie = sourceEcran // @fines // @realiste
+                let bEcran = try appareil.makeLibrary(source: sourceEcran, options: nil) // @fines // @realiste
                 for (code, sommet, descripteur) in [(10, "sommetsHumalis", sommets), (11, "sommetsPeauHumalis", sommetsPeau), (12, "sommetsInstancesHumalis", sommets)] { // @realiste
                     let d = MTLRenderPipelineDescriptor() // @realiste
                     d.vertexFunction = bEcran.makeFunction(name: sommet) // @realiste
@@ -2036,6 +2085,69 @@ final class DureesR3Humalis: @unchecked Sendable {
         }
     }
 
+    // @fines:debut
+    /// Les pipelines des matières fines (palier R4) : ceux de la matière, tirés de la bibliothèque choisie pour la scène
+    /// (haute dynamique, lumière indirecte, lieux de reflets, reflets à l'écran) dans sa variante « fines ».
+    private func preparerFines() -> Bool {
+        guard preparerMatiere(), let sourceMatiereChoisie else { return false }
+        if finesEssayees { return !dessinsFins.isEmpty }
+        finesEssayees = true
+        do {
+            let bibliotheque = try appareil.makeLibrary(source: versFinesMsl(sourceMatiereChoisie), options: nil)
+            let sommets = MTLVertexDescriptor()
+            for (i, taille) in [(0, 3), (1, 3), (2, 4)] {
+                sommets.attributes[i].format = taille == 4 ? .float4 : .float3
+                sommets.attributes[i].bufferIndex = i
+                sommets.layouts[i].stride = taille * 4
+            }
+            let sommetsPeau = MTLVertexDescriptor()
+            for (i, taille) in [(0, 3), (1, 3), (2, 4), (3, 4), (4, 4)] {
+                sommetsPeau.attributes[i].format = taille == 4 ? .float4 : .float3
+                sommetsPeau.attributes[i].bufferIndex = i
+                sommetsPeau.layouts[i].stride = taille * 4
+            }
+            for (code, sommet, descripteur) in [(0, "sommetsHumalis", sommets), (1, "sommetsPeauHumalis", sommetsPeau), (2, "sommetsInstancesHumalis", sommets)] {
+                for melange in [false, true] {
+                    let d = MTLRenderPipelineDescriptor()
+                    d.vertexFunction = bibliotheque.makeFunction(name: sommet)
+                    d.fragmentFunction = bibliotheque.makeFunction(name: "pixelsHumalis")
+                    d.vertexDescriptor = descripteur
+                    d.colorAttachments[0].pixelFormat = .bgra8Unorm // @!realiste
+                    d.colorAttachments[0].pixelFormat = chaine != nil ? .rgba16Float : .bgra8Unorm // @realiste
+                    d.depthAttachmentPixelFormat = .depth32Float
+                    if melange {
+                        d.colorAttachments[0].isBlendingEnabled = true
+                        d.colorAttachments[0].sourceRGBBlendFactor = .sourceAlpha
+                        d.colorAttachments[0].destinationRGBBlendFactor = .oneMinusSourceAlpha
+                        d.colorAttachments[0].sourceAlphaBlendFactor = .one
+                        d.colorAttachments[0].destinationAlphaBlendFactor = .oneMinusSourceAlpha
+                    }
+                    dessinsFins[(melange ? 40 : 30) + code] = try appareil.makeRenderPipelineState(descriptor: d)
+                }
+            }
+            // @reflets:debut
+            // Les reflets à l'écran (rendu réaliste sur Mac) : les matières fines opaques écrivent aussi trois sorties.
+            if !dessinsEcran.isEmpty, let sourceEcranChoisie { // @realiste
+                let bEcran = try appareil.makeLibrary(source: versFinesMsl(sourceEcranChoisie), options: nil) // @realiste
+                for (code, sommet, descripteur) in [(30, "sommetsHumalis", sommets), (31, "sommetsPeauHumalis", sommetsPeau), (32, "sommetsInstancesHumalis", sommets)] { // @realiste
+                    let d = MTLRenderPipelineDescriptor() // @realiste
+                    d.vertexFunction = bEcran.makeFunction(name: sommet) // @realiste
+                    d.fragmentFunction = bEcran.makeFunction(name: "pixelsHumalis") // @realiste
+                    d.vertexDescriptor = descripteur // @realiste
+                    for k in 0..<3 { d.colorAttachments[k].pixelFormat = .rgba16Float } // @realiste
+                    d.depthAttachmentPixelFormat = .depth32Float // @realiste
+                    dessinsEcran[code] = try appareil.makeRenderPipelineState(descriptor: d) // @realiste
+                } // @realiste
+            } // @realiste
+            // @reflets:fin
+            return true
+        } catch {
+            print("Humalis : le programme des matières fines ne se compile pas : \(error)")
+            dessinsFins = [:]
+            return false
+        }
+    }
+    // @fines:fin
     /// Un cube, une sphère ou un plan avec les deux jeux d'UV (programmes « matière »).
     private func geometrieR1(_ genre: String) -> (MTLBuffer, MTLBuffer, MTLBuffer, MTLBuffer, Int)? {
         if let g = geometriesR1[genre] { return g }
@@ -2047,25 +2159,34 @@ final class DureesR3Humalis: @unchecked Sendable {
 
     /// La matière d'un matériau écrit à la main (lueur, transparence, découpe) ; nil s'il n'en a aucune.
     private func matiereMain(_ mat: Materiau3dJeu?, _ couleur: SIMD3<Float>, _ zone: String) -> Matiere3dHumalis? {
-        guard let mat, mat.lueur != nil || mat.transparence != nil || mat.decoupe, preparerMatiere() else { return nil }
+        guard let mat, mat.lueur != nil || mat.transparence != nil || mat.decoupe, preparerMatiere() else { return nil } // @!fines
+        guard let mat, mat.lueur != nil || mat.transparence != nil || mat.decoupe || mat.vernis != nil || mat.velours != nil || mat.translucidite != nil, preparerMatiere() else { return nil } // @fines
+        let fine = mat.vernis != nil || mat.velours != nil || mat.translucidite != nil // @fines
+        if fine && !preparerFines() { return nil } // @fines
         let force = Float(max(0, mat.lueur ?? 0))
         let lumiere = mat.couleurLueur != nil ? lineaire(mat.couleurLueur, couleur) : couleur
         let transparence = Float(max(0, min(1, mat.transparence ?? 0)))
         let mode = mat.transparence != nil ? 2 : (mat.decoupe ? 1 : 0)
         let tex = mat.texture.flatMap { nom in texture(nom, { Bundle.main.url(forResource: nom, withExtension: nil).flatMap { try? Data(contentsOf: $0) } }, nil, zone) }
-        return Matiere3dHumalis(valeurs: remplirMatiere(rep: Float(max(0.0001, mat.repetition)), transformations: [:], uv2: [], lueur: lumiere * force, aTexLueur: false, forceOcclusion: 0, mode: mode, seuil: mat.decoupe ? 0.5 : 0, alpha: 1 - transparence), mode: mode, doubleFace: true, texture: tex, lueur: nil, occlusion: nil)
+        return Matiere3dHumalis(valeurs: remplirMatiere(rep: Float(max(0.0001, mat.repetition)), transformations: [:], uv2: [], lueur: lumiere * force, aTexLueur: false, forceOcclusion: 0, mode: mode, seuil: mat.decoupe ? 0.5 : 0, alpha: 1 - transparence), mode: mode, doubleFace: true, texture: tex, lueur: nil, occlusion: nil) // @!fines
+        let fines = fine ? finesDe(vernis: Float(max(0, min(1, mat.vernis ?? 0))), rugositeVernis: ${RUGOSITE_VERNIS}, teinte: couleur * Float(max(0, min(1, mat.velours ?? 0))), rugositeVelours: Float(mat.rugosite ?? 0.5), translucidite: Float(max(0, min(1, mat.translucidite ?? 0))), epaisseur: 0.1, refraction: Float(mat.refraction ?? 1.5)) : [] // @fines
+        return Matiere3dHumalis(valeurs: remplirMatiere(rep: Float(max(0.0001, mat.repetition)), transformations: [:], uv2: [], lueur: lumiere * force, aTexLueur: false, forceOcclusion: 0, mode: mode, seuil: mat.decoupe ? 0.5 : 0, alpha: 1 - transparence) + fines, mode: mode, doubleFace: true, texture: tex, lueur: nil, occlusion: nil) // @fines
     }
 
     /// La matière d'un matériau de modèle (.hmod version 2) ; nil s'il n'en a aucune.
     private func matiereModele(_ modele: Modele3dHumalis, _ nom: String, _ indice: Int, _ zone: String) -> Matiere3dHumalis? {
-        guard indice >= 0, indice < modele.matieres.count, indice < modele.materiaux.count, let mm = modele.matieres[indice], preparerMatiere() else { return nil }
+        guard indice >= 0, indice < modele.matieres.count, indice < modele.materiaux.count, let mm = modele.matieres[indice], preparerMatiere() else { return nil } // @!fines
+        let fines = indice >= 0 && indice < modele.fines.count ? modele.fines[indice] : nil // @fines
+        guard indice >= 0, indice < modele.matieres.count, indice < modele.materiaux.count, let mm = modele.matieres[indice] ?? (fines != nil ? Modele3dHumalis.MatiereModele(lueur: nil, forceLueur: 1, textureLueur: nil, occlusion: nil, forceOcclusion: 1, alpha: nil, seuil: 0.5, doubleFace: false, transformations: [:], uv2: []) : nil), preparerMatiere() else { return nil } // @fines
+        if fines != nil && !preparerFines() { return nil } // @fines
         let base = modele.materiaux[indice]
         func image(_ idx: Int?) -> MTLTexture? { idx.flatMap { i in texture("\(nom)#image\(i)", { i < modele.images.count ? modele.images[i] : nil }, nil, zone) } }
         let mode = mm.alpha == "melange" ? 2 : (mm.alpha == "decoupe" ? 1 : 0)
         let l = mm.lueur ?? [0, 0, 0]
         let aTexLueur = mm.lueur != nil && mm.textureLueur != nil
         let valeurs = remplirMatiere(rep: 1, transformations: mm.transformations, uv2: mm.uv2, lueur: SIMD3(l[0], l[1], l[2]) * mm.forceLueur, aTexLueur: aTexLueur, forceOcclusion: mm.occlusion != nil ? mm.forceOcclusion : 0, mode: mode, seuil: mode == 1 ? mm.seuil : 0, alpha: base.couleur.count > 3 ? base.couleur[3] : 1)
-        return Matiere3dHumalis(valeurs: valeurs, mode: mode, doubleFace: mm.doubleFace, texture: image(base.texture), lueur: aTexLueur ? image(mm.textureLueur) : nil, occlusion: image(mm.occlusion))
+        return Matiere3dHumalis(valeurs: valeurs, mode: mode, doubleFace: mm.doubleFace, texture: image(base.texture), lueur: aTexLueur ? image(mm.textureLueur) : nil, occlusion: image(mm.occlusion)) // @!fines
+        return Matiere3dHumalis(valeurs: valeurs + (fines ?? []), mode: mode, doubleFace: mm.doubleFace, texture: image(base.texture), lueur: aTexLueur ? image(mm.textureLueur) : nil, occlusion: image(mm.occlusion)) // @fines
     }
 
     private func tampon(_ g: (P: [Float], N: [Float], U: [Float], I: [UInt32])) -> (MTLBuffer, MTLBuffer, MTLBuffer, MTLBuffer, Int)? {
@@ -2886,7 +3007,8 @@ final class DureesR3Humalis: @unchecked Sendable {
         /// Le pipeline d'un dessin : celui d'avant (0 formes, 1 peau, 2 instances), ou celui de la matière (10 + genre),
         /// mélangé pour un transparent (20 + genre).
         func choisirPipeline(_ genre: Int, _ mt: Matiere3dHumalis?) {
-            let code = mt == nil ? genre : (mt!.mode == 2 ? 20 + genre : 10 + genre)
+            let code = mt == nil ? genre : (mt!.mode == 2 ? 20 + genre : 10 + genre) // @!fines
+            let code = mt == nil ? genre : (mt!.mode == 2 ? 20 + genre : 10 + genre) + (mt!.fine ? 20 : 0) // @fines
             guard pipeActif != code else { return }
             let etat: MTLRenderPipelineState?
             switch code {
@@ -2898,6 +3020,7 @@ final class DureesR3Humalis: @unchecked Sendable {
             case 12: etat = dessinMatiereInstances
             case 20: etat = dessinMelange
             case 21: etat = dessinMelangePeau
+            case 30...42: etat = dessinsFins[code] // @fines
             default: etat = dessinMelangeInstances
             }
             if ecranEnCours, let e = dessinsEcran[code] { encCourant.setRenderPipelineState(e); pipeActif = code; return } // @reflets // @realiste

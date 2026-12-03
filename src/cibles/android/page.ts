@@ -741,6 +741,10 @@ export class GenerateurPage implements HoteActions {
         m.couleurLueur ? `couleurLueur = ${this.valeurs.t(m.couleurLueur)}` : '',
         m.transparence ? `transparence = nombre(${this.valeurs.x(m.transparence)})` : '',
         m.decoupe ? 'decoupe = true' : '',
+        m.vernis ? `vernis = nombre(${this.valeurs.x(m.vernis)})` : '',
+        m.velours ? `velours = nombre(${this.valeurs.x(m.velours)})` : '',
+        m.translucidite ? `translucidite = nombre(${this.valeurs.x(m.translucidite)})` : '',
+        m.refraction ? `refraction = nombre(${this.valeurs.x(m.refraction)})` : '',
       ].filter(Boolean).join(', ')})`);
       const avecBandeau = Boolean(noeud.bandeauMesures || this.app.mesurer);
       const avecMesures = Boolean(avecBandeau || noeud.mesurer);

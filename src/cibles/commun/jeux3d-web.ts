@@ -20,6 +20,7 @@ import { FLOU_DEFAUT, GLSL_CIEL_PIXELS_HD, GLSL_COPIE_PIXELS_HD, GLSL_PIXELS_HD,
 import { UNITES_SONDES, filtrerAccroche, versIndirecte } from './lumiere-indirecte.js';
 import { wgslSuitSoleil, BUDGET_SUIT, REGLAGES_SUIT, PONCTUELLES_SUIT, GROUPE_SUIT } from './suit-soleil.js';
 import { versEcran } from './reflets-ecran.js';
+import { RUGOSITE_VERNIS, TAILLE_MATIERE_FINE, remplacementsFines } from './matieres-fines.js';
 import { nomLumiereScene } from '../../ri/lumiere/hlum.js';
 import { CASES_EAU, GLSL_EAU_PIXELS, GLSL_EAU_PIXELS_HD, GLSL_EAU_SOMMETS } from './eau.js';
 import { GLSL_RAYONS_PIXELS, glslRayonsComposition } from './rayons.js';
@@ -795,7 +796,8 @@ function programme(gl, sommets, pixels) {
   const u = {};
   const n = gl.getProgramParameter(p, gl.ACTIVE_UNIFORMS);
   for (let i = 0; i < n; i++) { const nom = gl.getActiveUniform(p, i).name.replace(/\[0\]$/, ''); u[nom] = gl.getUniformLocation(p, nom); }
-  return { p, u };
+  return { p, u }; // @!fines
+  return { p, u, sommets, pixels }; // @fines
 }
 function tamponDe(gl, g) {
   const vao = gl.createVertexArray();
@@ -838,15 +840,48 @@ function estMatiereMain(mat) {
 }
 /** Les ${TAILLE_MATIERE} vec4 de la matière (même ordre que nuanceurs.ts) : UV de chaque texture, lueur, occlusion, alpha. */
 function remplirMatiere(o) {
-  const v = new Float32Array(${TAILLE_MATIERE * 4});
+  const v = new Float32Array(${TAILLE_MATIERE * 4}); // @!fines
+  const v = new Float32Array(o.fines ? ${TAILLE_MATIERE_FINE * 4} : ${TAILLE_MATIERE * 4}); // @fines
   TEXTURES_MATIERE.forEach((nom, k) => {
     const t = o.transformations?.[nom] ?? [o.rep, 0, 0, 0, o.rep, 0];
     v.set([t[0], t[1], t[2], o.uv2?.includes(nom) ? 1 : 0, t[3], t[4], t[5], 0], k * 8);
   });
   v.set([o.lueur[0], o.lueur[1], o.lueur[2], o.aTexLueur ? 1 : 0], 40);
   v.set([o.forceOcclusion, o.mode, o.seuil, o.alpha], 44);
+  if (o.fines) v.set(o.fines, ${TAILLE_MATIERE * 4}); // @fines
   return v;
 }
+// @fines:debut
+// Les matières fines (palier R4) : vernis, velours, translucidité. Leurs programmes sont ceux de la matière (R1) que la
+// scène a choisis (haute dynamique, lumière indirecte, lieux de reflets, reflets à l'écran), passés par les
+// remplacements de la variante « fines », au premier matériau qui en a besoin.
+const FINES_GLSL = ${chaine('§FINES_GLSL§')};
+function finesGlsl(source) {
+  return FINES_GLSL.reduce((s, [avant, apres]) => s.split(avant).join(apres), source);
+}
+/** Vrai si un matériau écrit à la main porte un vernis, un velours ou une translucidité (phrase 71). */
+function estFineMain(mat) {
+  return !!mat && (mat.vn !== undefined || mat.ve !== undefined || mat.tl !== undefined);
+}
+/** Vrai si un matériau d'un modèle (.hmod version 3) porte un vernis, un velours ou une translucidité. */
+function estFineModele(mat) {
+  return !!mat && (mat.vernis !== undefined || mat.velours !== undefined || mat.translucidite !== undefined);
+}
+/** Les quatre vec4 de plus (12 à 15) : vernis (force, rugosité), velours (teinte, rugosité), translucidité (force, épaisseur), réfraction (indice, épaisseur). */
+function finesDe(vernis, rugositeVernis, teinte, rugositeVelours, translucidite, epaisseur, refraction) {
+  return [vernis, rugositeVernis, 0, 0, teinte[0], teinte[1], teinte[2], rugositeVelours, translucidite, epaisseur, 0, 0, refraction, epaisseur, 0, 0];
+}
+/** Les programmes « fins » d'une matière, refaits si la scène a changé ceux de la matière (lieux, sondes). */
+function matiereFine(gl, mx) {
+  if (mx.fine?.de !== mx.formes) {
+    const fin = (q) => programme(gl, q.sommets, finesGlsl(q.pixels));
+    mx.fine = { de: mx.formes, formes: fin(mx.formes), formesPeau: fin(mx.formesPeau), formesInst: fin(mx.formesInst), ombre: mx.ombre, ombrePeau: mx.ombrePeau, ombreInst: mx.ombreInst };
+    const i = gl.getUniformBlockIndex(mx.fine.formesPeau.p, 'OsHumalis');
+    if (i !== gl.INVALID_INDEX) gl.uniformBlockBinding(mx.fine.formesPeau.p, i, 0);
+  }
+  return mx.fine;
+}
+// @fines:fin
 /** Les UV des programmes « matière » : les deux jeux à la suite (u, v, u2, v2) ; le second reprend le premier s'il manque. */
 function uv4De(U, U2) {
   const n = Math.floor(U.length / 2);
@@ -1796,8 +1831,11 @@ function dessiner(m, etat, options, listeBrute, toile) {
   // La matière (palier R1) : null pour un matériau sans lueur, occlusion, alpha, double face ni UV déplacées, qui garde
   // les programmes d'avant. Sinon les ${TAILLE_MATIERE} vec4 du programme « matière », son mode d'alpha et ses textures.
   const matiereMain = (mat, couleurLin, zone) => {
-    if (!estMatiereMain(mat)) return null;
-    const mx = m.preparerMatiere();
+    if (!estMatiereMain(mat)) return null; // @!fines
+    const fine = estFineMain(mat); // @fines
+    if (!estMatiereMain(mat) && !fine) return null; // @fines
+    const mx = m.preparerMatiere(); // @!fines
+    const mx = fine ? matiereFine(gl, m.preparerMatiere()) : m.preparerMatiere(); // @fines
     const force = Math.max(0, nombre(mat.lu, 0));
     const lumiere = mat.lc !== undefined ? lineaire(mat.lc, couleurLin) : couleurLin;
     const transparence = mat.tr !== undefined ? clamp(nombre(mat.tr, 0), 0, 1) : 0;
@@ -1805,11 +1843,15 @@ function dessiner(m, etat, options, listeBrute, toile) {
     const mode = mat.tr !== undefined ? 2 : mat.dc ? 1 : 0;
     if (mat.t) m.acquerirRessource(zone, 'textures', mat.t);
     const tex = mat.t ? m.texture(mat.t, mat.t, m.blanc, zone) : null;
-    return { mx, mode, doubleFace: true, tex, texLueur: null, occlusion: null, v: remplirMatiere({ rep, lueur: lumiere.map((c) => c * force), aTexLueur: false, forceOcclusion: 0, mode, seuil: mat.dc ? 0.5 : 0, alpha: 1 - transparence }) };
+    return { mx, mode, doubleFace: true, tex, texLueur: null, occlusion: null, v: remplirMatiere({ rep, lueur: lumiere.map((c) => c * force), aTexLueur: false, forceOcclusion: 0, mode, seuil: mat.dc ? 0.5 : 0, alpha: 1 - transparence }) }; // @!fines
+    return { mx, mode, doubleFace: true, tex, texLueur: null, occlusion: null, v: remplirMatiere({ rep, lueur: lumiere.map((c) => c * force), aTexLueur: false, forceOcclusion: 0, mode, seuil: mat.dc ? 0.5 : 0, alpha: 1 - transparence, fines: fine ? finesDe(clamp(nombre(mat.vn, 0), 0, 1), ${RUGOSITE_VERNIS}, couleurLin.map((c) => c * clamp(nombre(mat.ve, 0), 0, 1)), mat.r !== undefined ? nombre(mat.r, 0.5) : 0.5, clamp(nombre(mat.tl, 0), 0, 1), 0.1, nombre(mat.rf, 1.5)) : null }) }; // @fines
   };
   const matiereModele = (mat, adresse, modele, zone) => {
-    if (!estMatiereModele(mat)) return null;
-    const mx = m.preparerMatiere();
+    if (!estMatiereModele(mat)) return null; // @!fines
+    const fine = estFineModele(mat); // @fines
+    if (!estMatiereModele(mat) && !fine) return null; // @fines
+    const mx = m.preparerMatiere(); // @!fines
+    const mx = fine ? matiereFine(gl, m.preparerMatiere()) : m.preparerMatiere(); // @fines
     const image = (idx) => {
       if (idx === undefined) return null;
       const cle = adresse + '#image' + idx;
@@ -1823,7 +1865,8 @@ function dessiner(m, etat, options, listeBrute, toile) {
     return {
       mx, mode, doubleFace: mat.doubleFace === true,
       tex: image(mat.texture), texLueur: aTexLueur ? image(mat.textureLueur) : null, occlusion: image(mat.occlusion),
-      v: remplirMatiere({ rep: 1, transformations: mat.transformations, uv2: mat.uv2, lueur, aTexLueur, forceOcclusion: mat.occlusion !== undefined ? (mat.forceOcclusion ?? 1) : 0, mode, seuil: mode === 1 ? (mat.seuil ?? 0.5) : 0, alpha: mat.couleur?.[3] ?? 1 }),
+      v: remplirMatiere({ rep: 1, transformations: mat.transformations, uv2: mat.uv2, lueur, aTexLueur, forceOcclusion: mat.occlusion !== undefined ? (mat.forceOcclusion ?? 1) : 0, mode, seuil: mode === 1 ? (mat.seuil ?? 0.5) : 0, alpha: mat.couleur?.[3] ?? 1 }), // @!fines
+      v: remplirMatiere({ rep: 1, transformations: mat.transformations, uv2: mat.uv2, lueur, aTexLueur, forceOcclusion: mat.occlusion !== undefined ? (mat.forceOcclusion ?? 1) : 0, mode, seuil: mode === 1 ? (mat.seuil ?? 0.5) : 0, alpha: mat.couleur?.[3] ?? 1, fines: fine ? finesDe(mat.vernis ?? 0, mat.rugositeVernis ?? ${RUGOSITE_VERNIS}, mat.couleurVelours ?? [0, 0, 0], mat.rugositeVelours ?? mat.rugosite ?? 0.5, mat.translucidite ?? 0, mat.epaisseur ?? 0.1, mat.refraction ?? 1.5) : null }), // @fines
     };
   };
   /** La passe d'ombre d'un matériau découpé : l'alpha de son image et le seuil. */
@@ -3321,6 +3364,7 @@ export function scene3dHumalis(toile, options) {
   .replaceAll(JSON.stringify('§SOMMETS_PEAU_R1§'), JSON.stringify(GLSL_SOMMETS_PEAU_R1))
   .replaceAll(JSON.stringify('§SOMMETS_INSTANCES_R1§'), JSON.stringify(GLSL_SOMMETS_INSTANCES_R1))
   .replaceAll(JSON.stringify('§PIXELS_R1§'), JSON.stringify(GLSL_PIXELS_R1))
+  .replaceAll(JSON.stringify('§FINES_GLSL§'), JSON.stringify(remplacementsFines('glsl').map((r) => [r.avant, r.apres])))
   .replaceAll(JSON.stringify('§OMBRE_SOMMETS_DECOUPE§'), JSON.stringify(GLSL_OMBRE_SOMMETS_DECOUPE))
   .replaceAll(JSON.stringify('§OMBRE_SOMMETS_PEAU_DECOUPE§'), JSON.stringify(GLSL_OMBRE_SOMMETS_PEAU_DECOUPE))
   .replaceAll(JSON.stringify('§OMBRE_SOMMETS_INSTANCES_DECOUPE§'), JSON.stringify(GLSL_OMBRE_SOMMETS_INSTANCES_DECOUPE))
@@ -3345,9 +3389,9 @@ export function scene3dHumalis(toile, options) {
   .replaceAll(JSON.stringify('§PIXELS_HD_IND_REFL_ECRAN§'), JSON.stringify(versEcran(versReflets(versIndirecte(GLSL_PIXELS_HD, 'glsl'), 'glsl'), 'glsl')))
   .replaceAll(JSON.stringify('§PIXELS_R1_HD_IND_REFL_ECRAN§'), JSON.stringify(versEcran(versReflets(versIndirecte(GLSL_PIXELS_R1_HD, 'glsl'), 'glsl'), 'glsl')));
 
-export const JEUX3D_JS = filtrerAccroche(filtrerAccroche(filtrerAccroche(filtrerAccroche(filtrerAccroche(filtrerAccroche(filtrerRealiste(filtrerMesures(JEUX3D_JS_SOURCE, false), false), 'indirecte', false), 'suitsoleil', false), 'eau', false), 'rayons', false), 'reflets', false), 'r3mesures', false);
+export const JEUX3D_JS = filtrerAccroche(filtrerAccroche(filtrerAccroche(filtrerAccroche(filtrerAccroche(filtrerAccroche(filtrerAccroche(filtrerRealiste(filtrerMesures(JEUX3D_JS_SOURCE, false), false), 'indirecte', false), 'suitsoleil', false), 'eau', false), 'rayons', false), 'reflets', false), 'r3mesures', false), 'fines', false);
 /** Le module, avec ou sans les mesures (`// @mesures`), le rendu réaliste (`// @realiste`, R2) et la lumière indirecte (`// @indirecte`, R3). */
-export const jeux3dJs = (avecMesures = false, avecRealiste = false, avecIndirecte = false, avecEau = false, avecRayons = false, avecReflets = false, avecSuitSoleil = false): string => filtrerAccroche(filtrerAccroche(filtrerAccroche(filtrerAccroche(filtrerAccroche(filtrerAccroche(filtrerRealiste(filtrerMesures(JEUX3D_JS_SOURCE, avecMesures), avecRealiste), 'indirecte', avecIndirecte), 'suitsoleil', avecIndirecte && avecSuitSoleil), 'eau', avecEau || avecRayons), 'rayons', avecRayons), 'reflets', avecReflets), 'r3mesures', avecMesures && (avecIndirecte || avecEau || avecRayons || avecReflets));
+export const jeux3dJs = (avecMesures = false, avecRealiste = false, avecIndirecte = false, avecEau = false, avecRayons = false, avecReflets = false, avecSuitSoleil = false, avecFines = false): string => filtrerAccroche(filtrerAccroche(filtrerAccroche(filtrerAccroche(filtrerAccroche(filtrerAccroche(filtrerAccroche(filtrerRealiste(filtrerMesures(JEUX3D_JS_SOURCE, avecMesures), avecRealiste), 'indirecte', avecIndirecte), 'suitsoleil', avecIndirecte && avecSuitSoleil), 'eau', avecEau || avecRayons), 'rayons', avecRayons), 'reflets', avecReflets), 'r3mesures', avecMesures && (avecIndirecte || avecEau || avecRayons || avecReflets)), 'fines', avecFines);
 
 // ─── Les formes 3d en JavaScript ───
 
@@ -3477,6 +3521,10 @@ export function materiauxJs(materiaux: MateriauRI[] | undefined, t: TraduireJs, 
     m.couleurLueur ? `lc: ${t.x(m.couleurLueur)}` : '',
     m.transparence ? `tr: ${t.x(m.transparence)}` : '',
     m.decoupe ? 'dc: true' : '',
+    m.vernis ? `vn: ${t.x(m.vernis)}` : '',
+    m.velours ? `ve: ${t.x(m.velours)}` : '',
+    m.translucidite ? `tl: ${t.x(m.translucidite)}` : '',
+    m.refraction ? `rf: ${t.x(m.refraction)}` : '',
   ].filter(Boolean).join(', ')} }`).join(', ')} }`;
 }
 

@@ -115,3 +115,108 @@ describe('R4b — les matières fines dans les trois langues', () => {
     execFileSync(glslc!, ['--target-env=opengl', '-c', fichier, '-o', join(dossier, 'fines.spv')], { stdio: 'pipe' });
   });
 });
+
+// ─── La variante « fines » des programmes de pixels (choix C11 : une seule variante) ───
+import { ATMOSPHERE, GLSL_PIXELS, GLSL_PIXELS_R1 } from '../src/cibles/commun/nuanceurs.js';
+import { REFLET_FIN, remplacementsFines, versFines, appliquerFines } from '../src/cibles/commun/matieres-fines.js';
+import { GLSL_PIXELS_R1_HD } from '../src/cibles/commun/rendu-realiste.js';
+import { versIndirecte } from '../src/cibles/commun/lumiere-indirecte.js';
+import { versReflets } from '../src/cibles/commun/reflets.js';
+import { versEcran } from '../src/cibles/commun/reflets-ecran.js';
+import { MSL_MATIERE, MSL_MATIERE_HD } from '../src/cibles/apple/jeux3d.js';
+import { HLSL_MATIERE, HLSL_MATIERE_HD } from '../src/cibles/windows/jeux3d.js';
+
+describe('R4b — le reflet et l’ambiance des matières fines', () => {
+  const g = nuanceurEnJs<{
+    refletEnvironnementHumalis: (n: V, v: V, base: V, metal: number, rugosite: number, env: V) => V;
+    refletFinHumalis: (f0: V, n: V, v: V, base: V, metal: number, rugosite: number, env: V, envVernis: V) => V;
+    ambianteFineHumalis: (c: V, f1: V, f2: V) => V;
+  }>(ECLAIRAGE + ATMOSPHERE + MATIERES_FINES + REFLET_FIN);
+  it('sans vernis, le reflet est celui de R1 ; avec, la base cède au vernis ce qu’il renvoie', () => {
+    const v = dir(0.4), base = [0.6, 0.1, 0.1], env = [0.3, 0.5, 0.9], envV = [1, 1, 1];
+    const avant = g.refletEnvironnementHumalis(N, v, base, 0, 0.7, env);
+    g.refletFinHumalis(RIEN, N, v, base, 0, 0.7, env, envV).forEach((x, i) => expect(x).toBeCloseTo(avant[i]!, 12));
+    const fv = f.fresnelVernisHumalis(Math.cos(0.4), 1);
+    const verni = g.refletFinHumalis([1, RUGOSITE_VERNIS, 0, 0], N, v, base, 0, 0.7, env, envV);
+    verni.forEach((x, i) => expect(x).toBeCloseTo(avant[i]! * (1 - fv) + envV[i]! * fv, 9));
+  });
+  it('sans velours ni translucidité, aucune ambiance de plus', () => {
+    expect(g.ambianteFineHumalis([0.2, 0.3, 0.4], RIEN, RIEN)).toEqual([0, 0, 0]);
+    expect(g.ambianteFineHumalis([0.2, 0.3, 0.4], RIEN, [1, 0.1, 0, 0])[1]).toBeGreaterThan(0);
+  });
+});
+
+describe('R4b — la variante « fines » de chaque programme « matière »', () => {
+  const glsl: [string, string][] = [
+    ['R1', GLSL_PIXELS_R1], ['R1 HD', GLSL_PIXELS_R1_HD],
+    ['R1 indirecte', versIndirecte(GLSL_PIXELS_R1, 'glsl')], ['R1 HD indirecte', versIndirecte(GLSL_PIXELS_R1_HD, 'glsl')],
+    ['R1 lieux', versReflets(GLSL_PIXELS_R1, 'glsl')], ['R1 indirecte lieux', versReflets(versIndirecte(GLSL_PIXELS_R1, 'glsl'), 'glsl')],
+    ['R1 HD lieux', versReflets(GLSL_PIXELS_R1_HD, 'glsl')], ['R1 HD indirecte lieux', versReflets(versIndirecte(GLSL_PIXELS_R1_HD, 'glsl'), 'glsl')],
+    ['R1 HD lieux écran', versEcran(versReflets(GLSL_PIXELS_R1_HD, 'glsl'), 'glsl')],
+    ['R1 HD indirecte lieux écran', versEcran(versReflets(versIndirecte(GLSL_PIXELS_R1_HD, 'glsl'), 'glsl'), 'glsl')],
+  ];
+  const deriver = (s: string, l: 'msl' | 'hlsl', hd: string): [string, string][] => [
+    ['R1', s], ['R1 HD', hd], ['R1 indirecte', versIndirecte(s, l)], ['R1 HD indirecte', versIndirecte(hd, l)],
+    ['R1 lieux', versReflets(s, l)], ['R1 HD indirecte lieux', versReflets(versIndirecte(hd, l), l)],
+    ['R1 HD lieux écran', versEcran(versReflets(hd, l), l)], ['R1 HD indirecte lieux écran', versEcran(versReflets(versIndirecte(hd, l), l), l)],
+  ];
+  const msl = deriver(MSL_MATIERE, 'msl', MSL_MATIERE_HD);
+  const hlsl = deriver(HLSL_MATIERE, 'hlsl', HLSL_MATIERE_HD);
+  const toutes = [...glsl.map(([n, s]) => ['glsl', n, s] as const), ...msl.map(([n, s]) => ['msl', n, s] as const), ...hlsl.map(([n, s]) => ['hlsl', n, s] as const)];
+
+  for (const [langue, nom, source] of toutes) {
+    it(`${langue} ${nom} : les deux lumières, le reflet et l’ambiance passent par la matière fine`, () => {
+      const s = versFines(source, langue);
+      const m = langue === 'msl' ? 'matiere' : 'uMatiere';
+      expect(s.match(/c \+= lumiereFineHumalis\(/g)).toHaveLength(2);
+      expect(s).not.toMatch(/c \+= lumiereHumalis\(/);
+      expect(s).toContain(`lumiereFineHumalis(${m}[12], ${m}[13], ${m}[14], ${m}[15], `);
+      expect(s).not.toMatch(/refletEnvironnementHumalis\(n, v, base, metal, rugosite, env\)/);
+      expect(s).toMatch(/refletFinHumalis\(/);
+      expect(s).toMatch(/envVernis = /);
+      expect(s).toMatch(/ambianteFineHumalis\(c, /);
+      if (langue !== 'msl') expect(s).toMatch(/uMatiere\[16\];/);
+      if (nom.includes('lieux')) expect(s).toMatch(/envVernis = refletsLieuxHumalis\(envVernis, /);
+      // Le moteur applique les mêmes remplacements à l'exécution (sans vérification) : même résultat.
+      expect(appliquerFines(source, remplacementsFines(langue))).toBe(s);
+    });
+  }
+
+  it('un programme sans matière R1 est refusé clairement', () => {
+    expect(() => versFines(GLSL_PIXELS, 'glsl')).toThrow(/matière fine/);
+  });
+
+  const glslc = ['/opt/homebrew/bin/glslc', '/usr/local/bin/glslc'].find((c) => existsSync(c));
+  it.skipIf(!glslc)('glslc accepte chaque variante « fines » (GLSL, et HLSL par son frontal)', () => {
+    const dossier = mkdtempSync(join(process.env.TMPDIR ?? tmpdir(), 'fines-var-'));
+    glsl.forEach(([, s], i) => {
+      const fichier = join(dossier, `g${i}.frag`);
+      writeFileSync(fichier, versFines(s, 'glsl').replace('#version 300 es', '#version 310 es'));
+      execFileSync(glslc!, ['--target-env=opengl', '-fauto-map-locations', '-fauto-bind-uniforms', '-c', fichier, '-o', join(dossier, `g${i}.spv`)], { stdio: 'pipe' });
+    });
+    hlsl.forEach(([, s], i) => {
+      const fichier = join(dossier, `h${i}.hlsl`);
+      writeFileSync(fichier, versFines(s, 'hlsl'));
+      execFileSync(glslc!, ['-x', 'hlsl', '-fshader-stage=frag', '-fentry-point=pixelsHumalis', '-c', fichier, '-o', join(dossier, `h${i}.spv`)], { stdio: 'pipe' });
+    });
+  }, 60000);
+
+  const swift = process.platform === 'darwin' && (() => { try { execFileSync('xcrun', ['--find', 'swift'], { stdio: 'pipe' }); return true; } catch { return false; } })();
+  it.skipIf(!swift)('Metal compile chaque variante « fines » (makeLibrary sur ce Mac)', () => {
+    const dossier = mkdtempSync(join(process.env.TMPDIR ?? tmpdir(), 'fines-msl-'));
+    const fichiers = msl.map(([, s], i) => { const p = join(dossier, `m${i}.metal`); writeFileSync(p, versFines(s, 'msl')); return p; });
+    const script = join(dossier, 'compiler.swift');
+    writeFileSync(script, [
+      'import Metal',
+      'import Foundation',
+      'let appareil = MTLCreateSystemDefaultDevice()!',
+      'for chemin in CommandLine.arguments.dropFirst() {',
+      '  let source = try! String(contentsOfFile: chemin, encoding: .utf8)',
+      '  do { let bib = try appareil.makeLibrary(source: source, options: nil); _ = bib.makeFunction(name: "pixelsHumalis")! }',
+      '  catch { print("\\(chemin) : \\(error)"); exit(1) }',
+      '}',
+      'print("ok")',
+    ].join('\n'));
+    expect(execFileSync('xcrun', ['swift', script, ...fichiers], { stdio: 'pipe', timeout: 180000 }).toString()).toMatch(/ok/);
+  }, 200000);
+});

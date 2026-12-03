@@ -1,0 +1,102 @@
+// Le rendu réaliste, palier R4 : les moteurs des quatre cibles (web, Apple, Android, Windows). Une application sans
+// phrase de R4 garde son code (les empreintes de tests/rendu-r3-identite.test.ts le vérifient octet pour octet).
+import { describe, it, expect } from 'vitest';
+import { programme } from './analyse/aide.js';
+import { compiler } from '../src/compilateur.js';
+import { genererProjetMoteur } from '../src/cibles/moteur/projet.js';
+import { genererProjetApple } from '../src/cibles/apple/projet.js';
+import { genererProjetAndroid } from '../src/cibles/android/projet.js';
+import { genererProjetWindows } from '../src/cibles/windows/projet.js';
+import { GLSL_PIXELS_R1 } from '../src/cibles/commun/nuanceurs.js';
+import { versFines } from '../src/cibles/commun/matieres-fines.js';
+
+const src = (lignes: string[], materiaux: string[] = []) => programme(
+  'page "vitrine" :',
+  ...materiaux.map((m) => `>${m}`),
+  '>titre "Vitrine"',
+  '>scene 3d "vitrine" de 960 par 540 avec description "Une vitrine" :',
+  '>>camera a 0, 2, 8 regardant 0, 1, 0',
+  '>>lumiere du soleil venant de -0,4, -1, -0,3 avec intensite 3',
+  '>>plan a 0, 0, 0 de 12 par 12',
+  ...lignes.map((l) => `>>${l}`),
+);
+const appli = (lignes: string[], materiaux: string[] = []) => {
+  const r = compiler(src(lignes, materiaux));
+  expect(r.diagnostics.filter((d) => d.gravite === 'erreur').map((d) => d.message)).toEqual([]);
+  return r.application!;
+};
+const FINS = ['materiau "carrosserie" avec couleur "#b0141c" et metal 0,6 et rugosite 0,4 et vernis 1', 'materiau "tissu" avec couleur "#3b1f5c" et velours 0,8', 'materiau "feuille" avec couleur "#4a8a2c" et translucidite 0,5'];
+const FORMES = ['cube a 0, 1, 0 de 1 par 1 par 1 avec materiau "carrosserie"', 'sphere a 2, 1, 0 de rayon 0,5 avec materiau "tissu"', 'plan a -2, 1, 0 de 1 par 1 avec materiau "feuille"'];
+
+describe('R4b — web : les matières fines', () => {
+  const projet = (lignes: string[], materiaux: string[] = []) => genererProjetMoteur(appli(lignes, materiaux), { nom: 'vitrine', source: 'vitrine.humalis' });
+  const web = (lignes: string[], materiaux: string[] = []) => projet(lignes, materiaux).get('src/humalis/jeux3d.js') as string;
+  const a = (texte: string, motif: RegExp) => expect(motif.test(texte), String(motif)).toBe(true);
+  const pas = (texte: string, motif: RegExp) => expect(motif.test(texte), String(motif)).toBe(false);
+  it('sans matière fine : aucune trace de la variante', () => {
+    const js = web(['cube a 0, 1, 0 de 1 par 1 par 1 avec materiau "verre"'], ['materiau "verre" avec couleur "#ffffff" et transparence 0,5']);
+    pas(js, /finesGlsl|FINES_GLSL|matiereFine|estFineMain|@fines/);
+  });
+  it('avec vernis, velours, translucidité : les réglages voyagent, la variante « fines » est tirée des programmes de la scène', () => {
+    const f = projet(FORMES, FINS);
+    const js = f.get('src/humalis/jeux3d.js') as string;
+    const pages = [...f.entries()].filter(([c]) => !c.endsWith('jeux3d.js')).map(([, t]) => String(t)).join('\n');
+    a(pages, /vn: 1/);
+    a(pages, /ve: 0\.8/);
+    a(pages, /tl: 0\.5/);
+    a(js, /function matiereFine\(gl, mx\)/);
+    a(js, /return \{ p, u, sommets, pixels \};/);
+    pas(js, /@fines|@!fines/);
+    // Les remplacements embarqués, appliqués au programme « matière », donnent la variante vérifiée.
+    const tableau = /const FINES_GLSL = (\[.*\]);\n/.exec(js)![1]!;
+    const paires = JSON.parse(tableau) as [string, string][];
+    expect(paires.reduce((s, [a, b]) => s.split(a).join(b), GLSL_PIXELS_R1)).toBe(versFines(GLSL_PIXELS_R1, 'glsl'));
+  });
+});
+
+describe('R4b — Apple, Android, Windows : les matières fines', () => {
+  const a = (texte: string, motif: RegExp) => expect(motif.test(texte), String(motif)).toBe(true);
+  const pas = (texte: string, motif: RegExp) => expect(motif.test(texte), String(motif)).toBe(false);
+  const fichier = (f: Map<string, string | Uint8Array>, fin: string) => String([...f.entries()].find(([c]) => c.endsWith(fin))![1]);
+  const tout = (f: Map<string, string | Uint8Array>) => [...f.values()].map(String).join('\n');
+  const apple = (l: string[], m: string[] = []) => genererProjetApple(appli(l, m), { nom: 'vitrine', source: 'vitrine.humalis' } as never).fichiers;
+  const android = (l: string[], m: string[] = []) => genererProjetAndroid(appli(l, m), { nom: 'vitrine', source: 'vitrine.humalis' } as never).fichiers;
+  const windows = (l: string[], m: string[] = []) => genererProjetWindows(appli(l, m), { nom: 'vitrine', source: 'vitrine.humalis' }).fichiers;
+  const SANS: [string[], string[]] = [['cube a 0, 1, 0 de 1 par 1 par 1 avec materiau "verre"'], ['materiau "verre" avec couleur "#ffffff" et transparence 0,5']];
+
+  it('Apple : sans matière fine, rien ; avec, la bibliothèque « fines » tirée de celle de la scène et les réglages dans la page', () => {
+    pas(fichier(apple(...SANS), 'Jeux3D.swift'), /versFinesMsl|dessinsFins|preparerFines|@fines/);
+    const f = apple(FORMES, FINS);
+    const j = fichier(f, 'Jeux3D.swift');
+    a(j, /private func preparerFines\(\) -> Bool/);
+    a(j, /let bibliothequeMatiere = try appareil\.makeLibrary\(source: sourceMatiere, options: nil\)/);
+    a(j, /case 30\.\.\.42: etat = dessinsFins\[code\]/);
+    pas(j, /@fines|@!fines|@realiste|@reflets/);
+    a(tout(f), /vernis: 1(\.0)?[,)]/);
+    a(tout(f), /translucidite: 0\.5/);
+  });
+
+  it('Android : sans matière fine, rien ; avec, les programmes « fins » et les réglages dans la page', () => {
+    pas(fichier(android(...SANS), 'Jeux3D.kt'), /finesGlsl|preparerFines|formesR1Fin|@fines/);
+    const f = android(FORMES, FINS);
+    const j = fichier(f, 'Jeux3D.kt');
+    a(j, /private fun preparerFines\(\)/);
+    a(j, /sourcesProgrammes\[p\] = sommets to pixels/);
+    a(j, /if \(mt\.fine\) formesR1Fin else formesR1/);
+    pas(j, /@fines|@!fines/);
+    a(tout(f), /vernis = nombre\(/);
+    a(tout(f), /velours = nombre\(/);
+  });
+
+  it('Windows : sans matière fine, rien ; avec, le nuanceur « fin » et sa mémoire de 16 vec4', () => {
+    pas(fichier(windows(...SANS), 'Jeux3D.cs'), /VersFines|psMatiereFine|PreparerFines|@fines/);
+    const f = windows(FORMES, FINS);
+    const j = fichier(f, 'Jeux3D.cs');
+    a(j, /private bool PreparerFines\(\)/);
+    a(j, /new BufferDescription\(16 \* 16, BindFlags\.ConstantBuffer\)/);
+    a(j, /c\.PSSetShader\(code >= 20 \? psMatiereFine : code >= 10 \? psMatiere : ps\);/);
+    a(j, /double\? Refraction = null\n\);/);
+    pas(j, /@fines|@!fines/);
+    a(tout(f), /Vernis: 1/);
+  });
+});

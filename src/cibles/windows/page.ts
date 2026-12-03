@@ -553,6 +553,10 @@ export class GenerateurBloc implements HoteActions {
         m.couleurLueur ? `CouleurLueur: ${this.x.enTexte(m.couleurLueur)}` : '',
         m.transparence ? `Transparence: ${this.x.enNombre(m.transparence)}` : '',
         m.decoupe ? 'Decoupe: true' : '',
+        m.vernis ? `Vernis: ${this.x.enNombre(m.vernis)}` : '',
+        m.velours ? `Velours: ${this.x.enNombre(m.velours)}` : '',
+        m.translucidite ? `Translucidite: ${this.x.enNombre(m.translucidite)}` : '',
+        m.refraction ? `Refraction: ${this.x.enNombre(m.refraction)}` : '',
       ].filter(Boolean).join(', ')})`);
       this.dansScene3d = true;
       let lignes3d: string[];

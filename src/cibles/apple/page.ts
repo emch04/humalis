@@ -1887,6 +1887,10 @@ export class GenerateurPage implements HotePage {
         m.couleurLueur ? `couleurLueur: ${this.valeurs.texte(m.couleurLueur)}` : '',
         m.transparence ? `transparence: ${this.valeurs.nombre(m.transparence)}` : '',
         m.decoupe ? 'decoupe: true' : '',
+        m.vernis ? `vernis: ${this.valeurs.nombre(m.vernis)}` : '',
+        m.velours ? `velours: ${this.valeurs.nombre(m.velours)}` : '',
+        m.translucidite ? `translucidite: ${this.valeurs.nombre(m.translucidite)}` : '',
+        m.refraction ? `refraction: ${this.valeurs.nombre(m.refraction)}` : '',
       ].filter(Boolean).join(', ')})`);
       const avecBandeau = Boolean(noeud.bandeauMesures || this.app.mesurer);
       const avecMesures = Boolean(avecBandeau || noeud.mesurer);
