@@ -33,7 +33,7 @@ import { analyserFormeAtmosphere } from './atmosphere.js';
 import { analyserFormeTerrain, analyserValeurTerrain } from './terrain.js';
 import { analyserFormeInstances } from './instances.js';
 import { analyserFormeSon } from './son3d.js';
-import { analyserComparaisonZone, analyserFormeZone } from './zones.js';
+import { analyserComparaisonZone, analyserFormeZone, analyserValeurRepere } from './zones.js';
 import { analyserParDessus, analyserVueDessus, estParDessus, estVueDessus } from './par-dessus.js';
 import { analyserFormeNavigation, analyserValeurChemin } from './navigation3d.js';
 import { estLeMot } from './miseEnPage.js';
@@ -516,6 +516,8 @@ function lireManette(flux: FluxTokens): number {
 /** « axe horizontal de la manette [2] » : une valeur, ou undefined. */
 export function analyserValeurJeu(flux: FluxTokens, expression?: (flux: FluxTokens) => Expression): Expression | undefined {
   const token = flux.actuel();
+  const repere = analyserValeurRepere(flux);
+  if (repere) return repere;
   // Le niveau 4 : « vitesse de caisse », « ce que touche le rayon depuis … ».
   if (expression) {
     const outils = { expression, couleur: () => { throw new Error('pas de couleur ici'); } };

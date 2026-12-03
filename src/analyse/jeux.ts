@@ -13,6 +13,7 @@ import { parDessusHorsScene, placeHorsBloc, verifierBlocsParDessus, verifierVueD
 import { champsDuCorps, phrasePhysique, preparerPhysique, SCENES_PHYSIQUES, TYPE_RAYON } from './physique.js';
 import { GENRES_3D, forme3d, materiau as verifierMateriau } from './jeux3d.js';
 import { SANS_NAVIGATION, TYPE_CHEMIN } from './navigation3d.js';
+import { EXEMPLES_ZONES } from '../parser/zones.js';
 import { normaliser } from '../lexer/motsCles.js';
 import type { Hote } from './interactions.js';
 import { lireTouches } from './interactions.js';
@@ -57,6 +58,10 @@ export const TYPE_MESURES: TypeValeur = {
 export const SCENES_MESUREES = new WeakSet<Scene>();
 
 /** Les cartes de Tiled acceptées (format JSON). */
+/** « repere "depart" dans "village.hscene" » (phrase 53) : la place d'un repère dans le monde, et sa direction. */
+export const TYPE_REPERE: TypeValeur = { genre: 'fiche', champs: [{ nom: 'x', type: NOMBRE }, { nom: 'y', type: NOMBRE }, { nom: 'z', type: NOMBRE }, { nom: 'rotation', type: NOMBRE }] };
+const EXEMPLE_REPERE = EXEMPLES_ZONES.valeurRepere;
+
 export const EXTENSIONS_TUILES = /\.(tmj|json)$/i;
 
 /** L'identifiant d'une scène, le même pour l'analyse, la représentation intermédiaire et les cibles. */
@@ -106,7 +111,7 @@ export function boiteDe(type: TypeValeur): Boite {
 const en3d = (b: Boite) => b === 'boite' || b === 'sphere';
 
 const PHRASES_SCENE = 'rectangle, cercle, ligne, image, texte, camera, tuiles, animation, particules, avec pour chaque, si et variable';
-const PHRASES_SCENE_3D = 'camera, modele, modeles, cube, sphere, plan, terrain, zone, morceau, navigation, lumiere, ciel, brouillard, son, acoustique, un dessin écrit à la main, avec pour chaque, si et variable';
+const PHRASES_SCENE_3D = 'camera, modele, modeles, cube, sphere, plan, terrain, zone, morceau, decor, navigation, lumiere, ciel, brouillard, son, acoustique, un dessin écrit à la main, avec pour chaque, si et variable';
 
 /** « heros », « partie.heros » : la variable et le chemin des champs ; undefined pour une autre valeur. */
 function cheminDe(e: Expression): { nom: string; champs: string[] } | undefined {
@@ -160,6 +165,8 @@ export class JeuxDeLaPage {
   readonly terrains = new Set<string>();
   /** Les zones et morceaux déclarés dans les scènes 3d de la page (niveau 5E), par nom. */
   readonly zones = new Map<string, number>();
+  /** Les décors posés (niveau 6C), par fichier et place : la ligne. */
+  private readonly decors = new Map<string, number>();
   /** La ligne de la navigation de la page (niveau 5F) : une seule par page ; le nom de sa carte (« scene-x.hnav »). */
   navigation?: number;
   carteNavigation?: string;
@@ -179,7 +186,14 @@ export class JeuxDeLaPage {
               this.carteNavigation = `${idScene(i.nom)}.hnav`;
             }
           }
-          if (f.type === 'FormeScene' && (f.genre === 'zone' || f.genre === 'morceau') && f.nomZone) {
+          // Un décor (phrase 53) n'est pas une zone : le même fichier peut être posé à deux places, pas deux fois à la même.
+          if (f.type === 'FormeScene' && f.genre === 'morceau' && f.toujours) {
+            const place = [f.x, f.y, f.z].map((e) => (e?.type === 'Nombre' ? e.valeur : '?')).join(',');
+            const cle = `${f.fichier}@${place}`;
+            const deja = this.decors.get(cle);
+            if (deja !== undefined) this.hote.erreur(`ce décor est déjà posé à cette place (ligne ${deja}) : retirez une des deux lignes, ou donnez-lui une autre place.`, f.ligne);
+            else this.decors.set(cle, f.ligne);
+          } else if (f.type === 'FormeScene' && (f.genre === 'zone' || f.genre === 'morceau') && f.nomZone) {
             const deja = this.zones.get(f.nomZone);
             if (deja !== undefined) {
               this.hote.erreur(`la page a déjà une zone « ${f.nomZone} » (ligne ${deja}) : donnez-lui un autre nom.`, f.ligne);
@@ -646,6 +660,14 @@ export class JeuxDeLaPage {
         if (valeur.droite) this.point3d(valeur.droite, 'chemin depuis sentinelle vers voyageur', 'va vers');
         horsDeLaVue('chemin depuis … vers …');
         return TYPE_CHEMIN;
+      }
+      case 'repere': {
+        if (place.dansFonction) {
+          erreur(`« repere "${valeur.repere ?? ''}" dans "${valeur.fichier ?? ''}" » lit un fichier du jeu à la compilation : écrivez-le dans la page, pas dans une fonction.`, valeur.ligne);
+        } else if (!valeur.fichier || !/\.hscene$/i.test(valeur.fichier)) {
+          erreur(`« ${valeur.fichier ?? ''} » n’est pas un décor : un repère se lit dans un fichier .hscene. ${EXEMPLE_REPERE}`, valeur.ligne);
+        }
+        return TYPE_REPERE;
       }
       case 'zoneChargee': {
         if (place.dansFonction) {

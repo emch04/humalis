@@ -6,7 +6,7 @@
  */
 import { CASCADES_OMBRES, CIEL, GLSL_CIEL_PIXELS, GLSL_CIEL_SOMMETS, GLSL_COPIE_PIXELS, GLSL_COPIE_SOMMETS, GLSL_OMBRE_PIXELS, GLSL_OMBRE_PIXELS_DECOUPE, GLSL_OMBRE_SOMMETS, GLSL_OMBRE_SOMMETS_DECOUPE, GLSL_OMBRE_SOMMETS_INSTANCES, GLSL_OMBRE_SOMMETS_INSTANCES_DECOUPE, GLSL_OMBRE_SOMMETS_PEAU, GLSL_OMBRE_SOMMETS_PEAU_DECOUPE, GLSL_PIXELS, GLSL_PIXELS_R1, GLSL_SOMMETS, GLSL_SOMMETS_INSTANCES, GLSL_SOMMETS_INSTANCES_R1, GLSL_SOMMETS_PEAU, GLSL_SOMMETS_PEAU_R1, GLSL_SOMMETS_R1, LUMIERES_MAX, OS_MAX, TAILLE_MATIERE, TAILLE_OMBRE } from '../commun/nuanceurs.js';
 import { MARGE_LOD, PORTEE_INSTANCES_DEFAUT } from '../commun/instances3d.js';
-import { BUDGET_ENVOI_GPU_MS, BUDGET_ENVOI_GPU_OCTETS, MARGE_DECHARGEMENT_ZONE, SEUIL_TRANCHE_TEXTURE } from '../commun/zones3d.js';
+import { BUDGET_ENVOI_GPU_MS, BUDGET_ENVOI_GPU_OCTETS, MARGE_DECHARGEMENT_ZONE, RAYON_DECOR, SEUIL_TRANCHE_TEXTURE } from '../commun/zones3d.js';
 
 const texteKt = (t: string) => JSON.stringify(t).replace(/\$/g, '${"$"}');
 /** Un nombre écrit en Double pour Kotlin : 1 devient 1.0 (Math.pow n'accepte pas d'entier). */
@@ -83,6 +83,8 @@ data class Forme3dJeu(
     val son: String? = null, val volume: Double = 1.0, val ambiance: String? = null, val reverberation: Double? = null, val murs: Boolean = false,
     // Niveau 5E : monde par morceaux (zone et morceau .hscene, phrase 48).
     val nomZone: String? = null, val morceau: String? = null,
+    // Niveau 6C : un décor (« decor "village.hscene" ») est un morceau toujours chargé.
+    val toujours: Boolean = false,
     val corpsZone: (() -> List<Forme3dJeu>)? = null,
     val proprietaireZone: String = "__global__",
     // L'interface par-dessus une scène (I3) : la vue de dessus (genre « dessus », son rang dans k) et sa hauteur.
@@ -1249,8 +1251,9 @@ class Moteur3dHumalis(val largeur: Double, val hauteur: Double, val ciel: Boolea
                 continue
             }
             val nom = f.nomZone ?: ""
-            val rayon = max(0.001, f.r)
-            val dist = sqrt((ancre[0] - f.x) * (ancre[0] - f.x) + (ancre[1] - f.y) * (ancre[1] - f.y) + (ancre[2] - f.z) * (ancre[2] - f.z))
+            // Un décor (6C) : toujours chargé, quelle que soit la distance ; tant qu'il se charge, il retient toute la scène.
+            val rayon = if (f.toujours) ${doubleKt(RAYON_DECOR)} else max(0.001, f.r)
+            val dist = if (f.toujours) 0.0 else sqrt((ancre[0] - f.x) * (ancre[0] - f.x) + (ancre[1] - f.y) * (ancre[1] - f.y) + (ancre[2] - f.z) * (ancre[2] - f.z))
             val seuilDech = rayon + rayon * ${doubleKt(MARGE_DECHARGEMENT_ZONE)}
             var etat = zonesEtat[nom] ?: 0
             if (etat == 0) {
@@ -2479,7 +2482,7 @@ class Moteur3dHumalis(val largeur: Double, val hauteur: Double, val ciel: Boolea
             "sphere" -> doubleArrayOf(f.x, f.z, f.r * f.e, f.r * f.e)
             "mod", "veh", "perso" -> doubleArrayOf(f.x, f.z, f.e, f.e)
             "terrain" -> doubleArrayOf(f.x, f.z, f.l / 2, f.p / 2)
-            "zone", "morceau" -> doubleArrayOf(f.x, f.z, f.r, f.r)
+            "zone", "morceau" -> if (f.toujours) null else doubleArrayOf(f.x, f.z, f.r, f.r)
             else -> null
         }
     }

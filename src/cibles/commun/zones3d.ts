@@ -19,6 +19,11 @@ export const BUDGET_ENVOI_GPU_MS = 2.5;
 export const BUDGET_ENVOI_GPU_OCTETS = 512 * 1024;
 
 /** Au-delà de 256 Ko, une texture RGBA est envoyée au GPU en tranches horizontales sur plusieurs images. */
+/**
+ * Un décor (« decor "village.hscene" », 6C) se charge dès le départ et ne se décharge jamais ; tant qu'il se charge,
+ * sa sphère d'attente couvre toute la scène (les corps mobiles attendent qu'il soit posé avant de tomber).
+ */
+export const RAYON_DECOR = 1e9;
 export const SEUIL_TRANCHE_TEXTURE = 256 * 1024;
 
 export type EtatZone = 'dechargee' | 'chargement' | 'chargee';

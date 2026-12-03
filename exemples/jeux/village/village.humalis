@@ -1,0 +1,45 @@
+# Un village préparé dans l'éditeur de scène (étape 6C des jeux, phrase 53). Ses deux fichiers .hscene se modifient à
+# la souris avec « humalis editer exemples/jeux/village/village.humalis » ; le programme les pose par « decor » et lit
+# leurs repères par « repere … dans … » : le voyageur part de l'entrée du village et va de repère en repère.
+#   humalis lancer exemples/jeux/village/village.humalis
+
+page "village" :
+    materiau "herbe" avec texture "herbe.png" et repetition 40
+    materiau "pierre" avec couleur "#b9b2a6" et rugosite 0,85
+    materiau "sable" avec couleur "#c9b58c" et rugosite 0,92
+    materiau "tissu" avec couleur "#2f6db5" et rugosite 0,7
+    materiau "peau" avec couleur "#e8c39e" et rugosite 0,6
+
+    variable depart = repere "depart" dans "village.hscene"
+    variable etapes = [depart, repere "fontaine" dans "village.hscene", repere "clairiere" dans "bois.hscene"]
+    variable voyageur = fiche avec x depart.x et y 0 et z depart.z
+    variable numero = 2
+    variable cible = element 2 de etapes
+    variable arrivees = 0
+
+    titre "Le village"
+    texte "Le voyageur part de l'entrée du village et va de repère en repère. Étapes atteintes : {arrivees}."
+
+    scene 3d "village" de 960 par 540 avec description "Un village de maisons autour d'une fontaine, un bois de sapins à l'est ; un voyageur en bleu marche de repère en repère" :
+        ciel avec heure 16 et nuages 0,3
+        lumiere du soleil venant de 1, -1,6, -0,8 avec intensite 3 et ombres sur 80 metres
+        camera a voyageur.x + 14, 11, voyageur.z + 18 regardant voyageur.x, 1, voyageur.z
+        plan a 20, 0, -10 de 200 par 200 avec materiau "herbe"
+        decor "village.hscene"
+        decor "bois.hscene" a 60, 0, -30
+        cube a voyageur.x, 0,7, voyageur.z de 0,6 par 1,4 par 0,4 avec materiau "tissu"
+        sphere a voyageur.x, 1,6, voyageur.z de rayon 0,22 avec materiau "peau"
+
+    a chaque image :
+        variable dx = cible.x - voyageur.x
+        variable dz = cible.z - voyageur.z
+        variable d = racine de (dx * dx + dz * dz)
+        si d est superieur a 0,5 :
+            changer voyageur.x par voyageur.x + dx / d * 5 * ecart
+            changer voyageur.z par voyageur.z + dz / d * 5 * ecart
+        sinon :
+            changer arrivees par arrivees + 1
+            changer numero par numero + 1
+            si numero est superieur a 3 :
+                changer numero par 1
+            changer cible par element numero de etapes

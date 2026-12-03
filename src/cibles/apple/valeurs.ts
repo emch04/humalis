@@ -14,6 +14,7 @@ import type { Application, PartieVariable, PartiesTexte, Test, TypeChamp, TypeVa
 import { estCombine } from '../../ri/types.js';
 import { chaineSwift, cleJson, echapper, nomSwift, nomType } from './noms.js';
 import { nomDeLaCopie } from '../../ri/medias.js';
+import { repereNonLu } from '../../ri/jeux.js';
 
 const TEXTE: TypeValeur = { genre: 'texte' };
 const NOMBRE: TypeValeur = { genre: 'nombre' };
@@ -1205,6 +1206,8 @@ export class Valeurs {
       }
       case 'zoneChargee':
         return { code: `Camera3dHumalis.zoneChargee(${chaineSwift(v.zone ?? '')})`, type: BOOLEEN, opt: false };
+      case 'repere':
+        throw repereNonLu(v);
       // Le niveau 5F : les chemins (Humalis/Navigation3D.swift).
       case 'chemin': {
         const etape: TypeValeur = { genre: 'fiche', champs: ['x', 'y', 'z'].map((nom) => ({ nom, type: NOMBRE })) };

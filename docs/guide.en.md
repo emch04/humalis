@@ -123,6 +123,10 @@ for what *your* file uses.
 The machine only listens on `localhost`. For a real project (npm, database, publishing), the next
 steps are still `humalis developper` and `humalis compile`.
 
+For a 3d game, `humalis editer jeu.humalis` starts the same machine with, in addition, the scene editor at
+`http://localhost:5174/__editeur`: see [scenery prepared in the scene
+editor](#games-scenery-prepared-in-the-scene-editor).
+
 The same machine runs in a browser: `dist/navigateur.js` exports `Machine` and `brancherApercu`, which
 show the app in an iframe through a Service Worker (`SERVICE_WORKER_JS`, to serve at the site root).
 This is what the site's playground uses.
@@ -1880,6 +1884,48 @@ page "clairiere" :
   Mac, Android and Windows (miniaudio 0.11.25, MIT-0 licence: its sources are downloaded once at compile time,
   checked against their fingerprint and kept in Humalis's cache; on Windows, the Hexa.NET.MiniAudio package). The
   [clearing example](../exemples/jeux/son/son.humalis) brings it all together.
+
+---
+
+### Games: scenery prepared in the scene editor
+
+A village, a forest or an arena is laid out with the mouse; the program then places it and reads its markers:
+
+```humalis
+page "village" :
+    variable depart = repere "depart" dans "village.hscene"
+    variable voyageur = fiche avec x depart.x et y 0 et z depart.z
+    titre "Le village"
+    scene 3d "village" de 960 par 540 avec description "Un village et un bois, un voyageur à l'entrée" :
+        camera a voyageur.x + 14, 11, voyageur.z + 18 regardant voyageur.x, 1, voyageur.z
+        decor "village.hscene"
+        decor "bois.hscene" a 60, 0, -30
+        cube a voyageur.x, 0,7, voyageur.z de 0,6 par 1,4 par 0,4 avec couleur "#2f6db5"
+```
+
+- `decor "village.hscene"` places the whole file in the 3d scene, always loaded (no zone: to load a file only when
+  the camera comes near, use `morceau "…" autour de …`). `decor "bois.hscene" a 60, 0, -30` places it elsewhere
+  (written numbers); the same file can be placed several times. It is checked and converted at compile time, with its
+  models, and shipped on the web, the desktop, iPhone, iPad, Mac, Android and Windows.
+- A `.hscene` file is a text with the same lines as the inside of a `scene 3d` (shapes, models, `modeles … selon` with
+  the list written in the file, terrains, lights), with `#` comments. It adds its markers, named invisible points:
+  `repere "depart" a 0, 0, 22 avec rotation 180 degres` (the rotation, a single angle around the vertical axis, is
+  optional). A marker is only placed in a `.hscene`.
+- `repere "depart" dans "village.hscene"` gives the marker's `x`, `y`, `z`, `rotation` record, read at compile time:
+  its place in the world, including the `decor` offset (60, 0, -30 for a marker at the origin of the wood). A file
+  placed at two places does not give its markers: there would be no telling which one. An unknown marker is refused,
+  with the names that exist.
+- `humalis editer village.humalis` opens the scene editor in the browser, on the local machine. It shows each
+  `.hscene` the game places with the real 3d engine, in the game's light, sky and materials, on its ground: place
+  models from the folder, cubes, spheres, planes, lights and markers, move them on the ground, raise them, turn them,
+  scale them, duplicate or delete them (with the mouse or in the fields), undo. Ctrl+S saves: only the numbers that
+  changed are rewritten in the text, comments and line order stay, and the game served next to it (as by
+  `humalis lancer`) reloads. Scenery the game places but that does not exist yet is created. A place written with a
+  calculation stays locked (it is changed by hand). No account, nothing online: the page only answers `localhost`, and
+  only the game's `.hscene` files are written.
+- The editor assembles a scene; models, textures and height maps are made in Blender, Krita and other tools. The
+  [village example](../exemples/jeux/village/village.humalis) places two pieces of scenery and walks a traveller from
+  marker to marker.
 
 ---
 

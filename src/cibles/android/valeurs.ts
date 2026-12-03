@@ -11,6 +11,7 @@ import { outilGeneraliste } from '../web/generaliste.js';
 import type { PartieVariable, PartiesTexte, Test, Valeur } from '../../ri/types.js';
 import { estCombine } from '../../ri/types.js';
 import { chaineKotlin, cleJson, echapper, nomKotlin } from './noms.js';
+import { repereNonLu } from '../../ri/jeux.js';
 
 /** Ce que les valeurs d'une page peuvent lire. */
 export interface Portee {
@@ -108,6 +109,8 @@ export class Valeurs {
       }
       case 'zoneChargee':
         return `Camera3dHumalis.zoneChargee(${chaineKotlin(v.zone ?? '')})`;
+      case 'repere':
+        throw repereNonLu(v);
       case 'mesures':
         return `MesuresHumalis.fiche(${chaineKotlin(v.scene ?? '')})`;
       // Le niveau 5F : les chemins (Navigation3D.kt).

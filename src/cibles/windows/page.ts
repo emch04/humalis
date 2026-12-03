@@ -653,6 +653,7 @@ export class GenerateurBloc implements HoteActions {
       ['Murs', f.genre === 'acoustique' && f.mursEtouffent ? 'true' : undefined],
       ['NomZone', (f.genre === 'zone' || f.genre === 'morceau') && f.nomZone !== undefined ? chaineCs(f.nomZone) : undefined],
       ['Morceau', f.genre === 'morceau' && f.fichier !== undefined ? chaineCs(nomDeLaCopie(f.fichier)) : undefined],
+      ['Toujours', f.genre === 'morceau' && f.toujours ? 'true' : undefined],
       // Niveau 5F : la carte navigable de la scène (sur la ligne « navigation ») ou d'un morceau.
       ['Navigation', f.carteNavigation !== undefined ? chaineCs(f.carteNavigation) : undefined],
       ['CorpsZone', f.genre === 'zone' && f.corps ? `() => { var formesZone = new System.Collections.Generic.List<Forme3dJeu>(); ${this.formesCs(f.corps, 'formesZone').join(' ')} return formesZone; }` : undefined],

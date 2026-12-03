@@ -114,6 +114,10 @@ dit au démarrage, pour ce que *ton* fichier emploie.
 La machine n'écoute que `localhost`. Pour un vrai projet (npm, base de données, publication), la
 suite reste `humalis developper` puis `humalis compile`.
 
+Pour un jeu 3d, `humalis editer jeu.humalis` lance la même machine avec, en plus, l'éditeur de scène sur
+`http://localhost:5174/__editeur` : voir [le décor préparé dans l'éditeur de
+scène](#les-jeux--le-décor-préparé-dans-léditeur-de-scène).
+
 La même machine tourne dans un navigateur : `dist/navigateur.js` exporte `Machine` et
 `brancherApercu`, qui montrent l'application dans une iframe grâce à un Service Worker
 (`SERVICE_WORKER_JS`, à servir à la racine du site). C'est ce que le bac à sable du site utilisera.
@@ -1855,6 +1859,48 @@ page "clairiere" :
   iPhone, iPad, Mac, Android et Windows (miniaudio 0.11.25, licence MIT-0 : ses sources sont téléchargées une fois à
   la compilation, vérifiées par leur empreinte et gardées dans le cache de Humalis ; sur Windows, le paquet
   Hexa.NET.MiniAudio). L'[exemple de la clairière](../exemples/jeux/son/son.humalis) réunit tout.
+
+---
+
+### Les jeux : le décor préparé dans l'éditeur de scène
+
+Un village, une forêt, une arène se préparent à la souris, puis le programme les pose et lit leurs repères :
+
+```humalis
+page "village" :
+    variable depart = repere "depart" dans "village.hscene"
+    variable voyageur = fiche avec x depart.x et y 0 et z depart.z
+    titre "Le village"
+    scene 3d "village" de 960 par 540 avec description "Un village et un bois, un voyageur à l'entrée" :
+        camera a voyageur.x + 14, 11, voyageur.z + 18 regardant voyageur.x, 1, voyageur.z
+        decor "village.hscene"
+        decor "bois.hscene" a 60, 0, -30
+        cube a voyageur.x, 0,7, voyageur.z de 0,6 par 1,4 par 0,4 avec couleur "#2f6db5"
+```
+
+- `decor "village.hscene"` pose tout le fichier dans la scène 3d, toujours chargé (pas de zone : pour charger un
+  fichier seulement à l'approche, c'est `morceau "…" autour de …`). `decor "bois.hscene" a 60, 0, -30` le pose ailleurs
+  (des nombres écrits) ; un même fichier peut être posé à plusieurs places. Il est vérifié et converti à la compilation,
+  ses modèles avec lui, et embarqué sur le web, le bureau, l'iPhone, l'iPad, le Mac, Android et Windows.
+- Un fichier `.hscene` est un texte aux mêmes lignes que l'intérieur d'une `scene 3d` (formes, modèles, `modeles …
+  selon` avec la liste écrite dans le fichier, terrains, lumières), avec des commentaires `#`. Il y ajoute ses
+  repères, des points nommés et invisibles : `repere "depart" a 0, 0, 22 avec rotation 180 degres` (la rotation, un
+  seul angle autour de la verticale, est facultative). Un repère ne se pose que dans un `.hscene`.
+- `repere "depart" dans "village.hscene"` rend la fiche `x`, `y`, `z`, `rotation` du repère, lue à la compilation :
+  sa place dans le monde, décalage du `decor` compris (60, 0, -30 pour un repère posé à l'origine du bois). Un fichier
+  posé à deux places ne donne pas ses repères : on ne saurait pas lequel. Un repère introuvable est refusé, avec les
+  noms qui existent.
+- `humalis editer village.humalis` ouvre l'éditeur de scène dans le navigateur, sur la machine locale. Il montre
+  chaque `.hscene` que le jeu pose avec le vrai moteur 3d, dans la lumière, le ciel et les matériaux du jeu, sur son
+  sol : on y pose des modèles du dossier, des cubes, sphères, plans, lumières et repères, on les déplace au sol, les
+  monte, les tourne, les met à l'échelle, les duplique ou les supprime (à la souris ou dans les champs), on annule.
+  Ctrl+S enregistre : seuls les nombres touchés changent dans le texte, les commentaires et l'ordre des lignes
+  restent, et le jeu servi à côté (comme par `humalis lancer`) se recharge. Un décor posé par le jeu qui n'existe pas
+  encore est créé. Une place écrite avec un calcul reste verrouillée (elle se change à la main). Aucun compte, rien en
+  ligne : la page ne répond qu'à `localhost`, et seuls les `.hscene` du jeu s'écrivent.
+- L'éditeur assemble une scène ; les modèles, textures et cartes d'altitudes se font dans Blender, Krita et les
+  autres outils. L'[exemple du village](../exemples/jeux/village/village.humalis) pose deux décors et fait marcher un
+  voyageur de repère en repère.
 
 ---
 

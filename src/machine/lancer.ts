@@ -23,6 +23,8 @@ export interface OptionsLancer {
   mesurer?: boolean;
   /** Où la machine dit ce qu'elle fait (la sortie d'erreur de la commande). */
   dire: (message: string) => void;
+  /** Des adresses servies avant celles du programme (l'éditeur de scène, `humalis editer`) : vrai si la requête est prise. */
+  intercepter?: (requete: IncomingMessage, reponse: ServerResponse) => boolean | Promise<boolean>;
 }
 
 const LIMITE_CORPS = 2_000_000;
@@ -77,7 +79,7 @@ function lireCorps(requete: IncomingMessage, limite = LIMITE_CORPS): Promise<Buf
 }
 
 /** Seulement la machine locale : un autre nom d'hôte (une attaque par « rebinding » DNS) est refusé. */
-const hoteLocal = (hote: string | undefined): boolean => /^(localhost|127\.0\.0\.1|\[::1\])(:\d+)?$/.test(hote ?? '');
+export const hoteLocal = (hote: string | undefined): boolean => /^(localhost|127\.0\.0\.1|\[::1\])(:\d+)?$/.test(hote ?? '');
 
 function ecrireReponse(res: ServerResponse, statut: number, entetes: Record<string, string | string[]>, corps?: string | Uint8Array): void {
   res.writeHead(statut, entetes);
@@ -167,7 +169,7 @@ async function servir(machine: Machine, requete: IncomingMessage, res: ServerRes
   ecrireReponse(res, reponse.statut, reponse.entetes, reponse.corps);
 }
 
-function ouvrirLeNavigateur(adresse: string): void {
+export function ouvrirLeNavigateur(adresse: string): void {
   const [commande, args] = process.platform === 'darwin' ? ['open', [adresse]] : process.platform === 'win32' ? ['cmd', ['/c', 'start', '', adresse]] : ['xdg-open', [adresse]];
   spawn(commande, args, { stdio: 'ignore', detached: true }).on('error', () => undefined).unref();
 }
@@ -231,7 +233,8 @@ export async function demarrer(fichier: string, options: OptionsLancer): Promise
 
   const premier = await charger();
   const serveur = createServer((requete, reponse) => {
-    servir(machine, requete, reponse).catch((erreur: unknown) => {
+    const prise = options.intercepter ? Promise.resolve(options.intercepter(requete, reponse)) : Promise.resolve(false);
+    prise.then((oui) => (oui ? undefined : servir(machine, requete, reponse))).catch((erreur: unknown) => {
       dire(`Erreur de la machine : ${erreur instanceof Error ? erreur.message : String(erreur)}`);
       if (!reponse.headersSent) ecrireReponse(reponse, 500, { 'content-type': 'text/plain; charset=utf-8' }, 'Erreur de la machine.');
       else reponse.end();

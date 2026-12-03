@@ -13,7 +13,7 @@ import type { FormeScene, ParDessusScene, PhysiqueJeu, PlaceEcran, Scene, SonJeu
 import { ROLES_PHYSIQUES, SCENES_PHYSIQUES, type RolePhysique } from '../analyse/physique.js';
 import { ECART_IMAGE, idScene, sceneDuTest, toucheTenue, TYPE_POINT, ROTATIONS_EN_RADIANS, MATERIAUX_DES_SCENES, SCENES_MESUREES } from '../analyse/jeux.js';
 import type { Action, Gestionnaire, NoeudVue, Valeur } from './types.js';
-import { estFichierLocal } from './medias.js';
+import { estFichierLocal, fichierDuDecor } from './medias.js';
 
 export { ECART_IMAGE, idScene };
 
@@ -182,6 +182,11 @@ export interface FormeRI {
   /** Niveau 5E : monde par morceaux — zones et morceaux .hscene (phrase 48). */
   nomZone?: string;
   corps?: NoeudVue[];
+  /** Niveau 6C : un décor (« decor "village.hscene" [a x, y, z] ») est un morceau toujours chargé ; `fichier` est le nom
+   *  de son conteneur (un par place, fichierDuDecor), `fichierSource` le .hscene lu, `decalage` sa place. */
+  toujours?: true;
+  fichierSource?: string;
+  decalage?: [number, number, number];
   /** Niveau 5F : la navigation (phrase 50) ; la hauteur et le rayon du marcheur sont `hauteur` et `rayon`. */
   penteMaximale?: Valeur;
   hauteurMarche?: Valeur;
@@ -229,6 +234,8 @@ export interface ValeurJeuRI {
   manette?: number;
   scene?: string;
   zone?: string;
+  /** « repere "depart" dans "village.hscene" » (6C) : remplacé par une fiche quand le fichier est lu (chargerMorceaux3d). */
+  repere?: string;
   gauche?: Valeur;
   droite?: Valeur;
   negation?: boolean;
@@ -240,6 +247,16 @@ export interface ValeurJeuRI {
   distance?: Valeur;
   champs?: string[];
   liste?: true;
+  /** La ligne du programme (« repere … dans … », pour dire où est l'erreur quand le fichier est lu). */
+  ligne?: number;
+}
+
+/**
+ * « repere "…" dans "….hscene" » se lit à la compilation, quand les fichiers à côté du programme sont lus
+ * (chargerMorceaux3d, src/ri/hscene.ts) : arrivé à une cible sans avoir été lu, il est refusé clairement.
+ */
+export function repereNonLu(v: ValeurJeuRI): Error {
+  return new Error(`le repère « ${v.repere ?? ''} » de « ${v.fichier ?? ''} » n’a pas été lu : il se lit à la compilation, dans le fichier .hscene posé à côté du programme (humalis compile, humalis lancer).`);
 }
 
 /** La taille d'un texte de scène, en unités de la scène. */
@@ -406,6 +423,16 @@ function vueDessusDe(vue: VueDessus, scene: Scene, rang: number, t: Traduire): {
 const texteEcrit = (e: Expression | undefined): string | undefined =>
   e?.type === 'Chaine' && e.parties.every((p) => p.type === 'texte') ? e.parties.map((p) => (p.type === 'texte' ? p.valeur : '')).join('') : undefined;
 
+/** Un décor (phrase 53) : son conteneur à lui (un par place), le .hscene lu, sa place, et un nom interne qui n'est pas une zone. */
+function decorDe(forme: FormeScene): Partial<FormeRI> {
+  const nombre = (e: Expression | undefined) => (e?.type === 'Nombre' ? e.valeur : 0);
+  const decalage: [number, number, number] = [nombre(forme.x), nombre(forme.y), nombre(forme.z)];
+  const decale = decalage.some((n) => n !== 0);
+  const source = forme.fichier ?? '';
+  const fichier = fichierDuDecor(source, decale ? decalage : undefined);
+  return { toujours: true, fichier, fichierSource: source, nomZone: `decor:${fichier}`, ...(decale ? { decalage } : {}) };
+}
+
 export function formeDe(forme: FormeScene, t: Traduire): FormeRI {
   const v = (e: Expression | undefined) => (e ? t.valeur(e) : undefined);
   const rotation = forme.rotation
@@ -468,6 +495,7 @@ export function formeDe(forme: FormeScene, t: Traduire): FormeRI {
     ...(forme.reverberation ? { reverberation: t.valeur(forme.reverberation) } : {}),
     ...(forme.mursEtouffent ? { mursEtouffent: true as const } : {}),
     ...(forme.nomZone !== undefined ? { nomZone: forme.nomZone } : {}),
+    ...(forme.toujours ? decorDe(forme) : {}),
     ...(forme.penteMaximale ? { penteMaximale: t.valeur(forme.penteMaximale) } : {}),
     ...(forme.hauteurMarche ? { hauteurMarche: t.valeur(forme.hauteurMarche) } : {}),
     ...(forme.corps ? { corps: t.vue(forme.corps) } : {}),
@@ -517,6 +545,7 @@ export function valeurJeuDe(valeur: ValeurJeu, t: Pick<Traduire, 'valeur'>): Val
     ...(valeur.manette !== undefined ? { manette: valeur.manette } : {}),
     ...(valeur.scene !== undefined ? { scene: idScene(valeur.scene) } : {}),
     ...(valeur.zone !== undefined ? { zone: valeur.zone } : {}),
+    ...(valeur.repere !== undefined ? { repere: valeur.repere, ligne: valeur.ligne } : {}),
     ...(valeur.gauche ? { gauche: t.valeur(valeur.gauche) } : {}),
     ...(valeur.droite ? { droite: t.valeur(valeur.droite) } : {}),
     ...(valeur.negation ? { negation: true } : {}),

@@ -567,7 +567,21 @@ export const ENTREES_JEUX: EntreeVocabulaire[] = [
     cibles: jeu('jeuZoneChargee / Camera3dHumalis.zoneChargee'),
     description: '« si la zone "village" est chargee : » (ou « n\'est pas chargee ») : vrai quand la zone ou le morceau a fini de charger ses modèles et terrains et est actif dans la scène 3d.',
     exemple: GARAGE('        zone "village" autour de 200, 0, -150 de rayon 180 metres :\n            cube a 200, 1, -150 de 4 par 2 par 4\n', '    a chaque image :\n        si la zone "village" est chargee :\n            changer voiture.x par voiture.x\n'),
-  }),  // ─── Le niveau 5F : chemins et navigation (phrase 50) ───
+  }),
+  // ─── Le niveau 6C : le décor préparé dans l'éditeur de scène (phrase 53) ───
+  mot({
+    mot: 'decor', accentue: 'décor', categorie: 'element', concept: 'jeuTroisD.decor', contextes: ['tournure'],
+    cibles: jeu('fichier .hscene converti en binaire HSCN à la compilation (un par place), chargé dès le départ et jamais déchargé'),
+    description: '« decor "village.hscene" » ou « decor "village.hscene" a 100, 0, -50 » dans une scène 3d : pose tout un fichier .hscene, préparé dans l’éditeur de scène (humalis editer), toujours chargé. La place, en nombres écrits, décale chaque forme et chaque repère du fichier.',
+    exemple: GARAGE('        decor "village.hscene" a 100, 0, -50\n'),
+  }),
+  mot({
+    mot: 'repere', accentue: 'repère', categorie: 'element', concept: 'jeuTroisD.repere', contextes: ['tournure'],
+    cibles: jeu('lu à la compilation : une fiche x, y, z, rotation écrite telle quelle dans le code de chaque plateforme'),
+    description: 'Dans un fichier .hscene, « repere "depart" a 12, 0, -30 avec rotation 90 degres » pose un point nommé, invisible. Dans le programme, « repere "depart" dans "village.hscene" » rend sa fiche x, y, z, rotation : sa place dans le monde (avec la place du décor qui pose le fichier).',
+    exemple: GARAGE('        decor "village.hscene"\n', '    variable depart = repere "depart" dans "village.hscene"\n'),
+  }),
+  // ─── Le niveau 5F : chemins et navigation (phrase 50) ───
   mot({
     mot: 'navigation', categorie: 'element', concept: 'jeuTroisD.navigation', contextes: ['tournure'],
     cibles: jeu('carte navigable (.hnav) construite à la compilation depuis le terrain et les formes immobiles (algorithmes de Recast)'),

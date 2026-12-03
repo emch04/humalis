@@ -89,6 +89,18 @@ export function nomDeLaCopie(chemin: string): string {
   return propre.split('/').some((m) => m === '..' || m === '') ? propre.split('/').pop()! : propre;
 }
 
+/**
+ * Le nom du conteneur d'un décor (phrase 53) : le fichier lui-même sans décalage, sinon un nom à lui par place
+ * (« village.hscene » posé à 100, 0, -50 → « village.decale_100_0_-50.hscene »), fait de lettres, chiffres, « . », « _ »
+ * et « - » seulement (le nom d'une ressource sur Apple, Android et Windows).
+ */
+export function fichierDuDecor(fichier: string, decalage: readonly [number, number, number] | undefined): string {
+  if (!decalage || decalage.every((n) => n === 0)) return fichier;
+  const nombre = (n: number) => String(Math.round(n * 1000) / 1000);
+  const base = fichier.replace(/\.hscene$/i, '');
+  return `${base}.decale_${decalage.map(nombre).join('_')}.hscene`;
+}
+
 /** Ce que la commande a lu d'un fichier local : sa taille, et les dimensions d'une image quand elles se lisent. */
 export interface InfoMedia {
   octets: number;

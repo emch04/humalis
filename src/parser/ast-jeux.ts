@@ -52,7 +52,7 @@ export type GenreForme = 'rectangle' | 'cercle' | 'ligne' | 'image' | 'texte' | 
  * physique) ajoute `vehicule` (« vehicule a … avec modele "voiture.glb" et masse 1200 et 4 roues de rayon 0,35 ») et
  * `personnage` (« personnage a heros.x, heros.y, heros.z de 1,8 metres »).
  */
-export type GenreForme3d = 'vue' | 'poursuite' | 'modele' | 'modeles' | 'cube' | 'sphere' | 'plan' | 'soleil' | 'lumiere' | 'ambiante' | 'natif' | 'vehicule' | 'personnage' | 'ciel' | 'brouillard' | 'terrain' | 'zone' | 'morceau' | 'navigation' | 'son' | 'acoustique';
+export type GenreForme3d = 'vue' | 'poursuite' | 'modele' | 'modeles' | 'cube' | 'sphere' | 'plan' | 'soleil' | 'lumiere' | 'ambiante' | 'natif' | 'vehicule' | 'personnage' | 'ciel' | 'brouillard' | 'terrain' | 'zone' | 'morceau' | 'navigation' | 'son' | 'acoustique' | 'repere';
 
 /** Une forme d'une scène : « rectangle a x, y de 40 par 10 », « cercle a x, y de rayon 8 »… */
 export interface FormeScene {
@@ -174,6 +174,13 @@ export interface FormeScene {
   nomZone?: string;
   /** Les formes et boucles à l'intérieur d'un bloc « zone "…" … : ». */
   corps?: Instruction[];
+  // ─── Niveau 6C : décor et repères (phrase 53) ───
+  /** « decor "village.hscene" [a x, y, z] » : un morceau toujours chargé, sans zone ; sa place, s'il en a une, est x, y, z. */
+  toujours?: true;
+  /** « repere "depart" a x, y, z avec rotation 90 degres » (dans un .hscene) : le nom du repère. */
+  nomRepere?: string;
+  /** La direction d'un repère, un angle en degrés autour de la verticale. */
+  angle?: Expression;
   // ─── Niveau 5F : chemins et navigation (phrase 50) ───
   /** « navigation pour marcheur … avec pente maximale 45 degres » (45 sans elle) ; la hauteur et le rayon du marcheur sont `hauteur` et `rayon`. */
   penteMaximale?: Expression;
@@ -353,7 +360,7 @@ export type BoutonManette = (typeof BOUTONS_MANETTE)[number];
  */
 export interface ValeurJeu {
   type: 'ValeurJeu';
-  operation: 'touche' | 'bouton' | 'axe' | 'sceneTouchee' | 'point' | 'collision' | 'collisions' | 'doigts' | 'deplacer' | 'rebondir' | 'souris' | 'objetTouche' | 'vitesse' | 'rayon' | 'corps' | 'hauteurTerrain' | 'zoneChargee' | 'chemin' | 'mesures';
+  operation: 'touche' | 'bouton' | 'axe' | 'sceneTouchee' | 'point' | 'collision' | 'collisions' | 'doigts' | 'deplacer' | 'rebondir' | 'souris' | 'objetTouche' | 'vitesse' | 'rayon' | 'corps' | 'hauteurTerrain' | 'zoneChargee' | 'chemin' | 'mesures' | 'repere';
   touche?: string;
   bouton?: BoutonManette;
   axe?: 'horizontal' | 'vertical';
@@ -363,6 +370,8 @@ export interface ValeurJeu {
   scene?: string;
   /** Le nom de la zone vérifiée (« si la zone "village" est chargee »). */
   zone?: string;
+  /** « repere "depart" dans "village.hscene" » (phrase 53) : le nom du repère ; le fichier est dans `fichier`. */
+  repere?: string;
   gauche?: Expression;
   droite?: Expression;
   negation?: boolean;
