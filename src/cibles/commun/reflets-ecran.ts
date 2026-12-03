@@ -58,8 +58,8 @@ export function versEcran(source: string, langue: Exclude<LangueNuanceur, 'wgsl'
   let s = source;
   const L = {
     glsl: { v3: 'vec3', blanc: 'vec3(1.0)', zero: 'vec3(0.0)', si: '  if (uModeEnv > 0) {', fin: '  sortie = vec4(brouillardHumalis(c, distCam,', debut: 'uBrouillard.x', finB: 'uBrouillard.y' },
-    msl: { v3: 'float3', blanc: 'float3(1.0f)', zero: 'float3(0.0f)', si: '  if (l.brouillard.z > 0.5f) {', fin: '  return float4(brouillardHumalis(c, distCam,', debut: 'l.brouillard.x', finB: 'l.brouillard.y' },
-    hlsl: { v3: 'float3', blanc: 'float3(1.0, 1.0, 1.0)', zero: 'float3(0.0, 0.0, 0.0)', si: '  if (uBrouillard.z > 0.5) {', fin: '  return float4(brouillardHumalis(c, distCam,', debut: 'uBrouillard.x', finB: 'uBrouillard.y' },
+    msl: { v3: 'float3', blanc: 'float3(1.0f)', zero: 'float3(0.0f)', si: '  if (modeEnv > 0) {', fin: '  return float4(brouillardHumalis(c, distCam,', debut: 'l.brouillard.x', finB: 'l.brouillard.y' },
+    hlsl: { v3: 'float3', blanc: 'float3(1.0, 1.0, 1.0)', zero: 'float3(0.0, 0.0, 0.0)', si: '  if (modeEnv > 0) {', fin: '  return float4(brouillardHumalis(c, distCam,', debut: 'uBrouillard.x', finB: 'uBrouillard.y' },
   }[langue];
   // Le terme et le poids du reflet, nuls si la scène n'a ni ciel ni lieu.
   s = remplacerUnique(s, L.si, `  ${L.v3} termeReflet = ${L.zero};\n  ${L.v3} poidsReflet = ${L.zero};\n${L.si}`);
@@ -84,7 +84,14 @@ export function versEcran(source: string, langue: Exclude<LangueNuanceur, 'wgsl'
     if (k < 0) throw new Error(`reflets à l’écran : la sortie est introuvable (${langue})`);
     const fin = s.indexOf(';', k);
     const retour = s.slice(k + '  return '.length, fin);
-    s = `${s.slice(0, k)}${transmis}\n  SortieEcranHumalis sortieEcran;\n  sortieEcran.couleur = ${retour};\n  sortieEcran.terme = ${langue === 'msl' ? 'float4' : 'float4'}(termeReflet * transmisEcran, rugosite);\n  sortieEcran.poids = float4(poidsReflet * transmisEcran, 1.0);\n  return sortieEcran${s.slice(fin)}`;
+    s = `${s.slice(0, k)}${transmis}\n  SortieEcranHumalis sortieEcran;\n  sortieEcran.couleur = ${retour};\n  sortieEcran.terme = float4(termeReflet * transmisEcran, rugosite);\n  sortieEcran.poids = float4(poidsReflet * transmisEcran, 1.0);\n  return sortieEcran${s.slice(fin)}`;
+    if (langue === 'msl') {
+      s = remplacerUnique(s, 'fragment float4 pixelsHumalis(', 'struct SortieEcranHumalis { float4 couleur [[color(0)]]; float4 terme [[color(1)]]; float4 poids [[color(2)]]; };\nfragment SortieEcranHumalis pixelsHumalis(');
+    } else {
+      const m = /float4 (\w+)\(SortieHumalis e, bool devant : SV_IsFrontFace\) : SV_TARGET \{/.exec(s);
+      if (!m) throw new Error('reflets à l’écran : la fonction de pixels est introuvable (hlsl)');
+      s = s.replace(m[0], `struct SortieEcranHumalis { float4 couleur : SV_Target0; float4 terme : SV_Target1; float4 poids : SV_Target2; };\nSortieEcranHumalis ${m[1]}(SortieHumalis e, bool devant : SV_IsFrontFace) {`);
+    }
   }
   return s;
 }
@@ -159,6 +166,62 @@ void main() {
   if (trouve < 0.5 || texture(uProfondeur, uvTrouve).r >= 1.0) { sortie = couleur; return; }
   float confiance = force * fonduBordsEcranHumalis(uvTrouve) * fonduDirectionEcranHumalis(r);
   sortie = vec4(composerEcranHumalis(couleur.rgb, terme.rgb, poids, texture(uCouleur, uvTrouve).rgb, confiance), couleur.a);
+}
+`;
+}
+
+/**
+ * La passe HLSL (Direct3D 11), ajoutée à la source de la chaîne de R2 (mêmes registres : rM0 = inverse de la
+ * projection, rM1 = projection, rA.xy = texel ; rT0 couleur, rT1 profondeur, rT2 terme, rT3 poids). Les uv de
+ * Direct3D descendent : y de l'écran = 0,5 − y/2.
+ */
+export function hlslEcran(): string {
+  return `${fonctionsEcran('hlsl')}
+float3 projeterEcranRealiste(float3 p) {
+  float4 c = mul(rM1, float4(p, 1.0));
+  float2 n = c.xy / c.w;
+  return float3(n.x * 0.5 + 0.5, 0.5 - n.y * 0.5, c.w);
+}
+float4 ecranRealiste(SortieRealiste e) : SV_TARGET {
+  float4 couleur = rT0.SampleLevel(rProche, e.uv, 0);
+  float4 terme = rT2.SampleLevel(rProche, e.uv, 0);
+  float3 poids = rT3.SampleLevel(rProche, e.uv, 0).rgb;
+  float d = rT1.SampleLevel(rProche, e.uv, 0).r;
+  float force = fonduRugositeEcranHumalis(terme.a) * step(0.002, poids.r + poids.g + poids.b);
+  if (d >= 1.0 || force <= 0.0) return couleur;
+  float2 texel = rA.xy;
+  float3 p = positionVueRealiste(rT1, rM0, e.uv);
+  float3 dx = positionVueRealiste(rT1, rM0, e.uv + float2(texel.x, 0.0)) - positionVueRealiste(rT1, rM0, e.uv - float2(texel.x, 0.0));
+  float3 dy = positionVueRealiste(rT1, rM0, e.uv + float2(0.0, texel.y)) - positionVueRealiste(rT1, rM0, e.uv - float2(0.0, texel.y));
+  float3 n = normalize(cross(dx, dy));
+  if (dot(n, p) > 0.0) n = -n;
+  float3 r = normalize(reflect(normalize(p), n));
+  float profondeur = -p.z;
+  float3 q = p;
+  float3 avant = p;
+  float trouve = 0.0;
+  float2 uvTrouve = e.uv;
+  [loop] for (int i = 0; i < ${PAS_ECRAN}; i++) {
+    avant = q;
+    q += r * longueurPasEcranHumalis((float)i, profondeur);
+    float3 pe = projeterEcranRealiste(q);
+    if (pe.x < 0.0 || pe.y < 0.0 || pe.x > 1.0 || pe.y > 1.0 || q.z > -0.05) break;
+    float ecart = positionVueRealiste(rT1, rM0, pe.xy).z - q.z;
+    if (ecart > 0.0 && ecart < epaisseurEcranHumalis(-q.z)) {
+      float3 a = avant;
+      float3 b = q;
+      [unroll] for (int k = 0; k < ${RECHERCHE_ECRAN}; k++) {
+        float3 m = (a + b) * 0.5;
+        if (positionVueRealiste(rT1, rM0, projeterEcranRealiste(m).xy).z > m.z) b = m; else a = m;
+      }
+      uvTrouve = projeterEcranRealiste(b).xy;
+      trouve = 1.0;
+      break;
+    }
+  }
+  if (trouve < 0.5 || rT1.SampleLevel(rProche, uvTrouve, 0).r >= 1.0) return couleur;
+  float confiance = force * fonduBordsEcranHumalis(uvTrouve) * fonduDirectionEcranHumalis(r);
+  return float4(composerEcranHumalis(couleur.rgb, terme.rgb, poids, rT0.SampleLevel(rProche, uvTrouve, 0).rgb, confiance), couleur.a);
 }
 `;
 }

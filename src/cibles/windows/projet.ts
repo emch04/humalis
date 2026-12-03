@@ -757,7 +757,7 @@ ${application.theme?.page || application.theme?.encre ? '        Apparence.Peind
   if (avec3d) {
     // La lumière indirecte (palier R3) : seulement si une scène a « lumiere indirecte ».
     fichiers.set('Humalis/Jeux3D.cs', filtrerAccroche(filtrerAccroche(filtrerAccroche(filtrerAccroche(filtrerAccroche(filtrerRealiste(filtrerMesures(JEUX3D_CS, avecMesures), avecRealiste), 'indirecte', emploieLaLumiereIndirecte(application)), 'suitsoleil', emploieLeSuiviDuSoleil(application)), 'eau', emploieLEau(application) || emploieLesRayons(application)), 'rayons', emploieLesRayons(application)), 'reflets', emploieLesReflets(application)));
-    if (avecRealiste) fichiers.set('Humalis/Realiste.cs', realisteCs(avecMesures));
+    if (avecRealiste) fichiers.set('Humalis/Realiste.cs', realisteCs(avecMesures, emploieLesReflets(application)));
     // Les chemins (niveau 5F) : la scène charge les cartes navigables, les pages y cherchent leurs chemins.
     fichiers.set('Humalis/Navigation3D.cs', NAVIGATION_CS);
     fichiers.set('Humalis/DessinsHumalis.cs', dessins3dCs(application.dessins3d));

@@ -12,6 +12,7 @@ import { MARGE_LOD, PORTEE_INSTANCES_DEFAUT } from '../commun/instances3d.js';
 import { FLOU_DEFAUT, versHauteDynamique } from '../commun/rendu-realiste.js';
 import { UNITES_SONDES, versIndirecte } from '../commun/lumiere-indirecte.js';
 import { hlslSuitSoleil, BUDGET_SUIT, REGLAGES_SUIT, PONCTUELLES_SUIT, GROUPE_SUIT } from '../commun/suit-soleil.js';
+import { versEcran } from '../commun/reflets-ecran.js';
 import { CASES_EAU, hlslEau } from '../commun/eau.js';
 import { hlslRayons } from '../commun/rayons.js';
 import { UNITES_LIEUX, versReflets } from '../commun/reflets.js';
@@ -1829,6 +1830,10 @@ public sealed class Scene3dHumalis : FrameworkElement
                 var sourceRefl = realiste is not null ? ${JSON.stringify(versReflets(HLSL_HD, 'hlsl'))} : ${JSON.stringify(versReflets(HLSL, 'hlsl'))}; // @!indirecte // @realiste
                 var sourceRefl = sondes is not null ? ${JSON.stringify(versReflets(versIndirecte(HLSL, 'hlsl'), 'hlsl'))} : ${JSON.stringify(versReflets(HLSL, 'hlsl'))}; // @indirecte // @!realiste
                 var sourceRefl = sondes is not null ? (realiste is not null ? ${JSON.stringify(versReflets(versIndirecte(HLSL_HD, 'hlsl'), 'hlsl'))} : ${JSON.stringify(versReflets(versIndirecte(HLSL, 'hlsl'), 'hlsl'))}) : (realiste is not null ? ${JSON.stringify(versReflets(HLSL_HD, 'hlsl'))} : ${JSON.stringify(versReflets(HLSL, 'hlsl'))}); // @indirecte // @realiste
+                // Avec le rendu réaliste (Windows est un ordinateur) : les reflets à l'écran, choix C4.
+                if (realiste is not null) sourceRefl = ${JSON.stringify(versEcran(versReflets(HLSL_HD, 'hlsl'), 'hlsl'))}; // @!indirecte // @realiste
+                if (realiste is not null) sourceRefl = sondes is not null ? ${JSON.stringify(versEcran(versReflets(versIndirecte(HLSL_HD, 'hlsl'), 'hlsl'), 'hlsl'))} : ${JSON.stringify(versEcran(versReflets(HLSL_HD, 'hlsl'), 'hlsl'))}; // @indirecte // @realiste
+                ecranLieux = realiste is not null; // @realiste
                 ps.Dispose();
                 ps = appareil.CreatePixelShader(Compiler.Compile(sourceRefl, "pixelsHumalis", "humalis", "ps_" + profil).Span);
                 cbLieux = appareil.CreateBuffer(new BufferDescription(16 * 4, BindFlags.ConstantBuffer));
@@ -1888,6 +1893,7 @@ public sealed class Scene3dHumalis : FrameworkElement
             ombreVideSrv = appareil.CreateShaderResourceView(ombreVideTex, new ShaderResourceViewDescription(ombreVideTex, ShaderResourceViewDimension.Texture2DArray, Format.R32_Float, 0, 1, 0, ${CASCADES_OMBRES}));
             cubeVideSrv = CreerCube(new[] { new byte[6 * 4] }, 1);
             if (realiste is not null) chaine = new ChaineRealisteHumalis(appareil, ctx!, profil, realiste); // @realiste
+            if (ecranLieux) chaine?.ActiverEcran(); // @reflets // @realiste
             foreach (var (nom, g) in new[] { ("cube", Geometries.Cube()), ("sphere", Geometries.Sphere()), ("plan", Geometries.Plan()) }) tampons[nom] = Tampon(g.P, g.N, g.U, g.I, false);
         }
         if (cible is not null && cible.Description.Width == l && cible.Description.Height == h) return;
@@ -2357,6 +2363,8 @@ public sealed class Scene3dHumalis : FrameworkElement
     /// <summary>Les deux lieux les plus proches de la caméra (le plus petit d'abord), pour les pixels de la scène (t10, t15, b8).</summary>
     /// <summary>Vrai pendant la capture d'un lieu : sa carte, cible du dessin, ne doit pas être lue en même temps.</summary>
     private bool enCaptureLieux;
+    /// <summary>Les reflets à l'écran (palier R3, rendu réaliste) : la scène écrit le terme et le poids de son reflet.</summary> // @realiste
+    private bool ecranLieux; // @realiste
     private void LierLieux(ID3D11DeviceContext c, double[] o)
     {
         var proches = (enCaptureLieux ? new List<(float[] C, float[] D, ID3D11ShaderResourceView Srv)>() : lieuxActifs).OrderBy(a => Math.Sqrt(Math.Pow(a.C[0] - o[0], 2) + Math.Pow(a.C[1] - o[1], 2) + Math.Pow(a.C[2] - o[2], 2))).Take(2).OrderBy(a => a.D[0] * a.D[1] * a.D[2]).ToList();
@@ -2595,6 +2603,8 @@ public sealed class Scene3dHumalis : FrameworkElement
                 var sourceReflM = realiste is not null ? ${JSON.stringify(versReflets(HLSL_MATIERE_HD, 'hlsl'))} : ${JSON.stringify(versReflets(HLSL_MATIERE, 'hlsl'))}; // @!indirecte // @realiste
                 var sourceReflM = sondes is not null ? ${JSON.stringify(versReflets(versIndirecte(HLSL_MATIERE, 'hlsl'), 'hlsl'))} : ${JSON.stringify(versReflets(HLSL_MATIERE, 'hlsl'))}; // @indirecte // @!realiste
                 var sourceReflM = sondes is not null ? (realiste is not null ? ${JSON.stringify(versReflets(versIndirecte(HLSL_MATIERE_HD, 'hlsl'), 'hlsl'))} : ${JSON.stringify(versReflets(versIndirecte(HLSL_MATIERE, 'hlsl'), 'hlsl'))}) : (realiste is not null ? ${JSON.stringify(versReflets(HLSL_MATIERE_HD, 'hlsl'))} : ${JSON.stringify(versReflets(HLSL_MATIERE, 'hlsl'))}); // @indirecte // @realiste
+                if (realiste is not null) sourceReflM = ${JSON.stringify(versEcran(versReflets(HLSL_MATIERE_HD, 'hlsl'), 'hlsl'))}; // @!indirecte // @realiste
+                if (realiste is not null) sourceReflM = sondes is not null ? ${JSON.stringify(versEcran(versReflets(versIndirecte(HLSL_MATIERE_HD, 'hlsl'), 'hlsl'), 'hlsl'))} : ${JSON.stringify(versEcran(versReflets(HLSL_MATIERE_HD, 'hlsl'), 'hlsl'))}; // @indirecte // @realiste
                 psMatiere.Dispose();
                 psMatiere = appareil.CreatePixelShader(Compiler.Compile(sourceReflM, "pixelsHumalis", "humalis", "ps_" + profil).Span);
             }
@@ -3359,6 +3369,7 @@ public sealed class Scene3dHumalis : FrameworkElement
         void PasseCouleur(float[] vp, double[] o, bool principale)
         {
             var pipeActif = 0;
+            if (principale && ecranLieux) chaine?.SortiesEcran(true); // @reflets // @realiste
             c.OMSetDepthStencilState(avecProfondeur);
             c.IASetInputLayout(disposition);
             c.VSSetShader(vs);
@@ -3601,6 +3612,7 @@ public sealed class Scene3dHumalis : FrameworkElement
                     c.RSSetState(principale ? raster : rasterDecoupe);
                 }
             }
+            if (principale && ecranLieux) chaine?.SortiesEcran(false); // @reflets // @realiste
             // Les dessins écrits à la main : après les formes, dans la même passe.
             var rangs = new Dictionary<string, int>();
             foreach (var f in liste)

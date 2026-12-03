@@ -88,3 +88,47 @@ describe('R3 — reflets à l’écran : le web', () => {
     expect(js + r).not.toMatch(/@ecran|@realiste|@reflets/);
   });
 });
+
+import { genererProjetWindows } from '../src/cibles/windows/projet.js';
+import { HLSL_REALISTE } from '../src/cibles/windows/rendu-realiste.js';
+import { HLSL_HD, HLSL_MATIERE_HD } from '../src/cibles/windows/rendu-realiste.js';
+import { MSL_HD, MSL_MATIERE_HD } from '../src/cibles/apple/rendu-realiste.js';
+import { hlslEcran } from '../src/cibles/commun/reflets-ecran.js';
+
+describe('R3 — reflets à l’écran : Windows', () => {
+  const src = (lignes: string[]) => programme('page "galerie" :', '>materiau "sol" avec couleur "#c8ccd2" et metal 1 et rugosite 0,05', '>titre "Galerie"', '>scene 3d "galerie" de 960 par 540 avec description "Une galerie" :', '>>camera a 0, 2, 8 regardant 0, 1, 0', '>>plan a 0, 0, 0 de 12 par 12 avec materiau "sol"', ...lignes.map((l) => `>>${l}`));
+  const windows = (lignes: string[]) => genererProjetWindows(compiler(src(lignes)).application!, { nom: 'galerie', source: 'galerie.humalis' }).fichiers;
+
+  it('rendu réaliste sans lieu : la chaîne d’avant ; avec un lieu : trois cibles et la passe avant le lissage', () => {
+    expect(windows(['rendu realiste']).get('Humalis/Realiste.cs') as string).not.toMatch(/ActiverEcran|ecranRealiste/);
+    const f = windows(['rendu realiste', 'reflets a 0, 2, 0 dans 12 par 4 par 12 metres']);
+    const r = f.get('Humalis/Realiste.cs') as string;
+    const j = f.get('Humalis/Jeux3D.cs') as string;
+    expect(r).toMatch(/public void ActiverEcran\(\)/);
+    expect(r.indexOf('"ecranRealiste", invProj')).toBeLessThan(r.indexOf('Passe(h.Rtv, h.L, h.H, "lissageRealiste"'));
+    expect(j).toMatch(/chaine\?\.SortiesEcran\(true\)/);
+    expect(j).toMatch(/if \(ecranLieux\) chaine\?\.ActiverEcran\(\);/);
+    expect(r + j).not.toMatch(/@ecran|@realiste|@reflets/);
+  });
+
+  const glslc = ['/opt/homebrew/bin/glslc', '/usr/local/bin/glslc'].find((c) => existsSync(c));
+  it.skipIf(!glslc)('glslc (frontal HLSL) accepte la passe et les programmes « écran »', () => {
+    const dossier = mkdtempSync(join(process.env.TMPDIR ?? tmpdir(), 'ecran-hlsl-'));
+    const passe = join(dossier, 'passe.hlsl');
+    writeFileSync(passe, HLSL_REALISTE + hlslEcran());
+    execFileSync(glslc!, ['-x', 'hlsl', '-fshader-stage=frag', '-fentry-point=ecranRealiste', '-c', passe, '-o', join(dossier, 'passe.spv')], { stdio: 'pipe' });
+    [HLSL_HD, HLSL_MATIERE_HD].forEach((s, i) => {
+      const f = join(dossier, `v${i}.hlsl`);
+      writeFileSync(f, versEcran(versReflets(versIndirecte(s, 'hlsl'), 'hlsl'), 'hlsl'));
+      execFileSync(glslc!, ['-x', 'hlsl', '-fshader-stage=frag', '-fentry-point=pixelsHumalis', '-c', f, '-o', join(dossier, `v${i}.spv`)], { stdio: 'pipe' });
+    });
+  });
+
+  it('MSL : la fonction de pixels rend trois couleurs', () => {
+    for (const s of [MSL_HD, MSL_MATIERE_HD]) {
+      const e = versEcran(versReflets(versIndirecte(s, 'msl'), 'msl'), 'msl');
+      expect(e).toMatch(/struct SortieEcranHumalis \{ float4 couleur \[\[color\(0\)\]\]; float4 terme \[\[color\(1\)\]\]; float4 poids \[\[color\(2\)\]\]; \};\nfragment SortieEcranHumalis pixelsHumalis\(/);
+      expect(e.match(/return sortieEcran;/g)).toHaveLength(1);
+    }
+  });
+});
