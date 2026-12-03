@@ -1313,6 +1313,7 @@ serveur "boutique" :
 - HUM-0720 Un message reçu avec un seul serveur : signale … » : le projet n'a qu'un serveur
 - HUM-1451 Un droit de service avec un seul serveur : peut … » : le projet n'a qu'un serveur
 - HUM-0721 Deux services du même nom : est déjà déclaré (ligne
+- HUM-1599 Un service dont le nom ne donne aucune adresse : ne donne aucune adresse
 - HUM-0722 Une route dans deux services : est déjà celle du serveur « comptes »
 - HUM-0723 Une donnée dans deux services : est déjà celle du serveur « comptes » : une donnée appartient
 - HUM-0724 Aucun service ne garde les comptes : l'un d'eux doit garder les comptes

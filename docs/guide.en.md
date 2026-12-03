@@ -7461,6 +7461,7 @@ serveur "boutique" :
 
 - The generated server and `humalis lancer` serve the document (`GET /openapi.json`) and its page (`/documentation`) when you use `documentation de l'api`. The page uses no scripts or outside services.
 - `documentation de l'api pour admin` keeps them for admins.
+- In a project made of services, each documented service has its own addresses: `/documentation/catalogue` and `/openapi/catalogue.json` (the service name, lowercase without accents: `serveur "Catalogue été"` gives `catalogue-ete`), and `/documentation` becomes a home page listing the documented services. The same addresses work under `humalis lancer` and behind the `entree` relay; each service keeps its own rights (`pour admin`). Any other address under `/documentation/` or `/openapi/` answers 404.
 - Without the sentence, nothing is served: the file stays in the output folder, for whoever writes another app.
 
 `humalis documenter` does the same for a file or a package: each `fonction` and each `type` that is not `interne`, with its parameters, types, contracts (`exige que …`, `entre … et …`), its `#` comments and the `test`s that call it, shown as examples.
