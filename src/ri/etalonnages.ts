@@ -35,7 +35,10 @@ export function lireCube(texte: string, nom = 'la table'): TableCube {
     return v;
   };
   texte.split(/\r?\n/).forEach((brute, i) => {
-    const ligne = brute.replace(/#.*$/, '').trim();
+    // Le commentaire coupé au premier « # », sans expression qui revient en arrière (une ligne de « # » suivie d'un
+    // retour chariot seul coûtait au carré de sa longueur).
+    const diese = brute.indexOf('#');
+    const ligne = (diese < 0 ? brute : brute.slice(0, diese)).trim();
     if (ligne === '') return;
     const morceaux = ligne.split(/\s+/);
     const mot = morceaux[0]!.toUpperCase();

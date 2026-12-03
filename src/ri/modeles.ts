@@ -95,7 +95,11 @@ function decouper(fichier: string, octets: Uint8Array, lire: (chemin: string) =>
       position += 8 + longueur;
     }
     if (texte === undefined) throw new Error(`« ${fichier} » n'a pas de partie JSON : ce n'est pas un .glb lisible.`);
-    json = JSON.parse(texte) as Json;
+    try {
+      json = JSON.parse(texte) as Json;
+    } catch {
+      throw new Error(`« ${fichier} » : la partie JSON du .glb ne se lit pas.`);
+    }
   } else {
     try {
       json = JSON.parse(new TextDecoder().decode(octets)) as Json;
@@ -103,6 +107,7 @@ function decouper(fichier: string, octets: Uint8Array, lire: (chemin: string) =>
       throw new Error(`« ${fichier} » n'est pas un modèle glTF lisible : exportez-le en .glb (Blender : Fichier › Exporter › glTF 2.0).`);
     }
   }
+  if (!json || typeof json !== 'object' || Array.isArray(json)) throw new Error(`« ${fichier} » n'est pas un modèle glTF lisible : son JSON n'est pas un objet.`);
   const version = String((json.asset as Json | undefined)?.version ?? '');
   if (!version.startsWith('2')) throw new Error(`« ${fichier} » est un glTF ${version || 'sans version'} : Humalis lit le glTF 2.0.`);
   const requises = (json.extensionsRequired as string[] | undefined) ?? [];
@@ -124,6 +129,9 @@ function decouper(fichier: string, octets: Uint8Array, lire: (chemin: string) =>
 }
 
 /** Les nombres d'un accesseur : `n` éléments de `taille` composantes, en nombres (les entiers normalisés ramenés à 0 … 1 ou -1 … 1). */
+/** Les nombres qu'un accesseur peut annoncer (64 M : bien au-delà d'un modèle de jeu, bien en deçà de la mémoire). */
+const MAX_VALEURS_ACCESSEUR = 64 * 1024 * 1024;
+
 function accesseur(json: Json, tampons: Uint8Array[], index: number, fichier: string): { valeurs: number[]; n: number; taille: number } {
   const a = ((json.accessors as Json[] | undefined) ?? [])[index];
   if (!a) throw new Error(`« ${fichier} » nomme un accesseur ${index} qui n'existe pas.`);
@@ -131,15 +139,29 @@ function accesseur(json: Json, tampons: Uint8Array[], index: number, fichier: st
   const taille = TAILLES[String(a.type)] ?? 1;
   const genre = Number(a.componentType);
   const octets = OCTETS[genre];
-  if (!octets) throw new Error(`« ${fichier} » : un accesseur a un type de nombres inconnu (${genre}).`);
+  if (!octets) throw new Error(`« ${fichier} » : un accesseur a un type de nombres inconnu (${JSON.stringify(a.componentType ?? null)}).`);
+  // Le nombre d'éléments est vérifié avant toute allocation : un accesseur qui annonce des centaines de millions de
+  // matrices demandait des gigaoctets avant de découvrir que son tampon n'en a pas.
+  if (!Number.isSafeInteger(n) || n < 0 || n * taille > MAX_VALEURS_ACCESSEUR) {
+    throw new Error(`« ${fichier} » : un accesseur annonce ${JSON.stringify(a.count ?? null)} éléments (un entier, au plus ${MAX_VALEURS_ACCESSEUR / taille} pour ce type).`);
+  }
   const normalise = a.normalized === true;
+  /** La vue d'un tampon, vérifiée : « combien » éléments de « largeur » octets, au pas donné, tiennent dans la vue. */
+  const plage = (bv: Json | undefined, debut: number, combien: number, largeur: number) => {
+    const tampon = bv ? tampons[Number(bv.buffer)] : undefined;
+    if (!bv || !tampon) throw new Error(`« ${fichier} » : un accesseur nomme une vue ou un tampon qui n'existe pas.`);
+    const decalage = Number(bv.byteOffset ?? 0);
+    const longueur = Number(bv.byteLength);
+    const pas = Number(bv.byteStride) || largeur;
+    const fin = combien === 0 ? 0 : debut + (combien - 1) * pas + largeur;
+    if (![decalage, longueur, debut, pas].every((x) => Number.isSafeInteger(x) && x >= 0) || decalage + longueur > tampon.byteLength || fin > longueur) {
+      throw new Error(`« ${fichier} » : un accesseur lit au-delà de son tampon.`);
+    }
+    return { vue: new DataView(tampon.buffer, tampon.byteOffset, tampon.byteLength), base: decalage + debut, pas };
+  };
   const valeurs = new Array<number>(n * taille).fill(0);
-  const lireDe = (bv: Json, debut: number, combien: number, cible: (i: number, v: number) => void, tailleElement: number) => {
-    const tampon = tampons[Number(bv.buffer)];
-    if (!tampon) throw new Error(`« ${fichier} » nomme un tampon qui n'existe pas.`);
-    const vue = new DataView(tampon.buffer, tampon.byteOffset, tampon.byteLength);
-    const pas = Number(bv.byteStride) || tailleElement * octets;
-    const base = (Number(bv.byteOffset) || 0) + debut;
+  const lireDe = (bv: Json | undefined, debut: number, combien: number, cible: (i: number, v: number) => void, tailleElement: number) => {
+    const { vue, base, pas } = plage(bv, debut, combien, tailleElement * octets);
     for (let i = 0; i < combien; i++) {
       for (let c = 0; c < tailleElement; c++) {
         const o = base + i * pas + c * octets;
@@ -157,23 +179,27 @@ function accesseur(json: Json, tampons: Uint8Array[], index: number, fichier: st
     }
   };
   const vues = (json.bufferViews as Json[] | undefined) ?? [];
-  if (a.bufferView !== undefined) lireDe(vues[Number(a.bufferView)]!, Number(a.byteOffset) || 0, n, (i, v) => (valeurs[i] = v), taille);
+  if (a.bufferView !== undefined) lireDe(vues[Number(a.bufferView)], Number(a.byteOffset) || 0, n, (i, v) => (valeurs[i] = v), taille);
   const clairseme = a.sparse as Json | undefined;
   if (clairseme) {
     const combien = Number(clairseme.count);
     const indices: number[] = [];
-    const idx = clairseme.indices as Json;
+    const idx = (clairseme.indices as Json | undefined) ?? {};
     const genreIdx = Number(idx.componentType);
-    const octetsIdx = OCTETS[genreIdx]!;
-    const bvI = vues[Number(idx.bufferView)]!;
-    const tI = tampons[Number(bvI.buffer)]!;
-    const vI = new DataView(tI.buffer, tI.byteOffset, tI.byteLength);
-    for (let i = 0; i < combien; i++) {
-      const o = (Number(bvI.byteOffset) || 0) + (Number(idx.byteOffset) || 0) + i * octetsIdx;
-      indices.push(genreIdx === 5121 ? vI.getUint8(o) : genreIdx === 5123 ? vI.getUint16(o, true) : vI.getUint32(o, true));
+    const octetsIdx = OCTETS[genreIdx];
+    if (!Number.isSafeInteger(combien) || combien < 0 || combien > n || !octetsIdx || ![5121, 5123, 5125].includes(genreIdx)) {
+      throw new Error(`« ${fichier} » : un accesseur clairsemé est mal formé.`);
     }
-    const val = clairseme.values as Json;
-    lireDe(vues[Number(val.bufferView)]!, Number(val.byteOffset) || 0, combien, (i, v) => (valeurs[indices[Math.floor(i / taille)]! * taille + (i % taille)] = v), taille);
+    // Pas d'en-tête de pas pour les indices clairsemés : ils se suivent.
+    const { vue: vI, base: baseI } = plage({ ...(vues[Number(idx.bufferView)] ?? {}), byteStride: octetsIdx }, Number(idx.byteOffset) || 0, combien, octetsIdx);
+    for (let i = 0; i < combien; i++) {
+      const o = baseI + i * octetsIdx;
+      const indice = genreIdx === 5121 ? vI.getUint8(o) : genreIdx === 5123 ? vI.getUint16(o, true) : vI.getUint32(o, true);
+      if (indice >= n) throw new Error(`« ${fichier} » : un accesseur clairsemé désigne l'élément ${indice}, au-delà de ses ${n} éléments.`);
+      indices.push(indice);
+    }
+    const val = (clairseme.values as Json | undefined) ?? {};
+    lireDe(vues[Number(val.bufferView)], Number(val.byteOffset) || 0, combien, (i, v) => (valeurs[indices[Math.floor(i / taille)]! * taille + (i % taille)] = v), taille);
   }
   return { valeurs, n, taille };
 }
@@ -197,8 +223,23 @@ function normalesDe(positions: number[], indices: number[]): number[] {
   return normales;
 }
 
-/** Convertit un modèle glTF 2.0 au format .hmod ; `lire` rend les octets d'un fichier relatif au fichier Humalis. */
+/**
+ * Convertit un modèle glTF 2.0 au format .hmod ; `lire` rend les octets d'un fichier relatif au fichier Humalis. Un
+ * modèle vient souvent d'ailleurs : une partie absente ou du mauvais type (une erreur interne du moteur JavaScript)
+ * devient un refus en français, jamais un message anglais ni une pile.
+ */
 export function convertirModele(fichier: string, lire: (chemin: string) => Uint8Array | undefined): ModeleConverti {
+  try {
+    return convertirModeleSansFilet(fichier, lire);
+  } catch (erreur) {
+    if (erreur instanceof TypeError || erreur instanceof RangeError) {
+      throw new Error(`« ${fichier} » est un modèle glTF mal formé : une partie attendue manque ou n’a pas le bon type.`, { cause: erreur });
+    }
+    throw erreur;
+  }
+}
+
+function convertirModeleSansFilet(fichier: string, lire: (chemin: string) => Uint8Array | undefined): ModeleConverti {
   const octets = lire(fichier);
   if (!octets) throw new Error(`le modèle « ${fichier} » est introuvable (il est cherché à côté du fichier Humalis).`);
   const { json, tampons, dossier } = decouper(fichier, octets, lire);
