@@ -114,3 +114,8 @@ export function emploieLEau(application: { ecrans: { vue: NoeudVue[] }[]; compos
 export function emploieLesRayons(application: { ecrans: { vue: NoeudVue[] }[]; composants?: { vue: NoeudVue[] }[] }): boolean {
   return /"rayons":true/.test(JSON.stringify([application.ecrans.map((e) => e.vue), (application.composants ?? []).map((c) => c.vue)]));
 }
+
+/** Vrai si au moins une scène de l'application a un lieu de reflets (palier R3, phrase 68). */
+export function emploieLesReflets(application: { ecrans: { vue: NoeudVue[] }[]; composants?: { vue: NoeudVue[] }[] }): boolean {
+  return /"type":"forme","genre":"reflets"/.test(JSON.stringify([application.ecrans.map((e) => e.vue), (application.composants ?? []).map((c) => c.vue)]));
+}

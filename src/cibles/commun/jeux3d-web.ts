@@ -21,6 +21,7 @@ import { UNITES_SONDES, filtrerAccroche, versIndirecte } from './lumiere-indirec
 import { nomLumiereScene } from '../../ri/lumiere/hlum.js';
 import { CASES_EAU, GLSL_EAU_PIXELS, GLSL_EAU_PIXELS_HD, GLSL_EAU_SOMMETS } from './eau.js';
 import { GLSL_RAYONS_PIXELS, glslRayonsComposition } from './rayons.js';
+import { UNITES_LIEUX, versReflets } from './reflets.js';
 
 /** Les noms que le module exporte : une variable du programme ne peut pas les cacher. */
 export const NOMS_JEUX3D = ['scene3dHumalis', 'jeuTournerCamera', 'jeuObjetTouche', 'jeuHauteurTerrain', 'jeuZoneChargee'];
@@ -2001,6 +2002,7 @@ function dessiner(m, etat, options, listeBrute, toile) {
         gl.uniform3fv(u.uSoleil, couleurSoleil.map((v) => v * forceSoleil));
         gl.uniform3fv(u.uAmbiante, couleurAmbiante);
         if (m.sondes) m.sondes.lier(u, ambiante ? couleurAmbiante : [0, 0, 0]); // @indirecte
+        if (m.lieux) m.lieux.lier(u, oeil); // @reflets
         gl.uniform1i(u.uNombreLumieres, lumieres.length);
         if (lumPosPlat && lumColPlat) {
           gl.uniform4fv(u.uLumieres, lumPosPlat);
@@ -2274,6 +2276,37 @@ function dessiner(m, etat, options, listeBrute, toile) {
       gl.bindVertexArray(null);
     }
   };
+  // @reflets:debut
+  // Les lieux de reflets (palier R3) : capturés au début, quand les modèles arrivent, et quand l'heure du ciel change.
+  if (m.lieux) {
+    const lieux = liste.filter((f) => f.g === 'refl');
+    const heureCiel = cielForme && cielForme.he !== undefined ? nombre(cielForme.he, 12) : 12;
+    const cielLieu = (invVp, oeil) => {
+      if (!(pano || cielPhysique || options.ciel)) return;
+      gl.disable(gl.DEPTH_TEST);
+      gl.useProgram(m.ciel.p);
+      const uc = m.ciel.u;
+      gl.uniform1i(uc.uModeCiel, pano ? 2 : cielPhysique ? 1 : 0);
+      gl.uniform3fv(uc.uHaut, ${JSON.stringify(CIEL.haut)});
+      gl.uniform3fv(uc.uBas, ${JSON.stringify(CIEL.bas)});
+      gl.uniformMatrix4fv(uc.uInvVueProj, false, invVp);
+      gl.uniform3fv(uc.uCameraCiel, oeil);
+      gl.uniform3fv(uc.uSoleilCiel, cielPhysique ? cielPhysique.versSoleil : [-dirSoleil[0], -dirSoleil[1], -dirSoleil[2]]);
+      gl.uniform1f(uc.uNuages, cielForme ? clamp(nombre(cielForme.nu, 0), 0, 1) : 0);
+      gl.activeTexture(gl.TEXTURE2);
+      gl.bindTexture(gl.TEXTURE_CUBE_MAP, pano ? pano.fond : m.cubeVide);
+      gl.uniform1i(uc.uCielCube, 2);
+      gl.bindVertexArray(null);
+      gl.drawArrays(gl.TRIANGLES, 0, 3);
+      gl.enable(gl.DEPTH_TEST);
+    };
+    if (m.lieux.capturer(lieux, heureCiel, etat.pas, cielLieu, passeCouleur)) {
+      gl.activeTexture(gl.TEXTURE2);
+      gl.bindTexture(gl.TEXTURE_CUBE_MAP, pano ? pano.reflets : m.cubeVide);
+      gl.activeTexture(gl.TEXTURE0);
+    }
+  }
+  // @reflets:fin
   passeCouleur(etat.vueProjection, camera.oeil, true); // @!realiste
   passeCouleur(chaineImage ? chaineImage.decaler(etat.vueProjection) : etat.vueProjection, camera.oeil, true); // @realiste
   if (rayonsBrouillard) dessinerRayons(m, { invVueProj, oeil: camera.oeil, dirSoleil, soleil: couleurSoleil.map((v) => v * forceSoleil), brouillard: brouillardBornes, cascades, image: etat.pas }); // @rayons
@@ -2479,6 +2512,125 @@ function sourcesDe(liste) {
   return sources;
 }
 
+// @reflets:debut
+/** Une vue vers une face d'une carte cube (le haut de chaque face, comme OpenGL l'attend). */
+function regarderFace(oeil, face) {
+  const dirs = [[1, 0, 0, 0, -1, 0], [-1, 0, 0, 0, -1, 0], [0, 1, 0, 0, 0, 1], [0, -1, 0, 0, 0, -1], [0, 0, 1, 0, -1, 0], [0, 0, -1, 0, -1, 0]][face];
+  const z = [-dirs[0], -dirs[1], -dirs[2]];
+  const x = unite(croix([dirs[3], dirs[4], dirs[5]], z));
+  const y = croix(z, x);
+  return [x[0], y[0], z[0], 0, x[1], y[1], z[1], 0, x[2], y[2], z[2], 0, -point(x, oeil), -point(y, oeil), -point(z, oeil), 1];
+}
+/**
+ * Les lieux de reflets d'une scène (palier R3, phrase 68) : leurs programmes « reflets » remplacent ceux d'avant
+ * (avec la lumière indirecte s'il y en a), et chaque lieu a sa carte cube, capturée depuis son centre (formes et ciel)
+ * puis floutée par niveaux (mipmaps) pour les matériaux rugueux.
+ */
+function activerLieux(m) {
+  const gl = m.gl;
+  const hd = Boolean(m.chaine); // @realiste
+  const hd = false; // @!realiste
+  const ind = Boolean(m.sondes);
+  const lierOs = (p) => { const i = gl.getUniformBlockIndex(p, 'OsHumalis'); if (i !== gl.INVALID_INDEX) gl.uniformBlockBinding(p, i, 0); };
+  const pixels = ind ? (hd ? ${chaine('§PIXELS_HD_IND_REFL§')} : ${chaine('§PIXELS_IND_REFL§')}) : (hd ? ${chaine('§PIXELS_HD_REFL§')} : ${chaine('§PIXELS_REFL§')});
+  const pixelsR1 = ind ? (hd ? ${chaine('§PIXELS_R1_HD_IND_REFL§')} : ${chaine('§PIXELS_R1_IND_REFL§')}) : (hd ? ${chaine('§PIXELS_R1_HD_REFL§')} : ${chaine('§PIXELS_R1_REFL§')});
+  m.formes = programme(gl, ${chaine('§SOMMETS§')}, pixels);
+  m.formesPeau = programme(gl, ${chaine('§SOMMETS_PEAU§')}, pixels);
+  m.formesInst = programme(gl, ${chaine('§SOMMETS_INSTANCES§')}, pixels);
+  lierOs(m.formesPeau.p);
+  const preparer = m.preparerMatiere;
+  let deja = null;
+  m.preparerMatiere = () => {
+    const mx = preparer();
+    if (mx !== deja) {
+      deja = mx;
+      mx.formes = programme(gl, ${chaine('§SOMMETS_R1§')}, pixelsR1);
+      mx.formesPeau = programme(gl, ${chaine('§SOMMETS_PEAU_R1§')}, pixelsR1);
+      mx.formesInst = programme(gl, ${chaine('§SOMMETS_INSTANCES_R1§')}, pixelsR1);
+      lierOs(mx.formesPeau.p);
+    }
+    return mx;
+  };
+  const taille = globalThis.matchMedia?.('(pointer: coarse)').matches ? 128 : 256;
+  const niveaux = Math.log2(taille);
+  const cartes = new Map();
+  const profondeur = gl.createRenderbuffer();
+  gl.bindRenderbuffer(gl.RENDERBUFFER, profondeur);
+  gl.renderbufferStorage(gl.RENDERBUFFER, gl.DEPTH_COMPONENT24, taille, taille);
+  const fbo = gl.createFramebuffer();
+  let actifs = [];
+  const s = {};
+  /** Capture les lieux qui le demandent ; vrai si une carte a été refaite (l'appelant rétablit ses textures). */
+  s.capturer = (lieux, heure, pas, ciel, passe) => {
+    actifs = lieux.map((f) => ({ c: [nombre(f.x), nombre(f.y), nombre(f.z)], d: [Math.max(0.05, nombre(f.l, 1) / 2), Math.max(0.05, nombre(f.h, 1) / 2), Math.max(0.05, nombre(f.p, 1) / 2)] }));
+    const cibleAvant = gl.getParameter(gl.FRAMEBUFFER_BINDING);
+    const vueAvant = gl.getParameter(gl.VIEWPORT);
+    let refait = false;
+    for (const a of actifs) {
+      const cle = a.c.join(',') + '|' + a.d.join(',');
+      let carte = cartes.get(cle);
+      if (!carte) {
+        const tex = gl.createTexture();
+        gl.bindTexture(gl.TEXTURE_CUBE_MAP, tex);
+        for (let f = 0; f < 6; f++) gl.texImage2D(gl.TEXTURE_CUBE_MAP_POSITIVE_X + f, 0, hd ? gl.RGBA16F : gl.RGBA8, taille, taille, 0, gl.RGBA, hd ? gl.HALF_FLOAT : gl.UNSIGNED_BYTE, null);
+        gl.texParameteri(gl.TEXTURE_CUBE_MAP, gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_LINEAR);
+        gl.texParameteri(gl.TEXTURE_CUBE_MAP, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
+        for (const axe of [gl.TEXTURE_WRAP_S, gl.TEXTURE_WRAP_T, gl.TEXTURE_WRAP_R]) gl.texParameteri(gl.TEXTURE_CUBE_MAP, axe, gl.CLAMP_TO_EDGE);
+        carte = { tex, heure: null, pas: -1 };
+        cartes.set(cle, carte);
+      }
+      a.carte = carte;
+      // Au début, après les arrivées de modèles (images 30 et 120), et quand l'heure a changé d'un quart d'heure.
+      const doit = carte.pas < 0 || (carte.pas < 30 && pas >= 30) || (carte.pas < 120 && pas >= 120) || (carte.heure !== null && Math.abs(carte.heure - heure) > 0.25);
+      if (!doit || refait) continue;
+      const proj = perspective(90, 1, 0.1, 1000);
+      gl.bindFramebuffer(gl.FRAMEBUFFER, fbo);
+      gl.framebufferRenderbuffer(gl.FRAMEBUFFER, gl.DEPTH_ATTACHMENT, gl.RENDERBUFFER, profondeur);
+      gl.viewport(0, 0, taille, taille);
+      for (let f = 0; f < 6; f++) {
+        gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_CUBE_MAP_POSITIVE_X + f, carte.tex, 0);
+        gl.clearColor(0, 0, 0, 1);
+        gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
+        const vp = multiplier(proj, regarderFace(a.c, f));
+        ciel(inverser(vp), a.c);
+        passe(vp, a.c, false);
+      }
+      gl.bindTexture(gl.TEXTURE_CUBE_MAP, carte.tex);
+      gl.generateMipmap(gl.TEXTURE_CUBE_MAP);
+      carte.pas = pas;
+      carte.heure = heure;
+      refait = true;
+    }
+    if (refait) {
+      gl.bindFramebuffer(gl.FRAMEBUFFER, cibleAvant);
+      gl.viewport(vueAvant[0], vueAvant[1], vueAvant[2], vueAvant[3]);
+    }
+    return refait;
+  };
+  /** Les deux lieux les plus proches de la caméra, le plus petit d'abord. */
+  s.lier = (u, oeil) => {
+    if (u.uLieu0 === undefined) return;
+    const proches = [...actifs].filter((a) => a.carte && a.carte.pas >= 0).sort((a, b) => Math.hypot(...sous(a.c, oeil)) - Math.hypot(...sous(b.c, oeil))).slice(0, 2).sort((a, b) => a.d[0] * a.d[1] * a.d[2] - b.d[0] * b.d[1] * b.d[2]);
+    const centres = new Float32Array(8), demis = new Float32Array(8);
+    proches.forEach((a, k) => {
+      centres.set([a.c[0], a.c[1], a.c[2], niveaux], k * 4);
+      demis.set([a.d[0], a.d[1], a.d[2], hd ? 0 : 1], k * 4);
+      gl.activeTexture(gl.TEXTURE0 + (k === 0 ? ${UNITES_LIEUX[0]} : ${UNITES_LIEUX[1]}));
+      gl.bindTexture(gl.TEXTURE_CUBE_MAP, a.carte.tex);
+    });
+    for (let k = proches.length; k < 2; k++) {
+      gl.activeTexture(gl.TEXTURE0 + (k === 0 ? ${UNITES_LIEUX[0]} : ${UNITES_LIEUX[1]}));
+      gl.bindTexture(gl.TEXTURE_CUBE_MAP, m.cubeVide);
+    }
+    gl.activeTexture(gl.TEXTURE0);
+    gl.uniform1i(u.uLieu0, ${UNITES_LIEUX[0]});
+    gl.uniform1i(u.uLieu1, ${UNITES_LIEUX[1]});
+    gl.uniform4fv(u.uLieuCentre, centres);
+    gl.uniform4fv(u.uLieuDemi, demis);
+  };
+  return s;
+}
+// @reflets:fin
 // @rayons:debut
 /**
  * Les rayons du soleil dans le brouillard (palier R3, phrase 70) : une marche au quart de la résolution, qui lit la
@@ -2834,6 +2986,7 @@ export function scene3dHumalis(toile, options) {
         m ??= moteur3d(toile, redessiner); // @!realiste
         m ??= moteur3d(toile, redessiner, options.realiste); // @realiste
         if (options.indirecte && m && !m.sondes) m.sondes = sondesIndirectes(m, options.indirecte, redessiner); // @indirecte
+        if (m && !m.lieux && options.lieux) m.lieux = activerLieux(m); // @reflets
         dessiner(m, etat, options, liste, toile);
       } catch (erreur) {
         signalerErreur(erreur);
@@ -2945,11 +3098,19 @@ export function scene3dHumalis(toile, options) {
   .replaceAll(JSON.stringify('§PIXELS_IND§'), JSON.stringify(versIndirecte(GLSL_PIXELS, 'glsl')))
   .replaceAll(JSON.stringify('§PIXELS_R1_IND§'), JSON.stringify(versIndirecte(GLSL_PIXELS_R1, 'glsl')))
   .replaceAll(JSON.stringify('§PIXELS_HD_IND§'), JSON.stringify(versIndirecte(GLSL_PIXELS_HD, 'glsl')))
-  .replaceAll(JSON.stringify('§PIXELS_R1_HD_IND§'), JSON.stringify(versIndirecte(GLSL_PIXELS_R1_HD, 'glsl')));
+  .replaceAll(JSON.stringify('§PIXELS_R1_HD_IND§'), JSON.stringify(versIndirecte(GLSL_PIXELS_R1_HD, 'glsl')))
+  .replaceAll(JSON.stringify('§PIXELS_REFL§'), JSON.stringify(versReflets(GLSL_PIXELS, 'glsl')))
+  .replaceAll(JSON.stringify('§PIXELS_R1_REFL§'), JSON.stringify(versReflets(GLSL_PIXELS_R1, 'glsl')))
+  .replaceAll(JSON.stringify('§PIXELS_HD_REFL§'), JSON.stringify(versReflets(GLSL_PIXELS_HD, 'glsl')))
+  .replaceAll(JSON.stringify('§PIXELS_R1_HD_REFL§'), JSON.stringify(versReflets(GLSL_PIXELS_R1_HD, 'glsl')))
+  .replaceAll(JSON.stringify('§PIXELS_IND_REFL§'), JSON.stringify(versReflets(versIndirecte(GLSL_PIXELS, 'glsl'), 'glsl')))
+  .replaceAll(JSON.stringify('§PIXELS_R1_IND_REFL§'), JSON.stringify(versReflets(versIndirecte(GLSL_PIXELS_R1, 'glsl'), 'glsl')))
+  .replaceAll(JSON.stringify('§PIXELS_HD_IND_REFL§'), JSON.stringify(versReflets(versIndirecte(GLSL_PIXELS_HD, 'glsl'), 'glsl')))
+  .replaceAll(JSON.stringify('§PIXELS_R1_HD_IND_REFL§'), JSON.stringify(versReflets(versIndirecte(GLSL_PIXELS_R1_HD, 'glsl'), 'glsl')));
 
-export const JEUX3D_JS = filtrerAccroche(filtrerAccroche(filtrerAccroche(filtrerRealiste(filtrerMesures(JEUX3D_JS_SOURCE, false), false), 'indirecte', false), 'eau', false), 'rayons', false);
+export const JEUX3D_JS = filtrerAccroche(filtrerAccroche(filtrerAccroche(filtrerAccroche(filtrerRealiste(filtrerMesures(JEUX3D_JS_SOURCE, false), false), 'indirecte', false), 'eau', false), 'rayons', false), 'reflets', false);
 /** Le module, avec ou sans les mesures (`// @mesures`), le rendu réaliste (`// @realiste`, R2) et la lumière indirecte (`// @indirecte`, R3). */
-export const jeux3dJs = (avecMesures = false, avecRealiste = false, avecIndirecte = false, avecEau = false, avecRayons = false): string => filtrerAccroche(filtrerAccroche(filtrerAccroche(filtrerRealiste(filtrerMesures(JEUX3D_JS_SOURCE, avecMesures), avecRealiste), 'indirecte', avecIndirecte), 'eau', avecEau || avecRayons), 'rayons', avecRayons);
+export const jeux3dJs = (avecMesures = false, avecRealiste = false, avecIndirecte = false, avecEau = false, avecRayons = false, avecReflets = false): string => filtrerAccroche(filtrerAccroche(filtrerAccroche(filtrerAccroche(filtrerRealiste(filtrerMesures(JEUX3D_JS_SOURCE, avecMesures), avecRealiste), 'indirecte', avecIndirecte), 'eau', avecEau || avecRayons), 'rayons', avecRayons), 'reflets', avecReflets);
 
 // ─── Les formes 3d en JavaScript ───
 
@@ -3103,6 +3264,8 @@ export function reglagesScene3dJs(scene: SceneRI, t: TraduireJs, extra: { boucle
     ...(extra.bandeauMesures ? ['bandeauMesures: true', `placeMesures: ${chaine(extra.placeMesures ?? 'haut-droite')}`] : []),
     // Palier R2 : la chaîne d'image et ses réglages (absents sans « rendu realiste »).
     ...(scene.realiste ? [`realiste: ${realisteJs(scene.realiste, racine)}`] : []),
+    // Palier R3 : les lieux de reflets (leurs places sont dans les formes « refl »).
+    ...(scene.corps.some((n) => (n as FormeRI).type === 'forme' && (n as FormeRI).genre === 'reflets') ? ['lieux: true'] : []),
     // Palier R3 : la lumière indirecte cuite à la compilation (absente sans « lumiere indirecte »).
     ...(scene.indirecte ? [`indirecte: ${chaine(`${racine}lumiere/${nomLumiereScene(scene.id)}`)}`] : []),
     // Niveau 4 : le monde de la physique (Jolt), sa gravité relue à chaque pas.

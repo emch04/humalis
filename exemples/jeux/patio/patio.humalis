@@ -1,10 +1,12 @@
 # Le patio (palier R3 du rendu réaliste) : la même scène deux fois, sans puis avec « lumiere indirecte ».
 # - en haut, la lumière de toujours : sous la galerie, une ambiance plate et uniforme ;
+# Sous la galerie, un carrelage sombre et lisse dans un lieu de reflets (phrase 68) : il reflète la galerie et non le ciel.
 # Devant, un bassin : l'eau (phrase 69) reflète le ciel, laisse voir son fond et écume au bord.
 # - en bas, la lumière qui rebondit, calculée à la compilation : le dessous de la galerie s'assombrit là où le ciel
 #   ne le voit pas, le mur rouge teinte le sol et la boule, le sol éclairé renvoie le soleil sous le toit.
 page "patio" :
     variable piliers = [-5,5, -2, 2, 5,5]
+    materiau "carrelage" avec couleur "#c8ccd2" et metal 1 et rugosite 0,05
     titre "Le patio"
     texte "Sans lumière indirecte"
     scene 3d "sans" de 960 par 540 avec description "Un patio au soleil du soir : un mur rouge à gauche, une galerie couverte au fond, une banquette bleue et une boule claire, éclairés comme toujours" :
@@ -16,6 +18,7 @@ page "patio" :
         cube a 0, 2, -4 de 12 par 4 par 0,4 avec couleur "#eee6d6"
         cube a -6, 2, 0 de 0,4 par 4 par 8 avec couleur "#c0392b"
         cube a 0, 4,1, -2 de 12 par 0,2 par 4 avec couleur "#f2efe8"
+        plan a 0, 0,01, -2 de 12 par 4 avec materiau "carrelage"
         pour chaque x dans piliers :
             cube a x, 2, -0,2 de 0,35 par 4 par 0,35 avec couleur "#f2efe8"
         cube a 2, 0,45, -2,6 de 2,4 par 0,9 par 0,9 avec couleur "#3d6b8c"
@@ -24,6 +27,7 @@ page "patio" :
         cube a 3,5, 0,2, 6 de 5,4 par 0,4 par 0,2 avec couleur "#e6dccb"
         cube a 0,9, 0,2, 4,5 de 0,2 par 0,4 par 3,2 avec couleur "#e6dccb"
         cube a 6,1, 0,2, 4,5 de 0,2 par 0,4 par 3,2 avec couleur "#e6dccb"
+        reflets a 0, 2, -2 dans 12 par 4,2 par 4 metres
         eau a 3,5, 0,32, 4,5 de 5 par 2,8 avec couleur "#2f6f73" et vagues 0,08
     texte "Avec lumière indirecte"
     scene 3d "avec" de 960 par 540 avec description "Le même patio avec la lumière qui rebondit : le dessous de la galerie plus sombre au fond, le sol teinté de rouge près du mur, la lumière du sol renvoyée sous le toit" :
@@ -36,6 +40,7 @@ page "patio" :
         cube a 0, 2, -4 de 12 par 4 par 0,4 avec couleur "#eee6d6"
         cube a -6, 2, 0 de 0,4 par 4 par 8 avec couleur "#c0392b"
         cube a 0, 4,1, -2 de 12 par 0,2 par 4 avec couleur "#f2efe8"
+        plan a 0, 0,01, -2 de 12 par 4 avec materiau "carrelage"
         pour chaque x dans piliers :
             cube a x, 2, -0,2 de 0,35 par 4 par 0,35 avec couleur "#f2efe8"
         cube a 2, 0,45, -2,6 de 2,4 par 0,9 par 0,9 avec couleur "#3d6b8c"
@@ -44,4 +49,5 @@ page "patio" :
         cube a 3,5, 0,2, 6 de 5,4 par 0,4 par 0,2 avec couleur "#e6dccb"
         cube a 0,9, 0,2, 4,5 de 0,2 par 0,4 par 3,2 avec couleur "#e6dccb"
         cube a 6,1, 0,2, 4,5 de 0,2 par 0,4 par 3,2 avec couleur "#e6dccb"
+        reflets a 0, 2, -2 dans 12 par 4,2 par 4 metres
         eau a 3,5, 0,32, 4,5 de 5 par 2,8 avec couleur "#2f6f73" et vagues 0,08
