@@ -104,3 +104,8 @@ export function emploieLaLumiereIndirecte(application: { ecrans: { vue: NoeudVue
   }
   return false;
 }
+
+/** Vrai si au moins une scène de l'application dessine de l'eau (palier R3, phrase 69). */
+export function emploieLEau(application: { ecrans: { vue: NoeudVue[] }[]; composants?: { vue: NoeudVue[] }[] }): boolean {
+  return /"type":"forme","genre":"eau"/.test(JSON.stringify([application.ecrans.map((e) => e.vue), (application.composants ?? []).map((c) => c.vue)]));
+}

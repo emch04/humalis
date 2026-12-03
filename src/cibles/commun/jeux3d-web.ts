@@ -19,6 +19,7 @@ import { filtrerMesures } from './mesures-scene.js';
 import { FLOU_DEFAUT, GLSL_CIEL_PIXELS_HD, GLSL_COPIE_PIXELS_HD, GLSL_PIXELS_HD, GLSL_PIXELS_R1_HD, filtrerRealiste } from './rendu-realiste.js';
 import { UNITES_SONDES, filtrerAccroche, versIndirecte } from './lumiere-indirecte.js';
 import { nomLumiereScene } from '../../ri/lumiere/hlum.js';
+import { CASES_EAU, GLSL_EAU_PIXELS, GLSL_EAU_PIXELS_HD, GLSL_EAU_SOMMETS } from './eau.js';
 
 /** Les noms que le module exporte : une variable du programme ne peut pas les cacher. */
 export const NOMS_JEUX3D = ['scene3dHumalis', 'jeuTournerCamera', 'jeuObjetTouche', 'jeuHauteurTerrain', 'jeuZoneChargee'];
@@ -1641,6 +1642,7 @@ function dessiner(m, etat, options, listeBrute, toile) {
   const soleil = liste.find((f) => f.g === 'soleil');
   const lumieres = liste.filter((f) => f.g === 'lum').slice(0, ${LUMIERES_MAX});
   const ambiante = liste.find((f) => f.g === 'amb');
+  const eaux = liste.filter((f) => f.g === 'eau'); // @eau
 
   const cielPhysique = cielForme && cielForme.he !== undefined ? etatCielPhysique(cielForme.he) : null;
   const donneesPano = cielForme && cielForme.ci ? cielDe(cielForme.ci, options.redessiner) : undefined;
@@ -1927,6 +1929,8 @@ function dessiner(m, etat, options, listeBrute, toile) {
     gl.bindFramebuffer(gl.FRAMEBUFFER, null);
   }
 
+  const cibleEau = eaux.length && !m.chaine ? cibleScenePourEau(m, largeur, hauteur) : null; // @eau
+  if (cibleEau) gl.bindFramebuffer(gl.FRAMEBUFFER, cibleEau.fbo); // @eau
   gl.viewport(0, 0, largeur, hauteur);
   const fond = options.fond ? lineaire(options.fond(), [0, 0, 0]).map((v) => Math.pow(v, 1 / 2.2)) : null;
   gl.clearColor(fond ? fond[0] : 0, fond ? fond[1] : 0, fond ? fond[2] : 0, fond || options.ciel || cielForme ? 1 : 0);
@@ -2243,6 +2247,7 @@ function dessiner(m, etat, options, listeBrute, toile) {
         if (!signalees.has('natif!' + f.n)) { signalees.add('natif!' + f.n); signalerErreur(erreur); }
       }
     }
+    if (principale && eaux.length) { dessinerEaux(m, eaux, vp, oeil, temps, { dirSoleil, soleil: couleurSoleil.map((v) => v * forceSoleil), ambiante: couleurAmbiante, modeEnv: pano ? 2 : cielPhysique ? 1 : 0, soleilCiel: soleilCielVec, nuages: nuagesVal, brouillard: brouillardBornes, brouillardCouleur }); progActif = null; } // @eau
     // Les transparents (palier R1) : après les opaques et les dessins écrits à la main, du plus loin au plus proche,
     // mélangés, sans écrire la profondeur. Une face double dessine son dos avant sa face. Rien à faire sans eux.
     if (transparents.length) {
@@ -2269,6 +2274,7 @@ function dessiner(m, etat, options, listeBrute, toile) {
   };
   passeCouleur(etat.vueProjection, camera.oeil, true); // @!realiste
   passeCouleur(chaineImage ? chaineImage.decaler(etat.vueProjection) : etat.vueProjection, camera.oeil, true); // @realiste
+  if (cibleEau) presenterCibleEau(m, cibleEau, largeur, hauteur); // @eau
   // @realiste:debut
   // Les passes d'image, jusqu'à l'écran : la mise au point suit sa fiche (ou sa distance) à chaque image.
   if (chaineImage) {
@@ -2470,6 +2476,132 @@ function sourcesDe(liste) {
   return sources;
 }
 
+// @eau:debut
+/**
+ * L'eau (palier R3, phrase 69). Elle voit le fond : la scène déjà dessinée est recopiée (couleur et profondeur) avant
+ * elle. Sans rendu réaliste, une scène qui a de l'eau est dessinée hors écran, puis recopiée à l'écran (choix C5).
+ */
+function texture2dEau(gl, l, h, interne, format, type) {
+  const t = gl.createTexture();
+  gl.bindTexture(gl.TEXTURE_2D, t);
+  gl.texImage2D(gl.TEXTURE_2D, 0, interne, l, h, 0, format, type, null);
+  for (const [k, v] of [[gl.TEXTURE_MIN_FILTER, gl.LINEAR], [gl.TEXTURE_MAG_FILTER, gl.LINEAR], [gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE], [gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE]]) gl.texParameteri(gl.TEXTURE_2D, k, interne === gl.DEPTH_COMPONENT24 ? gl.NEAREST : v);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+  return t;
+}
+function cibleEauDe(gl, ancienne, l, h, hd) {
+  if (ancienne && ancienne.l === l && ancienne.h === h && ancienne.hd === hd) return ancienne;
+  if (ancienne) { gl.deleteFramebuffer(ancienne.fbo); gl.deleteTexture(ancienne.couleur); gl.deleteTexture(ancienne.profondeur); }
+  const couleur = texture2dEau(gl, l, h, hd ? gl.RGBA16F : gl.RGBA8, gl.RGBA, hd ? gl.HALF_FLOAT : gl.UNSIGNED_BYTE);
+  const profondeur = texture2dEau(gl, l, h, gl.DEPTH_COMPONENT24, gl.DEPTH_COMPONENT, gl.UNSIGNED_INT);
+  const fbo = gl.createFramebuffer();
+  gl.bindFramebuffer(gl.FRAMEBUFFER, fbo);
+  gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, couleur, 0);
+  gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.DEPTH_ATTACHMENT, gl.TEXTURE_2D, profondeur, 0);
+  return { fbo, couleur, profondeur, l, h, hd };
+}
+/** La cible hors écran d'une scène qui a de l'eau, sans rendu réaliste. */
+function cibleScenePourEau(m, l, h) {
+  m.cibleEau = cibleEauDe(m.gl, m.cibleEau, l, h, false);
+  return m.cibleEau;
+}
+/** La grille de l'eau : (N + 1)² sommets entre 0 et 1. */
+function grilleEau(gl) {
+  const n = ${CASES_EAU};
+  const sommets = new Float32Array((n + 1) * (n + 1) * 2);
+  for (let j = 0; j <= n; j++) for (let i = 0; i <= n; i++) { sommets[(j * (n + 1) + i) * 2] = i / n; sommets[(j * (n + 1) + i) * 2 + 1] = j / n; }
+  const indices = new Uint32Array(n * n * 6);
+  let k = 0;
+  for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) {
+    const a = j * (n + 1) + i, b = a + 1, c = a + n + 1, d = c + 1;
+    indices.set([a, c, b, b, c, d], k);
+    k += 6;
+  }
+  const vao = gl.createVertexArray();
+  gl.bindVertexArray(vao);
+  const vb = gl.createBuffer();
+  gl.bindBuffer(gl.ARRAY_BUFFER, vb);
+  gl.bufferData(gl.ARRAY_BUFFER, sommets, gl.STATIC_DRAW);
+  gl.enableVertexAttribArray(0);
+  gl.vertexAttribPointer(0, 2, gl.FLOAT, false, 0, 0);
+  const ib = gl.createBuffer();
+  gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, ib);
+  gl.bufferData(gl.ELEMENT_ARRAY_BUFFER, indices, gl.STATIC_DRAW);
+  gl.bindVertexArray(null);
+  return { vao, n: indices.length };
+}
+/** Les eaux de la scène, après les opaques : la scène est recopiée, puis chaque eau la lit (fond, épaisseur). */
+function dessinerEaux(m, eaux, vp, oeil, temps, r) {
+  const gl = m.gl;
+  const hd = Boolean(m.chaine);
+  const source = gl.getParameter(gl.FRAMEBUFFER_BINDING);
+  const [vx, vy, l, h] = gl.getParameter(gl.VIEWPORT);
+  m.copieEau = cibleEauDe(gl, m.copieEau, l, h, hd);
+  gl.bindFramebuffer(gl.READ_FRAMEBUFFER, source);
+  gl.bindFramebuffer(gl.DRAW_FRAMEBUFFER, m.copieEau.fbo);
+  gl.blitFramebuffer(vx, vy, vx + l, vy + h, 0, 0, l, h, gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT, gl.NEAREST);
+  gl.bindFramebuffer(gl.FRAMEBUFFER, source);
+  gl.viewport(vx, vy, l, h);
+  m.programmesEau ??= {};
+  const prog = (m.programmesEau[hd ? 'hd' : 'ldr'] ??= programme(gl, EAU_SOMMETS, hd ? EAU_PIXELS_HD : EAU_PIXELS));
+  m.grilleEau ??= grilleEau(gl);
+  const u = prog.u;
+  gl.useProgram(prog.p);
+  gl.uniformMatrix4fv(u.uVueProjection, false, vp);
+  gl.uniform3fv(u.uCamera, oeil);
+  gl.uniform3fv(u.uSoleilDirection, r.dirSoleil);
+  gl.uniform3fv(u.uSoleil, r.soleil);
+  gl.uniform3fv(u.uAmbiante, r.ambiante);
+  gl.uniform1i(u.uModeEnv, r.modeEnv);
+  gl.uniform1i(u.uReflets, 2);
+  gl.uniform3fv(u.uSoleilCiel, r.soleilCiel);
+  gl.uniform1f(u.uNuagesCiel, r.nuages);
+  gl.uniform2fv(u.uBrouillard, r.brouillard);
+  gl.uniform3fv(u.uBrouillardCouleur, r.brouillardCouleur);
+  gl.uniform2f(u.uTailleEcran, l, h);
+  gl.uniform1f(u.uTemps, temps);
+  gl.activeTexture(gl.TEXTURE9);
+  gl.bindTexture(gl.TEXTURE_2D, m.copieEau.couleur);
+  gl.uniform1i(u.uCouleurScene, 9);
+  gl.activeTexture(gl.TEXTURE10);
+  gl.bindTexture(gl.TEXTURE_2D, m.copieEau.profondeur);
+  gl.uniform1i(u.uProfondeurScene, 10);
+  gl.activeTexture(gl.TEXTURE0);
+  gl.enable(gl.DEPTH_TEST);
+  gl.depthMask(true);
+  gl.disable(gl.BLEND);
+  gl.disable(gl.CULL_FACE);
+  gl.bindVertexArray(m.grilleEau.vao);
+  for (const e of eaux) {
+    gl.uniform3f(u.uPlace, nombre(e.x), nombre(e.y), nombre(e.z));
+    gl.uniform2f(u.uTaille, Math.max(0.01, nombre(e.l, 10)), Math.max(0.01, nombre(e.p, 10)));
+    gl.uniform1f(u.uForce, clamp(nombre(e.vg, 0.2), 0, 1));
+    gl.uniform3fv(u.uCouleurEau, lineaire(e.c, [0.03, 0.16, 0.17]));
+    gl.drawElements(gl.TRIANGLES, m.grilleEau.n, gl.UNSIGNED_INT, 0);
+  }
+  gl.bindVertexArray(null);
+}
+/** La scène hors écran (avec de l'eau, sans rendu réaliste), recopiée à l'écran. */
+function presenterCibleEau(m, cible, largeur, hauteur) {
+  const gl = m.gl;
+  gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+  gl.viewport(0, 0, largeur, hauteur);
+  m.copieEcranEau ??= programme(gl, COPIE_SOMMETS, COPIE_PIXELS);
+  gl.useProgram(m.copieEcranEau.p);
+  gl.disable(gl.DEPTH_TEST);
+  gl.disable(gl.BLEND);
+  gl.activeTexture(gl.TEXTURE0);
+  gl.bindTexture(gl.TEXTURE_2D, cible.couleur);
+  gl.uniform1i(m.copieEcranEau.u.uImage, 0);
+  gl.bindVertexArray(null);
+  gl.drawArrays(gl.TRIANGLES, 0, 3);
+  gl.enable(gl.DEPTH_TEST);
+}
+const EAU_SOMMETS = ${JSON.stringify(GLSL_EAU_SOMMETS)};
+const EAU_PIXELS = ${JSON.stringify(GLSL_EAU_PIXELS)};
+const EAU_PIXELS_HD = ${JSON.stringify(GLSL_EAU_PIXELS_HD)};
+// @eau:fin
 // @indirecte:debut
 /** Un demi-flottant en nombre, et l'inverse (la lumière indirecte se range en demi-flottants). */
 function depuisDemi(h) {
@@ -2745,13 +2877,13 @@ export function scene3dHumalis(toile, options) {
   .replaceAll(JSON.stringify('§PIXELS_HD_IND§'), JSON.stringify(versIndirecte(GLSL_PIXELS_HD, 'glsl')))
   .replaceAll(JSON.stringify('§PIXELS_R1_HD_IND§'), JSON.stringify(versIndirecte(GLSL_PIXELS_R1_HD, 'glsl')));
 
-export const JEUX3D_JS = filtrerAccroche(filtrerRealiste(filtrerMesures(JEUX3D_JS_SOURCE, false), false), 'indirecte', false);
+export const JEUX3D_JS = filtrerAccroche(filtrerAccroche(filtrerRealiste(filtrerMesures(JEUX3D_JS_SOURCE, false), false), 'indirecte', false), 'eau', false);
 /** Le module, avec ou sans les mesures (`// @mesures`), le rendu réaliste (`// @realiste`, R2) et la lumière indirecte (`// @indirecte`, R3). */
-export const jeux3dJs = (avecMesures = false, avecRealiste = false, avecIndirecte = false): string => filtrerAccroche(filtrerRealiste(filtrerMesures(JEUX3D_JS_SOURCE, avecMesures), avecRealiste), 'indirecte', avecIndirecte);
+export const jeux3dJs = (avecMesures = false, avecRealiste = false, avecIndirecte = false, avecEau = false): string => filtrerAccroche(filtrerAccroche(filtrerRealiste(filtrerMesures(JEUX3D_JS_SOURCE, avecMesures), avecRealiste), 'indirecte', avecIndirecte), 'eau', avecEau);
 
 // ─── Les formes 3d en JavaScript ───
 
-const GENRES_3D_JS: Partial<Record<FormeRI['genre'], string>> = { vue: 'vue', poursuite: 'suit', modele: 'mod', modeles: 'mods', cube: 'cube', sphere: 'sphere', plan: 'plan', terrain: 'terrain', zone: 'zone', morceau: 'morceau', soleil: 'soleil', lumiere: 'lum', ambiante: 'amb', natif: 'natif', vehicule: 'veh', personnage: 'perso', ciel: 'ciel', brouillard: 'brouillard', navigation: 'nav', son: 'son', acoustique: 'acoustique', miseAuPoint: 'map' };
+const GENRES_3D_JS: Partial<Record<FormeRI['genre'], string>> = { vue: 'vue', poursuite: 'suit', modele: 'mod', modeles: 'mods', cube: 'cube', sphere: 'sphere', plan: 'plan', terrain: 'terrain', zone: 'zone', morceau: 'morceau', soleil: 'soleil', lumiere: 'lum', ambiante: 'amb', natif: 'natif', vehicule: 'veh', personnage: 'perso', ciel: 'ciel', brouillard: 'brouillard', navigation: 'nav', son: 'son', acoustique: 'acoustique', miseAuPoint: 'map', eau: 'eau', reflets: 'refl' };
 
 /** Une forme 3d en objet court : { g, x, y, z, … } (voir `dessiner` dans JEUX3D_JS). */
 export function forme3dJs(f: FormeRI, t: TraduireJs, racine: '/' | '' = '/'): string {
@@ -2800,6 +2932,7 @@ export function forme3dJs(f: FormeRI, t: TraduireJs, racine: '/' | '' = '/'): st
     ['po', x(f.porteeOmbres)],
     ['so', f.sansOmbre ? 'true' : undefined],
     ['he', x(f.heure)],
+    ['vg', x(f.vagues)],
     ['nu', x(f.nuages)],
     ['ci', f.genre === 'ciel' && f.fichier !== undefined ? chaine(`${racine}ciels/${nomDeLaCopie(f.fichier)}.hciel`) : undefined],
     ['db', x(f.debut)],
