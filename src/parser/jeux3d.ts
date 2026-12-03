@@ -37,6 +37,7 @@ import { analyserFormeZone } from './zones.js';
 import { analyserFormeNavigation } from './navigation3d.js';
 import { analyserFormeMiseAuPoint } from './rendu-realiste.js';
 import { analyserFormeR3 } from './rendu-r3.js';
+import { EXEMPLES_R4 } from './rendu-r4.js';
 
 /** Ce que le parser prête à la 3D. */
 export interface Outils3d {
@@ -298,7 +299,7 @@ function lireOptions3d(flux: FluxTokens, outils: Outils3d, forme: FormeScene, ex
   const permis: Record<string, string[]> = {
     vue: ['champ'],
     poursuite: ['champ'],
-    modele: ['rotation', 'echelle', 'animation', 'melange', 'vitesse', 'masse', 'rebond', 'frottement', 'modele'],
+    modele: ['rotation', 'echelle', 'animation', 'melange', 'vitesse', 'masse', 'rebond', 'frottement', 'modele', 'feuillage'],
     cube: ['couleur', 'materiau', 'rotation', 'echelle', 'masse', 'rebond', 'frottement'],
     sphere: ['couleur', 'materiau', 'rotation', 'echelle', 'masse', 'rebond', 'frottement'],
     plan: ['couleur', 'materiau', 'rotation', 'echelle', 'rebond', 'frottement'],
@@ -320,6 +321,7 @@ function lireOptions3d(flux: FluxTokens, outils: Outils3d, forme: FormeScene, ex
       continue;
     }
     const nom = mot(option);
+    if (nom === 'feuillage' && forme.genre !== 'modele') throw new ErreurSyntaxique(`seuls les modèles plient au vent : « avec feuillage » va sur « modele » ou « modeles ». Par exemple : ${EXEMPLES_R4.feuillage}`, option.ligne);
     if (!(permis[forme.genre] ?? []).includes(nom)) {
       throw new ErreurSyntaxique(`« ${option.original ?? option.valeur} » ne se règle pas ici. Réglages possibles : ${(permis[forme.genre] ?? []).join(', ')}. Par exemple : ${exemple}`, option.ligne);
     }
@@ -354,6 +356,7 @@ function lireOptions3d(flux: FluxTokens, outils: Outils3d, forme: FormeScene, ex
     else if (nom === 'intensite') forme.intensite = outils.expression(flux);
     else if (nom === 'ombres') lireOptionOmbres(flux, outils, forme, option.ligne);
     else if (nom === 'portee') forme.portee = sansUnite(flux, outils, ['metre', 'metres', 'm'], 'avec portee 10', option.ligne);
+    else if (nom === 'feuillage') forme.feuillage = true;
   } while (flux.accepter('MOT_CLE', 'et'));
 }
 
@@ -469,7 +472,10 @@ export function analyserMateriau(flux: FluxTokens, outils: Outils3d): Materiau {
     } else if (nomOption === 'decoupe') {
       // Phrase 62 : « et decoupe » (les pixels transparents de l'image sont découpés, sans tri).
       materiau.decoupe = true;
-    } else throw new ErreurSyntaxique(`« ${option.original ?? option.valeur} » ne se règle pas sur un matériau. Réglages possibles : couleur, metal, rugosite, texture, relief, repetition, lueur, transparence, decoupe. Par exemple : ${EXEMPLES_3D.materiau}`, option.ligne);
+    } else if (nomOption === 'vernis' || nomOption === 'refraction' || nomOption === 'velours' || nomOption === 'translucidite') {
+      // Phrase 71 (palier R4) : « et vernis 1 », « et refraction 1,5 », « et velours 0,8 », « et translucidite 0,5 ».
+      materiau[nomOption] = outils.expression(flux);
+    } else throw new ErreurSyntaxique(`« ${option.original ?? option.valeur} » ne se règle pas sur un matériau. Réglages possibles : couleur, metal, rugosite, texture, relief, repetition, lueur, transparence, decoupe, vernis, refraction, velours, translucidite. Par exemple : ${EXEMPLES_3D.materiau}`, option.ligne);
   } while (flux.accepter('MOT_CLE', 'et'));
   return materiau;
 }

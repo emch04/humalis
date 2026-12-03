@@ -16,6 +16,7 @@ import { formeZone } from './zones.js';
 import { formeNavigation } from './navigation3d.js';
 import { formeMiseAuPoint } from './rendu-realiste.js';
 import { formeR3 } from './rendu-r3.js';
+import { materiauR4, terrainR4 } from './rendu-r4.js';
 
 /** Les formes qui ne vivent que dans une scène 3d. */
 export const GENRES_3D: ReadonlySet<GenreForme> = new Set<GenreForme>(['vue', 'poursuite', 'modele', 'modeles', 'cube', 'sphere', 'plan', 'soleil', 'lumiere', 'ambiante', 'natif', 'vehicule', 'personnage', 'ciel', 'brouillard', 'terrain', 'zone', 'morceau', 'navigation', 'son', 'acoustique', 'repere', 'miseAuPoint', 'reflets', 'eau']);
@@ -85,6 +86,7 @@ export function forme3d(hote: Hote, forme: FormeScene, o: OutilsForme3d): void {
   formeSon3d(hote, forme, o);
   formeZone(hote, forme);
   formeR3(hote, forme, o);
+  terrainR4(hote, forme, o.materiaux);
   if (forme.genre === 'modele' && forme.fichier !== undefined && !EXTENSIONS_MODELES.test(forme.fichier)) {
     hote.erreur(`« ${forme.fichier} » n’est pas un modèle glTF : enregistrez-le en .glb (par exemple depuis Blender : Fichier › Exporter › glTF 2.0).`, forme.ligne);
   }
@@ -119,6 +121,7 @@ export function materiau(hote: Hote, m: Materiau, couleur: (e: Expression) => vo
   if (m.texture !== undefined && !EXTENSIONS_TEXTURES_3D.test(m.texture)) hote.erreur(`« ${m.texture} » n’est pas une image : la texture d’un matériau est un .png, un .jpg, un .webp ou un .ktx2.`, m.ligne);
   materiauRiche(hote, m);
   materiauR1(hote, m, couleur);
+  materiauR4(hote, m);
 }
 
 /** Phrases 61 et 62 (palier R1 du rendu réaliste) : « et lueur N [de couleur "…"] », « et transparence N », « et decoupe ». */

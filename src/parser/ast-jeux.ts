@@ -157,6 +157,8 @@ export interface FormeScene {
   sourceInstances?: Expression;
   /** « modele lointain "sapin-loin.glb" apres 80 metres » : fichier glTF léger au-delà de la distance. */
   modeleLointain?: string;
+  /** « … avec feuillage » (palier R4, phrase 72) : le modèle plie au vent de la scène. */
+  feuillage?: true;
   /** Distance de bascule en mètres vers le modèle lointain. */
   distanceLointain?: Expression;
   // ─── Niveau 5G : le son 3D (phrases 51 et 52) ───
@@ -259,6 +261,17 @@ export interface LumiereIndirecte {
   ligne: number;
 }
 
+/**
+ * « vent venant de 1, 0, 0,3 avec force 0,4 » (palier R4, phrase 72) : une ligne par scène 3d. Il plie les modèles
+ * « avec feuillage » et oriente les vagues de l'eau ; sa direction est ramenée sur le sol, sa force va de 0 à 2.
+ */
+export interface Vent {
+  type: 'Vent';
+  direction: [Expression, Expression, Expression];
+  force: Expression;
+  ligne: number;
+}
+
 /** « etalonnage "soir-dore.cube" a 60 % » (palier R2, phrase 66) : la table de couleurs et sa force, en pour cent. */
 export interface Etalonnage {
   type: 'Etalonnage';
@@ -309,6 +322,14 @@ export interface Materiau {
   transparence?: Expression;
   /** La découpe (phrase 62) : les pixels transparents de l'image sont découpés (feuillage, grillages). */
   decoupe?: true;
+  /** Le vernis (phrase 71) : une seconde couche brillante, de 0 à 1. */
+  vernis?: Expression;
+  /** La réfraction (phrase 71) : l'indice d'un matériau transparent, de 1 à 3 (verre : 1,5). */
+  refraction?: Expression;
+  /** Le velours (phrase 71) : la lueur de bord des tissus, de 0 à 1. */
+  velours?: Expression;
+  /** La translucidité (phrase 71) : la lumière qui traverse (feuilles, peau, cire), de 0 à 1. */
+  translucidite?: Expression;
   ligne: number;
 }
 

@@ -40,6 +40,7 @@ import { estLeMot } from './miseEnPage.js';
 import { commenceUneValeur } from './elements.js';
 import { analyserEtalonnage, analyserRenduRealiste, estEtalonnage, estRenduRealiste } from './rendu-realiste.js';
 import { analyserLumiereIndirecte, estLumiereIndirecte } from './rendu-r3.js';
+import { analyserVent, estVent } from './rendu-r4.js';
 import { COULEURS_NOMMEES } from './styleHumalis.js';
 
 /** Ce que le parser prête aux jeux. */
@@ -92,6 +93,8 @@ export function analyserInstructionJeu(flux: FluxTokens, outils: OutilsJeux): In
   if (estEtalonnage(flux, profondeur3d > 0)) return analyserEtalonnage(flux, outils.expression);
   // Palier R3 (phrase 67) : « lumiere indirecte [qui suit le soleil] », une ligne de la scène 3d.
   if (estLumiereIndirecte(flux)) return analyserLumiereIndirecte(flux);
+  // Palier R4 (phrase 72) : « vent venant de 1, 0, 0,3 avec force 0,4 », une ligne de la scène 3d.
+  if (estVent(flux)) return analyserVent(flux, outils.expression);
   if (profondeurParDessus > 0) refuserFormeParDessus(flux);
   if (estLeMot(token, 'scene') && (flux.regarder(1).type === 'CHAINE' || estScene3d(flux))) return analyserScene(flux, outils);
   // Le niveau 3 : un matériau, « tourner la camera de … ».

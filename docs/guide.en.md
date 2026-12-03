@@ -1870,6 +1870,44 @@ page "patio" :
   apart, since it does not come back every frame. With `rendu realiste`, the “Réaliste” line also gives the
   screen-space reflections.
 
+### Games: fine materials and wind
+
+- Four `materiau` settings give the materials seen in shop windows:
+  - `et vernis 1`: a second glossy layer (a car body, lacquered furniture), from 0 to 1; it reflects the sky,
+    reflection places and bouncing light, and slightly mutes the colour underneath;
+  - `et transparence 1 et refraction 1,5`: glass or water bends what is seen behind; the index goes from 1 to 3
+    (water 1.33, glass 1.5, diamond 2.4) and needs transparency;
+  - `et velours 0,8`: the soft glow at the edges of fabrics, from 0 to 1, tinted by the material's colour;
+  - `et translucidite 0,5`: light passing through a leaf, skin or wax, from 0 to 1.
+- A model exported from Blender brings them too: the “Coat” layer (varnish), “Transmission” and the index (glass),
+  “Sheen” (velvet), diffuse transmission (translucency); the volume thickness tints what passes through.
+- `vent venant de 1, 0, 0,3 avec force 0,4`, one line per 3d scene: the wind bends models `avec feuillage`
+  (`modeles "sapin.glb" selon arbres avec feuillage`, `modele "buisson.glb" a 2, 0, 1 avec feuillage`) and orients
+  the waves of the water. The direction is brought down to the ground; the force goes from 0 (calm) to 2 (storm). The
+  foot of a model does not move, its top moves most; vertex colours painted in Blender (red) set what bends. Shadows
+  bend with it.
+- Without these settings, a material keeps its rendering and its cost; an application that uses none of them
+  produces the same code as before.
+
+```humalis
+page "vitrine" :
+    variable arbres = [fiche avec x -6 et y 0 et z -4, fiche avec x 6 et y 0 et z -5]
+    materiau "carrosserie" avec couleur "#b0141c" et metal 0,6 et rugosite 0,4 et vernis 1
+    materiau "verre" avec couleur "#ffffff" et rugosite 0 et transparence 1 et refraction 1,5
+    materiau "fauteuil" avec couleur "#3b1f5c" et velours 0,8
+    materiau "feuille" avec couleur "#5f8f3a" et translucidite 0,5
+    titre "Vitrine"
+    scene 3d "vitrine" de 960 par 540 avec description "Une voiture vernie, un verre, un fauteuil de velours et des sapins au vent" :
+        camera a 0, 2,5, 9 regardant 0, 1, 0
+        lumiere du soleil venant de 0,6, -1, 0,4 avec intensite 3 et ombres sur 40 metres
+        vent venant de 1, 0, 0,3 avec force 0,4
+        plan a 0, 0, 0 de 30 par 30 avec couleur "#d9cbb3"
+        cube a -2, 0,6, 0 de 3 par 1,2 par 1,6 avec materiau "carrosserie"
+        sphere a 1,5, 0,8, 1 de rayon 0,8 avec materiau "verre"
+        cube a 3,5, 0,5, -1 de 1,2 par 1 par 1,2 avec materiau "fauteuil"
+        modeles "sapin.glb" selon arbres avec feuillage
+```
+
 ### Games: physics
 
 In a 3d scene, bodies that fall, collide, roll and bounce, a car on its wheels, a character who walks and climbs

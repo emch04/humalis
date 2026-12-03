@@ -104,8 +104,12 @@ export function analyserFormeInstances(flux: FluxTokens, outils: Outils3d): Form
       } else if (nom === 'modele') {
         flux.avancer();
         lireOptionModeleLointain(flux, outils, forme, option.ligne);
+      } else if (nom === 'feuillage') {
+        // Palier R4 (phrase 72) : les modèles plient au vent de la scène.
+        flux.avancer();
+        forme.feuillage = true;
       } else {
-        throw new ErreurSyntaxique(`« ${option.original ?? option.valeur} » ne se règle pas sur « modeles ». Réglages possibles : portee, modele lointain. Par exemple : ${EXEMPLES_INSTANCES.lointain}`, option.ligne);
+        throw new ErreurSyntaxique(`« ${option.original ?? option.valeur} » ne se règle pas sur « modeles ». Réglages possibles : portee, modele lointain, feuillage. Par exemple : ${EXEMPLES_INSTANCES.lointain}`, option.ligne);
       }
     } while (flux.accepter('MOT_CLE', 'et'));
   }
