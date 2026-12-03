@@ -247,7 +247,11 @@ fn reprojeterHumalis(invVueProj: mat4x4f, vueProjPrec: mat4x4f, ndc: vec3f) -> v
   let monde: vec4f = mulMat4(invVueProj, h);
   let m: vec4f = monde / monde.w;
   let avant: vec4f = mulMat4(vueProjPrec, m);
-  return avant.xy / max(abs(avant.w), 0.000001) * sign(avant.w);
+  // Derrière la caméra d'avant (rotation rapide, changement de plan) : hors écran, donc l'historique est rejeté.
+  if (avant.w <= 0.0001) {
+    return vec2f(2.0, 2.0);
+  }
+  return avant.xy / avant.w;
 }
 
 fn expositionCibleHumalis(logMoyen: f32, compensation: f32) -> f32 {
