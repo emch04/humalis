@@ -477,6 +477,22 @@ describe('Apple, Android et Windows', () => {
     expect(tout(genererProjetAndroid(app, { nom: 'course', source: 'course.humalis' }).fichiers)).toContain('.semantics { contentDescription = "Vie" }');
     expect(tout(genererProjetWindows(app, { nom: 'course', source: 'course.humalis' }).fichiers)).toContain(', nom: "Vie")');
   });
+
+  it('Windows : la scène 2d et la scène 3d sont des images nommées pour le Narrateur, sans leur image intérieure', () => {
+    // Défaut vu dans la VM Windows 11 ARM le 3 déc. (relevé UI Automation de l'exemple interface) : la scène, un
+    // FrameworkElement sans pair d'automatisation, n'était pas dans l'arbre ; seule son image intérieure y était, sans nom,
+    // et la description de la scène n'arrivait pas au Narrateur.
+    const code3d = tout(genererProjetWindows(compiler(source3d).application!, { nom: 'course', source: 'course.humalis' }).fichiers);
+    const code2d = tout(genererProjetWindows(compiler(source2d).application!, { nom: 'jeu', source: 'jeu.humalis' }).fichiers);
+    for (const [code, classe] of [[code3d, 'Scene3dHumalis'], [code2d, 'SceneHumalis']] as const) {
+      const corps = code.slice(code.indexOf(`public sealed class ${classe} : FrameworkElement`));
+      expect(corps).toContain('protected override AutomationPeer OnCreateAutomationPeer() => new PairScene(this);');
+      const pair = corps.slice(corps.indexOf('private sealed class PairScene : FrameworkElementAutomationPeer'));
+      expect(pair).toContain('AutomationControlType.Image');
+      expect(pair).toContain('protected override bool IsControlElementCore() => true;');
+      expect(pair).toContain('protected override List<AutomationPeer>? GetChildrenCore() => null;');
+    }
+  });
 });
 
 describe('La vue de dessus hors écran : une image sur deux si la scène est lourde', () => {

@@ -361,6 +361,20 @@ describe('Étape 5G — le son 3D (phrases 51 et 52)', () => {
       expect(sans.find(([k]) => k === 'LISEZMOI.md')![1]).not.toContain('miniaudio');
     });
 
+    it('Windows : miniaudio.dll se charge aussi depuis un .exe d’un seul fichier, et son absence ne fait pas tomber la scène', () => {
+      // Défaut vu dans la VM Windows 11 ARM le 3 déc. : le chargeur de HexaGen ne regarde pas le dossier où un .exe
+      // d'un seul fichier dépose ses bibliothèques natives ; MiniAudio levait TypeInitializationException, non rattrapée,
+      // et toute la scène 3d refusait de se dessiner.
+      const app = compiler(page(['son "riviere.wav" a 12, 0, -20 en boucle'])).application!;
+      const cs = [...genererProjetWindows(app, { nom: 'p', source: 'p.humalis' }).fichiers.entries()]
+        .filter(([k]) => k.endsWith('.cs')).map(([, v]) => v).join('\n');
+      expect(cs).toMatch(/LibraryLoader\.InterceptLibraryLoad \+= \(string nom, out nint poignee\) =>\s*NativeLibrary\.TryLoad\(nom, typeof\(Son3dHumalis\)\.Assembly, null, out poignee\)/);
+      const ouvrir = cs.slice(cs.indexOf('public static bool Ouvrir()'));
+      expect(ouvrir.indexOf('BrancherChargeur();')).toBeGreaterThan(-1);
+      expect(ouvrir.indexOf('BrancherChargeur();')).toBeLessThan(ouvrir.indexOf('MiniAudio.EngineConfigInit()'));
+      expect(ouvrir).toMatch(/catch \(Exception e\) when \(e is DllNotFoundException or EntryPointNotFoundException or BadImageFormatException or TypeInitializationException\)/);
+    });
+
     it('le LISEZMOI produit cite miniaudio et ses paquets avec leurs licences, sur chaque cible native', () => {
       const app = compiler(page(['son "riviere.wav" a 12, 0, -20 en boucle'])).application!;
       const sons = new Map([['miniaudio/miniaudio.h', '/* miniaudio */']]);
