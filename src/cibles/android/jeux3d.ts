@@ -5,6 +5,11 @@
  * sur le fil de l'interface, puis passé au fil du dessin.
  */
 import { FLOU_DEFAUT, GLSL_CIEL_PIXELS_HD, GLSL_COPIE_PIXELS_HD, GLSL_PIXELS_HD, GLSL_PIXELS_R1_HD } from '../commun/rendu-realiste.js';
+import { UNITES_SONDES, versIndirecte } from '../commun/lumiere-indirecte.js';
+import { glslSuitSoleil, glslCopieSondes, BUDGET_SUIT, REGLAGES_SUIT, PONCTUELLES_SUIT, GROUPE_SUIT } from '../commun/suit-soleil.js';
+import { CASES_EAU, GLSL_EAU_PIXELS, GLSL_EAU_PIXELS_HD, GLSL_EAU_SOMMETS } from '../commun/eau.js';
+import { GLSL_RAYONS_PIXELS, glslRayonsComposition } from '../commun/rayons.js';
+import { UNITES_LIEUX, versReflets } from '../commun/reflets.js';
 import { CASCADES_OMBRES, CIEL, GLSL_CIEL_PIXELS, GLSL_CIEL_SOMMETS, GLSL_COPIE_PIXELS, GLSL_COPIE_SOMMETS, GLSL_OMBRE_PIXELS, GLSL_OMBRE_PIXELS_DECOUPE, GLSL_OMBRE_SOMMETS, GLSL_OMBRE_SOMMETS_DECOUPE, GLSL_OMBRE_SOMMETS_INSTANCES, GLSL_OMBRE_SOMMETS_INSTANCES_DECOUPE, GLSL_OMBRE_SOMMETS_PEAU, GLSL_OMBRE_SOMMETS_PEAU_DECOUPE, GLSL_PIXELS, GLSL_PIXELS_R1, GLSL_SOMMETS, GLSL_SOMMETS_INSTANCES, GLSL_SOMMETS_INSTANCES_R1, GLSL_SOMMETS_PEAU, GLSL_SOMMETS_PEAU_R1, GLSL_SOMMETS_R1, LUMIERES_MAX, OS_MAX, TAILLE_MATIERE, TAILLE_OMBRE } from '../commun/nuanceurs.js';
 import { MARGE_LOD, PORTEE_INSTANCES_DEFAUT } from '../commun/instances3d.js';
 import { BUDGET_ENVOI_GPU_MS, BUDGET_ENVOI_GPU_OCTETS, MARGE_DECHARGEMENT_ZONE, RAYON_DECOR, SEUIL_TRANCHE_TEXTURE } from '../commun/zones3d.js';
@@ -56,6 +61,290 @@ import kotlin.math.sin
 import kotlin.math.sqrt
 import kotlin.math.tan
 
+// @indirecte:debut
+/** Un demi-flottant en nombre, et l'inverse (la lumière indirecte se range en demi-flottants). */
+private fun depuisDemi(h: Int): Float {
+    val s = if ((h and 0x8000) != 0) -1f else 1f
+    val e = (h shr 10) and 0x1f
+    val f = (h and 0x3ff).toFloat()
+    if (e == 0) return s * f * 5.960464477539063e-8f
+    if (e == 0x1f) return s * Float.POSITIVE_INFINITY
+    return s * (1 + f / 1024f) * Math.pow(2.0, (e - 15).toDouble()).toFloat()
+}
+private fun versDemi(v: Float): Int {
+    val x = java.lang.Float.floatToRawIntBits(v)
+    val signe = (x ushr 16) and 0x8000
+    val e = ((x ushr 23) and 0xff) - 112
+    val m = x and 0x7fffff
+    if (e >= 0x1f) return signe or 0x7c00
+    if (e <= 0) return if (e < -10) signe else signe or ((((m or 0x800000) shr (1 - e)) + 0x1000) shr 13)
+    val d = signe or (e shl 10) or (m shr 13)
+    return if ((m and 0x1000) != 0) d + 1 else d
+}
+
+/**
+ * La lumière indirecte cuite (.hlum, palier R3) : la grille de sondes dans quatre textures 3D (rouge, vert, bleu en
+ * demi-flottants, puis part de ciel et vie), et les heures cuites mêlées quand l'heure du ciel change.
+ */
+class SondesHumalis private constructor(private val origine: FloatArray, private val pas: Float, private val taille: IntArray, private val heures: List<ShortArray>, private val textures: IntArray) {
+    private var heureChargee = Double.NaN
+    private var suivi: SuiviSoleilHumalis? = null // @suitsoleil
+    val suitLeSoleil: Boolean get() = suivi != null // @r3mesures // @suitsoleil
+
+    companion object {
+        /** Les sondes d'une ressource .hlum, sur le fil du contexte OpenGL ; null si le fichier manque ou est illisible. */
+        fun charger(nom: String): SondesHumalis? { // @!suitsoleil
+        fun charger(nom: String, suit: Boolean): SondesHumalis? { // @suitsoleil
+            val o = try { Appli.contexte.assets.open(nom).use { it.readBytes() } } catch (e: Exception) { null } ?: return null
+            val b = ByteBuffer.wrap(o).order(ByteOrder.LITTLE_ENDIAN)
+            if (o.size < 12 || o[0] != 0x48.toByte() || o[1] != 0x4C.toByte() || o[2] != 0x55.toByte() || o[3] != 0x4D.toByte()) return null
+            val longueur = b.getInt(8)
+            val json = try { org.json.JSONObject(String(o, 12, longueur, Charsets.UTF_8)) } catch (e: Exception) { return null }
+            val org = json.getJSONArray("origine")
+            val n = json.getJSONArray("n")
+            val taille = intArrayOf(n.getInt(0), n.getInt(1), n.getInt(2))
+            val sondes = json.getInt("sondes")
+            val lues = json.getJSONArray("heures").length()
+            var p = 12 + longueur
+            if (o.size < p + lues * sondes * 24 + sondes * 4) return null
+            val heures = ArrayList<ShortArray>()
+            for (h in 0 until lues) {
+                val d = ShortArray(sondes * 12)
+                for (k in 0 until sondes * 12) d[k] = b.getShort(p + 2 * k)
+                p += sondes * 24
+                heures.add(d)
+            }
+            val ids = IntArray(4)
+            GLES30.glGenTextures(4, ids, 0)
+            for (k in 0 until 4) {
+                GLES30.glBindTexture(GLES30.GL_TEXTURE_3D, ids[k])
+                GLES30.glTexParameteri(GLES30.GL_TEXTURE_3D, GLES30.GL_TEXTURE_MIN_FILTER, GLES30.GL_LINEAR)
+                GLES30.glTexParameteri(GLES30.GL_TEXTURE_3D, GLES30.GL_TEXTURE_MAG_FILTER, GLES30.GL_LINEAR)
+                for (axe in intArrayOf(GLES30.GL_TEXTURE_WRAP_S, GLES30.GL_TEXTURE_WRAP_T, GLES30.GL_TEXTURE_WRAP_R)) GLES30.glTexParameteri(GLES30.GL_TEXTURE_3D, axe, GLES30.GL_CLAMP_TO_EDGE)
+                // Une place fixe (seule forme qu'un noyau de calcul peut écrire comme image) ; remplie plus bas.
+                if (k < 3) GLES30.glTexStorage3D(GLES30.GL_TEXTURE_3D, 1, GLES30.GL_RGBA16F, taille[0], taille[1], taille[2])
+            }
+            val cielVie = ByteBuffer.allocateDirect(sondes * 4).order(ByteOrder.nativeOrder())
+            cielVie.put(o, p, sondes * 4).position(0)
+            GLES30.glBindTexture(GLES30.GL_TEXTURE_3D, ids[3])
+            GLES30.glPixelStorei(GLES30.GL_UNPACK_ALIGNMENT, 1)
+            GLES30.glTexImage3D(GLES30.GL_TEXTURE_3D, 0, GLES30.GL_RGBA8, taille[0], taille[1], taille[2], 0, GLES30.GL_RGBA, GLES30.GL_UNSIGNED_BYTE, cielVie)
+            val s = SondesHumalis(floatArrayOf(org.getDouble(0).toFloat(), org.getDouble(1).toFloat(), org.getDouble(2).toFloat()), json.getDouble("pas").toFloat(), taille, heures, ids)
+            s.chargerCouleurs(heures[0])
+            GLES30.glBindTexture(GLES30.GL_TEXTURE_3D, 0)
+            // @suitsoleil:debut
+            // « qui suit le soleil » (R3d) : avec OpenGL ES 3.1, la carte refait la grille ; sinon, les heures cuites.
+            val lu = json.optJSONObject("suit")
+            val version = Regex("OpenGL ES (\\d+)\\.(\\d+)").find(GLES30.glGetString(GLES30.GL_VERSION) ?: "")?.destructured
+            val es31 = version != null && (version.component1().toInt() > 3 || (version.component1().toInt() == 3 && version.component2().toInt() >= 1))
+            if (suit && lu != null && es31) {
+                val nn = lu.getInt("noeuds")
+                val nt = lu.getInt("triangles")
+                var q = p + sondes * 4
+                val echelles = lu.getJSONArray("echelles")
+                if (o.size >= q + nn * 32 + nt * 60 && echelles.length() == 24) {
+                    val noeuds = ByteBuffer.allocateDirect(maxOf(32, nn * 32)).order(ByteOrder.nativeOrder())
+                    noeuds.put(o, q, nn * 32).position(0)
+                    q += nn * 32
+                    val geometrie = FloatArray(nt * 15 + sondes)
+                    for (k in 0 until nt * 15) geometrie[k] = b.getFloat(q + 4 * k)
+                    for (k in 0 until sondes) geometrie[nt * 15 + k] = if ((o[p + k * 4 + 1].toInt() and 0xff) > 127) 1f else 0f
+                    val pl = lu.optJSONArray("ponctuelles")
+                    val ponctuelles = FloatArray(minOf(${PONCTUELLES_SUIT}, pl?.length() ?: 0) * 8)
+                    for (i in 0 until ponctuelles.size / 8) {
+                        val l = pl!!.getJSONObject(i)
+                        val c = l.getJSONArray("couleur")
+                        floatArrayOf(l.getDouble("x").toFloat(), l.getDouble("y").toFloat(), l.getDouble("z").toFloat(), l.getDouble("portee").toFloat(), c.getDouble(0).toFloat(), c.getDouble(1).toFloat(), c.getDouble(2).toFloat(), 0f).copyInto(ponctuelles, i * 8)
+                    }
+                    s.suivi = SuiviSoleilHumalis.creer(noeuds, geometrie, nt, FloatArray(24) { echelles.getDouble(it).toFloat() }, ponctuelles, ids.copyOf(3), s.origine, s.pas, taille)
+                }
+            }
+            // @suitsoleil:fin
+            return s
+        }
+    }
+
+    /** Les trois textures de couleur depuis 12 demi-flottants par sonde (a, bx, by, bz en rouge, vert, bleu). */
+    private fun chargerCouleurs(d: ShortArray) {
+        val nb = taille[0] * taille[1] * taille[2]
+        for (c in 0 until 3) {
+            val canal = ByteBuffer.allocateDirect(nb * 8).order(ByteOrder.nativeOrder()).asShortBuffer()
+            for (k in 0 until nb) for (q in 0 until 4) canal.put(d[k * 12 + c * 4 + q])
+            canal.position(0)
+            GLES30.glBindTexture(GLES30.GL_TEXTURE_3D, textures[c])
+            GLES30.glTexSubImage3D(GLES30.GL_TEXTURE_3D, 0, 0, 0, 0, taille[0], taille[1], taille[2], GLES30.GL_RGBA, GLES30.GL_HALF_FLOAT, canal)
+        }
+        GLES30.glBindTexture(GLES30.GL_TEXTURE_3D, 0)
+    }
+
+    /** Les sondes d'une heure : la plus proche des heures cuites, ou le mélange des deux qui l'encadrent. */
+    fun melange(h: Double): ShortArray {
+        if (heures.size < 2) return heures[0]
+        val x = ((h % 24) + 24) % 24
+        val pas = 24.0 / heures.size
+        val i = (x / pas).toInt() % heures.size
+        val t = ((x - i * pas) / pas).toFloat()
+        val a = heures[i]
+        val b = heures[(i + 1) % heures.size]
+        if (t == 0f) return a
+        return ShortArray(a.size) { k -> val va = depuisDemi(a[k].toInt() and 0xffff); versDemi(va + (depuisDemi(b[k].toInt() and 0xffff) - va) * t).toShort() }
+    }
+
+    fun heure(h: Double) {
+        if (heures.size < 2) return
+        if (suivi != null) return // @suitsoleil
+        if (!heureChargee.isNaN() && Math.abs(heureChargee - h) < 1.0 / 60.0) return
+        heureChargee = h
+        chargerCouleurs(melange(h))
+    }
+    // @suitsoleil:debut
+
+    /** Chaque image, avant le dessin : la carte refait une tranche de sondes. */
+    fun suivre(h: Double, dirSoleil: DoubleArray, couleurSoleil: FloatArray, nuages: Float) {
+        suivi?.pas(h, dirSoleil, couleurSoleil, nuages) { x -> melange(x) }
+    }
+    // @suitsoleil:fin
+
+    /** Les textures et la place de la grille, pour le programme actif ; rend Unit (l'ambiance est alors celle écrite). */
+    fun lier(lieu: (String) -> Int): Unit {
+        for (k in 0 until 4) {
+            GLES30.glActiveTexture(GLES30.GL_TEXTURE0 + ${UNITES_SONDES[0]} + k)
+            GLES30.glBindTexture(GLES30.GL_TEXTURE_3D, textures[k])
+        }
+        GLES30.glActiveTexture(GLES30.GL_TEXTURE0)
+        GLES30.glUniform1i(lieu("uSondes0"), ${UNITES_SONDES[0]})
+        GLES30.glUniform1i(lieu("uSondes1"), ${UNITES_SONDES[1]})
+        GLES30.glUniform1i(lieu("uSondes2"), ${UNITES_SONDES[2]})
+        GLES30.glUniform1i(lieu("uSondesCiel"), ${UNITES_SONDES[3]})
+        GLES30.glUniform3f(lieu("uSondesOrigine"), origine[0], origine[1], origine[2])
+        GLES30.glUniform1f(lieu("uSondesPas"), pas)
+        GLES30.glUniform3f(lieu("uSondesTaille"), taille[0].toFloat(), taille[1].toFloat(), taille[2].toFloat())
+    }
+}
+// @suitsoleil:debut
+/**
+ * « lumiere indirecte qui suit le soleil » (palier R3, R3d) : avec OpenGL ES 3.1, le noyau de calcul (écrit une fois,
+ * traduit en GLSL ES 3.10) tourne dans le contexte de dessin et refait une tranche de sondes par image, puis la recopie
+ * dans les textures 3D (images rgba16f). Le départ, et chaque saut de plus d'une heure, reprennent les heures cuites
+ * (choix C2) ; quand l'heure ne change plus et que la grille a fait ses tours, le noyau se tait.
+ */
+class SuiviSoleilHumalis private constructor(private val calcul: Int, private val copie: Int, private val tampons: IntArray, private val textures: IntArray, private val triangles: Int, private val echelles: FloatArray, private val ponctuelles: FloatArray, private val origine: FloatArray, private val pasGrille: Float, private val taille: IntArray) {
+    private val total = taille[0] * taille[1] * taille[2]
+    private var heure = Double.NaN
+    private var debut = 0
+    private var restant = 0
+    private var image = 0
+    private val reglages = ByteBuffer.allocateDirect(${REGLAGES_SUIT} * 16).order(ByteOrder.nativeOrder()).asFloatBuffer()
+    private val budgetSondes = ${BUDGET_SUIT.telephone.sondes}
+    private val budgetRayons = ${BUDGET_SUIT.telephone.rayons}
+
+    companion object {
+        private fun programme(source: String): Int {
+                val n = android.opengl.GLES31.glCreateShader(android.opengl.GLES31.GL_COMPUTE_SHADER)
+            android.opengl.GLES31.glShaderSource(n, source)
+            android.opengl.GLES31.glCompileShader(n)
+            val ok = IntArray(1)
+            android.opengl.GLES31.glGetShaderiv(n, android.opengl.GLES31.GL_COMPILE_STATUS, ok, 0)
+            if (ok[0] == 0) { android.util.Log.w("Humalis", "Le noyau de la lumière qui suit le soleil ne se compile pas : " + android.opengl.GLES31.glGetShaderInfoLog(n)); android.opengl.GLES31.glDeleteShader(n); return 0 }
+            val p = android.opengl.GLES31.glCreateProgram()
+            android.opengl.GLES31.glAttachShader(p, n)
+            android.opengl.GLES31.glLinkProgram(p)
+            android.opengl.GLES31.glDeleteShader(n)
+            android.opengl.GLES31.glGetProgramiv(p, android.opengl.GLES31.GL_LINK_STATUS, ok, 0)
+            if (ok[0] == 0) { android.util.Log.w("Humalis", "Le noyau de la lumière qui suit le soleil ne se lie pas : " + android.opengl.GLES31.glGetProgramInfoLog(p)); android.opengl.GLES31.glDeleteProgram(p); return 0 }
+            return p
+        }
+
+        /** Le suivi, ou null si le noyau ne se compile pas (la lumière suit alors les heures cuites). */
+        fun creer(noeuds: ByteBuffer, geometrie: FloatArray, triangles: Int, echelles: FloatArray, ponctuelles: FloatArray, textures: IntArray, origine: FloatArray, pas: Float, taille: IntArray): SuiviSoleilHumalis? {
+                val calcul = programme(${texteKt(glslSuitSoleil())})
+            val copie = programme(${texteKt(glslCopieSondes())})
+            if (calcul == 0 || copie == 0) return null
+            val total = taille[0] * taille[1] * taille[2]
+            val tampons = IntArray(4)
+            GLES30.glGenBuffers(4, tampons, 0)
+            android.opengl.GLES31.glBindBuffer(android.opengl.GLES31.GL_SHADER_STORAGE_BUFFER, tampons[1])
+            android.opengl.GLES31.glBufferData(android.opengl.GLES31.GL_SHADER_STORAGE_BUFFER, noeuds.capacity(), noeuds, GLES30.GL_STATIC_DRAW)
+            val geo = ByteBuffer.allocateDirect(maxOf(16, geometrie.size * 4)).order(ByteOrder.nativeOrder())
+            geo.asFloatBuffer().put(geometrie)
+            android.opengl.GLES31.glBindBuffer(android.opengl.GLES31.GL_SHADER_STORAGE_BUFFER, tampons[2])
+            android.opengl.GLES31.glBufferData(android.opengl.GLES31.GL_SHADER_STORAGE_BUFFER, geo.capacity(), geo, GLES30.GL_STATIC_DRAW)
+            android.opengl.GLES31.glBindBuffer(android.opengl.GLES31.GL_SHADER_STORAGE_BUFFER, tampons[3])
+            android.opengl.GLES31.glBufferData(android.opengl.GLES31.GL_SHADER_STORAGE_BUFFER, total * 48, null, GLES30.GL_DYNAMIC_COPY)
+            android.opengl.GLES31.glBindBuffer(android.opengl.GLES31.GL_SHADER_STORAGE_BUFFER, 0)
+            GLES30.glBindBuffer(GLES30.GL_UNIFORM_BUFFER, tampons[0])
+            GLES30.glBufferData(GLES30.GL_UNIFORM_BUFFER, ${REGLAGES_SUIT} * 16, null, GLES30.GL_DYNAMIC_DRAW)
+            GLES30.glBindBuffer(GLES30.GL_UNIFORM_BUFFER, 0)
+            return SuiviSoleilHumalis(calcul, copie, tampons, textures, triangles, echelles, ponctuelles, origine, pas, taille)
+        }
+    }
+
+    private fun ecrireReglages(debutTranche: Int, nombre: Int, h: Double, dirSoleil: DoubleArray, couleurSoleil: FloatArray, nuages: Float) {
+        // Le même rangement que reglagesSuitSoleil (src/cibles/commun/suit-soleil.ts).
+        val x = ((h % 24) + 24) % 24
+        val i = x.toInt() % 24
+        val t = (x - x.toInt()).toFloat()
+        val echelle = echelles[i] + (echelles[(i + 1) % 24] - echelles[i]) * t
+        val v = FloatArray(${REGLAGES_SUIT} * 4)
+        floatArrayOf(origine[0], origine[1], origine[2], pasGrille, taille[0].toFloat(), taille[1].toFloat(), taille[2].toFloat(), total.toFloat()).copyInto(v, 0)
+        floatArrayOf(-dirSoleil[0].toFloat(), -dirSoleil[1].toFloat(), -dirSoleil[2].toFloat(), nuages, couleurSoleil[0], couleurSoleil[1], couleurSoleil[2], echelle).copyInto(v, 8)
+        floatArrayOf(debutTranche.toFloat(), nombre.toFloat(), budgetRayons.toFloat(), (image % 4096).toFloat(), ${BUDGET_SUIT.garde}f, (ponctuelles.size / 8).toFloat(), triangles.toFloat(), 0f).copyInto(v, 16)
+        ponctuelles.copyInto(v, 24)
+        reglages.position(0)
+        reglages.put(v).position(0)
+        GLES30.glBindBuffer(GLES30.GL_UNIFORM_BUFFER, tampons[0])
+        GLES30.glBufferSubData(GLES30.GL_UNIFORM_BUFFER, 0, ${REGLAGES_SUIT} * 16, reglages)
+        GLES30.glBindBuffer(GLES30.GL_UNIFORM_BUFFER, 0)
+    }
+
+    private fun lancer(p: Int, nombre: Int) {
+        GLES30.glUseProgram(p)
+        android.opengl.GLES31.glDispatchCompute((nombre + ${GROUPE_SUIT - 1}) / ${GROUPE_SUIT}, 1, 1)
+    }
+
+    fun pas(h: Double, dirSoleil: DoubleArray, couleurSoleil: FloatArray, nuages: Float, melange: (Double) -> ShortArray) {
+        var recopier = false
+        if (heure.isNaN() || Math.abs(h - heure) > 1) {
+            // Les heures cuites dans la grille de la carte, puis recopiées dans les textures.
+            val d = melange(h)
+            val f = ByteBuffer.allocateDirect(total * 48).order(ByteOrder.nativeOrder())
+            val fb = f.asFloatBuffer()
+            for (k in 0 until total * 12) fb.put(depuisDemi(d[k].toInt() and 0xffff))
+            android.opengl.GLES31.glBindBuffer(android.opengl.GLES31.GL_SHADER_STORAGE_BUFFER, tampons[3])
+            android.opengl.GLES31.glBufferSubData(android.opengl.GLES31.GL_SHADER_STORAGE_BUFFER, 0, total * 48, f)
+            android.opengl.GLES31.glBindBuffer(android.opengl.GLES31.GL_SHADER_STORAGE_BUFFER, 0)
+            recopier = true
+        }
+        if (heure.isNaN() || Math.abs(h - heure) >= 1.0 / 60.0) {
+            heure = h
+            restant = ${BUDGET_SUIT.tours} * total
+        }
+        if (restant <= 0 && !recopier) return
+        GLES30.glBindBufferBase(GLES30.GL_UNIFORM_BUFFER, 2, tampons[0])
+        for (k in 1..3) GLES30.glBindBufferBase(android.opengl.GLES31.GL_SHADER_STORAGE_BUFFER, k, tampons[k])
+        for (k in 0 until 3) android.opengl.GLES31.glBindImageTexture(k, textures[k], 0, true, 0, android.opengl.GLES31.GL_WRITE_ONLY, GLES30.GL_RGBA16F)
+        if (recopier) {
+            ecrireReglages(0, total, h, dirSoleil, couleurSoleil, nuages)
+            lancer(copie, total)
+            android.opengl.GLES31.glMemoryBarrier(android.opengl.GLES31.GL_SHADER_IMAGE_ACCESS_BARRIER_BIT or android.opengl.GLES31.GL_TEXTURE_FETCH_BARRIER_BIT)
+        }
+        if (restant > 0) {
+            val nombre = minOf(budgetSondes, total - debut)
+            ecrireReglages(debut, nombre, h, dirSoleil, couleurSoleil, nuages)
+            lancer(calcul, nombre)
+            android.opengl.GLES31.glMemoryBarrier(android.opengl.GLES31.GL_SHADER_STORAGE_BARRIER_BIT)
+            lancer(copie, nombre)
+            android.opengl.GLES31.glMemoryBarrier(android.opengl.GLES31.GL_SHADER_IMAGE_ACCESS_BARRIER_BIT or android.opengl.GLES31.GL_TEXTURE_FETCH_BARRIER_BIT or android.opengl.GLES31.GL_SHADER_STORAGE_BARRIER_BIT)
+            debut = (debut + nombre) % total
+            restant -= nombre
+            image++
+        }
+        for (k in 0 until 3) android.opengl.GLES31.glBindImageTexture(k, 0, 0, true, 0, android.opengl.GLES31.GL_WRITE_ONLY, GLES30.GL_RGBA16F)
+        GLES30.glUseProgram(0)
+    }
+}
+// @suitsoleil:fin
+// @indirecte:fin
 /** Une forme d'une scène 3d, dans les coordonnées du monde (en mètres ; les angles en degrés). */
 data class Forme3dJeu(
     val genre: String,
@@ -94,6 +383,10 @@ data class Forme3dJeu(
     val navigation: String? = null,
     // Palier R2 : le flou de la mise au point (genre « map » ; la fiche nette dans suivi, la distance dans d). // @realiste
     val flou: Double? = null, // @realiste
+    /** Palier R3 : la force des vagues de l'eau (genre « eau »), de 0 à 1. */ // @eau
+    val vagues: Double? = null, // @eau
+    /** Palier R3 : les rayons du soleil dans le brouillard (genre « brouillard »). */ // @eau
+    val rayons: Boolean = false, // @eau
 )
 
 /** La physique d'une scène 3d (niveau 4) : fournie par Physique.kt (Jolt) quand la page en a. */
@@ -1014,6 +1307,39 @@ class Moteur3dHumalis(val largeur: Double, val hauteur: Double, val ciel: Boolea
     private var chaine: ChaineRealisteHumalis? = null
     private var hd = false
     // @realiste:fin
+    /** La lumière indirecte (palier R3) : la ressource .hlum, posée avant le premier dessin ; les sondes, faites avec le contexte. */ // @indirecte
+    var indirecte: String? = null // @indirecte
+    var suitSoleil = false // @suitsoleil
+    // @eau:debut
+    private class CibleEau(val fbo: Int, val couleur: Int, val profondeur: Int, val l: Int, val h: Int, val hd: Boolean)
+    private var cibleEau: CibleEau? = null
+    private var copieEau: CibleEau? = null
+    private var eauProg = 0
+    private var eauProgHd = 0
+    private var grilleEau = 0
+    private var grilleEauN = 0
+    private var copieEcranEau = 0
+    // @eau:fin
+    // @rayons:debut
+    private var rayonsFbo = 0
+    private var rayonsTex = 0
+    private var rayonsL = 0
+    private var rayonsH = 0
+    private var rayonsProg = 0
+    private var rayonsCompo = 0
+    private var rayonsCompoHd = 0
+    // @rayons:fin
+    // @reflets:debut
+    /** Les lieux de reflets (palier R3) : la scène en a ; leurs cartes cube, capturées depuis leur centre. */
+    var lieuxReflets = false
+    private class CarteLieu(val tex: Int, var pas: Int, var heure: Double)
+    private val cartesLieux = HashMap<String, CarteLieu>()
+    private var fboLieux = 0
+    private var profondeurLieux = 0
+    private class LieuActif(val c: DoubleArray, val d: DoubleArray, val carte: CarteLieu?)
+    private var lieuxActifs = listOf<LieuActif>()
+    // @reflets:fin
+    private var sondes: SondesHumalis? = null // @indirecte
     private val ciels = HashMap<String, Ciel3dHumalis?>()
     private val dessins = HashMap<String, Dessin3dHumalis?>()
     private class TuileGpu(val cx: Double, val cy: Double, val cz: Double, val rayon: Double, val niveaux: List<IntArray>)
@@ -1030,6 +1356,25 @@ class Moteur3dHumalis(val largeur: Double, val hauteur: Double, val ciel: Boolea
     private var surfL = 1
     private var surfH = 1
     private var pas = 0
+    // @r3mesures:debut
+    /** Palier R3 : le coût de l'eau, des rayons, de la lumière qui suit le soleil et de la capture d'un lieu de reflets. */
+    private val dureesR3 = HashMap<String, Double>()
+    private var imagesR3 = 0
+    private var debutCaptureR3 = 0L
+    private fun attendreR3(): Long { GLES30.glFinish(); return System.nanoTime() }
+    private fun noterR3(cle: String, debut: Long, lisser: Boolean = true) {
+        val ms = (attendreR3() - debut) / 1_000_000.0
+        dureesR3[cle] = if (lisser) dureesR3[cle]?.let { it * 0.7 + ms * 0.3 } ?: ms else ms
+    }
+    /** « R3 · eau 0,6 · rayons 0,8 · indirecte 0,4 ms · capture 3,2 ms » (dessinés pendant la scène, d'où leur ligne). */
+    private fun texteR3(): String {
+        fun d1(v: Double) = String.format(java.util.Locale.FRANCE, "%.1f", v)
+        val morceaux = listOf("eau", "rayons", "indirecte").mapNotNull { cle -> dureesR3[cle]?.let { "${'$'}cle ${'$'}{d1(it)}" } }
+        val capture = dureesR3["capture"]?.let { "capture ${'$'}{d1(it)} ms" }
+        if (morceaux.isEmpty() && capture == null) return ""
+        return (listOf("R3") + (if (morceaux.isEmpty()) emptyList() else listOf(morceaux.joinToString(" · ") + " ms")) + listOfNotNull(capture)).joinToString(" · ")
+    }
+    // @r3mesures:fin
     private var dernier = -1L
     private var reste = 0.0
     private var oeil: DoubleArray? = null
@@ -1039,6 +1384,292 @@ class Moteur3dHumalis(val largeur: Double, val hauteur: Double, val ciel: Boolea
     @Volatile var monde: MondePhysique3d? = null
     @Volatile private var vueProjection = IDENTITE
 
+    // @reflets:debut
+    /** Une vue vers une face d'une carte cube (le haut de chaque face, comme OpenGL l'attend). */
+    private fun regarderFace(oeil: DoubleArray, face: Int): FloatArray {
+        val d = arrayOf(doubleArrayOf(1.0, 0.0, 0.0, 0.0, -1.0, 0.0), doubleArrayOf(-1.0, 0.0, 0.0, 0.0, -1.0, 0.0), doubleArrayOf(0.0, 1.0, 0.0, 0.0, 0.0, 1.0), doubleArrayOf(0.0, -1.0, 0.0, 0.0, 0.0, -1.0), doubleArrayOf(0.0, 0.0, 1.0, 0.0, -1.0, 0.0), doubleArrayOf(0.0, 0.0, -1.0, 0.0, -1.0, 0.0))[face]
+        val z = doubleArrayOf(-d[0], -d[1], -d[2])
+        val x = unite(croix(doubleArrayOf(d[3], d[4], d[5]), z))
+        val y = croix(z, x)
+        return floatArrayOf(x[0].toFloat(), y[0].toFloat(), z[0].toFloat(), 0f, x[1].toFloat(), y[1].toFloat(), z[1].toFloat(), 0f, x[2].toFloat(), y[2].toFloat(), z[2].toFloat(), 0f,
+            (-point(x, oeil)).toFloat(), (-point(y, oeil)).toFloat(), (-point(z, oeil)).toFloat(), 1f)
+    }
+
+    /** Les lieux de reflets (palier R3, phrase 68) : capture ceux qui le demandent ; vrai si une carte a été refaite. */
+    private var enCaptureLieux = false
+    private fun capturerLieux(lieuxScene: List<Forme3dJeu>, heure: Double, hd: Boolean, ciel: (FloatArray, DoubleArray) -> Unit, passe: (FloatArray, DoubleArray) -> Unit): Boolean {
+        val taille = 128
+        val niveaux = 7
+        val avant = IntArray(1); GLES30.glGetIntegerv(GLES30.GL_FRAMEBUFFER_BINDING, avant, 0)
+        val vueAvant = IntArray(4); GLES30.glGetIntegerv(GLES30.GL_VIEWPORT, vueAvant, 0)
+        var refait = false
+        val actifs = ArrayList<LieuActif>()
+        for (f in lieuxScene) {
+            val c = doubleArrayOf(f.x, f.y, f.z)
+            val d = doubleArrayOf(max(0.05, f.l / 2), max(0.05, f.h / 2), max(0.05, f.p / 2))
+            val cle = c.joinToString(",") + "|" + d.joinToString(",")
+            var carte = cartesLieux[cle]
+            if (carte == null) {
+                val t = IntArray(1); GLES30.glGenTextures(1, t, 0)
+                GLES30.glBindTexture(GLES30.GL_TEXTURE_CUBE_MAP, t[0])
+                for (k in 0 until 6) {
+                    if (hd) GLES30.glTexImage2D(GLES30.GL_TEXTURE_CUBE_MAP_POSITIVE_X + k, 0, GLES30.GL_RGBA16F, taille, taille, 0, GLES30.GL_RGBA, GLES30.GL_HALF_FLOAT, null)
+                    else GLES30.glTexImage2D(GLES30.GL_TEXTURE_CUBE_MAP_POSITIVE_X + k, 0, GLES30.GL_RGBA8, taille, taille, 0, GLES30.GL_RGBA, GLES30.GL_UNSIGNED_BYTE, null)
+                }
+                GLES30.glTexParameteri(GLES30.GL_TEXTURE_CUBE_MAP, GLES30.GL_TEXTURE_MIN_FILTER, GLES30.GL_LINEAR_MIPMAP_LINEAR)
+                GLES30.glTexParameteri(GLES30.GL_TEXTURE_CUBE_MAP, GLES30.GL_TEXTURE_MAG_FILTER, GLES30.GL_LINEAR)
+                GLES30.glTexParameteri(GLES30.GL_TEXTURE_CUBE_MAP, GLES30.GL_TEXTURE_WRAP_S, GLES30.GL_CLAMP_TO_EDGE)
+                GLES30.glTexParameteri(GLES30.GL_TEXTURE_CUBE_MAP, GLES30.GL_TEXTURE_WRAP_T, GLES30.GL_CLAMP_TO_EDGE)
+                GLES30.glTexParameteri(GLES30.GL_TEXTURE_CUBE_MAP, GLES30.GL_TEXTURE_WRAP_R, GLES30.GL_CLAMP_TO_EDGE)
+                carte = CarteLieu(t[0], -1, Double.NaN)
+                cartesLieux[cle] = carte
+            }
+            actifs.add(LieuActif(c, d, carte))
+            val doit = carte.pas < 0 || (carte.pas < 30 && pas >= 30) || (carte.pas < 120 && pas >= 120) || (!carte.heure.isNaN() && Math.abs(carte.heure - heure) > 0.25)
+            if (!doit || refait) continue
+            if (mesurer) debutCaptureR3 = attendreR3() // @r3mesures
+            if (fboLieux == 0) {
+                val f2 = IntArray(1); GLES30.glGenFramebuffers(1, f2, 0); fboLieux = f2[0]
+                val r = IntArray(1); GLES30.glGenRenderbuffers(1, r, 0); profondeurLieux = r[0]
+                GLES30.glBindRenderbuffer(GLES30.GL_RENDERBUFFER, profondeurLieux)
+                GLES30.glRenderbufferStorage(GLES30.GL_RENDERBUFFER, GLES30.GL_DEPTH_COMPONENT24, taille, taille)
+            }
+            val proj = perspective(90.0, 1.0, 0.1, 1000.0)
+            GLES30.glBindFramebuffer(GLES30.GL_FRAMEBUFFER, fboLieux)
+            GLES30.glFramebufferRenderbuffer(GLES30.GL_FRAMEBUFFER, GLES30.GL_DEPTH_ATTACHMENT, GLES30.GL_RENDERBUFFER, profondeurLieux)
+            GLES30.glViewport(0, 0, taille, taille)
+            for (k in 0 until 6) {
+                GLES30.glFramebufferTexture2D(GLES30.GL_FRAMEBUFFER, GLES30.GL_COLOR_ATTACHMENT0, GLES30.GL_TEXTURE_CUBE_MAP_POSITIVE_X + k, carte.tex, 0)
+                GLES30.glClearColor(0f, 0f, 0f, 1f)
+                GLES30.glClear(GLES30.GL_COLOR_BUFFER_BIT or GLES30.GL_DEPTH_BUFFER_BIT)
+                val vpFace = multiplier(proj, regarderFace(c, k))
+                ciel(inverser(vpFace).let { m -> FloatArray(16) { m[it].toFloat() } }, c)
+                // La carte qu'on dessine ne doit pas être lue en même temps : pendant la capture, les lieux ne reflètent rien.
+                enCaptureLieux = true
+                passe(vpFace, c)
+                enCaptureLieux = false
+            }
+            GLES30.glBindTexture(GLES30.GL_TEXTURE_CUBE_MAP, carte.tex)
+            GLES30.glGenerateMipmap(GLES30.GL_TEXTURE_CUBE_MAP)
+            carte.pas = pas
+            carte.heure = heure
+            refait = true
+        }
+        lieuxActifs = actifs
+        if (refait) {
+            GLES30.glBindFramebuffer(GLES30.GL_FRAMEBUFFER, avant[0])
+            GLES30.glViewport(vueAvant[0], vueAvant[1], vueAvant[2], vueAvant[3])
+        }
+        return refait
+    }
+
+    /** Les deux lieux les plus proches de la caméra, le plus petit d'abord, pour le programme actif. */
+    private fun lierLieux(oeil: DoubleArray, lieu: (String) -> Int) {
+        val proches = lieuxActifs.filter { !enCaptureLieux && it.carte != null && it.carte.pas >= 0 }
+            .sortedBy { Math.hypot(Math.hypot(it.c[0] - oeil[0], it.c[1] - oeil[1]), it.c[2] - oeil[2]) }.take(2)
+            .sortedBy { it.d[0] * it.d[1] * it.d[2] }
+        val centres = FloatArray(8); val demis = FloatArray(8)
+        proches.forEachIndexed { k, a ->
+            centres[k * 4] = a.c[0].toFloat(); centres[k * 4 + 1] = a.c[1].toFloat(); centres[k * 4 + 2] = a.c[2].toFloat(); centres[k * 4 + 3] = 7f
+            demis[k * 4] = a.d[0].toFloat(); demis[k * 4 + 1] = a.d[1].toFloat(); demis[k * 4 + 2] = a.d[2].toFloat()
+            demis[k * 4 + 3] = if (hdLieux()) 0f else 1f
+            GLES30.glActiveTexture(GLES30.GL_TEXTURE0 + if (k == 0) ${UNITES_LIEUX[0]} else ${UNITES_LIEUX[1]})
+            GLES30.glBindTexture(GLES30.GL_TEXTURE_CUBE_MAP, a.carte!!.tex)
+        }
+        for (k in proches.size until 2) {
+            GLES30.glActiveTexture(GLES30.GL_TEXTURE0 + if (k == 0) ${UNITES_LIEUX[0]} else ${UNITES_LIEUX[1]})
+            GLES30.glBindTexture(GLES30.GL_TEXTURE_CUBE_MAP, cubeVide)
+        }
+        GLES30.glActiveTexture(GLES30.GL_TEXTURE0)
+        GLES30.glUniform1i(lieu("uLieu0"), ${UNITES_LIEUX[0]})
+        GLES30.glUniform1i(lieu("uLieu1"), ${UNITES_LIEUX[1]})
+        GLES30.glUniform4fv(lieu("uLieuCentre"), 2, centres, 0)
+        GLES30.glUniform4fv(lieu("uLieuDemi"), 2, demis, 0)
+    }
+    private fun hdLieux(): Boolean = hd // @realiste
+    private fun hdLieux(): Boolean = false // @!realiste
+
+    // @reflets:fin
+    // @rayons:debut
+    /** Les rayons du soleil dans le brouillard (palier R3, phrase 70) : une marche au quart de la résolution, puis un ajout à la scène. */
+    private fun dessinerRayons(invVp: FloatArray, o: DoubleArray, dir: DoubleArray, soleil: FloatArray, debut: Double, fin: Double, matrices: FloatArray, coupes: FloatArray, hd: Boolean) {
+        val scene = IntArray(1); GLES30.glGetIntegerv(GLES30.GL_FRAMEBUFFER_BINDING, scene, 0)
+        val prof = IntArray(1); GLES30.glGetFramebufferAttachmentParameteriv(GLES30.GL_FRAMEBUFFER, GLES30.GL_DEPTH_ATTACHMENT, GLES30.GL_FRAMEBUFFER_ATTACHMENT_OBJECT_NAME, prof, 0)
+        if (prof[0] == 0) return
+        val vue = IntArray(4); GLES30.glGetIntegerv(GLES30.GL_VIEWPORT, vue, 0)
+        val ql = max(1, (vue[2] + 3) / 4); val qh = max(1, (vue[3] + 3) / 4)
+        if (rayonsFbo == 0 || rayonsL != ql || rayonsH != qh) {
+            if (rayonsFbo != 0) { GLES30.glDeleteFramebuffers(1, intArrayOf(rayonsFbo), 0); GLES30.glDeleteTextures(1, intArrayOf(rayonsTex), 0) }
+            val t = IntArray(1); GLES30.glGenTextures(1, t, 0)
+            GLES30.glBindTexture(GLES30.GL_TEXTURE_2D, t[0])
+            GLES30.glTexImage2D(GLES30.GL_TEXTURE_2D, 0, GLES30.GL_RGBA8, ql, qh, 0, GLES30.GL_RGBA, GLES30.GL_UNSIGNED_BYTE, null)
+            GLES30.glTexParameteri(GLES30.GL_TEXTURE_2D, GLES30.GL_TEXTURE_MIN_FILTER, GLES30.GL_LINEAR)
+            GLES30.glTexParameteri(GLES30.GL_TEXTURE_2D, GLES30.GL_TEXTURE_MAG_FILTER, GLES30.GL_LINEAR)
+            GLES30.glTexParameteri(GLES30.GL_TEXTURE_2D, GLES30.GL_TEXTURE_WRAP_S, GLES30.GL_CLAMP_TO_EDGE)
+            GLES30.glTexParameteri(GLES30.GL_TEXTURE_2D, GLES30.GL_TEXTURE_WRAP_T, GLES30.GL_CLAMP_TO_EDGE)
+            val f = IntArray(1); GLES30.glGenFramebuffers(1, f, 0)
+            GLES30.glBindFramebuffer(GLES30.GL_FRAMEBUFFER, f[0])
+            GLES30.glFramebufferTexture2D(GLES30.GL_FRAMEBUFFER, GLES30.GL_COLOR_ATTACHMENT0, GLES30.GL_TEXTURE_2D, t[0], 0)
+            rayonsFbo = f[0]; rayonsTex = t[0]; rayonsL = ql; rayonsH = qh
+        }
+        if (rayonsProg == 0) rayonsProg = programme(${texteKt(GLSL_COPIE_SOMMETS)}, ${texteKt(GLSL_RAYONS_PIXELS)})
+        if (hd && rayonsCompoHd == 0) rayonsCompoHd = programme(${texteKt(GLSL_COPIE_SOMMETS)}, ${texteKt(glslRayonsComposition(true))})
+        if (!hd && rayonsCompo == 0) rayonsCompo = programme(${texteKt(GLSL_COPIE_SOMMETS)}, ${texteKt(glslRayonsComposition(false))})
+        GLES30.glBindFramebuffer(GLES30.GL_FRAMEBUFFER, rayonsFbo)
+        GLES30.glViewport(0, 0, ql, qh)
+        GLES30.glDisable(GLES30.GL_DEPTH_TEST)
+        GLES30.glDisable(GLES30.GL_BLEND)
+        val cache = HashMap<String, Int>()
+        fun u(nom: String) = lieu(rayonsProg, cache, nom)
+        GLES30.glUseProgram(rayonsProg)
+        GLES30.glActiveTexture(GLES30.GL_TEXTURE9); GLES30.glBindTexture(GLES30.GL_TEXTURE_2D, prof[0])
+        GLES30.glUniform1i(u("uProfondeur"), 9)
+        GLES30.glActiveTexture(GLES30.GL_TEXTURE1); GLES30.glBindTexture(GLES30.GL_TEXTURE_2D_ARRAY, ombreTex)
+        GLES30.glUniform1i(u("uOmbres"), 1)
+        GLES30.glActiveTexture(GLES30.GL_TEXTURE0)
+        GLES30.glUniformMatrix4fv(u("uMatricesOmbres"), ${CASCADES_OMBRES}, false, matrices, 0)
+        GLES30.glUniform4fv(u("uCoupesOmbres"), 1, coupes, 0)
+        GLES30.glUniformMatrix4fv(u("uInvVueProj"), 1, false, invVp, 0)
+        GLES30.glUniform3f(u("uCamera"), o[0].toFloat(), o[1].toFloat(), o[2].toFloat())
+        GLES30.glUniform3f(u("uSoleilDirection"), dir[0].toFloat(), dir[1].toFloat(), dir[2].toFloat())
+        GLES30.glUniform3f(u("uSoleil"), soleil[0], soleil[1], soleil[2])
+        GLES30.glUniform2f(u("uBrouillard"), max(0.0, debut).toFloat(), max(0.0, fin).toFloat())
+        GLES30.glUniform1f(u("uImage"), (pas % 64).toFloat())
+        GLES30.glBindVertexArray(0)
+        GLES30.glDrawArrays(GLES30.GL_TRIANGLES, 0, 3)
+        GLES30.glBindFramebuffer(GLES30.GL_FRAMEBUFFER, scene[0])
+        GLES30.glViewport(vue[0], vue[1], vue[2], vue[3])
+        val compo = if (hd) rayonsCompoHd else rayonsCompo
+        GLES30.glUseProgram(compo)
+        GLES30.glActiveTexture(GLES30.GL_TEXTURE9); GLES30.glBindTexture(GLES30.GL_TEXTURE_2D, rayonsTex)
+        GLES30.glUniform1i(GLES30.glGetUniformLocation(compo, "uRayons"), 9)
+        GLES30.glActiveTexture(GLES30.GL_TEXTURE0)
+        GLES30.glEnable(GLES30.GL_BLEND)
+        GLES30.glBlendFunc(GLES30.GL_ONE, GLES30.GL_ONE)
+        GLES30.glDrawArrays(GLES30.GL_TRIANGLES, 0, 3)
+        GLES30.glDisable(GLES30.GL_BLEND)
+        GLES30.glEnable(GLES30.GL_DEPTH_TEST)
+    }
+
+    // @rayons:fin
+    // @eau:debut
+    /** Une cible couleur et profondeur (la scène hors écran, ou la copie que l'eau lit). */
+    private fun cibleEauDe(ancienne: CibleEau?, l: Int, h: Int, hd: Boolean): CibleEau {
+        if (ancienne != null && ancienne.l == l && ancienne.h == h && ancienne.hd == hd) return ancienne
+        if (ancienne != null) { GLES30.glDeleteFramebuffers(1, intArrayOf(ancienne.fbo), 0); GLES30.glDeleteTextures(2, intArrayOf(ancienne.couleur, ancienne.profondeur), 0) }
+        val t = IntArray(2); GLES30.glGenTextures(2, t, 0)
+        GLES30.glBindTexture(GLES30.GL_TEXTURE_2D, t[0])
+        if (hd) GLES30.glTexImage2D(GLES30.GL_TEXTURE_2D, 0, GLES30.GL_RGBA16F, l, h, 0, GLES30.GL_RGBA, GLES30.GL_HALF_FLOAT, null)
+        else GLES30.glTexImage2D(GLES30.GL_TEXTURE_2D, 0, GLES30.GL_RGBA8, l, h, 0, GLES30.GL_RGBA, GLES30.GL_UNSIGNED_BYTE, null)
+        GLES30.glTexParameteri(GLES30.GL_TEXTURE_2D, GLES30.GL_TEXTURE_MIN_FILTER, GLES30.GL_LINEAR)
+        GLES30.glTexParameteri(GLES30.GL_TEXTURE_2D, GLES30.GL_TEXTURE_MAG_FILTER, GLES30.GL_LINEAR)
+        GLES30.glTexParameteri(GLES30.GL_TEXTURE_2D, GLES30.GL_TEXTURE_WRAP_S, GLES30.GL_CLAMP_TO_EDGE)
+        GLES30.glTexParameteri(GLES30.GL_TEXTURE_2D, GLES30.GL_TEXTURE_WRAP_T, GLES30.GL_CLAMP_TO_EDGE)
+        GLES30.glBindTexture(GLES30.GL_TEXTURE_2D, t[1])
+        GLES30.glTexImage2D(GLES30.GL_TEXTURE_2D, 0, GLES30.GL_DEPTH_COMPONENT24, l, h, 0, GLES30.GL_DEPTH_COMPONENT, GLES30.GL_UNSIGNED_INT, null)
+        GLES30.glTexParameteri(GLES30.GL_TEXTURE_2D, GLES30.GL_TEXTURE_MIN_FILTER, GLES30.GL_NEAREST)
+        GLES30.glTexParameteri(GLES30.GL_TEXTURE_2D, GLES30.GL_TEXTURE_MAG_FILTER, GLES30.GL_NEAREST)
+        GLES30.glTexParameteri(GLES30.GL_TEXTURE_2D, GLES30.GL_TEXTURE_WRAP_S, GLES30.GL_CLAMP_TO_EDGE)
+        GLES30.glTexParameteri(GLES30.GL_TEXTURE_2D, GLES30.GL_TEXTURE_WRAP_T, GLES30.GL_CLAMP_TO_EDGE)
+        val f = IntArray(1); GLES30.glGenFramebuffers(1, f, 0)
+        GLES30.glBindFramebuffer(GLES30.GL_FRAMEBUFFER, f[0])
+        GLES30.glFramebufferTexture2D(GLES30.GL_FRAMEBUFFER, GLES30.GL_COLOR_ATTACHMENT0, GLES30.GL_TEXTURE_2D, t[0], 0)
+        GLES30.glFramebufferTexture2D(GLES30.GL_FRAMEBUFFER, GLES30.GL_DEPTH_ATTACHMENT, GLES30.GL_TEXTURE_2D, t[1], 0)
+        return CibleEau(f[0], t[0], t[1], l, h, hd)
+    }
+
+    /** Les eaux (palier R3, phrase 69), après les opaques : la scène est recopiée, puis chaque eau la lit (fond, épaisseur). */
+    private fun dessinerEaux(eaux: List<Forme3dJeu>, vp: FloatArray, o: DoubleArray, temps: Float, hd: Boolean, dir: DoubleArray, soleil: FloatArray, ambiante: FloatArray, modeEnv: Int, soleilCiel: DoubleArray, nuages: Float, bDeb: Float, bFin: Float, brouillardCol: FloatArray) {
+        val source = IntArray(1); GLES30.glGetIntegerv(GLES30.GL_FRAMEBUFFER_BINDING, source, 0)
+        val vue = IntArray(4); GLES30.glGetIntegerv(GLES30.GL_VIEWPORT, vue, 0)
+        val l = vue[2]; val h = vue[3]
+        val copie = cibleEauDe(copieEau, l, h, hd).also { copieEau = it }
+        GLES30.glBindFramebuffer(GLES30.GL_READ_FRAMEBUFFER, source[0])
+        GLES30.glBindFramebuffer(GLES30.GL_DRAW_FRAMEBUFFER, copie.fbo)
+        GLES30.glBlitFramebuffer(vue[0], vue[1], vue[0] + l, vue[1] + h, 0, 0, l, h, GLES30.GL_COLOR_BUFFER_BIT or GLES30.GL_DEPTH_BUFFER_BIT, GLES30.GL_NEAREST)
+        GLES30.glBindFramebuffer(GLES30.GL_FRAMEBUFFER, source[0])
+        GLES30.glViewport(vue[0], vue[1], l, h)
+        if (hd && eauProgHd == 0) eauProgHd = programme(${texteKt(GLSL_EAU_SOMMETS)}, ${texteKt(GLSL_EAU_PIXELS_HD)})
+        if (!hd && eauProg == 0) eauProg = programme(${texteKt(GLSL_EAU_SOMMETS)}, ${texteKt(GLSL_EAU_PIXELS)})
+        val prog = if (hd) eauProgHd else eauProg
+        if (grilleEau == 0) {
+            val n = ${CASES_EAU}
+            val sommets = FloatArray((n + 1) * (n + 1) * 2)
+            for (j in 0..n) for (i in 0..n) { sommets[(j * (n + 1) + i) * 2] = i.toFloat() / n; sommets[(j * (n + 1) + i) * 2 + 1] = j.toFloat() / n }
+            val indices = IntArray(n * n * 6)
+            var k = 0
+            for (j in 0 until n) for (i in 0 until n) {
+                val a = j * (n + 1) + i; val b = a + 1; val c = a + n + 1; val d = c + 1
+                indices[k++] = a; indices[k++] = c; indices[k++] = b; indices[k++] = b; indices[k++] = c; indices[k++] = d
+            }
+            val vao = IntArray(1); GLES30.glGenVertexArrays(1, vao, 0); GLES30.glBindVertexArray(vao[0])
+            val tampons = IntArray(2); GLES30.glGenBuffers(2, tampons, 0)
+            GLES30.glBindBuffer(GLES30.GL_ARRAY_BUFFER, tampons[0])
+            val fb = ByteBuffer.allocateDirect(sommets.size * 4).order(ByteOrder.nativeOrder()).asFloatBuffer().put(sommets); fb.position(0)
+            GLES30.glBufferData(GLES30.GL_ARRAY_BUFFER, sommets.size * 4, fb, GLES30.GL_STATIC_DRAW)
+            GLES30.glEnableVertexAttribArray(0)
+            GLES30.glVertexAttribPointer(0, 2, GLES30.GL_FLOAT, false, 0, 0)
+            GLES30.glBindBuffer(GLES30.GL_ELEMENT_ARRAY_BUFFER, tampons[1])
+            val ib = ByteBuffer.allocateDirect(indices.size * 4).order(ByteOrder.nativeOrder()).asIntBuffer().put(indices); ib.position(0)
+            GLES30.glBufferData(GLES30.GL_ELEMENT_ARRAY_BUFFER, indices.size * 4, ib, GLES30.GL_STATIC_DRAW)
+            GLES30.glBindVertexArray(0)
+            grilleEau = vao[0]
+            grilleEauN = indices.size
+        }
+        val cache = HashMap<String, Int>()
+        fun u(nom: String) = lieu(prog, cache, nom)
+        GLES30.glUseProgram(prog)
+        GLES30.glUniformMatrix4fv(u("uVueProjection"), 1, false, vp, 0)
+        GLES30.glUniform3f(u("uCamera"), o[0].toFloat(), o[1].toFloat(), o[2].toFloat())
+        GLES30.glUniform3f(u("uSoleilDirection"), dir[0].toFloat(), dir[1].toFloat(), dir[2].toFloat())
+        GLES30.glUniform3f(u("uSoleil"), soleil[0], soleil[1], soleil[2])
+        GLES30.glUniform3f(u("uAmbiante"), ambiante[0], ambiante[1], ambiante[2])
+        GLES30.glUniform1i(u("uModeEnv"), modeEnv)
+        GLES30.glUniform1i(u("uReflets"), 2)
+        GLES30.glUniform3f(u("uSoleilCiel"), soleilCiel[0].toFloat(), soleilCiel[1].toFloat(), soleilCiel[2].toFloat())
+        GLES30.glUniform1f(u("uNuagesCiel"), nuages)
+        GLES30.glUniform2f(u("uBrouillard"), bDeb, bFin)
+        GLES30.glUniform3f(u("uBrouillardCouleur"), brouillardCol[0], brouillardCol[1], brouillardCol[2])
+        GLES30.glUniform2f(u("uTailleEcran"), l.toFloat(), h.toFloat())
+        GLES30.glUniform1f(u("uTemps"), temps)
+        GLES30.glActiveTexture(GLES30.GL_TEXTURE9); GLES30.glBindTexture(GLES30.GL_TEXTURE_2D, copie.couleur)
+        GLES30.glUniform1i(u("uCouleurScene"), 9)
+        GLES30.glActiveTexture(GLES30.GL_TEXTURE10); GLES30.glBindTexture(GLES30.GL_TEXTURE_2D, copie.profondeur)
+        GLES30.glUniform1i(u("uProfondeurScene"), 10)
+        GLES30.glActiveTexture(GLES30.GL_TEXTURE0)
+        GLES30.glEnable(GLES30.GL_DEPTH_TEST)
+        GLES30.glDepthMask(true)
+        GLES30.glDisable(GLES30.GL_BLEND)
+        GLES30.glDisable(GLES30.GL_CULL_FACE)
+        GLES30.glBindVertexArray(grilleEau)
+        for (e in eaux) {
+            GLES30.glUniform3f(u("uPlace"), e.x.toFloat(), e.y.toFloat(), e.z.toFloat())
+            GLES30.glUniform2f(u("uTaille"), max(0.01, e.l).toFloat(), max(0.01, e.p).toFloat())
+            GLES30.glUniform1f(u("uForce"), max(0.0, min(1.0, e.vagues ?: 0.2)).toFloat())
+            val c = lineaire(e.couleur, floatArrayOf(0.03f, 0.16f, 0.17f))
+            GLES30.glUniform3f(u("uCouleurEau"), c[0], c[1], c[2])
+            GLES30.glDrawElements(GLES30.GL_TRIANGLES, grilleEauN, GLES30.GL_UNSIGNED_INT, 0)
+        }
+        GLES30.glBindVertexArray(0)
+    }
+
+    /** La scène hors écran (avec de l'eau, sans rendu réaliste), recopiée à l'écran. */
+    private fun presenterCibleEau(cible: CibleEau) {
+        GLES30.glBindFramebuffer(GLES30.GL_FRAMEBUFFER, 0)
+        GLES30.glViewport(0, 0, surfL, surfH)
+        if (copieEcranEau == 0) copieEcranEau = programme(${texteKt(GLSL_COPIE_SOMMETS)}, ${texteKt(GLSL_COPIE_PIXELS)})
+        GLES30.glUseProgram(copieEcranEau)
+        GLES30.glDisable(GLES30.GL_DEPTH_TEST)
+        GLES30.glDisable(GLES30.GL_BLEND)
+        GLES30.glActiveTexture(GLES30.GL_TEXTURE0)
+        GLES30.glBindTexture(GLES30.GL_TEXTURE_2D, cible.couleur)
+        GLES30.glUniform1i(GLES30.glGetUniformLocation(copieEcranEau, "uImage"), 0)
+        GLES30.glBindVertexArray(0)
+        GLES30.glDrawArrays(GLES30.GL_TRIANGLES, 0, 3)
+        GLES30.glEnable(GLES30.GL_DEPTH_TEST)
+    }
+
+    // @eau:fin
     /** Les programmes « matière » (palier R1), compilés une fois, au premier matériau qui en a besoin. */
     private fun preparerMatiere() {
         if (formesR1 != 0) return
@@ -1049,6 +1680,26 @@ class Moteur3dHumalis(val largeur: Double, val hauteur: Double, val ciel: Boolea
         formesR1 = programme(${texteKt(GLSL_SOMMETS_R1)}, pixelsR1) // @realiste
         formesPeauR1 = programme(${texteKt(GLSL_SOMMETS_PEAU_R1)}, pixelsR1) // @realiste
         formesInstR1 = programme(${texteKt(GLSL_SOMMETS_INSTANCES_R1)}, pixelsR1) // @realiste
+        // @indirecte:debut
+        if (sondes != null) {
+            val pixelsR1Ind = ${texteKt(versIndirecte(GLSL_PIXELS_R1, 'glsl'))} // @!realiste
+            val pixelsR1Ind = if (hd) ${texteKt(versIndirecte(GLSL_PIXELS_R1_HD, 'glsl'))} else ${texteKt(versIndirecte(GLSL_PIXELS_R1, 'glsl'))} // @realiste
+            formesR1 = programme(${texteKt(GLSL_SOMMETS_R1)}, pixelsR1Ind)
+            formesPeauR1 = programme(${texteKt(GLSL_SOMMETS_PEAU_R1)}, pixelsR1Ind)
+            formesInstR1 = programme(${texteKt(GLSL_SOMMETS_INSTANCES_R1)}, pixelsR1Ind)
+        }
+        // @indirecte:fin
+        // @reflets:debut
+        if (lieuxReflets) {
+            val ind = false // @!indirecte
+            val ind = sondes != null // @indirecte
+            val pixelsR1Refl = if (ind) ${texteKt(versReflets(versIndirecte(GLSL_PIXELS_R1, 'glsl'), 'glsl'))} else ${texteKt(versReflets(GLSL_PIXELS_R1, 'glsl'))} // @!realiste
+            val pixelsR1Refl = if (ind) (if (hd) ${texteKt(versReflets(versIndirecte(GLSL_PIXELS_R1_HD, 'glsl'), 'glsl'))} else ${texteKt(versReflets(versIndirecte(GLSL_PIXELS_R1, 'glsl'), 'glsl'))}) else (if (hd) ${texteKt(versReflets(GLSL_PIXELS_R1_HD, 'glsl'))} else ${texteKt(versReflets(GLSL_PIXELS_R1, 'glsl'))}) // @realiste
+            formesR1 = programme(${texteKt(GLSL_SOMMETS_R1)}, pixelsR1Refl)
+            formesPeauR1 = programme(${texteKt(GLSL_SOMMETS_PEAU_R1)}, pixelsR1Refl)
+            formesInstR1 = programme(${texteKt(GLSL_SOMMETS_INSTANCES_R1)}, pixelsR1Refl)
+        }
+        // @reflets:fin
         ombreDecoupe = programme(${texteKt(GLSL_OMBRE_SOMMETS_DECOUPE)}, ${texteKt(GLSL_OMBRE_PIXELS_DECOUPE)})
         ombrePeauDecoupe = programme(${texteKt(GLSL_OMBRE_SOMMETS_PEAU_DECOUPE)}, ${texteKt(GLSL_OMBRE_PIXELS_DECOUPE)})
         ombreInstDecoupe = programme(${texteKt(GLSL_OMBRE_SOMMETS_INSTANCES_DECOUPE)}, ${texteKt(GLSL_OMBRE_PIXELS_DECOUPE)})
@@ -1784,10 +2435,38 @@ class Moteur3dHumalis(val largeur: Double, val hauteur: Double, val ciel: Boolea
         formesInst = programme(${texteKt(GLSL_SOMMETS_INSTANCES)}, pixels)
         cielProg = programme(${texteKt(GLSL_CIEL_SOMMETS)}, if (hd) ${texteKt(GLSL_CIEL_PIXELS_HD)} else ${texteKt(GLSL_CIEL_PIXELS)})
         // @realiste:fin
+        // @indirecte:debut
+        // La lumière indirecte (palier R3) : les sondes dans quatre textures 3D, et les programmes qui les lisent.
+        sondes = indirecte?.let { SondesHumalis.charger(it) } // @!suitsoleil
+        sondes = indirecte?.let { SondesHumalis.charger(it, suitSoleil) } // @suitsoleil
+        if (sondes != null) {
+            val pixelsInd = ${texteKt(versIndirecte(GLSL_PIXELS, 'glsl'))} // @!realiste
+            val pixelsInd = if (hd) ${texteKt(versIndirecte(GLSL_PIXELS_HD, 'glsl'))} else ${texteKt(versIndirecte(GLSL_PIXELS, 'glsl'))} // @realiste
+            formes = programme(${texteKt(GLSL_SOMMETS)}, pixelsInd)
+            formesPeau = programme(${texteKt(GLSL_SOMMETS_PEAU)}, pixelsInd)
+            formesInst = programme(${texteKt(GLSL_SOMMETS_INSTANCES)}, pixelsInd)
+        }
+        formesR1 = 0
+        // @indirecte:fin
+        // @reflets:debut
+        if (lieuxReflets) {
+            val ind = false // @!indirecte
+            val ind = sondes != null // @indirecte
+            val pixelsRefl = if (ind) ${texteKt(versReflets(versIndirecte(GLSL_PIXELS, 'glsl'), 'glsl'))} else ${texteKt(versReflets(GLSL_PIXELS, 'glsl'))} // @!realiste
+            val pixelsRefl = if (ind) (if (hd) ${texteKt(versReflets(versIndirecte(GLSL_PIXELS_HD, 'glsl'), 'glsl'))} else ${texteKt(versReflets(versIndirecte(GLSL_PIXELS, 'glsl'), 'glsl'))}) else (if (hd) ${texteKt(versReflets(GLSL_PIXELS_HD, 'glsl'))} else ${texteKt(versReflets(GLSL_PIXELS, 'glsl'))}) // @realiste
+            formes = programme(${texteKt(GLSL_SOMMETS)}, pixelsRefl)
+            formesPeau = programme(${texteKt(GLSL_SOMMETS_PEAU)}, pixelsRefl)
+            formesInst = programme(${texteKt(GLSL_SOMMETS_INSTANCES)}, pixelsRefl)
+            formesR1 = 0
+        }
+        // @reflets:fin
         // Un nouveau contexte : les textures des vues de dessus sont à refaire.
         copieProg = programme(${texteKt(GLSL_COPIE_SOMMETS)}, ${texteKt(GLSL_COPIE_PIXELS)}) // @!realiste
         copieProg = programme(${texteKt(GLSL_COPIE_SOMMETS)}, if (hd) ${texteKt(GLSL_COPIE_PIXELS_HD)} else ${texteKt(GLSL_COPIE_PIXELS)}) // @realiste
         vuesDessusGl.clear()
+        cibleEau = null; copieEau = null; eauProg = 0; eauProgHd = 0; grilleEau = 0; copieEcranEau = 0 // @eau
+        rayonsFbo = 0; rayonsTex = 0; rayonsL = 0; rayonsH = 0; rayonsProg = 0; rayonsCompo = 0; rayonsCompoHd = 0 // @rayons
+        cartesLieux.clear(); fboLieux = 0; profondeurLieux = 0 // @reflets
         ombreProg = programme(${texteKt(GLSL_OMBRE_SOMMETS)}, ${texteKt(GLSL_OMBRE_PIXELS)})
         ombrePeauProg = programme(${texteKt(GLSL_OMBRE_SOMMETS_PEAU)}, ${texteKt(GLSL_OMBRE_PIXELS)})
         ombreInstProg = programme(${texteKt(GLSL_OMBRE_SOMMETS_INSTANCES)}, ${texteKt(GLSL_OMBRE_PIXELS)})
@@ -1870,6 +2549,7 @@ class Moteur3dHumalis(val largeur: Double, val hauteur: Double, val ciel: Boolea
         var appelsMesures = 0
         var trianglesMesures = 0
         // @mesures:fin
+        val mesurerR3 = mesurer && imagesR3++ % 30 == 29 // @r3mesures
         // L'horloge : 60 pas par seconde (les animations, le lissage de la caméra), 5 au plus par image.
         val maintenant = System.nanoTime()
         if (dernier >= 0) reste += min((maintenant - dernier) / 1_000_000.0, 1000.0 / 60.0 * 5)
@@ -1898,6 +2578,8 @@ class Moteur3dHumalis(val largeur: Double, val hauteur: Double, val ciel: Boolea
         val ambiante = liste.firstOrNull { it.genre == "amb" }
 
         val cielPhys = cielForme?.heure?.let { etatCielPhysique(it) }
+        sondes?.heure(cielForme?.heure ?: 12.0) // @indirecte
+        val eaux = liste.filter { it.genre == "eau" } // @eau
         val pano = cielForme?.cielImage?.let { cielPanoramique(it) }
 
         val dir = unite(when {
@@ -1918,6 +2600,9 @@ class Moteur3dHumalis(val largeur: Double, val hauteur: Double, val ciel: Boolea
             pano != null -> pano.ambiante
             else -> floatArrayOf(0.15f, 0.15f, 0.15f)
         }
+        val tNoyau = if (mesurerR3 && cielForme?.heure != null && sondes?.suitLeSoleil == true) attendreR3() else 0L // @r3mesures // @suitsoleil
+        cielForme?.heure?.let { h -> sondes?.suivre(h, dir, floatArrayOf(cs[0] * force, cs[1] * force, cs[2] * force), max(0.0, min(1.0, cielForme.nuages)).toFloat()) } // @suitsoleil
+        if (tNoyau != 0L) noterR3("indirecte", tNoyau) // @r3mesures // @suitsoleil
         val temps = pas / 60f
         // Évaluation des poses d'animation une seule fois par image (partagée entre ombres et couleur).
         val dtAnim = if (dernierPasAnim < 0) 0f else max(0f, (pas - dernierPasAnim) / 60f)
@@ -2095,6 +2780,10 @@ class Moteur3dHumalis(val largeur: Double, val hauteur: Double, val ciel: Boolea
             GLES30.glViewport(0, 0, surfL, surfH)
         }
 
+        val rayonsBrouillard = brouillard?.rayons == true && cascades != null // @eau
+        val cibleScene = if ((eaux.isNotEmpty() || rayonsBrouillard) && chaine == null) cibleEauDe(cibleEau, surfL, surfH, false).also { cibleEau = it } else null // @eau // @realiste
+        val cibleScene = if (eaux.isNotEmpty() || rayonsBrouillard) cibleEauDe(cibleEau, surfL, surfH, false).also { cibleEau = it } else null // @eau // @!realiste
+        if (cibleScene != null) { GLES30.glBindFramebuffer(GLES30.GL_FRAMEBUFFER, cibleScene.fbo); GLES30.glViewport(0, 0, surfL, surfH) } // @eau
         val fondRVB = fond?.let { JeuHumalis.couleur(it) }
         GLES30.glClearColor(fondRVB?.red ?: 0f, fondRVB?.green ?: 0f, fondRVB?.blue ?: 0f, if (fondRVB != null || ciel || cielForme != null) 1f else 0f)
         // @realiste:debut
@@ -2156,6 +2845,8 @@ class Moteur3dHumalis(val largeur: Double, val hauteur: Double, val ciel: Boolea
                     GLES30.glUniform3f(lieu(prog, cache, "uSoleilDirection"), dir[0].toFloat(), dir[1].toFloat(), dir[2].toFloat())
                     GLES30.glUniform3f(lieu(prog, cache, "uSoleil"), cs[0] * force, cs[1] * force, cs[2] * force)
                     GLES30.glUniform3f(lieu(prog, cache, "uAmbiante"), ca[0], ca[1], ca[2])
+                    sondes?.lier { nom -> lieu(prog, cache, nom) }?.let { if (ambiante == null) GLES30.glUniform3f(lieu(prog, cache, "uAmbiante"), 0f, 0f, 0f) } // @indirecte
+                    if (lieuxReflets) lierLieux(o) { nom -> lieu(prog, cache, nom) } // @reflets
                     GLES30.glUniform1i(lieu(prog, cache, "uNombreLumieres"), lumieres.size)
                     if (lumPos != null && lumCol != null) {
                         GLES30.glUniform4fv(lieu(prog, cache, "uLumieres"), lumieres.size, lumPos, 0)
@@ -2389,6 +3080,10 @@ class Moteur3dHumalis(val largeur: Double, val hauteur: Double, val ciel: Boolea
                 d.dessiner(Contexte3dHumalis(vp, depuisTRS(floatArrayOf(f.x.toFloat(), f.y.toFloat(), f.z.toFloat()), quaternion(f.rx, f.ry, f.rz), floatArrayOf(e, e, e)), floatArrayOf(o[0].toFloat(), o[1].toFloat(), o[2].toFloat()), temps.toDouble(), f.reglages)) // @!realiste
                 d.dessiner(Contexte3dHumalis(vp, depuisTRS(floatArrayOf(f.x.toFloat(), f.y.toFloat(), f.z.toFloat()), quaternion(f.rx, f.ry, f.rz), floatArrayOf(e, e, e)), floatArrayOf(o[0].toFloat(), o[1].toFloat(), o[2].toFloat()), temps.toDouble(), f.reglages, hd)) // @realiste
             }
+            val tEau = if (mesurerR3 && principale && eaux.isNotEmpty()) attendreR3() else 0L // @r3mesures // @eau
+            if (principale && eaux.isNotEmpty()) { dessinerEaux(eaux, vp, o, temps, hd, dir, floatArrayOf(cs[0] * force, cs[1] * force, cs[2] * force), ca, if (pano != null) 2 else if (cielPhys != null) 1 else 0, soleilVers, nuagesVal, bDeb, bFin, brouillardCol); progActif = 0 } // @eau // @realiste
+            if (principale && eaux.isNotEmpty()) { dessinerEaux(eaux, vp, o, temps, false, dir, floatArrayOf(cs[0] * force, cs[1] * force, cs[2] * force), ca, if (pano != null) 2 else if (cielPhys != null) 1 else 0, soleilVers, nuagesVal, bDeb, bFin, brouillardCol); progActif = 0 } // @eau // @!realiste
+            if (tEau != 0L) noterR3("eau", tEau) // @r3mesures // @eau
             // Les transparents (palier R1) : après les opaques et les dessins écrits à la main, du plus loin au plus
             // proche, mélangés, sans écrire la profondeur ; une face double dessine son dos avant sa face.
             if (transparents.isNotEmpty()) {
@@ -2413,8 +3108,44 @@ class Moteur3dHumalis(val largeur: Double, val hauteur: Double, val ciel: Boolea
                 GLES30.glBindVertexArray(0)
             }
         }
+        // @reflets:debut
+        // Les lieux de reflets (palier R3) : capturés au début, après l'arrivée des modèles, et quand l'heure change.
+        if (lieuxReflets) {
+            val heureCiel = cielForme?.heure ?: 12.0
+            fun cielLieu(invVpFace: FloatArray, oeilFace: DoubleArray) {
+                if (pano == null && cielPhys == null && !ciel) return
+                GLES30.glDisable(GLES30.GL_DEPTH_TEST)
+                GLES30.glUseProgram(cielProg)
+                GLES30.glUniform1i(GLES30.glGetUniformLocation(cielProg, "uModeCiel"), if (pano != null) 2 else if (cielPhys != null) 1 else 0)
+                GLES30.glUniform3f(GLES30.glGetUniformLocation(cielProg, "uHaut"), ${CIEL.haut.map(floatKt).join(', ')})
+                GLES30.glUniform3f(GLES30.glGetUniformLocation(cielProg, "uBas"), ${CIEL.bas.map(floatKt).join(', ')})
+                GLES30.glUniformMatrix4fv(GLES30.glGetUniformLocation(cielProg, "uInvVueProj"), 1, false, invVpFace, 0)
+                GLES30.glUniform3f(GLES30.glGetUniformLocation(cielProg, "uCameraCiel"), oeilFace[0].toFloat(), oeilFace[1].toFloat(), oeilFace[2].toFloat())
+                GLES30.glUniform3f(GLES30.glGetUniformLocation(cielProg, "uSoleilCiel"), soleilVers[0].toFloat(), soleilVers[1].toFloat(), soleilVers[2].toFloat())
+                GLES30.glUniform1f(GLES30.glGetUniformLocation(cielProg, "uNuages"), nuagesVal)
+                GLES30.glActiveTexture(GLES30.GL_TEXTURE2)
+                GLES30.glBindTexture(GLES30.GL_TEXTURE_CUBE_MAP, pano?.fond ?: cubeVide)
+                GLES30.glUniform1i(GLES30.glGetUniformLocation(cielProg, "uCielCube"), 2)
+                GLES30.glBindVertexArray(0)
+                GLES30.glDrawArrays(GLES30.GL_TRIANGLES, 0, 3)
+                GLES30.glEnable(GLES30.GL_DEPTH_TEST)
+            }
+            if (capturerLieux(liste.filter { it.genre == "reflets" }, heureCiel, hd, ::cielLieu) { vpFace, oeilFace -> passeCouleur(vpFace, oeilFace, false) }) { // @realiste
+            if (capturerLieux(liste.filter { it.genre == "reflets" }, heureCiel, false, ::cielLieu) { vpFace, oeilFace -> passeCouleur(vpFace, oeilFace, false) }) { // @!realiste
+                if (mesurer) noterR3("capture", debutCaptureR3, false) // @r3mesures
+                GLES30.glActiveTexture(GLES30.GL_TEXTURE2)
+                GLES30.glBindTexture(GLES30.GL_TEXTURE_CUBE_MAP, pano?.reflets ?: cubeVide)
+                GLES30.glActiveTexture(GLES30.GL_TEXTURE0)
+            }
+        }
+        // @reflets:fin
         passeCouleur(vp, o, true) // @!realiste
         passeCouleur(chaineImage?.decaler(vp) ?: vp, o, true) // @realiste
+        val tRayons = if (mesurerR3 && rayonsBrouillard) attendreR3() else 0L // @r3mesures // @rayons
+        if (rayonsBrouillard) dessinerRayons(invVp, o, dir, floatArrayOf(cs[0] * force, cs[1] * force, cs[2] * force), brouillard?.debut ?: 0.0, brouillard?.fin ?: 0.0, matOmbresPlat!!, cascades!!.second, hd) // @rayons // @realiste
+        if (rayonsBrouillard) dessinerRayons(invVp, o, dir, floatArrayOf(cs[0] * force, cs[1] * force, cs[2] * force), brouillard?.debut ?: 0.0, brouillard?.fin ?: 0.0, matOmbresPlat!!, cascades!!.second, false) // @rayons // @!realiste
+        if (tRayons != 0L) noterR3("rayons", tRayons) // @r3mesures // @rayons
+        if (cibleScene != null) presenterCibleEau(cibleScene) // @eau
         // @realiste:debut
         // Les passes d'image, jusqu'à l'écran : la mise au point suit sa fiche (ou sa distance) à chaque image.
         if (chaineImage != null) {
@@ -2498,6 +3229,7 @@ class Moteur3dHumalis(val largeur: Double, val hauteur: Double, val ciel: Boolea
             MesuresHumalis.enregistrerImage(idScene, (System.nanoTime() - tDessin) / 1_000_000.0, appelsMesures, trianglesMesures, texturesOctets)
         }
         // @mesures:fin
+        if (mesurerR3 && dureesR3.isNotEmpty()) MesuresHumalis.noterR3(idScene, texteR3()) // @r3mesures
     }
 
     /** La texture d'une vue de dessus et son framebuffer : [fbo, texture, profondeur, largeur, hauteur, prête]. */
@@ -2588,6 +3320,9 @@ fun Scene3dHumalis(
     ciel: Boolean = false,
     mesurer: Boolean = false, // @mesures
     realiste: ReglagesRealisteHumalis? = null, // @realiste
+    indirecte: String? = null, // @indirecte
+    suitSoleil: Boolean = false, // @suitsoleil
+    lieux: Boolean = false, // @reflets
     materiaux: () -> Map<String, Materiau3dJeu> = { emptyMap() },
     physique: (() -> MondePhysique3d)? = null,
     gravite: () -> Double = { 9.81 },
@@ -2596,6 +3331,9 @@ fun Scene3dHumalis(
     val moteur = remember(id) { Moteur3dHumalis(largeur, hauteur, ciel, fond).also { it.idScene = id } } // @!realiste
     val moteur = remember(id) { Moteur3dHumalis(largeur, hauteur, ciel, fond).also { it.idScene = id; it.realiste = realiste } } // @realiste
     moteur.mesurer = mesurer // @mesures
+    moteur.indirecte = indirecte // @indirecte
+    moteur.suitSoleil = suitSoleil // @suitsoleil
+    moteur.lieuxReflets = lieux // @reflets
     // La physique (niveau 4) : le monde de la scène, lu sur le fil de l'interface comme la partie.
     val monde = remember(id) { physique?.invoke() }
     DisposableEffect(moteur) {

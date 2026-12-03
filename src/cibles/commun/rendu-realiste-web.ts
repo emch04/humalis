@@ -4,6 +4,8 @@
  * `rendu-realiste.ts` (écrits une fois) ; ce module crée les textures, enchaîne les passes et adapte la résolution.
  */
 import { filtrerMesures } from './mesures-scene.js';
+import { filtrerAccroche } from './lumiere-indirecte.js';
+import { glslEcran } from './reflets-ecran.js';
 import { ATTENTE_REMONTEE_MAX_MS, ATTENTE_REMONTEE_MS, CRANS_RESOLUTION, DECALAGES_LISSAGE, DUREE_BAISSE_MS, FLOU_DEFAUT, FORCE_CONTACT, GLSL_PLEIN_ECRAN, GLSL_REALISTE, HALO_DEFAUT, HALO_PART, MELANGE_LISSAGE, SEUIL_BAISSE_MS, SEUIL_TENUE_MS, TAILLE_LUMINANCE } from './rendu-realiste.js';
 
 const chaine = (t: string) => JSON.stringify(t);
@@ -13,6 +15,7 @@ import { enregistrerEffetsMesures } from './mesures.js'; // @mesures
 
 const PLEIN_ECRAN = ${chaine(GLSL_PLEIN_ECRAN)};
 const PROGRAMMES = ${JSON.stringify(GLSL_REALISTE)};
+PROGRAMMES.ecran = ${JSON.stringify(glslEcran())}; // @ecran
 const DECALAGES = ${JSON.stringify(DECALAGES_LISSAGE)};
 
 /**
@@ -66,7 +69,8 @@ class ResolutionAdaptative {
 const decimale = (n) => n.toFixed(1).replace('.', ',');
 function texteEffets(d) {
   const morceaux = ['Réaliste ' + Math.round(d.echelle * 100) + ' %', 'scène ' + decimale(d.sceneMs)];
-  for (const [nom, cle] of [['contact', 'contactMs'], ['lissage', 'lissageMs'], ['exposition', 'expositionMs'], ['halo', 'haloMs'], ['mise au point', 'miseAuPointMs'], ['finition', 'finitionMs']]) {
+  for (const [nom, cle] of [['contact', 'contactMs'], ['lissage', 'lissageMs'], ['exposition', 'expositionMs'], ['halo', 'haloMs'], ['mise au point', 'miseAuPointMs'], ['finition', 'finitionMs']]) { // @!ecran
+  for (const [nom, cle] of [['contact', 'contactMs'], ['reflets écran', 'ecranMs'], ['lissage', 'lissageMs'], ['exposition', 'expositionMs'], ['halo', 'haloMs'], ['mise au point', 'miseAuPointMs'], ['finition', 'finitionMs']]) { // @ecran
     if (d[cle] !== undefined) morceaux.push(nom + ' ' + decimale(d[cle]));
   }
   return morceaux.join(' · ') + ' ms';
@@ -163,6 +167,7 @@ export function chaineRealiste(gl, reglages, programme, redessiner) {
       .catch((e) => console.warn('Humalis : la table d’étalonnage « ' + reglages.etalonnage + ' » ne se lit pas : ' + e.message));
   }
   let cibles = null;
+  let ecranActif = false; // @ecran
   let rl = 0, rh = 0;
   let courant = 0, expoCourante = 0, image = 0;
   let reinit = true;
@@ -183,11 +188,22 @@ export function chaineRealiste(gl, reglages, programme, redessiner) {
   const allouer = () => {
     if (cibles) {
       for (const c of [cibles.scene, cibles.contact, ...cibles.historique, cibles.flou, ...cibles.halo, ...cibles.luminance, ...cibles.expo]) libererCible(gl, c);
+      if (cibles.ecran) { libererCible(gl, cibles.ecran); gl.deleteTexture(cibles.scene.terme); gl.deleteTexture(cibles.scene.poids); } // @ecran
     }
     const scene = cible(gl, rl, rh);
     scene.profondeur = texture2d(gl, rl, rh, gl.DEPTH_COMPONENT24, gl.DEPTH_COMPONENT, gl.UNSIGNED_INT, gl.NEAREST);
     gl.bindFramebuffer(gl.FRAMEBUFFER, scene.fbo);
     gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.DEPTH_ATTACHMENT, gl.TEXTURE_2D, scene.profondeur, 0);
+    // @ecran:debut
+    // Les reflets à l'écran (palier R3) : le terme et le poids du reflet, deux sorties de plus de la scène.
+    if (ecranActif) {
+      scene.terme = texture2d(gl, rl, rh, gl.RGBA16F, gl.RGBA, gl.HALF_FLOAT, gl.NEAREST);
+      scene.poids = texture2d(gl, rl, rh, gl.RGBA16F, gl.RGBA, gl.HALF_FLOAT, gl.NEAREST);
+      gl.bindFramebuffer(gl.FRAMEBUFFER, scene.fbo);
+      gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT1, gl.TEXTURE_2D, scene.terme, 0);
+      gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT2, gl.TEXTURE_2D, scene.poids, 0);
+    }
+    // @ecran:fin
     const div = telephone ? 2 : 1;
     const halo = [];
     for (let i = 0; i < niveauxHalo; i++) halo.push(cible(gl, Math.max(1, rl >> (premierHalo + i)), Math.max(1, rh >> (premierHalo + i))));
@@ -201,6 +217,7 @@ export function chaineRealiste(gl, reglages, programme, redessiner) {
       expo: [cible(gl, 1, 1), cible(gl, 1, 1)],
     };
     if (!haloActif) for (const c of halo) libererCible(gl, c);
+    cibles.ecran = ecranActif ? cible(gl, rl, rh) : null; // @ecran
     gl.bindFramebuffer(gl.FRAMEBUFFER, null);
     reinit = true;
   };
@@ -229,11 +246,30 @@ export function chaineRealiste(gl, reglages, programme, redessiner) {
       gl.uniform1f(u.uImage, image % 64);
     });
   };
+  // @ecran:debut
+  /** Les reflets à l'écran : la marche dans la profondeur, et le terme de reflet remplacé là où elle touche. */
+  const passeEcran = (o) => {
+    dessinerDans(cibles.ecran, 'ecran', (u) => {
+      lier(0, cibles.scene.tex);
+      lier(1, cibles.scene.profondeur);
+      lier(2, cibles.scene.terme);
+      lier(3, cibles.scene.poids);
+      gl.uniform1i(u.uCouleur, 0);
+      gl.uniform1i(u.uProfondeur, 1);
+      gl.uniform1i(u.uTerme, 2);
+      gl.uniform1i(u.uPoids, 3);
+      gl.uniformMatrix4fv(u.uInvProj, false, o.invProjection);
+      gl.uniformMatrix4fv(u.uProj, false, o.projection);
+      gl.uniform2f(u.uTexel, 1 / rl, 1 / rh);
+    });
+  };
+  // @ecran:fin
   const passeLissage = (o) => {
     const h = cibles.historique[courant];
     const avant = cibles.historique[1 - courant];
     dessinerDans(h, 'lissage', (u) => {
-      lier(0, cibles.scene.tex);
+      lier(0, cibles.scene.tex); // @!ecran
+      lier(0, cibles.ecran ? cibles.ecran.tex : cibles.scene.tex); // @ecran
       lier(1, cibles.contact ? cibles.contact.tex : blanc);
       lier(2, cibles.scene.profondeur);
       lier(3, avant.tex);
@@ -347,8 +383,30 @@ export function chaineRealiste(gl, reglages, programme, redessiner) {
       // @mesures:fin
       gl.bindFramebuffer(gl.FRAMEBUFFER, cibles.scene.fbo);
       gl.viewport(0, 0, rl, rh);
+      // @ecran:debut
+      if (ecranActif) {
+        gl.drawBuffers([gl.COLOR_ATTACHMENT0, gl.COLOR_ATTACHMENT1, gl.COLOR_ATTACHMENT2]);
+        gl.clearBufferfv(gl.COLOR, 1, [0, 0, 0, 0]);
+        gl.clearBufferfv(gl.COLOR, 2, [0, 0, 0, 0]);
+        gl.drawBuffers([gl.COLOR_ATTACHMENT0, gl.NONE, gl.NONE]);
+      }
+      // @ecran:fin
       return { largeur: rl, hauteur: rh };
     },
+    // @ecran:debut
+    /** Les reflets à l'écran : la scène écrit aussi le terme et le poids du reflet (sur ordinateur seulement, choix C4). */
+    activerEcran() {
+      if (ecranActif || telephone) return;
+      ecranActif = true;
+      rl = 0;
+    },
+    /** Pendant les formes opaques : les trois sorties ; avant et après (ciel, eau, transparents) : la couleur seule. */
+    sortiesEcran(toutes) {
+      if (!ecranActif) return;
+      gl.drawBuffers(toutes ? [gl.COLOR_ATTACHMENT0, gl.COLOR_ATTACHMENT1, gl.COLOR_ATTACHMENT2] : [gl.COLOR_ATTACHMENT0, gl.NONE, gl.NONE]);
+    },
+    get ecran() { return ecranActif; },
+    // @ecran:fin
     /** La vue-projection décalée d'une fraction de pixel (suite de Halton) : le lissage voit chaque bord sous 8 angles. */
     decaler(vp) {
       const [jx, jy] = DECALAGES[image % DECALAGES.length];
@@ -374,6 +432,8 @@ export function chaineRealiste(gl, reglages, programme, redessiner) {
       if (mesurerCetteImage) t = noter('sceneMs', debutScene); // @mesures
       passeContact(o);
       if (mesurerCetteImage && cibles.contact) t = noter('contactMs', t); // @mesures
+      if (cibles.ecran) passeEcran(o); // @ecran
+      if (mesurerCetteImage && cibles.ecran) t = noter('ecranMs', t); // @mesures // @ecran
       passeLissage(o);
       if (mesurerCetteImage) t = noter('lissageMs', t); // @mesures
       passeExposition(o);
@@ -401,6 +461,7 @@ export function chaineRealiste(gl, reglages, programme, redessiner) {
     get echelle() { return resolution.echelle; },
     detruire() {
       if (cibles) for (const c of [cibles.scene, cibles.contact, ...cibles.historique, cibles.flou, ...cibles.halo, ...cibles.luminance, ...cibles.expo]) libererCible(gl, c);
+      if (cibles && cibles.ecran) { libererCible(gl, cibles.ecran); gl.deleteTexture(cibles.scene.terme); gl.deleteTexture(cibles.scene.poids); } // @ecran
       cibles = null;
       for (const p of Object.values(programmes)) gl.deleteProgram(p.p);
       gl.deleteTexture(blanc);
@@ -411,7 +472,7 @@ export function chaineRealiste(gl, reglages, programme, redessiner) {
 `.replace(JSON.stringify('§FORCE§'), 'forceHalo');
 
 /** Le module, avec ou sans les mesures des effets (points d'accroche `// @mesures`). */
-export const realisteJs = (avecMesures = false): string => filtrerMesures(REALISTE_JS_SOURCE, avecMesures);
+export const realisteJs = (avecMesures = false, avecEcran = false): string => filtrerMesures(filtrerAccroche(REALISTE_JS_SOURCE, 'ecran', avecEcran), avecMesures);
 
 /** Le flou par défaut, pour la forme « mise au point » sans « avec flou ». */
 export const FLOU_DEFAUT_JS = FLOU_DEFAUT;

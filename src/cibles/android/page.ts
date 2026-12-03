@@ -4,6 +4,7 @@
  * `suspend`, et ce qu'elle affiche des éléments Material 3.
  */
 import type { FonctionsConnues } from '../commun/entiers-natifs.js';
+import { nomLumiereScene } from '../../ri/lumiere/hlum.js';
 import { simplifier } from '../../analyse/elements.js';
 import { lireCible } from '../../analyse/navigation.js';
 import { libellesEnLangues, messageEnLangues, verificationsDuChamp } from '../../i18n/messages.js';
@@ -754,6 +755,10 @@ export class GenerateurPage implements HoteActions {
         ...(avecMesures ? ['mesurer = true'] : []),
         // Palier R2 : la chaîne d'image et ses réglages (absents sans « rendu realiste »).
         ...(noeud.realiste ? [`realiste = ${realisteKotlinRI(noeud.realiste, (c) => this.app.ressource(c))}`] : []),
+        // Palier R3 : la lumière indirecte cuite à la compilation (absente sans « lumiere indirecte »).
+        ...(noeud.indirecte ? [`indirecte = ${chaineKotlin(this.app.ressource(nomLumiereScene(noeud.id)))}`] : []),
+        ...(noeud.indirecte?.suitLeSoleil ? ['suitSoleil = true'] : []),
+        ...(noeud.corps.some((n) => (n as FormeRI).type === 'forme' && (n as FormeRI).genre === 'reflets') ? ['lieux = true'] : []),
         `materiaux = { mapOf(${materiaux.join(', ')}) }`,
         // Niveau 4 : le monde de la physique (Jolt), et sa gravité relue à chaque image.
         ...(noeud.physique ? ['physique = { MondePhysiqueHumalis() }', `gravite = { ${noeud.gravite ? `nombre(${this.valeurs.x(noeud.gravite)})` : '9.81'} }`] : []),
@@ -930,6 +935,9 @@ export class GenerateurPage implements HoteActions {
       ['navigation', f.carteNavigation !== undefined ? chaineKotlin(this.app.ressource(f.carteNavigation)) : undefined],
       // Palier R2 : le flou de la mise au point.
       ['flou', f.genre === 'miseAuPoint' ? n(f.flou) : undefined],
+      // Palier R3 : la force des vagues de l'eau.
+      ['vagues', f.genre === 'eau' ? n(f.vagues) : undefined],
+      ['rayons', f.genre === 'brouillard' && f.rayons ? 'true' : undefined],
     ];
     if (f.genre === 'zone' && f.corps) {
       const eZone = new EcrivainKotlin();

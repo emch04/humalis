@@ -4,6 +4,7 @@
  * l'affichage une seule expression qui assemble les éléments de la bibliothèque (UI.*).
  */
 import type { FonctionsConnues } from '../commun/entiers-natifs.js';
+import { nomLumiereScene as nomDeLaCopieLumiere } from '../../ri/lumiere/hlum.js';
 import type { FormeRI, SceneRI } from '../../ri/jeux.js';
 import { PLACES_ECRAN } from '../../parser/ast-jeux.js';
 import { placeBandeauMesures } from '../commun/mesures-scene.js';
@@ -566,7 +567,7 @@ export class GenerateurBloc implements HoteActions {
       const avecMesures = Boolean(n.mesurer || n.bandeauMesures || this.ctx.mesurer);
       // Niveau 4 : le monde de la physique (Jolt), et sa gravité relue à chaque image.
       const physique = n.physique ? `, physique: () => new MondePhysiqueHumalis(), gravite: () => ${n.gravite ? this.x.enNombre(n.gravite) : '9.81'}` : '';
-      return `new Scene3dHumalis(${chaineCs(n.id)}, ${n.largeur}, ${n.hauteur}, () => ${this.x.enTexte(n.description)}, ${n.fond ? `() => ${this.x.enTexte(n.fond)}` : 'null'}, ${n.ciel ? 'true' : 'false'}, ${souris ? 'true' : 'false'}, () => new System.Collections.Generic.Dictionary<string, Materiau3dJeu> { ${materiaux.join(', ')} }, ${formes3d}${physique}${avecMesures ? ', mesurer: true' : ''}${n.realiste ? `, realiste: ${realisteCsRI(n.realiste)}` : ''})`;
+      return `new Scene3dHumalis(${chaineCs(n.id)}, ${n.largeur}, ${n.hauteur}, () => ${this.x.enTexte(n.description)}, ${n.fond ? `() => ${this.x.enTexte(n.fond)}` : 'null'}, ${n.ciel ? 'true' : 'false'}, ${souris ? 'true' : 'false'}, () => new System.Collections.Generic.Dictionary<string, Materiau3dJeu> { ${materiaux.join(', ')} }, ${formes3d}${physique}${avecMesures ? ', mesurer: true' : ''}${n.realiste ? `, realiste: ${realisteCsRI(n.realiste)}` : ''})${n.indirecte || n.corps.some((x) => (x as { type?: string; genre?: string }).type === 'forme' && (x as { genre?: string }).genre === 'reflets') ? ` { ${[...(n.indirecte ? [`Indirecte = ${chaineCs(nomDeLaCopieLumiere(n.id))}`] : []), ...(n.indirecte?.suitLeSoleil ? ['SuitSoleil = true'] : []), ...(n.corps.some((x) => (x as { type?: string; genre?: string }).type === 'forme' && (x as { genre?: string }).genre === 'reflets') ? ['Lieux = true'] : [])].join(', ')} }` : ''}`;
     }
     const avecMesures = Boolean(n.mesurer || n.bandeauMesures || this.ctx.mesurer);
     const touche = this.touchesScene.get(n.id);
@@ -623,6 +624,8 @@ export class GenerateurBloc implements HoteActions {
       ['K', f.physique || f.genre === 'son' ? String(f.cle ?? f.ligne) : f.genre === 'dessus' ? String(f.cle ?? 0) : undefined],
       ['HauteurVue', f.genre === 'dessus' ? n(f.distance) : undefined],
       ['Flou', f.genre === 'miseAuPoint' ? n(f.flou) : undefined],
+      ['Vagues', f.genre === 'eau' ? n(f.vagues) : undefined],
+      ['Rayons', f.genre === 'brouillard' && f.rayons ? 'true' : undefined],
       ['Masse', n(f.masse)], ['Rebond', n(f.rebond)], ['Frottement', n(f.frottement)],
       ['Roues', f.roues ? String(f.roues.nombre) : undefined], ['RayonRoues', f.roues ? n(f.roues.rayon) : undefined],
       ['St', f.sansTraverser ? 'true' : undefined],

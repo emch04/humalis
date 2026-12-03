@@ -34,7 +34,7 @@ export const nomCarteMorceau = (fichier: string): string => `${fichier}.hnav`;
 type Valeur = unknown;
 type Env = Map<string, unknown>;
 
-interface Lecture {
+export interface Lecture {
   env: Env;
   constantes: Map<string, Valeur>;
   modifiees: Set<string>;
@@ -44,7 +44,7 @@ interface Lecture {
 const nombreOuRien = (v: unknown): number | undefined => (typeof v === 'number' && Number.isFinite(v) ? v : undefined);
 
 /** Évalue une valeur connue à la compilation ; undefined sinon. */
-function evaluer(v: Valeur, l: Lecture, profondeur = 0): unknown {
+export function evaluer(v: Valeur, l: Lecture, profondeur = 0): unknown {
   if (!v || typeof v !== 'object' || profondeur > 40) return undefined;
   const o = v as Record<string, unknown>;
   switch (o.type) {
@@ -87,7 +87,7 @@ function evaluer(v: Valeur, l: Lecture, profondeur = 0): unknown {
 const SOLIDES = new Set(['cube', 'sphere', 'plan', 'modele', 'terrain']);
 
 /** Les variables qu'une page change (« changer », « ajouter … a », « retirer … de », un corps relu…). */
-function variablesModifiees(racines: unknown[]): Set<string> {
+export function variablesModifiees(racines: unknown[]): Set<string> {
   const noms = new Set<string>();
   const voir = (x: unknown): void => {
     if (Array.isArray(x)) { for (const e of x) voir(e); return; }
@@ -194,7 +194,7 @@ function contientSolide(x: unknown): boolean {
 }
 
 /** Une forme solide évaluée (le modèle et le terrain restent à joindre) ; undefined si une valeur change. */
-function formeEvaluee(f: FormeRI, l: Lecture): FormeNav | undefined {
+export function formeEvaluee(f: FormeRI, l: Lecture): FormeNav | undefined {
   const n = (v: Valeur | undefined) => (v === undefined ? undefined : nombreOuRien(evaluer(v, l)));
   const x = n(f.x), y = n(f.y), z = n(f.z ?? { type: 'nombre', valeur: 0 });
   if (x === undefined || y === undefined || z === undefined) return undefined;
@@ -263,20 +263,20 @@ export function geometrieHmod(octets: Uint8Array): { points: Float32Array; indic
   return { points: new Float32Array(points), indices: new Uint32Array(indices) };
 }
 
-const decoder64 = (texte: string): Uint8Array => {
+export const decoder64 = (texte: string): Uint8Array => {
   const binaire = atob(texte);
   const octets = new Uint8Array(binaire.length);
   for (let i = 0; i < binaire.length; i++) octets[i] = binaire.charCodeAt(i);
   return octets;
 };
-const encoder64 = (octets: Uint8Array): string => {
+export const encoder64 = (octets: Uint8Array): string => {
   let texte = '';
   for (let i = 0; i < octets.length; i += 0x8000) texte += String.fromCharCode(...octets.subarray(i, i + 0x8000));
   return btoa(texte);
 };
 
 /** Une forme d'un morceau (.hscene compilé) en forme de navigation ; undefined si elle n'est pas solide. */
-function formeDeMorceau(f: FormeHscene, origine: string): (FormeNav & { fichier?: string }) | undefined {
+export function formeDeMorceau(f: FormeHscene, origine: string): (FormeNav & { fichier?: string }) | undefined {
   if (f.ph !== 'fixe' && f.ph !== undefined) return undefined;
   if (!['cube', 'sphere', 'plan', 'mod', 'terrain'].includes(f.g)) return undefined;
   if (f.x === undefined || f.y === undefined) return undefined;

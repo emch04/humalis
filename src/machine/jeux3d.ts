@@ -6,6 +6,8 @@ import { chargerModeles3d } from '../ri/modeles.js';
 import { chargerMorceaux3d } from '../ri/hscene.js';
 import { chargerTerrains3d } from '../ri/terrain.js';
 import { chargerNavigation3d, type MemoireNavigation } from '../ri/navigation/index.js';
+import { chargerLumiere3d } from '../ri/lumiere/index.js';
+import { cacheLumiere } from '../ri/lumiere/cache-disque.js';
 import type { Ressources } from './noyau.js';
 import { joltWebDuCache } from './jolt-cache.js';
 
@@ -36,7 +38,10 @@ export function preparationJeux3d(dire: (message: string) => void): NonNullable<
       if (memoireNavigation.size > 20000) memoireNavigation.clear();
       const navigation = chargerNavigation3d(application, medias, memoireNavigation);
       for (const [c, info] of navigation.medias) medias.set(c, info);
-      return { medias, erreurs: [...modeles.erreurs, ...terrains.erreurs, ...etalonnages.erreurs, ...navigation.erreurs] };
+      // La lumière indirecte (R3) : servie sous /lumiere/ ; le cache évite de la recuire à chaque changement.
+      const lumiere = chargerLumiere3d(application, medias, { cache: cacheLumiere() });
+      for (const [c, info] of lumiere.medias) medias.set(c, info);
+      return { medias, erreurs: [...modeles.erreurs, ...terrains.erreurs, ...etalonnages.erreurs, ...navigation.erreurs, ...lumiere.erreurs] };
     },
     verifierTexture: lireEnteteKtx2,
     completer(fichiers) {

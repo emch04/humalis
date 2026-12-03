@@ -483,6 +483,30 @@ export const ENTREES_JEUX: EntreeVocabulaire[] = [
     exemple: GARAGE('        rendu realiste\n        etalonnage "soir-dore.cube" a 60 %\n' + CUBE3D),
   }),
   mot({
+    mot: 'lumiere indirecte', categorie: 'element', concept: 'jeuTroisD.lumiereIndirecte', contextes: ['tournure'],
+    cibles: jeu('lumière qui rebondit cuite à la compilation dans une grille de sondes (.hlum : harmoniques d’ordre 1), lue en quatre textures 3D'),
+    description: '« lumiere indirecte » (une ligne par scène 3d) : la lumière qui rebondit, calculée à la compilation — le dessous d’un toit s’assombrit, un mur coloré teinte le sol, le sol au soleil éclaire sous une galerie ; presque gratuite à l’affichage. « lumiere indirecte qui suit le soleil » suit l’heure du ciel (« ciel avec heure … »). Remplace l’ambiance automatique ; une « lumiere ambiante » écrite reste ajoutée.',
+    exemple: GARAGE('        lumiere indirecte\n' + CUBE3D),
+  }),
+  mot({
+    mot: 'reflets', categorie: 'element', concept: 'jeuTroisD.refletsLieu', contextes: ['tournure'],
+    cibles: jeu('carte cube capturée depuis le centre du lieu, lue corrigée selon la boîte, fondue au bord'),
+    description: '« reflets a 0, 2, 0 dans 20 par 6 par 20 metres » : un lieu (un hall, un garage, une pièce) dont les sols lisses et le métal reflètent le lieu lui-même et non le ciel. Sa place et sa taille sont des nombres écrits ; 8 lieux au plus par scène.',
+    exemple: GARAGE('        reflets a 0, 2, 0 dans 20 par 6 par 20 metres\n' + CUBE3D),
+  }),
+  mot({
+    mot: 'eau', categorie: 'element', concept: 'jeuTroisD.eau', contextes: ['tournure'],
+    cibles: jeu('grille déplacée par six vagues de Gerstner, reflet du ciel, réfraction du fond, couleur selon l’épaisseur, écume'),
+    description: '« eau a 0, 0, -200 de 400 par 400 avec vagues 0,3 » ou « … avec couleur "#2f6f73" et vagues 0,1 » : une surface d’eau, placée comme un plan ; les vagues vont de 0 (un miroir) à 1 (une mer agitée). Le fond se voit près du bord, l’écume naît là où l’eau touche une forme. L’eau n’est pas solide.',
+    exemple: GARAGE('        eau a 0, 0,2, -6 de 20 par 10 avec vagues 0,2\n' + CUBE3D),
+  }),
+  mot({
+    mot: 'rayons du soleil', categorie: 'option', concept: 'jeuTroisD.rayonsSoleil', contextes: ['tournure'],
+    cibles: jeu('marche au quart de la résolution dans les ombres en cascades du soleil, diffusion de Henyey–Greenstein'),
+    description: '« brouillard entre 20 et 160 metres avec rayons du soleil » : les rayons du soleil qui passent entre les ombres (des arbres, une fenêtre) dans le brouillard. Demandent les ombres du soleil (« … et ombres »).',
+    exemple: GARAGE('        lumiere du soleil venant de 1, -1, 0,5 avec intensite 3 et ombres\n        brouillard entre 20 et 160 metres avec rayons du soleil\n' + CUBE3D),
+  }),
+  mot({
     mot: 'halo', categorie: 'option', concept: 'jeuTroisD.halo', contextes: ['tournure'],
     cibles: jeu('halo (bloom) : descente et remontée en 5 niveaux (4 sur téléphone), mêlé à l’image'),
     description: '« rendu realiste avec halo 0,6 » : la force du halo autour des lumières fortes et des lueurs, de 0 à 1 (0,4 sans réglage) ; « rendu realiste sans halo » le retire.',
