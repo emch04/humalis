@@ -633,3 +633,123 @@ void main() { sortie = vec4(texture(uImage, vUv).rgb, 1.0); }
 
 /** Les couleurs du ciel (« fond "ciel" ») : le zénith, puis l'horizon, déjà prêtes pour l'écran. */
 export const CIEL = { haut: [0.29, 0.56, 0.85], bas: [0.81, 0.91, 1.0] } as const;
+
+// ─── Le palier R1 du rendu réaliste : la matière (lueur, occlusion cuite, découpe, mélange, UV déplacées) ───
+
+/**
+ * La matière d'un dessin, en 12 vec4 (le même ordre sur les quatre cibles) :
+ * - 0 à 9 : la transformation des UV de chaque texture (couleur, relief, carte de rugosité, lueur, occlusion), deux
+ *   lignes (a, b) d'une matrice 3 × 2 : u' = a.x·u + a.y·v + a.z, v' = b.x·u + b.y·v + b.z ; a.w = 1 pour lire le
+ *   second jeu d'UV (TEXCOORD_1) ;
+ * - 10 : la lueur (couleur linéaire × force), w = 1 si une image de lueur la module ;
+ * - 11 : x = force de l'occlusion cuite (0 : sans), y = mode d'alpha (0 opaque, 1 découpe, 2 mélange), z = seuil de
+ *   découpe (0 : rien n'est découpé ; une transparence peut aussi se découper), w = alpha de la couleur
+ *   (× 1 − transparence).
+ */
+export const TAILLE_MATIERE = 12;
+
+/**
+ * Les fonctions de la matière, écrites UNE fois ici puis traduites en GLSL ES 3.00, MSL, HLSL et WGSL. Elles ne
+ * servent qu'aux programmes « matière », compilés au premier matériau qui en a besoin : une scène sans lueur,
+ * occlusion, découpe, transparence ni texture déplacée garde ses programmes d'avant, donc son rendu et son coût.
+ */
+export const MATIERE = `
+fn uvMatiereHumalis(uv0: vec2f, uv1: vec2f, a: vec4f, b: vec4f) -> vec2f {
+  let uv: vec2f = mix(uv0, uv1, vec2f(a.w, a.w));
+  return vec2f(a.x * uv.x + a.y * uv.y + a.z, b.x * uv.x + b.y * uv.y + b.z);
+}
+
+fn occlusionHumalis(echantillon: f32, force: f32) -> f32 {
+  return 1.0 + force * (echantillon - 1.0);
+}
+
+fn lueurHumalis(lueur: vec4f, echantillon: vec3f) -> vec3f {
+  if (lueur.w < 0.5) {
+    return lueur.xyz;
+  }
+  return lueur.xyz * pow(echantillon, vec3f(2.2, 2.2, 2.2));
+}
+
+fn alphaSortieHumalis(alpha: f32, mode: f32) -> f32 {
+  if (mode > 1.5) {
+    return clamp(alpha, 0.0, 1.0);
+  }
+  return 1.0;
+}
+`;
+
+/** Remplace un passage qui doit exister (sinon la traduction d'un programme vers sa variante « matière » échoue tout de suite). */
+export function remplacerUnique(source: string, avant: string, apres: string): string {
+  const i = source.indexOf(avant);
+  if (i < 0 || source.indexOf(avant, i + 1) >= 0) throw new Error(`nuanceur matière : passage introuvable ou répété : ${avant.slice(0, 60)}`);
+  return source.slice(0, i) + apres + source.slice(i + avant.length);
+}
+/** Remplace chaque occurrence (au moins une). */
+export function remplacerTout(source: string, avant: string, apres: string): string {
+  if (!source.includes(avant)) throw new Error(`nuanceur matière : passage introuvable : ${avant.slice(0, 60)}`);
+  return source.split(avant).join(apres);
+}
+
+/** Les sommets « matière » en GLSL : le second jeu d'UV voyage dans la même attache que le premier (un vec4). */
+function sommetsGlslMatiere(source: string): string {
+  let s = remplacerUnique(source, 'layout(location = 2) in vec2 aUv;', 'layout(location = 2) in vec4 aUv;');
+  s = remplacerUnique(s, 'out vec2 vUv;', 'out vec2 vUv;\nout vec2 vUv2;');
+  return remplacerUnique(s, '  vUv = aUv;', '  vUv = aUv.xy;\n  vUv2 = aUv.zw;');
+}
+/** Les sommets de la passe d'ombre d'un matériau découpé : ils passent les UV pour lire l'alpha de l'image. */
+function sommetsOmbreGlslDecoupe(source: string): string {
+  let s = remplacerUnique(source, 'layout(location = 0) in vec3 aPosition;', 'layout(location = 0) in vec3 aPosition;\nlayout(location = 2) in vec4 aUv;\nout vec2 vUv;\nout vec2 vUv2;');
+  s = remplacerUnique(s, 'void main() {', 'void main() {\n  vUv = aUv.xy;\n  vUv2 = aUv.zw;');
+  return s;
+}
+
+export const GLSL_SOMMETS_R1 = sommetsGlslMatiere(GLSL_SOMMETS);
+export const GLSL_SOMMETS_PEAU_R1 = sommetsGlslMatiere(GLSL_SOMMETS_PEAU);
+export const GLSL_SOMMETS_INSTANCES_R1 = sommetsGlslMatiere(GLSL_SOMMETS_INSTANCES);
+export const GLSL_OMBRE_SOMMETS_DECOUPE = sommetsOmbreGlslDecoupe(GLSL_OMBRE_SOMMETS);
+export const GLSL_OMBRE_SOMMETS_PEAU_DECOUPE = sommetsOmbreGlslDecoupe(GLSL_OMBRE_SOMMETS_PEAU);
+export const GLSL_OMBRE_SOMMETS_INSTANCES_DECOUPE = sommetsOmbreGlslDecoupe(GLSL_OMBRE_SOMMETS_INSTANCES);
+
+/** La passe d'ombre d'un matériau découpé : les pixels sous le seuil ne projettent pas d'ombre. */
+export const GLSL_OMBRE_PIXELS_DECOUPE = `#version 300 es
+precision highp float;
+in vec2 vUv;
+in vec2 vUv2;
+uniform vec4 uMatiere[${TAILLE_MATIERE}];
+uniform sampler2D uTexture;
+${traduireNuanceur(MATIERE, 'glsl')}
+void main() {
+  float alpha = uMatiere[11].w * texture(uTexture, uvMatiereHumalis(vUv, vUv2, uMatiere[0], uMatiere[1])).a;
+  if (alpha < uMatiere[11].z) discard;
+}
+`;
+
+/**
+ * Les pixels « matière » en GLSL, tirés du programme d'avant : les UV de chaque texture transformées, l'alpha (découpe
+ * ou mélange), l'occlusion cuite sur la lumière ambiante et les reflets du ciel seulement, la lueur ajoutée après la
+ * lumière (les ombres ne la touchent pas). Toutes les textures sont lues avant la découpe (dérivées d'écran sûres).
+ */
+function pixelsGlslMatiere(source: string): string {
+  let s = remplacerUnique(source, 'in vec2 vUv;', 'in vec2 vUv;\nin vec2 vUv2;');
+  s = remplacerUnique(s, 'uniform vec3 uBrouillardCouleur;', `uniform vec3 uBrouillardCouleur;\nuniform vec4 uMatiere[${TAILLE_MATIERE}];\nuniform sampler2D uTextureLueur;\nuniform sampler2D uOcclusion;`);
+  s = remplacerUnique(s, 'float calculerOmbreGl(', `${traduireNuanceur(MATIERE, 'glsl')}float calculerOmbreGl(`);
+  s = remplacerUnique(s, `  vec2 uv1 = vUv * max(uRepetition, 0.0001);
+  vec4 t = texture(uTexture, uv1);
+  vec3 base = uCouleur.rgb * pow(t.rgb, vec3(2.2));
+  vec4 mr1 = texture(uCarteRugosite, uv1);`, `  vec2 uv1 = uvMatiereHumalis(vUv, vUv2, uMatiere[0], uMatiere[1]);
+  vec4 t = texture(uTexture, uv1);
+  float alpha = uMatiere[11].w * t.a;
+  vec3 base = uCouleur.rgb * pow(t.rgb, vec3(2.2));
+  vec4 mr1 = texture(uCarteRugosite, uvMatiereHumalis(vUv, vUv2, uMatiere[4], uMatiere[5]));`);
+  s = remplacerUnique(s, `  vec3 n = appliquerReliefHumalis(nGeom, dp1, dp2, dFdx(uv1), dFdy(uv1), texture(uRelief, uv1).rgb, uReliefActif);`, `  vec2 uvRelief = uvMatiereHumalis(vUv, vUv2, uMatiere[2], uMatiere[3]);
+  vec3 n = appliquerReliefHumalis(nGeom, dp1, dp2, dFdx(uvRelief), dFdy(uvRelief), texture(uRelief, uvRelief).rgb, uReliefActif);
+  float ao = occlusionHumalis(texture(uOcclusion, uvMatiereHumalis(vUv, vUv2, uMatiere[8], uMatiere[9])).r, uMatiere[11].x);
+  vec3 lueur = lueurHumalis(uMatiere[10], texture(uTextureLueur, uvMatiereHumalis(vUv, vUv2, uMatiere[6], uMatiere[7])).rgb);
+  if (alpha < uMatiere[11].z) discard;`);
+  s = remplacerUnique(s, '  vec3 c = uAmbiante * base;', '  vec3 c = uAmbiante * base * ao;');
+  s = remplacerUnique(s, '    c += refletEnvironnementHumalis(n, v, base, metal, rugosite, env);', '    c += refletEnvironnementHumalis(n, v, base, metal, rugosite, env) * ao;');
+  s = remplacerUnique(s, '  sortie = vec4(finirAtmosphereHumalis(c, distCam, uBrouillard.x, uBrouillard.y, uBrouillardCouleur), 1.0);', '  c += lueur;\n  sortie = vec4(finirAtmosphereHumalis(c, distCam, uBrouillard.x, uBrouillard.y, uBrouillardCouleur), alphaSortieHumalis(alpha, uMatiere[11].y));');
+  return s;
+}
+
+export const GLSL_PIXELS_R1 = pixelsGlslMatiere(GLSL_PIXELS);

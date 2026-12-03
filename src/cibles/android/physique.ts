@@ -116,7 +116,11 @@ object PhysiqueHumalis {
     private val rangs = mapOf("x" to 0, "y" to 1, "z" to 2, "vitesse_x" to 3, "vitesse_y" to 4, "vitesse_z" to 5, "rotation" to 6, "au_sol" to 7)
 
     /** Un pas de 1/60 s de chaque monde, en tête de « a chaque image ». */
-    fun avancer() = PhysiqueNatif.avancer()
+    fun avancer() {
+        val tPhysique = System.nanoTime() // @mesures
+        PhysiqueNatif.avancer()
+        MesuresHumalis.noterPhysique((System.nanoTime() - tPhysique) / 1_000_000.0) // @mesures
+    }
 
     /** La fiche, relue dans son corps : seuls les champs donnés changent. */
     fun relire(f: Any?, champs: List<String>): Any? {

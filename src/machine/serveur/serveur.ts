@@ -21,6 +21,7 @@ import { extensionDe, indexer, LIMITE_FICHIERS_MACHINE, lireChamp, lireFormulair
 import { champApiExterne, listeApiExterne, type lireApiExterne } from '../../cibles/serveur/api-externe.js';
 import { adresseHumalis, avantHumalis, elementHumalis, nombreHumalis, intervalleHumalis, compteHumalis, coupeHumalis, egalHumalis, horodatageHumalis, operationTexteHumalis, premierHumalis, premiersHumalis, remplacerHumalis, secoursHumalis, tableHumalis, texteHumalis } from '../../cibles/serveur/valeurs-serveur.js';
 import { SecuriteMachine, Refus as RefusSecurite } from './securite.js';
+import { creerSalons, type ChargeJeton, type ContexteBlocSalon, type GestionSalons, type QuandSalon } from '../../reseau/salons.js';
 import { API_EXTERNE_INDISPONIBLE, APPEL_SERVICE_INDISPONIBLE, limitesDuServeur, MESSAGE_SERVICE_INDISPONIBLE, type Limite } from './limites.js';
 
 export interface Requete {
@@ -238,6 +239,8 @@ export class ServeurMemoire {
     (this.minuteurTaches as { unref?: () => void } | undefined)?.unref?.();
   }
   arreter(): void {
+    this.gestionSalons?.fermer();
+    this.gestionSalons = undefined;
     if (this.minuteurTaches) clearInterval(this.minuteurTaches);
     this.minuteurTaches = undefined;
     if (this.minuteur) clearTimeout(this.minuteur);
@@ -354,6 +357,72 @@ export class ServeurMemoire {
       this.options.journal?.(`La tâche « ${nom} » a échoué : ${message}`);
       return { ok: false, erreur: message };
     }
+  }
+
+  // ─── Les salons du multijoueur : « salon "circuit" jusqu'a 8 joueurs » ─────
+
+  private gestionSalons?: GestionSalons;
+
+  /** Le salon de ce nom, s'il est écrit dans ce serveur. */
+  salon(nom: string): NonNullable<ServeurRI['salons']>[number] | undefined {
+    return this.serveur.salons?.find((x) => x.nom === nom);
+  }
+
+  /** Qui peut ouvrir /humalis/salons/<nom> : comme un websocket (la session est lue comme pour une route). */
+  ouvrirSalon(nom: string, requete: Requete): { statut: number; message: string } | { compte?: string } {
+    const salon = this.salon(nom);
+    if (!salon) return { statut: 404, message: "ce salon n'existe pas sur ce serveur" };
+    if (salon.pour.includes('tous')) return {};
+    const cookies = lireCookies(requete.entetes.cookie);
+    const autorisation = requete.entetes.authorization ?? '';
+    const moi = this.comptes.lireJeton(/^Bearer\s/i.test(autorisation) ? autorisation.replace(/^Bearer\s+/i, '') : cookies.astratra_session);
+    if (!moi) return { statut: 401, message: 'connectez-vous pour continuer' };
+    if (salon.pour.includes('connecte') || moi.role === 'admin' || salon.pour.includes(moi.role)) return { compte: String(moi.id) };
+    return { statut: 403, message: "ce salon n'est pas ouvert à votre rôle" };
+  }
+
+  /**
+   * Les salons de ce serveur, en mémoire. La machine garde ses jetons de reprise comme ses sessions (un jeton tiré au
+   * hasard, gardé dans une table) ; le serveur produit les signe avec @astratra/security.
+   */
+  salons(): GestionSalons {
+    if (this.gestionSalons) return this.gestionSalons;
+    const jetons = new Map<string, ChargeJeton>();
+    const compteurs = new Map<string, { n: number; fin: number }>();
+    this.gestionSalons = creerSalons((this.serveur.salons ?? []).map((x) => ({ nom: x.nom, max: x.max, cadence: x.cadence, evenementsClients: x.evenementsClients, evenementsServeur: x.evenementsServeur.map((e) => e.nom), avecPas: x.pas.length > 0 })), {
+      jouer: (nom, quand, contexte, evenement) => this.blocSalon(nom, quand, contexte, evenement),
+      signer: (charge) => {
+        const jeton = jetonAleatoire();
+        jetons.set(jeton, charge);
+        return jeton;
+      },
+      verifier: (jeton) => jetons.get(jeton) ?? null,
+      compter: async (cle) => {
+        const maintenant = Date.now();
+        const c = compteurs.get(cle);
+        if (!c || c.fin <= maintenant) {
+          compteurs.set(cle, { n: 1, fin: maintenant + 1000 });
+          return 1;
+        }
+        return ++c.n;
+      },
+      journal: (message) => this.options.journal?.(message),
+    });
+    return this.gestionSalons;
+  }
+
+  /** Un bloc d'un salon : joué dans une transaction ; une erreur (« refuser ») remonte au salon, qui annule. */
+  private async blocSalon(nom: string, quand: QuandSalon, contexte: ContexteBlocSalon, evenement?: string): Promise<void> {
+    const salon = this.salon(nom);
+    const corps = !salon ? [] : quand === 'evenement' ? salon.evenementsServeur.find((e) => e.nom === evenement)?.corps ?? [] : salon[quand];
+    if (corps.length === 0) return;
+    const travail = nouveauTravail();
+    const locaux = new Map<string | number, unknown>([['joueurs_du_salon', contexte.joueurs]]);
+    if (contexte.joueur) locaux.set('joueur', contexte.joueur);
+    if (contexte.evenement) locaux.set('evenement', contexte.evenement);
+    if (contexte.ecart !== undefined) locaux.set('ecart', contexte.ecart);
+    await this.transactions.executer(() => this.jouer(corps, { fiches: new Map(), locaux, travail, salon: contexte.envoyer }));
+    this.terminer(travail);
   }
 
   // ─── Les websockets : « websocket "partie" pour joueur : » ─────────────────
@@ -537,6 +606,13 @@ export class ServeurMemoire {
   private async instruction(i: InstructionServeurRI, e: Contexte): Promise<void> {
     switch (i.type) {
       // « envoyer … au client », « envoyer … a tous » : parti seulement quand tout l'événement a réussi.
+      // « envoyer evenement "…" avec … au salon » : parti seulement quand tout le bloc a réussi.
+      case 'evenementSalon': {
+        const donnees = i.valeur ? this.valeur(i.valeur, e) : {};
+        const salon = e.salon;
+        if (salon) e.travail.apres.push(() => salon(i.nom, donnees));
+        return;
+      }
       case 'websocket': {
         const texte = texteHumalis(this.valeur(i.valeur, e));
         const ws = e.websocket;
@@ -1538,6 +1614,8 @@ interface Contexte {
   travail: Travail;
   /** Dans un websocket : à qui part « envoyer … au client » et « envoyer … a tous ». */
   websocket?: Record<'client' | 'tous', (texte: string) => void>;
+  /** Dans un bloc d'un salon : « envoyer evenement … au salon ». */
+  salon?: (nom: string, valeur: unknown) => void;
   moi?: Compte;
   groupeImpose?: { champ: string; fiche: Record<string, unknown> };
 }

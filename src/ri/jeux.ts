@@ -11,7 +11,7 @@ import { nomDeLaCopie } from './medias.js';
 import type { Expression, Instruction, Test as TestAst } from '../parser/ast.js';
 import type { FormeScene, ParDessusScene, PhysiqueJeu, PlaceEcran, Scene, SonJeu, TournerCamera, ValeurJeu, VueDessus } from '../parser/ast-jeux.js';
 import { ROLES_PHYSIQUES, SCENES_PHYSIQUES, type RolePhysique } from '../analyse/physique.js';
-import { ECART_IMAGE, idScene, sceneDuTest, toucheTenue, TYPE_POINT, ROTATIONS_EN_RADIANS, MATERIAUX_DES_SCENES } from '../analyse/jeux.js';
+import { ECART_IMAGE, idScene, sceneDuTest, toucheTenue, TYPE_POINT, ROTATIONS_EN_RADIANS, MATERIAUX_DES_SCENES, SCENES_MESUREES } from '../analyse/jeux.js';
 import type { Action, Gestionnaire, NoeudVue, Valeur } from './types.js';
 import { estFichierLocal } from './medias.js';
 
@@ -40,6 +40,10 @@ export interface SceneRI {
    * jusqu'à chaque élément (une condition à un seul élément), pour que chacun garde sa place. Absent sans le bloc.
    */
   parDessus?: EntreeParDessus[];
+  /** Niveau 6 (phrase 59) : « montrer les mesures de la scene » affiche le bandeau discret. */
+  bandeauMesures?: true;
+  /** Niveau 6 (phrase 59) : vrai si le bandeau est demandé ou si « mesures de la scene » lit cette scène. */
+  mesurer?: true;
   ligne: number;
 }
 
@@ -83,6 +87,13 @@ export interface MateriauRI {
   carteRugosite?: string;
   /** Nombre de répétitions des UV (niveau 5C, phrase 47). */
   repetition?: Valeur;
+  /** La force de la lueur (phrase 61), et sa couleur quand ce n'est pas celle de la surface. */
+  lueur?: Valeur;
+  couleurLueur?: Valeur;
+  /** La transparence (phrase 62), de 0 (opaque) à 1 (invisible). */
+  transparence?: Valeur;
+  /** La découpe selon l'alpha de l'image (phrase 62). */
+  decoupe?: true;
 }
 
 /** Une forme d'une scène. Les angles sont en radians ; les couleurs, des textes "#rrggbb" (ou "#rgb"). */
@@ -247,6 +258,11 @@ function lit(corps: Instruction[], nom: string): boolean {
   return JSON.stringify(corps).includes(`"nom":${JSON.stringify(nom)}`);
 }
 
+/** Comme `lit`, et aussi dans un texte : « "{evenement.nom} arrive" ». */
+function litAussiDansUnTexte(corps: Instruction[], nom: string): boolean {
+  return lit(corps, nom) || new RegExp(`"valeur":"${nom}(\\.|")`).test(JSON.stringify(corps));
+}
+
 /** « point » dans la branche d'un « si l'utilisateur touche "terrain" : » : une locale ajoutée en tête. */
 export function localePoint(test: TestAst, corps: Instruction[]): Action[] {
   const scene = sceneDuTest(test);
@@ -261,6 +277,13 @@ export function localePointVue(test: TestAst, corps: Instruction[], ligne: numbe
 
 /** Ce que l'événement offre en tête de ses actions : « ecart » (a chaque image) ou « point » (touche une scène). */
 export function localesEvenement(gestionnaire: Gestionnaire, corps: Instruction[]): Action[] {
+  // « quand un evenement "tour" arrive » : la fiche reçue et son expéditeur, lus avant toute attente.
+  if (gestionnaire.declencheur === 'evenementSalon') {
+    return [
+      ...(litAussiDansUnTexte(corps, 'evenement') ? [{ type: 'locale' as const, nom: 'evenement', typeValeur: { genre: 'inconnu' as const }, valeur: { type: 'salon' as const, operation: 'evenement' as const } }] : []),
+      ...(litAussiDansUnTexte(corps, 'expediteur') ? [{ type: 'locale' as const, nom: 'expediteur', typeValeur: { genre: 'texte' as const }, valeur: { type: 'salon' as const, operation: 'expediteur' as const } }] : []),
+    ];
+  }
   if (gestionnaire.declencheur === 'image' && lit(corps, 'ecart')) return [{ type: 'locale', nom: 'ecart', typeValeur: { genre: 'nombre' }, valeur: { type: 'nombre', valeur: ECART_IMAGE } }];
   if (gestionnaire.declencheur === 'toucheScene' && gestionnaire.cibles[0] && lit(corps, 'point')) {
     return [{ type: 'locale', nom: 'point', typeValeur: TYPE_POINT, valeur: { type: 'jeu', operation: 'point', scene: gestionnaire.cibles[0] } }];
@@ -271,6 +294,8 @@ export function localesEvenement(gestionnaire: Gestionnaire, corps: Instruction[
 export function sceneDe(scene: Scene, t: Traduire): SceneRI {
   const ciel = scene.troisD === true && texteEcrit(scene.fond) === 'ciel';
   const materiaux = scene.troisD ? (MATERIAUX_DES_SCENES.get(scene) ?? []) : [];
+  const bandeauMesures = scene.corps.some((i) => i.type === 'MesuresScene');
+  const mesurer = bandeauMesures || SCENES_MESUREES.has(scene);
   // L'interface par-dessus la scène (I1 à I3) est retirée des formes ; puis, niveau 5F : la carte navigable.
   const { corps, parDessus } = corpsEtParDessus(scene, t);
   // Niveau 5F : la carte navigable de la scène (« <scène>.hnav ») et celle de chacun de ses morceaux.
@@ -304,12 +329,18 @@ export function sceneDe(scene: Scene, t: Traduire): SceneRI {
             ...(m.relief !== undefined ? { relief: m.relief } : {}),
             ...(m.carteRugosite !== undefined ? { carteRugosite: m.carteRugosite } : {}),
             ...(m.repetition ? { repetition: t.valeur(m.repetition) } : {}),
+            ...(m.lueur ? { lueur: t.valeur(m.lueur) } : {}),
+            ...(m.couleurLueur ? { couleurLueur: t.valeur(m.couleurLueur) } : {}),
+            ...(m.transparence ? { transparence: t.valeur(m.transparence) } : {}),
+            ...(m.decoupe ? { decoupe: true as const } : {}),
           })),
         }
       : {}),
     classes: scene.classes,
     corps,
     ...(parDessus ? { parDessus } : {}),
+    ...(bandeauMesures ? { bandeauMesures: true as const } : {}),
+    ...(mesurer ? { mesurer: true as const } : {}),
     ligne: scene.ligne,
   };
 }
@@ -321,8 +352,9 @@ export function sceneDe(scene: Scene, t: Traduire): SceneRI {
  */
 function corpsEtParDessus(scene: Scene, t: Traduire): { corps: NoeudVue[]; parDessus?: EntreeParDessus[] } {
   const bloc = scene.corps.find((i): i is ParDessusScene => i.type === 'ParDessusScene');
-  if (!bloc) return { corps: t.vue(scene.corps) };
-  const corps = t.vue(scene.corps.filter((i) => i.type !== 'ParDessusScene'));
+  const sansMeta = scene.corps.filter((i) => i.type !== 'ParDessusScene' && i.type !== 'MesuresScene');
+  if (!bloc) return { corps: t.vue(sansMeta) };
+  const corps = t.vue(sansMeta);
   const entrees: EntreeParDessus[] = [];
   const formes: NoeudVue[] = [];
   let rang = 0;
@@ -518,7 +550,7 @@ export function scenesDe(vue: NoeudVue[]): SceneRI[] {
 /** Vrai si l'écran emploie une phrase des jeux (une scène, un son, une valeur de partie). */
 export function emploieLesJeux(ecran: { vue: NoeudVue[]; gestionnaires: Gestionnaire[] }): boolean {
   const texte = JSON.stringify([ecran.vue, ecran.gestionnaires]);
-  return /"type":"(scene|son|jeu|physique)"/.test(texte) || /"declencheur":"(image|toucheScene)"/.test(texte);
+  return /"type":"(scene|son|jeu|physique|salon)"/.test(texte) || /"declencheur":"(image|toucheScene|evenementSalon)"/.test(texte);
 }
 
 /** Les images des scènes et les sons écrits en toutes lettres : la commande les recopie avec les autres médias. */

@@ -15,15 +15,18 @@
  * Repère : des mètres, y vers le haut ; un véhicule avance vers +z (rotation 0) ; « rotation » (en degrés) est son cap.
  */
 
+import { filtrerMesures } from './mesures-scene.js';
+
 /** Les noms que le module exporte : une variable du programme ne peut pas les cacher. */
 export const NOMS_PHYSIQUE = ['mondePhysique', 'jeuAvancer', 'jeuCorps', 'jeuCorpsListe', 'jeuPousser', 'jeuForce', 'jeuConduire', 'jeuDeplacerPersonnage', 'jeuVitesse', 'jeuRayon'];
 
 /** La version de JoltPhysics.js écrite dans le package.json produit. */
 export const VERSION_JOLT_JS = '1.1.2';
 
-export const PHYSIQUE_JS = String.raw`// Produit par Humalis : la physique des scènes 3d (Jolt, par JoltPhysics.js en WebAssembly).
+const PHYSIQUE_JS_SOURCE = String.raw`// Produit par Humalis : la physique des scènes 3d (Jolt, par JoltPhysics.js en WebAssembly).
 import { signalerErreur } from './moteur.js';
 import { definirContacts } from './jeux.js';
+import { noterTempsPhysique, definirCorpsActifsMesures } from './mesures.js'; // @mesures
 
 const PAS = 1 / 60;
 const FIXE = 0, MOBILE = 1;
@@ -497,13 +500,28 @@ export function mondePhysique(gravite) {
 
 /** « avancer » : un pas de chaque monde, en tête de « a chaque image ». */
 export function jeuAvancer() {
+  // @mesures:debut
+  const tPhysique = typeof performance !== 'undefined' ? performance.now() : Date.now();
+  let actifs = 0;
+  // @mesures:fin
   for (const monde of mondes) {
     try {
       monde.avancer();
+      // @mesures:debut
+      if (monde.pret) {
+        for (const c of monde.corps) {
+          if (c.perso || (c.role === 'mobile' && monde.bi?.IsActive?.(c.id))) actifs++;
+        }
+      }
+      // @mesures:fin
     } catch (erreur) {
       signalerErreur(erreur);
     }
   }
+  // @mesures:debut
+  noterTempsPhysique((typeof performance !== 'undefined' ? performance.now() : Date.now()) - tPhysique);
+  definirCorpsActifsMesures(actifs);
+  // @mesures:fin
 }
 
 /** La fiche, relue dans son corps : les champs donnés (x, y, z, vitesseX…, rotation, auSol) prennent leur nouvelle valeur. */
@@ -648,3 +666,6 @@ definirContacts((a, b) => {
   return ta.monde.paires.has(k) || ta.monde.pairesPersonnages.has(k);
 });
 `;
+
+export const PHYSIQUE_JS = filtrerMesures(PHYSIQUE_JS_SOURCE, false);
+export const physiqueJsSource = (avecMesures = false): string => filtrerMesures(PHYSIQUE_JS_SOURCE, avecMesures);

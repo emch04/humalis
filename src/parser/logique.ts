@@ -8,6 +8,7 @@ import { FluxTokens } from './fluxTokens.js';
 import { ErreurSyntaxique } from './erreurs.js';
 import { chaqueLigne, commenceUneValeur, estLeMot, analyserIntervalle, analyserOperande, analyserExpression, analyserTestCombine, analyserCreationLiee, analyserEnvoiEmail, analyserEnvoiNotification, analyserTypeChamp, estDecomposition, analyserDecomposition } from './parser.js';
 import { analyserEnvoiWebsocket } from './reseau.js';
+import { analyserEnvoiEvenementServeur } from './salons.js';
 import { analyserJournal, estJournal } from './journal.js';
 import type { ActionServeur, DocumentServeur, Expression, FiltreServeur, FrequenceTache, InstructionServeur, OperationCalcul, Qui, ResumeServeur, TableServeur, TachePlanifiee, TypeChamp } from './ast.js';
 
@@ -537,6 +538,9 @@ function analyserInstructionServeur(flux: FluxTokens): InstructionServeur {
   }
   if (estLeMot(debut, 'envoyer') && estLeMot(flux.regarder(1), 'notification')) return { type: 'NotificationServeur', envoi: analyserEnvoiNotification(flux), ligne };
   // « envoyer "bienvenue" au client », « envoyer message.texte a tous » : dans un websocket (reseau.ts).
+  // « envoyer evenement "…" avec … au salon » : dans un bloc de salon (salons.ts).
+  const envoiEvenement = analyserEnvoiEvenementServeur(flux, analyserExpression);
+  if (envoiEvenement) return envoiEvenement;
   const envoiWebsocket = analyserEnvoiWebsocket(flux);
   if (envoiWebsocket) return envoiWebsocket;
   // « mettre a jour activite "livraison" pour commande.client » : l'activité en direct, application fermée.

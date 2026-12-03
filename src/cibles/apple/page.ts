@@ -11,6 +11,7 @@ import { GENRES_3D } from '../../analyse/jeux3d.js';
 import { nomDeLaCopie } from '../../ri/medias.js';
 import type { FormeRI, SceneRI } from '../../ri/jeux.js';
 import { PLACES_ECRAN, type PlaceEcran } from '../../parser/ast-jeux.js';
+import { placeBandeauMesures } from '../commun/mesures-scene.js';
 import { Ecrivain } from '../web/ecrivain.js';
 import { titreEtDescription } from '../web/ecran.js';
 import { EcrivainActions, type HotePage } from './actions.js';
@@ -36,6 +37,8 @@ export interface ContexteApple {
   css: CssApple;
   /** Le CSS résolu élément par élément, pour les pages « dessinee pour ». */
   cssExact?: CssExact;
+  /** Option « --mesurer » : active le bandeau et les compteurs sur toutes les scènes. */
+  mesurer?: boolean;
   /** Pour l'essai au point près : chaque élément d'une page dessinée écrit sa place. */
   cadres?: boolean;
   /** Les noms des icônes apportées par le projet. */
@@ -116,6 +119,8 @@ export class GenerateurPage implements HotePage {
   private readonly chargements: Gestionnaire[] = [];
   private readonly minuteries: Gestionnaire[] = [];
   /** « a chaque image » (sa fonction, sa condition), et une fonction par scène qu'on touche. */
+  /** « quand un evenement "…" arrive » : l'événement et sa fonction (Humalis/Salons.swift). */
+  private readonly ecoutesSalon: { evenement: string; fonction: Fonction }[] = [];
   private readonly jeu: { boucle?: { fonction: Fonction; tantQue?: import('../../ri/types.js').Test }; garde?: string; touches: Map<string, Fonction> } = { touches: new Map() };
   private readonly saisiesSuivies: { gestionnaire: Gestionnaire; fonction: Fonction }[] = [];
   private readonly raccourcis: { touches: string; fonction: Fonction }[] = [];
@@ -326,6 +331,10 @@ export class GenerateurPage implements HotePage {
         return;
       case 'toucheScene':
         this.jeu.touches.set(cible, this.fonction(`quandToucheScene${majuscule(nomSwift(cible.replace(/^scene-/, '')))}`, parametres, g));
+        return;
+      // « quand un evenement "tour" arrive » : appelée dans l'ordre d'arrivée, tant que la page est ouverte (Humalis/Salons.swift).
+      case 'evenementSalon':
+        this.ecoutesSalon.push({ evenement: cible, fonction: this.fonction(`quandEvenement${majuscule(nomSwift(cible.replace(/-/g, '_')))}`, parametres, g) });
         return;
       case 'adresseVueWeb': {
         // La fonction reçoit la nouvelle adresse (« adresse »), en plus des variables de sa boucle.
@@ -706,6 +715,17 @@ export class GenerateurPage implements HotePage {
           e.bloc(`.task${this.jeu.garde ? `(id: ${this.jeu.garde})` : ''} {`, () => {
             if (this.jeu.garde) e.ligne(`guard ${this.jeu.garde} else { return }`);
             e.ligne(`await boucleDeJeu(actif: { ${this.jeu.garde ?? 'true'} }) { ${this.appel(boucle.fonction)} }`);
+          });
+        }
+        if (this.ecoutesSalon.length > 0) {
+          e.bloc('.task {', () => {
+            e.bloc('for await evenement in SalonHumalis.partage.evenements() {', () => {
+              e.ligne('SalonHumalis.partage.recevant(evenement)');
+              e.bloc('switch evenement.nom {', () => {
+                for (const { evenement, fonction } of this.ecoutesSalon) e.ligne(`case ${JSON.stringify(evenement)}: ${fonction.asynchrone ? 'await ' : ''}${fonction.nom}()`);
+                e.ligne('default: break');
+              });
+            });
           });
         }
         for (const m of minuteries) {
@@ -1862,7 +1882,13 @@ export class GenerateurPage implements HotePage {
         m.relief !== undefined ? `relief: ${chaineSwift(this.app.ressource(nomDeLaCopie(m.relief)))}` : '',
         m.carteRugosite !== undefined ? `carteRugosite: ${chaineSwift(this.app.ressource(nomDeLaCopie(m.carteRugosite)))}` : '',
         m.repetition ? `repetition: ${this.valeurs.nombre(m.repetition)}` : '',
+        m.lueur ? `lueur: ${this.valeurs.nombre(m.lueur)}` : '',
+        m.couleurLueur ? `couleurLueur: ${this.valeurs.texte(m.couleurLueur)}` : '',
+        m.transparence ? `transparence: ${this.valeurs.nombre(m.transparence)}` : '',
+        m.decoupe ? 'decoupe: true' : '',
       ].filter(Boolean).join(', ')})`);
+      const avecBandeau = Boolean(noeud.bandeauMesures || this.app.mesurer);
+      const avecMesures = Boolean(avecBandeau || noeud.mesurer);
       const reglages3d = [
         `id: ${chaineSwift(noeud.id)}`,
         `largeur: ${noeud.largeur}`,
@@ -1871,6 +1897,7 @@ export class GenerateurPage implements HotePage {
         ...(noeud.fond ? [`fond: ${this.valeurs.texte(noeud.fond)}`] : []),
         ...(noeud.ciel ? ['ciel: true'] : []),
         ...(/"operation":"souris"/.test(JSON.stringify(this.ecran.gestionnaires)) ? ['capturer: true'] : []),
+        ...(avecMesures ? ['mesurer: true'] : []),
         `materiaux: { [${materiaux.length ? materiaux.join(', ') : ':'}] }`,
         // Niveau 4 : le monde de la physique (Jolt), et sa gravité relue à chaque image.
         ...(noeud.physique ? ['physique: { MondePhysiqueHumalis() }', `gravite: { ${noeud.gravite ? this.valeurs.nombre(noeud.gravite) : '9.81'} }`] : []),
@@ -1886,8 +1913,14 @@ export class GenerateurPage implements HotePage {
         e.ligne('return formes');
       });
       this.ecrireParDessus(e, noeud);
+      if (avecBandeau) {
+        const place = placeBandeauMesures((noeud.parDessus ?? []).map((x) => x.place));
+        e.indenter(() => e.ligne(`.overlay { BandeauMesuresHumalis(scene: ${chaineSwift(noeud.id)}, place: ${chaineSwift(place)}) }`));
+      }
       return;
     }
+    const avecBandeau = Boolean(noeud.bandeauMesures || this.app.mesurer);
+    const avecMesures = Boolean(avecBandeau || noeud.mesurer);
     const touche = this.jeu.touches.get(noeud.id);
     const reglages = [
       `id: ${chaineSwift(noeud.id)}`,
@@ -1897,6 +1930,7 @@ export class GenerateurPage implements HotePage {
       ...(noeud.fond ? [`fond: ${this.valeurs.texte(noeud.fond)}`] : []),
       ...(this.jeu.boucle ? ['boucle: true'] : []),
       ...(sceneAnimee(noeud) ? ['anime: true'] : []),
+      ...(avecMesures ? ['mesurer: true'] : []),
       ...(touche ? [`touche: { ${this.appel(touche)} }`] : []),
     ];
     e.bloc(`SceneHumalis(${reglages.join(', ')}) {`, () => {
@@ -1905,6 +1939,10 @@ export class GenerateurPage implements HotePage {
       e.ligne('return formes');
     });
     this.ecrireParDessus(e, noeud);
+    if (avecBandeau) {
+      const place = placeBandeauMesures((noeud.parDessus ?? []).map((x) => x.place));
+      e.indenter(() => e.ligne(`.overlay { BandeauMesuresHumalis(scene: ${chaineSwift(noeud.id)}, place: ${chaineSwift(place)}) }`));
+    }
   }
 
   /** Vrai pendant l'écriture des formes d'une scène 3d (la forme « dessus » y est une Forme3dJeu). */

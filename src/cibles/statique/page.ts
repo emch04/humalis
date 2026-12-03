@@ -9,6 +9,7 @@ import { verificationsDuChamp, messageEnCode, messageFixeEnCode, libellesEnLangu
  * script doivent donner exactement la même page.
  */
 import { paralleleJs } from '../commun/gpu-web.js';
+import { actionSalonJs } from '../commun/salons-js.js';
 import { sousActions, listesChangeesSurPlace, estListeNeuve } from '../../ri/actions.js';
 import { changementDeCle, NOMS_GENERALISTE } from '../web/generaliste.js';
 import { marquerPositionsSures, positionSure } from '../../ri/positions.js';
@@ -792,6 +793,10 @@ ${prise}${code}}
         case 'persistance':
         case 'xml':
           e.ligne(`${x(action.valeur)};`);
+          break;
+        // Le multijoueur (humalis/salons.js du moteur ; le site statique refuse les salons avant d'arriver ici).
+        case 'salon':
+          e.ligne(actionSalonJs(action, x));
           break;
         case 'refus':
           e.ligne(`throw new Error(String(${x(action.message)}));`);
@@ -2156,7 +2161,7 @@ function valeursQuiAttendent(action: Action): boolean {
   return Object.entries(action).some(([, v]) => parcourir(v));
 }
 
-const ATTENTES = new Set<Action['type']>(['parallele', 'gesteReunion', 'compteSecurise', 'prisePhoto', 'enregistrerAudio', 'enregistrerVideo', 'recadrerPhoto', 'scannerDocument', 'scanCode', 'localisation', 'verificationIdentite', 'changementCompte', 'paiement', 'demandeIa', 'changementRole', 'activationNotifications', 'requete', 'suppression', 'modification', 'connexion', 'deconnexion', 'suppressionCompte', 'creationCompte', 'confirmationAdresse', 'confirmation', 'copie', 'partage', 'telechargementCsv', 'recharger', 'envoiFichier', 'telechargementBon', 'connexionGoogle', 'changementMotDePasse', 'invitation', 'demandeLienMotDePasse', 'choixMotDePasse', 'essayer']);
+const ATTENTES = new Set<Action['type']>(['salon', 'parallele', 'gesteReunion', 'compteSecurise', 'prisePhoto', 'enregistrerAudio', 'enregistrerVideo', 'recadrerPhoto', 'scannerDocument', 'scanCode', 'localisation', 'verificationIdentite', 'changementCompte', 'paiement', 'demandeIa', 'changementRole', 'activationNotifications', 'requete', 'suppression', 'modification', 'connexion', 'deconnexion', 'suppressionCompte', 'creationCompte', 'confirmationAdresse', 'confirmation', 'copie', 'partage', 'telechargementCsv', 'recharger', 'envoiFichier', 'telechargementBon', 'connexionGoogle', 'changementMotDePasse', 'invitation', 'demandeLienMotDePasse', 'choixMotDePasse', 'essayer']);
 
 /** Vrai si le bloc d'une minuterie contient « arreter » pour elle (hors d'une boucle). */
 export function arrete(actions: Action[]): boolean {

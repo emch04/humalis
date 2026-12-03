@@ -22,10 +22,12 @@ import { premiereValeur, titreEtDescription } from '../web/ecran.js';
 import { ficheAvec } from '../web/valeurs.js';
 import { changementDeCle, NOMS_GENERALISTE } from '../web/generaliste.js';
 import { positionSure } from '../../ri/positions.js';
+import { NOMS_SALONS } from '../commun/salons-js.js';
 import { NOMS_JEUX, physiqueJs, reglagesSceneJs, sonJs, variablesDesFormes } from '../commun/jeux-web.js';
 import { NOMS_PHYSIQUE } from '../commun/physique-web.js';
 import { NOMS_CHEMINS } from '../commun/navigation3d.js';
 import { NOMS_JEUX3D, litLaSouris, reglagesScene3dJs } from '../commun/jeux3d-web.js';
+import { NOMS_MESURES_JS, placeBandeauMesures } from '../commun/mesures-scene.js';
 import { NOMS_CARTE } from '../commun/gpu-web.js';
 import { lieuNote } from '../commun/noter.js';
 import { lireCible } from '../../analyse/navigation.js';
@@ -167,6 +169,8 @@ export interface ContexteMoteur extends ContexteSite {
   chemins: Map<string, string>;
   /** Les filtres d'adresse de chaque page : un lien n'est actif que si l'adresse a les mêmes. */
   filtresDesPages: Map<string, string[]>;
+  /** Option « --mesurer » : active les compteurs et le bandeau sur toutes les scènes sans toucher au fichier. */
+  mesurer?: boolean;
 }
 
 const ACTIONS_LUES = new Set<Action['type']>(['affectation', 'ajout', 'retrait', 'visibilite', 'changerTexte', 'navigation', 'locale', 'repetition']);
@@ -195,12 +199,24 @@ export class GenerateurMoteur extends GenerateurPage {
   /** « a chaque image » : sa fonction et sa condition ; « quand l'utilisateur touche "…" » : une fonction par scène (jeux). */
   declare private jeu?: { boucle?: { fonction: string; tantQue?: import('../../ri/types.js').Test }; touches: Map<string, string> };
 
+  /** « quand un evenement "…" arrive » : chaque fonction et l'événement qu'elle écoute (humalis/salons.js). */
+  declare private ecoutesSalon?: { evenement: string; fonction: string }[];
+
   private jeuDe(): NonNullable<typeof this.jeu> {
     return (this.jeu ??= { touches: new Map() });
   }
 
   /** « l'ordre de taches change » : appelé après chaque déplacement. */
   protected override enregistrer(gestionnaire: Gestionnaire, parametres: Parametre[]): void {
+    // « quand un evenement "tour" arrive » : une fonction, inscrite auprès du salon tant que la page est ouverte.
+    if (gestionnaire.declencheur === 'evenementSalon') {
+      this.parcourirActions(gestionnaire.actions);
+      const evenement = gestionnaire.cibles[0] ?? '';
+      const fonction = this.nomUnique(`quandEvenement${pascal(evenement.replace(/-/g, '_'))}`, false);
+      this.fonctions.push({ nom: fonction, parametres, actions: gestionnaire.actions, ligne: gestionnaire.ligne });
+      (this.ecoutesSalon ??= []).push({ evenement, fonction });
+      return;
+    }
     if (gestionnaire.declencheur === 'image' || gestionnaire.declencheur === 'toucheScene') {
       this.parcourirActions(gestionnaire.actions);
       const scene = gestionnaire.cibles[0] ?? '';
@@ -817,6 +833,7 @@ export class GenerateurMoteur extends GenerateurPage {
       // « a chaque image » : 60 pas par seconde tant que la page est ouverte (humalis/jeux.js).
       const boucle = this.jeu?.boucle;
       if (boucle) corps.ligne(`boucleDeJeu({ pas: ${boucle.fonction}${boucle.tantQue ? `, actif: () => ${conditionJs(boucle.tantQue, this.contexte)}` : ''} });`);
+      for (const ecoute of this.ecoutesSalon ?? []) corps.ligne(`salonEcouter(${chaine(ecoute.evenement)}, ${ecoute.fonction});`);
       if (this.chargements.length > 0) {
         const asynchrone = contientRequete(this.chargements) ? 'async ' : '';
         corps.bloc(`${asynchrone}function auChargement() {`, () => this.avecHors([], () => this.ecrireActions(corps, this.chargements, new Set(), modifiees(this.chargements))));
@@ -1083,15 +1100,19 @@ ${this.avecPlanificateur(corps.texte())}}
         // et ses variables sont de vraies variables JavaScript.
         let reglages = '';
         const traduire = { x: (v: Valeur) => expressionJs(v, this.contexte), condition: (t: import('../../ri/types.js').Test) => conditionJs(t, this.contexte), nom: nomJs };
+        const avecBandeau = Boolean(noeud.bandeauMesures || this.moteur.mesurer);
+        const avecMesures = Boolean(avecBandeau || noeud.mesurer);
+        const placeMesures = avecBandeau ? placeBandeauMesures((noeud.parDessus ?? []).map((e) => e.place)) : undefined;
         this.avecHors(variablesDesFormes(noeud.corps), () => {
           reglages = noeud.troisD
-            ? reglagesScene3dJs(noeud, traduire, { boucle: this.jeu?.boucle !== undefined, description: contenuJs(noeud.description, this.contexte), souris: litLaSouris(JSON.stringify(this.ecran.gestionnaires)) })
-            : reglagesSceneJs(noeud, traduire, { touche: this.jeu?.touches.get(noeud.id), boucle: this.jeu?.boucle !== undefined, description: contenuJs(noeud.description, this.contexte) });
+            ? reglagesScene3dJs(noeud, traduire, { boucle: this.jeu?.boucle !== undefined, description: contenuJs(noeud.description, this.contexte), souris: litLaSouris(JSON.stringify(this.ecran.gestionnaires)), ...(avecMesures ? { mesurer: true } : {}), ...(avecBandeau ? { bandeauMesures: true, placeMesures } : {}) })
+            : reglagesSceneJs(noeud, traduire, { touche: this.jeu?.touches.get(noeud.id), boucle: this.jeu?.boucle !== undefined, description: contenuJs(noeud.description, this.contexte), ...(avecMesures ? { mesurer: true } : {}), ...(avecBandeau ? { bandeauMesures: true, placeMesures } : {}) });
         });
         const description = env ? this.texteInitial(noeud.description, env) : '';
         const toile = el('canvas', [['class', ['humalis-scene', ...noeud.classes].join(' ')], ['id', noeud.id], ['role', 'img'], ['aria-label', description], ['width', String(noeud.largeur)], ['height', String(noeud.hauteur)]], [{ texte: description }], [`${noeud.troisD ? 'scene3dHumalis' : 'sceneHumalis'}(@, { ${reglages} });`]);
-        // « par-dessus la scene » (I1, I2) : le canevas et, au-dessus, les éléments dans leurs neuf places.
-        sortie.push(noeud.parDessus?.length ? el('div', [['class', 'humalis-scene-cadre']], [toile, this.parDessusM(noeud.parDessus, env)]) : toile);
+        // « par-dessus la scene » (I1, I2) et bandeau des mesures : le canevas dans son cadre relatif.
+        const enfantsCadre: M[] = [toile, ...(noeud.parDessus?.length ? [this.parDessusM(noeud.parDessus, env)] : [])];
+        sortie.push(noeud.parDessus?.length || avecBandeau ? el('div', [['class', 'humalis-scene-cadre']], enfantsCadre) : toile);
         break;
       }
       case 'vueDessus':
@@ -1567,7 +1588,7 @@ const TYPES_SAISIE: Partial<Record<string, { type: string; autocomplete?: string
 };
 
 /** Les noms que les pages produites emploient : une variable du programme ne peut pas les cacher. */
-export const NOMS_RESERVES = (): Set<string> => new Set(['appareil', 'reunion', 'r', 'adresse', 'couche', 'relances', 'minuteries', 'raccourcis', 'session', 'valeur', 'evenement', 'etat', ...NOMS_MOTEUR, ...NOMS_OUTILS, ...NOMS_NAV, ...NOMS_ADAPT, ...NOMS_SERVEUR, 'listeDeplacable', 'choixFichier', 'humalisGraphique', ...NOMS_JEUX, ...NOMS_JEUX3D, ...NOMS_PHYSIQUE, ...NOMS_CHEMINS, ...NOMS_CARTE]);
+export const NOMS_RESERVES = (): Set<string> => new Set(['appareil', 'reunion', 'r', 'adresse', 'couche', 'relances', 'minuteries', 'raccourcis', 'session', 'valeur', 'evenement', 'etat', ...NOMS_MOTEUR, ...NOMS_OUTILS, ...NOMS_NAV, ...NOMS_ADAPT, ...NOMS_SERVEUR, 'listeDeplacable', 'choixFichier', 'humalisGraphique', ...NOMS_JEUX, ...NOMS_SALONS, ...NOMS_JEUX3D, ...NOMS_PHYSIQUE, ...NOMS_CHEMINS, ...NOMS_CARTE, ...NOMS_MESURES_JS]);
 
 export const ADAPTATEURS = { module: 'monterModule', react: 'monterReact', vue: 'monterVue', svelte: 'monterSvelte', web: 'monterWeb' } as const;
 
@@ -1594,9 +1615,11 @@ function importsDe(code: string, dossier: string, moteur: ContexteMoteur, partag
     ligne(prendre(NOMS_NAV), `${dossier}/navigation.js`) +
     ligne(/\bhumalisGraphique\./.test(code) ? ['humalisGraphique'] : [], `${dossier}/graphique.js`) +
     ligne(prendre(NOMS_JEUX), `${dossier}/jeux.js`) +
+    ligne(prendre(NOMS_SALONS), `${dossier}/salons.js`) +
     ligne(prendre(NOMS_JEUX3D), `${dossier}/jeux3d.js`) +
     ligne(prendre(NOMS_PHYSIQUE), `${dossier}/physique.js`) +
     ligne(prendre(NOMS_CHEMINS), `${dossier}/chemins.js`) +
+    ligne(prendre(NOMS_MESURES_JS), `${dossier}/mesures.js`) +
     ligne(prendre(NOMS_CARTE), `${dossier}/carte.js`) +
     ligne(prendre(['listeDeplacable']), `${dossier}/deplacement.js`) +
     ligne(prendre(['choixFichier']), `${dossier}/fichier.js`) +

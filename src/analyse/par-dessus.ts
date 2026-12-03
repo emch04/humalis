@@ -43,6 +43,8 @@ function quoi(i: Instruction): string {
       return 'une scène';
     case 'ParDessusScene':
       return 'un autre « par-dessus la scene »';
+    case 'MesuresScene':
+      return '« montrer les mesures de la scene »';
     default:
       return 'cette ligne';
   }

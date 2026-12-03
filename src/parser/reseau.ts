@@ -42,7 +42,7 @@ const EXEMPLES = {
 };
 
 /** Les autres « envoyer » des programmes et des pages : la requête, le fichier, l'e-mail, la notification. */
-const AUTRES_ENVOIS = ['requete', 'fichier', 'email', 'notification'];
+const AUTRES_ENVOIS = ['requete', 'fichier', 'email', 'notification', 'evenement'];
 
 /** « en tcp », « en udp », « en websocket » : le protocole, ou une erreur qui montre la phrase. */
 function protocole(flux: FluxTokens, permis: readonly ('tcp' | 'udp' | 'websocket')[], exemple: string): 'tcp' | 'udp' | 'websocket' {

@@ -1,9 +1,9 @@
 import type { IconeDessinee } from '../icones-svg.js';
 import type { PartieChaine } from '../lexer/types.js';
-import type { Dessin3d, FormeScene, Materiau, MouvementJeu, ParDessusScene, PhysiqueJeu, PlaceEcran, Scene, SonJeu, TournerCamera, ValeurJeu, VueDessus } from './ast-jeux.js';
+import type { Dessin3d, FormeScene, Materiau, MesuresScene, MouvementJeu, ParDessusScene, PhysiqueJeu, PlaceEcran, Scene, SonJeu, TournerCamera, ValeurJeu, VueDessus } from './ast-jeux.js';
 import type { SurCarteGraphique } from './ast-gpu.js';
 
-export type { Dessin3d, FormeScene, Materiau, MouvementJeu, ParDessusScene, PhysiqueJeu, PlaceEcran, Scene, SonJeu, TournerCamera, ValeurJeu, VueDessus } from './ast-jeux.js';
+export type { Dessin3d, FormeScene, Materiau, MesuresScene, MouvementJeu, ParDessusScene, PhysiqueJeu, PlaceEcran, Scene, SonJeu, TournerCamera, ValeurJeu, VueDessus } from './ast-jeux.js';
 export type { SurCarteGraphique } from './ast-gpu.js';
 
 export interface Programme {
@@ -449,6 +449,9 @@ export interface Disposition {
 
 export interface Serveur {
   type: 'Serveur';
+  /** « salon "circuit" jusqu'a 8 joueurs … » (salons.ts) ; et les blocs rattachés par leur nom. */
+  salons?: import('./salons.js').SalonServeur[];
+  blocsSalons?: import('./salons.js').BlocSalon[];
   /** « websocket "partie" pour joueur : » et ses événements (un client arrive, un message arrive, un client part). */
   websockets?: WebsocketServeur[];
   /** « discussion "support" entre client et agent ». */
@@ -852,6 +855,7 @@ export interface WebsocketServeur {
 }
 
 export type InstructionServeur =
+  | import('./salons.js').EnvoiEvenementSalon
   | OperationArchive
   | { type: 'AjoutXmlServeur'; enfant: Expression; parent: Expression; ligne: number }
   /** « envoyer "bienvenue" au client », « envoyer message.texte a tous » : dans un bloc « websocket ». */
@@ -994,6 +998,7 @@ export interface SousPage {
 }
 
 export type Instruction =
+  | import('./salons.js').ActionSalon
   | Production
   | OptionProgramme
   | import('./persistance.js').ActionPersistance
@@ -1098,7 +1103,8 @@ export type Instruction =
   | TournerCamera
   | PhysiqueJeu
   | ParDessusScene
-  | VueDessus;
+  | VueDessus
+  | MesuresScene;
 
 /** Une unité de durée : « 300 millisecondes », « 2 secondes », « 1 minute », « 1 heure ». */
 export type UniteDuree = 'milliseconde' | 'seconde' | 'minute' | 'heure';
@@ -2057,7 +2063,9 @@ export type GenreEvenement =
   /** « a chaque image : » : 60 fois par seconde, dans une page qui a une scène (ast-jeux.ts). */
   | 'image'
   /** « quand l'utilisateur touche "terrain" : » : un doigt (ou la souris) se pose sur la scène. */
-  | 'toucheScene';
+  | 'toucheScene'
+  /** « quand un evenement "tour" arrive : » : un événement du salon (salons.ts) ; `cible` est son nom. */
+  | 'evenementSalon';
 
 export interface Evenement {
   type: 'Evenement';
@@ -2090,6 +2098,7 @@ export interface TestValeur {
 }
 
 export type Expression =
+  | import('./salons.js').ValeurSalon
   | AppelMethode
   | CetteFiche
   | EmballageRole

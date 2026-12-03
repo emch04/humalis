@@ -1,3 +1,4 @@
+import { valeurSalonJs } from '../commun/salons-js.js';
 import { valeurJeuJs } from '../commun/jeux-web.js';
 import { valeurGpuJs } from '../commun/gpu-web.js';
 import { estCombine, type Valeur, type Test, type TestCombine, type TypeValeur, type PartieVariable, type PartiesTexte } from '../../ri/types.js';
@@ -157,6 +158,9 @@ export function typeDe(valeur: Valeur, contexte: Contexte): TypeValeur {
       return typeDe(valeur.liste, contexte);
     case 'localeChargee':
       return typeDe(valeur.depart, contexte);
+    // Le multijoueur : la liste des autres joueurs (et ses champs), connecté, le code, l'événement reçu.
+    case 'salon':
+      return valeur.typeValeur ?? (valeur.operation === 'connecte' ? { genre: 'booleen' } : valeur.operation === 'evenement' ? { genre: 'inconnu' } : valeur.operation === 'joueurs' ? { genre: 'liste', de: { genre: 'inconnu' } } : { genre: 'texte' });
     case 'generaliste':
       switch (valeur.operation) {
         case 'trierDecimaux':
@@ -330,6 +334,9 @@ export function expression(valeur: Valeur, contexte: Contexte): string {
       return operationDeNombres(valeur, (v) => expression(v, contexte));
     case 'localeChargee':
       return `(${expression(valeur.cache, contexte)} ?? ${expression(valeur.depart, contexte)})`;
+    // Les salons demandent le moteur Humalis : React les refuse avant d'écrire la page (cibles/salons.ts).
+    case 'salon':
+      return valeurSalonJs(valeur);
     case 'generaliste':
       return operationGeneraliste(valeur, (v) => expression(v, contexte));
     case 'champDonnee': {

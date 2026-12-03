@@ -11,6 +11,7 @@ import { sceneAnimee } from '../commun/jeux-web.js';
 import { GENRES_3D } from '../../analyse/jeux3d.js';
 import type { FormeRI, SceneRI } from '../../ri/jeux.js';
 import { PLACES_ECRAN, type PlaceEcran } from '../../parser/ast-jeux.js';
+import { placeBandeauMesures } from '../commun/mesures-scene.js';
 import type { Action, ArgumentsPage, Ecran, Gestionnaire, NoeudVue, Option, Saisie, Valeur } from '../../ri/types.js';
 import { EcrivainActions, type HoteActions } from './actions.js';
 import { EcrivainKotlin } from './ecrivain.js';
@@ -26,6 +27,8 @@ export interface ContexteAndroid {
   paquet: string;
   /** Pour chaque page : la fonction qui donne sa route, et ce qu'elle attend. */
   pages: Map<string, { parametres: string[]; filtres: { nom: string; nombre?: boolean }[] }>;
+  /** Option « --mesurer » : active le bandeau et les compteurs sur toutes les scènes. */
+  mesurer?: boolean;
   /** La route d'une page, avec ses paramètres déjà écrits en Kotlin. */
   route(page: string, parametres: string[], filtres: string[]): string;
   partages: Map<string, string>;
@@ -99,6 +102,8 @@ export class GenerateurPage implements HoteActions {
   private readonly adressesVueWeb = new Map<string, Fonction[]>();
   private readonly chargements: Gestionnaire[] = [];
   /** « a chaque image » (sa fonction, sa condition), et une fonction par scène qu'on touche. */
+  /** « quand un evenement "…" arrive » : l'événement et sa fonction (Salons.kt). */
+  private readonly ecoutesSalon: { evenement: string; fonction: Fonction }[] = [];
   private readonly jeu: { boucle?: { fonction: Fonction; tantQue?: import('../../ri/types.js').Test }; touches: Map<string, Fonction> } = { touches: new Map() };
   private readonly champs: Champ[] = [];
   private readonly formulaireDe = new Map<string, string>();
@@ -307,6 +312,10 @@ export class GenerateurPage implements HoteActions {
       case 'toucheScene':
         this.jeu.touches.set(cible, this.fonction(`quandToucheScene${majuscule(nomKotlin(cible.replace(/^scene-/, '')))}`, boucles, g));
         return;
+      // « quand un evenement "tour" arrive » : appelée dans l'ordre d'arrivée, tant que la page est ouverte (Salons.kt).
+      case 'evenementSalon':
+        this.ecoutesSalon.push({ evenement: cible, fonction: this.fonction(`quandEvenement${majuscule(nomKotlin(cible.replace(/-/g, '_')))}`, boucles, g) });
+        return;
       case 'touche':
         // Un clavier branché (tablette, Chromebook) : la page écoute ses touches.
         if (g.touches !== undefined) {
@@ -421,6 +430,9 @@ export class GenerateurPage implements HoteActions {
         for (const l of texte.trimEnd().split('\n')) e.ligne(l);
         e.ligne('}');
         e.ligne(`LaunchedEffect(Unit) { ${f}() }`);
+      }
+      if (this.ecoutesSalon.length > 0) {
+        e.ligne(`LaunchedEffect(Unit) { SalonHumalis.evenements.collect { evenement -> SalonHumalis.recevant(evenement); when (evenement.nom) { ${this.ecoutesSalon.map(({ evenement, fonction }) => `${chaineKotlin(evenement)} -> ${this.appelFonction(fonction)}`).join('; ')} } } }`);
       }
       // « a chaque image » : 60 pas par seconde, relancé quand sa condition redevient vraie (Jeux.kt).
       const boucle = this.jeu.boucle;
@@ -724,7 +736,13 @@ export class GenerateurPage implements HoteActions {
         m.relief !== undefined ? `relief = ${chaineKotlin(this.app.ressource(nomDeLaCopie(m.relief)))}` : '',
         m.carteRugosite !== undefined ? `carteRugosite = ${chaineKotlin(this.app.ressource(nomDeLaCopie(m.carteRugosite)))}` : '',
         m.repetition ? `repetition = nombre(${this.valeurs.x(m.repetition)})` : '',
+        m.lueur ? `lueur = nombre(${this.valeurs.x(m.lueur)})` : '',
+        m.couleurLueur ? `couleurLueur = ${this.valeurs.t(m.couleurLueur)}` : '',
+        m.transparence ? `transparence = nombre(${this.valeurs.x(m.transparence)})` : '',
+        m.decoupe ? 'decoupe = true' : '',
       ].filter(Boolean).join(', ')})`);
+      const avecBandeau = Boolean(noeud.bandeauMesures || this.app.mesurer);
+      const avecMesures = Boolean(avecBandeau || noeud.mesurer);
       const reglages3d = [
         `id = ${chaineKotlin(noeud.id)}`,
         `largeur = ${noeud.largeur}.0`,
@@ -732,6 +750,7 @@ export class GenerateurPage implements HoteActions {
         `description = ${this.valeurs.t(noeud.description)}`,
         ...(noeud.fond ? [`fond = ${this.valeurs.t(noeud.fond)}`] : []),
         ...(noeud.ciel ? ['ciel = true'] : []),
+        ...(avecMesures ? ['mesurer = true'] : []),
         `materiaux = { mapOf(${materiaux.join(', ')}) }`,
         // Niveau 4 : le monde de la physique (Jolt), et sa gravité relue à chaque image.
         ...(noeud.physique ? ['physique = { MondePhysiqueHumalis() }', `gravite = { ${noeud.gravite ? `nombre(${this.valeurs.x(noeud.gravite)})` : '9.81'} }`] : []),
@@ -748,6 +767,8 @@ export class GenerateurPage implements HoteActions {
       }));
       return;
     }
+    const avecBandeau = Boolean(noeud.bandeauMesures || this.app.mesurer);
+    const avecMesures = Boolean(avecBandeau || noeud.mesurer);
     const touche = this.jeu.touches.get(noeud.id);
     const reglages = [
       `id = ${chaineKotlin(noeud.id)}`,
@@ -757,6 +778,7 @@ export class GenerateurPage implements HoteActions {
       ...(noeud.fond ? [`fond = ${this.valeurs.t(noeud.fond)}`] : []),
       ...(this.jeu.boucle ? ['boucle = true'] : []),
       ...(sceneAnimee(noeud) ? ['anime = true'] : []),
+      ...(avecMesures ? ['mesurer = true'] : []),
       ...(touche ? [`touche = { portee.launch { ${this.appelFonction(touche)} } }`] : []),
     ];
     this.avecParDessus(e, noeud, () => e.bloc(`SceneHumalis(${reglages.join(', ')}) {`, () => {
@@ -775,7 +797,8 @@ export class GenerateurPage implements HoteActions {
    * (traversalIndex). Sans le bloc, la scène seule, comme avant.
    */
   private avecParDessus(e: EcrivainKotlin, noeud: SceneRI, scene: () => void): void {
-    if (!noeud.parDessus?.length) return scene();
+    const avecBandeau = Boolean(noeud.bandeauMesures || this.app.mesurer);
+    if (!noeud.parDessus?.length && !avecBandeau) return scene();
     const alignements: Record<PlaceEcran, [string, string]> = {
       'haut-gauche': ['Alignment.TopStart', 'Alignment.Start'], haut: ['Alignment.TopCenter', 'Alignment.CenterHorizontally'], 'haut-droite': ['Alignment.TopEnd', 'Alignment.End'],
       gauche: ['Alignment.CenterStart', 'Alignment.Start'], centre: ['Alignment.Center', 'Alignment.CenterHorizontally'], droite: ['Alignment.CenterEnd', 'Alignment.End'],
@@ -783,26 +806,32 @@ export class GenerateurPage implements HoteActions {
     };
     e.bloc('Box {', () => {
       scene();
-      e.bloc(`ParDessusHumalis(scene = ${chaineKotlin(noeud.id)}, modifier = Modifier.matchParentSize()) {`, () => {
-        const rangees = [PLACES_ECRAN.slice(0, 3), PLACES_ECRAN.slice(3, 6), PLACES_ECRAN.slice(6)];
-        for (const [r, rangee] of rangees.entries()) {
-          e.bloc(rangee[0] === 'gauche' ? `RangeeHumalis(milieu = true, rang = ${r}) {` : `RangeeHumalis(rang = ${r}) {`, () => {
-            for (const place of rangee) {
-              const entrees = noeud.parDessus!.filter((x) => x.place === place);
-              if (entrees.length === 0) continue;
-              const enBas = place.startsWith('bas');
-              const [boite, colonne] = alignements[place];
-              e.bloc(`PlaceHumalis(${boite}, ${colonne}, rang = ${rangee.indexOf(place)}) {`, () => {
-                const ordre = enBas ? [...entrees].reverse() : entrees;
-                for (const entree of ordre) {
-                  if (!enBas) this.ecrireNoeud(e, entree.noeud);
-                  else e.bloc(`Box(Modifier.semantics { traversalIndex = ${entrees.indexOf(entree)}f }) {`, () => this.ecrireNoeud(e, entree.noeud));
-                }
-              });
-            }
-          });
-        }
-      });
+      if (noeud.parDessus?.length) {
+        e.bloc(`ParDessusHumalis(scene = ${chaineKotlin(noeud.id)}, modifier = Modifier.matchParentSize()) {`, () => {
+          const rangees = [PLACES_ECRAN.slice(0, 3), PLACES_ECRAN.slice(3, 6), PLACES_ECRAN.slice(6)];
+          for (const [r, rangee] of rangees.entries()) {
+            e.bloc(rangee[0] === 'gauche' ? `RangeeHumalis(milieu = true, rang = ${r}) {` : `RangeeHumalis(rang = ${r}) {`, () => {
+              for (const place of rangee) {
+                const entrees = noeud.parDessus!.filter((x) => x.place === place);
+                if (entrees.length === 0) continue;
+                const enBas = place.startsWith('bas');
+                const [boite, colonne] = alignements[place];
+                e.bloc(`PlaceHumalis(${boite}, ${colonne}, rang = ${rangee.indexOf(place)}) {`, () => {
+                  const ordre = enBas ? [...entrees].reverse() : entrees;
+                  for (const entree of ordre) {
+                    if (!enBas) this.ecrireNoeud(e, entree.noeud);
+                    else e.bloc(`Box(Modifier.semantics { traversalIndex = ${entrees.indexOf(entree)}f }) {`, () => this.ecrireNoeud(e, entree.noeud));
+                  }
+                });
+              }
+            });
+          }
+        });
+      }
+      if (avecBandeau) {
+        const place = placeBandeauMesures((noeud.parDessus ?? []).map((x) => x.place));
+        e.ligne(`BandeauMesuresHumalis(scene = ${chaineKotlin(noeud.id)}, place = ${chaineKotlin(place)}, modifier = Modifier.matchParentSize())`);
+      }
     });
   }
 

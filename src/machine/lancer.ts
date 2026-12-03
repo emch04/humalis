@@ -19,6 +19,8 @@ import { preparationJeux3d } from './jeux3d.js';
 export interface OptionsLancer {
   port: number;
   ouvrir: boolean;
+  /** Option « --mesurer » : active le bandeau et les compteurs de scène partout. */
+  mesurer?: boolean;
   /** Où la machine dit ce qu'elle fait (la sortie d'erreur de la commande). */
   dire: (message: string) => void;
 }
@@ -90,6 +92,9 @@ function servirWebsocket(machine: Machine, ouverts: Map<string, Set<ClientWebsoc
   socket.on('error', () => socket.destroy());
   if (!hoteLocal(requete.headers.host)) return refuserWebsocket(socket, 403, 'la machine ne répond qu\'à localhost');
   const url = new URL(requete.url ?? '/', 'http://localhost');
+  // Les salons du multijoueur : /humalis/salons/<nom>, mêmes contrôles qu'un websocket.
+  const salon = /^\/humalis\/salons\/([a-z0-9][a-z0-9-]*)\/?$/.exec(url.pathname)?.[1];
+  if (salon !== undefined) return servirSalon(machine, salon, url, requete, socket, tete);
   const nom = /^\/ws\/([a-z0-9][a-z0-9-]*)\/?$/.exec(url.pathname)?.[1];
   const serveur = nom === undefined ? undefined : machine.serveurDuWebsocket(nom);
   if (nom === undefined || !serveur) return refuserWebsocket(socket, 404, "ce websocket n'existe pas");
@@ -117,6 +122,20 @@ function servirWebsocket(machine: Machine, ouverts: Map<string, Set<ClientWebsoc
   });
   clients.add(client);
   jouer('arrivee');
+}
+
+function servirSalon(machine: Machine, nom: string, url: URL, requete: IncomingMessage, socket: Duplex, tete: Buffer): void {
+  const serveur = machine.serveurDuSalon(nom);
+  if (!serveur) return refuserWebsocket(socket, 404, "ce salon n'existe pas");
+  if (!estDemandeWebsocket(requete)) return refuserWebsocket(socket, 400, 'une demande WebSocket (version 13) est attendue');
+  if (!origineAcceptee(requete)) return refuserWebsocket(socket, 403, "une page d'un autre site ne peut pas ouvrir ce salon");
+  const entetes: Record<string, string> = {};
+  for (const [n, v] of Object.entries(requete.headers)) if (v !== undefined) entetes[n] = Array.isArray(v) ? v.join(', ') : v;
+  const permis = serveur.ouvrirSalon(nom, { methode: 'GET', chemin: url.pathname, requete: url.searchParams, entetes });
+  if ('statut' in permis) return refuserWebsocket(socket, permis.statut, permis.message);
+  let ecoute: { message(texte: string): void; fin(): void } | undefined;
+  const connexion = accepterWebsocket(requete, socket, tete, { message: (texte) => ecoute?.message(texte), fin: () => ecoute?.fin() });
+  ecoute = serveur.salons().accueillir(nom, connexion, permis.compte ?? null);
 }
 
 async function servir(machine: Machine, requete: IncomingMessage, res: ServerResponse): Promise<void> {
@@ -188,6 +207,7 @@ export async function demarrer(fichier: string, options: OptionsLancer): Promise
     adresse: () => adresse,
     lireApiExterne,
     lireArchive: lireArchiveNode,
+    ...(options.mesurer ? { mesurer: true } : {}),
     principal: chemin,
     lire: (autre) => lireFichier(autre)?.toString('utf8'),
     ressources: ressourcesDuProjet(dossier, dire),

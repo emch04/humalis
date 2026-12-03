@@ -10,21 +10,23 @@
 import type { NoeudVue, Valeur } from '../../ri/types.js';
 import type { FormeRI, MateriauRI, SceneRI } from '../../ri/jeux.js';
 import { nomDeLaCopie } from '../../ri/medias.js';
-import { CASCADES_OMBRES, CIEL, GLSL_CIEL_PIXELS, GLSL_CIEL_SOMMETS, GLSL_COPIE_PIXELS, GLSL_COPIE_SOMMETS, GLSL_OMBRE_PIXELS, GLSL_OMBRE_SOMMETS, GLSL_OMBRE_SOMMETS_INSTANCES, GLSL_OMBRE_SOMMETS_PEAU, GLSL_PIXELS, GLSL_SOMMETS, GLSL_SOMMETS_INSTANCES, GLSL_SOMMETS_PEAU, LUMIERES_MAX, OS_MAX, TAILLE_OMBRE } from './nuanceurs.js';
+import { CASCADES_OMBRES, CIEL, GLSL_CIEL_PIXELS, GLSL_CIEL_SOMMETS, GLSL_COPIE_PIXELS, GLSL_COPIE_SOMMETS, GLSL_OMBRE_PIXELS, GLSL_OMBRE_PIXELS_DECOUPE, GLSL_OMBRE_SOMMETS, GLSL_OMBRE_SOMMETS_DECOUPE, GLSL_OMBRE_SOMMETS_INSTANCES, GLSL_OMBRE_SOMMETS_INSTANCES_DECOUPE, GLSL_OMBRE_SOMMETS_PEAU, GLSL_OMBRE_SOMMETS_PEAU_DECOUPE, GLSL_PIXELS, GLSL_PIXELS_R1, GLSL_SOMMETS, GLSL_SOMMETS_INSTANCES, GLSL_SOMMETS_INSTANCES_R1, GLSL_SOMMETS_PEAU, GLSL_SOMMETS_PEAU_R1, GLSL_SOMMETS_R1, LUMIERES_MAX, OS_MAX, TAILLE_MATIERE, TAILLE_OMBRE } from './nuanceurs.js';
 import { MARGE_LOD, PORTEE_INSTANCES_DEFAUT } from './instances3d.js';
 import { BUDGET_ENVOI_GPU_MS, BUDGET_ENVOI_GPU_OCTETS, MARGE_DECHARGEMENT_ZONE, SEUIL_TRANCHE_TEXTURE } from './zones3d.js';
 import type { TraduireJs } from './jeux-web.js';
 import { vueDessusJs } from './vue-dessus.js';
+import { filtrerMesures } from './mesures-scene.js';
 
 /** Les noms que le module exporte : une variable du programme ne peut pas les cacher. */
 export const NOMS_JEUX3D = ['scene3dHumalis', 'jeuTournerCamera', 'jeuObjetTouche', 'jeuHauteurTerrain', 'jeuZoneChargee'];
 
 const chaine = (t: string) => JSON.stringify(t);
 
-export const JEUX3D_JS = String.raw`// Produit par Humalis : la 3D (modèles glTF convertis, formes, terrains, lumières, caméra), dessinée avec WebGL 2.
+const JEUX3D_JS_SOURCE = String.raw`// Produit par Humalis : la 3D (modèles glTF convertis, formes, terrains, lumières, caméra), dessinée avec WebGL 2.
 import { effet, nettoyer, signal, signalerErreur } from './moteur.js';
 import { tic, definirEcouteur, sonsScene3d, caseVueDessus } from './jeux.js';
 import { DESSINS } from './dessins3d.js';
+import { enregistrerImageMesures, enregistrerActifsMesures, attacherBandeauMesures } from './mesures.js'; // @mesures
 ${vueDessusJs()}
 let chargeurKtx2 = null;
 export function definirChargeurKtx2(fn) { chargeurKtx2 = fn; }
@@ -132,7 +134,7 @@ function construireHmodDepuisJson(json, octets) {
   const e = ([o, n]) => new Uint32Array(octets, debut + o, n);
   return {
     ...json,
-    primitives: json.maillages.map((liste) => liste.map((p) => ({ ...p, P: f(p.positions), N: f(p.normales), U: f(p.uvs), I: e(p.indices), J: p.articulations ? f(p.articulations) : null, W: p.poids ? f(p.poids) : null }))),
+    primitives: json.maillages.map((liste) => liste.map((p) => ({ ...p, P: f(p.positions), N: f(p.normales), U: f(p.uvs), U2: p.uvs2 ? f(p.uvs2) : null, I: e(p.indices), J: p.articulations ? f(p.articulations) : null, W: p.poids ? f(p.poids) : null }))),
     inverses: json.peaux.map((s) => f(s.inverses)),
     pistes: json.animations.map((a) => ({ ...a, canaux: a.canaux.map((c) => ({ ...c, T: f(c.temps), V: f(c.valeurs) })) })),
     blobs: typeof Blob === 'undefined' ? [] : json.images.map((im) => new Blob([new Uint8Array(octets, debut + im.debut, im.longueur)], { type: im.type })),
@@ -371,7 +373,7 @@ function lireHmod(octets, adresse) {
   const e = ([o, n]) => new Uint32Array(octets, debut + o, n);
   return {
     ...json,
-    primitives: json.maillages.map((liste) => liste.map((p) => ({ ...p, P: f(p.positions), N: f(p.normales), U: f(p.uvs), I: e(p.indices), J: p.articulations ? f(p.articulations) : null, W: p.poids ? f(p.poids) : null }))),
+    primitives: json.maillages.map((liste) => liste.map((p) => ({ ...p, P: f(p.positions), N: f(p.normales), U: f(p.uvs), U2: p.uvs2 ? f(p.uvs2) : null, I: e(p.indices), J: p.articulations ? f(p.articulations) : null, W: p.poids ? f(p.poids) : null }))),
     inverses: json.peaux.map((s) => f(s.inverses)),
     pistes: json.animations.map((a) => ({ ...a, canaux: a.canaux.map((c) => ({ ...c, T: f(c.temps), V: f(c.valeurs) })) })),
     blobs: typeof Blob === 'undefined' ? [] : json.images.map((im) => new Blob([new Uint8Array(octets, debut + im.debut, im.longueur)], { type: im.type })),
@@ -800,7 +802,8 @@ function tamponDe(gl, g) {
   };
   attribut(0, g.p, 3);
   attribut(1, g.n, 3);
-  attribut(2, g.u, 2);
+  // Les programmes « matière » (R1) lisent les deux jeux d'UV dans la même attache : un vec4.
+  attribut(2, g.u4 ?? g.u, g.u4 ? 4 : 2);
   if (g.j && g.w) {
     attribut(3, g.j, 4);
     attribut(4, g.w, 4);
@@ -811,6 +814,56 @@ function tamponDe(gl, g) {
   gl.bufferData(gl.ELEMENT_ARRAY_BUFFER, g.i instanceof Uint32Array ? g.i : new Uint32Array(g.i), gl.STATIC_DRAW);
   gl.bindVertexArray(null);
   return { vao, buffers, n: g.i.length };
+}
+// ─── La matière (palier R1 du rendu réaliste) : lueur, occlusion cuite, découpe, mélange, UV déplacées ───
+const TEXTURES_MATIERE = ['texture', 'relief', 'carteRugosite', 'textureLueur', 'occlusion'];
+const CHAMPS_MATIERE = ['lueur', 'textureLueur', 'occlusion', 'alpha', 'doubleFace', 'transformations', 'uv2'];
+/** Vrai si un matériau d'un modèle (.hmod version 2 : forceLueur, forceOcclusion, uvs2…) demande le programme « matière ». */
+function estMatiereModele(mat) {
+  return !!mat && CHAMPS_MATIERE.some((k) => mat[k] !== undefined);
+}
+/** Vrai si un matériau écrit à la main brille, se voit au travers ou se découpe (phrases 61 et 62). */
+function estMatiereMain(mat) {
+  return !!mat && (mat.lu !== undefined || mat.tr !== undefined || mat.dc === true);
+}
+/** Les ${TAILLE_MATIERE} vec4 de la matière (même ordre que nuanceurs.ts) : UV de chaque texture, lueur, occlusion, alpha. */
+function remplirMatiere(o) {
+  const v = new Float32Array(${TAILLE_MATIERE * 4});
+  TEXTURES_MATIERE.forEach((nom, k) => {
+    const t = o.transformations?.[nom] ?? [o.rep, 0, 0, 0, o.rep, 0];
+    v.set([t[0], t[1], t[2], o.uv2?.includes(nom) ? 1 : 0, t[3], t[4], t[5], 0], k * 8);
+  });
+  v.set([o.lueur[0], o.lueur[1], o.lueur[2], o.aTexLueur ? 1 : 0], 40);
+  v.set([o.forceOcclusion, o.mode, o.seuil, o.alpha], 44);
+  return v;
+}
+/** Les UV des programmes « matière » : les deux jeux à la suite (u, v, u2, v2) ; le second reprend le premier s'il manque. */
+function uv4De(U, U2) {
+  const n = Math.floor(U.length / 2);
+  const second = U2 && U2.length === U.length ? U2 : U;
+  const r = new Float32Array(n * 4);
+  for (let i = 0; i < n; i++) {
+    r[i * 4] = U[i * 2]; r[i * 4 + 1] = U[i * 2 + 1];
+    r[i * 4 + 2] = second[i * 2]; r[i * 4 + 3] = second[i * 2 + 1];
+  }
+  return r;
+}
+/** Le centre d'une primitive dans son repère (pour trier les transparents), calculé une fois. */
+function centrePrimitive(p) {
+  if (!p.centre) {
+    const mn = [Infinity, Infinity, Infinity], mx = [-Infinity, -Infinity, -Infinity];
+    for (let i = 0; i + 2 < p.P.length; i += 3) for (let k = 0; k < 3; k++) { mn[k] = Math.min(mn[k], p.P[i + k]); mx[k] = Math.max(mx[k], p.P[i + k]); }
+    p.centre = Number.isFinite(mn[0]) ? [(mn[0] + mx[0]) / 2, (mn[1] + mx[1]) / 2, (mn[2] + mx[2]) / 2] : [0, 0, 0];
+  }
+  return p.centre;
+}
+/** Un point placé par une matrice (par colonnes). */
+function placerPoint(m, p) {
+  return [m[0] * p[0] + m[4] * p[1] + m[8] * p[2] + m[12], m[1] * p[0] + m[5] * p[1] + m[9] * p[2] + m[13], m[2] * p[0] + m[6] * p[1] + m[10] * p[2] + m[14]];
+}
+/** Les transparents, du plus loin au plus proche de la caméra (dessinés après les opaques). */
+function trierTransparents(liste) {
+  return liste.sort((a, b) => b.d - a.d);
 }
 function detruireTampon(gl, t) {
   if (!t) return;
@@ -850,6 +903,33 @@ function moteur3d(toile, redessiner) {
   }
   const tamponOs = new Float32Array(${OS_MAX} * 16);
   const geometries = { cube: tamponDe(gl, geometrieCube()), sphere: tamponDe(gl, geometrieSphere()), plan: tamponDe(gl, geometriePlan()) };
+  // La matière (palier R1) : ses programmes et ses géométries ne sont créés qu'au premier matériau qui en a besoin ;
+  // une scène sans lueur, occlusion, découpe, transparence ni texture déplacée ne paie rien.
+  let matiere = null;
+  const preparerMatiere = () => {
+    if (matiere) return matiere;
+    matiere = {
+      formes: programme(gl, ${chaine('§SOMMETS_R1§')}, ${chaine('§PIXELS_R1§')}),
+      formesPeau: programme(gl, ${chaine('§SOMMETS_PEAU_R1§')}, ${chaine('§PIXELS_R1§')}),
+      formesInst: programme(gl, ${chaine('§SOMMETS_INSTANCES_R1§')}, ${chaine('§PIXELS_R1§')}),
+      ombre: programme(gl, ${chaine('§OMBRE_SOMMETS_DECOUPE§')}, ${chaine('§OMBRE_PIXELS_DECOUPE§')}),
+      ombrePeau: programme(gl, ${chaine('§OMBRE_SOMMETS_PEAU_DECOUPE§')}, ${chaine('§OMBRE_PIXELS_DECOUPE§')}),
+      ombreInst: programme(gl, ${chaine('§OMBRE_SOMMETS_INSTANCES_DECOUPE§')}, ${chaine('§OMBRE_PIXELS_DECOUPE§')}),
+    };
+    for (const progPeau of [matiere.formesPeau.p, matiere.ombrePeau.p]) {
+      const idxBloc = gl.getUniformBlockIndex(progPeau, 'OsHumalis');
+      if (idxBloc !== gl.INVALID_INDEX) gl.uniformBlockBinding(progPeau, idxBloc, 0);
+    }
+    return matiere;
+  };
+  const geometriesR1 = {};
+  const geometrieR1 = (genre) => {
+    if (!geometriesR1[genre]) {
+      const g = genre === 'cube' ? geometrieCube() : genre === 'sphere' ? geometrieSphere() : geometriePlan();
+      geometriesR1[genre] = tamponDe(gl, { ...g, u4: uv4De(g.u) });
+    }
+    return geometriesR1[genre];
+  };
   const blanc = gl.createTexture();
   gl.bindTexture(gl.TEXTURE_2D, blanc);
   gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, 1, 1, 0, gl.RGBA, gl.UNSIGNED_BYTE, new Uint8Array([255, 255, 255, 255]));
@@ -907,9 +987,23 @@ function moteur3d(toile, redessiner) {
     };
     entry = { fond: creerCube([donnees.fond], donnees.tailleFond), reflets: creerCube(donnees.reflets, donnees.tailleReflets), horizon: donnees.horizon, ambiante: donnees.ambiante };
     cubesCiel.set(adresse, entry);
+    noterTexture(adresse, (donnees.tailleFond ** 2 + donnees.tailleReflets ** 2) * 24, donnees.tailleFond, donnees.tailleFond); // @mesures
     return entry;
   };
   const textures = new Map();
+  // @mesures:debut
+  const taillesTextures = new Map();
+  let texturesOctets = 0;
+  const noterTexture = (cle, octets, largeur, hauteur) => {
+    const ancien = taillesTextures.get(cle)?.octets ?? 0;
+    texturesOctets = Math.max(0, texturesOctets - ancien + octets);
+    taillesTextures.set(cle, { nom: cle, octets, largeur, hauteur });
+  };
+  const oublierTexture = (cle) => {
+    const ancien = taillesTextures.get(cle)?.octets ?? 0;
+    if (ancien) { texturesOctets = Math.max(0, texturesOctets - ancien); taillesTextures.delete(cle); }
+  };
+  // @mesures:fin
   // File d'envois GPU étalée sur plusieurs images (budget ${BUDGET_ENVOI_GPU_OCTETS} o / ${BUDGET_ENVOI_GPU_MS} ms par image).
   const fileEnvoisGpu = [];
   const drainerEnvoisGpu = () => {
@@ -970,6 +1064,7 @@ function moteur3d(toile, redessiner) {
                 if (t.annulee || textures.get(cle) !== t) { if (tex) gl.deleteTexture(tex); return; }
                 t.tex = tex;
                 t.enCours = false;
+                noterTexture(cle, buf.byteLength, 0, 0); // @mesures
                 redessiner();
               }).catch((erreur) => signalerErreur(new Error('la texture KTX2 « ' + cle + ' » ne se lit pas : ' + erreur.message)));
             },
@@ -1013,6 +1108,7 @@ function moteur3d(toile, redessiner) {
                     t.tex = tex;
                     t.texEnConstruction = null;
                     t.enCours = false;
+                    noterTexture(cle, Math.round(totalOctets * 1.333), w, h); // @mesures
                     redessiner();
                   }
                 },
@@ -1032,6 +1128,7 @@ function moteur3d(toile, redessiner) {
                 parametrerTexture(tex);
                 t.tex = tex;
                 t.enCours = false;
+                noterTexture(cle, Math.round(totalOctets * 1.333), w, h); // @mesures
                 redessiner();
               },
             });
@@ -1077,6 +1174,7 @@ function moteur3d(toile, redessiner) {
             entry.annulee = true;
             if (entry.tex) gl.deleteTexture(entry.tex);
             if (entry.texEnConstruction) gl.deleteTexture(entry.texEnConstruction);
+            oublierTexture(cle); // @mesures
             textures.delete(cle);
           }
         } else if (genre === 'lots') { detruireLotInstances(gl, lotsInstances.get(cle)); lotsInstances.delete(cle); }
@@ -1095,6 +1193,7 @@ function moteur3d(toile, redessiner) {
     for (const nomZone of [...ressourcesParZone.keys()]) libererZone(nomZone);
     for (const t of tampons.values()) detruireTampon(gl, t);
     tampons.clear();
+    for (const genre of Object.keys(geometriesR1)) { detruireTampon(gl, geometriesR1[genre]); delete geometriesR1[genre]; }
     for (const lot of lotsInstances.values()) detruireLotInstances(gl, lot);
     lotsInstances.clear();
     for (const tuiles of tuilesTerrains.values()) detruireTuilesTerrain(gl, tuiles);
@@ -1105,12 +1204,20 @@ function moteur3d(toile, redessiner) {
       if (entry.texEnConstruction) gl.deleteTexture(entry.texEnConstruction);
     }
     textures.clear();
+    // @mesures:debut
+    taillesTextures.clear();
+    texturesOctets = 0;
+    // @mesures:fin
     // Les vues de dessus (texture, profondeur, framebuffer) et leur programme de recopie.
     for (const v of (moteur.vuesDessus ?? new Map()).values()) libererVueDessus(gl, v);
     moteur.vuesDessus?.clear();
     if (moteur.copieDessus) { gl.deleteProgram(moteur.copieDessus.p); moteur.copieDessus = undefined; }
   };
-  const moteur = { gl, formes, formesPeau, formesInst, ciel, ombre, ombrePeau, ombreInst, uboOs, tamponOs, geometries, blanc, normaleNeutre, ombreVide, cubeVide, preparerOmbres, chargerCubeCiel, texture, tampons, tuilesTerrains, lotsInstances, drainerEnvoisGpu, acquerirRessource, libererZone, detruireTout };
+  const moteur = { gl, formes, formesPeau, formesInst, ciel, ombre, ombrePeau, ombreInst, uboOs, tamponOs, geometries, geometrieR1, preparerMatiere, blanc, normaleNeutre, ombreVide, cubeVide, preparerOmbres, chargerCubeCiel, texture, tampons, tuilesTerrains, lotsInstances, drainerEnvoisGpu, acquerirRessource, libererZone, detruireTout };
+  // @mesures:debut
+  moteur.texturesOctets = () => texturesOctets;
+  moteur.taillesTextures = taillesTextures;
+  // @mesures:fin
   return moteur;
 }
 
@@ -1483,6 +1590,20 @@ function evaluerZonesWeb(m, etat, options, listeBrute) {
 
 function dessiner(m, etat, options, listeBrute, toile) {
   const gl = m.gl;
+  // @mesures:debut
+  const tDessin = options.mesurer ? (typeof performance !== 'undefined' ? performance.now() : Date.now()) : 0;
+  let appels = 0, triangles = 0;
+  const profilerActif = options.mesurer && typeof window !== 'undefined' && Boolean(window.__humalisProfiler);
+  const modelesImage = profilerActif ? new Map() : null;
+  const compterModele = (nom, triParInst, nbInst) => {
+    if (!modelesImage || !nom) return;
+    const e = modelesImage.get(nom) ?? { nom, trianglesParInstance: 0, instances: 0, trianglesTotaux: 0 };
+    e.trianglesParInstance += triParInst;
+    e.instances = Math.max(e.instances, nbInst);
+    e.trianglesTotaux += triParInst * nbInst;
+    modelesImage.set(nom, e);
+  };
+  // @mesures:fin
   m.drainerEnvoisGpu();
   const liste = evaluerZonesWeb(m, etat, options, listeBrute);
   const ratio = window.devicePixelRatio || 1;
@@ -1622,6 +1743,47 @@ function dessiner(m, etat, options, listeBrute, toile) {
     }
   }
 
+  // La matière (palier R1) : null pour un matériau sans lueur, occlusion, alpha, double face ni UV déplacées, qui garde
+  // les programmes d'avant. Sinon les ${TAILLE_MATIERE} vec4 du programme « matière », son mode d'alpha et ses textures.
+  const matiereMain = (mat, couleurLin, zone) => {
+    if (!estMatiereMain(mat)) return null;
+    const mx = m.preparerMatiere();
+    const force = Math.max(0, nombre(mat.lu, 0));
+    const lumiere = mat.lc !== undefined ? lineaire(mat.lc, couleurLin) : couleurLin;
+    const transparence = mat.tr !== undefined ? clamp(nombre(mat.tr, 0), 0, 1) : 0;
+    const rep = mat.rp !== undefined ? Math.max(0.0001, nombre(mat.rp, 1)) : 1;
+    const mode = mat.tr !== undefined ? 2 : mat.dc ? 1 : 0;
+    if (mat.t) m.acquerirRessource(zone, 'textures', mat.t);
+    const tex = mat.t ? m.texture(mat.t, mat.t, m.blanc, zone) : null;
+    return { mx, mode, doubleFace: true, tex, texLueur: null, occlusion: null, v: remplirMatiere({ rep, lueur: lumiere.map((c) => c * force), aTexLueur: false, forceOcclusion: 0, mode, seuil: mat.dc ? 0.5 : 0, alpha: 1 - transparence }) };
+  };
+  const matiereModele = (mat, adresse, modele, zone) => {
+    if (!estMatiereModele(mat)) return null;
+    const mx = m.preparerMatiere();
+    const image = (idx) => {
+      if (idx === undefined) return null;
+      const cle = adresse + '#image' + idx;
+      m.acquerirRessource(zone, 'textures', cle);
+      return m.texture(cle, modele.blobs[idx], m.blanc, zone);
+    };
+    const force = mat.forceLueur ?? 1;
+    const lueur = (mat.lueur ?? [0, 0, 0]).map((c) => c * force);
+    const mode = mat.alpha === 'melange' ? 2 : mat.alpha === 'decoupe' ? 1 : 0;
+    const aTexLueur = mat.lueur !== undefined && mat.textureLueur !== undefined;
+    return {
+      mx, mode, doubleFace: mat.doubleFace === true,
+      tex: image(mat.texture), texLueur: aTexLueur ? image(mat.textureLueur) : null, occlusion: image(mat.occlusion),
+      v: remplirMatiere({ rep: 1, transformations: mat.transformations, uv2: mat.uv2, lueur, aTexLueur, forceOcclusion: mat.occlusion !== undefined ? (mat.forceOcclusion ?? 1) : 0, mode, seuil: mode === 1 ? (mat.seuil ?? 0.5) : 0, alpha: mat.couleur?.[3] ?? 1 }),
+    };
+  };
+  /** La passe d'ombre d'un matériau découpé : l'alpha de son image et le seuil. */
+  const lierOmbreDecoupe = (uo, mt) => {
+    gl.uniform4fv(uo.uMatiere, mt.v);
+    gl.activeTexture(gl.TEXTURE0);
+    gl.bindTexture(gl.TEXTURE_2D, mt.tex ?? m.blanc);
+    gl.uniform1i(uo.uTexture, 0);
+  };
+
   // Passe profondeur des ombres (3 cascades) : exécutée uniquement si le soleil demande « ombres ».
   let cascades = null;
   if (soleil?.om) {
@@ -1651,12 +1813,18 @@ function dessiner(m, etat, options, listeBrute, toile) {
         const rotation = (f.ph === 'mobile' && etat.monde?.orientation(f)) || quaternionDe(nombre(f.rx), nombre(f.ry), nombre(f.rz));
         const e = nombre(f.e, 1);
         if (f.g === 'cube' || f.g === 'sphere' || f.g === 'plan') {
-          const uo = utiliserOmbre(m.ombre);
+          // Un transparent ne projette pas d'ombre ; un matériau découpé la découpe comme son image.
+          const mt = matiereMain(f.mat ? etat.materiaux?.[f.mat] : undefined, [1, 1, 1], f.$z ?? '__global__');
+          if (mt && mt.mode === 2) continue;
+          const decoupe = mt && mt.v[46] > 0;
+          const uo = utiliserOmbre(decoupe ? mt.mx.ombre : m.ombre);
+          if (decoupe) lierOmbreDecoupe(uo, mt);
           const taille = f.g === 'sphere' ? [2 * nombre(f.r, 1), 2 * nombre(f.r, 1), 2 * nombre(f.r, 1)] : [nombre(f.l, 1), f.g === 'plan' ? 1 : nombre(f.h, 1), nombre(f.p, 1)];
           gl.uniformMatrix4fv(uo.uModele, false, depuisTRS(position, rotation, taille.map((t) => t * e)));
-          const g = m.geometries[f.g];
+          const g = mt ? m.geometrieR1(f.g) : m.geometries[f.g];
           gl.bindVertexArray(g.vao);
           gl.drawElements(gl.TRIANGLES, g.n, gl.UNSIGNED_INT, 0);
+          appels++; triangles += g.n / 3; // @mesures
         } else if (f.g === 'terrain') {
           const infoT = tuilesParTerrain.get(f);
           if (!infoT) continue;
@@ -1671,6 +1839,7 @@ function dessiner(m, etat, options, listeBrute, toile) {
             const g = tuile.lods[lodIdx];
             gl.bindVertexArray(g.vao);
             gl.drawElements(gl.TRIANGLES, g.nSurface, gl.UNSIGNED_INT, 0);
+            appels++; triangles += g.nSurface / 3; // @mesures
           }
           gl.disable(gl.CULL_FACE);
         } else if ((f.g === 'mod' || f.g === 'veh') && f.m) {
@@ -1682,19 +1851,25 @@ function dessiner(m, etat, options, listeBrute, toile) {
             if (noeud.maillage === undefined) return;
             modele.primitives[noeud.maillage].forEach((p, kk) => {
               const estPeau = noeud.peau !== undefined && p.J && p.W;
-              const cle = adresse + '#' + noeud.maillage + '#' + kk + (estPeau ? '#peau' : '');
+              const mt = matiereModele(modele.materiaux[p.materiau], adresse, modele, f.$z ?? '__global__');
+              if (mt && mt.mode === 2) return;
+              const decoupe = mt && mt.v[46] > 0;
+              const cle = adresse + '#' + noeud.maillage + '#' + kk + (estPeau ? '#peau' : '') + (mt ? '#r1' : '');
               let t = m.tampons.get(cle);
-              if (!t) { t = tamponDe(gl, estPeau ? { p: p.P, n: p.N, u: p.U, i: p.I, j: p.J, w: p.W } : { p: p.P, n: p.N, u: p.U, i: p.I }); m.tampons.set(cle, t); }
+              if (!t) { t = tamponDe(gl, estPeau ? { p: p.P, n: p.N, u: p.U, i: p.I, j: p.J, w: p.W, u4: mt ? uv4De(p.U, p.U2) : undefined } : { p: p.P, n: p.N, u: p.U, i: p.I, u4: mt ? uv4De(p.U, p.U2) : undefined }); m.tampons.set(cle, t); }
               if (estPeau) {
-                const uo = utiliserOmbre(m.ombrePeau);
+                const uo = utiliserOmbre(decoupe ? mt.mx.ombrePeau : m.ombrePeau);
+                if (decoupe) lierOmbreDecoupe(uo, mt);
                 envoyerOs(modele, noeud.peau, mondes);
                 gl.uniformMatrix4fv(uo.uModele, false, racine);
               } else {
-                const uo = utiliserOmbre(m.ombre);
+                const uo = utiliserOmbre(decoupe ? mt.mx.ombre : m.ombre);
+                if (decoupe) lierOmbreDecoupe(uo, mt);
                 gl.uniformMatrix4fv(uo.uModele, false, multiplier(racine, mondes[i]));
               }
               gl.bindVertexArray(t.vao);
               gl.drawElements(gl.TRIANGLES, t.n, gl.UNSIGNED_INT, 0);
+              appels++; triangles += t.n / 3; // @mesures
             });
           });
         } else if (f.g === 'mods') {
@@ -1702,16 +1877,21 @@ function dessiner(m, etat, options, listeBrute, toile) {
           if (!info) continue;
           const tracerOmbreLot = (mod, adr, mondes, gpu) => {
             if (!mod || !gpu.vbo || gpu.nb <= 0) return;
-            const uo = utiliserOmbre(m.ombreInst);
             mod.noeuds.forEach((noeud, i) => {
               if (noeud.maillage === undefined) return;
-              gl.uniformMatrix4fv(uo.uModele, false, mondes[i]);
               mod.primitives[noeud.maillage].forEach((p, kk) => {
-                const cle = adr + '#' + noeud.maillage + '#' + kk + '#inst';
+                const mt = matiereModele(mod.materiaux[p.materiau], adr, mod, f.$z ?? '__global__');
+                if (mt && mt.mode === 2) return;
+                const decoupe = mt && mt.v[46] > 0;
+                const uo = utiliserOmbre(decoupe ? mt.mx.ombreInst : m.ombreInst);
+                if (decoupe) lierOmbreDecoupe(uo, mt);
+                gl.uniformMatrix4fv(uo.uModele, false, mondes[i]);
+                const cle = adr + '#' + noeud.maillage + '#' + kk + '#inst' + (mt ? '#r1' : '');
                 let t = m.tampons.get(cle);
-                if (!t) { t = tamponDe(gl, { p: p.P, n: p.N, u: p.U, i: p.I }); m.tampons.set(cle, t); }
+                if (!t) { t = tamponDe(gl, { p: p.P, n: p.N, u: p.U, i: p.I, u4: mt ? uv4De(p.U, p.U2) : undefined }); m.tampons.set(cle, t); }
                 lierVboInstances(gl, t, gpu.vbo);
                 gl.drawElementsInstanced(gl.TRIANGLES, t.n, gl.UNSIGNED_INT, 0, gpu.nb);
+                appels++; triangles += (t.n / 3) * gpu.nb; // @mesures
               });
             });
           };
@@ -1747,6 +1927,7 @@ function dessiner(m, etat, options, listeBrute, toile) {
     gl.uniform1i(uc.uCielCube, 2);
     gl.bindVertexArray(null);
     gl.drawArrays(gl.TRIANGLES, 0, 3);
+    appels++; triangles += 1; // @mesures
   }
   // Les deux faces sont dessinées (la normale se retourne derrière) : un modèle mal orienté reste entier.
   gl.enable(gl.DEPTH_TEST);
@@ -1806,9 +1987,25 @@ function dessiner(m, etat, options, listeBrute, toile) {
         gl.uniform1i(u.uTexturePente, 5);
         gl.uniform1i(u.uReliefPente, 6);
         gl.uniform1i(u.uCarteRugositePente, 7);
+        // Les programmes « matière » (R1) : l'image de la lueur (unité 8) et l'occlusion cuite (unité 9).
+        if (u.uMatiere) {
+          gl.uniform1i(u.uTextureLueur, 8);
+          gl.uniform1i(u.uOcclusion, 9);
+        }
       }
       return u;
     };
+    const lierMatiere = (u, mt) => {
+      gl.uniform4fv(u.uMatiere, mt.v);
+      gl.activeTexture(gl.TEXTURE8);
+      gl.bindTexture(gl.TEXTURE_2D, mt.texLueur ?? m.blanc);
+      gl.activeTexture(gl.TEXTURE9);
+      gl.bindTexture(gl.TEXTURE_2D, mt.occlusion ?? m.blanc);
+      gl.activeTexture(gl.TEXTURE0);
+    };
+    // Les transparents de cette passe : dessinés après les opaques, triés (vide pour une scène sans transparence).
+    const transparents = [];
+    const distanceA = (p) => Math.hypot(p[0] - oeil[0], p[1] - oeil[1], p[2] - oeil[2]);
     const materiau = (u, couleur, metal, rugosite, tex, opts = null) => {
       gl.uniform4fv(u.uCouleur, [...couleur, 1]);
       gl.uniform1f(u.uMetal, Math.max(0, Math.min(1, metal)));
@@ -1864,16 +2061,24 @@ function dessiner(m, etat, options, listeBrute, toile) {
       const e = nombre(f.e, 1);
       const recoitOmbre = f.so ? 0 : 1;
       if (f.g === 'cube' || f.g === 'sphere' || f.g === 'plan') {
-        const u = utiliserFormes(m.formes);
-        gl.uniform1f(u.uRecoitOmbre, recoitOmbre);
         const taille = f.g === 'sphere' ? [2 * nombre(f.r, 1), 2 * nombre(f.r, 1), 2 * nombre(f.r, 1)] : [nombre(f.l, 1), f.g === 'plan' ? 1 : nombre(f.h, 1), nombre(f.p, 1)];
-        placer(u, depuisTRS(position, rotation, taille.map((t) => t * e)));
+        const placement = depuisTRS(position, rotation, taille.map((t) => t * e));
         const mat = f.mat ? etat.materiaux?.[f.mat] : undefined;
         const rm = resoudreMat(mat, f.c, f.$z ?? '__global__');
-        materiau(u, rm.couleur, rm.metal, rm.rugosite, rm.tex, rm);
-        const g = m.geometries[f.g];
-        gl.bindVertexArray(g.vao);
-        gl.drawElements(gl.TRIANGLES, g.n, gl.UNSIGNED_INT, 0);
+        const mt = matiereMain(mat, rm.couleur, f.$z ?? '__global__');
+        const tracerForme = () => {
+          const u = utiliserFormes(mt ? mt.mx.formes : m.formes);
+          gl.uniform1f(u.uRecoitOmbre, recoitOmbre);
+          placer(u, placement);
+          materiau(u, rm.couleur, rm.metal, rm.rugosite, rm.tex, rm);
+          if (mt) lierMatiere(u, mt);
+          const g = mt ? m.geometrieR1(f.g) : m.geometries[f.g];
+          gl.bindVertexArray(g.vao);
+          gl.drawElements(gl.TRIANGLES, g.n, gl.UNSIGNED_INT, 0);
+          appels++; triangles += g.n / 3; // @mesures
+        };
+        if (mt && mt.mode === 2) transparents.push({ d: distanceA(position), doubleFace: mt.doubleFace, dessiner: tracerForme });
+        else tracerForme();
       } else if (f.g === 'terrain') {
         const infoT = tuilesParTerrain.get(f);
         if (!infoT) continue;
@@ -1895,6 +2100,7 @@ function dessiner(m, etat, options, listeBrute, toile) {
           const g = tuile.lods[lodIdx];
           gl.bindVertexArray(g.vao);
           gl.drawElements(gl.TRIANGLES, g.n, gl.UNSIGNED_INT, 0);
+          appels++; triangles += g.n / 3; // @mesures
         }
         gl.disable(gl.CULL_FACE);
       } else if ((f.g === 'mod' || f.g === 'veh') && f.m) {
@@ -1906,21 +2112,22 @@ function dessiner(m, etat, options, listeBrute, toile) {
           if (noeud.maillage === undefined) return;
           modele.primitives[noeud.maillage].forEach((p, k) => {
             const estPeau = noeud.peau !== undefined && p.J && p.W;
-            const cle = adresse + '#' + noeud.maillage + '#' + k + (estPeau ? '#peau' : '');
-            let t = m.tampons.get(cle);
-            if (!t) { t = tamponDe(gl, estPeau ? { p: p.P, n: p.N, u: p.U, i: p.I, j: p.J, w: p.W } : { p: p.P, n: p.N, u: p.U, i: p.I }); m.tampons.set(cle, t); }
             const zProp = f.$z ?? '__global__';
+            const mat = modele.materiaux[p.materiau];
+            const mt = matiereModele(mat, adresse, modele, zProp);
+            const cle = adresse + '#' + noeud.maillage + '#' + k + (estPeau ? '#peau' : '') + (mt ? '#r1' : '');
+            let t = m.tampons.get(cle);
+            if (!t) { t = tamponDe(gl, estPeau ? { p: p.P, n: p.N, u: p.U, i: p.I, j: p.J, w: p.W, u4: mt ? uv4De(p.U, p.U2) : undefined } : { p: p.P, n: p.N, u: p.U, i: p.I, u4: mt ? uv4De(p.U, p.U2) : undefined }); m.tampons.set(cle, t); }
             m.acquerirRessource(zProp, 'tampons', cle);
-            const u = utiliserFormes(estPeau ? m.formesPeau : m.formes);
+            const placement = estPeau ? racine : multiplier(racine, mondes[i]);
+            const tracerPrimitive = () => {
+            const u = utiliserFormes(estPeau ? (mt ? mt.mx.formesPeau : m.formesPeau) : (mt ? mt.mx.formes : m.formes));
             gl.uniform1f(u.uRecoitOmbre, recoitOmbre);
             if (estPeau) {
               // Peau GPU : les sommets statiques sont déformés sur la carte graphique par l'UBO d'os.
               envoyerOs(modele, noeud.peau, mondes);
-              placer(u, racine);
-            } else {
-              placer(u, multiplier(racine, mondes[i]));
             }
-            const mat = modele.materiaux[p.materiau];
+            placer(u, placement);
             const c = mat ? mat.couleur : [0.8, 0.8, 0.8, 1];
             const cleTex = mat && mat.texture !== undefined ? adresse + '#image' + mat.texture : null;
             const cleRel = mat && mat.relief !== undefined ? adresse + '#image' + mat.relief : null;
@@ -1932,8 +2139,13 @@ function dessiner(m, etat, options, listeBrute, toile) {
             const relMod = cleRel ? m.texture(cleRel, modele.blobs[mat.relief], m.normaleNeutre, zProp) : undefined;
             const rugMod = cleRug ? m.texture(cleRug, modele.blobs[mat.carteRugosite], m.blanc, zProp) : undefined;
             materiau(u, [c[0], c[1], c[2]], mat ? mat.metal : 0, mat ? mat.rugosite : 0.5, texMod, { relief: relMod, carteRug: rugMod, rep: 1 });
+            if (mt) lierMatiere(u, mt);
             gl.bindVertexArray(t.vao);
             gl.drawElements(gl.TRIANGLES, t.n, gl.UNSIGNED_INT, 0);
+            appels++; triangles += t.n / 3; compterModele(adresse, t.n / 3, 1); // @mesures
+            };
+            if (mt && mt.mode === 2) transparents.push({ d: distanceA(placerPoint(placement, centrePrimitive(p))), doubleFace: mt.doubleFace, dessiner: tracerPrimitive });
+            else tracerPrimitive();
           });
         });
       } else if (f.g === 'mods') {
@@ -1941,18 +2153,20 @@ function dessiner(m, etat, options, listeBrute, toile) {
         if (!info) continue;
         const tracerLot = (mod, adr, mondes, gpu) => {
           if (!mod || !gpu.vbo || gpu.nb <= 0) return;
-          const u = utiliserFormes(m.formesInst);
-          gl.uniform1f(u.uRecoitOmbre, recoitOmbre);
           mod.noeuds.forEach((noeud, i) => {
             if (noeud.maillage === undefined) return;
-            placer(u, mondes[i]);
             mod.primitives[noeud.maillage].forEach((p, k) => {
-              const cle = adr + '#' + noeud.maillage + '#' + k + '#inst';
-              let t = m.tampons.get(cle);
-              if (!t) { t = tamponDe(gl, { p: p.P, n: p.N, u: p.U, i: p.I }); m.tampons.set(cle, t); }
               const zProp = f.$z ?? '__global__';
-              m.acquerirRessource(zProp, 'tampons', cle);
               const mat = mod.materiaux[p.materiau];
+              const mt = matiereModele(mat, adr, mod, zProp);
+              const cle = adr + '#' + noeud.maillage + '#' + k + '#inst' + (mt ? '#r1' : '');
+              let t = m.tampons.get(cle);
+              if (!t) { t = tamponDe(gl, { p: p.P, n: p.N, u: p.U, i: p.I, u4: mt ? uv4De(p.U, p.U2) : undefined }); m.tampons.set(cle, t); }
+              m.acquerirRessource(zProp, 'tampons', cle);
+              const tracerInstances = () => {
+              const u = utiliserFormes(mt ? mt.mx.formesInst : m.formesInst);
+              gl.uniform1f(u.uRecoitOmbre, recoitOmbre);
+              placer(u, mondes[i]);
               const c = mat ? mat.couleur : [0.8, 0.8, 0.8, 1];
               const cleTex = mat && mat.texture !== undefined ? adr + '#image' + mat.texture : null;
               const cleRel = mat && mat.relief !== undefined ? adr + '#image' + mat.relief : null;
@@ -1964,8 +2178,14 @@ function dessiner(m, etat, options, listeBrute, toile) {
               const relMod = cleRel ? m.texture(cleRel, mod.blobs[mat.relief], m.normaleNeutre, zProp) : undefined;
               const rugMod = cleRug ? m.texture(cleRug, mod.blobs[mat.carteRugosite], m.blanc, zProp) : undefined;
               materiau(u, [c[0], c[1], c[2]], mat ? mat.metal : 0, mat ? mat.rugosite : 0.5, texMod, { relief: relMod, carteRug: rugMod, rep: 1 });
+              if (mt) lierMatiere(u, mt);
               lierVboInstances(gl, t, gpu.vbo);
               gl.drawElementsInstanced(gl.TRIANGLES, t.n, gl.UNSIGNED_INT, 0, gpu.nb);
+              appels++; triangles += (t.n / 3) * gpu.nb; compterModele(adr, t.n / 3, gpu.nb); // @mesures
+              };
+              // Un lot transparent est trié d'un bloc, à la place de sa forme (ses instances ne sont pas triées entre elles).
+              if (mt && mt.mode === 2) transparents.push({ d: distanceA(position), doubleFace: mt.doubleFace, dessiner: tracerInstances });
+              else tracerInstances();
             });
           });
         };
@@ -1989,9 +2209,39 @@ function dessiner(m, etat, options, listeBrute, toile) {
         if (!signalees.has('natif!' + f.n)) { signalees.add('natif!' + f.n); signalerErreur(erreur); }
       }
     }
+    // Les transparents (palier R1) : après les opaques et les dessins écrits à la main, du plus loin au plus proche,
+    // mélangés, sans écrire la profondeur. Une face double dessine son dos avant sa face. Rien à faire sans eux.
+    if (transparents.length) {
+      trierTransparents(transparents);
+      progActif = null;
+      gl.enable(gl.DEPTH_TEST);
+      gl.enable(gl.BLEND);
+      gl.blendFuncSeparate(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA, gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
+      gl.depthMask(false);
+      gl.enable(gl.CULL_FACE);
+      for (const t of transparents) {
+        if (t.doubleFace) {
+          gl.cullFace(gl.FRONT);
+          t.dessiner();
+        }
+        gl.cullFace(gl.BACK);
+        t.dessiner();
+      }
+      gl.disable(gl.CULL_FACE);
+      gl.depthMask(true);
+      gl.disable(gl.BLEND);
+      gl.bindVertexArray(null);
+    }
   };
   passeCouleur(etat.vueProjection, camera.oeil, true);
   dessinerVuesDessus(m, liste, listeBrute, toile, largeur, hauteur, fond, passeCouleur);
+  // @mesures:debut
+  if (options.mesurer) {
+    const dessinMs = (typeof performance !== 'undefined' ? performance.now() : Date.now()) - tDessin;
+    enregistrerImageMesures(options.id, { dessinMs, appels, triangles, texturesOctets: m.texturesOctets() });
+    if (profilerActif) enregistrerActifsMesures(options.id, [...modelesImage.values()], [...m.taillesTextures.values()]);
+  }
+  // @mesures:fin
 }
 
 /** Les boîtes posées qui font l'étendue d'une scène (la vue de dessus sans « qui suit » ni hauteur). */
@@ -2169,6 +2419,7 @@ export function scene3dHumalis(toile, options) {
   const poses = new Map();
   const entree = { etat, options, poses };
   scenes.add(entree);
+  const retirerBandeau = options.bandeauMesures ? attacherBandeauMesures(toile, options.id, options.placeMesures) : undefined; // @mesures
   let liste = [];
   let sonsLus = [];
   let aDuSon = false;
@@ -2256,6 +2507,7 @@ export function scene3dHumalis(toile, options) {
   toile.addEventListener('webglcontextlost', (e) => { e.preventDefault(); m = undefined; });
   toile.addEventListener('webglcontextrestored', () => redessiner());
   nettoyer(() => {
+    retirerBandeau?.(); // @mesures
     scenes.delete(entree);
     sonsScene3d(idSon, undefined);
     m?.detruireTout();
@@ -2275,7 +2527,18 @@ export function scene3dHumalis(toile, options) {
   .replaceAll(JSON.stringify('§OMBRE_SOMMETS§'), JSON.stringify(GLSL_OMBRE_SOMMETS))
   .replaceAll(JSON.stringify('§OMBRE_SOMMETS_PEAU§'), JSON.stringify(GLSL_OMBRE_SOMMETS_PEAU))
   .replaceAll(JSON.stringify('§OMBRE_SOMMETS_INSTANCES§'), JSON.stringify(GLSL_OMBRE_SOMMETS_INSTANCES))
-  .replaceAll(JSON.stringify('§OMBRE_PIXELS§'), JSON.stringify(GLSL_OMBRE_PIXELS));
+  .replaceAll(JSON.stringify('§OMBRE_PIXELS§'), JSON.stringify(GLSL_OMBRE_PIXELS))
+  .replaceAll(JSON.stringify('§SOMMETS_R1§'), JSON.stringify(GLSL_SOMMETS_R1))
+  .replaceAll(JSON.stringify('§SOMMETS_PEAU_R1§'), JSON.stringify(GLSL_SOMMETS_PEAU_R1))
+  .replaceAll(JSON.stringify('§SOMMETS_INSTANCES_R1§'), JSON.stringify(GLSL_SOMMETS_INSTANCES_R1))
+  .replaceAll(JSON.stringify('§PIXELS_R1§'), JSON.stringify(GLSL_PIXELS_R1))
+  .replaceAll(JSON.stringify('§OMBRE_SOMMETS_DECOUPE§'), JSON.stringify(GLSL_OMBRE_SOMMETS_DECOUPE))
+  .replaceAll(JSON.stringify('§OMBRE_SOMMETS_PEAU_DECOUPE§'), JSON.stringify(GLSL_OMBRE_SOMMETS_PEAU_DECOUPE))
+  .replaceAll(JSON.stringify('§OMBRE_SOMMETS_INSTANCES_DECOUPE§'), JSON.stringify(GLSL_OMBRE_SOMMETS_INSTANCES_DECOUPE))
+  .replaceAll(JSON.stringify('§OMBRE_PIXELS_DECOUPE§'), JSON.stringify(GLSL_OMBRE_PIXELS_DECOUPE));
+
+export const JEUX3D_JS = filtrerMesures(JEUX3D_JS_SOURCE, false);
+export const jeux3dJs = (avecMesures = false): string => filtrerMesures(JEUX3D_JS_SOURCE, avecMesures);
 
 // ─── Les formes 3d en JavaScript ───
 
@@ -2382,7 +2645,7 @@ export function formes3dJs(corps: NoeudVue[], t: TraduireJs, racine: '/' | '' = 
   return `[${morceaux.join(', ')}]`;
 }
 
-/** Les matériaux d'une scène 3d : { nom: { c, m, r, t, rl, rg, rp } }, relus avec ses formes. */
+/** Les matériaux d'une scène 3d : { nom: { c, m, r, t, rl, rg, rp, lu, lc, tr, dc } }, relus avec ses formes. */
 function cheminTextureJs(chemin: string, racine: '/' | ''): string {
   return chaine(/^([a-z][a-z0-9+.-]*:|\/)/i.test(chemin) ? chemin : `${racine}images/${nomDeLaCopie(chemin)}`);
 }
@@ -2395,6 +2658,10 @@ function materiauxJs(materiaux: MateriauRI[] | undefined, t: TraduireJs, racine:
     m.relief !== undefined ? `rl: ${cheminTextureJs(m.relief, racine)}` : '',
     m.carteRugosite !== undefined ? `rg: ${cheminTextureJs(m.carteRugosite, racine)}` : '',
     m.repetition ? `rp: ${t.x(m.repetition)}` : '',
+    m.lueur ? `lu: ${t.x(m.lueur)}` : '',
+    m.couleurLueur ? `lc: ${t.x(m.couleurLueur)}` : '',
+    m.transparence ? `tr: ${t.x(m.transparence)}` : '',
+    m.decoupe ? 'dc: true' : '',
   ].filter(Boolean).join(', ')} }`).join(', ')} }`;
 }
 
@@ -2404,7 +2671,7 @@ export function litLaSouris(texte: string): boolean {
 }
 
 /** La scène 3d en appel de `scene3dHumalis`. */
-export function reglagesScene3dJs(scene: SceneRI, t: TraduireJs, extra: { boucle: boolean; description: string; souris: boolean }, racine: '/' | '' = '/'): string {
+export function reglagesScene3dJs(scene: SceneRI, t: TraduireJs, extra: { boucle: boolean; description: string; souris: boolean; mesurer?: boolean; bandeauMesures?: boolean; placeMesures?: string }, racine: '/' | '' = '/'): string {
   return [
     `id: ${chaine(scene.id)}`,
     `racine: ${chaine(racine)}`,
@@ -2415,6 +2682,8 @@ export function reglagesScene3dJs(scene: SceneRI, t: TraduireJs, extra: { boucle
     ...(scene.ciel ? ['ciel: true'] : []),
     ...(extra.boucle ? ['boucle: true'] : []),
     ...(extra.souris ? ['capturer: true'] : []),
+    ...(extra.mesurer ? ['mesurer: true'] : []),
+    ...(extra.bandeauMesures ? ['bandeauMesures: true', `placeMesures: ${chaine(extra.placeMesures ?? 'haut-droite')}`] : []),
     // Niveau 4 : le monde de la physique (Jolt), sa gravité relue à chaque pas.
     ...(scene.physique ? [`monde: mondePhysique(() => ${scene.gravite ? t.x(scene.gravite) : '9.81'})`] : []),
     `get materiaux() { return ${materiauxJs(scene.materiaux, t, racine)}; }`,
