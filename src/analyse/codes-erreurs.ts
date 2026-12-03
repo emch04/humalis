@@ -1543,6 +1543,7 @@ export const CODES_DES_GABARITS: readonly (readonly [string, string])[] = [
   ["la place d’un décor est faite de nombres écrits (le décor est posé à la compilation) : decor \"…\" a 0, 0, 0", "HUM-1561"],
   ["ce décor est déjà posé à cette place (ligne 0) : retirez une des deux lignes, ou donnez-lui une autre place.", "HUM-1562"],
   ["«…» lit un fichier du jeu à la compilation : écrivez-le dans la page, pas dans une fonction.", "HUM-1563"],
+  ["le nom «…» ne donne aucune adresse : un service nomme son dossier, ses variables d'environnement et l'adresse de sa documentation (/documentation/…), écrits en lettres latines et en chiffres. Donnez-lui un nom qui en contient, par exemple serveur \"…\".", "HUM-1564"],
 ];
 
 export const CODES_DES_MOTIFS: readonly (readonly [string, string])[] = [
@@ -2875,6 +2876,7 @@ export const CODES_DES_MOTIFS: readonly (readonly [string, string])[] = [
   ["la pente maximale va de", "HUM-1476"],
   ["avec hauteur 120 metres", "HUM-1484"],
   ["attend le code en texte", "HUM-1543"],
+  ["ne donne aucune adresse", "HUM-1564"],
   ["la rangée a 1 cellules", "HUM-0007"],
   ["niveau d’un sous-titre", "HUM-0021"],
   ["s'applique à une liste", "HUM-0109"],

@@ -6,8 +6,15 @@
  *
  * Un petit programme Node, sans aucune dépendance (node:http). Celui qui préfère son propre relais le peut : la table
  * des chemins est écrite dans le LISEZMOI.
+ *
+ * La documentation de l'API (décidée par le responsable le 3 décembre 2026) : chaque service garde la sienne
+ * (/openapi.json, /documentation) ; le relais l'expose à /documentation/<service> et /openapi/<service>.json, et sert
+ * à /documentation une page d'accueil, écrite à la compilation, qui liste les services documentés. Les adresses sont
+ * vérifiées ici : une adresse mal formée ou inconnue répond 404 sans rien demander à un service, une autre méthode
+ * que GET ou HEAD répond 405. Les droits (« pour admin ») restent ceux du service, qui reçoit le cookie.
  */
 import type { ServeurRI } from '../../ri/types.js';
+import { CSP_DOCUMENTATION, pageAccueilDocumentation, servicesDocumentes } from './openapi.js';
 import { variableDuService } from './services.js';
 
 /** Chaque début de chemin et son service, du plus précis au moins précis. */
@@ -33,6 +40,7 @@ export function tableDesChemins(serveurs: ServeurRI[]): { chemin: string; servic
 export function fichiersEntree(serveurs: ServeurRI[]): Map<string, string> {
   const table = tableDesChemins(serveurs);
   const services = serveurs.map((s) => s.nom);
+  const documentes = servicesDocumentes(serveurs);
   const fichiers = new Map<string, string>();
   fichiers.set(
     'package.json',
@@ -63,6 +71,28 @@ for (const [nom, adresse] of Object.entries(ADRESSES)) {
 }
 
 const DERRIERE_UN_RELAIS = Number(process.env.HUMALIS_RELAIS) > 0;
+
+/** Les services documentés (« documentation de l'api ») : leur adresse ici, et leur nom. */
+const DOCUMENTATION = ${JSON.stringify(documentes.map((d) => ({ adresse: d.adresse, service: d.nom })), null, 2)};
+/** La page d'accueil de la documentation, écrite à la compilation, sans script. */
+const PAGE_DOCUMENTATION = ${JSON.stringify(documentes.length ? pageAccueilDocumentation(documentes) : '')};
+const CSP_DOCUMENTATION = ${JSON.stringify(CSP_DOCUMENTATION)};
+
+/**
+ * Une adresse de la documentation : l'accueil, la page ou le document d'un service (à demander au service, à ses
+ * propres adresses), ou une adresse inconnue (404). Rien quand le chemin n'en est pas une, ou sans service documenté.
+ */
+const documentation = (chemin) => {
+  if (DOCUMENTATION.length === 0) return null;
+  const adresse = chemin.replace(/\/$/, '').toLowerCase();
+  if (adresse === '/documentation') return { accueil: true };
+  if (adresse !== '/openapi.json' && !adresse.startsWith('/documentation/') && !adresse.startsWith('/openapi/')) return null;
+  const page = /^\/documentation\/([a-z0-9]+(?:-[a-z0-9]+)*)$/.exec(adresse);
+  const schema = /^\/openapi\/([a-z0-9]+(?:-[a-z0-9]+)*)\.json$/.exec(adresse);
+  const ligne = DOCUMENTATION.find((d) => d.adresse === (page ?? schema)?.[1]);
+  if (!ligne) return { inconnue: true };
+  return { service: ligne.service, chemin: schema ? '/openapi.json' : '/documentation' };
+};
 
 const destination = (chemin) => {
   const ligne = TABLE.find((l) => chemin === l.chemin || chemin.startsWith(l.chemin + '/') || chemin.startsWith(l.chemin + '?'));
@@ -100,13 +130,37 @@ const serveur = createServer((req, res) => {
     });
     return;
   }
+  const lue = documentation(chemin);
+  if (lue) {
+    if (req.method !== 'GET' && req.method !== 'HEAD') {
+      res.writeHead(405, { 'content-type': 'application/json', allow: 'GET, HEAD' }).end(JSON.stringify({ erreur: "la documentation ne répond qu'aux lectures (GET, HEAD)" }));
+      return;
+    }
+    if (lue.inconnue) {
+      res.writeHead(404, { 'content-type': 'application/json' }).end(JSON.stringify({ erreur: 'aucun service documenté à cette adresse' }));
+      return;
+    }
+    if (lue.accueil) {
+      res.writeHead(200, { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'no-store', 'x-content-type-options': 'nosniff', 'content-security-policy': CSP_DOCUMENTATION });
+      res.end(req.method === 'HEAD' ? undefined : PAGE_DOCUMENTATION);
+      return;
+    }
+    // Le service sert sa documentation à ses propres adresses, avec ses droits (il reçoit le cookie).
+    transmettre(req, res, new URL(ADRESSES[lue.service]), lue.chemin);
+    return;
+  }
   const cible = destination(chemin);
   if (!cible) {
     res.writeHead(404, { 'content-type': 'application/json' }).end(JSON.stringify({ erreur: 'aucun service ne sert cette adresse' }));
     return;
   }
+  transmettre(req, res, cible, req.url);
+});
+
+/** La requête passée au service, à l'adresse donnée ; la réponse revient telle quelle. */
+function transmettre(req, res, cible, adresse) {
   const envoi = (cible.protocol === 'https:' ? requeteChiffree : request)(
-    { protocol: cible.protocol, hostname: cible.hostname, port: cible.port || (cible.protocol === 'https:' ? 443 : 80), method: req.method, path: (cible.pathname.replace(/\/+$/, '') || '') + req.url, headers: entetes(req, cible) },
+    { protocol: cible.protocol, hostname: cible.hostname, port: cible.port || (cible.protocol === 'https:' ? 443 : 80), method: req.method, path: (cible.pathname.replace(/\/+$/, '') || '') + adresse, headers: entetes(req, cible) },
     (reponse) => {
       res.writeHead(reponse.statusCode ?? 502, reponse.headers);
       // Une lecture « en direct » (text/event-stream) passe au fil de l'eau.
@@ -118,7 +172,7 @@ const serveur = createServer((req, res) => {
     else res.end();
   });
   req.pipe(envoi);
-});
+}
 
 // Seul un vrai WebSocket (GET, « Upgrade: websocket ») passe au service, avec les en-têtes d'une requête ordinaire :
 // l'adresse du visiteur ajoutée par ce relais. Une autre demande de changement de protocole recevait les en-têtes du
@@ -188,7 +242,18 @@ Ton propre relais peut la reprendre telle quelle (le chemin le plus précis d'ab
 ${table.map((l) => `| \`${l.chemin}\` | ${l.service} |`).join('\n')}
 
 \`/sante\` répond 200 quand chaque service répond prêt.
-`,
+${documentes.length ? `
+## La documentation de l'API
+
+Chaque service documenté garde la sienne (\`/openapi.json\`, \`/documentation\`) ; le relais l'expose ici :
+
+| Adresse | Service |
+| --- | --- |
+| \`/documentation\` | la page d'accueil, qui liste les services documentés |
+${documentes.map((d) => `| \`/documentation/${d.adresse}\`, \`/openapi/${d.adresse}.json\` | ${d.nom}${d.pourAdmin ? ' (réservée aux admins)' : ''} |`).join('\n')}
+
+Toute autre adresse sous \`/documentation/\` ou \`/openapi/\` répond 404 ; une autre méthode que GET ou HEAD, 405.
+` : ''}`,
   );
   return fichiers;
 }
