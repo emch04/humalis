@@ -149,17 +149,30 @@ internal static unsafe class MoteurSonHumalis
         r.Traiter(entrees[0], sorties[0], *nombreSorties);
     }
 
+    private static bool chargeurBranche;
+
+    /// <summary>Un .exe d'un seul fichier dépose miniaudio.dll dans un dossier que le chargeur de HexaGen ne regarde pas :
+    /// on lui passe le chargement de .NET, qui connaît ce dossier (et les autres emplacements habituels).</summary>
+    private static void BrancherChargeur()
+    {
+        if (chargeurBranche) return;
+        chargeurBranche = true;
+        HexaGen.Runtime.LibraryLoader.InterceptLibraryLoad += (string nom, out nint poignee) =>
+            NativeLibrary.TryLoad(nom, typeof(Son3dHumalis).Assembly, null, out poignee);
+    }
+
     public static bool Ouvrir()
     {
         if (ouvert) return true;
         if (enEchec) return false;
         try
         {
+            BrancherChargeur();
             moteur = (MaEngine*)NativeMemory.AllocZeroed((nuint)sizeof(MaEngine));
             var reglages = MiniAudio.EngineConfigInit();
             if (MiniAudio.EngineInit(&reglages, moteur) != MaResult.Success) { NativeMemory.Free(moteur); moteur = null; enEchec = true; return false; }
         }
-        catch (Exception e) when (e is DllNotFoundException or EntryPointNotFoundException or BadImageFormatException)
+        catch (Exception e) when (e is DllNotFoundException or EntryPointNotFoundException or BadImageFormatException or TypeInitializationException)
         {
             Debug.WriteLine($"Humalis : miniaudio est introuvable ({e.Message}).");
             enEchec = true;

@@ -332,6 +332,7 @@ using System.Text.Json;
 using System.Threading.Tasks;
 using System.Windows;
 using System.Windows.Automation;
+using System.Windows.Automation.Peers;
 using System.Windows.Controls;
 using System.Windows.Input;
 using System.Windows.Media;
@@ -468,7 +469,8 @@ public sealed class Hscene3dHumalis
                 foreach (var it in srcEl.EnumerateArray())
                 {
                     if (it.ValueKind != JsonValueKind.Array || it.GetArrayLength() < 7) continue;
-                    listeInst.Add(new Dictionary<string, object?>
+                    // Une Fiche (et non un simple dictionnaire) : V.Champ ne lit que les fiches.
+                    listeInst.Add(new Fiche
                     {
                         ["x"] = it[0].GetDouble(), ["y"] = it[1].GetDouble(), ["z"] = it[2].GetDouble(),
                         ["rx"] = it[3].GetDouble(), ["ry"] = it[4].GetDouble(), ["rz"] = it[5].GetDouble(),
@@ -1213,6 +1215,17 @@ public static class Camera3dHumalis
 public sealed class Scene3dHumalis : FrameworkElement
 {
     private const double Duree = 1000.0 / 60.0;
+
+    /// <summary>Pour le Narrateur : la scène est une image, nommée par sa description ; son image intérieure reste cachée.</summary>
+    protected override AutomationPeer OnCreateAutomationPeer() => new PairScene(this);
+    private sealed class PairScene : FrameworkElementAutomationPeer
+    {
+        public PairScene(FrameworkElement scene) : base(scene) { }
+        protected override AutomationControlType GetAutomationControlTypeCore() => AutomationControlType.Image;
+        protected override string GetClassNameCore() => "SceneHumalis";
+        protected override bool IsControlElementCore() => true;
+        protected override List<AutomationPeer>? GetChildrenCore() => null;
+    }
     private readonly double largeur, hauteur;
     private readonly bool ciel, capturer;
     private readonly Func<string>? fond;

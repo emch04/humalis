@@ -314,6 +314,17 @@ describe('Jeux 3D — 6C : un décor ne se décharge jamais, sur les quatre cibl
     expect(android).toMatch(/"zone", "morceau" -> if \(f\.toujours\)/);
     expect(windows).toMatch(/case "zone" or "morceau" when !f\.Toujours/);
   });
+
+  it('Windows : les instances d’un .hscene (« modeles … selon ») sont lues comme des fiches, à leur place', () => {
+    // Défaut vu dans la VM Windows le 3 déc. : rangées dans un simple dictionnaire, V.Champ (qui ne lit que les fiches)
+    // rendait 0 pour chaque place, et les douze sapins du bois s'empilaient à l'origine.
+    const { app, medias } = preparer();
+    const windows = [...genererProjetWindows(app, { nom: 'v', source: 'v.humalis', medias }).fichiers.values()].join('\n');
+    const lecteur = windows.slice(windows.indexOf('public sealed class Hscene3dHumalis'), windows.indexOf('return new Hscene3dHumalis(outFormes);'));
+    expect(lecteur).toMatch(/listeInst\.Add\(new Fiche\s*\{/);
+    expect(lecteur).not.toContain('new Dictionary<string, object?>');
+    expect(windows).toContain('if (objet is not Fiche f) return null;');
+  });
 });
 
 describe('Jeux 3D — 6C : l’exemple exemples/jeux/village/', () => {
