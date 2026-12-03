@@ -1,3 +1,4 @@
+import { defautsCs } from './salons.js';
 import { estOperationPersistance } from '../../analyse/persistance.js';
 import { nomDeLaCopie } from '../../ri/medias.js';
 /**
@@ -149,6 +150,8 @@ export class ExpressionsCs {
         return `Camera3dHumalis.ZoneChargee(${chaineCs(v.zone ?? '')})`;
       case 'repere':
         throw repereNonLu(v);
+      case 'mesures':
+        return `MesuresHumalis.FicheDe(${chaineCs(v.scene ?? '')})`;
       // Le niveau 5F : les chemins (Humalis/Navigation3D.cs).
       case 'chemin':
         return `NavigationHumalis.Chemin(${chaineCs(v.fichier ?? '')}, ${this.expr(v.gauche!)}, ${this.expr(v.droite!)})`;
@@ -330,6 +333,16 @@ export class ExpressionsCs {
         return '!SystemParameters.ClientAreaAnimation';
       case 'jeu':
         return this.valeurJeu(v);
+      // Le multijoueur (Humalis/Salons.cs).
+      case 'salon':
+        switch (v.operation) {
+          case 'joueurs': return `SalonHumalis.Joueurs(${defautsCs(v.typeValeur?.genre === 'liste' ? v.typeValeur.de : undefined)})`;
+          case 'connecte': return 'SalonHumalis.Connecte';
+          case 'code': return 'SalonHumalis.Code';
+          case 'evenement': return 'SalonHumalis.Evenement';
+          case 'expediteur': return 'SalonHumalis.Expediteur';
+        }
+        break;
       case 'gpu':
         return this.valeurGpu(v);
       case 'themeSombre':

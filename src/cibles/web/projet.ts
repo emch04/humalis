@@ -174,7 +174,7 @@ export function genererProjetWeb(application: Application, options: OptionsWeb):
   if (session) adresses.push('/auth/me');
 
   fichiers.set(MARQUE, `Projet produit par Humalis depuis ${options.source}.\nLe compilateur réécrit ce dossier à chaque compilation.\n`);
-  fichiers.set('package.json', packageJson(options.nom));
+  fichiers.set('package.json', packageJson(options.nom, application.site?.version));
   const bascule = changeLeTheme(application);
   // Avec une adresse par langue, la page arrive déjà dans sa langue : pas de choix à faire au chargement.
   fichiers.set('index.html', indexHtml(pages[0]?.page.titre ?? options.nom, modeParDefaut(application.theme), bascule, application.site, application.langues?.[0].code, application.adresseParLangue ? [] : application.langues?.map((l) => l.code)));
@@ -472,11 +472,11 @@ export function adressesDeRequetes(ecran: Ecran): string[] {
   return adresses;
 }
 
-function packageJson(nom: string): string {
+function packageJson(nom: string, version = '1.0.0'): string {
   return JSON.stringify(
     {
       name: simplifier(nom).replace(/_/g, '-') || 'application-humalis',
-      version: '1.0.0',
+      version,
       private: true,
       type: 'module',
       scripts: {

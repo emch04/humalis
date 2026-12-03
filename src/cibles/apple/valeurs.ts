@@ -1,3 +1,4 @@
+import { defautsSwift } from './salons.js';
 import { ELEMENT_XML } from '../../analyse/xml-archives.js';
 import { estOperationPersistance, TYPE_EMPLACEMENTS, TYPE_SUCCES } from '../../analyse/persistance.js';
 /**
@@ -539,6 +540,9 @@ export class Valeurs {
       case 'themeAutomatique':
         // Le choix gardé par l'appareil (Apparence est observée : la vue suit).
         return { code: '(Apparence.commun.mode == .automatique)', type: BOOLEEN, opt: false };
+      // Le multijoueur (Humalis/Salons.swift).
+      case 'salon':
+        return this.valeurSalon(valeur);
       case 'localeChargee': {
         const cache = this.expr(valeur.cache);
         const depart = this.expr(valeur.depart, attendu ?? cache.type);
@@ -1109,6 +1113,25 @@ export class Valeurs {
 
   // ─── Les jeux (src/cibles/apple/jeux.ts) ─────────────────────────────────
 
+  /** « joueurs du salon », « le salon est connecte », le code, l'événement reçu et son expéditeur (Humalis/Salons.swift). */
+  private valeurSalon(v: Extract<Valeur, { type: 'salon' }>): Expr {
+    switch (v.operation) {
+      case 'joueurs': {
+        const type: TypeValeur = v.typeValeur?.genre === 'liste' ? v.typeValeur : { genre: 'liste', de: INCONNU };
+        const element = type.de;
+        return { code: `SalonHumalis.partage.joueurs(${this.types.swift(element)}.self, defauts: ${defautsSwift(element)})`, type, opt: false };
+      }
+      case 'connecte':
+        return { code: 'SalonHumalis.partage.connecte', type: BOOLEEN, opt: false };
+      case 'code':
+        return { code: 'SalonHumalis.partage.code', type: TEXTE, opt: false };
+      case 'evenement':
+        return { code: 'SalonHumalis.partage.evenement', type: INCONNU, opt: false };
+      case 'expediteur':
+        return { code: 'SalonHumalis.partage.expediteur', type: TEXTE, opt: false };
+    }
+  }
+
   /** Une valeur lue pendant une partie : touches, manette, doigt, collisions (JeuHumalis, Humalis/Jeux.swift). */
   private valeurJeu(v: Extract<Valeur, { type: 'jeu' }>): Expr {
     this.portee.besoins.add('jeux');
@@ -1193,6 +1216,23 @@ export class Valeurs {
         const ressource = (v.fichier ?? '').replace(/[^A-Za-z0-9._-]/g, '_');
         const appel = `NavigationHumalis.chemin(${chaineSwift(ressource)}, ${this.place3d(this.expr(v.gauche!))}, ${this.place3d(this.expr(v.droite!))})`;
         return { code: `${appel}.map { ${this.types.swift(etape)}(${['x', 'y', 'z'].map((c) => `${champ(c)}: $0.${c}`).join(', ')}) }`, type, opt: false };
+      }
+      // Le niveau 6 : les mesures de la scène (Humalis/Mesures.swift).
+      case 'mesures': {
+        const champsMesures: [string, string][] = [
+          ['images_par_seconde', 'imagesParSeconde'],
+          ['duree_ms', 'dureeMs'],
+          ['logique_ms', 'logiqueMs'],
+          ['physique_ms', 'physiqueMs'],
+          ['dessin_ms', 'dessinMs'],
+          ['appels', 'appels'],
+          ['triangles', 'triangles'],
+          ['textures_mo', 'texturesMo'],
+        ];
+        const type: TypeValeur = { genre: 'fiche', champs: champsMesures.map(([nom]) => ({ nom, type: NOMBRE })) };
+        const champ = (nom: string) => this.types.champ(type, nom)?.swift ?? nomSwift(nom);
+        const appel = `MesuresHumalis.commun.lire(${chaineSwift(v.scene ?? '')})`;
+        return { code: `{ let m = ${appel}; return ${this.types.swift(type)}(${champsMesures.map(([h, s]) => `${champ(h)}: m.${s}`).join(', ')}) }()`, type, opt: false };
       }
     }
   }

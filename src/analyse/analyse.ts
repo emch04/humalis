@@ -1,6 +1,8 @@
 import { ELEMENT_XML, ENTREES_ARCHIVE, SIGNATURES_XML_ARCHIVES, estGzip } from './xml-archives.js';
 import { MELANGE_DECIMAL, OPERATIONS_DECIMALES, comparaisonsDecimales, estCalculEcrit, nombreEcritEnDecimal } from './decimaux-octets.js';
 import { analyserPersistance, DESTINATIONS_PARTIES, estOperationPersistance } from './persistance.js';
+import { actionsSalon, nomPartage, salonDeLaPage, TYPES_JOUEURS, typeDesJoueurs, verifierEvenementsSalons, verifierNomEvenement } from './salons.js';
+import type { ActionSalon, ValeurSalon } from '../parser/salons.js';
 import { estChargement, estEssaiPersistance } from '../parser/persistance.js';
 import { verifierFuseaux } from './fuseaux.js';
 import { verifierFonctionParallele } from './parallele.js';
@@ -340,6 +342,8 @@ export interface InfoFonction {
 
 /** Ce que les pages savent du serveur du même fichier (étape 4). */
 interface Liens {
+  /** Les salons des serveurs du fichier (nom → serveur), pour le multijoueur. */
+  salons?: Map<string, string>;
   /** Les sources (API existantes) du programme. */
   sources: Map<string, InfoSource>;
   serveur?: string;
@@ -561,6 +565,7 @@ export function analyserSens(programme: Programme, classesCss?: Set<string>): Re
   const comptesDuProjet = serviceDesComptes(programme.serveurs) ?? programme.serveurs[0];
   const liens: Liens = { actionsParametres: new Map(programme.serveurs.flatMap((s) => s.routes.flatMap((r) => (r.actions ?? []).map((a) => [a.nom, (a.parametres ?? []).map((p) => p.nom)] as [string, string[]])))), resumes: new Set(programme.serveurs.flatMap((s) => s.routes.flatMap((r) => (r.resumes ?? []).map((x) => `${adresseNormalisee(r.adresse)}/${simplifier(x.nom).replace(/_/g, '-')}`)))), champsCompte: programme.serveurs.flatMap((s) => (s.champsCompte ?? []).map((c) => c.nom)), payees: new Map(programme.serveurs.flatMap((s) => s.routes.flatMap((r) => (r.apresPaiement ? [[r.apresPaiement.donnee, r.adresse] as [string, string]] : [])))), ia: programme.serveurs.some((s) => s.ia), actionsDonnees: new Map(programme.serveurs.flatMap((s) => s.routes.flatMap((r) => (r.actions ?? []).map((a) => [a.nom, a.donnee] as [string, string])))), documentsDonnees: new Map(programme.serveurs.flatMap((s) => (s.documents ?? []).map((d) => [d.nom, d.donnee] as [string, string]))), documents: new Map(programme.serveurs.flatMap((s) => (s.documents ?? []).flatMap((d) => { const route = s.routes.find((r) => r.regles.some((x) => x.donnee === d.donnee && x.actions.includes('lire'))); return route ? [[d.nom, route.adresse] as [string, string]] : []; }))), actions: new Map(programme.serveurs.flatMap((s) => s.routes.flatMap((r) => (r.actions ?? []).map((a) => [a.nom, r.adresse] as [string, string])))), sources: new Map(), serveur: programme.serveurs[0]?.nom, connexionGoogle: comptesDuProjet?.connexionGoogle !== undefined, connexionApple: comptesDuProjet?.connexionApple !== undefined, connexionCleAcces: comptesDuProjet?.connexionCleAcces !== undefined, doubleAuthentification: comptesDuProjet?.doubleAuthentification !== undefined, suppressionCompte: (comptesDuProjet?.routes ?? []).some((r) => r.regles.some((x) => x.soi && x.actions.includes('supprimer'))), comptes: { invitations: comptesDuProjet?.invitations !== undefined, oublie: comptesDuProjet?.motDePasseOublie !== undefined, inscription: comptesDuProjet?.inscriptionLibre !== undefined }, fidelite: programme.serveurs[0]?.fidelite, routes: new Map(), donnees: new Map() };
   liens.services = programme.serveurs.map((s) => s.nom);
+  liens.salons = new Map(programme.serveurs.flatMap((s) => (s.salons ?? []).map((x) => [x.nom, s.nom] as [string, string])));
   liens.servicesDesRoutes = new Map(programme.serveurs.flatMap((s) => s.routes.map((r) => [adresseNormalisee(r.adresse), s.nom] as [string, string])));
   for (const serveur of programme.serveurs) {
     for (const donnee of serveur.donnees) liens.donnees.set(donnee.nom, donnee);
@@ -704,6 +709,7 @@ export function analyserSens(programme: Programme, classesCss?: Set<string>): Re
     for (const serveur of programme.serveurs) analyserServeur(serveur, resultat.diagnostics, programme.pages);
   }, programme.sources);
   analyserServices(programme.serveurs, resultat.diagnostics);
+  verifierEvenementsSalons(programme.pages, programme.serveurs, (message, ligne) => resultat.diagnostics.push({ gravite: 'erreur', message, ligne }));
   verifierRoles(programme, resultat.diagnostics);
   analyserSources(programme.sources, programme.serveurs, resultat.diagnostics);
   analyserNavigation(programme, resultat.diagnostics);
@@ -1408,6 +1414,11 @@ class AnalysePage {
         this.typeDe(instruction.valeur);
         return;
 
+      // Le multijoueur (salons.ts) : creer, rejoindre, quitter, partager, envoyer evenement.
+      case 'ActionSalon':
+        this.actionSalon(instruction, contexte);
+        return;
+
       case 'Affectation': {
         const chargement = estChargement(instruction);
         if (!chargement && contexte === 'vue') this.horsEvenement('changer … par', instruction.ligne);
@@ -1714,6 +1725,9 @@ class AnalysePage {
         return;
       case 'VueDessus':
         this.jeux.vueDessus(instruction);
+        return;
+      case 'MesuresScene':
+        this.jeux.mesuresScene(instruction);
         return;
       case 'FormeScene':
         this.jeux.forme(instruction);
@@ -2870,6 +2884,10 @@ class AnalysePage {
       this.soumission(evenement, place);
     } else if (evenement.genre === 'adresseVueWeb') {
       this.vueWebVisee(evenement, place);
+    } else if (evenement.genre === 'evenementSalon') {
+      this.demandeUnServeur(`quand un evenement "${evenement.cible}" arrive`, evenement.ligne);
+      if (place.genre === 'boucle' || this.pileBlocs.length > 0) this.erreur('« quand un evenement … arrive » s’écrit directement dans la page, hors de tout bloc et de toute boucle.', evenement.ligne);
+      this.resultat.cibles.set(evenement, [evenement.cible ?? '']);
     } else if (evenement.genre === 'image' || evenement.genre === 'toucheScene') {
       // Les jeux (jeux.ts) : « a chaque image », « quand l'utilisateur touche "terrain" ».
       const jeu = this.jeux.evenement(evenement, { auPremierNiveau: place.genre === 'page' && this.pileBlocs.length === 0, dansUneBoucle: place.genre === 'boucle' });
@@ -2921,6 +2939,11 @@ class AnalysePage {
     if (evenement.genre === 'adresseVueWeb') this.portees.declarerSymbole({ nom: 'adresse', ligne: evenement.ligne, type: TEXTE });
     // « ecart » dans « a chaque image », « point » dans « quand l'utilisateur touche "…" ».
     if (implicite) this.portees.declarerSymbole({ ...implicite, ligne: evenement.ligne });
+    // « quand un evenement "tour" arrive » : « evenement » (la fiche reçue) et « expediteur » (qui l'envoie).
+    if (evenement.genre === 'evenementSalon') {
+      this.portees.declarerSymbole({ nom: 'evenement', ligne: evenement.ligne, type: INCONNU });
+      this.portees.declarerSymbole({ nom: 'expediteur', ligne: evenement.ligne, type: TEXTE });
+    }
     this.sousBloc(evenement.corps, 'evenement', place);
     this.portees.fermer();
     Object.assign(this.cadre, cadre);
@@ -3392,6 +3415,8 @@ class AnalysePage {
       case 'ThemeSombre':
       case 'ThemeAutomatique':
         return BOOLEEN;
+      case 'ValeurSalon':
+        return this.valeurSalon(expression);
       case 'ValeurJeu':
         return this.jeux.valeur(expression, { contexte: this.contexteActuel, dansFonction: this.fonctionOuverte !== undefined });
       case 'SurCarteGraphique':
@@ -5332,6 +5357,49 @@ class AnalysePage {
     if (!this.nomsPages.has(lue.page)) {
       this.avertissement(`la page « ${lue.page} » n'existe pas dans ce fichier.${proposerNom(lue.page, this.nomsPages)}`, ligne);
     }
+  }
+
+  /** Une phrase de salon dans une page (salons.ts). */
+  private actionSalon(action: ActionSalon, contexte: Contexte): void {
+    const phrase = { creer: 'creer un salon', rejoindre: 'rejoindre le salon', quitter: 'quitter le salon', partager: 'partager … avec le salon', evenement: 'envoyer evenement … au salon' }[action.operation];
+    this.demandeUnServeur(phrase, action.ligne);
+    if (this.fonctionOuverte !== undefined) this.erreur(`une fonction calcule une valeur : « ${phrase} » s’écrit dans un événement ou dans « a chaque image ».`, action.ligne);
+    else if (contexte === 'vue') this.horsEvenement(phrase, action.ligne);
+    if (action.salon !== undefined && this.liens.serveur !== undefined) salonDeLaPage(action.salon, this.liens.salons ?? new Map(), action.ligne, (m, l) => this.erreur(m, l));
+    if (action.code) {
+      const type = this.typeDe(action.code);
+      if (estConnu(type) && type.genre !== 'texte') this.erreur('« rejoindre le salon … avec code … » attend le code en texte (6 caractères).', action.ligne);
+    }
+    if (action.destination !== undefined) {
+      const symbole = this.variable(action.destination, action.ligne);
+      if (symbole && estConnu(symbole.type) && symbole.type.genre !== 'texte') this.erreur(`« creer un salon … dans ${action.destination} » range le code du salon, un texte : « ${action.destination} » n’en est pas un.`, action.ligne);
+    }
+    if (action.evenement !== undefined) verifierNomEvenement(action.evenement, action.ligne, (m, l) => this.erreur(m, l));
+    if (action.valeur) {
+      const type = this.typeDe(action.valeur);
+      if (estConnu(type) && type.genre !== 'fiche') this.erreur(`« ${phrase} » attend une fiche (fiche avec x 10 et y 20) : ses champs sont des nombres, textes, booléens, listes ou fiches.`, action.ligne);
+    }
+  }
+
+  /** « joueurs du salon » (les autres joueurs, avec ce qu'ils partagent), « le salon est connecte ». */
+  private valeurSalon(expression: ValeurSalon): TypeValeur {
+    this.demandeUnServeur(expression.operation === 'joueurs' ? 'joueurs du salon' : 'le salon est connecte', expression.ligne);
+    if (expression.operation === 'connecte') return BOOLEEN;
+    if (expression.operation !== 'joueurs') return TEXTE;
+    // Les fiches partagées par cette page : leur type, quand il se lit sans rien évaluer (« partager moi … »).
+    const partages: (TypeValeur | undefined)[] = [];
+    for (const action of actionsSalon(this.page.corps)) {
+      if (action.operation !== 'partager') continue;
+      const nom = nomPartage(action.valeur);
+      if (nom === undefined) partages.push(undefined);
+      else {
+        const type = this.portees.chercher(nom)?.type;
+        if (type) partages.push(type);
+      }
+    }
+    const type = typeDesJoueurs(partages);
+    TYPES_JOUEURS.set(expression, type);
+    return type;
   }
 
   private horsEvenement(nom: string, ligne: number, conseil = ''): void {

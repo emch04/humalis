@@ -31,9 +31,11 @@ import { robotsTxt, manifeste, fichiersDuSite, avecManifeste, fichiersHorsLigne 
 import { camel, chaine, pascal } from '../web/noms.js';
 import type { Diagnostic } from '../../analyse/erreurs.js';
 import { MOTEUR_JS } from './execution.js';
-import { JEUX_CSS, JEUX_JS, cartesJs } from '../commun/jeux-web.js';
-import { JEUX3D_JS, dessins3dJs } from '../commun/jeux3d-web.js';
-import { PHYSIQUE_JS, VERSION_JOLT_JS } from '../commun/physique-web.js';
+import { JEUX_CSS, jeuxJs, cartesJs } from '../commun/jeux-web.js';
+import { jeux3dJs, dessins3dJs } from '../commun/jeux3d-web.js';
+import { physiqueJsSource, VERSION_JOLT_JS } from '../commun/physique-web.js';
+import { MESURES_CSS, MESURES_JS, emploieLesMesures } from '../commun/mesures-scene.js';
+import { SALONS_JS } from '../commun/salons-js.js';
 import { CHEMINS_JS } from '../commun/navigation3d.js';
 import { TEXTURES_WEB_JS, emploieDesTexturesKtx2 } from '../commun/textures-ktx2.js';
 import { contenuBinaire } from '../binaire.js';
@@ -67,6 +69,8 @@ export interface OptionsMoteur {
   sources?: readonly string[];
   /** Ce que le compilateur a lu sur le serveur (voir lecture-construction.ts). */
   donnees?: Map<string, unknown>;
+  /** Option « --mesurer » : active le bandeau et les compteurs partout sans toucher au fichier. */
+  mesurer?: boolean;
 }
 
 const ecranVide = (nom: string): Ecran => ({ nom, etat: [], calculs: [], vue: [], gestionnaires: [], ligne: 0 });
@@ -110,6 +114,7 @@ function produire(application: Application, options: OptionsMoteur): Map<string,
     ...(application.langues ? { langues: application.langues } : {}),
     ...(options.sources ? { reperes: options.sources } : {}),
     ...(options.donnees ? { donnees: options.donnees } : {}),
+    ...(options.mesurer ? { mesurer: true } : {}),
   };
   connaitreFonctions(application.fonctions);
   const dispositions: ComposantHumalis[] = [
@@ -385,10 +390,15 @@ document.title = ${traduit('Page introuvable')};
     fichiers.set('public/humalis/leaflet.css', LEAFLET_CSS);
   }
   // Les jeux : scènes, « a chaque image », clavier, manettes, doigt et sons (commun/jeux-web.ts).
+  const avecMesures = Boolean(options.mesurer) || emploieLesMesures(application);
+  const aDesJeux = textes.some((c) => /from '\.\.\/humalis\/(jeux|jeux3d|physique|mesures)\.js'|from '\.\/(jeux|jeux3d|physique|mesures)\.js'/.test(c));
+  if (avecMesures && aDesJeux) fichiers.set('src/humalis/mesures.js', MESURES_JS);
   if (textes.some((c) => /from '\.\.\/humalis\/jeux\.js'|from '\.\/jeux\.js'/.test(c))) {
-    fichiers.set('src/humalis/jeux.js', JEUX_JS);
+    fichiers.set('src/humalis/jeux.js', jeuxJs(avecMesures));
     fichiers.set('src/humalis/cartes.js', cartesJs(application.cartesTuiles));
   }
+  // Le multijoueur : les salons du serveur Humalis (commun/salons-js.ts).
+  if (textes.some((c) => /from '\.\.\/humalis\/salons\.js'|from '\.\/salons\.js'/.test(c))) fichiers.set('src/humalis/salons.js', SALONS_JS);
   // La 3D : notre moteur de rendu sur WebGL 2 (commun/jeux3d-web.ts) ; il importe jeux.js.
   // Les chemins (niveau 5F) : la recherche sur les cartes navigables, que la scène 3d charge (commun/navigation3d.ts).
   const avecChemins = textes.some((c) => /from '\.\.\/humalis\/chemins\.js'|from '\.\/chemins\.js'/.test(c));
@@ -399,7 +409,7 @@ document.title = ${traduit('Page introuvable')};
     const piedKtx2 = avecKtx2 ? `\ndefinirChargeurKtx2(chargerTextureKtx2Web);\n` : '';
     const enteteChemins = avecChemins ? `import { chargerNavigation, retirerNavigation } from './chemins.js';\n` : '';
     const piedChemins = avecChemins ? `\ndefinirNavigation({ charger: chargerNavigation, retirer: retirerNavigation });\n` : '';
-    fichiers.set('src/humalis/jeux3d.js', enteteKtx2 + enteteChemins + JEUX3D_JS + piedKtx2 + piedChemins);
+    fichiers.set('src/humalis/jeux3d.js', enteteKtx2 + enteteChemins + jeux3dJs(avecMesures) + piedKtx2 + piedChemins);
     if (avecKtx2) {
       fichiers.set('src/humalis/textures-ktx2.js', TEXTURES_WEB_JS);
       for (const [c, octets] of options.basisWeb ?? []) fichiers.set(c, contenuBinaire(octets.toString('base64')));
@@ -408,13 +418,13 @@ document.title = ${traduit('Page introuvable')};
     fichiers.set('src/humalis/dessins3d.js', dessins.registre);
     for (const [c, contenu] of dessins.fichiers) fichiers.set(c, contenu);
     if (!fichiers.has('src/humalis/jeux.js')) {
-      fichiers.set('src/humalis/jeux.js', JEUX_JS);
+      fichiers.set('src/humalis/jeux.js', jeuxJs(avecMesures));
       fichiers.set('src/humalis/cartes.js', cartesJs(application.cartesTuiles));
     }
   }
   // La physique (niveau 4) : Jolt, par JoltPhysics.js (commun/physique-web.ts) ; il importe jeux.js.
   const physique = textes.some((c) => /from '\.\.\/humalis\/physique\.js'|from '\.\/physique\.js'/.test(c));
-  if (physique) fichiers.set('src/humalis/physique.js', PHYSIQUE_JS);
+  if (physique) fichiers.set('src/humalis/physique.js', physiqueJsSource(avecMesures));
   // La carte graphique : WebGPU, sinon le processeur en précision simple (commun/gpu-web.ts).
   if (textes.some((c) => /from '\.\.\/humalis\/carte\.js'|from '\.\/carte\.js'/.test(c))) fichiers.set('src/humalis/carte.js', `${CARTE_JS}\nexport { ${NOMS_CARTE.join(', ')} };\n`);
   if (textes.some((c) => /\bhumalisGraphique\./.test(c))) {
@@ -431,7 +441,7 @@ document.title = ${traduit('Page introuvable')};
   const tout = [...fichiers.values()];
   const formulaires = JSON.stringify([...application.ecrans, ...application.composants].map((e) => e.vue)).match(/"type":"formulaire"|"saisie":/) !== null;
   const blocs = JSON.stringify([...application.ecrans, ...application.composants].map((e: { vue: NoeudVue[] }) => e.vue)).includes('"type":"bloc"');
-  fichiers.set('src/humalis/styles.css', styles(formulaires, blocs) + cssEcran(tout) + cssElements(tout) + cssSautsDeLigne(application) + cssMouvement(tout) + cssInteractions(tout) + cssGraphique(tout, application.theme?.couleurs.map((c) => c.nom)) + (tout.some((c) => c.includes('humalis-scene')) ? JEUX_CSS : '') + cssTheme(application.theme, bascule, options.polices) + '\n::view-transition-old(root), ::view-transition-new(root) { animation-duration: 0.15s; }\n');
+  fichiers.set('src/humalis/styles.css', styles(formulaires, blocs) + cssEcran(tout) + cssElements(tout) + cssSautsDeLigne(application) + cssMouvement(tout) + cssInteractions(tout) + cssGraphique(tout, application.theme?.couleurs.map((c) => c.nom)) + (tout.some((c) => c.includes('humalis-scene')) ? JEUX_CSS + (avecMesures ? MESURES_CSS : '') : '') + cssTheme(application.theme, bascule, options.polices) + '\n::view-transition-old(root), ::view-transition-new(root) { animation-duration: 0.15s; }\n');
 
   if (application.site) {
     fichiers.set('public/robots.txt', robotsTxt(application.site, application.site.indexation ? adresse : undefined));
@@ -491,13 +501,13 @@ document.title = ${traduit('Page introuvable')};
   fichiers.set('package.json', JSON.stringify({
     name: simplifier(options.nom) || 'site',
     private: true,
-    version: '0.1.0',
+    version: application.site?.version ?? '0.1.0',
     type: 'module',
     scripts: { dev: 'vite', build: 'vite build', 'build:sans-prerendu': 'vite build', preview: 'vite preview' },
     ...(Object.keys(dependances).length ? { dependencies: dependances } : {}),
     devDependencies: { vite: VERSIONS.vite, ...paquets.dependancesDev },
   }, null, 2) + '\n');
-  fichiers.set('vite.config.js', viteConfig(entrees, routes.filter((r) => r.chemin !== '/'), application.serveurs.length > 0, sortes, application.serveurs.some((x) => x.projet)));
+  fichiers.set('vite.config.js', viteConfig(entrees, routes.filter((r) => r.chemin !== '/'), application.serveurs.length > 0, sortes, application.serveurs.some((x) => x.projet), application.salons !== undefined));
   // Les lignes Humalis : les cartes de sources pour Vite, la table du site construit, et le script qui rend les piles d'erreurs.
   fichiers.set('humalis-vite.js', lignesViteJs());
   fichiers.set('public/humalis/lignes.js', LIGNES_NAVIGATEUR_JS);
@@ -580,7 +590,7 @@ ${balises.map((b) => `    ${b}\n`).join('')}${feuilles.map((f) => `    <link rel
 `;
 }
 
-function viteConfig(entrees: [string, string][], adresses: { chemin: string; fichier: string }[], serveur: boolean, sortes: Set<string>, enServices = false): string {
+function viteConfig(entrees: [string, string][], adresses: { chemin: string; fichier: string }[], serveur: boolean, sortes: Set<string>, enServices = false, salons = false): string {
   const react = sortes.has('react');
   const reecritures = adresses.map((r) => `  [/^${r.chemin.replace(/\//g, '\\/').replace(/:[A-Za-z0-9_]+/g, '[^/]+')}\\/?$/, ${chaine(`${r.fichier}index.html`)}],`);
   return `import { defineConfig } from 'vite';
@@ -607,7 +617,7 @@ const reecrire = (requete, _reponse, suite) => {
   if (!/\\.[a-z0-9]+$/i.test(chemin) && !/^\\/(@|src\\/|assets\\/|node_modules\\/|api(\\/|$)|auth(\\/|$))/.test(chemin) && chemin !== '/') requete.url = '/404.html';
   suite();
 };
-${serveur ? `\n// L'adresse du serveur Humalis : HUMALIS_SERVEUR, sinon ${enServices ? 'le relais « entree » des services (port 8080)' : 'le port 3000'}.\nconst cible = process.env.HUMALIS_SERVEUR ?? '${enServices ? 'http://localhost:8080' : 'http://localhost:3000'}';\nconst proxy = { '/api': cible, '/auth': cible };\n` : ''}
+${serveur ? `\n// L'adresse du serveur Humalis : HUMALIS_SERVEUR, sinon ${enServices ? 'le relais « entree » des services (port 8080)' : 'le port 3000'}.\nconst cible = process.env.HUMALIS_SERVEUR ?? '${enServices ? 'http://localhost:8080' : 'http://localhost:3000'}';\nconst proxy = { '/api': cible, '/auth': cible${salons ? ", '/humalis/salons': { target: cible, ws: true }" : ''} };\n` : ''}
 export default defineConfig({
   appType: 'mpa',
   plugins: [${['humalisLignes()', react ? 'react()' : '', sortes.has('vue') ? 'vue()' : '', sortes.has('svelte') ? 'svelte()' : ''].filter(Boolean).concat("{ name: 'humalis-adresses', configureServer: (s) => void s.middlewares.use(reecrire), configurePreviewServer: (s) => void s.middlewares.use(reecrire) }").join(', ')}],

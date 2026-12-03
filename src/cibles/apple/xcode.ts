@@ -20,6 +20,8 @@ export interface OptionsXcode {
   nom: string;
   /** Le nom montré sous l'icône. */
   nomAffiche: string;
+  version?: string;
+  numero?: number;
   /** L'identifiant du paquet (« dev.exemple.boutique »). */
   identifiant: string;
   /** L'équipe Apple Developer, pour signer. */
@@ -115,7 +117,7 @@ function reglagesCible(o: OptionsXcode, debug: boolean): string[] {
     ...(o.droitsSimulateur ? [`"CODE_SIGN_ENTITLEMENTS[sdk=iphonesimulator*]" = ${pb(`${o.nom}/${o.nom}-simulateur.entitlements`)};`] : []),
     // Sans équipe : signé pour cet ordinateur et le simulateur seulement.
     ...(o.equipe ? ['CODE_SIGN_STYLE = Automatic;', `DEVELOPMENT_TEAM = ${pb(o.equipe)};`] : ['CODE_SIGN_IDENTITY = "-";', 'CODE_SIGN_STYLE = Manual;', 'DEVELOPMENT_TEAM = "";']),
-    'CURRENT_PROJECT_VERSION = 1;',
+    `CURRENT_PROJECT_VERSION = ${o.numero ?? 1};`,
     'ENABLE_HARDENED_RUNTIME = YES;',
     'ENABLE_PREVIEWS = YES;',
     'GENERATE_INFOPLIST_FILE = YES;',
@@ -131,7 +133,7 @@ function reglagesCible(o: OptionsXcode, debug: boolean): string[] {
     ...infos,
     'LD_RUNPATH_SEARCH_PATHS = "@executable_path/Frameworks";',
     '"LD_RUNPATH_SEARCH_PATHS[sdk=macosx*]" = "@executable_path/../Frameworks";',
-    'MARKETING_VERSION = 1.0;',
+    `MARKETING_VERSION = ${o.version ?? "1.0"};`,
     `PRODUCT_BUNDLE_IDENTIFIER = ${pb(o.identifiant)};`,
     'PRODUCT_NAME = "$(TARGET_NAME)";',
     'SDKROOT = auto;',
@@ -207,7 +209,7 @@ function reglagesCibleSecondaire(o: OptionsXcode, c: CibleXcode, debug: boolean)
     ...PLATEFORMES[c.plateformes],
     ...(c.droits ? [`CODE_SIGN_ENTITLEMENTS = ${pb(`${c.nom}/${c.droits}`)};`] : []),
     ...(o.equipe ? ['CODE_SIGN_STYLE = Automatic;', `DEVELOPMENT_TEAM = ${pb(o.equipe)};`] : ['CODE_SIGN_IDENTITY = "-";', 'CODE_SIGN_STYLE = Manual;', 'DEVELOPMENT_TEAM = "";']),
-    'CURRENT_PROJECT_VERSION = 1;',
+    `CURRENT_PROJECT_VERSION = ${o.numero ?? 1};`,
     'ENABLE_HARDENED_RUNTIME = YES;',
     'GENERATE_INFOPLIST_FILE = YES;',
     `INFOPLIST_FILE = ${pb(c.info)};`,
@@ -216,7 +218,7 @@ function reglagesCibleSecondaire(o: OptionsXcode, c: CibleXcode, debug: boolean)
     ...(c.genre === 'montre' ? ['SKIP_INSTALL = YES;', `INFOPLIST_KEY_WKCompanionAppBundleIdentifier = ${pb(o.identifiant)};`, 'INFOPLIST_KEY_WKRunsIndependentlyOfCompanionApp = NO;'] : []),
     ...(c.genre === 'clip' ? ['SKIP_INSTALL = YES;'] : []),
     ...(c.genre !== 'extension' ? ['ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME = AccentColor;', 'INFOPLIST_KEY_UILaunchScreen_Generation = YES;', 'INFOPLIST_KEY_UIApplicationSceneManifest_Generation = YES;'] : []),
-    'MARKETING_VERSION = 1.0;',
+    `MARKETING_VERSION = ${o.version ?? "1.0"};`,
     `PRODUCT_BUNDLE_IDENTIFIER = ${pb(c.identifiant)};`,
     'PRODUCT_NAME = "$(TARGET_NAME)";',
     `SWIFT_ACTIVE_COMPILATION_CONDITIONS = ${pb(['$(inherited)', ...c.conditions].join(' '))};`,

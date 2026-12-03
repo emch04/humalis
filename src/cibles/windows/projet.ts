@@ -1,3 +1,4 @@
+import { FICHIER_ICONE_WINDOWS } from './icone.js';
 import { utilisePersistance, utiliseXml } from '../../ri/actions.js';
 import { PAQUET_RUNTIME_SON_WINDOWS, PAQUET_SON_WINDOWS, son3dCs } from './son3d.js';
 import { emploieLeSon3d, lisezmoiSon3d, VERSION_MINIAUDIO } from '../commun/son-natif.js';
@@ -11,7 +12,9 @@ import { XML_CS } from './xml.js';
  * macOS et Linux (`dotnet build`), et se publie en un seul fichier .exe.
  */
 import { JEUX_CS, cartesCs } from './jeux.js';
+import { SALONS_CS } from './salons.js';
 import { JEUX3D_CS, PAQUETS_3D_WINDOWS, dessins3dCs } from './jeux3d.js';
+import { MESURES_CS, emploieLesMesures, filtrerMesures } from '../commun/mesures-scene.js';
 import { NAVIGATION_CS } from '../commun/navigation3d.js';
 import { PAQUET_PHYSIQUE_WINDOWS, PHYSIQUE_CS } from './physique.js';
 import { emploieLaPhysique } from '../commun/physique-natif.js';
@@ -74,11 +77,15 @@ export interface OptionsWindows {
   source: string;
   /** L'adresse du serveur que l'application appelle. */
   serveur?: string;
+  /** Option « --mesurer » : active le bandeau et les compteurs sur toutes les scènes. */
+  mesurer?: boolean;
   /** Le dossier des données sur l'appareil (« dev.exemple.boutique »). */
   identifiant?: string;
   /** Le contenu des fichiers CSS du projet. */
   fichiersStyle?: Map<string, string>;
   medias?: Map<string, InfoMedia>;
+  /** L’icône du logo, au format ICO et en base 64. */
+  icone?: string;
   /** Les vues C# écrites à la main (« sur windows "Carte.cs" »), par nom de composant : leur fichier. */
   natifs?: Map<string, { nom: string; contenu: string }>;
   /** Les sources du transcodeur Basis Universal (textures .ktx2), recopiées dans Natif/textures ; lues par la commande. */
@@ -349,7 +356,7 @@ const CONSTRUCTION_TEXTURES = `  <!-- Le transcodeur KTX2 accompagne l'exécutab
   </Target>
 `;
 
-function csproj(nom: string, application: Application, aDesRessources: boolean, formes?: FormesWindows, winrt = false, donnees?: DonneesComptesWindows, reunion = false, avecKtx2 = false): string {
+function csproj(nom: string, application: Application, aDesRessources: boolean, formes?: FormesWindows, winrt = false, donnees?: DonneesComptesWindows, reunion = false, avecKtx2 = false, icone = false): string {
   const physique = emploieLaPhysique(application);
   const troisD = JSON.stringify(application.ecrans).includes('"troisD":true');
   const son3d = troisD && emploieLeSon3d(application);
@@ -369,8 +376,10 @@ function csproj(nom: string, application: Application, aDesRessources: boolean, 
     <LangVersion>latest</LangVersion>
     <AssemblyName>${nomApplication(nom)}</AssemblyName>
     <RootNamespace>${nomApplication(nom)}</RootNamespace>
-    <Product>${echapperXml(application.site?.nom ?? nom)}</Product>
-    <ApplicationManifest>app.manifest</ApplicationManifest>
+    <Product>${echapperXml(application.site?.nom ?? nom)}</Product>${application.site?.version !== undefined ? `
+    <Version>${echapperXml(application.site.version)}</Version>` : ''}
+    <ApplicationManifest>app.manifest</ApplicationManifest>${icone ? `
+    <ApplicationIcon>${FICHIER_ICONE_WINDOWS}</ApplicationIcon>` : ''}
     <!-- Le thème Fluent de Windows 11 est encore marqué « à l'essai » par .NET. -->
     <NoWarn>$(NoWarn);WPF0001;CS1998;WFO0003</NoWarn>
     <!-- Le PDB dans l'application, même publiée : les piles d'exceptions nomment les lignes Humalis (#line). -->
@@ -429,7 +438,7 @@ const MANIFESTE = `<?xml version="1.0" encoding="utf-8"?>
 </assembly>
 `;
 
-function lisezmoi(nom: string, options: OptionsWindows, formes?: FormesWindows, winrt = false, donnees?: DonneesComptesWindows, avecKtx2 = false): string {
+function lisezmoi(nom: string, options: OptionsWindows, formes?: FormesWindows, winrt = false, donnees?: DonneesComptesWindows, avecKtx2 = false, version?: string): string {
   const app = nomApplication(nom);
   return `# ${nom} — application Windows
 
@@ -467,11 +476,11 @@ rien d'autre à installer sur le PC. ${avecKtx2 ? 'Gardez `textures_humalis.dll`
 Sur Windows, avec le SDK .NET 10 :
 
 \`\`\`powershell
-.\\publier.ps1 -Version 1.2.0
-.\\publier.ps1 -Version 1.2.0 -Architecture arm64
+.\\publier.ps1${version === undefined ? ' -Version 1.2.0' : ''}
+.\\publier.ps1${version === undefined ? ' -Version 1.2.0' : ''} -Architecture arm64
 \`\`\`
 
-Le script publie le \`.exe\`, construit \`publication\\${app}-1.2.0-x64.msi\` avec WiX ${VERSION_WIX} (installé dans le
+Le script publie le \`.exe\`, construit \`publication\\${app}-${version ?? '1.2.0'}-x64.msi\` avec WiX ${VERSION_WIX} (installé dans le
 projet par \`dotnet tool restore\`), et signe les deux quand un certificat est donné :
 \`HUMALIS_WINDOWS_CERTIFICAT\` (le fichier \`.pfx\`), \`HUMALIS_WINDOWS_CERTIFICAT_MOT_DE_PASSE\` et
 \`HUMALIS_WINDOWS_HORODATAGE\` (le serveur d'horodatage de votre autorité de certification). La signature passe par
@@ -530,6 +539,7 @@ export function genererProjetWindows(application: Application, options: OptionsW
   if (application.langues?.length && !partages.has('langue')) partages.set('langue', { lire: 'Langues.Actuelle' });
   const ctx: ContexteWindows = {
     partages,
+    ...(options.mesurer ? { mesurer: true } : {}),
     fonctions: new Map(application.fonctions.map((f) => [f.nom, f.parametres.length])),
     composants: new Map(application.composants.map((c) => [c.nom, c])),
     natifs,
@@ -716,14 +726,20 @@ ${application.theme?.page || application.theme?.encre ? '        Apparence.Peind
   fichiers.set('Humalis/Fichiers.cs', FICHIERS_CS);
   fichiers.set('Humalis/Qr.cs', QR_CS);
   fichiers.set('Humalis/Medias.cs', MEDIAS_CS);
-  // Les jeux : scènes, « a chaque image », clavier, manettes, souris et sons (jeux.ts).
-  if ([...fichiers.values()].some((c) => /\bJeuHumalis\./.test(c))) {
-    fichiers.set('Humalis/Jeux.cs', JEUX_CS);
+  // Le multijoueur : les salons du serveur Humalis (salons.ts).
+  if ([...fichiers.values()].some((c) => /\bSalonHumalis\./.test(c))) fichiers.set('Humalis/Salons.cs', SALONS_CS);
+  // Les jeux : scènes, « a chaque image », clavier, manettes, souris et sons (jeux.ts). Une scène 3d s'en sert aussi
+  // (couleurs, vue de dessus), même sans logique de jeu.
+  const avecMesures = Boolean(options.mesurer) || emploieLesMesures(application);
+  const aDesJeux = [...fichiers.values()].some((c) => /\b(JeuHumalis\.|Scene3dHumalis\(|MesuresHumalis\.)/.test(c));
+  if (avecMesures && aDesJeux) fichiers.set('Humalis/Mesures.cs', MESURES_CS);
+  if ([...fichiers.values()].some((c) => /\bJeuHumalis\.|\bScene3dHumalis\(/.test(c))) {
+    fichiers.set('Humalis/Jeux.cs', filtrerMesures(JEUX_CS, avecMesures));
     // Les cartes de Tiled des jeux (src/ri/tuiles.ts) : leurs données ; leurs images sont recopiées avec les autres médias.
     fichiers.set('Humalis/CartesTuiles.cs', cartesCs(application.cartesTuiles));
   }
   // La physique (niveau 4 des jeux) : Jolt par JoltPhysicsSharp (physique.ts).
-  if (emploieLaPhysique(application)) fichiers.set('Humalis/Physique.cs', PHYSIQUE_CS);
+  if (emploieLaPhysique(application)) fichiers.set('Humalis/Physique.cs', filtrerMesures(PHYSIQUE_CS, avecMesures));
   // Le son 3d (niveau 5G) : miniaudio par Hexa.NET.MiniAudio, branché au démarrage (son3d.ts).
   if ([...fichiers.values()].some((c) => /\bScene3dHumalis\(/.test(c)) && emploieLeSon3d(application)) {
     fichiers.set('Humalis/Son3D.cs', son3dCs(emploieLaPhysique(application)));
@@ -734,7 +750,7 @@ ${application.theme?.page || application.theme?.encre ? '        Apparence.Peind
   const avec3d = [...fichiers.values()].some((c) => /\bScene3dHumalis\(/.test(c));
   const avecKtx2 = avec3d && emploieDesTexturesKtx2(application, options.medias);
   if (avec3d) {
-    fichiers.set('Humalis/Jeux3D.cs', JEUX3D_CS);
+    fichiers.set('Humalis/Jeux3D.cs', filtrerMesures(JEUX3D_CS, avecMesures));
     // Les chemins (niveau 5F) : la scène charge les cartes navigables, les pages y cherchent leurs chemins.
     fichiers.set('Humalis/Navigation3D.cs', NAVIGATION_CS);
     fichiers.set('Humalis/DessinsHumalis.cs', dessins3dCs(application.dessins3d));
@@ -808,7 +824,8 @@ internal static class InitTexturesKtx2Humalis
       if (demarrage) fichiers.set('App.cs', demarrage.replace('        Routeur.Aller(Pages.Entree);', '        InitTexturesKtx2Humalis.Installer();\n        Routeur.Aller(Pages.Entree);'));
     }
   }
-  fichiers.set(`${app}.csproj`, csproj(options.nom, application, aDesRessources, formes, avecEnregistrement || avecReunion, donnees, avecReunion, avecKtx2));
+  fichiers.set(`${app}.csproj`, csproj(options.nom, application, aDesRessources, formes, avecEnregistrement || avecReunion, donnees, avecReunion, avecKtx2, options.icone !== undefined));
+  if (options.icone !== undefined) fichiers.set(FICHIER_ICONE_WINDOWS, contenuBinaire(options.icone));
   // La carte graphique : sur le processeur, en précision simple (gpu.ts).
   if ([...fichiers.values()].some((c) => /\bCarteGraphiqueHumalis\./.test(c))) fichiers.set('Humalis/CarteGraphique.cs', CARTE_CS);
   if (formes.actives) fichiers.set('Humalis/Formes.cs', FORMES_CS);
@@ -822,10 +839,10 @@ internal static class InitTexturesKtx2Humalis
   if (cssPerdu) fichiers.set('CSS-SUR-WINDOWS.md', `# Le CSS sur Windows\n\n${cssPerdu.message}\n\n## Les déclarations sans équivalent\n\n${cssIgnore.map((l) => `- \`${l}\``).join('\n')}\n`);
   // Publier : l'installateur .msi (WiX) et la signature de code, par publier.ps1.
   const nomAffiche = application.site?.nom ?? options.nom;
-  fichiers.set('installateur/Application.wxs', paquetWix(app, nomAffiche, application.site?.nom ?? options.nom, options.identifiant ?? `humalis.${options.nom}`, avecKtx2));
+  fichiers.set('installateur/Application.wxs', paquetWix(app, nomAffiche, application.site?.nom ?? options.nom, options.identifiant ?? `humalis.${options.nom}`, avecKtx2, application.site?.version));
   fichiers.set('.config/dotnet-tools.json', OUTILS_DOTNET);
-  fichiers.set('publier.ps1', scriptPublierWindows(app, nomAffiche, avecKtx2));
-  fichiers.set('LISEZMOI.md', lisezmoi(options.nom, options, formes, avecEnregistrement, donnees, avecKtx2) + (fichiers.has('Humalis/Son3D.cs')
+  fichiers.set('publier.ps1', scriptPublierWindows(app, nomAffiche, avecKtx2, application.site?.version));
+  fichiers.set('LISEZMOI.md', lisezmoi(options.nom, options, formes, avecEnregistrement, donnees, avecKtx2, application.site?.version) + (fichiers.has('Humalis/Son3D.cs')
     ? lisezmoiSon3d('il est déjà compilé dans le paquet Hexa.NET.MiniAudio, pour Windows x64 (`win-x64`) et ARM64 (`win-arm64`) ; `dotnet publish -r …` met dans le `.exe` la bibliothèque `miniaudio.dll` de cette architecture.', [{ ...PAQUET_SON_WINDOWS, licence: 'MIT' }, { ...PAQUET_RUNTIME_SON_WINDOWS, licence: 'MIT' }])
     : ''));
   // Le débogueur de Visual Studio (« Uniquement mon code ») ne s'arrête pas dans la bibliothèque produite.

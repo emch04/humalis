@@ -7,7 +7,7 @@ import { estChargement, estEssaiPersistance } from '../parser/persistance.js';
  * des jeux ; les messages et les règles vivent ici, pour que le reste du langage n'y rencontre pas ces lignes.
  */
 import type { Evenement, Expression, Instruction, Test } from '../parser/ast.js';
-import type { FormeScene, Materiau, MouvementJeu, ParDessusScene, PhysiqueJeu, PlaceEcran, Scene, SonJeu, TournerCamera, ValeurJeu, VueDessus } from '../parser/ast-jeux.js';
+import type { FormeScene, Materiau, MesuresScene, MouvementJeu, ParDessusScene, PhysiqueJeu, PlaceEcran, Scene, SonJeu, TournerCamera, ValeurJeu, VueDessus } from '../parser/ast-jeux.js';
 import type { Element } from '../parser/ast.js';
 import { parDessusHorsScene, placeHorsBloc, verifierBlocsParDessus, verifierVueDessus, type OutilsParDessus } from './par-dessus.js';
 import { champsDuCorps, phrasePhysique, preparerPhysique, SCENES_PHYSIQUES, TYPE_RAYON } from './physique.js';
@@ -38,6 +38,24 @@ export const TYPE_DEPLACEMENT: TypeValeur = {
 
 /** « rebondir balle sur raquette » : la nouvelle place et la nouvelle vitesse. */
 export const TYPE_REBOND: TypeValeur = { genre: 'fiche', champs: [{ nom: 'x', type: NOMBRE }, { nom: 'y', type: NOMBRE }, { nom: 'vx', type: NOMBRE }, { nom: 'vy', type: NOMBRE }] };
+
+/** « mesures de la scene » (niveau 6, phrase 59) : la fiche des mesures moyennées sur 500 ms. */
+export const TYPE_MESURES: TypeValeur = {
+  genre: 'fiche',
+  champs: [
+    { nom: 'images_par_seconde', type: NOMBRE },
+    { nom: 'duree_ms', type: NOMBRE },
+    { nom: 'logique_ms', type: NOMBRE },
+    { nom: 'physique_ms', type: NOMBRE },
+    { nom: 'dessin_ms', type: NOMBRE },
+    { nom: 'appels', type: NOMBRE },
+    { nom: 'triangles', type: NOMBRE },
+    { nom: 'textures_mo', type: NOMBRE },
+  ],
+};
+
+/** Les scènes dont les compteurs doivent être compilés (bandeau ou lecture par « mesures de la scene »). */
+export const SCENES_MESUREES = new WeakSet<Scene>();
 
 /** Les cartes de Tiled acceptées (format JSON). */
 /** « repere "depart" dans "village.hscene" » (phrase 53) : la place d'un repère dans le monde, et sa direction. */
@@ -132,7 +150,7 @@ export const MATERIAUX_DES_SCENES = new WeakMap<Scene, Materiau[]>();
 
 export class JeuxDeLaPage {
   /** Les scènes de la page, par nom. */
-  readonly scenes = new Map<string, { id: string; ligne: number; troisD: boolean }>();
+  readonly scenes = new Map<string, { id: string; ligne: number; troisD: boolean; noeud: Scene }>();
   /** Les matériaux de la page (niveau 3), par nom. */
   readonly materiaux = new Map<string, Materiau>();
   /** La ligne du « a chaque image » de la page. */
@@ -201,7 +219,7 @@ export class JeuxDeLaPage {
       if (i.type !== 'Scene') return;
       const deja = this.scenes.get(i.nom);
       if (deja) this.hote.erreur(`la page a déjà une scène « ${i.nom} » (ligne ${deja.ligne}) : donnez-lui un autre nom.`, i.ligne);
-      else this.scenes.set(i.nom, { id: idScene(i.nom), ligne: i.ligne, troisD: i.troisD === true });
+      else this.scenes.set(i.nom, { id: idScene(i.nom), ligne: i.ligne, troisD: i.troisD === true, noeud: i });
     });
     parcourir(corps, (i) => {
       if (i.type === 'Scene' && i.troisD) MATERIAUX_DES_SCENES.set(i, [...this.materiaux.values()]);
@@ -281,6 +299,13 @@ export class JeuxDeLaPage {
     if (this.parDessusEnCours === 0) placeHorsBloc(this.outilsParDessus, element, element.place);
   }
 
+  /** « montrer les mesures de la scene » (niveau 6, phrase 59) : seulement dans une scène (2d ou 3d). */
+  mesuresScene(m: MesuresScene): void {
+    if (this.profondeur === 0) {
+      this.hote.erreur('« montrer les mesures de la scene » s’écrit dans une scène (2d ou 3d) : scene "terrain" de 800 par 600 avec description "…" : puis montrer les mesures de la scene', m.ligne);
+    }
+  }
+
   /** « scene "terrain" de 800 par 600 … : » ; `corps` analyse ses formes (dans la vue). */
   scene(scene: Scene, place: PlaceJeu & { dansUneBoucle: boolean; corps: () => void }): void {
     const { erreur } = this.hote;
@@ -304,9 +329,27 @@ export class JeuxDeLaPage {
     if (scene.corps.length === 0) this.hote.avertissement(`la scène « ${scene.nom} » ne dessine rien : écrivez ses formes en dessous, décalées (rectangle a 0, 0 de 10 par 10).`, scene.ligne);
     // « par-dessus la scene : » (par-dessus.ts) : sa forme ici, ses éléments analysés comme ceux de la page.
     verifierBlocsParDessus(this.outilsParDessus, scene);
+    // « montrer les mesures de la scene » (niveau 6, phrase 59) : une fois, directement dans la scène.
+    const mesuresDirectes = scene.corps.filter((i): i is MesuresScene => i.type === 'MesuresScene');
+    if (mesuresDirectes.length > 0) SCENES_MESUREES.add(scene);
+    for (const second of mesuresDirectes.slice(1)) {
+      erreur(`« montrer les mesures de la scene » s’écrit une seule fois par scène (déjà ligne ${mesuresDirectes[0]!.ligne}).`, second.ligne);
+    }
+    const chercherMesuresImbriquees = (instructions: Instruction[], profond: boolean): void => {
+      for (const i of instructions) {
+        if (i.type === 'ParDessusScene') continue;
+        if (i.type === 'MesuresScene') {
+          if (profond) erreur('« montrer les mesures de la scene » s’écrit directement dans la scène, une fois, pas dans un « si » ni un « pour chaque ».', i.ligne);
+          continue;
+        }
+        const r = i as unknown as Record<string, unknown>;
+        for (const champ of ['corps', 'alors', 'sinon']) if (Array.isArray(r[champ])) chercherMesuresImbriquees(r[champ] as Instruction[], true);
+      }
+    };
+    chercherMesuresImbriquees(scene.corps, false);
     parcourir(scene.corps, (i) => {
       // « vue de dessus » hors de son bloc : par-dessus.ts le dit plus précisément.
-      if (!estChargement(i) && !['FormeScene', 'Boucle', 'Condition', 'Variable', 'Selon', 'ActionPersistance', 'VueDessus'].includes(i.type)) {
+      if (!estChargement(i) && !['FormeScene', 'Boucle', 'Condition', 'Variable', 'Selon', 'ActionPersistance', 'VueDessus', 'MesuresScene'].includes(i.type)) {
         const quoi = i.type === 'Element' ? `un élément « ${i.element} »` : i.type === 'Evenement' ? 'un événement' : i.type === 'Bloc' ? `un bloc « ${i.genre} »` : i.type === 'Materiau' ? 'un matériau' : 'cette ligne';
         erreur(`dans une scène${scene.troisD ? ' 3d' : ''}, on dessine : ${scene.troisD ? PHRASES_SCENE_3D : PHRASES_SCENE}. ${quoi[0]!.toUpperCase()}${quoi.slice(1)} se place hors de la scène, dans la page.`, i.ligne);
       } else if (i.type === 'FormeScene' && GENRES_3D.has(i.genre) !== (scene.troisD === true)) {
@@ -636,6 +679,29 @@ export class JeuxDeLaPage {
           erreur(`${detail}`, valeur.ligne);
         }
         return BOOLEEN;
+      }
+      case 'mesures': {
+        if (place.dansFonction) {
+          erreur('« mesures de la scene » lit les mesures d’une scène de la page : écrivez-le dans la page, pas dans une fonction.', valeur.ligne);
+        } else if (this.scenes.size === 0) {
+          erreur('« mesures de la scene » lit les mesures d’une scène, et la page n’en a pas : scene "terrain" de 800 par 600 avec description "…" :', valeur.ligne);
+        } else if (valeur.scene !== undefined) {
+          const cible = this.scenes.get(valeur.scene);
+          if (!cible) {
+            erreur(`aucune scène ne s’appelle « ${valeur.scene} » dans cette page. Scènes : ${[...this.scenes.keys()].join(', ')}.`, valeur.ligne);
+          } else {
+            SCENES_MESUREES.add(cible.noeud);
+          }
+        } else if (this.scenes.size > 1) {
+          const noms = [...this.scenes.keys()];
+          erreur(`la page a plusieurs scènes (${noms.join(', ')}) : précisez laquelle avec mesures de la scene "${noms[0]}".`, valeur.ligne);
+        } else {
+          const [nom, cible] = [...this.scenes.entries()][0]!;
+          valeur.scene = nom;
+          SCENES_MESUREES.add(cible.noeud);
+        }
+        horsDeLaVue(valeur.scene ? `mesures de la scene "${valeur.scene}"` : 'mesures de la scene');
+        return TYPE_MESURES;
       }
       case 'rebondir':
         return TYPE_REBOND;

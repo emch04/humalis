@@ -469,6 +469,14 @@ public sealed class MondePhysiqueHumalis : MondePhysique3d
 
     internal void Pousser(Corps c, Vector3 dv) { Bi.SetLinearVelocity(c.Id, Bi.GetLinearVelocity(c.Id) + dv); Bi.ActivateBody(c.Id); }
     internal void Force(Corps c, Vector3 force) { Bi.AddForce(c.Id, force); Bi.ActivateBody(c.Id); }
+    // @mesures:debut
+    internal int CorpsActifs()
+    {
+        var n = 0;
+        foreach (var c in Liste) if (c.Perso is not null || (c.Role == 1 && Bi.IsActive(c.Id))) n++;
+        return n;
+    }
+    // @mesures:fin
 
     internal bool? Contact(object? a, object? b)
     {
@@ -502,7 +510,22 @@ public static class PhysiqueHumalis
     }
 
     /// <summary>Un pas de 1/60 s de chaque monde, en tête de « a chaque image ».</summary>
-    public static void Avancer() { foreach (var m in MondePhysiqueHumalis.Mondes.ToList()) m.Avancer(); }
+    public static void Avancer()
+    {
+        // @mesures:debut
+        var tPhysique = MesuresHumalis.MaintenantMs();
+        var actifs = 0;
+        // @mesures:fin
+        foreach (var m in MondePhysiqueHumalis.Mondes.ToList())
+        {
+            m.Avancer();
+            actifs += m.CorpsActifs(); // @mesures
+        }
+        // @mesures:debut
+        MesuresHumalis.NoterPhysique(MesuresHumalis.MaintenantMs() - tPhysique);
+        MesuresHumalis.DefinirCorpsActifs(actifs);
+        // @mesures:fin
+    }
 
     /// <summary>La fiche, relue dans son corps : seuls les champs donnés changent.</summary>
     public static object? Relire(object? f, string[] champs)

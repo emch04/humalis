@@ -22,7 +22,7 @@ import { codeFicheVisible, codePortee, compteRelu, conditionsDe, constantesSepar
 import { avecIa, ENV_IA, IA, routeIa } from './ia.js';
 import { ENVOIS } from './envois.js';
 import { MOTIF_SQL_DU_PACK, MOTIFS_SQL_CODE } from './pare-feu.js';
-import { codeResumes, avecPaiements, codePaiements, codeSurPaiement, ENV_PAIEMENTS, PAIEMENTS, avecLogique, avecNotifications, codeActions, codeApresCreation, codeDocuments, codeNotificationsCreation, codeReceveurs, codeTaches, codeWebsockets, BRANCHER_WEBSOCKETS, ENV_WEBSOCKETS, IMPORT_WEBSOCKETS, DOCUMENT, employe, LOGIQUE, avecAnnonces, NOTIFICATIONS, ROUTES_APPAREILS } from './logique.js';
+import { codeResumes, avecPaiements, codePaiements, codeSurPaiement, ENV_PAIEMENTS, PAIEMENTS, avecLogique, avecNotifications, codeActions, codeApresCreation, codeDocuments, codeNotificationsCreation, codeReceveurs, codeTaches, codeWebsockets, BRANCHER_WEBSOCKETS, ENV_WEBSOCKETS, IMPORT_WEBSOCKETS, IMPORT_SALONS, ENV_SALONS, avecWebsockets, DOCUMENT, employe, LOGIQUE, avecAnnonces, NOTIFICATIONS, ROUTES_APPAREILS } from './logique.js';
 import { champsDuServeur, codeCompleter, codeEcritureModification, codeCreation, codePlafondsModification, noms as nomsVerifier, reglesEnvoi } from './regles.js';
 import { avecSynchro, codeAvantSynchro, codeCreationSynchro, codeSynchroRoute, ENV_SYNCHRO, SYNCHRO, tablesSynchro, testsSynchro } from './synchro.js';
 import { avecSecurite, codeAvantSecurite, codeCreationSecurite, codeRoutesSecurite, envSecurite, SECURITE, testsSecurite } from './securite.js';
@@ -156,7 +156,8 @@ export function genererProjetServeur(complet: ServeurRI, options: OptionsServeur
   if (serveur.projet) fichiers.set('src/humalis/services.ts', servicesTs(serveur));
   fichiers.set('src/humalis/documents.ts', documentsTs({ securite: avecSecurite(serveur), comptes: avecComptes(serveur), taches: Boolean(serveur.taches?.length), ia: avecIa(serveur) }));
   fichiers.set('src/humalis/envois.ts', ENVOIS);
-  if (serveur.websockets?.length) fichiers.set('src/humalis/websocket.ts', websocketTs());
+  if (avecWebsockets(serveur)) fichiers.set('src/humalis/websocket.ts', websocketTs());
+  if (serveur.salons?.length) fichiers.set('src/humalis/salons.ts', salonsTs());
   fichiers.set('src/humalis/compresser.ts', COMPRESSER);
   fichiers.set('src/humalis/renouvellements.ts', RENOUVELLEMENTS);
   fichiers.set('src/humalis/sessions.ts', SESSIONS);
@@ -411,6 +412,11 @@ const TSCONFIG = JSON.stringify(
   2,
 ) + '\n';
 
+/** src/humalis/salons.ts : les salons du multijoueur, le même fichier que celui de la machine (src/reseau/salons.ts). */
+export function salonsTs(): string {
+  return readFileSync(new URL('../../../src/reseau/salons.ts', import.meta.url), 'utf8');
+}
+
 /** src/humalis/websocket.ts : le côté serveur du WebSocket, le même fichier que celui de la machine (src/reseau/websocket.ts). */
 export function websocketTs(): string {
   return readFileSync(new URL('../../../src/reseau/websocket.ts', import.meta.url), 'utf8');
@@ -541,7 +547,8 @@ function envExemple(serveur: ServeurRI): string {
     `# Requêtes par adresse et par 15 minutes (300 par défaut), tentatives de connexion (10 par défaut). À monter si beaucoup de personnes partagent une même adresse.\nHUMALIS_LIMITE_API=\nHUMALIS_LIMITE_CONNEXION=\n`,
     ...(avecIa(serveur) ? [ENV_IA] : []),
     ...((serveur as { tempsReel?: boolean }).tempsReel ? [ENV_TEMPS_REEL] : []),
-    ...(serveur.websockets?.length ? [ENV_WEBSOCKETS] : []),
+    ...(avecWebsockets(serveur) ? [ENV_WEBSOCKETS] : []),
+    ...(serveur.salons?.length ? [ENV_SALONS] : []),
     ...(avecPaiements(serveur) ? [ENV_PAIEMENTS] : []),
     ...(serveur.invitations || serveur.inscriptionLibre || serveur.motDePasseOublie || serveur.donnees.some((d) => d.champs.some((c) => c.regle?.genre === 'site')) ? [ENV_LIENS] : []),
     ...[...adressesApi].map((nom) => `# Adresse d’une API externe appelée par le serveur.\n${nom}=\n`),
@@ -1850,7 +1857,7 @@ import { createSaasApp, ${comptes ? 'createMemoryPasswordResetStore, type Passwo
 import { ${[...(serveur.connexionGoogle ? ['createGoogleIdTokenVerifier'] : []), ...(serveur.connexionApple ? ['createAppleIdTokenVerifier'] : []), ...(serveur.connexionGoogle || serveur.connexionApple ? ['IdTokenError'] : []), ...(serveur.invitations || serveur.inscriptionLibre ? ['createApiLimiter'] : []), ].map((n) => n + ', ').join('')}createMemoryRevocationStore, type RevocationStore, createLoginLimiter, hashPassword, isStrongPassword, verifyPasswordHash, WAF_PATTERNS } from '@astratra/security';
 import express, { type RequestHandler, type Response } from 'express';
 import { cacheHumalis } from './humalis/cache.js';
-${avecFichiers(serveur) ? "import { effacerFichier, presenterFichiers, rangementDeLEnvironnement, recevoirFichier, servirFichier, servirPage, type Rangement } from './humalis/fichiers.js';\n" : ''}${montageTempsReel ? IMPORT_TEMPS_REEL : ''}${serveur.websockets?.length ? IMPORT_WEBSOCKETS : ''}import { erreurDuJournal, journaliserErreur, noterHumalis } from './humalis/lignes.js';
+${avecFichiers(serveur) ? "import { effacerFichier, presenterFichiers, rangementDeLEnvironnement, recevoirFichier, servirFichier, servirPage, type Rangement } from './humalis/fichiers.js';\n" : ''}${montageTempsReel ? IMPORT_TEMPS_REEL : ''}${avecWebsockets(serveur) ? IMPORT_WEBSOCKETS : ''}${serveur.salons?.length ? IMPORT_SALONS : ''}import { erreurDuJournal, journaliserErreur, noterHumalis } from './humalis/lignes.js';
 ${serveur.captureErreurs ? "import { brancherErreursProcessus, rapporterErreur } from './humalis/capture-erreurs.js';\n" : ''}${serveur.documentationApi ? "import { DESCRIPTION_API, PAGE_DOCUMENTATION } from './humalis/documentation.js';\n" : ''}${avecJournal(serveur) ? `import { journalHumalis, nommerJournalHumalis, reglerJournalHumalis, requeteJournal } from './humalis/journal.js';\n\n// « journal … » : le nom du service dans chaque ligne${serveur.journal ? ', et le seuil ou le format écrits sous « serveur … : »' : ''}.\nnommerJournalHumalis(${JSON.stringify(serveur.nom)});\n${serveur.journal ? `reglerJournalHumalis({ ${[serveur.journal.seuil ? `seuil: ${JSON.stringify(serveur.journal.seuil)}` : '', serveur.journal.json ? 'json: true' : ''].filter(Boolean).join(', ')} });\n` : ''}` : ''}${serveur.relaisErreurs?.length ? "import { relaisErreurs } from './humalis/relais-erreurs.js';\n" : ''}
 ${avecAnnonces(serveur) ? "import { direct } from './humalis/direct.js';\n" : ''}import { ${schemas} } from './donnees.js';${avecCache(serveur) ? `
 
@@ -2063,7 +2070,7 @@ ${serveur.captureErreurs ? `    // Un paiement reçu mais non enregistré part a
       terminer(travail${avecAnnonces(serveur) ? ', direct.annonce' : ''});
     },
   });
-` : ''}${avecSynchro(serveur) ? codeCreationSynchro(serveur) : ''}${avecSecurite(serveur) ? codeCreationSecurite(serveur).replace('jwtSecret,', 'jwtSecret,\n    horloge: horlogeSecurite,') : ''}  ${serveur.websockets?.length ? '// Donné par le montage des websockets (dans extendRoutes) : les demandes « Upgrade » y passent.\n  let brancherWebsockets: ((serveurHttp: ServeurHttpWs, application: unknown) => void) | undefined;\n  ' : ''}// Le journal de sécurité (refus 401, 403, 429) : le premier refus d'une adresse, sur un chemin, s'écrit tout de suite ;
+` : ''}${avecSynchro(serveur) ? codeCreationSynchro(serveur) : ''}${avecSecurite(serveur) ? codeCreationSecurite(serveur).replace('jwtSecret,', 'jwtSecret,\n    horloge: horlogeSecurite,') : ''}  ${avecWebsockets(serveur) ? '// Donné par le montage des websockets (dans extendRoutes) : les demandes « Upgrade » y passent.\n  let brancherWebsockets: ((serveurHttp: ServeurHttpWs, application: unknown) => void) | undefined;\n  ' : ''}// Le journal de sécurité (refus 401, 403, 429) : le premier refus d'une adresse, sur un chemin, s'écrit tout de suite ;
   // les suivants sont comptés, puis résumés en une ligne chaque minute. Une attaque ne remplit ni le journal ni la mémoire.
   const refusDeSecurite = new Map<string, { status: unknown; method: unknown; path: unknown; ip: unknown; nombre: number }>();
   let refusNonSuivis = 0;
@@ -2222,7 +2229,7 @@ ${serveur.captureErreurs ? "      app.use((erreur: unknown, req: express.Request
     next();
   });
 ${CODE_SANTE}${avecPaiements(serveur) ? "  avant.post('/paiements/webhook', ...paiements.webhook);\n" : ''}${serveur.relaisErreurs?.length ? "  // Les rapports d'erreur des pages et des applications : ce serveur y ajoute la clé et l'adresse du .env.\n  avant.post('/humalis/erreurs', ...relaisErreurs);\n" : ''}${serveur.projet ? codeAvantServices(serveur) : ''}${codeAvantSecurite(serveur)}${codeAvantSynchro(serveur, adresseApi)}${comptes ? "\n  avant.post('/auth/reset-password', express.json({ limit: '16kb' }), refuserMotDePasseFaible);" : ''}
-  ${serveur.websockets?.length ? `const application = avant.use(renouvellementEnCookie(session.dureeMs)).use(serveur as unknown as express.Application);\n${BRANCHER_WEBSOCKETS}  return application;` : 'return avant.use(renouvellementEnCookie(session.dureeMs)).use(serveur as unknown as express.Application);'}
+  ${avecWebsockets(serveur) ? `const application = avant.use(renouvellementEnCookie(session.dureeMs)).use(serveur as unknown as express.Application);\n${BRANCHER_WEBSOCKETS}  return application;` : 'return avant.use(renouvellementEnCookie(session.dureeMs)).use(serveur as unknown as express.Application);'}
 }
 `;
 }
@@ -2386,7 +2393,9 @@ const app = creerServeur({ sante, ...(documents ? { envois: creerEnvoisDocuments
 // HUMALIS_ECOUTE : l'adresse d'écoute (127.0.0.1 derrière un relais) ; sans elle, toutes les adresses.
 const pret = () => console.log(\`Serveur « ${serveur.nom} » prêt : http://localhost:\${port}${premiere}\`);
 const ecoute = process.env.HUMALIS_ECOUTE?.trim();
-const auditeur = createServer(app as unknown as RequestListener);
+const auditeur = createServer(app as unknown as RequestListener);${avecWebsockets(serveur) ? `
+// Les websockets et les salons : leurs demandes de connexion (« Upgrade ») passent par ce serveur HTTP.
+(app as unknown as { brancherWebsockets?: (serveurHttp: unknown) => void }).brancherWebsockets?.(auditeur);` : ''}
 if (ecoute) auditeur.listen(port, ecoute, pret);
 else auditeur.listen(port, pret);
 ${codeArret()}`;

@@ -28,6 +28,8 @@ export interface OptionsDesktop {
   serveur?: string;
   /** « humalis » : les pages du moteur Humalis, quand il sait tout faire (le défaut de la commande) ; sinon celles de React. */
   moteur?: 'humalis' | 'react';
+  /** Option « --mesurer » : active le bandeau et les compteurs partout sans toucher au fichier. */
+  mesurer?: boolean;
 }
 
 /**
@@ -84,7 +86,7 @@ export function genererProjetDesktop(application: Application, options: OptionsD
   const formes = formesDuBureau(application);
   const avecFormes = applicationAvecFormes(application, formes);
   const web = moteur
-    ? genererProjetMoteur(avecFormes.application, { nom: options.nom, source: options.source, ...(options.fichiersStyle ? { fichiersStyle: options.fichiersStyle } : {}), ...(options.polices ? { polices: options.polices } : {}), ...(options.medias ? { medias: options.medias } : {}), ...(options.images ? { images: options.images } : {}), ...(avecFormes.donnees.size > 0 ? { donnees: avecFormes.donnees } : {}), ...(options.composantsReact?.size ? { externes: options.composantsReact } : {}), adresse: 'http://localhost' })
+    ? genererProjetMoteur(avecFormes.application, { nom: options.nom, source: options.source, ...(options.fichiersStyle ? { fichiersStyle: options.fichiersStyle } : {}), ...(options.polices ? { polices: options.polices } : {}), ...(options.medias ? { medias: options.medias } : {}), ...(options.images ? { images: options.images } : {}), ...(avecFormes.donnees.size > 0 ? { donnees: avecFormes.donnees } : {}), ...(options.composantsReact?.size ? { externes: options.composantsReact } : {}), ...(options.mesurer ? { mesurer: true } : {}), adresse: 'http://localhost' })
     : genererProjetWeb(application, { ...options, adresse: 'http://localhost' });
   const fichiers = new Map<string, string>();
   if (moteur) {
@@ -127,7 +129,7 @@ export function genererProjetDesktop(application: Application, options: OptionsD
   const actionsMedias = JSON.stringify([application.ecrans, application.composants]);
   const captureAudio = /"type":"enregistrerAudio"|"type":"enregistrerVideo"/.test(actionsMedias);
   const captureVideo = /"type":"enregistrerVideo"/.test(actionsMedias);
-  fichiers.set('package.json', packageJson(slug, options, misesAJour, moteur, formes, application.site?.adresse, captureAudio, captureVideo, utiliseReunion(application), cles));
+  fichiers.set('package.json', packageJson(slug, options, misesAJour, moteur, formes, application.site?.adresse, captureAudio, captureVideo, utiliseReunion(application), cles, application.site?.version));
   const menusWindows = scriptNsis(formes, slug);
   if (menusWindows) fichiers.set('build/menus.nsh', menusWindows);
   // Les bibliothèques des éléments d'écran (icônes, code QR) : Vite les emballe, comme React.
@@ -230,7 +232,7 @@ export function adressesDuServeur(application: Application): { relais: string[];
   return { relais, origines };
 }
 
-function packageJson(slug: string, options: OptionsDesktop, misesAJour?: string, moteur = false, formes?: FormesBureau, adresseSite?: string, captureAudio = false, captureVideo = false, reunion = false, cles = false): string {
+function packageJson(slug: string, options: OptionsDesktop, misesAJour?: string, moteur = false, formes?: FormesBureau, adresseSite?: string, captureAudio = false, captureVideo = false, reunion = false, cles = false, version = '1.0.0'): string {
   // Les clés d'accès : le gardien Swift (Mac) est compilé avant l'application.
   const natif = cles ? 'node electron/natif/construire.mjs && ' : '';
   const associations = formes ? associationsDeFichiers(formes) : [];
@@ -243,7 +245,7 @@ function packageJson(slug: string, options: OptionsDesktop, misesAJour?: string,
     JSON.stringify(
       {
         name: slug,
-        version: '1.0.0',
+        version,
         private: true,
         description: `Application de bureau produite par Humalis depuis ${options.source}`,
         type: 'module',

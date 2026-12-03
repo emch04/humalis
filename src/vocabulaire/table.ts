@@ -1,5 +1,6 @@
 import { ENTREES_XML_ARCHIVES } from './table-xml-archives.js';
 import { ENTREES_PERSISTANCE } from './table-persistance.js';
+import { ENTREES_SALONS } from './table-salons.js';
 /**
  * LA table de vocabulaire de Humalis : tous les mots du langage, rangés en
  * un seul endroit. Le lexer (`src/lexer/motsCles.ts`), l'analyse des styles
@@ -913,6 +914,37 @@ export const VOCABULAIRE: readonly EntreeVocabulaire[] = [
     couvre: [],
     description: '« utiliser bibliotheque "m" : » puis, décalées, les fonctions C qu’un programme appelle : « fonction racine_cubique avec x (nombre) rend nombre depuis "cbrt" ». Chaque valeur reçue dit son type : nombre (double), nombre entier (int), texte (const char *) ou booleen (bool) ; sans « rend », la fonction C ne rend rien. Elle s’appelle comme une fonction Humalis ; seule la cible C la traduit (« humalis compile … --cible c » la lie avec -lm, ou -l suivi du nom de la bibliothèque).',
     exemple: 'utiliser bibliotheque "m" :\n    fonction racine_cubique avec x (nombre) rend nombre depuis "cbrt"\n\nprogramme :\n    afficher racine_cubique(27)',
+    statut: 'supporte',
+    etape: 9,
+  },
+  {
+    mot: 'version',
+    variantes: [],
+    categorie: 'structure',
+    concept: 'site.version',
+    contextes: ['declaration'],
+    cibles: {
+      web: t('version du package.json et du manifeste quand il est produit'),
+      desktop: t('version du package.json'),
+      statique: t('version du manifeste quand il est produit'),
+      serveur: null,
+    },
+    couvre: [],
+    description: 'Dans « site : », « version "1.2.0" » donne la version affichée de l’application. Écris trois nombres séparés par des points, entre guillemets.',
+    exemple: 'site :\n    nom "Course en vallée"\n    version "1.2.0"\n\npage "accueil" :\n    titre "Bienvenue"',
+    statut: 'supporte',
+    etape: 9,
+  },
+  {
+    mot: 'numero',
+    variantes: [],
+    categorie: 'structure',
+    concept: 'site.numero',
+    contextes: ['declaration'],
+    cibles: { ...AUCUNE, web: t('numéro lu par verifier-magasin') },
+    couvre: [],
+    description: 'Dans « site : », « numero 7 » donne le numéro de construction Apple et Android. Écris un entier positif et augmente-le à chaque envoi.',
+    exemple: 'site :\n    nom "Course en vallée"\n    numero 7\n\npage "accueil" :\n    titre "Bienvenue"',
     statut: 'supporte',
     etape: 9,
   },
@@ -5163,6 +5195,7 @@ export const VOCABULAIRE: readonly EntreeVocabulaire[] = [
   ...ENTREES_JEUX,
   ...ENTREES_EMBARQUE,
   ...ENTREES_PERSISTANCE,
+  ...ENTREES_SALONS,
   ...ENTREES_XML_ARCHIVES,
 
   // ─── Les langues (plan 2026-10-30-qualite-publication, partie 1) ───

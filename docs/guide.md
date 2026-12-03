@@ -1662,6 +1662,19 @@ page "garage" :
   commande `humalis compile` convertit les textures des matériaux en `.ktx2` à la compilation ; le jeu embarque
   uniquement le transcodeur adapté à la carte graphique de chaque appareil (ASTC, BC7, ETC2 ou repli RGBA8), et
   uniquement si la scène utilise `.ktx2`.
+- Ce qui brille, se voit au travers ou se découpe : `et lueur 6` fait briller un matériau de sa propre couleur (une
+  enseigne, un écran, de la lave ; de 0, sans lueur, à une vingtaine pour un néon très vif), `et lueur 4 de couleur
+  "#3cc8ff"` d'une autre couleur que sa surface ; la lueur s'ajoute à la lumière et les ombres ne la touchent pas.
+  `et transparence 0,85` (de 0, opaque, à 1, invisible) fait une vitre : les objets transparents sont dessinés après
+  les autres, du plus loin au plus proche, et ne projettent pas d'ombre. `et decoupe` retire les pixels transparents
+  de l'image du matériau (feuillage, grillage), sans tri, jusque dans les ombres ; il faut une `texture`. Un terrain
+  ne prend pas ces trois réglages.
+- Les modèles faits dans Blender arrivent avec tout ce que leur `.glb` porte : la lueur (couleur, image et force
+  d'émission), l'ombre des recoins cuite dans une image (occlusion, souvent sur un second jeu d'UV), la découpe
+  (alpha « Clip ») et la transparence (alpha « Blend »), les faces vues des deux côtés, et les textures déplacées,
+  tournées ou répétées par un nœud Mapping. Un modèle qui n'en a aucun se dessine exactement comme avant, au même
+  coût. L'[exemple de l'atelier](../exemples/jeux/atelier/atelier.humalis) réunit les deux, avec le script Blender qui
+  fabrique son modèle.
 - Les terrains : `terrain "vallee.png" a 0, 0, 0 de 500 par 500 metres et hauteur 80 metres avec materiau "herbe"`
   (ou `et materiau de pente "roche"` pour faire apparaître la roche au-delà de 35° d'inclinaison). L'image est un
   PNG en niveaux de gris (8 ou 16 bits), converti à la compilation en `.hterr` (altitudes et normales précalculées),
@@ -1702,6 +1715,24 @@ page "vallee" :
         cube a 0, 3, -2 de 0,6 par 0,6 par 0,6 avec couleur "#ffd23f" sans ombre
     a chaque image :
         changer heure_du_jour par heure_du_jour + 0,05 * ecart
+```
+
+```humalis
+page "atelier" :
+    materiau "enseigne" avec couleur "#ff3cac" et lueur 6
+    materiau "neon" avec couleur "#0c0c0c" et lueur 5 de couleur "#3cc8ff"
+    materiau "vitre" avec couleur "#d8ecff" et rugosite 0,05 et transparence 0,85
+    materiau "feuille" avec texture "feuille.png" et decoupe
+    titre "Atelier"
+    scene 3d "atelier" de 800 par 500 avec description "Un atelier le soir, une enseigne allumée derrière une vitrine" :
+        camera a 0, 2, 7 regardant 0, 1, 0
+        lumiere du soleil venant de -0,4, -1, -0,5 avec intensite 2 et ombres
+        lumiere ambiante 0,25
+        plan a 0, 0, 0 de 12 par 12 avec couleur "#8a7058"
+        cube a 0, 2,5, -3 de 2 par 0,6 par 0,1 avec materiau "enseigne"
+        cube a -2,6, 2, -3 de 0,08 par 1,4 par 0,08 avec materiau "neon" sans ombre
+        plan a 0, 1, 1,5 de 3 par 2 avec materiau "vitre" et rotation 90, 0, 0 degres
+        plan a 2,4, 1,6, -2,9 de 1,4 par 1,4 avec materiau "feuille" et rotation 90, 0, 0 degres
 ```
 - Les collisions : `si voiture touche mur :` compare deux fiches 3d (x, y, z, et largeur, hauteur et profondeur
   centrées, ou rayon). `si l'utilisateur touche voiture :` : un doigt (ou la souris) posé sur la fiche.
@@ -1923,6 +1954,51 @@ page "course" :
   de la course](../exemples/jeux/interface/interface.humalis) réunit score, barre de vie, bouton pause, boutons pour
   changer de voie et mini-carte qui suit la voiture.
 
+### Les jeux : mesures de la scène et profileur
+
+Pour observer la fluidité d'une scène (2d ou 3d) et adapter les réglages en cours de partie, on écrit
+`montrer les mesures de la scene` dans la scène et on lit `mesures de la scene` dans `a chaque image` (ou un événement).
+
+```humalis
+page "course" :
+    variable voiture = fiche avec x 0 et y 0 et z 0 et largeur 2 et hauteur 1 et profondeur 4
+    variable qualite = 3
+    titre "Course"
+    scene 3d "course" de 960 par 540 avec description "Une voiture sur un circuit" :
+        montrer les mesures de la scene
+        camera qui suit voiture a 7 metres derriere
+        plan a 0, 0, 0 de 200 par 200 avec couleur "#4f7a3a"
+        cube a voiture.x, 0,5, voiture.z de 2 par 1 par 4 avec couleur rouge
+    a chaque image :
+        variable perf = mesures de la scene
+        si perf.images_par_seconde est inferieur a 30 et qualite est superieur a 1 :
+            changer qualite par qualite - 1
+```
+
+- `montrer les mesures de la scene` affiche un bandeau discret et accessible (lisible par les lecteurs d'écran, qui
+  laisse passer les clics et les touchers) : images par seconde, durée d'image (ms), temps logique Humalis, temps
+  physique, temps de dessin, appels de dessin, triangles, mémoire des textures et corps actifs. Il choisit en haut à
+  droite par défaut, ou la première place libre si `par-dessus la scene` l'occupe déjà.
+- `mesures de la scene` (ou `mesures de la scene "nom"` quand la page a plusieurs scènes) rend une fiche à huit champs,
+  mise à jour une fois par image sur une moyenne glissante d'une demi-seconde (500 ms) : `images_par_seconde`,
+  `duree_ms`, `logique_ms`, `physique_ms`, `dessin_ms`, `appels`, `triangles`, `textures_mo`.
+- L'option `--mesurer` de `humalis compile` et `humalis lancer` active le bandeau sur toutes les scènes sans modifier le
+  fichier. Sans la phrase ni `--mesurer`, aucun compteur n'est compilé : coût nul.
+- Sur les quatre plateformes, chaque champ garde le même sens (un champ qu'une plateforme ou une scène 2d ne mesure pas
+  vaut `0`) :
+  - **Web et bureau** (Canvas 2D / WebGL 2 + Jolt WASM) : toutes les valeurs sont mesurées (en 2d, `triangles` et
+    `physique_ms` valent `0`).
+  - **Apple** (SwiftUI / Metal + Jolt) : temps, appels, triangles, mémoire réelle des textures Metal (`allocatedSize`) ;
+    en 2d, `triangles`, `textures_mo` et `physique_ms` valent `0` ; corps actifs comptés sur les corps mobiles synchronisés.
+  - **Android** (Compose / OpenGL ES 3.0 + Jolt) : temps, appels, triangles, estimation mémoire des textures GLES 3.0 ;
+    en 2d, `triangles`, `textures_mo` et `physique_ms` valent `0` ; corps actifs comptés sur les corps mobiles synchronisés.
+  - **Windows** (WPF / Direct3D 11 + JoltSharp) : temps, appels, triangles, estimation mémoire des textures Direct3D 11,
+    corps actifs Jolt (`IsActive`) ; en 2d, `triangles`, `textures_mo` et `physique_ms` valent `0`.
+- `humalis profiler jeu.humalis --cible web --duree 15` ouvre le jeu dans Chromium sans tête pendant la durée choisie,
+  enregistre chaque image et écrit un rapport en français : images au-dessus de 16,6 ms, lignes Humalis les plus
+  coûteuses (rattachées par les cartes de sources), modèles les plus lourds en triangles et textures les plus lourdes.
+  L'[exemple de mesures](../exemples/jeux/mesures.humalis) montre comment baisser la densité dès que l'image ralentit.
+
 ### Les jeux : les parties et les succès locaux
 
 Sauvegarde une fiche entière dans un emplacement nommé. Ses champs peuvent contenir des nombres, des textes, des booléens, des listes et d’autres fiches. Le jeu garde la date de l’écriture en UTC et le numéro de format. La version vaut 1 par défaut. Choisis un nouveau numéro quand tu changes le format, et lis-le avant de reprendre une ancienne partie.
@@ -1953,6 +2029,102 @@ programme :
 Si la partie manque ou que sa somme de contrôle est fausse, `charger` laisse la variable intacte. `essayer` permet d’afficher le message ou de continuer. Le test d’existence et la liste ne retiennent que les sauvegardes lisibles. Chaque succès débloqué apparaît avec son `nom`, son `titre` et sa `description`. Les succès restent disponibles après fermeture du jeu.
 
 Ces phrases s’emploient dans un programme, une page ou une scène. Dans une page ou une scène, place une sauvegarde dans l’événement qui doit la déclencher, par exemple un clic sur « Sauvegarder ». Une action de sauvegarde écrite directement dans la vue s’exécute à l’ouverture. Les données restent sur l’appareil, sans compte. Le web et le bureau utilisent `localStorage`. Sur Apple, Android et Windows, un dossier `sauvegardes` se trouve respectivement dans Application Support, les fichiers de l’application et LocalApplicationData. Les programmes Node et C natif utilisent un dossier `sauvegardes` à côté du programme.
+
+### Les jeux : le multijoueur
+
+Deux à seize joueurs se retrouvent dans un **salon**, servi par votre propre serveur Humalis. Chacun partage son état
+(sa position, ce qu'il veut) et voit les autres bouger sans saccade ; les événements (un tour fini, un signe) arrivent à
+tous, dans l'ordre.
+
+```humalis
+serveur "course" :
+    salon "circuit" jusqu'a 4 joueurs a 20 envois par seconde
+    quand un joueur rejoint "circuit" :
+        envoyer evenement "arrivee" avec fiche avec nom joueur.nom au salon
+    quand un evenement "tour" arrive dans "circuit" :
+        si evenement.temps est inferieur a 20 :
+            refuser "temps impossible"
+        envoyer evenement "tour-valide" avec fiche avec nom joueur.nom et temps evenement.temps au salon
+
+page "course" :
+    variable moi = fiche avec x 400 et y 300 et rotation 0
+    variable code_salon = ""
+    variable nouvelles = ""
+    titre "Course"
+    scene "piste" de 800 par 600 avec description "La piste et les autres pilotes" :
+        pour chaque j dans joueurs du salon :
+            cercle a j.x, j.y de rayon 20 avec couleur bleu
+            texte "{j.nom}" a j.x - 30, j.y - 44
+        cercle a moi.x, moi.y de rayon 20 avec couleur rouge
+    a chaque image :
+        changer moi.x par moi.x + 200 * axe horizontal de la manette * ecart
+        si le salon est connecte :
+            partager moi avec le salon
+    texte "{nouvelles}"
+    texte "Code : {code_salon}"
+    bouton "Créer"
+    bouton "Rejoindre"
+    bouton "Tour"
+    quand l'utilisateur clique sur "Créer" :
+        creer un salon "circuit" dans code_salon
+    quand l'utilisateur clique sur "Rejoindre" :
+        essayer :
+            rejoindre le salon "circuit" avec code code_salon
+        si erreur :
+            changer nouvelles par raison
+    quand l'utilisateur clique sur "Tour" :
+        envoyer evenement "tour" avec fiche avec temps 42 au salon
+    quand un evenement "arrivee" arrive :
+        changer nouvelles par "{evenement.nom} arrive"
+    quand un evenement "tour-valide" arrive :
+        changer nouvelles par "{evenement.nom} : {evenement.temps} s"
+```
+
+Sur le serveur :
+
+- `salon "circuit" jusqu'a 4 joueurs a 20 envois par seconde` : de 2 à 16 joueurs ; de 10 à 30 envois par seconde (20
+  sans le dire). `pour connecte` ou `pour joueur et arbitre` à la fin de la ligne réservent le salon (mêmes gardes
+  qu'une route : session, rôle, limites) ; sans `pour`, tout le monde entre, sans compte.
+- `quand un joueur rejoint "circuit" :` et `quand un joueur quitte "circuit" :` voient `joueur` (`id`, `nom`, `compte`).
+  `refuser "…"` dans `rejoint` refuse l'entrée : la page reçoit la raison.
+- `quand un evenement "tour" arrive dans "circuit" :` : cet événement ne va qu'au serveur, qui le valide. Il voit
+  `joueur` et `evenement` ; `refuser` l'écarte, et rien n'est relayé.
+- `a chaque pas de "circuit" :` se joue à la cadence du salon, avec `ecart` (1/cadence) : le serveur peut y trancher
+  (une sortie de piste, une ligne d'arrivée).
+- Dans ces blocs, `joueurs du salon` est la liste de tous les joueurs (avec leur dernier état), et
+  `envoyer evenement "…" [avec …] au salon` envoie à tous, expéditeur compris (`expediteur` vaut alors `"serveur"`).
+  Chaque bloc se joue dans une transaction, comme un websocket.
+
+Dans une page :
+
+- `creer un salon "circuit" dans code_salon` ouvre un salon privé, y entre et range son code (6 caractères) ;
+  `rejoindre le salon "circuit" avec code c` y entre par ce code ; `rejoindre le salon "circuit"` entre dans le premier
+  salon ouvert qui a de la place (ou en ouvre un). Un salon plein, un code inconnu, une entrée refusée : une erreur
+  qu'`essayer` rattrape (`raison`). `quitter le salon` en sort.
+- `partager moi avec le salon` : la fiche part à la cadence du salon (seulement si elle a changé, et au moins une fois
+  par seconde) ; 4 Kio au plus.
+- `joueurs du salon` : les **autres** joueurs, chacun avec `id`, `nom` (« Joueur 1 », « Joueur 2 »… sauf si le joueur
+  partage un champ `nom`), `latence` (en millisecondes, mesurée par le serveur), `connecte` (faux pendant qu'il se
+  reconnecte) et les champs qu'il partage. `x`, `y`, `z` et `rotation` sont lissés (on montre les autres 100 ms en
+  arrière, entre deux états reçus ; la rotation tourne par le plus court chemin).
+- `si le salon est connecte :` : faux avant l'entrée, pendant une reconnexion, après `quitter le salon`.
+- `envoyer evenement "tour" avec fiche avec … au salon` (ou sans `avec`) : fiable et dans l'ordre ; l'expéditeur ne le
+  reçoit pas. `quand un evenement "tour" arrive :` voit `evenement` (la fiche) et `expediteur` (l'`id` de l'envoyeur).
+- Une coupure : l'application revient seule (0,5 s, 1 s, 2 s, puis toutes les 5 s) et le serveur lui garde sa place
+  15 secondes ; les événements manqués sont renvoyés, ceux qu'elle avait envoyés ne sont pas doublés.
+
+Le serveur produit (`--cible serveur`) sert les salons à `/humalis/salons/<nom>` (`wss://` derrière HTTPS). Il contrôle
+chaque message : une fiche JSON (état de 4 Kio, événement de 16 Kio au plus), un nom d'événement que le fichier
+envoie, au plus deux états par envoi de la cadence et trente événements par seconde ; au-delà, la connexion est
+fermée. Les jetons de reprise sont signés par `@astratra/security`. `HUMALIS_SALONS_MAX` borne le nombre de salons
+ouverts (1 000). Un salon vit dans la mémoire d'un exemplaire du serveur : avec plusieurs exemplaires, gardez chaque
+joueur sur le même. `humalis lancer` sert les salons en mémoire.
+
+Pour qui : les jeux coopératifs, les courses ou arènes entre amis, les jeux lents. Pas un jeu de tir compétitif à la
+milliseconde ni un monde de centaines de joueurs. Produit pour le web et le bureau (moteur Humalis), Apple
+(URLSessionWebSocketTask), Android (OkHttp) et Windows (ClientWebSocket) ; le site statique et `--moteur react` le
+refusent. L'[exemple de l'arène](../exemples/jeux/salon/salon.humalis) réunit jusqu'à quatre joueurs ;
+`npm run essai:salons` le joue dans trois fenêtres Chromium reliées au vrai serveur produit.
 
 ## 9. Les variables et les calculs
 
@@ -5959,6 +6131,47 @@ aux IA que le site peut apparaître dans leurs recherches et servir de source à
 réponses (`Content-Signal: search=yes, ai-input=yes`). Humalis prévient
 quand un titre ou une description est trop long ou trop court pour les moteurs
 de recherche.
+
+### Version et contrôle avant publication
+
+```humalis
+site :
+    nom "Course en vallée"
+    version "1.2.0"
+    numero 7
+    logo "./logo.png"
+
+page "accueil" :
+    titre "Bienvenue"
+    texte "Parcours les sentiers de la vallée et retrouve le point de départ."
+```
+
+`version` donne la version affichée. Écris trois nombres séparés par des points,
+entre guillemets. `numero` est un entier positif écrit en chiffres. Augmente-le
+à chaque envoi, même si la version affichée reste identique.
+
+Apple et Android utilisent les deux valeurs. Sur Android, les propriétés
+`humalis.version` et `humalis.numero` de Gradle restent prioritaires. Windows
+utilise la version dans le projet et comme valeur par défaut de l’installateur.
+Le web et le bureau reprennent la version dans leurs métadonnées.
+
+Lance cette commande avant publication.
+
+```sh
+humalis verifier-magasin course.humalis --cible apple
+```
+
+Tu peux choisir `apple`, `android`, `windows` ou `web`. La commande compile en
+mémoire et vérifie le nom, les deux réglages, l’icône, le poids des médias, les
+permissions et les options de débogage. Elle renvoie 0 si aucun point ne bloque
+et 1 si un point doit être corrigé. Les avertissements de taille sont indicatifs.
+Compare le numéro au dernier envoi avant de publier.
+
+Prépare un logo PNG carré d’au moins 1024×1024 pour Apple ou 512×512 pour
+Android. Sur Windows, le même PNG carré est réduit à 256×256 à la compilation (un
+ICO qui contient une image de 256×256 est aussi accepté). Un seul logo de 1024×1024
+sert donc toutes les cibles. Sur le web, indique un PNG carré d’au moins
+512×512 ou un SVG carré.
 
 `hors ligne`, une ligne du bloc `site :`, garde les pages du site sur l'appareil :
 

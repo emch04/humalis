@@ -494,8 +494,8 @@ public static class JeuHumalis
     }
 
     /// <summary>Une scène : le composant WPF qui dessine les formes.</summary>
-    public static FrameworkElement Scene(string id, double largeur, double hauteur, Func<string> description, Func<string>? fond, bool boucle, Func<Task>? touche, Func<List<FormeJeu>> formes, bool anime = false)
-        => new SceneHumalis(id, largeur, hauteur, description, fond, boucle, touche, formes, anime);
+    public static FrameworkElement Scene(string id, double largeur, double hauteur, Func<string> description, Func<string>? fond, bool boucle, Func<Task>? touche, Func<List<FormeJeu>> formes, bool anime = false, bool mesurer = false)
+        => new SceneHumalis(id, largeur, hauteur, description, fond, boucle, touche, formes, anime, mesurer);
 
     /// <summary>
     /// « par-dessus la scene » (I1, I2) : la scène et, au-dessus, une grille aux neuf places, à ${MARGE_PAR_DESSUS} points du
@@ -587,7 +587,9 @@ public sealed class BoucleDeJeu : IDisposable
             n++;
             if (actif is not null && !Effet.SansSuivre(actif)) break;
             JeuHumalis.PrendreLaSouris(n == 1);
+            var tPas = MesuresHumalis.MaintenantMs(); // @mesures
             var tache = pas();
+            MesuresHumalis.NoterLogique(MesuresHumalis.MaintenantMs() - tPas); // @mesures
             if (tache.IsFaulted)
             {
                 // Une erreur à chaque image en ferait 60 par seconde : la partie s'arrête, l'erreur est dite une fois.
@@ -621,10 +623,12 @@ public sealed class SceneHumalis : FrameworkElement
     private readonly Stopwatch horloge = Stopwatch.StartNew();
     private List<FormeJeu> dernieres = new();
     private string? fondLu;
+    private readonly bool mesurer; // @mesures
 
-    public SceneHumalis(string id, double largeur, double hauteur, Func<string> description, Func<string>? fond, bool boucle, Func<Task>? touche, Func<List<FormeJeu>> formes, bool anime = false)
+    public SceneHumalis(string id, double largeur, double hauteur, Func<string> description, Func<string>? fond, bool boucle, Func<Task>? touche, Func<List<FormeJeu>> formes, bool anime = false, bool mesurer = false)
     {
         this.id = id;
+        this.mesurer = mesurer; // @mesures
         this.largeur = largeur;
         this.hauteur = hauteur;
         this.fond = fond;
@@ -786,6 +790,7 @@ public sealed class SceneHumalis : FrameworkElement
 
     protected override void OnRender(DrawingContext dc)
     {
+        var tDessin = mesurer ? MesuresHumalis.MaintenantMs() : 0; // @mesures
         var echelle = ActualWidth / largeur;
         dc.PushTransform(new ScaleTransform(echelle, echelle));
         if (fondLu is not null && JeuHumalis.Pinceau(fondLu) is Brush f) dc.DrawRectangle(f, null, new Rect(0, 0, largeur, hauteur));
@@ -799,6 +804,13 @@ public sealed class SceneHumalis : FrameworkElement
         dc.Pop();
         dc.Pop();
         VuesDessus(dc, ppp);
+        // @mesures:debut
+        if (mesurer)
+        {
+            var appels = dernieres.Count(f => f.Genre != 'k' && f.Genre != 'd');
+            MesuresHumalis.EnregistrerImage(id, MesuresHumalis.MaintenantMs() - tDessin, appels, 0, 0);
+        }
+        // @mesures:fin
     }
 
     /// <summary>

@@ -28,6 +28,8 @@ export interface OptionsMachine {
   journal?: (message: string) => void;
   lireApiExterne?: OptionsServeur['lireApiExterne'];
   lireArchive?: OptionsServeur['lireArchive'];
+  /** Option « --mesurer » : active le bandeau et les compteurs de scène partout. */
+  mesurer?: boolean;
 }
 
 /** Une réponse prête à écrire : le corps est déjà du texte ou des octets. */
@@ -80,6 +82,10 @@ export class Machine {
   }
 
   /** Le service qui a ce websocket (« websocket "partie" pour … »), s'il existe. */
+  serveurDuSalon(nom: string): ServeurMemoire | undefined {
+    return [...this.services.values()].find((serveur) => serveur.salon(nom) !== undefined);
+  }
+
   serveurDuWebsocket(nom: string): ServeurMemoire | undefined {
     return [...this.services.values()].find((serveur) => serveur.websocket(nom) !== undefined);
   }
@@ -111,7 +117,7 @@ export class Machine {
 
   private async chargerVraiment(source: string): Promise<ResultatChargement> {
     const debut = Date.now();
-    const resultat = compilerPourLaMachine({ source, principal: this.options.principal, lire: this.options.lire, ressources: this.options.ressources, adresse: this.options.adresse() });
+    const resultat = compilerPourLaMachine({ source, principal: this.options.principal, lire: this.options.lire, ressources: this.options.ressources, adresse: this.options.adresse(), ...(this.options.mesurer ? { mesurer: true } : {}) });
     if (!resultat.ok) {
       this.erreurs = this.formater(resultat.diagnostics, resultat.fichiersProjet, source);
       this.emettre({ type: 'erreurs', texte: this.erreurs });

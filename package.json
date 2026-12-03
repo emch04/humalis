@@ -9,6 +9,7 @@
   "files": [
     "dist",
     "src/reseau/websocket.ts",
+    "src/reseau/salons.ts",
     "llms.txt",
     "NOTICE",
     "LICENSE.en.md",
@@ -44,6 +45,7 @@
     "essai:lancer-jeux3d": "node scripts/essai-lancer-jeux3d.mjs",
     "essai:editeur-scene": "node scripts/essai-editeur-scene.mjs",
     "essai:jeux": "node scripts/essai-jeux.mjs",
+    "essai:salons": "node scripts/essai-salons.mjs",
     "essai:plateforme": "node scripts/essai-plateforme.mjs",
     "essai:garage": "node scripts/essai-garage.mjs",
     "essai:moteur": "node scripts/essai-moteur.mjs",

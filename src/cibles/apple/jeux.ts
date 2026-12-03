@@ -560,7 +560,9 @@ ${Object.entries(BOUTONS_SWIFT).map(([nom, code]) => `        case ${JSON.string
             n += 1
             guard actif() else { break }
             JeuHumalis.prendreLaSouris(n == 1)
+            let tPas = ProcessInfo.processInfo.systemUptime * 1000.0 // @mesures
             pas()
+            MesuresHumalis.commun.noterLogique(ProcessInfo.processInfo.systemUptime * 1000.0 - tPas) // @mesures
         }
         if n == 5 { reste = 0 }
     }
@@ -604,6 +606,7 @@ struct SceneHumalis: View {
     var fond: String? = nil
     var boucle = false
     var anime = false
+    var mesurer = false // @mesures
     var touche: (() -> Void)? = nil
     let formes: () -> [FormeJeu]
     @FocusState private var focus: Bool
@@ -745,6 +748,7 @@ struct SceneHumalis: View {
     }
 
     private func dessiner(_ ctx: inout GraphicsContext, _ taille: CGSize, _ maintenant: Date, _ cadres: [String: CGRect]) {
+        let tDessin = mesurer ? ProcessInfo.processInfo.systemUptime * 1000.0 : 0.0 // @mesures
         let base = ctx
         let etat = JeuHumalis.etat(id)
         let liste = formes()
@@ -775,6 +779,12 @@ struct SceneHumalis: View {
         peindreFormes(&ctx, liste, etat, (cam.x, cam.y, largeur / cam.z, hauteur / cam.z), 1 / max(0.01, echelle * cam.z))
         if !etat.orphelines.isEmpty { peindre(&ctx, etat.orphelines) }
         vuesDessus(base, taille, liste, etat, cadres)
+        // @mesures:debut
+        if mesurer {
+            let appels = liste.filter { $0.genre != "k" && $0.genre != "d" }.count
+            MesuresHumalis.commun.enregistrerImage(id: id, dessinMs: ProcessInfo.processInfo.systemUptime * 1000.0 - tDessin, appels: appels, triangles: 0, texturesOctets: 0)
+        }
+        // @mesures:fin
     }
 
     /// Les vues de dessus (I3) : toute la scène (ou le monde de la caméra) réduite dans sa case, et un cadre blanc
@@ -908,13 +918,15 @@ struct RangeeHumalis<Contenu: View>: View {
     var milieu = false
     @ViewBuilder let contenu: () -> Contenu
     var body: some View {
+        // Chaque rangée est un groupe pour VoiceOver : ses places y sont lues de gauche à droite (rang).
         if milieu {
             Color.clear
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
-                .overlay { ZStack { contenu() } }
+                .overlay { ZStack { contenu() }.accessibilityElement(children: .contain) }
         } else {
             ZStack { contenu() }
                 .frame(maxWidth: .infinity)
+                .accessibilityElement(children: .contain)
         }
     }
 }
@@ -922,6 +934,8 @@ struct RangeeHumalis<Contenu: View>: View {
 /// Une des neuf places : ses éléments empilés du bord vers le centre (en bas, le premier écrit est au bord).
 struct PlaceHumalis<Contenu: View>: View {
     let alignement: Alignment
+    /// L'ordre de lecture dans la rangée (VoiceOver) : 0 à gauche, 1 au centre, 2 à droite.
+    var rang = 0
     @ViewBuilder let contenu: () -> Contenu
     @Environment(\.tailleSceneHumalis) private var tailleScene
     var body: some View {
@@ -933,6 +947,7 @@ struct PlaceHumalis<Contenu: View>: View {
             .frame(maxWidth: alignement.horizontal == .center ? large : large / 3, alignment: Alignment(horizontal: alignement.horizontal, vertical: .center))
             .frame(maxWidth: .infinity, maxHeight: alignement.vertical == .center ? .infinity : nil, alignment: alignement)
             .accessibilityElement(children: .contain)
+            .accessibilitySortPriority(Double(3 - rang))
     }
 }
 

@@ -448,7 +448,20 @@ export function analyserMateriau(flux: FluxTokens, outils: Outils3d): Materiau {
       materiau.relief = flux.avancer().valeur;
     } else if (nomOption === 'repetition') {
       materiau.repetition = outils.expression(flux);
-    } else throw new ErreurSyntaxique(`« ${option.original ?? option.valeur} » ne se règle pas sur un matériau. Réglages possibles : couleur, metal, rugosite, texture, relief, repetition. Par exemple : ${EXEMPLES_3D.materiau}`, option.ligne);
+    } else if (nomOption === 'lueur') {
+      // Phrase 61 : « et lueur 6 », ou « et lueur 4 de couleur "#3cc8ff" » (« de » est écarté).
+      materiau.lueur = outils.expression(flux);
+      if ((flux.actuel().type === 'MOT_CLE' || flux.actuel().type === 'IDENTIFIANT') && mot(flux.actuel()) === 'couleur') {
+        flux.avancer();
+        materiau.couleurLueur = outils.couleur(flux);
+      }
+    } else if (nomOption === 'transparence') {
+      // Phrase 62 : « et transparence 0,85 » (0 opaque, 1 invisible).
+      materiau.transparence = outils.expression(flux);
+    } else if (nomOption === 'decoupe') {
+      // Phrase 62 : « et decoupe » (les pixels transparents de l'image sont découpés, sans tri).
+      materiau.decoupe = true;
+    } else throw new ErreurSyntaxique(`« ${option.original ?? option.valeur} » ne se règle pas sur un matériau. Réglages possibles : couleur, metal, rugosite, texture, relief, repetition, lueur, transparence, decoupe. Par exemple : ${EXEMPLES_3D.materiau}`, option.ligne);
   } while (flux.accepter('MOT_CLE', 'et'));
   return materiau;
 }

@@ -5,6 +5,7 @@
  */
 import type { FormeRI, SceneRI } from '../../ri/jeux.js';
 import { PLACES_ECRAN } from '../../parser/ast-jeux.js';
+import { placeBandeauMesures } from '../commun/mesures-scene.js';
 import type { ComposantHumalis, Ecran, Etat, Gestionnaire, NoeudVue, Option, Saisie, Valeur } from '../../ri/types.js';
 import type { Diagnostic } from '../../analyse/erreurs.js';
 import { simplifier } from '../../analyse/elements.js';
@@ -24,6 +25,8 @@ import { convertir, parametreDe, type VueNatifCs } from './natifs.js';
 export interface ContexteWindows {
   /** Les variables partagées entre les pages (« avec partagee »). */
   partages: Map<string, Lieu>;
+  /** Option « --mesurer » : active le bandeau et les compteurs sur toutes les scènes. */
+  mesurer?: boolean;
   fonctions: ReadonlyMap<string, number>;
   composants: Map<string, ComposantHumalis>;
   /** Les vues C# écrites à la main (« sur windows "Carte.cs" »), lues dans leur fichier. */
@@ -176,6 +179,7 @@ export class GenerateurBloc implements HoteActions {
       minuterie: 'QuandLaMinuterieSonne', touche: 'QuandOnAppuie', saisie: `QuandOnEcritDans${cible}`, pauseSaisie: `QuandOnArreteDEcrireDans${cible}`,
       bas: 'QuandOnArriveEnBas', ordre: 'QuandLOrdreChange', glisse: `QuandOnGlisse${pascalSens(g.sens)}`, commandeMenu: 'QuandLaCommandeEstChoisie', arrierePlan: 'EnArrierePlan',
       adresseVueWeb: 'QuandLAdresseChange', image: 'AChaqueImage', toucheScene: `QuandOnToucheLaScene${nomMethode(simplifier((g.cibles[0] ?? '').replace(/^scene-/, '')) || 'jeu')}`,
+      evenementSalon: `QuandLEvenement${nomMethode(simplifier(g.cibles[0] ?? '') || 'evenement')}Arrive`,
     }[g.declencheur];
     // « en arriere plan » d'une page : une tâche planifiée à part (voir formes.ts), pas une méthode de la page.
     if (g.declencheur === 'arrierePlan') {
@@ -216,6 +220,12 @@ export class GenerateurBloc implements HoteActions {
       case 'toucheScene':
         for (const id of g.cibles) this.touchesScene.set(id, methode.nom);
         break;
+      // « quand un evenement "tour" arrive » : la page écoute le salon tant qu'elle est ouverte (Humalis/Salons.cs).
+      case 'evenementSalon': {
+        const ecoute = this.nomUnique('hSalon');
+        this.chargements.push(`var ${ecoute} = SalonHumalis.Ecouter(ev => { if (ev.Nom == ${chaineCs(g.cibles[0] ?? '')}) { SalonHumalis.Recevant(ev); ${lancer}; } });`, `Arreter(${ecoute});`);
+        break;
+      }
       case 'saisie':
       case 'pauseSaisie':
         for (const id of g.cibles) {
@@ -507,12 +517,20 @@ export class GenerateurBloc implements HoteActions {
    * chacun écrit comme dans la page. Sans le bloc, la scène seule, comme avant.
    */
   private parDessus(n: SceneRI, scene: string, boucles: string[], formulaire: string | undefined): string {
-    if (!n.parDessus?.length) return scene;
-    const places = PLACES_ECRAN.filter((p) => n.parDessus!.some((e) => e.place === p)).map((p) => {
-      const elements = n.parDessus!.filter((e) => e.place === p).map((e) => this.noeud(e.noeud, boucles, formulaire)).filter((c): c is string => c !== undefined);
-      return `(${chaineCs(p)}, new UIElement?[] { ${elements.join(', ')} })`;
-    });
-    return `JeuHumalis.ParDessus(${scene}, ${places.join(', ')})`;
+    const avecBandeau = Boolean(n.bandeauMesures || this.ctx.mesurer);
+    let resultat = scene;
+    if (n.parDessus?.length) {
+      const places = PLACES_ECRAN.filter((p) => n.parDessus!.some((e) => e.place === p)).map((p) => {
+        const elements = n.parDessus!.filter((e) => e.place === p).map((e) => this.noeud(e.noeud, boucles, formulaire)).filter((c): c is string => c !== undefined);
+        return `(${chaineCs(p)}, new UIElement?[] { ${elements.join(', ')} })`;
+      });
+      resultat = `JeuHumalis.ParDessus(${resultat}, ${places.join(', ')})`;
+    }
+    if (avecBandeau) {
+      const place = placeBandeauMesures((n.parDessus ?? []).map((e) => e.place));
+      resultat = `MesuresHumalis.AvecBandeau(${resultat}, ${chaineCs(n.id)}, ${chaineCs(place)})`;
+    }
+    return resultat;
   }
 
   /** Vrai pendant l'écriture des formes d'une scène 3d (la forme « dessus » y est une Forme3dJeu). */
@@ -530,6 +548,10 @@ export class GenerateurBloc implements HoteActions {
         m.relief !== undefined ? `Relief: ${chaineCs(nomDeLaCopie(m.relief))}` : '',
         m.carteRugosite !== undefined ? `CarteRugosite: ${chaineCs(nomDeLaCopie(m.carteRugosite))}` : '',
         m.repetition ? `Repetition: ${this.x.enNombre(m.repetition)}` : '',
+        m.lueur ? `Lueur: ${this.x.enNombre(m.lueur)}` : '',
+        m.couleurLueur ? `CouleurLueur: ${this.x.enTexte(m.couleurLueur)}` : '',
+        m.transparence ? `Transparence: ${this.x.enNombre(m.transparence)}` : '',
+        m.decoupe ? 'Decoupe: true' : '',
       ].filter(Boolean).join(', ')})`);
       this.dansScene3d = true;
       let lignes3d: string[];
@@ -540,13 +562,15 @@ export class GenerateurBloc implements HoteActions {
       }
       const formes3d = `() =>\n{\n    var formes = new System.Collections.Generic.List<Forme3dJeu>();\n${lignes3d.map((l) => `    ${l}`).join('\n')}\n    return formes;\n}`;
       const souris = /"operation":"souris"/.test(JSON.stringify(this.ecran.gestionnaires));
+      const avecMesures = Boolean(n.mesurer || n.bandeauMesures || this.ctx.mesurer);
       // Niveau 4 : le monde de la physique (Jolt), et sa gravité relue à chaque image.
       const physique = n.physique ? `, physique: () => new MondePhysiqueHumalis(), gravite: () => ${n.gravite ? this.x.enNombre(n.gravite) : '9.81'}` : '';
-      return `new Scene3dHumalis(${chaineCs(n.id)}, ${n.largeur}, ${n.hauteur}, () => ${this.x.enTexte(n.description)}, ${n.fond ? `() => ${this.x.enTexte(n.fond)}` : 'null'}, ${n.ciel ? 'true' : 'false'}, ${souris ? 'true' : 'false'}, () => new System.Collections.Generic.Dictionary<string, Materiau3dJeu> { ${materiaux.join(', ')} }, ${formes3d}${physique})`;
+      return `new Scene3dHumalis(${chaineCs(n.id)}, ${n.largeur}, ${n.hauteur}, () => ${this.x.enTexte(n.description)}, ${n.fond ? `() => ${this.x.enTexte(n.fond)}` : 'null'}, ${n.ciel ? 'true' : 'false'}, ${souris ? 'true' : 'false'}, () => new System.Collections.Generic.Dictionary<string, Materiau3dJeu> { ${materiaux.join(', ')} }, ${formes3d}${physique}${avecMesures ? ', mesurer: true' : ''})`;
     }
+    const avecMesures = Boolean(n.mesurer || n.bandeauMesures || this.ctx.mesurer);
     const touche = this.touchesScene.get(n.id);
     const formes = `() =>\n{\n    var formes = new System.Collections.Generic.List<FormeJeu>();\n${this.formesCs(n.corps).map((l) => `    ${l}`).join('\n')}\n    return formes;\n}`;
-    return `JeuHumalis.Scene(${chaineCs(n.id)}, ${n.largeur}, ${n.hauteur}, () => ${this.x.enTexte(n.description)}, ${n.fond ? `() => ${this.x.enTexte(n.fond)}` : 'null'}, ${this.jeuEnBoucle ? 'true' : 'false'}, ${touche ?? 'null'}, ${formes}${sceneAnimee(n) ? ', anime: true' : ''})`;
+    return `JeuHumalis.Scene(${chaineCs(n.id)}, ${n.largeur}, ${n.hauteur}, () => ${this.x.enTexte(n.description)}, ${n.fond ? `() => ${this.x.enTexte(n.fond)}` : 'null'}, ${this.jeuEnBoucle ? 'true' : 'false'}, ${touche ?? 'null'}, ${formes}${sceneAnimee(n) ? ', anime: true' : ''}${avecMesures ? ', mesurer: true' : ''})`;
   }
 
   private formesCs(noeuds: NoeudVue[], cible = 'formes'): string[] {

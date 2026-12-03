@@ -1,0 +1,23 @@
+# L'atelier (palier R1 du rendu réaliste) : un modèle fait dans Blender, avec tout ce que son .glb apporte —
+# - une enseigne lumineuse (son image et sa force de lueur) ;
+# - une vitre, transparente et vue des deux côtés ;
+# - une haie de feuillage découpé selon la transparence de son image ;
+# - une plante aux feuilles fines, vues des deux côtés ;
+# - un bac en bois dont l'ombre des recoins est cuite dans une image (second jeu d'UV) ;
+# - un sol dont la texture est déplacée, tournée et répétée ;
+# et les mêmes réglages écrits à la main : un néon bleu (lueur), une vitre (transparence), du lierre (decoupe).
+# fabriquer-atelier.py construit atelier.glb et ses images dans Blender, et rend la même scène avec Eevee.
+page "atelier" :
+    materiau "neon" avec couleur "#0c0c0c" et lueur 5 de couleur "#3cc8ff"
+    materiau "verre" avec couleur "#e8f4ff" et rugosite 0,05 et transparence 0,8
+    materiau "lierre" avec texture "feuille.png" et decoupe
+    titre "L'atelier"
+    scene 3d "atelier" de 960 par 540 avec description "Un atelier le soir : une enseigne rose allumée sur le mur, un néon bleu, une vitrine, des plantes et un bac en bois" et fond "#20242e" :
+        camera a 0, 2,2, 6,5 regardant 0, 1,1, 0 avec champ de vision 50 degres
+        modele "atelier.glb" a 0, 0, 0
+        cube a -2,7, 2,2, -2,9 de 0,08 par 1,4 par 0,08 avec materiau "neon" sans ombre
+        plan a 0,9, 0,6, 1,3 de 0,8 par 1,2 avec materiau "verre" et rotation 90, 0, 0 degres
+        plan a 2,5, 1,7, -2,9 de 1,4 par 1,4 avec materiau "lierre" et rotation 90, 0, 0 degres
+        lumiere du soleil venant de -0,4, -1, -0,5 avec intensite 2 et ombres sur 15 metres
+        lumiere a 1,5, 2,2, 1,2 avec couleur "#ffd2a0" et portee 8
+        lumiere ambiante 0,25

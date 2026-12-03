@@ -19,7 +19,29 @@ export type { ActionParalleleRI, ValeurGpuRI } from './gpu.js';
 
 export type { TypeValeur };
 
+/** Un salon du multijoueur, tel que le serveur le sert (salons.ts). */
+export interface SalonRI {
+  nom: string;
+  max: number;
+  /** Les envois par seconde (20 par défaut). */
+  cadence: number;
+  /** Qui peut entrer : « tous », « connecte », ou des rôles. */
+  pour: string[];
+  rejoint: InstructionServeurRI[];
+  quitte: InstructionServeurRI[];
+  pas: InstructionServeurRI[];
+  /** Le pas écrit dans les données : il passe alors par une transaction. */
+  pasEcrit?: true;
+  /** « quand un evenement "x" arrive dans "circuit" » : ces événements ne vont qu'au serveur. */
+  evenementsServeur: { nom: string; corps: InstructionServeurRI[] }[];
+  /** Les noms d'événements que les pages envoient : la liste fermée qu'un client a le droit d'envoyer. */
+  evenementsClients: string[];
+  ligne: number;
+}
+
 export interface Application {
+  /** Le multijoueur : le serveur qui sert les salons, et leurs noms (les pages s'y connectent). */
+  salons?: { serveur: string; noms: string[] };
   ecrans: Ecran[];
   /** Le CSS des blocs « style : », recopié tel quel. */
   css: string[];
@@ -354,7 +376,9 @@ type InstructionServeurSeule =
   /** « vider le cache de "livres" » : `espace` est la donnée de la route (« livre »), ou « source:<nom> » pour une source. */
   | { type: 'viderCache'; cible: string; espace: string }
   /** « envoyer "bienvenue" au client », « envoyer message.texte a tous » : dans un websocket. */
-  | { type: 'websocket'; a: 'client' | 'tous'; valeur: ValeurServeurRI };
+  | { type: 'websocket'; a: 'client' | 'tous'; valeur: ValeurServeurRI }
+  /** « envoyer evenement "…" avec … au salon » : dans un bloc d'un salon, à tous ses joueurs (salons.ts). */
+  | { type: 'evenementSalon'; nom: string; valeur?: ValeurServeurRI };
 
 export type FrequenceRI = { genre: 'heure' } | { genre: 'jour'; heure: number; minute: number } | { genre: 'semaine'; jour: number; heure: number; minute: number };
 
@@ -396,6 +420,8 @@ export interface ServeurRI {
    * voit « client » (id, compte) et, à l'arrivée d'un message, « message » (texte).
    */
   websockets?: { nom: string; pour: string[]; arrivee: InstructionServeurRI[]; message: InstructionServeurRI[]; depart: InstructionServeurRI[]; ligne: number }[];
+  /** « salon "circuit" jusqu'a 8 joueurs … » et ses blocs (salons.ts) : servi à /humalis/salons/<nom>. */
+  salons?: SalonRI[];
   /** Plusieurs services dans le projet : ce service en est un. */
   projet?: ProjetServicesRI;
   /** « discussion "support" entre client et agent ». */
@@ -560,6 +586,8 @@ export interface Ecran {
 /** Le bloc « site : ». Les chemins d'images sont ceux du projet (« ./logo.svg »). */
 export interface SiteRI {
   nom?: string;
+  version?: string;
+  numero?: number;
   /** Le nom du site dans chaque langue, s'il en a plusieurs versions. */
   nomLangues?: TexteEnLangues;
   description?: string;
@@ -956,7 +984,9 @@ export interface Gestionnaire {
     /** « a chaque image : » : 60 fois par seconde (jeux.ts) ; `tantQue` peut l'arrêter. Ses actions commencent par la locale « ecart ». */
     | 'image'
     /** « quand l'utilisateur touche "terrain" » : `cibles` est la scène ; ses actions commencent par la locale « point ». */
-    | 'toucheScene';
+    | 'toucheScene'
+    /** « quand un evenement "tour" arrive » : `cibles` est le nom de l'événement ; ses actions lisent « evenement » et « expediteur ». */
+    | 'evenementSalon';
   /** Pour une commande de menu : le menu et son titre. */
   menu?: string;
   titreCommande?: string;
@@ -986,6 +1016,8 @@ export type Action = ActionSeule & { ligne?: number };
 
 type ActionSeule =
   | { type: 'persistance'; valeur: Extract<Valeur, { type: 'generaliste' }> }
+  /** Le multijoueur (salons.ts) : entrer dans un salon (creer, rejoindre), le quitter, partager une fiche, envoyer un événement. */
+  | { type: 'salon'; operation: 'creer' | 'rejoindre' | 'quitter' | 'partager' | 'evenement'; salon?: string; code?: Valeur; valeur?: Valeur; evenement?: string }
   /** « jouer le son "…" », « jouer la musique "…" en boucle », « arreter la musique » (jeux.ts). */
   | ActionSonRI
   | ActionPhysiqueRI
@@ -1261,6 +1293,8 @@ export type Valeur =
   | { type: 'liste'; elements: Valeur[] }
   | { type: 'variable'; nom: string }
   | { type: 'localeChargee'; cache: Valeur; depart: Valeur }
+  /** « joueurs du salon » (`typeValeur` : la liste et ses champs), « le salon est connecte », le code du salon où l'on est. */
+  | { type: 'salon'; operation: 'joueurs' | 'connecte' | 'code' | 'evenement' | 'expediteur'; typeValeur?: TypeValeur }
   | { type: 'champ'; id: string }
   | { type: 'calcul'; operateur: '+' | '-' | '*' | '/'; gauche: Valeur; droite: Valeur }
   /** Le nombre d'éléments d'une liste. */

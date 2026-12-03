@@ -71,7 +71,7 @@ zipStoreBase=GRADLE_USER_HOME
 zipStorePath=wrapper/dists
 `;
 
-export function constructionApp(identifiant: string, nomAffiche: string, avec: { physique?: boolean; ktx2?: boolean; son?: boolean; appareil?: boolean; scanner?: boolean; qr?: boolean; lecteurs?: boolean; cartes?: boolean; google?: boolean; apple?: boolean; travail?: boolean; notifications?: boolean; paquets?: { nom: string; version: string }[]; formes?: string[] } = {}): string {
+export function constructionApp(identifiant: string, nomAffiche: string, avec: { physique?: boolean; ktx2?: boolean; son?: boolean; appareil?: boolean; scanner?: boolean; qr?: boolean; lecteurs?: boolean; cartes?: boolean; google?: boolean; apple?: boolean; travail?: boolean; notifications?: boolean; paquets?: { nom: string; version: string }[]; formes?: string[]; version?: string; numero?: number } = {}): string {
   const travail = `implementation("androidx.work:work-runtime-ktx:${VERSIONS.travail}")`;
   const formes = (avec.formes ?? []).filter((d) => !(avec.travail && d.startsWith('implementation("androidx.work:')));
   const natifCpp = Boolean(avec.physique || avec.ktx2 || avec.son);
@@ -91,8 +91,8 @@ android {
         minSdk = ${VERSIONS.sdkMinimum}
         targetSdk = ${VERSIONS.sdkCible}
         // La version de chaque publication : gradle bundleRelease -Phumalis.version=1.2.0 -Phumalis.numero=12
-        versionCode = (project.findProperty("humalis.numero") as String?)?.toInt() ?: 1
-        versionName = (project.findProperty("humalis.version") as String?) ?: "1.0"
+        versionCode = (project.findProperty("humalis.numero") as String?)?.toInt() ?: ${avec.numero ?? 1}
+        versionName = (project.findProperty("humalis.version") as String?) ?: ${JSON.stringify(avec.version ?? "1.0")}
         resValue("string", "app_name", "${nomAffiche.replace(/["\\$]/g, '')}")
 ${natifCpp ? `        // Les bibliothèques natives (physique Jolt / transcodeur KTX2 / son 3d miniaudio) : téléphones (arm64) et émulateurs (x86_64).
         ndk { abiFilters += listOf("arm64-v8a", "x86_64") }

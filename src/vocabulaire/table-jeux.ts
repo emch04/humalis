@@ -625,4 +625,11 @@ export const ENTREES_JEUX: EntreeVocabulaire[] = [
     description: 'Une place par-dessus la scène : « au centre » (et « a gauche », « a droite » au milieu des bords).',
     exemple: GARAGE(`${CUBE3D}        par-dessus la scene :\n            texte "Prêt ?" au centre avec taille tres_grande\n`),
   }),
+  // ─── Les mesures de la scène (niveau 6, phrase 59) ───
+  mot({
+    mot: 'mesures', categorie: 'valeur', concept: 'jeu.mesures', contextes: ['tournure'],
+    cibles: jeu('bandeau discret et fiche { images_par_seconde, duree_ms, logique_ms, physique_ms, dessin_ms, appels, triangles, textures_mo } (moyenne glissante 500 ms) ; zéro coût sans la phrase ni --mesurer'),
+    description: '« montrer les mesures de la scene » (dans une scène 2d ou 3d) affiche un bandeau discret et accessible ; « mesures de la scene » (ou « mesures de la scene "nom" ») rend la fiche des 8 mesures moyennées sur une demi-seconde.',
+    exemple: GARAGE(`${CUBE3D}        montrer les mesures de la scene\n`, '    a chaque image :\n        variable perf = mesures de la scene\n        si perf.images_par_seconde est inferieur a 30 :\n            changer qualite par 1\n', '    variable qualite = 3\n'),
+  }),
 ];

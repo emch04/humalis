@@ -133,6 +133,19 @@ export class EcrivainActions {
       case 'persistance':
         e.ligne(this.x(a.valeur).code);
         return;
+      // Le multijoueur (Humalis/Salons.swift) : hors d'un « essayer », un échec se dit en message.
+      case 'salon': {
+        const leve = this.v.peutLever;
+        const nom = JSON.stringify(a.salon ?? '');
+        if (a.operation === 'creer') e.ligne(leve ? `try await SalonHumalis.partage.creer(${nom})` : `await SalonHumalis.partage.creerOuDire(${nom})`);
+        else if (a.operation === 'rejoindre') {
+          const code = a.code ? `, code: ${this.v.texte(a.code)}` : '';
+          e.ligne(leve ? `try await SalonHumalis.partage.rejoindre(${nom}${code})` : `await SalonHumalis.partage.rejoindreOuDire(${nom}${code})`);
+        } else if (a.operation === 'quitter') e.ligne('SalonHumalis.partage.quitter()');
+        else if (a.operation === 'partager') e.ligne(`${leve ? 'try' : 'try?'} SalonHumalis.partage.partager(${this.x(a.valeur!).code})`);
+        else e.ligne(`${leve ? 'try' : 'try?'} SalonHumalis.partage.envoyer(${JSON.stringify(a.evenement ?? '')}${a.valeur ? `, ValeurHumalis(${this.x(a.valeur).code})` : ''})`);
+        return;
+      }
       case 'affectation':
         return this.affectation(e, a);
       case 'locale': {

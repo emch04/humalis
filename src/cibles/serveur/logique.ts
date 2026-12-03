@@ -21,7 +21,9 @@ const fiche = (nom: string) => `f_${camel(nom)}`;
 export const avecPaiements = (serveur: ServeurRI) => serveur.routes.some((r) => r.apresPaiement !== undefined);
 /** Vrai si le serveur écrit tout ou rien quelque part (actions, paiements, tâches, documents, ou des calculs à tenir justes). */
 // « connecte peut supprimer son compte » : les fiches de la personne changent toutes ensemble, dans une transaction.
-export const avecLogique = (serveur: ServeurRI) => Boolean(serveur.websockets?.length) || Boolean(serveur.projet) || Boolean(serveur.routeMonCompte?.supprimer) || serveur.routes.some((r) => r.apresPaiement !== undefined || r.apresCreation !== undefined || r.resumes?.length) || Boolean(serveur.taches?.length) || Boolean(serveur.documents?.length) || serveur.routes.some((r) => r.actions?.length) || serveur.donnees.some((d) => d.champs.some((c) => c.regle?.genre === 'somme' || c.regle?.genre === 'nombreDe'));
+/** Le serveur ouvre des connexions WebSocket : ses websockets, ou les salons du multijoueur. */
+export const avecWebsockets = (serveur: ServeurRI) => Boolean(serveur.websockets?.length) || Boolean(serveur.salons?.length);
+export const avecLogique = (serveur: ServeurRI) => avecWebsockets(serveur) || Boolean(serveur.projet) || Boolean(serveur.routeMonCompte?.supprimer) || serveur.routes.some((r) => r.apresPaiement !== undefined || r.apresCreation !== undefined || r.resumes?.length) || Boolean(serveur.taches?.length) || Boolean(serveur.documents?.length) || serveur.routes.some((r) => r.actions?.length) || serveur.donnees.some((d) => d.champs.some((c) => c.regle?.genre === 'somme' || c.regle?.genre === 'nombreDe'));
 const parcourir = (liste: InstructionServeurRI[], voir: (i: InstructionServeurRI) => void): void => {
   for (const i of liste) {
     voir(i);
@@ -31,7 +33,7 @@ const parcourir = (liste: InstructionServeurRI[], voir: (i: InstructionServeurRI
 };
 export function employe(serveur: ServeurRI, voir: (i: InstructionServeurRI) => boolean): boolean {
   let trouve = false;
-  const blocs = [...(serveur.taches ?? []).map((t) => t.corps), ...serveur.routes.flatMap((r) => [...(r.actions ?? []).map((a) => a.corps), r.apresCreation ?? [], r.apresPaiement ?? []]), ...(serveur.projet?.receveurs ?? []).map((r) => r.corps), ...(serveur.websockets ?? []).flatMap((w) => [w.arrivee, w.message, w.depart])];
+  const blocs = [...(serveur.taches ?? []).map((t) => t.corps), ...serveur.routes.flatMap((r) => [...(r.actions ?? []).map((a) => a.corps), r.apresCreation ?? [], r.apresPaiement ?? []]), ...(serveur.projet?.receveurs ?? []).map((r) => r.corps), ...(serveur.websockets ?? []).flatMap((w) => [w.arrivee, w.message, w.depart]), ...(serveur.salons ?? []).flatMap((x) => [x.rejoint, x.quitte, x.pas, ...x.evenementsServeur.map((e) => e.corps)])];
   for (const bloc of blocs) parcourir(bloc, (i) => { trouve ||= voir(i); });
   return trouve;
 }
@@ -588,6 +590,9 @@ class Ecriture {
       // « envoyer … au client », « envoyer … a tous » : parti après la transaction, seulement si tout a réussi.
       case 'websocket':
         return `${r}{\n${r}  const texte = enTexte(${valeur(i.valeur)});\n${r}  travail.apres.push(async () => envoisWs.${i.a}(texte));\n${r}}`;
+      // « envoyer evenement "…" avec … au salon » : à tous les joueurs du salon, après la transaction (salons.ts).
+      case 'evenementSalon':
+        return `${r}{\n${r}  const donnees = ${i.valeur ? valeur(i.valeur) : '{}'};\n${r}  travail.apres.push(async () => envoisSalon(${chaine(i.nom)}, donnees));\n${r}}`;
       case 'email': {
         const a = i.a.genre === 'admins' ? 'await adressesDesAdmins()' : `enTexte(${valeur(i.a.valeur)})`;
         return `${r}{\n${r}  const envoi = { sujet: ${valeur(i.sujet)}, texte: ${valeur(i.texte)} };\n${r}  travail.apres.push(async () => { await emails.envoyer({ a: ${a}, ...envoi }); });\n${r}}`;
@@ -1050,18 +1055,18 @@ ${taches.join('\n')}
  * Chaque événement se joue dans une transaction, comme une tâche ; ce qu'il envoie part ensuite.
  */
 export function codeWebsockets(serveur: ServeurRI): string {
-  if (!serveur.websockets?.length) return '';
+  if (!avecWebsockets(serveur)) return '';
   const annonce = avecAnnonces(serveur) ? 'direct.annonce' : undefined;
-  const evenements = serveur.websockets.map((w) => {
+  const websockets = serveur.websockets ?? [];
+  const evenements = websockets.map((w) => {
     const branches = (['arrivee', 'message', 'depart'] as const).filter((q) => w[q].length > 0).map((q) => `          if (quand === '${q}') {\n${new Ecriture(serveur, undefined, false, annonce).lignes(w[q], '            ')}\n          }`);
     return `        ${chaine(w.nom)}: async (quand, s, travail, l_client, l_message, envoisWs) => {\n${branches.join('\n')}\n        },`;
   });
-  const gardes = serveur.websockets.map((w) => {
-    const garde = w.pour.includes('tous') ? '' : w.pour.includes('connecte') ? '...acces.connecte, ' : `...acces.roles(${JSON.stringify(w.pour)}), `;
-    return `      routeWebsockets.get(${chaine(`/ws/${w.nom}`)}, ${garde}(req, res) => ouvrirOuRefuser(req, res, ${w.pour.includes('tous') ? 'false' : 'true'}));`;
-  });
-  return `      // Les websockets : « websocket "…" pour … ». HUMALIS_WEBSOCKET_ORIGINES : les sites d'une autre adresse qui peuvent
-      // les ouvrir (un client hors navigateur n'envoie pas d'origine). HUMALIS_WEBSOCKET_MAX : connexions par websocket.
+  const garde = (pour: string[]) => (pour.includes('tous') ? '' : pour.includes('connecte') ? '...acces.connecte, ' : `...acces.roles(${JSON.stringify(pour)}), `);
+  const gardes = websockets.map((w) => `      routeWebsockets.get(${chaine(`/ws/${w.nom}`)}, ${garde(w.pour)}(req, res) => ouvrirOuRefuser(req, res, ${w.pour.includes('tous') ? 'false' : 'true'}));`);
+  const gardesSalons = (serveur.salons ?? []).map((x) => `      routeWebsockets.get(${chaine(`/humalis/salons/${x.nom}`)}, ${garde(x.pour)}(req, res) => ouvrirOuRefuser(req, res, ${x.pour.includes('tous') ? 'false' : 'true'}));`);
+  return `      // Les websockets : « websocket "…" pour … »${serveur.salons?.length ? ' et les salons du multijoueur' : ''}. HUMALIS_WEBSOCKET_ORIGINES : les sites d'une autre
+      // adresse qui peuvent les ouvrir (un client hors navigateur n'envoie pas d'origine). HUMALIS_WEBSOCKET_MAX : connexions par websocket.
       type StockagesWs = Parameters<Parameters<typeof transaction>[0]>[0];
       type EnvoisWs = Record<'client' | 'tous', (texte: string) => void>;
       const evenementsWebsocket: Record<string, (quand: 'arrivee' | 'message' | 'depart', s: StockagesWs, travail: ReturnType<typeof nouveauTravail>, l_client: Record<string, unknown>, l_message: Record<string, unknown>, envoisWs: EnvoisWs) => Promise<void>> = {
@@ -1081,7 +1086,7 @@ ${evenements.join('\n')}
         ouvrir(avecCompte && id !== undefined ? String(id) : null);
       };
       const routeWebsockets = express.Router();
-${gardes.join('\n')}
+${[...gardes, ...gardesSalons].join('\n')}
       app.use(routeWebsockets);
       const ouvrirWebsocket = (nom: string, req: DemandeWs, socket: Duplex, tete: Buffer, compte: string | null) => {
         const clients = clientsWebsocket.get(nom)!;
@@ -1118,16 +1123,18 @@ ${gardes.join('\n')}
         clients.add(client);
         jouer('arrivee');
       };
-      /** Le serveur HTTP reçoit les demandes de websocket (« Upgrade ») : chacune traverse l'application et ses gardes. */
+${codeSalons(serveur, annonce)}      /** Le serveur HTTP reçoit les demandes de websocket (« Upgrade ») : chacune traverse l'application et ses gardes. */
       brancherWebsockets = (serveurHttp: ServeurHttpWs, application: unknown) => {
         serveurHttp.on('upgrade', (req: DemandeWs, socket: Duplex, tete: Buffer) => {
           socket.on('error', () => socket.destroy());
           const nom = /^\\/ws\\/([a-z0-9][a-z0-9-]*)\\/?(?:\\?.*)?$/.exec(req.url ?? '')?.[1];
+          const salon = /^\\/humalis\\/salons\\/([a-z0-9][a-z0-9-]*)\\/?(?:\\?.*)?$/.exec(req.url ?? '')?.[1];
           const clients = nom === undefined ? undefined : clientsWebsocket.get(nom);
-          if (nom === undefined || !clients) return refuserWebsocket(socket, 404, "ce websocket n'existe pas");
+          const salonConnu = salon !== undefined && nomsDesSalons.has(salon);
+          if (!clients && !salonConnu) return refuserWebsocket(socket, 404, "ce websocket n'existe pas");
           if (!estDemandeWebsocket(req)) return refuserWebsocket(socket, 400, 'une demande WebSocket (version 13) est attendue');
           if (!origineAcceptee(req, originesWebsocket)) return refuserWebsocket(socket, 403, "une page d'un autre site ne peut pas ouvrir ce websocket");
-          if (clients.size >= maximumWebsocket) return refuserWebsocket(socket, 503, 'trop de connexions : réessayez plus tard');
+          if (clients && clients.size >= maximumWebsocket) return refuserWebsocket(socket, 503, 'trop de connexions : réessayez plus tard');
           const res = new ReponseHttpWs(req);
           res.assignSocket(socket as Socket);
           // Un refus ferme la connexion : elle ne resservira pas pour une autre demande.
@@ -1137,12 +1144,78 @@ ${gardes.join('\n')}
           (req as unknown as { humalisWebsocket?: (compte: string | null) => void }).humalisWebsocket = (compte) => {
             ouvert = true;
             res.detachSocket(socket as Socket);
-            ouvrirWebsocket(nom, req, socket, tete, compte);
+            if (salonConnu) ouvrirSalon(salon, req, socket, tete, compte);
+            else ouvrirWebsocket(nom!, req, socket, tete, compte);
           };
           // Refusée par une garde (401, 403, 429…) : la réponse est écrite, puis la connexion se ferme.
           res.on('finish', () => { if (!ouvert) socket.end(); });
           (application as (req: DemandeWs, res: ReponseHttpWs) => void)(req, res);
         });
+      };
+`;
+}
+
+/**
+ * Les salons du multijoueur (« salon "circuit" jusqu'a 8 joueurs … ») : le noyau src/humalis/salons.ts, et ses
+ * protections venues de @astratra/security : les jetons de reprise sont signés et vérifiés par signJwt et verifyJwt
+ * (HS256, une clé tirée au démarrage : un salon vit dans la mémoire de ce processus, son jeton n'a pas à lui survivre),
+ * les messages sont comptés par createMemoryRateLimitStore (une fenêtre d'une seconde). Chaque bloc se joue dans une
+ * transaction, comme un websocket ; un pas qui ne touche pas aux données n'en ouvre pas.
+ */
+export function codeSalons(serveur: ServeurRI, annonce: string | undefined): string {
+  const salons = serveur.salons ?? [];
+  if (!salons.length) return '      const nomsDesSalons = new Set<string>();\n      const ouvrirSalon = (_nom: string, _req: DemandeWs, socket: Duplex, _tete: Buffer, _compte: string | null) => { socket.destroy(); };\n';
+  const blocs = salons.map((x) => {
+    const ecrire = (corps: InstructionServeurRI[]) => new Ecriture(serveur, undefined, false, annonce).lignes(corps, '            ');
+    const branches = [
+      ...(['rejoint', 'quitte', 'pas'] as const).filter((q) => x[q].length > 0).map((q) => `          if (quand === '${q}') {\n${ecrire(x[q])}\n          }`),
+      ...x.evenementsServeur.map((e) => `          if (quand === 'evenement' && evenement === ${chaine(e.nom)}) {\n${ecrire(e.corps)}\n          }`),
+    ];
+    return `        ${chaine(x.nom)}: async (quand, s, travail, l_joueur, l_evenement, l_ecart, l_joueurs_du_salon, envoisSalon, evenement) => {\n${branches.join('\n')}\n        },`;
+  });
+  const regles = salons.map((x) => `        { nom: ${chaine(x.nom)}, max: ${x.max}, cadence: ${x.cadence}, evenementsClients: ${JSON.stringify(x.evenementsClients)}, evenementsServeur: ${JSON.stringify(x.evenementsServeur.map((e) => e.nom))}, avecPas: ${x.pas.length > 0} },`);
+  const pasEcrits = salons.filter((x) => x.pasEcrit).map((x) => x.nom);
+  return `      // Les salons du multijoueur : « salon "…" jusqu'a … joueurs ». HUMALIS_SALONS_MAX : salons ouverts en même temps.
+      type BlocSalon = (quand: QuandSalon, s: StockagesWs, travail: ReturnType<typeof nouveauTravail>, l_joueur: Record<string, unknown>, l_evenement: Record<string, unknown>, l_ecart: number, l_joueurs_du_salon: Record<string, unknown>[], envoisSalon: (nom: string, valeur: unknown) => void, evenement?: string) => Promise<void>;
+      const blocsSalon: Record<string, BlocSalon> = {
+${blocs.join('\n')}
+      };
+      const nomsDesSalons = new Set<string>(${JSON.stringify(salons.map((x) => x.nom))});
+      const pasEcrits = new Set<string>(${JSON.stringify(pasEcrits)});
+      const cleSalons = randomBytes(32);
+      const compteursSalons = createMemoryRateLimitStore();
+      compteursSalons.init?.({ windowMs: 1000 });
+      const sallesDuJeu = creerSalons([
+${regles.join('\n')}
+      ], {
+        jouer: async (nom, quand, contexte, evenement) => {
+          const bloc = blocsSalon[nom]!;
+          const travail = nouveauTravail();
+          const jouerBloc = (s: StockagesWs) => {
+            recommencer(travail);
+            return bloc(quand, s, travail, contexte.joueur ?? {}, contexte.evenement ?? {}, contexte.ecart ?? 0, contexte.joueurs, contexte.envoyer, evenement);
+          };
+          if (quand === 'pas' && !pasEcrits.has(nom)) await jouerBloc(undefined as unknown as StockagesWs);
+          else await transaction(jouerBloc);
+          terminer(travail${annonce ? `, ${annonce}` : ''});
+        },
+        signer: (charge: ChargeJeton) => signJwt({ ...charge }, cleSalons, { algorithm: 'HS256', expiresIn: '1h', audience: 'humalis-salon' }),
+        verifier: (jeton: string) => {
+          try {
+            const lue = verifyJwt<Record<string, unknown>>(jeton, cleSalons, { algorithms: ['HS256'], audience: 'humalis-salon' });
+            return typeof lue.s === 'string' && typeof lue.i === 'string' && typeof lue.j === 'string' && (lue.c === null || typeof lue.c === 'string') ? { s: lue.s, i: lue.i, j: lue.j, c: lue.c } : null;
+          } catch {
+            return null;
+          }
+        },
+        compter: async (cle: string) => (await compteursSalons.increment(cle)).totalHits,
+        journal: (message: string) => journaliserErreur(new Error(message), 'salons'),
+        salonsMax: Number(process.env.HUMALIS_SALONS_MAX ?? 1000),
+      });
+      const ouvrirSalon = (nom: string, req: DemandeWs, socket: Duplex, tete: Buffer, compte: string | null) => {
+        let ecoute: EcouteSalon | undefined;
+        const connexion = accepterWebsocket(req, socket, tete, { message: (texte) => ecoute?.message(texte), fin: () => ecoute?.fin() });
+        ecoute = sallesDuJeu.accueillir(nom, connexion, compte);
       };
 `;
 }
@@ -1154,12 +1227,26 @@ export const BRANCHER_WEBSOCKETS = `  const ecouterHttp = application.listen.bin
     brancherWebsockets?.(serveurHttp, application);
     return serveurHttp;
   };
+  // Un serveur HTTP créé à part (demarrer.ts : createServer(app)) se branche par là.
+  (application as unknown as { brancherWebsockets: (serveurHttp: ServeurHttpWs) => void }).brancherWebsockets = (serveurHttp) => brancherWebsockets?.(serveurHttp, application);
 `;
 
 export const IMPORT_WEBSOCKETS = `import { ServerResponse as ReponseHttpWs, type IncomingMessage as DemandeWs, type Server as ServeurHttpWs } from 'node:http';
 import type { Socket } from 'node:net';
 import type { Duplex } from 'node:stream';
 import { accepterWebsocket, estDemandeWebsocket, origineAcceptee, refuserWebsocket, type ClientWebsocket } from './humalis/websocket.js';
+`;
+
+/** Les salons du multijoueur : le noyau, et les outils d'Astratra qui le protègent. */
+export const IMPORT_SALONS = `import { randomBytes } from 'node:crypto';
+import { createMemoryRateLimitStore, signJwt, verifyJwt } from '@astratra/security';
+import { creerSalons, type ChargeJeton, type EcouteSalon, type QuandSalon } from './humalis/salons.js';
+`;
+
+export const ENV_SALONS = `# Les salons du multijoueur (« salon "…" jusqu'a … joueurs ») : le nombre de salons ouverts en même temps (1000 par
+# défaut). Un salon vit dans la mémoire d'un exemplaire du serveur : avec plusieurs exemplaires, gardez chaque joueur
+# sur le même (affinité de connexion), ou servez les salons depuis un seul exemplaire.
+HUMALIS_SALONS_MAX=
 `;
 
 export const ENV_WEBSOCKETS = `# Les websockets (« websocket "…" pour … ») : les sites d'une autre adresse que ce serveur qui peuvent les ouvrir,

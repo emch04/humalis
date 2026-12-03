@@ -1,0 +1,119 @@
+# Une arène à plusieurs : chaque joueur est un rond qui se déplace (flèches, manette, ou le doigt sur l'arène). Les
+# autres le voient bouger sans saccade, et « Faire signe » prévient tout le salon. Le serveur, le vôtre, reçoit de 2 à
+# 4 joueurs par salon et annonce les arrivées et les départs.
+#   humalis compile exemples/jeux/salon/salon.humalis --cible serveur --sortie arene-serveur
+#   humalis compile exemples/jeux/salon/salon.humalis --cible web --sortie arene-web
+# Ou, pour tout essayer sur cette machine : humalis lancer exemples/jeux/salon/salon.humalis
+
+serveur "arene" :
+    salon "arene" jusqu'a 4 joueurs a 20 envois par seconde
+    quand un joueur rejoint "arene" :
+        envoyer evenement "arrivee" avec fiche avec nom joueur.nom au salon
+    quand un joueur quitte "arene" :
+        envoyer evenement "depart" avec fiche avec nom joueur.nom au salon
+
+page "arene" :
+    variable moi = fiche avec x 400 et y 300
+    variable code_salon = ""
+    variable nouvelles = "Entrez dans un salon pour jouer."
+    variable mon_signe = 0
+    variable signe_de = ""
+    variable autre_signe = 0
+
+    titre "Arène"
+    scene "arene" de 800 par 600 avec description "L'arène : chaque joueur est un rond, le vôtre est rouge, les autres sont bleus" et fond "#e9f1f7" :
+        pour chaque j dans joueurs du salon :
+            si j.id est egal a signe_de et autre_signe est superieur a 0 :
+                cercle a j.x, j.y de rayon 22 + (1 - autre_signe) * 40 avec couleur "#f4a261" et opacite autre_signe
+            cercle a j.x, j.y de rayon 22 avec couleur "#2a6f97"
+            texte "{j.nom}" a j.x - 30, j.y - 50 avec couleur "#14213d"
+        si mon_signe est superieur a 0 :
+            cercle a moi.x, moi.y de rayon 22 + (1 - mon_signe) * 40 avec couleur "#f4a261" et opacite mon_signe
+        cercle a moi.x, moi.y de rayon 22 avec couleur "#e63946"
+        texte "Moi" a moi.x - 18, moi.y - 50 avec couleur "#14213d"
+        par-dessus la scene :
+            texte "{nouvelles}" en haut a gauche
+            si le salon est connecte :
+                bouton "Faire signe" en bas a gauche
+                bouton "Quitter le salon" en bas a droite
+
+    si le salon est connecte :
+        si code_salon est different de "" :
+            texte "Code du salon : {code_salon}. Donnez-le à vos amis."
+    sinon :
+        bouton "Salon ouvert"
+        bouton "Créer un salon"
+        champ "Code du salon"
+        bouton "Rejoindre"
+
+    quand la page se charge :
+        changer moi.x par hasard entre 100 et 700
+        changer moi.y par hasard entre 120 et 520
+
+    a chaque image :
+        changer moi.x par moi.x + 260 * axe horizontal de la manette * ecart
+        changer moi.y par moi.y + 260 * axe vertical de la manette * ecart
+        si la touche "gauche" est enfoncee :
+            changer moi.x par moi.x - 260 * ecart
+        si la touche "droite" est enfoncee :
+            changer moi.x par moi.x + 260 * ecart
+        si la touche "haut" est enfoncee :
+            changer moi.y par moi.y - 260 * ecart
+        si la touche "bas" est enfoncee :
+            changer moi.y par moi.y + 260 * ecart
+        si l'utilisateur touche "arene" :
+            changer moi.x par moi.x + (point.x - moi.x) * 5 * ecart
+            changer moi.y par moi.y + (point.y - moi.y) * 5 * ecart
+        si moi.x est inferieur a 22 :
+            changer moi.x par 22
+        si moi.x est superieur a 778 :
+            changer moi.x par 778
+        si moi.y est inferieur a 22 :
+            changer moi.y par 22
+        si moi.y est superieur a 578 :
+            changer moi.y par 578
+        si mon_signe est superieur a 0 :
+            changer mon_signe par mon_signe - ecart
+        si autre_signe est superieur a 0 :
+            changer autre_signe par autre_signe - ecart
+        si le salon est connecte :
+            partager moi avec le salon
+
+    quand l'utilisateur clique sur "Salon ouvert" :
+        essayer :
+            rejoindre le salon "arene"
+            changer code_salon par ""
+            changer nouvelles par "Vous êtes dans un salon ouvert."
+        si erreur :
+            changer nouvelles par raison
+    quand l'utilisateur clique sur "Créer un salon" :
+        essayer :
+            creer un salon "arene" dans code_salon
+            changer nouvelles par "Salon {code_salon} créé."
+        si erreur :
+            changer nouvelles par raison
+    quand l'utilisateur clique sur "Rejoindre" :
+        essayer :
+            rejoindre le salon "arene" avec code champ "Code du salon"
+            changer code_salon par champ "Code du salon"
+            changer nouvelles par "Vous avez rejoint le salon {code_salon}."
+        si erreur :
+            changer nouvelles par raison
+    quand l'utilisateur clique sur "Faire signe" :
+        envoyer evenement "signe" au salon
+        changer mon_signe par 1
+    quand l'utilisateur clique sur "Quitter le salon" :
+        quitter le salon
+        changer code_salon par ""
+        changer nouvelles par "Vous avez quitté le salon."
+
+    quand un evenement "signe" arrive :
+        changer signe_de par expediteur
+        changer autre_signe par 1
+        pour chaque j dans joueurs du salon :
+            si j.id est egal a expediteur :
+                changer nouvelles par "{j.nom} fait signe !"
+    quand un evenement "arrivee" arrive :
+        changer nouvelles par "{evenement.nom} entre dans l'arène."
+    quand un evenement "depart" arrive :
+        changer nouvelles par "{evenement.nom} quitte l'arène."

@@ -89,6 +89,7 @@ import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.isTraversalGroup
+import androidx.compose.ui.semantics.traversalIndex
 import androidx.compose.ui.semantics.role
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
@@ -620,7 +621,9 @@ suspend fun boucleDeJeu(actif: () -> Boolean, pas: suspend () -> Unit) {
             n++
             if (!actif()) break
             JeuHumalis.prendreLaSouris(n == 1)
+            val tPas = System.nanoTime() // @mesures
             pas()
+            MesuresHumalis.noterLogique((System.nanoTime() - tPas) / 1_000_000.0) // @mesures
         }
         if (n == 5) reste = 0.0
         JeuHumalis.tic.longValue++
@@ -638,6 +641,7 @@ fun SceneHumalis(
     fond: String? = null,
     boucle: Boolean = false,
     anime: Boolean = false,
+    mesurer: Boolean = false, // @mesures
     touche: (() -> Unit)? = null,
     formes: () -> List<FormeJeu>,
 ) {
@@ -699,6 +703,7 @@ fun SceneHumalis(
         if (boucle) JeuHumalis.tic.longValue
         if (anime) horloge.longValue
         images.longValue
+        val tDessin = if (mesurer) System.nanoTime() else 0L // @mesures
         val liste = formes()
         cameraDe(etat, liste, largeur, hauteur)
         for (f in liste) if (f.genre == 'u') JeuHumalis.placesDesCartes[f.carte] = f.x to f.y
@@ -732,6 +737,12 @@ fun SceneHumalis(
                 }
             }
         }
+        // @mesures:debut
+        if (mesurer) {
+            val appels = liste.count { it.genre != 'k' && it.genre != 'd' }
+            MesuresHumalis.enregistrerImage(id, (System.nanoTime() - tDessin) / 1_000_000.0, appels, 0, 0L)
+        }
+        // @mesures:fin
     }
 }
 
@@ -947,28 +958,39 @@ fun ParDessusHumalis(scene: String, modifier: Modifier = Modifier, contenu: @Com
     Column(
         modifier
             .onGloballyPositioned { c -> cadre = c.boundsInWindow(); CasesVueDessusHumalis.publierScene(scene, cadre) }
+            .semantics { isTraversalGroup = true }
             .padding(with(densite) { PaddingValues(gauche.toDp(), haut.toDp(), droite.toDp(), bas.toDp()) }),
         verticalArrangement = Arrangement.spacedBy(${ESPACE_PAR_DESSUS}.dp),
         content = contenu,
     )
 }
 
-/** Une rangée de places : celles du haut et du bas à la hauteur de leur contenu, celle du milieu prend le reste. */
+/**
+ * Une rangée de places : celles du haut et du bas à la hauteur de leur contenu, celle du milieu prend le reste. Chaque
+ * rangée est un groupe de lecture : TalkBack lit le haut, puis le milieu, puis le bas (\`rang\` 0, 1, 2).
+ */
 @Composable
-fun ColumnScope.RangeeHumalis(milieu: Boolean = false, contenu: @Composable BoxScope.() -> Unit) {
-    Box(if (milieu) Modifier.fillMaxWidth().weight(1f) else Modifier.fillMaxWidth(), content = contenu)
+fun ColumnScope.RangeeHumalis(milieu: Boolean = false, rang: Int, contenu: @Composable BoxScope.() -> Unit) {
+    Box(
+        (if (milieu) Modifier.fillMaxWidth().weight(1f) else Modifier.fillMaxWidth())
+            .semantics { isTraversalGroup = true; traversalIndex = rang.toFloat() },
+        content = contenu,
+    )
 }
 
-/** Une des neuf places : ses éléments empilés du bord vers le centre ; TalkBack les lit dans l'ordre écrit. */
+/**
+ * Une des neuf places : ses éléments empilés du bord vers le centre ; TalkBack les lit dans l'ordre écrit, et les places
+ * d'une rangée de gauche à droite (\`rang\` 0, 1, 2) quelle que soit leur taille.
+ */
 @Composable
-fun BoxScope.PlaceHumalis(alignement: Alignment, horizontal: Alignment.Horizontal, contenu: @Composable ColumnScope.() -> Unit) {
+fun BoxScope.PlaceHumalis(alignement: Alignment, horizontal: Alignment.Horizontal, rang: Int, contenu: @Composable ColumnScope.() -> Unit) {
     // Les places des côtés tiennent dans le tiers de la largeur (une barre de progression n'y prend pas toute la rangée) ;
     // celles du centre, dans toute la largeur, comme la colonne du centre du web.
     Column(
         Modifier.align(alignement).fillMaxWidth(if (horizontal == Alignment.CenterHorizontally) 1f else 1f / 3f)
             // Au milieu, le contenu plus haut que la place qui reste déborde (centré) au lieu d'être coupé.
             .then(if (alignement == Alignment.Center || alignement == Alignment.CenterStart || alignement == Alignment.CenterEnd) Modifier.wrapContentHeight(unbounded = true) else Modifier)
-            .semantics { isTraversalGroup = true },
+            .semantics { isTraversalGroup = true; traversalIndex = rang.toFloat() },
         verticalArrangement = Arrangement.spacedBy(${ESPACE_PAR_DESSUS}.dp),
         horizontalAlignment = horizontal,
         content = contenu,

@@ -1689,6 +1689,17 @@ page "garage" :
   `KHR_texture_basisu`). The `--compresser-textures` flag on `humalis compile` converts material textures to `.ktx2`
   at compile time; generated games only embed the GPU transcoder (ASTC, BC7, ETC2 or RGBA8 fallback) when the scene
   actually uses `.ktx2`.
+- What glows, shows through or is cut out: `et lueur 6` makes a material glow with its own colour (a sign, a screen,
+  lava; from 0, no glow, to about twenty for a very bright neon), `et lueur 4 de couleur "#3cc8ff"` with another colour
+  than its surface; the glow is added to the light and shadows do not darken it. `et transparence 0,85` (from 0,
+  opaque, to 1, invisible) makes a window pane: transparent objects are drawn after the others, from the farthest to
+  the nearest, and cast no shadow. `et decoupe` cuts out the transparent pixels of the material's image (foliage,
+  fences), without sorting, shadows included; it needs a `texture`. A terrain does not take these three settings.
+- Models made in Blender arrive with everything their `.glb` carries: glow (emission colour, image and strength),
+  baked corner shadows (occlusion, often on a second UV set), cut-out (alpha "Clip") and transparency (alpha "Blend"),
+  faces seen from both sides, and textures moved, rotated or tiled by a Mapping node. A model without any of these is
+  drawn exactly as before, at the same cost. The [workshop example](../exemples/jeux/atelier/atelier.humalis) brings
+  both together, with the Blender script that builds its model.
 - Terrains: `terrain "vallee.png" a 0, 0, 0 de 500 par 500 metres et hauteur 80 metres avec materiau "herbe"` (or
   `et materiau de pente "roche"` to blend rocky slopes above 35°). The heightmap is an 8-bit or 16-bit grayscale PNG
   converted at compile time into `.hterr` (heights and precomputed normals), rendered as multi-LOD tiles with
@@ -1729,6 +1740,24 @@ page "vallee" :
         cube a 0, 3, -2 de 0,6 par 0,6 par 0,6 avec couleur "#ffd23f" sans ombre
     a chaque image :
         changer heure_du_jour par heure_du_jour + 0,05 * ecart
+```
+
+```humalis
+page "atelier" :
+    materiau "enseigne" avec couleur "#ff3cac" et lueur 6
+    materiau "neon" avec couleur "#0c0c0c" et lueur 5 de couleur "#3cc8ff"
+    materiau "vitre" avec couleur "#d8ecff" et rugosite 0,05 et transparence 0,85
+    materiau "feuille" avec texture "feuille.png" et decoupe
+    titre "Atelier"
+    scene 3d "atelier" de 800 par 500 avec description "A workshop at night, a lit sign behind a shop window" :
+        camera a 0, 2, 7 regardant 0, 1, 0
+        lumiere du soleil venant de -0,4, -1, -0,5 avec intensite 2 et ombres
+        lumiere ambiante 0,25
+        plan a 0, 0, 0 de 12 par 12 avec couleur "#8a7058"
+        cube a 0, 2,5, -3 de 2 par 0,6 par 0,1 avec materiau "enseigne"
+        cube a -2,6, 2, -3 de 0,08 par 1,4 par 0,08 avec materiau "neon" sans ombre
+        plan a 0, 1, 1,5 de 3 par 2 avec materiau "vitre" et rotation 90, 0, 0 degres
+        plan a 2,4, 1,6, -2,9 de 1,4 par 1,4 avec materiau "feuille" et rotation 90, 0, 0 degres
 ```
 - Collisions: `si voiture touche mur :` compares two 3d records (x, y, z, and centred largeur, hauteur and
   profondeur, or rayon). `si l'utilisateur touche voiture :`: a finger (or the mouse) on the record.
@@ -1951,6 +1980,49 @@ page "course" :
   example](../exemples/jeux/interface/interface.humalis) brings together score, health bar, pause button, lane buttons
   and a minimap that follows the car.
 
+### Games: scene metrics and profiler
+
+To watch a scene's frame rate (2d or 3d) and adapt quality settings on the fly, write
+`montrer les mesures de la scene` inside the scene and read `mesures de la scene` inside `a chaque image` (or an event).
+
+```humalis
+page "course" :
+    variable voiture = fiche avec x 0 et y 0 et z 0 et largeur 2 et hauteur 1 et profondeur 4
+    variable qualite = 3
+    titre "Race"
+    scene 3d "course" de 960 par 540 avec description "A car on a track" :
+        montrer les mesures de la scene
+        camera qui suit voiture a 7 metres derriere
+        plan a 0, 0, 0 de 200 par 200 avec couleur "#4f7a3a"
+        cube a voiture.x, 0,5, voiture.z de 2 par 1 par 4 avec couleur rouge
+    a chaque image :
+        variable perf = mesures de la scene
+        si perf.images_par_seconde est inferieur a 30 et qualite est superieur a 1 :
+            changer qualite par qualite - 1
+```
+
+- `montrer les mesures de la scene` displays a discreet, accessible overlay (readable by screen readers, never blocking
+  pointer input): frames per second, frame duration (ms), Humalis logic time, physics time, draw time, draw calls,
+  triangles, texture memory and active bodies. It sits in the top-right corner by default, or picks the first free slot
+  if `par-dessus la scene` already occupies top-right.
+- `mesures de la scene` (or `mesures de la scene "name"` when the page has multiple scenes) returns an 8-field record
+  updated once per frame as a half-second (500 ms) rolling average: `images_par_seconde`, `duree_ms`, `logique_ms`,
+  `physique_ms`, `dessin_ms`, `appels`, `triangles`, `textures_mo`.
+- The `--mesurer` flag on `humalis compile` and `humalis lancer` enables the overlay on every scene without editing the
+  file. Without the phrase or `--mesurer`, no counter is compiled: zero overhead.
+- Every field keeps the same meaning across all four platforms (any unavailable field in 2d or on a platform reads `0`):
+  - **Web & desktop** (Canvas 2D / WebGL 2 + Jolt WASM): all metrics measured (`triangles` and `physique_ms` are `0` in 2d).
+  - **Apple** (SwiftUI / Metal + Jolt): timings, draw calls, triangles, real Metal texture memory (`allocatedSize`);
+    `triangles`, `textures_mo` and `physique_ms` are `0` in 2d; active bodies counted from synchronised dynamic bodies.
+  - **Android** (Compose / OpenGL ES 3.0 + Jolt): timings, draw calls, triangles, estimated GLES 3.0 texture memory;
+    `triangles`, `textures_mo` and `physique_ms` are `0` in 2d; active bodies counted from synchronised dynamic bodies.
+  - **Windows** (WPF / Direct3D 11 + JoltSharp): timings, draw calls, triangles, estimated Direct3D 11 texture memory,
+    active Jolt bodies (`IsActive`); `triangles`, `textures_mo` and `physique_ms` are `0` in 2d.
+- `humalis profiler jeu.humalis --cible web --duree 15` runs the game in headless Chromium for the requested duration,
+  records every frame and prints a report in French: frames slower than 16.6 ms, hottest Humalis lines (mapped back via
+  source maps), heaviest models by triangle count, and largest textures. See the
+  [metrics example](../exemples/jeux/mesures.humalis).
+
 ### Games: local saves and achievements
 
 Save a whole record to a named slot. Its fields can contain numbers, text, booleans, lists, and nested records. The game stores the UTC time of the save and its format version. The version defaults to 1. Choose a new number when you change the format, and read it before resuming an old save.
@@ -1981,6 +2053,100 @@ programme :
 If a save is missing or its checksum is wrong, `charger` leaves the variable intact. Use `essayer` to show the error or continue. The existence test and the list include only readable saves. Each unlocked achievement has a `nom` (name), `titre` (title), and `description`. Achievements remain unlocked when the game closes.
 
 Use these phrases in a program, page, or scene. On a page or in a scene, put a save action in the event that should trigger it, such as a click on a Save button. A save action written directly in the view runs when the page opens. Data stays on the device and requires no account. Web and desktop use `localStorage`. On Apple, Android, and Windows, the `sauvegardes` directory is in Application Support, the app’s files directory, and LocalApplicationData, respectively. Node and native C programs use a `sauvegardes` directory beside the program.
+
+### Games: multiplayer
+
+Two to sixteen players meet in a **salon** (a room), served by your own Humalis server. Each one shares their state
+(position, anything else) and sees the others move smoothly; events (a finished lap, a wave) reach everyone, in order.
+
+```humalis
+serveur "course" :
+    salon "circuit" jusqu'a 4 joueurs a 20 envois par seconde
+    quand un joueur rejoint "circuit" :
+        envoyer evenement "arrivee" avec fiche avec nom joueur.nom au salon
+    quand un evenement "tour" arrive dans "circuit" :
+        si evenement.temps est inferieur a 20 :
+            refuser "temps impossible"
+        envoyer evenement "tour-valide" avec fiche avec nom joueur.nom et temps evenement.temps au salon
+
+page "course" :
+    variable moi = fiche avec x 400 et y 300 et rotation 0
+    variable code_salon = ""
+    variable nouvelles = ""
+    titre "Course"
+    scene "piste" de 800 par 600 avec description "La piste et les autres pilotes" :
+        pour chaque j dans joueurs du salon :
+            cercle a j.x, j.y de rayon 20 avec couleur bleu
+            texte "{j.nom}" a j.x - 30, j.y - 44
+        cercle a moi.x, moi.y de rayon 20 avec couleur rouge
+    a chaque image :
+        changer moi.x par moi.x + 200 * axe horizontal de la manette * ecart
+        si le salon est connecte :
+            partager moi avec le salon
+    texte "{nouvelles}"
+    texte "Code : {code_salon}"
+    bouton "Créer"
+    bouton "Rejoindre"
+    bouton "Tour"
+    quand l'utilisateur clique sur "Créer" :
+        creer un salon "circuit" dans code_salon
+    quand l'utilisateur clique sur "Rejoindre" :
+        essayer :
+            rejoindre le salon "circuit" avec code code_salon
+        si erreur :
+            changer nouvelles par raison
+    quand l'utilisateur clique sur "Tour" :
+        envoyer evenement "tour" avec fiche avec temps 42 au salon
+    quand un evenement "arrivee" arrive :
+        changer nouvelles par "{evenement.nom} arrive"
+    quand un evenement "tour-valide" arrive :
+        changer nouvelles par "{evenement.nom} : {evenement.temps} s"
+```
+
+On the server:
+
+- `salon "circuit" jusqu'a 4 joueurs a 20 envois par seconde`: 2 to 16 players; 10 to 30 sends per second (20 by
+  default). `pour connecte` or `pour joueur et arbitre` at the end of the line restrict the room (the same guards as a
+  route: session, role, rate limits); without `pour`, anyone can join, no account needed.
+- `quand un joueur rejoint "circuit" :` and `quand un joueur quitte "circuit" :` see `joueur` (`id`, `nom`, `compte`).
+  `refuser "…"` in `rejoint` refuses the entry: the page receives the reason.
+- `quand un evenement "tour" arrive dans "circuit" :`: this event goes to the server only, which validates it. It sees
+  `joueur` and `evenement`; `refuser` drops it and nothing is relayed.
+- `a chaque pas de "circuit" :` runs at the room's rate, with `ecart` (1/rate): the server can decide there (leaving
+  the track, a finish line).
+- In these blocks, `joueurs du salon` is the list of all players (with their latest state), and
+  `envoyer evenement "…" [avec …] au salon` sends to everyone, sender included (`expediteur` is then `"serveur"`).
+  Each block runs in a transaction, like a websocket.
+
+In a page:
+
+- `creer un salon "circuit" dans code_salon` opens a private room, joins it and stores its code (6 characters);
+  `rejoindre le salon "circuit" avec code c` joins with that code; `rejoindre le salon "circuit"` joins the first open
+  room with space left (or opens one). A full room, an unknown code, a refused entry: an error that `essayer` catches
+  (`raison`). `quitter le salon` leaves.
+- `partager moi avec le salon`: the record is sent at the room's rate (only when it changed, and at least once per
+  second); 4 KiB at most.
+- `joueurs du salon`: the **other** players, each with `id`, `nom` ("Joueur 1", "Joueur 2"… unless the player shares a
+  `nom` field), `latence` (milliseconds, measured by the server), `connecte` (false while reconnecting) and the fields
+  they share. `x`, `y`, `z` and `rotation` are smoothed (others are shown 100 ms behind, between two received states;
+  rotation turns the shortest way).
+- `si le salon est connecte :`: false before joining, while reconnecting, after `quitter le salon`.
+- `envoyer evenement "tour" avec fiche avec … au salon` (or without `avec`): reliable and in order; the sender does not
+  receive it. `quand un evenement "tour" arrive :` sees `evenement` (the record) and `expediteur` (the sender's `id`).
+- A dropped connection: the app comes back by itself (0.5 s, 1 s, 2 s, then every 5 s) and the server keeps its place
+  for 15 seconds; missed events are sent again, and the ones it had sent are not duplicated.
+
+The server target (`--cible serveur`) serves rooms at `/humalis/salons/<nom>` (`wss://` behind HTTPS). It checks every
+message: a JSON record (state up to 4 KiB, event up to 16 KiB), an event name that the file sends, at most two states
+per tick of the rate and thirty events per second; beyond that, the connection is closed. Resume tokens are signed by
+`@astratra/security`. `HUMALIS_SALONS_MAX` caps the number of open rooms (1,000). A room lives in the memory of one
+server instance: with several instances, keep each player on the same one. `humalis lancer` serves rooms in memory.
+
+Who it is for: cooperative games, races or arenas between friends, slow games. Not a millisecond-precise competitive
+shooter, nor a world of hundreds of players. Produced for web and desktop (Humalis engine), Apple
+(URLSessionWebSocketTask), Android (OkHttp) and Windows (ClientWebSocket); the static site and `--moteur react` refuse
+it. The [arena example](../exemples/jeux/salon/salon.humalis) brings up to four players together;
+`npm run essai:salons` plays it in three Chromium windows connected to the real server target.
 
 ## 9. Variables and calculations
 
@@ -5969,6 +6135,44 @@ With an `adresse`, the web target writes the sitemap (`sitemap.xml`) and
 `robots.txt` also tells AI tools the site may appear in their searches and serve as a
 source for their answers (`Content-Signal: search=yes, ai-input=yes`). Humalis warns when a title or description is too long or too short for search
 engines.
+
+### Version and pre-release check
+
+```humalis
+site :
+    nom "Valley Run"
+    version "1.2.0"
+    numero 7
+    logo "./logo.png"
+
+page "accueil" :
+    titre "Welcome"
+    texte "Follow the trails through the valley and find your way back to the start."
+```
+
+`version` sets the displayed version. Write three numbers separated by dots,
+inside quotes. `numero` is a positive integer written in digits. Increase it
+with each submission, even when the displayed version stays the same.
+
+Apple and Android use both values. The Android Gradle properties `humalis.version`
+and `humalis.numero` still take precedence. Windows uses the version in the
+project and as the installer default. Web and desktop use it in their metadata.
+
+Run this command before publishing.
+
+```sh
+humalis verifier-magasin course.humalis --cible apple
+```
+
+Choose `apple`, `android`, `windows` or `web`. The command compiles in memory and
+checks the name, both settings, the icon, media size, permissions and debug
+options. It returns 0 if all required checks pass and 1 if you need to fix an
+issue. Media-size warnings are advisory. Compare the build number with the
+last submission before publishing.
+
+Use a square PNG of at least 1024×1024 for Apple or 512×512 for Android. For
+Windows, the same square PNG is scaled down to 256×256 at compile time (an ICO containing a 256×256 image is also accepted), so a single 1024×1024 logo serves every target.
+For the web, use a square PNG of at least 512×512 or a square SVG.
 
 `hors ligne` (offline), a line of the `site :` block, keeps the site's pages on the device:
 

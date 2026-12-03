@@ -61,6 +61,126 @@ export function matriceVueDessus(ex: number, ey: number, ez: number): number[] {
   return [1, 0, 0, 0, 0, 0, 1, 0, 0, -1, 0, 0, -ex, ez, -ey, 1];
 }
 
+// ─── La vue de dessus hors écran (« une image sur deux si la scène est lourde ») ───
+
+/** La texture de la vue de dessus : la moitié des pixels de sa case, de 64 à 512 de côté. */
+export const RESOLUTION_VUE_DESSUS = 0.5;
+export const TEXTURE_VUE_DESSUS_MIN = 64;
+export const TEXTURE_VUE_DESSUS_MAX = 512;
+/**
+ * La scène est « lourde » quand la durée moyenne d'une image passe 18 ms (moins de 55 images par seconde) ; elle
+ * redevient légère sous 15 ms. La moyenne est lissée (10 % de la dernière image) ; une image de plus de 100 ms compte
+ * pour 100.
+ */
+export const SEUIL_LOURDE_MS = 18;
+export const SEUIL_LEGERE_MS = 15;
+export const LISSAGE_IMAGE = 0.1;
+export const DUREE_IMAGE_DEPART_MS = 1000 / 60;
+
+/** La taille de la texture pour une case de l × h pixels. */
+export function tailleTextureVueDessus(l: number, h: number): [number, number] {
+  const t = (v: number) => Math.max(TEXTURE_VUE_DESSUS_MIN, Math.min(TEXTURE_VUE_DESSUS_MAX, Math.round(v * RESOLUTION_VUE_DESSUS)));
+  return [t(l), t(h)];
+}
+
+/**
+ * Le rythme de la vue de dessus : `avancer` reçoit la durée de l'image écoulée et dit s'il faut redessiner la texture.
+ * Légère : à chaque image. Lourde : une image sur deux (la texture d'avant est recopiée dans la case entre-temps).
+ */
+export class RythmeVueDessus {
+  moyenne = DUREE_IMAGE_DEPART_MS;
+  lourde = false;
+  image = 0;
+  avancer(dureeMs: number): boolean {
+    this.moyenne += (Math.max(0, Math.min(100, dureeMs)) - this.moyenne) * LISSAGE_IMAGE;
+    if (!this.lourde && this.moyenne > SEUIL_LOURDE_MS) this.lourde = true;
+    else if (this.lourde && this.moyenne < SEUIL_LEGERE_MS) this.lourde = false;
+    this.image++;
+    return !this.lourde || this.image % 2 === 0;
+  }
+}
+
+function rythmeJs(): string {
+  return `function tailleTextureVueDessus(l, h) {
+  const t = (v) => Math.max(${n(TEXTURE_VUE_DESSUS_MIN)}, Math.min(${n(TEXTURE_VUE_DESSUS_MAX)}, Math.round(v * ${n(RESOLUTION_VUE_DESSUS)})));
+  return [t(l), t(h)];
+}
+class RythmeVueDessus {
+  constructor() { this.moyenne = ${n(DUREE_IMAGE_DEPART_MS)}; this.lourde = false; this.image = 0; }
+  avancer(dureeMs) {
+    this.moyenne += (Math.max(0, Math.min(100, dureeMs)) - this.moyenne) * ${n(LISSAGE_IMAGE)};
+    if (!this.lourde && this.moyenne > ${n(SEUIL_LOURDE_MS)}) this.lourde = true;
+    else if (this.lourde && this.moyenne < ${n(SEUIL_LEGERE_MS)}) this.lourde = false;
+    this.image++;
+    return !this.lourde || this.image % 2 === 0;
+  }
+}
+`;
+}
+
+function rythmeSwift(): string {
+  return `/// La vue de dessus hors écran : la taille de sa texture, et son rythme (une image sur deux si la scène est lourde).
+func tailleTextureVueDessus(_ l: Double, _ h: Double) -> (Int, Int) {
+    func t(_ v: Double) -> Int { max(${n(TEXTURE_VUE_DESSUS_MIN)}, min(${n(TEXTURE_VUE_DESSUS_MAX)}, Int((v * ${n(RESOLUTION_VUE_DESSUS)}).rounded()))) }
+    return (t(l), t(h))
+}
+final class RythmeVueDessusHumalis {
+    var moyenne = ${n(DUREE_IMAGE_DEPART_MS)}
+    var lourde = false
+    var image = 0
+    func avancer(_ dureeMs: Double) -> Bool {
+        moyenne += (max(0, min(100, dureeMs)) - moyenne) * ${n(LISSAGE_IMAGE)}
+        if !lourde && moyenne > ${d(SEUIL_LOURDE_MS)} { lourde = true } else if lourde && moyenne < ${d(SEUIL_LEGERE_MS)} { lourde = false }
+        image += 1
+        return !lourde || image % 2 == 0
+    }
+}
+`;
+}
+
+function rythmeKotlin(): string {
+  return `/** La vue de dessus hors écran : la taille de sa texture, et son rythme (une image sur deux si la scène est lourde). */
+fun tailleTextureVueDessus(l: Double, h: Double): IntArray {
+    fun t(v: Double): Int = maxOf(${n(TEXTURE_VUE_DESSUS_MIN)}, minOf(${n(TEXTURE_VUE_DESSUS_MAX)}, Math.round(v * ${n(RESOLUTION_VUE_DESSUS)}).toInt()))
+    return intArrayOf(t(l), t(h))
+}
+class RythmeVueDessusHumalis {
+    var moyenne = ${n(DUREE_IMAGE_DEPART_MS)}
+    var lourde = false
+    var image = 0
+    fun avancer(dureeMs: Double): Boolean {
+        moyenne += (maxOf(0.0, minOf(100.0, dureeMs)) - moyenne) * ${n(LISSAGE_IMAGE)}
+        if (!lourde && moyenne > ${d(SEUIL_LOURDE_MS)}) lourde = true else if (lourde && moyenne < ${d(SEUIL_LEGERE_MS)}) lourde = false
+        image++
+        return !lourde || image % 2 == 0
+    }
+}
+`;
+}
+
+function rythmeCs(): string {
+  return `/// <summary>La vue de dessus hors écran : la taille de sa texture, et son rythme (une image sur deux si la scène est lourde).</summary>
+public sealed class RythmeVueDessusHumalis
+{
+    public double Moyenne = ${n(DUREE_IMAGE_DEPART_MS)};
+    public bool Lourde;
+    public int Image;
+    public static (int L, int H) Taille(double l, double h)
+    {
+        static int T(double v) => System.Math.Max(${n(TEXTURE_VUE_DESSUS_MIN)}, System.Math.Min(${n(TEXTURE_VUE_DESSUS_MAX)}, (int)System.Math.Round(v * ${n(RESOLUTION_VUE_DESSUS)})));
+        return (T(l), T(h));
+    }
+    public bool Avancer(double dureeMs)
+    {
+        Moyenne += (System.Math.Max(0, System.Math.Min(100, dureeMs)) - Moyenne) * ${n(LISSAGE_IMAGE)};
+        if (!Lourde && Moyenne > ${d(SEUIL_LOURDE_MS)}) Lourde = true; else if (Lourde && Moyenne < ${d(SEUIL_LEGERE_MS)}) Lourde = false;
+        Image++;
+        return !Lourde || Image % 2 == 0;
+    }
+}
+`;
+}
+
 // ─── Les recopies, une par langage (mêmes nombres, écrits en toutes lettres) ───
 
 const n = (v: number) => String(v);
@@ -82,7 +202,7 @@ function etendueVueDessus(boites) {
   return { cx: (x0 + x1) / 2, cz: (z0 + z1) / 2, demi: Math.max((x1 - x0) / 2, (z1 - z0) / 2, 1) };
 }
 function matriceVueDessus(ex, ey, ez) { return [1, 0, 0, 0, 0, 0, 1, 0, 0, -1, 0, 0, -ex, ez, -ey, 1]; }
-`;
+` + rythmeJs();
 }
 
 const d = (v: number) => (Number.isInteger(v) ? `${v}.0` : String(v));
@@ -108,7 +228,7 @@ export function vueDessusSwift(): string {
         simd_float4x4(SIMD4<Float>(1, 0, 0, 0), SIMD4<Float>(0, 0, 1, 0), SIMD4<Float>(0, -1, 0, 0), SIMD4<Float>(-ex, ez, -ey, 1))
     }
 }
-`;
+` + rythmeSwift();
 }
 
 /** Kotlin (Android, tableaux en colonnes comme android.opengl.Matrix). */
@@ -132,7 +252,7 @@ export function vueDessusKotlin(): string {
     }
     fun vue(ex: Float, ey: Float, ez: Float): FloatArray = floatArrayOf(1f, 0f, 0f, 0f, 0f, 0f, 1f, 0f, 0f, -1f, 0f, 0f, -ex, ez, -ey, 1f)
 }
-`;
+` + rythmeKotlin();
 }
 
 /** C# (Windows ; des tableaux en colonnes, comme le moteur Direct3D de Humalis). */
@@ -158,5 +278,5 @@ export function vueDessusCs(): string {
     }
     public static float[] Vue(float ex, float ey, float ez) => new float[] { 1, 0, 0, 0, 0, 0, 1, 0, 0, -1, 0, 0, -ex, ez, -ey, 1 };
 }
-`;
+` + rythmeCs();
 }

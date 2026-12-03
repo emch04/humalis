@@ -1,3 +1,4 @@
+import { defautsKotlin } from './salons.js';
 import { estOperationPersistance } from '../../analyse/persistance.js';
 import { nomDeLaCopie } from '../../ri/medias.js';
 /**
@@ -110,6 +111,8 @@ export class Valeurs {
         return `Camera3dHumalis.zoneChargee(${chaineKotlin(v.zone ?? '')})`;
       case 'repere':
         throw repereNonLu(v);
+      case 'mesures':
+        return `MesuresHumalis.fiche(${chaineKotlin(v.scene ?? '')})`;
       // Le niveau 5F : les chemins (Navigation3D.kt).
       case 'chemin':
         return `NavigationHumalis.chemin(${chaineKotlin((v.fichier ?? '').replace(/[^A-Za-z0-9._-]/g, '_'))}, ${this.x(v.gauche!)}, ${this.x(v.droite!)})`;
@@ -273,6 +276,16 @@ export class Valeurs {
         return 'mouvementReduit()';
       case 'jeu':
         return this.valeurJeu(v);
+      // Le multijoueur (Salons.kt).
+      case 'salon':
+        switch (v.operation) {
+          case 'joueurs': return `SalonHumalis.joueurs(${defautsKotlin(v.typeValeur?.genre === 'liste' ? v.typeValeur.de : undefined)})`;
+          case 'connecte': return 'SalonHumalis.connecte';
+          case 'code': return 'SalonHumalis.code';
+          case 'evenement': return 'SalonHumalis.evenement';
+          case 'expediteur': return 'SalonHumalis.expediteur';
+        }
+        break;
       case 'gpu':
         return this.valeurGpu(v);
       case 'themeSombre':

@@ -5,7 +5,7 @@ import { genererProgrammeC, verifierPourC, bibliothequesC, verifierBibliotheques
 import { genererMicrologiciel, verifierPourCarte, rapportMemoire } from './cibles/carte/projet.js';
 import { nomPaquetRos } from './cibles/carte/ros2.js';
 import { carteNommee } from './embarque/cartes.js';
-import { lireDossiersMedias, mediasLocaux, type InfoMedia } from './ri/medias.js';
+import { estFichierLocal, lireDossiersMedias, mediasLocaux, type InfoMedia } from './ri/medias.js';
 import { dimensionsImage } from './image/entete.js';
 import { execFileSync, spawnSync } from 'node:child_process';
 import { tmpdir } from 'node:os';
@@ -45,10 +45,12 @@ import { genererProjetApple, MARQUE_APPLE } from './cibles/apple/projet.js';
 import { genererProjetAndroid, identifiantDe, MARQUE_ANDROID } from './cibles/android/projet.js';
 import { lireFirebase, type Firebase } from './cibles/android/comptes.js';
 import { genererProjetWindows, MARQUE_WINDOWS } from './cibles/windows/projet.js';
+import { iconeWindows } from './cibles/windows/icone.js';
 import { verifierAppareilPourLaCible } from './cibles/appareil.js';
 import { verifierFormesPourLaCible } from './cibles/formes.js';
 import { verifierFormesBureau } from './cibles/desktop/formes.js';
 import { verifierTempsReelPourLaCible } from './cibles/temps-reel.js';
+import { verifierSalonsPourLaCible } from './cibles/salons.js';
 import { pourLaCible } from './ri/plateforme.js';
 import { gestionnairesDuProgramme, contientAction } from './cibles/web/interactions.js';
 import type { Application } from './ri/types.js';
@@ -60,6 +62,7 @@ import { lancer, listerFichiers } from './machine/lancer.js';
 import { extraitDeCode } from './outils/extrait.js';
 import { ecrireSiChange, retirerAnciensProduits } from './outils/ecriture.js';
 import { testerProjet } from './outils/tests.js';
+import { CIBLES_MAGASIN, pointsMagasin, type CompilationMagasin } from './outils/magasins.js';
 import { reponseSimple } from './outils/version.js';
 
 const AIDE = `Utilisation :
@@ -70,21 +73,23 @@ const AIDE = `Utilisation :
   humalis formater <fichier.humalis> [--verifier]
   humalis documenter <fichier.humalis | dossier-du-paquet> [--sortie <dossier>] [--json]
   humalis developper [<fichier.humalis>] [--port <nombre>]
-  humalis lancer [<fichier.humalis>] [--port <nombre>] [--ouvrir]
+  humalis lancer [<fichier.humalis>] [--port <nombre>] [--ouvrir] [--mesurer]
   humalis lancer <programme.humalis> [-- <arguments du programme>…]
   humalis lancer <micrologiciel.humalis> [--scenario <fichier>]
   humalis editer <jeu.humalis> [--port <nombre>] [--sans-ouvrir]
   humalis signer cles <dossier>
   humalis signer <micrologiciel.bin> --cle <cle-privee.pem> [--sortie <fichier>]
   humalis profiler <programme.humalis> [-- <arguments du programme>…]
+  humalis profiler <jeu.humalis> --cible web [--duree <secondes>]
   humalis tester [<dossier-ou-fichier.test.humalis>] [--detail]
+  humalis verifier-magasin <fichier.humalis> --cible apple|android|windows|web
   humalis verifier <fichier.humalis> [--exigeant] [--ri] [--cible <cible>] [--json]
-  humalis compile <fichier.humalis> --cible web --sortie <dossier> [--adresse https://…] [--exigeant] [--compresser-textures]
+  humalis compile <fichier.humalis> --cible web --sortie <dossier> [--adresse https://…] [--exigeant] [--compresser-textures] [--mesurer]
   humalis compile <fichier.humalis> --cible web --composants <dossier>
-  humalis compile <fichier.humalis> --cible desktop --sortie <dossier> [--serveur https://…]
-  humalis compile <fichier.humalis> --cible apple --sortie <dossier> [--serveur https://…] [--identifiant com.exemple.app] [--equipe ABCDE12345]
-  humalis compile <fichier.humalis> --cible android --sortie <dossier> [--serveur https://…] [--identifiant com.exemple.app] [--empreinte AA:BB:…] [--firebase google-services.json]
-  humalis compile <fichier.humalis> --cible windows --sortie <dossier> [--serveur https://…] [--identifiant dev.exemple.app]
+  humalis compile <fichier.humalis> --cible desktop --sortie <dossier> [--serveur https://…] [--mesurer]
+  humalis compile <fichier.humalis> --cible apple --sortie <dossier> [--serveur https://…] [--identifiant com.exemple.app] [--equipe ABCDE12345] [--mesurer]
+  humalis compile <fichier.humalis> --cible android --sortie <dossier> [--serveur https://…] [--identifiant com.exemple.app] [--empreinte AA:BB:…] [--firebase google-services.json] [--mesurer]
+  humalis compile <fichier.humalis> --cible windows --sortie <dossier> [--serveur https://…] [--identifiant dev.exemple.app] [--mesurer]
   humalis compile <fichier.humalis> --cible serveur --sortie <dossier> [--service <nom>]
   humalis compile <fichier.humalis> --cible programme --sortie <dossier>
   humalis compile <fichier.humalis> --cible c --sortie <dossier> [--sans-construire] [--wasm]
@@ -117,6 +122,8 @@ verifier  affiche les erreurs et les avertissements avec leur ligne. Avec
           (ce que « compile » dirait), sans rien écrire. Avec --ri, affiche
           aussi la représentation intermédiaire (pour qui travaille sur le
           compilateur).
+verifier-magasin vérifie la version, le numéro, l’icône, le poids des médias,
+          les permissions et le débogage avant publication, sans écrire de projet.
 compile   produit un projet complet pour la cible choisie : web (un site
           prérendu, une page HTML par adresse), statique (HTML, CSS,
           JavaScript, sans construction), apple (SwiftUI natif, iPhone, iPad
@@ -156,6 +163,8 @@ let exigeantCommande = false;
 let refusExigeant = false;
 /** « --compresser-textures » (niveau 5C) : compresse les textures PNG/JPEG des matériaux 3D en .ktx2. */
 let compresserTexturesCommande = false;
+/** « --mesurer » (niveau 6, phrase 59) : active le bandeau et les compteurs sur toutes les scènes sans toucher au fichier. */
+let mesurerCommande = false;
 
 function afficherDiagnostics(diagnostics: Diagnostic[]): void {
   if (diagnosticsJson) {
@@ -168,7 +177,7 @@ function afficherDiagnostics(diagnostics: Diagnostic[]): void {
     const ou = d.fichier === undefined ? '' : `${d.fichier}, `;
     console.error(`${genre}, ${ou}ligne ${d.ligne} : ${d.message}`);
     // Une erreur montre le code en cause ; les avertissements restent sur une ligne.
-    if (d.gravite === 'erreur') {
+    if (d.gravite === 'erreur' && !controleMagasin) {
       const extrait = extraitDuFichier(d.fichier, d.ligne, d.message);
       if (extrait) console.error(`${extrait}\n`);
     }
@@ -257,6 +266,55 @@ function option(arguments_: string[], nom: string): string | undefined {
 /** Vrai pendant « verifier --cible » : rien ne s'écrit sur le disque. */
 let aBlanc = false;
 
+/** Pendant la vérification magasin, les produits restent en mémoire et aucun téléchargement n’est lancé. */
+let controleMagasin: CompilationMagasin | undefined;
+
+async function verifierMagasin(arguments_: string[]): Promise<number> {
+  const [chemin, optionCible, valeurCible, ...options] = arguments_;
+  const cible = CIBLES_MAGASIN.find((c) => c === valeurCible);
+  if (!chemin?.endsWith('.humalis') || optionCible !== '--cible' || !cible) {
+    console.log('Utilisation : humalis verifier-magasin <fichier.humalis> --cible apple|android|windows|web');
+    return 1;
+  }
+  const debogage: string[] = [];
+  for (let i = 0; i < options.length; i++) {
+    const nom = options[i]!.split('=')[0]!;
+    if (nom !== '--diagnostics-port' && nom !== '--essais-ui') {
+      console.log(`Option inconnue pour « verifier-magasin » : ${nom}. Utilisez « --cible ${cible} ».`);
+      return 1;
+    }
+    debogage.push(nom);
+    if (options[i] === nom && options[i + 1] && !options[i + 1]!.startsWith('--')) i++;
+  }
+
+  const compilation: CompilationMagasin = {};
+  const dire = console.error;
+  const messages: string[] = [];
+  aBlanc = true;
+  controleMagasin = compilation;
+  console.error = (...morceaux: unknown[]) => void messages.push(morceaux.map(String).join(' '));
+  let code = 1;
+  try {
+    code = await compile([chemin, '--cible', cible, '--sortie', join(tmpdir(), 'humalis-verification-jamais-ecrite')]);
+  } catch (erreur) {
+    messages.push(`Erreur : ${(erreur as Error).message}`);
+  } finally {
+    controleMagasin = undefined;
+    aBlanc = false;
+    console.error = dire;
+  }
+
+  const compilee = code === 0 && !messages.some((message) => /^Erreur(?:,| :)/.test(message));
+  console.log(`Vérification avant publication — ${cible}`);
+  console.log(compilee ? 'OK — Le programme compile pour cette cible.' : 'À corriger — La compilation échoue. Corrigez les points ci-dessous puis relancez la commande.');
+  for (const message of messages) {
+    if (/^(Erreur|Avertissement)(?:,| :)/.test(message) || (!compilee && !compilation.fichiers && message.trim())) console.log(`  ${message.trim()}`);
+  }
+  const points = pointsMagasin(chemin, cible, compilation, debogage);
+  for (const { etat, texte } of points) console.log(`${etat} — ${texte}`);
+  return compilee && points.every(({ etat }) => etat !== 'À corriger') ? 0 : 1;
+}
+
 /**
  * « humalis verifier fichier.humalis --cible apple » : tout ce que la compilation pour cette cible dirait
  * (ce qu'elle refuse, ce qu'elle ignore), sans rien écrire. Le projet est produit en mémoire, puis oublié.
@@ -312,9 +370,11 @@ function compile(arguments_: string[]): number | Promise<number> {
   exigeantCommande = arguments_.includes('--exigeant');
   refusExigeant = false;
   compresserTexturesCommande = arguments_.includes('--compresser-textures');
+  mesurerCommande = arguments_.includes('--mesurer');
 
-  const resultat = compilerLeFichier(chemin, source, true);
+  const resultat = compilerLeFichier(chemin, source, !controleMagasin);
   const application = resultat.application ? pourLaCible(resultat.application, cible) : undefined;
+  if (controleMagasin) controleMagasin.application = application;
   const diagnostics = appliquerExigence(resultat.diagnostics, arguments_.includes('--exigeant'));
   afficherDiagnostics(diagnostics);
   const resume = resumerQualite(diagnostics);
@@ -360,7 +420,7 @@ function compile(arguments_: string[]): number | Promise<number> {
   if (cible === 'web' || cible === 'statique' || cible === 'desktop' || cible === 'android' || cible === 'windows') afficherDiagnostics(prevenirDesTuiles(application));
 
   // Les formes d'application spéciales (widget, tuile, clavier…) : refusées là où elles ne sont pas encore écrites.
-  const formes = [...verifierFormesPourLaCible(application, cible), ...verifierTempsReelPourLaCible(application, cible, option(arguments_, 'moteur') ?? moteurDuProjet(chemin))];
+  const formes = [...verifierFormesPourLaCible(application, cible), ...verifierTempsReelPourLaCible(application, cible, option(arguments_, 'moteur') ?? moteurDuProjet(chemin)), ...verifierSalonsPourLaCible(application, cible, option(arguments_, 'moteur') ?? moteurDuProjet(chemin))];
   if (formes.length > 0) afficherDiagnostics(formes);
   if (formes.some((d) => d.gravite === 'erreur')) {
     console.error('\nLe programme ne peut pas être produit pour cette cible : rien n\'a été écrit.');
@@ -404,7 +464,7 @@ function compile(arguments_: string[]): number | Promise<number> {
     const refusMoteur = verifierPourLeMoteur(application).filter((d) => d.gravite === 'erreur');
     if (composants !== undefined) moteur = 'react';
     // Le moteur et React portent la même marque : seul un dossier sans le moteur a été produit avec React.
-    else if (existsSync(join(sortie, MARQUE)) && !existsSync(join(sortie, 'src', 'humalis', 'moteur.js'))) {
+    else if (!controleMagasin && existsSync(join(sortie, MARQUE)) && !existsSync(join(sortie, 'src', 'humalis', 'moteur.js'))) {
       // Un dossier déjà produit avec React le reste : rien n'est mélangé.
       moteur = 'react';
       console.error(`Note : « ${sortie} » a été produit avec React ; il le reste. Pour passer au moteur Humalis, videz le dossier ou écrivez --moteur humalis dans un dossier neuf.`);
@@ -508,6 +568,7 @@ function avecInspecteur(html: string, port: string): string {
 
 /** Un dossier non vide doit porter la marque d'un projet produit par Humalis. */
 function dossierLibre(sortie: string, marque: string): boolean {
+  if (controleMagasin) return true;
   if (existsSync(sortie) && readdirSync(sortie).length > 0 && !existsSync(join(sortie, marque))) {
     console.error(
       `Le dossier « ${sortie} » n'est pas vide et n'a pas été produit par Humalis : rien n'a été écrit. Choisissez un dossier vide.`,
@@ -524,6 +585,7 @@ function dossierLibre(sortie: string, marque: string): boolean {
  */
 function ecrire(sortie: string, produits: Map<string, string>): void {
   // « verifier --cible » : le projet est produit pour entendre ce que la cible en dit, jamais écrit.
+  if (controleMagasin) controleMagasin.fichiers = produits;
   if (aBlanc) return;
   const dossierSource = cheminPrincipal ? dirname(resolve(cheminPrincipal)) : process.cwd();
   const fichiers = appliquerLignesHumalis(produits, {
@@ -846,7 +908,7 @@ function compileDesktop(application: Application, chemin: string, sortie: string
   const medias = lireMedias(application, chemin);
   if (!medias) return 1;
   // Le moteur Humalis est le défaut : l'application de bureau sans React. « --moteur react » garde React.
-  const options = { nom, source: basename(chemin), fichiersStyle, composantsReact, serveur, polices, images, medias, moteur: moteurDemande === 'react' ? ('react' as const) : ('humalis' as const) };
+  const options = { nom, source: basename(chemin), fichiersStyle, composantsReact, serveur, polices, images, medias, moteur: moteurDemande === 'react' ? ('react' as const) : ('humalis' as const), ...(mesurerCommande ? { mesurer: true } : {}) };
   const surLeMoteur = bureauSurLeMoteur(application, options);
   if (!surLeMoteur && utiliseTaches(application)) {
     console.error(`Erreur : ${REFUS_TACHES_REACT}`);
@@ -929,7 +991,7 @@ async function compileMoteur(application: Application, chemin: string, sortie: s
   const nom = basename(chemin).replace(/\.humalis$/, '');
   // Lire le serveur à la construction : seulement si le projet le demande, jamais en développement.
   let donnees: Map<string, unknown> | undefined;
-  const reglage = portDiagnostics === undefined ? reglageDeLecture(chemin, lireServeur) : undefined;
+  const reglage = !controleMagasin && portDiagnostics === undefined ? reglageDeLecture(chemin, lireServeur) : undefined;
   if (reglage) {
     const { lectures, refus } = lecturesPermises(application, reglage);
     for (const raison of refus) direCommande(`Avertissement : ${raison}`, 'avertissement', raison);
@@ -938,8 +1000,8 @@ async function compileMoteur(application: Application, chemin: string, sortie: s
     donnees = lu.donnees;
     console.error(`Lu à la construction : ${donnees.size} sur ${lectures.length}.`);
   }
-  const basisWeb = emploieDesTexturesKtx2(application, medias) ? transcodeurBasisWebSiPresent((m) => console.error(m)) : undefined;
-  const fichiers = genererProjetMoteur(application, { nom, source: basename(chemin), fichiersStyle, polices, images, medias, externes, ...(basisWeb?.size ? { basisWeb } : {}), ...(adresse ?? application.site?.adresse ? { adresse: adresse ?? application.site?.adresse } : {}), ...(portDiagnostics !== undefined ? { sources: fichiersDuProjet } : {}), ...(donnees ? { donnees } : {}) });
+  const basisWeb = !controleMagasin && emploieDesTexturesKtx2(application, medias) ? transcodeurBasisWebSiPresent((m) => console.error(m)) : undefined;
+  const fichiers = genererProjetMoteur(application, { nom, source: basename(chemin), fichiersStyle, polices, images, medias, externes, ...(basisWeb?.size ? { basisWeb } : {}), ...(adresse ?? application.site?.adresse ? { adresse: adresse ?? application.site?.adresse } : {}), ...(portDiagnostics !== undefined ? { sources: fichiersDuProjet } : {}), ...(donnees ? { donnees } : {}), ...(mesurerCommande ? { mesurer: true } : {}) });
   // « humalis developper » : l'aide au survol et le panneau des erreurs, dans chaque page.
   if (portDiagnostics !== undefined) {
     for (const [nom, contenu] of fichiers) {
@@ -992,7 +1054,7 @@ function compileApple(application: Application, chemin: string, sortie: string, 
   const basis = sourcesBasisSiBesoin(application, medias);
   const miniaudio = sourcesMiniaudioSiBesoin(application);
   if (miniaudio === null) return 1;
-  const { fichiers, diagnostics } = genererProjetApple(application, { nom, source: basename(chemin), fichiersStyle: styles, images, medias, natifs, polices, ...(essaisUi ? { essaisUi: readFileSync(essaisUi, 'utf8') } : {}), ...(serveur ? { serveur } : {}), ...(identifiant ? { identifiant } : {}), ...(equipe ? { equipe } : {}), ...(jolt ? { jolt } : {}), ...(basis ? { basis } : {}), ...(miniaudio ? { miniaudio } : {}) });
+  const { fichiers, diagnostics } = genererProjetApple(application, { nom, source: basename(chemin), fichiersStyle: styles, images, medias, natifs, polices, ...(essaisUi ? { essaisUi: readFileSync(essaisUi, 'utf8') } : {}), ...(serveur ? { serveur } : {}), ...(identifiant ? { identifiant } : {}), ...(equipe ? { equipe } : {}), ...(jolt ? { jolt } : {}), ...(basis ? { basis } : {}), ...(miniaudio ? { miniaudio } : {}), ...(mesurerCommande ? { mesurer: true } : {}) });
   afficherDiagnostics(diagnostics);
   if (diagnostics.some((d) => d.gravite === 'erreur')) {
     console.error('\nLe programme ne peut pas être produit pour Apple : rien n\'a été écrit.');
@@ -1006,7 +1068,7 @@ function compileApple(application: Application, chemin: string, sortie: string, 
 
 /** Les sources de Jolt (la physique, niveau 4 des jeux), quand le programme en a ; null si elles manquent (le message est dit). */
 function sourcesJoltSiBesoin(application: Application): Map<string, string> | undefined | null {
-  if (!emploieLaPhysique(application)) return undefined;
+  if (controleMagasin || !emploieLaPhysique(application)) return undefined;
   try {
     return sourcesDeJoltTexte((m) => console.error(m));
   } catch (erreur) {
@@ -1017,7 +1079,7 @@ function sourcesJoltSiBesoin(application: Application): Map<string, string> | un
 
 /** Les sources de miniaudio (niveau 5G, le son 3d), quand le programme en a ; null si elles manquent (le message est dit). */
 function sourcesMiniaudioSiBesoin(application: Application): Map<string, string> | undefined | null {
-  if (!emploieLeSon3d(application)) return undefined;
+  if (controleMagasin || !emploieLeSon3d(application)) return undefined;
   try {
     return sourcesDeMiniaudio((m) => console.error(m));
   } catch (erreur) {
@@ -1028,7 +1090,7 @@ function sourcesMiniaudioSiBesoin(application: Application): Map<string, string>
 
 /** Les sources du transcodeur Basis Universal (niveau 5C), quand le programme utilise des textures .ktx2. */
 function sourcesBasisSiBesoin(application: Application, medias: Map<string, InfoMedia>): Map<string, string> | undefined {
-  if (!emploieDesTexturesKtx2(application, medias)) return undefined;
+  if (controleMagasin || !emploieDesTexturesKtx2(application, medias)) return undefined;
   try {
     return sourcesDeBasisTexte((m) => console.error(m));
   } catch (erreur) {
@@ -1070,11 +1132,21 @@ function compileWindows(application: Application, chemin: string, sortie: string
   if (!fichiersStyle) return 1;
   const medias = lireMedias(application, chemin);
   if (!medias) return 1;
+  let icone: string | undefined;
+  const site = application.site;
+  if (site?.logo && estFichierLocal(site.logo) && (site.version !== undefined || site.numero !== undefined)) {
+    try {
+      icone = iconeWindows(site.logo, readFileSync(join(dirname(chemin), site.logo)))?.toString('base64');
+    } catch {
+      const message = 'le fichier du logo Windows est illisible. Dans « site : », indiquez un fichier local avec « logo "./logo.ico" ».';
+      direCommande(`Avertissement, ${position(site.ligne)} : ${message}`, 'avertissement', message, site.ligne);
+    }
+  }
   const natifs = lireNatifs(application, chemin, 'windows', 'C#');
   if (!natifs) return 1;
   const identifiant = option(arguments_, 'identifiant');
   const basis = sourcesBasisSiBesoin(application, medias);
-  const { fichiers, diagnostics } = genererProjetWindows(application, { nom, source: basename(chemin), fichiersStyle, medias, natifs, ...(serveur ? { serveur } : {}), ...(identifiant ? { identifiant } : {}), ...(basis ? { basis } : {}) });
+  const { fichiers, diagnostics } = genererProjetWindows(application, { nom, source: basename(chemin), fichiersStyle, medias, natifs, ...(icone ? { icone } : {}), ...(serveur ? { serveur } : {}), ...(identifiant ? { identifiant } : {}), ...(basis ? { basis } : {}), ...(mesurerCommande ? { mesurer: true } : {}) });
   afficherDiagnostics(diagnostics);
   if (diagnostics.some((d) => d.gravite === 'erreur')) {
     console.error('\nLe programme ne peut pas être produit pour Windows : rien n\'a été écrit.');
@@ -1130,7 +1202,7 @@ function compileAndroid(application: Application, chemin: string, sortie: string
   const basis = sourcesBasisSiBesoin(application, medias);
   const miniaudio = sourcesMiniaudioSiBesoin(application);
   if (miniaudio === null) return 1;
-  const { fichiers, diagnostics } = genererProjetAndroid(application, { natifs, nom, source: basename(chemin), images, medias, fichiersStyle, polices, ...(empreinte ? { empreinte } : {}), ...(firebase ? { firebase } : {}), ...(serveur ? { serveur } : {}), ...(identifiant ? { identifiant } : {}), ...(jolt ? { jolt } : {}), ...(basis ? { basis } : {}), ...(miniaudio ? { miniaudio } : {}) });
+  const { fichiers, diagnostics } = genererProjetAndroid(application, { natifs, nom, source: basename(chemin), images, medias, fichiersStyle, polices, ...(empreinte ? { empreinte } : {}), ...(firebase ? { firebase } : {}), ...(serveur ? { serveur } : {}), ...(identifiant ? { identifiant } : {}), ...(jolt ? { jolt } : {}), ...(basis ? { basis } : {}), ...(miniaudio ? { miniaudio } : {}), ...(mesurerCommande ? { mesurer: true } : {}) });
   afficherDiagnostics(diagnostics);
   if (diagnostics.some((d) => d.gravite === 'erreur')) {
     console.error('\nLe programme ne peut pas être produit pour Android : rien n\'a été écrit.');
@@ -1685,6 +1757,7 @@ function principal(tous: string[]): number | Promise<number> {
   // « humalis signer » : la signature d'un micrologiciel pour « mettre a jour depuis … signee par … ».
   if (commande === 'signer') return signer(arguments_.slice(1));
   if (commande === 'compile') return compile(arguments_.slice(1));
+  if (commande === 'verifier-magasin') return verifierMagasin(arguments_.slice(1));
   if (commande === 'packs') return packs(arguments_.slice(1));
 
   if (commande !== 'verifier' || !chemin) {
@@ -1740,13 +1813,35 @@ if (reponse !== undefined) {
     catch (erreur) { console.error((erreur as Error).message); process.exitCode = 1; }
   }
 } else if (argumentsCli[0] === 'profiler') {
-  // « humalis profiler programme.humalis -- arguments » : où part le temps, en lignes Humalis.
+  // « humalis profiler programme.humalis -- arguments » : garde le comportement exact pour les programmes.
+  // « humalis profiler jeu.humalis --cible web --duree 15 » : profile un jeu dans Chromium sans tête.
   const separation = argumentsCli.indexOf('--');
   const avant = separation < 0 ? argumentsCli.slice(1) : argumentsCli.slice(1, separation);
-  if (avant.length !== 1 || !estUnProgramme(avant[0])) {
-    console.error(avant.length === 1 && avant[0]!.endsWith('.humalis') && existsSync(avant[0]!) ? `« humalis profiler » mesure un programme : ${avant[0]} n'a pas de bloc « programme : » (ou il a des pages).` : AIDE);
+  const cibleProfil = option(avant, 'cible');
+  const dureeTexte = option(avant, 'duree');
+  const fichiersProfil = avant.filter((a, i) => !a.startsWith('--') && avant[i - 1] !== '--cible' && avant[i - 1] !== '--duree');
+  const optionsInconnues = avant.some((a) => a.startsWith('--') && a !== '--cible' && a !== '--duree');
+  if (!optionsInconnues && cibleProfil === undefined && dureeTexte === undefined && fichiersProfil.length === 1 && estUnProgramme(fichiersProfil[0])) {
+    process.exitCode = await profilerLeProgramme(fichiersProfil[0]!, separation < 0 ? [] : argumentsCli.slice(separation + 1));
+  } else if (!optionsInconnues && fichiersProfil.length === 1 && fichiersProfil[0]!.endsWith('.humalis') && existsSync(fichiersProfil[0]!) && !estUnProgramme(fichiersProfil[0])) {
+    const cibleChoisie = cibleProfil ?? 'web';
+    const duree = dureeTexte === undefined ? 15 : Number(dureeTexte);
+    if (cibleChoisie !== 'web') {
+      console.error(`« humalis profiler » pour un jeu tourne avec --cible web (reçu : ${cibleChoisie}).`);
+      process.exitCode = 2;
+    } else if (!Number.isFinite(duree) || duree <= 0 || duree > 600) {
+      console.error(`La durée de « humalis profiler » est un nombre de secondes entre 0 et 600 (ex. --duree 15).`);
+      process.exitCode = 2;
+    } else {
+      const { profilerJeuWeb } = await import('./outils/profiler-jeu.js');
+      const { code, rapport } = await profilerJeuWeb(fichiersProfil[0]!, { duree, dire: (m) => console.error(m) });
+      console.error(`\n${rapport}`);
+      process.exitCode = code;
+    }
+  } else {
+    console.error(fichiersProfil.length === 1 && fichiersProfil[0]!.endsWith('.humalis') && existsSync(fichiersProfil[0]!) ? `« humalis profiler » mesure un programme ou un jeu : ${fichiersProfil[0]} n'a pas de bloc « programme : » et les options passées sont invalides.` : AIDE);
     process.exitCode = 2;
-  } else process.exitCode = await profilerLeProgramme(avant[0]!, separation < 0 ? [] : argumentsCli.slice(separation + 1));
+  }
 } else if (argumentsCli[0] === 'lancer' && estUnMicrologiciel(argumentsCli[1])) {
   // « micrologiciel pour … » : sur la carte simulée, avec son scénario.
   process.exitCode = lancerMicrologiciel(argumentsCli[1]!, option(argumentsCli.slice(2), 'scenario'));
@@ -1759,11 +1854,11 @@ if (reponse !== undefined) {
   const valeurPort = option(autres, 'port');
   const fichiers = autres.filter((argument) => !argument.startsWith('--') && argument !== valeurPort);
   const port = valeurPort === undefined ? 5173 : Number(valeurPort);
-  if (fichiers.length > 1 || !Number.isInteger(port) || port < 0 || port > 65515 || autres.some((argument) => argument.startsWith('--') && argument !== '--port' && argument !== '--ouvrir')) {
+  if (fichiers.length > 1 || !Number.isInteger(port) || port < 0 || port > 65515 || autres.some((argument) => argument.startsWith('--') && argument !== '--port' && argument !== '--ouvrir' && argument !== '--mesurer')) {
     console.error(AIDE);
     process.exitCode = 2;
   } else {
-    try { process.exitCode = await lancer(fichiers[0] ?? trouverPrincipal(process.cwd()), { port, ouvrir: autres.includes('--ouvrir'), dire: (m) => console.error(m) }); }
+    try { process.exitCode = await lancer(fichiers[0] ?? trouverPrincipal(process.cwd()), { port, ouvrir: autres.includes('--ouvrir'), mesurer: autres.includes('--mesurer'), dire: (m) => console.error(m) }); }
     catch (erreur) { console.error((erreur as Error).message); process.exitCode = 1; }
   }
 } else if (argumentsCli[0] === 'editer') {

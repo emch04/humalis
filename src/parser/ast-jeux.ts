@@ -226,6 +226,12 @@ export interface ParDessusScene {
   ligne: number;
 }
 
+/** « montrer les mesures de la scene » (niveau 6, phrase 59) : bandeau discret dans la scène (2d ou 3d). */
+export interface MesuresScene {
+  type: 'MesuresScene';
+  ligne: number;
+}
+
 /** « vue de dessus de 160 par 160 en bas a gauche qui suit voiture avec hauteur 120 metres » (I3) : la mini-carte. */
 export interface VueDessus {
   type: 'VueDessus';
@@ -255,6 +261,13 @@ export interface Materiau {
   carteRugosite?: string;
   /** Nombre de répétitions de la texture (phrase 47, > 0, défaut : 1). */
   repetition?: Expression;
+  /** La lueur (phrase 61) : le matériau émet sa couleur, ou `couleurLueur`, avec cette force (0 par défaut). */
+  lueur?: Expression;
+  couleurLueur?: Expression;
+  /** La transparence (phrase 62) : 0 opaque, 1 invisible ; le matériau est dessiné après les opaques, trié. */
+  transparence?: Expression;
+  /** La découpe (phrase 62) : les pixels transparents de l'image sont découpés (feuillage, grillages). */
+  decoupe?: true;
   ligne: number;
 }
 
@@ -347,7 +360,7 @@ export type BoutonManette = (typeof BOUTONS_MANETTE)[number];
  */
 export interface ValeurJeu {
   type: 'ValeurJeu';
-  operation: 'touche' | 'bouton' | 'axe' | 'sceneTouchee' | 'point' | 'collision' | 'collisions' | 'doigts' | 'deplacer' | 'rebondir' | 'souris' | 'objetTouche' | 'vitesse' | 'rayon' | 'corps' | 'hauteurTerrain' | 'zoneChargee' | 'chemin' | 'repere';
+  operation: 'touche' | 'bouton' | 'axe' | 'sceneTouchee' | 'point' | 'collision' | 'collisions' | 'doigts' | 'deplacer' | 'rebondir' | 'souris' | 'objetTouche' | 'vitesse' | 'rayon' | 'corps' | 'hauteurTerrain' | 'zoneChargee' | 'chemin' | 'mesures' | 'repere';
   touche?: string;
   bouton?: BoutonManette;
   axe?: 'horizontal' | 'vertical';
