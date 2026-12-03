@@ -18,6 +18,7 @@ import { vueDessusJs } from './vue-dessus.js';
 import { filtrerMesures } from './mesures-scene.js';
 import { FLOU_DEFAUT, GLSL_CIEL_PIXELS_HD, GLSL_COPIE_PIXELS_HD, GLSL_PIXELS_HD, GLSL_PIXELS_R1_HD, filtrerRealiste } from './rendu-realiste.js';
 import { UNITES_SONDES, filtrerAccroche, versIndirecte } from './lumiere-indirecte.js';
+import { wgslSuitSoleil, BUDGET_SUIT, REGLAGES_SUIT, PONCTUELLES_SUIT, GROUPE_SUIT } from './suit-soleil.js';
 import { nomLumiereScene } from '../../ri/lumiere/hlum.js';
 import { CASES_EAU, GLSL_EAU_PIXELS, GLSL_EAU_PIXELS_HD, GLSL_EAU_SOMMETS } from './eau.js';
 import { GLSL_RAYONS_PIXELS, glslRayonsComposition } from './rayons.js';
@@ -1671,6 +1672,7 @@ function dessiner(m, etat, options, listeBrute, toile) {
         ? pano.ambiante
         : [0.15, 0.15, 0.15];
   if (m.sondes) m.sondes.heure(cielForme && cielForme.he !== undefined ? nombre(cielForme.he, 12) : 12); // @indirecte
+  if (m.sondes && m.sondes.suivre && cielForme && cielForme.he !== undefined) m.sondes.suivre(nombre(cielForme.he, 12), dirSoleil, couleurSoleil.map((v) => v * forceSoleil), clamp(nombre(cielForme.nu, 0), 0, 1)); // @suitsoleil
 
   const temps = etat.pas / 60;
   // Évaluation des poses d'animation une seule fois par image (partagée entre ombres et couleur).
@@ -2583,6 +2585,14 @@ function activerLieux(m) {
       // Au début, après les arrivées de modèles (images 30 et 120), et quand l'heure a changé d'un quart d'heure.
       const doit = carte.pas < 0 || (carte.pas < 30 && pas >= 30) || (carte.pas < 120 && pas >= 120) || (carte.heure !== null && Math.abs(carte.heure - heure) > 0.25);
       if (!doit || refait) continue;
+      // La carte qu'on dessine ne doit pas être lue en même temps (boucle entre la cible et la texture) : pendant la
+      // capture, les lieux ne reflètent rien.
+      s.enCapture = true;
+      for (const unite of [${UNITES_LIEUX[0]}, ${UNITES_LIEUX[1]}]) {
+        gl.activeTexture(gl.TEXTURE0 + unite);
+        gl.bindTexture(gl.TEXTURE_CUBE_MAP, m.cubeVide);
+      }
+      gl.activeTexture(gl.TEXTURE0);
       const proj = perspective(90, 1, 0.1, 1000);
       gl.bindFramebuffer(gl.FRAMEBUFFER, fbo);
       gl.framebufferRenderbuffer(gl.FRAMEBUFFER, gl.DEPTH_ATTACHMENT, gl.RENDERBUFFER, profondeur);
@@ -2600,6 +2610,7 @@ function activerLieux(m) {
       carte.pas = pas;
       carte.heure = heure;
       refait = true;
+      s.enCapture = false;
     }
     if (refait) {
       gl.bindFramebuffer(gl.FRAMEBUFFER, cibleAvant);
@@ -2610,7 +2621,7 @@ function activerLieux(m) {
   /** Les deux lieux les plus proches de la caméra, le plus petit d'abord. */
   s.lier = (u, oeil) => {
     if (u.uLieu0 === undefined) return;
-    const proches = [...actifs].filter((a) => a.carte && a.carte.pas >= 0).sort((a, b) => Math.hypot(...sous(a.c, oeil)) - Math.hypot(...sous(b.c, oeil))).slice(0, 2).sort((a, b) => a.d[0] * a.d[1] * a.d[2] - b.d[0] * b.d[1] * b.d[2]);
+    const proches = s.enCapture ? [] : [...actifs].filter((a) => a.carte && a.carte.pas >= 0).sort((a, b) => Math.hypot(...sous(a.c, oeil)) - Math.hypot(...sous(b.c, oeil))).slice(0, 2).sort((a, b) => a.d[0] * a.d[1] * a.d[2] - b.d[0] * b.d[1] * b.d[2]);
     const centres = new Float32Array(8), demis = new Float32Array(8);
     proches.forEach((a, k) => {
       centres.set([a.c[0], a.c[1], a.c[2], niveaux], k * 4);
@@ -2707,7 +2718,7 @@ function texture2dEau(gl, l, h, interne, format, type) {
   const t = gl.createTexture();
   gl.bindTexture(gl.TEXTURE_2D, t);
   gl.texImage2D(gl.TEXTURE_2D, 0, interne, l, h, 0, format, type, null);
-  for (const [k, v] of [[gl.TEXTURE_MIN_FILTER, gl.LINEAR], [gl.TEXTURE_MAG_FILTER, gl.LINEAR], [gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE], [gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE]]) gl.texParameteri(gl.TEXTURE_2D, k, interne === gl.DEPTH_COMPONENT24 ? gl.NEAREST : v);
+  for (const [k, v] of [[gl.TEXTURE_MIN_FILTER, gl.LINEAR], [gl.TEXTURE_MAG_FILTER, gl.LINEAR], [gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE], [gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE]]) gl.texParameteri(gl.TEXTURE_2D, k, interne === gl.DEPTH_COMPONENT24 && v === gl.LINEAR ? gl.NEAREST : v);
   gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
   gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
   return t;
@@ -2855,7 +2866,19 @@ function lireHlum(octets, adresse) {
   const j = JSON.parse(new TextDecoder().decode(new Uint8Array(octets, 12, longueur)));
   let o = 12 + longueur;
   const heures = j.heures.map((h) => { const d = new Uint16Array(octets.slice(o, o + j.sondes * 24)); o += j.sondes * 24; return { heure: h, d }; });
-  return { origine: j.origine, pas: j.pas, n: j.n, sondes: j.sondes, heures, cielVie: new Uint8Array(octets.slice(o, o + j.sondes * 4)) };
+  const lu = { origine: j.origine, pas: j.pas, n: j.n, sondes: j.sondes, heures, cielVie: new Uint8Array(octets.slice(o, o + j.sondes * 4)) };
+  // @suitsoleil:debut
+  o += j.sondes * 4;
+  if (j.suit) {
+    const noeuds = octets.slice(o, o + j.suit.noeuds * 32);
+    o += j.suit.noeuds * 32;
+    const triangles = new Float32Array(octets.slice(o, o + j.suit.triangles * 36));
+    o += j.suit.triangles * 36;
+    const matieres = new Float32Array(octets.slice(o, o + j.suit.triangles * 24));
+    lu.suit = { noeuds, triangles, matieres, echelles: j.suit.echelles, ponctuelles: j.suit.ponctuelles };
+  }
+  // @suitsoleil:fin
+  return lu;
 }
 /**
  * Les sondes d'une scène : ses programmes « indirecte » remplacent ceux d'avant (la matière R1 aussi, au premier
@@ -2917,30 +2940,41 @@ function sondesIndirectes(m, adresse, redessiner) {
   };
   s.heure = (heure) => {
     if (!s.pret || s.donnees.heures.length === 1) return;
+    if (s.suivi) return; // @suitsoleil
     if (s.heureChargee !== null && Math.abs(heure - s.heureChargee) < 1 / 60) return;
     s.heureChargee = heure;
     charger(canauxDe(melanger(heure)));
   };
   s.lier = (u, ambiante) => {
-    if (!s.pret || u.uSondes0 === undefined) return;
+    if (u.uSondes0 === undefined) return;
     for (let k = 0; k < 4; k++) {
       gl.activeTexture(gl.TEXTURE0 + ${UNITES_SONDES[0]} + k);
       gl.bindTexture(gl.TEXTURE_3D, textures[k]);
     }
     gl.activeTexture(gl.TEXTURE0);
+    // Les échantillonneurs 3D ont toujours leurs unités (laissés à 0, ils croiseraient une texture 2D et le dessin
+    // échouerait) ; tant que le fichier n'est pas là, les sondes valent 0 et l'ambiance d'avant éclaire.
     gl.uniform1i(u.uSondes0, ${UNITES_SONDES[0]});
     gl.uniform1i(u.uSondes1, ${UNITES_SONDES[1]});
     gl.uniform1i(u.uSondes2, ${UNITES_SONDES[2]});
     gl.uniform1i(u.uSondesCiel, ${UNITES_SONDES[3]});
+    if (!s.pret) {
+      gl.uniform3fv(u.uSondesOrigine, [0, 0, 0]);
+      gl.uniform1f(u.uSondesPas, 1);
+      gl.uniform3fv(u.uSondesTaille, [1, 1, 1]);
+      return;
+    }
     gl.uniform3fv(u.uSondesOrigine, s.donnees.origine);
     gl.uniform1f(u.uSondesPas, s.donnees.pas);
     gl.uniform3fv(u.uSondesTaille, s.donnees.n);
     // Choix C6 : l'ambiance automatique laisse la place aux sondes ; une « lumiere ambiante » écrite reste ajoutée.
     gl.uniform3fv(u.uAmbiante, ambiante);
   };
-  // Tant que le fichier n'est pas là, les sondes sont vides et l'ambiance d'avant éclaire (lier ne fait rien).
+  // Tant que le fichier n'est pas là, les sondes sont vides (0) et voient tout le ciel (1) : l'ambiance d'avant éclaire.
   for (let k = 0; k < 4; k++) {
     gl.bindTexture(gl.TEXTURE_3D, textures[k]);
+    if (k < 3) gl.texImage3D(gl.TEXTURE_3D, 0, gl.RGBA16F, 1, 1, 1, 0, gl.RGBA, gl.HALF_FLOAT, new Uint16Array(4));
+    else gl.texImage3D(gl.TEXTURE_3D, 0, gl.RGBA8, 1, 1, 1, 0, gl.RGBA, gl.UNSIGNED_BYTE, new Uint8Array([255, 255, 0, 0]));
     gl.texParameteri(gl.TEXTURE_3D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
     gl.texParameteri(gl.TEXTURE_3D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
     for (const axe of [gl.TEXTURE_WRAP_S, gl.TEXTURE_WRAP_T, gl.TEXTURE_WRAP_R]) gl.texParameteri(gl.TEXTURE_3D, axe, gl.CLAMP_TO_EDGE);
@@ -2957,9 +2991,133 @@ function sondesIndirectes(m, adresse, redessiner) {
     gl.bindTexture(gl.TEXTURE_3D, null);
     s.pret = true;
     redessiner();
+    // @suitsoleil:debut
+    if (s.donnees.suit && globalThis.navigator?.gpu) {
+      suiviSoleilWeb(gl, s, textures, canauxDe, melanger, redessiner).then((suivi) => { s.suiviPret = suivi; }).catch((erreur) => { console.warn('La lumière indirecte suit le soleil par les heures cuites : ' + (erreur?.message ?? erreur)); });
+    }
+    // @suitsoleil:fin
   }).catch((erreur) => signalerErreur(erreur));
+  // @suitsoleil:debut
+  /** Chaque image : la carte refait une tranche de sondes (rien tant qu'elle n'est pas prête ; heures cuites sinon). */
+  s.suivre = (heure, dirSoleil, couleurSoleil, nuages) => {
+    if (s.suiviPret && !s.suivi) s.suivi = s.suiviPret;
+    if (s.suivi) s.suivi.pas(heure, dirSoleil, couleurSoleil, nuages);
+  };
+  // @suitsoleil:fin
   return s;
 }
+// @suitsoleil:debut
+const NOYAU_SUIT_WGSL = ${JSON.stringify(wgslSuitSoleil())};
+const BUDGET_SUIT = ${JSON.stringify(BUDGET_SUIT)};
+/**
+ * « lumiere indirecte qui suit le soleil » (palier R3, R3d) : la grille se refait sur un appareil WebGPU à part ; le
+ * dessin reste en WebGL 2. Les deux ne partagent pas de texture : chaque tranche refaite est relue (mapAsync, une à la
+ * fois) puis envoyée dans les textures 3D des sondes, avec une ou deux images de retard. Le départ, et chaque saut
+ * de plus d'une heure, reprennent les heures cuites (choix C2) ; sans WebGPU, elles seules servent.
+ */
+async function suiviSoleilWeb(gl, s, textures, canauxDe, melanger, redessiner) {
+  const d = s.donnees;
+  const suit = d.suit;
+  const adaptateur = await globalThis.navigator.gpu.requestAdapter();
+  if (!adaptateur) throw new Error('aucune carte WebGPU');
+  const app = await adaptateur.requestDevice();
+  app.pushErrorScope('validation');
+  const module = app.createShaderModule({ code: NOYAU_SUIT_WGSL });
+  const pipeline = await app.createComputePipelineAsync({ layout: 'auto', compute: { module, entryPoint: 'principal' } });
+  const erreur = await app.popErrorScope();
+  if (erreur) throw new Error(erreur.message);
+  const U = globalThis.GPUBufferUsage;
+  const total = d.sondes;
+  const nt = suit.triangles.length / 9;
+  const geometrie = new Float32Array(nt * 15 + total);
+  geometrie.set(suit.triangles, 0);
+  geometrie.set(suit.matieres, nt * 9);
+  for (let k = 0; k < total; k++) geometrie[nt * 15 + k] = d.cielVie[k * 4 + 1] > 127 ? 1 : 0;
+  const tampon = (vue, usage) => {
+    const t = app.createBuffer({ size: Math.max(32, Math.ceil(vue.byteLength / 16) * 16), usage: usage | U.COPY_DST });
+    if (vue.byteLength) app.queue.writeBuffer(t, 0, vue);
+    return t;
+  };
+  const reglages = app.createBuffer({ size: ${REGLAGES_SUIT} * 16, usage: U.UNIFORM | U.COPY_DST });
+  const noeuds = tampon(new Uint8Array(suit.noeuds), U.STORAGE);
+  const geo = tampon(geometrie, U.STORAGE);
+  const etat = app.createBuffer({ size: total * 48, usage: U.STORAGE | U.COPY_DST | U.COPY_SRC });
+  const lecture = app.createBuffer({ size: total * 48, usage: U.MAP_READ | U.COPY_DST });
+  const groupe = app.createBindGroup({ layout: pipeline.getBindGroupLayout(0), entries: [reglages, noeuds, geo, etat].map((buffer, binding) => ({ binding, resource: { buffer } })) });
+  const budget = globalThis.matchMedia?.('(pointer: coarse)').matches ? BUDGET_SUIT.telephone : BUDGET_SUIT.ordinateur;
+  const [nx, ny, nz] = d.n;
+  const grille = new Float32Array(total * 12);
+  const v = new Float32Array(${REGLAGES_SUIT} * 4);
+  const g = { heure: null, debut: 0, restant: 0, image: 0, occupe: false };
+  /** Les sondes des heures cuites à cette heure : dans la grille de la carte et dans les textures. */
+  const repartir = (heure) => {
+    const demis = melanger(heure);
+    for (let k = 0; k < demis.length; k++) grille[k] = depuisDemi(demis[k]);
+    app.queue.writeBuffer(etat, 0, grille);
+    const canaux = canauxDe(demis);
+    for (let c = 0; c < 3; c++) {
+      gl.bindTexture(gl.TEXTURE_3D, textures[c]);
+      gl.texImage3D(gl.TEXTURE_3D, 0, gl.RGBA16F, nx, ny, nz, 0, gl.RGBA, gl.HALF_FLOAT, canaux[c]);
+    }
+    gl.bindTexture(gl.TEXTURE_3D, null);
+  };
+  /** Les couches z de k0 à k1 de la grille, envoyées dans les trois textures. */
+  const envoyer = (k0, k1) => {
+    const couche = nx * ny;
+    for (let c = 0; c < 3; c++) {
+      const demis = new Uint16Array(couche * (k1 - k0 + 1) * 4);
+      for (let q = 0; q < demis.length / 4; q++) for (let w = 0; w < 4; w++) demis[q * 4 + w] = versDemi(grille[(k0 * couche + q) * 12 + c * 4 + w]);
+      gl.bindTexture(gl.TEXTURE_3D, textures[c]);
+      gl.texSubImage3D(gl.TEXTURE_3D, 0, 0, 0, k0, nx, ny, k1 - k0 + 1, gl.RGBA, gl.HALF_FLOAT, demis);
+    }
+    gl.bindTexture(gl.TEXTURE_3D, null);
+  };
+  const echelle = (heure) => {
+    const h = ((heure % 24) + 24) % 24;
+    const i = Math.floor(h) % 24;
+    const t = h - Math.floor(h);
+    return suit.echelles[i] + (suit.echelles[(i + 1) % 24] - suit.echelles[i]) * t;
+  };
+  g.pas = (heure, dirSoleil, couleurSoleil, nuages) => {
+    if (g.occupe) return;
+    if (g.heure === null || Math.abs(heure - g.heure) > 1) repartir(heure);
+    if (g.heure === null || Math.abs(heure - g.heure) >= 1 / 60) {
+      g.heure = heure;
+      g.restant = BUDGET_SUIT.tours * total;
+    }
+    if (g.restant <= 0) return;
+    const nombre = Math.min(budget.sondes, total - g.debut);
+    // Les réglages : le même rangement que reglagesSuitSoleil (src/cibles/commun/suit-soleil.ts).
+    v.fill(0);
+    v.set([d.origine[0], d.origine[1], d.origine[2], d.pas, nx, ny, nz, total], 0);
+    v.set([-dirSoleil[0], -dirSoleil[1], -dirSoleil[2], nuages, couleurSoleil[0], couleurSoleil[1], couleurSoleil[2], echelle(heure)], 8);
+    v.set([g.debut, nombre, budget.rayons, g.image % 4096, BUDGET_SUIT.garde, Math.min(${PONCTUELLES_SUIT}, suit.ponctuelles.length), nt, 0], 16);
+    suit.ponctuelles.slice(0, ${PONCTUELLES_SUIT}).forEach((l, i) => v.set([l.x, l.y, l.z, l.portee, l.couleur[0], l.couleur[1], l.couleur[2], 0], 24 + i * 8));
+    app.queue.writeBuffer(reglages, 0, v);
+    const encodeur = app.createCommandEncoder();
+    const passe = encodeur.beginComputePass();
+    passe.setPipeline(pipeline);
+    passe.setBindGroup(0, groupe);
+    passe.dispatchWorkgroups(Math.ceil(nombre / ${GROUPE_SUIT}));
+    passe.end();
+    const debut = g.debut;
+    encodeur.copyBufferToBuffer(etat, debut * 48, lecture, debut * 48, nombre * 48);
+    app.queue.submit([encodeur.finish()]);
+    g.debut = (g.debut + nombre) % total;
+    g.restant -= nombre;
+    g.image++;
+    g.occupe = true;
+    lecture.mapAsync(globalThis.GPUMapMode.READ, debut * 48, nombre * 48).then(() => {
+      grille.set(new Float32Array(lecture.getMappedRange(debut * 48, nombre * 48)), debut * 12);
+      lecture.unmap();
+      envoyer(Math.floor(debut / (nx * ny)), Math.floor((debut + nombre - 1) / (nx * ny)));
+      g.occupe = false;
+      redessiner();
+    }).catch(() => { g.occupe = false; });
+  };
+  return g;
+}
+// @suitsoleil:fin
 // @indirecte:fin
 /**
  * Une scène 3d : le canvas garde les proportions écrites et suit la largeur de son bloc ; ce qu'elle dessine est
@@ -3108,9 +3266,9 @@ export function scene3dHumalis(toile, options) {
   .replaceAll(JSON.stringify('§PIXELS_HD_IND_REFL§'), JSON.stringify(versReflets(versIndirecte(GLSL_PIXELS_HD, 'glsl'), 'glsl')))
   .replaceAll(JSON.stringify('§PIXELS_R1_HD_IND_REFL§'), JSON.stringify(versReflets(versIndirecte(GLSL_PIXELS_R1_HD, 'glsl'), 'glsl')));
 
-export const JEUX3D_JS = filtrerAccroche(filtrerAccroche(filtrerAccroche(filtrerAccroche(filtrerRealiste(filtrerMesures(JEUX3D_JS_SOURCE, false), false), 'indirecte', false), 'eau', false), 'rayons', false), 'reflets', false);
+export const JEUX3D_JS = filtrerAccroche(filtrerAccroche(filtrerAccroche(filtrerAccroche(filtrerAccroche(filtrerRealiste(filtrerMesures(JEUX3D_JS_SOURCE, false), false), 'indirecte', false), 'suitsoleil', false), 'eau', false), 'rayons', false), 'reflets', false);
 /** Le module, avec ou sans les mesures (`// @mesures`), le rendu réaliste (`// @realiste`, R2) et la lumière indirecte (`// @indirecte`, R3). */
-export const jeux3dJs = (avecMesures = false, avecRealiste = false, avecIndirecte = false, avecEau = false, avecRayons = false, avecReflets = false): string => filtrerAccroche(filtrerAccroche(filtrerAccroche(filtrerAccroche(filtrerRealiste(filtrerMesures(JEUX3D_JS_SOURCE, avecMesures), avecRealiste), 'indirecte', avecIndirecte), 'eau', avecEau || avecRayons), 'rayons', avecRayons), 'reflets', avecReflets);
+export const jeux3dJs = (avecMesures = false, avecRealiste = false, avecIndirecte = false, avecEau = false, avecRayons = false, avecReflets = false, avecSuitSoleil = false): string => filtrerAccroche(filtrerAccroche(filtrerAccroche(filtrerAccroche(filtrerAccroche(filtrerRealiste(filtrerMesures(JEUX3D_JS_SOURCE, avecMesures), avecRealiste), 'indirecte', avecIndirecte), 'suitsoleil', avecIndirecte && avecSuitSoleil), 'eau', avecEau || avecRayons), 'rayons', avecRayons), 'reflets', avecReflets);
 
 // ─── Les formes 3d en JavaScript ───
 

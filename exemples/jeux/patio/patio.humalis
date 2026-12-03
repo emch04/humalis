@@ -4,8 +4,10 @@
 # Devant, un bassin : l'eau (phrase 69) reflète le ciel, laisse voir son fond et écume au bord.
 # - en bas, la lumière qui rebondit, calculée à la compilation : le dessous de la galerie s'assombrit là où le ciel
 #   ne le voit pas, le mur rouge teinte le sol et la boule, le sol éclairé renvoie le soleil sous le toit.
+# - tout en bas, la journée qui passe : la lumière qui rebondit suit le soleil, recalculée sur la carte graphique.
 page "patio" :
     variable piliers = [-5,5, -2, 2, 5,5]
+    variable moment = 15
     materiau "carrelage" avec couleur "#c8ccd2" et metal 1 et rugosite 0,05
     titre "Le patio"
     texte "Sans lumière indirecte"
@@ -51,3 +53,21 @@ page "patio" :
         cube a 6,1, 0,2, 4,5 de 0,2 par 0,4 par 3,2 avec couleur "#e6dccb"
         reflets a 0, 2, -2 dans 12 par 4,2 par 4 metres
         eau a 3,5, 0,32, 4,5 de 5 par 2,8 avec couleur "#2f6f73" et vagues 0,08
+    texte "Au fil de la journée"
+    scene 3d "journee" de 960 par 540 avec description "Le même patio pendant que les heures passent, de l'après-midi au soir : la lumière qui rebondit sous la galerie suit le soleil" :
+        lumiere indirecte qui suit le soleil
+        camera a 7, 3,2, 9 regardant 0, 1,2, -1 avec champ de vision 55 degres
+        ciel avec heure moment et nuages 0,2
+        plan a 0, 0, 0 de 24 par 24 avec couleur "#d9cbb3"
+        cube a 0, 2, -4 de 12 par 4 par 0,4 avec couleur "#eee6d6"
+        cube a -6, 2, 0 de 0,4 par 4 par 8 avec couleur "#c0392b"
+        cube a 0, 4,1, -2 de 12 par 0,2 par 4 avec couleur "#f2efe8"
+        plan a 0, 0,01, -2 de 12 par 4 avec materiau "carrelage"
+        pour chaque x dans piliers :
+            cube a x, 2, -0,2 de 0,35 par 4 par 0,35 avec couleur "#f2efe8"
+        cube a 2, 0,45, -2,6 de 2,4 par 0,9 par 0,9 avec couleur "#3d6b8c"
+        sphere a -3, 0,6, -2 de rayon 0,6 avec couleur "#e8e2d4"
+    a chaque image :
+        changer moment par moment + ecart * 0,25
+        si moment est plus grand que 20 :
+            changer moment par 9

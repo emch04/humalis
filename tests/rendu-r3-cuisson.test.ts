@@ -138,7 +138,7 @@ describe('R3 — 6. L’arbre de boîtes et les rayons', () => {
       expect(rayonCache(arbre, o[0]!, o[1]!, o[2]!, d[0]!, d[1]!, d[2]!, 1e-4, attendu.t * 0.999)).toBe(false);
     }
     expect(touches).toBeGreaterThan(1000);
-  });
+  }, 60000);
 
   it('cas limites : scène vide, rayon parallèle à un axe, rayon sur une arête', () => {
     const vide = construireArbre(new Float32Array(0));

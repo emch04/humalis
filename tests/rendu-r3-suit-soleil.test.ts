@@ -253,3 +253,49 @@ describe('R3d — 5. Le .hlum de « qui suit le soleil » porte la géométrie',
     expect(TRIANGLES_SUIT_MAX).toBe(65536);
   });
 });
+
+import { genererProjetMoteur } from '../src/cibles/moteur/projet.js';
+
+describe('R3d — 6. Le web : le noyau sur un appareil WebGPU à part', () => {
+  const web = (ligne: string) => genererProjetMoteur(compiler(src6(ligne)).application!, { nom: 'patio', source: 'patio.humalis' }).get('src/humalis/jeux3d.js') as string;
+  const src6 = (ligne: string) => programme('page "patio" :', '>variable moment = 17', '>titre "Patio"', '>scene 3d "patio" de 960 par 540 avec description "Un patio" :', '>>camera a 0, 2, 8 regardant 0, 1, 0', '>>ciel avec heure moment', `>>${ligne}`, '>>plan a 0, 0, 0 de 12 par 12');
+
+  it('« lumiere indirecte » seule : rien de WebGPU', () => {
+    const js = web('lumiere indirecte');
+    expect(js).toMatch(/function sondesIndirectes/);
+    expect(js).not.toMatch(/requestAdapter|NOYAU_SUIT|@suitsoleil/);
+  });
+
+  it('« qui suit le soleil » : le noyau WGSL, la relecture de la tranche, l’envoi dans les textures 3D', () => {
+    const js = web('lumiere indirecte qui suit le soleil');
+    expect(js).toContain(JSON.stringify(wgslSuitSoleil()));
+    expect(js).toMatch(/requestAdapter\(/);
+    expect(js).toMatch(/mapAsync\(/);
+    expect(js).toMatch(/texSubImage3D\(/);
+    expect(js).toMatch(/m\.sondes\.suivre\(/);
+    expect(js).not.toMatch(/@suitsoleil|@indirecte/);
+  });
+});
+
+describe('R3 — défauts vus dans le navigateur (WebGL), corrigés', () => {
+  const src7 = (lignes: string[]) => programme('page "patio" :', '>titre "Patio"', '>scene 3d "patio" de 960 par 540 avec description "Un patio" :', '>>camera a 0, 2, 8 regardant 0, 1, 0', '>>plan a 0, 0, 0 de 12 par 12', ...lignes.map((l) => `>>${l}`));
+  const web = (lignes: string[]) => genererProjetMoteur(compiler(src7(lignes)).application!, { nom: 'patio', source: 'patio.humalis' }).get('src/humalis/jeux3d.js') as string;
+
+  it('avant l’arrivée du .hlum, les échantillonneurs 3D ont déjà leurs unités et des textures vides (sinon : deux types sur l’unité 0)', () => {
+    const js = web(['lumiere indirecte']);
+    const lier = js.slice(js.indexOf('s.lier = (u, ambiante) => {'), js.indexOf('s.lier = (u, ambiante) => {') + 1200);
+    expect(lier.indexOf('gl.uniform1i(u.uSondesCiel')).toBeLessThan(lier.indexOf('if (!s.pret)'));
+    expect(js).toMatch(/gl\.texImage3D\(gl\.TEXTURE_3D, 0, gl\.RGBA16F, 1, 1, 1, 0/);
+  });
+
+  it('pendant la capture d’un lieu de reflets, sa carte n’est pas lue (sinon : boucle entre la cible et la texture)', () => {
+    const js = web(['reflets a 0, 2, 0 dans 4 par 4 par 4 metres']);
+    expect(js).toMatch(/s\.enCapture = true;[\s\S]*gl\.bindTexture\(gl\.TEXTURE_CUBE_MAP, m\.cubeVide\)/);
+    expect(js).toMatch(/const proches = s\.enCapture \? \[\] :/);
+  });
+
+  it('une texture de profondeur garde ses bords « CLAMP_TO_EDGE » (NEAREST n’y est pas permis)', () => {
+    const js = web(['eau a 0, 0,1, 0 de 4 par 4']);
+    expect(js).toContain('interne === gl.DEPTH_COMPONENT24 && v === gl.LINEAR ? gl.NEAREST : v');
+  });
+});
