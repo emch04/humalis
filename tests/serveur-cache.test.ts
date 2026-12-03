@@ -469,6 +469,34 @@ describe.runIf(POSTGRES && REDIS && CONTENEUR)('avec Redis : deux pannes, sur un
       expect(vus.slice(-4).some((v) => v.garde), JSON.stringify(vus)).toBe(true);
     });
   }, 300_000);
+
+  // Vérifications d'avant la revue 4.0.0 (3 déc.) : l'essai ci-dessus échouait à chaque fois sur un vrai Redis. Le
+  // vidage raté n'arrêtait le cache que chez l'exemplaire qui écrivait ; l'autre ne l'apprenait que par l'annonce en
+  // direct, groupée 100 ms plus tard, et ressertait entre-temps la copie d'avant l'écriture.
+  it('Redis en lecture seule : une fiche supprimée sur un exemplaire ne revient jamais chez l’autre, même par dix lectures simultanées lancées dès la réponse', async () => {
+    await deuxExemplaires('humalis_cache_suppression_' + process.pid, async (a, b, jeton) => {
+      const cree = await fetch(a + '/api/livres', { method: 'POST', headers: { 'content-type': 'application/json', authorization: 'Bearer ' + jeton }, body: JSON.stringify({ titre: 'Secret', prix: 5 }) });
+      expect(cree.status).toBe(201);
+      const { id } = (await cree.json()) as { id: string };
+      expect((await creer(a, jeton, 'Public')).statut).toBe(201);
+      await lire(a);
+      expect((await lire(b)).garde).toBe(true);
+      redisCli('REPLICAOF', '127.0.0.1', '1');
+      try {
+        expect(redisCli('SET', 'humalis:essai', '1')).toContain('READONLY');
+        const supprime = await fetch(a + '/api/livres/' + id, { method: 'DELETE', headers: { authorization: 'Bearer ' + jeton } });
+        expect([200, 204]).toContain(supprime.status);
+        const lues = await Promise.all(Array.from({ length: 10 }, () => lire(b)));
+        for (const r of lues) expect(r.titres, JSON.stringify(lues)).toEqual(['Public']);
+        // Et dans l'autre sens : une écriture sur B, lue aussitôt sur A.
+        expect((await creer(b, jeton, 'Nouveau')).statut).toBe(201);
+        const surA = await Promise.all(Array.from({ length: 10 }, () => lire(a)));
+        for (const r of surA) expect(r.titres, JSON.stringify(surA)).toEqual(['Nouveau', 'Public']);
+      } finally {
+        redisCli('REPLICAOF', 'NO', 'ONE');
+      }
+    });
+  }, 300_000);
 });
 
 describe('l’annonce « en direct » d’une écriture de route ne revide pas le cache (essai instable trouvé le 1er déc.)', () => {
