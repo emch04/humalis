@@ -168,9 +168,14 @@ describe('R2 — 2. Les tables .cube converties en .hlut', () => {
     expect(Array.from(t.valeurs.subarray(2 * 3, 2 * 3 + 3))).toEqual([1, 0, 1]);
   });
 
-  it('un domaine autre que 0..1 est remis sur 0..1', () => {
-    const t = lireCube(cube(2, (r, g, b) => [r * 2, g * 2, b * 2], 'DOMAIN_MIN 0 0 0\nDOMAIN_MAX 2 2 2'));
-    expect(Math.max(...t.valeurs)).toBeCloseTo(1, 6);
+  it('DOMAIN_MIN et DOMAIN_MAX décrivent les couleurs d’entrée : un domaine autre que 0..1 est refusé, jamais appliqué aux sorties', () => {
+    // Relecture du 3 déc. : le domaine était appliqué aux couleurs de sortie de la table (contraire à la norme .cube), ce
+    // qui faussait une table Log ou HDR. L'étalonnage s'applique après le rendu filmique, sur des couleurs de 0 à 1.
+    expect(() => lireCube(cube(2, (r, g, b) => [r, g, b], 'DOMAIN_MIN 0 0 0\nDOMAIN_MAX 2 2 2'))).toThrow(/couleurs d’entrée entre 0 et 2.*affichage/s);
+    expect(() => lireCube(cube(2, (r, g, b) => [r, g, b], 'LUT_3D_INPUT_RANGE -0.1 1.5'))).toThrow(/couleurs d’entrée/);
+    // Un domaine écrit 0..1 est accepté, et les sorties sont gardées telles quelles.
+    const t = lireCube(cube(2, (r, g, b) => [r * 0.5, g * 0.5, b * 0.5], 'DOMAIN_MIN 0 0 0\nDOMAIN_MAX 1 1 1'));
+    expect(Math.max(...t.valeurs)).toBeCloseTo(0.5, 6);
   });
 
   it('le .hlut : « HLUT », version 1, la taille, puis N³ texels RGBA8', () => {
@@ -233,6 +238,15 @@ describe('R2 — 3. Les nuanceurs en haute dynamique', () => {
     expect(HLSL).toMatch(/finirAtmosphereHumalis\(c, distCam/);
     expect(HLSL_MATIERE).toMatch(/finirAtmosphereHumalis\(c, distCam/);
     for (const s of [nuanceurs.GLSL_PIXELS, MSL, HLSL]) expect(s).not.toMatch(/lineaireHumalis|agxHumalis/);
+  });
+
+  it('la reprojection du lissage rejette un point qui était derrière la caméra (w ≤ 0) au lieu de le replier dans l’écran', () => {
+    // Relecture du 3 déc. : avant.xy / |w| × signe(w) renvoyait, pour w < 0, un point miroir parfois dans l'écran, et le
+    // centre pour w = 0. Un point hors écran est rejeté par la passe (mélange = 1).
+    const f = realiste.REALISTE.slice(realiste.REALISTE.indexOf('fn reprojeterHumalis'));
+    const corps = f.slice(0, f.indexOf('\n}\n') + 3);
+    expect(corps).toMatch(/if \(avant\.w <= 0\.0001\) \{\s*return vec2f\(2\.0, 2\.0\);\s*\}/);
+    expect(corps).toMatch(/return avant\.xy \/ avant\.w;/);
   });
 
   it('une variante haute dynamique d’un programme sans passage à remplacer lève une erreur tout de suite', () => {

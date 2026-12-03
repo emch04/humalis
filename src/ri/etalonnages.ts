@@ -66,14 +66,14 @@ export function lireCube(texte: string, nom = 'la table'): TableCube {
   if (taille === undefined) throw new Error(`${nom} n’a pas de ligne LUT_3D_SIZE : ce n’est pas une table .cube en 3D.`);
   const attendu = taille ** 3;
   if (lignesCouleur !== attendu) throw new Error(`${nom} : une table de taille ${taille} a ${attendu} lignes de couleur ; celle-ci en a ${lignesCouleur}.`);
-  const valeurs = new Float32Array(attendu * 3);
-  for (let i = 0; i < attendu; i++) {
-    for (let c = 0; c < 3; c++) {
-      const etendue = max[c]! - min[c]!;
-      valeurs[i * 3 + c] = etendue > 0 ? (couleurs[i * 3 + c]! - min[c]!) / etendue : couleurs[i * 3 + c]!;
-    }
+  // DOMAIN_MIN et DOMAIN_MAX (ou LUT_3D_INPUT_RANGE) bornent les couleurs d'entrée, pas les valeurs de la table.
+  // L'étalonnage s'applique après le rendu filmique, sur des couleurs de 0 à 1 : une table faite pour d'autres entrées
+  // (Log, HDR) donnerait des couleurs fausses, elle est refusée.
+  if (min.some((v) => v !== 0) || max.some((v) => v !== 1)) {
+    const borne = (v: number[]) => (v.every((x) => x === v[0]) ? String(v[0]) : v.join(' '));
+    throw new Error(`${nom} attend des couleurs d’entrée entre ${borne(min)} et ${borne(max)} (une table Log ou HDR). L’étalonnage s’applique après le rendu filmique, sur des couleurs de 0 à 1 : exportez une table pour l’affichage (Rec. 709 ou sRGB).`);
   }
-  return { taille, valeurs };
+  return { taille, valeurs: Float32Array.from(couleurs) };
 }
 
 /** Le .cube converti en .hlut (voir l'en-tête du fichier). */
