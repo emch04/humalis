@@ -5,6 +5,8 @@
 # - en bas, la lumière qui rebondit, calculée à la compilation : le dessous de la galerie s'assombrit là où le ciel
 #   ne le voit pas, le mur rouge teinte le sol et la boule, le sol éclairé renvoie le soleil sous le toit.
 # - tout en bas, la journée qui passe : la lumière qui rebondit suit le soleil, recalculée sur la carte graphique.
+# Les deux scènes du bas montrent leurs mesures : la ligne « R3 » dit le coût de l'eau, des rayons, de la capture
+# du lieu de reflets et de la lumière qui suit le soleil.
 page "patio" :
     variable piliers = [-5,5, -2, 2, 5,5]
     variable moment = 15
@@ -34,6 +36,7 @@ page "patio" :
     texte "Avec lumière indirecte"
     scene 3d "avec" de 960 par 540 avec description "Le même patio avec la lumière qui rebondit : le dessous de la galerie plus sombre au fond, le sol teinté de rouge près du mur, la lumière du sol renvoyée sous le toit" :
         lumiere indirecte
+        montrer les mesures de la scene
         camera a 7, 3,2, 9 regardant 0, 1,2, -1 avec champ de vision 55 degres
         lumiere du soleil venant de 0,7, -0,55, 0,45 avec intensite 3 et ombres sur 30 metres
         ciel avec heure 17,5 et nuages 0,2
@@ -56,6 +59,7 @@ page "patio" :
     texte "Au fil de la journée"
     scene 3d "journee" de 960 par 540 avec description "Le même patio pendant que les heures passent, de l'après-midi au soir : la lumière qui rebondit sous la galerie suit le soleil" :
         lumiere indirecte qui suit le soleil
+        montrer les mesures de la scene
         camera a 7, 3,2, 9 regardant 0, 1,2, -1 avec champ de vision 55 degres
         ciel avec heure moment et nuages 0,2
         plan a 0, 0, 0 de 24 par 24 avec couleur "#d9cbb3"

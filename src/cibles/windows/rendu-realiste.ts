@@ -289,7 +289,8 @@ public sealed class ChaineRealisteHumalis : IDisposable
         var fr = CultureInfo.GetCultureInfo("fr-FR");
         string D1(double v) => v.ToString("0.0", fr);
         var morceaux = new List<string> { $"Réaliste {Math.Round(resolution.Echelle * 100)} %", $"scène {D1(durees.TryGetValue("scene", out var s) ? s : 0)}" };
-        foreach (var (nom, cle) in new[] { ("contact", "contact"), ("lissage", "lissage"), ("exposition", "exposition"), ("halo", "halo"), ("mise au point", "miseAuPoint"), ("finition", "finition") })
+        foreach (var (nom, cle) in new[] { ("contact", "contact"), ("lissage", "lissage"), ("exposition", "exposition"), ("halo", "halo"), ("mise au point", "miseAuPoint"), ("finition", "finition") }) // @!ecran
+        foreach (var (nom, cle) in new[] { ("contact", "contact"), ("reflets écran", "ecran"), ("lissage", "lissage"), ("exposition", "exposition"), ("halo", "halo"), ("mise au point", "miseAuPoint"), ("finition", "finition") }) // @ecran
             if (durees.TryGetValue(cle, out var v)) morceaux.Add($"{nom} {D1(v)}");
         return string.Join(" · ", morceaux) + " ms";
     }

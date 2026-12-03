@@ -34,10 +34,10 @@ import { MOTEUR_JS } from './execution.js';
 import { JEUX_CSS, jeuxJs, cartesJs } from '../commun/jeux-web.js';
 import { jeux3dJs, dessins3dJs } from '../commun/jeux3d-web.js';
 import { physiqueJsSource, VERSION_JOLT_JS } from '../commun/physique-web.js';
-import { MESURES_CSS, MESURES_JS, emploieLesMesures } from '../commun/mesures-scene.js';
+import { MESURES_CSS, MESURES_JS, emploieLesMesures, filtrerEffetsMesures } from '../commun/mesures-scene.js';
 import { emploieLeRenduRealiste, filtrerRealiste } from '../commun/rendu-realiste.js';
 import { realisteJs } from '../commun/rendu-realiste-web.js';
-import { emploieLaLumiereIndirecte, emploieLEau, emploieLesRayons, emploieLesReflets, emploieLeSuiviDuSoleil } from '../commun/lumiere-indirecte.js';
+import { emploieLaLumiereIndirecte, emploieLEau, emploieLesRayons, emploieLesReflets, emploieLeSuiviDuSoleil, emploieLeR3 } from '../commun/lumiere-indirecte.js';
 import { SALONS_JS } from '../commun/salons-js.js';
 import { CHEMINS_JS } from '../commun/navigation3d.js';
 import { TEXTURES_WEB_JS, emploieDesTexturesKtx2 } from '../commun/textures-ktx2.js';
@@ -397,7 +397,7 @@ document.title = ${traduit('Page introuvable')};
   const aDesJeux = textes.some((c) => /from '\.\.\/humalis\/(jeux|jeux3d|physique|mesures)\.js'|from '\.\/(jeux|jeux3d|physique|mesures)\.js'/.test(c));
   // Le rendu réaliste (palier R2) : humalis/realiste.js, seulement si une scène a « rendu realiste ».
   const avecRealiste = emploieLeRenduRealiste(application);
-  if (avecMesures && aDesJeux) fichiers.set('src/humalis/mesures.js', filtrerRealiste(MESURES_JS, avecRealiste));
+  if (avecMesures && aDesJeux) fichiers.set('src/humalis/mesures.js', filtrerEffetsMesures(MESURES_JS, avecRealiste, emploieLeR3(application)));
   if (textes.some((c) => /from '\.\.\/humalis\/jeux\.js'|from '\.\/jeux\.js'/.test(c))) {
     fichiers.set('src/humalis/jeux.js', jeuxJs(avecMesures));
     fichiers.set('src/humalis/cartes.js', cartesJs(application.cartesTuiles));

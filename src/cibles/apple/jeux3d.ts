@@ -1362,6 +1362,29 @@ struct Hscene3dHumalis {
 }
 
 /// Le moteur d'une scène : Metal, ses programmes, ses tampons, ses textures, et l'état d'une image à l'autre.
+// @r3mesures:debut
+/// Palier R3 : le coût de l'eau, des rayons, de la lumière qui suit le soleil et de la capture d'un lieu de reflets,
+/// lu par la carte graphique (un tampon de commandes par effet, une image sur 30, et chaque capture).
+final class DureesR3Humalis: @unchecked Sendable {
+    private let verrou = NSLock()
+    private var durees: [String: Double] = [:]
+    func noter(_ cle: String, _ ms: Double, lisser: Bool = true) {
+        verrou.lock()
+        durees[cle] = lisser ? (durees[cle].map { $0 * 0.7 + ms * 0.3 } ?? ms) : ms
+        verrou.unlock()
+    }
+    /// « R3 · eau 0,6 · rayons 0,8 · indirecte 0,4 ms · capture 3,2 ms » (dessinés pendant la scène, d'où leur ligne).
+    func texte() -> String {
+        verrou.lock()
+        defer { verrou.unlock() }
+        func d1(_ v: Double) -> String { String(format: "%.1f", v).replacingOccurrences(of: ".", with: ",") }
+        let morceaux = ["eau", "rayons", "indirecte"].compactMap { cle in durees[cle].map { "\(cle) \(d1($0))" } }
+        let capture = durees["capture"].map { "capture \(d1($0)) ms" }
+        if morceaux.isEmpty && capture == nil { return "" }
+        return (["R3"] + (morceaux.isEmpty ? [] : [morceaux.joined(separator: " · ") + " ms"]) + (capture.map { [$0] } ?? [])).joined(separator: " · ")
+    }
+}
+// @r3mesures:fin
 @MainActor final class Moteur3dHumalis: NSObject, MTKViewDelegate {
     /// Le son 3d (niveau 5G, Humalis/Son3D.swift) : chaque image, les formes et la caméra ; à la fin, la scène qui part.
     static var sonPas: ((ObjectIdentifier, [Forme3dJeu], SIMD3<Double>, SIMD3<Double>) -> Void)?
@@ -1376,6 +1399,8 @@ struct Hscene3dHumalis {
     /// L'identifiant de la scène : il retrouve les cases de ses vues de dessus (CasesVueDessusHumalis).
     var idScene = ""
     var mesurer = false // @mesures
+    let dureesR3 = DureesR3Humalis() // @r3mesures
+    private var imagesR3 = 0 // @r3mesures
     var chaine: ChaineRealisteHumalis? // @realiste
     var sondes: SondesHumalis? // @indirecte
     var suitSoleil = false // @suitsoleil
@@ -2451,8 +2476,11 @@ struct Hscene3dHumalis {
         }
         monde?.lire(liste, gravite(), { [unowned self] nom in self.modele(nom) }, { res in Camera3dHumalis.terrain(res) })
         if mesurer && monde != nil { MesuresHumalis.commun.definirCorpsActifs(liste.filter { $0.ph == 1 }.count) } // @mesures
-        guard let dessin, let dessinCiel, let passe = vue.currentRenderPassDescriptor, let drawable = vue.currentDrawable, let commandes = file.makeCommandBuffer() else { return } // @!realiste
+        guard let dessin, let dessinCiel, let passe = vue.currentRenderPassDescriptor, let drawable = vue.currentDrawable, let commandes = file.makeCommandBuffer() else { return } // @!r3mesures // @!realiste
+        guard let dessin, let dessinCiel, let passe = vue.currentRenderPassDescriptor, let drawable = vue.currentDrawable, var commandes = file.makeCommandBuffer() else { return } // @r3mesures // @!realiste
         guard let dessin, let dessinCiel, let passe = vue.currentRenderPassDescriptor, let drawable = vue.currentDrawable, var commandes = file.makeCommandBuffer() else { return } // @realiste
+        let mesurerR3 = mesurer && imagesR3 % 30 == 29 // @r3mesures
+        imagesR3 += 1 // @r3mesures
         let cam = cameraDe(liste)
         camera = (cam.oeil, cam.cible)
         Self.sonPas?(ObjectIdentifier(self), liste, cam.oeil, cam.cible)
@@ -2480,7 +2508,9 @@ struct Hscene3dHumalis {
         let ca: SIMD3<Float> = ambiante != nil
             ? lineaire(ambiante?.couleur, SIMD3(1, 1, 1)) * Float(max(0, min(1, ambiante?.i ?? 0.2)))
             : (cielPhys?.ambiante ?? pano?.ambiante ?? SIMD3(0.15, 0.15, 0.15))
+        if mesurerR3, cielForme?.heure != nil, sondes?.suitLeSoleil == true, let nouveau = file.makeCommandBuffer() { commandes.commit(); commandes = nouveau } // @r3mesures // @suitsoleil
         if let h = cielForme?.heure { sondes?.suivre(commandes, heure: h, dirSoleil: SIMD3<Float>(Float(dir.x), Float(dir.y), Float(dir.z)), couleurSoleil: cs, nuages: Float(max(0, min(1, cielForme?.nuages ?? 0)))) } // @suitsoleil
+        if mesurerR3, cielForme?.heure != nil, sondes?.suitLeSoleil == true, let nouveau = file.makeCommandBuffer() { let d = dureesR3; commandes.addCompletedHandler { b in d.noter("indirecte", (b.gpuEndTime - b.gpuStartTime) * 1000) }; commandes.commit(); commandes = nouveau } // @r3mesures // @suitsoleil
 
         let temps = Float(pas) / 60
         // Évaluation des poses d'animation une fois par image (partagée entre ombres et couleur).
@@ -3080,8 +3110,35 @@ struct Hscene3dHumalis {
             }
             // @eau:debut
             // L'eau (palier R3) : après les opaques, avec un nouvel encodeur qui reprend la passe (la scène recopiée).
+            // @r3mesures:debut
+            // Une image mesurée : l'eau (copie de la scène comprise) dans son propre tampon de commandes.
+            if mesurerR3 && principale && !eaux.isEmpty, let nouveau = file.makeCommandBuffer() {
+                encCourant.endEncoding()
+                commandes.commit()
+                commandes = nouveau
+                do {
+                    let reprise = passeEau.copy() as! MTLRenderPassDescriptor
+                    reprise.colorAttachments[0].loadAction = .load
+                    reprise.depthAttachment.loadAction = .load
+                    if let e = commandes.makeRenderCommandEncoder(descriptor: reprise) { encCourant = e }
+                }
+            }
+            // @r3mesures:fin
             if principale && !eaux.isEmpty, let suite = dessinerEaux(eaux, encCourant, commandes, passeEau, vpCourant, oeilCourant, temps, l, pano?.reflets ?? cubeVide) {
                 encCourant = suite
+                // @r3mesures:debut
+                if mesurerR3, let nouveau = file.makeCommandBuffer() {
+                    encCourant.endEncoding()
+                    let d = dureesR3
+                    commandes.addCompletedHandler { b in d.noter("eau", (b.gpuEndTime - b.gpuStartTime) * 1000) }
+                    commandes.commit()
+                    commandes = nouveau
+                    let reprise = passeEau.copy() as! MTLRenderPassDescriptor
+                    reprise.colorAttachments[0].loadAction = .load
+                    reprise.depthAttachment.loadAction = .load
+                    if let e = commandes.makeRenderCommandEncoder(descriptor: reprise) { encCourant = e }
+                }
+                // @r3mesures:fin
                 pipeActif = -1
                 encCourant.setDepthStencilState(profondeur)
                 encCourant.setFrontFacing(.counterClockwise)
@@ -3114,7 +3171,9 @@ struct Hscene3dHumalis {
         enc.endEncoding() // @!reflets // @!eau
         encCourant.endEncoding() // @eau
         encCourant.endEncoding() // @reflets // @!eau
+        if mesurerR3 && rayonsBrouillard && cascades != nil, let nouveau = file.makeCommandBuffer() { commandes.commit(); commandes = nouveau } // @r3mesures // @rayons
         if rayonsBrouillard, let calc = cascades { dessinerRayons(commandes, passeEau, invVp, calc.matrices, l.coupesOmbres, cam.oeil, l) } // @rayons
+        if mesurerR3 && rayonsBrouillard && cascades != nil, let nouveau = file.makeCommandBuffer() { let d = dureesR3; commandes.addCompletedHandler { b in d.noter("rayons", (b.gpuEndTime - b.gpuStartTime) * 1000) }; commandes.commit(); commandes = nouveau } // @r3mesures // @rayons
         // @reflets:debut
         // Les lieux de reflets (palier R3) : capturés après la passe (servis à l'image suivante), au début, après
         // l'arrivée des modèles et quand l'heure du ciel change d'un quart d'heure.
@@ -3137,6 +3196,7 @@ struct Hscene3dHumalis {
                 guard var carte = cartesLieux[cle] else { continue }
                 let doit = carte.pas < 0 || (carte.pas < 30 && pas >= 30) || (carte.pas < 120 && pas >= 120) || (carte.heure >= 0 && abs(carte.heure - heureCiel) > 0.25)
                 if doit && !refait {
+                    if mesurer, let nouveau = file.makeCommandBuffer() { commandes.commit(); commandes = nouveau } // @r3mesures
                     if profondeurLieux == nil {
                         let dp = MTLTextureDescriptor.texture2DDescriptor(pixelFormat: .depth32Float, width: 128, height: 128, mipmapped: false)
                         dp.usage = .renderTarget
@@ -3193,6 +3253,7 @@ struct Hscene3dHumalis {
                     carte.heure = heureCiel
                     cartesLieux[cle] = carte
                     refait = true
+                    if mesurer, let nouveau = file.makeCommandBuffer() { let dr = dureesR3; commandes.addCompletedHandler { b in dr.noter("capture", (b.gpuEndTime - b.gpuStartTime) * 1000, lisser: false) }; commandes.commit(); commandes = nouveau } // @r3mesures
                 }
                 if carte.pas >= 0 { actifs.append((c, d, carte.tex)) }
             }
@@ -3307,6 +3368,7 @@ struct Hscene3dHumalis {
                 }
             }
         }
+        if mesurerR3 { let d = dureesR3, id = idScene; commandes.addCompletedHandler { _ in let t = d.texte(); if !t.isEmpty { DispatchQueue.main.async { MesuresHumalis.commun.noterR3(id, t) } } } } // @r3mesures
         commandes.present(drawable)
         commandes.commit()
         // @mesures:debut
@@ -3488,6 +3550,7 @@ final class SondesHumalis {
     private let textures: [MTLTexture]
     private var heureChargee: Double? = nil
     private var suivi: SuiviSoleilHumalis? // @suitsoleil
+    var suitLeSoleil: Bool { suivi != nil } // @r3mesures // @suitsoleil
 
     init?(_ donnees: Data, appareil: MTLDevice) { // @!suitsoleil
     init?(_ donnees: Data, appareil: MTLDevice, suit: Bool) { // @suitsoleil

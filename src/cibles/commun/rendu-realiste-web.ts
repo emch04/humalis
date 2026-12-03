@@ -69,7 +69,8 @@ class ResolutionAdaptative {
 const decimale = (n) => n.toFixed(1).replace('.', ',');
 function texteEffets(d) {
   const morceaux = ['Réaliste ' + Math.round(d.echelle * 100) + ' %', 'scène ' + decimale(d.sceneMs)];
-  for (const [nom, cle] of [['contact', 'contactMs'], ['lissage', 'lissageMs'], ['exposition', 'expositionMs'], ['halo', 'haloMs'], ['mise au point', 'miseAuPointMs'], ['finition', 'finitionMs']]) {
+  for (const [nom, cle] of [['contact', 'contactMs'], ['lissage', 'lissageMs'], ['exposition', 'expositionMs'], ['halo', 'haloMs'], ['mise au point', 'miseAuPointMs'], ['finition', 'finitionMs']]) { // @!ecran
+  for (const [nom, cle] of [['contact', 'contactMs'], ['reflets écran', 'ecranMs'], ['lissage', 'lissageMs'], ['exposition', 'expositionMs'], ['halo', 'haloMs'], ['mise au point', 'miseAuPointMs'], ['finition', 'finitionMs']]) { // @ecran
     if (d[cle] !== undefined) morceaux.push(nom + ' ' + decimale(d[cle]));
   }
   return morceaux.join(' · ') + ' ms';

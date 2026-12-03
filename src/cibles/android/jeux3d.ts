@@ -89,6 +89,7 @@ private fun versDemi(v: Float): Int {
 class SondesHumalis private constructor(private val origine: FloatArray, private val pas: Float, private val taille: IntArray, private val heures: List<ShortArray>, private val textures: IntArray) {
     private var heureChargee = Double.NaN
     private var suivi: SuiviSoleilHumalis? = null // @suitsoleil
+    val suitLeSoleil: Boolean get() = suivi != null // @r3mesures // @suitsoleil
 
     companion object {
         /** Les sondes d'une ressource .hlum, sur le fil du contexte OpenGL ; null si le fichier manque ou est illisible. */
@@ -1355,6 +1356,25 @@ class Moteur3dHumalis(val largeur: Double, val hauteur: Double, val ciel: Boolea
     private var surfL = 1
     private var surfH = 1
     private var pas = 0
+    // @r3mesures:debut
+    /** Palier R3 : le coût de l'eau, des rayons, de la lumière qui suit le soleil et de la capture d'un lieu de reflets. */
+    private val dureesR3 = HashMap<String, Double>()
+    private var imagesR3 = 0
+    private var debutCaptureR3 = 0L
+    private fun attendreR3(): Long { GLES30.glFinish(); return System.nanoTime() }
+    private fun noterR3(cle: String, debut: Long, lisser: Boolean = true) {
+        val ms = (attendreR3() - debut) / 1_000_000.0
+        dureesR3[cle] = if (lisser) dureesR3[cle]?.let { it * 0.7 + ms * 0.3 } ?: ms else ms
+    }
+    /** « R3 · eau 0,6 · rayons 0,8 · indirecte 0,4 ms · capture 3,2 ms » (dessinés pendant la scène, d'où leur ligne). */
+    private fun texteR3(): String {
+        fun d1(v: Double) = String.format(java.util.Locale.FRANCE, "%.1f", v)
+        val morceaux = listOf("eau", "rayons", "indirecte").mapNotNull { cle -> dureesR3[cle]?.let { "${'$'}cle ${'$'}{d1(it)}" } }
+        val capture = dureesR3["capture"]?.let { "capture ${'$'}{d1(it)} ms" }
+        if (morceaux.isEmpty() && capture == null) return ""
+        return (listOf("R3") + (if (morceaux.isEmpty()) emptyList() else listOf(morceaux.joinToString(" · ") + " ms")) + listOfNotNull(capture)).joinToString(" · ")
+    }
+    // @r3mesures:fin
     private var dernier = -1L
     private var reste = 0.0
     private var oeil: DoubleArray? = null
@@ -1407,6 +1427,7 @@ class Moteur3dHumalis(val largeur: Double, val hauteur: Double, val ciel: Boolea
             actifs.add(LieuActif(c, d, carte))
             val doit = carte.pas < 0 || (carte.pas < 30 && pas >= 30) || (carte.pas < 120 && pas >= 120) || (!carte.heure.isNaN() && Math.abs(carte.heure - heure) > 0.25)
             if (!doit || refait) continue
+            if (mesurer) debutCaptureR3 = attendreR3() // @r3mesures
             if (fboLieux == 0) {
                 val f2 = IntArray(1); GLES30.glGenFramebuffers(1, f2, 0); fboLieux = f2[0]
                 val r = IntArray(1); GLES30.glGenRenderbuffers(1, r, 0); profondeurLieux = r[0]
@@ -2528,6 +2549,7 @@ class Moteur3dHumalis(val largeur: Double, val hauteur: Double, val ciel: Boolea
         var appelsMesures = 0
         var trianglesMesures = 0
         // @mesures:fin
+        val mesurerR3 = mesurer && imagesR3++ % 30 == 29 // @r3mesures
         // L'horloge : 60 pas par seconde (les animations, le lissage de la caméra), 5 au plus par image.
         val maintenant = System.nanoTime()
         if (dernier >= 0) reste += min((maintenant - dernier) / 1_000_000.0, 1000.0 / 60.0 * 5)
@@ -2578,7 +2600,9 @@ class Moteur3dHumalis(val largeur: Double, val hauteur: Double, val ciel: Boolea
             pano != null -> pano.ambiante
             else -> floatArrayOf(0.15f, 0.15f, 0.15f)
         }
+        val tNoyau = if (mesurerR3 && cielForme?.heure != null && sondes?.suitLeSoleil == true) attendreR3() else 0L // @r3mesures // @suitsoleil
         cielForme?.heure?.let { h -> sondes?.suivre(h, dir, floatArrayOf(cs[0] * force, cs[1] * force, cs[2] * force), max(0.0, min(1.0, cielForme.nuages)).toFloat()) } // @suitsoleil
+        if (tNoyau != 0L) noterR3("indirecte", tNoyau) // @r3mesures // @suitsoleil
         val temps = pas / 60f
         // Évaluation des poses d'animation une seule fois par image (partagée entre ombres et couleur).
         val dtAnim = if (dernierPasAnim < 0) 0f else max(0f, (pas - dernierPasAnim) / 60f)
@@ -3056,8 +3080,10 @@ class Moteur3dHumalis(val largeur: Double, val hauteur: Double, val ciel: Boolea
                 d.dessiner(Contexte3dHumalis(vp, depuisTRS(floatArrayOf(f.x.toFloat(), f.y.toFloat(), f.z.toFloat()), quaternion(f.rx, f.ry, f.rz), floatArrayOf(e, e, e)), floatArrayOf(o[0].toFloat(), o[1].toFloat(), o[2].toFloat()), temps.toDouble(), f.reglages)) // @!realiste
                 d.dessiner(Contexte3dHumalis(vp, depuisTRS(floatArrayOf(f.x.toFloat(), f.y.toFloat(), f.z.toFloat()), quaternion(f.rx, f.ry, f.rz), floatArrayOf(e, e, e)), floatArrayOf(o[0].toFloat(), o[1].toFloat(), o[2].toFloat()), temps.toDouble(), f.reglages, hd)) // @realiste
             }
+            val tEau = if (mesurerR3 && principale && eaux.isNotEmpty()) attendreR3() else 0L // @r3mesures // @eau
             if (principale && eaux.isNotEmpty()) { dessinerEaux(eaux, vp, o, temps, hd, dir, floatArrayOf(cs[0] * force, cs[1] * force, cs[2] * force), ca, if (pano != null) 2 else if (cielPhys != null) 1 else 0, soleilVers, nuagesVal, bDeb, bFin, brouillardCol); progActif = 0 } // @eau // @realiste
             if (principale && eaux.isNotEmpty()) { dessinerEaux(eaux, vp, o, temps, false, dir, floatArrayOf(cs[0] * force, cs[1] * force, cs[2] * force), ca, if (pano != null) 2 else if (cielPhys != null) 1 else 0, soleilVers, nuagesVal, bDeb, bFin, brouillardCol); progActif = 0 } // @eau // @!realiste
+            if (tEau != 0L) noterR3("eau", tEau) // @r3mesures // @eau
             // Les transparents (palier R1) : après les opaques et les dessins écrits à la main, du plus loin au plus
             // proche, mélangés, sans écrire la profondeur ; une face double dessine son dos avant sa face.
             if (transparents.isNotEmpty()) {
@@ -3106,6 +3132,7 @@ class Moteur3dHumalis(val largeur: Double, val hauteur: Double, val ciel: Boolea
             }
             if (capturerLieux(liste.filter { it.genre == "reflets" }, heureCiel, hd, ::cielLieu) { vpFace, oeilFace -> passeCouleur(vpFace, oeilFace, false) }) { // @realiste
             if (capturerLieux(liste.filter { it.genre == "reflets" }, heureCiel, false, ::cielLieu) { vpFace, oeilFace -> passeCouleur(vpFace, oeilFace, false) }) { // @!realiste
+                if (mesurer) noterR3("capture", debutCaptureR3, false) // @r3mesures
                 GLES30.glActiveTexture(GLES30.GL_TEXTURE2)
                 GLES30.glBindTexture(GLES30.GL_TEXTURE_CUBE_MAP, pano?.reflets ?: cubeVide)
                 GLES30.glActiveTexture(GLES30.GL_TEXTURE0)
@@ -3114,8 +3141,10 @@ class Moteur3dHumalis(val largeur: Double, val hauteur: Double, val ciel: Boolea
         // @reflets:fin
         passeCouleur(vp, o, true) // @!realiste
         passeCouleur(chaineImage?.decaler(vp) ?: vp, o, true) // @realiste
+        val tRayons = if (mesurerR3 && rayonsBrouillard) attendreR3() else 0L // @r3mesures // @rayons
         if (rayonsBrouillard) dessinerRayons(invVp, o, dir, floatArrayOf(cs[0] * force, cs[1] * force, cs[2] * force), brouillard?.debut ?: 0.0, brouillard?.fin ?: 0.0, matOmbresPlat!!, cascades!!.second, hd) // @rayons // @realiste
         if (rayonsBrouillard) dessinerRayons(invVp, o, dir, floatArrayOf(cs[0] * force, cs[1] * force, cs[2] * force), brouillard?.debut ?: 0.0, brouillard?.fin ?: 0.0, matOmbresPlat!!, cascades!!.second, false) // @rayons // @!realiste
+        if (tRayons != 0L) noterR3("rayons", tRayons) // @r3mesures // @rayons
         if (cibleScene != null) presenterCibleEau(cibleScene) // @eau
         // @realiste:debut
         // Les passes d'image, jusqu'à l'écran : la mise au point suit sa fiche (ou sa distance) à chaque image.
@@ -3200,6 +3229,7 @@ class Moteur3dHumalis(val largeur: Double, val hauteur: Double, val ciel: Boolea
             MesuresHumalis.enregistrerImage(idScene, (System.nanoTime() - tDessin) / 1_000_000.0, appelsMesures, trianglesMesures, texturesOctets)
         }
         // @mesures:fin
+        if (mesurerR3 && dureesR3.isNotEmpty()) MesuresHumalis.noterR3(idScene, texteR3()) // @r3mesures
     }
 
     /** La texture d'une vue de dessus et son framebuffer : [fbo, texture, profondeur, largeur, hauteur, prête]. */

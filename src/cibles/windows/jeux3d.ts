@@ -732,6 +732,7 @@ public sealed class SondesHumalis : IDisposable
     private readonly ID3D11Buffer cb;
     private double heureChargee = double.NaN;
     private SuiviSoleilHumalis? suivi; // @suitsoleil
+    public bool SuitLeSoleil => suivi is not null; // @r3mesures // @suitsoleil
 
     private SondesHumalis(float[] origine, float pas, int[] taille, List<ushort[]> heures, ID3D11Texture3D[] textures, ID3D11ShaderResourceView[] vues, ID3D11Buffer cb)
     {
@@ -1677,6 +1678,40 @@ public sealed class Scene3dHumalis : FrameworkElement
     private readonly Dictionary<string, (ID3D11ShaderResourceView Fond, ID3D11ShaderResourceView Reflets, float[] Horizon, float[] Ambiante)?> ciels = new();
     private readonly Dictionary<string, Dessin3dHumalis?> dessins = new();
     private int pas;
+    // @r3mesures:debut
+    /// <summary>Palier R3 : le coût de l'eau, des rayons, de la lumière qui suit le soleil et de la capture d'un lieu de reflets.</summary>
+    private readonly Dictionary<string, double> dureesR3 = new();
+    private int imagesR3;
+    private ID3D11Query? requeteR3;
+    private double AttendreR3()
+    {
+        requeteR3 ??= appareil!.CreateQuery(new QueryDescription(QueryType.Event, QueryFlags.None));
+        ctx!.End(requeteR3);
+        ctx.Flush();
+        while (ctx.GetData(requeteR3, IntPtr.Zero, 0, AsyncGetDataFlags.None).Code == 1) { }
+        return horloge.Elapsed.TotalMilliseconds;
+    }
+    private void NoterR3(string cle, double debut, bool lisser = true)
+    {
+        var ms = AttendreR3() - debut;
+        dureesR3[cle] = lisser && dureesR3.TryGetValue(cle, out var v) ? v * 0.7 + ms * 0.3 : ms;
+    }
+    /// <summary>« R3 · eau 0,6 · rayons 0,8 · indirecte 0,4 ms · capture 3,2 ms » (dessinés pendant la scène, d'où leur ligne).</summary>
+    private string TexteR3()
+    {
+        var fr = System.Globalization.CultureInfo.GetCultureInfo("fr-FR");
+        string D1(double v) => v.ToString("0.0", fr);
+        var morceaux = new List<string>();
+        foreach (var cle in new[] { "eau", "rayons", "indirecte" })
+            if (dureesR3.TryGetValue(cle, out var v)) morceaux.Add($"{cle} {D1(v)}");
+        var capture = dureesR3.TryGetValue("capture", out var vc) ? $"capture {D1(vc)} ms" : "";
+        if (morceaux.Count == 0 && capture.Length == 0) return "";
+        var lignes = new List<string> { "R3" };
+        if (morceaux.Count > 0) lignes.Add(string.Join(" · ", morceaux) + " ms");
+        if (capture.Length > 0) lignes.Add(capture);
+        return string.Join(" · ", lignes);
+    }
+    // @r3mesures:fin
     private double dernier = -1, reste;
     private double[]? oeil, voulu;
     internal (double[] Oeil, double[] Cible)? Camera;
@@ -3056,6 +3091,7 @@ public sealed class Scene3dHumalis : FrameworkElement
         var appelsMesures = 0;
         var trianglesMesures = 0;
         // @mesures:fin
+        var mesurerR3 = mesurer && imagesR3++ % 30 == 29; // @r3mesures
         var c = ctx!;
         var (o, cibleCam, champ) = CameraDe(liste);
         Camera = (o, cibleCam);
@@ -3086,7 +3122,9 @@ public sealed class Scene3dHumalis : FrameworkElement
             ca = new[] { col[0] * fa, col[1] * fa, col[2] * fa };
         }
         else ca = cielPhys is not null ? cielPhys.Value.Ambiante : pano is not null ? pano.Value.Ambiante : new[] { 0.15f, 0.15f, 0.15f };
+        var tNoyau = mesurerR3 && cielForme?.Heure is not null && sondes?.SuitLeSoleil == true ? AttendreR3() : 0; // @r3mesures // @suitsoleil
         if (cielForme?.Heure is double hSuivi) sondes?.Suivre(ctx!, hSuivi, dir, new[] { cs[0] * force, cs[1] * force, cs[2] * force }, (float)Math.Max(0, Math.Min(1, cielForme.Nuages))); // @suitsoleil
+        if (tNoyau > 0) NoterR3("indirecte", tNoyau); // @r3mesures // @suitsoleil
 
         var temps = pas / 60f;
         // Évaluation des poses d'animation une seule fois par image (partagée entre ombres et couleur).
@@ -3627,7 +3665,9 @@ public sealed class Scene3dHumalis : FrameworkElement
                 d.Dessiner(new Contexte3dHumalis(appareil!, c, vp, M3.TRS(new[] { (float)f.X, (float)f.Y, (float)f.Z }, M3.Quaternion(f.Rx, f.Ry, f.Rz), new[] { e, e, e }), new[] { (float)o[0], (float)o[1], (float)o[2] }, temps, f.Reglages)); // @!realiste
                 d.Dessiner(new Contexte3dHumalis(appareil!, c, vp, M3.TRS(new[] { (float)f.X, (float)f.Y, (float)f.Z }, M3.Quaternion(f.Rx, f.Ry, f.Rz), new[] { e, e, e }), new[] { (float)o[0], (float)o[1], (float)o[2] }, temps, f.Reglages, chaine is not null)); // @realiste
             }
+            var tEau = mesurerR3 && principale && eaux.Count > 0 ? AttendreR3() : 0; // @r3mesures // @eau
             if (principale && eaux.Count > 0) { DessinerEaux(c, eaux, vp, lum, basePostOmbres, temps); pipeActif = -1; } // @eau
+            if (tEau > 0) NoterR3("eau", tEau); // @r3mesures // @eau
             // Les transparents (palier R1) : après les opaques et les dessins écrits à la main, du plus loin au plus
             // proche, mélangés, sans écrire la profondeur ; une face double dessine son dos avant sa face.
             if (transparents.Count > 0)
@@ -3653,7 +3693,9 @@ public sealed class Scene3dHumalis : FrameworkElement
         }
         PasseCouleur(vp, o, true); // @!realiste
         PasseCouleur(chaine is not null ? chaine.Decaler(vp) : vp, o, true); // @realiste
+        var tRayons = mesurerR3 && brouillard is not null && brouillard.Rayons && cascades is not null ? AttendreR3() : 0; // @r3mesures // @rayons
         if (brouillard is not null && brouillard.Rayons && cascades is not null) DessinerRayons(c, invVp, o, lum, basePostOmbres, cascades.Value.Matrices, cascades.Value.Coupes); // @rayons
+        if (tRayons > 0) NoterR3("rayons", tRayons); // @r3mesures // @rayons
         // @reflets:debut
         // Les lieux de reflets (palier R3) : capturés après la passe (servis à l'image suivante), au début, après
         // l'arrivée des modèles et quand l'heure du ciel change d'un quart d'heure.
@@ -3683,6 +3725,7 @@ public sealed class Scene3dHumalis : FrameworkElement
                 var doit = carte.Pas < 0 || (carte.Pas < 30 && pas >= 30) || (carte.Pas < 120 && pas >= 120) || (carte.Heure >= 0 && Math.Abs(carte.Heure - heureCiel) > 0.25);
                 if (doit && !refait)
                 {
+                    var tCapture = mesurer ? AttendreR3() : 0; // @r3mesures
                     if (profondeurLieux is null)
                     {
                         profondeurLieux = appareil!.CreateTexture2D(new Texture2DDescription(Format.D32_Float, 128, 128, 1, 1, BindFlags.DepthStencil));
@@ -3728,6 +3771,7 @@ public sealed class Scene3dHumalis : FrameworkElement
                     carte.Heure = heureCiel;
                     cartesLieux[cle] = carte;
                     refait = true;
+                    if (mesurer) NoterR3("capture", tCapture, false); // @r3mesures
                 }
                 if (carte.Pas >= 0) actifs.Add((centre, demi, carte.Srv));
             }
@@ -3839,6 +3883,7 @@ public sealed class Scene3dHumalis : FrameworkElement
         // @mesures:debut
         if (mesurer) MesuresHumalis.EnregistrerImage(idScene, MesuresHumalis.MaintenantMs() - tDessin, appelsMesures, trianglesMesures, texturesOctets);
         // @mesures:fin
+        if (mesurerR3 && dureesR3.Count > 0) MesuresHumalis.NoterR3(idScene, TexteR3()); // @r3mesures
     }
 
     /// <summary>La texture d'une vue de dessus (couleur lue par la recopie, profondeur).</summary>

@@ -88,6 +88,8 @@ export interface DureesEffets {
   echelle: number;
   sceneMs: number;
   contactMs?: number;
+  /** Les reflets à l'écran (palier R3, ordinateur). */
+  ecranMs?: number;
   lissageMs?: number;
   expositionMs?: number;
   haloMs?: number;
@@ -99,7 +101,7 @@ export interface DureesEffets {
 export function texteEffets(d: DureesEffets): string {
   const v = (n: number) => n.toFixed(1).replace('.', ',');
   const morceaux = [`Réaliste ${Math.round(d.echelle * 100)} %`, `scène ${v(d.sceneMs)}`];
-  for (const [nom, ms] of [['contact', d.contactMs], ['lissage', d.lissageMs], ['exposition', d.expositionMs], ['halo', d.haloMs], ['mise au point', d.miseAuPointMs], ['finition', d.finitionMs]] as const) {
+  for (const [nom, ms] of [['contact', d.contactMs], ['reflets écran', d.ecranMs], ['lissage', d.lissageMs], ['exposition', d.expositionMs], ['halo', d.haloMs], ['mise au point', d.miseAuPointMs], ['finition', d.finitionMs]] as const) {
     if (ms !== undefined) morceaux.push(`${nom} ${v(ms)}`);
   }
   return `${morceaux.join(' · ')} ms`;

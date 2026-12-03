@@ -238,7 +238,8 @@ final class DureesRealisteHumalis: @unchecked Sendable {
         defer { verrou.unlock() }
         func d1(_ v: Double) -> String { String(format: "%.1f", v).replacingOccurrences(of: ".", with: ",") }
         var morceaux = ["Réaliste \(Int((echelle * 100).rounded())) %", "scène \(d1(durees["scene"] ?? 0))"]
-        for (nom, cle) in [("contact", "contact"), ("lissage", "lissage"), ("exposition", "exposition"), ("halo", "halo"), ("mise au point", "miseAuPoint"), ("finition", "finition")] {
+        for (nom, cle) in [("contact", "contact"), ("lissage", "lissage"), ("exposition", "exposition"), ("halo", "halo"), ("mise au point", "miseAuPoint"), ("finition", "finition")] { // @!ecran
+        for (nom, cle) in [("contact", "contact"), ("reflets écran", "ecran"), ("lissage", "lissage"), ("exposition", "exposition"), ("halo", "halo"), ("mise au point", "miseAuPoint"), ("finition", "finition")] { // @ecran
             if let v = durees[cle] { morceaux.append("\(nom) \(d1(v))") }
         }
         return morceaux.joined(separator: " · ") + " ms"

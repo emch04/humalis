@@ -35,6 +35,7 @@ import { effet, nettoyer, signal, signalerErreur } from './moteur.js';
 import { tic, definirEcouteur, sonsScene3d, caseVueDessus } from './jeux.js';
 import { DESSINS } from './dessins3d.js';
 import { enregistrerImageMesures, enregistrerActifsMesures, attacherBandeauMesures } from './mesures.js'; // @mesures
+import { enregistrerR3Mesures } from './mesures.js'; // @r3mesures
 import { chaineRealiste, hauteDynamiquePossible } from './realiste.js'; // @realiste
 ${vueDessusJs()}
 let chargeurKtx2 = null;
@@ -1613,8 +1614,29 @@ function evaluerZonesWeb(m, etat, options, listeBrute) {
   return actives;
 }
 
+// @r3mesures:debut
+/** Palier R3 : le coût d'un effet, mesuré en attendant la carte graphique (une image sur 30, et chaque capture). */
+const attendreCarteR3 = (gl) => { gl.finish(); return performance.now(); };
+function noterR3(m, cle, debut, lisser = true) {
+  const ms = attendreCarteR3(m.gl) - debut;
+  const d = (m.dureesR3 ??= {});
+  d[cle] = lisser && d[cle] !== undefined ? d[cle] * 0.7 + ms * 0.3 : ms;
+}
+/** « R3 · eau 0,6 · rayons 0,8 · indirecte 0,4 ms · capture 3,2 ms » (dessinés pendant la scène, d'où leur ligne). */
+function texteR3(d) {
+  const v = (n) => n.toFixed(1).replace('.', ',');
+  const morceaux = [];
+  for (const [nom, cle] of [['eau', 'eauMs'], ['rayons', 'rayonsMs'], ['indirecte', 'indirecteMs']]) {
+    if (d[cle] !== undefined) morceaux.push(nom + ' ' + v(d[cle]));
+  }
+  const capture = d.captureMs !== undefined ? 'capture ' + v(d.captureMs) + ' ms' : '';
+  if (!morceaux.length && !capture) return '';
+  return ['R3', ...(morceaux.length ? [morceaux.join(' · ') + ' ms'] : []), ...(capture ? [capture] : [])].join(' · ');
+}
+// @r3mesures:fin
 function dessiner(m, etat, options, listeBrute, toile) {
   const gl = m.gl;
+  const mesurerR3 = Boolean(options.mesurer) && (m.imagesR3 = (m.imagesR3 ?? 0) + 1) % 30 === 29; // @r3mesures
   // @mesures:debut
   const tDessin = options.mesurer ? (typeof performance !== 'undefined' ? performance.now() : Date.now()) : 0;
   let appels = 0, triangles = 0;
@@ -2256,7 +2278,9 @@ function dessiner(m, etat, options, listeBrute, toile) {
         if (!signalees.has('natif!' + f.n)) { signalees.add('natif!' + f.n); signalerErreur(erreur); }
       }
     }
+    const tEau = mesurerR3 && principale && eaux.length ? attendreCarteR3(gl) : 0; // @r3mesures // @eau
     if (principale && eaux.length) { dessinerEaux(m, eaux, vp, oeil, temps, { dirSoleil, soleil: couleurSoleil.map((v) => v * forceSoleil), ambiante: couleurAmbiante, modeEnv: pano ? 2 : cielPhysique ? 1 : 0, soleilCiel: soleilCielVec, nuages: nuagesVal, brouillard: brouillardBornes, brouillardCouleur }); progActif = null; } // @eau
+    if (tEau) noterR3(m, 'eauMs', tEau); // @r3mesures // @eau
     // Les transparents (palier R1) : après les opaques et les dessins écrits à la main, du plus loin au plus proche,
     // mélangés, sans écrire la profondeur. Une face double dessine son dos avant sa face. Rien à faire sans eux.
     if (transparents.length) {
@@ -2305,7 +2329,9 @@ function dessiner(m, etat, options, listeBrute, toile) {
       gl.drawArrays(gl.TRIANGLES, 0, 3);
       gl.enable(gl.DEPTH_TEST);
     };
+    m.lieux.mesurer = Boolean(options.mesurer); // @r3mesures
     if (m.lieux.capturer(lieux, heureCiel, etat.pas, cielLieu, passeCouleur)) {
+      if (options.mesurer) noterR3(m, 'captureMs', m.lieux.debutCapture, false); // @r3mesures
       gl.activeTexture(gl.TEXTURE2);
       gl.bindTexture(gl.TEXTURE_CUBE_MAP, pano ? pano.reflets : m.cubeVide);
       gl.activeTexture(gl.TEXTURE0);
@@ -2314,7 +2340,9 @@ function dessiner(m, etat, options, listeBrute, toile) {
   // @reflets:fin
   passeCouleur(etat.vueProjection, camera.oeil, true); // @!realiste
   passeCouleur(chaineImage ? chaineImage.decaler(etat.vueProjection) : etat.vueProjection, camera.oeil, true); // @realiste
+  const tRayons = mesurerR3 && rayonsBrouillard ? attendreCarteR3(gl) : 0; // @r3mesures // @rayons
   if (rayonsBrouillard) dessinerRayons(m, { invVueProj, oeil: camera.oeil, dirSoleil, soleil: couleurSoleil.map((v) => v * forceSoleil), brouillard: brouillardBornes, cascades, image: etat.pas }); // @rayons
+  if (tRayons) noterR3(m, 'rayonsMs', tRayons); // @r3mesures // @rayons
   if (cibleEau) presenterCibleEau(m, cibleEau, largeur, hauteur); // @eau
   // @realiste:debut
   // Les passes d'image, jusqu'à l'écran : la mise au point suit sa fiche (ou sa distance) à chaque image.
@@ -2337,6 +2365,16 @@ function dessiner(m, etat, options, listeBrute, toile) {
     if (profilerActif) enregistrerActifsMesures(options.id, [...modelesImage.values()], [...m.taillesTextures.values()]);
   }
   // @mesures:fin
+  // @r3mesures:debut
+  if (mesurerR3) {
+    const noyau = m.sondes?.suivi?.dureeMs;
+    if (noyau !== undefined) {
+      const d = (m.dureesR3 ??= {});
+      d.indirecteMs = d.indirecteMs === undefined ? noyau : d.indirecteMs * 0.7 + noyau * 0.3;
+    }
+    if (m.dureesR3) enregistrerR3Mesures(options.id, texteR3(m.dureesR3));
+  }
+  // @r3mesures:fin
 }
 
 /** Les boîtes posées qui font l'étendue d'une scène (la vue de dessus sans « qui suit » ni hauteur). */
@@ -2597,6 +2635,7 @@ function activerLieux(m) {
       // Au début, après les arrivées de modèles (images 30 et 120), et quand l'heure a changé d'un quart d'heure.
       const doit = carte.pas < 0 || (carte.pas < 30 && pas >= 30) || (carte.pas < 120 && pas >= 120) || (carte.heure !== null && Math.abs(carte.heure - heure) > 0.25);
       if (!doit || refait) continue;
+      if (s.mesurer) s.debutCapture = attendreCarteR3(gl); // @r3mesures
       // La carte qu'on dessine ne doit pas être lue en même temps (boucle entre la cible et la texture) : pendant la
       // capture, les lieux ne reflètent rien.
       s.enCapture = true;
@@ -3032,7 +3071,10 @@ async function suiviSoleilWeb(gl, s, textures, canauxDe, melanger, redessiner) {
   const suit = d.suit;
   const adaptateur = await globalThis.navigator.gpu.requestAdapter();
   if (!adaptateur) throw new Error('aucune carte WebGPU');
-  const app = await adaptateur.requestDevice();
+  const app = await adaptateur.requestDevice(); // @!r3mesures
+  // Les mesures : le temps du noyau lu par la carte (horodatages), si elle sait le donner.
+  const horodatage = adaptateur.features.has('timestamp-query'); // @r3mesures
+  const app = await adaptateur.requestDevice(horodatage ? { requiredFeatures: ['timestamp-query'] } : undefined); // @r3mesures
   app.pushErrorScope('validation');
   const module = app.createShaderModule({ code: NOYAU_SUIT_WGSL });
   const pipeline = await app.createComputePipelineAsync({ layout: 'auto', compute: { module, entryPoint: 'principal' } });
@@ -3055,6 +3097,7 @@ async function suiviSoleilWeb(gl, s, textures, canauxDe, melanger, redessiner) {
   const geo = tampon(geometrie, U.STORAGE);
   const etat = app.createBuffer({ size: total * 48, usage: U.STORAGE | U.COPY_DST | U.COPY_SRC });
   const lecture = app.createBuffer({ size: total * 48, usage: U.MAP_READ | U.COPY_DST });
+  const temps = horodatage ? { requetes: app.createQuerySet({ type: 'timestamp', count: 2 }), resolu: app.createBuffer({ size: 16, usage: U.QUERY_RESOLVE | U.COPY_SRC }), lecture: app.createBuffer({ size: 16, usage: U.MAP_READ | U.COPY_DST }) } : null; // @r3mesures
   const groupe = app.createBindGroup({ layout: pipeline.getBindGroupLayout(0), entries: [reglages, noeuds, geo, etat].map((buffer, binding) => ({ binding, resource: { buffer } })) });
   const budget = globalThis.matchMedia?.('(pointer: coarse)').matches ? BUDGET_SUIT.telephone : BUDGET_SUIT.ordinateur;
   const [nx, ny, nz] = d.n;
@@ -3097,7 +3140,8 @@ async function suiviSoleilWeb(gl, s, textures, canauxDe, melanger, redessiner) {
       g.heure = heure;
       g.restant = BUDGET_SUIT.tours * total;
     }
-    if (g.restant <= 0) return;
+    if (g.restant <= 0) return; // @!r3mesures
+    if (g.restant <= 0) { g.dureeMs = 0; return; } // @r3mesures
     const nombre = Math.min(budget.sondes, total - g.debut);
     // Les réglages : le même rangement que reglagesSuitSoleil (src/cibles/commun/suit-soleil.ts).
     v.fill(0);
@@ -3107,19 +3151,38 @@ async function suiviSoleilWeb(gl, s, textures, canauxDe, melanger, redessiner) {
     suit.ponctuelles.slice(0, ${PONCTUELLES_SUIT}).forEach((l, i) => v.set([l.x, l.y, l.z, l.portee, l.couleur[0], l.couleur[1], l.couleur[2], 0], 24 + i * 8));
     app.queue.writeBuffer(reglages, 0, v);
     const encodeur = app.createCommandEncoder();
-    const passe = encodeur.beginComputePass();
+    const passe = encodeur.beginComputePass(); // @!r3mesures
+    const passe = encodeur.beginComputePass(temps ? { timestampWrites: { querySet: temps.requetes, beginningOfPassWriteIndex: 0, endOfPassWriteIndex: 1 } } : undefined); // @r3mesures
     passe.setPipeline(pipeline);
     passe.setBindGroup(0, groupe);
     passe.dispatchWorkgroups(Math.ceil(nombre / ${GROUPE_SUIT}));
     passe.end();
     const debut = g.debut;
     encodeur.copyBufferToBuffer(etat, debut * 48, lecture, debut * 48, nombre * 48);
+    // @r3mesures:debut
+    const lireTemps = temps && temps.lecture.mapState === 'unmapped';
+    if (lireTemps) {
+      encodeur.resolveQuerySet(temps.requetes, 0, 2, temps.resolu, 0);
+      encodeur.copyBufferToBuffer(temps.resolu, 0, temps.lecture, 0, 16);
+    }
+    const tNoyau = performance.now();
+    // @r3mesures:fin
     app.queue.submit([encodeur.finish()]);
     g.debut = (g.debut + nombre) % total;
     g.restant -= nombre;
     g.image++;
     g.occupe = true;
+    // @r3mesures:debut
+    if (lireTemps) {
+      temps.lecture.mapAsync(globalThis.GPUMapMode.READ).then(() => {
+        const t = new BigUint64Array(temps.lecture.getMappedRange());
+        if (t[1] > t[0]) g.dureeMs = Number(t[1] - t[0]) / 1e6;
+        temps.lecture.unmap();
+      }).catch(() => {});
+    }
+    // @r3mesures:fin
     lecture.mapAsync(globalThis.GPUMapMode.READ, debut * 48, nombre * 48).then(() => {
+      if (!temps) g.dureeMs = performance.now() - tNoyau; // @r3mesures
       grille.set(new Float32Array(lecture.getMappedRange(debut * 48, nombre * 48)), debut * 12);
       lecture.unmap();
       envoyer(Math.floor(debut / (nx * ny)), Math.floor((debut + nombre - 1) / (nx * ny)));
@@ -3282,9 +3345,9 @@ export function scene3dHumalis(toile, options) {
   .replaceAll(JSON.stringify('§PIXELS_HD_IND_REFL_ECRAN§'), JSON.stringify(versEcran(versReflets(versIndirecte(GLSL_PIXELS_HD, 'glsl'), 'glsl'), 'glsl')))
   .replaceAll(JSON.stringify('§PIXELS_R1_HD_IND_REFL_ECRAN§'), JSON.stringify(versEcran(versReflets(versIndirecte(GLSL_PIXELS_R1_HD, 'glsl'), 'glsl'), 'glsl')));
 
-export const JEUX3D_JS = filtrerAccroche(filtrerAccroche(filtrerAccroche(filtrerAccroche(filtrerAccroche(filtrerRealiste(filtrerMesures(JEUX3D_JS_SOURCE, false), false), 'indirecte', false), 'suitsoleil', false), 'eau', false), 'rayons', false), 'reflets', false);
+export const JEUX3D_JS = filtrerAccroche(filtrerAccroche(filtrerAccroche(filtrerAccroche(filtrerAccroche(filtrerAccroche(filtrerRealiste(filtrerMesures(JEUX3D_JS_SOURCE, false), false), 'indirecte', false), 'suitsoleil', false), 'eau', false), 'rayons', false), 'reflets', false), 'r3mesures', false);
 /** Le module, avec ou sans les mesures (`// @mesures`), le rendu réaliste (`// @realiste`, R2) et la lumière indirecte (`// @indirecte`, R3). */
-export const jeux3dJs = (avecMesures = false, avecRealiste = false, avecIndirecte = false, avecEau = false, avecRayons = false, avecReflets = false, avecSuitSoleil = false): string => filtrerAccroche(filtrerAccroche(filtrerAccroche(filtrerAccroche(filtrerAccroche(filtrerRealiste(filtrerMesures(JEUX3D_JS_SOURCE, avecMesures), avecRealiste), 'indirecte', avecIndirecte), 'suitsoleil', avecIndirecte && avecSuitSoleil), 'eau', avecEau || avecRayons), 'rayons', avecRayons), 'reflets', avecReflets);
+export const jeux3dJs = (avecMesures = false, avecRealiste = false, avecIndirecte = false, avecEau = false, avecRayons = false, avecReflets = false, avecSuitSoleil = false): string => filtrerAccroche(filtrerAccroche(filtrerAccroche(filtrerAccroche(filtrerAccroche(filtrerAccroche(filtrerRealiste(filtrerMesures(JEUX3D_JS_SOURCE, avecMesures), avecRealiste), 'indirecte', avecIndirecte), 'suitsoleil', avecIndirecte && avecSuitSoleil), 'eau', avecEau || avecRayons), 'rayons', avecRayons), 'reflets', avecReflets), 'r3mesures', avecMesures && (avecIndirecte || avecEau || avecRayons || avecReflets));
 
 // ─── Les formes 3d en JavaScript ───
 

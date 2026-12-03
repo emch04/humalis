@@ -1832,7 +1832,14 @@ page "vallee" :
   left out). It replaces the automatic ambient light; a written `lumiere ambiante` is still added on top.
 - `lumiere indirecte qui suit le soleil`: the light follows the hour of the sky (`ciel avec heure …`) when the hour
   changes during play. An hour that changes without « qui suit le soleil » is followed too: the light is computed at
-  several hours and blended at display time.
+  several hours and blended at display time. With « qui suit le soleil », the graphics card recomputes the bounces
+  during play, one slice of probes per frame (WebGPU on the web, Metal on Apple, OpenGL ES 3.1 on Android, Direct3D 11
+  at level 11_0 on Windows); an older card blends the hours computed at compile time.
+- `reflets a 0, 2, -2 dans 12 par 4,2 par 4 metres`: a reflection place. Inside this box, smooth materials (`metal`,
+  low `rugosite`) reflect what surrounds them (the gallery, the pillars) instead of the sky. The place is photographed
+  at the start, when models arrive and when the hour of the sky changes by a quarter of an hour. With
+  `rendu realiste`, on a computer, screen-space reflections are added: what the camera already sees (a bench, a
+  pillar) is reflected exactly in the floor, and the place fills in what leaves the image.
 - `eau a 0, 0, -200 de 400 par 400 avec vagues 0,3`, a shape like `plan`: animated waves (from 0, a mirror, to 1, a
   rough sea), the reflection of the sky, the bottom visible near the edge and fading into the colour of the water
   further out (`avec couleur "#2f6f73" et vagues 0,1`), foam where the water touches a shape. Water is not solid.
@@ -1854,8 +1861,14 @@ page "patio" :
         plan a 0, 0, 0 de 24 par 24 avec couleur "#d9cbb3"
         cube a -6, 2, 0 de 0,4 par 4 par 8 avec couleur "#c0392b"
         cube a 0, 4,1, -2 de 12 par 0,2 par 4 avec couleur "#f2efe8"
+        reflets a 0, 2, -2 dans 12 par 4,2 par 4 metres
         eau a 3,5, 0,3, 4,5 de 5 par 2,8 avec couleur "#2f6f73" et vagues 0,08
 ```
+
+- With `montrer les mesures de la scene`, an “R3” line gives the cost of these effects, measured by the graphics
+  card: “R3 · eau 0,1 · rayons 0,2 · indirecte 0,4 ms · capture 0,6 ms”. Capturing a reflection place is listed
+  apart, since it does not come back every frame. With `rendu realiste`, the “Réaliste” line also gives the
+  screen-space reflections.
 
 ### Games: physics
 

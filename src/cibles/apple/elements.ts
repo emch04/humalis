@@ -8,7 +8,7 @@ import { realisteSwift } from './rendu-realiste.js';
 import { JEUX_SWIFT } from './jeux.js';
 import { JEUX3D_SWIFT } from './jeux3d.js';
 import { filtrerAccroche } from '../commun/lumiere-indirecte.js';
-import { MESURES_SWIFT, filtrerMesures } from '../commun/mesures-scene.js';
+import { MESURES_SWIFT, filtrerMesures, filtrerEffetsMesures } from '../commun/mesures-scene.js';
 import { NAVIGATION_SWIFT } from '../commun/navigation3d.js';
 import { CARTE_SWIFT } from './gpu.js';
 import { CAPTURES, emploieCaptures } from './captures.js';
@@ -1638,14 +1638,16 @@ export function fichiersElements(code: string, avecMesures = false): Map<string,
   // Les jeux : scènes, « a chaque image », clavier, manettes, doigt et sons (jeux.ts).
   // Le rendu réaliste (palier R2) : seulement si une scène a « rendu realiste » (ses réglages sont dans la page).
   const avecRealiste = emploie(/\bReglagesRealisteHumalis\(/);
+  // Le palier R3 : lumière indirecte, eau, rayons du soleil, lieux de reflets (la ligne « R3 » des mesures).
+  const avecR3 = emploie(/\bindirecte: "|genre: "eau"|rayons: true|lieux: true/);
   if (emploie(/\b(SceneHumalis|Scene3dHumalis|JeuHumalis|boucleDeJeu)\b/)) {
     fichiers.set('Humalis/Jeux.swift', filtrerMesures(JEUX_SWIFT, avecMesures));
-    if (avecMesures) fichiers.set('Humalis/Mesures.swift', filtrerRealiste(MESURES_SWIFT, avecRealiste));
+    if (avecMesures) fichiers.set('Humalis/Mesures.swift', filtrerEffetsMesures(MESURES_SWIFT, avecRealiste, avecR3));
   }
   // La 3D : Metal (jeux3d.ts).
   if (emploie(/\b(Scene3dHumalis|Camera3dHumalis)\b/)) {
     // La lumière indirecte (palier R3) : seulement si une scène a « lumiere indirecte » (son .hlum est dans la page).
-    fichiers.set('Humalis/Jeux3D.swift', filtrerAccroche(filtrerAccroche(filtrerAccroche(filtrerAccroche(filtrerAccroche(filtrerRealiste(filtrerMesures(JEUX3D_SWIFT, avecMesures), avecRealiste), 'indirecte', emploie(/\bindirecte: "/)), 'suitsoleil', emploie(/\bsuitSoleil: true/)), 'eau', emploie(/genre: "eau"|rayons: true/)), 'rayons', emploie(/rayons: true/)), 'reflets', emploie(/lieux: true/)));
+    fichiers.set('Humalis/Jeux3D.swift', filtrerAccroche(filtrerAccroche(filtrerAccroche(filtrerAccroche(filtrerAccroche(filtrerAccroche(filtrerRealiste(filtrerMesures(JEUX3D_SWIFT, avecMesures), avecRealiste), 'indirecte', emploie(/\bindirecte: "/)), 'suitsoleil', emploie(/\bsuitSoleil: true/)), 'eau', emploie(/genre: "eau"|rayons: true/)), 'rayons', emploie(/rayons: true/)), 'reflets', emploie(/lieux: true/)), 'r3mesures', avecMesures && avecR3));
     if (avecRealiste) fichiers.set('Humalis/Realiste.swift', realisteSwift(avecMesures, emploie(/lieux: true/)));
     // Les chemins (niveau 5F) : la scène charge les cartes navigables, les pages y cherchent leurs chemins.
     fichiers.set('Humalis/Navigation3D.swift', NAVIGATION_SWIFT);

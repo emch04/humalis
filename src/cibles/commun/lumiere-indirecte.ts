@@ -123,6 +123,11 @@ export function emploieLesRayons(application: { ecrans: { vue: NoeudVue[] }[]; c
   return /"rayons":true/.test(JSON.stringify([application.ecrans.map((e) => e.vue), (application.composants ?? []).map((c) => c.vue)]));
 }
 
+/** Vrai si l'application emploie au moins une phrase du palier R3 (lumière indirecte, lieu de reflets, eau, rayons). */
+export function emploieLeR3(application: { ecrans: { vue: NoeudVue[] }[]; composants?: { vue: NoeudVue[] }[] }): boolean {
+  return emploieLaLumiereIndirecte(application) || emploieLEau(application) || emploieLesRayons(application) || emploieLesReflets(application);
+}
+
 /** Vrai si au moins une scène de l'application a un lieu de reflets (palier R3, phrase 68). */
 export function emploieLesReflets(application: { ecrans: { vue: NoeudVue[] }[]; composants?: { vue: NoeudVue[] }[] }): boolean {
   return /"type":"forme","genre":"reflets"/.test(JSON.stringify([application.ecrans.map((e) => e.vue), (application.composants ?? []).map((c) => c.vue)]));

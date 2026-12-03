@@ -12,10 +12,10 @@ import { fichiersSonAndroid, son3dKotlin } from './son3d.js';
 import { emploieLeSon3d, lisezmoiSon3d } from '../commun/son-natif.js';
 import { JEUX_KT, cartesKotlin } from './jeux.js';
 import { JEUX3D_KT, dessins3dKotlin } from './jeux3d.js';
-import { MESURES_KT, emploieLesMesures, filtrerMesures } from '../commun/mesures-scene.js';
+import { MESURES_KT, emploieLesMesures, filtrerMesures, filtrerEffetsMesures } from '../commun/mesures-scene.js';
 import { emploieLeRenduRealiste, filtrerRealiste } from '../commun/rendu-realiste.js';
 import { realisteKotlin } from './rendu-realiste.js';
-import { emploieLaLumiereIndirecte, emploieLEau, emploieLesRayons, emploieLesReflets, emploieLeSuiviDuSoleil, filtrerAccroche } from '../commun/lumiere-indirecte.js';
+import { emploieLaLumiereIndirecte, emploieLEau, emploieLesRayons, emploieLesReflets, emploieLeSuiviDuSoleil, emploieLeR3, filtrerAccroche } from '../commun/lumiere-indirecte.js';
 import { NAVIGATION_KOTLIN } from '../commun/navigation3d.js';
 import { CMAKE_TEXTURES_ANDROID, TEXTURES_CPP, TEXTURES_H, TEXTURES_JNI_CPP, emploieDesTexturesKtx2 } from '../commun/textures-natif.js';
 import { CARTE_KT } from './gpu.js';
@@ -1098,7 +1098,7 @@ export function genererProjetAndroid(complete: Application, options: OptionsAndr
   // Le rendu réaliste (palier R2) : seulement si une scène a « rendu realiste ».
   const avecRealiste = emploieLeRenduRealiste(application);
   if (/\b(SceneHumalis|Scene3dHumalis|JeuHumalis|boucleDeJeu|ParDessusHumalis|MesuresHumalis|BandeauMesuresHumalis)\b/.test(codePages)) {
-    if (avecMesures) ecrireCode('Mesures.kt', kotlin(paquet, filtrerRealiste(MESURES_KT, avecRealiste)));
+    if (avecMesures) ecrireCode('Mesures.kt', kotlin(paquet, filtrerEffetsMesures(MESURES_KT, avecRealiste, emploieLeR3(application))));
   }
   if (/\b(SceneHumalis|Scene3dHumalis|JeuHumalis|boucleDeJeu|ParDessusHumalis)\b/.test(codePages)) {
     ecrireCode('Jeux.kt', kotlin(paquet, filtrerMesures(JEUX_KT, avecMesures)));
@@ -1108,7 +1108,7 @@ export function genererProjetAndroid(complete: Application, options: OptionsAndr
   // La 3d : OpenGL ES 3.0 (jeux3d.ts), les dessins écrits à la main et leur registre.
   if (/\bScene3dHumalis\b/.test(codePages)) {
     // La lumière indirecte (palier R3) : seulement si une scène a « lumiere indirecte ».
-    ecrireCode('Jeux3D.kt', kotlin(paquet, filtrerAccroche(filtrerAccroche(filtrerAccroche(filtrerAccroche(filtrerAccroche(filtrerRealiste(filtrerMesures(JEUX3D_KT, avecMesures), avecRealiste), 'indirecte', emploieLaLumiereIndirecte(application)), 'suitsoleil', emploieLeSuiviDuSoleil(application)), 'eau', emploieLEau(application) || emploieLesRayons(application)), 'rayons', emploieLesRayons(application)), 'reflets', emploieLesReflets(application))));
+    ecrireCode('Jeux3D.kt', kotlin(paquet, filtrerAccroche(filtrerAccroche(filtrerAccroche(filtrerAccroche(filtrerAccroche(filtrerAccroche(filtrerRealiste(filtrerMesures(JEUX3D_KT, avecMesures), avecRealiste), 'indirecte', emploieLaLumiereIndirecte(application)), 'suitsoleil', emploieLeSuiviDuSoleil(application)), 'eau', emploieLEau(application) || emploieLesRayons(application)), 'rayons', emploieLesRayons(application)), 'reflets', emploieLesReflets(application)), 'r3mesures', avecMesures && emploieLeR3(application))));
     if (avecRealiste) ecrireCode('Realiste.kt', kotlin(paquet, realisteKotlin(avecMesures)));
     // Les chemins (niveau 5F) : la scène charge les cartes navigables, les pages y cherchent leurs chemins.
     ecrireCode('Navigation3D.kt', kotlin(paquet, NAVIGATION_KOTLIN));

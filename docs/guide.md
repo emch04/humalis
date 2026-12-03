@@ -1809,7 +1809,14 @@ page "vallee" :
   une `lumiere ambiante` écrite reste ajoutée par-dessus.
 - `lumiere indirecte qui suit le soleil` : la lumière suit l'heure du ciel (`ciel avec heure …`), quand l'heure change
   pendant la partie. Une heure qui change sans « qui suit le soleil » est aussi suivie : la lumière est calculée à
-  plusieurs heures et mêlée à l'affichage.
+  plusieurs heures et mêlée à l'affichage. Avec « qui suit le soleil », la carte graphique recalcule les rebonds pendant
+  la partie, une tranche de sondes par image (WebGPU sur le web, Metal sur Apple, OpenGL ES 3.1 sur Android, Direct3D
+  11 au niveau 11_0 sur Windows) ; une carte plus ancienne mêle les heures calculées à la compilation.
+- `reflets a 0, 2, -2 dans 12 par 4,2 par 4 metres` : un lieu de reflets. Dans cette boîte, les matériaux lisses
+  (`metal`, faible `rugosite`) reflètent ce qui les entoure (la galerie, les piliers) au lieu du ciel. Le lieu est
+  photographié au début, à l'arrivée des modèles et quand l'heure du ciel change d'un quart d'heure. Avec
+  `rendu realiste`, sur un ordinateur, s'ajoutent les reflets à l'écran : ce que la caméra voit déjà (une banquette, un
+  pilier) se reflète exactement dans le sol, et le lieu complète ce qui sort de l'image.
 - `eau a 0, 0, -200 de 400 par 400 avec vagues 0,3`, une forme comme `plan` : des vagues animées (de 0, un miroir, à 1,
   une mer agitée), le reflet du ciel, le fond qui se voit près du bord et se fond dans la couleur de l'eau au large
   (`avec couleur "#2f6f73" et vagues 0,1`), l'écume là où l'eau touche une forme. L'eau n'est pas solide.
@@ -1831,8 +1838,13 @@ page "patio" :
         plan a 0, 0, 0 de 24 par 24 avec couleur "#d9cbb3"
         cube a -6, 2, 0 de 0,4 par 4 par 8 avec couleur "#c0392b"
         cube a 0, 4,1, -2 de 12 par 0,2 par 4 avec couleur "#f2efe8"
+        reflets a 0, 2, -2 dans 12 par 4,2 par 4 metres
         eau a 3,5, 0,3, 4,5 de 5 par 2,8 avec couleur "#2f6f73" et vagues 0,08
 ```
+
+- Avec `montrer les mesures de la scene`, une ligne « R3 » dit le coût de ces effets, mesuré par la carte graphique :
+  « R3 · eau 0,1 · rayons 0,2 · indirecte 0,4 ms · capture 0,6 ms ». La capture d'un lieu de reflets est à part, car
+  elle ne revient pas à chaque image. Avec `rendu realiste`, la ligne « Réaliste » donne aussi les reflets à l'écran.
 
 ### Les jeux : la physique
 
